@@ -2,16 +2,18 @@
 /**
  * Measures how much the city repeats itself. For every district it builds twelve towers and a street, looks at each front
  * squarely in flat light, and compares it with itself moved by storeys and by bays, with its neighbours and with all others.
- *   node tools/repetition.mjs [--district stacks,canopy] [--out dir] [--root checkout to measure] [--sheet]
+ *   node tools/repetition.mjs [--district stacks,canopy] [--out dir] [--root checkout to measure] [--quick] [--sheet]
  * Prints a table and writes <district>.png with the most alike pieces framed, the worst pair in red. --sheet adds
- * <district>-sheet.png: the towers from the front and at an angle, at noon and at night. Exits with 1 if a district fails.
+ * <district>-sheet.png: the towers from the front and at an angle, at noon and at night. --quick needs no browser and draws the
+ * fronts in plain greys: for trying things out. Exits with 1 if a district fails.
  */
 import { closeSync, mkdirSync, openSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
-import { LIMITS } from './repetition/measure.mjs';
+import { elevations, picture } from './repetition/elevation.mjs';
+import { judge, LIMITS } from './repetition/measure.mjs';
 
 const argv = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -24,6 +26,33 @@ const root = resolve(String(option('root', join(import.meta.dirname, '..'))));
 const out = resolve(String(option('out', 'repetition')));
 const sheets = option('sheet', false);
 mkdirSync(out, { recursive: true });
+
+let failed = false;
+function print(name, rows, since) {
+  const pass = rows.every((r) => r.pass);
+  failed ||= !pass;
+  const n = (v) => v.toFixed(2).padStart(8);
+  console.log(`\n${name}: ${pass ? 'pass' : 'FAIL'}  (${Math.round((Date.now() - since) / 1000)} s)`);
+  console.log(`${'front'.padEnd(11)}${['m wide', 'storeys', 'bays', 'beside', 'others', 'twins'].map((h) => h.padStart(8)).join('')}`);
+  for (const r of rows) console.log(`${r.name.padEnd(11)}${r.wide.toFixed(1).padStart(8)}${n(r.storeys)}${n(r.bays)}${n(r.beside)}${n(r.others)}${n(r.twins)}  ${r.pass ? 'pass' : `FAIL ${r.why.join(', ')}`}`);
+  const middle = (k) => rows.map((r) => r[k]).sort((a, b) => a - b)[rows.length >> 1];
+  console.log(`${'median'.padEnd(19)}${Object.keys(LIMITS).map((k) => n(middle(k))).join('')}`);
+}
+const limits = () => console.log(`\nlimits: ${Object.entries(LIMITS).map(([k, v]) => `${k} ${v}`).join(', ')}; pictures in ${out}`);
+
+if (option('quick', false)) {
+  const server = await createServer({ root, cacheDir: join(root, '.vite'), server: { middlewareMode: true, hmr: false, watch: null, ws: false }, optimizeDeps: { noDiscovery: true, include: [] }, logLevel: 'error' });
+  for (const name of wanted) {
+    const t0 = Date.now();
+    const strips = await elevations((file) => server.ssrLoadModule(`/src/${file}`), DISTRICTS.indexOf(name));
+    const rows = judge(strips);
+    writeFileSync(join(out, `${name}-quick.png`), picture(strips, rows));
+    print(name, rows, t0);
+  }
+  limits();
+  await server.close();
+  process.exit(failed ? 1 : 0);
+}
 
 // Takes its turn with tools/shot.mjs: at most three browsers at once.
 let lock = null;
@@ -48,9 +77,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exi
 const server = await createServer({ root, cacheDir: join(root, '.vite'), server: { port: 0, host: '127.0.0.1', hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal'] });
-let failed = false;
 try {
-  const page = await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: 2200, height: 1000 } })).newPage();
   // Pointer lock would capture the real cursor, even from a headless browser.
   await page.addInitScript(() => (Element.prototype.requestPointerLock = () => Promise.reject(new DOMException('Not for scripts', 'NotAllowedError'))));
   page.on('pageerror', (e) => console.log('[pageerror]', e.message));
@@ -61,33 +89,29 @@ try {
   const shot = async () => (await page.screenshot({ timeout: 120_000 })).toString('base64');
   for (const name of wanted) {
     const t0 = Date.now();
-    const count = await page.evaluate((style) => window.meter.raise(window.__ns, style), DISTRICTS.indexOf(name));
-    for (let i = 0; i < count; i++) {
+    const views = await page.evaluate((style) => window.meter.raise(window.__ns, style), DISTRICTS.indexOf(name));
+    for (let i = 0; i < views.all; i++) {
       await page.evaluate((i) => window.meter.face(window.__ns, i), i);
       const png = await shot();
       await page.evaluate(([i, png]) => window.meter.straighten(window.__ns, i, png), [i, png]);
     }
-    const { rows, pass, image } = await page.evaluate((name) => window.meter.report(name), name);
+    const { rows, image } = await page.evaluate((name) => window.meter.report(name), name);
     writeFileSync(join(out, `${name}.png`), Buffer.from(image, 'base64'));
-    failed ||= !pass;
-    const n = (v) => v.toFixed(2).padStart(8);
-    console.log(`\n${name}: ${pass ? 'pass' : 'FAIL'}  (${Math.round((Date.now() - t0) / 1000)} s)`);
-    console.log(`${'front'.padEnd(11)}${['m wide', 'storeys', 'bays', 'beside', 'others', 'twins'].map((h) => h.padStart(8)).join('')}`);
-    for (const r of rows) console.log(`${r.name.padEnd(11)}${r.wide.toFixed(1).padStart(8)}${n(r.storeys)}${n(r.bays)}${n(r.beside)}${n(r.others)}${n(r.twins)}  ${r.pass ? 'pass' : `FAIL ${r.why.join(', ')}`}`);
+    print(name, rows, t0);
     if (!sheets) continue;
     for (const [hour, light] of [[12, 'noon'], [22, 'night']])
       for (const turn of [0, 0.72]) {
-        const towers = await page.evaluate((hour) => window.meter.light(window.__ns, hour), hour);
-        for (let i = 0; i < towers; i++) {
+        await page.evaluate((hour) => window.meter.light(window.__ns, hour), hour);
+        for (let i = 0; i < views.towers; i++) {
           await page.evaluate(([i, turn]) => window.meter.face(window.__ns, i, turn), [i, turn]);
           const png = await shot();
-          await page.evaluate(([i, png, label]) => window.meter.crop(window.__ns, i, png, label), [i, png, `${light} ${turn}`]);
+          await page.evaluate(([png, row]) => window.meter.keep(png, row), [png, `${light} ${turn}`]);
         }
       }
     writeFileSync(join(out, `${name}-sheet.png`), Buffer.from(await page.evaluate(() => window.meter.contacts()), 'base64'));
     await page.evaluate(() => window.meter.light(window.__ns, window.meter.HOUR));
   }
-  console.log(`\nlimits: ${Object.entries(LIMITS).map(([k, v]) => `${k} ${v}`).join(', ')}; pictures in ${out}`);
+  limits();
 } catch (e) {
   console.log('FAILED', e.message);
   failed = true;

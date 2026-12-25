@@ -6,7 +6,9 @@
 /** Contrast (standard deviation of log luminance) below which there is nothing to repeat: concrete, noise, stains. */
 const FLOOR = 0.2;
 /** Highest likeness that passes. `twins` is the share of pieces with a near double. */
-export const LIMITS = { storeys: 0.45, bays: 0.45, beside: 0.45, others: 0.5, twins: 0.12 };
+export const LIMITS = { storeys: 0.45, bays: 0.45, beside: 0.45, others: 0.45, twins: 0.12 };
+/** Square metres that have to agree in two of many façades before it counts in full: small pieces are alike by chance. */
+const FAIR = 80;
 /** Storey height, metres. */
 export const STOREY = 3.4;
 
@@ -50,21 +52,34 @@ export function shrink({ data, width, height, scale }, to) {
 
 /**
  * What is left of a strip once light, paint and floor lines are taken away: openings, balconies and things hung on the wall, as
- * departures from their surroundings. The floor lines go because real buildings share them.
+ * departures from their surroundings, up to 1 being the usual contrast thereabouts, so that shade does not count as calm.
+ * The floor lines go because real buildings share them.
  */
 export function prepare(strip, scale = 8) {
   const s = shrink(strip, scale);
   const { width: w, height: h } = s;
   const log = Float32Array.from(s.data, (v) => Math.log(Math.max(0, v) + 0.02));
-  const around = blur(log, w, h, 1.3 * s.scale);
-  const d = blur(log.map((v, i) => v - around[i]), w, h, 0.06 * s.scale);
+  const around = blur(log, w, h, 2 * s.scale);
+  const d = blur(log.map((v, i) => v - around[i]), w, h, 0.15 * s.scale);
   for (let y = 0; y < h; y++) {
     let mean = 0;
     for (let x = 0; x < w; x++) mean += d[y * w + x] / w;
     for (let x = 0; x < w; x++) d[y * w + x] -= mean;
   }
+  // What runs up past a whole storey: piers, risers, streaks of dirt. Its own shape repeats nothing.
+  const half = Math.round((STOREY * s.scale) / 2);
+  for (let x = 0; x < w; x++) {
+    const sum = new Float64Array(h + 1);
+    for (let y = 0; y < h; y++) sum[y + 1] = sum[y] + d[y * w + x];
+    for (let y = 0; y < h; y++) {
+      const a = Math.max(0, Math.min(y - half, h - 2 * half));
+      const b = Math.min(h, a + 2 * half);
+      d[y * w + x] -= (sum[b] - sum[a]) / (b - a);
+    }
+  }
+  const power = blur(d.map((v) => v * v), w, h, 2.5 * s.scale);
   // A few glaring or black spots must not decide everything.
-  for (let i = 0; i < d.length; i++) d[i] = Math.tanh(d[i] / 0.8) * 0.8;
+  for (let i = 0; i < d.length; i++) d[i] = Math.tanh(d[i] / Math.sqrt(power[i] + FLOOR * FLOOR) / 2) * 2;
   return { data: d, width: w, height: h, scale: s.scale };
 }
 
@@ -85,16 +100,16 @@ function alike(a, ax, ay, b, bx, by, w, h) {
   }
   const n = w * h;
   const [va, vb] = [aa / n - (sa / n) ** 2, bb / n - (sb / n) ** 2];
-  return (ab / n - (sa / n) * (sb / n)) / (Math.sqrt(Math.max(0, va * vb)) + (FLOOR * FLOOR) / 4);
+  return (ab / n - (sa / n) * (sb / n)) / (Math.sqrt(Math.max(0, va * vb)) + 0.08);
 }
 
-/** Likeness of `a` and `b` moved by dx, dy pixels, where they overlap. 0 where that is less than `least` of the smaller one. */
-function shifted(a, b, dx, dy, least) {
+/** Likeness of `a` and `b` moved by dx, dy pixels, where they overlap. 0 where that is less than `least` of the smaller one. Less than `fair` square metres count for less. */
+function shifted(a, b, dx, dy, least, fair = 0) {
   const [x0, y0] = [Math.max(0, dx), Math.max(0, dy)];
   const [x1, y1] = [Math.min(a.width, b.width + dx), Math.min(a.height, b.height + dy)];
   const [w, h] = [x1 - x0, y1 - y0];
   if (w <= 0 || h <= 0 || w * h < least * Math.min(a.width * a.height, b.width * b.height)) return 0;
-  return alike(a, x0, y0, b, x0 - dx, y0 - dy, w, h);
+  return alike(a, x0, y0, b, x0 - dx, y0 - dy, w, h) * Math.min(1, Math.sqrt((w * h) / (a.scale * a.scale * fair)));
 }
 
 const best = (list) => list.reduce((a, b) => (b.score > a.score ? b : a), { score: 0, dx: 0, dy: 0 });
@@ -112,14 +127,14 @@ export function itself(p) {
 }
 
 /** Two façades at every offset that lines up their floors. */
-export function each(a, b) {
+export function each(a, b, fair = 0) {
   const [p, q] = [a, b].map((s) => shrink(s, 4));
   const floor = STOREY * p.scale;
   const out = [];
   for (let n = -Math.floor(q.height / floor); n <= Math.floor(p.height / floor); n++)
     for (let dx = -q.width; dx <= p.width; dx++) {
       const dy = Math.round(n * floor);
-      out.push({ dx, dy, score: shifted(p, q, dx, dy, 0.3) });
+      out.push({ dx, dy, score: shifted(p, q, dx, dy, 0.3, fair) });
     }
   const top = best(out);
   const k = a.scale / p.scale;
@@ -127,18 +142,18 @@ export function each(a, b) {
 }
 
 /**
- * Pieces a storey tall and a window wide that turn up again elsewhere: the share of them with a near double, and the two that are
+ * Pieces a storey tall and a room wide that turn up again elsewhere: the share of them with a near double, and the two that are
  * most alike. This is what somebody spots who looks for five seconds.
  */
 export function doubles(p, others = [], limit = 0.8) {
   const s = shrink(p, 5);
-  const [w, h] = [Math.round(2.4 * s.scale), Math.round(2.9 * s.scale)];
+  const [w, h] = [Math.min(s.width, Math.round(4.2 * s.scale)), Math.round(2.9 * s.scale)];
   const floor = STOREY * s.scale;
   const all = [s, ...others.map((o) => shrink(o, 5))];
   let [pieces, twins] = [0, 0];
   let top = null;
   for (let n = 0; (n + 1) * floor <= s.height; n++)
-    for (let x = 0; x + w <= s.width; x += Math.round(w / 2)) {
+    for (let x = 0; x + w <= s.width; x += Math.round(w / 3)) {
       const y = Math.round(s.height - (n + 1) * floor);
       if (alike(s, x, y, s, x, y, w, h) < 0.75) continue;
       pieces++;
@@ -159,4 +174,30 @@ export function doubles(p, others = [], limit = 0.8) {
       if (!top || mine.score > top.score) top = mine;
     }
   return { share: pieces ? twins / pieces : 0, pieces, top };
+}
+
+/**
+ * A district's strips compared, each with itself and with all others. Houses of the street stand next to each other in the list.
+ * One row per strip: the highest likeness of each sort, where the most alike pieces are, and which limits it broke.
+ */
+export function judge(strips) {
+  const p = strips.map((s) => prepare(s));
+  const street = (i) => strips[i]?.kind === 'street';
+  const top = strips.map(() => ({ beside: 0, others: 0 }));
+  for (let i = 0; i < p.length; i++)
+    for (let j = i + 1; j < p.length; j++) {
+      const next = j === i + 1 && street(i) && street(j);
+      const { score } = each(p[i], p[j], next ? 0 : FAIR);
+      const key = next ? 'beside' : 'others';
+      for (const k of [i, j]) top[k][key] = Math.max(top[k][key], score);
+    }
+  return strips.map((s, i) => {
+    const own = itself(p[i]);
+    const next = [i - 1, i + 1].filter((k) => street(i) && street(k));
+    const twin = doubles(p[i], next.map((k) => p[k]));
+    if (twin.top?.other >= 0) twin.top.other = next[twin.top.other];
+    const row = { name: s.name, wide: s.width / s.scale, storeys: own.storeys.score, bays: own.bays.score, ...top[i], twins: twin.share, twin: twin.top };
+    const why = Object.keys(LIMITS).filter((k) => row[k] > LIMITS[k]);
+    return { ...row, why, pass: !why.length };
+  });
 }

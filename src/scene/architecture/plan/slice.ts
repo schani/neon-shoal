@@ -62,10 +62,11 @@ export function plan<K extends string>(c: WallCtx, rules: Rules<K>): Slice<K> {
   const row = facade.row(c.level, c.building.to);
   const openings = fit(c, facade, row, u);
   const features = facade.features(c.level, c.building.to).flatMap((f) => pass(c, facade, f, u));
+  if (rules.drawn) for (const { on } of features) Object.assign(on, { u: on.u && rules.drawn(c, c.level + 1), d: on.d && rules.drawn(c, c.level - 1) });
   const pushed = features.filter((f) => f.rule.push || f.rule.clears || f.rule.opening);
   let kept = openings.flatMap((o) => trim(rules, o, pushed.filter((f) => f.rule.clears || f.rule.opening)));
   for (const f of pushed) {
-    if (f.rule.opening) kept.push(tall(rules, f, row));
+    if (f.rule.opening) kept.push(tall(c, rules, f, row));
     else if (f.z) kept = shift(rules, kept, f, facade.other(row, f, u));
   }
   if (c.door) doorway(c, rules, kept, features, u);
@@ -204,14 +205,14 @@ function shift<K extends string>(rules: Rules<K>, openings: readonly Opening<K>[
 const CHEEK: Range = [0.14, 0.32];
 
 /** The one opening of a feature that spans storeys. */
-function tall<K extends string>(rules: Rules<K>, f: Feature<K>, row: Row<K>): Opening<K> {
+function tall<K extends string>(c: WallCtx, rules: Rules<K>, f: Feature<K>, row: Row<K>): Opening<K> {
   const kind = f.rule.opening!;
   const like = row.openings[0];
   const r = (salt: number) => f.r(20 + salt);
   const [a, b, up] = f.z ? [lerp(CHEEK, r(4)), lerp(CHEEK, r(5)), lerp(CHEEK, r(6)) * 2] : [0, 0, 0];
   const { on } = f;
   const whole = { x0: f.whole.x0 + a, x1: f.whole.x1 - b, y0: f.whole.y0 + up, y1: f.whole.y1 - up };
-  const cut = { x0: on.l ? f.x0 : f.x0 + a, x1: on.r ? f.x1 : f.x1 - b, y0: on.d ? f.y0 : f.y0 + up, y1: on.u ? f.y1 : f.y1 - up };
+  const cut = { x0: on.l ? f.x0 : f.x0 + a, x1: on.r ? f.x1 : f.x1 - b, y0: on.d ? f.y0 : Math.max(f.y0 + up, 0.05), y1: on.u ? f.y1 : Math.min(f.y1 - up, c.h - 0.25) };
   return {
     ...cut, kind, built: kind, bay: -1, nth: 0, use: rules.openings[kind].use ?? 'common',
     tenant: like?.tenant ?? { id: 0, kind: 'trade', neglect: 0.5, lit: r(1), taste: r(2), r }, z: f.z, reveal: lerp(rules.openings[kind].reveal, r(3)), acts: [], reach: 0, on, whole, r,

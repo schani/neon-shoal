@@ -68,7 +68,7 @@ const MODELS = {
   shutter_wide_graffiti: ['wall', 'opening', [2.1, 1.85, 0.3], 'Same, sprayed'],
   shutter_window: ['wall', 'opening', [0.98, 1.55, 0.15], 'Narrow roller shutter'],
   shutter_window_graffiti: ['wall', 'opening', [0.98, 1.55, 0.15], 'Same, sprayed'],
-  fire_escape_landing: ['wall', 'stairs', [4.07, 2.34, 1.18], 'Balcony of a fire escape with railing; y is its floor'],
+  fire_escape_landing: ['wall', 'stairs', [4.07, 1.49, 1.18], 'Balcony of a fire escape with railing; y is its floor'],
   fire_escape_stairs: ['wall', 'stairs', [2.55, 3.4, 1.17], 'Flight joining two landings one floor (3.4 m) apart; y is the lower floor'],
   fire_escape_ladder: ['wall', 'stairs', [0.66, 5.5, 0.05], 'Drop ladder'],
   ladder: ['floor', 'stairs', [0.66, 2.13, 0.18], 'Aluminium ladder, upright'],
