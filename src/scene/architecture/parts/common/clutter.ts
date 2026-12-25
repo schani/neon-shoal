@@ -369,6 +369,31 @@ const basin: Cluster = {
   },
 };
 
+/** Long tiled trough against a wall, water running into it from two spouts. */
+const trough: Cluster = {
+  wide: 2.6,
+  deep: 1.15,
+  draw(w, r) {
+    const [x0, x1, z0, z1, h, t] = [0.12, 2.48, 0.2, 1.02, 0.5, 0.15];
+    const [tile, line] = r(0) < 0.5 ? [0x7fb4b0, 0xc9a09a] : [0xc0938e, 0x7fb4b0];
+    w.stream('core').surface(Mat.mosaic, tile, { wear: 0.6 }).box(x0, 0, z0, x1, h - 0.05, z1, 'kbt');
+    // Rising behind the water, with a coloured course on top.
+    w.box(x0, h - 0.05, z0 - 0.02, x1, 1.32, z0 + 0.06, 'kbt').surface(Mat.mosaic, line, { wear: 0.6 }).box(x0, 1.32, z0 - 0.02, x1, 1.46, z0 + 0.075, 'k');
+    w.surface(Mat.terrazzo, 0xc9bcb0, { wear: 0.5 });
+    w.bevelBox(x0 - 0.03, h - 0.05, z1 - t, x1 + 0.03, h, z1 + 0.03, 0.012).bevelBox(x0 - 0.03, h - 0.05, z0 + 0.06, x0 + t, h, z1 - t, 0.012).bevelBox(x1 - t, h - 0.05, z0 + 0.06, x1 + 0.03, h, z1 - t, 0.012);
+    w.surface(Mat.mosaic, 0x66bab4, { wear: 0.4, glow: 0.1 });
+    const [a, b, c, d] = [x0 + t, x1 - t, z0 + 0.06, z1 - t];
+    w.quad([a, 0.12, d], [b, 0.12, d], [b, 0.12, c], [a, 0.12, c]).quad([b, 0.12, d], [a, 0.12, d], [a, h - 0.03, d], [b, h - 0.03, d]).quad([a, 0.12, d], [a, 0.12, c], [a, h - 0.03, c], [a, h - 0.03, d]).quad([b, 0.12, c], [b, 0.12, d], [b, h - 0.03, d], [b, h - 0.03, c]);
+    w.stream('holo').surface(Mat.glass, 0x2f8f94, { glow: 0.1 }).quad([a, 0.41, d], [b, 0.41, d], [b, 0.41, c], [a, 0.41, c]);
+    for (const x of [0.85, 1.75]) {
+      w.stream('detail').surface(Mat.chrome, 0xb9b6ae, { wear: 0.6 }).tube([[x, 1.02, c], [x, 1.04, c + 0.14], [x, 1, c + 0.22], [x, 0.94, c + 0.24]], 0.024, 7);
+      w.stream('holo').surface(Mat.glass, 0xbfe6e4, { glow: 0.05 }).tube([[x, 0.94, c + 0.24], [x, 0.7, c + 0.27], [x, 0.4, c + 0.285]], 0.011, 5);
+    }
+    w.light('point', 1.3, 0.62, 0.6, { color: 0x7fe3d4, power: 60, w: 0.8, mode: 3, range: 7 });
+    for (const x of [0.55, 1.35, 2.05]) if (r(3 + x) < 0.75) w.anchor('seat', x, h, z1 - 0.06);
+  },
+};
+
 /** Glazed telephone box with a tube in its roof. */
 const booth: Cluster = {
   wide: 1.2,
@@ -706,7 +731,7 @@ const picnic: Cluster = {
   },
 };
 
-const CLUSTERS = { machines, rubbish, delivery, kitchen, bikes, cabinets, pots, supper, drums, pallets, generator, shut, planterBench, shrubs, cart, terrace, bar, basin, booth, shelter, notices, movedOut, repair, altar, decorators, collector, game, rack, trolley, barrels, greens, clothes, lockers, cableDrum, welder, wok, scooters, picnic } as const satisfies Record<string, Cluster>;
+const CLUSTERS = { machines, rubbish, delivery, kitchen, bikes, cabinets, pots, supper, drums, pallets, generator, shut, planterBench, shrubs, cart, terrace, bar, basin, trough, booth, shelter, notices, movedOut, repair, altar, decorators, collector, game, rack, trolley, barrels, greens, clothes, lockers, cableDrum, welder, wok, scooters, picnic } as const satisfies Record<string, Cluster>;
 type Kind = keyof typeof CLUSTERS;
 const NAMES = Object.keys(CLUSTERS) as Kind[];
 /** Groups further apart than this may be alike, metres. */
@@ -740,7 +765,12 @@ const CORNERS: Pools = {
     wide: ['notices', 'pallets', 'drums', 'cableDrum', 'generator', 'shut', 'welder', 'decorators'],
   },
   4: { living: [], market: [], service: [], wide: [] },
-  5: { living: [], market: [], service: [], wide: [] },
+  5: {
+    living: ['trough', 'bar', 'notices', 'machines', 'lockers', 'bikes', 'booth', 'game'],
+    market: ['bar', 'trough', 'clothes', 'machines', 'greens', 'notices', 'shut', 'booth'],
+    service: ['lockers', 'cabinets', 'delivery', 'machines', 'trolley', 'rack', 'decorators'],
+    wide: ['trough', 'bar', 'booth', 'notices', 'machines', 'lockers', 'movedOut', 'bikes'],
+  },
 };
 
 /** What people set up where there is room, facing the open. */
