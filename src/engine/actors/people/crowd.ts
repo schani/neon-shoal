@@ -361,8 +361,8 @@ export class Crowd {
 
   private draw(person: number, x: number, y: number, z: number, yaw: number, speed: number, step: number, size: number, seen: boolean): number {
     const { eye, strain } = this;
-    const aside = Math.hypot(x - eye.x, z - eye.z);
-    const d = Math.hypot(aside, y + 1 - eye.y);
+    const aside = Math.sqrt((x - eye.x) ** 2 + (z - eye.z) ** 2);
+    const d = Math.sqrt(aside * aside + (y + 1 - eye.y) ** 2);
     const near = d < (seen ? this.nearby : UNSEEN);
     if (!seen && !near) return -1;
     const tall = (TALL * this.zoom) / Math.max(d, 0.1);
