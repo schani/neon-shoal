@@ -1,8 +1,9 @@
 import { Mat } from '../../../engine';
 import { DECK_Y, levelBase, levelTop, roomSwatch } from '../../../model';
+import { shade } from '../../architecture/parts/common/colors';
 import { edgeIn, edgeOut } from '../../architecture/parts/common/frames';
+import { bulb, downlight, SODIUM } from '../../architecture/parts/common/lamps';
 import { lantern } from '../../architecture/parts/common/signage';
-import { cable } from '../../architecture/parts/common/shapes';
 import { bollard, crateStack } from '../../architecture/parts/common/street';
 import { ceilingLamp } from '../../architecture/parts/common/under';
 import { WARM } from '../lamps';
@@ -161,53 +162,68 @@ export const pier: Builder = (s) => {
   const land = [0, 1, 2, 3].find((k) => s.town.has(grid.neighbors[c * 4 + k]!, 0)) ?? 0;
   const out = (land + 2) & 3;
 
-  // Planked jetty from the seaward side.
+  // Planked jetty from the seaward side, on driven piles.
   const l = edgeOut(w, foot, out, 0);
   const m = l / 2;
   const long = 5.2;
   const half = 1.15;
   const y = 1.15;
+  const r = (i: number) => s.rnd(c, i);
   s.beat(0.1, ...w.point(m, y, 0.2));
-  w.stream('core').surface(Mat.wood, 0x6a5240, { wear: 0.7 });
-  for (const x of [m - half + 0.12, m + half - 0.12]) w.box(x - 0.09, y - 0.28, -0.2, x + 0.09, y - 0.06, long, 'k');
-  w.surface(Mat.wood, 0x9a7a58, { wear: 0.6 });
-  const planks = 15;
+  w.stream('core').surface(Mat.timber, 0x4a4038, { wear: 1 });
+  for (const x of [-0.85, 0, 0.85]) w.box(m + x - 0.07, y - 0.27, -0.2, m + x + 0.07, y - 0.05, long - 0.05, 'k');
+  const planks = 34;
   for (let i = 0; i < planks; i++) {
-    const z0 = -0.15 + ((long + 0.15) * i) / planks;
-    const wob = (s.rnd(c, i + 10) - 0.5) * 0.12;
-    w.box(m - half + wob, y - 0.06, z0 + 0.02, m + half + wob, y + 0.02 + (i % 3) * 0.006, z0 + long / planks, 'b');
+    const [q, t] = [r(10 + i), r(50 + i)];
+    if (q < 0.03) continue;
+    const z0 = ((long + 0.1) * i) / planks - 0.1;
+    const [lx, rx, up] = [m - half - t * 0.05, m + half + q * 0.05, y + (q - 0.5) * 0.014];
+    w.surface(Mat.timber, shade(q > 0.9 ? 0x9c8a70 : 0x6e6354, (t - 0.5) * 0.3), { wear: 0.9, seed: q });
+    w.box(lx, y - 0.05, z0 + 0.012, rx, up, z0 + 0.145, 'b');
   }
   // A step from the deck.
-  w.box(m - 0.6, y, -0.2, m + 0.6, y + 0.24, 0.16, 'bk');
+  w.surface(Mat.timber, 0x6a5d4e, { wear: 0.9 }).box(m - 0.6, y, -0.2, m + 0.6, y + 0.24, 0.16, 'bk');
   s.beat(0.3, ...w.point(m, y, long / 2));
-  for (const z of [1.1, long - 0.35])
-    for (const x of [m - half - 0.08, m + half + 0.08]) {
-      const tall = z > 3 ? 1.75 : 0.95;
-      w.surface(Mat.wood, 0x4f3d30, { wear: 0.9 }).cylinder(x, -3, z, y + tall - 0.4, 0.13, 0.11, 7, 'top');
-      w.surface(Mat.fabric, 0xb9a477).cylinder(x, y + 0.14, z, y + 0.3, 0.155, 0.155, 7, 'both');
+  for (const [i, z] of [0.7, 2.8, long - 0.25].entries()) {
+    w.stream('core').surface(Mat.timber, 0x4a4038, { wear: 1 });
+    for (const dz of [-0.2, 0.12]) w.box(m - half - 0.3, y - 0.5, z + dz, m + half + 0.3, y - 0.27, z + dz + 0.08, '');
+    for (const e of [-1, 1]) {
+      const x = m + e * (half + 0.17);
+      const top = y + (i === 2 ? 0.95 : 0.45) + r(90 + i * 2 + e) * 0.15;
+      w.stream('core').surface(Mat.bark, 0x5b5148, { wear: 1 }).cylinder(x, -4, z, top, 0.15, 0.125, 9, 'top');
+      w.surface(Mat.moss, 0x2a3122, { wear: 1 }).cylinder(x, -1.2, z, 0.34, 0.165, 0.155, 9, 'none');
+      w.surface(Mat.gravel, 0x77746a, { wear: 1 }).cylinder(x, -0.15, z, 0.14, 0.18, 0.172, 9, 'none');
+      w.stream('detail').surface(Mat.fabric, 0x8d8068, { wear: 0.8 }).cylinder(x, y + 0.16, z, y + 0.29, 0.152, 0.152, 9, 'both');
+      if (e < 0) w.surface(Mat.timber, 0x4a4038, { wear: 1 }).tube([[x, 0.3, z + 0.17], [m + half + 0.17, y - 0.35, z + 0.17]], 0.05, 5);
+      if (i < 2) w.surface(Mat.fabric, 0x8d8068, { wear: 0.8 }).cable([x, y + 0.24, z], [x, y + 0.24, [2.8, long - 0.25][i]!], 0.2, 0.018, 7);
     }
-  // Mooring lamps at the end, rope between the posts.
-  for (const [i, x] of [m - half - 0.08, m + half + 0.08].entries()) {
-    w.stream('detail').surface(Mat.fabric, 0xb9a477);
-    cable(w, [x, y + 0.25, 1.1], [x, y + 0.9, long - 0.35], 0.22, 0.035, 6);
-    const color = i ? 0xff5a4a : 0x4affa0;
-    lantern(w, x, y + 1.72, long - 0.35 + 0.2, 0.13, 0.28, WARM, 3);
-    w.surface(Mat.neon, color, { glow: 0.5 }).cylinder(x, y + 1.36, long - 0.35, y + 1.46, 0.07, 0.07, 6, 'top');
-    s.glow(x, y + 1.42, long - 0.35, color, 0.5, 0.8, 'lamp');
-    s.glow(x, y + 1.48, long - 0.15, WARM, 0.9, 0.5, 'lantern', i * 0.4);
   }
+  // Working lamp on a pole at the head, a small red one above for boats.
+  const [px, pz] = [m + half + 0.17, long - 0.02];
+  w.stream('core').surface(Mat.galvanised, 0x8b908f, { wear: 1 }).cylinder(px, y - 0.4, pz, y + 3.1, 0.04, 0.035, 7, 'top');
+  w.stream('detail').tube([[px, y + 2.85, pz], [px - 0.3, y + 3, pz - 0.35], [px - 0.45, y + 2.95, pz - 0.5]], 0.018, 5);
+  w.surface(Mat.metal, 0x39443f, { wear: 0.9 }).cylinder(px - 0.45, y + 2.76, pz - 0.5, y + 2.95, 0.21, 0.05, 10, 'top');
+  w.surface(Mat.neon, SODIUM, { glow: 0.6 });
+  ball(w, px - 0.45, y + 2.78, pz - 0.5, 0.06, 6);
+  downlight(w, px - 0.45, y + 2.74, pz - 0.5, SODIUM, 260, 1.15, { shadow: 0.5 });
+  w.surface(Mat.neon, 0xff2a18, { glow: 0.4 }).cylinder(px, y + 3.1, pz, y + 3.2, 0.045, 0.045, 7, 'top');
+  bulb(w, px, y + 3.3, pz, 0xff2a18, 3);
+  // Ladder into the water.
+  w.stream('detail').surface(Mat.rust, 0x6f5a4b, { wear: 0.9 });
+  for (const e of [-0.2, 0.2]) w.tube([[m + e, -0.9, long + 0.1], [m + e, y + 0.7, long + 0.1], [m + e, y + 0.78, long - 0.05], [m + e, y, long - 0.25]], 0.02, 5);
+  for (let i = 0; i < 6; i++) w.tube([[m - 0.2, -0.7 + i * 0.3, long + 0.1], [m + 0.2, -0.7 + i * 0.3, long + 0.1]], 0.013, 4);
   // Rods lean over the water with their lines out.
   s.beat(0.5, ...w.point(m, y, long));
-  for (const [i, x] of [m - 0.55, m + 0.6].entries()) {
+  for (const [i, x] of [m - 0.75, m + 0.75].entries()) {
     const bend = i ? 0.25 : -0.3;
-    w.stream('detail').surface(Mat.wood, 0x2e2a28).tube([[x, y + 0.05, long - 0.7], [x + bend * 0.3, y + 1.3, long + 0.2], [x + bend, y + 2.1, long + 1.3], [x + bend * 1.3, y + 2.25, long + 2]], 0.026, 4);
-    w.surface(Mat.plastic, 0xe8eef0).tube([[x + bend * 1.3, y + 2.25, long + 2], [x + bend * 1.4, 0.05, long + 2.15]], 0.01, 3);
-    w.stream('core').surface(Mat.neon, 0xff7a3a, { glow: 0.3 });
-    ball(w, x + bend * 1.4, 0.06, long + 2.15, 0.08, 5);
+    w.stream('detail').surface(Mat.plastic, 0x1d1f20).tube([[x, y + 0.05, long - 0.7], [x + bend * 0.3, y + 1.3, long + 0.2], [x + bend, y + 2.1, long + 1.3], [x + bend * 1.3, y + 2.25, long + 2]], 0.013, 4);
+    w.surface(Mat.plastic, 0xc8d0d2).tube([[x + bend * 1.3, y + 2.25, long + 2], [x + bend * 1.4, 0.05, long + 2.15]], 0.003, 3);
+    w.surface(Mat.plastic, 0xb8432a);
+    ball(w, x + bend * 1.4, 0.03, long + 2.15, 0.035, 5);
     s.spot('angler', x, y, long - 0.75, 0.6);
-    // Tackle box and bucket.
-    w.stream('detail').surface(Mat.plastic, i ? 0xc8452f : 0x2f7fa8).box(x - 0.42, y + 0.02, long - 1.7, x - 0.06, y + 0.24, long - 1.45, 'b');
+    w.prop(i ? 'bucket' : 'styrofoam_box', x - (i ? -0.2 : 0.1), y, long - 1.6, { yaw: r(120 + i) * 6, scale: i ? 0.6 : 0.8, seed: r(120 + i), wear: 0.8 });
   }
+  w.prop('rope_coil', m - 0.7, y, 1.6, { yaw: r(122) * 6, seed: r(122) }).prop('lifebuoy', px, y + 1.3, pz - 0.06, { yaw: Math.PI, seed: r(123), wear: 0.6 });
   for (const side of [-1, 1]) {
     w.push().translate(m + side * (half + 1.25), 0, long * 0.52).rotate('y', side > 0 ? 0 : Math.PI);
     s.spot('berth', 0, 0, 0, 1.2);
@@ -226,7 +242,7 @@ export const pier: Builder = (s) => {
     if (k === ((land + 1) & 3)) {
       crateStack(w, e * 0.5, 0, 0.55, (i) => s.rnd(c, i + 200));
     } else if (k === ((land + 3) & 3)) {
-      w.stream('detail').surface(Mat.wood, 0x6a5240);
+      w.stream('detail').surface(Mat.timber, 0x5d5348, { wear: 0.9 });
       for (const x of [e * 0.38, e * 0.38 + 1.7]) w.box(x - 0.05, 0, 0.9, x + 0.05, 1.7, 1.0, 'b');
       w.box(e * 0.38 - 0.15, 1.6, 0.9, e * 0.38 + 1.85, 1.7, 1.0, '');
       net(s, e * 0.38, e * 0.38 + 1.7, 0.35, 1.6, 0.95, 0.2);
@@ -238,20 +254,20 @@ export const pier: Builder = (s) => {
 /** Fishing net hung from a bar, with floats. */
 function net(s: Stage, x0: number, x1: number, y0: number, y1: number, z: number, belly: number): void {
   const { w } = s;
-  w.stream('detail').surface(Mat.fabric, 0x4f8f86);
-  const n = Math.max(3, Math.round((x1 - x0) / 0.28));
+  w.stream('detail').surface(Mat.fabric, 0x46564e, { wear: 0.8 });
+  const n = Math.max(3, Math.round((x1 - x0) / 0.17));
   for (let i = 0; i <= n; i++) {
     const x = x0 + ((x1 - x0) * i) / n;
     const low = y0 + 0.25 * Math.sin((i / n) * Math.PI * 2 + 1) * 0.5;
-    w.tube([[x, y1, z], [x + 0.1, (y1 + low) / 2, z + belly], [x, low, z + belly * 0.6]], 0.016, 3);
+    w.tube([[x, y1, z], [x + 0.1, (y1 + low) / 2, z + belly], [x, low, z + belly * 0.6]], 0.006, 3);
   }
-  const rows = Math.max(2, Math.round((y1 - y0) / 0.3));
+  const rows = Math.max(2, Math.round((y1 - y0) / 0.19));
   for (let j = 1; j <= rows; j++) {
     const t = j / rows;
-    w.tube([[x0, y1 + (y0 - y1) * t, z + belly * Math.sin(t * 2.2)], [(x0 + x1) / 2, y1 + (y0 - y1) * t - 0.08, z + belly * Math.sin(t * 2.2) + 0.05], [x1, y1 + (y0 - y1) * t, z + belly * Math.sin(t * 2.2)]], 0.016, 3);
+    w.tube([[x0, y1 + (y0 - y1) * t, z + belly * Math.sin(t * 2.2)], [(x0 + x1) / 2, y1 + (y0 - y1) * t - 0.08, z + belly * Math.sin(t * 2.2) + 0.05], [x1, y1 + (y0 - y1) * t, z + belly * Math.sin(t * 2.2)]], 0.006, 3);
   }
-  w.surface(Mat.plastic, 0xf08a3a);
-  for (let i = 0; i < 4; i++) ball(w, x0 + ((x1 - x0) * (i + 0.5)) / 4, y0 + 0.02, z + belly * 0.7, 0.08, 5);
+  w.surface(Mat.plastic, 0xa8673c, { wear: 0.9 });
+  for (let i = 0; i < 4; i++) ball(w, x0 + ((x1 - x0) * (i + 0.5)) / 4, y0 + 0.02, z + belly * 0.7, 0.06, 5);
 }
 
 export const stilt: Builder = (s) => {

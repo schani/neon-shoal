@@ -245,8 +245,7 @@ export class Paving {
   patch(x: number, z: number, wide: number, long: number, turn: number, skin: Skin, lift = LIFT): void {
     this.w.stream('core');
     this.drape(x, z, wide, long, turn, (px, y, pz) => {
-      const { pool } = this.plan.lane(px, pz);
-      this.paint(skin, 0.01 + 0.99 * pool);
+      this.paint(skin, this.plan.paved(px, pz) ? 0 : 0.01 + 0.99 * this.plan.lane(px, pz).pool);
       return this.w.vertex(px, y, pz, 0, 1, 0, px, pz);
     }, lift);
   }

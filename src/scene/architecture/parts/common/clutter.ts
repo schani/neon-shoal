@@ -2,6 +2,7 @@ import { CATALOG, Mat, type MeshWriter, type PropName } from '../../../../engine
 import type { StyleId } from '../../../../model';
 import { downlight, HALOGEN, TUNGSTEN } from './lamps';
 import { at } from './frames';
+import { batten } from './interior';
 
 type Rnd = (i: number) => number;
 
@@ -265,11 +266,56 @@ const terrace: Cluster = {
   },
 };
 
+/** Glazed telephone box with a tube in its roof. */
+const booth: Cluster = {
+  wide: 1.2,
+  deep: 1,
+  draw(w, r) {
+    const [x0, x1, z0, z1, h] = [0.12, 1.02, 0.05, 0.95, 2.25];
+    w.stream('detail').surface(Mat.metal, 0x51605c, { wear: 0.8 });
+    for (const x of [x0, x1 - 0.05]) for (const z of [z0, z1 - 0.05]) w.box(x, 0, z, x + 0.05, h, z + 0.05, 'tb');
+    for (const y of [0, 0.85, h - 0.34]) for (const z of [z0 + 0.01, z1 - 0.04]) w.box(x0 + 0.05, y, z, x1 - 0.05, y + 0.05, z + 0.03, 'lr');
+    for (const y of [0, 0.85, h - 0.34]) for (const x of [x0 + 0.01, x1 - 0.04]) w.box(x, y, z0 + 0.05, x + 0.03, y + 0.05, z1 - 0.05, 'fk');
+    w.box(x0 - 0.03, h, z0 - 0.03, x1 + 0.03, h + 0.06, z1 + 0.03, '');
+    w.surface(Mat.glass, 0x8fa39c, { wear: 0.8 }).rect(x0 + 0.05, 0.05, x1 - 0.05, h - 0.34, z1 - 0.02);
+    w.surface(Mat.glassFrosted, 0x9fb0a8, { wear: 0.8 }).quad([x0 + 0.02, 0.05, z0 + 0.05], [x0 + 0.02, 0.05, z1 - 0.05], [x0 + 0.02, h - 0.34, z1 - 0.05], [x0 + 0.02, h - 0.34, z0 + 0.05]);
+    w.quad([x1 - 0.02, 0.05, z1 - 0.05], [x1 - 0.02, 0.05, z0 + 0.05], [x1 - 0.02, h - 0.34, z0 + 0.05], [x1 - 0.02, h - 0.34, z1 - 0.05]);
+    w.stream('core').surface(Mat.neon, 0xe4fff0, { glow: 0.42 }).box(x0 + 0.02, h - 0.26, z0 + 0.02, x1 - 0.02, h - 0.04, z1 - 0.02, 'tb');
+    w.stream('detail').prop('payphone', 0.57, 1.3, z0 + 0.06, { seed: r(0), wear: 0.8 });
+    w.light('point', 0.57, h - 0.42, 0.5, { color: 0xe4fff0, power: 75, w: 0.6, mode: r(1) < 0.15 ? 2 : 0, shadow: 0.4 });
+    w.decal('stickers', x0 + 0.1, 1.1, x0 + 0.45, 1.5, z1 - 0.018, { seed: r(2) });
+  },
+};
+
+/** Bus stop: glass on steel, a seat, a lit panel at one end. */
+const shelter: Cluster = {
+  wide: 3.5,
+  deep: 1.4,
+  draw(w, r) {
+    const [l, h] = [3.4, 2.35];
+    w.stream('detail').surface(Mat.steel, 0x9da3a5, { wear: 0.7 });
+    for (const x of [0.05, 1.7, l - 0.1]) w.box(x, 0, 0.06, x + 0.06, h, 0.14, 'tb').box(x, h - 0.12, 0.14, x + 0.06, h, 1.3, '');
+    w.box(0, h, 0, l, h + 0.05, 1.35, '').box(0.1, 0.42, 0.2, l - 0.95, 0.47, 0.56, '').box(0.4, 0, 0.32, 0.46, 0.42, 0.4, 'tb').box(l - 1.3, 0, 0.32, l - 1.24, 0.42, 0.4, 'tb');
+    w.surface(Mat.glass, 0x93a6a4, { wear: 0.7 }).rect(0.11, 0.25, 1.7, h - 0.15, 0.1).rect(1.76, 0.25, l - 0.1, h - 0.15, 0.1);
+    w.decal('flyers', 0.4, 1.1, 1.2, 1.9, 0.102, { seed: r(0) });
+    // Advertising panel, seen from both ends of the street.
+    w.surface(Mat.steel, 0x3a3f42, { wear: 0.6 }).box(l - 0.12, 0.3, 0.2, l + 0.02, 2.15, 1.3, '');
+    const seed = r(1);
+    w.stream('core').surface(Mat.screen, 0xffffff, { glow: 0.24, seed });
+    w.quad([l + 0.025, 0.4, 1.22], [l + 0.025, 0.4, 0.28], [l + 0.025, 2.05, 0.28], [l + 0.025, 2.05, 1.22], [0, 0, 1, 1]);
+    w.quad([l - 0.125, 0.4, 0.28], [l - 0.125, 0.4, 1.22], [l - 0.125, 2.05, 1.22], [l - 0.125, 2.05, 0.28], [0, 0, 1, 1]);
+    for (const e of [-1, 1]) w.light('rect', e > 0 ? l + 0.05 : l - 0.15, 1.2, 0.75, { color: 0xdfe9ff, power: 260, w: 0.9, h: 1.6, dir: [e, 0, 0], along: [0, 0, -e], mode: 0 });
+    batten(w, 1.6, h, 0.7, 1.2, { glow: 0.46 });
+    for (const x of [0.7, 1.6]) w.anchor('seat', x, 0.47, 0.42);
+    w.anchor('lamp', 1.6, h - 0.1, 0.7, 1, 0xe6ffe0);
+  },
+};
+
 /** What collects in the dead corners between houses. */
 export const CORNERS: Record<StyleId, readonly Cluster[]> = {
-  0: [machines, kitchen, rubbish, delivery, shut, bikes, pots, cabinets, machines],
+  0: [machines, kitchen, rubbish, delivery, shut, bikes, pots, cabinets, machines, booth],
   1: [kitchen, pots, bikes, rubbish, supper, delivery, machines],
-  2: [cabinets, shrubs, machines, shrubs],
+  2: [cabinets, shrubs, machines, shrubs, booth],
   3: [drums, pallets, rubbish, generator, drums, shut],
   4: [],
   5: [],
@@ -277,10 +323,10 @@ export const CORNERS: Record<StyleId, readonly Cluster[]> = {
 
 /** What people set up where there is room, facing the open. */
 export const PLACES: Record<StyleId, readonly Cluster[]> = {
-  0: [planterBench, cart, supper, shut, bikes],
+  0: [planterBench, cart, supper, shut, bikes, shelter],
   1: [supper, cart, planterBench, pots],
-  2: [planterBench, shrubs, planterBench],
+  2: [planterBench, shelter, shrubs, planterBench],
   3: [pallets, drums, delivery, cabinets],
   4: [planterBench, pots, supper],
-  5: [terrace, planterBench, cart, terrace],
+  5: [terrace, planterBench, cart, terrace, shelter],
 };

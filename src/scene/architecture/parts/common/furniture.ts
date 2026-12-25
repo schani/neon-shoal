@@ -1,8 +1,10 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y, type StyleId } from '../../../../model';
 import type { DeckCtx } from '../../context';
+import type { Rim } from '../../streetPlan';
 import { CORNERS, PLACES } from './clutter';
 import { edgeIn } from './frames';
+import { downlight, HALOGEN } from './lamps';
 import type { Paving } from './paving';
 import { posts } from './posts';
 import { quayUse, stepsAt } from './quay';
@@ -67,6 +69,10 @@ function kerbside(w: MeshWriter, c: DeckCtx, p: Paving): void {
       });
     }
     const run = points.filter((r) => r.side >= 0 && plan.sides[r.side] === 'wall');
+    if (run.length >= 3 && c.crnd(210) < 0.06 && c.style !== 1) {
+      roadworks(w, c, p, run[run.length >> 1]!);
+      break;
+    }
     if (run.length < 3 || s < 0.62 || !PARKED.has(c.style)) continue;
     const n = s > 0.88 ? 2 : 1;
     for (let i = 0; i < n; i++) {
@@ -76,6 +82,20 @@ function kerbside(w: MeshWriter, c: DeckCtx, p: Paving): void {
       w.prop('scooter', 0, 0, 0, { yaw: Math.PI / 2 + (c.crnd(190 + i) - 0.5) * 0.3, seed: c.crnd(192 + i), tint: [0xffffff, 0x8a4038, 0x4d6a5a, 0x3f4f66][Math.floor(c.crnd(194 + i) * 4)]!, wear: 0.7 });
     }
   }
+}
+
+/** A hole somebody is still working on: barriers, cones, spoil and a work lamp. */
+function roadworks(w: MeshWriter, c: DeckCtx, p: Paving, r: Rim): void {
+  const [x, z] = [r.x + r.ox * 1.05, r.z + r.oz * 1.05];
+  const turn = Math.atan2(-r.ox, r.oz);
+  p.patch(x, z, 1.7, 0.75, turn, [Mat.soil, 0x2f2a24, 1], 0.009);
+  w.frame(x, DECK_Y + p.plan.lane(x, z).y, z, r.oz, -r.ox).stream('detail');
+  const s = (i: number) => c.crnd(211 + i);
+  for (const [i, e] of [-1.15, 1.15].entries()) w.prop('barrier_striped', e, 0, 0, { yaw: Math.PI / 2 + (s(i) - 0.5) * 0.3, scale: 0.8, seed: s(i), wear: 0.8 });
+  for (let i = 0; i < 4; i++) w.prop('traffic_cone', -0.9 + i * 0.6 + (s(4 + i) - 0.5) * 0.2, 0, 0.62 + (s(8 + i) - 0.5) * 0.15, { yaw: s(4 + i) * 6, seed: s(4 + i), wear: 0.8 });
+  w.prop('rubble', -0.2, 0, -0.35, { yaw: s(12) * 6, scale: 0.55, seed: s(12) }).prop('cement_bag', 0.6, 0, -0.42, { yaw: 1.4, seed: s(13), wear: 0.7 });
+  w.prop('flood_light_floor', 0.95, 0.02, -0.35, { yaw: -1.2, glow: 1, seed: s(14) });
+  downlight(w, 0.85, 0.35, -0.3, HALOGEN, 220, 0.9, { dir: [-1, -0.15, 0.3], w: 0.2, shadow: 0.6 });
 }
 
 /** Paper trodden into the ground, weeds in the joints. */

@@ -1,8 +1,8 @@
-import { type LeafKind, leafSeed, Mat, type MeshWriter, signSlot } from '../../../../engine';
+import { Mat, type MeshWriter, signSlot } from '../../../../engine';
 import type { StyleId, Swatch } from '../../../../model';
 import { CORNERS, stack } from './clutter';
 import { at } from './frames';
-import { block, sheet } from './shapes';
+import { sheet } from './shapes';
 
 /*
  * Set dressing. Everything stands at (x, y, z) with its back towards -z, so against a wall z = 0 works.
@@ -15,24 +15,6 @@ export function crateStack(w: MeshWriter, x: number, y: number, z: number, rnd: 
   w.stream('detail');
   stack(w, Array.from({ length: 1 + Math.floor(rnd(1) * 3) }, () => box), x, y, z + 0.32, rnd, 2);
   stack(w, [rnd(6) < 0.5 ? 'crate_plastic_red' : 'crate_plastic_yellow', 'crate_plastic_yellow'], x + 0.68, y, z + 0.34, rnd, 7);
-}
-
-/** Leaf cards crossing at the middle: any pot plant, shrub or weed. */
-export function tuft(w: MeshWriter, x: number, y: number, z: number, size: number, color: number, seed: number, cards = 3, kind: LeafKind = 'cluster'): void {
-  w.stream('foliage').surface(Mat.leaf, color, { seed: leafSeed(kind, seed % 1) });
-  for (let i = 0; i < cards; i++) {
-    const a = seed * 6.28 + (i / cards) * Math.PI;
-    const c = Math.cos(a) * size * 0.55;
-    const s = Math.sin(a) * size * 0.55;
-    w.quad([x - c, y, z - s], [x + c, y, z + s], [x + c, y + size, z + s], [x - c, y + size, z - s], [0, 0, 1, 1]);
-  }
-}
-
-export function planter(w: MeshWriter, x: number, y: number, z: number, length: number, color: number, seed: number, leaf = 0x5f9a4a): void {
-  w.stream('detail').surface(Mat.concrete, color, { wear: 0.7 });
-  block(w, x - length / 2, y, z + 0.05, x + length / 2, y + 0.42, z + 0.5, 0.04);
-  const n = Math.max(1, Math.round(length / 0.5));
-  for (let i = 0; i < n; i++) tuft(w, x - length / 2 + (length * (i + 0.5)) / n, y + 0.38, z + 0.28, 0.6 + ((seed * 7 + i * 0.37) % 1) * 0.45, leaf, (seed + i * 0.31) % 1, 2);
 }
 
 /** Slatted bench with a back, 2.2 m. */
@@ -74,7 +56,6 @@ export interface ClutterLook {
   swatch: Swatch;
   rnd: (i: number) => number;
   style?: StyleId;
-  leaf?: number;
 }
 
 /** Fill free stretches [x0, x1] at the foot of a wall with things people leave there. Nothing reaches further than 1.1 m. */
