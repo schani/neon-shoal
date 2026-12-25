@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Quaternion } from 'three/webgpu';
 import type { Wall } from '../../model';
-import type { Light, LightKind } from '../lights/light';
+import { type Light, type LightKind, peakIntensity, usefulRange } from '../lights/light';
 import type { PropName, PropRef } from '../props/catalog';
 import { kit, type RunKit } from '../props/runs';
 
@@ -99,7 +99,7 @@ export const Mat = {
   planks: 43,
   /** Boards under flaking paint, upright. */
   paintedWood: 44,
-  /** Fine Japanese timber cladding, upright. */
+  /** Charred Japanese cladding: lapped boards along u, held down by battens. */
   timberWall: 45,
   plywood: 46,
   /** Clay roof tiles, courses along u. */
@@ -291,6 +291,8 @@ export interface Emitter {
   b: number;
   /** 0 always on; 1 follows night; 2 flickers. */
   mode: number;
+  /** Stands for a `Light`, which lights surfaces up to this many metres directly: only what lies beyond, and its bounce, count. */
+  reach?: number;
 }
 
 export interface PropOptions {
@@ -314,6 +316,7 @@ export interface LightOptions {
   dir?: V3;
   /** Local axis of a rect's width or a tube's length. Default: local x. */
   along?: V3;
+  /** Default: as far as it is of use. */
   range?: number;
   angle?: number;
   w?: number;
@@ -513,10 +516,22 @@ export class MeshWriter {
   }
 
   /** Mark the wall plane at depth z, over whatever is drawn there. The current stream and surface stay as they are. */
-  decal(kind: DecalKind, x0: number, y0: number, x1: number, y1: number, z = 0, { tint = 0xffffff, seed = 0.5, opacity = 1 }: DecalOptions = {}): this {
+  decal(kind: DecalKind, x0: number, y0: number, x1: number, y1: number, z = 0, options?: DecalOptions): this {
+    const f = z + DECAL_LIFT;
+    return this.marked(kind, options, () => this.quad([x0, y0, f], [x1, y0, f], [x1, y1, f], [x0, y1, f], [0, 0, 1, 1]));
+  }
+
+  /** Mark the ground at height y. The picture stands upright seen from +z. */
+  groundDecal(kind: DecalKind, x0: number, z0: number, x1: number, z1: number, y = 0, options?: DecalOptions): this {
+    const f = y + DECAL_LIFT;
+    return this.marked(kind, options, () => this.quad([x0, f, z1], [x1, f, z1], [x1, f, z0], [x0, f, z0], [0, 0, 1, 1]));
+  }
+
+  /** Whatever `draw` adds is a mark: on curved or uneven ground, lay it a few millimetres above, with uv 0..1 across the mark. */
+  marked(kind: DecalKind, { tint = 0xffffff, seed = 0.5, opacity = 1 }: DecalOptions = {}, draw: () => void): this {
     const { buf, tint: color, data } = this;
     this.stream('decal').surface(DECALS.indexOf(kind) as MatId, tint, { seed, glow: opacity });
-    this.rect(x0, y0, x1, y1, z + DECAL_LIFT, [0, 0, 1, 1]);
+    draw();
     this.buf = buf;
     this.tint = color;
     this.data = data;
@@ -534,7 +549,7 @@ export class MeshWriter {
     return this;
   }
 
-  /** Box with chamfered edges: 3 visible-face groups plus bevel strips that catch rim light. */
+  /** Box with chamfered edges: 3 visible-face groups plus bevel strips that catch rim light and wear first. */
   bevelBox(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, b = 0.04): this {
     const mx = (x0 + x1) / 2;
     const my = (y0 + y1) / 2;
@@ -549,8 +564,12 @@ export class MeshWriter {
       p[(ax + 2) % 3] = v * (h[(ax + 2) % 3]! - b);
       return p;
     };
+    const { data } = this;
+    const worn = (data & ~0xff0000) | (Math.min(255, ((data >>> 16) & 255) + 100) << 16);
     for (let ax = 0; ax < 3; ax++) {
+      this.data = data;
       for (const s of [1, -1]) this.quad(P(ax, s, -s, -1), P(ax, s, s, -1), P(ax, s, s, 1), P(ax, s, -s, 1));
+      this.data = worn;
       // Bevel between face ±ax and face ±(ax+1).
       const bx = (ax + 1) % 3;
       for (const s of [1, -1])
@@ -576,6 +595,7 @@ export class MeshWriter {
           if (sx * sy * sz > 0) this.tri(i, i + 1, i + 2);
           else this.tri(i, i + 2, i + 1);
         }
+    this.data = data;
     return this.pop();
   }
 
@@ -734,7 +754,9 @@ export class MeshWriter {
   light(kind: LightKind, x: number, y: number, z: number, opt: LightOptions): this {
     const p = this.point(x, y, z);
     const [r, g, b] = linear(opt.color);
-    const { power, range = 14, angle = 0.9, w = 1, h = kind === 'tube' ? 0.03 : 1, mode = 1, shadow = kind === 'spot' ? 0.5 : 0 } = opt;
+    const area = kind === 'rect' || kind === 'tube';
+    const { power, angle = 0.9, w = area ? 1 : 0.15, h = kind === 'tube' ? 0.03 : 1, mode = 1, shadow = kind === 'spot' ? 0.5 : 0 } = opt;
+    const range = opt.range ?? usefulRange(peakIntensity({ kind, r: r * power, g: g * power, b: b * power, w, h }));
     const dir = this.axis(opt.dir ?? (kind === 'rect' ? [0, 0, 1] : [0, -1, 0]));
     const along = this.axis(opt.along ?? [1, 0, 0]);
     this.lights.push({ kind, x: p[0], y: p[1], z: p[2], dir, along, r: r * power, g: g * power, b: b * power, range, angle, w, h, mode, shadow, part: this.part });

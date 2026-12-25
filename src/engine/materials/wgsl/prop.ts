@@ -1,9 +1,9 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { commonWgsl } from './common';
-import { texturedWgsl } from './textured';
+import { waterWgsl } from './water';
 
-const set = (n: string): string => ['c', 'n', 'm'].map((k) => `${k}${n}: texture_2d_array<f32>, ${k}${n}S: sampler`).join(', ');
-const read = (n: string): string => `c = textureSampleGrad(c${n}, c${n}S, uv, layer, dx, dy); nm = textureSampleGrad(n${n}, n${n}S, uv, layer, dx, dy).xy; m = textureSampleGrad(m${n}, m${n}S, uv, layer, dx, dy);`;
+const set = (n: string): string => ['c', 'n', 'm'].map((k) => `${k}${n}: texture_2d_array<f32>`).join(', ');
+const read = (n: string): string => `c = textureSampleGrad(c${n}, samp, uv, layer, dx, dy); nm = textureSampleGrad(n${n}, samp, uv, layer, dx, dy).xy; m = textureSampleGrad(m${n}, samp, uv, layer, dx, dy);`;
 
 /**
  * A scanned model: its own pictures, repainted, soiled and wetted like the city around it.
@@ -12,7 +12,7 @@ const read = (n: string): string => `c = textureSampleGrad(c${n}, c${n}S, uv, la
  * Kinds: 0 solid, 1 glass, 2 leaf, 3 bulb, 4 wire. Returns the same four columns as the city's surfaces.
  */
 const surface = (name: string, sizes: readonly string[]): string => /* wgsl */ `
-fn ${name}(P: vec3f, N0: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: vec2f, nx: vec3f, ny: vec3f, a: vec4u, b: vec4u, restless: f32, sky: vec4f, clock: vec2f, ${sizes.map(set).join(', ')}) -> mat4x4f {
+fn ${name}(P: vec3f, N0: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: vec2f, nx: vec3f, ny: vec3f, a: vec4u, b: vec4u, restless: f32, sky: vec4f, clock: vec2f, open: f32, samp: sampler, ${sizes.map(set).join(', ')}) -> mat4x4f {
   let e = Env(sky.x, sky.y, sky.z, sky.w, clock.x, clock.y);
   // The side that faces the viewer, whichever way the triangle was wound.
   let face = cross(px, py); var N = normalize(N0); if (dot(N, face) * dot(V, face) < 0.0) { N = -N; }
@@ -55,11 +55,11 @@ fn ${name}(P: vec3f, N0: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: v
 
   // Water: darker pores, a film where rain lands, drops on what faces the sky.
   let porous = (1.0 - metal) * smoothstep(0.3, 0.75, rough) * select(1.0, 0.25, leaf); let up = N.y;
-  let wet = e.wet * select(0.45, 1.0, up > 0.7) * smoothstep(-0.5, 0.1, up);
+  let wet = e.wet * mix(0.25, 1.0, open) * select(0.45, 1.0, up > 0.7) * smoothstep(-0.5, 0.1, up);
   alb *= mix(vec3f(1), mix(vec3f(0.5), vec3f(1), alb * 0.35), wet * porous); rough = mix(rough, min(rough, mix(0.16, 0.42, porous)), wet * 0.85);
-  if (up > 0.85 && !leaf && e.wet > 0.02) {
-    let pool = smoothstep(0.45, 0.6, blotch + (e.wet - 0.75) * 0.5 - (1.0 - ao) * 0.2) * smoothstep(0.85, 0.97, up) * smoothstep(0.05, 0.5, e.wet);
-    n *= 1.0 - pool; rough = mix(rough, 0.05, pool); if (pool > 0.0 && dist < 25.0 && e.rain > 0.02) { n += rainRings(P.xz, e.time, e.rain) * 0.15 * pool * smoothstep(25.0, 10.0, dist); }
+  if (up > 0.85 && !leaf && wet > 0.02 && open > 0.1) {
+    let pool = smoothstep(0.45, 0.6, blotch + (e.wet - 0.75) * 0.5 - (1.0 - ao) * 0.2) * smoothstep(0.85, 0.97, up) * smoothstep(0.05, 0.5, wet) * open;
+    n *= 1.0 - pool; rough = mix(rough, 0.05, pool); if (pool > 0.0) { n += puddleSlope(P.xz, dist, e.time, e.rain) * pool; }
   }
   let nz = sqrt(max(0.05, 1.0 - dot(n, n))); var normal = normalize((gu * n.x + gv * n.y) * k + N * nz);
   if (leaf) { normal = normalize(normal + vec3f(0.0, 0.35, 0.0)); }
@@ -83,7 +83,7 @@ fn cNoise(p: vec3f) -> f32 {
   [commonWgsl],
 );
 
-const includes = [commonWgsl, texturedWgsl, noiseWgsl];
+const includes = [commonWgsl, waterWgsl, noiseWgsl];
 
 export const solidProp = wgslFn(surface('solidProp', ['A', 'B']), includes);
 export const cutProp = wgslFn(surface('cutProp', ['A']), includes);

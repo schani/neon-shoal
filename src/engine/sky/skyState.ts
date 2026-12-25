@@ -28,8 +28,10 @@ export const SKY = {
   cloudSun: u(new Color(0, 0, 0)),
   /** Integral of the wind, so gusts never make anything jump. */
   drift: u(new Vector2()),
+  /** 0 clean air → 1 dust: tall, thick and orange. */
+  dust: u(0),
   /** 0 calm → 1 storm swell. */
   swell: u(0.1),
   /** Where the last lightning struck. */
-  strike: u(new Vector3(400, 200, 0)),
+  strike: u(new Vector3(400, 440, 0)),
 };

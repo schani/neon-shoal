@@ -5,12 +5,12 @@ import {
 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
-import type { SurfaceVars } from '../materials/cityLighting';
-import { SurfaceMaterial } from '../materials/cityMaterial';
 import type { FieldLens } from '../materials/fieldLens';
+import { SurfaceMaterial, surfaceVars } from '../materials/lit';
 import type { PartAnim } from '../materials/partAnim';
 import { cutProp, propMask, solidProp } from '../materials/wgsl/prop';
 import type { N } from '../nodes';
+import type { Roofs } from '../weather/roofs';
 import { type PropCull, turn } from './cull';
 import { type Instances, STRIDE } from './instances';
 import { type Maps, MODEL_STRIDE, type PropLibrary, type PropStream } from './library';
@@ -18,7 +18,7 @@ import { type Maps, MODEL_STRIDE, type PropLibrary, type PropStream } from './li
 const LEAF = 2;
 
 /** One material per stream. The vertex shader finds its instance through the list the cull pass wrote. */
-export function propMaterial(stream: PropStream, library: PropLibrary, instances: Instances, cull: PropCull, gi: RadianceVolume, anim: PartAnim, lens: FieldLens): NodeMaterial {
+export function propMaterial(stream: PropStream, library: PropLibrary, instances: Instances, cull: PropCull, gi: RadianceVolume, anim: PartAnim, lens: FieldLens, roofs: Roofs): NodeMaterial {
   const cut = stream === 'cut';
   const rows: N = storage(instances.attribute, 'uvec4').toReadOnly();
   const models: N = storage(library.models, 'vec4').toReadOnly();
@@ -34,15 +34,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
   const vA: N = varyingProperty('uvec4', 'vPropA');
   const vB: N = varyingProperty('uvec4', 'vPropB');
 
-  const s: SurfaceVars = {
-    albedo: property('vec3', 'sAlbedo'),
-    metal: property('float', 'sMetal'),
-    normal: property('vec3', 'sNormal'),
-    rough: property('float', 'sRough'),
-    ao: property('float', 'sAo'),
-    f0: property('vec3', 'sF0'),
-    soft: property('float', 'sSoft'),
-  };
+  const s = surfaceVars();
   const glow: N = property('vec3', 'sGlow');
   const m = new SurfaceMaterial(s, gi);
   m.name = `Prop ${stream}`;
@@ -92,7 +84,9 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
   })();
 
   const state = lens.state(part);
-  const maps = (l: Maps): N[] => [l.color, l.normal, l.mask].flatMap((t) => [texture(t.map), texture(t.map)]);
+  const maps = (l: Maps): N[] => [l.color, l.normal, l.mask].map((t) => texture(t.map));
+  const { large, small, cut: cards } = library.maps;
+  const pictures = cut ? [texture(cards.color.map), ...maps(cards)] : [texture(large.color.map), ...maps(large), ...maps(small)];
   m.colorNode = Fn(() => {
     const turnBack = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
     const away: N = (cameraPosition as N).sub(positionWorld).toVar();
@@ -101,9 +95,9 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
     const py: N = turnBack((positionView as N).dFdy()).toVar();
     const args = [
       positionWorld, vNormal, away.div(dist.max(1e-4)), dist, px, py, vUv, vUv.dFdx(), vUv.dFdy(), vNormal.dFdx(), vNormal.dFdy(), vA, vB, state.y,
-      vec4(G.night, G.wet, G.rain, 0), vec2(G.time, G.flash),
+      vec4(G.night, G.wet, G.rain, 0), vec2(G.time, G.flash), roofs.open(positionWorld, vNormal),
     ];
-    const o: N = (cut ? (cutProp as N)(...args, ...maps(library.maps.cut)) : (solidProp as N)(...args, ...maps(library.maps.large), ...maps(library.maps.small))).toVar();
+    const o: N = ((cut ? cutProp : solidProp) as N)(...args, ...pictures).toVar();
     const [a, b, c, d] = [0, 1, 2, 3].map((i) => o.element(i).toVar()) as [N, N, N, N];
     s.albedo.assign(a.xyz);
     s.metal.assign(a.w);

@@ -1,4 +1,5 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
+import { downlight, face } from './lamps';
 import { block, raised, sheet } from './shapes';
 
 export interface Hole {
@@ -37,7 +38,8 @@ export function holedWall(w: MeshWriter, x0: number, y0: number, x1: number, y1:
  */
 export function pane(w: MeshWriter, h: Hole, z: number, seed: number, power = 0.8, frame = 0x55595c, glow = 0): void {
   w.surface(Mat.window, frame, { seed, glow }).rect(h.x0, h.y0, h.x1, h.y1, z, [0, 0, 1, 1]);
-  if (power > 0 && (seed > 0.4 || glow > 0)) w.emit((h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, z + 0.45, 0xffb070, power);
+  if (glow > 0 && power > 0) face(w, h.x0, h.y0, h.x1, h.y1, z + 0.05, 0xffc890, 0.3, h.y0 < 1.2 ? 0.5 : 0.2, { shadow: h.y0 < 1.2 ? 0.6 : 0 });
+  else if (power > 0 && seed > 0.4) w.emit((h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, z + 0.45, 0xffb070, power);
 }
 
 export interface WindowLook {
@@ -83,7 +85,7 @@ export function doorUnit(w: MeshWriter, h: Hole, color: number, lamp: number, z 
   const x = (h.x0 + h.x1) / 2;
   w.surface(Mat.darkMetal, 0x24272a).box(x - 0.22, h.y1 + 0.1, z, x + 0.22, h.y1 + 0.2, z + 0.2);
   w.surface(Mat.neon, lamp, { glow: 0.42 }).box(x - 0.18, h.y1 + 0.05, z + 0.03, x + 0.18, h.y1 + 0.1, z + 0.16);
-  w.emit(x, h.y1 - 0.15, z + 0.35, lamp, 2.2);
+  downlight(w, x, h.y1 + 0.02, z + 0.16, lamp, 90, 1.15, { shadow: 0.5 });
   w.anchor('door', x, h.y0, z + 0.7);
 }
 
@@ -103,14 +105,6 @@ export function slats(w: MeshWriter, x0: number, y0: number, x1: number, y1: num
   w.vertex(x0, y1, z, 0, 0, 1, y1, x0);
   w.tri(i, i + 1, i + 2);
   w.tri(i, i + 2, i + 3);
-}
-
-/** Split-system condenser on brackets, origin at the bottom centre of its back. */
-export function acUnit(w: MeshWriter, x: number, y: number, z: number, color = 0xb9bdb8): void {
-  w.stream('detail').surface(Mat.plastic, color, { wear: 0.65 });
-  raised(w, x - 0.42, y, x + 0.42, y + 0.6, z + 0.04, z + 0.42, 0.03);
-  w.surface(Mat.grate, 0x2b2f31).rect(x - 0.34, y + 0.07, x + 0.14, y + 0.53, z + 0.425);
-  w.surface(Mat.darkMetal, 0x3a3d40).box(x - 0.36, y - 0.07, z, x - 0.28, y, z + 0.4).box(x + 0.28, y - 0.07, z, x + 0.36, y, z + 0.4);
 }
 
 /** Rail along local x from x0 to x1 at depth z: posts and `bars` horizontal tubes. */
@@ -149,12 +143,6 @@ export function awning(w: MeshWriter, x0: number, x1: number, y: number, reach: 
   sheet(w, x0, y0 - 0.22, x1, y0, z1);
   w.stream('detail').surface(Mat.metal, 0x8a8f94);
   for (const x of [x0 + 0.04, x1 - 0.04]) w.tube([[x, y - drop - 0.35, z], [x, y0 - 0.02, z1 - 0.05]], 0.025, 3);
-}
-
-/** Downpipe or riser from y0 to y1 with brackets. */
-export function riser(w: MeshWriter, x: number, z: number, y0: number, y1: number, r: number, color: number, mat: MatId = Mat.metal): void {
-  w.stream('detail').surface(mat, color, { wear: 0.6 }).cylinder(x, y0, z, y1, r, r, 6, 'none');
-  w.box(x - r - 0.03, y1 - 0.35, 0, x + r + 0.03, y1 - 0.27, z + r + 0.02);
 }
 
 /** Louvred vent. */

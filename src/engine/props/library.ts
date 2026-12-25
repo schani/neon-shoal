@@ -128,7 +128,7 @@ export class PropLibrary {
 
     const { solid, cut } = LIBRARY;
     const large = solid.filter((l) => l.size > 512).length;
-    this.maps = { large: maps(renderer, 'Prop', 1024, large), small: maps(renderer, 'Prop small', 512, solid.length - large), cut: maps(renderer, 'Prop cut-out', 1024, cut.length, true) };
+    this.maps = { large: maps(renderer, 'Prop', 1024, large), small: maps(renderer, 'Prop small', 512, solid.length - large, { bare: true }), cut: maps(renderer, 'Prop cut-out', 1024, cut.length, { cutout: true }) };
     const next = { large: 0, small: 0, cut: 0 };
     const all = [...solid, ...cut];
     const layers = new Uint32Array(all.length * 4);
@@ -255,11 +255,11 @@ function threshold(m: Model, level: number): number {
 /** Kind of a vertex that needs no pictures. */
 const GLASS = 1;
 
-function maps(renderer: WebGPURenderer, label: string, size: number, count: number, cutout = false): Maps {
+function maps(renderer: WebGPURenderer, label: string, size: number, count: number, { cutout = false, bare = false } = {}): Maps {
   const layers = Math.max(1, count);
   return {
-    color: new TextureArray(renderer, { label: `${label} colour`, kind: 'color', size, layers, cutout }),
-    normal: new TextureArray(renderer, { label: `${label} normal`, kind: 'normal', size, layers, planes: 2 }),
-    mask: new TextureArray(renderer, { label: `${label} mask`, kind: 'mask', size, layers, planes: 4 }),
+    color: new TextureArray(renderer, { label: `${label} colour`, kind: 'color', size, layers, cutout, bare }),
+    normal: new TextureArray(renderer, { label: `${label} normal`, kind: 'normal', size, layers, planes: 2, bare: true }),
+    mask: new TextureArray(renderer, { label: `${label} mask`, kind: 'mask', size, layers, planes: 4, bare: true }),
   };
 }

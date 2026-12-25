@@ -34,7 +34,7 @@ export class Sky {
   /** Radiance with clouds and the glow of the far city, blurred by `level` mips. For reflections. */
   reflection(dir: N, level: N): N {
     const c: N = this.clouds.sample(dir, level).toVar();
-    return skyRadiance(dir).mul(c.a.oneMinus()).add(c.rgb).add(cityGlow(this.noise, dir, 1)).add(vec3(0.5, 0.62, 1).mul(c.a.mul(G.flash).mul(0.28)));
+    return skyRadiance(dir).mul(c.a.oneMinus()).add(c.rgb).add(cityGlow(this.noise, dir, 1)).add(vec3(0.62, 0.72, 1).mul(this.clouds.flash(dir)).mul(c.a));
   }
 
   /** Colour for the key light with cloud shadows sliding over the ground. */

@@ -1,333 +1,336 @@
-import { Mat, type MeshWriter, SIGN_ART, SIGN_SLOTS } from '../../../../engine';
-import { levelBase } from '../../../../model';
-import type { RoomCtx, WallCtx } from '../../context';
-import { band, barrel, type Hole, holedWall, pane } from '../common';
-import { mix } from '../vapor/outline';
-import { boards, festoon } from './timber';
-import { bonsai, bush, fern, flower, frond, green, GREENS, hedgeRow, ivyPatch, leafSurface, pot, smallTree, vineCurtain } from './plants';
+import { Mat, type MeshWriter } from '../../../../engine';
+import type { WallCtx } from '../../context';
+import { barsUp, band, cableRun, clearSpan, downlight, FLUORESCENT, type Hole, holedWall, laundry, mixColor, shade, sill, slats, standpipe, TUNGSTEN } from '../common';
+import { glazing } from './glass';
+import { concrete, GROW, infill, type Look, PLAIN, rust } from './look';
+import { bush, fern, green, hedgeRow, ivyPatch, vineCurtain } from './plants';
 
-export const TIMBER = 0x8f6b48;
-export const STEEL = 0xdfe6de;
-/** Grow-lamp colour of a column. */
-export const growLight = (c: RoomCtx): number => (c.crnd(9) < 0.72 ? 0xff48c0 : 0x86ff6a);
-/** Greenhouse glass: a breath of the lamp behind it. */
-export const paneTint = (glow: number): number => mix(glow, 0xd8f0ee, 0.45);
-export const timber = (c: RoomCtx): number => mix(TIMBER, c.swatch.trim, 0.25 + 0.3 * c.crnd(8));
+type Kind = 'grow' | 'balcony' | 'glazed' | 'window' | 'blind' | 'shutter' | 'door';
+interface Bay {
+  kind: Kind;
+  x0: number;
+  x1: number;
+  i: number;
+}
 
-export const isCanopy = (c: RoomCtx, cell: number, level = c.level): boolean => {
-  const r = c.town.get(cell, level);
-  return r > 0 && Math.floor((r - 1) / 8) === 4;
+const COLUMN = 0.4;
+const PROUD = 0.1;
+const SLAB = 0.3;
+const LEDGE = 0.17;
+const REACH = 1.1;
+
+/** Water comes down one side of every wall; growth is thickest there and thins out across it. */
+const wet = (c: WallCtx, x: number): number => {
+  const e = c.wall.edge;
+  const from = c.frnd(e, 1) < 0.5 ? x : c.w - x;
+  return Math.max(0, 1 - from / (2.2 + 3 * c.frnd(e, 2)));
 };
 
-export type Skin = 'racks' | 'planks' | 'living';
-/** What a facade is made of. Racks prefer the top floors, planks the street. */
-export function skin(c: RoomCtx, edge: number): Skin {
-  const t = c.frnd(edge, 1);
-  const up = c.above === 0 ? 0.25 : c.under === 0 ? -0.22 : 0;
-  return t < 0.36 + up ? 'racks' : t < 0.78 + up / 2 ? 'planks' : 'living';
-}
-
-/** Posts at both ends, beam under the next floor. Halves meet at joints. */
-export function frame(w: MeshWriter, c: WallCtx, color: number): void {
-  w.stream('core').surface(Mat.wood, color, { wear: 0.5 });
-  band(w, c, c.h - 0.3, c.h - 0.02, 0.2);
-  w.box(c.ml > 0 ? -0.14 : 0, 0, 0, 0.16, c.h - 0.3, 0.14, 'ktb');
-  w.box(c.w - 0.16, 0, 0, c.mr > 0 ? c.w + 0.14 : c.w, c.h - 0.3, 0.14, 'ktb');
-}
-
-/** Hydroponic bay: three lit shelves of greens behind glass. */
-export function racks(w: MeshWriter, c: WallCtx, x0: number, x1: number, y0: number, y1: number, color: number): void {
-  const glow = growLight(c);
+function bays(c: WallCtx, k: Look): Bay[] {
   const e = c.wall.edge;
-  const deep = 0.55;
-  w.surface(Mat.panel, c.swatch.wall, { wear: 0.4 });
-  holedWall(w, 0, 0, c.w, c.h, [{ x0, y0, x1, y1 }], deep);
-  w.surface(Mat.panel, mix(glow, 0x2a2a34, 0.7), { wear: 0.3 }).rect(x0, y0, x1, y1, -deep);
-  const rows = 3;
-  const step = (y1 - y0) / rows;
-  for (let i = 0; i < rows; i++) {
-    const y = y0 + i * step;
-    w.stream('core').surface(Mat.plastic, 0xe8ece6, { wear: 0.3 }).box(x0, y + 0.02, -deep + 0.04, x1, y + 0.16, -0.16, 'klrb');
-    w.surface(Mat.neon, glow, { glow: 0.42 }).quad([x0 + 0.1, y + step - 0.05, -0.3], [x1 - 0.1, y + step - 0.05, -0.3], [x1 - 0.1, y + step, -0.22], [x0 + 0.1, y + step, -0.22]);
-    w.stream('foliage');
-    const n = Math.max(2, Math.round((x1 - x0) / 0.55));
-    for (let k = 0; k < n; k++) {
-      const s = c.rnd(100 + e * 40 + i * 9 + k);
-      leafSurface(w, s < 0.75 ? 'cluster' : 'blossom', s, s < 0.75 ? GREENS[Math.floor(s * 7) % 6]! : c.swatch.neon2, 0.09);
-      const x = x0 + ((x1 - x0) * (k + 0.5)) / n;
-      const h = (step - 0.2) * (0.75 + 0.35 * s);
-      const m = w.vertex(x - 0.38, y + 0.12, -0.34, -0.3, 0.6, 0.7, 0, 0);
-      w.vertex(x + 0.38, y + 0.12, -0.34, 0.3, 0.6, 0.7, 1, 0);
-      w.vertex(x + 0.38, y + 0.12 + h, -0.24, 0.3, 0.8, 0.5, 1, 1);
-      w.vertex(x - 0.38, y + 0.12 + h, -0.24, -0.3, 0.8, 0.5, 0, 1);
-      w.tri(m, m + 1, m + 2);
-      w.tri(m, m + 2, m + 3);
-    }
+  const n = Math.max(1, Math.round(c.w / 3.1));
+  const step = c.w / n;
+  const out: Bay[] = [];
+  const open = c.opposite > 5 && !c.wall.walkOut && c.level > 1;
+  const middle = Math.floor(n / 2);
+  const [near, far] = clearSpan(c, REACH);
+  for (let i = 0; i < n; i++) {
+    const [x0, x1] = [i * step + COLUMN / 2 + (i ? 0 : 0.18), (i + 1) * step - COLUMN / 2 - (i + 1 < n ? 0 : 0.18)];
+    const s = c.frnd(e, 10 + i) * 0.72 + c.rnd(20 + e * 5 + i) * 0.28;
+    let kind: Kind;
+    if (c.door && i === middle) kind = 'door';
+    else if (c.level === 1) kind = s < 0.34 ? 'grow' : s < 0.6 ? 'window' : s < 0.74 ? 'shutter' : 'blind';
+    else if (open && x0 > near - 0.15 && x1 < far + 0.15 && s < 0.36 + 0.2 * k.grown) kind = s < 0.13 ? 'glazed' : 'balcony';
+    else kind = s < 0.62 ? 'window' : s < 0.8 ? 'grow' : 'blind';
+    if (c.rise > 0.3 && kind !== 'door') kind = 'blind';
+    out.push({ kind, x0, x1, i });
   }
-  w.stream('core').surface(Mat.metal, color, { wear: 0.3 });
-  const n = Math.max(2, Math.round((x1 - x0) / 1.15));
-  for (let i = 0; i <= n; i++) {
-    const x = x0 + ((x1 - x0) * i) / n;
-    w.box(x - 0.035, y0, -0.03, x + 0.035, y1, 0.05, 'ktb');
-  }
-  w.box(x0 - 0.08, y0 - 0.1, 0, x1 + 0.08, y0, 0.12, 'k').box(x0 - 0.08, y1, 0, x1 + 0.08, y1 + 0.08, 0.1, 'k');
-  w.stream('holo').surface(Mat.glass, paneTint(glow), { glow: 0.015 }).rect(x0, y0, x1, y1, 0.01);
-  w.emit((x0 + x1) / 2, (y0 + y1) / 2, 0.7, glow, 4.5);
+  return out;
 }
 
-/** Lean-to glasshouse hung on the wall, 1.05 m deep, full of light and leaves. */
-export function hangingHouse(w: MeshWriter, c: WallCtx, color: number): void {
-  const glow = growLight(c);
+/** One storey of the estate: a cast frame, whatever fills its bays, and what grows on it. */
+export function storey(w: MeshWriter, c: WallCtx, k: Look): void {
+  const { h } = c;
   const e = c.wall.edge;
-  const x0 = c.w / 2 - Math.min(1.9, c.w / 2 - 0.75);
-  const x1 = c.w - x0;
-  const d = 1.05;
-  const y0 = 0.35;
-  const eave = 2.25;
-  const top = 2.95;
-  w.stream('core').surface(Mat.panel, c.swatch.wall, { wear: 0.4 }).rect(0, 0, c.w, c.h);
-  w.surface(Mat.wood, timber(c), { wear: 0.5 }).box(x0 - 0.06, y0 - 0.3, 0, x1 + 0.06, y0, d + 0.05);
-  for (const x of [x0 + 0.25, x1 - 0.25]) w.quad([x - 0.08, y0 - 0.95, 0.02], [x + 0.08, y0 - 0.95, 0.02], [x + 0.08, y0 - 0.3, d], [x - 0.08, y0 - 0.3, d]);
-  w.surface(Mat.panel, mix(glow, 0x2a2a34, 0.65), { wear: 0.3 }).rect(x0, y0, x1, top, 0.03);
-  w.surface(Mat.neon, glow, { glow: 0.44 }).box(x0 + 0.15, 2.2, 0.4, x1 - 0.15, 2.28, 0.55, 't');
-  w.surface(Mat.metal, color, { wear: 0.3 });
-  const n = 4;
-  for (let i = 0; i <= n; i++) {
-    const x = x0 + ((x1 - x0) * i) / n;
-    w.box(x - 0.035, y0, d - 0.05, x + 0.035, eave, d + 0.02, 'ktb');
-    w.quad([x - 0.035, eave, d + 0.02], [x + 0.035, eave, d + 0.02], [x + 0.035, top, 0.04], [x - 0.035, top, 0.04]);
-  }
-  w.box(x0 - 0.04, eave - 0.05, d - 0.05, x1 + 0.04, eave + 0.05, d + 0.05, 'k').box(x0 - 0.04, 1.28, d - 0.03, x1 + 0.04, 1.34, d + 0.02, 'klrtb');
-  w.stream('holo').surface(Mat.glass, paneTint(glow), { glow: 0.015 }).rect(x0, y0, x1, eave, d);
-  w.quad([x0, eave, d], [x1, eave, d], [x1, top, 0.03], [x0, top, 0.03]);
-  w.quad([x0, y0, 0], [x0, y0, d], [x0, eave, d], [x0, eave + 0.6, 0.1]).quad([x1, y0, d], [x1, y0, 0], [x1, eave + 0.6, 0.1], [x1, eave, d]);
-  for (let i = 0; i < 4; i++) {
-    const s = c.rnd(140 + e * 5 + i);
-    const x = x0 + ((x1 - x0) * (i + 0.5)) / 4;
-    if (s < 0.45) bush(w, x, y0, 0.52, s, 1 + s, green(s));
-    else if (s < 0.75) fern(w, x, y0 + 0.1, 0.52, s, 1.3);
-    else flower(w, x, y0, 0.52, s, 1.7);
-  }
-  vineCurtain(w, x0 + 0.2, y0 - 0.05, d + 0.06, (x1 - x0) * 0.6, 1.1, c.rnd(145 + e));
-  w.emit(c.w / 2, 1.5, d + 0.6, glow, 5.5);
-}
-
-/** Boarded wall with square windows and shutters. A hole that reaches the floor is left for a door. */
-export function planks(w: MeshWriter, c: WallCtx, holes: readonly Hole[], color: number): void {
-  w.stream('core').surface(Mat.wood, c.swatch.wall, { wear: 0.45 });
-  boards(w, c.w, c.h, holes, c.crnd(17) < 0.55);
-  holes.forEach((h, i) => {
-    if (h.y0 === 0) return;
-    const seed = c.rnd(20 + c.wall.edge * 5 + i);
-    pane(w, h, -0.12, seed);
-    w.surface(Mat.wood, color, { wear: 0.4 });
-    const m = (h.x0 + h.x1) / 2;
-    w.box(m - 0.03, h.y0, -0.12, m + 0.03, h.y1, -0.05, 'ktb');
-    w.box(h.x0 - 0.1, h.y1, 0, h.x1 + 0.1, h.y1 + 0.12, 0.1);
-    w.box(h.x0 - 0.1, h.y0 - 0.1, 0, h.x1 + 0.1, h.y0, 0.16);
-    w.surface(Mat.wood, mix(c.swatch.neon2, c.swatch.trim, 0.62), { wear: 0.5 });
-    for (const s of [-1, 1]) {
-      const a = s < 0 ? h.x0 - 0.46 : h.x1 + 0.04;
-      w.quad([a + 0.42, h.y0, 0.05], [a + 0.42, h.y1, 0.05], [a, h.y1, 0.05], [a, h.y0, 0.05]).box(a, h.y0, 0, a + 0.42, h.y1, 0.05, 'kbf');
+  const list = bays(c, k);
+  const holes: Hole[] = list.flatMap((b) => {
+    const m = (b.x0 + b.x1) / 2;
+    const half = (b.x1 - b.x0) / 2;
+    switch (b.kind) {
+      case 'grow':
+        return [{ x0: b.x0 + 0.04, x1: b.x1 - 0.04, y0: c.level === 1 ? 0.42 : 0.14, y1: h - SLAB - 0.08 }];
+      case 'window':
+        return [{ x0: m - Math.min(0.75, half - 0.15), x1: m + Math.min(0.75, half - 0.15), y0: 0.95, y1: 2.4 }];
+      case 'balcony':
+      case 'glazed':
+        return [{ x0: m - Math.min(0.95, half - 0.2), x1: m + Math.min(0.95, half - 0.2), y0: 0.04, y1: 2.25 }];
+      case 'door':
+        return [{ x0: m - 0.5, x1: m + 0.5, y0: 0, y1: 2.12 }];
+      case 'shutter':
+        return [{ x0: b.x0 + 0.1, x1: b.x1 - 0.1, y0: 0, y1: 2.5 }];
+      default:
+        return [];
     }
   });
+  infill(w.stream('core'), k);
+  holedWall(w, 0, 0, c.w, h, holes, 0.22);
+  frame(w, c, k, list);
+  for (const b of list) {
+    const hole = holes.find((o) => o.x0 >= b.x0 - 0.01 && o.x1 <= b.x1 + 0.01);
+    fillBay(w, c, k, b, hole);
+  }
+  growth(w, c, k, list);
+  const drain = c.frnd(e, 1) < 0.5 ? 0.12 : c.w - 0.12;
+  if (c.grounded && c.w > 2.6) {
+    standpipe(w, drain, PROUD + 0.09, 0, h, 0.055, 0x7d7a70, Mat.galvanised);
+    w.decal('moss', drain - 0.35, 0, drain + 0.35, 1.1, PROUD + 0.002, { seed: c.frnd(e, 3), opacity: 0.9 });
+  }
+  if (c.frnd(e, 4) < 0.45) cableRun(w, [[0.3, h - SLAB - 0.12, 0.04], [c.w * 0.5, h - SLAB - 0.2, 0.04], [c.w - 0.3, h - SLAB - 0.1, 0.04]], 2, c.frnd(e, 5));
 }
 
-/** Wall grown over from a felt backing, with small windows left clear. */
-export function living(w: MeshWriter, c: WallCtx, holes: readonly Hole[], color: number): void {
+/** Columns and the slab edge, standing proud of the walls. */
+function frame(w: MeshWriter, c: WallCtx, k: Look, list: readonly Bay[]): void {
+  const { h } = c;
+  concrete(w.stream('core'), k);
+  band(w, c, h - SLAB, h, LEDGE, 0.02);
+  const top = h - SLAB;
+  const left = c.wall.left === 'convex' ? c.ml * PROUD : 0;
+  const right = c.wall.right === 'convex' ? c.mr * PROUD : 0;
+  w.box(-left, 0, 0, COLUMN, top, PROUD, left ? 'ktbl' : 'ktb');
+  w.box(c.w - COLUMN, 0, 0, c.w + right, top, PROUD, right ? 'ktbr' : 'ktb');
+  for (const b of list.slice(1)) w.box((c.w * b.i) / list.length - COLUMN / 2, 0, 0, (c.w * b.i) / list.length + COLUMN / 2, top, PROUD, 'ktb');
   const e = c.wall.edge;
-  w.stream('core').surface(Mat.soil, mix(0x44583a, c.swatch.wall, 0.3), { wear: 0.8 });
-  holedWall(w, 0, 0, c.w, c.h, holes, 0.2);
-  w.surface(Mat.wood, color);
-  for (const h of holes) {
-    if (h.y0 === 0) continue;
-    pane(w, h, -0.18, c.rnd(26 + e));
-    w.surface(Mat.wood, color);
-    w.box(h.x0 - 0.1, h.y0 - 0.08, 0, h.x1 + 0.1, h.y0, 0.2);
-    w.box(h.x0 - 0.1, h.y1, 0, h.x1 + 0.1, h.y1 + 0.1, 0.2);
-  }
-  const seed = c.rnd(30 + e);
-  let x = 0;
-  for (const h of [...holes, { x0: c.w, x1: c.w }].sort((a, b) => a.x0 - b.x0)) {
-    if (h.x0 - x > 0.7) ivyPatch(w, x, 0.1, h.x0, c.h - 0.3, 0, seed + x, Math.round((h.x0 - x) * 4.2));
-    x = h.x1;
-  }
-  for (let i = 0; i < 5; i++) {
-    const s = c.rnd(130 + e * 8 + i);
-    fernOnWall(w, 0.4 + (c.w - 0.8) * s, 0.5 + 2.3 * c.rnd(170 + e * 8 + i), s);
-  }
-}
-
-function fernOnWall(w: MeshWriter, x: number, y: number, seed: number): void {
-  w.stream('foliage');
-  leafSurface(w, 'frond', 0.6 * ((seed * 7) % 1), green(seed));
-  for (const a of [-0.8, 0, 0.8]) frond(w, x, y, 0.02, a, 0.7, 0.32, 0.3);
-}
-
-/** Planted trough along the foot of a wall, spilling over its edge. */
-export function trough(w: MeshWriter, c: WallCtx, color: number, reach = 0.5): void {
-  const seed = c.rnd(40 + c.wall.edge);
-  w.stream('core').surface(Mat.wood, color, { wear: 0.6 });
-  band(w, c, -0.12, 0.36, reach);
-  w.surface(Mat.soil, 0x3a3226);
-  const l = -c.ml * reach;
-  const r = c.w + c.mr * reach;
-  hedgeRow(w, Math.max(0.1, l), Math.min(c.w - 0.1, r), 0.34, reach * 0.52, seed, 0.95);
-  if (c.under > 0 || !c.grounded) {
-    const a = 0.3 + 2 * seed;
-    vineCurtain(w, a, 0.3, reach, Math.min(2.6, c.w - a - 0.3), 1.5 + seed, seed);
-  }
-}
-
-/** Ivy falling from the crown, thinning out over the floors below it. */
-export function climber(w: MeshWriter, c: WallCtx): void {
-  if (c.above > 3 || c.frnd(c.wall.edge, 5) > 0.42) return;
-  const x = c.w * (0.15 + 0.4 * c.frnd(c.wall.edge, 6));
-  const wide = Math.min(c.w - x - 0.2, 2.6 - c.above * 0.55);
-  if (wide > 0.5) vineCurtain(w, x, c.h - 0.28, 0.2, wide, 3 - c.above * 0.35, c.rnd(50 + c.wall.edge), green(c.crnd(51)));
-}
-
-/** Gutter pipe down one corner; at the street it ends in a rain barrel. */
-export function downpipe(w: MeshWriter, c: WallCtx): void {
-  const e = c.wall.edge;
-  if (c.frnd(e, 7) > 0.35) return;
-  const x = c.w - 0.42;
-  w.stream('detail').surface(Mat.metal, 0xb07a4a, { wear: 0.6 });
-  if (c.door && c.level === 1) {
-    w.tube([[x, c.h, 0.28], [x, 1.45, 0.28], [x - 0.08, 1.2, 0.46], [x - 0.1, 0.86, 0.5]], 0.06, 5);
-    barrel(w, x - 0.1, 0, 0.52, mix(c.swatch.trim, 0x6a5038, 0.5));
-    if (c.frnd(e, 8) < 0.6) fern(w, x - 0.75, 0, 0.45, c.rnd(58), 1);
-  } else w.box(x - 0.055, 0, 0.2, x + 0.055, c.h, 0.31, 'ktb');
-}
-
-/** Strangler-fig roots climbing a facade over all its floors. */
-export function figRoots(w: MeshWriter, c: WallCtx): boolean {
-  if (!hasFig(c, c.wall.edge)) return false;
-  const base = levelBase(c.level);
-  const m = c.w * 0.5 + (c.frnd(c.wall.edge, 12) - 0.5) * 1.6;
-  const thin = 1 - 0.5 * (c.under / (c.under + c.above + 1));
-  w.stream('detail').surface(Mat.bark, 0x75624c, { wear: 0.7 });
   for (let i = 0; i < 3; i++) {
-    const path: [number, number, number][] = [];
-    for (let k = 0; k <= 4; k++) {
-      const y = (c.h * k) / 4;
-      const a = (base + y) * (0.55 + i * 0.13) + i * 2.1 + c.crnd(13) * 6;
-      const flare = c.level === 1 ? 1 + 1.4 * (1 - k / 4) ** 2 : 1;
-      path.push([m + Math.sin(a) * 0.5 * flare, y, 0.24 + 0.1 * Math.cos(a * 1.3) + 0.22 * (flare - 1)]);
-    }
-    w.tube(path, (0.19 - i * 0.035) * thin, 5);
+    const s = c.rnd(40 + e * 8 + i);
+    const x = 0.1 + (c.w - 1.2) * ((i + s) / 3);
+    if (s < 0.8) w.decal('leak', x, h - SLAB - 0.9 - s * 1.3, x + 0.35 + s * 0.5, h - SLAB, 0.002, { seed: s, opacity: 0.9 });
+    if (s > 0.4) w.decal('leak', x + 0.2, h - SLAB, x + 0.9, h - 0.02, LEDGE + 0.002, { seed: 1 - s, opacity: 0.8 });
+    if (s > 0.55) w.decal('rust', x, h - SLAB + 0.02, x + 0.3, h - 0.06, LEDGE + 0.003, { seed: s });
   }
-  ivyPatch(w, m - 0.9, 0.3, m + 0.9, c.h, 0.42, c.rnd(59), 3);
-  return true;
+  if (c.level > 1 && k.grown > 0.45) {
+    // Moss along the ledge of the storey below.
+    const x0 = c.frnd(e, 6) * c.w * 0.4;
+    const x1 = Math.min(c.w, x0 + c.w * (0.3 + 0.4 * k.grown));
+    w.surface(Mat.moss, 0x6b7450, { wear: 0.7 }).quad([x0, 0.014, LEDGE - 0.02], [x1, 0.014, LEDGE - 0.02], [x1, 0.03, 0], [x0, 0.03, 0]);
+  }
 }
-export const hasFig = (c: RoomCtx, edge: number): boolean => c.grounded && c.under + c.above >= 2 && Math.floor(c.crnd(10) * 9) === edge;
 
-/** Timber door under a small mossy hood, flanked by pots. */
-export function gardenDoor(w: MeshWriter, c: WallCtx, h: Hole, color: number): void {
+function fillBay(w: MeshWriter, c: WallCtx, k: Look, b: Bay, o: Hole | undefined): void {
   const e = c.wall.edge;
-  const m = (h.x0 + h.x1) / 2;
-  w.stream('core').surface(Mat.wood, mix(c.swatch.neon, color, 0.72), { wear: 0.4 });
-  w.quad([h.x1, 0, -0.12], [h.x1, h.y1, -0.12], [h.x0, h.y1, -0.12], [h.x0, 0, -0.12], [0, -h.x1, 0.7, -h.x0]);
-  w.surface(Mat.window, 0xffffff, { seed: 0.96 }).rect(m - 0.28, 1.25, m + 0.28, 1.85, -0.1, [0, 0, 1, 1]);
-  w.surface(Mat.wood, color).box(h.x0, -0.02, -0.12, h.x1, 0.05, 0.22, 'kb');
-  w.quad([h.x0 - 0.35, 2.32, 0.75], [h.x1 + 0.35, 2.32, 0.75], [h.x1 + 0.35, 2.72, 0], [h.x0 - 0.35, 2.72, 0]);
-  w.quad([h.x0 - 0.35, 2.62, 0], [h.x1 + 0.35, 2.62, 0], [h.x1 + 0.35, 2.22, 0.75], [h.x0 - 0.35, 2.22, 0.75]);
-  w.rect(h.x0 - 0.35, 2.22, h.x1 + 0.35, 2.32, 0.75);
-  hedgeRow(w, h.x0 - 0.25, h.x1 + 0.25, 2.5, 0.38, c.rnd(52 + e), 0.7, 0.15);
-  w.stream('detail').surface(Mat.neon, 0xffd9a0, { glow: 0.32 }).cylinder(m, 2.02, 0.5, 2.2, 0.1, 0.07, 6, 'both');
-  w.emit(m, 1.9, 0.6, 0xffc88a, 2);
-  if (c.wall.walkOut) w.anchor('door', m, 0, 0.3);
-  if (c.level === 1) {
-    if (c.crnd(54) < 0.45) nurserySign(w, m, 2.7, 0.7, c.frnd(e, 10), c.swatch.neon);
-    pot(w, h.x0 - 0.42, 0, 0.42, 1);
-    bush(w, h.x0 - 0.42, 0.36, 0.42, c.rnd(53 + e), 0.72);
-    if (c.frnd(e, 9) < 0.4) bonsai(w, h.x1 + 0.45, 0.0, 0.4, c.rnd(54 + e), 1.2);
+  const r = (n: number) => c.rnd(100 + e * 200 + b.i * 40 + n);
+  const f = (n: number) => c.frnd(e, 100 + b.i * 20 + n);
+  const lamp = f(1) < 0.3 ? (f(2) < 0.75 ? GROW : PLAIN) : null;
+  if (!o) {
+    if (b.x1 - b.x0 > 1) {
+      w.decal(r(1) < 0.5 ? 'crack' : 'patch', b.x0 + 0.1, 0.6 + r(2), b.x0 + 1.1, 1.8 + r(2), 0, { seed: r(3), tint: shade(k.infillColor, -0.1) });
+      if (r(4) < 0.5) w.prop('vent_fan', (b.x0 + b.x1) / 2, 2.2, 0, { seed: r(5), wear: 0.9 });
+    }
+    return;
+  }
+  switch (b.kind) {
+    case 'grow':
+      w.push().translate(0, 0, -0.16);
+      glazing(w, o.x0, o.y0, o.x1, o.y1, { lamp, rnd: r, broken: 0.1 + 0.14 * k.grown });
+      w.pop();
+      sill(w, o, 0, k.frameColor, r(6), k.frame);
+      break;
+    case 'window':
+      window_(w, c, k, o, r);
+      break;
+    case 'balcony':
+      balcony(w, c, k, b, o, r);
+      break;
+    case 'glazed':
+      winterGarden(w, c, k, b, o, lamp, r);
+      break;
+    case 'shutter':
+      w.stream('core').surface(Mat.shutter, mixColor(k.paint, 0x77756a, 0.5), { wear: 1 });
+      slats(w, o.x0, 0, o.x1, o.y1, -0.12);
+      w.stream('detail').surface(Mat.galvanised, 0x85827a, { wear: 1 }).box(o.x0, 2.26, -0.14, o.x1, 2.5, 0.03, 'kt');
+      if (r(7) < 0.6) w.decal('tag', o.x0 + 0.2, 0.5, o.x0 + 1.5, 1.5, -0.1, { seed: r(8) });
+      w.decal('rust', o.x0, 0, o.x1, 0.8, -0.1, { seed: r(9) });
+      break;
+    case 'door':
+      door(w, c, k, o, r);
   }
 }
 
-/** Signs of people who sell plants. */
-const NURSERY = (['wide', 'icon'] as const).flatMap((shape) =>
-  SIGN_ART.filter((s) => s.shape === shape).flatMap((s, i) => (s.icon === 'plant' || s.icon === 'mushroom' ? [SIGN_SLOTS[shape][i]!] : [])),
-);
-
-/** Lit board on the front edge of a door hood, bottom centre at (x, y, z). */
-function nurserySign(w: MeshWriter, x: number, y: number, z: number, seed: number, color: number): void {
-  const slot = NURSERY[Math.floor(seed * NURSERY.length)]!;
-  const tall = slot.aspect > 2 ? 0.62 : 0.85;
-  const half = (tall * slot.aspect) / 2;
-  w.stream('core').surface(Mat.wood, TIMBER, { wear: 0.5 });
-  w.box(x - half - 0.08, y - 0.08, z, x + half + 0.08, y + tall + 0.08, z + 0.1, '');
-  w.surface(Mat.sign, color, { glow: 0.42, seed }).rect(x - half, y, x + half, y + tall, z + 0.115, [...slot.uv]);
-  w.emit(x, y + tall / 2, z + 0.6, color, 3);
+function window_(w: MeshWriter, c: WallCtx, k: Look, o: Hole, r: (n: number) => number): void {
+  const z = -0.2;
+  w.stream('core').surface(Mat.window, r(1) < 0.5 ? 0x7d7a6e : 0x5a5348, { seed: r(2), wear: 1 }).rect(o.x0, o.y0, o.x1, o.y1, z, [0, 0, 1, 1]);
+  rust(w.stream('detail'));
+  for (const x of [o.x0, o.x1 - 0.05]) w.box(x, o.y0, z, x + 0.05, o.y1, z + 0.05, 'ktb');
+  for (const y of [o.y0, o.y1 - 0.05]) w.box(o.x0, y, z, o.x1, y + 0.05, z + 0.05, 'klr');
+  sill(w, o, 0, k.frameColor, r(3), k.frame);
+  if (c.level > 1 && c.wall.walkOut) return;
+  if (r(4) < 0.4 + 0.4 * k.grown) trough(w, o.x0 - 0.12, o.x1 + 0.12, o.y0 - 0.02, 0.09, r(5), k.grown);
+  else if (r(4) > 0.86) w.prop('ac_unit_rusty', (o.x0 + o.x1) / 2, o.y0 - 0.55, 0, { seed: r(6), wear: 1 });
 }
 
-/** Timber balcony on struts with a rope rail, a tree in a tub and a lantern. */
-export function veranda(w: MeshWriter, c: WallCtx, color: number): void {
-  const e = c.wall.edge;
-  const x0 = c.w / 2 - Math.min(2, c.w / 2 - 0.55);
-  const x1 = c.w - x0;
-  const d = 1.35;
-  w.stream('core').surface(Mat.wood, mix(color, 0xb09468, 0.3), { wear: 0.6 }).box(x0, -0.14, 0, x1, 0.04, d, 'k');
-  w.stream('detail').surface(Mat.wood, color, { wear: 0.5 });
-  for (const x of [x0 + 0.15, x1 - 0.15]) {
-    w.tube([[x, -1.05, 0.05], [x, -0.1, d - 0.15]], 0.07, 4);
-    w.box(x - 0.05, 0, d - 0.14, x + 0.05, 1.05, d - 0.04, 'b');
-  }
-  w.box(x0, 0.95, d - 0.13, x1, 1.03, d - 0.05, '');
-  const n = Math.round((x1 - x0) / 0.36);
-  for (let i = 1; i < n; i++) {
-    const x = x0 + ((x1 - x0) * i) / n;
-    w.box(x - 0.025, 0.04, d - 0.11, x + 0.025, 0.95, d - 0.07, 'tb');
-  }
-  for (const x of [x0 + 0.05, x1 - 0.05]) w.box(x - 0.03, 0.5, 0, x + 0.03, 0.56, d - 0.1, 'kf').box(x - 0.03, 0.95, 0, x + 0.03, 1.01, d - 0.1, 'kf');
-  w.stream('core').surface(Mat.window, 0xffffff, { seed: c.rnd(150 + e) }).rect(c.w / 2 - 0.6, 0.04, c.w / 2 + 0.6, 2.3, 0.02, [0, 0, 1, 1]);
-  w.surface(Mat.wood, color);
-  const m = c.w / 2;
-  for (const s of [-0.65, 0.65]) w.box(m + s - 0.05, 0.04, 0, m + s + 0.05, 2.4, 0.1, 'kb');
-  w.box(m - 0.7, 2.3, 0, m + 0.7, 2.4, 0.1);
-  w.box(m - 0.03, 0.04, 0, m + 0.03, 2.3, 0.07, 'ktb');
-  const s = c.rnd(151 + e);
-  pot(w, x0 + 0.42, 0.04, 0.8, 1.15, mix(0xa8684a, c.swatch.trim, 0.3));
-  smallTree(w, x0 + 0.42, 0.45, 0.8, s, 0.62, green(s), s < 0.35 ? 0xffa8d0 : 0);
-  bush(w, x1 - 0.4, 0.04, 0.9, s, 0.8);
-  vineCurtain(w, x0 + 0.3, 0.02, d + 0.02, x1 - x0 - 0.8, 1.3, s);
-  w.surface(Mat.wood, color).box(x1 - 0.2, 0, d - 0.14, x1 - 0.1, 2.35, d - 0.04, 'b');
-  festoon(w, [x1 - 0.15, 2.3, d - 0.09], [x0 + 0.1, c.h - 0.35, 0.22], 0.3, c.rnd(153) < 0.7 ? 0xffc070 : c.swatch.neon2);
-  w.anchor('seat', c.w / 2, 0.5, 0.7);
+/** Window box on brackets, of planks or rusted sheet, dripping on the wall below. */
+export function trough(w: MeshWriter, x0: number, x1: number, y: number, z: number, seed: number, lush: number): void {
+  w.stream('detail').surface(seed < 0.5 ? Mat.planks : Mat.rust, seed < 0.5 ? 0x7b7060 : 0x7a5c48, { wear: 0.95 });
+  w.box(x0, y - 0.3, z, x1, y, z + 0.3, 't');
+  w.surface(Mat.soil, 0x40352a).rect(x0, y - 0.3, x0, y - 0.3, z).quad([x0 + 0.02, y - 0.04, z + 0.28], [x1 - 0.02, y - 0.04, z + 0.28], [x1 - 0.02, y - 0.04, z + 0.02], [x0 + 0.02, y - 0.04, z + 0.02]);
+  rust(w);
+  for (const x of [x0 + 0.12, x1 - 0.12]) w.box(x - 0.015, y - 0.34, 0, x + 0.015, y - 0.3, z + 0.3, 'k');
+  hedgeRow(w, x0 + 0.05, x1 - 0.05, y - 0.05, z + 0.15, seed, 0.7 + 0.3 * lush);
+  vineCurtain(w, x0 + 0.05, y - 0.02, z + 0.31, (x1 - x0) * (0.4 + 0.5 * lush), 0.5 + 0.9 * lush, seed + 0.3);
+  w.decal('leak', x0, y - 1.5, x0 + 0.5, y - 0.25, 0.001, { seed, opacity: 0.8 });
 }
 
-/** Shelves of glowing bracket fungus on a wall that never sees the sun. */
-export function fungus(w: MeshWriter, c: WallCtx): void {
-  const e = c.wall.edge;
-  const color = c.rnd(155) < 0.5 ? 0x4affc8 : 0x6ab0ff;
-  const x0 = 0.4 + c.rnd(156 + e) * (c.w - 1.8);
-  w.stream('detail').surface(Mat.neon, color, { glow: 0.26 });
-  for (let i = 0; i < 6; i++) {
-    const s = c.rnd(160 + e * 6 + i);
-    const x = x0 + i * 0.22;
-    const y = 0.5 + 2 * s;
-    const r = 0.14 + 0.16 * c.rnd(190 + i);
-    const m = w.vertex(x, y + 0.07, 0.16, 0, 1, 0, 0, 0);
-    for (let k = 0; k <= 5; k++) {
-      const a = (k / 5) * Math.PI;
-      w.vertex(x + Math.cos(a) * r, y, 0.16 + Math.sin(a) * r, Math.cos(a) * 0.5, 0.7, Math.sin(a) * 0.5, 0, 1);
-      if (k) w.tri(m, m + k + 1, m + k);
-      if (k) w.tri(m, m + k, m + k + 1);
+/** Balcony of the old estate turned into a bed: soil bags, barrels, everything that wants light pushed to the front. */
+function balcony(w: MeshWriter, c: WallCtx, k: Look, b: Bay, o: Hole, r: (n: number) => number): void {
+  const [x0, x1] = [b.x0 + 0.02, b.x1 - 0.02];
+  w.stream('core').surface(Mat.window, 0x6b675c, { seed: r(1), wear: 1 }).rect(o.x0, o.y0, o.x1, o.y1, -0.2, [0, 0, 1, 1]);
+  concrete(w, k).box(x0, -0.17, 0, x1, 0.01, REACH, 'k');
+  const z = REACH - 0.07;
+  const top = 0.98;
+  const kind = r(2) < 0.75 ? k.rail : 'sheet';
+  if (kind === 'panel') {
+    w.surface(k.frame, k.frameColor, { wear: 1 });
+    w.bevelBox(x0, 0.07, z, x1, top, REACH + 0.02, 0.012);
+    for (const [a, q] of [[x0, x0 + 0.06], [x1 - 0.06, x1]] as const) w.box(a, 0.01, 0, q, top, z, 'kfb');
+  } else {
+    rust(w.stream('detail'));
+    w.box(x0, top - 0.03, z, x1, top + 0.01, z + 0.05, '');
+    for (const x of [x0 + 0.02, x1 - 0.02]) w.box(x - 0.018, top - 0.03, 0, x + 0.018, top + 0.01, z, 'kf').box(x - 0.018, 0, z, x + 0.018, top, z + 0.045, 'tb');
+    if (kind === 'bars') {
+      barsUp(w, x0 + 0.1, x1 - 0.1, 0.09, top - 0.03, z + 0.02, 0.12, 0.014);
+      w.box(x0, 0.07, z, x1, 0.1, z + 0.04, '');
+    } else {
+      const n = Math.max(2, Math.round((x1 - x0) / 0.8));
+      for (let i = 0; i < n; i++) {
+        const [p, q] = [x0 + ((x1 - x0) * i) / n, x0 + ((x1 - x0) * (i + 1)) / n];
+        const s = r(10 + i);
+        w.surface(s < 0.4 ? Mat.rustCorrugated : s < 0.8 ? Mat.corrugated : Mat.plywood, s < 0.4 ? 0xffffff : s < 0.8 ? k.paint : 0x857a66, { wear: 0.95 });
+        w.box(p, 0.05 - s * 0.04, z + 0.045, q + 0.03, top - 0.05 + s * 0.12, z + 0.058 + s * 0.01, '');
+      }
     }
   }
-  w.emit(x0 + 0.6, 1.4, 0.8, color, 2);
+  const lush = 0.5 + 0.5 * k.grown * (0.5 + 0.5 * r(3));
+  hedgeRow(w, x0 + 0.1, x1 - 0.1, kind === 'panel' ? top - 0.08 : 0.4, z - 0.16, r(4), 0.95 * lush + 0.2);
+  if (kind !== 'panel') {
+    w.stream('detail').surface(Mat.planks, 0x7a6e5e, { wear: 0.95 }).box(x0 + 0.08, 0.02, z - 0.34, x1 - 0.08, 0.42, z - 0.02, 'b');
+  }
+  const [px, qx] = r(5) < 0.5 ? [x0 + 0.45, x1 - 0.5] : [x1 - 0.45, x0 + 0.5];
+  bush(w, px, 0.05, 0.45, r(6), 0.9 + 0.7 * r(7));
+  fern(w, (px + qx) / 2, 0.35, 0.5, r(8), 1.1);
+  w.prop(r(9) < 0.5 ? 'pachira' : 'shrub', px, 0.01, 0.5, { yaw: r(9) * 6, seed: r(6), scale: 0.9 });
+  if (r(14) < 0.45) w.prop('barrel_plastic', qx, 0.01, 0.35, { yaw: r(15) * 6, seed: r(16), wear: 0.9 });
+  else if (r(14) > 0.8) laundry(w, x0 + 0.2, x1 - 0.2, 2.25, 0.75, (i) => r(20 + (i % 16)), 0.6);
+  const s = r(17);
+  vineCurtain(w, x0 + (x1 - x0) * s * 0.4, kind === 'panel' ? top : -0.02, REACH + 0.03, (x1 - x0) * (0.35 + 0.4 * lush), 0.7 + 1.4 * lush * r(18), s);
+  w.decal('leak', x0 + 0.1, -0.17, x0 + 0.7, 0.05, REACH + 0.003, { seed: s });
 }
 
-/** Diagonal lattice of battens between two heights, for vines to hold on to. */
-export function lattice(w: MeshWriter, x0: number, x1: number, y0: number, y1: number, z: number, color: number): void {
-  w.stream('detail').surface(Mat.wood, color, { wear: 0.5 });
-  const n = Math.max(2, Math.round((x1 - x0) / 0.6));
-  const s = (x1 - x0) / n;
-  const b = 0.04;
-  for (let i = 0; i < n; i++)
-    for (const d of [0, 1]) {
-      const a = x0 + s * (i + d);
-      const e = x0 + s * (i + 1 - d);
-      w.quad([a - b, y0, z], [a + b, y0, z], [e + b, y1, z], [e - b, y1, z]);
+/** Balcony closed in with salvaged glazing: a hothouse hung on the wall. */
+function winterGarden(w: MeshWriter, c: WallCtx, k: Look, b: Bay, o: Hole, lamp: number | null, r: (n: number) => number): void {
+  const [x0, x1] = [b.x0 + 0.02, b.x1 - 0.02];
+  w.stream('core').surface(Mat.window, 0x6b675c, { seed: r(1), wear: 1 }).rect(o.x0, o.y0, o.x1, o.y1, -0.2, [0, 0, 1, 1]);
+  concrete(w, k).box(x0, -0.17, 0, x1, 0.01, REACH, 'k');
+  const apron = 0.55;
+  const top = c.h - SLAB - 0.35;
+  w.surface(r(2) < 0.5 ? Mat.rustCorrugated : Mat.corrugated, r(2) < 0.5 ? 0xffffff : k.paint, { wear: 0.95 }).box(x0, 0.01, 0, x1, apron, REACH, 'ktb');
+  w.push().translate(0, 0, REACH);
+  glazing(w, x0, apron, x1, top, { lamp, rnd: r, broken: 0.16 });
+  w.pop();
+  for (const side of [0, 1]) {
+    w.push();
+    if (side) w.translate(x1, 0, REACH).rotate('y', Math.PI / 2);
+    else w.translate(x0, 0, 0).rotate('y', -Math.PI / 2);
+    glazing(w, 0.02, apron, REACH - 0.02, top, { lamp, rnd: (i) => r(i + 7), broken: 0.12, shine: false });
+    w.pop();
+  }
+  // Lean-to roof of old sheets.
+  w.stream('core').surface(Mat.rustCorrugated, 0xffffff, { wear: 1 });
+  w.quad([x0 - 0.06, top, REACH + 0.12], [x1 + 0.06, top, REACH + 0.12], [x1 + 0.06, top + 0.3, 0], [x0 - 0.06, top + 0.3, 0]);
+  w.quad([x1 + 0.06, top - 0.012, REACH + 0.12], [x0 - 0.06, top - 0.012, REACH + 0.12], [x0 - 0.06, top + 0.288, 0], [x1 + 0.06, top + 0.288, 0]);
+  w.decal('rust', x0, -0.6, x0 + 0.5, 0.01, 0.003, { seed: r(4) });
+  vineCurtain(w, x0 + (x1 - x0) * 0.5 * r(5), -0.02, REACH + 0.02, (x1 - x0) * 0.4, 1.1, r(6));
+}
+
+function door(w: MeshWriter, c: WallCtx, k: Look, o: Hole, r: (n: number) => number): void {
+  const z = -0.19;
+  w.stream('core').surface(Mat.chippedPaint, shade(k.paint, -0.2), { wear: 1 }).rect(o.x0, 0, o.x1, o.y1, z);
+  rust(w.stream('detail'));
+  w.box(o.x0, 0, z, o.x0 + 0.05, o.y1, z + 0.06, 'kbl').box(o.x1 - 0.05, 0, z, o.x1, o.y1, z + 0.06, 'kbr').box(o.x0 + 0.05, o.y1 - 0.05, z, o.x1 - 0.05, o.y1, z + 0.06, 'klrt');
+  w.surface(Mat.galvanised, 0x8b887e, { wear: 0.9 }).box(o.x1 - 0.16, 0.95, z, o.x1 - 0.12, 1.15, z + 0.06, 'k');
+  w.decal('hands', o.x0 + 0.1, 0.75, o.x1 - 0.05, 1.45, z + 0.002, { seed: r(1) }).decal('rust', o.x0, 0, o.x1, 0.7, z + 0.002, { seed: r(2) });
+  const x = (o.x0 + o.x1) / 2;
+  const cold = r(3) < 0.4;
+  w.surface(Mat.darkMetal, 0x3a3b38, { wear: 0.9 }).box(x - 0.13, o.y1 + 0.2, 0, x + 0.13, o.y1 + 0.34, 0.07, 'k');
+  w.surface(Mat.neon, cold ? FLUORESCENT : TUNGSTEN, { glow: 0.42 }).box(x - 0.1, o.y1 + 0.215, 0.07, x + 0.1, o.y1 + 0.32, 0.12, 'k');
+  downlight(w, x, o.y1 + 0.24, 0.2, cold ? FLUORESCENT : TUNGSTEN, c.level === 1 ? 110 : 60, 1.25, { shadow: 0.5 });
+  // Rusted sheet over the door.
+  w.stream('core').surface(Mat.rustCorrugated, 0xffffff, { wear: 1 });
+  const y = o.y1 + 0.46;
+  w.quad([o.x0 - 0.3, y, 0.75], [o.x1 + 0.3, y, 0.75], [o.x1 + 0.3, y + 0.18, 0], [o.x0 - 0.3, y + 0.18, 0]).quad([o.x1 + 0.3, y - 0.012, 0.75], [o.x0 - 0.3, y - 0.012, 0.75], [o.x0 - 0.3, y + 0.168, 0], [o.x1 + 0.3, y + 0.168, 0]);
+  w.anchor('door', x, 0, 0.7);
+}
+
+/** Irrigation line, creepers down the drain, curtains from the slab, and beds at the foot of the wall. */
+function growth(w: MeshWriter, c: WallCtx, k: Look, list: readonly Bay[]): void {
+  const e = c.wall.edge;
+  const { h } = c;
+  const hue = green(c.crnd(7));
+  const y = h - SLAB;
+  if (c.frnd(e, 7) < 0.6 && c.level > 1) {
+    w.stream('detail').surface(Mat.plastic, 0x55656a, { wear: 0.9 }).tube([[0.1, y - 0.05, 0.13], [c.w - 0.1, y - 0.05, 0.13]], 0.02, 5);
+    for (const b of list) w.tube([[b.x0 + 0.05, y - 0.05, 0.14], [b.x0 + 0.05, y - 0.5, 0.14]], 0.009, 3);
+  }
+  for (const b of list) {
+    const damp = Math.max(wet(c, (b.x0 + b.x1) / 2), 0.25 * k.grown);
+    const s = c.rnd(60 + e * 9 + b.i);
+    const over = b.kind === 'door' ? 0.35 : b.kind === 'balcony' ? 0.9 : b.kind === 'glazed' ? 0 : 1.9;
+    if (over && s < damp * (0.5 + 0.7 * k.grown)) vineCurtain(w, b.x0 + (b.x1 - b.x0) * 0.35 * s, h - 0.05, LEDGE + 0.01, (b.x1 - b.x0) * (0.5 + 0.4 * damp), 0.5 + over * (0.4 + 0.6 * damp), s * 7, hue);
+    if (b.kind === 'blind' && s < 0.35 + damp) ivyPatch(w, b.x0 - 0.3, 0, b.x1 + 0.3, h - SLAB, 0.01, s * 5, Math.round(10 + 26 * damp * k.grown), hue);
+  }
+  if (c.grounded && wet(c, c.frnd(e, 1) < 0.5 ? 0 : c.w) * k.grown > 0.4) {
+    const x = c.frnd(e, 1) < 0.5 ? 0.15 : c.w - 0.15;
+    ivyPatch(w, x - 0.45, 0, x + 0.45, h, PROUD + 0.03, c.rnd(70 + e), 16, hue);
+  }
+  if (c.level === 1) footBeds(w, c, k, list);
+}
+
+/** Beds of old planks and sheet steel along the wall, water butts, weeds where the wall meets the ground. */
+function footBeds(w: MeshWriter, c: WallCtx, k: Look, list: readonly Bay[]): void {
+  const e = c.wall.edge;
+  for (const b of list) {
+    const s = c.rnd(80 + e * 9 + b.i);
+    const wide = b.x1 - b.x0;
+    if (b.kind === 'door' || b.kind === 'shutter' || c.opposite < 3.5) {
+      if (b.kind === 'door' && c.w > 3) {
+        const m = (b.x0 + b.x1) / 2;
+        for (const d of [-1, 1]) if (c.rnd(90 + e + d) < 0.6 && b.x0 < m + d * 0.95 && b.x1 > m + d * 0.95) w.prop(d < 0 ? 'potted_plant_tall' : 'potted_plant_broad', m + d * 0.95, 0, 0.35, { yaw: s * 6, seed: s });
+      }
+      continue;
     }
+    if (s < 0.62 && wide > 1.2) {
+      const long = Math.min(wide, 1.3 + 1.4 * c.rnd(85 + e));
+      const x = b.x0 + (wide - long) * s;
+      bed(w, x, 0, 0.14, long, 0.55, 0.42, s, k.grown);
+    } else if (s < 0.82) {
+      w.prop('barrel_plastic', b.x0 + 0.4, 0, 0.42, { yaw: s * 9, seed: s, wear: 0.9 }).prop('barrel_rusty', b.x0 + 1.02, 0, 0.4, { yaw: s * 5, seed: s });
+      fern(w, b.x0 + 1.6, 0, 0.25, s * 3, 1);
+    } else hedgeRow(w, b.x0, b.x1, 0, 0.16, s, 0.8);
+  }
+}
+
+/** Raised bed: boards or rusted plates between posts, thick growth on top. Origin at its left back corner. */
+export function bed(w: MeshWriter, x: number, y: number, z: number, long: number, deep: number, tall: number, seed: number, lush: number): void {
+  const planks = seed % 0.4 < 0.22;
+  w.stream('detail').surface(planks ? Mat.planks : Mat.rust, planks ? 0x7a6f60 : 0x76594a, { wear: 0.95 });
+  w.box(x, y, z, x + long, y + tall, z + deep, 'bt');
+  if (planks) for (const p of [x - 0.02, x + long - 0.05]) w.box(p, y, z + deep, p + 0.07, y + tall + 0.05, z + deep + 0.04, 'kb');
+  else w.box(x - 0.015, y + tall - 0.04, z - 0.01, x + long + 0.015, y + tall, z + deep + 0.02, 'b');
+  w.surface(Mat.soil, 0x43372b).quad([x, y + tall - 0.06, z + deep], [x + long, y + tall - 0.06, z + deep], [x + long, y + tall - 0.06, z], [x, y + tall - 0.06, z]);
+  const t = y + tall - 0.08;
+  hedgeRow(w, x + 0.1, x + long - 0.1, t, z + deep * 0.72, seed, 0.75 + 0.35 * lush);
+  hedgeRow(w, x + 0.15, x + long - 0.15, t, z + deep * 0.3, seed + 0.41, 1 + 0.4 * lush);
+  const n = Math.max(1, Math.round(long / 0.9));
+  for (let i = 0; i < n; i++) {
+    const s = (seed * 13 + i * 0.37) % 1;
+    w.prop((['fern_large', 'shrub', 'anthurium', 'fern', 'calathea', 'shrub_dry'] as const)[Math.floor(s * 6)]!, x + (long * (i + 0.5)) / n, t, z + deep * 0.45, { yaw: s * 30, seed: s, scale: 0.75 + 0.35 * s });
+  }
 }

@@ -1,6 +1,7 @@
 import { type DirectionalLight, GPUTimer, type PerspectiveCamera, RenderTarget, type Scene, UnsignedByteType, type Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
+import type { Lights } from '../lights/lights';
 import { Autofocus } from './autofocus';
 import { focalLength, OVAL } from './depthOfField';
 import { optics } from './develop';
@@ -37,6 +38,12 @@ export interface Lens {
 
 const defaultLens = (): Lens => ({ focus: 0, aperture: 2, exposure: 0, glare: 1, vignette: 1, grain: 1, aberration: 1, motionBlur: 0.4, droplets: 0, grade: 'neutral' });
 
+/** Stops a night seen from orbit gets on top. */
+const ABOVE = 0.35;
+
+/** Share by which a wide lens on foot pulls the edges in. */
+const DISTORTION = 0.02;
+
 /** Samples in a still: as many as fit the time, within these bounds. */
 const STILL = { least: 40, most: 160, seconds: 7 } as const;
 
@@ -68,6 +75,7 @@ export class Pipeline {
     private readonly camera: PerspectiveCamera,
     fog: Fog,
     sun: DirectionalLight,
+    private readonly lamps: Lights,
   ) {
     this.ctx = { renderer, scene, fog, exposure: this.exposure, film: this.film, autofocus: this.autofocus.inverse };
     this.shadows = new CityShadows(renderer, scene, sun);
@@ -203,7 +211,7 @@ export class Pipeline {
   /** Compile everything the first frames need. */
   async compile(onProgress: (done: number, total: number) => void): Promise<void> {
     await this.renderer.compileComputeAsync([...this.film.computes(), ...this.exposure.computes(), ...this.autofocus.computes()] as never);
-    await this.shadows.compile();
+    await Promise.all([this.shadows.compile(), this.lamps.shadows.compile()]);
     const target = stillTarget(8, 8);
     this.still ??= new Frame(this.ctx);
     const steps = [...this.frame.compileSteps(this.camera, null), ...this.still.compileSteps(this.camera, target)];
@@ -223,6 +231,9 @@ export class Pipeline {
     const f = this.features;
     this.frame.setFeatures(f);
     this.shadows.setQuality(f.shadowSize, f.shadowTaps);
+    this.lamps.most.value = f.lamps;
+    this.lamps.taps.value = f.lampTaps;
+    this.lamps.shadows.count = f.lampShadows;
     this.frame.resize(this.width, this.height, this.scale);
   }
 
@@ -239,13 +250,15 @@ export class Pipeline {
   private develop(dt: number): void {
     const { lens } = this;
     this.film.update(this.renderer, lens.grade, dt);
-    this.exposure.setBias(lens.exposure + this.film.key);
+    // From above, streets are small and roofs are dark: open up a little.
+    this.exposure.setBias(lens.exposure + this.film.key + ABOVE * (1 - G.street.value) * G.night.value);
     optics.glare.value = lens.glare;
     optics.streak.value = this.features.streaks ? 1 : 0;
     optics.vignette.value = lens.vignette;
     optics.grain.value = lens.grain;
     optics.aberration.value = lens.aberration;
     optics.droplets.value = lens.droplets;
+    optics.distortion.value = DISTORTION * (G.street.value as number);
     optics.sharpen.value = 0.5 + (1 - this.scale) * 0.9;
   }
 }

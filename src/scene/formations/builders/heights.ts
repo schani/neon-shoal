@@ -1,6 +1,7 @@
 import { Mat, type MeshWriter, screenSeed } from '../../../engine';
 import { FLOOR_H, levelBase, levelTop, roomSwatch } from '../../../model';
 import { edgeOut } from '../../architecture/parts/common/frames';
+import { batten } from '../../architecture/parts/common/interior';
 import { dish } from '../../architecture/parts/common/rooftop';
 import { block } from '../../architecture/parts/common/shapes';
 import { crateStack } from '../../architecture/parts/common/street';
@@ -372,7 +373,7 @@ export const monolith: Builder = (s) => {
   for (let i = 0; i < rows; i++) {
     const y = foot + i * tall;
     w.surface(Mat.screen, i % 2 ? swatch.neon2 : swatch.neon, { glow: 0.42, seed: screenSeed(PROGRAMMES[(i + Math.floor(s.rnd(c, 71) * 6)) % 6]!, s.rnd(c, i + 72)) }).rect(x0, y + 0.06, x1, y + tall - 0.06, z + 0.02, [0, 0, 1, 1]);
-    w.emit(l / 2, y + tall * 0.5, z + 1.6, i % 2 ? swatch.neon2 : swatch.neon, 12);
+    w.light('rect', l / 2, y + tall * 0.5, z + 0.1, { color: i % 2 ? swatch.neon2 : swatch.neon, power: 260, w: x1 - x0, h: tall - 0.12, shadow: 0.6 });
   }
   w.surface(Mat.neon, swatch.neon2, { glow: 0.5 });
   for (const x of [x0 - 0.13, x1 + 0.1]) w.box(x, foot - 0.13, z, x + 0.03, y1 + 0.13, z + 0.04, 'k');
@@ -389,7 +390,6 @@ export const skybridge: Builder = (s) => {
   const tie = 1.35;
   const ends: { p: [number, number, number] }[] = [];
   f.cells.forEach((c, i) => {
-    const swatch = roomSwatch(s.town.get(c, f.level));
     const foot = corners(grid, c);
     s.beat(0.1 + (i % 12) * 0.06, grid.centers[c * 2]!, y, grid.centers[c * 2 + 1]!);
     for (let k = 0; k < 4; k++) {
@@ -423,14 +423,13 @@ export const skybridge: Builder = (s) => {
         rod(w, [x, -tie, z], [x, 0.02, z], 0.045, 4);
         if (b < bays) rod(w, [x, b & 1 ? -tie : 0, z], [x + l / bays, b & 1 ? 0 : -tie, z], 0.04, 4);
       }
-      w.surface(Mat.neon, swatch.neon, { glow: 0.5 }).box(0.06, -tie - 0.13, z - 0.03, l - 0.06, -tie - 0.085, z + 0.03, '');
-      w.emit(l / 2, -tie - 0.4, 0.3, swatch.neon, 4);
-      for (const t of [0.25, 0.75]) s.glow(l * t, -tie - 0.1, z + 0.1, swatch.neon, 1.5, 0.25);
+      if (s.rnd(c, k + 90) < 0.5) batten(w, l / 2, -0.12, z - 0.5, 1.2, { glow: 0.5 });
     }
     w.frame(grid.centers[c * 2]!, y, grid.centers[c * 2 + 1]!);
-    w.stream('core').surface(Mat.neon, WARM, { glow: 0.4 }).cylinder(0, -0.34, 0, -0.26, 0.3, 0.36, 10, 'both');
-    w.emit(0, -0.8, 0, WARM, 5);
-    s.glow(0, -0.4, 0, WARM, 1.7, 0.45);
+    w.stream('core').surface(Mat.neon, WARM, { glow: 0.4 }).cylinder(0, -0.34, 0, -0.28, 0.13, 0.15, 10, 'both');
+    w.surface(Mat.darkMetal, 0x2b3134, { wear: 0.6 }).cylinder(0, -0.3, 0, -0.1, 0.24, 0.1, 10, 'top');
+    w.light('spot', 0, -0.36, 0, { color: WARM, power: 520, angle: 1.15, w: 0.3, shadow: 0.9 });
+    s.glow(0, -0.4, 0, WARM, 0.9, 0.3);
   });
   // Lights swag from end to end beneath the span.
   w.frame(0, 0, 0);
@@ -446,7 +445,7 @@ export const skybridge: Builder = (s) => {
     const clear = [0.15, 0.3, 0.5, 0.7, 0.85].every((t) => !s.town.has(grid.cellAt(a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t), f.level - 1));
     if (clear && far > 3) {
       s.beat(0.7, (a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2);
-      stringLights(s, a, b, Math.min(2.6, 0.6 + far * 0.09), [WARM, 0xffd9a0, WARM, 0xff8a5a], 0.95, 0.11);
+      stringLights(s, a, b, Math.min(2.6, 0.6 + far * 0.09), [WARM, 0xffd9a0]);
     }
   }
 };

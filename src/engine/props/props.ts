@@ -3,6 +3,7 @@ import type { RadianceVolume } from '../gi/radianceVolume';
 import { LAYER_REFLECT } from '../layers';
 import type { FieldLens } from '../materials/fieldLens';
 import type { PartAnim } from '../materials/partAnim';
+import type { Roofs } from '../weather/roofs';
 import type { PropRef } from './catalog';
 import { PropCull, type ViewKind } from './cull';
 import { Instances } from './instances';
@@ -31,6 +32,7 @@ export class Props {
     gi: RadianceVolume,
     anim: PartAnim,
     lens: FieldLens,
+    roofs: Roofs,
   ) {
     this.library = new PropLibrary(renderer);
     this.library.onLoad = () => this.onChange();
@@ -45,7 +47,7 @@ export class Props {
       // Culling happens per prop; an empty box keeps them out of the shadow cascades' framing.
       g.boundingBox = new Box3();
       g.boundingSphere = new Sphere();
-      const mesh = new Mesh(g, propMaterial(stream, this.library, this.instances, this.cull, gi, anim, lens));
+      const mesh = new Mesh(g, propMaterial(stream, this.library, this.instances, this.cull, gi, anim, lens, roofs));
       mesh.name = `props:${stream}`;
       mesh.frustumCulled = false;
       mesh.castShadow = mesh.receiveShadow = true;

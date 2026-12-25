@@ -32,11 +32,11 @@ export class Lightning {
       const heading: N = rnd(11).mul(6.2832).toVar();
       const wobble = (t: N, salt: number): N => {
         let sum: N = float(0);
-        for (let o = 0; o < 5; o++) {
-          const x: N = t.mul(5 * 2.2 ** o).toVar();
+        for (let o = 0; o < 6; o++) {
+          const x: N = t.mul(4 * 2.1 ** o).toVar();
           const a: N = hash21(vec2(x.floor().add(salt + o * 31), seed));
           const b: N = hash21(vec2(x.floor().add(salt + 1 + o * 31), seed));
-          sum = sum.add(mix(a, b, x.fract()).sub(0.5).mul(52 * 0.52 ** o));
+          sum = sum.add(mix(a, b, x.fract()).sub(0.5).mul(95 * 0.52 ** o));
         }
         return sum;
       };
@@ -52,16 +52,16 @@ export class Lightning {
       };
       const t: N = uv().y;
       const a: N = cameraViewMatrix.mul(vec4(point(t), 1)).xyz.toVar();
-      const b: N = cameraViewMatrix.mul(vec4(point(t.add(0.004)), 1)).xyz;
+      const b: N = cameraViewMatrix.mul(vec4(point(t.add(0.0016)), 1)).xyz;
       const side: N = b.sub(a).cross(a).normalize();
-      const wide: N = main.select(float(16), t.oneMinus().mul(6).add(2.5));
+      const wide: N = main.select(float(13), t.oneMinus().mul(6).add(2));
       return cameraProjectionMatrix.mul(vec4(a.add(side.mul(uv().x.sub(0.5).mul(wide))), 1));
     })();
     const x: N = uv().x.sub(0.5).abs().mul(2);
-    const core: N = smoothstep(0.11, 0.03, x);
+    const core: N = smoothstep(0.1, 0.02, x);
     const halo: N = smoothstep(1, 0, x).pow(3).mul(0.16);
     m.colorNode = vec4(vec3(0.78, 0.86, 1).mul(core).add(vec3(0.42, 0.45, 1).mul(halo)).mul(G.flash).mul(42), 1);
-    this.mesh = new Mesh(new PlaneGeometry(1, 1, 1, 90), m);
+    this.mesh = new Mesh(new PlaneGeometry(1, 1, 1, 320), m);
     this.mesh.count = BRANCHES;
     this.mesh.name = 'lightning';
     this.mesh.frustumCulled = false;

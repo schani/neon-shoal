@@ -1,151 +1,158 @@
-import { Mat, type MatId, type MeshWriter, signSlot } from '../../../../engine';
-import { DECK_Y, hash } from '../../../../model';
+import { Mat, type MeshWriter } from '../../../../engine';
+import { DECK_Y, hash, type StyleId } from '../../../../model';
 import type { DeckCtx } from '../../context';
-import { mixColor } from './colors';
-import { barrel, bench, bollard, crateStack, lifebuoy, parasolTable, planter, streetLamp, tarpPile } from './street';
-import { railing } from './facade';
-import { centreFrame, edgeIn, insetBy, pushed } from './frames';
+import { type Rim, swell } from '../../streetPlan';
+import { shade } from './colors';
+import { edgeIn } from './frames';
+import { Paving, type PavingLook, type Skin } from './paving';
+import { furnish } from './furniture';
 
-export interface DeckLook {
-  /** Pavement along buildings and the sea. */
-  ground: MatId;
-  color: number;
-  /** Carriageway in the middle, continuous across joined decks. */
-  street: MatId;
-  streetColor: number;
-  kerb: number;
-  /** Kerb light and lamp colour. */
-  light: number;
-  lamp: number;
-  railing: number;
-  leaf?: number;
-  /** Replaces the street lamp. Drawn at the frame's origin with z towards the middle of the deck. */
-  lampPost?: (w: MeshWriter, c: DeckCtx) => void;
+const GRANITE: Skin = [Mat.concrete, 0x6f7072, 0.35];
+const CAST: Skin = [Mat.concrete, 0x7d7c78, 0.7];
+const TAR: Skin = [Mat.asphalt, 0x33363a, 0.6];
+
+/** Indexed by StyleId. */
+const LOOKS: Record<StyleId, PavingLook> = {
+  0: { walk: [Mat.paving, 0x8a8984, 0.7], corner: [Mat.concreteFloor, 0x7f7e79, 0.7], lane: TAR, square: [Mat.paving, 0x75756f, 0.8], kerb: CAST, gutter: [Mat.concreteFloor, 0x5d5c58, 0.9], drain: 'gutter', painted: true, dug: true },
+  1: { walk: [Mat.stonePaving, 0x5e5a53, 0.8], corner: [Mat.stonePaving, 0x5e5a53, 0.8], lane: [Mat.cobble, 0x57544e, 0.8], square: [Mat.cobble, 0x57544e, 0.8], kerb: [Mat.concrete, 0x5c5953, 0.8], gutter: [Mat.concreteFloor, 0x6a6863, 0.9], drain: 'lids' },
+  2: { walk: [Mat.polishedStone, 0x4a4c4f, 0.35], corner: [Mat.concrete, 0x5a5b5c, 0.35], lane: [Mat.asphalt, 0x2c2e31, 0.35], square: [Mat.polishedStone, 0x3c3e42, 0.35], kerb: GRANITE, gutter: [Mat.concreteFloor, 0x4c4d4f, 0.6], drain: 'gutter', painted: true },
+  3: { walk: [Mat.concreteFloor, 0x6b6964, 0.95], corner: [Mat.concreteFloor, 0x6b6964, 0.95], lane: [Mat.crackedAsphalt, 0x3a3835, 0.95], square: [Mat.concreteFloor, 0x5d5b56, 1], kerb: CAST, gutter: [Mat.concreteFloor, 0x4d4b47, 1], drain: 'gutter', painted: true, dug: true },
+  4: { walk: [Mat.mossConcrete, 0x6f726a, 0.9], corner: [Mat.mossConcrete, 0x6f726a, 0.9], lane: [Mat.stonePaving, 0x5f6259, 1], square: [Mat.gravel, 0x6b6a62, 0.9], kerb: [Mat.mossConcrete, 0x686b62, 1], gutter: [Mat.gravel, 0x5e5d56, 1], drain: 'gutter' },
+  5: { walk: [Mat.terrazzo, 0xb3aaa0, 0.5], corner: [Mat.terrazzo, 0xb3aaa0, 0.5], lane: [Mat.concreteFloor, 0x8d8880, 0.6], square: [Mat.terrazzo, 0xa69e95, 0.5], kerb: [Mat.concrete, 0xa39d94, 0.6], gutter: [Mat.concreteFloor, 0x77726b, 0.8], drain: 'gutter' },
+};
+
+/** Street between buildings: ground, traces of use, and whatever stands around. A cell that a formation furnishes gets the ground only. */
+export function streetDeck(w: MeshWriter, c: DeckCtx): Paving {
+  const look = LOOKS[c.style];
+  const p = new Paving(w, c, look);
+  p.lay();
+  repairs(p, c, look);
+  mended(p, c, look);
+  if (!c.reserved) markings(p, c, look);
+  furnish(w, c, p);
+  return p;
 }
 
-const DEFAULTS: DeckLook = { ground: Mat.paving, color: 0x7a8084, street: Mat.asphalt, streetColor: 0x4a5056, kerb: 0x868c8e, light: 0x7fe8ff, lamp: 0xffc88a, railing: 0x4a5258 };
+type Spot = readonly [x: number, z: number];
 
-/**
- * Street platform: paving, kerbs with light strips on the sea side, drains along buildings, railings, lamps, manholes.
- * Keeps 1.6 m around the middle clear.
- */
-export function standardDeck(w: MeshWriter, c: DeckCtx, custom: Partial<DeckLook> = {}): void {
-  const look = { ...DEFAULTS, light: c.swatch.neon, ...custom };
+/** Middle of the way across a seam. */
+export function gate(p: Paving, side: number, t = 0.5): Spot {
+  const seam = p.plan.rim().filter((r) => r.side === side && p.plan.sides[side] === 'joined');
+  const [a, b] = [seam[0]!, seam.at(-1)!];
+  return [a.gx + (b.gx - a.gx) * t, a.gz + (b.gz - a.gz) * t];
+}
 
-  ground(w, c, look);
-  const inner = pushed(c, -0.4);
-  const h = 0.16;
-  for (let k = 0; k < 4; k++) {
-    if (c.edges[k] === 'open') {
-      const j = (k + 1) % 4;
-      const p = (a: Float32Array, i: number, y: number): [number, number, number] => [a[i * 2]!, y, a[i * 2 + 1]!];
-      w.push().frame(0, 0, 0);
-      w.stream('core').surface(Mat.concrete, look.kerb);
-      w.quad(p(c.foot, j, DECK_Y + h), p(c.foot, k, DECK_Y + h), p(inner, k, DECK_Y + h), p(inner, j, DECK_Y + h));
-      w.quad(p(c.foot, j, DECK_Y - 0.02), p(c.foot, k, DECK_Y - 0.02), p(c.foot, k, DECK_Y + h), p(c.foot, j, DECK_Y + h));
-      w.quad(p(inner, k, DECK_Y), p(inner, j, DECK_Y), p(inner, j, DECK_Y + h), p(inner, k, DECK_Y + h));
-      w.pop();
+/** Trenches that run on from cell to cell and end at a manhole, squares of newer asphalt, covers in the pavement. */
+function repairs(p: Paving, c: DeckCtx, look: PavingLook): void {
+  const { w } = p;
+  const { quads } = c.town.grid;
+  const ends: Spot[] = [];
+  if (look.dug)
+    for (let k = 0; k < 4; k++) {
+      if (p.plan.sides[k] !== 'joined' || p.plan.differs(k)) continue;
+      const [a, b] = [quads[c.cell * 4 + k]!, quads[c.cell * 4 + ((k + 1) & 3)]!];
+      if (hash(Math.min(a, b), Math.max(a, b), 815) > 0.42) continue;
+      const t = 0.3 + 0.4 * hash(Math.min(a, b), Math.max(a, b), 816);
+      ends.push(gate(p, k, a < b ? t : 1 - t));
     }
-    const l = edgeIn(w, c.foot, k, DECK_Y);
-    if (c.edges[k] === 'open') seaEdge(w, c, k, l, look);
-    else if (c.edges[k] === 'abuts' && c.frnd(k, 27) < 0.6) {
-      w.stream('detail').surface(Mat.grate, 0x3a3f42).quad([0.4, 0.02, 1.32], [l - 0.4, 0.02, 1.32], [l - 0.4, 0.02, 1.12], [0.4, 0.02, 1.12]);
+  const mid: Spot = [c.cx + (c.crnd(81) - 0.5) * 1.2, c.cz + (c.crnd(82) - 0.5) * 1.2];
+  w.stream('core');
+  const fresh = (i: number): Skin => [Mat.asphalt, shade(look.lane[1], [-0.35, 0.1, -0.15][i % 3]!), 0.2];
+  if (ends.length === 2) p.ribbon(bend(ends[0]!, mid, ends[1]!), 0.75, fresh(c.cell));
+  else ends.forEach((e, i) => p.ribbon(bend(e, [(e[0] + mid[0]) / 2, (e[1] + mid[1]) / 2], mid), 0.7, fresh(c.cell + i)));
+  if (look.dug && c.crnd(99) < 0.08 && !p.plan.square) {
+    // Ramp over a cable laid across the road.
+    const turn = c.crnd(100) * 6.3;
+    const r = across(p, c.cx, c.cz, turn) / 2;
+    p.ribbon([-1, -0.5, 0, 0.5, 1].map((t): Spot => [c.cx + Math.cos(turn) * r * t, c.cz + Math.sin(turn) * r * t]), 0.3, [Mat.rubber, 0x17181a, 0.9], 0.028);
+  }
+  const lids = c.crnd(83);
+  if (ends.length % 2 || lids < 0.22) manhole(p, c, mid);
+  if (look.dug && lids > 0.6) {
+    const [x, z] = [c.cx + (c.crnd(84) - 0.5) * 3, c.cz + (c.crnd(85) - 0.5) * 3];
+    if (!p.plan.paved(x, z)) p.patch(x, z, 0.8 + c.crnd(86) * 1.4, 0.7 + c.crnd(87) * 1.6, c.crnd(88) * 6.3, fresh(c.cell + 1));
+  }
+  if (c.crnd(89) < 0.5 && !p.plan.paved(c.cx, c.cz)) p.mark('crack', c.cx + (c.crnd(90) - 0.5) * 2, c.cz + (c.crnd(91) - 0.5) * 2, 1.6, 2.6, c.crnd(92) * 6.3, { seed: c.crnd(93) });
+  if (c.crnd(94) < 0.4) p.mark('oil', c.cx + (c.crnd(95) - 0.5) * 2.5, c.cz + (c.crnd(96) - 0.5) * 2.5, 0.9, 0.7, c.crnd(97) * 6.3, { seed: c.crnd(98), opacity: 0.8 });
+}
+
+/** Slabs that have been changed, rock or have sunk, and trenches filled in from the kerb to a house. */
+function mended(p: Paving, c: DeckCtx, look: PavingLook): void {
+  const { w, plan } = p;
+  const rim = plan.rim().filter((r) => r.kerb && r.side >= 0 && plan.sides[r.side] === 'wall');
+  rim.forEach((r, i) => {
+    const s = (n: number) => c.crnd(320 + i * 7 + n);
+    const deep = Math.hypot(r.x - r.sx, r.z - r.sz);
+    if (deep < 0.6 || s(0) > 0.45) return;
+    const turn = Math.atan2(-r.ox, r.oz);
+    if (look.dug && s(0) < 0.09) {
+      const t = 0.06 / deep;
+      p.patch(r.sx + (r.x - r.sx) * (0.5 - t), r.sz + (r.z - r.sz) * (0.5 - t), 0.5 + s(1) * 0.3, deep - 0.2, turn, [Mat.asphalt, 0x303236, 0.4], 0.005);
+      return;
     }
-  }
-  if (c.reserved) return;
-
-  if (lampCell(c)) {
-    const k = [0, 1, 2, 3].map((i) => (i + Math.floor(c.crnd(41) * 4)) % 4).find((i) => c.edges[i] === 'open' || c.edges[i] === 'abuts') ?? 0;
-    if (c.headroom > 5) {
-      const dx = c.cx - c.foot[k * 2]!;
-      const dz = c.cz - c.foot[k * 2 + 1]!;
-      const l = Math.hypot(dx, dz) || 1;
-      // Frame at the corner with z towards the middle.
-      w.frame(c.foot[k * 2]! + (dx / l) * 0.75, DECK_Y, c.foot[k * 2 + 1]! + (dz / l) * 0.75, dz / l, -dx / l);
-      if (look.lampPost) look.lampPost(w, c);
-      else streetLamp(w, 0, 0, 0, 3.9, look.lamp);
+    const t = 0.3 + s(1) * 0.4;
+    const [x, z] = [r.sx + (r.x - r.sx) * t, r.sz + (r.z - r.sz) * t];
+    const [mat, tint, wear] = look.walk;
+    const h = (s(2) < 0.5 ? 0.42 : 0.3) / 2;
+    const [a, b] = [(s(3) - 0.5) * 0.05, (s(4) - 0.5) * 0.05];
+    const y = (u: number, v: number) => 0.012 + u * a + v * b;
+    w.push().frame(x, DECK_Y + plan.walkway(x, z), z, Math.cos(turn), Math.sin(turn)).stream('detail');
+    w.surface(mat === Mat.paving || mat === Mat.stonePaving ? Mat.concrete : mat, shade(tint, (s(5) - 0.5) * 0.3), { wear });
+    const at = [[-h, h], [h, h], [h, -h], [-h, -h]].map(([u, v]) => [u!, y(u!, v!), v!] as const);
+    w.quad(at[0]!, at[1]!, at[2]!, at[3]!, [x, z, x + h * 2, z + h * 2]);
+    for (let k = 0; k < 4; k++) {
+      const [e, f] = [at[k]!, at[(k + 1) & 3]!];
+      w.quad([e[0], -0.01, e[2]], [f[0], -0.01, f[2]], f, e);
     }
-  }
-  const marks = c.crnd(47);
-  if (marks < 0.2) {
-    centreFrame(w, c.foot, DECK_Y, marks < 0.1 ? 0 : 1);
-    w.stream('detail');
-    if (marks < 0.12) {
-      // Zebra crossing.
-      w.surface(Mat.concrete, 0xc9c6ba, { wear: 0.9 });
-      for (let i = -2; i <= 2; i++) w.quad([i * 0.62 - 0.16, 0.022, 1.2], [i * 0.62 + 0.16, 0.022, 1.2], [i * 0.62 + 0.16, 0.022, -1.2], [i * 0.62 - 0.16, 0.022, -1.2]);
-    } else {
-      const slot = signSlot('label', c.crnd(48));
-      const half = 0.55 * slot.aspect;
-      w.surface(Mat.sign, 0xd8d2bc, { glow: 0.06 }).quad([-half, 0.022, 0.55], [half, 0.022, 0.55], [half, 0.022, -0.55], [-half, 0.022, -0.55], [...slot.uv]);
-    }
-  } else if (marks < 0.5) {
-    const x = c.cx + (c.crnd(44) - 0.5) * 2.4;
-    const z = c.cz + (c.crnd(45) - 0.5) * 2.4;
-    w.frame(x, DECK_Y, z);
-    w.stream('detail').surface(Mat.metal, 0x5d6467, { wear: 0.35 }).cylinder(0, 0, 0, 0.025, 0.48, 0.44, 10, 'top');
-    if (c.headroom > 20 && c.crnd(46) < 0.45) w.anchor('steam', 0, 0.05, 0, 0.6, 0xcfd8dd);
-  }
+    w.pop();
+  });
 }
 
-/** Pavement strips along walls and water around a darker street. */
-function ground(w: MeshWriter, c: DeckCtx, look: DeckLook): void {
-  const inner = insetBy(c.foot, (k) => (c.edges[k] === 'joined' ? 0 : 1.1));
-  w.stream('core').surface(look.street, look.streetColor).slab(inner, DECK_Y);
-  w.surface(look.ground, look.color);
-  w.push().frame(0, 0, 0);
-  for (let k = 0; k < 4; k++) {
-    if (c.edges[k] === 'joined') continue;
-    const j = (k + 1) % 4;
-    const [a, b, d, e] = [c.foot[k * 2]!, c.foot[k * 2 + 1]!, c.foot[j * 2]!, c.foot[j * 2 + 1]!];
-    const v = (x: number, z: number, u: number, t: number) => w.vertex(x, DECK_Y, z, 0, 1, 0, u, t);
-    const l = Math.hypot(d - a, e - b);
-    const i = v(a, b, 0, 0);
-    v(d, e, l, 0);
-    v(inner[j * 2]!, inner[j * 2 + 1]!, l, 1.1);
-    v(inner[k * 2]!, inner[k * 2 + 1]!, 0, 1.1);
-    w.tri(i, i + 2, i + 1);
-    w.tri(i, i + 3, i + 2);
-  }
-  w.pop();
+/** Curve from a to b, pulled towards m. */
+export const bend = (a: Spot, m: Spot, b: Spot, parts = 6): Spot[] =>
+  Array.from({ length: parts + 1 }, (_, i) => {
+    const t = i / parts;
+    const [p, q, r] = [(1 - t) * (1 - t), 2 * t * (1 - t), t * t];
+    return [a[0] * p + m[0] * q + b[0] * r, a[1] * p + m[1] * q + b[1] * r] as const;
+  });
+
+function manhole(p: Paving, c: DeckCtx, [x, z]: Spot): void {
+  if (p.plan.paved(x, z)) return;
+  const { w } = p;
+  w.frame(x, DECK_Y + p.plan.lane(x, z).y, z);
+  w.stream('detail').prop('manhole_cover', 0, -0.055, 0, { yaw: c.crnd(79) * 6.3, seed: c.crnd(78) });
+  if (c.headroom > 20 && c.crnd(46) < 0.4) w.anchor('steam', 0, 0.05, 0, 0.6, 0xcfd8dd);
 }
 
-function seaEdge(w: MeshWriter, c: DeckCtx, k: number, l: number, look: DeckLook): void {
-  w.stream('core').surface(Mat.neon, look.light, { glow: 0.32 });
-  w.rect(0.5, 0.05, l - 0.5, 0.1, 0.41);
-  w.emit(l / 2, 0.15, 0.7, look.light, 1);
-  if (c.reserved) return;
-  const r = c.frnd(k, 21);
-  const x0 = 0.35;
-  const x1 = l - 0.35;
-  if (r < 0.55) {
-    // A gap in the middle now and then, for ladders and boats.
-    if (c.frnd(k, 22) < 0.3) {
-      railing(w, x0, l / 2 - 0.7, 0.16, 0.2, look.railing);
-      railing(w, l / 2 + 0.7, x1, 0.16, 0.2, look.railing);
-    } else railing(w, x0, x1, 0.16, 0.2, look.railing);
-  } else {
-    const n = 2 + Math.floor(c.frnd(k, 23) * 2);
-    for (let i = 0; i < n; i++) bollard(w, x0 + ((x1 - x0) * (i + 0.5)) / n, 0.16, 0.2, look.railing, i % 2 ? undefined : look.light);
-  }
-  const p = c.frnd(k, 24);
-  const x = l * (0.32 + 0.36 * c.frnd(k, 25));
-  const s = c.frnd(k, 26);
-  if (p < 0.13) crateStack(w, x, 0, 0.42, (i) => c.frnd(k, 200 + i));
-  else if (p < 0.25) bench(w, x, 0, 0.42);
-  else if (p < 0.4) planter(w, x, 0, 0.42, 1.4, look.kerb, s, look.leaf);
-  else if (p < 0.5 && c.headroom > 3) parasolTable(w, x, 0, 1.05, mixColor(s < 0.5 ? c.swatch.neon : c.swatch.neon2, 0x807468, 0.4), s);
-  else if (p < 0.58) tarpPile(w, x, 0, 0.42, 1.5 + s * 0.5, [0x3f6c84, 0x7a7a5a, 0x9a5a3c][Math.floor(s * 3)]!);
-  else if (p < 0.66) lifebuoy(w, x, 0, 0.62);
-  else if (p < 0.74) for (let i = 0; i < 3; i++) barrel(w, x + (i - 1) * 0.68, 0, 0.42 + (i % 2) * 0.12, [0x9a4a32, 0x46606c, 0xb08a34][(i + Math.floor(s * 3)) % 3]!);
+/** Paint where cars once went: edge lines along the kerb, a crossing, a stop. */
+function markings(p: Paving, c: DeckCtx, look: PavingLook): void {
+  const { plan } = p;
+  if (!look.painted || plan.square) return;
+  const white = { tint: 0xb9b6aa, seed: c.crnd(70), opacity: 0.8 };
+  // Whole stretches of road have lost their lines; they fade out rather than stop.
+  const left = Math.min(0.8, 3 * swell(c.cx / 24, c.cz / 24) - 1.05);
+  if (left > 0.08) for (const { points, closed } of plan.kerbs()) if (!closed) p.line(points, 0.42, 0.1, { ...white, opacity: left });
+  const through = [0, 1].find((k) => plan.sides[k] === 'joined' && plan.sides[k + 2] === 'joined' && plan.sides[k + 1] !== 'joined' && plan.sides[(k + 3) & 3] !== 'joined');
+  if (through === undefined) return;
+  const [a, b] = [gate(p, through), gate(p, through + 2)];
+  const turn = Math.atan2(b[0] - a[0], a[1] - b[1]);
+  const [m, n]: Spot = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const kind = c.crnd(71);
+  if (kind < 0.12) p.mark('crossing', m, n, across(p, m, n, turn), 2.6, turn, white);
+  else if (kind < 0.24) p.mark('stop', m, n, 1.5, 2.8, turn, white);
+  else if (kind < 0.4) p.mark('tyre', m, n, 1.6, 4.5, turn + (c.crnd(72) - 0.5) * 0.3, { seed: c.crnd(73), opacity: 0.6 });
 }
 
-/** Sparse and evenly spread: a cell carries a lamp when its hash beats all four neighbours. */
-function lampCell(c: DeckCtx): boolean {
-  const mine = hash(c.cell, 0, 40);
-  for (let k = 0; k < 4; k++) {
-    const n = c.town.neighbor(c.cell, k);
-    if (n >= 0 && hash(n, 0, 40) > mine) return false;
-  }
-  return true;
+/** Clear width of the lane at a point, seen along `turn`. */
+export function across(p: Paving, x: number, z: number, turn: number): number {
+  const [dx, dz] = [Math.cos(turn), Math.sin(turn)];
+  let r = 0.6;
+  while (r < 4 && !p.plan.paved(x + dx * (r + 0.6), z + dz * (r + 0.6)) && !p.plan.paved(x - dx * (r + 0.6), z - dz * (r + 0.6))) r += 0.2;
+  return r * 2;
 }
+
+/** Points of the kerb line beside one wall or quay, with the frame set along it: x from corner to corner, z inwards. */
+export const kerbOf = (p: Paving, side: number): Rim[] => p.plan.rim().filter((r) => r.kerb && r.side === side);
+
+/** Frame on one side of the deck, z inwards. Returns its length. */
+export const sideFrame = (w: MeshWriter, c: DeckCtx, k: number): number => edgeIn(w, c.foot, k, DECK_Y);

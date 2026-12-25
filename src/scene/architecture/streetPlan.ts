@@ -1,0 +1,466 @@
+import { cornerInset, DECK_Y, hash, roomStyle, type StyleId, type Town, WALL_INSET } from '../../model';
+
+/** How a district lays its streets, metres. */
+interface Profile {
+  /** Height of the kerb above the gutter. */
+  rise: number;
+  /** Width of the pavement in front of a building. */
+  walk: number;
+}
+const PROFILES: Record<StyleId, Profile> = {
+  0: { rise: 0.12, walk: 1.2 },
+  1: { rise: 0.015, walk: 0.8 },
+  2: { rise: 0.14, walk: 1.6 },
+  3: { rise: 0.06, walk: 1.1 },
+  4: { rise: 0.05, walk: 1.05 },
+  5: { rise: 0.04, walk: 1.3 },
+};
+/** Width of the quay's edge. */
+const QUAY_WALK = 0.8;
+/** Metres from the kerb to the crown of the lane, and how high that is. */
+const CROWN_RUN = 1.5;
+const CROWN = 0.035;
+/** Depth of the deepest hollows. */
+const SAG = 0.026;
+/** Width of the gutter. */
+const GUTTER = 0.3;
+/** Lip that a lowered kerb keeps. */
+const LIP = 0.022;
+
+/** Deck without a building on it. */
+export const isStreet = (town: Town, cell: number): boolean => cell >= 0 && town.has(cell, 0) && !town.has(cell, 1);
+
+export type Side = 'joined' | 'wall' | 'sea';
+
+/** Foot of a building or edge of the quay near a cell. */
+interface Hard {
+  ax: number;
+  az: number;
+  dx: number;
+  dz: number;
+  l: number;
+  /** Width of the pavement at either end. */
+  wa: number;
+  wb: number;
+}
+
+/** Point of the kerb line or of the seam with a neighbour, in the order of the cell's corners. */
+export interface Rim {
+  x: number;
+  z: number;
+  /** On the kerb line. */
+  kerb: boolean;
+  /** Side of the cell it belongs to; -1 where the kerb rounds a building's corner. */
+  side: number;
+  /** Position along a seam, 0..1; both cells find the same points. */
+  t: number;
+  /** Where the gutter ends and the lane begins; on a seam the point itself. */
+  gx: number;
+  gz: number;
+  /** One metre out into the lane, square to the kerb. */
+  ox: number;
+  oz: number;
+  /** Where the pavement starts: at the foot of the wall or the edge of the quay. */
+  sx: number;
+  sz: number;
+}
+
+/** Foot of a lamp post or utility pole. */
+export interface Post {
+  x: number;
+  z: number;
+  /** Unit vector out into the lane. */
+  ox: number;
+  oz: number;
+  /** Of the cells that share this corner, ours draws it. */
+  own: boolean;
+}
+
+const smooth = (a: number, b: number, v: number): number => {
+  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Slow noise over the ground, 0..1. */
+export function swell(x: number, z: number): number {
+  const [i, j] = [Math.floor(x), Math.floor(z)];
+  const [u, v] = [smooth(0, 1, x - i), smooth(0, 1, z - j)];
+  const h = (a: number, b: number) => hash(i + a, j + b, 811);
+  return (h(0, 0) * (1 - u) + h(1, 0) * u) * (1 - v) + (h(0, 1) * (1 - u) + h(1, 1) * u) * v;
+}
+
+/**
+ * The ground of one open deck cell: pavement along walls and quays, a kerb line that runs on from cell to cell, a cambered lane
+ * with gutters and hollows. Depends only on cells sharing a corner, so neighbours agree along their seam.
+ */
+export class StreetPlan {
+  /** Corners of the cell, world xz × 4. */
+  readonly corners = new Float32Array(8);
+  readonly sides: Side[] = [];
+  /** Corners that touch a wall or the sea. */
+  readonly bound: boolean[] = [];
+  private readonly hard: Hard[] = [];
+  /** Kerb height at each corner. */
+  private readonly rise: number[] = [];
+  /** Building corners where the kerb is lowered to the lane: x, z, reach. */
+  private readonly ramps: (readonly [number, number, number])[] = [];
+  private loop: Rim[] | null = null;
+
+  constructor(
+    readonly town: Town,
+    private readonly reserved: (cell: number) => boolean,
+    readonly cell: number,
+  ) {
+    const { quads, verts, neighbors } = town.grid;
+    for (let k = 0; k < 4; k++) {
+      const v = quads[cell * 4 + k]!;
+      this.corners[k * 2] = verts[v * 2]!;
+      this.corners[k * 2 + 1] = verts[v * 2 + 1]!;
+      const n = neighbors[cell * 4 + k]!;
+      this.sides.push(isStreet(town, n) ? 'joined' : town.has(n, 1) ? 'wall' : 'sea');
+    }
+    const seen = new Set<number>();
+    for (let k = 0; k < 4; k++) this.survey(quads[cell * 4 + k]!, seen);
+  }
+
+  /** Wide open on all sides: a square rather than a street. */
+  get square(): boolean {
+    return this.bound.filter(Boolean).length < 2;
+  }
+
+  /** The neighbour across a seam belongs to another district. */
+  differs(side: number): boolean {
+    const n = this.town.neighbor(this.cell, side);
+    return this.sides[side] === 'joined' && roomStyle(this.town.get(n, 0)) !== roomStyle(this.town.get(this.cell, 0));
+  }
+
+  /** Read the surroundings of one corner. */
+  private survey(v: number, seen: Set<number>): void {
+    const { town } = this;
+    const { quads, verts, neighbors, vertCells } = town.grid;
+    const ring = vertCells[v]!;
+    const own = [0, 1, 2, 3].map((k) => quads[this.cell * 4 + k]!);
+    let rise = 0;
+    let open = 0;
+    let flat = false;
+    let bound = false;
+    let lone = false;
+    for (const c of ring) {
+      if (!isStreet(town, c)) continue;
+      open++;
+      rise += PROFILES[roomStyle(town.get(c, 0))].rise;
+      flat ||= this.reserved(c);
+      const k = [0, 1, 2, 3].find((i) => quads[c * 4 + i] === v)!;
+      let joined = 0;
+      for (const e of [k, (k + 3) & 3]) {
+        const n = neighbors[c * 4 + e]!;
+        if (isStreet(town, n)) {
+          joined++;
+          continue;
+        }
+        bound = true;
+        const [a, b] = [quads[c * 4 + e]!, quads[c * 4 + ((e + 1) & 3)]!];
+        const id = a * 100000 + b;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const [dx, dz] = [verts[b * 2]! - verts[a * 2]!, verts[b * 2 + 1]! - verts[a * 2 + 1]!];
+        const l = Math.hypot(dx, dz) || 1;
+        // Corners beyond this cell may have neighbours it must not depend on.
+        const width = (u: number) => (!town.has(n, 1) ? QUAY_WALK : this.walk(own.includes(u) ? u : v));
+        this.hard.push({ ax: verts[a * 2]!, az: verts[a * 2 + 1]!, dx: dx / l, dz: dz / l, l, wa: width(a), wb: width(b) });
+      }
+      lone ||= joined === 2 && ring.some((n) => town.has(n, 1));
+    }
+    this.bound.push(bound);
+    this.rise.push(flat ? 0 : (rise / Math.max(1, open)) * (bound ? 1 : 0.35));
+    if (bound && lone && hash(v, 5, 812) < 0.7) this.ramps.push([verts[v * 2]!, verts[v * 2 + 1]!, this.walk(v)]);
+  }
+
+  /** Pavement width at a grid corner: the districts' own, but never so wide that no lane is left. */
+  private walk(v: number): number {
+    const { town } = this;
+    const { quads, verts, vertCells } = town.grid;
+    let sum = 0;
+    let n = 0;
+    let room = 9;
+    for (const c of vertCells[v]!) {
+      if (!isStreet(town, c)) continue;
+      sum += PROFILES[roomStyle(town.get(c, 0))].walk;
+      n++;
+      const k = [0, 1, 2, 3].find((i) => quads[c * 4 + i] === v)!;
+      for (const e of [1, 3]) {
+        const u = quads[c * 4 + ((k + e) & 3)]!;
+        room = Math.min(room, Math.hypot(verts[u * 2]! - verts[v * 2]!, verts[u * 2 + 1]! - verts[v * 2 + 1]!));
+      }
+    }
+    return Math.min((sum / Math.max(1, n)) * (0.92 + 0.16 * hash(v, 9, 813)), room * 0.25);
+  }
+
+  /** How far out a point is: 0 at a wall, 1 at the kerb, more on the lane; with the metres past the kerb and the way out. */
+  private out(x: number, z: number): { f: number; past: number; ox: number; oz: number } {
+    let f = 1e3;
+    let past = 1e3;
+    let ox = 0;
+    let oz = 1;
+    for (const h of this.hard) {
+      const [px, pz] = [x - h.ax, z - h.az];
+      const along = Math.max(0, Math.min(h.l, px * h.dx + pz * h.dz));
+      const [rx, rz] = [px - h.dx * along, pz - h.dz * along];
+      const d = Math.hypot(rx, rz);
+      const w = h.wa + ((h.wb - h.wa) * along) / h.l;
+      if (d / w >= f) continue;
+      f = d / w;
+      past = d - w;
+      if (d > 1e-3) [ox, oz] = [rx / d, rz / d];
+      else [ox, oz] = [-h.dz, h.dx];
+    }
+    return { f, past, ox, oz };
+  }
+
+  /** Kerb height at a point, blended between the corners of the cell. */
+  private kerbRise(x: number, z: number): number {
+    const c = this.corners;
+    // Inverse bilinear by two Newton steps from the middle; cells are close to square.
+    let u = 0.5;
+    let v = 0.5;
+    for (let i = 0; i < 3; i++) {
+      const px = (c[0]! * (1 - u) + c[2]! * u) * (1 - v) + (c[6]! * (1 - u) + c[4]! * u) * v - x;
+      const pz = (c[1]! * (1 - u) + c[3]! * u) * (1 - v) + (c[7]! * (1 - u) + c[5]! * u) * v - z;
+      const ux = (c[2]! - c[0]!) * (1 - v) + (c[4]! - c[6]!) * v;
+      const uz = (c[3]! - c[1]!) * (1 - v) + (c[5]! - c[7]!) * v;
+      const vx = (c[6]! - c[0]!) * (1 - u) + (c[4]! - c[2]!) * u;
+      const vz = (c[7]! - c[1]!) * (1 - u) + (c[5]! - c[3]!) * u;
+      const det = ux * vz - uz * vx || 1;
+      u -= (px * vz - pz * vx) / det;
+      v -= (ux * pz - uz * px) / det;
+    }
+    u = Math.max(0, Math.min(1, u));
+    v = Math.max(0, Math.min(1, v));
+    const r = this.rise;
+    return (r[0]! * (1 - u) + r[1]! * u) * (1 - v) + (r[3]! * (1 - u) + r[2]! * u) * v;
+  }
+
+  /** Height of the pavement or kerb top above the deck: 0, or less on a ramp. `f` as in `out`. */
+  walkway(x: number, z: number, f = this.out(x, z).f): number {
+    if (!this.ramps.length) return 0;
+    let low = 0;
+    for (const [rx, rz, walk] of this.ramps) low = Math.max(low, 1 - smooth(walk + 0.15, walk + 1, Math.hypot(x - rx, z - rz)));
+    return low ? -Math.max(0, this.kerbRise(x, z) - LIP) * low * smooth(0.25, 1, f) : 0;
+  }
+
+  /** Height of the lane above the deck, always negative, and how readily water stands there, 0..1. */
+  lane(x: number, z: number): { y: number; pool: number } {
+    const rise = this.kerbRise(x, z);
+    const past = Math.max(0, this.out(x, z).past);
+    const flank = 1 - Math.min(1, past / CROWN_RUN);
+    const sag = smooth(0.52, 0.86, swell(x / 2.6, z / 2.6)) * smooth(0.2, 0.9, past);
+    const y = -rise - 0.004 - CROWN * flank * flank * 0.6 - SAG * sag;
+    return { y, pool: Math.min(1, 0.9 * sag + 0.8 * smooth(0.55, 0.05, past)) };
+  }
+
+  /** Height of whatever is walked on, eased over the kerb. */
+  height(x: number, z: number): number {
+    const { f, past } = this.out(x, z);
+    const t = smooth(-0.1, 0.1, past);
+    return (t < 1 ? this.walkway(x, z, f) * (1 - t) : 0) + (t > 0 ? this.lane(x, z).y * t : 0);
+  }
+
+  /** On the pavement or the quay's edge. */
+  paved(x: number, z: number): boolean {
+    return this.out(x, z).f < 1;
+  }
+
+  /** Where a post stands at corner k: in the pavement near the kerb, on the way to the next corner across the lane. Posts keep their distance. */
+  post(k: number): Post | null {
+    if (!this.bound[k]) return null;
+    const { town } = this;
+    const { quads, verts, vertCells } = town.grid;
+    const v = quads[this.cell * 4 + k]!;
+    const ways = new Map<number, number>();
+    const streets: number[] = [];
+    for (const c of vertCells[v]!) {
+      const i = [0, 1, 2, 3].find((q) => quads[c * 4 + q] === v)!;
+      const open = isStreet(town, c);
+      if (open) streets.push(c);
+      for (const e of [1, 3]) {
+        const u = quads[c * 4 + ((i + e) & 3)]!;
+        if (hash(u, 1, 818) > hash(v, 1, 818)) return null;
+        ways.set(u, (ways.get(u) ?? 0) + (open ? 1 : 0));
+      }
+    }
+    const to = [...ways].filter(([, n]) => n === 2).sort(([a], [b]) => hash(v, a, 819) - hash(v, b, 819))[0]?.[0];
+    if (to === undefined) return null;
+    const [dx, dz] = [verts[to * 2]! - verts[v * 2]!, verts[to * 2 + 1]! - verts[v * 2 + 1]!];
+    const l = Math.hypot(dx, dz) || 1;
+    const d = (vertCells[v]!.some((c) => town.has(c, 1)) ? this.walk(v) : QUAY_WALK) - 0.3;
+    return { x: verts[v * 2]! + (dx / l) * d, z: verts[v * 2 + 1]! + (dz / l) * d, ox: dx / l, oz: dz / l, own: Math.min(...streets) === this.cell };
+  }
+
+  /** Foot of the building at corner k, with its height in storeys up to 4; null where none stands. */
+  wall(k: number): { x: number; z: number; floors: number } | null {
+    const { town } = this;
+    const b = town.grid.vertCells[town.grid.quads[this.cell * 4 + k]!]!.filter((c) => town.has(c, 1));
+    if (!b.length) return null;
+    const rise = (c: number): number => [2, 3, 4].findIndex((l) => !town.has(c, l)) + 1 || 4;
+    const [x, z] = this.foot(k);
+    return { x, z, floors: Math.max(...b.map(rise)) };
+  }
+
+  /** Follow a ray from the wall to the kerb line. */
+  private meet(x: number, z: number, dx: number, dz: number, limit: number): number {
+    let a = 0;
+    let b = 0.15;
+    while (b < limit && this.out(x + dx * b, z + dz * b).f < 1) [a, b] = [b, b + 0.3];
+    b = Math.min(b, limit);
+    for (let i = 0; i < 9; i++) {
+      const m = (a + b) / 2;
+      if (this.out(x + dx * m, z + dz * m).f < 1) a = m;
+      else b = m;
+    }
+    return b;
+  }
+
+  /** Outline of the lane: kerb lines and seams, in the order of the corners. */
+  rim(): readonly Rim[] {
+    if (this.loop) return this.loop;
+    const { quads } = this.town.grid;
+    const loop: Rim[] = [];
+    const p = (k: number): [number, number] => [this.corners[(k & 3) * 2]!, this.corners[(k & 3) * 2 + 1]!];
+    const way = (a: number, b: number): [number, number, number] => {
+      const [[ax, az], [bx, bz]] = [p(a), p(b)];
+      const l = Math.hypot(bx - ax, bz - az) || 1;
+      return [(bx - ax) / l, (bz - az) / l, l];
+    };
+    const feet = [0, 1, 2, 3].map((k) => this.foot(k));
+    const kerb = (x: number, z: number, side: number, t: number, ox: number, oz: number, sx: number, sz: number): Rim => ({ x, z, kerb: true, side, t, gx: x + ox * GUTTER, gz: z + oz * GUTTER, ox, oz, sx, sz });
+    /** Kerb point on a ray from corner k. */
+    const from = (k: number, dx: number, dz: number, limit: number, side: number, t = 0): Rim => {
+      const [x, z] = p(k);
+      const d = this.meet(x, z, dx, dz, limit);
+      const o = this.out(x + dx * d, z + dz * d);
+      return kerb(x + dx * d, z + dz * d, side, t, o.ox, o.oz, feet[k & 3]![0], feet[k & 3]![1]);
+    };
+    for (let k = 0; k < 4; k++) {
+      const j = (k + 1) & 3;
+      const [dx, dz, l] = way(k, j);
+      if (this.sides[k] === 'joined') {
+        const [px, pz] = p(k);
+        const [qx, qz] = p(j);
+        const free = (x: number, z: number, t: number): Rim => ({ x, z, kerb: false, side: k, t, gx: x, gz: z, ox: 0, oz: 0, sx: x, sz: z });
+        const a = this.bound[k] ? from(k, dx, dz, l / 2, k, 0) : free(px, pz, 0);
+        const b = this.bound[j] ? from(j, -dx, -dz, l / 2, k, 1) : free(qx, qz, 1);
+        loop.push(a);
+        // Where two kinds of paving meet, one has crumbled over the other.
+        const ragged = this.differs(k);
+        const n = ragged ? 12 : 5;
+        const [from_, to] = [quads[this.cell * 4 + k]!, quads[this.cell * 4 + j]!];
+        const flip = from_ > to;
+        for (let i = 1; i < n; i++) {
+          const bite = ragged ? (hash(Math.min(from_, to), Math.max(from_, to), flip ? n - i : i, 814) - 0.5) * 0.7 * Math.min(1, i / 3, (n - i) / 3) * (flip ? -1 : 1) : 0;
+          loop.push(free(a.gx + ((b.gx - a.gx) * i) / n - dz * bite, a.gz + ((b.gz - a.gz) * i) / n + dx * bite, i / n));
+        }
+        loop.push(b);
+        // Round a building's corner that only touches this cell.
+        if (this.bound[j] && this.sides[j] === 'joined') {
+          const [ex, ez] = way(j, j + 1);
+          const turn = Math.acos(Math.max(-1, Math.min(1, -dx * ex - dz * ez)));
+          for (let i = 1; i < 5; i++) {
+            const s = Math.sin(turn) || 1;
+            const [m, n] = [Math.sin(turn * (1 - i / 5)) / s, Math.sin((turn * i) / 5) / s];
+            loop.push(from(j, -dx * m + ex * n, -dz * m + ez * n, l / 2, -1));
+          }
+        }
+        continue;
+      }
+      // Along a wall: from kerb point to kerb point, corners included.
+      const before = this.sides[(k + 3) & 3] === 'joined';
+      const after = this.sides[j] === 'joined';
+      const inner = (c: number): Rim => {
+        const [ax, az] = way(c, c - 1 + 4);
+        const [bx, bz] = way(c, c + 1);
+        const [mx, mz] = [ax + bx, az + bz];
+        const n = Math.hypot(mx, mz) || 1;
+        const r = from(c, mx / n, mz / n, 4, k);
+        // Mitred: one metre out from both walls.
+        const s = 1 / Math.max(0.35, Math.abs((mx / n) * bz - (mz / n) * bx));
+        return kerb(r.x, r.z, k, 0, (mx / n) * s, (mz / n) * s, r.sx, r.sz);
+      };
+      const [cx, cz] = p(k);
+      const start = before ? from(k, ...(way(k, k + 3).slice(0, 2) as [number, number]), 3, k) : inner(k);
+      const end = after ? from(j, ...(way(j, j + 1).slice(0, 2) as [number, number]), 3, k) : inner(j);
+      if (!before) loop.push(start);
+      const u0 = (start.x - cx) * dx + (start.z - cz) * dz;
+      const u1 = (end.x - cx) * dx + (end.z - cz) * dz;
+      const n = Math.max(1, Math.round((u1 - u0) / 1.6));
+      const [fa, fb] = [feet[k]!, feet[j]!];
+      for (let i = 1; i <= n; i++) {
+        const u = u0 + ((u1 - u0) * (i - 0.5)) / n;
+        const [x, z] = [cx + dx * u, cz + dz * u];
+        const d = this.meet(x, z, -dz, dx, 4);
+        const o = this.out(x - dz * d, z + dx * d);
+        const s = Math.max(0, Math.min(1, u / l));
+        loop.push(kerb(x - dz * d, z + dx * d, k, 0, o.ox, o.oz, fa[0] + (fb[0] - fa[0]) * s, fa[1] + (fb[1] - fa[1]) * s));
+      }
+    }
+    return (this.loop = loop);
+  }
+
+  /** The kerb lines: runs of kerb points from seam to seam, or one closed ring. */
+  kerbs(): { points: Rim[]; closed: boolean }[] {
+    const loop = this.rim();
+    if (loop.every((r) => r.kerb)) return [{ points: [...loop, loop[0]!], closed: true }];
+    const first = loop.findIndex((r, i) => r.kerb && !loop[(i + loop.length - 1) % loop.length]!.kerb);
+    if (first < 0) return [];
+    const out: { points: Rim[]; closed: boolean }[] = [];
+    let run: Rim[] = [];
+    for (let i = 0; i <= loop.length; i++) {
+      const r = loop[(first + i) % loop.length]!;
+      if (r.kerb && i < loop.length) run.push(r);
+      else if (run.length) {
+        if (run.length > 1) out.push({ points: run, closed: false });
+        run = [];
+      }
+    }
+    return out;
+  }
+
+  /** World xz of the wall's foot behind corner k, or the corner itself at the sea. */
+  private foot(k: number): [number, number] {
+    const { town, cell } = this;
+    const { quads, vertCells, verts, neighbors } = town.grid;
+    const v = quads[cell * 4 + k]!;
+    const at: [number, number] = [verts[v * 2]!, verts[v * 2 + 1]!];
+    if (!this.bound[k]) return at;
+    const beside = [neighbors[cell * 4 + k]!, neighbors[cell * 4 + ((k + 3) & 3)]!];
+    const b = beside.find((n) => n >= 0 && town.has(n, 1)) ?? (beside.some((n) => !town.has(n, 0)) ? undefined : vertCells[v]!.find((n) => town.has(n, 1)));
+    if (b === undefined) return at;
+    const i = [0, 1, 2, 3].find((q) => quads[b * 4 + q] === v)!;
+    const o = cornerInset(town, b, 1, i, WALL_INSET);
+    return [at[0] + o.x, at[1] + o.z];
+  }
+}
+
+/** Ground height under anyone out of doors, for the whole town. */
+export class Ground {
+  private readonly plans = new Map<number, StreetPlan>();
+
+  constructor(
+    private readonly town: Town,
+    private readonly reserved: (cell: number) => boolean,
+  ) {}
+
+  /** The town changed. */
+  reset(): void {
+    this.plans.clear();
+  }
+
+  /** How much higher or lower than the deck the street is here; 0 for a point at any other height. */
+  relief(x: number, y: number, z: number): number {
+    if (Math.abs(y - DECK_Y) > 0.3) return 0;
+    const cell = this.town.grid.cellAt(x, z);
+    if (!isStreet(this.town, cell)) return 0;
+    let plan = this.plans.get(cell);
+    if (!plan) this.plans.set(cell, (plan = new StreetPlan(this.town, this.reserved, cell)));
+    return plan.height(x, z);
+  }
+}

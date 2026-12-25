@@ -3,7 +3,7 @@ import { DECK_Y, LEVELS, levelTop } from '../../../model';
 import { block } from '../../architecture/parts/common/shapes';
 import { bench } from '../../architecture/parts/common/street';
 import { edgeIn } from '../../architecture/parts/common/frames';
-import { bonsai, bush, fern, flower, mushroomPatch, smallTree } from '../../architecture/parts/canopy/plants';
+import { bonsai, bush, fern, flower, grassTuft, smallTree } from '../../architecture/parts/canopy/plants';
 import { growLamp, pathLight, WARM } from '../lamps';
 import { bloomOf, greatTree, limb, stone } from '../plants';
 import { corners, openPoints, Region } from '../region';
@@ -165,7 +165,7 @@ export const courtyard: Builder = (s) => {
       if (q < 0.4) fern(w, x, GROUND, z, q * 2, 1.5);
       else if (q < 0.55) bush(w, x, GROUND, z, q * 2, 0.95);
       else if (q < 0.8) flower(w, x, GROUND, z, q, 1.3, bloomOf(q * 7 % 1));
-      else mushroomPatch(w, x, GROUND, z, q, 1.1);
+      else grassTuft(w, x, GROUND, z, q, 1.1);
       planted++;
     }
   if (planted) w.anchor('spores', spot.x, GROUND + 0.8, spot.z, spread, 0xb8ffd0);
@@ -246,7 +246,7 @@ export const commons: Builder = (s) => {
       else if (q < 0.5) fern(w, x, GROUND, z, q * 2, 1.45);
       else if (q < 0.84) {
         for (let i = 0; i < 4; i++) flower(w, x + Math.cos(i * 2.2) * 0.35, GROUND, z + Math.sin(i * 2.2) * 0.35, (q + i * 0.21) % 1, 1.15, bloomOf((q * 5 + (i % 2) * 0.17) % 1));
-      } else mushroomPatch(w, x, GROUND, z, q, 1.2, 4);
+      } else grassTuft(w, x, GROUND, z, q, 1.2);
     }
   for (const c of f.cells) if (s.rnd(c, 5) > 0.55) w.anchor('spores', grid.centers[c * 2]!, GROUND + 0.9, grid.centers[c * 2 + 1]!, 2.5, 0xd8ffb0);
   for (const p of points.filter((p, i) => i % 5 === 0 && p.clear > 2.4 && keep.every((q) => Math.hypot(p.x - q.x, p.z - q.z) > q.r + 1)).slice(0, 6)) {
@@ -293,7 +293,7 @@ function basin(s: Stage, x: number, z: number, radius: number, seed: number): vo
     const at = (out: number, side: number): [number, number] => [x + c * out - d * side, z + d * out + c * side];
     s.pools.push({ kind: 'fall', corners: [...at(0.63, -0.12), ...at(0.63, 0.12), ...at(0.95, 0.15), ...at(0.95, -0.15)], y: 0, ys: [GROUND + 0.95, GROUND + 0.95, GROUND + high - 0.15, GROUND + high - 0.15], open: [1, 1, 1, 1], color: 0x7aeaff, glow: 0.5 });
   }
-  w.emit(x, GROUND + 1.3, z, 0x5ae8ff, 5);
+  w.light('point', x, GROUND + 1.1, z, { color: 0x5ae8ff, power: 180, w: 1.2 });
   w.emit(x + radius * 0.6, GROUND + 0.8, z, 0x2ad8e0, 2);
   w.emit(x - radius * 0.6, GROUND + 0.8, z, 0x2ad8e0, 2);
   s.glow(x, GROUND + 1.5, z, 0x8af4ff, 1.5, 0.35);
@@ -355,7 +355,7 @@ function furnishPath(s: Stage, region: Region, path: readonly Circle[], pond: { 
     const l = Math.hypot(faceX - x, faceZ - z) || 1;
     const [fx, fz] = [(faceX - x) / l, (faceZ - z) / l];
     w.frame(x, GROUND, z, fz, -fx);
-    bench(w, 0, 0, -0.3, 0x7a5236);
+    bench(w, 0, 0, -0.3);
     for (const side of [-0.42, 0.42]) s.spot('seat', side, 0.45, 0.02);
     pathLight(s, 1.15, 0, -0.2);
     w.frame(0, 0, 0);
@@ -422,7 +422,7 @@ export const terrace: Builder = (s) => {
     s.spot('seat', 0, 0, 0, 0.6, Math.atan2(-Math.cos(a), -Math.sin(a)));
   }
   w.frame(0, 0, 0);
-  w.emit(spot.x, y + 0.9, spot.z, 0x46f0d0, 4);
+  w.light('point', spot.x, y + 0.5, spot.z, { color: 0x46f0d0, power: 160, w: 1.6 });
 
   // Lanterns, pine and bathing things around the edge.
   s.beat(0.45, f.x, y, f.z);

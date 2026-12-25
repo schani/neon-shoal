@@ -1,135 +1,304 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash, KEEL_Y } from '../../../../model';
-import type { QuayCtx } from '../../context';
-import { neonTube } from './signage';
-import { band, boulder } from './shapes';
+import type { QuayCtx, RoomCtx } from '../../context';
+import { shade } from './colors';
+import { downlight, SODIUM, TUNGSTEN } from './lamps';
+import { band, block, raised } from './shapes';
+
+/** Poured concrete, granite courses, driven sheet piles, or timber. */
+type Build = 'cast' | 'granite' | 'steel' | 'timber';
 
 export interface QuayLook {
+  /** Kinds of wall found in this district. */
+  builds: readonly Build[];
   wall: number;
   coping: number;
-  light: number;
-  /** Hazard paint on the coping. */
-  hazard?: boolean;
 }
 
 /** Sea level in the quay wall's frame. */
 const SEA = -KEEL_Y;
+/** Details end here; the water below is too murky to see any. */
+const LOW = SEA - 2.6;
 
-/** Harbour wall: caisson, coping, waterline stains, and one of piles, fenders, ladder, steps, outfall or rock armour. */
-export function standardQuay(w: MeshWriter, c: QuayCtx, custom: Partial<QuayLook> = {}): void {
-  const look: QuayLook = { wall: 0x5a6166, coping: 0x7d8486, light: c.swatch.neon, ...custom };
-  const k = c.wall.edge;
-  const { w: l, h } = c;
-  w.stream('core').surface(Mat.concrete, 0x2f3a38, { wear: 0.95 }).rect(0, 0, l, SEA + 0.35);
-  w.surface(Mat.concrete, look.wall, { wear: 0.7 }).rect(0, SEA + 0.35, l, h);
-  w.surface(look.hazard ? Mat.hazard : Mat.concrete, look.hazard ? 0xffc21e : look.coping, { wear: 0.5 });
-  band(w, c, h - 0.34, h, 0.16, 0.05);
-  // Buttresses break the wall into caissons.
-  w.surface(Mat.concrete, look.wall, { wear: 0.8 });
-  const n = Math.max(1, Math.round(l / 3));
-  for (let i = 0; i < n; i++) {
-    const x = (l * (i + 0.5)) / n + (c.frnd(k, 3 + i) - 0.5) * 0.4;
-    w.quad([x - 0.22, SEA - 2.5, 0.42], [x + 0.22, SEA - 2.5, 0.42], [x + 0.22, h - 0.5, 0.14], [x - 0.22, h - 0.5, 0.14]);
-    w.quad([x - 0.22, SEA - 2.5, 0], [x - 0.22, SEA - 2.5, 0.42], [x - 0.22, h - 0.5, 0.14], [x - 0.22, h - 0.5, 0]);
-    w.quad([x + 0.22, SEA - 2.5, 0.42], [x + 0.22, SEA - 2.5, 0], [x + 0.22, h - 0.5, 0], [x + 0.22, h - 0.5, 0.14]);
-  }
-  if (c.frnd(k, 9) < 0.45) {
-    const x = l * (0.2 + 0.6 * c.frnd(k, 10));
-    w.surface(Mat.neon, look.light, { glow: 0.45 }).box(x - 0.16, SEA + 0.75, 0.1, x + 0.16, SEA + 0.83, 0.24);
-    w.emit(x, SEA + 0.7, 0.6, look.light, 1.6);
-  }
+type Use = 'rocks' | 'steps' | 'ladder' | 'mooring' | 'tyres' | 'piles' | 'outfall' | 'pipe' | 'plain';
 
-  if (rocky(c)) {
-    armour(w, c);
-    return;
-  }
+const reach = (c: RoomCtx, metres: number, salt: number): number => hash(Math.floor(c.cx / metres), Math.floor(c.cz / metres), salt);
+
+/** What one side of the quay is used for. The deck above keeps its railing clear of it. */
+export function quayUse(c: RoomCtx, k: number): Use {
+  if (reach(c, 24, 311) < 0.16) return 'rocks';
   const r = c.frnd(k, 11);
-  if (r < 0.2) piles(w, l, h, c);
-  else if (r < 0.4) fenders(w, l, h, c);
-  else if (r < 0.52) ladder(w, l * (0.3 + 0.4 * c.frnd(k, 12)), h);
-  else if (r < 0.66) steps(w, l, h, look.wall);
-  else if (r < 0.78) outfall(w, l * (0.3 + 0.4 * c.frnd(k, 13)), c.swatch.neon2);
+  const at = (['steps', 'ladder', 'mooring', 'tyres', 'piles', 'outfall', 'pipe'] as const)[[0.09, 0.2, 0.4, 0.58, 0.7, 0.8, 0.88].findIndex((v) => r < v)];
+  return at ?? 'plain';
 }
 
-/** Rock armour comes in stretches a few cells long. */
-function rocky(c: QuayCtx): boolean {
-  const { centers } = c.town.grid;
-  const x = Math.floor(centers[c.cell * 2]! / 14);
-  const z = Math.floor(centers[c.cell * 2 + 1]! / 14);
-  return hash(x, z, 311) < 0.34 && c.frnd(c.wall.edge, 14) < 0.85;
-}
+/** Steps leave the quay this far along the wall, seen from the sea. */
+export const stepsAt = (l: number): number => Math.max(1.1, l * 0.2);
 
-function armour(w: MeshWriter, c: QuayCtx): void {
-  const n = Math.max(3, Math.round(c.w / 1.15));
+/** Harbour wall with its capping, weed at the waterline and what boats need. */
+export function standardQuay(w: MeshWriter, c: QuayCtx, custom: Partial<QuayLook> = {}): void {
+  const look: QuayLook = { builds: ['cast', 'granite'], wall: 0x76746e, coping: 0x85837d, ...custom };
+  const { w: l, h } = c;
   const k = c.wall.edge;
-  w.stream('core');
-  for (let i = 0; i < n; i++) {
-    const r = 0.65 + c.frnd(k, 60 + i) * 0.75;
-    const tone = 0x3c + Math.floor(c.frnd(k, 70 + i) * 0x1c);
-    w.surface(Mat.rock, (tone << 16) | ((tone + 4) << 8) | (tone + 7), { wear: 0.6 });
-    boulder(w, (c.w * (i + 0.5)) / n, SEA - 0.1 + c.frnd(k, 80 + i) * 0.35, 0.45 + c.frnd(k, 90 + i) * 0.7, r, c.frnd(k, 100 + i));
+  const build = look.builds[Math.floor(reach(c, 30, 312) * look.builds.length)]!;
+  w.stream('core').surface(Mat.mossConcrete, 0x2c332d, { wear: 1 }).rect(0, 0, l, LOW);
+  const depth = WALLS[build](w, c, look);
+  w.surface(build === 'timber' ? Mat.timber : Mat.concrete, build === 'timber' ? 0x5d5348 : look.coping, { wear: 0.85 });
+  band(w, c, h - 0.4, h - 0.02, build === 'steel' ? 0.42 : 0.12, 0.025);
+  tide(w, c, depth);
+  const use = quayUse(c, k);
+  const at = l * (0.3 + 0.4 * c.frnd(k, 12));
+  const face = Math.max(depth(at), depth(at + 0.2), depth(at - 0.2));
+  if (use === 'rocks') rocks(w, c);
+  else if (use === 'steps' && l > 4.5) steps(w, c, look);
+  else if (use === 'ladder') {
+    ladder(w, at, h, face);
+    ring(w, at + 0.9, SEA + 1.05, depth(at + 0.9));
+  } else if (use === 'mooring' && l > 4.6) mooring(w, c, depth);
+  else if (use === 'tyres') tyres(w, c, face);
+  else if (use === 'piles') piles(w, c, face);
+  else if (use === 'outfall') outfall(w, at, face);
+  else if (use === 'pipe') {
+    w.run('pipe_flange', [[at, h - 0.6, face], [at, h - 0.6, face + 0.25], [at, SEA - 0.8, face + 0.25]], { tint: 0x9a9a94, wear: 0.9, seed: c.frnd(k, 13) });
+    w.decal('rust', at - 0.25, SEA, at + 0.25, h - 0.7, face);
+  }
+  if (use !== 'rocks' && c.frnd(k, 9) < 0.14) {
+    const x = l * (c.frnd(k, 10) < 0.5 ? 0.12 : 0.88);
+    const z = depth(x);
+    const color = c.frnd(k, 14) < 0.5 ? SODIUM : TUNGSTEN;
+    w.stream('detail').prop('wall_lamp_bulkhead', x, h - 0.66, z, { glow: 1, tint: color });
+    downlight(w, x, h - 0.72, z + 0.16, color, 130, 1.25, { dir: [0, -1, 0.35] });
+    w.decal('rust', x - 0.12, SEA + 0.2, x + 0.12, h - 0.85, z);
   }
 }
 
-function piles(w: MeshWriter, l: number, h: number, c: QuayCtx): void {
-  const n = Math.max(2, Math.round(l / 1.7));
-  w.stream('core');
+/** Draws the wall from LOW to the capping and tells how far it stands out at x. */
+type Wall = (w: MeshWriter, c: QuayCtx, look: QuayLook) => (x: number) => number;
+
+const cast: Wall = (w, c, look) => {
+  const { w: l, h } = c;
+  const k = c.wall.edge;
+  w.surface(Mat.castConcrete, look.wall, { wear: 0.85 }).rect(0, LOW, l, h - 0.38, 0, [0, LOW, l, h - 0.38]);
+  const n = Math.max(1, Math.round(l / 2.8));
+  w.surface(Mat.concrete, shade(look.wall, -0.7), { wear: 1 });
+  for (let i = 0; i < n; i++) w.rect((l * i) / n - 0.012, LOW, (l * i) / n + 0.012, h - 0.39, 0.003);
   for (let i = 0; i < n; i++) {
     const x = (l * (i + 0.5)) / n;
-    const top = h - 0.45 + c.frnd(c.wall.edge, 30 + i) * 0.9;
-    w.surface(Mat.wood, 0x4a3b30, { wear: 0.9 }).cylinder(x, SEA - 2, 0.42, top, 0.2, 0.17, 7, 'top');
+    const s = c.frnd(k, 20 + i);
+    // Weep hole and what it has left on the wall.
+    w.stream('core').surface(Mat.rubber, 0x0a0b0b).rect(x - 0.05, h - 0.72, x + 0.05, h - 0.62, 0.004);
+    w.decal('leak', x - 0.22 - s * 0.2, SEA + 0.1, x + 0.22 + s * 0.2, h - 0.64, 0, { seed: s });
+    if (s > 0.5) w.decal('leak', x + 0.4, SEA + 0.4, x + 0.4 + s, h - 0.38, 0, { seed: 1 - s, opacity: 0.7 });
+    else w.decal('crack', x - 1, SEA + 0.2, x + 0.6, h - 0.5, 0, { seed: s });
   }
-  w.stream('detail').surface(Mat.wood, 0x5b4a3c, { wear: 0.8 }).box(0.2, SEA + 0.85, 0.55, l - 0.2, SEA + 1.05, 0.68, '');
-}
+  return () => 0;
+};
 
-function fenders(w: MeshWriter, l: number, h: number, c: QuayCtx): void {
-  const n = Math.max(2, Math.round(l / 1.9));
+const granite: Wall = (w, c, look) => {
+  const { w: l, h } = c;
+  const k = c.wall.edge;
+  const low = SEA - 0.5;
+  w.surface(Mat.rock, shade(look.wall, -0.35), { wear: 1 }).rect(0, LOW, l, low);
+  w.surface(Mat.concrete, 0x2f2f2d, { wear: 1 }).rect(0, low, l, h - 0.38);
+  const rows = 4;
+  const high = (h - 0.4 - low) / rows;
+  const n = Math.max(2, Math.round(l / 1.25));
+  for (let r = 0; r < rows; r++)
+    for (let i = 0; i <= n; i++) {
+      const [a, b] = [(l * (i - (r % 2) * 0.5)) / n, (l * (i + 1 - (r % 2) * 0.5)) / n];
+      const [x0, x1] = [Math.max(0, a), Math.min(l, b)];
+      if (x1 - x0 < 0.1) continue;
+      const s = c.frnd(k, 200 + r * 20 + i);
+      w.surface(Mat.rock, shade(look.wall, (s - 0.5) * 0.24), { wear: 0.7 });
+      raised(w, x0 + 0.008, low + high * r + 0.008, x1 - 0.008, low + high * (r + 1) - 0.008, 0, 0.05 + s * 0.02, 0.018);
+    }
+  for (let i = 0; i < 2; i++) {
+    const s = c.frnd(k, 30 + i);
+    w.decal('leak', l * s * 0.8, SEA + 0.1, l * s * 0.8 + 0.7, h - 0.42, 0.07, { seed: s });
+  }
+  return () => 0.06;
+};
+
+/** Trough-shaped piles, driven side by side. */
+const steel: Wall = (w, c) => {
+  const { w: l, h } = c;
+  const k = c.wall.edge;
+  const n = Math.max(2, Math.round(l / 1.15));
+  const shape = [[0, 0.03], [0.36, 0.03], [0.5, 0.36], [0.86, 0.36], [1, 0.03]] as const;
   for (let i = 0; i < n; i++) {
-    const x = (l * (i + 0.5)) / n;
-    const y = SEA + 0.55 + c.frnd(c.wall.edge, 40 + i) * 0.25;
-    w.stream('detail').push().translate(x, y, 0.02).rotate('x', Math.PI / 2);
-    w.surface(Mat.plastic, 0x17191a, { wear: 0.7 }).cylinder(0, 0.1, 0, 0.32, 0.42, 0.36, 10, 'top');
-    w.surface(Mat.plastic, 0x060707).cylinder(0, 0.3, 0, 0.33, 0.17, 0.17, 7, 'top');
-    w.pop();
-    w.surface(Mat.metal, 0x6a5648, { wear: 0.9 }).box(x - 0.03, y + 0.35, 0.16, x + 0.03, h - 0.2, 0.22, 'tbk');
+    const s = c.frnd(k, 40 + i);
+    w.surface(Mat.rust, s < 0.5 ? 0x7a5a48 : 0x64503f, { wear: 0.9 });
+    for (let j = 0; j < 4; j++) {
+      const [[a, za], [b, zb]] = [shape[j]!, shape[j + 1]!];
+      const [x0, x1] = [(l * (i + a)) / n, (l * (i + b)) / n];
+      w.quad([x0, LOW, za], [x1, LOW, zb], [x1, h - 0.36, zb], [x0, h - 0.36, za], [x0, LOW, x0 + Math.hypot(x1 - x0, zb - za), h]);
+    }
+    if (s > 0.6) w.decal('leak', (l * (i + 0.52)) / n, SEA, (l * (i + 0.84)) / n, h - 0.4, 0.36, { seed: s });
   }
-}
+  return (x) => {
+    const u = Math.max(0, Math.min(0.999, ((x * n) / l) % 1));
+    const j = shape.findIndex(([a]) => a > u) - 1;
+    const [[a, za], [b, zb]] = [shape[j]!, shape[j + 1]!];
+    return za + ((zb - za) * (u - a)) / (b - a);
+  };
+};
 
-function ladder(w: MeshWriter, x: number, h: number): void {
-  w.stream('detail').surface(Mat.metal, 0xb58a2a, { wear: 0.7 });
-  const y0 = SEA - 0.8;
-  for (const s of [-0.24, 0.24]) w.box(x + s - 0.03, y0, 0.24, x + s + 0.03, h + 0.75, 0.3, 'b');
-  for (let y = y0 + 0.2; y < h; y += 0.36) w.box(x - 0.24, y - 0.025, 0.25, x + 0.24, y + 0.025, 0.29, 'lr');
-}
-
-/** Flight along the wall down to a landing at the waterline. */
-function steps(w: MeshWriter, l: number, h: number, color: number): void {
-  const n = 7;
-  const reach = 0.95;
-  const x0 = l * 0.12;
-  const run = Math.min(0.42, (l * 0.62) / n);
-  w.stream('core').surface(Mat.concrete, color, { wear: 0.6 });
+/** Boards behind round piles and a waling. */
+const timber: Wall = (w, c) => {
+  const { w: l, h } = c;
+  const k = c.wall.edge;
+  w.surface(Mat.planks, 0x5a5048, { wear: 1 }).rect(0, LOW, l, h - 0.38);
+  const n = Math.max(2, Math.round(l / 1.5));
   for (let i = 0; i < n; i++) {
-    const y = h - ((h - SEA - 0.12) * (i + 1)) / n;
-    w.box(x0 + run * i, SEA - 1.2, 0, x0 + run * (i + 1), y, reach, i === 0 ? 'kb' : 'kbl');
+    const s = c.frnd(k, 50 + i);
+    const x = (l * (i + 0.3 + s * 0.4)) / n;
+    w.surface(Mat.bark, shade(0x5c5046, (s - 0.5) * 0.3), { wear: 1 }).cylinder(x, LOW, 0.16, h - 0.4, 0.17, 0.14, 8, 'none');
   }
-  const x1 = x0 + run * n;
-  w.box(x1, SEA - 1.2, 0, Math.min(l * 0.92, x1 + 1.3), SEA + 0.12, reach, 'kbl');
+  w.surface(Mat.timber, 0x4e453c, { wear: 1 });
+  block(w, 0, SEA + 0.75, 0.3, l, SEA + 0.97, 0.44, 0.015);
+  return () => 0.02;
+};
+
+const WALLS: Record<Build, Wall> = { cast, granite, steel, timber };
+
+/** Weed and barnacles between the tides, ragged at the top. */
+function tide(w: MeshWriter, c: QuayCtx, depth: (x: number) => number): void {
+  const { w: l } = c;
+  const n = Math.max(6, Math.round(l / 0.24));
+  const k = c.wall.edge;
+  const strip = (out: number, low: (i: number) => number, high: (i: number) => number) => {
+    const row = Array.from({ length: n + 1 }, (_, i) => {
+      const x = (l * i) / n;
+      const z = depth(x) + out;
+      return [w.vertex(x, low(i), z, 0, 0, 1, x, low(i)), w.vertex(x, high(i), z - out * 0.8, 0, 0.1, 1, x, high(i))] as const;
+    });
+    for (let i = 0; i < n; i++) {
+      w.tri(row[i]![0], row[i + 1]![0], row[i + 1]![1]);
+      w.tri(row[i]![0], row[i + 1]![1], row[i]![1]);
+    }
+  };
+  w.stream('core').surface(Mat.moss, 0x2a3122, { wear: 1 });
+  strip(0.02, () => LOW, (i) => SEA + 0.24 + 0.07 * c.frnd(k, 400 + i));
+  w.surface(Mat.gravel, 0x77746a, { wear: 1 });
+  strip(0.03, (i) => SEA - 0.2 - 0.1 * c.frnd(k, 460 + i), (i) => SEA + 0.04 + 0.1 * c.frnd(k, 490 + i));
+  for (let i = 0; i < Math.round(l / 2); i++) {
+    const x = 1 + i * 2 + (c.frnd(k, 520 + i) - 0.5) * 0.8;
+    if (x < l - 0.9) w.decal('moss', x - 0.9, SEA - 0.1, x + 0.9, SEA + 0.7 + c.frnd(k, 530 + i) * 0.4, depth(x) + 0.004, { seed: c.frnd(k, 540 + i) });
+  }
 }
 
-function outfall(w: MeshWriter, x: number, glow: number): void {
-  const y = SEA + 0.95;
-  const r = 0.42;
-  w.stream('core').push().translate(x, y, 0).rotate('x', Math.PI / 2);
-  w.surface(Mat.concrete, 0x767c7c, { wear: 0.8 }).cylinder(0, 0, 0, 0.45, r + 0.1, r + 0.1, 10, 'top');
-  w.surface(Mat.plastic, 0x060808).cylinder(0, 0.44, 0, 0.455, r, r, 10, 'top');
+function rocks(w: MeshWriter, c: QuayCtx): void {
+  const k = c.wall.edge;
+  const n = Math.max(2, Math.round(c.w / 1.7));
+  w.stream('detail');
+  for (let i = 0; i < n; i++) {
+    const [s, t] = [c.frnd(k, 60 + i), c.frnd(k, 80 + i)];
+    const name = (['rock_mossy_a', 'boulder', 'rock_mossy_b', 'boulder_block', 'rock_mossy_c'] as const)[Math.floor(s * 5)]!;
+    w.prop(name, (c.w * (i + 0.5)) / n, SEA - 0.75 + t * 0.3, 0.5 + s * 0.9, { yaw: t * 6.3, scale: name.startsWith('boulder') ? 0.5 + t * 0.2 : 0.9 + t * 0.5, seed: s, tint: 0x9a9a92, wear: 0.9 });
+  }
+}
+
+/** Mooring ring on a plate, with the rust it sheds. */
+function ring(w: MeshWriter, x: number, y: number, z: number): void {
+  w.stream('detail').surface(Mat.rust, 0x5d4a3e, { wear: 1 }).box(x - 0.07, y - 0.07, z, x + 0.07, y + 0.07, z + 0.025, 'k');
+  w.tube(Array.from({ length: 11 }, (_, i) => [x + Math.sin((i / 10) * 6.2832) * 0.1, y - 0.09 + Math.cos((i / 10) * 6.2832) * 0.1, z + 0.045] as const), 0.013, 5);
+  w.decal('rust', x - 0.16, SEA + 0.1, x + 0.16, y - 0.05, z);
+}
+
+/** Rowing boat on two lines. */
+function mooring(w: MeshWriter, c: QuayCtx, depth: (x: number) => number): void {
+  const k = c.wall.edge;
+  const m = c.w / 2;
+  const s = c.frnd(k, 15);
+  const [a, b] = [m - 2.1, m + 2.1];
+  ring(w, a, SEA + 1.05, depth(a));
+  ring(w, b, SEA + 1.05, depth(b));
+  w.stream('detail').prop('boat', m, SEA - 0.03, 1.45, { yaw: Math.PI / 2 + (s - 0.5) * 0.16, tint: [0xffffff, 0x8fa8b0, 0xb0806a][Math.floor(s * 3)]!, seed: s, wear: 0.8 });
+  w.surface(Mat.fabric, 0x8d8068, { wear: 0.8 });
+  w.cable([a, SEA + 0.9, depth(a) + 0.05], [m - 1.85, SEA + 0.52, 1.4], 0.22, 0.014, 5).cable([b, SEA + 0.9, depth(b) + 0.05], [m + 1.85, SEA + 0.5, 1.4], 0.3, 0.014, 5);
+}
+
+/** Old tyres on chains. */
+function tyres(w: MeshWriter, c: QuayCtx, face: number): void {
+  const k = c.wall.edge;
+  const n = Math.max(2, Math.round(c.w / 1.9));
+  for (let i = 0; i < n; i++) {
+    const s = c.frnd(k, 90 + i);
+    if (s < 0.12) continue;
+    const x = (c.w * (i + 0.5)) / n + (s - 0.5) * 0.4;
+    const y = SEA + 0.62 + s * 0.3;
+    w.stream('detail').push().translate(x, y, face + 0.02).rotate('x', Math.PI / 2).prop('tyre', 0, 0, 0, { yaw: s * 6.3, scale: 1.05 + s * 0.35, seed: s, wear: 0.9 }).pop();
+    w.surface(Mat.rust, 0x55463c, { wear: 1 });
+    for (const e of [-0.13, 0.13]) w.tube([[x + e, y + 0.24, face + 0.1], [x + e * 1.4, c.h - 0.2, face + 0.13]], 0.011, 4);
+  }
+}
+
+/** Squared timbers bolted to the wall for boats to rub against. */
+function piles(w: MeshWriter, c: QuayCtx, face: number): void {
+  const k = c.wall.edge;
+  const n = Math.max(2, Math.round(c.w / 1.8));
+  for (let i = 0; i < n; i++) {
+    const s = c.frnd(k, 70 + i);
+    const x = (c.w * (i + 0.5)) / n;
+    w.stream('core').surface(Mat.timber, shade(0x5a4d41, (s - 0.5) * 0.3), { wear: 1 });
+    block(w, x - 0.14, SEA - 1.6, face, x + 0.14, c.h + 0.1 - s * 0.35, face + 0.3, 0.025);
+    w.stream('detail').surface(Mat.rust, 0x4c3f37, { wear: 1 });
+    for (const y of [SEA + 0.45, SEA + 1.15]) w.box(x - 0.2, y, face, x + 0.2, y + 0.09, face + 0.315, 'k');
+  }
+}
+
+function ladder(w: MeshWriter, x: number, h: number, face: number): void {
+  const z = face + 0.16;
+  w.stream('detail').surface(Mat.rust, 0x6f5a4b, { wear: 0.9 });
+  for (const s of [-0.21, 0.21]) w.tube([[x + s, SEA - 0.9, z], [x + s, h + 0.72, z], [x + s, h + 0.86, z - 0.12], [x + s, h + 0.8, z - 0.42], [x + s, h, z - 0.46]], 0.021, 6);
+  for (let y = SEA - 0.7; y < h; y += 0.3) w.tube([[x - 0.21, y, z], [x + 0.21, y, z]], 0.013, 5);
+  for (const y of [SEA + 0.4, h - 0.55]) for (const s of [-0.21, 0.21]) w.box(x + s - 0.015, y, face, x + s + 0.015, y + 0.05, z, 'kf');
+  w.decal('rust', x - 0.32, SEA, x + 0.32, h - 0.5, face);
+}
+
+/** Landing beside the quay, then a flight along the wall down into the water. */
+function steps(w: MeshWriter, c: QuayCtx, look: QuayLook): void {
+  const { h, w: l } = c;
+  const wide = 1.1;
+  const x0 = stepsAt(l);
+  const n = 11;
+  const rise = 0.168;
+  const going = Math.min(0.3, (l - x0 - 0.2) / n);
+  w.stream('core');
+  for (let i = -1; i < n; i++) {
+    const [a, b] = i < 0 ? [x0 - 1.1, x0] : [x0 + going * i, x0 + going * (i + 1)];
+    const y = h - rise * (i + 1);
+    const wet = y < SEA + 0.35;
+    w.surface(wet ? Mat.mossConcrete : Mat.concrete, wet ? 0x3c4433 : shade(look.coping, -0.1), { wear: wet ? 1 : 0.8 });
+    // Each step is a block from the sea floor up, its nosing a little worn.
+    w.box(a, LOW, 0, b, y - 0.02, wide, i < 0 ? 'ktb' : 'ktbl');
+    w.quad([a, y, wide - 0.02], [b - 0.02, y, wide - 0.02], [b - 0.02, y, 0], [a, y, 0], [a, 0, b, wide]);
+    w.quad([a, y - 0.02, wide], [b, y - 0.02, wide], [b - 0.02, y, wide - 0.02], [a, y, wide - 0.02]);
+    w.quad([b, y - 0.02, wide], [b, y - 0.02, 0], [b - 0.02, y, 0], [b - 0.02, y, wide - 0.02]);
+  }
+  w.stream('detail').surface(Mat.galvanised, 0x7f8482, { wear: 1 });
+  const top = (i: number) => h - rise * (i + 1) + 0.92;
+  w.tube([[x0, h, 0.06], [x0, h + 0.92, 0.06], [x0 + going * 8, top(7), 0.06], [x0 + going * 8, top(7) - 0.9, 0.06]], 0.021, 6);
+}
+
+/** Concrete collar with a dark mouth behind bars, weed hanging where it runs over. */
+function outfall(w: MeshWriter, x: number, face: number): void {
+  const y = SEA + 0.72;
+  const r = 0.36;
+  w.stream('core').push().translate(x, y, face).rotate('x', Math.PI / 2);
+  w.surface(Mat.stainedConcrete, 0x7d7b74, { wear: 1 }).cylinder(0, 0, 0, 0.3, r + 0.1, r + 0.09, 14, 'none');
+  const turn = (i: number, q: number, y: number) => [Math.cos((i / 14) * 6.2832) * q, y, Math.sin((i / 14) * 6.2832) * q] as const;
+  for (let i = 0; i < 14; i++) w.quad(turn(i + 1, r + 0.09, 0.3), turn(i, r + 0.09, 0.3), turn(i, r, 0.3), turn(i + 1, r, 0.3));
+  w.surface(Mat.soil, 0x050504, { wear: 1 });
+  for (let i = 0; i < 14; i++) w.quad(turn(i + 1, r, 0.3), turn(i, r, 0.3), turn(i, r * 0.94, 0.02), turn(i + 1, r * 0.94, 0.02));
+  w.cylinder(0, 0.01, 0, 0.02, r, r, 14, 'top');
   w.pop();
-  w.surface(Mat.neon, glow, { glow: 0.3 });
-  w.quad([x - 0.2, SEA - 0.05, 0.85], [x + 0.2, SEA - 0.05, 0.85], [x + 0.24, y - r + 0.14, 0.47], [x - 0.24, y - r + 0.14, 0.47]);
-  w.emit(x, SEA + 0.35, 1.1, glow, 2.5);
-}
-
-/** Continuous tube along the coping, for districts that outline everything in light. */
-export function quayTube(w: MeshWriter, c: QuayCtx, color: number): void {
-  neonTube(w, [[-c.ml * 0.2, c.h - 0.42, 0.2], [c.w + c.mr * 0.2, c.h - 0.42, 0.2]], color, 1.4);
+  w.stream('detail').surface(Mat.rust, 0x57463b, { wear: 1 });
+  for (let i = -2; i <= 2; i++) {
+    const e = Math.sqrt(r * r - (i * 0.13) ** 2);
+    w.tube([[x + i * 0.13, y - e, face + 0.32], [x + i * 0.13, y + e, face + 0.32]], 0.012, 4);
+  }
+  w.stream('core').surface(Mat.moss, 0x2b3a1f, { wear: 1 });
+  w.quad([x - 0.26, SEA - 0.3, face + 0.36], [x + 0.24, SEA - 0.3, face + 0.36], [x + 0.17, y - r + 0.07, face + 0.31], [x - 0.19, y - r + 0.07, face + 0.31]);
+  w.decal('leak', x - 0.55, SEA, x + 0.55, y + 0.5, face, { seed: 0.3 });
 }
