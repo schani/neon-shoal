@@ -67,7 +67,7 @@ describe('streets', () => {
 describe('a furnished town', () => {
   const town = new Town(grid);
   town.load(demoTown(grid, 'metropolis'));
-  const city = new Architecture({ city: {}, scene: { add: () => {} }, lights: { set: () => {} }, props: { set: () => {} }, invalidateShadows: () => {} } as unknown as Engine, town);
+  const city = new Architecture({ geometry: { set: () => true }, lights: { set: () => {} }, props: { set: () => {} }, invalidateShadows: () => {} } as unknown as Engine, town);
   city.invalidateCells(Array(grid.cellCount).keys());
   city.flush();
   const streets = Array.from({ length: grid.cellCount }, (_, c) => c).filter((c) => isStreet(town, c));

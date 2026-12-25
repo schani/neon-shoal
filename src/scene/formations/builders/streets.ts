@@ -382,11 +382,11 @@ function grating(s: Stage, x: number, z: number, seed: number): void {
   const { w } = s;
   const [gx, , gz] = w.point(x, 0, z);
   w.push().translate(x, new StreetPlan(s.town, () => false, s.town.grid.cellAt(gx, gz)).height(gx, gz) + 0.012, z).rotate('y', (seed - 0.5) * 0.3);
-  w.stream('core').surface(Mat.darkMetal, 0x2a2a28, { wear: 0.9 }).box(-0.95, 0, -0.42, 0.95, 0.006, 0.42, 'b');
+  w.stream('core').surface(Mat.grate, 0x4a4b49, { wear: 0.9 }).box(-0.95, 0, -0.42, 0.95, 0.014, 0.42, 'blrkf');
   w.stream('detail').surface(Mat.galvanised, 0x7d7a72, { wear: 0.9 });
-  for (const e of [-0.42, 0.4]) w.box(-0.97, 0, e, 0.97, 0.028, e + 0.03, 'b');
-  for (let i = 0; i <= 38; i++) w.box(-0.96 + i * 0.05, 0.004, -0.4, -0.947 + i * 0.05, 0.026, 0.41, 'bkf');
-  for (const dx of [-0.5, 0.45]) w.anchor('steam', dx, 0.1, 0, 1.3, 0xe4e8ea);
+  for (const e of [-0.42, 0.4]) w.box(-0.97, 0, e, 0.97, 0.022, e + 0.03, 'b');
+  for (const e of [-0.97, -0.015, 0.94]) w.box(e, 0, -0.39, e + 0.03, 0.022, 0.4, 'bkf');
+  w.anchor('mist', 0, 0.1, 0, 0.95, 0xe4e8ea);
   w.light('spot', 0.3, 0.05, 0, { color: FLUORESCENT, power: 120, dir: [0, 1, 0], angle: 0.9, w: 0.5 });
   w.pop();
 }

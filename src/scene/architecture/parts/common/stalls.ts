@@ -250,6 +250,13 @@ const kiosk: Frame = {
     w.light('tube', 0, high - 0.12, 0.8, { color: FLUORESCENT, power: nits(0.55) * 3, along: [1, 0, 0], w: 1.2, h: 0.06, shadow: 0.8, mode: pick(21) < 0.12 ? 2 : 1 });
     wallSign(w, 'wide', pick(6), 0, high + 0.06, 0.44, 2, PARTY[Math.floor(pick(2) * 5)]!, 0.36, deep + 0.08);
     w.decal('stickers', -hw + 0.1, 0.3, -hw + 0.7, 0.8, deep + 0.002, { seed: pick(22) });
+    // Its sides have been a notice board for years; the meter hangs on one of them.
+    for (const e of [-1, 1]) {
+      w.push().translate(e * (hw + 0.004), 0, deep / 2).rotate('y', (e * Math.PI) / 2);
+      w.decal('flyers', -0.55, 0.9 + pick(27 + e) * 0.3, 0.05, 1.7 + pick(30 + e) * 0.3, 0.004, { seed: pick(31 + e) }).decal('grime', -0.65, 0, 0.65, 0.7, 0.003, { seed: pick(33 + e) });
+      if (e > 0) w.stream('detail').surface(Mat.metal, 0x8f9694, { wear: 0.8 }).box(0.22, 1.2, 0, 0.5, 1.62, 0.14, 'k').surface(Mat.galvanised, 0x7d8180, { wear: 0.9 }).tube([[0.36, 1.62, 0.05], [0.36, high - 0.06, 0.05]], 0.016, 5).stream('core');
+      w.pop();
+    }
     return { hw: hw - 0.1, top, deep: deep + 0.14 };
   },
 };

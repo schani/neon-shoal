@@ -275,11 +275,11 @@ export class Paving {
     w.marked(kind, opt, () => this.drape(x, z, wide, long, turn, (px, y, pz, u, v) => w.vertex(px, y, pz, 0, 1, 0, u, v), 0.006));
   }
 
-  /** Piece of other paving let into the lane. */
-  patch(x: number, z: number, wide: number, long: number, turn: number, skin: Skin, lift = LIFT): void {
+  /** Piece of other paving let into the lane; `pool` is water that stands on it anyway. */
+  patch(x: number, z: number, wide: number, long: number, turn: number, skin: Skin, lift = LIFT, pool = 0): void {
     this.w.stream('core');
     this.drape(x, z, wide, long, turn, (px, y, pz) => {
-      this.paint(skin, this.plan.paved(px, pz) ? 0 : 0.01 + 0.99 * this.plan.lane(px, pz).pool);
+      this.paint(skin, this.plan.paved(px, pz) ? 0 : 0.01 + 0.99 * Math.max(pool, this.plan.lane(px, pz).pool));
       return this.w.vertex(px, y, pz, 0, 1, 0, px, pz);
     }, lift);
   }

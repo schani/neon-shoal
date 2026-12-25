@@ -32,10 +32,10 @@ interface Fill {
   litter: number;
 }
 const FILL: Record<Character | 'passage', Fill> = {
-  living: { corner: 0.8, quay: 0.45, kerb: 0.45, stall: 0.2, scooter: 0.38, works: 0.03, litter: 3 },
-  market: { corner: 0.95, quay: 0.7, kerb: 0.75, stall: 0.95, scooter: 0.24, works: 0, litter: 6 },
-  service: { corner: 0.92, quay: 0.4, kerb: 0.6, stall: 0.05, scooter: 0.2, works: 0.08, litter: 5 },
-  wide: { corner: 0.5, quay: 0.22, kerb: 0.3, stall: 0.15, scooter: 0.1, works: 0.05, litter: 1 },
+  living: { corner: 0.8, quay: 0.65, kerb: 0.45, stall: 0.2, scooter: 0.38, works: 0.03, litter: 3 },
+  market: { corner: 0.95, quay: 0.8, kerb: 0.75, stall: 0.95, scooter: 0.24, works: 0, litter: 6 },
+  service: { corner: 0.92, quay: 0.5, kerb: 0.6, stall: 0.05, scooter: 0.2, works: 0.08, litter: 5 },
+  wide: { corner: 0.5, quay: 0.45, kerb: 0.3, stall: 0.15, scooter: 0.1, works: 0.05, litter: 1 },
   passage: { corner: 0.95, quay: 0.3, kerb: 0.85, stall: 0.3, scooter: 0.45, works: 0, litter: 4 },
 };
 
@@ -109,6 +109,7 @@ export function furnish(w: MeshWriter, c: DeckCtx, p: Paving): void {
     if (c.edges[k] === 'open') place(w, c, k, width, fill, k === sold);
     else if (c.edges[k] === 'abuts') atWall(w, c, k, width, fill, k === sold);
   }
+  if (c.edges.every((e) => e === 'joined')) island(w, c, fill);
   harbourLight(w, c);
   kerbside(w, c, p, width, fill, taken);
   litter(p, c, fill);
@@ -130,6 +131,19 @@ function trade(w: MeshWriter, c: DeckCtx, width: Width, fill: Fill): number | nu
     return k;
   }
   return null;
+}
+
+/** Out on a square: a stall, or something to sit on. */
+function island(w: MeshWriter, c: DeckCtx, fill: Fill): void {
+  if (c.crnd(250) > 0.25 + fill.stall * 0.7 || (c.covered && c.headroom < 3)) return;
+  const turn = Math.floor(c.crnd(251) * 4) * (Math.PI / 2) + (c.crnd(252) - 0.5) * 0.3;
+  w.frame(c.cx, DECK_Y, c.cz, Math.cos(turn), Math.sin(turn));
+  if (c.crnd(253) < fill.stall) return stall(w, pitchesOf(c.town.grid, c.style)[c.cell]!, c.crnd(243));
+  const kind = clustersOf(c.town.grid, c.style).place(c.town.grid.quads[c.cell * 4]!);
+  if (!kind) return;
+  w.translate(-kind.wide / 2, 0, -kind.deep / 2);
+  blocked(w, 0, 0, kind.wide, kind.deep);
+  kind.draw(w, (i) => c.crnd(1300 + i));
 }
 
 /** Dead corners between two houses fill up; along the rest of a wall people stand about. */
@@ -157,7 +171,7 @@ function place(w: MeshWriter, c: DeckCtx, k: number, width: Width, fill: Fill, s
   const kind = c.frnd(k, 170) < fill.quay && quayUse(c, k) !== 'steps' ? clustersOf(c.town.grid, c.style).place(c.town.grid.quads[c.cell * 4 + k]!) : null;
   const x = kind ? l * 0.5 - kind.wide / 2 + (c.frnd(k, 172) - 0.5) * (l - kind.wide - 1.2) : 0;
   if (!kind || l < kind.wide + 1.4 || !width.take(k, 0.85 + kind.deep, x, x + kind.wide)) {
-    for (let i = 0; i < 3; i++) if (c.frnd(k, 173 + i) < 0.5) facing(w, 'lean', l * (0.2 + i * 0.3 + c.frnd(k, 176 + i) * 0.1), 0.5);
+    for (let i = 0; i < 3; i++) if (c.frnd(k, 173 + i) < 0.7) facing(w, 'lean', l * (0.2 + i * 0.3 + c.frnd(k, 176 + i) * 0.1), 0.5);
     return;
   }
   // Someone sitting here looks across the lane or out to sea.
