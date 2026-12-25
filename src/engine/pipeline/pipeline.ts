@@ -171,8 +171,9 @@ export class Pipeline {
   /**
    * One converged still of any size as PNG: many exposures, each through another point of the pupil and another corner of
    * the pixel, averaged as light. The live picture holds until it is done.
+   * `before(n)` runs ahead of exposure `n`.
    */
-  async capture(width: number, height: number): Promise<Blob> {
+  async capture(width: number, height: number, before: (n: number) => void): Promise<Blob> {
     if (this.capturing) throw new Error('capture in progress');
     this.capturing = true;
     const camera = this.camera.clone();
@@ -191,6 +192,7 @@ export class Pipeline {
       let n = 0;
       for (; n < STILL.most; n++) {
         G.frame.value++;
+        before(n);
         const angle = n * 2.39996323;
         const r = Math.sqrt((n * 0.7548776662 + 0.5) % 1) * pupil;
         frame.accumulate(camera, n, { x: Math.cos(angle) * r * OVAL[0], y: Math.sin(angle) * r * OVAL[1], focus });

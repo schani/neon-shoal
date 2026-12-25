@@ -3,7 +3,7 @@ import type { N } from '../nodes';
 import type { Exposure } from './exposure';
 import { colorTarget, input, ScreenPass, tap } from './screenPass';
 import { clipToUv, linearDepth, V, worldAt } from './view';
-import { exp, float, floatBitsToUint, floor, Fn, If, ivec2, max, mix, sqrt, step, uint, uniform, uv, vec2, vec3, vec4 } from './tsl';
+import { exp, float, floatBitsToUint, floor, Fn, If, ivec2, max, mix, smoothstep, sqrt, step, uint, uniform, uv, vec2, vec3, vec4 } from './tsl';
 
 /** Brightest scene value the image holds. */
 const PEAK = 2e4;
@@ -120,8 +120,7 @@ export class TemporalPass {
       const ratio: N = V.outSize.x.div(V.size.x).clamp(1, 2).toVar();
 
       const sharp: N = vec4(0).toVar();
-      const soft: N = vec4(0).toVar();
-      const cover: N = vec3(0).toVar();
+      const cover: N = vec2(0).toVar();
       const m1: N = vec3(0).toVar();
       const m2: N = vec3(0).toVar();
       const lo: N = vec4(1e4).toVar();
@@ -146,10 +145,8 @@ export class TemporalPass {
           const w: N = exp(r2.mul(ratio).mul(ratio).mul(-2.3)).toVar();
           const fall: N = offset.mul(offset).div(2.25).oneMinus().max(0).toVar();
           const area: N = fall.x.mul(fall.y).pow(2).toVar();
-          const wide: N = area.mul(area).toVar();
           sharp.addAssign(s.mul(w));
-          soft.addAssign(s.mul(wide));
-          cover.addAssign(vec3(w, wide, area));
+          cover.addAssign(vec2(w, area));
           m1.addAssign(c.mul(area));
           m2.addAssign(c.mul(c).mul(area));
           lo.assign(lo.min(s));
@@ -158,8 +155,8 @@ export class TemporalPass {
         }
       }
 
-      const mean: N = m1.div(cover.z).toVar();
-      const sigma: N = sqrt(m2.div(cover.z).sub(mean.mul(mean)).max(0)).toVar();
+      const mean: N = m1.div(cover.y).toVar();
+      const sigma: N = sqrt(m2.div(cover.y).sub(mean.mul(mean)).max(0)).toVar();
       const world: N = worldAt(frontAt.add(0.5).div(V.size), front).toVar();
       const prevClip: N = V.prevViewProj.mul(vec4(world, 1)).toVar();
       const mover: N = motion.load(ivec2(frontAt)).toVar();
@@ -187,11 +184,13 @@ export class TemporalPass {
       const clipped: N = mix(mean.add(delta.div(excess.max(1))), before, this.still).toVar();
 
       const confident: N = sharp.div(cover.x.max(1e-4)).clamp(lo, hi).toVar();
-      const spread: N = soft.div(cover.y.max(1e-4)).toVar();
       const torn: N = excess.sub(1).mul(0.5).clamp(0, 0.8).mul(this.still.oneMinus());
-      const now: N = mix(confident, spread, max(lost, torn)).toVar();
+      // Limbs in full swing turn and overlap faster than their past can follow.
+      const swift: N = moves.mul(smoothstep(8, 40, speed)).toVar();
+      // Without a past to lean on, the neighbours smooth the edges.
+      const now: N = vec4(mix(confident.xyz, mean, max(lost, torn, swift)), confident.w).toVar();
 
-      const base: N = max(this.blend, speed.mul(0.006).min(0.12), reactive.mul(0.12), trodden.mul(0.12)).toVar();
+      const base: N = max(this.blend, speed.mul(0.006).min(0.12), reactive.mul(0.12), trodden.mul(0.12), swift.mul(0.5)).toVar();
       // Rain and spray stand in one place for a frame only: waiting for a better sample would break a streak into dots.
       const trust: N = mix(cover.x.min(1), float(1), max(this.still, reactive.mul(2).min(1)));
       const weight: N = mix(base.mul(trust), float(1), lost).clamp(0, 1).toVar();
