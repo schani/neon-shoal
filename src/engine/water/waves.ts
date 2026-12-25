@@ -1,10 +1,11 @@
 import { HalfFloatType, LinearMipmapLinearFilter, RepeatWrapping, StorageTexture, type WebGPURenderer } from 'three/webgpu';
-import { float, Fn, instancedArray, instanceIndex, Loop, smoothstep, texture, textureStore, uint, uniform, uvec2, vec2, vec4 } from 'three/tsl';
+import { float, Fn, If, instancedArray, instanceIndex, Loop, smoothstep, texture, textureStore, uint, uniform, uvec2, vec2, vec4 } from 'three/tsl';
 import { G } from '../globals';
+import { gpuDevice, HALF_FLOAT_MIP_WGSL, mipFiller } from '../materials/bake';
 import type { N } from '../nodes';
 import { tile } from '../sky/noise';
 import { SKY } from '../sky/skyState';
-import { type Band, FREQS, LOOP, spectrum, strongest } from './spectrum';
+import { type Band, FREQS, HEADING, LOOP, spectrum, strongest } from './spectrum';
 
 const F = Fn as N;
 /** Texels along a patch. */
@@ -13,9 +14,9 @@ const HALF = FREQS / 2;
 
 /** Patches from long swell to ripples. Slopes are RMS, calm and in a storm. */
 const BANDS: readonly (Band & { calm: number; storm: number })[] = [
-  { span: 173, turn: 0.21, longest: 62, shortest: 5.6, spread: 2.6, calm: 0.0032, storm: 0.165 },
-  { span: 21.7, turn: -0.47, longest: 4.1, shortest: 0.71, spread: 1.4, calm: 0.026, storm: 0.13 },
-  { span: 8.7, turn: 0.95, longest: 1.2, shortest: 0.28, spread: 1.2, calm: 0.044, storm: 0.1 },
+  { span: 173, turn: 0.21, longest: 62, shortest: 5.6, spread: 2.6, calm: 0.0012, storm: 0.165 },
+  { span: 16.3, turn: -0.47, longest: 3, shortest: 0.54, spread: 1.2, calm: 0.027, storm: 0.13 },
+  { span: 7.1, turn: 0.95, longest: 0.8, shortest: 0.23, spread: 1.2, calm: 0.044, storm: 0.1 },
 ];
 
 /** Where the patches are read. A second look at a patch, turned and stretched, hides its repeats and crosses the wave trains. */
@@ -42,6 +43,7 @@ export class Waves {
     map.type = HalfFloatType;
     map.wrapS = map.wrapT = RepeatWrapping;
     map.generateMipmaps = true;
+    map.mipmapsAutoUpdate = false;
     map.minFilter = LinearMipmapLinearFilter;
     map.anisotropy = 8;
     return map;
@@ -51,6 +53,7 @@ export class Waves {
   private readonly fine: N = (uniform as N)(0.001);
   private readonly clock: N = (uniform as N)(0);
   private readonly steps: readonly N[];
+  private mips: ReturnType<typeof mipFiller>[] | null = null;
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -121,14 +124,19 @@ export class Waves {
   }
 
   /**
-   * Surface at a world position for the fragment stage. `footprint`: metres a pixel covers along the view.
+   * Surface at a world position for the fragment stage. `pixel`: metres a pixel covers across the view, `footprint`: along it. `ironed`: 0..1, share of the ripples a passing hull has flattened.
    * xy: slope. z: crest fold, rising above 1 where waves would break. w: slope variance too fine for this pixel.
    */
-  surface(xz: N, footprint: N): N {
+  surface(xz: N, pixel: N, footprint: N, ironed: N): N {
     return F(() => {
       // Cat's paws: patches where the breeze touches the water.
       const gust: N = tile(this.noise, xz.sub(SKY.drift.mul(0.5)).div(1700)).r.mul(0.65).add(tile(this.noise, xz.sub(SKY.drift.mul(0.35)).div(790).add(0.4)).g.mul(0.35)).toVar();
-      const breeze: N = smoothstep(0.28, 0.72, gust).mul(0.6).add(0.7).toVar();
+      // Lanes the wind draws along its own direction, and slicks where currents meet.
+      const windward: N = turned(xz, -HEADING).toVar();
+      const lane: N = smoothstep(0.36, 0.64, tile(this.noise, windward.sub(vec2(SKY.drift.length().mul(0.4), 0)).div(vec2(1500, 170))).g);
+      const seam: N = tile(this.noise, windward.div(vec2(940, 560)).add(0.37)).r.sub(0.5).abs();
+      const slick: N = smoothstep(0.045, 0.004, seam).mul(smoothstep(0.4, 0.62, tile(this.noise, xz.div(690).add(0.71)).g)).mul(SKY.swell.mul(-2.5).add(1).clamp(0, 1));
+      const breeze: N = smoothstep(0.28, 0.72, gust).mul(0.35).add(lane.mul(0.5)).add(0.62).mul(slick.mul(0.4).max(ironed.mul(0.6)).oneMinus()).toVar();
       const slope: N = vec2(0).toVar();
       const fold: N = float(0).toVar();
       // Capillary ripples no patch holds; they grow with the wind.
@@ -143,6 +151,19 @@ export class Waves {
         fold.addAssign(t.w.mul(amp));
         lost.addAssign(smoothstep(b.shortest * l.stretch * 0.2, b.longest * l.stretch * 0.6, footprint).mul(amp.mul(amp)));
       }
+      // Waves too small for this pixel still make neighbouring pixels differ: one more octave, always a few pixels long.
+      const grain: N = smoothstep(0.04, 0.12, pixel).toVar();
+      If(grain.greaterThan(0), () => {
+        const octave: N = pixel.mul(3).log2().toVar();
+        const amp: N = lost.mul(0.8).mul(grain).sqrt().toVar();
+        for (const pick of [0, 1]) {
+          const level: N = octave.floor().add(pick);
+          const share: N = pick ? octave.fract() : octave.fract().oneMinus();
+          const t: N = texture(this.maps[1]!, turned(xz, 0.4 + pick).div(level.exp2().mul(BANDS[1]!.span)).add(level.mul(0.37)));
+          slope.addAssign(turned(t.yz, -0.4 - pick).mul(amp).mul(share.sqrt()));
+        }
+        lost.mulAssign(grain.mul(-0.6).add(1));
+      });
       return vec4(slope, fold.mul(3.2), lost);
     })();
   }
@@ -175,5 +196,21 @@ export class Waves {
     BANDS.forEach((b, i) => (this.rms[i].value = Math.max(b.calm * 0.6, b.calm + (b.storm - b.calm) * swell + b.calm * 0.12 * (wind - 2))));
     this.fine.value = 0.0006 + 0.00045 * wind;
     this.renderer.compute(this.steps as never);
+    this.shrink();
+  }
+
+  /** Mips of all patches in one pass, where three.js takes one for each level. */
+  private shrink(): void {
+    const { backend } = this.renderer;
+    const device = gpuDevice(this.renderer);
+    if (!this.mips) {
+      const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: HALF_FLOAT_MIP_WGSL }) } });
+      this.mips = this.maps.map((map) => mipFiller(device, pipeline, (backend as unknown as { get(o: object): { texture: GPUTexture } }).get(map).texture));
+    }
+    const encoder = device.createCommandEncoder({ label: 'Wave mips' });
+    const pass = encoder.beginComputePass({ label: 'Wave mips' });
+    for (const fill of this.mips) fill(pass);
+    pass.end();
+    device.queue.submit([encoder.finish()]);
   }
 }

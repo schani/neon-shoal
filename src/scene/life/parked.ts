@@ -22,7 +22,7 @@ export class Parked {
       const [paint, paint2] = rng.pick(PAINTS);
       const craft = this.cars.get(id)?.craft ?? this.engine.fleet.add('sedan', { paint: linear(paint), paint2: linear(paint2), glow: [1, 0.55, 0.24], seed: rng.next(), dirt: rng.range(0.7, 1), cabin: 0 });
       if (!craft) return;
-      craft.presence = 1;
+      craft.presence = craft.gear = 1;
       craft.lamps = craft.thrust = 0;
       attitude(craft.matrix, at.x, at.y, at.z, at.yaw + Math.PI, 0, 0);
       this.cars.set(id, { craft, at });

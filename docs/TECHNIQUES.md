@@ -108,7 +108,7 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Triplanar Mapping | partly | [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts), [city.ts](../src/engine/materials/wgsl/city.ts) | Vehicles: one dithered axis per pixel; walls: one world plane |
 | Layered Materials<br>Material Blending<br>Height-Based Blending | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts) | Dirt, moss and water settle by height |
 | Vertex Color Blending | yes | [meshWriter.ts](../src/engine/geometry/meshWriter.ts), [city.ts](../src/engine/materials/wgsl/city.ts) | Tint and wear per vertex |
-| Clear Coat | partly | [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts) | Lacquer smooths the one lobe; no second layer |
+| Clear Coat | yes | [light.ts](../src/engine/lights/light.ts), [deferred.wgsl.ts](../src/engine/lights/deferred.wgsl.ts), [cityLighting.ts](../src/engine/materials/cityLighting.ts) | Sharp lacquer over a broad lobe of flakes; vehicles |
 | Anisotropy | yes | [body.wgsl.ts](../src/engine/lights/body.wgsl.ts) | Hair only |
 | Sheen | partly | [deferred.wgsl.ts](../src/engine/lights/deferred.wgsl.ts), [lighting.ts](../src/engine/actors/people/lighting.ts) | Edge glow on cloth, no sheen lobe |
 | Thin-Film Iridescence | yes | [water.ts](../src/engine/materials/wgsl/water.ts), [textured.ts](../src/engine/materials/wgsl/textured.ts) | Oil on wet asphalt |
@@ -118,13 +118,13 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Transmission | partly | [water.ts](../src/engine/water/water.ts), [pools.ts](../src/engine/holo/pools.ts) | Water refracts; panes do not bend light |
 | Multi-Scatter Energy Compensation<br>GGX / Microfacet BRDF | yes | [cityLighting.ts](../src/engine/materials/cityLighting.ts) |  |
 | Detail Textures | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts) |  |
-| Texture Atlases | yes | [markSets.ts](../src/engine/materials/markSets.ts), [drawArt.mjs](../tools/assets/vehicles/drawArt.mjs) | Decal sheets, vehicle art |
+| Texture Atlases | yes | [markSets.ts](../src/engine/materials/markSets.ts), [print.mjs](../tools/assets/street/print.mjs), [drawArt.mjs](../tools/assets/vehicles/drawArt.mjs) | Decal sheets, printed goods, vehicle art |
 | Trim Sheets | no | [meshWriter.ts](../src/engine/geometry/meshWriter.ts) | Mouldings are modelled, surfaces tile |
 | Tileable Textures<br>Texture Bombing / Anti-Tiling | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts) |  |
 | Stochastic Texturing | partly | [textured.ts](../src/engine/materials/wgsl/textured.ts) | Two shifted copies, no histogram preservation |
 | Decals<br>Mesh Decals | yes | [decals.ts](../src/engine/materials/wgsl/decals.ts), [cityMaterial.ts](../src/engine/materials/cityMaterial.ts) |  |
 | Deferred Decals | partly | [cityMaterial.ts](../src/engine/materials/cityMaterial.ts) | Quads blend into the G-buffer; none are projected |
-| Wear & Tear / Edge Wear<br>Weathering<br>Grime / Dirt Masks | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts), [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts) |  |
+| Wear & Tear / Edge Wear<br>Weathering<br>Grime / Dirt Masks | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts), [grime.mjs](../tools/assets/vehicles/grime.mjs), [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts) | Flying cars: streaks, runs and soot baked from each hull |
 | Curvature Maps | partly | [net.c](../tools/assets/vehicles/net.c), [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts) | Per vertex, vehicles only |
 | Wetness / Rain Puddles | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts), [water.ts](../src/engine/materials/wgsl/water.ts) |  |
 | Snow Accumulation | no |  | The climate is rain |
@@ -365,5 +365,4 @@ Most gain first, judged from the code.
 3. **Stochastic lamp sampling.** [lightGrid.ts](../src/engine/lights/lightGrid.ts) keeps 23 lamps a cell and High shades 14, so dense neon loses its weaker lamps.
 4. **Subsurface diffusion for skin.** Faces close up get a softened terminator, no scattering ([lighting.ts](../src/engine/actors/people/lighting.ts)).
 5. **Cascade blending.** [shadows.ts](../src/engine/pipeline/shadows.ts) changes sharpness in one step at the edge of the focus map. A small fix.
-6. **Second clear-coat lobe.** Lacquer in [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts) cannot be glossy over rough paint. A small fix.
-7. **Grass under residents.** [cityScene.ts](../src/scene/cityScene.ts) asks `Life` for footprints it does not provide. A small fix.
+6. **Grass under residents.** [cityScene.ts](../src/scene/cityScene.ts) asks `Life` for footprints it does not provide. A small fix.

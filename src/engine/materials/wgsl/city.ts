@@ -1,5 +1,6 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { Mat } from '../../geometry/meshWriter';
+import { LOOKS_PARAM } from '../library';
 import { screenWgsl } from '../signage/screenWgsl';
 import { signWgsl } from '../signage/signWgsl';
 import { windowWgsl } from '../windows/windowWgsl';
@@ -54,7 +55,7 @@ fn ${name}(P: vec3f, N: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: ve
 export const citySurface = wgslFn(
   evaluate(
     'citySurface',
-    `${SCANS}, ${ART}`,
+    `${SCANS}, ${LOOKS_PARAM}, ${ART}`,
     /* wgsl */ `switch (f.id) {
     case ${Mat.glass}: { o = curtainWall(f, e, rooms, samp, panes, samp); }
     case ${Mat.window}: { o = windowPane(f, e, rooms, samp, panes, samp); }
@@ -66,7 +67,7 @@ export const citySurface = wgslFn(
     case ${Mat.sign}: { o = signFace(f, e, signs, samp, relief, samp); }
     case ${Mat.neon}: { o = neonTube(f, e); }
     case ${Mat.screen}: { o = ledScreen(f, e, film, samp); }
-    default: { o = textured(anchored(f), e, ${SCAN_ARGS}); }
+    default: { o = textured(anchored(f), e, looks, ${SCAN_ARGS}); }
   }`,
   ),
   [commonWgsl, anchorWgsl, texturedWgsl, windowWgsl, signWgsl, screenWgsl],
@@ -74,7 +75,7 @@ export const citySurface = wgslFn(
 
 /** Leaf cards; anything else on them is an ordinary surface. */
 export const foliageSurface = wgslFn(
-  evaluate('foliageSurface', `${SCANS}, ${LEAVES}, relief: texture_2d_array<f32>`, `if (f.id == ${Mat.leaf}) { o = leafFace(f, e, leaves, leavesS, relief); } else { o = textured(anchored(f), e, ${SCAN_ARGS}); }`),
+  evaluate('foliageSurface', `${SCANS}, ${LOOKS_PARAM}, ${LEAVES}, relief: texture_2d_array<f32>`, `if (f.id == ${Mat.leaf}) { o = leafFace(f, e, leaves, leavesS, relief); } else { o = textured(anchored(f), e, looks, ${SCAN_ARGS}); }`),
   [commonWgsl, anchorWgsl, texturedWgsl, leafWgsl],
 );
 
@@ -90,16 +91,17 @@ fn foliageMask(uv: vec2f, dx: vec2f, dy: vec2f, data: vec4f, dither: f32, ${LEAV
   [leafWgsl],
 );
 
-/** Light added by clear panes and projections, premultiplied. */
+/** Light added by clear panes and by the air around neon tubes, premultiplied. */
 export const holoGlow = wgslFn(
   /* wgsl */ `
-fn holoGlow(P: vec3f, N: vec3f, V: vec3f, dist: f32, tint: vec4f, data: vec4f, sky: vec4f, time: f32, reflected: vec3f) -> vec3f {
-  let id = i32(round(data.x * 255.0)); let seed = data.y; let c = pow(max(tint.rgb, vec3f(0)), vec3f(2.2)); let nv = abs(dot(N, V)); let night = mix(0.5, 1.0, sky.x);
-  if (id == ${Mat.glass}) { return reflected * (0.05 + 0.95 * pow(1.0 - nv, 5.0)) + c * (0.05 + tint.a) * (0.6 + 0.4 * (1.0 - nv)); }
-  let beat = 1.0 - 0.75 * step(0.965, cH1(floor(time * 9.0) + seed * 71.0)); let far = smoothstep(20.0, 90.0, dist);
-  let lines = mix(0.62 + 0.38 * smoothstep(0.25, 0.6, abs(fract(P.y * 14.0 - time * 1.1) - 0.5) * 2.0), 0.85, far); let sweep = 1.0 + 0.9 * smoothstep(0.93, 1.0, fract(P.y * 0.16 - time * 0.22 + seed));
-  let k = cGlow(c, (0.12 + tint.a * tint.a * 32.0) * 0.5) * beat * night;
-  return k * lines * sweep * (0.22 + 1.5 * pow(1.0 - nv, 2.5));
+fn holoGlow(P: vec3f, N: vec3f, V: vec3f, uv: vec2f, tint: vec4f, data: vec4f, sky: vec4f, time: f32, front: bool, reflected: vec3f) -> vec3f {
+  let px = dpdx(P); let py = dpdy(P); let flat_ = cross(px, py); let along = cross(py, flat_) * dpdx(uv.y) + cross(flat_, px) * dpdy(uv.y);
+  let c = pow(max(tint.rgb, vec3f(0)), vec3f(2.2)); let nv = abs(dot(N, V));
+  if (i32(round(data.x * 255.0)) == ${Mat.glass}) { return reflected * (0.05 + 0.95 * pow(1.0 - nv, 5.0)) + c * (0.05 + tint.a) * (0.6 + 0.4 * (1.0 - nv)); }
+  if (!front) { return vec3f(0); }
+  // How far from the glass the eye looks past it, as a share of the halo.
+  let side = cross(V, along); let across = length(side); let q = min(abs(dot(N, side)) / max(across, 1e-12), 1.0); let fall = 1.0 - q * q;
+  return cGlow(c, tint.a * tint.a * 32.0) * uv.x * smoothstep(0.3, 0.9, across / max(length(along), 1e-12)) * fall * fall / (1.0 + 24.0 * q * q) * (0.2 + 0.12 * max(sky.y, sky.z)) * mix(0.3, 1.0, sky.x) * signBeat(data.y, time);
 }`,
-  [commonWgsl],
+  [commonWgsl, signWgsl],
 );

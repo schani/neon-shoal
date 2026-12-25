@@ -1,4 +1,4 @@
-import { type DirectionalLight, GPUTimer, type PerspectiveCamera, RenderTarget, type Scene, UnsignedByteType, type Vector3, type WebGPURenderer } from 'three/webgpu';
+import { type DirectionalLight, GPUTimer, type NodeMaterial, type PerspectiveCamera, RenderTarget, type Scene, UnsignedByteType, type Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
 import type { RadianceVolume } from '../gi/radianceVolume';
@@ -30,13 +30,15 @@ export interface Lens {
   aberration: number;
   /** Share of the frame interval the shutter stays open. */
   motionBlur: number;
+  /** Seconds it is open for what moves by itself. */
+  exposed: number;
   /** Raindrops on the lens. */
   droplets: number;
   /** Film by name, or `neutral` to grade by hour and weather. */
   grade: string;
 }
 
-const defaultLens = (): Lens => ({ focus: 0, aperture: 2, exposure: 0, glare: 1, vignette: 1, grain: 1, aberration: 1, motionBlur: 0.4, droplets: 0, grade: 'neutral' });
+const defaultLens = (): Lens => ({ focus: 0, aperture: 2, exposure: 0, glare: 1, vignette: 1, grain: 1, aberration: 1, motionBlur: 0.4, exposed: 0, droplets: 0, grade: 'neutral' });
 
 /** Longest exposure of one frame in seconds, however slowly frames come. */
 const EXPOSED = 0.01;
@@ -86,6 +88,7 @@ export class Pipeline {
     this.frame = new Frame(this.ctx);
     this.autofocus.watch(this.frame.depthMap, this.frame.motionMap);
     this.timer = new GPUTimer(renderer);
+    renderer.setOpaqueSort(cutOutsLast);
     this.applyFeatures();
   }
 
@@ -205,7 +208,7 @@ export class Pipeline {
       sharpen.value = 0.3;
       droplets.value = this.lens.droplets;
       // What is left between the samples of the pupil is closed by a small blur.
-      frame.finish(camera, target, { focus, stop: lens.stop && (lens.stop * Math.sqrt(n)) / 1.8, shutter: 0 }, 0);
+      frame.finish(camera, target, { focus, stop: lens.stop && (lens.stop * Math.sqrt(n)) / 1.8, shutter: 0, movers: 0 }, 0);
       sharpen.value = crisp;
       this.renderer.setRenderTarget(null);
       const pixels = await this.renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
@@ -253,7 +256,8 @@ export class Pipeline {
 
   private optics(dt: number): Optics {
     const { lens } = this;
-    return { focus: Math.max(0, lens.focus), stop: lens.aperture, shutter: Math.min(lens.motionBlur, EXPOSED / Math.max(dt, 1e-3)) };
+    const shutter = Math.min(lens.motionBlur, EXPOSED / Math.max(dt, 1e-3));
+    return { focus: Math.max(0, lens.focus), stop: lens.aperture, shutter, movers: Math.max(shutter, Math.min(1.5, lens.exposed / Math.max(dt, 1e-3))) };
   }
 
   private develop(dt: number): void {
@@ -286,4 +290,11 @@ async function encode(pixels: Uint8Array, width: number, height: number): Promis
   for (let y = 0; y < height; y++) image.data.set(pixels.subarray(y * stride, y * stride + width * 4), y * width * 4);
   canvas.getContext('2d')!.putImageData(image, 0, 0);
   return canvas.convertToBlob({ type: 'image/png' });
+}
+
+type Draw = Parameters<NonNullable<Parameters<WebGPURenderer['setOpaqueSort']>[0]>>[0];
+/** Only the shader of a cut-out surface knows what it hides, so what lies behind is spared only if it is drawn before. */
+function cutOutsLast(a: Draw, b: Draw): number {
+  const cut = ({ material }: Draw): number => ((material as NodeMaterial).maskNode ? 1 : 0);
+  return a.renderOrder! - b.renderOrder! || cut(a) - cut(b) || a.z! - b.z! || a.id! - b.id!;
 }

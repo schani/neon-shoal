@@ -3,16 +3,16 @@ import { bolt, lathe, move, spin, tube } from './forms.mjs';
 import { merge } from './mesh.mjs';
 import { ball, below, box, join, limb } from './sdf.mjs';
 
-/** Tyre and rim facing +x. */
+/** Tyre and rim facing +x, drawn up into the body in flight. */
 export function wheel(c, x, y, z, r, w, both = true) {
   const t = w / 2;
   const tyre = spin(lathe([[r * 0.66, -t * 0.9], [r * 0.9, -t], [r * 0.985, -t * 0.72], [r, -t * 0.3], [r, t * 0.3], [r * 0.985, t * 0.72], [r * 0.9, t], [r * 0.66, t * 0.9]], 40), 'y', 90);
   const rim = spin(lathe([[r * 0.67, -t * 0.9], [r * 0.67, t * 0.95], [r * 0.63, t * 0.95], [r * 0.6, t * 0.5], [r * 0.3, t * 0.25], [r * 0.26, t * 0.6], [r * 0.12, t * 0.66], [0, t * 0.66]], 32), 'y', 90);
-  c.form('rubber', move(tyre, x, y, z), { both, last: 2 });
-  c.form('steel', move(rim, x, y, z), { both, last: 2 });
+  c.form('rubber', move(tyre, x, y, z), { both, last: 2, gear: true });
+  c.form('steel', move(rim, x, y, z), { both, last: 2, gear: true });
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * 6.2832;
-    c.form('iron', move(spin(bolt(0.014, 0.012), 'y', 90), x + t * 0.3, y + Math.cos(a) * r * 0.2, z + Math.sin(a) * r * 0.2), { both, last: 0 });
+    c.form('iron', move(spin(bolt(0.014, 0.012), 'y', 90), x + t * 0.3, y + Math.cos(a) * r * 0.2, z + Math.sin(a) * r * 0.2), { both, last: 0, gear: true });
   }
 }
 
@@ -64,17 +64,19 @@ export function people(c, places, { stand = false, capped = false, hand = stand 
 }
 
 /** Nozzle blowing towards −z: outer radius `r`, body `l` long. */
-export function jet(c, x, y, z, r, l, { both = true, coat = 'iron' } = {}) {
+export function jet(c, x, y, z, r, l, { both = true, coat = 'iron', down } = {}) {
   const i = r * 0.8;
+  const put = (m) => move(down === undefined ? m : spin(m, 'x', down - 90), x, y, z);
   const shell = lathe([[0, l * 0.5], [i * 0.94, l * 0.5], [i, l * 0.2], [i, 0], [r * 0.93, 0], [r, l * 0.06], [r * 1.02, l * 0.3], [r * 0.9, l]], 28);
-  c.form(coat, move(shell, x, y, z), { both, last: 2 });
-  c.form('glow', move(spin(lathe([[i * 0.9, 0], [0, 0.004]], 20), 'y', 180), x, y, z + l * 0.47), { both, last: 3 });
+  c.form(coat, put(shell), { both, last: 3 });
+  c.form('glow', put(move(spin(lathe([[i * 0.9, 0], [0, 0.004]], 20), 'y', 180), 0, 0, l * 0.47)), { both, last: 3 });
   const vanes = [0, 1, 2, 3].map((k) => {
     const a = (k / 4) * Math.PI;
     return tube([[Math.cos(a) * i, Math.sin(a) * i, l * 0.26], [-Math.cos(a) * i, -Math.sin(a) * i, l * 0.26]], r * 0.03, 5);
   });
-  c.form('steel', move(merge(vanes), x, y, z), { both, last: 0 });
-  c.lamp('jet', [x, y, z], [0, 0, -1], { both, r: i });
+  c.form('steel', put(merge(vanes)), { both, last: 0 });
+  const t = ((down ?? 90) * Math.PI) / 180;
+  c.lamp(down === undefined ? 'jet' : 'lift', [x, y, z], [0, -Math.cos(t), -Math.sin(t)], { both, r: i });
 }
 
 /** Ducted rotor blowing down, centre of the duct at x, y, z. The blades are a disc, blurred by the shader. */

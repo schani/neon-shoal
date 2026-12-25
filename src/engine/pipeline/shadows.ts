@@ -15,7 +15,7 @@ const MOVERS = [7, 26] as const;
 /** Shadows on bodies are at least this soft, in metres, and those of whatever moves in pixels. */
 const SOFT_BODY = 0.012;
 const SOFT_PIXELS = 1.6;
-/** A moon behind clouds. */
+/** A moon behind clouds: nothing that moves casts a shadow one could see. */
 const FAINT = 0.06;
 /** The sun shines through this much of an ear or a sleeve. */
 const THIN = 0.012;
@@ -174,7 +174,7 @@ export class CityShadows {
   /** Shadows of whatever moves near the camera, while the sun is up. */
   private follow(camera: Camera): void {
     const { r, g, b } = G.sunColor.value as Color;
-    const shown = Math.max(r, g, b) > 0.05 && camera.position.distanceTo(G.focus.value as Vector3) < MOVERS[1] * 2;
+    const shown = Math.max(r, g, b) > FAINT && camera.position.distanceTo(G.focus.value as Vector3) < MOVERS[1] * 2;
     const ahead = camera.getWorldDirection(new Vector3()).setY(0).normalize();
     this.movers.forEach((c, i) => {
       c.info.value.z = 0;

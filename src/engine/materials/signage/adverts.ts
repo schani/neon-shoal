@@ -1,60 +1,73 @@
-/** Photographs shown on LED walls, one texture layer each; drawn by tools/assets/windows/adverts.mjs. */
-export const SHOTS = [
-  'jelly', 'jellypair', 'jellyred', 'koi', 'caustics', 'silk', 'sari', 'peony', 'peonywhite', 'orchid', 'noodles', 'udon',
-  'sushi', 'whisky', 'pour', 'margaritas', 'gin', 'latte', 'foam', 'dumplings', 'grill', 'profile', 'gaze', 'smoke',
-] as const;
-export type Shot = (typeof SHOTS)[number];
-
 /** still: slow zoom. ripple: seen through moving water. cloth: blown silk. pulse: swims. water: two layers of light. */
 export const MOVES = ['still', 'ripple', 'cloth', 'pulse', 'water'] as const;
 
-/** One advert: a first and a second shot, how they move, the colour of its light, and its lettering (two to a layer, after the shots). */
+/** One advert: its photographs, which nobody else shows, how they move, and the colour of its light. */
 export const ADVERTS = [
-  { id: 'jellyfish', shots: ['jelly', 'jellyred'], move: 'pulse', light: 0x86aed0 },
-  { id: 'koi', shots: ['koi', 'koi'], move: 'ripple', light: 0xf0904a },
-  { id: 'water', shots: ['caustics', 'caustics'], move: 'water', light: 0x2f66ff },
-  { id: 'silk', shots: ['silk', 'sari'], move: 'cloth', light: 0xff3a5c },
-  { id: 'peony', shots: ['peony', 'peonywhite'], move: 'still', light: 0xffa6b8 },
-  { id: 'orchid', shots: ['orchid', 'gaze'], move: 'still', light: 0xd888f0 },
+  { id: 'jellyfish', shots: ['jelly'], move: 'pulse', light: 0x86aed0 },
+  { id: 'koi', shots: ['koi'], move: 'ripple', light: 0xf0904a },
+  { id: 'water', shots: ['caustics'], move: 'water', light: 0x2f66ff },
+  { id: 'silk', shots: ['silk'], move: 'cloth', light: 0xff3a5c },
+  { id: 'peony', shots: ['peony'], move: 'still', light: 0xffa6b8 },
+  { id: 'orchid', shots: ['orchid'], move: 'still', light: 0xd888f0 },
   { id: 'noodles', shots: ['noodles', 'udon'], move: 'still', light: 0xffb878 },
-  { id: 'sushi', shots: ['sushi', 'dumplings'], move: 'still', light: 0xffc6a0 },
-  { id: 'whisky', shots: ['whisky', 'pour'], move: 'still', light: 0xffa04a },
-  { id: 'cocktail', shots: ['margaritas', 'gin'], move: 'still', light: 0xffd27a },
-  { id: 'coffee', shots: ['foam', 'latte'], move: 'still', light: 0xe0a878 },
-  { id: 'profile', shots: ['profile', 'jellypair'], move: 'still', light: 0xff7048 },
-  { id: 'gaze', shots: ['gaze', 'caustics'], move: 'still', light: 0x68bcff },
-  { id: 'smoke', shots: ['smoke', 'pour'], move: 'still', light: 0xffa868 },
-  { id: 'grill', shots: ['grill', 'udon'], move: 'still', light: 0xff7a38 },
-  { id: 'ticker', shots: ['silk', 'silk'], move: 'still', light: 0xff4468 },
-  { id: 'rouge', shots: ['jellyred', 'jellypair'], move: 'pulse', light: 0xff6a5c },
-  { id: 'silkroad', shots: ['sari', 'silk'], move: 'cloth', light: 0xff8a4a },
-  { id: 'gin', shots: ['gin', 'margaritas'], move: 'still', light: 0x9adce8 },
-  { id: 'cask', shots: ['pour', 'whisky'], move: 'still', light: 0xff9440 },
-  { id: 'tiger', shots: ['dumplings', 'grill'], move: 'still', light: 0xffc08a },
-  { id: 'spa', shots: ['peonywhite', 'orchid'], move: 'still', light: 0xffd8d0 },
-  { id: 'milk', shots: ['latte', 'smoke'], move: 'still', light: 0xf0c8a0 },
-  { id: 'mirror', shots: ['profile', 'gaze'], move: 'still', light: 0xff8a68 },
-] as const satisfies readonly { id: string; shots: readonly [Shot, Shot]; move: (typeof MOVES)[number]; light: number }[];
+  { id: 'sushi', shots: ['sushi'], move: 'still', light: 0xffc6a0 },
+  { id: 'whisky', shots: ['whisky'], move: 'still', light: 0xffa04a },
+  { id: 'cocktail', shots: ['margaritas'], move: 'still', light: 0xffd27a },
+  { id: 'coffee', shots: ['foam'], move: 'still', light: 0xe0a878 },
+  { id: 'profile', shots: ['profile'], move: 'still', light: 0xff7048 },
+  { id: 'gaze', shots: ['cateye'], move: 'still', light: 0xa0d0b8 },
+  { id: 'southsea', shots: ['strand'], move: 'still', light: 0xa8a8b8 },
+  { id: 'grill', shots: ['grill'], move: 'still', light: 0xff7a38 },
+  { id: 'ticker', shots: ['silk'], move: 'still', light: 0xff4468 },
+  { id: 'rouge', shots: ['jellyred'], move: 'pulse', light: 0xff6a5c },
+  { id: 'silkroad', shots: ['sari'], move: 'cloth', light: 0x4878e0 },
+  { id: 'gin', shots: ['gin'], move: 'still', light: 0x9adce8 },
+  { id: 'cask', shots: ['pour'], move: 'still', light: 0xff9440 },
+  { id: 'tiger', shots: ['dumplings'], move: 'still', light: 0xffc08a },
+  { id: 'spa', shots: ['peonywhite'], move: 'still', light: 0xffd8d0 },
+  { id: 'milk', shots: ['clouds'], move: 'still', light: 0xa0b8f0 },
+  { id: 'mirror', shots: ['jellypair'], move: 'pulse', light: 0xd0dcf0 },
+  { id: 'stout', shots: ['stout'], move: 'still', light: 0xc88858 },
+  { id: 'cheers', shots: ['cheers'], move: 'still', light: 0xffa850 },
+  { id: 'maglev', shots: ['speed'], move: 'still', light: 0xe0d048 },
+  { id: 'toll', shots: ['trails'], move: 'still', light: 0xf0a090 },
+  { id: 'insurance', shots: ['cat'], move: 'still', light: 0xf09040 },
+  { id: 'catcafe', shots: ['blackcat'], move: 'still', light: 0x6890a0 },
+  { id: 'eterna', shots: ['rose'], move: 'still', light: 0xff9478 },
+  { id: 'jewels', shots: ['diamond'], move: 'still', light: 0xf08890 },
+  { id: 'silence', shots: ['headphones'], move: 'still', light: 0xb8c0c8 },
+  { id: 'softice', shots: ['cone'], move: 'still', light: 0xffd880 },
+  { id: 'berries', shots: ['popsicle'], move: 'still', light: 0xc878c0 },
+  { id: 'solaris', shots: ['dance'], move: 'still', light: 0xff5818 },
+  { id: 'mikan', shots: ['oranges'], move: 'still', light: 0xffb020 },
+  { id: 'spring', shots: ['tulips'], move: 'still', light: 0xe09040 },
+  { id: 'nuit', shots: ['flacon'], move: 'still', light: 0x9040f0 },
+  { id: 'nocturne', shots: ['piano'], move: 'still', light: 0x90a890 },
+  { id: 'roofrun', shots: ['jump'], move: 'still', light: 0xb0a0a0 },
+  { id: 'mint', shots: ['tea'], move: 'still', light: 0xd0b880 },
+  { id: 'teahouse', shots: ['teapot'], move: 'still', light: 0x5878c0 },
+  { id: 'hours', shots: ['pocketwatch'], move: 'still', light: 0x58b0a8 },
+  { id: 'stars', shots: ['stars'], move: 'still', light: 0x9098b8 },
+  { id: 'islands', shots: ['cove'], move: 'still', light: 0xa0c8f0 },
+  { id: 'air', shots: ['alps'], move: 'still', light: 0xc0d8f8 },
+  { id: 'ferry', shots: ['sunset'], move: 'still', light: 0xffc080 },
+] as const satisfies readonly { id: string; shots: readonly [string, string?]; move: (typeof MOVES)[number]; light: number }[];
+
+/** Photographs, one texture layer each, in the order of tools/assets/windows/adverts.mjs. */
+export const SHOTS: readonly string[] = [...new Set(ADVERTS.flatMap((a): readonly string[] => a.shots))];
 
 export type ScreenProgramme = (typeof ADVERTS)[number]['id'];
 export const SCREEN_PROGRAMMES: readonly ScreenProgramme[] = ADVERTS.map((a) => a.id);
 
-/** `seed` for Mat.screen that shows one programme; `rnd` (0..1) varies its timing. */
-export const screenSeed = (programme: ScreenProgramme, rnd = 0.5): number => (SCREEN_PROGRAMMES.indexOf(programme) + 0.05 + rnd * 0.9) / SCREEN_PROGRAMMES.length;
+/** `seed` for Mat.screen that shows one programme; `rnd` (0..1) varies its timing. It survives rounding to a byte. */
+export const screenSeed = (programme: ScreenProgramme, rnd = 0.5): number => (SCREEN_PROGRAMMES.indexOf(programme) + 0.12 + rnd * 0.76) / SCREEN_PROGRAMMES.length;
 
 /** Colour of the light a programme sheds, sRGB. */
 export const screenLight = (programme: ScreenProgramme): number => ADVERTS[SCREEN_PROGRAMMES.indexOf(programme)]!.light;
 
-/** What films are shown for, without the running lines. */
-const FILMS = SCREEN_PROGRAMMES.filter((p) => p !== 'ticker');
-/** Film for a wall at (x, z), metres. With 23 films none comes back within 20 m. */
-export const filmAt = (x: number, z: number): ScreenProgramme => {
-  const [i, n] = [Math.floor(x / 6) * 5 + Math.floor(z / 6), FILMS.length];
-  return FILMS[((i % n) + n) % n]!;
-};
-
-export const ADVERT_SIZE = 1024;
+export const ADVERT_SIZE = 512;
+/** Lettering, two adverts to a layer. */
 export const LETTERING_LAYER = SHOTS.length;
-/** Eight running lines, 1024 × 128 texels each. */
+/** Eight running lines, 512 × 64 texels each. */
 export const TICKER_LAYER = LETTERING_LAYER + Math.ceil(ADVERTS.length / 2);
 export const ADVERT_LAYERS = TICKER_LAYER + 1;

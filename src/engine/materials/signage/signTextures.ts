@@ -31,7 +31,7 @@ export class SignTextures {
       load(relief, `relief/${i}`, i);
     }
     PAGES.forEach((page, i) => load(relief, `letters/${page}`, SIGN_LAYERS + i, 512, 1));
-    for (let i = 0; i < ADVERT_LAYERS; i++) load(film, `adverts/${i}`, i);
+    for (let i = 0; i < ADVERT_LAYERS; i++) load(film, `films/${i}`, i, 128);
   }
 
   /** A metre of the closest sign and of the closest LED wall cover this many pixels on the screen. */
