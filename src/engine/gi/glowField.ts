@@ -3,12 +3,15 @@ import { Break, float, Fn, If, ivec3, localId, log2, Loop, texture3D, texture3DL
 import type { N } from '../nodes';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
 import { type Jobs, kernel } from './jobs';
-import { dimmed, EMIT } from './lightTree';
+import type { Lights } from '../lights/lights';
+import { dimmed } from './lightTree';
 import { inside, type ProbeField } from './probeField';
 import { skyRadiance } from './skylight';
-import type { VoxelField } from './voxelField';
+import { EMIT, shares, type VoxelField } from './voxelField';
 
 const LEVELS = 4;
+/** Lamps mirror directly in surfaces near them; this much of their glow is left for rays from far away. */
+const LAMP_ECHO = 0.5;
 
 /** One mip level of a 3D texture, so a kernel can read a level while writing the next. */
 class MipNode extends StorageTexture3DNode {
@@ -28,7 +31,7 @@ export class GlowField {
   private readonly glow = new Storage3DTexture(VOX_X, VOX_Y, VOX_Z);
   readonly kernels: readonly { node: N; groups: number }[];
 
-  constructor(field: VoxelField, probes: ProbeField, jobs: Jobs) {
+  constructor(field: VoxelField, probes: ProbeField, lamps: Lights, jobs: Jobs) {
     this.glow.name = 'gi.glow';
     this.glow.type = HalfFloatType;
     this.glow.generateMipmaps = true;
@@ -42,7 +45,9 @@ export class GlowField {
         const cell: N = at.mul(8).add(ivec3(localId)).add(ivec3(0, 0, (workgroupId as N).y.mul(4))).toConst();
         const s: N = field.load(cell).toConst();
         const e: N = texture3DLoad(field.emission, cell).toConst();
-        const out: N = e.rgb.mul(dimmed(e.a)).mul(EMIT / (VOXEL * VOXEL)).toVar();
+        const part: N = shares(e.a).toConst();
+        const out: N = e.rgb.mul(dimmed(part.x)).mul(part.y.greaterThan(0).select(float(LAMP_ECHO), float(1))).mul(EMIT / (VOXEL * VOXEL)).toVar();
+        const lit: N = vec3(0).toVar();
         If(s.a.greaterThan(0), () => {
           const n: N = vec3(0).toVar();
           for (const [x, y, z] of [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const) {
@@ -53,10 +58,12 @@ export class GlowField {
           If(len.greaterThan(0.1), () => {
             const normal: N = n.div(len).toConst();
             const pos: N = vec3(cell).add(0.5).mul(VOXEL).add(vec3(...VOX_MIN)).add(normal.mul(VOXEL)).toConst();
-            out.addAssign(s.rgb.mul(probes.irradiance(pos, normal).add(probes.sunlight(pos, normal))).mul(s.a));
+            lit.assign(lamps.bounce(pos, normal));
+            out.addAssign(s.rgb.mul(probes.irradiance(pos, normal).add(probes.sunlight(pos, normal)).add(lit)).mul(s.a));
           });
         });
         textureStore(target, uvec3(cell), vec4(out, s.a));
+        textureStore(probes.lampLight, uvec3(cell), vec4(lit, 1));
       }),
       [8, 8, 4],
       'gi.glow',

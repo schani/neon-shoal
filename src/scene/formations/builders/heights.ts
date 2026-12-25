@@ -372,7 +372,7 @@ export const monolith: Builder = (s) => {
   for (let i = 0; i < rows; i++) {
     const y = foot + i * tall;
     w.surface(Mat.screen, i % 2 ? swatch.neon2 : swatch.neon, { glow: 0.42, seed: screenSeed(PROGRAMMES[(i + Math.floor(s.rnd(c, 71) * 6)) % 6]!, s.rnd(c, i + 72)) }).rect(x0, y + 0.06, x1, y + tall - 0.06, z + 0.02, [0, 0, 1, 1]);
-    w.emit(l / 2, y + tall * 0.5, z + 1.6, i % 2 ? swatch.neon2 : swatch.neon, 12);
+    w.light('rect', l / 2, y + tall * 0.5, z + 0.1, { color: i % 2 ? swatch.neon2 : swatch.neon, power: 260, w: x1 - x0, h: tall - 0.12, shadow: 0.6 });
   }
   w.surface(Mat.neon, swatch.neon2, { glow: 0.5 });
   for (const x of [x0 - 0.13, x1 + 0.1]) w.box(x, foot - 0.13, z, x + 0.03, y1 + 0.13, z + 0.04, 'k');
@@ -424,12 +424,12 @@ export const skybridge: Builder = (s) => {
         if (b < bays) rod(w, [x, b & 1 ? -tie : 0, z], [x + l / bays, b & 1 ? 0 : -tie, z], 0.04, 4);
       }
       w.surface(Mat.neon, swatch.neon, { glow: 0.5 }).box(0.06, -tie - 0.13, z - 0.03, l - 0.06, -tie - 0.085, z + 0.03, '');
-      w.emit(l / 2, -tie - 0.4, 0.3, swatch.neon, 4);
+      w.light('tube', l / 2, -tie - 0.12, z, { color: swatch.neon, power: 800, w: l - 0.12, h: 0.06 });
       for (const t of [0.25, 0.75]) s.glow(l * t, -tie - 0.1, z + 0.1, swatch.neon, 1.5, 0.25);
     }
     w.frame(grid.centers[c * 2]!, y, grid.centers[c * 2 + 1]!);
     w.stream('core').surface(Mat.neon, WARM, { glow: 0.4 }).cylinder(0, -0.34, 0, -0.26, 0.3, 0.36, 10, 'both');
-    w.emit(0, -0.8, 0, WARM, 5);
+    w.light('spot', 0, -0.36, 0, { color: WARM, power: 700, angle: 1.15, w: 0.7, shadow: 0.9 });
     s.glow(0, -0.4, 0, WARM, 1.7, 0.45);
   });
   // Lights swag from end to end beneath the span.

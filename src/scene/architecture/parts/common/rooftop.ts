@@ -1,8 +1,10 @@
-import { Mat, type MeshWriter, signSlot } from '../../../../engine';
+import { type DecalKind, type DecalOptions, Mat, type MatId, type MeshWriter, signSlot } from '../../../../engine';
 import type { RoofCtx } from '../../context';
 import { edgeOut } from './frames';
-import { bars } from './facade';
+import { shade } from './colors';
+import { bars, holedWall } from './facade';
 import { block, sheet } from './shapes';
+import { bulb, downlight } from './lamps';
 import { signBody } from './signage';
 
 /** Water tank on legs, centred at the frame origin. */
@@ -48,7 +50,7 @@ export function antenna(w: MeshWriter, x: number, z: number, h: number, seed: nu
   }
   if (light !== undefined) {
     w.surface(Mat.neon, light, { glow: 0.6 }).cylinder(x, h, z, h + 0.14, 0.07, 0.07, 5, 'top');
-    w.emit(x, h + 0.2, z, light, 1.2, 2);
+    bulb(w, x, h + 0.2, z, light, 50, { mode: 2 });
   }
 }
 
@@ -112,23 +114,63 @@ export function roofSign(w: MeshWriter, foot: ArrayLike<number>, k: number, y: n
   w.surface(Mat.darkMetal, 0x202326).quad([x0 + width, y0, z - 0.03], [x0, y0, z - 0.03], [x0, y0 + h, z - 0.03], [x0 + width, y0 + h, z - 0.03]);
 }
 
-/** Corrugated lean-to with a lit window, centred at (x, z). Door faces local +z. */
-export function shack(w: MeshWriter, x: number, z: number, sx: number, sz: number, h: number, wall: number, seed: number): void {
-  const x0 = x - sx / 2;
-  const x1 = x + sx / 2;
-  const z0 = z - sz / 2;
-  const z1 = z + sz / 2;
-  w.stream('core').surface(Mat.corrugated, wall, { wear: 0.8 }).box(x0, 0, z0, x1, h, z1, 'tb');
-  const over = 0.22;
-  w.surface(Mat.corrugated, 0x6d6a66, { wear: 0.9 });
-  w.quad([x0 - over, h - 0.02, z1 + over], [x1 + over, h - 0.02, z1 + over], [x1 + over, h + 0.4, z0 - over], [x0 - over, h + 0.4, z0 - over]);
-  w.quad([x1 + over, h - 0.09, z1 + over], [x0 - over, h - 0.09, z1 + over], [x0 - over, h + 0.33, z0 - over], [x1 + over, h + 0.33, z0 - over]);
-  w.box(x0 - over, h - 0.09, z1 + over - 0.02, x1 + over, h - 0.02, z1 + over, 'tbk');
-  // Gable infill under the raised back edge.
-  w.surface(Mat.corrugated, wall, { wear: 0.8 }).quad([x1, h, z0], [x0, h, z0], [x0, h + 0.34, z0], [x1, h + 0.34, z0]);
-  w.surface(Mat.window, 0x55595c, { seed }).rect(x0 + 0.2, h * 0.45, x0 + sx * 0.5, h * 0.82, z1 + 0.01, [0, 0, 1, 1]);
-  w.surface(Mat.panel, 0x4c5a5e, { wear: 0.8 }).rect(x1 - 0.95, 0, x1 - 0.2, Math.min(2, h - 0.1), z1 + 0.015);
-  if (seed > 0.5) w.emit(x0 + sx * 0.35, h * 0.6, z1 + 0.5, 0xffb070, 1.2);
+/** One-room shack of sheet iron, plywood and salvaged windows, centred at (x, z); the door faces local +z. */
+export function shack(w: MeshWriter, x: number, z: number, sx: number, sz: number, h: number, paint: number, rnd: (i: number) => number): void {
+  const [x0, x1, z0, z1] = [x - sx / 2, x + sx / 2, z - sz / 2, z + sz / 2];
+  const back = h + 0.32;
+  w.stream('core').surface(Mat.corrugated, paint, { wear: 0.85 });
+  w.quad([x1, 0, z0], [x0, 0, z0], [x0, back, z0], [x1, back, z0]);
+  const side = (k: number, a: number, b: number) => {
+    w.surface(rnd(k) < 0.5 ? Mat.rustCorrugated : Mat.corrugated, rnd(k) < 0.5 ? 0xffffff : paint, { wear: 0.85 });
+    if (a < b) w.quad([x1, 0, z1], [x1, 0, z0], [x1, back, z0], [x1, h, z1]);
+    else w.quad([x0, 0, z0], [x0, 0, z1], [x0, h, z1], [x0, back, z0]);
+  };
+  side(1, 0, 1);
+  side(2, 1, 0);
+  // Front: door, window over a plywood apron, odd sheets around them.
+  const door = rnd(3) < 0.5 ? x0 + 0.12 : x1 - 0.92;
+  const [a, b] = door < x ? [door + 0.95, x1 - 0.12] : [x0 + 0.12, door - 0.15];
+  w.surface(Mat.corrugated, paint, { wear: 0.8 }).rect(x0, h - 0.28, x1, h, z1).rect(x0, 0, x1, h - 0.28, z1 - 0.03);
+  w.surface(Mat.plywood, 0x8a7f6c, { wear: 0.85 }).rect(a, 0, b, 0.85, z1);
+  w.surface(Mat.paintedWood, 0x4f5f5a, { wear: 0.8 }).rect(door, 0, door + 0.8, h - 0.3, z1);
+  w.surface(Mat.window, 0x77746a, { seed: rnd(4), wear: 1 }).rect(a, 0.85, b, h - 0.3, z1 - 0.01, [0, 0, 1, 1]);
+  if (rnd(4) > 0.6) w.emit((a + b) / 2, 1.3, z1 + 0.4, 0xffb070, 1);
+  // Roof weighed down with whatever was up here.
+  const o = 0.24;
+  const at = (zz: number) => h + ((z1 - zz) / sz) * 0.32;
+  const [f, r] = [z1 + o + 0.1, z0 - o];
+  w.surface(Mat.rustCorrugated, 0xffffff, { wear: 0.9 });
+  w.quad([x0 - o, at(f), f], [x1 + o, at(f), f], [x1 + o, at(r), r], [x0 - o, at(r), r]);
+  w.quad([x1 + o, at(f) - 0.03, f], [x0 - o, at(f) - 0.03, f], [x0 - o, at(r) - 0.03, r], [x1 + o, at(r) - 0.03, r]);
+  w.stream('detail').surface(Mat.timber, 0x5c5348, { wear: 0.8 });
+  for (const zz of [z1 + 0.05, z0]) w.box(x0 - o, at(zz) - 0.1, zz - 0.03, x1 + o, at(zz) - 0.03, zz + 0.03, '');
+  w.surface(Mat.brick, 0xffffff, { wear: 0.8 });
+  for (let i = 0; i < 4; i++) {
+    const [bx, bz] = [x0 + rnd(10 + i) * sx, z0 + rnd(20 + i) * sz];
+    w.box(bx, at(bz) + 0.01, bz, bx + 0.22, at(bz) + 0.09, bz + 0.11, 'b');
+  }
+  if (rnd(5) < 0.5) w.prop('tyre', x + (rnd(6) - 0.5) * sx * 0.5, at(z) + 0.02, z, { yaw: rnd(7) * 6 });
+}
+
+/** Concrete head of a staircase, centred at (x, z), its steel door facing local +z under a lamp. */
+export function stairHead(w: MeshWriter, x: number, z: number, sx: number, sz: number, h: number, mat: MatId, color: number, paint: number, lamp: number): void {
+  const [x0, x1, z0, z1] = [x - sx / 2, x + sx / 2, z - sz / 2, z + sz / 2];
+  w.stream('core').surface(mat, color, { wear: 0.8 }).box(x0, 0, z0, x1, h, z1, 'btf');
+  w.push().translate(x0, 0, z1);
+  const m = sx / 2;
+  holedWall(w, 0, 0, sx, h, [{ x0: m - 0.42, x1: m + 0.42, y0: 0.05, y1: 2 }], 0.12);
+  w.surface(Mat.chippedPaint, paint, { wear: 0.8 }).rect(m - 0.42, 0.05, m + 0.42, 2, -0.1);
+  w.decal('leak', 0.1, 0.4, sx - 0.1, h, 0, { seed: 0.3 });
+  w.prop('wall_lamp_bulkhead', m, 2.22, 0, { glow: 1 });
+  downlight(w, m, 2.1, 0.16, lamp, 80, 1.3, { range: 6 });
+  w.pop();
+  w.surface(Mat.stainedConcrete, shade(color, -0.1), { wear: 0.9 }).box(x0 - 0.1, h, z0 - 0.1, x1 + 0.1, h + 0.12, z1 + 0.22, '');
+}
+
+/** Mark the horizontal plane at height y: x and z are the corner of the mark in the current frame. */
+export function floorDecal(w: MeshWriter, kind: DecalKind, x: number, z: number, sx: number, sz: number, y = 0, opt: DecalOptions = {}): void {
+  w.push().translate(x, y, z + sz).rotate('x', -Math.PI / 2);
+  w.decal(kind, 0, 0, sx, sz, 0, opt).pop();
 }
 
 /** Tarpaulin or corrugated canopy on four posts. */

@@ -1,6 +1,7 @@
 import { Mat, type MeshWriter, type SignSlot, signSlot } from '../../../../engine';
 import { signBody, signGlow } from '../common';
 import { mix } from './outline';
+import { bulb } from '../common';
 
 /** Shop names in script and fifties lettering suit the period. */
 export const decoSign = (seed: number): SignSlot => signSlot('wide', seed, { tags: ['deco'] });
@@ -69,7 +70,7 @@ export function globeLamp(w: MeshWriter, x: number, y: number, z: number, color:
   w.stream('detail').surface(Mat.metal, 0xf2f2ee).cylinder(x, y, z, y + 2.6, 0.09, 0.05, 5, 'none');
   w.surface(Mat.neon, color, { glow: 0.34 });
   w.cylinder(x, y + 2.58, z, y + 2.74, 0.1, 0.2, 7, 'none').cylinder(x, y + 2.74, z, y + 2.92, 0.2, 0.12, 7, 'top');
-  w.emit(x, y + 2.75, z, color, 5);
+  bulb(w, x, y + 2.75, z, color, 260, { w: 0.4, shadow: 0.9 });
 }
 
 /** Neon lettering on a white scaffold, facing local +z, bottom centre at (x, y, z). The back shows its ribs and a tube round the edge. */

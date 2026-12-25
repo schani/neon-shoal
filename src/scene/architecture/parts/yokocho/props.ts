@@ -1,4 +1,5 @@
 import { Mat, type MeshWriter } from '../../../../engine';
+import { bulb, TUNGSTEN } from '../common';
 
 /** Squat stone lantern with a glowing firebox. */
 export function stoneLantern(w: MeshWriter): void {
@@ -12,6 +13,6 @@ export function stoneLantern(w: MeshWriter): void {
     w.box(x - 0.05, 1.3, z - 0.05, x + 0.05, 1.74, z + 0.05, 'tb');
   }
   w.cylinder(0, 1.72, 0, 2.02, 0.52, 0.12, 6, 'both').cylinder(0, 2.02, 0, 2.24, 0.1, 0.03, 5, 'none');
-  w.emit(0, 1.5, 0, 0xffa850, 6);
+  bulb(w, 0, 1.5, 0, TUNGSTEN, 130, { w: 0.4, shadow: 0.5 });
   w.anchor('lamp', 0, 1.5, 0, 1, 0xffa850);
 }

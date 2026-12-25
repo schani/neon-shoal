@@ -45,7 +45,7 @@ const moonDisc = (noise: StorageTexture, dir: N): N => {
   const m: N = SKY.moonPos;
   const side: N = m.cross(vec3(0, 1, 0)).normalize();
   const up: N = side.cross(m);
-  const R = 0.05;
+  const R = 0.021;
   const p: N = vec2(dir.dot(side), dir.dot(up)).div(R).toVar();
   const r: N = p.length().toVar();
   const front: N = smoothstep(0, 0.2, dir.dot(m));
@@ -107,9 +107,9 @@ const skyline = (noise: StorageTexture, dir: N, row: Row, salt: number, sky: N):
   const win: N = vec2(at, y).div(pitch).toVar();
   const w: N = hash21(win.floor().add(vec2(id.mul(13).mod(911), salt))).toVar();
   const spot: N = smoothstep(0.62, 0.12, win.fract().sub(0.5).mul(vec2(1, 0.9)).length());
-  const busy: N = hash21(vec2(id, win.y.div(5).floor().add(salt))).mul(0.34).add(0.05).mul(s.mul(0.8).add(0.5)).toVar();
+  const busy: N = hash21(vec2(id, win.y.div(5).floor().add(salt))).mul(0.5).add(0.09).mul(s.mul(0.8).add(0.5)).toVar();
   const grain: N = smoothstep(9, 3.5, px).toVar();
-  const lit: N = mix(busy.mul(0.24), spot.mul(w.lessThan(busy).select(w.mul(61).fract().pow(3).mul(1.7).add(0.3), float(0))), grain).toVar();
+  const lit: N = mix(busy.mul(0.16), spot.mul(w.lessThan(busy).select(w.mul(61).fract().pow(5).mul(2.1).add(0.13), float(0))), grain).toVar();
   const tone: N = hash21(vec2(w.mul(977).floor(), 5)).toVar();
   const lamp: N = tone.lessThan(0.66).select(vec3(1, 0.56, 0.24), tone.lessThan(0.93).select(vec3(0.72, 0.9, 1), vec3(1, 0.22, 0.2)));
   // Streets and quays at the foot of it all: a bright, dirty orange seam.
@@ -118,7 +118,7 @@ const skyline = (noise: StorageTexture, dir: N, row: Row, salt: number, sky: N):
   const crown: N = height.mul(r.greaterThan(0.72).select(float(1.22), float(1)));
   const beacon: N = vec3(1, 0.09, 0.04).mul(smoothstep(px.mul(1.4).add(1.5), 0, vec2(at, y.sub(crown)).length())).mul(blink).mul(height.greaterThan(90).select(float(1.4), float(0)));
 
-  const air: N = exp(float(-far / 3400).mul(SKY.haze.mul(1.5).add(0.55)).sub(exp(y.max(0).div(-70)).mul(0.35))).toVar();
+  const air: N = exp(float(-far / 3400).mul(SKY.haze.mul(1.5).add(G.rain.mul(0.7)).add(0.55)).sub(exp(y.max(0).div(-70)).mul(0.35))).toVar();
   const glowing: N = lamp.mul(lit).mul(mask).add(vec3(1, 0.5, 0.2).mul(quay).mul(cover)).mul(G.night.mul(1.05).sub(0.12).max(0)).add(beacon.mul(G.night.mul(0.85).add(0.15)));
   const body: N = mix(sky, sky.mul(0.12).add(G.skyZenith.mul(0.1)), air);
   return vec4(body.mul(cover).add(glowing.mul(air.mul(1.1).add(0.12)).mul(1.5)), cover);
@@ -186,18 +186,27 @@ export class Backdrop {
         const clear: N = cloud.a.oneMinus().toVar();
         const air: N = smoothstep(0, 0.22, dir.y).mul(SKY.haze.mul(-0.6).add(1));
         const beyond: N = megastructure(dir, pixel).mul(air).mul(clear).toVar();
-        beyond.addAssign(stars(noise, dir, pixel).mul(SKY.stars).mul(air).mul(clear.pow(4)).mul(smoothstep(0.3, 0.02, G.rain)));
+        const starry: N = SKY.stars.mul(air).mul(clear.pow(4)).mul(smoothstep(0.3, 0.02, G.rain)).toVar();
+        If(starry.greaterThan(0.004), () => {
+          beyond.addAssign(stars(noise, dir, pixel).mul(starry));
+        });
         const sunCos: N = dir.dot(SKY.sunPos).toVar();
         const sunArc: N = sunCos.clamp(-1, 1).oneMinus().mul(2).sqrt().toVar();
+        // Shafts through the gaps: how open the deck is on the way from here to the sun.
+        If(SKY.glow.r.greaterThan(0.03).and(sunArc.lessThan(1.3)).and(SKY.sunPos.y.greaterThan(-0.04)), () => {
+          let open: N = float(0);
+          for (let i = 1; i <= 6; i++) open = open.add(clouds.sample((mix as N)(dir, SKY.sunPos, float(i / 7)).normalize(), 2).a.min(1).oneMinus());
+          const shaft: N = open.div(6).pow(2).mul(exp(sunArc.mul(-2.4))).mul(smoothstep(1.3, 0.8, sunArc));
+          color.addAssign(SKY.glow.mul(shaft).mul(SKY.haze.mul(0.6).add(0.5)).mul(cloud.a.mul(-0.4).add(1)).mul(SKY.gloom.oneMinus()));
+        });
         const veil: N = clear.pow(3).mul(0.98).add(0.004);
         beyond.addAssign(SKY.sunDisc.mul(smoothstep(0.0125, 0.011, sunArc)).mul(veil).mul(SKY.haze.mul(-0.7).add(1)).mul(smoothstep(-0.012, 0.02, dir.y)));
-        beyond.addAssign(moonDisc(noise, dir).mul(clear.mul(0.9).add(0.1)).mul(SKY.haze.mul(-0.6).add(1)).mul(smoothstep(-0.02, 0.08, dir.y)));
-        const flash: N = exp(dir.sub(SKY.strike.normalize()).length().mul(-2.2)).mul(G.flash).mul(3.2);
-        color.assign(base.mul(clear).add(beyond).add(cloud.rgb).add(vec3(0.62, 0.72, 1).mul(flash).mul(cloud.a.mul(0.9).add(0.1))));
+        beyond.addAssign(moonDisc(noise, dir).mul(clear.mul(clear).mul(0.97).add(0.03)).mul(SKY.haze.mul(-0.6).add(1)).mul(smoothstep(-0.02, 0.08, dir.y)));
+        color.addAssign(base.mul(clear).sub(base).add(beyond).add(cloud.rgb).add(vec3(0.62, 0.72, 1).mul(clouds.flash(dir).mul(cloud.a).add(exp(dir.sub(SKY.strike.normalize()).length().mul(-3.2)).mul(G.flash).mul(0.22)))));
         color.addAssign(cityGlow(noise, dir, 0));
         color.addAssign(adverts(noise, dir).mul(smoothstep(-0.05, 0, dir.y)));
         If(dir.y.lessThan(0.3), () => {
-          const mist: N = base.add(cityGlow(noise, dir, 0)).toVar();
+          const mist: N = color.toVar();
           [...ROWS].reverse().forEach((row, i) => {
             const s: N = skyline(noise, dir, row, i * 211, mist).toVar();
             color.assign(color.mul(s.a.oneMinus()).add(s.rgb));

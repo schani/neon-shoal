@@ -1,192 +1,138 @@
 import { wgsl } from 'three/tsl';
 import { Mat } from '../../geometry/meshWriter';
-import { BARK_LAYER, GRAIN_LAYER, LAYERS, MACRO_LAYER } from './patterns';
+import { layerOf, LOOKS_WGSL, LOW_LAYER } from '../library';
 import { commonWgsl } from './common';
+import { waterWgsl } from './water';
 
-interface Look {
-  /** Strength of the baked normal. */
-  bump?: number;
-  metal?: number;
-  /** How much water it soaks up and darkens with. */
-  porous?: number;
-  /** Colour under the finish, linear, revealed by wear. */
-  under?: readonly [number, number, number];
-  /** A bright metal rim around chips. */
-  rim?: number;
-  soft?: number;
-  /** Relief is ray-marched close up. */
-  deep?: number;
-}
+/** Parameters and arguments that hand the scans to a shader function. */
+export const SCANS = 'hiC: texture_2d_array<f32>, samp: sampler, hiN: texture_2d_array<f32>, hiM: texture_2d_array<f32>, loC: texture_2d_array<f32>, loN: texture_2d_array<f32>, loM: texture_2d_array<f32>, noise: texture_2d<f32>';
+export const SCAN_ARGS = 'hiC, samp, hiN, hiM, loC, loN, loM, noise';
 
-const RUST = [0.15, 0.052, 0.022] as const;
-const LOOKS: Record<number, Look> = {
-  [Mat.concrete]: { porous: 0.9, under: [0.12, 0.11, 0.1] },
-  [Mat.panel]: { porous: 0.4, under: [0.16, 0.14, 0.12] },
-  [Mat.tile]: { porous: 0.15, under: [0.1, 0.09, 0.08] },
-  [Mat.stucco]: { porous: 0.9, under: [0.2, 0.13, 0.09] },
-  [Mat.metal]: { metal: 0.65, under: RUST, rim: 1 },
-  [Mat.corrugated]: { metal: 0.3, under: RUST, rim: 0.6 },
-  [Mat.rust]: { metal: 0.15, porous: 0.7, under: [0.24, 0.085, 0.03] },
-  [Mat.darkMetal]: { metal: 0.45, under: [0.2, 0.19, 0.18], rim: 0.5 },
-  [Mat.wood]: { porous: 0.75, under: [0.19, 0.17, 0.15] },
-  [Mat.roofTile]: { porous: 0.35, under: [0.16, 0.1, 0.07], deep: 0.07 },
-  [Mat.asphalt]: { porous: 0.7, under: [0.05, 0.05, 0.052] },
-  [Mat.paving]: { porous: 0.6, under: [0.07, 0.065, 0.06], deep: 0.03 },
-  [Mat.grate]: { metal: 0.6, under: RUST, rim: 0.5, deep: 0.05 },
-  [Mat.plastic]: { under: [0.5, 0.48, 0.44] },
-  [Mat.fabric]: { porous: 0.8, under: [0.3, 0.28, 0.25], soft: 0.45 },
-  [Mat.soil]: { porous: 1, under: [0.05, 0.035, 0.022] },
-  [Mat.hazard]: { metal: 0.1, under: RUST, rim: 0.8 },
-  [Mat.rock]: { porous: 0.7, under: [0.09, 0.085, 0.08] },
-  [Mat.bark]: { porous: 0.8, under: [0.09, 0.065, 0.045] },
-};
-/** Closest baked pattern of each scanned id. */
-const ALIKE: Record<number, number> = {
-  [Mat.timber]: Mat.wood, [Mat.castConcrete]: Mat.panel, [Mat.stainedConcrete]: Mat.concrete, [Mat.mossConcrete]: Mat.concrete, [Mat.plaster]: Mat.stucco, [Mat.peelingPlaster]: Mat.stucco,
-  [Mat.brick]: Mat.paving, [Mat.paintedBrick]: Mat.paving, [Mat.mosaic]: Mat.tile, [Mat.whiteTile]: Mat.tile, [Mat.grimyTile]: Mat.tile, [Mat.rustCorrugated]: Mat.corrugated, [Mat.boxProfile]: Mat.corrugated,
-  [Mat.container]: Mat.corrugated, [Mat.shutter]: Mat.corrugated, [Mat.chippedPaint]: Mat.metal, [Mat.galvanised]: Mat.metal, [Mat.diamondPlate]: Mat.darkMetal, [Mat.planks]: Mat.wood, [Mat.paintedWood]: Mat.wood,
-  [Mat.timberWall]: Mat.wood, [Mat.plywood]: Mat.wood, [Mat.clayTile]: Mat.roofTile, [Mat.bitumen]: Mat.asphalt, [Mat.crackedAsphalt]: Mat.asphalt, [Mat.stonePaving]: Mat.paving, [Mat.cobble]: Mat.paving,
-  [Mat.terrazzo]: Mat.concrete, [Mat.polishedStone]: Mat.plastic, [Mat.marble]: Mat.plastic, [Mat.moss]: Mat.soil, [Mat.tarp]: Mat.fabric, [Mat.leather]: Mat.plastic, [Mat.rubber]: Mat.plastic, [Mat.gravel]: Mat.soil,
-  [Mat.steel]: Mat.metal, [Mat.chrome]: Mat.metal, [Mat.concreteFloor]: Mat.concrete, [Mat.ceiling]: Mat.panel,
-};
-for (const [id, like] of Object.entries(ALIKE)) LOOKS[Number(id)] = LOOKS[like]!;
-const layerOf = (id: number): number => {
-  const mat = ALIKE[id] ?? id;
-  return mat === Mat.hazard ? 16 : mat === Mat.rock ? 17 : mat === Mat.bark ? BARK_LAYER : mat;
-};
-const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v));
-const cases = Object.entries(LOOKS)
-  .map(([id, l]) => {
-    const layer = layerOf(Number(id));
-    const under = l.under ?? [0.1, 0.1, 0.1];
-    return `case ${id}: { return Look(${layer}, ${f(LAYERS[layer]!.size)}, ${f(l.bump ?? 1)}, ${f(l.metal ?? 0)}, ${f(l.porous ?? 0)}, vec3f(${under.map(f).join(', ')}), ${f(l.rim ?? 0)}, ${f(l.soft ?? 0)}, ${f(l.deep ?? 0)}); }`;
-  })
-  .join('\n    ');
-
-/** Every opaque, texture-mapped surface: layered wear, grime, wetness, puddles and rain. */
+/** Every opaque, texture-mapped surface: scans without visible repeats, paint, weathering, water. */
 export const texturedWgsl = wgsl(
   /* wgsl */ `
-struct Look { layer: i32, size: f32, bump: f32, metal: f32, porous: f32, under: vec3f, rim: f32, soft: f32, deep: f32 }
-fn lookOf(id: i32) -> Look {
-  switch (id) {
-    ${cases}
-    default: { return Look(0, 3.4, 1.0, 0.0, 0.5, vec3f(0.1), 0.0, 0.0, 0.0); }
-  }
+${LOOKS_WGSL}
+
+struct Tap { c: vec3f, n: vec2f, /** roughness, occlusion, paint or metal, height */ m: vec4f }
+fn tapMask(layer: i32, q: vec2f, gx: vec2f, gy: vec2f, hiM: texture_2d_array<f32>, loM: texture_2d_array<f32>, samp: sampler) -> vec4f {
+  if (layer < ${LOW_LAYER}) { return textureSampleGrad(hiM, samp, q, layer, gx, gy); }
+  return textureSampleGrad(loM, samp, q, layer - ${LOW_LAYER}, gx, gy);
+}
+fn tap(layer: i32, q: vec2f, gx: vec2f, gy: vec2f, ${SCANS}) -> Tap {
+  if (layer < ${LOW_LAYER}) { return Tap(textureSampleGrad(hiC, samp, q, layer, gx, gy).rgb, textureSampleGrad(hiN, samp, q, layer, gx, gy).xy * 2.0 - 1.0, textureSampleGrad(hiM, samp, q, layer, gx, gy)); }
+  let l = layer - ${LOW_LAYER}; return Tap(textureSampleGrad(loC, samp, q, l, gx, gy).rgb, textureSampleGrad(loN, samp, q, l, gx, gy).xy * 2.0 - 1.0, textureSampleGrad(loM, samp, q, l, gx, gy));
 }
 
-/** Rings of falling drops: slope of the water surface. */
-fn rainRings(p: vec2f, time: f32, rain: f32) -> vec2f {
-  var s = vec2f(0);
-  for (var k = 0; k < 3; k++) {
-    let fk = f32(k); let q = p * (2.1 + fk * 0.9) + fk * 17.3; let i = floor(q); let h = cHash2(i + fk * 7.0);
-    let clock = time * (1.1 + h.x * 0.5) + h.y; let age = fract(clock); let on = step(cHash(i + floor(clock) * 1.7), rain * 0.85 + 0.05);
-    let c = 0.5 + (cHash2(i + floor(clock) * 3.1) - 0.5) * 0.5; let v = fract(q) - c; let d = length(v); let x = (d - age * 0.42) * 46.0;
-    s += on * v / max(d, 1e-3) * cos(x) * exp(-x * x * 0.03) * (1.0 - age) * (1.0 - age) * smoothstep(0.5, 0.38, d);
-  }
-  return s;
-}
+/** Old paint: chalky, a little lighter and greyer where sun and rain got at it. */
+fn faded(tint: vec3f, age: f32) -> vec3f { let l = cLum(tint); return mix(tint, vec3f(l * 0.85 + 0.035), clamp(age, 0.0, 1.0) * 0.45); }
 
-/** Colours of an oil film from its thickness and the viewing angle. */
-fn oilFilm(t: f32, nv: f32) -> vec3f { return 0.5 + 0.5 * cos(6.2831853 * (t * 2.6 * mix(0.55, 1.0, nv) + vec3f(0.0, 0.33, 0.67))); }
+fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
+  let k = lookOf(f.id); let up = f.N.y; let lying = abs(up) > 0.7; let nv = max(dot(f.N, f.V), 0.0);
+  // Metres along the wall and up, or across the ground. Curved walls unroll along their own uv.
+  let H = normalize(select(vec3f(f.N.z, 0.0, -f.N.x), vec3f(1, 0, 0), lying) + vec3f(1e-5, 0, 0)); let U = select(vec3f(0, 1, 0), vec3f(0, 0, 1), lying);
+  var w = vec2f(dot(f.P, H), dot(f.P, U)); var wx = vec2f(dot(f.px, H), dot(f.px, U)); var wy = vec2f(dot(f.py, H), dot(f.py, U));
+  if (f.curved > 0.5 && !lying) { w.x = f.uv.x + f.part * 61.0; wx.x = f.dx.x; wy.x = f.dy.x; }
+  // Large-scale variation: clouds, runs, flakes, grit.
+  let big = textureSampleGrad(noise, samp, w / 17.0 + 0.37, wx / 17.0, wy / 17.0); let mid = textureSampleGrad(noise, samp, w.yx / 4.3, wx.yx / 4.3, wy.yx / 4.3);
 
-fn textured(f: Frag, e: Env, surf: texture_2d_array<f32>, surfS: sampler, tone: texture_2d_array<f32>, toneS: sampler) -> Surf {
-  let k = lookOf(f.id);
-  let flat_ = abs(f.N.y) > 0.7;
-  var shift = vec2f(0);
-  if (!flat_ && f.id != ${Mat.concrete} && f.id != ${Mat.panel}) { shift = floor(cHash2(vec2f(f.part, 3.0)) * 8.0) / 8.0; }
-  if (f.id == ${Mat.wood}) { shift.y = 0.0; }
-  var q = f.uv / k.size + shift; let gx = f.dx / k.size; let gy = f.dy / k.size;
+  let texels = select(1024.0, 2048.0, k.layer < ${LOW_LAYER}); let sharp = 0.75;
+  var q = f.uv / k.size; let gx = f.dx / k.size * sharp; let gy = f.dy / k.size * sharp;
+  // Shifted copies of the scan side by side hide its repeat. Patterned scans shift by whole cells.
+  let slow = textureSampleLevel(noise, samp, w / (max(k.size.x, k.size.y) * 7.3) + 0.11, 4.0).r * 9.0; let pick = floor(slow); let seam = slow - pick;
+  var s0 = cHash2(vec2f(pick, 3.7)); var s1 = cHash2(vec2f(pick + 1.0, 3.7));
+  s0 = select(select(floor(s0 * k.grid) / max(k.grid, vec2f(1)), vec2f(0), k.grid == vec2f(0)), s0, k.grid < vec2f(0)); s1 = select(select(floor(s1 * k.grid) / max(k.grid, vec2f(1)), vec2f(0), k.grid == vec2f(0)), s1, k.grid < vec2f(0));
 
-  // Parallax occlusion on deep surfaces near the camera.
-  let nv = max(dot(f.N, f.V), 0.0);
-  if (k.deep > 0.0 && f.dist < 16.0 && nv > 0.05) {
-    let fade = smoothstep(16.0, 8.0, f.dist); let dir = -vec2f(dot(f.V, f.T), dot(f.V, f.B)) / max(nv, 0.25) * k.deep * fade / k.size;
-    let steps = 10.0; var prev = 1.0; var h = 0.0; var t = 0.0; var q0 = q;
-    for (var i = 0.0; i < steps; i += 1.0) {
-      t = i / steps; h = textureSampleGrad(surf, surfS, q + dir * t, k.layer, gx, gy).a;
-      if (h >= 1.0 - t) { break; }
-      prev = 1.0 - t - h;
+  // Parallax on deep surfaces near the camera.
+  if (k.deep > 0.0 && f.dist < 22.0 && nv > 0.04) {
+    let fade = smoothstep(22.0, 11.0, f.dist); let dir = -vec2f(dot(f.V, f.T), dot(f.V, f.B)) / max(nv, 0.22) * k.relief * fade / k.size; let from_ = select(s0, s1, seam > 0.5);
+    let steps = mix(16.0, 7.0, max(nv, smoothstep(4.0, 16.0, f.dist))); var before = 0.0; var t = 0.0; var prev = 0.0;
+    for (var i = 1.0; i <= steps; i += 1.0) {
+      t = i / steps; let gap = 1.0 - t - tapMask(k.layer, q + from_ + dir * t, gx, gy, hiM, loM, samp).a;
+      if (gap <= 0.0) { t = prev + (t - prev) * before / max(before - gap, 1e-4); break; }
+      before = gap; prev = t;
     }
-    let over = h - (1.0 - t); q0 = q + dir * (t - over / max(over + prev, 1e-3) / steps); q = q0;
+    q += dir * t;
   }
-  let a = textureSampleGrad(surf, surfS, q, k.layer, gx, gy);
-  let b = textureSampleGrad(tone, toneS, q, k.layer, gx, gy);
+  var a: Tap;
+  if (seam < 0.62) { a = tap(k.layer, q + s0, gx, gy, ${SCAN_ARGS}); }
+  if (seam > 0.38) {
+    let b = tap(k.layer, q + s1, gx, gy, ${SCAN_ARGS});
+    if (seam >= 0.62) { a = b; } else { let t = clamp((seam - 0.5) * 8.0 + (b.m.a - a.m.a) * 1.6 + 0.5, 0.0, 1.0); a.c = mix(a.c, b.c, t); a.n = mix(a.n, b.n, t); a.m = mix(a.m, b.m, t); }
+  }
+  let height = a.m.a; var n = a.n; var rough = a.m.r * k.rough.x + k.rough.y; var ao = mix(1.0, a.m.g, 0.85) * f.ao; let paint = a.m.b * k.painted; var metal = select(0.0, a.m.b, k.metal > 0.5);
 
-  // Metres along the wall and up, or across the ground.
-  let H = normalize(select(vec3f(f.N.z, 0.0, -f.N.x), vec3f(1, 0, 0), flat_) + vec3f(1e-5, 0, 0));
-  let U = select(vec3f(0, 1, 0), vec3f(0, 0, 1), flat_);
-  let w = vec2f(dot(f.P, H), dot(f.P, U)); let wx = vec2f(dot(f.px, H), dot(f.px, U)); let wy = vec2f(dot(f.py, H), dot(f.py, U));
-  let m = textureSampleGrad(tone, toneS, w / 13.0, ${MACRO_LAYER}, wx / 13.0, wy / 13.0);
+  // Colour. Paint takes the tint and ages; bare matter keeps the scan's colour and is only washed towards it.
+  let age = 0.25 + 0.75 * f.wear; let patchy = big.r * 0.6 + mid.r * 0.4;
+  var tint = f.tint;
+  if (f.id == ${Mat.hazard}) { tint = select(vec3f(0.02), f.tint, fract((w.x + w.y) * 2.2) > 0.5); }
+  let coat = faded(tint, age * (0.35 + patchy)) * a.c.g * 2.0;
+  let plain = step(2.985, dot(f.tint, vec3f(1))); let grey = mix(vec3f(cLum(f.tint)), f.tint, 0.72); let shift = exp(log(clamp((grey + 0.004) / (k.mean + 0.004), vec3f(0.12), vec3f(6.0))) * k.wash * (1.0 - plain));
+  var alb = mix(a.c * shift, coat, paint); let dust = cLum(alb);
+  alb *= 0.82 + 0.36 * patchy; rough += (mid.a - 0.5) * 0.1;
 
-  var n = (a.xy * 2.0 - 1.0) * k.bump;
-  var rough = a.z; var metal = k.metal; let height = a.w;
-  var alb = f.tint * (b.r * 2.0) * (0.8 + 0.4 * m.r);
-  let lum = cLum(alb); let hue = (b.g - 0.5) * 2.0;
-  alb = mix(alb, lum * vec3f(1.75, 0.82, 0.38), clamp(hue, 0.0, 1.0) * 0.85);
-  alb = mix(alb, lum * vec3f(0.62, 1.2, 0.42), clamp(-hue, 0.0, 1.0) * 0.8);
-  var ao = b.b * f.ao;
-
-  // Finish worn through to what lies under it, with a bright rim where the paint just lifted.
-  let order = b.a + (m.b - 0.5) * 0.22; let edge = 0.98 - f.wear * 0.55;
-  let chip = smoothstep(edge, edge + select(0.045, 0.22, f.id == ${Mat.soil}), order); let rim = smoothstep(edge - 0.05, edge, order) * (1.0 - chip) * k.rim;
-  // Rust weeps into the paint around a chip.
-  let bleed = smoothstep(edge - 0.2, edge, order) * min(k.rim * 2.0, 1.0) * (1.0 - chip); alb = mix(alb, lum * vec3f(1.5, 0.78, 0.42), bleed * 0.55);
-  alb = mix(alb, k.under * (0.55 + b.r), chip); rough = mix(rough, 0.88, chip); metal = metal * (1.0 - chip);
-  alb = mix(alb, vec3f(0.42, 0.43, 0.45), rim * 0.7); metal = mix(metal, 0.9, rim); rough = mix(rough, 0.34, rim);
-
-  // Dirt washed down from each floor's ledge, splash-back at the foot, algae at the tide line.
-  var streak = 0.0;
-  if (!flat_) {
-    let ledge = fract((f.P.y - 1.6) / 3.4); let drips = textureSampleGrad(tone, toneS, w / vec2f(5.0, 17.0), ${MACRO_LAYER}, wx / vec2f(5.0, 17.0), wy / vec2f(5.0, 17.0)).g;
-    streak = drips * ledge * ledge * smoothstep(1.0, 0.94, ledge) * (0.25 + f.wear * 0.9);
-    let foot = smoothstep(1.3, 0.0, f.P.y - 1.6) * step(1.6, f.P.y) * f.wear * (0.4 + 0.6 * m.r);
-    alb *= 1.0 - 0.5 * streak - 0.35 * foot; rough = mix(rough, 0.9, max(streak, foot) * 0.4);
-    let tide = smoothstep(1.25, 0.1, f.P.y + (m.r - 0.5) * 0.9);
-    alb = mix(alb, lum * vec3f(0.24, 0.42, 0.26), tide * 0.75); rough = mix(rough, 0.32, tide * 0.8);
-  } else if (f.N.y > 0.0) {
-    let moss = smoothstep(0.62, 0.85, f.wear * 0.75 + m.r * 0.35 + (1.0 - b.b) * 0.3 - 0.1) * step(0.1, k.porous) * k.porous;
-    alb = mix(alb, vec3f(0.06, 0.095, 0.03) * (0.6 + b.r), moss * 0.6);
+  // Finish flaked off to steel and rust; rust weeps down from every chip.
+  var gone = 0.0;
+  if (k.rusts > 0.0) {
+    let order = mid.b * 0.62 + big.b * 0.25 + (1.0 - a.m.g) * 0.25 + abs(height - 0.5) * 0.12; let edge = 1.06 - f.wear * 0.46;
+    gone = smoothstep(edge, edge + 0.04, order) * paint; let lifted = smoothstep(edge - 0.035, edge, order) * (1.0 - gone) * paint; let halo = smoothstep(edge - 0.22, edge, order) * paint;
+    let runs = textureSampleGrad(noise, samp, vec2f(w.x / 2.7, w.y / 11.0), vec2f(wx.x / 2.7, wx.y / 11.0), vec2f(wy.x / 2.7, wy.y / 11.0)).g;
+    alb = mix(alb, alb * vec3f(0.95, 0.62, 0.38) + vec3f(0.02, 0.006, 0.0), clamp(halo * 0.7 + smoothstep(0.62, 0.95, runs) * f.wear * 0.75 * smoothstep(0.35, 0.8, big.b), 0.0, 0.9));
+    if (gone > 0.0) { let r = tap(${layerOf('rust')}, w / 1.3, wx / 1.3, wy / 1.3, ${SCAN_ARGS}); alb = mix(alb, r.c * vec3f(0.8, 0.7, 0.62), gone); rough = mix(rough, 0.86, gone); n += r.n * gone; }
+    alb = mix(alb, vec3f(0.3, 0.29, 0.28), lifted * 0.35);
   }
 
   // Close-up grain.
-  let near = smoothstep(9.0, 2.5, f.dist);
-  if (near > 0.0) {
-    let g = textureSampleGrad(surf, surfS, f.uv / 0.3, ${GRAIN_LAYER}, f.dx / 0.3, f.dy / 0.3);
-    let s = near * (0.35 + 0.65 * k.porous); n += (g.xy * 2.0 - 1.0) * s * 0.55; alb *= 1.0 + (g.w - 0.5) * 0.35 * s;
+  let near = smoothstep(5.0, 1.2, f.dist);
+  if (near > 0.0 && k.metal < 0.5) { let g = textureSampleGrad(hiN, samp, f.uv / 0.37, ${layerOf('asphalt')}, f.dx / 0.37, f.dy / 0.37).xy * 2.0 - 1.0; n += g * near * mix(0.12, 0.4, k.porous); }
+
+  // Dirt: washed down from ledges, splashed up from the ground, settled in every recess.
+  let grime = vec3f(0.036, 0.031, 0.026); let recess = clamp((1.0 - a.m.g) * 1.2 + (0.35 - height) * 0.5, 0.0, 1.0); var streak = 0.0;
+  alb = mix(alb, grime + dust * 0.25, recess * (0.25 + 0.5 * f.wear) * (1.0 - metal * 0.6));
+  if (!lying) {
+    let ledge = fract((f.P.y - 1.6) / 3.4); let long = vec2f(4.1, 15.0); let runs = textureSampleGrad(noise, samp, w / long, wx / long, wy / long).g;
+    let under = pow(ledge, 2.2) * smoothstep(1.0, 0.95, ledge); streak = smoothstep(0.35, 0.95, runs * 0.75 + under * 0.45 + (big.r - 0.5) * 0.3) * (0.15 + 0.85 * under) * (0.2 + f.wear);
+    let foot = smoothstep(1.5, 0.0, f.P.y - 1.6 + (mid.b - 0.5) * 0.9) * step(1.55, f.P.y) * (0.25 + 0.6 * f.wear); let dirt = clamp(streak * 0.75 + foot * 0.6, 0.0, 0.88);
+    alb = mix(alb, alb * vec3f(0.34, 0.31, 0.27) + grime * 0.25, dirt); rough = mix(rough, 0.82, dirt * 0.5);
+    // Weed and slime at the tide line.
+    let tide = smoothstep(1.5, 0.2, f.P.y + (mid.r - 0.5) * 1.3); alb = mix(alb, vec3f(0.018, 0.026, 0.012) * (0.5 + big.a), tide * 0.85); rough = mix(rough, 0.3, tide * 0.7);
+  } else if (up > 0.0) {
+    let moss = smoothstep(0.74, 0.96, mid.b * 0.5 + big.r * 0.3 + recess * 0.5 + f.wear * 0.25 - 0.1) * k.porous * step(0.3, f.wear);
+    alb = mix(alb, vec3f(0.028, 0.036, 0.014) * (0.5 + mid.a), moss * 0.7); alb *= 1.0 - 0.3 * smoothstep(0.55, 0.9, big.b);
   }
 
-  // Water: soaked pores, a thin film, puddles in the lows, rivulets on smooth walls.
-  let up = f.N.y; var f0 = mix(vec3f(0.04), alb, metal);
-  let open_ = select(0.45 + 0.4 * streak, 1.0, up > 0.7) * smoothstep(-0.5, 0.1, up); let wet = e.wet * open_;
-  alb *= mix(vec3f(1), mix(vec3f(0.46), vec3f(1), alb * 0.35), wet * k.porous);
-  rough = mix(rough, min(rough, mix(0.2, 0.42, k.porous)), wet * 0.85);
-  if (up > 0.8 && k.soft == 0.0) {
-    let level = mix(-0.34, 0.5, e.wet) + (m.r - 0.5) * 0.85; let flood = smoothstep(0.0, 0.09, level - height * 0.72) * smoothstep(0.8, 0.97, up) * step(0.02, e.wet);
-    var slope = n * (1.0 - flood);
-    if (flood > 0.0 && f.dist < 50.0) {
-      let calm = smoothstep(50.0, 18.0, f.dist); let g = f.P.xz;
-      slope = slope + (rainRings(g, e.time, e.rain) * 0.2 * step(0.02, e.rain) + 0.006 * vec2f(sin(g.x * 9.0 + e.time * 1.9 + g.y * 4.0), cos(g.y * 8.0 - e.time * 1.6 + g.x * 5.0)) * (0.3 + e.rain)) * flood * calm;
-      if (f.id == ${Mat.asphalt} || f.id == ${Mat.paving}) {
-        let oil = smoothstep(0.66, 0.8, m.b + (m.a - 0.5) * 0.2) * flood;
-        f0 = mix(f0, oilFilm(m.r + m.a * 0.35 + height * 0.1, nv) * 0.22, oil * 0.75);
-      }
-    }
-    n = slope; alb *= 1.0 - 0.45 * flood * k.porous; rough = mix(rough, 0.035, flood); metal *= 1.0 - flood; f0 = mix(f0, max(f0 * 0.5, vec3f(0.025)), flood * 0.5); ao = mix(ao, f.ao, flood);
-  } else if (k.porous < 0.2 && abs(up) < 0.5 && e.wet > 0.05 && f.dist < 28.0) {
-    let r = w / vec2f(2.4, 9.0) + vec2f(0.0, e.time * 0.11 * smoothstep(0.0, 0.2, e.rain)); let d1 = textureSampleGrad(tone, toneS, r, ${MACRO_LAYER}, wx / vec2f(2.4, 9.0), wy / vec2f(2.4, 9.0)).g;
-    let d2 = textureSampleGrad(tone, toneS, r + vec2f(0.003, 0.0), ${MACRO_LAYER}, wx / vec2f(2.4, 9.0), wy / vec2f(2.4, 9.0)).g; let run = smoothstep(0.35, 0.8, d1) * e.wet * smoothstep(28.0, 10.0, f.dist);
-    n.x += (d1 - d2) * 1.6 * run; rough = mix(rough, 0.09, run * 0.9);
+  // What the pixel can no longer resolve of the relief turns into roughness; water levels it.
+  let lod = log2(max(max(length(gx), length(gy)) * texels, 1.0)); let lost = k.spread * lod * lod / (lod * lod + k.blend * k.blend);
+
+  // Water: soaked pores, a film over the grain, puddles in the lows, rivulets on tight walls.
+  let sky = select(clamp(0.5 + 0.35 * streak + 0.3 * e.rain, 0.0, 1.0), 1.0, up > 0.6) * smoothstep(-0.5, 0.1, up) * mix(select(0.0, 0.4, up > 0.75), 1.0, f.open); let wet = e.wet * sky; let soak = wet * k.porous; var f0 = mix(vec3f(0.04), alb, metal);
+  alb *= mix(vec3f(1), pow(clamp(alb, vec3f(0.0), vec3f(1.0)), vec3f(0.35)) * 0.86, soak);
+  var film = select(wet * mix(0.72, 0.62, k.porous), 1.0 - exp(-wet * 4.0), up > 0.75); var level_ = 0.0;
+  if (up > 0.75 && k.soft == 0.0) {
+    let basin = textureSampleGrad(noise, samp, f.P.xz / 9.7 + 0.21, f.px.xz / 9.7, f.py.xz / 9.7); let sag = (basin.r - 0.5) * 1.15 + (big.r - 0.5) * 0.8 + (basin.a - 0.5) * 0.12;
+    level_ = smoothstep(0.0, 0.16, mix(-0.75, 0.42, wet) + sag - (height - 0.5) * 0.45) * smoothstep(0.75, 0.95, up) * step(0.02, wet);
   }
+  // Even without a puddle, water stands between the grains and only their tips break it.
+  let tips = smoothstep(0.35, 0.8, height); rough = mix(rough, mix(0.13, 0.2 + 0.12 * tips, k.porous) + (mid.a - 0.5) * 0.08, film); n *= 1.0 - film * 0.5; let keep = (1.0 - film * 0.75) * (1.0 - film * 0.75);
+  if (level_ > 0.0) {
+    var ripple = puddleSlope(f.P.xz, f.dist, e.time, e.rain);
+    ripple = vec2f(dot(vec3f(ripple.x, 0.0, ripple.y), f.T), dot(vec3f(ripple.x, 0.0, ripple.y), f.B));
+    n = mix(n, ripple, level_); alb *= 1.0 - 0.5 * level_ * k.porous; rough = mix(rough, 0.025, level_); metal *= 1.0 - level_; ao = mix(ao, f.ao, level_);
+    if (f.id == ${Mat.asphalt} || f.id == ${Mat.crackedAsphalt}) { let oil = smoothstep(0.7, 0.85, big.b + (mid.a - 0.5) * 0.2) * level_; f0 = mix(f0, oilFilm(big.r + mid.a * 0.35, nv) * 0.09, oil * 0.6); }
+  } else if (k.porous < 0.3 && abs(up) < 0.5 && wet > 0.05 && f.dist < 30.0) {
+    let long = vec2f(1.7, 7.0); let r = w / long + vec2f(0.0, e.time * 0.09 * smoothstep(0.0, 0.2, e.rain)); let d1 = textureSampleGrad(noise, samp, r, wx / long, wy / long).g; let d2 = textureSampleGrad(noise, samp, r + vec2f(0.002, 0.0), wx / long, wy / long).g;
+    let run = smoothstep(0.55, 0.9, d1) * wet * smoothstep(30.0, 12.0, f.dist); n.x += (d1 - d2) * 1.2 * run; rough = mix(rough, 0.07, run * 0.9);
+  }
+  f0 = mix(f0, vec3f(0.022), max(film * 0.6, level_) * (1.0 - metal));
 
   var o: Surf;
-  let nz = sqrt(max(0.05, 1.0 - dot(n, n)));
+  let nz = sqrt(max(0.05, 1.0 - dot(n, n))); let r2 = rough * rough;
   o.normal = normalize(f.T * n.x + f.B * n.y + f.N * nz);
-  o.albedo = clamp(alb, vec3f(0.0), vec3f(0.9)); o.metal = metal; o.rough = clamp(rough, 0.03, 1.0);
+  o.albedo = clamp(alb, vec3f(0.0), vec3f(0.85)); o.metal = metal; o.rough = clamp(sqrt(sqrt(r2 * r2 + lost * keep * (1.0 - level_))), 0.02, 1.0);
   o.ao = clamp(ao, 0.0, 1.0); o.f0 = mix(f0, o.albedo, metal); o.soft = k.soft; o.glow = vec3f(0);
   // Painted lamps, shades and lanterns: any plain surface may shine.
   if (f.glow > 0.0) { o.glow = cGlow(alb, f.glow * f.glow * 32.0) * mix(0.35, 1.0, e.night) * (0.6 + 0.4 * nv); }
   return o;
 }
 `,
-  [commonWgsl],
+  [commonWgsl, waterWgsl],
 );

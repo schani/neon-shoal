@@ -1,9 +1,10 @@
-import { AdditiveBlending, DoubleSide, Mesh, NodeMaterial, type PerspectiveCamera, PlaneGeometry, type Scene, Vector3 } from 'three/webgpu';
-import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, instanceIndex, max, mix, screenSize, smoothstep, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { AdditiveBlending, DoubleSide, Mesh, NodeMaterial, type PerspectiveCamera, PlaneGeometry, type Scene, type StorageTexture, Vector3 } from 'three/webgpu';
+import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, instanceIndex, max, mix, screenSize, smoothstep, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
-import { hash22, hash33 } from '../sky/noise';
+import { hash22, hash33, tile } from '../sky/noise';
+import { SKY } from '../sky/skyState';
 import type { Roofs } from './roofs';
 
 const F = Fn as N;
@@ -51,11 +52,12 @@ export class Rain {
   constructor(
     scene: Scene,
     private readonly gi: RadianceVolume,
+    private readonly noise: StorageTexture,
     private readonly roofs: Roofs,
   ) {
-    this.add(scene, this.streaks(false), 7000);
-    this.add(scene, this.streaks(true), 12000);
-    this.add(scene, this.splashes(), 3500);
+    this.add(scene, this.streaks(false), 13000);
+    this.add(scene, this.streaks(true), 20000);
+    this.add(scene, this.splashes(), 6000);
     this.add(scene, this.drips(), 2600);
   }
 
@@ -70,11 +72,18 @@ export class Rain {
     this.parts.push({ mesh, count, strength: m.userData.strength });
   }
 
-  /** Light a drop catches: whatever hangs in the air there, plus the moon or sun behind it. */
-  private light(p: N): N {
+  /** Light a drop catches: whatever hangs in the air there, plus the moon or sun behind it. `lamps`: street lamps and signs one by one. */
+  private light(p: N, lamps = true): N {
     const toEye: N = cameraPosition.sub(p).normalize();
     const back: N = toEye.dot(G.sunDir).negate().max(0).pow(6).mul(0.5).add(0.05);
-    return this.gi.inscatter(p).mul(1.15).add(G.skyHorizon.mul(0.22)).add(G.sunColor.mul(back).mul(0.3)).add(vec3(0.6, 0.7, 1).mul(G.flash).mul(0.6));
+    const glow: N = vec3(0).toVar();
+    if (lamps) {
+      const gap: N = cameraPosition.distance(p);
+      If(gap.lessThan(15), () => {
+        glow.assign(this.gi.lamps.air(p, toEye.negate(), float(0.4)).mul(smoothstep(15, 10, gap)).mul(5));
+      });
+    }
+    return this.gi.inscatter(p).mul(2.6).add(glow).add(G.skyHorizon.mul(0.4)).add(G.sunColor.mul(back).mul(0.3)).add(vec3(0.6, 0.7, 1).mul(G.flash).mul(0.6));
   }
 
   private streaks(far: boolean): NodeMaterial {
@@ -96,12 +105,14 @@ export class Rain {
       const p: N = r.mul(size).add(drift).sub(origin).mod(size).add(origin).toVar();
       const v: N = vec3(G.wind.x.mul(0.75), speed.mul(-15), G.wind.y.mul(0.75)).normalize();
       const dist: N = p.sub(cameraPosition).length().toVar();
-      const length: N = far ? dist.mul(this.pixel).mul(s.y.mul(14).add(12)) : s.y.mul(0.45).add(0.35);
-      const { clip, thin } = ribbon(p, p.sub(v.mul(length)), float(0.007), this.pixel, uv().y, uv().x.sub(0.5));
+      const length: N = far ? dist.mul(this.pixel).mul(s.y.mul(14).add(12)) : s.y.mul(0.5).add(0.5);
+      const { clip, thin } = ribbon(p, p.sub(v.mul(length)), float(0.0045), this.pixel, uv().y, uv().x.sub(0.5));
       const open: N = p.y.sub(length).greaterThan(this.roofs.at(p.xz).add(0.05));
       const fade: N = exp(dist.mul(G.fogDensity).mul(-1.4)).mul(smoothstep(0.6, 2, dist));
-      const seen: N = thin.mul(far ? 5.5 : 2.6).min(1).mul(s.z.mul(0.7).add(0.3));
-      tone.assign(this.light(p).mul(fade).mul(seen).mul(strength));
+      // Gusts drive the rain in sheets.
+      const sheet: N = smoothstep(0.34, 0.68, tile(this.noise, p.xz.sub(SKY.drift.mul(1.6)).div(far ? 310 : 74), 0).r).mul(1.3).add(0.4);
+      const seen: N = thin.mul(far ? 8 : 4).min(1).mul(s.z.mul(s.z).mul(0.8).add(0.2)).mul(sheet);
+      tone.assign(this.light(p, !far).mul(fade).mul(seen).mul(strength));
       return open.select(clip, HIDDEN);
     })();
     const along: N = uv().y;

@@ -44,6 +44,27 @@ export function band(w: MeshWriter, c: MitreCtx, y0: number, y1: number, z1: num
   if (c.wall.right === 'straight') w.quad([r(z1), y0, z1], [r(z0), y0, z0], [r(z0), y1, z0], [r(z1), y1, z1]);
 }
 
+/** Width of a chamfered arris on masonry. */
+const ARRIS = 0.025;
+
+/** Blunt the building's convex corners between two heights, in the current surface. Returns where the flat wall starts and ends. */
+export function arrises(w: MeshWriter, c: MitreCtx, y0: number, y1: number, b = ARRIS): readonly [number, number] {
+  // Only a sharp corner is sure to belong to walls that both leave room for it.
+  const left = c.wall.left === 'convex' && c.ml > 0.6;
+  const right = c.wall.right === 'convex' && c.mr > 0.6;
+  if (left) {
+    const a = 2 * Math.atan(1 / c.ml);
+    w.quad([b * Math.cos(a), y0, -b * Math.sin(a)], [b, y0, 0], [b, y1, 0], [b * Math.cos(a), y1, -b * Math.sin(a)]);
+  }
+  return [left ? b : 0, right ? c.w - b : c.w];
+}
+
+/** Room for something standing `reach` out of the wall between x0 and x1: clear of inner corners, back from outer ones. */
+export function clearSpan(c: MitreCtx, reach: number, margin = 0.25): readonly [number, number] {
+  const side = (kind: string, m: number) => (kind === 'concave' ? Math.max(margin, Math.max(0, -m) * reach + reach * 0.95 + 0.12) : margin);
+  return [side(c.wall.left, c.ml), c.w - side(c.wall.right, c.mr)];
+}
+
 /** Sloping strip along a wall from (y1, z0) down to (y0, z1), mitred: pent roofs and skirts. uv.y runs up the slope. */
 export function slope(w: MeshWriter, c: MitreCtx, y0: number, z1: number, y1: number, z0: number, thick = 0.1): void {
   const l = (z: number) => -c.ml * z;

@@ -1,5 +1,6 @@
 import { type LeafKind, leafSeed, Mat, type MeshWriter, signSlot } from '../../../../engine';
 import type { Swatch } from '../../../../model';
+import { bulb, downlight, face } from './lamps';
 import { block, boulder, raised } from './shapes';
 
 /*
@@ -19,7 +20,7 @@ export function vendingMachine(w: MeshWriter, x: number, y: number, z: number, c
     }
   w.surface(Mat.darkMetal, 0x15181a).rect(x - 0.36, y + 0.22, x + 0.2, y + 0.5, z + 0.73);
   w.surface(Mat.neon, 0xffffff, { glow: 0.3 }).rect(x + 0.3, y + 0.9, x + 0.4, y + 1.35, z + 0.73);
-  w.emit(x, y + 1.2, z + 1.1, 0xd8f0ff, 2.4);
+  face(w, x - 0.4, y + 0.72, x + 0.26, y + 1.72, z + 0.78, 0xe8f6ff, 0.24, 1, { shadow: 0.4 });
 }
 
 export function crate(w: MeshWriter, x: number, y: number, z: number, s: number, h: number, color: number, turn = 0): void {
@@ -115,7 +116,7 @@ export function parasolTable(w: MeshWriter, x: number, y: number, z: number, col
     stool(w, x + Math.cos(a) * 0.68, y, z + Math.sin(a) * 0.68, 0xb8543c);
   }
   w.stream('detail').surface(Mat.neon, 0xffc070, { glow: 0.4 }).cylinder(x + 0.12, y + 0.75, z + 0.08, y + 0.9, 0.05, 0.05, 5, 'top');
-  w.emit(x, y + 1.1, z, 0xffc070, 1.2);
+  bulb(w, x + 0.12, y + 0.95, z + 0.08, 0xffc070, 6);
   w.anchor('seat', x + 0.68, y + 0.5, z);
 }
 
@@ -154,7 +155,7 @@ export function streetLamp(w: MeshWriter, x: number, y: number, z: number, heigh
   w.box(x - 0.05, y + height - 0.06, z - 0.05, x + 0.05, y + height + 0.04, z + 0.95, '');
   w.box(x - 0.14, y + height - 0.02, z + 0.42, x + 0.14, y + height + 0.1, z + 1.05, 'b');
   w.surface(Mat.neon, color, { glow: 0.55 }).box(x - 0.1, y + height - 0.08, z + 0.48, x + 0.1, y + height - 0.02, z + 1.0, 't');
-  w.emit(x, y + height - 0.5, z + 0.75, color, 8);
+  downlight(w, x, y + height - 0.1, z + 0.75, color, 2600, 0.86, { w: 0.35, range: 15, shadow: 1 });
   w.anchor('lamp', x, y + height - 0.1, z + 0.75, 1, color);
 }
 

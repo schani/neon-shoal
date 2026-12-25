@@ -98,7 +98,7 @@ export class Clouds {
     const lean: N = vec3(p.x.sub(p.y.mul(0.5)), p.y.mul(1.35), p.z.sub(p.y.mul(0.3))).toVar();
     const crown: N = cover.mul(0.62).add(0.36);
     const profile: N = smoothstep(0, 0.16, h).mul(smoothstep(crown, crown.mul(0.5), h));
-    const shape: N = block(this.volume, lean.div(1630)).r.mul(0.6).add(block(this.volume, lean.div(610).add(0.4)).r.mul(0.4));
+    const shape: N = block(this.volume, lean.div(1630)).r.mul(0.6).add(block(this.volume, lean.mul(vec3(1, 1.7, 1)).div(470).add(0.4)).r.mul(0.4));
     const body: N = remap(shape, cover.mul(profile).mul(0.88).oneMinus()).mul(cover.mul(0.6).add(0.4)).toVar();
     if (!fine) return body;
     const wisps: N = block(this.volume, lean.div(370).add(0.31)).g.mul(0.6).add(block(this.volume, lean.div(113)).g.mul(0.4));
@@ -126,7 +126,7 @@ export class Clouds {
     const reach: N = start.mul(short).toVar();
     const coarse: N = float(1).toVar();
     const empty: N = float(0).toVar();
-    Loop(110, () => {
+    Loop(130, () => {
       If(reach.greaterThan(span).or(through.lessThan(0.012)), () => {
         Break();
       });
@@ -138,12 +138,12 @@ export class Clouds {
       If(d.lessThan(0.003), () => {
         empty.addAssign(1);
         coarse.assign(empty.greaterThan(5).select(float(1), coarse));
-        reach.addAssign(coarse.greaterThan(0.5).select(short.mul(2.4), short.min(32)));
+        reach.addAssign(coarse.greaterThan(0.5).select(short.mul(1.7), short.min(32)));
       })
         .ElseIf(coarse.greaterThan(0.5), () => {
           coarse.assign(0);
           empty.assign(0);
-          reach.assign(reach.sub(short.mul(2.4)).max(0).add(start.mul(short.min(32))));
+          reach.assign(reach.sub(short.mul(1.7)).max(0).add(start.mul(short.min(32))));
         })
         .Else(() => {
           empty.assign(0);
@@ -193,8 +193,11 @@ export class Clouds {
 
   /** The visible sky, with noise at screen resolution carving the edges. */
   sharp(dir: N): N {
-    // Two taps across the march's dither.
-    const c: N = this.sample(dir.add(this.across(dir).mul(0.0009)), 0).add(this.sample(dir.sub(this.across(dir).mul(0.0009)), 0)).mul(0.5).toVar();
+    // Four taps around the march's dither.
+    const side: N = dir.cross(vec3(0.05, 1, 0.03)).normalize().mul(0.0013).toVar();
+    const rise: N = side.cross(dir).toVar();
+    const c: N = vec4(0).toVar();
+    for (const [x, y] of [[0.4, 1], [-1, 0.4], [-0.4, -1], [1, -0.4]] as const) c.addAssign(this.sample(dir.add(side.mul(x)).add(rise.mul(y)), 0).mul(0.25));
     const sail: N = SKY.drift.mul(PACE / 1400);
     const at: N = dir.sub(vec3(sail.x, 0, sail.y)).toVar();
     const lumps: N = block(this.volume, at.mul(1.7)).g.add(block(this.volume, at.mul(5.3).add(0.4)).g.mul(0.55)).sub(0.72).toVar();
@@ -203,9 +206,24 @@ export class Clouds {
     return vec4(c.rgb.mul(carved.div(a.max(0.02)).min(1.5)).mul(lumps.mul(0.4).add(1).max(0.3)), carved);
   }
 
-  /** A slanted unit step on the sky dome. */
-  private across(dir: N): N {
-    return dir.cross(vec3(0.35, 0.9, 0.26)).normalize();
+  /** Lightning inside the deck: the cell it strikes from lights up, and a second one answers. Thin folds shine, thick ones stay dark. */
+  flash(dir: N): N {
+    return F(() => {
+      const glow: N = float(0).toVar();
+      If(G.flash.greaterThan(0.002), () => {
+        const at: N = dir.xz.div(dir.y.max(0).add(BEND)).mul(BASE + 120).toVar();
+        const s: N = SKY.strike;
+        const spot = (x: N, z: N, wide: number): N => {
+          const d: N = at.sub(vec2(x, z)).toVar();
+          return exp(d.dot(d).div(-2 * wide * wide));
+        };
+        const cells: N = spot(s.x, s.z, 480).add(spot(s.x, s.z, 1900).mul(0.4)).add(spot(s.z.mul(-1.2), s.x.mul(1.2), 620).mul(G.flash).mul(0.6)).add(0.03);
+        const p: N = vec3(at.x.sub(SKY.drift.x.mul(PACE)), 240, at.y.sub(SKY.drift.y.mul(PACE))).toVar();
+        const folds: N = block(this.volume, p.div(1630)).r.mul(0.5).add(block(this.volume, p.div(610).add(0.4)).r.mul(0.35)).add(block(this.volume, p.div(170)).g.mul(0.15));
+        glow.assign(cells.mul(mix(float(3.2), float(0.15), smoothstep(0.34, 0.72, folds))).mul(G.flash));
+      });
+      return glow;
+    })();
   }
 
   /** Sunlight reaching the ground through the deck, 0..1. */

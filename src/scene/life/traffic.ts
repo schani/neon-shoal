@@ -1,13 +1,15 @@
 import { Matrix4 } from 'three/webgpu';
-import { type ContactShadows, type Emitter, type Engine, Fleet, FLYERS, flyerGeometry, G, linear, TRAIL_POINTS, Trails } from '../../engine';
+import { type ContactShadows, type Emitter, type Engine, Fleet, FLYERS, flyerGeometry, G, type Light, linear } from '../../engine';
 import { Rng } from '../../model';
 import type { Anchor } from '../formations/anchors';
-import { attitude, hermite, type Point, smooth, Spring, wrap } from './motion';
+import { attitude, beam, hermite, type Point, smooth, Spring, wrap } from './motion';
 import { type Chart, loop, type Route } from './routes';
 
-const MAX = 84;
-/** Trail samples are laid this far apart. */
-const CRUMB = 1.5;
+const MAX = 26;
+/** Linear RGB. */
+const HEADLIGHT = [1, 0.9, 0.74] as const;
+/** Flyers this near the camera are gone; nothing buzzes the lens. */
+const NEAR = [16, 30] as const;
 
 interface Flyer {
   key: number;
@@ -43,8 +45,6 @@ interface Flyer {
   t: number;
   from: Point;
   fv: Point;
-  crumbs: Float32Array;
-  crumbed: number;
 }
 
 interface Lane {
@@ -59,7 +59,6 @@ const GLOWS = [0x46e8ff, 0xff4fa0, 0xffb347, 0xa06aff, 0x7dffb0];
 /** Flying cars on lanes threaded between the towers. */
 export class Traffic {
   private readonly fleets: Fleet[];
-  private readonly trails: Trails;
   private readonly flyers: Flyer[] = [];
   private lanes: Lane[] = [];
   private planning: Generator<void, void> | null = null;
@@ -71,11 +70,10 @@ export class Traffic {
   private readonly q: Point = { x: 0, y: 0, z: 0 };
 
   constructor(
-    engine: Engine,
+    private readonly engine: Engine,
     private readonly chart: Chart,
   ) {
     this.fleets = FLYERS.map((f) => new Fleet(engine.scene, engine.gi, flyerGeometry[f](), MAX, `flyer:${f}`, true));
-    this.trails = new Trails(engine.scene, engine.fog, MAX);
   }
 
   /** Draw new lanes for the city as it is now, a little each frame. */
@@ -87,14 +85,15 @@ export class Traffic {
 
   private *plan(tier: number): Generator<void, void> {
     const { chart } = this;
-    const count = [0, 0, 2, 6, 7][tier]!;
+    const count = [0, 0, 1, 2, 3][tier]!;
     const next: Lane[] = [];
     const rng = new Rng(17);
     const tall = Math.max(16, chart.height);
     for (let i = 0; i < count; i++) {
-      const inner = i % 2 === 0;
-      const altitude = Math.min(tall + 8, 13 + i * Math.min(9, Math.max(5, (tall - 8) / count)));
-      const radius = Math.max(22, chart.radius) * (inner ? 0.5 + 0.08 * (i % 3) : 0.95);
+      // Over the roofs, round the shore, and high above everything.
+      const inner = i === 0;
+      const altitude = [tall * 0.62 + 6, tall * 0.4 + 10, tall + 16][i]!;
+      const radius = Math.max(26, chart.radius) * [0.62, 1.22, 0.95][i]!;
       const clockwise = i % 4 < 2;
       const roll = rng.next() * 6.28;
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -160,15 +159,12 @@ export class Traffic {
       t: r.range(5, 25),
       from: { x: 0, y: 0, z: 0 },
       fv: { x: 0, y: 0, z: 0 },
-      crumbs: new Float32Array(TRAIL_POINTS * 3),
-      crumbed: 0,
     };
     f.speed = f.cruise;
     this.onLane(f, f.s, this.p);
     Object.assign(f, this.p);
     this.onLane(f, f.s + 1, this.q);
     f.yaw = Math.atan2(this.q.x - this.p.x, this.q.z - this.p.z);
-    for (let i = 0; i < TRAIL_POINTS; i++) f.crumbs.set([f.x, f.y, f.z], i * 3);
     this.fleets[model]!.forget(key);
     this.flyers.push(f);
   }
@@ -185,18 +181,18 @@ export class Traffic {
     out.y += f.lift;
   }
 
-  update(dt: number, tier: number, emitters: Emitter[], contact: ContactShadows): void {
+  update(dt: number, tier: number, emitters: Emitter[], beams: Light[], contact: ContactShadows): void {
     // One planning step per frame.
     if (this.planning?.next().done) this.planning = null;
     const { flyers, lanes, rng } = this;
     const night = G.night.value;
     const share = G.hour.value > 1.5 && G.hour.value < 5.5 ? 0.4 : 1;
-    const per = [0, 0, 7, 11, 11][tier]!;
+    const per = [0, 0, 5, 6, 6][tier]!;
     const goal = Math.min(MAX - 6, Math.round(lanes.length * per * share));
-    const shuttles = Math.min(6, this.pads.length);
+    const shuttles = Math.min(3, this.pads.length);
     if (lanes.length) {
       if (flyers.length < goal + shuttles && rng.chance(0.2)) this.add(rng.int(lanes.length), null);
-      for (const pad of this.pads.slice(0, 6)) if (!flyers.some((f) => f.pad?.id === pad.id)) this.add(this.closest(pad), pad);
+      for (const pad of this.pads.slice(0, 3)) if (!flyers.some((f) => f.pad?.id === pad.id)) this.add(this.closest(pad), pad);
     }
     let surplus = lanes.length ? flyers.length - goal - shuttles : flyers.length;
     for (let i = flyers.length - 1; i >= 0; i--) {
@@ -215,22 +211,23 @@ export class Traffic {
     for (const f of this.fleets) f.begin();
     for (let i = 0; i < flyers.length; i++) {
       const f = flyers[i]!;
+      const eye = this.engine.camera.position;
+      const away = Math.hypot(f.x - eye.x, f.y - eye.y, f.z - eye.z);
+      const seen = f.phase === 'cruise' ? f.presence * smooth((away - NEAR[0]) / (NEAR[1] - NEAR[0])) : f.presence;
+      if (seen < 0.02) continue;
       const bob = Math.sin(G.time.value * 1.7 + f.seed * 40) * 0.09 * (f.phase === 'parked' ? 0.1 : 1);
-      attitude(this.m, f.x, f.y + bob - 0.6, f.z, f.yaw, f.pitch.value, f.roll.value, 0.92 * smooth(f.presence));
+      attitude(this.m, f.x, f.y + bob - 0.6, f.z, f.yaw, f.pitch.value, f.roll.value, 0.92 * smooth(seen));
       const idle = f.phase === 'parked' ? 0.35 : 1;
-      this.fleets[f.model]!.add(f.key, this.m, f.body, f.accent, f.glow, f.seed, f.presence * idle);
+      this.fleets[f.model]!.add(f.key, this.m, f.body, f.accent, f.glow, f.seed, seen * idle);
       const near = f.pad ? f.y - f.pad.y : 99;
       if (near < 9) contact.add(f.pad!.x, f.pad!.y, f.pad!.z, f.yaw, 1.7, 2.8, 0.55 * (1 - near / 9));
-      this.streak(i, f, night * idle);
       if (night > 0.3 && f.presence > 0.5) {
         const k = 5 * night * idle;
         emitters.push({ x: f.x, y: f.y - 0.9, z: f.z, r: f.glow[0]! * k, g: f.glow[1]! * k, b: f.glow[2]! * k, mode: 0 });
-        const h = 7 * night * idle;
-        emitters.push({ x: f.x + Math.sin(f.yaw) * 4, y: f.y - 0.6, z: f.z + Math.cos(f.yaw) * 4, r: h, g: h * 0.85, b: h * 0.62, mode: 0 });
+        beams.push(beam(f.x + Math.sin(f.yaw) * 2.4, f.y - 0.6, f.z + Math.cos(f.yaw) * 2.4, f.yaw, -0.22, HEADLIGHT, 7000 * night * idle, 0.3, 34));
       }
     }
     for (const f of this.fleets) f.end();
-    this.trails.end(flyers.length);
   }
 
   private closest(pad: Anchor): number {
@@ -340,38 +337,5 @@ export class Traffic {
     f.t = 0;
     f.from = { x: f.x, y: f.y, z: f.z };
     f.fv = { x: f.vx, y: f.vy, z: f.vz };
-  }
-
-  /** Ribbon along the last few metres of the tail light. */
-  private streak(i: number, f: Flyer, power: number): void {
-    const { crumbs: c } = f;
-    const back = f.model === 3 ? 4 : 2;
-    const tx = f.x - Math.sin(f.yaw) * back;
-    const ty = f.y;
-    const tz = f.z - Math.cos(f.yaw) * back;
-    const step = Math.hypot(tx - c[0]!, ty - c[1]!, tz - c[2]!);
-    if (step > CRUMB) {
-      c.copyWithin(3, 0, (TRAIL_POINTS - 1) * 3);
-      c[0] = tx;
-      c[1] = ty;
-      c[2] = tz;
-    }
-    const out = this.trails.points;
-    const o = i * TRAIL_POINTS * 4;
-    const slide = Math.min(1, step > CRUMB ? 0 : step / CRUMB);
-    for (let j = 0; j < TRAIL_POINTS; j++) {
-      const a = Math.max(0, j - 1) * 3;
-      const b = j * 3;
-      // Head follows the car; the rest glides between crumbs instead of hopping.
-      out[o + j * 4] = j ? c[b]! + (c[a]! - c[b]!) * slide : tx;
-      out[o + j * 4 + 1] = j ? c[b + 1]! + (c[a + 1]! - c[b + 1]!) * slide : ty;
-      out[o + j * 4 + 2] = j ? c[b + 2]! + (c[a + 2]! - c[b + 2]!) * slide : tz;
-      out[o + j * 4 + 3] = 0.2 * (1 - (j / TRAIL_POINTS) * 0.7);
-    }
-    const col = this.trails.colors;
-    col[i * 4] = 1.0 * 0.7 + f.glow[0]! * 0.35;
-    col[i * 4 + 1] = 0.06 + f.glow[1]! * 0.35;
-    col[i * 4 + 2] = 0.05 + f.glow[2]! * 0.35;
-    col[i * 4 + 3] = 1.5 * f.presence * power * Math.min(1, Math.hypot(f.vx, f.vz) / 10);
   }
 }

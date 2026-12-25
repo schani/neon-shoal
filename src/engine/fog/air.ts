@@ -1,14 +1,15 @@
-import { exp, float, mix } from 'three/tsl';
+import { exp, float, mix, vec3 } from 'three/tsl';
 import { G } from '../globals';
 import type { N } from '../nodes';
+import { SKY } from '../sky/skyState';
 
 /** The air thins out with height: a low layer that hides feet, and a tall one that separates towers. Metres. */
 const LOW = 20;
 const TALL = 130;
-const LOW_SHARE = 0.75;
+const LOW_SHARE: N = mix(float(0.75), float(0.3), SKY.dust);
 
 /** Extinction per metre at height `y` ≥ 0. */
-export const baseDensity = (y: N): N => G.fogDensity.mul(exp(y.div(-LOW)).mul(LOW_SHARE).add(exp(y.div(-TALL)).mul(1 - LOW_SHARE)));
+export const baseDensity = (y: N): N => G.fogDensity.mul(exp(y.div(-LOW)).mul(LOW_SHARE).add(exp(y.div(-TALL)).mul(LOW_SHARE.oneMinus())));
 
 /** Extinction summed along a straight path of `length` metres between two heights. */
 export const pathDensity = (y0: N, y1: N, length: N): N => {
@@ -18,8 +19,11 @@ export const pathDensity = (y0: N, y1: N, length: N): N => {
   const flat: N = gap.abs().lessThan(0.05);
   const span: N = flat.select(float(1), gap);
   const layer = (h: number): N => flat.select(exp(a.div(-h)), exp(a.div(-h)).sub(exp(b.div(-h))).mul(h).div(span));
-  return G.fogDensity.mul(length).mul(layer(LOW).mul(LOW_SHARE).add(layer(TALL).mul(1 - LOW_SHARE)));
+  return G.fogDensity.mul(length).mul(layer(LOW).mul(LOW_SHARE).add(layer(TALL).mul(LOW_SHARE.oneMinus())));
 };
+
+/** What the air makes of the light it scatters. */
+export const airTint: N = mix(vec3(1), vec3(1.5, 0.78, 0.36), SKY.dust);
 
 /** Henyey-Greenstein, mostly forward with a little back-scatter. `c`: cosine between view ray and light. */
 export const phase = (c: N): N => {

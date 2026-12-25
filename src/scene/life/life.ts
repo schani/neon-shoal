@@ -1,4 +1,4 @@
-import { ContactShadows, type Emitter, type Engine, View } from '../../engine';
+import { ContactShadows, type Emitter, type Engine, type Light, View } from '../../engine';
 import type { Formation, Town } from '../../model';
 import { Airship } from './airship';
 import { Animals } from './animals';
@@ -33,6 +33,8 @@ export class Life {
   private readonly animals: Animals;
   private readonly view = new View();
   private readonly lights: Emitter[] = [];
+  /** Lamps that move and light surfaces directly. */
+  private readonly beams: Light[] = [];
   private tier = 0;
   /** Seconds until routes are redrawn; edits come in bursts. */
   private settle = 0;
@@ -122,7 +124,7 @@ export class Life {
   update(dt: number, player: { x: number; y: number; z: number } | null = null): void {
     // Paused: everything stays where it was drawn.
     if (dt < 1e-4) return;
-    const { bustle, lights, view, contact, engine } = this;
+    const { bustle, lights, beams, view, contact, engine } = this;
     if (this.news && this.stage++ === 0) this.world.rebuild(this.news.formations, this.news.around);
     else if (this.news) {
       this.news = null;
@@ -136,22 +138,22 @@ export class Life {
       this.boats.replan(bustle, this.world.places);
       this.animals.replan(bustle);
     }
-    lights.length = 0;
+    lights.length = beams.length = 0;
     view.update(engine.camera);
     contact.begin();
     this.people.update(dt, player, bustle, view, contact);
-    this.traffic.update(dt, bustle, lights, contact);
+    this.traffic.update(dt, bustle, lights, beams, contact);
     this.boats.update(dt, bustle, lights, view);
-    this.drones.update(dt, bustle, lights);
+    this.drones.update(dt, bustle, beams);
     this.airship.update(dt, bustle, lights);
     this.animals.update(dt, player, view, contact);
     contact.end();
     this.shine();
   }
 
-  /** Hand the lights nearest to what the camera looks at to global illumination. */
+  /** Hand the engine the moving lights that matter most to the camera. */
   private shine(): void {
-    const { lights, engine } = this;
+    const { lights, beams, engine } = this;
     const eye = engine.camera.position;
     if (lights.length > Life.LIGHTS) {
       const d = (e: Emitter) => ((e.x - eye.x) ** 2 + (e.y - eye.y) ** 2 + (e.z - eye.z) ** 2) / (e.r + e.g + e.b + 0.1);
@@ -159,5 +161,7 @@ export class Life {
       lights.length = Life.LIGHTS;
     }
     engine.gi.setDynamicEmitters(lights);
+    const far = (l: Light) => Math.hypot(l.x - eye.x, l.y - eye.y, l.z - eye.z) - l.range;
+    engine.lights.dynamic = beams.sort((a, b) => far(a) - far(b));
   }
 }

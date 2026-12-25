@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { levelBase } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
-import { band, barrel, type Hole, holedWall, pane, signBody, signsFor } from '../common';
+import { band, barrel, bulb, downlight, face, type Hole, holedWall, pane, signBody, signsFor, TUNGSTEN } from '../common';
 import { mix } from '../vapor/outline';
 import { boards, festoon } from './timber';
 import { bonsai, bush, fern, flower, frond, green, GREENS, hedgeRow, ivyPatch, leafSurface, pot, smallTree, vineCurtain } from './plants';
@@ -72,7 +72,7 @@ export function racks(w: MeshWriter, c: WallCtx, x0: number, x1: number, y0: num
   }
   w.box(x0 - 0.08, y0 - 0.1, 0, x1 + 0.08, y0, 0.12, 'k').box(x0 - 0.08, y1, 0, x1 + 0.08, y1 + 0.08, 0.1, 'k');
   w.stream('holo').surface(Mat.glass, paneTint(glow), { glow: 0.015 }).rect(x0, y0, x1, y1, 0.01);
-  w.emit((x0 + x1) / 2, (y0 + y1) / 2, 0.7, glow, 4.5);
+  face(w, x0, y0, x1, y1, 0.05, glow, 0.2, 0.7);
 }
 
 /** Lean-to glasshouse hung on the wall, 1.05 m deep, full of light and leaves. */
@@ -109,7 +109,7 @@ export function hangingHouse(w: MeshWriter, c: WallCtx, color: number): void {
     else flower(w, x, y0, 0.52, s, 1.7);
   }
   vineCurtain(w, x0 + 0.2, y0 - 0.05, d + 0.06, (x1 - x0) * 0.6, 1.1, c.rnd(145 + e));
-  w.emit(c.w / 2, 1.5, d + 0.6, glow, 5.5);
+  bulb(w, c.w / 2, 1.7, d + 0.4, glow, 220, { w: 0.6 });
 }
 
 /** Boarded wall with square windows and shutters. A hole that reaches the floor is left for a door. */
@@ -235,7 +235,7 @@ export function gardenDoor(w: MeshWriter, c: WallCtx, h: Hole, color: number): v
   w.rect(h.x0 - 0.35, 2.22, h.x1 + 0.35, 2.32, 0.75);
   hedgeRow(w, h.x0 - 0.25, h.x1 + 0.25, 2.5, 0.38, c.rnd(52 + e), 0.7, 0.15);
   w.stream('detail').surface(Mat.neon, 0xffd9a0, { glow: 0.32 }).cylinder(m, 2.02, 0.5, 2.2, 0.1, 0.07, 6, 'both');
-  w.emit(m, 1.9, 0.6, 0xffc88a, 2);
+  downlight(w, m, 2.02, 0.5, TUNGSTEN, 200, 1.2, { shadow: 0.8 });
   if (c.wall.walkOut) w.anchor('door', m, 0, 0.3);
   if (c.level === 1) {
     if (c.crnd(54) < 0.45) nurserySign(w, m, 2.7, 0.7, c.frnd(e, 10));
@@ -312,7 +312,7 @@ export function fungus(w: MeshWriter, c: WallCtx): void {
       if (k) w.tri(m, m + k, m + k + 1);
     }
   }
-  w.emit(x0 + 0.6, 1.4, 0.8, color, 2);
+  bulb(w, x0 + 0.6, 1.4, 0.6, color, 60, { w: 0.5 });
 }
 
 /** Diagonal lattice of battens between two heights, for vines to hold on to. */

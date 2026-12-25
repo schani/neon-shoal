@@ -1,5 +1,6 @@
 import { Mat, type MeshWriter, signSlot } from '../../../../engine';
 import { hash, roomStyle, type Swatch, type Town } from '../../../../model';
+import { downlight } from '../common';
 
 const FOUNDRY = 3;
 
@@ -33,7 +34,7 @@ export function sodiumLamp(w: MeshWriter, x: number, y: number, power = 6, z = 0
   w.quad([x + 0.24, y, z + 0.8], [x + 0.24, y, z + 0.34], [x + 0.1, y + 0.22, z + 0.5], [x + 0.1, y + 0.22, z + 0.58]);
   w.quad([x + 0.24, y, z + 0.34], [x - 0.24, y, z + 0.34], [x - 0.1, y + 0.22, z + 0.5], [x + 0.1, y + 0.22, z + 0.5]);
   w.surface(Mat.neon, SODIUM, { glow: 0.5 }).box(x - 0.17, y - 0.05, z + 0.42, x + 0.17, y + 0.02, z + 0.72, 't');
-  w.emit(x, y - 0.4, z + 0.65, SODIUM, power);
+  downlight(w, x, y - 0.06, z + 0.57, SODIUM, power * 110, 1.1, { w: 0.34, shadow: 1 });
 }
 
 /** Lit segments of a stencilled digit: top, middle, bottom, then left and right, upper and lower. */

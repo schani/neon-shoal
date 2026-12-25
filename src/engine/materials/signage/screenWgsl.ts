@@ -24,7 +24,7 @@ fn filmShot(shot: i32, move_: i32, p: vec2f, t: f32, blur: f32, lod: f32, film: 
     let a = textureSampleLevel(film, filmS, p * 0.5 + 0.5 + 0.16 * vec2f(sin(t * 0.13), cos(t * 0.11)), shot, lod).rgb; let b = textureSampleLevel(film, filmS, p.yx * vec2f(0.55, -0.55) + 0.5 - 0.16 * vec2f(cos(t * 0.12), sin(t * 0.17)), shot, lod).rgb;
     return min(a, b) * 2.4;
   }
-  return textureSampleLevel(film, filmS, clamp(q + 0.5, vec2f(0.004), vec2f(0.996)), shot, max(lod, blur * 5.0)).rgb * shade;
+  return textureSampleLevel(film, filmS, clamp(vec2f(0.5 + q.x, 0.5 - q.y), vec2f(0.004), vec2f(0.996)), shot, max(lod, blur * 5.0)).rgb * shade;
 }
 
 /** What advert n shows at uv on a wall asp times as wide as it is tall. texel: uv height one sample covers. */
@@ -60,7 +60,7 @@ fn ledScreen(f: Frag, e: Env, film: texture_2d_array<f32>, filmS: sampler) -> Su
   var c = max(advert(n, uv, size.x / size.y, own, e.time, max(px, pitch) / size.y, film, filmS), vec3f(0));
   // Cabinets never quite match; one of them may have lost its data cable.
   let cab = max(0.48, least / 6.0); let box_ = floor(f.uv * size / cab); let h = cHash(box_ + vec2f(own * 91.0, f.seed * 17.0));
-  c *= 0.94 + 0.12 * h; if (h > 0.985) { c = select(c * vec3f(1.0, 0.06, 0.06), vec3f(0), own > 0.5); }
+  c *= 0.94 + 0.12 * h; if (h > 0.996) { c = select(c * vec3f(1.0, 0.06, 0.06), vec3f(0), own > 0.5); }
   let joint = f.uv * size / cab - box_; let seam = max(cBar(min(joint.x, 1.0 - joint.x) * cab, 0.004, fw.x), cBar(min(joint.y, 1.0 - joint.y) * cab, 0.004, fw.y));
   // Three dies in a white package, in a black mask; dead ones here and there.
   let q = fract(g) - 0.5; let die = vec3f(exp(-pow(length(q - vec2f(-0.13, 0.0)) * 7.0, 2.0)), exp(-pow(length(q) * 7.0, 2.0)), exp(-pow(length(q - vec2f(0.13, 0.0)) * 7.0, 2.0)));

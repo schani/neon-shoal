@@ -1,4 +1,5 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
+import { downlight, face } from './lamps';
 import { block, raised, sheet } from './shapes';
 
 export interface Hole {
@@ -37,7 +38,8 @@ export function holedWall(w: MeshWriter, x0: number, y0: number, x1: number, y1:
  */
 export function pane(w: MeshWriter, h: Hole, z: number, seed: number, power = 0.8, frame = 0x55595c, glow = 0): void {
   w.surface(Mat.window, frame, { seed, glow }).rect(h.x0, h.y0, h.x1, h.y1, z, [0, 0, 1, 1]);
-  if (power > 0 && (seed > 0.4 || glow > 0)) w.emit((h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, z + 0.45, 0xffb070, power);
+  if (glow > 0 && power > 0) face(w, h.x0, h.y0, h.x1, h.y1, z + 0.05, 0xffc890, 0.3, h.y0 < 1.2 ? 0.5 : 0.2, { shadow: h.y0 < 1.2 ? 0.6 : 0 });
+  else if (power > 0 && seed > 0.4) w.emit((h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, z + 0.45, 0xffb070, power);
 }
 
 export interface WindowLook {
@@ -83,7 +85,7 @@ export function doorUnit(w: MeshWriter, h: Hole, color: number, lamp: number, z 
   const x = (h.x0 + h.x1) / 2;
   w.surface(Mat.darkMetal, 0x24272a).box(x - 0.22, h.y1 + 0.1, z, x + 0.22, h.y1 + 0.2, z + 0.2);
   w.surface(Mat.neon, lamp, { glow: 0.42 }).box(x - 0.18, h.y1 + 0.05, z + 0.03, x + 0.18, h.y1 + 0.1, z + 0.16);
-  w.emit(x, h.y1 - 0.15, z + 0.35, lamp, 2.2);
+  downlight(w, x, h.y1 + 0.02, z + 0.16, lamp, 90, 1.15, { shadow: 0.5 });
   w.anchor('door', x, h.y0, z + 0.7);
 }
 

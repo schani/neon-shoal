@@ -3,6 +3,7 @@ import { hash, KEEL_Y } from '../../../../model';
 import type { QuayCtx } from '../../context';
 import { neonTube } from './signage';
 import { band, boulder } from './shapes';
+import { bulb, downlight } from './lamps';
 
 export interface QuayLook {
   wall: number;
@@ -36,7 +37,7 @@ export function standardQuay(w: MeshWriter, c: QuayCtx, custom: Partial<QuayLook
   if (c.frnd(k, 9) < 0.45) {
     const x = l * (0.2 + 0.6 * c.frnd(k, 10));
     w.surface(Mat.neon, look.light, { glow: 0.45 }).box(x - 0.16, SEA + 0.75, 0.1, x + 0.16, SEA + 0.83, 0.24);
-    w.emit(x, SEA + 0.7, 0.6, look.light, 1.6);
+    downlight(w, x, SEA + 0.74, 0.2, look.light, 90, 1.25);
   }
 
   if (rocky(c)) {
@@ -126,7 +127,7 @@ function outfall(w: MeshWriter, x: number, glow: number): void {
   w.pop();
   w.surface(Mat.neon, glow, { glow: 0.3 });
   w.quad([x - 0.2, SEA - 0.05, 0.85], [x + 0.2, SEA - 0.05, 0.85], [x + 0.24, y - r + 0.14, 0.47], [x - 0.24, y - r + 0.14, 0.47]);
-  w.emit(x, SEA + 0.35, 1.1, glow, 2.5);
+  bulb(w, x, SEA + 0.35, 1, glow, 90, { w: 0.4 });
 }
 
 /** Continuous tube along the coping, for districts that outline everything in light. */

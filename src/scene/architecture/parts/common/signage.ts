@@ -1,4 +1,5 @@
 import { Mat, type MeshWriter, SIGN_SLOTS, type SignShape, type SignSlot, type SignWish, signSlot } from '../../../../engine';
+import { bulb, face, nits, tubeLight } from './lamps';
 import { cable } from './shapes';
 
 /** The emission of a sign face follows glow squared; slots are measured at this value. */
@@ -20,8 +21,6 @@ export function signGlow(w: MeshWriter, slot: SignSlot, x: number, y: number, z:
   if (power < 4) return;
   const area = width * height;
   w.light('rect', x, y, z, { color: slot.color, power, dir, along: dir ? [dir[2], 0, -dir[0]] : undefined, w: width, h: height, range: Math.min(14, 2 + Math.sqrt((power * area) / 1.5)) });
-  const [dx, , dz] = dir ?? [0, 0, 1];
-  w.emit(x + dx * 0.6, y, z + dz * 0.6, slot.color, Math.min(6, 0.6 + (power * area) / 90));
 }
 
 /** Swan-neck lamp reaching over a board; y is its fixing, the shade hangs at `out` before the wall. */
@@ -32,7 +31,6 @@ export function swanNeck(w: MeshWriter, x: number, y: number, z: number, out = 0
   w.cylinder(x, y - 0.02, z + out, y + 0.1, 0.12, 0.035, 9, 'none');
   w.surface(Mat.neon, color, { glow: 0.5 }).cylinder(x, y - 0.02, z + out, y + 0.03, 0.045, 0.03, 6, 'both');
   w.light('spot', x, y - 0.03, z + out, { color, power: 90, dir: [0, -1, -0.55], angle: 1.05, range: 4, shadow: 0.1 });
-  w.emit(x, y - 0.3, z + out, color, 1.2);
 }
 
 /** The body of a sign for its kind and its face, on the wall plane at z; bottom centre at (x, y). Returns the depth of the face. */
@@ -165,6 +163,8 @@ export function flagBanner(w: MeshWriter, seed: number, x: number, y: number, z:
   }
 }
 
+const distance = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+
 /** Exposed neon tube along a local path, standing off its support. */
 export function neonTube(w: MeshWriter, path: readonly (readonly [number, number, number])[], color: number, power = 1.5, r = 0.012, glow = 0.85): void {
   w.stream('core').surface(Mat.neon, color, { glow }).tube(path, r, 6);
@@ -177,24 +177,19 @@ export function neonTube(w: MeshWriter, path: readonly (readonly [number, number
     const k = Math.min(0.5, 0.06 / l);
     w.tube([p, [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]], r * 1.25, 6);
   }
-  for (let i = 1; i < path.length; i++) {
-    const [p, q] = [path[i - 1]!, path[i]!];
-    const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]] as const;
-    const l = Math.hypot(...d);
-    if (l < 0.25) continue;
-    w.light('tube', (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, { color, power: 2600 * (glow / 0.85) ** 2, along: d, w: l, h: r * 2, range: 5 });
-  }
-  const m = path[Math.floor(path.length / 2)]!;
-  const n = path[Math.floor((path.length - 1) / 2)]!;
-  w.emit((m[0] + n[0]) / 2, (m[1] + n[1]) / 2, (m[2] + n[2]) / 2 + 0.3, color, power);
+  if (power <= 0) return;
+  // The bends of a drawn figure count as one bar through its ends.
+  const straight = path.length > 6 ? [path[0]!, path[Math.floor(path.length / 2)]!] : path;
+  for (let i = 0; i + 1 < straight.length; i++) if (distance(straight[i]!, straight[i + 1]!) > 0.25) tubeLight(w, straight[i]!, straight[i + 1]!, color, glow, r * 2);
 }
 
 /** Flat LED strip on the wall plane. */
 export function strip(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, z: number, color: number, power = 1.2, glow = 0.45): void {
   w.stream('core').surface(Mat.neon, color, { glow }).rect(x0, y0, x1, y1, z);
-  const upright = y1 - y0 > x1 - x0;
-  w.light('tube', (x0 + x1) / 2, (y0 + y1) / 2, z + 0.02, { color, power: 3200 * glow * glow, along: upright ? [0, 1, 0] : [1, 0, 0], w: Math.max(x1 - x0, y1 - y0), h: Math.min(x1 - x0, y1 - y0), range: 5 });
-  w.emit((x0 + x1) / 2, (y0 + y1) / 2, z + 0.3, color, power);
+  if (power <= 0) return;
+  const [m, n] = [(x0 + x1) / 2, (y0 + y1) / 2];
+  if (x1 - x0 > y1 - y0) tubeLight(w, [x0, n, z + 0.05], [x1, n, z + 0.05], color, glow, y1 - y0);
+  else tubeLight(w, [m, y0, z + 0.05], [m, y1, z + 0.05], color, glow, x1 - x0);
 }
 
 /** LED wall in its steel frame. */
@@ -203,9 +198,7 @@ export function screen(w: MeshWriter, x0: number, y0: number, x1: number, y1: nu
   w.stream('core').surface(Mat.darkMetal, 0x121416).box(x0 - 0.05, y0 - 0.05, z, x1 + 0.05, y1 + 0.05, z + deep, 'k');
   w.surface(Mat.screen, color, { glow, seed }).rect(x0, y0, x1, y1, z + deep + 0.004, [0, 0, 1, 1]);
   w.stream('detail').surface(Mat.darkMetal, 0x1c1f22).box(x0 - 0.05, y1 + 0.05, z, x1 + 0.05, y1 + 0.07, z + deep + 0.16, '');
-  const [wide, tall] = [x1 - x0, y1 - y0];
-  w.light('rect', (x0 + x1) / 2, (y0 + y1) / 2, z + deep + 0.02, { color, power: 650 * glow * glow, w: wide, h: tall, range: Math.min(16, 4 + Math.sqrt(wide * tall) * 2) });
-  w.emit((x0 + x1) / 2, (y0 + y1) / 2, z + 0.9, color, Math.min(8, wide * tall * 0.9));
+  face(w, x0, y0, x1, y1, z + deep + 0.02, color, glow, 0.25, { shadow: 0.4 });
 }
 
 /** Half-widths of a paper lantern against its height. */
@@ -238,8 +231,7 @@ export function lantern(w: MeshWriter, x: number, y: number, z: number, r: numbe
   w.stream('detail').surface(Mat.darkMetal, 0x141110);
   w.cylinder(x, y1 - 0.01, z, y1 + 0.035, r * 0.6, r * 0.6, 8, 'both').cylinder(x, y0 - 0.03, z, y0 + 0.01, r * 0.6, r * 0.6, 8, 'both').tube([[x, y1, z], [x, y, z]], 0.006, 3);
   if (power <= 0) return;
-  w.light('point', x, y0 + h / 2, z, { color: slot.color, power: 14 * power, range: 4.5 });
-  w.emit(x, y0 + h / 2, z, slot.color, power);
+  bulb(w, x, y0 + h / 2, z, slot.color, nits(glow) * Math.PI * r * h * 0.6, { w: r * 2, shadow: 0.15 });
 }
 
 /** Lanterns on a cable between two local points. Every other one lights the street. */

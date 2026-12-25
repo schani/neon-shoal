@@ -5,6 +5,7 @@ import { bush, vineCurtain } from '../canopy/plants';
 import { signBody } from '../common';
 import { cafeTable, decoSign } from './props';
 import { capEnd, cornerLid, mix, nextAlong, type Path, sweep } from './outline';
+import { downlight, face, tubeLight, TUNGSTEN } from '../common';
 
 /** Tangent length of rounded building corners. */
 export const ROUND = 1.5;
@@ -141,7 +142,7 @@ export function brow(w: MeshWriter, c: WallCtx, p: Path): void {
   if (!lit) return;
   w.surface(Mat.neon, c.swatch.neon, { glow: 0.36 });
   sweep(w, p, [BROW + 0.03, d - 0.01, BROW + 0.055, d + 0.075, BROW + 0.145, d + 0.075, BROW + 0.17, d - 0.01]);
-  w.emit(p.x1 * 0.5 + p.x0 * 0.5, BROW - 0.1, d + 0.5, c.swatch.neon, 2.6);
+  tubeLight(w, [p.x0, BROW + 0.1, d + 0.1], [p.x1, BROW + 0.1, d + 0.1], c.swatch.neon, 0.36, 0.12);
 }
 
 /** Three speed lines round the corner under the parapet or above the shopfront. */
@@ -173,7 +174,7 @@ export function spineBay(w: MeshWriter, c: WallCtx, kind: Spine, y0: number, y1:
     w.surface(Mat.stucco, swatch.trim, { wear: 0.25 }).box(m - 0.14, y0, 0.14, m + 0.14, y1, 0.44, 'ktb');
     w.surface(Mat.neon, swatch.neon2, { glow: 0.38 }).box(m - 0.05, y0, 0.44, m + 0.05, y1, 0.52, 'ktb');
     for (const s of [-0.48, 0.48]) porthole(w, c, m + s, (y0 + y1) / 2, 0.17, c.rnd(35 + s * 2), 0.14);
-    w.emit(m, (y0 + y1) / 2, 1, swatch.neon2, 2.4);
+    tubeLight(w, [m, y0, 0.56], [m, y1, 0.56], swatch.neon2, 0.38, 0.1);
   }
 }
 
@@ -232,6 +233,7 @@ export function diner(w: MeshWriter, c: WallCtx, x0: number, x1: number): void {
   const sh = sw / slot.aspect;
   w.stream('core').surface(Mat.darkMetal, 0x3a3442).box(m - sw / 2 - 0.08, 2.84, 0, m + sw / 2 + 0.08, 2.92 + sh, 0.55);
   signBody(w, slot, m, 2.88, sw, { z: 0.55, seed: c.rnd(91 + e) });
+  downlight(w, m, 2.8, 0.45, TUNGSTEN, 500, 1.15, { shadow: 0.9 });
 }
 
 /** Dark arcade front with two cabinets' worth of moving light. */
@@ -246,7 +248,7 @@ export function arcade(w: MeshWriter, c: WallCtx, x0: number, x1: number): void 
     w.surface(Mat.screen, 0xffffff, { glow: 0.3, seed: c.rnd(95 + s) }).rect(x - half, 0.75, x + half, 2.05, 0.07, [0, 0, 1, 1]);
     w.surface(Mat.neon, s > 0 ? swatch.neon : swatch.neon2, { glow: 0.4 });
     w.rect(x - half - 0.09, 0.66, x + half + 0.09, 0.73, 0.08).rect(x - half - 0.09, 2.07, x + half + 0.09, 2.14, 0.08);
-    w.emit(x, 1.4, 0.9, s > 0 ? swatch.neon : swatch.neon2, 3);
+    face(w, x - half, 0.75, x + half, 2.05, 0.1, s > 0 ? swatch.neon : swatch.neon2, 0.35, 0.7);
   }
   door(w, c, m, swatch.neon);
 }
@@ -259,7 +261,7 @@ export function motel(w: MeshWriter, c: WallCtx, p: Path, x0: number, x1: number
   ribbon(w, c, p, x0, m - 1.05, arc);
   ribbon(w, c, p, m + 1.05, x1, false);
   w.surface(Mat.neon, 0xffe2b0, { glow: 0.3 }).box(m - 0.16, 2.4, 0.1, m + 0.16, 2.5, 0.3);
-  w.emit(m, 2.2, 0.7, 0xffc890, 1.6);
+  downlight(w, m, 2.38, 0.2, TUNGSTEN, 260, 1.15, { shadow: 0.8 });
 }
 
 /** Solid sun balcony with a rounded front, reached through a glass door. */
@@ -302,7 +304,7 @@ export function balcony(w: MeshWriter, c: WallCtx): void {
   }
   w.surface(Mat.neon, swatch.neon2, { glow: 0.36 });
   sweep(w, p, [0.2, 0.01, 0.23, 0.06, 0.29, 0.06, 0.32, 0.01]);
-  w.emit(m, 0.2, 1.8, swatch.neon2, 2);
+  tubeLight(w, [p.x0, 0.26, 0.08], [p.x1, 0.26, 0.08], swatch.neon2, 0.36, 0.06);
   if (c.rnd(45) < 0.6) {
     bush(w, m - 1, 0.06, 0.45, c.rnd(46), 0.8);
     vineCurtain(w, m - 1.1, 0.95, 0.75, 1, 1.1, c.rnd(47), BOUGAINVILLEA);

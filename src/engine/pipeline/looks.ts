@@ -56,14 +56,14 @@ const NIGHT: Look = { ...STOCK, shadows: [-0.3, 0.02, 0.12], highlights: [0.12, 
 /** Teal-green shadows against warm practicals. */
 const RAIN_NIGHT: Look = { ...STOCK, contrast: 1.03, saturation: 0.94, shadows: [-0.55, 0.1, 0.12], mids: [-0.04, 0.02, 0], highlights: [0.2, 0.03, -0.2], base: [0.0006, 0.0012, 0.0013], glow: 1.15 };
 /** Las Vegas in dust: one hue, and everything else hangs in it. */
-const SMOG_NIGHT: Look = { ...STOCK, key: 0.15, contrast: 0.94, saturation: 0.86, cast: [1, 0.44, 0.13], leaning: 0.5, shadows: [0.1, -0.02, -0.25], highlights: [0.1, 0, -0.12], base: [0.002, 0.0012, 0.0006], glow: 1.3 };
-const SMOG_DAY: Look = { ...STOCK, contrast: 0.9, saturation: 0.7, cast: [1, 0.62, 0.3], leaning: 0.6, shadows: [0.02, 0, -0.1], base: [0.003, 0.002, 0.001], glow: 1.2 };
-const BLUE_HOUR: Look = { ...STOCK, saturation: 0.95, shadows: [-0.4, -0.04, 0.24], mids: [-0.12, 0, 0.1], highlights: [0.18, 0.03, -0.12] };
+const SMOG_NIGHT: Look = { ...STOCK, key: 1.5, contrast: 0.98, saturation: 1.06, cast: [1, 0.37, 0.09], leaning: 0.4, shadows: [0.12, -0.04, -0.2], highlights: [0.1, 0, -0.12], base: [0.002, 0.001, 0.0005], glow: 1.3 };
+const SMOG_DAY: Look = { ...STOCK, key: 0.7, contrast: 0.94, saturation: 0.92, cast: [1, 0.66, 0.34], leaning: 0.3, shadows: [0, -0.08, 0], highlights: [0.06, 0, -0.06], base: [0.003, 0.002, 0.0012], glow: 1.2 };
+const BLUE_HOUR: Look = { ...STOCK, key: 0.25, saturation: 0.98, shadows: [-0.6, -0.04, 0.46], mids: [-0.16, 0, 0.16], highlights: [0.24, 0.05, -0.3] };
 /** White sky, no shadows, colours washed out. */
-const OVERCAST: Look = { ...STOCK, key: -0.1, contrast: 0.96, saturation: 0.72, shadows: [-0.1, 0, 0.08], mids: [-0.02, 0.01, 0.01], base: [0.0016, 0.0018, 0.002], grain: 0.8 };
+const OVERCAST: Look = { ...STOCK, key: 0.3, contrast: 0.94, saturation: 0.7, shadows: [-0.1, 0, 0.08], mids: [-0.02, 0.01, 0.01], base: [0.0016, 0.0018, 0.002], grain: 0.8 };
 const STORM_NIGHT: Look = { ...STOCK, key: -0.2, contrast: 1.08, saturation: 0.8, shadows: [-0.5, 0, 0.14], mids: [-0.08, 0.03, 0.03], highlights: [0.1, 0.02, -0.06], base: [0.0007, 0.001, 0.0012] };
 const STORM_DAY: Look = { ...STOCK, key: -0.5, contrast: 1.04, saturation: 0.6, shadows: [-0.18, 0, 0.08], mids: [-0.06, 0.02, 0.03] };
-const SUNSET: Look = { ...STOCK, saturation: 0.94, cast: [1, 0.6, 0.27], leaning: 0.24, shadows: [-0.22, 0, 0.1], highlights: [0.16, 0.02, -0.2], glow: 1.2 };
+const SUNSET: Look = { ...STOCK, key: 0.5, saturation: 1, cast: [1, 0.55, 0.2], leaning: 0.34, shadows: [-0.15, -0.02, 0.08], mids: [0.06, 0, -0.06], highlights: [0.18, 0.02, -0.22], glow: 1.25 };
 const DAWN: Look = { ...STOCK, contrast: 0.95, saturation: 0.84, cast: [1, 0.76, 0.52], leaning: 0.2, shadows: [-0.18, 0, 0.12], base: [0.0016, 0.0016, 0.0018] };
 
 /** The day under a clear sky. */

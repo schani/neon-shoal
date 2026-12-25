@@ -1,6 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { RoomCtx } from '../../context';
 import { hazard, SODIUM, steel } from './look';
+import { downlight } from '../common';
 
 /** Nothing stands or hangs above this level across edge k. */
 export const clearOver = (c: Pick<RoomCtx, 'town' | 'cell' | 'level'>, k: number): boolean => c.town.top(c.town.neighbor(c.cell, k)) <= c.level;
@@ -38,5 +39,5 @@ export function crane(w: MeshWriter, c: RoomCtx, h: number, reach: number, drop:
   w.stream('detail').surface(Mat.darkMetal, 0x1c1f20).box(hook - 0.03, h - drop, -0.03, hook + 0.03, h, 0.03, 'tb');
   w.stream('core').surface(Mat.wood, 0x8a6a48, { wear: 0.6 }).box(hook - 0.45, h - drop - 0.95, -0.45, hook + 0.45, h - drop - 0.2, 0.45, '');
   w.surface(Mat.neon, SODIUM, { glow: 0.5 }).box(hook - 0.5, h - 0.1, -0.12, hook - 0.2, h - 0.03, 0.12, 't');
-  w.emit(hook - 0.35, h - 0.5, 0, SODIUM, 5);
+  downlight(w, hook - 0.35, h - 0.12, 0, SODIUM, 900, 0.8, { w: 0.24, shadow: 1 });
 }

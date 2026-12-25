@@ -1,0 +1,248 @@
+// One avatar: FBX to a welded, classified, occluded mesh in metres with four levels of detail, plus its bind pose.
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { Bvh, occlusion } from './bvh.mjs';
+import { pixels, sample } from './pix.mjs';
+import { BONES, FACE, HEM, INDEX, keeper, loadFbx, THREE } from './rig.mjs';
+
+/** What a vertex is made of. */
+export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8 };
+export const PARTS = ['body', 'head', 'extra'];
+/** Triangles per level, solid and cut-out hair. */
+const LEVELS = [[1e9, 1e9], [3000, 260], [900, 90], [260, 0]];
+
+const files = (dir, tag) => {
+  const f = readdirSync(dir).find((n) => n.includes(tag) && n.endsWith('.png'));
+  return f ? join(dir, f) : null;
+};
+export function texturesOf(dir) {
+  const set = (tag) => ({ color: files(dir, `${tag}_color`), normal: files(dir, `${tag}_normal`), gloss: files(dir, `${tag}_specular`) });
+  const hat = files(dir, 'hat_color') ? 'hat' : files(dir, 'helmet_color') ? 'helmet' : null;
+  return { body: set('body'), head: set('head'), extra: hat ? set(hat) : { color: files(dir, 'opacity_color'), normal: null, gloss: null }, hat: !!hat };
+}
+
+export async function bakeBody(dir, name) {
+  await MeshoptSimplifier.ready;
+  const { root, bones } = loadFbx(join(dir, `${name}.fbx`));
+  const tex = texturesOf(dir);
+  const at = new THREE.Vector3();
+  const nv = new THREE.Vector3();
+  const sum = new THREE.Vector3();
+  const sumN = new THREE.Vector3();
+  const m = new THREE.Matrix4();
+  const m3 = new THREE.Matrix3();
+
+  // Weld corners that agree in everything.
+  const seen = new Map();
+  const V = { pos: [], nrm: [], uv: [], bone: [], weight: [], part: [] };
+  const tris = [[], []];
+  root.traverse((mesh) => {
+    if (!mesh.isSkinnedMesh) return;
+    const g = mesh.geometry;
+    const { position, normal, uv, skinIndex, skinWeight } = g.attributes;
+    const mats = [].concat(mesh.material);
+    const kept = mesh.skeleton.bones.map(keeper);
+    const pose = mesh.skeleton.bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, mesh.skeleton.boneInverses[i]).multiply(mesh.bindMatrix));
+    const groups = g.groups.length ? g.groups : [{ start: 0, count: position.count, materialIndex: 0 }];
+    for (const { start, count, materialIndex } of groups) {
+      const mat = mats[materialIndex].name;
+      if (/pistol|gun|holster/.test(mat)) continue;
+      const part = /head/.test(mat) ? 1 : /body/.test(mat) ? 0 : 2;
+      const cut = part === 2 && !tex.hat;
+      for (let i = start; i < start + count; i++) {
+        const w = new Map();
+        sum.set(0, 0, 0);
+        sumN.set(0, 0, 0);
+        let total = 0;
+        for (let k = 0; k < 4; k++) {
+          const share = skinWeight.getComponent(i, k);
+          if (share <= 0) continue;
+          const b = skinIndex.getComponent(i, k);
+          m.copy(pose[b]);
+          sum.addScaledVector(at.fromBufferAttribute(position, i).applyMatrix4(m), share);
+          sumN.addScaledVector(nv.fromBufferAttribute(normal, i).applyMatrix3(m3.setFromMatrix4(m)), share);
+          w.set(kept[b], (w.get(kept[b]) ?? 0) + share);
+          total += share;
+        }
+        sum.multiplyScalar(0.01 / total);
+        sumN.normalize();
+        const four = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4);
+        const all = four.reduce((s, [, v]) => s + v, 0);
+        const t = [uv.getX(i), 1 - uv.getY(i)];
+        const key = [part, ...[sum.x, sum.y, sum.z].map((v) => Math.round(v * 2e4)), ...[sumN.x, sumN.y, sumN.z].map((v) => Math.round(v * 24)), ...t.map((v) => Math.round(v * 8192))].join();
+        let id = seen.get(key);
+        if (id === undefined) {
+          seen.set(key, (id = V.part.length));
+          V.pos.push(sum.x, sum.y, sum.z);
+          V.nrm.push(sumN.x, sumN.y, sumN.z);
+          V.uv.push(...t);
+          for (let k = 0; k < 4; k++) {
+            V.bone.push(four[k]?.[0] ?? 0);
+            V.weight.push(four[k] ? four[k][1] / all : 0);
+          }
+          V.part.push(part);
+        }
+        tris[cut ? 1 : 0].push(id);
+      }
+    }
+  });
+  for (const k of [0, 1]) tris[k] = tris[k].filter((_, i, a) => { const t = i - (i % 3); return a[t] !== a[t + 1] && a[t + 1] !== a[t + 2] && a[t] !== a[t + 2]; });
+
+  const pos = Float32Array.from(V.pos);
+  const nrm = Float32Array.from(V.nrm);
+  const uv = Float32Array.from(V.uv);
+  const count = V.part.length;
+
+  const region = classify({ pos, uv, V, tris, tex, count });
+  const bvh = new Bvh(pos, tris[0]);
+  const ao = occlusion(bvh, pos, nrm);
+
+  const lods = LEVELS.map(([solid, hair]) => [simplify(tris[0], solid, pos, nrm, uv), simplify(tris[1], hair, pos, nrm, uv)]);
+
+  // Bind pose of the shared skeleton.
+  const p = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const s = new THREE.Vector3();
+  const pelvis = new THREE.Vector3();
+  const bind = BONES.map(([n]) => {
+    const b = bones.get(n);
+    if (b) {
+      b.matrixWorld.decompose(p, q, s);
+      p.multiplyScalar(0.01);
+      if (n === 'Pelvis') pelvis.copy(p);
+    } else {
+      // Hem bones hang from the hips with no turn of their own.
+      const i = HEM.findIndex(([h]) => h === n);
+      if (i < 0) throw new Error(`${name}: no bone ${n}`);
+      p.copy(pelvis).add(new THREE.Vector3([0, 0, 0.1, -0.1][i], -0.04, [0.09, -0.09, 0, 0][i]));
+      q.identity();
+    }
+    return [...p.toArray(), ...q.toArray()].map((v) => +v.toFixed(5));
+  });
+  let top = 0;
+  for (let i = 0; i < count; i++) top = Math.max(top, pos[i * 3 + 1]);
+  return { name, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], tex };
+}
+
+function simplify(tris, target, pos, nrm, uv) {
+  const from = Uint32Array.from(tris);
+  if (!target || !from.length) return new Uint32Array(0);
+  if (from.length / 3 <= target) return from;
+  const attr = new Float32Array((pos.length / 3) * 5);
+  for (let i = 0; i < pos.length / 3; i++) attr.set([nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
+  const loose = target <= 300;
+  const [out] = MeshoptSimplifier.simplifyWithAttributes(from, pos, 3, attr, 5, loose ? [0.05, 0.05, 0.05, 0.02, 0.02] : [0.3, 0.3, 0.3, 0.6, 0.6], null, target * 3, 1, []);
+  const n = out.length / 3;
+  return n <= target * 1.4 && n >= target * 0.5 ? out : MeshoptSimplifier.simplifySloppy(from, pos, 3, null, target * 3, 1)[0];
+}
+
+const dist = (a, b) => {
+  const sa = a[0] + a[1] + a[2] + 1e-4;
+  const sb = b[0] + b[1] + b[2] + 1e-4;
+  return Math.hypot(a[0] / sa - b[0] / sb, a[1] / sa - b[1] / sb, a[2] / sa - b[2] / sb) + 0.06 * Math.abs(Math.log(sa / sb));
+};
+/** How far a colour may sit from the skin tone and still be skin. */
+const SKINNY = 0.085;
+
+/** Which material every vertex belongs to, decided per texture island; and the main colour of each piece of clothing. */
+function classify({ pos, uv, V, tris, tex, count }) {
+  const pic = [pixels(tex.body.color, 512), pixels(tex.head.color, 512)];
+  const main = Array.from({ length: count }, (_, i) => BONES[V.bone[i * 4]][0]);
+  // Skin tone from the cheeks.
+  const cheek = [0, 0, 0, 0];
+  const headBone = INDEX.get('Head');
+  let low = Infinity;
+  let high = -Infinity;
+  for (let i = 0; i < count; i++) if (V.bone[i * 4] === headBone && V.part[i] === 1) [low, high] = [Math.min(low, pos[i * 3 + 1]), Math.max(high, pos[i * 3 + 1])];
+  for (let i = 0; i < count; i++) {
+    const h = (pos[i * 3 + 1] - low) / (high - low);
+    if (V.part[i] !== 1 || h < 0.3 || h > 0.55 || pos[i * 3 + 2] < 0.05 || Math.abs(pos[i * 3]) < 0.025) continue;
+    const c = sample(pic[1], uv[i * 2], uv[i * 2 + 1]);
+    for (let k = 0; k < 3; k++) cheek[k] += c[k];
+    cheek[3]++;
+  }
+  const skin = cheek.slice(0, 3).map((v) => v / Math.max(1, cheek[3]));
+
+  const parent = Uint32Array.from({ length: count }, (_, i) => i);
+  const find = (i) => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  const same = new Map();
+  for (let i = 0; i < count; i++) {
+    const key = [V.part[i], ...[0, 1, 2].map((a) => Math.round(pos[i * 3 + a] * 5e3)), Math.round(uv[i * 2] * 1024), Math.round(uv[i * 2 + 1] * 1024)].join();
+    if (same.has(key)) parent[find(i)] = find(same.get(key));
+    else same.set(key, i);
+  }
+  for (const list of tris) for (let i = 0; i < list.length; i += 3) for (const k of [1, 2]) parent[find(list[i + k])] = find(list[i]);
+
+  const islands = new Map();
+  for (const list of tris)
+    for (let i = 0; i < list.length; i += 3) {
+      const r = find(list[i]);
+      if (!islands.has(r)) islands.set(r, { tris: [], cut: list === tris[1] });
+      islands.get(r).tris.push(list[i], list[i + 1], list[i + 2]);
+    }
+  const of = new Uint8Array(count);
+  const eyes = [INDEX.get('LEye'), INDEX.get('REye')];
+  const faceFrom = INDEX.get(FACE[0][0]);
+  for (const { tris: t, cut } of islands.values()) {
+    const ids = [...new Set(t)];
+    const part = V.part[ids[0]];
+    let r = Region.upper;
+    if (part === 2) r = cut ? Region.hair : Region.hard;
+    else if (part === 1) {
+      const eye = ids.filter((i) => eyes.includes(V.bone[i * 4])).length / ids.length;
+      const jaw = ids.filter((i) => V.bone[i * 4] === faceFrom).length / ids.length;
+      r = eye > 0.9 && ids.length < 400 ? Region.eye : jaw > 0.98 && ids.length < 400 ? Region.mouth : Region.skin;
+    } else {
+      let skinny = 0;
+      for (let i = 0; i < t.length; i += 3) {
+        const u = (uv[t[i] * 2] + uv[t[i + 1] * 2] + uv[t[i + 2] * 2]) / 3;
+        const v = (uv[t[i] * 2 + 1] + uv[t[i + 1] * 2 + 1] + uv[t[i + 2] * 2 + 1]) / 3;
+        if (dist(sample(pic[0], u, v), skin) < SKINNY) skinny++;
+      }
+      const share = (re) => ids.filter((i) => re.test(main[i])).length / ids.length;
+      if ((skinny * 3) / t.length > 0.6) r = Region.skin;
+      else if (share(/Foot|Toe/) > 0.45) r = Region.shoe;
+      else if (share(/Thigh|Calf|Foot|Toe/) > 0.5) r = Region.lower;
+    }
+    for (const i of ids) of[i] = r;
+  }
+  // The scalp shares its island with the face: painted hair is what is not skin and sits high or behind.
+  for (let i = 0; i < count; i++) {
+    if (of[i] !== Region.skin || V.part[i] !== 1) continue;
+    const h = (pos[i * 3 + 1] - low) / (high - low);
+    const c = sample(pic[1], uv[i * 2], uv[i * 2 + 1]);
+    if ((h > 0.55 || pos[i * 3 + 2] < 0.0) && h > 0.25 && dist(c, skin) > SKINNY * 1.25) of[i] = Region.scalp;
+  }
+
+  /** Commonest colour of a region, weighted by how much cloth shows it. */
+  const tone = (r) => {
+    const bins = new Map();
+    const list = tris[0];
+    for (let i = 0; i < list.length; i += 3) {
+      if (of[list[i]] !== r || V.part[list[i]] !== 0) continue;
+      const [a, b, c] = [list[i], list[i + 1], list[i + 2]];
+      const area = Math.abs((uv[b * 2] - uv[a * 2]) * (uv[c * 2 + 1] - uv[a * 2 + 1]) - (uv[c * 2] - uv[a * 2]) * (uv[b * 2 + 1] - uv[a * 2 + 1]));
+      const c4 = sample(pic[0], (uv[a * 2] + uv[b * 2] + uv[c * 2]) / 3, (uv[a * 2 + 1] + uv[b * 2 + 1] + uv[c * 2 + 1]) / 3);
+      const key = c4.slice(0, 3).map((v) => Math.round(Math.cbrt(v) * 9)).join();
+      const bin = bins.get(key) ?? [0, 0, 0, 0];
+      for (let k = 0; k < 3; k++) bin[k] += c4[k] * area;
+      bin[3] += area;
+      bins.set(key, bin);
+    }
+    const best = [...bins.values()].sort((a, b) => b[3] - a[3])[0];
+    if (!best) return [0.05, 0.05, 0.05];
+    const c0 = best.slice(0, 3).map((v) => v / best[3]);
+    // Average of everything near the peak.
+    const acc = [0, 0, 0, 0];
+    for (const b of bins.values()) {
+      const c = b.slice(0, 3).map((v) => v / b[3]);
+      if (dist(c, c0) < 0.12) for (let k = 0; k < 4; k++) acc[k] += b[k];
+    }
+    return acc.slice(0, 3).map((v) => +(v / acc[3]).toFixed(4));
+  };
+  return { of, tones: [tone(Region.upper), tone(Region.lower), tone(Region.shoe)], skin: skin.map((v) => +v.toFixed(4)) };
+}

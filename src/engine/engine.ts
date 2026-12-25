@@ -6,7 +6,7 @@ import { Fog } from './fog/fog';
 import { castsShadow, Mat, mergeChunks, MeshWriter, type Stream, STREAMS } from './geometry/meshWriter';
 import { RadianceVolume } from './gi/radianceVolume';
 import { G } from './globals';
-import { Lights } from './lights/lights';
+import type { Lights } from './lights/lights';
 import { createCityMaterials } from './materials/cityMaterial';
 import { FieldLens } from './materials/fieldLens';
 import { PartAnim } from './materials/partAnim';
@@ -16,6 +16,7 @@ import { ambientOcclusion, hybridReflection } from './pipeline/screenLight';
 import { Props } from './props/props';
 import { Sky } from './sky/sky';
 import { Water } from './water/water';
+import { Roofs } from './weather/roofs';
 import { WeatherFx } from './weather/weather';
 
 export interface EngineStats {
@@ -52,14 +53,16 @@ export class Engine {
   /** Data overlay, pings and restless windows, per part. */
   readonly fieldLens: FieldLens;
   readonly city: Record<Stream, NodeMaterial>;
-  /** Resolves when procedural textures and signs are drawn. */
+  /** Resolves when signs are drawn and every surface has its first tier. */
   readonly texturesReady: Promise<void>;
   readonly sky: Sky;
-  readonly lights = new Lights();
+  readonly lights: Lights;
   readonly props = new Props();
   readonly water: Water;
   readonly weather: WeatherFx;
   readonly pipeline: Pipeline;
+  /** Assets the first frame waits for. */
+  readonly loading: Promise<unknown>[] = [];
   readonly stats: EngineStats = { fps: 0, cpuMs: 0, gpuMs: 0, triangles: 0, drawCalls: 0 };
 
   private constructor(
@@ -67,20 +70,23 @@ export class Engine {
     partCount: number,
   ) {
     this.gi = new RadianceVolume(renderer);
+    this.lights = this.gi.lamps;
+    this.lights.shadows.bind(this.scene);
     this.refineLight(this.gi);
     this.fog = new Fog(this.gi);
     this.anim = new PartAnim(partCount + SPARE_PARTS);
     this.fieldLens = new FieldLens(partCount + SPARE_PARTS);
-    const { streams, ready } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog);
+    const roofs = new Roofs();
+    const { streams, ready } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
     this.city = streams;
     this.texturesReady = ready;
     this.sky = new Sky(renderer, this.scene);
     this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog);
-    this.weather = new WeatherFx(this.scene, this.gi, this.sky);
+    this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
     for (const s of STREAMS) this.city[s].shadowSide = DoubleSide;
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
     this.scene.add(this.sun, this.sun.target);
-    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun);
+    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.lights);
   }
 
   static async create(canvas: HTMLCanvasElement, partCount: number): Promise<Engine> {
@@ -131,6 +137,7 @@ export class Engine {
       return mesh;
     });
     this.scene.add(...samples);
+    await Promise.all(this.loading);
     await this.pipeline.compile((done, total) => onProgress(done / total));
     await this.texturesReady;
     this.scene.remove(...samples);
@@ -167,6 +174,7 @@ export class Engine {
     this.env.jumped = false;
     this.sun.position.copy(G.sunDir.value).multiplyScalar(350);
     this.fieldLens.update(dt);
+    this.lights.update(dt, this.camera);
     this.gi.update(dt);
     this.fog.update(dt, this.camera);
     this.sky.update(dt);
