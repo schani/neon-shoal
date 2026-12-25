@@ -34,7 +34,7 @@ export function bus(quick = 1) {
   const tone = (x, y, z) => (hatches.f(x, y, z) < 0 ? 0.35 + ((Math.floor((z + 20) / 1.5) * 37) % 10) * 0.035 : 0.5);
   c.solid('paint', body.and(below(1.22)), { tone });
   c.solid('paint2', body.and(above(1.2201)));
-  c.solid('glass', shell.grow(-0.01).shell(0.008).and(openings.grow(0.014)), { h: 1.5, last: 1 });
+  c.solid('glass', shell.grow(-0.01).shell(0.036).and(openings.grow(0.014)), { h: 1.5, last: 1 });
   c.solid('trim', sheet(openings, 0.02).and(shell.grow(0.003).shell(0.026)), { h: 0.8, last: 2 });
   c.solid('trim', join([side.grow(0.014).shell(0.03).and(box(4, 0.07, 11.4, 0.02).at(0, 0.56, 0), 0.006).cut(within(0.8)), bow.grow(0.06).shell(0.09).and(box(2.3, 0.2, 2, 0.05).at(0, 0.5, 5.4), 0.02).and(side.grow(0.02), 0.05), box(2.3, 0.2, 0.1, 0.03).at(0, 0.52, -6.0)]), { last: 2 });
 
@@ -42,7 +42,7 @@ export function bus(quick = 1) {
   const lifts = [-4.1, -1.2, 1.7].flatMap((z) => [[0.66, z]]);
   c.solid('iron', join([...lifts.map(([x, z]) => sheet(box(0.86, 0.34, 2.5, 0.06), 0.02).and(below(0.1)).at(x, 0.26, z).mirror()), box(2.3, 0.08, 11.4, 0.02).at(0, 0.42, -0.1), box(0.3, 0.2, 9, 0.04).at(0, 0.3, -0.8)]), { last: 2 });
   c.solid('steel', join(lifts.map(([x, z]) => box(0.82, 0.11, 0.014, 0.003).turn('x', 26).repeat('z', 0.12, 20).at(x, 0.28, z).mirror())), { h: 0.7, last: 1 });
-  c.solid('glow', join(lifts.map(([x, z]) => box(0.8, 0.014, 2.4).at(x, 0.36, z).mirror())), { last: 3 });
+  c.solid('glow', join(lifts.map(([x, z]) => box(0.8, 0.04, 2.4).at(x, 0.36, z).mirror())), { last: 3 });
   for (const z of [-4.1, -1.2, 1.7]) c.lamp('lift', [0, 0.16, z], [0, -1, 0], { r: 0.8 });
   jet(c, 0.84, 0.78, -6.02, 0.17, 0.4);
 
@@ -81,7 +81,7 @@ export function bus(quick = 1) {
   lens(0.42, 0.12, 0.15, 'head', 1.1, -5.9);
   c.solid('amber', join([-0.7, 0, 0.7].map((x) => box(0.14, 0.04, 0.05, 0.014).at(x, 2.93, 5.62))), { h: 0.8, last: 2 });
   c.solid('tail', box(0.3, 0.04, 0.05, 0.014).at(0.6, 2.88, -5.94).mirror(), { h: 0.8, last: 2 });
-  c.solid('void', join([box(1.78, 0.25, 0.02).at(0, 2.66, 5.7), box(0.02, 0.22, 0.98).at(-1.09, 2.72, 3.5), box(1.5, 0.3, 0.02).at(0, 1.42, -5.82)]), { last: 2 });
+  c.solid('void', join([box(1.78, 0.25, 0.04).at(0, 2.66, 5.7), box(0.04, 0.22, 0.98).at(-1.09, 2.72, 3.5), box(1.5, 0.3, 0.04).at(0, 1.42, -5.81)]), { last: 2 });
   c.picture(ART.busFront, 'sign', (m) => move(m, 0, 2.66, 5.72), 1.74, 0.22, { last: 3 });
   c.picture(ART.busSide, 'sign', (m) => move(spin(m, 'y', -90), -1.105, 2.72, 3.5), 0.92, 0.2, { last: 2 });
   c.lamp('head', [0.72, 0.82, 5.9], [0.02, -0.12, 1], { both: true, r: 0.08 });

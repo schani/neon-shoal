@@ -68,6 +68,17 @@ export class Mill {
     });
   }
 
+  /** Points carried along `dir` until they meet the solid: { position, normal } for each list. */
+  drop(lists) {
+    const { buffer, byteOffset } = this.run('drop', Buffer.concat(lists.flatMap(({ solid, position, dir }) => [new Int32Array([solid, position.length / 3]), position, dir].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength)))));
+    let at = byteOffset;
+    return lists.map(({ position }) => {
+      const [p, n] = [0, 1].map((i) => new Float32Array(buffer.slice(at + i * position.length * 4, at + (i + 1) * position.length * 4)));
+      at += position.length * 8;
+      return { position: p, normal: n };
+    });
+  }
+
   close() {
     rmSync(this.dir, { recursive: true, force: true });
   }

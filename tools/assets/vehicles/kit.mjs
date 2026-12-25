@@ -3,9 +3,10 @@ import { Coat } from '../../../src/engine/vehicles/coats.ts';
 import { card, flip, move, spin } from './forms.mjs';
 import { merge, Mill, thin } from './mesh.mjs';
 import { parallel } from './pool.mjs';
-import { join, normal } from './sdf.mjs';
+import { join } from './sdf.mjs';
 
 const { max, hypot } = Math;
+const unit = (v) => v.map((e) => e / hypot(...v));
 
 const MESH = new URL('./mesh.mjs', import.meta.url).href;
 
@@ -22,8 +23,8 @@ export class Craft {
     this.quick = quick;
     this.pieces = [];
     this.solids = [];
+    this.joined = {};
     this.lamps = [];
-    this.spots = {};
   }
 
   /**
@@ -48,44 +49,26 @@ export class Craft {
    * It keeps `lift` metres clear of the paint.
    */
   decal(cell, at, dir, w, h, { up = [0, 1, 0], lift = 0.0012, coat = 'decal', both = false, last = 1, on } = {}) {
-    const body = on ?? (this.whole ??= join(this.solids));
-    const l = hypot(...dir);
-    const d = dir.map((v) => v / l);
-    const x = [up[1] * -d[2] - up[2] * -d[1], up[2] * -d[0] - up[0] * -d[2], up[0] * -d[1] - up[1] * -d[0]];
-    const xl = hypot(...x);
-    x.forEach((v, i) => (x[i] = v / xl));
+    const d = unit(dir);
+    const x = unit([up[1] * -d[2] - up[2] * -d[1], up[2] * -d[0] - up[0] * -d[2], up[0] * -d[1] - up[1] * -d[0]]);
     const y = [-d[1] * x[2] + d[2] * x[1], -d[2] * x[0] + d[0] * x[2], -d[0] * x[1] + d[1] * x[0]];
-    const [nx, ny] = [max(1, Math.round(w / 0.05)), max(1, Math.round(h / 0.05))];
-    const [p, n, uv, idx] = [[], [], [], []];
-    const g = [0, 0, 0];
+    const [nx, ny] = [w, h].map((v) => max(1, Math.ceil(v / max(0.05, w / 40))));
+    const [p, uv, idx] = [[], [], []];
+    const [u0, v0, u1, v1] = cell;
     for (let j = 0; j <= ny; j++)
       for (let i = 0; i <= nx; i++) {
-        const [a, b] = [(i / nx - 0.5) * w, (j / ny - 0.5) * h];
-        let q = [0, 1, 2].map((k) => at[k] + x[k] * a + y[k] * b);
-        for (let s = 0; s < 60; s++) {
-          const f = body.f(...q);
-          if (f < 0.0004) break;
-          q = q.map((v, k) => v + d[k] * f * 0.9);
-        }
-        normal(body, ...q, 0.004, g);
-        p.push(...q.map((v, k) => v + g[k] * lift));
-        n.push(...g);
-        uv.push(i / nx, j / ny);
+        const [a, b] = [i / nx, j / ny];
+        p.push(...[0, 1, 2].map((k) => at[k] + x[k] * (a - 0.5) * w + y[k] * (b - 0.5) * h));
+        uv.push(u0 + (u1 - u0) * a, v0 + (v1 - v0) * b);
         if (i && j) {
           const s = j * (nx + 1) + i;
           idx.push(s - nx - 2, s - nx - 1, s, s - nx - 2, s, s - 1);
         }
       }
-    const [u0, v0, u1, v1] = cell;
-    for (let i = 0; i < uv.length; i += 2) [uv[i], uv[i + 1]] = [u0 + (u1 - u0) * uv[i], v0 + (v1 - v0) * uv[i + 1]];
-    const mesh = { position: Float32Array.from(p), normal: Float32Array.from(n), uv: Float32Array.from(uv), index: Uint32Array.from(idx) };
-    this.form(coat, mesh, { last });
-    if (both) {
-      // Lettering must read the right way round on the other side too.
-      const m = flip(mesh);
-      m.uv = m.uv.map((v, i) => (i % 2 ? v : u0 + u1 - v));
-      this.form(coat, m, { last });
-    }
+    const mesh = { position: Float32Array.from(p), uv: Float32Array.from(uv), index: Uint32Array.from(idx) };
+    this.pieces.push({ coat, last, mesh, wrap: { on: on ?? (this.joined[this.solids.length] ??= join([...this.solids])), dir: d, lift } });
+    // Lettering must read the right way round on the other side too.
+    if (both) this.pieces.push({ coat, last, mesh, wrap: { of: this.pieces.length - 1, across: u0 + u1 } });
     return this;
   }
 
@@ -108,20 +91,36 @@ export class Craft {
     const [w, t, l] = this.size;
     const bounds = [-w / 2 - 0.2, -this.deep, -l / 2 - 0.3, w / 2 + 0.2, t + 0.3, l / 2 + 0.3];
     const cut = this.pieces.filter((p) => p.solid);
-    const mill = new Mill([...cut.map((p) => p.solid), join(this.solids)]);
+    const wraps = this.pieces.filter((p) => p.wrap?.on);
+    const bodies = [...new Set(wraps.map((p) => p.wrap.on))];
+    const mill = new Mill([...cut.map((p) => p.solid), join(this.solids), ...bodies]);
     const meshes = mill.meshes(cut.map((p, i) => ({ solid: i, h: p.h, bounds })));
-    const scale = hypot(...this.size) / 5.5;
-    const raw = this.pieces.map((p) => (p.solid ? meshes[cut.indexOf(p)] : p.mesh));
-    raw.forEach((m, i) => {
-      if (!m.index.length) throw new Error(`${this.name}: nothing left of a piece of ${this.pieces[i].coat}`);
+    mill.drop(wraps.map((p) => ({ solid: cut.length + 1 + bodies.indexOf(p.wrap.on), position: p.mesh.position, dir: Float32Array.from({ length: p.mesh.position.length }, (_, i) => p.wrap.dir[i % 3]) }))).forEach((m, i) => {
+      const { mesh, wrap } = wraps[i];
+      for (let k = 0; k < m.normal.length; k += 3) m.normal.set(unit(m.normal.subarray(k, k + 3)), k);
+      wraps[i].mesh = { ...mesh, normal: m.normal, position: m.position.map((v, k) => v + m.normal[k] * wrap.lift) };
     });
-    const thinned = await parallel(MESH, 'thin', raw.map((m, i) => (this.pieces[i].solid ? [m, 0.0004 * this.quick * max(1, scale * 0.6), 0.008] : [m, 0, 0])));
+    for (const p of this.pieces) {
+      if (p.wrap?.of === undefined) continue;
+      const m = flip(this.pieces[p.wrap.of].mesh);
+      p.mesh = { ...m, uv: m.uv.map((v, i) => (i % 2 ? v : p.wrap.across - v)) };
+    }
+    const scale = hypot(...this.size) / 5.5;
+    const found = this.pieces.map((p) => (p.solid ? meshes[cut.indexOf(p)] : p.mesh));
+    // Drafts are too coarse for the thinnest pieces.
+    const pieces = this.pieces.filter((p, i) => {
+      if (found[i].index.length) return true;
+      if (this.quick === 1) throw new Error(`${this.name}: nothing left of a piece of ${p.coat}`);
+      return false;
+    });
+    const raw = found.filter((m) => m.index.length);
+    const thinned = await parallel(MESH, 'thin', raw.map((m, i) => (pieces[i].solid ? [m, 0.0004 * this.quick * max(1, scale * 0.6), 0.008] : [m, 0, 0])));
     const fine = thinned.map((m, i) => {
-      const { copies } = this.pieces[i];
+      const { copies } = pieces[i];
       return copies ? merge(copies.map(([x, y, z, yaw = 0]) => move(spin({ position: m.position, normal: m.normal, index: m.index }, 'y', yaw), x, y, z))) : m;
     }).map((m) => ({ position: m.position, normal: m.normal, index: m.index, uv: m.uv ?? new Float32Array((m.position.length / 3) * 2) }));
     mill.wear(cut.length, fine).forEach((worn, i) => {
-      const { tone } = this.pieces[i];
+      const { tone } = pieces[i];
       const p = fine[i].position;
       fine[i].wear = new Float32Array((worn.length / 3) * 4);
       for (let k = 0; k < worn.length / 3; k++) fine[i].wear.set([worn[k * 3], worn[k * 3 + 1], worn[k * 3 + 2], tone ? tone(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]) : 0.5], k * 4);
@@ -129,14 +128,14 @@ export class Craft {
     mill.close();
     const jobs = LEVELS.flatMap((error, level) => {
       const e = error * (scale > 1 ? scale ** 0.6 : scale) * (level ? 1 : this.quick);
-      return this.pieces.flatMap((p, i) => (p.last < level ? [] : [{ level, i, args: [fine[i], !p.solid && level < 2 ? 0 : e, [0.02, 0.05, 0.1, 0.16][level]] }]));
+      return pieces.flatMap((p, i) => (p.last < level ? [] : [{ level, i, args: [fine[i], !p.solid && level < 2 ? 0 : e, [0.02, 0.05, 0.1, 0.16][level]] }]));
     });
     const done = await parallel(MESH, 'thin', jobs.map((j) => j.args));
     return LEVELS.map((_, level) =>
       merge(
         jobs.flatMap((j, k) => {
           const m = done[k];
-          return j.level === level && m.index.length ? [{ ...m, material: new Uint8Array(m.position.length / 3).fill(Coat[this.pieces[j.i].coat]) }] : [];
+          return j.level === level && m.index.length ? [{ ...m, material: new Uint8Array(m.position.length / 3).fill(Coat[pieces[j.i].coat]) }] : [];
         }),
       ),
     );

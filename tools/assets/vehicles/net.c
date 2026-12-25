@@ -4,6 +4,7 @@
  * leaves a much shorter tape for the points inside.
  *   net mesh <tapes> <in> <out>   in: { solid, h, bounds[6] }...;   out: per job { vertices, triangles }, positions, normals, indices
  *   net wear <tapes> <in> <out>   in: { solid, n }, positions, normals...;   out: { openness, edge, hollow } per point
+ *   net drop <tapes> <in> <out>   in: the same, with directions for normals;   out: where each ray lands, and the normal there
  */
 #include <math.h>
 #include <pthread.h>
@@ -332,6 +333,21 @@ static void *wear(void *arg) {
   return 0;
 }
 
+static void drop(const Tape *t, int count, float *p, const float *dir, float *g) {
+  float x[LANE], y[LANE], z[LANE], d[LANE];
+  for (int i = 0; i < count; i += LANE) {
+    const int m = count - i < LANE ? count - i : LANE;
+    float *at = p + i * 3;
+    for (int s = 0; s < 80; s++) {
+      for (int k = 0; k < m; k++) { x[k] = at[k * 3]; y[k] = at[k * 3 + 1]; z[k] = at[k * 3 + 2]; }
+      P[0] = x; P[1] = y; P[2] = z;
+      run(t, d, m);
+      for (int k = 0; k < m; k++) if (d[k] > 2e-4f) for (int c = 0; c < 3; c++) at[k * 3 + c] += dir[(i + k) * 3 + c] * d[k] * 0.9f;
+    }
+    slope(t, at, m, 0.004f, g + i * 3, d);
+  }
+}
+
 int main(int argc, char **argv) {
   if (argc < 5) return 1;
   FILE *tapes = fopen(argv[2], "rb"), *in = fopen(argv[3], "rb"), *out = fopen(argv[4], "wb");
@@ -353,6 +369,15 @@ int main(int argc, char **argv) {
       float *p = malloc((size_t)head[1] * 24 + 4);
       if (fread(p, 24, head[1], in) != (size_t)head[1]) return 3;
       float *r = malloc((size_t)head[1] * 12 + 4);
+      if (argv[1][0] == 'd') {
+        scratch(1);
+        drop(t + head[0], head[1], p, p + (size_t)head[1] * 3, r);
+        scratch(0);
+        fwrite(p, 12, head[1], out);
+        fwrite(r, 12, head[1], out);
+        free(p); free(r);
+        continue;
+      }
       Worn worn[THREADS];
       pthread_t thread[THREADS];
       pthread_attr_t attr;

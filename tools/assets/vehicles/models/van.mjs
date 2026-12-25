@@ -41,7 +41,7 @@ export function van(quick = 1) {
   body = body.cut(inside).cut(openings, 0.006).cut(wells, 0.008).cut(join([face, mouth, vents]), 0.008);
   const doorShape = prism('x', door, 0.05);
   c.solid('paint', body, { tone: (x, y, z) => (Math.abs(x) > 0.6 && doorShape.f(0, y, z) < 0 ? 0.62 : slide.f(1, y, z) < 0 ? (x > 0 ? 0.4 : 0.52) : z < -2.85 ? (x > 0 ? 0.6 : 0.42) : 0.5) });
-  c.solid('glass', shell.grow(-0.008).shell(0.006).and(openings.grow(0.012)), { h: 1.5, last: 2 });
+  c.solid('glass', shell.grow(-0.008).shell(0.022).and(openings.grow(0.012)), { h: 1.5, last: 2 });
   c.solid('trim', sheet(openings, 0.012).and(shell.grow(0.003).shell(0.018)), { h: 0.9, last: 1 });
 
   // Cladding, bumpers, kick plates.
@@ -65,13 +65,13 @@ export function van(quick = 1) {
   cluster(0.76, 0.1, 'head');
   c.solid('iron', join([box(0.13, 0.5, 0.04, 0.012).at(0.9, 0.94, -2.97)]).mirror(), { last: 1 });
   c.solid('amber', box(0.12, 0.03, 0.04, 0.01).at(0.3, 2.33, 1.42).mirror(), { h: 0.8, last: 2 });
-  c.solid('void', box(1.08, 0.14, 0.02).at(0, 0.47, 2.8), { last: 1 });
+  c.solid('void', box(1.08, 0.14, 0.03).at(0, 0.47, 2.8), { last: 1 });
   c.solid('iron', box(1.1, 0.012, 0.03, 0.003).repeat('y', 0.034, 4).at(0, 0.47, 2.9), { h: 0.7, last: 0 });
 
   // Lift units and thrusters.
   c.solid('iron', join(lifts.map(([x, z]) => sheet(box(0.54, 0.3, 0.82, 0.05), 0.014).and(below(0.1)).at(x, 0.3, z).mirror())), { last: 1 });
   c.solid('steel', join(lifts.map(([x, z]) => box(0.52, 0.085, 0.01, 0.002).turn('x', 24).repeat('z', 0.075, 10).at(x, 0.32, z).mirror())), { h: 0.7, last: 1 });
-  c.solid('glow', join(lifts.map(([x, z]) => box(0.5, 0.012, 0.76).at(x, 0.4, z).mirror())), { last: 3 });
+  c.solid('glow', join(lifts.map(([x, z]) => box(0.5, 0.03, 0.76).at(x, 0.4, z).mirror())), { last: 3 });
   c.lamp('lift', [0, 0.24, 0], [0, -1, 0], { r: 0.5 });
   const nacelle = slab('z', [[-0.17, -0.17], [0.17, -0.17], [0.17, 0.13], [0.09, 0.2], [-0.17, 0.2]], 1.15, 0.05, 0.03).at(0.72, 0.5, -2.62).mirror();
   c.solid('paint2', nacelle.cut(rod('z', 0.125, 0.6).at(0.72, 0.5, -3.2).mirror(), 0.006), { last: 2 });
@@ -79,7 +79,7 @@ export function van(quick = 1) {
 
   // Roof: refrigeration unit with two fans, marker lamps, rack, cable.
   c.solid('cream', box(1.42, 0.3, 0.78, 0.07).at(0, 2.47, 0.72).cut(join([rod('y', 0.24, 0.2).at(0.34, 2.63, 0.7).mirror(), box(1.2, 0.14, 0.1, 0.02).at(0, 2.48, 1.12)]), 0.008).score([plane(0, 1, 0, 2.4)], 0.003, 0.008), { last: 2 });
-  c.solid('void', join([rod('y', 0.235, 0.012).at(0.34, 2.545, 0.7).mirror(), box(1.18, 0.12, 0.012).at(0, 2.48, 1.075)]), { last: 1 });
+  c.solid('void', join([rod('y', 0.235, 0.03).at(0.34, 2.54, 0.7).mirror(), box(1.18, 0.12, 0.03).at(0, 2.48, 1.07)]), { last: 1 });
   c.solid('iron', join([box(1.2, 0.01, 0.02, 0.002).repeat('y', 0.026, 5).at(0, 2.48, 1.1), ring('y', 0.09, 0.005).at(0.34, 2.615, 0.7).mirror(), ring('y', 0.16, 0.005).at(0.34, 2.615, 0.7).mirror(), box(0.48, 0.008, 0.012).at(0.34, 2.612, 0.7).mirror(), box(0.012, 0.008, 0.48).at(0.34, 2.612, 0.7).mirror()]), { h: 0.7, last: 0 });
   const rack = [];
   for (const s of [-1, 1]) {
@@ -96,7 +96,7 @@ export function van(quick = 1) {
   c.form('iron', tube([[0.6, 2.3, 1.2], [0.62, 2.95, 0.95]], [0.007, 0.002], 6), { last: 0 });
 
   for (const z of axles) wheel(c, 0.875, 0.36, z, 0.36, 0.235);
-  c.solid('void', sheet(wells, 0.004).and(side.grow(-0.02)).cut(within(0.5)).add(box(1.1, 0.2, 0.1, 0.03).at(0, 0.36, axles[0]), box(1.1, 0.2, 0.1, 0.03).at(0, 0.36, axles[1])), { h: 1.5, last: 2 });
+  c.solid('void', sheet(wells, 0.02).and(side.grow(-0.02)).cut(within(0.5)).add(box(1.1, 0.2, 0.1, 0.03).at(0, 0.36, axles[0]), box(1.1, 0.2, 0.1, 0.03).at(0, 0.36, axles[1])), { h: 1.5, last: 2 });
   c.solid('iron', join([box(0.1, 0.1, 5.2, 0.012).at(0.85, 0.28, -0.1).mirror(), box(1.5, 0.06, 0.12, 0.012).at(0, 0.27, 0.5), box(1.5, 0.06, 0.12, 0.012).at(0, 0.27, -0.55), rod('z', 0.05, 2.6, 0.01).at(0.1, 0.25, -0.8), box(0.3, 0.12, 0.8, 0.03).at(-0.02, 0.26, -2.0)]), { last: 1 });
 
   // Cab.

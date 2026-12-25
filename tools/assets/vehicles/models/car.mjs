@@ -8,7 +8,7 @@ import { ART } from '../art.mjs';
 const { abs } = Math;
 
 export function car(name, spec, quick = 1) {
-  const s = { width: 0, seams: [], ...spec };
+  const s = { seams: [], seatY: 0.36, ...spec };
   const c = new Craft(name, [2.2, s.roof + 0.25, 5], { h: 0.0055, quick });
 
   // Skin: half-width along the car and up the side, height along the car and across it.
@@ -76,7 +76,7 @@ export function car(name, spec, quick = 1) {
   c.solid('paint', body, { tone: panel });
 
   // Glass.
-  const pate = cabin.grow(-0.007).shell(0.006);
+  const pate = cabin.grow(-0.007).shell(0.018);
   c.solid('glass', pate.and(openings.grow(0.012)), { h: 1.3, last: 2 });
   const gasket = sheet(openings, 0.011).and(cabin.grow(0.0025).shell(0.016));
   c.solid('trim', gasket, { h: 0.8, last: 1 });
@@ -106,7 +106,7 @@ export function car(name, spec, quick = 1) {
     c.solid(coat, box(w, h, 0.045, 0.008).at(x, s.stern.y, zr).mirror(), { h: 0.9, last: 3 });
     c.solid('chrome', sheet(box(w + 0.012, h + 0.012, 0.3, 0.008), 0.004).and(box(1, 1, 0.05)).at(x, s.stern.y, zr).mirror(), { h: 0.7, last: 0 });
   });
-  c.solid('void', box(1.03, 0.09, 0.02).at(0, 0.34, s.nose(0.34) - 0.14), { last: 1 });
+  c.solid('void', box(1.03, 0.09, 0.03).at(0, 0.34, s.nose(0.34) - 0.14), { last: 1 });
   c.solid('iron', box(1.04, 0.01, 0.03, 0.003).repeat('y', 0.026, 4).at(0, 0.34, s.nose(0.34) - 0.09), { h: 0.7, last: 0 });
   const slats = box(0.02, 0.022, 0.6, 0.004).turn('z', 38).repeat('y', 0.045, 7).at(0.93, 0.69, -1.33).mirror().and(gills.grow(-0.004));
   c.solid('iron', slats, { h: 0.7, last: 1 });
@@ -115,21 +115,21 @@ export function car(name, spec, quick = 1) {
   // Lift units: a dark box, a row of vanes, light from deep inside.
   c.solid('iron', join(lifts.map(([x, z]) => sheet(box(0.44, 0.3, 0.68, 0.05), 0.012).and(below(0.1)).at(x, 0.27, z))).mirror(), { last: 1 });
   c.solid('steel', join(lifts.map(([x, z]) => box(0.42, 0.075, 0.008, 0.002).turn('x', 24).repeat('z', 0.062, 10).at(x, 0.28, z))).mirror(), { h: 0.7, last: 1 });
-  c.solid('glow', join(lifts.map(([x, z]) => box(0.4, 0.012, 0.62).at(x, 0.36, z))).mirror(), { last: 3 });
+  c.solid('glow', join(lifts.map(([x, z]) => box(0.4, 0.03, 0.62).at(x, 0.36, z))).mirror(), { last: 3 });
   // Main thrusters under the tail.
   const [tx, ty] = s.jets;
   const jz = s.tail(ty) - 0.02;
-  jet(c, tx, ty, jz, 0.112, 0.3);
+  jet(c, tx, ty, jz, 0.13, 0.34);
 
   // Running gear.
-  for (const z of arches) wheel(c, 0.845 + s.width, s.wheel, z, s.wheel, 0.215);
-  c.solid('void', sheet(wells, 0.004).and(side.grow(-0.02)).cut(within(0.5)).add(box(1.1, 0.2, 0.08, 0.03).at(0, s.wheel, arches[0]), box(1.1, 0.2, 0.08, 0.03).at(0, s.wheel, arches[1])), { h: 1.5, last: 2 });
+  for (const z of arches) wheel(c, plan(z) - 0.125, s.wheel, z, s.wheel, 0.215);
+  c.solid('void', sheet(wells, 0.02).and(side.grow(-0.02)).cut(within(0.5)).add(box(1.1, 0.2, 0.08, 0.03).at(0, s.wheel, arches[0]), box(1.1, 0.2, 0.08, 0.03).at(0, s.wheel, arches[1])), { h: 1.5, last: 2 });
   // Belly: pan, frame rails, pipes.
   c.solid('iron', join([box(0.09, 0.06, 3.4, 0.012).at(0.76, 0.245, 0).mirror(), box(1.5, 0.05, 0.1, 0.012).at(0, 0.24, 0), box(0.34, 0.09, 1.2, 0.02).at(0, 0.24, -1.45), rod('z', 0.05, 1.5, 0.01).at(0.16, 0.225, 0.95), rod('z', 0.035, 2.4, 0.01).at(-0.1, 0.23, 0.3)]), { last: 1 });
 
   // Inside.
-  const y0 = s.seatY ?? 0.5;
-  c.solid('cloth', join([box(1.4, 0.03, 2.2).at(0, 0.38, g.mid), seat(0.5).at(0.36, y0, g.mid + 0.18), seat(0.5).at(-0.36, y0, g.mid + 0.18), seat(1.24).at(0, y0 + 0.02, g.mid - 0.72), box(1.36, 0.22, 0.4, 0.07).at(0, 0.8, g.front[0] - 0.27)]), { h: 1.7, last: 1 });
+  const y0 = s.seatY;
+  c.solid('cloth', join([box(1.4, 0.03, 2.2).at(0, 0.29, g.mid), seat(0.5).at(0.36, y0, g.mid + 0.18), seat(0.5).at(-0.36, y0, g.mid + 0.18), box(1.24, 0.16, 0.5, 0.06).at(0, y0 + 0.02, g.mid - 0.6), box(1.24, 0.52, 0.14, 0.06).turn('x', -20).at(0, y0 + 0.3, g.mid - 0.92), box(1.36, 0.22, 0.4, 0.07).at(0, 0.8, g.front[0] - 0.27)]), { h: 1.7, last: 1 });
   c.solid('dash', join([box(0.46, 0.07, 0.01).turn('x', 20).at(-0.36, 0.86, g.front[0] - 0.48), box(0.3, 0.13, 0.01).turn('x', 16).at(0.06, 0.84, g.front[0] - 0.48)]), { h: 1, last: 1 });
   c.solid('trim', ring('z', 0.17, 0.014).turn('x', 24).at(-0.36, 0.79, g.front[0] - 0.62), { h: 1, last: 1 });
   people(c, [[-0.36, y0 + 0.08, g.mid + 0.14]], { capped: s.capped, hand: [0.14, 0.2, 0.27] });
@@ -214,7 +214,7 @@ export const taxi = (quick) =>
     jets: [0.5, 0.36],
     handles: [[-0.16, 0.86], [-0.88, 0.87]],
     plate: 'plateB',
-    capped: true,
+    capped: true, seatY: 0.46,
     extra: (c) => {
       c.solid('trim', box(0.52, 0.03, 0.2, 0.01).at(0, 1.475, -0.2), { last: 1 });
       c.solid('cream', box(0.46, 0.13, 0.14, 0.03).at(0, 1.55, -0.2), { last: 2 });

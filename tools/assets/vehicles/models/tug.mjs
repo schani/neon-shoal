@@ -23,7 +23,7 @@ export function tug(quick = 1) {
   c.solid('hull', lines.body.score(plates, 0.004, 0.005, 0.002).cut(well, 0.01).cut(ports, 0.01), { tone: (x, y, z) => 0.45 + ((Math.floor(z / 2 + 0.5 + 9) * 3) % 4) * 0.05 });
   c.solid('iron', all([lines.skin.grow(-0.06), stern.grow(-0.06), lines.under(0.72)]).and(lines.under(0.8).not()), { h: 1.4, last: 2 });
   c.solid('trim', join([lines.belt(0.28, 0.5, 0.11, 0.05), lines.belt(-0.04, 0.03, 0.05, 0.015)]), { last: 3 });
-  c.solid('rust', lines.belt(1.5, 1.56, 0.012, 0.004), { h: 1.2, last: 0 });
+  c.solid('rust', lines.belt(1.5, 1.56, 0.03, 0.01), { h: 1.2, last: 0 });
 
   // Deckhouse, wheelhouse, funnel.
   const house = slab('y', [[-1.45, -3.0], [1.45, -3.0], [1.45, 2.2], [1.05, 3.2], [-1.05, 3.2], [-1.45, 2.2]], 2.6, 0.12, 0.05).at(0, 1.8, 0);
@@ -31,7 +31,7 @@ export function tug(quick = 1) {
   const portholes = join([-2.2, -1.0, 0.2, 1.4].map((z) => rod('x', 0.16, 4).at(0, 2.35, z))).cut(within(1));
   const doorway = prism('x', [[-0.72, 0.8], [-0.72, 2.72], [-0.08, 2.72], [-0.08, 0.8]], 0.09).cut(within(1));
   c.solid('cream', house.score([doorway, plane(0, 1, 0, 1.4).and(within(3)), plane(0, 0, 1, 1.0), plane(0, 0, 1, -1.6)], 0.006, 0.02, 0.003).cut(portholes, 0.01));
-  c.solid('glass', house.grow(-0.03).shell(0.012).and(portholes.grow(0.02)), { h: 1.2, last: 1 });
+  c.solid('glass', house.grow(-0.03).shell(0.045).and(portholes.grow(0.02)), { h: 1.2, last: 1 });
   c.solid('cabin', box(2.5, 1.0, 5).at(0, 2.3, 0).and(portholes.grow(0.05)).cut(within(1.3)), { h: 1.3, last: 1 });
   c.solid('steel', sheet(portholes, 0.022).and(house.grow(0.022).shell(0.05)), { h: 0.7, last: 1 });
   c.solid('iron', join([box(3.2, 0.09, 6.5, 0.02).at(0, roofY + 0.03, 0.1), box(3.3, 0.05, 6.6, 0.01).at(0, roofY + 0.05, 0.1)]), { h: 1.2, last: 3 });
@@ -47,7 +47,7 @@ export function tug(quick = 1) {
   ]);
   const cabin = wheel.grow(-0.06).and(above(3.2));
   c.solid('cream', wheel.score([plane(0, 1, 0, 3.95)], 0.005, 0.012).cut(cabin).cut(glazing, 0.01));
-  c.solid('glass', wheel.grow(-0.02).shell(0.012).and(glazing.grow(0.02)), { h: 1.2, last: 2 });
+  c.solid('glass', wheel.grow(-0.02).shell(0.045).and(glazing.grow(0.02)), { h: 1.2, last: 2 });
   c.solid('wood', sheet(glazing, 0.024).and(wheel.grow(0.012).shell(0.05)), { h: 0.8, last: 1, tone: () => 0.4 });
   c.solid('iron', join([box(2.95, 0.07, 3.8, 0.03).at(0, 5.36, 1.1), box(2.7, 0.08, 3.4, 0.03).at(0, 5.42, 1.05)]), { last: 3 });
   c.solid('cabin', box(0.5, 0.03, 0.5, 0.01).at(0, 5.24, 0.9), { last: 2 });

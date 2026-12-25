@@ -50,7 +50,7 @@ export function airship(quick = 1) {
     prism('x', [[5.5, y0 - 1.75], [5.5, y0 - 0.45], [7.0, y0 - 0.45], [7.35, y0 - 1.05], [6.4, y0 - 1.75]], 0.12),
   ]).cut(within(0.8)).add(prism('z', [[-1.1, y0 - 1.6], [-0.08, y0 - 1.6], [-0.08, y0 - 0.3], [-1.1, y0 - 0.3]], 0.12).mirror().and(ahead(6)));
   c.solid('paint2', pod.score([-3, 0, 3, 5.2].map((z) => plane(0, 0, 1, z)), 0.012, 0.03).cut(pod.grow(-0.1)).cut(eyes, 0.02), { h: 0.55, last: 3 });
-  c.solid('glass', pod.grow(-0.05).shell(0.02).and(eyes.grow(0.03)), { h: 0.7, last: 2 });
+  c.solid('glass', pod.grow(-0.05).shell(0.09).and(eyes.grow(0.03)), { h: 0.7, last: 2 });
   c.solid('trim', sheet(eyes, 0.045).and(pod.grow(0.02).shell(0.09)), { h: 0.5, last: 1 });
   c.solid('cabin', box(0.4, 0.05, 10, 0.02).at(0, y0 - 0.2, 0).add(box(0.6, 0.05, 0.6, 0.02).at(0, y0 - 0.2, 6)), { h: 0.6, last: 2 });
   c.solid('cloth', join([box(2.6, 0.1, 11.5).at(0, y0 - 2.0, 0), box(2.2, 0.8, 0.6, 0.1).at(0, y0 - 1.65, 6.4)]), { last: 1 });

@@ -65,7 +65,7 @@ export function ferry(quick = 1) {
     prism('x', [[8.42, f3 + 1.12], [8.42, f3 + 1.93], [8.73, f3 + 1.93], [8.73, f3 + 1.12]], 0.05).cut(within(0.9)),
   ]);
   c.solid('cream', house.score([plane(0, 1, 0, f3 + 0.95)], 0.008, 0.016).cut(house.grow(-0.07).and(above(f3 + 0.2))).cut(eyes, 0.01).double(), { h: 0.8, last: 3 });
-  c.solid('glass', house.grow(-0.025).shell(0.014).and(eyes.grow(0.02)).double(), { h: 1, last: 2 });
+  c.solid('glass', house.grow(-0.025).shell(0.055).and(eyes.grow(0.02)).double(), { h: 1, last: 2 });
   c.solid('wood', sheet(eyes, 0.028).and(house.grow(0.014).shell(0.06)).double(), { h: 0.7, last: 1, tone: () => 0.3 });
   c.solid('iron', box(3.1, 0.09, 2.9, 0.04).at(0, f3 + 2.28, 7.62).double(), { last: 3 });
   c.solid('cabin', box(0.4, 0.04, 0.4, 0.01).at(0, f3 + 2.16, 7.4).double(), { h: 0.8, last: 2 });
