@@ -58,7 +58,7 @@ interface Slot {
   index: number;
 }
 
-/** Picture arrays of one stream. Solid layers come in two sizes. */
+/** Picture arrays of one stream and size. */
 export interface Maps {
   color: TextureArray;
   normal: TextureArray;
@@ -85,7 +85,7 @@ export class PropLibrary {
   readonly layers: StorageBufferAttribute;
   /** Index of the first cut layer. */
   readonly cutLayers = LIBRARY.solid.length;
-  readonly maps: { large: Maps; small: Maps; cut: Maps };
+  readonly maps: Record<PropStream, { large: Maps; small: Maps }>;
   /** Called whenever another level of some model can be drawn. */
   onLoad: () => void = () => {};
   /** Files asked for and not yet in. */
@@ -130,31 +130,35 @@ export class PropLibrary {
     this.models = new StorageBufferAttribute(this.table, 4);
 
     const { solid, cut } = LIBRARY;
-    const large = solid.filter((l) => l.size > 512).length;
-    this.maps = { large: maps(renderer, 'Prop', 1024, large), small: maps(renderer, 'Prop small', 512, solid.length - large, { bare: true }), cut: maps(renderer, 'Prop cut-out', 1024, cut.length, { cutout: true }) };
-    const next = { large: 0, small: 0, cut: 0 };
+    const sizes = (label: string, of: readonly Layer[], cutout: boolean) => {
+      const large = of.filter((l) => l.size > 512).length;
+      return { large: maps(renderer, label, 1024, large, { cutout }), small: maps(renderer, `${label} small`, 512, of.length - large, { cutout, bare: true }) };
+    };
+    this.maps = { solid: sizes('Prop', solid, false), cut: sizes('Prop cut-out', cut, true) };
+    const next = { solid: { large: 0, small: 0 }, cut: { large: 0, small: 0 } };
     const all = [...solid, ...cut];
     const layers = new Uint32Array(all.length * 4);
     all.forEach((l, i) => {
-      const kind = i >= solid.length ? 'cut' : l.size > 512 ? 'large' : 'small';
-      const slice = next[kind]++;
-      this.slices.push({ maps: this.maps[kind], slice, key: l.key });
+      const stream = i < solid.length ? 'solid' : 'cut';
+      const size = l.size > 512 ? 'large' : 'small';
+      const slice = next[stream][size]++;
+      this.slices.push({ maps: this.maps[stream][size], slice, key: l.key });
       const [r = 1, g = 1, b = 1] = (l.paint ?? []).map((c) => Math.sqrt(c));
       const [x = 0, y = 0, z = 0] = l.lamp ?? [];
       const byte = (c: number) => Math.round(Math.min(1, c) * 1023);
-      layers.set([slice | (kind === 'large' ? 256 : 0), byte(r) | (byte(g) << 10) | (byte(b) << 20), half(x) | (half(y) << 16), half(z)], i * 4);
+      layers.set([slice | (size === 'large' ? 256 : 0), byte(r) | (byte(g) << 10) | (byte(b) << 20), half(x) | (half(y) << 16), half(z)], i * 4);
     });
     this.layers = new StorageBufferAttribute(layers, 4);
   }
 
   /** GPU memory of the pictures, bytes. */
   get bytes(): number {
-    return Object.values(this.maps).flatMap((m) => Object.values(m as unknown as Record<string, TextureArray>)).reduce((s, t) => s + t.bytes, 0);
+    return Object.values(this.maps).flatMap(({ large, small }) => [large, small]).flatMap((m) => [m.color, m.normal, m.mask]).reduce((s, t) => s + t.bytes, 0);
   }
 
   /** Models or full-size pictures are still on their way. */
   get loading(): boolean {
-    return this.pending > 0 || this.maps.cut.color.loading;
+    return this.pending > 0 || this.maps.cut.large.color.loading;
   }
 
   /** Resolves when everything asked for so far is in. */
@@ -282,6 +286,6 @@ function maps(renderer: WebGPURenderer, label: string, size: number, count: numb
   return {
     color: new TextureArray(renderer, { label: `${label} colour`, kind: 'color', size, layers, cutout, bare }),
     normal: new TextureArray(renderer, { label: `${label} normal`, kind: 'normal', size, layers, planes: 2, bare: true }),
-    mask: new TextureArray(renderer, { label: `${label} mask`, kind: 'mask', size, layers, planes: 4, bare: true }),
+    mask: new TextureArray(renderer, { label: `${label} mask`, kind: 'mask', size: size / 2, layers, planes: 4, bare: true }),
   };
 }
