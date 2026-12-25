@@ -172,7 +172,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, P: vec3f, N: vec3f
     }
     // Down and stray fibres stand out against a lamp behind them.
     let behind = 0.4 + 2.6 * pow(clamp(-dot(V, to), 0.0, 1.0), 2.0); let down = max(bodyDown(soft), max(hair * 0.4, select(0.0, 0.12, skin)));
-    spec += hue * (paint * 0.5 + 0.03) * (edge * behind * clamp((nr + 0.5) / 1.5, 0.0, 1.0) * down * pure * seem);
+    spec += hue * mix(paint * 0.5 + 0.03, albedo * 0.6 / max(paint.r, 0.1), hair) * (edge * behind * clamp((nr + 0.5) / 1.5, 0.0, 1.0) * down * pure * seem);
     // Skin without any flesh is an eye. Its cornea, a smaller ball in front, mirrors the lamp; on set that is placed so that it shows below the lid.
     if (skin && kind.y < 0.1) {
       let up = matter.w * 2.0 - 1.0; let round = tilt * 2.0 * LAMP_PI; let level = sqrt(max(1.0 - up * up, 0.0)); let gaze = vec3f(sin(round) * level, up, cos(round) * level);

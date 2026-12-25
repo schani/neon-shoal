@@ -1118,7 +1118,7 @@ export const broom = () => made(
   }, 0, 1, 2),
   only('tool', Region.card, (r) => loft(r, (a, t) => {
     const s = (v) => Math.sign(v) * Math.abs(v) ** 0.6;
-    return [s(Math.sin(a)) * (0.13 + 0.045 * t) + 0.004 * Math.sin(a * 23), -0.75 - 0.13 * t, s(Math.cos(a)) * (0.02 + 0.03 * t) + 0.004 * Math.sin(a * 17)];
+    return [s(Math.sin(a)) * (0.13 + 0.045 * t) + 0.002 * Math.sin(a * 23), -0.75 - 0.13 * t, s(Math.cos(a)) * (0.02 + 0.03 * t) + 0.002 * Math.sin(a * 17)];
   }, 36, 3), 0, 1, 2),
 );
 /** Noodles in the left hand, chopsticks in the right. */

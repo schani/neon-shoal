@@ -491,7 +491,11 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       const grime: N = shared('cloth', (uv() as N).mul(1.7).add(seed)).z.toVar();
       c.rgb.assign(mix(c.rgb, aged(c.rgb.mul(detail.pow(crisp)), detail.sub(1.05).mul(1.2).clamp(), grime), cloth.select(c.a, float(0))));
 
-      const damp: N = wet.mul(smoothstep(0.1, 0.75, n.y.mul(0.5).add(0.5))).toVar();
+      // Water lands on head and shoulders and runs down from there in streaks.
+      const streak: N = shared('cloth', (uv() as N).mul(vec2(7, 0.9)).add(seed)).z.mul(0.6).add(grime.mul(0.4)).sub(0.5).toVar();
+      const upward: N = n.y.mul(0.5).add(0.5).add(streak.mul(0.5)).toVar();
+      const run: N = wearer.socket(Socket.head, slot).y.sub(positionWorld.y).add(streak.mul(0.5)).smoothstep(0.16, 0.6).oneMinus().mul(0.8);
+      const damp: N = wet.mul(smoothstep(0.1, 0.8, upward).max(run)).toVar();
       // Beads that catch light on shoulders and wet skin.
       const bead: N = drops((uv() as N).mul(cloth.select(float(420), float(150))), damp.mul(cloth.select(float(0.4), hairy.oneMinus().mul(0.25)))).toVar();
       n.assign(n.add(across.mul(bead.x).add(down.mul(bead.y)).mul(cloth.select(float(0.45), float(0.8)))).normalize());
@@ -499,7 +503,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       albedo.assign(c.rgb.mul(cloth.select(worn.mul(mix(float(1), float(0.5), damp)), float(1))));
       const dry: N = cloth.select(feel.x.sub(gloss.mul(0.25)).add(grime.sub(0.5).mul(0.2)).add(float(1).sub(detail).mul(0.12)).max(feel.x.min(0.8)), mix(float(0.86), float(0.42), gloss.mul(2.2).clamp()));
       // Soaked on the shoulders, damp further down.
-      const lying: N = wet.mul(smoothstep(0.55, 0.95, n.y.mul(0.5).add(0.5)));
+      const lying: N = wet.mul(smoothstep(0.55, 1, upward));
       rough.assign(cloth.select(mix(mix(dry, dry.min(feel.y.mul(0.6).add(0.38)), damp.mul(0.75)), float(0.27), lying.mul(0.9)).sub(bead.z.mul(0.15)), dry));
       s.f0.assign(cloth.select(vec3(feel.x.greaterThan(0.6).select(float(0.022), float(0.04))), vec3(0.04)));
       s.soft.assign(cloth.select(feel.y.mul(damp.oneMinus()), float(0)));

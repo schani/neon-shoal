@@ -726,7 +726,8 @@ export class People implements Streets {
       const onStreet = !p.helm && Math.abs(p.y - DECK_Y) < 1;
       others.x[i] = onStreet ? p.x : 1e9;
       others.z[i] = p.z;
-      if (p.presence < 0.02 || p.hidden) return;
+      // Before their first turn nobody has a place.
+      if (p.presence < 0.02 || p.hidden || !p.worn) return;
       const { puppet } = p.body;
       if (!p.helm) treads.add(eye, puppet.x, puppet.y, puppet.z);
       const slot = crowd.show(i, puppet.x, puppet.y, puppet.z, puppet.yaw, puppet.speed, puppet.step, puppet.size);

@@ -224,13 +224,16 @@ function fuzz(mesh, tris, off, shell) {
 function wisps(mesh, [solid, cards], count, crown) {
   const { pos, nrm, region } = mesh;
   const r = random(5);
+  const at = (v, k) => pos[v * 3 + k];
+  // Lashes are hair as well, but none of these start there.
+  const eyes = region.flatMap((v, i) => (v === Region.eye ? [i] : []));
+  const lash = (v) => eyes.some((e) => Math.hypot(at(v, 0) - at(e, 0), at(v, 1) - at(e, 1), at(v, 2) - at(e, 2)) < 0.03);
   const tris = [solid, cards].flatMap((list) => {
     const own = [];
-    for (let i = 0; i < list.length; i += 3) if ([0, 1, 2].every((k) => region[list[i + k]] === Region.scalp || region[list[i + k]] === Region.hair)) own.push([list[i], list[i + 1], list[i + 2]]);
+    for (let i = 0; i < list.length; i += 3) if ([0, 1, 2].every((k) => region[list[i + k]] === Region.scalp || region[list[i + k]] === Region.hair) && !lash(list[i])) own.push([list[i], list[i + 1], list[i + 2]]);
     return own;
   });
   if (!tris.length) return [];
-  const at = (v, k) => pos[v * 3 + k];
   const area = tris.map(([a, b, c]) => Math.hypot(...cross([0, 1, 2].map((k) => at(b, k) - at(a, k)), [0, 1, 2].map((k) => at(c, k) - at(a, k)))));
   const all = area.reduce((s, v) => s + v, 0);
   const out = [];

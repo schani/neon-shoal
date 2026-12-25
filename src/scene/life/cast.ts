@@ -49,9 +49,9 @@ const PALE = [0x8f8876, 0xa39c8c, 0x5c6f86, 0x7d8ea2, 0x4f3f38, 0xb8b4aa];
 const VIVID = [0x8a3c37, 0xad8d4c, 0x4d666c, 0x45588a, 0xc9c6bc, 0x6d3a52, 0x52663f, 0xa86444];
 const MASK = [0x0b0c0e, 0x15171a, 0x1c2024, 0x6f7679, 0x4a555c];
 const BROLLY = [0x07080a, 0x0a0c10, 0x0c0a0a, 0x1a2540, 0x1c3a2c, 0x45151c, 0x62666a, 0x857659];
-const HAIR = [0x292523, 0x2b2725, 0x2e2725, 0x382c26, 0x46362c, 0x574434, 0x6b5440, 0x55362a];
+const HAIR = [0x2c2420, 0x2e2520, 0x312620, 0x372a22, 0x3f2f25, 0x49382b, 0x574534, 0x452f27];
 /** Of the old. */
-const GREY = [0x4f4b47, 0x6b6763, 0x86827c, 0x9c9891];
+const GREY = [0x544a41, 0x6f655a, 0x8a8177, 0xa0978c];
 /** So many of the first go with dark skin. */
 const BLACKEST = 4;
 /** Coats and padded jackets. */
@@ -127,7 +127,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   const head = habit;
   if (bald) wears.push(r.chance(0.65) ? 'beanie' : 'cap');
   const covered = hat || bald || role === 'hooded' || role === 'veiled' || role === 'suit';
-  if (!covered && part !== 'resident' && head < (role === 'teen' ? 0.25 : 0.1)) wears.push('cap');
+  if (!covered && part !== 'resident' && head < (role === 'teen' ? 0.25 : 0.085)) wears.push('cap');
   else if (!covered && part !== 'resident' && head > 0.25 && head < (rainy ? 0.31 : 0.28)) wears.push('beanie');
   else if (!covered && part !== 'resident' && free && head > 0.95) wears.push('phones');
   // The face of a resident is on their card.
@@ -198,7 +198,7 @@ export function coloursOf(avatar: Avatar, look: Look, seed: number, mark: number
   return {
     upper: (trade && !suit) || (keep < 0.25 && !garish && !layered) ? { rgb: same(0), w: 1 } : dye(lifted(upper), avatar.tones[0]!),
     lower: (trade && !suit) || (keep < 0.12 && !suit) || (keep < 0.25 && suit && !garish) ? { rgb: same(1), w: 1 } : dye(lifted(lower), avatar.tones[1]!),
-    hair: { rgb: linear(r.pick(avatar.role === 'elder' ? GREY : light(avatar.skin) < 0.12 ? HAIR.slice(0, BLACKEST) : HAIR)).map((v) => v / tress) as unknown as RGB, w: avatar.tress && (avatar.role === 'elder' || r.chance(0.7)) ? tress : 0 },
+    hair: { rgb: linear(r.pick(avatar.role === 'elder' ? GREY : light(avatar.skin) < 0.2 ? HAIR.slice(0, BLACKEST) : HAIR)).map((v) => v / tress) as unknown as RGB, w: avatar.tress && (avatar.role === 'elder' || r.chance(0.7)) ? tress : 0 },
     coat: r.chance(0.6) ? { rgb: linear(0xaeb1b4), w: r.range(0.1, 0.16) } : { rgb: linear(r.pick(PLASTIC)), w: r.range(0.26, 0.42) },
     gear: gearOf(look, r),
     // A thin line of light on a few of them.
