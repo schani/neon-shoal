@@ -140,6 +140,16 @@ function strands(light, hair, fall, w, h, pace, wanted) {
   return [smear(speck, long), smear(blur(speck, w, h, 1), Math.round(long * 1.4))];
 }
 
+/** Slow noise within about -1..1, a wave as long as `r` texels. */
+function drift(n, r) {
+  let seed = 11;
+  const a = blur(Float32Array.from({ length: n * n }, () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 8) / 0xffffff - 0.5), n, n, r);
+  let most = 0;
+  for (let i = 0; i < a.length; i += 7) most += a[i] * a[i];
+  const unit = 0.6 / Math.sqrt((most * 7) / a.length);
+  return a.map((v) => v * unit);
+}
+
 /** Redraws hair in one colour `tone`, locks and strands lighter and darker around it. */
 function paint(light, hair, [fine, bundles], tone, w, h, pace, wanted) {
   const [W, H] = [w >> 1, h >> 1];
@@ -176,17 +186,20 @@ function toneOf(px, share) {
 
 /**
  * The hair of a head: draws its strands into `px`, with skin between them along the hairline. `share`: of hair in every texel, which
- * becomes a line of single strands; `shown`: 1 where the picture shows any of the head; `fall`: see `strands`; `pace`: texels per metre.
+ * thins out into single strands over tinted skin, further where `soft` is 1; `shown`: 1 where the picture shows any of the head; `fall`: see
+ * `strands`; `pace`: texels per metre.
  * Returns its colours, to be laid over the skin by `share`, and the usual one, linear.
  */
-export function groom(px, size, share, shown, fall, pace) {
+export function groom(px, size, share, shown, soft, fall, pace) {
   const tone = toneOf(px, (i) => share[i]);
   if (!tone) return { colours: null, tone };
   const N = size >> 1;
   const r = (metres) => Math.max(1, Math.round((metres * pace) / 2));
   const [own, there, light] = [half(size, size, (i) => share[i]), half(size, size, (i) => shown[i]), half(size, size, (i) => luma(px, i))];
   // Beyond the edge the strands go on, so that some of them can stick out.
-  const wide = local(own, there, N, N, r(0.0035));
+  const [narrow, broad, thin] = [local(own, there, N, N, r(0.004)), local(own, there, N, N, r(0.008)), half(size, size, (i) => soft[i])];
+  const wide = narrow.map((v, i) => v + (broad[i] - v) * thin[i]);
+  const ragged = drift(N, r(0.005));
   const reach = new Float32Array(size * size);
   for (let i = 0; i < reach.length; i++) reach[i] = shown[i] ? between(wide, N, N, i % size, (i / size) | 0) : 0;
   const wanted = (i) => reach[i] > 0.03;
@@ -201,8 +214,10 @@ export function groom(px, size, share, shown, fall, pace) {
       share[i] = 0;
       continue;
     }
-    share[i] = smooth(0.36, 0.64, v + (drawn[0][i] * 0.09 + drawn[1][i] * 0.07) * smooth(0, 0.15, v) * smooth(1, 0.85, v));
     const [x, y] = [i % size, (i / size) | 0];
+    const edge = smooth(0, 0.2, v) * smooth(1, 0.8, v);
+    const single = smooth(0.34, 0.66, v + (drawn[0][i] * 0.2 + drawn[1][i] * 0.16 + between(ragged, N, N, x, y) * 0.16) * edge);
+    share[i] = single + (1 - single) * 0.42 * smooth(0.08, 0.7, v);
     const clear = smooth(0, 0.03, beside[(y >> 1) * N + (x >> 1)]);
     if (share[i] < 0.99 && clear) for (let c = 0; c < 3; c++) px[i * 4 + c] = encode(toLinear[px[i * 4 + c]] * (1 - clear) + between(skin[c], N, N, x, y) * clear);
   }

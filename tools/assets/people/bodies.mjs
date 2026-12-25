@@ -20,10 +20,12 @@ const HEADS = [1, 1.7, 1.9, 1.6, 1.4, 1.4];
 /** How far above solid hair stray strands lie, in metres, per level: skins that are mostly holes. */
 const FUZZ = [[0.003, 0.0065], [0.003, 0.0065], [0.005]];
 /** Single hairs that stand off the head, per level, and the number of their shell. */
-const WISPS = [70, 70, 30];
+const WISPS = [140, 110, 40];
 const WISP = 3;
 /** Who has the lashes of a doll, and nothing else that is cut out. */
 const DOLL = 'Female_Adult_10';
+/** Whose hair shows where his helmet sat; he wears something over it. */
+const RINGED = 'Construction_Male_04';
 
 const files = (dir, tag) => {
   const f = readdirSync(dir).find((n) => n.includes(tag) && !n.includes('glasses') && n.endsWith('.png'));
@@ -170,7 +172,7 @@ export async function bakeBody(dir, name) {
   });
   let top = 0;
   for (let i = 0; i < count; i++) top = Math.max(top, pos[i * 3 + 1]);
-  return { name, mesh: { ...mesh, count: mesh.part.length }, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, hair: region.hair, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex, hatted: tex.capped || region.hair.hats.length > 0, bald: tex.hard !== 'helmet' && files(dir, '_helmet_color') !== null };
+  return { name, mesh: { ...mesh, count: mesh.part.length }, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, hair: region.hair, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex, hatted: tex.capped || region.hair.hats.length > 0, bald: name === RINGED };
 }
 
 /** Of a body at rest: half its width at the hips, at the waist, how far the chest lies before the neck, half the width at the hips in a raincoat, and how far the back lies behind the spine. */
@@ -242,9 +244,9 @@ function wisps(mesh, [solid, cards], count, crown) {
     const up = unit(p.map((c, k) => c - crown[k]));
     const fall = [up[0] * 0.5 + (r() - 0.5) * 1.6, -1, -0.45 + (r() - 0.5) * 1.6];
     const lie = fall.reduce((s, c, k) => s + c * up[k], 0);
-    let way = unit(fall.map((c, k) => c - up[k] * (lie - 0.12 - 0.5 * r() ** 2)));
+    let way = unit(fall.map((c, k) => c - up[k] * (lie - 0.15 - 0.7 * r() ** 2)));
     const bend = [0, 1, 2].map((k) => (r() - 0.5) * 0.9 - up[k] * 0.35 - (k === 1 ? 0.25 : 0));
-    const long = 0.012 + 0.026 * r() ** 2;
+    const long = 0.014 + 0.036 * r() ** 2;
     const [side, first] = [unit(cross(way, up)), mesh.part.length];
     const STEPS = 3;
     for (let s = 0; s <= STEPS; s++) {

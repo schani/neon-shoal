@@ -60,9 +60,9 @@ const COATS = [0x2f3136, 0x25304a, 0x8a6f4e, 0x4a4d38, 0x4b4e54, 0x5a2f2e, 0x8a8
 /** Clothes of a trade: nobody else wears them, nothing goes over them, and there are few in the street. */
 const TRADES = ['chef', 'builder', 'guard'];
 /** How common each kind of person is among those who walk; the others count 1. */
-const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.2, guard: 0.2, docker: 0.6, veiled: 0.35, suit: 0.8, hooded: 0.4, coat: 1.4, summer: 0.8 };
+const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.07, guard: 0.07, docker: 0.35, veiled: 0.35, suit: 0.8, hooded: 0.4, coat: 1.4, summer: 0.8 };
 /** In rain nobody goes out in a T-shirt who has a coat. */
-const WET = { summer: 0.25, teen: 0.5, coat: 1.6 };
+const WET = { summer: 0.2, teen: 0.5, coat: 1.6 };
 
 export type Part = 'walker' | 'cook' | 'vendor' | 'resident' | 'sailor' | 'guard';
 const PARTS: Readonly<Record<Exclude<Part, 'walker'>, Readonly<Record<string, number>>>> = {

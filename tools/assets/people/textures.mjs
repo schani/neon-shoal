@@ -259,7 +259,7 @@ export function hairOf(px, size, body) {
     const soft = (f[o] * (1 - p) + f[o + 1] * p) * (1 - q) + (f[o + n] * (1 - p) + f[o + n + 1] * p) * q;
     return Number.isNaN(soft) || Math.abs(soft - near) > 0.05 ? near : soft;
   };
-  const [shown, share] = [new Float32Array(size * size), new Float32Array(size * size)];
+  const [shown, share, soft] = [0, 1, 2].map(() => new Float32Array(size * size));
   // One light strand among dark ones is hair.
   const seen = softened(px, size, Math.round(size / 700));
   for (let y = 0, i = 0; y < size; y++)
@@ -267,22 +267,24 @@ export function hairOf(px, size, body) {
       const h = value(above, x, y);
       if (Number.isNaN(h)) continue;
       shown[i] = 1;
+      // At the temples and the nape hair thins out most.
+      soft[i] = smooth(0.03, -0.02, h);
       if (h < -0.16) continue;
-  share[i] = hair.share(seen(x, y), h);
+      share[i] = hair.share(seen(x, y), h);
       if (h < 5) share[i] *= smooth(-0.16, -0.115, h) * (1 - lids(x / size, y / size)) * smooth(0.004, -0.003, value(face, x, y));
     }
-  return { shown, share };
+  return { shown, share, soft };
 }
 
 /** Draws the hair of a head. Returns its colours. */
-function drawn(px, size, body, { shown, share }) {
+function drawn(px, size, body, { shown, share, soft }) {
   const { across, down, pace } = lie(body, size);
   const n = size / 4;
   const fall = [across, down].map((v) => {
     const f = field(body, 1, n, v);
     return Float32Array.from({ length: n * n * 4 }, (_, i) => f[(Math.floor(i / (n * 2)) >> 1) * n + ((i % (n * 2)) >> 1)] || 0);
   });
-  const { colours, tone } = groom(px, size, share, shown, fall, pace);
+  const { colours, tone } = groom(px, size, share, shown, soft, fall, pace);
   body.tress = tone;
   return colours;
 }
