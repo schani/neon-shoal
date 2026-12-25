@@ -16,7 +16,7 @@ export class SignTextures {
   constructor(renderer: WebGPURenderer) {
     const art = new TextureArray(renderer, { label: 'signs', kind: 'color', size: SIGN_SIZE, layers: SIGN_LAYERS, flipY: true, glow: true, bare: true });
     const relief = new TextureArray(renderer, { label: 'sign relief', kind: 'mask', size: SIGN_SIZE / 2, layers: SIGN_LAYERS + PAGES.length, flipY: true, planes: 4, bare: true, fixed: true });
-    const film = new TextureArray(renderer, { label: 'adverts', kind: 'color', size: ADVERT_SIZE, layers: ADVERT_LAYERS, bare: true, fixed: true });
+    const film = new TextureArray(renderer, { label: 'adverts', kind: 'color', size: ADVERT_SIZE, layers: ADVERT_LAYERS, bare: true });
     this.film = film.map;
     this.art = art.map;
     this.relief = relief.map;

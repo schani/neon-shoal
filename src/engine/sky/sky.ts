@@ -42,6 +42,11 @@ export class Sky {
     return (uniform as N)(G.sunColor.value).mul(this.clouds.shadow(positionWorld));
   }
 
+  /** Halve the pictures of the clouds `skip` times. */
+  fit(skip: number): void {
+    this.clouds.fit(skip);
+  }
+
   /** How built-up the world is, 0..1. Lights the cloud base. */
   setCity(amount: number): void {
     SKY.city.value = amount;

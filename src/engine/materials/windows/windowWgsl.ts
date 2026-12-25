@@ -33,7 +33,7 @@ fn lookIn(rooms: texture_2d_array<f32>, roomsS: sampler, r: Room, o: vec3f, d0: 
   let far = (select(vec3f(0), S, d > vec3f(0)) - o) / d; let t = max(min(far.x, min(far.y, far.z)), 0.0); var s: Seen; s.q = o + d * t;
   var p = clamp(s.q / S, vec3f(0), vec3f(1)); if (r.flip) { p.x = 1.0 - p.x; }
   let k = 1.0 / (1.0 + p.z * ${(1 / ROOM_BACK - 1).toFixed(5)}); let uv = vec2f(0.5 + (p.x - 0.5) * k, 0.5 - (p.y - 0.5) * k);
-  let lod = max(log2(max(px * (dist + t) / max(dist, 0.1) * 1024.0 * k / S.y, 1e-3)), 0.0) + blur;
+  let lod = max(log2(max(px * (dist + t) / max(dist, 0.1) * f32(textureDimensions(rooms).y) * k / S.y, 1e-3)), 0.0) + blur;
   let c = textureSampleLevel(rooms, roomsS, clamp(uv, vec2f(0.004), vec2f(0.996)), r.layer, lod).rgb; s.photo = c / (1.0 - ${ROOM_CURVE} * c); return s;
 }
 /** The room by its own lamp, with the contrast that brings: photographs with a long exposure are too even. */

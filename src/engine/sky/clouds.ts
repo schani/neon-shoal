@@ -1,4 +1,4 @@
-import { HalfFloatType, LinearMipmapLinearFilter, RepeatWrapping, type Storage3DTexture, StorageTexture, Vector2, type WebGPURenderer } from 'three/webgpu';
+import { HalfFloatType, LinearMipmapLinearFilter, RepeatWrapping, type Storage3DTexture, StorageTexture, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
 import { Break, exp, float, Fn, If, instanceIndex, Loop, mix, smoothstep, texture, textureStore, uint, uniform, uvec2, vec2, vec3, vec4 } from 'three/tsl';
 import { G } from '../globals';
 import type { N } from '../nodes';
@@ -9,9 +9,9 @@ const F = Fn as N;
 const u = (value: unknown, type?: string): N => (uniform as N)(value, type);
 const W = 4096;
 const H = 768;
-/** Rows marched per dispatch, and dispatches per picture. */
-const ROWS = 12;
-const SLICES = H / ROWS;
+/** Dispatches per picture, and rows that each of them marches at full size. */
+const SLICES = 64;
+const ROWS = H / SLICES;
 /** Frames to cross over to a finished picture. */
 const BLEND = 14;
 /** Bottom and top of the deck in metres. */
@@ -71,6 +71,9 @@ export class Clouds {
   private readonly shown: N = u(0);
   private readonly slice: N = u(0, 'uint');
   private readonly steps: readonly N[];
+  /** How often the pictures are halved, and their width, height and rows per dispatch. */
+  private readonly skip: N = u(0);
+  private readonly size: N = u(new Vector3(W, H, ROWS));
   private readonly drawn: N = u(new Vector2());
   /** The picture being drawn. */
   private back = 0;
@@ -86,14 +89,27 @@ export class Clouds {
   ) {
     this.steps = this.maps.map((map) =>
       F(() => {
-        const id: N = uvec2(instanceIndex.mod(uint(W)), instanceIndex.div(uint(W)).add(this.slice.mul(uint(ROWS)))).toVar();
-        const az: N = float(id.x).add(0.5).div(W).sub(0.5).mul(Math.PI * 2);
-        const v: N = float(id.y).add(0.5).div(H);
+        const [w, rows]: N[] = [uint(this.size.x).toVar(), uint(this.size.z)];
+        const id: N = uvec2(instanceIndex.mod(w), instanceIndex.div(w).add(this.slice.mul(rows))).toVar();
+        const az: N = float(id.x).add(0.5).div(this.size.x).sub(0.5).mul(Math.PI * 2);
+        const v: N = float(id.y).add(0.5).div(this.size.y);
         const y: N = v.mul(v).max(0.0004).toVar();
         const flat: N = y.mul(y).oneMinus().max(0).sqrt();
         textureStore(map, id, this.march(vec3(az.cos().mul(flat), y, az.sin().mul(flat)).toVar(), id)).toWriteOnly();
       })().compute(W * ROWS),
     );
+  }
+
+  /** Pictures of half the size, `skip` times over. */
+  fit(skip: number): void {
+    if (skip === this.skip.value) return;
+    this.skip.value = skip;
+    this.size.value.set(W, H, ROWS).multiplyScalar(0.5 ** skip);
+    const { x, y, z } = this.size.value;
+    for (const map of this.maps) map.setSize(x, y, 1);
+    for (const step of this.steps) step.count = x * z;
+    this.started = false;
+    this.next = 0;
   }
 
   /** Density 0..1 at `p` metres, y above the base, under a given coverage. */
@@ -189,16 +205,17 @@ export class Clouds {
     return vec4(light.mul(fade), through.oneMinus().mul(fade)).max(0);
   }
 
-  /** Panorama lookup. `level` blurs. */
+  /** Panorama lookup. `level` blurs, counted from the full size. */
   sample(dir: N, level: N | number): N {
-    const at = (i: number): N => (texture(this.maps[i]!, panoramaUv(before(dir, SKY.drift.mul(PACE).sub(this.born[i])))) as N).level(level);
+    const own: N = (float as N)(level).sub(this.skip).max(0);
+    const at = (i: number): N => (texture(this.maps[i]!, panoramaUv(before(dir, SKY.drift.mul(PACE).sub(this.born[i])))) as N).level(own);
     return mix(at(0), at(1), this.shown);
   }
 
   /** The visible sky, with noise at screen resolution carving the edges. */
   sharp(dir: N): N {
     // Four taps around the march's dither.
-    const side: N = dir.cross(vec3(0.05, 1, 0.03)).normalize().mul(0.0013).toVar();
+    const side: N = dir.cross(vec3(0.05, 1, 0.03)).normalize().mul(this.skip.exp2().mul(0.0013)).toVar();
     const rise: N = side.cross(dir).toVar();
     const c: N = vec4(0).toVar();
     for (const [x, y] of [[0.4, 1], [-1, 0.4], [-0.4, -1], [1, -0.4]] as const) c.addAssign(this.sample(dir.add(side.mul(x)).add(rise.mul(y)), 0).mul(0.25));

@@ -208,6 +208,7 @@ export class Fleet {
     for (const [k, a] of Object.entries(attributes)) g.setAttribute(k, a);
     g.setIndex(index);
     g.setDrawRange(first, count);
+    g.boundingSphere = new Sphere();
     const out = Object.assign(new Mesh(g, material), { count: 0 });
     out.name = name;
     out.frustumCulled = false;
