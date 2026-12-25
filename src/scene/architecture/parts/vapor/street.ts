@@ -1,9 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { type Choices, choose, downlight, face, HALOGEN, mixColor, paintedGlyph, shade, sheet, sheltered, slats, TUNGSTEN, wallSign } from '../common';
+import { type Choices, choose, downlight, face, HALOGEN, letterFace, lineWidth, mixColor, setLine, shade, sheet, sheltered, slats, TUNGSTEN, wallSign } from '../common';
 import { doorLamp, eyebrow, frame, free, leaf, weather } from './facade';
 import { steelLetters, wordWidth } from './letters';
-import { line, tubeOf } from './neon';
+import { hasWaves, line, tubeOf, waves } from './neon';
 import { body, chrome, lit, type Look, steel, stone, trim } from './look';
 import { cut, nose, type Opening, openWall, type Path, plate, sheetAlong, stand, sweep } from './outline';
 import type { Unit } from './plan';
@@ -13,8 +13,8 @@ type Front = 'hotel' | 'cinema' | 'parlour' | 'shop' | 'shut' | 'flats' | 'back'
 /** Height of the stone at the foot of the wall. */
 const plinthOf = (k: Look): number => 0.35 + 0.45 * k.rnd(100);
 /** What is on, in the letters the house still has. */
-const FILMS = ['THE LAST TYPHOON', 'MOON OVER MACAU', 'LADY IN TRANSIT', 'THE IRON TIDE', 'SLEEPER TO CANTON', 'SALT AND SILVER', 'HOTEL ORIENT', 'NO PORT IN A STORM', 'THE OTHER SISTER', 'A ROOM TO LET'] as const;
-const TIMES = ['TODAY 7 10  9 45', 'LAST DAYS', 'MATINEE 2 15', 'COOL AIR INSIDE', 'ALL SEATS 12', '5 30  8 00  11 15'] as const;
+const FILMS = ['THE LAST TYPHOON', 'BLACK WATER', 'KISS THE LANTERN', 'WAKE UP IN KOBE', 'FIVE WINTERS', 'MOON OVER MACAU', 'LADY IN TRANSIT', 'THE IRON TIDE', 'SLEEPER TO CANTON', 'SALT AND SILVER', 'HOTEL ORIENT', 'NO PORT IN A STORM', 'THE OTHER SISTER', 'A ROOM TO LET'] as const;
+const TIMES = ['TODAY 7:10  9:45', 'LAST DAYS', 'MATINEE 2:15', 'NEW PRINT', 'LATE SHOW 11:40', 'COOL AIR INSIDE', 'ALL SEATS 12', '5:30  8:00  11:15'] as const;
 
 const TRADES: Choices<Front> = [['shop', 3.6], ['flats', 1.8], ['parlour', 1.8], ['shut', 1.4], ['hotel', 1.6], ['cinema', 1.4]];
 /** What trades behind this wall. Houses next to each other start the list in different places. */
@@ -89,7 +89,10 @@ export function groundFloor(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   openWall(w, p, c.h, holes);
   plinth(w, p, k, holes);
   // Over whoever trades here, the owner had a line of it too.
-  if (kind !== 'back' && kind !== 'flats' && k.tubes !== 'none' && c.frnd(e, 52) < 0.65) line(w, p, a + 0.1, b - 0.1, c.h - 0.14, tubeOf(k, c.frnd(e, 53), 0.12), 1.3);
+  if (kind !== 'back' && kind !== 'flats' && k.tubes !== 'none' && c.frnd(e, 52) < 0.65) {
+    if (hasWaves(k)) waves(w, p, a + 0.1, b - 0.1, c.h - 0.22, k, c.frnd(e, 53));
+    else line(w, p, a + 0.1, b - 0.1, c.h - 0.14, tubeOf(k, c.frnd(e, 53), 0.12), 1.3);
+  }
   const units = holes.map((o) => o.unit);
   weather(w, c, k, units, a, b, foot, kind === 'back' ? c.h : 3);
   for (let x = a; x < b - 1; x += 1.6) if (units.every((o) => o.y0 > 0.8 || o.u1 < x || o.u0 > x + 1.5)) w.decal('grime', x, foot, x + 1.5, foot + 0.7, 0, { seed: r(20 + Math.round(x)), opacity: 0.7 });
@@ -211,9 +214,9 @@ function cinema(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole): v
   const y = (y0 + y1 - bh) / 2;
   lit(w.stream('core'), 0xffdcae, 0.36).rect(m - bw / 2, y, m + bw / 2, y + bh, reach + 0.03);
   const film = Math.floor(v(9) * FILMS.length);
-  w.stream('detail').surface(Mat.plastic, 0x1d1a1a, { wear: 0.5 });
-  lettering(w, FILMS[(film + e * 3 + c.cell) % FILMS.length]!, m, y + bh * 0.52, reach + 0.036, bh * 0.38, bw - 0.16, (i) => c.frnd(e, 520 + i));
-  lettering(w, TIMES[Math.floor(c.frnd(e, 45) * TIMES.length)]!, m, y + bh * 0.1, reach + 0.036, bh * 0.3, bw - 0.16, (i) => c.frnd(e, 550 + i));
+  w.stream('detail');
+  lettering(w, FILMS[(film + e * 3 + c.cell) % FILMS.length]!, m, y + bh * 0.52, reach + 0.036, bh * 0.4, bw - 0.16, (i) => c.frnd(e, 520 + i));
+  lettering(w, TIMES[Math.floor(c.frnd(e, 45) * TIMES.length)]!, m, y + bh * 0.09, reach + 0.036, bh * 0.32, bw - 0.16, (i) => c.frnd(e, 550 + i));
   chrome(w.stream('detail'));
   for (const yy of [y - 0.04, y + bh]) w.box(m - bw / 2 - 0.04, yy, reach, m + bw / 2 + 0.04, yy + 0.04, reach + 0.05, 'k');
   face(w, m - bw / 2, y, m + bw / 2, y + bh, reach + 0.1, 0xffdcae, 0.32, 0.6);
@@ -221,15 +224,20 @@ function cinema(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole): v
   w.anchor('door', m, 0, 0.9);
 }
 
-/** A line of loose letters on a lit board, none of them quite straight, one or two lost. */
+/** A line of loose letters on a lit board: black print on clear cards that stand in a rail, none of them quite straight, one or two lost. */
 function lettering(w: MeshWriter, text: string, m: number, y: number, z: number, high: number, room: number, r: (i: number) => number): void {
-  const full = wordWidth(text, high);
-  const tall = high * Math.min(1, room / full);
-  let x = m - wordWidth(text, tall) / 2;
-  [...text].forEach((ch, i) => {
-    const wide = wordWidth(ch, tall);
-    if (ch !== ' ' && r(i) > 0.05) paintedGlyph(w, ch, x + wide / 2, y + 0.012 * (r(i) - 0.5), tall, 0.15, z);
-    x += wide + (1.7 * tall) / 6;
+  const air = 0.1;
+  const tall = Math.min(high, (high * room) / lineWidth(text, high, 'poster', air));
+  const half = lineWidth(text, tall, 'poster', air) / 2 + 0.06;
+  chrome(w).box(m - half, y - 0.016, z - 0.006, m + half, y - 0.004, z + 0.008, 'k').box(m - half, y + tall + 0.012, z - 0.006, m + half, y + tall + 0.022, z + 0.008, 'k');
+  setLine(text, m, tall, 'poster', air, (ch, left, i) => {
+    if (r(i) < 0.04) return;
+    const wide = lineWidth(ch, tall, 'poster');
+    w.push().translate(left + wide / 2, y, z).rotate('z', 0.05 * (r(i + 20) - 0.5) ** 3 * 8);
+    lit(w, mixColor(0xffdcae, 0xe8c79a, r(i + 20)), 0.32 + 0.03 * r(i)).rect(-wide / 2 - tall * 0.04, -0.004, wide / 2 + tall * 0.04, tall + 0.012);
+    w.surface(Mat.plastic, r(i) > 0.94 ? 0x8a1a16 : 0x1d1a1a, { wear: 0.5 });
+    letterFace(w, 'poster', ch, -wide / 2, 0.004, tall, 0.003);
+    w.pop();
   });
 }
 

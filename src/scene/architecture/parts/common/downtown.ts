@@ -1,8 +1,8 @@
 import { Mat, type MeshWriter, type PropName } from '../../../../engine';
 import type { Cluster } from './clutter';
 import { facing, queue } from './gather';
-import { glyphWidth, paintedGlyph } from './glyphs';
 import { face, LED, NEUTRAL, nits, tubeLight, TUNGSTEN } from './lamps';
+import { printLine } from './letters';
 
 type Rnd = (i: number) => number;
 type V3 = readonly [number, number, number];
@@ -11,17 +11,6 @@ const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length 
 
 const STONES = [0x4a4c4e, 0x6f6c66, 0x2f3234, 0x86827a] as const;
 const DARK = 0x24272a;
-
-/** A word in the current surface, its middle at x and its foot at y. */
-function word(w: MeshWriter, text: string, x: number, y: number, tall: number, bold: number, z: number): void {
-  const [u, gap] = [tall / 6, 1.7];
-  let left = x - ([...text].reduce((sum, ch) => sum + glyphWidth(ch) + gap, -gap) * u) / 2;
-  for (const ch of text) {
-    const wide = glyphWidth(ch) * u;
-    paintedGlyph(w, ch, left + wide / 2, y, tall, bold, z);
-    left += wide + gap * u;
-  }
-}
 
 /** Light hidden under an edge from x0 to x1; it shows on the paving. */
 function underglow(w: MeshWriter, x0: number, x1: number, y: number, z: number, color = NEUTRAL): void {
@@ -149,7 +138,7 @@ export const guardPost: Cluster = {
     // Roof with a deep fascia, the name of the trade in it.
     w.bevelBox(x0 - 0.12, h - 0.3, z0, x1 + 0.12, h, z1 + 0.14, 0.02);
     w.surface(Mat.neon, color, { glow: 0.5 });
-    word(w, 'SECURITY', (x0 + x1) / 2, h - 0.225, 0.13, 0.17, z1 + 0.144);
+    printLine(w, 'SECURITY', (x0 + x1) / 2, h - 0.215, 0.13, z1 + 0.144, 'plain', 0.08);
     w.quad([x0 + 0.1, h - 0.303, z0 + 0.12], [x1 - 0.1, h - 0.303, z0 + 0.12], [x1 - 0.1, h - 0.303, z1 - 0.1], [x0 + 0.1, h - 0.303, z1 - 0.1]);
     w.stream('holo').surface(Mat.glass, 0x10161a, { glow: 0 }).rect(x0 + 0.05, 0.98, x1 - 0.05, h - 0.3, z1 - 0.03).stream('detail');
     w.surface(Mat.metal, 0x8d9194).box(x0 + 0.05, 0.9, z1 - 0.5, x1 - 0.05, 0.93, z1 - 0.05, 'lrf');
@@ -173,7 +162,7 @@ function taxiSign(w: MeshWriter, x: number, z: number, r: Rnd): void {
   w.stream('core').surface(Mat.metal, DARK, { wear: 0.4 }).box(-0.05, 0, -0.05, 0.05, 2.3, 0.05, 'tb').box(-0.52, 2.3, -0.11, 0.52, 2.68, 0.11, '');
   for (const e of [0, Math.PI]) {
     w.push().rotate('y', e).surface(Mat.neon, amber, { glow: 0.42 }).rect(-0.49, 2.33, 0.49, 2.65, 0.113).surface(Mat.plastic, 0x17181a);
-    word(w, 'TAXI', 0, 2.39, 0.2, 0.2, 0.116);
+    printLine(w, 'TAXI', 0, 2.38, 0.22, 0.116, 'plain', 0.1);
     face(w, -0.49, 2.33, 0.49, 2.65, 0.14, amber, 0.42, 0.7, { range: 9 });
     w.pop();
   }
@@ -257,7 +246,7 @@ export function pylon(w: MeshWriter, r: Rnd): void {
     for (let i = 0; i < 3; i++) w.box(-wide + 0.12 + i * 0.15 + r(8 + i) * 0.04, 1.04, 0.074, -wide + 0.135 + i * 0.15 + r(8 + i) * 0.04, h - 0.36, 0.077, 'klrtb');
     w.surface(Mat.neon, 0xff5038, { glow: 0.45 }).box(-0.02 + r(12) * 0.1, 1.3, 0.074, 0.02 + r(12) * 0.1, 1.34, 0.079, 'k');
     w.surface(Mat.neon, 0xffffff, { glow: 0.4 });
-    word(w, String(1 + Math.floor(r(13) * 28)), 0, h - 0.24, 0.15, 0.2, 0.074);
+    printLine(w, String(1 + Math.floor(r(13) * 28)), 0, h - 0.25, 0.17, 0.074);
     w.pop();
   }
   w.light('rect', 0, 1.35, 0.12, { color: 0xdfe9ff, power: nits(0.2) * 0.8, w: 0.5, h: 0.7, range: 5, mode: 0 }).anchor('counter', 0, 0, 0.55);
