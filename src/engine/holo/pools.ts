@@ -1,5 +1,8 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Scene, type StorageTexture } from 'three/webgpu';
-import { attribute, cameraPosition, cameraViewMatrix, float, Fn, mix, positionLocal, positionWorld, reflect, smoothstep, varying, vec2, vec3 } from 'three/tsl';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicNodeMaterial, NoBlending, NodeMaterial, type Scene, type StorageTexture } from 'three/webgpu';
+import {
+  attribute, Break, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, Loop, mix, perspectiveDepthToViewZ, positionLocal, positionView, positionWorld,
+  reflect, screenCoordinate, screenUV, smoothstep, varying, vec2, vec3, vec4, viewportDepthTexture, viewportSharedTexture,
+} from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { linear } from '../geometry/meshWriter';
@@ -8,36 +11,31 @@ import type { N } from '../nodes';
 import { hash22, tile } from '../sky/noise';
 
 const F = Fn as N;
+const MARCH = 22;
 
-/** Convex patch of water, world xz corners in the winding of a grid cell. */
-export interface Pool {
-  /** lagoon: a glow laid over the sea. basin: water of its own. fall: a sheet running down, corners given top edge first. */
-  kind: 'lagoon' | 'basin' | 'fall';
-  corners: ArrayLike<number>;
-  y: number;
-  /** Per corner, when they differ. */
-  ys?: readonly number[];
-  /** Per corner, 0 at the rim → 1 in the open. */
-  open: readonly number[];
-  color: number;
-  glow: number;
-  /** xz metres per second. */
-  flow?: readonly [number, number];
-}
+export type Pool =
+  /** Water of its own over whatever lies below it: patch seen whole from its middle, world xz corners in the winding of a grid cell. */
+  | { kind: 'water'; corners: ArrayLike<number>; y: number; /** 0 clear as a bath → 1 dark as a garden pond. */ murk: number; /** xz metres per second. */ flow?: readonly [number, number] }
+  /** Sheet of falling water, corners given top edge first. */
+  | { kind: 'fall'; corners: ArrayLike<number>; ys: readonly number[] }
+  /** What a lamp under the sea lights up in the water around it. */
+  | { kind: 'lamp'; x: number; z: number; depth: number; radius: number; color: number; power: number };
 
-/** Lagoon light and small ornamental waters, each one draw call for the town. */
+type Corner = { at: readonly [number, number, number]; a: readonly [number, number, number, number]; b: readonly [number, number, number] };
+
+/** Small waters of the set-pieces, one draw call a kind for the town. */
 export class Pools {
-  private readonly lagoon: Mesh;
-  private readonly basin: Mesh;
+  private readonly water: Mesh;
   private readonly fall: Mesh;
+  private readonly lamps: Mesh;
 
   constructor(scene: Scene, fog: Fog, gi: RadianceVolume, noise: StorageTexture) {
-    this.lagoon = new Mesh(new BufferGeometry(), lagoonMaterial(fog, noise));
-    this.basin = new Mesh(new BufferGeometry(), basinMaterial(gi, noise));
-    this.fall = new Mesh(new BufferGeometry(), fallMaterial(fog, noise));
-    this.lagoon.renderOrder = -1;
-    this.basin.receiveShadow = true;
-    for (const m of [this.lagoon, this.basin, this.fall]) {
+    this.water = new Mesh(new BufferGeometry(), waterMaterial(fog, gi, noise));
+    this.fall = new Mesh(new BufferGeometry(), fallMaterial(fog, gi, noise));
+    this.lamps = new Mesh(new BufferGeometry(), sunkLampMaterial(fog, noise));
+    this.water.renderOrder = -900;
+    this.lamps.renderOrder = -1;
+    for (const m of [this.water, this.fall, this.lamps]) {
       m.name = 'pool';
       m.visible = false;
       m.frustumCulled = false;
@@ -46,59 +44,199 @@ export class Pools {
   }
 
   set(pools: readonly Pool[]): void {
-    this.fill(this.lagoon, pools.filter((p) => p.kind === 'lagoon'));
-    this.fill(this.basin, pools.filter((p) => p.kind === 'basin'));
-    this.fill(this.fall, pools.filter((p) => p.kind === 'fall'));
-  }
-
-  private fill(mesh: Mesh, pools: readonly Pool[]): void {
-    mesh.visible = pools.length > 0;
-    mesh.geometry.dispose();
-    if (!pools.length) return;
-    const position: number[] = [];
-    const tone: number[] = [];
-    const water: number[] = [];
-    const index: number[] = [];
+    const water: Corner[][] = [];
+    const fall: Corner[][] = [];
+    const lamps: Corner[][] = [];
     for (const p of pools) {
-      const n = p.corners.length / 2;
-      const base = position.length / 3;
-      const [r, g, b] = linear(p.color);
-      let cx = 0;
-      let cz = 0;
-      for (let i = 0; i < n; i++) {
-        cx += p.corners[i * 2]! / n;
-        cz += p.corners[i * 2 + 1]! / n;
+      if (p.kind === 'lamp') {
+        const [r, g, b] = linear(p.color);
+        const side = p.radius;
+        lamps.push([[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([dx, dz]) => ({ at: [p.x + dx! * side, 0, p.z + dz! * side], a: [p.x, -p.depth, p.z, p.radius], b: [r * p.power, g * p.power, b * p.power] })));
+        continue;
       }
-      const put = (x: number, z: number, open: number, y = p.y) => {
-        position.push(x, y, z);
-        tone.push(r * p.glow, g * p.glow, b * p.glow);
-        water.push(p.flow?.[0] ?? 0, p.flow?.[1] ?? 0, open);
-      };
-      put(cx, cz, 1, p.ys ? p.ys.reduce((a, b) => a + b, 0) / n : p.y);
-      for (let i = 0; i < n; i++) put(p.corners[i * 2]!, p.corners[i * 2 + 1]!, p.open[i] ?? 0, p.ys?.[i]);
-      for (let i = 0; i < n; i++) index.push(base, base + 1 + ((i + 1) % n), base + 1 + i);
+      const n = p.corners.length / 2;
+      const ring = Array.from({ length: n }, (_, i): Corner => ({
+        at: [p.corners[i * 2]!, p.kind === 'fall' ? p.ys[i]! : p.y, p.corners[i * 2 + 1]!],
+        a: p.kind === 'fall' ? [i < 2 ? 1 : 0, i === 1 || i === 2 ? 1 : 0, 0, 0] : [p.flow?.[0] ?? 0, p.flow?.[1] ?? 0, p.murk, 0],
+        b: [0, 0, 0],
+      }));
+      if (p.kind === 'fall') fall.push(ring);
+      else {
+        // Fanned from the middle, so that a bank may bend in a little.
+        const mean = (i: number): number => ring.reduce((sum, c) => sum + c.at[i]!, 0) / n;
+        water.push([{ ...ring[0]!, at: [mean(0), p.y, mean(2)] }, ...ring, ring[0]!]);
+      }
     }
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
-    g.setAttribute('normal', new BufferAttribute(new Float32Array(position.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-    g.setAttribute('tone', new BufferAttribute(new Float32Array(tone), 3));
-    g.setAttribute('water', new BufferAttribute(new Float32Array(water), 3));
-    g.setIndex(index);
-    mesh.geometry = g;
+    fill(this.water, water);
+    fill(this.fall, fall);
+    fill(this.lamps, lamps);
   }
 }
 
-/** Two sheets of the caustic web sliding over each other; only where both agree is it bright. */
-const web = (noise: StorageTexture, p: N, scale: number): N => {
-  const a: N = tile(noise, p.mul(scale).add(G.time.mul(vec2(0.007, 0.011)))).a;
-  const b: N = tile(noise, p.yx.mul(scale * 1.23).sub(G.time.mul(vec2(0.009, 0.006))).add(0.37)).a;
-  return a.mul(b).sqrt().mul(0.75).add(a.min(b).mul(0.6));
-};
+function fill(mesh: Mesh, patches: readonly Corner[][]): void {
+  mesh.visible = patches.length > 0;
+  mesh.geometry.dispose();
+  if (!patches.length) return;
+  const all = patches.flat();
+  const index: number[] = [];
+  let base = 0;
+  for (const p of patches) {
+    for (let i = 1; i + 1 < p.length; i++) index.push(base, base + i + 1, base + i);
+    base += p.length;
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(all.flatMap((c) => c.at)), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(all.flatMap(() => [0, 1, 0])), 3));
+  g.setAttribute('own', new BufferAttribute(new Float32Array(all.flatMap((c) => c.a)), 4));
+  g.setAttribute('tone', new BufferAttribute(new Float32Array(all.flatMap((c) => c.b)), 3));
+  g.setIndex(index);
+  mesh.geometry = g;
+}
 
-function lagoonMaterial(fog: Fog, noise: StorageTexture): MeshBasicNodeMaterial {
+/** Slope of still water: a breath of wind, whatever flows through, and rings where drops land. */
+const ruffle = (noise: StorageTexture, p: N, flow: N): N =>
+  F(() => {
+    const q: N = p.sub(flow.mul(G.time)).toVar();
+    const speed: N = flow.length();
+    const slope: N = tile(noise, q.mul(0.19).add(G.time.mul(vec2(0.013, 0.009))), 0).rg.sub(0.5).mul(speed.mul(0.22).add(0.028)).toVar();
+    slope.addAssign(tile(noise, q.mul(0.61).sub(G.time.mul(vec2(0.017, 0.021))), 0).gr.sub(0.5).mul(speed.mul(0.16).add(0.014)));
+    for (const layer of [0, 1]) {
+      const at: N = p.mul(1.9 + layer * 0.7).add(layer * 13.7).toVar();
+      const cell: N = at.floor();
+      const clock: N = G.time.mul(1.2).add(hash22(cell).x.mul(7)).toVar();
+      const luck: N = hash22(cell.add(clock.floor().mod(89).mul(11.3))).toVar();
+      const d: N = at.fract().sub(luck.mul(0.5).add(0.25)).toVar();
+      const r: N = d.length().max(1e-3).toVar();
+      const age: N = clock.fract().toVar();
+      const front: N = r.sub(age.mul(0.42)).toVar();
+      const wave: N = front.mul(48).sin().mul(exp(front.mul(front).mul(-480))).mul(age.oneMinus().pow(2));
+      slope.addAssign(d.div(r).mul(wave).mul(luck.y.lessThan(G.rain.mul(0.9)).select(float(0.3), float(0))));
+    }
+    return slope;
+  })();
+
+function waterMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): NodeMaterial {
+  const m = new NodeMaterial();
+  m.name = 'pond';
+  m.lights = false;
+  m.fog = false;
+  // Refracts the picture of what is already drawn.
+  m.transparent = true;
+  m.blending = NoBlending;
+  const behind: N = viewportSharedTexture(screenUV);
+  const depth: N = viewportDepthTexture(screenUV);
+  const viewZ = (at: N): N => perspectiveDepthToViewZ(depth.sample(at).r, cameraNear, cameraFar);
+  const own: N = attribute('own', 'vec4');
+  m.colorNode = F(() => {
+    const P: N = positionWorld.toVar();
+    const toEye: N = (cameraPosition as N).sub(P).toVar();
+    const away: N = toEye.length().toVar();
+    const V: N = toEye.div(away).toVar();
+    const slope: N = ruffle(noise, P.xz, own.xy).toVar();
+    const n: N = vec3(slope.x.negate(), 1, slope.y.negate()).normalize().toVar();
+    const ownZ: N = (positionView as N).z.toVar();
+
+    // The floor, bent by the ripples and lost in the murk.
+    const thick: N = ownZ.sub(viewZ(screenUV)).max(0).toVar();
+    const nudge: N = (cameraViewMatrix as N).mul(vec4(slope.x.negate(), 0, slope.y.negate(), 0)).xy.mul(thick.min(1.2)).mul(0.5).div(away.max(1));
+    const bent: N = (screenUV as N).add(vec2(nudge.x, nudge.y.negate())).clamp(0.001, 0.999).toVar();
+    const bentZ: N = viewZ(bent).toVar();
+    const valid: N = bentZ.lessThan(ownZ.sub(0.01)).toVar();
+    const path: N = ownZ.sub(valid.select(bentZ, viewZ(screenUV))).max(0).mul(away.div(ownZ.negate().max(0.01))).min(20).toVar();
+    const seen: N = exp(path.negate().mul(mix(vec3(0.55, 0.28, 0.3), vec3(9, 6.5, 8.4), own.z))).toVar();
+    const sky: N = gi.irradiance(P.add(vec3(0, 0.15, 0)), vec3(0, 1, 0)).toVar();
+    const lamps = gi.lamps.shade({ position: P, normal: n, view: V, rough: float(0.05), f0: vec3(0.02) });
+    const body: N = sky.add(lamps.diffuse).mul(mix(vec3(0.02, 0.05, 0.05), vec3(0.0045, 0.006, 0.0035), own.z));
+    // Ripples gather the light into threads on the floor of a clear bath.
+    const floor: N = P.xz.sub(V.xz.mul(path)).toVar();
+    const weave = (scale: number, drift: number): N => tile(noise, floor.mul(scale).add(G.time.mul(vec2(drift, drift * 0.7))), 0).r;
+    const threads: N = exp(weave(0.31, 0.017).sub(weave(0.27, -0.013)).abs().mul(-22)).mul(1.5).sub(0.3).mul(own.z.oneMinus()).mul(smoothstep(0.05, 0.3, path));
+    const under: N = behind.sample(valid.select(bent, screenUV)).rgb.min(30).mul(seen).mul(threads.add(1)).toVar();
+
+    // What stands around the pond, found on screen along the mirrored ray; the light volume knows the rest.
+    const R: N = reflect(V.negate(), n).toVar();
+    R.y.assign(R.y.abs().max(0.02));
+    R.assign(R.normalize());
+    const found: N = vec4(0).toVar();
+    const jitter: N = (screenCoordinate as N).dot(vec2(0.06711056, 0.00583715)).add(float(G.frame.bitAnd(63)).mul(0.0038)).fract().mul(52.9829189).fract();
+    const before: N = float(0).toVar();
+    const t: N = jitter.mul(0.12).add(0.06).toVar();
+    const clip = (d: N): { uv: N; z: N } => {
+      const v: N = (cameraViewMatrix as N).mul(vec4(P.add(R.mul(d)), 1)).toVar();
+      const c: N = (cameraProjectionMatrix as N).mul(v).toVar();
+      return { uv: vec2(c.x, c.y.negate()).div(c.w.max(1e-3)).mul(0.5).add(0.5), z: v.z };
+    };
+    Loop(MARCH, () => {
+      const at = clip(t);
+      const uv: N = at.uv.toVar();
+      const z: N = at.z.toVar();
+      If(uv.x.lessThan(0).or(uv.x.greaterThan(1)).or(uv.y.lessThan(0)).or(uv.y.greaterThan(1)).or(z.greaterThan(-0.1)), () => Break());
+      const gap: N = viewZ(uv).sub(z).toVar();
+      If(gap.greaterThan(0).and(gap.lessThan(t.sub(before).mul(1.5).add(0.25))), () => {
+        const lo: N = before.toVar();
+        const hi: N = t.toVar();
+        for (let i = 0; i < 4; i++) {
+          const mid: N = lo.add(hi).mul(0.5).toVar();
+          const c = clip(mid);
+          const inside: N = viewZ(c.uv).sub(c.z).greaterThan(0).toVar();
+          hi.assign(inside.select(mid, hi));
+          lo.assign(inside.select(lo, mid));
+        }
+        const hit: N = clip(hi).uv.toVar();
+        const rim: N = smoothstep(0, 0.06, hit.x.min(hit.x.oneMinus()).min(hit.y).min(hit.y.oneMinus()));
+        found.assign(vec4(behind.sample(hit).rgb.min(30), rim));
+        Break();
+      });
+      before.assign(t);
+      t.mulAssign(1.3);
+      t.addAssign(0.04);
+    });
+    const far: N = gi.reflection(P.add(vec3(0, 0.1, 0)), R, float(0.08));
+    const mirror: N = mix(far, found.rgb, found.a);
+    const fresnel: N = n.dot(V).clamp(0.02, 1).oneMinus().pow(5).mul(0.98).add(0.02).toVar();
+
+    // The picture below already carries its air; only what the surface adds still needs some.
+    const add: N = mix(body.mul(seen.oneMinus()), mirror, fresnel).add(lamps.specular);
+    const haze: N = fog.transparent(vec3(0), P).toVar();
+    const air: N = fog.transparent(vec3(1), P).sub(haze);
+    return vec4(under.mul(fresnel.oneMinus()).add(add.mul(air)).max(0), 1);
+  })();
+  return m;
+}
+
+function fallMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.transparent = true;
   m.depthWrite = false;
+  m.side = DoubleSide;
+  const own: N = attribute('own', 'vec4');
+  m.colorNode = F(() => {
+    const p: N = positionWorld;
+    const v: N = (cameraPosition as N).sub(p).normalize().toVar();
+    const lamps = gi.lamps.shade({ position: p, normal: vec3(v.x, 0.2, v.z).normalize(), view: v, rough: float(0.25), f0: vec3(0.03), soft: float(1) });
+    const lit: N = gi.irradiance(p, v).add(lamps.diffuse).add(lamps.through).mul(vec3(0.62, 0.68, 0.67)).add(lamps.specular.mul(0.5));
+    return fog.transparent(lit, p);
+  })();
+  m.opacityNode = F(() => {
+    const p: N = positionWorld;
+    const across: N = p.x.add(p.z);
+    // Water stretches as it falls, so the streaks run faster lower down.
+    const fallen: N = own.x.oneMinus().max(0);
+    const run: N = p.y.mul(0.03).add(G.time.mul(0.55)).sub(fallen.mul(0.05));
+    const streak: N = tile(noise, vec2(across.mul(0.9), run), 0).r;
+    const fray: N = tile(noise, vec2(across.mul(2.7), run.mul(1.9)), 0).b;
+    const side: N = smoothstep(0, 0.12, own.y).mul(smoothstep(1, 0.88, own.y));
+    return smoothstep(0.36, 0.78, streak.mul(0.6).add(fray.mul(0.45))).mul(0.55).add(0.05).mul(side);
+  })();
+  return m;
+}
+
+/** Light of a sunken lamp scattered towards the eye by silty water. */
+function sunkLampMaterial(fog: Fog, noise: StorageTexture): MeshBasicNodeMaterial {
+  const m = new MeshBasicNodeMaterial();
+  m.transparent = true;
+  m.depthWrite = false;
+  m.blending = AdditiveBlending;
   // Lifted along the line of sight, clear of the waves: on screen it stays where the calm surface would be.
   const calm: N = positionLocal;
   m.positionNode = F(() => {
@@ -106,80 +244,25 @@ function lagoonMaterial(fog: Fog, noise: StorageTexture): MeshBasicNodeMaterial 
     return calm.add(to.mul(float(0.42).div(to.y.max(0.42)).min(0.8)));
   })();
   const ground: N = varying(calm.xz as N);
-  const open: N = (attribute('water', 'vec3') as N).z;
-  const deep: N = smoothstep(0.02, 0.75, open);
-  const v: N = (cameraPosition as N).sub(positionWorld).normalize().y.abs();
-  // Covers the sea's own colour when looked into, and leaves its mirror at a glancing angle.
-  const cover: N = deep.mul(0.32).add(0.18).mul(smoothstep(0.05, 0.6, v).mul(0.8).add(0.2));
-  m.opacityNode = cover;
+  const lamp: N = varying(attribute('own', 'vec4') as N);
+  const tone: N = varying(attribute('tone', 'vec3') as N);
   m.colorNode = F(() => {
-    const p: N = positionWorld;
-    const tone: N = attribute('tone', 'vec3');
-    const swirl: N = tile(noise, ground.mul(0.011).add(G.time.mul(0.004))).rg.sub(0.5).mul(5);
-    const q: N = ground.add(swirl);
-    const caustic: N = web(noise, q, 0.034);
-    const fine: N = web(noise, q.mul(vec2(0.8, 0.6)).add(9), 0.09).mul(0.35);
-    // Light wells up in the middle and gathers in a line along the shore.
-    const shore: N = smoothstep(0.24, 0.02, open.add(caustic.sub(0.4).mul(0.12)));
-    const light: N = tone.mul(deep.mul(0.45).add(0.22).add(caustic.add(fine).mul(deep.mul(0.55).add(0.35))).add(shore.mul(0.35))).add(vec3(0.3, 0.9, 1).mul(caustic.pow(3)).mul(tone.y).mul(0.7));
-    return fog.transparent(light.mul(mix(float(0.55), float(1.15), G.night)).div(cover.add(0.25)).clamp(0, 4), p);
-  })();
-  return m;
-}
-
-function fallMaterial(fog: Fog, noise: StorageTexture): MeshBasicNodeMaterial {
-  const m = new MeshBasicNodeMaterial();
-  m.transparent = true;
-  m.depthWrite = false;
-  m.side = DoubleSide;
-  m.colorNode = F(() => {
-    const p: N = positionWorld;
-    const tone: N = attribute('tone', 'vec3');
-    const lit: N = G.skyHorizon.mul(0.35).add(G.sunColor.mul(0.05)).add(tone.mul(mix(float(0.4), float(1), G.night)));
-    return fog.transparent(lit.add(vec3(0.02, 0.05, 0.05)), p);
-  })();
-  m.opacityNode = F(() => {
-    const p: N = positionWorld;
-    const across: N = p.x.add(p.z);
-    const streak: N = tile(noise, vec2(across.mul(0.55), p.y.mul(0.035).add(G.time.mul(0.42)))).r;
-    const fray: N = tile(noise, vec2(across.mul(1.3), p.y.mul(0.09).add(G.time.mul(0.75)))).b;
-    return smoothstep(0.32, 0.72, streak.mul(0.6).add(fray.mul(0.5))).mul(0.75).add(0.08);
-  })();
-  return m;
-}
-
-function basinMaterial(gi: RadianceVolume, noise: StorageTexture): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial();
-  const p: N = positionWorld;
-  const water: N = attribute('water', 'vec3');
-  const slope: N = F(() => {
-    const q: N = p.xz.sub(water.xy.mul(G.time));
-    const a: N = tile(noise, q.mul(0.11).add(G.time.mul(0.012))).rg.sub(0.5);
-    const b: N = tile(noise, q.mul(0.31).sub(G.time.mul(0.02))).gr.sub(0.5);
-    // Rings where drops land.
-    const cell: N = p.xz.mul(1.6);
-    const id: N = cell.floor();
-    const beat: N = G.time.mul(1.3).add(hash22(id).x.mul(7)).toVar();
-    const d: N = cell.fract().sub(hash22(id.add(beat.floor())).mul(0.5).add(0.25)).toVar();
-    const r: N = d.length().max(1e-3);
-    const age: N = beat.fract();
-    const ring: N = r.sub(age.mul(0.5)).mul(34).sin().mul(smoothstep(0.09, 0, r.sub(age.mul(0.5)).abs())).mul(age.oneMinus());
-    return a.mul(0.16).add(b.mul(0.1)).add(d.div(r).mul(ring).mul(0.28).mul(G.rain));
-  })();
-  const normal: N = vec3(slope.x.negate(), 1, slope.y.negate()).normalize().toVar();
-  m.normalNode = (cameraViewMatrix as N).transformDirection(normal);
-  m.colorNode = vec3(0.012, 0.03, 0.032);
-  m.roughness = 0.08;
-  m.emissiveNode = F(() => {
-    const eye: N = p.sub(cameraPosition).normalize();
-    const facing: N = eye.dot(normal).negate().clamp(0, 1);
-    const fresnel: N = facing.oneMinus().pow(5).mul(0.96).add(0.04);
-    const mirror: N = gi.reflection(p, reflect(eye, normal), float(0.1)).mul(fresnel);
-    const lamps = gi.lamps.shade({ position: p, normal, view: eye.negate(), rough: float(0.09), f0: vec3(0.02) });
-    const floor: N = p.xz.sub(eye.xz.div(eye.y.min(-0.25)).mul(-0.5));
-    const tone: N = attribute('tone', 'vec3');
-    const light: N = web(noise, floor.add(slope.mul(2)), 0.16).mul(0.9).add(0.22).mul(water.z.mul(0.5).add(0.5));
-    return mirror.add(lamps.specular).add(tone.mul(light).mul(fresnel.oneMinus()).mul(mix(float(0.45), float(1), G.night))).add(gi.irradiance(p, vec3(0, 1, 0)).mul(vec3(0.02, 0.05, 0.05)));
+    const eye: N = (cameraPosition as N).toVar();
+    const top: N = vec3(ground.x, 0, ground.y).toVar();
+    const sway: N = tile(noise, ground.mul(0.031).add(G.time.mul(vec2(0.011, 0.008)))).rg.sub(0.5).add(tile(noise, ground.mul(0.093).sub(G.time.mul(vec2(0.016, 0.019)))).gr.sub(0.5).mul(0.6)).mul(0.5).toVar();
+    const down: N = top.sub(eye).normalize().toVar();
+    // Bent towards the vertical as it enters.
+    const ray: N = vec3(down.x.mul(0.75).add(sway.x), down.xz.mul(0.75).dot(down.xz.mul(0.75)).oneMinus().max(0.05).sqrt().negate(), down.z.mul(0.75).add(sway.y)).normalize().toVar();
+    const to: N = lamp.xyz.sub(top).toVar();
+    const along: N = to.dot(ray).max(0).toVar();
+    const miss: N = to.sub(ray.mul(along)).length().max(0.09).toVar();
+    // Closed form of the light gathered on a line past a point, dimmed by the silt on both legs.
+    const glow: N = float(Math.PI / 2).add(along.div(miss).atan()).div(miss).mul(exp(along.add(miss).mul(-0.62))).toVar();
+    const silt: N = tile(noise, ground.mul(0.05).add(sway.mul(0.1)).add(G.time.mul(0.003))).b.mul(0.9).add(0.5);
+    const rim: N = smoothstep(lamp.w, lamp.w.mul(0.35), to.xz.length());
+    const facing: N = down.y.negate().max(0.02).oneMinus().pow(5).oneMinus();
+    const air: N = fog.transparent(vec3(1), positionWorld).sub(fog.transparent(vec3(0), positionWorld)).x.clamp(0, 1);
+    return tone.mul(glow).mul(silt).mul(rim).mul(facing).mul(air).mul(G.night.mul(0.92).add(0.08)).clamp(0, 12);
   })();
   return m;
 }

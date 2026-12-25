@@ -12,9 +12,8 @@ export function signs(w: MeshWriter, c: WallCtx): void {
   const slot = [2, 4, 6].indexOf(c.level);
   if (slot < 0) return;
   const reach = Math.min(1.9, c.opposite * 0.24);
-  // Some corners are let to everybody at once, up to the fifth floor.
-  if (slot < 2 && c.above + c.level >= 4 && c.frnd(e, 330) < 0.2) {
-    if (slot === 0) signStack(w, c.frnd(e, 331), left ? 0.2 : c.w - 0.2, 0.3, Math.min(c.above + 1, 4) * c.h - 0.6, reach, signColor(c, c.frnd(e, 332)), 0.1);
+  if (slot < 2 && c.above + c.level > 2 && c.opposite >= 7 && c.frnd(e, 324) < 0.18) {
+    if (slot === 0) signStack(w, c.frnd(e, 325), left ? 0.2 : c.w - 0.2, 0.25, Math.min(c.above + 1, 3) * c.h - 0.7, reach, signColor(c, c.frnd(e, 326)), 0.1);
     return;
   }
   if (c.frnd(e, 301 + slot) < 0.55 - slot * 0.16) {

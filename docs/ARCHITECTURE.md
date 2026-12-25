@@ -1,6 +1,6 @@
 # Architecture
 
-TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props and people are scans under `public/assets` (sources and licences in `public/assets/LICENSES.md`); buildings, signs and sound are generated.
+TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props and people are scans under `public/assets` (sources and licences in `public/assets/LICENSES.md`); buildings, signs, vehicles and sound are generated.
 
 ## Layers
 

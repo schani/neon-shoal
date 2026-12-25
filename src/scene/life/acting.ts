@@ -1,6 +1,6 @@
-import { type Avatar, type Clip, Puppet, Take } from '../../engine';
+import { type Avatar, type Clip, G, Puppet, Take } from '../../engine';
 
-export type Doing = 'walk' | 'idle' | 'sit' | 'dangle' | 'eat' | 'talk' | 'phone' | 'serve' | 'fish' | 'leave' | 'fall';
+export type Doing = 'walk' | 'idle' | 'sit' | 'dangle' | 'browse' | 'talk' | 'phone' | 'serve' | 'fish' | 'leave' | 'fall';
 
 /** Clips by sex; several mean one is picked for life. */
 const BOOK = {
@@ -14,7 +14,6 @@ const BOOK = {
   call: { m: ['callM'], f: ['callF'] },
   sit: { m: ['sitM', 'sitM2'], f: ['sitF'] },
   table: { m: ['tableM'], f: ['tableF'] },
-  drink: { m: ['drinkM'], f: ['drinkF'] },
   work: { m: ['workM'], f: ['workF'] },
   brolly: { m: ['brollyM'], f: ['brollyF'] },
   wave: { m: ['waveM'], f: ['waveF'] },
@@ -59,15 +58,12 @@ export class Performer {
     else if (!s.settled) act = 'idle';
     else if (s.doing === 'sit') act = s.counter ? 'table' : 'sit';
     else if (s.doing === 'dangle') act = 'sit';
-    else if (s.doing === 'serve') act = this.talking > 0.5 ? 'talk' : 'work';
+    else if (s.doing === 'serve') act = this.talking > 0.5 ? 'talk' : Math.sin(G.time.value * 0.33 + this.seed * 40) > 0.25 ? 'work' : 'idle';
     else if (s.doing === 'fish') act = this.seed > 0.5 ? 'crouch' : 'idle';
-    else if (s.doing === 'eat') act = 'drink';
     else if (s.doing === 'phone') act = this.seed > 0.3 ? 'text' : 'call';
     else act = this.talking > 0.5 ? 'talk' : s.doing === 'talk' ? 'listen' : 'idle';
-    if (s.brolly) {
-      taken = Take.left;
-      if (act === 'drink') act = 'idle';
-    } else if (s.doing === 'phone' && moving) [taken, arms] = [Take.arms, 'text'];
+    if (s.brolly) taken = Take.left;
+    else if (s.doing === 'phone' && moving) [taken, arms] = [Take.arms, 'text'];
     p.play(c[act]);
     p.screen = act === 'text' || (taken && arms === 'text') ? 1 : act === 'call' ? 0.1 : 0;
     p.hold(taken || Take.left, c[arms], taken ? 1 : 0);

@@ -32,6 +32,8 @@ export interface Avatar {
   height: number;
   /** Linear colour of jacket, trousers and shoes as photographed. */
   tones: readonly (readonly [number, number, number])[];
+  /** The same of the skin. */
+  skin: readonly [number, number, number];
   /** Position and rotation of every bone at rest. */
   bind: readonly (readonly number[])[];
   lods: readonly { solid: Range; hair: Range }[];
