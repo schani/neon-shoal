@@ -29,7 +29,10 @@ export interface Avatar {
   name: string;
   sex: 'm' | 'f';
   role: string;
+  /** Whether no hat fits over the hair, or one belongs to the head. */
   hat: boolean;
+  /** Whether there is a picture of cut-out hair. */
+  cards: boolean;
   height: number;
   /** Linear colour of jacket, trousers and shoes as photographed. */
   tones: readonly (readonly [number, number, number])[];
@@ -40,7 +43,8 @@ export interface Avatar {
   span: readonly [number, number, number];
   /** Position and rotation of every bone at rest. */
   bind: readonly (readonly number[])[];
-  lods: readonly { solid: Range; hair: Range }[];
+  /** `coated`: how much of `solid` is drawn under a coat. */
+  lods: readonly { solid: Range; coated: number; hair: Range }[];
   wear: Readonly<Record<(typeof FITTED)[number], Levels>>;
   /** What shows of the cut-out hair below a hat. */
   under: Levels;
@@ -96,7 +100,7 @@ export function unpack(table: Readonly<Record<string, Stream>>, bundle: ArrayBuf
 
 /** Everything but the pictures: about 2.5 MB. */
 export async function loadPeople(): Promise<PeopleAssets> {
-  const [info, bodies, track, motion] = await Promise.all([get('cast.json').then((r) => r.json()), get('cast.bin').then((r) => r.arrayBuffer()), get('acts.json').then((r) => r.json()), get('acts.bin').then((r) => r.arrayBuffer()), MeshoptDecoder.ready]);
+  const [info, bodies, track, motion] = await Promise.all([get('bodies.json').then((r) => r.json()), get('bodies.bin').then((r) => r.arrayBuffer()), get('acts.json').then((r) => r.json()), get('acts.bin').then((r) => r.arrayBuffer()), MeshoptDecoder.ready]);
   const stream = unpack(info.streams, bodies);
   const count = info.streams.position.count as number;
   // Bones, weights and flags travel as one word each, unpacked in the shader.

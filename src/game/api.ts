@@ -210,7 +210,7 @@ export interface GameApi {
   setPhoto(p: Partial<PhotoState>): void;
   takePhoto(): Promise<void>;
 
-  /** Fly back until the whole town is in the picture. */
+  /** Fly back to the usual view of the town. */
   showTown(): void;
   /** Fly to the best spot for a wish, or to a settled resident's home. */
   showResident(id: string): void;

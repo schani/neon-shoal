@@ -24,7 +24,7 @@ import { Life } from './life/life';
 import { Director } from './rig/director';
 import { FreeRig } from './rig/freeRig';
 import { OrbitRig } from './rig/orbitRig';
-import { clamp01, lerp } from './rig/smooth';
+import { approach, clamp01, lerp } from './rig/smooth';
 import { type WalkInput, WalkRig } from './rig/walkRig';
 import { Site } from './site';
 import { Shoreline } from './shoreline';
@@ -93,6 +93,8 @@ export class CityScene {
   flourish = false;
   /** No bobbing, tilting or sweeping camera moves. */
   stillCamera = false;
+  /** The town that stood here before can be made out below. */
+  drowned = true;
   /** Black screen, 0..1, on top of what the walk camera asks for. */
   fade = 0;
   private cameraMode: CameraMode = 'orbit';
@@ -101,6 +103,7 @@ export class CityScene {
   private hour: number;
   private hourShown: number;
   private slow = 0;
+  private bare = -1;
   private lensField: FieldKind | null = null;
   private readonly director: Director;
   private readonly architecture: Architecture;
@@ -421,6 +424,8 @@ export class CityScene {
     if (this.engine.busy) return;
     this.advanceClock(dt);
     this.moveCamera(dt);
+    const bare = this.bare < 0 || this.fade === 1 ? Number(this.drowned) : approach(this.bare, Number(this.drowned), dt / 10);
+    if (bare !== this.bare) this.engine.water.seabed.bare((this.bare = bare));
     this.slow = Math.max(0, this.slow - dt);
     const world = dt * (this.slow > 0 ? lerp(1, 0.04, clamp01(this.slow * 9)) : 1);
     if (this.formationView.update(world)) this.redrawn(new Set());
@@ -479,6 +484,8 @@ export class CityScene {
     lens.exposure = 0;
     const onFoot = G.street.value * (this.photo ? 0 : 1);
     lens.motionBlur = this.stillCamera ? 0 : MathUtils.lerp(0.2, 0.4, G.night.value) * onFoot;
+    // Seen from outside, what flies and floats blurs as at 24 frames a second and half a turn.
+    lens.exposed = this.stillCamera ? 0 : (1 - onFoot) / 48;
     const up = new Vector3(0, 0, -1).applyQuaternion(pose.rotation).y;
     const low = Math.max(onFoot, clamp01(1 - (pose.position.y - 3) / 12));
     lens.droplets = G.rain.value * (this.photo ? 0.3 : low * clamp01(up * 1.6 - 0.5) * 0.7);

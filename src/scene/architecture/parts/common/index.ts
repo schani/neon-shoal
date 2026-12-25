@@ -34,4 +34,5 @@ export * from './stalls';
 export * from './climbing';
 export * from './tenancy';
 export * from './ageing';
-export * from './glyphs';
+export * from './letters';
+export * from './neon';

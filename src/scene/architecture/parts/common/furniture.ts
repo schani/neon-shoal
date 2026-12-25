@@ -301,7 +301,7 @@ function bollards(w: MeshWriter, c: DeckCtx, p: Paving, points: readonly Rim[], 
     w.anchor('block', 0, 0, 0, r).cylinder(0, 0, 0, h, r, r * 0.92, 9, 'none').cylinder(0, h, 0, h + r * 0.6, r * 0.92, r * 0.5, 9, 'top');
     if (band === 'lamp') {
       w.stream('core').surface(Mat.neon, LED, { glow: 0.5 }).cylinder(0, h - 0.13, 0, h - 0.04, r + 0.003, r + 0.003, 10, 'none');
-      if (i % 2) w.light('point', 0, h - 0.08, 0, { color: LED, power: 24, w: 0.12, shadow: 0.2, range: 4.5 });
+      if (i % 2) w.light('point', 0, h - 0.08, 0, { color: LED, power: 80, w: 0.12, shadow: 0.2, range: 6 });
     } else if (band) w.surface(Mat.metal, 0xb8b6aa, { wear: 0.7 }).cylinder(0, h * 0.8, 0, h * 0.88, r + 0.003, r + 0.003, 9, 'none');
   });
 }

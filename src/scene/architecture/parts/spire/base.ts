@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter, signSlot } from '../../../../engine';
 import { tubeLight } from '../common';
 import { choose } from '../common/variety';
-import type { Scheme } from './design';
+import { type Scheme, wallRnd } from './design';
 import { entrance } from './form';
 import { doorLamp, lineColor, nameWall, screen, seat, SEATS, tallScreen } from './frontage';
 import { body, cast, COOL, dark, lit, metal, stone } from './look';
@@ -176,12 +176,12 @@ function soffit(w: MeshWriter, f: Front, x0: number, x1: number, y: number, deep
   const { c } = f;
   const out = c.town.neighbor(c.cell, c.wall.edge);
   const street = c.town.has(out, 0) && !c.town.has(out, 1);
-  if (!street || c.frnd(c.wall.edge, 421) > 0.75) return;
+  if (!street || c.frnd(c.wall.edge, 421) > 0.92) return;
   if (f.d.b.rnd(150) < 0.55) {
     const [color, z] = [lineColor(f), 0.62 - deep];
     lit(w, color, 0.62);
     shelf(w, x0 + 0.05, x1 - 0.05, y - 0.012, z - 0.02, z + 0.02, false);
-    tubeLight(w, [x0 + 0.1, y - 0.06, z], [x1 - 0.1, y - 0.06, z], color, upper ? 0.5 : 0.35, 0.05, { shadow: 0.5, range: upper ? 11 : 7 });
+    tubeLight(w, [x0 + 0.1, y - 0.06, z], [x1 - 0.1, y - 0.06, z], color, upper ? 0.9 : 0.4, 0.05, { shadow: 0.5, range: upper ? 13 : 7 });
     return;
   }
   const n = modules(x0, x1, 1.1);
@@ -191,7 +191,7 @@ function soffit(w: MeshWriter, f: Front, x0: number, x1: number, y: number, deep
     lit(w, COOL, 0.62);
     shelf(w, x - 0.05, x + 0.05, y - 0.012, z - 0.05, z + 0.05, false);
   }
-  w.light('spot', (x0 + x1) / 2, y - 0.05, z, { color: COOL, power: upper ? 1900 : 700, angle: 0.95, w: 0.4, shadow: 0.8, dir: [0, -1, 0.12] });
+  w.light('spot', (x0 + x1) / 2, y - 0.05, z, { color: COOL, power: upper ? 3000 : 1500, angle: 1.05, w: 0.4, shadow: 0.8, dir: [0, -1, 0.3] });
 }
 
 /** A deep room behind tall glass, lit by one wall. Its light is painted onto the room, and thrown out by one lamp. */
@@ -499,8 +499,9 @@ const slots: Build = (w, f, x0, x1, y1, z) => {
   const n = Math.max(3, Math.round((x1 - x0) / (0.45 + 0.35 * c.frnd(c.wall.edge, 432))));
   w.surface(k.plane, k.planeColor, { wear: 0.7 });
   for (let i = 0; i <= n; i++) {
-    const x = x0 + ((x1 - x0) * i) / n;
-    rib(w, Math.max(x0, x - 0.13), Math.min(x1, x + 0.13), 0.3, y1 - 0.25, z, face, 0.02);
+    const [r, half] = [wallRnd(c.cell, c.wall.edge, 720 + i), 0.07 + 0.16 * wallRnd(c.cell, c.wall.edge, 740 + i)];
+    const x = x0 + ((x1 - x0) * (i + (i % n ? 0.6 * (r - 0.5) : 0))) / n;
+    rib(w, Math.max(x0, x - half), Math.min(x1, x + half), 0.3, y1 - 0.25, z, face, 0.02);
   }
   w.rect(x0, 0, x1, 0.3, face - 0.02).rect(x0, y1 - 0.25, x1, y1, face - 0.02);
   shelf(w, x0, x1, 0.3, z, face - 0.02, true);

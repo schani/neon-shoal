@@ -134,7 +134,7 @@ const FRONTS: Record<Trade, Draw> = {
     nook(w, { ...o, y1: 2.42, z0, depth: deep, wall: r(30) < 0.5 ? Mat.planks : Mat.plaster, wallColor: r(30) < 0.5 ? 0xb8a084 : 0x9a8056, floor: Mat.concreteFloor, floorColor: 0x4a443c, ceiling: 0x5c4e3c });
     casing(w, o, h.z, timber, 0.07, 0.035);
     const back = z0 - deep;
-    stockedShelves(w, o.x0 + 0.08, o.x1 - 0.08, [1.12, 1.52, 1.92], back, 0.17, (i) => r(100 + i), BOTTLES, 0x5a4430, true);
+    stockedShelves(w, o.x0 + 0.08, o.x1 - 0.08, [1.12, 1.52, 1.92], back, 0.17, (i) => r(100 + i), 0x5a4430, BOTTLES);
     // Counter across the front, a way in beside it.
     const door = r(31) < 0.5;
     const [a, b] = door ? [o.x0 + 0.62, o.x1] : [o.x0, o.x1 - 0.62];
@@ -158,7 +158,7 @@ const FRONTS: Record<Trade, Draw> = {
     for (let i = 0; i < bulbs; i++) {
       const x = o.x0 + ((o.x1 - o.x0) * (i + 0.5)) / bulbs + (r(34 + i) - 0.5) * 0.2;
       w.prop('bulb_bare', x, 2.42, z0 - 0.35, { glow: 1.1 });
-      w.light('point', x, 1.95, z0 - 0.35, { color: TUNGSTEN, power: 75, w: 0.1, shadow: 0.6, range: 7 });
+      w.light('point', x, 1.95, z0 - 0.35, { color: TUNGSTEN, power: 190, w: 0.1, shadow: 0.6, range: 7 });
     }
     if (r(36) < 0.45) batten(w, m, 2.4, back + 0.45, 0.6, { glow: 0.42 });
     if (r(37) < 0.55) noren(w, o.x0 + 0.05, o.x1 - 0.05, HEAD + 0.12, 0.34, h.z + 0.05, DYES[Math.floor(r(38) * DYES.length)]!, r(39));
@@ -275,7 +275,7 @@ const FRONTS: Record<Trade, Draw> = {
     w.stream('core').surface(Mat.mosaic, mixColor(tone, 0x8f8a7c, 0.4), { wear: 0.8 }).box(o.x0 - 0.08, 0, h.z, o.x1 + 0.08, o.y0 - 0.05, h.z + 0.04, 'kb');
     nook(w, { ...o, z0, depth: deep, wall: Mat.plaster, wallColor: 0x9a917c, floor: Mat.steel, floorColor: 0x8a8c88 });
     casing(w, o, h.z, timber, 0.06);
-    stockedShelves(w, o.x0 + 0.05, o.x1 - 0.05, [1.2, 1.5, 1.8], z0 - deep, 0.18, (i) => r(100 + i), GOODS);
+    stockedShelves(w, o.x0 + 0.05, o.x1 - 0.05, [1.2, 1.5, 1.8], z0 - deep, 0.18, (i) => r(100 + i));
     w.stream('core').surface(Mat.timber, 0xa08460, { wear: 0.6 }).box(o.x0 - 0.05, o.y0 - 0.05, z0, o.x1 + 0.05, o.y0, h.z + 0.2, 'k');
     const p = r(31) < 0.5 ? o.x0 : m;
     glazing(w, { x0: p, x1: p + (o.x1 - o.x0) / 2, y0: o.y0, y1: o.y1 }, z0 + 0.02, { frame: timber, seed: r(32), glow: 0.02, wear: 0.6, mat: Mat.shopWindow });
@@ -322,7 +322,6 @@ const FRONTS: Record<Trade, Draw> = {
   },
 };
 
-const GOODS = [0xb0443a, 0xd0c8b0, 0x3f5a7a, 0x8a7a3c, 0x4a6a50, 0xe0d8c8] as const;
 const BOTTLES = [0x3a2a1c, 0x24402e, 0x8a8f86, 0x5a3a1e, 0x2c3a44, 0xb0a680, 0x6a2a22] as const;
 
 /** What is on tonight: a lit case, a flag at the kerb, or bills pasted over bills. */
@@ -389,6 +388,8 @@ function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, lot: Lot,
       }
     }
   }
+  // Whoever sells to the street lights it.
+  if (cover && awake && !narrow && r(110) < 0.55) batten(w, a + (b - a) * (0.35 + 0.3 * r(111)), under + 0.06, z + reach * 0.45, Math.min(1.2, (b - a) * 0.6), { color: r(112) < 0.7 ? TUNGSTEN : FLUORESCENT, glow: 0.42 });
   // The hood's duct climbs the front of the house; the name board keeps clear of it.
   const duct = trade === 'counter' && c.above > 0;
   const side = r(31) < 0.5 ? 1 : -1;

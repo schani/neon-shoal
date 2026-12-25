@@ -12,6 +12,7 @@
  *   origin   overrides the mount's origin, metres in the turned frame
  *   tris     triangles of the first level (default 6000)
  *   last     triangles of the last level (default 110)
+ *   bake     1 for dense detail on few triangles: pictures of the scan from five sides (bake.mjs)
  *   tex      texture edge in pixels (default 512)
  *   paint    1 where `tint` recolours paint
  */
@@ -218,6 +219,25 @@ p('veg_sweet_potatoes', 'floor', 'food', 'Heap of sweet potatoes, 0.4 × 0.3 m',
 p('cans', 'floor', 'food', 'Tins and a milk carton', 'long_life_food', { tris: 3000 });
 p('basket', 'floor', 'goods', 'Wicker tray', 'wicker_basket_01', { tris: 5000 });
 p('bucket', 'floor', 'goods', 'Wooden pail with handle', 'wooden_bucket_01', { tris: 4000 });
+const SMALL = { tris: 600, last: 60 };
+p('boombox', 'floor', 'goods', 'Radio cassette recorder with carrying handle', 'boombox', { ...SMALL, bake: 1, scale: 0.75 });
+p('cassette_player', 'floor', 'goods', 'Portable cassette player, lid open, and a cassette', 'portable_cassette_player', { ...SMALL, bake: 1, drop: /glass/, turn: [-90, 0, 0] });
+p('multimeter', 'floor', 'goods', 'Bench multimeter with its leads', 'retro_multimeter', { ...SMALL, drop: /glass/ });
+p('game_console', 'floor', 'goods', 'Home console', 'gaming_console', { ...SMALL, bake: 1 });
+p('gamepad', 'floor', 'goods', 'Wired gamepad', 'gamepad', { ...SMALL, scale: 0.75 });
+p('laptop', 'floor', 'goods', 'Thick old laptop, open', 'classic_laptop', { ...SMALL, bake: 1, scale: 0.55 });
+p('film_camera', 'floor', 'goods', 'Hand-held Super 8 camera', 'vintage_video_camera', { ...SMALL, bake: 1, drop: /glass/ });
+p('radio_transceiver', 'floor', 'goods', 'Amateur radio set', 'vintage_radio_transceiver', { ...SMALL, bake: 1, parts: /transceiver$|_dial$/ });
+p('alarm_clock', 'floor', 'goods', 'Clockwork alarm clock with bells', 'alarm_clock_01', { ...SMALL, bake: 1, drop: /glass/i });
+p('circuit_board', 'floor', 'goods', 'Computer mainboard, lying', 'circuit_board', { ...SMALL, scale: 0.6 });
+p('screwdrivers', 'floor', 'goods', 'Two screwdrivers, lying', 'screwdrivers_02', SMALL);
+p('spray_cans', 'floor', 'goods', 'Two spray paint cans', 'spray_paint_bottles', SMALL);
+p('thermos', 'floor', 'kitchen', 'Plastic vacuum flask', 'plastic_thermos', SMALL);
+p('kettle_electric', 'floor', 'kitchen', 'Old electric kettle', 'vintage_electric_kettle', { ...SMALL, drop: /glass/ });
+p('tea_set', 'floor', 'kitchen', 'Teapot and two cups in a row', 'tea_set_01', { ...SMALL, parts: /teapot|cup_small/, heap: { each: 150, at: [[0, 0, 0, 0, 0, 1]] } });
+p('jug', 'floor', 'kitchen', 'Glazed jug', 'jug_01', SMALL);
+p('bananas', 'floor', 'food', 'Three bunches of bananas', 'bananas', { ...SMALL, parts: /bunch/, heap: { each: 200, at: [[-0.12, 0, 0, 0, 0, 1], [0.02, 0, 0.03, 200, 0, 0.95], [0.15, 0, -0.02, 80, 0, 1.05]] } });
+p('basket_round', 'floor', 'goods', 'Woven bamboo basket with its lid beside it', 'wicker_basket_02', SMALL);
 p('tv_wood', 'floor', 'goods', 'Wooden cabinet television', 'Television_01', {});
 p('tv_crt', 'floor', 'goods', 'Small cathode-ray television', 'television_02', {});
 

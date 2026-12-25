@@ -9,11 +9,11 @@ type V3 = readonly [number, number, number];
 
 const read = <T>(name: string): T => JSON.parse(readFileSync(`public/assets/people/${name}`, 'utf8')) as T;
 const bytes = (name: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(`public/assets/people/${name}`));
-export const info = read<{ avatars: Avatar[]; gear: Record<string, Levels>; bones: string[]; parents: number[]; moved: number; scale: number; streams: Record<string, Stream> }>('cast.json');
+export const info = read<{ avatars: Avatar[]; gear: Record<string, Levels>; bones: string[]; parents: number[]; moved: number; scale: number; streams: Record<string, Stream> }>('bodies.json');
 const acts = read<{ clips: Clip[]; reach: number; frames: number; rows: number }>('acts.json');
 export const { clips } = acts;
 await MeshoptDecoder.ready;
-const stream = unpack(info.streams, bytes('cast.bin').buffer);
+const stream = unpack(info.streams, bytes('bodies.bin').buffer);
 const position = new Int16Array(stream('position').buffer);
 const [bone, weight, flag] = [stream('bone'), stream('weight'), stream('flag')];
 const index = new Uint32Array(stream('index').buffer);

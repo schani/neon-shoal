@@ -13,9 +13,11 @@ import type { TextureArray } from '../textures/textureArray';
 import { Coat } from './coats';
 import { vehicleGlass, vehicleMask, vehicleSurface } from './shade.wgsl';
 
-/** vec4 per vehicle: rows of its matrix now and last frame, paint + presence, second paint, glow, state, beat, lamps, corners of its lit room. */
-export const ROWS = 14;
-export const Row = { now: 0, before: 3, paint: 6, paint2: 7, glow: 8, state: 9, beat: 10, lamps: 11, low: 12, high: 13 } as const;
+/** vec4 per vehicle: rows of its matrix now and last frame, paint + presence, second paint, glow + wheels down, state, beat, lamps, corners of its lit room, size + place on the page of dirt. */
+export const ROWS = 15;
+export const Row = { now: 0, before: 3, paint: 6, paint2: 7, glow: 8, state: 9, beat: 10, lamps: 11, low: 12, high: 13, body: 14 } as const;
+/** Metres by which wheels are drawn up into their fairings. */
+const STOW = 0.22;
 
 export interface VehicleInputs {
   gi: RadianceVolume;
@@ -26,6 +28,8 @@ export interface VehicleInputs {
   film: ExternalTexture;
   /** `ROWS` rows per vehicle. */
   table: StorageBufferAttribute;
+  /** Frames by which everything is further along its way. */
+  later: N;
 }
 
 /** Vertex side of both materials: where a craft's triangle is, and what the pixel wants to know about it. */
@@ -40,7 +44,7 @@ class Craft {
   readonly coat: N;
   readonly id: N;
 
-  constructor(table: StorageBufferAttribute) {
+  constructor(table: StorageBufferAttribute, private readonly later: N) {
     this.rows = (storage(table, 'vec4') as N).toReadOnly();
     this.place = (positionGeometry as N).toVarying('vPlace');
     this.facing = (normalGeometry as N).toVarying('vFacing');
@@ -57,6 +61,10 @@ class Craft {
   position(): N {
     return Fn(() => {
       const p: N = (positionGeometry as N).toVar();
+      // On rubber and metal, which carry no picture, u marks what is drawn up in flight.
+      const coat: N = this.facts.bitAnd(31);
+      const gear: N = coat.greaterThanEqual(Coat.rubber).and(coat.lessThanEqual(Coat.steel)).and((uv() as N).x.greaterThan(0.99));
+      p.y.addAssign(gear.select(this.row(Row.glow, this.who).w.oneMinus().mul(STOW), float(0)));
       const n: N = normalGeometry;
       const at = (r: number): N[] => [0, 1, 2].map((i) => this.row(r + i, this.who).toVar());
       const apply = (m: N[]): N => vec3(...(m.map((r) => r.xyz.dot(p).add(r.w)) as [N, N, N]));
@@ -64,9 +72,12 @@ class Craft {
       (normalLocal as N).assign(vec3(...(now.map((r) => r.xyz.dot(n)) as [N, N, N])).add(vec3(0, 1e-6, 0)).normalize());
       // Lettering floats a little higher the further away it is, clear of coarser paint and the depth buffer's grain.
       const far: N = apply(now).sub(cameraPosition).length();
-      p.addAssign(n.mul(this.facts.bitAnd(31).equal(Coat.decal).select(far.mul(1.5e-6).add(8e-4).mul(far), float(0))));
-      (positionPrevious as N).assign(apply(at(Row.before)));
-      return apply(now);
+      p.addAssign(n.mul(coat.equal(Coat.decal).select(far.mul(1.5e-6).add(8e-4).mul(far), float(0))));
+      const before: N = apply(at(Row.before)).toVar();
+      const place: N = apply(now).toVar();
+      const drift: N = place.sub(before).mul(this.later).toVar();
+      (positionPrevious as N).assign(before.add(drift));
+      return place.add(drift);
     })();
   }
 }
@@ -75,9 +86,9 @@ const grain = (): N => (interleavedGradientNoise as N)((screenCoordinate as N).x
 const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
 
 /** Everything of a vehicle but its windows. */
-export function bodyMaterial({ gi, surfaces, art, film, table }: VehicleInputs): NodeMaterial {
-  const craft = new Craft(table);
-  const s = surfaceVars();
+export function bodyMaterial({ gi, surfaces, art, film, table, later }: VehicleInputs): NodeMaterial {
+  const craft = new Craft(table, later);
+  const s = { ...surfaceVars(), coat: property('float', 'sCoat') as N };
   const glow: N = property('vec3', 'vGlow');
   const m = new SurfaceMaterial(s, gi);
   m.name = 'vehicles';
@@ -98,7 +109,7 @@ export function bodyMaterial({ gi, surfaces, art, film, table }: VehicleInputs):
     const inward = (v: N): N => rows[0].mul(v.x).add(rows[1].mul(v.y)).add(rows[2].mul(v.z));
     const r: N = (vehicleSurface as N)(
       positionWorld, away.div(dist.max(1e-4)), dist, craft.place, craft.facing.normalize(), inward(turn((positionView as N).dFdx())), inward(turn((positionView as N).dFdy())), uv(), (uv() as N).dFdx(), (uv() as N).dFdy(), craft.coat, craft.worn,
-      craft.row(Row.paint).xyz, craft.row(Row.paint2).xyz, craft.row(Row.glow).xyz, craft.row(Row.state), craft.row(Row.beat), craft.row(Row.lamps), craft.row(Row.low).xyz, craft.row(Row.high).xyz, ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, craft.row(Row.paint2).w, grain(), ...scans, texture(art.map as N), texture(film as N),
+      craft.row(Row.paint).xyz, craft.row(Row.paint2).xyz, craft.row(Row.glow).xyz, craft.row(Row.state), craft.row(Row.beat), craft.row(Row.lamps), craft.row(Row.low).xyz, craft.row(Row.high).xyz, craft.row(Row.body), ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, craft.row(Row.paint2).w, grain(), ...scans, texture(art.map as N), texture(film as N),
     ).toVar();
     const [a, b, c, d] = [0, 1, 2, 3].map((i) => r.element(i).toVar()) as [N, N, N, N];
     s.albedo.assign(a.xyz);
@@ -108,7 +119,8 @@ export function bodyMaterial({ gi, surfaces, art, film, table }: VehicleInputs):
     glow.assign(c.xyz);
     s.ao.assign(c.w);
     s.f0.assign(d.xyz);
-    s.soft.assign(d.w);
+    s.soft.assign(d.w.max(0));
+    s.coat.assign(d.w.negate().max(0));
     return vec4(s.albedo, 1);
   })();
   m.normalNode = (cameraViewMatrix as N).mul(vec4(s.normal, 0)).xyz.normalize();
@@ -117,8 +129,8 @@ export function bodyMaterial({ gi, surfaces, art, film, table }: VehicleInputs):
 }
 
 /** Windows: a dark tint, grime along the seals, rain, and the city in them. */
-export function glassMaterial({ gi, fog, surfaces, table }: VehicleInputs): NodeMaterial {
-  const craft = new Craft(table);
+export function glassMaterial({ gi, fog, surfaces, table, later }: VehicleInputs): NodeMaterial {
+  const craft = new Craft(table, later);
   const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: FrontSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
   m.positionNode = craft.position();
   const noise = surfaces.noise as N;

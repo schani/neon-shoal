@@ -2,7 +2,7 @@
 
 Every rendering, animation, audio, world-building and performance technique on the client's list, checked against the code.
 *Yes*: in use. *Partly*: the note says what is missing. *No*: the note says why. A file next to a *no* shows what stands in.
-Of 345 techniques: **206 yes, 52 partly, 87 no**.
+Of 345 techniques: **208 yes, 50 partly, 87 no**.
 
 ## Lighting
 
@@ -108,7 +108,7 @@ Of 345 techniques: **206 yes, 52 partly, 87 no**.
 | Triplanar Mapping | partly | [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts), [city.ts](../src/engine/materials/wgsl/city.ts) | Vehicles: one dithered axis per pixel; walls: one world plane |
 | Layered Materials<br>Material Blending<br>Height-Based Blending | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts) | Dirt, moss and water settle by height |
 | Vertex Color Blending | yes | [meshWriter.ts](../src/engine/geometry/meshWriter.ts), [city.ts](../src/engine/materials/wgsl/city.ts) | Tint and wear per vertex |
-| Clear Coat | partly | [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts) | Lacquer smooths the one lobe; no second layer |
+| Clear Coat | yes | [light.ts](../src/engine/lights/light.ts), [deferred.wgsl.ts](../src/engine/lights/deferred.wgsl.ts), [cityLighting.ts](../src/engine/materials/cityLighting.ts) | Sharp lacquer over a broad lobe of flakes; vehicles |
 | Anisotropy | yes | [body.wgsl.ts](../src/engine/lights/body.wgsl.ts) | Hair only |
 | Sheen | partly | [deferred.wgsl.ts](../src/engine/lights/deferred.wgsl.ts), [lighting.ts](../src/engine/actors/people/lighting.ts) | Edge glow on cloth, no sheen lobe |
 | Thin-Film Iridescence | yes | [water.ts](../src/engine/materials/wgsl/water.ts), [textured.ts](../src/engine/materials/wgsl/textured.ts) | Oil on wet asphalt |
@@ -118,13 +118,13 @@ Of 345 techniques: **206 yes, 52 partly, 87 no**.
 | Transmission | partly | [water.ts](../src/engine/water/water.ts), [pools.ts](../src/engine/holo/pools.ts) | Water refracts; panes do not bend light |
 | Multi-Scatter Energy Compensation<br>GGX / Microfacet BRDF | yes | [cityLighting.ts](../src/engine/materials/cityLighting.ts) |  |
 | Detail Textures | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts) |  |
-| Texture Atlases | yes | [markSets.ts](../src/engine/materials/markSets.ts), [drawArt.mjs](../tools/assets/vehicles/drawArt.mjs) | Decal sheets, vehicle art |
+| Texture Atlases | yes | [markSets.ts](../src/engine/materials/markSets.ts), [print.mjs](../tools/assets/street/print.mjs), [drawArt.mjs](../tools/assets/vehicles/drawArt.mjs) | Decal sheets, printed goods, vehicle art |
 | Trim Sheets | no | [meshWriter.ts](../src/engine/geometry/meshWriter.ts) | Mouldings are modelled, surfaces tile |
 | Tileable Textures<br>Texture Bombing / Anti-Tiling | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts) |  |
 | Stochastic Texturing | partly | [textured.ts](../src/engine/materials/wgsl/textured.ts) | Two shifted copies, no histogram preservation |
 | Decals<br>Mesh Decals | yes | [decals.ts](../src/engine/materials/wgsl/decals.ts), [cityMaterial.ts](../src/engine/materials/cityMaterial.ts) |  |
 | Deferred Decals | partly | [cityMaterial.ts](../src/engine/materials/cityMaterial.ts) | Quads blend into the G-buffer; none are projected |
-| Wear & Tear / Edge Wear<br>Weathering<br>Grime / Dirt Masks | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts), [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts) |  |
+| Wear & Tear / Edge Wear<br>Weathering<br>Grime / Dirt Masks | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts), [grime.mjs](../tools/assets/vehicles/grime.mjs), [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts) | Flying cars: streaks, runs and soot baked from each hull |
 | Curvature Maps | partly | [net.c](../tools/assets/vehicles/net.c), [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts) | Per vertex, vehicles only |
 | Wetness / Rain Puddles | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts), [water.ts](../src/engine/materials/wgsl/water.ts) |  |
 | Snow Accumulation | no |  | The climate is rain |
@@ -151,12 +151,12 @@ Of 345 techniques: **206 yes, 52 partly, 87 no**.
 | Kitbashing | yes | [kit.mjs](../tools/assets/props/kit.mjs), [kit.mjs](../tools/assets/vehicles/kit.mjs) |  |
 | Modular Assets | yes | [runs.ts](../src/engine/props/runs.ts), [catalog.ts](../src/engine/props/catalog.ts) | Pipes, ducts, conduits |
 | Frustum Culling<br>Distance Culling | yes | [pick.wgsl.ts](../src/engine/scene-gpu/pick.wgsl.ts), [cull.ts](../src/engine/props/cull.ts) | Distance by size in pixels |
-| Occlusion Culling | partly | [cull.ts](../src/engine/props/cull.ts) | Props only; hidden rooms are drawn |
-| Hi-Z Occlusion | partly | [cull.ts](../src/engine/props/cull.ts) | One 64×36 grid of farthest depth, no pyramid |
+| Occlusion Culling | yes | [depthGrid.ts](../src/engine/scene-gpu/depthGrid.ts) | Rooms and props behind last frame's picture |
+| Hi-Z Occlusion | partly | [depthGrid.ts](../src/engine/scene-gpu/depthGrid.ts) | One 64×36 grid of farthest depth, no pyramid |
 | Streaming | yes | [library.ts](../src/engine/props/library.ts) | Models load when first placed, coarse levels first |
 | Virtual Texturing<br>Runtime Virtual Texturing | no |  | Texture arrays suffice |
 | Mipmapping | yes | [textureArray.ts](../src/engine/textures/textureArray.ts) |  |
-| Texture Streaming | partly | [textureArray.ts](../src/engine/textures/textureArray.ts), [close.ts](../src/engine/actors/people/close.ts) | Small tier, then full; not driven by distance |
+| Texture Streaming | yes | [sight.ts](../src/engine/textures/sight.ts), [pictureQueue.ts](../src/engine/textures/pictureQueue.ts), [close.ts](../src/engine/actors/people/close.ts) | Small tier first; full size for what comes near |
 
 ## Atmosphere & Sky
 
@@ -223,7 +223,7 @@ Of 345 techniques: **206 yes, 52 partly, 87 no**.
 | Local Exposure | yes | [localExposure.ts](../src/engine/pipeline/localExposure.ts) |  |
 | Bloom<br>Lens Flare<br>Anamorphic Flare | yes | [glare.ts](../src/engine/pipeline/glare.ts), [develop.ts](../src/engine/pipeline/develop.ts) |  |
 | Depth of Field (DoF)<br>Bokeh | yes | [depthOfField.ts](../src/engine/pipeline/depthOfField.ts), [autofocus.ts](../src/engine/pipeline/autofocus.ts) |  |
-| Motion Blur<br>Per-Object Motion Blur | yes | [motionBlur.ts](../src/engine/pipeline/motionBlur.ts), [motion.ts](../src/engine/pipeline/motion.ts) |  |
+| Motion Blur<br>Per-Object Motion Blur | yes | [motionBlur.ts](../src/engine/pipeline/motionBlur.ts), [motion.ts](../src/engine/pipeline/motion.ts) | Stills: only vehicles, many exposures |
 | Chromatic Aberration<br>Vignette<br>Film Grain<br>Lens Distortion<br>Sharpening | yes | [develop.ts](../src/engine/pipeline/develop.ts) |  |
 | Physical Camera (Aperture, Shutter, ISO) | partly | [depthOfField.ts](../src/engine/pipeline/depthOfField.ts), [motionBlur.ts](../src/engine/pipeline/motionBlur.ts) | T-stop and shutter share; no ISO |
 | Cine Camera<br>Focal Length / Sensor Size | yes | [depthOfField.ts](../src/engine/pipeline/depthOfField.ts), [orbitRig.ts](../src/scene/rig/orbitRig.ts), [photo.ts](../src/ui/parts/photo.ts) | Prime lenses, anamorphic frame |
@@ -260,8 +260,8 @@ Of 345 techniques: **206 yes, 52 partly, 87 no**.
 | Procedural Animation | yes | [animalPoses.ts](../src/engine/actors/animalPoses.ts), [poser.ts](../src/engine/actors/people/poser.ts) | Cats, dog, birds; breathing, glances |
 | Additive Animation | yes | [poser.ts](../src/engine/actors/people/poser.ts) | Lean, stoop, glance over any clip |
 | Ragdoll<br>Physical Animation | no |  | Nobody is knocked about |
-| Cloth Simulation | no | [poser.ts](../src/engine/actors/people/poser.ts) | Hems follow thighs and wind by formula |
-| Hair / Groom | partly | [material.ts](../src/engine/actors/people/material.ts) | Hair cards with anisotropic shine |
+| Cloth Simulation | partly | [drape.mjs](../tools/assets/people/drape.mjs), [poser.ts](../src/engine/actors/people/poser.ts) | Folds of coats simulated once; hems follow thighs and wind by formula |
+| Hair / Groom | partly | [hair.mjs](../tools/assets/people/hair.mjs), [material.ts](../src/engine/actors/people/material.ts) | Cards and shells of strands with anisotropic shine |
 | Strand Hair | no |  | Too costly for a crowd |
 | Facial Animation | yes | [poser.ts](../src/engine/actors/people/poser.ts) | Blinks, jaw, eye darts |
 | Blend Shapes / Morph Targets | no |  | Bones move the face |
@@ -344,7 +344,7 @@ Of 345 techniques: **206 yes, 52 partly, 87 no**.
 
 | Technique | Used | Where | Note |
 | --- | --- | --- | --- |
-| Frame Budget | yes | [quality.ts](../src/engine/pipeline/quality.ts) | Lowers resolution, then features |
+| Frame Budget | yes | [quality.ts](../src/engine/pipeline/quality.ts), [budget.mjs](../tools/budget.mjs) | Lowers resolution, then features; a guard fails when a pass outgrows its share |
 | GPU Profiling | yes | [pipeline.ts](../src/engine/pipeline/pipeline.ts), [bench.mjs](../tools/bench.mjs) | Per pass |
 | Draw Call Batching | yes | [cityGeometry.ts](../src/engine/scene-gpu/cityGeometry.ts) | All rooms: one draw per material stream |
 | Async Compute | no |  | WebGPU has one queue |
@@ -360,11 +360,9 @@ Of 345 techniques: **206 yes, 52 partly, 87 no**.
 
 Most gain first, judged from the code.
 
-1. **Occlusion culling of rooms.** [pick.wgsl.ts](../src/engine/scene-gpu/pick.wgsl.ts) draws what stands behind other houses. A real Hi-Z pyramid would serve rooms, props and SSR.
-2. **HLOD.** From the air every room and prop is drawn singly, many of their triangles smaller than a pixel. Merge distant blocks.
-3. **Screen-space GI and bent normals.** [occlusion.ts](../src/engine/pipeline/occlusion.ts) already walks the depth buffer; it could return bounce finer than a voxel and a direction for sky light.
-4. **Stochastic lamp sampling.** [lightGrid.ts](../src/engine/lights/lightGrid.ts) keeps 23 lamps a cell and High shades 14, so dense neon loses its weaker lamps.
-5. **Subsurface diffusion for skin.** Faces close up get a softened terminator, no scattering ([lighting.ts](../src/engine/actors/people/lighting.ts)).
-6. **Cascade blending.** [shadows.ts](../src/engine/pipeline/shadows.ts) changes sharpness in one step at the edge of the focus map. A small fix.
-7. **Second clear-coat lobe.** Lacquer in [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts) cannot be glossy over rough paint. A small fix.
-8. **Grass under residents.** [cityScene.ts](../src/scene/cityScene.ts) asks `Life` for footprints it does not provide. A small fix.
+1. **HLOD.** From the air every room and prop is drawn singly, many of their triangles smaller than a pixel. Merge distant blocks.
+2. **Screen-space GI and bent normals.** [occlusion.ts](../src/engine/pipeline/occlusion.ts) already walks the depth buffer; it could return bounce finer than a voxel and a direction for sky light.
+3. **Stochastic lamp sampling.** [lightGrid.ts](../src/engine/lights/lightGrid.ts) keeps 23 lamps a cell and High shades 14, so dense neon loses its weaker lamps.
+4. **Subsurface diffusion for skin.** Faces close up get a softened terminator, no scattering ([lighting.ts](../src/engine/actors/people/lighting.ts)).
+5. **Cascade blending.** [shadows.ts](../src/engine/pipeline/shadows.ts) changes sharpness in one step at the edge of the focus map. A small fix.
+6. **Grass under residents.** [cityScene.ts](../src/scene/cityScene.ts) asks `Life` for footprints it does not provide. A small fix.

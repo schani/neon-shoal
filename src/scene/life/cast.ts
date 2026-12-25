@@ -94,7 +94,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   const cut = coatCut(length, { belt, tape: !belt && r.chance(0.2), piping: r.chance(0.16) });
   let hanging = false;
   if (free && !trade) {
-    const courier = part === 'walker' && r.chance(0.025);
+    const courier = part === 'walker' && role !== 'veiled' && r.chance(0.025);
     if (!courier && role !== 'hooded' && role !== 'veiled' && (habit * 7) % 1 < (rainy ? 0.28 : 0.14)) wears.push('coat');
     // Straps and slings are cut for what is under a coat or a veil.
     const coated = wears.includes('coat') || role === 'veiled';
@@ -125,7 +125,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   const shelter = r.next();
   if (part === 'sailor') rain.push('hood');
   else if (part === 'resident' || (free && !trade && !wears.includes('crate') && !wears.includes('guitar') && !wears.includes('plans') && shelter < 0.5)) rain.push('umbrella', r.chance(0.34) ? 'clearCanopy' : 'canopy');
-  else if (free && !trade && role !== 'veiled' && shelter < 0.8 && !wears.includes('straps') && !wears.includes('sling')) rain.push(sex === 'm' && !hat && !wears.includes('coat') && r.chance(0.5) ? 'clearHood' : 'hood');
+  else if (free && !trade && role !== 'veiled' && shelter < 0.8 && !wears.includes('straps') && !wears.includes('sling')) rain.push(sex === 'm' && !hat && !wears.includes('coat') && r.chance(0.65) ? 'clearHood' : 'hood');
   else if (free && !trade && !hanging && !wears.includes('cap') && shelter > 0.965) rain.push('cover');
   const wide = (r.next() + r.next() - 1) * 0.085;
   const hoods = rain.includes('hood') || rain.includes('clearHood');
@@ -136,7 +136,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
     breadth: 1 + wide - (role === 'teen' ? 0.05 : 0),
     stoop: old ? r.range(0.25, 1) : r.chance(0.08) ? r.range(0.1, 0.35) : 0,
     wears, rain, long, form, cut,
-    burden: { hanging, straps: wears.includes('straps') ? Hold.strap : wears.includes('sling') ? Hold.sling : 0, coated: hoods || wears.includes('coat'), hooded: hoods || role === 'hooded' },
+    burden: { hanging, straps: wears.includes('straps') ? Hold.strap : wears.includes('sling') ? Hold.sling : 0, coat: hoods || wears.includes('coat'), hooded: hoods || role === 'hooded' },
   };
 }
 /** What hangs from a hand, and what people have on their backs, some of it more common. */

@@ -1,7 +1,7 @@
 import { Mat, type MatId, type MeshWriter, type SignSlot } from '../../../../engine';
 import { blotch } from './ageing';
 import { cloth } from './cloth';
-import { GLYPHS, paintedGlyph } from './glyphs';
+import { letterFace, lineWidth } from './letters';
 import { mixColor } from './colors';
 import { standpipe } from './services';
 import { signFace } from './signage';
@@ -75,10 +75,11 @@ const PAINTS = [0x8a4a3c, 0x46606a, 0xc4b89c, 0x4f6350, 0x9a7a45, 0x3b3f44] as c
 /** Large painted figures, one to a storey, read downwards: the number of a block, or the name of a house. */
 export function lettering(w: MeshWriter, o: Rung, word: string, wall: number): void {
   const ch = word[o.count - 1 - o.index];
-  if (!ch || !GLYPHS[ch]) return;
-  const tall = Math.min(o.h - 0.7, ((o.x1 - o.x0) * 6) / 5.2) * (0.9 + 0.1 * o.r(30));
+  if (!ch) return;
+  const face = o.r(33) < 0.5 ? 'poster' : 'plain';
+  const tall = Math.min(o.h - 0.7, (o.x1 - o.x0) / lineWidth(ch, 1, face)) * (0.9 + 0.1 * o.r(30));
   w.stream('core').surface(Mat.peelingPlaster, mixColor(PAINTS[Math.floor(o.r(31) * PAINTS.length)]!, wall, 0.25 + 0.4 * o.r(32)), { wear: 1 });
-  paintedGlyph(w, ch, (o.x0 + o.x1) / 2, (o.h - tall) * 0.5, tall, 0.1 + 0.1 * o.r(33));
+  letterFace(w, face, ch, (o.x0 + o.x1 - lineWidth(ch, tall, face)) / 2, (o.h - tall) * 0.5, tall, 0.006);
 }
 
 const PIPES: readonly (readonly [MatId, number])[] = [[Mat.galvanised, 0x7b776c], [Mat.rust, 0x6d5748], [Mat.plastic, 0x8b887d], [Mat.chippedPaint, 0x6f7a72]];

@@ -100,15 +100,17 @@ function bandWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   const door = bays.findIndex((b) => b.what === 'door');
   const joints = at.filter((_, i) => i > 0 && i < at.length - 1 && (i % 2 === 0 || i === door || i === door + 1));
   const spans = [undefined, ...joints, undefined];
+  // Castings of many years: where one was replaced it shows.
+  const spread = k.skin === 'cast' ? 0.36 : undefined;
   for (let i = 0; i + 1 < spans.length; i++) {
     const [from, to] = [spans[i], spans[i + 1]];
     if (door >= 0 && from === (door ? at[door] : undefined) && to === (door + 1 < at.length - 1 ? at[door + 1] : undefined)) continue;
     const g = 0.009;
     const o = { ...(from !== undefined && { from: from + g }), ...(to !== undefined && { to: to - g }), left: from === undefined ? ends.left : door >= 0, right: to === undefined ? ends.right : door >= 0 };
     const tone = hash(c.cell * 4 + c.wall.edge, c.level, i, 743);
-    cast(w, k.body, k.color, tone);
+    cast(w, k.body, k.color, tone, spread);
     course(w, p, 0, y0, -deep, out, { ...o, under: !f.down });
-    cast(w, k.body, k.color, 1 - tone);
+    cast(w, k.body, k.color, 1 - tone, spread);
     course(w, p, y1, h - 0.012, -deep, out, { ...o, over: !f.up });
   }
   dark(w);

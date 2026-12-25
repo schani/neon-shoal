@@ -7,12 +7,33 @@ import { clamp, Damped, easeInOut, lerp, nearAngle, smooth } from './smooth';
 const FOV = 35;
 const NORMAL = 38;
 const LONG = 100;
-const focal = (distance: number): number => lerp(NORMAL, LONG, smooth(40, 130, distance));
+/** Lens for composed views, close or far. */
+const TELE = 72;
+const focal = (distance: number, tele: number): number => {
+  const own = lerp(NORMAL, LONG, smooth(40, 130, distance));
+  return own + Math.max(0, TELE - own) * tele;
+};
 const MIN_DISTANCE = 13;
 const MAX_DISTANCE = 420;
 const UP = new Vector3(0, 1, 0);
 /** Pace of the swing, radians per second. */
 const SWAY = 0.07;
+
+/** Height at which the camera clears the sea and the buildings around (x, z). */
+export function lowest(town: Town, x: number, z: number): number {
+  const { grid } = town;
+  let floor = 1.7;
+  const c = grid.cellAt(x, z);
+  if (c < 0) return floor;
+  for (let k = 0; k < 4; k++)
+    for (const n of grid.vertCells[grid.quads[c * 4 + k]!]!) {
+      const top = town.top(n);
+      if (top < 0) continue;
+      const d = Math.hypot(grid.centers[n * 2]! - x, grid.centers[n * 2 + 1]! - z);
+      floor = Math.max(floor, lerp(1.7, levelTop(top) + 2.6, smooth(CELL * 1.8, CELL * 0.85, d)));
+    }
+  return floor;
+}
 
 interface View {
   x: number;
@@ -21,6 +42,7 @@ interface View {
   yaw: number;
   pitch: number;
   distance: number;
+  tele: number;
 }
 
 interface Flight {
@@ -38,6 +60,8 @@ export class OrbitRig {
   yaw = 0.7;
   pitch = 0.55;
   distance = 90;
+  /** 0: the lens that goes with the distance. 1: never shorter than 72 mm, from further back. */
+  tele = 0;
   /** Swings slowly by itself, at most this many radians per second. */
   drift = 0;
   readonly pose: Pose = createPose();
@@ -50,6 +74,7 @@ export class OrbitRig {
     yaw: new Damped(0.7),
     pitch: new Damped(0.55),
     distance: new Damped(90),
+    tele: new Damped(0),
   };
   private readonly lift = new Damped(0);
   private flight: Flight | null = null;
@@ -112,6 +137,7 @@ export class OrbitRig {
     this.takeOver();
     const before = this.distance;
     this.distance = clamp(before * Math.exp(-amount), MIN_DISTANCE, MAX_DISTANCE);
+    this.tele *= Math.exp(-Math.abs(amount) * 2);
     const s = this.distance / before;
     if (at) {
       const { target } = this;
@@ -130,10 +156,10 @@ export class OrbitRig {
     Object.assign(spin, { yaw: clamp(drag.yaw, -0.14, 0.14), pitch: clamp(drag.pitch, -0.08, 0.08), x: clamp(drag.x, -reach, reach), z: clamp(drag.z, -reach, reach) });
   }
 
-  /** Ease to a point, optionally with a new distance, yaw and pitch. */
-  flyTo(x: number, y: number, z: number, distance = this.distance, yaw = this.yaw, pitch = this.pitch): void {
+  /** Ease to a point, optionally with a new distance, yaw, pitch and lens. */
+  flyTo(x: number, y: number, z: number, distance = this.distance, yaw = this.yaw, pitch = this.pitch, tele = this.tele): void {
     const from = this.current();
-    const to: View = { x, y, z, yaw: nearAngle(from.yaw, yaw), pitch, distance: clamp(distance, MIN_DISTANCE, MAX_DISTANCE) };
+    const to: View = { x, y, z, yaw: nearAngle(from.yaw, yaw), pitch, distance: clamp(distance, MIN_DISTANCE, MAX_DISTANCE), tele };
     const travel = Math.hypot(x - from.x, z - from.z);
     const seconds = clamp(0.7 + travel * 0.006 + Math.abs(Math.log(to.distance / from.distance)) * 0.35, 0.8, 2.2);
     this.rest();
@@ -151,6 +177,7 @@ export class OrbitRig {
     n.yaw.snap(this.yaw);
     n.pitch.snap(this.pitch);
     n.distance.snap(this.distance);
+    n.tele.snap(this.tele);
     this.lift.snap(this.liftFor(this.eye(this.current(), this.pose.position)));
     this.cuts++;
     this.compose();
@@ -175,6 +202,7 @@ export class OrbitRig {
     n.yaw.step(this.yaw, follow * 0.8, dt);
     n.pitch.step(this.pitch, follow * 0.8, dt);
     n.distance.step(this.distance, follow * 1.2, dt);
+    n.tele.step(this.tele, follow * 1.2, dt);
     const eye = this.eye(this.current(), this.pose.position);
     // Look ahead along the motion, so the rise starts before the wall arrives.
     const ahead = new Vector3().subVectors(eye, this.last).multiplyScalar(clamp(0.3 / Math.max(dt, 1e-3), 0, 30));
@@ -191,7 +219,7 @@ export class OrbitRig {
     pose.position.y += Math.max(0, this.lift.value);
     const target = new Vector3(n.x.value, n.y.value, n.z.value);
     pose.rotation.setFromRotationMatrix(this.look.lookAt(pose.position, target, UP));
-    pose.fov = (Math.atan((Math.tan((FOV * Math.PI) / 360) * NORMAL) / focal(n.distance.value)) * 360) / Math.PI;
+    pose.fov = (Math.atan((Math.tan((FOV * Math.PI) / 360) * NORMAL) / focal(n.distance.value, n.tele.value)) * 360) / Math.PI;
     pose.near = lerp(0.1, 4, smooth(40, 130, n.distance.value));
     pose.focus = pose.position.distanceTo(target);
     pose.blur = 1 - smooth(16, 40, n.distance.value);
@@ -199,30 +227,18 @@ export class OrbitRig {
 
   private current(): View {
     const n = this.now;
-    return { x: n.x.value, y: n.y.value, z: n.z.value, yaw: n.yaw.value, pitch: n.pitch.value, distance: n.distance.value };
+    return { x: n.x.value, y: n.y.value, z: n.z.value, yaw: n.yaw.value, pitch: n.pitch.value, distance: n.distance.value, tele: n.tele.value };
   }
 
   private eye(v: View, out: Vector3): Vector3 {
-    const back = (v.distance * focal(v.distance)) / NORMAL;
+    const back = (v.distance * focal(v.distance, v.tele)) / NORMAL;
     const h = Math.cos(v.pitch) * back;
     return out.set(v.x + Math.sin(v.yaw) * h, v.y + Math.sin(v.pitch) * back, v.z + Math.cos(v.yaw) * h);
   }
 
   /** How far the camera must rise to clear the sea and the buildings around it. */
   private liftFor(p: Vector3): number {
-    const { grid } = this.town;
-    let floor = 1.7;
-    const c = grid.cellAt(p.x, p.z);
-    if (c >= 0) {
-      for (let k = 0; k < 4; k++)
-        for (const n of grid.vertCells[grid.quads[c * 4 + k]!]!) {
-          const top = this.town.top(n);
-          if (top < 0) continue;
-          const d = Math.hypot(grid.centers[n * 2]! - p.x, grid.centers[n * 2 + 1]! - p.z);
-          floor = Math.max(floor, lerp(1.7, levelTop(top) + 2.6, smooth(CELL * 1.8, CELL * 0.85, d)));
-        }
-    }
-    return Math.max(0, floor - p.y);
+    return Math.max(0, lowest(this.town, p.x, p.z) - p.y);
   }
 
   private fly(dt: number): void {
@@ -232,6 +248,7 @@ export class OrbitRig {
     this.target.set(lerp(f.from.x, f.to.x, k), lerp(f.from.y, f.to.y, k), lerp(f.from.z, f.to.z, k));
     this.yaw = lerp(f.from.yaw, f.to.yaw, k);
     this.pitch = lerp(f.from.pitch, f.to.pitch, k);
+    this.tele = lerp(f.from.tele, f.to.tele, k);
     this.distance = f.from.distance * Math.pow(f.to.distance / f.from.distance, k) + f.arc * Math.sin(Math.PI * k) ** 2;
     if (f.t >= 1) this.flight = null;
   }
@@ -257,7 +274,7 @@ export class OrbitRig {
       this.flight = null;
       const c = this.current();
       this.target.set(c.x, c.y, c.z);
-      Object.assign(this, { yaw: c.yaw, pitch: c.pitch, distance: c.distance });
+      Object.assign(this, { yaw: c.yaw, pitch: c.pitch, distance: c.distance, tele: c.tele });
     }
     if (!this.held) this.rest();
     this.held = true;

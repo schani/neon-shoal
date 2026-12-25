@@ -20,7 +20,7 @@ const HANGING: readonly Piece[] = ['bag', 'box', 'tote', 'sack', 'purse', 'holda
 const some = [false, true];
 const every = [...Object.values(MANNERS).flat(), ...STROLLING.map(([, m]) => m), AMBLING, PUSHING].flatMap((m) =>
   some.flatMap((hanging) => some.flatMap((brolly) => (['', 'coat', 'hood'] as const).flatMap((over) => (over ? [0] : [0, Hold.strap, Hold.sling]).flatMap((straps) => {
-    const burden: Burden = { hanging, straps, coated: !!over, hooded: over === 'hood' };
+    const burden: Burden = { hanging, straps, coat: !!over, hooded: over === 'hood' };
     return fitting([m], burden, brolly).length ? [{ m, brolly, over, arms: hands(m, burden, brolly, 0) }] : [];
   })))),
 );

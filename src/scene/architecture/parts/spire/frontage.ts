@@ -1,4 +1,4 @@
-import { leafSeed, Mat, type MeshWriter, screenLight, type ScreenProgramme, screenSeed, signSlot } from '../../../../engine';
+import { filmAt, leafSeed, Mat, type MeshWriter, screenLight, screenSeed, signSlot } from '../../../../engine';
 import { doorLight, face as shining, tubeLight } from '../common';
 import { clad } from './clad';
 import { cast, COOL, dark, lit, metal, stone } from './look';
@@ -150,8 +150,6 @@ function flutes(w: MeshWriter, { k, d }: Front, x0: number, x1: number, y0: numb
   }
 }
 
-const SHOWS: readonly ScreenProgramme[] = ['water', 'silk', 'smoke', 'water', 'profile'];
-
 /** Tall screen let into the stone, over as many storeys as the base has: this piece runs from `from` to `from + y1` of `total` metres. */
 export function tallScreen(w: MeshWriter, f: Front, x0: number, x1: number, y1: number, z: number, from: number, total: number): void {
   const { c, k } = f;
@@ -159,7 +157,8 @@ export function tallScreen(w: MeshWriter, f: Front, x0: number, x1: number, y1: 
   const [m, half] = [(x0 + x1) / 2, Math.min((x1 - x0) / 2 - 0.3, 0.8 + 0.8 * r(0))];
   const [lo, hi] = [0.55, total - 0.5];
   const [a, b] = [Math.max(0, lo - from), Math.min(y1, hi - from)];
-  const programme = SHOWS[Math.floor(r(1) * SHOWS.length)]!;
+  const [x, , y] = w.point(m, 0, 0);
+  const programme = filmAt(x, y);
   const deep = 0.22;
   stone(w, k);
   w.rect(x0, 0, m - half, y1, z).rect(m + half, 0, x1, y1, z);

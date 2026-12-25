@@ -62,29 +62,39 @@ if (what === 'motion') {
   for (const [name, , sex, role] of AVATARS) {
     const b = await bakeBody(join(raw, 'av', name), name);
     const layer = avatars.length * 2;
-    const hidden = wardrobe.covered(b);
-    const flag = new Float32Array(b.count * 4);
-    for (let i = 0; i < b.count; i++) flag.set([b.part[i] === 2 ? avatars.length : layer + b.part[i], b.region[i], Math.round(b.ao[i] * 255), hidden[i]], i * 4);
-    const { order, lists } = optimize(b.count, [...b.lods.flat(), ...b.lods.map(([, hair]) => wardrobe.under(b, hair))]);
-    const base = vertices.add(pick({ ...b, flag }, order, WIDTHS));
-    const lods = b.lods.map((_, l) => ({ solid: indices.add(lists[l * 2], base), hair: indices.add(lists[l * 2 + 1], base) }));
+    const { mesh: m } = b;
+    const hidden = wardrobe.covered({ ...b, ...m });
+    const flag = new Float32Array(m.count * 4);
+    for (let i = 0; i < m.count; i++) flag.set([m.part[i] === 2 ? avatars.length : layer + m.part[i], m.region[i], Math.round(m.ao[i] * 255), hidden[i] + m.shell[i] * 4], i * 4);
+    const { order, lists } = optimize(m.count, [...b.lods.flat(), ...b.lods.map(([, hair]) => wardrobe.under({ ...b, ...m }, hair))]);
+    const base = vertices.add(pick({ ...m, flag }, order, WIDTHS));
+    // What even the shortest coat covers comes last, to be left out under one.
+    const inner = order.map((v) => hidden[v] && m.pos[v * 3 + 1] > 0.92);
+    const lods = b.lods.map((_, l) => {
+      const [kept, gone] = [[], []];
+      for (let i = 0; i < lists[l * 2].length; i += 3) {
+        const t = lists[l * 2].slice(i, i + 3);
+        (t.every((v) => inner[v]) ? gone : kept).push(...t);
+      }
+      return { solid: indices.add(Uint32Array.from([...kept, ...gone]), base), coated: kept.length, hair: indices.add(lists[l * 2 + 1], base) };
+    });
     const under = b.lods.map((_, l) => indices.add(lists[b.lods.length * 2 + l], base));
-    avatars.push({ name, sex, role, hat: b.tex.hat || wardrobe.bushy(b), height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries({ hood: wardrobe.coat(b, plain, true), coat: wardrobe.coat(b, plain, false), mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) }).map(([k, p]) => [k, wear(p)])) });
+    avatars.push({ name, sex, role, hat: b.tex.hat || wardrobe.bushy(b), cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries({ hood: wardrobe.coat(b, plain, true), coat: wardrobe.coat(b, plain, false), mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) }).map(([k, p]) => [k, wear(p)])) });
     console.log(name, order.length, lods.map((l) => l.solid[1] / 3).join(' '));
   }
   const gear = Object.fromEntries(GEAR.map((k) => [k, wear({ ...wardrobe[k](), layer: plain })]));
   const { table, data } = bundle({ ...vertices.streams(), index: indices.stream() });
-  save('cast.bin', data);
-  save('cast.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, streams: table, avatars, gear }));
+  save('bodies.bin', data);
+  save('bodies.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, streams: table, avatars, gear }));
 } else if (what === 'textures') {
   // Which cloth everybody has on, how many metres of it a picture shows, and the skin's own colour go with the bodies.
   for (const [i, [name, , , , cloth, plain]] of AVATARS.entries()) {
     if (names.length && !names.includes(name)) continue;
     const b = await bakeBody(join(raw, 'av', name), name);
     const looks = { skin: bakeTextures(b, out, plain), cloth, span: spans(b) };
-    const info = JSON.parse(readFileSync(join(out, 'cast.json')));
+    const info = JSON.parse(readFileSync(join(out, 'bodies.json')));
     Object.assign(info.avatars[i], looks);
-    save('cast.json', JSON.stringify(info));
+    save('bodies.json', JSON.stringify(info));
     console.log(name, JSON.stringify(looks));
   }
 } else if (what === 'shared') {

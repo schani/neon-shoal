@@ -76,10 +76,10 @@ fn lampAt(cells: ptr<storage, array<u32>, read>, list: ptr<function, vec4u>, i: 
 
 /** Switched by the hour, or faulty. */
 fn lampPower(mode: f32, seed: f32, night: f32, time: f32) -> f32 {
-  if (mode < 0.5) { return 1.0; }
-  if (mode < 1.5 || mode > 2.5) { return mix(0.03, 1.0, night); }
+  let on = select(1.0, mix(0.03, 1.0, night), mode > 0.5 && (mode < 1.5 || mode > 2.5));
+  if (mode < 1.5 || (mode > 2.5 && mode < 3.5)) { return on; }
   let dip = clamp(sin(time * 1.9 + seed) * sin(time * 3.7 + seed * 1.7) * 2.5 - 0.4, 0.0, 1.0);
-  return 1.0 - dip * (0.7 + 0.3 * sin(time * 50.0 + seed));
+  return on * (1.0 - dip * (0.7 + 0.3 * sin(time * 50.0 + seed)));
 }
 /** Web of light that moving water throws from a lamp below it; \`v\` leads back to the lamp. */
 fn lampRipple(v: vec3f, time: f32) -> f32 {
@@ -192,6 +192,9 @@ fn lampLine(p1: vec3f, p2: vec3f) -> f32 {
 
 fn lampMicro(s: LampSurface, nl: f32) -> f32 { return clamp(nl + s.micro, 0.0, 1.0); }
 
+/** Highlights on smooth surfaces are pictures of the lamp and show it as bright as it looks. more: strength of its light over that of others. */
+fn lampTrue(more: f32, rough: f32) -> f32 { return mix(${(1 / LIFT).toFixed(4)} / more, 1.0, smoothstep(0.25, 0.6, rough)); }
+
 /** GGX highlight of a lamp seen as a sphere, times the cosine: scale and bias of F0, for intensity 1 at distance 1. */
 fn lampLobe(s: LampSurface, v: vec3f, d: f32, radius: f32) -> vec2f {
   // The point of the sphere closest to the mirror ray stands in for all of it (Karis).
@@ -208,7 +211,7 @@ fn lampSheen(s: LampSurface, v: vec3f, d: f32, size: f32) -> vec2f {
 }
 /** Tangents of a surface that both sides of the picture agree on: level, and down the slope. */
 fn lampFrame(n: vec3f) -> mat3x3f { let t = normalize(vec3f(n.z, 0, -n.x) + vec3f(1e-4, 0, 0)); return mat3x3f(t, cross(t, n), n); }
-/** What a surface is, and how much of it; see \`deferLamps\`. */
+/** What a surface is, and how much of it; see \`defer\`. */
 struct LampKind { x: u32, y: f32 }
 fn lampKind(code: f32) -> LampKind { let k = min(u32(code * 4.0), 3u); return LampKind(k, clamp((code * 4.0 - f32(k) - 0.05) / 0.91, 0.0, 1.0)); }
 /** Light wrapped around and let through. */
@@ -219,13 +222,13 @@ fn lampCatches(s: LampSurface, l: vec3f, spread: f32) -> bool {
   return (1.0 - c * c) / (c * c) < pow(5.0 * a + spread + 0.03, 2.0);
 }
 /** One lamp out of the gathered picture. On the scale of a face it is a disc: size, and how much of it arrives by distance. */
-struct LampPick { v: vec3f, d: f32, color: vec3f, kind: f32, dir: vec3f, size: f32, along: vec3f, fall: f32, half: vec2f }
+struct LampPick { v: vec3f, d: f32, color: vec3f, kind: f32, dir: vec3f, size: f32, along: vec3f, fall: f32, half: vec2f, more: f32 }
 fn lampPick(lamps: ptr<storage, array<vec4f>, read>, pick: f32, P: vec3f, clock: vec2f) -> LampPick {
   let at = u32(pick) * ${LAMP_STRIDE}u; let a = (*lamps)[at]; let b = (*lamps)[at + 1u]; let c = (*lamps)[at + 2u]; let h = (*lamps)[at + 3u]; let g = (*lamps)[at + 4u];
   let v = a.xyz - P; let d2 = dot(v, v); let d = max(sqrt(d2), 1e-3); let facing = -dot(v, c.xyz) / d; var aim = 1.0; var size = h.w; var fall = 1.0 / max(d2, h.w * h.w + 0.01);
   if (b.w > 0.5 && b.w < 1.5) { aim = lampCone(facing, c.w, g.x); }
   if (b.w > 1.5) { let k = dot(v, h.xyz) / d; let area = 4.0 * h.w * g.x * select(max(facing, 0.0), sqrt(max(1.0 - k * k, 0.0)), b.w > 2.5); fall = area / (d2 + area); size = sqrt(area) * 0.5; }
-  return LampPick(v, d, b.rgb * (aim * lampPower(g.y, g.z, clock.x, clock.y) * lampWindow(d2, a.w) * fract(pick)), b.w, c.xyz, size, h.xyz, fall, vec2f(h.w, g.x));
+  return LampPick(v, d, b.rgb * (aim * lampPower(g.y, g.z, clock.x, clock.y) * lampWindow(d2, a.w) * fract(pick)), b.w, c.xyz, size, h.xyz, fall, vec2f(h.w, g.x), (*lamps)[at + 5u].w);
 }
 fn lampThrough(s: LampSurface, l: vec3f, nl: f32) -> f32 { return clamp(-nl, 0.0, 1.0) * s.soft * (0.5 + 1.5 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 3.0)) / LAMP_PI; }
 
@@ -287,7 +290,7 @@ export const head = (reach: string): string => /* wgsl */ `
     if (b.w > 0.5 && b.w < 1.5) { aim = lampCone(facing, c.w, g.x); } else if (b.w > 1.5 && b.w < 2.5) { aim = step(0.0, facing); }
     if (aim <= 0.0) { continue; }
     var gain = aim * lampPower(g.y, g.z, clock.x, clock.y) * lampWindow(d2, a.w); let h = (*lamps)[at + 3u];
-    if (g.y > 2.5) { gain *= lampRipple(v, clock.y); }
+    if (g.y > 2.5 && g.y < 3.5) { gain *= lampRipple(v, clock.y); }
     let slot = i32(floor(g.w)); let fade = fract(g.w) * 1.002;`;
 
 /**
@@ -314,9 +317,9 @@ fn surfaceLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, 
     var t: LampTerm;
     if (b.w > 2.5) { t = lampTube(s, v, d, h.xyz, h.w, g.x); } else if (b.w > 1.5) { t = lampRect(s, v, d, c.xyz, h.xyz, vec2f(h.w, g.x)); } else { t = lampPoint(s, v, d, h.w); }
     let light = b.rgb * gain;
-    diffuse += light * t.diffuse; spec += light * (f0 * t.spec.x + t.spec.y); through += light * t.through;
+    diffuse += light * t.diffuse; spec += light * lampTrue(e.w, rough) * (f0 * t.spec.x + t.spec.y); through += light * t.through;
   }
-  return mat3x3f(diffuse, spec * (analytic * mix(${(1 / LIFT).toFixed(4)}, 1.0, smoothstep(0.25, 0.6, rough))), through);
+  return mat3x3f(diffuse, spec * analytic, through);
 }`,
   [lampsWgsl],
 );
@@ -360,7 +363,7 @@ fn airLamps(P: vec3f, ray: vec3f, size: f32, clock: vec3f, ${BUFFERS}, ${SHADOWS
     let cosine = dot(ray, v) / d; let lobe = 0.62 * (1.0 - 0.3364) / pow(1.3364 - 1.16 * cosine, 1.5) + 0.38;
     // Close to a panel the light stops growing.
     let panel = select(0.0, 1.27 * h.w * g.x, b.w > 1.5 && b.w < 2.5);
-    sum += b.rgb * (gain * power * lobe / (d2 + size * size + panel));
+    sum += b.rgb * (gain * power * lobe / (d2 + size * size + panel) / e.w);
   }
   return sum / (4.0 * LAMP_PI);
 }`,

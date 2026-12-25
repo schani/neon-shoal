@@ -8,14 +8,14 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
-import { decode, webp } from './images.mjs';
+import { avif, decode } from './images.mjs';
 import { LIST } from './recipe.mjs';
 
 const out = resolve(import.meta.dirname, '../../../public/assets/props');
 const SMALL = 256;
 const WORKERS = 6;
 /** Raise to redraw every picture. */
-const VERSION = 3;
+const VERSION = 4;
 const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 
 function oklab(r, g, b) {
@@ -71,10 +71,9 @@ function shrink(data, from, to) {
   return o;
 }
 
-function convert(l) {
-  const base = join(out, 't', l.key);
+/** What a layer is made of, size × size: colour (with opacity), normal, [occlusion, roughness, metal], metal, paint and lamp. */
+function read(l, size) {
   const { color, normal, arm, ao, rough, metal: shiny, alpha, emissive } = l.files;
-  const size = l.tex;
   const n = size * size;
   const flat = (r, g, b) => Buffer.from(Uint8Array.from({ length: n * 3 }, (_, i) => [r, g, b][i % 3]));
   const c = color ? Buffer.from(decode(color, size, size)) : flat(255, 255, 255);
@@ -115,18 +114,36 @@ function convert(l) {
     picture = Buffer.alloc(n * 4);
     for (let i = 0; i < n; i++) picture.set([c[i * 3], c[i * 3 + 1], c[i * 3 + 2], o[i]], i * 4);
   }
+  return { picture, nr, a, extra: Buffer.from(extra), metal: Buffer.from(metal) };
+}
+
+/** Four pictures of half the size in one, reading order. */
+function join4(quarters, half) {
+  const c = quarters.find(Boolean).length / (half * half);
+  const o = Buffer.alloc(half * half * 4 * c);
+  quarters.forEach((q, t) => {
+    for (let y = 0; y < half; y++) q.copy(o, ((y + (t >> 1) * half) * 2 + (t & 1)) * half * c, y * half * c, (y + 1) * half * c);
+  });
+  return o;
+}
+
+function convert(l) {
+  const base = join(out, 't', l.key);
+  const size = l.tex;
+  const quarters = l.tiles?.map((t) => read({ key: l.key, ...t }, size / 2));
+  const { picture, nr, a, extra, metal } = quarters ? Object.fromEntries(Object.keys(quarters[0]).map((k) => [k, join4(quarters.map((q) => q[k]), size / 2)])) : read(l, size);
   let bytes = 0;
-  for (const [edge, tail, q] of [[size, '', [74, 68, 60]], [SMALL, '.s', [64, 64, 55]]]) {
+  for (const [edge, tail, q] of [[size, '', [48, 48, 48]], [SMALL, '.s', [50, 50, 50]]]) {
     if (edge > size) continue;
-    const [p, m, g, x, mt] = [shrink(picture, size, edge), shrink(nr, size, edge), shrink(a, size, edge), shrink(Buffer.from(extra), size, edge), shrink(Buffer.from(metal), size, edge)];
+    const [p, m, g, x, mt] = [shrink(picture, size, edge), shrink(nr, size, edge), shrink(a, size, edge), shrink(extra, size, edge), shrink(metal, size, edge)];
     const planes = (count, at) => {
       const d = Buffer.alloc(edge * edge * count);
       for (let y = 0; y < edge; y++) for (let k = 0; k < count; k++) for (let i = 0; i < edge; i++) d[(y * count + k) * edge + i] = at(y * edge + i, k);
       return d;
     };
-    bytes += webp(`${base}.c${tail}.webp`, p, edge, edge, q[0]);
-    bytes += webp(`${base}.n${tail}.webp`, planes(2, (i, k) => m[i * 3 + k]), edge * 2, edge, q[1]);
-    bytes += webp(`${base}.m${tail}.webp`, planes(4, (i, k) => (k < 2 ? g[i * 3 + k] : k === 2 ? mt[i] : x[i])), edge * 4, edge, q[2]);
+    bytes += avif(`${base}.c${tail}.avif`, p, edge, edge, q[0]);
+    bytes += avif(`${base}.n${tail}.avif`, planes(2, (i, k) => m[i * 3 + k]), edge * 2, edge, q[1]);
+    bytes += avif(`${base}.m${tail}.avif`, planes(4, (i, k) => (k < 2 ? g[i * 3 + k] : k === 2 ? mt[i] : x[i])), edge * 4, edge, q[2]);
   }
   return { key: l.key, ref: l.ref, bytes };
 }
@@ -144,8 +161,8 @@ async function main() {
   const state = JSON.parse(readFileSync(cache, 'utf8'));
   const all = [...state.solid, ...state.cut];
   const save = () => writeFileSync(cache, JSON.stringify(state, null, 1));
-  const kept = (l) => l.done === sign(l) && ['c', 'n', 'm'].every((k) => existsSync(join(out, 't', `${l.key}.${k}.webp`)) && existsSync(join(out, 't', `${l.key}.${k}.s.webp`)));
-  const sign = (l) => JSON.stringify([VERSION, l.tex, l.files, l.factor, l.paint ? 1 : 0, ...(l.key.startsWith('kit_') ? [l.rough, l.metal] : [])]);
+  const kept = (l) => l.done === sign(l) && ['c', 'n', 'm'].every((k) => existsSync(join(out, 't', `${l.key}.${k}.avif`)) && existsSync(join(out, 't', `${l.key}.${k}.s.avif`)));
+  const sign = (l) => JSON.stringify([VERSION, l.tex, l.files, l.factor, l.paint ? 1 : 0, ...(l.key.startsWith('kit_') ? [l.rough, l.metal] : []), ...(l.tiles ?? [])]);
   const queue = all.filter((l) => only.includes(l.key) || !kept(l));
   let total = 0;
   await Promise.all(
@@ -173,13 +190,13 @@ async function main() {
   const models = Object.fromEntries(LIST.filter((e) => state.models[e.name]).map((e) => [e.name, state.models[e.name]]));
   const rows = (o) => Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(',\n');
   writeFileSync(join(import.meta.dirname, '../../../src/engine/props/library.json'), `{"solid":${JSON.stringify(state.solid.map(layer))},\n"cut":${JSON.stringify(state.cut.map(layer))},\n"models":{\n${rows(models)}\n}}\n`);
-  const size = (l) => ['c', 'n', 'm'].reduce((s, k) => s + ['', '.s'].reduce((q, t) => q + (existsSync(join(out, 't', `${l.key}.${k}${t}.webp`)) ? statSync(join(out, 't', `${l.key}.${k}${t}.webp`)).size : 0), 0), 0);
+  const size = (l) => ['c', 'n', 'm'].reduce((s, k) => s + ['', '.s'].reduce((q, t) => q + (existsSync(join(out, 't', `${l.key}.${k}${t}.avif`)) ? statSync(join(out, 't', `${l.key}.${k}${t}.avif`)).size : 0), 0), 0);
   const pictures = all.reduce((s, l) => s + size(l), 0);
   const used = Object.entries(models).flatMap(([n, m]) => [`${n}.${m.hash}.bin`, `${n}.${m.hash}.fine.bin`]);
   if (only.includes('--prune')) {
     const keys = new Set(all.map((l) => l.key));
     for (const f of readdirSync(join(out, 'm'))) if (!used.includes(f)) rmSync(join(out, 'm', f));
-    for (const f of readdirSync(join(out, 't'))) if (!keys.has(f.replace(/\.[cnm](\.s)?\.webp$/, ''))) rmSync(join(out, 't', f));
+    for (const f of readdirSync(join(out, 't'))) if (!keys.has(f.replace(/\.[cnm](\.s)?\.avif$/, ''))) rmSync(join(out, 't', f));
   }
   const mesh = used.reduce((s, f) => s + (existsSync(join(out, 'm', f)) ? statSync(join(out, 'm', f)).size : 0), 0);
   console.log(`${Object.keys(models).length} models ${(mesh / 1e6).toFixed(1)} MB, ${state.solid.length} + ${state.cut.length} layers ${(pictures / 1e6).toFixed(1)} MB (${(total / 1e6).toFixed(1)} new)`);

@@ -70,11 +70,14 @@ interface Row {
 
 /** The megacity across the bay, front to back. */
 const ROWS: readonly Row[] = [
-  { far: 2500, towers: 640, low: 24, high: 190, giants: 0 },
-  { far: 3300, towers: 400, low: 50, high: 430, giants: 0 },
-  { far: 4700, towers: 150, low: 80, high: 640, giants: 0.1 },
-  { far: 7200, towers: 90, low: 200, high: 1000, giants: 0.24 },
+  { far: 2500, towers: 420, low: 26, high: 170, giants: 0 },
+  { far: 3300, towers: 300, low: 50, high: 400, giants: 0 },
+  { far: 4700, towers: 250, low: 80, high: 620, giants: 0.1 },
+  { far: 7200, towers: 190, low: 200, high: 960, giants: 0.2 },
 ];
+
+/** Share of a far thing's contrast and light that `metres` of air let through. Smog leaves nothing beyond two kilometres. */
+const through = (metres: number): N => exp(SKY.haze.mul(0.16).add(G.rain.mul(0.06)).add(G.night.mul(-0.12).add(0.25)).add(SKY.dust.mul(2.5)).mul(-metres / 1000));
 
 /** One row of distant towers with its lights. rgb is premultiplied by a. */
 const skyline = (noise: StorageTexture, dir: N, row: Row, salt: number, sky: N): N => {
@@ -92,38 +95,52 @@ const skyline = (noise: StorageTexture, dir: N, row: Row, salt: number, sky: N):
   // Districts: the city swells and thins along the shore.
   const swell: N = smoothstep(0.3, 0.68, tile(noise, vec2(az.mul(3), salt * 0.013), 0).r).toVar();
   const giant: N = q.lessThan(row.giants).select(float(1), float(0)).toVar();
-  const height: N = mix(float(row.low), float(row.high), r.pow(2.2)).mul(swell.mul(0.85).add(0.2)).mul(giant.mul(0.75).add(1)).toVar();
+  const height: N = mix(float(row.low), float(row.high), r.pow(2.4)).mul(swell.mul(0.85).add(0.2)).mul(giant.mul(0.5).add(1)).toVar();
   const rise: N = y.div(height).toVar();
-  // Most are plain slabs, some step back once, a few run out in a spire; colossi lean in like ziggurats.
+  // Most are plain slabs, some step back once, a few run out in a spire; colossi step back twice. Lower blocks close the gaps between them.
   const shy: N = s.mul(17).fract().toVar();
   const crownAt: N = shy.mul(0.25).add(0.62);
   const steps: N = shy.lessThan(0.5).select(float(1), rise.greaterThan(crownAt).select(shy.greaterThan(0.85).select(float(0.4), s.mul(0.25).add(0.6)), float(1)));
-  const taper: N = mix(steps, rise.mul(7).floor().div(7).mul(-0.62).add(1), giant);
-  const half: N = float(width).mul(mix(s.mul(0.24).add(0.24), float(0.5), giant)).mul(taper).toVar();
-  const mask: N = smoothstep(px, px.negate(), at.abs().sub(half)).mul(smoothstep(px, px.negate(), y.sub(height))).toVar();
+  const taper: N = mix(steps, rise.lessThan(0.45).select(float(1), rise.lessThan(0.8).select(float(0.74), float(0.5))), giant);
+  const half: N = float(width).mul(mix(s.mul(0.2).add(0.16), float(0.4), giant)).mul(taper).toVar();
+  const block = (reach: N, top: N): N => smoothstep(px, px.negate(), at.abs().sub(reach)).mul(smoothstep(px, px.negate(), y.sub(top)));
+  const tower: N = block(half, height).toVar();
+  const annex: N = block(float(width * 0.51), height.min(row.high * 0.4).mul(q.mul(0.4).add(0.25)));
+  const mask: N = tower.max(annex).toVar();
   const mast: N = smoothstep(px, 0, at.abs().sub(0.8)).mul(smoothstep(px, px.negate(), y.sub(height.mul(1.22)))).mul(shy.greaterThan(0.85).select(float(0.7), float(0)));
   const cover: N = mask.max(mast).mul(smoothstep(-8, 2, y)).toVar();
 
-  // Lit rooms: grains a pixel or two wide, thinning out to an even glow where they get smaller than that.
-  const pitch: N = vec2(7.5, 6.2);
+  // Offices light a floor from here to there, flats a window at a time, stairs one column all the way up.
+  const pitch: N = vec2(5.6, 4.3);
   const win: N = vec2(at, y).div(pitch).toVar();
-  const w: N = hash21(win.floor().add(vec2(id.mul(13).mod(911), salt))).toVar();
-  const spot: N = smoothstep(0.62, 0.12, win.fract().sub(0.5).mul(vec2(1, 0.9)).length());
-  const busy: N = hash21(vec2(id, win.y.div(5).floor().add(salt))).mul(0.5).add(0.09).mul(s.mul(0.8).add(0.5)).toVar();
-  const grain: N = smoothstep(9, 3.5, px).toVar();
-  const lit: N = mix(busy.mul(0.16), spot.mul(w.lessThan(busy).select(w.mul(61).fract().pow(5).mul(2.1).add(0.13), float(0))), grain).toVar();
-  const tone: N = hash21(vec2(w.mul(977).floor(), 5)).toVar();
-  const lamp: N = tone.lessThan(0.66).select(vec3(1, 0.56, 0.24), tone.lessThan(0.93).select(vec3(0.72, 0.9, 1), vec3(1, 0.22, 0.2)));
+  const cell: N = win.floor().toVar();
+  const name: N = id.mul(13).mod(911).add(salt).toVar();
+  const storey: N = hash33(vec3(name, cell.y, 7)).toVar();
+  const use: N = hash33(vec3(name, 3, 19)).toVar();
+  const busy: N = use.x.mul(use.x).mul(0.6).add(0.06).mul(swell.mul(0.6).add(0.6)).toVar();
+  const run: N = storey.x.lessThan(busy).and(at.div(half).sub(storey.y.mul(1.4).sub(0.7)).abs().lessThan(storey.z.mul(0.7).add(0.25)));
+  const flat: N = hash21(vec2(cell.x.add(name.mul(3)), 11)).mul(0.45).add(hash21(cell.add(vec2(name, 29))).mul(0.55)).lessThan(busy.mul(0.6).add(0.12));
+  const stairs: N = cell.x.equal(use.z.sub(0.5).mul(half).div(pitch.x).round()).and(use.y.mul(7).fract().lessThan(0.16));
+  const own: N = hash21(cell.add(vec2(name, 53))).toVar();
+  const on: N = use.y.lessThan(0.4).select(run.select(own.mul(0.35).add(0.35), float(0)), flat.select(own.mul(own).mul(0.8).add(0.12), float(0))).max(stairs.select(float(0.3), float(0)));
+  const soft: N = px.div(pitch).mul(0.5).toVar();
+  const frame: N = win.fract().sub(0.5).abs().toVar();
+  const pane: N = smoothstep(soft.x.add(0.28), float(0.28).sub(soft.x), frame.x).mul(smoothstep(soft.y.add(0.2), float(0.2).sub(soft.y), frame.y));
+  const grain: N = smoothstep(4.4, 2, px).toVar();
+  const lit: N = mix(busy.mul(0.1), pane.mul(on), grain).mul(use.z.mul(0.7).add(0.5)).toVar();
+  // One kind of tube or bulb for the whole house.
+  const lamp: N = use.z.mul(5).fract().toVar();
+  const tone: N = lamp.lessThan(0.55).select(vec3(1, 0.62, 0.32), lamp.lessThan(0.88).select(vec3(1, 0.84, 0.62), vec3(0.74, 0.9, 1)));
   // Streets and quays at the foot of it all: a bright, dirty orange seam.
-  const quay: N = exp(y.max(0).div(-14)).mul(smoothstep(0.36, 0.75, tile(noise, vec2(az.mul(23), salt * 0.01 + 0.3), 0).r)).mul(0.5);
+  const quay: N = exp(y.max(0).div(-14)).mul(smoothstep(0.36, 0.75, tile(noise, vec2(az.mul(23), salt * 0.01 + 0.3), 0).r)).mul(0.2);
   const blink: N = smoothstep(0.7, 1, G.time.mul(1.3).add(r.mul(20)).sin()).toVar();
   const crown: N = height.mul(shy.greaterThan(0.85).select(float(1.22), float(1)));
   const beacon: N = vec3(1, 0.09, 0.04).mul(smoothstep(px.mul(1.4).add(1.5), 0, vec2(at, y.sub(crown)).length())).mul(blink).mul(height.greaterThan(90).select(float(1.4), float(0)));
 
-  const air: N = exp(float(-far / 3400).mul(SKY.haze.mul(1.5).add(G.rain.mul(0.7)).add(0.55)).sub(exp(y.max(0).div(-70)).mul(SKY.dust.mul(2.2).add(0.35)))).toVar();
-  const glowing: N = lamp.mul(lit).mul(mask).add(vec3(1, 0.5, 0.2).mul(quay).mul(cover)).mul(G.night.mul(1.05).sub(0.12).max(0)).add(beacon.mul(G.night.mul(0.85).add(0.15)));
+  const air: N = through(far).mul(exp(exp(y.max(0).div(-70)).mul(SKY.dust.mul(2.2).add(0.35)).negate())).toVar();
+  const glowing: N = tone.mul(lit).mul(mask).add(vec3(1, 0.5, 0.2).mul(quay).mul(cover)).mul(G.night.mul(1.05).sub(0.12).max(0)).add(beacon.mul(G.night.mul(0.85).add(0.15)));
   const body: N = mix(sky, sky.mul(0.12).add(G.skyZenith.mul(0.1)), air);
-  return vec4(body.mul(cover).add(glowing.mul(air.mul(1.1).add(SKY.dust.mul(-0.12).add(0.12))).mul(1.5)), cover);
+  return vec4(body.mul(cover).add(glowing.mul(air)), cover);
 };
 
 /** Light adverts, hundreds of metres tall, standing in the haze between the towers. */
@@ -143,7 +160,7 @@ const adverts = (noise: StorageTexture, dir: N): N => {
   const lines: N = y.mul(0.42).add(G.time.mul(2)).sin().mul(0.2).add(0.8);
   const color: N = mix(vec3(1, 0.13, 0.5), vec3(0.1, 0.8, 1), r.greaterThan(0.5).select(float(1), float(0)));
   const flicker: N = smoothstep(-0.96, -0.85, G.time.mul(0.7).add(r.mul(50)).sin().add(G.time.mul(17).sin().mul(0.03)));
-  return color.mul(inside).mul(strokes.mul(0.5).add(ring).add(0.12)).mul(lines).mul(flicker).mul(G.night.mul(G.night)).mul(SKY.haze.mul(0.09).add(0.075));
+  return color.mul(inside).mul(strokes.mul(0.5).add(ring).add(0.12)).mul(lines).mul(flicker).mul(G.night.mul(G.night)).mul(through(FAR)).mul(0.2);
 };
 
 /** Sky dome drawn at the far plane behind everything else. */

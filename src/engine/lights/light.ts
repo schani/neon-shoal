@@ -14,6 +14,17 @@ export const NIT = 0.01;
  */
 export const LIFT = 6;
 
+/** Share of the light under a clear coat that flakes throw back as a broad highlight instead of scattering it, and how rough that is. */
+export const FLAKES = 0.4;
+export const FLAKE_ROUGH = 0.42;
+
+/** Signs, shop fronts, lanterns and kitchens light the street once more by this much, as if a soft box hung beside each: that is what gives faces a bright side. */
+const SOFTBOX = 3;
+/** Metres above the water over which that fades: upper walls stay dark. */
+const [LOW, HIGH] = [6, 14];
+/** Extra strength of a lamp over what its face shows. */
+export const boost = ({ kind, y }: Light): number => (kind !== 'spot' ? 1 + (SOFTBOX - 1) * Math.min(1, Math.max(0, (HIGH - y) / (HIGH - LOW))) : 1);
+
 export type LightKind = 'point' | 'spot' | 'rect' | 'tube';
 
 /** A lamp that lights surfaces directly, with highlights and, near the camera, shadows. */
@@ -40,8 +51,8 @@ export interface Light {
   w: number;
   /** Rect height or tube diameter, metres. */
   h: number;
-  /** 0 always on; 1 follows night; 2 flickers; 3 follows night, under moving water. */
-  mode: 0 | 1 | 2 | 3;
+  /** 0 always on; 1 follows night; 2 flickers; 3 follows night, under moving water; 4 follows night and flickers. */
+  mode: 0 | 1 | 2 | 3 | 4;
   /** 0 never casts shadows → 1 first in line for a shadow map. */
   shadow: number;
   part: number;

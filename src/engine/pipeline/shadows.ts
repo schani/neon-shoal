@@ -6,13 +6,21 @@ import type { N } from '../nodes';
 import { castsMoving, castsStill, DepthPass } from './depthPass';
 import { noiseAt } from './noise';
 import { contactShadow } from './screenLight';
-import { bool, cos, float, Fn, If, int, ivec2, Loop, max, normalWorld, positionWorld, screenCoordinate, sin, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
+import { V } from './view';
+import { bool, cos, float, Fn, If, int, ivec2, Loop, max, normalWorld, positionWorld, property, screenCoordinate, sin, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
 
 const DEPTH = 700;
 /** Half the width of the maps of whatever moves, drawn every frame: people one could touch, and the street around them. */
 const MOVERS = [7, 26] as const;
+/** Shadows on bodies are at least this soft, in metres, and those of whatever moves in pixels. */
+const SOFT_BODY = 0.012;
+const SOFT_PIXELS = 1.6;
+/** A moon behind clouds: nothing that moves casts a shadow one could see. */
+const FAINT = 0.06;
 /** The sun shines through this much of an ear or a sleeve. */
 const THIN = 0.012;
+/** How much of the sun reaches this point past whatever stands in its way; the clouds are not counted. */
+export const sunShade: N = property('float', 'sunShade');
 /** Materials whose far side the light may reach. */
 const rounded = (builder: N): boolean => builder.material?.userData.rounded === true;
 
@@ -101,6 +109,8 @@ export class CityShadows {
   private readonly taps: N = uniform(8);
   /** Tangent of the light's angular radius, exaggerated for softness. */
   private readonly softness: N = uniform(0);
+  /** 1 when lamps outshine the light by far, so that nobody sees how soft its shadows are. */
+  private readonly faint: N = uniform(0);
   private clock = 0;
   private readonly refresh: { at: number; cascade: Cascade }[] = [];
   private readonly bounds = { center: new Vector3(0, 20, 0), half: 40 };
@@ -149,6 +159,7 @@ export class CityShadows {
     if (this.wide.dir.angleTo(dir) > 0.004) this.wide.dirty = true;
 
     this.softness.value = MathUtils.lerp(0.009, 0.022, G.night.value);
+    this.faint.value = Math.max(...(G.sunColor.value as Color).toArray()) < FAINT ? 1 : 0;
     const reach = Math.min(60, Math.max(22, eye.distanceTo(focus) * G.lens.value * 0.55));
     const useful = reach < this.bounds.half * 0.7;
     const drift = this.tight.center.distanceTo(focus);
@@ -163,7 +174,7 @@ export class CityShadows {
   /** Shadows of whatever moves near the camera, while the sun is up. */
   private follow(camera: Camera): void {
     const { r, g, b } = G.sunColor.value as Color;
-    const shown = Math.max(r, g, b) > 0.05 && camera.position.distanceTo(G.focus.value as Vector3) < MOVERS[1] * 2;
+    const shown = Math.max(r, g, b) > FAINT && camera.position.distanceTo(G.focus.value as Vector3) < MOVERS[1] * 2;
     const ahead = camera.getWorldDirection(new Vector3()).setY(0).normalize();
     this.movers.forEach((c, i) => {
       c.info.value.z = 0;
@@ -226,8 +237,9 @@ export class CityShadows {
         const back: N = rounded(builder) ? normalWorld.dot(G.sunDir).lessThan(0) : bool(false);
         const p: N = c.coord(world.add(normalWorld.mul(texel.mul(slope.mul(1.6).add(0.7)).add(close ? 0.003 : 0.012)).mul(back.select(float(-1), float(1))))).toVar();
         if (close) p.z.subAssign(back.select(float(THIN / DEPTH), float(0)));
+        const least: N = close ? max(float(1.1), V.position.distance(world).mul(2 * SOFT_PIXELS).div(V.proj.element(1).y.mul(V.size.y)).max(rounded(builder) ? SOFT_BODY : 0).div(texel)).toVar() : float(1.1);
         const spin: N = noise.x.mul(Math.PI * 2).toVar();
-        const search: N = this.softness.mul(9).div(texel).clamp(2, 24).toVar();
+        const search: N = this.softness.mul(9).div(texel).clamp(least.max(2), 24).toVar();
         const gap: N = float(0).toVar();
         const found: N = float(0).toVar();
         const at = (i: N, n: number | N, radius: N): N => {
@@ -236,16 +248,20 @@ export class CityShadows {
           return p.xy.add(vec2(cos(a), sin(a)).mul(r).div(size));
         };
         const load = (q: N): N => map.load(ivec2(q.clamp(0, 0.9999).mul(size))).r;
-        Loop(6, ({ i }: N) => {
-          const z: N = load(at(i, 6, search)).toVar();
-          const d: N = p.z.sub(z).mul(DEPTH).toVar();
-          const blocks: N = step(texel.mul(1.5).add(close ? 0.002 : 0.03), d);
-          gap.addAssign(d.mul(blocks));
-          found.addAssign(blocks);
-        });
         const lit: N = float(1).toVar();
+        If(this.faint.greaterThan(0.5), () => {
+          lit.assign(step(p.z.sub(texel.mul(slope.add(1)).mul(2).add(close ? 0.002 : 0.01).div(DEPTH)), load(at(0, 1, 3))));
+        }).Else(() => {
+          Loop(6, ({ i }: N) => {
+            const z: N = load(at(i, 6, search)).toVar();
+            const d: N = p.z.sub(z).mul(DEPTH).toVar();
+            const blocks: N = step(texel.mul(1.5).add(close ? 0.002 : 0.03), d);
+            gap.addAssign(d.mul(blocks));
+            found.addAssign(blocks);
+          });
+        });
         If(found.greaterThan(0), () => {
-          const penumbra: N = gap.div(found).mul(this.softness).div(texel).clamp(1.1, 24).toVar();
+          const penumbra: N = gap.div(found).mul(this.softness).div(texel).clamp(least, 24).toVar();
           const bias: N = penumbra.mul(texel).mul(slope.mul(0.9).add(0.15)).add(close ? 0.002 : 0.01).div(DEPTH);
           const sum: N = float(0).toVar();
           Loop({ start: int(0), end: int(this.taps), type: 'int', condition: '<' }, ({ i }: N) => {
@@ -266,7 +282,9 @@ export class CityShadows {
       const lit: N = float(1).toVar();
       If(rounded(builder) ? bool(true) : facing.greaterThan(0), () => {
         const q: N = this.tight.coord(world).toVar();
-        const inTight: N = this.tight.info.z.greaterThan(0.5).and(q.xy.sub(0.5).abs().lessThan(0.47).all());
+        // Maps give way to the next wider one dot by dot.
+        const rim: N = float(0.49).sub(noise.y.mul(0.05)).toVar();
+        const inTight: N = this.tight.info.z.greaterThan(0.5).and(q.xy.sub(0.5).abs().lessThan(rim).all());
         If(inTight, () => {
           lit.assign(filtered(this.tight, world, slope, noise));
         }).Else(() => {
@@ -276,10 +294,10 @@ export class CityShadows {
           });
         });
         If(lit.greaterThan(0.01).and(near.info.z.greaterThan(0.5)), () => {
-          // Locks of hair are too thin to shade each other with an edge.
+          // Some things must not shade themselves.
           const lift: N | undefined = builder.material?.userData.lift;
           const above: N = lift ? world.add(G.sunDir.mul(lift)).toVar() : world;
-          const inside = (c: Cascade): N => c.coord(above).xy.sub(0.5).abs().lessThan(0.48).all();
+          const inside = (c: Cascade): N => c.coord(above).xy.sub(0.5).abs().lessThan(rim).all();
           If(inside(near), () => {
             lit.mulAssign(filtered(near, above, slope, noise, true));
           }).ElseIf(inside(far), () => {
@@ -288,6 +306,7 @@ export class CityShadows {
         });
         lit.mulAssign(contactShadow());
       });
+      sunShade.assign(lit);
       return lit;
     })();
   }
