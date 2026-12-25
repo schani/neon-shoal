@@ -157,6 +157,11 @@ export class PropLibrary {
     return this.pending ? new Promise((done) => this.settled.push(done)) : Promise.resolve();
   }
 
+  /** Lowest corner and size of a model, if there is one. */
+  boxOf(name: PropName): readonly number[] | undefined {
+    return LIBRARY.models[name]?.box;
+  }
+
   /** Fetch a model unless that is under way. */
   want(id: number): void {
     if (this.wanted.has(id)) return;
