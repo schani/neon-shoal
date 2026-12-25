@@ -139,7 +139,8 @@ fn frameOf(up: vec3f, front: vec3f) -> vec4f {
   let palmR = P[HAND_R] + qrot(Q[HAND_R], vec3f(0.085, 0.03, 0.0)); let palmL = P[HAND_L] + qrot(Q[HAND_L], vec3f(0.085, 0.03, 0.0));
   let crown = P[HEAD] + qrot(carried, vec3f(0, 0.16, 0.03));
   let over = crown + vec3f(0.0, 0.42, 0.06);
-  emit(sockets, frameOf(normalize(over - palmL + vec3f(0.02 * noise(t * 0.8), 0, 0.02 * noise(t * 0.7 + 9.0))), vec3f(0, 0, 1)), palmL, m0, size);
+  let shaft = normalize(over - palmL + vec3f(0.02 * noise(t * 0.8), 0, 0.02 * noise(t * 0.7 + 9.0)));
+  emit(sockets, frameOf(shaft, vec3f(0, 0, 1)), palmL + shaft * 0.07, m0, size);
   emit(sockets + 3u, Q[HAND_R], palmR, m0, size);
   emit(sockets + 6u, Q[HAND_L], palmL, m0, size);
   let gaze = normalize(crown - vec3f(0, 0.08, 0) - palmR + vec3f(0, 0, 1e-3));

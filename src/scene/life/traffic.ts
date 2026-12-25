@@ -1,23 +1,40 @@
-import { Matrix4 } from 'three/webgpu';
-import { type ContactShadows, type Emitter, type Engine, Fleet, FLYERS, flyerGeometry, G, type Light, linear } from '../../engine';
-import { Rng } from '../../model';
+import { type ContactShadows, type Engine, G, linear, type Model, type Vehicle } from '../../engine';
+import { hash, Rng } from '../../model';
 import type { Anchor } from '../formations/anchors';
-import { attitude, beam, hermite, type Point, smooth, Spring, wrap } from './motion';
+import { attitude, hermite, type Point, smooth, Spring, wrap } from './motion';
 import { type Chart, loop, type Route } from './routes';
 
-const MAX = 26;
-/** Linear RGB. */
-const HEADLIGHT = [1, 0.9, 0.74] as const;
-/** Flyers this near the camera are gone; nothing buzzes the lens. */
-const NEAR = [16, 30] as const;
+const MAX = 20;
+/** Metres kept clear around the camera, except by what serves a landing pad. */
+const BERTH = 26;
 
-interface Flyer {
-  key: number;
-  model: number;
-  body: readonly number[];
-  accent: readonly number[];
-  glow: readonly number[];
-  seed: number;
+/** Factory paints, long past their best. Body, second colour. */
+export const PAINTS: readonly (readonly [number, number])[] = [[0x8d8a80, 0x2a2c2e], [0x2b3036, 0x5a5f62], [0x59201f, 0x2a2626], [0x25424a, 0x8a8778], [0x6d6a5c, 0x33352f], [0x1d2127, 0x73303a], [0x4a5038, 0x8c8468], [0xb0aca0, 0x3d4a55]];
+/** What the engines burn: tired blue, sodium, pale violet. */
+const BURNS: readonly (readonly [number, number, number])[] = [[0.42, 0.68, 1], [1, 0.55, 0.24], [0.62, 0.6, 1], [1, 0.72, 0.45]];
+
+interface Type {
+  model: Model;
+  /** Relative frequency. */
+  share: number;
+  cruise: number;
+  paint?: readonly [number, number];
+  /** 0 nimble → 1 ponderous. */
+  heavy: number;
+}
+const TYPES: readonly Type[] = [
+  { model: 'sedan', share: 0.36, cruise: 13, heavy: 0.1 },
+  { model: 'taxi', share: 0.2, cruise: 12, paint: [0xa8690f, 0x17181a], heavy: 0.1 },
+  { model: 'van', share: 0.18, cruise: 10.5, heavy: 0.35 },
+  { model: 'bus', share: 0.1, cruise: 8.5, paint: [0x27484c, 0xa39f90], heavy: 0.8 },
+  { model: 'lifter', share: 0.1, cruise: 7.5, paint: [0xa05212, 0x2c2e30], heavy: 0.9 },
+  { model: 'police', share: 0.06, cruise: 14.5, paint: [0x15181c, 0xb4b2aa], heavy: 0.1 },
+];
+
+interface Car extends Point {
+  readonly craft: Vehicle;
+  readonly type: Type;
+  readonly key: number;
   lane: number;
   /** Distance along the lane. */
   s: number;
@@ -26,60 +43,55 @@ interface Flyer {
   side: number;
   lift: number;
   /** Leftover of the last lane, fading out, so replanning never snaps. */
-  dx: number;
-  dy: number;
-  dz: number;
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
+  drift: Point;
+  /** Where it has moved aside for the camera. */
+  dodge: Point;
+  /** Velocity. */
+  v: Point;
   yaw: number;
   roll: Spring;
   pitch: Spring;
-  presence: number;
-  /** Set for shuttles that serve a landing pad. */
+  /** Set for those that serve a landing pad. */
   pad: Anchor | null;
   phase: 'cruise' | 'approach' | 'parked' | 'depart';
   t: number;
   from: Point;
   fv: Point;
+  leaving: boolean;
 }
 
 interface Lane {
   route: Route;
   altitude: number;
-  clockwise: boolean;
 }
 
-const PAINTS: readonly (readonly [body: number, accent: number])[] = [[0xe0a526, 0x1a1c20], [0xd9d6cc, 0xc2402f], [0x2d333d, 0x47c7d8], [0x8c2f35, 0xe8dcc8], [0x2c5f66, 0xe8b04a], [0x6a4a86, 0xd8d0e8], [0x9aa3a8, 0x2c3640], [0xc85a2a, 0x20242a]];
-const GLOWS = [0x46e8ff, 0xff4fa0, 0xffb347, 0xa06aff, 0x7dffb0];
+const zero = (): Point => ({ x: 0, y: 0, z: 0 });
 
-/** Flying cars on lanes threaded between the towers. */
+/** Flying cars, vans, buses and lifters on lanes threaded between the towers. */
 export class Traffic {
-  private readonly fleets: Fleet[];
-  private readonly flyers: Flyer[] = [];
+  private readonly cars: Car[] = [];
   private lanes: Lane[] = [];
   private planning: Generator<void, void> | null = null;
-  private readonly free = Array.from({ length: MAX }, (_, i) => MAX - 1 - i);
   private readonly rng = new Rng(99);
   private pads: Anchor[] = [];
-  private readonly m = new Matrix4();
-  private readonly p: Point = { x: 0, y: 0, z: 0 };
-  private readonly q: Point = { x: 0, y: 0, z: 0 };
+  private keys = 0;
+  private readonly p = zero();
+  private readonly q = zero();
 
   constructor(
     private readonly engine: Engine,
     private readonly chart: Chart,
-  ) {
-    this.fleets = FLYERS.map((f) => new Fleet(engine.scene, engine.gi, flyerGeometry[f](), MAX, `flyer:${f}`, true));
+  ) {}
+
+  /** Everything in the air here, for the ear. */
+  get flyers(): readonly { key: number; x: number; y: number; z: number }[] {
+    return this.cars;
   }
 
   /** Draw new lanes for the city as it is now, a little each frame. */
   replan(tier: number, places: readonly Anchor[]): void {
     this.pads = places.filter((a) => a.kind === 'pad');
-    for (const f of this.flyers) if (f.pad) f.pad = this.pads.find((p) => p.id === f.pad!.id) ?? null;
+    for (const c of this.cars) if (c.pad) c.pad = this.pads.find((p) => p.id === c.pad!.id) ?? null;
     this.planning = this.plan(tier);
   }
 
@@ -90,19 +102,17 @@ export class Traffic {
     const rng = new Rng(17);
     const tall = Math.max(16, chart.height);
     for (let i = 0; i < count; i++) {
-      // Over the roofs, round the shore, and high above everything.
-      const inner = i === 0;
+      // Between the towers, round the shore, and high above everything.
       const altitude = [tall * 0.62 + 6, tall * 0.4 + 10, tall + 16][i]!;
       const radius = Math.max(26, chart.radius) * [0.62, 1.22, 0.95][i]!;
-      const clockwise = i % 4 < 2;
       const roll = rng.next() * 6.28;
       for (let attempt = 0; attempt < 2; attempt++) {
-        const stops = loop(rng, chart.cx, chart.cz, radius + attempt * 14, 5, inner ? 0.35 : 0.12, clockwise);
+        const stops = loop(rng, chart.cx, chart.cz, radius + attempt * 14, 5, i ? 0.12 : 0.35, i % 4 < 2);
         const cost = chart.skyCost(altitude);
         yield;
         const route = yield* chart.plan(cost, stops, (_x, _z, t) => altitude + 1.6 * Math.sin(t * Math.PI * 4 + roll));
         if (route && route.length > 60) {
-          next.push({ route, altitude, clockwise });
+          next.push({ route, altitude });
           break;
         }
       }
@@ -112,122 +122,98 @@ export class Traffic {
 
   private adopt(lanes: Lane[]): void {
     this.lanes = lanes;
-    for (const f of this.flyers) {
+    const { p } = this;
+    for (const c of this.cars) {
       if (!lanes.length) continue;
-      f.lane %= lanes.length;
-      const { route } = lanes[f.lane]!;
-      f.s = route.nearest(f.x, f.z);
-      route.sample(f.s, this.p);
-      if (f.phase === 'cruise') Object.assign(f, { dx: f.x - this.p.x, dy: f.y - this.p.y, dz: f.z - this.p.z });
+      c.lane %= lanes.length;
+      const { route } = lanes[c.lane]!;
+      c.s = route.nearest(c.x, c.z);
+      this.onLane(c, c.s, p);
+      if (c.phase === 'cruise') c.drift = { x: c.x - p.x, y: c.y - p.y, z: c.z - p.z };
     }
   }
 
   private add(lane: number, pad: Anchor | null): void {
-    const key = this.free.pop();
-    if (key === undefined) return;
-    const r = this.rng;
+    const { rng, engine } = this;
     const { route } = this.lanes[lane]!;
-    const [body, accent] = r.pick(PAINTS);
-    const model = pad ? 0 : r.chance(0.4) ? 0 : r.chance(0.4) ? 2 : r.chance(0.6) ? 1 : 3;
-    const s = r.next() * route.length;
-    const f: Flyer = {
-      key,
-      model,
-      body: linear(model === 0 && r.chance(0.6) ? 0xe0a526 : body),
-      accent: linear(accent),
-      glow: linear(r.pick(GLOWS)),
-      seed: r.next(),
-      lane,
-      s,
-      speed: 0,
-      cruise: [12, 10.5, 17, 9][model]! * r.range(0.9, 1.12),
-      side: r.range(-1.6, 1.6),
-      lift: r.range(-1.1, 1.1),
-      dx: 0,
-      dy: 0,
-      dz: 0,
-      ...this.p,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      yaw: 0,
-      roll: new Spring(),
-      pitch: new Spring(),
-      presence: 0,
-      pad,
-      phase: 'cruise',
-      t: r.range(5, 25),
-      from: { x: 0, y: 0, z: 0 },
-      fv: { x: 0, y: 0, z: 0 },
+    // Pads are small: only cars land there.
+    let pick = rng.next() * (pad ? TYPES[0]!.share + TYPES[1]!.share : 1);
+    const type = TYPES.find((t) => (pick -= t.share) < 0) ?? TYPES[0]!;
+    const [paint, paint2] = type.paint ?? rng.pick(PAINTS);
+    const seed = rng.next();
+    const craft = engine.fleet.add(type.model, { paint: linear(paint), paint2: linear(paint2), glow: rng.pick(BURNS), seed: type.model === 'bus' ? 0.55 + seed * 0.45 : seed, dirt: rng.range(0.35, 0.95), cabin: type.model === 'bus' ? 1 : rng.range(0.25, 0.6) });
+    if (!craft) return;
+    // Come in where nobody is looking: the furthest of a few places with room.
+    let [s, best] = [0, -1];
+    for (let i = 0; i < 8; i++) {
+      const at = rng.next() * route.length;
+      if (this.cars.some((c) => c.lane === lane && Math.abs(wrap(((c.s - at) / route.length) * Math.PI * 2)) * route.length < 180)) continue;
+      route.sample(at, this.p);
+      const d = this.distance(this.p);
+      if (d > best) [best, s] = [d, at];
+    }
+    const c: Car = {
+      craft, type, key: this.keys++, lane, s, speed: 0, cruise: type.cruise * rng.range(0.9, 1.12), side: rng.range(1, 3.4) * (rng.chance(0.5) ? 1 : -1), lift: rng.range(-1.6, 1.6), ...zero(), drift: zero(), dodge: zero(), v: zero(),
+      yaw: 0, roll: new Spring(), pitch: new Spring(), pad, phase: 'cruise', t: rng.range(5, 25), from: zero(), fv: zero(), leaving: false,
     };
-    f.speed = f.cruise;
-    this.onLane(f, f.s, this.p);
-    Object.assign(f, this.p);
-    this.onLane(f, f.s + 1, this.q);
-    f.yaw = Math.atan2(this.q.x - this.p.x, this.q.z - this.p.z);
-    this.fleets[model]!.forget(key);
-    this.flyers.push(f);
+    c.speed = c.cruise;
+    this.onLane(c, s, this.p);
+    this.onLane(c, s + 1, this.q);
+    c.yaw = Math.atan2(this.q.x - this.p.x, this.q.z - this.p.z);
+    c.v = { x: Math.sin(c.yaw) * c.speed, y: 0, z: Math.cos(c.yaw) * c.speed };
+    Object.assign(c, this.p);
+    this.cars.push(c);
+  }
+
+  private distance(p: Point): number {
+    const eye = this.engine.camera.position;
+    return Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
   }
 
   /** Lane position with this driver's own offset. */
-  private onLane(f: Flyer, s: number, out: Point): void {
-    const { route } = this.lanes[f.lane]!;
+  private onLane(c: Car, s: number, out: Point): void {
+    const { route } = this.lanes[c.lane]!;
     route.sample(s + 1.5, out);
     const [ax, az] = [out.x, out.z];
     route.sample(s, out);
     const l = Math.hypot(ax - out.x, az - out.z) || 1;
-    out.x += ((az - out.z) / l) * f.side;
-    out.z -= ((ax - out.x) / l) * f.side;
-    out.y += f.lift;
+    out.x += ((az - out.z) / l) * c.side;
+    out.z -= ((ax - out.x) / l) * c.side;
+    out.y += c.lift;
   }
 
-  update(dt: number, tier: number, emitters: Emitter[], beams: Light[], contact: ContactShadows): void {
+  update(dt: number, tier: number, contact: ContactShadows): void {
     // One planning step per frame.
     if (this.planning?.next().done) this.planning = null;
-    const { flyers, lanes, rng } = this;
-    const night = G.night.value;
-    const share = G.hour.value > 1.5 && G.hour.value < 5.5 ? 0.4 : 1;
-    const per = [0, 0, 5, 6, 6][tier]!;
-    const goal = Math.min(MAX - 6, Math.round(lanes.length * per * share));
-    const shuttles = Math.min(3, this.pads.length);
+    const { cars, lanes, rng, engine } = this;
+    const share = G.hour.value > 1.5 && G.hour.value < 5.5 ? 0.5 : 1;
+    const goal = Math.min(MAX - 3, Math.round(lanes.length * [0, 0, 3, 4, 5][tier]! * share));
+    const pads = this.pads.slice(0, 3);
     if (lanes.length) {
-      if (flyers.length < goal + shuttles && rng.chance(0.2)) this.add(rng.int(lanes.length), null);
-      for (const pad of this.pads.slice(0, 3)) if (!flyers.some((f) => f.pad?.id === pad.id)) this.add(this.closest(pad), pad);
+      if (cars.length < goal + pads.length && rng.chance(dt * 1.5)) this.add(rng.int(lanes.length), null);
+      for (const pad of pads) if (!cars.some((c) => c.pad?.id === pad.id)) this.add(this.closest(pad), pad);
     }
-    let surplus = lanes.length ? flyers.length - goal - shuttles : flyers.length;
-    for (let i = flyers.length - 1; i >= 0; i--) {
-      const f = flyers[i]!;
-      const leaving = surplus > 0 && !f.pad && f.phase === 'cruise';
-      if (leaving) surplus--;
-      f.presence = Math.max(0, Math.min(1, f.presence + (leaving ? -dt : dt) * 0.8));
-      if (leaving && f.presence === 0) {
-        this.free.push(f.key);
-        flyers.splice(i, 1);
+    let surplus = lanes.length ? cars.length - goal - pads.length : cars.length;
+    for (let i = cars.length - 1; i >= 0; i--) {
+      const c = cars[i]!;
+      const { craft } = c;
+      c.leaving = surplus > 0 && !c.pad && c.phase === 'cruise';
+      if (c.leaving) surplus--;
+      if (lanes.length) this.steer(c, dt);
+      // Anything that still ends up in front of the lens is gone before it fills it.
+      const crowding = c.phase === 'cruise' && this.distance(c) < BERTH * 0.6;
+      craft.presence = Math.max(0, Math.min(1, craft.presence + (c.leaving || crowding ? -dt * 1.6 : dt * 0.7)));
+      if (c.leaving && craft.presence === 0) {
+        engine.fleet.remove(craft);
+        cars.splice(i, 1);
         continue;
       }
-      if (lanes.length) this.steer(f, dt);
+      const flying = c.phase === 'parked' ? 0 : 1;
+      const idle = Math.sin(G.time.value * 1.1 + craft.seed * 40);
+      attitude(craft.matrix, c.x, c.y + idle * 0.07 * flying * (1 - c.type.heavy * 0.6), c.z, c.yaw, c.pitch.value + idle * 0.006 * flying, c.roll.value + Math.sin(G.time.value * 0.83 + craft.seed * 70) * 0.012 * flying);
+      const height = c.pad ? c.y - c.pad.y : 99;
+      if (height < 9) contact.add(c.pad!.x, c.pad!.y, c.pad!.z, c.yaw, 1.7, 2.8, 0.55 * (1 - height / 9));
     }
-
-    for (const f of this.fleets) f.begin();
-    for (let i = 0; i < flyers.length; i++) {
-      const f = flyers[i]!;
-      const eye = this.engine.camera.position;
-      const away = Math.hypot(f.x - eye.x, f.y - eye.y, f.z - eye.z);
-      const seen = f.phase === 'cruise' ? f.presence * smooth((away - NEAR[0]) / (NEAR[1] - NEAR[0])) : f.presence;
-      if (seen < 0.02) continue;
-      const bob = Math.sin(G.time.value * 1.7 + f.seed * 40) * 0.09 * (f.phase === 'parked' ? 0.1 : 1);
-      attitude(this.m, f.x, f.y + bob - 0.6, f.z, f.yaw, f.pitch.value, f.roll.value, 0.92 * smooth(seen));
-      const idle = f.phase === 'parked' ? 0.35 : 1;
-      this.fleets[f.model]!.add(f.key, this.m, f.body, f.accent, f.glow, f.seed, seen * idle);
-      const near = f.pad ? f.y - f.pad.y : 99;
-      if (near < 9) contact.add(f.pad!.x, f.pad!.y, f.pad!.z, f.yaw, 1.7, 2.8, 0.55 * (1 - near / 9));
-      if (night > 0.3 && f.presence > 0.5) {
-        const k = 5 * night * idle;
-        emitters.push({ x: f.x, y: f.y - 0.9, z: f.z, r: f.glow[0]! * k, g: f.glow[1]! * k, b: f.glow[2]! * k, mode: 0 });
-        beams.push(beam(f.x + Math.sin(f.yaw) * 2.4, f.y - 0.6, f.z + Math.cos(f.yaw) * 2.4, f.yaw, -0.22, HEADLIGHT, 7000 * night * idle, 0.3, 34));
-      }
-    }
-    for (const f of this.fleets) f.end();
   }
 
   private closest(pad: Anchor): number {
@@ -241,101 +227,120 @@ export class Traffic {
     return best;
   }
 
-  private steer(f: Flyer, dt: number): void {
-    const { p, q } = this;
-    const [ox, oy, oz] = [f.x, f.y, f.z];
-    const { route } = this.lanes[f.lane]!;
-    let want = f.cruise;
-    if (f.phase === 'cruise') {
-      // Hold back from whoever is in front.
-      for (const o of this.flyers) {
-        if (o === f || o.lane !== f.lane || o.phase !== 'cruise') continue;
-        const gap = (o.s - f.s + route.length) % route.length;
-        if (gap < 13 && Math.abs(o.side - f.side) < 2.4) want = Math.min(want, o.speed * Math.max(0.2, (gap - 4) / 9));
-      }
-      // Ease off into tight bends.
-      this.onLane(f, f.s + 9, p);
-      const ahead = Math.abs(wrap(Math.atan2(p.x - f.x, p.z - f.z) - f.yaw));
-      want *= 1 - 0.45 * Math.min(1, ahead);
-      f.speed += (want - f.speed) * (1 - Math.exp(-dt * 1.4));
-      f.s = (f.s + f.speed * dt) % route.length;
-      this.onLane(f, f.s, p);
-      const k = Math.exp(-dt * 0.9);
-      f.dx *= k;
-      f.dy *= k;
-      f.dz *= k;
-      f.x = p.x + f.dx;
-      f.y = p.y + f.dy;
-      f.z = p.z + f.dz;
-      if (f.pad) {
-        f.t -= dt;
-        const near = Math.hypot(f.x - f.pad.x, f.z - f.pad.z);
-        if (f.t <= 0 && (near < 34 || f.t < -25)) this.begin(f, 'approach');
-      }
-    } else if (f.pad) {
-      f.t += dt;
-      const { pad } = f;
-      if (f.phase === 'approach') {
-        const over: Point = { x: pad.x, y: pad.y + 6, z: pad.z };
-        const time = 3 + Math.hypot(f.from.x - pad.x, f.from.z - pad.z) / 9;
-        if (f.t < time) {
-          const t = f.t / time;
-          // Slows to a hover: the curve's end speed is zero.
-          hermite(f.from, { x: f.fv.x * time, y: f.fv.y * time, z: f.fv.z * time }, over, { x: 0, y: -1, z: 0 }, t, q);
-          const clear = this.chart.roofAlong(f.from.x, f.from.z, pad.x, pad.z) + 4;
-          q.y = Math.max(q.y, Math.min(clear, q.y + Math.sin(t * Math.PI) * 12));
-        } else {
-          const t = smooth((f.t - time) / 3.2);
-          Object.assign(q, { x: pad.x, y: pad.y + 0.6 + 5.4 * (1 - t), z: pad.z });
-          if (f.t > time + 3.2) {
-            f.phase = 'parked';
-            f.t = -7 - f.seed * 9;
-          }
-        }
-        Object.assign(f, q);
-      } else if (f.phase === 'parked') {
-        f.y = pad.y + 0.6;
-        if (f.t > 0) this.begin(f, 'depart');
-      } else {
-        const up = smooth(f.t / 2.6);
-        if (f.t < 2.6) Object.assign(f, { x: pad.x, y: pad.y + 0.6 + 7 * up, z: pad.z });
-        else {
-          const time = 5;
-          const t = (f.t - 2.6) / time;
-          const s = route.nearest(pad.x, pad.z) + 34;
-          this.onLane(f, s + (t - 1) * 0, p);
-          this.onLane(f, s + 1, q);
-          const end = { x: (q.x - p.x) * f.cruise * time, y: 0, z: (q.z - p.z) * f.cruise * time };
-          hermite({ x: pad.x, y: pad.y + 7.6, z: pad.z }, { x: 0, y: 4, z: 0 }, p, end, Math.min(1, t), f);
-          if (t >= 1) {
-            Object.assign(f, { phase: 'cruise', s, dx: 0, dy: 0, dz: 0, speed: f.cruise, t: 22 + f.seed * 30 });
-          }
-        }
-      }
-    } else Object.assign(f, { phase: 'cruise', dx: f.x - ox, dy: 0, dz: f.z - oz });
-
-    // Attitude follows from the motion itself: nose along the path, roll from lateral pull, pitch from thrust.
-    const vx = (f.x - ox) / dt;
-    const vy = (f.y - oy) / dt;
-    const vz = (f.z - oz) / dt;
-    const k = 1 - Math.exp(-dt * 6);
-    const ax = (vx - f.vx) * 6;
-    const az = (vz - f.vz) * 6;
-    f.vx += (vx - f.vx) * k;
-    f.vy += (vy - f.vy) * k;
-    f.vz += (vz - f.vz) * k;
-    const flat = Math.hypot(f.vx, f.vz);
-    if (flat > 0.8) f.yaw = wrap(f.yaw + wrap(Math.atan2(f.vx, f.vz) - f.yaw) * (1 - Math.exp(-dt * Math.min(7, flat))));
-    const pull = ax * Math.cos(f.yaw) - az * Math.sin(f.yaw);
-    const push = ax * Math.sin(f.yaw) + az * Math.cos(f.yaw);
-    f.roll.update(Math.max(-0.75, Math.min(0.75, -pull * 0.075)), dt, 5, 0.75);
-    f.pitch.update(Math.max(-0.35, Math.min(0.35, Math.atan2(f.vy, Math.max(4, flat)) * 0.8 - push * 0.02)), dt, 5, 0.8);
+  /** Step out of the camera's way: up, and to the side it is already on. */
+  private avoid(c: Car, at: Point, dt: number): void {
+    const eye = this.engine.camera.position;
+    const reach = BERTH * 2;
+    const [dx, dy, dz] = [at.x - eye.x, at.y - eye.y + 9, at.z - eye.z];
+    const d = Math.hypot(dx, dy, dz) || 1;
+    // Where the space within twice the berth is squeezed into the shell outside it.
+    const push = d < reach ? (BERTH + (d * d) / (4 * BERTH) - d) / d : 0;
+    const k = 1 - Math.exp(-dt * 2.2);
+    c.dodge.x += (dx * push - c.dodge.x) * k;
+    c.dodge.y += (Math.abs(dy) * push - c.dodge.y) * k;
+    c.dodge.z += (dz * push - c.dodge.z) * k;
   }
 
-  private begin(f: Flyer, phase: 'approach' | 'depart'): void {
-    f.phase = phase;
-    f.t = 0;
-    f.from = { x: f.x, y: f.y, z: f.z };
-    f.fv = { x: f.vx, y: f.vy, z: f.vz };
+  private steer(c: Car, dt: number): void {
+    const { p } = this;
+    const { craft, type } = c;
+    const old = { x: c.x, y: c.y, z: c.z };
+    const { route } = this.lanes[c.lane]!;
+    if (c.phase === 'cruise') {
+      let want = c.cruise * (0.9 + 0.1 * Math.sin(G.time.value * 0.11 + craft.seed * 50));
+      // Hold back from whoever is in front.
+      for (const o of this.cars) {
+        if (o === c || o.lane !== c.lane || o.phase !== 'cruise') continue;
+        const gap = (o.s - c.s + route.length) % route.length;
+        if (gap < 26 && Math.abs(o.side - c.side) < 3.4) want = Math.min(want, o.speed * Math.max(0.2, (gap - 12) / 14));
+      }
+      // Ease off into tight bends, the heavy ones early.
+      this.onLane(c, c.s + 9 + type.heavy * 8, p);
+      want *= 1 - (0.4 + 0.2 * type.heavy) * Math.min(1, Math.abs(wrap(Math.atan2(p.x - c.x, p.z - c.z) - c.yaw)));
+      c.speed += (want - c.speed) * (1 - Math.exp(-dt * (1.4 - type.heavy)));
+      c.s = (c.s + c.speed * dt) % route.length;
+      this.onLane(c, c.s, p);
+      this.avoid(c, p, dt);
+      const k = Math.exp(-dt * 0.9);
+      for (const a of ['x', 'y', 'z'] as const) {
+        c.drift[a] *= k;
+        c[a] = p[a] + c.drift[a] + c.dodge[a];
+      }
+      if (c.pad) {
+        c.t -= dt;
+        const near = Math.hypot(c.x - c.pad.x, c.z - c.pad.z);
+        if (c.t <= 0 && (near < 34 || c.t < -25)) this.begin(c, 'approach');
+      }
+    } else if (c.pad) this.serve(c, c.pad, dt);
+    else {
+      // The pad is gone: back into the lane from wherever it is.
+      this.onLane(c, c.s, p);
+      Object.assign(c, { phase: 'cruise', dodge: zero(), drift: { x: c.x - p.x, y: c.y - p.y, z: c.z - p.z }, speed: 0 });
+    }
+
+    // Attitude follows from the motion itself: nose along the path, roll from lateral pull, pitch from thrust.
+    const now = { x: (c.x - old.x) / dt, y: (c.y - old.y) / dt, z: (c.z - old.z) / dt };
+    const [ax, az] = [(now.x - c.v.x) * 6, (now.z - c.v.z) * 6];
+    const k = 1 - Math.exp(-dt * 6);
+    for (const a of ['x', 'y', 'z'] as const) c.v[a] += (now[a] - c.v[a]) * k;
+    const flat = Math.hypot(c.v.x, c.v.z);
+    const nimble = 1 - 0.55 * type.heavy;
+    if (flat > 0.8) c.yaw = wrap(c.yaw + wrap(Math.atan2(c.v.x, c.v.z) - c.yaw) * (1 - Math.exp(-dt * Math.min(6, flat) * nimble)));
+    const pull = ax * Math.cos(c.yaw) - az * Math.sin(c.yaw);
+    const push = ax * Math.sin(c.yaw) + az * Math.cos(c.yaw);
+    c.roll.update(Math.max(-0.5, Math.min(0.5, -pull * 0.06 * nimble)), dt, 4 * nimble, 0.85);
+    c.pitch.update(Math.max(-0.25, Math.min(0.25, Math.atan2(c.v.y, Math.max(6, flat)) * 0.6 - push * 0.02)), dt, 4 * nimble, 0.9);
+
+    // Lift jets work hardest at walking pace; brake lamps and blinkers go with what the driver does.
+    const ease = (was: number, to: number, rate: number) => was + (to - was) * (1 - Math.exp(-dt * rate));
+    const hover = 1 - Math.min(1, flat / 9);
+    craft.thrust = ease(craft.thrust, c.phase === 'parked' ? 0.02 : 0.28 + 0.6 * hover + Math.max(0, c.v.y) * 0.08, 2);
+    craft.brake = ease(craft.brake, c.phase !== 'parked' && push < -1.2 ? 1 : 0, 9);
+    craft.lamps = ease(craft.lamps, c.phase === 'parked' ? 0.3 : 1, 1.5);
+    craft.signal = c.phase === 'approach' || (c.phase === 'depart' && c.t < 4) ? (G.time.value * 1.5 + craft.seed) % 1 < 0.5 ? 1 : 0 : ease(craft.signal, 0, 14);
+    if (type.model === 'police') craft.alarm = ease(craft.alarm, hash(Math.floor(G.time.value / 40), c.key, 5) < 0.4 ? 1 : 0, 6);
+  }
+
+  private serve(c: Car, pad: Anchor, dt: number): void {
+    const { p, q } = this;
+    c.t += dt;
+    if (c.phase === 'approach') {
+      const over: Point = { x: pad.x, y: pad.y + 6, z: pad.z };
+      const time = 3.5 + Math.hypot(c.from.x - pad.x, c.from.z - pad.z) / 8;
+      if (c.t < time) {
+        const t = c.t / time;
+        // Slows to a hover: the curve's end speed is zero.
+        hermite(c.from, { x: c.fv.x * time, y: c.fv.y * time, z: c.fv.z * time }, over, { x: 0, y: -1, z: 0 }, t, q);
+        const clear = this.chart.roofAlong(c.from.x, c.from.z, pad.x, pad.z) + 4;
+        q.y = Math.max(q.y, Math.min(clear, q.y + Math.sin(t * Math.PI) * 12));
+      } else {
+        const t = smooth((c.t - time) / 4.5);
+        Object.assign(q, { x: pad.x, y: pad.y + 6 * (1 - t), z: pad.z });
+        if (c.t > time + 4.5) {
+          c.phase = 'parked';
+          c.t = -9 - c.craft.seed * 14;
+        }
+      }
+      Object.assign(c, q);
+    } else if (c.phase === 'parked') {
+      c.y = pad.y;
+      if (c.t > 0) this.begin(c, 'depart');
+    } else if (c.t < 3.2) Object.assign(c, { x: pad.x, y: pad.y + 7 * smooth(c.t / 3.2), z: pad.z });
+    else {
+      const time = 6;
+      const t = (c.t - 3.2) / time;
+      const s = this.lanes[c.lane]!.route.nearest(pad.x, pad.z) + 34;
+      this.onLane(c, s, p);
+      this.onLane(c, s + 1, q);
+      hermite({ x: pad.x, y: pad.y + 7, z: pad.z }, { x: 0, y: 3, z: 0 }, p, { x: (q.x - p.x) * c.cruise * time, y: 0, z: (q.z - p.z) * c.cruise * time }, Math.min(1, t), c);
+      if (t >= 1) Object.assign(c, { phase: 'cruise', s, drift: zero(), dodge: zero(), speed: c.cruise, t: 26 + c.craft.seed * 40 });
+    }
+  }
+
+  private begin(c: Car, phase: 'approach' | 'depart'): void {
+    c.phase = phase;
+    c.t = 0;
+    c.from = { x: c.x, y: c.y, z: c.z };
+    c.fv = { ...c.v };
   }
 }

@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { levelBase, levelTop } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
-import { FLUORESCENT, downlight, shade, tubeLight, TUNGSTEN } from '../common';
+import { downlight, FLUORESCENT, HALOGEN, shade, tubeLight } from '../common';
 import { body, chrome, isVapor, lit, type Look, steel, trim } from './look';
 import { capEnd, cornerLid, cut, nose, type Opening, openWall, type Path, plate, ROUND, sheetAlong, stand, sweep } from './outline';
 
@@ -145,8 +145,8 @@ export function leaf(w: MeshWriter, k: Look, x0: number, x1: number, y1: number,
 export function doorLamp(w: MeshWriter, c: WallCtx, x: number, y: number, seed: number): void {
   w.stream('detail').surface(Mat.darkMetal, 0x3a3c3b, { wear: 0.8 }).box(x - 0.11, y - 0.05, 0, x + 0.11, y + 0.06, 0.06, 'k');
   const cold = seed < 0.4;
-  lit(w, cold ? FLUORESCENT : TUNGSTEN, 0.42).box(x - 0.085, y - 0.035, 0.06, x + 0.085, y + 0.045, 0.12, 'k');
-  downlight(w, x, y, 0.16, cold ? FLUORESCENT : TUNGSTEN, c.level === 1 ? 110 : 60, 1.25, { shadow: 0.5 });
+  lit(w, cold ? FLUORESCENT : HALOGEN, 0.42).box(x - 0.085, y - 0.035, 0.06, x + 0.085, y + 0.045, 0.12, 'k');
+  downlight(w, x, y, 0.16, cold ? FLUORESCENT : HALOGEN, c.level === 1 ? 140 : 60, 1.25, { shadow: 0.5 });
   w.anchor('door', x, 0, 0.7);
 }
 
@@ -321,7 +321,7 @@ function glow(w: MeshWriter, k: Look, p: Path, a: number, b: number, eaves: bool
     const u = from + ((to - from) * i) / n;
     if (i < n) {
       const q = cut(p, u + 0.03, u + (to - from) / n - 0.03);
-      if (on) lit(w.stream('detail'), k.lamp, 0.46);
+      if (on) lit(w.stream('detail'), k.lamp, 0.56);
       else w.stream('detail').surface(Mat.plastic, 0x9a958c, { wear: 0.7 });
       const path = q.x.map((x, j) => [x + q.mx[j]! * z, y, q.z[j]! + q.mz[j]! * z] as const);
       w.tube(path, 0.014, 5);
@@ -330,7 +330,7 @@ function glow(w: MeshWriter, k: Look, p: Path, a: number, b: number, eaves: bool
     }
     if (on && u >= a - 1e-3 && start < 0) start = u;
     if (!on && start >= 0) {
-      if (u - start > 0.5) tubeLight(w, [start, y, z + 0.03], [Math.min(u, to), y, z + 0.03], k.lamp, 0.46, 0.03);
+      if (u - start > 0.5) tubeLight(w, [start, y, z + 0.03], [Math.min(u, to), y, z + 0.03], k.lamp, 0.56, 0.04);
       start = -1;
     }
   }

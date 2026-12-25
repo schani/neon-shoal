@@ -5,7 +5,7 @@ import { shade } from './colors';
 import { holedWall } from './facade';
 import { block } from './shapes';
 import { downlight } from './lamps';
-import { signBody } from './signage';
+import { screen, signBody } from './signage';
 
 /** Water tank on legs, centred at the frame origin. */
 export function waterTank(w: MeshWriter, x: number, z: number, r: number, h: number, color: number, legs = 1): void {
@@ -38,14 +38,9 @@ export function hvac(w: MeshWriter, x: number, z: number, sx: number, sz: number
 
 /** Satellite dish tilted to the sky, facing local z. */
 export function dish(w: MeshWriter, x: number, y: number, z: number, r: number, turn: number, color = 0xc9cdcf): void {
-  w.stream('detail').surface(Mat.metal, 0x5a6064).cylinder(x, y, z, y + r * 0.9, 0.05, 0.05, 4, 'none');
-  w.push().translate(x, y + r, z).rotate('y', turn).rotate('x', 0.95);
-  w.surface(Mat.plastic, color, { wear: 0.5 });
-  w.cylinder(0, 0, 0, r * 0.3, r * 0.25, r, 9, 'none');
-  // The bowl's inside, seen from the front.
-  w.push().rotate('x', Math.PI).cylinder(0, -r * 0.29, 0, -0.01, r * 0.98, r * 0.25, 9, 'top');
-  w.pop();
-  w.surface(Mat.darkMetal, 0x3a3f42).box(-0.03, 0.02, -0.03, 0.03, r * 0.75, 0.03, 'b');
+  w.stream('detail').surface(Mat.galvanised, 0x9a9f9e, { wear: 0.8 }).cylinder(x, y, z, y + r * 1.25, 0.03, 0.03, 7, 'top');
+  w.push().translate(x, y + r, z).rotate('y', turn);
+  w.prop('satellite_dish', 0, 0, 0.03, { scale: r / 0.38, tint: color, seed: (x * 0.61 + turn) % 1, wear: 0.6 });
   w.pop();
 }
 
@@ -56,27 +51,30 @@ export function ventPipe(w: MeshWriter, x: number, z: number, h: number, r: numb
   if (steam) w.anchor('steam', x, h + 0.35, z, r * 3, 0xdfe6ea);
 }
 
-/** Neon sign on a scaffold above an open roof edge, readable from the street and the air. */
+const ROOF_FILMS = ['whisky', 'silk', 'jellyfish', 'gaze', 'koi', 'noodles', 'peony'] as const;
+
+/** Sign or LED wall on a scaffold above an open roof edge, readable from the street and the air. */
 export function roofSign(w: MeshWriter, foot: ArrayLike<number>, k: number, y: number, height: number, seed: number, color: number): void {
   const l = edgeOut(w, foot, k, y);
+  const film = (seed * 7.3) % 1 < 0.4 && l > 4 ? ROOF_FILMS[Math.floor(seed * 91) % ROOF_FILMS.length]! : null;
   const slot = signSlot('wide', seed, { color, kinds: ['neon', 'channel', 'lightbox'] });
-  const width = Math.min(l - 0.9, height * slot.aspect);
-  const h = width / slot.aspect;
+  const width = film ? Math.min(l - 0.7, 6.4) : Math.min(l - 0.9, height * slot.aspect);
+  const h = film ? width * 0.58 : width / slot.aspect;
   const x0 = (l - width) / 2;
   const y0 = 0.95;
   const z = -0.45;
-  w.stream('core').surface(Mat.darkMetal, 0x2b2f33);
+  w.stream('core').surface(Mat.rust, 0xffffff, { wear: 0.8 });
   const n = Math.max(2, Math.round(width / 1.6) + 1);
   for (let i = 0; i < n; i++) {
     const x = x0 + (width * i) / (n - 1);
-    w.box(x - 0.05, 0, z - 0.14, x + 0.05, y0 + h + 0.12, z - 0.04, 'tb');
-    w.quad([x - 0.04, 0, z - 1.05], [x + 0.04, 0, z - 1.05], [x + 0.04, y0 + h * 0.75, z - 0.14], [x - 0.04, y0 + h * 0.75, z - 0.14]);
-    w.quad([x + 0.04, 0, z - 1.05], [x - 0.04, 0, z - 1.05], [x - 0.04, y0 + h * 0.75, z - 0.14], [x + 0.04, y0 + h * 0.75, z - 0.14]);
+    w.box(x - 0.05, 0, z - 0.14, x + 0.05, y0 + h + 0.12, z - 0.04, 'b');
+    w.tube([[x, 0.02, z - 1.05], [x, y0 + h * 0.75, z - 0.14]], 0.035, 5).tube([[x, y0 + h * 0.3, z - 0.1], [x, 0.02, z - 1.05]], 0.022, 4);
   }
-  w.box(x0 - 0.12, y0 - 0.1, z - 0.04, x0 + width + 0.12, y0, z + 0.06, '').box(x0 - 0.12, y0 + h, z - 0.04, x0 + width + 0.12, y0 + h + 0.1, z + 0.06, '');
-  signBody(w, slot, l / 2, y0, width, { z: z - 0.03, seed });
-  w.stream('core');
-  w.surface(Mat.darkMetal, 0x202326).quad([x0 + width, y0, z - 0.03], [x0, y0, z - 0.03], [x0, y0 + h, z - 0.03], [x0 + width, y0 + h, z - 0.03]);
+  for (const t of [0.2, 0.55, 0.9]) w.box(x0 - 0.12, y0 + h * t, z - 0.1, x0 + width + 0.12, y0 + h * t + 0.05, z - 0.03, 'k');
+  if (film) screen(w, x0, y0, x0 + width, y0 + h, z, film, seed);
+  else signBody(w, slot, l / 2, y0, width, { z: z - 0.03, seed });
+  w.stream('core').surface(Mat.galvanised, 0x5a5e60, { wear: 0.8 });
+  w.quad([x0 + width, y0, z - 0.03], [x0, y0, z - 0.03], [x0, y0 + h, z - 0.03], [x0 + width, y0 + h, z - 0.03]);
 }
 
 /** One-room shack of sheet iron, plywood and salvaged windows, centred at (x, z); the door faces local +z. */
