@@ -10,6 +10,8 @@ export type Need = { text: string } & (
   | { kind: 'style'; styles: readonly StyleId[]; hues?: readonly number[] }
   /** Nothing built on top. */
   | { kind: 'roof' }
+  /** Beside open platforms in one piece, at least so many. */
+  | { kind: 'street'; min: number }
   /** How many other residents live within so many metres. */
   | { kind: 'folk'; min?: number; max?: number; within: number }
   /** Metres to keep from one particular resident. */
@@ -39,6 +41,7 @@ const floor = (text: string, limits: { min?: number; max?: number }): Need => ({
 const style = (text: string, styles: readonly StyleId[], hues?: readonly number[]): Need => ({ kind: 'style', text, styles, hues });
 
 const roof = (text: string): Need => ({ kind: 'roof', text });
+const street = (text: string, min: number): Need => ({ kind: 'street', text, min });
 const folk = (text: string, within: number, limits: { min?: number; max?: number }): Need => ({ kind: 'folk', text, within, ...limits });
 const away = (who: string, text: string, beyond: number): Need => ({ kind: 'person', who, text, beyond });
 
@@ -56,6 +59,19 @@ export const CAST: readonly Character[] = [
     complaint: 'My room is gone. The kettle is taking it personally.',
     chat: ['I wrote down the tide for forty years. It never once asked how I was.', 'First resident. There should be a plaque. A small one. Fine, a large one.'],
     needs: [{ kind: 'home', text: 'A room of any kind' }],
+  },
+  {
+    id: 'mirela',
+    name: 'Mirela Osei',
+    trade: 'Noodle cook, nights',
+    color: 0xff7a4a,
+    body: 'Chef_Female_01',
+    wave: 0,
+    ask: 'Nobody queues on water. Lay me a street, seven platforms or so, with a room beside it, and the broth goes on.',
+    thanks: 'A queue already. Give people somewhere to stand and they stand.',
+    complaint: 'The street has shrunk. My queue is treading water.',
+    chat: ['The broth has been going since before you raised the platform. Don’t ask how.', 'Never trust a cook with a tidy apron.'],
+    needs: [street('By a street of seven open platforms', 7)],
   },
   {
     id: 'bexley',
@@ -82,19 +98,6 @@ export const CAST: readonly Character[] = [
     complaint: 'The yard has a hole in it. So does my reputation, now they can all hear.',
     chat: ['This one belonged to a tax inspector. Plays only in E flat.', 'A courtyard is just a room that forgot its ceiling.'],
     needs: [near('courtyard', 'Overlooks a walled-in courtyard')],
-  },
-  {
-    id: 'mirela',
-    name: 'Mirela Osei',
-    trade: 'Noodle cook, nights',
-    color: 0xff7a4a,
-    body: 'Chef_Female_01',
-    wave: 0,
-    ask: 'Put me where the signs are loud. I read recipes by whatever leaks through the blinds.',
-    thanks: 'Pink light on the left, orange on the right. I can finally find the salt.',
-    complaint: 'It has gone dim. I have salted the tea.',
-    chat: ['The broth has been going since before you raised the platform. Don’t ask how.', 'Never trust a cook with a tidy apron.'],
-    needs: [field('glow', 'Lit by the neighbours’ neon', { min: 4 })],
   },
 
   {
@@ -169,11 +172,11 @@ export const CAST: readonly Character[] = [
     color: 0xffb347,
     body: 'Female_Adult_14',
     wave: 1,
-    ask: 'I want to walk home under something. An archway, with paper lanterns, in the Yokocho. I will bring the ladder.',
+    ask: 'I want to walk home under something. An archway, and paper lanterns all round, the way they do it in the Yokocho. I will bring the ladder.',
     thanks: 'Thirty-one lanterns, and I am on first-name terms with most of them.',
     complaint: 'No arch, no lanterns. I’m just a woman with a ladder.',
     chat: ['They’re electric, yes. I still blow them out. It’s about respect.', 'You duck under the arch even though it’s twice your height. Everyone does.'],
-    needs: [near('arch', 'Near an arch you can walk under', 12), style('In the Yokocho', [1])],
+    needs: [near('arch', 'Near an arch you can walk under', 12), field('glow', 'Lantern light at the window', { min: 4 })],
   },
 
   {

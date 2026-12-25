@@ -12,6 +12,8 @@ type Hull = Extract<Model, 'sampan' | 'tug' | 'waterTaxi' | 'ferry' | 'barge'>;
 export interface Helm extends Point {
   yaw: number;
   seat: number;
+  /** Hands on a handlebar. */
+  rides?: boolean;
 }
 
 interface Boat {

@@ -8,7 +8,7 @@ import { G } from '../globals';
 import { partSeed, wakeAt } from '../materials/partAnim';
 import type { N } from '../nodes';
 import { gatherLamps, shineLamps } from './deferred.wgsl';
-import { airLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
+import { airLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, seaStreaks, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
 import { LampShadows } from './lampShadows';
 import { boost, heirs, type Light, LIFT, NIT, sound } from './light';
 import { type Box, LightGrid, type Point } from './lightGrid';
@@ -53,7 +53,7 @@ export interface Body {
   flesh: N;
   /** 1 where the surface is hair: highlights stretch across the strands. */
   strand: N;
-  /** World direction of the hairs. */
+  /** World direction of the hairs, or of what an eye looks at. */
   along: N;
 }
 
@@ -77,6 +77,8 @@ export interface Gathered {
 export class Lights {
   /** Lights that move: headlights, drones. Set anew each frame; at most 64, nearest first. */
   dynamic: readonly Light[] = [];
+  /** Lamps that show somebody where to build. In no still. */
+  readonly guides = new Set<Light>();
   /** Lights of floating projections. They come before the others and may be moved in place. */
   readonly floating = new Set<Light>();
   readonly shadows: LampShadows;
@@ -92,6 +94,9 @@ export class Lights {
   /** Lamps that there is no room for. */
   private readonly waiting = new Set<Light>();
   private frame = 0;
+  private now: readonly Light[] = [];
+  /** Grows with every lamp that comes or goes. */
+  version = 0;
   /** Lamps whose cells are out of date, with the boxes in which buildings changed. */
   private readonly unplaced = new Map<number, Box[]>();
   /** Those of them whose veils are ready. */
@@ -180,7 +185,7 @@ export class Lights {
   }
 
   update(dt: number, camera: PerspectiveCamera): void {
-    const moving = sound([...this.floating, ...this.dynamic], 'moving').slice(0, MAX_MOVING);
+    const moving = (this.now = sound([...this.guides, ...this.floating, ...this.dynamic], 'moving').slice(0, MAX_MOVING));
     moving.forEach((l, id) => {
       this.pack(id, l);
       this.veils.add(id);
@@ -193,6 +198,21 @@ export class Lights {
     this.grid.flush();
     // The veil tracer reads the lamps, so it goes last and its results are published with the next frame.
     for (const id of this.veils.update(this.renderer)) this.traced.add(id);
+  }
+
+  /** Where the shaders find a lamp. */
+  id(l: Light): number {
+    return this.ids.get(l) ?? this.now.indexOf(l);
+  }
+
+  /** The lamps that stay put. */
+  still(): Light[] {
+    return [...this.ids.keys()];
+  }
+
+  /** Those that move this frame, without guides and projections: they have no bulb. */
+  moving(): Light[] {
+    return this.now.filter((l) => !this.guides.has(l) && !this.floating.has(l));
   }
 
   /** Milliseconds per frame that lamps need to get to their places in good time. */
@@ -237,9 +257,9 @@ export class Lights {
   }
 
   /** Shader: light of the gathered lamps from a pixel of the full picture towards the eye, see `shineLamps`. */
-  shine(at: { pixel: N; shift: N; depth: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; surface: N }, g: Gathered): N {
+  shine(at: { pixel: N; shift: N; depth: N; grain: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; surface: N }, g: Gathered): N {
     return (shineLamps as N)(
-      at.pixel, at.shift, at.depth, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, clock, at.noise,
+      at.pixel, at.shift, at.depth, at.grain, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, clock, at.noise,
       g.fill, g.flow, g.picks, g.mirrors, at.surface, this.lamps,
     );
   }
@@ -247,6 +267,11 @@ export class Lights {
   /** Shader: diffuse light / π on a wall of the voxel city, for the bounce tracer. */
   bounce(position: N, normal: N): N {
     return bounceLamps(position, normal, vec3(clock, 99), this.lamps, this.cells, texture(this.veils.atlas));
+  }
+
+  /** Shader: lamps mirrored by the waves at `position`, out of the `cells` of the sea, see `seaStreaks`. */
+  streaks(position: N, view: N, slope: N, variance: N, cells: N): N {
+    return seaStreaks(position, view, slope, variance, clock, cells, this.lamps, texture(this.veils.atlas));
   }
 
   /** Shader: light a grain of air at `position` sends along `ray` back to the eye, averaged over `size` metres, from the strongest lamps there. */
@@ -284,6 +309,7 @@ export class Lights {
       return;
     }
     this.waiting.delete(l);
+    this.version++;
     this.lights[id] = l;
     this.waking.delete(id);
     this.ids.set(l, id);
@@ -303,6 +329,7 @@ export class Lights {
   private drop(l: Light): void {
     const id = this.ids.get(l);
     if (id === undefined) return;
+    this.version++;
     this.ids.delete(l);
     this.lights[id] = null;
     this.free.push(id);

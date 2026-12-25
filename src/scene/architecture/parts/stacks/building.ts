@@ -2,7 +2,7 @@ import { Mat, type MatId, type SurfaceOptions } from '../../../../engine';
 import type { Town } from '../../../../model';
 import type { RoomCtx } from '../../context';
 import { massOf, type MassingRule } from '../../plan';
-import { type Building, type Choices, mixColor, shade, type Tier, tierOf } from '../common';
+import { type Building, type Choices, mixColor, shade, type Tier, tierOf, vivid } from '../common';
 
 /** How a house was put together: each kind has openings, depth, rhythm and top of its own. */
 export const STRUCTURES = ['scatter', 'balconies', 'gallery', 'ribbon', 'frame', 'oriels', 'party', 'fins'] as const;
@@ -27,8 +27,9 @@ export interface Block extends Tier<Structure> {
 
 const DUST = 0x8a867c;
 /** Limewash and emulsion of whoever built on top. */
-const WASHES = [0xa99f86, 0x8a9f95, 0xa58a7e, 0x93a0a8, 0xb09f74, 0x9c9c94, 0x7f8f9c, 0xa67f72] as const;
-const PAINTS = [0x4f6a66, 0x5a4636, 0x3f5f55, 0x6b4234, 0x5d4448, 0x46525e, 0x6a5a34, 0x3c3a38] as const;
+export const WASHES = [0xb8a878, 0x78a592, 0xb8806e, 0x7f9fb4, 0xc2a45c, 0xa8a69a, 0x6f8aa6, 0xb0766a, 0xbd9aa0, 0x8fa878] as const;
+/** Enamel on steel and tin: what the ironmonger downstairs had. */
+export const PAINTS = [0x2f7462, 0x6b4a34, 0x3f6f8c, 0x8a3f2e, 0x7a4a58, 0x4a5a68, 0x94742f, 0x4c4a46, 0x5f8f7c, 0x35507e] as const;
 
 /** What each kind was finished in. */
 const WALLS: Record<Structure, readonly MatId[]> = {
@@ -41,6 +42,8 @@ const WALLS: Record<Structure, readonly MatId[]> = {
   party: [Mat.stainedConcrete, Mat.peelingPlaster, Mat.plaster],
   fins: [Mat.stucco, Mat.castConcrete, Mat.tile],
 };
+/** Walls nobody ever painted. */
+const BARE: readonly MatId[] = [Mat.stainedConcrete, Mat.castConcrete, Mat.panel];
 const PATCHES = [Mat.plaster, Mat.peelingPlaster, Mat.brick, Mat.mosaic, Mat.paintedBrick, Mat.whiteTile] as const;
 /** Kinds light and quick enough to build on a roof. */
 const ADDED: Choices<Structure> = [['scatter', 3], ['frame', 3], ['balconies', 2.2], ['ribbon', 1.4], ['gallery', 1.4], ['fins', 0.8], ['oriels', 0.8]];
@@ -58,14 +61,15 @@ function tier(b: Building, level: number): Tier<Structure> {
 export function blockOf(c: RoomCtx): Block {
   const house = tier(c.building, c.level);
   const { kind, era, rnd } = house;
-  const base = shade(mixColor(era ? pick(WASHES, rnd(12)) : c.swatch.wall, DUST, 0.1 + 0.26 * rnd(1)), (rnd(2) - 0.42) * 0.36);
   const wall = era ? pick(ADDED_WALLS, rnd(3)) : pick(WALLS[kind], rnd(3));
+  const coat = era ? pick(WASHES, rnd(12)) : vivid(c.swatch.wall, 1.3 + 0.7 * rnd(13));
+  const base = shade(mixColor(coat, DUST, BARE.includes(wall) ? 0.3 + 0.3 * rnd(1) : 0.18 * rnd(1)), (rnd(2) - 0.42) * 0.36);
   let patch: MatId = pick(PATCHES, rnd(4));
   if (patch === wall) patch = Mat.stucco;
   return {
     ...house,
     wall: { mat: wall, color: wall === Mat.brick ? mixColor(base, 0xffffff, 0.45) : base, wear: 0.5 + 0.35 * rnd(5) },
-    patch: { mat: patch, color: mixColor(shade(base, 0.12), 0x9a958a, 0.5), wear: 0.8 },
+    patch: { mat: patch, color: mixColor(shade(base, 0.12), pick(WASHES, rnd(14)), 0.65), wear: 0.8 },
     slab: mixColor(c.swatch.trim, DUST, 0.35 + 0.3 * rnd(6)),
     paint: PAINTS[Math.floor(rnd(7) * PAINTS.length)]!,
     eyebrows: rnd(11) < 0.45,

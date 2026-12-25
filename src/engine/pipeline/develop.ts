@@ -95,7 +95,7 @@ export class DevelopPass {
       c.r.addAssign(tap(this.source, at.sub(split)).r.sub(centre.r));
       c.b.addAssign(tap(this.source, at.add(split)).b.sub(centre.b));
       c.assign(dof.compose(vec4(c.max(0), centre.a), at));
-      c.assign(blur.smear(at, c, (q) => dof.compose(tap(this.source, q), q)));
+      c.assign(blur.over(c, at));
 
       const around: N = tap(half, at).toVar();
       c.assign(mix(c, around.rgb, smoothstep(0.75, 1.3, field).mul(0.35).max(water.mul(0.6))));

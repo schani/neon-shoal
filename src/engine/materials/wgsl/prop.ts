@@ -20,7 +20,7 @@ fn propSurface(P: vec3f, N0: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, u
   let kind = (a.z >> 11u) & 7u; let layer = i32(a.z & 255u); let seed = f32((a.x >> 14u) & 255u) / 255.0; let wear = f32(a.x >> 22u) / 255.0; let mode = (a.x >> 10u) & 15u;
   let tint = pow(vec3f(f32((a.y >> 16u) & 255u), f32((a.y >> 8u) & 255u), f32(a.y & 255u)) / 255.0, vec3f(2.2)); let tinted = (a.y & 0xffffffu) != 0xffffffu;
   let last = unpack2x16float(b.z); let glow = last.y; let lamp = vec3f(unpack2x16float(b.y), last.x); let power = max(lamp.r, max(lamp.g, lamp.b));
-  var on = glow * mix(1.0, mix(0.12, 1.0, smoothstep(0.1, 0.45, e.night)), f32(mode == 1u));
+  var on = glow * select(1.0, cBurn(e.night, 0.01), mode == 1u || mode == 2u || kind == 3u);
   if (mode == 2u || restless > 0.5) { on *= 1.0 - 0.85 * step(0.55, cH1(floor(e.time * 13.0) + seed * 91.0)) * step(0.45, cH1(floor(e.time * 0.9) + seed * 17.0)); }
   let shine = cGlow(select(lamp, tint, tinted), power * on);
   let nv = max(dot(N, V), 0.0);

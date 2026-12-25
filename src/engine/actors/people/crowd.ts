@@ -12,6 +12,7 @@ import type { ContactShadows } from '../contact';
 import type { View } from '../view';
 import { type Avatar, type BodyData, type Clip, FITTED, GEAR, type Levels, loadPeople, type PeopleAssets, picture } from './assets';
 import { FarCrowd, Guise, Tint } from './far';
+import { BrollyWater } from './brollyWater';
 import { ClosePictures, SHARED_AT } from './close';
 import { DETAILED } from './lighting';
 import { FABRICS, type Layer, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
@@ -221,6 +222,7 @@ export class Crowd {
   private readonly eye = new Vector3();
   private view!: View;
   private contact!: ContactShadows;
+  private water!: BrollyWater;
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -317,6 +319,7 @@ export class Crowd {
     this.ranges = ranges;
 
     const poser = new Poser(renderer, assets, SLOTS);
+    this.water = new BrollyWater(scene, gi, poser);
     const cloth = uniformArray(
       avatars.flatMap((a) =>
         a.cloth.flatMap((k, i) => {
@@ -421,6 +424,7 @@ export class Crowd {
     }
     if (seen) {
       this.close.see(avatar, d);
+      if (guise === Guise.umbrella) this.water.add(slot, d);
       this.near[avatar] = Math.max(this.near[avatar]!, tall / TALL);
     }
     if (near) {
@@ -462,6 +466,7 @@ export class Crowd {
     }
     while (this.high && this.owner[this.high - 1]! < 0) this.high--;
     this.close.update();
+    this.water.end();
     this.poser!.update(this.posed, this.poses, this.high);
     this.stamp.value = G.frame.value + 1;
     const all = Object.values(batches);

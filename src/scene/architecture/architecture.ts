@@ -39,7 +39,7 @@ const AT_ONCE = 6;
 /** More edits than this at once mean another city. */
 export const MANY = 200;
 /** Highest storey that looks different in a small town. */
-const LOW = 3;
+const LOW = 8;
 
 type Edges = [EdgeKind, EdgeKind, EdgeKind, EdgeKind];
 

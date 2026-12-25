@@ -29,12 +29,12 @@ export class Craft {
 
   /**
    * A solid of one material. `last`: coarsest level that shows it. `tone(x, y, z, copy)`: 0..1, sets neighbouring panels apart.
-   * `h`: grid cell, in units of the craft's own. `copies`: places [x, y, z, yaw] of repeated things, which cast no wear on
+   * `h`: grid cell, in units of the craft's own. `blunt`: how much rougher than the rest the third level may be. `copies`: places [x, y, z, yaw] of repeated things, which cast no wear on
    * the rest.
    */
-  solid(coat, solid, { h = 1, last = 3, tone, copies } = {}) {
+  solid(coat, solid, { h = 1, last = 3, blunt = 1, tone, copies } = {}) {
     if (coat !== 'glass' && !copies) this.solids.push(solid);
-    this.pieces.push({ coat, last, tone, solid, copies, h: this.h * h });
+    this.pieces.push({ coat, last, blunt, tone, solid, copies, h: this.h * h });
     return this;
   }
 
@@ -151,7 +151,7 @@ export class Craft {
     mill.close();
     const jobs = LEVELS.flatMap((error, level) => {
       const e = error * (scale > 1 ? scale ** 0.6 : scale) * (level ? 1 : this.quick);
-      return pieces.flatMap((p, i) => (p.last < level ? [] : [{ level, i, args: [fine[i], !p.solid && level < 2 ? 0 : e, [0.03, 0.1, 0.16, 0.2][level]] }]));
+      return pieces.flatMap((p, i) => (p.last < level ? [] : [{ level, i, args: [fine[i], !p.solid && level < 2 ? 0 : level === 2 ? e * (p.blunt ?? 1) : e, [0.03, 0.1, 0.16, 0.2][level]] }]));
     });
     const done = await parallel(MESH, 'thin', jobs.map((j) => j.args));
     return LEVELS.map((_, level) =>

@@ -43,7 +43,7 @@ fn lampLit(r: Room, s: Seen) -> vec3f {
 /** The room by what falls in from the street, as a share of the light on the pane. */
 fn dayLit(s: Seen) -> vec3f { return s.photo * 0.5 / (1.0 + 0.7 * s.q.z * s.q.z); }
 
-/** Ten shades, foot at the bottom. x: metres outside of one, y: how bright it is there. */
+/** Ten shades, foot at the bottom. x: metres outside of one, y: how much of the bulb it lets through there. */
 fn shadeOf(n: i32, q: vec2f) -> vec2f {
   switch n {
     case 0: { let v = q.y / 0.2; return vec2f(max(abs(v) - 0.5, (abs(q.x) - mix(0.21, 0.1, v + 0.5)) / 0.2) * 0.2, 2.6 - 1.4 * v); }
@@ -51,8 +51,8 @@ fn shadeOf(n: i32, q: vec2f) -> vec2f {
     case 2: { return vec2f(length(q) - 0.11, 3.2); }
     case 3: { let v = clamp(q.y / 0.28 + 0.5, 0.0, 1.0); return vec2f(max(abs(q.y) - 0.14, abs(q.x) - mix(0.19, 0.045, sqrt(v))), 3.0 - 1.6 * v); }
     case 4: { let l = length(q * vec2f(1.0, 1.12)); return vec2f(l - 0.2, (2.4 - 5.0 * l) * (0.75 + 0.25 * step(0.3, fract(q.y / 0.036)))); }
-    case 5: { let x = abs(q.x) - 0.13; return vec2f(min(length(vec2f(x, q.y)), length(q + vec2f(0.0, 0.05))) - 0.055, 4.0); }
-    case 6: { return vec2f(max(abs(q.x) - 0.075, abs(q.y) - 0.25), 2.2 + 0.6 * sin(q.y * 95.0)); }
+    case 5: { return vec2f(max(abs(q.x) - 0.075, abs(q.y) - 0.25), 2.2 + 0.6 * sin(q.y * 95.0)); }
+    case 6: { let x = abs(q.x) - 0.13; return vec2f(min(length(vec2f(x, q.y)), length(q + vec2f(0.0, 0.05))) - 0.055, 3.2 - 12.0 * q.y); }
     case 7: { return vec2f(max(length(q) - 0.19, -q.y), 0.25 + 9.0 * smoothstep(0.035, 0.01, q.y)); }
     case 8: { return vec2f(length(q) - 0.035, 13.0); }
     default: { return vec2f((length(q * vec2f(1.0, 5.0)) - 0.27) * 0.3, 3.0 - 20.0 * q.y); }
@@ -66,7 +66,7 @@ fn lampSeen(r: Room, o: vec3f, d: vec3f, dist: f32, px: f32) -> f32 {
   if (r.kind > 0.78) { return 11.0 * cBar(q.y, 0.035, a) * smoothstep(0.6 + a, 0.6 - a, abs(q.x)); }
   // In every third room it stands out of sight; of the shades only the first six stand on a table.
   if (fract(r.kind * 57.3) < 0.33) { return 0.0; } let s = 0.75 + 0.6 * fract(r.kind * 91.3);
-  let b = shadeOf(i32(fract(r.kind * 23.7) * select(10.0, 6.0, r.kind <= 0.4)), q.xy / s); return smoothstep(a, -a, b.x * s) * min(1.0, 0.14 / a) * b.y;
+  let b = shadeOf(i32(fract(r.kind * 23.7) * select(10.0, 6.0, r.kind <= 0.4)), q.xy / s); let near = q.xy / s; return smoothstep(a, -a, b.x * s) * min(1.0, 0.14 / a) * b.y * (0.09 + 0.42 * exp(-80.0 * dot(near, near)));
 }
 
 /** Card \`n\` of a grid of \`grid\` cells. p: 0..1 from its lower left. Premultiplied. */

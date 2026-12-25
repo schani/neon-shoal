@@ -1,4 +1,5 @@
 import { wgsl, wgslFn } from 'three/tsl';
+import { DUSK } from '../globals';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
 import { LIFT } from './light';
 
@@ -76,11 +77,13 @@ fn lampAt(cells: ptr<storage, array<u32>, read>, list: ptr<function, vec4u>, i: 
 
 /** Switched by the hour, or faulty. */
 fn lampPower(mode: f32, seed: f32, night: f32, time: f32) -> f32 {
-  let on = select(1.0, mix(0.03, 1.0, night), mode > 0.5 && (mode < 1.5 || mode > 2.5));
+  let dusk = smoothstep(${DUSK.map((v) => v.toFixed(2)).join(', ')}, night); let on = select(mix(0.25, 1.0, dusk), night * dusk, mode > 0.5);
   if (mode < 1.5 || (mode > 2.5 && mode < 3.5)) { return on; }
   let dip = clamp(sin(time * 1.9 + seed) * sin(time * 3.7 + seed * 1.7) * 2.5 - 0.4, 0.0, 1.0);
   return on * (1.0 - dip * (0.7 + 0.3 * sin(time * 50.0 + seed)));
 }
+/** The soft box beside a lamp (SOFTBOX) faces the street: what the lamp hangs on gets its own light only. more: strength of both over that. */
+fn lampBeside(more: f32, d: f32) -> f32 { return mix(1.0 / more, 1.0, smoothstep(0.4, 3.0, d)); }
 /** Web of light that moving water throws from a lamp below it; \`v\` leads back to the lamp. */
 fn lampRipple(v: vec3f, time: f32) -> f32 {
   let p = v.xz / (0.3 * length(v) + abs(v.y)) * 6.0; let t = time * 0.9; let q = p + vec2f(sin(p.y * 1.3 + t), sin(p.x * 1.1 - t * 0.8)) * 0.9;
@@ -333,10 +336,49 @@ fn surfaceLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, 
     total += bright * lit;
     var t: LampTerm;
     if (b.w > 2.5) { t = lampTube(s, v, d, h.xyz, h.w, g.x); } else if (b.w > 1.5) { t = lampRect(s, v, d, c.xyz, h.xyz, vec2f(h.w, g.x)); } else { t = lampPoint(s, v, d, h.w); }
-    let light = b.rgb * gain;
-    diffuse += light * t.diffuse; spec += light * lampTrue(e.w, rough) * (f0 * t.spec.x + t.spec.y); through += light * t.through;
+    let light = b.rgb * (gain * lampBeside(e.w, d));
+    diffuse += light * t.diffuse; spec += b.rgb * (gain * lampTrue(e.w, rough)) * (f0 * t.spec.x + t.spec.y); through += light * t.through;
   }
   return mat3x3f(diffuse, spec * analytic, through);
+}`,
+  [lampsWgsl],
+);
+
+/** Square cells of the sea that hold the lamps whose streaks cross them: how many there are along a side, and lamps in each. */
+export const STREAK_CELLS = 64;
+export const STREAK_LAMPS = 7;
+/** Metres along a side of the whole and of a cell. */
+export const STREAK_SPAN = 288;
+export const STREAK_CELL = STREAK_SPAN / STREAK_CELLS;
+/** How far a streak runs, as a multiple of the way to the point where a calm sea would mirror the lamp, and at most in metres. */
+export const STREAK_REACH = 4;
+export const STREAK_LONGEST = 60;
+
+/**
+ * Bulbs and spots on moving water, as radiance: each flashes where the flank of a wave stands right, after Cox and Munk, and the flashes line up
+ * into a broken streak. slope: of the waves seen; variance: of those too small to see. cells: u16, how many lamps, then their ids.
+ * Past its cone a hooded lamp shows a glimmer, an open one most of its bulb.
+ */
+export const seaStreaks = wgslFn(
+  /* wgsl */ `
+fn seaStreaks(P: vec3f, V: vec3f, slope: vec2f, variance: f32, clock: vec2f, cells: ptr<storage, array<u32>, read>, lamps: ptr<storage, array<vec4f>, read>, veil: texture_2d<f32>) -> vec3f {
+  let c = vec2i(floor((P.xz + ${(STREAK_SPAN / 2).toFixed(1)}) / ${STREAK_CELL.toFixed(2)})); if (any(c < vec2i(0)) || any(c >= vec2i(${STREAK_CELLS}))) { return vec3f(0); }
+  let cell = u32(c.x + ${STREAK_CELLS} * c.y) * ${(STREAK_LAMPS + 1) / 2}u; let n = (*cells)[cell] & 0xffffu; if (n == 0u) { return vec3f(0); }
+  let flat = max(length(V.xz), 1e-4); let ahead = V.xz / flat; let low = clamp(V.y, 0.25, 1.0); var sum = vec3f(0);
+  for (var i = 1u; i <= n; i++) {
+    let id = ((*cells)[cell + i / 2u] >> ((i & 1u) * 16u)) & 0xffffu; let at = id * ${LAMP_STRIDE}u;
+    let a = (*lamps)[at]; let v = a.xyz - P; if (v.y < 0.02) { continue; }
+    let d2 = dot(v, v); let d = sqrt(d2); let half = normalize(v / d + V); let miss = -half.xz / half.y - slope;
+    let r = (*lamps)[at + 3u].w; let lens = r / (2.0 * d); let spread = 0.35 * variance + 0.0002 + lens * lens;
+    let off = vec2f(dot(miss, ahead), dot(miss, vec2f(ahead.y, -ahead.x)) * low); let far = dot(off, off) / spread;
+    let end = length(v.xz) * max(V.y / (flat * v.y * ${STREAK_REACH.toFixed(1)}), ${(1 / STREAK_LONGEST).toFixed(5)}); if (far > 20.0 || end >= 1.0) { continue; }
+    let b = (*lamps)[at + 1u]; let axis = (*lamps)[at + 2u]; let g = (*lamps)[at + 4u]; let e = (*lamps)[at + 5u]; let spot = b.w > 0.5;
+    let aim = select(1.0, max(lampCone(-dot(v, axis.xyz) / d, axis.w, g.x), 0.02 + 0.6 * smoothstep(0.42, 0.32, axis.w)), spot) * lampPower(g.y, g.z, clock.x, clock.y);
+    let lit = lampVeil(veil, id, a.w, axis.xyz, spot, e.xyz, P + vec3f(0, 0.9, 0), max(1.3, d - a.w)) * (1.0 - end * end);
+    let fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(V, half), 0.0, 1.0), 5.0);
+    sum += b.rgb * (aim * lit * fresnel * low * exp(-0.5 * far) / (e.w * spread * pow(half.y, 4.0) * (d2 + r * r)));
+  }
+  return min(sum / (${(8 * LIFT).toFixed(1)} * LAMP_PI * max(V.y, 0.1)), vec3f(40));
 }`,
   [lampsWgsl],
 );
