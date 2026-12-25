@@ -1,8 +1,9 @@
 import { HalfFloatType, Storage3DTexture, StorageBufferAttribute, Vector4, type WebGPURenderer } from 'three/webgpu';
-import { Break, cos, cross, float, Fn, hash, If, int, ivec3, localId, Loop, mix, sin, storage, texture3D, texture3DLoad, textureStore, uint, uniform, uniformArray, uvec3, vec3, vec4 } from 'three/tsl';
+import { Break, cos, cross, float, Fn, hash, If, int, ivec3, localId, Loop, mix, sin, smoothstep, storage, texture3D, texture3DLoad, textureStore, uint, uniform, uniformArray, uvec3, vec3, vec4 } from 'three/tsl';
 import type { Emitter } from '../geometry/meshWriter';
 import { G } from '../globals';
 import { lend } from '../lend';
+import { LIFT } from '../lights/light';
 import { gpuDevice } from '../materials/bake';
 import { finite, type N } from '../nodes';
 import { PROBE, PROBE_COUNT, PROBES_X, PROBES_Y, PROBES_Z, VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
@@ -21,6 +22,8 @@ const STRIDE = 7;
 export const MAX_DYNAMIC = 64;
 /** Metres beyond which moving lights have no effect. */
 export const DYNAMIC_RANGE = 11;
+/** Metres above the water between which walls stop getting more light from lamps than those seem to give: the street glows, roofs stay dark. */
+const CLIMB = [7, 17] as const;
 /** How much more the air shows neon than physics allows. */
 const HAZE_NEON = 1;
 
@@ -90,13 +93,15 @@ export class ProbeField {
         }).Else(() => {
           const pos: N = vec3(probe).add(0.5).mul(2).add(free.xyz.div(free.w).mul(0.9)).toConst();
           const fixed: N = old.w.toVar();
+          const climb: N = mix(float(1), float(1 / LIFT), smoothstep(...CLIMB, pos.y.mul(VOXEL).add(VOX_MIN[1]))).toConst();
+          const night: N = mix(float(1), climb, G.night).toConst();
           If(gather.greaterThan(0).or(old.y.equal(0)), () => {
             const emitted = [vec4(0).toVar(), vec4(0).toVar(), vec4(0).toVar()] as const;
             const sum = lights.gather(pos, probe, emitted);
             const k: N = old.y.equal(0).select(float(1), float(1).div(gather.max(uint(1)).toFloat())).toConst();
             for (let c = 0; c < 3; c++) {
               const e: N = state.element(base.add(3 + c));
-              e.assign(mix(finite(e), finite(emitted[c]!), k));
+              e.assign(mix(finite(e), finite(emitted[c]!).mul(climb), k));
             }
             If(sum.total.greaterThan(0), () => {
               fixed.assign(mix(fixed, sum.fixed.div(sum.total), k));
@@ -125,7 +130,7 @@ export class ProbeField {
                 const edge: N = hit.sub(vec3(cell).add(0.5)).abs().toConst();
                 const n: N = edge.x.greaterThan(edge.y).and(edge.x.greaterThan(edge.z)).select(vec3(1, 0, 0), edge.y.greaterThan(edge.z).select(vec3(0, 1, 0), vec3(0, 0, 1))).mul(dir.sign().negate()).toConst();
                 const world: N = hit.mul(VOXEL).add(vec3(...VOX_MIN)).toConst();
-                light.assign(mix(s.rgb, vec3(GRIT), 0.1).mul(this.irradiance(world, n).add(this.sunlight(world.add(n.mul(VOXEL * 0.8)), n)).add(texture3DLoad(this.lampLight, cell).rgb)));
+                light.assign(mix(s.rgb, vec3(GRIT), 0.1).mul(night).mul(this.irradiance(world, n).add(this.sunlight(world.add(n.mul(VOXEL * 0.8)), n)).add(texture3DLoad(this.lampLight, cell).rgb)));
                 Break();
               });
             });
