@@ -183,7 +183,7 @@ export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
   const solid: Rect[] = [...(sign ? [{ ...sign, y0: 0, y1: h }] : []), ...things.filter((f) => f.rule.clears)];
   for (const f of things) element(out, c, s, f, curved && f.x0 < a + 0.4);
   windows(out, c, s, solid, { a, b, arc }, curved);
-  settle(out, a, b, b - a < 4.4 ? 1 : 0.55, (i, n) => hash(c.cell * 4 + e, level, 3600 + i * 8 + n, 61));
+  settle(out, a, b, 0.55, level + Math.floor(k.rnd(131) * 5), (i, n) => hash(c.cell * 4 + e, level, 3600 + i * 8 + n, 61));
   gather(out);
   const [only] = out.units;
   if (only && out.units.length === 1 && !only.up && !only.down && only.u0 >= a && !out.bows.length && !out.balconies.some((o) => o.along || o.u1 - o.u0 > 3.4)) {
@@ -211,7 +211,7 @@ function element(p: Storey, c: WallCtx, s: Slice<Built>, f: Tall<Built>, corner:
     case 'slit':
     case 'shaft': {
       const t = f.r(101);
-      const fill: Fill = f.what === 'slot' ? 'slot' : f.what === 'slit' ? (t < 0.7 ? 'blocks' : 'slot') : t < 0.55 ? 'blocks' : t < 0.8 ? 'screen' : 'slot';
+      const fill: Fill = f.what === 'slot' ? 'slot' : f.what === 'slit' ? (t < 0.7 ? 'blocks' : 'slot') : t < 0.4 ? 'blocks' : t < 0.7 ? 'screen' : 'slot';
       const [y0, y1] = [f.y0, up ? h : Math.min(f.y1, h - 0.35)];
       const by = climb(MENDS, level, (l) => own(1, l));
       const m = y0 + (y1 - y0) * 0.6 * own(2);
@@ -281,20 +281,25 @@ function gather(p: Storey): void {
   });
 }
 
-/** Flats that had their windows made another size and height: `share` of them. On narrow walls all, and there the stairs change sides now and then. */
-function settle(p: Storey, a: number, b: number, share: number, r: (i: number, n: number) => number): void {
-  if (share === 1 && r(0, 5) < 0.5 && ![p.bows, p.balconies, p.ribs, p.fields, p.features].some((v) => v.length) && !p.brow && p.units.every((o) => o.by && !o.up && !o.down && o.u0 >= a && o.fill !== 'door')) {
-    for (const o of p.units) Object.assign(o, { u0: a + b - o.u1, u1: a + b - o.u0, acts: o.acts.filter((v) => !v.at) });
-    p.units.reverse();
-  }
+/** Sills and heads of the windows on a narrow wall, one storey after another. */
+const BANDS = [[0.4, 2.1], [1.55, 2.8], [0.95, 1.95], [0.6, 2.7], [1.3, 2.35]] as const;
+
+/**
+ * Flats that had their windows made another size and height: `share` of them. On a narrow wall, where they stand one above the other,
+ * all of them; `turn` counts its storeys.
+ */
+function settle(p: Storey, a: number, b: number, share: number, turn: number, r: (i: number, n: number) => number): void {
+  const narrow = b - a < 6;
   p.units.forEach((o, i) => {
-    if (r(i, 4) >= share || !o.by || o.up || o.down || o.u0 < a || !['sash', 'bath', 'blocks', 'bricked', 'boarded', 'louvre', 'sheet', 'screen'].includes(o.fill)) return;
+    const row = o.by?.kind === 'pane' || o.by?.kind === 'glass';
+    if (((!narrow || row) && r(i, 4) >= share) || !o.by || o.up || o.down || o.u0 < a || !['sash', 'bath', 'blocks', 'bricked', 'boarded', 'louvre', 'sheet', 'screen'].includes(o.fill)) return;
     const [lo, hi] = [Math.max(a, (p.units[i - 1]?.u1 ?? a) + 0.15), Math.min(b, (p.units[i + 1]?.u0 ?? b) - 0.15)];
     if (p.bows.some((t) => t.x0 < o.u1 && t.x1 > o.u0) || p.balconies.some((t) => t.u0 < hi && t.u1 > lo)) return;
     const wide = Math.min(hi - lo, Math.max(0.5, (o.u1 - o.u0) * (0.6 + 0.9 * r(i, 0))));
-    const u0 = Math.max(lo, Math.min(hi - wide, o.u0 + (r(i, 1) - 0.5) * 0.7));
-    const y0 = Math.max(0.35, Math.min(1.7, o.y0 + (r(i, 2) - 0.5) * 0.8));
-    const y1 = Math.max(y0 + 0.55, Math.min(2.8, o.y1 + (r(i, 3) - 0.5) * 0.5));
+    const band = narrow && !row ? BANDS[(turn + i * 2) % 5]! : null;
+    const u0 = band ? lo + (hi - wide - lo) * ((turn * 0.618 + r(i, 1) * 0.3) % 1) : Math.max(lo, Math.min(hi - wide, o.u0 + (r(i, 1) - 0.5) * 0.7));
+    const y0 = band ? band[0] + 0.2 * (r(i, 2) - 0.5) : Math.max(0.35, Math.min(1.7, o.y0 + (r(i, 2) - 0.5) * 0.8));
+    const y1 = band ? band[1] - 0.2 * r(i, 3) : Math.max(y0 + 0.55, Math.min(2.8, o.y1 + (r(i, 3) - 0.5) * 0.5));
     Object.assign(o, { u0, u1: u0 + wide, y0, y1, by: { ...o.by, x0: u0, x1: u0 + wide, y0, y1 }, acts: o.acts.filter((v) => !v.at) });
   });
 }
