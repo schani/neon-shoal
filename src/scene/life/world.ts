@@ -1,5 +1,6 @@
 import type { Anchor as StreetAnchor } from '../../engine';
 import { buildNav, DECK_Y, type Fields, type Formation, levelTop, type Nav, nodeCell, type NodeId, nodeId, nodeLevel, roomStyle, type Town } from '../../model';
+import type { Ground } from '../architecture/streetPlan';
 import type { Anchor as PlaceAnchor } from '../formations/anchors';
 
 /** What the city offers its inhabitants, gathered by the scene after each edit. */
@@ -58,7 +59,11 @@ export class World {
   touched: { x: number; y: number; z: number }[] = [];
   private seen = new Uint8Array(0);
 
-  constructor(readonly town: Town) {
+  constructor(
+    readonly town: Town,
+    /** Camber and kerbs. Everyone moves on flat decks; this is added when they are drawn. */
+    readonly ground: Ground,
+  ) {
     this.nav = buildNav(town);
   }
 

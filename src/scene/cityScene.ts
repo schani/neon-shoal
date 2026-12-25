@@ -129,9 +129,9 @@ export class CityScene {
     this.pings = new Pings(engine, town);
     this.shoreline = new Shoreline(engine, town);
     this.orbit = new OrbitRig(town);
-    this.walk = new WalkRig(town);
+    this.walk = new WalkRig(town, this.architecture.ground);
     this.director = new Director(engine.camera);
-    this.life = new Life(engine, town);
+    this.life = new Life(engine, town, this.architecture.ground);
     this.sound = new Soundscape(engine, town);
     this.fields = computeFields(town, []);
     this.hour = this.hourShown = engine.env.hour;
