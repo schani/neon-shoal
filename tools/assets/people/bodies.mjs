@@ -2,15 +2,21 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { AVATARS } from './avatars.mjs';
 import { Bvh, occlusion } from './bvh.mjs';
+import { hairOn } from './hair.mjs';
 import { pixels, sample } from './pix.mjs';
 import { BONES, FACE, HEM, INDEX, keeper, loadFbx, THREE } from './rig.mjs';
+import { settle } from './shell.mjs';
 
 /** What a vertex is made of; those from the coat on belong to wardrobe.mjs. */
 export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20, cap: 21, rib: 22, news: 23 };
 export const PARTS = ['body', 'head', 'extra'];
-/** Triangles per level, solid and cut-out hair. */
-const LEVELS = [[1e9, 1e9], [3000, 260], [1500, 150], [750, 90], [380, 50], [180, 0]];
+/** Triangles per level, solid and cut-out hair, and how much normals and charts count (see settle). */
+const LEVELS = [[1e9, 1e9], [3000, 260, [0.15, 0.4]], [1600, 150, [0.1, 0.2]], [800, 90, [0.05, 0.1]], [400, 50, [0.05, 0.1]], [190, 0, [0.03, 0.05]]];
+
+/** How far above solid hair stray strands lie, in metres, per level: skins that are mostly holes. */
+const FUZZ = [[0.003, 0.0065], [0.003, 0.0065], [0.005]];
 
 const files = (dir, tag) => {
   const f = readdirSync(dir).find((n) => n.includes(tag) && !n.includes('glasses') && n.endsWith('.png'));
@@ -94,7 +100,7 @@ export async function bakeBody(dir, name) {
   const uv = Float32Array.from(V.uv);
   const count = V.part.length;
 
-  const region = classify({ pos, uv, V, tris, tex, count });
+  const region = classify({ name, pos, uv, V, tris, tex, count, veiled: AVATARS.find(([n]) => n === name)[3] === 'veiled' });
   const bvh = new Bvh(pos, tris[0]);
   // Slow to find, so kept beside the original.
   const kept = join(dir, 'openness.f32');
@@ -115,7 +121,22 @@ export async function bakeBody(dir, name) {
     for (let k = 0; k < 3; k++) nrm[i * 3 + k] = n[k] / l;
   }
 
-  const lods = LEVELS.map(([solid, hair]) => [simplify(tris[0], solid, pos, nrm, uv), simplify(tris[1], hair, pos, nrm, uv)]);
+  // Simpler meshes have corners of their own, added after the original ones.
+  const mesh = { pos: Array.from(pos), nrm: Array.from(nrm), uv: Array.from(uv), bone: V.bone.slice(), weight: V.weight.slice(), part: V.part.slice(), region: Array.from(region.of), ao: Array.from(ao) };
+  const lods = LEVELS.map(([solid, hair, weights]) => {
+    const cards = simplify(tris[1], hair, pos, nrm, uv);
+    if (!weights) return [Uint32Array.from(tris[0]), cards];
+    const s = settle({ pos, nrm, uv, part: V.part }, tris[0], solid, weights, 1.4);
+    const base = mesh.part.length;
+    for (const k of ['pos', 'nrm', 'uv']) for (const v of s[k]) mesh[k].push(v);
+    for (const v of s.from) {
+      for (const k of ['bone', 'weight']) mesh[k].push(...V[k].slice(v * 4, v * 4 + 4));
+      for (const [k, from] of [['part', V.part], ['region', region.of], ['ao', ao]]) mesh[k].push(from[v]);
+    }
+    return [Uint32Array.from(s.tris, (v) => v + base), cards];
+  });
+  mesh.shell = new Array(mesh.part.length).fill(0);
+  for (const [l, heights] of FUZZ.entries()) lods[l][1] = Uint32Array.from([...lods[l][1], ...heights.flatMap((h, k) => fuzz(mesh, lods[l][0], h, k + 1))]);
 
   // Bind pose of the shared skeleton.
   const p = new THREE.Vector3();
@@ -139,7 +160,34 @@ export async function bakeBody(dir, name) {
   });
   let top = 0;
   for (let i = 0; i < count; i++) top = Math.max(top, pos[i * 3 + 1]);
-  return { name, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex };
+  return { name, mesh: { ...mesh, count: mesh.part.length }, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, hair: region.hair, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex };
+}
+
+/** A copy of the hair among some triangles, `off` above it. */
+function fuzz(mesh, tris, off, shell) {
+  const { pos, nrm, region, part } = mesh;
+  const key = (v) => `${Math.round(pos[v * 3] * 5e3)},${Math.round(pos[v * 3 + 1] * 5e3)},${Math.round(pos[v * 3 + 2] * 5e3)}`;
+  const own = [];
+  for (let i = 0; i < tris.length; i += 3) if ([0, 1, 2].every((k) => region[tris[i + k]] === Region.scalp)) own.push(tris[i], tris[i + 1], tris[i + 2]);
+  // Along the seams of the picture all copies of a corner go the same way.
+  const up = new Map();
+  for (const v of new Set(own)) {
+    const n = up.get(key(v)) ?? [0, 0, 0];
+    up.set(key(v), n.map((c, k) => c + nrm[v * 3 + k]));
+  }
+  const made = new Map();
+  return own.map((v) => {
+    if (!made.has(v)) {
+      const n = up.get(key(v));
+      const l = Math.hypot(...n) || 1;
+      made.set(v, part.length);
+      for (const [k, w] of Object.entries({ uv: 2, bone: 4, weight: 4, part: 1, region: 1, ao: 1 })) mesh[k].push(...mesh[k].slice(v * w, v * w + w));
+      pos.push(...[0, 1, 2].map((k) => pos[v * 3 + k] + (n[k] / l) * off));
+      nrm.push(nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2]);
+      mesh.shell.push(shell);
+    }
+    return made.get(v);
+  });
 }
 
 /** Metres that the whole picture stands for on jacket, trousers and shoes. */
@@ -163,8 +211,7 @@ function simplify(tris, target, pos, nrm, uv) {
   if (from.length / 3 <= target) return from;
   const attr = new Float32Array((pos.length / 3) * 5);
   for (let i = 0; i < pos.length / 3; i++) attr.set([nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
-  const loose = target <= 300;
-  const [out] = MeshoptSimplifier.simplifyWithAttributes(from, pos, 3, attr, 5, loose ? [0.05, 0.05, 0.05, 0.02, 0.02] : [0.3, 0.3, 0.3, 0.6, 0.6], null, target * 3, 1, []);
+  const [out] = MeshoptSimplifier.simplifyWithAttributes(from, pos, 3, attr, 5, [0.05, 0.05, 0.05, 0.02, 0.02], null, target * 3, 1, []);
   const n = out.length / 3;
   return n <= target * 1.4 && n >= target * 0.5 ? out : MeshoptSimplifier.simplifySloppy(from, pos, 3, null, target * 3, 1)[0];
 }
@@ -178,7 +225,7 @@ const dist = (a, b) => {
 const SKINNY = 0.085;
 
 /** Which material every vertex belongs to, decided per texture island; and the main colour of each piece of clothing. */
-function classify({ pos, uv, V, tris, tex, count }) {
+function classify({ name, pos, uv, V, tris, tex, count, veiled }) {
   const pic = [pixels(tex.body.color, 512), pixels(tex.head.color, 512)];
   const main = Array.from({ length: count }, (_, i) => BONES[V.bone[i * 4]][0]);
   // Skin tone from the cheeks.
@@ -223,16 +270,16 @@ function classify({ pos, uv, V, tris, tex, count }) {
   for (const { tris: t, cut } of islands.values()) {
     const ids = [...new Set(t)];
     const part = V.part[ids[0]];
+    const mean = [0, 0, 0];
+    for (const i of ids) sample(pic[part === 1 ? 1 : 0], uv[i * 2], uv[i * 2 + 1]).slice(0, 3).forEach((c, k) => (mean[k] += c / ids.length));
     let r = Region.upper;
     if (part === 2) r = cut ? Region.hair : Region.hard;
     else if (part === 1) {
       const eye = ids.filter((i) => eyes.includes(V.bone[i * 4])).length / ids.length;
       const jaw = ids.filter((i) => V.bone[i * 4] === faceFrom).length / ids.length;
-      r = eye > 0.9 && ids.length < 400 ? Region.eye : jaw > 0.98 && ids.length < 400 ? Region.mouth : Region.skin;
+      r = eye > 0.9 && ids.length < 400 ? Region.eye : jaw > 0.98 && ids.length < 400 ? Region.mouth : veiled && dist(mean, skin) > SKINNY * 1.5 ? Region.upper : Region.skin;
     } else {
       let skinny = 0;
-      const mean = [0, 0, 0];
-      for (const i of ids) sample(pic[0], uv[i * 2], uv[i * 2 + 1]).slice(0, 3).forEach((c, k) => (mean[k] += c / ids.length));
       for (let i = 0; i < t.length; i += 3) {
         const u = (uv[t[i] * 2] + uv[t[i + 1] * 2] + uv[t[i + 2] * 2]) / 3;
         const v = (uv[t[i] * 2 + 1] + uv[t[i + 1] * 2 + 1] + uv[t[i + 2] * 2 + 1]) / 3;
@@ -246,13 +293,11 @@ function classify({ pos, uv, V, tris, tex, count }) {
     }
     for (const i of ids) of[i] = r;
   }
-  // The scalp shares its island with the face: painted hair is what is not skin and sits high or behind.
-  for (let i = 0; i < count; i++) {
-    if (of[i] !== Region.skin || V.part[i] !== 1) continue;
-    const h = (pos[i * 3 + 1] - low) / (high - low);
-    const c = sample(pic[1], uv[i * 2], uv[i * 2 + 1]);
-    if ((h > 0.55 || pos[i * 3 + 2] < 0.0) && h > 0.25 && dist(c, skin) > SKINNY * 1.25) of[i] = Region.scalp;
-  }
+  // The scalp shares its island with the face.
+  const heads = [...islands.values()].map(({ tris: t }) => [...new Set(t)]).filter((l) => V.part[l[0]] === 1 && of[l[0]] === Region.skin).sort((a, b) => b.length - a.length);
+  const hair = hairOn(veiled ? '' : name, { pos, uv, count }, [...of.keys()].filter((i) => of[i] === Region.eye), heads, pic[1]);
+  if (!veiled) for (const l of heads) for (const i of l) if (hair.share(sample(pic[1], uv[i * 2], uv[i * 2 + 1]), hair.above[i]) > 0.5) of[i] = Region.scalp;
+  for (const [list, r] of veiled ? [] : [[hair.hats, Region.upper], [hair.mouths, Region.mouth]]) for (const l of list) for (const i of l) of[i] = r;
 
   /** Commonest colour of a region, weighted by how much cloth shows it. */
   const tone = (r) => {
@@ -280,5 +325,5 @@ function classify({ pos, uv, V, tris, tex, count }) {
     }
     return acc.slice(0, 3).map((v) => +(v / acc[3]).toFixed(4));
   };
-  return { of, tones: [tone(Region.upper), tone(Region.lower), tone(Region.shoe)], skin: skin.map((v) => +v.toFixed(4)) };
+  return { of, hair, tones: [tone(Region.upper), tone(Region.lower), tone(Region.shoe)], skin: skin.map((v) => +v.toFixed(4)) };
 }

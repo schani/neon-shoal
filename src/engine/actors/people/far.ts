@@ -72,7 +72,7 @@ struct Photo { @location(0) parts: vec4f, @location(1) form: vec4f }
 @fragment fn expose(p: Point) -> Photo {
   let layer = i32(p.flags & 255u); let region = (p.flags >> 8u) & 255u; let shade = f32((p.flags >> 16u) & 255u) / 255.0;
   let skin = textureSample(skins, smp, p.uv, layer); let extra = textureSample(extras, smp, p.uv, layer);
-  if (max(abs(p.inside.x), abs(p.inside.y)) > 0.98 || (region == ${Region.hair}u && extra.a < 0.4)) { discard; }
+  if (max(abs(p.inside.x), abs(p.inside.y)) > 0.98 || ((p.flags >> 26u) & 3u) != 0u || (region == ${Region.hair}u && extra.a < 0.4)) { discard; }
   let c = select(skin.rgb, extra.rgb, region == ${Region.hair}u || region == ${Region.hard}u);
   let lit = dot(c, vec3f(0.2126, 0.7152, 0.0722)) * (0.4 + 0.6 * shade);
   var parts = vec4f(0); var gear = 0.0;
@@ -203,7 +203,8 @@ export class FarCrowd {
         pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ buffer: commons }, { buffer: sitter }, { buffer: poser.buffer }, skins, extras, sampler].map((resource, binding) => ({ binding, resource })) }));
         mesh.streams.forEach((s, k) => pass.setVertexBuffer(k, s));
         pass.setIndexBuffer(mesh.index, 'uint32');
-        for (const [first, count] of [lods[SITTER]!.solid, ...(guise === Guise.coat ? [] : [lods[SITTER]!.hair]), ...on]) if (count) pass.drawIndexed(count, COLUMNS * TILTS.length, first);
+        const { solid, coated, hair } = lods[SITTER]!;
+        for (const [first, count] of [...(guise === Guise.coat ? [[solid[0], coated] as const] : [solid, hair]), ...on]) if (count) pass.drawIndexed(count, COLUMNS * TILTS.length, first);
         pass.end();
       });
     });

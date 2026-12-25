@@ -6,7 +6,7 @@ import type { N } from '../nodes';
 import { castsMoving, castsStill, DepthPass } from './depthPass';
 import { noiseAt } from './noise';
 import { contactShadow } from './screenLight';
-import { bool, cos, float, Fn, If, int, ivec2, Loop, max, normalWorld, positionWorld, screenCoordinate, sin, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
+import { bool, cos, float, Fn, If, int, ivec2, Loop, max, normalWorld, positionWorld, property, screenCoordinate, sin, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
 
 const DEPTH = 700;
 /** Half the width of the maps of whatever moves, drawn every frame: people one could touch, and the street around them. */
@@ -15,6 +15,8 @@ const MOVERS = [7, 26] as const;
 const FAINT = 0.06;
 /** The sun shines through this much of an ear or a sleeve. */
 const THIN = 0.012;
+/** How much of the sun reaches this point past whatever stands in its way; the clouds are not counted. */
+export const sunShade: N = property('float', 'sunShade');
 /** Materials whose far side the light may reach. */
 const rounded = (builder: N): boolean => builder.material?.userData.rounded === true;
 
@@ -287,7 +289,7 @@ export class CityShadows {
           });
         });
         If(lit.greaterThan(0.01).and(near.info.z.greaterThan(0.5)), () => {
-          // Locks of hair are too thin to shade each other with an edge.
+          // Some things must not shade themselves.
           const lift: N | undefined = builder.material?.userData.lift;
           const above: N = lift ? world.add(G.sunDir.mul(lift)).toVar() : world;
           const inside = (c: Cascade): N => c.coord(above).xy.sub(0.5).abs().lessThan(rim).all();
@@ -299,6 +301,7 @@ export class CityShadows {
         });
         lit.mulAssign(contactShadow());
       });
+      sunShade.assign(lit);
       return lit;
     })();
   }
