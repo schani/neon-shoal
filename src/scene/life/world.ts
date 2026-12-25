@@ -54,7 +54,7 @@ export class World {
   lamps: StreetAnchor[] = [];
   perches: StreetAnchor[] = [];
   places: readonly PlaceAnchor[] = [];
-  private ponds: readonly PlaceAnchor[] = [];
+  ponds: readonly PlaceAnchor[] = [];
   rooms = 0;
   /** Where the last edits were; empty when a whole town was loaded. */
   touched: { x: number; y: number; z: number }[] = [];
@@ -142,6 +142,11 @@ export class World {
     if (level < 0 || level >= levels) return -1;
     const node = cell * levels + level;
     return this.nav.region[node]! >= 0 ? node : -1;
+  }
+
+  /** Height of the paving of a street above its deck. */
+  rise(node: NodeId, x: number, z: number): number {
+    return this.ground.rise(nodeCell(node), x, z);
   }
 
   /** The nearest dry point for someone who stands in a pond, null for everyone else. */
