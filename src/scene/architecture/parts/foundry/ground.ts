@@ -2,7 +2,7 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
 import { bend, centreFrame, edgeOut, gate, type Paving, standardQuay, streetDeck } from '../common';
-import { dark, grating, lit, lookAt, pipe, SODIUM, steel } from './look';
+import { dark, grating, lit, type Look, lookAt, pipe, SODIUM, steel } from './look';
 import { isTank } from './plant';
 import { brace } from './steelwork';
 
@@ -76,4 +76,32 @@ export function under(w: MeshWriter, c: UnderCtx): void {
   lit(w, SODIUM, 0.72).cylinder(0, -0.73, 0, -0.71, 0.24, 0.24, 12, 'both');
   w.light('spot', 0, -0.76, 0, { color: SODIUM, power: c.gap < 12 ? 900 : 300, angle: 1.1, w: 0.3, shadow: 1 });
   w.anchor('lamp', 0, -0.75, 0, 1, SODIUM);
+  if (c.gap > 5.5 && hx > 1.2 && hz > 1 && !isTank(c.town, c.cell, c.level) && c.crnd(105) < 0.8) crane(w, c, k, hx, hz);
+}
+
+/** Travelling crane slung under the floor: two runways, a bridge that rolls along them, a hoist, its hook well above whoever walks below. */
+function crane(w: MeshWriter, c: UnderCtx, k: Look, hx: number, hz: number): void {
+  const [gauge, end] = [hz * 0.78, hx - 0.3];
+  steel(w, k);
+  for (const s of [-1, 1]) {
+    const z = gauge * s;
+    w.box(-end, -0.72, z - 0.08, end, -0.695, z + 0.08, '').box(-end, -0.98, z - 0.08, end, -0.955, z + 0.08, '').box(-end, -0.955, z - 0.012, end, -0.72, z + 0.012, 'tb');
+    for (const x of [-end * 0.85, 0, end * 0.85]) w.box(x - 0.05, -0.7, z - 0.05, x + 0.05, 0, z + 0.05, 'tb');
+  }
+  const x = (c.crnd(107) - 0.5) * end * 1.3;
+  const z = (c.crnd(108) - 0.5) * gauge * 1.2;
+  w.surface(Mat.chippedPaint, 0x8f7430, { wear: 0.9 });
+  w.box(x - 0.17, -1.36, -gauge - 0.3, x + 0.17, -1.02, gauge + 0.3, '');
+  for (const s of [-1, 1]) w.box(x - 0.55, -1.2, gauge * s - 0.1, x + 0.55, -1, gauge * s + 0.1, '');
+  dark(w).box(x - 0.36, -1.5, z - 0.3, x + 0.36, -1.37, z + 0.3, '');
+  steel(w, k).box(x - 0.3, -1.86, z - 0.22, x + 0.3, -1.5, z + 0.22, 't');
+  const hook = -Math.min(c.gap - 3.4, 2.7 + 2.2 * c.crnd(109));
+  w.stream('detail');
+  dark(w);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) w.box(x + sx * 0.09 - 0.008, hook, z + sz * 0.06 - 0.008, x + sx * 0.09 + 0.008, -1.84, z + sz * 0.06 + 0.008, 'tb');
+  w.tube([[x, hook - 0.36, z], [x, hook - 0.5, z], [x + 0.11, hook - 0.63, z], [x + 0.2, hook - 0.5, z]], 0.03, 6);
+  // Pendant with its push-buttons.
+  w.box(x + 0.32, -c.gap + 1.3, z + 0.3, x + 0.332, -1.45, z + 0.312, 'tb').box(x + 0.28, -c.gap + 1.05, z + 0.27, x + 0.37, -c.gap + 1.3, z + 0.34, '');
+  w.surface(Mat.chippedPaint, 0x8f7430, { wear: 0.95 }).box(x - 0.15, hook - 0.36, z - 0.09, x + 0.15, hook, z + 0.09, '');
+  w.stream('core');
 }

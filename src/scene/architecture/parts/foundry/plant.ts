@@ -78,7 +78,8 @@ function machines(w: MeshWriter, f: Bay, x0: number, x1: number): void {
   if (q < 0.34) {
     const n = Math.max(1, Math.min(3, Math.floor(wide / 1.25)));
     for (let i = 0; i < n; i++) vessel(w, k, x0 + (wide * (i + 0.5)) / n, -DEEP / 2 - 0.12, 0.42 - 0.08 * own(67 + i), 0.55, top - 0.75 - 0.3 * own(70 + i), own(73 + i), top);
-  } else if (q < 0.62) {
+  } else if (q < 0.5 && wide > 2) conveyor(w, k, x0, x1, own(74));
+  else if (q < 0.62) {
     const half = Math.min(1.7, wide / 2 - 0.1);
     drum(w, k, m, 1.02, -DEEP / 2 - 0.08, 0.48, half, own(74));
     pipe(w, own(75)).tube([[m - half * 0.4, 1.4, -0.75], [m - half * 0.4, 2.1, -0.75], [m - half * 0.4, 2.2, -0.85], [m - half * 0.4, 2.2, -DEEP]], 0.06, 7);
@@ -99,6 +100,40 @@ function machines(w: MeshWriter, f: Bay, x0: number, x1: number): void {
     w.stream('core');
   }
   if (c.level % 2 === 0 && own(68) < 0.6) w.stream('detail').prop('barrel_steel', x1 - 0.2, 0.02, -0.5, { seed: own(69), wear: 0.8 }).stream('core');
+}
+
+/** Loaded belt on idlers, waist-high along the bay; its head drum tips into a chute through the floor. */
+function conveyor(w: MeshWriter, k: Look, x0: number, x1: number, seed: number): void {
+  const [z, half, y] = [-DEEP / 2 - 0.02, 0.34, 0.86];
+  const n = Math.max(2, Math.round((x1 - x0) / 1.1));
+  const X = (i: number) => x0 + 0.1 + ((x1 - x0 - 0.8) * i) / n;
+  steel(w, k);
+  for (const s of [-1, 1]) {
+    w.box(x0, y - 0.16, z + s * (half + 0.06) - 0.03, x1 - 0.35, y, z + s * (half + 0.06) + 0.03, '');
+    for (let i = 0; i <= n; i++) w.box(X(i) - 0.035, 0.02, z + s * (half + 0.06) - 0.035, X(i) + 0.035, y - 0.16, z + s * (half + 0.06) + 0.035, 'tb');
+  }
+  // Troughed belt, its return strand, the load.
+  w.surface(Mat.rubber, 0x161616, { wear: 0.9 });
+  for (const s of [-1, 1]) {
+    const [a, b] = s < 0 ? [z - half, z - half * 0.4] : [z + half * 0.4, z + half];
+    const [ya, yb] = s < 0 ? [y + 0.13, y + 0.02] : [y + 0.02, y + 0.13];
+    w.quad([x0, yb, b], [x1 - 0.4, yb, b], [x1 - 0.4, ya, a], [x0, ya, a]).quad([x0, ya, a], [x1 - 0.4, ya, a], [x1 - 0.4, yb, b], [x0, yb, b]);
+  }
+  w.box(x0, y - 0.3, z - half, x1 - 0.3, y - 0.28, z + half, '');
+  w.surface(Mat.asphalt, 0x3a332c, { wear: 1, seed });
+  for (const s of [-1, 1]) {
+    const m = [x1 - 0.42, y + 0.21, z] as const;
+    const e = [x0 + 0.02, y + 0.17, z] as const;
+    const out = z + s * half * 0.72;
+    if (s > 0) w.quad([e[0], y + 0.07, out], [m[0], y + 0.07, out], m, e);
+    else w.quad([m[0], y + 0.07, out], [e[0], y + 0.07, out], e, m);
+  }
+  dark(w).push().translate(x1 - 0.42, y - 0.13, z - half - 0.05).rotate('x', Math.PI / 2).cylinder(0, 0, 0, half * 2 + 0.1, 0.17, 0.17, 12, 'both').pop();
+  zinc(w, 0.95).box(x1 - 0.3, 0.02, z - half, x1 + 0.12, y + 0.42, z + half, 'b');
+  w.stream('detail');
+  dark(w);
+  for (let i = 0; i <= n; i++) w.box(X(i) - 0.03, y - 0.06, z - half, X(i) + 0.03, y, z + half, 'lr');
+  w.stream('core');
 }
 
 /** Upright pressure vessel on a skirt, with a line from its head. */
