@@ -4,7 +4,7 @@ import type { Body } from '../lights/lights';
 import type { N } from '../nodes';
 import { input } from './screenPass';
 import { clipToUv, V } from './view';
-import { atan, context, cross, diffuseColor, float, floor, Fn, int, ivec2, mix, pow, positionWorld, property, smoothstep, vec2, vec3, vec4 } from './tsl';
+import { atan, context, cross, diffuseColor, float, floor, Fn, If, int, ivec2, mix, pow, positionWorld, property, smoothstep, vec2, vec3, vec4 } from './tsl';
 
 const blank = (r: number, g: number, b: number, a: number): Texture => {
   const t = new DataTexture(new Float32Array([r, g, b, a]), 1, 1, RGBAFormat, FloatType);
@@ -27,7 +27,13 @@ export const screenLightContext = (): N => context({ screenLight: true });
 
 const active = (builder: N): boolean => builder.context.screenLight === true && builder.material?.transparent !== true;
 
-/** Depth-aware bilinear fetch at the previous position of the shaded point. `miss` is returned where history has no matching surface. */
+/** Where to look, in texels, for the surface a passer-by just uncovered: mostly sideways, where the ground is as far away. */
+const NEARBY = [[3, 0], [-3, 0], [7, 2], [-7, -2], [14, -3], [-14, 3], [26, 2], [-26, -2]] as const;
+
+/**
+ * Depth-aware bilinear fetch at the previous position of the shaded point; where someone stood there, from the same
+ * surface nearby. `miss` is returned where history has no matching surface.
+ */
 const fetch = (tex: N, miss: N): N => {
   const clip: N = V.prevViewProj.mul(vec4(positionWorld, 1)).toVar();
   const size: N = vec2(screenInputs.occlusion.size(int(0))).toVar();
@@ -46,6 +52,14 @@ const fetch = (tex: N, miss: N): N => {
     sum.addAssign(tex.load(at).mul(w));
     total.addAssign(w);
   }
+  If(total.lessThan(0.05).and(inside.greaterThan(0.5)), () => {
+    for (const [x, y] of NEARBY) {
+      const at: N = ivec2(p.add(vec2(x + 0.5, y + 0.5)).clamp(vec2(0), size.sub(1))).toVar();
+      const w: N = smoothstep(tolerance.mul(2), tolerance, screenInputs.occlusion.load(at).b.sub(clip.w).abs()).div(Math.hypot(x, y)).toVar();
+      sum.addAssign(tex.load(at).mul(w));
+      total.addAssign(w);
+    }
+  });
   const known: N = smoothstep(0, 0.05, total).mul(inside);
   return mix(miss, sum.div(total.max(1e-4)), known);
 };
