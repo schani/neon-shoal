@@ -57,14 +57,14 @@ export function lookFor(c: RoomCtx): Look {
     // Towers go up in ribs; bands of windows are for low blocks.
     scheme: scheme === 'ribbon' && c.above + c.under > 4 ? 'fins' : scheme,
     body,
-    wall: shade(mixColor(c.swatch.wall, DUST, 0.38 + 0.24 * rnd(5)), 0.06 - 0.12 * rnd(6)),
+    wall: shade(mixColor(c.swatch.wall, DUST, 0.48 + 0.2 * rnd(5)), 0.06 - 0.12 * rnd(6)),
     trim: mixColor(0xcfc5b3, c.swatch.wall, 0.1),
     stone,
     stoneColor,
     steel: pick(STEELS, 3),
     wear: 0.55 + 0.35 * rnd(7),
-    light: lamp < 0.32 ? 'cove' : lamp < 0.55 ? 'tube' : 'none',
-    lamp: rnd(8) < 0.62 ? WARM : PINK,
+    light: lamp < 0.42 ? 'cove' : lamp < 0.72 ? 'tube' : 'none',
+    lamp: rnd(8) < 0.5 ? WARM : PINK,
     name: pick(NAMES, 9),
     rnd,
   };

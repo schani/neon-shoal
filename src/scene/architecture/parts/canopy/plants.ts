@@ -7,7 +7,7 @@ import { hash } from '../../../../model';
  * to 'detail'; the writer is left on 'detail'.
  */
 
-export const GREENS = [0x5f8546, 0x6b8846, 0x50794a, 0x768649, 0x47704b, 0x63854c] as const;
+export const GREENS = [0x69944f, 0x74944f, 0x5a8954, 0x728c4f, 0x518157, 0x6d9255] as const;
 export const BLOOMS = [0xa85c78, 0xb98f5c, 0xb5abae, 0x8a7299, 0xa35a4e, 0x9c9dab] as const;
 const BARK = 0x6a5c50;
 

@@ -21,6 +21,8 @@ const DEEP = 0.2;
 const SILL = 0.95;
 const HEAD = 2.4;
 export const BROW = 2.52;
+/** Felt on ledges, like that of the roofs beside them. */
+export const FLASHING = 0x56534e;
 const REACH = 0.46;
 
 /** Free stretch of the wall: where the straight run starts and ends, and where the curve begins if there is one. */
@@ -167,7 +169,7 @@ export function weather(w: MeshWriter, c: WallCtx, k: Look, units: readonly Unit
     if (x + wide > b || !clear(x, x + wide, y1 - tall, y1)) continue;
     if (t < 0.5) w.decal('leak', x, y1 - tall, x + wide, y1, 0, { seed: s, opacity: 0.5 + 0.5 * k.wear });
     else if (t < 0.62) w.decal('crack', x, y1 - tall, x + wide, y1, 0, { seed: s });
-    else if (t < 0.72) w.decal('patch', x, y1 - tall * 0.7, x + wide * 1.3, y1 - 0.2, 0, { seed: s, tint: shade(k.wall, t < 0.67 ? 0.02 : 0.16), opacity: 0.8 });
+    else if (t < 0.72) w.decal('patch', x, y1 - tall * 0.7, x + wide * 1.3, y1 - 0.2, 0, { seed: s, tint: 0xffffff });
   }
 }
 
@@ -244,7 +246,7 @@ export function storey(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   const e = c.wall.edge;
   const m = width / 2;
   const low = c.rise > 0.1 ? c.rise + 0.25 : 0;
-  const well = stairs(c, k);
+  const well = !c.door && stairs(c, k);
   const { a, b } = free(c, p);
   const loggia = !well && !c.door && c.opposite > 6 && !c.wall.walkOut && width > 4.2 && c.frnd(e, 15) < (k.scheme === 'calm' ? 0.25 : 0.42);
   let units = windows(c, k, p, low);
@@ -258,7 +260,7 @@ export function storey(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   };
   if (well) {
     clear(m - WELL - 0.5, m + WELL + 0.5);
-    units.push({ kind: 'blocks', u0: m - WELL, u1: m + WELL, y0: c.door ? 2.45 : 0.24, y1: h, seed: 0.97 });
+    units.push({ kind: 'blocks', u0: m - WELL, u1: m + WELL, y0: 0.24, y1: h, seed: 0.97 });
   }
   if (c.door) {
     clear(m - 0.75, m + 0.75);
@@ -291,8 +293,8 @@ export function storey(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   }
   if (well) {
     trim(w.stream('core'), k);
-    for (const s of [-1, 1]) w.box(m + s * (WELL + 0.14) - 0.07, c.door ? 2.3 : 0, 0, m + s * (WELL + 0.14) + 0.07, h, 0.42, 'ktb');
-    if (!c.door) w.box(m - WELL, 0, -0.08, m + WELL, 0.24, 0.05, 'klr');
+    for (const s of [-1, 1]) w.box(m + s * (WELL + 0.14) - 0.07, 0, 0, m + s * (WELL + 0.14) + 0.07, h, 0.42, 'ktb');
+    w.box(m - WELL, 0, -0.08, m + WELL, 0.24, 0.05, 'klr');
   }
   if (loggia) balcony(w, c, k, m);
   weather(w, c, k, units, a, b, long ? BROW + 0.14 : 0, h);
@@ -300,8 +302,11 @@ export function storey(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   services(w, c, k, units, a, b);
 }
 
-/** The storey that wears the building's one line of light: high enough to be seen, the same for all its walls. */
-const lightLevel = (c: RoomCtx, k: Look): number => (k.light === 'none' ? -1 : c.level + c.above > 3 && k.rnd(22) < 0.4 ? 3 : c.level + c.above);
+/** The storey that wears the building's one line of light: just over the street, or its top; the same for all its walls. */
+const lightLevel = (c: RoomCtx, k: Look): number => {
+  const top = c.level + c.above;
+  return k.light === 'none' ? -1 : k.rnd(22) < 0.65 ? Math.min(top, k.rnd(22) < 0.4 ? 2 : 3) : top;
+};
 
 /** A tube under the eyebrow, or one along the wall top on its holders. Some lengths have burnt out. */
 function glow(w: MeshWriter, k: Look, p: Path, a: number, b: number, eaves: boolean): void {
@@ -397,8 +402,9 @@ export function cornerLids(w: MeshWriter, c: WallCtx, k: Look): void {
   const { town, cell, level } = c;
   const j = c.leftCorner;
   const rounded = (l: number) => isVapor(c, cell, l) && !town.has(town.neighbor(cell, j), l) && !town.has(town.neighbor(cell, (j + 3) % 4), l);
-  trim(w.stream('core'), k);
+  w.stream('core').surface(Mat.bitumen, FLASHING);
   if (town.has(cell, level - 1) && (level === 1 || !rounded(level - 1))) cornerLid(w, c, j, ROUND, levelBase(level), true);
+  trim(w, k);
   if (town.has(cell, level + 1) && !rounded(level + 1)) cornerLid(w, c, j, ROUND, levelTop(level), false);
 }
 

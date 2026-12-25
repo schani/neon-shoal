@@ -303,13 +303,22 @@ export class Architecture {
       const i = w.vertex(p[0]!, y, p[1]!, 0, up ? 1 : -1, 0, p[0]!, p[1]!);
       w.vertex(p[2]!, y, p[3]!, 0, up ? 1 : -1, 0, p[2]!, p[3]!);
       w.vertex(p[4]!, y, p[5]!, 0, up ? 1 : -1, 0, p[4]!, p[5]!);
-      if (up) w.tri(i, i + 2, i + 1);
-      else w.tri(i, i + 1, i + 2);
+      w.tri(i, i + 2, i + 1);
     };
     for (let k = 0; k < 4; k++) {
       const j = (k + 1) % 4;
       const [ax, az, bx, bz] = [lower[k * 2]!, lower[k * 2 + 1]!, lower[j * 2]!, lower[j * 2 + 1]!];
       const [cx, cz, dx, dz] = [upper[j * 2]!, upper[j * 2 + 1]!, upper[k * 2]!, upper[k * 2 + 1]!];
+      const side = (x: number, z: number) => (bx - ax) * (z - az) - (bz - az) * (x - ax);
+      const [c, d] = [side(cx, cz), side(dx, dz)];
+      if (c * d < 0) {
+        // The outlines cross: one storey stands out at one end, the other at the other.
+        const t = d / (d - c);
+        const [x, z] = [dx + (cx - dx) * t, dz + (cz - dz) * t];
+        tri(ax, az, x, z, dx, dz);
+        tri(x, z, bx, bz, cx, cz);
+        continue;
+      }
       tri(ax, az, bx, bz, cx, cz);
       tri(ax, az, cx, cz, dx, dz);
     }
