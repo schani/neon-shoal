@@ -15,6 +15,8 @@ const BLOCK = 24;
 /** Of a town shown whole, from -1 below to 1 above: the quay in front, over the palette and its line of text, and the highest roof. */
 const FOOT = -0.58;
 const HEAD = 0.8;
+/** Metres that tanks, signs and huts add to a roof. */
+const CLUTTER = 4;
 /** Headings tried, in this order: the present one, then further and further to either side. */
 const TURNS = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.3, -2.3, 3.1];
 const PITCHES = [0.24, 0.36, 0.5, 0.65, 0.8, 0.95];
@@ -54,7 +56,7 @@ export function framing(town: Town, aspect: number, yaw: number): Shot {
   const wide = Math.min(reach, BLOCK) * 2.7 * Math.max(1, 1.5 / aspect) + beyond * 0.2;
   const low = (distance: number): number => Math.min(height * 0.08, footing(distance, front, FOOT));
   let whole = wide;
-  while (whole < 200 && shown(whole, height - low(whole)) > HEAD) whole *= 1.03;
+  while (whole < 200 && shown(whole, height + CLUTTER - low(whole)) > HEAD) whole *= 1.03;
   const distance = wide + (whole - wide) * (1 - city);
   return { x, y: low(distance) * (1 - city) + (10 + mean * 0.7) * city, z, distance, pitch: restPitch(distance) };
 }
