@@ -1,5 +1,5 @@
 import { AdditiveBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry } from 'three/webgpu';
-import { attribute, cameraProjectionMatrix, cameraViewMatrix, float, Fn, mix, positionLocal, sin, smoothstep, uv, varying, vec4 } from 'three/tsl';
+import { attribute, cameraProjectionMatrix, cameraViewMatrix, float, Fn, mix, positionLocal, sin, smoothstep, uv, varying, vec3, vec4 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
@@ -72,7 +72,9 @@ export class GlowPoints {
     const eye: N = (cameraViewMatrix as N).mul(vec4(place.xyz, 1));
     const least: N = eye.z.negate().mul(0.0035);
     const size: N = place.w.max(least);
-    m.vertexNode = F(() => (cameraProjectionMatrix as N).mul(eye.add(vec4((positionLocal as N).xy.mul(size), size.mul(0.35), 0))))();
+    // Drawn a little nearer than its lamp, along the line of sight.
+    const near: N = size.mul(0.35).div(eye.z.negate().max(0.01)).min(0.8).oneMinus();
+    m.vertexNode = F(() => (cameraProjectionMatrix as N).mul(vec4(eye.xyz.add(vec3((positionLocal as N).xy.mul(size), 0)).mul(near), 1)))();
     const power: N = varying(
       F(() => {
         const t: N = G.time;

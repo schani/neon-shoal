@@ -14,6 +14,7 @@ export * from './shapes';
 export * from './signage';
 export * from './street';
 export * from './under';
+export * from './variety';
 export * from './lamps';
 export * from './paving';
 export * from './furniture';

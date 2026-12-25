@@ -1,4 +1,4 @@
-import { Mat, type MeshWriter, SIGN_SLOTS, type SignShape, type SignSlot, type SignWish, signSlot } from '../../../../engine';
+import { Mat, type MeshWriter, type ScreenProgramme, screenLight, screenSeed, SIGN_SLOTS, type SignShape, type SignSlot, type SignWish, signSlot } from '../../../../engine';
 import { bulb, face, nits, tubeLight } from './lamps';
 import { cable } from './shapes';
 
@@ -192,13 +192,13 @@ export function strip(w: MeshWriter, x0: number, y0: number, x1: number, y1: num
   else tubeLight(w, [m, y0, z + 0.05], [m, y1, z + 0.05], color, glow, x1 - x0);
 }
 
-/** LED wall in its steel frame. */
-export function screen(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, z: number, seed: number, color: number, glow = 0.4): void {
+/** LED wall in its steel frame, back on the plane at z. */
+export function screen(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, z: number, programme: ScreenProgramme, seed = 0.5, glow = 0.4): void {
   const deep = 0.22;
   w.stream('core').surface(Mat.darkMetal, 0x121416).box(x0 - 0.05, y0 - 0.05, z, x1 + 0.05, y1 + 0.05, z + deep, 'k');
-  w.surface(Mat.screen, color, { glow, seed }).rect(x0, y0, x1, y1, z + deep + 0.004, [0, 0, 1, 1]);
+  w.surface(Mat.screen, 0xffffff, { glow, seed: screenSeed(programme, seed) }).rect(x0, y0, x1, y1, z + deep + 0.004, [0, 0, 1, 1]);
   w.stream('detail').surface(Mat.darkMetal, 0x1c1f22).box(x0 - 0.05, y1 + 0.05, z, x1 + 0.05, y1 + 0.07, z + deep + 0.16, '');
-  face(w, x0, y0, x1, y1, z + deep + 0.02, color, glow, 0.25, { shadow: 0.4 });
+  face(w, x0, y0, x1, y1, z + deep + 0.02, screenLight(programme), glow, 0.25, { shadow: 0.4 });
 }
 
 /** Half-widths of a paper lantern against its height. */

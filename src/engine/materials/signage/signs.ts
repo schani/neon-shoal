@@ -31,7 +31,7 @@ export const SIGN_SLOTS = Object.fromEntries(
       const { layer, x, y } = RECTS[i]!;
       const [color, luminance] = SIGN_LIGHT[s.id] ?? [0xffffff, 0];
       const [r, g, b] = linear(color);
-      const nits = luminance / (0.2126 * r + 0.7152 * g + 0.0722 * b);
+      const nits = luminance && luminance / (0.2126 * r + 0.7152 * g + 0.0722 * b);
       const u = (v: number) => layer * 2 + v / SIGN_SIZE;
       const v = (y: number) => 1 - y / SIGN_SIZE;
       return [{ id: s.id, kind: s.kind, tags: s.tags, uv: [u(x + MARGIN), v(y + s.h - MARGIN), u(x + s.w - MARGIN), v(y + MARGIN)], aspect: s.w / s.h, color, nits }];
@@ -53,7 +53,7 @@ const chroma = (c: number): [number, number, number] => {
 };
 const picks = new Map<string, readonly SignSlot[]>();
 
-/** Deterministic sign for a 0..1 seed. A colour narrows the choice to the closest third; tags and kinds restrict it while any sign has them. */
+/** Deterministic sign for a 0..1 seed. A colour narrows the choice to the closer half; tags and kinds restrict it while any sign has them. */
 export const signSlot = (shape: SignShape, seed: number, { color, tags, kinds }: SignWish = {}): SignSlot => {
   const key = `${shape} ${color} ${tags} ${kinds}`;
   let found = picks.get(key);
@@ -66,7 +66,7 @@ export const signSlot = (shape: SignShape, seed: number, { color, tags, kinds }:
     if (color !== undefined && list.length > 6) {
       const want = chroma(color);
       const off = (s: SignSlot) => chroma(s.color).reduce((d, v, i) => d + (v - want[i]!) ** 2, 0) + (s.nits ? 0 : 0.4);
-      list = [...list].sort((a, b) => off(a) - off(b)).slice(0, Math.max(6, Math.ceil(list.length / 3)));
+      list = [...list].sort((a, b) => off(a) - off(b)).slice(0, Math.max(6, Math.ceil(list.length / 2)));
     }
     found = list;
     picks.set(key, found);

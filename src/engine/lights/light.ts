@@ -1,3 +1,5 @@
+import type { Emitter } from '../geometry/meshWriter';
+
 /**
  * Scene-linear value of one nit: 1.0 on screen before exposure is 100 cd/m². Everything that shines agrees on it.
  * Neon tube 3000 nits (30), sign face 500 (5), shop window 300 (3), lit home window 80 (0.8), asphalt under a street lamp 1–3
@@ -43,6 +45,21 @@ export interface Light {
   /** 0 never casts shadows → 1 first in line for a shadow map. */
   shadow: number;
   part: number;
+}
+
+const named = new Set<string>();
+
+/** The lamps made of real numbers only. A single NaN would spread through the light volume and blacken every reflection. */
+export function sound<T extends Light | Emitter>(lamps: readonly T[], group: string): readonly T[] {
+  const good = lamps.filter((l) => {
+    const sum = l.x + l.y + l.z + l.r + l.g + l.b;
+    return Number.isFinite('kind' in l ? [...l.dir, ...l.along, l.range, l.angle, l.w, l.h].reduce((a, b) => a + b, sum) : sum);
+  });
+  if (good.length < lamps.length && !named.has(group)) {
+    named.add(group);
+    console.error(`${lamps.length - good.length} of ${lamps.length} lights of "${group}" are not finite:`, lamps.find((l) => !good.includes(l)));
+  }
+  return good;
 }
 
 /** Highest intensity a lamp has in any direction, candela. */
