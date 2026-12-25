@@ -5,6 +5,8 @@ import { stretchAt } from './character';
 import { stack } from './clutter';
 import { shade } from './colors';
 import { edgeIn } from './frames';
+import { queue } from './gather';
+import { bulb, MERCURY } from './lamps';
 import { quayUse, stepsAt } from './quay';
 import { block } from './shapes';
 
@@ -136,6 +138,7 @@ export function quayside(w: MeshWriter, c: DeckCtx, k: number): void {
     const gap = l - stepsAt(l);
     railing(w, c, k, 0.1, gap, y);
     railing(w, c, k, gap + 1.1, l - 0.1, y);
+    if (c.frnd(k, 135) < 0.7) landing(w, gap - 0.35, (i) => c.frnd(k, 136 + i));
   } else if (use === 'mooring' || use === 'tyres' || use === 'piles') {
     berth(w, c, k, l, y);
   } else if (use === 'ladder') {
@@ -143,6 +146,21 @@ export function quayside(w: MeshWriter, c: DeckCtx, k: number): void {
     railing(w, c, k, 0.1, x - 0.4, y);
     railing(w, c, k, x + 0.4, l - 0.1, y);
   } else railing(w, c, k, 0.1, l - 0.1, y);
+}
+
+/** Where the ferry calls: a post with its name, times behind glass, a lamp, and people waiting for the next one. */
+function landing(w: MeshWriter, x: number, r: (i: number) => number): void {
+  const tint = pick([0x2f4f86, 0x8a3a2a, 0x2f5a45], r(0));
+  w.stream('detail').surface(Mat.metal, 0x5b6062, { wear: 0.8 }).cylinder(x, 0, 0.5, 3.1, 0.045, 0.04, 9, 'top').box(x - 0.04, 2.98, 0.5, x + 0.04, 3.04, 0.95, '');
+  w.surface(Mat.metal, tint, { wear: 0.6 }).cylinder(x, 2.36, 0.5, 2.4, 0.26, 0.26, 16, 'both').box(x - 0.36, 2.5, 0.475, x + 0.36, 2.76, 0.525, '');
+  w.surface(Mat.metal, 0xd8d6cc, { wear: 0.6 });
+  for (const e of [-1, 1]) w.box(x - 0.28, 2.58, 0.5 + e * 0.026 - 0.001, x + 0.1 + r(1) * 0.18, 2.68, 0.5 + e * 0.026 + 0.001, 'lrtb');
+  w.surface(Mat.metal, 0x3a3f42, { wear: 0.7 }).box(x - 0.26, 1.05, 0.545, x + 0.26, 1.75, 0.6, '');
+  w.decal('flyers', x - 0.22, 1.1, x + 0.22, 1.7, 0.602, { seed: r(2) });
+  w.stream('core').surface(Mat.neon, MERCURY, { glow: 0.6 }).cylinder(x, 2.9, 0.88, 2.98, 0.06, 0.03, 8, 'both');
+  bulb(w, x, 2.86, 0.88, MERCURY, 70, { range: 9 });
+  w.anchor('block', x, 0, 0.5, 0.12).anchor('lamp', x, 2.92, 0.88, 0.8, MERCURY);
+  queue(w, x + 0.25, 0.95, 5, -1);
 }
 
 /** Things to make a line fast to, 0.55 in from the edge. Each returns the radius the rope lies round. */

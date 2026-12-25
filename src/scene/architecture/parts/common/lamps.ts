@@ -12,6 +12,10 @@ export const TUNGSTEN = 0xffb46b;
 export const HALOGEN = 0xffd6a4;
 export const FLUORESCENT = 0xe6ffe0;
 export const LED = 0xdfe9ff;
+/** Mercury vapour behind old glass: white with a cast of green. */
+export const MERCURY = 0xdcf6e0;
+/** Neutral white of a well-kept promenade. */
+export const NEUTRAL = 0xfff1de;
 
 /** Bare bulb, lantern or anything round: light in every direction. */
 export function bulb(w: MeshWriter, x: number, y: number, z: number, color: number, candela: number, opt: Extra = {}): void {

@@ -159,7 +159,7 @@ export class CityScene {
     const changed = this.architecture.flush();
     this.shoreline.update(changed);
     this.formationView.rebuild(this.formations);
-    const vents = [...this.architecture.anchors('steam', 'smoke', 'flame', 'sparks', 'spores'), ...this.formationView.vents()];
+    const vents = [...this.architecture.anchors('steam', 'mist', 'smoke', 'flame', 'sparks', 'spores'), ...this.formationView.vents()];
     this.engine.weather.setVents(vents);
     this.voxelizer.update(changed, [...this.architecture.emitters(), ...this.formationView.emitters()]);
     if (this.lensField) this.setLens(this.lensField);
@@ -183,7 +183,7 @@ export class CityScene {
     this.findPlaces();
     this.life.rebuild(this.formations, {
       fields: this.fields,
-      street: this.architecture.anchors('door', 'lamp', 'seat', 'counter', 'perch'),
+      street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter'),
       places: this.formationView.anchors(),
     });
   }

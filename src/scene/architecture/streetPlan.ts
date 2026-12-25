@@ -24,6 +24,12 @@ const CROWN = 0.035;
 const SAG = 0.026;
 /** Width of the gutter. */
 const GUTTER = 0.3;
+/** From the edge of a quay to the inside of its railing. */
+const RAIL = 0.2;
+/** What stands on a street leaves this much of it free. */
+export const LANE = 2.65;
+/** Room a walker needs around their middle. */
+const BODY = 0.3;
 /** Lip that a lowered kerb keeps. */
 const LIP = 0.022;
 
@@ -42,6 +48,8 @@ interface Hard {
   /** Width of the pavement at either end. */
   wa: number;
   wb: number;
+  /** How far behind this line the wall or the railing stands. */
+  back: number;
 }
 
 /** Point of the kerb line or of the seam with a neighbour, in the order of the cell's corners. */
@@ -175,13 +183,17 @@ export class StreetPlan {
         const l = Math.hypot(dx, dz) || 1;
         // Corners beyond this cell may have neighbours it must not depend on.
         const width = (u: number) => (!town.has(n, 1) ? QUAY_WALK : this.walk(own.includes(u) ? u : v));
-        this.hard.push({ ax: verts[a * 2]!, az: verts[a * 2 + 1]!, dx: dx / l, dz: dz / l, l, wa: width(a), wb: width(b) });
+        this.hard.push({ ax: verts[a * 2]!, az: verts[a * 2 + 1]!, dx: dx / l, dz: dz / l, l, wa: width(a), wb: width(b), back: this.back(n) });
       }
       lone ||= joined === 2 && ring.some((n) => town.has(n, 1));
     }
     this.bound.push(bound);
     this.rise.push(flat ? 0 : (rise / Math.max(1, open)) * (bound ? 1 : 0.35));
     if (bound && lone && hash(v, 5, 812) < 0.7) this.ramps.push([verts[v * 2]!, verts[v * 2 + 1]!, this.walk(v)]);
+  }
+
+  private back(cell: number): number {
+    return this.town.has(cell, 1) ? WALL_INSET : -RAIL;
   }
 
   /** Pavement width at a grid corner: the districts' own, but never so wide that no lane is left. */
@@ -271,6 +283,18 @@ export class StreetPlan {
     const { f, past } = this.out(x, z);
     const t = smooth(-0.1, 0.1, past);
     return (t < 1 ? this.walkway(x, z, f) * (1 - t) : 0) + (t > 0 ? this.lane(x, z).y * t : 0);
+  }
+
+  /** From a point at the foot of a wall or the edge of the quay to whatever is across the street, looking along (ox, oz). */
+  across(x: number, z: number, ox: number, oz: number): number {
+    let near = 30;
+    for (const h of this.hard) {
+      const along = Math.max(0, Math.min(h.l, (x - h.ax) * h.dx + (z - h.az) * h.dz));
+      const [rx, rz] = [h.ax + h.dx * along - x, h.az + h.dz * along - z];
+      const d = Math.hypot(rx, rz);
+      if (d > 0.5 && rx * ox + rz * oz > 0.5 * d) near = Math.min(near, d + h.back);
+    }
+    return near;
   }
 
   /** On the pavement or the quay's edge. */
@@ -461,18 +485,79 @@ export class StreetPlan {
   }
 }
 
-/** Ground height under anyone out of doors, for the whole town. */
+/** Something round that stands in the street; (dx, dz) leads past it, towards the lane. */
+export interface Block {
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dz: number;
+  size: number;
+}
+/** Size of the squares that blocks are filed under. */
+const FILE = 2;
+const fileOf = (x: number, z: number): number => Math.floor(x / FILE) * 4096 + Math.floor(z / FILE);
+
+/** What everyone out of doors walks on and has to walk around, for the whole town. */
 export class Ground {
   private readonly plans = new Map<number, StreetPlan>();
+  private files: Map<number, Block[]> | null = null;
 
   constructor(
     private readonly town: Town,
     private readonly reserved: (cell: number) => boolean,
+    private readonly blocks: () => readonly Block[] = () => [],
   ) {}
 
   /** The town changed. */
   reset(): void {
     this.plans.clear();
+    this.files = null;
+  }
+
+  private near(x: number, z: number): readonly Block[] {
+    if (!this.files) {
+      this.files = new Map();
+      for (const b of this.blocks()) {
+        const r = (b.size + BODY) * 1.8;
+        for (let i = Math.floor((b.x - r) / FILE); i <= (b.x + r) / FILE; i++)
+          for (let j = Math.floor((b.z - r) / FILE); j <= (b.z + r) / FILE; j++) {
+            const key = i * 4096 + j;
+            const list = this.files.get(key);
+            if (list) list.push(b);
+            else this.files.set(key, [b]);
+          }
+      }
+    }
+    return this.files.get(fileOf(x, z)) ?? [];
+  }
+
+  /** Which way, and how many metres, a passer-by should give way to what stands here or just ahead. */
+  aside(x: number, y: number, z: number): readonly [number, number] {
+    let most = 0;
+    let way: readonly [number, number] = [0, 0];
+    for (const b of this.near(x, z)) {
+      if (Math.abs(b.y - y) > 1) continue;
+      const [px, pz] = [x - b.x, z - b.z];
+      const out = px * b.dx + pz * b.dz;
+      const r = b.size + BODY;
+      // Whoever is well behind it stays behind it.
+      const side = out < -0.3 * r ? -1 : 1;
+      const u = Math.abs(px * b.dz - pz * b.dx) / (1.8 * r);
+      const go = u < 1 ? r * Math.cos((u * Math.PI) / 2) ** 2 - side * out : 0;
+      if (go > most) [most, way] = [go, [b.dx * side * go, b.dz * side * go]];
+    }
+    return way;
+  }
+
+  /** The nearest place where somebody `radius` wide does not stand inside anything. */
+  clear(x: number, y: number, z: number, radius: number): readonly [number, number] {
+    for (const b of this.near(x, z)) {
+      const d = Math.hypot(x - b.x, z - b.z);
+      const r = b.size + radius;
+      if (Math.abs(b.y - y) < 1 && d < r && d > 1e-3) [x, z] = [b.x + ((x - b.x) / d) * r, b.z + ((z - b.z) / d) * r];
+    }
+    return [x, z];
   }
 
   /** How much higher or lower than the deck the street is here; 0 for a point at any other height. */

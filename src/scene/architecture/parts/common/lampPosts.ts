@@ -1,7 +1,7 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { StyleId } from '../../../../model';
 import type { Character } from './character';
-import { downlight, FLUORESCENT, HALOGEN, LED, nits, SODIUM, TUNGSTEN } from './lamps';
+import { downlight, FLUORESCENT, HALOGEN, nits, SODIUM } from './lamps';
 import { block } from './shapes';
 
 type V3 = readonly [number, number, number];
@@ -13,6 +13,8 @@ export type LampState = 'lit' | 'flicker' | 'dead';
 export interface LampLook {
   seed: number;
   state: LampState;
+  /** What the lamps of its street burn. */
+  color: number;
 }
 
 /** Drawn in a frame at its foot, x along the kerb and z out over the lane. */
@@ -29,12 +31,12 @@ interface LampPost {
 const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
 
 /** Surface of the glowing part. */
-function lens(w: MeshWriter, { state }: LampLook, color: number, glow: number): void {
+function lens(w: MeshWriter, { state, color }: LampLook, glow: number): void {
   if (state === 'dead') w.surface(Mat.plastic, 0x4b4d49, { wear: 0.9 });
   else w.surface(Mat.neon, color, { glow: state === 'flicker' ? glow * 0.55 : glow });
 }
 
-function shine(w: MeshWriter, { state }: LampLook, x: number, y: number, z: number, color: number, candela: number, angle: number, wide: number, range = 15): void {
+function shine(w: MeshWriter, { state, color }: LampLook, x: number, y: number, z: number, candela: number, angle: number, wide: number, range = 15): void {
   if (state === 'dead') return;
   downlight(w, x, y, z, color, candela, angle, { w: wide, shadow: 1, range, mode: state === 'flicker' ? 2 : 1 });
   w.anchor('lamp', x, y, z, 1, color);
@@ -49,51 +51,51 @@ function mast(w: MeshWriter, high: number, r0: number, r1: number, tint: number,
 }
 
 /** Flat lamp head at the end of an arm, `z` its near end. */
-function flatHead(w: MeshWriter, look: LampLook, y: number, z: number, length: number, color: number, candela: number, tint: number, wide = 0.13): void {
+function flatHead(w: MeshWriter, look: LampLook, y: number, z: number, length: number, candela: number, tint: number, wide = 0.13): void {
   w.stream('core').surface(Mat.metal, tint, { wear: 0.5 });
   block(w, -wide, y, z, wide, y + 0.075, z + length, 0.02);
-  lens(w, look, color, 0.95);
+  lens(w, look, 0.95);
   w.quad([-wide + 0.03, y - 0.004, z + 0.1], [wide - 0.03, y - 0.004, z + 0.1], [wide - 0.03, y - 0.004, z + length - 0.05], [-wide + 0.03, y - 0.004, z + length - 0.05]);
-  shine(w, look, 0, y - 0.03, z + length * 0.55, color, candela, 1.12, length * 0.6, 17);
+  shine(w, look, 0, y - 0.03, z + length * 0.55, candela, 1.12, length * 0.6, 17);
 }
 
 /** Bell of enamelled steel with a bulb in it, its rim 0.18 below y. */
-function enamel(w: MeshWriter, look: LampLook, x: number, y: number, z: number, color: number, candela: number, tint = 0x2f3a36): void {
+function enamel(w: MeshWriter, look: LampLook, x: number, y: number, z: number, candela: number, tint = 0x2f3a36): void {
   w.stream('detail').surface(Mat.metal, tint, { wear: 0.6 }).cylinder(x, y - 0.1, z, y, 0.07, 0.035, 9, 'top').cylinder(x, y - 0.18, z, y - 0.1, 0.21, 0.07, 12, 'none');
   w.surface(Mat.metal, 0xd8d2c4, { wear: 0.4 }).push().translate(x, y - 0.14, z).rotate('x', Math.PI).cylinder(0, -0.035, 0, 0.04, 0.065, 0.205, 12, 'none').pop();
-  lens(w, look, color, 0.95);
+  lens(w, look, 0.95);
   w.cylinder(x, y - 0.2, z, y - 0.12, 0.034, 0.03, 7, 'both');
-  shine(w, look, x, y - 0.2, z, color, candela, 1.15, 0.2, 13);
+  shine(w, look, x, y - 0.2, z, candela, 1.15, 0.2, 13);
 }
 
 /** Opal globe on a collar; y is its middle. */
-function globe(w: MeshWriter, look: LampLook, x: number, y: number, z: number, r: number, color: number): void {
+function globe(w: MeshWriter, look: LampLook, x: number, y: number, z: number, r: number): void {
   w.stream('core');
   if (look.state === 'dead') w.surface(Mat.plastic, 0x9b9a90, { wear: 0.8 });
-  else w.surface(Mat.neon, color, { glow: look.state === 'flicker' ? 0.22 : 0.4 });
+  else w.surface(Mat.neon, look.color, { glow: look.state === 'flicker' ? 0.22 : 0.4 });
   const ring = Array.from({ length: 7 }, (_, i): [number, number] => [Math.max(0.02, Math.sin(0.35 + (i / 6) * 2.79) * r), y - Math.cos(0.35 + (i / 6) * 2.79) * r]);
   w.lathe(x, z, ring, 12);
 }
 
 /** Dark tapered column with one straight arm, or two back to back at different heights. */
-const column = (high: number, color: number, twin: boolean): LampPost => ({
+const column = (high: number, twin: boolean): LampPost => ({
   girth: 0.08,
   lean: 0.006,
   draw(w, look) {
     const tint = look.seed < 0.5 ? 0x2a2d30 : 0x4a4f4e;
     mast(w, high, 0.085, 0.055, tint, Mat.metal);
     w.stream('core').surface(Mat.metal, tint, { wear: 0.5 }).box(-0.03, high - 0.24, 0, 0.03, high - 0.17, 1.1, '');
-    flatHead(w, look, high - 0.26, 1, 0.72, color, 2100, tint);
+    flatHead(w, look, high - 0.26, 1, 0.72, 2100, tint);
     if (!twin) return;
     w.surface(Mat.metal, tint, { wear: 0.5 }).box(-0.025, 4.3, -0.62, 0.025, 4.36, 0, '');
     block(w, -0.1, 4.26, -1, 0.1, 4.33, -0.56, 0.02);
-    lens(w, look, HALOGEN, 0.7);
+    lens(w, look, 0.7);
     w.quad([-0.08, 4.256, -0.96], [0.08, 4.256, -0.96], [0.08, 4.256, -0.6], [-0.08, 4.256, -0.6]);
   },
 });
 
 /** Galvanised mast with a curved arm and a round-bellied head. */
-const highway = (high: number, reach: number, color: number): LampPost => ({
+const highway = (high: number, reach: number): LampPost => ({
   girth: 0.075,
   lean: 0.012,
   draw(w, look) {
@@ -104,9 +106,9 @@ const highway = (high: number, reach: number, color: number): LampPost => ({
     w.push().translate(0, high + 0.74, reach - 0.05).rotate('x', look.state === 'dead' ? 0.55 : -0.08);
     w.surface(Mat.metal, 0x8b8f8c, { wear: 0.8 });
     block(w, -0.12, 0, 0, 0.12, 0.13, 0.7, 0.05);
-    lens(w, look, color, 0.85);
+    lens(w, look, 0.85);
     w.push().translate(0, 0.01, 0.42).rotate('x', Math.PI).cylinder(0, 0, 0, 0.1, 0.105, 0.05, 9, 'top').pop();
-    shine(w, look, 0, -0.12, 0.42, color, 2300, 1.15, 0.3, 17);
+    shine(w, look, 0, -0.12, 0.42, 2300, 1.15, 0.3, 17);
     w.pop();
   },
 });
@@ -124,7 +126,7 @@ const shade = (high: number, timber: boolean, bells: 1 | 2): LampPost => ({
       const y = high - (e > 0 ? 0.28 : 0.75);
       const out = e > 0 ? 1 : 0.7;
       w.stream('detail').surface(Mat.rust, 0x6b5a4c, { wear: 0.9 }).tube([[0, y - 0.26, 0.08 * e], [0, y + 0.1, 0.22 * out * e], [0, y + 0.16, 0.6 * out * e], [0, y + 0.02, 0.72 * out * e]], 0.016, 5);
-      enamel(w, e > 0 ? look : { ...look, state: 'dead' }, 0, y, 0.72 * out * e, TUNGSTEN, 950, paint);
+      enamel(w, e > 0 ? look : { ...look, state: 'dead' }, 0, y, 0.72 * out * e, 950, paint);
     }
   },
 });
@@ -137,9 +139,9 @@ const disc: LampPost = {
     const tint = pick([0xb9b4aa, 0x8f9a98, 0x4c5250], look.seed);
     mast(w, 4.75, 0.055, 0.04, tint, Mat.metal);
     w.stream('core').surface(Mat.metal, tint, { wear: 0.5 }).cylinder(0, 4.98, 0, 5.05, 0.36, 0.1, 16, 'top').cylinder(0, 4.93, 0, 4.98, 0.37, 0.36, 16, 'none').cylinder(0, 4.75, 0, 4.9, 0.045, 0.1, 10, 'none');
-    lens(w, look, HALOGEN, 0.62);
+    lens(w, look, 0.62);
     w.push().translate(0, 4.93, 0).rotate('x', Math.PI).cylinder(0, -0.01, 0, 0, 0.33, 0.33, 16, 'top').pop();
-    shine(w, look, 0, 4.86, 0, HALOGEN, 1250, 1.25, 0.6, 14);
+    shine(w, look, 0, 4.86, 0, 1250, 1.25, 0.6, 14);
   },
 };
 
@@ -157,15 +159,15 @@ const globes = (n: 1 | 3): LampPost => ({
     const tint = pick([0x2c3a35, 0x24282b, 0x4a4038], look.seed);
     const high = n === 1 ? 3.7 : 4.1;
     ironPost(w, high, tint);
-    globe(w, look, 0, high + 0.2, 0, 0.21, 0xffe2b8);
+    globe(w, look, 0, high + 0.2, 0, 0.21);
     if (n === 3)
       for (const e of [-1, 1]) {
         w.stream('detail').surface(Mat.chippedPaint, tint, { wear: 0.8 }).tube([[0, high - 0.75, 0], [e * 0.22, high - 0.85, 0], [e * 0.46, high - 0.72, 0], [e * 0.5, high - 0.5, 0]], 0.018, 5);
-        globe(w, look, e * 0.5, high - 0.32, 0, 0.17, 0xffe2b8);
+        globe(w, look, e * 0.5, high - 0.32, 0, 0.17);
       }
     if (look.state === 'dead') return;
-    w.light('point', 0, high + 0.1, 0.1, { color: 0xffe2b8, power: n === 1 ? 260 : 420, w: 0.4, shadow: 1, range: 13, mode: look.state === 'flicker' ? 2 : 1 });
-    w.anchor('lamp', 0, high + 0.1, 0, 0.9, 0xffe2b8);
+    w.light('point', 0, high + 0.1, 0.1, { color: look.color, power: n === 1 ? 260 : 420, w: 0.4, shadow: 1, range: 13, mode: look.state === 'flicker' ? 2 : 1 });
+    w.anchor('lamp', 0, high + 0.1, 0, 0.9, look.color);
   },
 });
 
@@ -187,11 +189,11 @@ const lantern: LampPost = {
     }
     w.cylinder(0, h + 0.6, 0, h + 0.72, 0.045, 0.015, 6, 'top');
     w.stream('core');
-    lens(w, look, TUNGSTEN, 0.5);
+    lens(w, look, 0.5);
     w.cylinder(0, h + 0.06, 0, h + 0.38, 0.085, 0.1, 8, 'both');
     if (look.state === 'dead') return;
-    w.light('point', 0, h + 0.2, 0, { color: TUNGSTEN, power: 230, w: 0.25, shadow: 1, range: 12, mode: look.state === 'flicker' ? 2 : 1 });
-    w.anchor('lamp', 0, h + 0.2, 0, 0.8, TUNGSTEN);
+    w.light('point', 0, h + 0.2, 0, { color: look.color, power: 230, w: 0.25, shadow: 1, range: 12, mode: look.state === 'flicker' ? 2 : 1 });
+    w.anchor('lamp', 0, h + 0.2, 0, 0.8, look.color);
   },
 };
 
@@ -203,12 +205,12 @@ const lightColumn: LampPost = {
     const high = 3.6 + look.seed * 1.4;
     w.stream('core').surface(Mat.metal, look.seed < 0.5 ? 0x24272a : 0x6b7072, { wear: 0.4 });
     w.box(-0.08, 0, -0.08, 0.08, high, 0.05, 'b').box(-0.08, 0, 0.05, 0.08, 1, 0.08, 'kb').box(-0.08, high - 0.06, 0.05, 0.08, high, 0.08, 'k');
-    lens(w, look, LED, 0.42);
+    lens(w, look, 0.42);
     w.box(-0.055, 1, 0.05, 0.055, high - 0.06, 0.072, 'ktb');
     if (look.state === 'dead') return;
     const long = high - 1.06;
-    w.light('tube', 0, 1 + long / 2, 0.1, { color: LED, power: nits(0.42) * 2.2, along: [0, 1, 0], w: long, h: 0.09, shadow: 0.8, range: 12, mode: look.state === 'flicker' ? 2 : 1 });
-    w.anchor('lamp', 0, 1 + long / 2, 0.1, 0.8, LED);
+    w.light('tube', 0, 1 + long / 2, 0.1, { color: look.color, power: nits(0.42) * 2.2, along: [0, 1, 0], w: long, h: 0.09, shadow: 0.8, range: 12, mode: look.state === 'flicker' ? 2 : 1 });
+    w.anchor('lamp', 0, 1 + long / 2, 0.1, 0.8, look.color);
   },
 };
 
@@ -226,11 +228,11 @@ const flood: LampPost = {
       const own: LampLook = i === 1 && look.seed > 0.7 ? { ...look, state: 'dead' } : look;
       w.push().translate(x, high - 0.2, 0.05).rotate('y', (i - (n - 1) / 2) * 0.45).rotate('x', 0.95);
       w.surface(Mat.metal, 0x4b5052, { wear: 0.8 }).box(-0.17, -0.12, 0, 0.17, 0.12, 0.13, 'k');
-      lens(w, own, HALOGEN, 0.9);
+      lens(w, own, 0.9);
       w.rect(-0.14, -0.09, 0.14, 0.09, 0.133);
       w.pop();
     }
-    shine(w, look, 0, high - 0.35, 0.25, HALOGEN, 3300, 1.05, 0.9, 20);
+    shine(w, look, 0, high - 0.35, 0.25, 3300, 1.05, 0.9, 20);
   },
 };
 
@@ -300,25 +302,26 @@ const utility = (head: 'flat' | 'bell' | 'tube'): LampPost => ({
     w.surface(Mat.galvanised, 0x74797a, { wear: 0.9 }).tube([[-0.12, 0, -0.12], [-0.12, 3, -0.11], [-0.1, 6.9, -0.08]], 0.028, 6);
     const y = 4.7 + seed * 0.9;
     w.tube([[0, y - 0.22, 0.1], [0, y, 0.35], [0, y + 0.04, 0.78]], 0.018, 6);
-    if (head === 'flat') flatHead(w, look, y, 0.72, 0.46, seed < 0.5 ? SODIUM : LED, 1500, 0xa9adab, 0.1);
-    else if (head === 'bell') enamel(w, look, 0, y + 0.05, 0.8, TUNGSTEN, 1050, pick([0x2f3a36, 0x7a3a30, 0xb8b2a2], (seed * 3.3) % 1));
+    if (head === 'flat') flatHead(w, look, y, 0.72, 0.46, 1500, 0xa9adab, 0.1);
+    else if (head === 'bell') enamel(w, look, 0, y + 0.05, 0.8, 1050, pick([0x2f3a36, 0x7a3a30, 0xb8b2a2], (seed * 3.3) % 1));
     else {
-      // Two bare tubes under a tin roof.
+      // Two bare tubes under a tin roof; there are none that burn sodium.
+      const color = look.color === SODIUM ? FLUORESCENT : look.color;
       w.surface(Mat.galvanised, 0x9ba09e, { wear: 0.9 }).box(-0.65, y + 0.02, 0.66, 0.65, y + 0.04, 0.94, '').box(-0.62, y - 0.03, 0.76, 0.62, y + 0.02, 0.84, 't');
       w.stream('core');
-      lens(w, look, FLUORESCENT, 0.62);
+      lens(w, { ...look, color }, 0.62);
       for (const z of [0.72, 0.88]) w.tube([[-0.58, y - 0.03, z], [0.58, y - 0.03, z]], 0.016, 6);
-      if (look.state !== 'dead') w.light('tube', 0, y - 0.06, 0.8, { color: FLUORESCENT, power: nits(0.62) * 4.5, along: [1, 0, 0], w: 1.16, h: 0.08, shadow: 1, range: 13, mode: look.state === 'flicker' ? 2 : 1 });
-      if (look.state !== 'dead') w.anchor('lamp', 0, y - 0.06, 0.8, 0.8, FLUORESCENT);
+      if (look.state !== 'dead') w.light('tube', 0, y - 0.06, 0.8, { color, power: nits(0.62) * 4.5, along: [1, 0, 0], w: 1.16, h: 0.08, shadow: 1, range: 13, mode: look.state === 'flicker' ? 2 : 1 });
+      if (look.state !== 'dead') w.anchor('lamp', 0, y - 0.06, 0.8, 0.8, color);
     }
   },
 });
 
 const POSTS = {
-  column: column(7.1, LED, false),
-  twin: column(6.3, 0xfff0dc, true),
-  highway: highway(5.9, 1.25, SODIUM),
-  boom: highway(7.4, 2, 0xffe6c8),
+  column: column(7.1, false),
+  twin: column(6.3, true),
+  highway: highway(5.9, 1.25),
+  boom: highway(7.4, 2),
   timber: shade(5.1, true, 1),
   bells: shade(4.5, false, 2),
   disc,

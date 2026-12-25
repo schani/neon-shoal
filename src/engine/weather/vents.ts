@@ -11,8 +11,8 @@ const F = Fn as N;
 const MAX = 9000;
 
 /** Puffs per source, by kind. */
-const PUFFS: Record<Vent['kind'], number> = { steam: 9, smoke: 11, flame: 4, sparks: 9, spores: 10 };
-const ID: Record<Vent['kind'], number> = { steam: 0, smoke: 1, flame: 2, sparks: 3, spores: 4 };
+const PUFFS: Record<Vent['kind'], number> = { steam: 9, mist: 3, smoke: 11, flame: 4, sparks: 9, spores: 10 };
+const ID: Record<Vent['kind'], number> = { steam: 0, mist: 0, smoke: 1, flame: 2, sparks: 3, spores: 4 };
 
 /** Steam, smoke, fire, embers and spores from fixed places. Every puff loops on its own clock in the vertex shader. */
 export class Vents {

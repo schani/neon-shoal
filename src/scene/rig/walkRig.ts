@@ -8,6 +8,8 @@ import { WalkBody, type WalkEvent, type WalkInput } from './walkBody';
 export type { WalkInput } from './walkBody';
 
 const EYE = 1.68;
+/** Half as wide as the visitor. */
+const GIRTH = 0.25;
 /** Vertical degrees: a 28 mm lens on a 24 mm tall frame. */
 const FOV = 46.4;
 /** Upright screens widen the lens until this much fits across. */
@@ -121,7 +123,11 @@ export class WalkRig {
     if (this.ride) this.advance(dt);
     else if (this.seat) {
       if (Math.abs(input.forward) + Math.abs(input.strafe) > 0.3 || input.jump) this.stand();
-    } else this.body.update(dt, input, this.yaw, this.events);
+    } else {
+      this.body.update(dt, input, this.yaw, this.events);
+      const { x, y, z } = this.body;
+      [this.body.x, this.body.z] = this.ground.clear(x, y, z, GIRTH);
+    }
 
     for (const e of this.events) {
       if (e.type === 'land') this.dip.velocity -= Math.min(e.speed, 14) * 0.22 * this.motion;

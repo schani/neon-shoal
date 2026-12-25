@@ -278,8 +278,15 @@ export interface Anchor {
   size: number;
   color: number;
 }
-/** steam … spores feed the weather particles; the rest tell life where to go. */
-export type AnchorKind = 'steam' | 'smoke' | 'flame' | 'sparks' | 'spores' | 'door' | 'lamp' | 'seat' | 'counter' | 'perch';
+/**
+ * steam … spores feed the weather particles; door … shelter tell life where to go. People sit on a `seat`, stand and look at a
+ * `counter` from its front, serve at a `stall`, wait in a `queue`, `lean` on something and take `shelter`, all of them facing outwards.
+ * A `block` is in everybody's way, `size` metres around; its outward direction leads past it.
+ */
+export type AnchorKind =
+  | 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks' | 'spores'
+  | 'door' | 'lamp' | 'perch' | 'seat' | 'counter' | 'stall' | 'queue' | 'lean' | 'shelter'
+  | 'block';
 
 export interface Emitter {
   x: number;

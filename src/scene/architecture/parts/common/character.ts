@@ -1,4 +1,5 @@
 import { hash, type StyleId } from '../../../../model';
+import { FLUORESCENT, LED, MERCURY, NEUTRAL, SODIUM } from './lamps';
 
 /**
  * What a stretch of street is for. living: benches, plants, bicycles. market: stalls, tables, bulbs overhead. service: deliveries,
@@ -36,4 +37,25 @@ export function characterAt(style: StyleId, x: number, z: number): Character {
   let r = stretchAt(x, z);
   const k = SHARES[style].findIndex((s) => (r -= s) < 0);
   return CHARACTERS[Math.max(0, k)]!;
+}
+
+/** What street lamps burn, with the share of streets that have it. */
+const LAMPLIGHT: Record<StyleId, readonly (readonly [number, number])[]> = {
+  0: [[MERCURY, 0.5], [SODIUM, 0.3], [FLUORESCENT, 0.2]],
+  1: [[MERCURY, 0.45], [FLUORESCENT, 0.3], [SODIUM, 0.25]],
+  2: [[LED, 0.7], [MERCURY, 0.3]],
+  3: [[SODIUM, 0.75], [MERCURY, 0.25]],
+  4: [[MERCURY, 0.55], [NEUTRAL, 0.3], [SODIUM, 0.15]],
+  5: [[NEUTRAL, 0.5], [LED, 0.25], [MERCURY, 0.25]],
+};
+/** Districts whose through roads are still lit by sodium. */
+const SODIUM_ROADS = new Set<StyleId>([0, 1, 3, 4]);
+
+/** Colour of the lamps on the street at a point: one to a stretch, so that another shows only where it ends. */
+export function lamplightAt(style: StyleId, x: number, z: number): number {
+  const character = characterAt(style, x, z);
+  if (character === 'wide' && SODIUM_ROADS.has(style)) return SODIUM;
+  if (character === 'service' && style !== 3) return style === 2 ? LED : FLUORESCENT;
+  let r = (stretchAt(x, z) * 97.31) % 1;
+  return (LAMPLIGHT[style].find(([, share]) => (r -= share) < 0) ?? LAMPLIGHT[style][0]!)[0];
 }

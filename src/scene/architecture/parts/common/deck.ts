@@ -160,7 +160,7 @@ function manhole(p: Paving, c: DeckCtx, [x, z]: Spot): void {
   const { w } = p;
   w.frame(x, DECK_Y + p.plan.lane(x, z).y, z);
   w.stream('detail').prop('manhole_cover', 0, -0.055, 0, { yaw: c.crnd(79) * 6.3, seed: c.crnd(78) });
-  if (c.headroom > 20 && c.crnd(46) < 0.4) w.anchor('steam', 0, 0.05, 0, 0.6, 0xcfd8dd);
+  if (c.headroom > 20 && c.crnd(46) < 0.4) w.anchor('mist', 0, 0.05, 0, 0.95, 0xcfd8dd);
 }
 
 /** Paint where cars once went: edge lines along the kerb, a crossing, a stop. */

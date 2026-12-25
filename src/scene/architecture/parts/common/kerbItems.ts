@@ -8,7 +8,7 @@ import { wallSign } from './signage';
 import { perDistrict, spread } from './spread';
 
 type Rnd = (i: number) => number;
-/** One thing on the pavement beside the kerb, x along the kerb, z out over the lane, at most 0.45 deep and 2 m wide. */
+/** Draws one thing on the pavement beside the kerb, x along the kerb, z out over the lane, at most 0.45 deep. */
 type Item = (w: MeshWriter, r: Rnd) => void;
 
 const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
@@ -189,7 +189,12 @@ const tubs: Item = (w, r) => {
   w.surface(Mat.rubber, 0x3f6a4a, { wear: 0.5 }).tube(Array.from({ length: 15 }, (_, i) => [0.6 + Math.cos(i * 0.9) * (0.2 - i * 0.004), 0.015 + i * 0.004, Math.sin(i * 0.9) * (0.2 - i * 0.004)] as const), 0.013, 5);
 };
 
-const ITEMS = { hydrant, bin, pillarBox, meters, planter, hoops, boxSign, news, directions, crates, cans, truck, cabinet, barriers, gasCage, kept, stools, board, tubs } as const satisfies Record<string, Item>;
+/** Everything there is, with half the length of kerb it takes. */
+const ITEMS = {
+  hydrant: [hydrant, 0.2], bin: [bin, 0.3], pillarBox: [pillarBox, 0.26], meters: [meters, 0.9], planter: [planter, 0.65], hoops: [hoops, 1.1],
+  boxSign: [boxSign, 0.25], news: [news, 0.8], directions: [directions, 0.1], crates: [crates, 0.65], cans: [cans, 0.75], truck: [truck, 0.35],
+  cabinet: [cabinet, 0.5], barriers: [barriers, 1.3], gasCage: [gasCage, 0.65], kept: [kept, 0.6], stools: [stools, 0.5], board: [board, 0.35], tubs: [tubs, 0.7],
+} as const satisfies Record<string, readonly [Item, number]>;
 type Kind = keyof typeof ITEMS;
 const NAMES = Object.keys(ITEMS) as Kind[];
 
@@ -216,5 +221,8 @@ export const kerbItemsOf = perDistrict((grid, style) => {
   const twice = Float32Array.from({ length: n * 4 }, (_, i) => centers[i % (n * 2)]!);
   const ids = Object.fromEntries(CHARACTERS.map((c) => [c, BY_CHARACTER[c].filter((k) => !NEVER[style].includes(k)).map((k) => NAMES.indexOf(k))])) as Record<Character, number[]>;
   const kinds = spread(twice, (i) => ids[characterAt(style, twice[i * 2]!, twice[i * 2 + 1]!)], 850, 16);
-  return (cell: number, run: number): Item => ITEMS[NAMES[kinds[cell + (run & 1) * n]!]!];
+  return (cell: number, run: number): { draw: Item; half: number } => {
+    const [draw, half] = ITEMS[NAMES[kinds[cell + (run & 1) * n]!]!];
+    return { draw, half };
+  };
 });

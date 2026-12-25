@@ -2,9 +2,9 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y, FLOOR_H, hash, type StyleId } from '../../../../model';
 import type { DeckCtx } from '../../context';
 import { type Post, postMayStand } from '../../streetPlan';
-import { characterAt } from './character';
+import { characterAt, lamplightAt } from './character';
 import { dress, LAMP_POSTS, LAMPS_IN, type LampState } from './lampPosts';
-import { TUNGSTEN } from './lamps';
+import { FLUORESCENT, SODIUM, TUNGSTEN } from './lamps';
 import type { Paving } from './paving';
 import { perDistrict, spread } from './spread';
 
@@ -51,8 +51,11 @@ export function posts(w: MeshWriter, c: DeckCtx, p: Paving): void {
       footFrame(w, post, v, lamp.lean);
       const hook = lamp.hook && w.point(0, lamp.hook, 0.14);
       if (post.own) {
+        w.anchor('block', 0, 0, 0, 0.12);
         w.push();
-        lamp.draw(w, { seed, state });
+        // Quays keep their sodium: it carries through fog.
+        const quay = vertCells[v]!.some((n) => !c.town.has(n, 0));
+        lamp.draw(w, { seed, state, color: quay ? SODIUM : lamplightAt(c.style, grid.verts[v * 2]!, grid.verts[v * 2 + 1]!) });
         w.pop();
         dress(w, lamp, seed, TIDY.has(c.style));
       }
@@ -83,7 +86,7 @@ function festoon(w: MeshWriter, a: V3, b: V3, seed: number): void {
   const sag = 0.25 + span * 0.04;
   w.stream('detail').surface(Mat.rubber, 0x141516, { wear: 0.5 }).cable(a, b, sag, 0.009, 3);
   const n = Math.round(span / (0.55 + seed * 0.3));
-  const color = seed < 0.7 ? TUNGSTEN : 0xffd9a0;
+  const color = seed < 0.35 ? TUNGSTEN : seed < 0.6 ? 0xffe2b8 : FLUORESCENT;
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n;
     const [x, y, z] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
