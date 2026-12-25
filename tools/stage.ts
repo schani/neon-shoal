@@ -1,5 +1,6 @@
 import { Mesh } from 'three/webgpu';
 import { type Engine, type Light, Mat, mergeChunks, MeshWriter, type Model, type Stream, type Vehicle } from '../src/engine';
+import { attitude } from '../src/scene/life/motion';
 
 interface Cast {
   model: Model;
@@ -7,6 +8,8 @@ interface Cast {
   y?: number;
   z?: number;
   yaw?: number;
+  pitch?: number;
+  roll?: number;
   look?: Partial<Omit<Vehicle, 'model' | 'matrix'>>;
 }
 
@@ -37,7 +40,7 @@ export async function show(engine: Engine, cast: readonly Cast[], { floor = true
   }
   for (const c of cast) {
     const v = fleet.add(c.model, { presence: 1, lamps: 1, thrust: 0.6, cabin: 0.6, ...c.look });
-    v?.matrix.makeRotationY(c.yaw ?? 0).setPosition(c.x ?? 0, floor ? y + (c.y ?? 0) : (c.y ?? 0), c.z ?? 0);
+    if (v) attitude(v.matrix, c.x ?? 0, floor ? y + (c.y ?? 0) : (c.y ?? 0), c.z ?? 0, c.yaw ?? 0, c.pitch ?? 0, c.roll ?? 0);
   }
   const waiting = () => cast.some((c) => !fleet.has(c.model));
   for (let i = 0; i < 300 && waiting(); i++) await new Promise((r) => setTimeout(r, 100));

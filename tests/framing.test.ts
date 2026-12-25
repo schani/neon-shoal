@@ -38,7 +38,7 @@ describe('framing', () => {
       const y = levelTop(top) - 1.5;
       for (let t = 4; t < 90; t += 3) {
         const c = grid.cellAt(grid.centers[cell * 2]! + Math.sin(yaw) * Math.cos(pitch) * t, grid.centers[cell * 2 + 1]! + Math.cos(yaw) * Math.cos(pitch) * t);
-        if (pitch < 1 && c >= 0 && c !== cell) expect(y + Math.sin(pitch) * t).toBeGreaterThan(levelTop(town.top(c)) - 6);
+        if (c >= 0 && c !== cell) expect(y + Math.sin(pitch) * t).toBeGreaterThan(levelTop(town.top(c)) - 6);
       }
     }
   });

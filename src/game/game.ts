@@ -45,8 +45,9 @@ const TRAVEL = 1.5;
 const AUTOSAVE_AFTER = 2;
 const TOOLS: readonly Tool[] = ['build', 'erase', 'paint'];
 const HOME_YAW = 0.7;
-/** Metres from which a home in a narrow lane is shown. */
+/** Metres from which a home in a narrow lane is shown, and radians down at which a view still shows its front. */
 const LANE = 17;
+const LEVEL_ENOUGH = 0.5;
 /** Radians per second: behind the title, and while the sea waits for the first platform. */
 const DRIFT = { title: 0.01, opening: 0.012 };
 /** Seconds the pointer rests on a room before its name appears. */
@@ -1014,8 +1015,8 @@ export class Game implements GameApi {
     const distance = Math.max(30, Math.min(64, (f?.radius ?? 6) * 3.4 + y * 0.4));
     const far = glimpse(this.town, cell, level, orbit.yaw, distance * 2);
     // A home deep between others is seen from its lane rather than from the sky.
-    const near = !f && far.pitch > 0.5 ? glimpse(this.town, cell, level, orbit.yaw, LANE) : far;
-    const close = near.pitch < far.pitch;
+    const near = f || far.pitch <= LEVEL_ENOUGH ? null : glimpse(this.town, cell, level, orbit.yaw, LANE);
+    const close = !!near?.clear && near.pitch <= LEVEL_ENOUGH;
     const { yaw, pitch } = close ? near : far;
     orbit.flyTo(f?.x ?? grid.centers[cell * 2]!, y, f?.z ?? grid.centers[cell * 2 + 1]!, close ? LANE : distance, yaw, pitch, close ? 0 : 1);
     this.scene.ping(cell, level, color);

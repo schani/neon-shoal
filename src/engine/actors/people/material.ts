@@ -531,7 +531,6 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     m.blending = CustomBlending;
     m.blendSrc = OneFactor;
     m.blendDst = OneMinusSrcAlphaFactor;
-    m.userData.moves = false;
     const air: N = fog.transparent(vec3(1), positionWorld).sub(fog.transparent(vec3(0), positionWorld)).x.clamp(0, 1);
     m.outputNode = vec4((output as N).rgb.mul(air), cover);
   }

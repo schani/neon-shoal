@@ -287,7 +287,7 @@ export function stairCore(w: MeshWriter, c: RoofCtx, e: number, r: Rnd, x0: numb
     : [];
   for (const [m, half, y0, y1] of holes) {
     const slit = s < 0.3;
-    w.stream('core').surface(slit ? Mat.glassBlock : Mat.window, slit ? 0xf0d2a4 : 0x77746a, { seed: 0.55 + 0.45 * r(10), wear: 0.9 }).rect(m - half, y0, m + half, y1, z + 0.01, slit ? undefined : [0, 0, 1, 1]);
+    w.stream('core').surface(slit ? Mat.glassFrosted : Mat.window, 0x77746a, { seed: 0.55 + 0.45 * r(10), wear: 0.9 }).rect(m - half, y0, m + half, y1, z + 0.01, [0, 0, 1, 1]);
     w.stream('detail').surface(Mat.stainedConcrete, look.trim, { wear: 1 }).box(m - half - 0.08, y0, z, m - half, y1, z + 0.07, 'ktb').box(m + half, y0, z, m + half + 0.08, y1, z + 0.07, 'ktb').box(m - half - 0.08, y0 - 0.08, z, m + half + 0.08, y0, z + 0.1, 'k').box(m - half - 0.08, y1, z, m + half + 0.08, y1 + 0.08, z + 0.1, 'k');
   }
   w.stream('core').decal('leak', a + 0.1, tall - 1.5, a + 0.9, tall, z, { seed: r(11) });

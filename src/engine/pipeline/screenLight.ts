@@ -71,13 +71,13 @@ export const contactShadow: () => N = () =>
 /**
  * What everything but the sun needs to know about an opaque surface; it is lit once everything is drawn (see `LampPass`). Zero stays dark.
  * paint: √albedo. matter: metal and F0 of anything else · ambient occlusion · what it is (a quarter for each `KIND`) and how soft, or how much
- * skin or hair · for hair the turn of its strands in `lampFrame`, while the alpha of paint is how far they rise. For a decal both alphas are its cover.
+ * skin or hair, nothing at all under a clear coat · for hair the turn of its strands in `lampFrame`, while the alpha of paint is how far they rise. For a decal both alphas are its cover.
  */
 export const lampPaint: N = property('vec4', 'lampPaint');
 export const lampMatter: N = property('vec4', 'lampMatter');
 
 /** Leaves lamps, bounce and reflections of a surface to `LampPass`. False where there is no such pass, and the material has to do it. */
-export function defer(builder: N, s: { normal: N; albedo: N; metal: N; f0: N; ao: N; soft: N }, body?: Body): boolean {
+export function defer(builder: N, s: { normal: N; albedo: N; metal: N; f0: N; ao: N; soft: N; coat?: N }, body?: Body): boolean {
   if (!active(builder)) return false;
   const cover: N = diffuseColor.a;
   const code: N = s.metal.greaterThan(0.004).select(s.metal.mul(0.5).add(0.5), s.f0.x.max(s.f0.y).max(s.f0.z).div(0.32).clamp(0, 0.5));
@@ -92,7 +92,8 @@ export function defer(builder: N, s: { normal: N; albedo: N; metal: N; f0: N; ao
     lampMatter.assign(vec4(code, s.ao, hair.select(kind(KIND.hair, body.strand), skin.select(kind(KIND.skin, body.flesh.x), kind(KIND.cloth, s.soft))), hair.select(turn, 0)));
   } else {
     lampPaint.assign(vec4(paint, cover));
-    lampMatter.assign(vec4(code, s.ao, s.soft.clamp(0, 1).mul(0.92).add(0.04).div(4), cover));
+    const soft: N = s.soft.clamp(0, 1).mul(0.92).add(0.04).div(4);
+    lampMatter.assign(vec4(code, s.ao, s.coat ? s.coat.greaterThan(0.3).select(0, soft) : soft, cover));
   }
   return true;
 }

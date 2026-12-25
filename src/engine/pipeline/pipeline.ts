@@ -30,13 +30,15 @@ export interface Lens {
   aberration: number;
   /** Share of the frame interval the shutter stays open. */
   motionBlur: number;
+  /** Seconds it is open for what moves by itself. */
+  exposed: number;
   /** Raindrops on the lens. */
   droplets: number;
   /** Film by name, or `neutral` to grade by hour and weather. */
   grade: string;
 }
 
-const defaultLens = (): Lens => ({ focus: 0, aperture: 2, exposure: 0, glare: 1, vignette: 1, grain: 1, aberration: 1, motionBlur: 0.4, droplets: 0, grade: 'neutral' });
+const defaultLens = (): Lens => ({ focus: 0, aperture: 2, exposure: 0, glare: 1, vignette: 1, grain: 1, aberration: 1, motionBlur: 0.4, exposed: 0, droplets: 0, grade: 'neutral' });
 
 /** Longest exposure of one frame in seconds, however slowly frames come. */
 const EXPOSED = 0.01;
@@ -164,15 +166,15 @@ export class Pipeline {
       this.exposure.jump();
       this.autofocus.jump();
     }
-    if (this.lens.focus <= 0) this.autofocus.update(this.renderer, dt);
-    this.frame.finish(camera, null, this.optics(dt), dt);
+    this.frame.finish(camera, null, this.optics(dt), dt, this.lens.focus <= 0 ? this.autofocus.steps(dt) : []);
   }
 
   /**
    * One converged still of any size as PNG: many exposures, each through another point of the pupil and another corner of
    * the pixel, averaged as light. The live picture holds until it is done.
+   * `before(n)` runs ahead of exposure `n`.
    */
-  async capture(width: number, height: number): Promise<Blob> {
+  async capture(width: number, height: number, before: (n: number) => void): Promise<Blob> {
     if (this.capturing) throw new Error('capture in progress');
     this.capturing = true;
     const camera = this.camera.clone();
@@ -191,6 +193,7 @@ export class Pipeline {
       let n = 0;
       for (; n < STILL.most; n++) {
         G.frame.value++;
+        before(n);
         const angle = n * 2.39996323;
         const r = Math.sqrt((n * 0.7548776662 + 0.5) % 1) * pupil;
         frame.accumulate(camera, n, { x: Math.cos(angle) * r * OVAL[0], y: Math.sin(angle) * r * OVAL[1], focus });
@@ -204,7 +207,7 @@ export class Pipeline {
       sharpen.value = 0.3;
       droplets.value = this.lens.droplets;
       // What is left between the samples of the pupil is closed by a small blur.
-      frame.finish(camera, target, { focus, stop: lens.stop && (lens.stop * Math.sqrt(n)) / 1.8, shutter: 0 }, 0);
+      frame.finish(camera, target, { focus, stop: lens.stop && (lens.stop * Math.sqrt(n)) / 1.8, shutter: 0, movers: 0 }, 0);
       sharpen.value = crisp;
       this.renderer.setRenderTarget(null);
       const pixels = await this.renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
@@ -252,7 +255,8 @@ export class Pipeline {
 
   private optics(dt: number): Optics {
     const { lens } = this;
-    return { focus: Math.max(0, lens.focus), stop: lens.aperture, shutter: Math.min(lens.motionBlur, EXPOSED / Math.max(dt, 1e-3)) };
+    const shutter = Math.min(lens.motionBlur, EXPOSED / Math.max(dt, 1e-3));
+    return { focus: Math.max(0, lens.focus), stop: lens.aperture, shutter, movers: Math.max(shutter, Math.min(1.5, lens.exposed / Math.max(dt, 1e-3))) };
   }
 
   private develop(dt: number): void {
