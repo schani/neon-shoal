@@ -15,8 +15,8 @@ export type WalkEvent = { type: 'step' } | { type: 'jump' } | { type: 'land'; sp
 const RADIUS = 0.36;
 const HEIGHT = 1.8;
 const STEP_UP = 0.5;
-const WALK = 3.4;
-const RUN = 6.6;
+const WALK = 2.5;
+const RUN = 5.6;
 const GRAVITY = 19;
 const JUMP_SPEED = 6.6;
 const COYOTE = 0.12;
@@ -125,7 +125,7 @@ export class WalkBody {
     }
 
     if (this.grounded) {
-      this.stride += (this.speed * dt) / (input.run ? 1.35 : 0.82);
+      this.stride += (this.speed * dt) / (input.run ? 1.3 : 0.76);
       if (this.stride >= 1) {
         this.stride -= 1;
         if (this.speed > 0.6) events.push({ type: 'step' });
@@ -148,7 +148,7 @@ export class WalkBody {
     const wx = (-sin * f + cos * s) * top;
     const wz = (-cos * f - sin * s) * top;
     const speeding = wx * this.vx + wz * this.vz > 0 && l > 0.01;
-    const rate = (this.grounded ? (speeding ? 24 : 34) : 9) * dt;
+    const rate = (this.grounded ? (speeding ? 9 : 13) : 9) * dt;
     const dx = wx - this.vx;
     const dz = wz - this.vz;
     const d = Math.hypot(dx, dz);

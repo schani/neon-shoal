@@ -25,7 +25,7 @@ import { OrbitRig } from './rig/orbitRig';
 import { clamp01, lerp } from './rig/smooth';
 import { type WalkInput, WalkRig } from './rig/walkRig';
 import { Shoreline } from './shoreline';
-import { Soundscape } from './soundscape';
+import { type Flyer, Soundscape } from './soundscape';
 import { Voxelizer } from './voxelize';
 
 export type CameraMode = 'orbit' | 'walk' | 'free';
@@ -47,12 +47,14 @@ export interface LensSettings {
 
 /** Low, middle and high value of each field as the lens paints it. */
 const RAMPS: Record<FieldKind, LensRamp> = {
-  glow: [0x141a2e, 0x8a2f7c, 0xffa6ee],
-  hush: [0x6a2016, 0x2c4c78, 0xa6e4ff],
-  green: [0x241c18, 0x2f7c3c, 0xccff78],
-  signal: [0x17191f, 0x2a6c9e, 0x9ff6ff],
-  view: [0x1c1628, 0x8c5c2a, 0xffe28c],
+  glow: [0x10131f, 0x8a2f7c, 0xffc0f2],
+  hush: [0x24100c, 0x3f5f8c, 0xc4ecff],
+  green: [0x17120f, 0x2f7c3c, 0xd8ff90],
+  signal: [0x101217, 0x2a6c9e, 0xb4f8ff],
+  view: [0x130f1c, 0x8c5c2a, 0xffeaa4],
 };
+/** How well a room meets one condition: dark, warm, pale gold. */
+const WEIGHT: LensRamp = [0x12121a, 0x7a4526, 0xffe9b0];
 
 /** Somewhere to sit or a way in. Yaw 0 looks along -z. */
 export interface Place {
@@ -62,6 +64,18 @@ export interface Place {
   /** Facing outwards from the bench or door. */
   yaw: number;
   cell: number;
+}
+
+/** What the inhabitants may tell about themselves. */
+interface Company {
+  /** Vehicles in the air. */
+  flyers?(): Iterable<Flyer>;
+  /** Feet and paws on the ground. */
+  treads?(): readonly unknown[];
+}
+interface Treadable {
+  /** Grass bends where someone walks. */
+  tread?(treads: readonly unknown[]): void;
 }
 
 /** The town made visible and audible. The game layer talks only to this. */
@@ -229,6 +243,12 @@ export class CityScene {
     return v.z > 1 || v.z < 0 ? null : { x: v.x, y: v.y };
   }
 
+  /** Colour every room by a value 0..1, or null to go back to the lens. */
+  weigh(values: Float32Array | null): void {
+    if (values) this.engine.fieldLens.show(values, WEIGHT);
+    else this.setLens(this.lensField);
+  }
+
   setGhost(g: GhostState | null): void {
     this.ghost.set(g);
   }
@@ -236,6 +256,11 @@ export class CityScene {
   /** Outline the cells of a formation the ghost would complete. */
   suggest(f: Formation | null): void {
     this.ghost.suggest(f);
+  }
+
+  /** Trace the outline of a formation that has just come into being. */
+  trace(f: Formation): void {
+    this.ghost.trace(f);
   }
 
   denyGhost(): void {
@@ -333,6 +358,7 @@ export class CityScene {
   resize(width: number, height: number, dpr: number): void {
     this.engine.resize(width, height, dpr);
     this.orbit.resize(height);
+    this.walk.resize(width, height);
   }
 
   /** Camera rumble, 0..1. */
@@ -350,9 +376,15 @@ export class CityScene {
     this.slow = Math.max(this.slow, seconds);
   }
 
-  /** PNG of the current view without UI. */
-  async capture(width: number, height: number): Promise<Blob | null> {
-    return this.engine.capture(width, height).catch(() => null);
+  /** PNG of the current view without UI, through a lens of `fov` vertical degrees. */
+  async capture(width: number, height: number, fov?: number): Promise<Blob | null> {
+    const { camera } = this.engine;
+    const usual = camera.fov;
+    if (fov) camera.fov = fov;
+    // The engine works on a copy of the camera made at once.
+    const blob = this.engine.capture(width, height).catch(() => null);
+    camera.fov = usual;
+    return blob;
   }
 
   update(dt: number): void {
@@ -363,10 +395,14 @@ export class CityScene {
     const world = dt * (this.slow > 0 ? lerp(1, 0.04, clamp01(this.slow * 9)) : 1);
     this.formationView.update(world);
     if (this.unsettled && --this.unsettled === 0) this.resettle();
-    this.life.update(world, this.cameraMode === 'walk' ? this.walk.position : null);
+    const { walk } = this;
+    const visitor = this.cameraMode === 'walk' ? { x: walk.position.x, y: walk.position.y, z: walk.position.z, yaw: walk.yaw, sitting: walk.sitting } : null;
+    const life = this.life as Life & Company;
+    life.update(world, visitor);
+    (this.formationView as FormationView & Treadable).tread?.(life.treads?.() ?? []);
     this.ghost.update(dt);
     this.pings.update(dt);
-    this.sound.update(dt);
+    this.sound.update(dt, life.flyers?.());
     this.engine.frame(world);
   }
 
@@ -404,7 +440,9 @@ export class CityScene {
     lens.exposure = 0;
     const onFoot = G.street.value * (this.photo ? 0 : 1);
     lens.motionBlur = this.stillCamera ? 0 : 0.3 * onFoot;
-    lens.droplets = G.rain.value * onFoot * clamp01(0.25 + walk.pitch * 1.5) * 0.8;
+    const up = new Vector3(0, 0, -1).applyQuaternion(pose.rotation).y;
+    const low = this.photo ? 0 : Math.max(onFoot, clamp01(1 - (pose.position.y - 3) / 12));
+    lens.droplets = G.rain.value * low * clamp01(0.25 + up * 1.5) * 0.7;
     if (this.photo) {
       lens.aperture = this.photo.aperture;
       lens.exposure = this.photo.exposure;

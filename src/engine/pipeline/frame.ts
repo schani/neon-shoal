@@ -1,5 +1,5 @@
 import {
-  DepthTexture, HalfFloatType, type MRTNode, NearestFilter, type PerspectiveCamera, RenderTarget, type Scene, type Texture, UnsignedByteType, type WebGPURenderer,
+  BlendMode, DepthTexture, HalfFloatType, MaterialBlending, type MRTNode, NearestFilter, type PerspectiveCamera, RenderTarget, type Scene, type Texture, UnsignedByteType, type WebGPURenderer,
 } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
 import type { N } from '../nodes';
@@ -8,6 +8,7 @@ import { DepthOfFieldPass } from './depthOfField';
 import { DevelopPass } from './develop';
 import type { Exposure } from './exposure';
 import type { GradeUniforms } from './grades';
+import { motionOutput } from './motion';
 import { noiseFrame } from './noise';
 import { OcclusionPass } from './occlusion';
 import type { Features } from './quality';
@@ -38,14 +39,14 @@ const SKY_DISTANCE = 420;
 
 const context = screenLightContext();
 /** Shared by all frames, so a still reuses the live picture's pipelines. */
-const SURFACE: MRTNode = mrt({ output, surface: Fn(() => vec4(octEncode(normalWorld.normalize()), float(roughness).clamp(0, 1), 1))() });
+const SURFACE: MRTNode = mrt({ output, surface: Fn(() => vec4(octEncode(normalWorld.normalize()), float(roughness).clamp(0, 1), output.a))(), motion: motionOutput }).setBlendMode('surface', new BlendMode(MaterialBlending));
 /** One output, but its own: otherwise three.js would take this pass and the sea's mirror for the same one and rebuild pipelines whenever they alternate. */
 const BLENDED: MRTNode = mrt({ output });
 
 /**
  * Every pass needed to turn the scene into one developed image at one output size:
  *
- * opaque (colour, normal + roughness, depth) → occlusion → air → transparent → temporal upscale → reflections →
+ * opaque (colour, normal + roughness, motion of movers (see motion.ts), depth) → occlusion → air → transparent → temporal upscale → reflections →
  * depth of field → bloom → metering → develop.
  *
  * Occlusion and reflections feed the next frame's materials, so the city is drawn once per frame.
@@ -72,12 +73,13 @@ export class Frame {
   constructor(private readonly ctx: FrameContext) {
     const depthTexture = new DepthTexture(1, 1);
     depthTexture.name = 'Scene depth';
-    this.scene = new RenderTarget(1, 1, { count: 2, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture });
+    this.scene = new RenderTarget(1, 1, { count: 3, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture });
     this.scene.textures[0]!.name = 'output';
     const surface = this.scene.textures[1]!;
     surface.name = 'surface';
     surface.type = UnsignedByteType;
     surface.internalFormat = 'rgb10a2unorm' as never;
+    this.scene.textures[2]!.name = 'motion';
     this.air = new RenderTarget(1, 1, { type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture });
     this.air.texture = this.fogged.texture;
 

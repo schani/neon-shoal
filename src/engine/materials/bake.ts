@@ -47,9 +47,9 @@ export function bakeMips(device: GPUDevice, pass: GPUComputePassEncoder, pipelin
 }
 
 /** Compile entry points of one shader without blocking the main thread. */
-export function pipelines(device: GPUDevice, code: string, entries: readonly string[]): Promise<GPUComputePipeline[]> {
+export function pipelines(device: GPUDevice, code: string, entries: readonly string[], constants: Record<string, number> = {}): Promise<GPUComputePipeline[]> {
   const module = device.createShaderModule({ code });
-  return Promise.all(entries.map((entryPoint) => device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })));
+  return Promise.all(entries.map((entryPoint) => device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint, constants } })));
 }
 
 /** Procedural PBR arrays. `surface`: normal.xy, roughness, height. `tone`: value, hue shift, occlusion, wear order. */

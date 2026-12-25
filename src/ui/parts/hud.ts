@@ -86,19 +86,26 @@ function tierPlate(ui: Ui): Node {
   const plate = h('button.plate.hung.tier.dock', { type: 'button' }, h('span.tier-text', {}, name, count), map);
   hoverSound(ui, plate);
   const stops = [...map.querySelectorAll('.stop')];
-  ui.store.watch((v) => v.tier, ({ index, name: label, next, content }) => {
-    const from = TIERS[index]!.at;
-    const part = next === null ? 0 : Math.min(1, (content - from) / (next - from));
+  const show = () => {
+    const { tier: { index, name: label, next, nextRooms, content }, rooms } = ui.store.view;
+    const from = TIERS[index]!;
+    const people = next === null ? 0 : Math.min(1, (content - from.at) / (next - from.at));
+    const size = nextRooms ? Math.min(1, Math.max(0, (rooms - from.rooms) / (nextRooms - from.rooms))) : 1;
+    const part = Math.min(people, size);
+    // People first; once enough of them are happy, what is missing is city.
+    const small = next !== null && content >= next && size < 1;
     map.style.setProperty('--p', String((index + part) / (TIERS.length - 1)));
     stops.forEach((s, i) => s.classList.toggle('past', i <= index));
     name.textContent = label;
-    count.textContent = next === null ? `${content}` : `${content}/${next}`;
-    attr(plate, 'aria-label', `${label}: ${content} contented residents${next === null ? '' : `, ${next} for the next stop`}`);
-  });
+    count.textContent = next === null ? `${content}` : small ? `${rooms}/${nextRooms} rooms` : `${content}/${next}`;
+    attr(plate, 'aria-label', `${label}: ${content} contented residents${next === null ? '' : `, ${next} and ${nextRooms} rooms for the next stop`}`);
+  };
+  ui.store.watch((v) => v.tier, show);
+  ui.store.watch((v) => v.rooms, show);
   const box = h('div.pop.plate.dock.tier-box', { role: 'dialog', 'aria-label': 'Growth of the city' });
   ui.panels.add('tier', box, plate, () => {
-    const rows = TIERS.map((t) => h('li', {}, h('i.stop'), h('span', {}, t.name), h('small', {}, t.at ? `${t.at} at home` : 'Open water')));
-    box.append(h('p.pop-title', {}, 'Next stop', ja(JA.tier)), h('ol.stops', {}, ...rows), h('p.pop-note', {}, 'People move in when a home suits them. Contented residents carry the city to its next stop.'));
+    const rows = TIERS.map((t) => h('li', {}, h('i.stop'), h('span', {}, t.name), h('small', {}, t.at ? `${t.at} at home${t.rooms ? `, ${t.rooms} rooms` : ''}` : 'Open water')));
+    box.append(h('p.pop-title', {}, 'Next stop', ja(JA.tier)), h('ol.stops', {}, ...rows), h('p.pop-note', {}, 'People move in when a home suits them. Contented residents and enough rooms carry the city to its next stop.'));
     ui.store.watch((v) => v.tier.index, (index) => rows.forEach((r, i) => {
       r.classList.toggle('past', i <= index);
       attr(r, 'aria-current', i === index ? 'step' : null);

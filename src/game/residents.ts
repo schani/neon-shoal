@@ -8,6 +8,12 @@ export type Need = { text: string } & (
   | { kind: 'near'; formation: FormationKind; within: number }
   | { kind: 'floor'; min?: number; max?: number }
   | { kind: 'style'; styles: readonly StyleId[]; hues?: readonly number[] }
+  /** Nothing built on top. */
+  | { kind: 'roof' }
+  /** How many other residents live within so many metres. */
+  | { kind: 'folk'; min?: number; max?: number; within: number }
+  /** Metres to keep from one particular resident. */
+  | { kind: 'person'; who: string; beyond: number }
 );
 
 export interface Character {
@@ -29,6 +35,10 @@ const field = (field: FieldKind, text: string, limits: { min?: number; max?: num
 const near = (formation: FormationKind, text: string, within = 9): Need => ({ kind: 'near', formation, text, within });
 const floor = (text: string, limits: { min?: number; max?: number }): Need => ({ kind: 'floor', text, ...limits });
 const style = (text: string, styles: readonly StyleId[], hues?: readonly number[]): Need => ({ kind: 'style', text, styles, hues });
+
+const roof = (text: string): Need => ({ kind: 'roof', text });
+const folk = (text: string, within: number, limits: { min?: number; max?: number }): Need => ({ kind: 'folk', text, within, ...limits });
+const away = (who: string, text: string, beyond: number): Need => ({ kind: 'person', who, text, beyond });
 
 /** Everyone who may move in, in the order they ask. Each wave opens with two easy ones. */
 export const CAST: readonly Character[] = [
@@ -91,7 +101,7 @@ export const CAST: readonly Character[] = [
     thanks: 'Forty shirts out by six. That is a flag, where I come from.',
     complaint: 'These aren’t Stacks. Where do I hang a duvet, on my pride?',
     chat: ['Rain is just a rinse cycle nobody asked for.', 'I know everyone’s socks. I say nothing.'],
-    needs: [style('In the Stacks', [0])],
+    needs: [style('In the Stacks', [0]), folk('A neighbour within ten metres', 10, { min: 1 })],
   },
   {
     id: 'pim',
@@ -99,11 +109,11 @@ export const CAST: readonly Character[] = [
     trade: 'Skiff courier',
     color: 0x4adf9a,
     wave: 1,
-    ask: 'One plank sticking out into the water, that’s all, somewhere to tie the skiff. And me near it. Deliveries were due yesterday.',
+    ask: 'One plank sticking out into the water, that’s all, somewhere to tie the skiff. And me near it, no more than two floors up. Deliveries were due yesterday.',
     thanks: 'Bed to boat in nine seconds. Eight in socks.',
     complaint: 'Somebody built around my jetty. The skiff is in the bath.',
     chat: ['Fragile means throw it gently.', 'I once delivered a fridge to a lighthouse. Upstairs.'],
-    needs: [near('pier', 'Beside a pier', 14)],
+    needs: [near('pier', 'Beside a pier', 14), floor('Second floor or lower', { max: 2 })],
   },
   {
     id: 'sunniva',
@@ -115,7 +125,7 @@ export const CAST: readonly Character[] = [
     thanks: 'Eight hours. I dreamt about nothing at all. Wonderful.',
     complaint: 'I have been awake since yesterday and I know where the fuse box is.',
     chat: ['Everyone is brave until the thermometer comes out.', 'If you can hear me whispering, you’re on the wrong ward.'],
-    needs: [field('hush', 'Quiet enough to sleep by day', { min: 7.5 }), field('glow', 'No neon at the window', { max: 2 })],
+    needs: [field('hush', 'Quiet enough to sleep by day', { min: 8 }), field('glow', 'No neon at the window', { max: 1.5 })],
   },
   {
     id: 'tamsin',
@@ -135,11 +145,11 @@ export const CAST: readonly Character[] = [
     trade: 'Ham radio hermit',
     color: 0xff5a5a,
     wave: 1,
-    ask: 'I talk to a man called Gerald on the other side of the world. A tall lonely tower on its own rock would help me hear Gerald.',
+    ask: 'I talk to a man called Gerald on the other side of the world. A tall lonely tower on its own rock, nobody else on it, would help me hear Gerald.',
     thanks: 'Gerald says hello. Gerald says the weather is fine.',
-    complaint: 'I have lost Gerald.',
+    complaint: 'I have lost Gerald. Or somebody has moved in on top of him.',
     chat: ['We have never discussed anything important. That’s why it works.', 'Some nights it’s only static. Good static, mind.'],
-    needs: [field('signal', 'Strong signal', { min: 6 })],
+    needs: [field('signal', 'Strong signal', { min: 7 }), folk('No resident within fourteen metres', 14, { max: 0 })],
   },
   {
     id: 'lucasta',
@@ -160,11 +170,11 @@ export const CAST: readonly Character[] = [
     trade: 'Bridge toll collector',
     color: 0x9fb4c8,
     wave: 2,
-    ask: 'I collected tolls on a bridge until they moved the river. Build one in the air this time. Nobody can move the air.',
+    ask: 'I collected tolls on a bridge until they moved the river. Build one in the air this time, with a few people around to cross it. Nobody can move the air.',
     thanks: 'Eleven people crossed today. I nodded at each of them. No charge.',
-    complaint: 'You took the bridge down. Now it’s two towers ignoring each other.',
+    complaint: 'No bridge, or nobody to cross it. Either way I am nodding at gulls.',
     chat: ['Exact change is a form of kindness.', 'I still ask people where they’re headed. Habit. The answers have improved.'],
-    needs: [near('skybridge', 'By a skybridge', 12)],
+    needs: [near('skybridge', 'By a skybridge', 12), folk('Three residents close by, to nod at', 24, { min: 3 })],
   },
   {
     id: 'wilhelmina',
@@ -172,11 +182,11 @@ export const CAST: readonly Character[] = [
     trade: 'Bathhouse critic',
     color: 0x5ad8d0,
     wave: 2,
-    ask: 'Hot water, open sky, tall walls so nobody sees my ankles. Is there a roof like that? I have a towel and a deadline.',
+    ask: 'Hot water, open sky, tall walls so nobody sees my ankles. Is there a roof like that? And hushed, please. I have a towel and a deadline.',
     thanks: 'Four and a half ladles. The half is missing on principle.',
-    complaint: 'The bath is overlooked, or gone. I can’t decide which is ruder.',
+    complaint: 'The bath is overlooked, or gone, or somebody is whistling. I can’t decide which is rudest.',
     chat: ['I once gave a sauna no stars. It was a cupboard.', 'You may talk in a bath. You may not network.'],
-    needs: [near('terrace', 'By a roof tucked between taller walls')],
+    needs: [near('terrace', 'By a roof tucked between taller walls'), field('hush', 'And hushed', { min: 7 })],
   },
   {
     id: 'emrys',
@@ -200,7 +210,7 @@ export const CAST: readonly Character[] = [
     thanks: 'Its lift stuck on nine this morning. I had a second coffee.',
     complaint: 'Either I’ve gone up or the tower’s gone down. I retired from both.',
     chat: ['People press the button twice. It knows. It’s always known.', 'Stairs are just a lift that needs you more.'],
-    needs: [floor('Ground floor', { max: 1 }), near('crown', 'In sight of a tower above all others', 32)],
+    needs: [floor('Ground floor', { max: 1 }), near('crown', 'Close to a tower above all others', 20)],
   },
   {
     id: 'florian',
@@ -220,11 +230,11 @@ export const CAST: readonly Character[] = [
     trade: 'Kite maker',
     color: 0xff5fa2,
     wave: 2,
-    ask: 'Horizon on every side and a long drop beneath. The kites won’t test themselves. The last tester resigned mid-air.',
+    ask: 'The very top, horizon all round, a long drop beneath. The kites won’t test themselves. The last tester resigned mid-air.',
     thanks: 'I can see weather before it has made up its mind.',
     complaint: 'Someone parked a building in my wind.',
     chat: ['A kite is a letter to the wind. Mostly it writes back “no”.', 'String is the important part. Anyone can let go.'],
-    needs: [field('view', 'A wide view', { min: 6 }), floor('Sixth floor or higher', { min: 6 })],
+    needs: [roof('Nothing built on top'), field('view', 'A wide view', { min: 7 }), floor('Sixth floor or higher', { min: 6 })],
   },
   {
     id: 'bartholomew',
@@ -236,7 +246,7 @@ export const CAST: readonly Character[] = [
     thanks: 'They’ve settled. You can tell, they’ve stopped arranging themselves into words.',
     complaint: 'The water is moving, or the street is shouting. The eels have formed a committee.',
     chat: ['The big one is called Margaret. She was here first.', 'They glow a little if you tell them good news.'],
-    needs: [near('lagoon', 'On a lagoon', 10), field('hush', 'Quiet water, quiet street', { min: 6.5 })],
+    needs: [near('lagoon', 'On a lagoon', 10), field('hush', 'Quiet water, quiet street', { min: 7 })],
   },
   {
     id: 'zuleika',
@@ -261,7 +271,7 @@ export const CAST: readonly Character[] = [
     thanks: 'The 8:15 arrived at 8:15. I have framed the clock.',
     complaint: 'No pad. Eleven flyers are circling and one of them is my mother.',
     chat: ['Delayed is a feeling, not a time.', 'I wave them in. They can’t see me. I wave anyway.'],
-    needs: [near('skyport', 'By a landing pad', 16)],
+    needs: [near('skyport', 'By a landing pad', 16), field('view', 'A clear approach', { min: 5 })],
   },
   {
     id: 'henrike',
@@ -269,11 +279,11 @@ export const CAST: readonly Character[] = [
     trade: 'Postwoman',
     color: 0xe05a4a,
     wave: 3,
-    ask: 'I count steps. Four houses, each one floor above the last, would do nicely. My knees disagree, but they’ve had their say.',
+    ask: 'I count steps. Four houses, each one floor above the last, and five doors worth knocking on. My knees disagree, but they’ve had their say.',
     thanks: 'Up at seven, down by noon, and calves like bollards.',
-    complaint: 'There’s a step missing. I found it with my shin.',
+    complaint: 'There’s a step missing, or a letterbox. I found it with my shin.',
     chat: ['Bills go under the door. Love letters I knock for.', 'The dogs here are holograms. Still bite in spirit.'],
-    needs: [near('stair', 'By buildings that climb like stairs')],
+    needs: [near('stair', 'By buildings that climb like stairs'), folk('Five residents on the round', 30, { min: 5 })],
   },
   {
     id: 'aurelio',
@@ -297,7 +307,7 @@ export const CAST: readonly Character[] = [
     thanks: 'The floor creaks in a nice key. (F.) (F sharp.)',
     complaint: 'We are over dry land, or out of range. (Both feel like a betrayal.)',
     chat: ['We take turns finishing. (Sentences.) (And the soup.)', 'Nobody has ever asked which of us is older. (Me.) (It’s written down.)'],
-    needs: [near('stilt', 'By a room that hangs over the sea', 10), field('signal', 'Decent signal', { min: 4 })],
+    needs: [near('stilt', 'By a room that hangs over the sea', 10), field('signal', 'Decent signal', { min: 5 })],
   },
   {
     id: 'crispin',
@@ -305,11 +315,11 @@ export const CAST: readonly Character[] = [
     trade: 'Rooftop beekeeper',
     color: 0xffd23c,
     wave: 3,
-    ask: 'Forty thousand tenants, all female, all furious. They need flowers in reach and nothing in the flight path. High up, thank you.',
+    ask: 'Forty thousand tenants, all female, all furious. They need flowers in reach and nothing in the flight path. On a roof, high up, thank you.',
     thanks: 'They have voted. You may stay.',
     complaint: 'They have voted again.',
     chat: ['This honey tastes of neon. Nobody can explain it, everyone has a second spoon.', 'Move slowly. Good advice generally.'],
-    needs: [field('green', 'Flowers in reach', { min: 5 }), field('view', 'An open flight path', { min: 4 }), floor('Fourth floor or higher', { min: 4 })],
+    needs: [field('green', 'Flowers in reach', { min: 5 }), roof('On the roof'), field('view', 'An open flight path', { min: 5 }), floor('Fourth floor or higher', { min: 4 })],
   },
   {
     id: 'gudrun',
@@ -321,7 +331,7 @@ export const CAST: readonly Character[] = [
     thanks: 'The press next door is in seven-four. I’ve asked it to join the band.',
     complaint: 'It’s gone quiet. I can hear myself. Awful.',
     chat: ['WHAT?', 'I’m told I speak loudly. I’m told it by text.'],
-    needs: [field('hush', 'As noisy as it gets', { max: 4 }), field('glow', 'With neon to match', { min: 5 })],
+    needs: [field('hush', 'As noisy as it gets', { max: 3.5 }), field('glow', 'With neon to match', { min: 5 })],
   },
   {
     id: 'linnea',
@@ -355,9 +365,9 @@ export const CAST: readonly Character[] = [
     wave: 3,
     ask: 'An arch to stand under, a pier to look at, and neighbours who mind their own business. I am retired. Ask anyone. Don’t ask Pim.',
     thanks: 'Nobody has asked me a single question. Delightful people.',
-    complaint: 'It is getting awfully loud and open around here. I feel described.',
+    complaint: 'It is getting awfully loud and open around here. Or Pim has moved. I feel described.',
     chat: ['It fell off a boat. I was on the boat. I was holding it.', 'I pay full duty now. It’s thrilling.'],
-    needs: [near('arch', 'Near an arch', 16), near('pier', 'And a pier', 26), field('hush', 'Discreetly quiet', { min: 7 })],
+    needs: [near('arch', 'Near an arch', 16), near('pier', 'And a pier', 26), field('hush', 'Discreetly quiet', { min: 7 }), away('pim', 'Forty metres from Pim', 40)],
   },
 
   {
@@ -366,11 +376,11 @@ export const CAST: readonly Character[] = [
     trade: 'Whale listener',
     color: 0x7ae0ff,
     wave: 4,
-    ask: 'There is a song under the city. If you ring an island with water, and ring the water with streets, it comes up to breathe. Quietly, now.',
+    ask: 'There is a song under the city. If you ring an island with water, and ring the water with streets, it comes up to breathe. Quietly, now. That drummer lives far away, I hope?',
     thanks: 'She went round twice tonight. I think the second time was for you.',
     complaint: 'She has stopped singing. I haven’t stopped listening.',
     chat: ['She isn’t really there. Neither is most of what we love, at any given moment.', 'Put your hand on the railing. Feel that? That’s her, clearing her throat.'],
-    needs: [near('orbital', 'By an island inside a lagoon', 22), field('hush', 'Quiet enough to hear her', { min: 7.5 })],
+    needs: [near('orbital', 'By an island inside a lagoon', 22), field('hush', 'Quiet enough to hear her', { min: 7.5 }), away('gudrun', 'Far from Gudrun’s drums', 45)],
   },
   {
     id: 'desmond',
@@ -402,10 +412,10 @@ export const CAST: readonly Character[] = [
     trade: 'Mayor, self-appointed',
     color: 0xffc24a,
     wave: 4,
-    ask: 'I have been mayor since Tuesday. I require a market to shake hands in, a bridge to cut the ribbon on, leaves, and light for the photographs.',
+    ask: 'I have been mayor since Tuesday. I require a market to shake hands in, a bridge to cut the ribbon on, light for the photographs, and constituents.',
     thanks: 'My first act was to thank you. My second was lunch.',
     complaint: 'I note with regret that something has been demolished. I note it with a megaphone.',
     chat: ['I ran unopposed. I also walked unopposed.', 'Vote for me. There’s no ballot. Just think it.'],
-    needs: [near('nightmarket', 'By a night market', 16), near('skybridge', 'And a skybridge', 30), field('green', 'With greenery', { min: 3.5 }), field('glow', 'And good light', { min: 6 })],
+    needs: [near('nightmarket', 'By a night market', 16), near('skybridge', 'And a skybridge', 30), field('glow', 'And good light', { min: 6 }), folk('Twelve residents close by', 48, { min: 12 })],
   },
 ];
