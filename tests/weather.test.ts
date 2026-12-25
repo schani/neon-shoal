@@ -30,7 +30,7 @@ it('leaves the steam of a vent alone when another one is built', () => {
 
 it('splashes at every platform of a large stroke', () => {
   const scene = new Scene();
-  const bursts = new Bursts(scene, gi, noise, new Roofs());
+  const bursts = new Bursts(scene, gi, noise, new Roofs({} as never, scene));
   const weather: Pick<WeatherFx, 'burst' | 'tumble'> = { burst: (kind, x, y, z, color, delay = 0, yaw = 0, share = 1) => bursts.emit(kind, x, y, z, color, delay, yaw, share), tumble: () => {} };
   const town = new Town(createGrid());
   const { centers } = town.grid;

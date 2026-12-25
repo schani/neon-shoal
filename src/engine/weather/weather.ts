@@ -6,6 +6,7 @@ import { Debris, type Loose } from './debris';
 import { Lightning } from './lightning';
 import { Rain, SHOWERS } from './rain';
 import type { Roofs } from './roofs';
+import { Splashes } from './splashes';
 import { Vents } from './vents';
 
 export interface Vent {
@@ -20,6 +21,7 @@ export interface Vent {
 /** Rain, splashes, steam, embers and lightning. */
 export class WeatherFx {
   private readonly rain: Rain;
+  private readonly splashes: Splashes;
   private readonly bursts: Bursts;
   private readonly debris: Debris;
   private readonly vents: Vents;
@@ -32,6 +34,7 @@ export class WeatherFx {
     private readonly roofs: Roofs,
   ) {
     this.rain = new Rain(scene, gi, sky.noise, this.roofs);
+    this.splashes = new Splashes(scene, gi, this.roofs);
     this.bursts = new Bursts(scene, gi, sky.noise, this.roofs);
     this.debris = new Debris(scene, gi, this.roofs);
     this.vents = new Vents(scene, gi, sky.noise);
@@ -44,7 +47,9 @@ export class WeatherFx {
   }
 
   update(dt: number, camera: PerspectiveCamera): void {
+    this.roofs.follow(dt, camera);
     this.rain.update(dt, camera);
+    this.splashes.update(camera);
     this.bursts.update();
     this.debris.update();
     this.lightning.update();
