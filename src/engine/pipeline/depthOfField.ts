@@ -3,7 +3,7 @@ import type { N } from '../nodes';
 import { Computed } from './computed';
 import { input, tap } from './screenPass';
 import { V } from './view';
-import { cos, float, fract, If, int, Loop, max, min, mix, sin, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
+import { cos, float, floor, fract, If, int, Loop, max, min, mix, sin, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
 
 /** Large-format sensor, 24 mm tall. The vertical field of view fixes the focal length. */
 export const SENSOR_HEIGHT = 0.024;
@@ -144,13 +144,14 @@ export class DepthOfFieldPass {
       const cell: N = vec2(pixel).mod(4).toVar();
       const turn: N = fract(cell.x.mul(5).add(cell.y.mul(7)).add(cell.x.mul(cell.y).mul(3)).add(0.5).div(16)).toVar();
       const barrel: N = here.sub(0.5).mul(2 * CAT_EYE).mul(vec2(V.outSize.x.div(V.outSize.y).mul(0.6), 1)).toVar();
-      const count: N = float(this.taps).toVar();
+      // A small blur is as smooth with fewer.
+      const count: N = floor(float(this.taps).mul(reach.div(this.limit).mul(1.8).clamp(0.3, 1))).toVar();
       const nearness = (r: N): N => smoothstep(0.3, 1.3, r.negate());
       // Behind a blurred edge the picture is unknown: its surroundings fill in.
       const hidden: N = nearness(centre.a).toVar();
       const behind: N = vec4(centre.rgb, 1).mul(hidden.oneMinus().max(1e-3)).div(own.mul(own).max(0.25)).toVar();
       const front: N = vec4(0).toVar();
-      Loop({ start: int(0), end: int(this.taps), type: 'int', condition: '<' }, ({ i }: N) => {
+      Loop({ start: int(0), end: int(count), type: 'int', condition: '<' }, ({ i }: N) => {
         const share: N = sqrt(float(i).add(turn).div(count)).toVar();
         const a: N = float(i).add(turn).mul(GOLDEN).toVar();
         const o: N = vec2(cos(a), sin(a)).mul(share).toVar();

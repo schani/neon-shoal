@@ -1,4 +1,4 @@
-import { type ExternalTexture, NearestFilter, type WebGPURenderer } from 'three/webgpu';
+import { type ExternalTexture, NearestFilter, StorageBufferAttribute, type WebGPURenderer } from 'three/webgpu';
 import { DECALS, type MatId, Mat } from '../geometry/meshWriter';
 import { type Tiers, TextureArray } from '../textures/textureArray';
 import { bakeMips, createBaked, gpuDevice, MIP_WGSL, pipelines } from './bake';
@@ -101,28 +101,30 @@ const LO = names.filter((n) => !SURFACE_SETS[n].hi);
 export const LOW_LAYER = 64;
 export const layerOf = (n: SurfaceSetName): number => (SURFACE_SETS[n].hi ? HI.indexOf(n) : LOW_LAYER + LO.indexOf(n));
 
-const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v));
-const v = (a: readonly number[]): string => `vec${a.length}f(${a.map(f).join(', ')})`;
-
-/** `lookOf(id)`: what the shader knows about each surface id. */
+const LOOK_IDS = 128;
+/** What the shader knows about each surface id: four vectors apiece, as `lookOf` reads them. */
+function lookTable(): Float32Array {
+  const out = new Float32Array(LOOK_IDS * 16);
+  for (let id = 0; id < LOOK_IDS; id++) {
+    const { set, size, wash = 0, porous = 0, rough = [1, 0], soft = 0, deep, rusts, glazed } = LOOKS[id as MatId] ?? LOOKS[Mat.concrete]!;
+    const s: SurfaceSet = SURFACE_SETS[set];
+    const k = size ? size / s.size[0] : 1;
+    const flags = [s.painted, s.metal, deep, rusts, glazed].reduce((bits, on, i) => bits + (on ? 1 << i : 0), 0);
+    out.set([layerOf(set) + 128 * flags, s.relief * k, s.spread, s.blend, s.size[0] * k, s.size[1] * k, ...s.grid, ...s.mean, wash, porous, soft, ...rough], id * 16);
+  }
+  return out;
+}
+export const LOOKS_PARAM = 'looks: ptr<storage, array<vec4f>, read>';
+/** `lookOf(id, looks)`: how a surface id looks. */
 export const LOOKS_WGSL = /* wgsl */ `
 struct Look {
   layer: i32, size: vec2f, grid: vec2f, relief: f32, mean: vec3f, spread: f32, blend: f32, /** The mask marks paint. */ painted: f32, metal: f32,
   wash: f32, porous: f32, rough: vec2f, soft: f32, deep: f32, rusts: f32, glazed: f32,
 }
-fn lookOf(id: i32) -> Look {
-  switch (id) {
-    ${Object.entries(LOOKS)
-      .map(([id, l]) => {
-        const s: SurfaceSet = SURFACE_SETS[l.set];
-        const { size, wash = 0, porous = 0, rough = [1, 0], soft = 0, deep = false, rusts = false, glazed = false } = l;
-        const k = size ? size / s.size[0] : 1;
-        const args = [f(s.relief * k), v(s.mean), f(s.spread), f(s.blend), f(s.painted ? 1 : 0), f(s.metal ? 1 : 0), f(wash), f(porous), v(rough), f(soft), f(deep ? 1 : 0), f(rusts ? 1 : 0), f(glazed ? 1 : 0)];
-        return `case ${id}: { return Look(${layerOf(l.set)}, ${v(s.size.map((m) => m * k))}, ${v(s.grid)}, ${args.join(', ')}); }`;
-      })
-      .join('\n    ')}
-    default: { return Look(0, vec2f(2.2), vec2f(-1.0), 0.004, vec3f(0.2), 0.006, 2.0, 0.0, 0.0, 0.6, 0.8, vec2f(1.0, 0.0), 0.0, 0.0, 0.0, 0.0); }
-  }
+fn lookOf(id: i32, ${LOOKS_PARAM}) -> Look {
+  let i = u32(clamp(id, 0, ${LOOK_IDS - 1})) * 4u; let a = looks[i]; let b = looks[i + 1u]; let c = looks[i + 2u]; let d = looks[i + 3u];
+  let bits = u32(a.x); let is = vec4f((vec4u(bits) >> vec4u(7u, 8u, 9u, 10u)) & vec4u(1u));
+  return Look(i32(bits & 127u), b.xy, b.zw, a.y, c.xyz, a.z, a.w, is.x, is.y, c.w, d.x, d.zw, d.y, is.z, is.w, f32((bits >> 11u) & 1u));
 }`;
 
 const URL_BASE = '/assets/surfaces/';
@@ -134,6 +136,8 @@ export class SurfaceLibrary {
   /** Sheets of decal art, colour and opacity, and noise. Both are sampled with the scans' sampler. */
   readonly marks: ExternalTexture;
   readonly noise: ExternalTexture;
+  /** For `lookOf`. */
+  readonly looks = new StorageBufferAttribute(lookTable(), 4);
   /** Resolves when the noise is drawn. */
   readonly ready: Promise<void>;
   /** Colour, normal and masks of both sizes. */
