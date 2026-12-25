@@ -2,7 +2,7 @@ import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
 import { type Act, build, cageOver, coolerAt, did, grilleOver, hoodOver, painted } from '../../plan';
-import { buildingSign, cableRun, damaged, downlight, extra, festoon, fireEscape, FLUORESCENT, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks, tubeLight, TUNGSTEN, weave } from '../common';
+import { buildingSign, cableRun, damaged, downlight, extra, festoon, fireEscape, FLUORESCENT, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks, tubeLight, TUNGSTEN, weave, woundOn } from '../common';
 import { coatOf, type Root, rootsOf } from './cover';
 import { glazing } from './glass';
 import { concrete, DARK, drumTint, GROW, type Look, lookFor, roll, rust } from './look';
@@ -338,12 +338,8 @@ function wear(w: MeshWriter, j: Job): void {
   const e = c.wall.edge;
   streaks(w, c, 4);
   const v = (n: number) => roll(c, e, level, 60 + n);
-  if (c.w > 2.6 && v(0) < 0.4) {
-    const [wide, tall] = [0.5 + 1.3 * v(1), 0.4 + 1.4 * v(2)];
-    const [x, y] = [wide * 0.6 + (c.w - wide * 1.2) * v(3), tall * 0.6 + (h - tall * 1.2 - 0.3) * v(4)];
-    const at = { x0: x - wide * 0.6, x1: x + wide * 0.6, y0: y - tall * 0.6 - 0.6, y1: y + tall * 0.6 };
-    if (![...s.openings, ...s.features].some((o) => o.x0 < at.x1 && o.x1 > at.x0 && o.y0 < at.y1 && o.y1 > at.y0)) damaged(w, x, y, wide, tall, v(5), ...skinOf(j));
-  }
+  const hurt = c.w > 2.2 && v(0) < 0.45 && woundOn(c.w, slab ? h - slab.tall : h, level === 0, [...s.openings, ...s.features], (n) => v(n));
+  if (hurt) damaged(w, hurt, v(7), ...skinOf(j));
   if (!slab || s.features.some((f) => reachOf(f))) return;
   for (let i = 0, n = Math.ceil(c.w / 3.2); i < n; i++) {
     const t = roll(c, e, level, 74 + i);

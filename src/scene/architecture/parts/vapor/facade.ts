@@ -292,7 +292,7 @@ export function storey(w: MeshWriter, c: WallCtx, p: Path): void {
   s.balconies.forEach((o, i) => balcony(w, c, k, p, o, at(20 + i)));
   s.bows.forEach((o, i) => bow(w, c, k, o, at(30 + i)));
   for (const f of s.features) feature(w, c, k, f);
-  for (const o of s.scraps) scrap(w, k, o, at(40)(1));
+  for (const o of s.scraps) scrap(w, k, o, at(40)(1), s.brow?.y ?? h);
   for (const o of units) for (const v of o.acts) act(w, c, k, o, v);
   for (const m of s.marks) stain(w, m);
   weather(w, c, k, units, a, b, 0, s.brow ? s.brow.y : h);
@@ -592,7 +592,7 @@ function ledWall(w: MeshWriter, k: Look, o: Rung): void {
 }
 
 /** What was hung on a blank stretch, or put right on it. */
-function scrap(w: MeshWriter, k: Look, { kind, x, y }: Scrap, s: number): void {
+function scrap(w: MeshWriter, k: Look, { kind, x, y }: Scrap, s: number, high: number): void {
   switch (kind) {
     case 'grille':
       w.prop('vent_grille', x, y + 0.6, 0, { seed: s, wear: 0.9 }).decal('leak', x - 0.3, y - 0.9, x + 0.3, y + 0.5, 0.001, { seed: s });
@@ -611,9 +611,12 @@ function scrap(w: MeshWriter, k: Look, { kind, x, y }: Scrap, s: number): void {
       w.pop();
       break;
     }
-    case 'mended':
-      damaged(w, x, y + 0.2, 0.5 + 1.1 * ((s * 7) % 1), 0.4 + 1.4 * ((s * 13) % 1), s, k.body, k.wall);
+    case 'mended': {
+      const tall = 0.6 + 1.4 * ((s * 13) % 1);
+      const wide = 0.5 + 1.2 * ((s * 7) % 1);
+      damaged(w, y > 1.4 ? { x, y: high - 0.2 * tall, wide, tall, top: high } : { x, y: 0.15 * tall, wide, tall, foot: 0 }, s, k.body, k.wall);
       break;
+    }
     case 'bricks': {
       const [a, b, t] = [0.34 + 0.22 * s, y - 0.1, y + 0.9 + 0.5 * s];
       w.stream('detail').surface(s < 0.5 ? Mat.brick : Mat.concrete, s < 0.5 ? 0x94705f : 0x9a958a, { wear: 0.9 }).rect(x - a, b, x + a, t, 0.006);

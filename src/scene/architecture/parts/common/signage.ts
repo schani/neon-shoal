@@ -284,4 +284,3 @@ export function lantern(w: MeshWriter, x: number, y: number, z: number, r: numbe
   if (power <= 0) return;
   bulb(w, x, y0 + h / 2, z, slot.color, nits(glow) * Math.PI * r * h * 0.6, { w: r * 2, shadow: 0.15 });
 }
-
