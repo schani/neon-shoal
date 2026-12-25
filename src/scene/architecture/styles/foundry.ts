@@ -1,17 +1,23 @@
-import { isTank, tankWall } from '../parts/foundry/tank';
 import { deck, quay, under } from '../parts/foundry/ground';
-import { roof } from '../parts/foundry/roofs';
-import { shed } from '../parts/foundry/shed';
+import { bay, hall } from '../parts/foundry/halls';
+import { isTank, openBay, openStorey, tankWall } from '../parts/foundry/plant';
+import { RIDGE, roof } from '../parts/foundry/roofs';
 import { beginRoom, panelAt } from '../parts/spire/outline';
 import type { StyleBuilder } from '../context';
 
-/** Heavy industry: corrugated halls under one running roof, silos where a column stands alone, fire at street level. */
+/** Heavy industry at night: sheeted halls under one running saw-tooth, open floors of machinery, vessels where a column stands alone. */
 export const foundry: StyleBuilder = {
-  pitch: 1.4,
+  pitch: RIDGE,
   wall(w, c) {
     beginRoom(c.foot);
-    if (isTank(c, c.level)) tankWall(w, c);
-    else shed(w, c, panelAt(c.town, c.cell, c.level, c.wall.edge));
+    const { town, cell, level } = c;
+    if (isTank(town, cell, level)) {
+      tankWall(w, c);
+      return;
+    }
+    const f = bay(c, panelAt(town, cell, level, c.wall.edge));
+    if (openStorey(town, cell, level)) openBay(w, f);
+    else hall(w, f);
   },
   roof(w, c) {
     beginRoom(c.foot);

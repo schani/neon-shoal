@@ -36,7 +36,7 @@ def paint_mask(color, rule):
 
 def prepare(job):
     name, spec, raw, out = job
-    d = os.path.join(raw, spec['src'])
+    d = os.path.join(raw, 'src', spec['src'])
     size = 2048 if spec.get('hi') else 1024
     box = (size, size)
     has = lambda k: os.path.exists(f'{d}/{k}.jpg')
