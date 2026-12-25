@@ -2,12 +2,16 @@ import type { GlowMode, GlowPoint, MeshWriter, Pool } from '../../engine';
 import { linear } from '../../engine';
 import { type Formation, type FormationKind, hash, type Town } from '../../model';
 import type { Anchor, AnchorKind } from './anchors';
+import type { V3 } from './kit/shapes';
+
+/** Metres from a crown to the roofs that light its giant. */
+export const THROW = 24;
 
 /** Something that moves every frame. Created when its formation is built, `age` counts seconds since discovery. */
 export type LiveSpec =
   | { kind: 'whale'; x: number; z: number; orbit: number; length: number; height: number; hue: number }
   | { kind: 'koi'; cells: readonly number[]; round?: { x: number; z: number; r: number }; count: number; size: readonly [number, number]; y: readonly [number, number] }
-  | { kind: 'figure'; x: number; y: number; z: number; yaw: number; height: number; hue: number }
+  | { kind: 'figure'; x: number; y: number; z: number; yaw: number; height: number; hue: number; lenses: readonly V3[] }
   | { kind: 'beam'; x: number; y: number; z: number; color: number; length: number };
 
 /** Grass of a lawn: x, y, z, height and yaw, dryness, seed of every tuft. */
@@ -50,6 +54,12 @@ export class Stage {
   /** Stable 0..1 values, tied to a cell so that neighbours joining or leaving do not reshuffle them. */
   rnd(cell: number, salt: number): number {
     return hash(cell, salt, 501);
+  }
+
+  /** The lowest formation of a kind in the whole town among those that `fit`. */
+  lowest(kind: FormationKind, fit: (f: Formation) => boolean): Formation | undefined {
+    const all = new Set([...this.sharing.values()].flat().filter((f) => f.kind === kind && fit(f)));
+    return [...all].sort((a, b) => a.level - b.level || a.cells[0]! - b.cells[0]!)[0];
   }
 
   /** Another formation of this kind using the same cell. */

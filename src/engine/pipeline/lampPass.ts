@@ -7,7 +7,7 @@ import { Computed } from './computed';
 import { noiseAt } from './noise';
 import { input } from './screenPass';
 import { clipToUv, linearDepth, octDecode, V, worldAt } from './view';
-import { Break, float, Fn, If, int, ivec2, Loop, mix, vec2, vec3, vec4 } from './tsl';
+import { Break, float, Fn, If, int, ivec2, Loop, luminance, mix, vec2, vec3, vec4 } from './tsl';
 
 /** What the opaque pass left behind. For `paint` and `matter` see `defer`. */
 export interface Surfaces {
@@ -89,7 +89,9 @@ export class LampPass {
       const noise: N = noiseAt(texel).toVar();
       const eye: N = V.position.sub(position).toVar();
       const away: N = eye.length().toVar();
-      const r: N = this.gi.lamps.gather({ position, away, normal, view: eye.div(away), rough: g.b, matter: m.b, noise: noise.xy }, p.rgb).toVar();
+      const pigment: N = luminance(p.rgb.mul(p.rgb)).toVar();
+      const gloss: N = m.r.greaterThan(0.5).select(pigment, m.r.mul(0.32)).mul(Math.PI).div(pigment.mul(m.r.mul(2).sub(1).max(0).oneMinus()).max(0.002)).max(0.01).toVar();
+      const r: N = this.gi.lamps.gather({ position, away, normal, view: eye.div(away), rough: g.b, matter: m.b, gloss, noise: noise.xy }, p.rgb).toVar();
       const z: N = linearDepth(d).toVar();
       const left: N = this.contact(position, normal, z, r.element(int(3)).xyz, r.element(int(0)).w, noise.z).toVar();
       const near: N = this.occlusion.load(texel).r.max(0.02).pow(0.75);
