@@ -3,7 +3,7 @@ import { DECK_Y } from '../../../../model';
 import type { DeckCtx, RoofCtx, WallCtx } from '../../context';
 import { edgeIn } from './frames';
 import { downlight, TUNGSTEN } from './lamps';
-import { shadeLamp } from './posts';
+import { TIMBER_LAMP } from './lampPosts';
 
 /*
  * What a handful of people do to make a small place bright: nobody else will. It gives way to streets and signs as the town grows.
@@ -29,7 +29,8 @@ export function quayLamp(w: MeshWriter, c: DeckCtx): void {
   if (k === undefined) return;
   edgeIn(w, c.foot, k, DECK_Y);
   w.translate(0.55, 0, 0.55).rotate('y', Math.PI / 4);
-  shadeLamp(w, c.crnd(863), 1800);
+  w.anchor('block', 0, 0, 0, 0.12);
+  TIMBER_LAMP.draw(w, { seed: c.crnd(863), state: 'lit', color: TUNGSTEN, candela: 1800 });
 }
 
 /** Stove on a low roof: somebody is cooking. Foundries have stacks of their own. */

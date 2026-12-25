@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
-import { bend, edgeOut, gate, type Paving, shade, standardQuay, streetDeck, underside } from '../common';
+import { bend, edgeOut, FLUORESCENT, gate, type Paving, shade, standardQuay, streetDeck, underside } from '../common';
 import { concrete, lookFor } from './look';
 import { fern, grassTuft, green, HAND, hedgeRow, leafSurface, tree, vineCurtain } from './plants';
 
@@ -84,7 +84,7 @@ export function litter(w: MeshWriter, x: number, z: number, r: number, seed: num
 
 /** Harbour wall with whatever hangs from its coping. */
 export function quay(w: MeshWriter, c: QuayCtx): void {
-  standardQuay(w, c, { builds: ['cast', 'timber'], wall: 0x75776b, coping: 0x85867a });
+  standardQuay(w, c, { builds: ['cast', 'timber', 'brick', 'granite'], wall: 0x75776b, coping: 0x85867a });
   const e = c.wall.edge;
   if (c.frnd(e, 51) < 0.6) vineCurtain(w, c.w * 0.5 * c.frnd(e, 52), c.h - 0.05, 0.14, c.w * 0.45, 2.2, c.frnd(e, 53), green(c.crnd(7)));
 }
@@ -92,7 +92,7 @@ export function quay(w: MeshWriter, c: QuayCtx): void {
 /** Ribbed slab, stained and dripping, creepers along its free edges. */
 export function soffit(w: MeshWriter, c: UnderCtx): void {
   const k = lookFor(c);
-  underside(w, c, { mat: k.frame, color: k.frameColor, beam: k.frameColor, light: 0xffe0c0 });
+  underside(w, c, { mat: k.frame, color: k.frameColor, beam: k.frameColor, light: FLUORESCENT });
   for (let e = 0; e < 4; e++) {
     if (c.edges[e] !== 'open' || c.rnd(20 + e) > 0.3 + 0.5 * k.grown) continue;
     const l = edgeOut(w, c.foot, e, c.y);

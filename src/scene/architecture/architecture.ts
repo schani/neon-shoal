@@ -60,7 +60,7 @@ export class Architecture {
   private readonly offsets = new Map<number, number>();
   /** Decks (level 0) and roofs claimed by formations, as cell * LEVELS + level. */
   reserved: ReadonlySet<number> = new Set();
-  /** Height of the streets, for everyone who walks on them. */
+  /** Height of the streets and what stands on them, for everyone who walks there. */
   readonly ground: Ground;
 
   constructor(
@@ -68,7 +68,7 @@ export class Architecture {
     private readonly town: Town,
   ) {
     const { grid } = town;
-    this.ground = new Ground(town, (c) => this.reserved.has(c * LEVELS));
+    this.ground = new Ground(town, (c) => this.reserved.has(c * LEVELS), () => this.anchors('block'));
     this.rays = Array.from({ length: grid.cellCount * 4 });
     this.rings = Array.from({ length: grid.cellCount }, (_, c) => {
       const ring = new Set([c]);
@@ -146,7 +146,7 @@ export class Architecture {
     return out;
   }
 
-  /** Points of interest of the given kinds: vents for the weather, doors, lamps and seats for life. */
+  /** Points of interest of the given kinds: vents for the weather, doors, lamps, seats and gathering places for life. */
   anchors<K extends AnchorKind>(...kinds: K[]): (Anchor & { kind: K })[] {
     const out: (Anchor & { kind: K })[] = [];
     const wanted = (a: Anchor): a is Anchor & { kind: K } => (kinds as AnchorKind[]).includes(a.kind);
