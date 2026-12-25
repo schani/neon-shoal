@@ -131,7 +131,7 @@ export type Place = 'below' | 'side' | 'above' | 'in' | 'front';
 export interface EventRule<K extends string> {
   what: string;
   weight: number;
-  /** alter: changes the opening itself. add: puts something up. An opening gets at most one of each. */
+  /** alter: changes the opening itself. add: puts something up. An opening gets at most one of each, two of the latter by `Rules.added`. */
   as: 'alter' | 'add';
   on?: readonly K[];
   /** How much likelier it is for these uses and people; 0 rules it out. */
@@ -165,6 +165,8 @@ export interface Rules<K extends string = string> {
   events: readonly EventRule<K>[];
   /** Share of openings somebody has altered or added to, 0.5 unless given. */
   altered?: number;
+  /** Where much more was put up than altered: shares of openings with something over them, and with something of a `size` beside them. */
+  added?: readonly [over: number, beside: number];
   /** Wall at the ends of a façade, metres. */
   corner?: Range;
   /** Which storeys of the building are drawn from these rules, if not all. What runs on towards another ends at the floor line. */

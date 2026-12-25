@@ -9,7 +9,7 @@ import type { Roofs } from './roofs';
 const F = Fn as N;
 const MAX = 4096;
 
-export type BurstKind = 'dust' | 'sparks' | 'spray' | 'pour';
+export type BurstKind = 'dust' | 'sparks' | 'spray' | 'pour' | 'smoke';
 
 interface Recipe {
   id: number;
@@ -29,10 +29,11 @@ const RECIPES: Record<BurstKind, Recipe> = {
   sparks: { id: 1, count: 46, life: 0.95, out: 6, up: 6.5, ring: 0.3, size: 0.05 },
   spray: { id: 2, count: 260, life: 1.1, out: 2.6, up: 6, ring: 3, size: 0.045 },
   pour: { id: 3, count: 220, life: 1, out: 0.9, up: 0.5, ring: 3.1, size: 0.05 },
+  smoke: { id: 4, count: 7, life: 2.4, out: 0.1, up: 0.3, ring: 0.03, size: 0.16 },
 };
 /** Per kind: air drag (1/s), gravity (m/s²) and size (m). */
-const DRAG = [2.6, 1.1, 0.8, 0.5];
-const FALL = [-0.25, 9, 11, 9.8];
+const DRAG = [2.6, 1.1, 0.8, 0.5, 1.4];
+const FALL = [-0.25, 9, 11, 9.8, -0.15];
 const SIZE = Object.values(RECIPES).map((r) => r.size);
 
 const byKind = (kind: N, values: readonly number[]): N => {
@@ -40,6 +41,9 @@ const byKind = (kind: N, values: readonly number[]): N => {
   for (let i = 1; i < values.length; i++) out = kind.equal(i).select(float(values[i]!), out);
   return out;
 };
+
+/** Clouds rather than drops or embers. */
+const soft = (kind: N): N => kind.equal(0).or(kind.equal(4));
 
 /** One-shot particles. Their whole flight is a formula of launch data, so nothing is simulated. */
 export class Bursts {
@@ -96,23 +100,23 @@ export class Bursts {
       const travel: N = slow.oneMinus().div(k).toVar();
       const p: N = launch.xyz.add(speed.xyz.mul(travel)).toVar();
       p.y.subAssign(g0.mul(t.sub(travel)).div(k));
-      p.xz.addAssign(G.wind.mul(t.sub(travel)).mul(kind.equal(0).select(float(0.7), float(0.1))));
+      p.xz.addAssign(G.wind.mul(t.sub(travel)).mul(soft(kind).select(float(0.7), float(0.1))));
       const v: N = speed.xyz.mul(slow).sub(vec3(0, g0.div(k).mul(slow.oneMinus()), 0)).toVar();
       const ground: N = roofs.at(p.xz).add(0.05);
       const landed: N = p.y.lessThan(ground).and(launch.y.greaterThan(ground.sub(0.6)));
       p.y.assign(landed.select(ground, p.y));
 
       const base: N = look.w.fract().mul(0.7).add(0.65).mul(byKind(kind, SIZE)).toVar();
-      const grow: N = kind.equal(0).select(age.max(0).sqrt().mul(1.9).add(0.5), float(1));
+      const grow: N = soft(kind).select(age.max(0).sqrt().mul(1.9).add(0.5), float(1));
       const size: N = base.mul(grow).toVar();
       const c: N = uv().sub(0.5).toVar();
-      const spin: N = seed.mul(40).add(t.mul(kind.equal(0).select(float(0.4), landed.select(float(0), float(7))))).toVar();
+      const spin: N = seed.mul(40).add(t.mul(soft(kind).select(float(0.4), landed.select(float(0), float(7))))).toVar();
       const turned: N = vec2(c.x.mul(spin.cos()).sub(c.y.mul(spin.sin())), c.x.mul(spin.sin()).add(c.y.mul(spin.cos()))).toVar();
       const centre: N = cameraViewMatrix.mul(vec4(p, 1)).xyz.toVar();
       const heading: N = cameraViewMatrix.transformDirection(v.normalize()).toVar();
       const axis: N = heading.xy.div(heading.xy.length().max(0.05));
       const streak: N = vec2(axis.x.mul(c.y).mul(v.length().mul(0.05).add(1.2)).add(axis.y.mul(c.x)), axis.y.mul(c.y).mul(v.length().mul(0.05).add(1.2)).sub(axis.x.mul(c.x)));
-      const flat: N = kind.equal(0).select(turned, streak.mul(2.2));
+      const flat: N = soft(kind).select(turned, streak.mul(2.2));
       vAge.assign(age);
       vLight.assign(gi.inscatter(p).mul(1.6).add(gi.irradiance(p, vec3(0, 1, 0)).mul(0.55)).add(G.sunColor.mul(0.12)));
       const alive: N = t.greaterThanEqual(0).and(age.lessThan(1));
@@ -131,7 +135,7 @@ export class Bursts {
       const dustOut: N = vec4(vLight.mul(vec3(0.62, 0.6, 0.58)).mul(dust), dust);
       const sparkOut: N = vec4(hot.mul(spark), 0);
       const sprayOut: N = vec4(vLight.mul(vec3(0.9, 1, 1)).mul(bead).mul(0.6), bead.mul(0.25));
-      const picked: N = is(0).select(dustOut, is(1).select(sparkOut, sprayOut));
+      const picked: N = soft(vKind.round()).select(dustOut, is(1).select(sparkOut, sprayOut));
       const dist: N = cameraPosition.sub(launch.xyz).length();
       return picked.mul(exp(dist.mul(G.fogDensity).mul(-0.6)));
     })();

@@ -64,11 +64,12 @@ export function towerKey(town: Town, cell: number, level: number): number {
   return h;
 }
 
-/** Is this wall the back of a stair core? One edge of about half the cells of a tall building, a flank rather than a front, the same on every floor. */
+/** Is this wall the back of a stair core? One edge of about half the cells of a tall building, the same on every floor: a flank, unless it is meant to be seen. */
 export function isCore(cell: number, t: Tower, edge: number): boolean {
-  if (t.floors < 5 || t.zone === 'lobby' || t.zone === 'gallery' || t.zone === 'pavilion' || hash(cell, 403) > 0.5) return false;
+  const seen = t.design?.gesture === 'stairs';
+  if (t.floors < 5 || t.zone === 'lobby' || t.zone === 'gallery' || t.zone === 'pavilion' || hash(cell, 403) > (seen ? 0.8 : 0.45)) return false;
   const { aspects } = t.design!.b;
-  const wish = (k: number) => hash(cell, k, 404) + (aspects[k] === 'front' ? 0 : 0.7);
+  const wish = (k: number) => hash(cell, k, 404) + ((aspects[k] === 'front') === seen ? 0.7 : 0);
   return [0, 1, 2, 3].every((k) => k === edge || wish(k) < wish(edge));
 }
 

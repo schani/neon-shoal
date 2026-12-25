@@ -120,7 +120,7 @@ export function worksKey(town: Town, cell: number, level: number): number {
   return h;
 }
 
-/** A column that stands alone carries a vessel instead of a hall. */
+/** A column that stands alone carries a vessel instead of a hall. A single floor is somebody's workshop. */
 export function isTank(town: Town, cell: number, level: number): boolean {
   if (level === 1 && !town.has(cell, 2)) return false;
   if (!isFoundry(town, cell, level) || hash(cell, 80, 77) > 0.62) return false;

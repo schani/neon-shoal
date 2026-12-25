@@ -1,4 +1,5 @@
 import type { PerspectiveCamera, RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
+import { G } from '../globals';
 import type { N } from '../nodes';
 import type { DepthOfFieldPass } from './depthOfField';
 import type { Exposure } from './exposure';
@@ -14,6 +15,9 @@ const HALO = [0.9, 0.72, 0.4, 0.15, 0, 0] as const;
 /** Exposed values, as multiples of middle grey, above which film base reflects and anamorphic glass flares. */
 const HALATES = 9;
 const FLARES = 90;
+/** By day both take this many times more: a sunlit wall is no lamp. */
+const DAYLIGHT = 4.5;
+const above = (threshold: number): N => mix(float(threshold * DAYLIGHT), float(threshold), G.night);
 
 const texelOf = (t: N): N => vec2(1).div(vec2(t.size(int(0))));
 
@@ -123,7 +127,7 @@ export class GlarePass {
       return this.boxes((o) => {
         const q: N = here.add(o.mul(px)).toVar();
         const c: N = dof.compose(tap(this.sharp, q), q).toVar();
-        const over: N = c.r.mul(gain).sub(HALATES).max(0);
+        const over: N = c.r.mul(gain).sub(above(HALATES)).max(0);
         return vec4(c, over.div(over.mul(0.004).add(1)));
       }, true);
     })();
@@ -160,7 +164,7 @@ export class GlarePass {
         const a = i * 2.39996323;
         const c: N = tap(source, here.add(vec2(Math.cos(a) * r * 0.8, Math.sin(a) * r * 1.25).mul(px))).rgb.mul(exposure.value).toVar();
         const peak: N = max(c.r, c.g, c.b).toVar();
-        const over: N = peak.sub(FLARES * GREY * 0.25).max(0);
+        const over: N = peak.sub(above(FLARES * GREY * 0.25)).max(0);
         sum.addAssign(c.mul(over.div(over.mul(0.05).add(1)).div(peak.max(1e-3))));
       }
       return vec4(sum.div(16), 1);
@@ -180,7 +184,7 @@ export class GlarePass {
         const c: N = tap(source, here.add(vec2(px.mul(i * stride), 0))).rgb.toVar();
         if (pass === 0) {
           const peak: N = max(c.r, c.g, c.b).mul(exposure.value).div(GREY).toVar();
-          const over: N = peak.sub(FLARES).max(0);
+          const over: N = peak.sub(above(FLARES)).max(0);
           c.mulAssign(over.div(over.mul(0.002).add(1)).div(peak.max(1e-3)));
         }
         sum.addAssign(c.mul(w));

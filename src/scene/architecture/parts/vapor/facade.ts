@@ -1,12 +1,13 @@
 import { Mat, type MeshWriter, SCREEN_PROGRAMMES, screenLight, screenSeed } from '../../../../engine';
 import { hash, levelBase, levelTop } from '../../../../model';
-import type { RoomCtx, WallCtx } from '../../context';
+import type { WallCtx } from '../../context';
 import { type Act, cageOver, coolerAt, grilleOver, hoodOver, painted, stain } from '../../plan';
-import { barsUp, buildingOf, cableRun, cloth, damaged, downlight, extra, face, fireEscape, FLUORESCENT, HALOGEN, holedWall, laundry, lettering, mixColor, mural, riser, type Rung, scaffold, shade, standpipe, streaks, tubeLight } from '../common';
+import { barsUp, buildingOf, cableRun, cloth, damaged, downlight, extra, face, fireEscape, FLUORESCENT, HALOGEN, holedWall, laundry, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks } from '../common';
 import { steelLetters } from './letters';
 import { body, chrome, isVapor, lit, type Look, panel, roundOf, steel, stone, trim } from './look';
+import { has, line, ring, tubeOf, tubes, upright } from './neon';
 import { bay, capEnd, cornerLid, cut, edgePath, nose, type Opening, openWall, part, type Path, plate, sheetAlong, stand, sweep } from './outline';
-import { type Balcony, type Bow, type Feature, lined, planStorey, type Scrap, type Span, type Storey, type Unit } from './plan';
+import { type Balcony, type Bow, type Feature, planStorey, type Scrap, type Span, type Storey, type Unit } from './plan';
 
 /** Felt on ledges, like that of the roofs beside them. */
 export const FLASHING = 0x56534e;
@@ -91,6 +92,7 @@ function fill(w: MeshWriter, c: WallCtx, k: Look, q: Path, o: Unit, r: Rnd): voi
       break;
     case 'round':
       porthole(w, k, (u0 + u1) / 2, (y0 + y1) / 2, (u1 - u0) / 2, r(1));
+      if (has(c, k, 'rings')) ring(w, (u0 + u1) / 2, (y0 + y1) / 2, (u1 - u0) / 2 + 0.1, tubeOf(k, r(9), 0.08));
       break;
     case 'door':
       leaf(w, k, u0, u1, y1, d, r(1));
@@ -287,7 +289,7 @@ export function storey(w: MeshWriter, c: WallCtx, p: Path): void {
   trim(w.stream('core'), k);
   for (const { y, tall, out } of s.lines) moulding(w, p, y, tall, out);
   for (const r of s.ribs) w.box(r.x - r.half, 0, 0, r.x + r.half, h, r.out, 'ktb');
-  for (const f of s.fields) field(w, k, f);
+  for (const f of s.fields) field(w, k, f, units);
   s.balconies.forEach((o, i) => balcony(w, c, k, p, o, at(20 + i)));
   s.bows.forEach((o, i) => bow(w, c, k, o, at(30 + i)));
   for (const f of s.features) feature(w, c, k, f);
@@ -295,11 +297,8 @@ export function storey(w: MeshWriter, c: WallCtx, p: Path): void {
   for (const o of units) for (const v of o.acts) act(w, c, k, o, v);
   for (const m of s.marks) stain(w, m);
   weather(w, c, k, units, a, b, 0, s.brow ? s.brow.y : h);
-  if (s.aspect === 'front' && k.light !== 'none' && !lined(c.building, k)) {
-    const brow = s.brow?.parts.some(([x0, x1]) => x0 <= a && x1 >= b) ? s.brow.y : 0;
-    if (k.light === 'upright') upright(w, c, k, s, a, b);
-    else if (c.level === lightLevel(c, k) && (brow || k.light !== 'cove')) glow(w, k, p, a, b, k.light === 'cove' ? brow : 0);
-  }
+  tubes(w, c, k, p, s, a, b);
+  if (c.above === 0 && c.opposite >= 3 && c.opposite < 14 && !k.round) overhead(w, c, 0x8a877c);
   if (c.grounded && c.frnd(e, 16) < 0.5 && units.every((o) => o.u1 < b - 0.16) && s.balconies.every((o) => o.u1 < b - 0.2) && s.bows.every((o) => o.x1 < b - 0.2)) standpipe(w, b - 0.07, 0.1, 0, h, 0.045, shade(k.wall, -0.15), Mat.chippedPaint);
   if (at(41)(1) < 0.3) cableRun(w, [[a, 0.3, 0.03], [a + (b - a) * at(41)(2), 0.22, 0.03], [b, 0.34, 0.03]], 2, at(41)(3));
 }
@@ -311,8 +310,20 @@ function moulding(w: MeshWriter, p: Path, y: number, tall: number, out: number):
   for (const end of [0, 1] as const) capEnd(w, p, profile, end);
 }
 
-/** Fluted render, or tiles in a frame. */
-function field(w: MeshWriter, k: Look, { x0, x1, y0, y1, kind }: Storey['fields'][number]): void {
+/** Fluted render, tiles in a frame, or a coat of the second colour between windows. */
+function field(w: MeshWriter, k: Look, { x0, x1, y0, y1, kind }: Storey['fields'][number], units: readonly Unit[]): void {
+  if (kind === 'stripe' || kind === 'strip') {
+    const holes = units.flatMap((o) => {
+      const at = { x0: Math.max(x0, o.u0), x1: Math.min(x1, o.u1), y0: Math.max(y0, o.y0), y1: Math.min(y1, o.y1) };
+      return at.x1 - at.x0 > 0.01 && at.y1 > at.y0 ? [at] : [];
+    });
+    panel(w.stream('core'), k);
+    holedWall(w, x0, y0, x1, y1, holes, 0.012, 0.012);
+    trim(w.stream('detail'), k);
+    if (kind === 'stripe') w.box(x0, y0 - 0.06, 0, x1, y0, 0.05, 'k').box(x0, y1, 0, x1, y1 + 0.06, 0.05, 'k');
+    else for (const x of [x0 - 0.05, x1]) w.box(x, y0, 0, x + 0.05, y1, 0.045, 'k');
+    return;
+  }
   if (kind === 'tiles') {
     w.stream('core').surface(Mat.mosaic, shade(k.second, -0.1), { wear: 0.7 }).rect(x0, y0, x1, y1, 0.012);
     trim(w.stream('detail'), k).box(x0, y0 - 0.05, 0, x1, y0, 0.05, 'k').box(x0, y1, 0, x1, y1 + 0.05, 0.05, 'k');
@@ -373,6 +384,7 @@ function balcony(w: MeshWriter, c: WallCtx, k: Look, p: Path, o: Balcony, r: Rnd
   sweep(w, q, [-0.17, -0.02, -0.17, 0.03, -0.02, 0.03, -0.02, 0]);
   sweep(w, q, [wall, 0, wall, 0.02, wall + 0.05, 0.02, wall + 0.05, -0.12, wall, -0.12, wall, -0.1, 0, -0.1]);
   floor(w, p, q, o, -0.17, false);
+  if (has(c, k, 'decks')) line(w, q, q.u[1]!, q.u[n - 2]!, -0.23, { ...tubeOf(k, r(7)), z: -0.1 }, 1.4);
   w.surface(Mat.concreteFloor, 0x8f877b, { wear: 0.8 });
   floor(w, p, q, o, 0.012, true);
   w.stream('detail');
@@ -481,7 +493,7 @@ function bow(w: MeshWriter, c: WallCtx, k: Look, o: Bow, r: Rnd): void {
   }
   for (let i = 0; i + 1 < seams.length; i++) {
     const g = part(q, seams[i]!, seams[i + 1]!);
-    const [mat, tint] = i === odd || (o.state === 'boarded' && r(20 + i) < 0.6) ? ([Mat.plywood, 0x8b7a60] as const) : o.state === 'blocks' ? ([Mat.glassBlock, 0xffd2a0] as const) : ([o.state === 'frosted' ? Mat.glassFrosted : Mat.window, k.steel] as const);
+    const [mat, tint] = i === odd || (o.state === 'boarded' && r(20 + i) < 0.7) ? ([Mat.plywood, 0x8b7a60] as const) : o.state === 'walled' && i !== seams.length >> 1 ? ([k.body, shade(k.wall, -0.05)] as const) : o.state === 'blocks' ? ([Mat.glassBlock, 0xffd2a0] as const) : ([o.state === 'frosted' ? Mat.glassFrosted : Mat.window, k.steel] as const);
     w.stream('core').surface(mat, tint, { seed: r(4 + (i % 3)), wear: 0.85 });
     (mat === Mat.window || mat === Mat.glassFrosted ? sheetAlong : sheetAlongMetres)(w, g, sill, o.head, -0.07);
     if (o.state === 'shaded' && i !== odd && r(30 + i) < 0.75) {
@@ -500,6 +512,7 @@ function bow(w: MeshWriter, c: WallCtx, k: Look, o: Bow, r: Rnd): void {
     plate(w, q, low, false);
     sweep(w, q, [low, 0, low, 0.03, low + 0.14, 0.03, low + 0.15, 0]);
   }
+  if (has(c, k, 'bows')) line(w, q, q.u[0]! + 0.1, q.u[n]! - 0.1, o.head + 0.2, tubeOf(k, r(11), 0.09), 1.3);
   if (!o.up) {
     sweep(w, q, [top, 0, top, 0.07, top + 0.1, 0.07, top + 0.12, 0]);
     w.surface(Mat.bitumen, FLASHING, { wear: 0.9 });
@@ -548,6 +561,7 @@ function blade(w: MeshWriter, c: WallCtx, k: Look, f: Feature): void {
   if (over) w.quad([f.x1, h, -0.3], [f.x0, h, -0.3], [f.x0, h + over, -0.3], [f.x1, h + over, -0.3]);
   chrome(w.stream('detail'));
   for (const x of [f.x0, f.x1 - 0.04]) w.box(x, 0, out, x + 0.04, h + over, out + 0.025, 'ktb');
+  if (k.rnd(72) < 0.6) for (const x of [f.x0 - 0.05, f.x1 + 0.05]) upright(w, x, 0.02, h + over - 0.05, tubeOf(k, k.rnd(73) + x * 0.01, 0.14), level, x < m === (level % 2 > 0) ? 1.4 : 0);
   const word = k.name;
   const tall = (f.to - f.from + 1) * h + 1.2;
   const pitch = Math.min(1.3, (tall - 0.9) / word.length);
@@ -555,7 +569,7 @@ function blade(w: MeshWriter, c: WallCtx, k: Look, f: Feature): void {
   for (let i = 0; i < word.length; i++) {
     const y = (f.to - level + 1) * h + 0.75 - (i + 1) * pitch;
     const mine = y + size / 2 >= 0 && (y + size / 2 < h || (level === f.to && over > 0));
-    if (mine) steelLetters(w, word[i]!, m, y, out, size, { paint: k.steel, lamp: k.lamp, seed: k.rnd(69) + i * 0.013, alive: 0.8 });
+    if (mine) steelLetters(w, word[i]!, m, y, out, size, { paint: k.steel, lamp: k.letters, seed: k.rnd(69) + i * 0.013, alive: 0.8 });
   }
 }
 
@@ -601,74 +615,12 @@ function scrap(w: MeshWriter, k: Look, { kind, x, y }: Scrap, s: number): void {
     case 'bricks': {
       const [a, b, t] = [0.34 + 0.22 * s, y - 0.1, y + 0.9 + 0.5 * s];
       w.stream('detail').surface(s < 0.5 ? Mat.brick : Mat.concrete, s < 0.5 ? 0x94705f : 0x9a958a, { wear: 0.9 }).rect(x - a, b, x + a, t, 0.006);
-      trim(w, k).box(x - a - 0.08, b - 0.07, 0, x + a + 0.08, b, 0.06, 'k');
+      trim(w, k).box(x - a - 0.08, b - 0.07, 0, x + a + 0.08, b, 0.06, 'k').box(x - a - 0.06, t, 0, x + a + 0.06, t + 0.07, 0.045, 'k');
+      for (const e of [x - a - 0.05, x + a]) w.box(e, b, 0, e + 0.05, t, 0.04, 'ktb');
+      w.decal('grime', x - a, b, x + a, t, 0.008, { seed: s });
       w.decal('leak', x - a, b - 0.9, x, b, 0.002, { seed: s });
     }
   }
-}
-
-/** The storey that wears the building's one line of light: just over the street, or its top; the same for all its walls. */
-const lightLevel = (c: RoomCtx, k: Look): number => {
-  const top = c.level + c.above;
-  return k.light === 'crown' ? top : k.light === 'tube' ? Math.min(top, 2 + Math.floor(k.rnd(22) * 3)) : 2 + Math.floor((top - 1) * k.rnd(22));
-};
-
-/** Tubes along part of the wall, on holders or under the eyebrow. Some lengths have burnt out. */
-function glow(w: MeshWriter, k: Look, p: Path, a: number, b: number, brow: number): void {
-  const cove = brow > 0;
-  const [y, z] = cove ? [brow - 0.035, 0.09] : [k.light === 'crown' ? 3.2 : 2.7 + 0.4 * k.rnd(23), 0.1];
-  const [first, last] = [p.first ? p.u[0]! + 0.05 : 0.2, Math.min(p.x1, b + 0.2)];
-  // It never went all the way.
-  const from = cove || k.rnd(24) < 0.5 ? first : first + (last - first) * 0.5 * k.rnd(25);
-  const to = cove || k.rnd(24) >= 0.5 ? last : last - (last - first) * 0.5 * k.rnd(25);
-  const n = Math.max(1, Math.round((to - from) / (1 + 0.7 * k.rnd(26))));
-  let start = -1;
-  for (let i = 0; i <= n; i++) {
-    const on = i < n && k.rnd(400 + Math.round((p.lx + p.lz) * 3) + i) > (cove ? 0.12 : 0.24);
-    const u = from + ((to - from) * i) / n;
-    if (i < n) {
-      const q = cut(p, u + 0.03, u + (to - from) / n - 0.03);
-      if (on) lit(w.stream('detail'), k.lamp, 0.56);
-      else w.stream('detail').surface(Mat.plastic, 0x9a958c, { wear: 0.7 });
-      const path = q.x.map((x, j) => [x + q.mx[j]! * z, y, q.z[j]! + q.mz[j]! * z] as const);
-      w.tube(path, 0.014, 5);
-      w.surface(Mat.darkMetal, 0x4a4845, { wear: 0.8 });
-      for (const v of [q.u[0]! + 0.02, q.u[q.u.length - 1]! - 0.02]) stand(w, p, v, () => w.box(-0.018, y - 0.03, 0, 0.018, y + 0.022, z + 0.012, 'k'));
-    }
-    if (on && u >= a - 1e-3 && start < 0) start = u;
-    if (!on && start >= 0) {
-      if (u - start > 0.5) tubeLight(w, [start, y, z + 0.03], [Math.min(u, to), y, z + 0.03], k.lamp, 0.56, 0.04);
-      start = -1;
-    }
-  }
-  if (b - a > 1.5) transformer(w, Math.min(to, b) - 0.25, cove ? brow + 0.2 : y - 0.42, y, z);
-}
-
-/** Transformer and its feed to a tube at (y, z). */
-function transformer(w: MeshWriter, x: number, y0: number, y: number, z: number): void {
-  w.stream('detail').surface(Mat.galvanised, 0x9c998f, { wear: 0.9 }).box(x - 0.15, y0, 0, x + 0.15, y0 + 0.24, 0.13, 'k');
-  w.surface(Mat.rubber, 0x1c1d1e).tube([[x - 0.1, y > y0 ? y0 + 0.24 : y0, 0.06], [x - 0.12, (y0 + y) / 2, 0.03], [x - 0.12, y, z - 0.02]], 0.008, 4);
-}
-
-/** Tubes one above the other beside the windows, through several storeys. */
-function upright(w: MeshWriter, c: WallCtx, k: Look, s: Storey, a: number, b: number): void {
-  const { building: v, h, level } = c;
-  const from = 2 + Math.floor(3 * k.rnd(27));
-  const to = Math.min(v.to, from + 1 + Math.floor(5 * k.rnd(28)));
-  const x = k.rnd(29) < 0.5 ? a + 0.02 : b - 0.06;
-  if (level < from || level > to || s.balconies.some((o) => o.along || (o.u0 < x + 0.2 && o.u1 > x - 0.2)) || s.features.some((f) => f.x0 < x + 0.2 && f.x1 > x - 0.2)) return;
-  const n = 2;
-  for (let i = 0; i < n; i++) {
-    const [y0, y1] = [(h * i) / n + 0.04, (h * (i + 1)) / n - 0.04];
-    const on = k.rnd(420 + level * n + i) > 0.2;
-    if (on) lit(w.stream('detail'), k.lamp, 0.56);
-    else w.stream('detail').surface(Mat.plastic, 0x9a958c, { wear: 0.7 });
-    w.tube([[x, y0, 0.1], [x, y1, 0.1]], 0.014, 5);
-    w.surface(Mat.darkMetal, 0x4a4845, { wear: 0.8 });
-    for (const y of [y0 + 0.02, y1 - 0.05]) w.box(x - 0.022, y, 0, x + 0.022, y + 0.03, 0.112, 'k');
-    if (on) tubeLight(w, [x, y0, 0.13], [x, y1, 0.13], k.lamp, 0.56, 0.04);
-  }
-  if (level === from) transformer(w, x + (x < c.w / 2 ? 0.35 : -0.15), 0.1, 0.5, 0.1);
 }
 
 /** Where the corners of two storeys differ, close what is left between them. */

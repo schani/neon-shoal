@@ -48,7 +48,7 @@ const PALETTES: readonly Palette[] = [
   { main: skin(Mat.timberWall, 0xb39a82), second: skin(Mat.plaster, 0x9a907c, 0.85), timber: 0x5a4636, paint: 0x5a6a5c },
   { main: skin(Mat.plaster, 0x9c7450, 0.85), second: skin(Mat.planks, 0xffffff), timber: 0x54402f, paint: 0x7a4a34 },
   { main: skin(Mat.paintedWood, 0x6a5660, 0.8), second: skin(Mat.plaster, 0x8c8488, 0.9), timber: 0x443a3c, paint: 0x5f4a58 },
-  { main: skin(Mat.wood, 0x6d7684, 0.8), second: skin(Mat.boxProfile, 0x59677a, 0.8), timber: 0x3f4048, paint: 0x40526e },
+  { main: skin(Mat.wood, 0x6d7684, 0.8), second: skin(Mat.boxProfile, 0x59677a, 0.5), timber: 0x3f4048, paint: 0x40526e },
   { main: skin(Mat.paintedWood, 0x66705a, 0.8), second: skin(Mat.peelingPlaster, 0x8f8f78, 0.8), timber: 0x4a4636, paint: 0x4f6048 },
   { main: skin(Mat.peelingPlaster, 0xaea48e, 0.8), second: skin(Mat.timberWall, 0xa08870), timber: 0x4a3c30, paint: 0x6d6250 },
   { main: skin(Mat.paintedWood, 0x7a3f34, 0.8), second: skin(Mat.planks, 0xe0d4c8), timber: 0x4a342c, paint: 0x74392f },
@@ -56,17 +56,17 @@ const PALETTES: readonly Palette[] = [
 ];
 export const LATER: readonly Skin[] = [
   skin(Mat.rustCorrugated, 0xffffff, 0.9),
-  skin(Mat.corrugated, 0x6f7f7a, 0.85),
-  skin(Mat.boxProfile, 0x8b8272, 0.85),
+  skin(Mat.corrugated, 0x6f7f7a, 0.5),
+  skin(Mat.boxProfile, 0x8b8272, 0.45),
   skin(Mat.wood, 0xb8a898, 0.9),
   skin(Mat.stainedConcrete, 0xa09a8e, 0.85),
-  skin(Mat.corrugated, 0x73808e, 0.8),
+  skin(Mat.corrugated, 0x73808e, 0.42),
 ];
 /** Walls of kinds that were never timber, or no longer look it. */
 const WALLS: Partial<Record<Kind, readonly Skin[]>> = {
   inn: [skin(Mat.plaster, 0xa5977c, 0.8), skin(Mat.timberWall, 0x9c8468), skin(Mat.plaster, 0x86604a, 0.85)],
   store: [skin(Mat.plaster, 0xbdb7a8, 0.9), skin(Mat.plaster, 0x4a4846, 0.8), skin(Mat.stucco, 0x8c8474, 0.9)],
-  front: [skin(Mat.stucco, 0x9a9284, 0.85), skin(Mat.chippedPaint, 0x5c786c, 0.8), skin(Mat.mosaic, 0x8f7a68), skin(Mat.brick, 0xd8ccc0, 0.8)],
+  front: [skin(Mat.stucco, 0x9a9284, 0.85), skin(Mat.chippedPaint, 0x5c786c, 0.5), skin(Mat.mosaic, 0x8f7a68), skin(Mat.brick, 0xd8ccc0, 0.8)],
   block: [skin(Mat.tile, 0x8a7a6a), skin(Mat.castConcrete, 0x96928a, 0.85), skin(Mat.mosaic, 0x6f7a7c), skin(Mat.stainedConcrete, 0xa09a90, 0.9)],
   tin: LATER,
   lattice: [skin(Mat.timberWall, 0x7a6450), skin(Mat.wood, 0x5c4a40, 0.8), skin(Mat.plaster, 0x9c8a62, 0.85)],

@@ -1,6 +1,5 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
-import { wallSign } from '../common';
 import { type Piece, spanOf } from '../common/variety';
 import { wallRnd } from './design';
 import { infill } from './fills';
@@ -134,14 +133,4 @@ function scaffold(w: MeshWriter, f: Front): void {
     w.quad([X(i), sag, z1 + 0.06], [X(i + 1), 0, z1 + 0.05], [X(i + 1), h, z1 + 0.06], [X(i), h, z1 + 0.05]);
   }
   w.stream('core');
-}
-
-/** The owner's name, once, near the top of a tall tower. */
-export function crownSign(w: MeshWriter, f: Front, y: number, z: number, height: number): boolean {
-  const { c, t, d, p } = f;
-  const { b } = d;
-  if (t.floors < 8 || b.rnd(786) > 0.4 || hash(c.cell, 787) > 0.5 || Math.floor(b.rnd(788) * 4) !== c.wall.edge || p.w < 3.5) return false;
-  dark(w);
-  wallSign(w, 'wide', b.rnd(789), p.w / 2, y, height, p.w - 1, b.id % 2 ? 0xffffff : 0xdfe9ff, 0.45, z);
-  return true;
 }
