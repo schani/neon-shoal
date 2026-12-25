@@ -21,8 +21,16 @@ export const foamOn = (noise: StorageTexture, xz: N, slope: N, fold: N, ripple: 
   // Left behind as the water draws back, drifting out and breaking up.
   const age: N = G.time.mul(0.16).add(slow.mul(0.31)).fract().toVar();
   const trail: N = smoothstep(wide.add(0.07), 0, gap.sub(age.mul(0.9).add(0.25)).abs()).mul(smoothstep(0.42, 0.62, froth)).mul(age.oneMinus()).mul(smoothstep(0, 0.12, age)).mul(0.4);
-  const streaks: N = tile(noise, vec2(xz.x.mul(0.94).add(xz.y.mul(0.34)).div(15), xz.y.mul(0.94).sub(xz.x.mul(0.34)).div(4.6)).add(slope.mul(0.3))).b.toVar();
-  const horses: N = smoothstep(0.62, 1.25, fold.add(froth.sub(0.5).mul(0.9))).mul(smoothstep(0.3, 0.62, froth)).add(smoothstep(0.2, 0.9, fold).mul(smoothstep(0.52, 0.75, streaks)).mul(0.35)).mul(smoothstep(0.3, 0.9, SKY.swell));
+  // Solid where a crest breaks, torn to lace around it, then drawn out by the wind into long pale lines.
+  const lace: N = tile(noise, xz.div(4.1).add(slope.mul(0.3))).a.toVar();
+  const lumps: N = tile(noise, xz.mul(vec2(-1, 1)).div(2.3).add(slope.mul(0.5))).b.toVar();
+  const bubbles: N = tile(noise, xz.div(0.83)).b.toVar();
+  const force: N = smoothstep(0.75, 2.2, fold).toVar();
+  const dense: N = force.mul(1.5).add(lumps.mul(0.7)).add(bubbles.mul(0.35)).sub(1.02).toVar();
+  const breaking: N = smoothstep(0, 1.1, dense).add(smoothstep(-0.35, 0.1, dense).mul(lace).mul(0.5)).mul(smoothstep(0, 0.12, force)).mul(bubbles.mul(0.7).add(0.5)).min(0.95);
+  const downwind: N = vec2(xz.x.mul(0.94).add(xz.y.mul(0.34)).div(31), xz.y.mul(0.94).sub(xz.x.mul(0.34)).div(3.7)).add(slope.mul(0.12)).toVar();
+  const lines: N = smoothstep(0.54, 0.86, tile(noise, downwind).b.add(lace.mul(0.2))).mul(smoothstep(-0.3, 0.9, fold)).mul(0.3);
+  const horses: N = breaking.add(lines).mul(smoothstep(0.3, 0.9, SKY.swell));
   const wake: N = smoothstep(0.09, 0.35, ripple.yz.length()).mul(smoothstep(0.45, 0.68, froth)).mul(0.5);
   return line.add(trail).add(horses).add(wake).mul(smoothstep(-0.9, -0.2, shore).max(float(0.35))).clamp(0, 1);
 };
