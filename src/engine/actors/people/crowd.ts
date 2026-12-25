@@ -27,7 +27,7 @@ const LEVELS = [460, 210, 120, 70, 42, 28];
 const LAST = LEVELS.length - 1;
 /** At most this many of the finest. */
 const HEROES = 6;
-/** Triangles of the whole crowd, shadows included. In a throng simpler bodies begin nearer, up to twice as near. */
+/** Triangles of the whole crowd, shadows included. In a throng simpler bodies begin nearer, up to twice as near, and so do pictures. */
 const BUDGET = 250_000;
 /** The mesh for somebody so tall, the second finest at best. */
 const levelOf = (tall: number): number => {
@@ -40,10 +40,11 @@ const LATER = 1.15;
 const TALL = 1.75;
 /** Nobody is drawn smaller than this, in pixels. */
 const SPECK = 2.5;
-/** Metres around the camera within which people throw shadows, also from outside the picture: of lamps, and of the sun. */
+/** Metres around the camera within which people throw shadows: of lamps, and of the sun; and those outside the picture. */
 const NEARBY = [15, 28] as const;
+const UNSEEN = 9;
 /** Closer than this their shadows are as detailed as they are, and their hair throws some too. */
-const DETAILED = 5;
+const DETAILED = 4;
 /** Nobody is drawn closer to the lens than this, and no clear umbrella, whose ribs would scratch the picture, closer than that. */
 const TOUCH = 0.55;
 const VEIL = 2;
@@ -362,14 +363,14 @@ export class Crowd {
     const { eye, strain } = this;
     const aside = Math.hypot(x - eye.x, z - eye.z);
     const d = Math.hypot(aside, y + 1 - eye.y);
-    const near = d < this.nearby;
+    const near = d < (seen ? this.nearby : UNSEEN);
     if (!seen && !near) return -1;
     const tall = (TALL * this.zoom) / Math.max(d, 0.1);
     if (tall < SPECK) return -1;
     const { avatar, parts, unveiled, guise, tint } = this.outfits[person]!;
     if (seen && tall > 12) this.contact.add(x, y, z, yaw, 0.36, 0.4, 0.55);
     const held = this.slotOf[person]! >= 0;
-    const slot = tall > LEVELS[LAST]! * (held ? 1 : LATER) ? this.claim(person) : -1;
+    const slot = tall > LEVELS[LAST]! * Math.sqrt(strain) * (held ? 1 : LATER) ? this.claim(person) : -1;
     if (slot < 0) {
       this.far.add(person, avatar, guise, tint, x, y, z, yaw, step, size, speed);
       return -1;
@@ -381,7 +382,7 @@ export class Crowd {
     }
     if (seen) this.close.see(avatar, d);
     if (near) {
-      const level = d < DETAILED ? 2 : d < NEARBY[0] ? 4 : LAST;
+      const level = d < DETAILED ? 2 : d < UNSEEN ? 3 : d < NEARBY[0] ? 4 : LAST;
       for (const p of parts) if (p.layer === 'solid' && p.shade >= 0) this.batches.shadow.add(p.bucket + Math.max(p.shade, level), who);
       if (d < DETAILED) for (const p of parts) if (p.layer === 'cards') this.batches.locks.add(p.bucket + level, who);
       if (d < NEARBY[0]) for (const { mesh } of d < DETAILED ? [this.batches.shadow, this.batches.locks] : [this.batches.shadow]) this.gi.lamps.shadows.stir(mesh, x, y + 1, z, 1.2);
