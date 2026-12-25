@@ -1,9 +1,8 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import type { Feature } from '../../plan';
-import { mixColor } from '../common';
-import type { Block } from './building';
-import type { Kind } from './rules';
+import type { Feature, Rect, Slice } from '../../plan';
+import { overlaps } from '../../plan/facade';
+import { mixColor } from './colors';
 
 /** The walk along the wall is this wide; the flights run in front of it, a landing at either end. */
 const WALK = 0.44;
@@ -12,12 +11,17 @@ const LANDING = 0.62;
 const RAIL = 1.02;
 
 /** Whether a fire escape passes this wall. */
-export const escapes = (c: WallCtx, g: Feature<Kind>): boolean => g.what === 'escape' && !g.on.l && !g.on.r && g.x1 - g.x0 > 2.3 && c.opposite > 4 && c.rise === 0 && !c.wall.walkOut;
+export const escapes = (c: WallCtx, g: Feature): boolean => g.what === 'escape' && !g.on.l && !g.on.r && g.x1 - g.x0 > 2.3 && c.opposite > 4 && c.rise === 0 && !c.wall.walkOut;
+
+/** Take down what hangs on the wall where something this deep stands before it. */
+export function clearBehind<K extends string>({ openings }: Slice<K>, g: Rect): void {
+  for (const o of openings) o.acts = o.acts.filter((a) => (!a.at && !a.reach) || !overlaps(a.at ?? o, g, 0.2));
+}
 
 /** Steel gallery outside the windows and the flight to the next one: they zigzag up the wall. */
-export function escape(w: MeshWriter, c: WallCtx, { x0, x1, r, on }: Feature<Kind>, f: Block): void {
+export function escape(w: MeshWriter, c: WallCtx, { x0, x1, r, on }: Feature, color: number): void {
   const rust = r(100) < 0.5;
-  const paint = mixColor(f.paint, 0x4a4844, 0.3 + 0.5 * r(101));
+  const paint = mixColor(color, 0x4a4844, 0.3 + 0.5 * r(101));
   const steel = (stream: 'core' | 'detail') => w.stream(stream).surface(rust ? Mat.rust : Mat.chippedPaint, rust ? 0xc8b8a8 : paint, { wear: 0.85 });
   // Every other flight runs the other way.
   const right = c.level % 2 === 1;

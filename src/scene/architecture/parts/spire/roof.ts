@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoofCtx, UnderCtx } from '../../context';
-import { centreFrame, edgeOut } from '../common';
+import { centreFrame, doorLight, edgeOut } from '../common';
 import { designOf } from './design';
 import { isSpire, tower } from './form';
 import { beacon, body, COOL, dark, lit, type Look, lookFor, metal, plane } from './look';
@@ -51,8 +51,7 @@ function penthouse(w: MeshWriter, c: RoofCtx, k: Look, x: number, z: number, h: 
   w.pop();
   w.push().rotate('y', Math.PI / 2);
   w.surface(Mat.metal, 0x4a4e50, { wear: 0.7 }).rect(-0.45, 0.05, 0.45, 2.1, x + 0.01);
-  w.prop('wall_lamp_bulkhead', 0, 2.35, x, { glow: 1, seed: c.rnd(8) });
-  if (c.crnd(57) < 0.5) w.light('point', 0, 2.3, x + 0.3, { color: COOL, power: 60 });
+  doorLight(w, c, 0, 2.35, x, c.rnd(8), 60);
   w.pop();
   w.decal('leak', -x + 0.2, h * 0.1, x - 0.2, h - 0.35, z + 0.005, { seed: c.crnd(58) });
   w.stream('detail').run('duct_rect', [[x + 0.45, 0.35, -z + 0.4], [x + 0.45, 0.35, z + 0.5], [-x * 0.2, 0.35, z + 0.5]], { wear: 0.6 });
@@ -71,7 +70,7 @@ function drum(w: MeshWriter, c: RoofCtx, k: Look, r: number, h: number): number 
   w.push().rotate('y', 0.6 + c.crnd(58) * 4);
   plane(w, k).box(-0.65, 0, r * 0.6, 0.65, 2.35, r + 0.75, 'bk');
   w.surface(Mat.metal, 0x4a4e50, { wear: 0.7 }).rect(-0.42, 0.05, 0.42, 2.02, r + 0.76);
-  w.prop('wall_lamp_bulkhead', 0, 2.2, r + 0.75, { glow: 1, seed: c.rnd(8) });
+  doorLight(w, c, 0, 2.2, r + 0.75, c.rnd(8), 60);
   w.pop();
   w.decal('leak', -r * 0.3, h * 0.3, r * 0.3, h - 0.4, r + 0.01, { seed: c.crnd(58) });
   return h + 0.06;

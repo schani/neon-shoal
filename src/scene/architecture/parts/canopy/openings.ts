@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { did, litness, window } from '../../plan';
-import { barsUp, canvasAwning, cloth, downlight, FLUORESCENT, grille, type Hole as Rect, holedWall, hood, laundry, mixColor, shade, sill, slats, tubeLight, TUNGSTEN } from '../common';
+import { barsUp, canvasAwning, cloth, doorLight, grille, type Hole as Rect, holedWall, hood, laundry, mixColor, shade, sill, slats, tubeLight, TUNGSTEN } from '../common';
 import { glazing } from './glass';
 import { concrete, drumTint, GROW, lampOf, type Look, type Rail, rust } from './look';
 import { bush, fern, hedgeRow, vineCurtain } from './plants';
@@ -215,10 +215,7 @@ function door(w: MeshWriter, o: Hole, { c, k, r }: Spot, main: boolean): void {
   w.surface(Mat.galvanised, 0x8b887e, { wear: 0.9 }).box(o.x1 - 0.16, 0.95, z, o.x1 - 0.12, 1.15, z + 0.06, 'k');
   w.decal('hands', o.x0 + 0.1, 0.75, o.x1 - 0.05, 1.45, z + 0.002, { seed: r(72) }).decal('rust', o.x0, o.y0, o.x1, 0.7, z + 0.002, { seed: r(73) });
   if (!main && r(74) > 0.22) return;
-  const cold = r(75) < 0.4;
-  w.surface(Mat.darkMetal, 0x3a3b38, { wear: 0.9 }).box(x - 0.13, o.y1 + 0.2, 0, x + 0.13, o.y1 + 0.34, 0.07, 'k');
-  w.surface(Mat.neon, cold ? FLUORESCENT : TUNGSTEN, { glow: 0.42 }).box(x - 0.1, o.y1 + 0.215, 0.07, x + 0.1, o.y1 + 0.32, 0.12, 'k');
-  downlight(w, x, o.y1 + 0.24, 0.2, cold ? FLUORESCENT : TUNGSTEN, c.level === 1 ? 110 : 45, 1.25, { shadow: 0.5 });
+  doorLight(w, c, x, o.y1 + 0.27, 0, r(75), c.level === 1 ? 110 : 45);
   if (!main) return;
   // Some keep the rain off the step.
   const cover = r(76);

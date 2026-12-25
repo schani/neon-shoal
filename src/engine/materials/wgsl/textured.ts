@@ -72,14 +72,15 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
   alb = mix(vec3f(cLum(alb)), alb, mix(0.8, 1.2, smoothstep(0.36, 0.64, vast.g))) * mix(0.86, 1.1, smoothstep(0.36, 0.64, vast.b));
   alb *= 0.82 + 0.36 * patchy; rough += (mid.a - 0.5) * 0.1;
 
-  // Finish flaked off to steel and rust; rust weeps down from every chip.
+  // Finish flaked off to steel and rust, first where two sheets overlap; rust weeps down from every chip.
   var gone = 0.0;
   if (k.rusts > 0.0) {
-    let chips = textureSampleGrad(noise, samp, w / 1.1 + 0.6, wx / 1.1, wy / 1.1);
-    let order = chips.b * 0.42 + mid.b * 0.3 + big.b * 0.15 + (1.0 - a.m.g) * 0.25 + abs(height - 0.5) * 0.12; let edge = 1.06 - f.wear * 0.46;
-    gone = smoothstep(edge, edge + 0.04, order) * paint; let lifted = smoothstep(edge - 0.035, edge, order) * (1.0 - gone) * paint; let halo = smoothstep(edge - 0.22, edge, order) * paint;
+    let flake = vec2f(0.75, 1.5); let chips = textureSampleGrad(noise, samp, w / flake + 0.6, wx / flake, wy / flake);
+    let sheet = abs(fract(vec2f(w.x / 0.92, (f.P.y - 1.6) / 3.4) + 0.5) - 0.5) * vec2f(0.92, 3.4); let joint = select(1.0 - smoothstep(0.0, 0.42, min(sheet.x * 1.7 + 0.12, sheet.y) + (mid.g - 0.5) * 0.35), 0.5, lying);
+    let order = chips.b * 0.36 + mid.b * 0.26 + big.b * 0.15 + (1.0 - a.m.g) * 0.25 + abs(height - 0.5) * 0.12 + joint * 0.22; let edge = 1.09 - f.wear * 0.46;
+    gone = smoothstep(edge, edge + 0.08, order) * paint; let lifted = smoothstep(edge - 0.035, edge, order) * (1.0 - gone) * paint; let halo = smoothstep(edge - 0.22, edge, order) * paint;
     let runs = textureSampleGrad(noise, samp, vec2f(w.x / 2.7, w.y / 11.0), vec2f(wx.x / 2.7, wx.y / 11.0), vec2f(wy.x / 2.7, wy.y / 11.0)).g;
-    alb = mix(alb, alb * vec3f(0.95, 0.62, 0.38) + vec3f(0.02, 0.006, 0.0), clamp(halo * 0.7 + smoothstep(0.62, 0.95, runs) * f.wear * 0.75 * smoothstep(0.35, 0.8, big.b), 0.0, 0.9));
+    alb = mix(alb, alb * vec3f(0.95, 0.62, 0.38) + vec3f(0.02, 0.006, 0.0), clamp(halo * 0.7 + smoothstep(0.55, 0.95, runs + joint * 0.1) * f.wear * 0.75 * smoothstep(0.3, 0.75, big.b), 0.0, 0.9));
     if (gone > 0.0) { let r = tap(${layerOf('rust')}, w / 1.3, wx / 1.3, wy / 1.3, ${SCAN_ARGS}); alb = mix(alb, r.c * vec3f(0.8, 0.7, 0.62), gone); rough = mix(rough, 0.86, gone); n += r.n * gone; }
     alb = mix(alb, vec3f(0.3, 0.29, 0.28), lifted * 0.35);
   }
@@ -98,8 +99,13 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
     let under = pow(ledge, 2.2) * smoothstep(1.0, 0.95, ledge) * sheds; streak = smoothstep(0.35, 0.95, runs * 0.75 + under * 0.45 + (big.r - 0.5) * 0.3) * (0.15 + 0.85 * under) * (0.2 + f.wear);
     let foot = smoothstep(1.5, 0.0, f.P.y - 1.6 + (mid.b - 0.5) * 0.9) * step(1.55, f.P.y) * (0.25 + 0.6 * f.wear); let dirt = clamp(streak * 0.75 + foot * 0.6, 0.0, 0.88);
     alb = mix(alb, alb * vec3f(0.34, 0.31, 0.27) + grime * 0.25, dirt); rough = mix(rough, 0.82, dirt * 0.5);
-    // Weed and slime at the tide line.
-    let tide = smoothstep(1.5, 0.2, f.P.y + (mid.r - 0.5) * 1.3); alb = mix(alb, vec3f(0.018, 0.026, 0.012) * (0.5 + big.a), tide * 0.85); rough = mix(rough, 0.3, tide * 0.7);
+    // Dark and wet up to the last high water, stained above it, overgrown with weed further down.
+    let tide = f.P.y + (mid.r - 0.5) * 0.4 + (big.r - 0.5) * 0.7;
+    if (tide < 1.6) {
+      let soaked = smoothstep(0.68, 0.52, tide); let weed = smoothstep(0.45, 0.15, tide + (mid.b - 0.5) * 0.7) * 0.92;
+      alb *= mix(vec3f(1), vec3f(0.55, 0.56, 0.47), smoothstep(1.6, 0.7, tide)); alb *= 1.0 - 0.6 * soaked;
+      alb = mix(alb, mix(vec3f(0.02, 0.028, 0.008), vec3f(0.022, 0.016, 0.007), smoothstep(0.4, 0.6, big.b)) * (0.4 + 1.1 * mid.a), weed); rough = mix(rough, 0.2, soaked * 0.75);
+    }
   } else if (up > 0.0) {
     let moss = smoothstep(0.74, 0.96, mid.b * 0.5 + big.r * 0.3 + recess * 0.5 + f.wear * 0.25 - 0.1) * k.porous * step(0.3, f.wear);
     alb = mix(alb, vec3f(0.028, 0.036, 0.014) * (0.5 + mid.a), moss * 0.7); alb *= 1.0 - 0.3 * smoothstep(0.55, 0.9, big.b);
