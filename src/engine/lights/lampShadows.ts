@@ -1,5 +1,6 @@
-import { DepthTexture, FloatType, Frustum, LessEqualCompare, LinearFilter, Matrix4, PerspectiveCamera, RenderTarget, type Scene, Sphere, type StorageBufferAttribute, Vector3, WebGPUCoordinateSystem, type WebGPURenderer } from 'three/webgpu';
-import { castsMoving, castsStill, DepthPass } from '../pipeline/depthPass';
+import { DepthTexture, FloatType, Frustum, LessEqualCompare, LinearFilter, Matrix4, type Object3D, PerspectiveCamera, RenderTarget, type Scene, Sphere, type StorageBufferAttribute, WebGPUCoordinateSystem, type WebGPURenderer } from 'three/webgpu';
+import { G } from '../globals';
+import { castsStill, DepthPass } from '../pipeline/depthPass';
 import { MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_SIZE, SHADOW_STRIDE } from './lamps.wgsl';
 import { type Light, peakIntensity } from './light';
 
@@ -10,10 +11,22 @@ const FADE = 0.45;
 /** Maps of the still city drawn per frame: usually, and when most are missing. */
 const PACE = 2;
 const HASTE = 6;
-/** Nearest lamps whose moving shadows follow every frame; the others take turns. */
-const LIVELY = 6;
+/** Metres from the camera within which lamps throw shadows of what moves. */
+const LIVELY = 45;
+/** Maps per frame that movers are drawn into. The lamps that matter most have their turn more often. */
+const TURNS = 2;
+/** Metres a mover's shadow may reach into the picture from outside. */
+const STRETCH = 3;
 /** Frames between two elections. */
 const TERM = 5;
+
+interface Mover {
+  mesh: Object3D;
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+}
 
 interface Slot {
   /** Lamp id, or -1. */
@@ -26,6 +39,8 @@ interface Slot {
   /** Movers are in the map. */
   peopled: boolean;
   score: number;
+  /** Score, added up over the frames since movers were last drawn. */
+  due: number;
   camera: PerspectiveCamera;
 }
 
@@ -48,14 +63,15 @@ export class LampShadows {
     const camera = new PerspectiveCamera(90, 1, 0.2, 20);
     camera.coordinateSystem = WebGPUCoordinateSystem;
     camera.layers.enableAll();
-    return { id: -1, fade: 0, wanted: false, dirty: false, drawn: false, peopled: false, score: 0, camera };
+    return { id: -1, fade: 0, wanted: false, dirty: false, drawn: false, peopled: false, score: 0, due: 0, camera };
   });
   private pass: DepthPass | null = null;
   private frame = 0;
-  private turn = 0;
   private readonly frustum = new Frustum();
   private readonly ball = new Sphere();
   private readonly matrix = new Matrix4();
+  /** What moves this frame. */
+  private movers: Mover[] = [];
   /** Maps in use, by quality. */
   count = 24;
 
@@ -86,6 +102,11 @@ export class LampShadows {
     for (const s of this.slots) if (s.id >= 0 && lights[s.id] && near(lights[s.id]!)) s.dirty = true;
   }
 
+  /** Something moves here whose shadow `mesh` casts. Said anew every frame. */
+  stir(mesh: Object3D, x: number, y: number, z: number, radius: number): void {
+    this.movers.push({ mesh, x, y, z, radius });
+  }
+
   /** Things that cast shadows changed anywhere. */
   refresh(): void {
     for (const s of this.slots) s.dirty = s.id >= 0;
@@ -101,6 +122,8 @@ export class LampShadows {
   }
 
   update(dt: number, camera: PerspectiveCamera, lights: readonly (Light | null)[]): void {
+    const { movers } = this;
+    this.movers = [];
     if (!this.pass) return;
     if (this.frame++ % TERM === 0) this.elect(camera, lights);
     const missing = this.slots.filter((s) => s.id >= 0 && !s.drawn).length;
@@ -110,7 +133,7 @@ export class LampShadows {
       if (quota-- <= 0) break;
       this.drawStill(this.slots.indexOf(s), lights[s.id]!);
     }
-    this.drawMoving(camera, lights);
+    this.drawMoving(camera, lights, movers);
     const step = dt / FADE;
     this.slots.forEach((s, i) => {
       if (s.id < 0) return;
@@ -132,7 +155,7 @@ export class LampShadows {
       const l = lights[id];
       if (!l || l.shadow <= 0) continue;
       const d = Math.hypot(l.x - x, l.y - y, l.z - z);
-      if (d - l.range > REACH) continue;
+      if (d * G.lens.value - l.range > REACH) continue;
       this.ball.center.set(l.x, l.y, l.z);
       this.ball.radius = l.range * 0.7;
       const seen = this.frustum.intersectsSphere(this.ball) ? 1 : 0.15;
@@ -178,18 +201,35 @@ export class LampShadows {
     this.buffer.addUpdateRange(at, SHADOW_STRIDE * 4);
   }
 
-  private drawMoving(camera: PerspectiveCamera, lights: readonly (Light | null)[]): void {
-    const eye = camera.position;
-    const near = this.slots
-      .filter((s) => s.id >= 0 && s.drawn && s.wanted && eye.distanceTo(at.set(lights[s.id]!.x, lights[s.id]!.y, lights[s.id]!.z)) < 45)
-      .sort((a, b) => b.score - a.score);
-    const rest = near.splice(LIVELY);
-    if (rest.length) near.push(rest[this.turn++ % rest.length]!);
-    for (const s of near) {
-      const i = this.slots.indexOf(s);
+  private drawMoving({ position: eye }: PerspectiveCamera, lights: readonly (Light | null)[], movers: readonly Mover[]): void {
+    const seen = movers.filter((m) => {
+      this.ball.center.set(m.x, m.y, m.z);
+      this.ball.radius = m.radius + STRETCH;
+      return this.frustum.intersectsSphere(this.ball);
+    });
+    const waiting: { s: Slot; i: number; casts: Set<Object3D> }[] = [];
+    this.slots.forEach((s, i) => {
+      const l = lights[s.id];
+      if (!l || !s.drawn || !s.wanted) return;
+      const casts = new Set<Object3D>();
+      if (Math.hypot(l.x - eye.x, l.y - eye.y, l.z - eye.z) * G.lens.value < LIVELY)
+        for (const m of seen) {
+          const [x, y, z] = [m.x - l.x, m.y - l.y, m.z - l.z];
+          if (Math.hypot(x, y, z) < l.range + m.radius && x * l.dir[0] + y * l.dir[1] + z * l.dir[2] > -m.radius) casts.add(m.mesh);
+        }
+      if (casts.size) {
+        s.due += s.score;
+        waiting.push({ s, i, casts });
+      } else if (s.peopled) {
+        this.copy(i);
+        s.peopled = false;
+      }
+    });
+    for (const { s, i, casts } of waiting.sort((a, b) => b.s.due - a.s.due).slice(0, TURNS)) {
       if (s.peopled) this.copy(i);
-      this.pass!.draw(this.target, s.camera, castsMoving, i, true);
+      this.pass!.draw(this.target, s.camera, (o) => casts.has(o), i, true);
       s.peopled = true;
+      s.due = 0;
     }
   }
 
@@ -203,5 +243,3 @@ export class LampShadows {
     backend.device.queue.submit([encoder.finish()]);
   }
 }
-
-const at = new Vector3();

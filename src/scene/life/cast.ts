@@ -58,12 +58,13 @@ const TRADES = ['chef', 'builder', 'guard'];
 /** How common each kind of person is among those who walk; the others count 1. */
 const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.12, guard: 0.12, docker: 0.3, veiled: 0.35, suit: 0.75, hooded: 0.6 };
 
-export type Part = 'walker' | 'cook' | 'vendor' | 'resident' | 'sailor';
+export type Part = 'walker' | 'cook' | 'vendor' | 'resident' | 'sailor' | 'guard';
 const PARTS: Readonly<Record<Exclude<Part, 'walker'>, Readonly<Record<string, number>>>> = {
   cook: { ...COMMON, chef: 4, builder: 0, guard: 0, suit: 0, veiled: 0 },
   vendor: { ...COMMON, builder: 0, guard: 0, suit: 0.1, docker: 1 },
   sailor: { ...COMMON, builder: 0, guard: 0, suit: 0, docker: 2 },
   resident: { ...COMMON, builder: 0, guard: 0 },
+  guard: { ...COMMON, guard: 1e6 },
 };
 
 /** `body`: the name of the one body somebody has. In dry weather nobody has their hood up. */

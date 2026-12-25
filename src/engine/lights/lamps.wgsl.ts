@@ -1,6 +1,5 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
-import { bodyWgsl } from './body.wgsl';
 import { LIFT } from './light';
 
 /** World-space cells of the light lists. */
@@ -37,6 +36,11 @@ export const SHADOW_STRIDE = 5;
 export const VEIL = 32;
 export const VEIL_ROW = 128;
 
+/** What a surface can be to a lamp; `cloth` is what people wear. */
+export const KIND = { wall: 0, cloth: 1, skin: 2, hair: 3 } as const;
+/** Roughness of oil on skin, as a share of the skin's. */
+export const OIL = '0.65';
+
 const v3 = (v: readonly number[]): string => `vec3f(${v.map((x) => x.toFixed(4)).join(', ')})`;
 
 /**
@@ -47,7 +51,7 @@ const v3 = (v: readonly number[]): string => `vec3f(${v.map((x) => x.toFixed(4))
 export const lampsWgsl = wgsl(/* wgsl */ `
 const LAMP_PI = 3.14159265;
 
-struct LampSurface { P: vec3f, N: vec3f, V: vec3f, T: vec3f, B: vec3f, rough: f32, soft: f32, micro: f32, ltc: vec4f, lobe: vec2f, analytic: f32 }
+struct LampSurface { N: vec3f, V: vec3f, T: vec3f, B: vec3f, rough: f32, soft: f32, micro: f32, ltc: vec4f, lobe: vec2f, analytic: f32 }
 /** diffuse, through: irradiance / π, normalised to a lamp of radiance or intensity 1. spec: scale and bias of F0. */
 struct LampTerm { diffuse: f32, through: f32, spec: vec2f }
 
@@ -155,6 +159,13 @@ fn lampShadow(map: texture_depth_2d_array, mapS: sampler_comparison, lamps: ptr<
   return vec2f(lit, trust);
 }
 
+/** The same without soft edges, for air and things light passes through. Negative where the map does not reach. */
+fn lampSeen(map: texture_depth_2d_array, mapS: sampler_comparison, lamps: ptr<storage, array<vec4f>, read>, slot: u32, P: vec3f) -> f32 {
+  let k = ${SHADOW_BASE}u + slot * ${SHADOW_STRIDE}u; let q = mat4x4f((*lamps)[k], (*lamps)[k + 1u], (*lamps)[k + 2u], (*lamps)[k + 3u]) * vec4f(P, 1.0);
+  if (q.w <= (*lamps)[k + 4u].x || any(abs(q.xy) >= vec2f(q.w * 0.99))) { return -1.0; }
+  return textureSampleCompareLevel(map, mapS, q.xy / q.w * vec2f(0.5, -0.5) + 0.5, slot, q.z / q.w);
+}
+
 fn lampEdge(a: vec3f, b: vec3f) -> vec3f {
   let x = dot(a, b); let y = abs(x);
   let v = (0.8543985 + (0.4965155 + 0.0145206 * y) * y) / (3.4175940 + (4.1616724 + y) * y);
@@ -190,10 +201,31 @@ fn lampLobe(s: LampSurface, v: vec3f, d: f32, radius: f32) -> vec2f {
   let D = a * a / (LAMP_PI * g * g) * (a / wide) * (a / wide); let vis = 0.5 / max(mix(2.0 * nl * nv, nl + nv, a), 1e-3); let fc = pow(1.0 - vh, 5.0);
   return vec2f(1.0 - fc, fc) * (D * vis * nl);
 }
+/** Skin shines twice: a broad sheen and a tight one from oil or rain. */
+fn lampSheen(s: LampSurface, v: vec3f, d: f32, size: f32) -> vec2f {
+  var broad = s; broad.rough = min(s.rough * 1.3, 1.0); var oil = s; oil.rough = s.rough * ${OIL};
+  return lampLobe(broad, v, d, size) * 0.65 + lampLobe(oil, v, d, size) * 0.35;
+}
+/** Tangents of a surface that both sides of the picture agree on: level, and down the slope. */
+fn lampFrame(n: vec3f) -> mat3x3f { let t = normalize(vec3f(n.z, 0, -n.x) + vec3f(1e-4, 0, 0)); return mat3x3f(t, cross(t, n), n); }
+/** What a surface is, and how much of it; see \`deferLamps\`. */
+struct LampKind { x: u32, y: f32 }
+fn lampKind(code: f32) -> LampKind { let k = min(u32(code * 4.0), 3u); return LampKind(k, clamp((code * 4.0 - f32(k) - 0.05) / 0.91, 0.0, 1.0)); }
+/** Light wrapped around and let through. */
+fn lampSoft(k: LampKind) -> f32 { return select(select(0.0, 0.35, k.x == ${KIND.hair}u), k.y, k.x < ${KIND.skin}u); }
 /** Whether the highlight of a smooth surface can hold a lamp of this radius at all. */
 fn lampCatches(s: LampSurface, l: vec3f, spread: f32) -> bool {
   let h = normalize(l + s.V); let c = max(dot(s.N, h), 1e-3); let a = s.rough * s.rough;
   return (1.0 - c * c) / (c * c) < pow(5.0 * a + spread + 0.03, 2.0);
+}
+/** One lamp out of the gathered picture. On the scale of a face it is a disc: size, and how much of it arrives by distance. */
+struct LampPick { v: vec3f, d: f32, color: vec3f, kind: f32, dir: vec3f, size: f32, along: vec3f, fall: f32, half: vec2f }
+fn lampPick(lamps: ptr<storage, array<vec4f>, read>, pick: f32, P: vec3f, clock: vec2f) -> LampPick {
+  let at = u32(pick) * ${LAMP_STRIDE}u; let a = (*lamps)[at]; let b = (*lamps)[at + 1u]; let c = (*lamps)[at + 2u]; let h = (*lamps)[at + 3u]; let g = (*lamps)[at + 4u];
+  let v = a.xyz - P; let d2 = dot(v, v); let d = max(sqrt(d2), 1e-3); let facing = -dot(v, c.xyz) / d; var aim = 1.0; var size = h.w; var fall = 1.0 / max(d2, h.w * h.w + 0.01);
+  if (b.w > 0.5 && b.w < 1.5) { aim = lampCone(facing, c.w, g.x); }
+  if (b.w > 1.5) { let k = dot(v, h.xyz) / d; let area = 4.0 * h.w * g.x * select(max(facing, 0.0), sqrt(max(1.0 - k * k, 0.0)), b.w > 2.5); fall = area / (d2 + area); size = sqrt(area) * 0.5; }
+  return LampPick(v, d, b.rgb * (aim * lampPower(g.y, g.z, clock.x, clock.y) * lampWindow(d2, a.w) * fract(pick)), b.w, c.xyz, size, h.xyz, fall, vec2f(h.w, g.x));
 }
 fn lampThrough(s: LampSurface, l: vec3f, nl: f32) -> f32 { return clamp(-nl, 0.0, 1.0) * s.soft * (0.5 + 1.5 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 3.0)) / LAMP_PI; }
 
@@ -240,43 +272,13 @@ fn lampTube(s: LampSurface, v: vec3f, d: f32, along: vec3f, half: f32, radius: f
   }
   return o;
 }
+`);
 
-/** Skin, cloth and hair. flesh: how far each colour spreads under the skin · along: direction of the hairs, share of hair · tint: albedo. */
-struct LampBody { flesh: vec3f, along: vec4f, tint: vec3f }
-struct BodyTerm { diffuse: vec3f, through: f32, spec: vec3f }
-
-fn lampBody(s: LampSurface, b: LampBody, f0: vec3f, v: vec3f, d: f32, kind: f32, dir: vec3f, along: vec3f, half: vec2f) -> BodyTerm {
-  var o: BodyTerm; let l = v / d; let nl = dot(s.N, l); let nv = clamp(dot(s.N, s.V), 1e-3, 1.0); let hair = b.along.w; let skin = step(0.01, b.flesh.x);
-  // On the scale of a face every lamp is a disc.
-  var area = 1.0; var fall = 1.0 / max(d * d, half.x * half.x + 0.01); var size = half.x;
-  if (kind > 1.5) {
-    let k = dot(l, along); area = 4.0 * half.x * half.y * select(max(-dot(l, dir), 0.0), sqrt(max(1.0 - k * k, 0.0)), kind > 2.5);
-    fall = area / (d * d + area); size = sqrt(area) * 0.5;
-  }
-  let micro = lampMicro(s, nl); let reach = bodyReach(b.flesh, s.soft + hair * 0.5); let open = clamp(abs(nl) + reach.x + s.micro, 0.0, 1.0);
-  o.diffuse = fall * bodyEdge(nl, reach) * open / LAMP_PI;
-  // Only an umbrella or a bag is thin enough to let light through.
-  o.through = fall * lampThrough(s, l, nl) * smoothstep(0.5, 0.8, s.soft);
-  if (nl > 0.0 && hair < 1.0) {
-    var wide = s; wide.rough = min(s.rough * mix(1.0, 1.3, skin), 1.0); var shine = lampLobe(wide, v, d, size);
-    if (skin > 0.0) { var oil = s; oil.rough = s.rough * 0.65; shine = shine * 0.65 + lampLobe(oil, v, d, size) * 0.35; }
-    o.spec = (f0 * shine.x + shine.y) * micro * (1.0 - hair);
-  }
-  let edge = pow(1.0 - nv, 2.5);
-  if (hair > 0.0) { o.spec += bodyHair(l, s.V, b.along.xyz, b.tint, f0.y * 50.0, edge) * (clamp(nl * 0.6 + 0.4, 0.0, 1.0) * clamp(s.micro * 0.5 + 0.5, 0.0, 1.0) * hair); }
-  // Down and stray fibres stand out against a lamp behind them.
-  let behind = 0.4 + 2.6 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 2.0); let down = max(bodyDown(s.soft), max(hair * 0.4, skin * 0.12));
-  o.spec += (sqrt(b.tint) * 0.5 + 0.03) * (edge * behind * clamp((nl + 0.5) / 1.5, 0.0, 1.0) * down / LAMP_PI);
-  o.spec *= fall;
-  return o;
-}
-`, [bodyWgsl]);
-
-const BUFFERS = 'lamps: ptr<storage, array<vec4f>, read>, cells: ptr<storage, array<u32>, read>, veil: texture_2d<f32>';
-const SHADOWS = 'map: texture_depth_2d_array, mapS: sampler_comparison';
+export const BUFFERS = 'lamps: ptr<storage, array<vec4f>, read>, cells: ptr<storage, array<u32>, read>, veil: texture_2d<f32>';
+export const SHADOWS = 'map: texture_depth_2d_array, mapS: sampler_comparison';
 
 /** Reads the head of a lamp and drops it when it cannot reach P. Leaves v, d2, front, a … e, slot, fade and power in scope. */
-const head = (reach: string): string => /* wgsl */ `
+export const head = (reach: string): string => /* wgsl */ `
     let id = lampAt(cells, &list, i); let at = id * ${LAMP_STRIDE}u;
     let a = (*lamps)[at]; let v = a.xyz - P; let d2 = dot(v, v);
     if (d2 > ${reach}) { continue; }
@@ -288,53 +290,36 @@ const head = (reach: string): string => /* wgsl */ `
     if (g.y > 2.5) { gain *= lampRipple(v, clock.y); }
     let slot = i32(floor(g.w)); let fade = fract(g.w) * 1.002;`;
 
-const shadeWall = /* wgsl */ `var t: LampTerm;
-    if (b.w > 2.5) { t = lampTube(s, v, d, h.xyz, h.w, g.x); } else if (b.w > 1.5) { t = lampRect(s, v, d, c.xyz, h.xyz, vec2f(h.w, g.x)); } else { t = lampPoint(s, v, d, h.w); }
-    let light = b.rgb * gain; let add = light * t.diffuse;
-    diffuse += add; spec += light * (f0 * t.spec.x + t.spec.y); through += light * t.through;`;
-const shadeBody = /* wgsl */ `let t = lampBody(s, LampBody(flesh, along, tint), f0, v, d, b.w, c.xyz, h.xyz, vec2f(h.w, g.x));
-    let light = b.rgb * gain; let add = light * t.diffuse;
-    diffuse += add; spec += light * t.spec; through += light * t.through;`;
-
 /**
- * Everything lamps do to a surface. Columns: diffuse irradiance / π and the strongest unmapped lamp's share of it ·
- * specular radiance · light let through, / π · direction to that strongest lamp.
+ * Everything lamps do to a surface, in one go: for what is not lit from the gathered picture. Columns: diffuse irradiance / π ·
+ * specular radiance · light let through, / π.
  */
-const surface = (name: string, body: boolean) => wgslFn(
+export const surfaceLamps = wgslFn(
   /* wgsl */ `
-fn ${name}(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, micro: f32, analytic: f32, ltc: vec4f, lobe: vec4f, clock: vec3f, noise: vec2f, taps: u32, ${body ? 'flesh: vec3f, along: vec4f, tint: vec3f, ' : ''}${BUFFERS}, ${SHADOWS}) -> mat4x4f {
-  var s: LampSurface; s.P = P; s.N = N; s.V = V; s.rough = rough; s.soft = soft; s.micro = micro; s.ltc = ltc; s.lobe = vec2f(lobe.x - lobe.y, lobe.y); s.analytic = analytic;
+fn surfaceLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, micro: f32, analytic: f32, ltc: vec4f, lobe: vec4f, clock: vec3f, ${BUFFERS}, ${SHADOWS}) -> mat3x3f {
+  var s: LampSurface; s.N = N; s.V = V; s.rough = rough; s.soft = soft; s.micro = micro; s.ltc = ltc; s.lobe = vec2f(lobe.x - lobe.y, lobe.y); s.analytic = analytic;
   let flat = V - N * dot(V, N); let fl = length(flat); s.T = select(lampBasis(N)[0], flat / max(fl, 1e-5), fl > 1e-3); s.B = -cross(N, s.T);
-  var diffuse = vec3f(0); var spec = vec3f(0); var through = vec3f(0); var key = vec4f(0);
+  var diffuse = vec3f(0); var spec = vec3f(0); var through = vec3f(0);
   var list = lampList(cells, P, clock.z); let n = lampTotal(list);
   for (var i = 0u; i < n; i++) {
     ${head('a.w * a.w')}
     let nl = dot(N, v) / d; let size = select(h.w, max(h.w, g.x), b.w > 1.5);
     if (nl < -size / d && soft <= 0.0) { continue; }
-    // Lost beside what is already there, and not in the mirror either.
-    let most = max(b.r, max(b.g, b.b)) * gain * select(1.0, 4.0 * h.w * g.x, b.w > 1.5) * max(nl + size / d + soft, 0.0) / (d2 + 0.1);
-    if (most < 0.02 * dot(diffuse, vec3f(1.0)) && (analytic < 0.01 || rough > 0.45 || !lampCatches(s, v / d, size / d))) { continue; }
     let e = (*lamps)[at + 5u];
-    var lit = 1.0; var mapped = 0.0;
-    if (slot >= 0) {
-      let m = lampShadow(map, mapS, lamps, u32(slot), P, N, nl, clamp(size * 2.0, 0.12, 0.9), noise, taps);
-      lit = m.x; mapped = fade * m.y;
-    }
-    if (mapped < 1.0) { lit = mix(max(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), 1.0 - smoothstep(${(INDOORS - 0.6).toFixed(1)}, ${INDOORS.toFixed(1)}, d)), lit, mapped); }
+    var lit = 1.0;
+    if (slot >= 0) { lit = lampSeen(map, mapS, lamps, u32(slot), P + N * 0.04); }
+    if (slot < 0 || lit < 0.0) { lit = max(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), 1.0 - smoothstep(${(INDOORS - 0.6).toFixed(1)}, ${INDOORS.toFixed(1)}, d)); }
     gain *= lit;
     if (gain <= 0.0) { continue; }
-    ${body ? shadeBody : shadeWall}
-    let w = dot(add, vec3f(0.3, 0.6, 0.1)) * (1.0 - mapped) * (1.0 - smoothstep(6.0, 9.0, d));
-    if (w > key.w) { key = vec4f(v / d, w); }
+    var t: LampTerm;
+    if (b.w > 2.5) { t = lampTube(s, v, d, h.xyz, h.w, g.x); } else if (b.w > 1.5) { t = lampRect(s, v, d, c.xyz, h.xyz, vec2f(h.w, g.x)); } else { t = lampPoint(s, v, d, h.w); }
+    let light = b.rgb * gain;
+    diffuse += light * t.diffuse; spec += light * (f0 * t.spec.x + t.spec.y); through += light * t.through;
   }
-  spec *= analytic * mix(${(1 / LIFT).toFixed(4)}, 1.0, smoothstep(0.25, 0.6, ${body ? 'max(rough, along.w)' : 'rough'}));
-  return mat4x4f(vec4f(diffuse, key.w / max(dot(diffuse, vec3f(0.3, 0.6, 0.1)), 1e-6)), vec4f(spec, 0), vec4f(through, 0), vec4f(key.xyz, 0));
+  return mat3x3f(diffuse, spec * (analytic * mix(${(1 / LIFT).toFixed(4)}, 1.0, smoothstep(0.25, 0.6, rough))), through);
 }`,
   [lampsWgsl],
 );
-export const surfaceLamps = surface('surfaceLamps', false);
-/** The same for skin, cloth and hair, see `LampBody`. */
-export const bodyLamps = surface('bodyLamps', true);
 
 /** Average intensity towards P for lamps seen from afar or by something without a surface. */
 const intensity = /* wgsl */ `
@@ -367,11 +352,7 @@ fn airLamps(P: vec3f, ray: vec3f, size: f32, clock: vec3f, ${BUFFERS}, ${SHADOWS
   for (var i = 0u; i < n; i++) {
     ${head('a.w * a.w')}
     let e = (*lamps)[at + 5u]; var lit = -1.0;
-    if (slot >= 0) {
-      let k = ${SHADOW_BASE}u + u32(slot) * ${SHADOW_STRIDE}u; let info = (*lamps)[k + 4u];
-      let q = mat4x4f((*lamps)[k], (*lamps)[k + 1u], (*lamps)[k + 2u], (*lamps)[k + 3u]) * vec4f(P, 1.0);
-      if (q.w > info.x && all(abs(q.xy) < vec2f(q.w * 0.99))) { lit = textureSampleCompareLevel(map, mapS, q.xy / q.w * vec2f(0.5, -0.5) + 0.5, u32(slot), q.z / q.w); }
-    }
+    if (slot >= 0) { lit = lampSeen(map, mapS, lamps, u32(slot), P); }
     let far = lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P, 0.6);
     gain *= select(far, mix(far, lit, fade), lit >= 0.0);
     ${intensity}

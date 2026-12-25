@@ -64,6 +64,8 @@ const SMOG_DAY: Look = { ...STOCK, key: 0.7, balance: 0.35, contrast: 0.96, satu
 const BLUE_HOUR: Look = { ...STOCK, key: 0.25, saturation: 0.98, shadows: [-0.6, -0.04, 0.46], mids: [-0.16, 0, 0.16], highlights: [0.24, 0.05, -0.3] };
 /** Hard sun: cream where it falls, blue where it does not. */
 const SUN: Look = { ...STOCK, key: 0.95, balance: 0.2, contrast: 1.08, saturation: 1.1, shadows: [-0.16, 0, 0.16], highlights: [0.08, 0.02, -0.1], glow: 0.3, grain: 0.8 };
+/** In the street, sun and shade share the frame, and skin is close. */
+const SUN_STREET: Look = { ...SUN, contrast: 0.92, saturation: 0.94, shadows: [-0.12, 0, 0.12] };
 /** White sky, no shadows, colours washed out. */
 const OVERCAST: Look = { ...STOCK, key: 1.05, contrast: 1.16, saturation: 1.2, shadows: [-0.08, 0, 0.08], base: [0.0014, 0.0016, 0.0018], glow: 0.4, grain: 0.8 };
 const STORM_NIGHT: Look = { ...STOCK, key: -0.2, contrast: 1.08, saturation: 0.8, shadows: [-0.5, 0, 0.14], mids: [-0.08, 0.03, 0.03], highlights: [0.1, 0.02, -0.06], base: [0.0007, 0.001, 0.0012] };
@@ -111,15 +113,18 @@ export interface Conditions {
   rain: number;
   haze: number;
   gloom: number;
+  /** 1 on foot, 0 from above. */
+  street: number;
 }
 
 /** What the colourist does with this hour and weather. */
-export function lookFor({ hour, night, rain, haze, gloom }: Conditions): Look {
+export function lookFor({ hour, night, rain, haze, gloom, street }: Conditions): Look {
   let i = 0;
   while (i < DAY.length - 2 && DAY[i + 1]![0] <= hour) i++;
   const [from, a] = DAY[i]!;
   const [to, b] = DAY[i + 1]!;
-  let look = blend(a, b, MathUtils.smoothstep(hour, from, to));
+  const sunny = blend(SUN, SUN_STREET, street);
+  let look = blend(a === SUN ? sunny : a, b === SUN ? sunny : b, MathUtils.smoothstep(hour, from, to));
   const dark = MathUtils.smoothstep(night, 0.45, 0.95);
   look = blend(look, blend(OVERCAST, RAIN_NIGHT, dark), MathUtils.smoothstep(rain, 0, 0.3));
   look = blend(look, blend(STORM_DAY, STORM_NIGHT, dark), MathUtils.smoothstep(gloom, 0.6, 1));
@@ -128,4 +133,4 @@ export function lookFor({ hour, night, rain, haze, gloom }: Conditions): Look {
 
 /** The look in use: chosen by the photographer, or by hour and weather. */
 export const currentLook = (film: string): Look =>
-  FILMS[film] ?? lookFor({ hour: G.hour.value, night: G.night.value, rain: G.rain.value, haze: SKY.haze.value, gloom: SKY.gloom.value });
+  FILMS[film] ?? lookFor({ hour: G.hour.value, night: G.night.value, rain: G.rain.value, haze: SKY.haze.value, gloom: SKY.gloom.value, street: G.street.value });
