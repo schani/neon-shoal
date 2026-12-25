@@ -51,6 +51,8 @@ export interface TextureArrayOptions {
 export interface Tiers {
   small?: string;
   full: string;
+  /** Where these pictures differ from the array's. */
+  planes?: number;
 }
 
 export class TextureArray {
@@ -134,9 +136,10 @@ export class TextureArray {
   }
 
   private fetch(layer: number, url: string, order: number): Promise<void> {
-    const { kind, planes } = this.options;
+    const { kind } = this.options;
+    const planes = this.sources[layer]!.planes ?? this.options.planes;
     const write = async (picture: ImageBitmap, encoder: BlockEncoder) => {
-      for (const target of [this.gpu, this.next]) if (target) await encoder.write(target, layer, kind, picture, this.options);
+      for (const target of [this.gpu, this.next]) if (target) await encoder.write(target, layer, kind, picture, { ...this.options, planes });
     };
     return this.loader.add({ url, order, write, width: () => (this.next ?? this.gpu).width * planes });
   }

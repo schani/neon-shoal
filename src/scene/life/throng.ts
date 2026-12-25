@@ -1,5 +1,5 @@
 import type { View, Walkers } from '../../engine';
-import { DECK_Y, Rng } from '../../model';
+import { DECK_Y, nodeCell, Rng } from '../../model';
 import type { Point } from './motion';
 import { Lookalikes } from './lookalikes';
 import { GOALS, Pavement, Pose } from './pavement';
@@ -186,7 +186,7 @@ export class Throng {
       const stood = state[i] !== State.walk;
       state[i] = State.walk;
       this.post[i] = -1;
-      const s = fresh || !old ? -1 : street.at(world.town, w.x[i], w.z[i]);
+      const s = fresh || !old ? -1 : street.of[nodeCell(old.nodes[cell[i]])];
       if (s < 0) {
         this.remove(i);
         continue;

@@ -1,9 +1,10 @@
-import { Mat, type MatId, type MeshWriter, signSlot } from '../../../../engine';
+import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { Feature } from '../../plan';
 import type { WallCtx } from '../../context';
 import { doorLight } from './doorLights';
 import { face } from './lamps';
 import { block, raised, sheet } from './shapes';
+import { buildingSign, signFace } from './signage';
 
 export interface Hole {
   x0: number;
@@ -129,13 +130,10 @@ export function tray(w: MeshWriter, x0: number, x1: number, y: number, reach: nu
 }
 
 /** Advertisement on a bare wall, several floors tall, that outlived its trade. */
-export function fadedAd(w: MeshWriter, { whole, x0, x1, y0, y1, r }: Feature): void {
-  const { uv, aspect } = signSlot('tall', r(101), { kinds: ['painted'] });
+export function fadedAd(w: MeshWriter, c: WallCtx, { whole, x0, x1, y0, y1, r }: Feature): void {
+  const slot = buildingSign(c, 'tall', r(101), { kinds: ['painted'] });
+  const { aspect } = slot;
   const height = Math.min(whole.y1 - whole.y0 - 0.5, (whole.x1 - whole.x0 - 0.2) / aspect);
   const [l, b] = [(whole.x0 + whole.x1 - height * aspect) / 2, whole.y0 + 0.2 + (whole.y1 - whole.y0 - height - 0.3) * r(100)];
-  const cut = { x0: Math.max(x0, l), x1: Math.min(x1, l + height * aspect), y0: Math.max(y0, b), y1: Math.min(y1, b + height) };
-  if (cut.x1 - cut.x0 < 0.05 || cut.y1 - cut.y0 < 0.05) return;
-  const u = (x: number) => uv[0] + ((uv[2] - uv[0]) * (x - l)) / (height * aspect);
-  const v = (y: number) => uv[1] + ((uv[3] - uv[1]) * (y - b)) / height;
-  w.stream('core').surface(Mat.sign, 0xffffff, { glow: 0, seed: 0.4, wear: 0.9 }).rect(cut.x0, cut.y0, cut.x1, cut.y1, 0.006, [u(cut.x0), v(cut.y0), u(cut.x1), v(cut.y1)]);
+  signFace(w.stream('core'), slot, (s, t) => [l + height * aspect * s, b + height * t, 0.006], { glow: 0, wear: 0.9 }, [(x0 - l) / (height * aspect), (y0 - b) / height, (x1 - l) / (height * aspect), (y1 - b) / height]);
 }

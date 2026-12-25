@@ -148,7 +148,7 @@ export class People {
     engine.loading.push(this.crowd.ready);
   }
 
-  rebuild(tier: number, fresh: boolean): void {
+  *rebuild(tier: number, fresh: boolean): Generator<void> {
     if (!this.crowd.loaded) {
       this.waiting = true;
       return;
@@ -186,7 +186,10 @@ export class People {
       for (let k = this.goal(tier); k > 0 && this.spawn(true); k--);
       for (const s of world.spots) if (this.rng.next() < this.full()) this.seat(s);
     }
+    yield;
     const street = new Pavement(world, this.solids());
+    yield* street.furnish(world);
+    yield;
     this.sight.rebuild(street);
     this.throng.alike.clear();
     this.people.forEach((p, i) => this.throng.alike.put(WALKERS + i, p.x, p.z));
@@ -589,7 +592,7 @@ export class People {
     if (!this.crowd.loaded) return;
     if (this.waiting) {
       this.waiting = false;
-      this.rebuild(tier, true);
+      for (const _ of this.rebuild(tier, true));
     }
     this.man(crew);
     this.tick++;

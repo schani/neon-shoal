@@ -1,4 +1,4 @@
-import { Mat, screenLight, screenSeed } from '../../../engine';
+import { filmAt, Mat, screenLight, screenSeed } from '../../../engine';
 import { FLOOR_H, levelBase, levelTop } from '../../../model';
 import { edgeOut } from '../../architecture/parts/common/frames';
 import { downlight, HALOGEN, LED, nits, SODIUM } from '../../architecture/parts/common/lamps';
@@ -12,7 +12,6 @@ import type { Builder, Stage } from '../stage';
 const BEACON_Y = 6.2;
 /** The light of a giant projection. */
 const GIANT = 0xc88ad8;
-const PROGRAMMES = ['profile', 'jellyfish', 'silk', 'whisky', 'gaze', 'koi'] as const;
 const CABINS = [0x7d8478, 0x8a7a62, 0x66737a, 0x8c8a80] as const;
 
 /** Broadcast mast of the tallest roof. */
@@ -403,7 +402,6 @@ export const monolith: Builder = (s) => {
   const [x0, x1, y1] = [0.75, l - 0.75, top - 0.5];
   if (y1 - foot < 3 || x1 - x0 < 1.5) return;
   const z = 0.95;
-  const seed = s.rnd(c, 71);
   s.beat(0.1, ...w.point(l / 2, foot, z));
   // Cabinets on a frame of channels, with a service gap behind.
   w.stream('core').surface(Mat.darkMetal, 0x3a3b3a, { wear: 0.7 });
@@ -421,7 +419,7 @@ export const monolith: Builder = (s) => {
   const tall = (y1 - foot) / rows;
   for (let i = 0; i < rows; i++) {
     const y = foot + i * tall;
-    const film = PROGRAMMES[(i + Math.floor(seed * 6)) % 6]!;
+    const film = filmAt(s.town.grid.centers[c * 2]! + i * 14, s.town.grid.centers[c * 2 + 1]!);
     w.stream('core').surface(Mat.screen, 0xffffff, { glow: 0.4, seed: screenSeed(film, s.rnd(c, i + 72)) }).rect(x0, y + 0.03, x1, y + tall - 0.03, z + 0.02, [0, 0, 1, 1]);
     w.light('rect', l / 2, y + tall * 0.5, z + 0.1, { color: screenLight(film), power: nits(0.4) * 0.45, w: wide, h: tall - 0.06, shadow: 0.6 });
   }

@@ -2,6 +2,7 @@ import { wgsl } from 'three/tsl';
 import { commonWgsl } from '../wgsl/common';
 import { ADVERTS, LETTERING_LAYER, MOVES, SHOTS, TICKER_LAYER } from './adverts';
 
+const TICKER = ADVERTS.findIndex((a) => a.id === 'ticker');
 const cast = ADVERTS.map((a) => `vec3i(${SHOTS.indexOf(a.shots[0])}, ${SHOTS.indexOf(a.shots[1])}, ${(MOVES as readonly string[]).indexOf(a.move)})`).join(', ');
 
 /** LED walls playing filmed adverts. */
@@ -29,7 +30,7 @@ fn filmShot(shot: i32, move_: i32, p: vec2f, t: f32, blur: f32, lod: f32, film: 
 
 /** What advert n shows at uv on a wall asp times as wide as it is tall. texel: uv height one sample covers. */
 fn advert(n: i32, uv: vec2f, asp: f32, seed: f32, time: f32, texel: f32, film: texture_2d_array<f32>, filmS: sampler) -> vec3f {
-  if (n == ${ADVERTS.length - 1} || asp > 3.4) {
+  if (n == ${TICKER} || asp > 3.4) {
     let line = i32(cH1(seed * 9.1 + 0.3) * 7.99); let band = (uv.y - 0.5) / 0.74 + 0.5; let x = fract(uv.x * asp / (0.74 * 8.0) + time * 0.045 + seed);
     let s = textureSampleLevel(film, filmS, vec2f(x, (f32(line) + clamp(1.0 - band, 0.02, 0.98)) / 8.0), ${TICKER_LAYER}, max(log2(texel * 1.35 * 128.0), 0.0));
     return s.rgb * s.a * step(0.0, band) * step(band, 1.0) * 1.3 + vec3f(0.004);
@@ -39,7 +40,9 @@ fn advert(n: i32, uv: vec2f, asp: f32, seed: f32, time: f32, texel: f32, film: t
   var p = (uv - 0.5) * select(vec2f(asp, 1.0), vec2f(1.0, 1.0 / asp), asp > 1.0);
   p = p * (0.94 - 0.13 * k * select(1.0, -0.6, cH1(turn + seed) > 0.5)) + vec2f(0.03, 0.02) * (k - 0.5) * select(1.0, -1.0, second);
   let lod = max(log2(texel * 1024.0 * 0.9 / max(1.0, asp)), 0.0);
-  var c = filmShot(shot, who.z, p, time + seed * 40.0, smoothstep(1.4, 0.0, since), lod, film, filmS) * smoothstep(0.0, 0.5, since) * smoothstep(0.0, 0.35, (select(0.62, 1.0, second) - at) * span);
+  // The same film is cut and mirrored a little differently on every wall.
+  let cut = cHash2(vec2f(floor(seed * 9.0), f32(n))); p = p * (1.0 - 0.22 * cut.x) + (cut - 0.5) * 0.12; if (cut.y > 0.5) { p.x = -p.x; }
+  var c = filmShot(shot, who.z, p, time + seed * 40.0, smoothstep(1.4, 0.0, since), lod, film, filmS);
   c *= 1.0 - 0.45 * dot(p, p) * 2.0;
   // Lettering comes in over the lower third.
   let wide = min(0.86, 0.8 / asp); let tall = wide * asp * 0.5; let q = (uv - vec2f(0.5 - wide * 0.5, 0.07)) / vec2f(wide, tall);
@@ -58,9 +61,9 @@ fn ledScreen(f: Frag, e: Env, film: texture_2d_array<f32>, filmS: sampler) -> Su
   let g = f.uv * size / pitch; let see = smoothstep(0.42, 0.2, px / pitch); let cell = floor(g); let uv = mix(f.uv, (cell + 0.5) * pitch / size, see);
   let slot = f.seed * ${ADVERTS.length}.0 * 0.99999; let n = i32(slot); let own = fract(slot); let nv = max(dot(f.N, f.V), 0.0);
   var c = max(advert(n, uv, size.x / size.y, own, e.time, max(px, pitch) / size.y, film, filmS), vec3f(0));
-  // Cabinets never quite match; one of them may have lost its data cable.
+  // Cabinets never quite match.
   let cab = max(0.48, least / 6.0); let box_ = floor(f.uv * size / cab); let h = cHash(box_ + vec2f(own * 91.0, f.seed * 17.0));
-  c *= 0.94 + 0.12 * h; if (h > 0.996) { c = select(c * vec3f(1.0, 0.06, 0.06), vec3f(0), own > 0.5); }
+  c *= 0.94 + 0.12 * h;
   let joint = f.uv * size / cab - box_; let seam = max(cBar(min(joint.x, 1.0 - joint.x) * cab, 0.004, fw.x), cBar(min(joint.y, 1.0 - joint.y) * cab, 0.004, fw.y));
   // Three dies in a white package, in a black mask; dead ones here and there.
   let q = fract(g) - 0.5; let die = vec3f(exp(-pow(length(q - vec2f(-0.13, 0.0)) * 7.0, 2.0)), exp(-pow(length(q) * 7.0, 2.0)), exp(-pow(length(q - vec2f(0.13, 0.0)) * 7.0, 2.0)));
