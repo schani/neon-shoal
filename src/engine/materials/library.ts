@@ -13,6 +13,8 @@ export interface Look {
   size?: number;
   /** 0..1, how far the tint shifts surfaces that are not painted. */
   wash?: number;
+  /** The colour is in the glaze: it takes the tint as it is, the scan adds joints and dirt. */
+  glazed?: boolean;
   /** 0..1, how much water soaks in and darkens it. */
   porous?: number;
   /** Roughness = scan × scale + bias. */
@@ -55,6 +57,8 @@ const LOOKS: Partial<Record<MatId, Look>> = {
   [Mat.paintedBrick]: { set: 'paintedBrick', porous: 0.5, deep: true },
   [Mat.mosaic]: { set: 'mosaic', size: 0.9, wash: 0.85, porous: 0.1, rough: [0.6, 0] },
   [Mat.whiteTile]: { set: 'whiteTile', wash: 0.7 },
+  [Mat.glazedTile]: { set: 'whiteTile', glazed: true },
+  [Mat.glazedMosaic]: { set: 'mosaic', size: 0.9, glazed: true, rough: [0.45, 0] },
   [Mat.grimyTile]: { set: 'grimyTile', wash: 0.7, rough: [0.8, 0] },
   [Mat.rustCorrugated]: { set: 'rustCorrugated', wash: 0.2, porous: 0.5, deep: true },
   [Mat.boxProfile]: { set: 'boxProfile', deep: true, rusts: true },
@@ -103,20 +107,20 @@ const v = (a: readonly number[]): string => `vec${a.length}f(${a.map(f).join(', 
 export const LOOKS_WGSL = /* wgsl */ `
 struct Look {
   layer: i32, size: vec2f, grid: vec2f, relief: f32, mean: vec3f, spread: f32, blend: f32, /** The mask marks paint. */ painted: f32, metal: f32,
-  wash: f32, porous: f32, rough: vec2f, soft: f32, deep: f32, rusts: f32,
+  wash: f32, porous: f32, rough: vec2f, soft: f32, deep: f32, rusts: f32, glazed: f32,
 }
 fn lookOf(id: i32) -> Look {
   switch (id) {
     ${Object.entries(LOOKS)
       .map(([id, l]) => {
         const s: SurfaceSet = SURFACE_SETS[l.set];
-        const { size, wash = 0, porous = 0, rough = [1, 0], soft = 0, deep = false, rusts = false } = l;
+        const { size, wash = 0, porous = 0, rough = [1, 0], soft = 0, deep = false, rusts = false, glazed = false } = l;
         const k = size ? size / s.size[0] : 1;
-        const args = [f(s.relief * k), v(s.mean), f(s.spread), f(s.blend), f(s.painted ? 1 : 0), f(s.metal ? 1 : 0), f(wash), f(porous), v(rough), f(soft), f(deep ? 1 : 0), f(rusts ? 1 : 0)];
+        const args = [f(s.relief * k), v(s.mean), f(s.spread), f(s.blend), f(s.painted ? 1 : 0), f(s.metal ? 1 : 0), f(wash), f(porous), v(rough), f(soft), f(deep ? 1 : 0), f(rusts ? 1 : 0), f(glazed ? 1 : 0)];
         return `case ${id}: { return Look(${layerOf(l.set)}, ${v(s.size.map((m) => m * k))}, ${v(s.grid)}, ${args.join(', ')}); }`;
       })
       .join('\n    ')}
-    default: { return Look(0, vec2f(2.2), vec2f(-1.0), 0.004, vec3f(0.2), 0.006, 2.0, 0.0, 0.0, 0.6, 0.8, vec2f(1.0, 0.0), 0.0, 0.0, 0.0); }
+    default: { return Look(0, vec2f(2.2), vec2f(-1.0), 0.004, vec3f(0.2), 0.006, 2.0, 0.0, 0.0, 0.6, 0.8, vec2f(1.0, 0.0), 0.0, 0.0, 0.0, 0.0); }
   }
 }`;
 

@@ -1,8 +1,9 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
-import { hash, type Town } from '../../../../model';
+import { type Grid, hash, type Town } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
 import { massOf, type MassingRule } from '../../plan';
-import { apart, type Building, type Choices, choose, type Hole, holedWall, mixColor, shade, type Tier, tierOf } from '../common';
+import { apart, type Building, type Choices, choose, type Hole, holedWall, leadOf, mixColor, shade, type Tier, tierOf } from '../common';
+import { type Character, characterOf } from './claddings';
 
 export interface Skin {
   mat: MatId;
@@ -16,11 +17,11 @@ export interface Skin {
  */
 export const KINDS = ['row', 'inn', 'store', 'front', 'block', 'tin', 'lattice', 'boxes'] as const;
 /**
- * What stands on a lot too narrow for it, once timber will not carry: concrete with a bar on each floor. Landings on the
- * street, a name across every floor, rows of sashes, iron shutters, flights of steel, louvres, metal rooms hung on a frame,
- * floors open to the air.
+ * What stands on a lot too narrow for it, once timber will not carry: a bar on each floor behind bands of glass, behind one window
+ * as wide as the house, caged balconies, coated glass, tall arches, bays that round the corner, metal blades; beside a shaft of lit
+ * stairs, flights of steel or a spiral; open to the air behind a parapet, or in metal rooms hung on a frame.
  */
-export const TOWERS = ['stairs', 'boards', 'sashes', 'vaults', 'flights', 'louvres', 'pods', 'decks'] as const;
+export const TOWERS = ['ribbons', 'stages', 'cages', 'mirrors', 'arches', 'drums', 'louvres', 'shafts', 'flights', 'spirals', 'decks', 'pods'] as const;
 export type House = (typeof KINDS)[number];
 export type Tower = (typeof TOWERS)[number];
 export type Kind = House | Tower;
@@ -37,7 +38,8 @@ export interface Lot extends Tier<Kind> {
   paint: number;
   /** Posts and beams show. */
   framed: boolean;
-  tower: boolean;
+  /** What it looks like, if it is one of the tall ones. */
+  tower: Character | null;
   /** What doors, casings and lattices are made of. */
   joinery: MatId;
 }
@@ -76,57 +78,62 @@ export const LATER: readonly Skin[] = [
   skin(Mat.corrugated, 0x73808e, 0.42),
 ];
 /** Walls of kinds that were never timber, or no longer look it. */
-const WALLS: Partial<Record<Kind, readonly Skin[]>> = {
+const WALLS: Partial<Record<House, readonly Skin[]>> = {
   inn: [skin(Mat.plaster, 0xa5977c, 0.8), skin(Mat.timberWall, 0x9c8468), skin(Mat.plaster, 0x86604a, 0.85)],
   store: [skin(Mat.plaster, 0xbdb7a8, 0.9), skin(Mat.plaster, 0x4a4846, 0.8), skin(Mat.stucco, 0x8c8474, 0.9)],
   front: [skin(Mat.stucco, 0x9a9284, 0.85), skin(Mat.chippedPaint, 0x5c786c, 0.5), skin(Mat.mosaic, 0x8f7a68), skin(Mat.brick, 0xd8ccc0, 0.8)],
   block: [skin(Mat.tile, 0x8a7a6a), skin(Mat.castConcrete, 0x96928a, 0.85), skin(Mat.mosaic, 0x6f7a7c), skin(Mat.stainedConcrete, 0xa09a90, 0.9)],
   tin: LATER,
   lattice: [skin(Mat.timberWall, 0x7a6450), skin(Mat.wood, 0x5c4a40, 0.8), skin(Mat.plaster, 0x9c8a62, 0.85)],
-  stairs: [skin(Mat.tile, 0x8a6a56), skin(Mat.castConcrete, 0x96928a, 0.85), skin(Mat.mosaic, 0x5f6c72), skin(Mat.stainedConcrete, 0xa09a90, 0.9)],
-  boards: [skin(Mat.panel, 0x8f8f88), skin(Mat.tile, 0xb0a78f), skin(Mat.castConcrete, 0x8d8a84, 0.8)],
-  sashes: [skin(Mat.mosaic, 0x7a4c3c), skin(Mat.tile, 0x54585a), skin(Mat.mosaic, 0xa9a290), skin(Mat.stucco, 0x9a8f7c, 0.85)],
-  vaults: [skin(Mat.brick, 0xd0b8a8, 0.8), skin(Mat.stucco, 0x6e6a64, 0.85), skin(Mat.tile, 0x6e3f36)],
-  flights: [skin(Mat.castConcrete, 0x8f8c86, 0.85), skin(Mat.stainedConcrete, 0x9a948a, 0.85), skin(Mat.paintedBrick, 0x8d8474, 0.8)],
-  louvres: [skin(Mat.castConcrete, 0x7c7c78, 0.75), skin(Mat.mosaic, 0x4c4e50), skin(Mat.tile, 0x9c7a5c)],
-  pods: [skin(Mat.stainedConcrete, 0x8f8b84, 0.85), skin(Mat.castConcrete, 0x9a958a, 0.8)],
-  decks: [skin(Mat.castConcrete, 0xa09c94, 0.85), skin(Mat.stucco, 0xaaa08c, 0.85), skin(Mat.tile, 0x66706a)],
 };
-/** Render and board on the walls nobody was meant to see. */
-const FLANKS: readonly Skin[] = [
-  skin(Mat.stainedConcrete, 0xa09a8e, 0.85), skin(Mat.stucco, 0xb5a58a, 0.9), skin(Mat.boxProfile, 0x8f918c, 0.42), skin(Mat.peelingPlaster, 0xb4a78e, 0.8), skin(Mat.stucco, 0x8a6f5e, 0.9),
-  skin(Mat.paintedBrick, 0xa79c88, 0.8), skin(Mat.castConcrete, 0xa39d92, 0.85), skin(Mat.stucco, 0x7f8a78, 0.9), skin(Mat.peelingPlaster, 0xa88674, 0.85),
-];
 /** What gets put on top of a house. */
 const ADDED: Choices<Kind> = [['tin', 3], ['boxes', 2.4], ['row', 2], ['inn', 1.4], ['lattice', 1.2], ['block', 1], ['front', 0.7]];
 
 const TIMBER: Choices<Kind> = [['row', 3], ['boxes', 2], ['inn', 2], ['tin', 1.6], ['lattice', 1.4]];
 
 export const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
-/** Whether the last two floors of a tall house are of timber, under a roof of tiles. */
-export const crowned = (b: Pick<Building, 'rnd'>): boolean => b.rnd(90) < 0.34;
+const isTower = (kind: Kind): kind is Tower => (TOWERS as readonly Kind[]).includes(kind);
+
+/** Two houses built wall to wall on one lot: once they are tall, every cell of it stands for itself. */
+export const parted = (b: Building): boolean => b.to >= TALL && b.rnd(97) < 0.5;
+/** The house a cell belongs to. */
+export function houseAt(grid: Grid, b: Building, cell: number): Building {
+  if (!parted(b) || leadOf(grid, cell) === cell) return b;
+  const rnd = (salt: number) => hash(cell, b.id, salt, 89);
+  return { ...b, id: cell * 64 + (b.id % 64), rnd, family: (n) => (b.family(n) + 1 + Math.floor(rnd(0) * (n - 1))) % n };
+}
+
+/** How a tall house ends: floors of timber under tiles, floors stepping back from the street as the law on daylight wants it, a bar in the open. */
+export function crownOf(b: Building): 'timber' | 'steps' | 'bar' | 'plain' {
+  const r = b.rnd(90);
+  return r < 0.24 ? 'timber' : r < 0.52 ? 'steps' : r < 0.74 ? 'bar' : 'plain';
+}
 
 function tier(b: Building, level: number): Tier<Kind> {
   if (b.to < TALL) return tierOf<Kind>(b, level, KINDS[b.family(KINDS.length)]!, ADDED, (kind, _, r) => (kind === 'block' ? 3 : 2 + Math.floor(r * 3)));
   const below = b.to - b.from - 1;
-  if (crowned(b) && below < 1) return tierOf<Kind>(b, level, choose(TIMBER, b.rnd(62)), TIMBER, () => 2);
-  return tierOf<Kind>(b, level, TOWERS[b.family(TOWERS.length)]!, TIMBER, (_, era) => (era ? 2 : crowned(b) ? below : below + 2));
+  const timber = crownOf(b) === 'timber';
+  if (timber && below < 1) return tierOf<Kind>(b, level, choose(TIMBER, b.rnd(62)), TIMBER, () => 2);
+  return tierOf<Kind>(b, level, TOWERS[b.family(TOWERS.length)]!, TIMBER, (_, era) => (era ? 2 : timber ? below : below + 2));
 }
 
 /** The house a storey belongs to. */
 export function lotOf(c: RoomCtx): Lot {
-  const house = tier(c.building, c.level);
+  const { grid } = c.town;
+  const b = houseAt(grid, c.building, c.cell);
+  const house = tier(b, c.level);
   const { kind, era, rnd } = house;
-  const tower = (TOWERS as readonly Kind[]).includes(kind);
   const base = PALETTES[era ? Math.floor(rnd(1) * PALETTES.length) : c.hue]!;
-  const own = WALLS[kind];
-  const draw = (k: number) => (era ? rnd(k) : apart(c.town.grid, c.cell, k));
-  const main = own ? pick(own, draw(2)) : base.main;
+  const own = WALLS[kind as House];
+  const main = own ? pick(own, era ? rnd(2) : apart(grid, c.cell, 2)) : base.main;
+  // Of two on one lot, the second is as far from the first as the next house down the street.
+  const aside = b === c.building ? 0 : 0.35 + 0.3 * b.rnd(98);
+  const tower = isTower(kind) ? characterOf(kind, c.hue, (k) => (apart(grid, c.cell, k) + aside) % 1) : null;
   return {
     ...base,
     ...house,
-    ...(tower ? { second: pick(FLANKS, draw(6)) } : {}),
     main: own && kind !== 'tin' ? { ...main, color: mixColor(main.color, base.main.color === 0xffffff ? 0x8a8278 : base.main.color, 0.12 + 0.2 * rnd(3)) } : main,
+    ...(tower && { main: tower.main, second: tower.second }),
     timber: shade(base.timber, (rnd(4) - 0.5) * 0.2),
     framed: kind === 'row' || kind === 'inn' || kind === 'lattice' || kind === 'boxes',
     tower,
@@ -143,11 +150,37 @@ const MASS: readonly MassingRule[] = [
   { what: 'jetty', chance: 0.2, on: ['side', 'rear'], by: [0.15, 0.4] },
 ];
 
+/** How far each of the last floors lies behind the one below, metres, and how many of them do. A third of the lot at most is given up. */
+function stepsOf({ verts, quads }: Grid, b: Building, cell: number): readonly [by: number, count: number] {
+  if (crownOf(b) !== 'steps' || b.to < TALL + 2) return [0, 0];
+  const at = (k: number) => quads[cell * 4 + (k % 4)]! * 2;
+  const short = Math.min(...[0, 1, 2, 3].map((k) => Math.hypot(verts[at(k)]! - verts[at(k + 1)]!, verts[at(k) + 1]! - verts[at(k + 1) + 1]!)));
+  const count = 2 + Math.floor(3 * b.rnd(92));
+  return [Math.min(0.5 + 0.5 * b.rnd(91), (short * 0.34) / count), count];
+}
+/** Whether a floor lies behind the one below, and by how much. */
+export const stepAt = (grid: Grid, b: Building, cell: number, level: number): number => {
+  const h = houseAt(grid, b, cell);
+  const [by, count] = stepsOf(grid, h, leadOf(grid, cell));
+  return level > h.to - count ? by : 0;
+};
+
+/** Fronts of these lean back where others step back. */
+const LEANING: readonly Kind[] = ['ribbons', 'stages', 'mirrors', 'arches', 'louvres'];
+/** By how much this wall leans back over the height of its storey, metres; its foot is in line with the wall below. */
+export const slopeOf = (c: WallCtx, lot: Lot): number =>
+  LEANING.includes(lot.kind) && c.offset < 0 && !c.flush.down && c.building.aspects[c.wall.edge] === 'front' ? stepAt(c.town.grid, c.building, c.cell, c.level) : 0;
+
 /** How far a wall stands out of its lot, or behind it, metres. */
-export function standing(town: Town, b: Building, cell: number, edge: number, level: number): number {
+export function standing({ grid }: Town, whole: Building, cell: number, edge: number, level: number): number {
   if (level < 2) return 0;
-  const { era, rnd } = tier(b, level);
-  if (!era) return massOf(MASS, town.grid, b, cell, edge, level);
+  const b = houseAt(grid, whole, cell);
+  const { era, rnd, kind } = tier(b, level);
+  if (!era && isTower(kind)) {
+    const [by, count] = stepsOf(grid, b, leadOf(grid, cell));
+    return b.aspects[edge] === 'front' && kind !== 'drums' ? -by * Math.max(0, level - b.to + count) : 0;
+  }
+  if (!era) return massOf(MASS, grid, b, cell, edge, level);
   // No later owner built quite above the one before.
   const side = b.aspects[edge] === 'front' ? 0 : 1;
   const [r, by] = [rnd(8 + side), rnd(10 + side)];
