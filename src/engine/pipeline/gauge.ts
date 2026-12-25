@@ -4,9 +4,10 @@ const LOOPS = 4096;
 const GROUPS = 4096;
 /** Eight operations a loop. */
 const WORK = GROUPS * 64 * LOOPS * 8;
-const RUNS = 5;
-/** Operations per second that High takes: an M2 Max does 13e12, an M1 2.6e12. */
-const ENOUGH = 4e12;
+/** Milliseconds to go on for: a GPU that slept takes a while to reach its speed. */
+const LONG = 100;
+/** Operations per second that High takes: an M2 Max does 2.2e12, an M1 about a fifth of that. */
+const ENOUGH = 0.9e12;
 
 const WGSL = /* wgsl */ `
 @group(0) @binding(0) var<storage, read_write> kept: vec4f;
@@ -23,7 +24,7 @@ export async function gauge(device: GPUDevice): Promise<Quality> {
   const kept = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE });
   const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: kept } }] });
   let best = Infinity;
-  for (let i = 0; i < RUNS; i++) {
+  for (const end = performance.now() + LONG; performance.now() < end; ) {
     const encoder = device.createCommandEncoder({ label: 'Gauge' });
     const pass = encoder.beginComputePass({ label: 'Gauge' });
     pass.setPipeline(pipeline);

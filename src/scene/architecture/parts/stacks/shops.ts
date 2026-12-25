@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { airCon, at, batten, doorLamp, doorUnit, downlight, face, FLUORESCENT, glazing, type Hole, holedWall, hood, mixColor, nook, roller, roomBehind, shade, steps, stockedShelves, TUNGSTEN, wallSign } from '../common';
+import { airCon, at, batten, doorLight, doorUnit, downlight, face, FLUORESCENT, glazing, type Hole, holedWall, hood, mixColor, nook, roller, roomBehind, shade, steps, stockedShelves, TUNGSTEN, wallSign } from '../common';
 import type { Block } from './building';
 
 export type Trade = 'stairs' | 'noodles' | 'grocer' | 'workshop' | 'window' | 'half' | 'shut' | 'plant' | 'lattice' | 'hatch' | 'parlour';
@@ -215,7 +215,7 @@ export const SHOPS: Record<Trade, Shop> = {
   },
 
   /** Tiled front that gives nothing away: a door, a lamp, one high window. */
-  parlour(w, _c, h, f, r) {
+  parlour(w, c, h, f, r) {
     const width = h.x1 - h.x0;
     const left = r(1) < 0.5;
     const door: Hole = { x0: left ? h.x0 + 0.2 : h.x1 - 1.1, x1: left ? h.x0 + 1.1 : h.x1 - 0.2, y0: 0.02, y1: 2.12 };
@@ -228,7 +228,7 @@ export const SHOPS: Record<Trade, Shop> = {
     glazing(w, { x0: door.x0 + 0.2, x1: door.x1 - 0.2, y0: 1.3, y1: 1.9 }, -0.18, { frame: 0x3b3a38, seed: 0.9, glow: 0.05, mat: Mat.glassFrosted, wear: 0.5 });
     if (b - a > 0.6) glazing(w, high, -0.17, { frame: 0x3b3a38, seed: r(3), glow: r(3) < 0.5 ? 0.06 : 0, mat: Mat.glassFrosted, wear: 0.7 });
     const m = (door.x0 + door.x1) / 2;
-    doorLamp(w, m, 2.24, -0.05, r(10), r(4) < 0.5 ? 0xff9a5a : TUNGSTEN, 70);
+    doorLight(w, c, m, 2.36, -0.05, r(4), 70);
     if (width > 2 && r(5) < 0.6) w.prop(r(6) < 0.5 ? 'potted_plant_tall' : 'potted_plant_broad', (a + b) / 2, 0, 0.35, { seed: r(7), yaw: r(8) * 6 });
     w.anchor('door', m, 0, 0.8);
   },
@@ -237,7 +237,7 @@ export const SHOPS: Record<Trade, Shop> = {
   plant(w, c, h, f, r) {
     const m = (h.x0 + h.x1) / 2;
     const split = h.x0 + 0.95;
-    doorUnit(w, { ...h, x0: h.x0, x1: split - 0.05 }, mixColor(f.paint, 0x70706a, 0.3), r(1) < 0.5 ? FLUORESCENT : 0xffb46b, 0, 0.3);
+    doorUnit(w, c, { ...h, x0: h.x0, x1: split - 0.05 }, mixColor(f.paint, 0x70706a, 0.3), r(1), 0, 0.3);
     w.stream('core').surface(Mat.galvanised, 0x8d8a80, { wear: 0.9 });
     for (let y = 0.12; y < h.y1 - 0.05; y += 0.105) w.quad([split, y, -0.14], [h.x1, y, -0.14], [h.x1, y + 0.1, -0.24], [split, y + 0.1, -0.24]);
     w.surface(Mat.darkMetal, 0x0c0d0d).rect(split, 0, h.x1, h.y1, -0.3).box(split - 0.05, 0, -0.3, split, h.y1, -0.05, 'ktb');

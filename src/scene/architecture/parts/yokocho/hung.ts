@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, type Feature, lerp } from '../../plan';
-import { bulb, clearSpan, doorLamp, FLUORESCENT, mixColor, TUNGSTEN, wire } from '../common';
+import { bulb, clearSpan, doorLight, mixColor, TUNGSTEN, wire } from '../common';
 import { type Lot, pick } from './house';
 import type { Room } from './rooms';
 import type { Light } from './rules';
@@ -41,7 +41,7 @@ export function lanternRow(w: MeshWriter, a: number, b: number, y: number, z: nu
 export function lamp(w: MeshWriter, c: WallCtx, o: Room, a: Act, lot: Lot): void {
   const { x0, x1, y1 } = a.at!;
   const [x, z] = [(x0 + x1) / 2, o.z + 0.3 + 0.12 * a.r(20)];
-  if (lot.tower && a.r(25) < (c.building.aspects[c.wall.edge] === 'front' ? 0.4 : 0.85)) return doorLamp(w, x, y1 - 0.2, o.z, a.r(26), pick([TUNGSTEN, FLUORESCENT, 0xffb070], a.r(27)), c.level < 8 ? 70 : 0);
+  if (lot.tower && a.r(25) < (c.building.aspects[c.wall.edge] === 'front' ? 0.4 : 0.85)) return doorLight(w, c, x, y1 - 0.2, o.z, a.r(26), c.level < 8 ? 70 : 0);
   w.stream('detail').surface(Mat.darkMetal, 0x1c1a18, { wear: 0.8 });
   w.tube([[x, y1 - 0.2, o.z], [x, y1 - 0.02, o.z + 0.1], [x, y1 - 0.02, z]], 0.014, 4);
   w.prop(a.r(21) < 0.5 ? 'lantern_paper_long' : 'lantern_paper', x, y1 - 0.03, z, { tint: paperOf(lot, a.r(22)), glow: 1, yaw: 6 * a.r(23), wear: 0.5 });

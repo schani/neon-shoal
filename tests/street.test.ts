@@ -3,6 +3,7 @@ import { type AnchorKind, type Engine, Mat, type MeshChunk, type PropRef } from 
 import { createGrid, DECK_Y, demoTown, LEVELS, type StyleId, Town, WALL_INSET } from '../src/model';
 import { Architecture } from '../src/scene/architecture/architecture';
 import { clustersOf } from '../src/scene/architecture/parts/common/clutter';
+import { doorLightsOf } from '../src/scene/architecture/parts/common/doorLights';
 import { lampsOf } from '../src/scene/architecture/parts/common/posts';
 import { pitchesOf } from '../src/scene/architecture/parts/common/stalls';
 import { isStreet } from '../src/scene/architecture/streetPlan';
@@ -23,6 +24,14 @@ describe('streets', () => {
         const next = lamps.filter(([u]) => u !== v).sort(([a], [b]) => apart(a, v) - apart(b, v))[0]!;
         expect(next[1].kind).not.toBe(kind);
       }
+    }
+  }, SLOW);
+
+  it('screws another lamp over the doors of the house next door', () => {
+    for (const style of STYLES) {
+      const kinds = doorLightsOf(grid, style);
+      expect(new Set(kinds).size).toBeGreaterThanOrEqual(8);
+      expect([...grid.neighbors].filter((n, i) => n >= 0 && kinds[n] === kinds[i >> 2])).toEqual([]);
     }
   }, SLOW);
 
@@ -144,6 +153,10 @@ describe('a furnished town', () => {
     expect(n('seat')).toBeGreaterThan(0.25);
     expect(n('stall')).toBeGreaterThan(0.12);
     expect(n('shelter')).toBeGreaterThan(0.08);
+    expect(n('smokers')).toBeGreaterThan(0.25);
+    expect(n('game')).toBeGreaterThan(0.02);
+    expect(n('stop')).toBeGreaterThan(0.05);
+    expect(n('drop')).toBeGreaterThan(0.1);
   }, SLOW);
 
   it('hangs canvas above the heads of walkers', () => {

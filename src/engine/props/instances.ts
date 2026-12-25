@@ -32,6 +32,7 @@ export class Instances {
     this.floats = new Float32Array(this.words.buffer);
     for (let i = 0; i < capacity; i++) this.words[i * WORDS + 8] = EMPTY;
     this.attribute = new StorageBufferAttribute(this.words, 4);
+    this.attribute.name = 'Props';
   }
 
   /** Replace a group. Returns whether anything changed. */

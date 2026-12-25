@@ -118,7 +118,7 @@ export class CityShadows {
 
   setQuality(size: number, taps: number): void {
     this.wide.resize(size);
-    this.tight.resize(size / 2);
+    for (const c of [this.tight, ...this.movers]) c.resize(size / 2);
     this.taps.value = taps;
   }
 

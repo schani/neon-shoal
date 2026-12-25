@@ -10,6 +10,7 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
   const p = streetDeck(w, c);
   if (c.reserved) return;
   duckboards(w, c, p);
+  overgrown(w, c, p);
   for (let i = 0; i < 4; i++) {
     const [a, b] = [c.edges[i]!, c.edges[(i + 3) % 4]!];
     if (a === 'joined' || b === 'joined') continue;
@@ -44,6 +45,23 @@ function duckboards(w: MeshWriter, c: DeckCtx, p: Paving): void {
     w.frame(x, DECK_Y + p.plan.height(x, z), z, -(nz - z) / l, (nx - x) / l);
     w.surface(Mat.timber, shade(s > 0.9 ? 0x9a8a70 : 0x685e50, (s - 0.5) * 0.3), { wear: 1, seed: s });
     w.box(-0.46 - s * 0.03, 0.008, -l * 0.42, 0.45 + s * 0.04, 0.034 + s * 0.006, l * 0.42, 'b');
+  });
+  w.frame(0, 0, 0);
+}
+
+/** Moss creeping out of the gutters and across the road, leaves blown up against the kerbs. */
+function overgrown(w: MeshWriter, c: DeckCtx, p: Paving): void {
+  const s = (i: number) => c.crnd(300 + i);
+  for (let i = 0; i < 3; i++) p.mark('moss', c.cx + (s(i) - 0.5) * 4, c.cz + (s(3 + i) - 0.5) * 4, 1.2 + s(6 + i) * 1.6, 1 + s(9 + i) * 1.4, s(12 + i) * 6.3, { seed: s(15 + i) });
+  p.plan.rim().filter((r) => r.kerb).forEach((r, i) => {
+    const t = s(20 + i);
+    if (t > 0.55) return;
+    const [x, z] = [r.x + r.ox * 0.25, r.z + r.oz * 0.25];
+    if (t < 0.32) p.mark('moss', x, z, 1.3 + t * 2, 0.7 + t, Math.atan2(-r.ox, r.oz), { seed: t * 3 });
+    if (t < 0.12 || t > 0.42) {
+      w.frame(x, DECK_Y + p.plan.lane(x, z).y, z);
+      litter(w, 0, 0, 0.55 + t, t);
+    }
   });
   w.frame(0, 0, 0);
 }

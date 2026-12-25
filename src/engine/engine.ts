@@ -148,7 +148,7 @@ export class Engine {
     renderer.toneMapping = NoToneMapping;
     renderer.outputColorSpace = LinearSRGBColorSpace;
     renderer.shadowMap.enabled = true;
-    const start = quality ?? (await gauge(device));
+    const start = quality ?? (await ask(gauge(device), silent));
     setTextureDetail(device, FEATURES[start].coarser);
     const engine = new Engine(renderer, partCount, start);
     engine.silent = silent;
@@ -191,6 +191,11 @@ export class Engine {
   raise(part: number, foot: number, height: number, delay = 0): void {
     this.anim.raise(part, foot, height, delay);
     this.lights.wake(part, G.time.value + delay);
+  }
+
+  /** Part of the city goes down to its foot within `SUNK` seconds, and stays there. */
+  sink(part: number, foot: number): void {
+    this.anim.sink(part, foot);
   }
 
   /** The picture jumps: forget what the last frames looked like. */

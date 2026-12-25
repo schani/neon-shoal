@@ -5,7 +5,7 @@ import { TextureArray } from '../../textures/textureArray';
 import { type Avatar, picture } from './assets';
 
 /** Avatars whose largest pictures are kept. */
-const HELD = 8;
+const HELD = 6;
 /** Metres within which the usual pictures look soft. */
 const REACH = 3.5;
 

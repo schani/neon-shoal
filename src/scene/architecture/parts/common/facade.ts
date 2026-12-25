@@ -1,6 +1,8 @@
 import { Mat, type MatId, type MeshWriter, signSlot } from '../../../../engine';
 import type { Feature } from '../../plan';
-import { downlight, face } from './lamps';
+import type { WallCtx } from '../../context';
+import { doorLight } from './doorLights';
+import { face } from './lamps';
 import { block, raised, sheet } from './shapes';
 
 export interface Hole {
@@ -43,17 +45,15 @@ export function pane(w: MeshWriter, h: Hole, z: number, seed: number, power = 0.
   else if (power > 0 && seed > 0.4) w.emit((h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, z + 0.45, 0xffb070, power);
 }
 
-/** Door leaf for a hole reaching the ground, with a lamp above and an anchor for people. */
-export function doorUnit(w: MeshWriter, h: Hole, color: number, lamp: number, z = 0, deep = 0.18): void {
+/** Door leaf for a hole reaching the ground, with a lamp above and an anchor for people; r tells its lamp from the next. */
+export function doorUnit(w: MeshWriter, c: WallCtx, h: Hole, color: number, r: number, z = 0, deep = 0.18): void {
   const back = z - deep;
   w.stream('core').surface(Mat.panel, color, { wear: 0.6 }).rect(h.x0, h.y0, h.x1, h.y1, back);
   w.stream('detail').surface(Mat.metal, 0xb8bcc0);
   w.box(h.x1 - 0.2, h.y0 + 0.95, back, h.x1 - 0.14, h.y0 + 1.25, back + 0.07);
   w.surface(Mat.darkMetal, 0x2a2d30).rect(h.x0 + 0.08, h.y0 + 0.08, h.x1 - 0.08, h.y0 + 0.4, back + 0.01);
   const x = (h.x0 + h.x1) / 2;
-  w.surface(Mat.darkMetal, 0x24272a).box(x - 0.22, h.y1 + 0.1, z, x + 0.22, h.y1 + 0.2, z + 0.2);
-  w.surface(Mat.neon, lamp, { glow: 0.42 }).box(x - 0.18, h.y1 + 0.05, z + 0.03, x + 0.18, h.y1 + 0.1, z + 0.16);
-  downlight(w, x, h.y1 + 0.02, z + 0.16, lamp, 90, 1.15, { shadow: 0.5 });
+  doorLight(w, c, x, Math.min(h.y1 + 0.26, c.h - 0.3), z, r, 90);
   w.anchor('door', x, h.y0, z + 0.7);
 }
 

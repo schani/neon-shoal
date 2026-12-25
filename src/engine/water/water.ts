@@ -172,7 +172,7 @@ export class Water {
       const net: N = tile(noise, at.div(19).add(sway).add(slope.mul(0.05))).a.toVar();
       const soft: N = tile(noise, at.mul(vec2(-1, 1)).div(33).sub(sway)).a;
       const web: N = net.mul(net).mul(soft.mul(0.9).add(0.55)).add(soft.mul(0.22)).mul(exp(drop.mul(-0.24))).mul(smoothstep(0.1, 1, drop)).toVar();
-      const focused: N = daylight.mul(G.night.oneMinus().mul(0.9).add(0.1)).add(neon.mul(0.05)).mul(vec3(0.7, 1, 0.92)).mul(web).mul(smoothstep(0.45, 0.06, pixel).mul(0.75).add(0.25));
+      const focused: N = daylight.mul(G.night.oneMinus().mul(0.9).add(0.1)).add(neon.mul(0.05)).mul(vec3(0.7, 1, 0.92)).mul(web).mul(smoothstep(0.45, 0.06, pixel).mul(0.75).add(0.25)).mul(smoothstep(0.1, 1.2, shore.distance(bed.xz)).mul(0.85).add(0.15));
 
       const below: N = behind.picture.sample(seenUv).rgb.min(24).toVar();
       If(haziness.greaterThan(1e-4), () => {
@@ -228,7 +228,10 @@ export class Water {
       mirrored.mulAssign(mix(vec3(1), vec3(film, film.mul(1.2), film.mul(1.45)).mul(Math.PI * 2).cos().mul(0.75).add(1.7), slick.mul(0.45)));
 
       const gap: N = path.mul(flat).add(drop.mul(0.4)).toVar();
-      const foam: N = foamOn(noise, P.xz, slope, surface.z, ripple, d, gap, pixel).toVar();
+      // Waves strike what faces the wind across open water.
+      const out: N = shore.outward(P.xz).toVar();
+      const hit: N = smoothstep(7, 15, shore.distance(P.xz.add(out.mul(18)), 1)).mul(dot(out, G.wind).div(G.wind.length().max(0.1)).mul(-0.5).add(0.6).clamp(0.1, 1)).mul(SKY.swell.mul(0.7).add(0.35)).toVar();
+      const foam: N = foamOn(noise, P.xz, slope, surface.z, ripple, d, gap, hit, pixel).toVar();
       const foamLight: N = daylight.add(mix(skyFill, neon, 0.7)).mul(dot(slope, V.xz).mul(-0.9).add(0.8).clamp(0.4, 1.2)).mul(SKY.swell.mul(0.5).add(0.5));
 
       // The picture below already carries the air in front of it; everything the surface adds still needs its share.

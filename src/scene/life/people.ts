@@ -1,21 +1,22 @@
-import { CAST, type ContactShadows, Crowd, type Engine, G, type Piece, type View, WALKERS } from '../../engine';
+import { CAST, type ContactShadows, Crowd, type Engine, G, Hold, type Piece, type View, WALKERS } from '../../engine';
 import { DECK_Y, doors, hash, LEVELS, levelTop, nodeCell, nodeId, type NodeId, nodeLevel, Rng } from '../../model';
 import { type Doing, Performer } from './acting';
 import type { Helm } from './boats';
 import type { Passage } from './ferry';
-import { carriesBrolly, castFor, coatOf, coloursOf, dress, type Look, type Part } from './cast';
+import { carriesBrolly, castFor, caught, coatOf, type Colours, coloursOf, dress, keysOf, type Look, outfit, type Part } from './cast';
 import { pastimes, rail } from './leisure';
 import type { Actor } from './life';
 import type { Folk } from '../voices';
 import type { Point } from './motion';
 import { Pavement } from './pavement';
 import { Sight } from './sight';
-import { type Others, Throng } from './throng';
+import { type Looker, type Others, Throng } from './throng';
 import { Wardrobe } from './wardrobe';
 import { damp, facing, type Spot, type World, wrapAngle } from './world';
 
 interface Person {
   look: Look;
+  colours: Colours;
   body: Performer;
   seed: number;
   /** Walking speed they like, and whether rain makes them run. */
@@ -70,8 +71,8 @@ interface Person {
   /** How far the umbrella is up. */
   open: number;
   wearing: readonly Piece[];
-  /** Which of the rain things and the phone `wearing` includes; -1 to dress anew. */
-  outfit: number;
+  /** Whether `wearing` is for the rain, and what is in hand; null to dress anew. */
+  worn: { wet: boolean; holds: Piece | null } | null;
 }
 
 /** Share of the evening crowd still out, by hour. */
@@ -100,6 +101,8 @@ const SEATED = 0.75;
 const PER_ROOM = 1.9;
 /** In a smaller place there is nobody but its residents. */
 const HAMLET = 8;
+/** Bodies tried on for each of the cast. */
+const TRIES = 10;
 /** In a place no bigger than this the residents are all there is to see, and stay where they can be seen. */
 const VILLAGE = 60;
 
@@ -177,6 +180,8 @@ export class People {
     }
     const street = new Pavement(world, this.solids());
     this.sight.rebuild(street);
+    this.throng.alike.clear();
+    this.people.forEach((p, i) => this.throng.alike.put(WALKERS + i, p.x, p.z));
     this.throng.rebuild(world, street, this.bustle(tier, street), fresh);
   }
 
@@ -247,16 +252,26 @@ export class People {
     const r = new Rng(Math.floor(seed * 1e9) + 1);
     const c = this.world.center(node);
     const { avatars, clips } = this.crowd;
-    const look = castFor(avatars, part, seed, played);
-    const own = r.next();
-    const body = new Performer(clips, look.avatar, avatars[look.avatar]!, look.size, own);
-    Object.assign(body.puppet, { girth: look.girth, carries: look.wears.includes('bag') || look.wears.includes('box') });
+    const { alike } = this.throng;
+    // Somebody who does not look like those around.
+    const i = WALKERS + this.people.length;
+    let look: Look;
+    let colours: Colours;
+    let own: number;
+    let k = 0;
+    do {
+      [look, own] = [castFor(avatars, part, k ? r.next() : seed, part === 'resident', played), r.next()];
+      colours = coloursOf(avatars[look.avatar]!, look, own, null);
+      alike.know(i, keysOf(avatars[look.avatar]!, look, colours, G.rain.value > 0.1));
+    } while (++k < TRIES && alike.clash(i, c.x, c.z));
+    const body = new Performer(clips, look, avatars[look.avatar]!, own);
     return {
       look,
+      colours,
       body,
       seed: own,
       pace: body.pace('walk') * r.range(0.94, 1.1),
-      flees: !look.rain.length && r.chance(0.65),
+      flees: caught(look) && r.chance(0.65),
       lane: (r.chance(0.5) ? 1 : -1) * r.range(0.45, 1),
       node,
       next: -1,
@@ -290,13 +305,18 @@ export class People {
       rainy: G.rain.value > 0.1,
       open: 0,
       wearing: [],
-      outfit: -1,
+      worn: null,
     };
   }
 
   private dress(i: number, p: Person): void {
-    dress(this.crowd, i, coloursOf(this.crowd.avatars[p.look.avatar]!, p.look, p.seed, p.actor?.color ?? null));
-    this.crowd.wear(i, p.look.avatar, p.wearing);
+    const { crowd, throng } = this;
+    const { look } = p;
+    const avatar = crowd.avatars[look.avatar]!;
+    if (p.actor) p.colours = coloursOf(avatar, look, p.seed, p.actor.color);
+    dress(crowd, i, p.colours);
+    crowd.wear(i, look.avatar, p.wearing);
+    throng.alike.know(WALKERS + i, keysOf(avatar, look, p.colours, p.rainy));
   }
 
   private spawn(instant: boolean, at?: NodeId): boolean {
@@ -341,6 +361,7 @@ export class People {
   private enter(p: Person): void {
     this.people.push(p);
     this.dress(this.people.length - 1, p);
+    this.throng.alike.put(WALKERS + this.people.length - 1, p.x, p.z);
   }
 
   private remove(p: Person): void {
@@ -503,7 +524,7 @@ export class People {
     if (spots && rng.chance(0.4)) {
       const s = spots[rng.int(spots.length)]!;
       if (!s.taken && s.kind !== 'stall' && s.kind !== 'counter') {
-        this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : s.kind === 'browse' ? 'browse' : rng.chance(0.5) ? 'phone' : 'idle', 14 + rng.next() * 30);
+        this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : s.kind === 'browse' ? 'browse' : s.why === 'smokers' ? 'smoke' : rng.chance(0.5) ? 'phone' : 'idle', 14 + rng.next() * 30);
         s.taken = true;
         Object.assign(p, { spot: s, tx: s.x, tz: s.z, face: s.yaw });
         return;
@@ -613,7 +634,10 @@ export class People {
     this.wardrobe.update(eye);
     const { elements: m } = engine.camera.matrixWorld;
     const level = Math.hypot(m[8]!, m[10]!) || 1;
-    throng.update(dt, G.time.value, eye, player && { ...player, dx: -m[8]! / level, dz: -m[10]! / level }, view, this.wanted, G.rain.value, others);
+    // Cameras at eye level are given room too.
+    const at = player ?? (Math.abs(eye.y - DECK_Y - 1.7) < 1.5 ? { x: eye.x, y: DECK_Y, z: eye.z } : null);
+    const looker: Looker | null = at && { ...at, dx: -m[8]! / level, dz: -m[10]! / level };
+    throng.update(dt, G.time.value, eye, looker, view, this.wanted, G.rain.value, others);
     crowd.walk(G.time.value);
     crowd.end();
     engine.stats.crowd = crowd.stats;
@@ -879,15 +903,15 @@ export class People {
     Object.assign(puppet, { x: p.x, y, z: p.z, yaw: p.yaw, turn: p.turn, speed: p.speed, lookYaw: p.lookYaw, lookPitch: p.lookPitch, presence: p.presence });
     const busy = p.doing === 'fall' || (p.settled && ['sit', 'dangle', 'browse', 'serve'].includes(p.doing));
     const brolly = rain && carriesBrolly(p.look) && (!busy || (p.doing === 'sit' && !!p.actor));
-    p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55 });
-    p.open += Math.max(-dt * 2.5, Math.min(dt * 2.5, (brolly && puppet.holding > 0.7 ? 1 : 0) - p.open));
     const eye = this.engine.camera.position;
     if (p.rainy !== rain && (p.presence < 0.5 || Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) > PRIVACY)) p.rainy = rain;
-    const sheltered = carriesBrolly(p.look) ? puppet.holding > 0.35 : p.rainy;
-    const outfit = (sheltered ? 1 : 0) + (puppet.screen > 0 ? 2 : 0);
-    if (outfit !== p.outfit) {
-      p.outfit = outfit;
-      p.wearing = [...p.look.wears, ...(sheltered ? p.look.rain : []), ...(puppet.screen > 0 ? (['phone'] as const) : [])];
+    p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55, hunch: rain && caught(p.look) && !busy ? 1 : 0 });
+    p.open += Math.max(-dt * 2.5, Math.min(dt * 2.5, (brolly && puppet.holding(Hold.umbrella) > 0.7 ? 1 : 0) - p.open));
+    const wet = carriesBrolly(p.look) ? puppet.holding(Hold.umbrella) > 0.35 : p.rainy;
+    const { holds } = p.body;
+    if (!p.worn || p.worn.wet !== wet || p.worn.holds !== holds) {
+      p.worn = { wet, holds };
+      p.wearing = [...outfit(p.look, wet), ...(holds ? [holds] : [])];
       this.crowd.wear(i, p.look.avatar, p.wearing);
     }
     Object.assign(puppet, { coat: coatOf(p.wearing), open: p.open, soaked: p.open > 0.5 ? 0.35 : 1 });

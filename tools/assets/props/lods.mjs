@@ -236,7 +236,8 @@ export function levels(mesh, triangles, { foliage = false, last = 110 } = {}) {
     if (foliage) next = thin(out[0], goal);
     const from = foliage || mesh.index.length > 6e6 ? out[0] : first;
     if (!next && i < 2) next = reduce(from, goal, have * 0.75, i);
-    if (!foliage && i && !(next?.index.length <= goal * 3.9)) next = coarsest(from, goal);
+    if (!foliage && i && !(next?.index.length <= goal * 3.9)) next = coarsest(from, goal) ?? next;
+    if (!next) continue;
     if (foliage && next.index.length / 3 > goal * 1.6) {
       const more = simplify(next, goal, { coarse: true });
       next = { ...more, error: next.error + more.error };
