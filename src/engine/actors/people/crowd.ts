@@ -4,7 +4,7 @@ import type { RadianceVolume } from '../../gi/radianceVolume';
 import { G } from '../../globals';
 import { TextureArray } from '../../textures/textureArray';
 import type { ContactShadows } from '../contact';
-import type { View } from '../fleet';
+import type { View } from '../view';
 import { type Avatar, type Clip, FITTED, GEAR, type Levels, loadPeople, type PeopleAssets, picture } from './assets';
 import { type Layer, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
 import { CHANNELS, Poser } from './poser';

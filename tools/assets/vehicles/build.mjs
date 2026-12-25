@@ -1,0 +1,51 @@
+/**
+ * node tools/assets/vehicles/build.mjs [--art] [--coarse n] [names...]: models, packs and publishes the fleet to
+ * public/assets/vehicles. Without names it builds everything.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { drawArt } from './drawArt.mjs';
+import { pack } from './pack.mjs';
+import { rest } from './pool.mjs';
+
+const OUT = resolve(import.meta.dirname, '../../../public/assets/vehicles');
+export const FILES = { sedan: 'car', taxi: 'car', police: 'car', van: 'van', bus: 'bus', lifter: 'lifter', sampan: 'sampan', tug: 'tug', waterTaxi: 'waterTaxi', ferry: 'ferry', barge: 'barge', courier: 'drone', watcher: 'drone', airship: 'airship' };
+
+const args = process.argv.slice(2);
+const flag = (name) => {
+  const i = args.indexOf(name);
+  return i < 0 ? undefined : args.splice(i, name === '--coarse' ? 2 : 1)[1] ?? true;
+};
+const coarse = Number(flag('--coarse') ?? 1);
+const art = flag('--art');
+mkdirSync(OUT, { recursive: true });
+const publish = (name, data) => {
+  const path = join(OUT, name);
+  writeFileSync(`${path}.tmp`, data);
+  renameSync(`${path}.tmp`, path);
+};
+
+if (art) {
+  const png = join(tmpdir(), 'vehicle-art.png');
+  await drawArt(png);
+  for (const [name, size, q] of [['art', 2048, 88], ['art.s', 512, 80]]) {
+    execFileSync('cwebp', ['-quiet', '-q', String(q), '-alpha_q', '90', '-exact', '-resize', String(size), String(size), png, '-o', join(OUT, `${name}.tmp`)]);
+    renameSync(join(OUT, `${name}.tmp`), join(OUT, `${name}.webp`));
+  }
+}
+const list = join(OUT, 'fleet.json');
+for (const name of args.length || art ? args : Object.keys(FILES)) {
+  const t0 = performance.now();
+  const craft = (await import(`./models/${FILES[name]}.mjs`))[name](coarse);
+  const levels = await craft.build();
+  const { data, info } = await pack(craft, levels);
+  publish(`${name}.bin`, data);
+  // Read again: other builds may have written meanwhile.
+  const fleet = existsSync(list) ? JSON.parse(readFileSync(list, 'utf8')) : {};
+  fleet[name] = info;
+  publish('fleet.json', JSON.stringify(Object.fromEntries(Object.keys(FILES).filter((k) => fleet[k]).map((k) => [k, fleet[k]]))));
+  console.log(name, `${((performance.now() - t0) / 1000).toFixed(0)} s, ${(statSync(join(OUT, `${name}.bin`)).size / 1e6).toFixed(2)} MB, triangles`, levels.map((l) => l.index.length / 3).join(' '));
+}
+rest();

@@ -304,7 +304,7 @@ export const skyport: Builder = (s) => {
     })
     .filter((b) => b.off < 0.85)
     .sort((a, b) => b.d - a.d);
-  for (const [i, b] of berths.slice(0, 3).entries()) {
+  for (const [i, b] of berths.slice(0, 4).entries()) {
     const back = Math.max(b.d, r + 1.7);
     const [px, pz] = [x + Math.cos(b.a) * back, z + Math.sin(b.a) * back];
     s.beat(0.4 + i * 0.12, px, y, pz);
@@ -321,6 +321,7 @@ export const skyport: Builder = (s) => {
       fuelPoint(s, seed);
       if (s.shared('crown')) floodlight(s, 0.9, 0, 0.6, -0.3, 0.12, LED, 3000, 0.75);
     } else if (i === 2) windsock(s, seed);
+    else if (i === 3 && b.d > r + 1.9) s.spot('stand', 0, 0, 0, 2.4, Math.PI / 2);
     w.pop();
   }
   w.frame(0, 0, 0);

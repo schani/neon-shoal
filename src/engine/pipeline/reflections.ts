@@ -1,5 +1,5 @@
 import type { PerspectiveCamera, RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
-import type { N } from '../nodes';
+import { finite, type N } from '../nodes';
 import { noiseAt } from './noise';
 import { colorTarget, input, ScreenPass, tap } from './screenPass';
 import { clipToUv, linearDepth, octDecode, V, viewAt, worldAt } from './view';
@@ -143,7 +143,7 @@ export class ReflectionPass {
             .mul(smoothstep(0.25, 0, facing))
             .mul(step(depth.load(texel).r, 0.99999))
             .toVar();
-          const c: N = tap(this.lit, at.xy).rgb.toVar();
+          const c: N = finite(tap(this.lit, at.xy)).rgb.toVar();
           out.assign(vec4(c.mul(min(float(1), float(10).div(luminance(c).max(1e-3)))), 1).mul(cover));
         });
       });

@@ -1,6 +1,6 @@
 import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Storage3DTexture, StorageTexture3DNode } from 'three/webgpu';
 import { Break, float, Fn, If, ivec3, localId, log2, Loop, texture3D, texture3DLoad, textureStore, uvec3, vec3, vec4, workgroupId } from 'three/tsl';
-import type { N } from '../nodes';
+import { finite, type N } from '../nodes';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
 import { type Jobs, kernel } from './jobs';
 import type { Lights } from '../lights/lights';
@@ -62,8 +62,8 @@ export class GlowField {
             out.addAssign(s.rgb.mul(probes.irradiance(pos, normal).add(probes.sunlight(pos, normal)).add(lit)).mul(s.a));
           });
         });
-        textureStore(target, uvec3(cell), vec4(out, s.a));
-        textureStore(probes.lampLight, uvec3(cell), vec4(lit, 1));
+        textureStore(target, uvec3(cell), finite(vec4(out, s.a)));
+        textureStore(probes.lampLight, uvec3(cell), finite(vec4(lit, 1)));
       }),
       [8, 8, 4],
       'gi.glow',
