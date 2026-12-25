@@ -1,7 +1,6 @@
 import { Mat } from '../../../engine';
 import type { StyleBuilder } from '../context';
-import { centreFrame, standardQuay, streetDeck, underside } from '../parts/common';
-import { lampion } from '../parts/yokocho/eaves';
+import { centreFrame, lantern, standardQuay, streetDeck, underside } from '../parts/common';
 import { timberOf } from '../parts/yokocho/house';
 import { coverOf, pitchedRoof, RIDGE } from '../parts/yokocho/roof';
 import { footing, street } from '../parts/yokocho/street';
@@ -24,7 +23,7 @@ export const yokocho: StyleBuilder = {
     underside(w, c, { mat: Mat.wood, color: timber, beam: timber });
     if (c.below === 'sea') return;
     const { hx, hz } = centreFrame(w, c.foot, c.y);
-    lampion(w, -0.4 * hx, -0.32, 0.2 * hz, 0xd2452a, c.crnd(850));
+    lantern(w, -0.4 * hx, -0.32, 0.2 * hz, 0.16, 0.4, 0xd2452a);
   },
   deck: (w, c) => void streetDeck(w, c),
   quay: (w, c) => standardQuay(w, c, { builds: ['granite', 'timber', 'granite'], wall: 0x6f6a62, coping: 0x7c756c }),
