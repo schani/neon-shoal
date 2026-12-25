@@ -98,7 +98,7 @@ export class Ground {
 
   height(cell: number, x: number, z: number, edge = this.region.clearance(cell, x, z) - this.walk): number {
     const back = smooth(0, 0.55, edge) * smooth(3.1, 0.7, edge);
-    let h = 0.05 + 0.07 * smooth(0, 0.5, edge) + (0.55 + 0.45 * swell(x, z)) * this.mound * back + 0.025 * swell(x * 2.3, z * 2.1);
+    let h = 0.05 + 0.07 * smooth(0, 0.5, edge) + (back ? (0.55 + 0.45 * swell(x, z)) * this.mound * back : 0) + 0.025 * swell(x * 2.3, z * 2.1);
     const off = this.offPond(x, z);
     if (off < 1.6) h = off > 0 ? h + (POND_LEVEL + 0.06 - Math.min(h, POND_LEVEL)) * smooth(1.6, 0.12, off) : POND_LEVEL + 0.05 - 0.31 * smooth(0.08, -0.32, off);
     return 0.035 + (h - 0.035) * smooth(-0.12, 0.55, this.offPath(x, z, cell));
@@ -182,7 +182,7 @@ export class Ground {
       const j = (k + 1) & 3;
       const [ax, az, bx, bz] = [f[k * 2]!, f[k * 2 + 1]!, f[j * 2]!, f[j * 2 + 1]!];
       const l = Math.hypot(bx - ax, bz - az);
-      const n = Math.max(1, Math.round(l / 0.46));
+      const n = Math.max(1, Math.round(l / 0.6));
       for (let i = 0; i < n; i++) {
         const t = (i + 0.5) / n;
         const [x, z] = [ax + (bx - ax) * t, az + (bz - az) * t];
