@@ -179,7 +179,7 @@ export class WalkBody {
     const to = slide(this.town, x, z, this.y, RADIUS, this.vx * dt, this.vz * dt, HEIGHT);
     let bumped = to.hit;
     if (guarded) for (let pass = 0; pass < 2; pass++) bumped = this.holdBack(to) || bumped;
-    // Over the corner where two decks meet, past the edges of both.
+    // Over a corner of the deck, past the edges on either side.
     if (guarded && this.support(to.x, to.z, this.y) < this.y - LEDGE) {
       Object.assign(to, { x, z });
       bumped = true;

@@ -77,6 +77,27 @@ describe('slide', () => {
     expect(p.hit).toBe(true);
   });
 
+  it('keeps to one side of two houses that touch at a corner', () => {
+    const { quads, verts, vertCells } = grid;
+    for (const v of [0, 1, 2, 3].map((k) => quads[home * 4 + k]!)) {
+      const round = vertCells[v]!;
+      const other = round.find((c) => c !== home && ![0, 1, 2, 3].some((k) => grid.neighbors[home * 4 + k] === c));
+      if (other === undefined) continue;
+      const t = plaza(25, 1);
+      t.apply([{ cell: other, level: 1, to: 1 }]);
+      const [vx, vz] = [verts[v * 2]!, verts[v * 2 + 1]!];
+      for (let a = 0; a < 6.28; a += 0.05) {
+        let [x, z] = [vx + Math.sin(a) * 5, vz + Math.cos(a) * 5];
+        if (blocked(t, x, z, DECK_Y)) continue;
+        for (let s = 0; s < 260; s++) {
+          const to = slide(t, x, z, DECK_Y, 0.36, -Math.sin(a) * 0.02, -Math.cos(a) * 0.02);
+          if (s > 20) expect(Math.hypot(to.x - x, to.z - z)).toBeLessThan(0.1);
+          ({ x, z } = to);
+        }
+      }
+    }
+  });
+
   it('lets you walk off the quay and over a low roof', () => {
     const t = plaza(6, 1);
     const off = slide(t, 0, 0, levelTop(1), 0.3, 30, 0);
