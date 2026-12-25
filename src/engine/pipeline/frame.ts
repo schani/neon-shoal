@@ -246,7 +246,7 @@ export class Frame {
     dof.watch(image);
     glare.watch(image);
     const steps = [...(dof.setLens(optics.focus, optics.stop, camera.fov) ? dof.steps : []), ...glare.steps(), ...local.steps];
-    renderer.compute([...before, ...steps.map((s) => s.step), ...(dt > 0 ? exposure.steps(glare.small, dt) : [])]);
+    renderer.compute([...before, ...steps.map((s) => s.step), ...(dt > 0 ? exposure.steps(glare.small, image, dt) : [])]);
     this.develop.render(renderer, camera, target, image);
   }
 

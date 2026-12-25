@@ -42,6 +42,10 @@ export const FEATURES: Record<Quality, Level> = {
   ultra: { ...lavish, maxPixels: 8.5e6, relief: [full], budget: 28, scales: [0.75, 0.86, 1], start: 1, coarser: 0 },
 };
 
+/** While nobody plays, a frame may fill the time a 60 Hz screen leaves, and a hitch as resolution changes disturbs nobody. */
+const SHOW = { budget: 15.4, patience: 1, margin: 0.97 } as const;
+const PLAY = { patience: 4, margin: 0.88 } as const;
+
 /**
  * Dynamic resolution: steers the internal scale so a frame fits the budget.
  * Drops quickly, climbs only after a long calm stretch, and backs off longer each time a climb failed.
@@ -51,13 +55,27 @@ export class Governor {
   private load = 0;
   private samples = 0;
   private calm = 0;
-  private patience = 4;
+  private patience: number = PLAY.patience;
+  private onShow = false;
   private sinceClimb = 1e3;
   /** How many times cheaper features were needed, because the lowest resolution was not enough. */
   relief = 0;
 
-  constructor(private readonly level: Pick<Level, 'budget' | 'scales' | 'start' | 'relief'>) {
-    this.rung = level.start;
+  /** `pixels` of output: a small window starts with as many internal pixels as the largest, so at a finer scale. */
+  constructor(
+    private readonly level: Pick<Level, 'budget' | 'scales' | 'start' | 'relief' | 'maxPixels'>,
+    pixels = level.maxPixels,
+  ) {
+    const { scales, start } = level;
+    const most = scales[start]! * Math.sqrt(level.maxPixels / pixels);
+    this.rung = Math.max(start, scales.findLastIndex((s) => s <= most));
+  }
+
+  /** Nobody plays: spend the whole frame on the picture. */
+  set showing(on: boolean) {
+    if (on === this.onShow) return;
+    this.onShow = on;
+    this.patience = (on ? SHOW : PLAY).patience;
   }
 
   get scale(): number {
@@ -66,7 +84,8 @@ export class Governor {
 
   /** Feed one frame's GPU milliseconds. Returns true when scale or relief changed. */
   update(ms: number, dt: number): boolean {
-    const { budget, scales, relief } = this.level;
+    const { scales, relief } = this.level;
+    const budget = this.onShow ? Math.max(SHOW.budget, this.level.budget) : this.level.budget;
     this.sinceClimb += dt;
     const fresh = this.samples < 10;
     this.load += (Math.min(ms, fresh ? 60 : this.load * 1.5 + 1) - this.load) * (fresh ? 0.3 : 0.06);
@@ -82,7 +101,7 @@ export class Governor {
     }
     const next = scales[this.rung + 1];
     const forecast = next ? this.load * (0.35 + 0.65 * (next / this.scale) ** 2) : Infinity;
-    const roomy = this.relief ? this.load < budget * 0.6 : forecast < budget * 0.88;
+    const roomy = this.relief ? this.load < budget * 0.6 : forecast < budget * (this.onShow ? SHOW : PLAY).margin;
     this.calm = roomy ? this.calm + dt : 0;
     if (this.calm < this.patience) return false;
     if (this.relief) this.relief--;

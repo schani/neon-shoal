@@ -95,6 +95,8 @@ export class CityScene {
   stillCamera = false;
   /** The town that stood here before can be made out below. */
   drowned = true;
+  /** Nobody plays: the picture may take the whole frame. */
+  showing = false;
   /** Black screen, 0..1, on top of what the walk camera asks for. */
   fade = 0;
   private cameraMode: CameraMode = 'orbit';
@@ -520,6 +522,7 @@ export class CityScene {
 
     const { pose } = director;
     const { lens } = this.engine.pipeline;
+    this.engine.pipeline.showing = this.showing;
     const black = Math.max(this.fade, this.cameraMode === 'walk' ? walk.fade : 0);
     // On foot the focus puller holds the street.
     lens.focus = this.cameraMode === 'walk' ? 0 : pose.focus;
