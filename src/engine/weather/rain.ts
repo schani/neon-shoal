@@ -80,7 +80,7 @@ export class Rain {
       return shown.select(clip, HIDDEN);
     })();
     const along: N = uv().y;
-    m.colorNode = vec4(tone.mul(smoothstep(0, 0.25, along).mul(smoothstep(1, 0.5, along)).mul(tent()).mul(0.85)), 1.5);
+    m.colorNode = vec4(tone.mul(smoothstep(0, 0.25, along).mul(smoothstep(1, 0.5, along)).mul(tent()).mul(0.85)), 2);
     return m;
   }
 
