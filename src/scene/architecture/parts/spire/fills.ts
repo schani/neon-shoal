@@ -8,16 +8,27 @@ import { cheek, louvres, roomDepth, shelf } from './solids';
 
 /** What the plan knows nothing of, in the order it turns up from floor to floor. */
 const LATER = ['shutter', 'blocks', 'panes'] as const;
-/** A stack as wide as its wall is no stack: every floor went its own way. */
+/** One opening as wide as its wall says nothing of it: every floor went its own way. */
 const LONE = ['room', 'loggia', 'shutter', 'frost', 'unit', 'blocks', 'louvre'] as const;
 /** The same where people are still at work. */
 const LONE_LATE = ['glass', 'swap', 'open', 'panes'] as const;
 
+/** Such a wall divided anew in every zone. On each floor one part differs from the rest. */
+function parted({ c, s, late }: Front, { o, x0, x1 }: Bay): Bay[] {
+  const n = modules(x0, x1, 1.4 + 1.2 * s.v[0]!);
+  const at = (i: number) => x0 + ((x1 - x0) * (i + (i % n ? 0.5 * (s.v[4]! - 0.5) : 0))) / n;
+  const all: readonly string[] = late ? LONE_LATE : LONE;
+  const now = o!.kind === 'void' ? all.indexOf('loggia') : all.indexOf(turn(c, all));
+  const odd = Math.floor(hash(c.cell * 4 + c.wall.edge, c.level, 707) * n);
+  return Array.from({ length: n }, (_, i) => ({ what: i === odd ? all[(now + 2 + (c.level % 3)) % all.length]! : (all[now] ?? 'loggia'), i, x0: at(i), x1: at(i + 1), y0: 0, y1: 0 }));
+}
+
 /** The plan's units between x0 and x1; where it leaves the wall bare, somebody has cut a window since. */
-export function units({ c, drafted, late }: Front, x0: number, x1: number, usual: Fill, least: number): Bay[] {
+export function units(f: Front, x0: number, x1: number, usual: Fill, least: number): Bay[] {
+  const { c, drafted } = f;
   const out: Bay[] = shown({ ...drafted, openings: drafted.openings.filter((o) => !o.z) }, x0, x1, least, (o) => fillOf(o, usual), LATER);
   const [lone] = out;
-  if (out.length === 1 && lone!.o?.kind === 'stack' && lone!.x1 - lone!.x0 > 0.6 * (x1 - x0)) return [{ what: turn<string>(c, late ? LONE_LATE : LONE), i: 0, x0: lone!.x0, x1: lone!.x1, y0: 0, y1: 0 }];
+  if (out.length === 1 && lone!.what !== 'door' && lone!.x1 - lone!.x0 > (lone!.o?.kind === 'stack' ? 0.6 * (x1 - x0) : 3)) return parted(f, lone!);
   if (out.length || x1 - x0 < least + 0.3) return out;
   const r = (i: number) => hash(c.cell * 4 + c.wall.edge, c.level, i, 703);
   const wide = Math.max(least, Math.min(x1 - x0 - 0.2, 1 + 0.8 * r(0)));

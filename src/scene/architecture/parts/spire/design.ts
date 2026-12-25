@@ -160,5 +160,12 @@ export function late({ b, gesture }: Design, level: number): number {
   return !s ? 0 : b.rnd(6100 + s.index) < (known ? 0.8 : 0.65) ? 1 : 0.5;
 }
 
+/** Metres by which a tenant has cut down the sills of a storey, or walled them up to leave a strip of light. Offices keep their windows. */
+export function refit(d: Design, level: number): number {
+  const { b } = d;
+  const s = b.to - b.from + 1 >= TALL ? spanOf(b, level, 152, 0.45, 1, 2) : null;
+  return !s ? 0 : b.rnd(6200 + s.index) < 0.5 ? -0.6 : late(d, level) ? 0 : 0.8;
+}
+
 /** Stable 0..1 values for one wall: of a cell's edge, and of one storey of it. */
 export const wallRnd = (cell: number, edge: number, salt: number, level = 0): number => hash(cell * 4 + edge, level, salt, 700);
