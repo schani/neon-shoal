@@ -60,7 +60,7 @@ export function stockedShelves(w: MeshWriter, x0: number, x1: number, ys: readon
       const width = round ? 0.07 + r * 0.02 : 0.09 + r * 0.2;
       const h = round ? 0.2 + rnd(k + 90) * 0.1 : 0.1 + rnd(k + 90) * 0.17;
       if (rnd(k + 180) > 0.16) {
-        w.surface(round ? Mat.plastic : Mat.plaster, colors[Math.floor(rnd(k + 270) * colors.length)]!, { wear: 0.4 });
+        w.surface(round ? Mat.plastic : Mat.plaster, colors[Math.floor(rnd(k + 270) * colors.length)]!, { wear: round ? 0.1 : 0.4 });
         if (round) w.cylinder(x + width / 2, y, z + deep * 0.55, y + h * 0.7, width * 0.42, width * 0.42, 5, 'none').cylinder(x + width / 2, y + h * 0.7, z + deep * 0.55, y + h, width * 0.4, width * 0.14, 5, 'none');
         else w.box(x, y, z + deep * 0.2, x + width - 0.015, y + h, z + deep * 0.85, 'kb');
       }

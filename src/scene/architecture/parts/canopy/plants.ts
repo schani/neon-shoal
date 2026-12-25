@@ -198,11 +198,13 @@ export function ivyPatch(w: MeshWriter, x0: number, y0: number, x1: number, y1: 
 export function climbers(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, z: number, seed: number, hue: number, clear: readonly { x0: number; x1: number; y0: number; y1: number }[]): void {
   w.stream('foliage');
   const color = green(hue);
-  const n = Math.round((x1 - x0) * (y1 - y0) * 5.5);
+  const n = Math.round((x1 - x0) * (y1 - y0) * 6.5);
   for (let i = 0; i < n; i++) {
     const [px, py] = [x0 + (x1 - x0) * r(seed, i * 6), y0 + (y1 - y0) * r(seed, i * 6 + 1)];
-    const s = 0.5 + 0.45 * r(seed, i * 6 + 2);
-    if (clear.some((o) => px > o.x0 - s * 0.2 && px < o.x1 + s * 0.2 && py > o.y0 - s * 0.15 && py < o.y1 + s * 0.35)) continue;
+    let s = 0.5 + 0.45 * r(seed, i * 6 + 2);
+    // Small shoots next to openings.
+    for (const o of clear) s = Math.min(s, 0.2 + 1.6 * Math.max(o.x0 - px, px - o.x1, o.y0 - py, py - o.y1));
+    if (s < 0.26) continue;
     if (Math.sin(px * 1.9 + hue * 9) * Math.sin(py * 1.4 + seed * 5) < -0.55) continue;
     leafSurface(w, 'blossom', species(r(hue, 82) < 0.55 ? LOBED : HEART, r(seed, i * 6 + 3)), color);
     ivyCard(w, px, py, z + 0.03 * (i % 5), 0.06 + 0.1 * r(seed, i * 6 + 4), Math.PI + (r(seed, i * 6 + 5) - 0.5) * 1.5, s);
