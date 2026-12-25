@@ -1,4 +1,4 @@
-import { type DirectionalLight, GPUTimer, type PerspectiveCamera, RenderTarget, type Scene, UnsignedByteType, type Vector3, type WebGPURenderer } from 'three/webgpu';
+import { type DirectionalLight, GPUTimer, type NodeMaterial, type PerspectiveCamera, RenderTarget, type Scene, UnsignedByteType, type Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
 import type { RadianceVolume } from '../gi/radianceVolume';
@@ -88,6 +88,7 @@ export class Pipeline {
     this.frame = new Frame(this.ctx);
     this.autofocus.watch(this.frame.depthMap, this.frame.motionMap);
     this.timer = new GPUTimer(renderer);
+    renderer.setOpaqueSort(cutOutsLast);
     this.applyFeatures();
   }
 
@@ -289,4 +290,11 @@ async function encode(pixels: Uint8Array, width: number, height: number): Promis
   for (let y = 0; y < height; y++) image.data.set(pixels.subarray(y * stride, y * stride + width * 4), y * width * 4);
   canvas.getContext('2d')!.putImageData(image, 0, 0);
   return canvas.convertToBlob({ type: 'image/png' });
+}
+
+type Draw = Parameters<NonNullable<Parameters<WebGPURenderer['setOpaqueSort']>[0]>>[0];
+/** Only the shader of a cut-out surface knows what it hides, so what lies behind is spared only if it is drawn before. */
+function cutOutsLast(a: Draw, b: Draw): number {
+  const cut = ({ material }: Draw): number => ((material as NodeMaterial).maskNode ? 1 : 0);
+  return a.renderOrder! - b.renderOrder! || cut(a) - cut(b) || a.z! - b.z! || a.id! - b.id!;
 }

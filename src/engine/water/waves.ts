@@ -1,6 +1,7 @@
 import { HalfFloatType, LinearMipmapLinearFilter, RepeatWrapping, StorageTexture, type WebGPURenderer } from 'three/webgpu';
 import { float, Fn, If, instancedArray, instanceIndex, Loop, smoothstep, texture, textureStore, uint, uniform, uvec2, vec2, vec4 } from 'three/tsl';
 import { G } from '../globals';
+import { gpuDevice, HALF_FLOAT_MIP_WGSL, mipFiller } from '../materials/bake';
 import type { N } from '../nodes';
 import { tile } from '../sky/noise';
 import { SKY } from '../sky/skyState';
@@ -42,6 +43,7 @@ export class Waves {
     map.type = HalfFloatType;
     map.wrapS = map.wrapT = RepeatWrapping;
     map.generateMipmaps = true;
+    map.mipmapsAutoUpdate = false;
     map.minFilter = LinearMipmapLinearFilter;
     map.anisotropy = 8;
     return map;
@@ -51,6 +53,7 @@ export class Waves {
   private readonly fine: N = (uniform as N)(0.001);
   private readonly clock: N = (uniform as N)(0);
   private readonly steps: readonly N[];
+  private mips: ReturnType<typeof mipFiller>[] | null = null;
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -193,5 +196,21 @@ export class Waves {
     BANDS.forEach((b, i) => (this.rms[i].value = Math.max(b.calm * 0.6, b.calm + (b.storm - b.calm) * swell + b.calm * 0.12 * (wind - 2))));
     this.fine.value = 0.0006 + 0.00045 * wind;
     this.renderer.compute(this.steps as never);
+    this.shrink();
+  }
+
+  /** Mips of all patches in one pass, where three.js takes one for each level. */
+  private shrink(): void {
+    const { backend } = this.renderer;
+    const device = gpuDevice(this.renderer);
+    if (!this.mips) {
+      const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: HALF_FLOAT_MIP_WGSL }) } });
+      this.mips = this.maps.map((map) => mipFiller(device, pipeline, (backend as unknown as { get(o: object): { texture: GPUTexture } }).get(map).texture));
+    }
+    const encoder = device.createCommandEncoder({ label: 'Wave mips' });
+    const pass = encoder.beginComputePass({ label: 'Wave mips' });
+    for (const fill of this.mips) fill(pass);
+    pass.end();
+    device.queue.submit([encoder.finish()]);
   }
 }

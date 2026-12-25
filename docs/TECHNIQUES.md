@@ -118,7 +118,7 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Transmission | partly | [water.ts](../src/engine/water/water.ts), [pools.ts](../src/engine/holo/pools.ts) | Water refracts; panes do not bend light |
 | Multi-Scatter Energy Compensation<br>GGX / Microfacet BRDF | yes | [cityLighting.ts](../src/engine/materials/cityLighting.ts) |  |
 | Detail Textures | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts) |  |
-| Texture Atlases | yes | [markSets.ts](../src/engine/materials/markSets.ts), [drawArt.mjs](../tools/assets/vehicles/drawArt.mjs) | Decal sheets, vehicle art |
+| Texture Atlases | yes | [markSets.ts](../src/engine/materials/markSets.ts), [print.mjs](../tools/assets/street/print.mjs), [drawArt.mjs](../tools/assets/vehicles/drawArt.mjs) | Decal sheets, printed goods, vehicle art |
 | Trim Sheets | no | [meshWriter.ts](../src/engine/geometry/meshWriter.ts) | Mouldings are modelled, surfaces tile |
 | Tileable Textures<br>Texture Bombing / Anti-Tiling | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts) |  |
 | Stochastic Texturing | partly | [textured.ts](../src/engine/materials/wgsl/textured.ts) | Two shifted copies, no histogram preservation |

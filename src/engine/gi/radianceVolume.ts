@@ -18,7 +18,7 @@ import { STEADY, VoxelField, type Voxels } from './voxelField';
 export { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
 
 /** Bricks relit per frame in the steady state, and at most after a large change. */
-const BUDGET = 150;
+const BUDGET = 60;
 const BURST = 480;
 /** Bricks per frame that re-gather all emitters, in the same two cases. */
 const GATHER = 64;
@@ -26,7 +26,7 @@ const GATHER_BURST = 320;
 /** Frames for which the surroundings of an edit are relit every frame. */
 const HOT_FRAMES = 24;
 /** Seconds of history in a steady scene, and while the time of day is being dragged. */
-const CALM = 2.6;
+const CALM = 5;
 const HASTE = 0.12;
 /** Changed bricks that count as a new city rather than an edit. */
 const MANY = 200;

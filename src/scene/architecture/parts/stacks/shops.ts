@@ -16,8 +16,6 @@ type Shop = (w: MeshWriter, c: WallCtx, h: Front, f: Block, r: (k: number) => nu
 /** Night light from an open shop falling into the street. */
 const spill = (w: MeshWriter, h: Hole, color: number, glow: number, share: number): void => face(w, h.x0, Math.max(0.4, h.y0), h.x1, h.y1, 0.02, color, glow, share, { shadow: 0.7, range: 9 });
 
-const TINS = [0x6b3a30, 0x8f7f58, 0x4a574a, 0x8b867a, 0x3f4d5a, 0x7a5a42, 0x9d978a, 0x57504a] as const;
-
 export const SHOPS: Record<Trade, Shop> = {
   /** Stairs to the flats: mailboxes, meters, a bare tube, a steel gate that never shuts. */
   stairs(w, c, h, f, r) {
@@ -52,7 +50,7 @@ export const SHOPS: Record<Trade, Shop> = {
     const m = (h.x0 + h.x1) / 2;
     nook(w, { ...h, z0: -0.3, depth: deep, wall: Mat.whiteTile, wallColor: 0xb3ad98, floor: Mat.paving, floorColor: 0x4a4640 });
     const back = -0.3 - deep;
-    stockedShelves(w, h.x0 + 0.2, h.x1 - 0.2, [1.35, 1.75], back, 0.26, (i) => r(100 + i), TINS, 0x5a4a38);
+    stockedShelves(w, h.x0 + 0.2, h.x1 - 0.2, [1.35, 1.75], back, 0.26, (i) => r(100 + i), 0x5a4a38);
     for (let i = 0, x = h.x0 + 0.15; x < h.x1 - 0.25; i++, x += 0.27) if (r(200 + i) < 0.8) w.decal('poster', x, 2.02, x + 0.2, 2.42, back, { seed: r(210 + i), tint: r(220 + i) < 0.25 ? 0xc89a40 : 0xd6ceb8 });
     // Counter with a glazed front half and a steamed-up screen.
     const door = r(7) < 0.5 ? h.x0 : h.x1 - 0.75;
@@ -77,7 +75,7 @@ export const SHOPS: Record<Trade, Shop> = {
     const deep = roomBehind(c, h, 1.7);
     const m = (h.x0 + h.x1) / 2;
     nook(w, { ...h, z0: -0.3, depth: deep, wall: Mat.plaster, wallColor: 0x8d9a84, floor: Mat.grimyTile, floorColor: 0x7a7468 });
-    stockedShelves(w, h.x0 + 0.05, h.x1 - 0.05, [0.5, 0.95, 1.4, 1.85], -0.3 - deep, 0.34, (i) => r(100 + i), TINS);
+    stockedShelves(w, h.x0 + 0.05, h.x1 - 0.05, [0.5, 0.95, 1.4, 1.85], -0.3 - deep, 0.34, (i) => r(100 + i));
     const goods = ['fruit_pears', 'fruit_limes', 'veg_onions', 'fruit_lychees', 'veg_sweet_potatoes'] as const;
     for (let i = 0, x = h.x0 + 0.3; x < h.x1 - 0.8; i++, x += 0.56) {
       const low = i % 2 ? 0.27 : 0.35;
@@ -193,7 +191,7 @@ export const SHOPS: Record<Trade, Shop> = {
     w.stream('core').surface(tile, mixColor(f.paint, 0xb3ad98, 0.6), { wear: 0.8 }).rect(h.x0, 0, h.x1, y, -0.06).rect(h.x0, top, h.x1, h.y1, -0.06);
     nook(w, { ...h, y0: y, y1: top, z0: -0.06, depth: deep, wall: Mat.whiteTile, wallColor: 0xb3ad98, floor: Mat.steel, floorColor: 0x9a9c98 });
     w.surface(Mat.steel, 0xffffff, { wear: 0.7 }).box(h.x0 - 0.04, y - 0.04, -0.06, h.x1 + 0.04, y + 0.02, 0.3, 'k');
-    stockedShelves(w, h.x0 + 0.1, h.x1 - 0.1, [1.6], -0.06 - deep, 0.22, (i) => r(100 + i), TINS);
+    stockedShelves(w, h.x0 + 0.1, h.x1 - 0.1, [1.6], -0.06 - deep, 0.22, (i) => r(100 + i));
     // What there is, on strips of paper over the shelf and on the riser.
     for (let i = 0, x = h.x0 + 0.12; x < h.x1 - 0.2; i++, x += 0.16 + 0.1 * r(130 + i)) {
       if (r(140 + i) < 0.7) w.decal('poster', x, 1.98, x + 0.13, 2.3, -0.06 - deep, { seed: r(150 + i), tint: r(160 + i) < 0.25 ? 0xc8643c : 0xd6ceb8 });

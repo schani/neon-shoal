@@ -17,6 +17,7 @@ import {
   property,
   screenCoordinate,
   sin,
+  storage,
   texture,
   uniform,
   uv,
@@ -81,7 +82,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const awake: N = varying(anim.wake(attribute('part', 'uint'), partHash));
   const map = (t: N): N[] => [texture(t), texture(t)];
   const [first, ...others] = [...surfaces.maps, surfaces.noise];
-  const scans = [...map(first), ...others.map((t) => texture(t as N))];
+  const scans = [...map(first), ...others.map((t) => texture(t as N)), storage(surfaces.looks, 'vec4').toReadOnly()];
   const marks = [...map(first), texture(surfaces.marks), texture(surfaces.noise)];
   const art = [signs.art, signs.relief, signs.film, windows.rooms, windows.panes].map((t) => texture(t as N));
   const pixel = () => {
