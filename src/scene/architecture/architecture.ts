@@ -21,11 +21,11 @@ import {
   WALL_INSET,
   walls,
 } from '../../model';
-import type { Beside, EdgeKind, RoomCtx, StyleBuilder, WallCtx } from './context';
+import type { Beside, DeckCtx, EdgeKind, RoomCtx, StyleBuilder, WallCtx } from './context';
 import { porch, quayLamp, stovepipe } from './parts/common/homely';
 import { buildingOf, leadOf } from './parts/common/variety';
 import { runOf } from './plan/run';
-import { type Footing, overStreet } from './floor';
+import { doorsteps, type Footing, overStreet } from './floor';
 import { floorsAt, Ground, isStreet, overhung } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
 import { FILMS, NEONS, neonSuits, Uniques } from './uniques';
@@ -52,9 +52,10 @@ type Edges = [EdgeKind, EdgeKind, EdgeKind, EdgeKind];
 interface Room extends Omit<Drawing, 'chunks'> {
   /** Hash of everything the geometry depends on. */
   key: number;
-  /** See `DeckCtx.standing`. */
+  /** See `DeckCtx.standing` and `doorsteps`. */
   footing: Footing;
-  /** Hash of that. */
+  doorsteps: Footing;
+  /** Hash of both. */
   feet: number;
 }
 
@@ -198,7 +199,7 @@ export class Architecture {
   /** Points of interest of the given kinds: vents for the weather, doors, lamps, seats and gathering places for life. */
   anchors<K extends AnchorKind>(...kinds: K[]): (Anchor & { kind: K })[] {
     const out: (Anchor & { kind: K })[] = [];
-    const wanted = (a: Anchor): a is Anchor & { kind: K } => (kinds as AnchorKind[]).includes(a.kind);
+    const wanted = (a: Anchor): a is Anchor & { kind: K } => (kinds as AnchorKind[]).includes(a.kind) && !(a.kind === 'door' && this.behindStall(a));
     for (const r of this.rooms.values()) for (const a of r.anchors) if (wanted(a)) out.push(a);
     return out;
   }
@@ -217,10 +218,11 @@ export class Architecture {
     this.release(id);
     const { chunks, ...rest } = this.build(cell, level);
     this.engine.geometry.set(id, chunks);
-    const footing = level === 1 ? overStreet(this.town, cell, { chunks, props: rest.props }) : [];
-    const feet = footing.reduce((h, v) => (Math.imul(h, 31) + Math.round(v * 20)) | 0, 0);
+    const footing = level === 1 ? overStreet(this.town, cell, { chunks, ...rest }) : [];
+    const steps = level === 1 ? doorsteps(rest.anchors) : [];
+    const feet = [...footing, ...steps].reduce((h, v) => (Math.imul(h, 31) + Math.round(v * 20)) | 0, 0);
     if (feet !== (old?.feet ?? 0)) for (let k = 0; k < 4; k++) if (isStreet(this.town, this.town.neighbor(cell, k))) this.dirty.add(this.town.neighbor(cell, k) * LEVELS);
-    this.rooms.set(id, { key, footing, feet, ...rest });
+    this.rooms.set(id, { key, footing, doorsteps: steps, feet, ...rest });
     return true;
   }
 
@@ -234,8 +236,16 @@ export class Architecture {
     return isStreet(this.town, cell) ? [0, 1, 2, 3].map((k) => this.town.neighbor(cell, k)).filter((n) => this.town.has(n, 1)).map((n) => n * LEVELS + 1) : [];
   }
 
-  private standing(cell: number): Footing {
-    return this.fronts(cell).flatMap((p) => this.rooms.get(p)?.footing ?? []);
+  /** What these leave of it. */
+  private pavement(cell: number): Pick<DeckCtx, 'standing' | 'doorsteps'> {
+    const rooms = this.fronts(cell).flatMap((p) => this.rooms.get(p) ?? []);
+    return { standing: rooms.flatMap((r) => r.footing), doorsteps: rooms.flatMap((r) => r.doorsteps) };
+  }
+
+  /** A stall stands before that door: nobody uses it. */
+  private behindStall(door: Anchor): boolean {
+    const cell = Math.floor(door.part / LEVELS);
+    return door.part % LEVELS === 1 && this.town.grid.neighbors.subarray(cell * 4, cell * 4 + 4).some((n) => this.rooms.get(n * LEVELS)?.anchors.some((a) => a.kind === 'block' && Math.hypot(a.x - door.x, a.z - door.z) < a.size) ?? false);
   }
 
   private keyOf(cell: number, level: number): number {
@@ -264,12 +274,13 @@ export class Architecture {
     const props = hangs && level - under <= 4;
     for (const n of this.rings[cell]!) {
       const i = n * LEVELS;
-      let h = (this.reserved.has(i + level) ? 1 : 0) + (level > 0 && this.reserved.has(i + level - 1) ? 2 : 0);
+      // Roofs and streets go by which of those around are taken.
+      let h = open && this.reserved.has(i + level) ? 1 : 0;
       if (props) h += (rooms[i + level] ? 4 : 0) + (rooms[i + level - 1] ? 8 : 0);
       if (nextDoor.includes(n)) {
         // A building in several cells has one roof.
         if (open && rooms[i + level]) h += (rooms[i + level] === rooms[own] && leadOf(town.grid, n) === leadOf(town.grid, cell) ? 16 : 0) + (rooms[i + high] ? 32 : 0);
-        if (level > 0 && rooms[i + level - 1] && (hangs || !rooms[i + level])) h += level > 1 && this.pitchOf(n, level - 1) ? 192 : 64;
+        if (level > 0 && rooms[i + level - 1] && (hangs || !rooms[i + level])) h += level > 1 && !this.reserved.has(i + level - 1) && this.pitchOf(n, level - 1) ? 192 : 64;
       }
       mix(h);
       if (level > 0 || !open) continue;
@@ -386,7 +397,7 @@ export class Architecture {
       w.stream('core').frame(ctx.cx, y, ctx.cz);
       w.signs.next = turn + TURNS * (2 + ((level * 7 + 5) % (STEPS - 2)));
       if (level === 0) {
-        const deck = { ...ctx, edges, covered, headroom, reserved, standing: this.standing(cell) };
+        const deck = { ...ctx, edges, covered, headroom, reserved, ...this.pavement(cell) };
         style.deck(w, deck);
         quayLamp(w, deck);
       } else {

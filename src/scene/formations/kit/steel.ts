@@ -6,7 +6,7 @@ import { bar, lathe, mix3, type V3 } from './shapes';
 const BANDS = [0x9a4030, 0xb9b4a8] as const;
 export const OBSTRUCTION = 0xff2a16;
 
-export interface MastLook {
+interface MastLook {
   high: number;
   /** Side of the square at the foot and at the top. */
   wide: number;

@@ -67,7 +67,7 @@ export function signFace(w: MeshWriter, slot: SignSlot, at: (s: number, t: numbe
   else w.surface(Mat.sign, 0xffffff, { glow, seed, wear }), piece([0, 0, 1, 1], slot.uv, false);
 }
 
-export interface SignMount {
+interface SignMount {
   /** Wall plane the sign is fixed to. */
   z?: number;
   seed?: number;

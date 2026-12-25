@@ -12,7 +12,7 @@ const CARRY = 5;
 /** Its lamp, from above the panes; `candela` is what the glass lets out. */
 export const within = (w: MeshWriter, y: number, color: number, candela: number): MeshWriter => w.light('point', 0, y, 0, { color, power: candela, w: 1.2, range: CARRY });
 
-export interface GlassLook {
+interface GlassLook {
   /** Lamp behind the glass; dark houses have none. */
   lamp: number | null;
   /** 0..1 values, stable. */

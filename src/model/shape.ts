@@ -31,8 +31,6 @@ export interface Wall {
   outBelow: number;
   /** True when that surface is directly at this floor's base, i.e. you could step out of a door. */
   walkOut: boolean;
-  /** Something occupied in the outside cell at a higher level (we are under an overhang). */
-  covered: boolean;
 }
 
 /** Edges, as cell * 4 + edge, where the outline arrives at and leaves corner k, past the rooms it goes round. Null where they close the ring. */
@@ -81,7 +79,8 @@ export function cornerInset(town: Town, cell: number, level: number, k: number, 
   };
 }
 
-function cornerOf(quads: Int32Array, cell: number, vert: number): number {
+/** Which corner of a cell a point of the grid is. */
+export function cornerOf(quads: Int32Array, cell: number, vert: number): number {
   for (let k = 0; k < 4; k++) if (quads[cell * 4 + k] === vert) return k;
   return -1;
 }
@@ -147,7 +146,6 @@ export function walls(town: Town, cell: number, level: number): Wall[] {
       outCell,
       outBelow,
       walkOut: level > 0 && outBelow === level - 1,
-      covered: outCell >= 0 && town.top(outCell) > level,
     });
   }
   return out;

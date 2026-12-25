@@ -3,8 +3,9 @@ import { createGrid, type Edit, hash, packRoom, STYLES, Town } from '../src/mode
 import { Architecture } from '../src/scene/architecture/architecture';
 import type { WallCtx } from '../src/scene/architecture/context';
 import { type Landmark, landmarkAt } from '../src/scene/architecture/parts/common/landmarks';
-import { buildingOf, climb, leadOf, signature, spanOf, weave, zoneOf } from '../src/scene/architecture/parts/common/variety';
+import { buildingOf, climb, leadOf, spanOf, weave, zoneOf } from '../src/scene/architecture/parts/common/variety';
 import { STYLE_BUILDERS } from '../src/scene/architecture/styles';
+import { signature } from './signature';
 
 const grid = createGrid();
 

@@ -114,6 +114,8 @@ export interface DeckCtx extends RoomCtx {
   reserved: boolean;
   /** What the walls around have standing or hanging over the pavement. */
   standing: Footing;
+  /** What their doors need free there. */
+  doorsteps: Footing;
 }
 
 /** Platform side facing the sea. Writer frame like a wall: y 0 = KEEL_Y, y h = deck. */

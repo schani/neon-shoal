@@ -50,10 +50,10 @@ export function hoop(w: MeshWriter, x: number, y: number, r: number, stand: numb
 }
 
 /** What ails a sign: nothing, a group of its tubes that is dead or stutters, or a worn switch, so that all of it is lit at once. */
-export type Ailment = { dead: number } | { faulty: number } | 'stuck' | null;
+type Ailment = { dead: number } | { faulty: number } | 'stuck' | null;
 const ailing = (a: Ailment): number => (a === null ? 0 : a === 'stuck' ? 9 : 'dead' in a ? 1 + a.dead : 5 + a.faulty);
 
-export interface NeonLook {
+interface NeonLook {
   seed: number;
   glow?: number;
   ails?: Ailment;

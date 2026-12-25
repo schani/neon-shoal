@@ -1,4 +1,4 @@
-import { CATALOG, type Drawing, Mat, MeshWriter } from '../../engine';
+import { type Anchor, CATALOG, type Drawing, Mat, MeshWriter } from '../../engine';
 import { DECK_Y, type Town, WALL_INSET } from '../../model';
 import type { DeckCtx } from './context';
 import { isStreet } from './streetPlan';
@@ -30,6 +30,11 @@ export function overStreet(town: Town, cell: number, drawing: Pick<Drawing, 'chu
   });
   const out = (x: number, z: number): boolean => lines.some((s) => (x - s.x) * s.nx + (z - s.z) * s.nz > -BEHIND);
   return lines.length ? footing(drawing, DECK_Y, out) : [];
+}
+
+/** What it needs free there for its doors. */
+export function doorsteps(anchors: readonly Anchor[]): Footing {
+  return anchors.filter((a) => a.kind === 'door' && a.y < DECK_Y + 1).flatMap((a) => moved(DOORSTEP, a.x, a.z, a.dz, -a.dx));
 }
 
 const scratch = new MeshWriter();
@@ -100,6 +105,9 @@ export function area(x0: number, z0: number, x1: number, z1: number): Footing {
   return Array.from({ length: (nu + 1) * (nv + 1) }, (_, i) => [x0 + ((x1 - x0) * (i % (nu + 1))) / nu, z0 + ((z1 - z0) * Math.floor(i / (nu + 1))) / nv]).flat();
 }
 
+/** What stays free around the place where somebody comes out. */
+const DOORSTEP = area(-0.8, -0.6, 0.8, 0.4);
+
 /** A footing in a frame at (x, z) whose x runs along (dx, dz). */
 export function moved(f: Footing, x: number, z: number, dx: number, dz: number): Footing {
   return f.map((_, i) => (i & 1 ? z + dz * f[i - 1]! + dx * f[i]! : x + dx * f[i]! - dz * f[i + 1]!));
@@ -108,29 +116,35 @@ export function moved(f: Footing, x: number, z: number, dx: number, dz: number):
 /** Who stands where on a street: one thing in one place. */
 export class Floor {
   private readonly taken = new Set<number>();
+  private readonly doors = new Set<number>();
 
   /** Nothing may stand where `within` does not hold. */
   constructor(private readonly within: (x: number, z: number) => boolean = () => true) {}
 
-  /** Stand something there, if everything it covers is free. */
-  put(f: Footing): boolean {
+  /** Stand something there, if everything it covers is free. Only what may stand `beforeDoors` closes one. */
+  put(f: Footing, beforeDoors = false): boolean {
     for (let i = 0; i < f.length; i += 2) {
       const [x, z] = [f[i]!, f[i + 1]!];
       for (let u = -NEAR; u <= NEAR; u += 2 * NEAR) for (let v = -NEAR; v <= NEAR; v += 2 * NEAR) if (this.taken.has(spot(x + u, z + v))) return false;
-      if (!this.within(x, z)) return false;
+      if (!this.within(x, z) || (!beforeDoors && this.doors.has(spot(x, z)))) return false;
     }
     this.add(f);
     return true;
   }
 
   /** That is there already. */
-  add(f: Footing): void {
-    for (let i = 0; i < f.length; i += 2) this.taken.add(spot(f[i]!, f[i + 1]!));
+  add(f: Footing, to = this.taken): void {
+    for (let i = 0; i < f.length; i += 2) to.add(spot(f[i]!, f[i + 1]!));
+  }
+
+  /** People come out there. */
+  keep(f: Footing): void {
+    this.add(f, this.doors);
   }
 }
 
 /** The floor of one street: as far as its cell goes and what its walls have there leaves it. */
-export function floorOf({ foot, edges, standing }: DeckCtx): Floor {
+export function floorOf({ foot, edges, standing, doorsteps }: DeckCtx): Floor {
   const lines = edges.map((e, k) => {
     const [x, z, bx, bz] = [k, (k + 1) & 3].flatMap((i) => [foot[i * 2]!, foot[i * 2 + 1]!]) as [number, number, number, number];
     const l = Math.hypot(bx - x, bz - z) || 1;
@@ -138,5 +152,6 @@ export function floorOf({ foot, edges, standing }: DeckCtx): Floor {
   });
   const floor = new Floor((x, z) => lines.every((s) => s.dx * (z - s.z) - s.dz * (x - s.x) >= s.least));
   floor.add(standing);
+  floor.keep(doorsteps);
   return floor;
 }

@@ -96,9 +96,9 @@ class Width {
 
   /**
    * Take room on side k, `reach` out from its line, between `x0` and `x1` along it, for something that covers `f`. False if that
-   * would close the lane or if it cannot stand there.
+   * would close the lane or if it cannot stand there. See `Floor.put` for `beforeDoors`.
    */
-  take(k: number, reach: number, x0: number, x1: number, f: () => Footing): boolean {
+  take(k: number, reach: number, x0: number, x1: number, f: () => Footing, beforeDoors = false): boolean {
     const { x, z, dx, dz } = this.lines[k]!;
     const o = (k + 2) & 3;
     const joined = this.c.edges[o] === 'joined';
@@ -106,9 +106,14 @@ class Width {
     if ([1, 3].some((e) => this.used[(k + e) & 3]! + reach > TURN)) return false;
     const ahead = [x0, (x0 + x1) / 2, x1].map((u) => this.p.plan.across(x + dx * u - dz * reach, z + dz * u + dx * reach, -dz, dx));
     if (Math.min(...ahead) < LANE + (joined ? 0 : this.used[o]!)) return false;
-    if (this.closes(k, reach, x0, x1) || !this.p.floor.put(f())) return false;
+    if (this.closes(k, reach, x0, x1) || !this.p.floor.put(f(), beforeDoors)) return false;
     this.used[k] = Math.max(this.used[k]!, reach);
     return true;
+  }
+
+  /** Hang something on the wall of side k that stands out of it as far as `f` goes. */
+  put(k: number, f: Footing, x: number): boolean {
+    return this.p.floor.put(this.on(k, f, x, 0));
   }
 
   /** Whether that would stand in the middle of the way. Of the two ways over a square the one along side k is enough. */
@@ -161,14 +166,15 @@ function trade(w: MeshWriter, c: DeckCtx, width: Width, fill: Fill): number | nu
   });
   // Streets are not straight: where there is no room at one end there may be at the other.
   const ends = Array.from({ length: 33 }, (_, i) => i / 32).sort((a, b) => Math.abs(a - c.crnd(242)) - Math.abs(b - c.crnd(242)));
-  for (let i = 0; i < 4; i++) {
+  // A house without a free stretch of wall may get a stall before its door.
+  for (let i = 0; i < 8; i++) {
     const k = (Math.floor(c.crnd(241) * 4) + i) & 3;
     if (c.edges[k] === 'joined' || (c.edges[k] === 'open' && quayUse(c, k) === 'steps')) continue;
     const l = edgeIn(w, c.foot, k, DECK_Y);
     if (l < STALL.wide + 0.4) continue;
     const places = spots(ends.map((t) => t * l), c.edges[k] === 'open' ? [0.3] : [-0.1, 0, 0.1, 0.2, 0.3]);
     for (const { draw, covers } of sides) {
-      const at = places.find(([x, z]) => width.take(k, z + STALL.deep, x - STALL.wide / 2, x + STALL.wide / 2, () => width.on(k, covers(), x, z)));
+      const at = places.find(([x, z]) => width.take(k, z + STALL.deep, x - STALL.wide / 2, x + STALL.wide / 2, () => width.on(k, covers(), x, z), i > 3));
       if (!at) continue;
       draw(w.translate(at[0], 0, at[1]));
       return k;
@@ -215,6 +221,9 @@ function island(w: MeshWriter, c: DeckCtx, bound: readonly boolean[], width: Wid
   });
 }
 
+/** What an ashtray covers. */
+const TIN = area(-0.1, 0, 0.1, 0.1);
+
 /** Dead corners between two houses fill up; along the rest of a wall people stand about. */
 function atWall(w: MeshWriter, c: DeckCtx, k: number, width: Width, fill: Fill, sold: boolean): void {
   if (sold) return;
@@ -238,7 +247,7 @@ function atWall(w: MeshWriter, c: DeckCtx, k: number, width: Width, fill: Fill, 
   else if (c.frnd(k, 162) < 0.7 && l - from > 1.4) {
     const x = from + 0.5 + (l - from - 1.4) * c.frnd(k, 163);
     // Butts go into a tin on the wall.
-    w.stream('detail').surface(Mat.metal, 0x7d8284, { wear: 1 }).box(x - 0.07, 1.02, -WALL_INSET, x + 0.07, 1.24, 0.07 - WALL_INSET, 'k').decal('grime', x - 0.12, 0.6, x + 0.12, 1.05, 0.003 - WALL_INSET, { seed: c.frnd(k, 164), opacity: 0.7 });
+    if (width.put(k, TIN, x)) w.stream('detail').surface(Mat.metal, 0x7d8284, { wear: 1 }).box(x - 0.07, 1.02, -WALL_INSET, x + 0.07, 1.24, 0.07 - WALL_INSET, 'k').decal('grime', x - 0.12, 0.6, x + 0.12, 1.05, 0.003 - WALL_INSET, { seed: c.frnd(k, 164), opacity: 0.7 });
     ring(w, 'smokers', x, -0.25, 0.7, 2 + Math.floor(c.frnd(k, 164) * 1.5), c.frnd(k, 165));
   }
 }

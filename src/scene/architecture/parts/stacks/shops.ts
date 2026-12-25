@@ -160,7 +160,6 @@ export const SHOPS: Record<Trade, Shop> = {
     if (r(8) < 0.3) w.prop('trash_bag_pile', m, 0, 0.45, { yaw: r(9) * 3 });
     else if (r(8) < 0.5) w.prop('scooter', m, 0, 0.6, { yaw: Math.PI / 2 + (r(9) - 0.5) * 0.3, tint: LACQUERS[Math.floor(r(9) * 4)]!, wear: 0.7 });
     else if (r(8) < 0.62) w.prop('pallet', m, 0, 0.42, { yaw: 0.1 }).prop('cardboard_flat', m, 0.14, 0.42, { yaw: r(9) });
-    w.anchor('door', m, 0, 0.8);
   },
 
   /** Folding gate drawn across a window that stays lit. */

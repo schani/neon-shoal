@@ -44,15 +44,27 @@ function corner(town: Town, cell: number, level: number, k: number): Corner {
   return c;
 }
 
-/** Digest of the outline of this storey and of those it meets, for the geometry cache. */
+/** Whether edge k has a wall. */
+const bare = (town: Town, cell: number, level: number, k: number): boolean => !town.has(town.neighbor(cell, k), level);
+
+/** Cells whose walls carry on round the ends of the walls of this one. */
+export const besides = (town: Town, cell: number, level: number): number[] =>
+  [0, 1, 2, 3].flatMap((k) => (bare(town, cell, level, k) || bare(town, cell, level, (k + 3) % 4) ? (outlineAt(town, cell, level, k) ?? []).map((e) => e >> 2) : []));
+
+/** Digest of the outline of this storey and of those its walls close against, for the geometry cache. */
 export function outlineKey(town: Town, cell: number, level: number): number {
   beginRoom({});
   let h = 7;
+  const mix = (v: number) => (h = Math.imul(h ^ (h >>> 15) ^ v, 0x01000193));
+  const flat = !town.has(cell, level + 1) || !town.has(cell, level - 1);
   for (let l = Math.max(1, level - 1); l <= level + 1; l++) {
     if (!town.has(cell, l)) continue;
     for (let k = 0; k < 4; k++) {
+      const wall = bare(town, cell, level, k);
+      if (wall && l !== level) mix(bare(town, cell, l, k) ? 1 : 0);
+      if (!wall && !bare(town, cell, level, (k + 3) % 4) && !(flat && l === level)) continue;
       const c = corner(town, cell, l, k);
-      for (const v of [c.x, c.z, c.cut]) h = Math.imul(h ^ (h >>> 15) ^ Math.round(v * 1000), 0x01000193);
+      for (const v of [c.x, c.z, c.cut]) mix(Math.round(v * 1000));
     }
   }
   return h;

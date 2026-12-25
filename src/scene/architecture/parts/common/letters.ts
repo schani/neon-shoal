@@ -2,7 +2,7 @@ import type { MeshWriter } from '../../../../engine';
 import { type Cut, TYPEFACES } from './typefaces';
 
 /** poster: heavy and narrow, for paint and loose letters. plain: narrow with soft corners, for companies and services. deco: wide and round, for hotels. */
-export type Typeface = keyof typeof TYPEFACES;
+type Typeface = keyof typeof TYPEFACES;
 type P2 = readonly [number, number];
 
 const cutOf = (face: Typeface, ch: string): Cut | undefined => (TYPEFACES[face] as Record<string, Cut>)[ch];

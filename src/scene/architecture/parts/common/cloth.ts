@@ -1,6 +1,6 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 
-export interface ClothLook {
+interface ClothLook {
   /** Gathers across the width. */
   folds?: number;
   /** Depth of the folds at the hem, metres. */
