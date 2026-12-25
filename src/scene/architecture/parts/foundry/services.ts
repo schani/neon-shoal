@@ -93,20 +93,25 @@ export function duct(w: MeshWriter, c: WallCtx, k: Look, x: number): void {
   const { h } = c;
   const r = 0.4;
   const z = r + 0.18;
-  const first = c.under === 0 || c.level === 2;
-  const y0 = first ? 0.9 : 0;
+  const first = c.under === 0;
+  const y0 = first ? 1.15 : 0;
   const top = c.above === 0 ? h + 2.4 + c.crnd(48) * 1.4 : h;
   zinc(w, 0.9).cylinder(x, y0, z, top, r, r, 14, 'none');
   for (let y = y0 + 0.4; y < top; y += 1.6) w.cylinder(x, y, z, y + 0.05, r + 0.035, r + 0.035, 14, 'both');
   steel(w, k);
   for (const y of [y0 + 0.5, h - 0.7]) w.box(x - r - 0.05, y, 0, x + r + 0.05, y + 0.07, z, 'k');
   if (first) {
-    // Blower: a drum lying against the wall and its motor.
-    w.push().translate(x, y0, 0.05).rotate('x', Math.PI / 2);
-    zinc(w, 0.9).cylinder(0, 0, 0, z + 0.32, r + 0.25, r + 0.25, 16, 'top');
-    dark(w).cylinder(0, z + 0.32, 0, z + 0.34, r - 0.08, r - 0.08, 14, 'top');
+    // Blower on its stand: a flat drum against the wall, the motor beside it.
+    w.push().translate(x, y0, 0.12).rotate('x', Math.PI / 2);
+    steel(w, k).cylinder(0, 0, 0, z + 0.2, r + 0.2, r + 0.2, 18, 'both').cylinder(0, z + 0.2, 0, z + 0.32, r * 0.62, r * 0.5, 14, 'none');
+    dark(w).cylinder(0, z + 0.24, 0, z + 0.25, r * 0.56, r * 0.56, 14, 'top');
     w.pop();
-    steel(w, k).box(x + 0.3, y0 - 0.62, 0.1, x + 0.85, y0 - 0.2, 0.55, '');
+    steel(w, k);
+    for (const s of [-0.42, 0.34]) w.box(x + s, 0, 0.16, x + s + 0.08, y0 - 0.3, 0.24, 'b').box(x + s, 0, z + 0.14, x + s + 0.08, y0 - 0.3, z + 0.22, 'b').box(x + s, 0.3, 0.24, x + s + 0.08, 0.38, z + 0.14, 'kf');
+    w.push().translate(x, y0 - 0.02, z + 0.32);
+    w.stream('detail');
+    for (let i = 0; i < 3; i++) w.rotate('z', Math.PI / 3).box(-r * 0.55, -0.008, 0, r * 0.55, 0.008, 0.014, 'k');
+    w.stream('core').pop();
   }
   if (c.above > 0) return;
   dark(w).cylinder(x, top - 0.02, z, top, r - 0.02, r - 0.02, 12, 'top');

@@ -191,7 +191,7 @@ function yard(w: MeshWriter, c: RoofCtx, k: Look): void {
     w.pop();
     exchanger(w, k, c, x * 0.45, z * 0.3, z * 0.75);
   } else if (tall && r < 0.32 && c.above + c.under >= 2) flare(w, k, 8 + 4 * c.crnd(94));
-  else if (tall && r < 0.5 && c.edges.some((e, i) => e === 'open' && clearOver(c, i))) jib(w, c, k);
+  else if (tall && r < 0.42 && c.edges.some((e, i) => e === 'open' && clearOver(c, i))) jib(w, c, k);
   else if (r < 0.72) {
     cyclone(w, k, c, -x * 0.45, -z * 0.1);
     exchanger(w, k, c, x * 0.5, 0, z * 0.8);

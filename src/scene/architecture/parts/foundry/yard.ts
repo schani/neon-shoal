@@ -72,22 +72,22 @@ function furnace(w: MeshWriter, f: Bay, x0: number, x1: number): Opening {
   const mx = m + (col(65) - 0.5) * half * 0.7;
   const hearth: V3 = [mx, 0.85, back + 0.62];
   // Radiance falls with the square of the distance to the mouth: glow with the distance itself.
-  const heat = (q: V3) => Math.min(0.4, 0.27 / (0.35 + Math.hypot(q[0] - hearth[0], q[1] - hearth[1], q[2] - hearth[2])));
+  const heat = (q: V3) => Math.min(0.3, 0.15 / (0.3 + Math.hypot(q[0] - hearth[0], q[1] - hearth[1], q[2] - hearth[2])));
   const wash = (mat: MatId, color: number, at: (u: number, v: number) => V3, n: V3, size: readonly [number, number]) =>
     washed(w, mat, color, 5, 4, at, n, (u, v) => heat(at(u, v)), size);
   const deep = front - back;
-  wash(Mat.brick, 0xb0623a, (u, v) => [a + (b - a) * u, top * v, back], [0, 0, 1], [b - a, top]);
-  wash(Mat.brick, 0xb0623a, (u, v) => [a, top * v, front - deep * u], [1, 0, 0], [deep, top]);
-  wash(Mat.brick, 0xb0623a, (u, v) => [b, top * v, back + deep * u], [-1, 0, 0], [deep, top]);
-  wash(Mat.concreteFloor, 0xa8623c, (u, v) => [a + (b - a) * u, 0.015, front - deep * v], [0, 1, 0], [b - a, deep]);
-  wash(Mat.corrugated, 0x8a5238, (u, v) => [a + (b - a) * u, top, back + deep * v], [0, -1, 0], [b - a, deep]);
+  wash(Mat.paintedBrick, 0xe0601c, (u, v) => [a + (b - a) * u, top * v, back], [0, 0, 1], [b - a, top]);
+  wash(Mat.paintedBrick, 0xe0601c, (u, v) => [a, top * v, front - deep * u], [1, 0, 0], [deep, top]);
+  wash(Mat.paintedBrick, 0xe0601c, (u, v) => [b, top * v, back + deep * u], [-1, 0, 0], [deep, top]);
+  wash(Mat.plaster, 0xd0561a, (u, v) => [a + (b - a) * u, 0.015, front - deep * v], [0, 1, 0], [b - a, deep]);
+  wash(Mat.corrugated, 0xc04c18, (u, v) => [a + (b - a) * u, top, back + deep * v], [0, -1, 0], [b - a, deep]);
   // The furnace: a brick block bound in steel, its mouth white hot.
   const z = back + Math.min(0.6, deep * 0.4);
   w.surface(Mat.brick, 0x4a3830, { wear: 0.9 }).box(mx - 0.85, 0.015, back, mx + 0.85, 1.75, z, 'kb');
   dark(w);
   for (const s of [-0.85, -0.42, 0.36, 0.79]) w.box(mx + s, 0.015, z, mx + s + 0.06, 1.75, z + 0.05, 'kb');
   w.box(mx - 0.4, 1.15, z, mx + 0.4, 1.24, z + 0.09, 'k').box(mx - 0.4, 0.5, z, mx + 0.4, 0.58, z + 0.14, 'k');
-  washed(w, Mat.plastic, 0xffa650, 2, 2, (u, v) => [mx - 0.34 + 0.68 * u, 0.58 + 0.57 * v, z + 0.01], [0, 0, 1], (u, v) => 0.95 - 0.35 * Math.hypot(u - 0.5, v - 0.35), [1, 1]);
+  washed(w, Mat.plastic, 0xff8430, 4, 4, (u, v) => [mx - 0.34 + 0.68 * u, 0.58 + 0.57 * v, z + 0.01], [0, 0, 1], (u, v) => 0.66 - 0.5 * Math.hypot(u - 0.5, (v - 0.35) * 0.8), [1, 1]);
   // Moulds and a trough, black against it.
   dark(w).box(mx - 0.16, 0.36, z + 0.05, mx + 0.16, 0.5, front - 0.5, 'k');
   for (let i = 0; i < 3; i++) {
@@ -108,9 +108,9 @@ function dock(w: MeshWriter, f: Bay, x0: number, x1: number): Opening {
   const half = Math.min(1.55, (x1 - x0) / 2 - 0.35);
   const o: Opening = [m - half, 0, m + half, 2.62];
   gateFrame(w, f, o);
-  shutter(w, f, o, 0.02);
+  shutter(w, f, o, 0);
   posts(w, o);
-  if (col(77) < 0.55) flood(w, m + half * 0.4, o[3] + 0.55, 0.05, 1000, col(78) < 0.25 ? MERCURY : SODIUM, 0.35);
+  if (col(77) < 0.55) flood(w, m + half * 0.4, o[3] + 0.55, 0.05, 1000, col(78) < 0.35 ? MERCURY : SODIUM, 0.35);
   plate(w, m - half * 0.55, 1.75, -0.19, 0.3, col(79));
   w.stream('detail');
   if (col(80) < 0.5) w.prop('pallet', x0 + 0.2, 0, 0.75, { yaw: 0.2, seed: col(81) }).prop('crate_wood_long', x0 + 0.2, 0.14, 0.75, { yaw: 0.3, seed: col(82), wear: 0.7 });
@@ -135,7 +135,7 @@ function entry(w: MeshWriter, f: Bay, x0: number, x1: number): Opening {
   w.decal('hands', o[0], 0.6, o[2], 1.5, -0.118);
   plate(w, d, 1.62, -0.116, 0.22, col(85));
   w.stream('core');
-  bulkhead(w, d, 2.42, 0.02, 85, col(86) < 0.3 ? MERCURY : SODIUM);
+  bulkhead(w, d, 2.42, 0.02, 85, col(86) < 0.42 ? MERCURY : SODIUM);
   w.anchor('door', d, 0, 0.7);
   if (wide < 3) return o;
   const m = left ? Math.min(x1 - 0.9, d + 2.1) : Math.max(x0 + 0.9, d - 2.1);
