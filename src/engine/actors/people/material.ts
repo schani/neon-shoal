@@ -12,7 +12,7 @@ import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
 import { CHANNELS, type Poser, Socket } from './poser';
 
 /** What a vertex is made of; tools/assets/people/bodies.mjs writes these. */
-export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18 } as const;
+export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20 } as const;
 /** Cloth by the look of it: roughness when dry, down on it, how strongly its threads show, metres until it repeats. */
 export const FABRICS = {
   wool: [0.96, 0.5, 1.3, 0.4],
@@ -270,10 +270,10 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const mid: N = q.x.sub(0.48).abs().mul(1.25);
     const flap: N = coat.select(smoothstep(0.0015, 0.004, mid).mul(smoothstep(0.03, 0.034, mid).oneMinus().mul(0.25).add(0.75)), float(1));
     // Carrier bags are white, brown, black or red.
-    const [bag, paper, drop, ember] = [is(Region.bag), is(Region.paper), is(Region.drop), is(Region.ember)];
+    const [bag, paper, drop, ember, card, wood] = [is(Region.bag), is(Region.paper), is(Region.drop), is(Region.ember), is(Region.card), is(Region.wood)];
     const kind: N = seed.mul(57.31).fract().toVar();
     const carrier: N = kind.lessThan(0.4).select(vec3(0.6, 0.61, 0.6), kind.lessThan(0.65).select(vec3(0.34, 0.23, 0.13), kind.lessThan(0.85).select(vec3(0.02), vec3(0.34, 0.03, 0.025))));
-    const own: N = coat.select(paint.coat.rgb, is(Region.steel).select(vec3(0.045), bag.select(carrier, paper.select(vec3(0.7, 0.67, 0.6), drop.or(ember).select(vec3(0.03), paint.gear.rgb))))).toVar();
+    const own: N = coat.select(paint.coat.rgb, is(Region.steel).select(vec3(0.045), bag.select(carrier, paper.select(vec3(0.7, 0.67, 0.6), drop.or(ember).select(vec3(0.03), card.select(vec3(0.36, 0.23, 0.12), wood.select(vec3(0.2, 0.1, 0.045), paint.gear.rgb))))))).toVar();
     // Umbrellas: plain, with a band along the rim, in two colours by turns, or dotted.
     const print: N = paint.gear.w;
     const panel: N = q.x.mul(8.01).floor().mod(2);
@@ -282,7 +282,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     own.assign(mix(own, luma(own).lessThan(0.12).select(vec3(0.42, 0.41, 0.38), vec3(0.02, 0.022, 0.026)), second));
     own.assign(mix(own.mul(strap.mul(0.5).oneMinus()), vec3(0.55, 0.57, 0.58), strip));
     albedo.assign(own.mul(fold.z.mul(0.4).add(0.8)).mul(mix(float(1), thread.z.mul(2), wool)).mul(flap.mul(0.6).add(0.4)).mul(mix(float(1), float(0.62), damp.mul(coat.select(paint.coat.w.oneMinus(), float(0.8))))));
-    const dry: N = coat.select(mix(float(0.96), float(0.3), paint.coat.w), canopy.or(bag).select(float(0.5), gear.or(paper).select(float(0.62), drop.select(float(0.07), float(0.34)))));
+    const dry: N = coat.select(mix(float(0.96), float(0.3), paint.coat.w), canopy.or(bag).select(float(0.5), gear.or(paper).or(card).or(wood).select(float(0.62), drop.select(float(0.07), float(0.34)))));
     rough.assign(mix(dry, dry.min(0.36), damp.mul(0.8)).sub(d.z.mul(0.24)));
     s.soft.assign(coat.select(wool.mul(0.45).add(0.05), canopy.or(bag).select(float(0.75), float(0))));
     s.metal.assign(is(Region.steel).select(float(0.6), strip.mul(0.5)));

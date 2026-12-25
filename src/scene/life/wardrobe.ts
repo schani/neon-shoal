@@ -1,84 +1,57 @@
-import { type Arms, cadenceOf, CAST, type Crowd, G, paceOf, type Piece, Take } from '../../engine';
+import { cadenceOf, CAST, type Crowd, G, Hold, paceOf } from '../../engine';
 import { Rng } from '../../model';
-import { type Act, clipFor } from './acting';
-import { apart, carriesBrolly, castFor, coatOf, coloursOf, dress, impression, type Look } from './cast';
+import { type Act, clipFor, strolling } from './acting';
+import { carriesBrolly, castFor, caught, coatOf, type Colours, coloursOf, dress, keysOf, type Look, outfit } from './cast';
+import { fitting, hands, type Manner, MANNERS, PUSHING } from './manners';
 import { Pose } from './pavement';
 import type { Tailor, Throng } from './throng';
 
 /** Clothes that change with the weather are looked at this many people a frame. */
 const PER_FRAME = 90;
-/** Candidates for each new face in the crowd. */
-const TRIES = 4;
 /** Nobody changes clothes closer to the camera than this. */
 const PRIVACY = 22;
-
-/** How somebody stands: the clip, what the arms do besides, and what is in the right hand. */
-interface Manner {
-  act: Act;
-  take: number;
-  holds: Piece | null;
-}
-const plain: Manner = { act: 'idle', take: Take.none, holds: null };
-const pockets: Manner = { ...plain, take: Take.pockets };
-const crossed: Manner = { ...plain, take: Take.crossed };
-const texts: Manner = { ...plain, act: 'text', holds: 'phone' };
-const calls: Manner = { ...plain, act: 'call', holds: 'phone' };
-const drinks: Manner = { ...plain, act: 'drink', holds: 'cup' };
-const smokes: Manner = { ...plain, act: 'drink', holds: 'smoke' };
-const thinks: Manner = { ...plain, act: 'think' };
-const hips: Manner = { ...plain, act: 'hips' };
-const talks: Manner = { ...plain, act: 'talk' };
-const listens: Manner = { ...plain, act: 'listen' };
-/** What people do at each kind of place; those named twice are more common. */
-const MANNERS: Record<number, readonly Manner[]> = {
-  [Pose.wait]: [pockets, plain, crossed, smokes, pockets, drinks, plain, hips, thinks],
-  [Pose.phone]: [texts, texts, calls],
-  [Pose.talk]: [talks, listens, talks, { ...listens, take: Take.pockets }, listens, { ...listens, take: Take.crossed }, drinks],
-  [Pose.queue]: [plain, pockets, texts, crossed, plain, pockets],
-  [Pose.watch]: [pockets, smokes, plain, crossed, plain, drinks, pockets],
-  [Pose.lean]: [texts, crossed, pockets, smokes, texts, plain, drinks],
-};
+/** Share of people who push a cart. */
+const CARTS = 0.012;
 
 interface Person {
   look: Look;
   seed: number;
+  colours: Colours;
   /** Runs when caught in the rain. */
   flees: boolean;
-  /** Reads while walking. */
-  reads: boolean;
+  /** What their hands do while they walk. */
+  stroll: Manner;
   rainy: boolean;
-  manner: Manner;
-  leans: boolean;
-  /** How often they have stopped somewhere. */
-  stops: number;
+  /** Where they stand, or -1, and whose turn it is there. */
+  pose: number;
+  turn: number;
+  /** Goes on with what was in hand at the last stop. */
+  takes: Manner | null;
 }
 
-/** Bodies, clothes and manners of the crowd. Everyone keeps theirs for good; they only leave the streets for a while. */
+/** Bodies, clothes and manners of the crowd. */
 export class Wardrobe implements Tailor {
   throng!: Throng;
   private readonly people: Person[] = [];
   private turn = 0;
-  /** What those with each face look like. */
-  private readonly met: Float32Array[][] = [];
 
   constructor(private readonly crowd: Crowd) {}
 
+  meet(i: number, who: number): void {
+    this.remember(i, (this.people[i] = this.create(who)));
+  }
+
   enrol(i: number): void {
-    const p = (this.people[i] ??= this.create(i));
-    p.rainy = raining();
-    p.manner = p.reads ? texts : plain;
-    p.leans = false;
+    const p = this.people[i]!;
+    dress(this.crowd, CAST + i, p.colours);
     this.clothe(i, p);
   }
 
-  pose(i: number, pose: number): void {
+  pose(i: number, pose: number, turn: number): void {
     const p = this.people[i]!;
-    const turn = (p.seed * 61.7 + ++p.stops * 0.381966) % 1;
-    const busy = p.look.wears.includes('bag') || p.look.wears.includes('box');
-    // Neither a phone nor a chin fits into a hand that carries something.
-    const list = MANNERS[pose]!.filter((m) => !busy || (!m.holds && m.act !== 'think' && m.act !== 'hips'));
-    p.manner = list[Math.floor(turn * list.length)] ?? plain;
-    p.leans = pose === Pose.lean;
+    // Whoever has picked something up takes it along.
+    if (p.pose === Pose.work && pose < 0) p.takes = this.manner(p);
+    Object.assign(p, { pose, turn });
     this.clothe(i, p);
   }
 
@@ -92,28 +65,33 @@ export class Wardrobe implements Tailor {
       const p = people[i];
       if (!p || p.rainy === rain || (w.seen[i] === 2 && Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) < PRIVACY)) continue;
       p.rainy = rain;
+      this.remember(i, p);
       this.clothe(i, p);
     }
   }
 
-  private create(i: number): Person {
-    const { crowd } = this;
-    const r = new Rng(i * 2654435 + 17);
-    // Of a few who might have come, the one least like anybody before with the same face.
-    let best: { seed: number; look: Look; colours: ReturnType<typeof coloursOf>; seen: Float32Array; gap: number } | null = null;
-    for (let k = 0; k < TRIES; k++) {
-      const seed = r.next();
-      const look = castFor(crowd.avatars, 'walker', r.next());
-      const avatar = crowd.avatars[look.avatar]!;
-      const colours = coloursOf(avatar, look, seed, null);
-      const seen = impression(avatar, look, colours);
-      const gap = (this.met[look.avatar] ?? []).reduce((d, m) => Math.min(d, apart(m, seen)), Infinity);
-      if (!best || gap > best.gap) best = { seed, look, colours, seen, gap };
-    }
-    const { seed, look, colours, seen } = best!;
-    (this.met[look.avatar] ??= []).push(seen);
-    dress(crowd, CAST + i, colours);
-    return { look, seed, flees: !look.rain.length && r.chance(0.65), reads: r.chance(0.07) && !look.wears.some((w) => w === 'bag' || w === 'box'), rainy: false, manner: plain, leans: false, stops: 0 };
+  private create(who: number): Person {
+    const { avatars } = this.crowd;
+    const r = new Rng(who * 2654435 + 17);
+    const [seed, look] = [r.next(), castFor(avatars, 'walker', r.next())];
+    const pushes = !look.wears.length && look.stoop < 0.5 && r.chance(CARTS * 3);
+    return { look, seed, colours: coloursOf(avatars[look.avatar]!, look, seed, null), flees: caught(look) && r.chance(0.65), stroll: pushes ? PUSHING : strolling(look, seed), rainy: raining(), pose: -1, turn: 0, takes: null };
+  }
+
+  private remember(i: number, { look, colours, rainy }: Person): void {
+    const { alike } = this.throng;
+    const { face, shape } = keysOf(this.crowd.avatars[look.avatar]!, look, colours, rainy);
+    alike.face[i] = face;
+    alike.shape[i] = shape;
+  }
+
+  /** What they are doing with themselves. */
+  private manner({ look, pose, turn, stroll, takes, rainy }: Person): Manner {
+    const going = takes ?? stroll;
+    // Those with their arms full stop as they are.
+    if (pose < 0 || going.right === Hold.load || going.right === Hold.bar || going.right === Hold.broom) return going;
+    const list = fitting(MANNERS[pose]!, look.burden, rainy && carriesBrolly(look));
+    return list[turn % list.length] ?? going;
   }
 
   private clip({ look, seed }: Person, act: Act, turn = 0): number {
@@ -122,30 +100,43 @@ export class Wardrobe implements Tailor {
 
   private clothe(i: number, p: Person): void {
     const { crowd, throng } = this;
-    const { look, seed, rainy, manner, leans } = p;
+    const { look, seed, rainy, pose, turn } = p;
     const { walkers: w, clips } = crowd;
     const body = crowd.avatars[look.avatar]!;
     const brolly = rainy && carriesBrolly(look);
-    const wearing: Piece[] = [...look.wears, ...(rainy ? look.rain : []), ...(manner.holds ? [manner.holds] : [])];
-    crowd.wear(CAST + i, look.avatar, wearing);
-    const walk = this.clip(p, rainy && p.flees ? 'jog' : 'walk');
-    const carries = look.wears.includes('bag') || look.wears.includes('box');
-    /** Hands in pockets, also beside an umbrella; crossing them takes both. */
-    const arms = (take: number): Arms => {
-      if (brolly) return { take: take === Take.pockets && !carries ? Take.leftPocket : Take.left, clip: this.clip(p, 'brolly') };
-      return { take: carries ? Take.none : take, clip: this.clip(p, 'text') };
+    const wet = rainy && caught(look);
+    const speech = this.clip(p, 'talk', turn);
+    const fits = (m: Manner): Manner => (fitting([m], look.burden, brolly).length ? m : fitting(MANNERS[Pose.queue]!, look.burden, brolly)[0]!);
+    const manner = fits(this.manner(p));
+    const covers = rainy && look.rain.includes('cover');
+    const arms = (m: Manner): Gait['moving'] => {
+      const a = hands(m, look.burden, brolly, speech);
+      // A newspaper overhead; otherwise the collar is held shut.
+      return covers ? { ...a, right: Hold.cover } : wet && m === going && !m.holds ? { ...a, right: Hold.collar, left: a.left || Hold.pocket } : a;
     };
+    const going = fits(p.takes ?? p.stroll);
+    const held = pose < 0 ? going : manner;
+    const holds = covers || hands(held, look.burden, brolly, 0).right !== held.right ? null : held.holds;
+    const wearing = [...outfit(look, rainy), ...(holds ? [holds] : [])];
+    crowd.wear(CAST + i, look.avatar, wearing);
+    const act = wet && p.flees ? (seed < 0.3 ? 'jog' : 'brisk') : look.stoop > 0.5 ? 'amble' : 'walk';
+    const walk = this.clip(p, act);
     w.gaits[i] = {
-      avatar: look.avatar, size: look.size, girth: look.girth, seed, walk,
-      stand: this.clip(p, manner.act, p.stops),
-      moving: arms(p.reads ? Take.arms : !p.flees && !manner.holds && (seed * 29) % 1 < 0.16 ? Take.pockets : Take.none),
-      resting: arms(manner.take),
-      carries, leans, coat: coatOf(wearing), screen: manner.holds === 'phone' ? 1 : 0,
+      avatar: look.avatar, size: look.size, girth: look.girth, breadth: look.breadth, stoop: look.stoop, seed, walk, speech,
+      stand: this.clip(p, pose < 0 ? 'idle' : manner.act, turn),
+      // What takes both hands is held on the way there too.
+      moving: arms(act === 'jog' ? { ...going, right: Hold.free, left: Hold.free } : holds ? held : going),
+      resting: arms(manner),
+      leans: pose === Pose.lean, coat: coatOf(wearing), hunch: wet || covers ? 1 : rainy && !brolly ? 0.4 : 0,
+      screen: holds === 'phone' ? (held.right === Hold.ear ? 0.1 : 1) : 0,
     };
     w.open[i] = brolly ? 1 : 0;
-    throng.pace[i] = paceOf(clips[walk]!, body, look.size) * (0.94 + ((seed * 13) % 1) * 0.18);
+    const slow = going.right === Hold.bar ? 0.8 : 1;
+    throng.pace[i] = paceOf(clips[walk]!, body, look.size) * (0.94 + ((seed * 13) % 1) * 0.18) * slow;
     throng.cadence[i] = cadenceOf(clips[walk]!, body, look.size);
   }
 }
+
+type Gait = Crowd['walkers']['gaits'][number];
 
 const raining = (): boolean => G.rain.value > 0.1;

@@ -1,33 +1,45 @@
 import { type Avatar, type Clip, legOf } from './assets';
-import { CARRY, CHANNELS, Take } from './poser';
+import { CHANNELS, Hold, holds } from './poser';
 
 /** Most people in the crowd at once. */
 export const WALKERS = 3600;
 
-/** What the arms do (see Take), and the clip they follow. */
+/** What each hand does (see Hold), and the clip for those that follow one. */
 export interface Arms {
-  take: number;
+  right: number;
+  left: number;
   clip: number;
 }
+
+/** Hands that have nothing better to do. */
+const idle = (h: number): boolean => h === Hold.free || h === Hold.pocket || h === Hold.crossed || h === Hold.hip || h === Hold.behind || h === Hold.strap;
+/** Goes on as before when they stop. */
+const same = (a: number, b: number): boolean => a === b && a !== Hold.clip;
 
 /** How a walker is built and moves; fixed until they change clothes. */
 export interface Gait {
   avatar: number;
   size: number;
   girth: number;
+  /** Of shoulders and hips, 1 as photographed. */
+  breadth: number;
+  /** Bent by age, 0 to 1. */
+  stoop: number;
   seed: number;
   /** Clip for walking and for standing, and what the arms do meanwhile. */
   walk: number;
   stand: number;
+  /** Clip that the hands follow while they speak. */
+  speech: number;
   moving: Arms;
   resting: Arms;
-  /** Something hangs from the right hand. */
-  carries: boolean;
   /** Has a wall behind while standing. */
   leans: boolean;
   coat: number;
   /** Light of a screen in the hand. */
   screen: number;
+  /** Shoulders up and head down, against the rain. */
+  hunch: number;
 }
 
 /** People who walk and stand: one row each, in flat arrays that the scene writes and the crowd reads. */
@@ -72,13 +84,20 @@ export class Walkers {
     m[k + 11] = frames(g.stand, 0.9 + g.seed * 0.2);
     m[k + 12] = still * still * (3 - 2 * still);
     // From one pair of arms to the other by way of none.
-    const { take, clip } = still > 0.5 ? g.resting : g.moving;
+    const pair = still > 0.5 ? g.resting : g.moving;
+    // Whoever speaks lets go of pockets and folded arms.
+    const says = still > 0.5 ? this.talk[i] : 0;
+    const clip = says > 0.5 ? g.speech : pair.clip;
+    const right = says > 0.5 && idle(pair.right) ? Hold.clip : pair.right;
+    const left = says > 0.5 && idle(pair.left) ? Hold.clip : pair.left;
+    const turn = Math.abs(1 - 2 * still);
+    const speech = Math.abs(1 - 2 * says);
     m[k + 13] = clip;
     m[k + 14] = frames(clip, 1);
-    m[k + 15] = take === Take.none ? 0 : g.moving.take === g.resting.take ? 1 : Math.abs(1 - 2 * still);
-    m[k + 16] = take + (g.carries ? CARRY : 0);
+    m[k + 15] = right ? (idle(pair.right) ? speech : 1) * (same(g.moving.right, g.resting.right) ? 1 : turn) : 0;
+    m[k + 16] = holds(right, left);
     m[k + 17] = this.glance[i];
-    m[k + 18] = g.screen > 0.5 ? -0.1 : 0;
+    m[k + 18] = 0;
     m[k + 19] = this.talk[i] * still;
     m[k + 20] = this.speed[i];
     m[k + 21] = 0;
@@ -88,6 +107,10 @@ export class Walkers {
     m[k + 25] = this.open[i] > 0.5 ? 0.35 : 1;
     m[k + 26] = g.screen;
     m[k + 27] = this.open[i];
+    m[k + 28] = g.stoop;
+    m[k + 29] = g.breadth;
+    m[k + 30] = g.hunch;
+    m[k + 31] = left ? (idle(pair.left) ? speech : 1) * (same(g.moving.left, g.resting.left) ? 1 : turn) : 0;
   }
 }
 

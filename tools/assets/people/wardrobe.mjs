@@ -854,16 +854,17 @@ function lattice(r, [cx, cy, cz], [w, h, d]) {
   }
   block(r, [cx, cy - h / 2 + 0.008, cz], [w, 0.012, d], 0.003, 1);
 }
-const bottles = (r, [cx, cy, cz], [w, , d]) => {
+const bottles = (r, [cx, cy, cz], [w, , d], sides = 8) => {
   for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
     const [x, z] = [cx + (i - 1.5) * (w / 4.4), cz + (j - 1) * (d / 3.4)];
-    tube(r, [[x, cy - 0.1, z], [x, cy + 0.06, z], [x, cy + 0.1, z], [x, cy + 0.16, z], [x, cy + 0.175, z]], [0.036, 0.036, 0.016, 0.013, 0.015], 8);
+    tube(r, [[x, cy - 0.1, z], [x, cy + 0.06, z], [x, cy + 0.1, z], [x, cy + 0.16, z], [x, cy + 0.175, z]], [0.036, 0.036, 0.016, 0.013, 0.015], sides);
   }
 };
 export const tray = () => made(
-  only('front', Region.gear, (r) => lattice(r, [0, 0.04, 0.02], [0.42, 0.24, 0.31]), 0, 1),
-  only('front', Region.steel, (r) => bottles(r, [0, 0.04, 0.02], [0.42, 0.24, 0.31]), 0, 1),
-  only('front', Region.gear, (r) => block(r, [0, 0.06, 0.02], [0.42, 0.28, 0.31], 0.006, 1), 2, 3),
+  only('front', Region.gear, (r) => lattice(r, [0, 0.04, 0.02], [0.42, 0.24, 0.31]), 0),
+  only('front', Region.steel, (r) => bottles(r, [0, 0.04, 0.02], [0.42, 0.24, 0.31]), 0),
+  only('front', Region.steel, (r) => bottles(r, [0, 0.04, 0.02], [0.42, 0.24, 0.31], 4), 1),
+  only('front', Region.gear, (r) => block(r, [0, 0.03, 0.02], [0.42, 0.24, 0.31], 0.006, 1), 1, 2, 3),
 );
 /** A flat trolley with goods on it, pushed by its bar. */
 export const cart = () => {
@@ -884,9 +885,10 @@ export const cart = () => {
     only('ground', Region.card, (r) => [0, 2].forEach((k) => carton(r, ...load[k], 3)), 0, 1),
     only('ground', Region.card, (r) => [0, 2].forEach((k) => carton(r, ...load[k], 1)), 2, 3),
     only('ground', Region.paper, (r) => [0, 2].forEach((k) => tape(r, ...load[k])), 0, 1),
-    only('ground', Region.gear, (r) => (lattice(r, ...load[3]), lattice(r, ...load[1])), 0, 1),
-    only('ground', Region.steel, (r) => bottles(r, ...load[3]), 0, 1),
-    only('ground', Region.gear, (r) => (block(r, ...load[3], 0.006, 1), block(r, ...load[1], 0.006, 1)), 2, 3),
+    only('ground', Region.gear, (r) => (lattice(r, ...load[3]), lattice(r, ...load[1])), 0),
+    only('ground', Region.steel, (r) => bottles(r, ...load[3]), 0),
+    only('ground', Region.steel, (r) => bottles(r, ...load[3], 4), 1),
+    only('ground', Region.gear, (r) => (block(r, ...load[3], 0.006, 1), block(r, ...load[1], 0.006, 1)), 1, 2, 3),
   );
 };
 /** A broom; its stick runs through both hands. */

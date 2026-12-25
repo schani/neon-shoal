@@ -13,7 +13,7 @@ export const PARTS = ['body', 'head', 'extra'];
 const LEVELS = [[1e9, 1e9], [3000, 260], [900, 90], [260, 0]];
 
 const files = (dir, tag) => {
-  const f = readdirSync(dir).find((n) => n.includes(tag) && n.endsWith('.png'));
+  const f = readdirSync(dir).find((n) => n.includes(tag) && !n.includes('glasses') && n.endsWith('.png'));
   return f ? join(dir, f) : null;
 };
 export function texturesOf(dir) {
@@ -47,7 +47,7 @@ export async function bakeBody(dir, name) {
     const groups = g.groups.length ? g.groups : [{ start: 0, count: position.count, materialIndex: 0 }];
     for (const { start, count, materialIndex } of groups) {
       const mat = mats[materialIndex].name;
-      if (/pistol|gun|holster/.test(mat)) continue;
+      if (/pistol|gun|holster|glass/.test(mat)) continue;
       const part = /head/.test(mat) ? 1 : /body/.test(mat) ? 0 : 2;
       const cut = part === 2 && !tex.hat;
       for (let i = start; i < start + count; i++) {

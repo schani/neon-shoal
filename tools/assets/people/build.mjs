@@ -15,9 +15,11 @@ import { bakeClip, CLIPS, REACH } from './clips.mjs';
 import { bundle, Indices, optimize, packBeast, pick, POSITION_SCALE, Vertices } from './pack.mjs';
 import { BONES, MOVED, PARENT } from './rig.mjs';
 import { bakeFabrics, bakeShared, bakeTextures, webp } from './textures.mjs';
-import { bag, box, canopy, coat, covered, crate, cup, mask, pack, phone, phones, smoke, straps, umbrella } from './wardrobe.mjs';
+import * as wardrobe from './wardrobe.mjs';
 
 const [raw, out, what, ...names] = process.argv.slice(2);
+/** Pieces that hang on anybody, by the name the game knows them by. */
+const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news'];
 mkdirSync(out, { recursive: true });
 /** Readers never see half a file. */
 const save = (name, data) => {
@@ -59,16 +61,17 @@ if (what === 'motion') {
   for (const [name, , sex, role] of AVATARS) {
     const b = await bakeBody(join(raw, 'av', name), name);
     const layer = avatars.length * 2;
-    const hidden = covered(b);
+    const hidden = wardrobe.covered(b);
     const flag = new Float32Array(b.count * 4);
     for (let i = 0; i < b.count; i++) flag.set([b.part[i] === 2 ? avatars.length : layer + b.part[i], b.region[i], Math.round(b.ao[i] * 255), hidden[i]], i * 4);
-    const { order, lists } = optimize(b.count, b.lods.flat());
+    const { order, lists } = optimize(b.count, [...b.lods.flat(), ...b.lods.map(([, hair]) => wardrobe.under(b, hair))]);
     const base = vertices.add(pick({ ...b, flag }, order, WIDTHS));
     const lods = b.lods.map((_, l) => ({ solid: indices.add(lists[l * 2], base), hair: indices.add(lists[l * 2 + 1], base) }));
-    avatars.push({ name, sex, role, hat: b.tex.hat, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, bind: b.bind, lods, wear: { hood: wear(coat(b, plain, true)), coat: wear(coat(b, plain, false)), mask: wear(mask(b, plain)), straps: wear(straps(b, plain)), phones: wear(phones(b, plain)) } });
+    const under = b.lods.map((_, l) => indices.add(lists[b.lods.length * 2 + l], base));
+    avatars.push({ name, sex, role, hat: b.tex.hat, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries({ hood: wardrobe.coat(b, plain, true), coat: wardrobe.coat(b, plain, false), mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) }).map(([k, p]) => [k, wear(p)])) });
     console.log(name, order.length, lods.map((l) => l.solid[1] / 3).join(' '));
   }
-  const gear = Object.fromEntries(Object.entries({ umbrella, canopy, phone, pack, crate, bag, box, cup, smoke }).map(([k, make]) => [k, wear({ ...make(), layer: plain })]));
+  const gear = Object.fromEntries(GEAR.map((k) => [k, wear({ ...wardrobe[k](), layer: plain })]));
   const { table, data } = bundle({ ...vertices.streams(), index: indices.stream() });
   save('bodies.bin', data);
   save('people.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, streams: table, avatars, gear }));

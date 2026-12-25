@@ -22,8 +22,8 @@ export interface Clip {
 /** Ranges per level of detail. */
 export type Levels = readonly Range[];
 /** Clothes fitted to a body, and things that hang on anybody. */
-export const FITTED = ['hood', 'coat', 'mask', 'straps', 'phones'] as const;
-export const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke'] as const;
+export const FITTED = ['hood', 'coat', 'mask', 'straps', 'phones', 'sling', 'cap', 'beanie', 'glasses'] as const;
+export const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news'] as const;
 
 export interface Avatar {
   name: string;
@@ -42,6 +42,8 @@ export interface Avatar {
   bind: readonly (readonly number[])[];
   lods: readonly { solid: Range; hair: Range }[];
   wear: Readonly<Record<(typeof FITTED)[number], Levels>>;
+  /** What shows of the cut-out hair below a hat. */
+  under: Levels;
 }
 
 /** Length of a leg at rest. */
@@ -125,4 +127,4 @@ export async function loadPeople(): Promise<PeopleAssets> {
 }
 
 /** `large` exists for colours of bodies and heads. */
-export const picture = (name: string): { small: string; full: string; large: string } => ({ small: `${ROOT}${name}.s.webp`, full: `${ROOT}${name}.webp`, large: `${ROOT}${name}.l.webp` });
+export const picture = (name: string): { small: string; full: string; large: string } => ({ small: `${ROOT}${name}.s.avif`, full: `${ROOT}${name}.avif`, large: `${ROOT}${name}.l.avif` });
