@@ -1,14 +1,15 @@
 import { cadenceOf, CAST, type Crowd, G, Hold, paceOf } from '../../engine';
 import { Rng } from '../../model';
 import { type Act, clipFor, strolling } from './acting';
-import { carriesBrolly, castFor, caught, coatOf, type Colours, coloursOf, dress, gearOf, keysOf, lightened, type Look, outfit } from './cast';
+import { carriesBrolly, castFor, caught, coatOf, type Colours, coloursOf, dress, exchanged, gearOf, keysOf, lightened, type Look, outfit } from './cast';
 import type { Keys } from './lookalikes';
 import { fitting, hands, type Manner, MANNERS, PUSHING } from './manners';
 import { Pose } from './pavement';
 import type { Tailor, Throng } from './throng';
 
-/** Clothes that change with the weather are looked at this many people a frame. */
+/** Clothes that change with the weather are looked at this many people a frame, for so many milliseconds at most. */
 const PER_FRAME = 90;
+const BRIEF = 0.3;
 /** Nobody changes clothes closer to the camera than this. */
 const PRIVACY = 22;
 /** Strangers there are: by whether they wear a hat or a coat (see castFor), and of each of these. */
@@ -18,8 +19,8 @@ const EACH = 96;
 const APART = 6;
 /** Share of people who push a cart. */
 const CARTS = 0.012;
-/** Colours tried for a bag before it is left at home. */
-const SHOPS = 6;
+/** Colours and kinds tried for a bag before it is left at home. */
+const SHOPS = 10;
 
 /** Somebody who may step out. */
 interface Stranger {
@@ -68,11 +69,20 @@ export class Wardrobe implements Tailor {
   enrol(i: number, x: number, z: number): void {
     const { keys: _, ...guest } = this.guest;
     const p = (this.people[i] = { ...guest, rainy: raining(), pose: -1, turn: 0, takes: null });
-    // The same bag is not seen twice: they have it in another colour, or none.
-    for (let k = 1; this.throng.alike.sameBag(i, x, z); k++) {
-      if (k > SHOPS) p.look = lightened(p.look);
-      else p.colours = { ...p.colours, gear: gearOf(p.look, new Rng(Math.floor(p.seed * 1e9) + k)) };
+    const { alike } = this.throng;
+    // The same bag is not seen twice: they have it in another colour, or another, or none, unless they would look like others without it.
+    for (let k = 0; k < SHOPS && alike.sameBags(i, x, z); k++) {
+      const r = new Rng(Math.floor(p.seed * 1e9) + k);
+      if (k > 1) p.look = exchanged(p.look, r);
+      p.colours = { ...p.colours, gear: gearOf(p.look, r) };
       this.remember(i, p);
+    }
+    if (alike.sameBags(i, x, z)) {
+      const clash = (): number => alike.clash(i, x, z, this.crowd.walkers.seen) + 4 * alike.sameBags(i, x, z);
+      const [ill, look] = [clash(), lightened(p.look)];
+      this.remember(i, { ...p, look });
+      if (clash() > ill) this.remember(i, p);
+      else p.look = look;
     }
     dress(this.crowd, CAST + i, p.colours);
     this.clothe(i, p);
@@ -102,7 +112,8 @@ export class Wardrobe implements Tailor {
   /** Umbrellas go up and hoods come off, a few at a time and out of sight. */
   update(eye: { x: number; z: number }): void {
     const { walkers: w } = this.crowd;
-    for (let k = 0; k < PER_FRAME && w.high; k++) {
+    const until = performance.now() + BRIEF;
+    for (let k = 0; k < PER_FRAME && w.high && performance.now() < until; k++) {
       const i = (this.turn = (this.turn + 1) % w.high);
       if (w.seen[i]! < 2 || Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) > PRIVACY) this.suit(i, w.seen[i]! < 2);
     }

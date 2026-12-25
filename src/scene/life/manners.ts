@@ -52,7 +52,7 @@ const M = {
 /** What people do at each kind of place; those named twice are more common. Neighbours take turns down the list. */
 export const MANNERS: Record<number, readonly Manner[]> = {
   [Pose.wait]: [M.pockets, M.smokes, M.texts, M.crossed, M.drinks, M.cocked, M.calls, M.reads, M.strap, M.behind, M.types, M.hips, M.smokes, M.squats, M.thinks, M.films],
-  [Pose.phone]: [M.texts, M.calls, M.types, M.rings, M.texts],
+  [Pose.phone]: [M.texts, M.calls, M.types, M.texts, M.rings, M.types, M.texts],
   [Pose.talk]: [M.listens, M.sips, M.nods, M.laughs, M.puffs, M.stands, M.shares, M.waits, M.listens, M.chuckles],
   [Pose.queue]: [M.texts, M.pockets, M.crossed, M.types, M.strap, M.cocked, M.behind, M.calls, M.pockets],
   [Pose.watch]: [M.leans, M.smokes, M.leans, M.films, M.pockets, M.leans, M.drinks, M.texts],
@@ -66,11 +66,11 @@ export const DINING: readonly Manner[] = [does('table', sticks, bowl, 'bowl'), d
 /** What keeps those who walk busy, by how common it is. */
 export const STROLLING: readonly (readonly [number, Manner])[] = [
   [0.4, does('walk', free, free)],
-  [0.12, does('walk', pocket, pocket)],
-  [0.1, does('walk', free, pocket)],
+  [0.15, does('walk', pocket, pocket)],
+  [0.13, does('walk', free, pocket)],
   [0.09, does('walk', phone, free, 'phone')],
-  [0.05, does('walk', ear, free, 'phone')],
-  [0.05, does('walk', ear, pocket, 'phone')],
+  [0.02, does('walk', ear, free, 'phone')],
+  [0.02, does('walk', ear, pocket, 'phone')],
   [0.05, does('walk', cup, free, 'cup')],
   [0.04, does('walk', smoke, free, 'smoke')],
   [0.03, does('walk', load, load, 'parcel')],

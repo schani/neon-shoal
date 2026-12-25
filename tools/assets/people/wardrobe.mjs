@@ -865,6 +865,8 @@ const made = (...parts) => {
   for (const f of parts) f(p);
   return p;
 };
+/** What is left of handles from afar. */
+const loop = (r, y, z) => tube(r, [[0, y, z], [0, 0, 0], [0, y, -z]], [0.008, 0.007, 0.008], 3, false);
 /** A canvas bag on two long handles. */
 export const tote = () => {
   const body = moved(pillow([0.09, 0.4, 0.37], { square: 0.6, ends: 14, sag: 0.5, folds: 0.05 }), [0, -0.47, 0]);
@@ -876,7 +878,7 @@ export const tote = () => {
         ribbon(r, line, line.map(() => [s, 0, 0]), 0.022, 0.003);
       }
     }, 0, 1),
-    only('bag', Region.gear, (r) => loft(r, body, 6, 3), 2, 3),
+    only('bag', Region.gear, (r) => (loft(r, body, 6, 3), loop(r, -0.29, 0.085)), 2, 3),
   );
 };
 /** A paper carrier from a shop: sharp edges, cord handles. */
@@ -885,7 +887,7 @@ export const sack = () => made(
     block(r, [0, -0.36, 0], [0.11, 0.34, 0.27], 0.002, 1);
     for (const s of [1, -1]) tube(r, [[s * 0.05, -0.19, 0.06], [s * 0.02, -0.07, 0.035], [0, 0, 0], [s * 0.02, -0.07, -0.035], [s * 0.05, -0.19, -0.06]], [0.0028, 0.0026, 0.0026, 0.0026, 0.0028], 4, false);
   }, 0, 1),
-  only('bag', Region.bag, (r) => block(r, [0, -0.36, 0], [0.11, 0.34, 0.27], 0.002, 1), 2, 3),
+  only('bag', Region.bag, (r) => (block(r, [0, -0.36, 0], [0.11, 0.34, 0.27], 0.002, 1), loop(r, -0.19, 0.06)), 2, 3),
 );
 /** A soft case for a guitar, worn on the back. */
 export const guitar = () => {
@@ -980,7 +982,7 @@ export const purse = () => {
   return made(
     only('bag', Region.gear, (r) => (loft(r, body, 20, 8), loft(r, flap, 20, 5), handles(r, { x: 0.03, y: -0.135, z: 0.07, w: 0.014 })), 0, 1),
     only('bag', Region.steel, (r) => [1, -1].forEach((s) => block(r, [s * 0.052, -0.225, 0], [0.008, 0.02, 0.03], 0.003, 1)), 0),
-    only('bag', Region.gear, (r) => loft(r, body, 7, 3), 2, 3),
+    only('bag', Region.gear, (r) => (loft(r, body, 7, 3), loop(r, -0.135, 0.07)), 2, 3),
   );
 };
 /** A sports bag, round and long, with a pocket at each end. */
@@ -990,13 +992,15 @@ export const holdall = () => {
     const sag = 1 + 0.04 * Math.sin(t * 11) * Math.cos(a) + 0.03 * Math.sin(a * 4 + t * 6);
     return [Math.sin(a) * 0.082 * shut * sag, -0.255 + Math.cos(a) * 0.12 * shut * sag - 0.012 * Math.sin(t * Math.PI), 0.24 - 0.48 * t];
   };
+  // Of three rings two are close to the ends.
+  const blunt = (t) => (t < 1 / 3 ? 0.12 * t : t < 2 / 3 ? 0.04 + 2.76 * (t - 1 / 3) : 0.96 + 0.12 * (t - 2 / 3));
   return made(
     only('bag', Region.gear, (r) => {
       loft(r, body, 18, 14);
       handles(r, { x: 0.045, y: -0.16, z: 0.1, w: 0.026 });
       for (const s of [1, -1]) for (const z of [0.1, -0.1]) ribbon(r, [[s * 0.045, -0.155, z], [s * 0.079, -0.215, z], [s * 0.086, -0.27, z], [s * 0.06, -0.345, z]], [[s, 1, 0], [s, 0.4, 0], [s, 0, 0], [s, -0.8, 0]].map(unit), 0.026, 0.004);
     }, 0, 1),
-    only('bag', Region.gear, (r) => loft(r, body, 7, 3), 2, 3),
+    only('bag', Region.gear, (r) => (loft(r, (a, t) => body(a, blunt(t)), 7, 3), loop(r, -0.16, 0.1)), 2, 3),
   );
 };
 /** Fruit in a net. */
@@ -1010,7 +1014,8 @@ export const net = () => {
   return made(
     only('bag', Region.gear, (r) => fruit.forEach((f) => loft(r, ball(f, 0.038), 8, 5)), 0, 1),
     only('bag', Region.gear, (r) => loft(r, ball([0, -0.31, 0], 0.095), 7, 4), 2, 3),
-    only('bag', Region.card, (r) => tube(r, [[0, 0.004, 0.012], [0, 0.006, -0.012], [0, -0.03, 0], [0, -0.15, 0], [0, -0.19, 0]], [0.004, 0.004, 0.006, 0.008, 0.024], 6), 0, 1, 2),
+    only('bag', Region.card, (r) => tube(r, [[0, 0.004, 0.012], [0, 0.006, -0.012], [0, -0.03, 0], [0, -0.15, 0], [0, -0.19, 0]], [0.004, 0.004, 0.006, 0.008, 0.024], 6), 0, 1),
+    only('bag', Region.card, (r) => tube(r, [[0, 0.004, 0], [0, -0.23, 0]], [0.007, 0.012], 3, false), 2, 3),
   );
 };
 const carton = (r, [x, y, z], [w, h, d], cells) => block(r, [x, y, z], [w, h, d], 0.006, cells);
