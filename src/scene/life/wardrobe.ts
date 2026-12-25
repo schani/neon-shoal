@@ -47,6 +47,18 @@ export class Wardrobe implements Tailor {
     this.clothe(i, p);
   }
 
+  couple(a: number, b: number, right: boolean): boolean {
+    const both = [a, b].map((i) => this.people[i]!);
+    const busy = ({ look, stroll, rainy }: Person, side: boolean): boolean => (rainy && caught(look)) || (look.burden.hanging && (!side || carriesBrolly(look))) || (!side && rainy && carriesBrolly(look)) || look.wears.includes('crate') || [Hold.load, Hold.bar, Hold.behind].some((h) => h === stroll.right);
+    if (both.some((p, k) => busy(p, right !== (k === 1)))) return false;
+    both.forEach((p, k) => {
+      const [hand, other] = [k ? Hold.led : Hold.lead, p.seed < 0.4 ? Hold.pocket : Hold.free];
+      p.stroll = right !== (k === 1) ? { act: 'walk', right: hand, left: other, holds: null } : { act: 'walk', right: other, left: hand, holds: null };
+      this.clothe([a, b][k]!, p);
+    });
+    return true;
+  }
+
   pose(i: number, pose: number, turn: number): void {
     const p = this.people[i]!;
     // Whoever has picked something up takes it along.
