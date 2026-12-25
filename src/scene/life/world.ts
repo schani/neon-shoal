@@ -114,8 +114,9 @@ export class World {
     this.spotsAt.clear();
     const add = (kind: SpotKind, id: string, x: number, y: number, z: number, yaw: number, seated: boolean, why: AnchorKind | null = null) => {
       let node = this.nodeAt(x, y, z);
-      // A jetty reaches out over the water: it belongs to the deck behind it.
-      for (let back = 1; node < 0 && kind === 'angler' && back < 12; back++) node = this.nodeAt(x - Math.sin(yaw) * back, y, z - Math.cos(yaw) * back);
+      // A jetty reaches out over the water: it belongs to the deck behind it. Whoever works indoors belongs to the street before them.
+      const [way, far] = kind === 'angler' ? [-1, 11] : kind === 'stall' || why === 'guard' ? [1, 6] : [0, 0];
+      for (let k = 1; node < 0 && k <= far; k++) node = this.nodeAt(x + Math.sin(yaw) * k * way, y, z + Math.cos(yaw) * k * way);
       if (node < 0) return;
       const ground = kind === 'angler' ? y : levelTop(nodeLevel(node));
       const s: Spot = { kind, id, node, x, y: ground, z, yaw, seat: seated ? y - ground : 0, why, taken: taken.has(id) };

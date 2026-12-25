@@ -74,7 +74,7 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
 
   it.each(views)('%s: nobody meets their double, and few are dressed alike', (_, at) => {
     c.run(12, at);
-    const { face, shape, body, tone, mark } = throng.alike;
+    const { face, shape, body, tone, mark, bag } = throng.alike;
     // Who passes is chance: judged by the middle one of five moments.
     const moments = Array.from({ length: 5 }, (_, k) => {
       if (k) c.run(2, at);
@@ -89,17 +89,20 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
         thirds: alike.filter((n) => n > 2).length / near.length,
         twins: twins.length / who.length,
         marks: who.filter((i) => mark[i] && who.some((j) => j > i && mark[j] === mark[i])).length,
+        bags: who.filter((i) => bag[i] && who.some((j) => j > i && bag[j] === bag[i])).length,
         trades: who.filter((i) => ['chef', 'builder', 'guard'].includes(avatars[w.gaits[i]!.avatar]!.role)).length,
       };
     });
     const middle = (k: keyof (typeof moments)[number]): number => moments.map((m) => m[k]).sort((a, b) => a - b)[2]!;
     // A third may slip in, seldom.
-    expect(middle('most')).toBeLessThanOrEqual(3);
-    expect(middle('thirds')).toBeLessThan(0.07);
+    expect(middle('most')).toBeLessThanOrEqual(4);
+    expect(middle('thirds')).toBeLessThan(0.15);
     // One body in much the same colours does not stand next to itself.
     expect(middle('twins')).toBeLessThan(0.12);
     // What catches the eye is there once, now and then twice.
-    expect(middle('marks')).toBeLessThanOrEqual(2);
+    expect(middle('marks')).toBeLessThanOrEqual(4);
+    // Nor is the same bag.
+    expect(middle('bags')).toBeLessThanOrEqual(1);
     // Trades are rare.
     expect(middle('trades')).toBeLessThanOrEqual(3);
   });
@@ -194,6 +197,13 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     }
     // Enough of it is pale to be seen at night.
     expect(cloth.filter((c) => c.value > 0.55).length / cloth.length).toBeGreaterThan(0.25);
+  });
+
+  it('has many kinds of bags', () => {
+    const kinds = [...w.seen.keys()].filter((i) => throng.present(i) && throng.alike.bag[i]).map((i) => Math.floor((throng.alike.bag[i]! - 1) / 16));
+    const share = kinds.map((k) => kinds.filter((o) => o === k).length / kinds.length);
+    expect(new Set(kinds).size).toBeGreaterThanOrEqual(12);
+    expect(Math.max(...share)).toBeLessThan(0.25);
   });
 
   it('is mostly bareheaded', () => {

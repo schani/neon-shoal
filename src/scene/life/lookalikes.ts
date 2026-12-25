@@ -1,11 +1,16 @@
+/** How ill a double fits in. */
+export const DOUBLED = 20;
 /** Metres within which nobody has a double, and within which only a pair is dressed alike. */
 const DOUBLE = 30;
 const ALIKE = 20;
 const PAIR = 2;
 /** Closer together than this not even a pair is. */
 const BESIDE = 12;
-/** Nor do two of one body stand together in view, whatever they wear. */
-const TOGETHER = 5;
+/** Nor do two of one body, whatever they wear, or in much the same colours. */
+const TOGETHER = 7;
+const SIBLINGS = 22;
+/** Nor is the same bag seen twice within this. */
+const BAGS = 40;
 /** The same for those in view together. */
 const VIEW = [56, 44] as const;
 const BUCKETS = 4096;
@@ -48,12 +53,16 @@ class Kin {
   }
 }
 
-/** Numbers for the face with its clothes, for the outline of the clothes, for what catches the eye, and for the body; 0 for none. Whoever shares one looks the same. */
+/** Numbers for the face with its clothes, for the outline of the clothes, for what catches the eye, for the body, the bag and the coat; 0 for none. Whoever shares one looks the same. */
 export interface Keys {
   face: number;
   shape: number;
   mark: number;
   body: number;
+  /** Kind and colour of their bag. */
+  bag: number;
+  /** Colour of their coat. */
+  coat: number;
   /** Of what they wear above: 0 dark to 3 light, and 4 for each hue. */
   tone: number;
 }
@@ -68,12 +77,14 @@ export class Lookalikes {
   private readonly shapes: Kin;
   private readonly marks: Kin;
   private readonly bodies: Kin;
+  private readonly bags: Kin;
+  private readonly coats: Kin;
   readonly tone: Uint8Array;
   private readonly x: Float32Array;
   private readonly z: Float32Array;
 
   constructor(people: number) {
-    [this.faces, this.shapes, this.marks, this.bodies] = [new Kin(people), new Kin(people), new Kin(people), new Kin(people)];
+    [this.faces, this.shapes, this.marks, this.bodies, this.bags, this.coats] = [new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people)];
     this.tone = new Uint8Array(people);
     [this.x, this.z] = [new Float32Array(people).fill(Infinity), new Float32Array(people)];
   }
@@ -94,6 +105,10 @@ export class Lookalikes {
     return this.bodies.of;
   }
 
+  get bag(): Int32Array {
+    return this.bags.of;
+  }
+
   /** Nobody is anywhere. */
   clear(): void {
     this.x.fill(Infinity);
@@ -105,34 +120,48 @@ export class Lookalikes {
   }
 
   /** Notes what somebody looks like. */
-  know(who: number, { face, shape, mark, body, tone }: Keys): void {
+  know(who: number, { face, shape, mark, body, bag, coat, tone }: Keys): void {
     this.faces.set(who, face);
     this.shapes.set(who, shape);
     this.marks.set(who, mark);
     this.bodies.set(who, body);
+    this.bags.set(who, bag);
+    this.coats.set(who, coat);
     this.tone[who] = tone;
   }
 
-  /** How ill `who` fits in at a place: doubles count most, then one body twice in a group, then what is seen once, then those dressed alike side by side or beyond a pair. `seen`: also among those in view, further away. */
-  clash(who: number, x: number, z: number, seen?: Uint8Array): number {
-    const { faces, shapes, marks, bodies, tone } = this;
+  /** Whether somebody near a place has the same bag. */
+  sameBag(who: number, x: number, z: number): boolean {
+    const { bags } = this;
+    const bag = bags.of[who]!;
+    for (let j = bag ? bags.after(bag) : -1; j >= 0; j = bags.after(bag, j)) if (j !== who && Math.hypot(this.x[j]! - x, this.z[j]! - z) < BAGS) return true;
+    return false;
+  }
+
+  /** How ill `who` fits in at a place, no further than to `most`: doubles count most, then one body twice in a group, then what is seen once, then coats of one colour, then those dressed alike side by side or beyond a pair. `seen`: also among those in view, further away. */
+  clash(who: number, x: number, z: number, seen?: Uint8Array, most = Infinity): number {
+    const { faces, shapes, marks, bodies, coats, tone, x: xs, z: zs } = this;
     // Whoever is not among the walkers counts as in view.
     const shown = (j: number): boolean => !!seen && !(seen[j]! < 2);
-    const far = (j: number): number => (j === who ? Infinity : Math.sqrt((this.x[j]! - x) ** 2 + (this.z[j]! - z) ** 2));
-    const [face, shape, mark] = [faces.of[who]!, shapes.of[who]!, marks.of[who]!];
+    const near = (j: number, far: number): boolean => {
+      const dx = xs[j]! - x;
+      if (dx > far || dx < -far || j === who) return false;
+      const dz = zs[j]! - z;
+      return dx * dx + dz * dz < far * far;
+    };
+    const [face, shape, mark, body, coat] = [faces.of[who]!, shapes.of[who]!, marks.of[who]!, bodies.of[who]!, coats.of[who]!];
     let ill = 0;
-    if (face) for (let j = faces.after(face); j >= 0; j = faces.after(face, j)) if (far(j) < (shown(j) ? VIEW[0] : DOUBLE)) ill += 20;
-    const body = bodies.of[who]!;
-    for (let j = body ? bodies.after(body) : -1; j >= 0; j = bodies.after(body, j)) {
-      if (far(j) < (akin(tone[who]!, tone[j]!) ? BESIDE : seen ? TOGETHER : 0)) ill += 6;
-    }
-    if (mark) for (let j = marks.after(mark); j >= 0; j = marks.after(mark, j)) if (far(j) < (shown(j) ? VIEW[1] : ALIKE)) ill += 3;
+    if (face) for (let j = faces.after(face); j >= 0 && ill < most; j = faces.after(face, j)) if (near(j, shown(j) ? VIEW[0] : DOUBLE)) ill += DOUBLED;
+    if (mark) for (let j = marks.after(mark); j >= 0 && ill < most; j = marks.after(mark, j)) if (near(j, shown(j) ? VIEW[1] : ALIKE)) ill += 4;
+    if (coat) for (let j = coats.after(coat); j >= 0 && ill < most; j = coats.after(coat, j)) if (near(j, TOGETHER)) ill += 2;
     let alike = 1 - PAIR;
     if (shape)
-      for (let j = shapes.after(shape); j >= 0; j = shapes.after(shape, j)) {
-        const d = far(j);
-        if (d < (shown(j) ? VIEW[1] : ALIKE)) alike += d < BESIDE ? PAIR : 1;
-      }
-    return ill + Math.max(0, alike);
+      for (let j = shapes.after(shape); j >= 0 && ill + 2 * alike < most; j = shapes.after(shape, j))
+        if (near(j, shown(j) ? VIEW[1] : ALIKE)) alike += near(j, BESIDE) ? PAIR : 1;
+    ill += 2 * Math.max(0, alike);
+    if (body)
+      for (let j = bodies.after(body); j >= 0 && ill < most; j = bodies.after(body, j))
+        if (near(j, SIBLINGS) && (akin(tone[who]!, tone[j]!) || (seen && near(j, TOGETHER)))) ill += near(j, TOGETHER) ? 6 : 1;
+    return ill;
   }
 }

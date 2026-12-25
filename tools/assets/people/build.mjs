@@ -19,7 +19,7 @@ import * as wardrobe from './wardrobe.mjs';
 
 const [raw, out, what, ...names] = process.argv.slice(2);
 /** Pieces that hang on anybody, by the name the game knows them by. */
-const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news'];
+const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'purse', 'holdall', 'net', 'buns'];
 mkdirSync(out, { recursive: true });
 /** Readers never see half a file. */
 const save = (name, data) => {
