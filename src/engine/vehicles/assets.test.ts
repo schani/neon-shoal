@@ -1,11 +1,20 @@
 import { readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MODELS, STRIDE, TIERS, unpack } from './assets';
+import { cellsOf, GRIMY, PAGE } from './grime';
 
 const DIR = 'public/assets/vehicles/';
 const FILES = MODELS.flatMap((name) => TIERS.map((tier) => [`${name}.${tier}.craft`, tier === 'far' ? 2 : 0] as const));
 
 describe('vehicle files', () => {
+  it('leave every flying model its place on the page of dirt', () => {
+    const cells = GRIMY.flatMap((name) => Object.values(cellsOf(name)));
+    cells.forEach(([x, y, w, h], i) => {
+      expect(x + w <= PAGE && y + h <= PAGE).toBe(true);
+      for (const [a, b, c, d] of cells.slice(i + 1)) expect(x + w <= a || a + c <= x || y + h <= b || b + d <= y).toBe(true);
+    });
+  });
+
   it.each(FILES)('%s can be read and is whole', async (name, first) => {
     const { info, vertices, index } = await unpack(new Blob([readFileSync(DIR + name)]));
     expect(vertices.byteLength).toBe(info.vertices * STRIDE);
@@ -19,8 +28,8 @@ describe('vehicle files', () => {
 
   it('stay small, the ones that come first above all', () => {
     const size = (names: readonly string[]) => names.reduce((s, n) => s + statSync(DIR + n).size, 0) / 1e6;
-    const soon = [...FILES.filter(([, first]) => first).map(([n]) => n), 'art.s.webp'];
+    const soon = [...FILES.filter(([, first]) => first).map(([n]) => n), 'art.s.webp', 'grime.s.webp'];
     expect(size(soon)).toBeLessThan(1.5);
-    expect(size([...FILES.map(([n]) => n), 'art.s.webp', 'art.webp'])).toBeLessThan(18);
+    expect(size([...FILES.map(([n]) => n), 'art.s.webp', 'art.webp', 'grime.s.webp', 'grime.webp'])).toBeLessThan(18);
   });
 });

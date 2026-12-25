@@ -45,13 +45,18 @@ export function car(name, spec, quick = 1) {
   const openings = join([...g.panes.map((_, k) => pane(k)), front, rear]);
 
   const arches = [s.axles[0], s.axles[1]];
-  const wells = join(arches.map((z) => rod('x', s.wheel + 0.045, 0.62, 0.02).at(0.82, s.wheel, z)));
-  const flares = join(arches.map((z) => ring('x', s.wheel + 0.06, 0.028).at(0, s.wheel, z).and(side.grow(0.026)).cut(side.grow(-0.05)).and(above(0.24))));
+  // Fairings closed over the wheels, which come out through a slot below; between them the lift jets, each in a notch of the sill.
+  const pods = join(arches.map((z) => prism('x', [[z - 0.56, 0.4], [z - 0.4, 0.15], [z + 0.36, 0.15], [z + 0.5, 0.24], [z + 0.56, 0.4]], 0.07).and(side.grow(0.024), 0.03).cut(within(0.5))));
+  const covers = join(arches.map((z) => prism('x', [[z - 0.36, 0.05], [z - 0.36, 0.42], [z - 0.22, 0.62], [z + 0.22, 0.62], [z + 0.36, 0.42], [z + 0.36, 0.05]], 0.1))).cut(within(0.5));
+  const slot = (z) => box(0.2, 0.56, 0.5, 0.03).at(plan(z) - 0.2, 0.37, z);
+  const wells = join(arches.map(slot)).mirror();
+  const lifts = [[0.7, 0.66], [0.7, -0.72]];
+  const nooks = join(lifts.map(([, z]) => prism('x', [[z - 0.23, 0.1], [z - 0.19, 0.375], [z + 0.3, 0.375], [z + 0.24, 0.1]], 0.04))).cut(within(0.48));
 
   const doors = s.doors.map((p) => prism('x', p, 0.05).cut(within(0.4)));
   const bonnet = prism('y', [[-0.72, s.hood[0]], [0.72, s.hood[0]], [0.62, s.hood[1]], [-0.62, s.hood[1]]], 0.05).and(above(0.55));
   const boot = prism('y', [[-0.74, s.boot[0]], [0.74, s.boot[0]], [0.72, s.boot[1]], [-0.72, s.boot[1]]], 0.05).and(above(0.62));
-  const seams = [...doors, bonnet, boot, plane(0, 0, 1, s.nose(0.5) - 0.17).and(below(0.62)).and(above(0)), plane(0, 0, -1, -s.tail(0.5) - 0.16).and(below(0.62)), ...s.seams];
+  const seams = [...doors, bonnet, boot, plane(0, 0, 1, s.nose(0.5) - 0.17).and(below(0.62)).and(above(0)), plane(0, 0, -1, -s.tail(0.5) - 0.16).and(below(0.62)), covers, ...s.seams];
 
   // Recesses front and rear for the lamps.
   const face = box(1.52, s.mask.h, 0.3, 0.025).at(0, s.mask.y, s.nose(s.mask.y) + 0.095);
@@ -60,12 +65,8 @@ export function car(name, spec, quick = 1) {
   const gills = slab('x', [[-1.03, 0.52], [-1.62, 0.6], [-1.58, 0.8], [-1.12, 0.78]], 0.14, 0.03).at(0.98, 0, 0).mirror();
   const slots = join([box(0.36, 0.05, 0.05, 0.015).turn('x', -6).at(0.42, 0.98, -2.02), box(0.36, 0.05, 0.05, 0.015).turn('x', -6).at(0.42, 0.98, -1.93), box(0.36, 0.05, 0.05, 0.015).turn('x', -6).at(0.42, 0.98, -1.84)]).mirror();
 
-  let body = shell.fuse(0.018, cabin).score(seams, 0.0045, 0.014, 0.0025).fuse(0.012, flares);
-  body = body.cut(hollow).cut(openings, 0.006).cut(wells, 0.008).cut(join([face, stern, intake, gills, slots]), 0.008);
-  // Ducts through the floor for the lift units.
-  const lifts = [[0.46, 0.5], [0.46, -0.5]];
-  const vents = join(lifts.map(([x, z]) => box(0.46, 0.24, 0.7, 0.06).at(x, 0.26, z))).mirror();
-  body = body.cut(vents, 0.008);
+  let body = shell.fuse(0.018, cabin).fuse(0.02, pods).score(seams, 0.0045, 0.014, 0.0025);
+  body = body.cut(hollow).cut(openings, 0.006).cut(join([wells, nooks]), 0.008).cut(join([face, stern, intake, gills, slots]), 0.008);
   const panel = (x, y, z) => {
     if (y > 0.86 && z < s.hood[1] && z > s.boot[0] && abs(x) < 0.8) return 0.5;
     const k = doors.findIndex((d) => d.f(x, y, z) < 0);
@@ -82,7 +83,7 @@ export function car(name, spec, quick = 1) {
   c.solid('trim', gasket, { h: 0.8, last: 1 });
 
   // Lower cladding, bumpers, lips.
-  const sill = side.grow(0.012).shell(0.03).and(prism('x', [[s.axles[0] - s.wheel - 0.1, 0.25], [s.axles[1] + s.wheel + 0.1, 0.25], [s.axles[1] + s.wheel + 0.06, 0.37], [s.axles[0] - s.wheel - 0.06, 0.37]], 0.02), 0.006).cut(within(0.6));
+  const sill = side.grow(0.012).shell(0.03).and(prism('x', [[-0.5, 0.17], [0.4, 0.17], [0.38, 0.37], [-0.45, 0.37]], 0.03), 0.006).cut(within(0.6));
   const bumper = nose.grow(0.055).shell(0.07).and(box(1.72, 0.12, 1, 0.03).at(0, 0.455, 2.2), 0.012).and(side.grow(0.02), 0.03);
   const rump = tail.grow(0.05).shell(0.07).and(box(1.8, 0.12, 1, 0.03).at(0, 0.47, -2.2), 0.012).and(side.grow(0.02), 0.03);
   const rubs = side.grow(0.011).shell(0.02).and(box(3, 0.045, 2.35, 0.018).at(0, 0.6, -0.14), 0.004).cut(within(0.6));
@@ -112,18 +113,20 @@ export function car(name, spec, quick = 1) {
   c.solid('iron', slats, { h: 0.7, last: 1 });
   c.solid('void', gills.grow(0.006).and(within(0.93)).cut(within(0.88)), { last: 1 });
 
-  // Lift units: a dark box, a row of vanes, light from deep inside.
-  c.solid('iron', join(lifts.map(([x, z]) => sheet(box(0.44, 0.3, 0.68, 0.05), 0.012).and(below(0.1)).at(x, 0.27, z))).mirror(), { last: 1 });
-  c.solid('steel', join(lifts.map(([x, z]) => box(0.42, 0.075, 0.008, 0.002).turn('x', 24).repeat('z', 0.062, 10).at(x, 0.28, z))).mirror(), { h: 0.7, last: 1 });
-  c.solid('glow', join(lifts.map(([x, z]) => box(0.4, 0.03, 0.62).at(x, 0.36, z))).mirror(), { last: 3 });
+  // Lift jets, turned a little aft, each on a trunnion between two arms.
+  for (const [x, z] of lifts) {
+    jet(c, x, 0.075, z - 0.05, 0.165, 0.36, { down: 20 });
+    c.solid('steel', join([rod('x', 0.05, 0.42, 0.01).at(x, 0.24, z + 0.02), ...[-0.19, 0.19].map((d) => limb([x + d, 0.24, z + 0.02], [x + d, 0.4, z + 0.12], 0.026, 0.034)), limb([x + 0.12, 0.2, z - 0.15], [x + 0.08, 0.4, z - 0.17], 0.013)]).mirror(), { h: 0.7, last: 2 });
+  }
+  c.solid('void', sheet(nooks, 0.012).and(side.grow(-0.02)).and(above(0.25)).cut(within(0.46)), { last: 2 });
   // Main thrusters under the tail.
   const [tx, ty] = s.jets;
   const jz = s.tail(ty) - 0.02;
-  jet(c, tx, ty, jz, 0.13, 0.34);
+  jet(c, tx, ty, jz, 0.15, 0.36);
 
   // Running gear.
-  for (const z of arches) wheel(c, plan(z) - 0.125, s.wheel, z, s.wheel, 0.215);
-  c.solid('void', sheet(wells, 0.02).and(side.grow(-0.02)).cut(within(0.5)).add(box(1.1, 0.2, 0.08, 0.03).at(0, s.wheel, arches[0]), box(1.1, 0.2, 0.08, 0.03).at(0, s.wheel, arches[1])), { h: 1.5, last: 2 });
+  for (const z of arches) wheel(c, plan(z) - 0.2, 0.2, z, 0.2, 0.13);
+  c.solid('void', sheet(wells, 0.012).and(above(0.17)), { h: 1.5, last: 2 });
   // Belly: pan, frame rails, pipes.
   c.solid('iron', join([box(0.09, 0.06, 3.4, 0.012).at(0.76, 0.245, 0).mirror(), box(1.5, 0.05, 0.1, 0.012).at(0, 0.24, 0), box(0.34, 0.09, 1.2, 0.02).at(0, 0.24, -1.45), rod('z', 0.05, 1.5, 0.01).at(0.16, 0.225, 0.95), rod('z', 0.035, 2.4, 0.01).at(-0.1, 0.23, 0.3)]), { last: 1 });
 
@@ -133,6 +136,16 @@ export function car(name, spec, quick = 1) {
   c.solid('dash', join([box(0.46, 0.07, 0.01).turn('x', 20).at(-0.36, 0.86, g.front[0] - 0.48), box(0.3, 0.13, 0.01).turn('x', 16).at(0.06, 0.84, g.front[0] - 0.48)]), { h: 1, last: 1 });
   c.solid('trim', ring('z', 0.17, 0.014).turn('x', 24).at(-0.36, 0.79, g.front[0] - 0.62), { h: 1, last: 1 });
   people(c, [[-0.36, y0 + 0.08, g.mid + 0.14]], { capped: s.capped, hand: [0.14, 0.2, 0.27] });
+
+  // Navigation lights on the front fairings.
+  const nz = arches[0] + 0.44;
+  c.solid('strobe', box(0.03, 0.028, 0.1, 0.01).at(plan(nz) + lean(0.33) + 0.022, 0.33, nz).mirror(), { h: 0.7, tone: () => 1 });
+  c.lamp('marker', [plan(nz) + 0.03, 0.33, nz], [1, 0, 0.3], { r: 0.02, colour: [1, 0.02, 0.01] }).lamp('marker', [-plan(nz) - 0.03, 0.33, nz], [-1, 0, 0.3], { r: 0.02, colour: [0.02, 1, 0.3] });
+  if (s.fins) {
+    const fin = slab('x', [[-1.5, 0.9], [-2.24, 1.13], [-2.42, 1.13], [-2.37, 0.9]], 0.034, 0.03, 0.012).turn('z', -10).at(0.6, 0, 0);
+    c.solid('paint', fin.score([plane(0, 0, -1, 2.2)], 0.003, 0.01).mirror(), { h: 0.8 });
+    c.solid('tail', box(0.022, 0.14, 0.02, 0.006).at(0, 1.04, -2.405).turn('z', -10).at(0.6, 0, 0).mirror(), { h: 0.7, last: 2 });
+  }
 
   // Small things.
   const mirror = join([limb([0.86, 0.93, g.front[0] - 0.42], [0.99, 0.965, g.front[0] - 0.4], 0.016), box(0.2, 0.1, 0.09, 0.025).at(1.03, 1.0, g.front[0] - 0.4)], 0.02).mirror();
@@ -153,7 +166,6 @@ export function car(name, spec, quick = 1) {
 
   for (const [x, w, h, coat = 'head'] of s.heads) if (coat === 'head') c.lamp('head', [x, s.mask.y, zf + 0.05], [0.02, -0.09, 1], { both: true, r: Math.min(w, h) / 2 });
   for (const [x, , , coat = 'tail'] of s.tails.slice(0, 1)) if (coat === 'tail') c.lamp('tail', [x, s.stern.y, zr - 0.05], [0, 0, -1], { both: true, r: 0.06 });
-  c.lamp('lift', [0, 0.2, 0], [0, -1, 0], { r: 0.4 });
   for (const [x, , , coat] of s.heads) if (coat === 'amber') c.lamp('marker', [x + 0.03, s.mask.y, zf + 0.04], [0, 0, 1], { both: true, r: 0.04 });
   c.room([-0.72, 0.3, g.mid - 1.2], [0.72, s.roof - 0.1, g.mid + 0.95]);
   return c;
@@ -175,7 +187,7 @@ export const sedan = (quick) =>
       shield: [[-0.74, 0.9], [0.74, 0.9], [0.56, 1.255], [-0.56, 1.255]],
       light: [[-0.7, 0.99], [0.7, 0.99], [0.54, 1.26], [-0.54, 1.26]],
     },
-    axles: [1.45, -1.42], wheel: 0.335,
+    axles: [1.45, -1.42], fins: true,
     doors: [[[0.86, 0.38], [0.86, 0.86], [0.2, 1.27], [-0.315, 1.275], [-0.315, 0.38]], [[-0.315, 0.38], [-0.315, 1.275], [-0.82, 1.265], [-1.34, 0.93], [-1.02, 0.72], [-0.98, 0.38]]],
     hood: [1.04, 2.2], boot: [-1.86, -2.3],
     mask: { y: 0.6, h: 0.135 }, stern: { y: 0.72, h: 0.17 },
@@ -208,7 +220,7 @@ export const taxi = (quick) =>
       shield: [[-0.75, 1.02], [0.75, 1.02], [0.64, 1.39], [-0.64, 1.39]],
       light: [[-0.72, 1.06], [0.72, 1.06], [0.63, 1.38], [-0.63, 1.38]],
     },
-    axles: [1.4, -1.38], wheel: 0.325,
+    axles: [1.45, -1.42],
     doors: [[[0.86, 0.38], [0.86, 0.96], [0.36, 1.42], [-0.315, 1.43], [-0.315, 0.38]], [[-0.315, 0.38], [-0.315, 1.43], [-1.0, 1.42], [-1.26, 1.0], [-0.98, 0.72], [-0.95, 0.38]]],
     hood: [1.0, 2.24], boot: [-1.7, -2.3],
     mask: { y: 0.68, h: 0.16 }, stern: { y: 0.76, h: 0.2 },
@@ -252,7 +264,7 @@ export const police = (quick) =>
       shield: [[-0.75, 0.92], [0.75, 0.92], [0.57, 1.275], [-0.57, 1.275]],
       light: [[-0.68, 1.05], [0.68, 1.05], [0.55, 1.28], [-0.55, 1.28]],
     },
-    axles: [1.45, -1.42], wheel: 0.345,
+    axles: [1.45, -1.42], fins: true,
     doors: [[[0.95, 0.38], [0.95, 0.86], [0.26, 1.29], [-0.315, 1.3], [-0.315, 0.38]], [[-0.315, 0.38], [-0.315, 1.3], [-0.86, 1.285], [-1.34, 0.96], [-1.02, 0.74], [-0.98, 0.38]]],
     hood: [1.16, 2.18], boot: [-1.78, -2.3],
     mask: { y: 0.61, h: 0.12 }, stern: { y: 0.76, h: 0.14 },

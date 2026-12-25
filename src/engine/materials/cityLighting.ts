@@ -2,6 +2,7 @@ import { LightingModel } from 'three/webgpu';
 import { cameraPosition, float, mix, normalView, positionViewDirection, positionWorld } from 'three/tsl';
 import { ambient } from '../gi/ambient';
 import type { RadianceVolume } from '../gi/radianceVolume';
+import { FLAKE_ROUGH, FLAKES } from '../lights/light';
 import type { Body } from '../lights/lights';
 import type { N } from '../nodes';
 import { defer, ambientOcclusion as screenOcclusion } from '../pipeline/screenLight';
@@ -16,6 +17,8 @@ export interface SurfaceVars {
   f0: N;
   /** Light wrapped around and let through: cloth, paper, leaves. */
   soft: N;
+  /** Clear coat, 0..1: `rough` and `f0` are the lacquer's, and pigment and flakes below it shine broadly in their own colour. */
+  coat?: N;
 }
 
 /** Sun, lamps and voxel GI: GGX highlights, diffuse bounce, glossy reflections, occlusion that knows about small crevices. */
@@ -48,9 +51,15 @@ export class CityLighting extends LightingModel {
     const micro: N = nl.add(s.ao.mul(s.ao).mul(2)).sub(1).clamp();
     const wrapped: N = nl.add(s.soft.mul(0.6)).div(s.soft.mul(0.6).add(1)).clamp();
     const through: N = nl.negate().clamp().mul(s.soft).mul(v.dot(l).negate().clamp().pow(3).mul(1.5).add(0.5));
-    const diffuse: N = s.albedo.mul(s.metal.oneMinus()).div(Math.PI);
+    const under: N | undefined = s.coat && s.albedo.mul(s.coat).mul(s.metal.oneMinus()).mul(FLAKES);
+    const diffuse: N = s.albedo.mul(s.metal.oneMinus()).sub(under ?? 0).div(Math.PI);
     reflectedLight.directDiffuse!.addAssign(lightColor.mul(diffuse).mul(wrapped.mul(micro.max(s.soft)).mul(f.oneMinus()).add(s.albedo.sqrt().mul(through))));
     reflectedLight.directSpecular!.addAssign(lightColor.mul(lit).mul(micro).mul(f).mul(ggx.mul(vis)));
+    if (!under) return;
+    const [b, b2] = [FLAKE_ROUGH ** 2, FLAKE_ROUGH ** 4];
+    const e: N = nh.mul(nh).mul(b2 - 1).add(1);
+    const broad: N = float(b2 / Math.PI).div(e.mul(e)).mul(float(0.5).div(mix(lit.mul(nv).mul(2), lit.add(nv), b).max(1e-3)));
+    reflectedLight.directSpecular!.addAssign(lightColor.mul(lit).mul(micro).mul(under).mul(f.oneMinus()).mul(broad));
   }
 
   override indirect(builder: unknown): void {
