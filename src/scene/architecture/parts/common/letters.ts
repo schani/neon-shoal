@@ -8,8 +8,6 @@ type P2 = readonly [number, number];
 const cutOf = (face: Typeface, ch: string): Cut | undefined => (TYPEFACES[face] as Record<string, Cut>)[ch];
 const SPACE = 0.26;
 
-/** Whether there is such a letter. */
-export const hasLetter = (ch: string): boolean => cutOf('poster', ch) !== undefined;
 /** Width of a line with capitals `tall` metres high; `air` is added between letters, as a share of that. */
 export const lineWidth = (text: string, tall: number, face: Typeface, air = 0): number =>
   [...text].reduce((sum, ch) => sum + ((cutOf(face, ch)?.[0] ?? SPACE * 1000) / 1000 + air) * tall, -air * tall);
