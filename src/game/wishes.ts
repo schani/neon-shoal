@@ -8,6 +8,12 @@ export type WishEvent =
   | { type: 'settled'; id: string }
   | { type: 'tier'; tier: Tier };
 
+/** How someone would take a change to the city. */
+export interface Reaction {
+  id: string;
+  happy: boolean;
+}
+
 /** What a save keeps about the people. */
 export interface WishState {
   tier: number;
@@ -29,6 +35,8 @@ interface Member {
   fits: boolean;
   /** Seconds the current verdict has held. */
   held: number;
+  /** Seconds since the card was dealt. */
+  asked: number;
   /** Town revision this member was last matched against. */
   seen: number;
   view: Resident;
@@ -37,6 +45,12 @@ interface Member {
 const CARDS = 3;
 /** Settled people forgive this much before they complain. */
 const PATIENCE = 0.12;
+/** Seconds a card stays on the table at least, so that nobody moves in unread. */
+const READING = 3.5;
+/** Where nobody lives and nothing stands. */
+const NOWHERE = -1;
+
+const social = (n: Need): boolean => n.kind === 'folk' || n.kind === 'person';
 
 /** Finds homes for people and keeps them content. Pure logic, no rendering. */
 export class WishBook {
@@ -47,9 +61,13 @@ export class WishBook {
   private fields: Fields | null = null;
   private revision = 0;
   private readonly distances = new Map<FormationKind, Float32Array>();
+  /** Company around every cell, for one need of one person. */
+  private readonly company = new Map<Need, Float32Array>();
   /** Rooms people could live in, refreshed with the town. */
   private rooms: number[] = [];
   private readonly recent = new Set<number>();
+  /** Rooms in the whole city, platforms included. */
+  private size = 0;
   private tierIndex = 0;
   private nextCard = 0;
   private nextMove = 0;
@@ -62,7 +80,7 @@ export class WishBook {
     private readonly town: Town,
     cast: readonly Character[] = CAST,
   ) {
-    this.members = cast.map((who) => ({ who, state: 'waiting', home: -1, best: -1, fits: false, held: 0, seen: -1, view: this.present(who, 'waiting', null) }));
+    this.members = cast.map((who) => ({ who, state: 'waiting', home: -1, best: -1, fits: false, held: 0, asked: 0, seen: -1, view: this.present(who, 'waiting', null) }));
     this.byId = new Map(this.members.map((m) => [m.who.id, m]));
     this.queue = [...this.members];
     this.tierView = this.describeTier();
@@ -74,9 +92,11 @@ export class WishBook {
     this.fields = fields;
     this.revision++;
     this.distances.clear();
+    this.company.clear();
     this.rooms = [];
     const { rooms } = this.town;
     for (let i = 0; i < rooms.length; i++) if (rooms[i] && i % LEVELS) this.rooms.push(i);
+    this.size = this.town.roomCount();
     this.recent.clear();
     if (edits.length < 200) for (const e of edits) if (e.to) this.recent.add(e.cell * LEVELS + e.level);
   }
@@ -95,6 +115,7 @@ export class WishBook {
         this.assess(m);
       }
       m.held += dt;
+      m.asked += dt;
       this.advance(m, events);
     }
     this.deal();
@@ -156,6 +177,7 @@ export class WishBook {
       this.enter(m, 'waiting');
       m.home = -1;
     }
+    this.company.clear();
     this.tierIndex = Math.max(0, Math.min(TIERS.length - 1, Math.floor(Number(state?.tier) || 0)));
     const left = new Set(this.members);
     const take = (id: unknown): Member | undefined => {
@@ -182,8 +204,44 @@ export class WishBook {
     this.publish();
   }
 
-  /** Rate one need for a room: 1 is met, anything less is how close it comes. */
-  rate(need: Need, part: number, slack = 0): number {
+  /** One condition rated for every room, 0 where nobody could live, and the free room that does best at it. */
+  survey(id: string, index: number): { values: Float32Array; best: number } | null {
+    const m = this.byId.get(id);
+    const need = m?.who.needs[index];
+    if (!m || !need || !this.fields) return null;
+    const values = new Float32Array(this.town.rooms.length);
+    const taken = this.taken(m);
+    let best = NOWHERE;
+    let top = 0;
+    for (const part of this.rooms) {
+      const v = (values[part] = this.rate(need, part, 0, m));
+      const score = v + (part === m.best ? 0.01 : 0);
+      if (score <= top || taken.has(part)) continue;
+      top = score;
+      best = part;
+    }
+    return { values, best };
+  }
+
+  /** Who a different city would please or upset, compared with now. */
+  foresee(town: Town, formations: readonly Formation[], fields: Fields): Reaction[] {
+    const out: Reaction[] = [];
+    const other = new WishBook(town, []);
+    other.observe(formations, fields, []);
+    const all = (m: Member, part: number, slack: number) => m.who.needs.every((n) => (social(n) ? this : other).rate(n, part, slack, m) >= 1);
+    for (const m of this.members) {
+      if (m.state === 'home' && m.fits && (!town.rooms[m.home] || !all(m, m.home, PATIENCE))) out.push({ id: m.who.id, happy: false });
+      else if (m.state === 'restless' && m.home >= 0 && town.rooms[m.home] && all(m, m.home, 0)) out.push({ id: m.who.id, happy: true });
+      else if (m.state === 'wishing' && !m.fits) {
+        const taken = this.taken(m);
+        if (other.rooms.some((part) => !taken.has(part) && all(m, part, 0))) out.push({ id: m.who.id, happy: true });
+      }
+    }
+    return out;
+  }
+
+  /** Rate one need of someone for a room: 1 is met, anything less is how close it comes. */
+  rate(need: Need, part: number, slack = 0, asking: Member | null = null): number {
     const cell = Math.floor(part / LEVELS);
     const level = part % LEVELS;
     switch (need.kind) {
@@ -208,7 +266,49 @@ export class WishBook {
         if (!room || !need.styles.includes(roomStyle(room))) return 0;
         return !need.hues || need.hues.includes(roomHue(room)) ? 1 : 0.6;
       }
+      case 'roof':
+        return level === LEVELS - 1 || !this.town.rooms[part + 1] ? 1 : 0.5;
+      case 'folk': {
+        const n = this.around(need, asking)[cell]!;
+        if (need.min !== undefined && n < need.min) return (n / need.min) * 0.97;
+        if (need.max !== undefined && n > need.max) return ((need.max + 1) / (n + 1)) * 0.97;
+        return 1;
+      }
+      case 'person': {
+        const d = this.around(need, asking)[cell]!;
+        return d >= need.beyond * (1 - slack) ? 1 : (d / need.beyond) * 0.97;
+      }
     }
+  }
+
+  /** folk: homes of others within reach of every cell. person: metres to that person's home, Infinity without one. */
+  private around(need: Need & { kind: 'folk' | 'person' }, asking: Member | null): Float32Array {
+    let out = this.company.get(need);
+    if (out) return out;
+    const { centers, cellCount } = this.town.grid;
+    out = new Float32Array(cellCount).fill(need.kind === 'folk' ? 0 : Infinity);
+    for (const o of this.members) {
+      if (o === asking || o.home < 0 || (need.kind === 'person' && o.who.id !== need.who)) continue;
+      const h = Math.floor(o.home / LEVELS) * 2;
+      for (let c = 0; c < cellCount; c++) {
+        const d = Math.hypot(centers[c * 2]! - centers[h]!, centers[c * 2 + 1]! - centers[h + 1]!);
+        if (need.kind === 'person') out[c] = d;
+        else if (d <= need.within) out[c]!++;
+      }
+    }
+    this.company.set(need, out);
+    return out;
+  }
+
+  /** Rooms that belong to somebody else. */
+  private taken(m: Member): Set<number> {
+    return new Set(this.members.filter((o) => o !== m && o.home >= 0).map((o) => o.home));
+  }
+
+  /** Somebody moved: rooms are taken or free again, and neighbourhoods differ. */
+  private stir(): void {
+    this.company.clear();
+    for (const m of this.members) if (m.state !== 'home' || m.who.needs.some(social)) m.seen = -1;
   }
 
   /** Metres from every cell to the edge of the nearest formation of a kind. */
@@ -229,10 +329,10 @@ export class WishBook {
   private assess(m: Member): void {
     m.seen = this.revision;
     const { needs } = m.who;
-    if (m.state !== 'wishing' && m.home >= 0) {
+    if (m.state === 'home' || m.home >= 0) {
       const lost = !this.town.rooms[m.home];
       const slack = m.state === 'home' ? PATIENCE : 0;
-      const fits = !lost && needs.every((n) => this.rate(n, m.home, slack) >= 1);
+      const fits = !lost && needs.every((n) => this.rate(n, m.home, slack, m) >= 1);
       if (fits || !lost) this.show(m, m.home, slack);
       if (fits) {
         if (!m.fits) m.held = 0;
@@ -240,7 +340,10 @@ export class WishBook {
         m.best = m.home;
         return;
       }
-      if (lost) m.home = -1;
+      if (lost && m.home !== NOWHERE) {
+        m.home = NOWHERE;
+        this.stir();
+      }
       if (m.state === 'home') {
         if (m.fits) m.held = 0;
         m.fits = false;
@@ -249,8 +352,7 @@ export class WishBook {
       }
     }
     // Looking for a home: rate every free room.
-    const taken = new Set<number>();
-    for (const o of this.members) if (o !== m && o.home >= 0) taken.add(o.home);
+    const taken = this.taken(m);
     let best = -1;
     let top = 0;
     let found = false;
@@ -259,7 +361,7 @@ export class WishBook {
       let sum = 0;
       let all = true;
       for (const n of needs) {
-        const r = this.rate(n, part);
+        const r = this.rate(n, part, 0, m);
         sum += r;
         all &&= r >= 1;
       }
@@ -286,12 +388,14 @@ export class WishBook {
       return;
     }
     // A moment's pause, so a stroke or an undo passing through does not count. Restless people try to stay first.
-    if (!m.fits || m.best < 0 || this.nextMove > 0 || m.held < (m.state === 'restless' ? 4 : 0.45)) return;
+    if (!m.fits || m.best < 0 || m.seen !== this.revision || this.nextMove > 0) return;
+    if (m.state === 'restless' ? m.held < 4 : m.held < 0.45 || m.asked < READING) return;
     const again = m.state === 'restless';
     m.home = m.best;
     this.enter(m, 'home');
     m.fits = true;
-    this.nextMove = 1.1;
+    this.stir();
+    this.nextMove = 1.4;
     this.nextCard = Math.max(this.nextCard, 1.6);
     events.push({ type: 'moveIn', id: m.who.id, again });
   }
@@ -312,7 +416,7 @@ export class WishBook {
   private climb(events: WishEvent[]): void {
     const { content } = this.describeTier();
     if (content !== this.tierView.content) this.stale = true;
-    while (this.tierIndex + 1 < TIERS.length && content >= TIERS[this.tierIndex + 1]!.at) {
+    for (let next = TIERS[this.tierIndex + 1]; next && content >= next.at && this.size >= next.rooms; next = TIERS[this.tierIndex + 1]) {
       this.tierIndex++;
       this.nextCard = 6;
       this.publish();
@@ -322,12 +426,12 @@ export class WishBook {
 
   private describeTier(): Tier {
     const content = this.members.filter((m) => m.state === 'home').length;
-    return { index: this.tierIndex, name: TIERS[this.tierIndex]!.name, next: TIERS[this.tierIndex + 1]?.at ?? null, content };
+    return { index: this.tierIndex, name: TIERS[this.tierIndex]!.name, next: TIERS[this.tierIndex + 1]?.at ?? null, nextRooms: TIERS[this.tierIndex + 1]?.rooms ?? null, content };
   }
 
   private enter(m: Member, state: Member['state']): void {
     m.state = state;
-    m.held = 0;
+    m.held = m.asked = 0;
     m.fits = state === 'home';
     m.best = state === 'home' ? m.home : -1;
     m.seen = -1;
@@ -338,7 +442,7 @@ export class WishBook {
   /** Refresh the bars from one room's ratings; -1 when there is no room at all. */
   private show(m: Member, part: number, slack = 0): void {
     const decks = part < 0 && this.town.rooms.some(Boolean) ? 0.5 : 0;
-    const progress = m.who.needs.map((n) => (part < 0 ? (n.kind === 'home' ? decks : 0) : Math.round(this.rate(n, part, slack) * 100) / 100));
+    const progress = m.who.needs.map((n) => (part < 0 ? (n.kind === 'home' ? decks : 0) : Math.round(this.rate(n, part, slack, m) * 100) / 100));
     if (progress.every((p, i) => p === m.view.conditions[i]!.progress)) return;
     m.view = { ...m.view, conditions: m.view.conditions.map((c, i) => ({ ...c, progress: progress[i]!, met: progress[i]! >= 1 })) };
     this.stale = true;

@@ -19,15 +19,17 @@ import {
   roomStyle,
   roomSwatch,
   STYLE_COUNT,
+  STYLES,
   type StyleId,
   type Town,
 } from '../model';
-import type { CityScene } from '../scene';
-import type { CodexEntry, GameApi, GameEvent, GameView, PhotoState, Probe, Settings, Tool, WeatherId } from './api';
+import type { CityScene, GhostState } from '../scene';
+import { type CodexEntry, type GameApi, type GameEvent, type GameView, type Hint, LENSES, type PhotoState, type Probe, SCOPE, type Settings, type Tool, type WeatherId } from './api';
 import { Builder, type Refusal, type Target } from './builder';
 import { hourName, HOURS_PER_SECOND, WeatherDrift } from './clock';
+import { Coach, type Lesson } from './coach';
 import { CODEX } from './codex';
-import { Foresight } from './foresight';
+import { Foresight, type Trial } from './foresight';
 import { Gestures } from './input/gestures';
 import { Keys } from './input/keys';
 import { Pad } from './input/pad';
@@ -41,6 +43,16 @@ const TRAVEL = 1.5;
 const AUTOSAVE_AFTER = 2;
 const TOOLS: readonly Tool[] = ['build', 'erase', 'paint'];
 const HOME_VIEW = { x: 0, y: 5, z: 0, yaw: 0.7, pitch: 0.46 };
+/** Seconds the pointer rests on a room before its name appears. */
+const REST = 0.45;
+
+/** Vertical degrees of a lens on a frame 24 mm tall. */
+export const angle = (mm: number): number => (Math.atan(12 / mm) * 360) / Math.PI;
+
+const floorName = (level: number): string => {
+  const tail = level % 10 === 1 && level !== 11 ? 'st' : level % 10 === 2 && level !== 12 ? 'nd' : level % 10 === 3 && level !== 13 ? 'rd' : 'th';
+  return level === 0 ? 'platform' : `${level}${tail} floor`;
+};
 
 /** Session state and input. The only layer that edits the town. */
 export class Game implements GameApi {
@@ -56,11 +68,16 @@ export class Game implements GameApi {
   private readonly keys: Keys;
   private readonly pad = new Pad();
   private readonly drift = new WeatherDrift();
+  private readonly coach: Coach;
 
   /** Pointer over the canvas in CSS pixels, or null when it left. */
   private cursor: { x: number; y: number } | null = null;
   private target: Target | Refusal = 'none';
   private hinted: Formation | null = null;
+  /** How people would take the edit under the pointer. */
+  private people: Hint['people'] = [];
+  /** Where the pointer was last frame, and for how long. */
+  private resting = { x: -1, y: -1, t: 0 };
   private readonly found: Set<FormationKind>;
   private known = new Set<string>();
   private readonly discoveries: FormationKind[] = [];
@@ -86,6 +103,7 @@ export class Game implements GameApi {
     this.book.load(null);
     this.builder = new Builder(town);
     this.foresight = new Foresight(town);
+    this.coach = new Coach(store.lessons());
     this.stroll = new Stroll(scene, town, this.book, (then) => this.curtain(then));
     const settings = store.settings();
     this.view = {
@@ -106,7 +124,7 @@ export class Game implements GameApi {
       residents: this.book.residents,
       codex: this.writeCodex([]),
       settings,
-      photo: { aperture: 2.8, focus: 60, exposure: 0, fov: 35, roll: 0, grade: scene.grades[0]!, grades: scene.grades },
+      photo: { aperture: 2.8, focus: 60, exposure: 0, lens: 35, scope: false, roll: 0, grade: scene.grades[0]!, grades: scene.grades },
       saves: store.slots(),
       probe: null,
       prompt: null,
@@ -117,6 +135,7 @@ export class Game implements GameApi {
       hint: null,
       pointerLocked: false,
       stick: null,
+      lesson: null,
       canContinue: !!store.autosave(),
     };
     this.gestures = new Gestures(this.gestureSink());
@@ -191,7 +210,9 @@ export class Game implements GameApi {
     this.replaceTown(rooms, true);
     this.book.load(null);
     this.openSky(20, 'drizzle');
-    this.arrive(46);
+    this.adoptTier();
+    this.arrive(30, 0.36);
+    this.coach.start();
   }
 
   private restore(city: CitySave): boolean {
@@ -201,8 +222,18 @@ export class Game implements GameApi {
     this.book.load(city.people);
     this.set({ style: city.style, hue: city.hue });
     this.openSky(city.hour, city.weather);
+    this.adoptTier();
     this.arrive(this.extent().distance);
+    this.coach.start();
     return true;
+  }
+
+  /** Bring the streets and the band up to the size of a city that was not grown before our eyes. */
+  private adoptTier(): void {
+    const { tier } = this.book;
+    this.scene.life.setTier(tier.index);
+    this.scene.sound.setTier(tier.index);
+    this.set({ tier });
   }
 
   /** Load a city without treating its contents as the player's doing. */
@@ -215,13 +246,13 @@ export class Game implements GameApi {
   }
 
   /** Start wide and settle in. */
-  private arrive(distance: number): void {
+  private arrive(distance: number, pitch = HOME_VIEW.pitch): void {
     const { orbit } = this.scene;
     const { x, y, z } = this.extent();
     orbit.target.set(x, y, z);
-    Object.assign(orbit, { yaw: HOME_VIEW.yaw - 0.5, pitch: HOME_VIEW.pitch - 0.16, distance: distance * 1.7, drift: false });
+    Object.assign(orbit, { yaw: HOME_VIEW.yaw - 0.5, pitch: pitch - 0.16, distance: distance * 1.7, drift: false });
     orbit.snap();
-    orbit.flyTo(x, y, z, distance, HOME_VIEW.yaw, HOME_VIEW.pitch);
+    orbit.flyTo(x, y, z, distance, HOME_VIEW.yaw, pitch);
   }
 
   /** Middle of the city and a distance that frames it. */
@@ -268,7 +299,10 @@ export class Game implements GameApi {
     this.scene.update(dt);
 
     const { mode } = this.view;
-    if (mode === 'build') this.aim(dt);
+    if (mode === 'build') {
+      this.aim(dt);
+      if (!this.blackout?.then && this.coach.update(dt)) this.store.keepLessons(this.coach.known);
+    }
     if (mode !== 'title' && this.view.settings.wishes) this.tellStory(dt);
     if (mode === 'walk') this.stroll.update(dt);
     this.announce(dt);
@@ -282,7 +316,8 @@ export class Game implements GameApi {
       speech: walking ? this.stroll.speech : null,
       stick: this.pointer.stick,
       hint: mode === 'build' ? this.describeHint() : null,
-      probe: mode === 'build' ? this.readProbe() : null,
+      probe: mode === 'build' ? this.readProbe(dt) : null,
+      lesson: mode === 'build' ? this.coach.current : null,
     });
     this.statsIn -= dt;
     if (this.statsIn <= 0) {
@@ -354,7 +389,10 @@ export class Game implements GameApi {
         this.set({ style: roomStyle(room), hue: roomHue(room) });
         this.scene.sound.cue('select');
       },
-      orbit: (dx, dy) => orbit.rotate(dx, this.view.settings.invertY ? -dy : dy),
+      orbit: (dx, dy) => {
+        orbit.rotate(dx, this.view.settings.invertY ? -dy : dy);
+        this.learned('look');
+      },
       pan: (dx, dy) => orbit.pan(dx, dy),
       zoom: (amount, x, y) => this.zoomAt(amount, x, y),
       settle: () => orbit.release(),
@@ -401,12 +439,21 @@ export class Game implements GameApi {
 
   private wheel(amount: number, x: number, y: number, shift: boolean): void {
     const { mode, photo, hue } = this.view;
-    if (mode === 'photo') this.setPhoto({ fov: Math.max(10, Math.min(100, photo.fov * Math.exp(-amount))) });
+    if (mode === 'photo') {
+      this.turned += amount;
+      if (Math.abs(this.turned) < 0.12) return;
+      const at = LENSES.findIndex((l) => l >= photo.lens) + Math.sign(this.turned);
+      this.turned = 0;
+      if (LENSES[at]) this.setPhoto({ lens: LENSES[at] });
+    }
     else if (mode === 'build') {
       if (!shift) this.zoomAt(amount, x, y);
       else if (Math.abs(amount) > 0.02) this.setHue((hue + (amount < 0 ? 1 : HUE_COUNT - 1)) % HUE_COUNT);
     }
   }
+
+  /** Wheel travel towards the next lens in the bag. */
+  private turned = 0;
 
   private look(dx: number, dy: number): void {
     const y = this.view.settings.invertY ? -dy : dy;
@@ -496,7 +543,7 @@ export class Game implements GameApi {
     if (!cursor || steering || scene.travelling || this.blackout?.then) {
       this.target = 'none';
       this.foresee(dt, null);
-      scene.setGhost(null);
+      scene.setGhost(cursor || steering || this.blackout?.then ? null : this.invitation());
       return;
     }
     this.prime();
@@ -517,30 +564,61 @@ export class Game implements GameApi {
     this.foresee(dt, builder.stroking || t.mode === 'paint' ? null : { cell: t.cell, level: t.level, to: t.mode === 'add' ? builder.room : 0 });
   }
 
-  private foresee(dt: number, at: { cell: number; level: number; to: number } | null): void {
+  /** Before the first room, the platform itself asks for one. */
+  private invitation(): GhostState | null {
+    if (this.view.lesson !== 'room') return null;
+    const cell = this.town.grid.cellAt(0, 0);
+    if (this.town.top(cell) !== 0) return null;
+    return { cell, level: 1, mode: 'add', color: roomSwatch(packRoom(this.view.style, this.view.hue)).neon, calling: true };
+  }
+
+  private learned(lesson: Lesson): void {
+    if (this.coach.did(lesson) && !this.demo) this.store.keepLessons(this.coach.known);
+  }
+
+  private foresee(dt: number, at: Trial | null): void {
     const news = this.foresight.update(dt, at, this.scene.formations);
-    if (news === undefined || news === this.hinted) return;
-    this.hinted = news;
-    this.scene.suggest(news);
+    if (news === undefined) return;
+    this.people = [];
+    if (news?.fields && this.view.settings.wishes)
+      this.people = this.book.foresee(news.town, news.formations, news.fields).map(({ id, happy }) => {
+        const { name, color } = this.book.character(id)!;
+        return { name, color, happy };
+      });
+    const fresh = news?.fresh ?? null;
+    if (fresh === this.hinted) return;
+    this.hinted = fresh;
+    this.scene.suggest(fresh);
   }
 
   private describeHint(): GameView['hint'] {
-    const f = this.hinted;
-    const t = this.target;
-    if (!f || typeof t === 'string') return null;
+    const { hinted: f, target: t, people } = this;
+    if ((!f && !people.length) || typeof t === 'string') return null;
     const { centers } = this.town.grid;
     const p = this.scene.project(centers[t.cell * 2]!, levelTop(t.level) + 1, centers[t.cell * 2 + 1]!);
     if (!p) return null;
     const x = Math.round(((p.x + 1) / 2) * this.canvas.clientWidth);
     const y = Math.round(((1 - p.y) / 2) * this.canvas.clientHeight);
     const old = this.view.hint;
-    const text = this.found.has(f.kind) ? CODEX[f.kind].name : '?';
-    return old && old.x === x && old.y === y && old.kind === f.kind && old.text === text ? old : { x, y, kind: f.kind, text };
+    const kind = f?.kind ?? null;
+    const text = !kind ? '' : this.found.has(kind) ? CODEX[kind].name : '?';
+    return old && old.x === x && old.y === y && old.kind === kind && old.text === text && old.people === people ? old : { x, y, kind, text, people };
   }
 
-  private readProbe(): Probe | null {
-    const { cursor } = this;
-    if (!this.view.lens || !cursor || this.gestures.steering) return null;
+  /** The room the pointer rests on; at once while a lens is up. */
+  private readProbe(dt: number): Probe | null {
+    const { cursor, resting: at } = this;
+    if (!cursor || this.gestures.steering || this.builder.stroking || this.scene.travelling || (this.view.device !== 'mouse' && !this.view.lens)) {
+      at.t = 0;
+      return null;
+    }
+    const moved = Math.hypot(cursor.x - at.x, cursor.y - at.y) > 3;
+    if (moved) Object.assign(at, cursor, { t: 0 });
+    at.t += dt;
+    if (!this.view.lens) {
+      if (at.t < REST) return null;
+      if (this.view.probe) return this.view.probe;
+    }
     const r = this.rayAt(cursor.x, cursor.y);
     const hit = pick(this.town, r.ox, r.oy, r.oz, r.dx, r.dy, r.dz);
     if (!hit || hit.level < 0) return null;
@@ -549,14 +627,24 @@ export class Game implements GameApi {
     const f = this.scene.formations.find((f) => f.cells.includes(hit.cell));
     const formation = f ? (this.found.has(f.kind) ? CODEX[f.kind].name : '?') : null;
     const old = this.view.probe;
-    if (old && old.x === cursor.x && old.y === cursor.y && old.formation === formation && FIELD_KINDS.every((k) => old.fields[k] === fields[k])) return old;
-    return { x: cursor.x, y: cursor.y, fields, formation };
+    const lives = this.book.settled().find((s) => s.home === part);
+    if (old && old.x === cursor.x && old.y === cursor.y && old.formation === formation && old.who?.name === lives?.who.name && FIELD_KINDS.every((k) => old.fields[k] === fields[k])) return old;
+    const room = `${STYLES[roomStyle(this.town.rooms[part]!)]!.name}, ${floorName(hit.level)}`;
+    return { x: cursor.x, y: cursor.y, fields, formation, room, who: lives ? { name: lives.who.name, color: lives.who.color, happy: lives.happy } : null };
   }
 
   private townChanged(edits: readonly Edit[]): void {
     const { formations, fields } = this.scene;
     this.foresight.reset();
+    this.people = [];
+    this.resting.t = 0;
     this.book.observe(formations, fields, edits);
+    if (!this.quiet)
+      for (const e of edits) {
+        if (!e.to) this.learned('remove');
+        else if (e.level === 0) this.learned('street');
+        else this.learned(e.level > 1 ? 'higher' : 'room');
+      }
     if (!this.quiet)
       for (const f of formations)
         if (!this.known.has(f.id) && !this.found.has(f.kind)) {
@@ -593,7 +681,7 @@ export class Game implements GameApi {
     if (!this.demo) this.store.keepFound(this.found);
     const { scene } = this;
     const f = scene.formations.find((f) => f.kind === kind);
-    if (f) scene.ping(f.cells[0]!, f.level, 0xffd890);
+    if (f) scene.trace(f);
     scene.hitStop(0.16);
     scene.shake(0.45);
     scene.sound.cue('discover');
@@ -606,11 +694,10 @@ export class Game implements GameApi {
     const events = book.update(dt);
     for (const e of events) {
       if (e.type === 'tier') {
-        scene.life.setTier(e.tier.index);
+        this.adoptTier();
         scene.sound.cue('tier');
         scene.shake(0.3);
         this.pad.rumble(0.7, 0.7, 420);
-        this.set({ tier: e.tier });
         this.emit(e);
         continue;
       }
@@ -622,6 +709,7 @@ export class Game implements GameApi {
         this.emit({ type: 'moveIn', resident });
       } else if (e.type === 'restless') {
         scene.sound.cue('restless');
+        if (at) scene.ping(at.cell, at.level, resident.color);
         this.emit({ type: 'restless', resident });
       } else this.emit({ type: 'notice', text: `${resident.name} is content again` });
     }
@@ -750,7 +838,8 @@ export class Game implements GameApi {
     const { focus, fov } = this.scene.free;
     this.scene.sound.cue('open');
     this.set({ mode: 'photo' });
-    this.setPhoto({ focus, fov, roll: 0 });
+    const lens = LENSES.reduce((a, b) => (Math.abs(angle(b) - fov) < Math.abs(angle(a) - fov) ? b : a));
+    this.setPhoto({ focus, lens, roll: 0 });
   }
 
   /** Let go of everything the old mode was holding. */
@@ -771,15 +860,30 @@ export class Game implements GameApi {
   setPhoto(p: Partial<PhotoState>): void {
     const photo = { ...this.view.photo, ...p };
     this.set({ photo });
-    if (this.view.mode === 'photo') this.scene.setPhotoLens(photo);
+    if (this.view.mode === 'photo') this.frame();
+  }
+
+  /** The window has a new shape. */
+  resized(): void {
+    if (this.view.mode === 'photo') this.frame();
+  }
+
+  /** Put the lens on. Behind black bars it covers what they leave open, not the whole window. */
+  private frame(): void {
+    const { photo } = this.view;
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    const open = photo.scope ? Math.min(h, w / SCOPE) : h;
+    const fov = (Math.atan((Math.tan((angle(photo.lens) * Math.PI) / 360) * h) / open) * 360) / Math.PI;
+    this.scene.setPhotoLens({ ...photo, fov });
   }
 
   async takePhoto(): Promise<void> {
     this.scene.sound.cue('shutter');
     this.pad.rumble(0, 0.6, 50);
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    const scale = Math.min(4, Math.max(1, 3840 / w));
-    const blob = await this.scene.capture(Math.round(w * scale), Math.round(h * scale));
+    const { lens, scope } = this.view.photo;
+    const width = Math.round(Math.min(w * 4, Math.max(w, 3840)));
+    const blob = await this.scene.capture(width, Math.round(width / (scope ? SCOPE : w / h)), angle(lens));
     if (!blob) {
       this.emit({ type: 'notice', text: 'The camera jammed. Try again' });
       return;
@@ -801,6 +905,11 @@ export class Game implements GameApi {
   skipWish(id: string): void {
     this.book.skip(id);
     this.set({ wishes: this.book.wishes, residents: this.book.residents });
+  }
+
+  weigh(id: string | null, condition = 0): void {
+    const survey = id === null ? null : this.book.survey(id, condition);
+    this.scene.weigh(survey && survey.best >= 0 ? survey.values : null);
   }
 
   /** Repeated calls visit one after the other. */
@@ -834,6 +943,7 @@ export class Game implements GameApi {
     scene.setVolumes(s);
     scene.shakeScale = s.shake;
     scene.stillCamera = s.reducedMotion;
+    scene.walk.sensitivity = 2 ** ((s.sensitivity - 0.5) * 3);
     if (!this.demo) scene.setQuality(s.quality);
     if (!s.wishes) this.set({ wishes: [] });
   }
