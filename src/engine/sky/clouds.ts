@@ -98,7 +98,7 @@ export class Clouds {
     const lean: N = vec3(p.x.sub(p.y.mul(0.5)), p.y.mul(1.35), p.z.sub(p.y.mul(0.3))).toVar();
     const crown: N = cover.mul(0.62).add(0.36);
     const profile: N = smoothstep(0, 0.16, h).mul(smoothstep(crown, crown.mul(0.5), h));
-    const shape: N = block(this.volume, lean.div(1630)).r.mul(0.6).add(block(this.volume, lean.div(610).add(0.4)).r.mul(0.4));
+    const shape: N = block(this.volume, lean.div(1630)).r.mul(0.6).add(block(this.volume, lean.mul(vec3(1, 1.7, 1)).div(470).add(0.4)).r.mul(0.4));
     const body: N = remap(shape, cover.mul(profile).mul(0.88).oneMinus()).mul(cover.mul(0.6).add(0.4)).toVar();
     if (!fine) return body;
     const wisps: N = block(this.volume, lean.div(370).add(0.31)).g.mul(0.6).add(block(this.volume, lean.div(113)).g.mul(0.4));
@@ -126,7 +126,7 @@ export class Clouds {
     const reach: N = start.mul(short).toVar();
     const coarse: N = float(1).toVar();
     const empty: N = float(0).toVar();
-    Loop(110, () => {
+    Loop(130, () => {
       If(reach.greaterThan(span).or(through.lessThan(0.012)), () => {
         Break();
       });
@@ -138,12 +138,12 @@ export class Clouds {
       If(d.lessThan(0.003), () => {
         empty.addAssign(1);
         coarse.assign(empty.greaterThan(5).select(float(1), coarse));
-        reach.addAssign(coarse.greaterThan(0.5).select(short.mul(2.4), short.min(32)));
+        reach.addAssign(coarse.greaterThan(0.5).select(short.mul(1.7), short.min(32)));
       })
         .ElseIf(coarse.greaterThan(0.5), () => {
           coarse.assign(0);
           empty.assign(0);
-          reach.assign(reach.sub(short.mul(2.4)).max(0).add(start.mul(short.min(32))));
+          reach.assign(reach.sub(short.mul(1.7)).max(0).add(start.mul(short.min(32))));
         })
         .Else(() => {
           empty.assign(0);
@@ -193,8 +193,11 @@ export class Clouds {
 
   /** The visible sky, with noise at screen resolution carving the edges. */
   sharp(dir: N): N {
-    // Two taps across the march's dither.
-    const c: N = this.sample(dir.add(this.across(dir).mul(0.0009)), 0).add(this.sample(dir.sub(this.across(dir).mul(0.0009)), 0)).mul(0.5).toVar();
+    // Four taps around the march's dither.
+    const side: N = dir.cross(vec3(0.05, 1, 0.03)).normalize().mul(0.0013).toVar();
+    const rise: N = side.cross(dir).toVar();
+    const c: N = vec4(0).toVar();
+    for (const [x, y] of [[0.4, 1], [-1, 0.4], [-0.4, -1], [1, -0.4]] as const) c.addAssign(this.sample(dir.add(side.mul(x)).add(rise.mul(y)), 0).mul(0.25));
     const sail: N = SKY.drift.mul(PACE / 1400);
     const at: N = dir.sub(vec3(sail.x, 0, sail.y)).toVar();
     const lumps: N = block(this.volume, at.mul(1.7)).g.add(block(this.volume, at.mul(5.3).add(0.4)).g.mul(0.55)).sub(0.72).toVar();
@@ -221,11 +224,6 @@ export class Clouds {
       });
       return glow;
     })();
-  }
-
-  /** A slanted unit step on the sky dome. */
-  private across(dir: N): N {
-    return dir.cross(vec3(0.35, 0.9, 0.26)).normalize();
   }
 
   /** Sunlight reaching the ground through the deck, 0..1. */

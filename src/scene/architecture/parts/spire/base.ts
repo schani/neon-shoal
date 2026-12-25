@@ -1,0 +1,253 @@
+import { Mat, type MeshWriter } from '../../../../engine';
+import { entrance } from './form';
+import { body, COOL, dark, lit, metal, stone } from './look';
+import type { Front } from './shaft';
+import { glazing, modules } from './shaft';
+import { bar, belt, cheek, louvres, pier, pierced, pierWidth, rib, shelf, washed } from './solids';
+
+type Kind = 'hall' | 'dock' | 'service' | 'glass' | 'blank';
+
+function kindOf(f: Front): Kind {
+  const { c, t } = f;
+  const e = c.wall.edge;
+  if (entrance(c.town, c.cell, t.floors >= 5) === e) return 'hall';
+  const r = c.frnd(e, 420);
+  const out = c.town.neighbor(c.cell, e);
+  const street = c.town.has(out, 0) && !c.town.has(out, 1);
+  if (street && c.w > 3.6 && r < 0.2) return 'dock';
+  if (r < 0.42) return 'service';
+  return r < 0.8 ? 'glass' : 'blank';
+}
+
+/** One or two storeys of dark stone piers with the wall set back behind them. */
+export function base(w: MeshWriter, f: Front): void {
+  const { t, k, p, h } = f;
+  const upper = t.zone === 'gallery';
+  const tall = t.floors >= 5;
+  const top = upper || !tall;
+  const kind = kindOf(f);
+  const deep = tall ? 1.15 : 0.7;
+  const out = 0.05;
+  const [l, r] = [pierWidth(p.left, deep, tall ? 0.42 : 0.32), pierWidth(p.right, deep, tall ? 0.42 : 0.32)];
+  const [x0, x1] = [l, p.w - r];
+  stone(w, k);
+  pier(w, p, false, l, { y0: 0, y1: h, z: out, deep, shut: f.endL });
+  pier(w, p, true, r, { y0: 0, y1: h, z: out, deep, shut: f.endR });
+  if (!upper) {
+    w.surface(Mat.polishedStone, 0x3a3d40, { wear: 0.6 });
+    belt(w, p, 0, 0.42, out, out + 0.05, { left: f.endL, right: true, to: l, under: false });
+    belt(w, p, 0, 0.42, out, out + 0.05, { right: f.endR, left: true, from: x1, under: false });
+    w.surface(Mat.stonePaving, 0x5c6064, { wear: 0.5 });
+    shelf(w, x0, x1, 0.02, -deep, out, true);
+  }
+  if (top) {
+    // Transfer beam: the tower above rests on it.
+    body(w, k);
+    const y = h - (tall ? 0.85 : 0.6);
+    belt(w, p, y, h, -deep, 0.4, { left: f.endL, right: f.endR, bevel: 0.04 });
+    soffit(w, f, x0, x1, y, deep, upper);
+  }
+  const y1 = top ? h - (tall ? 0.85 : 0.6) : h;
+  ({ hall, dock, service, glass, blank })[kind](w, f, x0, x1, y1, -deep, upper);
+}
+
+type Fill = (w: MeshWriter, f: Front, x0: number, x1: number, y1: number, z: number, upper: boolean) => void;
+
+/** Row of small lamps let into the underside of the beam. */
+function soffit(w: MeshWriter, f: Front, x0: number, x1: number, y: number, deep: number, upper: boolean): void {
+  const { c } = f;
+  const out = c.town.neighbor(c.cell, c.wall.edge);
+  const street = c.town.has(out, 0) && !c.town.has(out, 1);
+  if (!street || c.frnd(c.wall.edge, 421) > 0.55) return;
+  const n = modules(x0, x1, 1.1);
+  const z = -deep * 0.45;
+  for (let i = 0; i < n; i++) {
+    const x = x0 + ((x1 - x0) * (i + 0.5)) / n;
+    lit(w, COOL, 0.62);
+    shelf(w, x - 0.05, x + 0.05, y - 0.012, z - 0.05, z + 0.05, false);
+  }
+  w.light('spot', (x0 + x1) / 2, y - 0.05, z, { color: COOL, power: upper ? 1500 : 480, angle: 0.95, w: 0.4, shadow: 0.8, dir: [0, -1, 0.12] });
+}
+
+/** Entrance hall: a deep room behind tall glass, lit by one wall. Its light is painted onto the room, and thrown out by one lamp. */
+const hall: Fill = (w, f, x0, x1, y1, z, upper) => {
+  const { c, t, k, h } = f;
+  const tall = t.floors >= 5;
+  const seed = c.crnd(430);
+  const [y0, full] = [upper ? -h : 0, tall ? h * 2 - 0.85 : y1];
+  const depth = hallDepth(f, -z);
+  const back = z - depth;
+  const wide = x1 - x0;
+  // 0: the far wall shines, 1 and 2: one of the sides.
+  const side = seed < 0.62 ? 0 : seed < 0.81 ? 1 : 2;
+  const power = 0.21;
+  const color = 0xe4ebf2;
+  // How much of the bright wall a point sees, by its distance from it.
+  const spill = (d: number) => power * 0.62 * Math.sqrt(1 - d / Math.hypot(d, 1.7));
+  const from = (x: number, zz: number) => spill(side === 0 ? zz - back : side === 1 ? x - x0 : x1 - x);
+  const at = (y: number) => (y - y0) / full;
+  const [v0, v1] = [at(0), at(y1)];
+  const fall = (v: number) => 0.8 + 0.2 * Math.sin(Math.PI * (v0 + (v1 - v0) * v));
+  const shiny = (w0: MeshWriter, on: boolean, a: (u: number, v: number) => readonly [number, number, number], n: readonly [number, number, number], length: number) => {
+    if (on) {
+      // Tall sheets of back-lit glass, none quite as bright as the next.
+      const m = Math.max(2, Math.round(length / 0.9));
+      for (let i = 0; i < m; i++) {
+        const tone = 0.88 + 0.12 * c.crnd(440 + i);
+        washed(w0, Mat.plastic, color, 1, 3, (u, v) => a((i + 0.012 + u * 0.976) / m, v), n, (_, v) => power * tone * fall(v), [length / m, y1]);
+      }
+    } else washed(w0, Mat.marble, 0x55585c, 4, 2, a, n, (u, v) => { const q = a(u, v); return from(q[0], q[2]) * fall(v); }, [length, y1]);
+  };
+  shiny(w, side === 0, (u, v) => [x0 + wide * u, y1 * v, back], [0, 0, 1], wide);
+  shiny(w, side === 1, (u, v) => [x0, y1 * v, z - depth * u], [1, 0, 0], depth);
+  shiny(w, side === 2, (u, v) => [x1, y1 * v, back + depth * u], [-1, 0, 0], depth);
+  if (!upper) washed(w, Mat.polishedStone, 0x6c7074, 4, 4, (u, v) => [x0 + wide * u, 0.02, z - depth * v], [0, 1, 0], (u, v) => from(x0 + wide * u, z - depth * v) * 0.9, [wide, depth]);
+  if (upper || !tall) washed(w, Mat.ceiling, 0x4a4d50, 4, 4, (u, v) => [x0 + wide * u, y1, back + depth * v], [0, -1, 0], (u, v) => from(x0 + wide * u, back + depth * v) * 0.7, [wide, depth]);
+  const m = (x0 + x1) / 2;
+  if (!upper) {
+    // Desk, seen against the light.
+    const dx = m + (seed * 7 % 1 - 0.5) * (wide - 2.4) * 0.6;
+    const dz = back + Math.min(1.15, depth * 0.45);
+    w.surface(Mat.polishedStone, 0x2a2c2e, { wear: 0.2 }).box(dx - 0.95, 0.02, dz - 0.3, dx + 0.95, 1.08, dz + 0.3, 'b');
+    w.surface(Mat.steel, 0x9aa0a4, { wear: 0.2 }).box(dx - 1, 1.08, dz - 0.35, dx + 1, 1.12, dz + 0.35, '');
+  }
+  // Glass front: uprights, a transom, two leaves with bar handles.
+  const n = modules(x0, x1, 1.5);
+  const door = n >> 1;
+  const X = (i: number) => x0 + (wide * i) / n;
+  metal(w, k);
+  for (let i = 0; i <= n; i++) {
+    const x = Math.min(Math.max(X(i), x0 + 0.03), x1 - 0.03);
+    rib(w, x - 0.03, x + 0.03, 0, y1, z - 0.06, z + 0.1, 0.008);
+    cheek(w, x - 0.03, 0, y1, z - 0.06, z + 0.09, -1);
+    w.quad([x + 0.03, 0, z - 0.06], [x - 0.03, 0, z - 0.06], [x - 0.03, y1, z - 0.06], [x + 0.03, y1, z - 0.06]);
+  }
+  if (!upper) {
+    bar(w, x0, x1, 2.4, 2.48, z - 0.04, z + 0.06, 0.01);
+    shelf(w, x0, x1, 2.4, z - 0.04, z + 0.06, false);
+    bar(w, x0, X(door), 0.02, 0.14, z - 0.04, z + 0.06, 0.01);
+    bar(w, X(door + 1), x1, 0.02, 0.14, z - 0.04, z + 0.06, 0.01);
+    const dm = (X(door) + X(door + 1)) / 2;
+    w.box(dm - 0.02, 0.02, z - 0.02, dm + 0.02, 2.4, z + 0.04, '');
+    w.stream('detail').surface(Mat.steel, 0xb8bcc0, { wear: 0.2 });
+    for (const s of [-0.1, 0.1]) w.box(dm + s - 0.012, 0.85, z + 0.07, dm + s + 0.012, 1.55, z + 0.095, 'b');
+    w.stream('core').anchor('door', dm, 0, 0.7);
+  }
+  w.stream('holo').surface(Mat.glass, 0x0c1012, { glow: 0 }).rect(x0, 0, x1, y1, z + 0.01).stream('core');
+  if (upper || !tall) return;
+  const [cy, tallness] = [full / 2, full * 0.9];
+  w.light('rect', m, cy, z + 0.12, { color, power: 2400 * power * power, w: wide * 0.9, h: tallness, shadow: 0.7 });
+};
+
+/** Room behind the wall, up to a hand's breadth from the recess on the far side of the building. */
+function hallDepth(f: Front, front: number): number {
+  const { c } = f;
+  let least = 9;
+  for (let i = 0; i < 4; i++) {
+    if (i === c.leftCorner || i === c.rightCorner) continue;
+    least = Math.min(least, (c.wall.lx - c.foot[i * 2]!) * c.wall.nx + (c.wall.lz - c.foot[i * 2 + 1]!) * c.wall.nz);
+  }
+  return Math.max(0.8, Math.min(3, least - front - 1.35));
+}
+
+/** Loading bay: roller door in a steel frame, buffers, scraped concrete. */
+const dock: Fill = (w, f, x0, x1, y1, z, upper) => {
+  const { c, k } = f;
+  const face = z + 0.45;
+  const e = c.wall.edge;
+  if (upper) {
+    screen(w, f, x0, x1, y1, face);
+    return;
+  }
+  const half = Math.min(1.6, (x1 - x0) / 2 - 0.25);
+  const m = (x0 + x1) / 2;
+  const top = Math.min(2.85, y1 - 0.3);
+  w.surface(Mat.castConcrete, 0x77797a, { wear: 0.7 });
+  pierced(w, x0, 0, x1, y1, [m - half, 0, m + half, top], face, 0.4);
+  const open = c.frnd(e, 422) < 0.25 ? 0.5 : 0;
+  if (open) dark(w).rect(m - half, 0, m + half, open, face - 0.4);
+  w.surface(Mat.shutter, 0x6d7274, { wear: 0.65, seed: c.rnd(6) }).rect(m - half, open, m + half, top, face - 0.32);
+  metal(w, k);
+  for (const s of [-1, 1]) w.box(m + s * half - 0.07, 0, face - 0.3, m + s * half + 0.07, top, face + 0.04, 'kb');
+  w.box(m - half - 0.07, top - 0.02, face - 0.3, m + half + 0.07, top + 0.3, face + 0.12);
+  w.stream('detail').surface(Mat.chippedPaint, 0x8f7430, { wear: 0.95 });
+  for (const s of [-1, 1]) w.cylinder(m + s * (half + 0.02), 0, 0.25, 0.95, 0.07, 0.07, 10, 'top');
+  w.stream('core');
+  w.prop('security_light', m + half * 0.6, top + 0.55, face, { glow: 1 });
+  w.light('spot', m + half * 0.6, top + 0.4, face + 0.4, { color: 0xffe2b8, power: 420, angle: 1.1, w: 0.3, shadow: 0.8, dir: [0, -1, 0.2] });
+  w.prop('cctv_box', x0 + 0.25, top + 0.4, face, { yaw: 0.4 });
+  w.decal('hands', m - half, 0.3, m - half + 0.5, 1.4, face - 0.3);
+  w.decal('leak', m - half, 1.3, m + half, top, face - 0.31, { opacity: 0.5, seed: c.rnd(7) });
+  w.anchor('door', m, 0, 0.7);
+};
+
+/** Plain wall with a steel door, a louvre and whatever serves the building. */
+const service: Fill = (w, f, x0, x1, y1, z, upper) => {
+  const { c } = f;
+  const e = c.wall.edge;
+  const face = z + 0.4;
+  if (upper) {
+    screen(w, f, x0, x1, y1, face);
+    return;
+  }
+  const wide = x1 - x0;
+  w.surface(Mat.castConcrete, f.k.planeColor, { wear: 0.65 });
+  const left = c.frnd(e, 423) < 0.5;
+  const d = left ? x0 + 0.72 : x1 - 0.72;
+  if (wide < 1.7) {
+    w.rect(x0, 0, x1, y1, face);
+    return;
+  }
+  pierced(w, x0, 0, x1, y1, [d - 0.48, 0, d + 0.48, 2.12], face, 0.2);
+  w.surface(Mat.metal, 0x3f4446, { wear: 0.7 }).rect(d - 0.48, 0.02, d + 0.48, 2.12, face - 0.2);
+  w.surface(Mat.steel, 0x8a8f92, { wear: 0.5 }).rect(d - 0.4, 0.05, d + 0.4, 0.35, face - 0.194);
+  w.stream('detail').box(d + (left ? 0.3 : -0.36), 0.98, face - 0.2, d + (left ? 0.36 : -0.3), 1.1, face - 0.13).stream('core');
+  w.decal('hands', d - 0.48, 0.7, d + 0.48, 1.5, face - 0.2);
+  w.prop('wall_lamp_bulkhead', d, 2.45, face, { glow: 1, seed: c.rnd(8) });
+  w.light('point', d, 2.42, face + 0.3, { color: 0xffe9c8, power: 85, w: 0.2 });
+  if (wide > 2.8) {
+    const [a, b] = left ? [d + 0.9, Math.min(x1 - 0.2, d + 2.5)] : [Math.max(x0 + 0.2, d - 2.5), d - 0.9];
+    metal(w, f.k);
+    w.box(a, 1.25, face, b, 2.45, face + 0.05);
+    dark(w).rect(a + 0.05, 1.3, b - 0.05, 2.4, face + 0.052);
+    metal(w, f.k);
+    louvres(w, a + 0.05, b - 0.05, 1.32, 2.38, face + 0.14, 0.12);
+    w.decal('leak', a, 0.1, b, 1.25, face, { seed: c.rnd(9) });
+    w.prop(c.frnd(e, 424) < 0.5 ? 'electric_cabinet' : 'electric_cabinet_wide', (a + b) / 2, 0.02, face + 0.24, { wear: 0.6 });
+  }
+  w.prop('cctv_small', left ? x1 - 0.3 : x0 + 0.3, 2.9, face);
+  w.anchor('door', d, 0, 0.7);
+};
+
+/** Tall dark glass, a few lamps on far inside. */
+const glass: Fill = (w, f, x0, x1, y1, z, upper) => {
+  const { k } = f;
+  const n = modules(x0, x1, 1.5);
+  glazing(w, f, x0, 0, x1, y1, z, n, upper ? 0.63 : 0.55);
+  metal(w, k);
+  for (let i = 0; i <= n; i++) {
+    const x = Math.min(Math.max(x0 + ((x1 - x0) * i) / n, x0 + 0.03), x1 - 0.03);
+    rib(w, x - 0.03, x + 0.03, 0, y1, z, z + 0.16, 0.008);
+  }
+  if (upper) return;
+  bar(w, x0, x1, 2.5, 2.58, z, z + 0.08, 0.01);
+  stone(w, k);
+  bar(w, x0, x1, 0.02, 0.42, z, z + 0.14, 0.02);
+};
+
+const blank: Fill = (w, f, x0, x1, y1, z) => screen(w, f, x0, x1, y1, z + 0.4);
+
+/** Closed bay of the base: concrete lifts with their joints. */
+function screen(w: MeshWriter, f: Front, x0: number, x1: number, y1: number, z: number): void {
+  const { c, k } = f;
+  w.surface(k.plane, k.planeColor, { wear: 0.7 }).rect(x0, 0.03, x1, y1, z);
+  dark(w).rect(x0, 0, x1, 0.03, z - 0.01);
+  const s = c.frnd(c.wall.edge, 425);
+  w.decal('leak', x0 + 0.1, y1 * 0.25, x1 - 0.1, y1, z, { seed: s, opacity: 0.8 });
+  if (s < 0.4 && x1 - x0 > 1.8) {
+    const m = (x0 + x1) / 2;
+    metal(w, k);
+    louvres(w, m - 0.7, m + 0.7, y1 - 1.3, y1 - 0.4, z + 0.12, 0.13);
+    w.box(m - 0.78, y1 - 1.38, z, m - 0.7, y1 - 0.32, z + 0.13).box(m + 0.7, y1 - 1.38, z, m + 0.78, y1 - 0.32, z + 0.13).box(m - 0.7, y1 - 0.4, z, m + 0.7, y1 - 0.32, z + 0.13);
+  }
+}

@@ -1,12 +1,12 @@
 import { type PerspectiveCamera, StorageBufferAttribute, type Texture, type WebGPURenderer } from 'three/webgpu';
-import { float, storage, texture, uint, uniform, vec2 } from 'three/tsl';
+import { float, storage, texture, uint, uniform, vec2, vec4 } from 'three/tsl';
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import type { Emitter } from '../geometry/meshWriter';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
 import type { VoxelField } from '../gi/voxelField';
 import { G } from '../globals';
 import type { N } from '../nodes';
-import { airLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
+import { airLamps, bodyLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
 import { LampShadows } from './lampShadows';
 import { type Light, LIFT, NIT } from './light';
 import { LightGrid } from './lightGrid';
@@ -30,6 +30,20 @@ export interface LampSurface {
   mirror?: N;
   /** Screen noise 0..1 that turns the shadow filter. */
   noise?: N;
+  /** Skin, cloth and hair instead of a wall. */
+  body?: Body;
+}
+
+/** What people have and buildings lack. All three may vary per pixel. */
+export interface Body {
+  /** How far each colour spreads under the surface, 0..1; zero for anything but skin, about (1, 0.36, 0.2) for skin. */
+  flesh: N;
+  /** 1 where the surface is hair: highlights stretch across the strands. */
+  strand: N;
+  /** World direction of the hairs. */
+  along: N;
+  /** Albedo. */
+  tint: N;
 }
 
 /** Light from lamps at a surface: multiply `diffuse` and `through` by albedo; `specular` is ready. */
@@ -128,9 +142,11 @@ export class Lights {
     const nv: N = s.normal.dot(s.view).clamp(0, 1);
     const at: N = (vec2 as N)(rough, nv.oneMinus().sqrt()).mul(63 / 64).add(0.5 / 64).toVar();
     const shadow: N = texture(this.shadows.map);
-    const m: N = (surfaceLamps as N)(
+    const { body } = s;
+    const own = body ? [body.flesh, vec4(body.along, body.strand), body.tint] : [];
+    const m: N = ((body ? bodyLamps : surfaceLamps) as N)(
       s.position, s.normal, s.view, rough, s.f0, (float as N)(s.soft ?? 0), (float as N)(s.open ?? 1).mul(2).sub(1), (float as N)(s.mirror ?? 1),
-      (texture as N)(ltc.LTC_HALF_1, at).level(0), (texture as N)(ltc.LTC_HALF_2, at).level(0), clock, s.noise ?? vec2(0.5), this.taps, this.lamps, this.cells, texture(this.veils.atlas), shadow, texture(this.shadows.map),
+      (texture as N)(ltc.LTC_HALF_1, at).level(0), (texture as N)(ltc.LTC_HALF_2, at).level(0), clock, s.noise ?? vec2(0.5), this.taps, ...own, this.lamps, this.cells, texture(this.veils.atlas), shadow, texture(this.shadows.map),
     ).toVar();
     const column = (i: number): N => m.element(uint(i));
     return { diffuse: column(0).xyz, share: column(0).w, specular: column(1).xyz, through: column(2).xyz, key: column(3).xyz };

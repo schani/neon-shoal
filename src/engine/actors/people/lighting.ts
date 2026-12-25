@@ -1,17 +1,10 @@
 import { float, mix, normalView, positionViewDirection, positionWorld, vec3, cameraPosition, cameraViewMatrix, vec4 } from 'three/tsl';
 import type { RadianceVolume } from '../../gi/radianceVolume';
+import type { Body } from '../../lights/lights';
 import { CityLighting, type SurfaceVars } from '../../materials/cityLighting';
 import type { N } from '../../nodes';
 
-/** What people have and buildings lack. */
-export interface BodyVars {
-  /** How far each colour spreads under the surface; zero for anything but skin. */
-  flesh: N;
-  /** 1 where the surface is hair. */
-  strand: N;
-  /** World direction of the hairs. */
-  along: N;
-}
+export type BodyVars = Omit<Body, 'tint'>;
 
 /** City light on skin, cloth and hair. */
 export class PeopleLighting extends CityLighting {
@@ -20,7 +13,7 @@ export class PeopleLighting extends CityLighting {
     private readonly body: BodyVars,
     private readonly field: RadianceVolume,
   ) {
-    super(surface, field);
+    super(surface, field, body);
   }
 
   override direct({ lightDirection: l, lightColor, reflectedLight }: { lightDirection: N; lightColor: N; reflectedLight: Record<string, N> }): void {

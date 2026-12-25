@@ -1,15 +1,14 @@
-import { facade, lookFor, shaft } from '../parts/spire/facade';
+import { base } from '../parts/spire/base';
+import { cap, cradle, crown } from '../parts/spire/crown';
 import { tower, towerKey } from '../parts/spire/form';
 import { deck, quay } from '../parts/spire/ground';
-import { dark, stone } from '../parts/spire/look';
+import { body, dark, lookFor } from '../parts/spire/look';
 import { beginRoom, lintel, panelAt, seam } from '../parts/spire/outline';
-import { cradle, crown, gallery, lobby, pavilion, sky } from '../parts/spire/storeys';
-import { roof, under } from '../parts/spire/tops';
+import { roof, under } from '../parts/spire/roof';
+import { front, lintels, plantFloor, shaft } from '../parts/spire/shaft';
 import type { StyleBuilder } from '../context';
 
-const STOREYS = { pavilion, lobby, gallery, shaft, sky, crown };
-
-/** Corporate arcology: curtain walls that step in with height, garden storeys, a crown of light. */
+/** Corporate towers: concrete, dark stone and black glass, each a base, a shaft and a cap. */
 export const spire: StyleBuilder = {
   key: towerKey,
   seals: true,
@@ -20,10 +19,15 @@ export const spire: StyleBuilder = {
     const k = lookFor(c);
     const p = panelAt(town, cell, level, c.wall.edge);
     w.frame(p.lx, c.wall.y0, p.lz, p.rx, p.rz);
-    seam(w, town, cell, level, c.wall.edge, c.wall.y0, p, () => stone(w, k), () => dark(w));
+    seam(w, town, cell, level, c.wall.edge, c.wall.y0, p, () => body(w, k), () => dark(w));
     lintel(w, town, cell, level, c.wall.edge, c.wall.y1, p, () => dark(w));
-    const f = facade(c, t, k, p);
-    STOREYS[t.zone](w, f);
+    const f = front(c, t, k, p);
+    if (t.zone === 'pavilion' || t.zone === 'lobby' || t.zone === 'gallery') base(w, f);
+    else if (t.zone === 'plant') plantFloor(w, f);
+    else if (t.zone === 'crown') crown(w, f);
+    else shaft(w, f);
+    if (t.zone === 'shaft') lintels(w, f);
+    if (t.zone === 'pavilion' && t.above === 0 && !town.has(cell, level + 1)) cap(w, f);
     cradle(w, f);
   },
   roof(w, c) {
