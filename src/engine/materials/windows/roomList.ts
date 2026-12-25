@@ -23,7 +23,7 @@ export const ROOMS: readonly RoomSource[] = [
     ['childrens_hospital', 0.68, [4.2, 2.8, 4.4]],
     ['hotel_room', 0.3, [4.0, 2.6, 3.8], { cap: 1.5 }],
     ['en_suite', 0.42, [2.6, 2.5, 2.4]],
-    ['fireplace', 0.86, [4.2, 2.7, 4.2], { cap: 1.5 }],
+    ['unfinished_office_night', 0.08, [4.0, 2.8, 4.0]],
     ['lythwood_room', 0.06, [4.8, 2.8, 4.6]],
     ['small_empty_room_3', 0.22, [4.0, 2.7, 3.8]],
     ['blinds', 0.8, [3.6, 2.6, 3.6], { cap: 1.2 }],

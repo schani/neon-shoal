@@ -38,9 +38,12 @@ export const Mat = {
   /** Woven cloth: awnings, noren, laundry. */
   fabric: 14,
   soil: 15,
-  /** Reflective curtain wall with mullions; lit offices behind. */
+  /** Dark coated curtain wall with mullions, uv in metres with floors every 3.4; now and then a lit office floor behind. */
   glass: 16,
-  /** Interior-mapped room. uv 0..1 across the pane; aspect from world size; seed picks the room, higher is lit for more of the night; any glow keeps it lit. */
+  /**
+   * Home or workshop behind glass, frame included. uv 0..1 across the opening; its size comes from the world. The seed picks the room,
+   * its lamps and curtains; higher seeds are lit for more of the night, and any glow keeps the light on. The tint paints the frame.
+   */
   window: 17,
   /** Sign atlas. uv from SIGN_SLOTS; glows in the tint colour, painted at glow 0. Seed above 0.86 blinks. */
   sign: 18,
@@ -125,6 +128,14 @@ export const Mat = {
   concreteFloor: 62,
   /** Stained suspended ceiling panels, 60 cm. */
   ceiling: 63,
+  /** Plate glass before a deep, bright shop with goods and people. Used like `window`; start it 0–0.6 m above the floor. */
+  shopWindow: 80,
+  /** Etched or film-covered glass. Used like `window`. */
+  glassFrosted: 81,
+  /** Glass blocks, uv in metres, lit from behind in a mix of the tint and the room's own lamp. */
+  glassBlock: 82,
+  /** Dirty greenhouse glazing with wet plants behind, uv in metres; the tint is the colour of the lamps. */
+  glasshouse: 83,
 } as const;
 export type MatId = (typeof Mat)[keyof typeof Mat];
 
