@@ -6,7 +6,7 @@ import type { N } from '../nodes';
 import { LAMP_STRIDE, MAX_LIGHTS, VEIL, VEIL_ROW, veilRay } from './lamps.wgsl';
 
 /** Lamps traced per frame. */
-const BATCH = 1024;
+const BATCH = 512;
 
 /**
  * For every lamp, how far its light gets in each direction before it meets a building. Traced through the voxel city, so it

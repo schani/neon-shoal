@@ -10,8 +10,6 @@ import { EMIT, shares, type VoxelField } from './voxelField';
 export const RANGE = 52;
 /** Emitters are treated as spheres of this radius, squared: probes cannot resolve anything smaller. */
 const SOFT = 2;
-/** Typical range of a lamp, squared: closer than this surfaces take its light directly. */
-const NEAR = 13 * 13;
 
 /** Clusters 3, 6, 12 and 24 m wide. First index of each level. */
 const FIRST = [0, PROBE_COUNT, PROBE_COUNT + PROBE_COUNT / 8, PROBE_COUNT + PROBE_COUNT / 8 + PROBE_COUNT / 64] as const;
@@ -26,7 +24,7 @@ export const dimmed = (fixed: N): N => mix(mix(float(0.05), float(1), G.night), 
  * one shadow ray, so thousands of lights cost a fixed amount and add no noise.
  */
 export class LightTree {
-  /** Two vec4 per cluster: colour at full night with the fixed share, then the centre in voxel units with the lamps' share. */
+  /** Two vec4 per cluster: colour at full night with the fixed share, then the centre in voxel units with the reach of direct light. */
   private readonly attr = new StorageBufferAttribute(TOTAL * 2, 4);
   /** Rebuild the clusters of the first jobs in the list, fine to coarse. */
   readonly kernels: readonly N[];
@@ -90,8 +88,10 @@ export class LightTree {
             const v: N = at.sub(pos).mul(VOXEL).toConst();
             const d2: N = v.dot(v).toConst();
             const fade: N = float(1).sub(d2.div(RANGE * RANGE)).max(0);
-            const direct: N = d2.div(NEAR).mul(d2.div(NEAR)).oneMinus().max(0);
-            const power: N = place.w.mul(direct).mul(direct).oneMinus().mul(fade).mul(fade).mul(EMIT / (4 * Math.PI)).div(d2.add(SOFT)).toConst();
+            // The part that surfaces within reach of a lamp take from it directly.
+            const share: N = d2.div(place.w.mul(place.w).max(1e-3)).toConst();
+            const direct: N = share.mul(share).oneMinus().max(0).toConst();
+            const power: N = direct.mul(direct).oneMinus().mul(fade).mul(fade).mul(EMIT / (4 * Math.PI)).div(d2.add(SOFT)).toConst();
             If(e.r.max(e.g).max(e.b).mul(power).greaterThan(1e-4), () => {
               const light: N = e.rgb.mul(power).mul(this.field.visibility(pos, at)).toConst();
               const dir: N = vec4(v.div(d2.add(SOFT * 0.5).sqrt()), 1).toConst();

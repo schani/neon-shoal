@@ -38,7 +38,7 @@ export function holedWall(w: MeshWriter, x0: number, y0: number, x1: number, y1:
  */
 export function pane(w: MeshWriter, h: Hole, z: number, seed: number, power = 0.8, frame = 0x55595c, glow = 0): void {
   w.surface(Mat.window, frame, { seed, glow }).rect(h.x0, h.y0, h.x1, h.y1, z, [0, 0, 1, 1]);
-  if (glow > 0 && power > 0) face(w, h.x0, h.y0, h.x1, h.y1, z + 0.05, 0xffc890, 0.3, 0.5, { shadow: h.y0 < 1.2 ? 0.6 : 0 });
+  if (glow > 0 && power > 0) face(w, h.x0, h.y0, h.x1, h.y1, z + 0.05, 0xffc890, 0.3, h.y0 < 1.2 ? 0.5 : 0.2, { shadow: h.y0 < 1.2 ? 0.6 : 0 });
   else if (power > 0 && seed > 0.4) w.emit((h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, z + 0.45, 0xffb070, power);
 }
 

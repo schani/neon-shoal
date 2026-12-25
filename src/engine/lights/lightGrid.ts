@@ -1,7 +1,9 @@
 import { StorageBufferAttribute } from 'three/webgpu';
 import { VOX_MIN } from '../gi/grid';
-import { CELL, CELL_COUNT, CELL_SLOTS, CELLS_X, CELLS_Y, CELLS_Z, COLUMN, COLUMN_BASE, COLUMNS } from './lamps.wgsl';
+import { CELL, CELL_COUNT, CELL_SLOTS, CELL_VOXELS, CELLS_X, CELLS_Y, CELLS_Z, COLUMN, COLUMN_BASE, COLUMNS, MAX_MOVING } from './lamps.wgsl';
 import { type Light, peakIntensity } from './light';
+
+export type Point = readonly [number, number, number];
 
 const SIZE = [CELLS_X, CELLS_Y, CELLS_Z] as const;
 /** Radius of a cell's bounding sphere. */
@@ -20,10 +22,18 @@ export class LightGrid {
   /** Cells that had to turn a lamp away. */
   private readonly crowded = new Set<number>();
 
-  constructor(private readonly lights: readonly (Light | null)[]) {}
+  constructor(
+    private readonly lights: readonly (Light | null)[],
+    /** Whether any light gets from a point to a cell, whose lowest corner is given in voxels. */
+    private readonly sees: (from: Point, x: number, y: number, z: number) => boolean,
+    private readonly origin: (id: number) => Point,
+  ) {}
 
   add(id: number): void {
-    this.each(this.lights[id]!, (cell) => this.insert(cell, id));
+    const from = this.origin(id);
+    this.each(this.lights[id]!, (cell, x, y, z) => {
+      if (this.sees(from, x * CELL_VOXELS, y * CELL_VOXELS, z * CELL_VOXELS)) this.insert(cell, id);
+    });
   }
 
   remove(id: number, light: Light): void {
@@ -98,8 +108,9 @@ export class LightGrid {
     const [x, y, z] = centre(cell);
     this.slots[cell * CELL_SLOTS] = 0;
     this.crowded.delete(cell);
+    const corner = place(cell).map((v) => v * CELL_VOXELS) as [number, number, number];
     this.lights.forEach((l, id) => {
-      if (l && reaches(l, x, y, z)) this.insert(cell, id);
+      if (l && id >= MAX_MOVING && reaches(l, x, y, z) && this.sees(this.origin(id), ...corner)) this.insert(cell, id);
     });
   }
 
@@ -110,7 +121,7 @@ export class LightGrid {
   }
 
   /** Every cell the light may touch. */
-  private each(l: Light, fn: (cell: number) => void): void {
+  private each(l: Light, fn: (cell: number, x: number, y: number, z: number) => void): void {
     const p = [l.x, l.y, l.z];
     const lo = p.map((v, i) => Math.max(0, Math.floor((v - l.range - VOX_MIN[i]!) / CELL)));
     const hi = p.map((v, i) => Math.min(SIZE[i]! - 1, Math.floor((v + l.range - VOX_MIN[i]!) / CELL)));
@@ -118,16 +129,13 @@ export class LightGrid {
       for (let y = lo[1]!; y <= hi[1]!; y++)
         for (let x = lo[0]!; x <= hi[0]!; x++) {
           const at = (v: number, i: number) => VOX_MIN[i]! + (v + 0.5) * CELL;
-          if (reaches(l, at(x, 0), at(y, 1), at(z, 2))) fn(x + CELLS_X * (y + CELLS_Y * z));
+          if (reaches(l, at(x, 0), at(y, 1), at(z, 2))) fn(x + CELLS_X * (y + CELLS_Y * z), x, y, z);
         }
   }
 }
 
-const centre = (cell: number): [number, number, number] => [
-  VOX_MIN[0] + ((cell % CELLS_X) + 0.5) * CELL,
-  VOX_MIN[1] + ((Math.floor(cell / CELLS_X) % CELLS_Y) + 0.5) * CELL,
-  VOX_MIN[2] + (Math.floor(cell / (CELLS_X * CELLS_Y)) + 0.5) * CELL,
-];
+const place = (cell: number): Point => [cell % CELLS_X, Math.floor(cell / CELLS_X) % CELLS_Y, Math.floor(cell / (CELLS_X * CELLS_Y))];
+const centre = (cell: number): Point => place(cell).map((v, i) => VOX_MIN[i]! + (v + 0.5) * CELL) as [number, number, number];
 
 /** Whether light may fall on the cell around a point: inside the range, and in front of or within the cone of one-sided lamps. */
 function reaches(l: Light, x: number, y: number, z: number): boolean {

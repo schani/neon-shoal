@@ -56,15 +56,21 @@ export class Lights {
   private readonly free: number[] = [];
   private readonly data = new Float32Array((SHADOW_BASE + MAX_SHADOWS * SHADOW_STRIDE) * 4);
   private readonly buffer = new StorageBufferAttribute(this.data, 4);
-  private readonly grid = new LightGrid(this.lights);
+  private readonly grid: LightGrid;
   private readonly veils: Veils;
   private readonly lamps: N = (storage(this.buffer, 'vec4') as N).toReadOnly();
-  private readonly cells: N = (storage(this.grid.buffer, 'uint') as N).toReadOnly();
+  private readonly cells: N;
 
   constructor(
     private readonly renderer: WebGPURenderer,
     private readonly field: VoxelField,
   ) {
+    this.grid = new LightGrid(
+      this.lights,
+      (from, x, y, z) => field.sees(from, x, y, z),
+      (id) => [this.data[id * 24 + 20]!, this.data[id * 24 + 21]!, this.data[id * 24 + 22]!],
+    );
+    this.cells = (storage(this.grid.buffer, 'uint') as N).toReadOnly();
     this.veils = new Veils(this.buffer, field);
     this.shadows = new LampShadows(renderer, this.buffer, (id, value) => this.write(id, 19, value));
   }
@@ -94,7 +100,7 @@ export class Lights {
     for (const l of this.lights) {
       if (!l) continue;
       const k = NIT * mean(l);
-      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode, lamp: true });
+      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode, reach: l.range });
     }
     return out;
   }
@@ -107,7 +113,10 @@ export class Lights {
     this.shadows.update(dt, camera, this.lights);
     this.grid.flush();
     // The veil tracer reads the lamps, so it goes last and its results are published with the next frame.
-    for (const id of this.veils.update(this.renderer)) if (this.lights[id] && this.data[id * 24 + 23] === 0) {
+    for (const id of this.veils.update(this.renderer)) {
+      const l = this.lights[id];
+      if (!l) continue;
+      if (this.data[id * 24 + 23]) this.grid.remove(id, l);
       this.data[id * 24 + 23] = 1;
       this.grid.add(id);
     }

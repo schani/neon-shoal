@@ -279,8 +279,8 @@ export interface Emitter {
   b: number;
   /** 0 always on; 1 follows night; 2 flickers. */
   mode: number;
-  /** Stands for a `Light`: surfaces near it are lit directly, so only its far reach and its bounce count. */
-  lamp?: boolean;
+  /** Stands for a `Light`, which lights surfaces up to this many metres directly: only what lies beyond, and its bounce, count. */
+  reach?: number;
 }
 
 export interface PropOptions {

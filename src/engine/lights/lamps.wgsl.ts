@@ -122,14 +122,15 @@ fn lampShadow(map: texture_depth_2d_array, mapS: sampler_comparison, lamps: ptr<
   let uv = q * vec2f(0.5, -0.5) + 0.5; let z = c.w; let n = info.x; let f = info.y;
   let reach = clamp(size * 0.6 / (info.z * z), 2.0 / ${SHADOW_SIZE}.0, 0.05);
   let turn = noise.x * 6.2831853; var gap = 0.0; var found = 0.0;
-  for (var i = 0u; i < 5u; i++) {
-    let r = sqrt((f32(i) + noise.y) / 5.0) * reach; let a = f32(i) * 2.39996323 + turn;
+  for (var i = 0u; i < 4u; i++) {
+    let r = sqrt((f32(i) + noise.y) / 4.0) * reach; let a = f32(i) * 2.39996323 + turn;
     let d = textureLoad(map, vec2u(clamp(uv + vec2f(cos(a), sin(a)) * r, vec2f(0), vec2f(0.9999)) * ${SHADOW_SIZE}.0), slot, 0);
     let zb = n * f / (f - d * (f - n));
     if (zb < z - 0.04 - texel) { gap += zb; found += 1.0; }
   }
   var lit = 1.0;
-  if (found > 0.0) {
+  if (found > 3.0 && edge < 0.8 && size * (z * found - gap) < gap * reach * info.z * z) { lit = 0.0; }
+  else if (found > 0.0) {
     let zb = gap / found; let blur = clamp(size * (z - zb) / max(zb, 0.2) / (2.0 * info.z * z), 0.9 / ${SHADOW_SIZE}.0, 0.06);
     let zr = z - 0.012 - blur * 2.0 * info.z * z * 0.35; let depth = clamp(f * (zr - n) / (zr * (f - n)), 0.0, 1.0);
     var sum = 0.0;
@@ -168,42 +169,58 @@ fn lampLine(p1: vec3f, p2: vec3f) -> f32 {
 
 fn lampMicro(s: LampSurface, nl: f32) -> f32 { return clamp(nl + s.micro, 0.0, 1.0); }
 
-/** Lamps small enough to be spheres. */
-fn lampPoint(s: LampSurface, v: vec3f, d2: f32, radius: f32) -> LampTerm {
-  var o: LampTerm; let d = sqrt(d2); let l = v / d; let nl = dot(s.N, l); let fall = 1.0 / max(d2, radius * radius + 0.01);
+/** GGX highlight of a lamp seen as a sphere, times the cosine: scale and bias of F0, for intensity 1 at distance 1. */
+fn lampLobe(s: LampSurface, v: vec3f, d: f32, radius: f32) -> vec2f {
+  // The point of the sphere closest to the mirror ray stands in for all of it (Karis).
+  let r = reflect(-s.V, s.N); let c = r * dot(v, r) - v; let near = normalize(v + c * clamp(radius / max(length(c), 1e-4), 0.0, 1.0));
+  let h = normalize(near + s.V); let nh = clamp(dot(s.N, h), 0.0, 1.0); let nv = clamp(dot(s.N, s.V), 1e-3, 1.0); let nl = clamp(dot(s.N, near), 0.0, 1.0); let vh = clamp(dot(s.V, h), 0.0, 1.0);
+  let a = max(s.rough * s.rough, 0.002); let wide = clamp(a + radius / (2.0 * d), 0.0, 1.0); let g = nh * nh * (a * a - 1.0) + 1.0;
+  let D = a * a / (LAMP_PI * g * g) * (a / wide) * (a / wide); let vis = 0.5 / max(mix(2.0 * nl * nv, nl + nv, a), 1e-3); let fc = pow(1.0 - vh, 5.0);
+  return vec2f(1.0 - fc, fc) * (D * vis * nl);
+}
+/** Whether the highlight of a smooth surface can hold a lamp of this radius at all. */
+fn lampCatches(s: LampSurface, l: vec3f, spread: f32) -> bool {
+  let h = normalize(l + s.V); let c = max(dot(s.N, h), 1e-3); let a = s.rough * s.rough;
+  return (1.0 - c * c) / (c * c) < pow(5.0 * a + spread + 0.03, 2.0);
+}
+fn lampThrough(s: LampSurface, l: vec3f, nl: f32) -> f32 { return clamp(-nl, 0.0, 1.0) * s.soft * (0.5 + 1.5 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 3.0)) / LAMP_PI; }
+
+fn lampPoint(s: LampSurface, v: vec3f, d: f32, radius: f32) -> LampTerm {
+  var o: LampTerm; let l = v / d; let nl = dot(s.N, l); let fall = 1.0 / max(d * d, radius * radius + 0.01);
   let wrap = clamp((nl + s.soft * 0.6) / (1.0 + s.soft * 0.6), 0.0, 1.0); let micro = lampMicro(s, nl);
-  o.diffuse = fall * wrap * max(micro, s.soft) / LAMP_PI;
-  o.through = fall * clamp(-nl, 0.0, 1.0) * s.soft * (0.5 + 1.5 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 3.0)) / LAMP_PI;
-  if (nl > 0.0 && s.analytic > 0.01) {
-    // The point of the sphere closest to the mirror ray stands in for all of it (Karis).
-    let r = reflect(-s.V, s.N); let c = r * dot(v, r) - v; let near = normalize(v + c * clamp(radius / max(length(c), 1e-4), 0.0, 1.0));
-    let h = normalize(near + s.V); let nh = clamp(dot(s.N, h), 0.0, 1.0); let nv = clamp(dot(s.N, s.V), 1e-3, 1.0); let n2 = clamp(dot(s.N, near), 0.0, 1.0); let vh = clamp(dot(s.V, h), 0.0, 1.0);
-    let a = max(s.rough * s.rough, 0.002); let wide = clamp(a + radius / (2.0 * d), 0.0, 1.0); let g = nh * nh * (a * a - 1.0) + 1.0;
-    let D = a * a / (LAMP_PI * g * g) * (a / wide) * (a / wide); let vis = 0.5 / max(mix(2.0 * n2 * nv, n2 + nv, a), 1e-3);
-    let k = min(D * vis * n2 * fall, 1.0 / (LAMP_PI * max(radius * radius, 1e-4))) * micro; let fc = pow(1.0 - vh, 5.0);
-    o.spec = vec2f(1.0 - fc, fc) * k;
-  }
+  o.diffuse = fall * wrap * max(micro, s.soft) / LAMP_PI; o.through = fall * lampThrough(s, l, nl);
+  if (nl > 0.0 && s.analytic > 0.01) { let k = lampLobe(s, v, d, radius) * fall; o.spec = min(k, vec2f(1.0 / (LAMP_PI * max(radius * radius, 1e-4)))) * micro; }
   return o;
 }
 
-fn lampRect(s: LampSurface, v: vec3f, dir: vec3f, along: vec3f, half: vec2f) -> LampTerm {
+/** Flat lamps and tubes from so far, or on so rough a surface, that their shape does not show. \`area\`: as seen from the surface. */
+fn lampFar(s: LampSurface, l: vec3f, d: f32, nl: f32, area: f32, micro: f32) -> LampTerm {
+  var o: LampTerm; let wrap = clamp((nl + s.soft * 0.6) / (1.0 + s.soft * 0.6), 0.0, 1.0); let fall = area / (d * d + area);
+  o.diffuse = fall * wrap * max(micro, s.soft) / LAMP_PI; o.through = fall * lampThrough(s, l, nl);
+  if (nl > 0.0 && s.analytic > 0.01) { o.spec = min(lampLobe(s, l * d, d, sqrt(area) * 0.5) * fall, vec2f(1)) * micro; }
+  return o;
+}
+
+fn lampRect(s: LampSurface, v: vec3f, d: f32, dir: vec3f, along: vec3f, half: vec2f) -> LampTerm {
+  let l = v / d; let nl = dot(s.N, l); let size = length(half); let area = 4.0 * half.x * half.y * max(-dot(l, dir), 0.0); let micro = max(lampMicro(s, max(nl, 0.0)), 0.3);
+  let near = d < size * 3.0; let glossy = s.analytic > 0.01 && s.rough < 0.5 && lampCatches(s, l, size / d);
+  if (!near && !glossy) { return lampFar(s, l, d, nl, area, micro); }
   var o: LampTerm; let ex = along * half.x; let ey = cross(dir, along) * half.y; let to = mat3x3f(s.T, s.B, s.N);
-  let a = (v - ex - ey) * to; let b = (v + ex - ey) * to; let c = (v + ex + ey) * to; let d = (v - ex + ey) * to;
-  let nl = dot(s.N, normalize(v)); let micro = max(lampMicro(s, max(nl, 0.0)), 0.3);
-  let up = s.soft * 0.35 * length(v);
-  o.diffuse = lampQuad(a + vec3f(0, 0, up), b + vec3f(0, 0, up), c + vec3f(0, 0, up), d + vec3f(0, 0, up)) * max(micro, s.soft);
-  if (s.soft > 0.0 && nl < 0.0) { let d2 = max(dot(v, v), 0.05); o.through = 4.0 * half.x * half.y * clamp(-dot(normalize(v), dir), 0.0, 1.0) / d2 * -nl * s.soft * (0.5 + 1.5 * pow(clamp(-dot(s.V, normalize(v)), 0.0, 1.0), 3.0)) / LAMP_PI; }
+  let a = (v - ex - ey) * to; let b = (v + ex - ey) * to; let c = (v + ex + ey) * to; let e = (v - ex + ey) * to; let up = vec3f(0, 0, s.soft * 0.35 * d);
+  o.diffuse = lampQuad(a + up, b + up, c + up, e + up) * max(micro, s.soft); o.through = area / (d * d + area) * lampThrough(s, l, nl);
   if (s.analytic > 0.01) {
     let m = mat3x3f(vec3f(s.ltc.x, 0, s.ltc.y), vec3f(0, 1, 0), vec3f(s.ltc.z, 0, s.ltc.w));
-    o.spec = s.lobe * lampQuad(m * a, m * b, m * c, m * d) * micro;
+    o.spec = s.lobe * lampQuad(m * a, m * b, m * c, m * e) * micro;
   }
   return o;
 }
 
-fn lampTube(s: LampSurface, v: vec3f, along: vec3f, half: f32, radius: f32) -> LampTerm {
-  var o: LampTerm; let to = mat3x3f(s.T, s.B, s.N); let a = (v - along * half) * to; let b = (v + along * half) * to;
-  let nl = dot(s.N, normalize(v)); let micro = max(lampMicro(s, max(nl, 0.0)), 0.3); let up = vec3f(0, 0, s.soft * 0.35 * length(v));
-  o.diffuse = min(lampLine(a + up, b + up) * radius, 1.0) * max(micro, s.soft);
+fn lampTube(s: LampSurface, v: vec3f, d: f32, along: vec3f, half: f32, radius: f32) -> LampTerm {
+  let l = v / d; let nl = dot(s.N, l); let k = dot(l, along); let area = 4.0 * half * radius * sqrt(max(1.0 - k * k, 0.0)); let micro = max(lampMicro(s, max(nl, 0.0)), 0.3);
+  let near = d < half * 3.0; let glossy = s.analytic > 0.01 && s.rough < 0.5 && lampCatches(s, l, half / d);
+  if (!near && !glossy) { return lampFar(s, l, d, nl, area, micro); }
+  var o: LampTerm; let to = mat3x3f(s.T, s.B, s.N); let a = (v - along * half) * to; let b = (v + along * half) * to; let up = vec3f(0, 0, s.soft * 0.35 * d);
+  o.diffuse = min(lampLine(a + up, b + up) * radius, 1.0) * max(micro, s.soft); o.through = area / (d * d + area) * lampThrough(s, l, nl);
   if (s.analytic > 0.01) {
     let t = s.ltc; let m = mat3x3f(vec3f(t.x, 0, t.y), vec3f(0, 1, 0), vec3f(t.z, 0, t.w)); let n = normalize(cross(a, b)); let k = t.x * t.w - t.y * t.z;
     let w = 1.0 / max(length(vec3f((t.w * n.x - t.y * n.z) / k, n.y, (t.x * n.z - t.z * n.x) / k)), 1e-4);
@@ -253,7 +270,7 @@ fn surfaceLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, 
     gain *= lit;
     if (gain <= 0.0) { continue; }
     var t: LampTerm;
-    if (b.w > 2.5) { t = lampTube(s, v, h.xyz, h.w, g.x); } else if (b.w > 1.5) { t = lampRect(s, v, c.xyz, h.xyz, vec2f(h.w, g.x)); } else { t = lampPoint(s, v, d2, h.w); }
+    if (b.w > 2.5) { t = lampTube(s, v, d, h.xyz, h.w, g.x); } else if (b.w > 1.5) { t = lampRect(s, v, d, c.xyz, h.xyz, vec2f(h.w, g.x)); } else { t = lampPoint(s, v, d, h.w); }
     let light = b.rgb * gain; let add = light * t.diffuse;
     diffuse += add; spec += light * (f0 * t.spec.x + t.spec.y); through += light * t.through;
     let w = dot(add, vec3f(0.3, 0.6, 0.1)) * (1.0 - mapped) * (1.0 - smoothstep(6.0, 9.0, d));

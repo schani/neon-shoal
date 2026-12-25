@@ -11,7 +11,7 @@ import { EMIT, shares, type VoxelField } from './voxelField';
 
 const LEVELS = 4;
 /** Lamps mirror directly in surfaces near them; this much of their glow is left for rays from far away. */
-const LAMP_ECHO = 0.3;
+const LAMP_ECHO = 0.5;
 
 /** One mip level of a 3D texture, so a kernel can read a level while writing the next. */
 class MipNode extends StorageTexture3DNode {
@@ -46,7 +46,8 @@ export class GlowField {
         const s: N = field.load(cell).toConst();
         const e: N = texture3DLoad(field.emission, cell).toConst();
         const part: N = shares(e.a).toConst();
-        const out: N = e.rgb.mul(dimmed(part.x)).mul(part.y.mul(1 - LAMP_ECHO).oneMinus()).mul(EMIT / (VOXEL * VOXEL)).toVar();
+        const out: N = e.rgb.mul(dimmed(part.x)).mul(part.y.greaterThan(0).select(float(LAMP_ECHO), float(1))).mul(EMIT / (VOXEL * VOXEL)).toVar();
+        const lit: N = vec3(0).toVar();
         If(s.a.greaterThan(0), () => {
           const n: N = vec3(0).toVar();
           for (const [x, y, z] of [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const) {
@@ -57,10 +58,12 @@ export class GlowField {
           If(len.greaterThan(0.1), () => {
             const normal: N = n.div(len).toConst();
             const pos: N = vec3(cell).add(0.5).mul(VOXEL).add(vec3(...VOX_MIN)).add(normal.mul(VOXEL)).toConst();
-            out.addAssign(s.rgb.mul(probes.irradiance(pos, normal).add(probes.sunlight(pos, normal)).add(lamps.bounce(pos, normal))).mul(s.a));
+            lit.assign(lamps.bounce(pos, normal));
+            out.addAssign(s.rgb.mul(probes.irradiance(pos, normal).add(probes.sunlight(pos, normal)).add(lit)).mul(s.a));
           });
         });
         textureStore(target, uvec3(cell), vec4(out, s.a));
+        textureStore(probes.lampLight, uvec3(cell), vec4(lit, 1));
       }),
       [8, 8, 4],
       'gi.glow',

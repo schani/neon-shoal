@@ -40,5 +40,5 @@ export interface Light {
 /** Highest intensity a lamp has in any direction, candela. */
 export const peakIntensity = (l: Pick<Light, 'kind' | 'r' | 'g' | 'b' | 'w' | 'h'>): number => Math.max(l.r, l.g, l.b) * (l.kind === 'rect' || l.kind === 'tube' ? l.w * l.h : 1);
 
-/** Metres at which a lamp of this peak intensity is down to about 1.2 lux and may end. */
-export const usefulRange = (candela: number): number => Math.min(26, Math.max(2.5, Math.sqrt(candela / 1.2)));
+/** Metres at which a lamp of this peak intensity is down to about 4 lux. Beyond, the light volume carries what is left of it. */
+export const usefulRange = (candela: number): number => Math.min(20, Math.max(2.5, Math.sqrt(candela / 4)));

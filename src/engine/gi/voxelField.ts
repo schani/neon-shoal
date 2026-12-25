@@ -1,16 +1,17 @@
 import { DataUtils, HalfFloatType, Storage3DTexture, StorageBufferAttribute, type WebGPURenderer } from 'three/webgpu';
 import { Break, bvec3, float, Fn, If, ivec3, Loop, storage, step, texture3D, texture3DLoad, uvec3, vec2, vec3 } from 'three/tsl';
 import type { Emitter } from '../geometry/meshWriter';
+import { NIT } from '../lights/light';
 import type { N } from '../nodes';
 import { BRICK, BRICK_COUNT, BRICKS_X, BRICKS_Y, brickOf, VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
 
-/** Radiant intensity of an emitter of power 1. */
-export const EMIT = 1.25;
+/** Radiant intensity of an emitter of power 1: 50 cd. */
+export const EMIT = 50 * NIT;
+/** Metres per step of the packed reach. */
+const REACH_STEP = 0.7;
 const RUN = VOX_X * BRICK * BRICK;
 /** Share of a flickering emitter that is baked in. The rest is added as a moving light. */
 export const STEADY = 0.5;
-/** Signs and lamps reach further than their power says, so pools of neon stand out from the glow of many windows. */
-export const punch = (e: Emitter): number => Math.max(e.r, e.g, e.b) ** 0.45;
 
 interface Queue {
   writeTexture(dst: object, data: ArrayBufferView, layout: object, size: object): void;
@@ -22,7 +23,7 @@ export class VoxelField {
   readonly voxels = new Uint8Array(VOX_X * VOX_Y * VOX_Z * 4);
   /** `voxels` on the GPU. */
   readonly surface = new Storage3DTexture(VOX_X, VOX_Y, VOX_Z);
-  /** Summed emitter colour × power at full night; alpha packs two shares, see `shares`. */
+  /** Summed emitter colour × power at full night; alpha packs two numbers, see `shares`. */
   readonly emission = new Storage3DTexture(VOX_X, VOX_Y, VOX_Z);
   /** Bricks holding anything opaque. */
   readonly solid = new Uint8Array(BRICK_COUNT);
@@ -137,13 +138,13 @@ export class VoxelField {
     for (let i = this.head[b]!; i >= 0; i = this.next[i]!) {
       const e = emitters[i]!;
       const s = this.cell[i]! * 4;
-      const k = e.lamp ? 1 / EMIT : punch(e) * (e.mode === 2 ? STEADY : 1);
+      const k = e.reach ? 1 / EMIT : e.mode === 2 ? STEADY : 1;
       sum[s]! += e.r * k;
       sum[s + 1]! += e.g * k;
       sum[s + 2]! += e.b * k;
       const lum = (e.r + e.g + e.b) * k;
       if (e.mode !== 1) sum[s + 3]! += lum;
-      if (e.lamp) this.lamps[this.cell[i]!]! += lum;
+      if (e.reach) this.lamps[this.cell[i]!]! += lum * e.reach;
     }
     for (let i = 0; i < BRICK ** 3; i++) {
       const s = i * 4;
@@ -154,7 +155,7 @@ export class VoxelField {
         continue;
       }
       for (let k = 0; k < 3; k++) halves[d + k] = DataUtils.toHalfFloat(Math.min(6e4, sum[s + k]!));
-      halves[d + 3] = DataUtils.toHalfFloat(Math.round((sum[s + 3]! / lum) * 31) + 32 * Math.round((this.lamps[i]! / lum) * 31));
+      halves[d + 3] = DataUtils.toHalfFloat(Math.round((sum[s + 3]! / lum) * 31) + 32 * Math.min(31, Math.round(this.lamps[i]! / lum / REACH_STEP)));
     }
   }
 
@@ -173,6 +174,41 @@ export class VoxelField {
       queue.writeTexture({ texture, origin: { x, y, z } }, staging, { bytesPerRow: row * texelBytes, rowsPerImage: BRICK }, { width: row, height: BRICK, depthOrArrayLayers: BRICK });
       i += n;
     }
+  }
+
+  /** Whether light from a world point reaches any of the 2³ voxels whose lowest corner is given. The end voxels never block. */
+  sees([wx, wy, wz]: readonly [number, number, number], x: number, y: number, z: number): boolean {
+    const ox = (wx - VOX_MIN[0]) / VOXEL;
+    const oy = (wy - VOX_MIN[1]) / VOXEL;
+    const oz = (wz - VOX_MIN[2]) / VOXEL;
+    for (let k = 0; k < 8; k++) if (this.open(ox, oy, oz, x + (k & 1), y + ((k >> 1) & 1), z + (k >> 2))) return true;
+    return false;
+  }
+
+  /** Straight line in voxel units from a point to the centre of a voxel. */
+  private open(ox: number, oy: number, oz: number, tx: number, ty: number, tz: number): boolean {
+    let x = Math.floor(ox);
+    let y = Math.floor(oy);
+    let z = Math.floor(oz);
+    const dx = tx + 0.5 - ox;
+    const dy = ty + 0.5 - oy;
+    const dz = tz + 0.5 - oz;
+    const [sx, sy, sz] = [Math.sign(dx), Math.sign(dy), Math.sign(dz)];
+    // Share of the way at which the line crosses the next border on each axis, and between two borders.
+    const [ix, iy, iz] = [Math.abs(1 / dx), Math.abs(1 / dy), Math.abs(1 / dz)];
+    let ax = sx ? (sx > 0 ? x + 1 - ox : ox - x) * ix : 2;
+    let ay = sy ? (sy > 0 ? y + 1 - oy : oy - y) * iy : 2;
+    let az = sz ? (sz > 0 ? z + 1 - oz : oz - z) * iz : 2;
+    let through = 1;
+    for (let i = 0; i < 64; i++) {
+      if (ax < ay && ax < az) [x, ax] = [x + sx, ax + ix];
+      else if (ay < az) [y, ay] = [y + sy, ay + iy];
+      else [z, az] = [z + sz, az + iz];
+      if ((x === tx && y === ty && z === tz) || x < 0 || y < 0 || z < 0 || x >= VOX_X || y >= VOX_Y || z >= VOX_Z) return true;
+      through *= 1 - this.voxels[(x + VOX_X * (y + VOX_Y * z)) * 4 + 3]! / 255;
+      if (through < 0.2) return false;
+    }
+    return true;
   }
 
   /** 0 open sea → 1 platform, for a world xz. */
@@ -233,7 +269,7 @@ export class VoxelField {
   }, { a: 'vec3', b: 'vec3', return: 'float' });
 }
 
-/** Shares packed in the alpha of `emission`: x of light that ignores the hour, y of light from lamps that also shine directly. */
-export const shares = (a: N): N => (vec2 as N)(a.mod(32), a.div(32).floor()).div(31);
+/** Packed in the alpha of `emission`: x share of light that ignores the hour, y metres within which surfaces take the light directly. */
+export const shares = (a: N): N => (vec2 as N)(a.mod(32), a.div(32).floor()).mul(vec2(1 / 31, REACH_STEP));
 
 const origin = (b: number): [number, number, number] => [(b % BRICKS_X) * BRICK, (Math.floor(b / BRICKS_X) % BRICKS_Y) * BRICK, Math.floor(b / (BRICKS_X * BRICKS_Y)) * BRICK];
