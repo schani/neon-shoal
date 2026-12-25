@@ -231,8 +231,37 @@
     return out;
   };
 
+  /** What `KNOWN` takes on an M2 Max with nobody else on its GPU: 20.4 G multiply-adds on 38 cores × 128 lanes × 1.398 GHz. */
+  const ALONE = 3;
+  const KNOWN = `@group(0) @binding(0) var<storage, read_write> o: array<vec4f>;
+    @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) g: vec3u) {
+      var a = vec4f(f32(g.x), 1, 2, 3); var b = vec4f(0.3, f32(g.y), 0.1, 0.7); var c = vec4f(f32(g.x) * 0.1); var d = c + 1;
+      for (var i = 0; i < 1216; i++) { a = fma(a, b, c); b = fma(b, c, d); c = fma(c, d, a); d = fma(d, a, b); }
+      if (a.x + b.y + c.z + d.w == 1.2345) { o[0] = a; }
+    }`;
+  let known = null;
+  /** How many times longer than alone the GPU takes just now for work of known size. */
+  const crowded = async () => {
+    if (!known) {
+      const pipeline = device.createComputePipeline({ label: 'known work', layout: 'auto', compute: { module: device.createShaderModule({ code: KNOWN }) } });
+      const buffer = device.createBuffer({ label: 'probe', size: 16, usage: GPUBufferUsage.STORAGE });
+      known = { pipeline, group: device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer } }] }) };
+    }
+    const { passes } = await run(() => {
+      const encoder = device.createCommandEncoder();
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(known.pipeline);
+      pass.setBindGroup(0, known.group);
+      pass.dispatchWorkgroups(1024, 16);
+      pass.end();
+      device.queue.submit([encoder.finish()]);
+    });
+    return passes[0].ms / ALONE;
+  };
+
   window.__probe = {
     frame: run,
+    crowded,
     totals,
     memory: () => ({
       buffers: memory.buffers,

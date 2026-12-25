@@ -5,8 +5,8 @@
  *   --views aerial300,street,… | none   --paths orbit,zoom,walk   --live orbit,walk   --edits 60   --frames 40   --memory   --json out.json
  *   --ab "js A;;js B"   measure every view with both, alternating, and print the difference
  *   --hour 21 --weather storm --passes 14 --eval "js run once at the start"
- * GPU times are passes by timestamp, each charged from the end of the one before. `low` is the first decile over the frames:
- * the GPU is shared, and what others do only ever adds. Triangles, draws and bytes do not depend on the machine.
+ * GPU times are passes by timestamp, each charged from the end of the one before, and divided by how much longer than alone
+ * the shared GPU takes for work of known size (`crowd`). Triangles, draws and bytes do not depend on the machine.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -32,7 +32,7 @@ const big = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1
 const mb = (v) => `${(v / 2 ** 20).toFixed(0)} MB`;
 const report = { options: o };
 const show = (title, r) => {
-  console.log(`\n== ${title}: GPU low ${f(r.gpuLow)} p50 ${f(r.gpu.p50)} p95 ${f(r.gpu.p95)} ms | CPU p50 ${f(r.cpu.p50)} p95 ${f(r.cpu.p95)} max ${f(r.cpu.max)} ms${r.triangles ? ` | ${big(r.triangles)} triangles, ${Math.round(r.draws)} draws` : ''} | ${(r.uploaded / 1024).toFixed(0)} KB up${r.pipelines.length ? ` | COMPILED: ${r.pipelines.join(', ')}` : ''}`);
+  console.log(`\n== ${title}: GPU p50 ${f(r.gpu.p50)} p95 ${f(r.gpu.p95)} ms (crowd ×${r.crowd.toFixed(1)}) | CPU p50 ${f(r.cpu.p50)} p95 ${f(r.cpu.p95)} max ${f(r.cpu.max)} ms${r.triangles ? ` | ${big(r.triangles)} triangles, ${Math.round(r.draws)} draws` : ''} | ${(r.uploaded / 1024).toFixed(0)} KB up${r.pipelines.length ? ` | COMPILED: ${r.pipelines.join(', ')}` : ''}`);
   const counted = new Map((r.triangles ? r.counted ?? [] : []).map((p) => [p.name, p]));
   for (const p of r.passes.slice(0, Number(o.passes))) console.log(`   ${f(p.ms)} ms  ×${p.times.toFixed(1).padEnd(5)} ${p.name.slice(0, 70).padEnd(70)} ${counted.has(p.name) ? `${big(counted.get(p.name).triangles)} tri ${Math.round(counted.get(p.name).draws)} draws` : ''}`);
   console.log('   cpu:', Object.entries(r.systems).filter(([, v]) => v > 0.05).slice(0, 14).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '));
@@ -70,10 +70,10 @@ try {
           await page.evaluate(js);
           rounds[k].push(await run('view', v, Number(o.frames)));
         }
-      const low = (k) => Math.min(...rounds[k].map((r) => r.gpuLow));
-      const pick = (k) => rounds[k].find((r) => r.gpuLow === low(k));
+      const middle = (k) => rounds[k].map((r) => r.gpu.p50).sort((x, y) => x - y)[1];
+      const pick = (k) => rounds[k].find((r) => r.gpu.p50 === middle(k));
       for (const k of ['a', 'b']) show(`${v} [${k}]`, { ...pick(k), counted: pick(k).counted });
-      console.log(`   A/B ${v}: ${f(low('a'))} → ${f(low('b'))} ms (rounds ${rounds.a.map((r) => r.gpuLow.toFixed(1)).join('/')} vs ${rounds.b.map((r) => r.gpuLow.toFixed(1)).join('/')}), triangles ${big(pick('a').triangles)} → ${big(pick('b').triangles)}, CPU ${f(Math.min(...rounds.a.map((r) => r.cpu.p50)))} → ${f(Math.min(...rounds.b.map((r) => r.cpu.p50)))}`);
+      console.log(`   A/B ${v}: ${f(middle('a'))} → ${f(middle('b'))} ms (rounds ${rounds.a.map((r) => r.gpu.p50.toFixed(1)).join('/')} vs ${rounds.b.map((r) => r.gpu.p50.toFixed(1)).join('/')}), triangles ${big(pick('a').triangles)} → ${big(pick('b').triangles)}, CPU ${f(Math.min(...rounds.a.map((r) => r.cpu.p50)))} → ${f(Math.min(...rounds.b.map((r) => r.cpu.p50)))}`);
       report.views[v] = { a: pick('a'), b: pick('b') };
       continue;
     }

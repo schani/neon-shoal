@@ -12,7 +12,7 @@ CPU ≤ 4 ms a frame, one-room edit ≤ 8 ms, no frame over 25 ms, GPU memory �
 
 `node tools/bench.mjs` (options in its header) builds the game, drives fixed cameras and paths, and prints GPU time per pass, CPU time per system, triangles, draws, uploads and pipelines compiled on the way. `--ab "js;;js"` toggles something and compares in the same run.
 
-The GPU is usually shared, and others only ever add time: compare `low` values, A/B rounds and, best, counters that do not depend on the machine (triangles, draws, bytes).
+The GPU is usually shared. Between frames the bench times 20 G multiply-adds, 3 ms on an M2 Max nobody else uses, and divides all GPU times by the ratio (`crowd`). Good to about 15 %; triangles, draws and bytes do not depend on the machine.
 
 ## Where the time goes
 

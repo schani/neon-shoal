@@ -106,13 +106,14 @@
       cpu.clear();
       const f = await probe.frame(step);
       f.systems = Object.fromEntries(cpu);
+      f.crowd = i % 2 ? out.at(-1).crowd : await probe.crowded();
       out.push(f);
     }
     return out;
   };
 
-  /** Sum equal passes within a frame, then take each one's lower quartile over all frames, where other users of the GPU disturb least. */
-  const byPass = (frames) => {
+  /** Sum equal passes within a frame, then take each one's median over all frames, as if nobody else used the GPU. */
+  const byPass = (frames, crowd) => {
     const all = new Map();
     frames.forEach((f, i) => {
       for (const p of f.passes) {
@@ -123,22 +124,25 @@
       }
     });
     return [...all]
-      .map(([name, e]) => ({ name, ms: at(e.ms, 0.25), mean: e.ms.reduce((s, v) => s + v, 0) / frames.length, times: e.times / frames.length, draws: e.draws / frames.length }))
+      .map(([name, e]) => ({ name, ms: at(e.ms, 0.5) / crowd, mean: e.ms.reduce((s, v) => s + v, 0) / frames.length, times: e.times / frames.length, draws: e.draws / frames.length }))
       .sort((a, b) => b.mean - a.mean);
   };
   const systems = (frames) => {
     const names = new Set(frames.flatMap((f) => Object.keys(f.systems)));
     return Object.fromEntries([...names].map((k) => [k, at(frames.map((f) => f.systems[k] ?? 0), 0.5)]).sort((a, b) => b[1] - a[1]));
   };
-  const summary = (frames) => ({
-    gpu: spread(frames.map((f) => f.gpu)),
-    gpuLow: at(frames.map((f) => f.gpu), 0.1),
-    cpu: spread(frames.map((f) => f.cpu)),
-    systems: systems(frames),
-    uploaded: at(frames.map((f) => f.uploaded), 0.5),
-    pipelines: frames.flatMap((f) => f.pipelines),
-    passes: byPass(frames),
-  });
+  const summary = (frames) => {
+    const crowd = at(frames.map((f) => f.crowd), 0.5);
+    return {
+      crowd,
+      gpu: spread(frames.map((f) => f.gpu / crowd)),
+      cpu: spread(frames.map((f) => f.cpu)),
+      systems: systems(frames),
+      uploaded: at(frames.map((f) => f.uploaded), 0.5),
+      pipelines: frames.flatMap((f) => f.pipelines),
+      passes: byPass(frames, crowd),
+    };
+  };
   const counts = async () => {
     // Two frames, because the sea is mirrored every other one.
     const passes = [...(await probe.frame(step, { count: true })).passes, ...(await probe.frame(step, { count: true })).passes];
