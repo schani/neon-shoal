@@ -18,8 +18,8 @@ const sunDiffuse = wgslFn(/* wgsl */ `
 fn sunDiffuse(n: vec3f, v: vec3f, l: vec3f, albedo: vec3f, flesh: vec3f, hair: f32, soft: f32, ao: f32, shade: f32) -> vec3f {
   // Lips and noses are so thin that the edge of the light is wider on them than on a cheek.
   let nl = dot(n, l); let reach = bodyReach(flesh * 2.4, soft + hair * 0.5); let against = pow(clamp(-dot(v, l), 0.0, 1.0), 3.0);
-  // Crevices too small for shadow maps still block grazing light.
-  let open = clamp(abs(nl) + reach.x + 2.0 * ao * ao - 1.0, 0.0, 1.0);
+  // Crevices too small for shadow maps still block grazing light, though not between hairs.
+  let open = clamp(abs(nl) + reach.x + 2.0 * max(ao * ao, hair) - 1.0, 0.0, 1.0);
   let cloth = sqrt(albedo) * (clamp(-nl, 0.0, 1.0) * smoothstep(0.5, 0.8, soft) * (0.4 + 1.6 * against));
   // The edge of a shadow on skin is red.
   let past = 1.0 + 0.7 * (1.0 - shade) * flesh;

@@ -28,7 +28,7 @@ export type Fabric = keyof typeof FABRICS;
 /** Pictures shared by everybody, after the avatars' among the near reliefs. */
 export const SHARED = ['cloth', 'folds', 'pores', ...(Object.keys(FABRICS) as Fabric[])] as const;
 
-/** vec4 per person: dye for jacket, trousers (ratio to the photographed colour, share), hair (colour of what is as light as 1, share); colour of the raincoat, how much it hides; accent, power; skin gain, length of the raincoat; bag, mask or umbrella, print. */
+/** vec4 per person: dye for jacket, trousers (ratio to the photographed colour, share), hair (colour of what is as light as 1, how light it was photographed, 0 undyed); colour of the raincoat, how much it hides; accent, power; skin gain, length of the raincoat; bag, mask or umbrella, print. */
 export const PAINTS = 7;
 export const Paint = { upper: 0, lower: 1, hair: 2, coat: 3, accent: 4, skin: 5, gear: 6 } as const;
 
@@ -279,7 +279,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     m.side = 2;
   }
 
-  const tinted = (c: N): N => mix(c, paint.hair.rgb.mul(luma(c)), paint.hair.w);
+  // Skin between the first hairs is not dyed as if it were blond.
+  const tinted = (c: N): N => paint.hair.w.greaterThan(0).select(paint.hair.rgb.mul(luma(c).min(paint.hair.w.mul(2.5))), c);
   /** Turns the surface into hair by `share`. `strand`: how light a strand is beside its neighbours; the dark ones lie deep. Rain glues them into locks that shine. */
   const hair = (n: N, strand: N, share: N, wet: N): void => {
     // Locks are flat cards; together they are as round as the head.
@@ -287,7 +288,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     n.assign(n.add(round.mul(share.mul(1.6))).normalize());
     const along: N = combed(n).toVar();
     n.assign(n.add((cross as N)(n, along).mul(strand.sub(1).mul(share).mul(0.4))).normalize());
-    s.ao.mulAssign(mix(float(1), smoothstep(0.25, 1.15, strand).mul(0.4).add(0.6), share));
+    // Light finds its way between hairs, so no lock is black inside.
+    s.ao.assign(mix(s.ao, s.ao.mul(0.65).add(0.35).mul(smoothstep(0.25, 1.15, strand).mul(0.4).add(0.6)), share));
     s.rough.assign(mix(s.rough, float(0.8), share));
     s.f0.assign(mix(s.f0, vec3(0.012).mul(strand.pow(1.5)).mul(wet.mul(1.6).add(1)).mul(smoothstep(0.4, 1, share)).min(0.05), share));
     body.strand.assign(share);

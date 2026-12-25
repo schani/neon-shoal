@@ -56,6 +56,13 @@ const between = (a, W, H, x, y) => {
   return (a[o] * (1 - p) + a[o + 1] * p) * (1 - q) + (a[o + W] * (1 - p) + a[o + W + 1] * p) * q;
 };
 
+/** Colour of a picture as seen from further off, linear. */
+export function softened(px, size, r) {
+  const N = size >> 1;
+  const soft = [0, 1, 2].map((c) => blur(half(size, size, (i) => toLinear[px[i * 4 + c]]), N, N, r));
+  return (x, y) => soft.map((a) => between(a, N, N, x, y));
+}
+
 /**
  * Noise drawn out along the hair, about 0 and within 2.5 of it: fine strands, and bundles of them. `light`, `hair` (its share) and `fall`
  * (which way it would hang, across and down) are half as large as the picture of `w` by `h`; `wanted`: whether a texel shows hair.

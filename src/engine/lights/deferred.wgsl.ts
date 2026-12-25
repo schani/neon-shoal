@@ -126,7 +126,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, P: vec3f, N: vec3f
   if (sum.a <= 0.0) { return mat4x4f(vec4f(0, 0, 0, 1), vec4f(0, 0, 0, -1), vec4f(0), vec4f(0)); }
   let near = way.w / sum.a; seen /= sum.a;
   let light = sum.rgb / sum.a; let R = way.xyz / sum.a; let lum = dot(light, L); if (lum <= 0.0) { return mat4x4f(vec4f(0, 0, 0, near), seen, vec4f(0), vec4f(0)); }
-  rest /= sum.a; let D = R + N * rest; let hue = light / lum; let strong = max(length(D), 1e-6); let open = matter.y * matter.y * near * 2.0 - 1.0;
+  rest /= sum.a; let D = R + N * rest; let hue = light / lum; let strong = max(length(D), 1e-6); let open = max(matter.y * matter.y, hair) * near * 2.0 - 1.0;
   let nl = dot(N, D); let micro = clamp(nl / strong + open, 0.0, 1.0);
   var diffuse = hue * (mix(max(nl, 0.0), lum, soft) * max(micro, max(soft, 0.12)));
   let pure = max(length(R), 1e-6); let nr = dot(N, R) / pure; let key = normalize(R * vec3f(1, ${LOWER}, 1) + vec3f(0, 1e-7, 0)); let more = select(1.0, ${(1 + KEY / 2).toFixed(2)}, body);

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Region } from './bodies.mjs';
 import { FOLDS } from './folds.mjs';
-import { bleed, encode, groom, groomCards } from './groom.mjs';
+import { bleed, encode, groom, groomCards, softened } from './groom.mjs';
 import { pixels, toLinear } from './pix.mjs';
 
 /** Pictures come in three sizes: everybody's first, everybody's, and the colours of whoever stands close. */
@@ -260,13 +260,15 @@ export function hairOf(px, size, body) {
     return Number.isNaN(soft) || Math.abs(soft - near) > 0.05 ? near : soft;
   };
   const [shown, share] = [new Float32Array(size * size), new Float32Array(size * size)];
+  // One light strand among dark ones is hair.
+  const seen = softened(px, size, Math.round(size / 700));
   for (let y = 0, i = 0; y < size; y++)
     for (let x = 0; x < size; x++, i++) {
       const h = value(above, x, y);
       if (Number.isNaN(h)) continue;
       shown[i] = 1;
       if (h < -0.16) continue;
-      share[i] = hair.share([toLinear[px[i * 4]], toLinear[px[i * 4 + 1]], toLinear[px[i * 4 + 2]]], h);
+  share[i] = hair.share(seen(x, y), h);
       if (h < 5) share[i] *= smooth(-0.16, -0.115, h) * (1 - lids(x / size, y / size)) * smooth(0.004, -0.003, value(face, x, y));
     }
   return { shown, share };

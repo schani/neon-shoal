@@ -283,11 +283,11 @@ export class Crowd {
       avatars.slice(from, to).flatMap(({ name, cards }, k) => {
         const i = from + k;
         return [
-          color.load(i * 2, picture(`${name}.body`)),
-          relief.load(i * 2, picture(`${name}.body.n`)),
-          color.load(i * 2 + 1, picture(`${name}.head`)),
-          relief.load(i * 2 + 1, picture(`${name}.head.n`)),
-          ...(cards ? [extra.load(i, picture(`${name}.extra`))] : []),
+          color.load(i * 2, picture(`cast/${name}.body`)),
+          relief.load(i * 2, picture(`cast/${name}.body.n`)),
+          color.load(i * 2 + 1, picture(`cast/${name}.head`)),
+          relief.load(i * 2 + 1, picture(`cast/${name}.head.n`)),
+          ...(cards ? [extra.load(i, picture(`cast/${name}.extra`))] : []),
         ];
       });
     const settled = (all: Promise<void>[]): Promise<unknown> => Promise.all(all.map((p) => p.catch((e: unknown) => console.warn(e))));

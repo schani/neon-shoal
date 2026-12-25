@@ -5,6 +5,8 @@ import { sample } from './pix.mjs';
 const BARE = new Set(['Business_Male_07', 'Business_Male_04', 'Construction_Male_02', 'Delivery_Male_01']);
 /** On these, skin above the hairline is meant. */
 const THIN = new Set(['Male_Adult_14', 'Medical_Male_03', 'Male_Adult_13']);
+/** Hair with strands as light as skin is told by its hue. */
+const FAIR = new Set(['Business_Female_02', 'Female_Adult_14']);
 /** The hairline: height above the eyes, in metres, by degrees from the front to the nape. */
 const LINE = [[0, 0.068], [30, 0.064], [50, 0.05], [65, 0.028], [80, 0.018], [95, 0], [110, -0.02], [130, -0.05], [180, -0.068]];
 
@@ -13,6 +15,7 @@ const smooth = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 const log = (c) => c.slice(0, 3).map((v) => Math.log(v + 0.004));
+const hue = ([r, g, b]) => [(r - g) * 12, (g - b) * 12, (r + g + b) * 0.6];
 const middle = (list) => [0, 1, 2].map((a) => list.map((c) => c[a]).sort((x, y) => x - y)[list.length >> 1]);
 
 /**
@@ -22,7 +25,8 @@ const middle = (list) => [0, 1, 2].map((a) => list.map((c) => c[a]).sort((x, y) 
  */
 export function hairOn(name, { pos, uv, count }, eyes, islands, pic) {
   const above = new Float32Array(count).fill(-9);
-  const at = (i) => log(sample(pic, uv[i * 2], uv[i * 2 + 1]));
+  const told = FAIR.has(name) ? (c) => hue(log(c)) : log;
+  const at = (i) => told(sample(pic, uv[i * 2], uv[i * 2 + 1]));
   const eye = eyes.reduce((s, i) => s + pos[i * 3 + 1], 0) / eyes.length;
   const middleOf = (l, k) => l.reduce((s, i) => s + pos[i * 3 + k], 0) / l.length;
   let front = -Infinity;
@@ -33,7 +37,7 @@ export function hairOn(name, { pos, uv, count }, eyes, islands, pic) {
   const others = rest.filter((l) => !mouths.includes(l));
   // Loose pieces: locks, buns and tails, or white hats.
   const hats = others.filter((l) => {
-    const mean = middle(l.map(at)).map(Math.exp);
+    const mean = middle(l.map((i) => sample(pic, uv[i * 2], uv[i * 2 + 1])));
     return l.length > 20 && Math.min(...mean) > 0.3 && Math.max(...mean) < Math.min(...mean) * 1.25;
   });
   for (const l of others) if (!hats.includes(l)) for (const i of l) above[i] = 9;
@@ -64,7 +68,7 @@ export function hairOn(name, { pos, uv, count }, eyes, islands, pic) {
       if (h > 5) return 1;
       if (h < -5) return 0;
       if (!THIN.has(name) && h > 0.03) return 1;
-      const l = log(c);
+      const l = told(c);
       const t = axisOf.reduce((s, v, a) => s + v * (l[a] - skin[a]), 0) / (apart * apart);
       return Math.max(THIN.has(name) ? 0 : smooth(0.012, 0.03, h), 1 / (1 + Math.exp(-(9 * known + 2) * (Math.min(1.5, Math.max(-0.5, t)) - 0.45) - (1 - known * 0.75) * 2.6 * Math.min(1.6, Math.max(-1.6, h / 0.016)))));
     },
