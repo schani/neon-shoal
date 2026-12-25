@@ -5,22 +5,17 @@ export type P3 = readonly [number, number, number];
 /** What a vertex is made of. The actor material switches on it. */
 export const Kind = {
   cloth: 0,
-  skin: 1,
-  /** Glossy bead that blinks. */
-  eye: 2,
   /** Emits the slot colour. */
-  glow: 3,
-  /** Polished: visors, paint, boots. */
-  gloss: 4,
-  /** Opens with speech. */
-  mouth: 5,
-  metal: 6,
+  glow: 1,
+  /** Polished paint. */
+  gloss: 2,
+  metal: 3,
   /** Blinking light. */
-  blink: 7,
+  blink: 4,
   /** Head lamp, white. */
-  lamp: 8,
+  lamp: 5,
   /** Glazing with a lit cabin behind. */
-  cabin: 9,
+  cabin: 6,
 } as const;
 export type KindId = (typeof Kind)[keyof typeof Kind];
 
@@ -49,8 +44,6 @@ export class Sculpt {
   private slot = 0;
   private kind: KindId = Kind.cloth;
   private bone: Rig = 0;
-  /** When set, decides bones by position instead of the ring or default bone. */
-  weigh: ((x: number, y: number, z: number) => Rig) | null = null;
 
   /** Palette slot, surface and default bone of whatever comes next. */
   use(slot: number, kind: KindId = Kind.cloth, bone: Rig = this.bone): this {
@@ -63,7 +56,6 @@ export class Sculpt {
   private vert(p: P3, rig: Rig = this.bone, ao = 1): number {
     this.pos.push(...p);
     this.nor.push(0, 0, 0);
-    if (this.weigh) rig = this.weigh(...p);
     const [a, b, w] = typeof rig === 'number' ? [rig, rig, 0] : rig;
     this.rig.push(a, b, Math.round(w * 255), this.slot);
     this.surf.push(this.kind, Math.round(ao * 255), 0, 0);

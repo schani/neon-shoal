@@ -1,6 +1,6 @@
 import { CustomBlending, type MeshStandardNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type StorageInstancedBufferAttribute } from 'three/webgpu';
 import {
-  attribute, bool, cameraPosition, cameraWorldMatrix, cos, faceDirection, float, Fn, If, instanceIndex, interleavedGradientNoise, mix, normalGeometry, normalLocal, normalWorldGeometry, output, positionGeometry,
+  attribute, bool, cameraPosition, cameraWorldMatrix, cos, float, Fn, If, instanceIndex, interleavedGradientNoise, mix, normalGeometry, normalLocal, normalWorldGeometry, output, positionGeometry,
   positionPrevious, positionView, positionWorld, property, screenCoordinate, sin, smoothstep, storage, texture, uint, uniform, unpackUnorm4x8, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Fog } from '../../fog/fog';
@@ -212,7 +212,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
 
   // Runs first; every other slot reads the variables it fills.
   m.colorNode = Fn(() => {
-    const n: N = (draws === 'cards' ? (normalWorldGeometry as N).mul(faceDirection) : normalWorldGeometry).toVar();
+    const n: N = (normalWorldGeometry as N).toVar();
     const view: N = (cameraPosition as N).sub(positionWorld).normalize().toVar();
     const wet: N = (G.wet as N).mul(weather.y).toVar();
     s.ao.assign(shade.x);

@@ -101,6 +101,20 @@ export async function bakeBody(dir, name) {
   if (!existsSync(kept) || readFileSync(kept).length !== count * 4) writeFileSync(kept, occlusion(bvh, pos, nrm));
   const ao = new Float32Array(Uint8Array.from(readFileSync(kept)).buffer);
 
+  // Locks are flat pieces; lit like one round head of hair they do not show it.
+  const crown = bones.get('Head').getWorldPosition(new THREE.Vector3()).multiplyScalar(0.01).toArray();
+  crown[1] += 0.07;
+  for (let i = 0; i < count; i++) {
+    if (region.of[i] !== Region.hair) continue;
+    const from = [0, 1, 2].map((k) => pos[i * 3 + k] - crown[k]);
+    const far = Math.hypot(...from) || 1;
+    const share = 0.8 - 0.5 * Math.min(1, Math.max(0, (far - 0.13) / 0.1));
+    const face = Math.sign([0, 1, 2].reduce((a, k) => a + nrm[i * 3 + k] * from[k], 0)) || 1;
+    const n = [0, 1, 2].map((k) => nrm[i * 3 + k] * face * (1 - share) + (from[k] / far) * share);
+    const l = Math.hypot(...n) || 1;
+    for (let k = 0; k < 3; k++) nrm[i * 3 + k] = n[k] / l;
+  }
+
   const lods = LEVELS.map(([solid, hair]) => [simplify(tris[0], solid, pos, nrm, uv), simplify(tris[1], hair, pos, nrm, uv)]);
 
   // Bind pose of the shared skeleton.

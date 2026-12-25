@@ -1,5 +1,5 @@
 import type { Material } from 'three/webgpu';
-import { cameraPosition, cos, float, Fn, fract, max, mix, normalWorld, positionWorld, sin, smoothstep, step, vec3 } from 'three/tsl';
+import { cameraPosition, float, Fn, fract, max, mix, normalWorld, positionWorld, step, vec3 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import { lit } from '../materials/lit';
@@ -19,7 +19,7 @@ export interface ActorSurface {
   power?: N;
 }
 
-/** Shared shading for people, animals and vehicles: city light, wet sheen, soft rim, and the parts that glow. */
+/** Shading of vehicles: city light, wet sheen, soft rim, and the parts that glow. */
 export function actorMaterial(gi: RadianceVolume, s: ActorSurface): Material {
   const is = (k: number): N => s.kind.sub(k).abs().lessThan(0.5);
   const view: N = (cameraPosition as N).sub(positionWorld).normalize();
@@ -27,8 +27,6 @@ export function actorMaterial(gi: RadianceVolume, s: ActorSurface): Material {
   const glowing: N = is(Kind.glow).or(is(Kind.blink)).or(is(Kind.lamp));
   const albedo: N = Fn(() => {
     const c: N = s.tint.mul(s.ao).toVar();
-    c.assign(is(Kind.eye).select(vec3(0.012, 0.01, 0.012), c));
-    c.assign(is(Kind.mouth).select(vec3(0.12, 0.02, 0.02), c));
     c.assign(is(Kind.cabin).select(vec3(0.01, 0.014, 0.018), c));
     return glowing.select(c.mul(0.25), c);
   })();
@@ -41,25 +39,11 @@ export function actorMaterial(gi: RadianceVolume, s: ActorSurface): Material {
     e.addAssign(is(Kind.lamp).select(vec3(1, 0.93, 0.8).mul(mix(float(2), float(14), G.night)).mul(dim), vec3(0)));
     // Lit interior seen through tinted glass, stronger face-on.
     e.addAssign(is(Kind.cabin).select(s.tint.mul(facing.mul(0.8).add(0.1)).mul(mix(float(0.15), float(0.9), G.night)).mul(dim), vec3(0)));
-    // Catchlight that makes a bead read as an eye.
-    const spark: N = smoothstep(0.86, 0.93, (normalWorld as N).dot(view.add(vec3(0.25, 0.75, 0)).normalize()));
-    e.addAssign(is(Kind.eye).select(vec3(0.9).mul(spark), vec3(0)));
     return e;
   })();
   const soaked: N = max((normalWorld as N).y, 0).mul(G.wet);
-  const rough: N = is(Kind.eye).or(is(Kind.cabin)).select(float(0.06), is(Kind.gloss).select(float(0.24), is(Kind.metal).select(float(0.32), mix(float(0.82), float(0.38), soaked))));
-  const m = lit(gi, { albedo, rough, metal: is(Kind.metal).select(float(0.85), float(0)), ao: s.ao, soft: is(Kind.skin).or(is(Kind.cloth)).select(float(0.35), float(0)), glow: extra });
+  const rough: N = is(Kind.cabin).select(float(0.06), is(Kind.gloss).select(float(0.24), is(Kind.metal).select(float(0.32), mix(float(0.82), float(0.38), soaked))));
+  const m = lit(gi, { albedo, rough, metal: is(Kind.metal).select(float(0.85), float(0)), ao: s.ao, soft: is(Kind.cloth).select(float(0.35), float(0)), glow: extra });
   m.userData.moves = true;
   return m;
 }
-
-/** Eyelids: a quick close every few seconds, sometimes twice. */
-export const blink = (seed: N): N => {
-  const t: N = (G.time as N).mul(0.27).add(seed.mul(13));
-  const a: N = smoothstep(0.985, 0.992, cos(t.mul(6.2832)));
-  const b: N = smoothstep(0.985, 0.995, cos(t.mul(6.2832).add(0.42))).mul(step(0.4, fract(t.floor().mul(0.37).add(seed))));
-  return max(a, b);
-};
-
-/** 0..1 opening of a talking mouth. */
-export const chatter = (seed: N): N => sin((G.time as N).mul(17).add(seed.mul(50))).mul(0.5).add(0.5).mul(sin((G.time as N).mul(2.7).add(seed.mul(9))).mul(0.5).add(0.5));
