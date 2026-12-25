@@ -2,7 +2,9 @@ import type { MeshWriter } from '../../../../engine';
 import type { RoomCtx } from '../../context';
 
 /** Segments of a rounded corner. Shared by walls, ledges, roofs and soffits so their edges meet. */
-const ARC = 5;
+const ARC = 7;
+/** Tangent length of rounded building corners. */
+export const ROUND = 1.5;
 
 /**
  * Plan of one building edge in the edge frame (x right, z out), from the rounded corner on its left to where the
@@ -126,6 +128,97 @@ export function edgePath(c: RoomCtx, k: number, round: number): Path {
     add(width, 0, mx, mz, 0, 1, width);
   }
   return path;
+}
+
+/** The stretch of a path between two distances along the wall. New ends in a straight run are square to the wall. */
+export function cut(p: Path, from: number, to: number): Path {
+  const q: Path = { ...p, x: [], z: [], mx: [], mz: [], nx: [], nz: [], u: [], first: 0 };
+  const last = p.u.length - 1;
+  const put = (u: number, i: number, t: number) => {
+    const j = Math.min(last, i + 1);
+    const lerp = (a: number[]) => a[i]! + (a[j]! - a[i]!) * t;
+    let [nx, nz, mx, mz] = [0, 1, 0, 1];
+    if (i < p.first && t < 1) {
+      [nx, nz] = [lerp(p.nx), lerp(p.nz)];
+      const l = Math.hypot(nx, nz) || 1;
+      [nx, nz] = [nx / l, nz / l];
+      [mx, mz] = [nx, nz];
+    } else if (t <= 0 || t >= 1) {
+      const k = t <= 0 ? i : j;
+      [nx, nz, mx, mz] = [p.nx[k]!, p.nz[k]!, p.mx[k]!, p.mz[k]!];
+    }
+    q.x.push(lerp(p.x));
+    q.z.push(lerp(p.z));
+    q.nx.push(nx);
+    q.nz.push(nz);
+    q.mx.push(mx);
+    q.mz.push(mz);
+    q.u.push(u);
+  };
+  const at = (u: number) => {
+    let i = 0;
+    while (i < last - 1 && p.u[i + 1]! < u) i++;
+    put(u, i, Math.max(0, Math.min(1, (u - p.u[i]!) / Math.max(1e-6, p.u[i + 1]! - p.u[i]!))));
+  };
+  at(from);
+  for (let i = 1; i < last; i++) if (p.u[i]! > from + 1e-4 && p.u[i]! < to - 1e-4) put(p.u[i]!, i, 0);
+  at(to);
+  while (q.first < q.u.length - 1 && q.u[q.first]! < p.x0 - 1e-4) q.first++;
+  q.x0 = Math.max(p.x0, from);
+  q.x1 = Math.min(p.x1, to);
+  return q;
+}
+
+export interface Opening {
+  /** Distances along the wall. */
+  u0: number;
+  u1: number;
+  y0: number;
+  y1: number;
+  deep: number;
+  /** Draws what stands in it; `q` is its stretch of the wall. */
+  fill(q: Path): void;
+}
+
+/** Wall of height `h` along the path with openings and their reveals, in the current surface. Openings must not share a distance. */
+export function openWall(w: MeshWriter, p: Path, h: number, openings: readonly Opening[]): void {
+  const list = [...openings].sort((a, b) => a.u0 - b.u0);
+  let u = p.u[0]!;
+  const wall = (q: Path, y0: number, y1: number) => y1 - y0 > 1e-3 && sweep(w, q, [y0, 0, y1, 0]);
+  for (const o of list) {
+    if (o.u0 > u + 1e-3) wall(cut(p, u, o.u0), 0, h);
+    const q = cut(p, o.u0, o.u1);
+    const d = -o.deep;
+    wall(q, 0, o.y0);
+    wall(q, o.y1, h);
+    if (o.y0 > 1e-3) sweep(w, q, [o.y0, 0, o.y0, d]);
+    sweep(w, q, [o.y1, d, o.y1, 0]);
+    const n = q.x.length - 1;
+    const point = (k: number, y: number, z: number): [number, number, number] => [q.x[k]! + q.mx[k]! * z, y, q.z[k]! + q.mz[k]! * z];
+    w.quad(point(0, o.y0, 0), point(0, o.y0, d), point(0, o.y1, d), point(0, o.y1, 0));
+    w.quad(point(n, o.y0, d), point(n, o.y0, 0), point(n, o.y1, 0), point(n, o.y1, d));
+    u = o.u1;
+  }
+  if (p.u[p.u.length - 1]! > u + 1e-3) wall(cut(p, u, p.u[p.u.length - 1]!), 0, h);
+  for (const o of list) o.fill(cut(p, o.u0, o.u1));
+}
+
+/** Sheet at depth d with uv 0..1 across the whole stretch: panes, posters, screens. */
+export function sheetAlong(w: MeshWriter, p: Path, y0: number, y1: number, d: number): void {
+  const n = p.x.length - 1;
+  const [from, to] = [p.u[0]!, p.u[n]!];
+  let i = 0;
+  for (let k = 0; k <= n; k++) {
+    const u = (p.u[k]! - from) / (to - from);
+    const [x, z] = [p.x[k]! + p.mx[k]! * d, p.z[k]! + p.mz[k]! * d];
+    const m = w.vertex(x, y0, z, p.nx[k]!, 0, p.nz[k]!, u, 0);
+    w.vertex(x, y1, z, p.nx[k]!, 0, p.nz[k]!, u, 1);
+    if (k) {
+      w.tri(i, m, m + 1);
+      w.tri(i, m + 1, i + 1);
+    }
+    i = m;
+  }
 }
 
 /** Put the writer in the edge's frame at height y. */
@@ -299,12 +392,6 @@ export function band(w: MeshWriter, outer: ArrayLike<number>, inner: ArrayLike<n
     }
   }
   w.pop();
-}
-
-/** Blend two sRGB hex colours. */
-export function mix(a: number, b: number, t: number): number {
-  const f = (s: number) => Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t) << s;
-  return f(16) | f(8) | f(0);
 }
 
 /**
