@@ -35,9 +35,9 @@ const TYPES: readonly Type[] = [
   { model: 'sedan', share: 0.36, cruise: 13, heavy: 0.1, room: 1 },
   { model: 'taxi', share: 0.2, cruise: 12, paints: [[0xa8690f, 0x17181a]], heavy: 0.1, room: 1 },
   { model: 'van', share: 0.18, cruise: 10.5, heavy: 0.35, room: 1.3 },
-  { model: 'bus', share: 0.05, cruise: 8.5, paints: [[0x27484c, 0xa39f90], [0x23304f, 0xa8a69c]], heavy: 0.8, room: 1.8, bus: true },
-  { model: 'shuttle', share: 0.04, cruise: 9.5, paints: [[0x7a2219, 0xb3a98f], [0x8a5a14, 0x2b2d2c]], heavy: 0.6, room: 1.4, bus: true },
-  { model: 'tram', share: 0.05, cruise: 7.5, paints: [[0x1d4632, 0xb7a67c], [0x5d1b22, 0x9f9a8a]], heavy: 0.9, room: 1.8, bus: true },
+  { model: 'bus', share: 0.05, cruise: 8.5, paints: [[0x2c6068, 0xc0bba8], [0x30488a, 0xc6c3b4]], heavy: 0.8, room: 1.8, bus: true },
+  { model: 'shuttle', share: 0.04, cruise: 9.5, paints: [[0x9a2c20, 0xc8bd9e], [0xb07a1c, 0x3c403e]], heavy: 0.6, room: 1.4, bus: true },
+  { model: 'tram', share: 0.05, cruise: 7.5, paints: [[0x2a7048, 0xd0bf8c], [0x8a2a32, 0xc4bda8]], heavy: 0.9, room: 1.8, bus: true },
   { model: 'lifter', share: 0.1, cruise: 7.5, paints: [[0xa05212, 0x2c2e30]], heavy: 0.9, room: 1.6 },
   { model: 'police', share: 0.06, cruise: 14.5, paints: [[0x15181c, 0xb4b2aa]], heavy: 0.1, room: 1 },
 ];
