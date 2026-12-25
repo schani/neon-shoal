@@ -27,7 +27,8 @@ export async function still({ scene, engine, town }) {
   engine.pipeline.pin?.(1);
   // Clear air: haze flattens the higher floors.
   const { G } = await import(/* @vite-ignore */ `${location.origin}/src/engine/globals.ts`);
-  Object.defineProperty(G.fogDensity, 'value', { get: () => 0, set() {} });
+  const { SKY } = await import(/* @vite-ignore */ `${location.origin}/src/engine/sky/skyState.ts`);
+  for (const air of [G.fogDensity, SKY.aerial, SKY.murk]) Object.defineProperty(air, 'value', { get: () => 0, set() {} });
   // A plain lens, and stops enough to see into the shade.
   Object.assign(engine.pipeline.lens, { glare: 0, vignette: 0, grain: 0, aberration: 0 });
 }
