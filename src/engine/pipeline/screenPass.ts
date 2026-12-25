@@ -83,8 +83,4 @@ export class ScreenPass {
     renderer.setRenderTarget(null);
     await done;
   }
-
-  dispose(): void {
-    (this.quad.material as NodeMaterial).dispose();
-  }
 }

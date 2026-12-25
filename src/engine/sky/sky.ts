@@ -52,7 +52,7 @@ export class Sky {
     SKY.city.value = amount;
   }
 
-  update(_dt: number): void {
+  update(): void {
     // Clouds stay lit a while after the ground has lost the sun, redder the longer the light has travelled.
     const el = SKY.sunPos.value.y as number;
     const up = Math.min(1, Math.max(0, (el + 0.17) / 0.2));

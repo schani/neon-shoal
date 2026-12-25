@@ -1,4 +1,4 @@
-import { AdditiveBlending, BackSide, Color, CylinderGeometry, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry, type StorageTexture, Vector3, Vector4 } from 'three/webgpu';
+import { AdditiveBlending, BackSide, Color, CylinderGeometry, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry, type StorageTexture, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { attribute, cameraPosition, cameraViewMatrix, float, Fn, instanceIndex, Loop, positionLocal, positionView, positionWorld, screenCoordinate, select, smoothstep, uniform, uniformArray, uv, varying, vec2, vec3 } from 'three/tsl';
 import { G } from '../globals';
 import type { N } from '../nodes';
@@ -11,6 +11,8 @@ const u = (v: unknown): N => (uniform as N)(v);
 /** Radius of a lens, metres. */
 const LENS = 0.16;
 const STEPS = 5;
+/** Room for so many, so that every giant has the same shaders. */
+const LENSES = 3;
 
 /** What the projectors of a giant do to the air: cones of streaked light from the lenses, and rain that shines around the figure. */
 export class Shafts {
@@ -20,7 +22,7 @@ export class Shafts {
   private readonly middle: N = u(new Vector3());
 
   constructor(private readonly noise: StorageTexture, private readonly spec: FigureSpec, private readonly presence: N) {
-    this.aims = spec.lenses.map(() => new Vector4(0, 1, 0, 1));
+    this.aims = Array.from({ length: LENSES }, () => new Vector4(0, 1, 0, 1));
     const tint: N = u(new Color(spec.hue));
     this.root.name = 'holo:shafts';
     if (spec.lenses.length) this.root.add(this.cones(tint));
@@ -42,8 +44,8 @@ export class Shafts {
     const g = new InstancedBufferGeometry();
     g.setAttribute('position', tube.getAttribute('position'));
     g.setIndex(tube.getIndex());
-    g.instanceCount = lenses.length;
-    const from: N = (uniformArray as N)(lenses.map((l) => new Vector3(...l)), 'vec3').element(instanceIndex);
+    g.instanceCount = Math.min(LENSES, lenses.length);
+    const from: N = (uniformArray as N)(this.aims.map((_, i) => new Vector3(...(lenses[i] ?? ([0, 0, 0] as const)))), 'vec3').element(instanceIndex);
     const to: N = (uniformArray as N)(this.aims, 'vec4').element(instanceIndex);
     const m = this.material();
     m.side = BackSide;
@@ -104,7 +106,7 @@ export class Shafts {
   private shower(tint: N): Mesh {
     const { height } = this.spec;
     const m = this.material();
-    const at: N = (attribute as N)('position', 'vec3').xy.mul(vec2(height * 1.3, height * 1.5));
+    const at: N = (attribute as N)('position', 'vec3').xy.mul(u(new Vector2(height * 1.3, height * 1.5)));
     const across = (row: 'x' | 'y'): N => vec3((cameraViewMatrix as N).element(0)[row], (cameraViewMatrix as N).element(1)[row], (cameraViewMatrix as N).element(2)[row]);
     m.positionNode = this.middle.add(across('x').mul(at.x)).add(across('y').mul(at.y));
     m.colorNode = F(() => {

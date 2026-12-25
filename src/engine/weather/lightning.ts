@@ -20,6 +20,7 @@ export class Lightning {
     m.lights = false;
     m.fog = false;
     m.side = DoubleSide;
+    m.forceSinglePass = true;
     m.blending = AdditiveBlending;
     const branch: N = float(instanceIndex);
     m.vertexNode = F(() => {

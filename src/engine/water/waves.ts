@@ -37,7 +37,7 @@ const turned = (p: N, angle: number): N => vec2(p.x.mul(Math.cos(angle)).sub(p.y
  */
 export class Waves {
   private readonly waves = BANDS.map((b, i) => spectrum(b, 7919 * (i + 3)));
-  private readonly floats = this.waves.map((w) => strongest(w, 48));
+  private readonly floats = strongest(this.waves[0]!, 48);
   private readonly maps = BANDS.map(() => {
     const map = new StorageTexture(SIZE, SIZE);
     map.type = HalfFloatType;
@@ -182,7 +182,7 @@ export class Waves {
     const px = x * Math.cos(b.turn) - z * Math.sin(b.turn) - half;
     const pz = x * Math.sin(b.turn) + z * Math.cos(b.turn) - half;
     let h = 0;
-    for (const w of this.floats[0]!) {
+    for (const w of this.floats) {
       const a = w.kx * px + w.kz * pz - w.omega * this.clock.value;
       h += w.re * Math.cos(a) - w.im * Math.sin(a);
     }

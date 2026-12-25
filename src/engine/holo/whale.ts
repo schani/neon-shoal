@@ -1,15 +1,14 @@
-import { type BufferGeometry, Color, Mesh, type StorageTexture, Vector4 } from 'three/webgpu';
-import { attribute, cos, float, Fn, mix, modelWorldMatrix, normalLocal, positionLocal, sin, smoothstep, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { type BufferGeometry, Color, Mesh, type MeshBasicNodeMaterial, type StorageTexture, Vector4 } from 'three/webgpu';
+import { attribute, cos, float, Fn, mix, modelWorldMatrix, normalLocal, positionLocal, sin, smoothstep, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
 import type { N } from '../nodes';
 import { tile } from '../sky/noise';
-import { filmLight, lines, projection, solidify } from './hologram';
+import { depthOf, filmLight, lines, own, projection, solidify } from './hologram';
 import { Loft, type Station } from './loft';
 
 const F = Fn as N;
-const u = (v: unknown): N => (uniform as N)(v);
 
 /** Humpback, all measures as a share of its length. */
 const BODY: readonly Station[] = [
@@ -81,16 +80,17 @@ export interface WhalePose {
   presence: number;
 }
 
-/** A humpback filmed under water, swimming with its whole spine. */
-export class Whale {
-  readonly mesh: Mesh;
-  private readonly motion: N = u(new Vector4());
-  private readonly beat: N = u(0.5);
-  private readonly presence: N = u(0);
+/** Shared look and movement of all whales. */
+export class WhaleSkin {
+  readonly light: MeshBasicNodeMaterial;
+  readonly depth: MeshBasicNodeMaterial;
+  private readonly motion: N = own('motion', new Vector4());
+  private readonly beat: N = own('beat', 0);
+  private readonly presence: N = own('presence', 0);
 
-  constructor(fog: Fog, noise: StorageTexture, length: number, hue: number) {
+  constructor(fog: Fog, noise: StorageTexture) {
     const aux: N = attribute('aux', 'vec3');
-    const L = float(length) as N;
+    const L: N = own('length', 1);
     // The spine follows an arc in both planes; the beat travels from the shoulders to the flukes.
     const bend = (): { p: N; n: N } => {
       const src: N = positionLocal;
@@ -147,33 +147,39 @@ export class Whale {
       const sun: N = filmLight(n, vec3(0.25, 1, 0.15)).mul(caustic);
       return hide.mul(vec3(1, 0.97, 0.88).mul(sun).mul(1.9).add(vec3(0.2, 0.34, 0.45).mul(n.y.mul(-0.25).add(0.75))));
     })();
-    const m = projection(fog, noise, {
+    this.light = projection(fog, noise, {
       picture,
-      tint: u(new Color(hue)),
-      size: length * 0.6,
+      tint: own('tint', new Color()),
+      size: L.mul(0.6),
       normal,
       presence: this.presence.mul(smoothstep(0, 0.15, this.presence.mul(1.2).sub(skin.z))),
       position: F(() => bend().p)(),
       softness: 2.5,
       gain: 1,
     });
-    this.mesh = new Mesh(geometry(), m);
+    this.depth = depthOf(this.light);
+  }
+}
+
+/** A humpback filmed under water, swimming with its whole spine. */
+export class Whale {
+  readonly mesh: Mesh;
+
+  constructor(skin: WhaleSkin, length: number, hue: number) {
+    this.mesh = new Mesh(geometry(), skin.light);
     this.mesh.name = 'holo:whale';
     this.mesh.frustumCulled = false;
     this.mesh.layers.enable(LAYER_REFLECT);
     this.mesh.rotation.order = 'YXZ';
-    solidify(this.mesh);
+    Object.assign(this.mesh.userData, { length, tint: new Color(hue), motion: new Vector4(), beat: 0, presence: 0 });
+    solidify(this.mesh, skin.depth);
   }
 
   pose(p: WhalePose): void {
     this.mesh.position.set(p.x, p.y, p.z);
     this.mesh.rotation.set(-p.pitch, p.yaw, p.roll);
-    this.motion.value.set(p.phase, p.turn, p.lift, 0);
-    this.beat.value = p.beat;
-    this.presence.value = p.presence;
-  }
-
-  dispose(): void {
-    (this.mesh.material as { dispose(): void }).dispose();
+    this.mesh.userData.motion.set(p.phase, p.turn, p.lift, 0);
+    this.mesh.userData.beat = p.beat;
+    this.mesh.userData.presence = p.presence;
   }
 }

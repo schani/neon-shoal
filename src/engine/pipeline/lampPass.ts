@@ -42,10 +42,6 @@ export class LampPass {
     this.gathered.resize(Math.ceil(width / 2), Math.ceil(height / 2));
   }
 
-  dispose(): void {
-    this.gathered.dispose();
-  }
-
   /** Shader: light from the surface at `pixel` towards the eye. */
   shine(pixel: N, d: N, position: N): N {
     const { surface, paint, matter } = this.s;

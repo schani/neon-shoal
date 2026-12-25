@@ -192,7 +192,7 @@ export class CityScene {
     if (!news) return;
     this.news = null;
     this.shoreline.update(news);
-    const vents = [...this.architecture.anchors('steam', 'mist', 'smoke', 'flame', 'sparks', 'spores'), ...this.formationView.vents()];
+    const vents = [...this.architecture.anchors('steam', 'mist', 'smoke', 'flame', 'sparks'), ...this.formationView.vents()];
     this.engine.weather.setVents(vents);
     this.voxelizer.update(news, [...this.architecture.emitters(), ...this.formationView.emitters()]);
     this.sound.rebuild(this.formations, vents);

@@ -67,10 +67,6 @@ export class LocalExposure {
     return exp2(burn.add(dodge));
   }
 
-  dispose(): void {
-    for (const s of this.steps) s.dispose();
-  }
-
   /** Gaussian over 25 taps of `of(texel)`, two texels apart. */
   private blur(source: N, of: (c: N) => N): (here: N) => N {
     return (here) => {

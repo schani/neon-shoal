@@ -14,9 +14,6 @@ const FORMATS: Record<TextureKind, { block: GPUTextureFormat; plain: GPUTextureF
 const canCompress = (device: GPUDevice): boolean => device.features.has('texture-compression-bc');
 export const arrayFormat = (device: GPUDevice, kind: TextureKind): GPUTextureFormat => FORMATS[kind][canCompress(device) ? 'block' : 'plain'];
 
-/** Bytes one layer takes on the GPU, mips included. */
-export const layerBytes = (device: GPUDevice, kind: TextureKind, size: number): number => ((canCompress(device) ? FORMATS[kind].bytes / 16 : 4) * size * size * 4) / 3;
-
 const COMMON = /* wgsl */ `
 override KIND: u32 = 0u;
 override PLAIN: bool = false;

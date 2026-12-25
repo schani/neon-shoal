@@ -32,6 +32,7 @@ import { hash22, tile } from '../sky/noise';
 import { cityGlow } from '../sky/radiance';
 import type { Sky } from '../sky/sky';
 import { SKY } from '../sky/skyState';
+import { BowWaves, type Waterline } from './bowWaves';
 import { flotsam } from './flotsam';
 import { foamOn } from './foam';
 import { glitter } from './glints';
@@ -57,6 +58,7 @@ export class Water {
   private readonly waves: Waves;
   private readonly ripples: Ripples;
   private readonly mirror: PlanarReflection;
+  private readonly bows: BowWaves;
   /** Radians from the top to the bottom of the view. */
   private readonly view: N = (uniform as N)(0.6);
 
@@ -95,6 +97,7 @@ export class Water {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -1000;
     scene.add(this.mesh);
+    this.bows = new BowWaves(scene, gi, sky, fog, camera, (xz) => this.waves.height(xz).add(this.ripples.sample(xz).x.mul(0.6)));
   }
 
   /** xy: slope with ripples and rain. z: crest fold. w: slope variance below pixel size. */
@@ -292,6 +295,11 @@ export class Water {
     this.ripples.drop(x, z, strength, 1.4 + strength * 2.2);
   }
 
+  /** Foam round a hull under way, asked for every frame. `way`: metres it has run. `presence`: 0..1. */
+  plough(line: Waterline, x: number, y: number, z: number, yaw: number, speed: number, way: number, presence: number): void {
+    this.bows.add(line, x, y, z, yaw, speed, way, presence);
+  }
+
   /** Height of the swell, for things that float. */
   heightAt(x: number, z: number): number {
     return this.waves.heightAt(x, z);
@@ -308,6 +316,7 @@ export class Water {
     this.waves.update(dt);
     this.ripples.update(dt);
     this.mirror.update(camera);
+    this.bows.update();
   }
 }
 

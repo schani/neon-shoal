@@ -55,10 +55,6 @@ export class GrowBuffer {
     this.onGrow();
   }
 
-  dispose(): void {
-    this.buffer.destroy();
-  }
-
   private create(size: number): GPUBuffer {
     return this.device.createBuffer({ label: this.label, size: Math.ceil(size / 256) * 256, usage: this.usage | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   }
