@@ -203,6 +203,26 @@ export class Clouds {
     return vec4(c.rgb.mul(carved.div(a.max(0.02)).min(1.5)).mul(lumps.mul(0.4).add(1).max(0.3)), carved);
   }
 
+  /** Lightning inside the deck: the cell it strikes from lights up, and a second one answers. Thin folds shine, thick ones stay dark. */
+  flash(dir: N): N {
+    return F(() => {
+      const glow: N = float(0).toVar();
+      If(G.flash.greaterThan(0.002), () => {
+        const at: N = dir.xz.div(dir.y.max(0).add(BEND)).mul(BASE + 120).toVar();
+        const s: N = SKY.strike;
+        const spot = (x: N, z: N, wide: number): N => {
+          const d: N = at.sub(vec2(x, z)).toVar();
+          return exp(d.dot(d).div(-2 * wide * wide));
+        };
+        const cells: N = spot(s.x, s.z, 480).add(spot(s.x, s.z, 1900).mul(0.4)).add(spot(s.z.mul(-1.2), s.x.mul(1.2), 620).mul(G.flash).mul(0.6)).add(0.03);
+        const p: N = vec3(at.x.sub(SKY.drift.x.mul(PACE)), 240, at.y.sub(SKY.drift.y.mul(PACE))).toVar();
+        const folds: N = block(this.volume, p.div(1630)).r.mul(0.5).add(block(this.volume, p.div(610).add(0.4)).r.mul(0.35)).add(block(this.volume, p.div(170)).g.mul(0.15));
+        glow.assign(cells.mul(mix(float(3.2), float(0.15), smoothstep(0.34, 0.72, folds))).mul(G.flash));
+      });
+      return glow;
+    })();
+  }
+
   /** A slanted unit step on the sky dome. */
   private across(dir: N): N {
     return dir.cross(vec3(0.35, 0.9, 0.26)).normalize();
