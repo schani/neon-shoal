@@ -117,6 +117,8 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
 
   const noise: N = (interleavedGradientNoise as N)((screenCoordinate as N).xy.add((G.frame as N).toFloat().mod(64).mul(5.588238)));
   const seen = (dither: N): N => (cut ? (propView as N)(vUv, vB.w, dither) : vUv);
+  // A far tree's picture is all fine leaves, which the smaller mips would smear; TAA settles them.
+  const [ux, uy] = [vUv.dFdx(), vUv.dFdy()].map((d: N) => (cut ? d.mul(vB.w.greaterThan(255).select(float(0.5), float(1))) : d)) as [N, N];
   const awake: N = varying(anim.wake(part, part.toFloat().mul(0.6180339887).fract()));
   const state = lens.state(part);
   const maps = (l: Maps): N[] => [l.color, l.normal, l.mask].map((t) => texture(t.map));
@@ -129,7 +131,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
     const px: N = turnBack((positionView as N).dFdx()).toVar();
     const py: N = turnBack((positionView as N).dFdy()).toVar();
     const args = [
-      positionWorld, vNormal, away.div(dist.max(1e-4)), dist, px, py, seen(noise), vUv.dFdx(), vUv.dFdy(), vNormal.dFdx(), vNormal.dFdy(), vA, vB, state.y,
+      positionWorld, vNormal, away.div(dist.max(1e-4)), dist, px, py, seen(noise), ux, uy, vNormal.dFdx(), vNormal.dFdy(), vA, vB, state.y,
       vec4(G.night, G.wet, G.rain, 0), vec2(G.time, G.flash), roofs.open(positionWorld, vNormal),
     ];
     const o: N = ((cut ? cutProp : solidProp) as N)(...args, ...pictures).toVar();
@@ -149,7 +151,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
   m.emissiveNode = glow;
   if (cut) {
     const color = library.maps.cut.color.map;
-    const mask = (dither: N, fade: N): N => bool((propMask as N)(seen(dither), vUv.dFdx(), vUv.dFdy(), vA, dither, fade, vB.w.shiftRight(31).toFloat(), texture(color), texture(color)));
+    const mask = (dither: N, fade: N): N => bool((propMask as N)(seen(dither), ux, uy, vA, dither, fade, texture(color), texture(color)));
     m.maskNode = mask(noise, vA.y.shiftRight(24));
     m.maskShadowNode = mask(float(0.5), vA.y.mul(0));
   }

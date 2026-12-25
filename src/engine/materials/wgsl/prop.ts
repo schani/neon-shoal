@@ -97,17 +97,17 @@ export const cutProp = wgslFn(surface('cutProp', ['A']), includes);
 export const propView = wgslFn(/* wgsl */ `
 fn propView(uv: vec2f, view: u32, dither: f32) -> vec2f {
   if (view < 0x80000000u) { return uv; }
-  let share = smoothstep(vec2f(0.25), vec2f(0.75), vec2f(f32((view >> 8u) & 255u), f32((view >> 16u) & 255u)) / 255.0);
+  let share = smoothstep(vec2f(0.4), vec2f(0.6), vec2f(f32((view >> 8u) & 255u), f32((view >> 16u) & 255u)) / 255.0);
   let side = ((view & 15u) + select(0u, 1u, fract(dither * 5.3 + 0.17) < share.x)) % 12u; let height = ((view >> 4u) & 7u) + select(0u, 1u, fract(dither * 11.7 + 0.31) < share.y);
   let tile = height * 12u + side; return uv + vec2f(f32(tile % 8u), f32(tile / 8u)) / 8.0;
 }`);
 
-/** Whether a pixel of a cut-out belongs to it. \`dither\` is 0..1 noise; the top byte of \`fade\` dissolves one level into the next. `sheer` 1 keeps partial cover, 0 firm edges. */
+/** Whether a pixel of a cut-out belongs to it. \`dither\` is 0..1 noise; the top byte of \`fade\` dissolves one level into the next. */
 export const propMask = wgslFn(/* wgsl */ `
-fn propMask(uv: vec2f, dx: vec2f, dy: vec2f, a: vec4u, dither: f32, fade: u32, sheer: f32, color: texture_2d_array<f32>, colorS: sampler) -> bool {
+fn propMask(uv: vec2f, dx: vec2f, dy: vec2f, a: vec4u, dither: f32, fade: u32, color: texture_2d_array<f32>, colorS: sampler) -> bool {
   let kind = (a.z >> 11u) & 7u; let f = f32(fade & 127u) / 127.0; let d2 = fract(dither * 7.13 + 0.37);
   if (fade > 127u) { if (d2 < f) { return false; } } else if (fade > 0u && d2 >= f) { return false; }
   if (kind == 1u) { return dither < 0.34; }
-  let o = textureSampleGrad(color, colorS, uv, i32(a.z & 255u), dx, dy).a; let blur = max(sheer, clamp(max(length(dx), length(dy)) * 1024.0 * 0.25, 0.08, 1.0));
+  let o = textureSampleGrad(color, colorS, uv, i32(a.z & 255u), dx, dy).a; let blur = clamp(max(length(dx), length(dy)) * 1024.0 * 0.25, 0.08, 1.0);
   return clamp((o - 0.5) / blur + 0.5, 0.0, 1.0) > dither * 0.98 + 0.01;
 }`);

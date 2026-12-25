@@ -138,7 +138,7 @@ export function tree(raw, e, layerOf) {
     }
     return b.done();
   };
-  const cut = [quads.done(), clumped(TWIGS, 2800), clumped(TUFTS, 1200)];
+  const cut = [quads.done(), clumped(TWIGS, 2800), clumped(TUFTS, 1000)];
 
   const trunk = levels(weld(wood.map((s) => ({ ...s, layer: layerOf(s.material, e), kind: KIND.solid }))), 9000);
   const none = { v: new Float32Array(0), index: new Uint32Array(0), error: 0 };
@@ -165,8 +165,7 @@ export function tree(raw, e, layerOf) {
     const normal = Float32Array.from(s.normal);
     for (let i = 0; i < n; i++) {
       const p = [s.position[i * 3], s.position[i * 3 + 1], s.position[i * 3 + 2]];
-      // Nothing casts shadows on the card itself, so its pictures carry more of the shade.
-      ao[i] = light(p) ** 1.6;
+      ao[i] = light(p);
       if (s === leaves) normal.set(puff(p, [normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2]], 0.5), i * 3);
     }
     return { ...s, ao, normal, through: s === leaves ? 0.6 : 0.05 };
@@ -174,6 +173,8 @@ export function tree(raw, e, layerOf) {
   const views = new Sheet(VIEWS.size);
   const tile = VIEWS.size / VIEWS.row;
   sides.forEach(({ right, up }, i) => views.draw(shaded, { center: mid, right, up, half: [half, half] }, (i % VIEWS.row) * tile + EDGE, Math.floor(i / VIEWS.row) * tile + EDGE, tile - 2 * EDGE, tile - 2 * EDGE));
+  // Nothing casts shadows on the card itself, so its pictures carry them.
+  views.relief(10, 0.9);
   views.bleed();
   const far = new Builder(() => 0, KIND.view);
   // An eighth of its size, so that it leaves the model's box alone.
@@ -181,8 +182,10 @@ export function tree(raw, e, layerOf) {
   const [u0, u1] = [EDGE / VIEWS.size, (tile - EDGE) / VIEWS.size];
   far.quad([[-f, -f], [f, -f], [f, f], [-f, f]].map(([x, y]) => add(mid, [x, y, 0], 1)), [u0, u1, u1, u0], () => [0, 0, 1], layerOf(save(raw, `${e.name}_view_cards`, views, VIEWS.size), e), () => 0);
 
-  // Tufts deviate more than the pictures of the scan itself.
-  return { solid, cut: [...cut, far.done()].map((l, i) => ({ ...l, error: height * [0, 0.004, 0.021, 0.01][i] })) };
+  // The pictures take over once their pixels are no larger than the screen's.
+  const pixel = (half * 2 * 1.1) / (tile - 2 * EDGE);
+  const error = [0, height * 0.004, pixel * 0.9, pixel];
+  return { solid, cut: [...cut, far.done()].map((l, i) => ({ ...l, error: error[i] })) };
 }
 
 /** Write a sheet and describe it as a material. */

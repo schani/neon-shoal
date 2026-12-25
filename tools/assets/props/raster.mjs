@@ -122,6 +122,38 @@ export class Sheet {
       }
   }
 
+  /**
+   * Bring out clumps `reach` pixels wide that lie in the light or in the shade, for pictures seen too small for real
+   * shadows between them: colour and occlusion follow the difference from their surroundings.
+   */
+  relief(reach, strength) {
+    const n = this.size;
+    // Mean occlusion of the opaque pixels within r.
+    const mean = (r) => {
+      const sum = new Float64Array((n + 1) * (n + 1) * 2);
+      for (let y = 0; y < n; y++)
+        for (let x = 0; x < n; x++)
+          for (let k = 0; k < 2; k++) {
+            const i = ((y + 1) * (n + 1) + x + 1) * 2 + k;
+            const o = y * n + x;
+            sum[i] = this.alpha[o] * (k ? 1 : this.arm[o * 3]) + sum[i - 2] + sum[i - 2 * (n + 1)] - sum[i - 2 * (n + 1) - 2];
+          }
+      return (x, y) => {
+        const [xa, xb, ya, yb] = [Math.max(0, x - r), Math.min(n, x + r + 1), Math.max(0, y - r), Math.min(n, y + r + 1)];
+        const [s, w] = [0, 1].map((k) => sum[(yb * (n + 1) + xb) * 2 + k] - sum[(yb * (n + 1) + xa) * 2 + k] - sum[(ya * (n + 1) + xb) * 2 + k] + sum[(ya * (n + 1) + xa) * 2 + k]);
+        return s / w;
+      };
+    };
+    const [near, wide] = [mean(Math.round(reach / 4)), mean(reach)];
+    const gain = new Float32Array(n * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (this.alpha[y * n + x]) gain[y * n + x] = Math.min(1.6, Math.max(0.5, (near(x, y) / wide(x, y)) ** strength));
+    for (let i = 0; i < n * n; i++) {
+      if (!gain[i]) continue;
+      for (let k = 0; k < 3; k++) this.color[i * 3 + k] = Math.min(255, this.color[i * 3 + k] * gain[i]);
+      this.arm[i * 3] = Math.min(255, this.arm[i * 3] * gain[i]);
+    }
+  }
+
   /** Spread colour, normal and occlusion a few pixels past the opaque edge. */
   bleed(steps = 12) {
     const n = this.size;
