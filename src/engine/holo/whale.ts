@@ -1,10 +1,11 @@
 import { type BufferGeometry, Color, Mesh, type StorageTexture, Vector4 } from 'three/webgpu';
-import { attribute, cos, float, Fn, modelWorldMatrix, normalLocal, sin, smoothstep, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cos, float, Fn, mix, modelWorldMatrix, normalLocal, positionLocal, sin, smoothstep, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
+import { G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
 import type { N } from '../nodes';
 import { tile } from '../sky/noise';
-import { hologram, solidify } from './hologram';
+import { filmLight, lines, projection, solidify } from './hologram';
 import { Loft, type Station } from './loft';
 
 const F = Fn as N;
@@ -34,7 +35,7 @@ let shared: BufferGeometry | null = null;
 
 function geometry(): BufferGeometry {
   if (shared) return shared;
-  const l = new Loft().body(BODY, 44, 30);
+  const l = new Loft().body(BODY, 72, 48);
   for (const s of [1, -1]) {
     // Long knobbly pectoral fins, swept back and down.
     const fin = Array.from({ length: 9 }, (_, i) => {
@@ -80,19 +81,19 @@ export interface WhalePose {
   presence: number;
 }
 
-/** A whale made of light, swimming with its whole spine. */
+/** A humpback filmed under water, swimming with its whole spine. */
 export class Whale {
   readonly mesh: Mesh;
   private readonly motion: N = u(new Vector4());
   private readonly beat: N = u(0.5);
   private readonly presence: N = u(0);
 
-  constructor(fog: Fog, noise: StorageTexture, length: number, hue: number, hue2: number) {
+  constructor(fog: Fog, noise: StorageTexture, length: number, hue: number) {
     const aux: N = attribute('aux', 'vec3');
     const L = float(length) as N;
     // The spine follows an arc in both planes; the beat travels from the shoulders to the flukes.
-    const bend = (swell: number): { p: N; n: N } => {
-      const src: N = (attribute('position', 'vec3') as N).add(vec3(normalLocal.xy.mul(swell), 0));
+    const bend = (): { p: N; n: N } => {
+      const src: N = positionLocal;
       const t: N = src.z;
       const d: N = float(PIVOT).sub(t).mul(L).toVar();
       const reach: N = t.sub(0.12).max(0);
@@ -123,35 +124,45 @@ export class Whale {
       const n: N = normalLocal;
       return { p: spine.add(right.mul(lx)).add(up.mul(ly)), n: right.mul(n.x).add(up.mul(n.y)).add(fwd.mul(n.z)) };
     };
-    const normal: N = varying(F(() => (modelWorldMatrix as N).mul(vec4(bend(0).n, 0)).xyz)());
+    const normal: N = varying(F(() => (modelWorldMatrix as N).mul(vec4(bend().n, 0)).xyz)());
     const skin: N = varying(vec3(attribute('position', 'vec3') as N));
-    const marks: N = F(() => {
-      const t: N = skin.z;
+    const picture: N = F(() => {
+      const t: N = skin.z.toVar();
       const around: N = aux.z;
-      const belly: N = smoothstep(0.62, 0.8, around.sub(1).abs().oneMinus()).mul(smoothstep(0.52, 0.36, t));
-      const pleats: N = cos(around.mul(107)).mul(0.5).add(0.5).mul(belly).mul(0.55);
-      const scars: N = smoothstep(0.55, 0.75, tile(noise, vec2(t.mul(1.7), around.mul(0.7))).b).mul(0.5);
-      return pleats.add(scars).clamp(0, 1);
+      const n: N = normal.normalize().toVar();
+      const isBody: N = aux.x.lessThan(0.5).select(float(1), float(0)).toVar();
+      const cloud: N = tile(noise, vec2(t.mul(2.7), around.mul(0.7))).toVar();
+      const fine: N = tile(noise, vec2(t.mul(13), around.mul(3.7))).r;
+      // Slate back, pale belly and undersides of the fins, a ragged border between them.
+      const under: N = isBody.greaterThan(0.5).select(smoothstep(0.5, 0.72, around.sub(1).abs().oneMinus().add(cloud.r.sub(0.5).mul(0.34)).sub(t.mul(0.12))), smoothstep(0.1, -0.5, n.y));
+      const throat: N = smoothstep(0.55, 0.8, around.sub(1).abs().oneMinus()).mul(smoothstep(0.55, 0.4, t)).mul(isBody);
+      const pleats: N = lines(around.mul(19), 0.9).mul(throat);
+      const scars: N = smoothstep(0.55, 0.8, tile(noise, vec2(t.mul(31), around.mul(1.9))).r).mul(0.07);
+      const hide: N = mix(vec3(0.075, 0.09, 0.105), vec3(0.62, 0.64, 0.62), under).mul(fine.mul(0.5).add(0.75)).mul(pleats.mul(-0.6).add(1)).add(scars);
+      // Sun through moving water from above, blue from everywhere else.
+      const drift: N = vec2(G.time.mul(0.021), G.time.mul(-0.016));
+      const q: N = vec2(t.mul(4), skin.x.mul(4)).toVar();
+      const ripple: N = tile(noise, q.mul(1.7).add(drift)).g.sub(tile(noise, q.mul(1.3).sub(drift.yx)).g).abs();
+      const caustic: N = smoothstep(0.11, 0, ripple).pow(3).mul(1.1).add(0.6);
+      const sun: N = filmLight(n, vec3(0.25, 1, 0.15)).mul(caustic);
+      return hide.mul(vec3(1, 0.97, 0.88).mul(sun).mul(1.9).add(vec3(0.2, 0.34, 0.45).mul(n.y.mul(-0.25).add(0.75))));
     })();
-    const color = u(new Color(hue));
-    const edge = u(new Color(hue2));
-    const look = {
-      color, edge, marks, normal,
-      skin: vec2(skin.z, aux.z),
+    const m = projection(fog, noise, {
+      picture,
+      tint: u(new Color(hue)),
+      size: length * 0.6,
+      normal,
       presence: this.presence.mul(smoothstep(0, 0.15, this.presence.mul(1.2).sub(skin.z))),
+      position: F(() => bend().p)(),
       softness: 2.5,
-    };
-    this.mesh = new Mesh(geometry(), hologram(fog, noise, { ...look, position: F(() => bend(0).p)(), gain: 0.24 }));
-    const aura = new Mesh(geometry(), hologram(fog, noise, { ...look, position: F(() => bend(0.035).p)(), aura: true }));
-    aura.name = 'holo:aura';
+      gain: 1,
+    });
+    this.mesh = new Mesh(geometry(), m);
     this.mesh.name = 'holo:whale';
-    for (const m of [this.mesh, aura]) {
-      m.frustumCulled = false;
-      m.layers.enable(LAYER_REFLECT);
-    }
+    this.mesh.frustumCulled = false;
+    this.mesh.layers.enable(LAYER_REFLECT);
     this.mesh.rotation.order = 'YXZ';
     solidify(this.mesh);
-    this.mesh.add(aura);
   }
 
   pose(p: WhalePose): void {
@@ -163,6 +174,6 @@ export class Whale {
   }
 
   dispose(): void {
-    this.mesh.traverse((o) => ((o as Mesh).material as { dispose(): void }).dispose());
+    (this.mesh.material as { dispose(): void }).dispose();
   }
 }

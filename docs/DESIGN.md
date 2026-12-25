@@ -37,7 +37,7 @@ Found from geometry alone (`model/formations.ts`). A *stack* is a column of room
 | arch | Open deck cell under a room 1–3 floors up, stacks on two sides | Covered passage with a noodle bar and paper lanterns |
 | skybridge | Run of hanging rooms at one level joining two stacks | Riveted truss, pipes and a gangway under sodium lamps |
 | canyon | Open deck cells between facing stacks of 4+ floors | Crossing cables, hanging signs, steam |
-| crown | Stack of 10+ floors, 4+ above everything within two cells | Broadcast mast with stays, red obstruction lights |
+| crown | Stack of 10+ floors, 4+ above everything within two cells | Broadcast mast with stays, red obstruction lights, on some a giant filmed figure |
 | relay | Island of ≤ 4 deck cells with a stack of 5+ | Aerobeacon on a lattice tower, sweeping |
 | nightmarket | 2+ joined open deck cells touching stacks of 3+ styles | Stalls, awnings, lantern strings |
 | terrace | 1–4 roof cells at one level, walled in by taller rooms | Rooftop bath with steam |

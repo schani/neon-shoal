@@ -1,14 +1,15 @@
-import type { StorageTexture, Vector3 } from 'three/webgpu';
+import type { Mesh, StorageTexture, Vector3, WebGPURenderer } from 'three/webgpu';
 import type { Engine } from '../engine';
 import type { Fog } from '../fog/fog';
 import { Beam } from './beam';
+import { Figure } from './figure';
 import { GlowPoints } from './glow';
 import { Grass, GrassPatch } from './grass';
 import { KoiSwarm } from './koi';
 import { Pools } from './pools';
 import { Whale } from './whale';
 
-export type { Beam, GrassPatch, KoiSwarm, Whale };
+export type { Beam, Figure, GrassPatch, KoiSwarm, Whale };
 export { GLOW_MODES, type GlowMode, type GlowPoint } from './glow';
 export { Grass } from './grass';
 export type { Pool } from './pools';
@@ -20,11 +21,13 @@ export class HoloKit {
   readonly glow: GlowPoints;
   readonly pools: Pools;
   readonly grass: Grass;
+  private readonly renderer: WebGPURenderer;
   private readonly fog: Fog;
   private readonly noise: StorageTexture;
 
   constructor(engine: Engine, koiCapacity = 256) {
     const { scene, gi, sky } = engine;
+    this.renderer = gi.renderer;
     this.fog = engine.fog;
     this.noise = sky.noise;
     this.koi = new KoiSwarm(gi, this.noise, koiCapacity);
@@ -34,8 +37,12 @@ export class HoloKit {
     scene.add(this.koi.mesh, this.glow.mesh);
   }
 
-  whale(length: number, hue: number, hue2: number): Whale {
-    return new Whale(this.fog, this.noise, length, hue, hue2);
+  whale(length: number, hue: number): Whale {
+    return new Whale(this.fog, this.noise, length, hue);
+  }
+
+  figure(height: number, hue: number, ready: (mesh: Mesh) => void): Figure {
+    return new Figure(this.renderer, this.fog, this.noise, height, hue, ready);
   }
 
   beam(length: number, color: number): Beam {

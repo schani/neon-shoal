@@ -42,7 +42,7 @@ export const CODEX: Record<FormationKind, Lore> = {
   crown: {
     name: 'Crown',
     hint: 'One tower, unmistakably above its neighbours.',
-    text: 'The tallest thing around, and it knows. A mast, its stays and the red lights that pilots steer by.',
+    text: 'The tallest thing around, and it knows. A mast, its stays, red lights that pilots steer by and, with luck, a face over the roofs.',
   },
   relay: {
     name: 'Relay',

@@ -13,17 +13,7 @@
   },
   "dependencies": {
     "@fontsource-variable/national-park": "^5.3.1",
-    "@fontsource/bungee": "^5.3.1",
-    "@fontsource/dela-gothic-one": "^5.3.1",
     "@fontsource/dotgothic16": "^5.3.2",
-    "@fontsource/jua": "^5.3.1",
-    "@fontsource/m-plus-rounded-1c": "^5.3.1",
-    "@fontsource/monoton": "^5.3.1",
-    "@fontsource/pacifico": "^5.3.1",
-    "@fontsource/saira-stencil-one": "^5.3.1",
-    "@fontsource/tilt-neon": "^5.3.1",
-    "@fontsource/yusei-magic": "^5.3.1",
-    "@fontsource/zcool-kuaile": "^5.3.1",
     "three": "^0.188.0"
   },
   "devDependencies": {

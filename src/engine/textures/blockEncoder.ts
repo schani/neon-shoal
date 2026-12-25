@@ -27,7 +27,7 @@ fn toSrgb(c: vec3f) -> vec3f { return select(1.055 * pow(max(c, vec3f(1e-6)), ve
 /** Picture to working copy at the array's size, and the mip chain, both in linear light. */
 const LEVELS_WGSL = /* wgsl */ `
 ${COMMON}
-struct Job { planes: f32, flip: f32, cutout: f32, pad: f32 }
+struct Job { planes: f32, flip: f32, cutout: f32, glow: f32 }
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var dst: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(2) var<uniform> job: Job;
@@ -53,6 +53,9 @@ struct Job { planes: f32, flip: f32, cutout: f32, pad: f32 }
   if (job.cutout > 0.5) {
     // Colour from the opaque texels only, and edges kept firm so that thin shapes survive minification.
     let w = max(vec4f(a.a, b.a, c.a, d.a), vec4f(1e-3)); m = vec4f((a.rgb * w.x + b.rgb * w.y + c.rgb * w.z + d.rgb * w.w) / dot(w, vec4f(1)), clamp((m.a - 0.5) * 1.18 + 0.54, 0.0, 1.0));
+  }
+  if (job.glow > 0.5) {
+    let e = vec4f(a.a, b.a, c.a, d.a) * vec4f(a.a, b.a, c.a, d.a); let w = e + 0.004; m = vec4f((a.rgb * w.x + b.rgb * w.y + c.rgb * w.z + d.rgb * w.w) / dot(w, vec4f(1)), sqrt(dot(e, vec4f(0.25))));
   }
   textureStore(dst, id.xy, m);
 }`;
@@ -191,6 +194,8 @@ export interface UploadOptions {
   flipY: boolean;
   /** The fourth channel is a cut-out. */
   cutout: boolean;
+  /** The fourth channel is the square root of the colour's emission; mips keep the light. */
+  glow: boolean;
 }
 
 interface Scratch {
@@ -222,7 +227,7 @@ export class BlockEncoder {
   }
 
   /** Fill every mip of one layer. A picture smaller than the layer is enlarged. */
-  async write(target: GPUTexture, layer: number, kind: TextureKind, picture: ImageBitmap, { planes, flipY, cutout }: UploadOptions): Promise<void> {
+  async write(target: GPUTexture, layer: number, kind: TextureKind, picture: ImageBitmap, { planes, flipY, cutout, glow }: UploadOptions): Promise<void> {
     const { device } = this;
     const [unpack, halve, encode] = await this.prepare(kind);
     const size = target.width;
@@ -240,7 +245,7 @@ export class BlockEncoder {
     let offset = 0;
     const step = 256;
     const table = new Uint32Array(((levels.length + 1) * step) / 4);
-    new Float32Array(table.buffer).set([planes, flipY ? 1 : 0, cutout ? 1 : 0, 0]);
+    new Float32Array(table.buffer).set([planes, flipY ? 1 : 0, cutout ? 1 : 0, glow ? 1 : 0]);
     const offsets = levels.map(({ w, across, stride }, i) => {
       const at = offset;
       table.set([w, at, stride, 0], ((i + 1) * step) / 4);

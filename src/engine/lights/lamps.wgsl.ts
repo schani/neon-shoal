@@ -41,7 +41,7 @@ const v3 = (v: readonly number[]): string => `vec3f(${v.map((x) => x.toFixed(4))
 /**
  * Direct light of lamps. A lamp is six vec4:
  * 0 position, range · 1 radiance or intensity, kind (0 point, 1 spot, 2 rect, 3 tube) · 2 axis, cosine of the cone ·
- * 3 axis along, half width (radius of a point) · 4 half height, mode, seed, shadow slot + fade (-1 none) · 5 origin of the veil, spare.
+ * 3 axis along, half width (radius of a point) · 4 half height (core of a spot), mode, seed, shadow slot + fade (-1 none) · 5 origin of the veil, spare.
  */
 export const lampsWgsl = wgsl(/* wgsl */ `
 const LAMP_PI = 3.14159265;
@@ -78,10 +78,10 @@ fn lampPower(mode: f32, seed: f32, night: f32, time: f32) -> f32 {
 }
 /** Inverse-square light ends smoothly at the lamp's range. */
 fn lampWindow(d2: f32, range: f32) -> f32 { let q = d2 / (range * range); let w = clamp(1.0 - q * q, 0.0, 1.0); return w * w; }
-/** Spot profile: a soft rim and slightly brighter shoulders, like a street lantern's optics. */
-fn lampCone(c: f32, outer: f32) -> f32 {
-  let k = clamp((c - outer) / max((1.0 - outer) * 0.45, 1e-3), 0.0, 1.0);
-  return k * k * (3.0 - 2.0 * k) * (0.85 + 0.35 * clamp((1.0 - c) / max(1.0 - outer, 1e-3), 0.0, 1.0));
+/** Photometric profile of a spot: a soft rim around the shoulders of a street lantern (core 0) or the hot middle of a reflector bulb (1). */
+fn lampCone(c: f32, outer: f32, core: f32) -> f32 {
+  let k = clamp((c - outer) / max((1.0 - outer) * 0.45, 1e-3), 0.0, 1.0); let x = clamp((1.0 - c) / max(1.0 - outer, 1e-3), 0.0, 1.0);
+  return k * k * (3.0 - 2.0 * k) * mix(0.85 + 0.35 * x, 0.22 + 0.78 * exp(-6.0 * x), core);
 }
 
 fn lampBasis(n: vec3f) -> mat3x3f {
@@ -278,10 +278,10 @@ const head = (reach: string): string => /* wgsl */ `
     let a = (*lamps)[at]; let v = a.xyz - P; let d2 = dot(v, v);
     if (d2 > ${reach}) { continue; }
     let b = (*lamps)[at + 1u]; let c = (*lamps)[at + 2u]; let front = b.w > 0.5 && b.w < 2.5; let d = max(sqrt(d2), 1e-3);
-    var aim = 1.0; let facing = -dot(v, c.xyz) / d;
-    if (b.w > 0.5 && b.w < 1.5) { aim = lampCone(facing, c.w); } else if (b.w > 1.5 && b.w < 2.5) { aim = step(0.0, facing); }
+    let g = (*lamps)[at + 4u]; var aim = 1.0; let facing = -dot(v, c.xyz) / d;
+    if (b.w > 0.5 && b.w < 1.5) { aim = lampCone(facing, c.w, g.x); } else if (b.w > 1.5 && b.w < 2.5) { aim = step(0.0, facing); }
     if (aim <= 0.0) { continue; }
-    let g = (*lamps)[at + 4u]; var gain = aim * lampPower(g.y, g.z, clock.x, clock.y) * lampWindow(d2, a.w); let h = (*lamps)[at + 3u];
+    var gain = aim * lampPower(g.y, g.z, clock.x, clock.y) * lampWindow(d2, a.w); let h = (*lamps)[at + 3u];
     let slot = i32(floor(g.w)); let fade = fract(g.w) * 1.002;`;
 
 const shadeWall = /* wgsl */ `var t: LampTerm;

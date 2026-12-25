@@ -1,4 +1,4 @@
-import { Mat, type MatId, type MeshWriter } from '../../../../engine';
+import { Mat, type MatId, type MeshWriter, signSlot } from '../../../../engine';
 import { bulb, canvasAwning, cloth } from '../common';
 
 /** Width of a pantile. */
@@ -60,15 +60,17 @@ export function pent(w: MeshWriter, x0: number, x1: number, y: number, reach: nu
   }
 }
 
-/** Split curtain on a bamboo pole. */
+/** Split curtain on a bamboo pole, dyed plain or with the name of the house. */
 export function noren(w: MeshWriter, x0: number, x1: number, y: number, drop: number, z: number, color: number, seed: number): void {
   w.stream('detail').surface(Mat.timber, 0x8a7448, { wear: 0.6 }).tube([[x0 - 0.08, y, z], [x1 + 0.08, y, z]], 0.014, 5);
-  w.stream('core').surface(Mat.fabric, color, { wear: 0.55 });
+  const [u0, v0, u1, v1] = signSlot('noren', (seed * 5.7) % 1, { color }).uv;
+  const lettered = seed < 0.7;
+  w.stream('core').surface(lettered ? Mat.sign : Mat.fabric, lettered ? 0xffffff : color, { wear: 0.55, seed });
   const n = Math.max(2, Math.round((x1 - x0) / 0.42));
   const s = (x1 - x0) / n;
   for (let i = 0; i < n; i++) {
     const k = (seed * 7.3 + i * 0.41) % 1;
-    cloth(w, x0 + s * i + 0.008, x0 + s * (i + 1) - 0.008, y + 0.015, drop + k * 0.015, z, { folds: 0.75, depth: 0.022 + 0.02 * k, lean: 0.05 * (k - 0.3), seed: k });
+    cloth(w, x0 + s * i + 0.008, x0 + s * (i + 1) - 0.008, y + 0.015, drop + k * 0.015, z, { folds: 0.75, depth: 0.022 + 0.02 * k, lean: 0.05 * (k - 0.3), seed: k, print: lettered ? [u0 + ((u1 - u0) * i) / n, v0, u0 + ((u1 - u0) * (i + 1)) / n, v1] : undefined });
   }
 }
 

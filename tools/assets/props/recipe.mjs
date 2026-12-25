@@ -6,6 +6,8 @@
  *   drop     regular expression over material names to leave out
  *   turn     Euler degrees applied before the origin is set: [x, y, z]
  *   scale    factor on the real size
+ *   bend     for elbows: width and depth of the straight piece, in place of turn and origin
+ *   mirror   adds a mirror image across the far end along this direction
  *   origin   overrides the mount's origin, metres in the turned frame
  *   tris     triangles of the first level (default 6000)
  *   tex      texture edge in pixels (default 512)
@@ -22,34 +24,34 @@ p('ac_condenser', 'floor', 'service', 'Rooftop condenser block, fan on top', 'co
 const DR = 'modular_airduct_circular_01';
 p('duct_round_straight', 'run', 'duct', 'Spiral duct, 0.37 m wide', DR, { parts: /circular_triple/, turn: [-90, 0, 0], tex: 1024 });
 p('duct_round_short', 'run', 'duct', 'Short length of spiral duct', DR, { parts: /circular_single/, turn: [-90, 0, 0], tex: 1024 });
-p('duct_round_elbow', 'run', 'duct', 'Quarter bend of spiral duct', DR, { parts: /circular_bend_half/, tex: 1024 });
+p('duct_round_elbow', 'run', 'duct', 'Quarter bend of spiral duct', DR, { mirror: [0, -1, 1], bend: [0.37, 0.37], parts: /circular_bend_half/, tex: 1024 });
 p('duct_round_brace', 'wall', 'duct', 'Bracket holding a round duct to a wall', DR, { parts: /circular_brace$/, turn: [90, 0, 0], tex: 1024 });
 p('vent_fan', 'wall', 'duct', 'Round extractor fan in a square flange', DR, { parts: /circular_fan/, tex: 1024 });
 p('vent_fan_box', 'wall', 'duct', 'Rectangular extractor fan', DR, { parts: /rectangular_vent_fan/, tex: 1024 });
 const DQ = 'modular_airduct_rectangular_01';
 p('duct_rect_straight', 'run', 'duct', 'Rectangular sheet-metal duct with flanges', DQ, { parts: /tripple/, turn: [-90, 0, 0], tex: 1024, tris: 2500 });
 p('duct_rect_short', 'run', 'duct', 'Short rectangular duct', DQ, { parts: /single_01/, turn: [-90, 0, 0], tex: 1024, tris: 2500 });
-p('duct_rect_elbow', 'run', 'duct', 'Quarter bend across the wide side', DQ, { parts: /corner_02/, tex: 1024, tris: 2500 });
+p('duct_rect_elbow', 'run', 'duct', 'Quarter bend across the wide side', DQ, { bend: [0.66, 0.51], parts: /corner_02/, tex: 1024, tris: 2500 });
 p('vent_grille', 'wall', 'duct', 'Louvred air grille', DQ, { parts: /vent_02/, tex: 1024, tris: 540 });
 const PI = 'modular_pipes';
 p('pipe_straight', 'run', 'pipe', 'Painted steel pipe, 0.10 m', PI, { parts: /^modular_pipe_200cm_metal|^pipe_200cm_metal/, tex: 1024, paint: 1 });
-p('pipe_elbow', 'run', 'pipe', 'Quarter bend, 0.10 m', PI, { parts: /pipe_turn_long_metal/, tex: 1024, paint: 1 });
+p('pipe_elbow', 'run', 'pipe', 'Quarter bend, 0.10 m', PI, { bend: [0.1, 0.1], parts: /pipe_turn_long_metal/, tex: 1024, paint: 1 });
 p('pipe_valve', 'run', 'pipe', 'Hand-wheel valve in a 0.10 m pipe', PI, { parts: /valve_large_metal/, tex: 1024, paint: 1 });
 p('pipe_bracket', 'wall', 'pipe', 'Clamp for a 0.10 m pipe', PI, { parts: /pipe_support_metal/, turn: [0, 180, 0], tex: 1024, paint: 1 });
 p('pipe_thin_straight', 'run', 'pipe', 'Steel pipe, 0.06 m', PI, { parts: /thin_200cm_metal/, turn: [0, 0, 90], tex: 1024, paint: 1 });
-p('pipe_thin_elbow', 'run', 'pipe', 'Quarter bend, 0.06 m', PI, { parts: /thin_turn_short_metal/, tex: 1024, paint: 1 });
+p('pipe_thin_elbow', 'run', 'pipe', 'Quarter bend, 0.06 m', PI, { bend: [0.06, 0.06], parts: /thin_turn_short_metal/, tex: 1024, paint: 1 });
 p('pipe_thin_valve', 'run', 'pipe', 'Tap in a 0.06 m pipe', PI, { parts: /thin_valve_1_metal/, tex: 1024, paint: 1 });
 p('pipe_pvc_straight', 'run', 'pipe', 'Grey PVC waste pipe, 0.10 m', PI, { parts: /pipe_200cm_pvc/, tex: 1024, paint: 1 });
-p('pipe_pvc_elbow', 'run', 'pipe', 'Quarter bend of PVC pipe', PI, { parts: /pipe_turn_long_pvc/, tex: 1024, paint: 1 });
+p('pipe_pvc_elbow', 'run', 'pipe', 'Quarter bend of PVC pipe', PI, { bend: [0.1, 0.1], parts: /pipe_turn_long_pvc/, tex: 1024, paint: 1 });
 const PF = 'modular_industrial_pipes_01';
 p('pipe_flange_straight', 'run', 'pipe', 'Cast flanged pipe, 0.21 m', PF, { parts: /pipe02/, tex: 1024, paint: 1 });
 p('pipe_flange_short', 'run', 'pipe', 'Short cast flanged pipe', PF, { parts: /pipe01/, tex: 1024, paint: 1 });
-p('pipe_flange_elbow', 'run', 'pipe', 'Flanged quarter bend', PF, { parts: /pipe04/, tex: 1024, paint: 1 });
+p('pipe_flange_elbow', 'run', 'pipe', 'Flanged quarter bend', PF, { bend: [0.208, 0.206], parts: /pipe04/, tex: 1024, paint: 1 });
 p('pipe_flange_cross', 'run', 'pipe', 'Flanged junction', PF, { parts: /pipe07/, tex: 1024, paint: 1 });
 p('pipe_flange_valve', 'run', 'pipe', 'Flanged gate valve with red wheel', PF, { parts: /pipe08/, tex: 1024, paint: 1 });
 const CB = 'modular_electric_cables';
 p('conduit_straight', 'run', 'cable', 'Surface conduit with clips', CB, { parts: /straight_long/, tex: 1024, tris: 1000 });
-p('conduit_elbow', 'run', 'cable', 'Bend of surface conduit', CB, { parts: /cable_turn_long/, tex: 1024, tris: 600 });
+p('conduit_elbow', 'run', 'cable', 'Bend of surface conduit', CB, { bend: [0.012, 0.012], parts: /cable_turn_long/, tex: 1024, tris: 600 });
 p('junction_box', 'wall', 'cable', 'Four-way conduit junction box', CB, { parts: /box_4way/, tex: 1024, tris: 1800 });
 p('switch_box', 'wall', 'cable', 'Isolator switch with lever', CB, { parts: /cable_switch$/, tex: 1024, tris: 3300 });
 p('socket_box', 'wall', 'cable', 'Outdoor sockets under a flap', CB, { parts: /plug_covered_2/, tex: 1024, tris: 1600 });
@@ -267,11 +269,11 @@ p('branch', 'floor', 'coast', 'Dry branch, 1.3 m', 'dry_branches_medium_01', { p
 
 // ---- harbour -----------------------------------------------------------------------------------------------------
 const PR = 'modular_wooden_pier';
-p('pier_section', 'floor', 'harbour', 'Jetty section, 2.5 × 3.4 m; y = 0 is the walking surface', PR, { parts: /section_02/, tex: 1024, tris: 9000 });
-p('pier_section_worn', 'floor', 'harbour', 'Jetty section with missing planks', PR, { parts: /section_04/, tex: 1024, tris: 9000 });
-p('pier_gantry', 'floor', 'harbour', 'Tall end frame of a jetty; y = 0 is the walking surface', PR, { parts: /section_05/, tex: 1024, tris: 7000 });
-p('buoy', 'floor', 'harbour', 'Red lattice buoy; y = 0 is the waterline', 'ocean_buoy', { tex: 1024, tris: 7000 });
-p('sea_marker', 'floor', 'harbour', 'Lateral marker, 6.8 m; y = 0 is the waterline', 'lateral_sea_marker', { tex: 1024, tris: 7000 });
+p('pier_section', 'floor', 'harbour', 'Jetty section, 2.5 × 3.4 m; y = 0 is the walking surface', PR, { parts: /section_02/, origin: [null, 2.67, null], tex: 1024, tris: 9000 });
+p('pier_section_worn', 'floor', 'harbour', 'Jetty section with missing planks', PR, { parts: /section_04/, origin: [null, 2.67, null], tex: 1024, tris: 9000 });
+p('pier_gantry', 'floor', 'harbour', 'Tall end frame of a jetty; y = 0 is the walking surface', PR, { parts: /section_05/, origin: [null, 2.67, null], tex: 1024, tris: 7000 });
+p('buoy', 'floor', 'harbour', 'Red lattice buoy; y = 0 is the waterline', 'ocean_buoy', { origin: [null, -0.1, null], tex: 1024, tris: 7000 });
+p('sea_marker', 'floor', 'harbour', 'Lateral marker, 6.8 m; y = 0 is the waterline', 'lateral_sea_marker', { origin: [null, -0.6, null], tex: 1024, tris: 7000 });
 p('lifebuoy', 'wall', 'harbour', 'Lifebuoy with rope', 'lifebuoy', { tris: 5000 });
 p('rope_coil', 'floor', 'harbour', 'Coil of mooring rope', 'code', { size: [0.6, 0.22, 0.6] });
 p('boat', 'floor', 'harbour', 'Clinker rowing boat, 4 m; y = 0 is the waterline', 'code', { tex: 1024, paint: 1, size: [1.4, 0.75, 4.0] });

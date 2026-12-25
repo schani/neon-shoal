@@ -207,7 +207,6 @@ export class FormationView {
       this.leaving.splice(i, 1);
     }
     this.koi.commit();
-    this.engine.lights.projected = [...this.pieces.values()].flatMap((p) => p.lives.flatMap((l) => l.lights ?? []));
   }
 
   private plant(p: Piece): void {

@@ -2,15 +2,13 @@ import { Mat, type PropName } from '../../../engine';
 import { DECK_Y, levelBase, levelTop } from '../../../model';
 import { edgeIn, edgeOut } from '../../architecture/parts/common/frames';
 import { bulb, downlight, SODIUM, TUNGSTEN } from '../../architecture/parts/common/lamps';
-import { cableRun } from '../../architecture/parts/common/services';
-import { bareBulb } from '../kit/cabin';
+import { bareBulb, projector } from '../kit/cabin';
 import { crabPot, float, lilies, net, rod, rope } from '../kit/harbour';
-import { bar, lathe, mix3, stain, type V3 } from '../kit/shapes';
+import { bar, mix3, type V3 } from '../kit/shapes';
 import { corners, openPoints, Region } from '../region';
 import type { Builder, Stage } from '../stage';
 
 const SUNK = 0xa6d8b4;
-const CYAN = 0x8fd0e0;
 
 export const lagoon: Builder = (s) => {
   const { w, formation: f } = s;
@@ -108,7 +106,7 @@ export const orbital: Builder = (s) => {
   const tight = Math.max(0, Math.min(1, (13 - orbit) / 4));
   const height = Math.max(6.2, Math.min(26, (roofs / Math.max(1, shores)) * tight + 3.6));
   orbit = Math.max(10.5, orbit);
-  s.lives.push({ kind: 'whale', x: f.x, z: f.z, orbit, length: Math.min(20, orbit * 1.35), height, hue: CYAN, hue2: 0x8a86c8 });
+  s.lives.push({ kind: 'whale', x: f.x, z: f.z, orbit, length: Math.min(26, orbit * 1.5), height, hue: 0x5aa8d8 });
   // Projectors on the quay throw the image.
   const rim = f.cells.flatMap((c) => [0, 1, 2, 3].filter((k) => !inner.has(neighbors[c * 4 + k]!)).map((k) => [c, k] as const));
   const step = Math.max(1, Math.ceil(rim.length / 4));
@@ -116,43 +114,10 @@ export const orbital: Builder = (s) => {
     if (i % step) return;
     const l = edgeOut(w, corners(grid, c), k, DECK_Y);
     s.beat(0.1 + i * 0.05, ...w.point(l / 2, 0, -0.6));
-    projector(s, l / 2, -0.75, 0.62, i ? 260 : 620, s.rnd(c, k + 5));
+    projector(s, l / 2, -0.75, 0.62, 0xbfe2ec, i ? 260 : 620, s.rnd(c, k + 5));
   });
   w.frame(0, 0, 0);
 };
-
-/** Large-format projector on a scaffold stand under a rain hood, aimed over local +z. */
-function projector(s: Stage, x: number, z: number, up: number, candela: number, seed: number): void {
-  const { w } = s;
-  w.push().translate(x, 0, z);
-  w.stream('detail').surface(Mat.galvanised, 0x9a988f, { wear: 0.8 });
-  for (const dx of [-0.36, 0.36]) {
-    for (const dz of [-0.42, 0.42]) w.tube([[dx, 0, dz], [dx, 0.95, dz]], 0.024, 8);
-    for (const y of [0.18, 0.9]) w.tube([[dx, y, -0.5], [dx, y, 0.5]], 0.024, 8);
-    w.tube([[dx, 0.2, -0.4], [dx, 0.86, 0.4]], 0.02, 7);
-  }
-  for (const dz of [-0.42, 0.42]) for (const y of [0.24, 0.96]) w.tube([[-0.44, y, dz], [0.44, y, dz]], 0.024, 8);
-  w.stream('core').surface(Mat.diamondPlate, 0x8f8f8a, { wear: 0.8 }).box(-0.4, 0.985, -0.5, 0.4, 1.0, 0.5, '');
-  w.push().translate(0, 1.36, 0).rotate('x', -up);
-  w.surface(Mat.darkMetal, 0x4a4b49, { wear: 0.6 }).bevelBox(-0.31, -0.24, -0.5, 0.31, 0.24, 0.42, 0.04);
-  w.stream('detail').surface(Mat.steel, 0x9a988f, { wear: 0.7 });
-  for (let i = 0; i < 9; i++) w.box(0.31, -0.16, -0.42 + i * 0.05, 0.322, 0.16, -0.4 + i * 0.05, 'l').box(-0.322, -0.16, -0.42 + i * 0.05, -0.31, 0.16, -0.4 + i * 0.05, 'r');
-  w.push().translate(0.05, 0, 0.4).rotate('x', Math.PI / 2);
-  w.surface(Mat.darkMetal, 0x2c2c2b);
-  lathe(w, 0, 0, 0, [[0.17, 0], [0.17, 0.12], [0.145, 0.14], [0.145, 0.34], [0.165, 0.36], [0.165, 0.42], [0.13, 0.42], [0.12, 0.3]], 16);
-  w.stream('core').surface(Mat.neon, 0xd6ecf0, { glow: 0.8 });
-  lathe(w, 0, 0, 0, [[0.122, 0.33], [0.07, 0.365], [0.004, 0.375]], 14);
-  w.pop();
-  w.light('spot', 0.05, 0, 0.9, { color: 0xbfe2ec, power: candela, dir: [0, 0, 1], angle: 0.24, w: 0.2, range: 26, shadow: 1 });
-  // Hood of folded sheet and a red light that says it is running.
-  w.stream('core').surface(Mat.galvanised, 0x8b8880, { wear: 0.8 }).box(-0.38, 0.3, -0.56, 0.38, 0.315, 0.86, '');
-  w.stream('detail').surface(Mat.neon, 0xff3a24, { glow: 0.35 }).box(0.2, 0.05, -0.505, 0.23, 0.08, -0.5, 'k');
-  w.pop();
-  w.prop(seed > 0.5 ? 'crate_metal' : 'crate_wood', 0.95, 0, -0.1, { yaw: 1.4 + seed, wear: 0.8 }).prop('generator', -1.05, 0, -0.15, { yaw: 0.3 * seed, wear: 0.7 });
-  cableRun(w, [[-0.8, 0.12, -0.2], [-0.6, 0.02, -0.5], [-0.2, 0.02, -0.62], [0, 0.6, -0.55], [0, 1.2, -0.5]], 3, seed);
-  stain(w, 'grime', 0, 0, 2.4, 1.8, 0.004, { seed });
-  w.pop();
-}
 
 export const pier: Builder = (s) => {
   const { w, formation: f } = s;

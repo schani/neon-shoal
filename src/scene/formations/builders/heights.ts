@@ -2,7 +2,7 @@ import { Mat, screenSeed } from '../../../engine';
 import { FLOOR_H, levelBase, levelTop, roomSwatch } from '../../../model';
 import { edgeOut } from '../../architecture/parts/common/frames';
 import { downlight, HALOGEN, LED, nits, SODIUM } from '../../architecture/parts/common/lamps';
-import { cabin, floodlight } from '../kit/cabin';
+import { cabin, floodlight, projector } from '../kit/cabin';
 import { bar, lathe, stain, type V3 } from '../kit/shapes';
 import { drum, gallery, latticeMast, OBSTRUCTION, obstructionLight, panels, stay } from '../kit/steel';
 import { corners, openPoints, Region } from '../region';
@@ -10,7 +10,10 @@ import type { Builder, Stage } from '../stage';
 
 /** Height of the lamp room's tower. */
 const BEACON_Y = 6.2;
-const PROGRAMMES = ['eye', 'koi', 'text', 'polygons', 'sunset', 'cat'] as const;
+/** Towers of this height may carry a giant projection, in this light. */
+const GIANT_LEVEL = 11;
+const GIANT = 0xc88ad8;
+const PROGRAMMES = ['profile', 'jellyfish', 'silk', 'whisky', 'gaze', 'koi'] as const;
 const CABINS = [0x7d8478, 0x8a7a62, 0x66737a, 0x8c8a80] as const;
 
 /** Broadcast mast of the tallest roof. */
@@ -86,7 +89,29 @@ export const crown: Builder = (s) => {
   floodlight(s, back * 0.8, 0, -back * 0.65, -0.86, 1.12, SODIUM, 3600, 0.46);
   stain(w, 'puddle', 0, 0.4, 3.4, 2.6, 0.01, { seed });
   w.frame(0, 0, 0);
+  if (f.level >= GIANT_LEVEL && s.rnd(f.cells[0]!, 90) < 0.6) giant(s, spot.x, y, spot.z);
 };
+
+/** A filmed person over the roofs, turned to where the view is widest. */
+function giant(s: Stage, x: number, y: number, z: number): void {
+  const { w, formation: f } = s;
+  const { grid } = s.town;
+  const roofs = (a: number) =>
+    [8, 16, 26, 40, 60].reduce((sum, d) => {
+      const c = grid.cellAt(x + Math.sin(a) * d, z + Math.cos(a) * d);
+      return sum + Math.max(0, c >= 0 ? s.town.top(c) : 0) / Math.sqrt(d);
+    }, 0);
+  const yaw = Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2).reduce((a, b) => (roofs(b) < roofs(a) ? b : a));
+  const height = Math.min(26, 13 + f.level * 0.6);
+  const [px, pz] = [x + Math.sin(yaw) * 2.6, z + Math.cos(yaw) * 2.6];
+  s.lives.push({ kind: 'figure', x: px, y, z: pz, yaw, height, hue: GIANT });
+  w.light('point', px + Math.sin(yaw) * 2, y + height * 0.55, pz + Math.cos(yaw) * 2, { color: GIANT, power: height * height * 5, w: height * 0.25, range: height * 1.5 });
+  for (const e of [-1, 1]) {
+    w.frame(px + Math.cos(yaw) * e * 1.6, y, pz - Math.sin(yaw) * e * 1.6, Math.cos(yaw), -Math.sin(yaw));
+    projector(s, 0, 0, 1.25, GIANT, 1400, s.rnd(f.cells[0]!, 91 + e));
+  }
+  w.frame(0, 0, 0);
+}
 
 /** Aeronautical beacon on a lattice tower, its keeper's hut beside it. */
 export const relay: Builder = (s) => {
