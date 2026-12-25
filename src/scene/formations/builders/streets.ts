@@ -382,7 +382,11 @@ function drain(s: Stage, x: number, seed: number): void {
     const [px, , pz] = w.point(x + dx, 0, WALL + dz);
     return [px, pz];
   };
-  s.pools.push({ kind: 'fall', corners: [...at(-0.05, 0.37), ...at(0.05, 0.37), ...at(0.055, 0.47), ...at(-0.055, 0.47)], ys: [DECK_Y + 0.37, DECK_Y + 0.37, DECK_Y + 0.01, DECK_Y + 0.01] });
+  // One across and one along, for a cord of water has no edge to be seen by.
+  for (const [ax, az] of [[1, 0], [0, 1]] as const) {
+    const side = (d: number, dz: number): [number, number] => at(ax * d, dz + az * d);
+    s.pools.push({ kind: 'fall', corners: [...side(-0.05, 0.36), ...side(0.05, 0.36), ...side(0.07, 0.4), ...side(-0.07, 0.4)], ys: [DECK_Y + 0.37, DECK_Y + 0.37, DECK_Y + 0.01, DECK_Y + 0.01], rain: true });
+  }
 }
 
 /** Subway grating that breathes steam into the sign light, a work lamp under it. */
