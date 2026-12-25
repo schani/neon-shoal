@@ -22,7 +22,7 @@ struct Frame { count: u32, bones: u32, moved: u32, frames: u32, time: f32, reach
 @group(0) @binding(3) var<storage, read> rest: array<vec4f>;
 /**
  * 0 x y z yaw · 1 size, spare, seed, avatar · 2 clip A, frame, clip B, frame · 3 share of B, clip C, frame, share of C
- * 4 bones C takes, look yaw, look pitch, talk · 5 speed, turn, wears a coat, seated · 6 for shading
+ * 4 bones C takes, look yaw, look pitch, talk · 5 speed, turn, wears a coat (1 hides the clothes under it, 0.5 does not), seated · 6 presence, soaked, light of a screen in hand, umbrella open
  */
 @group(0) @binding(4) var<storage, read> people: array<vec4f>;
 @group(0) @binding(5) var<storage, read_write> out: array<vec4f>;
@@ -105,14 +105,14 @@ fn frameOf(up: vec3f, front: vec3f) -> vec4f {
   for (var i = JAW; i < HEM; i++) {
     let r = rest[body + u32(i) * 3u + 1u].xyz; let rq = rest[body + u32(i) * 3u + 2u]; let head = rest[body + HEAD * 3u + 1u].xyz;
     var own = vec4f(0, 0, 0, 1); var p = r;
-    if (i == JAW) { own = turn(vec3f(1, 0, 0), 0.02 + 0.16 * chat); }
+    if (i == JAW) { own = turn(vec3f(1, 0, 0), 0.004 + 0.16 * chat); }
     else if (i < LID_L) { own = qmul(turn(vec3f(0, 1, 0), clamp(m4.y * 0.5, -0.4, 0.4) + 0.12 * noise(floor(t * 1.3) * 7.7)), turn(vec3f(1, 0, 0), 0.05 * noise(floor(t * 1.3) * 3.1) - m4.z * 0.3)); }
-    else { let eye = rest[body + u32(i - 2) * 3u + 1u].xyz; own = turn(vec3f(1, 0, 0), 0.62 * blink); p = eye + qrot(own, r - eye); }
+    else { let eye = rest[body + u32(i - 2) * 3u + 1u].xyz; own = turn(vec3f(1, 0, 0), 0.62 * max(blink, 0.12 + 0.14 * fract(seed * 7.3))); p = eye + qrot(own, r - eye); }
     Q[i] = qmul(carried, qmul(own, rq)); P[i] = P[HEAD] + qrot(carried, p - head);
   }
 
   // Hem: pushed out by the thighs a moment late, dragged by the walk, stirred by the wind.
-  if (m5.z > 0.5) {
+  if (m5.z > 0.25) {
     let late = cut(m2.x, m2.y - 2.0);
     let legs = array<vec3f, 2>(qrot(qmul(Q[0], joint(late, 14u)), vec3f(1, 0, 0)), qrot(qmul(Q[0], joint(late, 18u)), vec3f(1, 0, 0)));
     let now = array<vec3f, 2>(qrot(Q[THIGH_L], vec3f(1, 0, 0)), qrot(Q[THIGH_R], vec3f(1, 0, 0)));
@@ -121,7 +121,7 @@ fn frameOf(up: vec3f, front: vec3f) -> vec4f {
     let ahead = max(max(fl.x, fl.y), 0.6 * max(ll.x, ll.y)); let behind = min(min(fl.x, fl.y), min(ll.x, ll.y));
     let drag = 0.05 * m5.x;
     let level = qmul(turn(vec3f(0, 0, 1), -m5.y * 0.5), vec4f(0, 0, 0, 1));
-    let angles = vec4f(max(ahead * 0.96, -0.02 - drag * 0.5) + stir, min(behind * 0.9, mix(0.0, 0.5, m5.w)) - drag + stir * 1.4, max(0.04, atan2(now[0].x, -now[0].y) * 0.8) + stir, max(0.04, atan2(-now[1].x, -now[1].y) * 0.8) - stir);
+    let angles = vec4f(max(ahead * 0.96, -0.02 - drag * 0.5) + stir, min(behind * 0.9, mix(0.0, 0.5, m5.w)) - drag + stir * 1.4, max(0.0, atan2(now[0].x, -now[0].y) * 0.8 - 0.06) + stir * 0.6, max(0.0, atan2(-now[1].x, -now[1].y) * 0.8 - 0.06) - stir * 0.6);
     for (var i = 0; i < 4; i++) {
       let k = HEM + i; var q = turn(vec3f(1, 0, 0), -angles[i]);
       if (i >= 2) { q = qmul(turn(vec3f(1, 0, 0), -(angles.x + angles.y) * 0.4), turn(vec3f(0, 0, 1), select(-1.0, 1.0, i == 2) * angles[i])); }
@@ -139,7 +139,7 @@ fn frameOf(up: vec3f, front: vec3f) -> vec4f {
   let palmR = P[HAND_R] + qrot(Q[HAND_R], vec3f(0.085, 0.03, 0.0)); let palmL = P[HAND_L] + qrot(Q[HAND_L], vec3f(0.085, 0.03, 0.0));
   let crown = P[HEAD] + qrot(carried, vec3f(0, 0.16, 0.03));
   let over = crown + vec3f(0.0, 0.42, 0.06);
-  emit(sockets, frameOf(normalize(over - palmR + vec3f(0.02 * noise(t * 0.8), 0, 0.02 * noise(t * 0.7 + 9.0))), vec3f(0, 0, 1)), palmR, m0, size);
+  emit(sockets, frameOf(normalize(over - palmL + vec3f(0.02 * noise(t * 0.8), 0, 0.02 * noise(t * 0.7 + 9.0))), vec3f(0, 0, 1)), palmL, m0, size);
   emit(sockets + 3u, Q[HAND_R], palmR, m0, size);
   emit(sockets + 6u, Q[HAND_L], palmL, m0, size);
   let gaze = normalize(crown - vec3f(0, 0.08, 0) - palmR + vec3f(0, 0, 1e-3));

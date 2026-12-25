@@ -26,14 +26,16 @@ export class Puppet {
   lookPitch = 0;
   talk = 0;
   seated = 0;
-  /** Wears something long, whose hem follows the legs. */
-  coat = false;
+  /** Something long, whose hem follows the legs: 0 none, 0.5 clear, 1 opaque. */
+  coat = 0;
   girth = 0;
   presence = 1;
   /** 0 dry, 1 out in the rain. */
   soaked = 1;
   /** Light of a screen in the hand. */
   screen = 0;
+  /** How far the umbrella is open. */
+  open = 0;
   private a: Track = { clip: 0, frame: 0 };
   private b: Track = { clip: 0, frame: 0 };
   private mix = 1;
@@ -119,8 +121,8 @@ export class Puppet {
       a.clip, a.frame, b.clip, b.frame,
       eased, c.clip, c.frame, reach,
       c.take, this.lookYaw, this.lookPitch, this.talk,
-      this.speed, Math.max(-0.08, Math.min(0.08, this.turn * this.speed * 0.03)), this.coat ? 1 : 0, this.seated,
-      this.presence, this.soaked, this.screen, 0,
+      this.speed, Math.max(-0.08, Math.min(0.08, this.turn * this.speed * 0.03)), this.coat, this.seated,
+      this.presence, this.soaked, this.screen, this.open,
     ])
       m[k++] = v;
   }
