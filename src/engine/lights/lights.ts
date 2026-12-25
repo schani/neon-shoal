@@ -162,7 +162,7 @@ export class Lights {
 
   /** Shader: light a grain of air at `position` sends along `ray` back to the eye, averaged over `size` metres. */
   air(position: N, ray: N, size: N): N {
-    return airLamps(position, ray, size, this.clock, this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
+    return airLamps(position, ray, size, vec3(clock, this.most.min(12)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
   }
 
   private take(l: Light): void {
