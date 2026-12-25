@@ -224,6 +224,11 @@ export class Water {
       });
       const mirrored: N = above.mul(city.a.oneMinus()).mul(fresnel).add(city.rgb.min(40).mul(fresnel.mul(G.night.mul(0.7).add(1.15)).add(G.night.mul(0.012)))).toVar();
 
+      // A film of oil here and there by the quays, thin enough to split the light into colours.
+      const slick: N = smoothstep(0.65, 0.78, tile(noise, P.xz.div(67).add(slope.mul(0.02)).add(SKY.drift.mul(0.0004))).g).mul(smoothstep(34, 6, d)).mul(SKY.swell.mul(-2).add(1).max(0)).toVar();
+      const film: N = tile(noise, P.xz.div(23).add(slope.mul(0.05))).r.mul(3.2).add(0.6).mul(cosine.mul(0.5).add(0.7)).toVar();
+      mirrored.mulAssign(mix(vec3(1), vec3(film, film.mul(1.2), film.mul(1.45)).mul(Math.PI * 2).cos().mul(0.75).add(1.7), slick.mul(0.45)));
+
       const gap: N = path.mul(flat).add(drop.mul(0.4)).toVar();
       const foam: N = foamOn(noise, P.xz, slope, surface.z, ripple, d, gap, pixel).toVar();
       const foamLight: N = daylight.add(mix(skyFill, neon, 0.7)).mul(dot(slope, V.xz).mul(-0.9).add(0.8).clamp(0.4, 1.2));
@@ -242,8 +247,8 @@ export class Water {
       // The far sea dissolves into the sky so its edge never shows.
       const level: N = vec3(V.x.negate(), 0, V.z.negate()).normalize().toVar();
       const horizon: N = this.fog.transparent(sky.horizon(level), cameraPosition.add(level.mul(SKY_DISTANCE)));
-      // Haze over the bay holds the glow of the city behind it.
-      color.addAssign(cityGlow(noise, level, 0).mul(exp(away.sub(60).max(0).mul(G.fogDensity).mul(-0.8)).oneMinus()));
+      // Haze low over the bay holds the glow of the city behind it.
+      color.addAssign(cityGlow(noise, level, 0).mul(exp(away.sub(60).max(0).mul(G.fogDensity).mul(-0.8)).oneMinus()).mul(exp(V.y.mul(-11))));
       const through: N = below.mul(seen).mul(lid).toVar();
       const fogged: N = through.add(color.sub(through).mul(air)).add(haze.mul(seen.mul(lid).oneMinus()));
       return mix(fogged, horizon, smoothstep(700, 2100, away)).max(0);

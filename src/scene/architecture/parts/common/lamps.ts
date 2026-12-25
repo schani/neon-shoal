@@ -20,7 +20,7 @@ export function bulb(w: MeshWriter, x: number, y: number, z: number, color: numb
 
 /** Lamp in a shade, pointing down unless told otherwise. */
 export function downlight(w: MeshWriter, x: number, y: number, z: number, color: number, candela: number, angle = 1.05, opt: Extra = {}): void {
-  w.light('spot', x, y, z, { color, power: candela, angle, w: 0.25, ...opt });
+  w.light('spot', x, y, z, { color, power: candela, angle, core: 0.4, w: 0.25, ...opt });
 }
 
 /** Glowing rectangle in a wall plane, facing out. `share` is how much of it is lit: signs are mostly dark. */
