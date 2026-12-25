@@ -20,6 +20,8 @@ export interface Actor {
   level: number;
   /** Coat colour. */
   color: number;
+  /** Name of the avatar that plays them. */
+  body: string;
   happy: boolean;
 }
 

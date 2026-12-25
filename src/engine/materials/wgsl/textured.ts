@@ -69,7 +69,7 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
   let plain = step(2.985, dot(f.tint, vec3f(1))); let grey = mix(vec3f(cLum(f.tint)), f.tint, 0.72); let shift = exp(log(clamp((grey + 0.004) / (k.mean + 0.004), vec3f(0.12), vec3f(6.0))) * k.wash * (1.0 - plain));
   var alb = mix(a.c * shift, coat, paint); let dust = cLum(alb);
   // Years of sun: whole stretches of wall and roof have paled more than others.
-  alb = mix(vec3f(cLum(alb)), alb, mix(0.55, 1.08, smoothstep(0.36, 0.64, vast.g))) * mix(0.86, 1.1, smoothstep(0.36, 0.64, vast.b));
+  alb = mix(vec3f(cLum(alb)), alb, mix(0.8, 1.2, smoothstep(0.36, 0.64, vast.g))) * mix(0.86, 1.1, smoothstep(0.36, 0.64, vast.b));
   alb *= 0.82 + 0.36 * patchy; rough += (mid.a - 0.5) * 0.1;
 
   // Finish flaked off to steel and rust; rust weeps down from every chip.
