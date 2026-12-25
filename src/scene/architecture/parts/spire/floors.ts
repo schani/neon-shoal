@@ -1,4 +1,5 @@
 import { Mat, type MeshWriter } from '../../../../engine';
+import { shade } from '../common';
 import { wallRnd } from './design';
 import { body, COOL, dark, lit, metal, plane } from './look';
 import { sweep } from './outline';
@@ -143,8 +144,8 @@ function skyLobby(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   const share = (v: number) => (up ? 1 - (top * v - y0) / full : (top * v - y0) / full);
   for (const [i, a] of cuts.slice(0, -1).entries()) {
     const [r, wd] = [wallRnd(c.cell, c.wall.edge, 650 + i), cuts[i + 1]! - a];
-    const strength = r < 0.3 ? 0.12 : 0.3 + 0.8 * r;
-    washed(w, r < 0.3 ? Mat.polishedStone : Mat.plaster, color, 2, 6, (u, v) => [a + wd * u, top * v, -deep], [0, 0, 1], (u, v) => (0.12 + 0.28 * share(v) ** 2) * (u === 0.5 ? 1 : 0.5) * strength, [wd, top]);
+    const tone = r < 0.3 ? 0.35 : 0.4 + 0.35 * r;
+    washed(w, r < 0.3 ? Mat.polishedStone : Mat.plaster, shade(color, tone - 1), 2, 6, (u, v) => [a + wd * u, top * v, -deep], [0, 0, 1], (u, v) => (0.06 + 0.4 * share(v)) * (u === 0.5 ? 1 : 0.6) * (0.5 + 0.7 * r), [wd, top]);
   }
   dark(w);
   for (const x of cuts.slice(1, -1)) w.box(x - 0.03, 0, -deep, x + 0.03, top, -deep + 0.12, 'ktb');
