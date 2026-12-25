@@ -1,0 +1,113 @@
+// Vertex and index streams for the game: small integers, meshopt-compressed, one file.
+import { MeshoptEncoder } from 'meshoptimizer/encoder';
+
+export const POSITION_SCALE = 1.25;
+const s16 = (v) => Math.max(-32767, Math.min(32767, Math.round(v * 32767)));
+
+/** 28 bytes per vertex: position, normal, uv, bones, weights, and flags (layer, region, occlusion, cover). */
+export class Vertices {
+  constructor() {
+    this.chunks = [];
+    this.count = 0;
+  }
+  add({ count, pos, nrm, uv, bone, weight, flag }) {
+    const b = Buffer.alloc(count * 28);
+    for (let i = 0; i < count; i++) {
+      const o = i * 28;
+      // Height is measured from one metre, so that everything stays within the scale.
+      b.writeInt16LE(s16(pos[i * 3] / POSITION_SCALE), o);
+      b.writeInt16LE(s16((pos[i * 3 + 1] - 1) / POSITION_SCALE), o + 2);
+      b.writeInt16LE(s16(pos[i * 3 + 2] / POSITION_SCALE), o + 4);
+      const l = Math.hypot(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]) || 1;
+      for (let k = 0; k < 3; k++) b.writeInt8(Math.round((nrm[i * 3 + k] / l) * 127), o + 8 + k);
+      b.writeUInt16LE(Math.round((uv[i * 2] - Math.floor(uv[i * 2])) * 65535), o + 12);
+      b.writeUInt16LE(Math.round((uv[i * 2 + 1] - Math.floor(uv[i * 2 + 1])) * 65535), o + 14);
+      const w = [0, 1, 2, 3].map((k) => Math.round(weight[i * 4 + k] * 255));
+      w[w.indexOf(Math.max(...w))] += 255 - w.reduce((a, c) => a + c, 0);
+      for (let k = 0; k < 4; k++) {
+        b.writeUInt8(bone[i * 4 + k], o + 16 + k);
+        b.writeUInt8(w[k], o + 20 + k);
+        b.writeUInt8(flag[i * 4 + k], o + 24 + k);
+      }
+    }
+    this.chunks.push(b);
+    const first = this.count;
+    this.count += count;
+    return first;
+  }
+  /** One compressed stream per attribute group. */
+  streams() {
+    const all = Buffer.concat(this.chunks);
+    const cut = (at, size) => {
+      const out = new Uint8Array(this.count * size);
+      for (let i = 0; i < this.count; i++) out.set(all.subarray(i * 28 + at, i * 28 + at + size), i * size);
+      return { count: this.count, size, data: MeshoptEncoder.encodeVertexBuffer(out, this.count, size) };
+    };
+    return { position: cut(0, 8), normal: cut(8, 4), uv: cut(12, 4), bone: cut(16, 4), weight: cut(20, 4), flag: cut(24, 4) };
+  }
+}
+
+export class Indices {
+  constructor() {
+    this.parts = [];
+    this.count = 0;
+  }
+  /** Returns [first index, index count]. */
+  add(list, base) {
+    const at = [this.count, list.length];
+    this.parts.push(Uint32Array.from(list, (v) => v + base));
+    this.count += list.length;
+    return at;
+  }
+  stream() {
+    const all = new Uint32Array(this.count);
+    let at = 0;
+    for (const p of this.parts) {
+      all.set(p, at);
+      at += p.length;
+    }
+    return { count: this.count, size: 4, data: MeshoptEncoder.encodeIndexBuffer(new Uint8Array(all.buffer), this.count, 4) };
+  }
+}
+
+/** Concatenates streams; the table says where each one lies. */
+export function bundle(streams) {
+  const table = {};
+  const parts = [];
+  let at = 0;
+  for (const [name, { count, size, data }] of Object.entries(streams)) {
+    table[name] = { at, bytes: data.byteLength, count, size };
+    parts.push(Buffer.from(data));
+    at += data.byteLength;
+  }
+  return { table, data: Buffer.concat(parts) };
+}
+
+/** Order each list for the vertex cache, and vertices by first use. Returns the new lists and, per new vertex, the old one. */
+export function optimize(count, lists) {
+  const sorted = lists.map((l) => {
+    const c = Uint32Array.from(l);
+    if (!c.length) return c;
+    const [remap] = MeshoptEncoder.reorderMesh(c, true, false);
+    const back = new Uint32Array(count);
+    remap.forEach((to, from) => to !== 0xffffffff && (back[to] = from));
+    return c.map((v) => back[v]);
+  });
+  const to = new Int32Array(count).fill(-1);
+  const order = [];
+  for (const l of sorted) for (const v of l) if (to[v] < 0) to[v] = order.push(v) - 1;
+  return { order, lists: sorted.map((l) => l.map((v) => to[v])) };
+}
+
+/** Rearranged copy of a mesh's attributes. */
+export function pick(mesh, order, widths) {
+  const out = { ...mesh, count: order.length };
+  for (const [k, w] of Object.entries(widths)) {
+    const from = mesh[k];
+    out[k] = new Float32Array(order.length * w);
+    order.forEach((v, i) => {
+      for (let c = 0; c < w; c++) out[k][i * w + c] = from[v * w + c];
+    });
+  }
+  return out;
+}
