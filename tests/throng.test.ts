@@ -19,6 +19,7 @@ function city(name: 'title' | 'first'): { town: Town; world: World; street: Pave
   const world = new World(town, new Ground(town, () => false));
   world.rebuild([], undefined);
   const street = new Pavement(world, []);
+  for (const _ of street.furnish(world));
   const sight = new Sight(town);
   sight.rebuild(street);
   const walkers = new Walkers();
@@ -86,6 +87,7 @@ describe('crowd', () => {
     c.town.apply([{ cell: nodeCell(node), level: 0, to: 0 }]);
     world.rebuild([], undefined);
     const next = new Pavement(world, []);
+    for (const _ of next.furnish(world));
     c.sight.rebuild(next);
     throng.rebuild(world, next, 120, false);
     run(1, 120);

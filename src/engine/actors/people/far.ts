@@ -7,6 +7,7 @@ import { G } from '../../globals';
 import { bakeMips, createBaked, gpuDevice, MIP_WGSL, pipelines } from '../../materials/bake';
 import type { N } from '../../nodes';
 import type { PeopleAssets, Range } from './assets';
+import type { BodyMesh } from './crowd';
 import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
 import { Paint, PAINTS, type PeopleTextures, Region, luma } from './material';
 import { CHANNELS, Hold, holds, type Poser } from './poser';
@@ -105,7 +106,7 @@ export class FarCrowd {
     scene: Scene,
     gi: RadianceVolume,
     paint: StorageInstancedBufferAttribute,
-    private readonly assets: PeopleAssets,
+    private readonly assets: Pick<PeopleAssets, 'avatars' | 'clips' | 'gear' | 'scale'>,
     capacity: number,
   ) {
     const device = gpuDevice(renderer);
@@ -132,9 +133,9 @@ export class FarCrowd {
   }
 
   /** Take the pictures. Uses the first slots of the poser. */
-  async bake(poser: Poser, textures: PeopleTextures): Promise<void> {
+  async bake(poser: Poser, textures: PeopleTextures, mesh: BodyMesh): Promise<void> {
     const { assets, renderer } = this;
-    const { avatars, clips, vertices: v, gear } = assets;
+    const { avatars, clips, gear } = assets;
     const device = gpuDevice(renderer);
     const clip = (name: string): number => Math.max(0, clips.findIndex((c) => c.name === name));
     const luma = (c: readonly number[]): number => Math.max(0.003, c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722);
@@ -153,17 +154,15 @@ export class FarCrowd {
     const slots = sitters.length * 2 * POSES;
     poser.update(Uint32Array.from({ length: slots }, (_, i) => i), slots, slots);
 
-    const buffer = (data: ArrayBufferView, usage: number): GPUBuffer => {
-      const b = device.createBuffer({ size: Math.ceil(data.byteLength / 4) * 4, usage: usage | GPUBufferUsage.COPY_DST });
-      device.queue.writeBuffer(b, 0, data as Float32Array<ArrayBuffer>);
+    const uniforms = (data: ArrayBuffer): GPUBuffer => {
+      const b = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(b, 0, data);
       return b;
     };
-    const streams = [v.position, v.normal, v.uv, v.rig].map((d) => buffer(d, GPUBufferUsage.VERTEX));
-    const index = buffer(assets.index, GPUBufferUsage.INDEX);
     const common = new ArrayBuffer(16);
     new Float32Array(common)[0] = assets.scale;
     new Uint32Array(common).set([poser.rows, poser.now.value, poser.boneCount], 1);
-    const commons = buffer(new Uint8Array(common), GPUBufferUsage.UNIFORM);
+    const commons = uniforms(common);
     const module = device.createShaderModule({ label: 'far people', code: PHOTO_WGSL });
     const stream = (arrayStride: number, format: GPUVertexFormat, shaderLocation: number): GPUVertexBufferLayout => ({ arrayStride, attributes: [{ format, offset: 0, shaderLocation }] });
     const [pipeline, [mips]] = await Promise.all([
@@ -192,7 +191,7 @@ export class FarCrowd {
         const data = new ArrayBuffer(32);
         new Uint32Array(data)[0] = (i * 2 + (guise === Guise.umbrella ? 1 : 0)) * POSES;
         new Float32Array(data).set([guise === Guise.coat ? 1 : 0, luma(tones[0]!), luma(tones[1]!), luma(skin)], 1);
-        const sitter = buffer(new Uint8Array(data), GPUBufferUsage.UNIFORM);
+        const sitter = uniforms(data);
         spent.push(sitter);
         const layer = i * GUISES + guise;
         const into = (t: GPUTexture): GPUTextureView => t.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 });
@@ -202,8 +201,8 @@ export class FarCrowd {
         });
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ buffer: commons }, { buffer: sitter }, { buffer: poser.buffer }, skins, extras, sampler].map((resource, binding) => ({ binding, resource })) }));
-        streams.forEach((s, k) => pass.setVertexBuffer(k, s));
-        pass.setIndexBuffer(index, 'uint32');
+        mesh.streams.forEach((s, k) => pass.setVertexBuffer(k, s));
+        pass.setIndexBuffer(mesh.index, 'uint32');
         for (const [first, count] of [lods[SITTER]!.solid, ...(guise === Guise.coat ? [] : [lods[SITTER]!.hair]), ...on]) if (count) pass.drawIndexed(count, COLUMNS * TILTS.length, first);
         pass.end();
       });
@@ -213,7 +212,7 @@ export class FarCrowd {
     shrink.end();
     device.queue.submit([encoder.finish()]);
     for (const t of [a, b, depth]) t.destroy();
-    for (const b of [...streams, index, commons, ...spent]) b.destroy();
+    for (const b of [commons, ...spent]) b.destroy();
   }
 
   begin(): void {

@@ -4,6 +4,8 @@ import type { Fog } from '../../fog/fog';
 import type { RadianceVolume } from '../../gi/radianceVolume';
 import { G } from '../../globals';
 import { LAYER_CASTER } from '../../layers';
+import { lend } from '../../lend';
+import { gpuDevice } from '../../materials/bake';
 import { TextureArray } from '../../textures/textureArray';
 import type { ContactShadows } from '../contact';
 import type { View } from '../view';
@@ -41,7 +43,7 @@ const SPECK = 2.5;
 /** Metres around the camera within which people throw shadows, also from outside the picture: of lamps, and of the sun. */
 const NEARBY = [15, 28] as const;
 /** Closer than this their shadows are as detailed as they are, and their hair throws some too. */
-const DETAILED = 6;
+const DETAILED = 4;
 /** Nobody is drawn closer to the lens than this, and no clear umbrella, whose ribs would scratch the picture, closer than that. */
 const TOUCH = 0.55;
 const VEIL = 2;
@@ -60,6 +62,12 @@ const SMALL = new Set<Piece>(['mask', 'straps', 'phones', 'phone', 'glasses', 'c
 const SHEETS = new Set<Piece>(['news', 'cover']);
 /** Hair stays under these. */
 const HATS = new Set<Piece>(['cap', 'beanie']);
+
+/** Vertices of all bodies and belongings (position, normal, texture coordinates, bones) and their triangles. */
+export interface BodyMesh {
+  streams: readonly GPUBuffer[];
+  index: GPUBuffer;
+}
 
 /** Triangle ranges of everything one material draws, one per level. */
 class Ranges {
@@ -82,6 +90,8 @@ class Batch {
   readonly mesh: Mesh & { count: number };
   triangles = 0;
   private readonly buckets: number[][];
+  /** Those with somebody in them. */
+  private readonly used: number[] = [];
   private readonly geometry: BufferGeometry;
 
   constructor(
@@ -105,37 +115,39 @@ class Batch {
   }
 
   begin(): void {
-    for (const b of this.buckets) b.length = 0;
+    for (const b of this.used) this.buckets[b]!.length = 0;
+    this.used.length = 0;
   }
 
   add(bucket: number, who: number): void {
-    if (this.ranges.all[bucket]![1]) this.buckets[bucket]!.push(who);
+    if (!this.ranges.all[bucket]![1]) return;
+    if (this.buckets[bucket]!.push(who) === 1) this.used.push(bucket);
   }
 
   /** Lays the lists out from `cursor`; returns where they end. */
   end(cast: Uint32Array, args: Uint32Array, cursor: number): number {
     const offsets: number[] = [];
     this.triangles = 0;
-    this.buckets.forEach((b, i) => {
-      if (!b.length) return;
+    for (const i of this.used) {
+      const b = this.buckets[i]!;
       const slot = this.at + offsets.length;
       const [first, count] = this.ranges.all[i]!;
       args.set([count, b.length, first, 0, cursor], slot * 5);
       this.triangles += (count / 3) * b.length;
       offsets.push(slot * 20);
       for (const p of b) cast[cursor++] = p;
-    });
+    }
     this.geometry.indirectOffset = offsets;
     return cursor;
   }
 }
 
-/** One thing somebody has on: which batch draws it, its finest level, whether it may be left out at a distance, whether it throws a shadow. */
+/** One thing somebody has on: which batch draws it, its finest level, whether it may be left out at a distance, the finest level of its shadow, or -1. */
 interface Part {
   layer: Layer;
   bucket: number;
   small: boolean;
-  casts: boolean;
+  shade: number;
 }
 
 interface Outfit {
@@ -224,12 +236,12 @@ export class Crowd {
   /** Who somebody is, and what they have on besides their own clothes; at most eight pieces. */
   wear(person: number, avatar: number, pieces: readonly Piece[]): void {
     const { ranges } = this;
-    const parts: Part[] = [{ layer: 'solid', bucket: ranges.solid.of(`${avatar}`), small: false, casts: true }];
+    const parts: Part[] = [{ layer: 'solid', bucket: ranges.solid.of(`${avatar}`), small: false, shade: 2 }];
     // No hair under a hood.
-    if (!pieces.includes('hood')) parts.push({ layer: 'cards', bucket: ranges.cards.of(pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`), small: false, casts: true });
+    if (!pieces.includes('hood')) parts.push({ layer: 'cards', bucket: ranges.cards.of(pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`), small: false, shade: 2 });
     for (const p of pieces) {
       const layer = CLEAR.has(p) ? 'vinyl' : 'solid';
-      parts.push({ layer, bucket: ranges[layer].of(FIT.has(p) ? `${p}${avatar}` : p), small: SMALL.has(p), casts: !SMALL.has(p) && !SHEETS.has(p) });
+      parts.push({ layer, bucket: ranges[layer].of(FIT.has(p) ? `${p}${avatar}` : p), small: SMALL.has(p), shade: SMALL.has(p) || SHEETS.has(p) ? -1 : FIT.has(p) ? 2 : 3 });
     }
     const guise = pieces.includes('umbrella') ? Guise.umbrella : pieces.includes('hood') ? Guise.coat : Guise.plain;
     const tint = (pieces.includes('coat') || guise === Guise.coat ? Tint.coated : 0) + (pieces.includes('clearCanopy') ? Tint.clear : 0);
@@ -239,7 +251,7 @@ export class Crowd {
 
   private async build(assets: PeopleAssets): Promise<void> {
     const { renderer, scene, gi, fog } = this;
-    const { avatars, vertices: v } = assets;
+    const { avatars, clips, gear, scale, vertices: v } = assets;
     const n = avatars.length;
     const close = (this.close = new ClosePictures(renderer, avatars));
     const color = new TextureArray(renderer, { label: 'people colour', kind: 'color', size: 512, layers: n * 2 });
@@ -257,11 +269,19 @@ export class Crowd {
     ];
 
     const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(v.position, 4, true));
-    g.setAttribute('normal', new BufferAttribute(v.normal, 4, true));
-    g.setAttribute('uv', new BufferAttribute(v.uv, 2, true));
-    g.setAttribute('rig', new BufferAttribute(v.rig, 3));
-    g.setIndex(new BufferAttribute(assets.index, 1));
+    const { VERTEX, INDEX, COPY_DST } = GPUBufferUsage;
+    const upload = (data: Int16Array | Int8Array | Uint16Array | Uint32Array, usage: number): GPUBuffer => {
+      const b = gpuDevice(renderer).createBuffer({ label: 'People', size: data.byteLength, usage: usage | COPY_DST });
+      gpuDevice(renderer).queue.writeBuffer(b, 0, data as Uint32Array<ArrayBuffer>);
+      return b;
+    };
+    const mesh: BodyMesh = { streams: [v.position, v.normal, v.uv, v.rig].map((d) => upload(d, VERTEX)), index: upload(assets.index, INDEX) };
+    const stream = (name: string, a: BufferAttribute, i: number) => g.setAttribute(name, lend(renderer, a, mesh.streams[i]!));
+    stream('position', new BufferAttribute(new Int16Array(4), 4, true), 0);
+    stream('normal', new BufferAttribute(new Int8Array(4), 4, true), 1);
+    stream('uv', new BufferAttribute(new Uint16Array(2), 2, true), 2);
+    stream('rig', new BufferAttribute(new Uint32Array(3), 3), 3);
+    g.setIndex(lend(renderer, new BufferAttribute(new Uint32Array(3), 1), mesh.index));
     const ranges: Record<Layer, Ranges> = { solid: new Ranges(), cards: new Ranges(), vinyl: new Ranges() };
     avatars.forEach((a, i) => {
       ranges.solid.put(`${i}`, a.lods.map((l) => l.solid));
@@ -270,8 +290,8 @@ export class Crowd {
       for (const f of FITTED) ranges.solid.put(`${f}${i}`, a.wear[f]);
       ranges.vinyl.put(`clearHood${i}`, a.wear.hood);
     });
-    for (const k of GEAR) ranges.solid.put(k, assets.gear[k]);
-    ranges.vinyl.put('clearCanopy', assets.gear.canopy);
+    for (const k of GEAR) ranges.solid.put(k, gear[k]);
+    ranges.vinyl.put('clearCanopy', gear.canopy);
     this.args = new IndirectStorageBufferAttribute(new Uint32Array((Object.values(ranges).reduce((sum, r) => sum + r.all.length, 0) + ranges.solid.all.length + ranges.cards.all.length) * 5), 5);
     g.setIndirect(this.args);
     this.ranges = ranges;
@@ -285,7 +305,7 @@ export class Crowd {
         }),
       ),
     );
-    const buffers: PeopleBuffers = { poser, cast: this.cast, paint: this.paintAttr, shared: SHARED_AT, scale: assets.scale, stamp: this.stamp, cloth, close: close.places };
+    const buffers: PeopleBuffers = { poser, cast: this.cast, paint: this.paintAttr, shared: SHARED_AT, scale, stamp: this.stamp, cloth, close: close.places };
     const textures = { color, relief, extra, near: close };
     let first = 0;
     for (const layer of ['solid', 'cards', 'vinyl'] as const) {
@@ -300,12 +320,12 @@ export class Crowd {
       mesh.layers.set(LAYER_CASTER);
       scene.add(mesh);
     }
-    const far = new FarCrowd(renderer, scene, gi, this.paintAttr, assets, PEOPLE);
+    const far = new FarCrowd(renderer, scene, gi, this.paintAttr, { avatars, clips, gear, scale }, PEOPLE);
     await Promise.all([poser.ready, ...pictures]);
-    await far.bake(poser, textures);
+    await far.bake(poser, textures, mesh);
     this.far = far;
     this.avatars = avatars;
-    this.clips = assets.clips;
+    this.clips = clips;
     this.poser = poser;
   }
 
@@ -362,7 +382,7 @@ export class Crowd {
     if (seen) this.close.see(avatar, d);
     if (near) {
       const level = d < DETAILED ? 2 : d < NEARBY[0] ? 3 : 4;
-      for (const p of parts) if (p.layer === 'solid' && p.casts) this.batches.shadow.add(p.bucket + level, who);
+      for (const p of parts) if (p.layer === 'solid' && p.shade >= 0) this.batches.shadow.add(p.bucket + Math.max(p.shade, level), who);
       if (d < DETAILED) for (const p of parts) if (p.layer === 'cards') this.batches.locks.add(p.bucket + level, who);
     }
     return slot;
