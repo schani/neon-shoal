@@ -28,7 +28,7 @@ export type Fabric = keyof typeof FABRICS;
 /** Pictures shared by everybody, after the avatars' among the near reliefs. */
 export const SHARED = ['cloth', 'folds', 'pores', ...(Object.keys(FABRICS) as Fabric[])] as const;
 
-/** vec4 per person: dye for jacket, trousers, hair (ratio to the photographed colour, share); colour of the raincoat, how much it hides; accent, power; skin gain, length of the raincoat; bag, mask or umbrella, print. */
+/** vec4 per person: dye for jacket, trousers (ratio to the photographed colour, share), hair (colour of what is as light as 1, share); colour of the raincoat, how much it hides; accent, power; skin gain, length of the raincoat; bag, mask or umbrella, print. */
 export const PAINTS = 7;
 export const Paint = { upper: 0, lower: 1, hair: 2, coat: 3, accent: 4, skin: 5, gear: 6 } as const;
 
@@ -251,9 +251,9 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
   const strays = (): N => {
     const c: N = (personColor as N)(texture(tex.color.map), texture(tex.color.map), texture(tex.near.color.map), texture(tex.near.heads.map), uv(), layer, uint(1), place, ...steps());
     const own: N = luma(c.rgb).div(around(tex.color.map));
-    const wisp: N = shared('cloth', (uv() as N).mul(vec2(9, 2.5)).add(above.toFloat().mul(0.31))).z;
+    const wisp: N = shared('cloth', (uv() as N).mul(vec2(34, 9)).add(above.toFloat().mul(0.31))).z;
     const deep: N = above.toFloat().mul(0.28).add(0.42).add(soaked.mul(0.4));
-    return vec4(c.rgb, above.equal(uint(3)).select(soaked.mul(-0.75).add(1), c.a.sub(8 / 255).mul(255 / 247).clamp().mul(smoothstep(deep, deep.add(0.35), own.mul(0.55).add(wisp.mul(0.6))))));
+    return vec4(c.rgb, above.equal(uint(3)).select(soaked.mul(-0.3).add(0.45), c.a.sub(8 / 255).mul(255 / 247).clamp().mul(smoothstep(deep, deep.add(0.35), own.mul(0.55).add(wisp.mul(0.6))))));
   };
   const picture: N = draws === 'cards' ? (Fn(() => {
     const c: N = vec4(0).toVar();
@@ -272,6 +272,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     m.side = 2;
   }
 
+  const tinted = (c: N): N => mix(c, paint.hair.rgb.mul(luma(c)), paint.hair.w);
   /** Turns the surface into hair by `share`. `strand`: how light a strand is beside its neighbours; the dark ones lie deep. Rain glues them into locks that shine. */
   const hair = (n: N, strand: N, share: N, wet: N): void => {
     // Locks are flat cards; together they are as round as the head.
@@ -279,7 +280,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     n.assign(n.add(round.mul(share.mul(1.6))).normalize());
     const along: N = combed(n).toVar();
     n.assign(n.add((cross as N)(n, along).mul(strand.sub(1).mul(share).mul(0.4))).normalize());
-    s.ao.mulAssign(mix(float(1), smoothstep(0.25, 1.15, strand).mul(0.65).add(0.35), share));
+    s.ao.mulAssign(mix(float(1), smoothstep(0.25, 1.15, strand).mul(0.4).add(0.6), share));
     s.rough.assign(mix(s.rough, float(0.8), share));
     s.f0.assign(mix(s.f0, vec3(0.012).mul(strand.pow(1.5)).mul(wet.mul(1.6).add(1)).mul(smoothstep(0.4, 1, share)).min(0.05), share));
     body.strand.assign(share);
@@ -406,9 +407,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       const c: N = picture.rgb;
       // Strands stand out against the lock they lie in.
       const lock: N = above.greaterThan(uint(0)).select(around(tex.color.map), around(tex.extra.map));
-      const strand: N = luma(c).div(lock).clamp(0.25, 1.9).toVar();
-      const dyed: N = mix(c, c.mul(paint.hair.rgb), paint.hair.w);
-      s.albedo.assign(dyed.mul(mix(float(1), float(0.6), wet)).min(0.7));
+      const strand: N = above.equal(uint(3)).select(float(1), luma(c).div(lock).clamp(0.25, 1.9)).toVar();
+      s.albedo.assign(tinted(c).mul(mix(float(1), float(0.6), wet)).min(0.7));
       hair(n, strand, float(1), wet);
       s.normal.assign(n);
       return vec4(s.albedo, 1);
@@ -498,7 +498,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       // Skin: oil on the raised parts, and rain on top of it.
       const skinRough: N = mix(float(0.62), float(0.4), gloss.mul(4).clamp()).add(pores.z.oneMinus().mul(0.3)).sub(damp.mul(0.14)).sub(bead.z.mul(0.2));
       rough.assign(flesh.select(skinRough, rough));
-      albedo.assign(flesh.select(albedo.mul(mix(mix(vec3(1), paint.hair.rgb, paint.hair.w), paint.skin.rgb.mul(pores.z.mul(0.3).add(0.76)), hairy.oneMinus())), albedo));
+      albedo.assign(flesh.select(mix(tinted(albedo), albedo.mul(paint.skin.rgb).mul(pores.z.mul(0.3).add(0.76)), hairy.oneMinus()), albedo));
       s.f0.assign(flesh.select(vec3(0.028), s.f0));
       body.flesh.assign(vec3(1, 0.36, 0.2).mul(bare));
       s.rough.assign(rough);

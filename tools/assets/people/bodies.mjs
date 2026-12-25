@@ -5,15 +5,15 @@ import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { AVATARS } from './avatars.mjs';
 import { Bvh, occlusion } from './bvh.mjs';
 import { hairOn } from './hair.mjs';
-import { pixels, sample } from './pix.mjs';
+import { pixels, sample, toLinear } from './pix.mjs';
 import { BONES, FACE, HEM, INDEX, keeper, loadFbx, THREE } from './rig.mjs';
 import { cross, random, settle, unit } from './shell.mjs';
 
 /** What a vertex is made of; those from the coat on belong to wardrobe.mjs. */
 export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20, cap: 21, rib: 22, news: 23 };
 export const PARTS = ['body', 'head', 'extra'];
-/** Triangles per level, solid and cut-out hair, and how much normals and charts count (see settle). */
-const LEVELS = [[1e9, 1e9], [3000, 260, [0.15, 0.4]], [1600, 150, [0.1, 0.2]], [800, 90, [0.05, 0.1]], [400, 50, [0.05, 0.1]], [190, 0, [0.03, 0.05]]];
+/** Triangles per level, solid and cut-out hair, and how much normals, charts and colours count (see settle). */
+const LEVELS = [[1e9, 1e9], [3000, 260, [0.15, 0.4, 0.2]], [1600, 150, [0.1, 0.2, 0.15]], [800, 90, [0.05, 0.1, 0.1]], [400, 50, [0.05, 0.1, 0.1]], [190, 0, [0.03, 0.05, 0.05]]];
 /** How many times more detail heads get than the rest, per level. */
 const HEADS = [1, 1.7, 1.9, 1.6, 1.4, 1.4];
 
@@ -185,7 +185,7 @@ export function girth({ mesh, lods, bind }, coat) {
   };
   const [own, low, high] = [lods[1][0], pelvis[1] - 0.06, pelvis[1] + 0.1];
   // Before and behind the hips the folds of a raincoat stand out further.
-  return [most(mesh, own, 0, low, high, 1), most(mesh, own, 0, high - 0.03, high + 0.09, 1), most(mesh, own, 1, neck[1] - 0.27, neck[1] - 0.13, 0.18) - neck[2], most(coat, coat.lods[1], 0, low, high, 1) + 0.02, most(mesh, own, -1, spine[1] - 0.17, spine[1] + 0.03, 0.1) + spine[2]].map((v) => +v.toFixed(4));
+  return [most(mesh, own, 0, low, high, 1), most(mesh, own, 0, high - 0.03, high + 0.09, 1), most(mesh, own, 1, neck[1] - 0.27, neck[1] - 0.13, 0.18) - neck[2], coat ? most(coat, coat.lods[1], 0, low, high, 1) + 0.02 : 0, most(mesh, own, -1, spine[1] - 0.17, spine[1] + 0.03, 0.1) + spine[2]].map((v) => +v.toFixed(4));
 }
 
 /** A copy of the hair among some triangles, `off` above it. */
@@ -293,6 +293,28 @@ const dist = (a, b) => {
 };
 /** How far a colour may sit from the skin tone and still be skin. */
 const SKINNY = 0.085;
+
+/** The mean colour within `r` texels of a place, but for the black between the islands. */
+function smeared({ data, size }, r) {
+  const sums = new Float64Array((size + 1) ** 2 * 4);
+  for (let y = 0; y < size; y++) {
+    const row = [0, 0, 0, 0];
+    for (let x = 0; x < size; x++) {
+      const k = (y * size + x) * 4;
+      const own = data[k] + data[k + 1] + data[k + 2] > 4;
+      for (let a = 0; a < 4; a++) {
+        if (own) row[a] += a < 3 ? toLinear[data[k + a]] : 1;
+        sums[((y + 1) * (size + 1) + x + 1) * 4 + a] = sums[(y * (size + 1) + x + 1) * 4 + a] + row[a];
+      }
+    }
+  }
+  return (u, v) => {
+    const [x, y] = [u, v].map((c) => Math.floor((c - Math.floor(c)) * size));
+    const [a, b, c, d] = [Math.max(0, x - r), Math.max(0, y - r), Math.min(size, x + r + 1), Math.min(size, y + r + 1)].map((q, i) => (i % 2 ? q * (size + 1) : q));
+    const m = [0, 1, 2, 3].map((k) => sums[(d + c) * 4 + k] - sums[(d + a) * 4 + k] - sums[(b + c) * 4 + k] + sums[(b + a) * 4 + k]);
+    return m.slice(0, 3).map((q) => q / Math.max(1, m[3]));
+  };
+}
 
 /** Which material every vertex belongs to, decided per texture island; and the main colour of each piece of clothing. */
 function classify({ name, pos, uv, V, tris, tex, count, veiled }) {
@@ -410,7 +432,8 @@ function classify({ name, pos, uv, V, tris, tex, count, veiled }) {
     }
     return acc.slice(0, 3).map((v) => +(v / acc[3]).toFixed(4));
   };
-  /** What the pictures show at a place, linear. */
-  const shows = (part, u, v) => (part < 2 ? sample(pic[part], u, v) : [0.2, 0.2, 0.2]);
+  const cloth = smeared(pic[0], 3);
+  /** What the pictures show at a place, linear; of cloth the colour, not the weave. */
+  const shows = (part, u, v) => (part ? (part < 2 ? sample(pic[1], u, v) : [0.2, 0.2, 0.2]) : cloth(u, v));
   return { of, hair, shows, tones: [tone(Region.upper), tone(Region.lower), tone(Region.shoe)], skin: skin.map((v) => +v.toFixed(4)) };
 }

@@ -314,9 +314,10 @@ function comb(px, w, h) {
     }
 }
 
-/** `plain` paints out what is printed on the chest. Returns the tones of skin and hair. */
-export function bakeTextures(body, out, plain) {
-  const { tex, tones } = body;
+/** `mend`: see avatars.mjs. Returns the tones of skin and hair. */
+export function bakeTextures(body, out, mend) {
+  const { tex } = body;
+  const tones = mend === 'grey' ? body.tones.map((t) => t.map(() => luma(t))) : body.tones;
   const size = LARGE;
   const write = (rgba, w, h, name, sizes, opts = {}) => {
     for (const [end, high, quality] of sizes) avif(rgba, w, h, join(out, `${name}${end}`), { quality, scale: high / h, ...opts });
@@ -385,12 +386,15 @@ export function bakeTextures(body, out, plain) {
         cloth = 1;
       } else if (part === 0 && (r === Region.upper || r === Region.lower || r === Region.shoe)) {
         const t0 = tones[r - 1];
+        if (mend === 'grey') px.fill(encode(luma([toLinear[px[k]], toLinear[px[k + 1]], toLinear[px[k + 2]]])), k, k + 3);
         const c = [toLinear[px[k]], toLinear[px[k + 1]], toLinear[px[k + 2]]];
         const sc = c[0] + c[1] + c[2] + 0.004;
         const sm = t0[0] + t0[1] + t0[2] + 0.004;
         const hue = Math.hypot(c[0] / sc - t0[0] / sm, c[1] / sc - t0[1] / sm, c[2] / sc - t0[2] / sm) * Math.min(1, sc / 0.05);
         cloth = smooth(0.2, 0.08, hue) * smooth(2.1, 1.3, Math.abs(Math.log(sc / sm)));
-        if (plain && r === Region.upper) {
+        const [x, y] = [(i % size) / size, i / size / size];
+        const gone = mend === 'plain' || (Array.isArray(mend) && x > mend[0] && y > mend[1] && x < mend[2] && y < mend[3]);
+        if (gone && r === Region.upper) {
           cloth = smooth(0.09, 0.04, hue) * smooth(0.6, 0.35, Math.abs(Math.log(sc / sm)));
           for (let a = 0; a < 3; a++) px[k + a] = Math.round(px[k + a] * cloth + encode(t0[a]) * (1 - cloth));
           cloth = 1;

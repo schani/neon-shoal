@@ -192,7 +192,7 @@ export function coloursOf(avatar: Avatar, look: Look, seed: number, mark: number
   return {
     upper: (trade && !suit) || (keep < 0.25 && !garish && avatar.role !== 'coat') ? { rgb: same(0), w: 1 } : dye(lifted(upper), avatar.tones[0]!),
     lower: (trade && !suit) || (keep < 0.12 && !suit) || (keep < 0.25 && suit && !garish) ? { rgb: same(1), w: 1 } : dye(lifted(lower), avatar.tones[1]!),
-    hair: { rgb: linear(r.pick(HAIR)).map((v, k) => Math.min(10, v / (avatar.tress?.[k] ?? 1))) as unknown as RGB, w: avatar.role === 'elder' || !avatar.tress ? 0 : r.chance(0.7) ? 1 : 0 },
+    hair: { rgb: linear(r.pick(HAIR)).map((v) => v / light(avatar.tress ?? [1, 1, 1])) as unknown as RGB, w: avatar.role === 'elder' || !avatar.tress ? 0 : r.chance(0.7) ? 1 : 0 },
     coat: r.chance(0.6) ? { rgb: linear(0xaeb1b4), w: r.range(0.1, 0.16) } : { rgb: linear(r.pick(PLASTIC)), w: r.range(0.26, 0.42) },
     gear: gearOf(look, r),
     // A thin line of light on a few of them.

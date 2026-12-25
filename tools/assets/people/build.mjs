@@ -17,6 +17,8 @@ import { BONES, MOVED, PARENT } from './rig.mjs';
 import { avif, bakeFabrics, bakeShared, bakeTextures } from './textures.mjs';
 import * as wardrobe from './wardrobe.mjs';
 
+/** Whom no raincoat goes over. */
+const COATLESS = ['veiled', 'coat', 'padded', 'builder', 'chef', 'guard'];
 const [raw, out, what, ...names] = process.argv.slice(2);
 /** Pieces that hang on anybody, by the name the game knows them by. */
 const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'purse', 'holdall', 'net', 'buns'];
@@ -56,7 +58,9 @@ if (what === 'motion') {
   const avatars = [];
   const WIDTHS = { pos: 3, nrm: 3, uv: 2, bone: 4, weight: 4, flag: 4 };
   /** Triangle ranges per level. Belongings are made in four, bodies in six. */
+  const NONE = Array(6).fill([0, 0]);
   const wear = (p) => {
+    if (!p) return NONE;
     const { order, lists } = optimize(p.count, p.lods);
     const base = vertices.add(pick(p, order, WIDTHS));
     const ranges = lists.map((l) => indices.add(l, base));
@@ -69,7 +73,10 @@ if (what === 'motion') {
     const b = await bakeBody(join(raw, 'av', name), name);
     const layer = avatars.length * 2;
     const { mesh: m } = b;
-    const hidden = wardrobe.covered({ ...b, ...m });
+    const hat = b.tex.capped || wardrobe.bushy(b);
+    const loose = wardrobe.loose(b);
+    const coated = !hat && !loose && !COATLESS.includes(role);
+    const hidden = coated ? wardrobe.covered({ ...b, ...m }) : new Uint8Array(m.count);
     const flag = new Float32Array(m.count * 4);
     for (let i = 0; i < m.count; i++) flag.set([m.part[i] === 2 ? avatars.length : layer + m.part[i], m.region[i], Math.round(m.ao[i] * 255), hidden[i] + m.shell[i] * 4], i * 4);
     const { order, lists } = optimize(m.count, [...b.lods.flat(), ...b.lods.map(([, hair]) => wardrobe.under({ ...b, ...m }, hair))]);
@@ -79,9 +86,7 @@ if (what === 'motion') {
     // How far down their own jacket reaches.
     let hem = b.height;
     for (let i = 0; i < m.count; i++) if (m.region[i] === Region.upper && m.part[i] === 0 && Math.abs(m.pos[i * 3]) < 0.28) hem = Math.min(hem, m.pos[i * 3 + 1]);
-    const hat = b.tex.capped || wardrobe.bushy(b);
-    const raincoat = wardrobe.raincoat(b, plain);
-    const loose = wardrobe.loose(b);
+    const raincoat = coated ? wardrobe.raincoat(b, plain) : null;
     const worn = { raincoat, mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) };
     avatars.push({ name, sex, role, hem: +hem.toFixed(2), hat, loose, bald: b.bald, cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, girth: girth(b, raincoat), bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries(worn).map(([k, p]) => [k, wear(p)])) });
     console.log(name, order.length, lods.map((l) => l.solid[1] / 3).join(' '));
@@ -95,10 +100,10 @@ if (what === 'motion') {
   save('crowd.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, soon: SOON, first: FIRST, streams: { soon: files.soon.table, later: files.later.table }, avatars, gear }));
 } else if (what === 'textures') {
   // Which cloth everybody has on, how many metres of it a picture shows, and the skin's own colour go with the bodies.
-  for (const [i, [name, , , , cloth, plain]] of AVATARS.entries()) {
+  for (const [i, [name, , , , cloth, mend]] of AVATARS.entries()) {
     if (names.length && !names.includes(name)) continue;
     const b = await bakeBody(join(raw, 'av', name), name);
-    const looks = { ...bakeTextures(b, out, plain), cloth, span: spans(b) };
+    const looks = { ...bakeTextures(b, out, mend), cloth, span: spans(b) };
     const info = JSON.parse(readFileSync(join(out, 'crowd.json')));
     Object.assign(info.avatars[i], looks);
     save('crowd.json', JSON.stringify(info));

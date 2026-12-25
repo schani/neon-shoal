@@ -22,7 +22,7 @@ fn bodyHair(l: vec3f, v: vec3f, t: vec3f, tint: vec3f, clean: f32, thin: f32) ->
   let across = max(cos(0.5 * abs(asin(sv) - asin(sl))), 0.1); let lp = l - sl * t; let vp = v - sv * t;
   let turn = dot(lp, vp) * inverseSqrt(dot(lp, lp) * dot(vp, vp) + 1e-4); let half = sqrt(clamp(0.5 + 0.5 * turn, 0.0, 1.0));
   let fresnel = 0.046 + 0.954 * pow(1.0 - sqrt(clamp(0.5 + 0.5 * dot(v, l), 0.0, 1.0)), 5.0);
-  let first = bodyBell(max(0.45 * half, 0.3), sum + 0.14 * half * sqrt(1.0 - sv * sv)) * 0.5 * half * fresnel;
+  let first = bodyBell(max(0.3 * half, 0.17), sum + 0.14 * half * sqrt(1.0 - sv * sv)) * 0.5 * half * fresnel;
   let second = bodyBell(0.5, sum - 0.14) * exp(17.0 * turn - 16.78) * 0.06; let third = bodyBell(0.25, sum - 0.035) * exp(-3.65 * turn - 3.98) * thin;
   let o = (vec3f(first) + pow(tint, vec3f(0.8 / across)) * second) * clean + pow(tint, vec3f(0.4 / across)) * third;
   // Strands shade each other: no lock outshines the skin beside it.
