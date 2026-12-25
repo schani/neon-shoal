@@ -85,7 +85,10 @@ export class Engine {
     this.texturesReady = ready;
     this.fleet = new Fleet(this.scene, this.gi, this.fog, surfaces, film);
     this.props = new Props(renderer, this.scene, this.gi, this.anim, this.fieldLens, roofs);
-    this.props.onChange = () => this.invalidateShadows();
+    this.props.onChange = () => {
+      this.invalidateShadows();
+      this.lights.shadows.refresh();
+    };
     this.sky = new Sky(renderer, this.scene);
     this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog);
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);

@@ -1,5 +1,5 @@
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { Fn, metalness, mix, normalWorld, property, roughness, vec3, vec4 } from 'three/tsl';
+import { cameraViewMatrix, Fn, metalness, mix, normalWorld, property, roughness, vec3, vec4 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import type { N } from '../nodes';
 import { CityLighting, type SurfaceVars } from './cityLighting';
@@ -43,17 +43,20 @@ export interface Finish {
   /** Light wrapped around and let through. */
   soft?: N;
   glow?: N;
+  /** World space, when the vertex stage bends the surface. */
+  normal?: N;
 }
 
 /** Material from plain nodes: sun, lamps, bounce and reflections as on any wall. */
 export function lit(gi: RadianceVolume, f: Finish): SurfaceMaterial {
   const s = surfaceVars();
   const m = new SurfaceMaterial(s, gi);
+  if (f.normal) m.normalNode = (cameraViewMatrix as N).transformDirection(f.normal);
   m.colorNode = Fn(() => {
     s.albedo.assign(f.albedo);
     s.rough.assign(f.rough);
     s.metal.assign(f.metal ?? 0);
-    s.normal.assign((normalWorld as N).normalize());
+    s.normal.assign((f.normal ?? normalWorld).normalize());
     s.ao.assign(f.ao ?? 1);
     s.soft.assign(f.soft ?? 0);
     s.f0.assign(mix(vec3(0.04), s.albedo, s.metal));
