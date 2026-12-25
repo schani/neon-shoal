@@ -17,7 +17,7 @@ const WALL = -0.35;
 /** Moonlight and mercury lamps. */
 const COOL = 0xcfe2ff;
 
-const MOSS = { mat: Mat.moss, tint: 0x77805a } as const;
+const MOSS = { mat: Mat.moss, tint: 0x46552f } as const;
 const MUD = { mat: Mat.soil, tint: 0x4c4639 } as const;
 
 type Side = readonly [cell: number, edge: number];
@@ -77,7 +77,7 @@ function pondWater(s: Stage, region: Region, p: Pond, fish: number, size: readon
   const a = p.seed * 6.28;
   if (p.r > 1.6) lilies(s, p.x + Math.cos(a) * p.r * 0.45, y + 0.012, p.z + Math.sin(a) * p.r * 0.45, p.seed, p.r * 0.32);
   s.w.frame(p.x, y, p.z);
-  s.spot('pool', 0, 0, 0, p.r);
+  s.spot('pool', 0, 0, 0, p.r * 1.06);
 }
 
 /** One warm lamp leans over the water where nothing else stands, away from the path if it can. */
@@ -294,7 +294,7 @@ export function* commons(s: Stage): Generator<void> {
   const pond = findPond(region, new Ground(region, WALK, 0.32, [path], null), 3.4, seed);
   const ground = new Ground(region, WALK, 0.32, [path], pond);
   const beds = new Beds(s, ground);
-  yield* ground.draw(s, Mat.moss, 0x5d6140, MUD);
+  yield* ground.draw(s, Mat.moss, 0x1c3016, MUD);
   yield* ground.kerb(s);
   ground.pave(s, path, Mat.gravel, 0xa79d8e);
   if (pond) {
