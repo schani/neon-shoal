@@ -37,6 +37,7 @@ export function mountWishes(ui: Ui): void {
     open.delete(id);
     t.dispose();
     const done = stamped.delete(id);
+    t.el.classList.remove('open');
     t.el.classList.add(done ? 'stamped' : 'gone');
     if (t.el.querySelector(':focus-visible')) open.values().next().value?.el.querySelector('button')?.focus({ preventScroll: true });
     t.el.inert = true;
