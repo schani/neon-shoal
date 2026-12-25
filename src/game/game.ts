@@ -31,6 +31,7 @@ import { hourName, HOURS_PER_SECOND, WeatherDrift } from './clock';
 import { Coach, type Lesson } from './coach';
 import { CODEX } from './codex';
 import { Foresight, type Trial } from './foresight';
+import { framing, glimpse, portrait } from './framing';
 import { Gestures } from './input/gestures';
 import { Keys } from './input/keys';
 import { Pad } from './input/pad';
@@ -44,6 +45,8 @@ const TRAVEL = 1.5;
 const AUTOSAVE_AFTER = 2;
 const TOOLS: readonly Tool[] = ['build', 'erase', 'paint'];
 const HOME_YAW = 0.7;
+/** Metres from which a home in a narrow lane is shown. */
+const LANE = 17;
 /** Radians per second: behind the title, and while the sea waits for the first platform. */
 const DRIFT = { title: 0.01, opening: 0.012 };
 /** Seconds the pointer rests on a room before its name appears. */
@@ -54,6 +57,8 @@ const FIRST_HOUR = 20.15;
 const MAGNET = 90;
 /** Frames the screen stays black over a new city, so that its people are in place. */
 const SETTLE = 6;
+/** History steps of more rooms than this happen in the dark. */
+const MANY = 200;
 
 /** Vertical degrees of a lens on a frame 24 mm tall. */
 export const angle = (mm: number): number => (Math.atan(12 / mm) * 360) / Math.PI;
@@ -181,7 +186,18 @@ export class Game implements GameApi {
     this.replaceTown(demoTown(this.town.grid, name as DemoName));
     for (const f of this.scene.formations) this.found.add(f.kind);
     this.set({ codex: this.writeCodex(this.scene.formations), ...(play ? { mode: 'build' } : {}) });
+    if (!play) this.pose();
     return true;
+  }
+
+  /** Any town but the showcase behind the title: from the water, right of the lettering. */
+  private pose(): void {
+    const { orbit } = this.scene;
+    const { x, y, z, distance, yaw, pitch } = portrait(this.town, this.aspect);
+    const aside = this.aspect > 1.2 ? -0.16 * distance : 0;
+    orbit.target.set(x + aside * Math.cos(yaw), y, z - aside * Math.sin(yaw));
+    Object.assign(orbit, { yaw, pitch, distance, tele: 1, drift: this.view.settings.reducedMotion ? 0 : DRIFT.title });
+    orbit.snap();
   }
 
   /** Build and take back a few rooms while nobody is looking, so that the player's first ones are as quick as the rest. */
@@ -207,10 +223,12 @@ export class Game implements GameApi {
   openTitle(): void {
     this.replaceTown(demoTown(this.town.grid, 'title'));
     const { orbit } = this.scene;
-    // The city stands right of the lettering, or above it on a tall screen.
-    const aside = this.scene.engine.camera.aspect > 1.2 ? -15 : 0;
-    orbit.target.set(aside * Math.cos(TITLE_YAW), aside ? 21 : 9, -aside * Math.sin(TITLE_YAW));
-    Object.assign(orbit, { yaw: TITLE_YAW, pitch: 0.045, distance: aside ? 90 : 125, drift: this.view.settings.reducedMotion ? 0 : DRIFT.title });
+    // Over the roofs at the giant on the crown: right of the lettering, or above it on a tall screen.
+    const wide = this.aspect > 1.2;
+    const [u, v] = [wide ? -13.5 : 0, -33];
+    const [cos, sin] = [Math.cos(TITLE_YAW), Math.sin(TITLE_YAW)];
+    orbit.target.set(u * cos + v * sin, wide ? 35 : 28, v * cos - u * sin);
+    Object.assign(orbit, { yaw: TITLE_YAW, pitch: 0.01, distance: wide ? 66 : 95, tele: 1, drift: this.view.settings.reducedMotion ? 0 : DRIFT.title });
     orbit.snap();
     this.openSky(20.2, 'drizzle');
   }
@@ -280,29 +298,16 @@ export class Game implements GameApi {
   /** Start wide and settle in. */
   private arrive(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = this.framing();
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect);
     orbit.target.set(x, y, z);
-    Object.assign(orbit, { yaw: HOME_YAW - 0.3, pitch: pitch * 0.8, distance: distance * 1.5, drift: 0 });
+    Object.assign(orbit, { yaw: HOME_YAW - 0.3, pitch: pitch * 0.8, distance: distance * 1.5, tele: 1, drift: 0 });
     orbit.snap();
     orbit.flyTo(x, y, z, distance, HOME_YAW, pitch);
   }
 
-  /** How to film the town: a few houses close and low against the skyline, a city from further up. */
-  private framing(): { x: number; y: number; z: number; distance: number; pitch: number } {
-    const { centers, cellCount } = this.town.grid;
-    const built = Array.from({ length: cellCount }, (_, c) => c).filter((c) => this.town.top(c) >= 0);
-    const mean = (i: number) => built.reduce((sum, c) => sum + centers[c * 2 + i]!, 0) / (built.length || 1);
-    const [x, z] = [mean(0), mean(1)];
-    const reach = Math.max(8.5, ...built.map((c) => Math.hypot(centers[c * 2]! - x, centers[c * 2 + 1]! - z) + 3.5));
-    const height = Math.max(5, ...built.map((c) => levelTop(this.town.top(c))));
-    const narrow = Math.max(1, (1.5 * this.canvas.clientHeight) / this.canvas.clientWidth);
-    return {
-      x,
-      y: Math.min(24, 2 + height * 0.32),
-      z,
-      distance: Math.min(300, Math.max(reach * 2.45 * narrow, height * 2)),
-      pitch: 0.13 + 0.33 * Math.min(1, (reach - 8.5) / 40) ** 0.7,
-    };
+  /** Width of the window over its height. */
+  private get aspect(): number {
+    return this.canvas.clientWidth / this.canvas.clientHeight;
   }
 
   /** Fade to black, run, fade back. A second call while dark runs at once. */
@@ -323,6 +328,7 @@ export class Game implements GameApi {
     this.moveCurtain(dt);
     this.steer(dt);
     this.runClock(dt);
+    this.scene.drowned = this.view.mode !== 'title' && this.view.rooms > 0;
     this.scene.update(dt);
 
     const { mode } = this.view;
@@ -612,8 +618,8 @@ export class Game implements GameApi {
   /** Until the player takes the camera, it steps back as the first town grows. */
   private keepFramed(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = this.framing();
-    if (distance > 90 || distance < orbit.distance * 1.08) return;
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect);
+    if (distance < orbit.distance * 1.08) return;
     orbit.flyTo(x, y, z, distance, orbit.yaw, pitch);
   }
 
@@ -819,12 +825,16 @@ export class Game implements GameApi {
     this.set({ hue });
   }
   undo(): void {
-    if (this.builder.stroking) return;
-    if (!this.town.undo().length) this.scene.sound.cue('deny');
+    this.step(this.town.undoSize, () => this.town.undo());
   }
   redo(): void {
+    this.step(this.town.redoSize, () => this.town.redo());
+  }
+  private step(rooms: number, take: () => void): void {
     if (this.builder.stroking) return;
-    if (!this.town.redo().length) this.scene.sound.cue('deny');
+    if (!rooms) this.scene.sound.cue('deny');
+    else if (rooms <= MANY) take();
+    else this.curtain(() => this.wholesale(take));
   }
   /** One undo step, like any other edit. */
   clearCity(): void {
@@ -833,12 +843,17 @@ export class Game implements GameApi {
 
   private overwrite(rooms: Uint8Array, then = () => {}): void {
     this.curtain(() => {
-      this.quiet = this.scene.flourish = true;
-      this.town.apply(Array.from(rooms, (to, i) => ({ cell: Math.floor(i / LEVELS), level: i % LEVELS, to })));
-      this.quiet = this.scene.flourish = false;
-      if (!this.demo) this.saveIn = AUTOSAVE_AFTER;
+      this.wholesale(() => this.town.apply(Array.from(rooms, (to, i) => ({ cell: Math.floor(i / LEVELS), level: i % LEVELS, to }))));
       then();
     });
+  }
+
+  /** Change most of the city in the dark. */
+  private wholesale(change: () => void): void {
+    this.quiet = this.scene.flourish = true;
+    change();
+    this.quiet = this.scene.flourish = false;
+    if (!this.demo) this.saveIn = AUTOSAVE_AFTER;
   }
 
   setHour(hour: number): void {
@@ -956,9 +971,8 @@ export class Game implements GameApi {
 
   showTown(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = this.framing();
-    // From above, roofs come nearer.
-    orbit.flyTo(x, y, z, distance * (1 + 0.5 * Math.max(0, orbit.pitch - pitch)), orbit.yaw, Math.max(pitch, orbit.pitch));
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect);
+    orbit.flyTo(x, y, z, distance, orbit.yaw, pitch, 1);
   }
 
   showResident(id: string): void {
@@ -995,8 +1009,15 @@ export class Game implements GameApi {
     if (this.view.mode !== 'build') this.build();
     const { grid } = this.town;
     const { orbit } = this.scene;
-    const y = Math.max(2, levelTop(level) - 1.5);
-    orbit.flyTo(f?.x ?? grid.centers[cell * 2]!, y, f?.z ?? grid.centers[cell * 2 + 1]!, Math.max(34, Math.min(70, (f?.radius ?? 6) * 3.4 + y * 0.4)), orbit.yaw, 0.5);
+    // Most of a crown stands above its roof.
+    const y = Math.max(2, levelTop(level) + (f?.kind === 'crown' ? 8 : -1.5));
+    const distance = Math.max(30, Math.min(64, (f?.radius ?? 6) * 3.4 + y * 0.4));
+    const far = glimpse(this.town, cell, level, orbit.yaw, distance * 2);
+    // A home deep between others is seen from its lane rather than from the sky.
+    const near = !f && far.pitch > 0.5 ? glimpse(this.town, cell, level, orbit.yaw, LANE) : far;
+    const close = near.pitch < far.pitch;
+    const { yaw, pitch } = close ? near : far;
+    orbit.flyTo(f?.x ?? grid.centers[cell * 2]!, y, f?.z ?? grid.centers[cell * 2 + 1]!, close ? LANE : distance, yaw, pitch, close ? 0 : 1);
     this.scene.ping(cell, level, color);
   }
 

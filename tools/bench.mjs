@@ -8,24 +8,16 @@
  * GPU times are passes by timestamp, each charged from the end of the one before, as if nobody else used the GPU: less the time
  * a pass waits for its turn, over how many times longer work of known size takes. Triangles, draws and bytes do not depend on the machine.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright-core';
-import { serve } from './bench/serve.mjs';
+import { launch, visit } from './bench/visit.mjs';
 
 const o = { demo: 'metropolis', quality: 'high', size: '2560x1440', scale: '0', views: 'all', frames: '40', hour: '21', weather: 'storm', passes: '14' };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) o[argv[i].replace(/^--/, '')] = argv[i + 1] === undefined || argv[i + 1].startsWith('--') ? '1' : argv[++i];
 const list = (v) => (v && v !== 'none' ? v.split(',') : []);
 
-const here = import.meta.dirname;
-const root = resolve(o.root ?? join(here, '..'));
-const server = await serve(root);
-const browser = await chromium.launch({
-  channel: 'chrome',
-  headless: true,
-  args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--autoplay-policy=no-user-gesture-required', '--disable-dawn-features=timestamp_quantization', '--enable-precise-memory-info'],
-});
+const browser = await launch();
 
 const f = (v, d = 2) => Number(v ?? 0).toFixed(d).padStart(7);
 const big = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(0)}k` : `${Math.round(v)}`).padStart(7);
@@ -40,25 +32,12 @@ const show = (title, r) => {
 
 let failed = false;
 try {
-  const [width, height] = o.size.split('x').map(Number);
-  const page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })).newPage();
-  await page.addInitScript({ path: join(here, 'bench/probe.js') });
-  const seen = new Set();
-  const say = (text) => seen.has(text) || (seen.add(text), console.log(text));
-  page.on('console', (m) => m.type() === 'error' && !m.text().includes('Failed to load resource') && say(`[error] ${m.text().slice(0, 600)}`));
-  page.on('requestfailed', (r) => say(`[failed] ${r.url().slice(0, 200)} ${r.failure()?.errorText}`));
-  page.on('pageerror', (e) => console.log('[pageerror]', e.stack?.slice(0, 800) ?? e.message));
-  const t0 = Date.now();
-  await page.goto(`${server.url}?demo=${o.demo}&noui`);
-  await page.waitForFunction('document.body.dataset.ready || document.body.dataset.error', undefined, { timeout: 240_000 });
-  report.ready = Date.now() - t0;
-  await page.evaluate(readFileSync(join(here, 'bench/scenarios.js'), 'utf8'));
-  const run = (name, ...a) => page.evaluate(([name, a]) => window.__bench[name](...a), [name, a]);
-  await run('setup', { hour: Number(o.hour), weather: o.weather, quality: o.quality, scale: Number(o.scale) });
+  const { page, run, ready } = await visit(browser, o.root ?? join(import.meta.dirname, '..'), o);
+  report.ready = ready;
   if (o.eval) console.log('eval:', JSON.stringify(await page.evaluate(o.eval)));
   await run('settle', 60);
   const m = await run('memory');
-  console.log(`${o.demo}: ${m.rooms} rooms, ${m.people} people, ${m.props} props | ready in ${report.ready} ms | scale ${await page.evaluate('__ns.engine.pipeline.scale')} of ${o.size}, ${o.quality}`);
+  console.log(`${o.demo}: ${m.rooms} rooms, ${m.people} people, ${m.props} props | ready in ${ready.ms} ms after ${mb(ready.bytes)} | scale ${await page.evaluate('__ns.engine.pipeline.scale')} of ${o.size}, ${o.quality}`);
 
   report.views = {};
   for (const v of o.views === 'all' ? await page.evaluate('__bench.views') : list(o.views)) {
@@ -107,6 +86,5 @@ try {
   failed = true;
 } finally {
   await browser.close();
-  server.close();
   process.exit(failed ? 1 : 0);
 }

@@ -3,7 +3,7 @@ import { attribute, cameraPosition, cameraViewMatrix, cos, float, Fn, Loop, mix,
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
-import { deferLamps } from '../pipeline/screenLight';
+import { defer } from '../pipeline/screenLight';
 import { tile } from '../sky/noise';
 
 const F = Fn as N;
@@ -129,10 +129,10 @@ export class Grass {
       const through: N = v.dot(G.sunDir).max(0).pow(4).mul(0.55).add(0.1).mul(up);
       const behind: N = gi.irradiance(positionWorld.add(vec3(0, 0.25, 0)), v).mul(0.45).mul(up);
       const ambient: N = gi.irradiance(positionWorld.add(vec3(0, 0.2, 0)), vec3(0, 1, 0)).mul(up.mul(0.7).add(0.3));
-      const light: N = ambient.add(behind).add(G.sunColor.mul(through).mul(0.35));
-      if (deferLamps(builder, { normal, albedo, metal: float(0), f0: vec3(0.04), ao: up.sqrt(), soft: float(0.7) })) return albedo.mul(light);
+      const light: N = behind.add(G.sunColor.mul(through).mul(0.35));
+      if (defer(builder, { normal, albedo, metal: float(0), f0: vec3(0.04), ao: up.sqrt(), soft: float(0.7) })) return albedo.mul(light);
       const lamps = gi.lamps.shade({ position: positionWorld, normal, view: v.negate(), rough: float(0.55), f0: vec3(0.04), soft: float(0.7), open: up });
-      return albedo.mul(light.add(lamps.diffuse).add(lamps.through)).add(lamps.specular.mul(up));
+      return albedo.mul(light.add(ambient).add(lamps.diffuse).add(lamps.through)).add(lamps.specular.mul(up));
     })();
   }
 

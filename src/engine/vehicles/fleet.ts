@@ -4,6 +4,7 @@ import type { Emitter } from '../geometry/meshWriter';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
+import { handOver } from '../lend';
 import type { Light } from '../lights/light';
 import { gpuDevice } from '../materials/bake';
 import type { SurfaceLibrary } from '../materials/library';
@@ -224,6 +225,7 @@ export class Fleet {
     for (const [k, a] of Object.entries(attributes)) g.setAttribute(k, a);
     g.setIndex(index);
     g.setDrawRange(first, count);
+    g.boundingSphere = new Sphere();
     const out = Object.assign(new Mesh(g, material), { count: 0 });
     out.name = name;
     out.frustumCulled = false;
@@ -260,6 +262,7 @@ export class Fleet {
     }
     const shared = { position: new BufferAttribute(place, 3), normal: new BufferAttribute(normal, 4, true), facts: new BufferAttribute(facts, 1), uv: new BufferAttribute(uv, 2, true) };
     const triangles = new BufferAttribute(index, 1);
+    for (const a of [...Object.values(shared), triangles]) handOver(this.gi.renderer, a, 'Vehicle geometry');
     const kind = this.kinds.get(model) ?? { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), each: info.lamps.map((lamp) => ({ lamp, count: 1 })), meshes: new Map() };
     info.levels.forEach(({ solid, glass }, i) => {
       const level = info.first + i;

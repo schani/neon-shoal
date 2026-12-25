@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, closed, did, frameOf, litness, lerp, type Opening, pierced, type Rect, window as glass } from '../../plan';
-import { at, batten, cloth, eyebrow, FLUORESCENT, FRAMES, glazing, holedWall, laundry, mixColor, sill, TUNGSTEN } from '../common';
+import { at, batten, cloth, eyebrow, face, FLUORESCENT, FRAMES, glazing, holedWall, laundry, mixColor, sill, TUNGSTEN } from '../common';
 import { type Block, worn } from './building';
 import type { Kind } from './rules';
 
@@ -18,8 +18,16 @@ export const lookOf = (o: Home, f: Block) => ({ frame: frameOf(o, pick(FRAMES, f
 /** Tubes come from the market: cold, green, or the colour of tea. */
 const TUBES = [FLUORESCENT, 0xd6f0e4, TUNGSTEN, 0xffd2a0, 0xe4ecff] as const;
 /** Tube over whatever a household does out of doors. */
-export function tubeAt(w: MeshWriter, c: WallCtx, x: number, y: number, z: number, length: number, r: number, glow = 0.7): void {
-  batten(w, x, y, z, length, { color: pick(TUBES, r), glow, light: c.level < 10 });
+export function tubeAt(w: MeshWriter, c: WallCtx, x: number, y: number, z: number, length: number, r: number): void {
+  batten(w, x, y, z, length, { color: pick(TUBES, r), glow: 0.7, light: c.level < 10 });
+}
+/** Tube close to a wall, under a bent sheet that throws its light down and away. */
+export function shadedTube(w: MeshWriter, c: WallCtx, x: number, y: number, z: number, length: number, r: number): void {
+  const [l, color] = [length / 2, pick(TUBES, r)];
+  batten(w, x, y, z, length, { color, glow: 0.6, light: false });
+  w.stream('detail').surface(Mat.galvanised, 0x8d8a80, { wear: 0.8 }).box(x - l - 0.05, y, z - 0.08, x + l + 0.05, y + 0.012, z + 0.09);
+  w.quad([x - l - 0.05, y - 0.1, z - 0.08], [x + l + 0.05, y - 0.1, z - 0.08], [x + l + 0.05, y, z - 0.05], [x - l - 0.05, y, z - 0.05]);
+  if (c.level < 10) face(w, x - l, y - 0.15, x + l, y - 0.03, z, color, 0.5, 0.6, { dir: [0, -1, 0.5], shadow: 0.5 });
 }
 /** Whether this household has its lamps on for most of the night. */
 export const awake = (o: Home): boolean => litness(o) > 0.64;

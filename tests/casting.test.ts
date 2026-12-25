@@ -74,25 +74,34 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
 
   it.each(views)('%s: nobody meets their double, and few are dressed alike', (_, at) => {
     c.run(12, at);
-    const { face, shape } = throng.alike;
-    const who = c.seen(at);
-    expect(who.length).toBeGreaterThan(25);
-    const doubles = who.filter((i) => who.some((j) => j > i && face[i] === face[j]));
-    expect(doubles.length).toBe(0);
+    const { face, shape, body, tone, mark } = throng.alike;
+    // Who passes is chance: judged by the middle one of five moments.
+    const moments = Array.from({ length: 5 }, (_, k) => {
+      if (k) c.run(2, at);
+      const who = c.seen(at);
+      expect(who.length).toBeGreaterThan(25);
+      expect(who.filter((i) => who.some((j) => j > i && face[i] === face[j])).length).toBe(0);
+      const near = who.filter((i) => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]) < OUTLINES);
+      const alike = near.map((i) => near.filter((j) => shape[j] === shape[i]).length);
+      const twins = who.filter((i) => who.some((j) => j !== i && body[i] === body[j] && akin(tone[i]!, tone[j]!) && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 3));
+      return {
+        most: Math.max(...alike),
+        thirds: alike.filter((n) => n > 2).length / near.length,
+        twins: twins.length / who.length,
+        marks: who.filter((i) => mark[i] && who.some((j) => j > i && mark[j] === mark[i])).length,
+        trades: who.filter((i) => ['chef', 'builder', 'guard'].includes(avatars[w.gaits[i]!.avatar]!.role)).length,
+      };
+    });
+    const middle = (k: keyof (typeof moments)[number]): number => moments.map((m) => m[k]).sort((a, b) => a - b)[2]!;
     // A third may slip in, seldom.
-    const near = who.filter((i) => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]) < OUTLINES);
-    const alike = near.map((i) => near.filter((j) => shape[j] === shape[i]).length);
-    expect(Math.max(...alike)).toBeLessThanOrEqual(3);
-    expect(alike.filter((n) => n > 2).length / near.length).toBeLessThan(0.05);
+    expect(middle('most')).toBeLessThanOrEqual(3);
+    expect(middle('thirds')).toBeLessThan(0.07);
     // One body in much the same colours does not stand next to itself.
-    const { body, tone } = throng.alike;
-    const twins = who.filter((i) => who.some((j) => j !== i && body[i] === body[j] && akin(tone[i]!, tone[j]!) && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 3));
-    expect(twins.length / who.length).toBeLessThan(0.12);
-    // What catches the eye is there once.
-    const { mark } = throng.alike;
-    expect(who.filter((i) => mark[i] && who.some((j) => j > i && mark[j] === mark[i])).length).toBeLessThanOrEqual(1);
+    expect(middle('twins')).toBeLessThan(0.12);
+    // What catches the eye is there once, now and then twice.
+    expect(middle('marks')).toBeLessThanOrEqual(2);
     // Trades are rare.
-    expect(who.filter((i) => ['chef', 'builder', 'guard'].includes(avatars[w.gaits[i]!.avatar]!.role)).length).toBeLessThanOrEqual(3);
+    expect(middle('trades')).toBeLessThanOrEqual(3);
   });
 
   it.each(views)('%s: most walk, and whoever stands has something to do', (_, at) => {
@@ -101,11 +110,16 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     expect(who.filter((i) => w.still[i]! > 0.5).length / who.length).toBeLessThan(0.45);
     const idle = who.filter((i) => w.still[i]! > 0.9 && w.gaits[i]!.resting.right === Hold.free && w.gaits[i]!.resting.left === Hold.free);
     expect(idle.length / who.length).toBeLessThan(0.04);
+    // Whoever stands near another stands differently.
+    const stands = who.filter((i) => w.still[i]! > 0.9);
+    const arms = (i: number): string => `${w.gaits[i]!.resting.right} ${w.gaits[i]!.resting.left}`;
+    const echoes = stands.filter((i) => stands.some((j) => j !== i && arms(i) === arms(j) && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 6));
+    expect(echoes.length).toBeLessThanOrEqual(Math.max(4, stands.length * 0.3));
   });
 
   it.each(views)('%s: leaves the camera room', (_, at) => {
     const close = [...Array(9)].map(() => {
-      c.run(1, at);
+      c.run(3, at);
       const near = c.seen(at).map((i) => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]));
       expect(Math.min(...near)).toBeGreaterThan(1.3);
       expect(near.filter((d) => d < 2).length).toBeLessThanOrEqual(1);

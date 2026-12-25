@@ -24,7 +24,7 @@ export function storey(c: WallCtx, lot: Lot): Slice<Light> {
   for (const g of s.features) if (g.what === 'escape' || g.what === 'spiral') clearBehind(s, g);
   // Meters stay within reach of whoever reads them.
   if (c.level > 3) for (const o of s.openings) o.acts = o.acts.filter((a) => a.what !== 'meters');
-  if (lot.tower) hole(s, ends(s, lot)), lone(s);
+  if (lot.tower) hole(s, ends(s, lot)), lone(s), refit(s, lot);
   return s;
 }
 
@@ -57,15 +57,30 @@ function hole({ c, openings, features }: Slice<Light>, [a, b]: readonly [number,
   openings.push({ ...at, whole: at, kind: 'small', built: 'small', bay: -1, nth: 0, use: 'common', z: 0, reveal: 0.09, acts: [], reach: 0, tenant: { id: 0, kind: 'trade', neglect: r(52), lit: r(53), taste: r(54), r }, on: { l: false, r: false, u: false, d: false }, r });
 }
 
+/** Numbers 0..1 that are far apart on storeys that follow each other, in another order for every wall. */
+const climbing = (level: number, r: (k: number) => number) => (k: number) => (r(k) + level * (0.28 + 0.44 * r(k + 4))) % 1;
+
 /** The only window on its floor: each tenant had it cut to their own size. */
 function lone({ c, openings }: Slice<Light>): void {
   const [o] = openings;
   if (!o || openings.length > 1 || o.reach || o.z || o.y0 < 0.1 || o.on.l || o.on.r || c.rise) return;
-  // Far apart on storeys that follow each other.
-  const v = (k: number) => (c.frnd(c.wall.edge, 700 + k) + c.level * (k ? 0.7548776662 : 0.6180339887)) % 1;
+  const v = climbing(c.level, (k) => c.frnd(c.wall.edge, 700 + k));
   [o.y0, o.y1] = [0.35 + 0.95 * v(0), 2 + 0.85 * v(1)];
   o.whole = { x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1 };
   o.acts = o.acts.filter((a) => !a.at);
 }
+
+/** Every floor was fitted out by another builder: sills and heads do not line up from one storey to the next. */
+function refit({ c, openings }: Slice<Light>, lot: Lot): void {
+  if (c.rise || (openings.length < 2 && !openings[0]?.on.l && !openings[0]?.on.r)) return;
+  const v = climbing(c.level, (k) => lot.rnd(590 + k));
+  for (const o of openings) {
+    if (!REFIT.includes(o.kind) || o.z || o.y0 < 0.1 || o.acts.some((a) => a.at)) continue;
+    o.y0 = Math.max(0.2, o.y0 - 0.65 + 1.05 * v(0));
+    o.y1 = Math.min(c.h - 0.4, Math.max(o.y0 + 0.8, o.y1 - 0.45 + 1.05 * v(1)));
+    o.whole = { ...o.whole, y0: o.y0, y1: o.y1 };
+  }
+}
+const REFIT: readonly Light[] = ['strip', 'glass', 'wide', 'tall'];
 
 export const layout = (c: WallCtx): readonly Piece[] => outline(storey(c, lotOf(c)));

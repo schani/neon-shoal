@@ -2,7 +2,7 @@
 
 Every rendering, animation, audio, world-building and performance technique on the client's list, checked against the code.
 *Yes*: in use. *Partly*: the note says what is missing. *No*: the note says why. A file next to a *no* shows what stands in.
-Of 345 techniques: **206 yes, 52 partly, 87 no**.
+Of 345 techniques: **208 yes, 50 partly, 87 no**.
 
 ## Lighting
 
@@ -151,12 +151,12 @@ Of 345 techniques: **206 yes, 52 partly, 87 no**.
 | Kitbashing | yes | [kit.mjs](../tools/assets/props/kit.mjs), [kit.mjs](../tools/assets/vehicles/kit.mjs) |  |
 | Modular Assets | yes | [runs.ts](../src/engine/props/runs.ts), [catalog.ts](../src/engine/props/catalog.ts) | Pipes, ducts, conduits |
 | Frustum Culling<br>Distance Culling | yes | [pick.wgsl.ts](../src/engine/scene-gpu/pick.wgsl.ts), [cull.ts](../src/engine/props/cull.ts) | Distance by size in pixels |
-| Occlusion Culling | partly | [cull.ts](../src/engine/props/cull.ts) | Props only; hidden rooms are drawn |
-| Hi-Z Occlusion | partly | [cull.ts](../src/engine/props/cull.ts) | One 64×36 grid of farthest depth, no pyramid |
+| Occlusion Culling | yes | [depthGrid.ts](../src/engine/scene-gpu/depthGrid.ts) | Rooms and props behind last frame's picture |
+| Hi-Z Occlusion | partly | [depthGrid.ts](../src/engine/scene-gpu/depthGrid.ts) | One 64×36 grid of farthest depth, no pyramid |
 | Streaming | yes | [library.ts](../src/engine/props/library.ts) | Models load when first placed, coarse levels first |
 | Virtual Texturing<br>Runtime Virtual Texturing | no |  | Texture arrays suffice |
 | Mipmapping | yes | [textureArray.ts](../src/engine/textures/textureArray.ts) |  |
-| Texture Streaming | partly | [textureArray.ts](../src/engine/textures/textureArray.ts), [close.ts](../src/engine/actors/people/close.ts) | Small tier, then full; not driven by distance |
+| Texture Streaming | yes | [sight.ts](../src/engine/textures/sight.ts), [pictureQueue.ts](../src/engine/textures/pictureQueue.ts), [close.ts](../src/engine/actors/people/close.ts) | Small tier first; full size for what comes near |
 
 ## Atmosphere & Sky
 
@@ -344,7 +344,7 @@ Of 345 techniques: **206 yes, 52 partly, 87 no**.
 
 | Technique | Used | Where | Note |
 | --- | --- | --- | --- |
-| Frame Budget | yes | [quality.ts](../src/engine/pipeline/quality.ts) | Lowers resolution, then features |
+| Frame Budget | yes | [quality.ts](../src/engine/pipeline/quality.ts), [budget.mjs](../tools/budget.mjs) | Lowers resolution, then features; a guard fails when a pass outgrows its share |
 | GPU Profiling | yes | [pipeline.ts](../src/engine/pipeline/pipeline.ts), [bench.mjs](../tools/bench.mjs) | Per pass |
 | Draw Call Batching | yes | [cityGeometry.ts](../src/engine/scene-gpu/cityGeometry.ts) | All rooms: one draw per material stream |
 | Async Compute | no |  | WebGPU has one queue |
@@ -360,11 +360,10 @@ Of 345 techniques: **206 yes, 52 partly, 87 no**.
 
 Most gain first, judged from the code.
 
-1. **Occlusion culling of rooms.** [pick.wgsl.ts](../src/engine/scene-gpu/pick.wgsl.ts) draws what stands behind other houses. A real Hi-Z pyramid would serve rooms, props and SSR.
-2. **HLOD.** From the air every room and prop is drawn singly, many of their triangles smaller than a pixel. Merge distant blocks.
-3. **Screen-space GI and bent normals.** [occlusion.ts](../src/engine/pipeline/occlusion.ts) already walks the depth buffer; it could return bounce finer than a voxel and a direction for sky light.
-4. **Stochastic lamp sampling.** [lightGrid.ts](../src/engine/lights/lightGrid.ts) keeps 23 lamps a cell and High shades 14, so dense neon loses its weaker lamps.
-5. **Subsurface diffusion for skin.** Faces close up get a softened terminator, no scattering ([lighting.ts](../src/engine/actors/people/lighting.ts)).
-6. **Cascade blending.** [shadows.ts](../src/engine/pipeline/shadows.ts) changes sharpness in one step at the edge of the focus map. A small fix.
-7. **Second clear-coat lobe.** Lacquer in [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts) cannot be glossy over rough paint. A small fix.
-8. **Grass under residents.** [cityScene.ts](../src/scene/cityScene.ts) asks `Life` for footprints it does not provide. A small fix.
+1. **HLOD.** From the air every room and prop is drawn singly, many of their triangles smaller than a pixel. Merge distant blocks.
+2. **Screen-space GI and bent normals.** [occlusion.ts](../src/engine/pipeline/occlusion.ts) already walks the depth buffer; it could return bounce finer than a voxel and a direction for sky light.
+3. **Stochastic lamp sampling.** [lightGrid.ts](../src/engine/lights/lightGrid.ts) keeps 23 lamps a cell and High shades 14, so dense neon loses its weaker lamps.
+4. **Subsurface diffusion for skin.** Faces close up get a softened terminator, no scattering ([lighting.ts](../src/engine/actors/people/lighting.ts)).
+5. **Cascade blending.** [shadows.ts](../src/engine/pipeline/shadows.ts) changes sharpness in one step at the edge of the focus map. A small fix.
+6. **Second clear-coat lobe.** Lacquer in [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts) cannot be glossy over rough paint. A small fix.
+7. **Grass under residents.** [cityScene.ts](../src/scene/cityScene.ts) asks `Life` for footprints it does not provide. A small fix.

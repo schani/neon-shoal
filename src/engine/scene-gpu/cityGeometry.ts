@@ -5,6 +5,7 @@ import { lend } from '../lend';
 import { gpuDevice } from '../materials/bake';
 import type { Sight } from '../textures/sight';
 import { ALL_LEVELS, boundsOf, type Clusters, cluster, CLUSTER_WORDS, ERRORS, FREE, place, type Point, TOLERANCE } from './clusters';
+import type { DepthGrid } from './depthGrid';
 import { GrowBuffer } from './growBuffer';
 import { Heap } from './heap';
 import type { LodAnswer, LodRequest } from './lod.worker';
@@ -103,7 +104,13 @@ export class CityGeometry {
   private readonly workers: Worker[];
   private turn = 0;
 
-  constructor(renderer: WebGPURenderer, scene: Scene, materials: Record<Stream, NodeMaterial>, views: Views) {
+  constructor(
+    renderer: WebGPURenderer,
+    scene: Scene,
+    materials: Record<Stream, NodeMaterial>,
+    views: Views,
+    private readonly depths: DepthGrid,
+  ) {
     const device = (this.device = gpuDevice(renderer));
     const { VERTEX, INDEX, STORAGE, INDIRECT, UNIFORM, COPY_DST, COPY_SRC } = GPUBufferUsage;
     const grow = (label: string, usage: number, size: number): GrowBuffer => {
@@ -214,6 +221,7 @@ export class CityGeometry {
   }
 
   private remove(id: number, u: Unit): void {
+    this.depths.forget();
     this.units.delete(id);
     for (const c of u.clusters) this.unlist(c);
     this.spheres[u.row * 4 + 3] = -1;
@@ -266,7 +274,8 @@ export class CityGeometry {
   /** Coarser levels have come. */
   private adopt({ id, hash, levels }: LodAnswer): void {
     const unit = this.units.get(id);
-    if (unit?.hash !== hash) return;
+    // A unit that changed and changed back has asked twice.
+    if (unit?.hash !== hash || !unit.fine.length) return;
     const rows: Uint32Array[] = [];
     let finest = 0;
     for (const s of SOLID) {
@@ -337,8 +346,11 @@ export class CityGeometry {
     // The main view is scaled up over time, and its scale changes with the load: levels must not.
     f[32] = view.kind === 'main' ? kind.tolerance * view.scale : kind.tolerance;
     f[33] = kind.least;
+    this.depths.lens.toArray(f, 36);
+    this.depths.was.toArray(f, 40);
     device.queue.writeBuffer(this.view, 0, this.viewData);
     device.queue.writeBuffer(this.args, 0, this.argData);
+    if (!this.clusterHeap.high) return;
 
     const [pick, copy] = (this.groups ??= this.bind());
     const encoder = device.createCommandEncoder({ label: 'City view' });
@@ -359,7 +371,7 @@ export class CityGeometry {
     const group = (pipeline: GPUComputePipeline, ...buffers: GPUBuffer[]): GPUBindGroup =>
       this.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })) });
     return [
-      group(this.pick, this.view, this.unitTable.buffer, this.clusters.buffer, this.args, this.picked.buffer),
+      group(this.pick, this.view, this.unitTable.buffer, this.clusters.buffer, this.args, this.picked.buffer, this.depths.buffer),
       group(this.copy, this.clusters.buffer, this.args, this.picked.buffer, this.shorts.buffer, this.drawn.buffer),
     ];
   }
