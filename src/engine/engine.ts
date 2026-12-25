@@ -142,6 +142,7 @@ export class Engine {
     };
     this.sky = new Sky(renderer, this.scene);
     this.sky.fit(FEATURES[quality].coarser);
+    this.fog.fit(FEATURES[quality].coarser);
     this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog);
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
     for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });
@@ -194,6 +195,7 @@ export class Engine {
     if (q === this.quality) return;
     setTextureDetail(gpuDevice(this.renderer), FEATURES[q].coarser);
     this.sky.fit(FEATURES[q].coarser);
+    this.fog.fit(FEATURES[q].coarser);
     this.pipeline.setQuality(q);
     this.resize(...this.size);
   }

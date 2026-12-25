@@ -13,7 +13,7 @@ import { GlarePass } from './glare';
 import { LampPass } from './lampPass';
 import { LocalExposure } from './localExposure';
 import { motionOutput } from './motion';
-import { MotionBlurPass } from './motionBlur';
+import { MotionBlurPass, MotionReach } from './motionBlur';
 import { noiseFrame } from './noise';
 import { OcclusionPass } from './occlusion';
 import type { Features } from './quality';
@@ -67,7 +67,7 @@ BLENDED.setBlendMode('motion', new BlendMode(NormalBlending));
  * Every pass needed to turn the scene into one developed image at one output size:
  *
  * opaque (colour, normal + roughness, motion of movers (see motion.ts), paint and matter for the lamps, depth) → occlusion → reflections → lamps → air →
- * transparent → temporal upscale → depth of field → motion tiles → glare → local exposure → metering → develop.
+ * transparent → motion tiles → temporal upscale → depth of field → motion blur → glare → local exposure → metering → develop.
  *
  * Occlusion feeds the next frame's materials, and the resolved image its reflections, so the city is drawn once per frame.
  */
@@ -83,6 +83,7 @@ export class Frame {
   private readonly temporal: TemporalPass;
   private readonly reflections: ReflectionPass;
   private readonly dof: DepthOfFieldPass;
+  private readonly reach: MotionReach;
   private readonly blur: MotionBlurPass;
   private readonly glare: GlarePass;
   private readonly local: LocalExposure;
@@ -121,12 +122,13 @@ export class Frame {
     this.occlusion = new OcclusionPass(depth, normals);
     const surfaces = { depth, surface: normals, paint: input(paint), matter: input(matter) };
     const occlusion: N = input(this.occlusion.target.texture);
-    this.blur = new MotionBlurPass(depth, motion);
-    this.temporal = new TemporalPass(input(this.air.texture), depth, motion, input(this.blur.reach), ctx.exposure);
+    this.reach = new MotionReach(depth, motion);
+    this.temporal = new TemporalPass(input(this.air.texture), depth, motion, input(this.reach.texture), ctx.exposure);
     this.reflections = new ReflectionPass(this.temporal.texture, surfaces, occlusion, ctx.gi);
     this.lamps = new LampPass(surfaces, occlusion, this.reflections.output, ctx.gi);
     this.airPass = new ScreenPass('Air', this.airNode(color, depth, ctx.fog));
     this.dof = new DepthOfFieldPass(this.temporal.texture, ctx.autofocus);
+    this.blur = new MotionBlurPass(this.temporal.texture, depth, motion, this.reach.texture, this.dof);
     this.glare = new GlarePass(this.temporal.texture, this.dof, ctx.exposure);
     this.local = new LocalExposure(this.glare.small);
     this.develop = new DevelopPass(this.temporal.texture, { dof: this.dof, blur: this.blur, glare: this.glare, local: this.local, exposure: ctx.exposure, film: ctx.film });
@@ -164,7 +166,7 @@ export class Frame {
       this.occlusion.resize(w, h);
       this.lamps.resize(w, h);
       this.reflections.resize(w, h);
-      this.blur.resize(w, h);
+      this.reach.resize(w, h);
       this.occluded = false;
     }
     if (outWidth !== this.outWidth || outHeight !== this.outHeight) {
@@ -176,6 +178,7 @@ export class Frame {
       this.local.resize(outWidth, outHeight);
       this.tracker.reset();
     }
+    this.blur.resize(w, h, outWidth, outHeight);
   }
 
   setFeatures(f: Features): void {
@@ -230,7 +233,7 @@ export class Frame {
     restore = this.transparent();
     renderer.render(scene, camera);
     restore();
-    this.blur.render(renderer);
+    this.reach.render(renderer);
     this.temporal.render(renderer, camera);
     this.tracker.end(camera);
     return !V.continuous.value;
@@ -239,13 +242,11 @@ export class Frame {
   /** Resolved HDR image to pixels. `dt` 0 leaves the exposure alone. `before`: compute steps that come first. */
   finish(camera: PerspectiveCamera, target: RenderTarget | null, optics: Optics, dt: number, before: N[] = []): void {
     const { renderer, exposure } = this.ctx;
-    const { dof, glare, local } = this;
+    const { dof, blur, glare, local } = this;
     const image = this.temporal.texture;
-    this.blur.shutter.value = optics.shutter;
-    this.blur.movers.value = optics.movers;
     dof.watch(image);
     glare.watch(image);
-    const steps = [...(dof.setLens(optics.focus, optics.stop, camera.fov) ? dof.steps : []), ...glare.steps(), ...local.steps];
+    const steps = [...(dof.setLens(optics.focus, optics.stop, camera.fov) ? dof.steps : []), ...(blur.watch(image, optics.shutter, optics.movers) ? blur.steps : []), ...glare.steps(), ...local.steps];
     renderer.compute([...before, ...steps.map((s) => s.step), ...(dt > 0 ? exposure.steps(glare.small, image, dt) : [])]);
     this.develop.render(renderer, camera, target, image);
   }
@@ -254,7 +255,7 @@ export class Frame {
   compileSteps(camera: PerspectiveCamera, target: RenderTarget | null): (() => Promise<unknown>)[] {
     const { renderer, scene } = this.ctx;
     const passes = [[this.airPass, this.fogged] as const, ...this.temporal.passes(), ...this.develop.passes(target)];
-    const steps = [...this.occlusion.steps, ...this.reflections.all, this.lamps.gathered, ...this.blur.steps, ...this.dof.steps, ...this.glare.steps(true), ...this.local.steps];
+    const steps = [...this.occlusion.steps, ...this.reflections.all, this.lamps.gathered, ...this.reach.steps, ...this.dof.steps, ...this.blur.steps, ...this.glare.steps(true), ...this.local.steps];
     return [
       () => compileWithDepth(renderer, scene, camera, () => this.opaque()),
       () => compileWithDepth(renderer, scene, camera, () => this.transparent()),

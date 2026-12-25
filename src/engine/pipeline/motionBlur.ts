@@ -1,15 +1,20 @@
 import type { Texture, WebGPURenderer } from 'three/webgpu';
 import type { N } from '../nodes';
 import { Computed } from './computed';
+import type { DepthOfFieldPass } from './depthOfField';
 import { noiseAt } from './noise';
-import { tap } from './screenPass';
+import { input, tap } from './screenPass';
 import { clipToUv, linearDepth, V, worldAt } from './view';
-import { float, floor, Fn, If, int, ivec2, Loop, max, min, mix, screenCoordinate, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
+import { float, floor, If, int, ivec2, Loop, max, min, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
 
 /** Longest smear as a share of the frame height. */
 const LONGEST = 0.045;
 /** Fewest, and most for the longest smears: a lamp must not fall between two of them. */
-const TAPS = [9, 22] as const;
+const TAPS = [5, 22] as const;
+/** Shares of the frame interval below which nothing smears. */
+const LEAST = 0.01;
+/** Output pixels a smear must be long to begin to show, and to show in full. */
+const SHOWS = [1, 3] as const;
 
 /** Uv per frame, together and by the camera alone, and the distance. */
 interface Moved {
@@ -18,14 +23,20 @@ interface Moved {
   away: N;
 }
 
-/** Shutter blur along the motion of the camera and of whatever moves by itself. */
-export class MotionBlurPass {
+/** What `at` shows and how that moved since the last frame. */
+function moved(depth: N, motion: N, at: N): Moved {
+  const texel: N = ivec2(floor(at.mul(V.size)).clamp(vec2(0), V.size.sub(1))).toVar();
+  const m: N = motion.load(texel).toVar();
+  const d: N = depth.load(texel).r.toVar();
+  const world: N = vec4(worldAt(at, d), 1).toVar();
+  const camera: N = clipToUv(V.cleanViewProj.mul(world)).sub(clipToUv(V.prevViewProj.mul(world))).toVar();
+  return { all: m.w.greaterThan(0.5).select(m.xy, camera), camera, away: linearDepth(d) };
+}
+
+/** Fastest motion around each tile of 16 × 16 pixels. */
+export class MotionReach {
   private readonly tiles: Computed;
   private readonly around: Computed;
-  /** Share of the frame interval the shutter stays open. */
-  readonly shutter: N = uniform(0);
-  /** The same for what moves by itself, whatever the camera does. */
-  readonly movers: N = uniform(0);
 
   constructor(
     private readonly depth: N,
@@ -39,8 +50,8 @@ export class MotionBlurPass {
     for (const s of this.steps) s.resize(Math.max(2, Math.ceil(width / 16)), Math.max(2, Math.ceil(height / 16)));
   }
 
-  /** Fastest motion around each tile: uv per frame, then output pixels. */
-  get reach(): Texture {
+  /** Uv per frame, then output pixels. */
+  get texture(): Texture {
     return this.around.texture;
   }
 
@@ -52,60 +63,12 @@ export class MotionBlurPass {
     renderer.compute(this.steps.map((s) => s.step));
   }
 
-  /** `scene(uv)` smeared along its motion, or `still` where nothing moves. */
-  smear(at: N, still: N, scene: (at: N) => N): N {
-    return Fn(() => {
-      const result: N = still.toVar();
-      If(this.shutter.max(this.movers).greaterThan(0.01), () => {
-        const noise: N = noiseAt(screenCoordinate.xy).toVar();
-        const tile: N = at.add(noise.xy.sub(0.5).mul(vec2(1).div(vec2(texture(this.around.texture).size(int(0))))));
-        const fastest: N = tap(texture(this.around.texture), tile).xyz.toVar();
-        If(fastest.z.mul(this.shutter.max(this.movers)).greaterThan(1), () => {
-          const here = this.at(at);
-          const own: N = vec3(this.exposed(here.all, here.camera), here.away).toVar();
-          const v: N = this.exposed(fastest.xy, here.camera).toVar();
-          const length: N = v.mul(V.outSize).length().toVar();
-          v.mulAssign(min(float(1), V.outSize.y.mul(LONGEST).div(length.max(1e-3))));
-          const sum: N = vec3(0).toVar();
-          const taps: N = length.div(1.6).clamp(...TAPS).floor().toVar();
-          Loop({ start: int(0), end: int(taps), type: 'int', condition: '<' }, ({ i }: N) => {
-            const t: N = float(i).add(noise.z).div(taps).sub(0.5).toVar();
-            const q: N = at.add(v.mul(t)).clamp(0.0005, 0.9995).toVar();
-            const away: N = t.abs().mul(length.min(V.outSize.y.mul(LONGEST))).toVar();
-            const there = this.at(q);
-            const seen: N = vec3(this.exposed(there.all, there.camera), there.away).toVar();
-            const passes = (a: N, behind: N): N => smoothstep(away.sub(1), away.add(1), a.xy.mul(V.outSize).length().mul(0.5)).mul(step(a.z, behind.z.mul(1.05)));
-            sum.addAssign(mix(still, scene(q), max(passes(seen, own), passes(own, seen))));
-          });
-          result.assign(sum.div(taps));
-        });
-      });
-      return result;
-    })();
-  }
-
-  /** Motion while the shutter is open. What the camera follows stays sharp, and so does the city when only the camera moves. */
-  private exposed(all: N, camera: N): N {
-    const own: N = all.sub(camera);
-    return all.mul(this.shutter).add(all.dot(all).lessThan(own.dot(own)).select(all, own).mul(this.movers.sub(this.shutter)));
-  }
-
-  /** At `at`. */
-  private at(at: N): Moved {
-    const texel: N = ivec2(floor(at.mul(V.size)).clamp(vec2(0), V.size.sub(1))).toVar();
-    const m: N = this.motion.load(texel).toVar();
-    const d: N = this.depth.load(texel).r.toVar();
-    const world: N = vec4(worldAt(at, d), 1).toVar();
-    const camera: N = clipToUv(V.cleanViewProj.mul(world)).sub(clipToUv(V.prevViewProj.mul(world))).toVar();
-    return { all: m.w.greaterThan(0.5).select(m.xy, camera), camera, away: linearDepth(d) };
-  }
-
   private tile(here: N): N {
     const px: N = vec2(1).div(V.size).toVar();
     const best: N = vec3(0).toVar();
     for (let y = -1.5; y <= 1.5; y++) {
       for (let x = -1.5; x <= 1.5; x++) {
-        const v: N = this.at(here.add(vec2(x * 4, y * 4).mul(px)).clamp(0, 0.9999)).all.toVar();
+        const v: N = moved(this.depth, this.motion, here.add(vec2(x * 4, y * 4).mul(px)).clamp(0, 0.9999)).all.toVar();
         const size: N = v.mul(V.outSize).length().toVar();
         If(size.greaterThan(best.z), () => {
           best.assign(vec3(v, size));
@@ -128,5 +91,106 @@ export class MotionBlurPass {
       }
     }
     return vec4(best, 1);
+  }
+}
+
+/**
+ * Shutter blur along the motion of the camera and of whatever moves by itself. It gathers at half resolution, and says how much
+ * of each pixel is smeared: the rest stays as sharp as it was.
+ */
+export class MotionBlurPass {
+  /** Motion while the shutter is open, and the distance: all that a tap has to know, in one read. */
+  private readonly open: Computed;
+  /** rgb: smeared light, times a: its share. */
+  private readonly smeared: Computed;
+  private readonly source: N;
+  /** Share of the frame interval the shutter stays open. */
+  private readonly shutter: N = uniform(0);
+  /** The same for what moves by itself, whatever the camera does. */
+  private readonly movers: N = uniform(0);
+
+  constructor(
+    source: Texture,
+    private readonly depth: N,
+    private readonly motion: N,
+    private readonly reach: Texture,
+    private readonly dof: DepthOfFieldPass,
+  ) {
+    this.source = input(source);
+    this.open = new Computed('Motion open', (here) => this.expose(here), { nearest: true });
+    this.smeared = new Computed('Motion smear', (here, pixel) => this.gather(here, pixel));
+  }
+
+  /** Internal size, then that of the output. */
+  resize(width: number, height: number, outWidth: number, outHeight: number): void {
+    this.open.resize(width, height);
+    this.smeared.resize(Math.max(2, outWidth >> 1), Math.max(2, outHeight >> 1));
+  }
+
+  /** Smear `image` next. Returns whether the shutter is open long enough. */
+  watch(image: Texture, shutter: number, movers: number): boolean {
+    this.source.value = image;
+    this.shutter.value = shutter;
+    this.movers.value = movers;
+    return Math.max(shutter, movers) > LEAST;
+  }
+
+  get steps(): Computed[] {
+    return [this.open, this.smeared];
+  }
+
+  /** `still` with what moved smeared over it. */
+  over(still: N, at: N): N {
+    const s: N = tap(texture(this.smeared.texture), at).mul(step(LEAST, this.longest)).toVar();
+    return still.mul(s.a.oneMinus()).add(s.rgb);
+  }
+
+  private get longest(): N {
+    return this.shutter.max(this.movers);
+  }
+
+  private expose(here: N): N {
+    const { all, camera, away } = moved(this.depth, this.motion, here);
+    return vec4(this.exposed(all, camera), away, 1);
+  }
+
+  private gather(at: N, pixel: N): N {
+    const sum: N = vec4(0).toVar();
+    const noise: N = noiseAt(pixel).toVar();
+    const tile: N = at.add(noise.xy.sub(0.5).mul(vec2(1).div(vec2(texture(this.reach).size(int(0))))));
+    const fastest: N = tap(texture(this.reach), tile).xyz.toVar();
+    If(fastest.z.mul(this.longest).greaterThan(SHOWS[0]), () => {
+      const v: N = this.exposed(fastest.xy, moved(this.depth, this.motion, at).camera).toVar();
+      const length: N = v.mul(V.outSize).length().toVar();
+      If(length.greaterThan(SHOWS[0]), () => {
+        const own: N = this.at(at).toVar();
+        const reach: N = min(length, V.outSize.y.mul(LONGEST)).toVar();
+        v.mulAssign(reach.div(length));
+        const taps: N = length.div(1.6).clamp(...TAPS).floor().toVar();
+        Loop({ start: int(0), end: int(taps), type: 'int', condition: '<' }, ({ i }: N) => {
+          const t: N = float(i).add(noise.z).div(taps).sub(0.5).toVar();
+          const q: N = at.add(v.mul(t)).clamp(0.0005, 0.9995).toVar();
+          const away: N = t.abs().mul(reach).toVar();
+          const seen: N = this.at(q).toVar();
+          const passes = (a: N, behind: N): N => smoothstep(away.sub(1), away.add(1), a.xy.mul(V.outSize).length().mul(0.5)).mul(step(a.z, behind.z.mul(1.05)));
+          const share: N = max(passes(seen, own), passes(own, seen)).toVar();
+          If(share.greaterThan(0), () => {
+            sum.addAssign(vec4(this.dof.compose(tap(this.source, q), q), 1).mul(share));
+          });
+        });
+        sum.mulAssign(smoothstep(...SHOWS, length).div(taps));
+      });
+    });
+    return sum;
+  }
+
+  /** Motion while the shutter is open. What the camera follows stays sharp, and so does the city when only the camera moves. */
+  private exposed(all: N, camera: N): N {
+    const own: N = all.sub(camera);
+    return all.mul(this.shutter).add(all.dot(all).lessThan(own.dot(own)).select(all, own).mul(this.movers.sub(this.shutter)));
+  }
+
+  private at(at: N): N {
+    return texture(this.open.texture).load(ivec2(floor(at.mul(V.size)).clamp(vec2(0), V.size.sub(1)))).xyz;
   }
 }

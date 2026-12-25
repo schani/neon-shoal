@@ -44,6 +44,11 @@ export class Fog {
     this.froxels.cut();
   }
 
+  /** `coarser`: finest picture levels left out at this quality. */
+  fit(coarser: number): void {
+    this.froxels.fit(coarser);
+  }
+
   update(_dt: number, camera: PerspectiveCamera): void {
     this.froxels.update(camera);
   }
