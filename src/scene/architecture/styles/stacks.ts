@@ -5,19 +5,24 @@ import { blockOf, STRUCTURES } from '../parts/stacks/building';
 import { layout } from '../parts/stacks/plan';
 import { stacksRoof } from '../parts/stacks/roof';
 import { plinth, street, streetLayout } from '../parts/stacks/street';
+import { TENEMENT_MASS, tenement, tenementFlank, tenementLayout } from '../parts/stacks/tenement';
 import { scaffold, upper } from '../parts/stacks/upper';
+import { massOf } from '../plan';
 
 /** Tenements after sixty years of tenants: cages, walled-in balconies, pipes, a sign for every trade. */
 export const stacks: StyleBuilder = {
   families: STRUCTURES.length,
-  layout: (c) => (c.level > 1 ? layout(c) : streetLayout(c)),
+  layout: (c) => (c.level < 2 ? streetLayout(c) : c.building.family(8) === 0 ? tenementLayout(c) : layout(c)),
   wall(w, c) {
-    if (c.level > 1) upper(w, c);
+    if (c.level > 1 && c.building.family(8) === 0) tenement(w, c);
+    else if (c.level > 1) upper(w, c);
     else if (c.door) street(w, c);
     else plinth(w, c);
     const repairs = c.level > 1 && c.grounded && c.opposite >= 6 && c.rise === 0 && c.building.rnd(74) < 0.1 && c.building.aspects[c.wall.edge] !== 'rear';
     if (repairs && spanOf(c.building, c.level, 92, 0.5, 3, 6)) scaffold(w, c);
   },
+  massing: (town, b, cell, edge, level) => (b.family(8) === 0 ? massOf(TENEMENT_MASS, town.grid, b, cell, edge, level) : 0),
+  flank: tenementFlank,
   roof: stacksRoof,
   under(w, c) {
     const { slab } = blockOf(c);
