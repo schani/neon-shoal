@@ -1,8 +1,10 @@
 // Which parts of a head are hair: by colour where hair and skin differ enough, else by where hair grows.
 import { sample } from './pix.mjs';
 
-/** Hair or a hat painted on these is neither: a bald man, one with a helmet, one in a knitted cap. */
-const BARE = new Set(['Business_Male_07', 'Construction_Male_02', 'Delivery_Male_01']);
+/** Hair or a hat painted on these is neither: bald men, one with a helmet, one in a knitted cap. */
+const BARE = new Set(['Business_Male_07', 'Business_Male_04', 'Construction_Male_02', 'Delivery_Male_01']);
+/** On these, skin above the hairline is meant. */
+const THIN = new Set(['Male_Adult_14', 'Medical_Male_03', 'Male_Adult_13']);
 /** The hairline: height above the eyes, in metres, by degrees from the front to the nape. */
 const LINE = [[0, 0.068], [30, 0.064], [50, 0.05], [65, 0.028], [80, 0.018], [95, 0], [110, -0.02], [130, -0.05], [180, -0.068]];
 
@@ -61,9 +63,10 @@ export function hairOn(name, { pos, uv, count }, eyes, islands, pic) {
     share(c, h) {
       if (h > 5) return 1;
       if (h < -5) return 0;
+      if (!THIN.has(name) && h > 0.03) return 1;
       const l = log(c);
       const t = axisOf.reduce((s, v, a) => s + v * (l[a] - skin[a]), 0) / (apart * apart);
-      return 1 / (1 + Math.exp(-(9 * known + 2) * (Math.min(1.5, Math.max(-0.5, t)) - 0.45) - (1 - known * 0.75) * 2.6 * Math.min(1.6, Math.max(-1.6, h / 0.016))));
+      return Math.max(THIN.has(name) ? 0 : smooth(0.012, 0.03, h), 1 / (1 + Math.exp(-(9 * known + 2) * (Math.min(1.5, Math.max(-0.5, t)) - 0.45) - (1 - known * 0.75) * 2.6 * Math.min(1.6, Math.max(-1.6, h / 0.016)))));
     },
   };
 }

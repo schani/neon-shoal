@@ -318,12 +318,19 @@ export function normalsOf(pos, tris) {
   return n;
 }
 
+/** Numbers from 0 to 1 that are the same every time. */
+export const random = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const unit = (a) => a.map((v) => v / (Math.hypot(...a) || 1));
 
 /** The part of the picture around any point of a surface: its place there, how far the picture runs per metre, and what is shown. */
-function atlas({ pos, uv, kind }, tris) {
+function atlas({ pos, uv, kind, open }, tris) {
   const spots = [];
   for (let i = 0; i < tris.length; i += 3) {
     const t = [tris[i], tris[i + 1], tris[i + 2]];
@@ -333,24 +340,25 @@ function atlas({ pos, uv, kind }, tris) {
     const pace = Math.max(...[[0, 1], [1, 2], [2, 0]].map(([a, b]) => Math.hypot(uv[t[a] * 2] - uv[t[b] * 2], uv[t[a] * 2 + 1] - uv[t[b] * 2 + 1]) / Math.max(Math.hypot(...sub(p[a], p[b])), 1e-3)));
     for (const w of [[1 / 3, 1 / 3, 1 / 3], [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6]]) {
       const mean = (at, k, size) => w[0] * at[t[0] * size + k] + w[1] * at[t[1] * size + k] + w[2] * at[t[2] * size + k];
-      spots.push([mean(pos, 0, 3), mean(pos, 1, 3), mean(pos, 2, 3), ...face, mean(uv, 0, 2), mean(uv, 1, 2), pace, kind ? kind[t[0]] : 0]);
+      spots.push([mean(pos, 0, 3), mean(pos, 1, 3), mean(pos, 2, 3), ...face, mean(uv, 0, 2), mean(uv, 1, 2), pace, kind ? kind[t[0]] : 0, open ? 9e-4 * (1 - Math.min(1, mean(open, 0, 1) * 1.6)) : 0]);
     }
   }
   const all = Float32Array.from(spots.sort((a, b) => a[1] - b[1]).flat());
+  const ROW = 11;
   return (p, face, kinds) => {
     let [best, at] = [Infinity, 0];
     let [low, high] = [0, spots.length];
     while (low < high) {
       const m = (low + high) >> 1;
-      if (all[m * 10 + 1] < p[1]) low = m + 1;
+      if (all[m * ROW + 1] < p[1]) low = m + 1;
       else high = m;
     }
     // Upwards and downwards from the same height, until height alone is further than the best.
-    for (const pace of [10, -10]) for (let i = (pace > 0 ? low : low - 1) * 10; i >= 0 && i < all.length && (all[i + 1] - p[1]) ** 2 < best; i += pace) {
+    for (const pace of [ROW, -ROW]) for (let i = (pace > 0 ? low : low - 1) * ROW; i >= 0 && i < all.length && (all[i + 1] - p[1]) ** 2 < best; i += pace) {
       // A jacket lies close to the trousers under it.
       if (kind && !kinds.includes(all[i + 9])) continue;
-      // What lies beneath or behind faces elsewhere.
-      const d = (all[i] - p[0]) ** 2 + (all[i + 1] - p[1]) ** 2 + (all[i + 2] - p[2]) ** 2 + 4e-4 * (1 - (all[i + 3] * face[0] + all[i + 4] * face[1] + all[i + 5] * face[2]));
+      // What lies beneath or behind faces elsewhere, or no light gets there.
+      const d = all[i + 10] + (all[i] - p[0]) ** 2 + (all[i + 1] - p[1]) ** 2 + (all[i + 2] - p[2]) ** 2 + 4e-4 * (1 - (all[i + 3] * face[0] + all[i + 4] * face[1] + all[i + 5] * face[2]));
       if (d < best) [best, at] = [d, i];
     }
     return all.subarray(at + 6, at + 10);
@@ -384,20 +392,21 @@ function plate({ pos, uv }, tris) {
   }
   return ([u, v]) => page(u).subarray((wrap(Math.round(v * N - 0.5)) * N + wrap(Math.round(u * N - 0.5))) * 3).subarray(0, 3);
 }
+const best = (list, cost) => list[list.map(cost).reduce((b, c, i, all) => (c < all[b] ? i : b), 0)];
 /** Where to look inside a triangle. */
 const INSIDE = [[1, 1, 1], [8, 1, 1], [1, 8, 1], [1, 1, 8], [5, 5, 1], [1, 5, 5], [5, 1, 5]].map((w) => w.map((v) => v / (w[0] + w[1] + w[2])));
 
 /**
  * The mesh with `count` triangles, its corners moved to where the outline changes least. `weights`: what normals and charts count beside
  * positions; `head`: heads get so many times more detail. `kind`: what a triangle shows, the same at
- * all its corners. Returns triangles, the old number of every corner, and what is new about them.
+ * all its corners; `open`: how much light gets there; `shows(part, u, v)`: colour of the picture. Returns triangles, the old number of every corner, and what is new about them.
  */
-export function settle({ pos, nrm, uv: chart, part, kind }, tris, count, [bent, spread], head = 1) {
+export function settle({ pos, nrm, uv: chart, part, kind, open, shows }, tris, count, [bent, spread], head = 1) {
   const n = pos.length / 3;
   // Every picture has its own place on the chart.
   const page = (v) => (part ? part[v] * 8 : 0);
   const uv = Float32Array.from(chart, (c, i) => (i % 2 ? c : c + page(i / 2)));
-  const [around, used] = [atlas({ pos, uv, kind }, tris), [...new Set(tris)]];
+  const [around, used] = [atlas({ pos, uv, kind, open }, tris), [...new Set(tris)]];
   const shown = part && plate({ pos, uv }, tris);
   // Corners in one place must agree to the last bit.
   const at = Float32Array.from(pos, (v) => Math.round(v * 2e4) / 2e4);
@@ -453,16 +462,21 @@ export function settle({ pos, nrm, uv: chart, part, kind }, tris, count, [bent, 
       return like;
     });
     const spots = likes.map((l, k) => (l === t[k] ? [more[l * 5 + 3], more[l * 5 + 4]] : [uv[l * 2], uv[l * 2 + 1]]));
-    // Between the islands of a picture there is nothing to show: such a triangle takes a smaller piece around its middle.
+    // Between the islands of a picture there is nothing to show, and beside a lip lies the dark of the mouth: such a triangle takes a smaller piece around its middle.
     const wide = Math.max(...p.map((q) => Math.hypot(...sub(q, mid))));
-    const fits = (at) =>
-      INSIDE.every((w) => {
-        const mean = (of, k) => w[0] * of[0][k] + w[1] * of[1][k] + w[2] * of[2][k];
-        const there = shown([mean(at, 0), mean(at, 1)]);
-        return Math.hypot(there[0] - mean(p, 0), there[1] - mean(p, 1), there[2] - mean(p, 2)) < 0.015 + wide * 0.6;
-      });
+    const mean = (of, k, w) => w[0] * of[0][k] + w[1] * of[1][k] + w[2] * of[2][k];
+    const paint = ([u, v]) => shows(part[likes[0]], u - page(likes[0]), v);
+    const meant = shown && INSIDE.map((w) => paint(around([0, 1, 2].map((k) => mean(p, k, w)), face, kind && t.map((v) => kind[v]))));
+    const wrong = (at) =>
+      INSIDE.reduce((sum, w, i) => {
+        const [u, v] = [mean(at, 0, w), mean(at, 1, w)];
+        const there = shown([u, v]);
+        if (!(Math.hypot(there[0] - mean(p, 0, w), there[1] - mean(p, 1, w), there[2] - mean(p, 2, w)) < 0.015 + wide * 0.6)) return sum + 1;
+        const c = paint([u, v]);
+        return sum + Math.min(1, [0, 1, 2].reduce((s, k) => s + Math.abs(Math.log((c[k] + 0.02) / (meant[i][k] + 0.02))), 0) / 4);
+      }, 0);
     const piece = (s) => spots.map(([u, v]) => [x + (u - x) * s, y + (v - y) * s]);
-    const patch = shown && !fits(spots) ? piece([0.7, 0.45, 0.25, 0.1].find((s) => fits(piece(s))) ?? 0.02) : spots;
+    const patch = shown ? best([1, 0.7, 0.45, 0.25, 0.1, 0.02].map(piece), (q, i) => wrong(q) + i * 0.12) : spots;
     t.forEach((v, k) => out.push(corner(v, likes[k], is, patch[k], face)));
   }
   return { tris: out, from, kind: kinds, pos: p, nrm: m, uv: u };

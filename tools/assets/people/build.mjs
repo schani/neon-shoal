@@ -79,7 +79,7 @@ if (what === 'motion') {
     // How far down their own jacket reaches.
     let hem = b.height;
     for (let i = 0; i < m.count; i++) if (m.region[i] === Region.upper && m.part[i] === 0 && Math.abs(m.pos[i * 3]) < 0.28) hem = Math.min(hem, m.pos[i * 3 + 1]);
-    const hat = b.tex.hat || wardrobe.bushy(b);
+    const hat = b.tex.capped || wardrobe.bushy(b);
     const raincoat = wardrobe.raincoat(b, plain);
     const loose = wardrobe.loose(b);
     const worn = { raincoat, mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) };
@@ -98,7 +98,7 @@ if (what === 'motion') {
   for (const [i, [name, , , , cloth, plain]] of AVATARS.entries()) {
     if (names.length && !names.includes(name)) continue;
     const b = await bakeBody(join(raw, 'av', name), name);
-    const looks = { skin: bakeTextures(b, out, plain), cloth, span: spans(b) };
+    const looks = { ...bakeTextures(b, out, plain), cloth, span: spans(b) };
     const info = JSON.parse(readFileSync(join(out, 'crowd.json')));
     Object.assign(info.avatars[i], looks);
     save('crowd.json', JSON.stringify(info));
