@@ -128,7 +128,7 @@ export class Froxels {
       const sigma: N = baseDensity(y).mul(patches.mul(1.1).add(0.45)).add(G.fogDensity.mul(low.add(canyon)).mul(patches.mul(1.5).add(0.25))).toConst();
       const away: N = pos.sub(this.now.pos).toConst();
       const ray: N = away.normalize().toConst();
-      const beam: N = G.sunColor.mul(gi.sunVisibility(pos)).mul(phase(ray.dot(G.sunDir)).mul(SHAFTS));
+      const beam: N = G.sunColor.mul(gi.sunVisibility(pos)).mul(phase(ray.dot(G.sunDir)).mul(SHAFTS)).mul(SKY.cover.mul(-0.9).add(1));
       const lamps: N = gi.lamps.air(pos, ray, away.length().mul(CELL_WIDTH).max(0.3));
       const out: N = vec4(light.rgb.add(beam).add(lamps).mul(airTint).mul(sigma), sigma);
       const past = before(seen);
