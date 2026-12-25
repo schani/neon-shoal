@@ -32,6 +32,9 @@ export interface EngineStats {
   crowd?: CrowdStats;
 }
 
+/** Half the height of the picture a metre away, through a normal lens. */
+const NORMAL_LENS = Math.tan((35 * Math.PI) / 360);
+
 /** Colour and strength a full flash adds to the key light. */
 const LIGHTNING = new Color(0.62, 0.78, 1).multiplyScalar(5);
 
@@ -54,7 +57,7 @@ export class Engine {
   readonly sun = new DirectionalLight();
   readonly gi: RadianceVolume;
   readonly fog: Fog;
-  readonly anim: PartAnim;
+  private readonly anim: PartAnim;
   /** Data overlay, pings and restless windows, per part. */
   readonly fieldLens: FieldLens;
   readonly city: Record<Stream, NodeMaterial>;
@@ -136,6 +139,12 @@ export class Engine {
     this.pipeline.invalidateShadows();
   }
 
+  /** Part of the city comes up `height` metres from its foot, and its lights flicker on. */
+  raise(part: number, foot: number, height: number, delay = 0): void {
+    this.anim.raise(part, foot, height, delay);
+    this.lights.wake(part, G.time.value + delay);
+  }
+
   /** The picture jumps: forget what the last frames looked like. */
   cut(): void {
     this.pipeline.cut();
@@ -173,6 +182,7 @@ export class Engine {
     G.time.value += dt;
     G.dt.value = dt;
     G.frame.value++;
+    G.lens.value = Math.min(1, Math.tan((this.camera.fov * Math.PI) / 360) / NORMAL_LENS);
     this.env.update(dt);
     if (this.env.jumped) this.cut();
     this.env.jumped = false;

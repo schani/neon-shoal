@@ -30,6 +30,14 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 - Anything that moves by itself writes motion vectors: `material.userData.moves = true`, and `positionPrevious` assigned in its `positionNode` (`engine/pipeline/motion.ts`). The opaque pass outputs them as `motion`: xy = uv now − uv one frame ago, z = view depth one frame ago, w = 1 for movers.
 - Meshes on `LAYER_REFLECT` also appear in the sea's planar reflection.
 
+## Props
+
+- `engine/props/catalog.ts` (generated) lists every model: mount, size, description. Placed with `w.prop()`; pipes, ducts and conduits with `w.run()`.
+- `engine.props.set(group, refs)` replaces one chunk's models and uploads nothing else.
+- Per view a compute pass (`cull.ts`) drops what is outside, behind buildings or below a pixel, and picks one of four levels; all draws are indirect, one mesh per pipeline.
+- Models load when first placed, the two coarsest levels and small pictures first.
+- Built by `tools/assets/props/`: `fetch`, `art`, `build`, `textures`, `catalog`, `licenses`, in that order. `recipe.mjs` is the list to edit; models without a scan are in `models.mjs` and `vehicles.mjs`.
+
 ## Light
 
 Units and typical values are in `engine/lights/light.ts`: scene-linear 1 = 100 nits, lamps in candela or nits.
@@ -40,6 +48,13 @@ Units and typical values are in `engine/lights/light.ts`: scene-linear 1 = 100 n
 - **Materials**: `lit(gi, { albedo, rough, … })` gives sun, lamps, bounce and reflections; a `SurfaceMaterial` with `surfaceVars()` does so for custom shaders. Skin, cloth and hair pass a `Body` (`flesh`, `strand`, `along`) to `CityLighting`. Particles and other things without a surface use `gi.lamps.air(position, ray, size)`.
 - **Casting**: `mesh.castShadow = true`; whatever moves adds `userData.dynamic = true`, or its shadow stays behind in the cached maps.
 
+## Sound
+
+- Everything is synthesised: `engine/audio/bake/` renders loops (`beds.ts`) and one-shots (`foley.ts`) in a worker, `space.ts` gives the loudest emitters a voice with distance, walls and reverb.
+- `scene/soundscape.ts` decides what sounds where. `scene/voices.ts` listens to the crowd: conversations in five invented tongues nearby (`bake/voices.ts`), murmur from four sides, a roar for the whole street, shoes, umbrellas, sellers.
+
 ## An edit, end to end
 
-`Town.apply` → `CityScene.onEdits` → formations and fields recomputed → dirty columns rebuilt (`Architecture`) → chunks merged → voxels and emitters committed to `RadianceVolume` → shadows refreshed → pop, splash, note.
+`Town.apply` → `CityScene.onEdits` → formations and fields recomputed → dirty columns rebuilt (`Architecture`) → chunks merged → voxels and emitters committed to `RadianceVolume` → shadows refreshed → rise, splash, note.
+
+The rise is `engine.raise(part, foot, height, delay)`: a vertex offset per part, with its lamps and lit windows waking a moment later. Water, sparks, falling scaffold and rubble around it come from `scene/site.ts`.

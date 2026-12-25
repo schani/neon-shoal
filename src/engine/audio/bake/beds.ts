@@ -1,6 +1,7 @@
 import { Rng } from '../../../model';
 import { type Band, bipolar, type Clip, clamp, hz, level, loopThrough, LOW_RATE, mallet, mixIn, modal, normalize, Osc, Pole, RATE, render, smooth, spectral, Svf, TAU, white } from './dsp';
-import { bubble } from './foley';
+import { bubble, crockery, footfall } from './foley';
+import { conversation, TONGUES } from './voices';
 
 /** Seamless loops: weather, water, machines, crowds, animals. All at the low rate. */
 
@@ -62,51 +63,43 @@ function lapping(seed: number, seconds: number, waves: number): Float32Array {
   return out;
 }
 
-const VOWELS = [
-  [730, 1090, 2440],
-  [530, 1840, 2480],
-  [390, 1990, 2550],
-  [570, 840, 2410],
-  [440, 1020, 2240],
-  [300, 870, 2240],
-  [640, 1190, 2390],
-] as const;
+/** Sounds of a crowd, thinned to what gets through a wall of people or a curtain. */
+const muffle = (x: Float32Array, f: number): Float32Array => {
+  const lp = new Svf(R, f, 0.6);
+  return loopThrough(x, (v) => lp.run(v).low);
+};
 
-/** One person talking nearby in no particular language. */
-function talker(seed: number, seconds: number, busy: number): Float32Array {
+/** `x` once around the loop at another speed: the same people, but nobody would know. */
+const again = (x: Float32Array, speed: number, n: number): Float32Array => {
+  const turns = Math.max(1, Math.round((speed * n) / x.length));
+  const step = (turns * x.length) / n;
+  return Float32Array.from({ length: n }, (_, i) => {
+    const at = i * step;
+    const k = Math.floor(at);
+    const f = at - k;
+    return x[k % x.length]! * (1 - f) + x[(k + 1) % x.length]! * f;
+  });
+};
+
+let talk: Float32Array[] | undefined;
+
+/** Hundreds of people who all have something to say. */
+function babble(seed: number, seconds: number, groups: number, sides: number): Float32Array[] {
   const rng = new Rng(seed);
-  const out = blank(seconds);
-  const pitch = rng.chance(0.5) ? rng.range(95, 140) : rng.range(170, 235);
-  const tract = pitch > 150 ? 1.14 : 1;
-  let at = rng.next() * 2;
-  while (at < seconds - 0.4) {
-    const syllables = 3 + rng.int(9);
-    const rate = rng.range(4, 6.2);
-    const len = syllables / rate;
-    const osc = new Osc(0);
-    const f = [new Svf(R), new Svf(R), new Svf(R)] as const;
-    const breath = new Svf(R, 3400, 1);
-    const seq = Array.from({ length: syllables + 1 }, () => ({ v: rng.pick(VOWELS), p: rng.range(0.88, 1.18), a: rng.range(0.45, 1), s: rng.chance(0.35) }));
-    const phrase = render(len, R, (t, i) => {
-      const u = t * rate;
-      const k = Math.min(syllables - 1, Math.floor(u));
-      const x = u - k;
-      const a = seq[k]!;
-      const b = seq[k + 1]!;
-      const m = smooth(0.45, 1, x);
-      if (i % 48 === 0) for (let j = 0; j < 3; j++) f[j]!.set((a.v[j]! * (1 - m) + b.v[j]! * m) * tract, [7, 9, 10][j]!);
-      const tune = (a.p * (1 - m) + b.p * m) * (1.08 - (0.2 * t) / len);
-      const glottis = osc.saw((pitch * tune) / R);
-      const e = a.a * Math.sin(Math.PI * clamp(x * 1.05, 0, 1)) ** 0.6;
-      const voiced = f[0].run(glottis).band * 0.22 + f[1].run(glottis).band * 0.11 + f[2].run(glottis).band * 0.05;
-      const fric = a.s && x < 0.3 ? breath.run(bipolar(rng)).band * Math.sin((Math.PI * x) / 0.3) * 0.08 : 0;
-      return voiced * e + fric;
-    });
-    mixIn(out, phrase, at * R, 1, true);
-    at += len + rng.range(0.25, 1.8) / busy;
+  talk ??= TONGUES.map((t, k) => conversation(new Rng(90 + k), t, 4, 14));
+  const n = Math.round(seconds * R);
+  const out = Array.from({ length: sides }, () => new Float32Array(n));
+  for (let k = 0; k < groups; k++) {
+    const x = again(talk[k % talk.length]!, rng.range(0.84, 1.2), n);
+    const pan = rng.next();
+    const gain = 0.3 + 0.7 * rng.next() ** 2;
+    const at = rng.next() * n;
+    out.forEach((o, side) => mixIn(o, x, at, gain * (sides === 1 ? 1 : side ? Math.sin((pan * Math.PI) / 2) : Math.cos((pan * Math.PI) / 2)), true));
   }
   return out;
 }
+
+const tongue = (k: number) => (): Clip => loop([muffle(conversation(new Rng(300 + k), TONGUES[k]!, 3, 17), 5200)], 0.085);
 
 function chorus(count: number, seconds: number, seed: number, voice: (rng: Rng) => { chirp: Float32Array; every: number; gain: number }): [Float32Array, Float32Array] {
   const rng = new Rng(seed);
@@ -195,21 +188,49 @@ export const BEDS = {
   },
   /** A market crowd close up. */
   market: () => {
-    const sides = [0, 1].map((s) => {
-      const out = blank(17);
-      for (let k = 0; k < 9; k++) mixIn(out, talker(100 + s * 20 + k, 17, 1.6), 0, 0.35 + 0.65 * new Rng(k + s * 9).next(), true);
-      const lp = new Svf(R, 2700, 0.6);
-      return loopThrough(out, (v) => lp.run(v).low);
-    });
-    // Each ear also hears some of the other side of the street.
-    return loop([sides[0]!.map((v, i) => v + sides[1]![i]! * 0.35), sides[1]!.map((v, i) => v + sides[0]![i]! * 0.35)], 0.09);
+    const out = babble(100, 17, 11, 2).map((x) => muffle(x, 3000));
+    // Bowls and lids somewhere at the back.
+    const rng = new Rng(109);
+    for (let k = 0; k < 26; k++) mixIn(out[rng.int(2)]!, crockery(rng), rng.next() * out[0]!.length, rng.range(0.02, 0.09), true);
+    return loop(out, 0.09);
   },
   /** A few voices behind a curtain. */
   izakaya: () => {
-    const out = blank(13);
-    for (let k = 0; k < 4; k++) mixIn(out, talker(160 + k, 13, 0.8), 0, 0.8, true);
-    const lp = new Svf(R, 1100, 0.6);
-    return loop([loopThrough(out, (v) => lp.run(v).low)], 0.09);
+    const rng = new Rng(160);
+    const out = conversation(rng, TONGUES[1]!, 5, 13);
+    mixIn(out, conversation(rng, TONGUES[4]!, 3, 13), 0, 0.7, true);
+    for (let k = 0; k < 9; k++) mixIn(out, crockery(rng), rng.next() * out.length, rng.range(0.1, 0.35), true);
+    return loop([muffle(out, 1300)], 0.09);
+  },
+  /** Three people talking nearby, one bed for each language. */
+  tongue0: tongue(0),
+  tongue1: tongue(1),
+  tongue2: tongue(2),
+  tongue3: tongue(3),
+  tongue4: tongue(4),
+  /** A knot of people some way off. */
+  murmur: () => loop([muffle(babble(120, 19, 14, 1)[0]!, 2100)], 0.085),
+  /** The whole street at once: words are gone, the roar is left. */
+  throng: () => {
+    const n = 2 ** 19;
+    const out = babble(130, n / R, 24, 2).map((x) => muffle(x, 1500));
+    const roar = spectral([{ f: 420, width: 260, amp: 1 }, { f: 1100, width: 500, amp: 0.3 }], n, R, new Rng(131), 1);
+    level(out, 0.1);
+    level(roar, 0.05);
+    return loop(out.map((x, side) => x.map((v, i) => v + roar[side]![i]!)), 0.09);
+  },
+  /** A dozen pairs of shoes on wet paving. */
+  shoes: () => {
+    const rng = new Rng(141);
+    const n = Math.round(R * 12);
+    const out = new Float32Array(n);
+    const feet = Array.from({ length: 6 }, (_, k) => footfall(k % 3 === 2 ? 'puddle' : 'paving', 40 + k, R));
+    for (let k = 0; k < 12; k++) {
+      const steps = Math.round(12 * rng.range(1.65, 2.1));
+      const [phase, gain] = [rng.next(), rng.range(0.25, 1)];
+      for (let i = 0; i < steps; i++) mixIn(out, rng.pick(feet), (((i + phase + rng.range(-0.03, 0.03) + 1) / steps) * n) % n, gain * rng.range(0.7, 1), true);
+    }
+    return loop([out], 0.05);
   },
   /** Blast furnace: a throat of fire over grinding rollers. */
   furnace: () => {

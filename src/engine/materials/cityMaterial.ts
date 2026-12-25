@@ -19,6 +19,7 @@ import {
   texture,
   uniform,
   uv,
+  varying,
   vec2,
   vec3,
   vec4,
@@ -38,13 +39,14 @@ import { SignTextures } from './signage/signTextures';
 import { WindowTextures } from './windows/windowTextures';
 import { citySurface, decalSurface, foliageMask, foliageSurface, holoGlow } from './wgsl/city';
 
-/** Hour → share of windows lit. */
-const WAKING: readonly (readonly [number, number])[] = [[0, 0.24], [1.5, 0.15], [3, 0.09], [5, 0.09], [6.5, 0.22], [8, 0.16], [10, 0.08], [13, 0.07], [16, 0.12], [17.5, 0.28], [19, 0.42], [21, 0.44], [22.5, 0.36], [24, 0.24]];
-const litShare = (hour: number): number => {
+/** Hour → share of windows lit in a big city. */
+const WAKING: readonly (readonly [number, number])[] = [[0, 0.22], [1.5, 0.15], [3, 0.09], [5, 0.09], [6.5, 0.2], [8, 0.16], [10, 0.08], [13, 0.07], [16, 0.12], [17.5, 0.24], [19, 0.32], [21, 0.35], [22.5, 0.31], [24, 0.22]];
+const litShare = (hour: number, homely: number): number => {
   const i = Math.max(1, WAKING.findIndex(([h]) => h >= hour));
   const [h0, a] = WAKING[i - 1]!;
   const [h1, b] = WAKING[i]!;
-  return a + ((b - a) * (hour - h0)) / (h1 - h0);
+  const dark = 1 - (a + ((b - a) * (hour - h0)) / (h1 - h0));
+  return 1 - dark ** (1 + 4 * homely);
 };
 
 export interface CityMaterials {
@@ -65,11 +67,12 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const windows = new WindowTextures(renderer);
   const leaves = new LeafTextures(renderer);
 
-  const lit: N = (uniform(0) as N).onFrameUpdate(() => litShare(G.hour.value));
+  const lit: N = (uniform(0) as N).onFrameUpdate(() => litShare(G.hour.value, G.homely.value));
   const sky: N = vec4(G.night, G.wet, G.rain, lit);
   const tint: N = attribute('tint', 'vec4');
   const data: N = attribute('data', 'vec4');
   const partHash: N = (attribute('part', 'uint') as N).toFloat().mul(0.6180339887).fract();
+  const awake: N = varying(anim.wake(attribute('part', 'uint'), partHash));
   const map = (t: N): N[] => [texture(t), texture(t)];
   const [first, ...others] = [...surfaces.maps, surfaces.noise];
   const scans = [...map(first), ...others.map((t) => texture(t as N))];
@@ -103,7 +106,9 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
       s.metal.assign(a.w);
       s.normal.assign(b.xyz);
       s.rough.assign(b.w);
-      glow.assign(c.xyz);
+      // Fewer lamps to compete with: the windows of a hamlet are its street light.
+      const pane: N = [Mat.window, Mat.shopWindow, Mat.glassFrosted].map((k) => data.x.mul(255).round().equal(k)).reduce((x, y) => x.or(y));
+      glow.assign(c.xyz.mul(awake).mul(pane.select(G.homely.mul(0.8).add(1), float(1))));
       s.ao.assign(c.w);
       s.f0.assign(d.xyz);
       s.soft.assign(decal ? 0 : d.w);

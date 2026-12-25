@@ -1,9 +1,9 @@
 import { Mat } from '../../../engine';
 import type { StyleBuilder } from '../context';
 import { centreFrame, lantern, standardQuay, streetDeck, underside } from '../parts/common';
-import { KINDS, lotOf } from '../parts/yokocho/house';
-import { layout } from '../parts/yokocho/plan';
+import { KINDS, lotOf, standing } from '../parts/yokocho/house';
 import { coverOf, pitchedRoof, RIDGE } from '../parts/yokocho/roof';
+import { layout } from '../parts/yokocho/rules';
 import { footing, laneLayout, street } from '../parts/yokocho/street';
 import { isFlat, terrace } from '../parts/yokocho/terrace';
 import { upper } from '../parts/yokocho/upper';
@@ -17,6 +17,11 @@ export const yokocho: StyleBuilder = {
     if (c.level > 1) upper(w, c);
     else if (c.door) street(w, c);
     else footing(w, c);
+  },
+  massing: standing,
+  flank(w, c) {
+    const { main } = lotOf(c);
+    w.surface(main.mat, main.color, { wear: main.wear });
   },
   roof(w, c) {
     if (isFlat(c.town, c.cell, c.level)) terrace(w, c);

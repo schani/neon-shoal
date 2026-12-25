@@ -21,6 +21,8 @@ export interface Conditions {
   sea: number;
   /** How much city hums within earshot. */
   city: number;
+  /** How many people are within earshot. */
+  crowd: number;
 }
 
 const SOUND_SPEED = 343;
@@ -60,6 +62,8 @@ export class Outdoors {
     beds.set('wind', wind * 0.36, 260 + 2600 * wind + 900 * this.gust, 0.82 + 0.4 * wind, 0.9);
 
     beds.set('sea', c.sea * lerp(0.28, 0.5, c.close), lerp(1700, 5200, c.close));
+    // Walls and a roof leave the low end of a crowd, height its shimmer.
+    beds.set('throng', c.crowd ** 1.3 * lerp(0.5, 0.42, c.close) * (1 - 0.3 * c.rain) * (1 - 0.35 * c.cover) * (1 - 0.55 * clamp(c.height / 90, 0, 1)), lerp(1500, 7000, c.close) * (1 - 0.8 * c.cover) + 240);
     beds.set('city', c.city * lerp(0.1, 0.2, c.close), lerp(700, 1500, c.close));
 
     this.dripIn -= dt;

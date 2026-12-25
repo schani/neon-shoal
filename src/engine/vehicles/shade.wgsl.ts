@@ -59,7 +59,7 @@ const MATTER: Record<CoatName, Matter> = {
   plate: { set: 'diamondPlate', size: 0.6, color: [0.16, 0.16, 0.165], rough: [1, 0.05], metal: 0.9, relief: 1.2 },
   container: { ...PAINTED, clear: 0.1, chips: 1.5 },
   decal: PAINTED,
-  skin: { set: 'leather', color: [0.2, 0.125, 0.09], rough: [0.5, 0.25], soft: 0.5, relief: 0.3 },
+  skin: { set: 'leather', color: [0.2, 0.125, 0.09], rough: [0.5, 0.25], soft: 0.2, relief: 0.3 },
   beacon: { ...LENS, color: [0.4, 0.1, 0.01] },
   strobe: { ...LENS, color: [0.05, 0.05, 0.08] },
   cabin: { ...LENS, color: [0.6, 0.6, 0.58] },
@@ -231,8 +231,9 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
   let sheet_ = max(wet * mix(0.55, 0.8, m.porous), sea * 0.85) * (1.0 - m.soft); rough = mix(rough, min(rough, 0.16 + 0.1 * mid.a), sheet_); n *= 1.0 - 0.35 * sheet_;
   if (wet > 0.03 && dist < 26.0 && m.soft < 0.3 && m.porous < 0.3) { let b = beads(q, px, wet, steep, time * step(0.01, sky.z)); n = mix(n, b.xy, b.z); rough = mix(rough, 0.05, b.z); f0 = mix(f0, max(f0 * 0.6, vec3f(0.025)), b.z); alb *= 1.0 - 0.12 * b.z; }
 
-  // People, seats and walls under the cabin lamps.
+  // People, seats and walls under the cabin lamps. Little daylight gets in.
   let reach = O + No * 0.25; let indoors = all(reach > low) && all(reach < high);
+  if (indoors) { ao *= select(0.22, 0.5, afloat > 0.5); }
   if (indoors || coat == ${Coat.cloth}u || coat == ${Coat.skin}u) { lit += alb * mix(vec3f(1.0, 0.78, 0.55), vec3f(0.82, 1.0, 0.93), step(0.55, seed)) * (0.4 + 0.6 * clamp(up, 0.0, 1.0) + 0.25 * clamp(-up, 0.0, 1.0)) * mix(0.5, 1.0, open_) * (lamps.z * select(0.6, 1.35 - smoothstep(0.7, 1.0, abs(O.z * 2.0 - high.z - low.z) / max(high.z - low.z, 0.1)), indoors) + lamps.x * 0.03); }
 
   // High above the roofs the city lights everything from below.
@@ -263,7 +264,7 @@ fn vehicleGlass(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f, o
   let trail = 1.0 - 0.8 * smoothstep(0.72, 0.86, textureSampleGrad(noise, samp, q / vec2f(0.6, 1.9) + state.x * 5.0, qx / vec2f(0.6, 1.9), qy / vec2f(0.6, 1.9)).g); let wiped = smoothstep(0.2, 0.5, big.r + 0.3 * edge);
   let breath = smoothstep(0.6, 1.0, cabin) * mix(0.12, 0.42, sky.y) * trail * wiped * (0.7 + 0.5 * edge) * (1.0 - 0.8 * b.z);
   let lights = cityLights(reflect(-V, N), afloat, noise, samp) * sky.x * max(afloat, smoothstep(6.0, 30.0, P.y));
-  return mat4x4f(vec4f(N, mix(0.05 + dirt * 0.4, 0.04, b.z)), vec4f(0.38 + 0.1 * state.x, dirt, breath, 0.0), vec4f(lights, 0.0), vec4f(0));
+  return mat4x4f(vec4f(N, mix(0.05 + dirt * 0.4, 0.04, b.z)), vec4f(select(0.56, 0.38, afloat > 0.5) + 0.1 * state.x, dirt, breath, 0.0), vec4f(lights, 0.0), vec4f(0));
 }
 `,
   [vehicleWgsl],

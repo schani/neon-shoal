@@ -278,8 +278,8 @@ export interface Anchor {
   size: number;
   color: number;
 }
-/** steam … spores feed the weather particles; the rest tell life where to go. */
-export type AnchorKind = 'steam' | 'smoke' | 'flame' | 'sparks' | 'spores' | 'door' | 'lamp' | 'seat' | 'counter' | 'perch';
+/** steam … spores feed the weather particles; the rest tell life where to go. berth: room for a boat along the quay. landing: top of steps to the water. */
+export type AnchorKind = 'steam' | 'smoke' | 'flame' | 'sparks' | 'spores' | 'door' | 'lamp' | 'seat' | 'counter' | 'perch' | 'berth' | 'landing';
 
 export interface Emitter {
   x: number;

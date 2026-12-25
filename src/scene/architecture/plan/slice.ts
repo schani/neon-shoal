@@ -12,6 +12,8 @@ export interface Slice<K extends string = string> {
   rules: Rules<K>;
   zone: Zone;
   rule: ZoneRule<K>;
+  /** Clear wall between piers, uncut, with one bay more on either side: columns stand between them. */
+  bays: readonly { x0: number; x1: number }[];
   openings: Opening<K>[];
   features: Feature<K>[];
   marks: Mark[];
@@ -60,18 +62,30 @@ export function plan<K extends string>(c: WallCtx, rules: Rules<K>): Slice<K> {
   const row = facade.row(c.level, c.building.to);
   const openings = fit(c, facade, row, u);
   const features = facade.features(c.level, c.building.to).flatMap((f) => pass(c, facade, f, u));
+  if (rules.drawn) for (const { on } of features) Object.assign(on, { u: on.u && rules.drawn(c, c.level + 1), d: on.d && rules.drawn(c, c.level - 1) });
   const pushed = features.filter((f) => f.rule.push || f.rule.clears || f.rule.opening);
   let kept = openings.flatMap((o) => trim(rules, o, pushed.filter((f) => f.rule.clears || f.rule.opening)));
   for (const f of pushed) {
-    if (f.rule.opening) kept.push(tall(rules, f, row));
+    if (f.rule.opening) kept.push(tall(c, rules, f, row));
     else if (f.z) kept = shift(rules, kept, f, facade.other(row, f, u));
   }
   if (c.door) doorway(c, rules, kept, features, u);
+  // Whatever was meant for this wall found no room: something else, now left, now right. One storey in four may stay like that.
+  if (!kept.length && !features.length && !c.rise && (c.level + c.cell) % 4) {
+    const x0 = c.level % 2 ? 0 : c.w * 0.4;
+    kept = [facade.other(row, { x0, x1: x0 + c.w * 0.6, y0: 0, y1: c.h }, u) ?? []].flat();
+  }
   kept.sort((a, b) => a.x0 - b.x0 || a.y0 - b.y0);
   hang(c, rules, kept, features);
-  const slice: Slice<K> = { c, rules, zone: row.zone, rule: row.rule, openings: kept, features, marks: [], u, width: facade.run.width };
+  const slice: Slice<K> = { c, rules, zone: row.zone, rule: row.rule, bays: around(c, row, u), openings: kept, features, marks: [], u, width: facade.run.width };
   slice.marks = marks(slice, facade);
   return slice;
+}
+
+function around<K extends string>(c: WallCtx, row: Row<K>, u: number): Slice<K>['bays'] {
+  const all = row.bays.map((b) => ({ x0: b.u0 - u, x1: b.u1 - u }));
+  const here = all.flatMap((b, i) => (b.x1 > 0 && b.x0 < c.w ? [i] : []));
+  return here.length ? all.slice(Math.max(0, here[0]! - 1), here.at(-1)! + 2) : [];
 }
 
 /** Whether the building goes on past an end of this wall with the same storey, so that an element may be drawn half here and half there. */
@@ -165,7 +179,7 @@ function trim<K extends string>(rules: Rules<K>, o: Opening<K>, by: readonly Rec
 /** Move what lies in front of a feature that stands out or lies back into its plane, and the rest out of its way. */
 function shift<K extends string>(rules: Rules<K>, openings: readonly Opening<K>[], f: Feature<K>, spare: Opening<K> | null): Opening<K>[] {
   const least = (o: Opening<K>) => Math.min(rules.openings[o.kind].least ?? 0.45, o.x1 - o.x0);
-  const [a, b] = [f.on.l ? 0 : f.x0 + 0.1, f.on.r ? f.x1 : f.x1 - 0.1];
+  const [a, b] = [f.x0 + 0.1, f.x1 - 0.1];
   const inside = (o: Rect) => o.x0 >= a - 0.01 && o.x1 <= b + 0.01;
   let any = openings.some((o) => !o.z && overlaps(o, f) && inside(o));
   const into = (o: Opening<K>): Opening<K>[] => {
@@ -191,14 +205,14 @@ function shift<K extends string>(rules: Rules<K>, openings: readonly Opening<K>[
 const CHEEK: Range = [0.14, 0.32];
 
 /** The one opening of a feature that spans storeys. */
-function tall<K extends string>(rules: Rules<K>, f: Feature<K>, row: Row<K>): Opening<K> {
+function tall<K extends string>(c: WallCtx, rules: Rules<K>, f: Feature<K>, row: Row<K>): Opening<K> {
   const kind = f.rule.opening!;
   const like = row.openings[0];
   const r = (salt: number) => f.r(20 + salt);
   const [a, b, up] = f.z ? [lerp(CHEEK, r(4)), lerp(CHEEK, r(5)), lerp(CHEEK, r(6)) * 2] : [0, 0, 0];
   const { on } = f;
   const whole = { x0: f.whole.x0 + a, x1: f.whole.x1 - b, y0: f.whole.y0 + up, y1: f.whole.y1 - up };
-  const cut = { x0: on.l ? f.x0 : f.x0 + a, x1: on.r ? f.x1 : f.x1 - b, y0: on.d ? f.y0 : f.y0 + up, y1: on.u ? f.y1 : f.y1 - up };
+  const cut = { x0: on.l ? f.x0 : f.x0 + a, x1: on.r ? f.x1 : f.x1 - b, y0: on.d ? f.y0 : Math.max(f.y0 + up, 0.05), y1: on.u ? f.y1 : Math.min(f.y1 - up, c.h - 0.25) };
   return {
     ...cut, kind, built: kind, bay: -1, nth: 0, use: rules.openings[kind].use ?? 'common',
     tenant: like?.tenant ?? { id: 0, kind: 'trade', neglect: 0.5, lit: r(1), taste: r(2), r }, z: f.z, reveal: lerp(rules.openings[kind].reveal, r(3)), acts: [], reach: 0, on, whole, r,

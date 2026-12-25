@@ -6,6 +6,7 @@ export * from './grid';
 export * from './pick';
 export * from './rng';
 export * from './shape';
+export * from './size';
 export * from './styles';
 export * from './town';
 export * from './fields';

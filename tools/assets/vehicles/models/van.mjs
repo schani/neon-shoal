@@ -42,7 +42,7 @@ export function van(quick = 1) {
   const doorShape = prism('x', door, 0.05);
   c.solid('paint', body, { tone: (x, y, z) => (Math.abs(x) > 0.6 && doorShape.f(0, y, z) < 0 ? 0.62 : slide.f(1, y, z) < 0 ? (x > 0 ? 0.4 : 0.52) : z < -2.85 ? (x > 0 ? 0.6 : 0.42) : 0.5) });
   c.solid('glass', shell.grow(-0.008).shell(0.022).and(openings.grow(0.012)), { h: 1.5, last: 3 });
-  c.solid('trim', sheet(openings, 0.012).and(shell.grow(0.003).shell(0.018)), { h: 0.9, last: 1 });
+  c.solid('trim', sheet(openings, 0.013).and(shell.grow(0.007).shell(0.022), 0.002), { h: 0.9, last: 1 });
 
   // Cladding, bumpers, kick plates.
   const belt = side.grow(0.014).shell(0.03).and(prism('x', [[-1.42, 0.3], [1.5, 0.3], [1.46, 0.5], [-1.38, 0.5]], 0.03), 0.006).cut(within(0.6));

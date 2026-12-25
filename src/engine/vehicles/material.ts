@@ -62,9 +62,9 @@ class Craft {
       const apply = (m: N[]): N => vec3(...(m.map((r) => r.xyz.dot(p).add(r.w)) as [N, N, N]));
       const now = at(Row.now);
       (normalLocal as N).assign(vec3(...(now.map((r) => r.xyz.dot(n)) as [N, N, N])).add(vec3(0, 1e-6, 0)).normalize());
-      // Lettering floats a little higher the further away it is, clear of the depth buffer's grain.
+      // Lettering floats a little higher the further away it is, clear of coarser paint and the depth buffer's grain.
       const far: N = apply(now).sub(cameraPosition).length();
-      p.addAssign(n.mul(this.facts.bitAnd(31).equal(Coat.decal).select(far.mul(far).mul(1.5e-6), float(0))));
+      p.addAssign(n.mul(this.facts.bitAnd(31).equal(Coat.decal).select(far.mul(1.5e-6).add(8e-4).mul(far), float(0))));
       (positionPrevious as N).assign(apply(at(Row.before)));
       return apply(now);
     })();
