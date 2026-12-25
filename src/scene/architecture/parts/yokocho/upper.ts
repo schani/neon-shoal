@@ -38,7 +38,7 @@ export function upper(w: MeshWriter, c: WallCtx): void {
     const i = Math.floor(c.frnd(e, 55) * (list.length + 1));
     const x = Math.min(c.w - 0.3, Math.max(0.3, i ? list[i - 1]!.x1 : 0));
     const warm = c.frnd(e, 56);
-    bladeSign(w, c.frnd(e, 57), x, 0.2, 1.3 + 0.8 * c.frnd(e, 58), 0.85, warm < 0.5 ? 0xffe0b4 : warm < 0.8 ? c.swatch.neon : c.swatch.neon2, warm < 0.75 ? 0.36 : 0);
+    bladeSign(w, c.frnd(e, 57), x, 0.2, 1.3 + 0.8 * c.frnd(e, 58), 0.85, warm < 0.5 ? 0xffe0b4 : warm < 0.8 ? c.swatch.neon : c.swatch.neon2, warm < 0.75 ? 0.36 : 0, 0, { tags: ['drink', 'food', 'play'] });
   }
 }
 
