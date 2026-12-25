@@ -1,20 +1,37 @@
-import { wgslFn } from 'three/tsl';
+import { wgsl, wgslFn } from 'three/tsl';
 import { Mat } from '../../geometry/meshWriter';
 import { commonWgsl } from './common';
 import { decalWgsl } from './decals';
 import { leafWgsl } from './leaf';
 import { lightsWgsl } from './lights';
 import { roomsWgsl } from './rooms';
-import { texturedWgsl } from './textured';
+import { SCAN_ARGS, SCANS, texturedWgsl } from './textured';
 
-const TEXTURED = 'surf: texture_2d_array<f32>, surfS: sampler, tone: texture_2d_array<f32>, toneS: sampler';
 const LEAVES = 'leaves: texture_2d_array<f32>, leavesS: sampler';
 const ART = 'signs: texture_2d<f32>, signsS: sampler, rooms: texture_2d<f32>, roomsS: sampler';
 
+/**
+ * Flat walls and roof slopes take their uv from the world, so that rooms join without a seam. The axes snap to the face's own
+ * horizontal and slope, which also frees them from the noise of screen derivatives.
+ */
+const anchorWgsl = wgsl(
+  /* wgsl */ `
+fn anchored(f: Frag) -> Frag {
+  var g = f;
+  if (f.curved > 0.5 || abs(f.N.y) > 0.97) { return g; }
+  let H = normalize(vec3f(f.N.z, 0.0, -f.N.x)); let U = cross(f.N, H); let c = dot(f.T, H); let s = dot(f.T, U);
+  if (max(abs(c), abs(s)) < 0.985) { return g; }
+  let along = abs(c) > abs(s); g.T = select(U * sign(s), H * sign(c), along); let b = select(H, U, along); g.B = b * select(-1.0, 1.0, dot(f.B, b) >= 0.0);
+  g.uv = vec2f(dot(f.P, g.T), dot(f.P, g.B)); g.dx = vec2f(dot(f.px, g.T), dot(f.px, g.B)); g.dy = vec2f(dot(f.py, g.T), dot(f.py, g.B));
+  return g;
+}`,
+  [commonWgsl],
+);
+
 /** Packs a surface into four columns: albedo + metal, normal + roughness, glow + occlusion, F0 + softness. */
 const evaluate = (name: string, textures: string, body: string) => /* wgsl */ `
-fn ${name}(P: vec3f, N: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: vec2f, tint: vec4f, data: vec4f, part: f32, restless: f32, sky: vec4f, clock: vec2f, ${textures}) -> mat4x4f {
-  let r1 = cross(py, N); let r2 = cross(N, px); let det = dot(px, r1); let s = select(-1.0, 1.0, det >= 0.0);
+fn ${name}(P: vec3f, N: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: vec2f, tint: vec4f, data: vec4f, part: f32, restless: f32, sky: vec4f, clock: vec2f, open: f32, ${textures}) -> mat4x4f {
+  let turnX = dpdx(N); let turnY = dpdy(N); let r1 = cross(py, N); let r2 = cross(N, px); let det = dot(px, r1); let s = select(-1.0, 1.0, det >= 0.0);
   let gu = r1 * dx.x + r2 * dy.x; let gv = r1 * dx.y + r2 * dy.y; let lu = length(gu); let lv = length(gv);
   var f: Frag;
   f.P = P; f.N = N; f.V = V; f.dist = dist; f.px = px; f.py = py; f.uv = uv; f.dx = dx; f.dy = dy;
@@ -24,6 +41,7 @@ fn ${name}(P: vec3f, N: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: ve
     if (a.y > a.x && a.y > a.z) { f.T = vec3f(1, 0, 0); f.B = vec3f(0, 0, 1); } else if (a.x > a.z) { f.T = vec3f(0, 0, 1); f.B = vec3f(0, 1, 0); } else { f.T = vec3f(1, 0, 0); f.B = vec3f(0, 1, 0); }
     f.uv = vec2f(dot(P, f.T), dot(P, f.B)); f.dx = vec2f(dot(px, f.T), dot(px, f.B)); f.dy = vec2f(dot(py, f.T), dot(py, f.B));
   }
+  f.curved = step(2e-3, (length(turnX) + length(turnY)) / max(length(px) + length(py), 1e-6)); f.open = open;
   f.tint = pow(max(tint.rgb, vec3f(0)), vec3f(2.2)); f.glow = tint.a; f.id = i32(round(data.x * 255.0)); f.seed = data.y; f.wear = data.z; f.ao = data.w; f.part = part; f.restless = restless;
   let e = Env(sky.x, sky.y, sky.z, sky.w, clock.x, clock.y);
   var o: Surf;
@@ -35,27 +53,27 @@ fn ${name}(P: vec3f, N: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: ve
 export const citySurface = wgslFn(
   evaluate(
     'citySurface',
-    `${TEXTURED}, ${ART}`,
+    `${SCANS}, ${ART}`,
     /* wgsl */ `switch (f.id) {
     case ${Mat.glass}: { o = curtainWall(f, e, rooms, roomsS); }
     case ${Mat.window}: { o = windowPane(f, e, rooms, roomsS); }
     case ${Mat.sign}: { o = signFace(f, e, signs, signsS); }
     case ${Mat.neon}: { o = neonTube(f, e); }
     case ${Mat.screen}: { o = ledScreen(f, e, signs, signsS); }
-    default: { o = textured(f, e, surf, surfS, tone, toneS); }
+    default: { o = textured(anchored(f), e, ${SCAN_ARGS}); }
   }`,
   ),
-  [commonWgsl, texturedWgsl, roomsWgsl, lightsWgsl],
+  [commonWgsl, anchorWgsl, texturedWgsl, roomsWgsl, lightsWgsl],
 );
 
 /** Leaf cards; anything else on them is an ordinary surface. */
 export const foliageSurface = wgslFn(
-  evaluate('foliageSurface', `${TEXTURED}, ${LEAVES}`, `if (f.id == ${Mat.leaf}) { o = leafFace(f, e, leaves, leavesS); } else { o = textured(f, e, surf, surfS, tone, toneS); }`),
-  [commonWgsl, texturedWgsl, leafWgsl],
+  evaluate('foliageSurface', `${SCANS}, ${LEAVES}`, `if (f.id == ${Mat.leaf}) { o = leafFace(f, e, leaves, leavesS); } else { o = textured(anchored(f), e, ${SCAN_ARGS}); }`),
+  [commonWgsl, anchorWgsl, texturedWgsl, leafWgsl],
 );
 
 /** Marks over other surfaces; the last component is their opacity. */
-export const decalSurface = wgslFn(evaluate('decalSurface', TEXTURED, 'o = decalFace(f, e);'), [commonWgsl, decalWgsl]);
+export const decalSurface = wgslFn(evaluate('decalSurface', SCANS, 'o = decalFace(f, e);'), [commonWgsl, decalWgsl]);
 
 export const foliageMask = wgslFn(
   /* wgsl */ `

@@ -1,10 +1,9 @@
 import type { ExternalTexture, WebGPURenderer } from 'three/webgpu';
-import { bakeMips, createBaked, gpuDevice, pipelines } from './bake';
+import { bakeMips, createBaked, gpuDevice, MIP_WGSL, pipelines } from './bake';
 import { drawInteriors, INTERIOR_SIZE } from './interiorArt';
 import { drawSignAtlas } from './signArt';
 import { loadSignFonts } from './signFonts';
 import { ATLAS_SIZE, SIGN_RECTS } from './signs';
-import { MIP_WGSL } from './wgsl/patterns';
 import { SIGN_BAKE_WGSL, SIGN_MIP_WGSL } from './wgsl/signBake';
 
 const upload = (device: GPUDevice, source: OffscreenCanvas, texture: GPUTexture) =>

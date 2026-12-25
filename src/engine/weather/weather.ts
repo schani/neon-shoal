@@ -4,7 +4,7 @@ import type { Sky } from '../sky/sky';
 import { type BurstKind, Bursts } from './bursts';
 import { Lightning } from './lightning';
 import { Rain } from './rain';
-import { Roofs } from './roofs';
+import type { Roofs } from './roofs';
 import { Vents } from './vents';
 
 export interface Vent {
@@ -18,7 +18,6 @@ export interface Vent {
 
 /** Rain, splashes, steam, embers and lightning. */
 export class WeatherFx {
-  private readonly roofs = new Roofs();
   private readonly rain: Rain;
   private readonly bursts: Bursts;
   private readonly vents: Vents;
@@ -28,6 +27,7 @@ export class WeatherFx {
     scene: Scene,
     gi: RadianceVolume,
     sky: Sky,
+    private readonly roofs: Roofs,
   ) {
     this.rain = new Rain(scene, gi, this.roofs);
     this.bursts = new Bursts(scene, gi, sky.noise, this.roofs);

@@ -16,6 +16,7 @@ import { ambientOcclusion, hybridReflection } from './pipeline/screenLight';
 import { Props } from './props/props';
 import { Sky } from './sky/sky';
 import { Water } from './water/water';
+import { Roofs } from './weather/roofs';
 import { WeatherFx } from './weather/weather';
 
 export interface EngineStats {
@@ -52,7 +53,7 @@ export class Engine {
   /** Data overlay, pings and restless windows, per part. */
   readonly fieldLens: FieldLens;
   readonly city: Record<Stream, NodeMaterial>;
-  /** Resolves when procedural textures and signs are drawn. */
+  /** Resolves when signs are drawn and every surface has its first tier. */
   readonly texturesReady: Promise<void>;
   readonly sky: Sky;
   readonly lights = new Lights();
@@ -71,12 +72,13 @@ export class Engine {
     this.fog = new Fog(this.gi);
     this.anim = new PartAnim(partCount + SPARE_PARTS);
     this.fieldLens = new FieldLens(partCount + SPARE_PARTS);
-    const { streams, ready } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog);
+    const roofs = new Roofs();
+    const { streams, ready } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
     this.city = streams;
     this.texturesReady = ready;
     this.sky = new Sky(renderer, this.scene);
     this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog);
-    this.weather = new WeatherFx(this.scene, this.gi, this.sky);
+    this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
     for (const s of STREAMS) this.city[s].shadowSide = DoubleSide;
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
     this.scene.add(this.sun, this.sun.target);
