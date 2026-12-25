@@ -1,5 +1,6 @@
 import type { PerspectiveCamera } from 'three/webgpu';
-import { BlockEncoder } from './blockEncoder';
+import { BlockEncoder, type Turn } from './blockEncoder';
+import type { PictureAnswer, PictureAsk } from './decode.worker';
 import { Sight } from './sight';
 import type { TextureArray } from './textureArray';
 
@@ -30,24 +31,34 @@ export interface Picture {
   width(): number;
   /** Channels side by side. */
   planes: number;
-  /** Returns the pixels written. */
-  write(image: ImageBitmap, encoder: BlockEncoder): Promise<number>;
+  /** `most`: pixels of its width to bother with for now. */
+  write(image: ImageBitmap, encoder: BlockEncoder, turn: Turn, most: number): Promise<void>;
 }
 
 /** Milliseconds between two looks at what the screen shows. */
 const LOOK = 150;
-/** Milliseconds of work per millisecond: behind the loading screen, while something on the screen is blurred, and otherwise. */
-const HIDDEN = 2;
-const HURRY = 0.45;
-const CALM = 0.15;
-/** The same for this many milliseconds after the view has jumped. */
-const RUSH = 1;
-const CUT = 3000;
-/** Milliseconds between two batches that count. */
+/** GPU milliseconds a frame may spend here: behind the loading screen, at least and at most while something on the screen is blurred, and otherwise. */
+const HIDDEN = 40;
+const HURRY = [1.5, 5] as const;
+const CALM = 1;
+/** While something is blurred, at least this share of the time where frames take long, up to so many milliseconds. */
+const SLOW = 0.15;
 const LONGEST = 100;
-/** Pictures downloaded and decoded ahead, in either case. */
+/** The same for this many milliseconds after the view has jumped. */
+const RUSH = 6;
+const CUT = 2000;
+/** Batches the chip may have on its hands. */
+const BATCHES = 3;
+/** A blurred picture first gets this many times the pixels that the screen shows of it, and the rest when none is. */
+const ENOUGH = 1.2;
+/** GPU milliseconds per pixel written on an M2 Max; a slower chip is found out behind the loading screen, by batches this large. */
+const PACE = 3e-6;
+const TELLING = 4e6;
+/** Pictures downloaded and decoded ahead: small ones behind the loading screen, and others in either case. */
+const MANY = 64;
 const AHEAD = Math.min(12, Math.max(4, navigator.hardwareConcurrency));
 const FEW = 3;
+const DECODERS = Math.min(4, Math.max(1, navigator.hardwareConcurrency >> 1));
 /** Usual width of small tiers. */
 const SMALL = 256;
 /** Urgency of a picture that is not there at all. */
@@ -58,6 +69,9 @@ export function urgency({ need, held, due }: Pick<Picture, 'need' | 'held' | 'du
   if (!held) return need === 0 && !due ? 0.5 : MISSING + (need ?? 0);
   return need === undefined ? 0.5 : need / held;
 }
+
+/** The file that will do for now. */
+const first = ({ tiers: { small, across = SMALL, full }, held, need = 0 }: Picture): string => (small && !held && need <= across ? small : full);
 
 /** Brings the pictures of all arrays in, most blurred first. One per device. */
 export class PictureQueue {
@@ -73,6 +87,11 @@ export class PictureQueue {
   skip = 0;
   /** Nobody is watching: frames may take long. */
   hidden = true;
+  /** Resolves when somebody is. */
+  readonly shown: Promise<void>;
+  private reveal!: () => void;
+  /** GPU milliseconds that frames leave unused. */
+  spare = 0;
   private readonly sight = new Sight();
   private readonly users: ((sight: Sight) => void)[] = [];
   private readonly encoder: BlockEncoder;
@@ -84,14 +103,22 @@ export class PictureQueue {
   private uploading = false;
   private looked = -Infinity;
   private jumped = -Infinity;
-  /** Milliseconds of work that may be done, and since when they are counted. */
+  /** GPU milliseconds that may still be spent in this frame, and what has been written since the last. */
   private credit = 0;
-  private paid = 0;
-  /** GPU milliseconds per pixel written, as fast as it has been seen to go. */
-  private pace = 3e-6;
+  private pixels = 0;
+  private readonly batches: Promise<void>[] = [];
+  private pace = 0;
+  private readonly decoder = new Decoder();
 
   private constructor(private readonly device: GPUDevice) {
     this.encoder = new BlockEncoder(device);
+    this.shown = new Promise((done) => (this.reveal = done));
+  }
+
+  /** The loading screen goes. */
+  show(): void {
+    this.hidden = false;
+    this.reveal();
   }
 
   /** `see` tells arrays how large their pictures are (`TextureArray.see`). */
@@ -161,16 +188,18 @@ export class PictureQueue {
       // The loading screen does not wait for what is sharp enough.
       if (u > most && !(this.hidden && p.held && u <= 1)) [best, most] = [p, u];
     }
-    return this.active + this.decoded.length < (most > 1 ? AHEAD : FEW) ? best : undefined;
+    const ahead = most <= 1 ? FEW : this.hidden && best && first(best) !== best.tiers.full ? MANY : AHEAD;
+    return this.active + this.decoded.length < ahead ? best : undefined;
   }
 
   private pump(): void {
     for (let p = this.next(); p; p = this.next()) {
       p.busy = true;
       this.active++;
-      const { small, across = SMALL, full } = p.tiers;
-      const url = small && !p.held && (p.need ?? 0) <= across ? small : full;
-      void decode(url, () => p.width() * p.planes)
+      const { full } = p.tiers;
+      const url = first(p);
+      void this.decoder
+        .ask(url, p.width() * p.planes)
         .then(
           ({ image, whole }) => this.decoded.push({ p, image, last: url === full && whole }),
           (e: unknown) => this.fail(p, e),
@@ -186,40 +215,57 @@ export class PictureQueue {
   private async upload(): Promise<void> {
     if (this.uploading) return;
     this.uploading = true;
-    let before: Promise<void> = Promise.resolve();
-    while (this.decoded.length) {
-      const start = performance.now();
-      const share = this.hidden ? HIDDEN : !this.loading ? CALM : start - this.jumped < CUT ? RUSH : HURRY;
-      this.credit = Math.min(0, this.credit) + share * Math.min(LONGEST, start - this.paid);
-      this.paid = start;
-      let pixels = 0;
-      while (this.decoded.length && this.credit > 0) {
-        const { p, image, last } = this.decoded.shift()!;
-        const t = performance.now();
-        // Its layer may have been given to another picture meanwhile.
-        const write = async () => (this.pictures.has(p) ? p.write(image, this.encoder) : 0);
-        await this.inTurn(write).then(
-          (n) => {
-            pixels += n;
-            this.credit -= performance.now() - t + n * this.pace;
-            p.held = image.width / p.planes;
-            this.settle(p, (w) => w.done(), last || p.held >= p.width());
-          },
-          (e: unknown) => this.fail(p, e),
-        );
-        image.close();
-      }
+    for (let d = this.decoded.shift(); d; d = this.decoded.shift()) {
+      const { p, image, last } = d;
       this.pump();
-      // The GPU is given the next batch when it has done the one before this.
-      const done = this.device.queue.onSubmittedWorkDone().then(() => {
-        if (pixels) this.pace = Math.min(this.pace, (performance.now() - start) / pixels);
-      });
-      await Promise.all([nextFrame(), before]);
-      before = done;
+      const wide = image.width / p.planes;
+      let most = wide;
+      if (p.need && this.loading) while (most / 2 >= Math.max(SMALL, p.need * ENOUGH)) most /= 2;
+      // Its layer may have been given to another picture meanwhile.
+      await this.inTurn(async () => (this.pictures.has(p) ? p.write(image, this.encoder, this.spend, most) : undefined)).then(
+        () => {
+          p.held = most;
+          this.settle(p, (w) => w.done(), most === wide && (last || p.held >= p.width()));
+        },
+        (e: unknown) => this.fail(p, e),
+      );
+      image.close();
     }
     this.uploading = false;
     if (!this.active) this.encoder.release();
     this.pump();
+  }
+
+  private readonly spend: Turn = (pixels) => {
+    // Behind the loading screen all chips do the same work, which shows how fast they are.
+    this.credit -= pixels * ((!this.hidden && this.pace) || PACE);
+    this.pixels += pixels;
+    return this.credit > 0 ? null : this.refill();
+  };
+
+  private async refill(): Promise<void> {
+    while (this.credit <= 0) {
+      // Whoever asked submits first.
+      await null;
+      const { hidden, pixels, batches } = this;
+      const start = performance.now();
+      const done = this.device.queue.onSubmittedWorkDone().then(() => {
+        const pace = (performance.now() - start) / pixels;
+        if (hidden && pixels > TELLING) this.pace = Math.min(this.pace || Infinity, Math.max(PACE, pace));
+      });
+      this.pixels = 0;
+      await Promise.all([nextFrame(), batches.length < BATCHES ? null : batches.shift()]);
+      batches.push(done);
+      this.credit = Math.min(0, this.credit) + this.share(Math.min(LONGEST, performance.now() - start));
+    }
+  }
+
+  /** GPU milliseconds for one frame, `passed` milliseconds after the last. */
+  private share(passed: number): number {
+    if (this.hidden) return HIDDEN;
+    if (!this.loading) return CALM;
+    if (performance.now() - this.jumped < CUT) return RUSH;
+    return Math.max(SLOW * passed, Math.min(HURRY[1], Math.max(HURRY[0], this.spare)));
   }
 
   private fail(p: Picture, e: unknown): void {
@@ -234,19 +280,28 @@ export class PictureQueue {
   }
 }
 
-/** `whole`: it was not wider than `width`. */
-async function decode(url: string, width: () => number): Promise<{ image: ImageBitmap; whole: boolean }> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  const options: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
-  const image = await createImageBitmap(await response.blob(), options).catch(() => {
-    throw new Error(`${url}: not a picture`);
-  });
-  const most = width();
-  if (image.width <= most) return { image, whole: true };
-  const fitted = await createImageBitmap(image, { ...options, resizeWidth: most, resizeHeight: Math.round((image.height * most) / image.width), resizeQuality: 'high' });
-  image.close();
-  return { image: fitted, whole: false };
+/** Fetches and decodes on other threads. */
+class Decoder {
+  private workers: Worker[] = [];
+  private count = 0;
+  private readonly asked = new Map<number, (a: PictureAnswer) => void>();
+
+  /** `most`: pixels of its width that are of use. `whole`: the file has no more. */
+  ask(url: string, most: number): Promise<{ image: ImageBitmap; whole: boolean }> {
+    if (!this.workers.length) this.workers = Array.from({ length: DECODERS }, () => this.start());
+    const id = this.count++;
+    this.workers[id % DECODERS]!.postMessage({ id, url: new URL(url, location.href).href, most } satisfies PictureAsk);
+    return new Promise((done, fail) => this.asked.set(id, (a) => ('error' in a ? fail(new Error(a.error)) : done(a))));
+  }
+
+  private start(): Worker {
+    const w = new Worker(new URL('./decode.worker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = ({ data }: MessageEvent<PictureAnswer>) => {
+      this.asked.get(data.id)?.(data);
+      this.asked.delete(data.id);
+    };
+    return w;
+  }
 }
 
 /** The next frame, or soon when the page is hidden. */

@@ -57,6 +57,8 @@ const WANTED_LIMITS = [
 export const SPARE_PARTS = 8192;
 /** Milliseconds that the first picture may wait for its models, and again for its details. */
 const SHARPEN = 3000;
+/** GPU milliseconds that a frame may take in all. */
+const SWIFT = 15;
 /** Seconds the slowest chip may take over a few shaders. */
 const COMPILE = 120;
 
@@ -84,8 +86,9 @@ export class Engine {
   readonly water: Water;
   readonly weather: WeatherFx;
   readonly pipeline: Pipeline;
-  /** Assets the first frame waits for. */
-  readonly loading: Promise<unknown>[] = [];
+  /** What the first frame waits for, and what shaders wait for. */
+  private readonly loading: Promise<unknown>[] = [];
+  private readonly meshes: Promise<unknown>[] = [];
   readonly stats: EngineStats = { fps: 0, cpuMs: 0, gpuMs: 0, triangles: 0, drawCalls: 0 };
 
   private frames = 0;
@@ -209,19 +212,32 @@ export class Engine {
     this.jumped = true;
   }
 
-  /** Compile every shader up front, so neither the first frame nor the first room stalls, and load what the camera sees. Progress runs 0..1. */
-  async warmup(onProgress: (progress: number) => void = () => {}): Promise<void> {
-    this.pictures.look(this.camera, this.renderer.domElement.height, true);
-    await Promise.all(this.loading);
+  /** Have the first frame wait for something that is `built` of meshes and then gets pictures until it is `ready`. */
+  await({ built, ready }: { built: Promise<unknown>; ready: Promise<unknown> }): void {
+    this.meshes.push(built);
+    this.loading.push(ready);
+  }
+
+  /**
+   * Compile every shader up front, so neither the first frame nor the first room stalls, and load what the camera sees of a town that is
+   * `built` meanwhile. Progress runs 0..1.
+   */
+  async warmup(built: Promise<void>, onProgress: (progress: number) => void): Promise<void> {
+    const { height } = this.renderer.domElement;
+    await Promise.all([built.then(() => this.pictures.look(this.camera, height, true)), this.compile(onProgress), ...this.loading]);
+    await Promise.race([this.props.library.settle(), new Promise((done) => setTimeout(done, SHARPEN))]);
+    this.pictures.look(this.camera, height, true);
+    await this.pictures.ready(SHARPEN);
+    this.pictures.show();
+  }
+
+  private async compile(onProgress: (progress: number) => void): Promise<void> {
+    await Promise.all(this.meshes);
     const { heard, stop } = patience(COMPILE, this.silent);
     await this.pipeline.compile((done, total) => {
       heard();
       onProgress(done / total);
     }).finally(stop);
-    await Promise.race([this.props.library.settle(), new Promise((done) => setTimeout(done, SHARPEN))]);
-    this.pictures.look(this.camera, this.renderer.domElement.height, true);
-    await this.pictures.ready(SHARPEN);
-    this.pictures.hidden = false;
   }
 
   /** A still is being exposed and the live view holds. */
@@ -263,6 +279,7 @@ export class Engine {
     this.water.update(dt);
     this.weather.update(dt, this.camera);
     this.fleet.update(this.camera, this.renderer.domElement.height);
+    this.pictures.spare = SWIFT - this.pipeline.gpuMs;
     this.pictures.look(this.camera, this.renderer.domElement.height, this.jumped);
     this.jumped = false;
     this.pipeline.render(dt);

@@ -20,6 +20,9 @@ export const Wing = { place: 0, beat: 1, tilt: 2 } as const;
 export class Beasts {
   readonly rig: RigPool;
   readonly dog: number;
+  /** Resolves when the meshes are in the scene, for shaders to be compiled, and when they also have their pictures. */
+  readonly built: Promise<void>;
+  readonly ready: Promise<unknown>;
   private cats: Costume | null = null;
   private hound: Costume | null = null;
   private readonly drops: Mesh;
@@ -29,12 +32,14 @@ export class Beasts {
   constructor(renderer: WebGPURenderer, scene: Scene, private readonly gi: RadianceVolume, fog: Fog, cats: number) {
     this.dog = cats;
     this.rig = new RigPool(renderer, cats + 1, 5, PAW_BONES, PAW_POSE);
-    void Promise.all([loadBeasts(), peltTextures(renderer)]).then(([{ scale, shapes }, textures]) => {
+    const textures = peltTextures(renderer);
+    this.built = loadBeasts().then(({ scale, shapes }) => {
       const seed: N = this.rig.channel(Paw.gait).w;
       const asleep: N = smoothstep(0.3, 0.7, this.rig.channel(Paw.pose).y);
       this.cats = new Costume(scene, shapes.cat, peltMaterial(gi, this.rig, scale, textures, 'cat', seed, asleep), cats, 'beasts:cat');
       this.hound = new Costume(scene, shapes.dog, peltMaterial(gi, this.rig, scale, textures, 'dog', seed), 1, 'beasts:dog');
     });
+    this.ready = Promise.all([this.built, textures.ready]);
     this.drops = this.droplets(gi, fog);
     scene.add(this.drops);
   }
@@ -105,17 +110,22 @@ export class Beasts {
 export class Birds {
   readonly rig: RigPool;
   readonly gull: Uint8Array;
+  /** As for `Beasts`. */
+  readonly built: Promise<void>;
+  readonly ready: Promise<unknown>;
   private gulls: Costume | null = null;
   private pigeons: Costume | null = null;
 
   constructor(renderer: WebGPURenderer, scene: Scene, gi: RadianceVolume, readonly capacity: number) {
     this.rig = new RigPool(renderer, capacity, 3, BIRD_BONES, BIRD_POSE);
     this.gull = new Uint8Array(capacity);
-    void Promise.all([loadBeasts(), peltTextures(renderer)]).then(([{ scale, shapes }, textures]) => {
+    const textures = peltTextures(renderer);
+    this.built = loadBeasts().then(({ scale, shapes }) => {
       const seed: N = this.rig.channel(Wing.beat).w;
       this.gulls = new Costume(scene, shapes.gull, peltMaterial(gi, this.rig, scale, textures, 'gull', seed), capacity, 'birds:gull');
       this.pigeons = new Costume(scene, shapes.pigeon, peltMaterial(gi, this.rig, scale, textures, 'pigeon', seed), capacity, 'birds:pigeon');
     });
+    this.ready = Promise.all([this.built, textures.ready]);
   }
 
   update(count: number, camera: Camera, view: View, contact: ContactShadows): void {

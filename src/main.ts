@@ -28,7 +28,7 @@ async function boot(): Promise<void> {
   const town = new Town(grid);
   await milestone(0.2);
   const demo = params.get('demo');
-  const store = Store.browser();
+  const store = Store.browser(grid.cellCount);
   const engine = await Engine.create(canvas, grid.cellCount * LEVELS, trouble, demo ? 'high' : store.quality());
   await milestone(0.5);
   const scene = new CityScene(engine, town);
