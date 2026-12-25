@@ -274,7 +274,8 @@ export class CityGeometry {
   /** Coarser levels have come. */
   private adopt({ id, hash, levels }: LodAnswer): void {
     const unit = this.units.get(id);
-    if (unit?.hash !== hash) return;
+    // A unit that changed and changed back has asked twice.
+    if (unit?.hash !== hash || !unit.fine.length) return;
     const rows: Uint32Array[] = [];
     let finest = 0;
     for (const s of SOLID) {

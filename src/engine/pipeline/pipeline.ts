@@ -241,7 +241,7 @@ export class Pipeline {
     this.shadows.setQuality(f.shadowSize, f.shadowTaps);
     this.gi.lamps.most.value = f.lamps;
     this.gi.lamps.taps.value = f.lampTaps;
-    this.gi.lamps.shadows.count = f.lampShadows;
+    this.gi.lamps.shadows.fit(FEATURES[this.level].lampShadows, f.lampShadows);
     this.frame.resize(this.width, this.height, this.scale);
   }
 
