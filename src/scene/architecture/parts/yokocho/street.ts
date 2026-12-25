@@ -1,4 +1,4 @@
-import { Mat, type MeshWriter } from '../../../../engine';
+import { Mat, type MeshWriter, type SignTag } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import {
   at,
@@ -7,12 +7,15 @@ import {
   cableRun,
   downlight,
   face,
+  flagBanner,
   FLUORESCENT,
   flue,
   glazing,
   type Hole,
+  lantern,
   mixColor,
   nook,
+  posterCase,
   roller,
   roomBehind,
   shade,
@@ -23,7 +26,7 @@ import {
   wallSign,
   wire,
 } from '../common';
-import { type Cover, lampion, noren, pent } from './eaves';
+import { type Cover, noren, pent } from './eaves';
 import { casing, family, type House, houses, REVEAL, shell, timberOf, timbers } from './house';
 
 type Trade = 'counter' | 'sliding' | 'bar' | 'shut' | 'back';
@@ -79,6 +82,9 @@ function plan(c: WallCtx, h: House, open: boolean, narrow: boolean): Front {
   const small: Hole[] = to - from > size + 0.1 ? [{ x0: m - size / 2, x1: m + size / 2, y0: trade === 'bar' ? 1.32 : 1.55, y1: trade === 'bar' ? 1.86 : 1.95 }] : [];
   return { h, trade, holes: [door, ...small] };
 }
+
+/** What the name over the door is about. */
+const TAGS: Record<Trade, readonly SignTag[]> = { counter: ['food'], sliding: ['food', 'drink'], bar: ['drink', 'play'], shut: ['shop', 'repair', 'food'], back: ['notice'] };
 
 type Draw = (w: MeshWriter, c: WallCtx, f: Front, timber: number) => void;
 
@@ -152,7 +158,7 @@ const FRONTS: Record<Trade, Draw> = {
     const m = (o.x0 + o.x1) / 2;
     w.anchor('door', m, 0, 0.75);
     if (lit) w.anchor('counter', m + 0.4, 0, 0.9);
-    menuBoard(w, h, o, r);
+    menu(w, h, o, r);
     clutter(w, c, h, o);
   },
 
@@ -180,7 +186,7 @@ const FRONTS: Record<Trade, Draw> = {
       downlight(w, m, HEAD + 0.18, Math.max(0, h.z) + 0.2, r(35) < 0.75 ? TUNGSTEN : 0xff6a4a, 70, 1.15, { shadow: 0.4, range: 5 });
     }
     w.anchor('door', m, 0, 0.7);
-    menuBoard(w, h, o, r);
+    menu(w, h, o, r);
     clutter(w, c, h, o);
   },
 
@@ -226,14 +232,14 @@ const FRONTS: Record<Trade, Draw> = {
 
 const BOTTLES = [0x3a2a1c, 0x24402e, 0x8a8f86, 0x5a3a1e, 0x2c3a44, 0xb0a680, 0x6a2a22] as const;
 
-/** What is on tonight, in chalk or on paper. */
-function menuBoard(w: MeshWriter, h: House, o: Hole, r: (k: number) => number): void {
+/** What is on tonight: a lit case, a flag at the kerb, or bills pasted over bills. */
+function menu(w: MeshWriter, h: House, o: Hole, r: (k: number) => number): void {
   const right = h.x1 - o.x1 > o.x0 - h.x0;
-  const [a, b] = right ? [o.x1 + 0.12, h.x1 - 0.1] : [h.x0 + 0.1, o.x0 - 0.12];
-  if (b - a < 0.4 || r(60) > 0.75) return;
-  const m = right ? a + 0.25 : b - 0.25;
-  w.stream('core').surface(Mat.timber, 0x54402c, { wear: 0.8 }).box(m - 0.21, 0.95, h.z, m + 0.21, 1.62, h.z + 0.025);
-  w.decal('poster', m - 0.18, 0.99, m + 0.18, 1.58, h.z + 0.025, { seed: r(61), tint: 0xcfc4a6 });
+  const [a, b] = right ? [o.x1 + 0.1, h.x1 - 0.1] : [h.x0 + 0.1, o.x0 - 0.1];
+  if (b - a < 0.45) return;
+  const m = right ? a + 0.26 : b - 0.26;
+  if (r(60) < 0.42) posterCase(w, r(61), m, 1.02, 0.56, h.z, { tags: ['food', 'drink'] });
+  else if (r(60) < 0.7) w.decal('flyers', m - 0.25, 0.9, m + 0.25, 1.7, h.z, { seed: r(61) });
 }
 
 /** Crates, gas, bicycles, plants in fish boxes: everything that does not fit indoors, clear of the door. */
@@ -281,7 +287,10 @@ function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, timber: n
     const color = r(86) < 0.62 ? RED : 0xffcf94;
     for (let i = 0; i < n; i++) {
       const x = r(87) < 0.5 ? a + 0.25 + i * (0.42 + 0.2 * r(88 + i)) : b - 0.25 - i * (0.46 + 0.3 * r(88 + i));
-      if (x > a + 0.15 && x < b - 0.15) lampion(w, x, under - r(92 + i) * 0.12, z + (cover ? reach - 0.18 : 0.26), color, r(95 + i), i === 0);
+      if (x > a + 0.15 && x < b - 0.15) {
+        const size = 0.85 + 0.35 * r(95 + i);
+        lantern(w, x, under + 0.08 - r(92 + i) * 0.12, z + (cover ? reach - 0.2 : 0.28), 0.155 * size, 0.38 * size, color, i ? 0 : 1);
+      }
     }
   }
   // The hood's duct climbs the front of the house; the name board keeps clear of it.
@@ -296,8 +305,9 @@ function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, timber: n
     const room = h.x1 - h.x0 - (duct ? 0.75 : 0.3);
     const x = duct ? m - side * 0.25 : m + (r(101) - 0.5) * 0.3;
     const color = r(104) < 0.6 ? 0xffd9a8 : r(104) < 0.8 ? c.swatch.neon : c.swatch.neon2;
-    wallSign(w, 'wide', r(100), x, y + 0.1, 0.4 + 0.12 * r(102), room * (0.65 + 0.35 * r(103)), color, trade !== 'shut' && h.s(80) < 0.6 ? 0.36 : 0, z + 0.05);
+    wallSign(w, 'wide', r(100), x, y + 0.1, 0.4 + 0.12 * r(102), room * (0.65 + 0.35 * r(103)), color, trade !== 'shut' && h.s(80) < 0.6 ? 0.36 : 0, z + 0.05, { tags: TAGS[trade] });
   }
+  if (awake && !narrow && holes[0] && r(105) > 0.86) flagBanner(w, r(106), holes[0].x1 + 0.1, 0, 0.55, 1.5, { tags: ['food', 'drink'] });
   if (awake && !narrow && holes[0] && r(105) < 0.45) standSign(w, r(106) < 0.5 ? holes[0].x0 - 0.02 : holes[0].x1 + 0.02, 0.75, (r(107) - 0.5) * 0.9, r(108), r(109) < 0.7 ? 0xffe2b8 : c.swatch.neon);
 }
 
@@ -308,7 +318,7 @@ function standSign(w: MeshWriter, x: number, z: number, turn: number, seed: numb
     w.push().translate(0, 0.16, 0);
     for (const s of [0, Math.PI]) {
       w.rotate('y', s);
-      wallSign(w, 'tall', seed, 0, 0, 1, 0.36, color, 0.34, -0.06);
+      wallSign(w, 'tall', seed, 0, 0, 1, 0.36, color, 0.34, -0.1, { tags: ['food', 'drink'], kinds: ['lightbox'] });
     }
     w.pop();
   });
