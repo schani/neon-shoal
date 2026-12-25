@@ -3,11 +3,11 @@
  * public/assets/vehicles. Without names it builds everything. `--lamps` renews lamps and rooms only.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { drawArt } from './drawArt.mjs';
-import { bind, describe, open, pack } from './pack.mjs';
+import { bind, describe, open, pack, TIERS } from './pack.mjs';
 import { rest } from './pool.mjs';
 
 const OUT = resolve(import.meta.dirname, '../../../public/assets/vehicles');
@@ -39,14 +39,16 @@ if (art) {
 for (const name of args.length || art ? args : Object.keys(FILES)) {
   const t0 = performance.now();
   const craft = (await import(`./models/${FILES[name]}.mjs`))[name](coarse);
-  const file = `${name}.craft`;
   if (lamps) {
-    const { info, body } = open(readFileSync(join(OUT, file)));
-    publish(file, bind({ ...info, ...describe(craft) }, body));
+    for (const key in TIERS) {
+      const { info, body } = open(readFileSync(join(OUT, `${name}.${key}.craft`)));
+      publish(`${name}.${key}.craft`, bind({ ...info, ...describe(craft) }, body));
+    }
     continue;
   }
   const levels = await craft.build();
-  publish(file, await pack(craft, levels));
-  console.log(name, `${((performance.now() - t0) / 1000).toFixed(0)} s, ${(statSync(join(OUT, file)).size / 1e6).toFixed(2)} MB, triangles`, levels.map((l) => l.index.length / 3).join(' '));
+  const files = await pack(craft, levels);
+  for (const [key, data] of Object.entries(files)) publish(`${name}.${key}.craft`, data);
+  console.log(name, `${((performance.now() - t0) / 1000).toFixed(0)} s, ${Object.values(files).map((d) => (d.length / 1e6).toFixed(2)).join(' + ')} MB, triangles`, levels.map((l) => l.index.length / 3).join(' '));
 }
 rest();

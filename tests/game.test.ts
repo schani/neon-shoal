@@ -10,6 +10,7 @@ import { citySave, DEFAULT_SETTINGS, Store } from '../src/game/store';
 import { sight, vantage } from '../src/game/vantage';
 import { WishBook, type WishEvent } from '../src/game/wishes';
 import { blocked, computeFields, createGrid, DECK_Y, decodeTown, demoTown, FIELD_KINDS, type Fields, type Formation, FORMATION_KINDS, findFormations, LEVELS, levelTop, packRoom, type Ray, STYLES, Town } from '../src/model';
+import { landingStage } from '../src/scene/architecture/parts/common/quay';
 import { WalkBody, type WalkInput } from '../src/scene/rig/walkBody';
 
 vi.setConfig({ testTimeout: 240_000 });
@@ -40,6 +41,23 @@ describe('strokes', () => {
     expect(town.canUndo).toBe(false);
     town.redo();
     expect(town.roomCount()).toBe(n);
+  });
+
+  it('opens an empty sea with a landing, laid and taken back in one step', () => {
+    const town = new Town(grid);
+    const b = new Builder(town, (cell) => landingStage(town, cell, { x: 20, z: 30 }));
+    b.press(down(0, 0));
+    b.release();
+    expect(town.roomCount()).toBe(4);
+    expect(b.plot).toBe(middle);
+    expect(findFormations(town)).toEqual([]);
+    const { x, z } = at(middle);
+    b.press(down(x, z));
+    b.release();
+    expect(town.has(middle, 1)).toBe(true);
+    town.undo();
+    town.undo();
+    expect(town.roomCount()).toBe(0);
   });
 
   it('stays on the level where it began, and on what carries it', () => {
@@ -588,6 +606,9 @@ describe('extras', () => {
     const c = new Coach(['look']);
     c.start();
     for (let t = 0; t < 60; t++) c.update(1);
+    expect(c.current).toBe('platform');
+    c.did('platform');
+    for (let t = 0; t < 60; t++) c.update(1);
     expect(c.current).toBe('room');
     expect(c.did('higher')).toBe(true);
     c.did('room');
@@ -595,6 +616,6 @@ describe('extras', () => {
     for (let t = 0; t < 4; t++) c.update(1);
     expect(c.current).toBe('street');
     for (let t = 0; t < 60; t++) c.update(1);
-    expect(c.known).toEqual(['room', 'higher', 'street', 'look', 'remove']);
+    expect(c.known).toEqual(['platform', 'room', 'higher', 'street', 'look', 'remove']);
   });
 });

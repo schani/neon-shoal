@@ -30,12 +30,14 @@ export interface ModelInfo {
   /** Width, height, length. */
   size: Vec;
   /** Metres that a stored position of 1 stands for. */
-  scale: number;
+  step: number;
+  /** Which level the file starts with. */
+  first: number;
   vertices: number;
   indices: number;
   /** Bytes of vertices, which come before the indices. */
   split: number;
-  /** Finest first. */
+  /** Of this file, finest first. */
   levels: readonly { solid: Range; glass: Range }[];
   lamps: readonly Lamp[];
   /** Two corners of the cabin that its lamps light. */
@@ -43,7 +45,16 @@ export interface ModelInfo {
 }
 
 /** Bytes per vertex; the layout is in tools/assets/vehicles/pack.mjs. */
-export const STRIDE = 24;
+export const STRIDE = 20;
+
+/** A normal, as signed shorts, from the two numbers of a file: the octahedron unfolded into a square of ±1023. */
+export function unfold(a: number, b: number): [number, number, number] {
+  const z = 1023 - Math.abs(a) - Math.abs(b);
+  const over = Math.max(0, -z);
+  const [x, y] = [a < 0 ? a + over : a - over, b < 0 ? b + over : b - over];
+  const k = 32767 / Math.hypot(x, y, z);
+  return [Math.round(x * k), Math.round(y * k), Math.round(z * k)];
+}
 
 const get = async (name: string): Promise<Response> => {
   const r = await fetch(ROOT + name);
@@ -57,9 +68,10 @@ export interface Shape {
   index: Uint32Array;
 }
 
-/** Reads a model file: the length of its numbers, the numbers as JSON, vertices, indices. */
-export async function unpack(file: ArrayBuffer): Promise<Shape> {
+/** Reads a model file: zipped, the length of its numbers, the numbers as JSON, vertices, indices. */
+export async function unpack(zipped: Blob): Promise<Shape> {
   await MeshoptDecoder.ready;
+  const file = await new Response(zipped.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const body = 4 + new DataView(file).getUint32(0, true);
   const info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, body - 4))) as ModelInfo;
   const vertices = new Uint8Array(info.vertices * STRIDE);
@@ -69,7 +81,9 @@ export async function unpack(file: ArrayBuffer): Promise<Shape> {
   return { info, vertices: vertices.buffer, index: new Uint32Array(index.buffer) };
 }
 
-export const loadModel = async (name: Model): Promise<Shape> => unpack(await (await get(`${name}.craft`)).arrayBuffer());
+/** The two coarse levels of a model, small and soon there, and the two fine ones. */
+export const TIERS = ['far', 'near'] as const;
+export const loadModel = async (name: Model, tier: (typeof TIERS)[number]): Promise<Shape> => unpack(await (await get(`${name}.${tier}.craft`)).blob());
 
 /** Plates, liveries, signs and warning labels. */
 export const ART = { small: `${ROOT}art.s.webp`, full: `${ROOT}art.webp` };

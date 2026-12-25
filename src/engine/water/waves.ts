@@ -13,9 +13,9 @@ const HALF = FREQS / 2;
 
 /** Patches from long swell to ripples. Slopes are RMS, calm and in a storm. */
 const BANDS: readonly (Band & { calm: number; storm: number })[] = [
-  { span: 173, turn: 0.21, longest: 62, shortest: 5.6, spread: 5, calm: 0.017, storm: 0.165 },
-  { span: 32.3, turn: -0.47, longest: 6.2, shortest: 1.05, spread: 2.2, calm: 0.03, storm: 0.13 },
-  { span: 8.7, turn: 0.95, longest: 1.2, shortest: 0.28, spread: 1.2, calm: 0.034, storm: 0.1 },
+  { span: 173, turn: 0.21, longest: 62, shortest: 5.6, spread: 5, calm: 0.007, storm: 0.165 },
+  { span: 32.3, turn: -0.47, longest: 6.2, shortest: 1.05, spread: 2.2, calm: 0.024, storm: 0.13 },
+  { span: 8.7, turn: 0.95, longest: 1.2, shortest: 0.28, spread: 1.2, calm: 0.044, storm: 0.1 },
 ];
 
 /** Where the patches are read. A second look at a patch, turned and stretched, hides its repeats and crosses the wave trains. */
@@ -127,8 +127,8 @@ export class Waves {
   surface(xz: N, footprint: N): N {
     return F(() => {
       // Cat's paws: patches where the breeze touches the water.
-      const gust: N = tile(this.noise, xz.sub(SKY.drift.mul(0.5)).div(390)).r.mul(0.6).add(tile(this.noise, xz.sub(SKY.drift.mul(0.35)).div(147).add(0.4)).g.mul(0.4)).toVar();
-      const breeze: N = smoothstep(0.34, 0.66, gust).mul(0.8).add(0.6).toVar();
+      const gust: N = tile(this.noise, xz.sub(SKY.drift.mul(0.5)).div(1700)).r.mul(0.65).add(tile(this.noise, xz.sub(SKY.drift.mul(0.35)).div(790).add(0.4)).g.mul(0.35)).toVar();
+      const breeze: N = smoothstep(0.28, 0.72, gust).mul(0.6).add(0.7).toVar();
       const slope: N = vec2(0).toVar();
       const fold: N = float(0).toVar();
       // Capillary ripples no patch holds; they grow with the wind.
