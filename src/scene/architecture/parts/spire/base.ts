@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter, signSlot } from '../../../../engine';
 import { tubeLight } from '../common';
 import { choose } from '../common/variety';
-import type { Scheme } from './design';
+import { type Scheme, wallRnd } from './design';
 import { entrance } from './form';
 import { doorLamp, lineColor, nameWall, screen, seat, SEATS, tallScreen } from './frontage';
 import { body, cast, COOL, dark, lit, metal, stone } from './look';
@@ -499,8 +499,9 @@ const slots: Build = (w, f, x0, x1, y1, z) => {
   const n = Math.max(3, Math.round((x1 - x0) / (0.45 + 0.35 * c.frnd(c.wall.edge, 432))));
   w.surface(k.plane, k.planeColor, { wear: 0.7 });
   for (let i = 0; i <= n; i++) {
-    const x = x0 + ((x1 - x0) * i) / n;
-    rib(w, Math.max(x0, x - 0.13), Math.min(x1, x + 0.13), 0.3, y1 - 0.25, z, face, 0.02);
+    const [r, half] = [wallRnd(c.cell, c.wall.edge, 720 + i), 0.07 + 0.16 * wallRnd(c.cell, c.wall.edge, 740 + i)];
+    const x = x0 + ((x1 - x0) * (i + (i % n ? 0.6 * (r - 0.5) : 0))) / n;
+    rib(w, Math.max(x0, x - half), Math.min(x1, x + half), 0.3, y1 - 0.25, z, face, 0.02);
   }
   w.rect(x0, 0, x1, 0.3, face - 0.02).rect(x0, y1 - 0.25, x1, y1, face - 0.02);
   shelf(w, x0, x1, 0.3, z, face - 0.02, true);

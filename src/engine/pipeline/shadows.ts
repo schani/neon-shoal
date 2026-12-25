@@ -275,7 +275,9 @@ export class CityShadows {
       const lit: N = float(1).toVar();
       If(rounded(builder) ? bool(true) : facing.greaterThan(0), () => {
         const q: N = this.tight.coord(world).toVar();
-        const inTight: N = this.tight.info.z.greaterThan(0.5).and(q.xy.sub(0.5).abs().lessThan(0.47).all());
+        // Maps give way to the next wider one dot by dot.
+        const rim: N = float(0.49).sub(noise.y.mul(0.05)).toVar();
+        const inTight: N = this.tight.info.z.greaterThan(0.5).and(q.xy.sub(0.5).abs().lessThan(rim).all());
         If(inTight, () => {
           lit.assign(filtered(this.tight, world, slope, noise));
         }).Else(() => {
@@ -288,7 +290,7 @@ export class CityShadows {
           // Locks of hair are too thin to shade each other with an edge.
           const lift: N | undefined = builder.material?.userData.lift;
           const above: N = lift ? world.add(G.sunDir.mul(lift)).toVar() : world;
-          const inside = (c: Cascade): N => c.coord(above).xy.sub(0.5).abs().lessThan(0.48).all();
+          const inside = (c: Cascade): N => c.coord(above).xy.sub(0.5).abs().lessThan(rim).all();
           If(inside(near), () => {
             lit.mulAssign(filtered(near, above, slope, noise, true));
           }).ElseIf(inside(far), () => {
