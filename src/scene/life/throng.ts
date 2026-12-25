@@ -21,6 +21,8 @@ const YIELD = 5;
 /** What the player looks along is kept open this far, this wide to each side. */
 const AISLE = 5;
 const OPEN = 0.85;
+/** Fastest turn, radians per second. */
+const TURN = 3;
 /** Share of people who stand about when there is room. */
 const STANDING = 0.32;
 /** Those nearer to the camera than this look around twice as often. */
@@ -351,6 +353,7 @@ export class Throng {
     const turn = damp(dt, 7);
     const settle = damp(dt, 6);
     const late = Math.min(0.4, dt * 16);
+    const most = dt * TURN;
     for (let i = 0; i < w.high; i++) {
       if (!state[i]) continue;
       const s = cell[i];
@@ -366,7 +369,8 @@ export class Throng {
       const h = shown ? dt : late;
       w.x[i] += vx[i] * h;
       w.z[i] += vz[i] * h;
-      w.yaw[i] = wrapAngle(w.yaw[i] + wrapAngle(heading[i] - w.yaw[i]) * (shown ? turn : 1));
+      const off = wrapAngle(heading[i] - w.yaw[i]);
+      w.yaw[i] = wrapAngle(w.yaw[i] + (shown ? Math.max(-most, Math.min(most, off * turn)) : off));
       const v = w.speed[i];
       w.step[i] = (w.step[i] + v * this.cadence[i] * h) % 1;
       w.still[i] += ((v < 0.22 ? 1 : 0) - w.still[i]) * (shown ? settle : 1);
@@ -502,6 +506,8 @@ export class Throng {
       ux /= left;
       uz /= left;
     }
+    // Turn first, then go.
+    if (ux * Math.sin(w.yaw[i]) + uz * Math.cos(w.yaw[i]) < 0.3) want *= 0.4;
 
     // Others: aside in good time, slower behind somebody slow, apart when too close.
     let aside = 0;
@@ -591,12 +597,13 @@ export class Throng {
       gx *= fastest / v;
       gz *= fastest / v;
     }
-    const ease = 1 - Math.exp(-dt * 9);
+    const ease = 1 - Math.exp(-dt * 5);
     vx[i] += (gx - vx[i]) * ease;
     vz[i] += (gz - vz[i]) * ease;
     const speed = Math.hypot(vx[i], vz[i]);
     w.speed[i] = speed;
-    if (speed > 0.25) heading[i] = Math.atan2(vx[i], vz[i]);
+    // Faces where they want to go more than where they are pushed.
+    if (speed > 0.25) heading[i] = Math.atan2(vx[i] + ux * 0.8, vz[i] + uz * 0.8);
     timer[i] += dt;
     // Stuck in a corner: go somewhere else.
     if (speed > 0.3) timer[i] = 0;
