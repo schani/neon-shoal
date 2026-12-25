@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import type { Avatar } from '../src/engine';
 import { unpack } from '../src/engine/actors/people/assets';
 
-const info = JSON.parse(readFileSync('public/assets/people/cast.json', 'utf8')) as { avatars: Avatar[]; bones: string[]; scale: number; streams: Parameters<typeof unpack>[0] };
+const info = JSON.parse(readFileSync('public/assets/people/bodies.json', 'utf8')) as { avatars: Avatar[]; bones: string[]; scale: number; streams: Parameters<typeof unpack>[0] };
 await MeshoptDecoder.ready;
-const file = readFileSync('public/assets/people/cast.bin');
+const file = readFileSync('public/assets/people/bodies.bin');
 const stream = unpack(info.streams, file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
 const position = new Int16Array(stream('position').buffer);
 const [bone, weight] = [stream('bone'), stream('weight')];

@@ -118,7 +118,7 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Transmission | partly | [water.ts](../src/engine/water/water.ts), [pools.ts](../src/engine/holo/pools.ts) | Water refracts; panes do not bend light |
 | Multi-Scatter Energy Compensation<br>GGX / Microfacet BRDF | yes | [cityLighting.ts](../src/engine/materials/cityLighting.ts) |  |
 | Detail Textures | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts) |  |
-| Texture Atlases | yes | [markSets.ts](../src/engine/materials/markSets.ts), [drawArt.mjs](../tools/assets/vehicles/drawArt.mjs) | Decal sheets, vehicle art |
+| Texture Atlases | yes | [markSets.ts](../src/engine/materials/markSets.ts), [print.mjs](../tools/assets/street/print.mjs), [drawArt.mjs](../tools/assets/vehicles/drawArt.mjs) | Decal sheets, printed goods, vehicle art |
 | Trim Sheets | no | [meshWriter.ts](../src/engine/geometry/meshWriter.ts) | Mouldings are modelled, surfaces tile |
 | Tileable Textures<br>Texture Bombing / Anti-Tiling | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts) |  |
 | Stochastic Texturing | partly | [textured.ts](../src/engine/materials/wgsl/textured.ts) | Two shifted copies, no histogram preservation |
@@ -149,7 +149,7 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Weighted Normals<br>Smoothing Groups | yes | [shapes.mjs](../tools/assets/props/shapes.mjs) | Weighted by area, split by crease angle |
 | Silhouette Detail | yes | [massing.ts](../src/scene/architecture/plan/massing.ts), [roofscape.ts](../src/scene/architecture/plan/roofscape.ts) |  |
 | Kitbashing | yes | [kit.mjs](../tools/assets/props/kit.mjs), [kit.mjs](../tools/assets/vehicles/kit.mjs) |  |
-| Modular Assets | yes | [runs.ts](../src/engine/props/runs.ts), [catalog.ts](../src/engine/props/catalog.ts) | Pipes, ducts, conduits |
+| Modular Assets | yes | [runs.ts](../src/engine/props/runs.ts), [catalog.ts](../src/engine/props/catalog.ts), [stalls.ts](../src/scene/architecture/parts/common/stalls.ts) | Pipes, ducts, conduits; stalls from builds and trades |
 | Frustum Culling<br>Distance Culling | yes | [pick.wgsl.ts](../src/engine/scene-gpu/pick.wgsl.ts), [cull.ts](../src/engine/props/cull.ts) | Distance by size in pixels |
 | Occlusion Culling | yes | [depthGrid.ts](../src/engine/scene-gpu/depthGrid.ts) | Rooms and props behind last frame's picture |
 | Hi-Z Occlusion | partly | [depthGrid.ts](../src/engine/scene-gpu/depthGrid.ts) | One 64×36 grid of farthest depth, no pyramid |
@@ -189,7 +189,7 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Shoreline Waves | partly | [shore.ts](../src/engine/water/shore.ts), [foam.ts](../src/engine/water/foam.ts) | Calmer near quays, foam against them; nothing breaks |
 | Flow Maps | partly | [pools.ts](../src/engine/holo/pools.ts) | One flow direction per pool, no map |
 | Water Reflections | yes | [reflection.ts](../src/engine/water/reflection.ts) |  |
-| Wet Surfaces | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts) |  |
+| Wet Surfaces | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts), [paving.ts](../src/scene/architecture/parts/common/paving.ts) | Paving says where water stands |
 | Ripples | yes | [ripples.ts](../src/engine/water/ripples.ts) | Simulated; wakes and splashes |
 
 ## Foliage & Nature
@@ -204,7 +204,7 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Foliage Translucency<br>Leaf Backlighting | yes | [leaf.ts](../src/engine/materials/wgsl/leaf.ts), [prop.ts](../src/engine/materials/wgsl/prop.ts), [grass.ts](../src/engine/holo/grass.ts) |  |
 | Alpha-to-Coverage | no |  | No MSAA; dithering with TAA |
 | Dithered LOD Transition | yes | [cull.ts](../src/engine/props/cull.ts), [prop.ts](../src/engine/materials/wgsl/prop.ts) | Cut-out props; solid ones switch |
-| Procedural Scattering<br>Ground Cover<br>Rocks & Debris Scattering | yes | [garden.ts](../src/scene/formations/kit/garden.ts) | Drifts that keep clear of paths and water |
+| Procedural Scattering<br>Ground Cover<br>Rocks & Debris Scattering | yes | [garden.ts](../src/scene/formations/kit/garden.ts), [clutter.ts](../src/scene/architecture/parts/common/clutter.ts), [spread.ts](../src/scene/architecture/parts/common/spread.ts) | Drifts that keep clear of paths and water; groups on the pavement, no two alike nearby |
 | Biome Rules | partly | [styles](../src/scene/architecture/styles), [cover.ts](../src/scene/architecture/parts/canopy/cover.ts) | District styles decide the planting; no climate map |
 | Terrain Blending | partly | [garden.ts](../src/scene/formations/kit/garden.ts) | Paths sink into turf; materials meet at an edge |
 | Landscape Layers | partly | [garden.ts](../src/scene/formations/kit/garden.ts) | Turf, path, mud are separate meshes, no weights |
@@ -223,7 +223,7 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Local Exposure | yes | [localExposure.ts](../src/engine/pipeline/localExposure.ts) |  |
 | Bloom<br>Lens Flare<br>Anamorphic Flare | yes | [glare.ts](../src/engine/pipeline/glare.ts), [develop.ts](../src/engine/pipeline/develop.ts) |  |
 | Depth of Field (DoF)<br>Bokeh | yes | [depthOfField.ts](../src/engine/pipeline/depthOfField.ts), [autofocus.ts](../src/engine/pipeline/autofocus.ts) |  |
-| Motion Blur<br>Per-Object Motion Blur | yes | [motionBlur.ts](../src/engine/pipeline/motionBlur.ts), [motion.ts](../src/engine/pipeline/motion.ts) |  |
+| Motion Blur<br>Per-Object Motion Blur | yes | [motionBlur.ts](../src/engine/pipeline/motionBlur.ts), [motion.ts](../src/engine/pipeline/motion.ts) | Stills: only vehicles, many exposures |
 | Chromatic Aberration<br>Vignette<br>Film Grain<br>Lens Distortion<br>Sharpening | yes | [develop.ts](../src/engine/pipeline/develop.ts) |  |
 | Physical Camera (Aperture, Shutter, ISO) | partly | [depthOfField.ts](../src/engine/pipeline/depthOfField.ts), [motionBlur.ts](../src/engine/pipeline/motionBlur.ts) | T-stop and shutter share; no ISO |
 | Cine Camera<br>Focal Length / Sensor Size | yes | [depthOfField.ts](../src/engine/pipeline/depthOfField.ts), [orbitRig.ts](../src/scene/rig/orbitRig.ts), [photo.ts](../src/ui/parts/photo.ts) | Prime lenses, anamorphic frame |
@@ -260,8 +260,8 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Procedural Animation | yes | [animalPoses.ts](../src/engine/actors/animalPoses.ts), [poser.ts](../src/engine/actors/people/poser.ts) | Cats, dog, birds; breathing, glances |
 | Additive Animation | yes | [poser.ts](../src/engine/actors/people/poser.ts) | Lean, stoop, glance over any clip |
 | Ragdoll<br>Physical Animation | no |  | Nobody is knocked about |
-| Cloth Simulation | no | [poser.ts](../src/engine/actors/people/poser.ts) | Hems follow thighs and wind by formula |
-| Hair / Groom | partly | [material.ts](../src/engine/actors/people/material.ts) | Hair cards with anisotropic shine |
+| Cloth Simulation | partly | [drape.mjs](../tools/assets/people/drape.mjs), [poser.ts](../src/engine/actors/people/poser.ts) | Folds of coats simulated once; hems follow thighs and wind by formula |
+| Hair / Groom | partly | [hair.mjs](../tools/assets/people/hair.mjs), [material.ts](../src/engine/actors/people/material.ts) | Cards and shells of strands with anisotropic shine |
 | Strand Hair | no |  | Too costly for a crowd |
 | Facial Animation | yes | [poser.ts](../src/engine/actors/people/poser.ts) | Blinks, jaw, eye darts |
 | Blend Shapes / Morph Targets | no |  | Bones move the face |

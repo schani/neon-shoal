@@ -18,21 +18,23 @@ export class Sparks {
   readonly mesh: Mesh;
   private readonly place = new Float32Array(MOST * 4);
   private readonly tone = new Float32Array(MOST * 4);
-  private readonly attributes = [new InstancedBufferAttribute(this.place, 4), new InstancedBufferAttribute(this.tone, 4)];
+  private readonly drift = new Float32Array(MOST * 3);
+  private readonly attributes = [new InstancedBufferAttribute(this.place, 4), new InstancedBufferAttribute(this.tone, 4), new InstancedBufferAttribute(this.drift, 3)];
   private readonly geometry = new InstancedBufferGeometry();
   /** Metres that a pixel covers at one metre. */
   private readonly pixel: N = uniform(0.001);
   private count = 0;
 
-  constructor(fog: Fog) {
+  constructor(fog: Fog, later: N) {
     const quad = new PlaneGeometry(2, 2);
     this.geometry.setIndex(quad.getIndex());
     for (const k of ['position', 'uv']) this.geometry.setAttribute(k, quad.getAttribute(k) as BufferAttribute);
     this.geometry.setAttribute('place', this.attributes[0]!);
     this.geometry.setAttribute('tone', this.attributes[1]!);
+    this.geometry.setAttribute('drift', this.attributes[2]!);
     this.geometry.instanceCount = 0;
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending });
-    const place: N = attribute('place', 'vec4');
+    const place: N = (attribute('place', 'vec4') as N).add(vec4((attribute('drift', 'vec3') as N).mul(later), 0));
     const tone: N = attribute('tone', 'vec4');
     const eye: N = (cameraViewMatrix as N).mul(vec4(place.xyz, 1));
     const away: N = eye.z.negate();
@@ -64,11 +66,12 @@ export class Sparks {
     this.pixel.value = pixel;
   }
 
-  /** Candela towards the camera; `r` is the radius of the lens. */
-  add(s: { x: number; y: number; z: number; r: number; g: number; b: number }, r: number): void {
+  /** Candela towards the camera; `r` is the radius of the lens, `drift` its way since the last frame. */
+  add(s: { x: number; y: number; z: number; r: number; g: number; b: number }, r: number, drift: readonly [number, number, number]): void {
     if (this.count >= MOST) return;
     this.place.set([s.x, s.y, s.z, r], this.count * 4);
     this.tone.set([s.r, s.g, s.b, 0], this.count * 4);
+    this.drift.set(drift, this.count * 3);
     this.count++;
   }
 

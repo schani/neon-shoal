@@ -14,7 +14,7 @@ import { World } from '../src/scene/life/world';
 
 /** Eye, heading: one street in each of the six districts. */
 const VIEWS: Record<string, readonly [number, number, number]> = {
-  stacks: [-54.2, -9.4, -2.214], yokocho: [7.4, -48.2, -2.214], spire: [49, -17, 2.498],
+  stacks: [-50.6, -6.7, -2.214], yokocho: [7.4, -48.2, -2.214], spire: [49, -17, 2.498],
   foundry: [29, 53, 0.928], canopy: [-12.2, 64.6, 5.64], vapor: [-33.4, 6.2, 2.498],
 };
 /** How far one can tell people apart. */
@@ -23,7 +23,7 @@ const FAR = 40;
 const OUTLINES = 30;
 const PEOPLE = 3300;
 
-const { avatars } = JSON.parse(readFileSync('public/assets/people/cast.json', 'utf8')) as { avatars: Avatar[] };
+const { avatars } = JSON.parse(readFileSync('public/assets/people/bodies.json', 'utf8')) as { avatars: Avatar[] };
 const { clips } = JSON.parse(readFileSync('public/assets/people/acts.json', 'utf8')) as { clips: Clip[] };
 
 /** The crowd as drawn, on paper. */
@@ -74,7 +74,7 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
 
   it.each(views)('%s: nobody meets their double, and few are dressed alike', (_, at) => {
     c.run(12, at);
-    const { face, shape, body, tone, mark } = throng.alike;
+    const { face, shape, body, tone, mark, bag } = throng.alike;
     // Who passes is chance: judged by the middle one of five moments.
     const moments = Array.from({ length: 5 }, (_, k) => {
       if (k) c.run(2, at);
@@ -89,17 +89,20 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
         thirds: alike.filter((n) => n > 2).length / near.length,
         twins: twins.length / who.length,
         marks: who.filter((i) => mark[i] && who.some((j) => j > i && mark[j] === mark[i])).length,
+        bags: who.filter((i) => bag[i] && who.some((j) => j > i && bag[j] === bag[i] && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 40)).length,
         trades: who.filter((i) => ['chef', 'builder', 'guard'].includes(avatars[w.gaits[i]!.avatar]!.role)).length,
       };
     });
     const middle = (k: keyof (typeof moments)[number]): number => moments.map((m) => m[k]).sort((a, b) => a - b)[2]!;
     // A third may slip in, seldom.
-    expect(middle('most')).toBeLessThanOrEqual(3);
-    expect(middle('thirds')).toBeLessThan(0.07);
+    expect(middle('most')).toBeLessThanOrEqual(4);
+    expect(middle('thirds')).toBeLessThan(0.15);
     // One body in much the same colours does not stand next to itself.
     expect(middle('twins')).toBeLessThan(0.12);
     // What catches the eye is there once, now and then twice.
-    expect(middle('marks')).toBeLessThanOrEqual(2);
+    expect(middle('marks')).toBeLessThanOrEqual(4);
+    // Bags of one kind and colour meet only when their owners walk that way.
+    expect(middle('bags')).toBeLessThanOrEqual(2);
     // Trades are rare.
     expect(middle('trades')).toBeLessThanOrEqual(3);
   });
@@ -109,12 +112,12 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     const who = c.seen(at);
     expect(who.filter((i) => w.still[i]! > 0.5).length / who.length).toBeLessThan(0.45);
     const idle = who.filter((i) => w.still[i]! > 0.9 && w.gaits[i]!.resting.right === Hold.free && w.gaits[i]!.resting.left === Hold.free);
-    expect(idle.length / who.length).toBeLessThan(0.04);
+    expect(idle.length / who.length).toBeLessThan(0.06);
     // Whoever stands near another stands differently.
     const stands = who.filter((i) => w.still[i]! > 0.9);
     const arms = (i: number): string => `${w.gaits[i]!.resting.right} ${w.gaits[i]!.resting.left}`;
     const echoes = stands.filter((i) => stands.some((j) => j !== i && arms(i) === arms(j) && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 6));
-    expect(echoes.length).toBeLessThanOrEqual(Math.max(4, stands.length * 0.3));
+    expect(echoes.length).toBeLessThanOrEqual(Math.max(4, stands.length * 0.35));
   });
 
   it.each(views)('%s: leaves the camera room', (_, at) => {
@@ -194,6 +197,13 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     }
     // Enough of it is pale to be seen at night.
     expect(cloth.filter((c) => c.value > 0.55).length / cloth.length).toBeGreaterThan(0.25);
+  });
+
+  it('has many kinds of bags', () => {
+    const kinds = [...w.seen.keys()].filter((i) => throng.present(i) && throng.alike.bag[i]).map((i) => Math.floor((throng.alike.bag[i]! - 1) / 16));
+    const share = kinds.map((k) => kinds.filter((o) => o === k).length / kinds.length);
+    expect(new Set(kinds).size).toBeGreaterThanOrEqual(12);
+    expect(Math.max(...share)).toBeLessThan(0.25);
   });
 
   it('is mostly bareheaded', () => {

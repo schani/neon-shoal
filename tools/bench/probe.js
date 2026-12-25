@@ -21,7 +21,7 @@
   const compiled = [];
   const nameOf = (p) => (p.label || '?').replace(/^(render|compute)Pipeline_(compute_)?/, '').replace(/_\d+$/, '');
   /** What the game's own render targets are for. */
-  const TARGETS = { 'output×5/Scene depth': 'OPAQUE', 'output/Scene depth': 'TRANSPARENT', output: 'MIRROR', '/Lamp shadows': 'LAMP SHADOWS', '/Lamp shadows, still': 'LAMP SHADOWS', '/Shadow city': 'SUN SHADOWS', '/Shadow focus': 'SUN SHADOWS' };
+  const TARGETS = { 'output×5/Scene depth': 'OPAQUE', 'output×2/Scene depth': 'TRANSPARENT', output: 'MIRROR', '/Lamp shadows': 'LAMP SHADOWS', '/Lamp shadows, still': 'LAMP SHADOWS', '/Shadow city': 'SUN SHADOWS', '/Shadow focus': 'SUN SHADOWS' };
   let device = null;
   let queries = null;
   let frame = null;

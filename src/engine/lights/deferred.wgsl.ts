@@ -9,7 +9,7 @@ const SMOOTH = 0.6;
 /**
  * Lamps at one point of the picture. Columns:
  * diffuse irradiance / π, the strongest unmapped lamp's share of it · its flow: the sum of all directions it comes from, by luminance ·
- * the three lamps with the strongest highlights, as id + how much of them arrives (-1 none) · direction to that strongest lamp.
+ * the three lamps with the strongest highlights, as id + how much of them arrives (-1 none), of which people show all and walls two · direction to that strongest lamp.
  * `back`: colour of light that passes through the surface.
  */
 export const gatherLamps = wgslFn(
@@ -45,7 +45,7 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, back: vec3
     }
     let bright = dot(b.rgb, L) * gain; var shine = 0.0;
     if (hair) { shine = bright * full; } else if ((body || fine < ${(SMOOTH + 0.02).toFixed(2)}) && nl > -size / d && lampCatches(s, v / d, size / d)) { let k = lampLobe(s, v, d, size); shine = bright * full * (k.x + 25.0 * k.y); }
-    if (bright * (here + through + select(0.0, 0.3 * full, body)) < 0.02 * total && shine <= best.z) { continue; }
+    if (bright * (here + through + select(0.0, 0.3 * full, body)) < 0.02 * total && shine <= select(best.y, best.z, body)) { continue; }
     let e = (*lamps)[at + 5u];
     var lit = 1.0; var mapped = 0.0;
     if (slot >= 0) {
@@ -127,7 +127,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
   if (blunt < 1.0) {
     let flat = V - N * dot(V, N); let fl = length(flat); s.T = select(lampBasis(N)[0], flat / max(fl, 1e-5), fl > 1e-3); s.B = -cross(N, s.T);
     let three = textureLoad(picks, chosen, 0).xyz; var sharp = vec3f(0);
-    for (var i = 0u; i < 3u; i++) {
+    for (var i = 0u; i < select(2u, 3u, body); i++) {
       if (three[i] < 0.0) { break; }
       let l = lampPick(lamps, three[i], P, clock); var k = vec2f(0);
       if (body) { if (skin) { k = lampSheen(s, l.v, l.d, l.size); } else { k = lampLobe(s, l.v, l.d, l.size); } k *= l.fall * lampMicro(s, dot(N, l.v) / l.d); }
