@@ -15,6 +15,7 @@ import { Pipeline, type Quality } from './pipeline/pipeline';
 import { ambientOcclusion, hybridReflection } from './pipeline/screenLight';
 import { Props } from './props/props';
 import { Sky } from './sky/sky';
+import { Fleet } from './vehicles/fleet';
 import { Water } from './water/water';
 import { Roofs } from './weather/roofs';
 import { WeatherFx } from './weather/weather';
@@ -58,6 +59,8 @@ export class Engine {
   readonly sky: Sky;
   readonly lights: Lights;
   readonly props: Props;
+  /** Cars, boats, drones and the airship. */
+  readonly fleet: Fleet;
   readonly water: Water;
   readonly weather: WeatherFx;
   readonly pipeline: Pipeline;
@@ -77,11 +80,15 @@ export class Engine {
     this.anim = new PartAnim(partCount + SPARE_PARTS);
     this.fieldLens = new FieldLens(partCount + SPARE_PARTS);
     const roofs = new Roofs();
-    const { streams, ready } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
+    const { streams, ready, surfaces, film } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
     this.city = streams;
     this.texturesReady = ready;
+    this.fleet = new Fleet(this.scene, this.gi, this.fog, surfaces, film);
     this.props = new Props(renderer, this.scene, this.gi, this.anim, this.fieldLens, roofs);
-    this.props.onChange = () => this.invalidateShadows();
+    this.props.onChange = () => {
+      this.invalidateShadows();
+      this.lights.shadows.refresh();
+    };
     this.sky = new Sky(renderer, this.scene);
     this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog);
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
@@ -182,6 +189,7 @@ export class Engine {
     this.sky.update(dt);
     this.water.update(dt);
     this.weather.update(dt, this.camera);
+    this.fleet.update(this.camera, this.renderer.domElement.height);
     this.pipeline.render(dt);
     this.pipeline.endTiming(dt);
     const s = this.stats;

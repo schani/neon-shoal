@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { RoofCtx } from '../../context';
-import { centreFrame, cloth, edgeOut, FLUORESCENT, laundry, mixColor, parapet, shack, shade, SODIUM, stairHead, wire } from '../common';
+import { centreFrame, cloth, edgeOut, FLUORESCENT, laundry, mixColor, parapet, roofSign, shack, shade, SODIUM, stairHead, wire } from '../common';
 import { family, slabColor } from './family';
 
 /** Another street on top: stair heads, tin shacks, tanks, a wood of aerials, washing. */
@@ -19,10 +19,19 @@ export function stacksRoof(w: MeshWriter, c: RoofCtx): void {
   }
   if (c.reserved || c.headroom < 5) return;
   const r = (k: number) => c.crnd(700 + k);
+  // The tall ones sell their skyline.
+  if (c.under >= 3 && c.headroom > 12 && r(70) < 0.35) {
+    const edge = [0, 1, 2, 3].map((k) => (k + Math.floor(r(71) * 4)) % 4).find((k) => c.edges[k] === 'open');
+    if (edge !== undefined) {
+      w.push();
+      roofSign(w, c.foot, edge, c.y, 1.3 + r(72) * 0.7, r(73), r(74) < 0.5 ? c.swatch.neon : c.swatch.neon2);
+      w.pop();
+    }
+  }
   const { hx, hz } = centreFrame(w, c.foot, c.y, Math.floor(r(0) * 4));
   const [ax, az] = [hx - 0.35, hz - 0.35];
   if (ax < 1.2 || az < 1.2) return;
-  w.groundDecal('patch', -ax + r(1) * ax, -az + r(2) * az, -ax + r(1) * ax + 1.5, -az + r(2) * az + 1.1, 0, { seed: r(3), tint: 0x3a3a3c });
+  w.groundDecal('patch', -ax + r(1) * ax, -az + r(2) * az, -ax + r(1) * ax + 1.5, -az + r(2) * az + 1.1, 0, { seed: r(3), tint: 0x6a6a68, opacity: 0.7 });
 
   const plan = r(4);
   if (plan < 0.3) {

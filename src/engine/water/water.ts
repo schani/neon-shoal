@@ -24,13 +24,13 @@ import {
   vec3,
   vec4,
   viewportDepthTexture,
-  viewportSharedTexture,
 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { skyIrradiance } from '../gi/skylight';
 import { G } from '../globals';
 import type { N } from '../nodes';
+import { pictureBehind } from '../pipeline/behind';
 import { noiseAt } from '../pipeline/noise';
 import { hash22, tile } from '../sky/noise';
 import { cityGlow } from '../sky/radiance';
@@ -121,7 +121,7 @@ export class Water {
   private shade(surface: N): N {
     const { gi, sky, shore, ripples, mirror } = this;
     const { noise } = sky;
-    const behind: N = viewportSharedTexture(screenUV);
+    const behind: N = pictureBehind;
     const depth: N = viewportDepthTexture(screenUV);
     return F(() => {
       const P: N = positionWorld.toVar();

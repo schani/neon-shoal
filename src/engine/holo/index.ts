@@ -25,12 +25,12 @@ export class HoloKit {
   private readonly fog: Fog;
   private readonly noise: StorageTexture;
 
-  constructor(engine: Engine, koiCapacity = 48) {
+  constructor(engine: Engine, koiCapacity = 256) {
     const { scene, gi, sky } = engine;
     this.renderer = gi.renderer;
     this.fog = engine.fog;
     this.noise = sky.noise;
-    this.koi = new KoiSwarm(this.fog, this.noise, koiCapacity);
+    this.koi = new KoiSwarm(gi, this.noise, koiCapacity);
     this.glow = new GlowPoints(this.fog);
     this.pools = new Pools(scene, this.fog, gi, this.noise);
     this.grass = new Grass(gi, this.noise);

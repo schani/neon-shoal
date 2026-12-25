@@ -54,7 +54,7 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
   const k = lookFor(c);
   const use = c.reserved ? 'plant' : roofUse(c, c.cell, c.level);
   w.stream('core');
-  if (use === 'pool') pool(w, c, k);
+  if (use === 'pool') pool(w, c);
   else (use === 'terrace' ? w.surface(Mat.terrazzo, 0x958c80, { wear: 0.9 }) : w.surface(Mat.bitumen, 0x56534e, { wear: 0.9 })).slab(roundedFoot(c, ROUND), c.y);
   parapet(w, c, k);
   if (c.reserved) return;
@@ -170,7 +170,7 @@ export function palmTub(w: MeshWriter, k: Look, x: number, z: number, seed: numb
 }
 
 /** Tiled pool sunk into the roof, lit under water. Neighbouring pools flow together. */
-function pool(w: MeshWriter, c: RoofCtx, k: Look): void {
+function pool(w: MeshWriter, c: RoofCtx): void {
   const { town, level } = c;
   const mate = (n: number) => isVapor(c, n) && !town.has(n, level + 1) && roofUse(c, n, level) === 'pool';
   const rim = patch(c, 1.35, mate);
@@ -195,15 +195,14 @@ function pool(w: MeshWriter, c: RoofCtx, k: Look): void {
   }
   w.stream('holo').surface(Mat.glass, 0x2f8f94, { glow: 0.1 }).slab(basin.q, c.y - 0.08);
   w.frame(c.cx, c.y, c.cz).stream('detail');
-  w.light('rect', 0, 0, 0, { color: 0x7fe3d4, power: 55, dir: [0, 1, 0], along: [1, 0, 0], w: 2.4, h: 2.4 });
+  w.light('point', 0, 0, 0, { color: 0x7fe3d4, power: 150, w: 0.8, mode: 3 });
   const e = rim.joined.indexOf(false);
   if (e < 0) return;
   const l = edgeOut(w, rim.q, e, c.y);
   if (c.rnd(21) < 0.6) {
     chrome(w.stream('detail'));
     for (const s of [-0.24, 0.24]) w.tube([[l / 2 + s, 0.05, 0.28], [l / 2 + s, 0.8, 0.2], [l / 2 + s, 0.88, -0.05], [l / 2 + s, 0.75, -0.34], [l / 2 + s, -0.7, -0.38]], 0.02, 6);
-  } else for (const d of [-0.5, 0.45]) at(w, l / 2 + d, 0, 0.62, Math.PI / 2 + c.rnd(23) * 0.3, () => lounger(w, 0, 0, 0, d < 0));
-  void k;
+  } else for (const d of l > 4.6 ? [-1.1, 1.05] : [0]) at(w, l / 2 + d, 0, 0.62, Math.PI / 2 + (c.rnd(23) - 0.5) * 0.2, () => lounger(w, 0, 0, 0, d < 0));
 }
 
 /** Fill between a rounded room plan and a four-cornered plan inside it. */
