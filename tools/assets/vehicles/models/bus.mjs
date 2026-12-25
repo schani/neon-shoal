@@ -48,7 +48,7 @@ export function bus(quick = 1) {
 
   // Inside: floor, ceiling lights, seats two and two, poles, people.
   c.solid('cloth', join([box(2.3, 0.05, 11.4).at(0, 0.75, -0.1), box(0.05, 1.5, 0.9).at(-0.35, 1.6, 4.5), box(1.1, 0.6, 0.3, 0.06).at(-0.6, 1.2, 5.45)]), { h: 1.6, last: 2 });
-  c.solid('cream', shell.grow(-0.06).shell(0.02).and(above(2.56)).and(behind(5)), { h: 2, last: 2 });
+  c.solid('cream', shell.grow(-0.06).shell(0.04).and(above(2.56)).and(behind(5)), { h: 1.4, last: 2 });
   c.solid('cabin', box(0.16, 0.03, 9.4, 0.01).at(0.5, 2.86, -0.7).mirror(), { h: 1.4, last: 3 });
   const rows = Array.from({ length: 9 }, (_, i) => -5.1 + i * 0.92);
   const places = rows.flatMap((z) => [-0.94, -0.47, 0.47, 0.94].map((x) => [x, 1.2, z]));

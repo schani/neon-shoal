@@ -32,8 +32,8 @@ export function sampan(quick = 1) {
   const gap = (z1 - z0) / (hoops - 1);
   const sag = (z) => `0.03 * (1.0 - abs((${z} - ${z0}) * ${1 / gap} - floor((${z} - ${z0}) * ${1 / gap} + 0.5)) * 2.0)`;
   const arch = field((x, y, z) => `sqrt((${x} * ${1 / 0.94}) * (${x} * ${1 / 0.94}) + max(${y} - 0.62, 0.0) * max(${y} - 0.62, 0.0) * ${1 / 1.02}) - 0.97 - ${sag(z)} + 0.012 * abs(floor(${y} * 3.3) - ${y} * 3.3 + 0.5)`, 0.92);
-  const roof = arch.shell(0.012).and(ahead(z0 - 0.12)).and(behind(z1 + 0.14)).cut(below(0.52));
-  c.solid('canvas', roof, { h: 1.6, tone: (_x, _y, z) => 0.4 + (Math.floor((z - z0) / gap + 9) % 2) * 0.2 });
+  const roof = arch.shell(0.028).and(ahead(z0 - 0.12)).and(behind(z1 + 0.14)).cut(below(0.52));
+  c.solid('canvas', roof, { h: 1.1, tone: (_x, _y, z) => 0.4 + (Math.floor((z - z0) / gap + 9) % 2) * 0.2 });
   const hoop = Array.from({ length: 17 }, (_, i) => (i / 16) * Math.PI).map((a) => [Math.cos(a) * 0.9, 0.62 + Math.sin(a) * 0.96, 0]);
   const frame = Array.from({ length: hoops }, (_, i) => move(tube([[0.9, 0.36, 0], ...hoop, [-0.9, 0.36, 0]], 0.016, 6), 0, 0, z0 + i * gap));
   for (const [x, y] of [[0, 1.575], [0.6, 1.33], [-0.6, 1.33]]) frame.push(tube([[x, y, z0 - 0.1], [x, y, z1 + 0.1]], 0.014, 5));
