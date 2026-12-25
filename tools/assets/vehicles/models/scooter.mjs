@@ -36,7 +36,7 @@ export function scooter(quick = 1) {
   ]), { last: 0 });
   parked().forEach(([matter, shape, crease], i) => {
     // The second piece of lacquer is what is printed on it.
-    if (i !== 1) c.form(COATS[matter], weld(finish(matter === 'dark' ? riding(shape) : shape, 1, crease)), { last: 3 });
+    if (i !== 1) c.form(COATS[matter], weld(finish(matter === 'dark' ? riding(shape) : shape, 1, crease)), { last: 3, whole: 1 });
   });
   const back = (m) => spin(m, 'y', 180);
   c.picture(ART.plateB, 'decal', (m) => move(back(m), 0, 0.485, -0.9375), 0.2, 0.06, { last: 1 });
