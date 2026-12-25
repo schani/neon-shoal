@@ -121,7 +121,7 @@ function pieced(p: Paving, c: DeckCtx, look: PavingLook): void {
     p.patch(x, z, 1.1 + s(4) * 1.5, 0.9 + s(5) * 1.7, turn + (s(6) - 0.5) * 0.1, infill, 0.004);
     if (kind < 0.4) p.patch(x + Math.cos(turn) * 0.9, z + Math.sin(turn) * 0.9, 0.7 + s(7) * 0.5, 0.6 + s(8) * 0.9, turn, infill, 0.0045);
   }
-  if (look.lane[0] === Mat.stonePaving || look.lane[0] === Mat.paving || plan.square)
+  if ([Mat.stonePaving, Mat.paving, Mat.concreteFloor].includes(look.lane[0]) || plan.square)
     for (let i = 0; i < 1 + Math.floor(s(10) * 3); i++) {
       const [x, z] = spot(11 + i * 2, 2.4);
       if (!plan.paved(x, z)) p.patch(x, z, 0.55 + s(17 + i) * 0.5, 0.5 + s(20 + i) * 0.4, s(23) < 0.5 ? 0 : turn, [look.lane[0], shade(look.lane[1], -0.3), 0.6], 0.0055, 0.55 + 0.4 * s(24 + i));
