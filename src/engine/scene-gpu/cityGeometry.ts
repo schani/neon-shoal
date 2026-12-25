@@ -318,6 +318,7 @@ export class CityGeometry {
     f[33] = kind.least;
     device.queue.writeBuffer(this.view, 0, this.viewData);
     device.queue.writeBuffer(this.args, 0, this.argData);
+    if (!this.clusterHeap.high) return;
 
     const [pick, copy] = (this.groups ??= this.bind());
     const encoder = device.createCommandEncoder({ label: 'City view' });
