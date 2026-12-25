@@ -37,6 +37,8 @@ const TONES = [
   [0x642c26, 0x5f8a86, 0x9c5a4c], // Lacquer
   [0x2a2d30, 0x46544f, 0x8c9390], // Char
 ] as const;
+/** And those that any street has: oxblood, bottle green, ochre, cream, brown, celadon, terracotta, black. */
+const COMMON = [0x642c26, 0x2e473a, 0x9c7240, 0xc8bb9a, 0x5c4330, 0x5f8a86, 0x9a5a42, 0x2a2d30] as const;
 /** What each kind was clad in: a material that comes in any tone, or a finish that does not. */
 const WALLS: Record<Tower, readonly (MatId | Skin)[]> = {
   ribbons: [Mat.glazedTile, Mat.glazedMosaic, Mat.glazedTile],
@@ -84,8 +86,9 @@ const at = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 
 /** `draw`: 0..1 values that lie far apart in towers near each other. One owner in three has no eye for the colour of the street. */
 export function characterOf(kind: Tower, hue: number, draw: (k: number) => number): Character {
   const wall = at(WALLS[kind], draw(2));
-  const tones = draw(10) < 0.68 ? TONES[hue]! : at(TONES, draw(11));
-  const main = typeof wall === 'number' ? skin(wall, at(tones, draw(12)), wall === Mat.stucco || wall === Mat.peelingPlaster || wall === Mat.paintedBrick ? 0.8 : 0.55) : wall;
+  const own = draw(10) / 0.32;
+  const tone = own < 1 ? at(COMMON, own) : at(TONES[hue]!, draw(12));
+  const main = typeof wall === 'number' ? skin(wall, tone, wall === Mat.stucco || wall === Mat.peelingPlaster || wall === Mat.paintedBrick ? 0.8 : 0.55) : wall;
   const flank = choose(SIDES[kind], draw(3));
   // Half of those who could afford tiles had them carried round.
   const second = flank === 'wrap' ? main : flank === 'sheet' ? at(CLADDING, draw(6)) : draw(7) < 0.35 ? { ...main, color: mixColor(main.color, 0x8a8478, 0.12) } : at(PAINTS, draw(6));

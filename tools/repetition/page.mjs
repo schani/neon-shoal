@@ -56,12 +56,16 @@ export async function raise(ns, style) {
 }
 
 /** Look at a few fronts from across the harbour, `turn` radians from square. */
-export async function face({ scene, game }, view, turn = 0) {
+export async function face({ scene, game, engine }, view, turn = 0) {
   if (game.view.mode === 'walk') game.build();
   const { x, y, z, yaw, distance } = stand(views[view].map((i) => fronts[i]), innerHeight / innerWidth);
   Object.assign(scene.orbit, { yaw: yaw + turn, pitch: turn ? 0.16 : 0.03, distance });
   scene.orbit.target.set(x, y, z);
   scene.orbit.snap();
+  // Textures come when they are seen, late on a busy machine.
+  engine.cut();
+  await frames(2);
+  await engine.pictures.ready(20_000);
   // Enough for the picture to settle.
   await frames(9);
 }

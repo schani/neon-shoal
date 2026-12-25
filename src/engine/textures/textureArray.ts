@@ -164,14 +164,6 @@ export class TextureArray {
     this.map.needsUpdate = true;
     old.destroy();
   }
-
-  dispose(): void {
-    this.queue.arrays.delete(this);
-    for (const p of this.pictures) if (p) this.queue.drop(p);
-    this.next?.destroy();
-    this.gpu.destroy();
-    this.map.dispose();
-  }
 }
 
 /** Leave out the finest `skip` levels of every array there is and will be. Each takes three quarters of the memory along. */
