@@ -4,7 +4,7 @@ import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
 import { SKY } from '../sky/skyState';
-import { baseDensity, phase } from './air';
+import { airTint, baseDensity, phase } from './air';
 
 const W = 160;
 const H = 88;
@@ -130,7 +130,7 @@ export class Froxels {
       const ray: N = away.normalize().toConst();
       const beam: N = G.sunColor.mul(gi.sunVisibility(pos)).mul(phase(ray.dot(G.sunDir)).mul(SHAFTS));
       const lamps: N = gi.lamps.air(pos, ray, away.length().mul(CELL_WIDTH).max(0.3));
-      const out: N = vec4(light.rgb.add(beam).add(lamps).mul(sigma), sigma);
+      const out: N = vec4(light.rgb.add(beam).add(lamps).mul(airTint).mul(sigma), sigma);
       const past = before(seen);
       textureStore(this.fresh, uvec3(id), mix(out, past.old, past.known.select(float(0.88), float(0))));
     })()
