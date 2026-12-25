@@ -69,7 +69,7 @@ export const SHOPS: Record<Trade, Shop> = {
     downlight(w, m + 0.3, h.y1 - 0.1, -0.35, TUNGSTEN, 120, 1.2, { shadow: 0.7, range: 6 });
     w.prop('bulb_bare', m + 0.3, h.y1, -0.35, { glow: 1 });
     w.anchor('door', (door === h.x0 ? h.x0 : h.x1) + (door === h.x0 ? 0.4 : -0.4), 0, 0.8);
-    w.anchor('counter', (a + b) / 2, 0, 0.95).anchor('seat', a + 0.3, 0.46, 0.55).anchor('steam', a + 0.6, 2.2, 0.1, 0.5, 0xe8f0e4);
+    w.anchor('counter', (a + b) / 2, 0, 0.95).anchor('seat', a + 0.3, 0.46, 0.55).anchor('steam', a + 0.95, 1.35, -0.4, 0.4, 0xe8f0e4);
   },
 
   /** Crates of fruit under a tube, shelves to the ceiling. */
@@ -211,7 +211,7 @@ export const SHOPS: Record<Trade, Shop> = {
     if (h.way === 'flap') hood(w, h.x0 - 0.05, h.x1 + 0.05, h.y1 + 0.02, 0.85, 0.05, Mat.corrugated, mixColor(f.paint, 0x8a867c, 0.4));
     if (r(7) < 0.6) w.prop('stool_plastic', m - 0.5, 0, 0.75, { yaw: r(8) * 3, tint: 0x9a5a48 }).prop('stool_plastic', m + 0.25, 0, 0.7, { yaw: r(9) * 3, tint: 0x9a5a48 });
     if (r(10) < 0.5) w.prop('gas_bottle_round', flip ? h.x1 - 0.3 : h.x0 + 0.3, 0, 0.25, { seed: r(11) });
-    w.anchor('counter', m, 0, 0.8).anchor('door', m, 0, 0.9).anchor('steam', p, y + 0.5, 0, 0.4, 0xe8f0e4);
+    w.anchor('counter', m, 0, 0.8).anchor('door', m, 0, 0.9).anchor('steam', p, y + 0.4, -0.02, 0.4, 0xe8f0e4);
   },
 
   /** Tiled front that gives nothing away: a door, a lamp, one high window. */
