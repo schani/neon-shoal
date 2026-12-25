@@ -30,7 +30,7 @@ export function quayLamp(w: MeshWriter, c: DeckCtx): void {
   edgeIn(w, c.foot, k, DECK_Y);
   w.translate(0.55, 0, 0.55).rotate('y', Math.PI / 4);
   w.anchor('block', 0, 0, 0, 0.12);
-  TIMBER_LAMP.draw(w, { seed: c.crnd(863), state: 'lit', color: TUNGSTEN });
+  TIMBER_LAMP.draw(w, { seed: c.crnd(863), state: 'lit', color: TUNGSTEN, candela: 1800 });
 }
 
 /** Stove on a low roof: somebody is cooking. */

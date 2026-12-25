@@ -15,6 +15,8 @@ export interface LampLook {
   state: LampState;
   /** What the lamps of its street burn. */
   color: number;
+  /** Brighter or dimmer than its kind usually is. */
+  candela?: number;
 }
 
 /** Drawn in a frame at its foot, x along the kerb and z out over the lane. */
@@ -126,7 +128,7 @@ const shade = (high: number, timber: boolean, bells: 1 | 2): LampPost => ({
       const y = high - (e > 0 ? 0.28 : 0.75);
       const out = e > 0 ? 1 : 0.7;
       w.stream('detail').surface(Mat.rust, 0x6b5a4c, { wear: 0.9 }).tube([[0, y - 0.26, 0.08 * e], [0, y + 0.1, 0.22 * out * e], [0, y + 0.16, 0.6 * out * e], [0, y + 0.02, 0.72 * out * e]], 0.016, 5);
-      enamel(w, e > 0 ? look : { ...look, state: 'dead' }, 0, y, 0.72 * out * e, 950, paint);
+      enamel(w, e > 0 ? look : { ...look, state: 'dead' }, 0, y, 0.72 * out * e, look.candela ?? 950, paint);
     }
   },
 });

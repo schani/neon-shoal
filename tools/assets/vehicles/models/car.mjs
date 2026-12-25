@@ -78,7 +78,7 @@ export function car(name, spec, quick = 1) {
   // Glass.
   const pate = cabin.grow(-0.007).shell(0.018);
   c.solid('glass', pate.and(openings.grow(0.012)), { h: 1.3, last: 3 });
-  const gasket = sheet(openings, 0.011).and(cabin.grow(0.0025).shell(0.016));
+  const gasket = sheet(openings, 0.012).and(cabin.grow(0.0065).shell(0.02), 0.002);
   c.solid('trim', gasket, { h: 0.8, last: 1 });
 
   // Lower cladding, bumpers, lips.

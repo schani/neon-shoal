@@ -78,7 +78,7 @@ export function street(w: MeshWriter, c: WallCtx): void {
   const { timber } = lot;
   const narrow = c.opposite < 3.5;
   const fronts = frontsOf(c, lot);
-  for (const f of fronts) shell(w, c, f.h, f.holes, timber);
+  for (const f of fronts) shell(w, c, f.h, f.holes);
   timbers(w, c, fronts.map((f) => f.h), lot);
   // Doorsteps, under the walls that stand back.
   w.surface(Mat.stonePaving, 0x8a857a, { wear: 0.9 }).box(0, -0.1, -0.3, c.w, 0.012, 0.025, 'kblr');
@@ -429,7 +429,7 @@ export function footing(w: MeshWriter, c: WallCtx): void {
     const m = (h.x0 + h.x1) / 2;
     const win: Hole = { x0: m - 0.4, x1: m + 0.4, y0: 1.5, y1: 2.05 };
     const has = h.x1 - h.x0 > 1.4 && h.s(10) < 0.6;
-    shell(w, c, h, has ? [win] : [], timber);
+    shell(w, c, h, has ? [win] : []);
     if (has) {
       casing(w, win, h.z, timber, 0.04);
       glazing(w, win, h.z - REVEAL, { frame: timber, seed: h.s(11) * 0.9, mat: Mat.glassFrosted, wear: 0.9 });

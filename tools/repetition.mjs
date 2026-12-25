@@ -27,6 +27,9 @@ const out = resolve(String(option('out', 'repetition')));
 const sheets = option('sheet', false);
 mkdirSync(out, { recursive: true });
 
+/** For --quick. */
+const LEEWAY = 1.2;
+
 let failed = false;
 function print(name, rows, since) {
   const pass = rows.every((r) => r.pass);
@@ -38,18 +41,18 @@ function print(name, rows, since) {
   const middle = (k) => rows.map((r) => r[k]).sort((a, b) => a - b)[rows.length >> 1];
   console.log(`${'median'.padEnd(19)}${Object.keys(LIMITS).map((k) => n(middle(k))).join('')}`);
 }
-const limits = () => console.log(`\nlimits: ${Object.entries(LIMITS).map(([k, v]) => `${k} ${v}`).join(', ')}; pictures in ${out}`);
+const limits = (leeway = 1) => console.log(`\nlimits: ${Object.entries(LIMITS).map(([k, v]) => `${k} ${(v * leeway).toFixed(2)}`).join(', ')}; pictures in ${out}`);
 
 if (option('quick', false)) {
   const server = await createServer({ root, cacheDir: join(root, '.vite'), server: { middlewareMode: true, hmr: false, watch: null, ws: false }, optimizeDeps: { noDiscovery: true, include: [] }, logLevel: 'error' });
   for (const name of wanted) {
     const t0 = Date.now();
     const strips = await elevations((file) => server.ssrLoadModule(`/src/${file}`), DISTRICTS.indexOf(name));
-    const rows = judge(strips);
+    const rows = judge(strips, LEEWAY);
     writeFileSync(join(out, `${name}-quick.png`), picture(strips, rows));
     print(name, rows, t0);
   }
-  limits();
+  limits(LEEWAY);
   await server.close();
   process.exit(failed ? 1 : 0);
 }

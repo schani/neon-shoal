@@ -6,7 +6,7 @@
 /** Contrast (standard deviation of log luminance) below which there is nothing to repeat: concrete, noise, stains. */
 const FLOOR = 0.2;
 /** Highest likeness that passes. `twins` is the share of pieces with a near double. */
-export const LIMITS = { storeys: 0.45, bays: 0.45, beside: 0.45, others: 0.45, twins: 0.12 };
+export const LIMITS = { storeys: 0.4, bays: 0.4, beside: 0.45, others: 0.4, twins: 0.1 };
 /** Square metres that have to agree in two of many façades before it counts in full: small pieces are alike by chance. */
 const FAIR = 80;
 /** Storey height, metres. */
@@ -178,9 +178,10 @@ export function doubles(p, others = [], limit = 0.8) {
 
 /**
  * A district's strips compared, each with itself and with all others. Houses of the street stand next to each other in the list.
- * One row per strip: the highest likeness of each sort, where the most alike pieces are, and which limits it broke.
+ * One row per strip: the highest likeness of each sort, where the most alike pieces are, and which limits it broke,
+ * `leeway` times as wide: drawings without texture are more alike than pictures.
  */
-export function judge(strips) {
+export function judge(strips, leeway = 1) {
   const p = strips.map((s) => prepare(s));
   const street = (i) => strips[i]?.kind === 'street';
   const top = strips.map(() => ({ beside: 0, others: 0 }));
@@ -197,7 +198,7 @@ export function judge(strips) {
     const twin = doubles(p[i], next.map((k) => p[k]));
     if (twin.top?.other >= 0) twin.top.other = next[twin.top.other];
     const row = { name: s.name, wide: s.width / s.scale, storeys: own.storeys.score, bays: own.bays.score, ...top[i], twins: twin.share, twin: twin.top };
-    const why = Object.keys(LIMITS).filter((k) => row[k] > LIMITS[k]);
+    const why = Object.keys(LIMITS).filter((k) => row[k] > LIMITS[k] * leeway);
     return { ...row, why, pass: !why.length };
   });
 }

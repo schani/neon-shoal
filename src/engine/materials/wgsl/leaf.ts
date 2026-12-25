@@ -15,6 +15,8 @@ fn leafFace(f: Frag, e: Env, leaves: texture_2d_array<f32>, leavesS: sampler, re
   let layer = leafLayer(f.seed); let scan = textureSampleGrad(leaves, leavesS, f.uv, layer, f.dx, f.dy).rgb; let s = textureSampleGrad(relief, leavesS, f.uv, layer, f.dx, f.dy); let own = cHash2(vec2f(f.seed * 255.0, fract(f.part * 53.0) * 97.0));
   // The tint bends the scan's own green a little; petals take it whole.
   let bend_ = pow(clamp((f.tint + 0.02) / vec3f(0.18, 0.35, 0.097), vec3f(0.3), vec3f(3.0)), vec3f(0.5)); var c = scan * bend_ * (0.68 + 0.32 * own.x); c = mix(c, c * vec3f(1.2, 0.96, 0.72), own.y * own.y * 0.4);
+  // Over metres it runs from dry and yellow to deep and cold.
+  let ripe = sin(f.P.x * 0.21 + 1.9 * sin(f.P.z * 0.17 + f.P.y * 0.09)) * sin(f.P.z * 0.19 - f.P.y * 0.23 + 1.3); c = mix(c, c * select(vec3f(0.5, 0.62, 0.66), vec3f(1.45, 1.02, 0.62), ripe > 0.0), smoothstep(0.1, 0.75, abs(ripe)) * (0.55 + 0.45 * own.x));
   let petal = smoothstep(0.3, 0.7, s.a); c = mix(c, mix(f.tint, vec3f(cLum(f.tint)), 0.12) * (0.35 + 1.5 * cLum(scan)), petal);
   let n = vec2f(s.x, s.y) * 2.0 - 1.0; var o: Surf;
   o.albedo = clamp(c * mix(1.0, 0.82, e.wet), vec3f(0), vec3f(0.85)); o.metal = 0.0; o.normal = normalize(f.N * sqrt(max(1.0 - dot(n, n), 0.12)) + f.T * n.x * 0.9 + f.B * n.y * 0.9 + vec3f(0.0, 0.15, 0.0));
