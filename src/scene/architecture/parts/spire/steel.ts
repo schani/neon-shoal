@@ -1,5 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
+import { choose } from '../common/variety';
 import { wallRnd } from './design';
 import { cuts, infill, tiles, units } from './fills';
 import { body, cast, dark, metal, plane } from './look';
@@ -180,14 +181,16 @@ function capsuleWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
 }
 
 /** How a cabin's owner wanted to look out. */
-const VIEWS = { glass: 'round', open: 'pair', room: 'round', frost: 'wide', swap: 'wide', unit: 'pair', shutter: 'none', blocks: 'pair', panes: 'wide', solid: 'none' } as const;
+const VIEWS = [['round', 0.3], ['wide', 0.18], ['slit', 0.18], ['bay', 0.18], ['pair', 0.16]] as const;
+/** Coats of paint: the maker's, and those that came later. */
+const COATS = [0xc9c6ba, 0xb7b4ad, 0x9e9c9c, 0xb3a791, 0x8d9a8c, 0x9c8568, 0x7d8a94, 0x94675a, 0xc4bfb0] as const;
 
 function cabin(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay, z0: number): void {
   const { k, c } = f;
   const r = (j: number) => wallRnd(c.cell, c.wall.edge, 50 + i * 10 + j, c.level);
   const z1 = z0 + 0.5 + 0.13 * Math.floor(r(2) * 4);
   const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2 + 0.1];
-  const color = [0xc9c6ba, 0xb7b4ad, 0x9e9c9c, 0xb3a791][Math.floor(r(3) * 4)]!;
+  const color = COATS[Math.floor(r(3) ** 1.6 * COATS.length)]!;
   cast(w, Mat.metal, color, r(4), 0.2);
   boss(w, x0, y0, x1, y1, z0, z1, 0.09);
   // Weld seams and a drip under the roof edge.
@@ -196,17 +199,18 @@ function cabin(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay, z0: nu
   w.stream('core');
   w.decal('leak', x0 + 0.15, y0 + 0.1, x1 - 0.15, cy, z1, { seed: r(5), opacity: 0.75 });
   if (r(5) < 0.4) w.decal('rust', x0 + 0.1, y0 + 0.05, x0 + 0.4, y0 + 1, z1, { seed: r(4) });
-  const view = VIEWS[what as keyof typeof VIEWS];
+  const view = what === 'solid' || what === 'shutter' ? 'none' : choose(VIEWS, r(8));
   const seed = r(7);
   if (view === 'round') porthole(w, k.metal, cx, cy, Math.min(0.62, (x1 - x0) * 0.3), z1, seed);
   else if (view === 'pair') {
     const q = (x1 - x0) * 0.21;
     porthole(w, k.metal, cx - q, cy + 0.1, 0.33, z1, seed);
     porthole(w, k.metal, cx + q, cy + 0.1, 0.33, z1, seed);
-  } else if (view === 'wide') {
-    w.surface(Mat.window, 0x4a4c4e, { seed, wear: 0.6 }).rect(x0 + 0.35, cy - 0.45, x1 - 0.35, cy + 0.55, z1 + 0.012, [0, 0, 1, 1]);
-    metal(w, k);
-    w.box(x0 + 0.28, cy - 0.52, z1, x0 + 0.36, cy + 0.62, z1 + 0.05, 'k').box(x1 - 0.36, cy - 0.52, z1, x1 - 0.28, cy + 0.62, z1 + 0.05, 'k').box(x0 + 0.36, cy + 0.54, z1, x1 - 0.36, cy + 0.62, z1 + 0.05, 'klr').box(x0 + 0.36, cy - 0.52, z1, x1 - 0.36, cy - 0.44, z1 + 0.05, 'klr');
+  } else if (view !== 'none') {
+    const [edge, lo, hi, out] = view === 'bay' ? [0.4 + 0.3 * r(9), y0 + 0.4, y1 - 0.32, 0.26] : view === 'slit' ? [0.24, cy + 0.2, cy + 0.62, 0.05] : [0.35 + 0.3 * r(9), cy - 0.45, cy + 0.55, 0.05];
+    const [a, b] = [x0 + edge, view === 'bay' && r(6) < 0.5 ? x0 + edge + (x1 - x0 - 2 * edge) * 0.55 : x1 - edge];
+    w.surface(Mat.window, 0x4a4c4e, { seed, wear: 0.6 }).rect(a, lo, b, hi, z1 + (view === 'bay' ? out - 0.05 : 0.012), [0, 0, 1, 1]);
+    metal(w, k).box(a - 0.07, lo - 0.07, z1, a + 0.01, hi + 0.07, z1 + out, 'k').box(b - 0.01, lo - 0.07, z1, b + 0.07, hi + 0.07, z1 + out, 'k').box(a, hi - 0.01, z1, b, hi + 0.07, z1 + out, 'klr').box(a, lo - 0.07, z1, b, lo + 0.01, z1 + out, 'klr');
   }
   if (what === 'unit') w.prop('ac_unit_rusty', x0 + 0.55, y0 + 0.32, z1, { seed, wear: 0.8, scale: 0.8 });
 }

@@ -112,9 +112,9 @@ export const RULES: Record<Scheme, Rules<Kind>> = {
   },
   terrace: rules([units([1.35, 2], 0.3), units([1, 2.1], 0.9), units([1.5, 2.3], 0.4)], [{ ...STACK, chance: 0.35 }], 0.5),
   capsule: rules([
-    { ...units([2.1, 2.9], 0.25, 0.8), pier: [0.14, 0.3] },
-    { ...units([1.9, 2.6], 0.4, 1), pier: [0.14, 0.4], order: 'free' },
-    { ...units([2.5, 3.1], 0.3, 0.5), pier: [0.14, 0.3] },
+    { ...units([2, 2.9], 0.7, 0.8), pier: [0.14, 0.4] },
+    { ...units([1.8, 2.8], 0.9, 1.2), pier: [0.14, 0.6], order: 'free' },
+    { ...units([2.6, 3.6], 0.6, 0.6), pier: [0.14, 0.3] },
   ], [{ ...STACK, chance: 0.4 }], 0.55, 1),
   bands: rules([units([1.1, 2], 0.8, 0.2, true), units([1.4, 2], 0.2, 0.2, true), units([1.3, 2], 0.3, 0.2, true)], [{ ...VOID, chance: 0.4 }, STACK, { ...BLIND, chance: 0.75, share: 0.4 }], 0.5),
 };
