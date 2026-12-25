@@ -7,7 +7,7 @@ import { Coat } from '../../../src/engine/vehicles/coats.ts';
 const PICTURED = new Set([Coat.decal, Coat.sign, Coat.screen, Coat.spin]);
 /**
  * A vertex: place (3 × int16, steps of `step`), coat, tone 0..127, normal folded into a square (2 × int16, 0..`FOLD`), openness,
- * edge and hollow 0..31, 0, uv (2 × uint16).
+ * edge and hollow 0..31, 0, uv (2 × uint16; without a picture, u is 1 on what is drawn up in flight).
  */
 export const STRIDE = 20;
 const FOLD = 1023;
@@ -66,7 +66,10 @@ function tier(craft, first, levels, step) {
         data.setUint8(o + 6, m.material[from]);
         data.setUint8(o + 7, Math.round(tone * 127));
         [open, edge, hollow].forEach((v, c) => data.setUint8(o + 12 + c, Math.round(v * 31)));
-        if (!PICTURED.has(m.material[from])) continue;
+        if (!PICTURED.has(m.material[from])) {
+          if (m.gear[from]) data.setUint16(o + 16, 65535, true);
+          continue;
+        }
         const uv = [m.uv[from * 2], m.uv[from * 2 + 1]].map((k) => (m.material[from] === Coat.spin ? k * 0.5 + 0.5 : k));
         uv.forEach((v, c) => data.setUint16(o + 16 + c * 2, Math.round(within(v, 0, 1) * 65535), true));
       }

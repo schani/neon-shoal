@@ -1,12 +1,14 @@
 /**
- * node tools/assets/vehicles/build.mjs [--art] [--coarse n] [--lamps] [names...]: models, packs and publishes the fleet to
- * public/assets/vehicles. Without names it builds everything. `--lamps` renews lamps and rooms only.
+ * node tools/assets/vehicles/build.mjs [--art] [--grime] [--coarse n] [--lamps] [names...]: models, packs and publishes the fleet to
+ * public/assets/vehicles. Without names it builds everything. `--lamps` renews lamps and rooms only, `--grime` the page of dirt.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { GRIMY } from '../../../src/engine/vehicles/grime.ts';
 import { drawArt } from './drawArt.mjs';
+import { drawGrime } from './grime.mjs';
 import { bind, describe, open, pack, TIERS } from './pack.mjs';
 import { rest } from './pool.mjs';
 
@@ -21,6 +23,7 @@ const flag = (name) => {
 const coarse = Number(flag('--coarse') ?? 1);
 const art = flag('--art');
 const lamps = flag('--lamps');
+const grime = flag('--grime');
 mkdirSync(OUT, { recursive: true });
 const publish = (name, data) => {
   const path = join(OUT, name);
@@ -28,15 +31,20 @@ const publish = (name, data) => {
   renameSync(`${path}.tmp`, path);
 };
 
-if (art) {
-  const png = join(tmpdir(), 'vehicle-art.png');
-  await drawArt(png);
-  for (const [name, size, q] of [['art', 2048, 88], ['art.s', 512, 80]]) {
+const picture = (png, sizes) => {
+  for (const [name, size, q] of sizes) {
     execFileSync('cwebp', ['-quiet', '-q', String(q), '-alpha_q', '90', '-exact', '-resize', String(size), String(size), png, '-o', join(OUT, `${name}.tmp`)]);
     renameSync(join(OUT, `${name}.tmp`), join(OUT, `${name}.webp`));
   }
+};
+
+if (art) {
+  const png = join(tmpdir(), 'vehicle-art.png');
+  await drawArt(png);
+  picture(png, [['art', 2048, 88], ['art.s', 512, 80]]);
 }
-for (const name of args.length || art ? args : Object.keys(FILES)) {
+const names = args.length || art || grime ? args : Object.keys(FILES);
+for (const name of names) {
   const t0 = performance.now();
   const craft = (await import(`./models/${FILES[name]}.mjs`))[name](coarse);
   if (lamps) {
@@ -52,3 +60,8 @@ for (const name of args.length || art ? args : Object.keys(FILES)) {
   console.log(name, `${((performance.now() - t0) / 1000).toFixed(0)} s, ${Object.values(files).map((d) => (d.length / 1e6).toFixed(2)).join(' + ')} MB, triangles`, levels.map((l) => l.index.length / 3).join(' '));
 }
 rest();
+if (grime || (!lamps && names.some((n) => GRIMY.includes(n)))) {
+  const png = join(tmpdir(), 'vehicle-grime.png');
+  await drawGrime(OUT, png);
+  picture(png, [['grime', 2048, 70], ['grime.s', 512, 60]]);
+}

@@ -78,7 +78,7 @@ export class LampPass {
         const share: N = kind.fract().sub(0.05).div(0.91).clamp();
         const fuzz: N = kind.greaterThanEqual(KIND.hair).select(share.mul(0.12), kind.greaterThanEqual(KIND.cloth).and(kind.lessThan(KIND.skin)).select(share.sub(0.1).max(0).mul(0.4), float(0)));
         const mirror = (bounced: N): N => seen.a.lessThan(0).select(bounced, seen.rgb);
-        out.rgb.assign(lamps.rgb.add(ambient(this.gi, { position, normal, view, albedo, metal, f0, rough: g.b, ao: m.g, near: lamps.a.mul(lamps.a), fuzz }, mirror)));
+        out.rgb.assign(lamps.rgb.add(ambient(this.gi, { position, normal, view, albedo, metal, f0, rough: g.b, ao: m.g, near: lamps.a.mul(lamps.a), fuzz, coat: m.b.lessThan(0.002).select(float(1), float(0)) }, mirror)));
       });
       return out.rgb;
     })();

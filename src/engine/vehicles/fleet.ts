@@ -11,8 +11,9 @@ import type { SurfaceLibrary } from '../materials/library';
 import { PictureQueue } from '../textures/pictureQueue';
 import type { Sight } from '../textures/sight';
 import { TextureArray } from '../textures/textureArray';
-import { ART, type Lamp, loadModel, type Model, type ModelInfo, MODELS, type Shape, STRIDE, TIERS, unfold } from './assets';
+import { ART, GRIME, type Lamp, loadModel, type Model, type ModelInfo, MODELS, type Shape, STRIDE, TIERS, unfold } from './assets';
 import { Exhaust, SHIMMER } from './exhaust';
+import { GRIMY } from './grime';
 import { beaconAt, paired, place, seenFrom, strobesAt, throwLight } from './lamps';
 import { bodyMaterial, glassMaterial, Row, ROWS } from './material';
 import { COAT_SCANS } from './shade.wgsl';
@@ -41,6 +42,8 @@ export interface Vehicle {
   thrust: number;
   cabin: number;
   spin: number;
+  /** Wheels: 0 folded into their fairings, 1 down. */
+  gear: number;
   /** Police: strobes and searchlight. */
   alarm: number;
 }
@@ -60,7 +63,7 @@ const MOST = 72;
 const COPIES = 40;
 const AFLOAT: ReadonlySet<Model> = new Set(['sampan', 'tug', 'waterTaxi', 'ferry', 'barge']);
 /** Pixels of screen height a level's largest error may cover. */
-const TOLERANCE = 1.1;
+const TOLERANCE = 0.6;
 /** Metres within which a pair of lamps is two lights. */
 const APART = 16;
 const NOWHERE = [[1, 1, 1], [0, 0, 0]] as const;
@@ -79,7 +82,7 @@ export class Fleet {
   private readonly projection = new Matrix4();
   private readonly ball = new Sphere();
   private readonly sparks: Sparks;
-  private readonly exhaust = new Exhaust();
+  private readonly exhaust: Exhaust;
   private readonly specks: readonly Mesh[];
 
   constructor(
@@ -89,11 +92,12 @@ export class Fleet {
     private readonly surfaces: SurfaceLibrary,
     film: ExternalTexture,
   ) {
-    const art = new TextureArray(gi.renderer, { label: 'vehicle art', kind: 'color', size: 2048, layers: 1, flipY: true, bare: true });
+    const art = new TextureArray(gi.renderer, { label: 'vehicle art', kind: 'color', size: 2048, layers: 2, flipY: true, bare: true });
     const inputs = { gi, fog, surfaces, art, film, table: this.table };
     this.body = bodyMaterial(inputs);
     this.glass = glassMaterial(inputs);
     this.sparks = new Sparks(fog);
+    this.exhaust = new Exhaust(fog);
     scene.add(this.sparks.mesh, this.exhaust.mesh);
     this.specks = this.makeSpecks();
     void this.load(art);
@@ -117,7 +121,7 @@ export class Fleet {
     const slot = this.vehicles.indexOf(null);
     if (slot < 0) return null;
     const v: Vehicle = {
-      model, matrix: new Matrix4(), paint: [0.2, 0.2, 0.2], paint2: [0.05, 0.05, 0.05], glow: [1, 0.6, 0.3], seed: 0.5, dirt: 0.6, presence: 0, lamps: 1, brake: 0, signal: 0, thrust: 0, cabin: 0, spin: 0, alarm: 0,
+      model, matrix: new Matrix4(), paint: [0.2, 0.2, 0.2], paint2: [0.05, 0.05, 0.05], glow: [1, 0.6, 0.3], seed: 0.5, dirt: 0.6, presence: 0, lamps: 1, brake: 0, signal: 0, thrust: 0, cabin: 0, spin: 0, gear: 0, alarm: 0,
       ...look,
     };
     this.vehicles[slot] = v;
@@ -181,10 +185,10 @@ export class Fleet {
           data[i] = now;
         }
       this.fresh[slot] = 0;
-      data.set([...v.paint, v.presence, ...v.paint2, 1, ...v.glow, 0, v.seed, v.dirt, v.brake, v.signal, beaconAt(time, v.seed) * v.lamps, ...strobesAt(time, v.seed).map((s) => s * v.alarm), v.spin, v.lamps, v.thrust, v.cabin, AFLOAT.has(v.model) ? 1 : 0], o + Row.paint * 4);
+      data.set([...v.paint, v.presence, ...v.paint2, 1, ...v.glow, v.gear, v.seed, v.dirt, v.brake, v.signal, beaconAt(time, v.seed) * v.lamps, ...strobesAt(time, v.seed).map((s) => s * v.alarm), v.spin, v.lamps, v.thrust, v.cabin, AFLOAT.has(v.model) ? 1 : 0], o + Row.paint * 4);
       const kind = this.kinds.get(v.model);
       const [low, high] = kind?.info.room ?? NOWHERE;
-      data.set([...low, 0, ...high, 0], o + Row.low * 4);
+      data.set([...low, 0, ...high, 0, ...(kind?.info.size ?? NOWHERE[0]), GRIMY.indexOf(v.model)], o + Row.low * 4);
       if (!kind || v.presence <= 0.002) return;
       this.ball.center.set(e[12]!, e[13]!, e[14]!);
       const away = Math.max(0.5, this.ball.center.distanceTo(eye) - kind.radius * 0.6);
@@ -192,7 +196,7 @@ export class Fleet {
       this.ball.radius = kind.radius * (away < 60 ? 3 : 1.5);
       if (!frustum.intersectsSphere(this.ball)) return;
       if (away > 12) for (const l of kind.info.lamps) if (seenFrom(v, l, [eye.x, eye.y, eye.z], time, seen)) this.sparks.add(seen, l.r);
-      if (away < SHIMMER) for (const l of kind.info.lamps) if (l.kind === 'lift' || l.kind === 'jet') this.exhaust.add(place(v.matrix, l.at, 1), place(v.matrix, l.dir, 0), l.r, v.thrust * v.presence);
+      if (away < SHIMMER) for (const l of kind.info.lamps) if (l.kind === 'lift' || l.kind === 'jet') this.exhaust.add(place(v.matrix, l.at, 1), place(v.matrix, l.dir, 0), l.r, v.thrust * v.presence, v.glow);
       const grade = kind.radius > 2.75 ? (kind.radius / 2.75) ** 0.6 : kind.radius / 2.75;
       let level = 0;
       while (level < 3 && ERRORS[level + 1]! * grade < away * fine) level++;
@@ -215,7 +219,7 @@ export class Fleet {
   }
 
   private async load(art: TextureArray): Promise<void> {
-    void art.load(0, ART).catch((e: unknown) => console.warn(e));
+    [ART, GRIME].forEach((page, i) => void art.load(i, page).catch((e: unknown) => console.warn(e)));
     for (const tier of TIERS)
       for (const model of MODELS) await loadModel(model, tier).then((shape) => this.take(model, shape)).catch((e: unknown) => console.warn(`vehicle ${model}.${tier} is missing:`, e));
   }

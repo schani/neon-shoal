@@ -43,6 +43,8 @@ export interface Optics {
   stop: number;
   /** Share of the frame interval the shutter stays open. */
   shutter: number;
+  /** The same for what moves by itself. */
+  movers: number;
 }
 
 /** Fog in front of the sky is evaluated at this distance. */
@@ -241,6 +243,7 @@ export class Frame {
     const image = this.temporal.texture;
     if (this.dof.setLens(optics.focus, optics.stop, camera.fov)) this.dof.render(renderer, camera, image);
     this.blur.shutter.value = optics.shutter;
+    this.blur.movers.value = optics.movers;
     this.glare.render(renderer, camera, image);
     this.local.render(renderer, camera);
     if (dt > 0) exposure.update(renderer, this.glare.small, dt);

@@ -1,7 +1,7 @@
 import { wgslFn } from 'three/tsl';
 import { bodyWgsl } from './body.wgsl';
 import { BUFFERS, head, INDOORS, KIND, lampsWgsl, OIL, SHADOWS } from './lamps.wgsl';
-import { LIFT } from './light';
+import { FLAKE_ROUGH, FLAKES, LIFT } from './light';
 
 /** Rougher surfaces than this show one highlight for all lamps together. */
 const SMOOTH = 0.6;
@@ -143,7 +143,13 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
     spec += hue * (paint * 0.5 + 0.03) * (edge * behind * clamp((nr + 0.5) / 1.5, 0.0, 1.0) * down * pure);
   }
   spec *= mirror * mix(${(1 / LIFT).toFixed(4)}, 1.0, smoothstep(0.25, 0.6, max(rough, hair)));
-  return mat4x4f(vec4f(diffuse * albedo * (1.0 - metal) * (1.0 - f0) + spec, near), seen, vec4f(0), vec4f(0));
+  var pigment = albedo * (1.0 - metal);
+  // Flakes under a clear coat: one broad highlight for all lamps together.
+  if (matter.z < 0.002) {
+    pigment *= ${1 - FLAKES}; var flakes = s; flakes.rough = ${FLAKE_ROUGH};
+    if (nl > 0.0) { spec += hue * albedo * ((1.0 - metal) * ${FLAKES} * lampLobe(flakes, D / strong, 1.0, 0.25).x * strong * LAMP_PI * micro * 0.6); }
+  }
+  return mat4x4f(vec4f(diffuse * pigment * (1.0 - f0) + spec, near), seen, vec4f(0), vec4f(0));
 }`,
   [lampsWgsl, bodyWgsl],
 );

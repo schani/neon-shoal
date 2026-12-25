@@ -14,6 +14,10 @@ export const NIT = 0.01;
  */
 export const LIFT = 6;
 
+/** Share of the light under a clear coat that flakes throw back as a broad highlight instead of scattering it, and how rough that is. */
+export const FLAKES = 0.4;
+export const FLAKE_ROUGH = 0.42;
+
 export type LightKind = 'point' | 'spot' | 'rect' | 'tube';
 
 /** A lamp that lights surfaces directly, with highlights and, near the camera, shadows. */
