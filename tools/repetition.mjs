@@ -32,10 +32,11 @@ const LEEWAY = 1.2;
 
 let failed = false;
 function print(name, rows, since) {
-  const pass = rows.every((r) => r.pass);
+  const blank = rows.every((r) => r.others < 0.01);
+  const pass = !blank && rows.every((r) => r.pass);
   failed ||= !pass;
   const n = (v) => v.toFixed(2).padStart(8);
-  console.log(`\n${name}: ${pass ? 'pass' : 'FAIL'}  (${Math.round((Date.now() - since) / 1000)} s)`);
+  console.log(`\n${name}: ${blank ? 'FAIL, blank pictures' : pass ? 'pass' : 'FAIL'}  (${Math.round((Date.now() - since) / 1000)} s)`);
   console.log(`${'front'.padEnd(11)}${['m wide', 'storeys', 'bays', 'beside', 'others', 'twins'].map((h) => h.padStart(8)).join('')}`);
   for (const r of rows) console.log(`${r.name.padEnd(11)}${r.wide.toFixed(1).padStart(8)}${n(r.storeys)}${n(r.bays)}${n(r.beside)}${n(r.others)}${n(r.twins)}  ${r.pass ? 'pass' : `FAIL ${r.why.join(', ')}`}`);
   const middle = (k) => rows.map((r) => r[k]).sort((a, b) => a - b)[rows.length >> 1];
