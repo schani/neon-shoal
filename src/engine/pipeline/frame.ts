@@ -1,5 +1,5 @@
 import {
-  DepthTexture, HalfFloatType, type MRTNode, NearestFilter, type PerspectiveCamera, RenderTarget, type Scene, type Texture, UnsignedByteType, type WebGPURenderer,
+  BlendMode, DepthTexture, HalfFloatType, MaterialBlending, type MRTNode, NearestFilter, type PerspectiveCamera, RenderTarget, type Scene, type Texture, UnsignedByteType, type WebGPURenderer,
 } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
 import type { N } from '../nodes';
@@ -39,7 +39,7 @@ const SKY_DISTANCE = 420;
 
 const context = screenLightContext();
 /** Shared by all frames, so a still reuses the live picture's pipelines. */
-const SURFACE: MRTNode = mrt({ output, surface: Fn(() => vec4(octEncode(normalWorld.normalize()), float(roughness).clamp(0, 1), 1))(), motion: motionOutput });
+const SURFACE: MRTNode = mrt({ output, surface: Fn(() => vec4(octEncode(normalWorld.normalize()), float(roughness).clamp(0, 1), output.a))(), motion: motionOutput }).setBlendMode('surface', new BlendMode(MaterialBlending));
 /** One output, but its own: otherwise three.js would take this pass and the sea's mirror for the same one and rebuild pipelines whenever they alternate. */
 const BLENDED: MRTNode = mrt({ output });
 

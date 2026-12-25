@@ -25,7 +25,10 @@ async function boot(): Promise<void> {
   const game = new Game(scene, town, canvas);
   await milestone(0.65);
 
-  const resize = () => scene.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2));
+  const resize = () => {
+    scene.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2));
+    game.resized();
+  };
   addEventListener('resize', resize);
   resize();
 

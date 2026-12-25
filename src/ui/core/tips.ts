@@ -9,6 +9,23 @@ export interface Tip {
 
 const DELAY = 280;
 
+const last = { x: -1, y: -1 };
+for (const type of ['pointermove', 'pointerdown'] as const) addEventListener(type, (e) => Object.assign(last, { x: e.clientX, y: e.clientY }), true);
+
+/** Calls back when a mouse moves onto the target, not when the target appears under a resting one. */
+export function onHover(target: HTMLElement, then: () => void): void {
+  let waiting = false;
+  target.addEventListener('pointerenter', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    waiting = e.clientX === last.x && e.clientY === last.y;
+    if (!waiting) then();
+  });
+  target.addEventListener('pointermove', () => {
+    if (waiting) then();
+    waiting = false;
+  });
+}
+
 /** One shared tooltip plate. Appears on hover or while moving the focus by keyboard, never on touch. */
 export class Tips {
   private readonly el = h('div.tip.plate', { role: 'tooltip', hidden: true });
@@ -22,8 +39,7 @@ export class Tips {
   }
 
   attach(target: HTMLElement, content: () => Tip): void {
-    target.addEventListener('pointerenter', (e) => {
-      if (e.pointerType !== 'mouse') return;
+    onHover(target, () => {
       clearTimeout(this.timer);
       this.timer = window.setTimeout(() => this.show(target, content()), performance.now() - this.seen < 250 ? 0 : DELAY);
     });
