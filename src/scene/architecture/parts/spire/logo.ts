@@ -1,6 +1,6 @@
 import { filmAt, Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
 import { hash } from '../../../../model';
-import { face, glassTube, shade, swanNeck } from '../common';
+import { face, glassTube, type Landmark, landmarkAt, shade, swanNeck } from '../common';
 import { letterEdges, letterFace, letterRim, lineWidth, setLine } from '../common/letters';
 import { COOL, dark, lit, metal } from './look';
 import { nameOf } from './mark';
@@ -159,9 +159,10 @@ const BUILDS: readonly Build[] = [
   },
   /** Channel letters on the wall. */
   (w, f, at, _, r) => {
-    const m = (at.y0 + at.y1) / 2;
-    rails(w, at, at.wide / 2, m - 0.35, m + 0.35);
-    name(w, f, at, m - 0.65, 1.3, at.z + 0.08, oneOf(COLORS, r(40))[0], false);
+    // High up, clear of the lamps that wash the wall below.
+    const y = at.y1 - 1.4;
+    rails(w, at, at.wide / 2, y + 0.3, y + 1);
+    name(w, f, at, y, 1.3, at.z + 0.08, oneOf(COLORS, r(40))[0], false);
   },
   /** Neon along the edges of the emblem, on a dark sheet. */
   (w, f, at, emblem, r) => {
@@ -249,11 +250,12 @@ const BUILDS: readonly Build[] = [
   },
 ];
 
-/** Every emblem in every build. */
-export const LOGOS = EMBLEMS.length * BUILDS.length;
+const BUILD: Landmark = { name: 'logo build', kinds: BUILDS.length, lots: true, always: true };
+const EMBLEM: Landmark = { name: 'logo emblem', kinds: EMBLEMS.length, lots: true, always: true };
 
-/** The owner's sign, `kind` of `LOGOS`. */
-export function logo(w: MeshWriter, f: Front, kind: number, at: Place): void {
+/** The owner's sign: neither its build nor its emblem has its like nearby. */
+export function logo(w: MeshWriter, f: Front, at: Place): void {
+  const { town, cell } = f.c;
   const r = (salt: number) => hash(f.d.b.id, salt, 720);
-  BUILDS[kind % BUILDS.length]!(w, f, at, EMBLEMS[kind % EMBLEMS.length]!(r), r);
+  BUILDS[landmarkAt(town.grid, cell, BUILD)]!(w, f, at, EMBLEMS[landmarkAt(town.grid, cell, EMBLEM)]!(r), r);
 }

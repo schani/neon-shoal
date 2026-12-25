@@ -1,11 +1,11 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
-import { type Landmark, landmarkAt, leadOf, shade } from '../common';
+import { leadOf, shade } from '../common';
 import { clad } from './clad';
 import { wallRnd } from './design';
 import { type Tower, tower } from './form';
-import { LOGOS, logo } from './logo';
+import { logo } from './logo';
 import { beacon, body, COOL, dark, lit, metal, white } from './look';
 import { sweep } from './outline';
 import { type Bay, between, type Family, type Front, modules, piers } from './shaft';
@@ -81,8 +81,6 @@ function crownWall(w: MeshWriter, f: Front, [field]: readonly Bay[]): void {
   if (on && c.opposite > 9 && c.wall.edge % 2 === 0) w.light('rect', p.w / 2, 0.5, 0.5, { color, power: 160 * strength, w: wide * 0.8, h: 0.3, dir: [0, 0.8, -0.6], shadow: 0.5 });
 }
 
-const LOGO: Landmark = { name: 'spire logo', kinds: LOGOS, lots: true, always: true };
-
 /** Whether the owner's sign hangs on this wall: on one street front of the lead cell, or of the first beside it where the lead is not built. */
 function signed({ c, d, t }: Front): boolean {
   if (d.gesture !== 'crown' && d.b.rnd(786) > 0.35) return false;
@@ -128,7 +126,9 @@ export function cap(w: MeshWriter, f: Front): void {
   if (high && signed(f)) {
     const frame = d.crown === 'frame';
     const y1 = h + (frame ? wall : tall) - 0.3;
-    logo(w, f, landmarkAt(c.town.grid, c.cell, LOGO), { x: p.w / 2, y0: y1 - (frame ? 2 : 1.6 + tall), y1, wide: p.w * 0.66, z: out + 0.02, top: h + tall + (frame ? 0.7 : 0.02), on: d.gesture === 'crown' || d.b.rnd(788) < 0.5 });
+    // Clear of cabins, ribs and louvres.
+    const z = d.scheme === 'capsule' ? 0.5 : out + (frame || d.crown === 'wall' ? 0.02 : 0.14);
+    logo(w, f, { x: p.w / 2, y0: y1 - (frame ? 2 : 1.6 + tall), y1, wide: p.w * 0.66, z, top: h + tall + (frame ? 0.7 : 0.02), on: d.gesture === 'crown' || d.b.rnd(788) < 0.7 });
   }
   if (!high && s < 0.5) rail(w, f, tall);
   // Obstruction lights on opposite corners.

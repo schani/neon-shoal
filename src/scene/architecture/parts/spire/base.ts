@@ -223,7 +223,7 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
   // How much of the bright wall a point sees, by its distance from it.
   const spill = (d: number) => power * 0.8 * Math.sqrt(1 - d / Math.hypot(d, 1.7));
   // A side reaches less of the room, so lamps in the ceiling help.
-  const from = (x: number, zz: number) => (side === 0 ? spill(zz - back) : 0.035 + spill(side === 1 ? x - x0 : x1 - x));
+  const from = (x: number, zz: number) => (side === 0 ? spill(zz - back) : 0.075 + spill(side === 1 ? x - x0 : x1 - x));
   const at = (y: number) => (y - y0) / full;
   const [v0, v1] = [at(0), at(y1)];
   const fall = (v: number) => 0.8 + 0.2 * Math.sin(Math.PI * (v0 + (v1 - v0) * v));
@@ -319,7 +319,7 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
   const [cy, tallness] = [full / 2, full * 0.9];
   w.light('rect', m, cy, z + 0.12, { color, power: (tall ? 9000 : 5200) * power * power, w: wide * 0.9, h: tallness, shadow: 0.7 });
   // Over the heads of those who work here, from the side of the street.
-  w.light('spot', m, full - 0.1, z - 0.35, { color, power: tall ? 2600 : 900, angle: 1, w: 0.4, shadow: 0.5, range: full + 2.5, dir: [0, -1, -0.45 * (3.4 / full)] });
+  w.light('spot', m, full - 0.1, z - 0.35, { color, power: tall ? 10000 : 3600, angle: 1, w: 0.4, shadow: 0.5, range: full + 2.5, dir: [0, -1, -0.45 * (3.4 / full)] });
 };
 
 /** Post beside the doors: names of the firms, an intercom, a camera on the frame above. */
