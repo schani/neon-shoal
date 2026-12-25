@@ -191,10 +191,12 @@ class School implements Shoal {
       const c = spec.cells[Math.floor((i / spec.count) * spec.cells.length)]!;
       const r = (k: number) => hash(c, i, k, 77);
       const size = spec.size[0] + (spec.size[1] - spec.size[0]) * r(3);
+      // All over a pond, or by the middle of a cell.
+      const [a, d] = [r(0) * 6.28, spec.round ? spec.round.r * 0.9 * Math.sqrt(r(2)) : size * 0.5];
       this.fish.push({
-        x: (spec.round?.x ?? centers[c * 2]!) + (r(0) - 0.5) * size,
+        x: (spec.round?.x ?? centers[c * 2]!) + Math.cos(a) * d,
         y: spec.y[0] + (spec.y[1] - spec.y[0]) * r(1),
-        z: (spec.round?.z ?? centers[c * 2 + 1]!) + (r(2) - 0.5) * size,
+        z: (spec.round?.z ?? centers[c * 2 + 1]!) + Math.sin(a) * d,
         yaw: r(4) * 6.28,
         speed: size * 0.5,
         turn: 0,
