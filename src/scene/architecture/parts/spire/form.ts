@@ -1,10 +1,14 @@
-import { roomStyle, type Town } from '../../../../model';
+import { hash, roomHue, roomStyle, type Town } from '../../../../model';
+import type { WallCtx } from '../../context';
 
 const SPIRE = 2;
 
-/** What a floor is for. Decided by absolute level so neighbouring towers line up. */
-export type Zone = 'pavilion' | 'lobby' | 'gallery' | 'shaft' | 'sky' | 'crown';
-const ZONES: readonly Zone[] = ['pavilion', 'lobby', 'gallery', 'shaft', 'sky', 'crown'];
+/**
+ * What a floor is for. pavilion: a building of one storey. lobby, gallery: lower and upper half of the base. plant: louvred
+ * machine floor. crown: the heavy cap under the roof.
+ */
+export type Zone = 'pavilion' | 'lobby' | 'gallery' | 'shaft' | 'plant' | 'crown';
+const ZONES: readonly Zone[] = ['pavilion', 'lobby', 'gallery', 'shaft', 'plant', 'crown'];
 
 /** Everything a floor derives from the height of its tower. */
 export interface Tower {
@@ -20,13 +24,15 @@ export interface Tower {
 }
 
 const NONE: Tower = { zone: 'shaft', above: 0, under: 0, floors: 0, inset: 0, cut: 0 };
+/** Splayed corners for the glass towers, a rounded arris for concrete. */
+const CUTS = [0.55, 0.07, 0.07, 0.55, 0.07, 0.07, 0.4, 0.07];
 
 export const isSpire = (town: Town, cell: number, level: number): boolean => {
   const r = town.get(cell, level);
   return level > 0 && r !== 0 && roomStyle(r) === SPIRE;
 };
 
-/** Tall towers step in towards the top, over a recessed lobby and sky-lobbies. */
+/** Tall towers stand on a two-storey base, are belted by a machine floor and step in near the top. */
 export function tower(town: Town, cell: number, level: number): Tower {
   if (!isSpire(town, cell, level)) return NONE;
   let above = 0;
@@ -38,17 +44,15 @@ export function tower(town: Town, cell: number, level: number): Tower {
   const loaded = town.has(cell, level + above + 1);
   let zone: Zone = 'shaft';
   if (floors === 1) zone = 'pavilion';
-  else if (above === 0) zone = 'crown';
+  else if (above === 0 && !loaded) zone = 'crown';
   else if (grounded && under === 0) zone = 'lobby';
   else if (grounded && under === 1 && floors >= 5) zone = 'gallery';
-  else if (level % 6 === 0 && under >= 3 && above >= 3) zone = 'sky';
+  else if (level % 8 === 0 && under >= 4 && above >= 3) zone = 'plant';
 
   let inset = 0;
-  if (!loaded) for (const s of floors >= 15 ? [2, 5, 9] : floors >= 9 ? [2, 5] : floors >= 6 ? [1] : []) if (above < s) inset += 0.45;
-  if (zone === 'sky') inset += 0.7;
-  else if (floors >= 4 && (zone === 'lobby' || zone === 'gallery')) inset += 0.5;
+  if (!loaded) for (const s of floors >= 15 ? [3, 8] : floors >= 9 ? [3] : floors >= 6 ? [1] : []) if (above < s) inset += 0.6;
   // A room of another style on top expects the plain outline.
-  const cut = loaded && above === 0 ? 0 : floors >= 4 ? 0.85 : 0.5;
+  const cut = loaded && above === 0 ? 0 : CUTS[roomHue(town.get(cell, level))]!;
   return { zone, above, under, floors, inset, cut };
 }
 
@@ -64,3 +68,20 @@ export function towerKey(town: Town, cell: number, level: number): number {
       }
   return h;
 }
+
+/** Edge of this cell with the entrance hall, −1 for none. The upper half of a hall two storeys high asks the same question. */
+export function entrance(town: Town, cell: number, tall: boolean): number {
+  if (hash(cell, 401) > 0.62) return -1;
+  let best = -1;
+  let most = -1;
+  for (let k = 0; k < 4; k++) {
+    const n = town.neighbor(cell, k);
+    if (!town.has(n, 0) || town.has(n, 1) || (tall && town.has(n, 2))) continue;
+    const s = hash(cell, k, 402);
+    if (s > most) [most, best] = [s, k];
+  }
+  return best;
+}
+
+/** Same design, same owner: the wall round the corner carries on. */
+export const sameTower = (c: Pick<WallCtx, 'town' | 'cell' | 'level'>, cell: number): boolean => c.town.get(cell, c.level) === c.town.get(c.cell, c.level);

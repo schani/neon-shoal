@@ -394,6 +394,8 @@ export class CityScene {
   }
 
   update(dt: number): void {
+    // Everybody holds still for the photograph.
+    if (this.engine.busy) return;
     this.advanceClock(dt);
     this.moveCamera(dt);
     this.architecture.update(this.engine.camera);
@@ -443,13 +445,13 @@ export class CityScene {
     const black = Math.max(this.fade, this.cameraMode === 'walk' ? walk.fade : 0);
     // On foot the focus puller follows whoever is in front of us.
     lens.focus = this.cameraMode === 'walk' ? 0 : pose.focus;
-    lens.aperture = this.cameraMode === 'walk' ? 2.8 : pose.blur > 0.02 ? 5 / pose.blur : 0;
+    lens.aperture = this.cameraMode === 'walk' ? 1.8 : pose.blur > 0.02 ? 5 / pose.blur : 0;
     lens.exposure = 0;
     const onFoot = G.street.value * (this.photo ? 0 : 1);
     lens.motionBlur = this.stillCamera ? 0 : 0.4 * onFoot;
     const up = new Vector3(0, 0, -1).applyQuaternion(pose.rotation).y;
-    const low = this.photo ? 0 : Math.max(onFoot, clamp01(1 - (pose.position.y - 3) / 12));
-    lens.droplets = G.rain.value * low * clamp01(0.25 + up * 1.5) * 0.7;
+    const low = Math.max(onFoot, clamp01(1 - (pose.position.y - 3) / 12));
+    lens.droplets = G.rain.value * (this.photo ? 0.3 : low * clamp01(up * 1.6 - 0.5) * 0.7);
     if (this.photo) {
       lens.aperture = this.photo.aperture;
       lens.exposure = this.photo.exposure;

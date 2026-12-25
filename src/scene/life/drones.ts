@@ -1,11 +1,13 @@
 import { Matrix4 } from 'three/webgpu';
-import { type Emitter, type Engine, Fleet, droneGeometry, G, linear, parcelGeometry } from '../../engine';
+import { type Engine, Fleet, droneGeometry, G, type Light, linear, parcelGeometry } from '../../engine';
 import { nodeCell, type NodeId, nodeLevel, Rng } from '../../model';
-import { attitude, smooth, Spring, wrap } from './motion';
+import { attitude, beam, smooth, Spring, wrap } from './motion';
 import type { Chart } from './routes';
 import type { World } from './world';
 
 const MAX = 8;
+/** Linear RGB. */
+const SEARCHLIGHT = [0.86, 0.94, 1] as const;
 
 interface Drone {
   key: number;
@@ -76,7 +78,7 @@ export class Drones {
     d.t = 0;
   }
 
-  update(dt: number, tier: number, emitters: Emitter[]): void {
+  update(dt: number, tier: number, beams: Light[]): void {
     const { drones, rng } = this;
     const goal = this.roofs.length < 3 ? 0 : Math.min(MAX, Math.round([0, 2, 3, 6, 8][tier]! * Math.min(1, this.roofs.length / 30 + 0.2) * (1 - 0.5 * G.rain.value)));
     if (drones.length < goal && rng.chance(0.1)) {
@@ -153,7 +155,7 @@ export class Drones {
         attitude(this.m, x, y, z, d.yaw, d.pitch.value * -0.6, d.roll.value * -0.6, 1.25 * smooth(d.presence));
         this.parcels.add(d.key, this.m, CARD, TAPE, d.glow, d.seed);
       } else this.parcels.forget(d.key);
-      if (G.night.value > 0.3) emitters.push({ x, y: y - 0.4, z, r: d.glow[0]! * 1.5, g: d.glow[1]! * 1.5, b: d.glow[2]! * 1.5, mode: 0 });
+      if (G.night.value > 0.3) beams.push(beam(x, y - 0.3, z, d.yaw, -1.25, SEARCHLIGHT, 900, 0.3, 18));
     }
     this.fleet.end();
     this.parcels.end();
