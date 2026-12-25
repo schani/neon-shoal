@@ -1,13 +1,12 @@
 import { Mat } from '../../../engine';
 import { DECK_Y, levelBase, levelTop, LEVELS, roomSwatch } from '../../../model';
-import { flower } from '../../architecture/parts/canopy/plants';
 import { awning } from '../../architecture/parts/common/facade';
 import { edgeIn } from '../../architecture/parts/common/frames';
+import { FLUORESCENT } from '../../architecture/parts/common/lamps';
 import { block } from '../../architecture/parts/common/shapes';
 import { lantern, neonTube, strip, wallSign } from '../../architecture/parts/common/signage';
 import { crateStack, noren, stool } from '../../architecture/parts/common/street';
 import { rod, stringLights, WARM } from '../lamps';
-import { ball, bloomOf } from '../plants';
 import { corners } from '../region';
 import type { Builder, Stage } from '../stage';
 
@@ -85,141 +84,143 @@ export const nightmarket: Builder = (s) => {
   }
 };
 
-const FRUIT = [0xff8a2a, 0xe8402a, 0xf4d03a, 0x7ac43a, 0x9a3a8a, 0xff5f7a] as const;
 const CLOTH = [0x8a3a34, 0x35566a, 0x8a7440, 0x5b5f63, 0x3f5a4a, 0xa89a80] as const;
 
 /** Market stall 2.7 m wide, 1.5 m deep, open to +z, with its back at z = 0. */
 function stall(s: Stage, seed: number, index: number): void {
   const { w } = s;
   const pick = (k: number): number => (seed * (7.3 + k * 3.7) + k * 0.31 + index * 0.173) % 1;
-  const trade = Math.floor(((seed * 4.99) + index) % 6);
+  const trade = Math.floor((seed * 4.99 + index) % 5);
   const cloth = CLOTH[Math.floor(pick(1) * 6)]!;
-  const neon = PARTY[Math.floor(pick(2) * 5)]!;
-  const [hw, deep, high] = [1.35, 1.45, 2.35];
+  const [hw, deep, high] = [1.35, 1.45, 2.3];
 
-  // Frame and striped roof with a scalloped valance.
-  w.stream('detail').surface(Mat.wood, 0x5f4a38, { wear: 0.7 });
+  // Steel tube frame under a tired canvas.
+  w.stream('detail').surface(Mat.galvanised, 0x8b9092, { wear: 0.8 });
   for (const x of [-hw, hw]) {
-    w.box(x - 0.045, 0, 0.02, x + 0.045, high + 0.3, 0.11, '');
-    w.box(x - 0.045, 0, deep - 0.1, x + 0.045, high, deep - 0.01, '');
+    w.cylinder(x, 0, 0.06, high + 0.36, 0.02, 0.02, 7, 'none').cylinder(x, 0, deep, high, 0.02, 0.02, 7, 'none');
+    w.tube([[x, high + 0.34, 0.06], [x, high, deep], [x, high - 0.1, deep + 0.42]], 0.016, 6);
   }
-  w.box(-hw, high - 0.08, deep - 0.09, hw, high, deep - 0.02, '');
-  w.stream('core');
-  const strips = 9;
-  for (let i = 0; i < strips; i++) {
-    const [a, b] = [-hw - 0.2 + ((2 * hw + 0.4) * i) / strips, -hw - 0.2 + ((2 * hw + 0.4) * (i + 1)) / strips];
-    const color = i % 2 ? 0xf0e6d2 : cloth;
-    w.surface(Mat.fabric, color, { wear: 0.4 });
-    const back = high + 0.5;
-    const front = high + 0.02;
-    w.quad([a, front, deep + 0.4], [b, front, deep + 0.4], [b, back, -0.05], [a, back, -0.05]);
-    w.quad([b, front - 0.03, deep + 0.4], [a, front - 0.03, deep + 0.4], [a, back - 0.03, -0.05], [b, back - 0.03, -0.05]);
-    const m = (a + b) / 2;
-    w.quad([a, front - 0.2, deep + 0.41], [m, front - 0.3, deep + 0.41], [m, front, deep + 0.4], [a, front, deep + 0.4]);
-    w.quad([m, front - 0.3, deep + 0.41], [b, front - 0.2, deep + 0.41], [b, front, deep + 0.4], [m, front, deep + 0.4]);
+  for (const [y, z] of [[high + 0.35, 0.06], [high, deep], [high - 0.1, deep + 0.42]] as const) w.tube([[-hw, y, z], [hw, y, z]], 0.016, 6);
+  canopy(s, hw, deep, high, cloth, pick);
+  for (const [i, x] of [-0.8, 0.05, 0.85].entries()) {
+    w.prop('bulb_bare', x, high - 0.02, deep * 0.72, { glow: 1.1, seed: pick(60 + i) });
+    w.surface(Mat.rubber, 0x141516).cable([x - 0.45, high + 0.02, deep * 0.72], [x, high - 0.02, deep * 0.72], 0.05, 0.006, 3);
   }
-  strip(w, -hw, high - 0.13, hw, high - 0.09, deep, WARM, 0);
-  w.light('spot', 0, high - 0.16, deep * 0.75, { color: WARM, power: 620, angle: 1.2, w: 1, shadow: 1 });
-  s.glow(0, high - 0.35, deep * 0.7, WARM, 1.9, 0.28);
+  w.light('spot', 0, high - 0.42, deep * 0.72, { color: WARM, power: 520, angle: 1.3, w: 1.2, shadow: 1 });
+  s.glow(0, high - 0.5, deep * 0.7, WARM, 1.9, 0.12);
 
-  // Counter.
+  // Trestle with a cloth over it.
   const top = 0.86;
-  w.stream('detail').surface(Mat.wood, 0x7a5a40, { wear: 0.6 }).box(-hw + 0.06, 0, deep - 0.62, hw - 0.06, top - 0.06, deep - 0.12, 'b');
-  w.surface(Mat.fabric, cloth, { wear: 0.5 }).rect(-hw + 0.02, 0.18, hw - 0.02, top - 0.03, deep - 0.1);
-  w.surface(Mat.wood, 0xa8845c, { wear: 0.5 }).box(-hw, top - 0.06, deep - 0.68, hw, top, deep - 0.04, '');
+  w.stream('detail').surface(Mat.fabric, cloth, { wear: 0.8 });
+  const folds = 14;
+  const hem = (i: number) => deep - 0.09 + Math.sin(i * 2.3 + seed * 6) * 0.025;
+  for (let i = 0; i < folds; i++) {
+    const [a, b] = [-hw + (2 * hw * i) / folds, -hw + (2 * hw * (i + 1)) / folds];
+    w.quad([a, 0.14, hem(i)], [b, 0.14, hem(i + 1)], [b, top - 0.02, deep - 0.1], [a, top - 0.02, deep - 0.1]);
+  }
+  w.surface(Mat.plywood, 0x9a8466, { wear: 0.8 }).box(-hw, top - 0.03, deep - 0.75, hw, top, deep - 0.08, '');
+  w.surface(Mat.galvanised, 0x8b9092, { wear: 0.8 });
+  for (const x of [-hw + 0.1, hw - 0.1]) w.tube([[x, 0, deep - 0.7], [x, top - 0.03, deep - 0.45], [x, 0, deep - 0.2]], 0.014, 5);
+  TRADES[trade]!(s, top, deep, pick);
 
-  if (trade === 0 || trade === 3) fruitCrates(s, top, deep, hw, pick);
-  else if (trade === 1) skewers(s, top, deep, hw);
-  else if (trade === 2) iceCounter(s, top, deep, hw, pick);
-  else if (trade === 4) {
-    for (let i = 0; i < 7; i++) {
-      const x = -hw + 0.25 + i * 0.37;
-      w.stream('detail').surface(Mat.plastic, [0xd8d0c0, 0x7a4a3a, 0x3a5a6a][i % 3]!).cylinder(x, top, deep - 0.36, top + 0.2, 0.09, 0.13, 7, 'top');
-      flower(w, x, top + 0.18, deep - 0.36, pick(i + 10), 0.95, bloomOf(pick(i + 20)));
-    }
-    for (let i = 0; i < 5; i++) flower(w, -hw + 0.4 + i * 0.5, 0, deep + 0.18, pick(i + 30), 1.35, bloomOf(pick(i + 25)));
-  } else gadgets(s, top, deep, hw, pick);
-
-  // Sign over the front, lantern at one post.
-  if (pick(5) > 0.35) wallSign(w, 'wide', pick(6), 0, high + 0.2, 0.55, 2.1, neon, 0.4, deep + 0.42);
-  lantern(w, pick(7) > 0.5 ? hw + 0.12 : -hw - 0.12, high - 0.32, deep + 0.3, 0.15, 0.36, neon, 1.8);
+  if (pick(5) > 0.5) wallSign(w, 'wide', pick(6), 0, high + 0.12, 0.42, 1.7, PARTY[Math.floor(pick(2) * 5)]!, 0.36, deep + 0.44);
+  lantern(w, pick(7) > 0.5 ? hw + 0.05 : -hw - 0.05, high - 0.12, deep + 0.42, 0.15, 0.42, 0xe04a2c, 1.8);
   // Stock behind and beside.
-  if (pick(8) > 0.5) crateStack(w, hw + 0.55, 0, 0.45, (i) => pick(i + 40));
+  if (pick(8) > 0.4) crateStack(w, hw + 0.4, 0, 0.25, (i) => pick(i + 40));
+  w.prop('gas_bottle', -hw + 0.2, 0, 0.3, { seed: pick(9), wear: 0.8, scale: 1.2 }).prop('stool_plastic', 0.75, 0, 0.35, { tint: 0x5078a0, seed: pick(10) });
   s.spot('stall', 0, 0, 0.42, 0.5);
   s.spot('browse', -0.65, 0, deep + 0.75, 0.45, Math.PI);
   s.spot('browse', 0.65, 0, deep + 0.9, 0.45, Math.PI);
 }
 
+/** Cloth hanging between the tubes, its front edge loose. */
+function canopy(s: Stage, hw: number, deep: number, high: number, color: number, pick: Pick): void {
+  const { w } = s;
+  w.stream('foliage').surface(Mat.tarp, color, { wear: 0.8 });
+  const n = 12;
+  const rows = [[high + 0.37, 0], [high + 0.19, deep / 2], [high + 0.02, deep], [high - 0.08, deep + 0.43], [high - 0.3, deep + 0.45]] as const;
+  const id = rows.map(([y, z], j) =>
+    Array.from({ length: n + 1 }, (_, i) => {
+      const u = i / n;
+      const sag = j === 1 ? Math.sin(u * Math.PI) * 0.09 + Math.sin(u * 17) * 0.012 : 0;
+      const loose = j === 4 ? Math.sin(u * 26 + pick(70) * 6) * 0.03 : 0;
+      return w.vertex((u - 0.5) * 2 * (hw + 0.06), y - sag + loose * 0.5, z + loose, 0, j < 3 ? 0.95 : 0.3, j < 3 ? 0.25 : 0.95, u * 2.7, y + z);
+    }),
+  );
+  for (let j = 0; j + 1 < rows.length; j++)
+    for (let i = 0; i < n; i++) {
+      w.tri(id[j + 1]![i]!, id[j + 1]![i + 1]!, id[j]![i + 1]!);
+      w.tri(id[j + 1]![i]!, id[j]![i + 1]!, id[j]![i]!);
+    }
+}
+
 type Pick = (k: number) => number;
 
-function fruitCrates(s: Stage, top: number, deep: number, hw: number, pick: Pick): void {
+/** Lays a trade's goods out on the counter. */
+type Trade = (s: Stage, top: number, deep: number, pick: Pick) => void;
+
+const produce: Trade = (s, top, deep, pick) => {
   const { w } = s;
+  const goods = ['fruit_pears', 'fruit_limes', 'fruit_lychees', 'veg_onions', 'veg_sweet_potatoes'] as const;
+  w.stream('detail');
+  for (let i = 0; i < 5; i++) {
+    const x = -1.08 + i * 0.54;
+    w.push().translate(x, top + 0.06, deep - 0.36).rotate('x', 0.26);
+    w.prop(i % 2 ? 'crate_plastic_yellow' : 'basket', 0, -0.06, 0, { scale: i % 2 ? 0.95 : 1.25, seed: pick(i + 10), wear: 0.7 });
+    w.prop(goods[Math.floor(pick(i + 20) * 5)]!, 0, i % 2 ? 0.14 : 0.03, 0, { seed: pick(i + 30) });
+    w.pop();
+  }
+  w.prop('crate_plastic_red', -0.9, 0, deep + 0.12, { yaw: 0.1, seed: pick(12) }).prop('crate_plastic_yellow', 0.2, 0, deep + 0.14, { yaw: -0.05, seed: pick(13) });
+  w.prop(goods[Math.floor(pick(14) * 5)]!, 0.2, 0.2, deep + 0.14, { seed: pick(14) });
+};
+
+const noodles: Trade = (s, top, deep, pick) => {
+  const { w } = s;
+  w.stream('detail').prop('wok_burner', -0.85, 0.12, deep - 0.42, { seed: pick(10), wear: 0.8 });
+  w.prop('steamer', -0.2, top, deep - 0.42, { yaw: pick(11) * 6, seed: pick(11) }).prop('steamer', 0.2, top, deep - 0.46, { yaw: pick(12) * 6, seed: pick(12), scale: 0.85 });
+  w.prop('pot_brass', 0.62, top, deep - 0.44, { seed: pick(13), wear: 0.7 });
+  for (let i = 0; i < 4; i++) w.prop('bowl_noodle', 0.95 + (i % 2) * 0.2, top + (i > 1 ? 0.045 : 0), deep - 0.3, { seed: pick(14 + i) });
+  w.prop('bottle_dark', 1.2, top, deep - 0.6, { seed: pick(18) }).prop('bottle_green', 1.1, top, deep - 0.62, { seed: pick(19) });
+  w.anchor('steam', -0.85, top + 0.2, deep - 0.4, 0.8, 0xffe8d0).anchor('steam', 0, top + 0.45, deep - 0.4, 0.5, 0xffe8d0);
+  w.light('point', -0.85, top - 0.02, deep - 0.4, { color: 0xff7a34, power: 26, w: 0.3, mode: 2 });
+};
+
+const fish: Trade = (s, top, deep, pick) => {
+  const { w } = s;
+  w.stream('detail');
   for (let i = 0; i < 4; i++) {
-    const x = -hw + 0.36 + i * 0.655;
-    w.push().translate(x, top + 0.1, deep - 0.36).rotate('x', 0.32);
-    w.stream('detail').surface(Mat.wood, 0xb08a5a, { wear: 0.5 }).box(-0.29, -0.09, -0.28, 0.29, 0.05, 0.28, 'b');
-    w.surface(Mat.plastic, FRUIT[Math.floor(pick(i + 10) * 6)]!, { wear: 0.2 });
-    for (let j = 0; j < 9; j++) ball(w, -0.18 + (j % 3) * 0.18, 0.07 + (j === 4 ? 0.07 : 0), -0.18 + Math.floor(j / 3) * 0.18, 0.092, 5);
+    const x = -0.98 + i * 0.65;
+    w.push().translate(x, top + 0.04, deep - 0.38).rotate('x', 0.2);
+    // Crushed ice in open boxes.
+    w.surface(Mat.plastic, 0xe4e8e8, { wear: 0.5 }).box(-0.3, 0, -0.2, 0.3, 0.12, 0.2, 'bt');
+    w.surface(Mat.gravel, 0xd4e0e4, { wear: 0 }).quad([-0.29, 0.1, 0.19], [0.29, 0.1, 0.19], [0.29, 0.1, -0.19], [-0.29, 0.1, -0.19]);
+    for (let j = 0; j < 4; j++) {
+      const q = pick(i * 4 + j + 10);
+      w.push().translate(-0.21 + j * 0.14, 0.13, (q - 0.5) * 0.05).rotate('y', (q - 0.5) * 0.3);
+      w.surface(Mat.steel, i % 2 ? 0xb8908a : 0x9aa6ae, { wear: 0.4 }).tube([[0, 0, -0.16], [0, 0.008, -0.09], [0, 0.01, 0.02], [0, 0.004, 0.1]], 0.034, 7).tube([[0, 0.004, 0.1], [0, 0, 0.16]], 0.014, 5);
+      w.pop();
+    }
     w.pop();
   }
-  // Bunches hang from the beam.
-  w.stream('detail').surface(Mat.plastic, 0xf4d03a);
-  for (const x of [-0.8, 0.75]) for (let j = 0; j < 4; j++) w.tube([[x, 1.95, deep - 0.1], [x + (j - 1.5) * 0.05, 1.8, deep - 0.02], [x + (j - 1.5) * 0.09, 1.66, deep - 0.08]], 0.028, 4);
-}
+  for (let i = 0; i < 2; i++) w.prop('styrofoam_box', -0.7 + i * 0.8, 0, deep + 0.16, { yaw: (pick(30 + i) - 0.5) * 0.3, seed: pick(30 + i), wear: 0.6 });
+};
 
-function skewers(s: Stage, top: number, deep: number, hw: number): void {
+const plants: Trade = (s, top, deep, pick) => {
   const { w } = s;
-  w.stream('detail').surface(Mat.darkMetal, 0x25282a).box(-hw + 0.15, top, deep - 0.6, 0.15, top + 0.16, deep - 0.22, 'b');
-  w.stream('core').surface(Mat.neon, 0xff5a1e, { glow: 0.24 });
-  w.quad([-hw + 0.2, top + 0.165, deep - 0.26], [0.1, top + 0.165, deep - 0.26], [0.1, top + 0.165, deep - 0.56], [-hw + 0.2, top + 0.165, deep - 0.56]);
   w.stream('detail');
-  for (let i = 0; i < 8; i++) {
-    const x = -hw + 0.28 + i * 0.15;
-    w.surface(Mat.wood, 0xc8a878).box(x - 0.01, top + 0.2, deep - 0.6, x + 0.01, top + 0.215, deep - 0.12, '');
-    w.surface(Mat.plastic, i % 3 ? 0x8a4a24 : 0xc87a3a).box(x - 0.04, top + 0.18, deep - 0.52, x + 0.04, top + 0.245, deep - 0.26, '');
-  }
-  for (const x of [0.48, 0.98]) {
-    w.surface(Mat.metal, 0xb4babc).cylinder(x, top, deep - 0.38, top + 0.34, 0.19, 0.2, 10, 'top');
-    w.surface(Mat.darkMetal, 0x33383a).cylinder(x, top + 0.34, deep - 0.38, top + 0.38, 0.21, 0.05, 10, 'top');
-  }
-  w.anchor('steam', 0.5, top + 0.45, deep - 0.38, 0.5, 0xffe0c0).anchor('smoke', -0.5, top + 0.4, deep - 0.4, 0.35, 0xd8c8b8);
-  w.light('point', -0.5, top + 0.35, deep - 0.3, { color: 0xff6a2a, power: 90, w: 0.3, mode: 2 });
-}
+  for (let i = 0; i < 6; i++) w.prop(i % 3 === 1 ? 'fern' : 'potted_plant_small', -1.1 + i * 0.44, top, deep - 0.38 + (pick(i + 10) - 0.5) * 0.14, { yaw: pick(i + 10) * 6, scale: i % 3 === 1 ? 0.6 : 1.1, seed: pick(i + 10) });
+  for (let i = 0; i < 4; i++) w.prop((['potted_plant_broad', 'anthurium_small', 'pachira_small', 'potted_plant_tall'] as const)[i]!, -1 + i * 0.66, 0, deep + 0.2, { yaw: pick(i + 20) * 6, scale: 0.8, seed: pick(i + 20) });
+};
 
-function iceCounter(s: Stage, top: number, deep: number, hw: number, pick: Pick): void {
+const gadgets: Trade = (s, top, deep, pick) => {
   const { w } = s;
-  w.stream('core').surface(Mat.plastic, 0xdcf2f8, { wear: 0.1 }).quad([-hw + 0.08, top + 0.06, deep - 0.08], [0.35, top + 0.06, deep - 0.08], [0.35, top + 0.28, deep - 0.62], [-hw + 0.08, top + 0.28, deep - 0.62]);
-  w.surface(Mat.neon, 0x8adfff, { glow: 0.2 }).rect(-hw + 0.08, top, 0.35, top + 0.05, deep - 0.06);
-  w.stream('detail');
-  for (let i = 0; i < 6; i++) {
-    const x = -hw + 0.26 + i * 0.24;
-    w.push().translate(x, top + 0.2, deep - 0.35).rotate('x', 0.38).rotate('y', (pick(i + 10) - 0.5) * 0.4);
-    w.surface(Mat.metal, [0xff8a5a, 0xc8d4dc, 0x8aa8c0][i % 3]!, { wear: 0.1 });
-    w.tube([[0, 0, -0.2], [0, 0.02, -0.05], [0, 0.02, 0.08]], 0.055, 5).tube([[0, 0.02, 0.08], [0, 0.02, 0.2]], 0.035, 4);
-    w.pop();
-  }
-  // Live tank.
-  w.stream('core').surface(Mat.neon, 0x1ab8d8, { glow: 0.15 }).box(0.5, top, deep - 0.6, hw - 0.12, top + 0.42, deep - 0.18, 'b');
-  w.stream('detail').surface(Mat.darkMetal, 0x23282b).box(0.47, top + 0.42, deep - 0.63, hw - 0.09, top + 0.47, deep - 0.15, '');
-  w.light('point', 0.85, top + 0.3, deep - 0.1, { color: 0x3ad8f0, power: 70, w: 0.5 });
-}
+  w.stream('detail').prop('tv_crt', -0.95, top, deep - 0.42, { yaw: 0.2, glow: 0.7, mode: 2, seed: pick(10) }).prop('tv_crt', -0.45, top, deep - 0.45, { yaw: -0.1, seed: pick(11), wear: 0.8 });
+  w.prop('tv_wood', 0.15, top, deep - 0.42, { yaw: 0.08, glow: 0.7, mode: 1, seed: pick(12) }).prop('microwave', 0.85, top, deep - 0.42, { yaw: -0.15, seed: pick(13), wear: 0.7 });
+  w.prop('cans', 0.86, top + 0.29, deep - 0.4, { seed: pick(14) }).prop('container_plastic', -0.6, 0, deep + 0.2, { yaw: 1.5, seed: pick(15) }).prop('cardboard_box', 0.4, 0, deep + 0.18, { yaw: 0.3, seed: pick(16), wear: 0.8 });
+  w.light('point', -0.7, top + 0.25, deep, { color: 0x9fc4ff, power: 14, w: 0.3, mode: 2 });
+};
 
-function gadgets(s: Stage, top: number, deep: number, hw: number, pick: Pick): void {
-  const { w } = s;
-  w.stream('detail').surface(Mat.darkMetal, 0x2a2f33);
-  w.box(-hw + 0.1, top + 0.5, 0.1, hw - 0.1, top + 0.54, 0.42, '');
-  w.box(-hw + 0.1, top + 0.98, 0.1, hw - 0.1, top + 1.02, 0.36, '');
-  for (let i = 0; i < 9; i++) {
-    const row = i % 3;
-    const x = -hw + 0.32 + Math.floor(i / 3) * 0.85 + row * 0.08;
-    const y = [top, top + 0.54, top + 1.02][row]!;
-    const z = [deep - 0.55, 0.14, 0.12][row]!;
-    const [a, b] = [0.2 + pick(i + 10) * 0.12, 0.18 + pick(i + 20) * 0.14];
-    w.stream('detail').surface(Mat.plastic, [0x3a4046, 0xd8d4c4, 0x7a3a3a][i % 3]!).box(x - a, y, z, x + a, y + b * 2, z + 0.24, 'b');
-    w.stream('core').surface(Mat.neon, PARTY[Math.floor(pick(i + 30) * 5)]!, { glow: 0.2 }).rect(x - a + 0.04, y + 0.05, x + a - 0.04, y + b * 2 - 0.05, z + 0.25);
-  }
-  w.light('point', 0, top + 0.6, 0.6, { color: 0x7ad8ff, power: 60, w: 0.8 });
-}
+const TRADES = [produce, noodles, fish, plants, gadgets] as const;
 
 export const arch: Builder = (s) => {
   const { w, formation: f } = s;
@@ -233,10 +234,9 @@ export const arch: Builder = (s) => {
   if (bar) {
     const [c, k] = bar;
     const l = edgeIn(w, corners(grid, c), k, DECK_Y);
-    const swatch = roomSwatch(s.town.get(s.town.neighbor(c, k), 1));
     s.beat(0.1, ...w.point(l / 2, 0, 0.8));
     w.push().translate(l / 2, 0, WALL + 0.02);
-    noodleBar(s, Math.min(2.35, l / 2 - 0.55), s.rnd(c, k), swatch.neon);
+    noodleBar(s, Math.min(2.35, l / 2 - 0.55), s.rnd(c, k));
     w.pop();
   }
   // A lit board on the wall across the way.
@@ -247,7 +247,7 @@ export const arch: Builder = (s) => {
     s.beat(0.35, ...w.point(l / 2, 1.5, 0));
     const color = roomSwatch(s.town.get(s.town.neighbor(c, k), 1)).neon;
     wallSign(w, 'icon', s.rnd(c, k + 3), l * 0.3, 1.35, 1.1, 1.3, color, 0.4, WALL + 0.02);
-    neonTube(w, [[l * 0.55, 1.4, WALL + 0.1], [l * 0.66, 2.0, WALL + 0.1], [l * 0.77, 1.4, WALL + 0.1], [l * 0.88, 2.0, WALL + 0.1]], color, 2);
+    neonTube(w, [[l * 0.62, 2.35, WALL + 0.08], [l * 0.62 + 1.2, 2.35, WALL + 0.08]], FLUORESCENT, 1, 0.014, 0.5);
     crateStack(w, l * 0.68, 0, 0.35, (i) => s.rnd(c, i + 70));
   }
   // Lanterns hang in a row along the passage.
@@ -272,7 +272,7 @@ export const arch: Builder = (s) => {
 };
 
 /** Noodle counter along a wall at z = 0, guests on +z. `h` is half its length. */
-function noodleBar(s: Stage, h: number, seed: number, neon: number): void {
+function noodleBar(s: Stage, h: number, seed: number): void {
   const { w } = s;
   const front = 1.55;
   const top = 1.02;
@@ -294,18 +294,14 @@ function noodleBar(s: Stage, h: number, seed: number, neon: number): void {
   strip(w, -h + 0.1, 1.38, h - 0.1, 1.415, 0.31, WARM, 2.5, 0.4);
 
   // Pots on the back counter.
-  for (const [i, x] of [-h * 0.45, -h * 0.45 + 0.62].entries()) {
-    w.stream('detail').surface(Mat.metal, 0xb8bec0, { wear: 0.3 }).cylinder(x, 0.88, 0.28, 1.3, 0.22, 0.24, 11, 'none');
-    w.stream('core').surface(Mat.neon, 0xe8a04a, { glow: 0.06 }).cylinder(x, 1.2, 0.28, 1.24, 0.22, 0.22, 11, 'top');
-    w.anchor('steam', x, 1.35, 0.3, i ? 0.5 : 0.8, 0xffe8d0);
-  }
+  w.stream('detail').prop('pot_brass', -h * 0.45, 0.88, 0.28, { scale: 1.3, wear: 0.7 }).prop('steamer', -h * 0.45 + 0.6, 0.88, 0.28, { yaw: seed * 6 }).prop('pot_enamel', h * 0.5, 0.88, 0.26, { scale: 1.3 });
+  w.anchor('steam', -h * 0.45, 1.3, 0.3, 0.8, 0xffe8d0).anchor('steam', -h * 0.45 + 0.6, 1.35, 0.3, 0.5, 0xffe8d0);
 
   // Front counter with a raised ledge.
   w.stream('core').surface(Mat.wood, 0x6a3f28, { wear: 0.4 });
   block(w, -h, 0, front - 0.5, h, top - 0.06, front - 0.12, 0.02);
   w.surface(Mat.wood, 0xb07a48, { wear: 0.25 });
   block(w, -h - 0.08, top - 0.06, front - 0.55, h + 0.08, top, front + 0.1, 0.025);
-  strip(w, -h + 0.05, 0.12, h - 0.05, 0.16, front - 0.1, neon, 2.5);
   w.stream('detail').surface(Mat.wood, 0x8a5a38, { wear: 0.4 });
   for (let i = 0; i < Math.floor(h * 8); i++) w.box(-h + 0.12 + i * 0.25, 0.22, front - 0.12, -h + 0.18 + i * 0.25, top - 0.1, front - 0.09, 'k');
 
@@ -313,10 +309,7 @@ function noodleBar(s: Stage, h: number, seed: number, neon: number): void {
   const seats = Math.max(3, Math.round((h * 2) / 0.85));
   for (let i = 0; i < seats; i++) {
     const x = -h + ((i + 0.5) * 2 * h) / seats;
-    if ((seed * 13 + i * 0.41) % 1 < 0.75) {
-      w.stream('detail').surface(Mat.plastic, i % 2 ? 0x8a1f1f : 0x1f3a5a).cylinder(x, top, front - 0.18, top + 0.1, 0.07, 0.14, 9, 'none');
-      w.stream('core').surface(Mat.neon, 0xe0a050, { glow: 0.07 }).cylinder(x, top + 0.06, front - 0.18, top + 0.075, 0.12, 0.12, 9, 'top');
-    }
+    if ((seed * 13 + i * 0.41) % 1 < 0.75) w.stream('detail').prop('bowl_noodle', x, top, front - 0.18, { seed: (seed * 7 + i * 0.3) % 1 }).prop('bottle_dark', x + 0.22, top, front - 0.24, { seed: (seed * 3 + i * 0.7) % 1 });
     stool(w, x, 0, front + 0.48, 0xb83a2a);
     s.spot('seat', x, 0.68, front + 0.48, 0.35, Math.PI);
   }
@@ -403,8 +396,8 @@ function hung(s: Stage, p: readonly number[], q: readonly number[], sag: number,
     const [x, y, z] = on(t);
     const r = s.rnd(seed, i + 3);
     if (lanterns) {
-      const big = 0.24 + 0.12 * r;
-      const color = i % 3 === 1 ? swatch.neon : i % 3 === 2 ? 0xffb45a : 0xff5a3a;
+      const big = 0.15 + 0.06 * r;
+      const color = i % 3 ? 0xff5a3a : WARM;
       lantern(w, x, y - 0.05, z, big, big * 2.2, color, 4);
       s.glow(x, y - 0.17 - big * 1.1, z, color, big * 5, 0.5, 'lantern', r);
       continue;

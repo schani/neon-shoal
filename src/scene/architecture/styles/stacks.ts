@@ -17,7 +17,7 @@ export const stacks: StyleBuilder = {
   roof: stacksRoof,
   under(w, c) {
     const slab = slabColor(c);
-    underside(w, c, { mat: Mat.stainedConcrete, color: slab, beam: slab, light: 0xe6ffe0 });
+    underside(w, c, { mat: Mat.stainedConcrete, color: slab, beam: slab });
     const { hx, hz } = centreFrame(w, c.foot, c.y);
     batten(w, 0, -0.32, 0, 1.2, { glow: 0.55 });
     w.anchor('lamp', 0, -0.4, 0, 1, 0xe6ffe0);

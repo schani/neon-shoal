@@ -41,6 +41,21 @@ export function glazing(w: MeshWriter, f: Front, x0: number, y0: number, x1: num
   const u = Math.floor(c.frnd(c.wall.edge, 90) * 5) * 1.5;
   const v = c.level * 3.4;
   w.surface(Mat.glass, k.glass, { seed: officeSeed(c), wear: 0.25 }).rect(x0, y0, x1, y1, z, [u, v + low, u + n * 1.5, v + 3.39]);
+  frames(w, k, x0, y0, x1, y1, z, n);
+}
+
+/** Aluminium frame of a row of panes, a tilting light at the head of some of them. */
+function frames(w: MeshWriter, k: Look, x0: number, y0: number, x1: number, y1: number, z: number, n: number): void {
+  w.stream('detail');
+  metal(w, k);
+  const [t, d] = [0.03, 0.055];
+  for (let i = 0; i <= n; i++) {
+    const x = Math.min(x1 - t, Math.max(x0 + t, x0 + ((x1 - x0) * i) / n));
+    w.box(x - t, y0, z, x + t, y1, z + d, 'ktb');
+  }
+  w.box(x0, y0, z, x1, y0 + 0.055, z + d, 'klrb').box(x0, y1 - 0.055, z, x1, y1, z + d, 'klrt');
+  if (y1 - y0 > 1.5) w.box(x0, y1 - 0.62, z, x1, y1 - 0.575, z + d - 0.01, 'klr');
+  w.stream('core');
 }
 
 interface Ends {

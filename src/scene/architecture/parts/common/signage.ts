@@ -234,17 +234,5 @@ export function lantern(w: MeshWriter, x: number, y: number, z: number, r: numbe
   bulb(w, x, y0 + h / 2, z, slot.color, nits(glow) * Math.PI * r * h * 0.6, { w: r * 2, shadow: 0.15 });
 }
 
-/** Lanterns on a cable between two local points. Every other one lights the street. */
-export function lanternString(w: MeshWriter, a: readonly [number, number, number], b: readonly [number, number, number], colors: readonly number[], r = 0.15, spacing = 1.2): void {
-  const sag = 0.4;
-  w.stream('detail').surface(Mat.rubber, 0x17191b);
-  cable(w, a, b, sag, 0.012, 8);
-  const n = Math.max(1, Math.floor(Math.hypot(b[0] - a[0], b[2] - a[2]) / spacing));
-  for (let i = 0; i < n; i++) {
-    const t = (i + 0.5) / n;
-    lantern(w, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t) + 0.08, a[2] + (b[2] - a[2]) * t, r, r * 2.5, colors[i % colors.length]!, i % 2 ? 0 : 2);
-  }
-}
-
 /** Every sign of a shape that suits these trades. */
 export const signsFor = (shape: SignShape, tags: readonly SignSlot['tags'][number][]): readonly SignSlot[] => SIGN_SLOTS[shape].filter((s) => s.tags.some((t) => tags.includes(t)));
