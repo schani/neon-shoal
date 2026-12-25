@@ -26,7 +26,8 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 - `newSign(w, shape, wish)` gives a sign whose name no other house within 80 m has: every cell has a number of its own there (`turnsOf`), and `signOf` turns numbers into names set from single letters (`signage/typeset.ts`). To add names or trades: `signage/letters.ts`, then run `letters.mjs`.
 - `signSlot(shape, seed, wish)` picks a drawn label, poster or lantern. To draw one: name it in `signage/signList.ts`, draw it in `tools/assets/windows/signs/designs.js`, run `signs.mjs`.
 - `wallSign`, `bladeSign`, `signStack`, `roofSign`, `screen` (`parts/common`) build box, brackets, cable and light.
-- Pictures reach the GPU through `TextureArray` (`engine/textures/`): small tier first, block-compressed by compute, the full tier later without a recompile.
+- Pictures reach the GPU through `TextureArray` (`engine/textures/`): block-compressed by compute, at the small tier or the full one, without a recompile.
+- `PictureQueue` decides which: several times a second whoever owns pictures tells it how many pixels each covers on the screen (`each`, `see`). Most blurred first, within a time budget per frame; what nobody sees stays small. New pictures that follow the camera need `counted: true` and a `see`.
 - Vents, doors, lamps, seats and other points of interest are recorded with `anchor()` and read back through `Architecture.anchors(...kinds)`.
 - Room geometry is cached: a style may look only at its context and at rooms within one level and one shared vertex.
 - Transparent materials apply `fog.transparent()` themselves; opaque ones are fogged in post.

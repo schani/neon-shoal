@@ -123,7 +123,6 @@ function produce(s: Stage, pick: Pick): void {
       w.pop();
       if (row) w.prop('crate_plastic_red', x, 0, DEEP + 0.22, { yaw: Math.PI / 2, wear: 0.8, scale: 0.9 });
     }
-  w.prop('basket', 0.05, TOP + 0.33, DEEP - 0.62, { yaw: 0.4 });
   bareBulb(w, -0.72, 2.78, DEEP - 0.2, 0.5, 260);
   bareBulb(w, 0.7, 2.78, DEEP - 0.25, 0.4, 260);
   buyers(s, [[-0.65, 0.95], [0.6, 1.05]]);

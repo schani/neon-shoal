@@ -204,7 +204,7 @@ interface Scratch {
   blocks: GPUBuffer;
 }
 
-/** Turns decoded pictures into block-compressed, mip-mapped layers, entirely on the GPU. One picture at a time. */
+/** Turns decoded pictures into block-compressed, mip-mapped layers, entirely on the GPU. */
 export class BlockEncoder {
   private readonly sampler: GPUSampler;
   private readonly ready = new Map<TextureKind, Promise<readonly [GPUComputePipeline, GPUComputePipeline, GPUComputePipeline]>>();
@@ -226,12 +226,12 @@ export class BlockEncoder {
     return p;
   }
 
-  /** Fill every mip of one layer. A picture smaller than the layer is enlarged. */
-  async write(target: GPUTexture, layer: number, kind: TextureKind, picture: ImageBitmap, { planes, flipY, cutout, glow }: UploadOptions): Promise<void> {
+  /** Fill every mip of one layer. A picture smaller than the layer is enlarged. Returns the pixels written. */
+  async write(target: GPUTexture, layer: number, kind: TextureKind, picture: ImageBitmap, { planes, flipY, cutout, glow }: UploadOptions): Promise<number> {
     const { device } = this;
     const [unpack, halve, encode] = await this.prepare(kind);
     const size = target.width;
-    const { work, blocks } = this.scratchFor(size);
+    const { work, blocks, first } = this.scratchFor(size);
     const src = device.createTexture({ size: [picture.width, picture.height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
     device.queue.copyExternalImageToTexture({ source: picture }, { texture: src, premultipliedAlpha: false }, [picture.width, picture.height]);
 
@@ -255,7 +255,7 @@ export class BlockEncoder {
     const uniforms = device.createBuffer({ size: table.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(uniforms, 0, table);
     const block = (i: number): GPUBindingResource => ({ buffer: uniforms, offset: i * step, size: 16 });
-    const view = (i: number): GPUTextureView => work.createView({ baseMipLevel: i, mipLevelCount: 1 });
+    const view = (i: number): GPUTextureView => work.createView({ baseMipLevel: first + i, mipLevelCount: 1 });
 
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginComputePass();
@@ -272,9 +272,9 @@ export class BlockEncoder {
       encoder.copyBufferToTexture({ buffer: blocks, offset: offsets[i]! * 4, bytesPerRow: stride * 4, rowsPerImage: across }, { texture: target, mipLevel: i, origin: [0, 0, layer] }, [extent, extent, 1]);
     });
     device.queue.submit([encoder.finish()]);
-    await device.queue.onSubmittedWorkDone();
     src.destroy();
     uniforms.destroy();
+    return (size * size * 4) / 3;
   }
 
   /** Give the working memory back until the next picture. */
@@ -284,13 +284,16 @@ export class BlockEncoder {
     this.scratch = undefined;
   }
 
-  private scratchFor(size: number): Scratch {
-    if (this.scratch?.size === size) return this.scratch;
-    this.release();
-    const { device } = this;
-    const work = device.createTexture({ size: [size, size], format: 'rgba16float', mipLevelCount: Math.floor(Math.log2(size)) + 1, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
-    const bytes = (canCompress(device) ? 1 : 4) * size * size * 1.5 + 65536;
-    const blocks = device.createBuffer({ size: Math.ceil(bytes / 4) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
-    return (this.scratch = { size, work, blocks });
+  /** Working memory for a layer of this size, from its mip `first` on. */
+  private scratchFor(size: number): Scratch & { first: number } {
+    if (!this.scratch || this.scratch.size < size) {
+      this.release();
+      const { device } = this;
+      const work = device.createTexture({ size: [size, size], format: 'rgba16float', mipLevelCount: Math.floor(Math.log2(size)) + 1, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+      const bytes = (canCompress(device) ? 1 : 4) * size * size * 1.5 + 65536;
+      const blocks = device.createBuffer({ size: Math.ceil(bytes / 4) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+      this.scratch = { size, work, blocks };
+    }
+    return { ...this.scratch, first: Math.log2(this.scratch.size / size) };
   }
 }

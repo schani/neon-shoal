@@ -1,5 +1,5 @@
 import { Color, CustomBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, type Scene, type StorageTexture } from 'three/webgpu';
-import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, mix, smoothstep, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, mix, smoothstep, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
@@ -22,18 +22,20 @@ interface Recipe {
   /** Radius of the ring particles start on. */
   ring: number;
   size: number;
+  /** Seconds over which they set out. */
+  spell: number;
 }
 
 const RECIPES: Record<BurstKind, Recipe> = {
-  dust: { id: 0, count: 34, life: 1.5, out: 4.2, up: 1.1, ring: 2.9, size: 1.1 },
-  sparks: { id: 1, count: 46, life: 0.95, out: 6, up: 6.5, ring: 0.3, size: 0.05 },
-  spray: { id: 2, count: 260, life: 1.1, out: 2.6, up: 6, ring: 3, size: 0.045 },
-  pour: { id: 3, count: 220, life: 1, out: 0.9, up: 0.5, ring: 3.1, size: 0.05 },
-  smoke: { id: 4, count: 7, life: 2.4, out: 0.1, up: 0.3, ring: 0.03, size: 0.16 },
+  dust: { id: 0, count: 34, life: 1.5, out: 4.2, up: 1.1, ring: 2.9, size: 1.1, spell: 0.05 },
+  sparks: { id: 1, count: 46, life: 0.95, out: 6, up: 6.5, ring: 0.3, size: 0.05, spell: 0.05 },
+  spray: { id: 2, count: 260, life: 1.1, out: 2.6, up: 6, ring: 3, size: 0.045, spell: 0.05 },
+  pour: { id: 3, count: 220, life: 1, out: 0.9, up: 0.5, ring: 3.1, size: 0.05, spell: 0.9 },
+  smoke: { id: 4, count: 16, life: 0.8, out: 0.05, up: 0.02, ring: 0.006, size: 0.05, spell: 0.55 },
 };
 /** Per kind: air drag (1/s), gravity (m/s²) and size (m). */
-const DRAG = [2.6, 1.1, 0.8, 0.5, 1.4];
-const FALL = [-0.25, 9, 11, 9.8, -0.15];
+const DRAG = [2.6, 1.1, 0.8, 0.5, 3.2];
+const FALL = [-0.25, 9, 11, 9.8, -0.3];
 const SIZE = Object.values(RECIPES).map((r) => r.size);
 
 const byKind = (kind: N, values: readonly number[]): N => {
@@ -41,6 +43,9 @@ const byKind = (kind: N, values: readonly number[]): N => {
   for (let i = 1; i < values.length; i++) out = kind.equal(i).select(float(values[i]!), out);
   return out;
 };
+
+/** Speed of a breath, metres per second. */
+const BREATH = 1;
 
 /** Clouds rather than drops or embers. */
 const soft = (kind: N): N => kind.equal(0).or(kind.equal(4));
@@ -99,14 +104,14 @@ export class Bursts {
       const travel: N = slow.oneMinus().div(k).toVar();
       const p: N = launch.xyz.add(speed.xyz.mul(travel)).toVar();
       p.y.subAssign(g0.mul(t.sub(travel)).div(k));
-      p.xz.addAssign(G.wind.mul(t.sub(travel)).mul(soft(kind).select(float(0.7), float(0.1))));
+      p.xz.addAssign(G.wind.mul(t.sub(travel)).mul(byKind(kind, [0.7, 0.1, 0.1, 0.1, 0.25])));
       const v: N = speed.xyz.mul(slow).sub(vec3(0, g0.div(k).mul(slow.oneMinus()), 0)).toVar();
       const ground: N = roofs.at(p.xz).add(0.05);
       const landed: N = p.y.lessThan(ground).and(launch.y.greaterThan(ground.sub(0.6)));
       p.y.assign(landed.select(ground, p.y));
 
       const base: N = look.w.fract().mul(0.7).add(0.65).mul(byKind(kind, SIZE)).toVar();
-      const grow: N = soft(kind).select(age.max(0).sqrt().mul(1.9).add(0.5), float(1));
+      const grow: N = soft(kind).select(kind.equal(4).select(age.max(0).mul(3.4).add(0.7), age.max(0).sqrt().mul(1.9).add(0.5)), float(1));
       const size: N = base.mul(grow).toVar();
       const c: N = uv().sub(0.5).toVar();
       const spin: N = seed.mul(40).add(t.mul(soft(kind).select(float(0.4), landed.select(float(0), float(7))))).toVar();
@@ -117,8 +122,12 @@ export class Bursts {
       const streak: N = vec2(axis.x.mul(c.y).mul(v.length().mul(0.05).add(1.2)).add(axis.y.mul(c.x)), axis.y.mul(c.y).mul(v.length().mul(0.05).add(1.2)).sub(axis.x.mul(c.x)));
       const flat: N = soft(kind).select(turned, streak.mul(2.2));
       vAge.assign(age);
-      vLight.assign(gi.inscatter(p).mul(1.6).add(gi.irradiance(p, vec3(0, 1, 0)).mul(0.55)).add(G.sunColor.mul(0.12)));
-      const alive: N = t.greaterThanEqual(0).and(age.lessThan(1));
+      const alive: N = t.greaterThanEqual(0).and(age.lessThan(1)).toVar();
+      const sky: N = gi.irradiance(p, vec3(0, 1, 0)).toVar();
+      vLight.assign(gi.inscatter(p).mul(1.6).add(sky.mul(0.55)).add(G.sunColor.mul(0.12)));
+      If(alive.and(kind.equal(4)), () => {
+        vLight.assign(gi.lamps.air(p, p.sub(cameraPosition).normalize(), float(0.4)).mul(3).add(sky.mul(0.35)).add(G.sunColor.mul(0.03)));
+      });
       return alive.select(cameraProjectionMatrix.mul(vec4(centre.add(vec3(flat.mul(size), 0)), 1)), vec4(0, 0, -2, 1));
     })();
     m.colorNode = F(() => {
@@ -131,10 +140,13 @@ export class Bursts {
       const spark: N = smoothstep(1, 0, r).pow(2);
       const bead: N = smoothstep(1, 0.2, r).mul(smoothstep(0, 0.5, left));
       const hot: N = mix(vTint, vec3(1, 0.85, 0.6), 0.45).mul(left.mul(left)).mul(14);
+      // Fine smoke scatters blue, and shows only where it is dense or a lamp is near.
+      const breath: N = smoothstep(1, 0, r.add(puff.sub(0.5).mul(1.7))).mul(smoothstep(0, 0.1, vAge)).mul(left).mul(0.13);
+      const breathOut: N = vec4(vLight.mul(vec3(0.66, 0.78, 1)).mul(breath), breath.mul(0.6));
       const dustOut: N = vec4(vLight.mul(vec3(0.62, 0.6, 0.58)).mul(dust), dust);
       const sparkOut: N = vec4(hot.mul(spark), 0);
       const sprayOut: N = vec4(vLight.mul(vec3(0.9, 1, 1)).mul(bead).mul(0.6), bead.mul(0.25));
-      const picked: N = soft(vKind.round()).select(dustOut, is(1).select(sparkOut, sprayOut));
+      const picked: N = is(4).select(breathOut, is(0).select(dustOut, is(1).select(sparkOut, sprayOut)));
       const dist: N = cameraPosition.sub(launch.xyz).length();
       return picked.mul(exp(dist.mul(G.fogDensity).mul(-0.6)));
     })();
@@ -146,8 +158,10 @@ export class Bursts {
     scene.add(this.mesh);
   }
 
-  emit(kind: BurstKind, x: number, y: number, z: number, color: number, delay: number): void {
+  /** `yaw`: where a breath goes; everything else spreads to all sides. */
+  emit(kind: BurstKind, x: number, y: number, z: number, color: number, delay: number, yaw: number): void {
     const r = RECIPES[kind];
+    const breath = kind === 'smoke' ? BREATH : 0;
     tint.set(color);
     const now = G.time.value as number;
     const first = this.next;
@@ -159,8 +173,9 @@ export class Bursts {
       const out = r.out * (0.35 + Math.random());
       const c = Math.cos(a);
       const s = Math.sin(a);
-      this.launch.setXYZW(at, x + c * ring, y + 0.1 + Math.random() * 0.3, z + s * ring, now + delay + Math.random() * (kind === 'pour' ? 0.9 : 0.05));
-      this.speed.setXYZW(at, c * out, r.up * (0.25 + Math.random()), s * out, r.life * (0.6 + Math.random() * 0.6));
+      this.launch.setXYZW(at, x + c * ring, y + (breath ? 0 : 0.1 + Math.random() * 0.3), z + s * ring, now + delay + Math.random() * r.spell);
+      const ahead = breath * (0.6 + Math.random() * 0.6);
+      this.speed.setXYZW(at, c * out + Math.sin(yaw) * ahead, r.up * (0.25 + Math.random()) - ahead * 0.12, s * out + Math.cos(yaw) * ahead, r.life * (0.6 + Math.random() * 0.6));
       this.look.setXYZW(at, tint.r, tint.g, tint.b, r.id + Math.random() * 0.98);
     }
     for (const a of [this.launch, this.speed, this.look]) {

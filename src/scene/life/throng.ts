@@ -452,6 +452,7 @@ export class Throng {
     for (let s = 0; s < street.count; s++) inView[s] = seen[s] && view.sees((street.sx[s * 4] + street.sx[s * 4 + 2]) / 2, DECK_Y + 1, (street.sz[s * 4] + street.sz[s * 4 + 2]) / 2, 6) ? 1 : 0;
     if (cut) {
       this.part(player);
+      heed.fill(1);
       this.opened = time;
     }
     if (time - this.opened < BLINK) this.tailor.change();

@@ -944,6 +944,9 @@ export class People {
     }
     Object.assign(puppet, { coat: coatOf(p.wearing), open: p.open, soaked: p.open > 0.5 ? 0.35 : 1 });
     puppet.advance(dt);
-    if (p.body.exhales) this.engine.weather.burst('smoke', p.x + Math.sin(p.yaw) * 0.22, y + 1.55 * p.look.size, p.z + Math.cos(p.yaw) * 0.22, 0);
+    if (p.body.exhales) {
+      const [to, tall] = [p.yaw + p.lookYaw, this.crowd.avatars[p.look.avatar]!.height * p.look.size];
+      this.engine.weather.burst('smoke', p.x + Math.sin(to) * 0.15, puppet.y + tall * (puppet.seated ? 0.69 : 0.905), p.z + Math.cos(to) * 0.15, 0, 0, to);
+    }
   }
 }

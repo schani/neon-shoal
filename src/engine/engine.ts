@@ -19,9 +19,10 @@ import { FEATURES } from './pipeline/quality';
 import { ambientOcclusion, hybridReflection } from './pipeline/screenLight';
 import { Props } from './props/props';
 import { ask, patience, type Trouble } from './pulse';
-import { CityGeometry } from './scene-gpu/cityGeometry';
+import { CityGeometry, FIRST_DECAL } from './scene-gpu/cityGeometry';
 import { Views } from './scene-gpu/views';
 import { Sky } from './sky/sky';
+import { PictureQueue } from './textures/pictureQueue';
 import { setTextureDetail } from './textures/textureArray';
 import { Fleet } from './vehicles/fleet';
 import { Water } from './water/water';
@@ -53,6 +54,8 @@ const WANTED_LIMITS = [
 
 /** Part ids beyond the town's own, for animated geometry that is not a room. The first one is the room count. */
 export const SPARE_PARTS = 8192;
+/** Milliseconds that the first picture may wait for its models, and again for its details. */
+const SHARPEN = 3000;
 /** Seconds the slowest chip may take over a few shaders. */
 const COMPILE = 120;
 
@@ -71,8 +74,7 @@ export class Engine {
   readonly city: Record<Stream, NodeMaterial>;
   /** Everything built from `city` materials that stands still, by part. */
   readonly geometry: CityGeometry;
-  /** Resolves when signs are drawn and every surface has its first tier. */
-  readonly texturesReady: Promise<void>;
+  private readonly pictures: PictureQueue;
   readonly sky: Sky;
   readonly lights: Lights;
   readonly props: Props;
@@ -86,6 +88,8 @@ export class Engine {
   readonly stats: EngineStats = { fps: 0, cpuMs: 0, gpuMs: 0, triangles: 0, drawCalls: 0 };
 
   private frames = 0;
+  /** The view has jumped since the last frame. */
+  private jumped = true;
   private silent = (_: boolean): void => {};
 
   private constructor(
@@ -101,11 +105,16 @@ export class Engine {
     this.anim = new PartAnim(partCount + SPARE_PARTS);
     this.fieldLens = new FieldLens(partCount + SPARE_PARTS);
     const roofs = new Roofs();
-    const { streams, ready, surfaces, film } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
+    const { streams, ready, see, surfaces, film } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
     this.city = streams;
-    this.texturesReady = ready;
+    this.loading.push(ready);
     const views = new Views(renderer, this.scene);
     this.geometry = new CityGeometry(renderer, this.scene, streams, views);
+    this.pictures = PictureQueue.of(gpuDevice(renderer));
+    this.pictures.each((sight) => {
+      const near = this.geometry.measure(sight);
+      see(near.subarray(0, FIRST_DECAL), near.subarray(FIRST_DECAL));
+    });
     this.fleet = new Fleet(this.scene, this.gi, this.fog, surfaces, film);
     this.props = new Props(renderer, this.scene, views, this.gi, this.anim, this.fieldLens, roofs);
     this.props.onChange = () => {
@@ -195,17 +204,22 @@ export class Engine {
   /** The picture jumps: forget what the last frames looked like. */
   cut(): void {
     this.pipeline.cut();
+    this.jumped = true;
   }
 
-  /** Compile every shader up front, so neither the first frame nor the first room stalls. Progress runs 0..1. */
+  /** Compile every shader up front, so neither the first frame nor the first room stalls, and load what the camera sees. Progress runs 0..1. */
   async warmup(onProgress: (progress: number) => void = () => {}): Promise<void> {
+    this.pictures.look(this.camera, this.renderer.domElement.height, true);
     await Promise.all(this.loading);
     const { heard, stop } = patience(COMPILE, this.silent);
     await this.pipeline.compile((done, total) => {
       heard();
       onProgress(done / total);
     }).finally(stop);
-    await this.texturesReady;
+    await Promise.race([this.props.library.settle(), new Promise((done) => setTimeout(done, SHARPEN))]);
+    this.pictures.look(this.camera, this.renderer.domElement.height, true);
+    await this.pictures.ready(SHARPEN);
+    this.pictures.hidden = false;
   }
 
   /** A still is being exposed and the live view holds. */
@@ -246,6 +260,8 @@ export class Engine {
     this.water.update(dt);
     this.weather.update(dt, this.camera);
     this.fleet.update(this.camera, this.renderer.domElement.height);
+    this.pictures.look(this.camera, this.renderer.domElement.height, this.jumped);
+    this.jumped = false;
     this.pipeline.render(dt);
     this.frames++;
     this.pipeline.endTiming(dt);

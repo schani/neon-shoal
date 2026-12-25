@@ -1,4 +1,5 @@
 import { DataUtils, Quaternion, StorageBufferAttribute, Vector3 } from 'three/webgpu';
+import type { Sight } from '../textures/sight';
 import type { PropName, PropRef } from './catalog';
 import { MODEL_ID, NAMES } from './library';
 
@@ -73,6 +74,18 @@ export class Instances {
     r.used = refs.length;
     this.recount(r, 1);
     return true;
+  }
+
+  /** Pixels that a metre of each model covers on the screen, in its largest copy. `reach`: how far each model goes from its origin. */
+  measure(sight: Sight, reach: Float32Array, near: Float32Array): void {
+    const { words, floats } = this;
+    near.fill(0);
+    for (let o = 0; o < this.high * WORDS; o += WORDS) {
+      const model = words[o + 8]! & 1023;
+      if (model === EMPTY) continue;
+      const scale = floats[o + 3]!;
+      near[model] = Math.max(near[model]!, sight.scale(floats[o]!, floats[o + 1]!, floats[o + 2]!, reach[model]! * scale) * scale);
+    }
   }
 
   /** Everything placed. */

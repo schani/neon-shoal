@@ -183,7 +183,7 @@ export class CityScene {
     this.findPlaces();
     this.life.rebuild(this.formations, {
       fields: this.fields,
-      street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'berth', 'landing'),
+      street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'),
       places: this.formationView.anchors(),
     });
   }
@@ -408,6 +408,12 @@ export class CityScene {
     const blob = this.engine.capture(width, height).catch(() => null);
     camera.fov = usual;
     return blob;
+  }
+
+  /** Get everything the first picture needs. Progress runs 0..1. */
+  warmup(onProgress: (progress: number) => void): Promise<void> {
+    this.moveCamera(0);
+    return this.engine.warmup(onProgress);
   }
 
   update(dt: number): void {
