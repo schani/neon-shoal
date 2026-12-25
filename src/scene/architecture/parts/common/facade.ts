@@ -107,14 +107,6 @@ export function slats(w: MeshWriter, x0: number, y0: number, x1: number, y1: num
   w.tri(i, i + 2, i + 3);
 }
 
-/** Split-system condenser on brackets, origin at the bottom centre of its back. */
-export function acUnit(w: MeshWriter, x: number, y: number, z: number, color = 0xb9bdb8): void {
-  w.stream('detail').surface(Mat.plastic, color, { wear: 0.65 });
-  raised(w, x - 0.42, y, x + 0.42, y + 0.6, z + 0.04, z + 0.42, 0.03);
-  w.surface(Mat.grate, 0x2b2f31).rect(x - 0.34, y + 0.07, x + 0.14, y + 0.53, z + 0.425);
-  w.surface(Mat.darkMetal, 0x3a3d40).box(x - 0.36, y - 0.07, z, x - 0.28, y, z + 0.4).box(x + 0.28, y - 0.07, z, x + 0.36, y, z + 0.4);
-}
-
 /** Rail along local x from x0 to x1 at depth z: posts and `bars` horizontal tubes. */
 export function railing(w: MeshWriter, x0: number, x1: number, y: number, z: number, color: number, height = 1.05, bars = 2, mat: MatId = Mat.metal): void {
   const l = x1 - x0;
@@ -151,12 +143,6 @@ export function awning(w: MeshWriter, x0: number, x1: number, y: number, reach: 
   sheet(w, x0, y0 - 0.22, x1, y0, z1);
   w.stream('detail').surface(Mat.metal, 0x8a8f94);
   for (const x of [x0 + 0.04, x1 - 0.04]) w.tube([[x, y - drop - 0.35, z], [x, y0 - 0.02, z1 - 0.05]], 0.025, 3);
-}
-
-/** Downpipe or riser from y0 to y1 with brackets. */
-export function riser(w: MeshWriter, x: number, z: number, y0: number, y1: number, r: number, color: number, mat: MatId = Mat.metal): void {
-  w.stream('detail').surface(mat, color, { wear: 0.6 }).cylinder(x, y0, z, y1, r, r, 6, 'none');
-  w.box(x - r - 0.03, y1 - 0.35, 0, x + r + 0.03, y1 - 0.27, z + r + 0.02);
 }
 
 /** Louvred vent. */

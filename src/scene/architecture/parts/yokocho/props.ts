@@ -1,18 +1,22 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import { bulb, TUNGSTEN } from '../common';
+import type { RoomCtx } from '../../context';
+import { cable, downlight, HALOGEN } from '../common';
 
-/** Squat stone lantern with a glowing firebox. */
-export function stoneLantern(w: MeshWriter): void {
-  w.stream('core').surface(Mat.concrete, 0x8a857c, { wear: 0.8 });
-  w.cylinder(0, 0, 0, 0.28, 0.42, 0.34, 6, 'top').cylinder(0, 0.28, 0, 1.15, 0.16, 0.14, 6, 'none').cylinder(0, 1.15, 0, 1.32, 0.2, 0.36, 6, 'top');
-  w.surface(Mat.neon, 0xffa850, { glow: 0.42 }).cylinder(0, 1.32, 0, 1.72, 0.22, 0.22, 6, 'none');
-  w.surface(Mat.concrete, 0x77736b, { wear: 0.8 });
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2;
-    const [x, z] = [Math.cos(a) * 0.22, Math.sin(a) * 0.22];
-    w.box(x - 0.05, 1.3, z - 0.05, x + 0.05, 1.74, z + 0.05, 'tb');
-  }
-  w.cylinder(0, 1.72, 0, 2.02, 0.52, 0.12, 6, 'both').cylinder(0, 2.02, 0, 2.24, 0.1, 0.03, 5, 'none');
-  bulb(w, 0, 1.5, 0, TUNGSTEN, 130, { w: 0.4, shadow: 0.5 });
-  w.anchor('lamp', 0, 1.5, 0, 1, 0xffa850);
+/** Timber pole with an enamel shade: the lane's own street light. */
+export function poleLamp(w: MeshWriter, c: RoomCtx): void {
+  const lean = (c.crnd(840) - 0.5) * 0.12;
+  const h = 3.7;
+  w.stream('core').surface(Mat.timber, 0x6f6152, { wear: 0.9 }).tube([[0, 0, 0], [lean * 0.5, h * 0.5, 0], [lean, h + 0.6, 0]], 0.085, 8);
+  w.surface(Mat.concrete, 0x8a867c, { wear: 0.9 }).cylinder(0, 0, 0, 0.16, 0.19, 0.15, 8, 'top');
+  w.stream('detail').surface(Mat.rust, 0xffffff, { wear: 0.8 });
+  w.tube([[lean, h - 0.25, 0.05], [lean, h + 0.02, 0.3], [lean, h + 0.05, 0.72], [lean, h - 0.05, 0.82]], 0.016, 5);
+  w.stream('core').surface(Mat.chippedPaint, 0x5f7468, { wear: 0.7 }).cylinder(lean, h - 0.2, 0.82, h - 0.08, 0.23, 0.06, 12, 'none');
+  w.surface(Mat.chippedPaint, 0xc8c4b6, { wear: 0.5 });
+  w.cylinder(lean, h - 0.205, 0.82, h - 0.2, 0.224, 0.224, 12, 'both');
+  w.surface(Mat.neon, HALOGEN, { glow: 0.62 }).cylinder(lean, h - 0.27, 0.82, h - 0.16, 0.035, 0.045, 7, 'both');
+  downlight(w, lean, h - 0.24, 0.82, HALOGEN, 130, 1.25, { shadow: 0.7 });
+  w.anchor('lamp', lean, h - 0.24, 0.82, 1, HALOGEN);
+  w.stream('detail').surface(Mat.rubber, 0x17181a);
+  cable(w, [lean, h - 0.2, 0.06], [0.07, 1.6, 0.06], 0.03, 0.009, 4);
+  w.prop('meter_electric', lean * 0.3, 1.5, 0.085, { wear: 0.8 });
 }

@@ -1,4 +1,7 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
+import type { WallCtx } from '../../context';
+import { laundry } from './cloth';
+import { at } from './frames';
 
 type V3 = readonly [number, number, number];
 
@@ -59,14 +62,35 @@ export function airCon(w: MeshWriter, x: number, y: number, z: number, seed: num
 /** Sheet-metal duct with a swan neck or cowl; steams at its mouth. */
 export function flue(w: MeshWriter, x: number, z: number, y0: number, y1: number, size: number, top: 'through' | 'cowl', steam = true): void {
   const r = size / 2;
-  w.stream('core').surface(Mat.galvanised, 0xffffff, { wear: 0.85 });
+  w.stream('core').surface(Mat.galvanised, 0xffffff, { wear: 0.6 });
   w.box(x - r, y0, z - r, x + r, y1, z + r, 'tb');
   w.stream('detail');
   for (let y = y0 + 0.5; y < y1; y += 1.15) w.box(x - r - 0.02, y, z - r - 0.02, x + r + 0.02, y + 0.035, z + r + 0.02, '');
   w.surface(Mat.darkMetal, 0x3a3835, { wear: 0.8 });
   for (let y = y0 + 0.9; y < y1; y += 1.7) w.box(x - r - 0.05, y, 0, x + r + 0.05, y + 0.04, z + r + 0.03, 'kf');
   if (top === 'through') return;
-  w.stream('core').surface(Mat.galvanised, 0xb9b2a4, { wear: 0.95 });
+  w.stream('core').surface(Mat.galvanised, 0xb9b2a4, { wear: 0.7 });
   w.box(x - r * 0.9, y1, z - r * 0.9, x + r * 0.9, y1 + 0.16, z + r * 0.9, 'tb').box(x - r * 1.5, y1 + 0.16, z - r * 1.5, x + r * 1.5, y1 + 0.21, z + r * 1.5, '');
   if (steam) w.anchor('steam', x, y1 + 0.25, z, size * 1.2, 0xdfe6ea);
+}
+
+/** Cables and washing lines to the building opposite. */
+export function across(w: MeshWriter, c: WallCtx, paint: number): void {
+  const e = c.wall.edge;
+  const r = c.rnd(90 + e);
+  const far = c.opposite + 0.7;
+  const x = c.w * (0.25 + 0.5 * c.rnd(91 + e));
+  if (c.rise > 0) return;
+  if (r < 0.42) {
+    w.stream('detail').surface(Mat.rubber, 0x15181a);
+    const n = 2 + Math.floor(c.rnd(92 + e) * 4);
+    for (let i = 0; i < n; i++) {
+      const s = c.rnd(93 + i + e);
+      wire(w, [x + i * 0.05, 2.7 - i * 0.04, 0.05], [x + (s - 0.5) * 2.4, 2.4 + s * 0.7, far], 0.2 + s * 0.6, 0.007 + s * 0.007, 8);
+    }
+  } else if (r < 0.6 && c.level > 1) {
+    w.stream('detail').surface(Mat.galvanised, paint);
+    wire(w, [x, 2.45, 0], [x, 2.45, far], 0.08, 0.006, 6);
+    at(w, x, 2.4, 0, -Math.PI / 2, () => laundry(w, 0.7, far - 0.9, 0, 0, (i) => c.rnd(110 + i + e * 60), 0.7));
+  }
 }
