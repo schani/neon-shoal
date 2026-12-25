@@ -502,8 +502,8 @@ export class People {
     const spots = world.spotsAt.get(p.node);
     if (spots && rng.chance(0.4)) {
       const s = spots[rng.int(spots.length)]!;
-      if (!s.taken && (s.kind === 'seat' || s.kind === 'browse' || s.kind === 'angler')) {
-        this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : 'browse', 14 + rng.next() * 30);
+      if (!s.taken && s.kind !== 'stall' && s.kind !== 'counter') {
+        this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : s.kind === 'browse' ? 'browse' : rng.chance(0.5) ? 'phone' : 'idle', 14 + rng.next() * 30);
         s.taken = true;
         Object.assign(p, { spot: s, tx: s.x, tz: s.z, face: s.yaw });
         return;
@@ -742,6 +742,9 @@ export class People {
         p.x += (ox - oz * 0.4) * k;
         p.z += (oz + ox * 0.4) * k;
       }
+      const [ax, az] = this.world.ground.aside(p.x, p.y, p.z);
+      p.x += ax * damp(dt, 5);
+      p.z += az * damp(dt, 5);
     }
 
     // Jetties lie a little off deck height.

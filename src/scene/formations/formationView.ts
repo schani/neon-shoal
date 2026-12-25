@@ -70,7 +70,7 @@ interface Leaving {
   t: number;
 }
 
-const VENTS = new Set(['steam', 'smoke', 'flame', 'sparks', 'spores']);
+const VENTS = new Set(['steam', 'mist', 'smoke', 'flame', 'sparks', 'spores']);
 
 /** Builds what each formation earns: gardens, markets, beacons, holograms. */
 export class FormationView {

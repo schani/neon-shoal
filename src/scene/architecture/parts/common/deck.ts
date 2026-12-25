@@ -1,7 +1,8 @@
-import { Mat, type MeshWriter } from '../../../../engine';
+import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { DECK_Y, hash, type StyleId } from '../../../../model';
 import type { DeckCtx } from '../../context';
 import { type Rim, swell } from '../../streetPlan';
+import { stretchAt } from './character';
 import { shade } from './colors';
 import { edgeIn } from './frames';
 import { Paving, type PavingLook, type Skin } from './paving';
@@ -18,14 +19,61 @@ const LOOKS: Record<StyleId, PavingLook> = {
   2: { walk: [Mat.polishedStone, 0x4a4c4f, 0.35], corner: [Mat.concrete, 0x5a5b5c, 0.35], lane: [Mat.asphalt, 0x2c2e31, 0.35], square: [Mat.polishedStone, 0x3c3e42, 0.35], kerb: GRANITE, gutter: [Mat.concreteFloor, 0x4c4d4f, 0.6], drain: 'gutter', painted: true },
   3: { walk: [Mat.concreteFloor, 0x6b6964, 0.95], corner: [Mat.concreteFloor, 0x6b6964, 0.95], lane: [Mat.crackedAsphalt, 0x3a3835, 0.95], square: [Mat.concreteFloor, 0x5d5b56, 1], kerb: CAST, gutter: [Mat.concreteFloor, 0x4d4b47, 1], drain: 'gutter', painted: true, dug: true },
   4: { walk: [Mat.mossConcrete, 0x6f726a, 0.9], corner: [Mat.mossConcrete, 0x6f726a, 0.9], lane: [Mat.stonePaving, 0x5f6259, 1], square: [Mat.gravel, 0x6b6a62, 0.9], kerb: [Mat.mossConcrete, 0x686b62, 1], gutter: [Mat.gravel, 0x5e5d56, 1], drain: 'gutter' },
-  5: { walk: [Mat.terrazzo, 0xb3aaa0, 0.5], corner: [Mat.terrazzo, 0xb3aaa0, 0.5], lane: [Mat.concreteFloor, 0x8d8880, 0.6], square: [Mat.terrazzo, 0xa69e95, 0.5], kerb: [Mat.concrete, 0xa39d94, 0.6], gutter: [Mat.concreteFloor, 0x77726b, 0.8], drain: 'gutter' },
+  5: { walk: [Mat.terrazzo, 0xc6aca6, 0.5], corner: [Mat.terrazzo, 0xc6aca6, 0.5], lane: [Mat.terrazzo, 0x9fa8a4, 0.5], square: [Mat.terrazzo, 0xb09c98, 0.5], kerb: [Mat.concrete, 0xb0a69c, 0.6], gutter: [Mat.mosaic, 0x7fb0ac, 0.6], drain: 'gutter', damp: 0.5 },
 };
+
+/** Pavements laid by the owners of the houses behind them, and roads as they were last resurfaced. Indexed by StyleId. */
+const OTHERS: Record<StyleId, { walks: readonly Skin[]; lanes: readonly Skin[] }> = {
+  0: { walks: [[Mat.concreteFloor, 0x7c7a74, 0.8], [Mat.grimyTile, 0x6f6a60, 0.8], [Mat.terrazzo, 0x86817a, 0.8], [Mat.mosaic, 0x7a6f66, 0.8], [Mat.paving, 0x76655c, 0.8]], lanes: [[Mat.crackedAsphalt, 0x3b3c3d, 0.8], [Mat.asphalt, 0x292b2e, 0.3], [Mat.concreteFloor, 0x5f5e5a, 0.9]] },
+  1: { walks: [[Mat.cobble, 0x625e57, 0.8], [Mat.concreteFloor, 0x66635c, 0.9], [Mat.brick, 0x5e4a42, 0.8], [Mat.mosaic, 0x5a5a58, 0.8]], lanes: [[Mat.stonePaving, 0x5a5750, 0.9], [Mat.asphalt, 0x35373a, 0.7]] },
+  2: { walks: [[Mat.terrazzo, 0x5c5e60, 0.3], [Mat.paving, 0x606264, 0.4], [Mat.polishedStone, 0x5a5856, 0.35]], lanes: [[Mat.asphalt, 0x35373a, 0.5], [Mat.stonePaving, 0x4a4b4d, 0.4]] },
+  3: { walks: [[Mat.crackedAsphalt, 0x44423e, 1], [Mat.diamondPlate, 0x4a4641, 0.9], [Mat.paving, 0x66625b, 1]], lanes: [[Mat.concreteFloor, 0x55534e, 1], [Mat.asphalt, 0x2e2d2b, 0.8]] },
+  4: { walks: [[Mat.stonePaving, 0x676a60, 1], [Mat.brick, 0x66564a, 1], [Mat.gravel, 0x6a6a60, 1]], lanes: [[Mat.cobble, 0x5a5c54, 1], [Mat.crackedAsphalt, 0x44463f, 1]] },
+  5: { walks: [[Mat.mosaic, 0xb09a92, 0.5], [Mat.terrazzo, 0xa3b4ae, 0.5], [Mat.polishedStone, 0x9a8a86, 0.4]], lanes: [[Mat.terrazzo, 0xa8958f, 0.5], [Mat.mosaic, 0x94a39e, 0.5], [Mat.polishedStone, 0x7d7a78, 0.4]] },
+};
+
+/** Older ground that shows through a road, and what holes in it were closed with. Indexed by StyleId. */
+const INFILL: Record<StyleId, readonly Skin[]> = {
+  0: [[Mat.cobble, 0x55534f, 0.9], [Mat.concreteFloor, 0x62605b, 0.9], [Mat.paving, 0x66645f, 0.9]],
+  1: [[Mat.stonePaving, 0x625d54, 0.9], [Mat.concreteFloor, 0x5d5a54, 1], [Mat.brick, 0x5a463c, 0.9], [Mat.asphalt, 0x303235, 0.6]],
+  2: [[Mat.cobble, 0x46474a, 0.6], [Mat.stonePaving, 0x505254, 0.5]],
+  3: [[Mat.cobble, 0x4c4843, 1], [Mat.concreteFloor, 0x5a5751, 1], [Mat.brick, 0x553d33, 1]],
+  4: [[Mat.cobble, 0x5d6055, 1], [Mat.mossConcrete, 0x646a5c, 1], [Mat.gravel, 0x5b5a51, 1], [Mat.brick, 0x5d4a3e, 1]],
+  5: [[Mat.mosaic, 0x6fb4b0, 0.5], [Mat.mosaic, 0xc48f8c, 0.5], [Mat.terrazzo, 0x7f8f8c, 0.5]],
+};
+
+/** The gutter follows the road, the kerb, or neither, from stretch to stretch. */
+function gutterOf(look: PavingLook, lane: Skin, x: number, z: number): Skin {
+  const r = stretchAt(x, z, 14, 10);
+  if (r < 0.4) return [lane[0], shade(lane[1], -0.12), lane[2]];
+  if (r < 0.7) return [Mat.cobble, shade(look.gutter[1], 0.12), 0.9];
+  return look.gutter;
+}
+
+/** The road as it is on this stretch, half of the time the district's own. */
+function laneOf(style: StyleId, x: number, z: number): Skin {
+  const { lanes } = OTHERS[style];
+  const r = stretchAt(x, z, 30, 6) * 2 - 1;
+  return r < 0 ? LOOKS[style].lane : lanes[Math.floor(r * lanes.length)]!;
+}
+
+/** Whoever built the house also laid the pavement in front of it. */
+function walkOf(c: DeckCtx, side: number): Skin {
+  const { walks } = OTHERS[c.style];
+  const n = c.town.neighbor(c.cell, side);
+  const r = hash(n >= 0 ? c.town.get(n, 1) : 0, Math.floor(stretchAt(c.cx, c.cz, 13, 7) * 9973), 861) * 1.8 - 0.8;
+  return r < 0 ? LOOKS[c.style].walk : walks[Math.floor(r * walks.length)]!;
+}
 
 /** Street between buildings: ground, traces of use, and whatever stands around. A cell that a formation furnishes gets the ground only. */
 export function streetDeck(w: MeshWriter, c: DeckCtx): Paving {
-  const look = LOOKS[c.style];
-  const p = new Paving(w, c, look);
+  const own = LOOKS[c.style];
+  const lane = laneOf(c.style, c.cx, c.cz);
+  const look = { ...own, lane, gutter: own.drain === 'lids' ? own.gutter : gutterOf(own, lane, c.cx, c.cz) };
+  const p = new Paving(w, c, look, [0, 1, 2, 3].map((k) => walkOf(c, k)));
   p.lay();
+  joints(p, c, look);
+  pieced(p, c, look);
   repairs(p, c, look);
   mended(p, c, look);
   if (!c.reserved) markings(p, c, look);
@@ -33,7 +81,61 @@ export function streetDeck(w: MeshWriter, c: DeckCtx): Paving {
   return p;
 }
 
+/** Tar where one road surface was cut off square against the next. */
+function joints(p: Paving, c: DeckCtx, look: PavingLook): void {
+  const { centers } = c.town.grid;
+  for (let k = 0; k < 4; k++) {
+    const n = c.town.neighbor(c.cell, k);
+    if (p.plan.sides[k] !== 'joined' || p.plan.square || p.plan.differs(k) || n < c.cell || laneOf(c.style, centers[n * 2]!, centers[n * 2 + 1]!) === look.lane) continue;
+    p.w.stream('core');
+    p.ribbon([0, 0.25, 0.5, 0.75, 1].map((t) => gate(p, k, t)), 0.11, [Mat.bitumen, 0x131416, 0.4], 0.009);
+  }
+}
+
 type Spot = readonly [x: number, z: number];
+
+/** Paving in pieces large enough to sink one by one. */
+const SLABS = new Set<MatId>([Mat.stonePaving, Mat.paving, Mat.concreteFloor]);
+
+/** Setts, brick or old concrete let into the road, slabs that have sunk and hold water, a drain in the middle. */
+function pieced(p: Paving, c: DeckCtx, look: PavingLook): void {
+  const { plan } = p;
+  const s = (i: number) => c.crnd(110 + i);
+  const ways = [0, 1, 2, 3].filter((k) => plan.sides[k] === 'joined');
+  if (!ways.length) return;
+  const [a, b]: [Spot, Spot] = [gate(p, ways[0]!), ways.length > 1 ? gate(p, ways.at(-1)!) : [c.cx, c.cz]];
+  const turn = Math.atan2(b[0] - a[0], a[1] - b[1]);
+  const spot = (i: number, wide: number): Spot => {
+    const t = 0.2 + 0.6 * s(i);
+    const off = (s(i + 1) - 0.5) * wide;
+    return [a[0] + (b[0] - a[0]) * t + Math.cos(turn) * off, a[1] + (b[1] - a[1]) * t + Math.sin(turn) * off];
+  };
+  const kinds = INFILL[c.style].filter(([mat]) => mat !== (plan.square ? look.square : look.lane)[0]);
+  const infill = kinds[Math.floor(s(1) * kinds.length)]!;
+  const kind = s(0);
+  p.w.stream('core');
+  if (kind < 0.2 && !plan.square) {
+    // From kerb to kerb, where an older street crossed.
+    const [x, z] = spot(2, 0);
+    const r = across(p, x, z, turn) / 2 + 0.25;
+    p.ribbon([-1, -0.5, 0, 0.5, 1].map((t): Spot => [x + Math.cos(turn) * r * t, z + Math.sin(turn) * r * t]), 0.9 + s(4) * 1.1, infill, 0.004);
+  } else if (kind < 0.62) {
+    const [x, z] = spot(2, 1.6);
+    p.patch(x, z, 1.1 + s(4) * 1.5, 0.9 + s(5) * 1.7, turn + (s(6) - 0.5) * 0.1, infill, 0.004);
+    if (kind < 0.4) p.patch(x + Math.cos(turn) * 0.9, z + Math.sin(turn) * 0.9, 0.7 + s(7) * 0.5, 0.6 + s(8) * 0.9, turn, infill, 0.0045);
+  }
+  if (SLABS.has(look.lane[0]) || plan.square)
+    for (let i = 0; i < 1 + Math.floor(s(10) * 3); i++) {
+      const [x, z] = spot(11 + i * 2, 2.4);
+      if (!plan.paved(x, z)) p.patch(x, z, 0.55 + s(17 + i) * 0.5, 0.5 + s(20 + i) * 0.4, s(23) < 0.5 ? 0 : turn, [look.lane[0], shade(look.lane[1], -0.3), 0.6], 0.0055, 0.55 + 0.4 * s(24 + i));
+    }
+  if (s(28) < 0.16) {
+    const [x, z] = spot(29, 0.8);
+    if (plan.paved(x, z)) return;
+    p.patch(x, z, 0.62, 0.62, turn, [Mat.darkMetal, 0x1c1e1f, 0.9], 0.0065);
+    p.patch(x, z, 0.52, 0.52, turn, [Mat.grate, 0x4a4c4c, 0.9], 0.0075);
+  }
+}
 
 /** Middle of the way across a seam. */
 export function gate(p: Paving, side: number, t = 0.5): Spot {
@@ -90,9 +192,10 @@ function mended(p: Paving, c: DeckCtx, look: PavingLook): void {
       p.patch(r.sx + (r.x - r.sx) * (0.5 - t), r.sz + (r.z - r.sz) * (0.5 - t), 0.5 + s(1) * 0.3, deep - 0.2, turn, [Mat.asphalt, 0x303236, 0.4], 0.005);
       return;
     }
+    if (s(0) < 0.12) return p.patch(r.sx + (r.x - r.sx) * 0.5, r.sz + (r.z - r.sz) * 0.5, 0.6 + s(1) * 0.3, 0.55, turn, [Mat.diamondPlate, 0x8d8f8a, 0.9], 0.012);
     const t = 0.3 + s(1) * 0.4;
     const [x, z] = [r.sx + (r.x - r.sx) * t, r.sz + (r.z - r.sz) * t];
-    const [mat, tint, wear] = look.walk;
+    const [mat, tint, wear] = p.walkBeside(r.side);
     const h = (s(2) < 0.5 ? 0.42 : 0.3) / 2;
     const [a, b] = [(s(3) - 0.5) * 0.05, (s(4) - 0.5) * 0.05];
     const y = (u: number, v: number) => 0.012 + u * a + v * b;
@@ -121,8 +224,11 @@ function manhole(p: Paving, c: DeckCtx, [x, z]: Spot): void {
   const { w } = p;
   w.frame(x, DECK_Y + p.plan.lane(x, z).y, z);
   w.stream('detail').prop('manhole_cover', 0, -0.055, 0, { yaw: c.crnd(79) * 6.3, seed: c.crnd(78) });
-  if (c.headroom > 20 && c.crnd(46) < 0.4) w.anchor('steam', 0, 0.05, 0, 0.6, 0xcfd8dd);
+  if (c.headroom > 20 && c.crnd(46) < 0.4) w.anchor('mist', 0, 0.05, 0, 0.95, 0xcfd8dd);
 }
+
+/** Paint runs over every patch in the road. */
+const OVER = 0.0115;
 
 /** Paint where cars once went: edge lines along the kerb, a crossing, a stop. */
 function markings(p: Paving, c: DeckCtx, look: PavingLook): void {
@@ -138,8 +244,8 @@ function markings(p: Paving, c: DeckCtx, look: PavingLook): void {
   const turn = Math.atan2(b[0] - a[0], a[1] - b[1]);
   const [m, n]: Spot = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   const kind = c.crnd(71);
-  if (kind < 0.12) p.mark('crossing', m, n, across(p, m, n, turn), 2.6, turn, white);
-  else if (kind < 0.24) p.mark('stop', m, n, 1.5, 2.8, turn, white);
+  if (kind < 0.12) p.mark('crossing', m, n, across(p, m, n, turn), 2.6, turn, white, OVER);
+  else if (kind < 0.24) p.mark('stop', m, n, 1.3, Math.min(5.2, Math.hypot(b[0] - a[0], b[1] - a[1]) - 0.4), turn, white, OVER);
   else if (kind < 0.4) p.mark('tyre', m, n, 1.6, 4.5, turn + (c.crnd(72) - 0.5) * 0.3, { seed: c.crnd(73), opacity: 0.6 });
 }
 
