@@ -3,7 +3,7 @@ import type { StyleId } from '../../../../model';
 import { type Character, CHARACTERS, characterAt } from './character';
 import { stack } from './clutter';
 import { at } from './frames';
-import { nits } from './lamps';
+import { AQUA_TUBE, nits, ROSE_TUBE } from './lamps';
 import { wallSign } from './signage';
 import { perDistrict, spread } from './spread';
 
@@ -189,11 +189,28 @@ const tubs: Item = (w, r) => {
   w.surface(Mat.rubber, 0x3f6a4a, { wear: 0.5 }).tube(Array.from({ length: 15 }, (_, i) => [0.6 + Math.cos(i * 0.9) * (0.2 - i * 0.004), 0.015 + i * 0.004, Math.sin(i * 0.9) * (0.2 - i * 0.004)] as const), 0.013, 5);
 };
 
+/** Palm-like tree in a terrazzo tub, lit from below. */
+const palm: Item = (w, r) => {
+  const color = r(0) < 0.5 ? AQUA_TUBE : ROSE_TUBE;
+  w.stream('detail').surface(Mat.terrazzo, pick([0xc9b9b0, 0xa9bab5, 0xc79f98], r(1)), { wear: 0.7 }).lathe(0, 0, [[0.27, 0], [0.33, 0.5], [0.36, 0.52], [0.36, 0.58], [0.3, 0.6], [0.29, 0.52]], 14);
+  w.surface(Mat.soil, 0x4a3c30).cylinder(0, 0.4, 0, 0.53, 0.3, 0.3, 10, 'top');
+  w.prop('tree_aloe', 0, 0.5, 0, { yaw: r(2) * 6, seed: r(2), scale: 0.78 + r(3) * 0.14 });
+  w.stream('core').surface(Mat.neon, color, { glow: 0.45 }).cylinder(0.16, 0.53, 0.14, 0.57, 0.05, 0.05, 8, 'top');
+  w.light('spot', 0.16, 0.6, 0.16, { color, power: 170, angle: 1, w: 0.1, shadow: 0.5, range: 6, dir: [-0.12, 1, -0.1] });
+};
+
+/** Two of different height in one planter, over whatever was cheap that spring. */
+const palmPair: Item = (w, r) => {
+  w.stream('detail').prop('planter_box_long', 0, 0, 0, { seed: r(0), wear: 0.7, tint: pick([0xe0cfc4, 0xb8cac4, 0xd8b4ac], r(1)) });
+  for (const [i, x] of [-0.36, 0.34].entries()) w.prop('tree_aloe', x, 0.34, 0, { yaw: r(2 + i) * 6, seed: r(2 + i), scale: 0.5 + i * 0.16 + r(4) * 0.1 });
+  w.prop(r(5) < 0.5 ? 'anthurium_small' : 'fern', 0, 0.36, 0.04, { yaw: r(6) * 6, seed: r(6), scale: 0.7 });
+};
+
 /** Everything there is, with half the length of kerb it takes. */
 const ITEMS = {
   hydrant: [hydrant, 0.2], bin: [bin, 0.3], pillarBox: [pillarBox, 0.26], meters: [meters, 0.9], planter: [planter, 0.65], hoops: [hoops, 1.1],
   boxSign: [boxSign, 0.25], news: [news, 0.8], directions: [directions, 0.1], crates: [crates, 0.65], cans: [cans, 0.75], truck: [truck, 0.35],
-  cabinet: [cabinet, 0.5], barriers: [barriers, 1.3], gasCage: [gasCage, 0.65], kept: [kept, 0.6], stools: [stools, 0.5], board: [board, 0.35], tubs: [tubs, 0.7],
+  cabinet: [cabinet, 0.5], barriers: [barriers, 1.3], gasCage: [gasCage, 0.65], kept: [kept, 0.6], stools: [stools, 0.5], board: [board, 0.35], tubs: [tubs, 0.7], palm: [palm, 0.4], palmPair: [palmPair, 0.7],
 } as const satisfies Record<string, readonly [Item, number]>;
 type Kind = keyof typeof ITEMS;
 const NAMES = Object.keys(ITEMS) as Kind[];
@@ -204,6 +221,8 @@ const BY_CHARACTER: Record<Character, readonly Kind[]> = {
   service: ['cabinet', 'cans', 'barriers', 'crates', 'gasCage', 'truck', 'hydrant', 'kept', 'tubs'],
   wide: ['meters', 'directions', 'hydrant', 'bin', 'news', 'cabinet', 'barriers', 'pillarBox'],
 };
+/** Things only one district has. */
+const OWN: Partial<Record<StyleId, readonly Kind[]>> = { 5: ['palm', 'palmPair'] };
 /** Things a district has no use for. */
 const NEVER: Record<StyleId, readonly Kind[]> = {
   0: [],
@@ -219,7 +238,7 @@ export const kerbItemsOf = perDistrict((grid, style) => {
   const n = grid.cellCount;
   const { centers } = grid;
   const twice = Float32Array.from({ length: n * 4 }, (_, i) => centers[i % (n * 2)]!);
-  const ids = Object.fromEntries(CHARACTERS.map((c) => [c, BY_CHARACTER[c].filter((k) => !NEVER[style].includes(k)).map((k) => NAMES.indexOf(k))])) as Record<Character, number[]>;
+  const ids = Object.fromEntries(CHARACTERS.map((c) => [c, [...(OWN[style] ?? []), ...BY_CHARACTER[c].filter((k) => !NEVER[style].includes(k))].map((k) => NAMES.indexOf(k))])) as Record<Character, number[]>;
   const kinds = spread(twice, (i) => ids[characterAt(style, twice[i * 2]!, twice[i * 2 + 1]!)], 850, 16);
   return (cell: number, run: number): { draw: Item; half: number } => {
     const [draw, half] = ITEMS[NAMES[kinds[cell + (run & 1) * n]!]!];

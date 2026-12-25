@@ -1,7 +1,7 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { StyleId } from '../../../../model';
 import type { Character } from './character';
-import { downlight, FLUORESCENT, HALOGEN, nits, SODIUM } from './lamps';
+import { AQUA_TUBE, downlight, FLUORESCENT, HALOGEN, nits, ROSE, ROSE_TUBE, SODIUM } from './lamps';
 import { block } from './shapes';
 
 type V3 = readonly [number, number, number];
@@ -131,6 +131,8 @@ const shade = (high: number, timber: boolean, bells: 1 | 2): LampPost => ({
   },
 });
 
+export const TIMBER_LAMP = shade(5.1, true, 1);
+
 /** Slim mast with a shallow round head, as along a promenade. */
 const disc: LampPost = {
   girth: 0.055,
@@ -142,6 +144,31 @@ const disc: LampPost = {
     lens(w, look, 0.62);
     w.push().translate(0, 4.93, 0).rotate('x', Math.PI).cylinder(0, -0.01, 0, 0, 0.33, 0.33, 16, 'top').pop();
     shine(w, look, 0, 4.86, 0, 1250, 1.25, 0.6, 14);
+  },
+};
+
+/** Chromed mast through two or three hoops of neon, the lamp itself under a small dish on top. */
+const halo: LampPost = {
+  girth: 0.05,
+  lean: 0.004,
+  draw(w, look) {
+    const high = 4.2 + look.seed * 0.5;
+    w.stream('core').surface(Mat.chrome, 0xb9b6ae, { wear: 0.6 }).cylinder(0, 0, 0, high, 0.05, 0.04, 10, 'none');
+    w.surface(Mat.terrazzo, 0xc9b9b0, { wear: 0.6 }).lathe(0, 0, [[0.24, 0], [0.24, 0.3], [0.2, 0.36], [0.06, 0.38]], 14);
+    w.surface(Mat.metal, 0xd8cfc4, { wear: 0.5 }).lathe(0, 0, [[0.1, high - 0.02], [0.34, high + 0.03], [0.34, high + 0.06], [0.05, high + 0.14]], 16);
+    lens(w, look, 0.62);
+    w.push().translate(0, high, 0).rotate('x', Math.PI).cylinder(0, -0.01, 0, 0.005, 0.27, 0.27, 14, 'top').pop();
+    shine(w, look, 0, high - 0.08, 0, 900, 1.25, 0.5, 13);
+    const [first, second] = look.color === ROSE ? [ROSE_TUBE, AQUA_TUBE] : [AQUA_TUBE, ROSE_TUBE];
+    const n = look.seed < 0.5 ? 2 : 3;
+    for (let i = 0; i < n; i++) {
+      const [y, r] = [high - 0.42 - i * 0.3, 0.44 - i * 0.09];
+      const hoop = Array.from({ length: 19 }, (_, j) => [Math.cos((j / 18) * 6.2832) * r, y, Math.sin((j / 18) * 6.2832) * r] as const);
+      w.stream('detail').surface(Mat.chrome, 0xb9b6ae, { wear: 0.6 });
+      for (const a of [0, 1.57]) w.push().rotate('y', a).box(-r, y - 0.012, -0.008, r, y + 0.012, 0.008, '').pop();
+      w.stream('core').surface(look.state === 'dead' ? Mat.plastic : Mat.neon, look.state === 'dead' ? 0x8a8a84 : i ? second : first, { glow: look.state === 'dead' ? 0 : 0.42 }).tube(hoop, 0.017, 5);
+    }
+    if (look.state !== 'dead') w.light('point', 0, high - 0.5, 0.1, { color: first, power: 60, w: 0.5, shadow: 0.4, range: 8, mode: look.state === 'flicker' ? 2 : 1 });
   },
 };
 
@@ -322,9 +349,10 @@ const POSTS = {
   twin: column(6.3, true),
   highway: highway(5.9, 1.25),
   boom: highway(7.4, 2),
-  timber: shade(5.1, true, 1),
+  timber: TIMBER_LAMP,
   bells: shade(4.5, false, 2),
   disc,
+  halo,
   poleFlat: utility('flat'),
   poleBell: utility('bell'),
   poleTube: utility('tube'),
@@ -351,7 +379,7 @@ export const LAMPS_IN: Record<StyleId, Record<Character, readonly number[]>> = {
   2: { living: of('column', 'lightColumn', 'disc', 'twin', 'globes'), market: of('lightColumn', 'globes', 'disc', 'twin'), service: of('column', 'lightColumn', 'boom', 'highway'), wide: of('twin', 'column', 'boom', 'lightColumn') },
   3: { living: of('highway', 'bells', 'flood', 'poleTube', 'stump'), market: of('poleTube', 'bells', 'bamboo', 'highway'), service: of('highway', 'flood', 'stump', 'poleTube', 'bells'), wide: of('flood', 'highway', 'boom', 'column') },
   4: { living: of('timber', 'globe', 'lantern', 'bells', 'disc', 'bamboo'), market: of('bamboo', 'timber', 'lantern', 'bells'), service: of('timber', 'stump', 'bells', 'globe'), wide: of('disc', 'timber', 'globe', 'highway') },
-  5: { living: of('disc', 'globe', 'globes', 'lightColumn', 'lantern'), market: of('globes', 'bamboo', 'disc', 'globe'), service: of('disc', 'highway', 'lightColumn', 'bells'), wide: of('twin', 'globes', 'boom', 'disc') },
+  5: { living: of('halo', 'disc', 'globe', 'globes', 'lightColumn'), market: of('halo', 'globes', 'disc', 'globe'), service: of('disc', 'highway', 'lightColumn', 'bells'), wide: of('halo', 'twin', 'globes', 'boom', 'disc') },
 };
 
 const BANDS = [0xb9a03a, 0xa8a59a, 0x8a3a30] as const;

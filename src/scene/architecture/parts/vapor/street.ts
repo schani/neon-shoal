@@ -235,7 +235,7 @@ function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: n
   w.anchor('door', m, 0, 0.8);
   w.anchor('counter', (from + end) / 2, 0.9, 0.5);
   const [x0, x1] = [Math.max(a - 0.1, Math.min(from, m - 0.55) - 0.1), Math.min(b + 0.1, Math.max(end, m + 0.55) + 0.1)];
-  if (r(14) < 0.62) awning(w, x0, x1, 2.78, 1.05, 0.42, mixColor(c.swatch.wall, r(15) < 0.5 ? 0x6e5a4c : 0x5a6a66, 0.62));
+  if (r(14) < 0.62) awning(w, x0, x1, 2.84, 1.05, 0.24, mixColor(c.swatch.wall, r(15) < 0.5 ? 0x6e5a4c : 0x5a6a66, 0.62));
   else {
     eyebrow(w, k, cut2(x0, x1), 2.62, 0.6);
     if (open) downlight(w, m, 2.55, 0.35, HALOGEN, 140, 1.2, { shadow: 0.5 });
@@ -256,7 +256,7 @@ export function awning(w: MeshWriter, x0: number, x1: number, y: number, reach: 
       w.quad([a, yb, zb], [b, yb, zb], [b, ya, za], [a, ya, za]);
       w.quad([a, ya - 0.008, za], [b, ya - 0.008, za], [b, yb - 0.008, zb], [a, yb - 0.008, zb]);
     }
-    sheet(w, a, y - drop - 0.2 - 0.03 * (i % 2), b, y - drop, reach);
+    sheet(w, a, y - drop - 0.15 - 0.03 * (i % 2), b, y - drop, reach);
   }
   w.stream('detail').surface(Mat.galvanised, 0x9a978e, { wear: 0.9 }).tube([[x0, y - drop, reach - 0.01], [x1, y - drop, reach - 0.01]], 0.018, 5);
   for (const x of [x0 + 0.05, x1 - 0.05]) w.tube([[x, y - drop - 0.4, 0], [x, y - drop, reach - 0.02]], 0.014, 4).tube([[x, y - 0.02, 0.03], [x, y - drop - 0.01, reach - 0.02]], 0.01, 4);

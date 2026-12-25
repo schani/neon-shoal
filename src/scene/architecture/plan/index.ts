@@ -45,7 +45,7 @@
  * 3. Give every kind of opening at least two events with `as: 'alter'` and no `reach`: they are what tells two storeys apart.
  *    Return `outline(plan(c, TENEMENT))` from the style's `layout()`; tests/variety.test.ts then looks after repetition.
  */
-export { build, type Dress, jambs, pierced, stain } from './build';
+export { build, cheeks, type Dress, jambs, lids, pierced, stain } from './build';
 export { lerp, overlaps } from './facade';
 export { massOf, type MassingRule } from './massing';
 export type * from './rules';

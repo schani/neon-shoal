@@ -138,6 +138,7 @@ export function quayside(w: MeshWriter, c: DeckCtx, k: number): void {
     const gap = l - stepsAt(l);
     railing(w, c, k, 0.1, gap, y);
     railing(w, c, k, gap + 1.1, l - 0.1, y);
+    w.push().translate(gap + 0.55, 0, 0).rotate('y', Math.PI).anchor('landing', 0, 0, 0).pop();
     if (c.frnd(k, 135) < 0.7) landing(w, gap - 0.35, (i) => c.frnd(k, 136 + i));
   } else if (use === 'mooring' || use === 'tyres' || use === 'piles') {
     berth(w, c, k, l, y);
@@ -230,7 +231,7 @@ function berth(w: MeshWriter, c: DeckCtx, k: number, l: number, y: number): void
 /** Mast on a corner of the quay with a red or green lamp for the boats. */
 export function harbourLight(w: MeshWriter, c: DeckCtx): void {
   const k = [0, 1, 2, 3].find((i) => c.edges[i] === 'open' && c.edges[(i + 3) & 3] === 'open');
-  if (k === undefined || c.frnd(k, 175) > 0.3) return;
+  if (k === undefined || c.frnd(k, 175) > 0.3 * (1 - c.homely)) return;
   const color = c.frnd(k, 176) < 0.6 ? 0xff2416 : 0x28ff7a;
   const high = 2.3 + c.frnd(k, 177) * 1.4;
   edgeIn(w, c.foot, k, DECK_Y);

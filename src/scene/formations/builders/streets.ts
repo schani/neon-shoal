@@ -3,6 +3,7 @@ import { DECK_Y, levelBase, levelTop, LEVELS, roomSwatch } from '../../../model'
 import { cloth, laundry } from '../../architecture/parts/common/cloth';
 import { edgeIn } from '../../architecture/parts/common/frames';
 import { bulb, downlight, FLUORESCENT, TUNGSTEN } from '../../architecture/parts/common/lamps';
+import { parasol } from '../../architecture/parts/common/parasol';
 import { cableRun } from '../../architecture/parts/common/services';
 import { bladeSign } from '../../architecture/parts/common/signage';
 import { StreetPlan } from '../../architecture/streetPlan';
@@ -147,7 +148,7 @@ function tables(s: Stage, seed: number): void {
   w.stream('detail').surface(Mat.rust, 0xffffff, { wear: 0.8 }).cylinder(0, -0.02, 0.62, 0.3, 0.17, 0.17, 12, 'top');
   w.surface(Mat.galvanised, 0x9a968c, { wear: 0.8 }).tube([[0, 0, 0.62], [0, 2.35, 0.62], [0, 2.42, 0.5], [0, 2.4, 0.15]], 0.019, 7);
   bareBulb(w, 0, 2.4, 0.16, 0.34, 170);
-  if (seed > 0.5) w.prop('parasol', 0.05, 0, 0.3, { tint: 0xb8b0a0, wear: 0.9, seed });
+  if (seed > 0.5) parasol(w, 0.05, 0.3, seed, 0xa8a090, seed > 0.75 ? 0x8a5a4c : 0xa8a090);
 }
 
 export const arch: Builder = (s) => {

@@ -223,16 +223,20 @@ export class StreetPlan {
     let ox = 0;
     let oz = 1;
     for (const h of this.hard) {
-      const [px, pz] = [x - h.ax, z - h.az];
+      const px = x - h.ax;
+      const pz = z - h.az;
       const along = Math.max(0, Math.min(h.l, px * h.dx + pz * h.dz));
-      const [rx, rz] = [px - h.dx * along, pz - h.dz * along];
-      const d = Math.hypot(rx, rz);
+      const rx = px - h.dx * along;
+      const rz = pz - h.dz * along;
       const w = h.wa + ((h.wb - h.wa) * along) / h.l;
-      if (d / w >= f) continue;
+      const near = f * w;
+      const square = rx * rx + rz * rz;
+      if (square >= near * near) continue;
+      const d = Math.sqrt(square);
       f = d / w;
       past = d - w;
-      if (d > 1e-3) [ox, oz] = [rx / d, rz / d];
-      else [ox, oz] = [-h.dz, h.dx];
+      ox = d > 1e-3 ? rx / d : -h.dz;
+      oz = d > 1e-3 ? rz / d : h.dx;
     }
     return { f, past, ox, oz };
   }

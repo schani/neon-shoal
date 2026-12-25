@@ -8,14 +8,16 @@ import {
   findFormations,
   type Formation,
   type Hit,
+  homely,
   LEVELS,
   levelBase,
+  levelTop,
   pick,
   type Ray,
-  roomSwatch,
   type Town,
 } from '../model';
 import { Architecture } from './architecture/architecture';
+import { landingStage } from './architecture/parts/common';
 import { FormationView } from './formations/formationView';
 import { Ghost, type GhostState, Pings } from './ghost';
 import { Life } from './life/life';
@@ -24,8 +26,9 @@ import { FreeRig } from './rig/freeRig';
 import { OrbitRig } from './rig/orbitRig';
 import { clamp01, lerp } from './rig/smooth';
 import { type WalkInput, WalkRig } from './rig/walkRig';
+import { Site } from './site';
 import { Shoreline } from './shoreline';
-import { type Flyer, Soundscape } from './soundscape';
+import { Soundscape } from './soundscape';
 import { Voxelizer } from './voxelize';
 
 export type CameraMode = 'orbit' | 'walk' | 'free';
@@ -56,6 +59,9 @@ const RAMPS: Record<FieldKind, LensRamp> = {
 /** How well a room meets one condition: dark, warm, pale gold. */
 const WEIGHT: LensRamp = [0x12121a, 0x7a4526, 0xffe9b0];
 
+/** Milliseconds per frame for rooms that only need touching up. */
+const CATCH_UP = 3;
+
 /** Somewhere to sit or a way in. Yaw 0 looks along -z. */
 export interface Place {
   x: number;
@@ -68,8 +74,6 @@ export interface Place {
 
 /** What the inhabitants may tell about themselves. */
 interface Company {
-  /** Vehicles in the air. */
-  flyers?(): Iterable<Flyer>;
   /** Feet and paws on the ground. */
   treads?(): readonly unknown[];
 }
@@ -112,6 +116,7 @@ export class CityScene {
   private readonly voxelizer: Voxelizer;
   private readonly ghost: Ghost;
   private readonly pings: Pings;
+  private readonly site: Site;
   private readonly shoreline: Shoreline;
   private reservedKey = '';
   /** Frames until life hears of an edit: one later, to keep the edit's own frame short. */
@@ -127,6 +132,7 @@ export class CityScene {
     this.voxelizer = new Voxelizer(engine, town);
     this.ghost = new Ghost(engine, town);
     this.pings = new Pings(engine, town);
+    this.site = new Site(engine, town);
     this.shoreline = new Shoreline(engine, town);
     this.orbit = new OrbitRig(town);
     this.walk = new WalkRig(town, this.architecture.ground);
@@ -156,26 +162,24 @@ export class CityScene {
       this.architecture.invalidateCells(moved);
       this.reservedKey = key;
     }
+    this.engine.env.homely = homely(this.town.roomCount());
     const changed = this.architecture.flush();
-    this.shoreline.update(changed);
     this.formationView.rebuild(this.formations);
+    this.redrawn(changed);
+    if (this.lensField) this.setLens(this.lensField);
+    this.ghost.refresh();
+    this.stagger(edits);
+    if (edits.length < 200) this.sound.onEdits(edits);
+  }
+
+  /** Tell everyone who works from the architecture what has changed. */
+  private redrawn(changed: ReadonlySet<number>): void {
+    this.shoreline.update(changed);
     const vents = [...this.architecture.anchors('steam', 'mist', 'smoke', 'flame', 'sparks', 'spores'), ...this.formationView.vents()];
     this.engine.weather.setVents(vents);
     this.voxelizer.update(changed, [...this.architecture.emitters(), ...this.formationView.emitters()]);
-    if (this.lensField) this.setLens(this.lensField);
     this.unsettled ||= 2;
     this.sound.rebuild(this.formations, vents);
-    this.ghost.refresh();
-    this.stagger(edits);
-    if (edits.length < 200) {
-      this.sound.onEdits(edits);
-      for (const e of edits) {
-        const x = this.town.grid.centers[e.cell * 2]!;
-        const z = this.town.grid.centers[e.cell * 2 + 1]!;
-        if (e.level === 0) this.engine.water.splash(x, z, 1);
-        else this.engine.weather.burst(e.to ? 'dust' : 'shards', x, levelBase(e.level), z, roomSwatch(e.to || e.from).neon);
-      }
-    }
   }
 
   /** People find their way around the changed streets. */
@@ -183,24 +187,20 @@ export class CityScene {
     this.findPlaces();
     this.life.rebuild(this.formations, {
       fields: this.fields,
-      street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter'),
+      street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'berth', 'landing'),
       places: this.formationView.anchors(),
     });
   }
 
   /** Rooms placed together rise one after the other, outwards from the first and from the ground up. */
   private stagger(edits: readonly Edit[]): void {
-    if (edits.length < 2 || (edits.length >= 400 && !this.flourish)) return;
+    if (!edits.length || (edits.length >= 400 && !this.flourish)) return;
     const { centers } = this.town.grid;
     const [x0, z0] = this.flourish ? [0, 0] : [centers[edits[0]!.cell * 2]!, centers[edits[0]!.cell * 2 + 1]!];
     const spread = this.flourish ? 0.014 : 0.009;
-    for (const e of edits) {
-      if (!e.to) continue;
-      const x = centers[e.cell * 2]!;
-      const z = centers[e.cell * 2 + 1]!;
-      const delay = Math.hypot(x - x0, z - z0) * spread + e.level * 0.035;
-      this.engine.anim.pop(e.cell * LEVELS + e.level, x, levelBase(Math.max(0, e.level)), z, Math.min(1.8, delay));
-    }
+    const delay = (e: Edit) => Math.min(1.8, Math.hypot(centers[e.cell * 2]! - x0, centers[e.cell * 2 + 1]! - z0) * spread + (edits.length > 1 ? e.level * 0.035 : 0));
+    for (const e of edits) if (e.to) this.engine.raise(e.cell * LEVELS + e.level, levelBase(e.level), levelTop(e.level) - levelBase(e.level), delay(e));
+    if (edits.length < 200) this.site.work(edits, delay);
   }
 
   get mode(): CameraMode {
@@ -249,6 +249,11 @@ export class CityScene {
   project(x: number, y: number, z: number): { x: number; y: number } | null {
     const v = new Vector3(x, y, z).project(this.engine.camera);
     return v.z > 1 || v.z < 0 ? null : { x: v.x, y: v.y };
+  }
+
+  /** Cells of a first platform around this one, open towards the camera. */
+  stage(cell: number): number[] {
+    return landingStage(this.town, cell, this.engine.camera.position);
   }
 
   /** Colour every room by a value 0..1, or null to go back to the lens. */
@@ -356,6 +361,7 @@ export class CityScene {
   setPhotoLens(lens: LensSettings | null): void {
     this.photo = lens && { ...lens };
     if (!lens) return;
+    if (Math.abs(this.free.fov - lens.fov) > 1) this.engine.cut();
     this.free.fov = lens.fov;
     this.free.roll = lens.roll;
     this.free.focus = lens.focus;
@@ -402,6 +408,10 @@ export class CityScene {
     const world = dt * (this.slow > 0 ? lerp(1, 0.04, clamp01(this.slow * 9)) : 1);
     this.formationView.update(world);
     if (this.unsettled && --this.unsettled === 0) this.resettle();
+    else if (this.architecture.behind) {
+      this.architecture.catchUp(CATCH_UP);
+      if (!this.architecture.behind) this.redrawn(new Set());
+    }
     const { walk } = this;
     const visitor = this.cameraMode === 'walk' ? { x: walk.position.x, y: walk.position.y, z: walk.position.z, yaw: walk.yaw, sitting: walk.sitting } : null;
     const life = this.life as Life & Company;
@@ -409,7 +419,8 @@ export class CityScene {
     (this.formationView as FormationView & Treadable).tread?.(life.treads?.() ?? []);
     this.ghost.update(dt);
     this.pings.update(dt);
-    this.sound.update(dt, life.flyers?.());
+    this.site.update(world);
+    this.sound.update(dt, life.flyers(), life.folk, life.stalls);
     this.engine.frame(world);
   }
 

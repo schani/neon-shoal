@@ -1,10 +1,11 @@
 import { CATALOG, Mat, type MeshWriter, type PropName, screenSeed } from '../../../../engine';
 import type { StyleId } from '../../../../model';
 import { type Character, CHARACTERS, characterAt } from './character';
-import { downlight, HALOGEN, TUNGSTEN } from './lamps';
+import { AQUA_TUBE, downlight, HALOGEN, nits, ROSE_TUBE, TUNGSTEN } from './lamps';
 import { at } from './frames';
 import { facing, queue } from './gather';
 import { batten } from './interior';
+import { parasol } from './parasol';
 import { perDistrict, spread } from './spread';
 
 type Rnd = (i: number) => number;
@@ -266,7 +267,9 @@ export const cart: Cluster = {
   wide: 2.8,
   deep: 2.2,
   draw(w, r) {
-    w.stream('detail').prop('coffee_cart', 1.4, 0, 0.7, { seed: r(0), glow: 1, wear: 0.6 }).prop('parasol', 1.4, 0, 1, { yaw: r(1), tint: pick([0xc8b89a, 0x9a4a40, 0x5a7282], r(2)), seed: r(2), wear: 0.7 });
+    w.stream('detail').prop('coffee_cart', 1.4, 0, 0.7, { seed: r(0), glow: 1, wear: 0.6 });
+    parasol(w, 1.4, 1, r(1), pick([0xc8b89a, 0x9a4a40, 0x5a7282], r(2)), r(3) < 0.5 ? 0xc8c0b0 : undefined);
+    w.stream('detail');
     w.prop('bulb_bare', 1.35, 2.05, 1.05, { glow: 1 });
     w.light('point', 1.35, 1.6, 1.05, { color: TUNGSTEN, power: 90, w: 0.08, shadow: 0.6 });
     w.anchor('steam', 1.1, 1.3, 0.6, 0.5, 0xf4e6d8).anchor('counter', 1.2, 0, 1.35).anchor('counter', 1.8, 0, 1.4).anchor('stall', 0.75, 0, 0.55);
@@ -291,7 +294,78 @@ const terrace: Cluster = {
         w.anchor('seat', 0, 0.45, 0);
       });
     w.prop('teacup', 1.05, 0.73, 0.7).prop('bottle_green', 1.28, 0.73, 0.82, { seed: r(4) });
-    if (r(5) < 0.5) w.prop('parasol', 1.15, 0, 0.75, { yaw: r(6), tint: 0xd8c8b0, seed: r(6), wear: 0.6 });
+    if (r(5) < 0.5) parasol(w, 1.15, 0.75, r(6), 0xc8b8a0, pick([0xc8b8a0, 0xb98a80, 0x8fb0ac], r(7)));
+  },
+};
+
+/** Drinks from a chromed counter, neon under its lip. */
+const bar: Cluster = {
+  wide: 2.9,
+  deep: 1.9,
+  draw(w, r) {
+    const [x0, x1, z0, z1, h] = [0.35, 2.55, 0.68, 1.16, 1.04];
+    const [tile, tube] = r(0) < 0.5 ? [0xc08f8c, AQUA_TUBE] : [0x7fb4b0, ROSE_TUBE];
+    const m = (z0 + z1) / 2;
+    const end = (z1 - z0) / 2;
+    /** Outline with round ends, clockwise from the back, `out` metres larger. */
+    const outline = (out: number): (readonly [number, number])[] => {
+      const arc = (cx: number, from: number) => Array.from({ length: 6 }, (_, i) => [cx + Math.cos(from + (i / 5) * Math.PI) * (end + out), m + Math.sin(from + (i / 5) * Math.PI) * (end + out)] as const);
+      return [...arc(x1 - end, -Math.PI / 2), ...arc(x0 + end, Math.PI / 2)];
+    };
+    const skirt = (y0: number, y1: number, out: number) => {
+      const o = outline(out);
+      o.forEach(([x, z], i) => {
+        const [a, b] = o[(i + 1) % o.length]!;
+        w.quad([a, y0, b], [x, y0, z], [x, y1, z], [a, y1, b]);
+      });
+    };
+    w.stream('core').surface(Mat.mosaic, tile, { wear: 0.5 });
+    skirt(0.14, h - 0.12, 0);
+    w.surface(Mat.polishedStone, 0x2c2e30, { wear: 0.6 });
+    skirt(0, 0.14, -0.05);
+    w.stream('detail').surface(Mat.chrome, 0xb9b6ae, { wear: 0.6 });
+    skirt(h - 0.045, h, 0.09);
+    for (const y of [0.14, 0.2]) skirt(y, y + 0.025, 0.012);
+    w.surface(Mat.terrazzo, 0xc9bcb0, { wear: 0.4 });
+    const top = outline(0.09).map(([x, z]) => w.vertex(x, h, z, 0, 1, 0, x, z));
+    for (let i = 1; i + 1 < top.length; i++) w.tri(top[0]!, top[i + 1]!, top[i]!);
+    w.stream('core').surface(Mat.neon, tube, { glow: 0.5 }).tube([[x0 + end, h - 0.085, z1 + 0.045], [x1 - end, h - 0.085, z1 + 0.045]], 0.014, 5);
+    w.light('tube', (x0 + x1) / 2, h - 0.14, z1 + 0.09, { color: tube, power: nits(0.5) * 2.4, along: [1, 0, 0], w: x1 - x0 - end * 2, h: 0.06, shadow: 0.5, range: 7 });
+    // Stools on chromed columns.
+    for (const [i, x] of [0.85, 1.45, 2.05].entries()) {
+      w.stream('detail').surface(Mat.chrome, 0xb9b6ae, { wear: 0.6 }).lathe(x, z1 + 0.42, [[0.2, 0], [0.19, 0.025], [0.035, 0.05], [0.03, 0.68], [0.15, 0.7], [0.17, 0.73]], 12);
+      w.surface(Mat.leather, pick([0xa8685f, 0x4f8480, 0xc9b8a2], r(1)), { wear: 0.5 }).lathe(x, z1 + 0.42, [[0.175, 0.73], [0.18, 0.78], [0.14, 0.81], [0.005, 0.815]], 12);
+      if (r(2 + i) < 0.8) w.push().translate(x, 0.78, z1 + 0.42).rotate('y', Math.PI).anchor('seat', 0, 0, 0).pop();
+    }
+    w.prop('bottle_green', 0.75, h, m, { seed: r(5) }).prop('bottle_dark', 0.88, h, m - 0.06, { seed: r(6) }).prop('teacup', 1.5, h, m + 0.1, { yaw: r(7) * 6 }).prop(r(8) < 0.5 ? 'potted_plant_small' : 'pot_brass', 2.2, h, m - 0.04, { seed: r(8) });
+    w.anchor('stall', 1.4, 0, 0.34).anchor('counter', 0.3, 0, z1 + 0.5);
+    queue(w, 2.75, z1 + 0.3, 2, 1);
+  },
+};
+
+/** Tiled basin with a lit pool in it, low enough to sit on. */
+const basin: Cluster = {
+  wide: 2.5,
+  deep: 2.3,
+  draw(w, r) {
+    const [x, z, R, h] = [1.25, 1.15, 1.08, 0.46];
+    w.stream('core').surface(Mat.mosaic, r(0) < 0.5 ? 0x7fb4b0 : 0xc0938e, { wear: 0.6 }).lathe(x, z, [[R - 0.05, 0], [R - 0.05, h - 0.06]], 20);
+    w.surface(Mat.terrazzo, 0xc9bcb0, { wear: 0.5 }).lathe(x, z, [[R - 0.05, h - 0.06], [R, h - 0.05], [R, h - 0.01], [R - 0.02, h], [R - 0.26, h], [R - 0.27, h - 0.02]], 20);
+    w.surface(Mat.mosaic, 0x66bab4, { wear: 0.4, glow: 0.1 }).cylinder(x, 0.05, z, 0.12, R - 0.28, R - 0.28, 16, 'top');
+    w.lathe(x, z, [[R - 0.275, h - 0.02], [R - 0.28, 0.12]], 20);
+    w.stream('holo').surface(Mat.glass, 0x2f8f94, { glow: 0.1 }).cylinder(x, 0.3, z, 0.37, R - 0.275, R - 0.275, 20, 'top');
+    w.light('point', x, 0.62, z, { color: 0x7fe3d4, power: 70, w: 0.8, mode: 3, range: 8 });
+    // What spouts in the middle.
+    w.stream('detail').surface(Mat.chrome, 0xb9b6ae, { wear: 0.6 });
+    if (r(1) < 0.5) for (let i = 0; i < 3; i++) {
+      const [c, s] = [Math.cos(i * 2.094 + r(2)), Math.sin(i * 2.094 + r(2))];
+      w.tube([[x, 0.1, z], [x + c * 0.05, 0.75, z + s * 0.05], [x + c * 0.16, 0.95, z + s * 0.16], [x + c * 0.3, 0.9, z + s * 0.3], [x + c * 0.34, 0.8, z + s * 0.34]], 0.022, 7);
+    }
+    else w.lathe(x, z, [[0.09, 0.1], [0.06, 0.55], [0.34, 0.68], [0.36, 0.72], [0.05, 0.7], [0.04, 0.98], [0.17, 1.05], [0.18, 1.08], [0.01, 1.07]], 14);
+    for (let i = 0; i < 4; i++) {
+      const a = 0.2 + i * 0.9 + r(3 + i) * 0.4;
+      w.push().translate(x, 0, z).rotate('y', Math.PI / 2 - a).anchor('seat', 0, h, R - 0.12).pop();
+    }
   },
 };
 
@@ -322,7 +396,7 @@ const shelter: Cluster = {
   wide: 3.5,
   deep: 1.4,
   draw(w, r) {
-    const [l, h] = [3.4, 2.35];
+    const [l, h] = [3.4, 2.5];
     w.stream('detail').surface(Mat.steel, 0x9da3a5, { wear: 0.7 });
     for (const x of [0.05, 1.7, l - 0.1]) w.box(x, 0, 0.06, x + 0.06, h, 0.14, 'tb').box(x, h - 0.12, 0.14, x + 0.06, h, 1.3, '');
     w.box(0, h, 0, l, h + 0.05, 1.35, '').box(0.1, 0.42, 0.2, l - 0.95, 0.47, 0.56, '').box(0.4, 0, 0.32, 0.46, 0.42, 0.4, 'tb').box(l - 1.3, 0, 0.32, l - 1.24, 0.42, 0.4, 'tb');
@@ -632,7 +706,7 @@ const picnic: Cluster = {
   },
 };
 
-const CLUSTERS = { machines, rubbish, delivery, kitchen, bikes, cabinets, pots, supper, drums, pallets, generator, shut, planterBench, shrubs, cart, terrace, booth, shelter, notices, movedOut, repair, altar, decorators, collector, game, rack, trolley, barrels, greens, clothes, lockers, cableDrum, welder, wok, scooters, picnic } as const satisfies Record<string, Cluster>;
+const CLUSTERS = { machines, rubbish, delivery, kitchen, bikes, cabinets, pots, supper, drums, pallets, generator, shut, planterBench, shrubs, cart, terrace, bar, basin, booth, shelter, notices, movedOut, repair, altar, decorators, collector, game, rack, trolley, barrels, greens, clothes, lockers, cableDrum, welder, wok, scooters, picnic } as const satisfies Record<string, Cluster>;
 type Kind = keyof typeof CLUSTERS;
 const NAMES = Object.keys(CLUSTERS) as Kind[];
 /** Groups further apart than this may be alike, metres. */
@@ -702,10 +776,10 @@ const PLACES: Pools = {
     wide: ['notices', 'planterBench', 'picnic', 'pots', 'bikes', 'shut', 'game'],
   },
   5: {
-    living: ['notices', 'terrace', 'planterBench', 'picnic', 'scooters', 'lockers', 'pots'],
-    market: ['cart', 'terrace', 'clothes', 'barrels', 'greens', 'wok'],
+    living: ['basin', 'terrace', 'bar', 'planterBench', 'notices', 'scooters', 'lockers'],
+    market: ['bar', 'cart', 'terrace', 'basin', 'clothes', 'greens', 'wok'],
     service: ['lockers', 'delivery', 'scooters', 'cabinets', 'trolley', 'planterBench'],
-    wide: ['notices', 'shelter', 'planterBench', 'terrace', 'scooters', 'cart', 'bikes', 'pots'],
+    wide: ['basin', 'shelter', 'planterBench', 'bar', 'terrace', 'notices', 'cart', 'bikes'],
   },
 };
 

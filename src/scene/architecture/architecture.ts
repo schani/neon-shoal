@@ -6,6 +6,7 @@ import {
   type Edit,
   footprint,
   hash,
+  homely,
   LEVELS,
   levelBase,
   levelTop,
@@ -18,6 +19,7 @@ import {
   walls,
 } from '../../model';
 import type { Beside, EdgeKind, RoomCtx, StyleBuilder, WallCtx } from './context';
+import { porch, quayLamp, stovepipe } from './parts/common/homely';
 import { buildingOf } from './parts/common/variety';
 import { runOf } from './plan/run';
 import { Ground } from './streetPlan';
@@ -29,6 +31,8 @@ const CHUNKS_PER_ROW = 9;
 /** Steps of `opposite`; coarse so that distant edits rarely touch a room. */
 const OPPOSITE = [40, 24, 16, 12, 9, 7.5, 6, 4.5, 3];
 const RAY_STEP = 1.5;
+/** Highest storey that looks different in a small town. */
+const LOW = 3;
 
 type Edges = [EdgeKind, EdgeKind, EdgeKind, EdgeKind];
 
@@ -48,6 +52,10 @@ export class Architecture {
   private readonly rays: (Int16Array | undefined)[];
   private readonly dirtyCells = new Set<number>();
   private readonly dirtyRooms = new Set<number>();
+  /** Cells to look at again when there is time. */
+  private readonly later = new Set<number>();
+  /** `RoomCtx.homely` of the rooms as drawn. */
+  private homely = 1;
   /** Wall offsets asked for since the last edit. */
   private readonly offsets = new Map<number, number>();
   /** Decks (level 0) and roofs claimed by formations, as cell * LEVELS + level. */
@@ -70,7 +78,7 @@ export class Architecture {
     for (let c = 0; c < grid.cellCount; c++) this.chunkCells[this.chunkOf(c)]!.push(c);
   }
 
-  /** Mark everything whose geometry depends on these edits, and start pop-in animations. */
+  /** Mark everything whose geometry depends on these edits. */
   invalidate(edits: readonly Edit[]): void {
     const { centers, cellCount } = this.town.grid;
     const all = edits.length > 200;
@@ -82,7 +90,6 @@ export class Architecture {
         for (const c of this.rings[e.cell]!) this.dirtyCells.add(c);
         for (let c = 0; c < cellCount; c++) if ((centers[c * 2]! - x) ** 2 + (centers[c * 2 + 1]! - z) ** 2 < 46 ** 2) this.dirtyRooms.add(c * LEVELS + e.level);
       }
-      if (e.to && edits.length < 400) this.engine.anim.pop(e.cell * LEVELS + e.level, x, levelBase(Math.max(0, e.level)), z);
     }
   }
 
@@ -92,17 +99,45 @@ export class Architecture {
 
   /** Rebuild whatever changed. Returns the cells that changed. */
   flush(): ReadonlySet<number> {
+    const { town } = this;
     const changed = new Set<number>();
     this.offsets.clear();
+    const now = Math.ceil(homely(town.roomCount()) * 3) / 3;
+    if (now !== this.homely) {
+      this.homely = now;
+      for (let c = 0; c < town.grid.cellCount; c++) if (town.top(c) >= 0) this.later.add(c);
+    }
     for (const c of this.dirtyCells) for (let l = 0; l < LEVELS; l++) if (this.refresh(c, l)) changed.add(c);
     for (const p of this.dirtyRooms) if (this.refresh(Math.floor(p / LEVELS), p % LEVELS)) changed.add(Math.floor(p / LEVELS));
+    for (const c of this.dirtyCells) this.later.delete(c);
     this.dirtyCells.clear();
     this.dirtyRooms.clear();
-    if (!changed.size) return changed;
+    this.handOver(changed);
+    return changed;
+  }
+
+  /** The town has outgrown its old ways, and some rooms still show them. */
+  get behind(): boolean {
+    return this.later.size > 0;
+  }
+
+  /** Redraw some of those for up to `budget` milliseconds. */
+  catchUp(budget: number): void {
+    const changed = new Set<number>();
+    const start = performance.now();
+    for (const c of this.later) {
+      this.later.delete(c);
+      for (let l = 0; l < LEVELS; l++) if (this.refresh(c, l)) changed.add(c);
+      if (performance.now() - start > budget) break;
+    }
+    this.handOver(changed);
+  }
+
+  private handOver(changed: ReadonlySet<number>): void {
+    if (!changed.size) return;
     this.ground.reset();
     for (const id of new Set([...changed].map((c) => this.chunkOf(c)))) this.group(id);
     this.engine.invalidateShadows();
-    return changed;
   }
 
   emitters(): Emitter[] {
@@ -168,6 +203,7 @@ export class Architecture {
     for (let k = 0; k < 4; k++) for (let l = Math.max(1, level - 1); l <= level + 1; l++) mix(this.offset(cell, k, l) * 512);
     const { id, from, to } = buildingOf(town, cell, level);
     for (const v of [id, from, to]) mix(v);
+    if (level <= LOW) mix(this.homely * 3);
     mix(STYLE_BUILDERS[roomStyle(town.get(cell, level))]!.key?.(town, cell, level) ?? 0);
     return (a >>> 0) * 0x200000 + ((b >>> 0) & 0x1fffff);
   }
@@ -226,6 +262,7 @@ export class Architecture {
       if (level === 0) style.quay(w, { ...wc, openDeck: open });
       else style.wall(w, wc);
       if (level) this.flanks(style, wc);
+      if (level === 1 && wc.door) porch(w, wc);
     }
 
     const y = levelTop(level);
@@ -237,8 +274,15 @@ export class Architecture {
       const covered = lid < LEVELS;
       const headroom = covered ? levelBase(lid) - y : 100;
       w.stream('core').frame(ctx.cx, y, ctx.cz);
-      if (level === 0) style.deck(w, { ...ctx, edges, covered, headroom, reserved });
-      else style.roof(w, { ...ctx, y, edges, headroom, reserved });
+      if (level === 0) {
+        const deck = { ...ctx, edges, covered, headroom, reserved };
+        style.deck(w, deck);
+        quayLamp(w, deck);
+      } else {
+        const roof = { ...ctx, y, edges, headroom, reserved };
+        style.roof(w, roof);
+        if (level <= LOW) stovepipe(w, roof);
+      }
     } else if (!STYLE_BUILDERS[roomStyle(town.get(cell, level + 1))]!.seals) {
       w.stream('core').surface(level === 0 ? Mat.paving : Mat.concrete, level === 0 ? 0x5b6066 : ctx.swatch.trim);
       style.ledge?.(w, ctx);
@@ -336,6 +380,7 @@ export class Architecture {
       above,
       under,
       grounded: level - under <= 1 && town.has(cell, 0),
+      homely: this.homely,
     };
   }
 

@@ -35,7 +35,7 @@ export type Part = 'walker' | 'cook' | 'vendor' | 'resident' | 'sailor';
 export function castFor(avatars: readonly Avatar[], part: Part, seed: number): Look {
   const r = new Rng(Math.floor(seed * 1e9) + 11);
   const pool =
-    part === 'cook' ? byRole(avatars, ['chef', 'casual', 'elder']) : part === 'vendor' || part === 'sailor' ? byRole(avatars, ['casual', 'elder', 'docker', 'hooded']) : avatars.map((_, i) => i).filter((i) => !['chef', 'builder', 'guard'].includes(avatars[i]!.role) || r.chance(0.35));
+    part === 'cook' ? byRole(avatars, ['chef', 'casual', 'elder']) : part === 'vendor' || part === 'sailor' ? byRole(avatars, ['casual', 'elder', 'docker', 'hooded']) : avatars.map((_, i) => i).filter((i) => !['chef', 'builder', 'guard'].includes(avatars[i]!.role) || (part !== 'resident' && r.chance(0.35)));
   const avatar = r.pick(pool);
   const { role, hat, sex } = avatars[avatar]!;
   const free = part === 'walker' || part === 'resident';
@@ -50,7 +50,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number): L
   if (role !== 'chef' && r.chance(free ? 0.12 : 0.3)) wears.push('mask');
   if (bare && !hat && role !== 'hooded' && r.chance(0.09)) wears.push('phones');
   if (part === 'sailor') rain.push('hood');
-  else if (bare && !courier && shelter < 0.56) rain.push('umbrella', r.chance(0.42) ? 'clearCanopy' : 'canopy');
+  else if (bare && !courier && shelter < (part === 'resident' ? 0.9 : 0.56)) rain.push('umbrella', r.chance(0.42) ? 'clearCanopy' : 'canopy');
   else if (bare && shelter < 0.86 && !wears.some((w) => w === 'coat' || w === 'crate' || w === 'pack' || w === 'phones')) rain.push(sex === 'm' && !hat && r.chance(0.5) ? 'clearHood' : 'hood');
   return { avatar, size: r.range(0.955, 1.045), girth: r.range(-0.002, 0.011), wears, rain };
 }

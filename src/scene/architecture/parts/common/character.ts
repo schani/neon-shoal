@@ -1,5 +1,5 @@
 import { hash, type StyleId } from '../../../../model';
-import { FLUORESCENT, LED, MERCURY, NEUTRAL, SODIUM } from './lamps';
+import { AQUA, FLUORESCENT, LED, MERCURY, NEUTRAL, ROSE, SODIUM } from './lamps';
 
 /**
  * What a stretch of street is for. living: benches, plants, bicycles. market: stalls, tables, bulbs overhead. service: deliveries,
@@ -46,7 +46,7 @@ const LAMPLIGHT: Record<StyleId, readonly (readonly [number, number])[]> = {
   2: [[LED, 0.7], [MERCURY, 0.3]],
   3: [[SODIUM, 0.75], [MERCURY, 0.25]],
   4: [[MERCURY, 0.55], [NEUTRAL, 0.3], [SODIUM, 0.15]],
-  5: [[NEUTRAL, 0.5], [LED, 0.25], [MERCURY, 0.25]],
+  5: [[ROSE, 0.4], [AQUA, 0.4], [NEUTRAL, 0.2]],
 };
 /** Districts whose through roads are still lit by sodium. */
 const SODIUM_ROADS = new Set<StyleId>([0, 1, 3, 4]);

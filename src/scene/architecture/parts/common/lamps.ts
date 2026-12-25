@@ -14,6 +14,12 @@ export const FLUORESCENT = 0xe6ffe0;
 export const LED = 0xdfe9ff;
 /** Mercury vapour behind old glass: white with a cast of green. */
 export const MERCURY = 0xdcf6e0;
+/** Neon behind milk glass, as the resort likes its evenings. */
+export const ROSE = 0xffb9c6;
+export const AQUA = 0xb4f2ee;
+/** The same in bare tubes. */
+export const ROSE_TUBE = 0xff6f9f;
+export const AQUA_TUBE = 0x55e6e4;
 /** Neutral white of a well-kept promenade. */
 export const NEUTRAL = 0xfff1de;
 

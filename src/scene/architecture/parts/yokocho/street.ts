@@ -366,9 +366,10 @@ function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, timber: n
   const awake = trade === 'counter' || trade === 'sliding' || trade === 'stairs';
   const m = (h.x0 + h.x1) / 2;
   const cover = trade === 'back' ? null : choose([['tiles', 3], ['tin', 2.6], ['canvas', 2.2], [null, 1.6]] as Choices<Cover | null>, r(80), last);
-  const y = Math.max(HEAD + 0.5, (holes[0]?.y1 ?? 0) + 0.36) + r(81) * 0.2;
   const reach = Math.min(narrow ? 0.4 : 1, cover === 'canvas' ? 0.8 : 0.5 + 0.4 * r(82));
   const drop = 0.14 + 0.12 * r(89);
+  // Umbrellas pass below it.
+  const y = Math.max(HEAD + 0.5, (holes[0]?.y1 ?? 0) + 0.36, 2.56 + drop) + r(81) * 0.12;
   const [a, b] = [h.x0 + 0.05 + 0.15 * r(90), h.x1 - 0.05 - 0.15 * r(91)];
   if (cover) pent(w, a, b, y, reach, drop, cover, cover === 'tiles' ? 0x6a6e72 : cover === 'tin' ? (r(83) < 0.5 ? 0xffffff : 0x6f7a74) : mixColor(DYES[Math.floor(r(84) * DYES.length)]!, 0x807868, 0.25), timber, r(83), z);
   const under = cover ? y - drop - 0.1 : HEAD + 0.35;

@@ -2,16 +2,19 @@ import { Mat, type MeshWriter, type PropName } from '../../../../engine';
 import { blocked, queue } from './gather';
 import { stockedShelves } from './interior';
 import { FLUORESCENT, HALOGEN, nits, TUNGSTEN } from './lamps';
+import { parasol as parasolOver } from './parasol';
 import { lantern, wallSign } from './signage';
 import { perDistrict, spread } from './spread';
 import { crateStack, noren } from './street';
 
 const PARTY = [0xffb45a, 0xff7a4a, 0xffd9a0, 0xffe0b8, 0xf26a3a] as const;
 const CLOTH = [0x8a3a34, 0x35566a, 0x8a7440, 0x5b5f63, 0x3f5a4a, 0xa89a80] as const;
+/** Vapor has kept its beach colours. */
+const BEACH = [0xb98a84, 0x7fa9a6, 0xc2b49a, 0x8f8aa0, 0xa9b59a, 0xb8a7a0] as const;
 
 type Pick = (k: number) => number;
 
-/** Who sells what from under which roof; indices into the tables below. */
+/** Who sells what from under which roof: indices into the tables below, and the colour of the cloth. */
 export interface Pitch {
   frame: number;
   trade: number;
@@ -19,13 +22,13 @@ export interface Pitch {
 }
 
 /** Whose stall may stand in each cell. Those close to each other differ in build, trade and colour. */
-export const pitchesOf = perDistrict((grid) => {
+export const pitchesOf = perDistrict((grid, style) => {
   const { centers } = grid;
   const all = (n: number) => () => Array.from({ length: n }, (_, i) => i);
   const frame = spread(centers, all(FRAMES.length), 860, 20);
   const trade = spread(centers, (i) => FRAMES[frame[i]!]!.trades.map((t) => TRADES.indexOf(t)), 861, 20);
   const cloth = spread(centers, all(CLOTH.length), 862, 20);
-  return Array.from({ length: grid.cellCount }, (_, i): Pitch => ({ frame: frame[i]!, trade: trade[i]!, cloth: cloth[i]! }));
+  return Array.from({ length: grid.cellCount }, (_, i): Pitch => ({ frame: frame[i]!, trade: trade[i]!, cloth: (style === 5 ? BEACH : CLOTH)[cloth[i]!]! }));
 });
 
 /** Room a stall needs, metres. */
@@ -35,7 +38,7 @@ export const STALL = { wide: 2.9, deep: 1.5 } as const;
 export function stall(w: MeshWriter, pitch: Pitch, seed: number): void {
   const pick: Pick = (k) => (seed * (7.3 + k * 3.7) + k * 0.31) % 1;
   const frame = FRAMES[pitch.frame]!;
-  const { hw, top, deep } = frame.draw(w, CLOTH[pitch.cloth]!, pick);
+  const { hw, top, deep } = frame.draw(w, pitch.cloth, pick);
   w.push();
   TRADES[pitch.trade]!(w, top, deep, pick, hw / 1.35);
   w.pop();
@@ -82,13 +85,16 @@ function bulbs(w: MeshWriter, xs: readonly number[], y: number, z: number, pick:
   w.light('spot', 0, y - 0.4, z, { color: TUNGSTEN, power, angle: 1.3, w: 1.2, shadow: 1 });
 }
 
+/** People under it hold umbrellas: nothing over the pavement hangs lower. */
+const HEAD = 2.4;
+
 /** Steel tubes under tired canvas, plain or striped. */
 const canvas: Frame = {
   get trades() {
     return [produce, noodles, fish, plants, gadgets, tea];
   },
   draw(w, cloth, pick) {
-      const [hw, deep, high] = [1.15 + pick(20) * 0.3, 1.45, 2.18 + pick(21) * 0.25];
+    const [hw, deep, high] = [1.15 + pick(20) * 0.3, 1.45, HEAD + 0.24 + pick(21) * 0.16];
     const top = 0.86;
     w.stream('detail').surface(Mat.galvanised, 0x8b9092, { wear: 0.8 });
     for (const x of [-hw, hw]) {
@@ -110,7 +116,7 @@ const canvas: Frame = {
 /** Cloth hanging between the tubes, its front edge loose. */
 function canopy(w: MeshWriter, hw: number, deep: number, high: number, color: number, stripe: number, pick: Pick): void {
   const n = 12;
-  const rows = [[high + 0.37, 0], [high + 0.19, deep / 2], [high + 0.02, deep], [high - 0.08, deep + 0.43], [high - 0.3, deep + 0.45]] as const;
+  const rows = [[high + 0.37, 0], [high + 0.19, deep / 2], [high + 0.02, deep], [high - 0.08, deep + 0.43], [high - 0.22, deep + 0.45]] as const;
   const at = (i: number, j: number): number => {
     const u = i / n;
     const [y, z] = rows[j]!;
@@ -135,7 +141,7 @@ const leanTo: Frame = {
     return [produce, plants, fish, books, tea];
   },
   draw(w, cloth, pick) {
-      const [hw, deep, back, front] = [1.4, 1.5, 2.75, 1.98 + pick(21) * 0.22];
+    const [hw, deep, back, front] = [1.4, 1.5, 3.02, HEAD + 0.12 + pick(21) * 0.12];
     w.stream('detail').surface(Mat.timber, 0x8f7f55, { wear: 0.8 });
     const poles = [-hw + pick(22) * 0.2, hw - pick(23) * 0.2] as const;
     for (const [i, x] of poles.entries()) w.tube([[x + (pick(24 + i) - 0.5) * 0.3, 0, 1.95], [x, front + 0.12, 1.85]], 0.026, 6);
@@ -143,7 +149,7 @@ const leanTo: Frame = {
     const [n, m] = [10, 6];
     const at = (i: number, j: number) => {
       const [u, v] = [i / n, j / m];
-      const belly = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.3 + Math.sin(u * 13 + v * 4) * 0.012;
+      const belly = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.22 + Math.sin(u * 13 + v * 4) * 0.012;
       const edge = j === m ? Math.sin(u * Math.PI) * 0.1 : 0;
       return [(u - 0.5) * 2 * (hw + 0.1) * (1 - 0.05 * Math.sin(v * Math.PI)), back + (front - back) * v - belly - edge, -0.25 + 2.1 * v] as const;
     };
@@ -165,7 +171,7 @@ const leanTo: Frame = {
     // Doors and boards laid over crates.
     w.surface(Mat.paintedWood, 0x6a7a72, { wear: 1 }).box(-hw + 0.1, top - 0.045, deep - 0.8, hw - 0.1, top, deep - 0.05, '');
     for (const x of [-hw + 0.45, 0, hw - 0.45]) w.prop('crate_wood', x, 0, deep - 0.42, { yaw: Math.PI / 2, seed: pick(26), wear: 0.8 }).prop('crate_wood', x, 0.33, deep - 0.42, { yaw: Math.PI / 2, seed: pick(27), wear: 0.8 });
-    bulbs(w, [-0.35, 0.7], front - 0.05, 1.2, pick, 430);
+    bulbs(w, [-0.35, 0.7], front, 1.2, pick, 430);
     return { hw: hw - 0.12, top, deep };
   },
 };
@@ -176,8 +182,8 @@ const parasol: Frame = {
     return [plants, books, tea, gadgets, produce];
   },
   draw(w, cloth, pick) {
-      const [hw, deep, top] = [1.05, 1.35, 0.8];
-    w.stream('detail').prop('parasol', 0.1, 0, 0.75, { yaw: pick(20) * 6, seed: pick(20), wear: 0.8, tint: [0xffffff, 0xc87a60, 0x7a9aa8, 0xc8b070][Math.floor(pick(21) * 4)]! });
+    const [hw, deep, top] = [1.05, 1.35, 0.8];
+    parasolOver(w, 0.1, 0.75, pick(20), cloth, pick(21) < 0.5 ? 0xb8b0a0 : cloth);
     trestle(w, hw, top, deep, cloth, pick(24));
     w.stream('detail').prop('stool_wood', -0.6, 0, 0.3, { yaw: pick(22) * 6, seed: pick(22) });
     // Clamp lamp on the shaft.
@@ -194,7 +200,7 @@ const handcart: Frame = {
     return [noodles, skewers, tea];
   },
   draw(w, cloth, pick) {
-      const [hw, deep, top, eave] = [1.05, 1.25, 0.92, 2.12];
+    const [hw, deep, top, eave] = [1.05, 1.25, 0.92, HEAD + 0.05];
     const wood = [0x6a4a34, 0x54443a, 0x7a3a2c][Math.floor(pick(20) * 3)]!;
     w.stream('detail').surface(Mat.wood, wood, { wear: 0.8 }).box(-hw, 0.32, deep - 0.8, hw, top, deep - 0.12, '').box(-hw - 0.06, top, deep - 0.86, hw + 0.06, top + 0.035, deep, '');
     w.surface(Mat.timber, wood, { wear: 0.8 });
@@ -216,7 +222,7 @@ const handcart: Frame = {
     w.quad([-a, y0, m + b], [a, y0, m + b], [a - 0.35, y1, m], [-a + 0.35, y1, m]).quad([a, y0, m - b], [-a, y0, m - b], [-a + 0.35, y1, m], [a - 0.35, y1, m]);
     w.quad([a, y0, m + b], [a, y0, m - b], [a - 0.35, y1, m], [a - 0.35, y1, m]).quad([-a, y0, m - b], [-a, y0, m + b], [-a + 0.35, y1, m], [-a + 0.35, y1, m]);
     w.surface(Mat.timber, wood).box(-a, y0 - 0.05, m - b, a, y0 + 0.004, m + b, '');
-    noren(w, -hw + 0.02, hw - 0.02, eave - 0.06, 0.42, deep - 0.02, pick(22));
+    noren(w, -hw + 0.02, hw - 0.02, eave - 0.06, 0.5, deep - 0.02, pick(22));
     for (const x of pick(23) < 0.5 ? [hw + 0.1] : [-hw - 0.1, hw + 0.1]) lantern(w, x, eave - 0.05, deep + 0.02, 0.15, 0.44, 0xe04a2c, 2);
     w.stream('detail').prop('bulb_bare', 0, eave - 0.08, m, { glow: 1.1, seed: pick(24) });
     w.light('spot', 0, eave - 0.45, m, { color: TUNGSTEN, power: 380, angle: 1.3, w: 0.8, shadow: 1 });
@@ -236,15 +242,15 @@ const kiosk: Frame = {
     return [gadgets, tea, produce, books];
   },
   draw(w, cloth, pick) {
-      const [hw, deep, high, top] = [1.2, 1.4, 2.3, 0.95];
+    const [hw, deep, high, top] = [1.2, 1.4, HEAD + 0.22, 0.95];
     const skin = pick(20) < 0.5 ? Mat.corrugated : Mat.paintedWood;
     w.stream('core').surface(skin, cloth, { wear: 0.9 });
     w.box(-hw, 0, 0, -hw + 0.04, high, deep, '').box(hw - 0.04, 0, 0, hw, high, deep, '').box(-hw, 0, 0, hw, high, 0.04, '').box(-hw + 0.04, 0, deep - 0.04, hw - 0.04, top - 0.03, deep, '');
     w.surface(Mat.galvanised, 0x8b9092, { wear: 0.9 }).box(-hw - 0.08, high, -0.05, hw + 0.08, high + 0.05, deep + 0.1, '');
     w.stream('detail').surface(Mat.plywood, 0x9a8466, { wear: 0.8 }).box(-hw, top - 0.03, deep - 0.55, hw, top, deep + 0.12, '');
-    w.push().translate(0, high - 0.02, deep + 0.02).rotate('x', -1.25).surface(skin, cloth, { wear: 0.9 }).box(-hw + 0.02, -1, -0.02, hw - 0.02, 0, 0.015, '').pop();
+    w.push().translate(0, high - 0.02, deep + 0.02).rotate('x', -1.4).surface(skin, cloth, { wear: 0.9 }).box(-hw + 0.02, -1, -0.02, hw - 0.02, 0, 0.015, '').pop();
     w.surface(Mat.galvanised, 0x8b9092);
-    for (const x of [-hw + 0.1, hw - 0.1]) w.tube([[x, top + 0.35, deep], [x, high - 0.3, deep + 0.85]], 0.011, 5);
+    for (const x of [-hw + 0.1, hw - 0.1]) w.tube([[x, top + 0.35, deep], [x, high - 0.15, deep + 0.85]], 0.011, 5);
     stockedShelves(w, -hw + 0.06, hw - 0.06, [1.15, 1.5, 1.85], 0.05, 0.26, (i) => pick(i + 80), [0x8a3a30, 0x3f5a6a, 0xa08a4a, 0x55604a, 0xb8b0a0, 0x6a4a5a]);
     w.stream('core').surface(Mat.neon, FLUORESCENT, { glow: 0.55 }).tube([[-0.6, high - 0.08, 0.75], [0.6, high - 0.08, 0.75]], 0.016, 6);
     w.light('tube', 0, high - 0.12, 0.8, { color: FLUORESCENT, power: nits(0.55) * 3, along: [1, 0, 0], w: 1.2, h: 0.06, shadow: 0.8, mode: pick(21) < 0.12 ? 2 : 1 });
@@ -267,7 +273,7 @@ const sheet: Frame = {
     return [books, gadgets, plants];
   },
   draw(w, cloth, pick) {
-      const [hw, deep] = [1.25, 1.45];
+    const [hw, deep] = [1.25, 1.45];
     w.stream('detail').surface(Mat.tarp, cloth, { wear: 0.8 });
     const n = 8;
     for (let i = 0; i < n; i++) {
@@ -331,8 +337,8 @@ const fish: Trade = (w, top, deep, pick, u) => {
 
 const plants: Trade = (w, top, deep, pick, u) => {
   w.stream('detail');
-  for (let i = 0; i < 6; i++) w.prop(i % 3 === 1 ? 'fern' : 'potted_plant_small', (-1.1 + i * 0.44) * u, top, deep - 0.38 + (pick(i + 10) - 0.5) * 0.14, { yaw: pick(i + 10) * 6, scale: i % 3 === 1 ? 0.6 : 1.1, seed: pick(i + 10) });
-  for (let i = 0; i < 4; i++) w.prop((['potted_plant_broad', 'anthurium_small', 'pachira_small', 'potted_plant_tall'] as const)[i]!, (-1 + i * 0.66) * u, 0, deep + 0.2, { yaw: pick(i + 20) * 6, scale: 0.8, seed: pick(i + 20) });
+  for (let i = 0; i < 5; i++) w.prop(i % 3 === 1 ? 'fern' : 'potted_plant_small', (-1.05 + i * 0.52) * u, top, deep - 0.38 + (pick(i + 10) - 0.5) * 0.14, { yaw: pick(i + 10) * 6, scale: i % 3 === 1 ? 0.6 : 1.1, seed: pick(i + 10) });
+  for (let i = 0; i < 3; i++) w.prop((['potted_plant_broad', 'anthurium_small', 'pachira_small', 'potted_plant_tall'] as const)[(i + Math.floor(pick(24) * 4)) % 4]!, (-0.9 + i * 0.85) * u, 0, deep + 0.2, { yaw: pick(i + 20) * 6, scale: 0.8, seed: pick(i + 20) });
 };
 
 const gadgets: Trade = (w, top, deep, pick, u) => {
