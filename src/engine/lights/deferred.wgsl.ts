@@ -1,7 +1,6 @@
-import { wgslFn } from 'three/tsl';
+import { wgsl, wgslFn } from 'three/tsl';
 import { bodyWgsl } from './body.wgsl';
 import { BUFFERS, head, INDOORS, KIND, lampsWgsl, OIL, SHADOWS } from './lamps.wgsl';
-import { LIFT } from './light';
 
 /** Rougher surfaces than this show one highlight for all lamps together. */
 const SMOOTH = 0.6;
@@ -44,7 +43,7 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, back: vec3
       }
     }
     let bright = dot(b.rgb, L) * gain; var shine = 0.0;
-    if (hair) { shine = bright * full; } else if (fine < ${(SMOOTH + 0.02).toFixed(2)} && nl > -size / d && lampCatches(s, v / d, size / d)) { shine = bright * full * lampLobe(s, v, d, size).x; }
+    if (hair) { shine = bright * full; } else if ((body || fine < ${(SMOOTH + 0.02).toFixed(2)}) && nl > -size / d && lampCatches(s, v / d, size / d)) { let k = lampLobe(s, v, d, size); shine = bright * full * (k.x + 25.0 * k.y); }
     if (bright * (here + through + select(0.0, 0.3 * full, body)) < 0.02 * total && shine <= best.z) { continue; }
     let e = (*lamps)[at + 5u];
     var lit = 1.0; var mapped = 0.0;
@@ -70,9 +69,26 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, back: vec3
   [lampsWgsl],
 );
 
+/** For pictures at half the resolution, of which texel k was taken at pixel 2k + shift. */
+export const halfWgsl = wgsl(/* wgsl */ `
+struct HalfTexel { at: vec2i, weight: f32, N: vec3f }
+/**
+ * One of the four texels around a pixel (i = 0..3): its place, what it counts for a surface at view depth z with normal N, and its own normal.
+ * Alpha of \`depths\` is the view depth of the half picture, 0 where it holds nothing.
+ */
+fn halfTexel(i: u32, pixel: vec2i, shift: vec2i, z: f32, N: vec3f, depths: texture_2d<f32>, surface: texture_2d<f32>) -> HalfTexel {
+  let off = pixel - shift; let base = off >> vec2u(1u); let f = vec2f(off - base * 2) * 0.5; let o = vec2i(vec2u(i & 1u, i >> 1u));
+  let at = clamp(base + o, vec2i(0), vec2i(textureDimensions(depths)) - 1); let far = textureLoad(depths, at, 0).a;
+  let g = textureLoad(surface, min(at * 2 + shift, vec2i(textureDimensions(surface)) - 1), 0).xy * 2.0 - 1.0; let gz = 1.0 - abs(g.x) - abs(g.y); let t = max(-gz, 0.0);
+  let own = normalize(vec3f(g - select(vec2f(-t), vec2f(t), g >= vec2f(0)), gz)); let turn = max(dot(N, own), 0.0);
+  let gap = (far - z) / (z * 0.01 + 0.01); let side = mix(1.0 - f, f, vec2f(o));
+  return HalfTexel(at, step(0.01, far) * (side.x * side.y + 0.003) * (turn * turn * turn * turn + 0.02) / (0.02 + gap * gap), own);
+}
+`);
+
 /**
  * Light of all lamps from one pixel towards the eye. `paint` and `matter`: see `deferLamps`. `fill`, `flow` and `picks` are the gathered picture at half
- * the resolution, of which texel k was taken at pixel 2k + shift; alpha of `fill` is its view depth (0 nothing), alpha of `flow` its open sky.
+ * the resolution; alpha of `fill` is its view depth (0 nothing), alpha of `flow` its open sky.
  */
 export const shineLamps = wgslFn(
   /* wgsl */ `
@@ -81,16 +97,12 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
   const L = vec3f(0.3, 0.6, 0.1);
   let metal = max(matter.x * 2.0 - 1.0, 0.0); let albedo = paint * paint; let f0 = mix(vec3f(select(matter.x * 0.32, 0.04, metal > 0.0)), albedo, metal);
   let kind = lampKind(matter.z); let skin = kind.x == ${KIND.skin}u; let hair = select(0.0, kind.y, kind.x == ${KIND.hair}u); let soft = lampSoft(kind); let body = kind.x > 0u;
-  let off = pixel - shift; let base = off >> vec2u(1u); let f = vec2f(off - base * 2) * 0.5; let last = vec2i(textureDimensions(fill)) - 1; let edge = vec2i(textureDimensions(surface)) - 1;
   // rest: light that is not in the flow, because lamps on all sides cancel out there or the surface is lit past its edge.
-  var sum = vec4f(0); var way = vec4f(0); var rest = 0.0; var chosen = vec2i(0); let slack = 1.0 / (z * 0.01 + 0.01);
+  var sum = vec4f(0); var way = vec4f(0); var rest = 0.0; var chosen = vec2i(0);
   for (var i = 0u; i < 4u; i++) {
-    let o = vec2i(vec2u(i & 1u, i >> 1u)); let at = clamp(base + o, vec2i(0), last); let e = textureLoad(fill, at, 0); let r = textureLoad(flow, at, 0);
-    let g = textureLoad(surface, min(at * 2 + shift, edge), 0).xy * 2.0 - 1.0; let gz = 1.0 - abs(g.x) - abs(g.y); let t = max(-gz, 0.0); let m = normalize(vec3f(g - select(vec2f(-t), vec2f(t), g >= vec2f(0)), gz));
-    let gap = (e.a - z) * slack; let side = mix(1.0 - f, f, vec2f(o)); let turn = max(dot(N, m), 0.0);
-    let w = step(0.01, e.a) * (side.x * side.y + 0.003) * (turn * turn * turn * turn + 0.02) / (0.02 + gap * gap);
-    sum += vec4f(e.rgb, 1) * w; way += r * w; rest += (dot(e.rgb, L) - dot(r.xyz, m)) * turn * w;
-    if (fract(noise + f32(i) * 0.618034) * sum.a <= w) { chosen = at; }
+    let h = halfTexel(i, pixel, shift, z, N, fill, surface); let w = h.weight; let e = textureLoad(fill, h.at, 0); let r = textureLoad(flow, h.at, 0);
+    sum += vec4f(e.rgb, 1) * w; way += r * w; rest += (dot(e.rgb, L) - dot(r.xyz, h.N)) * max(dot(N, h.N), 0.0) * w;
+    if (fract(noise + f32(i) * 0.618034) * sum.a <= w) { chosen = h.at; }
   }
   if (sum.a <= 0.0) { return vec3f(0); }
   let light = sum.rgb / sum.a; let R = way.xyz / sum.a; let lum = dot(light, L); if (lum <= 0.0) { return vec3f(0); }
@@ -103,10 +115,11 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
     diffuse = hue * ((pure * bodyEdge(nr, reach) + max(nl - pure * max(nr, 0.0), 0.0)) * clamp(abs(nr) + reach.x + open, 0.0, 1.0));
   }
   var s: LampSurface; s.N = N; s.V = V; s.rough = rough; s.soft = 0.0; s.micro = open; s.ltc = ltc; s.lobe = vec2f(lobe.x - lobe.y, lobe.y); s.analytic = 1.0;
-  let blunt = select(smoothstep(${(SMOOTH - 0.15).toFixed(2)}, ${SMOOTH.toFixed(2)}, rough * select(1.0, ${OIL}, skin)), 1.0, hair > 0.0); var spec = vec3f(0);
+  // The edge of a sleeve shines most in the lamps behind it, which the sum of all directions hides.
+  let blunt = select(select(smoothstep(${(SMOOTH - 0.15).toFixed(2)}, ${SMOOTH.toFixed(2)}, rough), 0.0, body), 1.0, hair > 0.0); let seem = lampTrue(1.0, max(rough, hair)); var spec = vec3f(0);
   if (blunt > 0.0 && nl > 0.0) {
-    var k = vec2f(0); if (skin) { k = lampSheen(s, D / strong, 1.0, 0.25); } else { k = lampLobe(s, D / strong, 1.0, 0.25); }
-    spec = hue * (f0 * k.x + k.y) * (strong * LAMP_PI * micro * blunt);
+    let k = lampLobe(s, D / strong, 1.0, 0.25);
+    spec = hue * (f0 * k.x + k.y) * (strong * LAMP_PI * micro * blunt * seem);
   }
   if (blunt < 1.0) {
     let flat = V - N * dot(V, N); let fl = length(flat); s.T = select(lampBasis(N)[0], flat / max(fl, 1e-5), fl > 1e-3); s.B = -cross(N, s.T);
@@ -114,11 +127,11 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
     for (var i = 0u; i < 3u; i++) {
       if (three[i] < 0.0) { break; }
       let l = lampPick(lamps, three[i], P, clock); var k = vec2f(0);
-      if (skin) { k = lampSheen(s, l.v, l.d, l.size) * (l.fall * lampMicro(s, dot(N, l.v) / l.d)); }
+      if (body) { if (skin) { k = lampSheen(s, l.v, l.d, l.size); } else { k = lampLobe(s, l.v, l.d, l.size); } k *= l.fall * lampMicro(s, dot(N, l.v) / l.d); }
       else if (l.kind > 2.5) { k = lampTube(s, l.v, l.d, l.along, l.half.x, l.half.y).spec; }
       else if (l.kind > 1.5) { k = lampRect(s, l.v, l.d, l.dir, l.along, l.half).spec; }
       else { k = lampPoint(s, l.v, l.d, l.half.x).spec; }
-      sharp += l.color * (f0 * k.x + k.y);
+      sharp += l.color * lampTrue(l.more, rough) * (f0 * k.x + k.y);
     }
     spec += sharp * (1.0 - blunt);
   }
@@ -137,10 +150,9 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
     }
     // Down and stray fibres stand out against a lamp behind them.
     let behind = 0.4 + 2.6 * pow(clamp(-dot(V, to), 0.0, 1.0), 2.0); let down = max(bodyDown(soft), max(hair * 0.4, select(0.0, 0.12, skin)));
-    spec += hue * (paint * 0.5 + 0.03) * (edge * behind * clamp((nr + 0.5) / 1.5, 0.0, 1.0) * down * pure);
+    spec += hue * (paint * 0.5 + 0.03) * (edge * behind * clamp((nr + 0.5) / 1.5, 0.0, 1.0) * down * pure * seem);
   }
-  spec *= mirror * mix(${(1 / LIFT).toFixed(4)}, 1.0, smoothstep(0.25, 0.6, max(rough, hair)));
-  return diffuse * albedo * (1.0 - metal) * (1.0 - f0) + spec;
+  return diffuse * albedo * (1.0 - metal) * (1.0 - f0) + spec * mirror;
 }`,
-  [lampsWgsl, bodyWgsl],
+  [lampsWgsl, bodyWgsl, halfWgsl],
 );
