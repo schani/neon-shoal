@@ -115,7 +115,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   if (part !== 'resident' && role !== 'chef' && r.chance(free ? 0.1 : 0.3)) wears.push('mask');
   const shelter = r.next();
   if (part === 'sailor') rain.push('hood');
-  else if (part === 'resident' || (free && !trade && !wears.includes('crate') && !wears.includes('guitar') && shelter < 0.6)) rain.push('umbrella', r.chance(0.34) ? 'clearCanopy' : 'canopy');
+  else if (part === 'resident' || (free && !trade && !wears.includes('crate') && !wears.includes('guitar') && shelter < 0.54)) rain.push('umbrella', r.chance(0.34) ? 'clearCanopy' : 'canopy');
   else if (free && !trade && role !== 'veiled' && shelter < 0.8 && !wears.some((w) => w === 'crate' || w === 'pack' || w === 'sling' || w === 'guitar')) rain.push(sex === 'm' && !hat && !wears.includes('coat') && r.chance(0.65) ? 'clearHood' : 'hood');
   else if (free && !trade && !hanging && !wears.includes('cap') && shelter > 0.965) rain.push('cover');
   const wide = (r.next() + r.next() - 1) * 0.085;
