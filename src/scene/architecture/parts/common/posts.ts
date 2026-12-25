@@ -50,10 +50,10 @@ const highway: Lamp = (w, seed) => {
 };
 
 /** Timber pole with an enamel shade. */
-export const shadeLamp: Lamp = (w) => {
+export const shadeLamp = (w: MeshWriter, _seed: number, candela = 950): void => {
   w.stream('core').surface(Mat.timber, 0x6a6258, { wear: 0.9 }).cylinder(0, 0, 0, 5.1, 0.1, 0.08, 9, 'top');
   w.stream('detail').surface(Mat.rust, 0x6b5a4c, { wear: 0.9 }).tube([[0, 4.5, 0.08], [0, 4.86, 0.22], [0, 4.92, 0.6], [0, 4.78, 0.72]], 0.016, 5);
-  enamel(w, 0, 4.76, 0.72, TUNGSTEN, 950);
+  enamel(w, 0, 4.76, 0.72, TUNGSTEN, candela);
 };
 
 /** Bell of enamelled steel with a bulb in it, its rim 0.18 below y. */

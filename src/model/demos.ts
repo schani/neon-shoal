@@ -71,8 +71,8 @@ const builders = {
       // A canal beside the shops on the right.
       if (Math.abs(u - 41 - 4 * Math.sin(v * 0.06)) < 3.6 && v > -22) return;
 
-      const crown = near(0, -45);
-      const tall = [near(-27, -50), near(26, -56)];
+      const crown = near(1, -47);
+      const tall = [near(-32, -50), near(31, -56)];
       const style = crown < 14 || tall.some((d) => d < 13) ? 2 : u < -30 ? (v > -10 ? 1 : 3) : side < 0 ? (v > 14 ? 1 : 0) : u > 44 ? (v > -6 ? 5 : 4) : v > 22 ? 1 : 0;
       put(c, 0, packRoom(style, hue));
       if (crown < 7) return build(2, 1, 10);
@@ -85,7 +85,7 @@ const builders = {
       if (street || lane || v > quay - 7.5 || shore > 77) return;
       const back = Math.max(0, Math.min(1, (24 - v) / 60));
       const floors = 2 + back * 7 + block * (1.4 + 4 * back) + jitter * 0.9;
-      build(style, hue, Math.max(2, Math.round(style === 1 ? Math.min(4, floors * 0.6) : floors)));
+      build(style, hue, Math.max(2, Math.round(Math.min(floors * (style === 1 ? 0.6 : 1), style === 1 ? 4 : crown < 24 ? 5 : 99))));
     });
   },
 
