@@ -339,7 +339,7 @@ export class Crowd {
       scene.add(mesh);
     }
     const far = new FarCrowd(renderer, scene, gi, this.paintAttr, { avatars, clips, gear, scale }, PEOPLE);
-    const dressed = Promise.all([poser.ready, ...pictures]).then(async () => {
+    const dressed = Promise.all([poser.ready, ...pictures.map((p) => p.catch((e: unknown) => console.warn(e)))]).then(async () => {
       await far.bake(poser, textures, mesh);
       this.far = far;
       this.avatars = avatars;

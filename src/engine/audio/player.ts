@@ -25,8 +25,6 @@ const MAX_LIVE = 96;
 /** Plays one-shots and cleans up after them. */
 export class Player {
   live = 0;
-  /** Graphs built since the start. */
-  built = 0;
 
   constructor(private readonly ctx: BaseAudioContext) {}
 
@@ -82,6 +80,5 @@ export class Player {
         };
     });
     this.live++;
-    this.built++;
   }
 }

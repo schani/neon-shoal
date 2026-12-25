@@ -152,8 +152,9 @@ export class PictureQueue {
     });
   }
 
+  /** Another picture takes its layer, so nobody need wait for this one. */
   drop(p: Picture): void {
-    this.pictures.delete(p);
+    this.settle(p, (w) => w.done(), true);
   }
 
   /** Something on the screen is missing or blurred. */

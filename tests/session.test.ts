@@ -454,6 +454,17 @@ it('does not take undo for a lesson in removing', () => {
   expect(stored(d, 'lessons')).toEqual(['platform']);
 });
 
+it('does not speak of roofs while there is only sea', () => {
+  const d = disk();
+  d.data.set('neon-shoal:lessons', JSON.stringify(['platform', 'room']));
+  const { game, town, run } = playing(d);
+  run(20);
+  expect(game.view.lesson).toBeNull();
+  tower(town, middle, 0);
+  run(3);
+  expect(game.view.lesson).toBe('higher');
+});
+
 it('drops a photo that is ready after its mode has ended', async () => {
   const { game, town, scene, events } = playing();
   tower(town, middle, 1);

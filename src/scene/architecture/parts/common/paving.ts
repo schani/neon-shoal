@@ -125,7 +125,7 @@ export class Paving {
       if (Math.abs(det) < 1e-5) continue;
       const [u, v] = [(px * bz - pz * bx) / det, (ax * pz - az * px) / det];
       if (u < -1e-4 || v < -1e-4 || u + v > 1.001) continue;
-      const k = RINGS.findIndex((_, n) => u + v >= (RINGS[n + 1] ?? 0));
+      const k = RINGS.findIndex((_, n) => Math.max(0, u + v) >= (RINGS[n + 1] ?? 0));
       const [far, near] = [RINGS[k]!, RINGS[k + 1] ?? 0];
       const [p, q] = [rings[k]![i]!, rings[k]![j]!];
       if (!near) return blend(x, z, p, u / far, q, v / far, mid);

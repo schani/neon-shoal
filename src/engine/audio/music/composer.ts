@@ -46,8 +46,6 @@ export interface PadChord {
 export interface Bar {
   bpm: number;
   harmony: Harmony;
-  /** Scale single notes should use on top of this bar. */
-  scale: readonly number[];
   section: Section;
   energy: number;
   notes: readonly Note[];
@@ -190,7 +188,7 @@ export class Composer {
 
     const gate = Array.from({ length: 16 }, (_, i) => (i % 2 === 0 ? 1 : 0.12) * (i % 8 === 6 ? 0.6 : 1));
     const dust = IDIOMS.reduce((a, d, i) => a + d.dust * this.weights[i]!, 0) * smooth(0.12, 0.4, energy);
-    return { bpm: this.bpm, harmony, scale: melodyScale(harmony, main.scale), section: this.section, energy, notes, pads, gate, dust };
+    return { bpm: this.bpm, harmony, section: this.section, energy, notes, pads, gate, dust };
   }
 
   /** Every four bars: maybe a new section, a new district in the lead, a new progression. */

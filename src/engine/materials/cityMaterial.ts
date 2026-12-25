@@ -1,4 +1,4 @@
-import { AdditiveBlending, CustomBlending, DoubleSide, MeshBasicNodeMaterial, type NodeMaterial } from 'three/webgpu';
+import { CustomBlending, DoubleSide, MeshBasicNodeMaterial, type NodeMaterial, OneFactor, OneMinusSrcAlphaFactor } from 'three/webgpu';
 import {
   attribute,
   bool,
@@ -9,6 +9,7 @@ import {
   float,
   Fn,
   frontFacing,
+  If,
   interleavedGradientNoise,
   normalWorldGeometry,
   positionLocal,
@@ -37,6 +38,7 @@ import { LeafTextures } from './leaves';
 import { SurfaceLibrary } from './library';
 import { SurfaceMaterial, surfaceVars } from './lit';
 import type { PartAnim } from './partAnim';
+import { neonArt } from './signage/figureWgsl';
 import { SignTextures } from './signage/signTextures';
 import { WindowTextures } from './windows/windowTextures';
 import { citySurface, decalSurface, foliageMask, foliageSurface, holoGlow } from './wgsl/city';
@@ -152,14 +154,24 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   };
 
   const holo = (): NodeMaterial => {
-    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
+    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending });
+    m.blendSrc = OneFactor;
+    m.blendDst = OneMinusSrcAlphaFactor;
     m.colorNode = Fn(() => {
-      const { view } = pixel();
+      const { px, py, dx, dy, dist, view } = pixel();
       const n: N = (normalWorldGeometry as N).mul(faceDirection).toVar();
       const mirrored: N = gi.reflection(positionWorld, view.negate().reflect(n), float(0.08));
-      const c: N = (holoGlow as N)(positionWorld, n, view, uv(), tint, data, sky, G.time, frontFacing, mirrored).toVar();
-      // Added light only fades with distance; the haze itself is already behind it.
-      return c.mul(fog.transparent(vec3(1), positionWorld).sub(fog.transparent(vec3(0), positionWorld)).clamp());
+      const c: N = vec4(0).toVar();
+      If(data.x.mul(255).round().equal(Mat.neonArt), () => {
+        If(frontFacing, () => {
+          c.assign((neonArt as N)(n, view, dist, px, py, uv(), dx, dy, tint, data, sky, G.time, gi.irradiance(positionWorld, n), mirrored, texture(signs.neon), texture(signs.neon)));
+        });
+      }).Else(() => {
+        c.assign(vec4((holoGlow as N)(n, view, px, py, uv(), dx, dy, tint, data, sky, G.time, frontFacing, mirrored), 0));
+      });
+      const haze: N = fog.transparent(vec3(0), positionWorld).toVar();
+      // Added light only fades with distance; the haze is already behind it, but for what covers that.
+      return vec4(c.xyz.mul(fog.transparent(vec3(1), positionWorld).sub(haze).clamp()).add(haze.mul(c.w)), c.w);
     })();
     m.positionNode = anim.position();
     return m;
@@ -169,7 +181,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
     surfaces,
     film: signs.film,
     streams: { core: solid('core'), detail: solid('detail'), foliage: solid('foliage'), decal: solid('decal'), holo: holo() },
-    ready: surfaces.ready,
+    ready: Promise.all([surfaces.ready, signs.ready]).then(() => {}),
     see: (near, marks) => {
       surfaces.seeAll(near, marks);
       signs.see(near[Mat.sign]!, near[Mat.screen]!);
