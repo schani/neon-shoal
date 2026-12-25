@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { airCon, at, batten, doorLight, doorUnit, downlight, face, FLUORESCENT, glazing, type Hole, holedWall, hood, mixColor, nook, roller, roomBehind, shade, steps, stockedShelves, TUNGSTEN, wallSign } from '../common';
+import { airCon, at, batten, doorLight, doorUnit, downlight, face, FLUORESCENT, glazing, type Hole, holedWall, hood, LACQUERS, mixColor, nook, roller, roomBehind, shade, steps, stockedShelves, TUNGSTEN, wallSign } from '../common';
 import type { Block } from './building';
 
 export type Trade = 'stairs' | 'noodles' | 'grocer' | 'workshop' | 'window' | 'half' | 'shut' | 'plant' | 'lattice' | 'hatch' | 'parlour';
@@ -158,7 +158,7 @@ export const SHOPS: Record<Trade, Shop> = {
     if (r(3) < 0.75) w.decal('tag', m - width * 0.42, 0.45, m + width * (0.1 + 0.3 * r(4)), 1.55, z, { seed: r(5), tint: [0x1f2226, 0x8a2f2a, 0x2f4f7a, 0xb9b2a0][Math.floor(r(6) * 4)]! });
     if (r(7) < 0.5) w.decal('flyers', h.x0 + 0.15, 0.9, h.x0 + 0.95, 1.7, z, { seed: r(7) });
     if (r(8) < 0.3) w.prop('trash_bag_pile', m, 0, 0.45, { yaw: r(9) * 3 });
-    else if (r(8) < 0.5) w.prop('scooter', m, 0, 0.6, { yaw: Math.PI / 2 + (r(9) - 0.5) * 0.3 });
+    else if (r(8) < 0.5) w.prop('scooter', m, 0, 0.6, { yaw: Math.PI / 2 + (r(9) - 0.5) * 0.3, tint: LACQUERS[Math.floor(r(9) * 4)]!, wear: 0.7 });
     else if (r(8) < 0.62) w.prop('pallet', m, 0, 0.42, { yaw: 0.1 }).prop('cardboard_flat', m, 0.14, 0.42, { yaw: r(9) });
     w.anchor('door', m, 0, 0.8);
   },

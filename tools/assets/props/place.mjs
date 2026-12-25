@@ -101,7 +101,7 @@ export function place(raw, e) {
   const g = readGltf(join(raw, e.source, `${e.source}.gltf`), e.parts);
   let parts = g.parts.filter((s) => !e.drop?.test(g.materials[s.material].name));
   if (!parts.length) throw new Error(`${e.name}: no parts match`);
-  if (e.move) shift(parts.filter((s) => e.move[0].test(s.name)), e.move[1].map((v) => -v));
+  for (const [name, by] of e.move ?? []) shift(parts.filter((s) => name.test(s.name)), by.map((v) => -v));
   if (e.mirror) parts = reflect(parts, e.mirror);
   if (e.turn) turn(parts, e.turn);
   if (e.bend) {

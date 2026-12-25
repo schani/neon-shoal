@@ -3,7 +3,7 @@ import { DECK_Y, doors, hash, LEVELS, levelTop, nodeCell, nodeId, type NodeId, n
 import { type Doing, Performer } from './acting';
 import type { Helm } from './boats';
 import type { Passage } from './ferry';
-import { carriesBrolly, castFor, caught, coatOf, type Colours, coloursOf, dress, hangs, keysOf, type Look, outfit, type Part } from './cast';
+import { carriesBrolly, castFor, caught, type Colours, coloursOf, dress, hangs, keysOf, type Look, outfit, type Part } from './cast';
 import { pastimes, rail } from './leisure';
 import type { Actor } from './life';
 import type { Folk } from '../voices';
@@ -963,7 +963,7 @@ export class People {
       p.worn = { wet, holds, sits };
       p.wearing = [...outfit(p.look, wet).filter((w) => !sits || !hangs(w)), ...(holds ? [holds] : [])];
       this.crowd.wear(i, p.look.avatar, p.wearing);
-      puppet.coat = coatOf(p.wearing);
+      puppet.coat = p.wearing.includes('raincoat') ? 1 : 0;
     }
     puppet.open = p.open;
     puppet.soaked = p.open > 0.5 ? 0.35 : 1;

@@ -142,12 +142,6 @@ export class Fleet {
     return this.kinds.has(model);
   }
 
-  /** It was put somewhere else: do not smear it across the picture. */
-  jump(v: Vehicle): void {
-    const slot = this.vehicles.indexOf(v);
-    if (slot >= 0) this.fresh[slot] = 1;
-  }
-
   /** What their lamps throw on the city this frame. */
   shine(eye: { x: number; y: number; z: number }, lights: Light[], emitters: Emitter[]): void {
     // Lamps come on with the dusk.

@@ -78,7 +78,7 @@ interface Leaving {
   t: number;
 }
 
-const VENTS = new Set(['steam', 'mist', 'smoke', 'flame', 'sparks', 'spores']);
+const VENTS = new Set(['steam', 'mist', 'smoke', 'flame', 'sparks']);
 
 /** Builds what each formation earns: gardens, markets, beacons, holograms. */
 export class FormationView {
@@ -215,7 +215,7 @@ export class FormationView {
     return [...this.pieces.values()].flatMap((p) => p.emitters);
   }
 
-  /** Steam, smoke and spores rising from set-pieces. */
+  /** Steam and smoke rising from set-pieces. */
   vents(): readonly Vent[] {
     return [...this.pieces.values()].flatMap((p) => p.vents);
   }

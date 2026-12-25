@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Region } from './bodies.mjs';
-import { DRAPE, drape } from './drape.mjs';
+import { FOLDS } from './folds.mjs';
 import { pixels, toLinear } from './pix.mjs';
 
 /** Pictures come in three sizes: everybody's first, everybody's, and the colours of whoever stands close. */
@@ -377,8 +377,8 @@ export function bakeFabrics(raw, out) {
   }
 }
 
-/** Squares that repeat and that everybody shares: creases, folds of heavy cloth, pores of skin. */
-export function bakeShared(out) {
+/** Squares that everybody shares: creases and pores of skin, which repeat, and `folds`, which lie as the chart of a coat does. */
+export function bakeShared(out, folds) {
   const hash = (x, y, s) => {
     const h = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453;
     return h - Math.floor(h);
@@ -420,15 +420,14 @@ export function bakeShared(out) {
     return h;
   });
 
-  const sheet = drape();
-  const cubic = (t) => [((1 - t) ** 3) / 6, (3 * t ** 3 - 6 * t * t + 4) / 6, (-3 * t ** 3 + 3 * t * t + 3 * t + 1) / 6, t ** 3 / 6];
-  save('drape', 0.4, (h) => h / 9, (u, v) => {
-    const [x, y] = [u * DRAPE, v * DRAPE];
-    const [a, b] = [cubic(x % 1), cubic(y % 1)];
-    let h = 0;
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) h += b[j] * a[i] * sheet[wrap(Math.floor(y) + j - 1, DRAPE) * DRAPE + wrap(Math.floor(x) + i - 1, DRAPE)];
-    return h;
-  });
+  // Leaning by up to 1.2, and light at one half.
+  const flat = new Uint8Array(FOLDS * 3 * FOLDS);
+  for (let y = 0; y < FOLDS; y++)
+    for (let x = 0; x < FOLDS; x++) {
+      const i = y * FOLDS + x;
+      [folds.x[i] / 2.4 + 0.5, folds.y[i] / 2.4 + 0.5, folds.light[i] / 2].forEach((v, k) => (flat[(y * 3 + k) * FOLDS + x] = Math.max(0, Math.min(255, Math.round(v * 255)))));
+    }
+  for (const [end, quality, scale] of [['', 55, SIZE / FOLDS], ['.s', 60, SMALL / FOLDS]]) avif(flat, FOLDS * 3, FOLDS, join(out, `folds.n${end}`), { quality, scale, gray: true });
 
   // Pits at the corners of tiny plates.
   const CELLS = 56;

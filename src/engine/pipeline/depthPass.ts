@@ -38,10 +38,6 @@ export class DepthPass {
     revealed(this.scene, () => this.draw(target, camera, (o) => o.castShadow));
   }
 
-  dispose(): void {
-    this.material.dispose();
-  }
-
   /** Set the renderer up for the casters alone. Returns the way back. */
   private prepare(target: RenderTarget, casts: (o: Object3D) => boolean, layer: number, movers = false): () => void {
     const { renderer, scene } = this;

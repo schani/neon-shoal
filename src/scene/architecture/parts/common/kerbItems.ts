@@ -2,6 +2,7 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import type { StyleId } from '../../../../model';
 import { type Character, CHARACTERS, characterAt } from './character';
 import { stack } from './clutter';
+import { LACQUERS } from './colors';
 import { bed, bowl, ledge, pylon, taxis } from './downtown';
 import { at } from './frames';
 import { AQUA_TUBE, nits, ROSE_TUBE } from './lamps';
@@ -67,7 +68,7 @@ const planter: Item = (w, r) => {
 const hoops: Item = (w, r) => {
   w.stream('detail').surface(Mat.galvanised, 0x8d9294, { wear: 0.7 });
   for (const x of [-0.6, 0.6]) w.tube([[x - 0.35, 0, 0], [x - 0.35, 0.68, 0], [x - 0.27, 0.78, 0], [x + 0.27, 0.78, 0], [x + 0.35, 0.68, 0], [x + 0.35, 0, 0]], 0.022, 6);
-  for (const [i, x] of [-0.5, 0.6].entries()) if (r(i) < 0.62) w.prop('bicycle', x, 0, i ? -0.2 : 0.17, { yaw: (r(2 + i) < 0.5 ? 1 : -1) * (Math.PI / 2) + (r(4 + i) - 0.5) * 0.1, seed: r(4 + i), wear: 0.8, tint: pick([0xffffff, 0x9a5a4a, 0x55707f, 0x6f7a60], r(6 + i)) });
+  for (const [i, x] of [-0.5, 0.6].entries()) if (r(i) < 0.62) w.prop('bicycle', x, 0, i ? -0.2 : 0.17, { yaw: (r(2 + i) < 0.5 ? 1 : -1) * (Math.PI / 2) + (r(4 + i) - 0.5) * 0.1, seed: r(4 + i), wear: 0.8, tint: pick(LACQUERS, r(6 + i)) });
 };
 
 /** Glowing box sign on feet with its cable trailing off. */

@@ -190,7 +190,6 @@ export class Soundscape {
       for (const b of FORMATION_BEDS[f.kind] ?? []) add(`${f.id}/${b.bed}`, b.bed, f.x, y + (b.up ?? 0.5), f.z, b.gain, b.reach, b.clock ?? 'always', b.tuned, b.rate);
     }
     for (const v of this.vents) {
-      if (v.kind === 'spores') continue;
       const hot = v.kind === 'flame' || v.kind === 'sparks';
       const [x, y, z] = [v.x, v.y, v.z].map((n) => Math.round(n * 4)) as [number, number, number];
       add(`vent:${x}:${y}:${z}`, hot ? 'furnace' : 'steam', v.x, v.y, v.z, hot ? 0.4 : 0.2 * Math.min(1.5, v.size), 2.4 + v.size, 'always', false, 0.85 + hash(x, y, z, 75) * 0.35);

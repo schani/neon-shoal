@@ -46,7 +46,7 @@ const BLINK = 0.5;
 const BROLLY = 0.5;
 /** Strangers looked at, at most, before one of them steps out, or takes the place of somebody who does not fit in, out of sight. */
 const TRIES = 60;
-const SWAPS = 8;
+const SWAPS = 12;
 /** Milliseconds a frame for that: for those out of view, and for those who come into it. */
 const BEHIND = 0.12;
 const BEFORE = 0.35;

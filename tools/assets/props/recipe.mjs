@@ -4,7 +4,7 @@
  *   source   Poly Haven id, or 'code' for models built in models.mjs
  *   parts    regular expression over the glTF node names; default all
  *   drop     regular expression over material names to leave out
- *   move     [expression over node names, x y z] for parts that the scan sets apart
+ *   move     [expression over node names, x y z] each, for parts that the scan sets apart
  *   turn     Euler degrees applied before the origin is set: [x, y, z]
  *   scale    factor on the real size
  *   bend     for elbows: width and depth of the straight piece, in place of turn and origin
@@ -86,7 +86,7 @@ p('shutter_wide_graffiti', 'wall', 'opening', 'Same, sprayed', 'rollershutter_wi
 p('shutter_window', 'wall', 'opening', 'Narrow roller shutter', 'rollershutter_window_03', { parts: /03$/, tex: 1024, tris: 560, paint: 1 });
 p('shutter_window_graffiti', 'wall', 'opening', 'Same, sprayed', 'rollershutter_window_03', { parts: /graffiti/, tex: 1024, tris: 560 });
 const FE = 'modular_fire_escape';
-p('fire_escape_landing', 'wall', 'stairs', 'Balcony of a fire escape with railing; y is its floor', FE, { parts: /railing_middle|platform_middle/, move: [/railing/, [0, -1, 0]], scale: 0.85, tex: 1024, origin: [0, 4.12, -0.77] });
+p('fire_escape_landing', 'wall', 'stairs', 'Balcony of a fire escape with railing; y is its floor', FE, { parts: /railing_middle|platform_middle/, move: [[/railing/, [0, -1, 0]]], scale: 0.85, tex: 1024, origin: [0, 4.12, -0.77] });
 p('fire_escape_stairs', 'wall', 'stairs', 'Flight joining two landings one floor (3.4 m) apart; y is the lower floor', FE, { parts: /stairs/, scale: 0.85, tex: 1024, origin: [0, -0.9, -0.77] });
 p('fire_escape_ladder', 'wall', 'stairs', 'Drop ladder', FE, { parts: /ladder/, scale: 0.85, tex: 1024 });
 p('ladder', 'floor', 'stairs', 'Aluminium ladder, upright', 'ladder_sectioned_01', { tris: 5000 });
@@ -126,7 +126,7 @@ p('hydrant', 'floor', 'street', 'Fire hydrant, chipped paint', 'fire_hydrant', {
 p('fire_extinguisher', 'floor', 'street', 'Extinguisher in a red stand', 'korean_fire_extinguisher_01', { tris: 5000 });
 p('payphone', 'wall', 'street', 'Korean card payphone', 'korean_public_payphone_01', { tris: 8000 });
 p('vending_machine', 'floor', 'street', 'Drinks machine with a lit front', 'code');
-p('scooter', 'floor', 'street', 'Delivery scooter with a rear box', 'code', { tris: 17000 });
+p('scooter', 'floor', 'street', 'Delivery scooter with a rear box', 'code', { tris: 22000, last: 240 });
 p('bicycle', 'floor', 'street', 'City bicycle with basket', 'code', { tris: 10500 });
 p('covered_car', 'floor', 'street', 'Car under a tarpaulin', 'covered_car', { tex: 1024, tris: 9000 });
 p('manhole_cover', 'floor', 'street', 'Cast-iron cover in its frame', 'water_manhole_cover', { tris: 2500, last: 24 });
@@ -212,7 +212,7 @@ p('bottle_green', 'floor', 'kitchen', 'Tall green glass bottle', 'wine_bottles_0
 p('cash_register', 'floor', 'kitchen', 'Mechanical till', 'CashRegister_01', {});
 p('coffee_cart', 'floor', 'kitchen', 'Steel street cart with machines and mugs', 'CoffeeCart_01', { tris: 15000, tex: 1024 });
 p('fruit_pears', 'floor', 'food', 'Heap of pears, 0.4 × 0.3 m', 'food_pears_asian_01', { heap: { parts: ['_a', '_b', '_c', '_d', '_e'], n: 34, each: 170, r: 0.045 }, tex: 512 });
-p('fruit_limes', 'floor', 'food', 'Heap of limes, 0.4 × 0.3 m', 'food_lime_01', { heap: { n: 44, each: 120, r: 0.036 }, tex: 256 });
+p('fruit_limes', 'floor', 'food', 'Heap of limes, 0.4 × 0.3 m', 'food_lime_01', { heap: { n: 44, each: 200, r: 0.036 }, tex: 256 });
 p('fruit_lychees', 'floor', 'food', 'Heap of lychees, 0.4 × 0.3 m', 'food_lychee_01', { heap: { n: 60, each: 90, r: 0.024 }, tex: 256 });
 p('veg_onions', 'floor', 'food', 'Heap of onions, 0.4 × 0.3 m', 'yellow_onion', { heap: { n: 40, each: 130, r: 0.037 }, tex: 256 });
 p('veg_sweet_potatoes', 'floor', 'food', 'Heap of sweet potatoes, 0.4 × 0.3 m', 'sweet_potato', { heap: { n: 40, each: 120, r: 0.036 }, tex: 256 });
@@ -224,17 +224,17 @@ p('boombox', 'floor', 'goods', 'Radio cassette recorder with carrying handle', '
 p('cassette_player', 'floor', 'goods', 'Portable cassette player, lid open, and a cassette', 'portable_cassette_player', { ...SMALL, bake: 1, drop: /glass/, turn: [-90, 0, 0] });
 p('multimeter', 'floor', 'goods', 'Bench multimeter with its leads', 'retro_multimeter', { ...SMALL, drop: /glass/ });
 p('game_console', 'floor', 'goods', 'Home console', 'gaming_console', { ...SMALL, bake: 1 });
-p('gamepad', 'floor', 'goods', 'Wired gamepad', 'gamepad', { ...SMALL, scale: 0.75 });
+p('gamepad', 'floor', 'goods', 'Wired gamepad', 'gamepad', { ...SMALL, scale: 0.9 });
 p('laptop', 'floor', 'goods', 'Thick old laptop, open', 'classic_laptop', { ...SMALL, bake: 1, scale: 0.55 });
 p('film_camera', 'floor', 'goods', 'Hand-held Super 8 camera', 'vintage_video_camera', { ...SMALL, bake: 1, drop: /glass/ });
-p('radio_transceiver', 'floor', 'goods', 'Amateur radio set', 'vintage_radio_transceiver', { ...SMALL, bake: 1, parts: /transceiver$|_dial$/ });
+p('radio_transceiver', 'floor', 'goods', 'Amateur radio set', 'vintage_radio_transceiver', { ...SMALL, tris: 3000, bake: 1, parts: /transceiver$|_dial$/ });
 p('alarm_clock', 'floor', 'goods', 'Clockwork alarm clock with bells', 'alarm_clock_01', { ...SMALL, bake: 1, drop: /glass/i });
 p('circuit_board', 'floor', 'goods', 'Computer mainboard, lying', 'circuit_board', { ...SMALL, scale: 0.6 });
 p('screwdrivers', 'floor', 'goods', 'Two screwdrivers, lying', 'screwdrivers_02', SMALL);
 p('spray_cans', 'floor', 'goods', 'Two spray paint cans', 'spray_paint_bottles', SMALL);
 p('thermos', 'floor', 'kitchen', 'Plastic vacuum flask', 'plastic_thermos', SMALL);
-p('kettle_electric', 'floor', 'kitchen', 'Old electric kettle', 'vintage_electric_kettle', { ...SMALL, drop: /glass/ });
-p('tea_set', 'floor', 'kitchen', 'Teapot and two cups in a row', 'tea_set_01', { ...SMALL, parts: /teapot|cup_small/, heap: { each: 150, at: [[0, 0, 0, 0, 0, 1]] } });
+p('kettle_electric', 'floor', 'kitchen', 'Old electric kettle', 'vintage_electric_kettle', { ...SMALL, scale: 0.8, drop: /glass/ });
+p('tea_set', 'floor', 'kitchen', 'Teapot and two cups', 'tea_set_01', { ...SMALL, tris: 1600, parts: /teapot|cup_small/, move: [[/cup_small_01/, [-0.355, 0, -0.03]], [/cup_small_02/, [-0.5, 0, 0.07]]] });
 p('jug', 'floor', 'kitchen', 'Glazed jug', 'jug_01', SMALL);
 p('bananas', 'floor', 'food', 'Three bunches of bananas', 'bananas', { ...SMALL, parts: /bunch/, heap: { each: 200, at: [[-0.12, 0, 0, 0, 0, 1], [0.02, 0, 0.03, 200, 0, 0.95], [0.15, 0, -0.02, 80, 0, 1.05]] } });
 p('basket_round', 'floor', 'goods', 'Woven bamboo basket with its lid beside it', 'wicker_basket_02', SMALL);

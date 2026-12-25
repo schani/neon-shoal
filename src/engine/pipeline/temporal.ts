@@ -72,12 +72,6 @@ export class TemporalPass {
     return [[this.pass, this.a]];
   }
 
-  dispose(): void {
-    this.pass.dispose();
-    this.a.dispose();
-    this.b.dispose();
-  }
-
   /** Five-tap Catmull-Rom: keeps history sharp while it is resampled under motion. */
   private sampleHistory(at: N): N {
     const size: N = V.outSize;

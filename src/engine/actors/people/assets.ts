@@ -23,7 +23,7 @@ export interface Clip {
 /** Ranges per level of detail. */
 export type Levels = readonly Range[];
 /** Clothes fitted to a body, and things that hang on anybody. */
-export const FITTED = ['hood', 'coat', 'mask', 'straps', 'phones', 'sling', 'cap', 'beanie', 'glasses'] as const;
+export const FITTED = ['raincoat', 'mask', 'straps', 'phones', 'sling', 'cap', 'beanie', 'glasses'] as const;
 export const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'purse', 'holdall', 'net', 'buns'] as const;
 
 export interface Avatar {
@@ -32,9 +32,13 @@ export interface Avatar {
   role: string;
   /** Whether no hat fits over the hair, or one belongs to the head. */
   hat: boolean;
+  /** Whether hair would come through a hood. */
+  loose: boolean;
   /** Whether there is a picture of cut-out hair. */
   cards: boolean;
   height: number;
+  /** How far above the ground their own jacket ends. */
+  hem: number;
   /** Linear colour of jacket, trousers and shoes as photographed. */
   tones: readonly (readonly [number, number, number])[];
   /** The same of the skin. */
@@ -42,10 +46,11 @@ export interface Avatar {
   /** What jacket, trousers and shoes are made of, and how many metres of it the width of the picture shows. */
   cloth: readonly [Fabric, Fabric, Fabric];
   span: readonly [number, number, number];
+  /** At rest: half the width at the hips, at the waist, how far the chest lies before the neck, half the width at the hips in a raincoat, how far the back lies behind the spine. */
+  girth: readonly number[];
   /** Position and rotation of every bone at rest. */
   bind: readonly (readonly number[])[];
-  /** `coated`: how much of `solid` is drawn under a coat. */
-  lods: readonly { solid: Range; coated: number; hair: Range }[];
+  lods: readonly { solid: Range; hair: Range }[];
   wear: Readonly<Record<(typeof FITTED)[number], Levels>>;
   /** What shows of the cut-out hair below a hat. */
   under: Levels;
@@ -70,7 +75,16 @@ export interface PeopleAssets {
   /** Total frames, then per frame one row for the pelvis position and one per moved bone. */
   frames: number;
   motion: Uint32Array;
-  vertices: { count: number; position: Int16Array; normal: Int8Array; uv: Uint16Array; rig: Uint32Array };
+  /** The finest level that `mesh` holds. */
+  first: number;
+  mesh: BodyData;
+  /** How many corners and indices there are with those of finer levels, which follow, and what they are. */
+  size: { corners: number; indices: number };
+  finer: () => Promise<BodyData>;
+}
+/** Position, normal, texture coordinates and bones of every corner, and the triangles. */
+export interface BodyData {
+  streams: readonly [Int16Array, Int8Array, Uint16Array, Uint32Array];
   index: Uint32Array;
 }
 
@@ -96,14 +110,21 @@ export function unpack(table: Readonly<Record<string, Stream>>, bundle: ArrayBuf
   };
 }
 
-/** Everything but the pictures: about 2.5 MB. */
-export async function loadPeople(): Promise<PeopleAssets> {
-  const [info, bodies, track, motion] = await Promise.all([getJson('bodies.json'), getBytes('bodies.bin'), getJson('acts.json'), getBytes('acts.bin'), MeshoptDecoder.ready]);
-  const stream = unpack(info.streams, bodies);
-  const count = info.streams.position.count as number;
+export function bodyData(table: Readonly<Record<string, Stream>>, bundle: ArrayBuffer): BodyData {
+  const stream = unpack(table, bundle);
   // Bones, weights and flags travel as one word each, unpacked in the shader.
-  const rig = new Uint32Array(count * 3);
+  const rig = new Uint32Array(table.position!.count * 3);
   (['bone', 'weight', 'flag'] as const).forEach((k, c) => new Uint32Array(stream(k).buffer).forEach((v, i) => (rig[i * 3 + c] = v)));
+  return {
+    streams: [new Int16Array(stream('position').buffer), new Int8Array(stream('normal').buffer), new Uint16Array(stream('uv').buffer).map((v) => (v * 65535) / 4095), rig],
+    index: new Uint32Array(stream('index').buffer),
+  };
+}
+
+/** What it takes to stand and move, without pictures. */
+export async function loadPeople(): Promise<PeopleAssets> {
+  const [info, bodies, track, motion] = await Promise.all([getJson('crowd.json'), getBytes('crowd.soon.bin'), getJson('acts.json'), getBytes('acts.bin'), MeshoptDecoder.ready]);
+  const { soon, later } = info.streams;
   const rows = track.frames * track.rows;
   const frames = new Uint8Array(rows * 8);
   MeshoptDecoder.decodeVertexBuffer(frames, rows, 8, new Uint8Array(motion));
@@ -117,14 +138,10 @@ export async function loadPeople(): Promise<PeopleAssets> {
     reach: track.reach,
     frames: track.frames,
     motion: new Uint32Array(frames.buffer),
-    vertices: {
-      count,
-      position: new Int16Array(stream('position').buffer),
-      normal: new Int8Array(stream('normal').buffer),
-      uv: new Uint16Array(stream('uv').buffer).map((v) => (v * 65535) / 4095),
-      rig,
-    },
-    index: new Uint32Array(stream('index').buffer),
+    first: info.first,
+    mesh: bodyData(soon, bodies),
+    size: { corners: soon.position.count + later.position.count, indices: soon.index.count + later.index.count },
+    finer: async () => bodyData(later, await getBytes('crowd.later.bin')),
   };
 }
 

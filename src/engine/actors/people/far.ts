@@ -24,22 +24,22 @@ const TILE = [24, 48] as const;
 const HALF = [0.62, 1.25] as const;
 const MID = 1.1;
 const COLUMNS = POSES * SIDES;
-/** What a picture shows: own clothes, under an umbrella, in a coat with the hood up. */
-export const Guise = { plain: 0, umbrella: 1, coat: 2 } as const;
-const GUISES = 3;
+/** What a picture shows: own clothes, under an umbrella. */
+export const Guise = { plain: 0, umbrella: 1 } as const;
+const GUISES = 2;
 /** People of each sex who sit for the pictures; everybody else borrows those of the one nearest in height, in their own colours. */
 const MODELS = 5;
-/** Colours that are not as usual: a coat's instead of the jacket's; a clear umbrella. */
+/** Colours that are not as usual: those of a raincoat over the jacket's; a clear umbrella. */
 export const Tint = { coated: 1, clear: 2 } as const;
 /** Rows of the instance buffer per person. */
 const ROWS = 2;
 /** Level of detail of the mesh in the pictures. */
-const SITTER = 2;
+const SITTER = 3;
 
 const PHOTO_WGSL = /* wgsl */ `
 struct Common { scale: f32, rows: u32, now: u32, umbrella: u32 }
-/** First slot, whether a coat hides the clothes, average brightness of jacket, trousers and skin. */
-struct Sitter { slot: u32, coat: f32, upper: f32, lower: f32, skin: f32 }
+/** First slot, average brightness of jacket, trousers and skin. */
+struct Sitter { slot: u32, upper: f32, lower: f32, skin: f32 }
 @group(0) @binding(0) var<uniform> C: Common;
 @group(0) @binding(1) var<uniform> S: Sitter;
 @group(0) @binding(2) var<storage, read> bones: array<vec4f>;
@@ -53,8 +53,7 @@ struct Point { @builtin(position) at: vec4f, @location(0) uv: vec2f, @location(1
   let first = C.now + (S.slot + pose) * C.rows; let w = unpack4x8unorm(rig.y);
   var rows = array<vec4f, 3>(vec4f(0), vec4f(0), vec4f(0));
   for (var k = 0u; k < 4u; k++) { let at = first + ((rig.x >> (k * 8u)) & 255u) * 3u; for (var r = 0u; r < 3u; r++) { rows[r] += bones[at + r] * w[k]; } }
-  let under = S.coat * f32((rig.z >> 24u) & 1u);
-  let p = vec4f(position.xyz * C.scale + vec3f(0, 1, 0) - normal.xyz * 0.035 * under, 1);
+  let p = vec4f(position.xyz * C.scale + vec3f(0, 1, 0), 1);
   let q = vec3f(dot(rows[0], p), dot(rows[1], p), dot(rows[2], p)) - vec3f(0, ${MID}, 0);
   let turned = normalize(vec3f(dot(rows[0].xyz, normal.xyz), dot(rows[1].xyz, normal.xyz), dot(rows[2].xyz, normal.xyz)) + vec3f(0, 1e-5, 0));
   let yaw = f32(side) * ${Math.PI / (SIDES - 1)}; var tilts = array<f32, ${TILTS.length}>(${TILTS.join(', ')}); let pitch = tilts[tilt];
@@ -78,7 +77,6 @@ struct Photo { @location(0) parts: vec4f, @location(1) form: vec4f }
   var parts = vec4f(0); var gear = 0.0;
   switch region {
     case ${Region.upper}u: { parts.x = lit / S.upper; }
-    case ${Region.coat}u: { parts.x = 0.85; }
     case ${Region.lower}u: { parts.y = lit / S.lower; }
     case ${Region.shoe}u: { parts.y = lit * 0.2 / S.lower; }
     case ${Region.skin}u, ${Region.eye}u, ${Region.mouth}u: { parts.z = lit / S.skin; }
@@ -185,12 +183,12 @@ export class FarCrowd {
     const encoder = device.createCommandEncoder({ label: 'far people' });
     const spent: GPUBuffer[] = [];
     sitters.forEach((avatar, i) => {
-      const { tones, skin, lods, wear } = avatar;
-      const worn: Range[][] = [[], [gear.umbrella[SITTER]!, gear.canopy[SITTER]!], [wear.hood[SITTER]!]];
+      const { tones, skin, lods } = avatar;
+      const worn: Range[][] = [[], [gear.umbrella[SITTER]!, gear.canopy[SITTER]!]];
       worn.forEach((on, guise) => {
-        const data = new ArrayBuffer(32);
+        const data = new ArrayBuffer(16);
         new Uint32Array(data)[0] = (i * 2 + (guise === Guise.umbrella ? 1 : 0)) * POSES;
-        new Float32Array(data).set([guise === Guise.coat ? 1 : 0, luma(tones[0]!), luma(tones[1]!), luma(skin)], 1);
+        new Float32Array(data).set([luma(tones[0]!), luma(tones[1]!), luma(skin)], 1);
         const sitter = uniforms(data);
         spent.push(sitter);
         const layer = i * GUISES + guise;
@@ -203,8 +201,8 @@ export class FarCrowd {
         pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ buffer: commons }, { buffer: sitter }, { buffer: poser.buffer }, skins, extras, sampler].map((resource, binding) => ({ binding, resource })) }));
         mesh.streams.forEach((s, k) => pass.setVertexBuffer(k, s));
         pass.setIndexBuffer(mesh.index, 'uint32');
-        const { solid, coated, hair } = lods[SITTER]!;
-        for (const [first, count] of [...(guise === Guise.coat ? [[solid[0], coated] as const] : [solid, hair]), ...on]) if (count) pass.drawIndexed(count, COLUMNS * TILTS.length, first);
+        const { solid, hair } = lods[SITTER]!;
+        for (const [first, count] of [solid, hair, ...on]) if (count) pass.drawIndexed(count, COLUMNS * TILTS.length, first);
         pass.end();
       });
     });
@@ -315,7 +313,7 @@ export class FarCrowd {
       const colour = (p: number): N => paints.element(who.mul(PAINTS).add(p));
       const tone = (k: number): N => tones.element(avatar.mul(3).add(k)).rgb;
       const dyed = (p: number, k: number): N => mix(tone(k), mix(tone(k), vec3(luma(tone(k))), colour(p).w.sub(1).max(0)).mul(colour(p).rgb), colour(p).w.min(1));
-      const albedo: N = look.bitAnd(Tint.coated).equal(Tint.coated).select(colour(Paint.coat).rgb, dyed(Paint.upper, 0)).mul(share.x).toVar();
+      const albedo: N = mix(dyed(Paint.upper, 0), colour(Paint.coat).rgb, look.bitAnd(Tint.coated).equal(Tint.coated).select(colour(Paint.coat).w, float(0))).mul(share.x).toVar();
       albedo.addAssign(dyed(Paint.lower, 1).mul(share.y));
       albedo.addAssign(tone(2).mul(colour(Paint.skin).rgb).mul(share.z));
       albedo.addAssign(mix(vec3(1), colour(Paint.hair).rgb, colour(Paint.hair).w).mul(share.w).mul(0.25));

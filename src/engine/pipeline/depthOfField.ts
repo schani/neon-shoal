@@ -79,10 +79,6 @@ export class DepthOfFieldPass {
     return [this.half, this.tiles, this.around, this.blurred, this.target];
   }
 
-  dispose(): void {
-    for (const s of this.steps) s.dispose();
-  }
-
   /** The image through the lens: `sharp` is the resolved colour with inverse depth in alpha. */
   compose(sharp: N, at: N): N {
     const soft: N = tap(texture(this.target.texture), at).toVar();
