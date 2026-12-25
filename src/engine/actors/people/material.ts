@@ -1,6 +1,6 @@
 import { CustomBlending, type MeshStandardNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type StorageInstancedBufferAttribute } from 'three/webgpu';
 import {
-  attribute, bool, cameraPosition, cameraWorldMatrix, cos, faceDirection, float, Fn, If, instanceIndex, interleavedGradientNoise, mix, normalGeometry, normalLocal, normalWorldGeometry, output, positionGeometry,
+  attribute, bool, cameraPosition, cameraWorldMatrix, cos, float, Fn, If, instanceIndex, interleavedGradientNoise, mix, normalGeometry, normalLocal, normalWorldGeometry, output, positionGeometry,
   positionPrevious, positionView, positionWorld, property, screenCoordinate, sin, smoothstep, storage, texture, uint, uniform, unpackUnorm4x8, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Fog } from '../../fog/fog';
@@ -185,8 +185,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const spin: N = q.x.mul(8.01 * (Math.PI / 4));
     const flat: N = canopy.select(vec2(cos(spin), sin(spin)).mul(q.y).mul(0.54), q.mul(vec2(1.25, 2.2))).toVar();
     const { across, down } = frame(flat);
-    const fold: N = shared('cloth', canopy.select(flat.mul(2.5), flat.mul(1.65)).add(seed)).toVar();
-    const crease: N = fold.xy.mul(2).sub(1).mul(coat.select(draws === 'vinyl' ? float(0.5) : mix(float(0.5), float(0.7), paint.coat.w), canopy.select(float(0.12), float(0.3))));
+    const fold: N = shared('cloth', canopy.select(flat.mul(2.5), flat.mul(coat.select(float(0.8), float(1.65)))).add(seed)).toVar();
+    const crease: N = fold.xy.mul(2).sub(1).mul(coat.select(draws === 'vinyl' ? float(0.5) : float(0.42), canopy.select(float(0.12), float(0.3))));
     const weave: N = shared('weave', flat.mul(26)).xy.mul(2).sub(1).mul(coat.select(paint.coat.w.oneMinus(), float(0.5)).mul(0.5));
     const up: N = n.y.mul(0.5).add(0.5);
     const damp: N = wet.mul(canopy.select(float(1), smoothstep(0.15, 0.8, up))).mul(is(Region.steel).select(float(0.3), float(1))).toVar();
@@ -198,7 +198,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const mid: N = q.x.sub(0.48).abs().mul(1.25);
     const flap: N = coat.select(smoothstep(0.0015, 0.004, mid).mul(smoothstep(0.03, 0.034, mid).oneMinus().mul(0.25).add(0.75)), float(1));
     const own: N = coat.select(paint.coat.rgb, is(Region.steel).select(vec3(0.045), paint.gear.rgb));
-    albedo.assign(own.mul(fold.z.mul(0.7).add(0.6)).mul(flap.mul(0.6).add(0.4)).mul(mix(float(1), float(0.62), damp.mul(coat.select(paint.coat.w.oneMinus(), float(0.8))))));
+    albedo.assign(own.mul(fold.z.mul(0.4).add(0.8)).mul(flap.mul(0.6).add(0.4)).mul(mix(float(1), float(0.62), damp.mul(coat.select(paint.coat.w.oneMinus(), float(0.8))))));
     const dry: N = coat.select(mix(float(0.82), float(0.3), paint.coat.w), canopy.select(float(0.5), gear.select(float(0.62), float(0.34))));
     rough.assign(mix(dry, dry.min(0.36), damp.mul(0.8)).sub(d.z.mul(0.24)));
     s.soft.assign(coat.select(float(0.2), canopy.select(float(0.55), float(0))));
@@ -212,7 +212,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
 
   // Runs first; every other slot reads the variables it fills.
   m.colorNode = Fn(() => {
-    const n: N = (draws === 'cards' ? (normalWorldGeometry as N).mul(faceDirection) : normalWorldGeometry).toVar();
+    const n: N = (normalWorldGeometry as N).toVar();
     const view: N = (cameraPosition as N).sub(positionWorld).normalize().toVar();
     const wet: N = (G.wet as N).mul(weather.y).toVar();
     s.ao.assign(shade.x);

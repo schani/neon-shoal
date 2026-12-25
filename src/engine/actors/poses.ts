@@ -40,31 +40,5 @@ fn nsReach(a: vec3f, c: vec3f, pole: vec3f, l1: f32, l2: f32) -> NsLimb {
   return o;
 }
 
-/**
- * One foot over a gait cycle: (z, y, pitch) relative to a point under the hip.
- * On the ground it slides back exactly as fast as the body moves on, so it never skates.
- */
-fn nsStep(phase: f32, stride: f32, stance: f32, lift: f32, toe: f32, ankle: f32) -> vec3f {
-  let p = fract(phase);
-  let half = 0.5 * stance * stride;
-  if (p < stance) {
-    let u = p / stance;
-    let strike = -0.32 * (1.0 - smoothstep(0.0, 0.16, u));
-    let off = 0.85 * pow(smoothstep(0.55, 1.0, u), 1.5);
-    let a = strike + off;
-    let z = mix(half, -half, u);
-    return vec3f(z + toe * (1.0 - cos(off)) + ankle * sin(off), ankle * cos(off) + toe * sin(off) - 0.05 * strike, a);
-  }
-  let u = (p - stance) / (1.0 - stance);
-  let m = -stride * (1.0 - stance);
-  let back = -half + toe * (1.0 - cos(0.85)) + ankle * sin(0.85);
-  let u2 = u * u;
-  let u3 = u2 * u;
-  let z = (2.0 * u3 - 3.0 * u2 + 1.0) * back + (u3 - 2.0 * u2 + u) * m * 0.4 + (3.0 * u2 - 2.0 * u3) * half + (u3 - u2) * m;
-  let y0 = ankle * cos(0.85) + toe * sin(0.85);
-  let y = mix(y0, ankle + 0.016, smoothstep(0.0, 1.0, u)) + lift * sin(3.14159 * sqrt(u)) * (1.0 - 0.4 * u);
-  return vec3f(z, y, mix(0.85, -0.32, smoothstep(0.0, 0.75, u)));
-}
-
 fn nsNoise(t: f32) -> f32 { return sin(t) * 0.5 + sin(t * 1.73 + 1.3) * 0.32 + sin(t * 2.91 + 4.1) * 0.18; }
 `;
