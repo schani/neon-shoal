@@ -162,11 +162,11 @@ export class Environment {
     zenith.add(slate.multiplyScalar(0.3));
     glow.multiplyScalar(1 - m.gloom * 0.85);
     sun.multiplyScalar(m.sun);
-    // Smog is dust: pale ochre by day, orange where only the city lights it.
+    // Smog is dust: pale ochre by day, orange over the city at dusk. In streets and late at night it is dull, so that lamps stay the warm part.
     const thick = (SKY.dust.value = MathUtils.smoothstep(m.haze, 0.62, 1));
     // What gives a street at night its depth is a veil over a city in daylight or seen from above. Dust may hide it.
     G.fogDensity.value = m.fog * MathUtils.lerp((1 - 0.5 * (1 - night)) * MathUtils.lerp(0.4, 1, G.street.value), 1, thick);
-    dust.copy(DUST_DAY).lerp(DUST_NIGHT, night).multiplyScalar(mean);
+    dust.copy(DUST_DUSK).lerp(DUST_NIGHT, Math.max(G.street.value, MathUtils.smoothstep(night, 0.7, 0.95))).lerp(DUST_DAY, 1 - night).multiplyScalar(mean);
     horizon.lerp(dust, thick * 0.85);
     zenith.lerp(dust.multiplyScalar(0.7), thick * 0.8);
 
@@ -224,5 +224,6 @@ export class Environment {
 const slate = new Color();
 const dust = new Color();
 const DUST_DAY = new Color(1.75, 1.2, 0.72);
-const DUST_NIGHT = new Color(8.5, 3, 0.62);
+const DUST_DUSK = new Color(8.5, 3, 0.62);
+const DUST_NIGHT = new Color(3.4, 2.1, 1.35);
 const CITY_HAZE = new Color(0.05, 0.036, 0.029);
