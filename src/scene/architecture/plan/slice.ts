@@ -12,6 +12,8 @@ export interface Slice<K extends string = string> {
   rules: Rules<K>;
   zone: Zone;
   rule: ZoneRule<K>;
+  /** Clear wall between piers, uncut, with one bay more on either side: columns stand between them. */
+  bays: readonly { x0: number; x1: number }[];
   openings: Opening<K>[];
   features: Feature<K>[];
   marks: Mark[];
@@ -67,11 +69,22 @@ export function plan<K extends string>(c: WallCtx, rules: Rules<K>): Slice<K> {
     else if (f.z) kept = shift(rules, kept, f, facade.other(row, f, u));
   }
   if (c.door) doorway(c, rules, kept, features, u);
+  // Whatever was meant for this wall found no room: something else, now left, now right. One storey in four may stay like that.
+  if (!kept.length && !features.length && !c.rise && (c.level + c.cell) % 4) {
+    const x0 = c.level % 2 ? 0 : c.w * 0.4;
+    kept = [facade.other(row, { x0, x1: x0 + c.w * 0.6, y0: 0, y1: c.h }, u) ?? []].flat();
+  }
   kept.sort((a, b) => a.x0 - b.x0 || a.y0 - b.y0);
   hang(c, rules, kept, features);
-  const slice: Slice<K> = { c, rules, zone: row.zone, rule: row.rule, openings: kept, features, marks: [], u, width: facade.run.width };
+  const slice: Slice<K> = { c, rules, zone: row.zone, rule: row.rule, bays: around(c, row, u), openings: kept, features, marks: [], u, width: facade.run.width };
   slice.marks = marks(slice, facade);
   return slice;
+}
+
+function around<K extends string>(c: WallCtx, row: Row<K>, u: number): Slice<K>['bays'] {
+  const all = row.bays.map((b) => ({ x0: b.u0 - u, x1: b.u1 - u }));
+  const here = all.flatMap((b, i) => (b.x1 > 0 && b.x0 < c.w ? [i] : []));
+  return here.length ? all.slice(Math.max(0, here[0]! - 1), here.at(-1)! + 2) : [];
 }
 
 /** Whether the building goes on past an end of this wall with the same storey, so that an element may be drawn half here and half there. */

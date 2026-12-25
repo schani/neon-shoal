@@ -13,6 +13,7 @@ export * from './rooftop';
 export * from './shapes';
 export * from './signage';
 export * from './street';
+export * from './tiers';
 export * from './under';
 export * from './variety';
 export * from './lamps';

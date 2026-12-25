@@ -36,7 +36,7 @@
  *     features: { riser: (f) => riser(w, c, f, s.openings, TONE) },
  *   });
  *
- *    parts/stacks/tenement.ts is a whole family done this way.
+ *    parts/stacks/rules.ts and upper.ts are a district done this way.
  *
  *    Whole storeys stand out or lie back through the style's `massing()`, which `massOf` answers from a few rules.
  *

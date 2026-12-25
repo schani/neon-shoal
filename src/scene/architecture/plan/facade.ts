@@ -243,7 +243,12 @@ export class Facade<K extends string> {
     });
     const hidden = this.features(level, TOP).filter((f) => f.rule.clears || f.rule.push || f.rule.opening);
     for (const s of this.run.walls) {
-      const seen = (list: readonly Opening<K>[]) => list.filter((o) => o.x1 > s.u0 && o.x0 < s.u1 && !hidden.some((f) => f.x0 < o.x1 && f.x1 > o.x0));
+      // What is sure to show on this wall: not what pokes in from the next one, may be cut at a corner, or lies behind a feature.
+      const within = (list: readonly Opening<K>[], pad: number) => list.filter((o) => Math.min(o.x1, s.u1 - pad) - Math.max(o.x0, s.u0 + pad) > Math.min(1, (o.x1 - o.x0) * 0.6));
+      const seen = (list: readonly Opening<K>[]) => {
+        const clear = list.filter((o) => !hidden.some((f) => f.x0 < o.x1 && f.x1 > o.x0));
+        return [within(clear, 1), within(clear, 0.4), within(list, 0.4)].find((l) => l.length) ?? [];
+      };
       const own = seen(openings);
       if (!own.length) continue;
       const altered = () => own.some((o) => o.acts.some((a) => this.event(a)?.as === 'alter' && !a.reach));
