@@ -89,7 +89,7 @@ export class PropLibrary {
   /** Called whenever another level of some model can be drawn. */
   onLoad: () => void = () => {};
   /** Files asked for and not yet in. */
-  pending = 0;
+  private pending = 0;
 
   private readonly table = new Float32Array(NAMES.length * MODEL_STRIDE * 4);
   private readonly slots = new Map<number, Slot[]>();
@@ -150,6 +150,11 @@ export class PropLibrary {
   /** GPU memory of the pictures, bytes. */
   get bytes(): number {
     return Object.values(this.maps).flatMap((m) => Object.values(m as unknown as Record<string, TextureArray>)).reduce((s, t) => s + t.bytes, 0);
+  }
+
+  /** Models or full-size pictures are still on their way. */
+  get loading(): boolean {
+    return this.pending > 0 || this.maps.cut.color.loading;
   }
 
   /** Resolves when everything asked for so far is in. */
@@ -229,7 +234,9 @@ export class PropLibrary {
     this.pictures.add(layer);
     const { maps: m, slice, key } = this.slices[layer]!;
     const file = (k: string) => ({ small: `${ROOT}/t/${key}.${k}.s.webp`, full: `${ROOT}/t/${key}.${k}.webp` });
-    await Promise.all([m.color.load(slice, file('c'), 20), m.normal.load(slice, file('n'), 21), m.mask.load(slice, file('m'), 20)]).catch((e: unknown) => console.warn(e));
+    // Leaves lose their shape in the small pictures, so theirs are replaced first.
+    const order = layer < this.cutLayers ? 20 : 10;
+    await Promise.all([m.color.load(slice, file('c'), order), m.normal.load(slice, file('n'), order + 1), m.mask.load(slice, file('m'), order)]).catch((e: unknown) => console.warn(e));
   }
 
   private fetch(url: string, late: boolean, done: (data: ArrayBuffer) => void | Promise<void>): void {
