@@ -30,7 +30,7 @@ const KEYS: readonly Key[] = [
   { hour: 15.5, zenith: 0x5a7180, horizon: 0xb3b0a2, kelvin: 5700, tint: 0xfff9ee, power: 3.6, glow: 0xffeccc, glowPower: 0.42, night: 0.04 },
   { hour: 17.5, zenith: 0x4f606c, horizon: 0xa89a88, kelvin: 4300, tint: 0xfff3e4, power: 2.7, glow: 0xffd8b0, glowPower: 0.6, night: 0.3 },
   { hour: 19, zenith: 0x364655, horizon: 0x7e7470, kelvin: 3000, tint: 0xffe8da, power: 1.6, glow: 0xffc8a0, glowPower: 0.6, night: 0.6 },
-  { hour: 20, zenith: 0x1d2836, horizon: 0x4a4b54, kelvin: 2400, tint: 0xffe4d4, power: 0.7, glow: 0xf2b48c, glowPower: 0.4, night: 0.82 },
+  { hour: 20, zenith: 0x1d2836, horizon: 0x4a4b54, kelvin: 3000, tint: 0xffe4d4, power: 0.35, glow: 0xf2b48c, glowPower: 0.4, night: 0.82 },
   { hour: 20.75, zenith: 0x131c28, horizon: 0x32343a, kelvin: 6500, tint: 0xe6e6f0, power: 0.08, glow: 0x9a8078, glowPower: 0.18, night: 0.95 },
   { hour: 22, zenith: 0x0d141d, horizon: 0x232b30, kelvin: 7600, tint: 0xdfeaf2, power: 0.34, glow: 0x2c343c, glowPower: 0, night: 1 },
   { hour: 24, zenith: 0x0d141c, horizon: 0x222a2e, kelvin: 7800, tint: 0xdfeaf2, power: 0.34, glow: 0x2c343c, glowPower: 0, night: 1 },
@@ -123,7 +123,6 @@ export class Environment {
     for (const key of Object.keys(to) as (keyof Mood)[]) m[key] += (to[key] - m[key]) * k;
     G.rain.value = m.rain;
     G.wet.value += (Math.min(1, m.rain * 2.2) - G.wet.value) * (1 - Math.exp(-dt * (m.rain * 2.2 > G.wet.value ? 0.35 : 0.08)));
-    G.fogDensity.value = m.fog;
     SKY.cover.value = m.cover;
     SKY.gloom.value = m.gloom;
     SKY.haze.value = m.haze;
@@ -159,6 +158,8 @@ export class Environment {
     sun.multiplyScalar(m.sun);
     // Smog is dust: pale ochre by day, orange where only the city lights it.
     const thick = (SKY.dust.value = MathUtils.smoothstep(m.haze, 0.62, 1));
+    // What gives a street at night its depth is a veil over a city in daylight or seen from above. Dust may hide it.
+    G.fogDensity.value = m.fog * MathUtils.lerp((1 - 0.5 * (1 - night)) * MathUtils.lerp(0.4, 1, G.street.value), 1, thick);
     dust.copy(DUST_DAY).lerp(DUST_NIGHT, night).multiplyScalar(mean);
     horizon.lerp(dust, thick * 0.85);
     zenith.lerp(dust.multiplyScalar(0.7), thick * 0.8);
