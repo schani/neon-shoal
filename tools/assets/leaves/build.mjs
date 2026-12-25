@@ -80,8 +80,6 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 /** x right, y up, z towards the camera; the card is the unit square. */
 class Bed {
   parts = new Map();
-  /** Pixels across the hollows that lie in shade, 0 for none. */
-  shaded = 0;
   constructor(seed) {
     this.seed = seed * 7919 + 13;
   }
@@ -153,7 +151,6 @@ class Bed {
     const parts = [...this.parts.values()];
     const main = new Sheet(N);
     main.draw(parts.map((p) => ({ ...p, material: { files: p.files } })), view, 0, 0, N, N);
-    if (this.shaded) main.relief(this.shaded, 0.7);
     main.bleed(24);
     const flowers = new Sheet(N);
     if (parts.some((p) => p.blossom)) flowers.draw(parts.map((p) => ({ ...p, material: { files: { color: p.blossom === 'shiny' ? SHINY : p.blossom ? WHITE : BLACK, alpha: p.files.alpha } } })), view, 0, 0, N, N);
@@ -199,30 +196,46 @@ function creeper(b, kinds, strands, size, { gap = 0.42, blossom = null, old = 0.
   }
 }
 
-/** Ivy on a wall, upside down like all creepers: leaves in courses, each over the feet of the next, in a ragged patch that sends out runners. */
-function shingles(b, kinds, size) {
-  const lumps = Array.from({ length: 13 }, (_, i) => [b.rnd(0.2, 0.8), 0.14 + (0.6 * i) / 12, b.rnd(0.14, 0.25)]);
-  const cover = (x, y) => Math.max(...lumps.map(([u, v, r]) => 1 - Math.hypot(x - u, y - v) / r)) + b.rnd(-0.12, 0.12);
-  const put = (x, y, z, l, spread, shiny) => {
-    const dir = norm([b.rnd(-spread, spread), 1, b.rnd(0.02, 0.3)]);
-    b.leaf(b.rnd() < 0.035 ? b.pick(YELLOW) : b.pick(kinds), [x, y, z], dir, norm([b.rnd(-0.4, 0.4), b.rnd(-0.35, 0.05), 1]), l, { droop: b.rnd(0.1, 0.5), pull: [0, 0.3, -1], blossom: b.rnd() < shiny ? 'shiny' : false });
-  };
-  for (const [deep, step, big] of [[-0.3, 0.55, 1.15], [0, 0.4, 1]])
-    for (let y = 0.85; y > 0.02; y -= size * step)
-      for (let x = 0.06; x < 0.94; x += size * 0.62) {
-        const [u, v] = [x + b.rnd(-0.4, 0.4) * size, y + b.rnd(-0.3, 0.3) * size];
-        const c = cover(u, v);
-        // Its foot lies under the course above, its tip on the one below.
-        if (c > 0) put(u, v, deep + 0.22 * (1 - y) + 0.12 * Math.min(1, c * 2) + b.rnd(-0.03, 0.03), size * big * b.rnd(0.62, 1.2) * (0.7 + 0.3 * Math.min(1, c * 3)), 0.55, deep ? 0 : 0.16);
-      }
-  for (const [i, [u, v, r]] of lumps.entries()) {
-    const side = u < 0.5 ? -1 : 1;
-    const [dx, dy] = norm([side * b.rnd(0.1, 1), b.rnd(0.35, 1), 0]);
-    const long = r + b.rnd(0.08, 0.24);
-    const at = (t) => [Math.min(0.97, Math.max(0.03, u + dx * long * t + 0.02 * Math.sin(t * 7 + i))), Math.min(0.94, v + dy * long * t), -0.02];
-    b.stem(Array.from({ length: 9 }, (_, k) => at(k / 8)), 0.0022);
-    for (let t = (r * 0.7) / long; t < 1; t += b.rnd(0.09, 0.2)) put(...at(t).slice(0, 2), 0.02, size * b.rnd(0.4, 0.85) * (1.1 - 0.5 * t), 1.1, 0.1);
+/** The same leaves another shade: hue in degrees, towards yellow above 0. */
+const shades = new Map();
+const shade = (leaf, hue, light) => {
+  const k = `${leaf.files.color} ${hue} ${light}`;
+  if (!shades.has(k)) {
+    const f = join(tmp, `shade${shades.size}.png`);
+    spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', leaf.files.color, '-vf', `hue=h=${hue},colorchannelmixer=rr=${light}:gg=${light}:bb=${light}`, f]);
+    shades.set(k, f);
   }
+  return { ...leaf, files: { ...leaf.files, color: shades.get(k) } };
+};
+
+/**
+ * Loose spray of a creeper as seen upside down: shoots with leaves of their own size and shade on both sides, and between them the
+ * wall. Several of these lie over one another, so a card has no outline and covers less than half of its square.
+ */
+function spray(b, kinds, size) {
+  const FRESH = [[-10, 0.72], [-6, 0.86], [0, 1], [5, 1.1], [10, 1.25], [12, 1.4]].map(([hue, light]) => kinds.map((k) => shade(k, hue, light)));
+  const UNDER = kinds.map((k) => shade(k, -8, 0.5));
+  const OLD = [shade(YELLOW[0], 0, 0.8), shade(YELLOW[0], -14, 0.62)];
+  const leaf = (at, dir, l, under) => {
+    const old = b.rnd() < 0.05;
+    const face = norm([b.rnd(-0.75, 0.75), b.rnd(-0.6, 0.35), 1]);
+    b.leaf(old ? b.pick(OLD) : under ? b.pick(UNDER) : b.pick(b.pick(FRESH)), at, dir, face, l, { droop: b.rnd(0.1, 0.6), pull: [0, 0.4, -1], blossom: !under && !old && b.rnd() < 0.07 ? 'shiny' : false });
+  };
+  for (const [n, z, under] of [[12, -0.3, true], [19, 0, false]])
+    for (let i = 0; i < n; i++) {
+      const [x0, y0] = [0.1 + (0.8 * (i + b.rnd())) / n, b.rnd(0.03, 0.5)];
+      const long = Math.min(0.93 - y0, b.rnd(0.28, 0.62));
+      const [lean, w, f] = [b.rnd(-0.3, 0.3), b.rnd(0.01, 0.03), b.rnd(8, 16)];
+      const at = (t) => [Math.min(0.95, Math.max(0.05, x0 + lean * long * t + w * Math.sin(t * f * long + i))), y0 + long * t, z + 0.02 * (i % 3)];
+      b.stem(Array.from({ length: 9 }, (_, k) => at(k / 8)), 0.0017);
+      const count = Math.round(long / (size * 0.36));
+      for (let k = 0; k < count; k++) {
+        const t = (k + b.rnd(0.1, 0.9)) / count;
+        const side = k % 2 ? 1 : -1;
+        if (b.rnd() < 0.12) continue;
+        leaf(add(at(t), [0, 0, b.rnd(0, 0.06)]), [side * b.rnd(0.25, 1), b.rnd(0.35, 1), b.rnd(-0.1, 0.4)], size * b.rnd(0.55, 1.25) * (1 - 0.4 * t), under);
+      }
+    }
 }
 
 /** One leaf rising from the bottom edge, leaflets on both sides of the midrib. */
@@ -245,10 +258,7 @@ const CARDS = [
   (b) => {
     for (const [name, x, tall, turn, z] of [['c', 0.5, 0.86, 1.1, -0.3], ['d', 0.42, 0.8, 2.6, 0], ['d', 0.6, 0.86, 0.3, 0.1], ['e', 0.33, 0.62, 0.6, 0.3], ['e', 0.68, 0.6, 2.2, 0.35], ['e', 0.5, 0.55, 4, 0.45]]) b.plant('searsia_lucida', `searsia_lucida_${name}_LOD0`, x, 0.01, tall, { turn, z });
   },
-  (b) => {
-    b.shaded = 64;
-    shingles(b, [...HEART, ...HEART, ...HEART, ...HEART, LOBED[2]], 0.08);
-  },
+  (b) => spray(b, HEART, 0.088),
   (b) => {
     for (let i = 0; i < 9; i++) b.plant('grass_medium_01', `grass_medium_01_${['mid_b', 'mid_c', 'tall_b', 'mid_a', 'tall_c', 'large_b', 'mid_b', 'tall_a', 'large_c'][i]}_LOD0`, 0.16 + (0.68 * i) / 8, -0.02, [0.55, 0.62, 0.95, 0.6, 0.85, 0.42, 0.62, 0.9, 0.4][i], { turn: b.rnd(0, 6), z: b.rnd(-0.2, 0.2) });
   },
