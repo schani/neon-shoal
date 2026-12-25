@@ -10,7 +10,8 @@ const HOURS: readonly (readonly [until: number, name: string])[] = [
   [14, 'White noon'],
   [16.5, 'Slow afternoon'],
   [18.5, 'Toxic gold'],
-  [20.5, 'Violet dusk'],
+  [19.6, 'Violet dusk'],
+  [20.9, 'Blue hour'],
   [23, 'Neon hour'],
   [24, 'Last orders'],
 ];

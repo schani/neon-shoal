@@ -69,7 +69,5 @@ export function lit(gi: RadianceVolume, f: Finish): SurfaceMaterial {
 /** Galvanised tube. `glow` is light it gives off itself. */
 export function steel(gi: RadianceVolume): { material: SurfaceMaterial; glow: { value: Color } } {
   const glow: N = uniform(new Color(0, 0, 0));
-  const material = lit(gi, { albedo: vec3(0.42, 0.42, 0.41), rough: float(0.45), metal: float(0.6), glow });
-  material.userData.moves = true;
-  return { material, glow };
+  return { material: lit(gi, { albedo: vec3(0.42, 0.42, 0.41), rough: float(0.45), metal: float(0.6), glow }), glow };
 }

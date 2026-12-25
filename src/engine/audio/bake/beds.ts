@@ -212,8 +212,9 @@ export const BEDS = {
   murmur: () => loop([muffle(babble(120, 19, 14, 1)[0]!, 2100)], 0.085),
   /** The whole street at once: words are gone, the roar is left. */
   throng: () => {
-    const out = babble(130, 23, 34, 2).map((x) => muffle(x, 1500));
-    const roar = spectral([{ f: 420, width: 260, amp: 1 }, { f: 1100, width: 500, amp: 0.3 }], 2 ** 18, R, new Rng(131), 1);
+    const n = 2 ** 19;
+    const out = babble(130, n / R, 24, 2).map((x) => muffle(x, 1500));
+    const roar = spectral([{ f: 420, width: 260, amp: 1 }, { f: 1100, width: 500, amp: 0.3 }], n, R, new Rng(131), 1);
     level(out, 0.1);
     level(roar, 0.05);
     return loop(out.map((x, side) => x.map((v, i) => v + roar[side]![i]!)), 0.09);

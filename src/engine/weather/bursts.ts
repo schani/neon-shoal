@@ -27,8 +27,8 @@ interface Recipe {
 const RECIPES: Record<BurstKind, Recipe> = {
   dust: { id: 0, count: 34, life: 1.5, out: 4.2, up: 1.1, ring: 2.9, size: 1.1 },
   sparks: { id: 1, count: 46, life: 0.95, out: 6, up: 6.5, ring: 0.3, size: 0.05 },
-  spray: { id: 2, count: 70, life: 1.15, out: 3, up: 7, ring: 3, size: 0.17 },
-  pour: { id: 3, count: 150, life: 1, out: 0.9, up: 0.5, ring: 3.1, size: 0.11 },
+  spray: { id: 2, count: 260, life: 1.1, out: 2.6, up: 6, ring: 3, size: 0.045 },
+  pour: { id: 3, count: 220, life: 1, out: 0.9, up: 0.5, ring: 3.1, size: 0.05 },
 };
 /** Per kind: air drag (1/s), gravity (m/s²) and size (m). */
 const DRAG = [2.6, 1.1, 0.8, 0.5];
@@ -103,7 +103,7 @@ export class Bursts {
       p.y.assign(landed.select(ground, p.y));
 
       const base: N = look.w.fract().mul(0.7).add(0.65).mul(byKind(kind, SIZE)).toVar();
-      const grow: N = kind.equal(0).select(age.max(0).sqrt().mul(1.9).add(0.5), float(1)).mul(kind.equal(2).select(age.mul(0.8).add(0.6), float(1)));
+      const grow: N = kind.equal(0).select(age.max(0).sqrt().mul(1.9).add(0.5), float(1));
       const size: N = base.mul(grow).toVar();
       const c: N = uv().sub(0.5).toVar();
       const spin: N = seed.mul(40).add(t.mul(kind.equal(0).select(float(0.4), landed.select(float(0), float(7))))).toVar();
@@ -112,7 +112,7 @@ export class Bursts {
       const heading: N = cameraViewMatrix.transformDirection(v.normalize()).toVar();
       const axis: N = heading.xy.div(heading.xy.length().max(0.05));
       const streak: N = vec2(axis.x.mul(c.y).mul(v.length().mul(0.05).add(1.2)).add(axis.y.mul(c.x)), axis.y.mul(c.y).mul(v.length().mul(0.05).add(1.2)).sub(axis.x.mul(c.x)));
-      const flat: N = kind.equal(1).or(kind.equal(3)).select(streak.mul(2.2), turned);
+      const flat: N = kind.equal(0).select(turned, streak.mul(2.2));
       vAge.assign(age);
       vLight.assign(gi.inscatter(p).mul(1.6).add(gi.irradiance(p, vec3(0, 1, 0)).mul(0.55)).add(G.sunColor.mul(0.12)));
       const alive: N = t.greaterThanEqual(0).and(age.lessThan(1));
@@ -130,7 +130,7 @@ export class Bursts {
       const hot: N = mix(vTint, vec3(1, 0.85, 0.6), 0.45).mul(left.mul(left)).mul(14);
       const dustOut: N = vec4(vLight.mul(vec3(0.62, 0.6, 0.58)).mul(dust), dust);
       const sparkOut: N = vec4(hot.mul(spark), 0);
-      const sprayOut: N = vec4(vLight.mul(vec3(0.85, 1, 1)).add(vec3(0.02, 0.1, 0.1)).mul(bead).mul(0.8), bead.mul(0.45));
+      const sprayOut: N = vec4(vLight.mul(vec3(0.9, 1, 1)).mul(bead).mul(0.6), bead.mul(0.25));
       const picked: N = is(0).select(dustOut, is(1).select(sparkOut, sprayOut));
       const dist: N = cameraPosition.sub(launch.xyz).length();
       return picked.mul(exp(dist.mul(G.fogDensity).mul(-0.6)));

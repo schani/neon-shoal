@@ -361,6 +361,7 @@ export class CityScene {
   setPhotoLens(lens: LensSettings | null): void {
     this.photo = lens && { ...lens };
     if (!lens) return;
+    if (Math.abs(this.free.fov - lens.fov) > 1) this.engine.cut();
     this.free.fov = lens.fov;
     this.free.roll = lens.roll;
     this.free.focus = lens.focus;

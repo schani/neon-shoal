@@ -48,6 +48,13 @@ Units and typical values are in `engine/lights/light.ts`: scene-linear 1 = 100 n
 - **Materials**: `lit(gi, { albedo, rough, … })` gives sun, lamps, bounce and reflections; a `SurfaceMaterial` with `surfaceVars()` does so for custom shaders. Skin, cloth and hair pass a `Body` (`flesh`, `strand`, `along`) to `CityLighting`. Particles and other things without a surface use `gi.lamps.air(position, ray, size)`.
 - **Casting**: `mesh.castShadow = true`; whatever moves adds `userData.dynamic = true`, or its shadow stays behind in the cached maps.
 
+## Sound
+
+- Everything is synthesised: `engine/audio/bake/` renders loops (`beds.ts`) and one-shots (`foley.ts`) in a worker, `space.ts` gives the loudest emitters a voice with distance, walls and reverb.
+- `scene/soundscape.ts` decides what sounds where. `scene/voices.ts` listens to the crowd: conversations in five invented tongues nearby (`bake/voices.ts`), murmur from four sides, a roar for the whole street, shoes, umbrellas, sellers.
+
 ## An edit, end to end
 
-`Town.apply` → `CityScene.onEdits` → formations and fields recomputed → dirty columns rebuilt (`Architecture`) → chunks merged → voxels and emitters committed to `RadianceVolume` → shadows refreshed → pop, splash, note.
+`Town.apply` → `CityScene.onEdits` → formations and fields recomputed → dirty columns rebuilt (`Architecture`) → chunks merged → voxels and emitters committed to `RadianceVolume` → shadows refreshed → rise, splash, note.
+
+The rise is `engine.raise(part, foot, height, delay)`: a vertex offset per part, with its lamps and lit windows waking a moment later. Water, sparks, falling scaffold and rubble around it come from `scene/site.ts`.

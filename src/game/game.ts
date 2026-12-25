@@ -49,7 +49,7 @@ const DRIFT = { title: 0.01, opening: 0.012 };
 /** Seconds the pointer rests on a room before its name appears. */
 const REST = 0.45;
 /** Hour of the first evening. */
-const FIRST_HOUR = 19.75;
+const FIRST_HOUR = 20.15;
 /** Pixels around the first platform and house that count as pointing at them. */
 const MAGNET = 90;
 /** Frames the screen stays black over a new city, so that its people are in place. */

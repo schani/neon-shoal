@@ -97,6 +97,8 @@ const SEATED = 0.75;
 
 /** People in the streets per room of the town. */
 const PER_ROOM = 1.9;
+/** In a smaller place there is nobody but its residents. */
+const HAMLET = 8;
 
 /** Pedestrians: a cast with something to do, and the crowd around them. Bodies are the engine's. */
 export class People {
@@ -187,6 +189,7 @@ export class People {
 
   /** People the streets hold now. */
   private bustle(tier: number, street: Pavement | null): number {
+    if (this.world.rooms < HAMLET) return 0;
     const wish = street?.wish.reduce((a, b) => a + b, 0) ?? 0;
     return Math.min(WALKERS, Math.round(Math.min(wish, this.world.rooms * PER_ROOM) * TIER_SHARE[tier]! * hourShare(G.hour.value) * (1 - 0.2 * G.rain.value)));
   }
@@ -219,14 +222,14 @@ export class People {
 
   private goal(tier: number): number {
     const street = this.world.streets.length;
-    if (!street) return 0;
+    if (!street || this.world.rooms < HAMLET) return 0;
     const base = Math.min(ROAM, street * 0.3 + this.world.rooms * 0.02) * TIER_SHARE[tier]!;
     return Math.round(base * hourShare(G.hour.value) * (1 - 0.3 * G.rain.value));
   }
 
   /** Share of the seats taken at this hour. */
   private full(): number {
-    return SEATED * hourShare(G.hour.value);
+    return this.world.rooms < HAMLET ? 0 : SEATED * hourShare(G.hour.value);
   }
 
   /** Somebody already sits here, if it is a free seat. */

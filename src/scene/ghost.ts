@@ -84,8 +84,8 @@ class Struts {
       mesh.count = this.count;
       mesh.instanceMatrix.needsUpdate = true;
     }
-    this.glow.value.copy(color).multiplyScalar(0.5 * strength);
-    (this.behind.material as MeshBasicNodeMaterial).color.copy(color).multiplyScalar(0.12 * strength);
+    this.glow.value.copy(color).multiplyScalar(strength);
+    (this.behind.material as MeshBasicNodeMaterial).color.copy(color).multiplyScalar(0.25 * strength);
   }
 }
 
@@ -259,23 +259,23 @@ export class Ghost {
       if (mode === 'remove') struts.add(p[k * 2]!, k % 2 ? y1 : y0, p[k * 2 + 1]!, p[j * 2]!, k % 2 ? y0 : y1, p[j * 2 + 1]!, 0.6);
     }
     const takes = this.denied > 0 || mode === 'remove';
+    const own = takes || mode === 'paint';
     if (state) this.tint.set(state.color);
-    this.color.lerp(takes ? HAZARD : this.tint, 1 - Math.exp(-dt * 20));
+    this.color.lerp(takes ? HAZARD : own ? this.tint : LAMP, 1 - Math.exp(-dt * 20));
     // The painter's lamp travels up and down; hazard lamps turn; a frame that calls breathes.
     const sweep = easeInOut(0.5 + 0.5 * Math.sin(time * 3.4));
     const power = this.show * (takes ? 0.35 + 0.65 * Math.max(0, Math.sin(time * 9)) : state?.calling ? 0.45 + 0.55 * swell : 1);
     const height = mode === 'paint' ? y0 + (y1 - y0) * sweep : y1 - 0.35;
     if (mode === 'paint') struts.loop(p, height, 1.3);
-    const own = takes || mode === 'paint';
     let [x, z] = [0, 0];
     for (let k = 0; k < 4; k++) {
       x += p[k * 2]! / 4;
       z += p[k * 2 + 1]! / 4;
-      bulbs.add(p[k * 2]!, mode === 'paint' ? height : y1 + 0.12, p[k * 2 + 1]!, own ? this.color : LAMP, power);
+      bulbs.add(p[k * 2]!, mode === 'paint' ? height : y1 + 0.12, p[k * 2 + 1]!, this.color, power);
     }
-    struts.end(this.color, this.show * (state?.calling ? 0.5 + 0.5 * swell : 0.8));
+    struts.end(this.color, this.show * (own ? 0.4 : 0.05 + 0.08 * swell));
     [lamp.x, lamp.y, lamp.z] = [x, height, z];
-    mixed.copy(LAMP).lerp(this.color, own ? 1 : 0.55).multiplyScalar(POWER * power);
+    mixed.copy(this.color).lerp(this.tint, own ? 0 : 0.2).multiplyScalar(POWER * power);
     [lamp.r, lamp.g, lamp.b] = [mixed.r, mixed.g, mixed.b];
     this.engine.lights.floating.add(lamp);
   }
@@ -370,7 +370,7 @@ export class Pings {
           s.struts.loop(grown, p.y0 + (p.y1 - p.y0) * (0.5 + 0.5 * t), 1.3 * (1 - t));
         }
       }
-      s.struts.end(p.color, s.ping ? 1 : 0);
+      s.struts.end(p.color, s.ping ? 0.6 : 0);
     }
   }
 }
