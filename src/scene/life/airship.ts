@@ -23,7 +23,7 @@ export class Airship {
     private readonly chart: Chart,
   ) {
     this.hull = new Fleet(engine.scene, engine.gi, airshipGeometry(), 1, 'airship', true);
-    this.screen = new AdScreen(engine.scene);
+    this.screen = new AdScreen(engine.scene, engine.city.core);
   }
 
   update(dt: number, tier: number, emitters: Emitter[]): void {

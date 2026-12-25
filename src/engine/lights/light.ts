@@ -32,6 +32,8 @@ export interface Light {
   range: number;
   /** Outer half-angle of a spot, radians. */
   angle: number;
+  /** Profile of a spot: 0 even with bright shoulders, as in street lanterns, → 1 a hot middle, as in reflector bulbs. */
+  core?: number;
   /** Rect width, tube length, or diameter of the bulb or shade of a point or spot. Metres. */
   w: number;
   /** Rect height or tube diameter, metres. */

@@ -319,6 +319,8 @@ export interface LightOptions {
   /** Default: as far as it is of use. */
   range?: number;
   angle?: number;
+  /** Spot profile: 0 street lantern → 1 reflector bulb. */
+  core?: number;
   w?: number;
   h?: number;
   mode?: 0 | 1 | 2;
@@ -759,7 +761,7 @@ export class MeshWriter {
     const range = opt.range ?? usefulRange(peakIntensity({ kind, r: r * power, g: g * power, b: b * power, w, h }));
     const dir = this.axis(opt.dir ?? (kind === 'rect' ? [0, 0, 1] : [0, -1, 0]));
     const along = this.axis(opt.along ?? [1, 0, 0]);
-    this.lights.push({ kind, x: p[0], y: p[1], z: p[2], dir, along, r: r * power, g: g * power, b: b * power, range, angle, w, h, mode, shadow, part: this.part });
+    this.lights.push({ kind, x: p[0], y: p[1], z: p[2], dir, along, r: r * power, g: g * power, b: b * power, range, angle, core: opt.core, w, h, mode, shadow, part: this.part });
     return this;
   }
 

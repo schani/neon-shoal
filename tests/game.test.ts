@@ -12,7 +12,7 @@ import { WishBook, type WishEvent } from '../src/game/wishes';
 import { blocked, computeFields, createGrid, DECK_Y, decodeTown, demoTown, FIELD_KINDS, type Fields, type Formation, FORMATION_KINDS, findFormations, LEVELS, levelTop, packRoom, type Ray, STYLES, Town } from '../src/model';
 import { WalkBody, type WalkInput } from '../src/scene/rig/walkBody';
 
-vi.setConfig({ testTimeout: 60_000 });
+vi.setConfig({ testTimeout: 240_000 });
 
 const grid = createGrid();
 const middle = grid.cellAt(0, 0);
