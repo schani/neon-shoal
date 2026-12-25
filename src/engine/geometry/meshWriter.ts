@@ -143,10 +143,12 @@ export const Mat = {
   glasshouse: 83,
   /** Glass under coloured film, a bar or a karaoke box behind it. Used like `window`; the tint is the film and the light through it. */
   glassDyed: 84,
+  /** Drawing in bent glass seen against its wall; see `bentGlass()`. Stream `holo`. */
+  neonArt: 85,
 } as const;
 export type MatId = (typeof Mat)[keyof typeof Mat];
 
-/** core: walls, roofs, signs. detail: clutter, dropped from reflections and at distance. foliage: two-sided cut-outs. decal: written by `decal()`. holo: additive. */
+/** core: walls, roofs, signs. detail: clutter, dropped from reflections and at distance. foliage: two-sided cut-outs. decal: written by `decal()`. holo: glass, neon and shine, laid over the rest. */
 export const STREAMS = ['core', 'detail', 'foliage', 'decal', 'holo'] as const;
 export type Stream = (typeof STREAMS)[number];
 /** Streams that cast shadows. */
@@ -390,6 +392,16 @@ export class MeshWriter {
   surface(mat: MatId, color: number, opt: SurfaceOptions = {}): this {
     this.tint = ((color >> 16) & 255) | (color & 0xff00) | ((color & 255) << 16) | (byte(opt.glow ?? 0) << 24);
     this.data = mat | (byte(opt.seed ?? 0) << 8) | (byte(opt.wear ?? 0.4) << 16) | (255 << 24);
+    return this;
+  }
+
+  /**
+   * Drawing `art` in bent glass, on a quad `STAND` before the wall with uv 0..1 across the drawing's square. `more`: 0 sound, 1–4 the group that is
+   * dead, 5–8 that stutters, 9 no longer moves; for bands how many `BAND_STEPS` they are long, uv from their middle; for rods and rings their size.
+   */
+  bentGlass(art: number, more: number, color: number, glow: number, seed: number): this {
+    this.stream('holo').surface(Mat.neonArt, color, { glow, seed });
+    this.data = (this.data & 0xffff) | (art << 16) | (more << 24);
     return this;
   }
 
@@ -709,7 +721,7 @@ export class MeshWriter {
     const all = [beyond(a, b, 1), beyond(a, b, 0.6), ...path, beyond(z, y, 0.6), beyond(z, y, 1)];
     // Round at its ends, where it also fades: u is its strength.
     const cap = (i: number, end: number, next: number): number => [end, next][Math.min(i, all.length - 1 - i)] ?? 1;
-    return this.sweep(all, (i) => r * cap(i, 0.05, 0.8), 6, (i) => cap(i, 0, 0.35));
+    return this.sweep(all, (i) => r * cap(i, 0.05, 0.8), 5, (i) => cap(i, 0, 0.35));
   }
 
   /** Rings of radius r(i) around the points of a path, joined; v runs along it in metres. */

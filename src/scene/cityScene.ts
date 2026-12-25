@@ -452,8 +452,11 @@ export class CityScene {
   }
 
   update(dt: number): void {
-    // Everybody holds still for the photograph.
-    if (this.engine.busy) return;
+    // Everybody holds still for the photograph, but the band plays on.
+    if (this.engine.busy) {
+      this.engine.audio.update(dt);
+      return;
+    }
     this.advanceClock(dt);
     this.moveCamera(dt);
     const bare = this.bare < 0 || this.fade === 1 ? Number(this.drowned) : approach(this.bare, Number(this.drowned), dt / 10);
