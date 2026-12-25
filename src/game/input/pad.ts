@@ -11,13 +11,11 @@ export class Pad {
   ry = 0;
   lt = 0;
   rt = 0;
-  connected = false;
   private now = 0;
   private before = 0;
 
   poll(): void {
     const p = this.device();
-    this.connected = !!p;
     this.before = this.now;
     this.now = 0;
     if (!p) {
