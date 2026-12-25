@@ -42,7 +42,7 @@ export const HALF = new Set([
   'potted_plant_01_pot', 'searsia_lucida', 'island_tree_01_branches', 'island_tree_02_branches', 'tree_small_02_branch', 'modular_electric_cables', 'modular_street_seating_armrests',
   'modular_street_seating_supports', 'modular_street_seating_timber', 'CoffeeCart_01_props', 'flat_CoffeeCart_01_mugs', 'potted_plant_02_pot', 'modular_pipes_pvc', 'old_military_compressor', 'street_lamp_02',
   'pachira_aquatica_01_bark', 'root_cluster_02', 'overhead_crane_trim', 'lateral_sea_marker', 'chinese_chandelier', 'sofa_03', 'sofa_03_cut', 'utility_box_02', 'rock_moss_set_02', 'namaqualand_boulder_03',
-  'dead_tree_trunk_02', 'quiver_tree_02', 'ocean_buoy', 'overhead_crane', 'modular_industrial_pipes_01_group02', 'modular_airduct_rectangular_01_parts02', 'concrete_road_barrier_02', 'exterior_aircon_unit_rusted_01_cut', 'island_tree_01', 'island_tree_02',
+  'dead_tree_trunk_02', 'quiver_tree_02', 'ocean_buoy', 'overhead_crane', 'modular_industrial_pipes_01_group01', 'modular_industrial_pipes_01_group02', 'modular_electric_cables_boxes', 'modular_chainlink_fence_posts', 'modular_electricity_poles_pieces', 'modular_airduct_rectangular_01_parts02', 'concrete_road_barrier_02', 'exterior_aircon_unit_rusted_01_cut', 'island_tree_01', 'island_tree_02',
 ]);
 
 /** Default light of lamps: linear colour × nits / 100 at glow 1. */

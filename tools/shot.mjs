@@ -133,7 +133,11 @@ try {
     if (o.chart) await page.evaluate(async (path) => (await import(path)).show(window.__ns.engine), '/tools/chart.ts');
     if (o.eval) console.log('eval:', JSON.stringify(await page.evaluate(o.eval)));
     await page.waitForTimeout(Number(o.wait) * 1000);
-    await page.evaluate(() => Promise.race([window.__ns.engine.props.library.settle(), new Promise((done) => setTimeout(done, 60_000))]));
+    const late = await page.evaluate(() => {
+      const { library } = window.__ns.engine.props;
+      return library.pending && Promise.race([library.settle(), new Promise((done) => setTimeout(done, 60_000))]).then(() => 1);
+    });
+    if (late) await page.waitForTimeout(1000);
     if (o.perf) {
       const p = await page.evaluate(async () => {
         const n = 60;

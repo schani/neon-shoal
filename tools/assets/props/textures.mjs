@@ -15,7 +15,7 @@ const out = resolve(import.meta.dirname, '../../../public/assets/props');
 const SMALL = 256;
 const WORKERS = 6;
 /** Raise to redraw every picture. */
-const VERSION = 2;
+const VERSION = 3;
 const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 
 function oklab(r, g, b) {
@@ -116,7 +116,7 @@ function convert(l) {
     for (let i = 0; i < n; i++) picture.set([c[i * 3], c[i * 3 + 1], c[i * 3 + 2], o[i]], i * 4);
   }
   let bytes = 0;
-  for (const [edge, tail, q] of [[size, '', [75, 77, 68]], [SMALL, '.s', [66, 70, 60]]]) {
+  for (const [edge, tail, q] of [[size, '', [74, 68, 60]], [SMALL, '.s', [64, 64, 55]]]) {
     if (edge > size) continue;
     const [p, m, g, x, mt] = [shrink(picture, size, edge), shrink(nr, size, edge), shrink(a, size, edge), shrink(Buffer.from(extra), size, edge), shrink(Buffer.from(metal), size, edge)];
     const planes = (count, at) => {

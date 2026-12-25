@@ -1,8 +1,7 @@
-import { type Camera, Frustum, IndirectStorageBufferAttribute, Matrix4, type OrthographicCamera, StorageBufferAttribute, Vector3, Vector4, WebGPUCoordinateSystem, type WebGPURenderer } from 'three/webgpu';
+import { type Camera, IndirectStorageBufferAttribute, StorageBufferAttribute, type WebGPURenderer } from 'three/webgpu';
 import type { N } from '../nodes';
-import { NO_OCCLUSION, screenInputs } from '../pipeline/screenLight';
-import { atomicAdd, atomicLoad, bitcast, Break, float, Fn, If, instanceIndex, int, ivec2, Loop, Return, storage, uint, uniform, uniformArray, unpackHalf2x16, vec2, vec3, vec4 } from '../pipeline/tsl';
-import { V } from '../pipeline/view';
+import { atomicAdd, atomicLoad, bitcast, Break, float, Fn, If, instanceIndex, int, Loop, Return, storage, uint, uniform, unpackHalf2x16, vec3 } from '../pipeline/tsl';
+import { CullView } from './cullView';
 import { EMPTY, type Instances, STRIDE } from './instances';
 import { LEVELS, MODEL_STRIDE, type PropLibrary, type PropStream, STREAMS } from './library';
 
@@ -14,8 +13,6 @@ const VIEWS: Record<ViewKind, readonly [coarser: number, least: number]> = { mai
 const ARGS = 5;
 /** Share of a level's switching distance over which cut-outs dissolve from one to the next. */
 const FADE = 0.16;
-/** Cells of the depth grid that hides what stands behind buildings. */
-const GRID = [64, 36] as const;
 
 /** Picks the props of a view on the GPU: frustum, size, last frame's depth; then one level each, or two while one dissolves into the other. */
 export class PropCull {
@@ -24,18 +21,10 @@ export class PropCull {
   /** Instance per drawn index; how far it has dissolved in the top byte: 1..127 coming in, 128..255 going out. */
   readonly visible: StorageBufferAttribute;
   readonly offsets: Record<PropStream, number[]> = { solid: [], cut: [] };
-  private readonly planes: N = uniformArray(Array.from({ length: 6 }, () => new Vector4()));
-  private readonly eye: N = uniform(new Vector3());
-  /** Pixels per metre at one metre, or everywhere when orthographic. */
-  private readonly zoom: N = uniform(1);
-  private readonly ortho: N = uniform(0);
   private readonly coarser: N = uniform(1);
   private readonly least: N = uniform(1);
-  private readonly behind: N = uniform(0);
-  private readonly depths: StorageBufferAttribute;
-  private readonly grid: N;
+  private readonly view = new CullView();
   private readonly kernel: N;
-  private readonly frustum = new Frustum();
 
   constructor(
     private readonly library: PropLibrary,
@@ -44,14 +33,12 @@ export class PropCull {
     const count = STREAMS.reduce((s, k) => s + library.draws[k].length, 0);
     this.args = new IndirectStorageBufferAttribute(new Uint32Array(count * ARGS), 1);
     this.visible = new StorageBufferAttribute(new Uint32Array(instances.capacity * LEVELS), 1);
-    this.depths = new StorageBufferAttribute(new Float32Array(GRID[0] * GRID[1]), 1);
     let i = 0;
     for (const k of STREAMS)
       for (const d of library.draws[k]) {
         this.args.array.set([d.count, 0, d.first, 0, 0], i * ARGS);
         this.offsets[k].push(i++ * ARGS * 4);
       }
-    this.grid = this.gridNode();
     this.kernel = this.cullNode();
   }
 
@@ -71,38 +58,11 @@ export class PropCull {
   /** Fill the draw arguments for one camera and a picture of the given height in pixels. */
   run(renderer: WebGPURenderer, camera: Camera, height: number, kind: ViewKind): void {
     const [coarser, least] = VIEWS[kind];
-    const ortho = (camera as OrthographicCamera).isOrthographicCamera === true;
-    this.frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), WebGPUCoordinateSystem);
-    this.frustum.planes.forEach((p, i) => this.planes.array[i].set(p.normal.x, p.normal.y, p.normal.z, p.constant));
-    this.eye.value.setFromMatrixPosition(camera.matrixWorld);
-    this.zoom.value = (camera.projectionMatrix.elements[5]! * height) / 2;
-    this.ortho.value = ortho ? 1 : 0;
+    this.view.update(renderer, camera, height, kind === 'main');
     this.coarser.value = coarser;
     this.least.value = least;
-    this.behind.value = kind === 'main' && V.continuous.value && screenInputs.occlusion.value !== NO_OCCLUSION ? 1 : 0;
-    if (this.behind.value) renderer.compute(this.grid, GRID[0] * GRID[1]);
     this.args.needsUpdate = true;
     renderer.compute(this.kernel, Math.max(64, this.instances.high));
-  }
-
-  /** Farthest depth of each cell of last frame's picture. */
-  private gridNode(): N {
-    const out: N = storage(this.depths, 'float');
-    return Fn(() => {
-      const size: N = ivec2(screenInputs.occlusion.size(int(0))).toVar();
-      const cell: N = ivec2(int(instanceIndex.mod(GRID[0])), int(instanceIndex.div(GRID[0]))).toVar();
-      const lo: N = cell.mul(size).div(ivec2(...GRID)).toVar();
-      const hi: N = cell.add(1).mul(size).div(ivec2(...GRID)).toVar();
-      const far: N = float(0).toVar();
-      Loop({ start: lo.y, end: hi.y, type: 'int', condition: '<', name: 'y' }, ({ y }: N) => {
-        Loop({ start: lo.x, end: hi.x, type: 'int', condition: '<', name: 'x' }, ({ x }: N) => {
-          far.assign(far.max(screenInputs.occlusion.load(ivec2(x, y)).b));
-        });
-      });
-      out.element(instanceIndex).assign(far);
-    })()
-      .computeKernel([64])
-      .setName('Prop depth grid');
   }
 
   private cullNode(): N {
@@ -133,24 +93,11 @@ export class PropCull {
       const mid: N = box.xyz.add(size.xyz.mul(0.5)).mul(vec3(1, stretch, 1)).mul(place.w).toVar();
       const center: N = place.xyz.add(turn(q, mid)).toVar();
       const r: N = box.w.mul(place.w).mul(stretch.max(1)).toVar();
-      const inside: N = float(1).toVar();
-      Loop(6, ({ i }: N) => {
-        const p: N = this.planes.element(i);
-        If(center.dot(p.xyz).add(p.w).lessThan(r.negate()), () => {
-          inside.assign(0);
-          Break();
-        });
-      });
-      If(inside.equal(0), () => {
+      If(this.view.outside(center, r), () => {
         Return();
       });
-
-      const away: N = center.sub(this.eye).length().sub(r.mul(0.5)).max(0.2);
-      const scale: N = this.ortho.greaterThan(0.5).select(this.zoom, this.zoom.div(away)).toVar();
-      If(scale.mul(r).lessThan(this.least), () => {
-        Return();
-      });
-      If(this.behind.greaterThan(0.5).and(this.hidden(center, r)), () => {
+      const scale: N = this.view.pixels(center, r).toVar();
+      If(scale.mul(r).lessThan(this.least).or(this.view.hidden(center, r)), () => {
         Return();
       });
 
@@ -186,32 +133,6 @@ export class PropCull {
       .computeKernel([64])
       .setName('Prop cull');
   }
-
-  /** Whether a sphere lies behind everything last frame showed around it. */
-  private hidden(center: N, r: N): N {
-    const depths: N = storage(this.depths, 'float').toReadOnly();
-    return Fn(() => {
-      const clip: N = V.prevViewProj.mul(vec4(center, 1)).toVar();
-      const near: N = clip.w.sub(r).toVar();
-      const out: N = float(0).toVar();
-      If(near.greaterThan(1), () => {
-        const uv: N = clip.xy.div(clip.w).mul(vec2(0.5, -0.5)).add(0.5).mul(vec2(...GRID)).toVar();
-        const reach: N = vec2(V.proj.element(0).x, V.proj.element(1).y).mul(r.div(near)).mul(0.5).mul(vec2(...GRID)).add(0.5).toVar();
-        const lo: N = ivec2(uv.sub(reach).floor()).toVar();
-        const hi: N = ivec2(uv.add(reach).floor()).toVar();
-        If(lo.greaterThanEqual(ivec2(0)).all().and(hi.lessThan(ivec2(...GRID)).all()).and(hi.sub(lo).lessThan(ivec2(8)).all()), () => {
-          const far: N = float(0).toVar();
-          Loop({ start: lo.y, end: hi.y, type: 'int', condition: '<=', name: 'y' }, ({ y }: N) => {
-            Loop({ start: lo.x, end: hi.x, type: 'int', condition: '<=', name: 'x' }, ({ x }: N) => {
-              far.assign(far.max(depths.element(uint(y.mul(GRID[0]).add(x)))));
-            });
-          });
-          out.assign(far.mul(1.02).add(0.3).lessThan(near).select(float(1), float(0)));
-        });
-      });
-      return out.greaterThan(0.5);
-    })();
-  }
 }
 
 /** Rotate a vector by a quaternion. */
@@ -219,5 +140,3 @@ export const turn = (q: N, v: N): N => {
   const t: N = q.xyz.cross(v).mul(2);
   return v.add(t.mul(q.w)).add(q.xyz.cross(t));
 };
-
-const matrix = new Matrix4();
