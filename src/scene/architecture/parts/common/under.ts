@@ -58,11 +58,13 @@ export function underside(w: MeshWriter, c: UnderCtx, look: UnderLook): void {
   }
 }
 
+/** A stall along a house and the way past it. */
+const PASSAGE = 5.3;
 /** Posts down to the street under corners that no wall carries, one for all the hanging rooms around each. */
 function posts(w: MeshWriter, c: UnderCtx, look: UnderLook, mat: MatId, wooden: boolean): void {
   const { grid } = c.town;
   const hangs = (n: number) => c.town.has(n, c.level) && !c.town.has(n, c.level - 1);
-  const p = pushed(c, -0.3);
+  const p = pushed(c, -0.05);
   const foot = c.y - c.gap;
   w.push();
   for (let k = 0; k < 4; k++) {
@@ -70,16 +72,22 @@ function posts(w: MeshWriter, c: UnderCtx, look: UnderLook, mat: MatId, wooden: 
     const ring = grid.vertCells[grid.quads[c.cell * 4 + k]!]!;
     if (ring.some((n) => (hangs(n) ? n < c.cell : c.town.has(n, c.level - 1)))) continue;
     const [x, z] = [p[k * 2]!, p[k * 2 + 1]!];
+    const tight = [0, 1, 2, 3].some((e) => {
+      const [i, j] = [e * 2, ((e + 1) % 4) * 2];
+      const [dx, dz] = [c.foot[j]! - c.foot[i]!, c.foot[j + 1]! - c.foot[i + 1]!];
+      return c.town.has(c.town.neighbor(c.cell, e), 1) && Math.abs((x - c.foot[i]!) * dz - (z - c.foot[i + 1]!) * dx) / Math.hypot(dx, dz) < PASSAGE;
+    });
+    if (tight) continue;
     const l = Math.hypot(c.cx - x, c.cz - z) || 1;
     w.frame(x, foot, z, (c.cz - z) / l, (x - c.cx) / l);
-    const t = wooden ? 0.11 : 0.17;
+    const t = wooden ? 0.1 : 0.15;
     w.stream('core').surface(mat, look.beam, { wear: 1 }).box(-t, 0, -t, t, c.gap - 0.2, t, 'tb');
     w.surface(Mat.stonePaving, 0x7b776d, { wear: 1 }).box(-t - 0.07, 0, -t - 0.07, t + 0.07, 0.34, t + 0.07, 'b');
     // Struts from two of its sides to the beams.
     w.surface(mat, look.beam, { wear: 1 });
     for (const s of [-1, 1]) w.push().translate(0, c.gap - 1.25, 0).rotate('y', (s * Math.PI) / 4).rotate('x', 0.72).box(-t * 0.6, 0, -t * 0.6, t * 0.6, 1.35, t * 0.6, 'tb').pop();
     if (c.crnd(70 + k) < 0.6) w.decal('flyers', -t + 0.01, 0.9, t - 0.01, 1.5, t + 0.002, { seed: c.crnd(74 + k) });
-    w.anchor('block', 0, 0, 0, t + 0.12);
+    w.anchor('block', 0, 0, 0, 0.12);
   }
   w.pop();
 }

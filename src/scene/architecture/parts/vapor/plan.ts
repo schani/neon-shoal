@@ -353,7 +353,7 @@ function put(p: Storey, c: WallCtx, k: Look, o: Opening<Built>, brow: number): v
       return void p.units.push(deck ? unit('doors', x0, x1, y0, y1, base) : unit('sash', x0, x1, 0.8 + 0.2 * o.r(107), y1 + 0.1, base));
     case 'round': {
       const half = Math.min(x1 - x0, 0.84) / 2;
-      const [x, y] = [(x0 + x1) / 2, Math.min(y0 + half, 2.2)];
+      const [x, y] = [(x0 + x1) / 2, Math.min(y0 + half, 2.2) + (c.level % 2 ? 0.16 : -0.16)];
       return void p.units.push(unit(fill, x - half, x + half, y - half, y + half, { ...base, brow: 0, acts: [] }));
     }
     case 'twin': {
