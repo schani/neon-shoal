@@ -7,6 +7,9 @@ import { LAMP_STRIDE, MAX_LIGHTS, VEIL, VEIL_ROW, veilRay } from './lamps.wgsl';
 
 /** Lamps traced per frame. */
 const BATCH = 512;
+/** Lamps there is room for until a town needs more. */
+const USUAL = MAX_LIGHTS / 2;
+const rows = (lamps: number): number => (lamps / VEIL_ROW) * VEIL;
 
 /**
  * For every lamp, how far its light gets in each direction before it meets a building. Traced through the voxel city, so it
@@ -14,10 +17,11 @@ const BATCH = 512;
  * Each texel packs itself and its three neighbours, which makes bilinear comparison a single load.
  */
 export class Veils {
-  readonly atlas = new StorageTexture(VEIL_ROW * VEIL, (MAX_LIGHTS / VEIL_ROW) * VEIL);
+  readonly atlas = new StorageTexture(VEIL_ROW * VEIL, rows(USUAL));
   private readonly jobs = new StorageBufferAttribute(new Uint32Array(BATCH), 1);
   private readonly kernels: N[];
   private readonly queue = new Set<number>();
+  private grown = false;
 
   constructor(lamps: StorageBufferAttribute, field: VoxelField) {
     this.atlas.name = 'lamps.veils';
@@ -68,6 +72,11 @@ export class Veils {
 
   /** The lamp, or a building near it, has changed. */
   add(id: number): void {
+    if (id >= USUAL && !this.grown) {
+      this.grown = true;
+      this.atlas.setSize(VEIL_ROW * VEIL, rows(MAX_LIGHTS), 1);
+      for (let i = 0; i < id; i++) this.queue.add(i);
+    }
     this.queue.add(id);
   }
 

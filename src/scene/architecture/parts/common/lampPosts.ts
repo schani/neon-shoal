@@ -40,7 +40,7 @@ export function lens(w: MeshWriter, { state, color }: LampLook, glow: number): v
 
 function shine(w: MeshWriter, { state, color }: LampLook, x: number, y: number, z: number, candela: number, angle: number, wide: number, range = 15): void {
   if (state === 'dead' || candela <= 0) return;
-  downlight(w, x, y, z, color, candela, angle, { w: wide, shadow: 1, range, mode: state === 'flicker' ? 2 : 1 });
+  downlight(w, x, y, z, color, candela, angle, { w: wide, shadow: 1, range, mode: state === 'flicker' ? 4 : 1 });
   w.anchor('lamp', x, y, z, 1, color);
 }
 
@@ -170,7 +170,7 @@ const halo: LampPost = {
       for (const a of [0, 1.57]) w.push().rotate('y', a).box(-r, y - 0.012, -0.008, r, y + 0.012, 0.008, '').pop();
       w.stream('core').surface(look.state === 'dead' ? Mat.plastic : Mat.neon, look.state === 'dead' ? 0x8a8a84 : i ? second : first, { glow: look.state === 'dead' ? 0 : 0.42 }).tube(hoop, 0.017, 5);
     }
-    if (look.state !== 'dead') w.light('point', 0, high - 0.5, 0.1, { color: first, power: 60, w: 0.5, shadow: 0.4, range: 8, mode: look.state === 'flicker' ? 2 : 1 });
+    if (look.state !== 'dead') w.light('point', 0, high - 0.5, 0.1, { color: first, power: 60, w: 0.5, shadow: 0.4, range: 8, mode: look.state === 'flicker' ? 4 : 1 });
   },
 };
 
@@ -195,7 +195,7 @@ const globes = (n: 1 | 3): LampPost => ({
         globe(w, look, e * 0.5, high - 0.32, 0, 0.17);
       }
     if (look.state === 'dead') return;
-    w.light('point', 0, high + 0.1, 0.1, { color: look.color, power: n === 1 ? 260 : 420, w: 0.4, shadow: 1, range: 13, mode: look.state === 'flicker' ? 2 : 1 });
+    w.light('point', 0, high + 0.1, 0.1, { color: look.color, power: n === 1 ? 260 : 420, w: 0.4, shadow: 1, range: 13, mode: look.state === 'flicker' ? 4 : 1 });
     w.anchor('lamp', 0, high + 0.1, 0, 0.9, look.color);
   },
 });
@@ -221,7 +221,7 @@ const lantern: LampPost = {
     lens(w, look, 0.5);
     w.cylinder(0, h + 0.06, 0, h + 0.38, 0.085, 0.1, 8, 'both');
     if (look.state === 'dead') return;
-    w.light('point', 0, h + 0.2, 0, { color: look.color, power: 230, w: 0.25, shadow: 1, range: 12, mode: look.state === 'flicker' ? 2 : 1 });
+    w.light('point', 0, h + 0.2, 0, { color: look.color, power: 230, w: 0.25, shadow: 1, range: 12, mode: look.state === 'flicker' ? 4 : 1 });
     w.anchor('lamp', 0, h + 0.2, 0, 0.8, look.color);
   },
 };
@@ -238,7 +238,7 @@ const lightColumn: LampPost = {
     w.box(-0.055, 1, 0.05, 0.055, high - 0.06, 0.072, 'ktb');
     if (look.state === 'dead') return;
     const long = high - 1.06;
-    w.light('tube', 0, 1 + long / 2, 0.1, { color: look.color, power: nits(0.42) * 2.2, along: [0, 1, 0], w: long, h: 0.09, shadow: 0.8, range: 12, mode: look.state === 'flicker' ? 2 : 1 });
+    w.light('tube', 0, 1 + long / 2, 0.1, { color: look.color, power: nits(0.42) * 2.2, along: [0, 1, 0], w: long, h: 0.09, shadow: 0.8, range: 12, mode: look.state === 'flicker' ? 4 : 1 });
     w.anchor('lamp', 0, 1 + long / 2, 0.1, 0.8, look.color);
   },
 };
@@ -276,7 +276,7 @@ const stump: LampPost = {
     w.surface(Mat.fabric, 0xc07a32, { wear: 0.6 }).cylinder(0, 2.52, 0, 2.6, 0.084, 0.084, 9, 'none').cylinder(0, 2.72, 0, 2.77, 0.083, 0.083, 9, 'none');
     w.prop('flood_light_wall', 0, 2.62, 0.1, { glow: look.state === 'dead' ? 0 : 1, mode: look.state === 'flicker' ? 2 : 1, seed: look.seed, wear: 0.9 });
     w.surface(Mat.rubber, 0x1a1c1d).tube([[0.05, 2.6, 0.08], [0.13, 1.7, 0.06], [0.11, 0.6, 0.13], [0.2, 0.02, 0.2]], 0.009, 4);
-    if (look.state !== 'dead') downlight(w, 0, 2.62, 0.32, HALOGEN, 620, 1, { dir: [0, -0.8, 0.6], w: 0.25, shadow: 1, range: 12, mode: look.state === 'flicker' ? 2 : 1 });
+    if (look.state !== 'dead') downlight(w, 0, 2.62, 0.32, HALOGEN, 620, 1, { dir: [0, -0.8, 0.6], w: 0.25, shadow: 1, range: 12, mode: look.state === 'flicker' ? 4 : 1 });
   },
 };
 
@@ -292,7 +292,7 @@ const bamboo: LampPost = {
     const n = 2 + Math.floor(look.seed * 2.9);
     const color = pick([0xff6a3c, 0xffb45a, 0xffe0b0], (look.seed * 5.7) % 1);
     for (let i = 0; i < n; i++) w.prop(look.seed > 0.5 ? 'lantern_paper_long' : 'lantern_paper', 0, high - 0.78 - i * 0.5 - (look.seed > 0.5 ? i * 0.36 : 0), 0.7, { yaw: i, tint: color, glow: look.state === 'dead' ? 0 : 1, mode: look.state === 'flicker' ? 2 : 1, seed: look.seed, scale: 0.95 });
-    if (look.state !== 'dead') w.light('point', 0, high - 0.9, 0.7, { color, power: 130, w: 0.35, shadow: 0.8, range: 10, mode: look.state === 'flicker' ? 2 : 1 });
+    if (look.state !== 'dead') w.light('point', 0, high - 0.9, 0.7, { color, power: 130, w: 0.35, shadow: 0.8, range: 10, mode: look.state === 'flicker' ? 4 : 1 });
   },
 };
 
@@ -340,7 +340,7 @@ const utility = (head: 'flat' | 'bell' | 'tube'): LampPost => ({
       w.stream('core');
       lens(w, { ...look, color }, 0.62);
       for (const z of [0.72, 0.88]) w.tube([[-0.58, y - 0.03, z], [0.58, y - 0.03, z]], 0.016, 6);
-      if (look.state !== 'dead') w.light('tube', 0, y - 0.06, 0.8, { color, power: nits(0.62) * 4.5, along: [1, 0, 0], w: 1.16, h: 0.08, shadow: 1, range: 13, mode: look.state === 'flicker' ? 2 : 1 });
+      if (look.state !== 'dead') w.light('tube', 0, y - 0.06, 0.8, { color, power: nits(0.62) * 4.5, along: [1, 0, 0], w: 1.16, h: 0.08, shadow: 1, range: 13, mode: look.state === 'flicker' ? 4 : 1 });
       if (look.state !== 'dead') w.anchor('lamp', 0, y - 0.06, 0.8, 0.8, color);
     }
   },

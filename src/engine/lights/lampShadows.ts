@@ -1,4 +1,4 @@
-import { DepthTexture, FloatType, Frustum, LessEqualCompare, LinearFilter, Matrix4, type Object3D, PerspectiveCamera, RenderTarget, type Scene, Sphere, type StorageBufferAttribute, WebGPUCoordinateSystem, type WebGPURenderer } from 'three/webgpu';
+import { DepthTexture, Frustum, LessEqualCompare, LinearFilter, Matrix4, type Object3D, PerspectiveCamera, RenderTarget, type Scene, Sphere, type StorageBufferAttribute, UnsignedShortType, WebGPUCoordinateSystem, type WebGPURenderer } from 'three/webgpu';
 import { G } from '../globals';
 import { castsStill, DepthPass } from '../pipeline/depthPass';
 import { MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_SIZE, SHADOW_STRIDE } from './lamps.wgsl';
@@ -45,7 +45,7 @@ interface Slot {
 }
 
 function depthArray(name: string): RenderTarget {
-  const map = new DepthTexture(SHADOW_SIZE, SHADOW_SIZE, FloatType, undefined, undefined, undefined, undefined, undefined, undefined, undefined, MAX_SHADOWS);
+  const map = new DepthTexture(SHADOW_SIZE, SHADOW_SIZE, UnsignedShortType, undefined, undefined, undefined, undefined, undefined, undefined, undefined, MAX_SHADOWS);
   map.name = name;
   map.compareFunction = LessEqualCompare;
   map.minFilter = map.magFilter = LinearFilter;
@@ -59,12 +59,7 @@ export class LampShadows {
   /** What materials sample. */
   private readonly target = depthArray('Lamp shadows');
   private readonly still = depthArray('Lamp shadows, still');
-  private readonly slots: Slot[] = Array.from({ length: MAX_SHADOWS }, () => {
-    const camera = new PerspectiveCamera(90, 1, 0.2, 20);
-    camera.coordinateSystem = WebGPUCoordinateSystem;
-    camera.layers.enableAll();
-    return { id: -1, fade: 0, wanted: false, dirty: false, drawn: false, peopled: false, score: 0, due: 0, camera };
-  });
+  private slots: Slot[] = [];
   private pass: DepthPass | null = null;
   private frame = 0;
   private readonly frustum = new Frustum();
@@ -72,8 +67,8 @@ export class LampShadows {
   private readonly matrix = new Matrix4();
   /** What moves this frame. */
   private movers: Mover[] = [];
-  /** Maps in use, by quality. */
-  count = 24;
+  /** Maps in use. */
+  private count = 0;
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -81,12 +76,27 @@ export class LampShadows {
     private readonly buffer: StorageBufferAttribute,
     /** Shadow slot + fade of a lamp has changed. */
     private readonly publish: (id: number, value: number) => void,
-  ) {
-    for (const t of [this.target, this.still]) renderer.initRenderTarget(t);
-  }
+  ) {}
 
   get map(): DepthTexture {
     return this.target.depthTexture as DepthTexture;
+  }
+
+  /** Room for `most` maps, `count` of them in use. */
+  fit(most: number, count: number): void {
+    this.count = count;
+    if (most === this.slots.length) return;
+    for (const s of this.slots) if (s.id >= 0) this.publish(s.id, -1);
+    this.slots = Array.from({ length: most }, () => {
+      const camera = new PerspectiveCamera(90, 1, 0.2, 20);
+      camera.coordinateSystem = WebGPUCoordinateSystem;
+      camera.layers.enableAll();
+      return { id: -1, fade: 0, wanted: false, dirty: false, drawn: false, peopled: false, score: 0, due: 0, camera };
+    });
+    for (const t of [this.target, this.still]) {
+      t.setSize(SHADOW_SIZE, SHADOW_SIZE, most);
+      this.renderer.initRenderTarget(t);
+    }
   }
 
   bind(scene: Scene): void {
@@ -162,7 +172,7 @@ export class LampShadows {
       ranked.push({ id, score: ((l.shadow * Math.sqrt(peakIntensity(l)) * l.range * seen) / (d + 5) ** 1.5) * (held.has(id) ? 1.35 : 1) });
     }
     ranked.sort((a, b) => b.score - a.score);
-    const chosen = new Map(ranked.slice(0, Math.min(this.count, MAX_SHADOWS)).map((r) => [r.id, r.score]));
+    const chosen = new Map(ranked.slice(0, this.count).map((r) => [r.id, r.score]));
     for (const s of this.slots) {
       s.wanted = chosen.has(s.id);
       if (!s.wanted) continue;
