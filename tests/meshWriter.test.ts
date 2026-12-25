@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { MeshWriter } from '../src/engine/geometry/meshWriter';
+import { portions } from '../src/engine/geometry/portions';
 
 /** Volume within a closed mesh; positive when its faces look outwards. Also checks that normals do. */
 function volume(draw: (w: MeshWriter) => void): number {
@@ -37,4 +38,19 @@ it('gives every corner of a quad its normal, also where two corners meet', () =>
   };
   for (const corners of [[a, b, c, d], [a, a, c, d], [a, b, b, d], [a, b, c, c], [a, b, c, a]]) expect(normals(...(corners as typeof a[]))).toEqual([up, up, up, up]);
   expect(normals(a, b, a, b)).toEqual([]);
+});
+
+it('cuts a drawing that is too large for 16-bit indices without losing a triangle', () => {
+  const w = new MeshWriter();
+  w.box(0, 0, 0, 1, 1, 1);
+  w.stream('detail');
+  for (let i = 0; i < 12_000; i++) w.box(i, 0, 0, i + 1, 1, 1);
+  const { chunks } = w.finish();
+  const corners = (c = chunks.detail!) => Array.from(c.index, (v) => c.position[v * 3]! + c.position[v * 3 + 1]! * 0.1 + c.position[v * 3 + 2]! * 0.01);
+  const parts = portions(chunks);
+  expect(chunks.detail!.vertices).toBeGreaterThan(3 * 65536);
+  expect(parts.length).toBe(Math.ceil(chunks.detail!.vertices / 65536));
+  expect(parts.map((p) => p.core?.vertices ?? 0)).toEqual([chunks.core!.vertices, ...parts.slice(1).map(() => 0)]);
+  for (const { detail } of parts) expect(Math.max(...[detail!.vertices, ...detail!.index.slice(-3)])).toBeLessThanOrEqual(65536);
+  expect(parts.flatMap((p) => corners(p.detail!))).toEqual(corners());
 });
