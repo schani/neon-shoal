@@ -39,6 +39,7 @@ export function base(w: MeshWriter, f: Front): void {
     belt(w, p, 0, 0.42, out, out + 0.05, { right: f.endR, left: true, from: x1, under: false });
     w.surface(Mat.stonePaving, 0x5c6064, { wear: 0.5 });
     shelf(w, x0, x1, 0.02, -deep, out, true);
+    w.rect(x0, -0.06, x1, 0.02, out);
   }
   if (top) {
     // Transfer beam: the tower above rests on it.
@@ -102,10 +103,11 @@ const hall: Fill = (w, f, x0, x1, y1, z, upper) => {
     } else if (on) {
       for (let i = 0; i < m; i++) {
         const tone = 0.7 + 0.3 * c.crnd(440 + i);
-        washed(w0, Mat.plastic, color, 1, 4, (u, v) => a((i + 0.02 + u * 0.96) / m, v), n, (_, v) => power * tone * (1.15 - 0.4 * (v0 + (v1 - v0) * v)), [length / m, y1]);
+        washed(w0, Mat.plastic, color, 1, 4, (u, v) => a((i + 0.02 + u * 0.96) / m, v), n, (_, v) => power * tone * (0.62 + 0.75 * (1 - v0 - (v1 - v0) * v) ** 2), [length / m, y1]);
       }
       const behind = (u: number, v: number) => { const q = a(u, v); return [q[0] - n[0] * 0.02, q[1], q[2] - n[2] * 0.02] as const; };
       dark(w0).quad(behind(0, 0), behind(1, 0), behind(1, 1), behind(0, 1));
+      if (c.crnd(433) < 0.6) slats(w0, a, n, length, y1);
     } else washed(w0, Mat.marble, 0x55585c, 4, 2, a, n, (u, v) => { const q = a(u, v); return from(q[0], q[2]) * fall(v); }, [length, y1]);
   };
   shiny(w, side === 0, (u, v) => [x0 + wide * u, y1 * v, back], [0, 0, 1], wide);
@@ -114,6 +116,10 @@ const hall: Fill = (w, f, x0, x1, y1, z, upper) => {
   if (!upper) washed(w, Mat.polishedStone, 0x6c7074, 4, 4, (u, v) => [x0 + wide * u, 0.02, z - depth * v], [0, 1, 0], (u, v) => from(x0 + wide * u, z - depth * v) * 0.9, [wide, depth]);
   if (upper || !tall) washed(w, Mat.ceiling, 0x4a4d50, 4, 4, (u, v) => [x0 + wide * u, y1, back + depth * v], [0, -1, 0], (u, v) => from(x0 + wide * u, back + depth * v) * 0.7, [wide, depth]);
   const m = (x0 + x1) / 2;
+  if (upper || !tall) {
+    lit(w, color, 0.62);
+    for (const u of [0.2, 0.5, 0.8]) shelf(w, x0 + wide * u - 0.04, x0 + wide * u + 0.04, y1 - 0.012, z - depth * 0.4 - 0.04, z - depth * 0.4 + 0.04, false);
+  }
   if (!upper) {
     // Desk, seen against the light.
     const dx = m + (seed * 7 % 1 - 0.5) * (wide - 2.4) * 0.6;
@@ -155,13 +161,28 @@ const hall: Fill = (w, f, x0, x1, y1, z, upper) => {
   w.light('rect', m, cy, z + 0.12, { color, power: 5200 * power * power, w: wide * 0.9, h: tallness, shadow: 0.7 });
 };
 
+/** Thin uprights standing off a wall of light, `a(u, v)` its points and n its normal. */
+function slats(w: MeshWriter, a: (u: number, v: number) => readonly [number, number, number], n: readonly [number, number, number], length: number, h: number): void {
+  const count = Math.round(length / 0.34);
+  const [p, q] = [a(0, 0), a(1, 0)];
+  const [tx, tz] = [((q[0] - p[0]) / length) * 0.022, ((q[2] - p[2]) / length) * 0.022];
+  w.surface(Mat.darkMetal, 0x3a3026, { wear: 0.2 });
+  for (let i = 0; i < count; i++) {
+    const [x, , z] = a((i + 0.5) / count, 0);
+    const at = (side: number, out: number, y: number) => [x + tx * side + n[0] * out, y, z + tz * side + n[2] * out] as const;
+    w.quad(at(-1, 0.16, 0), at(1, 0.16, 0), at(1, 0.16, h), at(-1, 0.16, h));
+    w.quad(at(-1, 0.03, 0), at(-1, 0.16, 0), at(-1, 0.16, h), at(-1, 0.03, h));
+    w.quad(at(1, 0.16, 0), at(1, 0.03, 0), at(1, 0.03, h), at(1, 0.16, h));
+  }
+}
+
 /** Loading bay: roller door in a steel frame, buffers, scraped concrete. */
 const dock: Fill = (w, f, x0, x1, y1, z, upper) => {
   const { c, k } = f;
   const face = z + 0.45;
   const e = c.wall.edge;
   if (upper) {
-    screen(w, f, x0, x1, y1, face);
+    screen(w, f, x0, x1, y1, face, upper);
     return;
   }
   const half = Math.min(1.6, (x1 - x0) / 2 - 0.25);
@@ -192,7 +213,7 @@ const service: Fill = (w, f, x0, x1, y1, z, upper) => {
   const e = c.wall.edge;
   const face = z + 0.4;
   if (upper) {
-    screen(w, f, x0, x1, y1, face);
+    screen(w, f, x0, x1, y1, face, upper);
     return;
   }
   const wide = x1 - x0;
@@ -240,14 +261,24 @@ const glass: Fill = (w, f, x0, x1, y1, z, upper) => {
   bar(w, x0, x1, 0.02, 0.42, z, z + 0.14, 0.02);
 };
 
-const blank: Fill = (w, f, x0, x1, y1, z) => screen(w, f, x0, x1, y1, z + 0.4);
+const blank: Fill = (w, f, x0, x1, y1, z, upper) => screen(w, f, x0, x1, y1, z + 0.4, upper);
 
 /** Closed bay of the base: concrete lifts with their joints. */
-function screen(w: MeshWriter, f: Front, x0: number, x1: number, y1: number, z: number): void {
+function screen(w: MeshWriter, f: Front, x0: number, x1: number, y1: number, z: number, upper: boolean): void {
   const { c, k } = f;
-  w.surface(k.plane, k.planeColor, { wear: 0.7 }).rect(x0, 0.03, x1, y1, z);
-  dark(w).rect(x0, 0, x1, 0.03, z - 0.01);
   const s = c.frnd(c.wall.edge, 425);
+  w.surface(k.plane, k.planeColor, { wear: 0.7 });
+  const lifts = Math.max(2, Math.round(y1 / 1.2));
+  for (let i = 0; i < lifts; i++) w.rect(x0, (y1 * i) / lifts + 0.025, x1, (y1 * (i + 1)) / lifts, z);
+  dark(w).rect(x0, 0, x1, y1, z - 0.02);
+  if (s > 0.55) {
+    // Rainwater pipe with its brackets and shoe.
+    const x = s > 0.78 ? x0 + 0.22 : x1 - 0.22;
+    w.stream('detail').surface(Mat.metal, 0x565a5c, { wear: 0.8 });
+    w.tube(upper ? [[x, 0, z + 0.11], [x, y1, z + 0.11]] : [[x + 0.02, 0.1, z + 0.24], [x, 0.24, z + 0.11], [x, y1, z + 0.11]], 0.055, 8);
+    for (let i = 0; i < lifts; i++) w.box(x - 0.08, (y1 * (i + 0.5)) / lifts, z, x + 0.08, (y1 * (i + 0.5)) / lifts + 0.05, z + 0.175);
+    w.stream('core');
+  }
   w.decal('leak', x0 + 0.1, y1 * 0.25, x1 - 0.1, y1, z, { seed: s, opacity: 0.8 });
   if (s < 0.4 && x1 - x0 > 1.8) {
     const m = (x0 + x1) / 2;

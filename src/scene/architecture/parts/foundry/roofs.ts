@@ -279,7 +279,7 @@ function jib(w: MeshWriter, c: RoofCtx, k: Look): void {
   w.surface(Mat.chippedPaint, 0x9a7a34, { wear: 0.9 });
   const legs = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
   const s = 0.38;
-  for (const [sx, sz] of legs) w.box(sx * s - 0.05, 0.4, sz * s - 0.05, sx * s + 0.05, h, sz * s + 0.05, 'tb');
+  for (const [sx, sz] of legs) w.box(sx * s - 0.07, 0.4, sz * s - 0.07, sx * s + 0.07, h, sz * s + 0.07, 'tb');
   // Boom: two lower chords, one upper.
   const tail = -2.4;
   for (const sz of [-0.34, 0.34]) w.box(tail, h + 0.35, sz - 0.05, reach, h + 0.45, sz + 0.05, '');
@@ -300,9 +300,20 @@ function jib(w: MeshWriter, c: RoofCtx, k: Look): void {
   dark(w).tube([[0.2, h + 2.5, 0], [reach - 0.9, h + 1.25, 0]], 0.018, 4).tube([[0.2, h + 2.5, 0], [tail + 0.4, h + 1.25, 0]], 0.018, 4);
   w.stream('core');
   w.surface(Mat.concrete, 0x5c5f5d, { wear: 0.8 }).box(tail - 0.1, h - 0.2, -0.45, tail + 0.75, h + 0.34, 0.45, '');
-  // Cab beside the mast.
-  steel(w, k).box(0.5, h - 1.35, 0.42, 1.5, h + 0.3, 1.3, '');
-  w.surface(Mat.window, 0x2a3032, { seed: c.crnd(120), wear: 0.7 }).quad([1.505, h - 0.8, 1.22], [1.505, h - 0.8, 0.5], [1.505, h + 0.15, 0.5], [1.505, h + 0.15, 1.22], [0, 0, 1, 1]);
+  // Slewing ring; the cab hangs from the boom, its glass leaning out over the drop.
+  dark(w).cylinder(0, h, 0, h + 0.3, 0.52, 0.52, 14, 'both');
+  const [y, t] = [h - 1.35, h + 0.34];
+  const [z0, z1] = [0.42, 1.34];
+  steel(w, k).box(0.55, t, z0 - 0.4, 1.75, t + 0.06, z1 + 0.06, '');
+  w.box(0.6, y, z0, 1.35, y + 0.55, z1, '');
+  w.quad([1.35, y, z1], [1.35, y, z0], [1.62, y + 0.55, z0], [1.62, y + 0.55, z1]);
+  w.quad([1.35, y, z1], [1.62, y + 0.55, z1], [1.35, y + 0.55, z1], [1.35, y + 0.55, z1]);
+  w.quad([1.35, y, z0], [1.35, y + 0.55, z0], [1.62, y + 0.55, z0], [1.62, y + 0.55, z0]);
+  for (const z of [z0, z1 - 0.05]) w.box(0.6, y + 0.55, z, 0.66, t, z + 0.05, 'tb').box(1.57, y + 0.55, z, 1.62, t, z + 0.05, 'tb');
+  w.surface(Mat.window, 0x2a3032, { seed: c.crnd(120), wear: 0.7 });
+  w.quad([1.6, y + 0.55, z1], [1.6, y + 0.55, z0], [1.6, t, z0], [1.6, t, z1], [0, 0, 1, 1]);
+  w.quad([0.66, y + 0.55, z1 - 0.02], [1.57, y + 0.55, z1 - 0.02], [1.57, t, z1 - 0.02], [0.66, t, z1 - 0.02], [0, 0, 1, 1]);
+  w.quad([1.57, y + 0.55, z0 + 0.02], [0.66, y + 0.55, z0 + 0.02], [0.66, t, z0 + 0.02], [1.57, t, z0 + 0.02], [0, 0, 1, 1]);
   const hook = reach - 1.3;
   const drop = 2 + 4 * c.crnd(121);
   dark(w).box(hook - 0.35, h + 0.2, -0.4, hook + 0.35, h + 0.36, 0.4, '');

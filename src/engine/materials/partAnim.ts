@@ -23,13 +23,13 @@ export class PartAnim {
     this.attr.needsUpdate = true;
   }
 
-  /** Animated local position for a mesh carrying the `part` attribute. */
-  position(): N {
+  /** Animated position of a point, by default that of a mesh carrying the `part` attribute. */
+  position(part: N = attribute('part', 'uint'), at: N = positionLocal): N {
     const buf: N = storage(this.attr, 'vec4').toReadOnly();
     return Fn(() => {
-      const p: N = buf.element(attribute('part', 'uint')).toVar();
+      const p: N = buf.element(part).toVar();
       const age: N = G.time.sub(p.w).toVar();
-      const out: N = positionLocal.toVar();
+      const out: N = at.toVar();
       If(age.lessThan(LENGTH + 0.1), () => {
         const v: N = out.sub(p.xyz).toVar();
         const t: N = age.sub(v.y.clamp(0, 4).mul(0.012)).toVar();

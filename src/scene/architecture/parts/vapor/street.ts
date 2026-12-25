@@ -1,4 +1,4 @@
-import { Mat, type MeshWriter, SIGN_ART, SIGN_SLOTS, type SignSlot } from '../../../../engine';
+import { Mat, type MeshWriter, SIGN_SLOTS } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { downlight, face, mixColor, shade, sheet, slats, TUNGSTEN, wallSign } from '../common';
 import { doorLamp, eyebrow, frame, free, leaf, type Unit, weather } from './facade';
@@ -10,7 +10,7 @@ type Front = 'hotel' | 'cinema' | 'shop' | 'shut' | 'flats' | 'back';
 
 const PLINTH = 0.52;
 /** Boards with dark lettering on a lit panel. */
-const LETTERBOARDS: readonly SignSlot[] = SIGN_ART.filter((a) => a.shape === 'wide').flatMap((a, i) => (a.kind === 'box' ? [SIGN_SLOTS.wide[i]!] : []));
+const LETTERBOARDS = SIGN_SLOTS.wide.filter((s) => s.kind === 'lightbox');
 
 function kindOf(c: WallCtx, k: Look): Front {
   const s = c.frnd(c.wall.edge, 40);
@@ -185,7 +185,7 @@ function cinema(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole): v
   const bw = Math.min(x1 - x0 - 0.8, 0.5 * board.aspect);
   const bh = bw / board.aspect;
   const y = (y0 + y1 - bh) / 2;
-  w.stream('core').surface(Mat.sign, 0xfff0d8, { glow: 0.3, seed: c.frnd(e, 46) }).rect(m - bw / 2, y, m + bw / 2, y + bh, reach + 0.03, [...board.uv]);
+  w.stream('core').surface(Mat.sign, 0xffffff, { glow: 0.3, seed: c.frnd(e, 46) }).rect(m - bw / 2, y, m + bw / 2, y + bh, reach + 0.03, board.uv);
   chrome(w.stream('detail'));
   for (const yy of [y - 0.04, y + bh]) w.box(m - bw / 2 - 0.04, yy, reach, m + bw / 2 + 0.04, yy + 0.04, reach + 0.05, 'k');
   face(w, m - bw / 2, y, m + bw / 2, y + bh, reach + 0.1, 0xfff0d8, 0.3, 0.6);
