@@ -223,7 +223,7 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Local Exposure | yes | [localExposure.ts](../src/engine/pipeline/localExposure.ts) |  |
 | Bloom<br>Lens Flare<br>Anamorphic Flare | yes | [glare.ts](../src/engine/pipeline/glare.ts), [develop.ts](../src/engine/pipeline/develop.ts) |  |
 | Depth of Field (DoF)<br>Bokeh | yes | [depthOfField.ts](../src/engine/pipeline/depthOfField.ts), [autofocus.ts](../src/engine/pipeline/autofocus.ts) |  |
-| Motion Blur<br>Per-Object Motion Blur | yes | [motionBlur.ts](../src/engine/pipeline/motionBlur.ts), [motion.ts](../src/engine/pipeline/motion.ts) |  |
+| Motion Blur<br>Per-Object Motion Blur | yes | [motionBlur.ts](../src/engine/pipeline/motionBlur.ts), [motion.ts](../src/engine/pipeline/motion.ts) | Stills: only vehicles, many exposures |
 | Chromatic Aberration<br>Vignette<br>Film Grain<br>Lens Distortion<br>Sharpening | yes | [develop.ts](../src/engine/pipeline/develop.ts) |  |
 | Physical Camera (Aperture, Shutter, ISO) | partly | [depthOfField.ts](../src/engine/pipeline/depthOfField.ts), [motionBlur.ts](../src/engine/pipeline/motionBlur.ts) | T-stop and shutter share; no ISO |
 | Cine Camera<br>Focal Length / Sensor Size | yes | [depthOfField.ts](../src/engine/pipeline/depthOfField.ts), [orbitRig.ts](../src/scene/rig/orbitRig.ts), [photo.ts](../src/ui/parts/photo.ts) | Prime lenses, anamorphic frame |
