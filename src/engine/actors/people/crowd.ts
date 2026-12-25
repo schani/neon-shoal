@@ -400,7 +400,7 @@ export class Crowd {
     const tall = (TALL * this.zoom) / Math.max(d, 0.1);
     if (tall < SPECK) return -1;
     const { avatar, parts, unveiled, guise, tint } = this.outfits[person]!;
-    if (seen && tall > 12) this.contact.add(x, y, z, yaw, 0.36, 0.4, 0.55);
+    if (seen && tall > 40) this.contact.add(x, y, z, yaw, 0.36, 0.4, 0.55);
     const held = this.slotOf[person]! >= 0;
     const slot = tall > LEVELS[LAST]! * Math.sqrt(strain) * (held ? 1 : LATER) ? this.claim(person) : -1;
     if (slot < 0) {
