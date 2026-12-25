@@ -12,11 +12,13 @@ export interface ClothLook {
   /** Hem width over top width. */
   taper?: number;
   rows?: number;
+  /** Part of a sign printed through it: u0, v0, u1, v1. */
+  print?: readonly [number, number, number, number];
 }
 
 /** Cloth hanging from a straight edge, in folds that open towards the hem. Two-sided, in the current surface. */
 export function cloth(w: MeshWriter, x0: number, x1: number, y1: number, drop: number, z: number, look: ClothLook = {}): void {
-  const { folds = 2, depth = 0.03, lean = 0, seed = 0, taper = 1, rows = 2 } = look;
+  const { folds = 2, depth = 0.03, lean = 0, seed = 0, taper = 1, rows = 2, print } = look;
   const nx = Math.max(2, Math.round(folds * 4));
   const width = x1 - x0;
   const k = folds * Math.PI * 2;
@@ -27,13 +29,14 @@ export function cloth(w: MeshWriter, x0: number, x1: number, y1: number, drop: n
       const t = j / rows;
       const deep = depth * (0.15 + 0.85 * t);
       const wide = 1 + (taper - 1) * t;
+      const v = print ? print[3] + (print[1] - print[3]) * t : y1 - drop * t;
       for (let i = 0; i <= nx; i++) {
         const u = i / nx;
         const a = phase + u * k + 1.1 * Math.sin(phase * 3 + t * 2.2);
         const dx = (deep * Math.cos(a) * k) / width;
         const l = Math.hypot(dx, 1, lean / drop);
         const x = x0 + width * (0.5 + (u - 0.5) * wide);
-        w.vertex(x, y1 - drop * t, z + deep * Math.sin(a) + lean * t, (-dx / l) * side, ((lean / drop) * side) / l, side / l, u * width * 1.2, y1 - drop * t);
+        w.vertex(x, y1 - drop * t, z + deep * Math.sin(a) + lean * t, (-dx / l) * side, ((lean / drop) * side) / l, side / l, print ? print[0] + (print[2] - print[0]) * u : u * width * 1.2, v);
       }
     }
     for (let j = 0; j < rows; j++)

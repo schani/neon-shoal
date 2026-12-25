@@ -235,6 +235,8 @@ export function seam(w: MeshWriter, town: Town, cell: number, level: number, edg
     const l = corner(town, cell, level - 1, (edge + 1) % 4);
     const r = corner(town, cell, level - 1, edge);
     lower = [l, l, r, r];
+    // Under the pavement of the street outside.
+    if (level === 1) y -= 0.09;
   } else lower = worldRail(panelAt(town, cell, level - 1, edge));
   strip(w, lower, upper, y, up, down);
 }
