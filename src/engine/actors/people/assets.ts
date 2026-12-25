@@ -125,4 +125,4 @@ export async function loadPeople(): Promise<PeopleAssets> {
 }
 
 /** `large` exists for colours of bodies and heads. */
-export const picture = (name: string): { small: string; full: string; large: string } => ({ small: `${ROOT}${name}.s.webp`, full: `${ROOT}${name}.webp`, large: `${ROOT}${name}.l.webp` });
+export const picture = (name: string): { small: string; full: string; large: string } => ({ small: `${ROOT}${name}.s.avif`, full: `${ROOT}${name}.avif`, large: `${ROOT}${name}.l.avif` });
