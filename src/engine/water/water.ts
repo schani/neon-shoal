@@ -201,7 +201,7 @@ export class Water {
       const lean: N = V.xz.div(flat).mul(spread.mul(smoothstep(0.5, 0.05, V.y)).mul(0.9));
       const R: N = reflect(V.negate(), vec3(lean.x.sub(slope.x), 1, lean.y.sub(slope.y)).normalize()).toVar();
       R.y.assign(R.y.abs().max(0.015));
-      const skyLevel: N = spread.mul(26).add(1).log2().add(1.8).clamp(0, 6);
+      const skyLevel: N = spread.mul(26).add(1).log2().add(2.6).clamp(0, 6);
       const above: N = sky.reflection(R.normalize(), skyLevel).toVar();
       const city: N = vec4(0).toVar();
       If(mirror.active.greaterThan(0.5), () => {
@@ -233,8 +233,11 @@ export class Water {
       const air: N = this.fog.transparent(vec3(1), P).sub(haze).toVar();
       const lid: N = fresnel.oneMinus().mul(foam.mul(-0.8).add(1)).toVar();
       const color: N = mix(under.mul(fresnel.oneMinus()).add(mirrored), foamLight, foam.mul(0.8)).toVar();
-      const shine: N = G.sunColor.mul(cloudy.mul(cloudy)).mul(smoothstep(0, 0.06, sunUp)).mul(G.night.mul(-0.85).add(1));
-      color.addAssign(glitter(P.xz, V, slope, variance, pixel, shine).mul(city.a.oneMinus()).mul(foam.oneMinus()).mul(SKY.haze.mul(-0.6).add(1)));
+      // The disc as it stands in the sky, dimmed by the cloud in front of it.
+      const lamp: N = SKY.sunPos.y.greaterThan(-0.01).select(SKY.sunPos, SKY.moonPos).toVar();
+      const bare: N = sky.clouds.sample(lamp, 3).a.min(1).oneMinus().toVar();
+      const shine: N = G.sunColor.mul(cloudy).mul(bare.mul(bare).mul(0.95).add(0.05)).mul(smoothstep(-0.01, 0.05, lamp.y)).mul(G.night.mul(-0.85).add(1));
+      color.addAssign(glitter(P.xz, V, lamp, slope, variance, pixel, shine).mul(city.a.oneMinus()).mul(foam.oneMinus()).mul(SKY.haze.mul(-0.6).add(1)));
       color.addAssign(vec3(0.55, 0.7, 1).mul(G.flash).mul(fresnel.mul(0.5).add(0.03)));
       // The far sea dissolves into the sky so its edge never shows.
       const level: N = vec3(V.x.negate(), 0, V.z.negate()).normalize().toVar();

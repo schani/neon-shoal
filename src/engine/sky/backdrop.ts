@@ -107,9 +107,9 @@ const skyline = (noise: StorageTexture, dir: N, row: Row, salt: number, sky: N):
   const win: N = vec2(at, y).div(pitch).toVar();
   const w: N = hash21(win.floor().add(vec2(id.mul(13).mod(911), salt))).toVar();
   const spot: N = smoothstep(0.62, 0.12, win.fract().sub(0.5).mul(vec2(1, 0.9)).length());
-  const busy: N = hash21(vec2(id, win.y.div(5).floor().add(salt))).mul(0.34).add(0.05).mul(s.mul(0.8).add(0.5)).toVar();
+  const busy: N = hash21(vec2(id, win.y.div(5).floor().add(salt))).mul(0.5).add(0.09).mul(s.mul(0.8).add(0.5)).toVar();
   const grain: N = smoothstep(9, 3.5, px).toVar();
-  const lit: N = mix(busy.mul(0.24), spot.mul(w.lessThan(busy).select(w.mul(61).fract().pow(3).mul(1.7).add(0.3), float(0))), grain).toVar();
+  const lit: N = mix(busy.mul(0.16), spot.mul(w.lessThan(busy).select(w.mul(61).fract().pow(5).mul(2.1).add(0.13), float(0))), grain).toVar();
   const tone: N = hash21(vec2(w.mul(977).floor(), 5)).toVar();
   const lamp: N = tone.lessThan(0.66).select(vec3(1, 0.56, 0.24), tone.lessThan(0.93).select(vec3(0.72, 0.9, 1), vec3(1, 0.22, 0.2)));
   // Streets and quays at the foot of it all: a bright, dirty orange seam.
