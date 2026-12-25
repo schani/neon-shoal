@@ -204,7 +204,7 @@ export class ReflectionPass {
     const gone: N = max(this.fresh, past.lessThan(0).any().or(past.greaterThan(1).any()).select(float(1), float(0)));
     const now: N = raw.load(pixel).toVar();
     // Rings on a puddle are gone before a slow average shows them, and a mirror has no noise to hide.
-    const lively: N = smoothstep(0.12, 0.06, surface.load(full).b).mul(G.rain.mul(10).min(1)).toVar();
+    const lively: N = smoothstep(0.09, 0.06, surface.load(full).b).mul(G.rain.mul(10).min(1)).toVar();
     return now.a.lessThan(0).select(now, mix(old, mix(mean, now, lively.mul(0.5).add(0.5)), max(lively.mul(0.4).add(0.1), gone)).max(0));
   }
 

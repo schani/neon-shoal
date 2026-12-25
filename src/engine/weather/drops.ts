@@ -171,8 +171,8 @@ export const crownShape = ({ info, seed }: Crown): N => {
   return sum.mul(smoothstep(LASTS, LASTS * 0.75, t));
 };
 
-/** What a quad adds to the picture, and how much of the pixel is water and not its past. */
+/** What a quad adds to the picture, and how much of the pixel is water. Above 1 it shows at once, however short it lasts. */
 export const shine = (light: N, share: () => N): N => F(() => {
   const s: N = share().toVar();
-  return vec4(light.mul(s), s.mul(2).clamp(0, 1));
+  return vec4(light.mul(s), s.mul(4).min(2));
 })();

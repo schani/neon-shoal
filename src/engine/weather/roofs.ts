@@ -13,8 +13,8 @@ const BOTTOM = -1;
 /** Its middle is this far ahead of the viewer, who may stray so far before it is drawn anew. */
 const AHEAD = 12;
 const STRAY = 6;
-/** From further up nobody sees what stays dry. */
-const HIGH = 45;
+/** From further up nobody sees what stays dry or where a drop lands. */
+export const HIGH = 40;
 /** Seconds after a change at which rooms have moved on or settled. */
 const AGAIN = [0, 0.6, 1.5] as const;
 

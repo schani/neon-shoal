@@ -5,7 +5,7 @@ import { G } from '../globals';
 import type { N } from '../nodes';
 import { hash22 } from '../sky/noise';
 import { caught, crownCorner, crownShape, crownVaryings, FAINT, first, HIDDEN, inPicture, LAMPS, LASTS, lightMaterial, perDrop, ribbon, seedOf, shine, smear, soaked, swarm, tent } from './drops';
-import type { Roofs } from './roofs';
+import { HIGH, type Roofs } from './roofs';
 
 const F = Fn as N;
 const u = uniform as N;
@@ -137,7 +137,7 @@ export class Splashes {
     camera.getWorldDirection(this.ahead.value as Vector3);
     this.strength.value = soaked();
     this.landings.count = Math.max(1, Math.round(LANDINGS * Math.min(1, rain) ** 0.35));
-    this.landings.visible = rain > FAINT;
-    this.drips.visible = (G.wet.value as number) > 0.3 && rain > FAINT;
+    this.landings.visible = rain > FAINT && camera.position.y < HIGH;
+    this.drips.visible = this.landings.visible && (G.wet.value as number) > 0.3;
   }
 }
