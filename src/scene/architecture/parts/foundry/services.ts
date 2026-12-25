@@ -5,7 +5,7 @@ import { type End, type Panel, rail } from '../spire/outline';
 import type { Bay, Part } from './halls';
 import { BEACON, dark, lit, type Look, MERCURY, pipe, pipeLevel, sheet, SODIUM, steel, walkLevel, zinc } from './look';
 import type { Kind } from './rules';
-import { bulkhead, cathead, flood, ladder, rainPipe, strut, walkway } from './steelwork';
+import { cathead, flood, ladder, rainPipe, strut, walkway, wallLamp } from './steelwork';
 import { isFoundry, shopOf } from './works';
 
 type V3 = readonly [number, number, number];
@@ -100,8 +100,8 @@ export function fixtures(f: Bay): Part[] {
   else if (c.rise === 0 && !c.door && free && pipeLevel(shop, c.level) && c.opposite >= 4 && p.w >= 1.6) add('rack', 0, p.w, 2.2, 3.1);
   if (c.under > 1 && c.above > 0 && own(92) < 0.1 && c.opposite > 7 && c.rise === 0 && !c.door && free && !out.length && !pipeLevel(shop, c.level) && p.w > 3) add('hoist', p.w / 2 - 0.2, p.w / 2 + 0.2, h - 0.62, h);
   if (!f.street && p.w > 2 && c.opposite >= 4) {
-    if (walk && col(43) < 0.45) add('lamp', p.w * 0.72 - 0.1, p.w * 0.72 + 0.1, 2, 2.3);
-    else if (c.level === 3 && col(44) < 0.3 && c.grounded) add('flood', p.w * 0.3 - 0.2, p.w * 0.3 + 0.2, 0.5, 0.8);
+    if (walk || (pipeLevel(shop, c.level) && col(43) < 0.5)) add('lamp', p.w * 0.72 - 0.1, p.w * 0.72 + 0.1, 2, 2.3);
+    else if (c.level === 3 && col(44) < 0.45 && c.grounded) add('flood', p.w * 0.3 - 0.2, p.w * 0.3 + 0.2, 0.5, 0.8);
   }
   return out;
 }
@@ -122,7 +122,7 @@ export function fixture(w: MeshWriter, f: Bay, o: Part): void {
   } else if (o.what === 'ladder') ladder(w, m, 0, c.above === 0 ? h + 1.1 : h, framed ? 0.36 : 0.24, c.under > 0);
   else if (o.what === 'rain') rainPipe(w, m, framed ? 0.27 : 0.18, h, f.street);
   else if (o.what === 'hoist') cathead(w, k, m, h - 0.62, 1.9, 2 + 4 * col(93));
-  else if (o.what === 'lamp') bulkhead(w, m, 2.15, 0.2, 80);
+  else if (o.what === 'lamp') wallLamp(w, shop, m, 2.15, 0.02, 80);
   else if (o.what === 'flood') flood(w, m, 0.6, 0.18, 1300, col(45) < 0.12 ? MERCURY : SODIUM, 0.35);
   if (off) w.pop();
 }

@@ -35,9 +35,10 @@ export class TemporalPass {
   /** 1 while accumulating a still: history is trusted without clipping. */
   readonly still: N = uniform(0);
 
-  constructor(color: N, depth: N, motion: N, exposure: Exposure) {
+  /** `stir`: z holds how many pixels things move nearby. */
+  constructor(color: N, depth: N, motion: N, stir: N, exposure: Exposure) {
     this.history = input(this.b.texture);
-    this.pass = new ScreenPass('Temporal upscale', this.resolve(color, depth, motion, exposure.value));
+    this.pass = new ScreenPass('Temporal upscale', this.resolve(color, depth, motion, stir, exposure.value));
   }
 
   get target(): RenderTarget {
@@ -107,7 +108,7 @@ export class TemporalPass {
     return sum.div(total);
   }
 
-  private resolve(color: N, depth: N, motion: N, exposed: N): N {
+  private resolve(color: N, depth: N, motion: N, stir: N, exposed: N): N {
     return Fn(() => {
       const gain: N = exposed.max(1e-6).toVar();
       // A still averages light, so bokeh keeps its energy.
@@ -171,9 +172,11 @@ export class TemporalPass {
       const expected: N = mix(prevClip.w, mover.z, moves).max(1e-3).reciprocal().toVar();
       const bad: N = broken(old).any().toVar();
       old.assign(bad.select(vec4(0), old.max(0)));
-      const revealed: N = step(expected.mul(1.25).add(5e-4), old.a);
+      // Where someone just walked, even a shoe's depth above the ground counts.
+      const trodden: N = step(0.5, tap(stir, here).z).mul(moves.oneMinus()).mul(this.still.oneMinus()).toVar();
+      const revealed: N = step(expected.mul(mix(float(1.25), float(1.08), trodden)).add(5e-4), old.a);
       const inside: N = step(0, past.x).mul(step(past.x, 1)).mul(step(0, past.y)).mul(step(past.y, 1)).mul(bad.select(float(0), float(1)));
-      const lost: N = max(inside.oneMinus(), this.fresh, revealed.mul(max(step(0.05, speed), moves)).mul(this.still.oneMinus())).toVar();
+      const lost: N = max(inside.oneMinus(), this.fresh, revealed.mul(max(step(0.05, speed), moves, trodden)).mul(this.still.oneMinus())).toVar();
 
       const before: N = toYCoCg(compress(old.rgb.mul(gain), k)).toVar();
       const calm: N = speed.mul(2).oneMinus().clamp(0, 1).toVar();
@@ -188,7 +191,7 @@ export class TemporalPass {
       const torn: N = excess.sub(1).mul(0.5).clamp(0, 0.8).mul(this.still.oneMinus());
       const now: N = mix(confident, spread, max(lost, torn)).toVar();
 
-      const base: N = max(this.blend, speed.mul(0.006).min(0.12), reactive.mul(0.12)).toVar();
+      const base: N = max(this.blend, speed.mul(0.006).min(0.12), reactive.mul(0.12), trodden.mul(0.12)).toVar();
       // Rain and spray stand in one place for a frame only: waiting for a better sample would break a streak into dots.
       const trust: N = mix(cover.x.min(1), float(1), max(this.still, reactive.mul(2).min(1)));
       const weight: N = mix(base.mul(trust), float(1), lost).clamp(0, 1).toVar();
