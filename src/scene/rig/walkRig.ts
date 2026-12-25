@@ -10,8 +10,8 @@ export type { WalkInput } from './walkBody';
 const EYE = 1.68;
 /** Half as wide as the visitor. */
 const GIRTH = 0.25;
-/** Vertical degrees: a 28 mm lens on a 24 mm tall frame. */
-const FOV = 46.4;
+/** Vertical degrees: a 32 mm lens on a 24 mm tall frame. */
+const FOV = 41.1;
 /** Upright screens widen the lens until this much fits across. */
 const ACROSS = 36;
 

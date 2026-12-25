@@ -9,8 +9,11 @@ import type { N } from '../nodes';
 const MOST = 512;
 /** Radius of the smallest dot, pixels. */
 const DOT = 1.25;
+/** Half-width of a lamp's glow in wet air, and of the dot it is measured against, radians. */
+const GLOW = 0.0095;
+const CORE = 0.0011;
 
-/** Lamps too far away to have a shape: dots of at least a pixel that carry the light the lamp sends this way. */
+/** Lamps too far away to have a shape: dots of at least a pixel that carry the light the lamp sends this way, in a glow of haze. */
 export class Sparks {
   readonly mesh: Mesh;
   private readonly place = new Float32Array(MOST * 4);
@@ -32,16 +35,23 @@ export class Sparks {
     const place: N = attribute('place', 'vec4');
     const tone: N = attribute('tone', 'vec4');
     const eye: N = (cameraViewMatrix as N).mul(vec4(place.xyz, 1));
-    const least: N = eye.z.negate().mul(this.pixel).mul(DOT);
+    const away: N = eye.z.negate();
+    const least: N = away.mul(this.pixel).mul(DOT);
+    const wide: N = away.mul(GLOW).max(least.mul(1.6));
     // The dot is half a radius nearer than the lens it stands for, clear of the housing.
-    m.vertexNode = Fn(() => (cameraProjectionMatrix as N).mul(eye.add(vec4((positionLocal as N).xy.mul(least).mul(1.6), place.w.add(0.15), 0))))();
+    m.vertexNode = Fn(() => (cameraProjectionMatrix as N).mul(eye.add(vec4((positionLocal as N).xy.mul(wide), place.w.min(0.3).add(0.15), 0))))();
     const near: N = place.w.div(least).smoothstep(1.6, 0.8);
-    const light: N = varying(tone.xyz.mul(NIT / (Math.PI / 4)).div(least.mul(least)).min(vec3(45)).mul(near));
+    const lit: N = tone.xyz.mul(NIT / (Math.PI / 4));
+    const light: N = varying(lit.div(least.mul(least)).min(vec3(45)).mul(near));
+    const glow: N = varying(lit.div(away.mul(away).mul(CORE * CORE)).min(vec3(45)).mul(0.035).mul(away.smoothstep(14, 40)));
+    const spread: N = varying(wide.div(least));
     const world: N = varying(place.xyz);
     m.colorNode = Fn(() => {
-      const r2: N = (uv() as N).sub(0.5).mul(2).dot((uv() as N).sub(0.5).mul(2)).mul(2.56);
+      const out: N = (uv() as N).sub(0.5).length().mul(2).toVar();
+      const dot: N = out.mul(spread);
+      const halo: N = out.oneMinus().max(0).pow(2).div(out.mul(GLOW / CORE).pow(2).mul(0.4).add(1));
       const air: N = fog.transparent(vec3(1), world).sub(fog.transparent(vec3(0), world)).clamp(0, 1);
-      return light.mul(r2.mul(-4).exp()).mul(air).mul(depthFade(0.05));
+      return light.mul(dot.mul(dot).mul(-4).exp()).add(glow.mul(halo)).mul(air).mul(depthFade(0.05));
     })();
     this.mesh = new Mesh(this.geometry, m);
     this.mesh.name = 'vehicle sparks';

@@ -54,6 +54,7 @@ export class World {
   lamps: StreetAnchor[] = [];
   perches: StreetAnchor[] = [];
   places: readonly PlaceAnchor[] = [];
+  private ponds: readonly PlaceAnchor[] = [];
   rooms = 0;
   /** Where the last edits were; empty when a whole town was loaded. */
   touched: { x: number; y: number; z: number }[] = [];
@@ -77,6 +78,7 @@ export class World {
     const furnished = new Set(formations.filter((f) => f.level > 0).flatMap((f) => f.cells.map((c) => nodeId(c, f.level))));
     this.roofs = nav.nodes.filter((n) => nodeLevel(n) > 0 && !furnished.has(n) && FLAT.has(roomStyle(town.rooms[n]!)));
     this.places = around?.places ?? [];
+    this.ponds = this.places.filter((a) => a.kind === 'pool');
     this.heat = new Float32Array(town.rooms.length);
     if (around) for (const n of nav.nodes) this.heat[n] = around.fields.glow[n]!;
     for (const f of formations) {
@@ -142,6 +144,17 @@ export class World {
     if (level < 0 || level >= levels) return -1;
     const node = cell * levels + level;
     return this.nav.region[node]! >= 0 ? node : -1;
+  }
+
+  /** The nearest dry point for someone who stands in a pond, null for everyone else. */
+  shore(x: number, y: number, z: number): [number, number] | null {
+    for (const a of this.ponds) {
+      const [dx, dz] = [x - a.x, z - a.z];
+      const d = Math.hypot(dx, dz) || 1;
+      const r = a.radius * 1.22 + 0.3;
+      if (d < r && Math.abs(y - a.y) < 1) return [a.x + (dx / d) * r, a.z + (dz / d) * r];
+    }
+    return null;
   }
 
   center(node: NodeId): { x: number; y: number; z: number } {
