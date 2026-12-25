@@ -20,7 +20,7 @@ export function roof(w: MeshWriter, c: RoofCtx): void {
   if (t.floors >= 4 && leads(c)) {
     const h = penthouse(w, c, k, Math.min(x, 1.9), Math.min(z, 1.7), t.floors);
     if (t.floors >= 8) mast(w, -Math.min(x, 1.9) * 0.45, h, 0, t.floors >= 14 ? 11 : 6.5, c.crnd(56));
-  } else if (t.floors >= 10 && c.crnd(50) < 0.4 && c.edges.every((e) => e !== 'abuts')) helipad(w, Math.min(hx, hz) - 0.2);
+  } else if (t.floors >= 10 && c.crnd(50) < 0.4 && c.edges.every((e) => e !== 'abuts')) helipad(w, k, Math.min(hx, hz) - 0.2);
   else plant(w, c, x, z);
 }
 
@@ -94,12 +94,12 @@ function beacon(w: MeshWriter, x: number, y: number, z: number): void {
 }
 
 /** Steel deck on legs with worn markings and flush edge lights. */
-function helipad(w: MeshWriter, r: number): void {
+function helipad(w: MeshWriter, k: Look, r: number): void {
   const y = 1.25;
   const seg = 12;
   dark(w).cylinder(0, y - 0.3, 0, y - 0.02, r, r, seg, 'both');
   w.surface(Mat.diamondPlate, 0x5c6063, { wear: 0.6 }).cylinder(0, y - 0.02, 0, y, r - 0.02, r - 0.02, seg, 'top');
-  metal(w, lookless);
+  metal(w, k);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     w.cylinder(Math.cos(a) * r * 0.75, 0, Math.sin(a) * r * 0.75, y - 0.3, 0.09, 0.09, 8, 'none');
@@ -115,7 +115,6 @@ function helipad(w: MeshWriter, r: number): void {
   }
   w.light('point', 0, y + 0.35, 0, { color: 0x58ff9c, power: 14, w: 1, range: 5 });
 }
-const lookless = { metal: 0x3c4144 } as Look;
 
 /** Condensers on rails, ducts, vents and the arm of the window-cleaning machine. */
 function plant(w: MeshWriter, c: RoofCtx, x: number, z: number): void {
@@ -132,7 +131,7 @@ function plant(w: MeshWriter, c: RoofCtx, x: number, z: number): void {
   for (let i = 0; i < 2; i++) {
     const [vx, vz] = [(r(22 + i) * 2 - 1) * x * 0.9, z * (0.7 + 0.25 * r(24 + i))];
     w.surface(Mat.galvanised, 0x8f9394, { wear: 0.7 }).cylinder(vx, 0, vz, 0.75 + r(26 + i) * 0.5, 0.09, 0.09, 8, 'none').cylinder(vx, 0.8 + r(26 + i) * 0.5, vz, 0.95 + r(26 + i) * 0.5, 0.17, 0.05, 8, 'both');
-    if (i && c.headroom > 20 && r(28) < 0.4) w.anchor('steam', vx, 1.2, vz, 0.8, 0xdfe6ea);
+    if (i && c.headroom > 20 && r(28) < 0.12) w.anchor('steam', vx, 1.2, vz, 0.8, 0xdfe6ea);
   }
   const k = [0, 1, 2, 3].find((i) => c.edges[i] === 'open' && c.town.top(c.town.neighbor(c.cell, i)) < c.level);
   if (k !== undefined && r(30) < 0.4) davit(w, c, k);
