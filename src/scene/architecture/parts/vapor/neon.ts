@@ -85,7 +85,7 @@ export function waves(w: MeshWriter, p: Path, from: number, to: number, y: numbe
 
 /** Tubes round a canopy from the wall to its letterboard, `board` wide, on both sides. */
 export function wrap(w: MeshWriter, x0: number, x1: number, reach: number, r: number, board: number, y0: number, y1: number, k: Look, seed: number): void {
-  const q = nose(x0, x1, reach, r, 16);
+  const q = nose(x0, x1, reach, r, 10);
   const end = q.u[q.u.length - 1]!;
   const till = (end - board) / 2 - 0.1;
   const t: Tube = { ...tubeOf(k, seed, 0.06), burn: 0.94, pitch: 3 };

@@ -1,6 +1,6 @@
 /**
  * Draws the figurative neon signs as lines of bent glass.
- *   node tools/assets/windows/figures.mjs <folder with phylo/ and script/>
+ *   node tools/assets/windows/figures.mjs <folder with phylo/svg/ and script/>
  * src/engine/materials/signage/neonLines.ts
  */
 import { writeFileSync } from 'node:fs';

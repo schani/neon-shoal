@@ -19,7 +19,7 @@ export const ripple = (x0, x1, y, amp, n) => Array.from({ length: n * 16 + 1 }, 
 /** Breaking wavelets, crest after crest. */
 export const surf = (x0, x1, y, h, n) => {
   const w = (x1 - x0) / n;
-  return Array.from({ length: n }, (_, i) => x0 + i * w).map((x) => c([x + w * 0.04, y + h * 0.1], [x + w * 0.3, y], [x + w * 0.62, y + h * 0.25], [x + w * 0.86, y + h * 0.8], [x + w * 0.74, y + h], [x + w * 0.6, y + h * 0.78], [x + w * 0.7, y + h * 0.62]));
+  return Array.from({ length: n }, (_, i) => x0 + i * w).map((x) => c([x + w * 0.03, y + h * 0.12], [x + w * 0.36, y], [x + w * 0.7, y + h * 0.28], [x + w * 0.93, y + h * 0.82], [x + w * 0.84, y + h], [x + w * 0.7, y + h * 0.84]));
 };
 export const star = (x, y, r, points = 5, inner = 0.42, at = 90) => {
   const p = Array.from({ length: points * 2 }, (_, i) => rad(at + (i * 180) / points)).map((a, i) => [x + (i % 2 ? inner : 1) * r * Math.cos(a), y + (i % 2 ? inner : 1) * r * Math.sin(a)]);

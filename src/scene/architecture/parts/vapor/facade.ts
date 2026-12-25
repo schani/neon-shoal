@@ -578,7 +578,7 @@ function figure(w: MeshWriter, k: Look, o: Rung): void {
   const sign = neonFor(w, k, m, 0, o.x1 - o.x0 - 0.15, room);
   if (!sign) return;
   const y = 0.4 + sign.high / 2 + (room - sign.high) * 0.3;
-  const board = o.r(20) < 0.35 ? 0.05 : 0;
+  const board = o.r(20) < 0.15 ? 0.05 : 0;
   if (board) w.stream('core').surface(Mat.chippedPaint, BOARDS[Math.floor(o.r(21) * BOARDS.length)]!, { wear: 0.75 }).box(m - sign.wide / 2 - 0.16, y - sign.high / 2 - 0.16, 0, m + sign.wide / 2 + 0.16, y + sign.high / 2 + 0.16, board, 'k');
   w.push().translate(0, 0, board);
   neonSign(w, sign.name, m, y, sign.size, { seed: 0.89 * o.r(22), ails: fault(sign.name, o.r(23)), mirror: !isWord(sign.name) && o.r(24) < 0.5 });

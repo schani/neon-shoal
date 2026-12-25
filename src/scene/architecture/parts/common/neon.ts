@@ -77,7 +77,7 @@ export function neonSign(w: MeshWriter, name: NeonName, x: number, y: number, si
     const [wide, tall] = [(g.box[2] - g.box[0]) * size * 0.4, (g.box[3] - g.box[1]) * size * 0.4];
     const [u, v] = wide > tall ? [wide, 0] : [0, tall];
     const half = Math.max(0.15, u + v);
-    tubeLight(w, [cx - (u && half), cy - (v && half), STAND + LAMP], [cx + (u && half), cy + (v && half), STAND + LAMP], g.color ?? 0xffffff, glow, (0.026 * g.long * size * (stuck ? 1 : g.share)) / (2 * half), { mode: g.group === faulty ? 4 : 1 });
+    tubeLight(w, [cx - (u && half), cy - (v && half), STAND + LAMP], [cx + (u && half), cy + (v && half), STAND + LAMP], g.color ?? 0xffffff, glow, (0.04 * g.long * size * (stuck ? 1 : g.share)) / (2 * half), { mode: g.group === faulty ? 4 : 1 });
   }
 }
 
@@ -115,9 +115,9 @@ export function glassTube(w: MeshWriter, perches: readonly Perch[], stand: numbe
     return [off(perches[i]!, 0.01), ...[0, 0.79, 1.57].map((t) => shift(off(perches[i]!, stand - b + b * Math.sin(t)), along, b * (1 - Math.cos(t))))];
   };
   w.stream('detail').surface(gas ? Mat.neon : Mat.plastic, gas?.color ?? 0x9a958c, gas ? { glow: gas.glow, seed: gas.seed } : { wear: 0.7 });
-  w.tube([...turn(0, 1), ...lifted.slice(1, -1), ...turn(last, last - 1).reverse()], r, 5);
+  w.tube([...turn(0, 1), ...lifted.slice(1, -1), ...turn(last, last - 1).reverse()], r, 4);
   w.surface(Mat.rubber, 0x1a1a1b, { wear: 0.6 });
-  for (const i of [0, last]) w.tube([perches[i]!.foot, off(perches[i]!, Math.max(0.02, (stand - b) * 0.75))], r * 1.9, 5);
+  for (const i of [0, last]) w.tube([perches[i]!.foot, off(perches[i]!, Math.max(0.02, (stand - b) * 0.75))], r * 1.9, 4);
   const lengths = lifted.slice(1).map((p, i) => Math.hypot(p[0] - lifted[i]![0], p[1] - lifted[i]![1], p[2] - lifted[i]![2]));
   const long = lengths.reduce((s, l) => s + l, 0);
   const margin = Math.min(0.12, long / 4);
@@ -131,7 +131,7 @@ export function glassTube(w: MeshWriter, perches: readonly Perch[], stand: numbe
     const mix = (u: V3, v: V3): V3 => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t, u[2] + (v[2] - u[2]) * t];
     const here: Perch = { foot: mix(p.foot, q.foot), out: mix(p.out, q.out) };
     const [on, along] = [off(here, stand), toward(lifted[k]!, lifted[k + 1]!)];
-    w.tube([here.foot, off(here, stand - r)], 0.006, 4).tube([shift(on, along, -0.007), shift(on, along, 0.007)], r * 1.25, 5);
+    w.tube([here.foot, off(here, stand - r)], 0.006, 3).tube([shift(on, along, -0.007), shift(on, along, 0.007)], r * 1.25, 4);
   }
   if (gas) w.stream('holo').surface(Mat.neon, gas.color, { glow: gas.glow, seed: gas.seed }).halo(lifted, r * 16).stream('detail');
 }
