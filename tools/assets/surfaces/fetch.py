@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download the 2K scans named in sets.py and decals.py.  fetch.py <raw dir>"""
+"""Download the 2K scans named in sets.py.  fetch.py <raw dir>"""
 import json, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
