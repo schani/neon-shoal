@@ -9,6 +9,8 @@ fn bodyEdge(nl: f32, w: vec3f) -> vec3f {
 }
 /** Red travels furthest under the skin, so the edge of the light warms; cloth blurs it by its down. */
 fn bodyReach(flesh: vec3f, soft: f32) -> vec3f { return max(flesh * 0.17, vec3f(soft * 0.5 + 0.01)); }
+/** How woolly a surface is; what is softer still is no wool but thin enough for light to pass. */
+fn bodyDown(soft: f32) -> f32 { return max(soft - 0.1, 0.0) * (1.0 - smoothstep(0.55, 0.7, soft)); }
 
 fn bodyBell(width: f32, x: f32) -> f32 { return exp(-0.5 * x * x / (width * width)) / (2.5066 * width); }
 /**
