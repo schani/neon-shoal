@@ -2,7 +2,7 @@ import { HalfFloatType, Storage3DTexture, StorageBufferAttribute, Vector4 } from
 import { Break, cos, cross, float, Fn, hash, If, int, ivec3, localId, Loop, mix, sin, storage, texture3D, texture3DLoad, textureStore, uint, uniform, uniformArray, uvec3, vec3, vec4 } from 'three/tsl';
 import type { Emitter } from '../geometry/meshWriter';
 import { G } from '../globals';
-import type { N } from '../nodes';
+import { finite, type N } from '../nodes';
 import { PROBE, PROBE_COUNT, PROBES_X, PROBES_Y, PROBES_Z, VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
 import { brickIndex, type Jobs, kernel } from './jobs';
 import { dimmed, type LightTree } from './lightTree';
@@ -89,7 +89,7 @@ export class ProbeField {
             const k: N = old.y.equal(0).select(float(1), float(1).div(gather.max(uint(1)).toFloat())).toConst();
             for (let c = 0; c < 3; c++) {
               const e: N = state.element(base.add(3 + c));
-              e.assign(mix(e, emitted[c]!, k));
+              e.assign(mix(finite(e), finite(emitted[c]!), k));
             }
             If(sum.total.greaterThan(0), () => {
               fixed.assign(mix(fixed, sum.fixed.div(sum.total), k));
@@ -136,9 +136,9 @@ export class ProbeField {
           const slow: N = blend.max(float(1).div(age.add(1))).toConst();
           for (let c = 0; c < 3; c++) {
             const b: N = state.element(base.add(c));
-            b.assign(mix(b, bounced[c]!, slow));
+            b.assign(mix(finite(b), finite(bounced[c]!), slow));
           }
-          state.element(base.add(6)).assign(vec4(age.add(1).min(250), 1, mix(old.z, open, slow), fixed));
+          state.element(base.add(6)).assign(finite(vec4(age.add(1).min(250), 1, mix(old.z, open, slow), fixed)));
         });
       }),
       [4, 4, 4],
