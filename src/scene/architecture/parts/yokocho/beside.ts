@@ -1,6 +1,7 @@
 import { Mat, type MeshWriter, type PropName, PRINTS } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { barsUp, cloth, type Hole, type Landmark, landmarkAt, mixColor, neonSign, posterCase, price, shade, wallSign, wire } from '../common';
+import { barsUp, cloth, type Hole, type Landmark, landmarkAt, mixColor, neonSign, posterCase, shade, wallSign, wire } from '../common';
+import { price } from '../common/wares';
 import { type Parcel, pick } from './house';
 
 /*
