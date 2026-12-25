@@ -260,10 +260,9 @@ export class People {
     let own: number;
     let k = 0;
     do {
-      [look, own] = [castFor(avatars, part, k ? r.next() : seed, played), r.next()];
+      [look, own] = [castFor(avatars, part, k ? r.next() : seed, part === 'resident', played), r.next()];
       colours = coloursOf(avatars[look.avatar]!, look, own, null);
-      const { face, shape } = keysOf(avatars[look.avatar]!, look, colours, G.rain.value > 0.1);
-      [alike.face[i], alike.shape[i]] = [face, shape];
+      alike.know(i, keysOf(avatars[look.avatar]!, look, colours, G.rain.value > 0.1));
     } while (++k < TRIES && alike.clash(i, c.x, c.z));
     const body = new Performer(clips, look, avatars[look.avatar]!, own);
     return {
@@ -317,9 +316,7 @@ export class People {
     if (p.actor) p.colours = coloursOf(avatar, look, p.seed, p.actor.color);
     dress(crowd, i, p.colours);
     crowd.wear(i, look.avatar, p.wearing);
-    const { face, shape } = keysOf(avatar, look, p.colours, p.rainy);
-    throng.alike.face[WALKERS + i] = face;
-    throng.alike.shape[WALKERS + i] = shape;
+    throng.alike.know(WALKERS + i, keysOf(avatar, look, p.colours, p.rainy));
   }
 
   private spawn(instant: boolean, at?: NodeId): boolean {

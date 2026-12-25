@@ -68,7 +68,7 @@ fn root(c: Cut) -> vec3f { return mix(load(0u, c.a).xyz, load(0u, c.b).xyz, c.t)
 const POCKET = 2; const CROSSED = 3; const HANDLE = 4; const UMBRELLA = 5; const PHONE = 6; const EAR = 7; const SMOKE = 8; const CUP = 9; const BOWL = 10; const STICKS = 11; const LOAD = 12; const BAR = 13; const BROOM = 14;
 const COVER = 15; const PAGE = 16; const CAMERA = 17; const STRAP = 18; const HIP = 19; const BEHIND = 20; const RAIL = 21; const COLLAR = 22; const SLING = 23;
 /** How far each hold closes the fingers, how far it bends the back, and how far it bows the head. */
-const CLOSED = array<f32, 24>(0.0, 0.0, 0.2, 0.2, 1.05, 1.1, 0.5, 0.5, 0.3, 0.62, 0.35, 0.7, 0.25, 1.0, 1.1, 0.35, 0.8, 0.6, 1.0, 0.35, 0.5, 0.25, 0.9, 1.0);
+const CLOSED = array<f32, 24>(0.0, 0.0, 0.2, 0.42, 1.05, 1.1, 0.5, 0.5, 0.3, 0.62, 0.35, 0.7, 0.25, 1.0, 1.1, 0.05, 0.8, 0.6, 1.0, 0.35, 0.5, 0.25, 0.9, 1.0);
 const BENT = array<f32, 24>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.1, 0.08, -0.05, 0.2, 0.26, 0.06, 0.02, 0.04, 0.0, 0.0, 0.0, 0.5, 0.1, 0.0);
 const BOWED = array<f32, 24>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.34, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0, 0.3, 0.1, 0.22, 0.0, 0.0, 0.0, 0.0, 0.0, 0.12, 0.0);
 
@@ -141,7 +141,7 @@ fn hold(arm: u32, s: f32, kind: i32, w: f32) {
       grip(arm, s, at, over - at, at - shoulder + vec3f(-0.16 * s, 0.29, 0.02), vec3f(0.35 * s, -1, -0.25), w);
     }
     case PHONE: { palm(arm, upon(vec3f(s * (0.035 + 0.05 * own.x), -0.2 - 0.09 * own.y, 0.27)), vec3f(-0.5 * s, 0.8, 0.22), vec3f(-0.1 * s, 0.35, -0.9), vec3f(0.45 * s, -1, -0.1), w); }
-    case EAR: { palm(arm, P[HEAD] + qrot(face, vec3f(0.098 * s, 0.05, 0.035)), qrot(face, vec3f(-0.05 * s, 0.93, -0.12)), qrot(face, vec3f(-s, 0, 0.15)), vec3f(0.8 * s, -1, 0.1), w); }
+    case EAR: { palm(arm, P[HEAD] + qrot(face, vec3f(0.098 * s, 0.05, 0.035)), qrot(face, vec3f(-0.05 * s, 0.9, -0.38)), qrot(face, vec3f(-s, 0, 0.15)), vec3f(0.4 * s, -0.5, 0.75), w); }
     case SMOKE: {
       let k = once(11.0, 0.07, 0.2); let low = select(shoulder + vec3f(0.07 * s, -0.47, 0.1), upon(vec3f(0.24 * s, -0.17, 0.2)), own.y > 0.45);
       let x = normalize(mix(vec3f(-0.25 * s, select(-0.9, 1.1, own.y > 0.45), 0.6), vec3f(-0.62 * s, 0.74, -0.05), k)); let y = mix(vec3f(-s, 0.05, 0.15), vec3f(0, 0.1, -1), k);
@@ -162,7 +162,7 @@ fn hold(arm: u32, s: f32, kind: i32, w: f32) {
       let sweep = sin(clock * 3.6); let low = vec3f(0.13 + 0.1 * sweep, 0.84, 0.36); let high = upon(vec3f(-0.03 + 0.03 * sweep, -0.27, 0.2)); let stick = normalize(high - low);
       if (s > 0.0) { grip(arm, s, low, stick, vec3f(-0.8, 0, 0.6), vec3f(0.7, -0.5, -0.4), w); } else { grip(arm, s, low + stick * min(distance(high, low), 0.5), stick, vec3f(0.8, 0, 0.6), vec3f(-0.8, -0.7, -0.2), w); }
     }
-    case COVER: { palm(arm, P[HEAD] + qrot(face, vec3f(0.15 * s, 0.24, 0.07)), vec3f(-0.25 * s, 0.35, 0.8), vec3f(-0.5 * s, 0.85, 0), vec3f(s, -0.35, 0.25), w); }
+    case COVER: { palm(arm, P[HEAD] + qrot(face, vec3f(0.13 * s, 0.235, 0.07)), vec3f(-0.35 * s, -0.05, 0.9), vec3f(-0.5 * s, 0.85, 0), vec3f(s, -0.35, 0.25), w); }
     case PAGE: { palm(arm, front + vec3f(0.275 * s, 0.02, -0.01), vec3f(-0.35 * s, 0.6, 0.55), vec3f(-s, 0, 0.2), vec3f(0.6 * s, -1, -0.1), w); }
     case CAMERA: { palm(arm, eyes + qrot(face, vec3f(0.066 * s, -0.02, 0.1)), vec3f(-0.3 * s, 0.75, 0.45), vec3f(-0.95 * s, 0, -0.2), vec3f(0.6 * s, -1, 0), w); }
     case STRAP: { palm(arm, upon(vec3f(0.135 * s, -0.19, 0.15)), vec3f(-0.4 * s, 0.9, 0.05), vec3f(0, 0.05, -1), vec3f(0.6 * s, -1, -0.15), w); }
@@ -246,7 +246,7 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
     // One hand lies under the other arm, the other on top of it.
     let s = select(-1.0, 1.0, own.y > 0.5); let under = select(ARM_R, ARM_L, s > 0.0); let top = select(ARM_L, ARM_R, s > 0.0);
     palm(under, upon(vec3f(-0.13 * s, -0.27, 0.13)), vec3f(-0.95 * s, 0.05, -0.25), vec3f(0, 0.1, -1), vec3f(0.7 * s, -1, 0.1), m3.w);
-    palm(top, mix(P[under], P[under + 1u], 0.72) + qrot(chest, vec3f(-0.01 * s, 0.01, 0.075)), vec3f(0.85 * s, 0.32, -0.5), vec3f(0.35 * s, 0, -1), vec3f(-0.7 * s, -1, 0.15), m3.w);
+    palm(top, mix(P[under], P[under + 1u], 0.58) + qrot(chest, vec3f(0.015 * s, 0.01, 0.06)), vec3f(0.55 * s, 0.75, -0.4), vec3f(0.5 * s, 0, -0.85), vec3f(-0.7 * s, -1, 0.15), m3.w);
   } else {
     if (left > 1 && m7.w > 0.001) { hold(ARM_L, 1.0, left, m7.w); }
     if (right > 1 && m3.w > 0.001) { hold(ARM_R, -1.0, right, m3.w); }

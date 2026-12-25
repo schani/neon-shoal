@@ -60,7 +60,11 @@ export class Walkers {
   readonly still = new Float32Array(WALKERS);
   /** How far the umbrella is up. */
   readonly open = new Float32Array(WALKERS);
+  /** Where the head turns: to the left, and up. */
   readonly glance = new Float32Array(WALKERS);
+  readonly nod = new Float32Array(WALKERS);
+  /** Eyes on what is in their hands: 1 while walking, 2 while standing. */
+  readonly rapt = new Uint8Array(WALKERS);
   readonly talk = new Float32Array(WALKERS);
   readonly gaits: Gait[] = [];
 
@@ -97,7 +101,7 @@ export class Walkers {
     m[k + 15] = right ? (idle(pair.right) ? speech : 1) * (same(g.moving.right, g.resting.right) ? 1 : turn) : 0;
     m[k + 16] = holds(right, left);
     m[k + 17] = this.glance[i];
-    m[k + 18] = 0;
+    m[k + 18] = this.nod[i];
     m[k + 19] = this.talk[i] * still;
     m[k + 20] = this.speed[i];
     m[k + 21] = 0;

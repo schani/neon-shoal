@@ -8,7 +8,7 @@ import { bakeMips, createBaked, gpuDevice, MIP_WGSL, pipelines } from '../../mat
 import type { N } from '../../nodes';
 import type { PeopleAssets, Range } from './assets';
 import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
-import { Paint, PAINTS, type PeopleTextures, Region } from './material';
+import { Paint, PAINTS, type PeopleTextures, Region, luma } from './material';
 import { CHANNELS, Hold, holds, type Poser } from './poser';
 
 /** Steps of a walk cycle that are photographed, and one more of somebody standing. */
@@ -296,7 +296,7 @@ export class FarCrowd {
       const carried: N = form.x.div(cover).toVar();
       const colour = (p: number): N => paints.element(who.mul(PAINTS).add(p));
       const tone = (k: number): N => tones.element(layer.div(GUISES).mul(3).add(k)).rgb;
-      const dyed = (p: number, k: number): N => tone(k).mul(mix(vec3(1), colour(p).rgb, colour(p).w));
+      const dyed = (p: number, k: number): N => mix(tone(k), mix(tone(k), vec3(luma(tone(k))), colour(p).w.sub(1).max(0)).mul(colour(p).rgb), colour(p).w.min(1));
       const albedo: N = look.bitAnd(Tint.coated).equal(Tint.coated).select(colour(Paint.coat).rgb, dyed(Paint.upper, 0)).mul(share.x).toVar();
       albedo.addAssign(dyed(Paint.lower, 1).mul(share.y));
       albedo.addAssign(tone(2).mul(colour(Paint.skin).rgb).mul(share.z));

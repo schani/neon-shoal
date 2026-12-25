@@ -43,8 +43,8 @@ if (what === 'motion') {
     return { name: c.name, first: first - count, count, fps: c.fps, speed: c.speed, leg: c.leg, hip: c.hip };
   });
   const bytes = MeshoptEncoder.encodeVertexBuffer(new Uint8Array(all.buffer), total * rows, 8);
-  save('motion.bin', bytes);
-  save('motion.json', JSON.stringify({ reach: REACH, frames: total, rows, clips: list }));
+  save('acts.bin', bytes);
+  save('acts.json', JSON.stringify({ reach: REACH, frames: total, rows, clips: list }));
 } else if (what === 'bodies') {
   const vertices = new Vertices();
   const indices = new Indices();
@@ -74,17 +74,17 @@ if (what === 'motion') {
   }
   const gear = Object.fromEntries(GEAR.map((k) => [k, wear({ ...wardrobe[k](), layer: plain })]));
   const { table, data } = bundle({ ...vertices.streams(), index: indices.stream() });
-  save('bodies.bin', data);
-  save('people.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, streams: table, avatars, gear }));
+  save('cast.bin', data);
+  save('cast.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, streams: table, avatars, gear }));
 } else if (what === 'textures') {
   // Which cloth everybody has on, how many metres of it a picture shows, and the skin's own colour go with the bodies.
   for (const [i, [name, , , , cloth, plain]] of AVATARS.entries()) {
     if (names.length && !names.includes(name)) continue;
     const b = await bakeBody(join(raw, 'av', name), name);
     const looks = { skin: bakeTextures(b, out, plain), cloth, span: spans(b) };
-    const info = JSON.parse(readFileSync(join(out, 'people.json')));
+    const info = JSON.parse(readFileSync(join(out, 'cast.json')));
     Object.assign(info.avatars[i], looks);
-    save('people.json', JSON.stringify(info));
+    save('cast.json', JSON.stringify(info));
     console.log(name, JSON.stringify(looks));
   }
 } else if (what === 'shared') {

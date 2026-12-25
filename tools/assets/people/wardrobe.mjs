@@ -62,11 +62,11 @@ export function coat(body, layer, hooded) {
 
   const folds = (x, z) => {
     const a = Math.atan2(x, z);
-    return 0.55 * Math.sin(a * 5 + 0.6) + 0.35 * Math.sin(a * 9 + 2.1) + 0.3 * Math.sin(a * 14 + 4.0);
+    return 0.6 * Math.sin(a * 3 + 0.6) + 0.4 * Math.sin(a * 7 + 2.1);
   };
   const d = around(pos, trunk, (x, y) => 0.022 + (hooded ? 0.016 : 0.008) * step(neck[1] - 0.02, neck[1] + 0.06, y));
-  drape(d, neck[1] - 0.27, hooded ? 0.085 : 0.07);
-  alter(d, (v, x, y, z) => v + folds(x, z - neck[2]) * 0.03 * step(pelvis[1] + 0.12, hem, y) + 0.004 * Math.sin(y * 38 + Math.sin(x * 21) * 2) * step(neck[1], pelvis[1], y));
+  drape(d, neck[1] - 0.27, hooded ? 0.045 : 0.03);
+  alter(d, (v, x, y, z) => v + folds(x, z - neck[2]) * 0.012 * step(pelvis[1] + 0.12, hem, y) + 0.004 * Math.sin(y * 38 + Math.sin(x * 21) * 2) * step(neck[1], pelvis[1], y));
   if (hooded) {
     // The hood stands forward of the brow, and away from the crown.
     const still = d.slice();
@@ -946,12 +946,12 @@ const leaf = (r, at, [w, h], bow, n = 6) => {
   }
 };
 /** Yesterday's paper held over the head against the rain. */
-export const cover = () => made(only('head', Region.paper, (r) => {
-  leaf(r, (x, y, z) => [x - 0.02, 0.262 + z + 0.05 * y, y + 0.03], [0.36, 0.42], (u, v) => -0.32 * u * u - 0.05 * v * v + 0.012 * Math.sin(u * 14 + v * 5));
-  leaf(r, (x, y, z) => [x - 0.026, 0.255 + z + 0.05 * y, y + 0.022], [0.37, 0.43], (u, v) => -0.34 * u * u - 0.07 * v * v + 0.01 * Math.sin(u * 11 + 2));
+export const cover = () => made(only('head', Region.news, (r) => {
+  leaf(r, (x, y, z) => [x - 0.02, 0.292 + z - 0.12 * y, y + 0.02], [0.36, 0.42], (u, v) => -0.32 * u * u - 0.05 * v * v + 0.012 * Math.sin(u * 14 + v * 5));
+  leaf(r, (x, y, z) => [x - 0.026, 0.285 + z - 0.12 * y, y + 0.012], [0.37, 0.43], (u, v) => -0.34 * u * u - 0.07 * v * v + 0.01 * Math.sin(u * 11 + 2));
 }, 0, 1, 2));
 /** An open newspaper between both hands. */
-export const news = () => made(only('front', Region.paper, (r) => leaf(r, (x, y, z) => [x, y + 0.07, z], [0.58, 0.4], (u, v) => 0.09 * Math.abs(u) ** 0.8 * 2 - 0.05 + 0.012 * Math.sin(v * 7 + u * 5), 12), 0, 1, 2));
+export const news = () => made(only('front', Region.news, (r) => leaf(r, (x, y, z) => [x, y + 0.07, z], [0.58, 0.4], (u, v) => 0.09 * Math.abs(u) ** 0.8 * 2 - 0.05 + 0.012 * Math.sin(v * 7 + u * 5), 12), 0, 1, 2));
 /** A full carrier bag that hangs from its two loops. */
 export function bag() {
   const p = piece(0);

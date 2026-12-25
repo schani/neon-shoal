@@ -57,32 +57,41 @@ export class Wardrobe implements Tailor {
 
   /** Umbrellas go up and hoods come off, a few at a time and out of sight. */
   update(eye: { x: number; z: number }): void {
-    const { crowd, people } = this;
-    const { walkers: w } = crowd;
-    const rain = raining();
+    const { walkers: w } = this.crowd;
     for (let k = 0; k < PER_FRAME && w.high; k++) {
       const i = (this.turn = (this.turn + 1) % w.high);
-      const p = people[i];
-      if (!p || p.rainy === rain || (w.seen[i] === 2 && Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) < PRIVACY)) continue;
-      p.rainy = rain;
-      this.remember(i, p);
-      this.clothe(i, p);
+      if (w.seen[i]! < 2 || Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) > PRIVACY) this.suit(i, w.seen[i]! < 2);
     }
+  }
+
+  change(): void {
+    for (let i = 0; i < this.crowd.walkers.high; i++) this.suit(i, true);
+  }
+
+  /** Dresses somebody for the weather. `alone`: nobody would notice if it were somebody else. */
+  private suit(i: number, alone: boolean): void {
+    const p = this.people[i];
+    const rain = raining();
+    if (!p || p.rainy === rain || !this.throng.present(i)) return;
+    if (!rain && this.crowd.avatars[p.look.avatar]!.role === 'hooded') {
+      if (alone) this.throng.replace(i);
+      return;
+    }
+    p.rainy = rain;
+    this.remember(i, p);
+    this.clothe(i, p);
   }
 
   private create(who: number): Person {
     const { avatars } = this.crowd;
     const r = new Rng(who * 2654435 + 17);
-    const [seed, look] = [r.next(), castFor(avatars, 'walker', r.next())];
+    const [seed, look] = [r.next(), castFor(avatars, 'walker', r.next(), raining())];
     const pushes = !look.wears.length && look.stoop < 0.5 && r.chance(CARTS * 3);
     return { look, seed, colours: coloursOf(avatars[look.avatar]!, look, seed, null), flees: caught(look) && r.chance(0.65), stroll: pushes ? PUSHING : strolling(look, seed), rainy: raining(), pose: -1, turn: 0, takes: null };
   }
 
   private remember(i: number, { look, colours, rainy }: Person): void {
-    const { alike } = this.throng;
-    const { face, shape } = keysOf(this.crowd.avatars[look.avatar]!, look, colours, rainy);
-    alike.face[i] = face;
-    alike.shape[i] = shape;
+    this.throng.alike.know(i, keysOf(this.crowd.avatars[look.avatar]!, look, colours, rainy));
   }
 
   /** What they are doing with themselves. */
@@ -90,7 +99,9 @@ export class Wardrobe implements Tailor {
     const going = takes ?? stroll;
     // Those with their arms full stop as they are.
     if (pose < 0 || going.right === Hold.load || going.right === Hold.bar || going.right === Hold.broom) return going;
-    const list = fitting(MANNERS[pose]!, look.burden, rainy && carriesBrolly(look));
+    // Nobody sweeps in a suit.
+    const at = pose === Pose.work && this.crowd.avatars[look.avatar]!.role === 'suit' ? Pose.wait : pose;
+    const list = fitting(MANNERS[at]!, look.burden, rainy && carriesBrolly(look));
     return list[turn % list.length] ?? going;
   }
 
@@ -131,6 +142,8 @@ export class Wardrobe implements Tailor {
       screen: holds === 'phone' ? (held.right === Hold.ear ? 0.1 : 1) : 0,
     };
     w.open[i] = brolly ? 1 : 0;
+    const reads = (a: Gait['moving']): boolean => (a.right === Hold.phone || a.right === Hold.page || a.right === Hold.sticks) && !!holds;
+    w.rapt[i] = (reads(w.gaits[i]!.moving) ? 1 : 0) + (reads(w.gaits[i]!.resting) ? 2 : 0);
     const slow = going.right === Hold.bar ? 0.8 : 1;
     throng.pace[i] = paceOf(clips[walk]!, body, look.size) * (0.94 + ((seed * 13) % 1) * 0.18) * slow;
     throng.cadence[i] = cadenceOf(clips[walk]!, body, look.size);

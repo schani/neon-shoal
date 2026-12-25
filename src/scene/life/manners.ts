@@ -36,6 +36,7 @@ const M = {
   sweeps: does('idle', broom, broom, 'broom'),
   lifts: does('idle', load, load, 'parcel'),
   hauls: does('idle', load, load, 'tray'),
+  squats: does('crouch', phone, free, 'phone'),
   listens: does('listen', pocket, pocket),
   nods: does('listen', crossed, crossed),
   waits: does('listen', behind, behind),
@@ -49,12 +50,12 @@ const M = {
 
 /** What people do at each kind of place; those named twice are more common. Neighbours take turns down the list. */
 export const MANNERS: Record<number, readonly Manner[]> = {
-  [Pose.wait]: [M.pockets, M.smokes, M.texts, M.crossed, M.drinks, M.cocked, M.calls, M.reads, M.strap, M.behind, M.types, M.hips, M.smokes, M.thinks, M.films],
+  [Pose.wait]: [M.pockets, M.smokes, M.texts, M.crossed, M.drinks, M.cocked, M.calls, M.reads, M.strap, M.behind, M.types, M.hips, M.smokes, M.squats, M.thinks, M.films],
   [Pose.phone]: [M.texts, M.calls, M.types, M.rings, M.texts],
   [Pose.talk]: [M.listens, M.sips, M.nods, M.laughs, M.puffs, M.stands, M.shares, M.waits, M.listens, M.chuckles],
   [Pose.queue]: [M.texts, M.pockets, M.crossed, M.types, M.strap, M.cocked, M.behind, M.calls, M.pockets],
   [Pose.watch]: [M.leans, M.smokes, M.leans, M.films, M.pockets, M.leans, M.drinks, M.texts],
-  [Pose.lean]: [M.texts, M.crossed, M.smokes, M.pockets, M.drinks, M.calls, M.types, M.eats, M.thinks],
+  [Pose.lean]: [M.texts, M.crossed, M.smokes, M.pockets, M.drinks, M.calls, M.types, M.squats, M.eats, M.thinks],
   [Pose.eat]: [M.eats, M.drinks, M.eats, M.smokes, M.eats],
   [Pose.work]: [M.sweeps, M.lifts, M.hauls, M.sweeps],
 };

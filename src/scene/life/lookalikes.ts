@@ -1,71 +1,110 @@
-/** Squares of eight metres, from the middle to the edge of the map. */
-const HALF = 24;
-const SIDE = HALF * 2;
-const CELL = 8;
 /** Metres within which nobody has a double, and within which only a pair is dressed alike. */
 const DOUBLE = 40;
 const ALIKE = 26;
 const PAIR = 2;
+/** Closer together than this not even a pair is. */
+const BESIDE = 12;
 /** The same for those in view together. */
-const VIEW = [72, 44] as const;
+const VIEW = [56, 44] as const;
+const BUCKETS = 4096;
 
-/** Who stands near whom, so that nobody meets their double. */
-export class Lookalikes {
-  /** Per person: face with what they wear; the outline of what they wear. 0 for nobody. */
-  readonly face: Int32Array;
-  readonly shape: Int32Array;
-  private readonly x: Float32Array;
-  private readonly z: Float32Array;
+/** People by a number they share; 0 for none. */
+class Kin {
+  readonly of: Int32Array;
+  private readonly head = new Int16Array(BUCKETS).fill(-1);
   private readonly next: Int16Array;
-  /** The square somebody is in, or -1. */
-  private readonly at: Int16Array;
-  private readonly head = new Int16Array(SIDE * SIDE).fill(-1);
+  private readonly last: Int16Array;
 
   constructor(people: number) {
-    [this.face, this.shape] = [new Int32Array(people), new Int32Array(people)];
-    [this.x, this.z] = [new Float32Array(people), new Float32Array(people)];
-    this.next = new Int16Array(people);
-    this.at = new Int16Array(people).fill(-1);
+    this.of = new Int32Array(people);
+    [this.next, this.last] = [new Int16Array(people).fill(-1), new Int16Array(people).fill(-1)];
   }
 
-  clear(): void {
-    this.head.fill(-1);
-    this.at.fill(-1);
-  }
-
-  put(who: number, x: number, z: number): void {
-    const { head, next, at } = this;
-    const old = at[who]!;
-    if (old >= 0) {
-      if (head[old] === who) head[old] = next[who]!;
-      else for (let j = head[old]!; j >= 0; j = next[j]!) if (next[j] === who) next[j] = next[who]!;
+  set(who: number, key: number): void {
+    const { of, head, next, last } = this;
+    const old = of[who]!;
+    if (old === key) return;
+    if (old) {
+      if (last[who]! >= 0) next[last[who]!] = next[who]!;
+      else head[old % BUCKETS] = next[who]!;
+      if (next[who]! >= 0) last[next[who]!] = last[who]!;
     }
-    const to = square(z) * SIDE + square(x);
-    this.x[who] = x;
-    this.z[who] = z;
-    at[who] = to;
-    next[who] = head[to]!;
-    head[to] = who;
+    of[who] = key;
+    if (!key) return;
+    const first = head[key % BUCKETS]!;
+    next[who] = first;
+    last[who] = -1;
+    if (first >= 0) last[first] = who;
+    head[key % BUCKETS] = who;
   }
 
-  /** How ill `who` fits in at a place: doubles count most, then those dressed alike beyond a pair. `seen`: also among those in view, further away. */
-  clash(who: number, x: number, z: number, seen?: Uint8Array): number {
-    const { face, shape } = this;
-    let doubles = 0;
-    let alike = 0;
-    const reach = Math.ceil((seen ? VIEW[0] : DOUBLE) / CELL);
-    const [cx, cz] = [square(x), square(z)];
-    for (let b = Math.max(0, cz - reach); b <= Math.min(SIDE - 1, cz + reach); b++)
-      for (let a = Math.max(0, cx - reach); a <= Math.min(SIDE - 1, cx + reach); a++)
-        for (let j = this.head[b * SIDE + a]!; j >= 0; j = this.next[j]!) {
-          if (j === who || (face[j] !== face[who] && shape[j] !== shape[who])) continue;
-          const d = Math.hypot(this.x[j]! - x, this.z[j]! - z);
-          const shown = seen && !(seen[j]! < 2);
-          if (face[j] === face[who] && d < (shown ? VIEW[0] : DOUBLE)) doubles++;
-          if (shape[j] === shape[who] && d < (shown ? VIEW[1] : ALIKE)) alike++;
-        }
-    return doubles * 8 + Math.max(0, alike + 1 - PAIR);
+  /** The next of the same number after `who`, or -1. Start with the number alone. */
+  after(key: number, who = -1): number {
+    let j = who < 0 ? this.head[key % BUCKETS]! : this.next[who]!;
+    while (j >= 0 && this.of[j] !== key) j = this.next[j]!;
+    return j;
   }
 }
 
-const square = (v: number): number => Math.max(0, Math.min(SIDE - 1, Math.floor(v / CELL) + HALF));
+/** Who stands near whom, so that nobody meets their double. */
+export class Lookalikes {
+  /** Face with what they wear; the outline of what they wear; what catches the eye, once in a street. */
+  private readonly faces: Kin;
+  private readonly shapes: Kin;
+  private readonly marks: Kin;
+  private readonly x: Float32Array;
+  private readonly z: Float32Array;
+
+  constructor(people: number) {
+    [this.faces, this.shapes, this.marks] = [new Kin(people), new Kin(people), new Kin(people)];
+    [this.x, this.z] = [new Float32Array(people).fill(Infinity), new Float32Array(people)];
+  }
+
+  get face(): Int32Array {
+    return this.faces.of;
+  }
+
+  get shape(): Int32Array {
+    return this.shapes.of;
+  }
+
+  get mark(): Int32Array {
+    return this.marks.of;
+  }
+
+  /** Nobody is anywhere. */
+  clear(): void {
+    this.x.fill(Infinity);
+  }
+
+  put(who: number, x: number, z: number): void {
+    this.x[who] = x;
+    this.z[who] = z;
+  }
+
+  /** Notes what somebody looks like. */
+  know(who: number, { face, shape, mark }: { face: number; shape: number; mark: number }): void {
+    this.faces.set(who, face);
+    this.shapes.set(who, shape);
+    this.marks.set(who, mark);
+  }
+
+  /** How ill `who` fits in at a place: doubles count most, then what is seen once, then those dressed alike side by side or beyond a pair. `seen`: also among those in view, further away. */
+  clash(who: number, x: number, z: number, seen?: Uint8Array): number {
+    const { faces, shapes, marks } = this;
+    // Whoever is not among the walkers counts as in view.
+    const shown = (j: number): boolean => !!seen && !(seen[j]! < 2);
+    const far = (j: number): number => (j === who ? Infinity : Math.hypot(this.x[j]! - x, this.z[j]! - z));
+    const [face, shape, mark] = [faces.of[who]!, shapes.of[who]!, marks.of[who]!];
+    let ill = 0;
+    if (face) for (let j = faces.after(face); j >= 0; j = faces.after(face, j)) if (far(j) < (shown(j) ? VIEW[0] : DOUBLE)) ill += 8;
+    if (mark) for (let j = marks.after(mark); j >= 0; j = marks.after(mark, j)) if (far(j) < (shown(j) ? VIEW[1] : ALIKE)) ill += 3;
+    let alike = 1 - PAIR;
+    if (shape)
+      for (let j = shapes.after(shape); j >= 0; j = shapes.after(shape, j)) {
+        const d = far(j);
+        if (d < (shown(j) ? VIEW[1] : ALIKE)) alike += d < BESIDE ? PAIR : 1;
+      }
+    return ill + Math.max(0, alike);
+  }
+}
