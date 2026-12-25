@@ -13,6 +13,8 @@ export interface GlassLook {
   rnd(i: number): number;
   /** Panes lost, 0..1. */
   broken?: number;
+  /** Width of a pane, metres. */
+  pane?: number;
   /** Throws its light on the street. */
   shine?: boolean;
 }
@@ -21,8 +23,8 @@ export interface GlassLook {
  * Old greenhouse glazing in the plane z = 0 of the current frame, from (x0, y0) to (x1, y1): small panes in rusted
  * T-bars, some boarded, some gone with a branch growing out.
  */
-export function glazing(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, { lamp, rnd, broken = 0.12, shine = true }: GlassLook): void {
-  const [pw, ph] = [(x1 - x0) / Math.max(1, Math.round((x1 - x0) / PANE[0])), (y1 - y0) / Math.max(1, Math.round((y1 - y0) / PANE[1]))];
+export function glazing(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, { lamp, rnd, broken = 0.12, shine = true, pane = PANE[0] }: GlassLook): void {
+  const [pw, ph] = [(x1 - x0) / Math.max(1, Math.round((x1 - x0) / pane)), (y1 - y0) / Math.max(1, Math.round(((y1 - y0) / PANE[1]) * (0.7 + (0.3 * PANE[0]) / pane)))];
   const [nx, ny] = [Math.round((x1 - x0) / pw), Math.round((y1 - y0) / ph)];
   w.stream('core').surface(Mat.glasshouse, lamp ?? DARK, { wear: 0.9, seed: rnd(1) }).rect(x0, y0, x1, y1, 0, [0, 0, nx * PANE[0], ny * PANE[1]]);
   for (let j = 0; j < ny; j++)

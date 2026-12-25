@@ -7,7 +7,7 @@ import { LAYER_REFLECT } from '../layers';
 import type { Light } from '../lights/light';
 import type { SurfaceLibrary } from '../materials/library';
 import { TextureArray } from '../textures/textureArray';
-import { ART, type Lamp, loadModel, type Model, type ModelInfo, MODELS, type Shape } from './assets';
+import { ART, type Lamp, loadModel, type Model, type ModelInfo, MODELS, type Shape, STRIDE, TIERS, unfold } from './assets';
 import { Exhaust, SHIMMER } from './exhaust';
 import { beaconAt, paired, place, seenFrom, strobesAt, throwLight } from './lamps';
 import { bodyMaterial, glassMaterial, Row, ROWS } from './material';
@@ -46,8 +46,8 @@ interface Kind {
   /** Pairs merged, and each by itself for whoever stands in front of them. */
   throws: readonly { lamp: Lamp; count: number }[];
   each: readonly { lamp: Lamp; count: number }[];
-  /** One per level: body and windows. */
-  meshes: { body: Mesh; glass: Mesh | null; who: Uint32Array; slots: InstancedBufferAttribute }[];
+  /** Body and windows by level; the fine ones arrive later. */
+  meshes: Map<number, { body: Mesh; glass: Mesh | null; who: Uint32Array; slots: InstancedBufferAttribute }>;
 }
 
 const MOST = 72;
@@ -59,7 +59,7 @@ const TOLERANCE = 1.1;
 /** Metres within which a pair of lamps is two lights. */
 const APART = 16;
 const NOWHERE = [[1, 1, 1], [0, 0, 0]] as const;
-const ERRORS = [0.0007, 0.004, 0.018, 0.07] as const;
+const ERRORS = [0.0012, 0.004, 0.018, 0.07] as const;
 
 /** Every vehicle of the city: a few models, each at four levels of detail, drawn by two materials. */
 export class Fleet {
@@ -178,7 +178,7 @@ export class Fleet {
       const grade = kind.radius > 2.75 ? (kind.radius / 2.75) ** 0.6 : kind.radius / 2.75;
       let level = 0;
       while (level < 3 && ERRORS[level + 1]! * grade < away * fine) level++;
-      const at = kind.meshes[level]!;
+      const at = (kind.meshes.get(level) ?? kind.meshes.get(level < 2 ? 2 : 1))!;
       const n = counts.get(at.body) ?? 0;
       if (n >= COPIES) return;
       at.who[n] = slot;
@@ -188,7 +188,7 @@ export class Fleet {
     this.sparks.end();
     this.exhaust.end();
     for (const { meshes } of this.kinds.values())
-      for (const { body, glass, slots } of meshes) {
+      for (const { body, glass, slots } of meshes.values()) {
         const n = counts.get(body) ?? 0;
         for (const mesh of [body, glass]) if (mesh) Object.assign(mesh, { count: n, visible: n > 0 });
         if (n) slots.needsUpdate = true;
@@ -197,7 +197,8 @@ export class Fleet {
 
   private async load(art: TextureArray): Promise<void> {
     void art.load(0, ART, 150).catch((e: unknown) => console.warn(e));
-    for (const model of MODELS) await loadModel(model).then((shape) => this.take(model, shape)).catch((e: unknown) => console.warn(`vehicle ${model} is missing:`, e));
+    for (const tier of TIERS)
+      for (const model of MODELS) await loadModel(model, tier).then((shape) => this.take(model, shape)).catch((e: unknown) => console.warn(`vehicle ${model}.${tier} is missing:`, e));
   }
 
   private mesh(attributes: Record<string, BufferAttribute>, index: BufferAttribute, [first, count]: readonly [number, number], material: NodeMaterial, name: string): Mesh {
@@ -226,32 +227,32 @@ export class Fleet {
   private take(model: Model, { info, vertices, index }: Shape): void {
     const n = info.vertices;
     const [short, bytes, uvs] = [new Int16Array(vertices), new Uint8Array(vertices), new Uint16Array(vertices)];
+    const share = (v: number, from: number, to: number) => Math.round((v / from) * to);
     const place = new Float32Array(n * 3);
     const normal = new Int16Array(n * 4);
     const facts = new Uint32Array(n);
     const uv = new Uint16Array(n * 2);
     for (let i = 0; i < n; i++) {
-      const [s, b] = [i * 12, i * 24];
-      for (let c = 0; c < 3; c++) {
-        place[i * 3 + c] = (short[s + c]! / 32767) * info.scale;
-        normal[i * 4 + c] = short[s + 4 + c]!;
-      }
-      const share = (v: number, most: number) => Math.round(Math.max(0, Math.min(1, v)) * most);
-      facts[i] = (bytes[b + 16]! | (share(bytes[b + 17]! / 252, 127) << 5) | (share(short[s + 7]! / 32767, 127) << 12) | (share(bytes[b + 18]! / 252, 63) << 19) | (share(short[s + 3]! / 32767, 127) << 25)) >>> 0;
-      uv[i * 2] = uvs[s + 10]!;
-      uv[i * 2 + 1] = uvs[s + 11]!;
+      const [s, b] = [i * (STRIDE / 2), i * STRIDE];
+      for (let c = 0; c < 3; c++) place[i * 3 + c] = short[s + c]! * info.step;
+      normal.set(unfold(short[s + 4]!, short[s + 5]!), i * 4);
+      facts[i] = (bytes[b + 6]! | (share(bytes[b + 12]!, 31, 127) << 5) | (share(bytes[b + 13]!, 31, 127) << 12) | (share(bytes[b + 14]!, 31, 63) << 19) | (bytes[b + 7]! << 25)) >>> 0;
+      uv[i * 2] = uvs[s + 8]!;
+      uv[i * 2 + 1] = uvs[s + 9]!;
     }
     const shared = { position: new BufferAttribute(place, 3), normal: new BufferAttribute(normal, 4, true), facts: new BufferAttribute(facts, 1), uv: new BufferAttribute(uv, 2, true) };
     const triangles = new BufferAttribute(index, 1);
-    const meshes = info.levels.map(({ solid, glass }, level) => {
+    const kind = this.kinds.get(model) ?? { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), each: info.lamps.map((lamp) => ({ lamp, count: 1 })), meshes: new Map() };
+    info.levels.forEach(({ solid, glass }, i) => {
+      const level = info.first + i;
       const who = new Uint32Array(COPIES);
       const slots = new InstancedBufferAttribute(who, 1);
       const attributes = { ...shared, who: slots };
       const body = this.mesh(attributes, triangles, solid, this.body, `vehicle:${model}:${level}`);
       body.castShadow = true;
       body.userData.dynamic = true;
-      return { body, glass: glass[1] ? this.mesh(attributes, triangles, glass, this.glass, `vehicle glass:${model}:${level}`) : null, who, slots };
+      kind.meshes.set(level, { body, glass: glass[1] ? this.mesh(attributes, triangles, glass, this.glass, `vehicle glass:${model}:${level}`) : null, who, slots });
     });
-    this.kinds.set(model, { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), each: info.lamps.map((lamp) => ({ lamp, count: 1 })), meshes });
+    this.kinds.set(model, kind);
   }
 }
