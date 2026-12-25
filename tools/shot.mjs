@@ -2,9 +2,9 @@
 /**
  * Render the game headlessly and save a PNG.
  *   node tools/shot.mjs --out a.png --demo metropolis --hour 21 --weather drizzle --orbit yaw,pitch,dist[,x,y,z]
- *   --walk x,y,z,yaw,pitch   --size 1280x720   --wait 2 (in 60ths: 120 drawn frames)   --eval "js with __ns"   --ui   --perf   --dpr 1
+ *   --walk x,y,z,yaw,pitch   --size 1280x720   --wait 2 (seconds of the game, which runs at 60 frames a second however slow the machine)   --eval "js with __ns"   --ui   --perf   --dpr 1
  *   --quality performance|high|ultra   --scale 1 (internal resolution; 0 follows the frame rate)
- *   --still (photo mode's accumulated capture)   --stats (luminance percentiles)   --chart (tools/chart.ts instead of the city)
+ *   --live (a frame as it is played; otherwise time stops and photo mode's capture accumulates 40 or more)   --stats (luminance percentiles)   --chart (tools/chart.ts instead of the city)
  * Several shots in one browser: repeat --shot "key=value&key=value" (same keys as above).
  */
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
@@ -88,6 +88,17 @@ try {
       page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: Number(o.dpr) })).newPage();
       // Pointer lock would capture the real cursor, even from a headless browser.
       await page.addInitScript(() => (Element.prototype.requestPointerLock = () => Promise.reject(new DOMException('Not for scripts', 'NotAllowedError'))));
+      await page.addInitScript(() => {
+        const next = window.requestAnimationFrame.bind(window);
+        let now = performance.now();
+        let real = 0;
+        // Everybody who asks within one frame gets the same time.
+        window.requestAnimationFrame = (f) => next((t) => {
+          if (t !== real) now += 1000 / 60;
+          real = t;
+          f(now);
+        });
+      });
       const seen = new Set();
       page.on('console', (m) => {
         const t = m.text();
@@ -153,7 +164,9 @@ try {
     if (o.out) {
       const out = resolve(o.out);
       mkdirSync(dirname(out), { recursive: true });
-      if (o.still) {
+      const shoot = () => page.screenshot({ path: out, timeout: 120_000 });
+      if (o.live) await shoot();
+      else {
         const t0 = Date.now();
         const data = await page.evaluate(async ([w, h]) => {
           const bytes = new Uint8Array(await (await window.__ns.engine.capture(w, h)).arrayBuffer());
@@ -161,9 +174,19 @@ try {
           for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
           return btoa(s);
         }, [width, height]);
-        writeFileSync(out, Buffer.from(data, 'base64'));
         console.log(`still in ${Date.now() - t0} ms`);
-      } else await page.screenshot({ path: out, timeout: 120_000 });
+        if (o.ui) {
+          // Signs and menus go on top.
+          await page.evaluate(async (src) => {
+            const still = Object.assign(new Image(), { id: 'still', src });
+            still.style.cssText = 'position: fixed; inset: 0; width: 100%; height: 100%';
+            await still.decode();
+            document.querySelector('canvas').after(still);
+          }, `data:image/png;base64,${data}`);
+          await shoot();
+          await page.evaluate(() => document.querySelector('#still').remove());
+        } else writeFileSync(out, Buffer.from(data, 'base64'));
+      }
       console.log('wrote', out);
       if (o.stats) console.log('stats:', o.out, JSON.stringify(await page.evaluate(measure, readFileSync(out).toString('base64'))));
     }

@@ -75,7 +75,7 @@ const TENANTS: readonly EventRule<Light>[] = [
   { what: 'dyed', as: 'alter', weight: 5, on: FRONTS, by: { gone: 0.2 } },
   { what: 'dyed', as: 'alter', weight: 1.4, on: ['wide', 'small', 'tall', 'slot'], by: { gone: 0 } },
   { what: 'sealed', as: 'alter', weight: 1.4, on: ['slot'], by: { gone: 4 } },
-  { what: 'recut', as: 'alter', weight: 3, on: ['strip', 'glass', 'arch', 'slot'], grow: { sides: [-0.5, 0], sill: [-0.55, 0.15], head: [-0.2, 0.3] } },
+  { what: 'recut', as: 'alter', weight: 4.5, on: ['strip', 'glass', 'arch', 'slot'], grow: { sides: [-0.7, 0], sill: [-0.6, 0.35], head: [-0.3, 0.4] } },
   { what: 'tolet', as: 'alter', weight: 1.2, on: FRONTS, by: { gone: 8, trade: 0.2 } },
   { what: 'gutted', as: 'alter', weight: 0.6, on: ['strip', 'glass', 'stage', 'curtain'], by: { gone: 8, trade: 0 } },
   { what: 'named', as: 'alter', weight: 3, on: ['strip', 'glass', 'stage', 'curtain'], by: { gone: 0, trade: 2 } },
@@ -108,7 +108,7 @@ const tower = (middle: Zones, { features = [], rules = {} }: More = {}): Record<
 };
 const bands = (fill: ZoneRule<Light>['fill'], bay: ZoneRule<Light>['bay'] = [5, 9], pier: ZoneRule<Light>['pier'] = [0.16, 0.36]): ZoneRule<Light> => ({ bay, uneven: 0.6, pier, order: 'rows', across: true, fill });
 
-const SPIRALS: Zones = [[bands([['glass', 2], ['strip', 2]], [2.6, 5]), 2], [{ bay: [1.4, 2.4], uneven: 0.7, pier: [0.3, 0.7], order: 'columns', odd: 0.08, fill: [['tall', 2], ['wide', 1.6], ['slot', 0.6]] }, 1.4]];
+const SPIRALS: Zones = [[bands([['glass', 2], ['strip', 2], ['tall', 1], ['louvre', 0.8]], [2.6, 5]), 2], [{ bay: [1.4, 2.4], uneven: 0.7, pier: [0.3, 0.7], order: 'columns', odd: 0.3, align: [0, 1], fill: [['tall', 2], ['wide', 1.6], ['strip', 1], ['slot', 0.6]] }, 1.4]];
 export const SPIRAL_ON = ['front', 'side'] as const;
 /** The walls of a house with spiral stairs that the stairs do not climb. */
 export const NO_STAIRS = tower(SPIRALS);

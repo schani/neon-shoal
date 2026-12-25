@@ -51,7 +51,9 @@ export function fill(w: MeshWriter, opening: Hole, s: Spot): void {
   const z = -o.reveal;
   const tall = o.y1 - o.y0;
   const { on } = o;
-  switch (stateOf(o)) {
+  const state = stateOf(o);
+  // Without glass block, stairs have steel windows or slats, and what was filled in is slats or brick.
+  switch (state !== 'block' || k.blocks ? state : o.use === 'common' ? (k.rnd(113) < 0.6 ? 'window' : 'louvre') : o.r(108) < 0.5 ? 'louvre' : 'brick') {
     case 'window':
       window(w, c, o, look(k, o));
       break;

@@ -31,6 +31,8 @@ export interface Look {
   sash: number;
   /** How far the plants have got, 0..1. */
   grown: number;
+  /** Whether there is glass block in it: in one house of eight. */
+  blocks: boolean;
   rnd(salt: number): number;
 }
 
@@ -70,6 +72,7 @@ export function lookFor(c: RoomCtx): Look {
     paint: mixColor(c.swatch.wall, 0x6f7068, 0.3 + 0.3 * rnd(109)),
     sash: pick(SASHES, 110),
     grown: 0.2 + 0.8 * rnd(111),
+    blocks: rnd(112) < 0.12,
     rnd,
   };
 }

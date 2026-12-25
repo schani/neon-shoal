@@ -104,11 +104,11 @@ export class Flocks {
     const { rig } = this.bodies;
     this.bodies.gull[i] = gull ? 1 : 0;
     const dark = !gull && seed < 0.4;
-    rig.paint(i, Plume.body, linear(gull ? 0xa8a59d : dark ? 0x2f3338 : 0x4e545b));
-    rig.paint(i, Plume.wing, linear(gull ? 0x7f868c : dark ? 0x35393f : 0x5e646c));
+    rig.paint(i, Plume.body, linear(gull ? 0x8f8d87 : dark ? 0x2f3338 : 0x4e545b));
+    rig.paint(i, Plume.wing, linear(gull ? 0x50565c : dark ? 0x35393f : 0x5e646c));
     rig.paint(i, Plume.tip, linear(gull ? 0x1c1d20 : 0x24272c));
     rig.paint(i, Plume.beak, linear(gull ? 0xa8782c : 0x7a4a42));
-    rig.paint(i, Plume.neck, linear(gull ? 0xacaaa3 : 0x3a3346));
+    rig.paint(i, Plume.neck, linear(gull ? 0x93918b : 0x3a3346));
   }
 
   /** Take to the air around something worth circling. */
@@ -180,7 +180,7 @@ export class Flocks {
 
   private roost(gull: boolean): NodeId {
     const { streets, roofs } = this.world;
-    const from = !roofs.length || this.rng.chance(gull ? 0.8 : 0.35) ? streets : roofs;
+    const from = !roofs.length || this.rng.chance(gull ? 0.15 : 0.35) ? streets : roofs;
     return from.length ? this.rng.pick(from) : -1;
   }
 

@@ -1,5 +1,5 @@
 import {
-  BlendMode, DepthTexture, HalfFloatType, LinearFilter, MaterialBlending, type MRTNode, NearestFilter, PerspectiveCamera, RenderTarget, Scene, type Texture, UnsignedByteType, type WebGPURenderer,
+  BlendMode, DepthTexture, HalfFloatType, LinearFilter, MaterialBlending, type MRTNode, NearestFilter, NormalBlending, PerspectiveCamera, RenderTarget, Scene, type Texture, UnsignedByteType, type WebGPURenderer,
 } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
@@ -59,8 +59,9 @@ const context = screenLightContext();
 /** Shared by all frames, so a still reuses the live picture's pipelines. */
 const SURFACE: MRTNode = mrt({ output, surface: Fn(() => vec4(octEncode(normalWorld.normalize()), float(roughness).clamp(0, 1), output.a))(), motion: motionOutput, paint: lampPaint, matter: lampMatter });
 for (const name of ['surface', 'paint', 'matter']) SURFACE.setBlendMode(name, new BlendMode(MaterialBlending));
-/** One output, but its own: otherwise three.js would take this pass and the sea's mirror for the same one and rebuild pipelines whenever they alternate. */
-const BLENDED: MRTNode = mrt({ output });
+/** Clear things that move leave their motion over that of what is behind them. */
+const BLENDED: MRTNode = mrt({ output, motion: motionOutput });
+BLENDED.setBlendMode('motion', new BlendMode(NormalBlending));
 
 /**
  * Every pass needed to turn the scene into one developed image at one output size:
@@ -110,8 +111,8 @@ export class Frame {
     paint.name = 'paint';
     matter.name = 'matter';
     paint.type = matter.type = UnsignedByteType;
-    this.air = new RenderTarget(1, 1, { type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture });
-    this.air.texture = this.fogged.texture;
+    this.air = new RenderTarget(1, 1, { count: 2, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture });
+    this.air.textures = [this.fogged.texture, motions];
 
     const depth: N = input(depthTexture);
     const normals: N = input(surface);

@@ -4,7 +4,7 @@ import type { Sky } from '../sky/sky';
 import { type BurstKind, Bursts } from './bursts';
 import { Debris, type Loose } from './debris';
 import { Lightning } from './lightning';
-import { Rain } from './rain';
+import { Rain, SHOWERS } from './rain';
 import type { Roofs } from './roofs';
 import { Vents } from './vents';
 
@@ -48,6 +48,11 @@ export class WeatherFx {
     this.bursts.update();
     this.debris.update();
     this.lightning.update();
+  }
+
+  /** Rain for exposure `n` of a still. */
+  shower(n: number): void {
+    this.rain.shower(n % SHOWERS);
   }
 
   /** Particle burst at a world position, `delay` seconds from now. Smoke is breathed out towards `yaw`. */

@@ -158,7 +158,7 @@ const FRONTS: Record<Trade, Draw> = {
     for (let i = 0; i < bulbs; i++) {
       const x = o.x0 + ((o.x1 - o.x0) * (i + 0.5)) / bulbs + (r(34 + i) - 0.5) * 0.2;
       w.prop('bulb_bare', x, 2.42, z0 - 0.35, { glow: 1.1 });
-      w.light('point', x, 1.95, z0 - 0.35, { color: TUNGSTEN, power: 75, w: 0.1, shadow: 0.6, range: 7 });
+      w.light('point', x, 1.95, z0 - 0.35, { color: TUNGSTEN, power: 190, w: 0.1, shadow: 0.6, range: 7 });
     }
     if (r(36) < 0.45) batten(w, m, 2.4, back + 0.45, 0.6, { glow: 0.42 });
     if (r(37) < 0.55) noren(w, o.x0 + 0.05, o.x1 - 0.05, HEAD + 0.12, 0.34, h.z + 0.05, DYES[Math.floor(r(38) * DYES.length)]!, r(39));
@@ -389,6 +389,8 @@ function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, lot: Lot,
       }
     }
   }
+  // Whoever sells to the street lights it.
+  if (cover && awake && !narrow && r(110) < 0.55) batten(w, a + (b - a) * (0.35 + 0.3 * r(111)), under + 0.06, z + reach * 0.45, Math.min(1.2, (b - a) * 0.6), { color: r(112) < 0.7 ? TUNGSTEN : FLUORESCENT, glow: 0.42 });
   // The hood's duct climbs the front of the house; the name board keeps clear of it.
   const duct = trade === 'counter' && c.above > 0;
   const side = r(31) < 0.5 ? 1 : -1;
