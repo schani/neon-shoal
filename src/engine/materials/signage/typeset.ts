@@ -88,7 +88,8 @@ function box(page: Page, letter: string, from = 0, to = 1): Rect {
 /** Nothing is printed in the last box of this page. */
 const EMPTY: Rect = [PAGES.indexOf('right') * 2 + 0.93, 0.05, PAGES.indexOf('right') * 2 + 0.95, 0.07];
 
-const GAP = 0.05;
+/** Between the ink of two capitals, share of the box; their glow has half of it. */
+const GAP = 0.1;
 /** Share of the box a letter takes in a line, between 0 and 1. */
 const span = (page: Page, c: string): readonly [number, number] => {
   const ink = LETTER_INK[page]?.[c];
