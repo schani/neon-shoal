@@ -10,6 +10,13 @@
   const labels = new WeakMap();
   const memory = { buffers: 0, textures: 0, largest: new Map() };
   const totals = { pipelines: 0, uploaded: 0 };
+  /** Bytes uploaded so far by what they went to. */
+  const uploads = new Map();
+  const upload = (to, bytes) => {
+    totals.uploaded += bytes;
+    const name = to.label || `${(to.size / 1024) | 0} KB buffer`;
+    uploads.set(name, (uploads.get(name) ?? 0) + bytes);
+  };
   /** Names of every pipeline made so far. */
   const compiled = [];
   const nameOf = (p) => (p.label || '?').replace(/^(render|compute)Pipeline_(compute_)?/, '').replace(/_\d+$/, '');
@@ -92,8 +99,15 @@
     });
   patch(GPUQueue.prototype, 'writeBuffer', (write) => function (b, at, data, offset = 0, size) {
     const unit = data.BYTES_PER_ELEMENT ?? 1;
-    totals.uploaded += size === undefined ? data.byteLength - offset * unit : size * unit;
+    upload(b, size === undefined ? data.byteLength - offset * unit : size * unit);
     return size === undefined ? write.call(this, b, at, data, offset) : write.call(this, b, at, data, offset, size);
+  });
+
+  patch(GPUQueue.prototype, 'writeTexture', (write) => function (to, data, layout, size) {
+    const [side, bytes] = block(to.texture.format);
+    const { width, height = 1, depthOrArrayLayers = 1 } = Array.isArray(size) ? { width: size[0], height: size[1], depthOrArrayLayers: size[2] } : size;
+    upload(to.texture, Math.ceil(width / side) * Math.ceil(height / side) * depthOrArrayLayers * bytes);
+    return write.call(this, to, data, layout, size);
   });
 
   const stamp = (kind, d) => {
@@ -289,6 +303,7 @@
     frame: run,
     crowd,
     totals,
+    uploads,
     memory: (most = 25) => ({
       buffers: memory.buffers,
       textures: memory.textures,

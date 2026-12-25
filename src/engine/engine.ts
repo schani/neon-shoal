@@ -159,6 +159,11 @@ export class Engine {
     this.lights.wake(part, G.time.value + delay);
   }
 
+  /** Part of the city goes down to its foot within `SUNK` seconds, and stays there. */
+  sink(part: number, foot: number): void {
+    this.anim.sink(part, foot);
+  }
+
   /** The picture jumps: forget what the last frames looked like. */
   cut(): void {
     this.pipeline.cut();

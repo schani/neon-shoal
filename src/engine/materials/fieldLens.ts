@@ -27,6 +27,7 @@ export class FieldLens {
   constructor(partCount: number) {
     this.data = new Float32Array(partCount * 2);
     this.attr = new StorageBufferAttribute(this.data, 2);
+    this.attr.name = 'Part fields';
   }
 
   /** Show values (0..1 per part), or hide the overlay with null. */
