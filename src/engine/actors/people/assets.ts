@@ -3,7 +3,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 const ROOT = '/assets/people/';
 
 /** First index and index count. */
-type Range = readonly [number, number];
+export type Range = readonly [number, number];
 
 export interface Clip {
   name: string;
@@ -18,6 +18,12 @@ export interface Clip {
   hip: number;
 }
 
+/** Ranges per level of detail. */
+export type Levels = readonly Range[];
+/** Clothes fitted to a body, and things that hang on anybody. */
+export const FITTED = ['hood', 'coat', 'mask', 'straps', 'phones'] as const;
+export const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate'] as const;
+
 export interface Avatar {
   name: string;
   sex: 'm' | 'f';
@@ -29,11 +35,13 @@ export interface Avatar {
   /** Position and rotation of every bone at rest. */
   bind: readonly (readonly number[])[];
   lods: readonly { solid: Range; hair: Range }[];
+  wear: Readonly<Record<(typeof FITTED)[number], Levels>>;
 }
 
 export interface PeopleAssets {
   avatars: readonly Avatar[];
   clips: readonly Clip[];
+  gear: Readonly<Record<(typeof GEAR)[number], Levels>>;
   parents: readonly number[];
   /** Bones with recorded motion; the others follow rules. */
   moved: number;
@@ -47,30 +55,35 @@ export interface PeopleAssets {
   index: Uint32Array;
 }
 
-interface Stream {
+export interface Stream {
   at: number;
   bytes: number;
   count: number;
   size: number;
 }
 
-const get = async (name: string): Promise<Response> => {
+export const get = async (name: string): Promise<Response> => {
   const r = await fetch(ROOT + name);
   if (!r.ok) throw new Error(`${name}: ${r.status}`);
   return r;
 };
 
-/** Everything but the pictures: about 2.5 MB. */
-export async function loadPeople(): Promise<PeopleAssets> {
-  const [info, bodies, track, motion] = await Promise.all([get('people.json').then((r) => r.json()), get('bodies.bin').then((r) => r.arrayBuffer()), get('motion.json').then((r) => r.json()), get('motion.bin').then((r) => r.arrayBuffer()), MeshoptDecoder.ready]);
-  const stream = (name: string): Uint8Array => {
-    const { at, bytes, count, size } = info.streams[name] as Stream;
+/** Reads streams out of a bundle by name. */
+export function unpack(table: Readonly<Record<string, Stream>>, bundle: ArrayBuffer): (name: string) => Uint8Array {
+  return (name) => {
+    const { at, bytes, count, size } = table[name]!;
     const out = new Uint8Array(count * size);
-    const data = new Uint8Array(bodies, at, bytes);
+    const data = new Uint8Array(bundle, at, bytes);
     if (name === 'index') MeshoptDecoder.decodeIndexBuffer(out, count, size, data);
     else MeshoptDecoder.decodeVertexBuffer(out, count, size, data);
     return out;
   };
+}
+
+/** Everything but the pictures: about 2.5 MB. */
+export async function loadPeople(): Promise<PeopleAssets> {
+  const [info, bodies, track, motion] = await Promise.all([get('people.json').then((r) => r.json()), get('bodies.bin').then((r) => r.arrayBuffer()), get('motion.json').then((r) => r.json()), get('motion.bin').then((r) => r.arrayBuffer()), MeshoptDecoder.ready]);
+  const stream = unpack(info.streams, bodies);
   const count = info.streams.position.count as number;
   // Bones, weights and flags travel as one word each, unpacked in the shader.
   const rig = new Uint32Array(count * 3);
@@ -80,6 +93,7 @@ export async function loadPeople(): Promise<PeopleAssets> {
   MeshoptDecoder.decodeVertexBuffer(frames, rows, 8, new Uint8Array(motion));
   return {
     avatars: info.avatars,
+    gear: info.gear,
     clips: track.clips,
     parents: info.parents,
     moved: info.moved,
@@ -98,4 +112,4 @@ export async function loadPeople(): Promise<PeopleAssets> {
   };
 }
 
-export const picture = (name: string, what: string): { small: string; full: string } => ({ small: `${ROOT}${name}.${what}.s.webp`, full: `${ROOT}${name}.${what}.webp` });
+export const picture = (name: string): { small: string; full: string } => ({ small: `${ROOT}${name}.s.webp`, full: `${ROOT}${name}.webp` });
