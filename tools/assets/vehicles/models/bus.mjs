@@ -106,12 +106,12 @@ function coach(name, quick, bays, up) {
   // People: most have a seat, the others hold on.
   const taken = places.filter((_, i) => chance(i * 1.7 + bays) < [0.72, 0.3, 0.3, 0.72][i % 4]).map(([x, y, z], i) => [x, y + 0.08 + 0.04 * chance(i), z - 0.02, (x > 0 ? -1 : 1) * 16 * chance(i + 5)]);
   const pick = (n, k) => taken.filter((_, i) => i % 3 === k).slice(0, n);
-  people(c, pick(9, 0), { last: 2 });
-  people(c, pick(9, 1), { last: 2, hand: [0.1, 0.2, 0.24] });
-  people(c, pick(9, 2), { last: 2, hand: [0.05, 0.3, 0.14], grip: [0.16, 0.04, 0.26] });
+  people(c, pick(9, 0), { last: 3 });
+  people(c, pick(9, 1), { last: 3, hand: [0.1, 0.2, 0.24] });
+  people(c, pick(9, 2), { last: 3, hand: [0.05, 0.3, 0.14], grip: [0.16, 0.04, 0.26] });
   const aisle = levels.flatMap((y) => range(y ? 2 : bays + 1, (i) => [i % 2 ? 0.1 : -0.1, y ? 0.86 + y : 0.78, aft(-4.4) + (i + 0.3 * chance(i)) * ((8.6 - short) / (y ? 2 : bays + 1)), [90, -80, 160, -100, 70, 20, -60][(i + bays) % 7]]));
-  people(c, aisle.filter((_, i) => i % 2), { stand: true, last: 2, grip: [0.2, 0.72, 0.16] });
-  people(c, aisle.filter((_, i) => i % 2 === 0), { stand: true, last: 2, hand: [0.1, 0.24, 0.22] });
+  people(c, aisle.filter((_, i) => i % 2), { stand: true, last: 3, grip: [0.2, 0.72, 0.16] });
+  people(c, aisle.filter((_, i) => i % 2 === 0), { stand: true, last: 3, hand: [0.1, 0.24, 0.22] });
   people(c, [[-0.72, 1.32, fore(4.85)]], { capped: true, last: 1 });
   c.solid('cloth', seat(0.52).at(-0.72, 1.24, fore(4.86)), { h: 1.2, last: 1 });
   c.solid('trim', ring('z', 0.24, 0.018).turn('x', 60).at(-0.72, 1.52, fore(5.28)), { last: 1 });

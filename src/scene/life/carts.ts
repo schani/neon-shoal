@@ -43,8 +43,11 @@ const EVERY = [13, 22] as const;
 /** Metres per second in a crowded street, and from the camera beyond which one may appear and vanish. */
 const PACE = 2.7;
 const FAR = 75;
-/** Metres in one frame that make a cut. */
+/** Metres in one frame that make a cut, and seconds after it in which somebody may already be on the way. */
 const LEAP = 8;
+const FRESH = 2;
+/** Streets tried for a way through. */
+const TRIES = 10;
 /** Seconds until somebody who will not move is squeezed past. */
 const PATIENCE = 2;
 const LACQUERS = [0x8c2c24, 0xd6cbb0, 0x2f5a48, 0x2f4866, 0x17181a, 0xb07a1c].map(linear);
@@ -67,6 +70,7 @@ export class Carts {
   private readonly rng = new Rng(612);
   private street: Pavement | null = null;
   private wait = 0;
+  private fresh = 0;
   private readonly was = { x: Infinity, z: Infinity };
 
   constructor(
@@ -95,9 +99,15 @@ export class Carts {
     if (cut) {
       for (const r of [...this.list]) if (!visible(street.at(this.town, r.x, r.z))) this.drop(r);
       this.wait = 0;
+      this.fresh = FRESH;
     }
     this.wait -= dt;
-    if (this.wait <= 0 && this.list.length < MOST && tier > 0) this.wait = this.launch(street, streets, visible, looker, cut) ? this.rng.range(...EVERY) : 0.5;
+    this.fresh -= dt;
+    if (this.wait <= 0 && this.list.length < MOST && tier > 0) {
+      const sent = this.launch(street, streets, visible, looker, this.fresh > 0);
+      this.wait = sent ? this.rng.range(...EVERY) : this.fresh > 0 ? 0 : 0.5;
+      if (sent) this.fresh = 0;
+    }
     for (const r of [...this.list]) this.ride(r, dt, looker, contact, streets);
   }
 
@@ -106,16 +116,14 @@ export class Carts {
     const focus = G.focus.value as { x: number; z: number };
     const ahead = rng.range(7, 15);
     const at = looker ? { x: looker.x + looker.dx * ahead, z: looker.z + looker.dz * ahead } : { x: focus.x + rng.range(-12, 12), z: focus.z + rng.range(-12, 12) };
-    let [via, best] = [-1, Infinity];
-    for (let s = 0; s < street.count; s++) {
-      const d = Math.hypot(street.sx[s * 4]! + street.sx[s * 4 + 2]! - 2 * at.x, street.sz[s * 4]! + street.sz[s * 4 + 2]! - 2 * at.z) / 2;
-      if (d < best && visible(s)) [via, best] = [s, d];
-    }
-    if (via < 0) return false;
-    const trail = trailBy(street, via, (s) => !visible(s), rng, { gap: 0.45, still: (x, z) => streets.still(x, z) }, looker);
+    const near: [number, number][] = [];
+    for (let s = 0; s < street.count; s++) if (visible(s)) near.push([Math.hypot(street.sx[s * 4]! + street.sx[s * 4 + 2]! - 2 * at.x, street.sz[s * 4]! + street.sz[s * 4 + 2]! - 2 * at.z), s]);
+    near.sort((a, b) => a[0] - b[0]);
+    let trail: Trail | null = null;
+    for (const [, via] of near.slice(0, TRIES)) if ((trail = trailBy(street, via, (s) => !visible(s), rng, { gap: 0.45, still: (x, z) => streets.still(x, z) }, looker))) break;
     if (!trail) return false;
     const seed = rng.next();
-    const craft = engine.fleet.add('scooter', { paint: rng.pick(LACQUERS), paint2: rng.pick(BOXES), seed, dirt: rng.range(0.45, 0.9), lamps: 0.4, gear: 1 });
+    const craft = engine.fleet.add('scooter', { paint: rng.pick(LACQUERS), paint2: rng.pick(BOXES), seed, dirt: rng.range(0.45, 0.9), lamps: 0.8, gear: 1 });
     if (!craft) return false;
     // Whoever has just opened their eyes finds it on its way.
     let s = 0;

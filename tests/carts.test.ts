@@ -41,7 +41,8 @@ describe('street traffic', () => {
         const { x, z } = trail.at(s);
         const c = street.at(town, x, z);
         expect(c).toBeGreaterThanOrEqual(0);
-        expect(street.free(c, x, z, 0.3)).toBe(true);
+        for (const o of street.solids[c]!) expect(Math.hypot(o.x - x, o.z - z)).toBeGreaterThan(o.r + 0.3);
+        for (let e = c * 4; e < c * 4 + 4; e++) if (street.link[e]! < 0) expect(street.beyond(e, x, z)).toBeLessThan(-0.3);
         expect(Math.hypot(x - eye.x, z - eye.z)).toBeGreaterThan(0.85);
       }
     }

@@ -71,7 +71,7 @@ const COVER = 15; const PAGE = 16; const CAMERA = 17; const STRAP = 18; const HI
 const BARS = 26;
 /** How far each hold closes the fingers, how far it bends the back, and how far it bows the head. */
 const CLOSED = array<f32, 27>(0.0, 0.0, 0.2, 0.42, 1.05, 1.1, 0.5, 0.5, 0.3, 0.62, 0.35, 0.7, 0.25, 1.0, 1.1, 0.05, 0.8, 0.6, 1.0, 0.15, 0.5, 0.25, 0.9, 1.0, 0.8, 0.8, 1.05);
-const BENT = array<f32, 27>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.1, 0.08, -0.05, 0.2, 0.26, 0.06, 0.02, 0.04, 0.0, 0.0, 0.0, 0.5, 0.1, 0.0, 0.0, 0.0, 0.1);
+const BENT = array<f32, 27>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.1, 0.08, -0.05, 0.2, 0.26, 0.06, 0.02, 0.04, 0.0, 0.0, 0.0, 0.5, 0.1, 0.0, 0.0, 0.0, 0.24);
 const BOWED = array<f32, 27>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.34, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0, 0.3, 0.1, 0.22, 0.0, 0.0, 0.0, 0.0, 0.0, 0.12, 0.0, 0.0, 0.0, 0.0);
 
 var<private> Q: array<vec4f, 64>;
@@ -186,7 +186,7 @@ fn hold(arm: u32, s: f32, kind: i32, w: f32) {
     case RAIL: { palm(arm, vec3f(s * (0.1 + 0.06 * own.x), 1.07, 0.4 + 0.03 * s), vec3f(-0.8 * s, 0, 0.6), vec3f(0, -1, 0), vec3f(s, -0.4, -0.2), w); }
     case COLLAR: { palm(arm, upon(vec3f(0.02 * s, -0.12, chested + 0.01)), vec3f(-0.6 * s, 0.75, -0.1), vec3f(0, 0.1, -1), vec3f(0.5 * s, -1, 0.1), w); }
     // The grips of a handlebar, from its saddle.
-    case BARS: { grip(arm, s, P[0] + vec3f(0.29 * s, 0.13, 0.5), vec3f(-s, 0.05, 0.1), vec3f(0, -0.35, 0.95), vec3f(0.7 * s, -1, -0.3), w); }
+    case BARS: { grip(arm, s, P[0] + vec3f(0.29 * s, 0.13, 0.49), vec3f(-s, 0.05, 0.1), vec3f(0, -0.35, 0.95), vec3f(0.7 * s, -1, -0.3), w); }
     // Hand in hand, the other half a step behind or ahead.
     case LEAD: { palm(arm, vec3f(0.3 * s, 0.8, -0.09), vec3f(0.25 * s, -1, -0.1), vec3f(0, 0, -1), vec3f(0.3 * s, 0, -1), w); }
     case LED: { palm(arm, vec3f(0.28 * s, 0.8, 0.09), vec3f(0.25 * s, -1, 0.1), vec3f(0, 0, 1), vec3f(0.3 * s, 0, -1), w); }

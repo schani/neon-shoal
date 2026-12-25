@@ -62,9 +62,9 @@ export function people(c, places, { stand = false, capped = false, hand = stand 
   const copies = places.map(([x, y, z, yaw = 0]) => [x, y + lift, z, yaw]);
   const tone = (_x, _y, _z, i) => (Math.abs(Math.sin(places[i][0] * 12.9 + places[i][2] * 7.3 + i)) * 43.7) % 1;
   const h = Math.max(0.45, 0.008 / (c.h / c.quick));
-  c.solid('cloth', join([...upper(hand, grip), ...legs], 0.05), { h: h * 1.4, last, copies, tone });
-  c.solid('skin', head(hand, grip), { h, last, copies, tone });
-  c.solid('cloth', capped ? cap : hair, { h, last, copies, tone: () => (capped ? 0.5 : 0) });
+  c.solid('cloth', join([...upper(hand, grip), ...legs], 0.05), { h: h * 1.4, last, blunt: 2, copies, tone });
+  c.solid('skin', head(hand, grip), { h, last, blunt: 2, copies, tone });
+  c.solid('cloth', capped ? cap : hair, { h, last, blunt: 2, copies, tone: () => (capped ? 0.5 : 0) });
 }
 
 /** Nozzle blowing towards −z: outer radius `r`, body `l` long. */

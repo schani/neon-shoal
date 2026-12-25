@@ -7,8 +7,9 @@ import { trailBy } from './trails';
 
 /** Seconds from one to the next. */
 const EVERY = [14, 24] as const;
-/** Metres in one frame that make a cut. */
+/** Metres in one frame that make a cut, and seconds after it in which something may already be on its way. */
 const LEAP = 8;
+const FRESH = 2;
 
 /** Cars come down into a street this high above it, over its cables, stay this far above roofs, and climb no steeper. */
 const LOW = 13;
@@ -46,6 +47,7 @@ export class Flybys {
   private readonly rng = new Rng(5150);
   private readonly was = { x: Infinity, z: Infinity };
   private wait = 0;
+  private fresh = 0;
   /** Clear of the numbers of the traffic, for the ear. */
   private keys = 1e6;
 
@@ -62,9 +64,15 @@ export class Flybys {
     const eye = this.engine.camera.position;
     const cut = Math.hypot(eye.x - this.was.x, eye.z - this.was.z) > LEAP;
     Object.assign(this.was, { x: eye.x, z: eye.z });
-    if (cut) this.wait = 0;
+    if (cut) [this.wait, this.fresh] = [0, FRESH];
     this.wait -= dt;
-    if (this.wait <= 0 && looker && tier > 0) this.wait = (this.rng.chance(0.6) ? this.car(looker, cut) : this.drone(looker, view, streets, cut)) ? this.rng.range(...EVERY) : 1;
+    this.fresh -= dt;
+    if (this.wait <= 0 && looker && tier > 0) {
+      const now = this.fresh > 0;
+      const sent = this.rng.chance(0.5) ? this.car(looker, now) : this.drone(looker, view, streets, now);
+      this.wait = sent ? this.rng.range(...EVERY) : now ? 0 : 1;
+      if (sent) this.fresh = 0;
+    }
     for (const f of [...this.list]) this.fly(f, dt);
   }
 

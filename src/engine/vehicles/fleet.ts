@@ -70,7 +70,8 @@ const TOLERANCE = 0.6;
 /** Metres within which a pair of lamps is two lights. */
 const APART = 16;
 const NOWHERE = [[1, 1, 1], [0, 0, 0]] as const;
-const ERRORS = [0.0012, 0.004, 0.018, 0.07] as const;
+/** Metres each level is off by. The last is off by 0.07, still less than a pixel where it is shown. */
+const ERRORS = [0.0012, 0.004, 0.018, 0.045] as const;
 
 /** Every vehicle of the city: a few models, each at four levels of detail, drawn by two materials. */
 export class Fleet {

@@ -27,7 +27,7 @@ export interface Lamp {
 export const HELM = { y: 0.135, z: -2.82, seat: 0.47 } as const;
 
 /** The same on a scooter: feet on its floor, the saddle `seat` higher. */
-export const RIDER = { y: 0.33, z: -0.3, seat: 0.46 } as const;
+export const RIDER = { y: 0.33, z: -0.28, seat: 0.46 } as const;
 
 /** First index and index count. */
 export type Range = readonly [number, number];
