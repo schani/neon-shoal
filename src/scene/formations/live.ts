@@ -1,5 +1,5 @@
 import type { Camera } from 'three/webgpu';
-import type { Engine, HoloKit, WhalePose } from '../../engine';
+import { type Engine, type HoloKit, type Light, linear, type WhalePose } from '../../engine';
 import { hash, type Town } from '../../model';
 import type { LiveSpec } from './stage';
 
@@ -20,21 +20,22 @@ export function createLive(spec: LiveSpec, engine: Engine, kit: HoloKit, town: T
       return new WhaleSwim(spec, engine, kit);
     case 'koi':
       return koi.add(new School(spec, town));
-    case 'orbiters':
-      return koi.add(new Orbiters(spec));
-    case 'halo': {
-      const halo = kit.halo(spec.radius, spec.hue, spec.hue2);
-      halo.group.position.set(spec.x, spec.y, spec.z);
-      engine.scene.add(halo.group);
+    case 'figure': {
+      const figure = kit.figure(spec.height, spec.hue, (mesh) => {
+        mesh.position.set(spec.x, spec.y, spec.z);
+        mesh.rotation.y = spec.yaw;
+        if (!gone) engine.scene.add(mesh);
+      });
+      let gone = false;
       return {
         update: (dt, presence) => {
-          halo.presence.value = ease(presence);
-          halo.group.scale.setScalar(0.35 + 0.65 * ease(presence));
-          halo.update(dt);
+          figure.presence.value = ease(presence);
+          figure.update(dt);
         },
         dispose: () => {
-          halo.group.removeFromParent();
-          halo.dispose();
+          gone = true;
+          figure.mesh?.removeFromParent();
+          figure.dispose();
         },
       };
     }
@@ -67,98 +68,63 @@ export function createLive(spec: LiveSpec, engine: Engine, kit: HoloKit, town: T
   }
 }
 
-const GLIDE = 19;
-const SINK = 3.2;
-const LURK = 1.5;
-const LEAP = 3.7;
-const RISE = 3.6;
-const CYCLE = GLIDE + SINK + LURK + LEAP + RISE;
-const DEPTH = -7;
-
-/** Laps around an island: a long glide in the air, a dive, a breath of nothing, then a leap. */
+/** Slow laps around an island, rising and sinking with every few strokes. */
 class WhaleSwim implements Live {
   private readonly whale;
+  private readonly lamp: Light;
   private angle: number;
   private clock: number;
   private phase = 0;
-  private pitch = 0;
-  private roll = 0;
-  private lastY = 0;
-  private readonly pose: WhalePose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, turn: 0, lift: 0, phase: 0, beat: 0.5, presence: 0 };
+  private lastY: number;
+  private readonly pose: WhalePose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, turn: 0, lift: 0, phase: 0, beat: 0.4, presence: 0 };
 
   constructor(
     private readonly spec: LiveSpec & { kind: 'whale' },
     private readonly engine: Engine,
     kit: HoloKit,
   ) {
-    this.whale = kit.whale(spec.length, spec.hue, spec.hue2);
+    this.whale = kit.whale(spec.length, spec.hue);
     engine.scene.add(this.whale.mesh);
     this.angle = hash(Math.round(spec.x * 7), Math.round(spec.z * 7)) * 6.28;
-    this.clock = GLIDE * 0.35;
-  }
-
-  /** Height and tail effort at a moment of the cycle. */
-  private act(t: number): { y: number; beat: number; roll: number } {
-    const { height, length } = this.spec;
-    const cruise = height + Math.sin(this.clock * 0.42) * 0.8;
-    if (t < GLIDE) return { y: cruise, beat: 0.42, roll: 0 };
-    t -= GLIDE;
-    if (t < SINK) return { y: cruise + (DEPTH - cruise) * ease(t / SINK), beat: 0.75, roll: 0 };
-    t -= SINK;
-    if (t < LURK) return { y: DEPTH, beat: 1, roll: 0 };
-    t -= LURK;
-    if (t < LEAP) {
-      const k = t / LEAP;
-      const top = height + length * 0.55;
-      return { y: DEPTH + (top - DEPTH) * 4 * k * (1 - k), beat: k < 0.4 ? 1 : 0.15, roll: ease((k - 0.25) * 1.6) * 1.9 };
-    }
-    t -= LEAP;
-    const k = t / RISE;
-    return { y: DEPTH + (cruise - DEPTH) * ease(k * 1.15 - 0.15), beat: 0.8, roll: 1.9 * (1 - ease(k * 2.5)) };
+    this.clock = this.angle * 9;
+    this.lastY = spec.height;
+    const [r, g, b] = linear(spec.hue);
+    this.lamp = { kind: 'point', x: 0, y: 0, z: 0, dir: [0, -1, 0], along: [1, 0, 0], r, g, b, range: spec.length * 1.4, angle: 1, w: spec.length * 0.2, h: 1, mode: 1, shadow: 0, part: 0 };
+    engine.lights.floating.add(this.lamp);
   }
 
   update(dt: number, presence: number): void {
-    const { spec, pose } = this;
+    const { spec, pose, lamp } = this;
     this.clock += dt;
-    const { y, beat, roll } = this.act(this.clock % CYCLE);
-    const speed = spec.length * (0.17 + beat * 0.09);
+    // Three strokes, then a long glide.
+    const effort = ease(Math.sin(this.clock * 0.17) * 1.6 + 0.4);
+    const speed = spec.length * (0.055 + effort * 0.035);
     this.angle += (speed / spec.orbit) * dt;
-    this.phase += dt * (1.1 + beat * 2.2);
-    const climb = Math.atan2((y - this.lastY) / Math.max(dt, 1e-3), speed);
+    this.phase += dt * (0.45 + effort * 0.75);
+    const y = spec.height + Math.sin(this.clock * 0.11) * spec.length * 0.09;
+    const pitch = Math.atan2((y - this.lastY) / Math.max(dt, 1e-3), speed);
     this.lastY = y;
-    const before = this.pitch;
-    this.pitch += (Math.max(-1.15, Math.min(1.2, climb)) - this.pitch) * (1 - Math.exp(-dt * 4.5));
-    this.roll += (roll - this.roll) * (1 - Math.exp(-dt * 5));
     const c = Math.cos(this.angle);
     const s = Math.sin(this.angle);
     pose.x = spec.x + c * spec.orbit;
     pose.z = spec.z + s * spec.orbit;
     pose.y = y;
     pose.yaw = -this.angle;
-    pose.pitch = this.pitch;
-    pose.roll = this.roll + 0.16;
+    pose.pitch += (pitch - pose.pitch) * (1 - Math.exp(-dt * 1.2));
+    pose.roll = 0.16 + Math.sin(this.clock * 0.07) * 0.22;
     pose.turn = -0.75 / spec.orbit;
-    pose.lift = Math.max(-0.05, Math.min(0.05, (this.pitch - before) / Math.max(dt, 1e-3) / Math.max(speed, 1) / 2.5));
     pose.phase = this.phase;
-    pose.beat += (beat - pose.beat) * (1 - Math.exp(-dt * 2.5));
+    pose.beat += (0.2 + effort * 0.35 - pose.beat) * (1 - Math.exp(-dt));
     pose.presence = presence;
-    const reach = Math.sin(pose.pitch) * spec.length * 0.36;
-    const crossed = (a: number, b: number) => a * b < 0;
-    const nose = pose.y + reach;
-    if (this.noseY !== undefined && crossed(nose, this.noseY) && presence > 0.5) this.splash(nose > this.noseY ? 2.4 : 3.2);
-    this.noseY = nose;
     this.whale.pose(pose);
-  }
-
-  private noseY: number | undefined;
-
-  private splash(strength: number): void {
-    const { x, z } = this.pose;
-    this.engine.water.splash(x, z, strength);
-    for (let i = 0; i < 4; i++) this.engine.weather.burst('spray', x + Math.sin(i * 2.1) * 1.6, 0.2, z + Math.cos(i * 2.1) * 1.6, this.spec.hue);
+    [lamp.x, lamp.y, lamp.z] = [pose.x, pose.y - spec.length * 0.06, pose.z];
+    const power = ease(presence) * spec.length ** 2 * 5;
+    const [r, g, b] = linear(spec.hue);
+    [lamp.r, lamp.g, lamp.b] = [r * power, g * power, b * power];
   }
 
   dispose(): void {
+    this.engine.lights.floating.delete(this.lamp);
     this.whale.mesh.removeFromParent();
     this.whale.dispose();
   }
@@ -226,9 +192,9 @@ class School implements Shoal {
       const r = (k: number) => hash(c, i, k, 77);
       const size = spec.size[0] + (spec.size[1] - spec.size[0]) * r(3);
       this.fish.push({
-        x: (spec.round?.x ?? centers[c * 2]!) + (r(0) - 0.5) * size,
+        x: centers[c * 2]! + (r(0) - 0.5) * size,
         y: spec.y[0] + (spec.y[1] - spec.y[0]) * r(1),
-        z: (spec.round?.z ?? centers[c * 2 + 1]!) + (r(2) - 0.5) * size,
+        z: centers[c * 2 + 1]! + (r(2) - 0.5) * size,
         yaw: r(4) * 6.28,
         speed: size * 0.5,
         turn: 0,
@@ -243,10 +209,7 @@ class School implements Shoal {
     this.presence = ease(presence);
     this.clock += dt;
     const { grid } = this.town;
-    const { round } = this.spec;
-    const inside = round
-      ? (x: number, z: number) => (x - round.x) ** 2 + (z - round.z) ** 2 < round.r ** 2
-      : (x: number, z: number) => this.home.has(grid.cellAt(x, z));
+    const inside = (x: number, z: number) => this.home.has(grid.cellAt(x, z));
     for (const [i, f] of this.fish.entries()) {
       const L = f.size;
       let want = Math.sin(this.clock * 0.23 + f.seed * 40) * 0.5;
@@ -291,34 +254,6 @@ class School implements Shoal {
       const [lo, hi] = this.spec.y;
       f.y = lo + (hi - lo) * (0.5 + 0.5 * Math.sin(this.clock * 0.31 + f.seed * 30));
     }
-  }
-}
-
-/** Giants circling a building, climbing and sinking as they go. */
-class Orbiters implements Shoal {
-  readonly fish: Fish[];
-  presence = 0;
-  private clock = 0;
-
-  constructor(private readonly spec: LiveSpec & { kind: 'orbiters' }) {
-    this.fish = Array.from({ length: spec.count }, (_, i) => ({ x: spec.x, y: spec.y[0], z: spec.z, yaw: 0, speed: 0, turn: 0, phase: i * 2, size: spec.size * (1 - i * 0.18), seed: 0.21 + i * 0.37 }));
-  }
-
-  update(dt: number, presence: number): void {
-    this.presence = ease(presence);
-    this.clock += dt;
-    const { x, z, radius, y, size } = this.spec;
-    const pace = (size * 0.3) / radius;
-    this.fish.forEach((f, i) => {
-      const a = this.clock * pace + (i * 6.2832) / this.fish.length;
-      const r = radius * (1 + 0.05 * Math.sin(this.clock * 0.7 + i * 2));
-      f.x = x + Math.cos(a) * r;
-      f.z = z + Math.sin(a) * r;
-      f.y = y[0] + (y[1] - y[0]) * (0.5 - 0.5 * Math.cos(this.clock * 0.11 + i * 2.4));
-      f.yaw = -a;
-      f.turn = -pace;
-      f.phase += dt * 3.4;
-    });
   }
 }
 

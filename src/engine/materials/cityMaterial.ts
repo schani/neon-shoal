@@ -29,12 +29,12 @@ import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
 import type { Roofs } from '../weather/roofs';
-import { ArtAtlases } from './atlases';
 import type { FieldLens } from './fieldLens';
 import { LeafTextures } from './leaves';
 import { SurfaceLibrary } from './library';
 import { SurfaceMaterial, surfaceVars } from './lit';
 import type { PartAnim } from './partAnim';
+import { SignTextures } from './signage/signTextures';
 import { WindowTextures } from './windows/windowTextures';
 import { citySurface, decalSurface, foliageMask, foliageSurface, holoGlow } from './wgsl/city';
 
@@ -57,7 +57,7 @@ export interface CityMaterials {
 export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: FieldLens, fog: Fog, roofs: Roofs): CityMaterials {
   const { renderer } = gi;
   const surfaces = new SurfaceLibrary(renderer);
-  const art = new ArtAtlases(renderer);
+  const signs = new SignTextures(renderer);
   const windows = new WindowTextures(renderer);
   const leaves = new LeafTextures(renderer);
 
@@ -70,6 +70,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const [first, ...others] = [...surfaces.maps, surfaces.noise];
   const scans = [...map(first), ...others.map((t) => texture(t as N))];
   const marks = [...map(first), texture(surfaces.marks), texture(surfaces.noise)];
+  const art = [signs.art, signs.relief, signs.film, windows.rooms, windows.panes].map((t) => texture(t as N));
   const pixel = () => {
     const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
     const away: N = (cameraPosition as N).sub(positionWorld).toVar();
@@ -89,7 +90,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
       const { px, py, dx, dy, dist, view } = pixel();
       const n: N = foliage ? (normalWorldGeometry as N).mul(faceDirection) : normalWorldGeometry;
       const args = [positionWorld, n, view, dist, px, py, uv(), dx, dy, tint, data, partHash, state.y, sky, vec2(G.time, G.flash), roofs.open(positionWorld, n), ...(decal ? marks : scans)];
-      const r: N = decal ? (decalSurface as N)(...args) : foliage ? (foliageSurface as N)(...args, ...map(leaves.map), texture(leaves.relief)) : (citySurface as N)(...args, ...map(art.signs), ...map(windows.rooms), ...map(windows.panes));
+      const r: N = decal ? (decalSurface as N)(...args) : foliage ? (foliageSurface as N)(...args, ...map(leaves.map), texture(leaves.relief)) : (citySurface as N)(...args, ...art);
       const o: N = r.toVar();
       const [a, b, c, d] = [0, 1, 2, 3].map((i) => o.element(i).toVar()) as [N, N, N, N];
       s.albedo.assign(a.xyz);
@@ -136,14 +137,10 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const holo = (): NodeMaterial => {
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
     m.colorNode = Fn(() => {
-      const { px, py, dx, dy, dist, view } = pixel();
+      const { dist, view } = pixel();
       const n: N = (normalWorldGeometry as N).mul(faceDirection).toVar();
-      const r1: N = py.cross(n);
-      const r2: N = n.cross(px);
-      const area: N = px.dot(r1).abs();
-      const size: N = vec2(area.div(r1.mul(dx.x).add(r2.mul(dy.x)).length().max(1e-9)), area.div(r1.mul(dx.y).add(r2.mul(dy.y)).length().max(1e-9)));
       const mirrored: N = gi.reflection(positionWorld, view.negate().reflect(n), float(0.08));
-      const c: N = (holoGlow as N)(positionWorld, n, view, dist, uv(), dx, dy, size, tint, data, sky, G.time, mirrored, ...map(art.signs)).toVar();
+      const c: N = (holoGlow as N)(positionWorld, n, view, dist, tint, data, sky, G.time, mirrored).toVar();
       // Added light only fades with distance; the haze itself is already behind it.
       return c.mul(fog.transparent(vec3(1), positionWorld).sub(fog.transparent(vec3(0), positionWorld)).clamp());
     })();
@@ -161,6 +158,6 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
 
   return {
     streams: { core: solid('core'), detail: solid('detail'), foliage: solid('foliage'), decal: solid('decal'), holo: holo() },
-    ready: Promise.all([surfaces.ready, art.ready, windows.ready, leaves.ready]).then(() => {}),
+    ready: Promise.all([surfaces.ready, signs.ready, windows.ready, leaves.ready]).then(() => {}),
   };
 }
