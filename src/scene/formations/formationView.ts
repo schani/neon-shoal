@@ -197,6 +197,8 @@ export class FormationView {
         m.scale.set(0.6 + 0.4 * s, s, 0.6 + 0.4 * s);
         m.position.set(f.x * (1 - m.scale.x), f.y * (1 - s), f.z * (1 - m.scale.z));
       }
+      const wide = 0.6 + 0.4 * s;
+      this.engine.props.set(`leaving:${f.id}`, l.t < 1 ? l.piece.props.map((p) => ({ ...p, x: f.x + (p.x - f.x) * wide, y: f.y + (p.y - f.y) * s, z: f.z + (p.z - f.z) * wide, scale: p.scale * s })) : []);
       for (const live of l.piece.lives) live.update(dt, Math.max(0, 1 - l.t), camera);
       if (l.t < 1) continue;
       for (const m of l.meshes) {
@@ -332,6 +334,7 @@ export class FormationView {
       mesh.frustumCulled = false;
       return [mesh];
     });
+    this.engine.props.set(`leaving:${piece.formation.id}`, piece.props);
     this.leaving.push({ piece, meshes, t: 0 });
   }
 
