@@ -1,146 +1,254 @@
-import { HalfFloatType, LinearMipmapLinearFilter, RepeatWrapping, StorageTexture, type WebGPURenderer } from 'three/webgpu';
-import { exp, float, Fn, instanceIndex, Loop, mix, smoothstep, texture, textureStore, uint, uniform, uvec2, vec2, vec3, vec4 } from 'three/tsl';
+import { HalfFloatType, LinearMipmapLinearFilter, RepeatWrapping, type Storage3DTexture, StorageTexture, Vector2, type WebGPURenderer } from 'three/webgpu';
+import { Break, exp, float, Fn, If, instanceIndex, Loop, mix, smoothstep, texture, textureStore, uint, uniform, uvec2, vec2, vec3, vec4 } from 'three/tsl';
 import { G } from '../globals';
 import type { N } from '../nodes';
-import { tile } from './noise';
+import { block, tile } from './noise';
 import { SKY } from './skyState';
 
 const F = Fn as N;
-const W = 2048;
-const H = 512;
-/** The panorama refreshes in this many interleaved steps per side. */
-const STRIDE = 4;
-const BASE = 230;
-const TOP = 375;
+const u = (value: unknown, type?: string): N => (uniform as N)(value, type);
+const W = 4096;
+const H = 768;
+/** Rows marched per dispatch, and dispatches per picture. */
+const ROWS = 12;
+const SLICES = H / ROWS;
+/** Frames to cross over to a finished picture. */
+const BLEND = 14;
+/** Bottom and top of the deck in metres. */
+const BASE = 430;
+const TOP = 1050;
+/** The deck bends down to meet the horizon instead of running to infinity. */
+const BEND = 0.035;
+/** Extinction per metre in the thick of a cloud. */
+const SIGMA = 0.021;
+/** Clouds sail faster than the wind on the ground. */
+const PACE = 3;
+/** Heading of the brightest district across the bay, whose light rakes the underside of the deck. */
+const TOWN = [0.62, -0.78] as const;
 
-/** Billowing cells with depth: 2D noise sheared differently in every layer of height, blended between layers. */
-const billows = (noise: StorageTexture, p: N, h: N): N => {
-  const y: N = h.mul(3).toVar();
-  const k: N = y.floor();
-  const at = (i: N) => (tile(noise, p.add(vec2(i.mul(0.37), i.mul(0.61))), 0) as N).b;
-  return mix(at(k), at(k.add(1)), y.fract());
-};
-
-/** Second axis for the finer octave, so the two never share a grid. */
 const turned = (p: N): N => vec2(p.x.mul(0.78).sub(p.y.mul(0.63)), p.x.mul(0.63).add(p.y.mul(0.78)));
+const remap = (x: N, lo: N): N => x.sub(lo).div(lo.oneMinus().max(0.02)).clamp(0, 1);
+const henyey = (c: N, g: number): N => float(1 - g * g).div(c.mul(-2 * g).add(1 + g * g).pow(1.5));
 
-const broad = (noise: StorageTexture, p: N): N => tile(noise, p.div(2300), 0).r.mul(0.6).add(tile(noise, turned(p).div(870).add(0.37), 0).g.mul(0.4)).sub(mix(float(0.6), float(0.3), SKY.cover));
-
-/** Cloud density at a point of the deck. `h` runs 0 at the base to 1 at the top. */
-const density = (noise: StorageTexture, xz: N, h: N, fine = true): N => {
-  // Crowns lean downwind.
-  const p: N = xz.add(SKY.drift.mul(2.5)).add(vec2(h.mul(-70), h.mul(-45))).toVar();
-  // Rounded crowns: the higher, the more cloud it takes.
-  const body: N = broad(noise, p).sub(h.pow(1.4).mul(0.27)).mul(5.5).clamp(0, 1.2).mul(smoothstep(0, 0.16, h.sub(tile(noise, turned(p).div(430), 0).r.sub(0.4).mul(0.6)))).toVar();
-  const lumps: N = billows(noise, p.div(760), h).oneMinus().mul(1.05);
-  const curls: N = fine ? billows(noise, turned(p).div(210), h).oneMinus().mul(0.5) : float(0.22);
-  return body.sub(lumps.add(curls).mul(body.mul(0.55).oneMinus().max(0.2))).clamp(0, 1);
+/** How much cloud stands over a point of the ground, 0..1. */
+const coverage = (noise: StorageTexture, xz: N): N => {
+  const w: N = tile(noise, xz.div(7300), 0).r.mul(0.55).add(tile(noise, turned(xz).div(2900).add(0.37), 0).g.mul(0.45));
+  return w.sub(mix(float(0.62), float(0.23), SKY.cover)).div(0.17).clamp(0, 1);
 };
 
 /** Direction ↔ panorama. Rows bunch up at the horizon, where clouds are small. */
-export const panoramaUv = (dir: N): N => vec2(dir.z.atan(dir.x).div(Math.PI * 2).add(0.5), dir.y.clamp(0, 1).sqrt());
+const panoramaUv = (dir: N): N => vec2(dir.z.atan(dir.x).div(Math.PI * 2).add(0.5), dir.y.clamp(0, 1).sqrt());
+
+/** Direction in which a cloud stood before the deck moved by `gone` metres. */
+const before = (dir: N, gone: N): N => {
+  const q: N = dir.xz.div(dir.y.max(0).add(BEND)).sub(gone.div(BASE + 120)).toVar();
+  const r2: N = q.dot(q).toVar();
+  const y: N = r2.mul(1 - BEND * BEND).add(1).sqrt().sub(r2.mul(BEND)).div(r2.add(1)).max(0).toVar();
+  return vec3(q.x.mul(y.add(BEND)), y, q.y.mul(y.add(BEND)));
+};
 
 /**
- * A slab of cloud marched into a panorama of the upper sky, a sixteenth of it per frame.
+ * A deck of cloud marched into panoramas of the upper sky. One is on show while the other is drawn slice by slice;
+ * both sail with the wind in between.
  * rgb: light scattered towards the viewer. a: how much sky it hides.
  */
 export class Clouds {
-  readonly map = new StorageTexture(W, H);
-  private readonly phase: N = (uniform as N)(0, 'uint');
-  private readonly step: N;
-  private index = 0;
+  private readonly maps = [0, 1].map(() => {
+    const map = new StorageTexture(W, H);
+    map.type = HalfFloatType;
+    map.wrapS = RepeatWrapping;
+    map.generateMipmaps = true;
+    map.mipmapsAutoUpdate = false;
+    map.minFilter = LinearMipmapLinearFilter;
+    map.anisotropy = 4;
+    return map;
+  });
+  /** Drift of the deck when each picture was begun. */
+  private readonly born: N[] = [u(new Vector2()), u(new Vector2())];
+  /** 0 shows the first picture, 1 the second. */
+  private readonly shown: N = u(0);
+  private readonly slice: N = u(0, 'uint');
+  private readonly steps: readonly N[];
+  private readonly drawn: N = u(new Vector2());
+  /** The picture being drawn. */
+  private back = 0;
+  private next = 0;
+  private started = false;
 
   constructor(
     private readonly renderer: WebGPURenderer,
     private readonly noise: StorageTexture,
+    private readonly volume: Storage3DTexture,
   ) {
-    const { map } = this;
-    map.type = HalfFloatType;
-    map.wrapS = RepeatWrapping;
-    map.generateMipmaps = true;
-    map.minFilter = LinearMipmapLinearFilter;
-    map.anisotropy = 4;
-    this.step = F(() => {
-      const cols = uint(W / STRIDE);
-      const id: N = uvec2(
-        instanceIndex.mod(cols).mul(STRIDE).add(this.phase.mod(uint(STRIDE))),
-        instanceIndex.div(cols).mul(STRIDE).add(this.phase.div(uint(STRIDE))),
-      ).toVar();
-      const az: N = float(id.x).add(0.5).div(W).sub(0.5).mul(Math.PI * 2);
-      const v: N = float(id.y).add(0.5).div(H);
-      const y: N = v.mul(v).max(0.0004).toVar();
-      const flat: N = y.mul(y).oneMinus().max(0).sqrt();
-      const dir: N = vec3(az.cos().mul(flat), y, az.sin().mul(flat)).toVar();
-      textureStore(map, id, this.march(dir, id)).toWriteOnly();
-    })().compute((W / STRIDE) * (H / STRIDE));
+    this.steps = this.maps.map((map) =>
+      F(() => {
+        const id: N = uvec2(instanceIndex.mod(uint(W)), instanceIndex.div(uint(W)).add(this.slice.mul(uint(ROWS)))).toVar();
+        const az: N = float(id.x).add(0.5).div(W).sub(0.5).mul(Math.PI * 2);
+        const v: N = float(id.y).add(0.5).div(H);
+        const y: N = v.mul(v).max(0.0004).toVar();
+        const flat: N = y.mul(y).oneMinus().max(0).sqrt();
+        textureStore(map, id, this.march(vec3(az.cos().mul(flat), y, az.sin().mul(flat)).toVar(), id)).toWriteOnly();
+      })().compute(W * ROWS),
+    );
+  }
+
+  /** Density 0..1 at `p` metres, y above the base, under a given coverage. */
+  private density(p: N, cover: N, fine: boolean): N {
+    const h: N = p.y.div(TOP - BASE).toVar();
+    const lean: N = vec3(p.x.sub(p.y.mul(0.5)), p.y.mul(1.35), p.z.sub(p.y.mul(0.3))).toVar();
+    const crown: N = cover.mul(0.62).add(0.36);
+    const profile: N = smoothstep(0, 0.16, h).mul(smoothstep(crown, crown.mul(0.5), h));
+    const shape: N = block(this.volume, lean.div(1630)).r.mul(0.6).add(block(this.volume, lean.div(610).add(0.4)).r.mul(0.4));
+    const body: N = remap(shape, cover.mul(profile).mul(0.88).oneMinus()).mul(cover.mul(0.6).add(0.4)).toVar();
+    if (!fine) return body;
+    const wisps: N = block(this.volume, lean.div(370).add(0.31)).g.mul(0.6).add(block(this.volume, lean.div(113)).g.mul(0.4));
+    return remap(body, wisps.mul(mix(float(0.42), float(0.24), h)).mul(body.mul(1.6).oneMinus().clamp(0.18, 1)));
   }
 
   private march(dir: N, id: N): N {
     const { noise } = this;
-    const STEPS = 30;
-    // A curved deck: it meets the horizon instead of running to infinity.
-    const bend: N = dir.y.add(0.035);
+    const bend: N = dir.y.add(BEND);
     const near: N = float(BASE).div(bend).toVar();
-    const stride: N = float(TOP - BASE).div(bend).min(900).div(STEPS).toVar();
+    const span: N = float(TOP - BASE).div(bend).min(5600).toVar();
+    // Long strides through clear air, short ones inside a cloud, growing again once most of the light is gone.
+    const short: N = span.div(84).max(16).toVar();
     const light: N = vec3(0).toVar();
     const through: N = float(1).toVar();
     const sun: N = SKY.sunPos;
-    const toSun: N = vec2(sun.x, sun.z).normalize().mul(sun.y.max(0).oneMinus().mul(70).add(12)).toVar();
+    // The sun shines along the deck when low; from below the horizon it still skims the base.
+    const toSun: N = vec3(sun.x, sun.y.max(-0.02).add(0.03), sun.z).normalize().toVar();
     const facing: N = dir.dot(sun).toVar();
-    const phase: N = facing.mul(0.5).add(0.5).pow(3).mul(0.7).add(facing.max(0).pow(24).mul(1.6)).add(0.35).toVar();
-    const facingMoon: N = dir.dot(SKY.moonPos).max(0).toVar();
-    const moon: N = vec3(0.45, 0.7, 1).mul(SKY.moon).mul(facingMoon.pow(10).mul(0.5).add(facingMoon.pow(90).mul(0.9)).add(0.045)).toVar();
+    const facingMoon: N = dir.dot(SKY.moonPos).toVar();
     // Interleaved gradient noise: neighbouring texels start at different depths, so steps never line up into bands.
     const start: N = vec2(id).dot(vec2(0.06711056, 0.00583715)).fract().mul(52.9829189).fract().toVar();
-    Loop(STEPS, ({ i }: { i: N }) => {
-      const k: N = float(i).add(start).toVar();
-      const h: N = k.div(STEPS).toVar();
-      const at: N = dir.xz.mul(near.add(k.mul(stride))).toVar();
-      at.addAssign(vec2(tile(noise, at.div(1500), 0).g, tile(noise, at.div(1370).add(0.4), 0).r).sub(0.5).mul(420));
-      const d: N = density(noise, at, h).toVar();
-      const shade: N = density(noise, at.add(toSun), h.add(0.18).min(0.95), false).add(density(noise, at.add(toSun.mul(2.6)), h.add(0.35).min(0.95), false).mul(1.4)).toVar();
-      const sunlit: N = exp(shade.mul(-2.1)).mul(exp(d.mul(-1.5)).oneMinus().mul(0.6).add(0.4));
-      const ambient: N = mix(G.skyHorizon, G.skyZenith.mul(1.15), h.mul(0.8)).mul(h.mul(0.45).add(0.4)).mul(SKY.gloom.mul(-0.55).add(1));
-      // Neon from below: patches of rose and teal, strongest over the town and along the horizon.
-      const hue: N = tile(noise, at.div(2300).add(0.61), 0).g.sub(0.36).mul(3.6).clamp(0, 1);
-      const over: N = exp(at.length().div(-620)).mul(SKY.city).mul(2.2).add(0.42);
-      const below: N = mix(vec3(0.5, 0.09, 0.42), vec3(0.03, 0.36, 0.42), hue).mul(over).mul(exp(h.mul(-3.2))).mul(G.night.mul(G.night)).mul(0.16);
-      const lit: N = SKY.cloudSun.mul(phase).mul(sunlit).add(ambient).add(moon.mul(exp(shade.mul(-1.2)))).add(below);
-      const t: N = exp(d.mul(stride.min(60)).mul(-0.085)).toVar();
-      light.addAssign(lit.mul(through).mul(t.oneMinus()));
-      through.mulAssign(t);
+    const day: N = G.night.oneMinus();
+    const over: N = SKY.city.mul(1.4).add(0.35);
+    const reach: N = start.mul(short).toVar();
+    const coarse: N = float(1).toVar();
+    const empty: N = float(0).toVar();
+    Loop(110, () => {
+      If(reach.greaterThan(span).or(through.lessThan(0.012)), () => {
+        Break();
+      });
+      const h: N = reach.div(span).toVar();
+      const flat: N = dir.xz.mul(near.add(reach)).toVar();
+      const p: N = vec3(flat.x.sub(this.drawn.x), reach.mul(bend), flat.y.sub(this.drawn.y)).toVar();
+      const cover: N = coverage(noise, p.xz).toVar();
+      const d: N = this.density(p, cover, true).toVar();
+      If(d.lessThan(0.003), () => {
+        empty.addAssign(1);
+        coarse.assign(empty.greaterThan(5).select(float(1), coarse));
+        reach.addAssign(coarse.greaterThan(0.5).select(short.mul(2.4), short.min(32)));
+      })
+        .ElseIf(coarse.greaterThan(0.5), () => {
+          coarse.assign(0);
+          empty.assign(0);
+          reach.assign(reach.sub(short.mul(2.4)).max(0).add(start.mul(short.min(32))));
+        })
+        .Else(() => {
+          empty.assign(0);
+          const tau = (to: N, ends: readonly number[]): N => {
+            let sum: N = float(0);
+            let last = 0;
+            for (const e of ends) {
+              sum = sum.add(this.density(p.add(to.mul((e + last) / 2)), cover, e < 100).mul(e - last));
+              last = e;
+            }
+            return sum.mul(SIGMA);
+          };
+          const deep: N = tau(toSun, [60, 190, 460, 950]).add(d.mul(SIGMA * 24)).toVar();
+          // Light that bounced a few times inside the cloud: weaker, but it reaches deeper and forgets its direction.
+          let sunlit: N = float(0);
+          let moonlit: N = float(0);
+          for (const [weight, depth, blur] of [[1, 1, 1], [0.42, 0.36, 0.55], [0.17, 0.11, 0.25]] as const) {
+            const fall: N = exp(deep.mul(-depth)).mul(weight);
+            sunlit = sunlit.add(fall.mul(henyey(facing, 0.82 * blur).mul(0.42).add(henyey(facing, -0.25 * blur).mul(0.58))));
+            moonlit = moonlit.add(exp(d.mul(-9 * depth)).mul(weight).mul(henyey(facingMoon, 0.86 * blur)));
+          }
+          const rake: N = exp(tau(vec3(TOWN[0], -0.42, TOWN[1]).normalize(), [70, 260]).mul(-0.8)).toVar();
+          const low: N = exp(h.mul(-3.4)).toVar();
+          const hue: N = smoothstep(0.4, 0.6, tile(noise, p.xz.div(5200).add(0.61), 0).g).toVar();
+          const patches: N = tile(noise, p.xz.div(3100).add(0.17), 0).r.sub(0.22).max(0).mul(2.1);
+          const above: N = exp(flat.length().div(-1500)).mul(over);
+          const town: N = mix(vec3(1, 0.5, 0.2), vec3(0.16, 0.5, 0.52), hue.mul(0.8)).mul(patches.add(above)).mul(rake.mul(0.95).add(0.05)).mul(low).mul(G.night.mul(G.night)).mul(0.085);
+          // Skylight from above, greyer and weaker towards the base and in the folds.
+          const ambient: N = mix(G.skyHorizon.mul(0.6), G.skyZenith, h.mul(0.75).add(0.25)).mul(h.mul(0.95).add(0.22)).mul(exp(d.mul(-1.8)).mul(0.5).add(0.5)).mul(SKY.gloom.mul(-0.5).add(1)).mul(day.mul(0.5).add(0.5));
+          const lit: N = SKY.cloudSun.mul(sunlit).mul(SKY.gloom.mul(-0.75).add(1)).add(ambient).add(town).add(vec3(0.6, 0.76, 1).mul(moonlit).mul(SKY.moon).mul(0.006));
+          const step: N = mix(short, short.min(20), through.sqrt()).toVar();
+          const t: N = exp(d.mul(step).mul(-SIGMA)).toVar();
+          light.addAssign(lit.mul(through).mul(t.oneMinus()));
+          through.mulAssign(t);
+          reach.addAssign(step);
+        });
     });
-    const fade: N = exp(near.div(mix(float(-5200), float(-1500), SKY.haze))).mul(smoothstep(0, 0.03, dir.y));
+    const fade: N = exp(near.div(mix(float(-15000), float(-4200), SKY.haze))).mul(smoothstep(0, 0.04, dir.y)).toVar();
     return vec4(light.mul(fade), through.oneMinus().mul(fade)).max(0);
   }
 
   /** Panorama lookup. `level` blurs. */
-  sample(dir: N, level: N): N {
-    return (texture(this.map, panoramaUv(dir)) as N).level(level);
+  sample(dir: N, level: N | number): N {
+    const at = (i: number): N => (texture(this.maps[i]!, panoramaUv(before(dir, SKY.drift.mul(PACE).sub(this.born[i])))) as N).level(level);
+    return mix(at(0), at(1), this.shown);
   }
 
-  /** Full-resolution lookup for the visible sky: four taps wash out the march's dither. */
+  /** The visible sky, with noise at screen resolution carving the edges. */
   sharp(dir: N): N {
-    const uv: N = panoramaUv(dir).toVar();
-    let sum: N = vec4(0);
-    for (const [x, y] of [[-0.75, -0.25], [0.25, -0.75], [0.75, 0.25], [-0.25, 0.75]] as const) sum = sum.add((texture(this.map, uv.add(vec2(x / W, y / H))) as N).level(0.3));
-    return sum.mul(0.25);
+    // Two taps across the march's dither.
+    const c: N = this.sample(dir.add(this.across(dir).mul(0.0009)), 0).add(this.sample(dir.sub(this.across(dir).mul(0.0009)), 0)).mul(0.5).toVar();
+    const sail: N = SKY.drift.mul(PACE / 1400);
+    const at: N = dir.sub(vec3(sail.x, 0, sail.y)).toVar();
+    const lumps: N = block(this.volume, at.mul(1.7)).g.add(block(this.volume, at.mul(5.3).add(0.4)).g.mul(0.55)).sub(0.72).toVar();
+    const a: N = c.a.min(1).toVar();
+    const carved: N = a.add(lumps.mul(a.mul(a.oneMinus())).mul(2.6)).clamp(0, 1);
+    return vec4(c.rgb.mul(carved.div(a.max(0.02)).min(1.5)).mul(lumps.mul(0.4).add(1).max(0.3)), carved);
+  }
+
+  /** A slanted unit step on the sky dome. */
+  private across(dir: N): N {
+    return dir.cross(vec3(0.35, 0.9, 0.26)).normalize();
   }
 
   /** Sunlight reaching the ground through the deck, 0..1. */
   shadow(worldPos: N): N {
     const l: N = G.sunDir;
-    const at: N = worldPos.xz.add(l.xz.div(l.y.max(0.25)).mul(BASE));
-    const p: N = at.add(SKY.drift.mul(2.5));
-    return smoothstep(0.02, 0.16, broad(this.noise, p)).mul(SKY.gloom.oneMinus()).mul(0.5).oneMinus();
+    const at: N = worldPos.xz.add(l.xz.div(l.y.max(0.2)).mul(BASE)).sub(SKY.drift.mul(PACE));
+    return smoothstep(0.05, 0.75, coverage(this.noise, at)).mul(0.9).oneMinus();
   }
 
-  update(whole = false): void {
-    const n = STRIDE * STRIDE;
-    for (let k = 0; k < (whole ? n : 1); k++) {
-      // 7 is coprime with 16, so neighbours refresh far apart in time.
-      this.phase.value = (this.index++ * 7) % n;
-      this.renderer.compute(this.step);
+  /** Draw the next slices. `rush` finishes a fresh picture within a few frames, for when the light has jumped. */
+  update(rush: boolean): void {
+    const visible = 1 - this.back;
+    if (!this.started) {
+      this.started = true;
+      this.draw(SLICES);
+      this.shown.value = this.back;
+      this.turnOver();
+      return;
     }
+    const goal = visible;
+    const gap = goal - this.shown.value;
+    if (Math.abs(gap) > 1e-3) {
+      this.shown.value = Math.abs(gap) <= 1 / BLEND || rush ? goal : this.shown.value + Math.sign(gap) / BLEND;
+      return;
+    }
+    if (this.draw(rush ? 8 : 1)) this.turnOver();
+  }
+
+  /** Returns true when the picture is complete. */
+  private draw(slices: number): boolean {
+    const map = this.maps[this.back]!;
+    for (let k = 0; k < slices && this.next < SLICES; k++) {
+      if (this.next === 0) this.drawn.value.copy(SKY.drift.value).multiplyScalar(PACE);
+      this.born[this.back].value.copy(this.drawn.value);
+      this.slice.value = this.next++;
+      map.mipmapsAutoUpdate = this.next === SLICES;
+      this.renderer.compute(this.steps[this.back]!);
+    }
+    return this.next === SLICES;
+  }
+
+  private turnOver(): void {
+    this.next = 0;
+    this.back = 1 - this.back;
   }
 }
