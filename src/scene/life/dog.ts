@@ -72,6 +72,7 @@ export class Dog {
         const s = slide(town, at.x, at.z, at.y, 0.3, Math.sin(a) * 2.2, Math.cos(a) * 2.2, 0.8);
         if (groundAt(town, s.x, s.z, at.y, 0.1) === at.y) [at.x, at.z] = [s.x, s.z];
       }
+      this.dry();
       this.yaw = facing(player.x - at.x, player.z - at.z);
       this.speed = 0;
       this.presence = 0.02;
@@ -81,7 +82,7 @@ export class Dog {
 
     // Aim for the freshest footprint in plain sight, else the oldest not yet passed.
     while (trail.length > 1 && Math.hypot(trail[0]!.x - at.x, trail[0]!.z - at.z) < 0.9) trail.shift();
-    const straight = gap < 7 && Math.abs(player.y - at.y) < 0.5 && !slide(town, at.x, at.z, at.y, 0.28, (player.x - at.x) * 0.8, (player.z - at.z) * 0.8, 0.8).hit;
+    const straight = gap < 7 && Math.abs(player.y - at.y) < 0.5 && !world.shore((at.x + player.x) / 2, at.y, (at.z + player.z) / 2) && !slide(town, at.x, at.z, at.y, 0.28, (player.x - at.x) * 0.8, (player.z - at.z) * 0.8, 0.8).hit;
     const goal = straight ? player : trail[0]!;
     const dx = goal.x - at.x;
     const dz = goal.z - at.z;
@@ -115,6 +116,7 @@ export class Dog {
       const y = groundAt(town, s.x, s.z, at.y, 0.6);
       if (y !== null || this.air > 0.3) [at.x, at.z] = [s.x, s.z];
       else this.speed = 0;
+      this.dry();
     }
     // Drops off ledges with its paws out.
     const floor = groundAt(town, at.x, at.z, at.y, 0.6) ?? at.y;
@@ -135,6 +137,12 @@ export class Dog {
     this.look += (Math.max(-1.1, Math.min(1.1, toPlayer)) * (gap < 6 ? 1 : 0) - this.look) * damp(dt, 5);
     this.nod.update(want === 0 && gap < 3 ? -0.42 : -this.speed * 0.02, dt, 9, 0.5);
     this.write();
+  }
+
+  /** Goes round a pond, not through it. */
+  private dry(): void {
+    const { at } = this;
+    [at.x, at.z] = this.world.shore(at.x, at.y, at.z) ?? [at.x, at.z];
   }
 
   private write(): void {

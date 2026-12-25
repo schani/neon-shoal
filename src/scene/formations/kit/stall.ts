@@ -93,7 +93,7 @@ function kitchen(s: Stage, pick: Pick): void {
   w.prop('pot_brass', -0.12, TOP + 0.012, DEEP - 0.42, { scale: 1.25, wear: 0.7 }).prop('pot_enamel', 0.25, TOP + 0.012, DEEP - 0.5);
   for (let i = 0; i < 5; i++) w.prop('bowl_noodle', 0.2 + (i % 2) * 0.2, TOP + 0.012 + Math.floor(i / 2) * 0.035, DEEP - 0.2, { yaw: i });
   w.prop('bottle_dark', 0.52, TOP + 0.012, DEEP - 0.55).prop('bottle_green', 0.5, TOP + 0.012, DEEP - 0.42);
-  w.anchor('steam', -0.55, TOP + 0.85, DEEP - 0.36, 0.7, 0xf4ece0).anchor('steam', -0.1, TOP + 0.4, DEEP - 0.4, 0.5, 0xf4ece0).anchor('smoke', HALF - 0.38, 1.05, DEEP - 0.42, 0.45, 0xd8ccbc);
+  w.anchor('steam', -0.55, TOP + 0.85, DEEP - 0.36, 0.2, 0xf4ece0).anchor('steam', -0.1, TOP + 0.4, DEEP - 0.4, 0.36, 0xf4ece0).anchor('smoke', HALF - 0.38, 1.05, DEEP - 0.42, 0.45, 0xd8ccbc);
   w.light('point', HALF - 0.38, 0.62, DEEP - 0.25, { color: 0x6a9cff, power: 14, w: 0.3, mode: 2, range: 2.5 });
   bareBulb(w, -0.4, 2.78, DEEP - 0.5, 0.42, 300);
   bareBulb(w, 0.8, 2.74, DEEP - 0.35, 0.36, 170);

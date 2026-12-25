@@ -75,7 +75,7 @@ const LOOKS: Partial<Record<MatId, Look>> = {
   [Mat.terrazzo]: { set: 'terrazzo', wash: 0.5, porous: 0.1 },
   [Mat.polishedStone]: { set: 'polishedStone', wash: 0.5, rough: [0.3, 0] },
   [Mat.marble]: { set: 'marble', wash: 0.4, rough: [1, 0.06] },
-  [Mat.moss]: { set: 'moss', wash: 0.2, porous: 1, soft: 0.3 },
+  [Mat.moss]: { set: 'moss', wash: 0.2, porous: 1, soft: 0.3, rough: [0.4, 0.6] },
   [Mat.tarp]: { set: 'tarp', wash: 1, porous: 0.2, soft: 0.3, rough: [0.6, 0] },
   [Mat.leather]: { set: 'leather', wash: 1 },
   [Mat.rubber]: { set: 'plastic', wash: 1, rough: [0.6, 0.4] },

@@ -1,6 +1,7 @@
 import { Box3, Mesh, Sphere, Vector3 } from 'three/webgpu';
 import {
   type Anchor as WriterAnchor,
+  type Drawing,
   type Emitter,
   type Engine,
   G,
@@ -35,6 +36,10 @@ const CROWD = 6;
 const LEAVE = 0.55;
 /** Seconds after discovery when lamps, water and holograms come on. */
 const LIGHTS_ON = 0.7;
+/** Kinds with too much in them to draw within one frame. */
+const GRADUAL = new Set<FormationKind>(['courtyard', 'commons']);
+/** Milliseconds of a frame that go into drawing them. */
+const STINT = 1.5;
 
 interface Piece {
   formation: Formation;
@@ -64,6 +69,19 @@ interface Piece {
   lit: boolean;
 }
 
+interface Drawn {
+  stage: Stage;
+  drawing: Drawing;
+}
+
+/** A set-piece on the drawing board. What it follows stands until it is done. */
+interface Draft {
+  formation: Formation;
+  key: number;
+  parent: Piece | undefined;
+  steps: Generator<void, Drawn>;
+}
+
 interface Leaving {
   piece: Piece;
   meshes: Mesh[];
@@ -77,7 +95,9 @@ export class FormationView {
   private readonly kit: HoloKit;
   private readonly koi: KoiPond;
   private readonly writer = new MeshWriter();
+  private readonly board = new MeshWriter();
   private readonly pieces = new Map<string, Piece>();
+  private readonly drafts = new Map<string, Draft>();
   private readonly leaving: Leaving[] = [];
   private readonly meshes = new Map<string, Mesh>();
   private readonly used = new Uint8Array(Math.floor(SPARE_PARTS / BLOCK));
@@ -100,7 +120,7 @@ export class FormationView {
     return out;
   }
 
-  /** Bring the set-pieces in line with what was found. Only what changed is touched. */
+  /** Bring the set-pieces in line with what was found. Only what changed is touched; large ones follow over the next frames. */
   rebuild(formations: readonly Formation[]): void {
     const sharing = new Map<number, Formation[]>();
     for (const f of formations)
@@ -114,29 +134,78 @@ export class FormationView {
     const fresh = formations.filter((f) => !this.pieces.has(f.id));
     const quiet = fresh.length > CROWD;
     const touched = new Set<string>();
+    for (const id of this.drafts.keys()) if (!wanted.has(id)) this.drafts.delete(id);
 
     for (const f of formations) {
       const old = this.pieces.get(f.id);
       const key = this.keyOf(f, sharing);
+      if (this.drafts.get(f.id)?.key === key) continue;
+      this.drafts.delete(f.id);
       if (old?.key === key) continue;
       const parent = old ?? gone.find((p) => p.formation.kind === f.kind && p.formation.cells.some((c) => f.cells.includes(c)));
-      const next = this.build(f, key, sharing, parent, quiet);
-      if (old) this.drop(old);
-      this.pieces.set(f.id, next);
-      touched.add(next.bucket);
-      if (old) touched.add(old.bucket);
+      if (GRADUAL.has(f.kind) && !quiet) {
+        this.drafts.set(f.id, { formation: f, key, parent, steps: this.draw(f, sharing, this.board) });
+        continue;
+      }
+      const steps = this.draw(f, sharing, this.writer);
+      let step = steps.next();
+      while (!step.done) step = steps.next();
+      this.stand(this.build(f, key, step.value, parent, quiet), touched);
     }
     for (const p of gone) {
+      if (this.followed(p)) continue;
       this.pieces.delete(p.formation.id);
       touched.add(p.bucket);
       const heir = fresh.some((f) => f.kind === p.formation.kind && f.cells.some((c) => p.formation.cells.includes(c)));
       if (heir || gone.length > CROWD) this.drop(p);
       else this.leave(p);
     }
+    this.show(touched);
+  }
+
+  /** Put a piece up in place of the one before it. */
+  private stand(next: Piece, touched: Set<string>): void {
+    const { id } = next.formation;
+    const old = this.pieces.get(id);
+    if (old) {
+      this.drop(old);
+      touched.add(old.bucket);
+    }
+    this.pieces.set(id, next);
+    touched.add(next.bucket);
+  }
+
+  private show(touched: ReadonlySet<string>): void {
     if (!touched.size) return;
     for (const b of touched) this.merge(b);
     this.light();
     this.engine.invalidateShadows();
+  }
+
+  /** Whether something on the board is to take the place of this piece. */
+  private followed(p: Piece): boolean {
+    return [...this.drafts.values()].some((d) => d.parent === p);
+  }
+
+  /** Go on drawing for a moment. True when a piece was finished and put up. */
+  private advance(): boolean {
+    const [draft] = this.drafts.values();
+    if (!draft) return false;
+    const { formation: f, key, parent, steps } = draft;
+    const end = performance.now() + STINT;
+    let step = steps.next();
+    while (!step.done && performance.now() < end) step = steps.next();
+    if (!step.done) return false;
+    this.drafts.delete(f.id);
+    const touched = new Set<string>();
+    this.stand(this.build(f, key, step.value, parent, false), touched);
+    if (parent && parent.formation.id !== f.id && !this.followed(parent)) {
+      this.pieces.delete(parent.formation.id);
+      this.drop(parent);
+      touched.add(parent.bucket);
+    }
+    this.show(touched);
+    return true;
   }
 
   private light(): void {
@@ -169,11 +238,13 @@ export class FormationView {
     }
   }
 
-  update(dt: number): void {
+  /** True when a set-piece was put up since the last rebuild, bringing steam, lamps and places of its own. */
+  update(dt: number): boolean {
     const { camera } = this.engine;
     const { x, y, z } = camera.position;
     this.kit.grass.tread(0, x, y - 1.65, z, G.street.value > 0.5 || y < 4.5 ? 0.85 : 0);
-    const bare = [...this.pieces.values()].find((p) => p.sow);
+    const done = this.advance();
+    const bare = this.drafts.size || done ? null : [...this.pieces.values()].find((p) => p.sow);
     if (bare) this.plant(bare);
     let switched = false;
     for (const p of this.pieces.values()) {
@@ -209,6 +280,7 @@ export class FormationView {
       this.leaving.splice(i, 1);
     }
     this.koi.commit();
+    return done;
   }
 
   private plant(p: Piece): void {
@@ -237,13 +309,20 @@ export class FormationView {
     return a >>> 0;
   }
 
-  private build(f: Formation, key: number, sharing: ReadonlyMap<number, readonly Formation[]>, parent: Piece | undefined, quiet: boolean): Piece {
-    const w = this.writer;
-    const s = new Stage(this.town, w, f, sharing);
-    s.beat(0, f.x, f.y, f.z);
+  private *draw(f: Formation, sharing: ReadonlyMap<number, readonly Formation[]>, w: MeshWriter): Generator<void, Drawn> {
+    // Whatever an abandoned draft left.
+    w.finish();
+    const stage = new Stage(this.town, w, f, sharing);
+    stage.beat(0, f.x, f.y, f.z);
     w.stream('core').frame(0, 0, 0);
-    BUILDERS[f.kind](s);
-    const { chunks, emitters, anchors, props, lights } = w.finish();
+    const steps = BUILDERS[f.kind](stage);
+    if (steps) yield* steps;
+    yield;
+    return { stage, drawing: w.finish() };
+  }
+
+  private build(f: Formation, key: number, { stage: s, drawing }: Drawn, parent: Piece | undefined, quiet: boolean): Piece {
+    const { chunks, emitters, anchors, props, lights } = drawing;
     const { parts, blocks } = this.claim(Math.ceil(s.beats.length / BLOCK));
     // Without free ids the piece still stands, it just does not pop.
     for (const c of Object.values(chunks)) for (let i = 0; i < c.part.length; i++) c.part[i] = blocks ? c.part[i]! + parts : parts;
