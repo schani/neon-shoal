@@ -42,9 +42,9 @@ export function framing(town: Town, aspect: number): Shot {
   const { x, z, reach, height, mean } = extent(town);
   const narrow = Math.max(1, 1.5 / aspect);
   const beyond = Math.max(0, reach - BLOCK);
-  const distance = Math.max(Math.min(reach, BLOCK) * 2.7 * narrow, beyond ? 0 : height * 2.2) + beyond * 0.2;
-  // Low over the water at first, over the roofs of a city.
   const city = Math.min(1, beyond / 48);
+  const distance = Math.max(Math.min(reach, BLOCK) * 2.7 * narrow + beyond * 0.2, height * 2.2 * (1 - city));
+  // Low over the water at first, over the roofs of a city.
   return { x, y: height * 0.2 * (1 - city) + (10 + mean * 0.7) * city, z, distance, pitch: restPitch(distance) };
 }
 

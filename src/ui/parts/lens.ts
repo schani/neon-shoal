@@ -1,7 +1,8 @@
+import type { Probe } from '../../game';
 import { FIELD_KINDS, type FieldKind } from '../../model';
 import { FIELD_JA, JA } from '../art/captions';
 import type { Ui } from '../core/context';
-import { attr, clamp, h, hex, icon, ja, roving } from '../core/dom';
+import { attr, clamp, h, icon, ja, roving } from '../core/dom';
 
 export const FIELDS: Record<FieldKind, { name: string; low: string; high: string; text: string }> = {
   glow: { name: 'Glow', low: 'Dark', high: 'Bright', text: 'Neon spilling through open air' },
@@ -10,6 +11,8 @@ export const FIELDS: Record<FieldKind, { name: string; low: string; high: string
   signal: { name: 'Signal', low: 'Dead', high: 'Strong', text: 'Reach of masts, blocked by towers' },
   view: { name: 'View', low: 'Walled in', high: 'Wide open', text: 'How much horizon a room can see' },
 };
+
+export const roomName = (p: Probe): string => (p.formation && p.formation !== '?' ? `${p.room} · ${p.formation}` : p.room);
 
 export function lensPanel(ui: Ui, box: HTMLElement): void {
   const row = h('div.choices', { role: 'radiogroup', 'aria-label': 'Lens' });
@@ -42,10 +45,8 @@ export function mountLegend(ui: Ui): void {
 
   const value = h('span.led');
   const label = h('span.probe-name');
-  const reading = h('p', {}, value, label);
   const room = h('span.probe-place');
-  const who = h('span.probe-who');
-  const probe = h('div.probe.plate', { 'aria-hidden': 'true' }, reading, room, who);
+  const probe = h('div.probe.plate', { 'aria-hidden': 'true' }, h('p', {}, value, label), room);
   ui.root.append(legend, probe);
 
   store.watch((v) => (v.mode === 'build' || v.mode === 'walk') && !v.uiHidden ? v.lens : null, (lens) => {
@@ -62,19 +63,12 @@ export function mountLegend(ui: Ui): void {
     high.textContent = f.high;
     label.textContent = f.name;
   });
-  store.watch((v) => (!v.uiHidden && v.mode === 'build' ? v.probe : null), (p) => {
+  store.watch((v) => (!v.uiHidden && v.mode === 'build' && v.lens ? v.probe : null), (p) => {
     probe.hidden = !p;
     if (!p) return;
-    const { lens } = store.view;
-    reading.hidden = !lens;
-    if (lens) value.textContent = p.fields[lens].toFixed(1);
-    room.textContent = p.formation && p.formation !== '?' ? `${p.room} · ${p.formation}` : p.room;
-    who.hidden = !p.who;
-    if (p.who) {
-      who.textContent = `${p.who.name} ${p.who.happy ? 'lives here' : 'is restless here'}`;
-      who.style.setProperty('--c', hex(p.who.color));
-    }
+    value.textContent = p.fields[store.view.lens!].toFixed(1);
+    room.textContent = roomName(p);
     const flip = p.x > innerWidth - 200;
-    probe.style.transform = `translate(${clamp(p.x + (flip ? -18 : 18), 8, innerWidth - 8)}px, ${clamp(p.y + (lens ? -18 : 20), 60, innerHeight - 60)}px) translate(${flip ? '-100%' : '0'}, ${lens ? '-100%' : '0'})`;
+    probe.style.transform = `translate(${clamp(p.x + (flip ? -18 : 18), 8, innerWidth - 8)}px, ${clamp(p.y - 18, 60, innerHeight - 60)}px) translate(${flip ? '-100%' : '0'}, -100%)`;
   });
 }

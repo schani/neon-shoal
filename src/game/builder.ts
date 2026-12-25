@@ -26,6 +26,8 @@ interface Stroke {
   last: { x: number; z: number };
   /** Something was applied, so the next edit joins the same undo step. */
   open: boolean;
+  /** Platforms laid. */
+  laid: number;
 }
 
 const REACH = 700;
@@ -47,6 +49,11 @@ export class Builder {
 
   get stroking(): boolean {
     return !!this.stroke;
+  }
+
+  /** Platforms that this stroke has laid. */
+  get laid(): number {
+    return this.stroke?.laid ?? 0;
   }
 
   /** What a primary click along this ray would do. */
@@ -75,6 +82,7 @@ export class Builder {
       hanging: side,
       last: { x: hit.x, z: hit.z },
       open: false,
+      laid: 0,
     };
     if (at.mode === 'add' && !this.town.roomCount()) {
       const cells = this.stage(at.cell);
@@ -139,6 +147,7 @@ export class Builder {
 
   private commit(targets: readonly Target[]): void {
     const s = this.stroke!;
+    for (const t of targets) if (t.mode === 'add' && !t.level) s.laid++;
     const edits = this.town.apply(
       targets.map((t) => ({ cell: t.cell, level: t.level, to: t.mode === 'remove' ? 0 : this.room })),
       s.open,

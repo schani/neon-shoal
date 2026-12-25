@@ -3,6 +3,8 @@ import type { Settings } from '../src/game/api';
 import { Builder } from '../src/game/builder';
 import { hourName, WeatherDrift } from '../src/game/clock';
 import { Coach } from '../src/game/coach';
+import { Focus } from '../src/game/focus';
+import { lane } from '../src/game/lane';
 import { foresee } from '../src/game/foresight';
 import { type GestureSink, Gestures, type Sample } from '../src/game/input/gestures';
 import { CAST, type Character } from '../src/game/residents';
@@ -664,6 +666,71 @@ describe('extras', () => {
     for (let t = 0; t < 4; t++) c.update(1);
     expect(c.current).toBe('street');
     for (let t = 0; t < 60; t++) c.update(1);
-    expect(c.known).toEqual(['platform', 'room', 'higher', 'street', 'look', 'remove']);
+    c.did('street');
+    for (let t = 0; t < 60; t++) c.update(1);
+    expect(c.known).toEqual(['platform', 'room', 'street', 'higher', 'look', 'remove']);
+  });
+
+  it('keeps everything off a new room until the player looks elsewhere', () => {
+    const f = new Focus();
+    const run = (seconds: number, x: number) => {
+      for (let t = 0; t < seconds; t += 1 / 60) f.update(1 / 60, { x, y: 100 });
+    };
+    run(0.1, 100);
+    expect([f.seeking, f.admiring]).toEqual([true, false]);
+    f.built();
+    run(2.3, 110);
+    expect([f.seeking, f.admiring]).toEqual([false, true]);
+    run(1, 110);
+    expect([f.seeking, f.admiring]).toEqual([false, false]);
+    run(0.1, 120);
+    expect(f.seeking).toBe(true);
+    f.built();
+    run(0.1, 160);
+    expect([f.seeking, f.admiring]).toEqual([true, false]);
+    run(3, 160);
+    expect(f.seeking).toBe(false);
+  });
+
+  it('plans a first street over open sea, from the shore on and within the picture', () => {
+    const t = new Town(grid);
+    const shore = grid.cellAt(0, 0);
+    t.apply([{ cell: shore, level: 0, to: packRoom(0, 0) }]);
+    const at = (cell: number) => {
+      const [x, y] = [grid.centers[cell * 2]! / 40, grid.centers[cell * 2 + 1]! / 40];
+      return Math.abs(x) < 1 && Math.abs(y) < 0.5 ? { x, y } : null;
+    };
+    const run = lane(t, 5, at);
+    expect(run.length).toBe(5);
+    let last = shore;
+    for (const c of run) {
+      expect(t.top(c)).toBe(-1);
+      expect(at(c)).not.toBeNull();
+      expect([0, 1, 2, 3].map((k) => grid.neighbors[last * 4 + k])).toContain(c);
+      last = c;
+    }
+  });
+
+  it('counts the platforms of the street beside a home', () => {
+    const t = new Town(grid);
+    const home = grid.cellAt(0, 0);
+    const cook: Character = { ...CAST[0]!, id: 'cook', wave: 0, needs: [{ kind: 'street', min: 4, text: '' }] };
+    const book = new WishBook(t, [cook]);
+    const progress = () => {
+      book.observe(findFormations(t), () => computeFields(t, []), []);
+      for (let i = 0; i < 4; i++) book.update(0.016, Infinity);
+      return book.wishes[0]!.conditions[0]!.progress;
+    };
+    const path: number[] = [];
+    for (let [c, k] = [home, 0]; path.length < 4; ) {
+      const next = grid.neighbors[c * 4 + k]!;
+      k = (grid.neighborEdges[c * 4 + k]! + 2) % 4;
+      path.push((c = next));
+    }
+    t.apply([0, 1].map((level) => ({ cell: home, level, to: packRoom(0, 0) })));
+    t.apply(path.slice(0, 2).map((cell) => ({ cell, level: 0, to: packRoom(0, 0) })));
+    expect(progress()).toBeCloseTo(0.5);
+    t.apply(path.slice(2).map((cell) => ({ cell, level: 0, to: packRoom(0, 0) })));
+    expect(progress()).toBe(1);
   });
 });
