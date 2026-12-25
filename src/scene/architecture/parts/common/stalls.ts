@@ -170,7 +170,7 @@ const leanTo: Frame = {
     const top = 0.7;
     // Doors and boards laid over crates.
     w.surface(Mat.paintedWood, 0x6a7a72, { wear: 1 }).box(-hw + 0.1, top - 0.045, deep - 0.8, hw - 0.1, top, deep - 0.05, '');
-    for (const x of [-hw + 0.45, 0, hw - 0.45]) w.prop('crate_wood', x, 0, deep - 0.42, { yaw: Math.PI / 2, seed: pick(26), wear: 0.8 }).prop('crate_wood', x, 0.33, deep - 0.42, { yaw: Math.PI / 2, seed: pick(27), wear: 0.8 });
+    for (const x of [-hw + 0.45, hw - 0.45]) w.prop('crate_wood', x, 0, deep - 0.42, { yaw: Math.PI / 2, seed: pick(26), wear: 0.8 }).prop('crate_wood', x, 0.33, deep - 0.42, { yaw: Math.PI / 2, seed: pick(27), wear: 0.8 });
     bulbs(w, [-0.35, 0.7], front, 1.2, pick, 430);
     return { hw: hw - 0.12, top, deep };
   },

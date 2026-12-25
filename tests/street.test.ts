@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AnchorKind, Engine } from '../src/engine';
-import { createGrid, DECK_Y, demoTown, type StyleId, Town, WALL_INSET } from '../src/model';
+import { type AnchorKind, type Engine, Mat, type MeshChunk, type PropRef } from '../src/engine';
+import { createGrid, DECK_Y, demoTown, LEVELS, type StyleId, Town, WALL_INSET } from '../src/model';
 import { Architecture } from '../src/scene/architecture/architecture';
 import { clustersOf } from '../src/scene/architecture/parts/common/clutter';
 import { lampsOf } from '../src/scene/architecture/parts/common/posts';
@@ -67,7 +67,15 @@ describe('streets', () => {
 describe('a furnished town', () => {
   const town = new Town(grid);
   town.load(demoTown(grid, 'metropolis'));
-  const city = new Architecture({ geometry: { set: () => true }, lights: { set: () => {} }, props: { set: () => {} }, invalidateShadows: () => {} } as unknown as Engine, town);
+  const drawn = new Map<number, Partial<Record<string, MeshChunk>> | null>();
+  const props: PropRef[] = [];
+  const engine = {
+    geometry: { set: (id: number, chunks: Partial<Record<string, MeshChunk>> | null) => drawn.set(id, chunks) },
+    props: { set: (_: string, all: readonly PropRef[]) => props.push(...all) },
+    lights: { set: () => {} },
+    invalidateShadows: () => {},
+  };
+  const city = new Architecture(engine as unknown as Engine, town);
   city.invalidateCells(Array(grid.cellCount).keys());
   city.flush();
   const streets = Array.from({ length: grid.cellCount }, (_, c) => c).filter((c) => isStreet(town, c));
@@ -136,6 +144,28 @@ describe('a furnished town', () => {
     expect(n('seat')).toBeGreaterThan(0.25);
     expect(n('stall')).toBeGreaterThan(0.12);
     expect(n('shelter')).toBeGreaterThan(0.08);
+  }, SLOW);
+
+  it('hangs canvas above the heads of walkers', () => {
+    const low = new Set<string>();
+    for (const chunks of drawn.values())
+      for (const { position, data, index } of Object.values(chunks ?? {}).filter((m) => m !== undefined))
+        for (let i = 0; i < index.length; i += 3) {
+          if ((data[index[i]!]! & 255) !== Mat.tarp) continue;
+          const [a, b, c] = [0, 1, 2].map((k) => position.subarray(index[i + k]! * 3, index[i + k]! * 3 + 3)) as [Float32Array, Float32Array, Float32Array];
+          const [x, y, z] = [0, 1, 2].map((k) => (a[k]! + b[k]! + c[k]!) / 3) as [number, number, number];
+          if (y < DECK_Y + 1.7 || y > DECK_Y + 2.3 || !isStreet(town, grid.cellAt(x, z))) continue;
+          const [ux, uy, uz, vx, vy, vz] = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!, c[0]! - a[0]!, c[1]! - a[1]!, c[2]! - a[2]!];
+          const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+          if (Math.abs(ny) > 0.7 * Math.hypot(nx, ny, nz)) low.add(`${x.toFixed(0)},${(y - DECK_Y).toFixed(1)},${z.toFixed(0)}`);
+        }
+    expect([...low]).toEqual([]);
+  }, SLOW);
+
+  it('leaves no street overloaded with models', () => {
+    const on = new Map<number, number>();
+    for (const { part } of props) on.set(part, (on.get(part) ?? 0) + 1);
+    expect(streets.filter((c) => (on.get(c * LEVELS) ?? 0) > 25)).toEqual([]);
   }, SLOW);
 
   it('lets nobody stand inside anything', () => {
