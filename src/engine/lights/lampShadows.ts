@@ -124,6 +124,11 @@ export class LampShadows {
     for (const s of this.slots) s.dirty = s.id >= 0;
   }
 
+  /** What stands around this lamp was made anew. */
+  redraw(id: number): void {
+    for (const s of this.slots) if (s.id === id) s.dirty = true;
+  }
+
   /** A lamp is gone, or another one took its id. */
   release(id: number): void {
     for (const s of this.slots)

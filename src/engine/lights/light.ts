@@ -73,6 +73,20 @@ export function sound<T extends Light | Emitter>(lamps: readonly T[], group: str
   return good;
 }
 
+const looks = (l: Light): string => [l.kind, l.x, l.y, l.z, ...l.dir, ...l.along, l.r, l.g, l.b, l.range, l.angle, l.core, l.w, l.h, l.mode, l.shadow].join();
+
+/** For each lamp of `next` that shines just like one of `gone`, that one; nobody twice. */
+export function heirs(gone: Iterable<Light>, next: Iterable<Light>): Map<Light, Light> {
+  const known = new Map<string, Light[]>();
+  for (const l of gone) (known.get(looks(l)) ?? known.set(looks(l), []).get(looks(l))!).push(l);
+  const out = new Map<Light, Light>();
+  for (const l of next) {
+    const old = known.get(looks(l))?.pop();
+    if (old) out.set(l, old);
+  }
+  return out;
+}
+
 /** Highest intensity a lamp has in any direction, candela. */
 export const peakIntensity = (l: Pick<Light, 'kind' | 'r' | 'g' | 'b' | 'w' | 'h'>): number => Math.max(l.r, l.g, l.b) * (l.kind === 'rect' || l.kind === 'tube' ? l.w * l.h : 1);
 

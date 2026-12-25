@@ -26,7 +26,7 @@ function paperLantern(s: Stage, x: number, y: number, z: number, tint: number, c
   bulb(s.w, x, y - (long ? 0.45 : 0.24), z, tint, candela, { w: 0.3 });
 }
 
-export const nightmarket: Builder = (s) => {
+export function* nightmarket(s: Stage): Generator<void> {
   const { w, formation: f } = s;
   const { grid } = s.town;
   const posts: { p: V3; n: [number, number] }[] = [];
@@ -52,6 +52,7 @@ export const nightmarket: Builder = (s) => {
       stall(s, s.rnd(c, k + 44), n++);
       w.pop();
       stain(w, 'grime', x, 0.9, 2.6, 1.6, 0.002, { seed: s.rnd(c, k + 46) });
+      yield;
     }
     for (let k = 0; k < 4; k++) {
       const free = !s.town.has(s.town.neighbor(c, k), 0);
@@ -96,6 +97,7 @@ export const nightmarket: Builder = (s) => {
       for (const [k, r] of [0.012, 0.018].entries()) w.cable([a[0], a[1] + 0.25 + k * 0.2, a[2]], [b[0], b[1] + 0.3 - k * 0.1, b[2]], 0.5 + d * 0.05 + k * 0.2, r, 4);
     }
     lines++;
+    yield;
   }
 
   // Shared tables where four cells meet, out of everyone's way.
@@ -107,6 +109,7 @@ export const nightmarket: Builder = (s) => {
     s.beat(0.35 + 0.05 * (v % 6), x, DECK_Y, z);
     w.frame(x, DECK_Y - 0.03, z, Math.cos(v), Math.sin(v));
     tables(s, s.rnd(v, 71));
+    yield;
   }
   w.frame(0, 0, 0);
 
@@ -124,7 +127,7 @@ export const nightmarket: Builder = (s) => {
     w.prop(litter[i % litter.length]!, l * (q < 0.27 ? 0.07 : 0.93), 0, 0.45, { yaw: q * 9, seed: q, wear: 0.8 });
   });
   w.frame(0, 0, 0);
-};
+}
 
 /** Two tables pushed together under a bulb on a pole, stools and what was eaten. */
 function tables(s: Stage, seed: number): void {

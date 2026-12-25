@@ -1,4 +1,4 @@
-import { type NodeId, nodeCell, Rng, type Town, WALL_INSET } from '../../model';
+import { type NodeId, nodeCell, Rng, roomStyle, STYLE_COUNT, type Town, WALL_INSET } from '../../model';
 import type { World } from './world';
 
 /** Something in the way: a stall, a scooter, a planter. */
@@ -38,6 +38,8 @@ export class Pavement {
   /** How many fit, and how many there should be at the busiest hour. */
   readonly room: Float32Array;
   readonly wish: Float32Array;
+  /** Style of most houses around each. */
+  readonly quarter: Uint8Array;
   /** Steps to each goal, GOALS per cell; -1 out of reach. */
   readonly far: Int16Array;
   /** What stands in each cell. */
@@ -82,8 +84,9 @@ export class Pavement {
         area += ax * verts[b + 1]! - verts[b]! * az;
       }
       this.room[s] = Math.abs(area) / 2 / PACKED;
-      this.wish[s] = (Math.abs(area) / 2) * density(world.heat[node]!);
     });
+    this.quarter = this.quarters(town);
+    for (let s = 0; s < n; s++) this.wish[s] = this.room[s]! * PACKED * density(world.heat[streets[s]!]!, this.quarter[s]!);
     for (const o of solids) {
       const s = this.at(town, o.x, o.z);
       if (s < 0) continue;
@@ -111,6 +114,26 @@ export class Pavement {
   free(s: number, x: number, z: number, gap: number): boolean {
     for (let e = s * 4; e < s * 4 + 4; e++) if (this.beyond(e, x, z) > (this.link[e]! < 0 ? -this.keep[e]! - gap : -0.05)) return false;
     return this.solids[s]!.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + gap);
+  }
+
+  private quarters(town: Town): Uint8Array {
+    const { count: n, nodes, link } = this;
+    let votes = new Float32Array(n * STYLE_COUNT);
+    for (let s = 0; s < n; s++)
+      for (let k = 0; k < 4; k++) {
+        const c = town.neighbor(nodeCell(nodes[s]!), k);
+        const room = c < 0 ? 0 : town.get(c, 1);
+        if (room) votes[s * STYLE_COUNT + roomStyle(room)]! += 1;
+      }
+    for (let pass = 0; pass < 2; pass++) {
+      const next = votes.slice();
+      for (let e = 0; e < n * 4; e++) if (link[e]! >= 0) for (let q = 0; q < STYLE_COUNT; q++) next[(e >> 2) * STYLE_COUNT + q]! += votes[link[e]! * STYLE_COUNT + q]! * 0.5;
+      votes = next;
+    }
+    return Uint8Array.from({ length: n }, (_, s) => {
+      const own = votes.subarray(s * STYLE_COUNT, (s + 1) * STYLE_COUNT);
+      return own.indexOf(Math.max(...own));
+    });
   }
 
   /** Bright places far from each other, and the way there from everywhere. */
@@ -223,5 +246,7 @@ export class Pavement {
   }
 }
 
-/** People per square metre at the busiest hour, by how much a place attracts. */
-const density = (heat: number): number => 0.07 + 0.36 * Math.min(1, heat / 7) ** 0.8;
+/** People per square metre at the busiest hour: by style where nothing attracts them, most among the offices and the works, and where much does. */
+const QUIET = [0.17, 0.17, 0.36, 0.24, 0.12, 0.17];
+const BUSY = 0.43;
+const density = (heat: number, quarter: number): number => QUIET[quarter]! + (BUSY - QUIET[quarter]!) * Math.min(1, heat / 7) ** 0.8;
