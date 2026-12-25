@@ -10,7 +10,7 @@ export const NIT = 0.01;
  * As on a film set, lamps light the street harder than their faces in the picture suggest. Applies to matte surfaces, air and
  * bounce; mirror images of lamps keep their true brightness.
  */
-export const LIFT = 9;
+export const LIFT = 6;
 
 export type LightKind = 'point' | 'spot' | 'rect' | 'tube';
 
