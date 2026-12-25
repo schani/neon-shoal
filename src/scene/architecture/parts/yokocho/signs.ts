@@ -3,6 +3,7 @@ import type { WallCtx } from '../../context';
 import { type Feature, lerp, type Rect, type Slice } from '../../plan';
 import { bladeSign, fadedAd, leadOf, mixColor, newSign, nits, signCase, signFace, signGlow, signSeed, signStack, swanNeck, wallSign } from '../common';
 import { drumAt } from './drum';
+import { joints } from './fronts';
 import { type Lot, pick } from './house';
 import type { Light } from './rules';
 
@@ -58,23 +59,25 @@ function column(w: MeshWriter, c: WallCtx, lot: Lot, x: number, reach: number, s
   if (a) w.box(x - t, a - 0.04, z0 - k, x + t, a, z1 + k, 't');
   if (c.level === lot.to) w.box(x - t, b, z0 - k, x + t, b + 0.05, z1 + k, 'b');
   const tall = v(3) < 0.5;
-  const n = tall ? 1 : 3 + Math.floor(3 * v(4));
-  const high = (b - a) / n;
+  // Whoever pays more has the larger panel.
+  const f = (k: number) => lot.rnd(500 + c.level * 16 + k);
+  const n = tall ? 1 : 3 + Math.floor(3 * f(15));
+  const edges = joints({ x0: a, x1: b }, n, 1.6, f);
   for (let i = 0; i < n; i++) {
-    const vacant = lot.rnd(500 + c.level * 8 + i) < 0.12;
-    const [lo, hi] = [a + i * high + 0.025, a + (i + 1) * high - 0.025];
-    w.surface(Mat.plastic, vacant ? 0xb8b5aa : pick([0xe6e2d4, 0x1b1d20, 0x6a1f1c, 0x1d3a5a], (seed * 7 + i * 0.37) % 1), { wear: 0.6 }).box(x - t + 0.012, lo - 0.02, z0, x + t - 0.012, hi + 0.02, z1, 'tbkf');
-    if (vacant) continue;
-    const slot = newSign(w, tall ? 'tall' : high / (z1 - z0) > 0.6 ? 'icon' : 'wide', { tags: NIGHT });
-    // Letters keep their shape: the panel around them has the colour of the case.
+    const vacant = f(8 + i) < 0.12;
+    const [lo, hi] = [edges[i]! + 0.025, edges[i + 1]! - 0.025];
+    const slot = vacant ? null : newSign(w, tall ? 'tall' : hi - lo > 0.8 * (z1 - z0) ? 'icon' : 'wide', { tags: NIGHT });
+    w.surface(Mat.plastic, slot ? (slot.board ?? 0x1b1d20) : 0xb8b5aa, { wear: 0.6 }).box(x - t + 0.012, lo - 0.02, z0, x + t - 0.012, hi + 0.02, z1, 'tbkf');
+    if (!slot) continue;
+    // Letters keep their shape.
     const wide = Math.min(z1 - z0, (hi - lo) * slot.aspect);
     const tallness = Math.min(hi - lo, wide / slot.aspect);
     const [m, mid] = [(z0 + z1) / 2, (lo + hi) / 2];
     const [p, q, y0, y1] = [m - wide / 2, m + wide / 2, mid - tallness / 2, mid + tallness / 2];
     for (const e of [-1, 1]) {
-      const f = x + e * t;
-      signFace(w, slot, (h, v) => [f, lerp([y0, y1], v), lerp(e < 0 ? [p, q] : [q, p], h)], { seed: (seed + i * 0.37) % 1 });
-      if (i === 0 && c.level % 2 === 0) signGlow(w, slot, f + e * 0.03, c.h / 2, m, wide, c.h, 0.42, [e, 0, 0]);
+      const side = x + e * t;
+      signFace(w, slot, (h, v) => [side, lerp([y0, y1], v), lerp(e < 0 ? [p, q] : [q, p], h)], { seed: (seed + i * 0.37) % 1 });
+      if (i === 0 && c.level % 2 === 0) signGlow(w, slot, side + e * 0.03, c.h / 2, m, wide, c.h, 0.42, [e, 0, 0]);
     }
   }
 }

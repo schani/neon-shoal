@@ -141,6 +141,13 @@ export function portal(w: MeshWriter, o: Room, lot: Lot): void {
   w.emit((o.x0 + o.x1) / 2, o.y1 - 0.2, z1 + 0.1, lot.tower.film, 1.4);
 }
 
+/** Edges of n panes in an opening: of one width, or wide ones and narrow ones between them. */
+export function joints({ x0, x1 }: Pick<Rect, 'x0' | 'x1'>, n: number, uneven: number, r: (i: number) => number): number[] {
+  const sums = [0];
+  for (let i = 0; i < n; i++) sums.push(sums[i]! + 1 + uneven * r(i));
+  return sums.map((s) => x0 + ((x1 - x0) * s) / sums[n]!);
+}
+
 /** Glass with a coat of metal from floor to floor, parted by upright fins or by long rails. Whoever opened it up again did not match it. */
 const COATS = [0x8a5a24, 0x1f6a56, 0x24568a, 0xa8b0b4, 0x5a3a6a] as const;
 export const curtain: Draw = (w, c, o, lot) => {
@@ -149,20 +156,21 @@ export const curtain: Draw = (w, c, o, lot) => {
   const span = o.whole.x1 - o.whole.x0;
   const lying = v(5) < 0.4;
   const n = Math.max(1, Math.round(span / (lying ? 1.5 + 1.3 * v(0) : 0.62 + 1.1 * v(0))));
-  const at = (i: number) => o.whole.x0 + (span * i) / n;
+  const joint = joints(o.whole, n, v(8) < 0.3 ? 0 : 1.5 * v(9), (i) => v(10 + i));
+  const at = (i: number) => joint[i]!;
   const z = o.z - o.reveal;
   const out = did(o, 'gutted') ?? did(o, 'shut');
   if (out) return did(o, 'shut') ? closed(w, o, out, lot) : gutted(w, c, o, out);
   if (did(o, 'screened')) return louvre(w, c, { ...o, y0: o.y0 + 0.02 }, lot);
-  // One module of the coated glass to a pane, its upper part only: the spandrel is a sheet of metal.
-  const u = (x: number) => ((x - o.whole.x0) / span) * n * 1.5;
   const sill = refaced ? o.y0 : o.y0 + 1.05 * (o.tenant.r(33) < 0.4 ? v(1) : o.tenant.r(34)) ** 1.4;
   const some = did(o, 'dyed') ?? did(o, 'film') ?? did(o, 'split');
   const [p, q] = some ? [Math.floor(some.r(110) * n * 0.6), Math.ceil(n * (0.5 + 0.5 * some.r(111)))] : [n, n];
   w.stream('core').surface(Mat.glass, pick(COATS, v(2)), { seed: o.r(35), glow: litness(o) > 0.72 ? 0.01 : 0, wear: 0.4 });
-  for (const [i, j] of [[0, p], [Math.max(p, q), n]] as const) {
-    const [a, b] = [Math.max(o.x0, at(i)), Math.min(o.x1, at(j))];
-    if (b - a > 0.02) w.rect(a, sill, b, o.y1, z, [u(a), 0.64, u(b), 3.39]);
+  // One module of the coated glass to a pane, its upper part only: the spandrel is a sheet of metal.
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [Math.max(o.x0, at(i)), Math.min(o.x1, at(i + 1))];
+    const u = (x: number) => (i + (x - at(i)) / (at(i + 1) - at(i))) * 1.5;
+    if ((i < p || i >= q) && b - a > 0.02) w.rect(a, sill, b, o.y1, z, [u(a), 0.64, u(b), 3.39]);
   }
   for (let i = p; i < q; i++) {
     const [a, b] = [Math.max(o.x0, at(i)), Math.min(o.x1, at(i + 1))];

@@ -5,7 +5,7 @@ import { barsUp, batten, canvasAwning, cloth, doorUnit, glazing, type Hole, laun
 import { pent } from './eaves';
 import { casing, type Lot, pick } from './house';
 import type { Light } from './rules';
-import { arch, caged, closed, curtain, deck, filmOf, gutted, lettered, louvre, portal, shaft, slot } from './fronts';
+import { arch, caged, closed, curtain, deck, filmOf, gutted, joints, lettered, louvre, portal, shaft, slot } from './fronts';
 
 export type Room = Opening<Light>;
 type Draw = (w: MeshWriter, c: WallCtx, o: Room, lot: Lot) => void;
@@ -206,12 +206,13 @@ const strip: Draw = (w, c, o, lot) => {
   const span = whole.x1 - whole.x0;
   // Every other bar in a tower has put in sashes of its own.
   const n = Math.max(o.kind === 'stage' ? 1 : 2, Math.round(span / (lot.tower && o.tenant.r(25) < 0.7 ? 0.6 + 1.9 * o.tenant.r(26) : 0.65 + 0.6 * lot.rnd(70))));
+  const joint = joints(whole, n, lot.tower && o.tenant.r(28) < 0.7 ? 2 * o.tenant.r(29) : 0, (i) => o.tenant.r(40 + i));
   const { frame, seed, wear } = lookOf(o, lot);
   const [dyed, tolet] = [did(o, 'dyed'), did(o, 'tolet')];
   const shop = lot.tower && o.y0 < 0.7 && o.tenant.r(27) < 0.5;
   const [film, posters, split, fan] = [did(o, 'film'), did(o, 'posters'), did(o, 'split'), did(o, 'fan')];
   for (let i = 0; i < n; i++) {
-    const q = { ...o, x0: Math.max(o.x0, whole.x0 + (span * i) / n), x1: Math.min(o.x1, whole.x0 + (span * (i + 1)) / n) };
+    const q = { ...o, x0: Math.max(o.x0, joint[i]!), x1: Math.min(o.x1, joint[i + 1]!) };
     if (q.x1 - q.x0 < 0.01) continue;
     const frosted = film || (posters && posters.r(100 + i) < 0.8) || (split && (split.r(100) < 0.5 ? i < n * split.r(101) : i > n * split.r(101)));
     if (fan && i === Math.floor(fan.r(100) * n)) {
@@ -223,7 +224,7 @@ const strip: Draw = (w, c, o, lot) => {
   }
   w.stream('detail').surface(Mat.chippedPaint, frame, { wear: 0.7 });
   for (let i = 1; i < n; i++) {
-    const x = whole.x0 + (span * i) / n;
+    const x = joint[i]!;
     if (x > o.x0 + 0.02 && x < o.x1 - 0.02) w.box(x - 0.025, o.y0, z - o.reveal, x + 0.025, o.y1, z - o.reveal + 0.07, 'ktb');
   }
   lettered(w, c, o, z - o.reveal + 0.02);
