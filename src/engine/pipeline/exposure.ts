@@ -26,7 +26,7 @@ const TRUST = 0.88;
 const DAY_TRUST = 0.75;
 /** Scenes with few lamps, by metered log2 luminance: the lens opens this many stops, so their shadows still read. */
 const FEW_LAMPS = [-3.8, -5.2] as const;
-const OPEN_UP = 0.8;
+const OPEN_UP = 1.1;
 /** The brightest two percent may sit this many stops above middle grey before they start to hold the exposure down. */
 const HEADROOM = 5;
 

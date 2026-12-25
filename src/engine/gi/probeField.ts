@@ -12,6 +12,8 @@ import type { SunMap } from './sunMap';
 import { EMIT, type VoxelField } from './voxelField';
 
 const RAYS = 16;
+/** Dust, papers and people make even black paving return some light. */
+const GRIT = 0.5;
 /** vec4 per probe: bounced SH × 3, emitted SH × 3 at full night, then (age, usable, openness, share of emission that ignores the hour). */
 const STRIDE = 7;
 export const MAX_DYNAMIC = 64;
@@ -118,7 +120,7 @@ export class ProbeField {
                 const edge: N = hit.sub(vec3(cell).add(0.5)).abs().toConst();
                 const n: N = edge.x.greaterThan(edge.y).and(edge.x.greaterThan(edge.z)).select(vec3(1, 0, 0), edge.y.greaterThan(edge.z).select(vec3(0, 1, 0), vec3(0, 0, 1))).mul(dir.sign().negate()).toConst();
                 const world: N = hit.mul(VOXEL).add(vec3(...VOX_MIN)).toConst();
-                light.assign(s.rgb.mul(this.irradiance(world, n).add(this.sunlight(world.add(n.mul(VOXEL * 0.8)), n)).add(texture3DLoad(this.lampLight, cell).rgb)));
+                light.assign(mix(s.rgb, vec3(GRIT), 0.1).mul(this.irradiance(world, n).add(this.sunlight(world.add(n.mul(VOXEL * 0.8)), n)).add(texture3DLoad(this.lampLight, cell).rgb)));
                 Break();
               });
             });

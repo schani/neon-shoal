@@ -140,7 +140,7 @@ export class Froxels {
       const hue: N = mix(vec3(1), mix(vec3(0.8, 0.96, 1.12), vec3(1.18, 1, 0.8), smoothstep(0.35, 0.65, big)), SKY.dust);
       // By day blue air gathers behind the subject, never in front of it.
       const blue: N = SKY.aerial.mul(smoothstep(0.75, 1.5, behind)).toConst();
-      const out: N = vec4(light.rgb.add(beam).add(shine).mul(airTint).mul(hue).add(lamps.mul(SKY.dust.mul(1.5).add(1))).mul(sigma).add(G.fogColor.mul(BLUE_AIR).mul(blue)), sigma.add(blue));
+      const out: N = vec4(light.rgb.add(beam).add(shine).mul(airTint).mul(hue).add(lamps.mul(mix(vec3(1), vec3(1.12, 0.92, 0.5), SKY.dust)).mul(SKY.dust.mul(G.night.mul(G.night)).mul(1.5).add(1))).mul(sigma).add(G.fogColor.mul(BLUE_AIR).mul(blue)), sigma.add(blue));
       const past = before(seen);
       textureStore(this.fresh, uvec3(id), finite(mix(out, past.old, past.known.select(float(0.88), float(0)))));
     })()
