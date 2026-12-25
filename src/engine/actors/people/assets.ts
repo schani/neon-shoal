@@ -22,7 +22,7 @@ export interface Clip {
 export type Levels = readonly Range[];
 /** Clothes fitted to a body, and things that hang on anybody. */
 export const FITTED = ['hood', 'coat', 'mask', 'straps', 'phones'] as const;
-export const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate'] as const;
+export const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke'] as const;
 
 export interface Avatar {
   name: string;

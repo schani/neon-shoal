@@ -12,7 +12,7 @@ import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
 import { CHANNELS, type Poser, Socket } from './poser';
 
 /** What a vertex is made of; tools/assets/people/bodies.mjs writes these. */
-export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15 } as const;
+export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18 } as const;
 /** Pictures shared by everybody, after the last avatar's in the relief array. */
 export const SHARED = ['cloth', 'pores', 'weave'] as const;
 

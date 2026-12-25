@@ -15,7 +15,7 @@ import { bakeClip, CLIPS, REACH } from './clips.mjs';
 import { bundle, Indices, optimize, packBeast, pick, POSITION_SCALE, Vertices } from './pack.mjs';
 import { BONES, MOVED, PARENT } from './rig.mjs';
 import { bakeShared, bakeTextures, webp } from './textures.mjs';
-import { canopy, coat, covered, crate, mask, pack, phone, phones, straps, umbrella } from './wardrobe.mjs';
+import { bag, box, canopy, coat, covered, crate, cup, mask, pack, phone, phones, smoke, straps, umbrella } from './wardrobe.mjs';
 
 const [raw, out, what, ...names] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
@@ -68,7 +68,7 @@ if (what === 'motion') {
     avatars.push({ name, sex, role, hat: b.tex.hat, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, bind: b.bind, lods, wear: { hood: wear(coat(b, plain, true)), coat: wear(coat(b, plain, false)), mask: wear(mask(b, plain)), straps: wear(straps(b, plain)), phones: wear(phones(b, plain)) } });
     console.log(name, order.length, lods.map((l) => l.solid[1] / 3).join(' '));
   }
-  const gear = Object.fromEntries(Object.entries({ umbrella, canopy, phone, pack, crate }).map(([k, make]) => [k, wear({ ...make(), layer: plain })]));
+  const gear = Object.fromEntries(Object.entries({ umbrella, canopy, phone, pack, crate, bag, box, cup, smoke }).map(([k, make]) => [k, wear({ ...make(), layer: plain })]));
   const { table, data } = bundle({ ...vertices.streams(), index: indices.stream() });
   save('bodies.bin', data);
   save('people.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, streams: table, avatars, gear }));
