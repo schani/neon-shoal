@@ -46,7 +46,7 @@ export const FEATURES: Record<Quality, Level> = {
 const SHOW = { budget: 15.4, patience: 1, margin: 0.97 } as const;
 const PLAY = { patience: 4, margin: 0.88 } as const;
 /** How many times as long a frame may take once a relief ends. */
-const RELIEVED = 1.35;
+const RELIEVED = 1.15;
 
 /**
  * Dynamic resolution: steers the internal scale so a frame fits the budget.
