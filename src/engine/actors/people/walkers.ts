@@ -12,7 +12,7 @@ export interface Arms {
 }
 
 /** Hands that have nothing better to do. */
-const idle = (h: number): boolean => h === Hold.free || h === Hold.pocket || h === Hold.crossed || h === Hold.hip || h === Hold.behind || h === Hold.strap;
+const idle = (h: number): boolean => h === Hold.free || h === Hold.pocket || h === Hold.crossed || h === Hold.behind || h === Hold.strap;
 const linked = (h: number): boolean => h === Hold.lead || h === Hold.led;
 const share = (h: number, speech: number, clasp: number): number => (idle(h) ? speech : linked(h) ? clasp : 1);
 /** Goes on as before when they stop. */

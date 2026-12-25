@@ -1,4 +1,4 @@
-import { Mat, type MeshWriter } from '../../../../engine';
+import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { face } from '../common';
 import { bush } from './plants';
 import { DARK, rust } from './look';
@@ -23,6 +23,8 @@ export interface GlassLook {
   pane?: number;
   /** Which glass and which crop, 0..1; `rnd` decides where a house has nothing in common. */
   sort?: number;
+  /** What the bars are made of; rust without. */
+  frame?: readonly [MatId, number];
   /** Throws its light on the street. */
   shine?: boolean;
 }
@@ -31,7 +33,7 @@ export interface GlassLook {
  * Old greenhouse glazing in the plane z = 0 of the current frame, from (x0, y0) to (x1, y1): small panes in rusted
  * T-bars, some boarded, some gone with a branch growing out.
  */
-export function glazing(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, { lamp, rnd, broken = 0.12, shine = true, pane = PANE[0], sort = rnd(1) }: GlassLook): void {
+export function glazing(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, { lamp, rnd, broken = 0.12, shine = true, pane = PANE[0], sort = rnd(1), frame }: GlassLook): void {
   const [pw, ph] = [(x1 - x0) / Math.max(1, Math.round((x1 - x0) / pane)), (y1 - y0) / Math.max(1, Math.round(((y1 - y0) / PANE[1]) * (0.7 + (0.3 * PANE[0]) / pane)))];
   const [nx, ny] = [Math.round((x1 - x0) / pw), Math.round((y1 - y0) / ph)];
   w.stream('core').surface(Mat.glasshouse, lamp ?? DARK, { wear: 0.9, seed: sort, glow: lamp === null ? 0 : GLOW }).rect(x0, y0, x1, y1, 0, [0, 0, nx * PANE[0], ny * PANE[1]]);
@@ -49,7 +51,8 @@ export function glazing(w: MeshWriter, x0: number, y0: number, x1: number, y1: n
         w.stream('core');
       }
     }
-  rust(w.stream('detail'));
+  if (frame) w.stream('detail').surface(frame[0], frame[1], { wear: 0.9 });
+  else rust(w.stream('detail'));
   const t = 0.022;
   for (let i = 0; i <= nx; i++) {
     const x = x0 + i * pw;
