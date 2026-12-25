@@ -1,4 +1,4 @@
-// One avatar's pictures: colour with the dyeable cloth in alpha, normal and gloss as three grey planes, cut-out hair.
+// One avatar's pictures: colour, with the dyeable cloth of the body and the hair of the head in alpha; normal and gloss as three grey planes; cut-out hair.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,8 +6,10 @@ import { join } from 'node:path';
 import { Region } from './bodies.mjs';
 import { pixels, toLinear } from './pix.mjs';
 
+/** Pictures come in three sizes: everybody's first, everybody's, and those of whoever stands close. */
 const SIZE = 1024;
 const SMALL = 256;
+const LARGE = 2048;
 
 export function webp(rgba, w, h, out, { quality, scale = 1, exact = false, gray = false }) {
   const dir = mkdtempSync(join(tmpdir(), 'people-'));
@@ -72,68 +74,242 @@ function hush(px, k) {
 }
 const encode = (v) => Math.round(255 * Math.min(1, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
 
-/** `plain` paints out what is printed on the chest. */
+const luma = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+/** Red and blue of real skin as multiples of green, by brightness: from the lightest to the darkest measured. */
+const measured = (l) => {
+  const t = smooth(0.05, 0.24, l);
+  return [2.0 - 0.33 * t, 0.62 + 0.09 * t];
+};
+
+/** Average colour of the marked texels in a coarse grid, blurred, for the slow changes of tone. */
+function slow(px, size, weight) {
+  const cells = 32;
+  const step = size / cells;
+  let g = new Float32Array(cells * cells * 4);
+  for (let y = 0; y < size; y += 2)
+    for (let x = 0; x < size; x += 2) {
+      const w = weight(y * size + x);
+      if (w < 0.5) continue;
+      const k = (y * size + x) * 4;
+      const o = (Math.floor(y / step) * cells + Math.floor(x / step)) * 4;
+      for (let a = 0; a < 3; a++) g[o + a] += toLinear[px[k + a]];
+      g[o + 3]++;
+    }
+  for (let pass = 0; pass < 2; pass++) {
+    const from = g.slice();
+    g = new Float32Array(from.length);
+    for (let y = 0; y < cells; y++)
+      for (let x = 0; x < cells; x++)
+        for (let j = -1; j <= 1; j++)
+          for (let i = -1; i <= 1; i++) {
+            const [a, b] = [x + i, y + j];
+            if (a < 0 || b < 0 || a >= cells || b >= cells) continue;
+            for (let c = 0; c < 4; c++) g[(y * cells + x) * 4 + c] += from[(b * cells + a) * 4 + c];
+          }
+  }
+  return (x, y, out) => {
+    const [u, v] = [Math.min(cells - 1.001, Math.max(0, x / step - 0.5)), Math.min(cells - 1.001, Math.max(0, y / step - 0.5))];
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    out.fill(0);
+    for (const [a, b, w] of [[0, 0, (1 - u + i) * (1 - v + j)], [1, 0, (u - i) * (1 - v + j)], [0, 1, (1 - u + i) * (v - j)], [1, 1, (u - i) * (v - j)]]) for (let c = 0; c < 4; c++) out[c] += g[((j + b) * cells + i + a) * 4 + c] * w;
+    return out[3] > 0;
+  };
+}
+
+/** How deep in a crease every texel lies, from the slopes around it at several widths: 1 on the flat. */
+function cavity(normal, size) {
+  let gx = new Float32Array(size * size);
+  let gy = new Float32Array(size * size);
+  for (let i = 0; i < size * size; i++) {
+    const z = Math.max(0.3, normal[i * 4 + 2] / 127.5 - 1);
+    gx[i] = (normal[i * 4] / 127.5 - 1) / z;
+    gy[i] = (normal[i * 4 + 1] / 127.5 - 1) / z;
+  }
+  const deep = new Float32Array(size * size);
+  let n = size;
+  for (const w of [0.5, 0.8, 1.1, 1.3]) {
+    const at = (a, x, y) => a[Math.min(n - 1, Math.max(0, y)) * n + Math.min(n - 1, Math.max(0, x))];
+    const k = size / n;
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const [i, j] = [Math.floor(x / k), Math.floor(y / k)];
+        deep[y * size + x] += w * (at(gx, i + 1, j) - at(gx, i - 1, j) - at(gy, i, j + 1) + at(gy, i, j - 1));
+      }
+    // Half the size for the next.
+    const m = n / 2;
+    [gx, gy] = [gx, gy].map((a) => Float32Array.from({ length: m * m }, (_, i) => {
+      const [x, y] = [(i % m) * 2, Math.floor(i / m) * 2];
+      return (a[y * n + x] + a[y * n + x + 1] + a[(y + 1) * n + x] + a[(y + 1) * n + x + 1]) / 4;
+    }));
+    n = m;
+  }
+  return deep.map((d) => Math.min(1.12, Math.max(0.35, 1 + d * 0.4)));
+}
+
+/** Share of hair in every texel of a head: how far its colour lies from the skin's towards the hair's, on and around the scalp. */
+function hairOf(px, size, body, map) {
+  const sets = [Region.skin, Region.scalp].map((r) => {
+    const list = [];
+    for (let i = 0; i < body.count; i++) {
+      if (body.part[i] !== 1 || body.region[i] !== r) continue;
+      const k = (Math.min(size - 1, Math.floor(body.uv[i * 2 + 1] * size)) * size + Math.min(size - 1, Math.floor(body.uv[i * 2] * size))) * 4;
+      list.push([0, 1, 2].map((a) => Math.log(toLinear[px[k + a]] + 0.004)));
+    }
+    return list;
+  });
+  const near = new Float32Array(size * size);
+  if (sets[1].length < 20) return near;
+  const mid = sets.map((l) => [0, 1, 2].map((a) => l.map((c) => c[a]).sort((x, y) => x - y)[Math.floor(l.length / 2)]));
+  const spread = [0, 1, 2].map((a) => sets.reduce((s, l, i) => s + l.reduce((t, c) => t + (c[a] - mid[i][a]) ** 2, 0) / l.length, 0.01));
+  const axis = [0, 1, 2].map((a) => (mid[1][a] - mid[0][a]) / spread[a]);
+  const reach = axis.reduce((s, v, a) => s + v * (mid[1][a] - mid[0][a]), 0);
+  // The scalp, widened by a few hairs' length.
+  const cell = 16;
+  const n = size / cell;
+  let wide = Float32Array.from({ length: n * n }, (_, i) => (map[(Math.floor(i / n) * cell + 8) * size + (i % n) * cell + 8] === Region.scalp ? 1 : 0));
+  for (let pass = 0; pass < 4; pass++) {
+    const from = wide.slice();
+    wide = wide.map((v, i) => Math.max(v, 0.8 * Math.max(from[i - 1] ?? 0, from[i + 1] ?? 0, from[i - n] ?? 0, from[i + n] ?? 0)));
+  }
+  for (let i = 0; i < size * size; i++) {
+    const [x, y] = [i % size, Math.floor(i / size)];
+    const [u, v] = [Math.min(n - 1.001, Math.max(0, x / cell - 0.5)), Math.min(n - 1.001, Math.max(0, y / cell - 0.5))];
+    const [a, b] = [Math.floor(u), Math.floor(v)];
+    const w = (wide[b * n + a] * (1 - u + a) + wide[b * n + a + 1] * (u - a)) * (1 - v + b) + (wide[(b + 1) * n + a] * (1 - u + a) + wide[(b + 1) * n + a + 1] * (u - a)) * (v - b);
+    if (w < 0.42) continue;
+    let t = 0;
+    let least = 1;
+    for (let k = 0; k < 3; k++) {
+      const off = Math.log(toLinear[px[i * 4 + k]] + 0.004) - mid[0][k];
+      t += (axis[k] * off) / reach;
+      // Red ears are dark in blue and green alone.
+      const gap = mid[1][k] - mid[0][k];
+      if (Math.abs(gap) > 0.7) least = Math.min(least, (off / gap) * 1.3);
+    }
+    near[i] = smooth(0.28, 0.72, Math.min(t, least)) * smooth(0.42, 0.62, w);
+  }
+  return near;
+}
+
+/** `plain` paints out what is printed on the chest. Returns the tone of the skin. */
 export function bakeTextures(body, out, plain) {
   const { tex, tones } = body;
-  let bytes = 0;
-  const sized = (rgba, w, h, name, quality, opts = {}) => {
-    bytes += webp(rgba, w, h, join(out, `${name}.webp`), { quality, ...opts });
-    bytes += webp(rgba, w, h, join(out, `${name}.s.webp`), { quality: quality - 6, scale: SMALL / h, ...opts });
+  const size = LARGE;
+  const write = (rgba, w, h, name, sizes, opts = {}) => {
+    for (const [end, high, quality] of sizes) webp(rgba, w, h, join(out, `${name}${end}.webp`), { quality, scale: high / h, ...opts });
   };
-  const relief = (t, name) => {
-    const n = pixels(t.normal, SIZE).data;
-    const g = t.gloss ? pixels(t.gloss, SIZE).data : null;
-    const flat = new Uint8Array(SIZE * 3 * SIZE);
-    for (let y = 0; y < SIZE; y++)
-      for (let x = 0; x < SIZE; x++) {
-        const k = (y * SIZE + x) * 4;
-        const row = y * SIZE * 3;
-        flat[row + x] = n[k];
-        flat[row + SIZE + x] = n[k + 1];
-        flat[row + SIZE * 2 + x] = g ? Math.round(Math.sqrt((g[k] * 0.3 + g[k + 1] * 0.59 + g[k + 2] * 0.11) / 255) * 255) : 90;
+  const relief = (t, normal, name, quality) => {
+    const g = t.gloss ? pixels(t.gloss, size).data : null;
+    const flat = new Uint8Array(size * 3 * size);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const k = (y * size + x) * 4;
+        const row = y * size * 3;
+        flat[row + x] = normal[k];
+        flat[row + size + x] = normal[k + 1];
+        flat[row + size * 2 + x] = g ? Math.round(Math.sqrt((g[k] * 0.3 + g[k + 1] * 0.59 + g[k + 2] * 0.11) / 255) * 255) : 90;
       }
-    sized(flat, SIZE * 3, SIZE, name, 74, { gray: true });
+    write(flat, size * 3, size, name, [['.l', LARGE, quality], ['', SIZE, 72], ['.s', SMALL, 68]], { gray: true });
   };
-  const colour = (t, part, name) => {
-    const { data } = pixels(t.color, SIZE);
-    const map = part < 2 ? chart(body, part, SIZE) : null;
-    const px = Buffer.from(data);
-    for (let i = 0; i < SIZE * SIZE; i++) {
-      const r = map?.[i];
+  let face = 0;
+  let tone = null;
+  const colour = (t, part, normal, name, quality) => {
+    const px = Buffer.from(pixels(t.color, size).data);
+    const map = chart(body, part, size);
+    const hair = part === 1 ? hairOf(px, size, body, map) : null;
+    const deep = cavity(normal, size);
+    const flesh = (i) => (map[i] === Region.skin || map[i] === Region.scalp ? 1 - (hair ? hair[i] : 0) : 0);
+    const local = slow(px, size, flesh);
+    // The tone of the face counts for hands, arms and neck.
+    const sum = [0, 0, 0, 0];
+    if (part === 1) for (let i = 0; i < body.count; i++) if (body.part[i] === 1 && body.region[i] === Region.skin) {
+      const k = (Math.min(size - 1, Math.floor(body.uv[i * 2 + 1] * size)) * size + Math.min(size - 1, Math.floor(body.uv[i * 2] * size))) * 4;
+      for (let a = 0; a < 3; a++) sum[a] += toLinear[px[k + a]];
+      sum[3]++;
+    }
+    if (part === 1) face = luma(sum) / Math.max(1, sum[3]);
+    let mean = 0;
+    let texels = 0;
+    for (let i = 0; i < size * size; i += 7) if (flesh(i) > 0.5) (mean += luma([toLinear[px[i * 4]], toLinear[px[i * 4 + 1]], toLinear[px[i * 4 + 2]]])), texels++;
+    mean /= Math.max(1, texels);
+    const [red, blue] = measured(face);
+    tone ??= [red, 1, blue].map((v) => +((v * face) / luma([red, 1, blue])).toFixed(4));
+    const m = [0, 0, 0, 0];
+    for (let i = 0; i < size * size; i++) {
+      const r = map[i];
+      const k = i * 4;
       let cloth = 0;
-      if (part === 0 && (r === Region.upper || r === Region.lower || r === Region.shoe)) {
-        const m = tones[r - 1];
-        const c = [toLinear[px[i * 4]], toLinear[px[i * 4 + 1]], toLinear[px[i * 4 + 2]]];
+      const w = flesh(i);
+      if (w > 0.02 && local(i % size, Math.floor(i / size), m)) {
+        const own = luma(m) / m[3];
+        const bright = part === 0 ? (face / mean) * (own / mean) ** -0.35 : (own / face) ** -0.35;
+        const to = [red, 1, blue].map((v) => (v * own * bright) / luma([red, 1, blue]));
+        for (let a = 0; a < 3; a++) {
+          const gain = ((m[a] / m[3]) ** -0.8 * to[a] ** 0.8) * bright ** 0.2;
+          px[k + a] = encode(toLinear[px[k + a]] * (1 + (gain - 1) * w) * (0.55 + 0.45 * deep[i]));
+        }
+      } else if (part === 0 && (r === Region.upper || r === Region.lower || r === Region.shoe)) {
+        const t0 = tones[r - 1];
+        const c = [toLinear[px[k]], toLinear[px[k + 1]], toLinear[px[k + 2]]];
         const sc = c[0] + c[1] + c[2] + 0.004;
-        const sm = m[0] + m[1] + m[2] + 0.004;
-        const hue = Math.hypot(c[0] / sc - m[0] / sm, c[1] / sc - m[1] / sm, c[2] / sc - m[2] / sm) * Math.min(1, sc / 0.05);
+        const sm = t0[0] + t0[1] + t0[2] + 0.004;
+        const hue = Math.hypot(c[0] / sc - t0[0] / sm, c[1] / sc - t0[1] / sm, c[2] / sc - t0[2] / sm) * Math.min(1, sc / 0.05);
         cloth = smooth(0.2, 0.08, hue) * smooth(2.1, 1.3, Math.abs(Math.log(sc / sm)));
         if (plain && r === Region.upper) {
           cloth = smooth(0.09, 0.04, hue) * smooth(0.6, 0.35, Math.abs(Math.log(sc / sm)));
-          for (let a = 0; a < 3; a++) px[i * 4 + a] = Math.round(px[i * 4 + a] * cloth + encode(m[a]) * (1 - cloth));
+          for (let a = 0; a < 3; a++) px[k + a] = Math.round(px[k + a] * cloth + encode(t0[a]) * (1 - cloth));
           cloth = 1;
-        } else if (r === Region.upper && cloth < 0.5) hush(px, i * 4);
+        } else if (r === Region.upper && cloth < 0.5) hush(px, k);
+        for (let a = 0; a < 3; a++) px[k + a] = encode(toLinear[px[k + a]] * deep[i]);
       }
       // Never quite zero: some decoders drop the colour of clear pixels.
-      px[i * 4 + 3] = part === 1 && r === Region.scalp ? 255 : Math.round(8 + cloth * 247);
+      px[k + 3] = Math.round(8 + (hair ? hair[i] : cloth) * 247);
     }
-    sized(px, SIZE, SIZE, name, 80, { exact: true });
+    write(px, size, size, name, [['.l', LARGE, quality], ['', SIZE, 80], ['.s', SMALL, 74]], { exact: true });
   };
   const n = body.name;
-  colour(tex.body, 0, `${n}.body`);
-  relief(tex.body, `${n}.body.n`);
-  colour(tex.head, 1, `${n}.head`);
-  relief(tex.head, `${n}.head.n`);
-  if (tex.extra.color) {
-    const { data } = pixels(tex.extra.color, SIZE);
-    const px = Buffer.from(data);
-    if (tex.hat) for (let i = 3; i < px.length; i += 4) px[i] = 255;
-    sized(px, SIZE, SIZE, `${n}.extra`, 74, { exact: true });
+  for (const [t, part, name, look, form] of [[tex.head, 1, 'head', 74, 56], [tex.body, 0, 'body', 60, 48]]) {
+    const normal = pixels(t.normal, size).data;
+    colour(t, part, normal, `${n}.${name}`, look);
+    relief(t, normal, `${n}.${name}.n`, form);
   }
-  return bytes;
+  if (tex.extra.color) {
+    const px = Buffer.from(pixels(tex.extra.color, SIZE).data);
+    if (tex.hat) for (let i = 3; i < px.length; i += 4) px[i] = 255;
+    write(px, SIZE, SIZE, `${n}.extra`, [['', SIZE, 74], ['.s', SMALL, 68]], { exact: true });
+  }
+  return tone;
 }
 
-/** Squares that repeat and that everybody shares: folds of heavy cloth, pores of skin, weave of cloth. */
+/** Cloth as scanned: slopes, and how light each thread is beside its neighbours. */
+export const FABRICS = { wool: 'caban', denim: 'denim_fabric_04', jersey: 'cotton_jersey', sweat: 'jogging_melange', knit: 'knitted_fleece', twill: 'terlenka', poplin: 'stretch_poplin', leather: 'brown_leather' };
+export function bakeFabrics(raw, out) {
+  for (const [name, scan] of Object.entries(FABRICS)) {
+    const n = pixels(join(raw, `${scan}.nor_gl.jpg`), SIZE).data;
+    const c = pixels(join(raw, `${scan}.diffuse.jpg`), SIZE).data;
+    const light = Float32Array.from({ length: SIZE * SIZE }, (_, i) => luma([toLinear[c[i * 4]], toLinear[c[i * 4 + 1]], toLinear[c[i * 4 + 2]]]));
+    const cells = 16;
+    const slowly = new Float32Array(cells * cells);
+    for (let i = 0; i < SIZE * SIZE; i++) slowly[Math.floor(i / SIZE / (SIZE / cells)) * cells + Math.floor((i % SIZE) / (SIZE / cells))] += light[i] / (SIZE / cells) ** 2;
+    const around = (x, y) => {
+      const [u, v] = [(x / SIZE) * cells - 0.5, (y / SIZE) * cells - 0.5];
+      const [a, b] = [Math.floor(u), Math.floor(v)];
+      const at = (i, j) => slowly[((j + cells) % cells) * cells + ((i + cells) % cells)];
+      return (at(a, b) * (1 - u + a) + at(a + 1, b) * (u - a)) * (1 - v + b) + (at(a, b + 1) * (1 - u + a) + at(a + 1, b + 1) * (u - a)) * (v - b);
+    };
+    const flat = new Uint8Array(SIZE * 3 * SIZE);
+    for (let y = 0; y < SIZE; y++)
+      for (let x = 0; x < SIZE; x++) {
+        const [i, row] = [y * SIZE + x, y * SIZE * 3 + x];
+        flat[row] = n[i * 4];
+        flat[row + SIZE] = n[i * 4 + 1];
+        flat[row + SIZE * 2] = Math.min(255, Math.round((light[i] / around(x, y)) * 127));
+      }
+    for (const [end, quality, scale] of [['', 62, 1], ['.s', 60, SMALL / SIZE]]) webp(flat, SIZE * 3, SIZE, join(out, `${name}.n${end}.webp`), { quality, scale, gray: true });
+  }
+}
+
+/** Squares that repeat and that everybody shares: folds of heavy cloth, pores of skin. */
 export function bakeShared(out) {
   const hash = (x, y, s) => {
     const h = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453;
@@ -160,7 +336,7 @@ export function bakeShared(out) {
         flat[row + SIZE] = byte(0.5 + (at(x, y + 2) - at(x, y - 2)) * gain);
         flat[row + SIZE * 2] = byte(tone(at(x, y)));
       }
-    for (const [file, quality, scale] of [[`${name}.n`, 72, 1], [`${name}.n.s`, 66, SMALL / SIZE]]) webp(flat, SIZE * 3, SIZE, join(out, `${file}.webp`), { quality, scale, gray: true });
+    for (const [file, quality, scale] of [[`${name}.n`, 62, 1], [`${name}.n.s`, 60, SMALL / SIZE]]) webp(flat, SIZE * 3, SIZE, join(out, `${file}.webp`), { quality, scale, gray: true });
   };
 
   // Creases run along slanted lines that bend and fade out.
@@ -190,14 +366,5 @@ export function bakeShared(out) {
       }
     const depth = 0.4 + 0.6 * noise(u * CELLS, v * CELLS, CELLS, CELLS, 5);
     return 0.9 - depth * (0.6 * Math.exp(-((near[0] / 0.24) ** 2)) + 0.3 * Math.exp(-(((near[1] - near[0]) / 0.12) ** 2)));
-  });
-
-  const THREADS = 64;
-  save('weave', 1.1, (h) => 0.35 + h * 0.5, (u, v) => {
-    const [x, y] = [u * THREADS, v * THREADS];
-    const over = wrap(Math.floor(x) + Math.floor(y), 4) < 2;
-    const [a, b] = [x - Math.floor(x) - 0.5, y - Math.floor(y) - 0.5];
-    const thread = over ? 1 - a * a * 3.4 : 0.85 - b * b * 3.4;
-    return thread * (0.8 + 0.2 * noise(u * THREADS, v * THREADS * 0.25, THREADS, THREADS / 4, 7)) + 0.12 * noise(u * 256, v * 256, 256, 256, 9);
   });
 }

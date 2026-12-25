@@ -1,20 +1,20 @@
 #!/usr/bin/env node
 /**
  * Builds public/assets/people from the Rocketbox originals.
- *   node tools/assets/people/fetch.mjs <raw>            download into <raw>/av, <raw>/anim and <raw>/beasts
- *   node tools/assets/people/build.mjs <raw> <out> motion | bodies | textures [names…] | beasts [shapes]
+ *   node tools/assets/people/fetch.mjs <raw>            download into <raw>/av, <raw>/anim, <raw>/fabric and <raw>/beasts
+ *   node tools/assets/people/build.mjs <raw> <out> motion | bodies | textures [names…] | shared | beasts [shapes]
  */
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MeshoptEncoder } from 'meshoptimizer/encoder';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { AVATARS } from './avatars.mjs';
 import { beastTextures, bird, cat, dog } from './beasts.mjs';
-import { bakeBody } from './bodies.mjs';
+import { bakeBody, spans } from './bodies.mjs';
 import { bakeClip, CLIPS, REACH } from './clips.mjs';
 import { bundle, Indices, optimize, packBeast, pick, POSITION_SCALE, Vertices } from './pack.mjs';
 import { BONES, MOVED, PARENT } from './rig.mjs';
-import { bakeShared, bakeTextures, webp } from './textures.mjs';
+import { bakeFabrics, bakeShared, bakeTextures, webp } from './textures.mjs';
 import { bag, box, canopy, coat, covered, crate, cup, mask, pack, phone, phones, smoke, straps, umbrella } from './wardrobe.mjs';
 
 const [raw, out, what, ...names] = process.argv.slice(2);
@@ -73,12 +73,19 @@ if (what === 'motion') {
   save('bodies.bin', data);
   save('people.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, streams: table, avatars, gear }));
 } else if (what === 'textures') {
-  for (const [name, , , , plain] of AVATARS) {
+  // Which cloth everybody has on, how many metres of it a picture shows, and the skin's own colour go with the bodies.
+  for (const [i, [name, , , , cloth, plain]] of AVATARS.entries()) {
     if (names.length && !names.includes(name)) continue;
     const b = await bakeBody(join(raw, 'av', name), name);
-    console.log(name, (bakeTextures(b, out, plain) / 1e6).toFixed(2), 'MB');
+    const looks = { skin: bakeTextures(b, out, plain), cloth, span: spans(b) };
+    const info = JSON.parse(readFileSync(join(out, 'people.json')));
+    Object.assign(info.avatars[i], looks);
+    save('people.json', JSON.stringify(info));
+    console.log(name, JSON.stringify(looks));
   }
+} else if (what === 'shared') {
   bakeShared(out);
+  bakeFabrics(join(raw, 'fabric'), out);
 } else if (what === 'beasts') {
   const SCALE = 0.5;
   const indices = new Indices();

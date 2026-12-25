@@ -142,6 +142,21 @@ export async function bakeBody(dir, name) {
   return { name, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex };
 }
 
+/** Metres that the whole picture stands for on jacket, trousers and shoes. */
+export function spans({ tris, pos, uv, region, part }) {
+  const sums = [0, 1, 2].map(() => [0, 0]);
+  for (let i = 0; i < tris.length; i += 3) {
+    const r = region[tris[i]] - Region.upper;
+    if (part[tris[i]] !== 0 || r < 0 || r > 2) continue;
+    const [a, b, c] = [0, 1, 2].map((k) => tris[i + k]);
+    const e = (p, q) => [0, 1, 2].map((k) => pos[q * 3 + k] - pos[p * 3 + k]);
+    const [u, v] = [e(a, b), e(a, c)];
+    sums[r][0] += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+    sums[r][1] += Math.abs((uv[b * 2] - uv[a * 2]) * (uv[c * 2 + 1] - uv[a * 2 + 1]) - (uv[c * 2] - uv[a * 2]) * (uv[b * 2 + 1] - uv[a * 2 + 1]));
+  }
+  return sums.map(([area, flat]) => +Math.sqrt(area / Math.max(flat, 1e-6)).toFixed(2));
+}
+
 function simplify(tris, target, pos, nrm, uv) {
   const from = Uint32Array.from(tris);
   if (!target || !from.length) return new Uint32Array(0);
