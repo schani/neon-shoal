@@ -1,8 +1,8 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { RoofCtx } from '../../context';
 import { furnishRoof, type RoofRules, roofscape } from '../../plan';
-import { centreFrame, edgeOut, FLUORESCENT, mixColor, parapet, roofSign, shade, SODIUM } from '../common';
-import { type Block, blockOf, frameColor } from './building';
+import { centreFrame, edgeOut, FLUORESCENT, FRAMES, mixColor, parapet, roofSign, shade, SODIUM } from '../common';
+import { type Block, blockOf } from './building';
 
 /** What the edge of a roof is made of. */
 const RIMS = ['coped', 'rail', 'breeze', 'screen', 'sheet', 'planted', 'eave'] as const;
@@ -35,7 +35,7 @@ export function stacksRoof(w: MeshWriter, c: RoofCtx): void {
   if (ax < 1.2 || az < 1.2) return;
   w.groundDecal('patch', -ax + r(1) * ax, -az + r(2) * az, -ax + r(1) * ax + 1.5, -az + r(2) * az + 1.1, 0, { seed: r(3), tint: 0x6a6a68, opacity: 0.7 });
   const margin = rimOf(c) === 'planted' ? 0.6 : 0.2;
-  furnishRoof(w, roofscape(c, ROOF, hx - margin, hz - margin), { wall: f.wall, slab: f.slab, paint: f.paint, frame: frameColor(f.rnd(91)), lamp: r(5) < 0.5 ? FLUORESCENT : SODIUM });
+  furnishRoof(w, roofscape(c, ROOF, hx - margin, hz - margin), { wall: f.wall, slab: f.slab, paint: f.paint, frame: FRAMES[Math.floor(f.rnd(91) * FRAMES.length)]!, lamp: r(5) < 0.5 ? FLUORESCENT : SODIUM });
 }
 
 /** The open edges of the roof, with whatever keeps people from falling off. */
