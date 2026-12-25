@@ -5,7 +5,9 @@ export const CLUSTER = 64;
 /** Triangles a cluster should have before it ends where the wall turns. */
 const LEAST = 24;
 /** What the levels of detail may be off, in metres; before them comes the drawing as it was made. */
-export const ERRORS = [0.012, 0.03, 0.07, 0.17] as const;
+export const ERRORS = [0.012, 0.025, 0.045, 0.08] as const;
+/** Pixels of the finished picture a level may be off before a finer one takes over. */
+export const TOLERANCE = 0.7;
 export const ALL_LEVELS = (1 << (ERRORS.length + 1)) - 1;
 /** Uints per cluster: unit | levels << 16 | stream << 21 | (triangles - 1) << 24; first index; base vertex; centre and radius as four shorts; cone; slot. */
 export const CLUSTER_WORDS = 7;

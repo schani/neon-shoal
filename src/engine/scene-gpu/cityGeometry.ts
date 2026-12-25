@@ -1,7 +1,7 @@
 import { Box3, BufferAttribute, BufferGeometry, Frustum, IndirectStorageBufferAttribute, Matrix4, Mesh, type NodeMaterial, type Scene, Sphere, Vector3, WebGPUCoordinateSystem, type WebGPURenderer } from 'three/webgpu';
 import { castsShadow, type MeshChunk, type Stream, STREAMS } from '../geometry/meshWriter';
 import { LAYER_REFLECT } from '../layers';
-import { ALL_LEVELS, boundsOf, type Clusters, cluster, CLUSTER_WORDS, ERRORS, FREE, place, type Point } from './clusters';
+import { ALL_LEVELS, boundsOf, type Clusters, cluster, CLUSTER_WORDS, ERRORS, FREE, place, type Point, TOLERANCE } from './clusters';
 import { GrowBuffer } from './growBuffer';
 import { Heap } from './heap';
 import type { LodAnswer, LodRequest } from './lod.worker';
@@ -24,7 +24,7 @@ const mask = (test: (s: Stream) => boolean): number => STREAMS.reduce((m, s, i) 
 const ONE_SIDED = mask((s) => s === 'core' || s === 'detail' || s === 'decal');
 /** What a view draws, by how many pixels a level may be off, and the smallest cluster radius it draws, in pixels. */
 const KINDS: Record<ViewKind, { streams: number; oneSided: number; tolerance: number; least: number }> = {
-  main: { streams: mask(() => true), oneSided: ONE_SIDED, tolerance: 0.7, least: 0.4 },
+  main: { streams: mask(() => true), oneSided: ONE_SIDED, tolerance: TOLERANCE, least: 0.4 },
   shadow: { streams: mask(castsShadow), oneSided: 0, tolerance: 1, least: 0.7 },
   mirror: { streams: mask((s) => s !== 'detail'), oneSided: ONE_SIDED, tolerance: 1.5, least: 1.5 },
 };
@@ -316,7 +316,8 @@ export class CityGeometry {
     u[29] = kind.streams;
     u[30] = kind.oneSided;
     u[31] = this.clusterHeap.high;
-    f[32] = kind.tolerance;
+    // The main view is scaled up over time, and its scale changes with the load: levels must not.
+    f[32] = view.kind === 'main' ? kind.tolerance * view.scale : kind.tolerance;
     f[33] = kind.least;
     device.queue.writeBuffer(this.view, 0, this.viewData);
     device.queue.writeBuffer(this.args, 0, this.argData);

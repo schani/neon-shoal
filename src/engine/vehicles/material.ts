@@ -80,6 +80,7 @@ export function bodyMaterial({ gi, surfaces, art, film, table }: VehicleInputs):
   const s = surfaceVars();
   const glow: N = property('vec3', 'vGlow');
   const m = new SurfaceMaterial(s, gi);
+  m.name = 'vehicles';
   m.userData.moves = true;
   m.positionNode = craft.position();
   const [first, ...others] = [...surfaces.maps, surfaces.noise] as N[];

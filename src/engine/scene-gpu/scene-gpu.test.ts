@@ -89,3 +89,28 @@ test('levels get coarser, stay within the drawing and keep what shines', async (
   expect(coarsest(simplify(lamp))).toBeGreaterThan(0);
   expect(coarsest(simplify(cable))).toBe(0);
 });
+
+test('a sheet drawn from both sides keeps its surface at every level', async () => {
+  await ready;
+  const w = new MeshWriter().stream('core').frame(0, 0, 0).surface(Mat.rubber, 0x202020);
+  const corners = [[0, 0, 0], [1.4, 0, 0], [1.4, 1.2, 0], [0, 1.2, 0]] as const;
+  for (const facing of [1, -1]) {
+    const at = w.count;
+    for (const [x, y, z] of corners) w.vertex(x, y, z, 0, 0, facing, x, y);
+    for (const [a, b, c] of facing > 0 ? [[0, 1, 2], [0, 2, 3]] : [[2, 1, 0], [3, 2, 0]]) w.tri(at + a!, at + b!, at + c!);
+  }
+  const c = w.finish().chunks.core!;
+  const surface = (list: ArrayLike<number>): number => {
+    let sum = 0;
+    for (let i = 0; i < list.length; i += 3) {
+      const [ax, ay, bx, by, cx, cy] = [0, 1, 2].flatMap((k) => [c.position[list[i + k]! * 3]!, c.position[list[i + k]! * 3 + 1]!]) as [number, number, number, number, number, number];
+      sum += Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2;
+    }
+    return sum;
+  };
+  let shown: ArrayLike<number> = c.index;
+  for (const level of simplify(c)) {
+    shown = level ?? shown;
+    expect(surface(shown)).toBeCloseTo(surface(c.index), 3);
+  }
+});
