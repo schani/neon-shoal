@@ -14,12 +14,12 @@ for (let i = 0; i < argv.length; i += 2) o[argv[i].replace(/^--/, '')] = argv[i 
 /** Milliseconds of a frame on an M2 Max nobody else uses. A pass belongs to the first part whose name fits. */
 const PARTS = {
   opaque: [/^OPAQUE/, 4.5],
-  'light and air': [/^\[?(Occlusion|Reflection|Lamps|Air)/, 3.2],
+  'light and air': [/^\[?(Occlusion|Reflection|Lamps|Air)/, 2.8],
   transparent: [/^TRANSPARENT/, 1.4],
-  'lamp shadows': [/^LAMP SHADOWS/, 0.9],
-  'sea mirror': [/^MIRROR/, 0.7],
-  lens: [/^\[?(Autofocus|Depth of field|Glare|Streak|Lens ghosts|Local exposure|Exposure)/, 1.1],
-  'everything else': [/./, 2.2],
+  'lamp shadows': [/^LAMP SHADOWS/, 0.6],
+  'sea mirror': [/^MIRROR/, 0.8],
+  lens: [/^\[?(Autofocus|Depth of field|Glare|Streak|Lens ghosts|Local exposure|Exposure)/, 0.9],
+  'everything else': [/./, 3],
 };
 const FRAME = Object.values(PARTS).reduce((sum, [, ms]) => sum + ms, 0);
 /** Above its share by this factor a part fails, if it takes more than `SMALL` milliseconds. */

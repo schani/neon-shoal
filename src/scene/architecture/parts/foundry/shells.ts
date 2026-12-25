@@ -178,10 +178,16 @@ export const plate: Make = {
 /** Round light in the plating: glass in a bolted ring, or its steel lid swung over it. */
 function scuttle(w: MeshWriter, { k }: Bay, { what, o, x0, y0, x1, y1 }: Part): void {
   const r = (x1 - x0) / 2;
-  const on = what === 'night';
   w.push().translate(x0 + r, (y0 + y1) / 2, o!.z).rotate('x', Math.PI / 2);
   if (what === 'lid') steel(w, k).cylinder(0, 0.05, 0, 0.1, r * 0.94, r * 0.86, 12, 'top');
-  else w.surface(Mat.plastic, on ? 0xffc98e : 0x14181a, { glow: on ? 0.24 : 0, wear: 0.5 }).cylinder(0, 0, 0, 0.02, r * 0.8, r * 0.8, 12, 'top');
-  steel(w, k).cylinder(0, 0, 0, 0.07, r, r, 12, 'none').cylinder(0, 0.07, 0, 0.071, r, r * 0.78, 12, 'none');
+  steel(w, k).cylinder(0, 0, 0, 0.07, r, r, 12, 'none').cylinder(0, 0.07, 0, 0.071, r, r * 0.78, 12, 'none').cylinder(0, 0.07, 0, 0.01, r * 0.78, r * 0.76, 12, 'none');
   w.pop();
+  if (what === 'lid') return;
+  // A room behind the glass, and a cross of bars before it.
+  const [m, y, z] = [x0 + r, (y0 + y1) / 2, o!.z];
+  w.surface(Mat.window, 0x2a2c2b, { seed: what === 'night' ? 0.97 : 0.3 * o!.r(140), wear: 1 });
+  const vert = (t: number, q: number) => w.vertex(m + Math.cos(t) * q, y + Math.sin(t) * q, z + 0.012, 0, 0, 1, 0.5 + (Math.cos(t) * q) / (2.3 * r), 0.5 + (Math.sin(t) * q) / (2.3 * r));
+  const [mid, rim] = [vert(0, 0), Array.from({ length: 13 }, (_, i) => vert((i / 12) * Math.PI * 2, r * 0.79))];
+  for (let i = 0; i < 12; i++) w.tri(mid, rim[i]!, rim[i + 1]!);
+  steel(w, k).box(m - 0.012, y - r * 0.8, z + 0.02, m + 0.012, y + r * 0.8, z + 0.05, 'ktb').box(m - r * 0.8, y - 0.012, z + 0.02, m + r * 0.8, y + 0.012, z + 0.05, 'klr');
 }

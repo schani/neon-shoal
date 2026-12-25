@@ -127,7 +127,10 @@ export class Wearer {
       // What lies under a raincoat is drawn in, down to its hem.
       const ends: N = float(WAIST).sub(long.mul(WAIST - HEM)).max(0.58);
       const under: N = this.flag(3).equal(uint(1)).select(this.channel(5).z, float(0)).mul(smoothstep(0, 0.1, p.y.sub(ends)));
-      p.addAssign(n.mul(this.channel(1).y.sub(under.mul(0.018)).mul(cloth)));
+      p.addAssign(n.mul(mix(this.channel(1).y, float(-0.018), under).mul(cloth)));
+      // Bows and pockets stand off the hips.
+      const hip: N = under.mul(smoothstep(0.95, 1.1, p.y).oneMinus()).mul(0.1).oneMinus();
+      p.mulAssign(vec3(hip, 1, hip));
       If(region.equal(uint(Region.coat)), () => {
         const below: N = float(WAIST).sub(p.y).max(0).toVar();
         const wide: N = this.channel(1).z.mul(83.1).fract().mul(0.16).sub(0.1).mul(long).mul(below).add(1);
@@ -210,6 +213,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
   const body = bodyVars();
   const glow: N = property('vec3', 'pGlow');
   const cover: N = property('float', 'pCover');
+  /** Whether it is there: raincoats fade as the rain stops. */
+  const there: N = property('float', 'pThere');
   const m = new BodyMaterial(s, body, gi);
   m.positionNode = wearer.position();
 
@@ -391,6 +396,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     body.along.assign(vec3(0, 1, 0));
     glow.assign(vec3(0));
     cover.assign(1);
+    there.assign(1);
     const albedo: N = vec3(0.1).toVar();
     const rough: N = float(0.6).toVar();
 
@@ -413,6 +419,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
         const made: N = plastic(n, rough, wet).toVar();
         tint.assign(paint.coat.mul(vec4(1, 1, 1, made.x)));
         edge.assign(made.y);
+        there.assign((G.rain as N).smoothstep(0.1, 0.14));
       }).Else(() => {
         plain(n, albedo, rough, wet);
       });
@@ -529,7 +536,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     m.blendSrc = OneFactor;
     m.blendDst = OneMinusSrcAlphaFactor;
     const air: N = fog.transparent(vec3(1), positionWorld).sub(fog.transparent(vec3(0), positionWorld)).x.clamp(0, 1);
-    m.outputNode = vec4((output as N).rgb.mul(air), cover);
+    m.outputNode = vec4((output as N).rgb.mul(air), cover).mul(there);
   }
   return m;
 }
