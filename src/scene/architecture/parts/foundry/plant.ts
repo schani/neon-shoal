@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { spanOf } from '../common/variety';
-import { arc, type End, rail, skin, sweep } from '../spire/outline';
+import { arc, type End, type Pt, rail, skin, sweep } from '../spire/outline';
 import type { Bay, Make, Part } from './halls';
 import { dark, grating, lit, type Look, MERCURY, pipe, sheet, SODIUM, steel, zinc } from './look';
 import { flange, wheel } from './services';
@@ -85,8 +85,10 @@ export const floor: Make = {
     if (f.s.v[0]! < 0.5) sheet(w, { ...k, skin: Mat.corrugated }, 0.95);
     else w.surface(k.patch, k.patchColor, { wear: 0.95 });
     skin(w, p, 0, top, -DEEP);
-    if (!opens(c, p.left)) w.quad([tipL.x, 0, tipL.z], [inL.x, 0, inL.z], [inL.x, top, inL.z], [tipL.x, top, tipL.z]);
-    if (!opens(c, p.right)) w.quad([inR.x, 0, inR.z], [tipR.x, 0, tipR.z], [tipR.x, top, tipR.z], [inR.x, top, inR.z]);
+    // Ends against a closed neighbour show from both sides.
+    const end = (a: Pt, b: Pt) => w.quad([a.x, 0, a.z], [b.x, 0, b.z], [b.x, top, b.z], [a.x, top, a.z]).quad([b.x, 0, b.z], [a.x, 0, a.z], [a.x, top, a.z], [b.x, top, b.z]);
+    if (!opens(c, p.left)) end(tipL, inL);
+    if (!opens(c, p.right)) end(inR, tipR);
     grating(w);
     sweep(w, p, [[0.02, 0], [0.02, -DEEP]]);
     zinc(w);

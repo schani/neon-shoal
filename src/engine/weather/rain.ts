@@ -24,6 +24,10 @@ function lightMaterial(name: string): NodeMaterial {
 }
 
 const HIDDEN: N = vec4(0, 0, -2, 1);
+/** Share of a splash's clock its droplets fly, as a divisor. */
+const CROWN = 9;
+/** Metres within which lamps light splashes one by one. */
+const LAMPS = 18;
 const seedOf = (salt: number): N => hash33(vec3(float(instanceIndex.mod(4096)), float(instanceIndex.div(4096)).add(salt), salt * 1.7));
 
 /**
@@ -128,16 +132,17 @@ export class Rain {
     return m;
   }
 
+  /** Droplets thrown up where a drop lands, for a frame or two, wherever a lamp catches them. */
   private splashes(): NodeMaterial {
     const m = lightMaterial('rain-splash');
     const strength: N = u(0);
     m.userData.strength = strength;
     const tone: N = varying(vec3(0));
     const life: N = varying(float(0));
-    const lean: N = varying(float(0));
+    const seed: N = varying(vec3(0));
     m.vertexNode = F(() => {
       const r: N = seedOf(41).toVar();
-      const clock: N = G.time.mul(r.y.mul(0.8).add(2.2)).add(r.x.mul(9)).toVar();
+      const clock: N = G.time.mul(r.y.mul(1.6).add(1.6)).add(r.x.mul(9)).toVar();
       const age: N = clock.fract().toVar();
       const j: N = hash22(vec2(float(instanceIndex), clock.floor().mod(83))).toVar();
       const half = 17;
@@ -145,24 +150,34 @@ export class Rain {
       const xz: N = centre.add(j.sub(0.5).mul(half * 2)).toVar();
       const y: N = this.roofs.at(xz).toVar();
       const dist: N = vec3(xz.x, y, xz.y).sub(cameraPosition).length().toVar();
-      const real: N = r.z.mul(r.z).mul(0.07).add(0.035).toVar();
+      const real: N = j.x.mul(29).fract().pow(3).mul(0.13).add(0.03).toVar();
       const size: N = real.max(dist.mul(this.pixel).mul(4)).toVar();
       const base: N = cameraViewMatrix.mul(vec4(xz.x, y.add(0.015), xz.y, 1)).xyz;
       const corner: N = vec3(uv().x.sub(0.5).mul(1.6), uv().y, 0).mul(size);
-      // Gone within a tenth of a second.
-      life.assign(age.mul(3.5));
-      lean.assign(r.x.sub(0.5));
-      tone.assign(this.light(vec3(xz.x, y.add(0.25), xz.y)).mul(strength).mul(real.div(size).pow(1.5)).mul(smoothstep(half * 1.7, half, dist)).mul(exp(dist.mul(G.fogDensity).negate())));
-      return y.lessThan(cameraPosition.y.add(0.5)).and(age.lessThan(0.286)).select(cameraProjectionMatrix.mul(vec4(base.add(corner), 1)), HIDDEN);
+      life.assign(age.mul(CROWN));
+      seed.assign(vec3(j, r.x));
+      const at: N = vec3(xz.x, y.add(0.1), xz.y).toVar();
+      const lit: N = vec3(0).toVar();
+      If(dist.lessThan(LAMPS).and(age.lessThan(1 / CROWN)), () => {
+        lit.assign(this.gi.lamps.air(at, at.sub(cameraPosition).normalize(), float(0.3)).mul(smoothstep(LAMPS, LAMPS * 0.6, dist)).mul(9));
+      });
+      tone.assign(lit.mul(strength).mul(real.div(size).pow(1.5)));
+      return y.lessThan(cameraPosition.y.add(0.5)).and(age.lessThan(1 / CROWN)).and(tone.dot(vec3(1)).greaterThan(0.004)).select(cameraProjectionMatrix.mul(vec4(base.add(corner), 1)), HIDDEN);
     })();
     m.colorNode = F(() => {
-      // A wisp of water thrown up and a breath of spray around its foot. The rings belong to the puddle.
-      const x: N = uv().x.sub(0.5).mul(2).toVar();
-      const y: N = uv().y.toVar();
-      const top: N = life.mul(life.oneMinus()).mul(3).add(0.2);
-      const jet: N = exp(x.sub(lean.mul(y)).div(0.2).pow(2).negate()).mul(smoothstep(top, 0, y));
-      const spray: N = exp(x.div(life.mul(0.4).add(0.2)).pow(2).negate().sub(y.div(0.22).pow(2))).mul(0.6);
-      return vec4(tone.mul(jet.add(spray)).mul(smoothstep(1, 0.7, x.abs())).mul(life.oneMinus().max(0)).mul(0.6), 1);
+      const p: N = vec2(uv().x.sub(0.5).mul(1.6), uv().y).toVar();
+      const sum: N = float(0).toVar();
+      for (let i = 0; i < 4; i++) {
+        const q: N = seed.mul(vec3(17 + i * 5.3, 31 + i * 7.9, 11 + i * 3.7)).fract().toVar();
+        // The stretch of its path a droplet covers while the shutter is open.
+        const aim: N = vec2(q.x.sub(0.5).mul(1.1), q.y.mul(0.5).add(0.4)).toVar();
+        const from: N = aim.mul(life.mul(0.55).add(0.06)).toVar();
+        const along: N = aim.mul(0.36).toVar();
+        const t: N = p.sub(from).dot(along).div(along.dot(along)).clamp(0, 1).toVar();
+        const off: N = p.sub(from).sub(along.mul(t)).length().div(q.z.mul(0.035).add(0.03));
+        sum.addAssign(exp(off.mul(off).negate()).mul(t.mul(-0.7).add(1)).mul(q.z.mul(0.8).add(0.2)));
+      }
+      return vec4(tone.mul(sum).mul(life.oneMinus().max(0)), 1);
     })();
     return m;
   }
@@ -216,7 +231,7 @@ export class Rain {
     this.parts.forEach((p, i) => {
       const k = shares[i]!;
       p.mesh.visible = k > 0.01;
-      p.mesh.count = Math.max(1, Math.floor(p.count * Math.min(1, k * 0.85 + 0.15)));
+      p.mesh.count = Math.max(1, Math.floor(p.count * Math.min(1, k * 0.95 + 0.05)));
       p.strength.value = Math.min(1, k * 3) * (0.55 + 0.45 * k);
     });
   }

@@ -1,9 +1,9 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { roomStyle } from '../../../../model';
 import type { RoofCtx, RoomCtx } from '../../context';
-import { cloth, laundry, openEdge, shade, ventPipe, wire } from '../common';
+import { cloth, glazing, laundry, openEdge, shade, ventPipe, wire } from '../common';
 import { tileEnds } from './eaves';
-import { lotOf, type Skin } from './house';
+import { type Lot, lotOf, type Skin } from './house';
 import { isFlat } from './terrace';
 
 /** Height of the ridge above the wall top, one cell half-width in. */
@@ -105,6 +105,7 @@ export function pitchedRoof(w: MeshWriter, c: RoofCtx): void {
   w.pop();
   if (gable.some(Boolean) && c.crnd(808) < 0.3 && c.headroom > 6) monitor(w, c, M, C, gable.findIndex(Boolean), cover, timber);
   onTop(w, c, M, C);
+  attic(w, c, M, C, cover, lotOf(c));
 }
 
 /** Little roof over a slot in the ridge that once let the smoke out. */
@@ -291,6 +292,50 @@ function onTop(w: MeshWriter, c: RoofCtx, M: readonly P[], C: P): void {
     for (const [x, y] of [[-0.85, 0.7], [0.8, 0.65], [-0.8, -0.85], [0.1, -0.9], [0.85, -0.8]] as const) w.bevelBox(x - 0.17, y - 0.11, 0.02, x + 0.17, y + 0.11, 0.14, 0.05);
     w.pop();
   } else if (r > 0.86) w.prop('satellite_dish', 0.4, 0.5, -l * 0.35, { yaw: c.crnd(817) * 6, wear: 0.7 });
+  w.pop();
+}
+
+/** Somebody lives under the roof as well: a dormer or a pane between the tiles, on a slope that nothing else stands on. */
+function attic(w: MeshWriter, c: RoofCtx, M: readonly P[], C: P, cover: Cover, { timber, second }: Pick<Lot, 'timber' | 'second'>): void {
+  const taken = openEdge(c, Math.floor(c.crnd(811) * 4));
+  const r = (k: number) => c.crnd(880 + k);
+  const k = [0, 1, 2, 3].map((i) => (i + Math.floor(r(0) * 4)) % 4).find((i) => i !== taken && c.edges[i] === 'open' && M[i]!.d === 0);
+  if (k === undefined || c.headroom < 5 || r(1) > 0.62) return;
+  const m = M[k]!;
+  const l = length(m, C) || 1;
+  const p = lerp(C, m, 0.5 + 0.12 * r(2));
+  const steep = Math.atan2(height(C) - height(m), l);
+  const look = { frame: shade(timber, 0.1), seed: 0.5 + 0.5 * r(3), wear: 0.5 };
+  const half = 0.36 + 0.3 * r(4);
+  w.push().frame(p.x, c.y + height(p), p.z, (m.z - C.z) / l, -(m.x - C.x) / l).translate((r(5) - 0.5) * 0.9, 0, 0);
+  if (r(1) < 0.26) {
+    // Panes in a frame a hand above the tiles.
+    w.rotate('x', steep - Math.PI / 2);
+    const tall = 0.35 + 0.25 * r(6);
+    w.stream('core').surface(Mat.wood, timber, { wear: 0.8 }).box(-half - 0.06, -tall - 0.06, -0.05, half + 0.06, tall + 0.06, 0.07, 'k');
+    glazing(w, { x0: -half, x1: half, y0: -tall, y1: tall }, 0.075, look);
+  } else {
+    const [front, y, back] = [0.42, 0.62 + 0.24 * r(6), 0.95];
+    const foot = -front * Math.tan(steep) - 0.05;
+    const rise = 0.14 + 0.2 * r(7);
+    w.stream('core').surface(second.mat, second.color, { wear: second.wear });
+    w.rect(-half - 0.09, foot, half + 0.09, 0.02, front).rect(-half - 0.09, 0.02, -half, y, front).rect(half, 0.02, half + 0.09, y, front);
+    for (const s of [-1, 1]) {
+      const x = s * (half + 0.09);
+      const q = [[x, foot, front], [x, 0, -back], [x, y + rise, -back], [x, y, front]] as const;
+      if (s > 0) w.quad(q[0], q[1], q[2], q[3]);
+      else w.quad(q[1], q[0], q[3], q[2]);
+    }
+    glazing(w, { x0: -half, x1: half, y0: 0.02, y1: y }, front - 0.03, look);
+    const [a, b, t] = [half + 0.24, front + 0.2, 0.045];
+    const at = (z: number) => y + 0.02 + (rise * (front - z)) / (front + back);
+    w.stream('core').surface(cover.tiles ? Mat.galvanised : cover.mat, cover.tiles ? 0x8d8a80 : cover.color, { wear: 0.6 });
+    w.quad([-a, at(b) + t, b], [a, at(b) + t, b], [a, at(-back) + t, -back], [-a, at(-back) + t, -back]).quad([a, at(b), b], [-a, at(b), b], [-a, at(-back), -back], [a, at(-back), -back]);
+    w.quad([-a, at(b), b], [a, at(b), b], [a, at(b) + t, b], [-a, at(b) + t, b]);
+    w.quad([a, at(b), b], [a, at(-back), -back], [a, at(-back) + t, -back], [a, at(b) + t, b]).quad([-a, at(-back), -back], [-a, at(b), b], [-a, at(b) + t, b], [-a, at(-back) + t, -back]);
+    w.stream('core').surface(Mat.wood, timber, { wear: 0.8 }).box(-half - 0.1, -0.06, front - 0.02, half + 0.1, 0.02, front + 0.06, 'k');
+  }
+  if (look.seed > 0.65) w.emit(0, 0.4, 0.8, 0xffb878, 0.8);
   w.pop();
 }
 

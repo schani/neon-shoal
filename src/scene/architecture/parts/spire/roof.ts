@@ -4,7 +4,7 @@ import type { RoofCtx, UnderCtx } from '../../context';
 import { centreFrame, edgeOut } from '../common';
 import { designOf } from './design';
 import { isSpire, tower } from './form';
-import { BEACON, body, COOL, dark, lit, type Look, lookFor, metal, plane } from './look';
+import { beacon, body, COOL, dark, lit, type Look, lookFor, metal, plane } from './look';
 import { plan } from './outline';
 import { cheek, louvres, shelf } from './solids';
 
@@ -156,12 +156,6 @@ function mast(w: MeshWriter, x: number, y: number, z: number, h: number, seed: n
   beacon(w, 0, h, 0);
   if (h > 9) beacon(w, 0.2, h * 0.45, 0);
   w.pop();
-}
-
-/** Red obstruction light. */
-function beacon(w: MeshWriter, x: number, y: number, z: number): void {
-  lit(w, BEACON, 0.75).cylinder(x, y, z, y + 0.2, 0.075, 0.06, 8, 'top');
-  w.light('point', x, y + 0.1, z, { color: BEACON, power: 28, w: 0.15, range: 9 });
 }
 
 /** Steel deck on legs with worn markings and flush edge lights. */
