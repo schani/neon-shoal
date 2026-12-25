@@ -1,11 +1,12 @@
-import type { Camera } from 'three/webgpu';
-import type { Engine, HoloKit, WhalePose } from '../../engine';
+import { type Engine, type HoloKit, type Light, linear, type WhalePose } from '../../engine';
 import { hash, type Town } from '../../model';
 import type { LiveSpec } from './stage';
 
 /** A moving part of a set-piece. `presence` eases 0 → 1 when found and back to 0 when broken. */
 export interface Live {
-  update(dt: number, presence: number, camera: Camera): void;
+  update(dt: number, presence: number): void;
+  /** What it throws on its surroundings this frame. */
+  readonly lights?: readonly Light[];
   dispose(): void;
 }
 
@@ -20,24 +21,6 @@ export function createLive(spec: LiveSpec, engine: Engine, kit: HoloKit, town: T
       return new WhaleSwim(spec, engine, kit);
     case 'koi':
       return koi.add(new School(spec, town));
-    case 'orbiters':
-      return koi.add(new Orbiters(spec));
-    case 'halo': {
-      const halo = kit.halo(spec.radius, spec.hue, spec.hue2);
-      halo.group.position.set(spec.x, spec.y, spec.z);
-      engine.scene.add(halo.group);
-      return {
-        update: (dt, presence) => {
-          halo.presence.value = ease(presence);
-          halo.group.scale.setScalar(0.35 + 0.65 * ease(presence));
-          halo.update(dt);
-        },
-        dispose: () => {
-          halo.group.removeFromParent();
-          halo.dispose();
-        },
-      };
-    }
     case 'beam': {
       const beams = [0, 1].map((i) => {
         const b = kit.beam(spec.length * (i ? 0.7 : 1), spec.color);
@@ -84,6 +67,7 @@ class WhaleSwim implements Live {
   private pitch = 0;
   private roll = 0;
   private lastY = 0;
+  readonly lights: Light[];
   private readonly pose: WhalePose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, turn: 0, lift: 0, phase: 0, beat: 0.5, presence: 0 };
 
   constructor(
@@ -95,7 +79,12 @@ class WhaleSwim implements Live {
     engine.scene.add(this.whale.mesh);
     this.angle = hash(Math.round(spec.x * 7), Math.round(spec.z * 7)) * 6.28;
     this.clock = GLIDE * 0.35;
+    const [r, g, b] = linear(spec.hue);
+    this.lights = [0, 1, 2].map((): Light => ({ kind: 'point', x: 0, y: 0, z: 0, dir: [0, -1, 0], along: [1, 0, 0], r, g, b, range: 20, angle: 1, w: spec.length * 0.16, h: 1, mode: 0, shadow: 0, part: 0 }));
+    this.tone = [r, g, b];
   }
+
+  private readonly tone: readonly [number, number, number];
 
   /** Height and tail effort at a moment of the cycle. */
   private act(t: number): { y: number; beat: number; roll: number } {
@@ -148,6 +137,11 @@ class WhaleSwim implements Live {
     if (this.noseY !== undefined && crossed(nose, this.noseY) && presence > 0.5) this.splash(nose > this.noseY ? 2.4 : 3.2);
     this.noseY = nose;
     this.whale.pose(pose);
+    const power = y > 0 ? ease(presence) * spec.length * 90 : 0;
+    this.lights.forEach((l, i) => {
+      const d = (1 - i) * spec.length * 0.26;
+      Object.assign(l, { x: pose.x + Math.sin(pose.yaw) * d, y: Math.max(0.5, pose.y + Math.sin(pose.pitch) * d), z: pose.z + Math.cos(pose.yaw) * d, r: this.tone[0] * power, g: this.tone[1] * power, b: this.tone[2] * power });
+    });
   }
 
   private noseY: number | undefined;
@@ -196,6 +190,7 @@ export class KoiPond {
   /** Write every fish to the GPU. */
   commit(): void {
     const { place, swim } = this.kit.koi;
+    this.kit.koi.begin();
     let n = 0;
     for (const s of this.shoals)
       for (const f of s.fish) {
@@ -291,34 +286,6 @@ class School implements Shoal {
       const [lo, hi] = this.spec.y;
       f.y = lo + (hi - lo) * (0.5 + 0.5 * Math.sin(this.clock * 0.31 + f.seed * 30));
     }
-  }
-}
-
-/** Giants circling a building, climbing and sinking as they go. */
-class Orbiters implements Shoal {
-  readonly fish: Fish[];
-  presence = 0;
-  private clock = 0;
-
-  constructor(private readonly spec: LiveSpec & { kind: 'orbiters' }) {
-    this.fish = Array.from({ length: spec.count }, (_, i) => ({ x: spec.x, y: spec.y[0], z: spec.z, yaw: 0, speed: 0, turn: 0, phase: i * 2, size: spec.size * (1 - i * 0.18), seed: 0.21 + i * 0.37 }));
-  }
-
-  update(dt: number, presence: number): void {
-    this.presence = ease(presence);
-    this.clock += dt;
-    const { x, z, radius, y, size } = this.spec;
-    const pace = (size * 0.3) / radius;
-    this.fish.forEach((f, i) => {
-      const a = this.clock * pace + (i * 6.2832) / this.fish.length;
-      const r = radius * (1 + 0.05 * Math.sin(this.clock * 0.7 + i * 2));
-      f.x = x + Math.cos(a) * r;
-      f.z = z + Math.sin(a) * r;
-      f.y = y[0] + (y[1] - y[0]) * (0.5 - 0.5 * Math.cos(this.clock * 0.11 + i * 2.4));
-      f.yaw = -a;
-      f.turn = -pace;
-      f.phase += dt * 3.4;
-    });
   }
 }
 

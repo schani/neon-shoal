@@ -7,8 +7,6 @@ import type { Anchor, AnchorKind } from './anchors';
 export type LiveSpec =
   | { kind: 'whale'; x: number; z: number; orbit: number; length: number; height: number; hue: number; hue2: number }
   | { kind: 'koi'; cells: readonly number[]; round?: { x: number; z: number; r: number }; count: number; size: readonly [number, number]; y: readonly [number, number] }
-  | { kind: 'orbiters'; x: number; z: number; radius: number; y: readonly [number, number]; count: number; size: number }
-  | { kind: 'halo'; x: number; y: number; z: number; radius: number; hue: number; hue2: number }
   | { kind: 'beam'; x: number; y: number; z: number; color: number; length: number };
 
 /** One stretch of the grow-in: everything drawn after it pops up about its pivot, `delay` seconds in. */

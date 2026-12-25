@@ -60,6 +60,8 @@ export interface LampLight {
 export class Lights {
   /** Lights that move: headlights, drones. Set anew each frame; at most 64, nearest first. */
   dynamic: readonly Light[] = [];
+  /** Light thrown by moving holograms, set anew each frame; it goes before the others. */
+  projected: readonly Light[] = [];
   readonly shadows: LampShadows;
   /** Samples of the shadow filter. */
   readonly taps: N = uniform(6, 'uint');
@@ -120,7 +122,7 @@ export class Lights {
   }
 
   update(dt: number, camera: PerspectiveCamera): void {
-    const moving = this.dynamic.slice(0, MAX_MOVING);
+    const moving = [...this.projected, ...this.dynamic].slice(0, MAX_MOVING);
     moving.forEach((l, id) => this.pack(id, l));
     if (moving.length) this.touch(0, moving.length * LAMP_STRIDE * 4);
     this.grid.move(moving);

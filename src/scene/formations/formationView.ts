@@ -179,7 +179,7 @@ export class FormationView {
     for (const p of this.pieces.values()) {
       p.age += dt;
       if (!p.lit && p.age > LIGHTS_ON) switched = p.lit = true;
-      for (const l of p.lives) l.update(dt, Math.max(0, Math.min(1, (p.age - LIGHTS_ON) / 1.4)), camera);
+      for (const l of p.lives) l.update(dt, Math.max(0, Math.min(1, (p.age - LIGHTS_ON) / 1.4)));
       if (!p.lawn) continue;
       p.lawn.update(camera);
       const up = 1 - (1 - Math.max(0, Math.min(1, (p.age - 0.3) / 0.9))) ** 3;
@@ -197,7 +197,7 @@ export class FormationView {
         m.scale.set(0.6 + 0.4 * s, s, 0.6 + 0.4 * s);
         m.position.set(f.x * (1 - m.scale.x), f.y * (1 - s), f.z * (1 - m.scale.z));
       }
-      for (const live of l.piece.lives) live.update(dt, Math.max(0, 1 - l.t), camera);
+      for (const live of l.piece.lives) live.update(dt, Math.max(0, 1 - l.t));
       if (l.t < 1) continue;
       for (const m of l.meshes) {
         m.geometry.dispose();
@@ -207,6 +207,7 @@ export class FormationView {
       this.leaving.splice(i, 1);
     }
     this.koi.commit();
+    this.engine.lights.projected = [...this.pieces.values()].flatMap((p) => p.lives.flatMap((l) => l.lights ?? []));
   }
 
   private plant(p: Piece): void {

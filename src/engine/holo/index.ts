@@ -4,12 +4,11 @@ import type { Fog } from '../fog/fog';
 import { Beam } from './beam';
 import { GlowPoints } from './glow';
 import { Grass, GrassPatch } from './grass';
-import { Halo } from './halo';
 import { KoiSwarm } from './koi';
 import { Pools } from './pools';
 import { Whale } from './whale';
 
-export type { Beam, GrassPatch, Halo, KoiSwarm, Whale };
+export type { Beam, GrassPatch, KoiSwarm, Whale };
 export { GLOW_MODES, type GlowMode, type GlowPoint } from './glow';
 export { Grass } from './grass';
 export type { Pool } from './pools';
@@ -24,11 +23,11 @@ export class HoloKit {
   private readonly fog: Fog;
   private readonly noise: StorageTexture;
 
-  constructor(engine: Engine, koiCapacity = 320) {
+  constructor(engine: Engine, koiCapacity = 256) {
     const { scene, gi, sky } = engine;
     this.fog = engine.fog;
     this.noise = sky.noise;
-    this.koi = new KoiSwarm(this.fog, this.noise, koiCapacity);
+    this.koi = new KoiSwarm(gi, this.noise, koiCapacity);
     this.glow = new GlowPoints(this.fog);
     this.pools = new Pools(scene, this.fog, gi, this.noise);
     this.grass = new Grass(gi, this.noise);
@@ -37,10 +36,6 @@ export class HoloKit {
 
   whale(length: number, hue: number, hue2: number): Whale {
     return new Whale(this.fog, this.noise, length, hue, hue2);
-  }
-
-  halo(radius: number, hue: number, hue2: number): Halo {
-    return new Halo(this.fog, this.noise, radius, hue, hue2);
   }
 
   beam(length: number, color: number): Beam {

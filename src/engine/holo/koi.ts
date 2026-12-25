@@ -1,10 +1,9 @@
-import { InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type StorageTexture } from 'three/webgpu';
-import { attribute, cos, float, Fn, mix, normalLocal, positionLocal, sin, smoothstep, varying, vec2, vec3 } from 'three/tsl';
-import type { Fog } from '../fog/fog';
-import { LAYER_REFLECT } from '../layers';
+import { DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type StorageTexture } from 'three/webgpu';
+import { attribute, cos, float, Fn, mix, normalLocal, positionPrevious, sin, smoothstep, varying, vec2, vec3 } from 'three/tsl';
+import type { RadianceVolume } from '../gi/radianceVolume';
+import { lit } from '../materials/lit';
 import type { N } from '../nodes';
 import { tile } from '../sky/noise';
-import { hologram, solidify } from './hologram';
 import { Loft, type Station } from './loft';
 
 const F = Fn as N;
@@ -43,29 +42,29 @@ function geometry(): InstancedBufferGeometry {
   return g;
 }
 
-/** All koi of the town in one draw call, bent by the vertex shader as they swim. */
+/** All carp of the town in one draw call, bent by the vertex shader as they swim. */
 export class KoiSwarm {
   readonly mesh: Mesh;
   /** Per fish: x, y, z, yaw. */
   readonly place: Float32Array;
   /** Per fish: tail phase, turn in 1/m, length in metres, seed. A length of 0 hides it. */
   readonly swim: Float32Array;
+  private readonly wasPlace: Float32Array;
+  private readonly wasSwim: Float32Array;
   private readonly attrs: InstancedBufferAttribute[];
   private readonly geometry = geometry();
 
-  constructor(fog: Fog, noise: StorageTexture, capacity: number) {
-    this.place = new Float32Array(capacity * 4);
-    this.swim = new Float32Array(capacity * 4);
-    this.attrs = [new InstancedBufferAttribute(this.place, 4), new InstancedBufferAttribute(this.swim, 4)];
-    this.geometry.setAttribute('place', this.attrs[0]!);
-    this.geometry.setAttribute('swim', this.attrs[1]!);
+  constructor(gi: RadianceVolume, noise: StorageTexture, capacity: number) {
+    const list = () => new Float32Array(capacity * 4);
+    [this.place, this.swim, this.wasPlace, this.wasSwim] = [list(), list(), list(), list()];
+    this.attrs = [this.place, this.swim, this.wasPlace, this.wasSwim].map((a) => new InstancedBufferAttribute(a, 4));
+    ['place', 'swim', 'wasPlace', 'wasSwim'].forEach((k, i) => this.geometry.setAttribute(k, this.attrs[i]!));
     this.geometry.instanceCount = 0;
 
     const aux: N = attribute('aux', 'vec3');
-    const place: N = attribute('place', 'vec4');
     const swim: N = attribute('swim', 'vec4');
-    const bend = (): { p: N; n: N } => {
-      const src: N = positionLocal;
+    const bend = (place: N, swim: N): { p: N; n: N } => {
+      const src: N = attribute('position', 'vec3');
       const t: N = src.z;
       const L: N = swim.z;
       const d: N = float(0.36).sub(t).mul(L).toVar();
@@ -87,36 +86,46 @@ export class KoiSwarm {
     };
     const seed: N = varying(swim.w);
     const skin: N = varying(vec3(attribute('position', 'vec3') as N));
-    const patch: N = F(() => {
-      const cloud: N = tile(noise, vec2(skin.z.mul(0.21).add(seed.mul(7.7)), aux.z.sub(1).abs().mul(0.12).add(seed.mul(3.1))), 1).r;
-      return smoothstep(0.47, 0.53, cloud.add(seed.mul(0.14).sub(0.07)));
+    const kind: N = varying(aux.x);
+    const round: N = varying(aux.z);
+    const normal: N = varying(F(() => bend(attribute('place', 'vec4'), swim).n)());
+    const albedo: N = F(() => {
+      const isFin: N = smoothstep(0.3, 0.6, kind);
+      const flank: N = round.sub(1).abs().toVar();
+      const cloud = (k: number): N => tile(noise, vec2(skin.z.mul(0.16).add(seed.mul(7.7 + k)), round.mul(0.09).add(seed.mul(3.1 + k * 1.7))), 1);
+      const scales: N = cos(skin.z.mul(230)).mul(cos(round.mul(88))).mul(0.12).add(0.94);
+      // Most are old bronze carp; one in four is a faded red and white, one in eight ink on white.
+      const bronze: N = mix(vec3(0.028, 0.022, 0.012), vec3(0.105, 0.078, 0.038), smoothstep(0.95, 0.3, flank));
+      const white: N = vec3(0.42, 0.37, 0.3);
+      const red: N = mix(white, vec3(0.34, 0.062, 0.018), smoothstep(0.5, 0.56, cloud(0).r.add(smoothstep(0.1, 0.8, flank).mul(0.09))));
+      const ink: N = mix(white, vec3(0.018, 0.017, 0.018), smoothstep(0.47, 0.52, cloud(1).b));
+      const coat: N = seed.greaterThan(0.875).select(ink, seed.greaterThan(0.6).select(red, bronze)).toVar();
+      const web: N = sin(round.mul(38)).mul(0.12).add(0.75);
+      return mix(coat.mul(scales), coat.mul(web).mul(0.8), isFin);
     })();
-    const ink: N = seed.greaterThan(0.72).select(vec3(1, 0.72, 0.12), seed.greaterThan(0.3).select(vec3(1, 0.2, 0.06), vec3(1, 0.12, 0.42)));
-    const pale: N = mix(vec3(0.42, 0.95, 1), vec3(0.95, 0.86, 1), seed);
-    const isFin: N = aux.x.greaterThan(0.5);
-    const color: N = mix(pale.mul(0.45), ink.mul(1.3), patch);
-    const m = hologram(fog, noise, {
-      color,
-      rim: mix(pale, ink, patch.mul(0.65)),
-      detail: isFin.select(sin(aux.z.mul(38)).mul(0.12).add(0.16), smoothstep(0.55, 1, cos(skin.z.mul(120)).mul(cos(aux.z.mul(60)))).mul(0.4).add(0.1)),
-      normal: varying(F(() => bend().n)()),
-      position: F(() => bend().p)(),
-      fill: 0.17,
-      softness: 0.25,
-      gain: 1.7,
-      cover: 0.55,
-    });
+    const m = lit(gi, { albedo, rough: float(0.34), soft: smoothstep(0.3, 0.6, kind).mul(0.6), normal });
+    m.side = DoubleSide;
+    m.userData.moves = true;
+    m.positionNode = F(() => {
+      (positionPrevious as N).assign(bend(attribute('wasPlace', 'vec4'), attribute('wasSwim', 'vec4')).p);
+      return bend(attribute('place', 'vec4'), swim).p;
+    })();
     this.mesh = new Mesh(this.geometry, m);
-    this.mesh.name = 'holo:koi';
+    this.mesh.name = 'koi';
     this.mesh.frustumCulled = false;
-    this.mesh.layers.enable(LAYER_REFLECT);
+    this.mesh.receiveShadow = true;
     this.mesh.visible = false;
-    solidify(this.mesh);
   }
 
+  /** Send every fish to the GPU. Call `begin` before writing the new places. */
   commit(count: number): void {
     this.geometry.instanceCount = count;
     this.mesh.visible = count > 0;
     for (const a of this.attrs) a.needsUpdate = true;
+  }
+
+  begin(): void {
+    this.wasPlace.set(this.place);
+    this.wasSwim.set(this.swim);
   }
 }
