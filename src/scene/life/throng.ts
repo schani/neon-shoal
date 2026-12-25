@@ -115,6 +115,11 @@ export class Throng {
     this.pz = new Float32Array(n + others);
   }
 
+  /** Whether a row of the walkers is a person. */
+  present(i: number): boolean {
+    return this.state[i] !== State.gone;
+  }
+
   /** The town changed. `fresh`: another town altogether, so everybody starts anew; `goal` of them. */
   rebuild(world: World, street: Pavement, goal: number, fresh: boolean): void {
     const { state, cell, walkers: w, street: old } = this;

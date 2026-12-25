@@ -10,7 +10,8 @@ const HOURS: readonly (readonly [until: number, name: string])[] = [
   [14, 'White noon'],
   [16.5, 'Slow afternoon'],
   [18.5, 'Toxic gold'],
-  [20.5, 'Violet dusk'],
+  [19.6, 'Violet dusk'],
+  [20.9, 'Blue hour'],
   [23, 'Neon hour'],
   [24, 'Last orders'],
 ];
@@ -22,10 +23,11 @@ export const HOURS_PER_SECOND = 24 / 600;
 
 /** Where weather tends to go next. Rain is common, storms are rare and short. */
 const NEXT: Record<WeatherId, readonly WeatherId[]> = {
-  clear: ['drizzle', 'drizzle', 'smog', 'clear'],
-  drizzle: ['clear', 'downpour', 'drizzle', 'smog'],
-  downpour: ['storm', 'drizzle', 'drizzle'],
-  smog: ['clear', 'drizzle'],
+  clear: ['mist', 'drizzle', 'smog', 'clear'],
+  mist: ['clear', 'drizzle', 'mist', 'downpour'],
+  drizzle: ['clear', 'downpour', 'mist', 'smog'],
+  downpour: ['storm', 'drizzle', 'mist'],
+  smog: ['clear', 'mist'],
   storm: ['downpour', 'drizzle'],
 };
 

@@ -6,7 +6,7 @@ Click the black sea and a platform rises. Click again and a building grows. Ever
 
 - One verb: put a room here. Left click adds, right click removes, dragging a stroke lays a whole street, undo is unlimited.
 - Rooms react to neighbours: walls, roofs, arches, bridges and signs reshape around every edit.
-- Every edit answers at once: squash-and-stretch pop, dust, a splash, and a note that rises with the floor in the district's scale.
+- Every edit answers at once and physically: a platform surfaces with water pouring off, a room is jacked up floor by floor, its scaffold falls away in sparks, its lights flicker on. A demolished room drops as rubble into the sea. A note rises with the floor in the district's scale.
 - Then step inside and walk the streets you made.
 
 ## The game
@@ -19,11 +19,15 @@ The problem players get better at is **predicting what a shape will turn into, a
 | Uncertainty | 16 formations to discover; hints nudge, never give the recipe |
 | Core loop | Guess → place → see what forms → revise |
 | Something pushes back | Fields: glow and hush, height and view, density and green fight over the same cells |
-| Feedback | Ghost shows the verb, pop + note confirms it, lenses show what changed, condition bars show if it helped |
+| Feedback | A lit scaffold shows the verb, the rise and a note confirm it, lenses show what changed, condition bars show if it helped |
 | Escalation | Wishes gain conditions; earlier residents' homes constrain later ones |
 | Pacing | New tier → spectacle → breather with easy wishes → harder mix |
 | Loops of loops | Shapes make formations → formations make fields → fields house residents → residents raise the tier → the tier brings new life |
 | Dressing | Neon is information: light, noise, plants and antennas are the fields |
+
+### The first minutes
+
+Blue hour, fine rain, the megacity across the bay, a low camera that sways slowly. The first click raises a quay with a lamp and a mooring, the second a house with a lit door, a sign and a smoking stovepipe; its resident comes by boat, under an umbrella, and walks in. A small town is *homely* (`model/size.ts`): most windows lit, a lamp on every corner, fading to the dark majority of a big city by 200 rooms. The camera stays as close as the town is small.
 
 ### Formations
 

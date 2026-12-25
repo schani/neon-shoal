@@ -1,5 +1,5 @@
-import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { cameraViewMatrix, Fn, metalness, mix, normalWorld, property, roughness, vec3, vec4 } from 'three/tsl';
+import { Color, MeshStandardNodeMaterial } from 'three/webgpu';
+import { cameraViewMatrix, float, Fn, metalness, mix, normalWorld, property, roughness, uniform, vec3, vec4 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import type { N } from '../nodes';
 import { CityLighting, type SurfaceVars } from './cityLighting';
@@ -64,4 +64,10 @@ export function lit(gi: RadianceVolume, f: Finish): SurfaceMaterial {
   })();
   if (f.glow) m.emissiveNode = f.glow;
   return m;
+}
+
+/** Galvanised tube. `glow` is light it gives off itself. */
+export function steel(gi: RadianceVolume): { material: SurfaceMaterial; glow: { value: Color } } {
+  const glow: N = uniform(new Color(0, 0, 0));
+  return { material: lit(gi, { albedo: vec3(0.42, 0.42, 0.41), rough: float(0.45), metal: float(0.6), glow }), glow };
 }

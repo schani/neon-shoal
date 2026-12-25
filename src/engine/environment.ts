@@ -2,7 +2,7 @@ import { Color, MathUtils, Vector3 } from 'three/webgpu';
 import { G } from './globals';
 import { SKY } from './sky/skyState';
 
-export const WEATHERS = ['clear', 'drizzle', 'downpour', 'smog', 'storm'] as const;
+export const WEATHERS = ['clear', 'mist', 'drizzle', 'downpour', 'smog', 'storm'] as const;
 export type Weather = (typeof WEATHERS)[number];
 
 interface Key {
@@ -30,8 +30,8 @@ const KEYS: readonly Key[] = [
   { hour: 15.5, zenith: 0x5a7180, horizon: 0xb3b0a2, kelvin: 5700, tint: 0xfff9ee, power: 3.6, glow: 0xffeccc, glowPower: 0.42, night: 0.04 },
   { hour: 17.5, zenith: 0x4f606c, horizon: 0xa89a88, kelvin: 4300, tint: 0xfff3e4, power: 2.7, glow: 0xffd8b0, glowPower: 0.6, night: 0.3 },
   { hour: 19, zenith: 0x364655, horizon: 0x7e7470, kelvin: 3000, tint: 0xffe8da, power: 1.6, glow: 0xffc8a0, glowPower: 0.6, night: 0.6 },
-  { hour: 20, zenith: 0x1d2836, horizon: 0x4a4b54, kelvin: 3000, tint: 0xffe4d4, power: 0.35, glow: 0xf2b48c, glowPower: 0.4, night: 0.82 },
-  { hour: 20.75, zenith: 0x131c28, horizon: 0x32343a, kelvin: 6500, tint: 0xe6e6f0, power: 0.08, glow: 0x9a8078, glowPower: 0.18, night: 0.95 },
+  { hour: 20, zenith: 0x1b2c44, horizon: 0x43536a, kelvin: 3000, tint: 0xffe4d4, power: 0.35, glow: 0xdca08c, glowPower: 0.18, night: 0.82 },
+  { hour: 20.75, zenith: 0x121e2e, horizon: 0x2c3746, kelvin: 6500, tint: 0xe6e6f0, power: 0.08, glow: 0x8a7a7c, glowPower: 0.08, night: 0.95 },
   { hour: 22, zenith: 0x0d141d, horizon: 0x232b30, kelvin: 7600, tint: 0xdfeaf2, power: 0.34, glow: 0x2c343c, glowPower: 0, night: 1 },
   { hour: 24, zenith: 0x0d141c, horizon: 0x222a2e, kelvin: 7800, tint: 0xdfeaf2, power: 0.34, glow: 0x2c343c, glowPower: 0, night: 1 },
 ];
@@ -42,6 +42,8 @@ const SUN_DOWN = 20.7;
 
 interface Mood {
   rain: number;
+  /** How wet the streets get. */
+  wet: number;
   cover: number;
   gloom: number;
   haze: number;
@@ -53,11 +55,12 @@ interface Mood {
 }
 
 const MOODS: Record<Weather, Mood> = {
-  clear: { rain: 0, cover: 0.46, gloom: 0, haze: 0.14, fog: 0.0016, wind: 1.6, swell: 0.08, sun: 1 },
-  drizzle: { rain: 0.35, cover: 0.8, gloom: 0.3, haze: 0.35, fog: 0.0055, wind: 2.6, swell: 0.18, sun: 0.7 },
-  downpour: { rain: 1, cover: 0.95, gloom: 0.65, haze: 0.6, fog: 0.0085, wind: 4.5, swell: 0.4, sun: 0.4 },
-  smog: { rain: 0, cover: 0.6, gloom: 0.15, haze: 1, fog: 0.0075, wind: 0.5, swell: 0.04, sun: 0.6 },
-  storm: { rain: 1, cover: 1, gloom: 1, haze: 0.55, fog: 0.0078, wind: 10, swell: 1, sun: 0.3 },
+  clear: { rain: 0, wet: 0, cover: 0.46, gloom: 0, haze: 0.14, fog: 0.0016, wind: 1.6, swell: 0.08, sun: 1 },
+  mist: { rain: 0.14, wet: 0.85, cover: 0.62, gloom: 0.12, haze: 0.28, fog: 0.0035, wind: 2, swell: 0.12, sun: 0.85 },
+  drizzle: { rain: 0.35, wet: 0.77, cover: 0.8, gloom: 0.3, haze: 0.35, fog: 0.0055, wind: 2.6, swell: 0.18, sun: 0.7 },
+  downpour: { rain: 1, wet: 1, cover: 0.95, gloom: 0.65, haze: 0.6, fog: 0.0085, wind: 4.5, swell: 0.4, sun: 0.4 },
+  smog: { rain: 0, wet: 0, cover: 0.6, gloom: 0.15, haze: 1, fog: 0.0075, wind: 0.5, swell: 0.04, sun: 0.6 },
+  storm: { rain: 1, wet: 1, cover: 1, gloom: 1, haze: 0.55, fog: 0.0078, wind: 10, swell: 1, sun: 0.3 },
 };
 
 /** Black-body colour in linear RGB, normalised to its brightest channel. */
@@ -87,6 +90,8 @@ const aim = (out: Vector3, el: number, az: number) => out.set(Math.sin(az) * Mat
 export class Environment {
   hour = 21;
   weather: Weather = 'drizzle';
+  /** 0 city → 1 hamlet. */
+  homely = 0;
   /** Every lag was skipped since this was last cleared. */
   jumped = false;
   /** Called when lightning strikes: where, how strong (0..1). Thunder is up to the listener. */
@@ -106,6 +111,7 @@ export class Environment {
     const h = ((this.shown % 24) + 24) % 24;
     this.blendMood(dt);
     this.light(h);
+    G.homely.value += (this.homely - G.homely.value) * (1 - Math.exp(-dt * 0.8));
     this.wind(dt);
     this.lightning(dt, settle);
   }
@@ -122,7 +128,7 @@ export class Environment {
     const k = 1 - Math.exp(-dt * 0.7);
     for (const key of Object.keys(to) as (keyof Mood)[]) m[key] += (to[key] - m[key]) * k;
     G.rain.value = m.rain;
-    G.wet.value += (Math.min(1, m.rain * 2.2) - G.wet.value) * (1 - Math.exp(-dt * (m.rain * 2.2 > G.wet.value ? 0.35 : 0.08)));
+    G.wet.value += (m.wet - G.wet.value) * (1 - Math.exp(-dt * (m.wet > G.wet.value ? 0.35 : 0.08)));
     SKY.cover.value = m.cover;
     SKY.gloom.value = m.gloom;
     SKY.haze.value = m.haze;
@@ -156,11 +162,11 @@ export class Environment {
     zenith.add(slate.multiplyScalar(0.3));
     glow.multiplyScalar(1 - m.gloom * 0.85);
     sun.multiplyScalar(m.sun);
-    // Smog is dust: pale ochre by day, orange where only the city lights it.
+    // Smog is dust: pale ochre by day, orange over the city at dusk. In streets and late at night it is dull, so that lamps stay the warm part.
     const thick = (SKY.dust.value = MathUtils.smoothstep(m.haze, 0.62, 1));
     // What gives a street at night its depth is a veil over a city in daylight or seen from above. Dust may hide it.
     G.fogDensity.value = m.fog * MathUtils.lerp((1 - 0.5 * (1 - night)) * MathUtils.lerp(0.4, 1, G.street.value), 1, thick);
-    dust.copy(DUST_DAY).lerp(DUST_NIGHT, night).multiplyScalar(mean);
+    dust.copy(DUST_DUSK).lerp(DUST_NIGHT, Math.max(G.street.value, MathUtils.smoothstep(night, 0.7, 0.95))).lerp(DUST_DAY, 1 - night).multiplyScalar(mean);
     horizon.lerp(dust, thick * 0.85);
     zenith.lerp(dust.multiplyScalar(0.7), thick * 0.8);
 
@@ -218,5 +224,6 @@ export class Environment {
 const slate = new Color();
 const dust = new Color();
 const DUST_DAY = new Color(1.75, 1.2, 0.72);
-const DUST_NIGHT = new Color(8.5, 3, 0.62);
+const DUST_DUSK = new Color(8.5, 3, 0.62);
+const DUST_NIGHT = new Color(3.4, 2.1, 1.35);
 const CITY_HAZE = new Color(0.05, 0.036, 0.029);
