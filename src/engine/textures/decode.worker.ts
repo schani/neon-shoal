@@ -1,3 +1,5 @@
+import { download } from '../download';
+
 /** `most`: pixels of its width that are of use. */
 export interface PictureAsk {
   id: number;
@@ -9,10 +11,9 @@ export type PictureAnswer = { id: number; image: ImageBitmap; whole: boolean } |
 
 /** Fetches and decodes pictures, and makes them smaller, which takes long, where no frame waits for it. */
 async function decode({ url, most }: PictureAsk): Promise<{ image: ImageBitmap; whole: boolean }> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  const file = await download(url, (r) => r.blob());
   const options: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
-  const image = await createImageBitmap(await response.blob(), options).catch(() => {
+  const image = await createImageBitmap(file, options).catch(() => {
     throw new Error(`${url}: not a picture`);
   });
   if (image.width <= most) return { image, whole: true };
