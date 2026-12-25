@@ -29,7 +29,7 @@ const SMALL = 0.5;
 const WORSE = 1.12;
 const NOISE = 0.2;
 /** What does not depend on the machine: per frame in any view, and all graphics memory. */
-const LIMITS = { triangles: 5e6, draws: 3600, 'KB sent': 600, 'MB held': { high: 2300, performance: 1200 }[o.quality] };
+const LIMITS = { triangles: 5e6, draws: 3600, 'KB sent': 600, 'MB held': { high: 2000, performance: 1200 }[o.quality] };
 
 const SETUP = { demo: 'metropolis', size: o.quality === 'performance' ? '1920x1080' : '2560x1440', hour: 21, weather: 'storm', quality: o.quality, scale: 0 };
 const middle = (list) => list.toSorted((a, b) => a - b)[list.length >> 1];

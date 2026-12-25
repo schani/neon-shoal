@@ -51,6 +51,7 @@ export class VoxelField {
     this.surface.name = 'gi.surface';
     this.emission.name = 'gi.emission';
     this.emission.type = HalfFloatType;
+    this.surface.generateMipmaps = this.emission.generateMipmaps = false;
     renderer.initTexture(this.surface);
     renderer.initTexture(this.emission);
   }

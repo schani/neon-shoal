@@ -6,6 +6,7 @@ import type { RadianceVolume } from '../../gi/radianceVolume';
 import { G } from '../../globals';
 import { bakeMips, createBaked, gpuDevice, MIP_WGSL, pipelines } from '../../materials/bake';
 import type { N } from '../../nodes';
+import { PictureQueue } from '../../textures/pictureQueue';
 import type { PeopleAssets, Range } from './assets';
 import type { BodyMesh } from './crowd';
 import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
@@ -212,6 +213,7 @@ export class FarCrowd {
     device.queue.submit([encoder.finish()]);
     for (const t of [a, b, depth]) t.destroy();
     for (const b of [commons, ...spent]) b.destroy();
+    await Promise.all([this.parts, this.form].map((t) => PictureQueue.of(device).pack(renderer, t.map, 'mask')));
   }
 
   begin(): void {
