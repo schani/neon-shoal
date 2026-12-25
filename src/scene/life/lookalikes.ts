@@ -79,8 +79,10 @@ export class Lookalikes {
   private readonly bodies: Kin;
   private readonly bags: Kin;
   private readonly coats: Kin;
-  /** How they stand, see `stands`. */
+  /** How they stand, and where, see `stands`. */
   private readonly stances: Kin;
+  private readonly atX: Float32Array;
+  private readonly atZ: Float32Array;
   readonly tone: Uint8Array;
   private readonly x: Float32Array;
   private readonly z: Float32Array;
@@ -89,6 +91,7 @@ export class Lookalikes {
     [this.faces, this.shapes, this.marks, this.bodies, this.bags, this.coats, this.stances] = [new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people)];
     this.tone = new Uint8Array(people);
     [this.x, this.z] = [new Float32Array(people).fill(Infinity), new Float32Array(people)];
+    [this.atX, this.atZ] = [new Float32Array(people), new Float32Array(people)];
   }
 
   get face(): Int32Array {
@@ -132,15 +135,18 @@ export class Lookalikes {
     this.tone[who] = tone;
   }
 
-  /** Notes how somebody stands, a number for each way; 0 while they walk. */
-  stands(who: number, stance: number): void {
+  /** Notes how somebody stands at a place, a number for each way; 0 when they walk or are gone. */
+  stands(who: number, stance: number, x = 0, z = 0): void {
     this.stances.set(who, stance);
+    this.atX[who] = x;
+    this.atZ[who] = z;
   }
 
   /** Metres from a place to the nearest who stands in this way. */
   alone(who: number, stance: number, x: number, z: number): number {
+    const { stances, atX, atZ } = this;
     let least = Infinity;
-    for (let j = this.stances.after(stance); j >= 0; j = this.stances.after(stance, j)) if (j !== who) least = Math.min(least, (this.x[j]! - x) ** 2 + (this.z[j]! - z) ** 2);
+    for (let j = stances.after(stance); j >= 0; j = stances.after(stance, j)) if (j !== who) least = Math.min(least, (atX[j]! - x) ** 2 + (atZ[j]! - z) ** 2);
     return Math.sqrt(least);
   }
 

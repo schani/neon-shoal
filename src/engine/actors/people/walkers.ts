@@ -73,6 +73,15 @@ export class Walkers {
   readonly clasp = new Float32Array(WALKERS);
   readonly gaits: Gait[] = [];
 
+  /** How many rows are in use at most, and which is the `k`th of them. */
+  get rows(): number {
+    return this.high + WALKERS - this.low;
+  }
+
+  row(k: number): number {
+    return k < this.high ? k : this.low + k - this.high;
+  }
+
   /** Holds out a hand to whoever walks beside them. */
   reaches(i: number): boolean {
     const { right, left } = this.gaits[i].moving;

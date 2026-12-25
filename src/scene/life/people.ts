@@ -107,7 +107,7 @@ function hourShare(h: number): number {
   return 0.6;
 }
 
-const TIER_SHARE = [0.35, 0.6, 0.8, 1, 1.15];
+const TIER_SHARE = [0.85, 0.9, 0.95, 1, 1.15];
 /** People keep this far from the walking player. */
 const CLEAR = 1.6;
 /** Nobody changes clothes closer to the camera than this. */
@@ -125,7 +125,7 @@ const SEATED = 0.75;
 /** People in the streets per room of the town. */
 const PER_ROOM = 1.75;
 /** In a smaller place there is nobody but its residents. */
-const HAMLET = 8;
+const HAMLET = 6;
 /** Bodies tried on for each of the cast. */
 const TRIES = 10;
 /** In a place no bigger than this the residents are all there is to see, and stay where they can be seen. */
@@ -436,6 +436,7 @@ export class People implements Streets {
     // Whoever walks beside them notices.
     p.doing = 'leave';
     const last = this.people.pop()!;
+    this.throng.alike.stands(WALKERS + this.people.length, 0);
     if (last !== p) {
       this.people[i] = last;
       this.dress(i, last);
@@ -862,6 +863,11 @@ export class People implements Streets {
         p.z += (-oz + (ahead > 0.3 ? ox : 0)) * k;
         if (ahead > 0.6) want *= 0.75;
       }
+      if (Math.abs(p.y - DECK_Y) < 1) {
+        const [ox, oz] = this.throng.crowding(p.x, p.z);
+        p.x += ox * dt * 4;
+        p.z += oz * dt * 4;
+      }
     }
 
     if (walking) {
@@ -1020,6 +1026,7 @@ export class People implements Streets {
   /** Hand this frame's state to the body. */
   private show(p: Person, i: number, d: number, dt: number, rain: boolean): void {
     const { puppet } = p.body;
+    const { alike } = this.throng;
     // Seats stand at their own height.
     const y = p.y + (p.settled && p.spot?.seat ? 0 : p.relief);
     [puppet.x, puppet.y, puppet.z, puppet.yaw, puppet.turn] = [p.x, y, p.z, p.yaw, p.turn];
@@ -1027,7 +1034,8 @@ export class People implements Streets {
     const busy = p.doing === 'fall' || (p.settled && ['sit', 'ride', 'dangle', 'browse', 'serve', 'guard'].includes(p.doing));
     const brolly = rain && carriesBrolly(p.look) && (!busy || (p.doing === 'sit' && !!p.actor));
     if (p.rainy !== rain && (p.presence < 0.5 || d > PRIVACY || (!rain && p.look.burden.coat))) p.rainy = rain;
-    p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55, hunch: rain && caught(p.look) && !busy ? 1 : 0 });
+    p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55, hunch: rain && caught(p.look) && !busy ? 1 : 0, alone: (stance) => alike.alone(WALKERS + i, stance, p.x, p.z) });
+    alike.stands(WALKERS + i, p.body.stance, p.x, p.z);
     p.open += Math.max(-dt * 2.5, Math.min(dt * 2.5, (brolly && puppet.holding(Hold.umbrella) > 0.7 ? 1 : 0) - p.open));
     const wet = carriesBrolly(p.look) ? puppet.holding(Hold.umbrella) > 0.35 : p.rainy;
     const { holds, sits } = p.body;

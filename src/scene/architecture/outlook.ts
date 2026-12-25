@@ -13,8 +13,8 @@ const [TREAD, OVERHEAD] = [0.16, 1.95];
 /** Directions somebody looks in, and how far they have to be free. */
 const ROSE = 12;
 const FREE = 4;
-/** A window worth looking out of: metres wide, its sill, its head, and how far before the glass there must be nothing. */
-const WINDOW = { wide: 0.6, sill: 1.4, head: 1.8, clear: 0.7 };
+/** A window worth looking out of: metres wide, its sill, not so low that legs would show, its head, and how far before the glass there must be nothing. */
+const WINDOW = { wide: 0.6, sill: [0.55, 1.35], head: 1.8, clear: 0.7 } as const;
 /** Smaller than this in square metres a floor is a ledge or a sill. */
 const LEDGE = 0.5;
 
@@ -171,7 +171,7 @@ export function windows(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number
     const [a, b, c] = [i * 3, (i + 1) * 3, (i + 2) * 3];
     const [low, high] = [p[a + 1]! - base, p[c + 1]! - base];
     const wide = Math.hypot(p[b]! - p[a]!, p[b + 2]! - p[a + 2]!);
-    if (wide < WINDOW.wide || low > WINDOW.sill || high < WINDOW.head || Math.abs(p[b + 1]! - p[a + 1]!) > 0.01) continue;
+    if (wide < WINDOW.wide || low < WINDOW.sill[0] || low > WINDOW.sill[1] || high < WINDOW.head || Math.abs(p[b + 1]! - p[a + 1]!) > 0.01) continue;
     const [nx, nz] = [((normal[i]! << 24) >> 24) / 127, ((normal[i]! << 8) >> 24) / 127];
     found.push({ kind: 'window', part, x: (p[a]! + p[b]!) / 2, y: base, z: (p[a + 2]! + p[b + 2]!) / 2, dx: nx, dz: nz, size: low, color: 0 });
   }

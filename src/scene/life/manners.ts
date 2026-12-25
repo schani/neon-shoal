@@ -83,6 +83,23 @@ export const STROLLING: readonly (readonly [number, Manner])[] = [
 export const AMBLING = does('walk', behind, behind);
 export const PUSHING = does('walk', Hold.bar, Hold.bar, 'cart');
 
+/** Nobody stands like somebody else closer than this, in metres. */
+const APART = 8;
+/** What one sees of a manner from across the street, as a number: the hands, and whether somebody stands, crouches or sits. */
+export const stanceOf = ({ act, right, left }: Manner): number => 1 + right + left * 32 + (act === 'crouch' ? 1024 : act === 'sit' || act === 'table' ? 2048 : 0);
+
+/** The first of a list, from a turn on and round, that nobody near does, or of `others`; if there is none, the one done furthest away. `alone`: metres to the nearest in a stance. */
+export function unlike(list: readonly Manner[], turn: number, others: readonly Manner[], alone: (stance: number) => number): Manner {
+  let [best, room] = [plain, -1];
+  for (const of of [list, others])
+    for (let k = 0; k < of.length && room < APART; k++) {
+      const m = of[(turn + k) % of.length]!;
+      const d = alone(stanceOf(m));
+      if (d > room) [best, room] = [m, d];
+    }
+  return best;
+}
+
 /** Whether both hands are in it. */
 const both = (m: Manner): boolean => [crossed, page, camera, rail, load, broom, sticks, behind].some((h) => h === m.right) || (m.right === phone && m.left === phone);
 

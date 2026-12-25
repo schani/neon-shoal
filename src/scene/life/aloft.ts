@@ -1,6 +1,7 @@
 import type { Anchor, View, Walkers } from '../../engine';
 import { hash, LEVELS, levelTop, roomStyle, type Town } from '../../model';
 import type { Lookalikes } from './lookalikes';
+import { smooth } from '../rig/smooth';
 import { wrap } from './motion';
 import { Pose } from './pavement';
 import type { Sight } from './sight';
@@ -10,20 +11,32 @@ import { damp, dist, facing } from './world';
 /** Rows of the walkers that are theirs, after everybody in the streets. */
 export const ALOFT = 700;
 /** What share of the places of each kind is taken at the busiest hour: in a hamlet, and in a city. */
-const TAKEN = { roof: [1, 0.5], balcony: [1, 0.7], window: [0.8, 0.45] } as const;
+const TAKEN = { roof: [0.4, 0.9], balcony: [0.8, 1], window: [0.5, 1] } as const;
 /** Rain sends most of them inside. */
 const WET = { roof: 0.2, balcony: 0.45, window: 0.7 } as const;
-/** Most on one roof. */
-const PARTY = 7;
+/** Rain that people dress for. */
+const WETS = 0.1;
+/** Fewest and most on a roof where there is anybody. */
+const PARTY = [2, 8] as const;
 /** Friends stand this far apart. */
 const TALK = [0.7, 1.7] as const;
 /** Strangers looked at before one of them steps out. */
 const TRIES = 12;
 /** Places looked at per frame. */
-const ROUND = 16;
-/** Metres in one frame that make a cut, and within which nobody is drawn who stands behind a building. */
+const ROUND = 48;
+/** Nobody appears closer to the camera than this, and in a new house only after so many seconds. */
+const PRIVACY = 16;
+const WAIT = 1.5;
+/** Metres they come up from below a roof, and out of a wall. */
+const DOWN = 1.9;
+const INDOORS = { balcony: 1.5, window: 0.8 } as const;
+/** Metres in one frame that make a cut. */
 const LEAP = 8;
-const NEAR = 55;
+/** Metres around somebody in view, and around those who will be in a moment: with too few rows for everybody, those come first whom no building hides. */
+const BODY = 1.5;
+const SOON = 14;
+/** Frames between looks past the buildings, close by and further away than so many metres. */
+const LOOKS = [4, 16, 60] as const;
 /** Behind the glass that somebody leans out of. */
 const BACK = 0.06;
 
@@ -46,7 +59,7 @@ interface Place {
 
 /**
  * People above the streets: on roofs, on balconies, at windows. Each keeps to a place, so they cost no more than somebody far away who stands still.
- * They come and go while nobody looks.
+ * They come and go while nobody looks, or up the stairs and through the door.
  */
 export class Aloft {
   private places: Place[] = [];
@@ -55,6 +68,15 @@ export class Aloft {
   private readonly at = new Int32Array(ALOFT).fill(-1);
   private readonly first: number;
   private readonly clear = new Uint8Array(ALOFT).fill(1);
+  /** Dressed for other weather; on their way in. */
+  private readonly stale = new Uint8Array(ALOFT);
+  private readonly going = new Uint8Array(ALOFT);
+  /** 0 to 1: how far out they are. Below 0 they wait. */
+  private readonly out = new Float32Array(ALOFT);
+  private wet = false;
+  /** Rows nobody has, and whether there are fewer rows than people who should be out. */
+  private free = ALOFT;
+  private short = false;
   private turn = 0;
   private frame = 0;
   private met = 0;
@@ -84,13 +106,15 @@ export class Aloft {
     this.places = this.choose(outlooks);
     this.row = new Int16Array(this.places.length).fill(-1);
     this.at.fill(-1);
+    this.free = ALOFT;
     this.places.forEach((p, i) => {
       const r = fresh ? -1 : (known.get(p.id) ?? -1);
       if (r < 0) return;
       this.row[i] = r;
       this.at[r] = i;
+      this.free--;
     });
-    for (let r = 0; r < ALOFT; r++) if (this.at[r]! < 0) this.empty(r);
+    for (let r = 0; r < ALOFT; r++) if (this.at[r]! < 0) this.clean(r);
     if (fresh) this.was.x = Infinity;
   }
 
@@ -114,7 +138,7 @@ export class Aloft {
       const [{ part, y }] = list as [Anchor];
       const kind = y > levelTop(part % LEVELS) - 1 ? 'roof' : 'balcony';
       const turn = hash(part, Math.round(y * 10), 3);
-      const most = kind === 'roof' ? 1 + Math.floor(hash(part, 5) ** 1.3 * PARTY) : list.length;
+      const most = kind === 'roof' ? PARTY[0] + Math.floor(hash(part, 5) * (PARTY[1] - PARTY[0] + 1)) : list.length;
       const left = [...list].sort((a, b) => hash(Math.round(a.x * 20), Math.round(a.z * 20), 7) - hash(Math.round(b.x * 20), Math.round(b.z * 20), 7));
       for (let n = 0; n < most && left.length; ) {
         const a = left.shift()!;
@@ -148,20 +172,27 @@ export class Aloft {
     return (city + (hamlet - city) * this.homely) * busy * (1 - (1 - WET[kind]) * Math.min(1, rain * 2));
   }
 
+  /** Somebody goes in. */
   private empty(r: number): void {
-    const i = this.at[r]!;
-    if (i >= 0) this.row[i] = -1;
+    this.row[this.at[r]!] = -1;
     this.at[r] = -1;
-    this.walkers.seen[this.first + r] = 0;
-    this.alike.put(this.first + r, Infinity, 0);
+    this.free++;
+    this.clean(r);
   }
 
-  /** Somebody steps out. */
-  private fill(i: number): void {
+  private clean(r: number): void {
+    this.walkers.seen[this.first + r] = 0;
+    this.alike.put(this.first + r, Infinity, 0);
+    this.tailor.leave(this.first + r);
+  }
+
+  /** Somebody steps out, this far at first. */
+  private fill(i: number, out: number): void {
     const { alike, tailor, walkers: w } = this;
+    if (!this.free) return;
     const r = this.at.indexOf(-1);
-    if (r < 0) return;
-    const { x, y, z, yaw, pose, quarter } = this.places[i]!;
+    this.free--;
+    const { x, z, yaw, pose, quarter } = this.places[i]!;
     const who = this.first + r;
     let [best, least] = [0, Infinity];
     for (let k = 0; k < TRIES && least; k++) {
@@ -171,12 +202,23 @@ export class Aloft {
     }
     if (best !== this.met) tailor.meet(who, best, quarter);
     tailor.enrol(who, x, z);
-    tailor.pose(who, pose, i);
+    tailor.pose(who, pose, i, x, z);
     alike.put(who, x, z);
-    [this.row[i], this.at[r], this.clear[r]] = [r, i, 1];
-    [w.x[who], w.y[who], w.z[who], w.yaw[who]] = [x, y, z, yaw];
+    [this.row[i], this.at[r], this.clear[r], this.stale[r], this.going[r]] = [r, i, 1, 0, 0];
+    this.out[r] = out;
+    this.place(r);
+    w.yaw[who] = yaw;
     w.still[who] = 1;
     w.speed[who] = w.step[who] = w.glance[who] = w.nod[who] = w.talk[who] = w.clasp[who] = w.seen[who] = 0;
+  }
+
+  /** Up from below, or out of the wall. */
+  private place(r: number): void {
+    const { walkers: w, first, places, at, out } = this;
+    const { kind, x, y, z, yaw } = places[at[r]!]!;
+    const left = 1 - smooth(0, 1, out[r]!);
+    const back = kind === 'roof' ? 0 : INDOORS[kind] * left;
+    [w.x[first + r], w.y[first + r], w.z[first + r]] = [x - Math.sin(yaw) * back, y - (kind === 'roof' ? DOWN * left : 0), z - Math.cos(yaw) * back];
   }
 
   /** `busy`: share of people who are out at this hour. */
@@ -184,14 +226,26 @@ export class Aloft {
     const { places, row, at, first, walkers: w, was, sight } = this;
     const cut = dist(eye.x - was.x, eye.z - was.z) + Math.abs(eye.y - was.y) > LEAP;
     Object.assign(was, { x: eye.x, y: eye.y, z: eye.z });
+    if (rain > WETS !== this.wet) {
+      this.wet = !this.wet;
+      this.stale.fill(1);
+    }
     const shares = { roof: this.share('roof', busy, rain), balcony: this.share('balcony', busy, rain), window: this.share('window', busy, rain) };
+    if (cut) this.turn = 0;
+    if (!this.turn) this.short = places.reduce((n, p) => n + (p.turn < shares[p.kind] ? 1 : 0), 0) > ALOFT;
+    const near = (p: Place): boolean => !this.short || (view.sees(p.x, p.y + 1, p.z, SOON) && sight.clear(p.x, p.z, p.y + 2));
+    if (cut) for (let r = 0; r < ALOFT; r++) if (at[r]! >= 0 && !near(places[at[r]!]!)) this.empty(r);
     for (let k = cut ? places.length : Math.min(ROUND, places.length); k > 0; k--) {
-      const i = (this.turn = (this.turn + 1) % places.length);
+      const i = this.turn;
+      this.turn = (i + 1) % places.length;
       const p = places[i]!;
-      const out = p.turn < shares[p.kind];
-      if (out === row[i]! >= 0 || (!cut && view.sees(p.x, p.y + 1, p.z, 1.5))) continue;
-      if (out) this.fill(i);
-      else this.empty(row[i]!);
+      const out = p.turn < shares[p.kind] && near(p);
+      const r = row[i]!;
+      if (cut || !view.sees(p.x, p.y + 1, p.z, BODY)) {
+        if (r >= 0 && (!out || this.stale[r])) this.empty(r);
+        if (out && row[i]! < 0) this.fill(i, 1);
+      } else if (r >= 0) this.going[r] = out ? 0 : 1;
+      else if (out && dist(p.x - eye.x, p.z - eye.z) > PRIVACY) this.fill(i, -WAIT);
     }
     const ease = damp(dt * 4, 3);
     this.frame++;
@@ -199,10 +253,19 @@ export class Aloft {
       const i = at[r]!;
       if (i < 0) continue;
       const who = first + r;
+      if (this.out[r]! < 1 || this.going[r]) {
+        this.out[r] = Math.min(1, this.out[r]! + (this.going[r] ? -dt : dt));
+        if (this.going[r] && this.out[r]! <= 0) {
+          this.empty(r);
+          continue;
+        }
+        this.place(r);
+      }
       const [x, y, z] = [w.x[who]!, w.y[who]!, w.z[who]!];
-      const due = (this.frame + r) % 4 === 0;
-      if (due || cut) this.clear[r] = dist(x - eye.x, z - eye.z) > NEAR || sight.clear(x, z, y + 2) ? 1 : 0;
-      w.seen[who] = this.clear[r] && view.sees(x, y + 1, z, 1.5) ? 2 : 0;
+      const shown = view.sees(x, y + 1, z, BODY);
+      const due = (this.frame + r) % LOOKS[0] === 0;
+      if (cut || (shown && (this.frame + r) % (dist(x - eye.x, z - eye.z) > LOOKS[2] ? LOOKS[1] : LOOKS[0]) === 0)) this.clear[r] = sight.clear(x, z, y + 2) ? 1 : 0;
+      w.seen[who] = this.clear[r] && shown && this.out[r]! > 0 ? 2 : 0;
       if (due && w.seen[who]) this.act(who, i, time, ease);
     }
   }

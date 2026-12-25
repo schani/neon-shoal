@@ -393,7 +393,8 @@ export class Crowd {
   /** Draws all walkers. */
   walk(time: number): void {
     const { walkers: w, clips } = this;
-    for (let i = w.high ? 0 : w.low; i < WALKERS; i = i + 1 === w.high ? Math.max(w.low, w.high) : i + 1) {
+    for (let k = 0; k < w.rows; k++) {
+      const i = w.row(k);
       if (!w.seen[i]) continue;
       const slot = this.draw(CAST + i, w.x[i]!, w.y[i]!, w.z[i]!, w.yaw[i]!, w.speed[i]!, w.still[i]! > 0.6 ? -1 : w.step[i]!, w.gaits[i]!.size, w.seen[i] === 2);
       if (slot >= 0) w.write(i, this.motion, slot, clips, time);
