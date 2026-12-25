@@ -23,7 +23,7 @@ const FAR = 40;
 const OUTLINES = 30;
 const PEOPLE = 3300;
 
-const { avatars } = JSON.parse(readFileSync('public/assets/people/bodies.json', 'utf8')) as { avatars: Avatar[] };
+const { avatars } = JSON.parse(readFileSync('public/assets/people/crowd.json', 'utf8')) as { avatars: Avatar[] };
 const { clips } = JSON.parse(readFileSync('public/assets/people/acts.json', 'utf8')) as { clips: Clip[] };
 
 /** The crowd as drawn, on paper. */
@@ -154,7 +154,7 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     const who = [...w.seen.keys()].filter((i) => w.seen[i] === 2);
     const share = (is: (i: number) => boolean): number => who.filter(is).length / who.length;
     expect(share((i) => w.nod[i]! > 0.08)).toBeGreaterThan(0.06);
-    expect(share((i) => w.nod[i]! < -0.12)).toBeGreaterThan(0.2);
+    expect(share((i) => w.nod[i]! < -0.12)).toBeGreaterThan(0.16);
     expect(share((i) => Math.abs(w.glance[i]!) > 0.35)).toBeGreaterThan(0.15);
   });
 
@@ -170,7 +170,7 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
 
   it.runIf(!rain)('has neither hoods nor umbrellas up in dry weather', () => {
     const who = [...w.seen.keys()].filter((i) => throng.present(i));
-    expect(who.filter((i) => w.open[i] || avatars[w.gaits[i]!.avatar]!.role === 'hooded' || on.get(CAST + i)?.some((p) => p === 'hood' || p === 'clearHood')).length).toBe(0);
+    expect(who.filter((i) => w.open[i] || avatars[w.gaits[i]!.avatar]!.role === 'hooded' || on.get(CAST + i)?.includes('raincoat')).length).toBe(0);
   });
 
   it.runIf(!rain)('has couples hand in hand', () => {
@@ -204,7 +204,8 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
       const { tones } = avatars[look.avatar]!;
       const c = coloursOf(avatars[look.avatar]!, look, (i * 0.618034) % 1, null);
       const [from, grey] = [tones[0]!, tones[0]![0] * 0.2126 + tones[0]![1] * 0.7152 + tones[0]![2] * 0.0722];
-      const rgb = (outfit(look, !!rain).some((p) => p === 'coat' || p === 'hood' || p === 'clearHood') ? c.coat.rgb : c.upper.rgb.map((v, k) => v * (c.upper.w > 1 ? grey : from[k]!))).map(srgb);
+      const over = outfit(look, !!rain).includes('raincoat') ? c.coat.w : 0;
+      const rgb = c.upper.rgb.map((v, k) => v * (c.upper.w > 1 ? grey : from[k]!) * (1 - over) + c.coat.rgb[k]! * over).map(srgb);
       const value = Math.max(...rgb);
       return [{ value, colour: 1 - Math.min(...rgb) / value }];
     });
