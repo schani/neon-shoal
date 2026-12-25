@@ -62,13 +62,14 @@ if (what === 'motion') {
   for (const [name, , sex, role] of AVATARS) {
     const b = await bakeBody(join(raw, 'av', name), name);
     const layer = avatars.length * 2;
-    const hidden = wardrobe.covered(b);
-    const flag = new Float32Array(b.count * 4);
-    for (let i = 0; i < b.count; i++) flag.set([b.part[i] === 2 ? avatars.length : layer + b.part[i], b.region[i], Math.round(b.ao[i] * 255), hidden[i]], i * 4);
-    const { order, lists } = optimize(b.count, [...b.lods.flat(), ...b.lods.map(([, hair]) => wardrobe.under(b, hair))]);
-    const base = vertices.add(pick({ ...b, flag }, order, WIDTHS));
+    const { mesh: m } = b;
+    const hidden = wardrobe.covered({ ...b, ...m });
+    const flag = new Float32Array(m.count * 4);
+    for (let i = 0; i < m.count; i++) flag.set([m.part[i] === 2 ? avatars.length : layer + m.part[i], m.region[i], Math.round(m.ao[i] * 255), hidden[i] + m.shell[i] * 4], i * 4);
+    const { order, lists } = optimize(m.count, [...b.lods.flat(), ...b.lods.map(([, hair]) => wardrobe.under({ ...b, ...m }, hair))]);
+    const base = vertices.add(pick({ ...m, flag }, order, WIDTHS));
     // What even the shortest coat covers comes last, to be left out under one.
-    const inner = order.map((v) => hidden[v] && b.pos[v * 3 + 1] > 0.92);
+    const inner = order.map((v) => hidden[v] && m.pos[v * 3 + 1] > 0.92);
     const lods = b.lods.map((_, l) => {
       const [kept, gone] = [[], []];
       for (let i = 0; i < lists[l * 2].length; i += 3) {

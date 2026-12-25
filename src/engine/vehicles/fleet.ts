@@ -4,13 +4,18 @@ import type { Emitter } from '../geometry/meshWriter';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
+import { handOver } from '../lend';
 import type { Light } from '../lights/light';
+import { gpuDevice } from '../materials/bake';
 import type { SurfaceLibrary } from '../materials/library';
+import { PictureQueue } from '../textures/pictureQueue';
+import type { Sight } from '../textures/sight';
 import { TextureArray } from '../textures/textureArray';
 import { ART, type Lamp, loadModel, type Model, type ModelInfo, MODELS, type Shape, STRIDE, TIERS, unfold } from './assets';
 import { Exhaust, SHIMMER } from './exhaust';
 import { beaconAt, paired, place, seenFrom, strobesAt, throwLight } from './lamps';
 import { bodyMaterial, glassMaterial, Row, ROWS } from './material';
+import { COAT_SCANS } from './shade.wgsl';
 import { Sparks } from './sparks';
 
 type RGB = readonly [number, number, number];
@@ -79,9 +84,9 @@ export class Fleet {
 
   constructor(
     private readonly scene: Scene,
-    gi: RadianceVolume,
+    private readonly gi: RadianceVolume,
     fog: Fog,
-    surfaces: SurfaceLibrary,
+    private readonly surfaces: SurfaceLibrary,
     film: ExternalTexture,
   ) {
     const art = new TextureArray(gi.renderer, { label: 'vehicle art', kind: 'color', size: 2048, layers: 1, flipY: true, bare: true });
@@ -92,6 +97,19 @@ export class Fleet {
     scene.add(this.sparks.mesh, this.exhaust.mesh);
     this.specks = this.makeSpecks();
     void this.load(art);
+    PictureQueue.of(gpuDevice(gi.renderer)).each((sight) => this.measure(sight));
+  }
+
+  /** Tell the scans on vehicles how large they are on the screen. */
+  private measure(sight: Sight): void {
+    let near = 0;
+    for (const v of this.vehicles) {
+      const kind = v && v.presence > 0 && this.kinds.get(v.model);
+      if (!kind) continue;
+      const e = v.matrix.elements;
+      near = Math.max(near, sight.scale(e[12]!, e[13]!, e[14]!, kind.radius));
+    }
+    for (const [set, size] of COAT_SCANS) this.surfaces.see(set, near, size);
   }
 
   /** Put a machine into the city. Returns null when the streets are full. */
@@ -183,6 +201,7 @@ export class Fleet {
       if (n >= COPIES) return;
       at.who[n] = slot;
       counts.set(at.body, n + 1);
+      this.gi.lamps.shadows.stir(at.body, e[12]!, e[13]!, e[14]!, kind.radius);
     });
     this.table.needsUpdate = true;
     this.sparks.end();
@@ -196,7 +215,7 @@ export class Fleet {
   }
 
   private async load(art: TextureArray): Promise<void> {
-    void art.load(0, ART, 150).catch((e: unknown) => console.warn(e));
+    void art.load(0, ART).catch((e: unknown) => console.warn(e));
     for (const tier of TIERS)
       for (const model of MODELS) await loadModel(model, tier).then((shape) => this.take(model, shape)).catch((e: unknown) => console.warn(`vehicle ${model}.${tier} is missing:`, e));
   }
@@ -206,6 +225,7 @@ export class Fleet {
     for (const [k, a] of Object.entries(attributes)) g.setAttribute(k, a);
     g.setIndex(index);
     g.setDrawRange(first, count);
+    g.boundingSphere = new Sphere();
     const out = Object.assign(new Mesh(g, material), { count: 0 });
     out.name = name;
     out.frustumCulled = false;
@@ -242,6 +262,7 @@ export class Fleet {
     }
     const shared = { position: new BufferAttribute(place, 3), normal: new BufferAttribute(normal, 4, true), facts: new BufferAttribute(facts, 1), uv: new BufferAttribute(uv, 2, true) };
     const triangles = new BufferAttribute(index, 1);
+    for (const a of [...Object.values(shared), triangles]) handOver(this.gi.renderer, a, 'Vehicle geometry');
     const kind = this.kinds.get(model) ?? { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), each: info.lamps.map((lamp) => ({ lamp, count: 1 })), meshes: new Map() };
     info.levels.forEach(({ solid, glass }, i) => {
       const level = info.first + i;

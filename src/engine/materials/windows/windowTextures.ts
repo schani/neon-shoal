@@ -14,15 +14,24 @@ export const paneLayer = (name: (typeof PANES)[number]): number => PANES.indexOf
 export class WindowTextures {
   readonly rooms: ExternalTexture;
   readonly panes: ExternalTexture;
-  /** Resolves when every layer can be seen. */
-  readonly ready: Promise<void>;
+  private readonly arrays: readonly TextureArray[];
 
   constructor(renderer: WebGPURenderer) {
-    const rooms = new TextureArray(renderer, { label: 'rooms', kind: 'color', size: 1024, layers: ROOMS.length, bare: true, fixed: true });
-    const panes = new TextureArray(renderer, { label: 'panes', kind: 'color', size: 1024, layers: PANES.length, bare: true, fixed: true });
+    const rooms = new TextureArray(renderer, { label: 'rooms', kind: 'color', size: 1024, layers: ROOMS.length, bare: true, counted: true });
+    const panes = new TextureArray(renderer, { label: 'panes', kind: 'color', size: 1024, layers: PANES.length, bare: true, counted: true, fixed: true });
+    this.arrays = [rooms, panes];
     this.rooms = rooms.map;
     this.panes = panes.map;
-    const load = (t: TextureArray, layer: number, name: string) => t.load(layer, { small: `/assets/windows/${name}.s.webp`, full: `/assets/windows/${name}.webp` }, 20 + layer);
-    this.ready = Promise.all([...ROOMS.map((_, i) => load(rooms, i, `rooms/${i}`)), ...PANES.map((p, i) => load(panes, i, `panes/${p}`))]).then(() => {});
+    const load = (t: TextureArray, layer: number, name: string) =>
+      t.load(layer, { small: `/assets/windows/${name}.s.webp`, full: `/assets/windows/${name}.webp` }).catch((e: unknown) => console.warn(e));
+    ROOMS.forEach((_, i) => void load(rooms, i, `rooms/${i}`));
+    PANES.forEach((p, i) => void load(panes, i, `panes/${p}`));
+  }
+
+  /** A metre of the closest window covers `scale` pixels on the screen. */
+  see(scale: number): void {
+    const [rooms, panes] = this.arrays;
+    ROOMS.forEach((r, i) => rooms!.see(i, scale * r.size[0]!));
+    PANES.forEach((_, i) => panes!.see(i, scale * 2.4));
   }
 }

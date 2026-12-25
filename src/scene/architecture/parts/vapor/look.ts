@@ -54,7 +54,7 @@ export interface Look {
   rnd(salt: number): number;
 }
 
-const DUST = 0xd8cebd;
+const DUST = 0xaea492;
 const BODIES: readonly MatId[] = [Mat.plaster, Mat.stucco, Mat.peelingPlaster, Mat.plaster, Mat.stucco];
 const PANELS: readonly MatId[] = [Mat.plaster, Mat.mosaic, Mat.peelingPlaster, Mat.stucco, Mat.terrazzo, Mat.whiteTile];
 const STONES: readonly (readonly [MatId, number])[] = [
@@ -83,14 +83,14 @@ export function lookFor(c: RoomCtx): Look {
   const kind = KINDS[b.family(KINDS.length)]!;
   const tubes = choose(TUBES[kind], rnd(4));
   const lamp = choose(LAMPS, rnd(8));
-  const wall = shade(mixColor(c.swatch.wall, DUST, 0.12 + 0.34 * rnd(5)), 0.2 - 0.26 * rnd(6));
+  const wall = shade(mixColor(c.swatch.wall, DUST, 0.12 + 0.34 * rnd(5)), 0.08 - 0.3 * rnd(6));
   return {
     kind,
     body: pick(BODIES, 1),
     wall,
     panel: pick(PANELS, 11),
-    second: rnd(12) < 0.5 ? shade(mixColor(c.swatch.wall, 0x7d776c, 0.4), -0.1 - 0.2 * rnd(13)) : mixColor(wall, 0xd9d2c2, 0.65),
-    trim: mixColor(rnd(14) < 0.7 ? 0xcfc5b3 : 0x8d877c, c.swatch.wall, 0.12),
+    second: rnd(12) < 0.5 ? shade(mixColor(c.swatch.wall, 0x7d776c, 0.4), -0.1 - 0.2 * rnd(13)) : mixColor(wall, 0xb8b0a0, 0.6),
+    trim: mixColor(rnd(14) < 0.7 ? 0xb9b0a0 : 0x857f74, c.swatch.wall, 0.12),
     stone,
     stoneColor,
     steel: pick(STEELS, 3),

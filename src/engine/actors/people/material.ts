@@ -33,7 +33,7 @@ export const PAINTS = 7;
 export const Paint = { upper: 0, lower: 1, hair: 2, coat: 3, accent: 4, skin: 5, gear: 6 } as const;
 
 /** How long a coat is, 0.3 to 0.98 of the longest, and what is special about it, packed into one number. */
-export const coatCut = (length: number, { belt = false, quilt = false, tape = false, piping = false }): number => length + (belt ? 1 : 0) + (quilt ? 2 : 0) + (tape ? 4 : 0) + (piping ? 8 : 0);
+export const coatCut = (length: number, { belt = false, tape = false, piping = false }): number => length + (belt ? 1 : 0) + (tape ? 4 : 0) + (piping ? 8 : 0);
 /** Where coats begin to be cut, and where the longest ends: metres above the ground. */
 const WAIST = 1.02;
 const HEM = 0.45;
@@ -173,6 +173,12 @@ fn personRelief(all: texture_2d_array<f32>, smp: sampler, near: texture_2d_array
 }`);
 
 export const luma = (c: N): N => c.dot(vec3(0.2126, 0.7152, 0.0722));
+/** Cloth that has been worn and washed: paler where it stands out, by 0..1, blotched by dirt, 0..1. Black stays black. */
+const aged = (c: N, raised: N, grime: N): N => {
+  const pale: N = raised.mul(luma(c).smoothstep(0.03, 0.1));
+  const dull: N = mix(vec3(luma(c)), c, grime.mul(0.25).add(0.8).sub(pale.mul(0.3)));
+  return dull.mul(pale.mul(0.22).add(1)).mul(grime.mul(0.5).add(0.72));
+};
 const rand = (p: N): N => sin(p.dot(vec2(127.1, 311.7))).mul(43758.5453).fract();
 
 /** Directions along which a flat coordinate grows over the surface, from its change across the screen. */
@@ -236,7 +242,20 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
   const place: N = b.close.element(layer.shiftRight(1));
   const numbered = (n: number | N, q: N): N => texture(tex.near.relief.map, q).depth(uint(b.shared).add(uint(n))).xyz;
   const shared = (name: (typeof SHARED)[number], q: N): N => numbered(SHARED.indexOf(name), q);
-  const picture: N = draws === 'cards' ? cutOut() : null;
+  /** Stray strands above solid hair: more holes the higher they lie. */
+  const above: N = flags.shiftRight(26).bitAnd(3);
+  const strays = (): N => {
+    const c: N = (personColor as N)(texture(tex.color.map), texture(tex.color.map), texture(tex.near.color.map), texture(tex.near.heads.map), uv(), layer, uint(1), place, ...steps());
+    const own: N = luma(c.rgb).div(luma(texture(tex.color.map, uv()).depth(layer).bias(float(3)).rgb).max(0.004));
+    const wisp: N = shared('cloth', (uv() as N).mul(vec2(9, 2.5)).add(above.toFloat().mul(0.31))).z;
+    const deep: N = above.toFloat().mul(0.28).add(0.42);
+    return vec4(c.rgb, c.a.sub(8 / 255).mul(255 / 247).clamp().mul(smoothstep(deep, deep.add(0.35), own.mul(0.55).add(wisp.mul(0.6)))));
+  };
+  const picture: N = draws === 'cards' ? (Fn(() => {
+    const c: N = vec4(0).toVar();
+    If(above.greaterThan(uint(0)), () => c.assign(strays())).Else(() => c.assign(cutOut()));
+    return c;
+  }) as N)() : null;
 
   if (draws === 'cards') {
     const dither: N = (interleavedGradientNoise as N)((screenCoordinate as N).xy.add((G.frame as N).toFloat().mod(64).mul(5.588238)));
@@ -276,8 +295,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const rubber: N = coat.select(smoothstep(0.4, 0.6, paint.coat.w), float(0)).toVar();
     const cut: N = uint(paint.skin.w).toVar();
     const has = (bit: number): N => coat.and(cut.bitAnd(uint(bit)).greaterThan(uint(0))).select(float(1), float(0));
-    const quilt: N = has(2).mul(rubber.oneMinus()).toVar();
-    const wool: N = coat.or(rib).select(rubber.add(quilt).oneMinus(), float(0)).toVar();
+    const wool: N = coat.or(rib).select(rubber.oneMinus(), float(0)).toVar();
     const thread: N = numbered(wool.greaterThan(0.5).select(uint(SHARED.indexOf('wool')), uint(SHARED.indexOf('poplin'))), flat.mul(2.5)).toVar();
     const weave: N = thread.xy.mul(2).sub(1).mul(wool.mul(1.1).add(0.25));
     const up: N = n.y.mul(0.5).add(0.5);
@@ -286,12 +304,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const shed: N = coat.select(paint.coat.w, gear.select(float(0.3), float(1)));
     const d: N = drops(flat.mul(95), damp.mul(0.7).mul(shed.mul(shed))).add(drops(flat.mul(260).add(7.7), damp.mul(0.5)).mul(0.6)).toVar();
     n.assign(n.add(across.mul(crease.x.add(weave.x).add(d.x.mul(0.7)))).sub(down.mul(crease.y.add(weave.y).sub(d.y.mul(0.7)))).normalize());
-    // Down jackets are puffs between stitches that pucker, belts hold a coat together, and work coats have a strip that throws light back.
+    // Belts hold a coat together, and work coats have a strip that throws light back.
     const height: N = q.y.mul(2.2).toVar();
-    const tube: N = height.add(fold.z.sub(0.5).mul(0.014)).div(0.1).fract().sub(0.5).toVar();
-    const valley: N = smoothstep(0.2, 0.5, tube.abs()).mul(quilt).toVar();
-    const pucker: N = shared('cloth', vec2(flat.x.mul(4.5), height.div(0.1).round().mul(0.37)).add(seed)).x.mul(2).sub(1).mul(valley);
-    n.assign(n.add(down.mul(tube.mul(-0.9).mul(smoothstep(0.5, 0.36, tube.abs())).mul(quilt))).add(across.mul(pucker).mul(0.3)).normalize());
     const strap: N = has(1).mul(smoothstep(0.021, 0.024, height.sub(WAIST + 0.04).abs()).oneMinus());
     const strip: N = has(4).mul(smoothstep(0.024, 0.026, height.sub(1.2).abs()).oneMinus());
     // Hats: six panels sewn together, or knitted ribs. Their charts run round the head.
@@ -305,7 +319,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const lies: N = tailored.greaterThan(0.5).select(vec2(q.x.div(0.96), height.div(1.1)).add(vec2(seed, seed.mul(1.7))), vec2(height.div(0.75).add(seed), q.x.div(0.48))).toVar();
     const bend: N = height.sub(0.57).div(0.17);
     const folds: N = shared('drape', lies).toVar();
-    const loose: N = coat.select(mix(bend.mul(bend).negate().exp().mul(0.65).add(0.35), smoothstep(1.45, 0.6, height).mul(0.75).add(0.25), tailored), float(0)).mul(mix(mix(float(0.75), float(0.6), rubber), float(0.3), quilt)).toVar();
+    const loose: N = coat.select(mix(bend.mul(bend).negate().exp().mul(0.65).add(0.35), smoothstep(1.45, 0.6, height).mul(0.75).add(0.25), tailored), float(0)).mul(mix(float(0.75), float(0.6), rubber)).toVar();
     const slope: N = folds.xy.mul(2).sub(1).mul(1.25).mul(loose).toVar();
     n.assign(n.add(tailored.greaterThan(0.5).select(across.mul(slope.x).sub(down.mul(slope.y)), down.mul(slope.x).sub(across.mul(slope.y)))).normalize());
     s.ao.mulAssign(folds.z.sub(0.6).mul(loose).mul(0.45).add(1).min(1));
@@ -325,12 +339,12 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     sewn.assign(sewn.max(rim.div(0.003).pow(2).negate().exp().mul(sharp)));
     const lift: N = height.div(0.12).fract().sub(0.5).mul(0.12);
     const knob: N = vec2(q.x.sub(0.48).mul(1.25).sub(0.014), lift).div(0.0105).toVar();
-    const button: N = smoothstep(1, 0.8, knob.length()).mul(sharp).mul(height.greaterThan(0.6).and(height.lessThan(1.3)).select(float(1), float(0))).mul(has(1).add(quilt).add(has(8)).clamp().oneMinus()).toVar();
+    const button: N = smoothstep(1, 0.8, knob.length()).mul(sharp).mul(height.greaterThan(0.6).and(height.lessThan(1.3)).select(float(1), float(0))).mul(has(1).add(has(8)).clamp().oneMinus()).toVar();
     n.assign(n.add(across.mul(knob.x).add(down.mul(knob.y)).mul(button).mul(0.35)).normalize());
     // Carrier bags are white, brown, black or red.
     const [bag, paper, drop, ember, card, wood] = [is(Region.bag), is(Region.paper, Region.news), is(Region.drop), is(Region.ember), is(Region.card), is(Region.wood)];
     const kind: N = seed.mul(57.31).fract().toVar();
-    const carrier: N = kind.lessThan(0.4).select(vec3(0.6, 0.61, 0.6), kind.lessThan(0.65).select(vec3(0.34, 0.23, 0.13), kind.lessThan(0.85).select(vec3(0.02), vec3(0.34, 0.03, 0.025))));
+    const carrier: N = kind.lessThan(0.4).select(vec3(0.6, 0.61, 0.6), kind.lessThan(0.65).select(vec3(0.34, 0.23, 0.13), kind.lessThan(0.85).select(vec3(0.02), vec3(0.26, 0.06, 0.05))));
     const own: N = coat.select(paint.coat.rgb, is(Region.steel).select(vec3(0.045), bag.select(carrier, paper.select(vec3(0.7, 0.67, 0.6), drop.or(ember).select(vec3(0.03), card.select(vec3(0.36, 0.23, 0.12), wood.select(vec3(0.2, 0.1, 0.045), paint.gear.rgb))))))).toVar();
     // Newspapers: five columns a page, headlines, a picture.
     const page: N = q.mul(vec2(2, 1)).toVar();
@@ -347,6 +361,9 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const inside: N = px.greaterThan(0.05).and(px.lessThan(0.95)).and(py.greaterThan(0.045)).and(py.lessThan(0.955));
     const print: N = is(Region.news).and(inside).select(photo.select(fold.z.mul(0.5).add(0.35), ink), float(0));
     own.assign(mix(own, vec3(0.035), print));
+    // Pale on folds, shoulders and hem, and at the corners of bags.
+    const raised: N = smoothstep(0.5, 0.95, fold.z).mul(0.7).add(smoothstep(1.28, 1.5, height).add(smoothstep(0.05, 0, height.sub(0.37).abs())).mul(tailored).mul(0.45)).clamp().mul(paint.coat.w.mul(-0.6).add(1));
+    own.assign(mix(own, aged(own, raised, fold.z), coat.or(gear).select(float(1), float(0))));
     // Umbrellas: plain, with a band along the rim, in two colours by turns, or dotted.
     const pattern: N = paint.gear.w;
     const panel: N = q.x.mul(8.01).floor().mod(2);
@@ -354,12 +371,12 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const second: N = pattern.lessThan(0.5).select(float(0), pattern.lessThan(1.5).select(smoothstep(0.84, 0.85, q.y).mul(smoothstep(0.93, 0.94, q.y).oneMinus()), pattern.lessThan(2.5).select(panel, dots))).mul(canopy.select(float(1), float(0)));
     own.assign(mix(own, luma(own).lessThan(0.12).select(vec3(0.42, 0.41, 0.38), vec3(0.02, 0.022, 0.026)), second));
     own.assign(mix(own.mul(strap.mul(0.5).oneMinus()), vec3(0.55, 0.57, 0.58), strip));
-    albedo.assign(own.mul(fold.z.mul(0.4).sub(0.2).mul(coat.select(float(0.25), float(1))).mul(rubber.oneMinus()).add(1)).mul(mix(float(1), thread.z.mul(2), wool)).mul(valley.mul(valley).mul(0.45).oneMinus()).mul(sewn.mul(-0.45).add(1)).mul(button.mul(-0.6).add(1)).mul(joined.mul(0.45).oneMinus()).mul(rib.select(cos(round.mul(64)).mul(0.18).add(0.82), float(1))).mul(mix(float(1), float(0.62), damp.mul(coat.select(paint.coat.w.oneMinus(), float(0.8))))));
-    const dry: N = coat.select(mix(mix(float(0.96), float(0.44), paint.coat.w), float(0.58), quilt), canopy.or(bag).select(float(0.5), gear.or(paper).or(card).or(wood).select(float(0.62), drop.select(float(0.07), float(0.34)))));
+    albedo.assign(own.mul(fold.z.mul(0.4).sub(0.2).mul(coat.select(float(0.25), float(1))).mul(rubber.oneMinus()).add(1)).mul(mix(float(1), thread.z.mul(2), wool)).mul(sewn.mul(-0.45).add(1)).mul(button.mul(-0.6).add(1)).mul(joined.mul(0.45).oneMinus()).mul(rib.select(cos(round.mul(64)).mul(0.18).add(0.82), float(1))).mul(mix(float(1), float(0.62), damp.mul(coat.select(paint.coat.w.oneMinus(), float(0.8))))));
+    const dry: N = coat.select(mix(float(0.96), float(0.44), paint.coat.w), canopy.or(bag).select(float(0.62), gear.or(paper).or(card).or(wood).select(float(0.86), drop.select(float(0.07), float(0.34)))));
     rough.assign(mix(mix(dry, float(0.35), button), dry.min(0.36), damp.mul(0.8)).sub(d.z.mul(0.24)));
     s.soft.assign(coat.or(rib).select(wool.mul(0.45).add(0.05), canopy.or(bag).select(float(0.75), float(0))));
     s.metal.assign(is(Region.steel).select(float(0.6), strip.mul(0.5)));
-    s.f0.assign(mix(mix(vec3(0.04), vec3(0.02), wool), vec3(0.4), s.metal));
+    s.f0.assign(mix(mix(vec3(0.04), vec3(0.02), wool.max(gear.select(float(1), float(0)))), vec3(0.4), s.metal));
     // A lit phone, and what little glows of itself.
     glow.addAssign(paint.accent.rgb.mul(paint.accent.w).mul(has(8)).mul(smoothstep(0.034, 0.036, mid).mul(smoothstep(0.039, 0.041, mid).oneMinus())).mul(smoothstep(0.6, 0.62, height)));
     glow.addAssign(ember.select(vec3(0.5, 0.1, 0.015), vec3(0)));
@@ -439,11 +456,17 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       n.assign(n.add(across.mul(slope.x)).sub(down.mul(slope.y)).normalize());
       const gloss: N = r.z.mul(r.z).toVar();
 
+      const around: N = luma(texture(tex.color.map, uv()).depth(layer).bias(cloth.select(float(5), float(3))).rgb).max(0.004).toVar();
+      const detail: N = luma(c.rgb).div(around).clamp(0.3, 1.8).toVar();
       // Dyed cloth keeps the folds and weave of the photograph.
       const dye: N = is(Region.upper).select(paint.upper, is(Region.shoe).select(vec4(vec3(0.22, 0.2, 0.18), 1), paint.lower)).toVar();
       const dyed: N = mix(c.rgb, vec3(luma(c.rgb)), dye.w.sub(1).max(0)).mul(dye.rgb);
       const cap: N = luma(dyed).max(1e-4);
       c.rgb.assign(mix(c.rgb, dyed.mul(cap.min(0.55).div(cap)), dye.w.min(1).mul(c.a).mul(cloth.select(float(1), float(0)))));
+      // Dark cloth dyed pale would show its shadows as stains.
+      const crisp: N = mix(float(0.3), float(-0.45), luma(dye.rgb).smoothstep(1.6, 5).mul(dye.w.min(1)));
+      const grime: N = shared('cloth', (uv() as N).mul(1.7).add(seed)).z.toVar();
+      c.rgb.assign(mix(c.rgb, aged(c.rgb.mul(detail.pow(crisp)), detail.sub(1.05).mul(1.2).clamp(), grime), cloth.select(c.a, float(0))));
 
       const damp: N = wet.mul(smoothstep(0.1, 0.75, n.y.mul(0.5).add(0.5))).toVar();
       // Beads that catch light on shoulders and wet skin.
@@ -451,7 +474,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       n.assign(n.add(across.mul(bead.x).add(down.mul(bead.y)).mul(cloth.select(float(0.45), float(0.8)))).normalize());
       const worn: N = thread.z.mul(2).sub(1).mul(feel.z).mul(0.8).add(1).clamp(0.3, 1.8);
       albedo.assign(c.rgb.mul(cloth.select(worn.mul(mix(float(1), float(0.5), damp)), float(1))));
-      const dry: N = cloth.select(feel.x.sub(gloss.mul(0.25)), mix(float(0.86), float(0.42), gloss.mul(2.2).clamp()));
+      const dry: N = cloth.select(feel.x.sub(gloss.mul(0.25)).add(grime.sub(0.5).mul(0.2)).add(float(1).sub(detail).mul(0.12)).max(feel.x.sub(0.08)), mix(float(0.86), float(0.42), gloss.mul(2.2).clamp()));
       rough.assign(cloth.select(mix(dry, dry.min(feel.y.mul(0.6).add(0.38)), damp.mul(0.75)).sub(bead.z.mul(0.2)), dry));
       s.f0.assign(cloth.select(vec3(feel.x.greaterThan(0.6).select(float(0.022), float(0.04))), vec3(0.04)));
       s.soft.assign(cloth.select(feel.y.mul(damp.oneMinus()), float(0)));
@@ -463,8 +486,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       s.f0.assign(flesh.select(vec3(0.028), s.f0));
       body.flesh.assign(vec3(1, 0.36, 0.2).mul(bare));
       s.rough.assign(rough);
-      const streak: N = luma(c.rgb).div(luma(texture(tex.color.map, uv()).depth(layer).bias(float(3)).rgb).max(0.004)).clamp(0.3, 1.8);
-      hair(n, streak.sub(1).mul(hairy).add(1), hairy);
+      hair(n, detail.sub(1).mul(hairy).add(1), hairy);
       rough.assign(s.rough);
 
       // Eyes: wet, shaded by their lids, the white never white.

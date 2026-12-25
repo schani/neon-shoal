@@ -133,6 +133,11 @@ export class Life {
     return this.people.folk;
   }
 
+  /** Feet on the ground near the camera: x, y, z by turns. */
+  get treads(): readonly number[] {
+    return this.people.treads.points;
+  }
+
   /** Where food is sold. */
   get stalls(): readonly Spot[] {
     return this.world.stalls;

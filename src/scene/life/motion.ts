@@ -1,8 +1,5 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
 
-/** Math.hypot, several times as fast. */
-export const reach = (x: number, z: number): number => Math.sqrt(x * x + z * z);
-
 export interface Point {
   x: number;
   y: number;

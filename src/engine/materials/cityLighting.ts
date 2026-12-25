@@ -1,10 +1,10 @@
 import { LightingModel } from 'three/webgpu';
-import { cameraPosition, exp2, float, Fn, If, mix, normalView, positionViewDirection, positionWorld, smoothstep, vec2, vec3 } from 'three/tsl';
+import { cameraPosition, float, mix, normalView, positionViewDirection, positionWorld } from 'three/tsl';
+import { ambient } from '../gi/ambient';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import type { Body } from '../lights/lights';
-import { G } from '../globals';
 import type { N } from '../nodes';
-import { ambientOcclusion as screenOcclusion, lampContact, lampNoise, mirrored } from '../pipeline/screenLight';
+import { defer, ambientOcclusion as screenOcclusion } from '../pipeline/screenLight';
 
 /** Per-pixel surface properties, as shader variables. World-space normal. */
 export interface SurfaceVars {
@@ -18,21 +18,13 @@ export interface SurfaceVars {
   soft: N;
 }
 
-/** Scale and bias of F0 for a split-sum GGX lobe (Karis' analytic fit). */
-const envBrdf = /*@__PURE__*/ Fn(([rough, nv]: N[]): N => {
-  const r: N = rough.mul(vec3(-1, -0.0275, -0.572)).add(vec3(1, 0.0425, 1.04));
-  const w: N = rough.mul(0.022).sub(0.04);
-  const a: N = r.x.mul(r.x).min(exp2(nv.mul(-9.28))).mul(r.x).add(r.y);
-  return vec2(a.mul(-1.04).add(r.z), a.mul(1.04).add(w)).max(0);
-});
-
 /** Sun, lamps and voxel GI: GGX highlights, diffuse bounce, glossy reflections, occlusion that knows about small crevices. */
 export class CityLighting extends LightingModel {
   constructor(
     private readonly s: SurfaceVars,
     private readonly gi: RadianceVolume,
     /** For skin, cloth and hair. */
-    private readonly flesh?: Omit<Body, 'tint'>,
+    private readonly living?: Body,
   ) {
     super();
   }
@@ -62,39 +54,20 @@ export class CityLighting extends LightingModel {
   }
 
   override indirect(builder: unknown): void {
-    const { reflectedLight, ambientOcclusion } = (builder as { context: Record<string, N> }).context;
-    const s = this.s;
-    const n: N = s.normal;
-    const v: N = cameraPosition.sub(positionWorld).normalize().toVar();
-    const nv: N = n.dot(v).clamp(1e-3, 1).toVar();
+    const { s, living, gi } = this;
+    if (defer(builder, s, living)) return;
+    const { reflectedLight } = (builder as { context: Record<string, N> }).context;
+    const position: N = positionWorld;
+    const view: N = cameraPosition.sub(position).normalize().toVar();
+    const { normal, rough } = s;
     const near: N = screenOcclusion().toVar();
-    const ao: N = s.ao.min(ambientOcclusion).mul(near).toVar();
-    const base: N = s.albedo.mul(s.metal.oneMinus()).toVar();
-    const lab: N = envBrdf(s.rough, nv).toVar();
-    // Single-scatter lobe plus the energy it loses to repeated bounces.
-    const loss: N = s.f0.mul(lab.x.add(lab.y).clamp(0.2, 1).reciprocal().sub(1)).add(1);
-    const spec: N = s.f0.mul(lab.x).add(lab.y).mul(loss).toVar();
-    const bounced: N = this.gi.probes.irradiance(positionWorld, n).toVar();
-    mirrored.assign(0);
-    const glossy: N = bounced.toVar();
-    const sharp: N = smoothstep(0.52, 0.4, s.rough).toVar();
-    If(sharp.greaterThan(0.01).and(spec.x.max(spec.y).max(spec.z).greaterThan(0.012)), () => {
-      const r: N = v.negate().reflect(n).toVar();
-      // Bumps must not look below their own surface.
-      glossy.assign(mix(bounced, this.gi.reflection(positionWorld.add(n.mul(0.12)), r.normalize(), s.rough), sharp));
-    });
-    const specAo: N = nv.add(ao).pow(exp2(s.rough.mul(-16).sub(1))).sub(1).add(ao).clamp();
-    // Light bouncing inside a bright crevice keeps it brighter than its occlusion alone.
-    const lift: N = base.mul(2.0404).sub(0.3324);
-    const drop: N = base.mul(-4.7951).add(0.6417);
-    const gain: N = base.mul(2.7552).add(0.6903);
-    const open: N = ao.mul(lift).add(drop).mul(ao).add(gain).mul(ao).max(ao);
-    const bolt: N = vec3(0.72, 0.84, 1).mul(G.flash).mul(n.dot(vec3(0.35, 0.86, 0.36)).mul(0.5).add(0.5)).mul(2.5);
-    const lamps = this.gi.lamps.shade({ position: positionWorld, normal: n, view: v, rough: s.rough, f0: s.f0, soft: s.soft, open: s.ao.mul(s.ao).mul(near.sqrt()), mirror: mirrored.mul(sharp).oneMinus(), noise: lampNoise(), ...(this.flesh && { body: { ...this.flesh, tint: s.albedo } }) });
-    const touch: N = lampContact(n, lamps.key, lamps.share);
-    reflectedLight!.directDiffuse.addAssign(lamps.diffuse.mul(touch).add(s.albedo.sqrt().mul(lamps.through)).mul(base).mul(s.f0.oneMinus()));
-    reflectedLight!.directSpecular.addAssign(lamps.specular.mul(touch));
-    reflectedLight!.indirectDiffuse.addAssign(bounced.add(bolt).mul(base).mul(open).mul(spec.oneMinus().clamp()));
-    reflectedLight!.indirectSpecular.addAssign(glossy.add(bolt.mul(sharp).mul(0.3)).mul(spec).mul(specAo));
+    const lamps = gi.lamps.shade({ position, normal, view, rough, f0: s.f0, soft: s.soft, open: s.ao.mul(s.ao).mul(near.sqrt()) });
+    const base: N = s.albedo.mul(s.metal.oneMinus());
+    reflectedLight!.directDiffuse.addAssign(lamps.diffuse.add(s.albedo.sqrt().mul(lamps.through)).mul(base).mul(s.f0.oneMinus()));
+    reflectedLight!.directSpecular.addAssign(lamps.specular);
+    const fuzz: N | undefined = living && s.soft.sub(0.1).max(0).mul(0.4).add(living.strand.mul(0.12));
+    // Bumps must not look below their own surface.
+    const mirror = (): N => gi.reflection(position.add(normal.mul(0.12)), view.negate().reflect(normal).normalize(), rough);
+    reflectedLight!.indirectDiffuse.addAssign(ambient(gi, { ...s, position, view, near, fuzz }, mirror));
   }
 }

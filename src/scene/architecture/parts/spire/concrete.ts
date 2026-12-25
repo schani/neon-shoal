@@ -1,7 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import { did, type Feature, jambs, type Opening, pierced, type Rect, stain } from '../../plan';
+import { choose } from '../common/variety';
 import { fit, fitting } from './additions';
+import { clad } from './clad';
 import { wallRnd } from './design';
 import { cuts, infill, tiles } from './fills';
 import { body, cast, COOL, dark, lit, metal, plane } from './look';
@@ -9,7 +11,7 @@ import { type End, sweep } from './outline';
 import { rect } from './planned';
 import { fillOf, type Kind } from './rules';
 import { type Bay, between, type Family, type Front, frames, modules, piers } from './shaft';
-import { bar, belt, boss, cheek, course, pour, rib, shelf } from './solids';
+import { bar, belt, boss, cheek, course, rib, shelf } from './solids';
 
 const FIN_DEEP = 0.62;
 const capped = (f: Front): boolean => f.s.at === f.s.of - 1 || !f.up;
@@ -98,15 +100,17 @@ function bandWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   const door = bays.findIndex((b) => b.what === 'door');
   const joints = at.filter((_, i) => i > 0 && i < at.length - 1 && (i % 2 === 0 || i === door || i === door + 1));
   const spans = [undefined, ...joints, undefined];
+  // Castings of many years: where one was replaced it shows.
+  const spread = k.skin === 'cast' ? 0.36 : undefined;
   for (let i = 0; i + 1 < spans.length; i++) {
     const [from, to] = [spans[i], spans[i + 1]];
     if (door >= 0 && from === (door ? at[door] : undefined) && to === (door + 1 < at.length - 1 ? at[door + 1] : undefined)) continue;
     const g = 0.009;
     const o = { ...(from !== undefined && { from: from + g }), ...(to !== undefined && { to: to - g }), left: from === undefined ? ends.left : door >= 0, right: to === undefined ? ends.right : door >= 0 };
     const tone = hash(c.cell * 4 + c.wall.edge, c.level, i, 743);
-    cast(w, k.body, k.color, tone);
+    cast(w, k.body, k.color, tone, spread);
     course(w, p, 0, y0, -deep, out, { ...o, under: !f.down });
-    cast(w, k.body, k.color, 1 - tone);
+    cast(w, k.body, k.color, 1 - tone, spread);
     course(w, p, y1, h - 0.012, -deep, out, { ...o, over: !f.up });
   }
   dark(w);
@@ -131,30 +135,44 @@ function bandWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
     for (const x of at) w.box(x - 0.012, y1 - 0.38, -0.2, x + 0.012, y1 + 0.06, 0.2, 't');
     w.stream('core');
   } else for (const x of at.slice(1, -1)) rib(w, x - (f.rhythm ? 0.03 : 0.06), x + (f.rhythm ? 0.03 : 0.06), y0, y1 + 0.06, -deep, f.rhythm ? 0.05 : -0.3, 0.01);
+  // In some zones uprights tie the bands together.
+  if (f.d.b.rnd(1560 + s.zone) < 0.5) {
+    body(w, k);
+    const half = 0.05 + 0.1 * s.v[4]!;
+    for (const x of joints) rib(w, x - half, x + half, 0, h, -deep, out + 0.06 + 0.2 * s.v[0]!, 0.02);
+  }
   const q = c.frnd(c.wall.edge, 40 + c.level);
   if (q < 0.6) w.decal('leak', x0 + q * 2, 0.02, x0 + q * 2 + 0.9, y0 - 0.06, out, { seed: q, opacity: 0.9 });
 }
 
 const CRATE_DEEP = 0.55;
+const CLOSED = [['loggia', 0.36], ['louvre', 0.26], ['blocks', 0.2], ['solid', 0.18]] as const;
 
 /** Measures of the boxes in a zone: front lip, splay at the sides, sill. */
 const mould = (f: Front) => ({ lip: 0.05 + 0.06 * f.s.v[1]!, splay: (f.rhythm === 1 ? 0.09 : 0.16) + 0.14 * f.s.v[2]!, sill: Math.max(0.3, (f.rhythm === 1 ? 0.42 : 0.62) + 0.2 * f.s.v[3]! + 0.36 * f.d.b.rnd(1500 + f.c.level) + f.lift) });
+
+/** A box that fills its wall may go on over the next storey. */
+const joined = ({ s }: Front, { o }: Bay, alone: boolean) => ({ u: alone && !!o?.on.u && s.at < s.of - 1, d: alone && !!o?.on.d && s.at > 0 });
 
 /** Precast boxes, one per window. Rhythms: broad, slim, splayed to one side and back again on the next floor. */
 export const crate: Family = {
   plan(f) {
     const { c, h } = f;
     const { lip, splay, sill } = mould(f);
-    return tiles(f, between(f, CRATE_DEEP, 0.13), sill, h - 0.36, { wall: 1 }).map((b) => {
-      const turn = f.rhythm === 2 && b.x1 - b.x0 > 1 ? ((c.level + b.i) % 2 ? 0.7 : -0.7) * splay : 0;
+    return tiles(f, between(f, CRATE_DEEP, 0.13), sill, h - 0.36, { wall: 1 }).map((b, _, all) => {
+      const on = joined(f, b, all.length < 2);
+      const long = on.u || on.d;
+      const turn = !long && f.rhythm === 2 && b.x1 - b.x0 > 1 ? ((c.level + b.i) % 2 ? 0.7 : -0.7) * splay : 0;
       const side = lip + Math.min(splay, Math.max(0, (b.x1 - b.x0 - 0.3) / 2 - lip));
       const [x0, x1] = [b.x0 + side + turn, b.x1 - side + turn];
       // Some boxes narrow to one side, or have a high sill; floors at work after dark keep all their glass.
       const r = (i: number) => wallRnd(c.cell, c.wall.edge, 70 + b.i * 3 + i, c.level);
-      const free = b.what !== 'door' && !f.late;
-      const by = free && x1 - x0 > 1.5 && r(0) < 0.4 ? (x1 - x0) * (0.25 + 0.25 * r(1)) : 0;
-      const y0 = free && r(0) > 0.72 ? b.y0 + 0.3 + 0.4 * r(1) : b.y0;
-      return { ...b, what: b.what === 'unit' ? 'solid' : b.what, x0: r(2) < 0.5 ? x0 + by : x0, x1: r(2) < 0.5 ? x1 : x1 - by, y0 };
+      const free = !long && b.what !== 'door' && !f.late;
+      const by = free && x1 - x0 > 1.1 && r(0) < 0.4 ? (x1 - x0) * (0.25 + 0.25 * r(1)) : 0;
+      const y0 = on.d ? 0 : free && r(0) > 0.72 ? b.y0 + 0.3 + 0.4 * r(1) : b.y0;
+      // Boxes are deep: what closes one is set back, or left out.
+      const what = b.what === 'unit' ? 'louvre' : b.what === 'solid' || b.what === 'blind' ? choose(CLOSED, b.o?.r(103) ?? r(1)) : b.what;
+      return { ...b, what, x0: r(2) < 0.5 ? x0 + by : x0, x1: r(2) < 0.5 ? x1 : x1 - by, y0, y1: on.u ? h : b.y1 };
     });
   },
   draw: crateWall,
@@ -177,27 +195,29 @@ function crateWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
     const out = 0.27 + 0.025 * seed;
     const cell = cells[i]!;
     const [a, b] = [cell.x0 + (i ? 0.01 : 0), cell.x1 - (i < n - 1 ? 0.01 : 0)];
-    const [e0, e1] = [0.012, h - 0.012];
+    const on = joined(f, bay, n < 2);
+    const [e0, e1] = [on.d ? 0 : 0.012, on.u ? h : h - 0.012];
+    const [foot, head] = [on.d ? 0 : lip, on.u ? 0 : lip];
     // Shadow in the joints; the front lip is one frame, its splays fall back to a flat reveal around the pane.
-    pierced(dark(w), { x0: i ? a - 0.01 : a, y0: 0, x1: i < n - 1 ? b + 0.01 : b, y1: h }, [{ x0: a + lip / 2, y0: e0 + lip / 2, x1: b - lip / 2, y1: e1 - lip / 2 }], out - 0.03);
+    pierced(dark(w), { x0: i ? a - 0.01 : a, y0: 0, x1: i < n - 1 ? b + 0.01 : b, y1: h }, [{ x0: a + lip / 2, y0: e0 + foot / 2, x1: b - lip / 2, y1: e1 - head / 2 }], out - 0.03);
     cast(w, k.body, k.color, seed, 0.18);
-    w.rect(a, e0, a + lip, e1, out).rect(b - lip, e0, b, e1, out).rect(a + lip, e1 - lip, b - lip, e1, out).rect(a + lip, e0, b - lip, e0 + lip, out);
+    w.rect(a, e0, a + lip, e1, out).rect(b - lip, e0, b, e1, out);
     const z = -deep + 0.14;
-    w.quad([a + lip, e0 + lip, out], [b - lip, e0 + lip, out], [c1, d0, z], [c0, d0, z]);
-    w.quad([c0, d1, z], [c1, d1, z], [b - lip, e1 - lip, out], [a + lip, e1 - lip, out]);
-    w.quad([a + lip, e0 + lip, out], [c0, d0, z], [c0, d1, z], [a + lip, e1 - lip, out]);
-    w.quad([c1, d0, z], [b - lip, e0 + lip, out], [b - lip, e1 - lip, out], [c1, d1, z]);
+    if (!on.d) w.rect(a + lip, e0, b - lip, e0 + lip, out).quad([a + lip, e0 + lip, out], [b - lip, e0 + lip, out], [c1, d0, z], [c0, d0, z]);
+    if (!on.u) w.rect(a + lip, e1 - lip, b - lip, e1, out).quad([c0, d1, z], [c1, d1, z], [b - lip, e1 - lip, out], [a + lip, e1 - lip, out]);
+    w.quad([a + lip, e0 + foot, out], [c0, d0, z], [c0, d1, z], [a + lip, e1 - head, out]);
+    w.quad([c1, d0, z], [b - lip, e0 + foot, out], [b - lip, e1 - head, out], [c1, d1, z]);
     if (what === 'door') {
       infill(w, f, bay, z - 0.125);
       continue;
     }
     cheek(w, c0, d0, d1, -deep, z, 1);
     cheek(w, c1, d0, d1, -deep, z, -1);
-    shelf(w, c0, c1, d0, -deep, z, true);
-    shelf(w, c0, c1, d1, -deep, z, false);
+    if (!on.d) shelf(w, c0, c1, d0, -deep, z, true);
+    if (!on.u) shelf(w, c0, c1, d1, -deep, z, false);
     infill(w, f, bay, -deep);
     // Sill flashing, turned down over the splay.
-    w.stream('detail').surface(Mat.galvanised, 0x8f9496, { wear: 0.6 }).box(c0 - 0.03, d0 - 0.015, z - 0.05, c1 + 0.03, d0 + 0.012, z + 0.05, 'k').stream('core');
+    if (!on.d) w.stream('detail').surface(Mat.galvanised, 0x8f9496, { wear: 0.6 }).box(c0 - 0.03, d0 - 0.015, z - 0.05, c1 + 0.03, d0 + 0.012, z + 0.05, 'k').stream('core');
     if (seed < 0.4) w.decal('leak', a + 0.02, 0.02, a + 0.5, 0.5, out, { seed, opacity: 0.8 });
   }
 }
@@ -398,7 +418,7 @@ function blankWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   sweep(w, p, [[0, 0], [h - 0.012, 0]], { from: x1 });
   const holes = bays.filter((b) => b.o);
   const parts = bays.filter((b) => b.part);
-  pour(w, k.plane, k.planeColor, [x0, 0, x1, h], 0, r(3), [...holes.filter((b) => !b.o!.z), ...parts]);
+  clad(w, f, [x0, 0, x1, h], 0, r(3), [...holes.filter((b) => !b.o!.z), ...parts]);
   for (const b of parts) pushed(w, f, b, b.part!, holes.filter((q) => q.o!.z === b.part!.z));
   for (const b of holes) hole(w, f, b, b.o!);
   for (const b of bays) if (!b.o && !b.part) fit(w, f, b, 0.01);
@@ -432,7 +452,7 @@ function hole(w: MeshWriter, f: Front, b: Bay, { z, reveal, on }: Opening<Kind>)
 /** Part of the wall cast further out, on a sloping foot and under a lead hood, or further in. */
 function pushed(w: MeshWriter, f: Front, { x0, y0, x1, y1 }: Bay, { z, on, r }: Feature<Kind>, holes: readonly Bay[]): void {
   const { k } = f;
-  pour(w, k.body, k.color, [x0, y0, x1, y1], z, r(110), holes);
+  clad(w, f, [x0, y0, x1, y1], z, r(110), holes);
   body(w, k);
   if (z < 0) return jambs(w, { x0, y0, x1, y1 }, 0, z, on);
   if (!on.l) cheek(w, x0, y0, y1, 0, z, -1);

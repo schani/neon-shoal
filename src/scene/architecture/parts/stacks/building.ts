@@ -32,12 +32,12 @@ const PAINTS = [0x4f6a66, 0x5a4636, 0x3f5f55, 0x6b4234, 0x5d4448, 0x46525e, 0x6a
 
 /** What each kind was finished in. */
 const WALLS: Record<Structure, readonly MatId[]> = {
-  scatter: [Mat.stainedConcrete, Mat.peelingPlaster, Mat.paintedBrick, Mat.mosaic],
-  balconies: [Mat.peelingPlaster, Mat.plaster, Mat.mosaic, Mat.stucco],
+  scatter: [Mat.stainedConcrete, Mat.peelingPlaster, Mat.paintedBrick, Mat.glazedMosaic],
+  balconies: [Mat.peelingPlaster, Mat.plaster, Mat.glazedMosaic, Mat.stucco],
   gallery: [Mat.plaster, Mat.stainedConcrete, Mat.tile],
-  ribbon: [Mat.panel, Mat.castConcrete, Mat.mosaic, Mat.tile],
+  ribbon: [Mat.panel, Mat.castConcrete, Mat.glazedMosaic, Mat.tile],
   frame: [Mat.stainedConcrete, Mat.castConcrete],
-  oriels: [Mat.tile, Mat.mosaic, Mat.stucco],
+  oriels: [Mat.tile, Mat.glazedMosaic, Mat.stucco],
   party: [Mat.stainedConcrete, Mat.peelingPlaster, Mat.plaster],
   fins: [Mat.stucco, Mat.castConcrete, Mat.tile],
 };

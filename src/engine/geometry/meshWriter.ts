@@ -46,7 +46,7 @@ export const Mat = {
    * its lamps and curtains; higher seeds are lit for more of the night, and any glow keeps the light on. The tint paints the frame.
    */
   window: 17,
-  /** Sign atlas. uv from SIGN_SLOTS; glows in the tint colour, painted at glow 0. Seed above 0.86 blinks. */
+  /** Drawn or set sign, see `signFace`; painted at glow 0. Seed of a drawn one: above 0.86 it blinks. */
   sign: 18,
   /** Bare neon tube or LED strip in the tint colour. */
   neon: 19,
@@ -129,6 +129,9 @@ export const Mat = {
   concreteFloor: 62,
   /** Stained suspended ceiling panels, 60 cm. */
   ceiling: 63,
+  /** Bricks of glazed tile, 4 × 13 cm, and mosaic of 4.5 cm: the tint is the glaze. */
+  glazedTile: 64,
+  glazedMosaic: 65,
   /** Plate glass before a deep, bright shop with goods and people. Used like `window`; start it 0–0.6 m above the floor. */
   shopWindow: 80,
   /** Etched or film-covered glass. Used like `window`. */
@@ -137,6 +140,8 @@ export const Mat = {
   glassBlock: 82,
   /** Dirty greenhouse glazing with wet plants behind, uv in metres; the tint is the colour of the lamps. */
   glasshouse: 83,
+  /** Glass under coloured film, a bar or a karaoke box behind it. Used like `window`; the tint is the film and the light through it. */
+  glassDyed: 84,
 } as const;
 export type MatId = (typeof Mat)[keyof typeof Mat];
 
@@ -288,7 +293,7 @@ export interface Anchor {
 export type AnchorKind =
   | 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks' | 'spores'
   | 'door' | 'lamp' | 'perch' | 'seat' | 'counter' | 'stall' | 'queue' | 'lean' | 'shelter' | 'smokers' | 'game' | 'stop' | 'drop'
-  | 'berth' | 'landing' | 'block';
+  | 'berth' | 'landing' | 'block' | 'guard';
 
 export interface Emitter {
   x: number;
@@ -365,6 +370,8 @@ export class MeshWriter {
   private data = 0xff000000;
   /** Part id stamped on every vertex. */
   part = 0;
+  /** Number of the next sign, see `signOf`, and what the signs of the room so far say. */
+  readonly signs = { next: 0, names: new Set<string>() };
   readonly emitters: Emitter[] = [];
   readonly anchors: Anchor[] = [];
   readonly props: PropRef[] = [];

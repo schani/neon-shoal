@@ -77,12 +77,13 @@ export function lookFor(c: RoomCtx): Look {
 export const concrete = (w: MeshWriter, k: Look): MeshWriter => w.surface(k.frame, k.frameColor, { wear: 0.9 });
 export const rust = (w: MeshWriter): MeshWriter => w.surface(Mat.rust, 0x7a5a45, { wear: 0.9 });
 
-/** Grow lamps seen through wet glass: magenta, or a plain warm white. */
-export const GROW = 0xff74d8;
+/** Grow lamps seen through wet glass: pinkish LEDs, or a plain warm white. */
+export const GROW = 0xf59adf;
 export const PLAIN = 0xffeed8;
+const SODIUM = 0xffb871;
 export const DARK = 0x3c443c;
-/** Lamp of a greenhouse; `t` 0..1. Every grower swears by one kind. */
-export const lampOf = (k: Look, t: number): number => (t < 0.35 + 0.6 * k.rnd(165) ? GROW : PLAIN);
+/** Lamp of a greenhouse; `t` 0..1. Every grower swears by one kind, and LEDs burn in a third of the panes at most. */
+export const lampOf = (k: Look, t: number): number => (k.rnd(165) < 0.6 && t < 0.33 ? GROW : k.rnd(169) < 0.35 ? SODIUM : PLAIN);
 
 const DRUMS = [0x5e6f78, 0x857e6e, 0x596356, 0x6b5a4e] as const;
 /** What the sun left of a plastic drum's colour. */

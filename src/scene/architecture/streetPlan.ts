@@ -28,6 +28,8 @@ const GUTTER = 0.3;
 const RAIL = 0.2;
 /** What stands on a street leaves this much of it free. */
 export const LANE = 2.65;
+/** Half the strip along the middle line of a street that nothing at all stands in. */
+export const AISLE = 0.8;
 /** Room a walker needs around their middle. */
 const BODY = 0.3;
 /** Lip that a lowered kerb keeps. */
@@ -301,6 +303,17 @@ export class StreetPlan {
     return near;
   }
 
+  /** Middle lines of the lane, each starting at a seam: to the seam opposite, or to the middle of the cell where there is none. */
+  aisles(): { side: number; x0: number; z0: number; x1: number; z1: number }[] {
+    const c = this.corners;
+    const mid = (k: number, i: number) => (c[k * 2 + i]! + c[((k + 1) & 3) * 2 + i]!) / 2;
+    const joined = (k: number) => this.sides[k & 3] === 'joined';
+    return [0, 1, 2, 3].filter((k) => joined(k) && !(k > 1 && joined(k + 2))).map((k) => {
+      const [x1, z1] = [0, 1].map((i) => (joined(k + 2) ? mid(k ^ 2, i) : (mid(k, i) + mid(k ^ 2, i)) / 2)) as [number, number];
+      return { side: k, x0: mid(k, 0), z0: mid(k, 1), x1, z1 };
+    });
+  }
+
   /** On the pavement or the quay's edge. */
   paved(x: number, z: number): boolean {
     return this.out(x, z).f < 1;
@@ -556,11 +569,15 @@ export class Ground {
 
   /** The nearest place where somebody `radius` wide does not stand inside anything. */
   clear(x: number, y: number, z: number, radius: number): readonly [number, number] {
-    for (const b of this.near(x, z)) {
-      const d = Math.hypot(x - b.x, z - b.z);
-      const r = b.size + radius;
-      if (Math.abs(b.y - y) < 1 && d < r && d > 1e-3) [x, z] = [b.x + ((x - b.x) / d) * r, b.z + ((z - b.z) / d) * r];
-    }
+    for (let pass = 0; pass < 3; pass++)
+      for (const b of this.near(x, z)) {
+        const d = Math.hypot(x - b.x, z - b.z);
+        const r = b.size + radius;
+        if (Math.abs(b.y - y) >= 1 || d >= r) continue;
+        // Out of one thing and into the next: the front of either is open.
+        const [ox, oz] = pass || d < 1e-3 ? [b.dx, b.dz] : [(x - b.x) / d, (z - b.z) / d];
+        [x, z] = [b.x + ox * r, b.z + oz * r];
+      }
     return [x, z];
   }
 

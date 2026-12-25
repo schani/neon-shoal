@@ -1,9 +1,10 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
+import { clad } from './clad';
 import { cast, COOL, dark, lit, metal, plane } from './look';
 import { shown, turn } from './planned';
 import { type Fill, fillOf } from './rules';
-import { type Bay, frames, type Front, glazing, modules, roofDoor } from './shaft';
+import { type Bay, burns, frames, type Front, glazing, modules, roofDoor } from './shaft';
 import { cheek, louvres, roomDepth, shelf } from './solids';
 
 /** What the plan knows nothing of, in the order it turns up from floor to floor. */
@@ -23,13 +24,28 @@ function parted({ c, s, late }: Front, { o, x0, x1 }: Bay): Bay[] {
   return Array.from({ length: n }, (_, i) => ({ what: i === odd ? all[(now + 2 + (c.level % 3)) % all.length]! : (all[now] ?? 'loggia'), i, x0: at(i), x1: at(i + 1), y0: 0, y1: 0 }));
 }
 
+/** What a wide opening shares its width with. */
+const SHARED = ['room', 'louvre', 'panes', 'blocks', 'glass'] as const;
+
+/** Nothing on a tower is wider than two people can lift: a wide opening comes in two parts. */
+function halved({ c }: Front, b: Bay): Bay[] {
+  if (!b.o || b.x1 - b.x0 < 2.6 || b.what === 'door' || b.what === 'stair') return [b];
+  const long = b.o.on.u || b.o.on.d;
+  const r = (i: number) => (long ? b.o!.r(104 + i) : hash(c.cell * 4 + c.wall.edge, c.level, b.i, 711 + i));
+  const m = b.x0 + (b.x1 - b.x0) * (r(0) < 0.5 ? 0.3 + 0.3 * r(0) : 0.55 + 0.15 * r(0));
+  const all: readonly string[] = SHARED.filter((k) => k !== b.what);
+  const other = all[Math.floor(r(1) * all.length)]!;
+  const [p, q] = r(2) < 0.5 ? [b.what, other] : [other, b.what];
+  return [{ ...b, what: p, x1: m }, { ...b, what: q, x0: m }];
+}
+
 /** The plan's units between x0 and x1; where it leaves the wall bare, somebody has cut a window since. */
 export function units(f: Front, x0: number, x1: number, usual: Fill, least: number): Bay[] {
   const { c, drafted } = f;
   const out: Bay[] = shown({ ...drafted, openings: drafted.openings.filter((o) => !o.z) }, x0, x1, least, (o) => fillOf(o, usual), LATER);
   const [lone] = out;
   if (out.length === 1 && lone!.what !== 'door' && lone!.x1 - lone!.x0 > (lone!.o?.kind === 'stack' ? 0.6 * (x1 - x0) : 3)) return parted(f, lone!);
-  if (out.length || x1 - x0 < least + 0.3) return out;
+  if (out.length || x1 - x0 < least + 0.3) return out.flatMap((b) => halved(f, b)).map((b, i) => ({ ...b, i }));
   const r = (i: number) => hash(c.cell * 4 + c.wall.edge, c.level, i, 703);
   const wide = Math.max(least, Math.min(x1 - x0 - 0.2, 1 + 0.8 * r(0)));
   const a = x0 + 0.1 + (x1 - x0 - 0.2 - wide) * r(1);
@@ -62,12 +78,38 @@ export function tiles(f: Front, [x0, x1]: readonly [number, number], y0: number,
 /** Bay lines of a row. */
 export const cuts = (bays: readonly Bay[]): number[] => bays.slice(1).map((b) => b.x0);
 
+/** What the next tenant's builders leave as it was. */
+const KEPT: readonly string[] = ['door', 'louvre', 'panel', 'solid', 'blind', 'stair', 'loggia'];
+
+/** Office glass, a blind let down here and there. */
+function office(w: MeshWriter, f: Front, { i, x0, y0, x1, y1 }: Bay, z: number, n: number, color?: number): void {
+  const on = burns(f, i);
+  glazing(w, f, x0, y0, x1, y1, z, n, 0.64, color, on);
+  if (!on || !f.late || y1 - y0 < 1) return;
+  const r = (j: number) => hash(f.c.cell * 4 + f.c.wall.edge, f.c.level, i * 8 + j, 709);
+  for (let j = 0; j < n; j++) {
+    if (r(j) > 0.3) continue;
+    const [a, b, foot] = [x0 + ((x1 - x0) * j) / n + 0.035, x0 + ((x1 - x0) * (j + 1)) / n - 0.035, y1 - (y1 - y0) * (0.25 + 1.5 * r(j))];
+    lit(w, 0xcdbf9e, 0.05 + 0.1 * r(j)).rect(a, foot, b, y1 - 0.05, z + 0.012);
+    dark(w).rect(a, foot - 0.03, b, foot, z + 0.014);
+  }
+}
+
 /** Draw what stands in an opening at depth z. */
 export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay, z: number): void {
   const { c, k } = f;
   const seed = hash(c.cell * 4 + c.wall.edge, c.level, i, 702);
-  const n = modules(x0, x1, 1.5);
+  // No floor has the panes of the next.
+  const n = modules(x0, x1, 1.05 + 1.1 * f.d.b.rnd(1550 + c.level));
   const m = (x0 + x1) / 2;
+  const on = burns(f, i);
+  if (f.shift === 'works' && !KEPT.includes(what)) {
+    // Sheeted against the rain, a work light behind some.
+    w.surface(Mat.glassFrosted, 0xb0ab98, { seed, glow: on ? 0.3 : 0, wear: 0.9 }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
+    w.surface(Mat.planks, 0x8a7a62, { wear: 0.8 });
+    for (const t of [0.12, 0.62]) w.box(x0, y0 + (y1 - y0) * (t + 0.2 * seed), z, x1, y0 + (y1 - y0) * (t + 0.2 * seed) + 0.1, z + 0.03, 'klr');
+    return;
+  }
   switch (what) {
     case 'door':
       roofDoor(w, f, x0, x1, z + 0.12, y1);
@@ -75,11 +117,11 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
     case 'room':
     case 'frost':
       if (f.late && what === 'room') break;
-      w.surface(what === 'room' ? Mat.window : Mat.glassFrosted, seed < 0.4 ? k.metal : 0x8b8f90, { seed: 1 - (1 - seed) ** 1.5, glow: f.late ? 0.1 : 0, wear: 0.4 + 0.4 * seed }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
+      w.surface(what === 'room' ? Mat.window : Mat.glassFrosted, seed < 0.4 ? k.metal : 0x8b8f90, { seed: on ? seed : seed * 0.5, glow: on ? 0.1 : 0, wear: 0.4 + 0.4 * seed }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
       frames(w, k, x0, y0, x1, y1, z, 1);
       return;
     case 'swap':
-      glazing(w, f, x0, y0, x1, y1, z, n, 0.64, seed < 0.5 ? 0x4c6a66 : 0x6a5a40);
+      office(w, f, { what, i, x0, y0, x1, y1 }, z, n, seed < 0.5 ? 0x4c6a66 : 0x6a5a40);
       // A thicker frame than the ones beside it.
       w.stream('detail').surface(Mat.galvanised, 0x9a9d9e, { wear: 0.5 });
       w.box(x0, y0, z + 0.05, x0 + 0.08, y1, z + 0.075, 'ktb').box(x1 - 0.08, y0, z + 0.05, x1, y1, z + 0.075, 'ktb').box(x0, y0, z + 0.05, x1, y0 + 0.09, z + 0.075, 'klr');
@@ -89,7 +131,7 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
     case 'louvre': {
       const solid = what === 'panel';
       if (solid) w.surface(Mat.metal, seed < 0.5 ? 0x7d8182 : 0x6a675f, { wear: 0.6 + 0.3 * seed }).rect(x0, y0, x1, y1, z + 0.02);
-      else dark(w).rect(x0, y0, x1, y1, z);
+      else (seed > 0.68 ? lit(w, seed > 0.86 ? 0xffb060 : COOL, 0.12) : dark(w)).rect(x0, y0, x1, y1, z);
       metal(w, k);
       w.box(x0, y0, z, x0 + 0.05, y1, z + 0.09, 'ktb').box(x1 - 0.05, y0, z, x1, y1, z + 0.09, 'ktb').box(x0, y1 - 0.05, z, x1, y1, z + 0.09, 'klrt').box(x0, y0, z, x1, y0 + 0.05, z + 0.09, 'klrb');
       if (!solid) louvres(w, x0 + 0.05, x1 - 0.05, y0 + 0.06, y1 - 0.06, z + 0.1, 0.17);
@@ -163,14 +205,14 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
     }
     case 'shutter': {
       const foot = y0 + (y1 - y0) * (0.15 + 0.6 * seed);
-      glazing(w, f, x0, y0, x1, y1, z, n);
+      glazing(w, f, x0, y0, x1, y1, z, n, 0.62, k.glass, on);
       w.surface(Mat.corrugated, seed < 0.5 ? 0x8a8e90 : 0x6d6a60, { wear: 0.7 }).rect(x0 + 0.05, foot, x1 - 0.05, y1 - 0.24, z + 0.09);
       metal(w, k).box(x0, y0, z, x0 + 0.06, y1, z + 0.13, 'ktb').box(x1 - 0.06, y0, z, x1, y1, z + 0.13, 'ktb').box(x0, y1 - 0.24, z, x1, y1, z + 0.24, 'k').box(x0 + 0.05, foot - 0.05, z + 0.06, x1 - 0.05, foot, z + 0.11, 'klr');
       return;
     }
     case 'blocks': {
       // Laid in panels between steel tees, a few lights set into them.
-      w.surface(Mat.glassFrosted, 0x7f9492, { seed, wear: 0.5 }).rect(x0, y0, x1, y1, z + 0.06, [0, 0, 1, 1]);
+      w.surface(Mat.glassFrosted, 0x7f9492, { seed: on ? seed : seed * 0.5, glow: on ? 0.1 : 0, wear: 0.5 }).rect(x0, y0, x1, y1, z + 0.06, [0, 0, 1, 1]);
       metal(w, k);
       const [u, v] = [modules(x0, x1, 0.42), modules(y0, y1, 0.42)];
       w.stream('detail');
@@ -180,7 +222,7 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
       return;
     }
     case 'panes': {
-      w.surface(Mat.window, k.metal, { seed, glow: f.late ? 0.1 : 0, wear: 0.7 }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
+      w.surface(Mat.window, k.metal, { seed: on ? seed : seed * 0.5, glow: on ? 0.1 : 0, wear: 0.7 }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
       w.stream('detail').surface(Mat.metal, seed < 0.5 ? 0x39433f : 0x5a3b30, { wear: 0.7 });
       const [u, v] = [modules(x0, x1, 0.55), modules(y0, y1, 0.7)];
       for (let j = 0; j <= u; j++) w.box(x0 + ((x1 - x0) * j) / u - 0.018, y0, z, x0 + ((x1 - x0) * j) / u + 0.018, y1, z + 0.05, 'ktb');
@@ -192,10 +234,14 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
       cast(w, Mat.metal, k.metal, seed, 0.3).box(x0 + 0.01, y0, z, x1 - 0.01, y1, z + 0.12, 'tbk');
       return;
     case 'solid':
-      plane(w, k).rect(x0, y0, x1, y1, z + 0.06);
+      clad(w, f, [x0, y0, x1, y1], z + 0.06, seed);
       return;
   }
-  glazing(w, f, x0, y0, x1, y1, z, n, 0.64);
+  if (f.shift === 'desks' && on) {
+    // A lamp on somebody's desk, curtains and blinds as they left them.
+    w.surface(Mat.window, k.metal, { seed, glow: 0.12, wear: 0.5 }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
+    frames(w, k, x0, y0, x1, y1, z, n);
+  } else office(w, f, { what, i, x0, y0, x1, y1 }, z, n);
   if (what === 'open' && y1 - y0 > 1.3) {
     const s = (x1 - x0) / n;
     const a = x0 + s * Math.floor(seed * n) + 0.03;

@@ -1,12 +1,13 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
+import { clad } from './clad';
 import { type Tower, tower } from './form';
 import { beacon, body, COOL, dark, lit, metal, white } from './look';
 import { mark } from './mark';
 import { sweep } from './outline';
 import { type Bay, between, type Family, type Front, modules, piers } from './shaft';
-import { bar, belt, cheek, course, louvres, pour, rib, shelf, washed } from './solids';
+import { bar, belt, cheek, course, louvres, rib, shelf, washed } from './solids';
 
 const AMBER = 0xffb060;
 /** Tall towers hide their machinery behind a screen. */
@@ -43,13 +44,15 @@ function crownWall(w: MeshWriter, f: Front, [field]: readonly Bay[]): void {
   const [wide, y1] = [x1 - x0, field!.y1];
   const on = d.gesture === 'crown';
   if (on) washed(w, Mat.plaster, color, Math.max(2, Math.round(wide / 0.8)), 6, (u, v) => [x0 + wide * u, y1 * v, -deep], [0, 0, 1], (u, v) => glow((y1 * v) / top) * (0.8 + 0.2 * Math.cos(u * Math.round(wide / 1.6) * Math.PI * 2)), [wide, y1]);
-  else if (d.crown === 'wall') pour(w, k.plane, k.planeColor, [x0, 0, x1, y1], -deep, c.rnd(790));
+  else if (d.crown === 'wall') clad(w, f, [x0, 0, x1, y1], -deep, c.rnd(790));
   else dark(w).rect(x0, 0, x1, y1, -deep);
   if (d.crown === 'louvre') {
     metal(w, k);
-    const n = modules(x0, x1, 2);
+    const n = modules(x0, x1, 1.1 + 0.8 * d.b.rnd(161));
     louvres(w, x0, x1, 0.4, y1, 0.12, 0.34);
-    for (let i = 1; i < n; i++) w.box(x0 + (wide * i) / n - 0.05, 0.3, -deep, x0 + (wide * i) / n + 0.05, y1, 0.16, 'ktb');
+    body(w, k);
+    const half = 0.05 + 0.12 * d.b.rnd(162);
+    for (let i = 1; i < n; i++) rib(w, x0 + (wide * i) / n - half, x0 + (wide * i) / n + half, 0.3, y1, -deep, 0.2, 0.02);
   } else if (d.crown === 'ribs') {
     body(w, k);
     const n = modules(x0, x1, 1.05);
@@ -173,11 +176,19 @@ function rail(w: MeshWriter, f: Front, tall: number): void {
   w.stream('core');
 }
 
+/** Obstruction light on a corner bracket, every few floors up a tall tower. */
+export function midway(w: MeshWriter, { c, t, p, h, k }: Front): void {
+  if (t.floors < 11 || t.above < 3 || t.under % 5 !== 4 || p.left.kind !== 'convex' || c.wall.edge % 2) return;
+  const x = p.left.cut + 0.2;
+  metal(w, k).box(x - 0.05, h - 0.36, 0, x + 0.05, h - 0.3, 0.58, 'k');
+  beacon(w, x, h - 0.3, 0.5);
+}
+
 /** Window-cleaning cradle left hanging on two ropes. The ropes pass every floor above it. */
 export function cradle(w: MeshWriter, f: Front): void {
   const { c, t, p, h } = f;
   const e = c.wall.edge;
-  if (t.floors < 9 || c.frnd(e, 15) > 0.12 || c.opposite < 6 || p.w < 4) return;
+  if (t.floors < 9 || c.frnd(e, 15) > 0.3 || c.opposite < 6 || p.w < 4) return;
   const at = 4 + Math.floor(c.frnd(e, 16) * (t.floors - 7));
   // Setbacks would part the ropes from the roof they hang from.
   if (t.under < at || t.under - at > 5 || !f.down) return;

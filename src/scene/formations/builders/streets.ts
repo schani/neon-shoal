@@ -1,5 +1,5 @@
 import { Mat, type PropName } from '../../../engine';
-import { DECK_Y, levelBase, levelTop, LEVELS, roomSwatch } from '../../../model';
+import { DECK_Y, levelBase, levelTop, LEVELS, roomSwatch, TURNS, turnsOf } from '../../../model';
 import { cloth, laundry } from '../../architecture/parts/common/cloth';
 import { edgeIn } from '../../architecture/parts/common/frames';
 import { bulb, downlight, FLUORESCENT, TUNGSTEN } from '../../architecture/parts/common/lamps';
@@ -235,7 +235,7 @@ function noodleBar(s: Stage, h: number, seed: number): void {
   w.prop('pot_brass', hx - 0.35, 0.88, 0.3, { scale: 1.3, wear: 0.7 }).prop('pot_brass', hx + 0.2, 0.88, 0.3, { scale: 1.15, wear: 0.8, yaw: 2 });
   for (let i = 0; i < 2; i++) w.prop('steamer', h * 0.35, 0.88 + i * 0.4, 0.29, { yaw: i });
   w.prop('teapot', h * 0.62, 0.88, 0.3).prop('microwave', h - 0.45, 0.88, 0.28, { wear: 0.6, glow: 1 }).prop('gas_bottle', h - 0.3, 0, 0.75, { wear: 0.8 });
-  w.anchor('steam', hx - 0.35, 1.3, 0.35, 0.38, 0xf6eee2).anchor('steam', h * 0.35, 1.75, 0.35, 0.3, 0xf6eee2);
+  w.anchor('steam', hx - 0.35, 1.25, 0.3, 0.36, 0xf6eee2).anchor('steam', h * 0.35, 1.67, 0.29, 0.3, 0xf6eee2);
   w.prop('tube_light', h * 0.4, 1.58, 0.24, { glow: 1 });
   w.light('tube', h * 0.4, 1.55, 0.26, { color: 0xffe9c4, power: 2600, w: 0.86, h: 0.04 });
   downlight(w, hx, 2.0, 0.42, TUNGSTEN, 420, 1.2, { w: 0.3, shadow: 0.8 });
@@ -325,6 +325,8 @@ export const canyon: Builder = (s) => {
         const h = Math.min(6.4, high - DECK_Y - y);
         if (h > 2.4) {
           s.beat(0.25, ...w.point(l * 0.7, y, 0));
+          w.signs.next = turnsOf(grid)[a.c]! + TURNS * (2 + n);
+          w.signs.names.clear();
           bladeSign(w, s.rnd(c, 41), l * 0.74, y, h, 1.7, n % 2 ? swatch.neon : 0xff2f1e, 0.4, WALL);
           w.stream('detail').surface(Mat.galvanised, 0x8b8880, { wear: 0.8 });
           for (const t of [0.15, 0.85]) w.tube([[l * 0.74, y + h * t, WALL], [l * 0.74, y + h * t + 0.7, WALL], [l * 0.74, y + h * t, 0.9]], 0.012, 4);

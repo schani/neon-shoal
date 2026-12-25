@@ -1,5 +1,5 @@
 import { type PerspectiveCamera, StorageBufferAttribute, type Texture, type WebGPURenderer } from 'three/webgpu';
-import { cameraPosition, float, storage, texture, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, float, storage, texture, uint, uniform, vec2, vec3 } from 'three/tsl';
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import type { Emitter } from '../geometry/meshWriter';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
@@ -7,7 +7,8 @@ import type { VoxelField } from '../gi/voxelField';
 import { G } from '../globals';
 import { partSeed, wakeAt } from '../materials/partAnim';
 import type { N } from '../nodes';
-import { airLamps, bodyLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
+import { gatherLamps, shineLamps } from './deferred.wgsl';
+import { airLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
 import { LampShadows } from './lampShadows';
 import { type Light, LIFT, NIT, sound } from './light';
 import { type Box, LightGrid, type Point } from './lightGrid';
@@ -16,6 +17,8 @@ import { Veils } from './veils';
 const KIND = { point: 0, spot: 1, rect: 2, tube: 3 } as const;
 /** Metres within which a surface looks at every lamp it may. */
 const FULL = 28;
+/** Lamps for what is not lit from the gathered picture. */
+const FEW = 5;
 /** Metres by which signs, awnings and pipes stand out from the walls. */
 const OVERHANG = 6;
 /** Milliseconds per frame for finding the cells of lamps, and with more than so many lamps on their way. */
@@ -37,10 +40,6 @@ export interface LampSurface {
   open?: N;
   /** 0 leaves mirror images of lamps to the reflections, 1 adds them all. */
   mirror?: N;
-  /** Screen noise 0..1 that turns the shadow filter. */
-  noise?: N;
-  /** Skin, cloth and hair instead of a wall. */
-  body?: Body;
 }
 
 /** What people have and buildings lack. All three may vary per pixel. */
@@ -51,8 +50,6 @@ export interface Body {
   strand: N;
   /** World direction of the hairs. */
   along: N;
-  /** Albedo. */
-  tint: N;
 }
 
 /** Light from lamps at a surface: multiply `diffuse` and `through` by albedo; `specular` is ready. */
@@ -60,9 +57,15 @@ export interface LampLight {
   diffuse: N;
   specular: N;
   through: N;
-  /** Direction to the strongest lamp without a shadow map, and its share of the diffuse light. */
-  key: N;
-  share: N;
+}
+
+/** Half-resolution picture of the lamps, see `gatherLamps`. */
+export interface Gathered {
+  fill: N;
+  flow: N;
+  picks: N;
+  /** Reflections on the same grid, see `ReflectionPass`. */
+  mirrors: N;
 }
 
 /** Every direct light of the city, on the GPU. */
@@ -183,23 +186,36 @@ export class Lights {
     }
   }
 
-  /** Shader: everything lamps do to a surface. */
+  /** A lamp more or less is not seen from afar. */
+  private count(position: N, most: N): N {
+    return most.mul(float(FULL).div(position.distance(cameraPosition)).clamp(0.4, 1));
+  }
+
+  /** Shader: everything lamps do to a surface, on the spot. */
   shade(s: LampSurface): LampLight {
     const rough: N = float(s.rough).toVar();
-    const nv: N = s.normal.dot(s.view).clamp(0, 1);
-    const at: N = (vec2 as N)(rough, nv.oneMinus().sqrt()).mul(63 / 64).add(0.5 / 64).toVar();
-    const shadow: N = texture(this.shadows.map);
-    const { body } = s;
-    const noise: N = s.noise ?? vec2(0.5);
-    // A lamp more or less is not seen from afar.
-    const most: N = this.most.mul(float(FULL).div(s.position.distance(cameraPosition)).clamp(0.4, 1)).add(noise.x);
-    const own = body ? [body.flesh, vec4(body.along, body.strand), body.tint] : [];
-    const m: N = ((body ? bodyLamps : surfaceLamps) as N)(
+    const m: N = (surfaceLamps as N)(
       s.position, s.normal, s.view, rough, s.f0, (float as N)(s.soft ?? 0), (float as N)(s.open ?? 1).mul(2).sub(1), (float as N)(s.mirror ?? 1),
-      (texture as N)(ltc.LTC_HALF_1, at).level(0), (texture as N)(ltc.LTC_HALF_2, at).level(0), vec3(clock, most), noise, this.taps, ...own, this.lamps, this.cells, texture(this.veils.atlas), shadow, texture(this.shadows.map),
+      ...lobe(rough, s.normal, s.view), vec3(clock, this.count(s.position, this.most.min(FEW))), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map),
     ).toVar();
     const column = (i: number): N => m.element(uint(i));
-    return { diffuse: column(0).xyz, share: column(0).w, specular: column(1).xyz, through: column(2).xyz, key: column(3).xyz };
+    return { diffuse: column(0), specular: column(1), through: column(2) };
+  }
+
+  /** Shader: the lamps at one point of the picture, see `gatherLamps`. */
+  gather(s: { position: N; normal: N; view: N; rough: N; matter: N; noise: N }, back: N): N {
+    return (gatherLamps as N)(
+      s.position, s.normal, s.view, s.rough, s.matter, back, vec3(clock, this.count(s.position, this.most).add(s.noise.x)), s.noise, this.taps,
+      this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map),
+    );
+  }
+
+  /** Shader: light of the gathered lamps from a pixel of the full picture towards the eye, see `shineLamps`. */
+  shine(at: { pixel: N; shift: N; depth: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; surface: N }, g: Gathered): N {
+    return (shineLamps as N)(
+      at.pixel, at.shift, at.depth, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, ...lobe(at.rough, at.normal, at.view), clock, at.noise,
+      g.fill, g.flow, g.picks, g.mirrors, at.surface, this.lamps,
+    );
   }
 
   /** Shader: diffuse light / π on a wall of the voxel city, for the bounce tracer. */
@@ -209,7 +225,7 @@ export class Lights {
 
   /** Shader: light a grain of air at `position` sends along `ray` back to the eye, averaged over `size` metres. */
   air(position: N, ray: N, size: N): N {
-    return airLamps(position, ray, size, vec3(clock, this.most.min(12)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
+    return airLamps(position, ray, size, vec3(clock, this.most.min(8)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
   }
 
   private take(l: Light): void {
@@ -291,6 +307,11 @@ export class Lights {
 }
 
 const clock: N = vec2(G.night, G.time);
+/** Shape and strength of the highlight, for area lights. */
+const lobe = (rough: N, normal: N, view: N): [N, N] => {
+  const at: N = (vec2 as N)(rough, normal.dot(view).clamp(0, 1).oneMinus().sqrt()).mul(63 / 64).add(0.5 / 64).toVar();
+  return [(texture as N)(ltc.LTC_HALF_1, at).level(0), (texture as N)(ltc.LTC_HALF_2, at).level(0)];
+};
 const gap = (v: number, lo: number, hi: number): number => Math.max(0, lo - v, v - hi);
 
 /** Average over all directions of a lamp's intensity, as a share of its colour. */

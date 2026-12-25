@@ -1,7 +1,7 @@
 import { ClampToEdgeWrapping, HalfFloatType, LinearFilter, Storage3DTexture, Vector4, type WebGPURenderer } from 'three/webgpu';
 import type { N } from '../nodes';
 import { blend, currentLook, type Look } from './looks';
-import { dot, exp, exp2, float, Fn, globalId, log2, max, mix, pow, smoothstep, texture3D, textureStore, uniform, uvec3, vec3, vec4 } from './tsl';
+import { dot, exp, exp2, float, Fn, globalId, log2, max, min, mix, pow, smoothstep, texture3D, textureStore, uniform, uvec3, vec3, vec4 } from './tsl';
 
 /** Middle grey, scene-linear after exposure. */
 export const GREY = 0.18;
@@ -18,6 +18,10 @@ const CENTRE = -1.55;
 /** The negative holds highlights: above `KNEE` stops it compresses towards `KNEE + LATITUDE`. */
 const KNEE = 1.8;
 const LATITUDE = 4.6;
+
+/** Channels up to `PURE` stops apart print as they are; `PURE + RICH` is as far as they get. */
+const PURE = 1.1;
+const RICH = 2;
 
 /** Layers of the negative are sensitive to a little of each other's light, which is what walks neon to white. */
 const LAYERS = [0.955, 0.03, 0.015, 0.028, 0.95, 0.022, 0.006, 0.035, 0.959] as const;
@@ -47,8 +51,8 @@ const flatten = (l: Look): number[] => [
   ...balance(l.temperature, l.tint), l.contrast,
   ...l.shadows, l.saturation,
   ...l.mids, l.leaning,
-  ...l.highlights, 0,
-  ...normalised(l.cast, l.weights), 0,
+  ...l.highlights, l.toe,
+  ...normalised(l.cast, l.weights), l.restraint,
   ...l.weights, 0,
   ...l.base, 0,
 ];
@@ -140,6 +144,10 @@ export class Film {
     x.addAssign(d.xyz.mul(smoothstep(-1, 4, level)));
     const pivot: N = mix(level, max(x.x, x.y, x.z), 0.75).toVar();
     x.assign(pivot.add(x.sub(pivot).mul(b.w)));
+    const apart: N = max(x.x, x.y, x.z).sub(min(x.x, x.y, x.z)).max(1e-3).toVar();
+    const held: N = apart.min(PURE).add(exp(apart.sub(PURE).max(0).div(-RICH)).oneMinus().mul(RICH));
+    x.assign(level.add(x.sub(level).mul(mix(float(1), held.div(apart), e.w))));
+    x.addAssign(d.w.mul(smoothstep(-1.5, -5, level)));
     x.assign(x.add(1).mul(a.w).sub(1));
 
     const over: N = x.sub(KNEE).max(0);

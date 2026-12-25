@@ -2,7 +2,7 @@
 import { Region } from './bodies.mjs';
 import { Bvh } from './bvh.mjs';
 import { BONES, INDEX } from './rig.mjs';
-import { dress, grid, join, levels, normalsOf, relax, tidy, trim } from './shell.mjs';
+import { dress, grid, join, levels, normalsOf, relax, settle, tidy, trim } from './shell.mjs';
 
 const { around, drape, alter, blur, value, surface } = grid({ H: 0.0125, LO: [-0.66, 0.2, -0.36], N: [106, 142, 62], FAR: 0.07 });
 
@@ -158,18 +158,15 @@ export function coat(body, layer, hooded) {
     });
   }
   // Linings where one can look inside.
-  const shown = Array.from({ length: out.count }, (_, i) => {
+  const shown = (i) => {
     const [x, y] = three(out.pos, i);
     return y > neck[1] - (hooded ? 0.02 : 0.1) || y < hem + 0.3 || Math.abs(x) > Math.abs(hand[0][0]) - 0.1;
-  });
+  };
   const lining = new Map();
-  const nrms = Float32Array.from(out.nrm);
-  const turned = levels(out.pos, nrms, extra, [400, 110, 30, 0]);
-  out.lods = levels(out.pos, nrms, tris, [4200, 1000, 330, 130]).map((plain, l) => {
-    const list = [...plain, ...turned[l]];
+  out.lods = coarser(out, [...tris, ...extra], [4600, 1200, 480, 200]).map((list) => {
     const both = list.slice();
     for (let i = 0; i < list.length; i += 3) {
-      if (!shown[list[i]] && !shown[list[i + 1]] && !shown[list[i + 2]]) continue;
+      if (!shown(list[i]) && !shown(list[i + 1]) && !shown(list[i + 2])) continue;
       for (const v of [list[i], list[i + 2], list[i + 1]]) {
         if (!lining.has(v)) {
           const w = [0, 1, 2, 3].map((k) => [out.bone[v * 4 + k], out.weight[v * 4 + k]]);
@@ -183,6 +180,20 @@ export function coat(body, layer, hooded) {
   return out;
 }
 
+/** A piece at several triangle counts; simpler ones get corners of their own. */
+function coarser(p, tris, counts) {
+  const { pos, nrm, uv } = p;
+  const own = { pos: pos.slice(), nrm: nrm.slice(), uv: uv.slice() };
+  return counts.map((n) => {
+    if (tris.length / 3 <= n) return tris;
+    const s = settle(own, tris, n, [0.05, 0.05]);
+    const base = p.count;
+    for (const k of ['pos', 'nrm', 'uv']) p[k].push(...s[k]);
+    for (const v of s.from) for (const k of ['bone', 'weight', 'flag']) p[k].push(...p[k].slice(v * 4, v * 4 + 4));
+    p.count += s.from.length;
+    return s.tris.map((v) => v + base);
+  });
+}
 /** Sewn to the opening of a coat, rolled over and laid on the shoulders, with two points in front. Returns its edge. */
 function collar(m, d, neck) {
   const rim = (a) => {
@@ -507,14 +518,14 @@ function hat(body, layer, m, counts, region) {
     const [x, y, z] = three(shape.pos, i);
     push(out, [x, y, z], three(nrm, i), [Math.atan2(x, z - head[2]) * 0.09 + 0.5, (y - head[1]) * 0.8 + 0.2], [[INDEX.get('Head'), 1]], region, 1);
   }
-  out.lods = levels(out.pos, nrm, shape.tris, counts).map((l) => Array.from(l));
+  out.lods = coarser(out, shape.tris, counts);
   return out;
 }
 /** A baseball cap: six stitched panels, a button, a bent peak. */
 export function cap(body, layer) {
   const head = joint(body, 'Head');
   const line = brim(body);
-  const out = hat(body, layer, shell(body, () => 0.014, line), [900, 420, 110, 40], Region.cap);
+  const out = hat(body, layer, shell(body, () => 0.014, line), [900, 260, 90, 40], Region.cap);
   const edge = (a) => {
     // The rim of the crown, looked for along a ray at its height.
     let r = 0;
@@ -551,7 +562,7 @@ export function beanie(body, layer) {
   const head = joint(body, 'Head');
   const line = brim(body);
   const crown = shell(body, (x, y) => 0.015 + 0.012 * step(head[1] + 0.12, head[1] + 0.22, y), line);
-  const out = hat(body, layer, crown, [900, 320, 110, 40], Region.rib);
+  const out = hat(body, layer, crown, [900, 260, 110, 40], Region.rib);
   const n = 26;
   const cuff = rigid(out, INDEX.get('Head'), Region.rib);
   const ring = (y0, push_) => Array.from({ length: n + 1 }, (_, i) => {
@@ -582,7 +593,7 @@ export function glasses(body, layer) {
   const y = l[1] - 0.004;
   const z = Math.max(face(0.012, y), face(-0.012, y), face(l[0], y) + 0.012, face(l[0], y + 0.018) - 0.002) + 0.003;
   let side = 0;
-  for (let v = 0; v < body.count; v++) if (body.part[v] === 1 && Math.abs(body.pos[v * 3 + 1] - y) < 0.02 && Math.abs(body.pos[v * 3 + 2] - head[2] - 0.05) < 0.03) side = Math.max(side, Math.abs(body.pos[v * 3]));
+  for (let v = 0; v < body.count; v++) if (body.part[v] === 1 && body.region[v] === Region.skin && Math.abs(body.pos[v * 3 + 1] - y) < 0.02 && Math.abs(body.pos[v * 3 + 2] - head[2] - 0.05) < 0.03) side = Math.max(side, Math.abs(body.pos[v * 3]));
   const p = piece(layer);
   const r = rigid(p, INDEX.get('Head'), Region.steel);
   const bend = (x) => z - 1.6 * x * x;

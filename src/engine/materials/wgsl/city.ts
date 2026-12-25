@@ -36,7 +36,7 @@ fn ${name}(P: vec3f, N: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: ve
   let gu = r1 * dx.x + r2 * dy.x; let gv = r1 * dx.y + r2 * dy.y; let lu = length(gu); let lv = length(gv);
   var f: Frag;
   f.P = P; f.N = N; f.V = V; f.dist = dist; f.px = px; f.py = py; f.uv = uv; f.dx = dx; f.dy = dy;
-  if (lu * lv > 1e-12) { f.T = gu / lu * s; f.B = gv / lv * s; f.scale = vec2f(abs(det) / lu, abs(det) / lv); }
+  if (lu * lv > 0.0 && min(lu, lv) > 1e-5 * abs(det)) { f.T = gu / lu * s; f.B = gv / lv * s; f.scale = vec2f(abs(det) / lu, abs(det) / lv); }
   else { // No usable uv: project along the main axis.
     let a = abs(N); f.scale = vec2f(1);
     if (a.y > a.x && a.y > a.z) { f.T = vec3f(1, 0, 0); f.B = vec3f(0, 0, 1); } else if (a.x > a.z) { f.T = vec3f(0, 0, 1); f.B = vec3f(0, 1, 0); } else { f.T = vec3f(1, 0, 0); f.B = vec3f(0, 1, 0); }
@@ -59,7 +59,8 @@ export const citySurface = wgslFn(
     case ${Mat.glass}: { o = curtainWall(f, e, rooms, samp, panes, samp); }
     case ${Mat.window}: { o = windowPane(f, e, rooms, samp, panes, samp); }
     case ${Mat.shopWindow}: { o = shopWindow(f, e, rooms, samp, panes, samp); }
-    case ${Mat.glassFrosted}: { o = frostedPane(f, e, rooms, samp, panes, samp); }
+    case ${Mat.glassFrosted}: { o = frostedPane(f, e, rooms, samp, panes, samp, false); }
+    case ${Mat.glassDyed}: { o = frostedPane(f, e, rooms, samp, panes, samp, true); }
     case ${Mat.glassBlock}: { o = glassBlock(f, e, rooms, samp, panes, samp); }
     case ${Mat.glasshouse}: { o = glasshouse(f, e, panes, samp); }
     case ${Mat.sign}: { o = signFace(f, e, signs, samp, relief, samp); }

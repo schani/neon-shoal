@@ -4,7 +4,7 @@ Turn raw scans into the city's texture files.  build.py <raw dir> <public/assets
 
 Per set, each with a small first tier `*.s.webp`:
   name.c.webp  colour; where paint covers the surface, grey, with 0.5 (linear) for the paint's typical brightness
-  name.n.webp  tangent normal, two greyscale planes: x, y
+  name.n.webp  tangent normal at 1K, two greyscale planes: x, y
   name.m.webp  four greyscale planes at half size: roughness, occlusion, paint (or metal, on bare metals), height
 What the shader has to know about a set is measured here and written to surfaceSets.ts.
 Needs numpy 2.3 or newer: older ones corrupt their input on Python 3.14.
@@ -49,7 +49,7 @@ def prepare(job):
     metal = read(f'{d}/metal.jpg', 1, box) if has('metal') else np.zeros(box, np.float32)
     lo, hi = np.percentile(height[::2, ::2], [0.3, 99.7])
     height = np.clip((height - lo) / max(hi - lo, 1e-3), 0, 1)
-    if ao is None:
+    if ao is None or spec.get('ao') == 'height':
         ao = np.clip(1 + 1.6 * np.minimum(height - blur(height, size / 90), 0), 0, 1)
     for _ in range(spec.get('turn', 0)):
         color, height, rough, ao, metal, normal = (np.rot90(a).copy() for a in (color, height, rough, ao, metal, normal))
@@ -80,7 +80,7 @@ def prepare(job):
     n01 = normal * 0.5 + 0.5
     for suffix, shrunk, (qc, qn, qm) in (('', 1, (62, 52, 60)), ('.s', size // 512, (50, 45, 50))):
         write(f'{out}/{name}.c{suffix}.webp', srgb(shrink(color, shrunk)), qc)
-        write(f'{out}/{name}.n{suffix}.webp', np.concatenate([shrink(n01[..., 0], shrunk), shrink(n01[..., 1], shrunk)], axis=1), qn)
+        write(f'{out}/{name}.n{suffix}.webp', np.concatenate([shrink(n01[..., i], max(shrunk, size // 1024)) for i in (0, 1)], axis=1), qn)
         write(f'{out}/{name}.m{suffix}.webp', np.concatenate([shrink(p, shrunk * 2) for p in planes], axis=1), qm)
     return name, dict(
         hi=bool(spec.get('hi')), size=spec['m'], grid=spec.get('grid', (-1, -1)), relief=spec['relief'], painted=painted, metal=float(metal.mean()) > 0.4,

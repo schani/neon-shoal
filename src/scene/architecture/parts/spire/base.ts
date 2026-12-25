@@ -14,6 +14,8 @@ import { bar, belt, boss, cheek, course, louvres, pier, pierced, rib, roomDepth,
  */
 type Kind = 'hall' | 'foyer' | 'dock' | 'ramp' | 'service' | 'vitrine' | 'glass' | 'blank' | 'name' | 'show';
 const KINDS: readonly (readonly [Kind, number])[] = [['foyer', 0.24], ['service', 0.16], ['vitrine', 0.14], ['glass', 0.1], ['blank', 0.12], ['name', 0.14], ['show', 0.1]];
+/** Towards a street a tower shows its lobby. */
+const FRONTS: readonly (readonly [Kind, number])[] = [['foyer', 0.44], ['vitrine', 0.18], ['service', 0.08], ['glass', 0.08], ['name', 0.12], ['show', 0.1]];
 /** Kinds that go on through the upper half of a base two storeys high. */
 const FULL: readonly Kind[] = ['hall', 'foyer', 'glass', 'show'];
 /** What the upper half of a base two storeys high shows above anything but a hall. */
@@ -26,8 +28,8 @@ function kindOf(f: Front): Kind {
   const out = c.town.neighbor(c.cell, e);
   const street = c.town.has(out, 0) && !c.town.has(out, 1);
   const r = c.frnd(e, 419);
-  if (street && c.w > 3.6 && r < 0.26) return r < 0.13 ? 'dock' : 'ramp';
-  const kind = choose(KINDS, c.frnd(e, 420));
+  if (street && c.w > 3.6 && r < 0.16) return r < 0.08 ? 'dock' : 'ramp';
+  const kind = choose(street ? FRONTS : KINDS, c.frnd(e, 420));
   return kind === 'show' && c.opposite < 5 ? 'name' : kind;
 }
 
@@ -174,12 +176,12 @@ function soffit(w: MeshWriter, f: Front, x0: number, x1: number, y: number, deep
   const { c } = f;
   const out = c.town.neighbor(c.cell, c.wall.edge);
   const street = c.town.has(out, 0) && !c.town.has(out, 1);
-  if (!street || c.frnd(c.wall.edge, 421) > 0.75) return;
+  if (!street || c.frnd(c.wall.edge, 421) > 0.92) return;
   if (f.d.b.rnd(150) < 0.55) {
     const [color, z] = [lineColor(f), 0.62 - deep];
     lit(w, color, 0.62);
     shelf(w, x0 + 0.05, x1 - 0.05, y - 0.012, z - 0.02, z + 0.02, false);
-    tubeLight(w, [x0 + 0.1, y - 0.06, z], [x1 - 0.1, y - 0.06, z], color, upper ? 0.5 : 0.35, 0.05, { shadow: 0.5, range: upper ? 11 : 7 });
+    tubeLight(w, [x0 + 0.1, y - 0.06, z], [x1 - 0.1, y - 0.06, z], color, upper ? 0.9 : 0.4, 0.05, { shadow: 0.5, range: upper ? 13 : 7 });
     return;
   }
   const n = modules(x0, x1, 1.1);
@@ -189,7 +191,7 @@ function soffit(w: MeshWriter, f: Front, x0: number, x1: number, y: number, deep
     lit(w, COOL, 0.62);
     shelf(w, x - 0.05, x + 0.05, y - 0.012, z - 0.05, z + 0.05, false);
   }
-  w.light('spot', (x0 + x1) / 2, y - 0.05, z, { color: COOL, power: upper ? 1900 : 700, angle: 0.95, w: 0.4, shadow: 0.8, dir: [0, -1, 0.12] });
+  w.light('spot', (x0 + x1) / 2, y - 0.05, z, { color: COOL, power: upper ? 3000 : 1500, angle: 1.05, w: 0.4, shadow: 0.8, dir: [0, -1, 0.3] });
 }
 
 /** A deep room behind tall glass, lit by one wall. Its light is painted onto the room, and thrown out by one lamp. */
@@ -259,6 +261,10 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
     const dz = back + Math.min(1.15, depth * 0.45);
     w.surface(Mat.polishedStone, 0x2a2c2e, { wear: 0.2 }).box(dx - 0.95, 0.02, dz - 0.3, dx + 0.95, 1.08, dz + 0.3, 'b');
     w.surface(Mat.steel, 0x9aa0a4, { wear: 0.2 }).box(dx - 1, 1.08, dz - 0.35, dx + 1, 1.12, dz + 0.35, '');
+    // The guard behind it, or a doorman on the steps.
+    const post = c.crnd(451);
+    if (post < 0.5 && dz - 0.75 > back) w.anchor('stall', dx, 0.02, dz - 0.6);
+    else if (post < 0.85) w.anchor('stall', m + (post < 0.67 ? -1.15 : 1.15), 0.02, Math.min(-0.15, z + 0.7));
     if (depth > 2.2) {
       // Security gates.
       const gx = dx < m ? dx + 1.7 : dx - 1.7;
@@ -267,8 +273,9 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
     }
   }
   // Glass front: uprights, a transom, two leaves with bar handles.
-  const n = modules(x0, x1, 1.5);
+  const n = modules(x0, x1, doors ? 1.3 + 0.6 * f.d.b.rnd(160) : 0.9 + 1.8 * c.crnd(452));
   const door = doors ? n >> 1 : n;
+  const transom = doors ? 2.4 : 2.1 + 0.9 * c.crnd(453);
   const X = (i: number) => x0 + (wide * i) / n;
   metal(w, k);
   for (let i = 0; i <= n; i++) {
@@ -278,8 +285,8 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
     w.quad([x + 0.03, 0, z - 0.06], [x - 0.03, 0, z - 0.06], [x - 0.03, y1, z - 0.06], [x + 0.03, y1, z - 0.06]);
   }
   if (!upper) {
-    bar(w, x0, x1, 2.4, 2.48, z - 0.04, z + 0.06, 0.01);
-    shelf(w, x0, x1, 2.4, z - 0.04, z + 0.06, false);
+    bar(w, x0, x1, transom, transom + 0.08, z - 0.04, z + 0.06, 0.01);
+    shelf(w, x0, x1, transom, z - 0.04, z + 0.06, false);
     bar(w, x0, X(door), 0.02, 0.14, z - 0.04, z + 0.06, 0.01);
   }
   if (!upper && doors) {
@@ -292,9 +299,9 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
     if (wide > 3.6) stele(w, f, dm + (c.crnd(434) < 0.5 ? -1 : 1) * Math.min(wide / 2 - 0.35, 1.3 + 0.5 * c.crnd(435)), z + 0.42);
   }
   w.stream('holo').surface(Mat.glass, 0x0c1012, { glow: 0 }).rect(x0, 0, x1, y1, z + 0.01).stream('core');
-  if (upper || !tall) return;
+  if (upper) return;
   const [cy, tallness] = [full / 2, full * 0.9];
-  w.light('rect', m, cy, z + 0.12, { color, power: 5200 * power * power, w: wide * 0.9, h: tallness, shadow: 0.7 });
+  w.light('rect', m, cy, z + 0.12, { color, power: (tall ? 9000 : 5200) * power * power, w: wide * 0.9, h: tallness, shadow: 0.7 });
 };
 
 /** Post beside the doors: names of the firms, an intercom, a camera on the frame above. */
@@ -376,14 +383,21 @@ const service: Build = (w, f, x0, x1, y1, z) => {
   w.decal('hands', d - 0.48, 0.7, d + 0.48, 1.5, face - 0.2);
   doorLamp(w, f, d, face);
   if (wide > 2.8) {
-    const [a, b] = left ? [d + 0.9, Math.min(x1 - 0.2, d + 2.5)] : [Math.max(x0 + 0.2, d - 2.5), d - 0.9];
+    // Beside it the air inlet, a hatch for deliveries, or panes of wired glass.
+    const r = (i: number) => c.frnd(e, 520 + i);
+    const long = Math.min(wide - 1.7, 0.8 + 1.8 * r(0));
+    const [a, b] = left ? [d + 0.8, d + 0.8 + long] : [d - 0.8 - long, d - 0.8];
+    const [lo, hi] = [0.4 + 1.1 * r(1), 1.9 + (y1 - 2.3) * r(2)];
     metal(w, f.k);
-    w.box(a, 1.25, face, b, 2.45, face + 0.05);
-    dark(w).rect(a + 0.05, 1.3, b - 0.05, 2.4, face + 0.052);
-    metal(w, f.k);
-    louvres(w, a + 0.05, b - 0.05, 1.32, 2.38, face + 0.14, 0.12);
-    w.decal('leak', a, 0.1, b, 1.25, face, { seed: c.rnd(9) });
-    w.prop(c.frnd(e, 424) < 0.5 ? 'electric_cabinet' : 'electric_cabinet_wide', (a + b) / 2, 0.02, face + 0.24, { wear: 0.6 });
+    w.box(a, lo, face, b, hi, face + 0.05);
+    if (r(3) < 0.4) {
+      dark(w).rect(a + 0.05, lo + 0.05, b - 0.05, hi - 0.05, face + 0.052);
+      metal(w, f.k);
+      louvres(w, a + 0.05, b - 0.05, lo + 0.07, hi - 0.07, face + 0.14, 0.1 + 0.08 * r(4));
+    } else if (r(3) < 0.65) w.surface(Mat.shutter, 0x6d7274, { wear: 0.6, seed: r(4) }).rect(a + 0.05, lo + 0.05, b - 0.05, hi - 0.05, face + 0.06);
+    else w.surface(Mat.glassFrosted, 0x9fb0a8, { wear: 0.6, seed: 0.5 + 0.5 * r(4), glow: r(5) < 0.7 ? 0.12 : 0 }).rect(a + 0.05, lo + 0.05, b - 0.05, hi - 0.05, face + 0.06, [0, 0, 1, 1]);
+    w.decal('leak', a, 0.1, b, lo, face, { seed: c.rnd(9) });
+    if (lo > 0.95) w.prop(c.frnd(e, 424) < 0.5 ? 'electric_cabinet' : 'electric_cabinet_wide', a + 0.5 + (long - 1) * r(6), 0.02, face + 0.24, { wear: 0.6 });
   }
   w.prop('cctv_small', left ? x1 - 0.3 : x0 + 0.3, 2.9, face);
   w.anchor('door', d, 0, 0.7);

@@ -70,6 +70,9 @@ const MATTER: Record<CoatName, Matter> = {
   screen: { ...DARK, rough: [0.3, 0.25] },
 };
 
+/** Every scan on a vehicle and the metres it is wide there. */
+export const COAT_SCANS: readonly (readonly [set: SurfaceSetName, size: number])[] = [...Object.values(MATTER).map((m) => [m.set, m.size ?? SURFACE_SETS[m.set].size[0]] as const), ['rust', 0.9], ['plaster', 0.19]];
+
 const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v));
 const v3 = (a: readonly number[]): string => `vec3f(${a.map(f).join(', ')})`;
 const rustLayer = layerOf('rust');
@@ -147,7 +150,7 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
   let w = pow(abs(No), vec3f(7.0)); let pick = dither * (w.x + w.y + w.z); let axis = select(select(2, 1, pick < w.x + w.y), 0, pick < w.x);
   let T = select(vec3f(1, 0, 0), vec3f(0, 0, 1), axis == 0); let B = select(vec3f(0, 1, 0), vec3f(0, 0, 1), axis == 1);
   let q = vec2f(dot(O, T), dot(O, B)); let qx = vec2f(dot(ox, T), dot(ox, B)); let qy = vec2f(dot(oy, T), dot(oy, B)); let px = max(length(qx), length(qy)); let move_ = cHash2(vec2f(seed * 91.0, 3.0)) * 7.0;
-  let s = tap(m.layer, q / m.size + move_, qx / m.size * 0.75, qy / m.size * 0.75, ${SCAN_ARGS});
+  let s = tap(m.layer, q / m.size + move_, qx / m.size * 0.75, qy / m.size * 0.75, 1.0, ${SCAN_ARGS});
   let big = textureSampleGrad(noise, samp, q / 3.1 + move_, qx / 3.1, qy / 3.1); let mid = textureSampleGrad(noise, samp, q.yx / 0.71 + move_.yx, qx.yx / 0.71, qy.yx / 0.71);
   let runs = textureSampleGrad(noise, samp, q / vec2f(0.42, 3.1) + move_, qx / vec2f(0.42, 3.1), qy / vec2f(0.42, 3.1)).g;
   let open_ = worn.x; let edge = worn.y; let hollow = worn.z; let tone = worn.w; let upright = 1.0 - abs(No.y);
@@ -196,7 +199,7 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
     let foot = smoothstep(0.75, 0.15, O.y) * step(afloat, 0.5); let order = mid.b * 0.52 + mid.a * 0.18 + big.b * 0.14 + smoothstep(0.3, 1.0, edge) * 0.6 + foot * 0.1; let limit = 1.2 - 0.29 * dirt * m.chips;
     let primer = smoothstep(limit - 0.075, limit - 0.05, order); let gone = smoothstep(limit, limit + 0.03, order);
     alb = mix(alb, vec3f(0.16, 0.145, 0.13), primer * 0.75 * (1.0 - gone)); clear *= 1.0 - primer;
-    if (gone > 0.0) { let r = tap(${rustLayer}, q / 0.9, qx / 0.9, qy / 0.9, ${SCAN_ARGS}); let old = smoothstep(0.35, 0.6, big.r + dirt * 0.3); alb = mix(alb, mix(vec3f(0.2, 0.2, 0.205), r.c, old), gone); rough = mix(rough, mix(0.42, 0.85, old), gone); metal = mix(metal, 1.0 - old, gone); n += r.n * gone * 0.6; }
+    if (gone > 0.0) { let r = tap(${rustLayer}, q / 0.9, qx / 0.9, qy / 0.9, 1.0, ${SCAN_ARGS}); let old = smoothstep(0.35, 0.6, big.r + dirt * 0.3); alb = mix(alb, mix(vec3f(0.2, 0.2, 0.205), r.c, old), gone); rough = mix(rough, mix(0.42, 0.85, old), gone); metal = mix(metal, 1.0 - old, gone); n += r.n * gone * 0.6; }
     let weep = smoothstep(0.62, 0.9, runs) * smoothstep(0.45, 0.8, big.b + edge * 0.2) * upright * dirt * m.chips; alb = mix(alb, alb * vec3f(0.6, 0.36, 0.2) + vec3f(0.012, 0.004, 0.0), weep * 0.65);
   }
 
