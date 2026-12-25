@@ -17,8 +17,6 @@ const LOWER = 0.45;
 const BESIDE = '0.6, 1.6';
 /** Nor may a bare bulb burn a face out: one nearer than about this, in metres, gets no brighter. */
 const ROOM = 1.3;
-/** Width in metres of the smallest lamp as the shadows on people see it: whoever stands between is close, and a gap past a head must not print like spilt paint. */
-const SOFTEST = 0.6;
 /** How far that light reaches round a body, as a cosine. */
 const ROUND = 0.3;
 /** Radius of an eyeball in metres, and how bright the light in it is over the light on the face. */
@@ -69,6 +67,8 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, gloss: f32
         full = length(f); l = f / max(full, 1e-5); here = max((full * full + dot(f, N)) / (full + 1.0), 0.0);
       }
     }
+    // Lamps behind a body leave its flow bit by bit.
+    if (body) { full *= smoothstep(-0.5, -0.1, nl + size / d); }
     let bright = dot(b.rgb, L) * gain; var shine = 0.0;
     if (hair) { shine = bright * full; } else if ((body || fine < ${(SMOOTH + 0.02).toFixed(2)}) && nl > -size / d && lampCatches(s, v / d, size / d)) { let k = lampLobe(s, v, d, size); shine = bright * full * (k.x + 25.0 * k.y); }
     if (bright * (here + through + select(0.0, 0.3 * full, body)) < 0.02 * total && shine <= max(select(best.y, best.z, body), (gloss * best.x + total) * least)) { continue; }
@@ -76,8 +76,8 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, gloss: f32
     var lit = 1.0; var mapped = 0.0;
     if (slot >= 0) {
       // One lamp among many needs no soft edge.
-      if (bright * here < ${FAINT} * total && shine <= best.x) { let m = lampSeen(map, mapS, lamps, u32(slot), P + N * 0.04); lit = max(m, 0.0); mapped = select(0.0, fade, m >= 0.0); }
-      else { let m = lampShadow(map, mapS, lamps, u32(slot), P, N, nl, clamp(size * 2.0, select(0.12, ${SOFTEST}, body), 0.9), noise, taps); lit = m.x; mapped = fade * m.y; }
+      if (bright * select(here, full, body) < ${FAINT} * total && shine <= best.x) { let m = lampSeen(map, mapS, lamps, u32(slot), P + N * 0.04); lit = max(m, 0.0); mapped = select(0.0, fade, m >= 0.0); }
+      else { let m = lampShadow(map, mapS, lamps, u32(slot), P, N, nl, clamp(size * 2.0, 0.12, 0.9), noise, taps); lit = m.x; mapped = fade * m.y; }
     }
     if (mapped < 1.0) { lit = mix(max(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), 1.0 - smoothstep(${(INDOORS - 0.6).toFixed(1)}, ${INDOORS.toFixed(1)}, d)), lit, mapped); }
     if (lit <= 0.0) { continue; }
@@ -140,7 +140,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, P: vec3f, N: vec3f
   if (sum.a <= 0.0) { return mat4x4f(vec4f(0, 0, 0, 1), vec4f(0, 0, 0, -1), vec4f(0), vec4f(0)); }
   let near = way.w / sum.a; seen /= sum.a;
   let light = sum.rgb / sum.a; let R = way.xyz / sum.a; let lum = dot(light, L); if (lum <= 0.0) { return mat4x4f(vec4f(0, 0, 0, near), seen, vec4f(0), vec4f(0)); }
-  rest /= sum.a; let D = R + N * rest; let hue = light / lum; let strong = max(length(D), 1e-6); let open = matter.y * matter.y * near * 2.0 - 1.0;
+  rest /= sum.a; let D = R + N * rest; let hue = light / lum; let strong = max(length(D), 1e-6); let open = max(matter.y * matter.y, hair) * near * 2.0 - 1.0;
   let nl = dot(N, D); let micro = clamp(nl / strong + open, 0.0, 1.0);
   var diffuse = hue * (mix(max(nl, 0.0), lum, soft) * max(micro, max(soft, 0.12)));
   let pure = max(length(R), 1e-6); let nr = dot(N, R) / pure; let key = normalize(R * vec3f(1, ${LOWER}, 1) + vec3f(0, 1e-7, 0)); let more = select(1.0, ${(1 + KEY / 2).toFixed(2)}, body);
@@ -191,7 +191,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, P: vec3f, N: vec3f
       let up = matter.w * 2.0 - 1.0; let round = tilt * 2.0 * LAMP_PI; let level = sqrt(max(1.0 - up * up, 0.0)); let gaze = vec3f(sin(round) * level, up, cos(round) * level);
       let bright = normalize(normalize(key + V) + 0.7 * gaze); var aside = bright - gaze * dot(bright, gaze); aside *= min(1.0, 0.36 / max(length(aside), 1e-4)); aside.y = min(aside.y, 0.22);
       let off = acos(clamp(dot(N, normalize(gaze + aside)), -1.0, 1.0)); let coarse = z * grain / ${EYEBALL};
-      spec += hue * (${CATCH.toFixed(1)} * pure * smoothstep(1.0, 0.6, off / max(${POINT}, 0.7 * coarse)) * smoothstep(${FAR_EYES}, coarse));
+      spec += hue * (${CATCH.toFixed(1)} * pure * smoothstep(0.0, 0.4, dot(gaze, key)) * smoothstep(1.0, 0.6, off / max(${POINT}, 0.7 * coarse)) * smoothstep(${FAR_EYES}, coarse));
     }
   }
   spec *= mirror;

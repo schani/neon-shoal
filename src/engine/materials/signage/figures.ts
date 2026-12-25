@@ -1,4 +1,3 @@
-import { hash } from '../../../model';
 import { NEON_ART, type NeonDrawing } from './neonLines';
 
 /** Drawings in bent glass: figures, names in script, and bands that repeat along a façade. */
@@ -84,30 +83,4 @@ export function neonShape(name: NeonName): NeonShape {
   };
   shapes.set(name, shape);
   return shape;
-}
-
-const showing: { x: number; z: number; name: NeonName }[] = [];
-/** Metres within which a drawing is not repeated, and how far one sign reaches. */
-const APART = 100;
-const SIGN = 1.2;
-/** Signs remembered: more than hang in view of one another. */
-const KNOWN = 90;
-/** All signs are taken down: another town is built. */
-export const forgetNeon = (): void => void showing.splice(0);
-
-/**
- * Drawing for the sign at x, z out of `choice`, best first by `suits`: never one that hangs less than 100 m away. A place keeps its own.
- * Null if all of them do.
- */
-export function neonAt(x: number, z: number, choice: readonly NeonName[], suits: (n: NeonName) => number): NeonName | null {
-  const away = (s: { x: number; z: number }): number => Math.hypot(s.x - x, s.z - z);
-  const known = showing.findIndex((s) => away(s) < SIGN);
-  const [here] = known < 0 ? [] : showing.splice(known, 1);
-  const free = here && choice.includes(here.name) ? [here.name] : choice.filter((n) => showing.every((s) => s.name !== n || away(s) >= APART));
-  if (!free.length) return null;
-  const score = (n: NeonName): number => suits(n) + 0.3 * hash(Math.round(x * 2), Math.round(z * 2), NAMES.indexOf(n));
-  const name = free.reduce((a, b) => (score(b) > score(a) ? b : a));
-  showing.push({ x, z, name });
-  if (showing.length > KNOWN) showing.shift();
-  return name;
 }

@@ -484,6 +484,13 @@ it('does not speak of roofs while there is only sea', () => {
   expect(game.view.lesson).toBe('street');
 });
 
+it('teaches nobody to put a house on a platform where a city stands', () => {
+  const { game, run } = playing();
+  game.importCode(code([middle, 1]));
+  run(3);
+  expect(game.view.lesson).toBe('street');
+});
+
 it('takes no single platform for a street', () => {
   const { game, scene, canvas, run, disk: d } = playing();
   let x = 0;

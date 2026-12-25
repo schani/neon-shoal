@@ -7,13 +7,13 @@ const read = (n: string): string => `c = textureSampleGrad(c${n}, samp, uv, laye
 
 /**
  * A scanned model: its own pictures, repainted, soiled and wetted like the city around it.
- * a: model | mode << 10 | seed << 14 | wear << 22, tint, layer | large << 8 | kind << 11, part.
+ * a: model | mode << 10 | seed << 14 | wear << 22, tint, layer | large << 8 | kind << 11.
  * b: paint colour as rgb10 of square roots, lamp red and green, lamp blue and glow as halves.
  * b.w: share of daylight 0..255; more on a far tree's card (see propView), whose pictures hold it.
  * Kinds: 0 solid, 1 glass, 2 leaf, 3 bulb, 4 wire, 5 lit picture. Returns the same four columns as the city's surfaces.
  */
 const surface = /* wgsl */ `
-fn propSurface(P: vec3f, N0: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: vec2f, nx: vec3f, ny: vec3f, a: vec4u, b: vec4u, restless: f32, sky: vec4f, clock: vec2f, open: f32, samp: sampler, ${set('A')}, ${set('B')}) -> mat4x4f {
+fn propSurface(P: vec3f, N0: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: vec2f, nx: vec3f, ny: vec3f, a: vec3u, b: vec4u, restless: f32, sky: vec4f, clock: vec2f, open: f32, samp: sampler, ${set('A')}, ${set('B')}) -> mat4x4f {
   let e = Env(sky.x, sky.y, sky.z, sky.w, clock.x, clock.y);
   // The side that faces the viewer, whichever way the triangle was wound.
   let face = cross(px, py); var N = normalize(N0); if (dot(N, face) * dot(V, face) < 0.0) { N = -N; }
@@ -103,7 +103,7 @@ fn propView(uv: vec2f, view: u32, dither: f32) -> vec2f {
 
 /** Whether a pixel of a cut-out belongs to it. \`dither\` is 0..1 noise; the top byte of \`fade\` dissolves one level into the next. */
 export const propMask = wgslFn(/* wgsl */ `
-fn propMask(uv: vec2f, dx: vec2f, dy: vec2f, a: vec4u, dither: f32, fade: u32, large: texture_2d_array<f32>, samp: sampler, small: texture_2d_array<f32>) -> bool {
+fn propMask(uv: vec2f, dx: vec2f, dy: vec2f, a: vec3u, dither: f32, fade: u32, large: texture_2d_array<f32>, samp: sampler, small: texture_2d_array<f32>) -> bool {
   let kind = (a.z >> 11u) & 7u; let f = f32(fade & 127u) / 127.0; let d2 = fract(dither * 7.13 + 0.37);
   if (fade > 127u) { if (d2 < f) { return false; } } else if (fade > 0u && d2 >= f) { return false; }
   if (kind == 1u) { return dither < 0.34; }

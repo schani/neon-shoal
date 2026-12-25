@@ -80,7 +80,7 @@ export function painted(w: MeshWriter, c: WallCtx, o: Opening, a: Act, skin: Ski
   w.rect(p.x0, p.y0, o.x0, p.y1, z).rect(o.x1, p.y0, p.x1, p.y1, z).rect(o.x0, p.y0, o.x1, o.y0, z).rect(o.x0, o.y1, o.x1, p.y1, z);
 }
 
-export interface BalconyLook {
+interface BalconyLook {
   slab: number;
   paint: number;
   apron: Skin;

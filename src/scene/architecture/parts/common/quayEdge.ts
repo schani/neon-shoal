@@ -162,7 +162,7 @@ function quayLamp(w: MeshWriter, c: DeckCtx, k: number, l: number, at: number): 
   if (corner !== undefined) {
     if (k !== corner) return;
     w.push().translate(0.55, 0, 0.55).rotate('y', Math.PI / 4).anchor('block', 0, 0, 0, 0.12);
-    TIMBER_LAMP.draw(w, { seed: c.crnd(863), state: 'lit', color: TUNGSTEN, candela: 1800 });
+    TIMBER_LAMP.draw(w, { seed: c.crnd(863), state: 'lit', color: TUNGSTEN, candela: 1800, glass: true });
     w.pop();
     return;
   }

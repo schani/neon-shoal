@@ -1,6 +1,7 @@
-import { filmAt, Mat, type MeshWriter, NEON_FIGURES, NEON_NAMES, NEON_WORDS, neonAt, type NeonName, neonShape, screenLight, screenSeed } from '../../../../engine';
+import { Mat, type MeshWriter, NEON_FIGURES, type NeonName, neonShape, screenLight, screenSeed } from '../../../../engine';
 import { hash, levelBase, levelTop } from '../../../../model';
 import type { WallCtx } from '../../context';
+import { fitted } from '../../uniques';
 import { type Act, cageOver, coolerAt, grilleOver, hoodOver, litness, painted, stain } from '../../plan';
 import { barsUp, buildingOf, buildingSign, cableRun, cloth, damaged, doorLight, extra, face, fireEscape, HALOGEN, holedWall, laundry, lettering, mixColor, mural, neonSign, overhead, riser, type Rung, scaffold, shade, standpipe, streaks, transformer } from '../common';
 import { steelLetters } from './letters';
@@ -542,28 +543,24 @@ function feature(w: MeshWriter, c: WallCtx, k: Look, f: Feature): void {
     case 'blade':
       return blade(w, c, k, f);
     case 'led':
-      return ledWall(w, k, rung);
+      return ledWall(w, c, k, rung);
     case 'figure':
-      if (!rung.index) figure(w, k, rung);
+      if (!rung.index) figure(w, c, k, rung);
       return;
     case 'flag':
-      if (!rung.index) flag(w, k, rung, Math.min(3.1, Math.max(2.4, 0.3 * c.opposite)));
+      if (!rung.index) flag(w, c, k, rung, Math.min(3.1, Math.max(2.4, 0.3 * c.opposite)));
   }
 }
 
 /** Enamel of sign boards. */
 const BOARDS = [0x1b2230, 0x2a1518, 0x14262a, 0x241c2c, 0x1d1d1f] as const;
 
-/** Neon for a field of this size: which drawing, and metres to its square. The house's own name may be among them. */
-function neonFor(w: MeshWriter, k: Look, x: number, z: number, wide: number, high: number): { name: NeonName; size: number; wide: number; high: number } | null {
-  const fit = (n: NeonName) => {
-    const [x0, y0, x1, y1] = neonShape(n).box;
-    const size = Math.min(wide / (x1 - x0), high / (y1 - y0), 6.4);
-    return { name: n, size, wide: size * (x1 - x0), high: size * (y1 - y0) };
-  };
+/** Neon for a field around x, z of this wall. */
+function neonFor(w: MeshWriter, c: WallCtx, k: Look, x: number, z: number, wide: number, high: number): { name: NeonName; size: number; wide: number; high: number } | undefined {
   const [px, , pz] = w.point(x, 0, z);
-  const name = neonAt(px, pz, [...NEON_FIGURES, ...NEON_WORDS, ...NEON_NAMES.filter((n) => n.toUpperCase() === k.name)], (n) => Math.sqrt((fit(n).wide * fit(n).high) / (wide * high)) + (isWord(n) ? 0 : 0.25));
-  return name && fit(name);
+  const field = { x: px, z: pz, wide, high, house: k.name };
+  const name = c.neon(c.wall.edge, field);
+  return name && { name, ...fitted(name, field) };
 }
 const fault = (name: NeonName, t: number) => {
   const { length } = neonShape(name).glows;
@@ -573,9 +570,9 @@ const fault = (name: NeonName, t: number) => {
 const isWord = (n: NeonName): boolean => !NEON_FIGURES.includes(n);
 
 /** Neon on the wall, over two storeys where it finds the room. */
-function figure(w: MeshWriter, k: Look, o: Rung): void {
+function figure(w: MeshWriter, c: WallCtx, k: Look, o: Rung): void {
   const [m, room] = [(o.x0 + o.x1) / 2, o.count * o.h - 0.75];
-  const sign = neonFor(w, k, m, 0, o.x1 - o.x0 - 0.15, room);
+  const sign = neonFor(w, c, k, m, 0, o.x1 - o.x0 - 0.15, room);
   if (!sign) return;
   const y = 0.4 + sign.high / 2 + (room - sign.high) * 0.3;
   const board = o.r(20) < 0.15 ? 0.05 : 0;
@@ -588,9 +585,9 @@ function figure(w: MeshWriter, k: Look, o: Rung): void {
 }
 
 /** Neon on both sides of a board that stands out over the pavement, stayed with rods. */
-function flag(w: MeshWriter, k: Look, o: Rung, reach: number): void {
+function flag(w: MeshWriter, c: WallCtx, k: Look, o: Rung, reach: number): void {
   const [x, room] = [(o.x0 + o.x1) / 2, o.count * o.h - 1.2];
-  const sign = neonFor(w, k, x, 0.6, reach - 0.3, room);
+  const sign = neonFor(w, c, k, x, 0.6, reach - 0.3, room);
   if (!sign) return;
   const [wide, high] = [sign.wide + 0.34, sign.high + 0.34];
   const [y0, z0] = [0.5 + (room - sign.high) * 0.3, 0.32];
@@ -630,9 +627,8 @@ function blade(w: MeshWriter, c: WallCtx, k: Look, f: Feature): void {
 }
 
 /** One storey of a wall of LEDs: the film runs over all of them. */
-function ledWall(w: MeshWriter, k: Look, o: Rung): void {
-  const [x, , z] = w.point((o.x0 + o.x1) / 2, 0, 0);
-  const film = filmAt(x, z);
+function ledWall(w: MeshWriter, c: WallCtx, k: Look, o: Rung): void {
+  const film = c.film(c.wall.edge);
   const [y0, y1] = [o.index ? 0 : 0.4, o.index === o.count - 1 ? o.h - 0.5 : o.h];
   const tall = o.count * o.h - 0.9;
   const v = (y: number) => (o.index * o.h + y - 0.4) / tall;
@@ -689,7 +685,7 @@ function scrap(w: MeshWriter, k: Look, { kind, x, y }: Scrap, s: number, high: n
 export function cornerLids(w: MeshWriter, c: WallCtx, k: Look): void {
   const { town, cell, level } = c;
   const j = c.leftCorner;
-  const round = (l: number) => (isVapor(c, cell, l) && !town.has(town.neighbor(cell, j), l) && !town.has(town.neighbor(cell, (j + 3) % 4), l) ? roundOf(buildingOf(town, cell, l)) : 0);
+  const round = (l: number) => (isVapor(town, cell, l) && !town.has(town.neighbor(cell, j), l) && !town.has(town.neighbor(cell, (j + 3) % 4), l) ? roundOf(buildingOf(town, cell, l)) : 0);
   w.stream('core').surface(Mat.bitumen, FLASHING);
   if (town.has(cell, level - 1) && (level === 1 || round(level - 1) < k.round)) cornerLid(w, c, j, k.round, levelBase(level), true);
   trim(w, k);

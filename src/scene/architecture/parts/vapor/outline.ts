@@ -45,7 +45,7 @@ function turnsAt({ building: { aspects, rnd } }: RoomCtx, k: number): 'fronts' |
 }
 
 /** Rounded own corner k (both walls belong to this room), or null when the outline carries on into a neighbour. */
-export function arcAt(c: RoomCtx, k: number, t: number): Arc | null {
+function arcAt(c: RoomCtx, k: number, t: number): Arc | null {
   const { town, cell, level, foot } = c;
   if (t <= 0 || town.has(town.neighbor(cell, k), level) || town.has(town.neighbor(cell, (k + 3) % 4), level)) return null;
   const where = turnsAt(c, k);

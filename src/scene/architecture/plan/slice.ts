@@ -39,7 +39,9 @@ function facadeOf<K extends string>(c: WallCtx, rules: Rules<K>): Facade<K> {
   if (!f) {
     if (all.size > MANY) all.clear();
     const { id, from, rnd } = b;
-    all.set(key, (f = new Facade<string>(rules as unknown as Rules, run, { id, from, rnd }, b.aspects[c.wall.edge]!)));
+    // Walls of a bent run may face differently; the longest speaks for all.
+    const main = run.walls.reduce((a, b) => (b.u1 - b.u0 > a.u1 - a.u0 ? b : a));
+    all.set(key, (f = new Facade<string>(rules as unknown as Rules, run, { id, from, rnd }, b.aspectsAt(main.cell)[main.edge]!)));
   }
   return f as unknown as Facade<K>;
 }

@@ -242,7 +242,6 @@ const FRONTS: Record<Trade, Draw> = {
         w.surface(Mat.wood, shade(0xa89880, -r(35 + i) * 0.35), { wear: 0.9 }).box(o.x0 + s * i, 0.02, h.z - 0.12, o.x0 + s * (i + 1) + 0.02, o.y1, h.z - 0.09 + (i % 2) * 0.03, 'kb');
       }
     }
-    w.anchor('door', (o.x0 + o.x1) / 2, 0, 0.8);
     if (!beside(w, c, f, timber)) clutter(w, c, h, null);
   },
 

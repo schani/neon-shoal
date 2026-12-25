@@ -9,9 +9,9 @@ import { downlight, TUNGSTEN } from './lamps';
 /** Lamp beside the door that the wall has just been given. */
 export function porch(w: MeshWriter, c: WallCtx): void {
   if (c.frnd(c.wall.edge, 860) >= c.homely) return;
-  const door = w.anchors.findLast((a) => a.kind === 'door');
+  const { lx, lz, rx, rz, nx, nz } = c.wall;
+  const door = w.anchors.find((a) => a.kind === 'door' && a.dx * nx + a.dz * nz > 0.9);
   if (!door) return;
-  const { lx, lz, rx, rz } = c.wall;
   const m = (door.x - lx) * rx + (door.z - lz) * rz;
   // On whichever side leaves more wall.
   const x = Math.max(0.2, Math.min(c.w - 0.2, m + (m > c.w / 2 ? -0.72 : 0.72)));
