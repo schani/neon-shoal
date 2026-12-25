@@ -14,7 +14,7 @@ function wallsOf(town: Town, edits: readonly Edit[], style = 0): Map<string, Wal
   const seen = new Map<string, WallCtx>();
   const spy = vi.spyOn(STYLE_BUILDERS[style]!, 'wall').mockImplementation((_, c) => void seen.set(`${c.cell}/${c.wall.edge}/${c.level}`, c));
   const none = () => {};
-  const engine = { anim: { pop: none }, props: { set: none }, lights: { set: none }, scene: { add: none }, city: {}, invalidateShadows: none };
+  const engine = { anim: { pop: none }, props: { set: none }, lights: { set: none }, scene: { add: none }, geometry: { set: none }, city: {}, invalidateShadows: none };
   const city = new Architecture(engine as never, town);
   city.invalidate(edits);
   city.flush();
@@ -61,6 +61,19 @@ describe('a planned façade', () => {
       hung.forEach((a, i) => hung.slice(i + 1).forEach((b) => expect(overlaps(a, b), at).toBe(false)));
       for (const a of hung) for (const o of s.openings) expect(overlaps(a, o, -0.01), at).toBe(false);
     }
+  });
+
+  it('tells where its bays lie, with one more on either side', () => {
+    for (const { c, bays, openings } of slices) {
+      bays.forEach((b, i) => i && expect(b.x0).toBeGreaterThan(bays[i - 1]!.x1));
+      for (const b of bays.slice(1, -1)) expect(b.x1 > 0 && b.x0 < c.w).toBe(true);
+      if (openings.some((o) => o.bay >= 0 && o.bay < 60)) expect(bays.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps a bay between wide corners', () => {
+    const wide = { ...TENEMENT, corner: [1.5, 2.2] } as const;
+    for (const { c } of slices) if (c.w > 2.6 && !c.beside[0] && !c.beside[1]) expect(plan(c, wide).bays.length, `cell ${c.cell} edge ${c.wall.edge}`).toBeGreaterThan(0);
   });
 
   it('has a door wherever somebody must get out', () => {
