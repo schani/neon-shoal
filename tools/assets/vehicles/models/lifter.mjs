@@ -26,7 +26,7 @@ export function lifter(quick = 1) {
   ]);
   const door = prism('x', [[2.62, 1.86], [2.62, 3.62], [3.66, 3.66], [3.05, 2.55], [3.1, 1.86]], 0.05).cut(within(0.6));
   c.solid('paint', cab.score([door, plane(0, 1, 0, 1.9), plane(0, 0, 1, 2.55)], 0.005, 0.014, 0.003).cut(inside).cut(panes, 0.008), { h: 0.8, tone: (x, y, z) => (Math.abs(x) > 0.6 && door.f(1, y, z) < 0 ? 0.62 : 0.5) });
-  c.solid('glass', cab.grow(-0.01).shell(0.028).and(panes.grow(0.014)), { h: 1.2, last: 2 });
+  c.solid('glass', cab.grow(-0.01).shell(0.028).and(panes.grow(0.014)), { h: 1.2, last: 3 });
   c.solid('trim', sheet(panes, 0.015).and(cab.grow(0.004).shell(0.022)), { h: 0.8, last: 1 });
   c.solid('paint2', join([slab('x', [[3.62, 3.86], [3.74, 3.92], [4.52, 3.4], [4.46, 3.3]], 1.6, 0.02, 0.01), box(1.5, 0.12, 0.2, 0.03).at(0, 1.72, 4.42)]), { last: 2 });
   c.solid('cloth', join([seat(0.52).at(0, 2.42, 3.15), box(1.7, 0.04, 1.7).at(0, 2.08, 3.3), box(0.5, 0.34, 0.4, 0.06).at(0, 2.5, 4.02), box(0.24, 0.5, 0.7, 0.04).at(0.62, 2.35, 3.2).mirror(), box(1.7, 1.5, 0.04).at(0, 2.8, 2.56)]), { h: 1.1, last: 1 });

@@ -1,11 +1,16 @@
 import { BufferAttribute, BufferGeometry, Frustum, InstancedBufferAttribute, Matrix4, Mesh, type NodeMaterial, type PerspectiveCamera, type Scene, Sphere, StorageBufferAttribute } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
+import type { Emitter } from '../geometry/meshWriter';
 import type { RadianceVolume } from '../gi/radianceVolume';
+import { G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
+import type { Light } from '../lights/light';
 import type { SurfaceLibrary } from '../materials/library';
 import { TextureArray } from '../textures/textureArray';
-import { ART, loadFleet, loadModel, type Model, type ModelInfo, MODELS } from './assets';
+import { ART, type Lamp, loadFleet, loadModel, type Model, type ModelInfo, MODELS } from './assets';
+import { beaconAt, paired, seenFrom, strobesAt, throwLight } from './lamps';
 import { bodyMaterial, glassMaterial, Row, ROWS } from './material';
+import { Sparks } from './sparks';
 
 type RGB = readonly [number, number, number];
 
@@ -30,14 +35,15 @@ export interface Vehicle {
   thrust: number;
   cabin: number;
   spin: number;
-  /** Brightness of beacon and the two strobes right now. */
-  beacon: number;
-  strobes: readonly [number, number];
+  /** Police: strobes and searchlight. */
+  alarm: number;
 }
 
 interface Kind {
   info: ModelInfo;
   radius: number;
+  /** Pairs merged. */
+  throws: readonly { lamp: Lamp; count: number }[];
   /** One per level: body and windows. */
   meshes: { body: Mesh; glass: Mesh | null; who: Uint32Array; slots: InstancedBufferAttribute }[];
 }
@@ -64,6 +70,7 @@ export class Fleet {
   private readonly frustum = new Frustum();
   private readonly projection = new Matrix4();
   private readonly ball = new Sphere();
+  private readonly sparks: Sparks;
 
   constructor(
     private readonly scene: Scene,
@@ -75,6 +82,8 @@ export class Fleet {
     const inputs = { gi, fog, surfaces, art, table: this.table };
     this.body = bodyMaterial(inputs);
     this.glass = glassMaterial(inputs);
+    this.sparks = new Sparks(fog);
+    scene.add(this.sparks.mesh);
     void this.load(art).catch((e: unknown) => console.warn(e));
   }
 
@@ -83,7 +92,7 @@ export class Fleet {
     const slot = this.vehicles.indexOf(null);
     if (slot < 0) return null;
     const v: Vehicle = {
-      model, matrix: new Matrix4(), paint: [0.2, 0.2, 0.2], paint2: [0.05, 0.05, 0.05], glow: [1, 0.6, 0.3], seed: 0.5, dirt: 0.6, presence: 0, lamps: 1, brake: 0, signal: 0, thrust: 0, cabin: 0, spin: 0, beacon: 0, strobes: [0, 0],
+      model, matrix: new Matrix4(), paint: [0.2, 0.2, 0.2], paint2: [0.05, 0.05, 0.05], glow: [1, 0.6, 0.3], seed: 0.5, dirt: 0.6, presence: 0, lamps: 1, brake: 0, signal: 0, thrust: 0, cabin: 0, spin: 0, alarm: 0,
       ...look,
     };
     this.vehicles[slot] = v;
@@ -107,6 +116,19 @@ export class Fleet {
     if (slot >= 0) this.fresh[slot] = 1;
   }
 
+  /** What their lamps throw on the city this frame. */
+  shine(eye: { x: number; y: number; z: number }, lights: Light[], emitters: Emitter[]): void {
+    // Lamps come on with the dusk.
+    const night = Math.min(1, G.night.value * 1.5);
+    if (night < 0.05) return;
+    for (const v of this.vehicles) {
+      const kind = v && this.kinds.get(v.model);
+      if (!v || !kind) continue;
+      const e = v.matrix.elements;
+      throwLight(v, kind.throws, Math.hypot(e[12]! - eye.x, e[13]! - eye.y, e[14]! - eye.z), G.time.value, night, lights, emitters);
+    }
+  }
+
   /** Hand this frame's places to the GPU. `height` is that of the picture in pixels. */
   update(camera: PerspectiveCamera, height: number): void {
     const { data, frustum } = this;
@@ -116,6 +138,9 @@ export class Fleet {
     // Metres of error per metre of distance that stay under the tolerance.
     const fine = (TOLERANCE * 2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, height);
     const counts = new Map<Mesh, number>();
+    const time = G.time.value;
+    const seen = { x: 0, y: 0, z: 0, r: 0, g: 0, b: 0 };
+    this.sparks.begin(fine / TOLERANCE);
     this.vehicles.forEach((v, slot) => {
       if (!v) return;
       const e = v.matrix.elements;
@@ -128,7 +153,7 @@ export class Fleet {
           data[i] = now;
         }
       this.fresh[slot] = 0;
-      data.set([...v.paint, v.presence, ...v.paint2, 1, ...v.glow, 0, v.seed, v.dirt, v.brake, v.signal, v.beacon, v.strobes[0], v.strobes[1], v.spin, v.lamps, v.thrust, v.cabin, AFLOAT.has(v.model) ? 1 : 0], o + Row.paint * 4);
+      data.set([...v.paint, v.presence, ...v.paint2, 1, ...v.glow, 0, v.seed, v.dirt, v.brake, v.signal, beaconAt(time, v.seed) * v.lamps, ...strobesAt(time, v.seed).map((s) => s * v.alarm), v.spin, v.lamps, v.thrust, v.cabin, AFLOAT.has(v.model) ? 1 : 0], o + Row.paint * 4);
       const kind = this.kinds.get(v.model);
       if (!kind || v.presence <= 0.002) return;
       this.ball.center.set(e[12]!, e[13]!, e[14]!);
@@ -136,6 +161,7 @@ export class Fleet {
       // Out of the picture it still throws shadows and stands in the water's mirror.
       this.ball.radius = kind.radius * (away < 60 ? 3 : 1.5);
       if (!frustum.intersectsSphere(this.ball)) return;
+      if (away > 12) for (const l of kind.info.lamps) if (seenFrom(v, l, [eye.x, eye.y, eye.z], time, seen)) this.sparks.add(seen, l.r);
       const grade = kind.radius > 2.75 ? (kind.radius / 2.75) ** 0.6 : kind.radius / 2.75;
       let level = 0;
       while (level < 3 && ERRORS[level + 1]! * grade < away * fine) level++;
@@ -146,6 +172,7 @@ export class Fleet {
       counts.set(at.body, n + 1);
     });
     this.table.needsUpdate = true;
+    this.sparks.end();
     for (const { meshes } of this.kinds.values())
       for (const { body, glass, slots } of meshes) {
         const n = counts.get(body) ?? 0;
@@ -205,6 +232,6 @@ export class Fleet {
       body.userData.dynamic = true;
       return { body, glass: glass[1] ? mesh(glass, this.glass, 'vehicle glass') : null, who, slots };
     });
-    this.kinds.set(model, { info, radius: Math.hypot(...info.size) / 2, meshes });
+    this.kinds.set(model, { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), meshes });
   }
 }

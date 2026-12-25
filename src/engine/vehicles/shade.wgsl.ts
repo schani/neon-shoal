@@ -52,9 +52,9 @@ const MATTER: Record<CoatName, Matter> = {
   hull: { ...PAINTED, clear: 0.35, chips: 1.25 },
   rust: { set: 'rust', color: [0.075, 0.034, 0.02], rough: [1, 0.05], porous: 0.5 },
   plate: { set: 'diamondPlate', size: 0.6, color: [0.16, 0.16, 0.165], rough: [1, 0.05], metal: 0.9, relief: 1.2 },
-  container: { ...PAINTED, clear: 0.1, chips: 1.2 },
+  container: { ...PAINTED, clear: 0.1, chips: 0.9 },
   decal: PAINTED,
-  skin: { set: 'leather', color: [0.26, 0.15, 0.1], rough: [0.5, 0.25], soft: 0.5, relief: 0.3 },
+  skin: { set: 'leather', color: [0.2, 0.125, 0.09], rough: [0.5, 0.25], soft: 0.5, relief: 0.3 },
   beacon: { ...LENS, color: [0.4, 0.1, 0.01] },
   strobe: { ...LENS, color: [0.05, 0.05, 0.08] },
   cabin: { ...LENS, color: [0.6, 0.6, 0.58] },
@@ -89,7 +89,7 @@ fn matterOf(id: u32) -> Matter {
 fn beads(q: vec2f, px: f32, wet: f32, steep: f32, time: f32) -> vec3f {
   var out = vec3f(0);
   for (var i = 0; i < 2; i++) {
-    let s = select(0.021, 0.0095, i == 1); let near = smoothstep(s * 0.3, s * 0.12, px); if (near <= 0.0) { continue; }
+    let s = select(0.0125, 0.0062, i == 1); let near = smoothstep(s * 0.3, s * 0.12, px); if (near <= 0.0) { continue; }
     let g = q / s + f32(i) * 7.3; let c = floor(g); let h = cHash2(c); let r = 0.14 + 0.25 * h.x * h.x + 0.05 * h.y;
     let d = (fract(g) - 0.5 - (h - 0.5) * 0.45) * vec2f(1.0, mix(1.0, 0.8, steep)); let l = length(d) / r;
     let there = step(cHash(c + 31.7), wet * 0.75) * smoothstep(1.0, 0.86, l) * near;
@@ -161,8 +161,8 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
     case ${Coat.cloth}u: { tint = mix(vec3f(0.018, 0.019, 0.022), select(vec3f(0.06, 0.035, 0.022), vec3f(0.028, 0.05, 0.055), seed > 0.5), tone); }
     case ${Coat.decal}u: { let a = textureSampleGrad(art, samp, uv, 0, dx, dy); tint = a.rgb; }
     case ${Coat.head}u: { let on = select(step(0.0, O.z), 1.0, afloat > 0.5) * lamps.x; lit = vec3f(1.0, 0.86, 0.66) * on * lens * (9.0 + 240.0 * pow(max(dot(V, ahead), 0.0), 26.0)); }
-    case ${Coat.tail}u: { lit = vec3f(1.0, 0.035, 0.012) * lens * (1.9 * lamps.x + 9.0 * state.z); }
-    case ${Coat.amber}u: { lit = vec3f(1.0, 0.36, 0.03) * lens * (0.7 * lamps.x + 9.0 * state.w) * step(afloat, 0.5); }
+    case ${Coat.tail}u: { lit = vec3f(1.0, 0.004, 0.003) * lens * (0.55 * lamps.x + 4.0 * state.z); }
+    case ${Coat.amber}u: { lit = vec3f(1.0, 0.2, 0.006) * lens * (0.22 * lamps.x + 6.0 * state.w) * step(afloat, 0.5); }
     case ${Coat.glow}u: { lit = glow * lamps.y * (0.55 + 0.9 * mid.r); }
     case ${Coat.sign}u: { let a = textureSampleGrad(art, samp, uv, 0, dx, dy); lit = a.rgb * a.rgb * 9.0 * max(lamps.x, 0.35 * lamps.z); }
     case ${Coat.beacon}u: { lit = vec3f(1.0, 0.42, 0.05) * lens * beat.x * 26.0; }
@@ -188,7 +188,7 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
 
   // Finish knocked off along edges and in patches, primer first, then steel that rusts and weeps.
   if (m.chips > 0.0) {
-    let foot = smoothstep(0.75, 0.15, O.y) * step(afloat, 0.5); let order = mid.b * 0.52 + mid.a * 0.18 + big.b * 0.14 + edge * 0.62 + foot * 0.1; let limit = 1.17 - 0.33 * dirt * m.chips;
+    let foot = smoothstep(0.75, 0.15, O.y) * step(afloat, 0.5); let order = mid.b * 0.52 + mid.a * 0.18 + big.b * 0.14 + smoothstep(0.3, 1.0, edge) * 0.5 + foot * 0.1; let limit = 1.17 - 0.33 * dirt * m.chips;
     let primer = smoothstep(limit - 0.075, limit - 0.05, order); let gone = smoothstep(limit, limit + 0.03, order);
     alb = mix(alb, vec3f(0.16, 0.145, 0.13), primer * 0.75 * (1.0 - gone)); clear *= 1.0 - primer;
     if (gone > 0.0) { let r = tap(${rustLayer}, q / 0.9, qx / 0.9, qy / 0.9, ${SCAN_ARGS}); let old = smoothstep(0.35, 0.6, big.r + dirt * 0.3); alb = mix(alb, mix(vec3f(0.2, 0.2, 0.205), r.c, old), gone); rough = mix(rough, mix(0.42, 0.85, old), gone); metal = mix(metal, 1.0 - old, gone); n += r.n * gone * 0.6; }
@@ -227,7 +227,7 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
   if (wet > 0.03 && dist < 26.0 && m.soft < 0.3 && coat != ${Coat.rubber}u) { let b = beads(q, px, wet, steep, time * step(0.01, sky.z)); n = mix(n, b.xy, b.z); rough = mix(rough, 0.05, b.z); f0 = mix(f0, max(f0 * 0.6, vec3f(0.025)), b.z); alb *= 1.0 - 0.12 * b.z; }
 
   // People and seats under the cabin lamp.
-  if (coat == ${Coat.cloth}u || coat == ${Coat.skin}u) { lit += alb * mix(vec3f(1.0, 0.7, 0.4), vec3f(0.8, 1.0, 0.92), step(0.55, seed)) * (0.35 + 0.65 * clamp(up, 0.0, 1.0)) * (lamps.z * 0.8 + lamps.x * 0.05); }
+  if (coat == ${Coat.cloth}u || coat == ${Coat.skin}u) { lit += alb * mix(vec3f(1.0, 0.78, 0.55), vec3f(0.82, 1.0, 0.93), step(0.55, seed)) * (0.35 + 0.65 * clamp(up, 0.0, 1.0)) * (lamps.z * 0.6 + lamps.x * 0.03); }
 
   let o = normalize(No + T * n.x + B * n.y); let N = normalize(vec3f(dot(r0, o), dot(r1, o), dot(r2, o)));
   alb = clamp(alb, vec3f(0.002), vec3f(0.85)); let lost = 0.0009 * clamp(px / 0.004, 0.0, 6.0);

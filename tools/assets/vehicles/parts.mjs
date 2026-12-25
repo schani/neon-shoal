@@ -32,6 +32,7 @@ const upper = (hand) => [
 ];
 const head = (hand) => join([ball(0.095, 0.82, 1.15, 0.98).at(0, 0.655, -0.05), limb([0, 0.6, -0.06], [0, 0.52, -0.08], 0.05), box(0.03, 0.04, 0.03, 0.01).at(0, 0.645, 0.045), ball(0.022).at(0.075, 0.65, -0.055), ball(0.022).at(-0.075, 0.65, -0.055), ball(0.036).at(hand[0], hand[1], hand[2] + 0.03).mirror()], 0.02);
 const cap = join([ball(0.105, 0.86, 0.75, 1).at(0, 0.71, -0.05).cut(below(0.7)), box(0.15, 0.012, 0.09, 0.005).at(0, 0.705, 0.065)], 0.01);
+const hair = ball(0.104, 0.86, 1.1, 1.02).at(0, 0.675, -0.062).cut(box(0.3, 0.2, 0.2, 0.03).at(0, 0.6, 0.075)).cut(below(0.6));
 
 /** People sitting (hips at the origin) or standing (feet at the origin), facing +z, at places [x, y, z, yaw]. */
 export function people(c, places, { stand = false, capped = false, hand = stand ? [0.24, -0.02, 0.05] : [0.12, 0.06, 0.25], last = 1 } = {}) {
@@ -43,7 +44,7 @@ export function people(c, places, { stand = false, capped = false, hand = stand 
   const h = Math.max(0.45, 0.008 / (c.h / c.quick));
   c.solid('cloth', join([...upper(hand), ...legs], 0.05), { h: h * 1.4, last, copies, tone: (x, _y, z) => (Math.abs(Math.sin(x * 12.9 + z * 7.3)) * 43.7) % 1 });
   c.solid('skin', head(hand), { h, last, copies });
-  if (capped) c.solid('cloth', cap, { h, last, copies });
+  c.solid('cloth', capped ? cap : hair, { h, last, copies, tone: () => (capped ? 0.5 : 0) });
 }
 
 /** Nozzle blowing towards −z: outer radius `r`, body `l` long. */

@@ -31,7 +31,7 @@ export function tug(quick = 1) {
   const portholes = join([-2.2, -1.0, 0.2, 1.4].map((z) => rod('x', 0.16, 4).at(0, 2.35, z))).cut(within(1));
   const doorway = prism('x', [[-0.72, 0.8], [-0.72, 2.72], [-0.08, 2.72], [-0.08, 0.8]], 0.09).cut(within(1));
   c.solid('cream', house.score([doorway, plane(0, 1, 0, 1.4).and(within(3)), plane(0, 0, 1, 1.0), plane(0, 0, 1, -1.6)], 0.006, 0.02, 0.003).cut(portholes, 0.01));
-  c.solid('glass', house.grow(-0.03).shell(0.045).and(portholes.grow(0.02)), { h: 1.2, last: 1 });
+  c.solid('glass', house.grow(-0.03).shell(0.045).and(portholes.grow(0.02)), { h: 1.2, last: 3 });
   c.solid('cabin', box(2.5, 1.0, 5).at(0, 2.3, 0).and(portholes.grow(0.05)).cut(within(1.3)), { h: 1.3, last: 1 });
   c.solid('steel', sheet(portholes, 0.022).and(house.grow(0.022).shell(0.05)), { h: 0.7, last: 1 });
   c.solid('iron', join([box(3.2, 0.09, 6.5, 0.02).at(0, roofY + 0.03, 0.1), box(3.3, 0.05, 6.6, 0.01).at(0, roofY + 0.05, 0.1)]), { h: 1.2, last: 3 });
@@ -47,7 +47,7 @@ export function tug(quick = 1) {
   ]);
   const cabin = wheel.grow(-0.06).and(above(3.2));
   c.solid('cream', wheel.score([plane(0, 1, 0, 3.95)], 0.005, 0.012).cut(cabin).cut(glazing, 0.01));
-  c.solid('glass', wheel.grow(-0.02).shell(0.045).and(glazing.grow(0.02)), { h: 1.2, last: 2 });
+  c.solid('glass', wheel.grow(-0.02).shell(0.045).and(glazing.grow(0.02)), { h: 1.2, last: 3 });
   c.solid('wood', sheet(glazing, 0.024).and(wheel.grow(0.012).shell(0.05)), { h: 0.8, last: 1, tone: () => 0.4 });
   c.solid('iron', join([box(2.95, 0.07, 3.8, 0.03).at(0, 5.36, 1.1), box(2.7, 0.08, 3.4, 0.03).at(0, 5.42, 1.05)]), { last: 3 });
   c.solid('cabin', box(0.5, 0.03, 0.5, 0.01).at(0, 5.24, 0.9), { last: 2 });
@@ -69,8 +69,8 @@ export function tug(quick = 1) {
   c.solid('cream', join([box(1.1, 0.1, 0.14, 0.04).turn('y', 25).at(0, 6.4, -0.02), rod('y', 0.1, 0.2, 0.03).at(0, 6.26, -0.02)]), { h: 0.8, last: 1 });
   lantern(c, 0, 8.15, -0.55, { r: 0.09, kind: 'mast' });
   lantern(c, 0, 7.45, -0.3, { r: 0.08, kind: 'mast' });
-  lantern(c, -0.7, 7.14, -0.42, { r: 0.07, coat: 'tail', kind: 'port' });
-  lantern(c, 0.7, 7.14, -0.42, { r: 0.07, coat: 'glow', kind: 'starboard' });
+  lantern(c, 0.7, 7.14, -0.42, { r: 0.07, coat: 'tail', kind: 'port' });
+  lantern(c, -0.7, 7.14, -0.42, { r: 0.07, coat: 'glow', kind: 'starboard' });
   lantern(c, 1.62, 2.85, 0.5, { r: 0.07, kind: 'deck' });
   lantern(c, -1.62, 2.85, -2.4, { r: 0.07, kind: 'deck' });
   const flood = (x, y, z, d) => {

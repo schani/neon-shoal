@@ -41,7 +41,7 @@ export function van(quick = 1) {
   body = body.cut(inside).cut(openings, 0.006).cut(wells, 0.008).cut(join([face, mouth, vents]), 0.008);
   const doorShape = prism('x', door, 0.05);
   c.solid('paint', body, { tone: (x, y, z) => (Math.abs(x) > 0.6 && doorShape.f(0, y, z) < 0 ? 0.62 : slide.f(1, y, z) < 0 ? (x > 0 ? 0.4 : 0.52) : z < -2.85 ? (x > 0 ? 0.6 : 0.42) : 0.5) });
-  c.solid('glass', shell.grow(-0.008).shell(0.022).and(openings.grow(0.012)), { h: 1.5, last: 2 });
+  c.solid('glass', shell.grow(-0.008).shell(0.022).and(openings.grow(0.012)), { h: 1.5, last: 3 });
   c.solid('trim', sheet(openings, 0.012).and(shell.grow(0.003).shell(0.018)), { h: 0.9, last: 1 });
 
   // Cladding, bumpers, kick plates.

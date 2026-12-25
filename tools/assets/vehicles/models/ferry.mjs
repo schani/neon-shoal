@@ -65,7 +65,7 @@ export function ferry(quick = 1) {
     prism('x', [[8.42, f3 + 1.12], [8.42, f3 + 1.93], [8.73, f3 + 1.93], [8.73, f3 + 1.12]], 0.05).cut(within(0.9)),
   ]);
   c.solid('cream', house.score([plane(0, 1, 0, f3 + 0.95)], 0.008, 0.016).cut(house.grow(-0.07).and(above(f3 + 0.2))).cut(eyes, 0.01).double(), { h: 0.8, last: 3 });
-  c.solid('glass', house.grow(-0.025).shell(0.055).and(eyes.grow(0.02)).double(), { h: 1, last: 2 });
+  c.solid('glass', house.grow(-0.025).shell(0.055).and(eyes.grow(0.02)).double(), { h: 1, last: 3 });
   c.solid('wood', sheet(eyes, 0.028).and(house.grow(0.014).shell(0.06)).double(), { h: 0.7, last: 1, tone: () => 0.3 });
   c.solid('iron', box(3.1, 0.09, 2.9, 0.04).at(0, f3 + 2.28, 7.62).double(), { last: 3 });
   c.solid('cabin', box(0.4, 0.04, 0.4, 0.01).at(0, f3 + 2.16, 7.4).double(), { h: 0.8, last: 2 });
@@ -93,8 +93,8 @@ export function ferry(quick = 1) {
   for (const s of [-1, 1]) {
     masts.push(tube([[0, f3 + 2.3, 6.9 * s], [0, f3 + 4.6, 6.6 * s]], [0.05, 0.03], 7), tube([[-0.8, f3 + 3.7, 6.72 * s], [0.8, f3 + 3.7, 6.72 * s]], 0.02, 5), tube([[0, f3 + 4.5, 6.6 * s], [0, f3 + 2.9, 1.2 * s]], 0.009, 4), tube([[1.0, f3 + 2.3, 7.4 * s], [1.02, f3 + 4.2, 7.2 * s]], [0.01, 0.003], 5));
     lantern(c, 0, f3 + 4.66, 6.6 * s, { r: 0.09, kind: 'mast' });
-    lantern(c, 1.62, f3 + 1.4, 8.0 * s, { r: 0.09, coat: s > 0 ? 'glow' : 'tail', kind: s > 0 ? 'starboard' : 'port' });
-    lantern(c, -1.62, f3 + 1.4, 8.0 * s, { r: 0.09, coat: s > 0 ? 'tail' : 'glow', kind: s > 0 ? 'port' : 'starboard' });
+    lantern(c, -1.62, f3 + 1.4, 8.0 * s, { r: 0.09, coat: s > 0 ? 'glow' : 'tail', kind: s > 0 ? 'starboard' : 'port' });
+    lantern(c, 1.62, f3 + 1.4, 8.0 * s, { r: 0.09, coat: s > 0 ? 'tail' : 'glow', kind: s > 0 ? 'port' : 'starboard' });
   }
   c.form('iron', merge(masts), { last: 2 });
   for (const s of [-1, 1]) {

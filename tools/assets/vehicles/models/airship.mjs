@@ -50,7 +50,7 @@ export function airship(quick = 1) {
     prism('x', [[5.5, y0 - 1.75], [5.5, y0 - 0.45], [7.0, y0 - 0.45], [7.35, y0 - 1.05], [6.4, y0 - 1.75]], 0.12),
   ]).cut(within(0.8)).add(prism('z', [[-1.1, y0 - 1.6], [-0.08, y0 - 1.6], [-0.08, y0 - 0.3], [-1.1, y0 - 0.3]], 0.12).mirror().and(ahead(6)));
   c.solid('paint2', pod.score([-3, 0, 3, 5.2].map((z) => plane(0, 0, 1, z)), 0.012, 0.03).cut(pod.grow(-0.1)).cut(eyes, 0.02), { h: 0.55, last: 3 });
-  c.solid('glass', pod.grow(-0.05).shell(0.09).and(eyes.grow(0.03)), { h: 0.7, last: 2 });
+  c.solid('glass', pod.grow(-0.05).shell(0.09).and(eyes.grow(0.03)), { h: 0.7, last: 3 });
   c.solid('trim', sheet(eyes, 0.045).and(pod.grow(0.02).shell(0.09)), { h: 0.5, last: 1 });
   c.solid('cabin', box(0.4, 0.05, 10, 0.02).at(0, y0 - 0.2, 0).add(box(0.6, 0.05, 0.6, 0.02).at(0, y0 - 0.2, 6)), { h: 0.6, last: 2 });
   c.solid('cloth', join([box(2.6, 0.1, 11.5).at(0, y0 - 2.0, 0), box(2.2, 0.8, 0.6, 0.1).at(0, y0 - 1.65, 6.4)]), { last: 1 });
@@ -108,8 +108,8 @@ export function airship(quick = 1) {
     c.form(coat, move(spin(lathe([[0, -0.16], [0.14, -0.14], [0.16, 0.05], [0, 0.18]], 14), 'x', -90), x, y, z), { last: 3 });
     c.lamp(kind, [x, y, z], [0, Math.sign(y) || 1, 0], { r: 0.16 });
   }
-  lantern(c, -10.4, -7.6, 1.5, { r: 0.16, coat: 'tail', kind: 'port' });
-  lantern(c, 10.4, -7.6, 1.5, { r: 0.16, coat: 'glow', kind: 'starboard' });
+  lantern(c, 10.4, -7.6, 1.5, { r: 0.16, coat: 'tail', kind: 'port' });
+  lantern(c, -10.4, -7.6, 1.5, { r: 0.16, coat: 'glow', kind: 'starboard' });
   // Lettering on the cloth.
   const skin = field((x, y, z) => `(sqrt(${x} * ${x} + ${y} * ${y} + 0.0001) - ${curve(Array.from({ length: 25 }, (_, i) => [-29 + i * 2.4, radius(-29 + i * 2.4) * 0.993]), 0.6)(z)}) * 0.8`);
   c.decal(ART.shipCode, [14, 4.2, -15.5], [-1, -0.45, 0], 7.5, 3, { both: true, last: 3, on: skin, lift: 0.04 });

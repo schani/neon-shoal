@@ -7,7 +7,7 @@ import type { N } from '../nodes';
 import { birdGeometry, CAT_EYE, catGeometry, dogGeometry, Fur } from './animalMeshes';
 import { BIRD_BONES, BIRD_POSE, PAW_BONES, PAW_POSE } from './animalPoses';
 import type { ContactShadows } from './contact';
-import type { View } from './fleet';
+import type { View } from './view';
 import { Costume, RigPool } from './rigPool';
 import { Kind } from './sculpt';
 import { actorMaterial, blink } from './surface';

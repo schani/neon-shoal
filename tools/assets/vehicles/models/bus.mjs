@@ -34,7 +34,7 @@ export function bus(quick = 1) {
   const tone = (x, y, z) => (hatches.f(x, y, z) < 0 ? 0.35 + ((Math.floor((z + 20) / 1.5) * 37) % 10) * 0.035 : 0.5);
   c.solid('paint', body.and(below(1.22)), { tone });
   c.solid('paint2', body.and(above(1.2201)));
-  c.solid('glass', shell.grow(-0.01).shell(0.036).and(openings.grow(0.014)), { h: 1.5, last: 1 });
+  c.solid('glass', shell.grow(-0.01).shell(0.036).and(openings.grow(0.014)), { h: 1.5, last: 3 });
   c.solid('trim', sheet(openings, 0.02).and(shell.grow(0.003).shell(0.026)), { h: 0.8, last: 2 });
   c.solid('trim', join([side.grow(0.014).shell(0.03).and(box(4, 0.07, 11.4, 0.02).at(0, 0.56, 0), 0.006).cut(within(0.8)), bow.grow(0.06).shell(0.09).and(box(2.3, 0.2, 2, 0.05).at(0, 0.5, 5.4), 0.02).and(side.grow(0.02), 0.05), box(2.3, 0.2, 0.1, 0.03).at(0, 0.52, -6.0)]), { last: 2 });
 

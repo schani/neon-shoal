@@ -34,7 +34,7 @@ export function waterTaxi(quick = 1) {
     prism('x', [[0.2, 1.38], [0.2, 2.16], [1.2, 2.16], [1.72, 1.38]], 0.08),
   ]).cut(within(0.5)).add(prism('z', [[-0.8, 1.48], [-0.05, 1.48], [-0.05, 2.18], [-0.72, 2.18]], 0.05).mirror().and(ahead(1.1)), prism('z', [[-0.36, 0.6], [0.36, 0.6], [0.36, 2.2], [-0.36, 2.2]], 0.06).and(behind(-2.4)));
   c.solid('cream', cabin.score([plane(0, 1, 0, 1.28)], 0.004, 0.01).cut(inside).cut(windows, 0.008));
-  c.solid('glass', cabin.grow(-0.012).shell(0.03).and(windows.grow(0.014)).cut(behind(-2.5)), { h: 1.3, last: 2 });
+  c.solid('glass', cabin.grow(-0.012).shell(0.03).and(windows.grow(0.014)).cut(behind(-2.5)), { h: 1.3, last: 3 });
   c.solid('wood', sheet(windows, 0.026).and(cabin.grow(0.012).shell(0.04)), { h: 0.8, last: 1, tone: () => 0.3 });
   c.solid('cream', prism('x', [[-3.5, 2.42, 0.03], [-3.5, 2.5, 0.03], [-0.5, 2.56], [1.55, 2.5, 0.03], [1.55, 2.42, 0.03]], 0).and(field((x, y, z) => `abs(${x}) - 1.02 + 0.004 * (${z} + 1.0) * (${z} + 1.0)`), 0.03), { last: 3, tone: () => 0.6 });
   c.solid('cabin', box(0.3, 0.03, 2.4, 0.01).at(0, 2.36, -0.9), { last: 2 });
@@ -54,8 +54,8 @@ export function waterTaxi(quick = 1) {
   c.form('amber', move(spin(lifebuoy(0.34), 'z', 90), 0.45, 2.6, -1.3), { last: 2, tone: () => 0 });
   c.form('iron', merge([tube([[0, 2.5, -0.1], [0, 3.35, -0.2]], 0.02, 6), tube([[-0.5, 2.5, -0.5], [-0.52, 3.5, -0.62]], [0.008, 0.002], 5), tube([[0.96, 0.8, -3.4], [0.96, 2.44, -3.4]], 0.02, 6), tube([[-0.96, 0.8, -3.4], [-0.96, 2.44, -3.4]], 0.02, 6)]), { last: 1 });
   lantern(c, 0, 3.4, -0.2, { r: 0.06, kind: 'mast' });
-  lantern(c, -0.94, 2.62, 0.7, { r: 0.05, coat: 'tail', kind: 'port' });
-  lantern(c, 0.94, 2.62, 0.7, { r: 0.05, coat: 'glow', kind: 'starboard' });
+  lantern(c, 0.94, 2.62, 0.7, { r: 0.05, coat: 'tail', kind: 'port' });
+  lantern(c, -0.94, 2.62, 0.7, { r: 0.05, coat: 'glow', kind: 'starboard' });
   c.form('trim', move(aim(lathe([[0, -0.1], [0.07, -0.09], [0.1, 0], [0.1, 0.04], [0.088, 0.04], [0.08, 0], [0, -0.02]], 18), [0, -0.2, 1]), 0.62, 2.62, 1.4), { last: 1 });
   c.form('head', move(aim(lathe([[0.084, 0.012], [0, 0.03]], 16), [0, -0.2, 1]), 0.62, 2.62, 1.4), { last: 3 });
   c.lamp('search', [0.62, 2.61, 1.46], [0, -0.2, 1], { r: 0.09 });

@@ -38,7 +38,7 @@ export function barge(quick = 1) {
   const ports = join([-12, -11, -10].map((z) => prism('x', [[z - 0.26, deck + 1.3], [z - 0.26, deck + 1.95], [z + 0.26, deck + 1.95], [z + 0.26, deck + 1.3]], 0.08))).cut(within(2));
   const doorway = prism('z', [[1.2, deck + 0.1], [2.0, deck + 0.1], [2.0, deck + 2.05], [1.2, deck + 2.05]], 0.08).and(ahead(-10));
   c.solid('cream', base.score([doorway], 0.008, 0.02).cut(ports, 0.012).add(upper.score([plane(0, 1, 0, deck + 3.3)], 0.008, 0.016).cut(upper.grow(-0.08).and(above(deck + 2.65))).cut(eyes, 0.012)), { h: 0.7, last: 3 });
-  c.solid('glass', join([upper.grow(-0.03).shell(0.06).and(eyes.grow(0.025)), base.grow(-0.04).shell(0.06).and(ports.grow(0.025))]), { h: 0.9, last: 2 });
+  c.solid('glass', join([upper.grow(-0.03).shell(0.06).and(eyes.grow(0.025)), base.grow(-0.04).shell(0.06).and(ports.grow(0.025))]), { h: 0.9, last: 3 });
   c.solid('cabin', join([box(4.9, 1.0, 3.1).at(0, deck + 1.6, -11).and(ports.grow(0.1)).cut(within(2.4)), box(0.6, 0.04, 0.6, 0.01).at(0, deck + 4.66, -11)]), { last: 2 });
   c.solid('trim', join([sheet(eyes, 0.03).and(upper.grow(0.014).shell(0.07)), sheet(ports, 0.03).and(base.grow(0.02).shell(0.08))]), { h: 0.6, last: 1 });
   c.solid('iron', join([box(3.9, 0.1, 3.5, 0.04).at(0, deck + 4.82, -10.95), box(5.8, 0.09, 4.0, 0.03).at(0, deck + 2.52, -11)]), { last: 3 });
@@ -60,8 +60,8 @@ export function barge(quick = 1) {
   flood(0.8, deck + 5.05, -9.3, [0, -0.35, 1], 'work');
   lantern(c, 0, deck + 8.3, -11.8, { r: 0.1, kind: 'mast' });
   lantern(c, -3.6, deck + 6.5, 11.3, { r: 0.09, kind: 'mast' });
-  lantern(c, -0.9, deck + 6.74, -11.7, { r: 0.08, coat: 'tail', kind: 'port' });
-  lantern(c, 0.9, deck + 6.74, -11.7, { r: 0.08, coat: 'glow', kind: 'starboard' });
+  lantern(c, 0.9, deck + 6.74, -11.7, { r: 0.08, coat: 'tail', kind: 'port' });
+  lantern(c, -0.9, deck + 6.74, -11.7, { r: 0.08, coat: 'glow', kind: 'starboard' });
   lantern(c, 1.6, deck + 2.3, -9.1, { r: 0.08, kind: 'deck' });
   for (const [x, z] of [[2.72, -10.2], [-2.72, -11.6]]) c.form('amber', move(lifebuoy(0.38), x, deck + 1.1, z), { last: 2, tone: () => 0 });
   for (const z of [-12.5, -10, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 10, 12.5]) for (const s of [-1, 1]) {
