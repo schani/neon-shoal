@@ -123,9 +123,9 @@ fn lookOf(id: i32) -> Look {
 
 const URL_BASE = '/assets/surfaces/';
 
-/** The scans behind every surface id: colour, normal and masks, in a 2K and a 1K array each; decal art; shared large-scale noise. */
+/** The scans behind every surface id: colour, normal and masks, in an array each for 2K and 1K sets; decal art; shared large-scale noise. */
 export class SurfaceLibrary {
-  /** 2K colour, normal, masks; then the same at 1K. The first one carries the sampler for all of them. */
+  /** 2K colour, 1K normal and masks; then 1K colour and normal, half-size masks. The first one carries the sampler for all of them. */
   readonly maps: readonly ExternalTexture[];
   /** Sheets of decal art, colour and opacity, and noise. Both are sampled with the scans' sampler. */
   readonly marks: ExternalTexture;
@@ -141,7 +141,7 @@ export class SurfaceLibrary {
         const array = new TextureArray(renderer, {
           label: `surfaces ${size} ${map}`,
           kind: map === 'c' ? 'color' : map === 'n' ? 'normal' : 'mask',
-          size: map === 'm' ? size / 2 : size,
+          size: map === 'c' ? size : map === 'm' ? size / 2 : 1024,
           layers: sets.length,
           planes: map === 'c' ? 1 : map === 'n' ? 2 : 4,
           flipY: true,

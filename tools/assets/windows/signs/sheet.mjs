@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core';
 /** Openverse / StockSnap and Wikimedia Commons, all CC0; see LICENSES.md. */
 const PHOTOS = {
   noodles: 'MOCF3JR8J4', pho: 'PGXW3EOZVU', padthai: '30DIV2QY3M', sushiset: '93VZ2AWQLV', nigiri: 'EZWO30D5TV', rolls: 'YJIGVWFX9L', grill: 'AV3IUF5EDB',
-  margaritas: 'VJNRNBCITJ', whisky: 'NBCKWLMBGX', latte: 'CQQMILRZPU', sari: 'TNYTJ4YJBD', silk: 'TDLN0K7OLA', udon: 'R16PYWVG7N', pour: 'HHARYHGE7I', gin: 'PAWENRFMUL', coffee: 'FS8ZY8UZZ8',
+  margaritas: 'VJNRNBCITJ', whisky: 'NBCKWLMBGX', latte: 'CQQMILRZPU', sari: 'TNYTJ4YJBD', silk: 'TDLN0K7OLA', udon: 'R16PYWVG7N', pour: 'HHARYHGE7I', gin: 'PAWENRFMUL',
 };
 /** Family names inside the files, for those whose name does not give it away. */
 const family = (file) => ({ MPLUSRounded1c: 'M PLUS Rounded 1c', LXGWWenKaiTC: 'LXGW WenKai TC', RocknRollOne: 'RocknRoll One', DotGothic16: 'DotGothic16', ZCOOLQingKeHuangYou: 'ZCOOL QingKe HuangYou', BakbakOne: 'Bakbak One', DoHyeon: 'Do Hyeon', MaShanZheng: 'Ma Shan Zheng' })[file] ?? file.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/(Sans|Serif) ?([A-Z]{2})$/, '$1 $2');
@@ -54,7 +54,7 @@ export async function openSheet(designs, fonts, photos, size) {
     createReadStream(file).pipe(res);
   }).listen(0);
   await new Promise((r) => server.once('listening', r));
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu'] });
   const tab = await browser.newPage({ viewport: { width: size, height: size }, deviceScaleFactor: 1 });
   tab.on('pageerror', (err) => console.log(err.message));
   await tab.goto(`http://127.0.0.1:${server.address().port}/`);
@@ -66,7 +66,7 @@ export async function openSheet(designs, fonts, photos, size) {
     },
     async shot(pass = 'art') {
       await tab.evaluate((p) => (document.body.className = `pass-${p}`), pass);
-      const r = spawnSync('ffmpeg', ['-v', 'error', '-i', '-', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { input: await tab.screenshot({ omitBackground: true }), maxBuffer: size * size * 5 });
+      const r = spawnSync('ffmpeg', ['-v', 'error', '-i', '-', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { input: await tab.screenshot({ omitBackground: true, timeout: 0 }), maxBuffer: size * size * 5 });
       if (r.status) throw new Error(`${r.stderr}`);
       return r.stdout;
     },

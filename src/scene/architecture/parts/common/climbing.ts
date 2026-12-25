@@ -1,9 +1,10 @@
-import { Mat, type MatId, type MeshWriter, SIGN_SLOTS, type SignTag } from '../../../../engine';
+import { Mat, type MatId, type MeshWriter, type SignSlot } from '../../../../engine';
 import { blotch } from './ageing';
 import { cloth } from './cloth';
 import { GLYPHS, paintedGlyph } from './glyphs';
 import { mixColor } from './colors';
 import { standpipe } from './services';
+import { signFace } from './signage';
 
 /** The storey of something that stands on a wall over several of them. `r`: stable values for the whole, `s`: for this storey. */
 export interface Rung {
@@ -53,19 +54,14 @@ export function scaffold(w: MeshWriter, o: Rung): void {
   }
 }
 
-const ADVERTS = SIGN_SLOTS.tall.filter((s) => s.kind === 'painted' || s.kind === 'banner');
 /** Width over height of the tall adverts. */
 export const MURAL = 0.25;
 
-/** Advert painted on a flank years ago, coming off with the render. `wall` is what shows underneath, `tag` the trade. */
-export function mural(w: MeshWriter, o: Rung, wall: number, tag: SignTag): void {
-  const suited = ADVERTS.filter((s) => s.tags.includes(tag));
-  const slot = suited[Math.floor(o.r(4) * suited.length)]!;
-  const [u0, v0, u1, v1] = slot.uv;
+/** Advert painted on a flank years ago, coming off with the render. `wall` is what shows underneath. */
+export function mural(w: MeshWriter, o: Rung, wall: number, slot: SignSlot): void {
   const m = (o.x0 + o.x1) / 2;
   const wide = Math.min(o.x1 - o.x0, slot.aspect * o.count * o.h);
-  const v = (i: number) => v0 + ((v1 - v0) * i) / o.count;
-  w.stream('core').surface(Mat.sign, 0xa39c8c, { glow: 0, seed: o.r(5), wear: 1 }).rect(m - wide / 2, 0, m + wide / 2, o.h, 0.006, [u0, v(o.index), u1, v(o.index + 1)]);
+  signFace(w.stream('core'), slot, (s, t) => [m + wide * (s - 0.5), (t * o.count - o.index) * o.h, 0.006], { glow: 0, seed: o.r(5), wear: 1 }, [0, o.index / o.count, 1, (o.index + 1) / o.count]);
   for (let i = 0; i < 4; i++) {
     const t = o.s(5 + i);
     if (t > 0.75) continue;

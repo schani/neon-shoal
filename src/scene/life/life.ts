@@ -45,9 +45,8 @@ export class Life {
   /** Seconds until routes are redrawn; edits come in bursts. */
   private settle = 0;
   private routed = -1;
-  /** An edit still to be taken in, and how far that has got. */
-  private news: { formations: readonly Formation[]; around: Surroundings | undefined } | null = null;
-  private stage = 0;
+  /** An edit being taken in, a step per frame. */
+  private news: Generator<void> | null = null;
 
   /** Lights that move, at most this many; the nearest win. */
   static readonly LIGHTS = 56;
@@ -78,16 +77,17 @@ export class Life {
 
   /** The town changed. Small edits are taken in over the next frames, so that building stays smooth. */
   rebuild(formations: readonly Formation[], around?: Surroundings): void {
-    this.news = { formations, around };
-    this.stage = 0;
-    if (Math.abs(this.town.roomCount() - this.world.rooms) <= 40) return;
-    this.world.rebuild(formations, around);
-    this.settleIn(true);
+    const swapped = Math.abs(this.town.roomCount() - this.world.rooms) > 40;
+    this.news = this.settleIn(formations, around, swapped);
+    if (!swapped) return;
+    for (const _ of this.news);
     this.news = null;
   }
 
-  private settleIn(swapped: boolean): void {
-    this.people.rebuild(this.bustle, swapped);
+  private *settleIn(formations: readonly Formation[], around: Surroundings | undefined, swapped: boolean): Generator<void> {
+    this.world.rebuild(formations, around);
+    yield;
+    yield* this.people.rebuild(this.bustle, swapped);
     this.drones.replan();
     this.animals.rebuild(this.bustle);
     this.settle = swapped ? 0 : 0.7;
@@ -148,11 +148,7 @@ export class Life {
     // Paused: everything stays where it was drawn.
     if (dt < 1e-4) return;
     const { bustle, lights, beams, view, contact, engine } = this;
-    if (this.news && this.stage++ === 0) this.world.rebuild(this.news.formations, this.news.around);
-    else if (this.news) {
-      this.news = null;
-      this.settleIn(false);
-    }
+    if (this.news?.next().done) this.news = null;
     this.settle -= dt;
     if (this.settle <= 0 && this.routed !== bustle) {
       this.routed = bustle;

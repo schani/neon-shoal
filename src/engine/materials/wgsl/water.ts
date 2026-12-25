@@ -18,8 +18,9 @@ fn rainRings(p: vec2f, time: f32, rain: f32) -> vec2f {
 
 /** Slope of a puddle at \`p\`, metres along the ground: rings and a shiver, calm in the distance. */
 fn puddleSlope(p: vec2f, dist: f32, time: f32, rain: f32) -> vec2f {
-  let calm = smoothstep(55.0, 20.0, dist); if (calm <= 0.0) { return vec2f(0); }
-  return (rainRings(p, time, rain) * 0.045 * step(0.02, rain) * smoothstep(20.0, 7.0, dist) + 0.004 * vec2f(sin(p.x * 9.0 + time * 1.9 + p.y * 4.0), cos(p.y * 8.0 - time * 1.6 + p.x * 5.0)) * (0.3 + rain)) * calm;
+  var s = 0.004 * vec2f(sin(p.x * 9.0 + time * 1.9 + p.y * 4.0), cos(p.y * 8.0 - time * 1.6 + p.x * 5.0)) * (0.3 + rain) * smoothstep(55.0, 20.0, dist);
+  if (rain > 0.02 && dist < 20.0) { s += rainRings(p, time, rain) * 0.045 * smoothstep(20.0, 7.0, dist); }
+  return s;
 }
 
 /** Colours of an oil film from its thickness and the viewing angle. */

@@ -1,8 +1,8 @@
-import { Mat, type MeshWriter, SCREEN_PROGRAMMES, screenLight, screenSeed } from '../../../../engine';
+import { filmAt, Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
 import { hash, levelBase, levelTop } from '../../../../model';
 import type { WallCtx } from '../../context';
 import { type Act, cageOver, coolerAt, grilleOver, hoodOver, litness, painted, stain } from '../../plan';
-import { barsUp, buildingOf, cableRun, cloth, damaged, doorLight, extra, face, fireEscape, HALOGEN, holedWall, laundry, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks } from '../common';
+import { barsUp, buildingOf, buildingSign, cableRun, cloth, damaged, doorLight, extra, face, fireEscape, HALOGEN, holedWall, laundry, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks } from '../common';
 import { steelLetters } from './letters';
 import { body, chrome, isVapor, lit, type Look, panel, roundOf, steel, stone, trim } from './look';
 import { has, line, ring, tubeOf, tubes, upright } from './neon';
@@ -530,7 +530,7 @@ function feature(w: MeshWriter, c: WallCtx, k: Look, f: Feature): void {
     case 'scaffold':
       return scaffold(w, rung);
     case 'mural':
-      return mural(w, rung, k.wall, rung.r(20) < 0.6 ? 'deco' : 'food');
+      return mural(w, rung, k.wall, buildingSign(c, 'tall', rung.r(4), { kinds: ['painted'], tags: rung.r(20) < 0.6 ? ['deco', 'play', 'drink'] : ['food'] }));
     case 'name':
       return lettering(w, rung, k.name, k.wall);
     case 'riser':
@@ -569,16 +569,19 @@ function blade(w: MeshWriter, c: WallCtx, k: Look, f: Feature): void {
   }
 }
 
-const FILMS = SCREEN_PROGRAMMES;
 /** One storey of a wall of LEDs: the film runs over all of them. */
 function ledWall(w: MeshWriter, k: Look, o: Rung): void {
-  const film = FILMS[Math.floor(k.rnd(70) * FILMS.length)]!;
+  const [x, , z] = w.point((o.x0 + o.x1) / 2, 0, 0);
+  const film = filmAt(x, z);
   const [y0, y1] = [o.index ? 0 : 0.4, o.index === o.count - 1 ? o.h - 0.5 : o.h];
   const tall = o.count * o.h - 0.9;
   const v = (y: number) => (o.index * o.h + y - 0.4) / tall;
   const deep = 0.24;
-  w.stream('core').surface(Mat.darkMetal, 0x15171a, { wear: 0.6 }).box(o.x0 - 0.06, y0 - (o.index ? 0 : 0.06), 0, o.x1 + 0.06, y1 + (o.index === o.count - 1 ? 0.06 : 0), deep, o.index ? (o.index === o.count - 1 ? 'kb' : 'ktb') : 'kt');
-  w.surface(Mat.screen, 0xffffff, { glow: 0.3, seed: screenSeed(film, k.rnd(71)) }).rect(o.x0, y0, o.x1, y1, deep + 0.004, [0, v(y0), 1, v(y1)]);
+  w.stream('core').surface(Mat.darkMetal, 0x15171a, { wear: 0.6 });
+  for (const x of [o.x0 - 0.06, o.x1]) w.box(x, y0, 0, x + 0.06, y1, deep + 0.012, 'ktb');
+  if (!o.index) w.box(o.x0 - 0.06, y0 - 0.06, 0, o.x1 + 0.06, y0, deep + 0.012, 'k');
+  if (o.index === o.count - 1) w.box(o.x0 - 0.06, y1, 0, o.x1 + 0.06, y1 + 0.06, deep + 0.012, 'k');
+  w.surface(Mat.screen, 0xffffff, { glow: 0.3, seed: screenSeed(film, k.rnd(71)) }).rect(o.x0, y0, o.x1, y1, deep, [0, v(y0), 1, v(y1)]);
   face(w, o.x0, y0, o.x1, y1, deep + 0.03, screenLight(film), 0.3, 0.25, { shadow: 0.4 });
   // Cabinet seams, and a maintenance walk under the lowest row.
   w.stream('detail').surface(Mat.darkMetal, 0x0c0d0f, { wear: 0.5 }).box(o.x0 - 0.06, y1 - 0.012, deep, o.x1 + 0.06, y1 + 0.012, deep + 0.012, 'k');

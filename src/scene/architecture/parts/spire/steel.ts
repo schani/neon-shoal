@@ -5,7 +5,7 @@ import { wallRnd } from './design';
 import { cuts, infill, tiles, units } from './fills';
 import { body, cast, dark, metal, plane } from './look';
 import { sweep } from './outline';
-import { type Bay, between, type Family, type Front, piers } from './shaft';
+import { type Bay, between, burns, type Family, type Front, piers } from './shaft';
 import { bar, boss, course, rib, shelf } from './solids';
 
 const GLASS_DEEP = 0.2;
@@ -60,18 +60,20 @@ const glassWall = (w: MeshWriter, f: Front, bays: readonly Bay[]): void => {
 
 /** Black curtain wall between stone piers. Rhythms: hairline mullions, steel rails, tall fins. */
 export const glass: Family = {
-  plan: (f) => tiles(f, between(f, GLASS_DEEP, stout(f)), curb(f), f.h - 0.03, { stray: [0.9, 0.5, 0][f.rhythm]! }),
+  plan: (f) => tiles(f, between(f, GLASS_DEEP, stout(f)), curb(f), f.h - 0.03, { wall: 1.6, stray: [0.9, 0.5, 0][f.rhythm]! }),
   draw: glassWall,
   face: 0.1,
   deep: GLASS_DEEP,
 };
 
 const BRACE_DEEP = 0.42;
-const parapet = (f: Front): number => Math.max(0.3, 0.5 + 0.35 * f.s.v[1]! + 0.5 * f.d.b.rnd(1500 + f.c.level) + f.lift);
+const parapet = (f: Front): number => Math.max(0.26, 0.3 + 0.35 * f.s.v[1]! + 0.95 * f.d.b.rnd(1500 + f.c.level) ** 1.4 + f.lift);
+/** Top of its glass: ducts behind some heads. */
+const head = (f: Front): number => f.h - 0.26 - 0.7 * f.d.b.rnd(1520 + f.c.level) ** 3;
 
 /** Steel frame outside the glass, crossed over every two storeys. Rhythms: crosses, single diagonals, bare frame with sun blades. */
 export const brace: Family = {
-  plan: (f) => tiles(f, between(f, BRACE_DEEP, 0.36), parapet(f), f.h - 0.26, { stray: 0.7 }),
+  plan: (f) => tiles(f, between(f, BRACE_DEEP, 0.36), parapet(f), head(f), { stray: 0.7 }),
   draw: braceWall,
   face: 0.33,
   deep: BRACE_DEEP,
@@ -92,6 +94,7 @@ function braceWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
     boss(w, b.x0 + 0.1, 0.16, b.x1 - 0.1, sill - 0.12, -deep + 0.04, -deep + 0.075, 0.03);
   }
   shelf(w, x0, x1, sill, -deep, -deep + 0.04, true);
+  if (h - head(f) > 0.3) boss(plane(w, k), x0, head(f), x1, h - 0.26, -deep, -deep + 0.07, 0.02);
   for (const b of bays) infill(w, f, b, -deep);
   // I-section mullions.
   body(w, k);
@@ -203,25 +206,25 @@ function cabin(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay, z0: nu
   w.decal('leak', x0 + 0.15, y0 + 0.1, x1 - 0.15, cy, z1, { seed: r(5), opacity: 0.75 });
   if (r(5) < 0.4) w.decal('rust', x0 + 0.1, y0 + 0.05, x0 + 0.4, y0 + 1, z1, { seed: r(4) });
   const view = what === 'solid' || what === 'shutter' ? 'none' : choose(VIEWS, r(8));
-  const seed = r(7);
-  if (view === 'round') porthole(w, k.metal, cx, cy, Math.min(0.62, (x1 - x0) * 0.3), z1, seed);
+  const [seed, glow] = [r(7), burns(f, i) ? 0.12 : 0];
+  if (view === 'round') porthole(w, k.metal, cx, cy, Math.min(0.62, (x1 - x0) * 0.3), z1, seed, glow);
   else if (view === 'pair') {
     const q = (x1 - x0) * 0.21;
-    porthole(w, k.metal, cx - q, cy + 0.1, 0.33, z1, seed);
-    porthole(w, k.metal, cx + q, cy + 0.1, 0.33, z1, seed);
+    porthole(w, k.metal, cx - q, cy + 0.1, 0.33, z1, seed, glow);
+    porthole(w, k.metal, cx + q, cy + 0.1, 0.33, z1, seed, glow);
   } else if (view !== 'none') {
     const [edge, lo, hi, out] = view === 'bay' ? [0.4 + 0.3 * r(9), y0 + 0.4, y1 - 0.32, 0.26] : view === 'slit' ? [0.24, cy + 0.2, cy + 0.62, 0.05] : [0.35 + 0.3 * r(9), cy - 0.45, cy + 0.55, 0.05];
     const [a, b] = [x0 + edge, view === 'bay' && r(6) < 0.5 ? x0 + edge + (x1 - x0 - 2 * edge) * 0.55 : x1 - edge];
-    w.surface(Mat.window, 0x4a4c4e, { seed, wear: 0.6 }).rect(a, lo, b, hi, z1 + (view === 'bay' ? out - 0.05 : 0.012), [0, 0, 1, 1]);
+    w.surface(Mat.window, 0x4a4c4e, { seed, glow, wear: 0.6 }).rect(a, lo, b, hi, z1 + (view === 'bay' ? out - 0.05 : 0.012), [0, 0, 1, 1]);
     metal(w, k).box(a - 0.07, lo - 0.07, z1, a + 0.01, hi + 0.07, z1 + out, 'k').box(b - 0.01, lo - 0.07, z1, b + 0.07, hi + 0.07, z1 + out, 'k').box(a, hi - 0.01, z1, b, hi + 0.07, z1 + out, 'klr').box(a, lo - 0.07, z1, b, lo + 0.01, z1 + out, 'klr');
   }
   if (what === 'unit') w.prop('ac_unit_rusty', x0 + 0.55, y0 + 0.32, z1, { seed, wear: 0.8, scale: 0.8 });
 }
 
 /** Round window in a deep steel ring. */
-function porthole(w: MeshWriter, color: number, x: number, y: number, r: number, z: number, seed: number): void {
+function porthole(w: MeshWriter, color: number, x: number, y: number, r: number, z: number, seed: number, glow: number): void {
   const seg = 18;
-  w.surface(Mat.window, 0x3c3e40, { seed, wear: 0.5 });
+  w.surface(Mat.window, 0x3c3e40, { seed, glow, wear: 0.5 });
   const o = w.vertex(x, y, z + 0.012, 0, 0, 1, 0.5, 0.5);
   const at = (i: number) => [Math.cos((i / seg) * Math.PI * 2), Math.sin((i / seg) * Math.PI * 2)] as const;
   for (let i = 0; i <= seg; i++) w.vertex(x + at(i)[0] * r, y + at(i)[1] * r, z + 0.012, 0, 0, 1, 0.5 + at(i)[0] / 2, 0.5 + at(i)[1] / 2);

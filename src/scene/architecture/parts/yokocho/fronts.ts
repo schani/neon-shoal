@@ -17,7 +17,7 @@ export function lettered(w: MeshWriter, c: WallCtx, o: Room, z: number): void {
   if (o.on.l || c.opposite < 3) return;
   const at = (r: number, wide: number) => lerp([o.x0 + wide / 2 + 0.1, Math.max(o.x0 + wide / 2 + 0.1, o.x1 - wide / 2 - 0.1)], r);
   const span = Math.min(o.x1, c.w) - o.x0 - 0.3;
-  if (tolet) wallSign(w, 'label', tolet.r(100), at(tolet.r(101), 1), o.y0 + 0.25 + 0.4 * tolet.r(102), 0.5 + 0.35 * tolet.r(103), Math.min(1.6, span), 0xffffff, 0, z, { kinds: ['banner'], color: undefined });
+  if (tolet) wallSign(w, tolet.r(104) < 0.25 ? 'label' : 'wide', tolet.r(100), at(tolet.r(101), 1), o.y0 + 0.25 + 0.4 * tolet.r(102), 0.5 + 0.35 * tolet.r(103), Math.min(1.6, span), 0xffffff, 0, z, { kinds: ['banner'], color: undefined });
   if (named) wallSign(w, 'wide', signSeed(c, 120 + c.level * 4 + c.wall.edge), at(named.r(101), Math.min(span, 2)), lerp([o.y0 + 0.12, Math.max(o.y0 + 0.12, o.y1 - 0.8)], named.r(102)), 0.38 + 0.3 * named.r(103), span, c.swatch.neon, 0.36, z, { tags: ['drink', 'play', 'food', 'health', 'stay'], color: undefined });
 }
 

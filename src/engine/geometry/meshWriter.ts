@@ -46,7 +46,7 @@ export const Mat = {
    * its lamps and curtains; higher seeds are lit for more of the night, and any glow keeps the light on. The tint paints the frame.
    */
   window: 17,
-  /** Sign atlas. uv from SIGN_SLOTS; glows in the tint colour, painted at glow 0. Seed above 0.86 blinks. */
+  /** Drawn or set sign, see `signFace`; painted at glow 0. Seed of a drawn one: above 0.86 it blinks. */
   sign: 18,
   /** Bare neon tube or LED strip in the tint colour. */
   neon: 19,
@@ -293,7 +293,7 @@ export interface Anchor {
 export type AnchorKind =
   | 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks' | 'spores'
   | 'door' | 'lamp' | 'perch' | 'seat' | 'counter' | 'stall' | 'queue' | 'lean' | 'shelter' | 'smokers' | 'game' | 'stop' | 'drop'
-  | 'berth' | 'landing' | 'block';
+  | 'berth' | 'landing' | 'block' | 'guard';
 
 export interface Emitter {
   x: number;
@@ -370,6 +370,8 @@ export class MeshWriter {
   private data = 0xff000000;
   /** Part id stamped on every vertex. */
   part = 0;
+  /** Number of the next sign, see `signOf`, and what the signs of the room so far say. */
+  readonly signs = { next: 0, names: new Set<string>() };
   readonly emitters: Emitter[] = [];
   readonly anchors: Anchor[] = [];
   readonly props: PropRef[] = [];

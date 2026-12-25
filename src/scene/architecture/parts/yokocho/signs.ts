@@ -1,7 +1,7 @@
-import { Mat, type MeshWriter, SCREEN_PROGRAMMES, screenLight, screenSeed, signSlot } from '../../../../engine';
+import { filmAt, Mat, type MeshWriter, screenLight, screenSeed, signSlot } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Feature, lerp, type Rect, type Slice } from '../../plan';
-import { bladeSign, fadedAd, mixColor, nits, signCase, signGlow, signSeed, signStack, swanNeck, wallSign } from '../common';
+import { bladeSign, fadedAd, leadOf, mixColor, newSign, nits, signCase, signFace, signGlow, signSeed, signStack, swanNeck, wallSign } from '../common';
 import { drumAt } from './drum';
 import { type Lot, pick } from './house';
 import type { Light } from './rules';
@@ -61,21 +61,19 @@ function column(w: MeshWriter, c: WallCtx, lot: Lot, x: number, reach: number, s
   const n = tall ? 1 : 3 + Math.floor(3 * v(4));
   const high = (b - a) / n;
   for (let i = 0; i < n; i++) {
-    const slot = signSlot(tall ? 'tall' : high / (z1 - z0) > 0.6 ? 'label' : 'wide', (seed + i * 0.6180339887498949) % 1, { tags: NIGHT });
     const vacant = lot.rnd(500 + c.level * 8 + i) < 0.12;
     const [lo, hi] = [a + i * high + 0.025, a + (i + 1) * high - 0.025];
+    w.surface(Mat.plastic, vacant ? 0xb8b5aa : pick([0xe6e2d4, 0x1b1d20, 0x6a1f1c, 0x1d3a5a], (seed * 7 + i * 0.37) % 1), { wear: 0.6 }).box(x - t + 0.012, lo - 0.02, z0, x + t - 0.012, hi + 0.02, z1, 'tbkf');
+    if (vacant) continue;
+    const slot = newSign(w, tall ? 'tall' : high / (z1 - z0) > 0.6 ? 'icon' : 'wide', { tags: NIGHT });
     // Letters keep their shape: the panel around them has the colour of the case.
     const wide = Math.min(z1 - z0, (hi - lo) * slot.aspect);
     const tallness = Math.min(hi - lo, wide / slot.aspect);
     const [m, mid] = [(z0 + z1) / 2, (lo + hi) / 2];
-    w.surface(Mat.plastic, vacant ? 0xb8b5aa : pick([0xe6e2d4, 0x1b1d20, 0x6a1f1c, 0x1d3a5a], (seed * 7 + i * 0.37) % 1), { wear: 0.6 }).box(x - t + 0.012, lo - 0.02, z0, x + t - 0.012, hi + 0.02, z1, 'tbkf');
-    if (vacant) continue;
-    w.surface(Mat.sign, 0xffffff, { glow: 0.42, seed: (seed + i * 0.37) % 1 });
     const [p, q, y0, y1] = [m - wide / 2, m + wide / 2, mid - tallness / 2, mid + tallness / 2];
     for (const e of [-1, 1]) {
       const f = x + e * t;
-      if (e < 0) w.quad([f, y0, p], [f, y0, q], [f, y1, q], [f, y1, p], slot.uv);
-      else w.quad([f, y0, q], [f, y0, p], [f, y1, p], [f, y1, q], slot.uv);
+      signFace(w, slot, (h, v) => [f, lerp([y0, y1], v), lerp(e < 0 ? [p, q] : [q, p], h)], { seed: (seed + i * 0.37) % 1 });
       if (i === 0 && c.level % 2 === 0) signGlow(w, slot, f + e * 0.03, c.h / 2, m, wide, c.h, 0.42, [e, 0, 0]);
     }
   }
@@ -93,10 +91,10 @@ export function board(w: MeshWriter, c: WallCtx, { x0, x1, r }: Feature<Light>, 
 export function bill(w: MeshWriter, c: WallCtx, g: Feature<Light>, lot: Lot): void {
   const { whole, on, r } = g;
   const use = r(100);
-  if (use < 0.4 || c.opposite < 6) return fadedAd(w, g);
+  if (use < 0.4 || c.opposite < 6) return fadedAd(w, c, g);
   const lit = use > 0.75;
   const out = lit ? 0.24 : 0.12;
-  const slot = signSlot('poster', r(103), {});
+  const slot = signSlot('poster', signSeed({ town: c.town, cell: leadOf(c.town.grid, c.cell) }, 7 + c.wall.edge));
   const rim = 0.1;
   const face: Rect = { x0: whole.x0 + rim, x1: whole.x1 - rim, y0: whole.y0 + rim, y1: whole.y1 - rim };
   const cut: Rect = { x0: Math.max(g.x0, face.x0), x1: Math.min(g.x1, face.x1), y0: Math.max(g.y0, face.y0), y1: Math.min(g.y1, face.y1) };
@@ -107,7 +105,7 @@ export function bill(w: MeshWriter, c: WallCtx, g: Feature<Light>, lot: Lot): vo
   if (!on.u) w.box(g.x0, g.y1 - rim, 0, g.x1, g.y1, out + 0.03, 'k');
   if (cut.x1 - cut.x0 < 0.05 || cut.y1 - cut.y0 < 0.05) return;
   const [u, t] = [(x: number) => (x - face.x0) / (face.x1 - face.x0), (y: number) => (y - face.y0) / (face.y1 - face.y0)];
-  const programme = SCREEN_PROGRAMMES[Math.floor(r(101) * SCREEN_PROGRAMMES.length)]!;
+  const programme = filmAt(c.cx, c.cz);
   if (lit) {
     w.surface(Mat.screen, 0xffffff, { glow: 0.36, seed: screenSeed(programme, r(102)) }).rect(cut.x0, cut.y0, cut.x1, cut.y1, out, [u(cut.x0), t(cut.y0), u(cut.x1), t(cut.y1)]);
     w.light('rect', (cut.x0 + cut.x1) / 2, (cut.y0 + cut.y1) / 2, out + 0.05, { color: screenLight(programme), power: nits(0.36) * 0.25, w: cut.x1 - cut.x0, h: cut.y1 - cut.y0, range: 11, shadow: 0.4 });
