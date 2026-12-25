@@ -44,6 +44,8 @@ export class Paving {
   lay(): void {
     const { w, plan } = this;
     w.push().frame(0, 0, 0).stream('core');
+    // Earth below, for whatever joints the paving leaves.
+    w.surface(Mat.soil, 0x1c1815, { wear: 1 }).slab(this.c.foot, DECK_Y - 0.26);
     this.lane();
     for (const { points } of plan.kerbs()) {
       this.walk(points);

@@ -301,7 +301,7 @@ const shelter: Cluster = {
     w.decal('flyers', 0.4, 1.1, 1.2, 1.9, 0.102, { seed: r(0) });
     // Advertising panel, seen from both ends of the street.
     w.surface(Mat.steel, 0x3a3f42, { wear: 0.6 }).box(l - 0.12, 0.3, 0.2, l + 0.02, 2.15, 1.3, '');
-    const seed = screenSeed(r(1) < 0.5 ? 'sunset' : 'ramen', r(2));
+    const seed = screenSeed(r(1) < 0.5 ? 'whisky' : 'noodles', r(2));
     w.stream('core').surface(Mat.screen, 0xffffff, { glow: 0.24, seed });
     w.quad([l + 0.025, 0.4, 1.22], [l + 0.025, 0.4, 0.28], [l + 0.025, 2.05, 0.28], [l + 0.025, 2.05, 1.22], [0, 0, 1, 1]);
     w.quad([l - 0.125, 0.4, 0.28], [l - 0.125, 0.4, 1.22], [l - 0.125, 2.05, 1.22], [l - 0.125, 2.05, 0.28], [0, 0, 1, 1]);
