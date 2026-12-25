@@ -9,7 +9,7 @@ import { CAST, type Character } from '../src/game/residents';
 import { citySave, DEFAULT_SETTINGS, Store } from '../src/game/store';
 import { sight, vantage } from '../src/game/vantage';
 import { WishBook, type WishEvent } from '../src/game/wishes';
-import { blocked, computeFields, createGrid, DECK_Y, decodeTown, demoTown, FIELD_KINDS, type Fields, type Formation, FORMATION_KINDS, findFormations, LEVELS, levelTop, packRoom, type Ray, STYLES, Town } from '../src/model';
+import { blocked, computeFields, createGrid, DECK_Y, decodeTown, demoTown, encodeTown, FIELD_KINDS, type Fields, type Formation, FORMATION_KINDS, findFormations, LEVELS, levelTop, packRoom, type Ray, STYLES, Town } from '../src/model';
 import { landingStage } from '../src/scene/architecture/parts/common/quay';
 import { WalkBody, type WalkInput } from '../src/scene/rig/walkBody';
 
@@ -197,7 +197,7 @@ describe('wishes', () => {
     const town = new Town(grid);
     const book = new WishBook(town, cast);
     book.load(null);
-    const look = (f: Formation[] = [], fields = noFields()) => book.observe(f, fields, []);
+    const look = (f: Formation[] = [], fields = noFields()) => book.observe(f, () => fields, []);
     look();
     run(book, 2);
     expect(book.wishes.map((w) => w.id)).toEqual(['a']);
@@ -209,7 +209,7 @@ describe('wishes', () => {
     town.apply([{ cell: middle, level: 3, to: 1 }]);
     look();
     expect(run(book, 1)).toEqual([]);
-    expect(run(book, 3)).toContainEqual({ type: 'moveIn', id: 'a', again: false });
+    expect(run(book, 3)).toContainEqual({ type: 'moveIn', id: 'a' });
     expect(book.spot('a')).toEqual({ cell: middle, level: 3 });
 
     town.undo();
@@ -219,7 +219,7 @@ describe('wishes', () => {
     expect(book.settled()).toHaveLength(0);
     tower(town, grid.neighbors[middle * 4]!, 4);
     look();
-    expect(run(book, 6)).toContainEqual({ type: 'moveIn', id: 'a', again: true });
+    expect(run(book, 6)).toContainEqual({ type: 'moveIn', id: 'a' });
   });
 
   it('needs every condition in the same room', () => {
@@ -230,11 +230,11 @@ describe('wishes', () => {
     const fields = noFields();
     fields.glow[middle * LEVELS + 1] = 9;
     fields.hush[middle * LEVELS + 2] = 9;
-    book.observe([], fields, []);
+    book.observe([], () => fields, []);
     run(book, 3);
     expect(book.wishes).toHaveLength(1);
     fields.hush[middle * LEVELS + 1] = 5;
-    book.observe([], fields, []);
+    book.observe([], () => fields, []);
     expect(run(book, 2).map((e) => e.type)).toContain('moveIn');
   });
 
@@ -242,11 +242,11 @@ describe('wishes', () => {
     const town = new Town(grid);
     const book = new WishBook(town, [cast[0]!]);
     book.load({ tier: 0, homes: { a: -1 }, queue: [], wishing: [] });
-    book.observe([], noFields(), []);
+    book.observe([], noFields, []);
     expect(run(book, 2)).toContainEqual({ type: 'restless', id: 'a' });
     tower(town, middle, 3);
-    book.observe([], noFields(), []);
-    expect(run(book, 6)).toContainEqual({ type: 'moveIn', id: 'a', again: true });
+    book.observe([], noFields, []);
+    expect(run(book, 6)).toContainEqual({ type: 'moveIn', id: 'a' });
   });
 
   it('minds the neighbours, and only the others', () => {
@@ -258,10 +258,23 @@ describe('wishes', () => {
     const book = new WishBook(town, [hermit!, host!]);
     book.load(null);
     tower(town, middle, 2);
-    book.observe([], noFields(), []);
+    book.observe([], noFields, []);
     const events = run(book, 14).map((e) => `${e.type} ${'id' in e ? e.id : ''}`);
     expect(events.slice(0, 3)).toEqual(['moveIn hermit', 'moveIn host', 'restless hermit']);
     expect(book.spot('hermit')).toEqual({ cell: middle, level: 2 });
+  });
+
+  it('does not let two people chase each other through the city', () => {
+    const town = new Town(grid);
+    const book = new WishBook(town, ['ansel', 'dov'].map((id) => ({ ...CAST.find((c) => c.id === id)!, wave: 0 })));
+    book.load(null);
+    const far = grid.cellAt(40, 0);
+    tower(town, middle, 2);
+    tower(town, far, 2);
+    const fields = noFields();
+    for (const cell of [middle, far]) fields.signal[cell * LEVELS + 2] = 9;
+    book.observe([], () => fields, []);
+    expect(run(book, 600).map((e) => `${e.type} ${'id' in e ? e.id : ''}`)).toEqual(['moveIn ansel', 'moveIn dov', 'restless ansel', 'moveIn ansel', 'restless dov']);
   });
 
   it('knows who an edit would please or upset, and where one condition is met', () => {
@@ -269,7 +282,7 @@ describe('wishes', () => {
     const book = new WishBook(town, cast);
     book.load(null);
     tower(town, middle, 3);
-    const look = () => book.observe(findFormations(town), noFields(), []);
+    const look = () => book.observe(findFormations(town), noFields, []);
     look();
     run(book, 8);
     expect(book.settled().map((s) => s.who.id)).toEqual(['a']);
@@ -296,7 +309,7 @@ describe('wishes', () => {
     const book = new WishBook(town);
     book.load(null);
     const f = findFormations(town);
-    book.observe(f, computeFields(town, f), []);
+    book.observe(f, () => computeFields(town, f), []);
     for (let t = 0; t < 400; t += 0.1) book.update(0.1, 1e3);
     expect(book.tier.index).toBe(4);
     expect(book.tier.content).toBeGreaterThanOrEqual(28);
@@ -306,7 +319,7 @@ describe('wishes', () => {
     const town = new Town(grid);
     const book = new WishBook(town);
     book.load({ tier: 2, homes: Object.fromEntries(CAST.slice(0, 8).map((c) => [c.id, -1])), queue: [], wishing: [] });
-    book.observe([], noFields(), []);
+    book.observe([], noFields, []);
     run(book, 12);
     expect(book.wishes).toHaveLength(3);
     const first = book.wishes[0]!.id;
@@ -322,13 +335,13 @@ describe('wishes', () => {
     const book = new WishBook(town, easy);
     book.load(null);
     tower(town, middle, 6);
-    book.observe([], noFields(), []);
+    book.observe([], noFields, []);
     const events = run(book, 30);
     expect(events.filter((e) => e.type === 'tier')).toHaveLength(1);
     expect(book.tier).toMatchObject({ index: 1, name: 'Shoal', content: 4, next: 8, nextRooms: 80 });
     const saved = JSON.parse(JSON.stringify(book.save()));
     town.load(new Uint8Array(town.rooms.length));
-    book.observe([], noFields(), []);
+    book.observe([], noFields, []);
     run(book, 5);
     expect(book.tier).toMatchObject({ index: 1, content: 0 });
     expect(book.residents.every((r) => r.state === 'restless')).toBe(true);
@@ -336,7 +349,7 @@ describe('wishes', () => {
     const again = new WishBook(town, easy);
     tower(town, middle, 6);
     again.load(saved);
-    again.observe([], noFields(), []);
+    again.observe([], noFields, []);
     run(again, 1);
     expect(again.tier).toMatchObject({ index: 1, content: 4 });
   });
@@ -356,7 +369,7 @@ describe('wishes', () => {
     book.load(null);
     const look = () => {
       const f = findFormations(town);
-      book.observe(f, computeFields(town, f), []);
+      book.observe(f, () => computeFields(town, f), []);
     };
     look();
     town.apply([0, 1].map((level) => ({ cell: middle, level, to: 1 })));
@@ -376,16 +389,16 @@ describe('wishes', () => {
 describe('saves', () => {
   const disk = () => {
     const data = new Map<string, string>();
-    return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+    return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
   };
   const people = { tier: 1, queue: ['pim'], homes: { idris: 77 }, wishing: ['dov'] };
-  const city = citySave({ code: 'NS1.x', hour: 20, weather: 'drizzle', style: 2, hue: 3, people });
+  const city = citySave({ code: encodeTown(new Uint8Array(LEVELS)), hour: 20, weather: 'drizzle', style: 2, hue: 3, people });
 
   it('round-trips a city, its people and named slots', () => {
     const d = disk();
-    const s = new Store(d);
+    const s = new Store(d, grid.cellCount);
     s.keepAutosave(city);
-    expect(new Store(d).autosave()).toEqual(city);
+    expect(new Store(d, grid.cellCount).autosave()).toMatchObject(city);
     s.keep('One', 5, null, city, 1);
     s.keep('Two', 6, null, city, 2);
     s.keep('One', 7, null, city, 3);
@@ -400,15 +413,27 @@ describe('saves', () => {
     d.setItem('neon-shoal:auto', '{oops');
     d.setItem('neon-shoal:slots', '[1, {"id":"x"}]');
     d.setItem('neon-shoal:settings', '{"shake":"lots","wishes":false}');
-    const s = new Store(d);
-    expect(s.autosave()).toBeNull();
+    const s = new Store(d, grid.cellCount);
+    expect(s.autosave()).toBeUndefined();
     expect(s.slots()).toEqual([]);
     expect(s.settings()).toEqual<Settings>({ ...DEFAULT_SETTINGS, wishes: false });
     d.setItem('neon-shoal:auto', JSON.stringify({ ...city, v: 99 }));
-    expect(s.autosave()).toBeNull();
-    const angry = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('full'); }, removeItem: () => {} };
-    expect(new Store(angry).autosave()).toBeNull();
-    expect(new Store(angry).keepAutosave(city)).toBe(false);
+    expect(s.autosave()).toBeUndefined();
+    const angry = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('full'); } };
+    expect(new Store(angry, grid.cellCount).autosave()).toBeNull();
+    expect(new Store(angry, grid.cellCount).keepAutosave(city)).toBe(false);
+  });
+
+  it('leaves slots alone that it cannot read', () => {
+    const d = disk();
+    const later = { id: 'later', name: 'Later', rooms: 9, savedAt: 1, thumb: null, city: { ...city, v: 99 } };
+    d.setItem('neon-shoal:slots', JSON.stringify([later, 7]));
+    const s = new Store(d, grid.cellCount);
+    s.keep('Later', 5, null, city);
+    s.forget(s.slots()[0]!.id);
+    s.forget('later');
+    expect(s.slots()).toEqual([]);
+    expect(JSON.parse(d.data.get('neon-shoal:slots')!)).toEqual([later, 7]);
   });
 
   it('gives a loaded book the people it had', () => {

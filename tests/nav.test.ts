@@ -4,20 +4,11 @@ import {
   buildNav,
   createGrid,
   DECK_Y,
-  demoTown,
   doors,
-  findPath,
-  floorBelow,
-  flowField,
   groundAt,
   levelTop,
-  lift,
-  liftMap,
-  liftNear,
-  nodeCell,
   nodeId,
   slide,
-  spawnPoints,
   Town,
   walls,
 } from '../src/model';
@@ -40,8 +31,6 @@ describe('surfaces', () => {
   it('finds decks, roofs and the sea under a height', () => {
     const t = plaza(20, 2);
     const [x, z] = center(home);
-    expect(floorBelow(t, home, 50)).toBe(2);
-    expect(floorBelow(t, home, 3)).toBe(-1);
     expect(groundAt(t, x, z, 50)).toBe(levelTop(2));
     const n = grid.neighbors[home * 4]!;
     expect(groundAt(t, ...center(n), 3)).toBe(DECK_Y);
@@ -97,53 +86,19 @@ describe('slide', () => {
 });
 
 describe('graph', () => {
-  it('walks around a building, not through it', () => {
+  it('goes around a building, not through it, and keeps its roof apart', () => {
     const t = plaza(16, 2);
     const nav = buildNav(t);
-    const a = grid.neighbors[home * 4]!;
-    const b = grid.neighbors[home * 4 + 2]!;
-    const path = findPath(nav, nodeId(a, 0), nodeId(b, 0))!;
-    expect(path[0]).toBe(nodeId(a, 0));
-    expect(path.at(-1)).toBe(nodeId(b, 0));
-    expect(path.map(nodeCell)).not.toContain(home);
-    const flow = flowField(nav, [nodeId(b, 0)]);
-    expect(flow[nodeId(a, 0)]).toBe(path.length - 1);
-    expect(flow[nodeId(home, 2)]).toBe(-1);
+    const beside = [0, 1, 2, 3].map((k) => nodeId(grid.neighbors[home * 4 + k]!, 0));
+    expect(new Set(beside.map((n) => nav.region[n])).size).toBe(1);
+    for (const n of beside) expect([...nav.links.subarray(n * 4, n * 4 + 4)]).not.toContain(nodeId(home, 0));
+    expect(nav.region[nodeId(home, 0)]).toBe(-1);
+    expect(nav.region[nodeId(home, 2)]).not.toBe(nav.region[beside[0]!]);
   });
 
-  it('reaches roofs only by lift', () => {
+  it('has doors with room to stand in front of', () => {
     const t = plaza(16, 4);
-    const nav = buildNav(t);
-    const street = nodeId(grid.neighbors[home * 4]!, 0);
-    const roof = nodeId(home, 4);
-    expect(findPath(nav, street, roof)).toBeNull();
-    expect(findPath(nav, street, roof, liftMap(t))?.at(-1)).toBe(roof);
-    const l = lift(t, home)!;
-    expect(l.y).toBe(levelTop(4));
-    expect(liftNear(t, l.from.x, DECK_Y, l.from.z)?.up).toBe(true);
-    expect(liftNear(t, l.x, l.y, l.z)?.up).toBe(false);
+    expect(doors(t, home).length).toBeGreaterThan(0);
     expect(doors(t, home).every((d) => !blocked(t, d.x, d.z, d.y))).toBe(true);
-  });
-
-  it('has no lift in a hanging room', () => {
-    const t = plaza(16, 0);
-    t.apply([{ cell: home, level: 3, to: 1 }]);
-    expect(lift(t, home)).toBeNull();
-  });
-});
-
-describe('spawn points', () => {
-  it('stand on open ground in every demo with land', () => {
-    for (const name of ['first', 'styles', 'metropolis', 'formations'] as const) {
-      const t = new Town(grid);
-      t.load(demoTown(grid, name));
-      const points = spawnPoints(t);
-      expect(points.length).toBeGreaterThan(0);
-      for (const p of points) {
-        expect(blocked(t, p.x, p.z, p.y)).toBe(false);
-        expect(groundAt(t, p.x, p.z, p.y)).toBe(p.y);
-      }
-    }
-    expect(spawnPoints(new Town(grid))).toEqual([]);
   });
 });

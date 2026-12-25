@@ -23,7 +23,7 @@ export class WindowTextures {
     this.rooms = rooms.map;
     this.panes = panes.map;
     const load = (t: TextureArray, layer: number, name: string) =>
-      t.load(layer, { small: `/assets/windows/${name}.s.webp`, full: `/assets/windows/${name}.webp` }).catch((e: unknown) => console.warn(e));
+      t.load(layer, { small: `${import.meta.env.BASE_URL}assets/windows/${name}.s.webp`, full: `${import.meta.env.BASE_URL}assets/windows/${name}.webp` }).catch((e: unknown) => console.warn(e));
     ROOMS.forEach((_, i) => void load(rooms, i, `rooms/${i}`));
     PANES.forEach((p, i) => void load(panes, i, `panes/${p}`));
   }

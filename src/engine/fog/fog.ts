@@ -14,8 +14,12 @@ const BAY = 700;
 export class Fog {
   private readonly froxels: Froxels;
 
-  constructor(readonly gi: RadianceVolume) {
-    this.froxels = new Froxels(gi);
+  /** `hid`: see `DepthGrid`. */
+  constructor(
+    readonly gi: RadianceVolume,
+    hid: (centre: N, radius: N) => N,
+  ) {
+    this.froxels = new Froxels(gi, hid);
   }
 
   /** Fog over opaque pixels: `worldPos` reconstructed from depth, `color` linear HDR. Returns linear HDR. */

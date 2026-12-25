@@ -58,6 +58,7 @@ const FIRST_HOUR = 20.15;
 const MAGNET = 90;
 /** Frames the screen stays black over a new city, so that its people are in place. */
 const SETTLE = 6;
+const NO_ROOM = 'No room left to save in this browser';
 /** History steps of more rooms than this happen in the dark. */
 const MANY = 200;
 
@@ -101,9 +102,16 @@ export class Game implements GameApi {
   private discoverIn = 0;
   private readonly shown = new Map<string, number>();
   private saveIn = Infinity;
+  /** The city differs from its autosave; `edited`: by the player's hand. */
+  private unsaved = false;
+  private edited = false;
+  /** The last autosave found no room. */
+  private full = false;
   private statsIn = 0;
   /** Loading a city: nothing in it counts as news. */
   private quiet = false;
+  /** Going back or forth in history teaches nothing. */
+  private retracing = false;
   private blackout: { t: number; frames: number; then: (() => void) | null } | null = null;
   /** Opened by name for a look; never saved, never discovered. */
   private demo = false;
@@ -113,7 +121,7 @@ export class Game implements GameApi {
     private readonly scene: CityScene,
     private readonly town: Town,
     private readonly canvas: HTMLElement,
-    private readonly store: Store = Store.browser(),
+    private readonly store: Store,
   ) {
     this.found = store.found();
     this.book = new WishBook(town);
@@ -146,7 +154,7 @@ export class Game implements GameApi {
       probe: null,
       prompt: null,
       speech: null,
-      stats: { fps: 0, gpuMs: 0, cpuMs: 0, triangles: 0, drawCalls: 0 },
+      stats: { fps: 0, gpuMs: 0, triangles: 0 },
       uiHidden: false,
       device: 'mouse',
       hint: null,
@@ -168,9 +176,13 @@ export class Game implements GameApi {
       used: (device) => this.set({ device }),
       locked: (pointerLocked) => this.set({ pointerLocked }),
     });
-    addEventListener('pagehide', () => this.autosave());
+    addEventListener('pagehide', () => this.leaving());
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.autosave();
+      if (document.hidden) this.leaving();
+    });
+    store.onOther((key) => {
+      if (key === 'slots') this.set({ saves: store.slots() });
+      if (key === 'auto' && this.view.mode === 'title') this.set({ canContinue: !!store.autosave() });
     });
     town.onChange((e) => this.townChanged(e));
     this.applySettings(settings);
@@ -248,15 +260,20 @@ export class Game implements GameApi {
     this.scene.orbit.drift = 0;
     this.set({ mode: 'build' });
     if (this.demo) return;
-    const saved = fresh ? null : this.store.autosave();
+    const saved = this.store.autosave();
     this.curtain(() => {
-      if (!saved || !this.restore(saved)) this.startFresh();
+      if (saved && !(fresh && this.putAside(saved))) {
+        this.restore(saved);
+        if (fresh) this.emit({ type: 'notice', text: `${NO_ROOM}, so the old city stays` });
+      } else this.startFresh();
+      if (saved === undefined) this.emit({ type: 'notice', text: 'The last city is damaged and cannot be opened' });
     });
   }
 
   private startFresh(): void {
     this.replaceTown(new Uint8Array(this.town.rooms.length));
     this.book.load(null);
+    this.placeActors();
     this.openSky(FIRST_HOUR, 'mist');
     this.adoptTier();
     this.arrive();
@@ -265,18 +282,16 @@ export class Game implements GameApi {
     this.coach.start();
   }
 
-  private restore(city: CitySave): boolean {
-    const rooms = decodeTown(city.code, this.town.grid.cellCount);
-    if (!rooms) return false;
-    this.replaceTown(rooms, true);
+  private restore(city: CitySave): void {
+    this.replaceTown(decodeTown(city.code, this.town.grid.cellCount)!, true);
     this.book.load(city.people);
+    this.placeActors();
     this.set({ style: city.style, hue: city.hue });
     this.openSky(city.hour, city.weather);
     this.adoptTier();
     this.arrive();
     if (this.town.roomCount()) this.coach.did('platform');
     this.coach.start();
-    return true;
   }
 
   /** Bring the streets and the band up to the size of a city that was not grown before our eyes. */
@@ -294,6 +309,7 @@ export class Game implements GameApi {
     this.town.load(rooms);
     this.scene.flourish = false;
     this.quiet = false;
+    this.set({ canUndo: false, canRedo: false });
   }
 
   /** Start wide and settle in. */
@@ -315,7 +331,11 @@ export class Game implements GameApi {
   private curtain(then: () => void): void {
     if (this.blackout && !this.blackout.then) then();
     else {
-      this.blackout?.then?.();
+      const first = this.blackout?.then;
+      if (first) {
+        this.blackout!.then = null;
+        first();
+      }
       this.blackout = { t: 0, frames: 0, then };
     }
   }
@@ -414,7 +434,7 @@ export class Game implements GameApi {
       press: (x, y) => this.press(at(x, y)),
       drag: (x, y) => (this.cursor = { x, y }),
       release: () => this.builder.release(),
-      cancel: () => this.builder.cancel(),
+      cancel: () => this.retrace(() => this.builder.cancel()),
       secondary: (x, y) => {
         if (this.builder.remove(at(x, y))) this.felt('remove');
       },
@@ -698,17 +718,19 @@ export class Game implements GameApi {
   }
 
   private townChanged(edits: readonly Edit[]): void {
-    const { formations, fields } = this.scene;
+    const { formations } = this.scene;
     this.foresight.reset();
     this.people = [];
     this.resting.t = 0;
-    this.book.observe(formations, fields, edits);
+    this.book.observe(formations, () => this.scene.fields, edits);
     if (!this.quiet) {
-      for (const e of edits) {
-        if (!e.to) this.learned('remove');
-        else if (e.level) this.learned(e.level > 1 ? 'higher' : 'room');
+      if (!this.retracing) {
+        for (const e of edits) {
+          if (!e.to) this.learned('remove');
+          else if (e.level) this.learned(e.level > 1 ? 'higher' : 'room');
+        }
+        if (edits.some((e) => e.to && !e.level) && !this.learned('platform')) this.learned('street');
       }
-      if (edits.some((e) => e.to && !e.level) && !this.learned('platform')) this.learned('street');
       this.scene.orbit.drift = 0;
     }
     if (!this.quiet)
@@ -718,7 +740,7 @@ export class Game implements GameApi {
           this.discoveries.push(f.kind);
         }
     this.known = new Set(formations.map((f) => f.id));
-    if (!this.quiet && !this.demo) this.saveIn = AUTOSAVE_AFTER;
+    if (!this.quiet) this.changed(true);
     this.set({ canUndo: this.town.canUndo, canRedo: this.town.canRedo, rooms: this.town.roomCount(), codex: this.writeCodex(formations) });
   }
 
@@ -781,7 +803,7 @@ export class Game implements GameApi {
     }
     if (events.length) {
       this.placeActors();
-      if (!this.demo) this.saveIn = Math.min(this.saveIn, AUTOSAVE_AFTER);
+      this.changed(false);
     }
     this.set({ residents: book.residents, wishes: book.wishes, tier: book.tier });
   }
@@ -834,8 +856,13 @@ export class Game implements GameApi {
   private step(rooms: number, take: () => void): void {
     if (this.builder.stroking) return;
     if (!rooms) this.scene.sound.cue('deny');
-    else if (rooms <= MANY) take();
+    else if (rooms <= MANY) this.retrace(take);
     else this.curtain(() => this.wholesale(take));
+  }
+  private retrace(change: () => void): void {
+    this.retracing = true;
+    change();
+    this.retracing = false;
   }
   /** One undo step, like any other edit. */
   clearCity(): void {
@@ -854,7 +881,7 @@ export class Game implements GameApi {
     this.quiet = this.scene.flourish = true;
     change();
     this.quiet = this.scene.flourish = false;
-    if (!this.demo) this.saveIn = AUTOSAVE_AFTER;
+    this.changed(true);
   }
 
   setHour(hour: number): void {
@@ -924,6 +951,7 @@ export class Game implements GameApi {
   private leaveMode(): void {
     this.pointer.unlock();
     this.pointer.reset();
+    this.gestures.reset();
     this.pointer.cursor('default');
     this.keys.clear();
     this.builder.release();
@@ -962,6 +990,7 @@ export class Game implements GameApi {
     const { lens, scope } = this.view.photo;
     const width = Math.round(Math.min(w * 4, Math.max(w, 3840)));
     const blob = await this.scene.capture(width, Math.round(width / (scope ? SCOPE : w / h)), angle(lens));
+    if (this.view.mode !== 'photo') return;
     if (!blob) {
       this.emit({ type: 'notice', text: 'The camera jammed. Try again' });
       return;
@@ -1043,10 +1072,11 @@ export class Game implements GameApi {
     return encodeTown(this.town.rooms);
   }
 
-  /** The previous city is one undo away. */
+  /** The previous city is one undo away, and in a slot. */
   importCode(code: string): boolean {
     const rooms = decodeTown(code, this.town.grid.cellCount);
     if (!rooms) return false;
+    if (!this.demo && this.view.mode !== 'title') this.putAside(this.snapshot());
     this.overwrite(rooms, () => {
       if (this.view.mode === 'title') return;
       if (this.view.mode !== 'build') this.build();
@@ -1059,23 +1089,32 @@ export class Game implements GameApi {
     const city = this.snapshot();
     const rooms = this.town.roomCount();
     const thumb = await this.scene.capture(384, 240).then(toDataUrl, () => null);
-    const ok = this.store.keep(name.trim() || 'Untitled shoal', rooms, thumb, city);
+    const ok = this.store.keep(name.trim() || this.store.unique(`City of ${rooms} room${rooms === 1 ? '' : 's'}`), rooms, thumb, city);
     this.set({ saves: this.store.slots() });
-    this.emit({ type: 'notice', text: ok ? 'City saved' : 'No room left to save in this browser' });
+    this.emit({ type: 'notice', text: ok ? 'City saved' : NO_ROOM });
   }
 
   load(id: string): void {
     const city = this.store.city(id);
-    if (!city) return;
-    this.demo = false;
+    if (!city) {
+      this.scene.sound.cue('deny');
+      this.emit({ type: 'notice', text: 'That save is damaged and cannot be opened' });
+      return;
+    }
     this.curtain(() => {
+      const old = this.demo || this.view.mode === 'title' ? this.store.autosave() : this.snapshot();
+      if (old && !this.putAside(old)) {
+        this.emit({ type: 'notice', text: `${NO_ROOM}, so the old city stays` });
+        return;
+      }
+      this.demo = false;
       if (this.view.mode !== 'build') {
         this.leaveMode();
         this.scene.go('orbit');
         this.set({ mode: 'build' });
       }
       this.restore(city);
-      this.saveIn = AUTOSAVE_AFTER;
+      this.changed(true);
     });
   }
 
@@ -1089,10 +1128,40 @@ export class Game implements GameApi {
     return citySave({ code: this.exportCode(), hour, weather, style, hue, people: this.book.save() });
   }
 
+  /** Something is worth an autosave. What happens before a curtain falls on a city that goes away is not. */
+  private changed(edited: boolean): void {
+    if (this.demo || this.view.mode === 'title' || this.blackout?.then) return;
+    this.unsaved = true;
+    this.edited ||= edited;
+    this.saveIn = Math.min(this.saveIn, AUTOSAVE_AFTER);
+  }
+
+  /** Hour, weather and people have moved on without an edit. */
+  private leaving(): void {
+    if (this.view.rooms) this.changed(false);
+    this.autosave();
+  }
+
+  /** Another tab's newer city is only replaced after an edit in this one, and goes into a slot then. */
   private autosave(): void {
     this.saveIn = Infinity;
-    if (this.demo || this.view.mode === 'title' || this.blackout) return;
-    if (this.store.keepAutosave(this.snapshot())) this.set({ canContinue: true });
+    if (!this.unsaved) return;
+    const { rival } = this.store;
+    if (rival !== undefined && !this.edited) return;
+    const kept = (!rival || this.putAside(rival, true)) && this.store.keepAutosave(this.snapshot());
+    if (kept) {
+      this.unsaved = this.edited = false;
+      this.set({ canContinue: true });
+    } else if (!this.full) this.emit({ type: 'notice', text: `${NO_ROOM}. Copy the city’s code from the menu to keep it` });
+    this.full = !kept;
+  }
+
+  /** False when a city that is about to be replaced found no slot. */
+  private putAside(city: CitySave, rival = false): boolean {
+    const slot = this.store.putAside(city, rival);
+    if (slot && !(rival && this.view.saves.some((s) => s.name === slot))) this.emit({ type: 'notice', text: `${rival ? 'The city of your other tab' : 'Your old city'} is in the menu as “${slot}”` });
+    this.set({ saves: this.store.slots() });
+    return slot !== null;
   }
 
   act(): void {

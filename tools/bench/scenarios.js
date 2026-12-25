@@ -20,20 +20,70 @@
   };
 
   const smooth = (t) => t * t * (3 - 2 * t);
-  const between = (points, t) => {
-    const f = Math.min(points.length - 1.0001, Math.max(0, t) * (points.length - 1));
-    const i = Math.floor(f);
-    return points[i].map((v, k) => v + (points[i + 1][k] - v) * (f - i));
+  /** Points a metre apart around the city's centre through every sector, along streets, over water or roofs only where there is no other way. */
+  const ROUND = 48;
+  const round = () => {
+    const { centers, neighbors, cellCount } = grid;
+    const X = (c) => centers[c * 2];
+    const Z = (c) => centers[c * 2 + 1];
+    const price = (c) => (town.top(c) < 0 ? 3 : town.get(c, 1) || town.get(c, 2) ? 60 : 1);
+    const cells = Array.from({ length: cellCount }, (_, c) => c);
+    const stops = [0, 1, 2, 3, 4, 5, 6].map((i) => {
+      const far = (c) => Math.hypot(X(c) - ROUND * Math.cos(((i + 0.5) * Math.PI) / 3), Z(c) - ROUND * Math.sin(((i + 0.5) * Math.PI) / 3)) + (price(c) > 1 ? 30 : 0);
+      return cells.reduce((a, c) => (far(c) < far(a) ? c : a));
+    });
+    const leg = (from, to) => {
+      const cost = new Float64Array(cellCount).fill(Infinity);
+      const back = new Int32Array(cellCount).fill(-1);
+      const open = new Set([to]);
+      cost[to] = 0;
+      while (open.size) {
+        const c = [...open].reduce((a, o) => (cost[o] < cost[a] ? o : a));
+        if (c === from) break;
+        open.delete(c);
+        for (const n of neighbors.subarray(c * 4, c * 4 + 4)) {
+          const sum = n < 0 ? Infinity : cost[c] + Math.hypot(X(c) - X(n), Z(c) - Z(n)) * price(n);
+          if (sum < cost[n]) [cost[n], back[n]] = [sum, c], open.add(n);
+        }
+      }
+      const out = [];
+      for (let c = from; c !== to; c = back[c]) out.push([X(c), Z(c)]);
+      return out;
+    };
+    let corners = stops.slice(1).flatMap((s, i) => leg(stops[i], s));
+    for (let k = 0; k < 3; k++) corners = corners.map((p, i) => p.map((v, a) => (v * 2 + (corners[i - 1] ?? p)[a] + (corners[i + 1] ?? p)[a]) / 4));
+    return corners.slice(1).flatMap((p, i) => {
+      const q = corners[i];
+      const steps = Math.max(1, Math.round(Math.hypot(p[0] - q[0], p[1] - q[1])));
+      return Array.from({ length: steps }, (_, k) => [0, 1].map((a) => q[a] + ((p[a] - q[a]) * k) / steps));
+    });
   };
-  /** On foot through the stacks and the market street. */
-  const WALK = [[-54.2, 1.7, -9.4, -2.214, 0.05], [-42, 1.7, 0.2, -2.0, 0.05], [-33.4, 1.7, 6.2, 2.498, 0.1], [-33.4, 1.7, 6.2, 4.2, 0.35], [7.4, 1.7, -48.2, -2.214, 0.05], [14, 1.7, -39, -2.4, 0.05], [20, 1.7, -31, -1.2, 0.3]];
+  /** Metres a second when running. */
+  const RUN = 5.6;
+  let points;
+  /** Running that way. Every ten seconds one looks back over one's shoulder for two. */
+  const run = (seconds) => {
+    points ??= round();
+    const at = (d) => points[Math.min(points.length - 1, Math.floor(d))].map((v, a) => v + ((points[Math.min(points.length - 1, Math.floor(d) + 1)][a] - v) * (d % 1)));
+    const [x, z] = at(seconds * RUN);
+    const [ax, az] = at(seconds * RUN + 4);
+    const turned = (after) => Math.min(1, Math.max(0, ((seconds % 10) - after) * 4));
+    const yaw = Math.atan2(x - ax, z - az) + Math.PI * (turned(6) - turned(8));
+    if (seconds) {
+      const { body } = scene.walk;
+      body.place(x, Math.min(2.4, Math.max(1.6, body.y)), z);
+      Object.assign(scene.walk, { yaw, pitch: 0.04 });
+    } else place({ walk: [x, 1.62, z, yaw, 0.04].join() });
+  };
+  /** `t` from 0 to 1 within `seconds`. */
   const PATHS = {
-    orbit: (t) => place({ orbit: `${t * Math.PI * 2},0.45,${220 - 60 * Math.sin(t * Math.PI)}` }),
-    zoom: (t) => place({ orbit: `0.9,${0.5 - 0.35 * smooth(t)},${300 * (12 / 300) ** smooth(t)},${-40 * smooth(t)},${6 - 2 * smooth(t)},${-4 * smooth(t)}` }),
-    walk: (t) => place({ walk: between(WALK, t).join() }),
+    orbit: (t) => place({ orbit: `${t * Math.PI * 2},0.45,${220 - 60 * Math.sin(t * Math.PI)}` }, t > 0),
+    zoom: (t) => place({ orbit: `0.9,${0.5 - 0.35 * smooth(t)},${300 * (12 / 300) ** smooth(t)},${-40 * smooth(t)},${6 - 2 * smooth(t)},${-4 * smooth(t)}` }, t > 0),
+    walk: (t, seconds) => run(t * seconds),
   };
 
-  function place(v) {
+  /** `moving`: without a cut, as the player moves. */
+  function place(v, moving = false) {
     const { mode } = game.view;
     if (v.walk) {
       const [x, y, z, yaw = 0, pitch = 0] = n(v.walk);
@@ -45,7 +95,7 @@
       const [yaw, pitch, distance, x = 0, y = 6, z = 0] = n(v.orbit);
       Object.assign(scene.orbit, { yaw, pitch, distance });
       scene.orbit.target.set(x, y, z);
-      scene.orbit.snap();
+      if (!moving) scene.orbit.snap();
     } else if (v.face) {
       const [x, z] = n(v.face);
       const t = scene.life.treads;
@@ -207,20 +257,22 @@
       return { ...summary(await collect(frames)), ...counted };
     },
     async path(name, frames) {
-      PATHS[name](0);
+      PATHS[name](0, 1);
       await settle(20);
-      const f = await collect(frames, PATHS[name]);
+      const f = await collect(frames, (t) => PATHS[name](t, frames * DT));
       return { ...summary(f), worst: f.map((x, i) => ({ i, cpu: x.cpu, gpu: x.gpu, pipelines: x.pipelines.length, uploaded: x.uploaded, systems: x.systems })).sort((a, b) => b.cpu + b.gpu - a.cpu - a.gpu).slice(0, 4) };
     },
     /** Frame intervals as a player gets them: the display's clock, dynamic resolution, nothing instrumented. */
     async live(name, seconds) {
+      pipeline.pin(0);
+      PATHS[name](0, 1);
+      await settle(60);
       const start = performance.now();
       const gaps = [];
-      pipeline.pin(0);
       let last = start;
       while (last - start < seconds * 1000) {
         const now = await new Promise(requestAnimationFrame);
-        PATHS[name](Math.min(1, (now - start) / 1000 / seconds));
+        PATHS[name](Math.min(1, Math.max(0, now - start) / 1000 / seconds), seconds);
         step();
         gaps.push(now - last);
         last = now;

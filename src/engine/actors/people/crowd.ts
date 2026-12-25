@@ -182,6 +182,8 @@ export interface CrowdStats {
 export class Crowd {
   /** Resolves when people can be drawn, with small pictures. */
   readonly ready: Promise<void>;
+  /** Resolves when their meshes are in the scene, for shaders to be compiled. */
+  readonly built: Promise<void>;
   readonly walkers = new Walkers();
   readonly stats: CrowdStats = { levels: LEVELS.map(() => 0), pictures: 0, triangles: 0 };
   avatars: readonly Avatar[] = [];
@@ -224,7 +226,9 @@ export class Crowd {
     private readonly gi: RadianceVolume,
     private readonly fog: Fog,
   ) {
-    this.ready = loadPeople().then((a) => this.build(a));
+    const parts = loadPeople().then((a) => this.build(a));
+    this.built = parts.then(() => {});
+    this.ready = parts.then(({ dressed }) => dressed);
   }
 
   get loaded(): boolean {
@@ -262,7 +266,7 @@ export class Crowd {
     this.outfits[person] = { avatar, parts, unveiled, guise, tint };
   }
 
-  private async build(assets: PeopleAssets): Promise<void> {
+  private build(assets: PeopleAssets): { dressed: Promise<void> } {
     const { renderer, scene, gi, fog } = this;
     const { avatars, clips, gear, scale, vertices: v } = assets;
     const n = avatars.length;
@@ -335,24 +339,26 @@ export class Crowd {
       scene.add(mesh);
     }
     const far = new FarCrowd(renderer, scene, gi, this.paintAttr, { avatars, clips, gear, scale }, PEOPLE);
-    await Promise.all([poser.ready, ...pictures]);
-    await far.bake(poser, textures, mesh);
-    this.far = far;
-    this.avatars = avatars;
-    this.clips = clips;
-    this.poser = poser;
-    this.near = new Float32Array(n);
-    PictureQueue.of(gpuDevice(renderer)).each(() => {
-      avatars.forEach(({ span }, i) => {
-        const near = this.near[i]!;
-        for (const t of [color, relief]) {
-          t.see(i * 2, near * Math.max(...span));
-          t.see(i * 2 + 1, near * HEAD);
-        }
-        extra.see(i, near * HEAD);
+    const dressed = Promise.all([poser.ready, ...pictures]).then(async () => {
+      await far.bake(poser, textures, mesh);
+      this.far = far;
+      this.avatars = avatars;
+      this.clips = clips;
+      this.poser = poser;
+      this.near = new Float32Array(n);
+      PictureQueue.of(gpuDevice(renderer)).each(() => {
+        avatars.forEach(({ span }, i) => {
+          const near = this.near[i]!;
+          for (const t of [color, relief]) {
+            t.see(i * 2, near * Math.max(...span));
+            t.see(i * 2 + 1, near * HEAD);
+          }
+          extra.see(i, near * HEAD);
+        });
+        this.near.fill(0);
       });
-      this.near.fill(0);
     });
+    return { dressed };
   }
 
   begin(camera: PerspectiveCamera, view: View, contact: ContactShadows): void {
@@ -394,7 +400,7 @@ export class Crowd {
     const tall = (TALL * this.zoom) / Math.max(d, 0.1);
     if (tall < SPECK) return -1;
     const { avatar, parts, unveiled, guise, tint } = this.outfits[person]!;
-    if (seen && tall > 12) this.contact.add(x, y, z, yaw, 0.36, 0.4, 0.55);
+    if (seen && tall > 40) this.contact.add(x, y, z, yaw, 0.36, 0.4, 0.55);
     const held = this.slotOf[person]! >= 0;
     const slot = tall > LEVELS[LAST]! * Math.sqrt(strain) * (held ? 1 : LATER) ? this.claim(person) : -1;
     if (slot < 0) {

@@ -62,13 +62,21 @@ struct Job { planes: f32, flip: f32, cutout: f32, glow: f32 }
 
 const ENCODE_WGSL = /* wgsl */ `
 ${COMMON}
-struct Level { size: u32, offset: u32, stride: u32, pad: u32 }
+/** row: the first one of blocks. */
+struct Level { size: u32, offset: u32, stride: u32, row: u32 }
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var<storage, read_write> out: array<u32>;
 @group(0) @binding(2) var<uniform> level: Level;
+@group(0) @binding(3) var smooth_: sampler;
 
 fn texel(p: vec2u) -> vec4f {
   let c = clamp(textureLoad(src, min(p, vec2u(level.size - 1u)), 0), vec4f(0), vec4f(1));
+  if (KIND == 0u) { return vec4f(toSrgb(c.rgb), c.a); }
+  return c;
+}
+/** Where a corner of a texel lies in a picture that is smaller than the level. */
+fn between(p: vec2f) -> vec4f {
+  let c = clamp(textureSampleLevel(src, smooth_, p / f32(level.size), 0.0), vec4f(0), vec4f(1));
   if (KIND == 0u) { return vec4f(toSrgb(c.rgb), c.a); }
   return c;
 }
@@ -154,13 +162,17 @@ fn mode5() -> f32 {
   return err;
 }
 
+fn put6() {
+  if (idx6[0] > 7u) { let t = e0; e0 = e1; e1 = t; for (var i = 0; i < 16; i++) { idx6[i] = 15u - idx6[i]; } }
+  put(64u, 7u); for (var c = 0; c < 4; c++) { put(e0.q[c], 7u); put(e1.q[c], 7u); }
+  put(e0.p, 1u); put(e1.p, 1u); put(idx6[0], 3u); for (var i = 1; i < 16; i++) { put(idx6[i], 4u); }
+}
+
 fn bc7() {
-  let six = mode6(3); let five = mode5();
-  if (six <= five) {
-    if (idx6[0] > 7u) { let t = e0; e0 = e1; e1 = t; for (var i = 0; i < 16; i++) { idx6[i] = 15u - idx6[i]; } }
-    put(64u, 7u); for (var c = 0; c < 4; c++) { put(e0.q[c], 7u); put(e1.q[c], 7u); }
-    put(e0.p, 1u); put(e1.p, 1u); put(idx6[0], 3u); for (var i = 1; i < 16; i++) { put(idx6[i], 4u); }
-  } else {
+  var lo = 1.0; var hi = 0.0; for (var i = 0; i < 16; i++) { lo = min(lo, px[i].a); hi = max(hi, px[i].a); }
+  // The other mode is for a fourth channel that goes its own way.
+  let six = mode6(3);
+  if (hi - lo < 0.004 || six <= mode5()) { put6(); } else {
     if (idx5[0] > 1u) { let t = c0; c0 = c1; c1 = t; for (var i = 0; i < 16; i++) { idx5[i] = 3u - idx5[i]; } }
     if (idxA[0] > 1u) { let t = a0; a0 = a1; a1 = t; for (var i = 0; i < 16; i++) { idxA[i] = 3u - idxA[i]; } }
     put(32u, 6u); put(0u, 2u); for (var c = 0; c < 3; c++) { put(c0[c], 7u); put(c1[c], 7u); }
@@ -176,16 +188,44 @@ fn bc4(ch: i32) {
   for (var i = 0; i < 16; i++) { let j = u32(round(clamp((f32(a) / 255.0 - px[i][ch]) / (f32(a - b) / 255.0), 0.0, 1.0) * 7.0)); put(select(select(j + 1u, 1u, j == 7u), 0u, j == 0u), 3u); }
 }
 
-@compute @workgroup_size(8, 8) fn encode(@builtin(global_invocation_id) id: vec3u) {
-  if (PLAIN) {
-    if (any(id.xy >= vec2u(level.size))) { return; }
-    out[level.offset + id.y * level.stride + id.x] = pack4x8unorm(texel(id.xy)); return;
-  }
-  if (any(id.xy >= vec2u((level.size + 3u) / 4u))) { return; }
-  for (var y = 0u; y < 4u; y++) { for (var x = 0u; x < 4u; x++) { px[y * 4u + x] = texel(id.xy * 4u + vec2u(x, y)); } }
+/** Texels that hardly differ along a line: its ends are two opposite corners. */
+fn ramp() {
+  let a = px[15] - px[0]; let b = px[12] - px[3]; let falls = dot(b, b) > dot(a, a);
+  e0 = endPoint(select(px[0], px[3], falls)); e1 = endPoint(select(px[15], px[12], falls));
+  let d = e1.v - e0.v; let s = 15.0 / max(dot(d, d), 1e-7);
+  for (var i = 0; i < 16; i++) { idx6[i] = u32(clamp(dot(px[i] - e0.v, d) * s, 0.0, 15.0) + 0.5); }
+  put6();
+}
+
+fn store(id: vec2u) {
   let words = select(4u, 2u, KIND == 3u); let at = level.offset + id.y * level.stride + id.x * words;
-  if (KIND <= 1u) { bc7(); } else { bc4(0); if (KIND == 2u) { bc4(1); } }
   for (var i = 0u; i < words; i++) { out[at + i] = bits[i]; }
+}
+
+@compute @workgroup_size(8, 8) fn encode(@builtin(global_invocation_id) g: vec3u) {
+  let id = g.xy + vec2u(0u, level.row);
+  if (PLAIN) {
+    if (any(id >= vec2u(level.size))) { return; }
+    out[level.offset + id.y * level.stride + id.x] = pack4x8unorm(texel(id)); return;
+  }
+  if (any(id >= vec2u((level.size + 3u) / 4u))) { return; }
+  for (var y = 0u; y < 4u; y++) { for (var x = 0u; x < 4u; x++) { px[y * 4u + x] = texel(id * 4u + vec2u(x, y)); } }
+  if (KIND <= 1u) { bc7(); } else { bc4(0); if (KIND == 2u) { bc4(1); } }
+  store(id);
+}
+
+/** Of a picture at most half as wide as the level, of which a block covers two texels or less. */
+@compute @workgroup_size(8, 8) fn stretch(@builtin(global_invocation_id) g: vec3u) {
+  let id = g.xy + vec2u(0u, level.row);
+  if (PLAIN) {
+    if (any(id >= vec2u(level.size))) { return; }
+    out[level.offset + id.y * level.stride + id.x] = pack4x8unorm(between(vec2f(id) + 0.5)); return;
+  }
+  if (any(id >= vec2u(level.size / 4u))) { return; }
+  let o = vec2f(id * 4u) + 0.5; let a = between(o); let b = between(o + vec2f(3, 0)); let c = between(o + vec2f(0, 3)); let d = between(o + 3.0);
+  for (var i = 0u; i < 16u; i++) { let t = vec2f(vec2u(i & 3u, i >> 2u)) / 3.0; px[i] = mix(mix(a, b, t.x), mix(c, d, t.x), t.y); }
+  if (KIND <= 1u) { ramp(); } else { bc4(0); if (KIND == 2u) { bc4(1); } }
+  store(id);
 }`;
 
 export interface UploadOptions {
@@ -198,83 +238,129 @@ export interface UploadOptions {
   glow: boolean;
 }
 
+/** Asks to give the chip so many more pixels to write. Null: at once. Otherwise submit, and go on when it resolves. */
+export type Turn = (pixels: number) => Promise<void> | null;
+
 interface Scratch {
   size: number;
   work: GPUTexture;
   blocks: GPUBuffer;
 }
 
-/** Turns decoded pictures into block-compressed, mip-mapped layers, entirely on the GPU. */
+type Pipelines = Record<'unpack' | 'halve' | 'encode' | 'stretch', GPUComputePipeline>;
+
+/** Rows of a picture sent, and pixels compressed, in one go. */
+const ROWS = 512;
+const BATCH = 2 ** 18;
+/** What else is done to a pixel, in times of compressing it. */
+const SEND = 0.1;
+const HALVE = 0.12;
+const STRETCH = 0.08;
+
+/** Turns decoded pictures into block-compressed, mip-mapped layers, entirely on the GPU, a little at a time. */
 export class BlockEncoder {
   private readonly sampler: GPUSampler;
-  private readonly ready = new Map<TextureKind, Promise<readonly [GPUComputePipeline, GPUComputePipeline, GPUComputePipeline]>>();
+  private readonly ready = new Map<TextureKind, Promise<Pipelines>>();
   private scratch?: Scratch;
 
   constructor(private readonly device: GPUDevice) {
     this.sampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear' });
   }
 
-  prepare(kind: TextureKind): Promise<readonly [GPUComputePipeline, GPUComputePipeline, GPUComputePipeline]> {
+  prepare(kind: TextureKind): Promise<Pipelines> {
     let p = this.ready.get(kind);
     if (!p) {
       const KIND = KINDS.indexOf(kind);
-      p = Promise.all([pipelines(this.device, LEVELS_WGSL, ['unpack'], { KIND }), pipelines(this.device, LEVELS_WGSL, ['halve']), pipelines(this.device, ENCODE_WGSL, ['encode'], { KIND, PLAIN: canCompress(this.device) ? 0 : 1 })]).then(
-        ([[a], [b], [c]]) => [a!, b!, c!] as const,
+      const PLAIN = canCompress(this.device) ? 0 : 1;
+      p = Promise.all([pipelines(this.device, LEVELS_WGSL, ['unpack'], { KIND }), pipelines(this.device, LEVELS_WGSL, ['halve']), pipelines(this.device, ENCODE_WGSL, ['encode', 'stretch'], { KIND, PLAIN })]).then(
+        ([[unpack], [halve], [encode, stretch]]) => ({ unpack: unpack!, halve: halve!, encode: encode!, stretch: stretch! }),
       );
       this.ready.set(kind, p);
     }
     return p;
   }
 
-  /** Fill every mip of one layer. A picture smaller than the layer is enlarged. Returns the pixels written. */
-  async write(target: GPUTexture, layer: number, kind: TextureKind, picture: ImageBitmap, { planes, flipY, cutout, glow }: UploadOptions): Promise<number> {
+  /** Fill every mip of one layer, all at once in the end. Those wider than the picture, or than `most` pixels, are enlarged from the next. */
+  async write(target: GPUTexture, layer: number, kind: TextureKind, picture: ImageBitmap, { planes, flipY, cutout, glow }: UploadOptions, turn: Turn, most = Infinity): Promise<void> {
     const { device } = this;
-    const [unpack, halve, encode] = await this.prepare(kind);
+    const made = await this.prepare(kind);
     const size = target.width;
-    const { work, blocks, first } = this.scratchFor(size);
-    const src = device.createTexture({ size: [picture.width, picture.height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
-    device.queue.copyExternalImageToTexture({ source: picture }, { texture: src, premultipliedAlpha: false }, [picture.width, picture.height]);
+    /** The level that holds all there is in the picture, and the finest that is not enlarged. */
+    const whole = Math.max(0, Math.floor(Math.log2((size * planes) / picture.width)));
+    const best = Math.max(whole, Math.floor(Math.log2(size / most)));
+    let encoder = device.createCommandEncoder();
+    const ask = async (pixels: number): Promise<void> => {
+      const wait = turn(pixels);
+      if (!wait) return;
+      device.queue.submit([encoder.finish()]);
+      await wait;
+      encoder = device.createCommandEncoder();
+    };
 
+    const src = device.createTexture({ size: [picture.width, picture.height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    for (let y = 0; y < picture.height; y += ROWS) {
+      const rows = Math.min(ROWS, picture.height - y);
+      await ask(picture.width * rows * SEND);
+      device.queue.copyExternalImageToTexture({ source: picture, origin: [0, y] }, { texture: src, origin: [0, y], premultipliedAlpha: false }, [picture.width, rows]);
+    }
+
+    const { work, blocks, first } = this.scratchFor(size, size >> whole);
     const plain = !canCompress(device);
     const words = plain ? 1 : FORMATS[kind].bytes / 4;
+    let offset = 0;
     const levels = Array.from({ length: target.mipLevelCount }, (_, i) => {
       const w = Math.max(1, size >> i);
       const across = plain ? w : Math.ceil(w / 4);
-      return { w, across, stride: Math.ceil((across * words) / 64) * 64 };
-    });
-    let offset = 0;
-    const step = 256;
-    const table = new Uint32Array(((levels.length + 1) * step) / 4);
-    new Float32Array(table.buffer).set([planes, flipY ? 1 : 0, cutout ? 1 : 0, glow ? 1 : 0]);
-    const offsets = levels.map(({ w, across, stride }, i) => {
+      const stride = Math.ceil((across * words) / 64) * 64;
       const at = offset;
-      table.set([w, at, stride, 0], ((i + 1) * step) / 4);
       offset += stride * across;
-      return at;
+      return { w, across, stride, at };
+    });
+    const jobs = levels.flatMap(({ w, across }, i) => {
+      const step = i < best ? across : Math.max(8, Math.floor((BATCH / w / (w / across)) / 8) * 8);
+      return Array.from({ length: Math.ceil(across / step) }, (_, k) => ({ level: i, from: k * step, rows: Math.min(step, across - k * step) }));
+    });
+    const slot = 256;
+    const table = new Uint32Array(((jobs.length + 1) * slot) / 4);
+    new Float32Array(table.buffer).set([planes, flipY ? 1 : 0, cutout ? 1 : 0, glow ? 1 : 0]);
+    jobs.forEach(({ level, from }, i) => {
+      const { w, at, stride } = levels[level]!;
+      table.set([w, at, stride, from], ((i + 1) * slot) / 4);
     });
     const uniforms = device.createBuffer({ size: table.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(uniforms, 0, table);
-    const block = (i: number): GPUBindingResource => ({ buffer: uniforms, offset: i * step, size: 16 });
-    const view = (i: number): GPUTextureView => work.createView({ baseMipLevel: first + i, mipLevelCount: 1 });
-
-    const encoder = device.createCommandEncoder();
-    const pass = encoder.beginComputePass();
-    const run = (p: GPUComputePipeline, resources: Record<number, GPUBindingResource>, across: number) => {
+    const block = (i: number): GPUBindingResource => ({ buffer: uniforms, offset: i * slot, size: 16 });
+    const view = (level: number): GPUTextureView => work.createView({ baseMipLevel: first + level - whole, mipLevelCount: 1 });
+    const run = (pass: GPUComputePassEncoder, p: GPUComputePipeline, resources: readonly GPUBindingResource[], x: number, y = x) => {
       pass.setPipeline(p);
-      pass.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: Object.entries(resources).map(([binding, resource]) => ({ binding: Number(binding), resource })) }));
-      pass.dispatchWorkgroups(Math.ceil(across / 8), Math.ceil(across / 8));
+      pass.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: resources.map((resource, binding) => ({ binding, resource })) }));
+      pass.dispatchWorkgroups(Math.ceil(x / 8), Math.ceil(y / 8));
     };
-    levels.forEach(({ w }, i) => (i ? run(halve, { 0: view(i - 1), 1: view(i), 2: block(0) }, w) : run(unpack, { 0: src.createView(), 1: view(0), 2: block(0), 3: this.sampler }, w)));
-    levels.forEach(({ across }, i) => run(encode, { 0: view(i), 1: { buffer: blocks }, 2: block(i + 1) }, across));
+
+    await ask((size >> whole) ** 2 * HALVE);
+    let pass = encoder.beginComputePass();
+    levels.forEach(({ w }, i) => {
+      if (i === whole) run(pass, made.unpack, [src.createView(), view(i), block(0), this.sampler], w);
+      else if (i > whole) run(pass, made.halve, [view(i - 1), view(i), block(0)], w);
+    });
     pass.end();
-    levels.forEach(({ w, across, stride }, i) => {
+    for (const [i, { level, rows }] of jobs.entries()) {
+      const { w, across } = levels[level]!;
+      const enlarged = level < best;
+      await ask(((w * w * rows) / across) * (enlarged ? STRETCH : 1));
+      pass = encoder.beginComputePass();
+      const out = { buffer: blocks };
+      if (enlarged) run(pass, made.stretch, [view(best), out, block(i + 1), this.sampler], across, rows);
+      else run(pass, made.encode, [view(level), out, block(i + 1)], across, rows);
+      pass.end();
+    }
+    levels.forEach(({ w, across, stride, at }, i) => {
       const extent = plain ? w : across * 4;
-      encoder.copyBufferToTexture({ buffer: blocks, offset: offsets[i]! * 4, bytesPerRow: stride * 4, rowsPerImage: across }, { texture: target, mipLevel: i, origin: [0, 0, layer] }, [extent, extent, 1]);
+      encoder.copyBufferToTexture({ buffer: blocks, offset: at * 4, bytesPerRow: stride * 4, rowsPerImage: across }, { texture: target, mipLevel: i, origin: [0, 0, layer] }, [extent, extent, 1]);
     });
     device.queue.submit([encoder.finish()]);
     src.destroy();
     uniforms.destroy();
-    return (size * size * 4) / 3;
   }
 
   /** Give the working memory back until the next picture. */
@@ -284,16 +370,19 @@ export class BlockEncoder {
     this.scratch = undefined;
   }
 
-  /** Working memory for a layer of this size, from its mip `first` on. */
-  private scratchFor(size: number): Scratch & { first: number } {
-    if (!this.scratch || this.scratch.size < size) {
+  /** Working memory for a layer of this size, with the mips of `own` pixels and less from `first` on. */
+  private scratchFor(size: number, own: number): Scratch & { first: number } {
+    const { device, scratch } = this;
+    if (!scratch || scratch.size < size || scratch.work.width < own) {
+      const large = Math.max(size, scratch?.size ?? 0);
+      const wide = Math.max(own, scratch?.work.width ?? 0);
       this.release();
-      const { device } = this;
-      const work = device.createTexture({ size: [size, size], format: 'rgba16float', mipLevelCount: Math.floor(Math.log2(size)) + 1, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
-      const bytes = (canCompress(device) ? 1 : 4) * size * size * 1.5 + 65536;
+      const work = device.createTexture({ size: [wide, wide], format: 'rgba16float', mipLevelCount: Math.floor(Math.log2(wide)) + 1, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+      const bytes = (canCompress(device) ? 1 : 4) * large * large * 1.5 + 65536;
       const blocks = device.createBuffer({ size: Math.ceil(bytes / 4) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
-      this.scratch = { size, work, blocks };
+      this.scratch = { size: large, work, blocks };
     }
-    return { ...this.scratch, first: Math.log2(this.scratch.size / size) };
+    const s = this.scratch!;
+    return { ...s, first: Math.log2(s.work.width / own) };
   }
 }

@@ -184,8 +184,7 @@ export class CityShadows {
 
   /** Pipelines used by the shadow pass. */
   async compile(): Promise<void> {
-    await this.pass.compile(this.wide.target, this.wide.camera, castsStill);
-    await this.pass.compile(this.movers[0]!.target, this.movers[0]!.camera, castsMoving);
+    await Promise.all([this.pass.compile(this.wide.target, this.wide.camera, castsStill), this.pass.compile(this.movers[0]!.target, this.movers[0]!.camera, castsMoving)]);
   }
 
   dispose(): void {

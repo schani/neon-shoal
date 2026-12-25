@@ -25,6 +25,9 @@ export type Pool =
 
 type Corner = { at: readonly [number, number, number]; a: readonly [number, number, number, number]; b: readonly [number, number, number] };
 
+/** Something to compile the shaders for. */
+const NOTHING = Array.from({ length: 3 }, (): Corner => ({ at: [0, 0, 0], a: [0, 0, 0, 0], b: [0, 0, 0] }));
+
 /** Small waters of the set-pieces, one draw call a kind for the town. */
 export class Pools {
   private readonly water: Mesh;
@@ -39,6 +42,7 @@ export class Pools {
     this.lamps.renderOrder = -1;
     for (const m of [this.water, this.fall, this.lamps]) {
       m.name = 'pool';
+      fill(m, [NOTHING]);
       m.visible = false;
       m.frustumCulled = false;
       scene.add(m);
