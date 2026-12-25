@@ -1,12 +1,12 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
-import { shade } from '../common';
+import { type Landmark, landmarkAt, leadOf, shade } from '../common';
 import { clad } from './clad';
 import { wallRnd } from './design';
 import { type Tower, tower } from './form';
+import { LOGOS, logo } from './logo';
 import { beacon, body, COOL, dark, lit, metal, white } from './look';
-import { mark } from './mark';
 import { sweep } from './outline';
 import { type Bay, between, type Family, type Front, modules, piers } from './shaft';
 import { bar, belt, cheek, course, louvres, rib, shelf, washed } from './solids';
@@ -81,13 +81,25 @@ function crownWall(w: MeshWriter, f: Front, [field]: readonly Bay[]): void {
   if (on && c.opposite > 9 && c.wall.edge % 2 === 0) w.light('rect', p.w / 2, 0.5, 0.5, { color, power: 160 * strength, w: wide * 0.8, h: 0.3, dir: [0, 0.8, -0.6], shadow: 0.5 });
 }
 
-/** Fronts that carry the owner's mark, one to a side: on every building where it is lit, on few where it is bare metal. */
-const marked = ({ c, d, p, t }: Front): boolean =>
-  p.w > 3.2 && t.aspects[c.wall.edge] === 'front' && (d.gesture === 'crown' || d.b.rnd(786) < 0.25) &&
-  [0, 1, 2, 3].every((k) => {
-    const o = c.town.neighbor(c.cell, k);
-    return tower(c.town, o, c.level).design?.b.id !== d.b.id || hash(o, 787) > hash(c.cell, 787);
-  });
+const LOGO: Landmark = { name: 'spire logo', kinds: LOGOS, lots: true, always: true };
+
+/** Whether the owner's sign hangs on this wall: on one street front of the lead cell, or of the first beside it where the lead is not built. */
+function signed({ c, d, t }: Front): boolean {
+  if (d.gesture !== 'crown' && d.b.rnd(786) > 0.35) return false;
+  const { town, cell, level, wall } = c;
+  const { grid } = town;
+  const lead = leadOf(grid, cell);
+  const wing = () => [0, 1, 2, 3].map((k) => town.neighbor(lead, k)).find((o) => o >= 0 && leadOf(grid, o) === lead);
+  if (cell !== lead && (tower(town, lead, level).design?.b.id === d.b.id || wing() !== cell)) return false;
+  const { quads, verts } = grid;
+  const long = (k: number) => {
+    const [a, b] = [quads[cell * 4 + k]! * 2, quads[cell * 4 + ((k + 1) % 4)]! * 2];
+    return Math.hypot(verts[b]! - verts[a]!, verts[b + 1]! - verts[a + 1]!);
+  };
+  const fit = (k: number) => (t.aspects[k] === 'front' && !town.has(town.neighbor(cell, k), level) && long(k) > 4 ? 1 + hash(cell, k, 787) : 0);
+  const mine = fit(wall.edge);
+  return mine > 0 && [0, 1, 2, 3].every((k) => fit(k) <= mine);
+}
 
 /** Heavy cornice and the wall around the roof. */
 export function cap(w: MeshWriter, f: Front): void {
@@ -113,9 +125,10 @@ export function cap(w: MeshWriter, f: Front): void {
   else if (high) screen(w, f, out - 0.03, tall);
   const s = c.frnd(c.wall.edge, 470);
   w.decal('leak', p.w * s * 0.6, h - 0.45, p.w * s * 0.6 + 1.6, h + wall - 0.2, out - 0.025, { seed: s });
-  if (high && marked(f)) {
-    const size = Math.min(p.w * 0.62, d.crown === 'frame' ? 2 : 1.6 + tall);
-    mark(w, f, p.w / 2, h + tall - 0.4 - size, size, out + 0.02, d.gesture === 'crown');
+  if (high && signed(f)) {
+    const frame = d.crown === 'frame';
+    const y1 = h + (frame ? wall : tall) - 0.3;
+    logo(w, f, landmarkAt(c.town.grid, c.cell, LOGO), { x: p.w / 2, y0: y1 - (frame ? 2 : 1.6 + tall), y1, wide: p.w * 0.66, z: out + 0.02, top: h + tall + (frame ? 0.7 : 0.02), on: d.gesture === 'crown' || d.b.rnd(788) < 0.5 });
   }
   if (!high && s < 0.5) rail(w, f, tall);
   // Obstruction lights on opposite corners.
