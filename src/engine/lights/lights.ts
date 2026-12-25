@@ -1,12 +1,232 @@
-import type { Light } from './light';
+import { type PerspectiveCamera, StorageBufferAttribute, type Texture, type WebGPURenderer } from 'three/webgpu';
+import { float, storage, texture, uint, uniform, vec2 } from 'three/tsl';
+import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
+import type { Emitter } from '../geometry/meshWriter';
+import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
+import type { VoxelField } from '../gi/voxelField';
+import { G } from '../globals';
+import type { N } from '../nodes';
+import { airLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
+import { LampShadows } from './lampShadows';
+import { type Light, LIFT, NIT } from './light';
+import { LightGrid } from './lightGrid';
+import { Veils } from './veils';
 
-/** Every direct light of the city. */
+const KIND = { point: 0, spot: 1, rect: 2, tube: 3 } as const;
+const ltc = RectAreaLightTexturesLib.init() as unknown as { LTC_HALF_1: Texture; LTC_HALF_2: Texture };
+
+/** What a surface tells the lamps about itself. World space; `view` points at the eye. */
+export interface LampSurface {
+  position: N;
+  normal: N;
+  view: N;
+  rough: N;
+  f0: N;
+  /** Light wrapped around and let through: cloth, paper, leaves, skin. */
+  soft?: N;
+  /** 0..2: how much grazing light small crevices let pass; 1 is open. */
+  open?: N;
+  /** 0 leaves mirror images of lamps to the reflections, 1 adds them all. */
+  mirror?: N;
+  /** Screen noise 0..1 that turns the shadow filter. */
+  noise?: N;
+}
+
+/** Light from lamps at a surface: multiply `diffuse` and `through` by albedo; `specular` is ready. */
+export interface LampLight {
+  diffuse: N;
+  specular: N;
+  through: N;
+  /** Direction to the strongest lamp without a shadow map, and its share of the diffuse light. */
+  key: N;
+  share: N;
+}
+
+/** Every direct light of the city, on the GPU. */
 export class Lights {
+  /** Lights that move: headlights, drones. Set anew each frame; at most 64, nearest first. */
+  dynamic: readonly Light[] = [];
+  readonly shadows: LampShadows;
+  /** Samples of the shadow filter. */
+  readonly taps: N = uniform(6, 'uint');
   private readonly groups = new Map<string, readonly Light[]>();
+  private readonly ids = new Map<Light, number>();
+  /** By id. The first ids are kept for lights that move. */
+  private readonly lights: (Light | null)[] = Array.from({ length: MAX_MOVING }, () => null);
+  private readonly free: number[] = [];
+  private readonly data = new Float32Array((SHADOW_BASE + MAX_SHADOWS * SHADOW_STRIDE) * 4);
+  private readonly buffer = new StorageBufferAttribute(this.data, 4);
+  private readonly grid: LightGrid;
+  private readonly veils: Veils;
+  private readonly lamps: N = (storage(this.buffer, 'vec4') as N).toReadOnly();
+  private readonly cells: N;
 
-  /** Replace the lights of one group (a city chunk or a set-piece). Empty removes it. */
+  constructor(
+    private readonly renderer: WebGPURenderer,
+    private readonly field: VoxelField,
+  ) {
+    this.grid = new LightGrid(
+      this.lights,
+      (from, x, y, z) => field.sees(from, x, y, z),
+      (id) => [this.data[id * 24 + 20]!, this.data[id * 24 + 21]!, this.data[id * 24 + 22]!],
+    );
+    this.cells = (storage(this.grid.buffer, 'uint') as N).toReadOnly();
+    this.veils = new Veils(this.buffer, field);
+    this.shadows = new LampShadows(renderer, this.buffer, (id, value) => this.write(id, 19, value));
+  }
+
+  /** Replace the lights of one group (a city chunk or a set-piece). Empty removes it. Lights keep their identity between calls. */
   set(group: string, lights: readonly Light[]): void {
+    const next = new Set(lights);
+    for (const l of this.groups.get(group) ?? []) if (!next.has(l)) this.drop(l);
+    for (const l of next) if (!this.ids.has(l)) this.take(l);
     if (lights.length) this.groups.set(group, lights);
     else this.groups.delete(group);
   }
+
+  /** Buildings changed in these boxes (world metres, min and max corners): veils and shadows nearby are stale. */
+  invalidate(boxes: readonly (readonly [number, number, number, number, number, number])[]): void {
+    if (!boxes.length) return;
+    const near = (l: Light) => boxes.some((b) => gap(l.x, b[0], b[3]) ** 2 + gap(l.y, b[1], b[4]) ** 2 + gap(l.z, b[2], b[5]) ** 2 < (l.range + 2) ** 2);
+    this.lights.forEach((l, id) => {
+      if (l && id >= MAX_MOVING && near(l)) this.aim(id, l);
+    });
+    this.shadows.invalidate(near, this.lights);
+  }
+
+  /** What the lamps add to the bounced light, as emitters for the voxel city. */
+  emitters(): Emitter[] {
+    const out: Emitter[] = [];
+    for (const l of this.lights) {
+      if (!l) continue;
+      const k = NIT * LIFT * mean(l);
+      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode, reach: l.range });
+    }
+    return out;
+  }
+
+  update(dt: number, camera: PerspectiveCamera): void {
+    const moving = this.dynamic.slice(0, MAX_MOVING);
+    moving.forEach((l, id) => this.pack(id, l));
+    if (moving.length) this.touch(0, moving.length * LAMP_STRIDE * 4);
+    this.grid.move(moving);
+    this.shadows.update(dt, camera, this.lights);
+    this.grid.flush();
+    // The veil tracer reads the lamps, so it goes last and its results are published with the next frame.
+    for (const id of this.veils.update(this.renderer)) {
+      const l = this.lights[id];
+      if (!l) continue;
+      if (this.data[id * 24 + 23]) this.grid.remove(id, l);
+      this.data[id * 24 + 23] = 1;
+      this.grid.add(id);
+    }
+  }
+
+  /** Shader: everything lamps do to a surface. */
+  shade(s: LampSurface): LampLight {
+    const rough: N = float(s.rough).toVar();
+    const nv: N = s.normal.dot(s.view).clamp(0, 1);
+    const at: N = (vec2 as N)(rough, nv.oneMinus().sqrt()).mul(63 / 64).add(0.5 / 64).toVar();
+    const shadow: N = texture(this.shadows.map);
+    const m: N = (surfaceLamps as N)(
+      s.position, s.normal, s.view, rough, s.f0, (float as N)(s.soft ?? 0), (float as N)(s.open ?? 1).mul(2).sub(1), (float as N)(s.mirror ?? 1),
+      (texture as N)(ltc.LTC_HALF_1, at).level(0), (texture as N)(ltc.LTC_HALF_2, at).level(0), clock, s.noise ?? vec2(0.5), this.taps, this.lamps, this.cells, texture(this.veils.atlas), shadow, texture(this.shadows.map),
+    ).toVar();
+    const column = (i: number): N => m.element(uint(i));
+    return { diffuse: column(0).xyz, share: column(0).w, specular: column(1).xyz, through: column(2).xyz, key: column(3).xyz };
+  }
+
+  /** Shader: diffuse light / π on a wall of the voxel city, for the bounce tracer. */
+  bounce(position: N, normal: N): N {
+    return bounceLamps(position, normal, clock, this.lamps, this.cells, texture(this.veils.atlas));
+  }
+
+  /** Shader: light a grain of air at `position` sends along `ray` back to the eye, averaged over `size` metres. */
+  air(position: N, ray: N, size: N): N {
+    return airLamps(position, ray, size, clock, this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
+  }
+
+  private take(l: Light): void {
+    const id = this.free.pop() ?? this.lights.length;
+    if (id >= MAX_LIGHTS) return;
+    this.lights[id] = l;
+    this.ids.set(l, id);
+    this.pack(id, l);
+    this.data[id * 24 + 23] = 0;
+    this.touch(id * 24, 24);
+    this.veils.add(id);
+  }
+
+  private drop(l: Light): void {
+    const id = this.ids.get(l);
+    if (id === undefined) return;
+    this.ids.delete(l);
+    this.lights[id] = null;
+    this.free.push(id);
+    this.grid.remove(id, l);
+    this.veils.drop(id);
+    this.shadows.release(id);
+  }
+
+  /** The city around a lamp changed: choose the origin of its veil again and trace it. */
+  private aim(id: number, l: Light): void {
+    this.data.set(this.clearing(l), id * 24 + 20);
+    this.touch(id * 24 + 20, 3);
+    this.veils.add(id);
+  }
+
+  private pack(id: number, l: Light): void {
+    const o = id * 24;
+    const kind = KIND[l.kind];
+    const area = kind > 1;
+    const k = NIT * LIFT;
+    this.data.set([l.x, l.y, l.z, l.range, l.r * k, l.g * k, l.b * k, kind, ...l.dir, Math.cos(l.angle), ...l.along, l.w / 2, l.h / 2, l.mode, l.x * 1.3 + l.z, -1], o);
+    if (!area) this.data[o + 16] = this.data[o + 15]!;
+    if (id < MAX_MOVING) this.data.set([l.x, l.y, l.z, 0], o + 20);
+    else this.data.set(this.clearing(l), o + 20);
+  }
+
+  /** A point near the lamp in open air: lamps hang on walls, and voxels there are half solid. */
+  private clearing(l: Light): [number, number, number] {
+    const p: [number, number, number] = [l.x, l.y, l.z];
+    const f = p.map((v, i) => (v - VOX_MIN[i as 0 | 1 | 2]) / VOXEL);
+    const c = f.map(Math.floor) as [number, number, number];
+    if (c[0] < 1 || c[1] < 1 || c[2] < 1 || c[0] > VOX_X - 2 || c[1] > VOX_Y - 2 || c[2] > VOX_Z - 2) return p;
+    const { voxels } = this.field;
+    const solid = (x: number, y: number, z: number) => voxels[(x + VOX_X * (y + VOX_Y * z)) * 4 + 3]!;
+    let least = solid(...c);
+    if (least < 60) return p;
+    let best = -1;
+    let step = 0;
+    for (let axis = 0; axis < 3; axis++)
+      for (const s of [-1, 1]) {
+        const n = [...c] as [number, number, number];
+        n[axis]! += s;
+        // Prefer the side the lamp faces, then the nearest.
+        const cost = solid(...n) + 26 - l.dir[axis]! * s * 24 - (f[axis]! - c[axis]! - 0.5) * s * 20;
+        if (cost < least) [least, best, step] = [cost, axis, s];
+      }
+    if (best >= 0) p[best] = VOX_MIN[best as 0 | 1 | 2] + (c[best]! + step + 0.5) * VOXEL;
+    return p;
+  }
+
+  private write(id: number, slot: number, value: number): void {
+    this.data[id * 24 + slot] = value;
+    this.touch(id * 24 + slot, 1);
+  }
+
+  private touch(at: number, count: number): void {
+    this.buffer.addUpdateRange(at, count);
+    this.buffer.needsUpdate = true;
+  }
+}
+
+const clock: N = vec2(G.night, G.time);
+const gap = (v: number, lo: number, hi: number): number => Math.max(0, lo - v, v - hi);
+
+/** Average over all directions of a lamp's intensity, as a share of its colour. */
+function mean(l: Light): number {
+  if (l.kind === 'point') return 1;
+  if (l.kind === 'spot') return (1 - Math.cos(l.angle)) / 2;
+  return l.kind === 'rect' ? (l.w * l.h) / 4 : (l.w * l.h * Math.PI) / 4;
 }

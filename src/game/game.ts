@@ -45,6 +45,8 @@ const TOOLS: readonly Tool[] = ['build', 'erase', 'paint'];
 const HOME_VIEW = { x: 0, y: 5, z: 0, yaw: 0.7, pitch: 0.46 };
 /** Seconds the pointer rests on a room before its name appears. */
 const REST = 0.45;
+/** Hour of the first evening: light enough to see the bare platform by. */
+const FIRST_HOUR = 18.8;
 /** Pixels around the first room's outline that count as pointing at it. */
 const MAGNET = 90;
 /** Frames the screen stays black over a new city, so that its people are in place. */
@@ -234,7 +236,7 @@ export class Game implements GameApi {
     rooms[grid.cellAt(0, 0) * LEVELS] = packRoom(this.view.style, this.view.hue);
     this.replaceTown(rooms, true);
     this.book.load(null);
-    this.openSky(20, 'drizzle');
+    this.openSky(FIRST_HOUR, 'drizzle');
     this.adoptTier();
     this.arrive(30, 0.36);
     this.framed = true;

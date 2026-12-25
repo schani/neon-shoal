@@ -33,6 +33,7 @@ import { G } from '../globals';
 import type { N } from '../nodes';
 import { noiseAt } from '../pipeline/noise';
 import { hash22, tile } from '../sky/noise';
+import { cityGlow } from '../sky/radiance';
 import type { Sky } from '../sky/sky';
 import { SKY } from '../sky/skyState';
 import { foamOn } from './foam';
@@ -225,7 +226,7 @@ export class Water {
 
       const gap: N = path.mul(flat).add(drop.mul(0.4)).toVar();
       const foam: N = foamOn(noise, P.xz, slope, surface.z, ripple, d, gap, pixel).toVar();
-      const foamLight: N = daylight.add(mix(skyFill, neon, 0.7)).mul(0.62);
+      const foamLight: N = daylight.add(mix(skyFill, neon, 0.7)).mul(dot(slope, V.xz).mul(-0.9).add(0.8).clamp(0.4, 1.2));
 
       // The picture below already carries the air in front of it; everything the surface adds still needs its share.
       const haze: N = this.fog.transparent(vec3(0), P).toVar();
@@ -234,10 +235,12 @@ export class Water {
       const color: N = mix(under.mul(fresnel.oneMinus()).add(mirrored), foamLight, foam.mul(0.8)).toVar();
       const shine: N = G.sunColor.mul(cloudy.mul(cloudy)).mul(smoothstep(0, 0.06, sunUp)).mul(G.night.mul(-0.85).add(1));
       color.addAssign(glitter(P.xz, V, slope, variance, pixel, shine).mul(city.a.oneMinus()).mul(foam.oneMinus()).mul(SKY.haze.mul(-0.6).add(1)));
-      color.addAssign(vec3(0.55, 0.7, 1).mul(G.flash).mul(fresnel.mul(1.5).add(0.05)));
+      color.addAssign(vec3(0.55, 0.7, 1).mul(G.flash).mul(fresnel.mul(0.5).add(0.03)));
       // The far sea dissolves into the sky so its edge never shows.
       const level: N = vec3(V.x.negate(), 0, V.z.negate()).normalize().toVar();
       const horizon: N = this.fog.transparent(sky.horizon(level), cameraPosition.add(level.mul(SKY_DISTANCE)));
+      // Haze over the bay holds the glow of the city behind it.
+      color.addAssign(cityGlow(noise, level, 0).mul(exp(away.sub(60).max(0).mul(G.fogDensity).mul(-0.8)).oneMinus()));
       const through: N = below.mul(seen).mul(lid).toVar();
       const fogged: N = through.add(color.sub(through).mul(air)).add(haze.mul(seen.mul(lid).oneMinus()));
       return mix(fogged, horizon, smoothstep(700, 2100, away)).max(0);

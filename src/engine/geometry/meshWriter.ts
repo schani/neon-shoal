@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Quaternion } from 'three/webgpu';
 import type { Wall } from '../../model';
-import type { Light, LightKind } from '../lights/light';
+import { type Light, type LightKind, peakIntensity, usefulRange } from '../lights/light';
 import type { PropName, PropRef } from '../props/catalog';
 import { kit, type RunKit } from '../props/runs';
 
@@ -291,6 +291,8 @@ export interface Emitter {
   b: number;
   /** 0 always on; 1 follows night; 2 flickers. */
   mode: number;
+  /** Stands for a `Light`, which lights surfaces up to this many metres directly: only what lies beyond, and its bounce, count. */
+  reach?: number;
 }
 
 export interface PropOptions {
@@ -314,6 +316,7 @@ export interface LightOptions {
   dir?: V3;
   /** Local axis of a rect's width or a tube's length. Default: local x. */
   along?: V3;
+  /** Default: as far as it is of use. */
   range?: number;
   angle?: number;
   w?: number;
@@ -734,7 +737,9 @@ export class MeshWriter {
   light(kind: LightKind, x: number, y: number, z: number, opt: LightOptions): this {
     const p = this.point(x, y, z);
     const [r, g, b] = linear(opt.color);
-    const { power, range = 14, angle = 0.9, w = 1, h = kind === 'tube' ? 0.03 : 1, mode = 1, shadow = kind === 'spot' ? 0.5 : 0 } = opt;
+    const area = kind === 'rect' || kind === 'tube';
+    const { power, angle = 0.9, w = area ? 1 : 0.15, h = kind === 'tube' ? 0.03 : 1, mode = 1, shadow = kind === 'spot' ? 0.5 : 0 } = opt;
+    const range = opt.range ?? usefulRange(peakIntensity({ kind, r: r * power, g: g * power, b: b * power, w, h }));
     const dir = this.axis(opt.dir ?? (kind === 'rect' ? [0, 0, 1] : [0, -1, 0]));
     const along = this.axis(opt.along ?? [1, 0, 0]);
     this.lights.push({ kind, x: p[0], y: p[1], z: p[2], dir, along, r: r * power, g: g * power, b: b * power, range, angle, w, h, mode, shadow, part: this.part });

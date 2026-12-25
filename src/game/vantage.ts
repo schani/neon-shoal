@@ -85,7 +85,7 @@ export function vantage(town: Town, formations: readonly Formation[], x: number,
 export function sight(town: Town, x: number, eye: number, z: number, yaw: number, pitch: number): number {
   const dx = -Math.sin(yaw) * Math.cos(pitch);
   const dz = -Math.cos(yaw) * Math.cos(pitch);
-  for (let t = 0.75; t < FAR; t += 0.75) {
+  for (let t = 0.75; t < FAR; t += 1.25) {
     const cell = town.grid.cellAt(x + dx * t, z + dz * t);
     if (cell < 0) return FAR;
     const y = eye + Math.sin(pitch) * t;
