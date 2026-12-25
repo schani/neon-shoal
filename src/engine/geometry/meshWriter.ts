@@ -288,7 +288,7 @@ export interface Anchor {
 export type AnchorKind =
   | 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks' | 'spores'
   | 'door' | 'lamp' | 'perch' | 'seat' | 'counter' | 'stall' | 'queue' | 'lean' | 'shelter' | 'smokers' | 'game' | 'stop' | 'drop'
-  | 'berth' | 'landing' | 'block';
+  | 'berth' | 'landing' | 'block' | 'guard';
 
 export interface Emitter {
   x: number;
