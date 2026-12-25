@@ -1,5 +1,5 @@
-import { AdditiveBlending, Color, CylinderGeometry, DynamicDrawUsage, IcosahedronGeometry, InstancedMesh, type Material, Matrix4, MeshBasicNodeMaterial, Vector3 } from 'three/webgpu';
-import { type Engine, type Light, steel } from '../engine';
+import { AdditiveBlending, Color, CylinderGeometry, DynamicDrawUsage, IcosahedronGeometry, InstancedMesh, Matrix4, MeshBasicNodeMaterial, type MeshBasicNodeMaterialParameters, Vector3 } from 'three/webgpu';
+import type { Engine, Light } from '../engine';
 import { footprint, type Formation, KEEL_Y, levelBase, levelTop, type Town } from '../model';
 import { clamp01, easeInOut } from './rig/smooth';
 
@@ -21,11 +21,13 @@ const B = new Vector3();
 const UP = new Vector3(0, 1, 0);
 const SIDE = new Vector3(1, 0, 0);
 
-/** Scaffold tubes between points, never thinner than the eye can follow. They show faintly through walls. */
+/** Share of the picture behind a line that it covers. */
+const COVER = 0.4;
+
+/** Lines between points, as thin as the eye can follow. They show faintly through walls. */
 class Struts {
-  private readonly front: InstancedMesh;
-  private readonly behind: InstancedMesh;
-  private readonly glow;
+  private readonly front: InstancedMesh<CylinderGeometry, MeshBasicNodeMaterial>;
+  private readonly behind: InstancedMesh<CylinderGeometry, MeshBasicNodeMaterial>;
   private readonly matrix = new Matrix4();
   private count = 0;
 
@@ -33,18 +35,16 @@ class Struts {
     private readonly engine: Engine,
     private readonly capacity: number,
   ) {
-    const { material, glow } = steel(engine.gi);
-    this.glow = glow;
-    const make = (m: Material) => {
-      const mesh = new InstancedMesh(new CylinderGeometry(0.5, 0.5, 1, 8), m, capacity);
+    const make = (look: MeshBasicNodeMaterialParameters) => {
+      const mesh = new InstancedMesh(new CylinderGeometry(0.5, 0.5, 1, 6), new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, ...look }), capacity);
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.visible = false;
-      engine.scene.add(mesh);
+      engine.guides.add(mesh);
       return mesh;
     };
-    this.front = make(material);
-    this.behind = make(new MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: AdditiveBlending }));
+    this.front = make({});
+    this.behind = make({ depthTest: false, blending: AdditiveBlending });
     this.behind.renderOrder = 50;
   }
 
@@ -52,7 +52,7 @@ class Struts {
     this.count = 0;
   }
 
-  /** `weight` 1 is a tube of ten centimetres, or about two pixels at 1080p. */
+  /** `weight` 1 is a line of two centimetres, or one and a half pixels at 1080p. */
   add(ax: number, ay: number, az: number, bx: number, by: number, bz: number, weight = 1): void {
     if (this.count >= this.capacity) return;
     A.set(ax, ay, az);
@@ -64,8 +64,8 @@ class Struts {
     X.crossVectors(Y, Math.abs(Y.y) > 0.9 ? SIDE : UP).normalize();
     Z.crossVectors(X, Y);
     A.add(B).multiplyScalar(0.5);
-    const w = Math.max(0.1, pixel(this.engine, A) * 2) * weight;
-    this.matrix.makeBasis(X.multiplyScalar(w), Y.multiplyScalar(len + w * 1.5), Z.multiplyScalar(w)).setPosition(A);
+    const w = Math.max(0.02, pixel(this.engine, A) * 1.5) * weight;
+    this.matrix.makeBasis(X.multiplyScalar(w), Y.multiplyScalar(len), Z.multiplyScalar(w)).setPosition(A);
     this.front.setMatrixAt(this.count, this.matrix);
     this.behind.setMatrixAt(this.count, this.matrix);
     this.count++;
@@ -84,8 +84,9 @@ class Struts {
       mesh.count = this.count;
       mesh.instanceMatrix.needsUpdate = true;
     }
-    this.glow.value.copy(color).multiplyScalar(strength);
-    (this.behind.material as MeshBasicNodeMaterial).color.copy(color).multiplyScalar(0.25 * strength);
+    this.front.material.opacity = COVER * strength;
+    this.front.material.color.copy(color);
+    this.behind.material.color.copy(color).multiplyScalar(0.06 * strength);
   }
 }
 
@@ -107,7 +108,7 @@ class Bulbs {
     for (const a of [this.mesh.instanceMatrix, this.mesh.instanceColor!]) a.setUsage(DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
-    engine.scene.add(this.mesh);
+    engine.guides.add(this.mesh);
   }
 
   begin(): void {
@@ -117,7 +118,7 @@ class Bulbs {
   add(x: number, y: number, z: number, color: Color, power: number): void {
     if (this.count >= this.capacity) return;
     A.set(x, y, z);
-    const r = Math.max(0.07, pixel(this.engine, A) * 1.7);
+    const r = Math.max(0.05, pixel(this.engine, A) * 1.5);
     this.mesh.setMatrixAt(this.count, this.matrix.makeScale(r, r, r).setPosition(A));
     this.mesh.setColorAt(this.count++, mixed.copy(color).multiplyScalar(0.05 + power * 9));
   }
@@ -138,9 +139,9 @@ const TRACE_SECONDS = 2.2;
 /** Metres between the bulbs strung around a formation. */
 const BULB_STEP = 1.5;
 /** Candela of the lamp in the frame. */
-const POWER = 420;
+const POWER = 150;
 
-/** Scaffold of the room under the cursor, with a lamp in it. It slides between cells and shows at a glance what a click will do. */
+/** Outline of the room under the cursor, with a lamp in it. It slides between cells and shows at a glance what a click will do. */
 export class Ghost {
   private readonly struts: Struts;
   private readonly bulbs: Bulbs;
@@ -240,7 +241,7 @@ export class Ghost {
     struts.begin();
     if (this.show < 0.02) {
       struts.end(this.color, 0);
-      this.engine.lights.floating.delete(lamp);
+      this.engine.lights.guides.delete(lamp);
       return;
     }
     const mode = state?.mode ?? 'add';
@@ -250,13 +251,17 @@ export class Ghost {
     const swell = state?.calling ? 0.5 + 0.5 * Math.sin(time * 2.6) : 0;
     const y0 = now[8]!;
     const y1 = now[9]!;
-    struts.loop(p, y0);
-    struts.loop(p, y1);
+    // The edges at the back stay away.
+    const eye = this.engine.camera.position;
+    const faces = [0, 1, 2, 3].map((k) => {
+      const [a, b] = [k * 2, ((k + 1) % 4) * 2];
+      return (p[b + 1]! - p[a + 1]!) * (eye.x - p[a]!) - (p[b]! - p[a]!) * (eye.z - p[a + 1]!) > 0;
+    });
     for (let k = 0; k < 4; k++) {
-      const j = (k + 1) % 4;
-      struts.add(p[k * 2]!, y0, p[k * 2 + 1]!, p[k * 2]!, y1, p[k * 2 + 1]!);
-      if (mode !== 'paint') struts.add(p[k * 2]!, k % 2 ? y0 : y1, p[k * 2 + 1]!, p[j * 2]!, k % 2 ? y1 : y0, p[j * 2 + 1]!, 0.6);
-      if (mode === 'remove') struts.add(p[k * 2]!, k % 2 ? y1 : y0, p[k * 2 + 1]!, p[j * 2]!, k % 2 ? y0 : y1, p[j * 2 + 1]!, 0.6);
+      const [a, b] = [k * 2, ((k + 1) % 4) * 2];
+      if (faces[k] || eye.y < y0) struts.add(p[a]!, y0, p[a + 1]!, p[b]!, y0, p[b + 1]!);
+      if (faces[k] || eye.y > y1) struts.add(p[a]!, y1, p[a + 1]!, p[b]!, y1, p[b + 1]!);
+      if (faces[k] || faces[(k + 3) % 4]) struts.add(p[a]!, y0, p[a + 1]!, p[a]!, y1, p[a + 1]!);
     }
     const takes = this.denied > 0 || mode === 'remove';
     const own = takes || mode === 'paint';
@@ -273,11 +278,11 @@ export class Ghost {
       z += p[k * 2 + 1]! / 4;
       bulbs.add(p[k * 2]!, mode === 'paint' ? height : y1 + 0.12, p[k * 2 + 1]!, this.color, power);
     }
-    struts.end(this.color, this.show * (own ? 0.4 : 0.05 + 0.08 * swell));
+    struts.end(this.color, this.show * (state?.calling ? 0.7 + 0.3 * swell : 1));
     [lamp.x, lamp.y, lamp.z] = [x, height, z];
     mixed.copy(this.color).lerp(this.tint, own ? 0 : 0.2).multiplyScalar(POWER * power);
     [lamp.r, lamp.g, lamp.b] = [mixed.r, mixed.g, mixed.b];
-    this.engine.lights.floating.add(lamp);
+    this.engine.lights.guides.add(lamp);
   }
 
   /** Bulbs around a formation: lit one after another when it is found, dim and breathing while it is only possible. */
