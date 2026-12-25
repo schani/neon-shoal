@@ -74,15 +74,16 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
     let b = tap(k.layer, q + s1, gx, gy, relief, ${SCAN_ARGS});
     if (seam >= 0.62) { a = b; } else { let t = clamp((seam - 0.5) * 8.0 + (b.m.a - a.m.a) * 1.6 + 0.5, 0.0, 1.0); a.c = mix(a.c, b.c, t); a.n = mix(a.n, b.n, t); a.m = mix(a.m, b.m, t); }
   }
-  let height = a.m.a; var n = a.n; var rough = a.m.r * k.rough.x + k.rough.y; var ao = mix(1.0, a.m.g, 0.85) * f.ao; var paint = a.m.b * k.painted; var metal = select(0.0, a.m.b, k.metal > 0.5);
+  var height = a.m.a; var n = a.n; var rough = a.m.r * k.rough.x + k.rough.y; var ao = mix(1.0, a.m.g, 0.85) * f.ao; var paint = a.m.b * k.painted; var metal = select(0.0, a.m.b, k.metal > 0.5);
 
   // Finishes fail where water stands or runs: along lower edges, under the ledge above, at the foot of the building.
   var weak = 0.0; var chipped = a.c.g * 2.0; let edge = 1.02 - f.wear * 0.42; let plate = cHash2(vec2f(floor(along / select(1.0, 0.754, f.id == ${Mat.corrugated})), row));
   if (k.painted > 0.5) {
-    weak = select(max(exp(-low / (0.04 + 0.7 * smoothstep(0.35, 0.8, runs))), max(0.7 * exp(-high / (0.02 + 0.25 * mid.r)), smoothstep(0.6, 0.9, runs) * exp(-high / 0.9))), 0.5, level_top);
-    if (!lying) { weak = max(weak, exp(-max(rise, 0.0) / 0.8)); }
+    let damp = 0.04 + 0.7 * smoothstep(0.35, 0.8, runs); weak = select(max(exp(-low / damp), max(0.7 * exp(-high / (0.02 + 0.25 * mid.r)), smoothstep(0.6, 0.9, runs) * exp(-high / 0.9))), 0.5, level_top);
+    if (!lying) { weak = max(weak, exp(-max(rise, 0.0) / (damp + 0.1))); }
     weak = weak * 0.6 + (mid.b * 0.6 + big.b * 0.4) * 0.5 + select(0.0, (plate.y - 0.5) * 0.16, ribbed);
-    let held = smoothstep(edge - 0.04, edge - 0.16, weak); chipped = mix(chipped, 1.0, held * (1.0 - a.m.b)); n *= 1.0 - 0.8 * held * (1.0 - a.m.b); paint = mix(a.m.b, 1.0, held) * k.painted;
+    let held = smoothstep(edge - 0.04, edge - 0.16, weak); let whole = held * max(1.0 - a.m.b, select(0.0, 0.75, f.id == ${Mat.peelingPlaster}));
+    chipped = mix(chipped, 1.0, whole); n *= 1.0 - 0.8 * whole; paint = mix(a.m.b, 1.0, held); a.m.g = mix(a.m.g, 1.0, whole); height = mix(height, 0.6, whole);
   } else if (f.id == ${Mat.stainedConcrete} || f.id == ${Mat.mossConcrete}) { a.c = mix(k.mean * cLum(a.c) / cLum(k.mean), a.c, 0.4); a.c = mix(k.mean, a.c, 0.55 + 0.45 * smoothstep(0.4, 0.8, runs * 0.6 + big.b * 0.4)); }
 
   // Colour. Paint takes the tint and ages; bare matter keeps the scan's colour and is only washed towards it.

@@ -340,7 +340,8 @@ function wear(w: MeshWriter, j: Job): void {
   const v = (n: number) => roll(c, e, level, 60 + n);
   if (c.w > 2.6 && v(0) < 0.4) {
     const [wide, tall] = [0.5 + 1.3 * v(1), 0.4 + 1.4 * v(2)];
-    const [x, y] = [wide * 0.6 + (c.w - wide * 1.2) * v(3), tall * 0.6 + (h - tall * 1.2 - 0.3) * v(4)];
+    // Water gets in at the floors.
+    const [x, y] = [wide * 0.6 + (c.w - wide * 1.2) * v(3), v(4) < 0.5 ? tall * 0.6 : h - tall * 0.6 - 0.3];
     const at = { x0: x - wide * 0.6, x1: x + wide * 0.6, y0: y - tall * 0.6 - 0.6, y1: y + tall * 0.6 };
     if (![...s.openings, ...s.features].some((o) => o.x0 < at.x1 && o.x1 > at.x0 && o.y0 < at.y1 && o.y1 > at.y0)) damaged(w, x, y, wide, tall, v(5), ...skinOf(j));
   }
