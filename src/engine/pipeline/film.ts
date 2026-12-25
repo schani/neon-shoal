@@ -80,6 +80,7 @@ export class Film {
     t.name = 'Film';
     t.type = HalfFloatType;
     t.minFilter = t.magFilter = LinearFilter;
+    t.generateMipmaps = false;
     t.wrapS = t.wrapT = t.wrapR = ClampToEdgeWrapping;
     this.bake = Fn(() => {
       const u: N = vec3(globalId).div(SIZE - 1);
