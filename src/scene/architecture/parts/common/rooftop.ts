@@ -7,20 +7,6 @@ import { block } from './shapes';
 import { downlight } from './lamps';
 import { screen, signBody } from './signage';
 
-/** Water tank on legs, centred at the frame origin. */
-export function waterTank(w: MeshWriter, x: number, z: number, r: number, h: number, color: number, legs = 1): void {
-  w.stream('core').surface(Mat.metal, color, { wear: 0.75 });
-  w.cylinder(x, legs, z, legs + h, r, r, 10, 'none').cylinder(x, legs + h, z, legs + h + r * 0.35, r * 1.04, r * 0.15, 10, 'top');
-  w.surface(Mat.rust, 0x5a4538).cylinder(x, legs + h * 0.45, z, legs + h * 0.52, r * 1.03, r * 1.03, 10, 'none');
-  w.surface(Mat.darkMetal, 0x33373a);
-  w.box(x - r * 0.9, legs - 0.12, z - r * 0.9, x + r * 0.9, legs, z + r * 0.9, '');
-  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-    const px = x + sx * r * 0.75;
-    const pz = z + sz * r * 0.75;
-    w.box(px - 0.06, 0, pz - 0.06, px + 0.06, legs - 0.12, pz + 0.06, 'tb');
-  }
-}
-
 /** Rooftop air handler with fans on top. */
 export function hvac(w: MeshWriter, x: number, z: number, sx: number, sz: number, h: number, color = 0x9aa0a2): void {
   w.stream('core').surface(Mat.panel, color, { wear: 0.6 });

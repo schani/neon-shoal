@@ -33,7 +33,7 @@ const FILMS = ['gaze', 'whisky', 'silk', 'water', 'profile', 'orchid', 'smoke'] 
 export function filmed(c: WallCtx): number {
   const e = c.wall.edge;
   const half = c.level - 3 - Math.floor(c.frnd(e, 340) * 6);
-  if ((half !== 0 && half !== 1) || c.frnd(e, 341) > 0.3 || !c.grounded || c.w < 4) return -1;
+  if ((half !== 0 && half !== 1) || c.frnd(e, 341) > 0.16 || !c.grounded || c.w < 4) return -1;
   const other = c.level + 1 - 2 * half;
   const { from, to } = c.building;
   // Of one width as well: the walls around the corner must not step between the two.
@@ -45,7 +45,7 @@ export function filmed(c: WallCtx): number {
 /** One storey of that LED wall. */
 export function ledWall(w: MeshWriter, c: WallCtx, half: number): void {
   const e = c.wall.edge;
-  const film = FILMS[Math.floor(c.frnd(e, 342) * FILMS.length)]!;
+  const film = FILMS[Math.floor(signSeed(c, 60 + e) * FILMS.length)]!;
   const glow = 0.4;
   const z = 0.32;
   const [x0, x1] = [0.4, c.w - 0.4];

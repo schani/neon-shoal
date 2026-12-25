@@ -147,7 +147,8 @@ function guard(w: MeshWriter, h: Hole, f: Block, z: number, r: number): void {
 }
 
 /** Whether a room can lie this deep behind an opening without breaking through the next wall. */
-const deep = (c: WallCtx, o: Home, want: number): boolean => o.z >= 0 && roomBehind(c, { x0: o.x0, x1: o.x1, y0: 0, y1: 1 }, want + o.reveal) >= want + o.reveal;
+/** Room for a recess, clear of the reveals round the corner. */
+const deep = (c: WallCtx, o: Home, want: number): boolean => o.z >= 0 && roomBehind(c, { x0: o.x0 - 0.3, x1: o.x1 + 0.3, y0: 0, y1: 1 }, want + o.reveal) >= want + o.reveal;
 
 /** Something that used to be open, closed flush with the front over part of its width. */
 function infill(w: MeshWriter, o: Home, f: Block, x0: number, x1: number, r: (k: number) => number): void {

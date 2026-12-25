@@ -236,25 +236,32 @@ function runs(w: MeshWriter, c: WallCtx, f: Block, { openings }: Storey): void {
   if (c.opposite <= 9 && c.level < 6) overhead(w, c, mixColor(f.paint, DUST, 0.1));
 }
 
-/** Bamboo and netting on a building under repair. */
+/** Bamboo and netting on a building under repair. No two lifts were tied alike, and the wind has had some of the net. */
 export function scaffold(w: MeshWriter, c: WallCtx): void {
   const z = 1.05;
   const [a, b] = [c.wall.left === 'convex' ? -c.ml * z * 0.4 : 0.05, c.wall.right === 'convex' ? c.w + c.mr * z * 0.4 : c.w - 0.05];
   const n = Math.max(2, Math.round((b - a) / 1.35));
+  const r = (k: number) => c.rnd(300 + c.wall.edge * 60 + k);
+  const at = (i: number) => a + ((b - a) * i) / n + (i % n ? (c.frnd(c.wall.edge, 80 + i) - 0.5) * 0.5 : 0);
   w.stream('detail').surface(Mat.timber, 0x9a8656, { wear: 0.6 });
   for (let i = 0; i <= n; i++) {
-    const x = a + ((b - a) * i) / n + (c.frnd(c.wall.edge, 80 + i) - 0.5) * 0.12;
+    const x = at(i);
     w.tube([[x, -0.1, z], [x + 0.02, c.h + 0.15, z]], 0.038, 5);
-    if (i % 2) w.tube([[x, 1.9, z], [x, 1.94, 0]], 0.028, 4);
+    if (r(i) < 0.5) w.tube([[x, 1.5 + 0.9 * r(i + 10), z], [x, 1.5 + 0.9 * r(i + 10), 0]], 0.028, 4);
   }
-  for (const y of [0.25, 1.95]) w.tube([[a - 0.25, y, z + 0.05], [b + 0.25, y + 0.03, z + 0.05]], 0.033, 5);
-  w.tube([[a, 0.1, z + 0.08], [b, c.h, z + 0.08]], 0.03, 4);
-  w.surface(Mat.plywood, 0x8a7a5c, { wear: 0.9 }).box(a, 0.27, z - 0.5, b, 0.31, z - 0.04, '');
+  const lifts = [0.1 + 0.5 * r(20), 1.6 + 0.7 * r(21)] as const;
+  for (const y of lifts) w.tube([[a - 0.1 - 0.4 * r(22), y, z + 0.05], [b + 0.1 + 0.4 * r(23), y + 0.12 * (r(24) - 0.5), z + 0.05]], 0.033, 5);
+  if (r(25) < 0.6) {
+    const [p, q] = r(26) < 0.5 ? [a, b] : [b, a];
+    w.tube([[p, 0.1, z + 0.08], [q, c.h, z + 0.08]], 0.03, 4);
+  }
+  if (r(27) < 0.7) w.surface(Mat.plywood, 0x8a7a5c, { wear: 0.9 }).box(a + (b - a) * 0.4 * r(28), lifts[0] + 0.03, z - 0.5, b - (b - a) * 0.4 * r(29), lifts[0] + 0.07, z - 0.04, '');
   w.stream('core').surface(Mat.tarp, 0x2f4f42, { wear: 0.9 });
   for (let i = 0; i < n; i++) {
-    if (c.rnd(82 + i + c.wall.edge * 9) < 0.45) continue;
-    const [p, q] = [a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n];
-    const y0 = c.rnd(86 + i) < 0.3 ? 1.2 : 0;
-    w.rect(p, y0, q, c.h, z + 0.09).quad([q, y0, z + 0.085], [p, y0, z + 0.085], [p, c.h, z + 0.085], [q, c.h, z + 0.085]);
+    if (r(30 + i) < 0.4) continue;
+    const [p, q] = [at(i), at(i + 1)];
+    const [y0, y1] = [r(40 + i) < 0.45 ? 0.4 + 1.4 * r(45 + i) : 0, r(50 + i) < 0.3 ? c.h - 0.3 - 1 * r(55 + i) : c.h];
+    const sag = 0.25 * (r(35 + i) - 0.3);
+    w.quad([p, y0, z + 0.09], [q, y0 + sag, z + 0.09], [q, y1, z + 0.09], [p, y1, z + 0.09]).quad([q, y0 + sag, z + 0.085], [p, y0, z + 0.085], [p, y1, z + 0.085], [q, y1, z + 0.085]);
   }
 }
