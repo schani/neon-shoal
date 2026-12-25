@@ -1,5 +1,6 @@
 import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, forgetNeon, Mat, MeshWriter, STEPS } from '../../engine';
 import {
+  blocked,
   type CornerKind,
   cornerInset,
   edgeNormal,
@@ -45,6 +46,8 @@ const LOW = 8;
 const ON_ROOF = [12, 0.8] as const;
 const ON_BALCONIES = [3, 1] as const;
 const AT_WINDOWS = 2;
+/** Half as wide as somebody. */
+const BODY = 0.27;
 
 type Edges = [EdgeKind, EdgeKind, EdgeKind, EdgeKind];
 
@@ -218,9 +221,11 @@ export class Architecture {
     const part = cell * LEVELS + level;
     const foot = this.outline(cell, level);
     const around = (by: number): [number, number, number, number] => [0, 1, 2, 3].map((i) => (i < 2 ? Math.min : Math.max)(...[0, 1, 2, 3].map((k) => foot[k * 2 + (i & 1)]!)) + (i < 2 ? -by : by)) as [number, number, number, number];
+    // What is drawn of this room says nothing about the house next door.
+    const open = ({ x, y, z }: Anchor): boolean => [-BODY, BODY].every((by) => [[x + by, z], [x, z + by]].every(([px, pz]) => town.grid.cellAt(px!, pz!) === cell || !blocked(town, px!, pz!, y)));
+    const roof = town.has(cell, level + 1) || this.reserved.has(part) ? [] : floors(drawing, part, levelTop(level), around(0), ON_ROOF[1], ON_ROOF[0]);
     return [
-      ...(town.has(cell, level + 1) || this.reserved.has(part) ? [] : floors(drawing, part, levelTop(level), around(0), ON_ROOF[1], ON_ROOF[0])),
-      ...(level > 1 ? floors(drawing, part, levelBase(level), around(1.6), ON_BALCONIES[1], ON_BALCONIES[0]) : []),
+      ...[...roof, ...(level > 1 ? floors(drawing, part, levelBase(level), around(1.6), ON_BALCONIES[1], ON_BALCONIES[0]) : [])].filter(open),
       ...(level > 1 ? windows(drawing, part, levelBase(level), AT_WINDOWS) : []),
     ];
   }

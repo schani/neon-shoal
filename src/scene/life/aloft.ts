@@ -264,7 +264,7 @@ export class Aloft {
       const [x, y, z] = [w.x[who]!, w.y[who]!, w.z[who]!];
       const shown = view.sees(x, y + 1, z, BODY);
       const due = (this.frame + r) % LOOKS[0] === 0;
-      if (cut || (shown && (this.frame + r) % (dist(x - eye.x, z - eye.z) > LOOKS[2] ? LOOKS[1] : LOOKS[0]) === 0)) this.clear[r] = sight.clear(x, z, y + 2) ? 1 : 0;
+      if (cut || (shown && (this.frame + r) % (dist(x - eye.x, z - eye.z) > LOOKS[2] ? LOOKS[1] : LOOKS[0]) === 0)) this.clear[r] = sight.clear(places[i]!.x, places[i]!.z, places[i]!.y + 2) ? 1 : 0;
       w.seen[who] = this.clear[r] && shown && this.out[r]! > 0 ? 2 : 0;
       if (due && w.seen[who]) this.act(who, i, time, ease);
     }

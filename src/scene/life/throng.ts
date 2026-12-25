@@ -18,6 +18,8 @@ const WIDTH = 0.72;
 /** Closer than this they push apart, and how fast; and how far behind somebody else they walk, a stride. */
 const TOUCH = 0.68;
 const SHOVE = 5;
+/** Nobody comes closer than this. */
+export const BODY = 0.64;
 const STRIDE = 1;
 /** People keep this far from the walking player, more before their eyes, and make way from further off. */
 const CLEAR = 1.4;
@@ -799,7 +801,7 @@ export class Throng {
       if (state[i] === State.stand) return;
     }
 
-    let want = this.pace[i] * (1 + rain * 0.08);
+    let want = this.pace[i] * (1 + rain * 0.18);
     w.clasp[i] = Math.max(0, w.clasp[i] - Math.min(dt, 0.04) * 1.5);
     const guide = lead[i];
     let [pullX, pullZ, gone] = [0, 0, Infinity];
@@ -871,6 +873,10 @@ export class Throng {
             const d = Math.sqrt(d2) + 1e-3;
             push -= (ox / d) * (TOUCH - d) * SHOVE;
             shove -= (oz / d) * (TOUCH - d) * SHOVE;
+            if (d < BODY) {
+              x -= (ox / d) * (BODY - d) * 0.5;
+              z -= (oz / d) * (BODY - d) * 0.5;
+            }
           }
           const ahead = ox * ux + oz * uz;
           if (ahead < 0.05) continue;
@@ -1016,15 +1022,15 @@ export class Throng {
     return free;
   }
 
-  /** How many stay where they are about a place. */
-  still(x: number, z: number): number {
+  /** How many stay where they are about a place, from somebody on. */
+  still(x: number, z: number, reach = 0.9, from = 0): number {
     const { head, next, px, pz, state, size } = this;
     let n = 0;
     const [a0, b0] = [Math.floor(x) + HALF, Math.floor(z) + HALF];
     if (Math.min(a0, b0) < 1 || Math.max(a0, b0) > SIDE - 2) return 0;
     for (let b = b0 - 1; b <= b0 + 1; b++)
       for (let a = a0 - 1; a <= a0 + 1; a++)
-        for (let j = head[b * SIDE + a]!; j >= 0; j = next[j]!) if ((j >= size || state[j] === State.stand) && dist(px[j]! - x, pz[j]! - z) < 0.9) n++;
+        for (let j = head[b * SIDE + a]!; j >= 0; j = next[j]!) if (j >= from && (j >= size || state[j] === State.stand) && dist(px[j]! - x, pz[j]! - z) < reach) n++;
     return n;
   }
 
@@ -1037,7 +1043,7 @@ export class Throng {
     const p = places[rng.int(places.length)]!;
     const at = street!.posts[p]!;
     // Friends wait for each other; nobody chats alone.
-    if (taken[p] || this.wet(i, p, rain) || !this.reachable(p) || (at.mates.length && !at.mates.some((q) => taken[q])) || (player && dist(at.x - player.x, at.z - player.z) < 4)) return false;
+    if (taken[p] || this.wet(i, p, rain) || !this.reachable(p) || (at.mates.length && !at.mates.some((q) => taken[q])) || (player && dist(at.x - player.x, at.z - player.z) < 4) || this.still(at.x, at.z, BODY, this.size)) return false;
     this.take(i, p);
     return true;
   }

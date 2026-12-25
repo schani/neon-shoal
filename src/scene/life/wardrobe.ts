@@ -193,7 +193,7 @@ export class Wardrobe implements Tailor {
     const colours = coloursOf(avatars[look.avatar]!, look, seed, null);
     const stroll = pushes ? PUSHING : strolling(look, seed);
     const homes = homesOf(avatars[look.avatar]!, look, stroll.right === Hold.load || pushes, r.next());
-    return { look, seed, colours, flees: caught(look) && r.chance(0.65), stroll, homes, keys: keysOf(avatars[look.avatar]!, look, colours, raining()) };
+    return { look, seed, colours, flees: caught(look) && r.chance(0.85), stroll, homes, keys: keysOf(avatars[look.avatar]!, look, colours, raining()) };
   }
 
   private remember(i: number, { look, colours, rainy }: Person): void {
@@ -209,8 +209,9 @@ export class Wardrobe implements Tailor {
     if (pose < 0 || LADEN.has(going.right)) return going;
     // Nobody sweeps in a suit.
     const at = pose === Pose.work && this.crowd.avatars[look.avatar]!.role === 'suit' ? Pose.wait : pose;
-    const fits = (of: number): Manner[] => fitting(MANNERS[of]!, look.burden, rainy && carriesBrolly(look));
-    return unlike(fits(at), turn, at === Pose.work ? [] : fits(Pose.wait), (stance) => this.throng.alike.alone(i, stance, x, z));
+    const brolly = rainy && carriesBrolly(look);
+    const fits = (of: number): Manner[] => fitting(MANNERS[of]!, look.burden, brolly);
+    return unlike(fits(at), turn, at === Pose.work ? [] : fits(Pose.wait), (stance) => this.throng.alike.alone(i, stance, x, z), brolly);
   }
 
   private clip({ look, seed }: Person, act: Act, turn = 0): number {
@@ -227,7 +228,7 @@ export class Wardrobe implements Tailor {
     const speech = this.clip(p, 'talk', turn);
     const fits = (m: Manner): Manner => (fitting([m], look.burden, brolly).length ? m : fitting(MANNERS[Pose.queue]!, look.burden, brolly)[0]!);
     const manner = (p.did = fits(this.manner(i, p)));
-    throng.alike.stands(i, pose < 0 ? 0 : stanceOf(manner), x, z);
+    throng.alike.stands(i, pose < 0 ? 0 : stanceOf(manner, brolly), x, z);
     const covers = rainy && look.rain.includes('cover');
     const arms = (m: Manner): Gait['moving'] => {
       const a = hands(m, look.burden, brolly, speech);
@@ -247,7 +248,7 @@ export class Wardrobe implements Tailor {
       // What takes both hands is held on the way there too.
       moving: arms(act === 'jog' ? { ...going, right: Hold.free, left: Hold.free } : holds ? held : going),
       resting: arms(manner),
-      leans: pose === Pose.lean, coat: wearing.includes('raincoat') ? 1 : 0, hunch: wet || covers ? 1 : rainy && !brolly ? 0.4 : 0,
+      leans: pose === Pose.lean, coat: wearing.includes('raincoat') ? 1 : 0, hunch: wet || covers ? 1 : rainy ? 0.4 : 0,
       screen: holds === 'phone' ? (held.right === Hold.ear ? 0.1 : 1) : 0,
     };
     w.open[i] = brolly ? 1 : 0;

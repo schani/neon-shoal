@@ -107,7 +107,7 @@ export class Performer {
     Object.assign(why, { slot, doing: s.doing, brolly: s.brolly });
     const list = s.doing === 'sit' ? (s.counter ? DINING : SEATED) : (DOING[s.doing] ?? MANNERS[Pose.wait]!);
     const fits = fitting(list, s.doing === 'sit' || s.doing === 'dangle' || s.doing === 'ride' ? { ...this.burden, hanging: false } : this.burden, s.brolly);
-    return (this.stays = unlike(fits, slot, [], s.alone));
+    return (this.stays = unlike(fits, slot, [], s.alone, s.brolly));
   }
 
   act(s: Scene): void {
@@ -125,7 +125,7 @@ export class Performer {
       else m = { ...m, left: Hold.free };
     }
     if (act === 'jog') m = plain;
-    this.stance = moving || falls ? 0 : stanceOf(m);
+    this.stance = moving || falls ? 0 : stanceOf(m, s.brolly);
     this.sits = act === 'sit' || act === 'table';
     const arms = hands(m, this.sits ? { ...this.burden, hanging: false } : this.burden, s.brolly, c.talk);
     p.play(c[act]);

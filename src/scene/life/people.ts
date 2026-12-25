@@ -12,7 +12,7 @@ import type { Folk } from '../voices';
 import { type Point, wrap } from './motion';
 import { Pavement } from './pavement';
 import { Sight } from './sight';
-import { type Looker, type Others, Throng } from './throng';
+import { BODY, type Looker, type Others, Throng } from './throng';
 import { Treads } from './treads';
 import { Wardrobe } from './wardrobe';
 import { damp, facing, type Spot, type Step, type World } from './world';
@@ -332,7 +332,7 @@ export class People implements Streets {
       body,
       seed: own,
       pace: body.pace('walk') * r.range(0.94, 1.1),
-      flees: caught(look) && r.chance(0.65),
+      flees: caught(look) && r.chance(0.85),
       lane: (r.chance(0.5) ? 1 : -1) * r.range(0.45, 1),
       node,
       next: -1,
@@ -641,9 +641,9 @@ export class People implements Streets {
     this.stroll(p);
   }
 
-  /** Neither in a wall nor in the water. */
+  /** Neither in a wall nor in the water, nor on somebody's feet. */
   private footing(x: number, y: number, z: number): boolean {
-    return this.world.nodeAt(x, y, z) >= 0 && !this.world.shore(x, y, z);
+    return this.world.nodeAt(x, y, z) >= 0 && !this.world.shore(x, y, z) && !(Math.abs(y - DECK_Y) < 1 && this.throng.still(x, z, BODY));
   }
 
   /** Where to stand and talk to somebody. */
