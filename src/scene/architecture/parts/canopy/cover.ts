@@ -20,9 +20,12 @@ export interface Root {
 const LEVEL = 3.4;
 const cornersOf = ({ grid }: Town, cell: number): [number, number][] => [0, 1, 2, 3].map((i) => [grid.verts[grid.quads[cell * 4 + i]! * 2]!, grid.verts[grid.quads[cell * 4 + i]! * 2 + 1]!]);
 
+/** Houses that nobody has cut back for thirty years. */
+export const isLost = ({ building: b }: RoomCtx): boolean => b.to > 1 && b.rnd(144) < 0.13;
+
 /**
  * Creepers of a whole building. Most have none, some one great mass, a few two: up from the soil at a corner, down from the roof, or
- * out of a gutter half way. Continuous over storeys and round corners. `base`: height of this storey's floor.
+ * out of a gutter half way. One in eight has gone under altogether. Continuous over storeys and round corners. `base`: height of this storey's floor.
  */
 export function rootsOf(c: RoomCtx, k: Look, base: number): Root[] {
   const { building: b, town, level } = c;
@@ -31,6 +34,13 @@ export function rootsOf(c: RoomCtx, k: Look, base: number): Root[] {
   const corners = cornersOf(town, leadOf(town.grid, c.cell));
   const first = Math.floor(b.rnd(141) * 4);
   const out: Root[] = [];
+  if (isLost(c)) {
+    for (const [n, up] of [[first, true], [(first + 2) % 4, false], [(first + 1) % 4, true]] as const) {
+      const [x, z] = corners[n]!;
+      out.push({ x, y: up ? ground : top + 0.7, z, up, reach: 8 + 3 * b.rnd(145 + n), long: 26 + 30 * b.rnd(149), seed: b.rnd(143) * 40, alive: 2 });
+    }
+    return out;
+  }
   for (let n = 0; n < (k.grown < 0.5 ? 0 : k.grown < 0.86 ? 1 : 2); n++) {
     const r = (i: number) => hash(b.id, n, i, 73);
     const at = (first + n * 2) % 4;

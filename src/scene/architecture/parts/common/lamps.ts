@@ -1,4 +1,4 @@
-import type { LightOptions, MeshWriter } from '../../../../engine';
+import { type LightOptions, Mat, type MeshWriter } from '../../../../engine';
 
 type V3 = readonly [number, number, number];
 type Extra = Partial<LightOptions>;
@@ -34,4 +34,25 @@ export function tubeLight(w: MeshWriter, a: V3, b: V3, color: number, glow: numb
   const length = Math.hypot(x, y, z);
   if (length < 0.05) return;
   w.light('tube', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, { color, power: nits(glow), along: [x / length, y / length, z / length], w: length, h: diameter, ...opt });
+}
+
+/** Bulbs on a slack cable from a to b, a few of them out. */
+export function festoon(w: MeshWriter, a: V3, b: V3, sag: number, seed: number, color = TUNGSTEN): void {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const at = (t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+  w.stream('detail').surface(Mat.rubber, 0x16181a, { wear: 0.6 }).tube(Array.from({ length: 7 }, (_, i) => at(i / 6)), 0.008, 3);
+  const n = Math.max(2, Math.round(l / 0.45));
+  let on = 0;
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = at((i + 0.5) / n);
+    if ((seed * 13.7 + i * 0.381) % 1 < 0.13) w.surface(Mat.plastic, 0x8f8a80, { wear: 0.5 });
+    else w.surface(Mat.neon, color, { glow: 0.62 }), on++;
+    w.box(x - 0.024, y - 0.085, z - 0.024, x + 0.024, y - 0.02, z + 0.024, 't');
+  }
+  const parts = Math.max(1, Math.round(l / 4));
+  for (let i = 0; i < parts; i++) {
+    const [p, q] = [at((i + 0.08) / parts), at((i + 0.92) / parts)];
+    const long = (0.84 * l) / parts;
+    w.light('tube', (p[0] + q[0]) / 2, (p[1] + q[1]) / 2 - 0.06, (p[2] + q[2]) / 2, { color, power: (24 * on) / parts / (long * 0.1), along: [(q[0] - p[0]) / long, (q[1] - p[1]) / long, (q[2] - p[2]) / long], w: long, h: 0.1 });
+  }
 }

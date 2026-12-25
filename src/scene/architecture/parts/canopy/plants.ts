@@ -163,6 +163,19 @@ export function vineCurtain(w: MeshWriter, x: number, y: number, z: number, widt
   w.stream('detail');
 }
 
+/** Creepers let down from a ledge x0..x1 at height y: long in one or two places, up to `drop`, and short or missing between them. */
+export function cascade(w: MeshWriter, x0: number, x1: number, y: number, z: number, drop: number, seed: number, color = green(seed)): void {
+  const step = 0.45;
+  const n = Math.max(1, Math.round((x1 - x0) / step));
+  const kind = r(seed, 96) < 0.6 ? HEART : LOBED;
+  const wave = 1.1 + 1.5 * r(seed, 97);
+  for (let i = 0; i < n; i++) {
+    const x = x0 + ((x1 - x0) * i) / n;
+    const v = 0.5 + 0.5 * Math.sin((x - x0) * wave + seed * 30);
+    if (v > 0.18) vineCurtain(w, x, y, z, (x1 - x0) / n, 0.3 + drop * v * v * v, seed + i * 0.17, color, kind);
+  }
+}
+
 /** A colour `by` times as bright. */
 const lit = (color: number, by: number): number => [16, 8, 0].reduce((c, s) => c | (Math.max(0, Math.min(255, Math.round(((color >> s) & 255) * by))) << s), 0);
 
@@ -427,5 +440,28 @@ export function hedgeRow(w: MeshWriter, x0: number, x1: number, y: number, z: nu
     else if (s < 0.4) grassTuft(w, x, y, zz, seed + i * 0.13, k);
     else if (s < 0.68) fern(w, x, y, zz, seed + i * 0.13, k * 0.75);
     else bush(w, x, y, zz, seed + i * 0.13, k * 0.72);
+  }
+}
+
+/**
+ * Cable from a to b that a creeper has taken over: leaves along it, strands of any length below, stretches of it still bare.
+ * About 40 triangles a metre.
+ */
+export function garland(w: MeshWriter, a: Vec, b: Vec, sag: number, seed: number, lush: number): void {
+  const at = (t: number): Vec => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+  w.stream('detail').surface(Mat.rubber, 0x1b1b18).tube(Array.from({ length: 9 }, (_, i) => at(i / 8)), 0.01, 3);
+  const n = Math.max(3, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.32));
+  const color = green(seed);
+  const along = Math.atan2(a[2] - b[2], b[0] - a[0]);
+  for (let i = 0; i < n; i++) {
+    const cover = Math.max(0, 0.35 + 0.65 * Math.sin(seed * 7 + i * 0.42) + 0.5 * (lush - 0.6));
+    if (cover < 0.08) continue;
+    const [x, y, z] = at((i + 0.5) / n);
+    w.push().translate(x, y, z).rotate('y', along + (i & 1 ? Math.PI : 0));
+    if (r(seed, i + 200) < 0.55) vineCurtain(w, -0.2, 0.05, 0, 0.42, 0.3 + 1.5 * cover * lush * r(seed, i + 240), seed + i * 0.21, color);
+    w.stream('foliage');
+    leafSurface(w, 'cluster', species(CREEPER, r(seed, i + 280)), lit(color, 0.95));
+    for (const side of [0, 2.1, 4.2]) leafCard(w, 0, -0.05, 0, side + 2 * r(seed, i + 320), 0.3 + 1.7 * r(seed, i * 3 + 360 + side), 0.4 + 0.25 * cover, 0.26 + 0.2 * cover);
+    w.pop().stream('detail');
   }
 }
