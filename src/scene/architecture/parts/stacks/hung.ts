@@ -1,9 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, type Feature, lerp, stowed } from '../../plan';
-import { barsUp, clearSpan, hood, laundry, mixColor, signSeed, wallSign } from '../common';
-import { type Block, signColor } from './building';
-import { boards, DUST, type Home, pick, shadedTube, SHEETS, STEEL } from './homes';
+import { barsUp, canvasAwning, clearSpan, hood, laundry, mixColor, signSeed, wallSign } from '../common';
+import { type Block, PAINTS, signColor } from './building';
+import { boards, DUST, type Home, pick, shadedTube, SHEETS, STEEL, TARPS } from './homes';
 import type { Kind } from './rules';
 
 /*
@@ -48,7 +48,7 @@ export function rack(w: MeshWriter, c: WallCtx, g: Feature<Kind>, f: Block): voi
       const v = t(8 + i);
       if (v > 0.24 || top - y < 0.3) continue;
       const [a, b] = [lerp([x0, x1], i / n) + 0.02, lerp([x0, x1], (i + 1) / n) - 0.02];
-      const { mat, color } = v < 0.14 ? boards(v / 0.14) : { mat: Mat.tarp, color: pick([0x3d5468, 0x5b5a48, 0x6b4a3a, 0x3f5f58], (v - 0.14) / 0.1) };
+      const { mat, color } = v < 0.14 ? boards(v / 0.14) : { mat: Mat.tarp, color: pick(TARPS, (v - 0.14) / 0.1) };
       w.stream('core').surface(mat, color, { wear: 0.6 }).box(a, y + 0.03, reach + 0.01, b, top - 0.03 - (v > 0.18 ? 0.3 * t(16) * (top - y) : 0), reach + 0.025, '');
     }
   }
@@ -63,8 +63,24 @@ export function awning(w: MeshWriter, c: WallCtx, g: Feature<Kind>, f: Block): v
   const [lo, hi] = clearSpan(c, reach, 0.08);
   const [x0, x1] = [Math.max(lo, g.x0), Math.min(hi, g.x1)];
   if (!airy(c, reach) || x1 - x0 < 1) return;
-  const mat = pick([...SHEETS, Mat.tarp, Mat.corrugated], r(101));
-  hood(w, x0, x1, c.h - 0.14 - 0.12 * r(102), reach, 0.14 + 0.26 * r(103), mat, mat === Mat.tarp ? pick([0x3d5468, 0x6b4a3a, 0x5d6a4a, 0x7a6a4c], r(104)) : mat === Mat.corrugated ? mixColor(f.paint, DUST, 0.2 + 0.4 * r(104)) : 0x9a9488);
+  const [y, drop] = [c.h - 0.14 - 0.12 * r(102), 0.14 + 0.26 * r(103)];
+  if (r(105) < 0.45) {
+    // Canvas, striped where the shop could pay for it.
+    const n = r(106) < 0.6 ? Math.round((x1 - x0) / (0.22 + 0.16 * r(107))) : 0;
+    const color = pick(TARPS, r(104));
+    canvasAwning(w, x0, x1, y, reach, drop, color, 0.6 + 0.3 * r(108));
+    w.stream('core').surface(Mat.tarp, 0xc9c0a6, { wear: 0.7 });
+    const at = (t: number): readonly [number, number] => [y - drop * t - 0.05 * Math.sin(Math.PI * t) + 0.004, 0.02 + reach * t];
+    for (let i = 1; i < n; i += 2)
+      for (let j = 0; j < 3; j++) {
+        const [[ya, za], [yb, zb]] = [at(j / 3), at((j + 1) / 3)];
+        const [p, q] = [lerp([x0, x1], i / n), lerp([x0, x1], (i + 1) / n)];
+        w.quad([p, yb, zb], [q, yb, zb], [q, ya, za], [p, ya, za]);
+      }
+    return;
+  }
+  const mat = pick([...SHEETS, Mat.corrugated], r(101));
+  hood(w, x0, x1, y, reach, drop, mat, mat === Mat.corrugated ? mixColor(r(109) < 0.5 ? f.paint : pick(PAINTS, r(110)), DUST, 0.35 * r(104)) : 0x9a9488);
 }
 
 /** Air conditioner of the kind that sits in a hole of the wall, with a roof of its own and a hose that ends in mid-air. */

@@ -15,10 +15,8 @@ interface Ticket {
 const STAMP_MS = 1900;
 const LEAVE_MS = 260;
 /** How long a new card shows its whole text, and a changed bar which way it went. */
-const PEEK_MS = 5200;
+const PEEK_MS = 6000;
 const CUE_MS = 1300;
-/** People who hold their card open until they are housed. */
-const NEWCOMERS = 1;
 
 /** Folds the card that opened last, so that two never fill the edge. */
 let fold = (): void => {};
@@ -39,6 +37,7 @@ export function mountWishes(ui: Ui): void {
     open.delete(id);
     t.dispose();
     const done = stamped.delete(id);
+    t.el.classList.remove('open');
     t.el.classList.add(done ? 'stamped' : 'gone');
     if (t.el.querySelector(':focus-visible')) open.values().next().value?.el.querySelector('button')?.focus({ preventScroll: true });
     t.el.inert = true;
@@ -77,7 +76,6 @@ export function mountWishes(ui: Ui): void {
 function ticket(ui: Ui, first: Resident): Ticket {
   const { game, store } = ui;
   const { id } = first;
-  const [given, ...family] = first.name.split(' ');
   const words = h('p.ask');
   const pips = h('span.pips', { 'aria-hidden': 'true' });
   const rows = h('ul.conditions');
@@ -86,7 +84,7 @@ function ticket(ui: Ui, first: Resident): Ticket {
     game.uiSound('select');
     game.showResident(id);
   };
-  const stub = h('button.stub', { type: 'button', 'aria-expanded': 'false', onclick: go }, portrait(id), h('span.who', {}, h('strong', {}, given, h('span.family', {}, ` ${family.join(' ')}`)), h('small', {}, first.trade), pips));
+  const stub = h('button.stub', { type: 'button', 'aria-expanded': 'false', onclick: go }, portrait(id), h('span.who', {}, h('strong', {}, first.name), h('small', {}, first.trade), pips));
   const skip = h('button.text-key', { type: 'button', onclick: () => {
     game.uiSound('close');
     game.skipWish(id);
@@ -96,8 +94,7 @@ function ticket(ui: Ui, first: Resident): Ticket {
   const el = h('li.ticket', { style: `--c:${hex(first.color)}` }, h('div.paper', {}, tag, stub, detail, h('span.stamp', { 'aria-hidden': 'true' }, h('b', {}, 'At home'), ja(JA.settled))));
   hoverSound(ui, stub);
 
-  // The first few people are the tutorial; later cards open for a moment and fold up.
-  const newcomer = store.view.tier.index === 0 && store.view.tier.content < NEWCOMERS && innerWidth > 700 && innerHeight > 640;
+  // A new card shows its text for a moment and folds up to a portrait.
   let held = true;
   const expand = (on: boolean) => {
     el.classList.toggle('open', on || held);
@@ -108,8 +105,8 @@ function ticket(ui: Ui, first: Resident): Ticket {
     expand(el.matches(':hover') || el.contains(document.activeElement));
   };
   fold();
-  fold = newcomer ? () => {} : shut;
-  const peek = newcomer ? 0 : window.setTimeout(shut, PEEK_MS);
+  fold = shut;
+  const peek = window.setTimeout(shut, PEEK_MS);
   el.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && expand(true));
   el.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !el.contains(document.activeElement) && expand(false));
   el.addEventListener('focusin', () => expand(true));

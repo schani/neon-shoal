@@ -21,7 +21,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import type { Fog } from '../fog/fog';
+import { type Fog, SKY_DISTANCE } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { skyIrradiance } from '../gi/skylight';
 import { G } from '../globals';
@@ -41,12 +41,11 @@ import { PlanarReflection } from './reflection';
 import { Ripples } from './ripples';
 import { Seabed } from './seabed';
 import { Shore } from './shore';
+import { Streaks } from './streaks';
 import { Waves } from './waves';
 
 const F = Fn as N;
 const EDGE = 2380;
-/** How much air the frame puts in front of the sky, in metres. */
-const SKY_DISTANCE = 420;
 /** Share of light that may be lost. */
 const DARK = 5e-4;
 
@@ -59,6 +58,7 @@ export class Water {
   private readonly ripples: Ripples;
   private readonly mirror: PlanarReflection;
   private readonly bows: BowWaves;
+  private readonly streaks: Streaks;
   /** Radians from the top to the bottom of the view. */
   private readonly view: N = (uniform as N)(0.6);
 
@@ -75,6 +75,7 @@ export class Water {
     this.shore = new Shore(renderer);
     this.ripples = new Ripples(renderer, this.shore);
     this.mirror = new PlanarReflection(renderer, scene, this.shore, beyond);
+    this.streaks = new Streaks(gi.lamps, this.shore, camera);
     this.seabed = new Seabed(scene, sky.noise, this.shore);
 
     const m = new NodeMaterial();
@@ -215,28 +216,30 @@ export class Water {
       // Seen from above, a wave mirrors a wide patch of sky, and rain roughens it further.
       const skyLevel: N = spread.mul(26).add(1).log2().add(smoothstep(0.06, 0.4, V.y).mul(1.2)).add(G.rain.mul(1.5)).add(2.6).clamp(0, 6.5);
       // The lights across the bay lie on the water in columns when seen from low down; from above the crests would chop them into dashes.
-      const above: N = sky.reflection(R.normalize(), skyLevel, smoothstep(0.17, 0.04, V.y)).toVar();
-      // While the sun is up the lens wears a polariser: it takes part of the sky off the water and leaves the sun's sparkle.
-      above.mulAssign(smoothstep(0.03, 0.2, V.y).mul(smoothstep(-0.01, 0.05, SKY.sunPos.y)).mul(-0.55).add(1));
+      const up: N = R.normalize().toVar();
+      const above: N = this.fog.overhead(sky.reflection(up, skyLevel, smoothstep(0.17, 0.04, V.y)), up).toVar();
+      // Under a high sun the lens wears a polariser: it takes part of the sky off the water and leaves the sun's sparkle.
+      above.mulAssign(smoothstep(0.03, 0.2, V.y).mul(smoothstep(0.3, 0.6, SKY.sunPos.y)).mul(SKY.dust.oneMinus()).mul(-0.55).add(1));
       const city: N = vec4(0).toVar();
       If(mirror.active.greaterThan(0.5), () => {
         const throwTo: N = d.max(0).mul(1.25).add(5).toVar();
         const ahead: N = V.xz.div(flat).toVar();
-        const TAPS = 9;
+        const TAPS = 7;
         const WIDE = 2.4;
         // Each tap is as blurred as the taps are far apart, so together they draw one unbroken streak.
         const blur: N = spread.mul((WIDE * 4) / TAPS).mul(throwTo).div(throwTo.add(away)).div(mirror.texel).max(1).log2().min(5);
-        let sum = 0;
+        const faced: N = float(0).toVar();
         for (let i = 0; i < TAPS; i++) {
           const t = ((i + 0.5) / TAPS) * 2 - 1;
-          const weight = Math.exp(-t * t * 1.4);
-          sum += weight;
-          const s: N = slope.add(ahead.mul(spread.mul(t * WIDE)));
+          const s: N = slope.add(ahead.mul(spread.mul(t * WIDE))).toVar();
+          // Facets that lean towards us show more of themselves: from low down the sea mirrors what is high up.
+          const weight: N = V.y.sub(dot(s, V.xz)).max(0).mul(Math.exp(-t * t * 1.4)).toVar();
           const r: N = reflect(V.negate(), vec3(s.x.negate(), 1, s.y.negate()).normalize()).toVar();
-          const up: N = vec3(r.x, r.y.abs().max(0.02), r.z);
-          city.addAssign(mirror.sample(P.add(up.mul(throwTo)), blur).mul(weight));
+          const way: N = vec3(r.x, r.y.abs().max(0.02), r.z);
+          city.addAssign(mirror.sample(P.add(way.mul(throwTo)), blur).mul(weight));
+          faced.addAssign(weight);
         }
-        city.mulAssign(1 / sum);
+        city.divAssign(faced.max(1e-4));
       });
       const mirrored: N = above.mul(city.a.oneMinus()).mul(fresnel).add(city.rgb.min(40).mul(fresnel.mul(G.night.mul(0.7).add(1.15)).add(G.night.mul(0.008).add(0.022)))).toVar();
 
@@ -268,6 +271,7 @@ export class Water {
       const bare: N = sky.clouds.sample(lamp, 3).a.min(1).oneMinus().pow(2).max(smoothstep(0.12, 0.4, lamp.y).mul(0.8)).toVar();
       const shine: N = G.sunColor.mul(cloudy).mul(bare.mul(0.95).add(0.05)).mul(smoothstep(-0.01, 0.05, lamp.y)).mul(G.night.mul(-0.85).add(1));
       color.addAssign(glitter(V, lamp, moonlit, slope, variance, shine).mul(city.a.oneMinus()).mul(foam.oneMinus()).mul(SKY.haze.mul(-0.6).add(1)));
+      color.addAssign(this.streaks.at(P, V, slope, variance).mul(foam.oneMinus()));
       color.addAssign(vec3(0.55, 0.7, 1).mul(G.flash).mul(fresnel.mul(0.5).add(0.03)));
       // The far sea dissolves into the sky so its edge never shows.
       const level: N = vec3(V.x.negate(), 0, V.z.negate()).normalize().toVar();
@@ -318,6 +322,7 @@ export class Water {
     this.ripples.update(dt);
     this.mirror.update(camera);
     this.bows.update();
+    this.streaks.update();
   }
 }
 
