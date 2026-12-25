@@ -9,7 +9,7 @@ import { G } from '../../globals';
 import type { N } from '../../nodes';
 import type { TextureArray } from '../../textures/textureArray';
 import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
-import { CHANNELS, type Poser, Socket } from './poser';
+import { CHANNELS, EYE, type Poser, Socket } from './poser';
 
 /** What a vertex is made of; tools/assets/people/bodies.mjs writes these. */
 export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20, cap: 21, rib: 22, news: 23 } as const;
@@ -89,6 +89,13 @@ export class Wearer {
     const { rows, boneCount, now } = this.b.poser;
     const at: N = slot.mul(rows).add((boneCount + s) * 3).add(now);
     return vec3(this.bones.element(at).w, this.bones.element(at.add(1)).w, this.bones.element(at.add(2)).w);
+  }
+
+  /** Direction in which they look, in the world. */
+  gaze(slot: N): N {
+    const { rows, now } = this.b.poser;
+    const at: N = slot.mul(rows).add(EYE * 3).add(now);
+    return vec3(this.bones.element(at).z, this.bones.element(at.add(1)).z, this.bones.element(at.add(2)).z).normalize();
   }
 
   paint(p: number, who: N = this.who): N {
@@ -506,11 +513,14 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       // Eyes: wet, shaded by their lids, the white never white.
       const eye: N = is(Region.eye);
       const lid: N = smoothstep(0.05, 0.75, shade);
-      const spark: N = smoothstep(0.955, 0.985, n.dot(view.add(vec3(0.22, 0.6, 0)).normalize()));
       rough.assign(eye.select(float(0.09), rough));
       albedo.assign(eye.select(albedo.mul(lid.mul(0.45).add(0.3)), albedo));
-      glow.addAssign(eye.select(gi.irradiance(positionWorld, view).mul(spark).mul(0.45), vec3(0)));
+      // Too little to be flesh: the lamps put a light into it, see `shineLamps`.
+      body.flesh.assign(eye.select(vec3(0.02, 0, 0), body.flesh));
       s.ao.assign(eye.select(lid.mul(0.6).add(0.2), s.ao));
+      If(eye, () => {
+        body.along.assign(wearer.gaze(slot));
+      });
       albedo.assign(is(Region.mouth).select(albedo.mul(0.45), albedo));
     });
 

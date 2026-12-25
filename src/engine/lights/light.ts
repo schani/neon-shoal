@@ -19,7 +19,7 @@ export const FLAKES = 0.4;
 export const FLAKE_ROUGH = 0.42;
 
 /** Signs, shop fronts, lanterns and kitchens light the street once more by this much, as if a soft box hung beside each: that is what gives faces a bright side. */
-const SOFTBOX = 3;
+const SOFTBOX = 5;
 /** Metres above the water over which that fades: upper walls stay dark. */
 const [LOW, HIGH] = [6, 14];
 /** Extra strength of a lamp over what its face shows. */
