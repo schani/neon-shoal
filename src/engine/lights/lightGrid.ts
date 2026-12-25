@@ -115,7 +115,7 @@ export class LightGrid {
     this.crowded.delete(cell);
     const corner = place(cell).map((v) => v * CELL_VOXELS) as [number, number, number];
     this.lights.forEach((l, id) => {
-      if (l && id >= MAX_MOVING && reaches(l, x, y, z) && (indoors(l, cell) || this.sees(this.origin(id), ...corner))) this.insert(cell, id);
+      if (l && id >= MAX_MOVING && reaches(l, x, y, z) && within(place(cell), box(l)) && (indoors(l, cell) || this.sees(this.origin(id), ...corner))) this.insert(cell, id);
     });
   }
 
@@ -138,9 +138,7 @@ export class LightGrid {
 
   /** Every cell the light may touch. */
   private each(l: Light, fn: (cell: number, x: number, y: number, z: number) => void): void {
-    const p = [l.x, l.y, l.z];
-    const lo = p.map((v, i) => Math.max(0, Math.floor((v - l.range - VOX_MIN[i]!) / CELL)));
-    const hi = p.map((v, i) => Math.min(SIZE[i]! - 1, Math.floor((v + l.range - VOX_MIN[i]!) / CELL)));
+    const [lo, hi] = box(l);
     for (let z = lo[2]!; z <= hi[2]!; z++)
       for (let y = lo[1]!; y <= hi[1]!; y++)
         for (let x = lo[0]!; x <= hi[0]!; x++) {
@@ -150,6 +148,13 @@ export class LightGrid {
   }
 }
 
+/** First and last cell along each axis within range of a light. */
+const box = (l: Light): [Point, Point] => {
+  const p = [l.x, l.y, l.z];
+  const at = (v: number, i: number) => Math.max(0, Math.min(SIZE[i]! - 1, Math.floor((v - VOX_MIN[i]!) / CELL)));
+  return [p.map((v, i) => at(v - l.range, i)), p.map((v, i) => at(v + l.range, i))] as unknown as [Point, Point];
+};
+const within = (p: Point, [lo, hi]: readonly [Point, Point]): boolean => p.every((v, i) => v >= lo[i]! && v <= hi[i]!);
 const place = (cell: number): Point => [cell % CELLS_X, Math.floor(cell / CELLS_X) % CELLS_Y, Math.floor(cell / (CELLS_X * CELLS_Y))];
 const centre = (cell: number): Point => place(cell).map((v, i) => VOX_MIN[i]! + (v + 0.5) * CELL) as [number, number, number];
 

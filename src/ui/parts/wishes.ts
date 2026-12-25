@@ -1,6 +1,6 @@
 import type { Condition, Resident } from '../../game';
 import { FORMATION_JA, JA } from '../art/captions';
-import { portraitMarkup } from '../art/portraits';
+import { portrait } from '../art/portraits';
 import { hoverSound, type Ui } from '../core/context';
 import { onHover } from '../core/tips';
 import { attr, h, hex, icon, ja } from '../core/dom';
@@ -19,6 +19,9 @@ const PEEK_MS = 5200;
 const CUE_MS = 1300;
 /** People who hold their card open until they are housed. */
 const NEWCOMERS = 1;
+
+/** Folds the card that opened last, so that two never fill the edge. */
+let fold = (): void => {};
 
 /** Ticket stubs along the left edge: one per wish, then a curled one for everybody whose home stopped working. */
 export function mountWishes(ui: Ui): void {
@@ -83,7 +86,7 @@ function ticket(ui: Ui, first: Resident): Ticket {
     game.uiSound('select');
     game.showResident(id);
   };
-  const stub = h('button.stub', { type: 'button', 'aria-expanded': 'false', onclick: go }, h('span', { html: portraitMarkup(id, first.color) }), h('span.who', {}, h('strong', {}, given, h('span.family', {}, ` ${family.join(' ')}`)), h('small', {}, first.trade), pips));
+  const stub = h('button.stub', { type: 'button', 'aria-expanded': 'false', onclick: go }, portrait(id), h('span.who', {}, h('strong', {}, given, h('span.family', {}, ` ${family.join(' ')}`)), h('small', {}, first.trade), pips));
   const skip = h('button.text-key', { type: 'button', onclick: () => {
     game.uiSound('close');
     game.skipWish(id);
@@ -100,10 +103,13 @@ function ticket(ui: Ui, first: Resident): Ticket {
     el.classList.toggle('open', on || held);
     attr(stub, 'aria-expanded', String(on || held));
   };
-  const peek = newcomer ? 0 : window.setTimeout(() => {
+  const shut = () => {
     held = false;
     expand(el.matches(':hover') || el.contains(document.activeElement));
-  }, PEEK_MS);
+  };
+  fold();
+  fold = newcomer ? () => {} : shut;
+  const peek = newcomer ? 0 : window.setTimeout(shut, PEEK_MS);
   el.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && expand(true));
   el.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !el.contains(document.activeElement) && expand(false));
   el.addEventListener('focusin', () => expand(true));

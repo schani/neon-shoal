@@ -1,5 +1,5 @@
 import { Color, CustomBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, type Scene, type StorageTexture } from 'three/webgpu';
-import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, exp, float, Fn, If, mix, smoothstep, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, exp, float, Fn, If, mix, smoothstep, step, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import { depthFade } from '../holo/hologram';
@@ -11,8 +11,8 @@ const F = Fn as N;
 const MAX = 9000;
 
 /** Puffs per source, by kind. */
-const PUFFS: Record<Vent['kind'], number> = { steam: 9, smoke: 11, flame: 4, sparks: 9, spores: 10 };
-const ID: Record<Vent['kind'], number> = { steam: 0, smoke: 1, flame: 2, sparks: 3, spores: 4 };
+const PUFFS: Record<Vent['kind'], number> = { steam: 9, mist: 5, smoke: 11, flame: 4, sparks: 9, spores: 10 };
+const ID: Record<Vent['kind'], number> = { steam: 0, smoke: 1, flame: 2, sparks: 3, spores: 4, mist: 5 };
 
 /** Steam, smoke, fire, embers and spores from fixed places. Every puff loops on its own clock in the vertex shader. */
 export class Vents {
@@ -43,14 +43,17 @@ export class Vents {
 
     const place: N = attribute('place', 'vec4');
     const look: N = attribute('look', 'vec4');
-    const vKind: N = varying(look.w.floor());
+    /** Mist is steam that hardly holds together: 1 for it, 0 for all else. */
+    const thin: N = step(4.5, look.w);
+    const vThin: N = varying(thin);
+    const vKind: N = varying(look.w.floor().mul(thin.oneMinus()));
     const vSeed: N = varying(look.w.fract());
     const vAge: N = varying(float(0));
     const vLight: N = varying(vec3(0));
     const vTint: N = varying(look.xyz);
     const vClose: N = varying(float(0));
     m.vertexNode = F(() => {
-      const kind: N = look.w.floor().toVar();
+      const kind: N = look.w.floor().mul(thin.oneMinus()).toVar();
       const seed: N = look.w.fract().toVar();
       const is = (k: number) => kind.equal(k);
       const pick = (a: number | N, b: number | N, c: number | N, d: number | N, e: number | N): N =>
@@ -64,7 +67,7 @@ export class Vents {
       const wander: N = pick(age.mul(0.6), age.mul(1.1), 0.1, age.mul(0.9).add(0.1), 2.2);
       const swing: N = G.time.mul(pick(0.5, 0.3, 2, 3, 0.35)).add(turn.mul(3));
       const p: N = place.xyz.add(vec3(turn.cos().mul(wander).add(swing.sin().mul(wander).mul(0.3)), rise, turn.sin().mul(wander).add(swing.cos().mul(wander).mul(0.3))).mul(size)).toVar();
-      p.xz.addAssign(G.wind.mul(pick(a2.mul(0.75), a2.mul(4.2).add(age.mul(0.6)), 0, age.mul(0.6), 0)));
+      p.xz.addAssign(G.wind.mul(pick(a2.mul(thin.mul(1.6).add(0.75)), a2.mul(4.2).add(age.mul(0.6)), 0, age.mul(0.6), 0)));
       const w: N = pick(age.sqrt().mul(1.75).add(0.3), age.sqrt().mul(2.8).add(0.5), age.mul(-0.35).add(0.95), 0.055, seed.mul(0.05).add(0.05)).mul(size).toVar();
       const tall: N = is(2).select(age.mul(0.5).add(1.5), is(3).select(float(2.2), float(1)));
       const c: N = uv().sub(0.5).toVar();
@@ -93,7 +96,7 @@ export class Vents {
       const thick: N = r.oneMinus().add(n.r.sub(0.5).mul(1.5)).add(curl.r.sub(0.5).mul(0.85)).add(curl.b.sub(0.5).mul(0.4)).toVar();
       const body: N = smoothstep(0, 0.95, thick).mul(smoothstep(1, 0.35, r)).toVar();
       const shade: N = mix(float(1.3), float(0.6), body);
-      const steam: N = body.mul(smoothstep(0, 0.32, age)).mul(age.oneMinus().pow(1.2)).mul(G.night.mul(0.24).add(0.26));
+      const steam: N = body.mul(smoothstep(0, 0.32, age)).mul(age.oneMinus().pow(1.2)).mul(G.night.mul(0.24).add(0.26)).mul(mix(float(1), smoothstep(0.42, 0.72, curl.r).mul(0.6), vThin));
       const smoke: N = body.mul(smoothstep(0, 0.08, age)).mul(age.oneMinus()).mul(0.62);
 
       const lick: N = tile(noise, vec2(uv().x.mul(0.09).add(vSeed.mul(5)), uv().y.mul(0.1).sub(G.time.mul(0.16)))).r.sub(0.5);

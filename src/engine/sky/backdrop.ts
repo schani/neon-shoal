@@ -120,10 +120,10 @@ const skyline = (noise: StorageTexture, dir: N, row: Row, salt: number, sky: N):
   const crown: N = height.mul(shy.greaterThan(0.85).select(float(1.22), float(1)));
   const beacon: N = vec3(1, 0.09, 0.04).mul(smoothstep(px.mul(1.4).add(1.5), 0, vec2(at, y.sub(crown)).length())).mul(blink).mul(height.greaterThan(90).select(float(1.4), float(0)));
 
-  const air: N = exp(float(-far / 3400).mul(SKY.haze.mul(1.5).add(G.rain.mul(0.7)).add(0.55)).sub(exp(y.max(0).div(-70)).mul(0.35))).toVar();
+  const air: N = exp(float(-far / 3400).mul(SKY.haze.mul(1.5).add(G.rain.mul(0.7)).add(0.55)).sub(exp(y.max(0).div(-70)).mul(SKY.dust.mul(2.2).add(0.35)))).toVar();
   const glowing: N = lamp.mul(lit).mul(mask).add(vec3(1, 0.5, 0.2).mul(quay).mul(cover)).mul(G.night.mul(1.05).sub(0.12).max(0)).add(beacon.mul(G.night.mul(0.85).add(0.15)));
   const body: N = mix(sky, sky.mul(0.12).add(G.skyZenith.mul(0.1)), air);
-  return vec4(body.mul(cover).add(glowing.mul(air.mul(1.1).add(0.12)).mul(1.5)), cover);
+  return vec4(body.mul(cover).add(glowing.mul(air.mul(1.1).add(SKY.dust.mul(-0.12).add(0.12))).mul(1.5)), cover);
 };
 
 /** Light adverts, hundreds of metres tall, standing in the haze between the towers. */

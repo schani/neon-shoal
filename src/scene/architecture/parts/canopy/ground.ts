@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
-import { bend, edgeOut, gate, type Paving, shade, standardQuay, streetDeck, underside } from '../common';
+import { bend, edgeOut, FLUORESCENT, gate, type Paving, shade, standardQuay, streetDeck, underside } from '../common';
 import { concrete, lookFor } from './look';
 import { fern, grassTuft, green, HAND, hedgeRow, leafSurface, tree, vineCurtain } from './plants';
 
@@ -17,7 +17,7 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
     const l = Math.hypot(gx, gz) || 1;
     w.frame(c.foot[i * 2]! + (gx / l) * 1.45, DECK_Y, c.foot[i * 2 + 1]! + (gz / l) * 1.45, gz / l, -gx / l);
     const s = c.rnd(70 + i);
-    if (!c.covered && c.headroom > 6 && s < 0.72) treePit(w, c, s, Math.min(5.5, c.headroom * 0.7));
+    if (!c.covered && c.headroom > 6 && s < 0.72) treePit(w, c, s, Math.min(8.5, c.headroom * 0.75));
     else {
       fern(w, 0, 0, 0, s, 1.3);
       fern(w, 0.6, 0, 0.3, s + 0.2, 0.9);
@@ -56,7 +56,7 @@ function treePit(w: MeshWriter, c: DeckCtx, s: number, tall: number): void {
   const [t, h] = [0.13, 0.26];
   w.box(-a, 0, -a, a, h, -a + t, 'b').box(-a, 0, a - t, a, h, a, 'b').box(-a, 0, -a + t, -a + t, h, a - t, 'bkf').box(a - t, 0, -a + t, a, h, a - t, 'bkf');
   w.surface(Mat.soil, 0x453a2e).quad([-a, h - 0.05, a], [a, h - 0.05, a], [a, h - 0.05, -a], [-a, h - 0.05, -a]);
-  tree(w, 0, h - 0.08, 0, tall * (0.7 + 0.4 * s), s * 7);
+  tree(w, 0, h - 0.08, 0, tall * (0.55 + 0.6 * s), s * 7);
   for (let i = 0; i < 4; i++) {
     const q = c.rnd(80 + i);
     const [x, z] = [(i % 2 ? 1 : -1) * 0.42, (i < 2 ? 1 : -1) * 0.42];
@@ -84,7 +84,7 @@ export function litter(w: MeshWriter, x: number, z: number, r: number, seed: num
 
 /** Harbour wall with whatever hangs from its coping. */
 export function quay(w: MeshWriter, c: QuayCtx): void {
-  standardQuay(w, c, { builds: ['cast', 'timber'], wall: 0x75776b, coping: 0x85867a });
+  standardQuay(w, c, { builds: ['cast', 'timber', 'brick', 'granite'], wall: 0x75776b, coping: 0x85867a });
   const e = c.wall.edge;
   if (c.frnd(e, 51) < 0.6) vineCurtain(w, c.w * 0.5 * c.frnd(e, 52), c.h - 0.05, 0.14, c.w * 0.45, 2.2, c.frnd(e, 53), green(c.crnd(7)));
 }
@@ -92,7 +92,7 @@ export function quay(w: MeshWriter, c: QuayCtx): void {
 /** Ribbed slab, stained and dripping, creepers along its free edges. */
 export function soffit(w: MeshWriter, c: UnderCtx): void {
   const k = lookFor(c);
-  underside(w, c, { mat: k.frame, color: k.frameColor, beam: k.frameColor, light: 0xffe0c0 });
+  underside(w, c, { mat: k.frame, color: k.frameColor, beam: k.frameColor, light: FLUORESCENT });
   for (let e = 0; e < 4; e++) {
     if (c.edges[e] !== 'open' || c.rnd(20 + e) > 0.3 + 0.5 * k.grown) continue;
     const l = edgeOut(w, c.foot, e, c.y);

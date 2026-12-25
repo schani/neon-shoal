@@ -199,9 +199,9 @@ export class Lights {
   }
 
   /** Shader: light of the gathered lamps from a pixel of the full picture towards the eye. */
-  shine(at: { pixel: N; shift: N; depth: N; position: N; normal: N; view: N; rough: N; paint: N; matter: N; noise: N; surface: N }, g: Gathered): N {
+  shine(at: { pixel: N; shift: N; depth: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; surface: N }, g: Gathered): N {
     return (shineLamps as N)(
-      at.pixel, at.shift, at.depth, at.position, at.normal, at.view, at.rough, at.paint, at.matter, ...lobe(at.rough, at.normal, at.view), clock, at.noise,
+      at.pixel, at.shift, at.depth, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, ...lobe(at.rough, at.normal, at.view), clock, at.noise,
       g.fill, g.flow, g.picks, at.surface, this.lamps,
     );
   }

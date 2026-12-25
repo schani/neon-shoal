@@ -1,4 +1,5 @@
-import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, type Material, Mesh, type PerspectiveCamera, type Scene, StorageInstancedBufferAttribute, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, type Color, IndirectStorageBufferAttribute, type Material, Mesh, type PerspectiveCamera, type Scene, StorageInstancedBufferAttribute, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
+import { uniformArray } from 'three/tsl';
 import type { Fog } from '../../fog/fog';
 import type { RadianceVolume } from '../../gi/radianceVolume';
 import { G } from '../../globals';
@@ -8,7 +9,8 @@ import type { ContactShadows } from '../contact';
 import type { View } from '../view';
 import { type Avatar, type Clip, FITTED, GEAR, type Levels, loadPeople, type PeopleAssets, picture } from './assets';
 import { FarCrowd, Guise, Tint } from './far';
-import { type Layer, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
+import { ClosePictures } from './close';
+import { FABRICS, type Layer, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
 import { Poser } from './poser';
 import { WALKERS, Walkers } from './walkers';
 
@@ -27,14 +29,14 @@ const LATER = 1.15;
 const TALL = 1.75;
 /** Nobody is drawn smaller than this, in pixels. */
 const SPECK = 2.5;
-/** Metres around the camera within which people throw shadows, also from outside the picture. */
-const NEARBY = 15;
-/** Metres within which those shadows come from the finer of the two meshes. */
-const CLOSE = 6;
+/** Metres around the camera within which people throw shadows, also from outside the picture: of lamps, and of the sun. */
+const NEARBY = [15, 28] as const;
+/** Closer than this their shadows are as detailed as they are, and their hair throws some too. */
+const DETAILED = 6;
 /** Nobody is drawn closer to the lens than this. */
 const TOUCH = 0.55;
 /** List entries per mesh: body, hair and what they wear, once for the picture and once for shadows. */
-const PARTS = 12;
+const PARTS = 14;
 
 /** Something worn or carried. The clear ones are see-through twins. */
 export type Piece = (typeof FITTED)[number] | (typeof GEAR)[number] | 'clearHood' | 'clearCanopy';
@@ -154,7 +156,10 @@ export class Crowd {
   private readonly outfits: Outfit[] = [];
   private args!: IndirectStorageBufferAttribute;
   private ranges!: Record<Layer, Ranges>;
-  private readonly batches = {} as Record<Layer | 'shadow', Batch>;
+  private readonly batches = {} as Record<Layer | 'shadow' | 'locks', Batch>;
+  private close!: ClosePictures;
+  /** One of `NEARBY`. */
+  private nearby: number = NEARBY[0];
   private readonly stamp = stampNode();
   /** Slot of everybody drawn as a mesh, or -1. Slots are kept from frame to frame, so that motion is known. */
   private readonly slotOf = new Int16Array(PEOPLE).fill(-1);
@@ -244,25 +249,35 @@ export class Crowd {
     });
     for (const k of GEAR) ranges.solid.put(k, assets.gear[k]);
     ranges.vinyl.put('clearCanopy', assets.gear.canopy);
-    this.args = new IndirectStorageBufferAttribute(new Uint32Array((Object.values(ranges).reduce((sum, r) => sum + r.all.length, 0) + ranges.solid.all.length) * 5), 5);
+    this.args = new IndirectStorageBufferAttribute(new Uint32Array((Object.values(ranges).reduce((sum, r) => sum + r.all.length, 0) + ranges.solid.all.length + ranges.cards.all.length) * 5), 5);
     g.setIndirect(this.args);
     this.ranges = ranges;
 
     const poser = new Poser(renderer, assets, SLOTS);
-    const buffers: PeopleBuffers = { poser, cast: this.cast, paint: this.paintAttr, shared: n * 2, scale: assets.scale, stamp: this.stamp };
-    const textures = { color, relief, extra };
+    const close = (this.close = new ClosePictures(renderer, avatars));
+    const cloth = uniformArray(
+      avatars.flatMap((a) =>
+        a.cloth.flatMap((k, i) => {
+          const [rough, down, threads, repeat] = FABRICS[k];
+          return [new Vector4(SHARED.indexOf(k), a.span[i]! / repeat), new Vector4(rough, down, threads)];
+        }),
+      ),
+    );
+    const buffers: PeopleBuffers = { poser, cast: this.cast, paint: this.paintAttr, shared: n * 2, scale: assets.scale, stamp: this.stamp, cloth, close: close.places };
+    const textures = { color, relief, extra, close: close.color };
     let first = 0;
     for (const layer of ['solid', 'cards', 'vinyl'] as const) {
       this.batches[layer] = new Batch(g, personMaterial(gi, fog, buffers, textures, layer), ranges[layer], first, `people:${layer}`);
       first += ranges[layer].all.length;
       scene.add(this.batches[layer].mesh);
     }
-    // Shadows of those nearby only, from coarser meshes.
-    const caster = new Batch(g, this.batches.solid.mesh.material, ranges.solid, first, 'people:shadow');
-    caster.mesh.castShadow = true;
-    caster.mesh.layers.set(LAYER_CASTER);
-    this.batches.shadow = caster;
-    scene.add(caster.mesh);
+    for (const [name, layer] of [['shadow', 'solid'], ['locks', 'cards']] as const) {
+      const { mesh } = (this.batches[name] = new Batch(g, this.batches[layer].mesh.material, ranges[layer], first, `people:${name}`));
+      first += ranges[layer].all.length;
+      mesh.castShadow = true;
+      mesh.layers.set(LAYER_CASTER);
+      scene.add(mesh);
+    }
     const far = new FarCrowd(renderer, scene, gi, this.paintAttr, assets, PEOPLE);
     await Promise.all([poser.ready, ...pictures]);
     await far.bake(poser, textures);
@@ -275,6 +290,7 @@ export class Crowd {
   begin(camera: PerspectiveCamera, view: View, contact: ContactShadows): void {
     Object.assign(this, { view, contact });
     this.eye.copy(camera.position);
+    this.nearby = NEARBY[Math.max(...(G.sunColor.value as Color).toArray()) > 0.05 ? 1 : 0];
     this.zoom = (camera.projectionMatrix.elements[5]! * this.renderer.domElement.height) / 2;
     this.frame++;
     this.poses = this.heroes.length = 0;
@@ -302,7 +318,7 @@ export class Crowd {
     const { eye } = this;
     const aside = Math.hypot(x - eye.x, z - eye.z);
     const d = Math.hypot(aside, y + 1 - eye.y);
-    const near = d < NEARBY;
+    const near = d < this.nearby;
     if (!seen && !near) return -1;
     const tall = (TALL * this.zoom) / Math.max(d, 0.1);
     if (tall < SPECK) return -1;
@@ -319,9 +335,12 @@ export class Crowd {
       if (tall > LEVELS[0]!) this.heroes.push({ who, tall });
       else this.dress(who, parts, tall > LEVELS[1]! ? 1 : tall > LEVELS[2]! ? 2 : 3);
     }
+    if (seen) this.close.see(avatar, d);
     if (near) {
-      for (const p of parts) if (p.layer === 'solid' && !p.small) this.batches.shadow.add(p.bucket + (d < CLOSE ? 2 : 3), who);
-      this.gi.lamps.shadows.stir(this.batches.shadow.mesh, x, y + 1, z, 1.2);
+      const level = d < DETAILED ? 1 : d < NEARBY[0] ? 2 : 3;
+      for (const p of parts) if (p.layer === 'solid' && !p.small) this.batches.shadow.add(p.bucket + level, who);
+      if (level === 1) for (const p of parts) if (p.layer === 'cards') this.batches.locks.add(p.bucket + level, who);
+      if (d < NEARBY[0]) for (const { mesh } of level === 1 ? [this.batches.shadow, this.batches.locks] : [this.batches.shadow]) this.gi.lamps.shadows.stir(mesh, x, y + 1, z, 1.2);
     }
     return slot;
   }
@@ -355,6 +374,7 @@ export class Crowd {
       this.owner[s] = -1;
     }
     while (this.high && this.owner[this.high - 1]! < 0) this.high--;
+    this.close.update();
     this.poser!.update(this.posed, this.poses, this.high);
     this.stamp.value = G.frame.value + 1;
     const all = Object.values(batches);

@@ -39,7 +39,7 @@ export const VEIL_ROW = 128;
 /** What a surface can be to a lamp; `cloth` is what people wear. */
 export const KIND = { wall: 0, cloth: 1, skin: 2, hair: 3 } as const;
 /** Roughness of oil on skin, as a share of the skin's. */
-export const OIL = '0.62';
+export const OIL = '0.65';
 
 const v3 = (v: readonly number[]): string => `vec3f(${v.map((x) => x.toFixed(4)).join(', ')})`;
 
@@ -203,8 +203,8 @@ fn lampLobe(s: LampSurface, v: vec3f, d: f32, radius: f32) -> vec2f {
 }
 /** Skin shines twice: a broad sheen and a tight one from oil or rain. */
 fn lampSheen(s: LampSurface, v: vec3f, d: f32, size: f32) -> vec2f {
-  var broad = s; broad.rough = min(s.rough * 1.35, 1.0); var oil = s; oil.rough = s.rough * ${OIL};
-  return lampLobe(broad, v, d, size) * 0.6 + lampLobe(oil, v, d, size) * 0.4;
+  var broad = s; broad.rough = min(s.rough * 1.3, 1.0); var oil = s; oil.rough = s.rough * ${OIL};
+  return lampLobe(broad, v, d, size) * 0.65 + lampLobe(oil, v, d, size) * 0.35;
 }
 /** Tangents of a surface that both sides of the picture agree on: level, and down the slope. */
 fn lampFrame(n: vec3f) -> mat3x3f { let t = normalize(vec3f(n.z, 0, -n.x) + vec3f(1e-4, 0, 0)); return mat3x3f(t, cross(t, n), n); }
@@ -212,11 +212,20 @@ fn lampFrame(n: vec3f) -> mat3x3f { let t = normalize(vec3f(n.z, 0, -n.x) + vec3
 struct LampKind { x: u32, y: f32 }
 fn lampKind(code: f32) -> LampKind { let k = min(u32(code * 4.0), 3u); return LampKind(k, clamp((code * 4.0 - f32(k) - 0.05) / 0.91, 0.0, 1.0)); }
 /** Light wrapped around and let through. */
-fn lampSoft(k: LampKind) -> f32 { return select(select(0.1, max(0.35, k.y * 0.7), k.x == ${KIND.hair}u), k.y, k.x < ${KIND.skin}u); }
+fn lampSoft(k: LampKind) -> f32 { return select(select(0.0, 0.35, k.x == ${KIND.hair}u), k.y, k.x < ${KIND.skin}u); }
 /** Whether the highlight of a smooth surface can hold a lamp of this radius at all. */
 fn lampCatches(s: LampSurface, l: vec3f, spread: f32) -> bool {
   let h = normalize(l + s.V); let c = max(dot(s.N, h), 1e-3); let a = s.rough * s.rough;
   return (1.0 - c * c) / (c * c) < pow(5.0 * a + spread + 0.03, 2.0);
+}
+/** One lamp out of the gathered picture. On the scale of a face it is a disc: size, and how much of it arrives by distance. */
+struct LampPick { v: vec3f, d: f32, color: vec3f, kind: f32, dir: vec3f, size: f32, along: vec3f, fall: f32, half: vec2f }
+fn lampPick(lamps: ptr<storage, array<vec4f>, read>, pick: f32, P: vec3f, clock: vec2f) -> LampPick {
+  let at = u32(pick) * ${LAMP_STRIDE}u; let a = (*lamps)[at]; let b = (*lamps)[at + 1u]; let c = (*lamps)[at + 2u]; let h = (*lamps)[at + 3u]; let g = (*lamps)[at + 4u];
+  let v = a.xyz - P; let d2 = dot(v, v); let d = max(sqrt(d2), 1e-3); let facing = -dot(v, c.xyz) / d; var aim = 1.0; var size = h.w; var fall = 1.0 / max(d2, h.w * h.w + 0.01);
+  if (b.w > 0.5 && b.w < 1.5) { aim = lampCone(facing, c.w, g.x); }
+  if (b.w > 1.5) { let k = dot(v, h.xyz) / d; let area = 4.0 * h.w * g.x * select(max(facing, 0.0), sqrt(max(1.0 - k * k, 0.0)), b.w > 2.5); fall = area / (d2 + area); size = sqrt(area) * 0.5; }
+  return LampPick(v, d, b.rgb * (aim * lampPower(g.y, g.z, clock.x, clock.y) * lampWindow(d2, a.w) * fract(pick)), b.w, c.xyz, size, h.xyz, fall, vec2f(h.w, g.x));
 }
 fn lampThrough(s: LampSurface, l: vec3f, nl: f32) -> f32 { return clamp(-nl, 0.0, 1.0) * s.soft * (0.5 + 1.5 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 3.0)) / LAMP_PI; }
 

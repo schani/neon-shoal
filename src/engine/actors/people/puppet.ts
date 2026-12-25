@@ -1,5 +1,5 @@
 import { type Avatar, type Clip, legOf } from './assets';
-import { CHANNELS, Take } from './poser';
+import { CARRY, CHANNELS, Take } from './poser';
 
 /** Seconds a change of clip takes. */
 const FADE = 0.35;
@@ -29,6 +29,8 @@ export class Puppet {
   soaked = 1;
   /** Light of a screen in the hand. */
   screen = 0;
+  /** Something hangs from the right hand. */
+  carries = false;
   /** How far the umbrella is open. */
   open = 0;
   private a: Track = { clip: 0, frame: 0 };
@@ -121,7 +123,7 @@ export class Puppet {
       this.size, this.girth, this.seed, this.avatar,
       a.clip, a.frame, b.clip, b.frame,
       eased, c.clip, c.frame, reach,
-      c.take, this.lookYaw, this.lookPitch, this.talk,
+      c.take + (this.carries ? CARRY : 0), this.lookYaw, this.lookPitch, this.talk,
       this.speed, Math.max(-0.08, Math.min(0.08, this.turn * this.speed * 0.03)), this.coat, this.seated,
       this.presence, this.soaked, this.screen, this.open,
     ])

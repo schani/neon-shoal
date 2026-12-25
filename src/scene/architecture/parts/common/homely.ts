@@ -3,7 +3,7 @@ import { DECK_Y } from '../../../../model';
 import type { DeckCtx, RoofCtx, WallCtx } from '../../context';
 import { edgeIn } from './frames';
 import { downlight, TUNGSTEN } from './lamps';
-import { shadeLamp } from './posts';
+import { TIMBER_LAMP } from './lampPosts';
 
 /*
  * What a handful of people do to make a small place bright: nobody else will. It gives way to streets and signs as the town grows.
@@ -29,16 +29,17 @@ export function quayLamp(w: MeshWriter, c: DeckCtx): void {
   if (k === undefined) return;
   edgeIn(w, c.foot, k, DECK_Y);
   w.translate(0.55, 0, 0.55).rotate('y', Math.PI / 4);
-  shadeLamp(w, c.crnd(863), 1800);
+  w.anchor('block', 0, 0, 0, 0.12);
+  TIMBER_LAMP.draw(w, { seed: c.crnd(863), state: 'lit', color: TUNGSTEN, candela: 1800 });
 }
 
-/** Stove on a low roof: somebody is cooking. */
+/** Stove on a low roof: somebody is cooking. Foundries have stacks of their own. */
 export function stovepipe(w: MeshWriter, c: RoofCtx): void {
-  if (c.reserved || c.headroom < 5 || !c.grounded || c.crnd(864) >= c.homely * 0.8) return;
+  if (c.style === 3 || c.reserved || c.headroom < 5 || !c.grounded || c.crnd(864) >= c.homely * 0.8) return;
   const k = Math.floor(c.crnd(865) * 4);
   const [x, z] = [c.cx + (c.foot[k * 2]! - c.cx) * 0.62, c.cz + (c.foot[k * 2 + 1]! - c.cz) * 0.62];
   w.frame(x, c.y, z).stream('detail').surface(Mat.rust, 0x5c4c42, { wear: 0.9 });
   w.cylinder(0, 0, 0, 1.75, 0.09, 0.09, 9, 'none').cylinder(0, 0.35, 0, 0.42, 0.13, 0.13, 9, 'both');
   w.cylinder(0, 1.86, 0, 1.98, 0.17, 0.03, 9, 'both').cylinder(0, 1.75, 0, 1.86, 0.02, 0.02, 5, 'none');
-  w.anchor('steam', 0, 1.95, 0, 0.9, 0xd8dcdc);
+  w.anchor('mist', 0, 1.95, 0, 0.8, 0xd8dcdc);
 }

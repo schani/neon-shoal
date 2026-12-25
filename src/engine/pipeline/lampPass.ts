@@ -70,7 +70,7 @@ export class LampPass {
         const g: N = surface.load(pixel).toVar();
         const view: N = V.position.sub(position).normalize().toVar();
         out.rgb.assign(
-          this.lamps.shine({ pixel, shift: this.shift, depth: linearDepth(d), position, normal: octDecode(g).toVar(), view, rough: g.b, paint: p.rgb, matter: m, noise: noiseAt(pixel).w, surface }, { fill, flow, picks }),
+          this.lamps.shine({ pixel, shift: this.shift, depth: linearDepth(d), position, normal: octDecode(g).toVar(), view, rough: g.b, paint: p.rgb, tilt: p.a, matter: m, noise: noiseAt(pixel).w, surface }, { fill, flow, picks }),
         );
       });
       return out.rgb;

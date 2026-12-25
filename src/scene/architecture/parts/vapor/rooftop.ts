@@ -1,65 +1,114 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoofCtx, RoomCtx } from '../../context';
-import { at, buildingOf, centreFrame, dish, dryingLines, edgeIn, edgeOut, leftovers, mixColor, onPlot, openEdge, type RoofFamily, roofPlan, shade, shed, shrunk, solarRow, tank, TUNGSTEN, ventPipe } from '../common';
+import { alongEdges, at, buildingOf, centreFrame, dish, dryingLines, edgeIn, edgeOut, insetBy, leftovers, mixColor, onPlot, openEdge, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, stairCore, strungLights, tank, TUNGSTEN, ventPipe } from '../common';
 import { palm } from '../canopy/plants';
 import { steelLetters, wordWidth } from './letters';
 import { body, chrome, isVapor, lit, type Look, lookFor, panel, steel, trim } from './look';
-import { capEnd, edgePath, enter, nose, part, patch, type Patch, type Path, plate, roundedFoot, sweep } from './outline';
-import { named } from './plan';
+import { capEnd, cut, edgePath, enter, flatBack, nose, part, patch, type Patch, type Path, plate, roundedFoot, sweep } from './outline';
+import { line, tubeOf } from './neon';
+import { lined, named } from './plan';
+import { crown, topOf } from './tops';
 
 type Rnd = (n: number) => number;
-type Use = 'head' | 'motor' | 'tank' | 'cooling' | 'chairs' | 'solarium' | 'bar' | 'palms' | 'lines' | 'solar' | 'junk' | 'shed';
+type Use = 'head' | 'motor' | 'tank' | 'cooling' | 'chairs' | 'solarium' | 'bar' | 'palms' | 'lines' | 'solar' | 'junk' | 'shed' | 'sit';
 const LEAST: Readonly<Record<Use, readonly [number, number]>> = {
-  head: [2.4, 2.1], motor: [2.2, 2], tank: [1.3, 1.2], cooling: [1.3, 1.1], chairs: [2, 2], solarium: [2.6, 2], bar: [2.4, 2.4], palms: [1.4, 1.3], lines: [2.4, 1], solar: [2.2, 1.2], junk: [1.3, 1], shed: [1.9, 1.7],
+  head: [2.4, 2.1], motor: [2.2, 2], tank: [1.3, 1.2], cooling: [1.3, 1.1], chairs: [2, 2], solarium: [2.6, 2], bar: [2.4, 2.4], palms: [0.9, 0.9], lines: [2.4, 1], solar: [2.2, 1.2], junk: [0.8, 0.9], shed: [1.9, 1.7], sit: [1.9, 1.8],
 };
 /** Hotels with guests, hotels without, houses let by the room, places where only the machines are left. */
 const FAMILIES: readonly RoofFamily<Use>[] = [
-  { bare: 0.15, apart: 3.4, uses: [['chairs', 4], ['palms', 3], ['bar', 2], ['head', 2]] },
-  { bare: 0.4, apart: 3.8, uses: [['motor', 3], ['cooling', 3], ['tank', 1.5]] },
-  { bare: 0.3, apart: 3, uses: [['lines', 4], ['tank', 2.4], ['shed', 2], ['junk', 1.4]] },
-  { bare: 0.25, apart: 4, uses: [['solarium', 4], ['palms', 2], ['head', 1.4]] },
-  { bare: 0.55, apart: 4, uses: [['head', 3], ['junk', 2], ['tank', 1]] },
-  { bare: 0.25, apart: 3.4, uses: [['solar', 3], ['cooling', 2], ['motor', 2], ['junk', 1]] },
+  { bare: 0.05, apart: 2.4, small: 'palms', uses: [['chairs', 4], ['palms', 3], ['bar', 3], ['head', 1.6], ['sit', 1.4]] },
+  { bare: 0.15, apart: 2.7, small: 'junk', uses: [['motor', 3], ['cooling', 3], ['tank', 1.5], ['solar', 1]] },
+  { bare: 0.1, apart: 2.3, small: 'junk', uses: [['lines', 4], ['sit', 2.6], ['tank', 2.4], ['shed', 2], ['junk', 1]] },
+  { bare: 0.08, apart: 2.9, small: 'palms', uses: [['solarium', 4], ['palms', 2], ['head', 1.4], ['sit', 1.4]] },
+  { bare: 0.22, apart: 2.9, small: 'junk', uses: [['head', 3], ['sit', 2], ['junk', 1.4], ['tank', 1.4], ['cooling', 1.4]] },
+  { bare: 0.1, apart: 2.6, small: 'junk', uses: [['solar', 3], ['cooling', 2], ['motor', 2], ['shed', 1]] },
 ];
+const LOW: readonly Use[] = ['chairs', 'lines', 'sit', 'junk', 'solar', 'cooling'];
 /** A pool takes the whole of a building. */
 const hasPool = (c: RoomCtx, k: Look): boolean => k.rnd(80) < 0.24 && c.building.to > 1;
 
 /** Height of the parapet, and whether a ship's rail stands on it. */
-const edgeOf = (k: Look): { height: number; rail: boolean } => (k.rnd(81) < 0.36 ? { height: 0.22 + 0.25 * k.rnd(82), rail: true } : { height: 0.6 + 0.55 * k.rnd(82), rail: false });
+interface Edge {
+  height: number;
+  rail: boolean;
+  /** Coping: how thick, and how far it stands out. */
+  cap: number;
+  lip: number;
+}
+function edgeOf(k: Look): Edge {
+  const [t, v, u] = [k.rnd(81), k.rnd(82), k.rnd(73)];
+  // A slab standing out over the wall, with or without a rail.
+  if (t < 0.24) return { height: 0.02 + 0.05 * v, rail: v < 0.55, cap: 0.1 + 0.08 * u, lip: 0.24 + 0.4 * k.rnd(74) };
+  const [cap, lip] = [0.05 + 0.07 * u, 0.025 + 0.06 * k.rnd(74)];
+  return t < 0.5 ? { height: 0.16 + 0.25 * v, rail: true, cap, lip } : { height: 0.4 + 0.85 * v, rail: false, cap, lip };
+}
 
 /** Rendered parapet with a cast coping, rounded with the wall below; over the street it may step up. */
-function parapet(w: MeshWriter, c: RoofCtx, k: Look): void {
-  const { height, rail } = edgeOf(k);
+function parapet(w: MeshWriter, c: RoofCtx, k: Look, skip: readonly number[]): void {
+  const { height, rail, cap, lip } = edgeOf(k);
   for (let e = 0; e < 4; e++) {
-    if (c.edges[e] === 'joined') continue;
+    if (c.edges[e] === 'joined' || skip.includes(e)) continue;
     const p = edgePath(c, e, c.edges[e] === 'open' ? k.round : 0);
     enter(w, p, c.y).stream('core');
     if (c.edges[e] === 'abuts') {
-      w.surface(Mat.bitumen, 0x4a4845, { wear: 0.8 }).quad([0, 0, -0.1], [p.width, 0, -0.1], [p.width, 0.22, 0.02], [0, 0.22, 0.02]);
+      w.surface(Mat.bitumen, 0x4a4845, { wear: 0.8 }).quad([p.width, 0, -0.1], [0, 0, -0.1], [0, 0.22, 0.02], [p.width, 0.22, 0.02]);
       continue;
     }
-    body(w, k);
-    sweep(w, p, [0, 0, height, 0]);
-    w.surface(Mat.plaster, shade(k.wall, -0.2), { wear: 1 });
-    sweep(w, p, [height, -0.2, 0, -0.2]);
-    trim(w, k);
-    const coping = [height, -0.24, height, 0.055, height + 0.012, 0.07, height + 0.07, 0.07, height + 0.1, -0.24, height, -0.24];
-    sweep(w, p, coping.slice(2));
-    sweep(w, p, coping.slice(0, 4));
-    const lip = [0, 0, height + 0.08, 0.05, height + 0.1, -0.24, 0, -0.2];
-    if (c.edges[(e + 1) % 4] !== 'open') capEnd(w, p, lip, 0);
-    if (c.edges[(e + 3) % 4] !== 'open') capEnd(w, p, lip, 1);
     const span = p.x1 - p.x0;
+    const stretch = (q: Path, h: number, whole: boolean) => {
+      body(w.stream('core'), k);
+      sweep(w, q, [0, 0, h, 0]);
+      w.surface(Mat.plaster, shade(k.wall, -0.2), { wear: 1 });
+      sweep(w, q, [h, -0.2, 0, -0.2]);
+      if (!whole) return sweep(w.surface(Mat.brick, 0x8a6a5a, { wear: 1 }), q, [h, 0, h, -0.2]);
+      trim(w, k);
+      sweep(w, q, [h, 0, h, lip, h + 0.012, lip + 0.015, h + cap - 0.03, lip + 0.015, h + cap, -0.24, h, -0.24]);
+    };
+    /** Outline of its end, from the height it has beside it. */
+    const outline = (from: number, h: number) => [from, 0, h + cap - 0.02, lip, h + cap, -0.24, from, -0.2];
+    // Years ago somebody raised a part of it, or a storm took one.
+    const s = c.frnd(e, 74);
+    const [m0, m1] = [p.x0 + span * (0.12 + 0.3 * c.frnd(e, 75)), p.x1 - span * (0.12 + 0.3 * c.frnd(e, 76))];
+    const raised = !rail && s < 0.2;
+    if (span < 2 || cap > 0.12 || rail || s > 0.46 || (k.crown && !raised)) stretch(p, height, true);
+    else {
+      const parts = [cut(p, p.u[0]!, m0), cut(p, m1, p.u.at(-1)!)] as const;
+      for (const q of parts) stretch(q, height, true);
+      if (raised) {
+        const [q, high] = [cut(p, m0, m1), height + 0.25 + 0.5 * c.frnd(e, 77)];
+        stretch(q, high, true);
+        body(w, k);
+        for (const end of [0, 1] as const) capEnd(w, q, outline(height, high), end);
+      } else {
+        const n = 3 + Math.floor(3 * c.frnd(e, 77));
+        const hs = Array.from({ length: n }, (_, i) => height * (0.1 + 0.6 * c.frnd(e, 78 + i)));
+        hs.forEach((h, i) => {
+          const q = cut(p, m0 + ((m1 - m0) * i) / n, m0 + ((m1 - m0) * (i + 1)) / n);
+          stretch(q, h, false);
+          for (const end of [0, 1] as const) if (h > (hs[i + (end ? 1 : -1)] ?? height)) capEnd(w, q, [0, 0, h, 0, h, -0.2, 0, -0.2], end);
+        });
+        w.surface(Mat.brick, 0x8a6a5a, { wear: 1 });
+        capEnd(w, parts[0], outline(0, height), 1);
+        capEnd(w, parts[1], outline(0, height), 0);
+      }
+    }
+    body(w.stream('core'), k);
+    if (c.edges[(e + 1) % 4] !== 'open' || skip.includes((e + 1) % 4)) capEnd(w, p, outline(0, height), 0);
+    if (c.edges[(e + 3) % 4] !== 'open' || skip.includes((e + 3) % 4)) capEnd(w, p, outline(0, height), 1);
     if (rail) {
       steel(w.stream('detail'), k);
       const line = (y: number) => p.x.map((x, i) => [x - p.mx[i]! * 0.09, y, p.z[i]! - p.mz[i]! * 0.09] as const);
       for (const t of [0.35, 0.68, 1]) w.tube(line(height + 0.1 + (0.98 - height) * t), t === 1 ? 0.024 : 0.015, 6);
       const n = Math.max(1, Math.round(span / 1.4));
       for (let i = 0; i <= n; i++) w.cylinder(p.x0 + 0.05 + ((span - 0.1) * i) / n, height + 0.05, -0.09, 1.08, 0.018, 0.018, 6, 'none');
-    } else if (c.building.aspects[e] === 'front' && span > 2.6 && k.rnd(83) < 0.55) crest(w, k, p.x0 + 0.1, p.x1 - 0.1, height + 0.08);
+    } else if (c.building.aspects[e] === 'front' && span > 2.6 && s > 0.46 && k.rnd(83) < 0.55) crest(w, k, p.x0 + 0.1, p.x1 - 0.1, height + cap - 0.02);
+    if (k.crown && c.edges[e] === 'open' && c.building.aspects[e] !== 'rear' && !lined(c.building, k)) {
+      const t = tubeOf(k, c.frnd(e, 70), 0.12);
+      for (let i = 0; i < (k.rnd(97) < 0.4 && !rail ? 2 : 1); i++) line(w, p, (p.first ? p.u[0]! : 0) + 0.05, p.x1 - 0.05, height - 0.07 - 0.16 * i, { ...t, seed: t.seed + i * 0.3 }, i ? 0 : 1.3);
+    }
     // Water leaves the coping where it has cracked.
-    if (span > 1.4) {
+    if (span > 1.4 && height > 0.3) {
       for (let i = 0; i < 2; i++) {
         const s = c.rnd(60 + e * 2 + i);
         const x = p.x0 + 0.1 + (span - 1.1) * ((i + s) / 2);
@@ -95,12 +144,24 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
     const [mat, tint] = FLOORS[Math.floor(k.rnd(90) * FLOORS.length)]!;
     w.surface(mat, mixColor(tint, k.wall, mat === Mat.bitumen ? 0 : 0.15), { wear: 0.9 }).slab(roundedFoot(c, k.round), c.y);
   }
-  parapet(w, c, k);
+  const sign = c.reserved ? -1 : signEdge(c, k);
+  const chosen = swim ? 'flat' : topOf(c, k);
+  const top = sign >= 0 && chosen !== 'stairs' ? 'flat' : chosen;
+  const covered = top === 'flat' || top === 'stairs' ? [] : crown(w, c, k, top);
+  parapet(w, c, k, covered);
   if (c.reserved) return;
-  const sign = signEdge(c, k);
   if (sign >= 0) roofLetters(w, c, k, sign);
-  if (swim) return;
-  let { hx, hz } = centreFrame(w, shrunk(c.foot, 0.55), c.y, 0);
+  if (swim || top === 'tiled') return;
+  if (top === 'pent' || top === 'shack') return alongEdges(w, c, covered);
+  const start = Math.floor(4 * c.crnd(173));
+  const core = top === 'stairs' ? ([0, 1, 2, 3].map((i) => (start + i) % 4).find((e) => e !== sign && c.edges[e] === 'open') ?? -1) : -1;
+  let deep = 0;
+  if (core >= 0) {
+    const { x0, x1 } = edgePath(c, core, k.round);
+    if (x1 - x0 > 2.4) deep = stairCore(w, c, core, (n) => c.crnd(260 + n), x0 + 0.3, x1 - 0.3, { mat: k.body, color: k.wall, trim: k.trim, paint: k.cloth });
+  }
+  alongEdges(w, c, deep ? [sign, core] : [sign]);
+  let { hx, hz } = centreFrame(w, insetBy(c.foot, (e) => (e === core && deep ? deep + 0.3 : 0.55)), c.y, 0);
   if (hx < hz) {
     [hx, hz] = [hz, hx];
     w.rotate('y', Math.PI / 2);
@@ -110,8 +171,11 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
     const [x, z, d] = [-hx + (2 * hx - 1.6) * s, -hz + (2 * hz - 1.2) * c.rnd(43 + i), 0.8 + 1.4 * c.rnd(46 + i)];
     w.groundDecal(s < 0.35 ? 'crack' : s < 0.7 ? 'puddle' : 'grime', x, z, x + d, z + d * 0.7, 0.004, { seed: s });
   }
-  for (const { use, plot, r } of roofPlan(c, FAMILIES[c.building.family(8) % FAMILIES.length]!, hx, hz, LEAST)) {
+  const plan = roofPlan(c, FAMILIES[c.building.family(8) % FAMILIES.length]!, hx, hz, LEAST);
+  if (plan.length && c.rnd(49) < 0.55 && hx > 1.6 && plan.every(({ use }) => LOW.includes(use))) strungLights(w, hx, hz, c.rnd, k.rnd(98) < 0.6 ? TUNGSTEN : k.lamp);
+  for (const { use, plot, r } of plan) {
     if (use === 'tank') tank(w, plot, r);
+    else if (use === 'sit') sitting(w, plot, r);
     else if (use === 'shed') shed(w, plot, r, { wall: k.body, color: k.wall, paint: k.cloth });
     else if (use === 'lines') dryingLines(w, plot, r);
     else if (use === 'solar') solarRow(w, plot, r);
@@ -163,7 +227,7 @@ function roofLetters(w: MeshWriter, c: RoofCtx, k: Look, e: number): void {
     }
   }
   for (const yy of [y - 0.05, y + h * 0.5, y + h * 0.88]) w.box(m - wide / 2 - 0.15, yy - 0.025, z - 0.06, m + wide / 2 + 0.15, yy + 0.025, z - 0.02, '');
-  steelLetters(w, k.name, m, y, z - 0.02, h, { paint: shade(k.trim, -0.15), lamp: k.lamp, seed: c.crnd(42), alive: 0.8 });
+  steelLetters(w, k.name, m, y, z - 0.02, h, { paint: shade(k.trim, -0.15), lamp: k.letters, seed: c.crnd(42), alive: 0.8 });
   w.surface(Mat.galvanised, 0x908d84, { wear: 0.9 }).box(m + wide / 2 - 0.3, 0.1, z - 0.5, m + wide / 2 + 0.05, 0.62, z - 0.22, '');
 }
 
@@ -190,10 +254,12 @@ function stairHead(w: MeshWriter, k: Look, hx: number, hz: number, r: Rnd): void
   w.push().translate(0, 0, -b);
   body(w.stream('core'), k);
   sweep(w, q, [0, 0, tall, 0]);
-  w.quad([a, 0, 0], [-a, 0, 0], [-a, tall, 0], [a, tall, 0]);
+  flatBack(w, q, [0, 0, tall, 0]);
   trim(w, k);
   const out = 0.1 + 0.3 * r(25);
-  sweep(w, q, [tall, 0, tall, out, tall + 0.13, out, tall + 0.16, 0]);
+  const slab = [tall, 0, tall, out, tall + 0.13, out, tall + 0.16, 0];
+  sweep(w, q, slab);
+  flatBack(w, q, slab);
   w.surface(Mat.bitumen, 0x5a5750, { wear: 1 });
   plate(w, q, tall + 0.155, true, 0);
   w.translate(0, 0, 2 * b);
@@ -299,13 +365,14 @@ function bar(w: MeshWriter, k: Look, hx: number, hz: number, r_: Rnd): void {
   w.push().translate(0, 0, -hz + 0.15);
   panel(w.stream('core'), k);
   sweep(w, q, [0, 0, 1.02, 0]);
-  w.rect(-a, 0, a, top, 0);
+  flatBack(w, q, [0, 0, 1.02, 0, 1.02, 0.12, 1.07, 0.12, 1.07, -0.12, top, -0.12]);
   steelTop(w, q);
   w.surface(Mat.shutter, k.cloth, { wear: 0.9 });
   sweep(w, q, [1.07, -0.12, top, -0.12]);
   trim(w, k);
   const roof = [top, -0.2, top, 0.5, top + 0.14, 0.5, top + 0.18, 0.42];
   sweep(w, q, roof);
+  flatBack(w, q, roof);
   w.surface(Mat.bitumen, 0x56534e, { wear: 0.9 });
   plate(w, q, top + 0.18, true, 0.42);
   for (let i = 0; i < 3; i++) if (r_(54 + i) < 0.7) w.prop('stool_bar', -a * 0.7 + i * a * 0.7, 0, 2 * b + 0.42, { yaw: r_(57 + i) * 6, seed: r_(60 + i), wear: 0.8 });
@@ -329,7 +396,7 @@ function palms(w: MeshWriter, k: Look, hx: number, hz: number, r: Rnd, headroom:
     if (headroom > 7 && s < 0.62) palmTub(w, k, x, z, s, 0.45 + 0.7 * r(71 + i));
     else w.prop('planter_box_long', x, 0, z, { yaw: s * 3, seed: s, wear: 1 }).prop(s < 0.85 ? 'shrub_dry' : 'shrub', x, 0.36, z, { yaw: s * 9, seed: s, scale: 0.8 });
   }
-  if (r(55) < 0.35) w.prop('bench_street', 0, 0, 0, { yaw: r(55) * 16, seed: r(56), wear: 0.9, scale: 0.85 });
+  if (hx > 1 && r(55) < 0.35) w.prop('bench_street', 0, 0, 0, { yaw: r(55) * 16, seed: r(56), wear: 0.9, scale: 0.85 });
 }
 
 type Loop = { x: number; z: number; open: boolean }[];

@@ -75,7 +75,8 @@ export const hybridReflection = (fallback: N, roughness: N): N =>
 /**
  * What the lamps need to know about an opaque surface; they light it once everything is drawn (see `LampPass`). Zero stays dark.
  * paint: √albedo. matter: metal and F0 of anything else · ambient occlusion · what it is (a quarter for each `KIND`) and how soft, or how much
- * skin or hair · how much the reflections leave of the lamps' mirror images; for hair the turn of its strands in `lampFrame`. Alpha is the cover of a decal.
+ * skin or hair · how much the reflections leave of the lamps' mirror images; for hair the turn of its strands in `lampFrame`, while the
+ * alpha of paint is how far they rise. For a decal both alphas are its cover.
  */
 export const lampPaint: N = property('vec4', 'lampPaint');
 export const lampMatter: N = property('vec4', 'lampMatter');
@@ -84,16 +85,20 @@ export const lampMatter: N = property('vec4', 'lampMatter');
 export function deferLamps(builder: N, s: { normal: N; albedo: N; metal: N; f0: N; ao: N; soft: N; mirror?: N }, body?: Body): boolean {
   if (!active(builder)) return false;
   const cover: N = diffuseColor.a;
-  lampPaint.assign(vec4(s.albedo.clamp(0, 1).sqrt(), cover));
   const code: N = s.metal.greaterThan(0.004).select(s.metal.mul(0.5).add(0.5), s.f0.x.max(s.f0.y).max(s.f0.z).div(0.32).clamp(0, 0.5));
   const mirror: N = s.mirror ?? float(1);
+  const paint: N = s.albedo.clamp(0, 1).sqrt();
   if (body) {
     const level: N = vec3(s.normal.z.add(1e-4), 0, s.normal.x.negate()).normalize().toVar();
     const hair: N = body.strand.greaterThan(body.flesh.x.mul(0.5));
     const skin: N = body.flesh.x.greaterThan(0.01);
     const kind = (k: number, share: N): N => share.clamp(0, 1).mul(0.92).add(k + 0.04).div(4);
+    lampPaint.assign(vec4(paint, body.along.dot(s.normal).mul(0.5).add(0.5)));
     const turn: N = atan(body.along.dot(cross(level, s.normal)), body.along.dot(level)).div(2 * Math.PI).fract();
     lampMatter.assign(vec4(code, s.ao, hair.select(kind(KIND.hair, body.strand), skin.select(kind(KIND.skin, body.flesh.x), kind(KIND.cloth, s.soft))), hair.select(turn, mirror)));
-  } else lampMatter.assign(vec4(code, s.ao, s.soft.clamp(0, 1).mul(0.92).add(0.04).div(4), builder.material.depthWrite === false ? cover : mirror));
+  } else {
+    lampPaint.assign(vec4(paint, cover));
+    lampMatter.assign(vec4(code, s.ao, s.soft.clamp(0, 1).mul(0.92).add(0.04).div(4), builder.material.depthWrite === false ? cover : mirror));
+  }
   return true;
 }

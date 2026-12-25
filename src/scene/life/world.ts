@@ -6,13 +6,13 @@ import type { Anchor as PlaceAnchor } from '../formations/anchors';
 /** What the city offers its inhabitants, gathered by the scene after each edit. */
 export interface Surroundings {
   fields: Fields;
-  /** Doors, lamps, seats, counters and perches built into the architecture. */
+  /** Doors, lamps, perches and places to stop at, built into the architecture. */
   street: readonly StreetAnchor[];
   /** Spots furnished by formations. */
   places: readonly PlaceAnchor[];
 }
 
-export type SpotKind = 'seat' | 'browse' | 'stall' | 'counter' | 'angler';
+export type SpotKind = 'seat' | 'browse' | 'stall' | 'counter' | 'angler' | 'wait';
 
 /** Somewhere a person can be, with what to do there. */
 export interface Spot {
@@ -67,7 +67,7 @@ export class World {
 
   constructor(
     readonly town: Town,
-    /** Camber and kerbs. Everyone moves on flat decks; this is added when they are drawn. */
+    /** Camber, kerbs and what stands in the way. Everyone moves on flat decks; the relief is added when they are drawn. */
     readonly ground: Ground,
   ) {
     this.nav = buildNav(town);
@@ -87,7 +87,7 @@ export class World {
     this.heat = new Float32Array(town.rooms.length);
     if (around) for (const n of nav.nodes) this.heat[n] = around.fields.glow[n]!;
     for (const f of formations) {
-      const extra = f.kind === 'nightmarket' ? 9 : f.kind === 'arch' || f.kind === 'canyon' ? 4 : f.kind === 'commons' || f.kind === 'courtyard' || f.kind === 'pier' ? 3 : 0;
+      const extra = f.kind === 'nightmarket' ? 9 : f.kind === 'arch' || f.kind === 'canyon' ? 4 : f.kind === 'pier' ? 3 : 0;
       if (extra && f.level >= 0) for (const c of f.cells) this.heat[c * (town.rooms.length / town.grid.cellCount) + f.level]! += extra;
     }
 
@@ -123,6 +123,8 @@ export class World {
       if (a.kind === 'seat') add('seat', id(a), a.x, a.y, a.z, facing(a.dx, a.dz), true);
       // Customers stand in front of a shop counter and look at it.
       else if (a.kind === 'counter') add('browse', id(a), a.x + a.dx * 0.35, a.y, a.z + a.dz * 0.35, facing(-a.dx, -a.dz), false);
+      else if (a.kind === 'stall') add('stall', id(a), a.x, a.y, a.z, facing(a.dx, a.dz), false);
+      else if (a.kind === 'queue' || a.kind === 'lean' || a.kind === 'shelter') add('wait', id(a), a.x, a.y, a.z, facing(a.dx, a.dz), false);
     }
     for (const a of this.places) {
       if (a.kind === 'seat' || a.kind === 'browse' || a.kind === 'stall' || a.kind === 'counter' || a.kind === 'angler') add(a.kind, a.id, a.x, a.y, a.z, a.yaw + Math.PI, a.kind === 'seat');

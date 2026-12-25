@@ -9,11 +9,11 @@ const SIDE = 14;
 /** Half the focus area as a share of the frame. */
 const AREA = [0.2, 0.3] as const;
 /** Movers, that is people, pull focus this many times harder than walls. */
-const PEOPLE = 3;
+const PEOPLE = 6;
 /** Whoever stands closer than this has walked into the shot. */
-const TOO_CLOSE = 2.5;
+const TOO_CLOSE = 1.4;
 /** The street is the subject: metres. */
-const NEAREST = 5;
+const NEAREST = 1.8;
 const FARTHEST = 12;
 
 /** Focus puller: finds the distance of whatever fills the middle of the frame, on the GPU, and eases towards it. */
@@ -61,7 +61,7 @@ export class Autofocus {
         guess.assign(total.greaterThan(1e-3).select(sum.div(total.max(1e-3)), guess));
       }
       const s: N = this.state.element(int(0));
-      const k: N = exp(this.dt.mul(-3.5)).oneMinus().max(this.snap).max(s.y.oneMinus());
+      const k: N = exp(this.dt.mul(-2.5)).oneMinus().max(this.snap).max(s.y.oneMinus());
       s.assign(vec2(mix(s.x, guess.clamp(1 / FARTHEST, 1 / NEAREST), k), 1));
     })()
       .compute(1)

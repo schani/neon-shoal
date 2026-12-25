@@ -1,23 +1,22 @@
 import { deck, quay, under } from '../parts/foundry/ground';
-import { bay, hall } from '../parts/foundry/halls';
-import { isTank, openBay, openStorey, tankWall } from '../parts/foundry/plant';
 import { RIDGE, roof } from '../parts/foundry/roofs';
-import { beginRoom, panelAt } from '../parts/spire/outline';
+import { layout, wall } from '../parts/foundry/storey';
+import { WORKS, worksKey } from '../parts/foundry/works';
+import { beginRoom } from '../parts/spire/outline';
 import type { StyleBuilder } from '../context';
 
-/** Heavy industry at night: sheeted halls under one running saw-tooth, open floors of machinery, vessels where a column stands alone. */
+/** Heavy industry at night: halls of eight makes under saw-tooth roofs, open floors of machinery, vessels where a column stands alone. */
 export const foundry: StyleBuilder = {
   pitch: RIDGE,
+  key: worksKey,
+  families: WORKS.length,
+  layout(c) {
+    beginRoom(c.foot);
+    return layout(c);
+  },
   wall(w, c) {
     beginRoom(c.foot);
-    const { town, cell, level } = c;
-    if (isTank(town, cell, level)) {
-      tankWall(w, c);
-      return;
-    }
-    const f = bay(c, panelAt(town, cell, level, c.wall.edge));
-    if (openStorey(town, cell, level)) openBay(w, f);
-    else hall(w, f);
+    wall(w, c);
   },
   roof(w, c) {
     beginRoom(c.foot);

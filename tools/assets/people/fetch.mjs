@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Downloads the Microsoft Rocketbox originals (MIT) that build.mjs reads; about 2 GB on the way, 300 MB kept.
+ * Downloads the Microsoft Rocketbox originals (MIT) and the cloth scans of Poly Haven (CC0) that build.mjs reads; about 2 GB on the way, 400 MB kept.
  *   node tools/assets/people/fetch.mjs <raw>
  * Needs curl and ffmpeg. Skips what is there.
  */
@@ -10,6 +10,7 @@ import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { AVATARS } from './avatars.mjs';
 import { CLIPS } from './clips.mjs';
+import { FABRICS } from './textures.mjs';
 
 const run = promisify(execFile);
 const raw = process.argv[2];
@@ -21,7 +22,7 @@ const files = tree.filter((f) => f.type === 'blob').map((f) => f.path);
 const jobs = [];
 for (const [name, folder] of AVATARS)
   for (const from of files) if (from.startsWith(`Assets/Avatars/${folder}/${name}/`) && !/\.png$|_facial\.fbx$/.test(from)) jobs.push([from, join(raw, 'av', name, basename(from).replace(/\.tga$/, '.png'))]);
-for (const clip of new Set(CLIPS.map(([, file]) => file))) jobs.push([`Assets/Animations/all_animations_max_motextr_xy/${clip}.max.fbx`, join(raw, 'anim', `${clip}.max.fbx`)]);
+for (const clip of new Set(CLIPS.map(([, file]) => file))) jobs.push([files.filter((f) => f.endsWith(`/${clip}.max.fbx`)).sort((a, b) => b.includes('_xy/') - a.includes('_xy/'))[0], join(raw, 'anim', `${clip}.max.fbx`)]);
 for (const name of ['Export/Dog_GermanShepard_01.fbx', 'Textures/shepherd_dog_color.tga', 'Textures/shepherd_dog_bump.tga']) jobs.push([`Assets/Animals/Dog_GermanShepard_01/${name}`, join(raw, 'beasts', basename(name).replace(/\.tga$/, '.png'))]);
 
 const work = async () => {
@@ -38,3 +39,12 @@ const work = async () => {
   }
 };
 await Promise.all(Array.from({ length: 8 }, work));
+
+mkdirSync(join(raw, 'fabric'), { recursive: true });
+for (const scan of Object.values(FABRICS)) {
+  const maps = JSON.parse((await curl(`https://api.polyhaven.com/files/${scan}`)).stdout);
+  for (const map of ['Diffuse', 'nor_gl']) {
+    const to = join(raw, 'fabric', `${scan}.${map.toLowerCase()}.jpg`);
+    if (!existsSync(to)) await curl(maps[map]['2k'].jpg.url, '-o', to);
+  }
+}

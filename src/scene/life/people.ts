@@ -3,7 +3,8 @@ import { DECK_Y, doors, hash, LEVELS, levelTop, nodeCell, nodeId, type NodeId, n
 import { type Doing, Performer } from './acting';
 import type { Helm } from './boats';
 import type { Passage } from './ferry';
-import { carriesBrolly, castFor, coatOf, dress, type Look, type Part } from './cast';
+import { carriesBrolly, castFor, coatOf, coloursOf, dress, type Look, type Part } from './cast';
+import { pastimes, rail } from './leisure';
 import type { Actor } from './life';
 import type { Folk } from '../voices';
 import type { Point } from './motion';
@@ -86,7 +87,7 @@ function hourShare(h: number): number {
 
 const TIER_SHARE = [0.35, 0.6, 0.8, 1, 1.15];
 /** People keep this far from the walking player. */
-const CLEAR = 1.25;
+const CLEAR = 1.6;
 /** Nobody changes clothes closer to the camera than this. */
 const PRIVACY = 22;
 
@@ -99,6 +100,8 @@ const SEATED = 0.75;
 const PER_ROOM = 1.9;
 /** In a smaller place there is nobody but its residents. */
 const HAMLET = 8;
+/** In a place no bigger than this the residents are all there is to see, and stay where they can be seen. */
+const VILLAGE = 60;
 
 /** Pedestrians: a cast with something to do, and the crowd around them. Bodies are the engine's. */
 export class People {
@@ -240,14 +243,14 @@ export class People {
     this.enter(Object.assign(this.make(s.node, rng.next(), 'walker'), { x: s.x, y: s.y, z: s.z, tx: s.x, tz: s.z, yaw: s.yaw, face: s.yaw, doing: 'sit', spot: s, timer: rng.range(20, 90), presence: 1, settled: true }));
   }
 
-  private make(node: NodeId, seed: number, part: Part): Person {
+  private make(node: NodeId, seed: number, part: Part, played?: string): Person {
     const r = new Rng(Math.floor(seed * 1e9) + 1);
     const c = this.world.center(node);
     const { avatars, clips } = this.crowd;
-    const look = castFor(avatars, part, seed);
+    const look = castFor(avatars, part, seed, played);
     const own = r.next();
     const body = new Performer(clips, look.avatar, avatars[look.avatar]!, look.size, own);
-    body.puppet.girth = look.girth;
+    Object.assign(body.puppet, { girth: look.girth, carries: look.wears.includes('bag') || look.wears.includes('box') });
     return {
       look,
       body,
@@ -292,7 +295,7 @@ export class People {
   }
 
   private dress(i: number, p: Person): void {
-    dress(this.crowd, i, this.crowd.avatars[p.look.avatar]!, p.look, p.seed, p.actor?.color ?? null);
+    dress(this.crowd, i, coloursOf(this.crowd.avatars[p.look.avatar]!, p.look, p.seed, p.actor?.color ?? null));
     this.crowd.wear(i, p.look.avatar, p.wearing);
   }
 
@@ -404,7 +407,7 @@ export class People {
       if (home < 0) continue;
       let h = 7;
       for (let i = 0; i < a.id.length; i++) h = (h * 31 + a.id.charCodeAt(i)) | 0;
-      const p = this.make(home, hash(h, 9), 'resident');
+      const p = this.make(home, hash(h, 9), 'resident', a.body);
       const c = this.world.center(home);
       // One newcomer is an arrival; many are a town that was here before.
       const ride = wanted.size === 1 && nodeLevel(home) === 0 ? this.ferry(c) : null;
@@ -489,7 +492,6 @@ export class People {
   /** Just walked onto a new surface: maybe there is something to do here. */
   private arrive(p: Person): void {
     const { world, rng } = this;
-    const { town } = world;
     p.came = p.node;
     p.node = p.next;
     const here = this.onNode.get(p.node);
@@ -500,8 +502,8 @@ export class People {
     const spots = world.spotsAt.get(p.node);
     if (spots && rng.chance(0.4)) {
       const s = spots[rng.int(spots.length)]!;
-      if (!s.taken && (s.kind === 'seat' || s.kind === 'browse' || s.kind === 'angler')) {
-        this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : 'browse', 14 + rng.next() * 30);
+      if (!s.taken && s.kind !== 'stall' && s.kind !== 'counter') {
+        this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : s.kind === 'browse' ? 'browse' : rng.chance(0.5) ? 'phone' : 'idle', 14 + rng.next() * 30);
         s.taken = true;
         Object.assign(p, { spot: s, tx: s.x, tz: s.z, face: s.yaw });
         return;
@@ -524,20 +526,13 @@ export class People {
     if (rng.chance(0.16 * slow)) {
       // An edge with a view.
       for (let i = 0, k = rng.int(4); i < 4; i++, k = (k + 1) & 3) {
-        const n = town.neighbor(cell, k);
-        if (level !== 0 || n < 0 || town.has(n, 0)) continue;
-        const { quads, verts } = town.grid;
-        const a = quads[cell * 4 + k]! * 2;
-        const b = quads[cell * 4 + ((k + 1) & 3)]! * 2;
-        const t = rng.range(0.25, 0.75);
-        const ex = verts[b]! - verts[a]!;
-        const ez = verts[b + 1]! - verts[a + 1]!;
-        const l = Math.hypot(ex, ez) || 1;
-        const [nx, nz] = [ez / l, -ex / l];
+        const edge = level === 0 && rail(world, cell, k, rng.range(0.25, 0.75));
+        if (!edge) continue;
+        const { x, z, face } = edge;
         const sit = G.wet.value < 0.4 && rng.chance(0.4);
         this.pause(p, sit ? 'dangle' : 'idle', 12 + rng.next() * 25);
-        const inset = sit ? 0.12 : 0.75;
-        Object.assign(p, { tx: verts[a]! + ex * t - nx * inset, tz: verts[a + 1]! + ez * t - nz * inset, face: facing(nx, nz) });
+        const on = sit ? 0.63 : 0;
+        Object.assign(p, { tx: x + Math.sin(face) * on, tz: z + Math.cos(face) * on, face });
         return;
       }
     }
@@ -641,7 +636,7 @@ export class People {
     if (p.inside > 0) {
       p.inside -= dt;
       p.presence = Math.max(0, p.presence - dt * 3);
-      if (p.inside <= 0) this.stroll(p);
+      if (p.inside <= 0) this.onward(p);
       return;
     }
     if (p.doing === 'fall') {
@@ -747,6 +742,9 @@ export class People {
         p.x += (ox - oz * 0.4) * k;
         p.z += (oz + ox * 0.4) * k;
       }
+      const [ax, az] = this.world.ground.aside(p.x, p.y, p.z);
+      p.x += ax * damp(dt, 5);
+      p.z += az * damp(dt, 5);
     }
 
     // Jetties lie a little off deck height.
@@ -774,7 +772,7 @@ export class People {
       p.timer -= dt;
       if (p.timer <= 0) {
         if (p.doing === 'leave') p.presence -= dt * 3;
-        else if (p.doing !== 'serve') this.stroll(p);
+        else if (p.doing !== 'serve') this.onward(p);
       }
     }
     if (p.doing !== 'leave') p.presence = Math.min(1, p.presence + dt * 3);
@@ -788,6 +786,43 @@ export class People {
     p.lookPitch += (lookPitch - p.lookPitch) * damp(dt, 4);
   }
 
+  /** Done with something, on to the next. */
+  private onward(p: Person): void {
+    const { world, rng } = this;
+    const stays = p.inside < 0;
+    Object.assign(p, { inside: 0, keys: false });
+    if (!p.actor || world.rooms > VILLAGE) return this.stroll(p);
+    this.release(p);
+    const all = pastimes(world, p.home).filter((o) => Math.hypot(o.x - p.x, o.z - p.z) > 1.5);
+    const kinds = [...new Set(all.map((o) => o.doing))];
+    if (!kinds.length || (!stays && rng.chance(0.25))) {
+      const way = this.homeward(p, p.node);
+      if (!way.length) return this.stroll(p);
+      Object.assign(p, { way, node: p.home, doing: 'walk', settled: false });
+      return;
+    }
+    const kind = rng.pick(kinds);
+    // Where the light is.
+    const o = rng.pick(all.filter((q) => q.doing === kind).sort((a, b) => a.dark - b.dark).slice(0, 3));
+    this.pause(p, kind, 30 + rng.next() * 40);
+    if (o.spot) o.spot.taken = true;
+    Object.assign(p, { way: [...(stays ? this.door(p).slice(0, 1) : []), ...world.route(p.node, o.node)], node: o.node, tx: o.x, tz: o.z, face: o.face, spot: o.spot, settled: false });
+  }
+
+  /** To the front of their own door and in. Empty where there is none. */
+  private door(p: Person): Point[] {
+    const doors = this.world.doorsAt.get(p.home) ?? [];
+    const d = doors.find((d) => Math.floor(d.part / LEVELS) === p.actor?.cell) ?? doors[0];
+    return d ? [d, { x: d.x - d.dx * 0.7, y: d.y, z: d.z - d.dz * 0.7 }] : [];
+  }
+
+  /** In at their own door; without one, home is a place outside. */
+  private homeward(p: Person, from: NodeId): Point[] {
+    const door = this.door(p);
+    p.keys = door.length > 0;
+    return [...(from < 0 ? [] : this.world.route(from, p.home)), ...door];
+  }
+
   /** Off the boat and home. */
   private disembark(p: Person, dt: number): void {
     p.presence = Math.min(1, p.presence + dt);
@@ -796,10 +831,7 @@ export class People {
     const { world } = this;
     const top = ashore.at(-1)!;
     const from = world.nodeAt(top.x, top.y, top.z);
-    const doors = (world.doorsAt.get(p.home) ?? []).filter((d) => Math.floor(d.part / LEVELS) === p.actor?.cell);
-    const door = doors[0] ?? world.doorsAt.get(p.home)?.[0];
-    const way = [...ashore, ...(from < 0 ? [] : world.route(from, p.home)), ...(door ? [door, { x: door.x - door.dx * 0.7, y: door.y, z: door.z - door.dz * 0.7 }] : [])];
-    Object.assign(p, { ride: null, helm: null, way, keys: !!door, node: p.home, doing: 'walk', settled: false });
+    Object.assign(p, { ride: null, helm: null, way: [...ashore, ...this.homeward(p, from)], node: p.home, doing: 'walk', settled: false });
   }
 
   /** One point after the other. */
@@ -818,8 +850,8 @@ export class People {
     if (left - go > (p.way.length === 1 ? 0.1 : 0.25)) return;
     p.way.shift();
     if (p.way.length) return;
-    if (p.keys) Object.assign(p, { inside: 9 + p.seed * 12, speed: 0 });
-    else this.stroll(p);
+    if (p.keys) Object.assign(p, { inside: 5 + p.seed * 8, speed: 0 });
+    else if (p.doing === 'walk') this.stroll(p);
   }
 
   /** Keep to the side of whoever they walk with. */
@@ -845,8 +877,8 @@ export class People {
     // Seats stand at their own height.
     const y = p.y + (p.settled && p.spot?.seat ? 0 : this.world.ground.relief(p.x, p.y, p.z));
     Object.assign(puppet, { x: p.x, y, z: p.z, yaw: p.yaw, turn: p.turn, speed: p.speed, lookYaw: p.lookYaw, lookPitch: p.lookPitch, presence: p.presence });
-    const busy = p.doing === 'sit' || p.doing === 'dangle' || p.doing === 'browse' || p.doing === 'serve' || p.doing === 'fall';
-    const brolly = rain && carriesBrolly(p.look) && !busy;
+    const busy = p.doing === 'fall' || (p.settled && ['sit', 'dangle', 'browse', 'serve'].includes(p.doing));
+    const brolly = rain && carriesBrolly(p.look) && (!busy || (p.doing === 'sit' && !!p.actor));
     p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55 });
     p.open += Math.max(-dt * 2.5, Math.min(dt * 2.5, (brolly && puppet.holding > 0.7 ? 1 : 0) - p.open));
     const eye = this.engine.camera.position;
@@ -860,5 +892,6 @@ export class People {
     }
     Object.assign(puppet, { coat: coatOf(p.wearing), open: p.open, soaked: p.open > 0.5 ? 0.35 : 1 });
     puppet.advance(dt);
+    if (p.body.exhales) this.engine.weather.burst('smoke', p.x + Math.sin(p.yaw) * 0.22, y + 1.55 * p.look.size, p.z + Math.cos(p.yaw) * 0.22, 0);
   }
 }

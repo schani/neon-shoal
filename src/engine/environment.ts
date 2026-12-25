@@ -27,10 +27,10 @@ const KEYS: readonly Key[] = [
   { hour: 3, zenith: 0x0d131c, horizon: 0x20282f, kelvin: 8200, tint: 0xdce8f4, power: 0.34, sky: 1, glow: 0x2c343c, glowPower: 0, night: 1 },
   { hour: 5, zenith: 0x263341, horizon: 0x56585c, kelvin: 7600, tint: 0xe6ecf2, power: 0.2, sky: 1, glow: 0xb8866a, glowPower: 0.3, night: 0.92 },
   { hour: 6.5, zenith: 0x556874, horizon: 0xb3a18c, kelvin: 3800, tint: 0xfff0e2, power: 6, sky: 1.6, glow: 0xffc292, glowPower: 1.1, night: 0.42 },
-  { hour: 8.5, zenith: 0x4d6f8e, horizon: 0xa6b5bc, kelvin: 5900, tint: 0xffffff, power: 13, sky: 2.3, glow: 0xfff0e0, glowPower: 0.8, night: 0.08 },
-  { hour: 12, zenith: 0x416a92, horizon: 0xa0b4c2, kelvin: 6400, tint: 0xfffcf6, power: 16, sky: 2.5, glow: 0xfff6ea, glowPower: 0.75, night: 0 },
-  { hour: 15.5, zenith: 0x4a6c88, horizon: 0xb0b2aa, kelvin: 5700, tint: 0xfff9ee, power: 14.5, sky: 2.4, glow: 0xffeccc, glowPower: 0.95, night: 0.04 },
-  { hour: 17.5, zenith: 0x46637e, horizon: 0xa89a88, kelvin: 4300, tint: 0xfff3e4, power: 10, sky: 2, glow: 0xffd8b0, glowPower: 1.2, night: 0.3 },
+  { hour: 8.5, zenith: 0x4d6f8e, horizon: 0xa6b5bc, kelvin: 5900, tint: 0xffffff, power: 27, sky: 4.8, glow: 0xfff0e0, glowPower: 1.7, night: 0.08 },
+  { hour: 12, zenith: 0x416a92, horizon: 0xa0b4c2, kelvin: 6400, tint: 0xfffcf6, power: 35, sky: 5.4, glow: 0xfff6ea, glowPower: 1.65, night: 0 },
+  { hour: 15.5, zenith: 0x4a6c88, horizon: 0xb0b2aa, kelvin: 5700, tint: 0xfff9ee, power: 31, sky: 5.1, glow: 0xffeccc, glowPower: 2, night: 0.04 },
+  { hour: 17.5, zenith: 0x416486, horizon: 0xa4988c, kelvin: 3700, tint: 0xfff3e4, power: 20, sky: 2.5, glow: 0xffd0a0, glowPower: 1.9, night: 0.3 },
   { hour: 19, zenith: 0x30465c, horizon: 0x7e7470, kelvin: 3000, tint: 0xffe8da, power: 4.5, sky: 1.35, glow: 0xffc8a0, glowPower: 0.8, night: 0.6 },
   { hour: 20, zenith: 0x1b2c44, horizon: 0x43536a, kelvin: 3000, tint: 0xffe4d4, power: 0.35, sky: 1, glow: 0xdca08c, glowPower: 0.18, night: 0.82 },
   { hour: 20.75, zenith: 0x121e2e, horizon: 0x2c3746, kelvin: 6500, tint: 0xe6e6f0, power: 0.08, sky: 1, glow: 0x8a7a7c, glowPower: 0.08, night: 0.95 },
@@ -168,10 +168,10 @@ export class Environment {
     const thick = (SKY.dust.value = MathUtils.smoothstep(m.haze, 0.62, 1));
     // What gives a street at night its depth is a veil over a city in daylight or seen from above. Dust may hide it.
     G.fogDensity.value = m.fog * G.lens.value * MathUtils.lerp((1 - 0.65 * (1 - night)) * MathUtils.lerp(0.4, 1, G.street.value), 1, thick);
-    SKY.aerial.value = 0.0026 * (1 - night) * (1 - m.haze) ** 3;
+    SKY.aerial.value = 0.003 * (1 - night * night) * (1 - m.haze) ** 3;
     dust.copy(DUST_DUSK).lerp(DUST_NIGHT, Math.max(G.street.value, MathUtils.smoothstep(night, 0.7, 0.95))).lerp(DUST_DAY, 1 - night).multiplyScalar(mean);
     horizon.lerp(dust, thick * 0.85);
-    zenith.lerp(dust.multiplyScalar(0.7), thick * 0.8);
+    zenith.lerp(dust.multiply(ASH), thick * 0.8);
 
     const day = MathUtils.clamp((h - 5.6) / (20.15 - 5.6), -0.3, 1.3);
     const sunEl = day < 0 || day > 1 ? -0.9 * (day < 0 ? -day : day - 1) : 0.84 * Math.sin(day * Math.PI) ** 0.8;
@@ -231,4 +231,6 @@ const dust = new Color();
 const DUST_DAY = new Color(1.75, 1.2, 0.72);
 const DUST_DUSK = new Color(8.5, 3, 0.62);
 const DUST_NIGHT = new Color(3.4, 2.1, 1.35);
+/** Dust overhead, away from the lights below it. */
+const ASH = new Color(0.4, 0.62, 1);
 const CITY_HAZE = new Color(0.05, 0.036, 0.029);

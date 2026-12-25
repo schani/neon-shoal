@@ -4,6 +4,7 @@ import { vec4 } from './tsl';
 
 /** Anything that moves by itself says so with `userData.dynamic`; it would leave its shadow behind in a cached map. */
 export const castsStill = (o: Object3D): boolean => o.castShadow && !o.userData.dynamic;
+export const castsMoving = (o: Object3D): boolean => o.castShadow && o.userData.dynamic === true;
 
 /** Draws shadow casters into a depth-only target. */
 export class DepthPass {
@@ -21,12 +22,12 @@ export class DepthPass {
     (m as unknown as { isShadowPassMaterial: boolean }).isShadowPassMaterial = true;
   }
 
-  /** `keep` draws things that move over what the target holds. */
+  /** `keep` draws over what the target holds. */
   draw(target: RenderTarget, camera: Camera, casts: (o: Object3D) => boolean, layer = 0, keep = false): void {
     const { renderer } = this;
     const { autoClear } = renderer;
     renderer.autoClear = !keep;
-    const restore = this.prepare(target, casts, layer, keep);
+    const restore = this.prepare(target, casts, layer, keep || casts === castsMoving);
     renderer.render(this.scene, camera);
     restore();
     renderer.autoClear = autoClear;

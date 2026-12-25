@@ -38,6 +38,9 @@ export interface Lens {
 
 const defaultLens = (): Lens => ({ focus: 0, aperture: 2, exposure: 0, glare: 1, vignette: 1, grain: 1, aberration: 1, motionBlur: 0.4, droplets: 0, grade: 'neutral' });
 
+/** Longest exposure of one frame in seconds, however slowly frames come. */
+const EXPOSED = 0.01;
+
 /** Stops a night seen from orbit gets on top. */
 const ABOVE = 0.35;
 
@@ -151,13 +154,13 @@ export class Pipeline {
     if (this.capturing) return;
     const { camera, features } = this;
     this.develop(dt);
-    this.shadows.update(dt, camera.position);
+    this.shadows.update(dt, camera);
     if (this.frame.light(camera, features.reflectionSteps > 0 && this.reflective(camera))) {
       this.exposure.jump();
       this.autofocus.jump();
     }
     if (this.lens.focus <= 0) this.autofocus.update(this.renderer, dt);
-    this.frame.finish(camera, null, this.optics(), dt);
+    this.frame.finish(camera, null, this.optics(dt), dt);
   }
 
   /**
@@ -172,7 +175,7 @@ export class Pipeline {
     camera.updateProjectionMatrix();
     const frame = (this.still ??= new Frame(this.ctx));
     const target = stillTarget(width, height);
-    const lens = this.optics();
+    const lens = this.optics(0);
     try {
       const focus = lens.focus || 1 / Math.max(1e-3, await this.autofocus.measure(this.renderer));
       const pupil = lens.stop > 0 ? focalLength(camera.fov) / lens.stop / 2 : 0;
@@ -242,9 +245,9 @@ export class Pipeline {
     return G.street.value > 0.05 || camera.position.distanceTo(G.focus.value as Vector3) * G.lens.value < 190;
   }
 
-  private optics(): Optics {
+  private optics(dt: number): Optics {
     const { lens } = this;
-    return { focus: Math.max(0, lens.focus), stop: lens.aperture, shutter: lens.motionBlur };
+    return { focus: Math.max(0, lens.focus), stop: lens.aperture, shutter: Math.min(lens.motionBlur, EXPOSED / Math.max(dt, 1e-3)) };
   }
 
   private develop(dt: number): void {

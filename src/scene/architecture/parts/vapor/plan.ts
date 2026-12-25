@@ -47,7 +47,7 @@ export interface Bow {
   sill: number;
   head: number;
   /** What the tenants did to it. */
-  state: 'glass' | 'boarded' | 'blocks' | 'frosted' | 'shaded' | 'lifted';
+  state: 'glass' | 'boarded' | 'blocks' | 'frosted' | 'shaded' | 'lifted' | 'walled';
   up: boolean;
   down: boolean;
 }
@@ -78,8 +78,8 @@ export interface Storey {
   ribs: { x: number; half: number; out: number }[];
   /** Raised lines round the building. */
   lines: { y: number; tall: number; out: number }[];
-  /** Fluted or tiled fields; `nth` storey of one. */
-  fields: { x0: number; x1: number; y0: number; y1: number; kind: 'flutes' | 'tiles'; nth: number }[];
+  /** Fluted or tiled fields, and paint round a row (`stripe`) or a column (`strip`) of windows; `nth` storey of one. */
+  fields: { x0: number; x1: number; y0: number; y1: number; kind: 'flutes' | 'tiles' | 'stripe' | 'strip'; nth: number }[];
   marks: readonly Mark[];
 }
 
@@ -95,7 +95,7 @@ const unit = (fill: Fill, u0: number, u1: number, y0: number, y1: number, more: 
 
 const ALTERED: Readonly<Record<string, Fill>> = { bricked: 'bricked', boarded: 'boarded', louvred: 'louvre', blocked: 'blocks', frosted: 'bath', sheeted: 'sheet' };
 const BUILT: Readonly<Record<Built, Fill>> = {
-  sash: 'sash', twin: 'sash', wide: 'sash', slim: 'sash', pane: 'sash', glass: 'sash', bath: 'bath', round: 'round', french: 'doors', cabin: 'doors', entry: 'doors',
+  sash: 'sash', twin: 'sash', wide: 'sash', high: 'sash', tall: 'sash', slim: 'sash', pane: 'sash', glass: 'sash', bath: 'bath', round: 'round', french: 'doors', cabin: 'doors', entry: 'doors',
   loggia: 'loggia', screen: 'screen', slot: 'slot', slit: 'blocks', shaft: 'blocks', door: 'door',
 };
 const fillOf = (o: Opening<Built>): Fill => ALTERED[o.acts.find((a) => ALTERED[a.what])?.what ?? ''] ?? BUILT[o.kind];
@@ -119,7 +119,7 @@ function reachOf(f: Tall): number {
       return 0;
   }
 }
-const RUNS = ['deck', 'brow', 'ribs', 'field'];
+const RUNS = ['deck', 'brow', 'ribs', 'field', 'stripe'];
 
 /** Part of a rectangle within the straight run, moved there whole if it can be; null if too little of it fits. */
 function within<T extends Rect>(o: T, a: number, b: number, least: number): T | null {
@@ -140,7 +140,7 @@ function claimed(o: Opening<Built>, w: number): Opening<Built> | null {
   return m > 0.001 && m < w - 0.001 ? { ...o, x0: o.whole.x0, x1: o.whole.x1 } : null;
 }
 
-const STATES: Choices<Bow['state']> = [['glass', 3], ['boarded', 1], ['blocks', 1], ['frosted', 1], ['shaded', 1.6], ['lifted', 1.6]];
+const STATES: readonly Bow['state'][] = ['glass', 'walled', 'shaded', 'blocks', 'lifted', 'boarded', 'frosted'];
 const USES: Choices<Balcony['use']> = [['open', 3], ['plants', 2], ['glazed', 1.8], ['laundry', 1.8], ['boxed', 1.1]];
 const MENDS: Choices<NonNullable<Unit['mended']>['with'] | null> = [[null, 3], ['boards', 1.4], ['bricks', 1.2], ['vent', 0.8], ['render', 0.8]];
 const SCRAPS: Choices<Scrap['kind']> = [['mended', 2.6], ['grille', 1.4], ['bricks', 1.6], ['box', 1], ['vent', 1.2], ['plaque', 0.7]];
@@ -167,7 +167,8 @@ export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
   if (k.rnd(54) < 0.35 && zone.kind === 'middle') out.lines = [0.16, 0.3, 0.44].slice(k.rnd(55) < 0.5 ? 0 : 2).map((y) => ({ y, tall: 0.05, out: 0.03 }));
   if (level === zone.to && level < building.to && k.rnd(52) < 0.6) out.lines.push({ y: h - 0.24, tall: 0.24, out: 0.12 + 0.14 * k.rnd(53) });
   if (b - a < 1.3) {
-    if (curved && !c.door) out.units = turret(c, k, zone.index, arc, b);
+    const from = curved ? arc : a;
+    if (b - from > 0.6 && !c.door) out.units = turret(c, k, zone.index, from, b);
     return out;
   }
   const sign = signOf(c, k, a, b);
@@ -182,6 +183,8 @@ export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
   const solid: Rect[] = [...(sign ? [{ ...sign, y0: 0, y1: h }] : []), ...things.filter((f) => f.rule.clears)];
   for (const f of things) element(out, c, s, f, curved && f.x0 < a + 0.4);
   windows(out, c, s, solid, { a, b, arc }, curved);
+  if (b - a < 4.4) settle(out, a, b, (i, n) => hash(c.cell * 4 + e, level, 3600 + i * 8 + n, 61));
+  gather(out);
   const [only] = out.units;
   if (only && out.units.length === 1 && !only.up && !only.down && only.u0 >= a && !out.bows.length && !out.balconies.some((o) => o.along || o.u1 - o.u0 > 3.4)) {
     // The one window of a wall is never quite where it is on the next floor.
@@ -227,8 +230,10 @@ function element(p: Storey, c: WallCtx, s: Slice<Built>, f: Tall<Built>, corner:
       const [wide, reach] = [x1 - x0, reachOf(f)];
       p.bows.push({
         x0, x1, reach, up, down,
-        round: Math.min(wide / 2 - 0.1, reach * (0.6 + 0.35 * f.r(104))), panes: 1 + Math.round(wide / 1.1),
-        sill: 0.45 + 0.35 * f.r(105) + 0.4 * own(5), head: 2.1 + 0.35 * f.r(106) + 0.3 * own(6), state: climb(STATES, level, (l) => own(7, l)),
+        round: Math.min(wide / 2 - 0.1, reach * (0.6 + 0.35 * f.r(104))), panes: Math.max(1, Math.round(wide / (0.7 + 0.8 * own(8)))),
+        sill: 0.4 + 0.3 * f.r(105) + 0.55 * own(5), head: 1.95 + 0.35 * f.r(106) + 0.5 * own(6), 
+        // Every storey of a bay another one, until all have had their turn.
+        state: STATES[(Math.floor(f.r(110) * 7) + level * (1 + Math.floor(f.r(111) * 6))) % 7]!,
       });
       p.units.push(unit('doors', x0 + 0.3, x1 - 0.3, 0.05, 2.2));
       return;
@@ -253,6 +258,10 @@ function element(p: Storey, c: WallCtx, s: Slice<Built>, f: Tall<Built>, corner:
     case 'field':
       if (f.y1 - f.y0 > 0.4) p.fields.push({ x0, x1, y0: f.y0, y1: f.y1, kind: f.r(109) < 0.6 ? 'flutes' : 'tiles', nth: level - f.from });
       return;
+    case 'stripe':
+    case 'strip':
+      p.fields.push({ x0, x1, y0: down ? 0 : 0.3, y1: up ? h : h - 0.35, kind: f.what, nth: level - f.from });
+      return;
     case 'escape':
     case 'scaffold':
     case 'mural':
@@ -261,12 +270,37 @@ function element(p: Storey, c: WallCtx, s: Slice<Built>, f: Tall<Built>, corner:
   }
 }
 
+/** Fit the paint to the windows it draws together, and drop it where there are none. */
+function gather(p: Storey): void {
+  p.fields = p.fields.flatMap((f) => {
+    if (f.kind !== 'stripe') return [f];
+    const own = p.units.filter((o) => o.u1 > f.x0 && o.u0 < f.x1 && o.y0 > 0.3 && !o.up);
+    if (!own.length) return [];
+    const [x0, x1] = [Math.min(f.x0, own[0]!.u0 - 0.12), Math.max(f.x1, own.at(-1)!.u1 + 0.12)];
+    return p.fields.some((o) => o !== f && o.x0 < x1 && o.x1 > x0) ? [] : [{ ...f, x0, x1, y0: Math.min(...own.map((o) => o.y0)) - 0.09, y1: Math.max(...own.map((o) => o.y1)) + 0.09 }];
+  });
+}
+
+/** Narrow walls have a window or two a storey, and every flat had them its own size and height. */
+function settle(p: Storey, a: number, b: number, r: (i: number, n: number) => number): void {
+  p.units.forEach((o, i) => {
+    if (!o.by || o.up || o.down || o.u0 < a || !['sash', 'bath', 'blocks', 'bricked', 'boarded', 'louvre', 'sheet', 'screen'].includes(o.fill)) return;
+    const [lo, hi] = [Math.max(a, (p.units[i - 1]?.u1 ?? a) + 0.15), Math.min(b, (p.units[i + 1]?.u0 ?? b) - 0.15)];
+    if (p.bows.some((t) => t.x0 < o.u1 && t.x1 > o.u0) || p.balconies.some((t) => t.u0 < hi && t.u1 > lo)) return;
+    const wide = Math.min(hi - lo, Math.max(0.5, (o.u1 - o.u0) * (0.6 + 0.9 * r(i, 0))));
+    const u0 = Math.max(lo, Math.min(hi - wide, o.u0 + (r(i, 1) - 0.5) * 0.7));
+    const y0 = Math.max(0.35, Math.min(1.7, o.y0 + (r(i, 2) - 0.5) * 0.8));
+    const y1 = Math.max(y0 + 0.55, Math.min(2.8, o.y1 + (r(i, 3) - 0.5) * 0.5));
+    Object.assign(o, { u0, u1: u0 + wide, y0, y1, by: { ...o.by, x0: u0, x1: u0 + wide, y0, y1 }, acts: o.acts.filter((v) => !v.at) });
+  });
+}
+
 /** The openings of the plan beside what is there already. */
 function windows(p: Storey, c: WallCtx, s: Slice<Built>, solid: readonly Rect[], { a, b, arc }: Span, curved: boolean): void {
   const { k } = p;
   const own = s.openings.flatMap((o) => (o.bay < 0 && o.kind !== 'door' ? [] : (claimed(o, c.w) ?? [])));
   const brow = k.kind === 'pairs' || k.rnd(56) < 0.35 ? 0.28 + 0.25 * k.rnd(22) : 0;
-  if (curved && !own.some((o) => (o.kind === 'pane' || o.kind === 'glass') && o.x0 < a + 0.3)) p.units.push(...rounded(c, k, s.zone.index, arc, a - 0.15));
+  if (curved && !own.some((o) => (o.kind === 'pane' || o.kind === 'glass') && o.x0 < a + 0.3)) p.units.push(...rounded(c, k, s.zone.index, arc, a - 0.15, b - a < 1.8));
   let edge = a;
   for (const o of own) {
     const pane = o.kind === 'pane' || o.kind === 'glass';
@@ -319,7 +353,7 @@ function put(p: Storey, c: WallCtx, k: Look, o: Opening<Built>, brow: number): v
       return void p.units.push(deck ? unit('doors', x0, x1, y0, y1, base) : unit('sash', x0, x1, 0.8 + 0.2 * o.r(107), y1 + 0.1, base));
     case 'round': {
       const half = Math.min(x1 - x0, 0.84) / 2;
-      const [x, y] = [(x0 + x1) / 2, Math.min(y0 + half, 2.2)];
+      const [x, y] = [(x0 + x1) / 2, Math.min(y0 + half, 2.2) + (c.level % 2 ? 0.16 : -0.16)];
       return void p.units.push(unit(fill, x - half, x + half, y - half, y + half, { ...base, brow: 0, acts: [] }));
     }
     case 'twin': {
@@ -340,22 +374,23 @@ function put(p: Storey, c: WallCtx, k: Look, o: Opening<Built>, brow: number): v
   }
 }
 
-/** Windows on the curve itself: the same all the way up a stretch of storeys, but for what became of each. */
-function rounded(c: WallCtx, k: Look, zone: number, from: number, to: number): Unit[] {
+/** Windows on the curve itself: the same all the way up a stretch of storeys, but for what became of each. `most`: it is most of the wall. */
+function rounded(c: WallCtx, k: Look, zone: number, from: number, to: number, most: boolean): Unit[] {
   const v = (n: number) => hash(c.building.id, zone, c.wall.edge, 460 + n);
   const t = (n: number) => hash(c.cell * 4 + c.wall.edge, c.level, 3960 + n, 61);
   const room = to - from;
-  if (room < 0.9 || v(0) < (k.kind === 'blind' ? 0.7 : 0.16)) return [];
+  if (room < 0.9 || (!most && v(0) < (k.kind === 'blind' ? 0.7 : 0.16))) return [];
   const whole = v(1) < 0.4;
   // Now and then somebody had it their own way.
-  const odd = t(20) < 0.24;
+  if (!most && t(26) < 0.16) return [];
+  const odd = t(20) < (most ? 0.8 : 0.5);
   const n = whole ? Math.max(1, Math.round(room / (0.9 + 0.7 * (odd ? t(21) : v(2))))) : room > 2 && (odd ? t(21) : v(2)) < 0.5 ? 2 : 1;
   const wide = whole ? room / n : Math.min(room / n - 0.2, 0.7 + 0.8 * (odd ? t(22) : v(3)));
-  const [low, high] = [0.55 + 0.6 * (odd ? t(23) : v(4)), 2.1 + 0.55 * v(5)];
+  const [low, high] = [0.4 + 0.6 * (odd ? t(23) : v(4)) + 0.3 * (c.level % 2), 2 + 0.7 * (odd ? t(25) : v(5))];
   return Array.from({ length: n }, (_, i) => {
     const m = from + (room * (i + 0.5)) / n + (whole ? 0 : (room / n - wide) * 0.5 * (t(24) - 0.5));
     const s = t(i);
-    const fill: Fill = s < 0.58 ? 'sash' : s < 0.7 ? 'blocks' : s < 0.8 ? 'bricked' : s < 0.9 ? 'louvre' : 'boarded';
+    const fill: Fill = s < 0.54 ? 'sash' : s < 0.7 ? 'blocks' : s < 0.8 ? 'bricked' : s < 0.9 ? 'louvre' : 'boarded';
     const trim = fill === 'sash' ? 0 : 0.3 * t(10 + i);
     return unit(fill, m - wide / 2 + 0.05, m + wide / 2 - 0.05 - trim * 0.4, low + trim, high);
   });
@@ -412,7 +447,7 @@ function signOf(c: WallCtx, k: Look, a: number, b: number): Feature | null {
 
 /** Something on the widest stretch of bare wall. */
 function mend(p: Storey, c: WallCtx, a: number, b: number, r: (n: number) => number): void {
-  const taken = [...p.units.map((o) => [o.u0, o.u1]), ...p.bows.map((o) => [o.x0, o.x1]), ...p.fields.map((o) => [o.x0, o.x1]), ...p.features.map((f) => [f.x0, f.x1]), [b, b]].sort((x, y) => x[0]! - y[0]!);
+  const taken = [...p.units.map((o) => [o.u0, o.u1]), ...p.bows.map((o) => [o.x0, o.x1]), ...p.fields.filter((o) => o.kind !== 'strip').map((o) => [o.x0, o.x1]), ...p.features.map((f) => [f.x0, f.x1]), [b, b]].sort((x, y) => x[0]! - y[0]!);
   let [x, from, wide] = [a, 0, 0];
   for (const [u, v] of taken) {
     if (u! - x > wide) [from, wide] = [x, u! - x];
