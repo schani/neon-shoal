@@ -29,7 +29,7 @@ export function mountPalette(ui: Ui): void {
     const b = h('button.stop-key', { type: 'button', role: 'radio', 'aria-label': `${s.name}. ${s.blurb}`, 'aria-keyshortcuts': s.id + 1, style: `--c:var(--line-${s.key})`, onclick: () => {
       game.uiSound('select');
       game.setStyle(s.id);
-    } }, h('img.thumb', { src: `/assets/ui/districts/${s.key}.webp`, alt: '', width: 168, height: 140 }), h('span.leg', {}, h('i')), h('span.stop-name', {}, s.name, ja(DISTRICT_JA[s.key])));
+    } }, h('img.thumb', { src: `${import.meta.env.BASE_URL}assets/ui/districts/${s.key}.webp`, alt: '', width: 168, height: 140 }), h('span.leg', {}, h('i')), h('span.stop-name', {}, s.name, ja(DISTRICT_JA[s.key])));
     hoverSound(ui, b);
     ui.tips.attach(b, () => ({ title: s.name, ja: DISTRICT_JA[s.key], key: String(s.id + 1), text: s.blurb }));
     store.watch((v) => v.style === s.id, (on) => attr(b, 'aria-checked', String(on)));

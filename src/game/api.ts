@@ -159,7 +159,7 @@ export interface GameView {
   prompt: string | null;
   /** Speech bubble of a resident being talked to. */
   speech: { name: string; text: string; color: number } | null;
-  stats: { fps: number; gpuMs: number; cpuMs: number; triangles: number; drawCalls: number };
+  stats: { fps: number; gpuMs: number; triangles: number };
   /** The player asked for a clean screen (H). */
   uiHidden: boolean;
   /** Last used input, for key glyphs. */

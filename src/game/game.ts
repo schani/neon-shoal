@@ -156,7 +156,7 @@ export class Game implements GameApi {
       probe: null,
       prompt: null,
       speech: null,
-      stats: { fps: 0, gpuMs: 0, cpuMs: 0, triangles: 0, drawCalls: 0 },
+      stats: { fps: 0, gpuMs: 0, triangles: 0 },
       uiHidden: false,
       device: 'mouse',
       hint: null,

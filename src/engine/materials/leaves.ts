@@ -9,7 +9,7 @@ export type LeafKind = (typeof LEAF_KINDS)[number];
 export const leafSeed = (kind: LeafKind, rnd: number): number => (LEAF_KINDS.indexOf(kind) + 0.02 + rnd * 0.96) / 4;
 
 const CARDS = 12;
-const URL_BASE = '/assets/leaves/';
+const URL_BASE = `${import.meta.env.BASE_URL}assets/leaves/`;
 
 /** Cards arranged from scanned leaves, three species of each kind. */
 export class LeafTextures {
