@@ -1,6 +1,7 @@
 import { CAST, type ContactShadows, Crowd, type Engine, G, Hold, type Piece, type View, WALKERS } from '../../engine';
-import { DECK_Y, doors, hash, LEVELS, levelTop, nodeCell, nodeId, type NodeId, nodeLevel, Rng } from '../../model';
+import { DECK_Y, doors, hash, homely, LEVELS, levelTop, nodeCell, nodeId, type NodeId, nodeLevel, Rng } from '../../model';
 import { type Doing, Performer } from './acting';
+import { Aloft } from './aloft';
 import type { Helm } from './boats';
 import { type Cart, inWay, type Streets } from './carts';
 import type { Passage } from './ferry';
@@ -136,6 +137,7 @@ export class People implements Streets {
   private readonly sight: Sight;
   private readonly wardrobe: Wardrobe;
   private readonly throng: Throng;
+  private readonly aloft: Aloft;
   private readonly audible: Folk;
   /** Feet near the camera. */
   readonly treads = new Treads();
@@ -163,6 +165,7 @@ export class People implements Streets {
     this.sight = new Sight(world.town);
     this.wardrobe = new Wardrobe(this.crowd);
     this.throng = this.wardrobe.throng = new Throng(this.crowd.walkers, this.sight, this.wardrobe, CAST);
+    this.aloft = new Aloft(world.town, this.crowd.walkers, this.sight, this.wardrobe, this.throng.alike);
     this.audible = { walkers: this.crowd.walkers, present: (i) => this.throng.present(i) };
     engine.await(this.crowd);
   }
@@ -220,9 +223,10 @@ export class People implements Streets {
     this.sight.survey();
     yield;
     this.sight.rebuild(street);
-    this.throng.alike.clear();
+    this.throng.alike.clear(this.crowd.walkers.low, WALKERS);
     this.people.forEach((p, i) => this.throng.alike.put(WALKERS + i, p.x, p.z));
     this.throng.rebuild(world, street, this.bustle(tier, street), fresh);
+    this.aloft.rebuild(world.outlooks, homely(world.rooms), fresh);
   }
 
   /** What the crowd has to walk around. */
@@ -239,7 +243,7 @@ export class People implements Streets {
   private bustle(tier: number, street: Pavement | null): number {
     if (this.world.rooms < HAMLET) return 0;
     const wish = street?.wish.reduce((a, b) => a + b, 0) ?? 0;
-    return Math.min(WALKERS, Math.round(Math.min(wish, this.world.rooms * PER_ROOM) * TIER_SHARE[tier]! * hourShare(G.hour.value) * (1 - 0.2 * G.rain.value)));
+    return Math.min(this.crowd.walkers.low, Math.round(Math.min(wish, this.world.rooms * PER_ROOM) * TIER_SHARE[tier]! * hourShare(G.hour.value) * (1 - 0.2 * G.rain.value)));
   }
 
   get street(): Pavement | null {
@@ -735,6 +739,7 @@ export class People implements Streets {
     sight.update(eye);
     this.wardrobe.update(eye, dt);
     throng.update(dt, G.time.value, eye, lookerOf(engine.camera, player), view, this.wanted, G.rain.value, others, this.carts);
+    this.aloft.update(dt, G.time.value, eye, view, Math.min(1, hourShare(G.hour.value) * 1.5), G.rain.value);
     crowd.walk(G.time.value);
     const { walkers: w } = crowd;
     for (let i = 0; i < w.high; i++) if (w.seen[i] === 2) treads.add(eye, w.x[i]!, w.y[i]!, w.z[i]!);

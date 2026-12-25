@@ -394,9 +394,9 @@ export class Throng {
   }
 
   private spawn(s: number, x: number, z: number): number {
-    const { walkers: w, state, rng, size } = this;
-    let i = rng.int(size);
-    for (let k = 0; state[i]; k++, i = (i + 1) % size) if (k >= size) return -1;
+    const { walkers: w, state, rng } = this;
+    let i = rng.int(w.low);
+    for (let k = 0; state[i]; k++, i = (i + 1) % w.low) if (k >= w.low) return -1;
     this.cell[i] = s;
     this.begin();
     this.cast(i, x, z, this.inView[s] === 1, Infinity, this.left < Infinity ? SWAPS : TRIES);
@@ -641,7 +641,7 @@ export class Throng {
     head.fill(-1);
     here.fill(0);
     rests.fill(0);
-    alike.clear();
+    alike.clear(w.low, size);
     const put = (j: number, x: number, z: number): void => {
       px[j] = x;
       pz[j] = z;

@@ -46,8 +46,9 @@ export interface Gait {
 
 /** People who walk and stand: one row each, in flat arrays that the scene writes and the crowd reads. */
 export class Walkers {
-  /** One past the last row in use. */
+  /** One past the last row in use of those in the streets, and the first of those who stay where they are, at the end. */
   high = 0;
+  low = WALKERS;
   /** 0 not drawn, 1 only if near, for its shadow, 2 drawn. */
   readonly seen = new Uint8Array(WALKERS);
   readonly x = new Float32Array(WALKERS);

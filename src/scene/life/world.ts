@@ -63,6 +63,8 @@ export class World {
   stalls: Spot[] = [];
   doors: StreetAnchor[] = [];
   readonly doorsAt = new Map<NodeId, StreetAnchor[]>();
+  /** Room on roofs, on balconies and at windows. */
+  outlooks: StreetAnchor[] = [];
   lamps: StreetAnchor[] = [];
   perches: StreetAnchor[] = [];
   /** Moorings along the quays, and steps down to the water. */
@@ -102,6 +104,7 @@ export class World {
     }
 
     const street = around?.street ?? [];
+    this.outlooks = street.filter((a) => a.kind === 'terrace' || a.kind === 'rail' || a.kind === 'window');
     this.lamps = street.filter((a) => a.kind === 'lamp');
     this.perches = street.filter((a) => a.kind === 'perch');
     this.berths = street.filter((a) => a.kind === 'berth');

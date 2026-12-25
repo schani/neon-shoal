@@ -82,17 +82,17 @@ export class Sight {
     return false;
   }
 
-  /** Nothing between the eye and a head at this point of a street. */
-  private clear(x: number, z: number): boolean {
+  /** Nothing between the eye and a head at this point, by default of a street. */
+  clear(x: number, z: number, y = DECK_Y + 2): boolean {
     const { from, half, side, tall } = this;
-    const [dx, dy, dz] = [from.x - x, from.y - DECK_Y - 2, from.z - z];
+    const [dx, dy, dz] = [from.x - x, from.y - y, from.z - z];
     const l = Math.hypot(dx, dz);
     const n = Math.ceil(l / STEP);
     for (let i = 1; i < n; i++) {
       const t = i / n;
       const [a, b] = [Math.floor((x + dx * t) / STEP) + half, Math.floor((z + dz * t) / STEP) + half];
       if (a < 0 || b < 0 || a >= side || b >= side) return true;
-      if (tall[b * side + a]! > DECK_Y + 2 + dy * t) return false;
+      if (tall[b * side + a]! > y + dy * t) return false;
     }
     return true;
   }

@@ -25,6 +25,7 @@ import { porch, quayLamp, stovepipe } from './parts/common/homely';
 import { buildingOf } from './parts/common/variety';
 import { runOf } from './plan/run';
 import { type Footing, overStreet } from './floor';
+import { floors, windows } from './outlook';
 import { Ground, isStreet } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
 
@@ -40,6 +41,10 @@ const AT_ONCE = 6;
 export const MANY = 200;
 /** Highest storey that looks different in a small town. */
 const LOW = 8;
+/** At most so many places on a roof, on the balconies of a storey and at its windows, and how far apart. */
+const ON_ROOF = [8, 0.85] as const;
+const ON_BALCONIES = [3, 1] as const;
+const AT_WINDOWS = 2;
 
 type Edges = [EdgeKind, EdgeKind, EdgeKind, EdgeKind];
 
@@ -198,11 +203,26 @@ export class Architecture {
     if (old?.key === key) return false;
     const { chunks, ...rest } = this.build(cell, level);
     this.engine.geometry.set(id, chunks);
+    rest.anchors.push(...this.outlooks(cell, level, { chunks, props: rest.props }));
     const footing = level === 1 ? overStreet(this.town, cell, { chunks, props: rest.props }) : [];
     const feet = footing.reduce((h, v) => (Math.imul(h, 31) + Math.round(v * 20)) | 0, 0);
     if (feet !== (old?.feet ?? 0)) for (let k = 0; k < 4; k++) if (isStreet(this.town, this.town.neighbor(cell, k))) this.dirty.add(this.town.neighbor(cell, k) * LEVELS);
     this.rooms.set(id, { key, footing, feet, ...rest });
     return true;
+  }
+
+  /** Where people can be seen from outside: on the roof, on balconies, at windows. */
+  private outlooks(cell: number, level: number, drawing: Pick<Drawing, 'chunks' | 'props'>): Anchor[] {
+    const { town } = this;
+    if (!level) return [];
+    const part = cell * LEVELS + level;
+    const foot = this.outline(cell, level);
+    const around = (by: number): [number, number, number, number] => [0, 1, 2, 3].map((i) => (i < 2 ? Math.min : Math.max)(...[0, 1, 2, 3].map((k) => foot[k * 2 + (i & 1)]!)) + (i < 2 ? -by : by)) as [number, number, number, number];
+    return [
+      ...(town.has(cell, level + 1) || this.reserved.has(part) ? [] : floors(drawing, part, levelTop(level), around(0), ON_ROOF[1], ON_ROOF[0])),
+      ...(level > 1 ? floors(drawing, part, levelBase(level), around(1.6), ON_BALCONIES[1], ON_BALCONIES[0]) : []),
+      ...(level > 1 ? windows(drawing, part, levelBase(level), AT_WINDOWS) : []),
+    ];
   }
 
   /** Storeys at the height of a street that stand beside it. */
