@@ -1,5 +1,5 @@
-"""Pictures as numpy arrays, by way of ffmpeg and cwebp."""
-import os, subprocess
+"""Pictures as numpy arrays, by way of ffmpeg and avifenc."""
+import os, struct, subprocess, zlib
 import numpy as np
 
 
@@ -17,20 +17,23 @@ def read(path, channels=3, size=None):
     return a[..., 0] if channels == 1 else a
 
 
-def write(path, a, quality, alpha_quality=None):
-    """WebP from an h × w × 3 or 4 array, or an h × w one for greyscale. Replaces the file in one step."""
-    if a.ndim == 2:
-        a = np.repeat(a[..., None], 3, axis=2)
-    data = (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
-    h, w, c = data.shape
-    pam = f'{path}.{os.getpid()}.pam'
-    with open(pam, 'wb') as f:
-        f.write(f'P7\nWIDTH {w}\nHEIGHT {h}\nDEPTH {c}\nMAXVAL 255\nTUPLTYPE {"RGB_ALPHA" if c == 4 else "RGB"}\nENDHDR\n'.encode())
-        f.write(data.tobytes())
-    extra = ['-alpha_q', str(alpha_quality)] if alpha_quality is not None else []
-    subprocess.run(['cwebp', '-quiet', '-m', '6', '-q', str(quality), '-sharp_yuv', *extra, pam, '-o', pam + '.webp'], check=True)
-    os.replace(pam + '.webp', path)
-    os.remove(pam)
+def png(data):
+    """8-bit PNG of an h × w × channels array."""
+    h, w = data.shape[:2]
+    c = 1 if data.ndim == 2 else data.shape[2]
+    chunk = lambda kind, body: struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
+    rows = np.concatenate([np.zeros((h, 1), np.uint8), data.reshape(h, w * c)], axis=1)
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>2I5B', w, h, 8, {1: 0, 3: 2, 4: 6}[c], 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows.tobytes(), 1)) + chunk(b'IEND', b'')
+
+
+def write(path, a, quality):
+    """AVIF from an h × w × 3 or 4 array, or an h × w one for greyscale. Replaces the file in one step."""
+    tmp = f'{path}.{os.getpid()}'
+    with open(tmp + '.png', 'wb') as f:
+        f.write(png((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)))
+    subprocess.run(['avifenc', '-s', '5', '-j', '2', '-q', str(quality), '--qalpha', '60', '-y', '400' if a.ndim == 2 else '420', tmp + '.png', tmp], check=True, capture_output=True)
+    os.replace(tmp, path)
+    os.remove(tmp + '.png')
 
 
 def shrink(a, n):

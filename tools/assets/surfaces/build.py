@@ -2,10 +2,10 @@
 """
 Turn raw scans into the city's texture files.  build.py <raw dir> <public/assets/surfaces> <src/engine/materials/surfaceSets.ts> [names...]
 
-Per set, each with a small first tier `*.s.webp`:
-  name.c.webp  colour; where paint covers the surface, grey, with 0.5 (linear) for the paint's typical brightness
-  name.n.webp  tangent normal at 1K, two greyscale planes: x, y
-  name.m.webp  four greyscale planes at half size: roughness, occlusion, paint (or metal, on bare metals), height
+Per set, each with a small first tier `*.s.avif`:
+  name.c.avif  colour; where paint covers the surface, grey, with 0.5 (linear) for the paint's typical brightness
+  name.n.avif  tangent normal at 1K, two greyscale planes: x, y
+  name.m.avif  four greyscale planes at half size: roughness, occlusion, paint (or metal, on bare metals), height
 What the shader has to know about a set is measured here and written to surfaceSets.ts.
 Needs numpy 2.3 or newer: older ones corrupt their input on Python 3.14.
 """
@@ -56,8 +56,11 @@ def prepare(job):
         normal = np.stack([-normal[..., 1], normal[..., 0]], axis=2)
 
     level = lum(color)
-    even = blur(np.log(level + 0.004), size / 9)
+    patch = size * spec.get('patch', 0.11)
+    even = blur(np.log(level + 0.004), patch)
     color *= np.exp((even.mean() - even) * spec.get('flatten', 0))[..., None]
+    even = blur(rough, patch)
+    rough = rough + (even.mean() - even) * spec.get('calm', 0)
     mean = color.mean(axis=(0, 1))
     color *= (1 + (lum(mean) / np.maximum(mean, 1e-4) - 1) * spec.get('neutral', 0)) * spec.get('gain', 1)
 
@@ -78,10 +81,10 @@ def prepare(job):
     q = lambda a: np.clip(a, 0, 1)
     planes = [q(rough), q(ao), q(mask), q(height)]
     n01 = normal * 0.5 + 0.5
-    for suffix, shrunk, (qc, qn, qm) in (('', 1, (62, 52, 60)), ('.s', size // 512, (50, 45, 50))):
-        write(f'{out}/{name}.c{suffix}.webp', srgb(shrink(color, shrunk)), qc)
-        write(f'{out}/{name}.n{suffix}.webp', np.concatenate([shrink(n01[..., i], max(shrunk, size // 1024)) for i in (0, 1)], axis=1), qn)
-        write(f'{out}/{name}.m{suffix}.webp', np.concatenate([shrink(p, shrunk * 2) for p in planes], axis=1), qm)
+    for suffix, shrunk, (qc, qp) in (('', 1, (48, 44)), ('.s', size // 512, (44, 42))):
+        write(f'{out}/{name}.c{suffix}.avif', srgb(shrink(color, shrunk)), qc)
+        write(f'{out}/{name}.n{suffix}.avif', np.concatenate([shrink(n01[..., i], max(shrunk, size // 1024)) for i in (0, 1)], axis=1), qp)
+        write(f'{out}/{name}.m{suffix}.avif', np.concatenate([shrink(p, shrunk * 2) for p in planes], axis=1), qp)
     return name, dict(
         hi=bool(spec.get('hi')), size=spec['m'], grid=spec.get('grid', (-1, -1)), relief=spec['relief'], painted=painted, metal=float(metal.mean()) > 0.4,
         mean=[round(float(v), 4) for v in np.median(bare[::11], axis=0)], rough=round(float(rough.mean()), 3), spread=round(lost[-1], 4), blend=half, cover=round(float(mask.mean()), 3),
