@@ -2,15 +2,18 @@ import { readFileSync } from 'node:fs';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
 import type { Avatar } from '../src/engine';
-import { unpack } from '../src/engine/actors/people/assets';
+import { bodyData, unpack } from '../src/engine/actors/people/assets';
 
-const info = JSON.parse(readFileSync('public/assets/people/bodies.json', 'utf8')) as { avatars: Avatar[]; bones: string[]; scale: number; streams: Parameters<typeof unpack>[0] };
+const info = JSON.parse(readFileSync('public/assets/people/crowd.json', 'utf8')) as { avatars: Avatar[]; bones: string[]; scale: number; streams: Record<'soon' | 'later', Parameters<typeof unpack>[0]> };
 await MeshoptDecoder.ready;
-const file = readFileSync('public/assets/people/bodies.bin');
-const stream = unpack(info.streams, file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
-const position = new Int16Array(stream('position').buffer);
-const [bone, weight] = [stream('bone'), stream('weight')];
-const index = new Uint32Array(stream('index').buffer);
+const [soon, later] = (['soon', 'later'] as const).map((k) => {
+  const file = readFileSync(`public/assets/people/crowd.${k}.bin`);
+  return bodyData(info.streams[k], file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+}) as [ReturnType<typeof bodyData>, ReturnType<typeof bodyData>];
+const position = Int16Array.from([...soon.streams[0], ...later.streams[0]]);
+const rig = Uint32Array.from([...soon.streams[3], ...later.streams[3]]);
+const [bone, weight] = [0, 1].map((k) => new Uint8Array(Uint32Array.from({ length: rig.length / 3 }, (_, i) => rig[i * 3 + k]!).buffer)) as [Uint8Array, Uint8Array];
+const index = Uint32Array.from([...soon.index, ...later.index]);
 const place = (v: number): number[] => [0, 1, 2].map((k) => (position[v * 4 + k]! / 32767) * info.scale + (k === 1 ? 1 : 0));
 const corners = ([start, count]: readonly number[]): number[] => [...new Set(index.subarray(start, start! + count!))];
 const joint = (a: Avatar, name: string): readonly number[] => a.bind[info.bones.indexOf(name)]!;

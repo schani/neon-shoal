@@ -333,13 +333,22 @@ function atlas({ pos, uv, kind }, tris) {
     const pace = Math.max(...[[0, 1], [1, 2], [2, 0]].map(([a, b]) => Math.hypot(uv[t[a] * 2] - uv[t[b] * 2], uv[t[a] * 2 + 1] - uv[t[b] * 2 + 1]) / Math.max(Math.hypot(...sub(p[a], p[b])), 1e-3)));
     for (const w of [[1 / 3, 1 / 3, 1 / 3], [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6]]) {
       const mean = (at, k, size) => w[0] * at[t[0] * size + k] + w[1] * at[t[1] * size + k] + w[2] * at[t[2] * size + k];
-      spots.push(mean(pos, 0, 3), mean(pos, 1, 3), mean(pos, 2, 3), ...face, mean(uv, 0, 2), mean(uv, 1, 2), pace, kind ? kind[t[0]] : 0);
+      spots.push([mean(pos, 0, 3), mean(pos, 1, 3), mean(pos, 2, 3), ...face, mean(uv, 0, 2), mean(uv, 1, 2), pace, kind ? kind[t[0]] : 0]);
     }
   }
-  const all = Float32Array.from(spots);
-  return (p, face) => {
+  const all = Float32Array.from(spots.sort((a, b) => a[1] - b[1]).flat());
+  return (p, face, kinds) => {
     let [best, at] = [Infinity, 0];
-    for (let i = 0; i < all.length; i += 10) {
+    let [low, high] = [0, spots.length];
+    while (low < high) {
+      const m = (low + high) >> 1;
+      if (all[m * 10 + 1] < p[1]) low = m + 1;
+      else high = m;
+    }
+    // Upwards and downwards from the same height, until height alone is further than the best.
+    for (const pace of [10, -10]) for (let i = (pace > 0 ? low : low - 1) * 10; i >= 0 && i < all.length && (all[i + 1] - p[1]) ** 2 < best; i += pace) {
+      // A jacket lies close to the trousers under it.
+      if (kind && !kinds.includes(all[i + 9])) continue;
       // What lies beneath or behind faces elsewhere.
       const d = (all[i] - p[0]) ** 2 + (all[i + 1] - p[1]) ** 2 + (all[i + 2] - p[2]) ** 2 + 4e-4 * (1 - (all[i + 3] * face[0] + all[i + 4] * face[1] + all[i + 5] * face[2]));
       if (d < best) [best, at] = [d, i];
@@ -423,7 +432,7 @@ export function settle({ pos, nrm, uv: chart, part, kind }, tris, count, [bent, 
     const t = [list[i], list[i + 1], list[i + 2]];
     const p = t.map((v) => [at[v * 3], at[v * 3 + 1], at[v * 3 + 2]]);
     const mid = [0, 1, 2].map((k) => (p[0][k] + p[1][k] + p[2][k]) / 3);
-    const [x, y, pace, is] = around(mid, unit(cross(sub(p[1], p[0]), sub(p[2], p[0]))));
+    const [x, y, pace, is] = around(mid, unit(cross(sub(p[1], p[0]), sub(p[2], p[0]))), kind && t.map((v) => kind[v]));
     // Across a seam of the picture a triangle lies on one side of it, and so must its corners.
     const reach = (q) => Math.hypot(...sub(q, mid)) * pace * 2 + 0.02;
     const likes = t.map((v, k) => {

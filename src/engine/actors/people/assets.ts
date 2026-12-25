@@ -34,6 +34,8 @@ export interface Avatar {
   /** Whether there is a picture of cut-out hair. */
   cards: boolean;
   height: number;
+  /** How far above the ground their own jacket ends. */
+  hem: number;
   /** Linear colour of jacket, trousers and shoes as photographed. */
   tones: readonly (readonly [number, number, number])[];
   /** The same of the skin. */
@@ -69,7 +71,16 @@ export interface PeopleAssets {
   /** Total frames, then per frame one row for the pelvis position and one per moved bone. */
   frames: number;
   motion: Uint32Array;
-  vertices: { count: number; position: Int16Array; normal: Int8Array; uv: Uint16Array; rig: Uint32Array };
+  /** The finest level that `mesh` holds. */
+  first: number;
+  mesh: BodyData;
+  /** How many corners and indices there are with those of finer levels, which follow, and what they are. */
+  size: { corners: number; indices: number };
+  finer: () => Promise<BodyData>;
+}
+/** Position, normal, texture coordinates and bones of every corner, and the triangles. */
+export interface BodyData {
+  streams: readonly [Int16Array, Int8Array, Uint16Array, Uint32Array];
   index: Uint32Array;
 }
 
@@ -98,14 +109,22 @@ export function unpack(table: Readonly<Record<string, Stream>>, bundle: ArrayBuf
   };
 }
 
-/** Everything but the pictures: about 2.5 MB. */
-export async function loadPeople(): Promise<PeopleAssets> {
-  const [info, bodies, track, motion] = await Promise.all([get('bodies.json').then((r) => r.json()), get('bodies.bin').then((r) => r.arrayBuffer()), get('acts.json').then((r) => r.json()), get('acts.bin').then((r) => r.arrayBuffer()), MeshoptDecoder.ready]);
-  const stream = unpack(info.streams, bodies);
-  const count = info.streams.position.count as number;
+export function bodyData(table: Readonly<Record<string, Stream>>, bundle: ArrayBuffer): BodyData {
+  const stream = unpack(table, bundle);
   // Bones, weights and flags travel as one word each, unpacked in the shader.
-  const rig = new Uint32Array(count * 3);
+  const rig = new Uint32Array(table.position!.count * 3);
   (['bone', 'weight', 'flag'] as const).forEach((k, c) => new Uint32Array(stream(k).buffer).forEach((v, i) => (rig[i * 3 + c] = v)));
+  return {
+    streams: [new Int16Array(stream('position').buffer), new Int8Array(stream('normal').buffer), new Uint16Array(stream('uv').buffer).map((v) => (v * 65535) / 4095), rig],
+    index: new Uint32Array(stream('index').buffer),
+  };
+}
+
+const bundle = (name: string): Promise<ArrayBuffer> => get(name).then((r) => r.arrayBuffer());
+/** What it takes to stand and move, without pictures. */
+export async function loadPeople(): Promise<PeopleAssets> {
+  const [info, bodies, track, motion] = await Promise.all([get('crowd.json').then((r) => r.json()), bundle('crowd.soon.bin'), get('acts.json').then((r) => r.json()), bundle('acts.bin'), MeshoptDecoder.ready]);
+  const { soon, later } = info.streams;
   const rows = track.frames * track.rows;
   const frames = new Uint8Array(rows * 8);
   MeshoptDecoder.decodeVertexBuffer(frames, rows, 8, new Uint8Array(motion));
@@ -119,14 +138,10 @@ export async function loadPeople(): Promise<PeopleAssets> {
     reach: track.reach,
     frames: track.frames,
     motion: new Uint32Array(frames.buffer),
-    vertices: {
-      count,
-      position: new Int16Array(stream('position').buffer),
-      normal: new Int8Array(stream('normal').buffer),
-      uv: new Uint16Array(stream('uv').buffer).map((v) => (v * 65535) / 4095),
-      rig,
-    },
-    index: new Uint32Array(stream('index').buffer),
+    first: info.first,
+    mesh: bodyData(soon, bodies),
+    size: { corners: soon.position.count + later.position.count, indices: soon.index.count + later.index.count },
+    finer: async () => bodyData(later, await bundle('crowd.later.bin')),
   };
 }
 

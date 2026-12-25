@@ -1,4 +1,4 @@
-import { type Avatar, coatCut, type Crowd, Hold, linear, Paint, type Piece } from '../../engine';
+import { type Avatar, coatCut, coatOver, type Crowd, Hold, linear, Paint, type Piece } from '../../engine';
 import { Rng } from '../../model';
 import type { Keys } from './lookalikes';
 import type { Burden } from './manners';
@@ -44,7 +44,7 @@ const WOOL = [0x34322f, 0x4a4036, 0x303a48, 0x565046, 0x43494e, 0x786b57, 0x6b6f
 /** Of those with a strip that throws light back. */
 const WORK = [0x34435a, 0x9c5a3c, 0x5d6358, 0xa38c45, 0x3a3d42, 0x8d9296];
 /** One in twelve stands out. */
-const LOUD = [0x8c423b, 0xa98a4c, 0xa86444, 0x3f557f, 0x7f4a5c, 0x5d7048, 0xa0514a];
+const LOUD = [0x8c423b, 0xa98a4c, 0xa86444, 0x3f557f, 0x66484f, 0x5d7048, 0xa0514a];
 const SUITS = [0x1c1e23, 0x23262c, 0x222a3a, 0x2c3444, 0x3a3d42, 0x4b4f55, 0x37302a, 0x62605a];
 const LEATHER = [0x0f0e0e, 0x141313, 0x1f1712, 0x2b1d14, 0x161a20, 0x3a2a1c, 0x24262a];
 const PALE = [0x8f8876, 0xa39c8c, 0x5c6f86, 0x7d8ea2, 0x4f3f38, 0xb8b4aa];
@@ -84,8 +84,8 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   const wears: Piece[] = [];
   const rain: Piece[] = [];
   // Jackets, car coats, long ones.
-  const long = r.pick([0, 0, 1, 1, 2]);
-  const length = [r.range(0.3, 0.42), r.range(0.5, 0.72), r.range(0.86, 0.98)][long]!;
+  const length = Math.max([r.range(0.3, 0.42), r.range(0.5, 0.72), r.range(0.86, 0.98)][r.pick([0, 0, 1, 1, 2])]!, coatOver(avatars[avatar]!.hem));
+  const long = length > 0.8 ? 2 : length > 0.45 ? 1 : 0;
   const belt = long > 0 && r.chance(0.35);
   const form = belt ? 1 : 0;
   const cut = coatCut(length, { belt, tape: !belt && r.chance(0.2), piping: r.chance(0.16) });

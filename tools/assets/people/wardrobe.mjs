@@ -1,6 +1,7 @@
 // What people wear and carry over the scanned clothes: coats and masks fitted to each body, and things that hang on a hand, a head or a back.
 import { Region } from './bodies.mjs';
 import { Bvh } from './bvh.mjs';
+import { crease, fallen } from './folds.mjs';
 import { BONES, INDEX } from './rig.mjs';
 import { cross, dress, grid, join, levels, normalsOf, relax, settle, tidy, trim, unit } from './shell.mjs';
 
@@ -15,9 +16,9 @@ const step = (a, b, x) => {
 const boneOf = (body, v) => BONES[body.bone[v * 4]][0];
 const joint = (body, name) => body.bind[INDEX.get(name)];
 
-/** Texture layer, region, openness, cover. */
+/** Texture layer, region, openness; `cover`: 1 where a coat hides it, 4 where a coat has no folds. */
 const piece = (layer) => ({ pos: [], nrm: [], uv: [], bone: [], weight: [], flag: [], layer, lods: [[], [], [], []], count: 0 });
-function push(p, [x, y, z], n, [u, v], weights, region, open) {
+function push(p, [x, y, z], n, [u, v], weights, region, open, cover = 0) {
   if ([x, y, z, ...[...weights].flat()].some((c) => !Number.isFinite(c))) throw new Error('A vertex without a place or a bone');
   p.pos.push(x, y, z);
   p.nrm.push(...n);
@@ -28,22 +29,21 @@ function push(p, [x, y, z], n, [u, v], weights, region, open) {
     p.bone.push(four[k]?.[0] ?? 0);
     p.weight.push(four[k] ? four[k][1] / sum : 0);
   }
-  p.flag.push(p.layer, region, Math.round(open * 255), 0);
+  p.flag.push(p.layer, region, Math.round(open * 255), cover);
   return p.count++;
 }
 const three = (a, v) => [a[v * 3], a[v * 3 + 1], a[v * 3 + 2]];
 
 /** The same for both coats of a body. */
 const sleeves = new WeakMap();
-/** A long raincoat: with the hood up, or open at the collar. */
-export function coat(body, layer, hooded) {
+/** The surface of a coat as it is cut, with its hood up or open at the collar, and where its corners lie on the chart. */
+function tailor(body, hooded, hem) {
   const { pos } = body;
   const neck = joint(body, 'Neck');
   const pelvis = joint(body, 'Pelvis');
   const eye = joint(body, 'LEye');
   const hand = ['L_Hand', 'R_Hand'].map((n) => joint(body, n));
   const fore = ['L_Forearm', 'R_Forearm'].map((n) => joint(body, n));
-  const hem = hooded ? 0.52 : 0.36;
   const trunk = [];
   const arms = [];
   const sort = (list, hair) => {
@@ -61,13 +61,8 @@ export function coat(body, layer, hooded) {
   // A hood closes over the head; hair is not drawn under it.
   if (!hooded) sort(body.cards, true);
 
-  const folds = (x, z) => {
-    const a = Math.atan2(x, z);
-    return 0.6 * Math.sin(a * 3 + 0.6) + 0.4 * Math.sin(a * 7 + 2.1);
-  };
   const d = around(pos, trunk, (x, y) => 0.016 + (hooded ? 0.014 : 0.008) * step(neck[1] - 0.02, neck[1] + 0.06, y));
   drape(d, neck[1] - 0.27, hooded ? 0.045 : 0.03);
-  alter(d, (v, x, y, z) => v + folds(x, z - neck[2]) * 0.012 * step(pelvis[1] + 0.12, hem, y) + 0.004 * Math.sin(y * 38 + Math.sin(x * 21) * 2) * step(neck[1], pelvis[1], y));
   if (hooded) {
     // The hood stands forward of the brow, and away from the crown.
     const still = d.slice();
@@ -100,11 +95,40 @@ export function coat(body, layer, hooded) {
     cut = trim(cut, (x, y, z) => neck[1] + 0.075 - 0.3 * (z - neck[2]) - y);
     cut = trim(cut, (x, y, z) => (z > neck[2] ? Math.abs(x) - 0.42 * (y - neck[1] + 0.1) : 1));
   }
-  const m = tidy(cut);
+  // Sleeves are sewn in at 0.1.
+  const shoulder = Math.abs(joint(body, 'L_UpperArm')[0]) + 0.02;
+  /** One chart round the trunk with its seam at the back, one round each sleeve. */
+  const chart = ([x, y, z], arm) => {
+    if (!arm) return [(Math.atan2(x, z - neck[2]) / (Math.PI * 2) + 0.5) * 0.96, y / 2.2];
+    const s = x > 0 ? 0 : 1;
+    return [((Math.atan2(z - fore[s][2], y - (fore[s][1] - (Math.abs(x) - Math.abs(fore[s][0])) * 0.95)) / (Math.PI * 2)) + 0.5) * 0.48, (Math.abs(x) - shoulder) / 1.7 + 0.1];
+  };
+  return { m: tidy(cut), d, trunk: trunkOnly, neck, eye, pelvis, hand, shoulder, chart, skin: [...trunk, ...arms] };
+}
+
+let folds;
+/** Sees to the folds of all coats, before the first is made: down to the hip those of a hooded jacket, below those of a long dress. */
+export function sew(jacket, dress) {
+  const model = (body, share) => {
+    const cut = tailor(body, true, 0.36);
+    const sleeve = Array.from({ length: cut.m.pos.length / 3 }, (_, v) => Math.abs(cut.m.pos[v * 3]) > cut.shoulder - 0.02 && value(cut.trunk, ...three(cut.m.pos, v)) > 0.02);
+    return { cut, sleeve, body, share: (q, arm) => share(q, arm, cut) };
+  };
+  return (folds ??= crease([
+    // Without its buttons and what looks out of its hood; and without what hangs from the hips of the other.
+    model(jacket, ([x, y, z], arm, { neck, eye }) => (arm ? 1 : step(1.08, 1.15, y) * (z < neck[2] ? 1 : y < neck[1] + 0.06 ? step(0.035, 0.06, Math.abs(x)) : step(1.35, 1.8, Math.hypot(x / 0.083, (y - eye[1] + 0.03) / 0.125))))),
+    model(dress, ([x, y, z], arm, { neck }) => (arm ? 0 : step(1.15, 1.08, y) * (Math.abs(y - 0.86) < 0.07 && Math.abs(z - neck[2]) < Math.abs(x) * 0.3 ? 0 : 1))),
+  ]));
+}
+
+/** A long raincoat: with the hood up, or open at the collar. */
+export function coat(body, layer, hooded) {
+  const hem = hooded ? 0.52 : 0.36;
+  const { m, d, neck, pelvis, hand, shoulder, chart, skin } = tailor(body, hooded, hem);
   const [cloth, sewn] = [m.pos.length / 3, m.tris.length];
   const edge = hooded ? [] : collar(m, d, neck);
   const nrm = normalsOf(m.pos, m.tris);
-  const weights = dress(m.pos, m.tris, body, [...trunk, ...arms], 7);
+  const weights = dress(m.pos, m.tris, body, skin, 7);
   const legs = new Set(['L_Thigh', 'R_Thigh', 'L_Calf', 'R_Calf'].map((n) => INDEX.get(n)));
   const armBones = new Set(BONES.flatMap(([n], i) => (/UpperArm|Forearm|Hand|Finger/.test(n) ? [i] : [])));
   const inArm = weights.map((w) => [...w].reduce((s, [b, v]) => s + (armBones.has(b) ? v : 0), 0));
@@ -124,7 +148,6 @@ export function coat(body, layer, hooded) {
     w.set(INDEX.get(nx > 0 ? 'HemL' : 'HemR'), low * nx * nx);
   });
 
-  // One chart round the trunk with its seam at the back, one round each sleeve.
   const out = piece(layer);
   const made = new Map();
   const open = (i) => {
@@ -134,26 +157,26 @@ export function coat(body, layer, hooded) {
     const under = i < cloth ? Math.min(1, ...edge.map((e) => Math.hypot(x - e[0], y - e[1], z - e[2]) / 0.035)) : 1;
     return ([0.03, 0.06, 0.12].reduce((s, t) => s + Math.min(1, Math.max(0, value(d, x + n[0] * t, y + n[1] * t, z + n[2] * t)) / t), 0) / 3) * (0.35 + 0.65 * under);
   };
-  // Sleeves are sewn in at 0.1.
-  const shoulder = Math.abs(joint(body, 'L_UpperArm')[0]) + 0.02;
-  const chart = (i, arm) => {
-    const [x, y, z] = three(m.pos, i);
-    if (!arm) return [(Math.atan2(x, z - neck[2]) / (Math.PI * 2) + 0.5) * 0.96, y / 2.2];
-    const s = x > 0 ? 0 : 1;
-    return [((Math.atan2(z - fore[s][2], y - (fore[s][1] - (Math.abs(x) - Math.abs(fore[s][0])) * 0.95)) / (Math.PI * 2)) + 0.5) * 0.48, (Math.abs(x) - shoulder) / 1.7 + 0.1];
-  };
   const [tris, extra] = [[], []];
+  const armed = (t) => t.reduce((s, v) => s + inArm[v], 0) > 0.6 && t.reduce((s, v) => s + Math.abs(m.pos[v * 3]), 0) / 3 - shoulder > -0.02;
+  // How far out the cloth lies: the collar flat, and as far on both sides of the seam round an arm.
+  const stands = Array.from({ length: cloth }, () => []);
+  for (let i = 0; i < sewn; i += 3) {
+    const t = [m.tris[i], m.tris[i + 1], m.tris[i + 2]];
+    const arm = armed(t);
+    for (const v of t) stands[v][+arm] ??= fallen(folds, chart(three(m.pos, v), arm), arm) * (hooded ? 1 : step(neck[1] + 0.02, neck[1] - 0.08, m.pos[v * 3 + 1]));
+  }
+  const fall = stands.map(([a, b]) => ((a ?? b) + (b ?? a)) / 2);
   for (let i = 0; i < m.tris.length; i += 3) {
     const t = [m.tris[i], m.tris[i + 1], m.tris[i + 2]];
-    const beyond = t.reduce((s, v) => s + Math.abs(m.pos[v * 3]), 0) / 3 - shoulder;
-    const arm = t.reduce((s, v) => s + inArm[v], 0) > 0.6 && beyond > -0.02;
-    const uvs = t.map((v) => chart(v, arm));
+    const arm = armed(t);
+    const uvs = t.map((v) => chart(three(m.pos, v), arm));
     const [span, turn] = arm ? [0.24, 0.48] : [0.48, 0.96];
     const wraps = Math.max(...uvs.map((u) => u[0])) - Math.min(...uvs.map((u) => u[0])) > span;
     t.forEach((v, k) => {
       const shift = wraps && uvs[k][0] < span;
       const key = `${v},${arm},${shift}`;
-      if (!made.has(key)) made.set(key, push(out, three(m.pos, v), three(nrm, v), [uvs[k][0] + (shift ? turn : 0), uvs[k][1]], weights[v], Region.coat, open(v)));
+      if (!made.has(key)) made.set(key, push(out, add(three(m.pos, v), three(nrm, v), fall[v] ?? 0), three(nrm, v), [uvs[k][0] + (shift ? turn : 0), uvs[k][1]], weights[v], Region.coat, open(v), v < cloth ? 0 : 4));
       (i < sewn ? tris : extra).push(made.get(key));
     });
   }
@@ -170,7 +193,7 @@ export function coat(body, layer, hooded) {
       for (const v of [list[i], list[i + 2], list[i + 1]]) {
         if (!lining.has(v)) {
           const w = [0, 1, 2, 3].map((k) => [out.bone[v * 4 + k], out.weight[v * 4 + k]]);
-          lining.set(v, push(out, three(out.pos, v), three(out.nrm, v).map((c) => -c), out.uv.slice(v * 2, v * 2 + 2), w, Region.coat, 0.5));
+          lining.set(v, push(out, three(out.pos, v), three(out.nrm, v).map((c) => -c), out.uv.slice(v * 2, v * 2 + 2), w, Region.coat, 0.5, out.flag[v * 4 + 3]));
         }
         both.push(lining.get(v));
       }
@@ -249,12 +272,15 @@ export function covered(body) {
   return Array.from({ length: body.count }, (_, v) => {
     const b = boneOf(body, v);
     const [x, y, z] = three(body.pos, v);
-    if (body.part[v] !== 0 || y > neck[1] - 0.11 || y < 0.56 || /Hand|Finger|Foot|Toe|Calf|Neck|Head/.test(b)) return 0;
+    if (body.part[v] !== 0 || y < 0.56 || /Hand|Finger|Foot|Toe|Calf|Neck|Head/.test(b)) return 0;
+    // An open collar shows what is worn round the neck.
+    const nape = z < neck[2] ? neck[1] - 0.02 : neck[1] - 0.11 + Math.max(0, Math.abs(x) - 0.06) * 2;
+    if (y > (Math.abs(x) < 0.075 ? neck[1] - 0.11 : nape)) return 0;
     if (!/Forearm/.test(b)) return 1;
     const s = x > 0 ? 'L' : 'R';
     const [h, f] = [joint(body, `${s}_Hand`), joint(body, `${s}_Forearm`)];
     const l = Math.hypot(h[0] - f[0], h[1] - f[1], h[2] - f[2]);
-    return ([x, y, z].reduce((sum, c, k) => sum + (h[k] - c) * (h[k] - f[k]), 0) / l > 0.045) ? 1 : 0;
+    return ([x, y, z].reduce((sum, c, k) => sum + (h[k] - c) * (h[k] - f[k]), 0) / l > 0.012) ? 1 : 0;
   });
 }
 
@@ -865,6 +891,8 @@ const made = (...parts) => {
   for (const f of parts) f(p);
   return p;
 };
+/** What is left of handles from afar. */
+const loop = (r, y, z) => tube(r, [[0, y, z], [0, 0, 0], [0, y, -z]], [0.008, 0.007, 0.008], 3, false);
 /** A canvas bag on two long handles. */
 export const tote = () => {
   const body = moved(pillow([0.09, 0.4, 0.37], { square: 0.6, ends: 14, sag: 0.5, folds: 0.05 }), [0, -0.47, 0]);
@@ -876,7 +904,7 @@ export const tote = () => {
         ribbon(r, line, line.map(() => [s, 0, 0]), 0.022, 0.003);
       }
     }, 0, 1),
-    only('bag', Region.gear, (r) => loft(r, body, 6, 3), 2, 3),
+    only('bag', Region.gear, (r) => (loft(r, body, 6, 3), loop(r, -0.29, 0.085)), 2, 3),
   );
 };
 /** A paper carrier from a shop: sharp edges, cord handles. */
@@ -885,7 +913,7 @@ export const sack = () => made(
     block(r, [0, -0.36, 0], [0.11, 0.34, 0.27], 0.002, 1);
     for (const s of [1, -1]) tube(r, [[s * 0.05, -0.19, 0.06], [s * 0.02, -0.07, 0.035], [0, 0, 0], [s * 0.02, -0.07, -0.035], [s * 0.05, -0.19, -0.06]], [0.0028, 0.0026, 0.0026, 0.0026, 0.0028], 4, false);
   }, 0, 1),
-  only('bag', Region.bag, (r) => block(r, [0, -0.36, 0], [0.11, 0.34, 0.27], 0.002, 1), 2, 3),
+  only('bag', Region.bag, (r) => (block(r, [0, -0.36, 0], [0.11, 0.34, 0.27], 0.002, 1), loop(r, -0.19, 0.06)), 2, 3),
 );
 /** A soft case for a guitar, worn on the back. */
 export const guitar = () => {
@@ -980,7 +1008,7 @@ export const purse = () => {
   return made(
     only('bag', Region.gear, (r) => (loft(r, body, 20, 8), loft(r, flap, 20, 5), handles(r, { x: 0.03, y: -0.135, z: 0.07, w: 0.014 })), 0, 1),
     only('bag', Region.steel, (r) => [1, -1].forEach((s) => block(r, [s * 0.052, -0.225, 0], [0.008, 0.02, 0.03], 0.003, 1)), 0),
-    only('bag', Region.gear, (r) => loft(r, body, 7, 3), 2, 3),
+    only('bag', Region.gear, (r) => (loft(r, body, 7, 3), loop(r, -0.135, 0.07)), 2, 3),
   );
 };
 /** A sports bag, round and long, with a pocket at each end. */
@@ -990,13 +1018,15 @@ export const holdall = () => {
     const sag = 1 + 0.04 * Math.sin(t * 11) * Math.cos(a) + 0.03 * Math.sin(a * 4 + t * 6);
     return [Math.sin(a) * 0.082 * shut * sag, -0.255 + Math.cos(a) * 0.12 * shut * sag - 0.012 * Math.sin(t * Math.PI), 0.24 - 0.48 * t];
   };
+  // Of three rings two are close to the ends.
+  const blunt = (t) => (t < 1 / 3 ? 0.12 * t : t < 2 / 3 ? 0.04 + 2.76 * (t - 1 / 3) : 0.96 + 0.12 * (t - 2 / 3));
   return made(
     only('bag', Region.gear, (r) => {
       loft(r, body, 18, 14);
       handles(r, { x: 0.045, y: -0.16, z: 0.1, w: 0.026 });
       for (const s of [1, -1]) for (const z of [0.1, -0.1]) ribbon(r, [[s * 0.045, -0.155, z], [s * 0.079, -0.215, z], [s * 0.086, -0.27, z], [s * 0.06, -0.345, z]], [[s, 1, 0], [s, 0.4, 0], [s, 0, 0], [s, -0.8, 0]].map(unit), 0.026, 0.004);
     }, 0, 1),
-    only('bag', Region.gear, (r) => loft(r, body, 7, 3), 2, 3),
+    only('bag', Region.gear, (r) => (loft(r, (a, t) => body(a, blunt(t)), 7, 3), loop(r, -0.16, 0.1)), 2, 3),
   );
 };
 /** Fruit in a net. */
@@ -1010,7 +1040,8 @@ export const net = () => {
   return made(
     only('bag', Region.gear, (r) => fruit.forEach((f) => loft(r, ball(f, 0.038), 8, 5)), 0, 1),
     only('bag', Region.gear, (r) => loft(r, ball([0, -0.31, 0], 0.095), 7, 4), 2, 3),
-    only('bag', Region.card, (r) => tube(r, [[0, 0.004, 0.012], [0, 0.006, -0.012], [0, -0.03, 0], [0, -0.15, 0], [0, -0.19, 0]], [0.004, 0.004, 0.006, 0.008, 0.024], 6), 0, 1, 2),
+    only('bag', Region.card, (r) => tube(r, [[0, 0.004, 0.012], [0, 0.006, -0.012], [0, -0.03, 0], [0, -0.15, 0], [0, -0.19, 0]], [0.004, 0.004, 0.006, 0.008, 0.024], 6), 0, 1),
+    only('bag', Region.card, (r) => tube(r, [[0, 0.004, 0], [0, -0.23, 0]], [0.007, 0.012], 3, false), 2, 3),
   );
 };
 const carton = (r, [x, y, z], [w, h, d], cells) => block(r, [x, y, z], [w, h, d], 0.006, cells);

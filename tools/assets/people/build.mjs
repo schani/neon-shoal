@@ -10,9 +10,9 @@ import { MeshoptEncoder } from 'meshoptimizer/encoder';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { AVATARS } from './avatars.mjs';
 import { beastTextures, bird, cat, dog } from './beasts.mjs';
-import { bakeBody, spans } from './bodies.mjs';
+import { bakeBody, Region, spans } from './bodies.mjs';
 import { bakeClip, CLIPS, REACH } from './clips.mjs';
-import { bundle, Indices, optimize, packBeast, pick, POSITION_SCALE, Vertices } from './pack.mjs';
+import { ahead, bundle, Indices, optimize, packBeast, pick, POSITION_SCALE, Vertices } from './pack.mjs';
 import { BONES, MOVED, PARENT } from './rig.mjs';
 import { avif, bakeFabrics, bakeShared, bakeTextures } from './textures.mjs';
 import * as wardrobe from './wardrobe.mjs';
@@ -29,6 +29,11 @@ const save = (name, data) => {
   console.log(name, (data.length / 1e6).toFixed(2), 'MB');
 };
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
+/** What the folds of coats are taken from: a hooded jacket and a long dress. */
+const sew = async () => wardrobe.sew(...(await Promise.all(['Male_Adult_18', 'Female_Adult_06'].map(async (n) => {
+  const b = await bakeBody(join(raw, 'av', n), n);
+  return { ...b, ...b.mesh };
+}))));
 
 if (what === 'motion') {
   const clips = CLIPS.map((c) => bakeClip(join(raw, 'anim'), c));
@@ -59,6 +64,7 @@ if (what === 'motion') {
   };
   // Cloth without a photograph shares the layer after the last body.
   const plain = AVATARS.length * 2;
+  await sew();
   for (const [name, , sex, role] of AVATARS) {
     const b = await bakeBody(join(raw, 'av', name), name);
     const layer = avatars.length * 2;
@@ -69,7 +75,7 @@ if (what === 'motion') {
     const { order, lists } = optimize(m.count, [...b.lods.flat(), ...b.lods.map(([, hair]) => wardrobe.under({ ...b, ...m }, hair))]);
     const base = vertices.add(pick({ ...m, flag }, order, WIDTHS));
     // What even the shortest coat covers comes last, to be left out under one.
-    const inner = order.map((v) => hidden[v] && m.pos[v * 3 + 1] > 0.92);
+    const inner = order.map((v) => hidden[v] && (m.pos[v * 3 + 1] > 0.92 || Math.abs(m.pos[v * 3]) > 0.3));
     const lods = b.lods.map((_, l) => {
       const [kept, gone] = [[], []];
       for (let i = 0; i < lists[l * 2].length; i += 3) {
@@ -79,26 +85,32 @@ if (what === 'motion') {
       return { solid: indices.add(Uint32Array.from([...kept, ...gone]), base), coated: kept.length, hair: indices.add(lists[l * 2 + 1], base) };
     });
     const under = b.lods.map((_, l) => indices.add(lists[b.lods.length * 2 + l], base));
-    avatars.push({ name, sex, role, hat: b.tex.hat || wardrobe.bushy(b), cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries({ hood: wardrobe.coat(b, plain, true), coat: wardrobe.coat(b, plain, false), mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) }).map(([k, p]) => [k, wear(p)])) });
+    // How far down their own jacket reaches.
+    let hem = b.height;
+    for (let i = 0; i < m.count; i++) if (m.region[i] === Region.upper && m.part[i] === 0 && Math.abs(m.pos[i * 3]) < 0.28) hem = Math.min(hem, m.pos[i * 3 + 1]);
+    avatars.push({ name, sex, role, hem: +hem.toFixed(2), hat: b.tex.hat || wardrobe.bushy(b), cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries({ hood: wardrobe.coat(b, plain, true), coat: wardrobe.coat(b, plain, false), mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) }).map(([k, p]) => [k, wear(p)])) });
     console.log(name, order.length, lods.map((l) => l.solid[1] / 3).join(' '));
   }
   const gear = Object.fromEntries(GEAR.map((k) => [k, wear({ ...wardrobe[k](), layer: plain })]));
-  const { table, data } = bundle({ ...vertices.streams(), index: indices.stream() });
-  save('bodies.bin', data);
-  save('bodies.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, streams: table, avatars, gear }));
+  // Simpler bodies come first: the game begins with them.
+  const FIRST = 3;
+  const { corners, count } = ahead(vertices, indices, new Set([...avatars.flatMap((a) => [...a.lods.flatMap((l, i) => (i < FIRST ? [] : [l.solid, l.hair])), ...a.under.slice(FIRST), ...Object.values(a.wear).flatMap((l) => l.slice(FIRST))]), ...Object.values(gear).flatMap((l) => l.slice(FIRST))]));
+  const files = { soon: bundle({ ...vertices.streams(0, corners), index: indices.stream(0, count) }), later: bundle({ ...vertices.streams(corners, vertices.count), index: indices.stream(count) }) };
+  for (const [name, { data }] of Object.entries(files)) save(`crowd.${name}.bin`, data);
+  save('crowd.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, first: FIRST, streams: { soon: files.soon.table, later: files.later.table }, avatars, gear }));
 } else if (what === 'textures') {
   // Which cloth everybody has on, how many metres of it a picture shows, and the skin's own colour go with the bodies.
   for (const [i, [name, , , , cloth, plain]] of AVATARS.entries()) {
     if (names.length && !names.includes(name)) continue;
     const b = await bakeBody(join(raw, 'av', name), name);
     const looks = { skin: bakeTextures(b, out, plain), cloth, span: spans(b) };
-    const info = JSON.parse(readFileSync(join(out, 'bodies.json')));
+    const info = JSON.parse(readFileSync(join(out, 'crowd.json')));
     Object.assign(info.avatars[i], looks);
-    save('bodies.json', JSON.stringify(info));
+    save('crowd.json', JSON.stringify(info));
     console.log(name, JSON.stringify(looks));
   }
 } else if (what === 'shared') {
-  bakeShared(out);
+  bakeShared(out, await sew());
   bakeFabrics(join(raw, 'fabric'), out);
 } else if (what === 'beasts') {
   const SCALE = 0.5;

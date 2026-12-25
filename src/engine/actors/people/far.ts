@@ -34,7 +34,7 @@ export const Tint = { coated: 1, clear: 2 } as const;
 /** Rows of the instance buffer per person. */
 const ROWS = 2;
 /** Level of detail of the mesh in the pictures. */
-const SITTER = 2;
+const SITTER = 3;
 
 const PHOTO_WGSL = /* wgsl */ `
 struct Common { scale: f32, rows: u32, now: u32, umbrella: u32 }

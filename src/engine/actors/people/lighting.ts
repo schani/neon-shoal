@@ -64,8 +64,8 @@ export class PeopleLighting extends CityLighting {
     const { flesh, strand } = body;
     // Umbrellas and bags let the sun through; its shadows keep it out of everything thick.
     reflectedLight.directDiffuse!.addAssign(lightColor.mul(s.albedo).mul((sunDiffuse as N)(...look, s.albedo, flesh, strand, s.soft, s.ao, sunShade)));
-    // By day faces in the shade get a little more light than walls, as from a reflector: at most four times less than those in the sun.
-    const fill: N = this.field.irradiance(positionWorld, s.normal).mul((luminance as N)(G.sunColor).smoothstep(2, 12)).mul(flesh.x).mul(s.ao).mul(FILL);
+    // By day faces in the shade get a little more light than walls, as from a reflector, pale ones less: at most four times less than those in the sun.
+    const fill: N = this.field.irradiance(positionWorld, s.normal).mul((luminance as N)(G.sunColor).smoothstep(2, 12)).mul(flesh.x).mul(s.ao).mul((luminance as N)(s.albedo).smoothstep(0.2, 0.5).mul(-0.6).add(1)).mul(FILL);
     reflectedLight.directDiffuse!.addAssign(fill.mul(s.albedo));
     const along: N = (cameraViewMatrix as N).mul(vec4(body.along, 0)).xyz;
     reflectedLight.directSpecular!.addAssign(lightColor.mul((sunSpecular as N)(...look, s.albedo, s.f0, s.rough, along, strand, flesh.x, s.ao)));

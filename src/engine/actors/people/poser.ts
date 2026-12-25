@@ -234,6 +234,11 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
       let k = select(select(0.55, 0.3, i == 4u), 0.15, i == 3u);
       let look = qmul(turn(vec3f(0, 1, 0), m4.y * k), turn(vec3f(1, 0, 0), (bow - m4.z) * k - select(0.4, 0.0, i == 3u) * bend)); Q[i] = normalize(qmul(look, Q[i]));
     }
+    // Nobody looks over their own back.
+    if (i == 5u) {
+      let to = qrot(qmul(Q[5], qinv(rest[body + 17u])), vec3f(0, 0, 1)); let from = qrot(qmul(Q[3], qinv(rest[body + 11u])), vec3f(0, 0, 1));
+      let yaw = atan2(to.x * from.z - to.z * from.x, dot(to.xz, from.xz)); Q[5] = normalize(qmul(turn(vec3f(0, 1, 0), clamp(yaw, -1.15, 1.15) - yaw), Q[5]));
+    }
   }
 
   if (still > 0.001) {
