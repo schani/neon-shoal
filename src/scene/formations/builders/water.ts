@@ -2,11 +2,10 @@ import { Mat, type PropName } from '../../../engine';
 import { DECK_Y, levelBase, levelTop } from '../../../model';
 import { edgeIn, edgeOut } from '../../architecture/parts/common/frames';
 import { bulb, downlight, SODIUM, TUNGSTEN } from '../../architecture/parts/common/lamps';
-import { floorDecal } from '../../architecture/parts/common/rooftop';
 import { cableRun } from '../../architecture/parts/common/services';
 import { bareBulb } from '../kit/cabin';
 import { crabPot, float, lilies, net, rod, rope } from '../kit/harbour';
-import { bar, lathe, mix3, type V3 } from '../kit/shapes';
+import { bar, lathe, mix3, stain, type V3 } from '../kit/shapes';
 import { corners, openPoints, Region } from '../region';
 import type { Builder, Stage } from '../stage';
 
@@ -151,7 +150,7 @@ function projector(s: Stage, x: number, z: number, up: number, candela: number, 
   w.pop();
   w.prop(seed > 0.5 ? 'crate_metal' : 'crate_wood', 0.95, 0, -0.1, { yaw: 1.4 + seed, wear: 0.8 }).prop('generator', -1.05, 0, -0.15, { yaw: 0.3 * seed, wear: 0.7 });
   cableRun(w, [[-0.8, 0.12, -0.2], [-0.6, 0.02, -0.5], [-0.2, 0.02, -0.62], [0, 0.6, -0.55], [0, 1.2, -0.5]], 3, seed);
-  floorDecal(w, 'grime', 0, 0, 2.4, 1.8, 0.004, { seed });
+  stain(w, 'grime', 0, 0, 2.4, 1.8, 0.004, { seed });
   w.pop();
 }
 

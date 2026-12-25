@@ -3,13 +3,12 @@ import { DECK_Y, levelBase, levelTop, LEVELS, roomSwatch } from '../../../model'
 import { cloth, laundry } from '../../architecture/parts/common/cloth';
 import { edgeIn } from '../../architecture/parts/common/frames';
 import { bulb, downlight, FLUORESCENT, TUNGSTEN } from '../../architecture/parts/common/lamps';
-import { floorDecal } from '../../architecture/parts/common/rooftop';
 import { cableRun } from '../../architecture/parts/common/services';
 import { bladeSign } from '../../architecture/parts/common/signage';
 import { StreetPlan } from '../../architecture/streetPlan';
 import { bareBulb } from '../kit/cabin';
 import { bulbString } from '../kit/lamps';
-import { bar, type V3 } from '../kit/shapes';
+import { bar, stain, type V3 } from '../kit/shapes';
 import { stall } from '../kit/stall';
 import { corners } from '../region';
 import type { Builder, Stage } from '../stage';
@@ -51,7 +50,7 @@ export const nightmarket: Builder = (s) => {
       w.push().translate(x, 0, 0.28);
       stall(s, s.rnd(c, k + 44), n++);
       w.pop();
-      floorDecal(w, 'grime', x, 0.9, 2.6, 1.6, 0.002, { seed: s.rnd(c, k + 46) });
+      stain(w, 'grime', x, 0.9, 2.6, 1.6, 0.002, { seed: s.rnd(c, k + 46) });
     }
     for (let k = 0; k < 4; k++) {
       const free = !s.town.has(s.town.neighbor(c, k), 0);
@@ -370,7 +369,7 @@ function drain(s: Stage, x: number, seed: number): void {
   w.decal('rust', x - 0.2, 0, x + 0.25, 1.6, WALL + 0.012, { seed }).decal('moss', x - 0.6, 0, x + 0.5, 0.8, WALL + 0.012, { seed });
   const [gx, , gz] = w.point(x, 0, 0.6);
   const low = new StreetPlan(s.town, () => false, s.town.grid.cellAt(gx, gz)).height(gx, gz);
-  floorDecal(w, 'puddle', x, 0.5, 2.2, 1.4, low + 0.012, { seed });
+  stain(w, 'puddle', x, 0.5, 2.2, 1.4, low + 0.012, { seed });
   const at = (dx: number, dz: number): [number, number] => {
     const [px, , pz] = w.point(x + dx, 0, WALL + dz);
     return [px, pz];

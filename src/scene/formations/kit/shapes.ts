@@ -1,4 +1,4 @@
-import type { MeshWriter } from '../../../engine';
+import type { DecalKind, DecalOptions, MeshWriter } from '../../../engine';
 
 export type V3 = readonly [number, number, number];
 
@@ -102,4 +102,9 @@ export function drape(w: MeshWriter, [a, b, c, d]: readonly [V3, V3, V3, V3], sa
         }
       }
   }
+}
+
+/** Mark on the ground, sx by sz metres about (x, z). */
+export function stain(w: MeshWriter, kind: DecalKind, x: number, z: number, sx: number, sz: number, y: number, options?: DecalOptions): void {
+  w.groundDecal(kind, x - sx / 2, z - sz / 2, x + sx / 2, z + sz / 2, y, options);
 }
