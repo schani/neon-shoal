@@ -34,13 +34,13 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let at = id.x * ${CLUSTER_WORDS}u;
   let head = clusters[at];
   if (head == ${FREE}u) { return; }
-  let stream = (head >> 20u) & 7u;
+  let stream = (head >> 21u) & 7u;
   if (((view.streams >> stream) & 1u) == 0u) { return; }
 
   let unit = units[(head & 0xffffu) * 2u];
   let errors = units[(head & 0xffffu) * 2u + 1u];
   let near = select(max(distance(view.eye, unit.xyz) - unit.w, 0.3), 1.0, view.ortho == 1u);
-  let coarse = dot(vec3u(errors.xyz * view.zoom / near <= vec3f(view.tolerance)), vec3u(1u));
+  let coarse = dot(vec4u(errors * view.zoom / near <= vec4f(view.tolerance)), vec4u(1u));
   if (((head >> (16u + coarse)) & 1u) == 0u) { return; }
 
   let xy = unpack2x16i(clusters[at + 3u]);
@@ -60,7 +60,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     }
   }
 
-  let triangles = ((head >> 23u) & 63u) + 1u;
+  let triangles = ((head >> 24u) & 63u) + 1u;
   var slot = clusters[at + 6u] * 3u;
   if (stream != ${stable}u) { slot = atomicAdd(&args[stream * ${ARGS}u], triangles * 3u); }
   let n = atomicAdd(&args[DISPATCH + 3u], 1u);
@@ -86,8 +86,8 @@ fn main(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) tr
   let entry = picked[n];
   let at = entry.x * ${CLUSTER_WORDS}u;
   let head = clusters[at];
-  if (triangle > ((head >> 23u) & 63u)) { return; }
-  let start = args[((head >> 20u) & 7u) * ${ARGS}u + 2u];
+  if (triangle > ((head >> 24u) & 63u)) { return; }
+  let start = args[((head >> 21u) & 7u) * ${ARGS}u + 2u];
   let first = clusters[at + 1u] + triangle * 3u;
   let base = clusters[at + 2u];
   for (var k = 0u; k < 3u; k++) {

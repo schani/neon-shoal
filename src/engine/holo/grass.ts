@@ -58,7 +58,7 @@ export class GrassPatch {
 
 /** Shared look and movement of all lawns. */
 export class Grass {
-  readonly material = new MeshStandardNodeMaterial();
+  readonly material = Object.assign(new MeshStandardNodeMaterial(), { name: 'grass' });
   private readonly feet = Array.from({ length: FEET }, () => new Vector4(0, -99, 0, 1));
 
   constructor(gi: RadianceVolume, noise: StorageTexture) {
