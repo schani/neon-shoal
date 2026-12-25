@@ -14,7 +14,7 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
   if (c.crnd(106) < 0.16 && !p.plan.paved(c.cx, c.cz)) {
     const turn = c.crnd(107) * 6.3;
     const [x, z] = [Math.cos(turn), Math.sin(turn)];
-    for (const s of [-0.76, 0.76]) p.patch(c.cx + x * s, c.cz + z * s, 1.5, 2.4, turn + (c.crnd(108) - 0.5) * 0.08, [Mat.diamondPlate, 0x6b6964, 0.9], 0.022);
+    for (const s of [-0.76, 0.76]) p.patch(c.cx + x * s, c.cz + z * s, 1.5, 2.4, turn + (c.crnd(108) - 0.5) * 0.08, [Mat.diamondPlate, 0x3f3b37, 1], 0.022);
   }
 }
 

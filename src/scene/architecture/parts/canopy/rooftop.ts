@@ -5,7 +5,7 @@ import { centreFrame, edgeOut, parapet, shack, shrunk, ventPipe } from '../commo
 import { bed } from './facade';
 import { glazing } from './glass';
 import { concrete, GROW, type Look, lookFor, PLAIN, rust } from './look';
-import { fern, hedgeRow, smallTree, vineCurtain } from './plants';
+import { fern, hedgeRow, tree, vineCurtain } from './plants';
 
 type Use = 'glass' | 'grove' | 'beds' | 'plant';
 const PARAPET = 0.85;
@@ -13,27 +13,54 @@ const PARAPET = 0.85;
 /** What a roof is for, by neighbourhood. */
 function roofUse(c: RoomCtx): Use {
   const t = hash(Math.round(c.cx / 12), Math.round(c.cz / 12), c.level, 47);
-  return t < 0.4 ? 'glass' : t < 0.6 ? 'grove' : t < 0.82 ? 'beds' : 'plant';
+  return t < 0.3 ? 'glass' : t < 0.56 ? 'grove' : t < 0.84 ? 'beds' : 'plant';
 }
 
 export function rooftop(w: MeshWriter, c: RoofCtx): void {
   const k = lookFor(c);
-  w.stream('core').surface(Mat.bitumen, 0x54534b, { wear: 1 }).slab(c.foot, c.y);
+  const use = roofUse(c);
+  w.stream('core').surface(use === 'plant' ? Mat.bitumen : Mat.mossConcrete, use === 'plant' ? 0x54534b : 0x62665a, { wear: 1 }).slab(c.foot, c.y);
   parapet(w, c, c.y, { height: PARAPET, thick: 0.18, mat: k.frame, color: k.frameColor, cap: 0x7c7b70 });
   for (let e = 0; e < 4; e++) overhang(w, c, k, e);
   if (c.reserved || c.headroom < 4.5) return;
-  const { hx, hz } = centreFrame(w, shrunk(c.foot, 0.4), c.y, 0);
+  let margin = 0.4;
+  if (use !== 'glass')
+    for (let e = 0; e < 4; e++) {
+      if (c.edges[e] !== 'open' || c.frnd(e, 36) > 0.35 + 0.6 * k.grown) continue;
+      hedge(w, c, k, e);
+      margin = 0.95;
+    }
+  const { hx, hz } = centreFrame(w, shrunk(c.foot, margin), c.y, 0);
   const [m, n, turn] = hx >= hz ? [hx, hz, 0] : [hz, hx, Math.PI / 2];
   w.rotate('y', turn);
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 3; i++) {
     const s = c.rnd(30 + i);
     w.groundDecal(i ? 'moss' : 'puddle', -m + s * m, -n + s * n * 0.6, -m + s * m + 1.4 + s, -n + s * n * 0.6 + 1.2 + s, 0.01, { seed: s });
   }
-  const use = roofUse(c);
   if (use === 'glass' && n > 1.35) glasshouse(w, c, k, m, n);
   else if (use === 'grove') grove(w, c, k, m, n);
   else if (use === 'plant') plant(w, c, k, m, n);
   else beds(w, c, k, m, n);
+}
+
+/** Trough of soil behind the parapet with shrubs grown taller than it. */
+function hedge(w: MeshWriter, c: RoofCtx, k: Look, e: number): void {
+  const l = edgeOut(w, c.foot, e, c.y);
+  const [x0, x1] = [0.55, l - 0.55];
+  if (x1 - x0 < 1.2) return;
+  const [z0, z1] = [-0.78, -0.18];
+  const s = c.frnd(e, 37);
+  w.stream('detail').surface(s < 0.5 ? Mat.planks : Mat.rust, s < 0.5 ? 0x746a5b : 0x74594a, { wear: 0.95 }).box(x0, 0, z0, x1, 0.5, z1, 'btf');
+  w.surface(Mat.soil, 0x43372b).quad([x0, 0.44, z1], [x1, 0.44, z1], [x1, 0.44, z0], [x0, 0.44, z0]);
+  hedgeRow(w, x0, x1, 0.42, -0.36, s, 1.35);
+  hedgeRow(w, x0, x1, 0.42, -0.62, s + 0.37, 1.2);
+  const n = Math.max(1, Math.round((x1 - x0) / 1.7));
+  for (let i = 0; i < n; i++) {
+    const t = c.rnd(100 + e * 10 + i);
+    if (t > 0.45 + 0.5 * k.grown) continue;
+    const name = (['shrub', 'pachira_tall', 'shrub_tall', 'shrub', 'fern_large', 'anthurium'] as const)[Math.floor(t * 23) % 6]!;
+    w.prop(name, x0 + ((x1 - x0) * (i + 0.5)) / n, 0.42, -0.48, { yaw: t * 40, seed: t, scale: 0.75 + 0.3 * ((t * 7) % 1) });
+  }
 }
 
 /** What spills over the parapet, and the hoppers that drain the roof through it. */
@@ -41,10 +68,10 @@ function overhang(w: MeshWriter, c: RoofCtx, k: Look, e: number): void {
   if (c.edges[e] !== 'open') return;
   const l = edgeOut(w, c.foot, e, c.y);
   const s = c.frnd(e, 31);
-  if (s < 0.25 + 0.55 * k.grown) {
-    const wide = l * (0.25 + 0.5 * c.frnd(e, 32));
+  if (s < 0.35 + 0.6 * k.grown) {
+    const wide = l * (0.35 + 0.6 * c.frnd(e, 32));
     const x = (l - wide) * c.frnd(e, 33);
-    vineCurtain(w, x, PARAPET + 0.06, 0.09, wide, 1 + 1.6 * k.grown, s);
+    vineCurtain(w, x, PARAPET + 0.08, 0.1, wide, 1.3 + 2 * k.grown, s);
     hedgeRow(w, x, x + wide, PARAPET - 0.12, -0.32, s, 1.1);
   }
   concrete(w.stream('core'), k);
@@ -115,7 +142,7 @@ function grove(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number): void
   const [a, b] = [Math.min(1.1, hx * 0.6), Math.min(0.95, hz * 0.6)];
   w.box(x - a, 0, -b, x + a, 0.5, -b + 0.14, 'b').box(x - a, 0, b - 0.14, x + a, 0.5, b, 'b').box(x - a, 0, -b + 0.14, x - a + 0.14, 0.5, b - 0.14, 'bkf').box(x + a - 0.14, 0, -b + 0.14, x + a, 0.5, b - 0.14, 'bkf');
   w.surface(Mat.moss, 0x66704a).quad([x - a, 0.4, b], [x + a, 0.4, b], [x + a, 0.4, -b], [x - a, 0.4, -b]);
-  smallTree(w, x, 0.38, 0, s, c.headroom > 7 ? 1.5 + 0.5 * s : 1);
+  tree(w, x, 0.38, 0, Math.min(3.2 + 2.2 * s, c.headroom - 0.8), s);
   hedgeRow(w, x - a + 0.2, x + a - 0.2, 0.4, b - 0.3, s, 1.1);
   hedgeRow(w, x - a + 0.2, x + a - 0.2, 0.4, -b + 0.35, s + 0.3, 1.2);
   if (hx > 2.2) bed(w, x > -0.1 * hx ? -hx + 0.1 : hx - 1.5, 0, -hz + 0.2, 1.4, 0.6, 0.45, s, k.grown);
