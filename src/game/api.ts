@@ -5,7 +5,8 @@ export type { Lesson };
 
 export type Mode = 'title' | 'build' | 'walk' | 'photo';
 export type Tool = 'build' | 'erase' | 'paint';
-export type WeatherId = 'clear' | 'mist' | 'drizzle' | 'downpour' | 'smog' | 'storm';
+export const WEATHERS = ['clear', 'mist', 'drizzle', 'downpour', 'smog', 'storm'] as const;
+export type WeatherId = (typeof WEATHERS)[number];
 /** Each follows the frame rate within its own means. */
 export const QUALITIES = ['performance', 'high', 'ultra'] as const;
 export type QualityId = (typeof QUALITIES)[number];

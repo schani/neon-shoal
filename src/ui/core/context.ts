@@ -14,7 +14,7 @@ export interface Ui {
   tips: Tips;
   /** Reads a line out to screen readers. */
   say(text: string): void;
-  /** No movement: chosen in the settings or by the system. */
+  /** No movement. */
   calm(): boolean;
   /** Dismisses the announcement on screen; false when there was none. */
   skipMoment(): boolean;

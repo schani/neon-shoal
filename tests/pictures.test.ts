@@ -1,5 +1,6 @@
 import { PerspectiveCamera } from 'three/webgpu';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { PictureAnswer, PictureAsk } from '../src/engine/textures/decode.worker';
 import { type Picture, PictureQueue } from '../src/engine/textures/pictureQueue';
 import { Sight } from '../src/engine/textures/sight';
 
@@ -37,15 +38,24 @@ describe('picture queue', () => {
     waiters: [],
     planes: 1,
     width: () => 1024,
-    write: (image) => {
-      written.push(`${name}.${image.width}`);
-      return Promise.resolve(1);
+    write: (_image, _encoder, _turn, most) => {
+      written.push(`${name}.${most}`);
+      return Promise.resolve();
     },
   });
 
   beforeAll(() => {
-    vi.stubGlobal('fetch', (url: string) => Promise.resolve({ ok: true, blob: () => Promise.resolve(url) }));
-    vi.stubGlobal('createImageBitmap', (url: string) => Promise.resolve({ width: Number(url.split('.')[1]), height: 1, close: () => {} }));
+    vi.stubGlobal('location', { href: 'http://town/' });
+    vi.stubGlobal(
+      'Worker',
+      class {
+        onmessage: ((e: { data: PictureAnswer }) => void) | null = null;
+        postMessage({ id, url }: PictureAsk): void {
+          const image = { width: Number(url.split('.')[1]), height: 1, close: () => {} } as ImageBitmap;
+          setTimeout(() => this.onmessage?.({ data: { id, image, whole: true } }));
+        }
+      },
+    );
     vi.stubGlobal('requestAnimationFrame', (next: () => void) => setTimeout(next));
     queue = PictureQueue.of({ createSampler: () => ({}), queue: { onSubmittedWorkDone: () => Promise.resolve() } } as unknown as GPUDevice);
     return () => vi.unstubAllGlobals();
@@ -60,7 +70,7 @@ describe('picture queue', () => {
 
     // Behind the loading screen that will do. Then what is seen comes ahead of its time, the rest does not.
     expect(written).not.toContain('far.1024');
-    queue.hidden = false;
+    queue.show();
     queue.each(() => (far.need = 100));
     queue.look(camera, 1440, true);
     await vi.waitFor(() => expect(written).toContain('far.1024'));

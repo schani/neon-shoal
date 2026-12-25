@@ -222,16 +222,22 @@ export class Pipeline {
 
   /** Compile everything the first frames need. */
   async compile(onProgress: (done: number, total: number) => void): Promise<void> {
-    await this.renderer.compileComputeAsync([...this.film.computes(), ...this.exposure.computes(), ...this.autofocus.computes()] as never);
-    await Promise.all([this.shadows.compile(), this.gi.lamps.shadows.compile()]);
     const target = stillTarget(8, 8);
     this.still ??= new Frame(this.ctx);
-    const steps = [...this.frame.compileSteps(this.camera, null), ...this.still.compileSteps(this.camera, target)];
+    const steps = [
+      ...this.frame.compileSteps(this.camera, null),
+      ...this.still.compileSteps(this.camera, target),
+      () => this.renderer.compileComputeAsync([...this.film.computes(), ...this.exposure.computes(), ...this.autofocus.computes()] as never),
+      () => this.shadows.compile(),
+      () => this.gi.lamps.shadows.compile(),
+    ];
     let done = 0;
+    const running: Promise<void>[] = [];
     for (const step of steps) {
-      await step();
-      onProgress(++done, steps.length);
+      running.push(step().then(() => onProgress(++done, steps.length)));
+      await new Promise((next) => setTimeout(next));
     }
+    await Promise.all(running);
     target.dispose();
   }
 
