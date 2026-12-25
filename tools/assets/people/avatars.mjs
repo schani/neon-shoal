@@ -1,0 +1,23 @@
+/** The cast: Rocketbox name, folder, sex, and what they pass for. Order is the order of texture layers. */
+export const AVATARS = [
+  ['Business_Male_01', 'Professions', 'm', 'suit'],
+  ['Female_Adult_03', 'Adults', 'f', 'casual'],
+  ['Male_Adult_10', 'Adults', 'm', 'casual'],
+  ['Female_Adult_04', 'Adults', 'f', 'casual'],
+  ['Male_Adult_04', 'Adults', 'm', 'casual'],
+  ['Business_Female_01', 'Professions', 'f', 'suit'],
+  ['Male_Adult_09', 'Adults', 'm', 'casual'],
+  ['Female_Adult_07', 'Adults', 'f', 'casual'],
+  ['Male_Adult_03', 'Adults', 'm', 'elder'],
+  ['Male_Adult_18', 'Adults', 'm', 'hooded'],
+  ['Female_Adult_09', 'Adults', 'f', 'casual'],
+  ['Gardener_Male_01', 'Professions', 'm', 'docker'],
+  ['Business_Male_05', 'Professions', 'm', 'suit'],
+  ['Business_Female_04', 'Professions', 'f', 'suit'],
+  ['Male_Adult_07', 'Adults', 'm', 'casual'],
+  ['Female_Adult_14', 'Adults', 'f', 'casual'],
+  ['Male_Adult_05', 'Adults', 'm', 'elder'],
+  ['Chef_Female_01', 'Professions', 'f', 'chef'],
+  ['Construction_Male_02', 'Professions', 'm', 'builder'],
+  ['Security_Female_01', 'Professions', 'f', 'guard'],
+];

@@ -55,9 +55,9 @@ interface Mood {
 const MOODS: Record<Weather, Mood> = {
   clear: { rain: 0, cover: 0.46, gloom: 0, haze: 0.14, fog: 0.0012, wind: 1.6, swell: 0.08, sun: 1 },
   drizzle: { rain: 0.35, cover: 0.8, gloom: 0.3, haze: 0.35, fog: 0.0026, wind: 2.6, swell: 0.18, sun: 0.7 },
-  downpour: { rain: 1, cover: 0.95, gloom: 0.65, haze: 0.6, fog: 0.0042, wind: 4.5, swell: 0.4, sun: 0.4 },
+  downpour: { rain: 1, cover: 0.95, gloom: 0.65, haze: 0.6, fog: 0.0062, wind: 4.5, swell: 0.4, sun: 0.4 },
   smog: { rain: 0, cover: 0.6, gloom: 0.15, haze: 1, fog: 0.0062, wind: 0.5, swell: 0.04, sun: 0.6 },
-  storm: { rain: 1, cover: 1, gloom: 1, haze: 0.5, fog: 0.0036, wind: 10, swell: 1, sun: 0.3 },
+  storm: { rain: 1, cover: 1, gloom: 1, haze: 0.55, fog: 0.0056, wind: 10, swell: 1, sun: 0.3 },
 };
 
 /** Black-body colour in linear RGB, normalised to its brightest channel. */
@@ -151,6 +151,10 @@ export class Environment {
     zenith.lerp(slate, m.gloom * 0.6);
     horizon.lerp(slate, m.gloom * 0.55).multiplyScalar(1 - m.gloom * 0.25);
     zenith.lerp(horizon, m.haze * m.haze * 0.35);
+    // At night rain and smog hold the light of the city across the bay.
+    const lit = night * night * Math.min(1, m.rain * 0.75 + m.haze * 0.4);
+    horizon.add(slate.copy(CITY_HAZE).multiplyScalar(lit));
+    zenith.add(slate.multiplyScalar(0.3));
     glow.multiplyScalar(1 - m.gloom * 0.85);
     sun.multiplyScalar(m.sun);
     // Smog is dust: pale ochre by day, orange where only the city lights it.
@@ -195,9 +199,9 @@ export class Environment {
       this.strikeAge = 0;
       this.strikeSeed = r();
       const az = r() * Math.PI * 2;
-      const d = 260 + r() * 620;
-      SKY.strike.value.set(Math.sin(az) * d, 230, Math.cos(az) * d);
-      this.onLightning?.(SKY.strike.value.x, 120, SKY.strike.value.z, 1 - (d - 260) / 900);
+      const d = 520 + r() * 1500;
+      SKY.strike.value.set(Math.sin(az) * d, 440, Math.cos(az) * d);
+      this.onLightning?.(SKY.strike.value.x, 120, SKY.strike.value.z, 1 - (d - 520) / 1900);
     }
     // Return strokes: one leader, one or two re-strikes, a dying flicker.
     const s = this.strikeSeed;
@@ -214,3 +218,4 @@ const slate = new Color();
 const dust = new Color();
 const DUST_DAY = new Color(1.75, 1.2, 0.72);
 const DUST_NIGHT = new Color(8.5, 3, 0.62);
+const CITY_HAZE = new Color(0.05, 0.036, 0.029);

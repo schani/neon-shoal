@@ -29,7 +29,7 @@ export class WeatherFx {
     gi: RadianceVolume,
     sky: Sky,
   ) {
-    this.rain = new Rain(scene, gi, this.roofs);
+    this.rain = new Rain(scene, gi, sky.noise, this.roofs);
     this.bursts = new Bursts(scene, gi, sky.noise, this.roofs);
     this.vents = new Vents(scene, gi, sky.noise);
     this.lightning = new Lightning(scene);

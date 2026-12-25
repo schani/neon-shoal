@@ -1,24 +1,6 @@
-import {
-  AdditiveBlending,
-  BufferAttribute,
-  type BufferGeometry,
-  Color,
-  DoubleSide,
-  Frustum,
-  InstancedBufferGeometry,
-  Matrix4,
-  Mesh,
-  MeshBasicNodeMaterial,
-  type MeshStandardNodeMaterial,
-  type PerspectiveCamera,
-  type Scene,
-  Sphere,
-  StorageInstancedBufferAttribute,
-} from 'three/webgpu';
-import { attribute, cameraPosition, float, Fn, instanceIndex, mix, normalGeometry, normalLocal, positionGeometry, positionPrevious, positionWorld, storage, uniformArray, vec3, vertexIndex } from 'three/tsl';
-import type { Fog } from '../fog/fog';
+import { type BufferGeometry, Color, Frustum, Matrix4, Mesh, type MeshStandardNodeMaterial, type PerspectiveCamera, type Scene, Sphere, StorageInstancedBufferAttribute } from 'three/webgpu';
+import { attribute, Fn, instanceIndex, normalGeometry, normalLocal, positionGeometry, positionPrevious, storage, uniformArray, vec3 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
-import { G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
 import type { N } from '../nodes';
 import { actorMaterial } from './surface';
@@ -144,61 +126,5 @@ export class View {
     this.ball.center.set(x, y, z);
     this.ball.radius = radius;
     return this.frustum.intersectsSphere(this.ball);
-  }
-}
-
-export const TRAIL_POINTS = 12;
-
-/** Glowing ribbons behind fast lights. Fill `points` (xyz + half width) and `colors` per ribbon. */
-export class Trails {
-  readonly points: Float32Array;
-  readonly colors: Float32Array;
-  private readonly pAttr: StorageInstancedBufferAttribute;
-  private readonly cAttr: StorageInstancedBufferAttribute;
-  private readonly mesh: Mesh<InstancedBufferGeometry, MeshBasicNodeMaterial>;
-
-  constructor(scene: Scene, fog: Fog, capacity: number) {
-    this.points = new Float32Array(capacity * TRAIL_POINTS * 4);
-    this.colors = new Float32Array(capacity * 4);
-    this.pAttr = new StorageInstancedBufferAttribute(this.points, 4);
-    this.cAttr = new StorageInstancedBufferAttribute(this.colors, 4);
-    const g = new InstancedBufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(TRAIL_POINTS * 2 * 3), 3));
-    const index: number[] = [];
-    for (let i = 0; i + 1 < TRAIL_POINTS; i++) index.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
-    g.setIndex(index);
-    const pts: N = (storage(this.pAttr, 'vec4') as N).toReadOnly();
-    const col: N = (storage(this.cAttr, 'vec4') as N).toReadOnly();
-    const k: N = (vertexIndex as N).div(2);
-    const side: N = (vertexIndex as N).mod(2).toFloat().mul(2).sub(1);
-    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
-    const base: N = (instanceIndex as N).mul(TRAIL_POINTS);
-    m.positionNode = Fn(() => {
-      const p: N = pts.element(base.add(k)).toVar();
-      const a: N = pts.element(base.add(k.max(1).sub(1))).xyz;
-      const b: N = pts.element(base.add(k.add(1).min(TRAIL_POINTS - 1))).xyz;
-      const along: N = a.sub(b).add(vec3(1e-4, 0, 0)).normalize();
-      const eye: N = (cameraPosition as N).sub(p.xyz);
-      const across: N = along.cross(eye.normalize()).add(vec3(0, 1e-4, 0)).normalize();
-      // Never thinner than a hair on screen.
-      const wide: N = p.w.max(eye.length().mul(0.0007));
-      return p.xyz.add(across.mul(side).mul(wide));
-    })();
-    const fade: N = k.toFloat().div(TRAIL_POINTS - 1).oneMinus().toVarying('trailFade');
-    const u: N = side.toVarying('trailSide');
-    const c: N = col.element(instanceIndex).toVarying('trailColor');
-    m.colorNode = fog.transparent(c.rgb.mul(fade.pow(1.7)).mul(u.abs().oneMinus().smoothstep(0, 0.8)).mul(c.a).mul(mix(float(0.12), float(1), G.night)), positionWorld);
-    this.mesh = new Mesh(g, m);
-    this.mesh.name = 'actors:trails';
-    this.mesh.frustumCulled = false;
-    this.mesh.layers.enable(LAYER_REFLECT);
-    scene.add(this.mesh);
-  }
-
-  end(count: number): void {
-    this.mesh.geometry.instanceCount = count;
-    this.mesh.visible = count > 0;
-    this.pAttr.needsUpdate = true;
-    this.cAttr.needsUpdate = true;
   }
 }

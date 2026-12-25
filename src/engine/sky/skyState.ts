@@ -33,5 +33,5 @@ export const SKY = {
   /** 0 calm → 1 storm swell. */
   swell: u(0.1),
   /** Where the last lightning struck. */
-  strike: u(new Vector3(400, 200, 0)),
+  strike: u(new Vector3(400, 440, 0)),
 };
