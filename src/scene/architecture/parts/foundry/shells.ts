@@ -78,7 +78,7 @@ function shells(w: MeshWriter, f: Bay, cells: readonly Part[], y0: number, y1: n
     w.stream('detail');
     const step = 0.7 + 0.9 * f.shop.b.rnd(335);
     zinc(w, 0.9);
-    for (let y = y0 + step * 0.6; y < y1 - 0.1; y += step) arc(w, Math.PI / 2 + half, Math.PI / 2 - half, [[y, R], [y, R + 0.02], [y + 0.05, R + 0.02], [y + 0.05, R]], seg);
+    for (let y = y0 + step * 0.6; y < y1 - 0.1; y += step) arc(w, Math.PI / 2 + half, Math.PI / 2 - half, [[y, R], [y + 0.02, R + 0.022], [y + 0.05, R]], seg);
     w.stream('core');
     w.pop();
   }

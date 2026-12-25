@@ -168,7 +168,7 @@ function capsuleWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   plane(w, k).rect(x0, 0, x1, h, -deep);
   for (const b of bays) {
     if (b.what === 'door') infill(w, f, b, -deep);
-    else if (b.what === 'louvre' || b.what === 'panel') socket(w, f, b.x0, b.x1, -deep, wallRnd(c.cell, c.wall.edge, 41 + b.i, c.level));
+    else if (b.what === 'louvre' || b.what === 'panel' || b.what === 'loggia') socket(w, f, b.x0, b.x1, -deep, wallRnd(c.cell, c.wall.edge, 41 + b.i, c.level));
     else cabin(w, f, b, -deep);
   }
   // Service risers in the gaps.

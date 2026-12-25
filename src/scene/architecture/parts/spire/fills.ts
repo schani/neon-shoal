@@ -1,16 +1,20 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
+import { type Choices, choose, spanOf } from '../common/variety';
 import { wallRnd } from './design';
-import { dark, metal, plane } from './look';
+import { COOL, dark, lit, metal, plane } from './look';
 import { type Bay, frames, type Front, glazing, modules, roofDoor } from './shaft';
-import { louvres } from './solids';
+import { cheek, louvres, roomDepth, shelf } from './solids';
 
 /**
  * What sixty years of tenants have put into an opening. glass: as built. room: let on its own, with curtains. frost: film on
  * the panes. open: a light tilted out. swap: panes replaced with what was in stock. panel: sheet metal with a grille.
- * louvre: a plant room. unit: half a panel and a cooler. solid: concrete.
+ * louvre: a plant room. unit: half a panel and a cooler. solid: concrete. loggia: panes taken out, the room given to the wind.
  */
-export type Fill = 'glass' | 'room' | 'frost' | 'open' | 'swap' | 'panel' | 'louvre' | 'unit' | 'solid' | 'door';
+export type Fill = 'glass' | 'room' | 'frost' | 'open' | 'swap' | 'panel' | 'louvre' | 'unit' | 'solid' | 'loggia' | 'door';
+
+/** What one column of openings has become over several floors: a shaft, a stack of loggias, wash rooms. */
+const STACKS: Choices<Fill> = [['loggia', 0.36], ['solid', 0.26], ['louvre', 0.16], ['frost', 0.12], ['unit', 0.1]];
 
 /** The one opening per storey that is sure to have changed: no way comes back within seven floors. */
 const TURN_KEPT: readonly Fill[] = ['room', 'frost', 'louvre', 'open', 'swap', 'glass', 'panel'];
@@ -35,8 +39,12 @@ function drawn(f: Front, level: number, n: number): Fill[] {
   const odds = d.b.aspects[edge] === 'rear' ? REAR : d.scheme === 'terrace' ? HOMES : kept ? KEPT : LET;
   const base = Math.floor(wallRnd(c.cell, edge, 1) * 49);
   const out = Array.from({ length: n }, (_, i) => pick(odds, wallRnd(c.cell, edge, 2 + i, level)));
+  const stack = n > 2 ? spanOf(d.b, level, 20000 + c.cell * 4 + edge, d.b.aspects[edge] === 'front' ? 0.34 : 0.5, 2, 6) : null;
+  const own = stack ? Math.floor(wallRnd(c.cell, edge, 90, stack.index) * n) : -1;
+  if (stack) out[own] = choose(STACKS, wallRnd(c.cell, edge, 91, stack.index), d.scheme === 'terrace' && 'loggia');
   // Slides along the wall by a third of it, so that no column of odd bays forms.
-  out[(base + level * Math.max(1, Math.round(n * 0.38))) % n] = (kept ? TURN_KEPT : TURN_LET)[(base + level * 3) % 7]!;
+  const at = (base + level * Math.max(1, Math.round(n * 0.38))) % n;
+  out[at === own ? (at + 1) % n : at] = (kept ? TURN_KEPT : TURN_LET)[(base + level * 3) % 7]!;
   return out;
 }
 
@@ -114,6 +122,20 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
       metal(w, k).box(x0, mid, z, x1, mid + 0.06, z + 0.08, 'klr');
       if (x1 - x0 > 0.9 && y1 - y0 > 1.5) w.prop(seed < 0.5 ? 'ac_unit' : 'ac_unit_rusty', m, y0 + 0.5, z + 0.03, { seed, wear: 0.7 });
       infill(w, f, { what: seed < 0.6 ? 'room' : 'glass', i: i + 31, x0, y0: mid + 0.06, x1, y1 }, z);
+      return;
+    }
+    case 'loggia': {
+      const back = z - Math.min(1.2, roomDepth(c, -z) * 0.6);
+      plane(w, k);
+      cheek(w, x0, y0, y1, back, z, 1);
+      cheek(w, x1, y0, y1, back, z, -1);
+      shelf(w, x0, x1, y1, back, z, false);
+      shelf(w, x0, x1, y0, back, z, true);
+      infill(w, f, { what: seed < 0.6 ? 'room' : 'glass', i: i + 17, x0, y0, x1, y1 }, back);
+      w.stream('detail').surface(Mat.steel, 0x8f9496, { wear: 0.6 });
+      for (let y = Math.max(y0 + 0.12, 0.62); y < 1.12; y += 0.16) w.box(x0, y, z - 0.09, x1, y + 0.028, z - 0.062, 'lr');
+      w.stream('core');
+      if (seed > 0.72) lit(w, seed < 0.86 ? 0xffd2a0 : COOL, 0.6).cylinder(m, y1 - 0.06, (z + back) / 2, y1, 0.11, 0.11, 10, 'both');
       return;
     }
     case 'solid':

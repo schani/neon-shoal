@@ -10,9 +10,9 @@ import { bar, belt, cheek, course, louvres, pour, rib, roomDepth, shelf, washed 
 const WARM = 0xffc98e;
 const AMBER = 0xffa64a;
 
-/** Machine floors differ by building and by height: louvres, upright blades, an open deck of coolers. */
-const plantKind = (f: Front): number => Math.floor(f.d.b.rnd(600 + f.t.under) * 3);
-const PLANT_DEEP = [0.55, 0.55, 0.95];
+/** Machine floors differ by building and by height: louvres, upright blades, an open deck of coolers, a screen of pierced blocks. */
+const plantKind = (f: Front): number => Math.floor(f.d.b.rnd(600 + f.t.under) * 4);
+const PLANT_DEEP = [0.55, 0.55, 0.95, 0.6];
 
 /** Machine floor. In some towers its lamps are left on. */
 export const plant: Family = {
@@ -22,7 +22,7 @@ export const plant: Family = {
     const [x0, x1] = between(f, PLANT_DEEP[kind]!);
     if (x1 - x0 < 0.4) return [];
     const [y0, y1] = [kind === 2 ? 0.35 : 0.42, f.h - 0.42];
-    if (kind === 1) return [{ what: 'blades', i: 0, x0, x1, y0, y1 }];
+    if (kind === 1 || kind === 3) return [{ what: kind === 1 ? 'blades' : 'blocks', i: 0, x0, x1, y0, y1 }];
     const n = modules(x0, x1, 1.6);
     const wide = (x1 - x0) / n;
     // One bank in a while is gone, or was replaced with a duct.
@@ -41,8 +41,8 @@ function plantFloor(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   const [lo, hi] = [kind === 2 ? 0.35 : 0.42, h - 0.42];
   const wide = x1 - x0;
   // Work lights stand behind the machines: bright by the lamps, gone between them.
-  if (d.shine.plant) {
-    const color = d.b.rnd(601) < 0.55 ? AMBER : COOL;
+  if (d.shine.plant && d.b.rnd(610 + f.t.under) < 0.6) {
+    const color = d.b.rnd(640 + f.t.under) < 0.5 ? AMBER : COOL;
     const m = Math.max(2, Math.round(wide / 2.1));
     washed(w, Mat.plaster, color, m * 3, 4, (u, v) => [x0 + wide * u, lo + (hi - lo) * v, -deep], [0, 0, 1], (u, v) => (0.09 + 0.24 * Math.max(0, Math.sin(u * m * Math.PI)) ** 2) * (1 - 0.55 * v), [wide, hi - lo]);
     if (c.wall.edge % 2 === 0 && c.opposite > 5) w.light('rect', p.w / 2, h / 2, 0.1, { color, power: 60, w: wide * 0.8, h: 1.4, shadow: 0.6 });
@@ -60,6 +60,12 @@ function plantFloor(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
     const m = Math.round(wide / 0.26);
     for (let i = 1; i < m; i++) w.box(x0 + (wide * i) / m - 0.012, lo, -0.4, x0 + (wide * i) / m + 0.012, hi, -0.05, 'ktb');
     bar(w, x0, x1, (lo + hi) / 2 - 0.04, (lo + hi) / 2 + 0.04, -0.42, -0.03, 0.01);
+  } else if (kind === 3) {
+    plane(w, k);
+    const m = Math.round(wide / (0.4 + 0.3 * d.b.rnd(608)));
+    const rows = 3 + Math.floor(3 * d.b.rnd(609));
+    for (let i = 1; i < m; i++) w.box(x0 + (wide * i) / m - 0.045, lo, -0.42, x0 + (wide * i) / m + 0.045, hi, -0.06, 'ktb');
+    for (let i = 1; i < rows; i++) w.box(x0, lo + ((hi - lo) * i) / rows - 0.045, -0.42, x1, lo + ((hi - lo) * i) / rows + 0.045, -0.07, 'klr');
   } else if (kind === 2) {
     const n = bays.length * 2;
     w.surface(Mat.galvanised, 0x8a8e90, { wear: 0.7 }).box(x0, hi - 0.62, -deep, x1, hi - 0.14, -deep + 0.45, 'klr');

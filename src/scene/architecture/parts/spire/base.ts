@@ -1,4 +1,4 @@
-import { Mat, type MeshWriter } from '../../../../engine';
+import { Mat, type MeshWriter, signSlot } from '../../../../engine';
 import { choose } from '../common/variety';
 import type { Scheme } from './design';
 import { entrance } from './form';
@@ -254,12 +254,30 @@ const hall: Build = (w, f, x0, x1, y1, z, upper) => {
     w.stream('detail').surface(Mat.steel, 0xb8bcc0, { wear: 0.2 });
     for (const s of [-0.1, 0.1]) w.box(dm + s - 0.012, 0.85, z + 0.07, dm + s + 0.012, 1.55, z + 0.095, 'b');
     w.stream('core').anchor('door', dm, 0, 0.7);
+    if (wide > 3.6) stele(w, f, dm + (c.crnd(434) < 0.5 ? -1 : 1) * Math.min(wide / 2 - 0.35, 1.3 + 0.5 * c.crnd(435)), z + 0.42);
   }
   w.stream('holo').surface(Mat.glass, 0x0c1012, { glow: 0 }).rect(x0, 0, x1, y1, z + 0.01).stream('core');
   if (upper || !tall) return;
   const [cy, tallness] = [full / 2, full * 0.9];
   w.light('rect', m, cy, z + 0.12, { color, power: 5200 * power * power, w: wide * 0.9, h: tallness, shadow: 0.7 });
 };
+
+/** Post beside the doors: names of the firms, an intercom, a camera on the frame above. */
+function stele(w: MeshWriter, f: Front, x: number, z: number): void {
+  const { c } = f;
+  const [half, top] = [0.19 + 0.08 * c.crnd(436), 1.45 + 0.35 * c.crnd(437)];
+  w.surface(Mat.steel, 0x7c8082, { wear: 0.35 }).box(x - half, 0.02, z - 0.06, x + half, top, z + 0.06, 'b');
+  w.stream('detail');
+  const rows = 3 + Math.floor(4 * c.crnd(438));
+  for (let i = 0; i < rows; i++) {
+    const slot = signSlot('label', (c.crnd(439) + i * 0.27) % 1);
+    const high = Math.min(0.07, ((half - 0.04) * 2) / slot.aspect);
+    w.surface(Mat.sign, i % 3 === 1 ? 0xb8b0a0 : 0x9a9c9c, { wear: 0.4 }).rect(x - (high * slot.aspect) / 2, top - 0.14 - i * 0.095, x + (high * slot.aspect) / 2, top - 0.14 - i * 0.095 + high, z + 0.063, slot.uv);
+  }
+  dark(w).box(x - 0.06, 0.92, z + 0.06, x + 0.06, 1.1, z + 0.075, 'k');
+  lit(w, 0x9fd0ff, 0.35).rect(x - 0.045, 1.03, x + 0.045, 1.085, z + 0.077);
+  w.stream('core').prop('cctv_small', x, 2.62, z - 0.32);
+}
 
 /** Thin uprights standing off a wall of light, `a(u, v)` its points and n its normal. */
 function slats(w: MeshWriter, a: (u: number, v: number) => readonly [number, number, number], n: readonly [number, number, number], length: number, h: number): void {

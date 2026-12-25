@@ -5,11 +5,17 @@ import { arc, type End, rail, skin, sweep } from '../spire/outline';
 import type { Bay, Make, Part } from './halls';
 import { dark, grating, lit, type Look, MERCURY, pipe, sheet, SODIUM, steel, zinc } from './look';
 import { flange, wheel } from './services';
-import { column, girder, guard, ladder } from './steelwork';
+import { brace, column, girder, guard, ladder } from './steelwork';
 import { openStorey, type Stage } from './works';
 
 /** Depth of an open floor up to its inner wall. */
 const DEEP = 1.35;
+
+/** Sweep of what is only seen from the outside. */
+const FRONT = [Math.PI * 1.1, -Math.PI * 0.1] as const;
+
+/** Band round a vessel about the y axis. */
+const hoop = (w: MeshWriter, r: number, y: number, high: number, out: number, seg: number): void => arc(w, ...FRONT, [[y, r], [y, r + out], [y + high, r + out], [y + high, r]], seg);
 
 /** What stands about, in the order it turns up from floor to floor. */
 const KIT = ['barrels', 'cabinet', 'hose', 'crates', 'ladder', 'bottles', 'chest'] as const;
@@ -55,6 +61,15 @@ export const floor: Make = {
       const a = x0 + spare * own(65);
       if (wide > 1.1) for (let i = 0; i < n; i++) out.push({ what: s.stage, i, x0: a + size * i, x1: a + size * (i + 1), y0: 0, y1: 2.6 });
     }
+    // Sheeting hung before a few floors against the wind, or a cross of angle irons.
+    const e = c.wall.edge;
+    const veil = spanOf(shop.b, c.level, 9000 + c.cell * 4 + e, 0.42, 1, 3);
+    if (veil) {
+      const r = (i: number) => c.frnd(e, 900 + veil.index * 5 + i);
+      const span = (f.p.w - 0.2) * Math.min(1, 0.35 + 0.95 * r(0));
+      const a = r(1) < 0.5 ? 0.1 : f.p.w - 0.1 - span;
+      out.push({ what: 'veil', i: 10, x0: a, x1: a + span, y0: r(2) < 0.45 ? 1.15 : 0.05, y1: h - 0.04 });
+    } else if (own(63) < 0.3 && f.p.w > 2.4) out.push({ what: 'cross', i: 10, x0: 0.15, x1: f.p.w - 0.15, y0: 0.05, y1: h - 0.32 });
     const kit = KIT[(Math.floor(f.col(66) * 7) + c.level * 3) % 7]!;
     const at = f.own(67) < 0.5 ? x0 + 0.2 : x1 - 0.2;
     out.push({ what: kit, i: 9, x0: at - 0.3, x1: at + 0.3, y0: 0, y1: 1.2 });
@@ -95,9 +110,10 @@ export const floor: Make = {
     flow(w, f, parts);
     for (const o of parts) {
       if (o.i < 9) machine(w, f, o);
-      else kit(w, f, o);
+      else if (o.i === 9) kit(w, f, o);
+      else before(w, f, o);
     }
-    if (own(61) > 0.6) return;
+    if (own(61) > 0.42) return;
     const x = p.w * (0.3 + 0.4 * own(62));
     const color = shop.b.rnd(343) < 0.3 ? MERCURY : SODIUM;
     dark(w).box(x - 0.34, top - 0.14, -0.42, x + 0.34, top - 0.04, -0.24);
@@ -106,6 +122,27 @@ export const floor: Make = {
     w.anchor('lamp', x, top - 0.2, -0.3, 1, color);
   },
 };
+
+/** What hangs in front of a floor. */
+function before(w: MeshWriter, f: Bay, { what, x0, x1, y0, y1 }: Part): void {
+  const { k, p, own } = f;
+  if (what === 'cross') {
+    steel(w, k);
+    brace(w, [x0, y0], [x1, y1], -0.02);
+    brace(w, [x0, y1], [x1, y0], -0.035);
+    return;
+  }
+  const n = Math.max(1, Math.round((x1 - x0) / 1.1));
+  for (let i = 0; i < n; i++) {
+    const t = own(94 + i);
+    if (t < 0.4) w.surface(k.patch, k.patchColor, { wear: 0.9, seed: t });
+    else sheet(w, k);
+    // Lapped, none hung quite level.
+    const [a, b] = [x0 + ((x1 - x0) * i) / n, x0 + ((x1 - x0) * (i + 1)) / n];
+    w.box(a, y0 + 0.09 * own(98 + i), 0.17 + 0.012 * (i % 2), Math.min(b + 0.06, p.w - 0.06), y1, 0.185 + 0.012 * (i % 2), '');
+  }
+  w.decal('rust', x0, y0 + 0.1, x1, y1, 0.2, { seed: own(93), opacity: 0.6 });
+}
 
 const opens = (c: WallCtx, e: End): boolean => openStorey(c.town, e.cell, c.level);
 
@@ -160,18 +197,18 @@ function still(w: MeshWriter, f: Bay, { what, i, x0, x1, y0, y1 }: Part, z: numb
   const [m, r] = [(x0 + x1) / 2, (x1 - x0) / 2];
   const seed = shop.b.rnd(351 + i);
   const turn = c.level + i;
-  if (what === 'column foot') steel(w, k).cylinder(m, 0.02, z, y0, r * 0.92, r * 0.92, 16, 'none');
+  if (what === 'column foot') steel(w, k).cylinder(m, 0.02, z, y0, r * 0.92, r * 0.92, 12, 'none');
   w.push().translate(m, 0, z);
   pipe(w, seed);
-  arc(w, Math.PI * 2, 0, what === 'column head' ? [[0, r], [y1 - r * 0.5, r], [y1 - r * 0.15, r * 0.72], [y1, 0]] : [[y0, r], [y1, r]], 16);
-  if (turn % 3 === 0) steel(w, k).cylinder(0, 1.1, 0, 1.16, r + 0.32, r + 0.32, 16, 'both');
+  arc(w, ...FRONT, what === 'column head' ? [[0, r], [y1 - r * 0.5, r], [y1 - r * 0.15, r * 0.72], [y1, 0]] : [[y0, r], [y1, r]], 12);
+  if (turn % 3 === 0) hoop(steel(w, k), r, 1.1, 0.06, 0.32, 12);
   zinc(w);
-  for (const t of [0.3, 0.75]) if ((turn + Math.round(t * 4)) % 2) w.cylinder(0, h * t, 0, h * t + 0.07, r + 0.03, r + 0.03, 16, 'both');
+  for (const t of [0.3, 0.75]) if ((turn + Math.round(t * 4)) % 2) hoop(w, r, h * t, 0.07, 0.03, 10);
   w.pop();
-  if (what === 'column head') pipe(w, seed + 0.2).tube([[m, y1 - 0.05, z], [m, h - 0.62, z], [m + 0.12, h - 0.5, z], [m + r + 0.4, h - 0.5, z], [m + r + 0.52, h - 0.62, z], [m + r + 0.52, 0, z]], 0.08, 8);
+  if (what === 'column head') pipe(w, seed + 0.2).tube([[m, y1 - 0.05, z], [m, h - 0.62, z], [m + 0.12, h - 0.5, z], [m + r + 0.4, h - 0.5, z], [m + r + 0.52, h - 0.62, z], [m + r + 0.52, 0, z]], 0.08, 7);
   else if (turn % 4 === 1) {
     w.push().translate(m, 1.55, z + r - 0.03).rotate('x', Math.PI / 2);
-    steel(w, k).cylinder(0, 0, 0, 0.14, 0.24, 0.24, 14, 'none').cylinder(0, 0.14, 0, 0.19, 0.3, 0.3, 14, 'both');
+    steel(w, k).cylinder(0, 0, 0, 0.14, 0.24, 0.24, 12, 'none').cylinder(0, 0.14, 0, 0.19, 0.3, 0.3, 12, 'top');
     w.pop();
   }
 }
@@ -278,9 +315,9 @@ function vessel(w: MeshWriter, k: Look, x: number, z: number, r: number, y0: num
   steel(w, k).cylinder(x, 0.02, z, y0, r * 0.8, r * 0.8, 12, 'none');
   pipe(w, seed);
   w.push().translate(x, 0, z);
-  arc(w, Math.PI * 2, 0, [[y0 - 0.02, r * 0.6], [y0 + 0.12, r], [y1 - 0.14, r], [y1 - 0.03, r * 0.72], [y1 + 0.02, 0]], 14);
+  arc(w, ...FRONT, [[y0 - 0.02, r * 0.6], [y0 + 0.12, r], [y1 - 0.14, r], [y1 - 0.03, r * 0.72], [y1 + 0.02, 0]], 10);
+  hoop(steel(w, k), r, (y0 + y1) / 2, 0.05, 0.03, 10);
   w.pop();
-  steel(w, k).cylinder(x, (y0 + y1) / 2, z, (y0 + y1) / 2 + 0.05, r + 0.03, r + 0.03, 14, 'both');
   pipe(w, seed + 0.3).cylinder(x, y1 - 0.05, z, ceiling, 0.06, 0.06, 7, 'none');
 }
 

@@ -45,7 +45,7 @@ export function bay(c: WallCtx): Bay {
   const shop = shopOf(town, cell, level);
   const p = panelAt(town, cell, level, e);
   const breaks = (o: number) => town.get(o, level) !== town.get(cell, level) || shopOf(town, o, level).b.id !== shop.b.id || openStorey(town, o, level) !== openStorey(town, cell, level);
-  return { c, p, shop, s: storeyOf(town, cell, level), k: lookOf(shop), h: c.h, col: (s) => c.frnd(e, s), own: (s) => c.frnd(e, s + 1000 * level), left: breaks(p.left.cell), right: breaks(p.right.cell), street: level === 1 && c.grounded };
+  return { c, p, shop, s: storeyOf(town, cell, level), k: lookOf(shop, level), h: c.h, col: (s) => c.frnd(e, s), own: (s) => c.frnd(e, s + 1000 * level), left: breaks(p.left.cell), right: breaks(p.right.cell), street: level === 1 && c.grounded };
 }
 
 const isBrick = ({ s, shop }: Bay): boolean => s.clad === 'brick' || (shop.works === 'brick' && s.clad === 'own');

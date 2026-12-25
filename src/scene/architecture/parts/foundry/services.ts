@@ -5,7 +5,7 @@ import { type End, type Panel, rail } from '../spire/outline';
 import type { Bay, Part } from './halls';
 import { BEACON, dark, lit, type Look, MERCURY, pipe, pipeLevel, sheet, SODIUM, steel, walkLevel, zinc } from './look';
 import { bulkhead, cathead, flood, ladder, rainPipe, strut, walkway } from './steelwork';
-import { isFoundry } from './works';
+import { isFoundry, shopOf } from './works';
 
 type V3 = readonly [number, number, number];
 
@@ -16,7 +16,9 @@ const RACK = [
   { y: 0.64, z: 0.37, r: 0.05 },
 ] as const;
 
-const carriesOn = (c: WallCtx, e: End): boolean => isFoundry(c.town, e.cell, c.level) && Math.abs(e.half) < 1;
+/** The building goes on round the corner, and what runs along its walls with it. */
+const carriesOn = (c: WallCtx, e: End): boolean =>
+  isFoundry(c.town, e.cell, c.level) && Math.abs(e.half) < 1 && shopOf(c.town, e.cell, c.level).b.id === shopOf(c.town, c.cell, c.level).b.id;
 
 /** End of a run at depth z: a turn into the next wall, or an elbow into this one. Listed outwards from the middle. */
 function finish(c: WallCtx, p: Panel, right: boolean, y: number, z: number, r: number): V3[] {
@@ -52,7 +54,7 @@ function pipeRack(w: MeshWriter, c: WallCtx, p: Panel, k: Look, y: number): void
   RACK.forEach((q, i) => {
     const seed = (c.level * 0.37 + i * 0.29) % 1;
     w.stream(i ? 'detail' : 'core');
-    pipe(w, seed).tube([...finish(c, p, false, y + q.y, q.z, q.r).reverse(), ...finish(c, p, true, y + q.y, q.z, q.r)], q.r, i ? 6 : 9);
+    pipe(w, seed).tube([...finish(c, p, false, y + q.y, q.z, q.r).reverse(), ...finish(c, p, true, y + q.y, q.z, q.r)], q.r, i ? 5 : 8);
     w.stream('detail');
     flange(w, p.w * (0.25 + 0.5 * ((seed * 5) % 1)), y + q.y, q.z, q.r);
   });
@@ -99,7 +101,7 @@ export function cabin(f: Bay): Part | null {
 
 /** All that is fixed to a wall besides its openings. */
 export function fixtures(f: Bay): Part[] {
-  const { c, p, h, col, own } = f;
+  const { c, p, h, col, own, shop } = f;
   const out: Part[] = [];
   const add = (what: string, x0: number, x1: number, y0: number, y1: number) => out.push({ what, i: -1, x0, x1, y0, y1 });
   const big = climber(f);
@@ -108,13 +110,13 @@ export function fixtures(f: Bay): Part[] {
   if (big?.what === 'risers') add('risers', near ? 0.35 : p.w - 1.3, near ? 1.2 : p.w - 0.4, 0, h);
   const box = cabin(f);
   if (box) out.push(box);
-  if (c.rise === 0 && !c.door && !big && !box && pipeLevel(c.level) && c.opposite >= 4 && p.w >= 1.6) add('rack', 0, p.w, 2.2, 3.1);
-  if (!f.street && walkLevel(c.level) && !c.wall.walkOut && c.opposite > 4 && p.w > 2) add('walkway', 0, p.w, -0.1, 1.1);
+  if (c.rise === 0 && !c.door && !big && !box && pipeLevel(shop, c.level) && c.opposite >= 4 && p.w >= 1.6) add('rack', 0, p.w, 2.2, 3.1);
+  if (!f.street && walkLevel(shop, c.level) && !c.wall.walkOut && c.opposite > 4 && p.w > 2) add('walkway', 0, p.w, -0.1, 1.1);
   if (c.above + c.under >= 2 && col(35) < 0.2 && c.opposite > 4 && !c.wall.walkOut && !big && p.w > 3) add('ladder', 0.38, 0.86, 0, h);
   if (!big && p.w > 3 && col(91) < 0.42 && p.right.kind !== 'concave') add('rain', p.w - 0.38, p.w - 0.22, 0, h);
-  if (c.under > 1 && c.above > 0 && own(92) < 0.1 && c.opposite > 7 && c.rise === 0 && !c.door && !big && !box && !pipeLevel(c.level) && p.w > 3) add('hoist', p.w / 2 - 0.2, p.w / 2 + 0.2, h - 0.62, h);
+  if (c.under > 1 && c.above > 0 && own(92) < 0.1 && c.opposite > 7 && c.rise === 0 && !c.door && !big && !box && !pipeLevel(shop, c.level) && p.w > 3) add('hoist', p.w / 2 - 0.2, p.w / 2 + 0.2, h - 0.62, h);
   if (!f.street && p.w > 2 && c.opposite >= 4) {
-    if (walkLevel(c.level) && !c.wall.walkOut && col(43) < 0.45) add('lamp', p.w * 0.72 - 0.1, p.w * 0.72 + 0.1, 2, 2.3);
+    if (walkLevel(shop, c.level) && !c.wall.walkOut && col(43) < 0.45) add('lamp', p.w * 0.72 - 0.1, p.w * 0.72 + 0.1, 2, 2.3);
     else if (c.level === 3 && col(44) < 0.3 && c.grounded) add('flood', p.w * 0.3 - 0.2, p.w * 0.3 + 0.2, 0.5, 0.8);
   }
   return out;
@@ -129,8 +131,7 @@ export function fixture(w: MeshWriter, f: Bay, o: Part): void {
   else if (o.what === 'cabin') hang(w, f, o);
   else if (o.what === 'rack') pipeRack(w, c, p, k, 2.3);
   else if (o.what === 'walkway') {
-    const on = (cell: number, half: number) => !isFoundry(c.town, cell, c.level) || Math.abs(half) > 1;
-    walkway(w, p, k, -0.02, 0, 0.95, { left: on(p.left.cell, p.left.half), right: on(p.right.cell, p.right.half) });
+    walkway(w, p, k, -0.02, 0, 0.95, { left: !carriesOn(c, p.left), right: !carriesOn(c, p.right) });
   } else if (o.what === 'ladder') ladder(w, m, 0, c.above === 0 ? h + 1.1 : h, framed ? 0.36 : 0.24, c.under > 0);
   else if (o.what === 'rain') rainPipe(w, m, framed ? 0.27 : 0.18, h, f.street);
   else if (o.what === 'hoist') cathead(w, k, m, h - 0.62, 1.9, 2 + 4 * col(93));

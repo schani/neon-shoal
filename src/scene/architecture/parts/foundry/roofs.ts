@@ -3,7 +3,8 @@ import { hash } from '../../../../model';
 import type { RoomCtx, RoofCtx } from '../../context';
 import { centreFrame, edgeOut } from '../common';
 import { arc, plan, type Pt } from '../spire/outline';
-import { dark, lit, type Look, lookAt, MERCURY, pipe, sheet, SODIUM, steel, zinc } from './look';
+import { crane, reachOver } from './crane';
+import { dark, type Look, lookAt, MERCURY, pipe, sheet, SODIUM, steel, zinc } from './look';
 import { stack } from './services';
 import { column, flood } from './steelwork';
 import { flare, tankTop } from './tanks';
@@ -206,7 +207,8 @@ function yard(w: MeshWriter, c: RoofCtx, k: Look): void {
   if (x < 1 || z < 1) return;
   const tall = c.headroom > 14;
   const r = c.crnd(96);
-  if (tall && r < 0.16 && c.edges.some((e, i) => e === 'open' && clearOver(c, i))) jib(w, c, k);
+  const over = tall && r < 0.16 ? reachOver(c) : -1;
+  if (over >= 0) crane(w, c, k, over);
   else if (k.works === 'silo') gantry(w, k, c, x, z);
   else if (k.works === 'still') {
     if (tall && r < 0.5 && c.above + c.under >= 2) flare(w, k, 8 + 4 * c.crnd(94));
@@ -333,67 +335,5 @@ function mast(w: MeshWriter, k: Look, x: number, z: number, h: number): void {
   w.stream('core');
   steel(w, k).box(-0.75, h, -0.05, 0.75, h + 0.08, 0.05, '');
   for (const s of [-0.5, 0.5]) flood(w, s, h - 0.12, -0.45, s < 0 ? 2600 : 0, SODIUM, 0.55);
-  w.pop();
-}
-
-/** Nothing stands or hangs above this level across edge k. */
-const clearOver = (c: Pick<RoomCtx, 'town' | 'cell' | 'level'>, k: number): boolean => c.town.top(c.town.neighbor(c.cell, k)) <= c.level;
-
-/** Slewing crane on a mast reaching over an open edge: lattice boom, trolley, block and hook. */
-function jib(w: MeshWriter, c: RoofCtx, k: Look): void {
-  const e = [0, 1, 2, 3].find((i) => c.edges[i] === 'open' && clearOver(c, i))!;
-  const j = (e + 1) % 4;
-  const [mx, mz] = [(c.foot[e * 2]! + c.foot[j * 2]!) / 2 - c.cx, (c.foot[e * 2 + 1]! + c.foot[j * 2 + 1]!) / 2 - c.cz];
-  const l = Math.hypot(mx, mz) || 1;
-  w.frame(c.cx, c.y, c.cz, mx / l, mz / l);
-  const [h, reach] = [6.2, l + 3.2];
-  w.surface(Mat.concrete, 0x6c6a64, { wear: 0.9 }).box(-0.7, 0, -0.7, 0.7, 0.4, 0.7, 'b');
-  w.surface(Mat.chippedPaint, 0x9a7a34, { wear: 0.9 });
-  const legs = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
-  const s = 0.38;
-  for (const [sx, sz] of legs) w.box(sx * s - 0.07, 0.4, sz * s - 0.07, sx * s + 0.07, h, sz * s + 0.07, 'tb');
-  // Boom: two lower chords, one upper.
-  const tail = -2.4;
-  for (const sz of [-0.34, 0.34]) w.box(tail, h + 0.35, sz - 0.05, reach, h + 0.45, sz + 0.05, '');
-  w.box(tail + 0.3, h + 1.2, -0.05, reach - 0.8, h + 1.3, 0.05, '');
-  w.tube([[-0.3, h + 0.4, 0], [0.2, h + 2.5, 0]], 0.06, 6).tube([[0.5, h + 0.4, 0], [0.2, h + 2.5, 0]], 0.06, 6);
-  w.stream('detail');
-  for (const [sx, sz] of legs) for (let i = 0; i < 5; i++) {
-    const [y0, y1] = [0.4 + ((h - 0.4) * i) / 5, 0.4 + ((h - 0.4) * (i + 1)) / 5];
-    // Each leg braces the face it starts.
-    const [tx, tz] = [-sz * (sx * sz > 0 ? 1 : -1), sx * (sx * sz > 0 ? 1 : -1)];
-    w.tube([[sx * s, i % 2 ? y0 : y1, sz * s], [tx * s, i % 2 ? y1 : y0, tz * s]], 0.025, 3);
-  }
-  const n = Math.round((reach - tail) / 0.8);
-  for (let i = 0; i < n; i++) {
-    const [a, b] = [tail + 0.3 + ((reach - tail - 1.1) * i) / n, tail + 0.3 + ((reach - tail - 1.1) * (i + 1)) / n];
-    for (const sz of [-0.32, 0.32]) w.tube([[a, i % 2 ? h + 1.24 : h + 0.4, i % 2 ? 0 : sz], [b, i % 2 ? h + 0.4 : h + 1.24, i % 2 ? sz : 0]], 0.02, 3);
-  }
-  dark(w).tube([[0.2, h + 2.5, 0], [reach - 0.9, h + 1.25, 0]], 0.018, 4).tube([[0.2, h + 2.5, 0], [tail + 0.4, h + 1.25, 0]], 0.018, 4);
-  w.stream('core');
-  w.surface(Mat.concrete, 0x5c5f5d, { wear: 0.8 }).box(tail - 0.1, h - 0.2, -0.45, tail + 0.75, h + 0.34, 0.45, '');
-  // Slewing ring; the cab hangs from the boom, its glass leaning out over the drop.
-  dark(w).cylinder(0, h, 0, h + 0.3, 0.52, 0.52, 14, 'both');
-  const [y, t] = [h - 1.35, h + 0.34];
-  const [z0, z1] = [0.42, 1.34];
-  steel(w, k).box(0.55, t, z0 - 0.4, 1.75, t + 0.06, z1 + 0.06, '');
-  w.box(0.6, y, z0, 1.35, y + 0.55, z1, '');
-  w.quad([1.35, y, z1], [1.35, y, z0], [1.62, y + 0.55, z0], [1.62, y + 0.55, z1]);
-  w.quad([1.35, y, z1], [1.62, y + 0.55, z1], [1.35, y + 0.55, z1], [1.35, y + 0.55, z1]);
-  w.quad([1.35, y, z0], [1.35, y + 0.55, z0], [1.62, y + 0.55, z0], [1.62, y + 0.55, z0]);
-  for (const z of [z0, z1 - 0.05]) w.box(0.6, y + 0.55, z, 0.66, t, z + 0.05, 'tb').box(1.57, y + 0.55, z, 1.62, t, z + 0.05, 'tb');
-  w.surface(Mat.window, 0x2a3032, { seed: c.crnd(120), wear: 0.7 });
-  w.quad([1.6, y + 0.55, z1], [1.6, y + 0.55, z0], [1.6, t, z0], [1.6, t, z1], [0, 0, 1, 1]);
-  w.quad([0.66, y + 0.55, z1 - 0.02], [1.57, y + 0.55, z1 - 0.02], [1.57, t, z1 - 0.02], [0.66, t, z1 - 0.02], [0, 0, 1, 1]);
-  w.quad([1.57, y + 0.55, z0 + 0.02], [0.66, y + 0.55, z0 + 0.02], [0.66, t, z0 + 0.02], [1.57, t, z0 + 0.02], [0, 0, 1, 1]);
-  const hook = reach - 1.3;
-  const drop = 2 + 4 * c.crnd(121);
-  dark(w).box(hook - 0.35, h + 0.2, -0.4, hook + 0.35, h + 0.36, 0.4, '');
-  for (const sz of [-0.09, 0.09]) w.box(hook - 0.012, h - drop, sz - 0.012, hook + 0.012, h + 0.22, sz + 0.012, 'tb');
-  w.surface(Mat.chippedPaint, 0x8a6c28, { wear: 0.95 }).box(hook - 0.12, h - drop - 0.45, -0.16, hook + 0.12, h - drop, 0.16, '');
-  dark(w).tube([[hook, h - drop - 0.45, 0], [hook, h - drop - 0.62, 0], [hook + 0.13, h - drop - 0.78, 0], [hook + 0.24, h - drop - 0.62, 0]], 0.035, 6);
-  lit(w, 0xff2418, 0.75).cylinder(0.2, h + 2.5, 0, h + 2.66, 0.06, 0.05, 8, 'both');
-  w.push().translate(reach * 0.55, h + 0.3, 0);
-  flood(w, 0, 0, -0.52, 1500, SODIUM, 0.05);
   w.pop();
 }

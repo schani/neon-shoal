@@ -11,7 +11,7 @@ type V3 = readonly [number, number, number];
 /** What stands at street level, by what the works does. */
 export function planGate(f: Bay): Part[] {
   const { c, p, col, shop } = f;
-  const [x0, x1] = clear(f);
+  const [x0, x1] = way(f);
   const wide = x1 - x0;
   const r = col(60);
   const [m, v] = [(x0 + x1) / 2, shop.b.rnd(330)];
@@ -30,8 +30,16 @@ export function planGate(f: Bay): Part[] {
   return p.w > 2.6 && r < 0.6 ? at(r < 0.3 ? 'louvre' : 'fan', 0.5 + 0.5 * v, 1.5, 2.3 + 0.5 * v) : [];
 }
 
+/** Stretch where a gate can open: things pile up in the corners between two houses. */
+function way(f: Bay): readonly [x0: number, x1: number] {
+  const [a, b] = clear(f);
+  if (!f.c.door) return [a, b];
+  const [x0, x1] = [f.p.left.kind === 'concave' ? Math.max(a, 2.25) : a, f.p.right.kind === 'concave' ? Math.min(b, f.p.w - 1.25) : b];
+  return x1 - x0 > 1.45 ? [x0, x1] : [a, b];
+}
+
 export function gate(w: MeshWriter, f: Bay, o: Part): void {
-  const [x0, x1] = clear(f);
+  const [x0, x1] = way(f);
   if (o.what === 'furnace') furnace(w, f, o);
   else if (o.what === 'dock') dock(w, f, o, x0);
   else if (o.what === 'sliding') sliding(w, f, o);

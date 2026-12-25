@@ -5,7 +5,7 @@ import { wallRnd } from './design';
 import { cuts, fills, infill, lines, row } from './fills';
 import { body, cast, COOL, dark, lit, metal, plane } from './look';
 import { sweep } from './outline';
-import { type Bay, between, type Family, type Front, modules, piers } from './shaft';
+import { type Bay, between, type Family, type Front, frames, modules, piers } from './shaft';
 import { bar, belt, boss, cheek, course, pour, rib, shelf } from './solids';
 
 const FIN_DEEP = 0.62;
@@ -69,7 +69,17 @@ const BAND_DEEP = 0.56;
 export const bands: Family = {
   plan(f) {
     const [y0, y1] = ribbon(f);
-    return row(f, lines(f, between(f, BAND_DEEP, 0.22), 1.5 * f.d.bay, f.s.rhythm === 0 ? 1 : 0), y0, y1 + 0.06);
+    const bays = row(f, lines(f, between(f, BAND_DEEP, 0.22), 1.5 * f.d.bay, f.s.rhythm === 0 ? 1 : 0), y0, y1 + 0.06);
+    // On some floors the ribbon stops short: stores and wash rooms lie behind the rest.
+    const { c, s } = f;
+    const r = (i: number, level = 0) => wallRnd(c.cell, c.wall.edge, 93 + i, level);
+    const shut = Math.round(bays.length * (0.25 + 0.5 * r(0, c.level)));
+    // Never on two floors running.
+    if (c.door || !shut || shut >= bays.length || r(1, c.level) > Math.min(r(1, c.level - 1), r(1, c.level + 1))) return bays;
+    const left = r(2, s.zone) < 0.5;
+    const gone = left ? bays.slice(0, shut) : bays.slice(-shut);
+    const wall: Bay = { ...gone[0]!, what: 'blind', x1: gone[shut - 1]!.x1 };
+    return left ? [wall, ...bays.slice(shut)] : [...bays.slice(0, -shut), wall];
   },
   draw: bandWall,
   face: 0.38,
@@ -101,8 +111,13 @@ function bandWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   dark(w);
   if (door < 0) sweep(w, p, [[0, out - 0.05], [y0 - 0.06, out - 0.05]]);
   sweep(w, p, [[y1 + 0.07, out - 0.05], [h, out - 0.05]]);
-  metal(w, k);
-  for (const b of bays) infill(w, f, b, -deep);
+  for (const b of bays) {
+    if (b.what !== 'blind') infill(w, f, b, -deep);
+    else {
+      cast(w, k.body, k.color, hash(c.cell * 4 + c.wall.edge, c.level, 745));
+      w.box(b.x0 + 0.01, y0, -deep, b.x1 - 0.01, y1 + 0.07, s.rhythm === 1 ? -0.15 : out - 0.02, 'tbk');
+    }
+  }
   // Metal sill with its upstand.
   metal(w, k);
   if (door < 0) bar(w, x0, x1, y0 - 0.005, y0 + 0.05, -deep, -deep + 0.12, 0.01);
@@ -183,23 +198,30 @@ function crateWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
 const HOME_DEEP = 0.95;
 const JAMB = 0.16;
 
-/** Balconies with upturned edges before deep glass. Rhythms: all along, half and half with bays, loggias behind the wall line. */
+/**
+ * Balconies with upturned edges before deep glass. Rhythms: mostly all along, mostly halves, loggias behind the wall line.
+ * From storey to storey some reach along part of the wall only, some were glazed in, some never built.
+ */
 export const terrace: Family = {
   plan(f) {
     const { s, c, h } = f;
     const at = lines(f, between(f, HOME_DEEP, 0.24), 1.55 * f.d.bay, s.rhythm === 0 ? 0 : 1);
     const n = at.length - 1;
     const [x0, x1] = [at[0]!, at[n]!];
-    // A balcony may be missing: its bays are closed flush instead.
-    const half = s.rhythm === 1 && n > 1 && !c.door;
+    // Where there is no balcony, the bays are closed flush.
+    const r = (i: number) => wallRnd(c.cell, c.wall.edge, 60 + i, c.level);
+    const whole = c.door || r(0) < [0.42, 0.12, 0.8][s.rhythm]! || n < 2;
+    const none = !whole && r(0) > 0.86;
     const left = c.level % 2 === 0;
-    const split = at[Math.max(1, Math.min(n - 1, Math.round(n * (left ? 0.62 : 0.38))))]!;
-    const [a, b] = half ? (left ? [x0, split] : [split, x1]) : [x0, x1];
+    const share = 0.34 + 0.36 * r(1);
+    const split = at[Math.max(1, Math.min(n - 1, Math.round(n * (left ? share : 1 - share))))]!;
+    const [a, b] = whole ? [x0, x1] : none ? [x0, x0] : left ? [x0, split] : [split, x1];
+    const kind = s.rhythm === 2 ? 'loggia' : !whole && r(2) < 0.4 ? 'garden' : 'balcony';
     const homes = row(f, at, 0.05, h - 0.24).map((o): Bay => {
       const shut = o.what !== 'door' && (o.x0 < a - 0.01 || o.x1 > b + 0.01);
       return shut ? { ...o, x0: o.x0 + JAMB, x1: o.x1 - JAMB, y0: 0.8 } : o;
     });
-    return b - a > 0.4 ? [{ what: s.rhythm === 2 ? 'loggia' : 'balcony', i: -1, x0: a, x1: b, y0: 0, y1: 0.78 + 0.27 * s.v[1]! }, ...homes] : homes;
+    return b - a > 0.4 ? [{ what: kind, i: -1, x0: a, x1: b, y0: 0, y1: 0.78 + 0.27 * s.v[1]! }, ...homes] : homes;
   },
   draw: terraceWall,
 };
@@ -213,28 +235,27 @@ function terraceWall(w: MeshWriter, f: Front, all: readonly Bay[]): void {
   const [x0, x1] = piers(w, f, 0.04, deep, 0.24);
   const edgeOf = all.find((o) => o.i < 0);
   const bays = all.filter((o) => o.i >= 0);
-  const [a, b] = edgeOf ? [edgeOf.x0, edgeOf.x1] : [x0, x1];
-  const reach = edgeOf?.what === 'loggia' ? 0.1 : c.opposite < 5 ? 0.4 : 0.55 + 0.3 * f.s.v[2]!;
+  const [a, b] = edgeOf ? [edgeOf.x0, edgeOf.x1] : [x0, x0];
+  const garden = edgeOf?.what === 'garden';
+  const reach = edgeOf?.what === 'loggia' ? 0.1 : c.opposite < 5 ? 0.4 : 0.5 + 0.3 * f.s.v[2]! + 0.16 * r(8);
   const top = edgeOf?.y1 ?? 0.95;
-  const o = { ...(a > x0 + 0.01 && { from: a }), ...(b < x1 - 0.01 && { to: b }), left: a > x0 + 0.01 || f.endL, right: b < x1 - 0.01 || f.endR };
+  const [from, to] = [garden || a > x0 + 0.01, garden || b < x1 - 0.01];
+  const o = { ...(from && { from: a }), ...(to && { to: b }), left: from || f.endL, right: to || f.endR };
   cast(w, k.body, k.color, r(0), 0.1);
   const rim = [[top - 0.05, reach], [top, reach - 0.05], [top, reach - 0.13], [top - 0.05, reach - 0.18]] as const;
   // The upstand's foot turns up in a cove, a deep one or a shallow one.
   const cove = 0.05 + 0.3 * f.s.v[3]!;
-  if (reach > 0.2) sweep(w, p, [[-0.2, -0.02], [-0.2, reach - 0.12 - cove], [-0.2 + cove * 0.3, reach - cove * 0.4], [-0.2 + cove, reach], ...rim, [0.08, reach - 0.18], [0.03, reach - 0.24], [0.03, 0]], o);
+  if (!edgeOf) belt(w, p, 0, 0.2, -0.1, 0.02, { left: f.endL, right: f.endR });
+  else if (reach > 0.2) sweep(w, p, [[-0.2, -0.02], [-0.2, reach - 0.12 - cove], [-0.2 + cove * 0.3, reach - cove * 0.4], [-0.2 + cove, reach], ...rim, [0.08, reach - 0.18], [0.03, reach - 0.24], [0.03, 0]], o);
   else sweep(w, p, [[0, -0.12], [0, reach], ...rim, [0.03, reach - 0.18]], o);
   w.surface(Mat.paving, 0x6a6a66, { wear: 0.8 });
   shelf(w, x0, x1, 0.03, -deep, reach > 0.2 ? 0 : reach - 0.18, true);
   plane(w, k);
   shelf(w, x0, x1, h - 0.22, -deep, 0.04, false);
   belt(w, p, h - 0.22, h, -0.05, 0.04, { left: f.endL, right: f.endR, under: false });
+  if (garden) glazedIn(w, f, a, b, top, h - 0.22, reach - 0.12);
   // Steel tube above the edge.
-  w.stream('detail').surface(Mat.steel, 0x8f9496, { wear: 0.5 });
-  const [ra, rb] = [Math.max(a, 0.1), Math.min(b, p.w - 0.1)];
-  const posts = modules(ra, rb, 1.5);
-  for (let i = 0; i <= posts; i++) w.box(ra + ((rb - ra) * i) / posts - 0.014, top - 0.01, reach - 0.105, ra + ((rb - ra) * i) / posts + 0.014, top + 0.17, reach - 0.077, 'tb');
-  w.box(ra, top + 0.15, reach - 0.115, rb, top + 0.195, reach - 0.07, '');
-  w.stream('core');
+  else if (edgeOf) rails(w, p.w, a, b, top, reach);
   for (const bay of bays) {
     if (bay.y0 < 0.8) {
       infill(w, f, bay, -deep);
@@ -257,12 +278,39 @@ function terraceWall(w: MeshWriter, f: Front, all: readonly Bay[]): void {
   cuts(bays.map((q) => (q.y0 < 0.8 ? q : { ...q, x0: q.x0 - JAMB }))).forEach((x, i) => {
     if (i % 2 === (c.crnd(65) < 0.5 ? 0 : 1) && x > a + 0.1 && x < b - 0.1) rib(w, x - 0.09, x + 0.09, 0.03, h - 0.22, -deep, Math.max(0.02, reach - 0.24), 0.03);
   });
-  if (r(1) < 0.45) {
+  if (edgeOf && r(1) < 0.45) {
     // A lamp under the slab, on for some.
     const x = a + (b - a) * (0.25 + 0.5 * r(2));
     lit(w, r(3) < 0.6 ? 0xffd2a0 : COOL, r(4) < 0.5 ? 0.6 : 0).cylinder(x, h - 0.27, -deep + 0.4, h - 0.2, 0.1, 0.1, 10, 'both');
   }
-  if (r(5) < 0.5) w.decal('leak', a + (b - a) * r(6) * 0.7, 0.04, a + (b - a) * r(6) * 0.7 + 0.8, top - 0.03, reach, { seed: r(7), opacity: 0.9 });
+  if (edgeOf && r(5) < 0.5) w.decal('leak', a + (b - a) * r(6) * 0.7, 0.04, a + (b - a) * r(6) * 0.7 + 0.8, top - 0.03, reach, { seed: r(7), opacity: 0.9 });
+}
+
+/** Steel tube on short posts above the edge of a balcony. */
+function rails(w: MeshWriter, wide: number, a: number, b: number, top: number, reach: number): void {
+  w.stream('detail').surface(Mat.steel, 0x8f9496, { wear: 0.5 });
+  const [ra, rb] = [Math.max(a, 0.1), Math.min(b, wide - 0.1)];
+  const posts = modules(ra, rb, 1.5);
+  for (let i = 0; i <= posts; i++) w.box(ra + ((rb - ra) * i) / posts - 0.014, top - 0.01, reach - 0.105, ra + ((rb - ra) * i) / posts + 0.014, top + 0.17, reach - 0.077, 'tb');
+  w.box(ra, top + 0.15, reach - 0.115, rb, top + 0.195, reach - 0.07, '').stream('core');
+}
+
+/** Balcony its owners closed with whatever windows they came by. */
+function glazedIn(w: MeshWriter, f: Front, a: number, b: number, y0: number, y1: number, z: number): void {
+  const { c, k } = f;
+  const r = (i: number) => hash(c.cell * 4 + c.wall.edge, c.level, i, 761);
+  const n = modules(a, b, 0.7 + 0.5 * r(0));
+  for (let i = 0; i < n; i++) {
+    const q = r(1 + i);
+    if (q < 0.5) w.surface(Mat.window, 0x3a3e40, { seed: q * 2, wear: 0.6 });
+    else if (q < 0.85) w.surface(Mat.glassFrosted, 0x7f8788, { seed: q, wear: 0.7 });
+    else w.surface(Mat.metal, 0x8a8c88, { seed: q, wear: 0.8 });
+    w.rect(a + ((b - a) * i) / n, y0, a + ((b - a) * (i + 1)) / n, y1, z, [0, 0, 1, 1]);
+  }
+  w.surface(Mat.glassFrosted, 0x6a7274, { seed: r(20), wear: 0.7 });
+  cheek(w, a, y0, y1, -0.05, z, -1);
+  cheek(w, b, y0, y1, -0.05, z, 1);
+  frames(w, k, a, y0, b, y1, z, n);
 }
 
 /** Board-marked planes. Rhythms: one tall slot, a scatter of punched windows, a boxed-out oriel. */
