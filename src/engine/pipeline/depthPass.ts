@@ -47,6 +47,7 @@ export class DepthPass {
     const background = scene.backgroundNode;
     scene.backgroundNode = null;
     scene.overrideMaterial = this.material;
+    scene.userData.movers = casts === castsMoving;
     renderer.setRenderTarget(target, layer);
     renderer.setRenderObjectFunction((object: Object3D, ...rest: unknown[]) => {
       if (casts(object)) (renderer.renderObject as (...a: unknown[]) => void)(object, ...rest);
@@ -55,6 +56,7 @@ export class DepthPass {
       renderer.setRenderObjectFunction(null as never);
       renderer.setRenderTarget(null);
       scene.overrideMaterial = null;
+      scene.userData.movers = false;
       scene.backgroundNode = background;
     };
   }

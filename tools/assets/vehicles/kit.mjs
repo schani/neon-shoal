@@ -128,9 +128,14 @@ export class Craft {
       const { copies } = pieces[i];
       return copies ? merge(copies.map(([x, y, z, yaw = 0]) => move(spin({ position: m.position, normal: m.normal, index: m.index }, 'y', yaw), x, y, z))) : m;
     }).map((m) => ({ position: m.position, normal: m.normal, index: m.index, uv: m.uv ?? new Float32Array((m.position.length / 3) * 2) }));
+    const own = thinned.map((m, i) => pieces[i].copies && mill.wear(cut.indexOf(pieces[i]), [m])[0]);
     const wear = () =>
       mill.wear(cut.length, fine).forEach((worn, i) => {
         const { tone, copies } = pieces[i];
+        if (copies) for (let k = 0; k < worn.length; k += 3) {
+          const j = k % own[i].length;
+          worn.set([Math.min(worn[k], own[i][j]), own[i][j + 1], max(worn[k + 2], own[i][j + 2])], k);
+        }
         const p = fine[i].position;
         const each = p.length / 3 / (copies?.length ?? 1);
         fine[i].wear = new Float32Array((worn.length / 3) * 4);

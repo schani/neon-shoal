@@ -1,11 +1,12 @@
-import { Box3, BufferGeometry, type Camera, InstancedBufferAttribute, type Material, Mesh, Object3D, type RenderTarget, type Scene, Sphere, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { Box3, BufferGeometry, InstancedBufferAttribute, type Material, Mesh, type Scene, Sphere, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { LAYER_REFLECT } from '../layers';
 import type { FieldLens } from '../materials/fieldLens';
 import type { PartAnim } from '../materials/partAnim';
+import type { SceneView, Views } from '../scene-gpu/views';
 import type { Roofs } from '../weather/roofs';
 import type { PropRef } from './catalog';
-import { PropCull, type ViewKind } from './cull';
+import { PropCull } from './cull';
 import { Instances } from './instances';
 import { MODEL_ID, PropLibrary, STREAMS } from './library';
 import { propMaterial } from './propMaterial';
@@ -29,6 +30,7 @@ export class Props {
   constructor(
     private readonly renderer: WebGPURenderer,
     scene: Scene,
+    views: Views,
     gi: RadianceVolume,
     anim: PartAnim,
     lens: FieldLens,
@@ -55,7 +57,7 @@ export class Props {
       scene.add(mesh);
       return mesh;
     });
-    scene.onBeforeRender = ((_r: WebGPURenderer, s: Scene, camera: Camera, target: RenderTarget | null) => this.prepare(s, camera, target)) as never;
+    views.each((v) => this.prepare(v));
   }
 
   /** Placed props. */
@@ -89,15 +91,11 @@ export class Props {
     return out;
   }
 
-  /** Runs before every render of the scene, whoever asks for it. */
-  private prepare(scene: Scene, camera: Camera, target: RenderTarget | null): void {
-    const { renderer } = this;
-    const shown = this.instances.high > 0 && renderer.opaque;
-    if (!shown) return;
+  private prepare(view: SceneView): void {
+    if (!this.instances.high) return;
     if (this.stale) this.cull.layout();
     this.stale = false;
-    const kind: ViewKind = scene.overrideMaterial ? 'shadow' : camera.layers.mask === MIRROR ? 'mirror' : 'main';
-    this.cull.run(renderer, camera, target ? target.height : renderer.getDrawingBufferSize(size).y, kind);
+    this.cull.run(this.renderer, view);
   }
 
   dispose(): void {
@@ -109,8 +107,4 @@ export class Props {
   }
 }
 
-const size = new Vector2();
 const spot = new Vector3();
-const mirror = new Object3D();
-mirror.layers.set(LAYER_REFLECT);
-const MIRROR = mirror.layers.mask;

@@ -154,6 +154,8 @@ export function car(name, spec, quick = 1) {
   for (const [x, w, h, coat = 'head'] of s.heads) if (coat === 'head') c.lamp('head', [x, s.mask.y, zf + 0.05], [0.02, -0.09, 1], { both: true, r: Math.min(w, h) / 2 });
   for (const [x, , , coat = 'tail'] of s.tails.slice(0, 1)) if (coat === 'tail') c.lamp('tail', [x, s.stern.y, zr - 0.05], [0, 0, -1], { both: true, r: 0.06 });
   c.lamp('lift', [0, 0.2, 0], [0, -1, 0], { r: 0.4 });
+  for (const [x, , , coat] of s.heads) if (coat === 'amber') c.lamp('marker', [x + 0.03, s.mask.y, zf + 0.04], [0, 0, 1], { both: true, r: 0.04 });
+  c.room([-0.72, 0.3, g.mid - 1.2], [0.72, s.roof - 0.1, g.mid + 0.95]);
   return c;
 }
 
@@ -185,6 +187,7 @@ export const sedan = (quick) =>
     extra: (c) => {
       c.solid('paint2', box(0.5, 0.035, 0.36, 0.015).at(0, 1.3, -0.62), { last: 1 });
       c.solid('beacon', box(0.05, 0.03, 0.08, 0.012).at(0, 1.33, -0.62), { h: 0.8, last: 3 });
+      c.lamp('beacon', [0, 1.36, -0.62], [0, 1, 0], { r: 0.03 });
     },
   }, quick);
 
@@ -222,6 +225,7 @@ export const taxi = (quick) =>
       c.picture(ART.taxiRoof, 'sign', (m) => move(spin(m, 'y', 180), 0, 1.55, -0.273), 0.36, 0.1, { last: 3 });
       c.picture(ART.taxiFree, 'sign', (m) => move(spin(m, 'x', -18), 0.44, 1.06, 0.72), 0.17, 0.08, { last: 1 });
       c.solid('beacon', box(0.05, 0.03, 0.05, 0.01).at(0, 1.5, -0.75), { h: 0.8, last: 3 });
+      c.lamp('beacon', [0, 1.53, -0.75], [0, 1, 0], { r: 0.03 });
       c.lamp('sign', [0, 1.62, -0.2], [0, 1, 0], { r: 0.2, colour: [1, 0.72, 0.4] });
       c.decal(ART.taxiDoor, [1.4, 0.66, 0.25], [-1, 0, 0], 0.62, 0.3, { both: true, last: 2 });
       c.decal(ART.check, [1.4, 0.93, -0.62], [-1, 0, 0], 0.72, 0.075, { both: true, last: 2 });
@@ -276,6 +280,6 @@ export const police = (quick) =>
       c.decal(ART.policeSide, [1.4, 0.66, 0.02], [-1, 0, 0], 1.22, 0.25, { both: true, last: 2 });
       c.decal(ART.policeFoot, [1.4, 0.46, -0.1], [-1, 0, 0], 0.9, 0.085, { both: true });
       c.decal(ART.policeRoof, [0, 1.9, -0.72], [0, -1, 0], 0.4, 0.34, { up: [0, 0, 1], on: body });
-      c.decal(ART.policeRoof, [0, 1.9, 1.7], [0, -1, 0], 0.4, 0.34, { up: [0, 0, 1], on: body });
+      c.decal(ART.policeRoof, [0, 1.9, 1.7], [0, -1, 0], 0.4, 0.34, { up: [0, 0, -1], on: body });
     },
   }, quick);

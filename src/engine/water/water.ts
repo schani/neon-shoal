@@ -24,13 +24,13 @@ import {
   vec3,
   vec4,
   viewportDepthTexture,
-  viewportSharedTexture,
 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { skyIrradiance } from '../gi/skylight';
 import { G } from '../globals';
 import type { N } from '../nodes';
+import { pictureBehind } from '../pipeline/behind';
 import { noiseAt } from '../pipeline/noise';
 import { hash22, tile } from '../sky/noise';
 import { cityGlow } from '../sky/radiance';
@@ -121,7 +121,7 @@ export class Water {
   private shade(surface: N): N {
     const { gi, sky, shore, ripples, mirror } = this;
     const { noise } = sky;
-    const behind: N = viewportSharedTexture(screenUV);
+    const behind: N = pictureBehind;
     const depth: N = viewportDepthTexture(screenUV);
     return F(() => {
       const P: N = positionWorld.toVar();
@@ -202,7 +202,8 @@ export class Water {
       const R: N = reflect(V.negate(), vec3(lean.x.sub(slope.x), 1, lean.y.sub(slope.y)).normalize()).toVar();
       R.y.assign(R.y.abs().max(0.015));
       const skyLevel: N = spread.mul(26).add(1).log2().add(2.6).clamp(0, 6);
-      const above: N = sky.reflection(R.normalize(), skyLevel).toVar();
+      // The lights across the bay lie on the water in columns when seen from low down; from above the crests would chop them into dashes.
+      const above: N = sky.reflection(R.normalize(), skyLevel, smoothstep(0.17, 0.04, V.y)).toVar();
       const city: N = vec4(0).toVar();
       If(mirror.active.greaterThan(0.5), () => {
         const throwTo: N = d.max(0).mul(1.25).add(5).toVar();
@@ -222,7 +223,7 @@ export class Water {
         }
         city.mulAssign(1 / sum);
       });
-      const mirrored: N = above.mul(city.a.oneMinus()).mul(fresnel).add(city.rgb.min(40).mul(fresnel.mul(G.night.mul(0.7).add(1.15)).add(G.night.mul(0.012)))).toVar();
+      const mirrored: N = above.mul(city.a.oneMinus()).mul(fresnel).add(city.rgb.min(40).mul(fresnel.mul(G.night.mul(0.7).add(1.15)).add(G.night.mul(0.03)))).toVar();
 
       // A film of oil here and there by the quays, thin enough to split the light into colours.
       const slick: N = smoothstep(0.65, 0.78, tile(noise, P.xz.div(67).add(slope.mul(0.02)).add(SKY.drift.mul(0.0004))).g).mul(smoothstep(34, 6, d)).mul(SKY.swell.mul(-2).add(1).max(0)).toVar();

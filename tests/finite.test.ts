@@ -25,8 +25,7 @@ it.each(['formations', 'styles', 'metropolis'] as const)('every lamp, emitter an
   const lights: Drawing['lights'] = [];
   const props: Drawing['props'] = [];
   const engine = {
-    city: {},
-    scene: { add: () => {} },
+    geometry: { set: () => true },
     lights: { set: (_: string, l: Drawing['lights']) => lights.push(...l) },
     props: { set: (_: string, p: Drawing['props']) => props.push(...p) },
     invalidateShadows: () => {},

@@ -1,0 +1,246 @@
+/**
+ * Runs in the page before the game: watches the WebGPU API itself, so that it sees every pass whoever issues it.
+ * window.__probe.frame(fn, { count }) runs one frame and resolves to its passes, uploads and pipelines.
+ */
+(() => {
+  // A script must never take the real cursor, even from a headless browser.
+  Element.prototype.requestPointerLock = () => Promise.reject(new DOMException('Not for scripts', 'NotAllowedError'));
+
+  const PASSES = 256;
+  const labels = new WeakMap();
+  const memory = { buffers: 0, textures: 0, largest: new Map() };
+  const totals = { pipelines: 0, uploaded: 0 };
+  /** Names of every pipeline made so far. */
+  const compiled = [];
+  const nameOf = (p) => (p.label || '?').replace(/^(render|compute)Pipeline_(compute_)?/, '').replace(/_\d+$/, '');
+  /** What the game's own render targets are for. */
+  const TARGETS = { 'output×3/Scene depth': 'OPAQUE', 'output/Scene depth': 'TRANSPARENT', output: 'MIRROR', '/Lamp shadows': 'LAMP SHADOWS', '/Lamp shadows, still': 'LAMP SHADOWS', '/Shadow city': 'SUN SHADOWS', '/Shadow focus': 'SUN SHADOWS' };
+  let device = null;
+  let queries = null;
+  let frame = null;
+
+  const patch = (proto, name, make) => {
+    const original = proto[name];
+    proto[name] = make(original);
+  };
+
+  patch(GPUAdapter.prototype, 'requestDevice', (request) => async function (d = {}) {
+    const features = new Set(d.requiredFeatures ?? []);
+    if (this.features.has('timestamp-query')) features.add('timestamp-query');
+    device = await request.call(this, { ...d, requiredFeatures: [...features] });
+    if (features.has('timestamp-query')) queries = device.createQuerySet({ type: 'timestamp', count: PASSES * 2 });
+    return device;
+  });
+
+  const block = (format) => {
+    if (/^bc[14]/.test(format)) return [4, 8];
+    if (/^bc|^astc/.test(format)) return [4, 16];
+    const channels = /^rgba|^bgra/.test(format) ? 4 : /^rg(?!b)/.test(format) ? 2 : 1;
+    if (/^rgb10a2|^rg11b10|^rgb9e5|^depth24|^depth32float$/.test(format)) return [1, 4];
+    if (/^depth16/.test(format)) return [1, 2];
+    return [1, (channels * Number(/\d+/.exec(format)?.[0] ?? 8)) / 8];
+  };
+  const textureBytes = (t) => {
+    const [side, bytes] = block(t.format);
+    let sum = 0;
+    for (let m = 0; m < t.mipLevelCount; m++) {
+      const w = Math.max(1, t.width >> m);
+      const h = Math.max(1, t.height >> m);
+      const layers = t.dimension === '3d' ? Math.max(1, t.depthOrArrayLayers >> m) : t.depthOrArrayLayers;
+      sum += Math.ceil(w / side) * Math.ceil(h / side) * bytes * layers;
+    }
+    return sum * t.sampleCount;
+  };
+  const track = (kind, object, bytes) => {
+    memory[kind] += bytes;
+    const key = `${kind === 'buffers' ? 'buffer' : 'texture'} ${object.label || '?'}`;
+    memory.largest.set(key, (memory.largest.get(key) ?? 0) + bytes);
+    const destroy = object.destroy.bind(object);
+    let alive = true;
+    object.destroy = () => {
+      if (alive) {
+        memory[kind] -= bytes;
+        memory.largest.set(key, memory.largest.get(key) - bytes);
+      }
+      alive = false;
+      destroy();
+    };
+  };
+  patch(GPUDevice.prototype, 'createBuffer', (create) => function (d) {
+    const usage = d.usage & GPUBufferUsage.INDIRECT ? d.usage | GPUBufferUsage.COPY_SRC : d.usage;
+    const b = create.call(this, { ...d, usage });
+    track('buffers', b, d.size);
+    if (d.mappedAtCreation) totals.uploaded += d.size;
+    return b;
+  });
+  patch(GPUDevice.prototype, 'createTexture', (create) => function (d) {
+    const t = create.call(this, d);
+    track('textures', t, textureBytes(t));
+    return t;
+  });
+  patch(GPUTexture.prototype, 'createView', (create) => function (d) {
+    const v = create.call(this, d);
+    labels.set(v, { name: this.label, width: this.width, height: this.height });
+    return v;
+  });
+  for (const name of ['createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync'])
+    patch(GPUDevice.prototype, name, (create) => function (d) {
+      totals.pipelines++;
+      compiled.push(nameOf(d));
+      return create.call(this, d);
+    });
+  patch(GPUQueue.prototype, 'writeBuffer', (write) => function (b, at, data, offset = 0, size) {
+    const unit = data.BYTES_PER_ELEMENT ?? 1;
+    totals.uploaded += size === undefined ? data.byteLength - offset * unit : size * unit;
+    return size === undefined ? write.call(this, b, at, data, offset) : write.call(this, b, at, data, offset, size);
+  });
+
+  const stamp = (kind, d) => {
+    if (!frame || frame.passes.length >= PASSES) return [d, null];
+    const i = frame.passes.length;
+    const p = { kind, names: new Set(), draws: 0, triangles: 0, instances: 0, dispatches: 0, target: '', indirect: [] };
+    frame.passes.push(p);
+    if (queries && !frame.count) d = { ...d, timestampWrites: { querySet: queries, beginningOfPassWriteIndex: i * 2, endOfPassWriteIndex: i * 2 + 1 } };
+    return [d, p];
+  };
+
+  patch(GPUCommandEncoder.prototype, 'beginRenderPass', (begin) => function (d) {
+    const colors = [...(d.colorAttachments ?? [])].filter(Boolean);
+    const [made, p] = stamp('render', { label: d.label, colorAttachments: d.colorAttachments, depthStencilAttachment: d.depthStencilAttachment, occlusionQuerySet: d.occlusionQuerySet, timestampWrites: d.timestampWrites });
+    const pass = begin.call(this, made);
+    if (p) {
+      const depth = d.depthStencilAttachment && labels.get(d.depthStencilAttachment.view);
+      const color = colors[0] && labels.get(colors[0].view);
+      p.target = [color?.name, colors.length > 1 ? `×${colors.length}` : '', depth?.name && `/${depth.name}`].filter(Boolean).join('');
+      p.pixels = (color ?? depth)?.width * (color ?? depth)?.height || 0;
+      watch(this, pass, p);
+    }
+    return pass;
+  });
+  patch(GPUCommandEncoder.prototype, 'beginComputePass', (begin) => function (d = {}) {
+    const [made, p] = stamp('compute', { label: d.label, timestampWrites: d.timestampWrites });
+    const pass = begin.call(this, made);
+    if (p) watch(this, pass, p);
+    return pass;
+  });
+
+  const watch = (encoder, pass, p) => {
+    let material = '';
+    const by = (p.by = {});
+    const add = (triangles, instances) => {
+      p.draws++;
+      p.triangles += triangles * instances;
+      p.instances += instances;
+      const m = (by[material] ??= { draws: 0, triangles: 0, instances: 0 });
+      m.draws++;
+      m.triangles += triangles * instances;
+      m.instances += instances;
+    };
+    const own = (name, fn) => {
+      const original = pass[name]?.bind(pass);
+      if (original) pass[name] = (...a) => (fn(...a), original(...a));
+    };
+    own('setPipeline', (pipeline) => p.names.add((material = nameOf(pipeline))));
+    own('draw', (n, i = 1) => add(n / 3, i));
+    own('drawIndexed', (n, i = 1) => add(n / 3, i));
+    const indirect = (indexed) => (buffer, offset) => {
+      p.draws++;
+      (by[material] ??= { draws: 0, triangles: 0, instances: 0 }).draws++;
+      if (frame?.count) p.indirect.push({ buffer, offset, material, indexed });
+    };
+    own('drawIndirect', indirect(false));
+    own('drawIndexedIndirect', indirect(true));
+    own('dispatchWorkgroups', () => p.dispatches++);
+    const end = pass.end.bind(pass);
+    pass.end = () => {
+      end();
+      if (!p.indirect.length) return;
+      // The arguments are written anew for every view, so keep what this pass saw.
+      const copies = new Map();
+      for (const i of p.indirect)
+        if (!copies.has(i.buffer)) {
+          const copy = device.createBuffer({ label: 'probe', size: i.buffer.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+          encoder.copyBufferToBuffer(i.buffer, 0, copy, 0, i.buffer.size);
+          copies.set(i.buffer, copy);
+        }
+      p.copies = copies;
+    };
+  };
+
+  const settle = async (p) => {
+    if (p.copies) {
+      const words = new Map();
+      for (const [from, copy] of p.copies) {
+        await copy.mapAsync(GPUMapMode.READ);
+        words.set(from, new Uint32Array(copy.getMappedRange().slice(0)));
+        copy.destroy();
+      }
+      for (const { buffer, offset, material } of p.indirect) {
+        const [count, instances] = words.get(buffer).subarray(offset / 4);
+        const m = p.by[material];
+        m.triangles += (count / 3) * instances;
+        m.instances += instances;
+        p.triangles += (count / 3) * instances;
+        p.instances += instances;
+      }
+    }
+    const one = p.names.size === 1 ? [...p.names][0] : '';
+    p.name = p.kind === 'compute' ? `[${[...p.names].join('+')}]` : p.draws === 1 && one && p.target !== 'output/Scene depth' ? one : (TARGETS[p.target] ?? p.target) || 'unnamed';
+    return { kind: p.kind, name: p.name, draws: p.draws, triangles: Math.round(p.triangles), instances: p.instances, pixels: p.pixels, by: p.by };
+  };
+
+  /** Run one frame. With `count`, draws are counted and nothing is timed. */
+  const run = async (fn, { count = false } = {}) => {
+    frame = { passes: [], count };
+    const before = { ...totals };
+    const t0 = performance.now();
+    fn();
+    const cpu = performance.now() - t0;
+    const { passes } = frame;
+    let read = null;
+    if (queries && !count && passes.length) {
+      const size = passes.length * 16;
+      const resolve = device.createBuffer({ label: 'probe', size, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+      read = device.createBuffer({ label: 'probe', size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const encoder = device.createCommandEncoder();
+      frame = null;
+      encoder.resolveQuerySet(queries, 0, passes.length * 2, resolve, 0);
+      encoder.copyBufferToBuffer(resolve, 0, read, 0, size);
+      device.queue.submit([encoder.finish()]);
+      await read.mapAsync(GPUMapMode.READ);
+      resolve.destroy();
+    }
+    frame = null;
+    const out = { cpu, gpu: 0, uploaded: totals.uploaded - before.uploaded, pipelines: compiled.slice(before.pipelines), passes: [] };
+    for (const p of passes) out.passes.push(await settle(p));
+    if (read) {
+      const t = new BigInt64Array(read.getMappedRange());
+      const zero = t[0];
+      const at = Array.from(t, (v) => Number(v - zero) / 1e6);
+      read.unmap();
+      read.destroy();
+      // Passes overlap on a tiling GPU: each is charged for the time after the one before it ended.
+      let clock = -Infinity;
+      out.passes.forEach((p, i) => {
+        const [from, to] = [at[i * 2], at[i * 2 + 1]];
+        p.ms = Math.max(0, to - Math.max(clock, from));
+        clock = Math.max(clock, to);
+        out.gpu += p.ms;
+      });
+    }
+    return out;
+  };
+
+  window.__probe = {
+    frame: run,
+    totals,
+    memory: () => ({
+      buffers: memory.buffers,
+      textures: memory.textures,
+      largest: [...memory.largest].sort((a, b) => b[1] - a[1]).slice(0, 25),
+    }),
+    get device() {
+      return device;
+    },
+  };
+})();
