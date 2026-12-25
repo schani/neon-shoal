@@ -14,7 +14,7 @@ const mute: never = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toP
 class Crowd {
   readonly loaded = true;
   readonly walkers = new Walkers();
-  readonly avatars = read('bodies.json').avatars;
+  readonly avatars = read('crowd.json').avatars;
   readonly clips = read('acts.json').clips;
   readonly show = () => -1;
   readonly begin = () => {};
@@ -24,13 +24,18 @@ class Crowd {
   readonly wear = this.begin;
 }
 
-vi.mock('../src/engine', async (actual) => ({ ...(await actual<object>()), Crowd, Beasts: mute, Moths: mute, Birds: mute, ContactShadows: mute }));
+// Files may share their modules, and the others want the real ones.
+vi.resetModules();
+vi.doMock('../src/engine', async (actual) => ({ ...(await actual<object>()), Crowd, Beasts: mute, Moths: mute, Birds: mute, ContactShadows: mute }));
 
 const { Architecture } = await import('../src/scene/architecture/architecture');
 const { BUILDERS } = await import('../src/scene/formations/builders');
 const { FormationView } = await import('../src/scene/formations/formationView');
 const { Stage } = await import('../src/scene/formations/stage');
 const { Life } = await import('../src/scene/life/life');
+export const { G } = await import('../src/engine');
+vi.doUnmock('../src/engine');
+vi.resetModules();
 
 export const grid = createGrid();
 export const room = packRoom(0, 1);

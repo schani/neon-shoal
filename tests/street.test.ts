@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { type AnchorKind, type Engine, Mat, type MeshChunk, type PropRef } from '../src/engine';
-import { createGrid, DECK_Y, demoTown, LEVELS, type StyleId, Town, WALL_INSET } from '../src/model';
+import { createGrid, DECK_Y, demoTown, doors, LEVELS, nodeCell, type StyleId, Town, WALL_INSET } from '../src/model';
 import { Architecture } from '../src/scene/architecture/architecture';
 import { type Footing, footing, overStreet } from '../src/scene/architecture/floor';
 import { clustersOf } from '../src/scene/architecture/parts/common/clutter';
@@ -8,6 +8,7 @@ import { doorLightsOf } from '../src/scene/architecture/parts/common/doorLights'
 import { lampsOf } from '../src/scene/architecture/parts/common/posts';
 import { pitchesOf } from '../src/scene/architecture/parts/common/stalls';
 import { AISLE, isStreet } from '../src/scene/architecture/streetPlan';
+import { WalkRig } from '../src/scene/rig/walkRig';
 
 type Point = [number, number];
 /** Corners of everything that stands on a street. */
@@ -268,10 +269,38 @@ describe('a furnished town', () => {
     expect(streets.filter((c) => (on.get(c * LEVELS) ?? 0) > 25)).toEqual([]);
   }, SLOW);
 
-  it('lets nobody stand inside anything', () => {
+  it('lets nobody walk into anything, or leap out of it', () => {
+    let far = 0;
     for (const b of city.anchors('block')) {
-      const [x, z] = city.ground.clear(b.x + 0.05, b.y, b.z, 0.25);
-      expect(Math.hypot(x - b.x, z - b.z)).toBeGreaterThan(0.2);
+      const out = Math.atan2(b.dx, b.dz);
+      for (const a of [out, out + 1.2, out - 1.2]) {
+        let [x, z] = city.ground.clear(b.x + Math.sin(a) * 1.2, b.y, b.z + Math.cos(a) * 1.2, 0.25);
+        const start = Math.hypot(x - b.x, z - b.z);
+        for (let i = 0; i < 30; i++) {
+          const from = { x, z };
+          [x, z] = city.ground.around(from, { x: x - Math.sin(a) * 0.05, y: b.y, z: z - Math.cos(a) * 0.05 }, 0.25);
+          far = Math.max(far, Math.hypot(x - from.x, z - from.z));
+        }
+        expect(Math.hypot(x - b.x, z - b.z)).toBeGreaterThan(Math.min(start, b.size + 0.25) - 0.04);
+      }
     }
+    expect(far).toBeLessThan(0.12);
+  }, SLOW);
+
+  it('lets everybody walk away from wherever they are set down', () => {
+    const rig = new WalkRig(town, city.ground);
+    const stuck = streets.filter((c, i) => {
+      if (i % 5) return false;
+      const doorstep = [0, 1, 2, 3].flatMap((k) => doors(town, town.neighbor(c, k)).filter((d) => d.level === 1 && nodeCell(d.node) === c));
+      return [{ x: grid.centers[c * 2]!, z: grid.centers[c * 2 + 1]! }, ...doorstep].some((d) =>
+        [0, 1, 2, 3, 4, 5].every((a) => {
+          rig.place(d.x, DECK_Y, d.z, a);
+          const { x, z } = rig.position;
+          for (let t = 0; t < 1; t += 1 / 30) rig.update(1 / 30, { forward: 1, strafe: 0, run: false, jump: false });
+          return Math.hypot(rig.position.x - x, rig.position.z - z) < 1;
+        }),
+      );
+    });
+    expect(stuck).toEqual([]);
   }, SLOW);
 });

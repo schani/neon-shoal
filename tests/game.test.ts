@@ -564,6 +564,29 @@ describe('walking', () => {
     expect(town.has(grid.cellAt(body.x, body.z), 0)).toBe(true);
   });
 
+  it('keeps a walker out of the sea behind the corner of a house', () => {
+    const { quads, verts, vertCells, neighbors, centers } = grid;
+    const beside = (c: number) => [0, 1, 2, 3].map((k) => neighbors[c * 4 + k]!);
+    for (const c of [middle, ...beside(middle)]) {
+      const v = quads[c * 4]!;
+      const [x, z] = [verts[v * 2]!, verts[v * 2 + 1]!];
+      const round = vertCells[v]!;
+      for (const gap of round)
+        for (const house of beside(gap).filter((n) => round.includes(n))) {
+          const town = new Town(grid);
+          const decks = new Set(round.flatMap((n) => [n, ...beside(n)]));
+          decks.delete(gap);
+          town.apply([...[...decks].map((cell) => ({ cell, level: 0, to: 1 })), { cell: house, level: 1, to: 1 }]);
+          const from = Math.atan2(centers[gap * 2]! - x, centers[gap * 2 + 1]! - z) + Math.PI;
+          for (let a = -1; a < 1; a += 0.05) {
+            const body = walker(town, x + Math.sin(from + a) * 1.5, z + Math.cos(from + a) * 1.5);
+            go(body, 1, { forward: 1 }, from + a);
+            expect(body.y).toBe(DECK_Y);
+          }
+        }
+    }
+  });
+
   it('lands on lower roofs', () => {
     const town = street();
     town.apply([1, 2].map((level) => ({ cell: middle, level, to: 1 })));

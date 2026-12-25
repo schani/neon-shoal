@@ -70,7 +70,7 @@ describe('picture queue', () => {
 
     // Behind the loading screen that will do. Then what is seen comes ahead of its time, the rest does not.
     expect(written).not.toContain('far.1024');
-    queue.show();
+    queue.hidden = false;
     queue.each(() => (far.need = 100));
     queue.look(camera, 1440, true);
     await vi.waitFor(() => expect(written).toContain('far.1024'));

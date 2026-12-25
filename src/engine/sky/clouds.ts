@@ -13,7 +13,9 @@ const H = 768;
 const SLICES = 64;
 const ROWS = H / SLICES;
 /** Frames to cross over to a finished picture. */
-const BLEND = 14;
+const BLEND = 28;
+/** Once the light has changed by this share, or the cover by this much, since the picture on show was begun, drawing and crossing over go at twice the pace. */
+const STEADY = { light: 0.08, cover: 0.03 } as const;
 /** Bottom and top of the deck in metres. */
 const BASE = 430;
 const TOP = 1050;
@@ -77,6 +79,8 @@ export class Clouds {
   private readonly skip: N = u(0);
   private readonly size: N = u(new Vector3(W, H, ROWS));
   private readonly drawn: N = u(new Vector2());
+  /** Light and cover when each picture was begun. */
+  private readonly under = [0, 1].map(() => ({ light: new Color(), cover: 0 }));
   /** The picture being drawn. */
   private back = 0;
   private next = 0;
@@ -100,7 +104,7 @@ export class Clouds {
         const y: N = v.mul(v).max(0.0004).toVar();
         const flat: N = y.mul(y).oneMinus().max(0).sqrt();
         textureStore(map, id, this.march(vec3(az.cos().mul(flat), y, az.sin().mul(flat)).toVar(), id)).toWriteOnly();
-      })().compute(W * ROWS),
+      })().compute(W * ROWS).setName('Clouds'),
     );
   }
 
@@ -258,7 +262,7 @@ export class Clouds {
     return smoothstep(0.05, 0.75, coverage(this.noise, at)).mul(mix(float(0.45), float(0.9), smoothstep(0.3, 0.7, SKY.cover))).oneMinus();
   }
 
-  /** Draw the next slices. `rush` drops a picture in the old light and finishes the next within a few frames, for when the light has jumped. */
+  /** Draw the next slices, in odd frames as long as the sky is steady: the sea draws its mirror in even ones. `rush` drops a picture in the old light and finishes the next within a few frames, for when the light has jumped. */
   update(rush: boolean): void {
     this.relight();
     if (!this.started) {
@@ -276,11 +280,13 @@ export class Clouds {
     }
     const goal = 1 - this.back;
     const gap = goal - this.shown.value;
+    const steady = this.steady(goal);
     if (this.late) this.shown.value = goal;
     else if (Math.abs(gap) > 1e-3) {
-      this.shown.value = Math.abs(gap) <= 1 / BLEND ? goal : this.shown.value + Math.sign(gap) / BLEND;
+      const step = (steady ? 1 : 2) / BLEND;
+      this.shown.value = Math.abs(gap) <= step ? goal : this.shown.value + Math.sign(gap) * step;
       return;
-    }
+    } else if (steady && G.frame.value % 2 === 0) return;
     if (!this.draw(this.late ? 8 : 1)) return;
     this.turnOver();
     if (!this.late) return;
@@ -298,11 +304,22 @@ export class Clouds {
     this.light.value.setRGB(own('r'), own('g'), own('b'));
   }
 
+  /** The picture on show still fits the sky. */
+  private steady(shown: number): boolean {
+    const { light, cover } = this.under[shown]!;
+    const now = this.light.value as Color;
+    return Math.abs(SKY.cover.value - cover) < STEADY.cover && (['r', 'g', 'b'] as const).every((c) => Math.abs(now[c] - light[c]) < light[c] * STEADY.light);
+  }
+
   /** Returns true when the picture is complete. */
   private draw(slices: number): boolean {
     const map = this.maps[this.back]!;
     for (let k = 0; k < slices && this.next < SLICES; k++) {
-      if (this.next === 0) this.drawn.value.copy(SKY.drift.value).multiplyScalar(PACE);
+      if (this.next === 0) {
+        this.drawn.value.copy(SKY.drift.value).multiplyScalar(PACE);
+        this.under[this.back]!.light.copy(this.light.value);
+        this.under[this.back]!.cover = SKY.cover.value;
+      }
       this.born[this.back].value.copy(this.drawn.value);
       this.slice.value = this.next++;
       map.mipmapsAutoUpdate = this.next === SLICES;

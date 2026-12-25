@@ -98,7 +98,8 @@ function pushOut(town: Town, p: Slide, y: number, radius: number, height: number
         const px = p.x - lx;
         const pz = p.z - lz;
         const d = pz * rx - px * rz;
-        if (d >= radius || d < -1.2) continue;
+        // Behind this wall, but beside the house: a neighbour's corner.
+        if (d >= radius || d < -1.2 || (d < 0 && !insideQuad(foot, p.x, p.z))) continue;
         const along = px * rx + pz * rz;
         if (along > 0 && along < width) {
           p.x -= rz * (radius - d);

@@ -1,5 +1,5 @@
 /**
- * node build.mjs <raw models> [names...]   Geometry of the prop library.
+ * node build.mjs <raw models> [names...]   Geometry of the prop library; without names, layers are numbered anew.
  * Writes public/assets/props/m/<name>.<hash>.bin (coarse levels) and .fine.bin, and <raw>/../layers.json, the work list of textures.mjs.
  */
 import { createHash } from 'node:crypto';
@@ -19,14 +19,19 @@ const [, , raw, ...only] = process.argv;
 const out = resolve(import.meta.dirname, '../../../public/assets/props');
 mkdirSync(join(out, 'm'), { recursive: true });
 const cache = join(raw, '../layers.json');
-const state = existsSync(cache) ? JSON.parse(readFileSync(cache, 'utf8')) : { solid: [], cut: [], models: {} };
+const none = { solid: [], cut: [], models: {} };
+const before = existsSync(cache) ? JSON.parse(readFileSync(cache, 'utf8')) : none;
+const state = only.length ? before : none;
 
-/** Layer index of a material in its texture array; indices never move once given, so models can be rebuilt one by one. */
+/** Layer index of a material in its texture array; it stays the same when single models are built again. */
 function layerOf(m, e) {
   if (m.kind === KIND.glass) return 0;
   const list = m.cut ? state.cut : state.solid;
   let at = list.findIndex((l) => l.key === m.key);
-  if (at < 0) at = list.push({ key: m.key }) - 1;
+  if (at < 0) {
+    const { done, ref } = before[m.cut ? 'cut' : 'solid'].find((l) => l.key === m.key) ?? {};
+    at = list.push({ key: m.key, done, ref }) - 1;
+  }
   const l = list[at];
   if (m.tile !== undefined) {
     (l.tiles ??= [])[m.tile] = { files: { ...m.files }, factor: m.factor, metal: m.metal, rough: m.rough };
