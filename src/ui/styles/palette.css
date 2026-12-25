@@ -56,20 +56,15 @@
 }
 
 .thumb {
-  display: grid;
-  place-items: end center;
-  width: 3.75rem;
+  display: block;
+  width: 3.875rem;
   height: 3.125rem;
   border-radius: 0.45rem 0.45rem 0 0;
+  object-fit: cover;
+  filter: brightness(0.7);
   transition:
-    background-color 140ms,
+    filter 140ms,
     translate 160ms var(--click);
-}
-
-.district {
-  display: block;
-  width: 3.5rem;
-  filter: saturate(0.5) brightness(0.9) contrast(1.08);
 }
 
 .leg {
@@ -124,7 +119,7 @@
 
 @media (hover: hover) {
   .stop-key:hover .thumb {
-    background: var(--ink-hover);
+    filter: brightness(0.95);
   }
 
   .stop-key:hover .stop-name {
@@ -133,7 +128,7 @@
 }
 
 .stop-key[aria-checked='true'] .thumb {
-  background: color-mix(in oklab, var(--c) 34%, var(--ink));
+  filter: brightness(1.15);
 }
 
 .stop-key[aria-checked='true'] .leg i {
@@ -231,10 +226,6 @@
     height: 2.625rem;
   }
 
-  .district {
-    width: 2.875rem;
-  }
-
   .stop-name {
     font-size: 0.75rem;
   }
@@ -276,10 +267,6 @@
   .thumb {
     width: 3.25rem;
     height: 2.5rem;
-  }
-
-  .district {
-    width: 2.625rem;
   }
 
   .palette {
