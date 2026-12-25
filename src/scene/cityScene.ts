@@ -183,7 +183,7 @@ export class CityScene {
     this.findPlaces();
     this.life.rebuild(this.formations, {
       fields: this.fields,
-      street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'berth', 'landing'),
+      street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'),
       places: this.formationView.anchors(),
     });
   }
