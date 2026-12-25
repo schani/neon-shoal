@@ -9,7 +9,7 @@ export const DISTRICT_JA: Record<StyleInfo['key'], string> = { stacks: '団地',
 
 export const TOOL_JA: Record<Tool, string> = { build: '建てる', erase: '消す', paint: '塗る' };
 
-export const WEATHER_JA: Record<WeatherId, string> = { clear: '晴れ', drizzle: '小雨', downpour: '大雨', smog: '霞', storm: '嵐' };
+export const WEATHER_JA: Record<WeatherId, string> = { clear: '晴れ', mist: '霧雨', drizzle: '小雨', downpour: '大雨', smog: '霞', storm: '嵐' };
 
 export const FIELD_JA: Record<FieldKind, string> = { glow: '灯り', hush: '静けさ', green: '緑', signal: '電波', view: '眺め' };
 

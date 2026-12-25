@@ -18,7 +18,7 @@ const LEAVE_MS = 260;
 const PEEK_MS = 5200;
 const CUE_MS = 1300;
 /** People who hold their card open until they are housed. */
-const NEWCOMERS = 3;
+const NEWCOMERS = 1;
 
 /** Ticket stubs along the left edge: one per wish, then a curled one for everybody whose home stopped working. */
 export function mountWishes(ui: Ui): void {

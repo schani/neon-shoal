@@ -1,5 +1,6 @@
 import { Rng } from '../../../model';
 import { bipolar, type Clip, clamp, edges, LOW_RATE, lerp, mallet, mixIn, modal, normalize, Osc, Pole, RATE, render, smooth, Svf, TAU } from './dsp';
+import { call } from './voices';
 
 /** Single sounds of the world and the interface. */
 
@@ -96,23 +97,23 @@ function crumble(seed: number): Clip {
 type Ground = 'paving' | 'metal' | 'wood' | 'grass' | 'puddle';
 
 /** Heel, roll and toe on one surface. */
-function footstep(ground: Ground, seed: number): Clip {
+export function footfall(ground: Ground, seed: number, rate = RATE): Float32Array {
   const rng = new Rng(seed * 131 + ground.length * 17);
-  const out = new Float32Array(Math.round(0.36 * RATE));
+  const out = new Float32Array(Math.round(0.36 * rate));
   const toe = rng.range(0.055, 0.08);
   const scuff = (at: number, f: number, q: number, seconds: number, gain: number) => {
-    const bp = new Svf(RATE, f, q);
-    const x = render(seconds * 5, RATE, (t) => bp.run(bipolar(rng)).band * Math.exp(-t / seconds) * Math.min(1, t / 0.0012));
-    mixIn(out, x, at * RATE, gain);
+    const bp = new Svf(rate, f, q);
+    const x = render(seconds * 5, rate, (t) => bp.run(bipolar(rng)).band * Math.exp(-t / seconds) * Math.min(1, t / 0.0012));
+    mixIn(out, x, at * rate, gain);
   };
   const knock = (at: number, modes: [number, number, number][], ms: number, gain: number) => {
-    const x = modal(0.3, RATE, modes.map(([f, a, d]) => [f * rng.range(0.94, 1.06), a, d]), mallet(ms, RATE, rng, 0.6));
+    const x = modal(0.3, rate, modes.map(([f, a, d]) => [f * rng.range(0.94, 1.06), a, d]), mallet(ms, rate, rng, 0.6));
     normalize([x], gain);
-    mixIn(out, x, at * RATE);
+    mixIn(out, x, at * rate);
   };
   const rubber = (at: number, gain: number) => {
     let p = 0;
-    mixIn(out, render(0.09, RATE, (t) => Math.sin(TAU * (p += (70 + 60 * Math.exp(-t / 0.01)) / RATE)) * Math.exp(-t / 0.022)), at * RATE, gain);
+    mixIn(out, render(0.09, rate, (t) => Math.sin(TAU * (p += (70 + 60 * Math.exp(-t / 0.01)) / rate)) * Math.exp(-t / 0.022)), at * rate, gain);
   };
   switch (ground) {
     case 'paving':
@@ -137,11 +138,25 @@ function footstep(ground: Ground, seed: number): Clip {
       break;
     case 'puddle':
       scuff(0, 900, 0.6, 0.03, 0.5);
-      for (let k = 0; k < 12; k++) mixIn(out, bubble(RATE, rng.range(500, 2100), rng.range(0.012, 0.045), rng.range(0.1, 0.6)), rng.next() ** 1.5 * 0.2 * RATE, rng.range(0.05, 0.2));
+      for (let k = 0; k < 12; k++) mixIn(out, bubble(rate, rng.range(500, 2100), rng.range(0.012, 0.045), rng.range(0.1, 0.6)), rng.next() ** 1.5 * 0.2 * rate, rng.range(0.05, 0.2));
       scuff(toe, 2600, 0.6, 0.02, 0.22);
       break;
   }
-  return one(out, RATE, 0.6, 50);
+  return normalize([edges(out, rate, 0.5, 50)], 0.6)[0]!;
+}
+
+const footstep = (ground: Ground, seed: number): Clip => ({ rate: RATE, channels: [footfall(ground, seed)] });
+
+/** A bowl set down, or a few that knock together. */
+export function crockery(rng: Rng): Float32Array {
+  const out = new Float32Array(Math.round(0.6 * LOW_RATE));
+  const root = rng.range(1500, 3600);
+  const hits = 1 + rng.int(3);
+  for (let k = 0, at = 0; k < hits; k++, at += rng.range(0.04, 0.16)) {
+    const x = modal(0.3, LOW_RATE, [[root, 1, rng.range(0.08, 0.22)], [root * 1.72, 0.7, 0.1], [root * 2.61, 0.4, 0.06], [rng.range(300, 700), 0.6, 0.03]], mallet(0.4, LOW_RATE, rng, 0.7));
+    mixIn(out, normalize([x], 1)[0]!, at * LOW_RATE, rng.range(0.4, 1));
+  }
+  return out;
 }
 
 /** Falling into the sea. */
@@ -377,6 +392,8 @@ export const TAKES = {
   creak: 3,
   clank: 5,
   landing: 2,
+  call: 8,
+  dish: 6,
 } as const;
 export type TakeId = keyof typeof TAKES;
 
@@ -402,6 +419,8 @@ const TAKE_MAKERS: Record<TakeId, (seed: number) => Clip> = {
   creak,
   clank,
   landing,
+  call: (s) => one(call(new Rng(s * 53)), LOW_RATE, 0.6, 60, 8),
+  dish: (s) => one(crockery(new Rng(s * 71)), LOW_RATE, 0.5),
 };
 
 export const FOLEY: Record<string, () => Clip> = {

@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { bladeSign, face, signStack } from '../common';
-import { signColor } from './family';
+import { bladeSign, face, signSeed, signStack } from '../common';
+import { signColor } from './building';
 
 /** Signs on brackets over the street, thickest between the second and the sixth floor, each at its own depth. */
 export function signs(w: MeshWriter, c: WallCtx): void {
@@ -12,16 +12,19 @@ export function signs(w: MeshWriter, c: WallCtx): void {
   const slot = [2, 4, 6].indexOf(c.level);
   if (slot < 0) return;
   const reach = Math.min(1.9, c.opposite * 0.24);
+  // Whatever its colour, as long as it is not that of the corner before.
+  const any = { color: undefined };
+  const pick = (k: number) => signSeed(c, e * 5 + k);
   if (slot < 2 && c.above + c.level > 2 && c.opposite >= 7 && c.frnd(e, 324) < 0.18) {
-    if (slot === 0) signStack(w, c.frnd(e, 325), left ? 0.2 : c.w - 0.2, 0.25, Math.min(c.above + 1, 3) * c.h - 0.7, reach, signColor(c, c.frnd(e, 326)), 0.1);
+    if (slot === 0) signStack(w, pick(0), left ? 0.2 : c.w - 0.2, 0.25, Math.min(c.above + 1, 3) * c.h - 0.7, reach, signColor(c, c.frnd(e, 326)), 0.1);
     return;
   }
   if (c.frnd(e, 301 + slot) < 0.55 - slot * 0.16) {
     const floors = Math.min(c.above + 1, slot === 2 ? 3 : 2);
     const stand = c.frnd(e, 303 + slot) < 0.4 ? 0.9 : 0.1;
-    bladeSign(w, c.frnd(e, 305 + slot), left ? 0.2 : c.w - 0.2, 0.3, floors * c.h - 0.9, Math.min(reach, stand + 1.1), signColor(c, c.frnd(e, 309 + slot)), c.frnd(e, 312 + slot) < 0.2 ? 0 : 0.42, stand);
+    bladeSign(w, pick(1 + slot), left ? 0.2 : c.w - 0.2, 0.3, floors * c.h - 0.9, Math.min(reach, stand + 1.1), signColor(c, c.frnd(e, 309 + slot)), c.frnd(e, 312 + slot) < 0.2 ? 0 : 0.42, stand, any);
   }
-  if (slot === 0 && c.frnd(e, 320) < 0.3) bladeSign(w, c.frnd(e, 321), c.w * (0.35 + 0.3 * c.frnd(e, 322)), 0.1, 1.7, 1.15, signColor(c, c.frnd(e, 323)), 0.4, 0.25);
+  if (slot === 0 && c.frnd(e, 320) < 0.3) bladeSign(w, pick(4), c.w * (0.35 + 0.3 * c.frnd(e, 322)), 0.1, 1.7, 1.15, signColor(c, c.frnd(e, 323)), 0.4, 0.25, any);
 }
 
 const FILMS = ['gaze', 'whisky', 'silk', 'water', 'profile', 'orchid', 'smoke'] as const;
@@ -32,7 +35,8 @@ export function filmed(c: WallCtx): number {
   const half = c.level - 3 - Math.floor(c.frnd(e, 340) * 6);
   if ((half !== 0 && half !== 1) || c.frnd(e, 341) > 0.3 || !c.grounded || c.w < 4) return -1;
   const other = c.level + 1 - 2 * half;
-  return c.town.has(c.cell, other) && !c.town.has(c.wall.outCell, other) ? half : -1;
+  const { from, to } = c.building;
+  return other >= from && other <= to && !c.town.has(c.wall.outCell, other) ? half : -1;
 }
 
 /** One storey of that LED wall. */

@@ -28,7 +28,7 @@ import { clamp01, lerp } from './rig/smooth';
 import { type WalkInput, WalkRig } from './rig/walkRig';
 import { Site } from './site';
 import { Shoreline } from './shoreline';
-import { type Flyer, Soundscape } from './soundscape';
+import { Soundscape } from './soundscape';
 import { Voxelizer } from './voxelize';
 
 export type CameraMode = 'orbit' | 'walk' | 'free';
@@ -74,8 +74,6 @@ export interface Place {
 
 /** What the inhabitants may tell about themselves. */
 interface Company {
-  /** Vehicles in the air. */
-  flyers?(): Iterable<Flyer>;
   /** Feet and paws on the ground. */
   treads?(): readonly unknown[];
 }
@@ -421,7 +419,7 @@ export class CityScene {
     this.ghost.update(dt);
     this.pings.update(dt);
     this.site.update(world);
-    this.sound.update(dt, life.flyers?.());
+    this.sound.update(dt, life.flyers(), life.folk, life.stalls);
     this.engine.frame(world);
   }
 

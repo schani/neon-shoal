@@ -49,6 +49,8 @@ export class World {
   roofs: NodeId[] = [];
   spots: Spot[] = [];
   readonly spotsAt = new Map<NodeId, Spot[]>();
+  /** Spots of those who sell food. */
+  stalls: Spot[] = [];
   doors: StreetAnchor[] = [];
   readonly doorsAt = new Map<NodeId, StreetAnchor[]>();
   lamps: StreetAnchor[] = [];
@@ -57,7 +59,7 @@ export class World {
   berths: StreetAnchor[] = [];
   landings: StreetAnchor[] = [];
   places: readonly PlaceAnchor[] = [];
-  private ponds: readonly PlaceAnchor[] = [];
+  ponds: readonly PlaceAnchor[] = [];
   rooms = 0;
   /** Where the last edits were; empty when a whole town was loaded. */
   touched: { x: number; y: number; z: number }[] = [];
@@ -125,6 +127,7 @@ export class World {
     for (const a of this.places) {
       if (a.kind === 'seat' || a.kind === 'browse' || a.kind === 'stall' || a.kind === 'counter' || a.kind === 'angler') add(a.kind, a.id, a.x, a.y, a.z, a.yaw + Math.PI, a.kind === 'seat');
     }
+    this.stalls = this.spots.filter((s) => s.kind === 'stall' || s.kind === 'counter');
   }
 
   private compare(): void {
@@ -147,6 +150,11 @@ export class World {
     if (level < 0 || level >= levels) return -1;
     const node = cell * levels + level;
     return this.nav.region[node]! >= 0 ? node : -1;
+  }
+
+  /** Height of the paving of a street above its deck. */
+  rise(node: NodeId, x: number, z: number): number {
+    return this.ground.rise(nodeCell(node), x, z);
   }
 
   /** The nearest dry point for someone who stands in a pond, null for everyone else. */

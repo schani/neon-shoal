@@ -1,26 +1,38 @@
-import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, Mesh, type PerspectiveCamera, type Scene, StorageInstancedBufferAttribute, type WebGPURenderer } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, Mesh, type PerspectiveCamera, type Scene, StorageInstancedBufferAttribute, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Fog } from '../../fog/fog';
 import type { RadianceVolume } from '../../gi/radianceVolume';
 import { G } from '../../globals';
+import { LAYER_CASTER } from '../../layers';
 import { TextureArray } from '../../textures/textureArray';
 import type { ContactShadows } from '../contact';
 import type { View } from '../view';
 import { type Avatar, type Clip, FITTED, GEAR, type Levels, loadPeople, type PeopleAssets, picture } from './assets';
+import { FarCrowd, Guise, Tint } from './far';
 import { type Layer, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
-import { CHANNELS, Poser } from './poser';
+import { Poser } from './poser';
+import { WALKERS, Walkers } from './walkers';
 
-export const CROWD_MAX = 480;
-/** Height on screen, as a share of the picture, above which each level of detail is used. */
-const LEVELS = [0.3, 0.1, 0.035, 0];
+/** People with a part to play: vendors, residents, sailors, whoever sits down. They come before the walkers. */
+export const CAST = 480;
+/** Numbers fit 12 bits. */
+const PEOPLE = CAST + WALKERS;
+/** People drawn as meshes at once. */
+const SLOTS = 1024;
+/** Pixels of height above which each mesh is used. Smaller people are pictures. */
+const LEVELS = [380, 115, 48, 28];
+/** At most this many of the finest. */
+const HEROES = 6;
+/** A picture turns into a mesh only this much later than a mesh into a picture. */
+const LATER = 1.15;
 const TALL = 1.75;
-/** Nobody is drawn smaller than this. */
-const SPECK = 0.004;
-/** Metres around the camera within which people out of the picture still throw shadows into it. */
-const NEARBY = 14;
+/** Nobody is drawn smaller than this, in pixels. */
+const SPECK = 2.5;
+/** Metres around the camera within which people throw shadows, also from outside the picture. */
+const NEARBY = 15;
 /** Nobody is drawn closer to the lens than this. */
 const TOUCH = 0.55;
-/** List entries per person: body, hair and what they wear. */
-const PARTS = 9;
+/** List entries per mesh: body, hair and what they wear, once for the picture and once for shadows. */
+const PARTS = 12;
 
 /** Something worn or carried. The clear ones are see-through twins. */
 export type Piece = (typeof FITTED)[number] | (typeof GEAR)[number] | 'clearHood' | 'clearCanopy';
@@ -28,7 +40,10 @@ const CLEAR = new Set<Piece>(['clearHood', 'clearCanopy']);
 /** Those that differ from body to body. */
 const FIT = new Set<Piece>([...FITTED, 'clearHood']);
 
-/** Bucket numbers and triangle ranges of everything one material draws. */
+/** Too small to matter from the third mesh on. */
+const SMALL = new Set<Piece>(['mask', 'straps', 'phones', 'phone']);
+
+/** Triangle ranges of everything one material draws, four levels each. */
 class Ranges {
   readonly all: (readonly [number, number])[] = [];
   private readonly first = new Map<string, number>();
@@ -38,14 +53,16 @@ class Ranges {
     this.all.push(...levels);
   }
 
-  bucket(name: string, level: number): number {
-    return this.first.get(name)! + level;
+  /** Number of the finest level. */
+  of(name: string): number {
+    return this.first.get(name)!;
   }
 }
 
 /** Triangle ranges of one mesh, drawn for changing sets of people from one set of buffers. */
 class Batch {
   readonly mesh: Mesh & { count: number };
+  triangles = 0;
   private readonly buckets: number[][];
   private readonly geometry: BufferGeometry;
 
@@ -72,18 +89,20 @@ class Batch {
     for (const b of this.buckets) b.length = 0;
   }
 
-  add(name: string, level: number, person: number): void {
-    const bucket = this.ranges.bucket(name, level);
-    if (this.ranges.all[bucket]![1]) this.buckets[bucket]!.push(person);
+  add(bucket: number, who: number): void {
+    if (this.ranges.all[bucket]![1]) this.buckets[bucket]!.push(who);
   }
 
   /** Lays the lists out from `cursor`; returns where they end. */
   end(cast: Uint32Array, args: Uint32Array, cursor: number): number {
     const offsets: number[] = [];
+    this.triangles = 0;
     this.buckets.forEach((b, i) => {
       if (!b.length) return;
       const slot = this.at + offsets.length;
-      args.set([this.ranges.all[i]![1], b.length, this.ranges.all[i]![0], 0, cursor], slot * 5);
+      const [first, count] = this.ranges.all[i]!;
+      args.set([count, b.length, first, 0, cursor], slot * 5);
+      this.triangles += (count / 3) * b.length;
       offsets.push(slot * 20);
       for (const p of b) cast[cursor++] = p;
     });
@@ -92,20 +111,62 @@ class Batch {
   }
 }
 
-/** Everyone on foot. Write `poser.motion` and `paint`, then `update`. */
+/** One thing somebody has on: which batch draws it, its finest level, whether it may be left out at a distance. */
+interface Part {
+  layer: Layer;
+  bucket: number;
+  small: boolean;
+}
+
+interface Outfit {
+  avatar: number;
+  parts: Part[];
+  guise: number;
+  tint: number;
+}
+
+/** How the crowd was drawn: people per mesh, finest first, then as pictures; triangles of meshes. */
+export interface CrowdStats {
+  levels: [number, number, number, number];
+  pictures: number;
+  triangles: number;
+}
+
+/**
+ * Everyone on foot. Each frame: `begin`, `show` for each of the cast, whose channels the caller then writes to `motion` at the slot
+ * returned, `walk` for the walkers, `end`.
+ */
 export class Crowd {
   /** Resolves when people can be drawn, with small pictures. */
   readonly ready: Promise<void>;
+  readonly walkers = new Walkers();
+  readonly stats: CrowdStats = { levels: [0, 0, 0, 0], pictures: 0, triangles: 0 };
   avatars: readonly Avatar[] = [];
   clips: readonly Clip[] = [];
   private poser: Poser | null = null;
-  private readonly paints = new Float32Array(CROWD_MAX * PAINTS * 4);
+  private far!: FarCrowd;
+  private readonly paints = new Float32Array(PEOPLE * PAINTS * 4);
   private readonly paintAttr = new StorageInstancedBufferAttribute(this.paints, 4);
-  private readonly cast = new StorageInstancedBufferAttribute(new Uint32Array(CROWD_MAX * PARTS), 1);
-  private readonly worn: (readonly Piece[])[] = [];
+  private readonly cast = new StorageInstancedBufferAttribute(new Uint32Array(SLOTS * PARTS), 1);
+  private readonly outfits: Outfit[] = [];
   private args!: IndirectStorageBufferAttribute;
-  private readonly batches = {} as Record<Layer, Batch>;
+  private ranges!: Record<Layer, Ranges>;
+  private readonly batches = {} as Record<Layer | 'shadow', Batch>;
   private readonly stamp = stampNode();
+  /** Slot of everybody drawn as a mesh, or -1. Slots are kept from frame to frame, so that motion is known. */
+  private readonly slotOf = new Int16Array(PEOPLE).fill(-1);
+  private readonly owner = new Int16Array(SLOTS).fill(-1);
+  private readonly used = new Uint32Array(SLOTS);
+  private readonly posed = new Uint32Array(SLOTS);
+  private poses = 0;
+  private high = 0;
+  private frame = 0;
+  private readonly heroes: { who: number; tall: number }[] = [];
+  /** Pixels that a metre covers at a metre's distance. */
+  private zoom = 1;
+  private readonly eye = new Vector3();
+  private view!: View;
+  private contact!: ContactShadows;
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -125,13 +186,26 @@ export class Crowd {
   }
 
   paint(person: number, slot: number, rgb: readonly number[], w = 0): void {
-    this.paints.set([rgb[0]!, rgb[1]!, rgb[2]!, w], (person * PAINTS + slot) * 4);
+    const at = (person * PAINTS + slot) * 4;
+    this.paints[at] = rgb[0]!;
+    this.paints[at + 1] = rgb[1]!;
+    this.paints[at + 2] = rgb[2]!;
+    this.paints[at + 3] = w;
     this.paintAttr.needsUpdate = true;
   }
 
-  /** What somebody has on besides their own clothes; at most seven pieces. */
-  wear(person: number, pieces: readonly Piece[]): void {
-    this.worn[person] = pieces;
+  /** Who somebody is, and what they have on besides their own clothes; at most seven pieces. */
+  wear(person: number, avatar: number, pieces: readonly Piece[]): void {
+    const { ranges } = this;
+    // No hair under a hood.
+    const parts: Part[] = (['solid', 'cards'] as const).filter((layer) => layer === 'solid' || !pieces.includes('hood')).map((layer) => ({ layer, bucket: ranges[layer].of(`${avatar}`), small: false }));
+    for (const p of pieces) {
+      const layer = CLEAR.has(p) ? 'vinyl' : 'solid';
+      parts.push({ layer, bucket: ranges[layer].of(FIT.has(p) ? `${p}${avatar}` : p), small: SMALL.has(p) });
+    }
+    const guise = pieces.includes('umbrella') ? Guise.umbrella : pieces.includes('hood') ? Guise.coat : Guise.plain;
+    const tint = (pieces.includes('coat') || guise === Guise.coat ? Tint.coated : 0) + (pieces.includes('clearCanopy') ? Tint.clear : 0);
+    this.outfits[person] = { avatar, parts, guise, tint };
   }
 
   private async build(assets: PeopleAssets): Promise<void> {
@@ -167,10 +241,11 @@ export class Crowd {
     });
     for (const k of GEAR) ranges.solid.put(k, assets.gear[k]);
     ranges.vinyl.put('clearCanopy', assets.gear.canopy);
-    this.args = new IndirectStorageBufferAttribute(new Uint32Array(Object.values(ranges).reduce((sum, r) => sum + r.all.length, 0) * 5), 5);
+    this.args = new IndirectStorageBufferAttribute(new Uint32Array((Object.values(ranges).reduce((sum, r) => sum + r.all.length, 0) + ranges.solid.all.length) * 5), 5);
     g.setIndirect(this.args);
+    this.ranges = ranges;
 
-    const poser = new Poser(renderer, assets, CROWD_MAX);
+    const poser = new Poser(renderer, assets, SLOTS);
     const buffers: PeopleBuffers = { poser, cast: this.cast, paint: this.paintAttr, shared: n * 2, scale: assets.scale, stamp: this.stamp };
     const textures = { color, relief, extra };
     let first = 0;
@@ -179,50 +254,110 @@ export class Crowd {
       first += ranges[layer].all.length;
       scene.add(this.batches[layer].mesh);
     }
-    this.batches.solid.mesh.castShadow = true;
+    // Shadows of those nearby only, from coarser meshes.
+    const caster = new Batch(g, this.batches.solid.mesh.material, ranges.solid, first, 'people:shadow');
+    caster.mesh.castShadow = true;
+    caster.mesh.layers.set(LAYER_CASTER);
+    this.batches.shadow = caster;
+    scene.add(caster.mesh);
+    const far = new FarCrowd(renderer, scene, gi, this.paintAttr, assets, PEOPLE);
     await Promise.all([poser.ready, ...pictures]);
+    await far.bake(poser, textures);
+    this.far = far;
     this.avatars = avatars;
     this.clips = assets.clips;
     this.poser = poser;
   }
 
-  /** Pose and draw the first `count` people. */
-  update(count: number, camera: PerspectiveCamera, view: View, contact: ContactShadows): void {
-    const { poser } = this;
-    if (!poser) return;
-    poser.update(count);
-    this.stamp.value = G.frame.value + 1;
-    const { solid, cards, vinyl } = this.batches;
-    const order = [solid, cards, vinyl];
-    for (const b of order) b.begin();
-    const m = poser.motion;
-    const eye = camera.position;
-    const share = (TALL * camera.projectionMatrix.elements[5]!) / 2;
-    for (let i = 0; i < count; i++) {
-      const k = i * CHANNELS * 4;
-      const [x, y, z] = [m[k]!, m[k + 1]!, m[k + 2]!];
-      const here = m[k + 24]!;
-      if (here < 0.02) continue;
-      const aside = Math.hypot(x - eye.x, z - eye.z);
-      const d = Math.hypot(aside, y + 1 - eye.y);
-      if (aside < TOUCH && eye.y > y - 0.3 && eye.y < y + 2.3) continue;
-      const seen = view.sees(x, y + 1, z, 1.8);
-      if (!seen && d > NEARBY) continue;
-      const tall = share / Math.max(d, 0.1);
-      if (tall < SPECK) continue;
-      const level = seen ? LEVELS.findIndex((l) => tall > l) : 2;
-      const avatar = m[k + 7]!;
-      solid.add(`${avatar}`, level, i);
-      cards.add(`${avatar}`, level, i);
-      for (const p of this.worn[i] ?? []) {
-        (CLEAR.has(p) ? vinyl : solid).add(FIT.has(p) ? `${p}${avatar}` : p, level, i);
-      }
-      if (seen && d < 120) contact.add(x, y, z, m[k + 3]!, 0.36, 0.4, 0.55 * here);
+  begin(camera: PerspectiveCamera, view: View, contact: ContactShadows): void {
+    Object.assign(this, { view, contact });
+    this.eye.copy(camera.position);
+    this.zoom = (camera.projectionMatrix.elements[5]! * this.renderer.domElement.height) / 2;
+    this.frame++;
+    this.poses = this.heroes.length = 0;
+    for (const b of Object.values(this.batches)) b.begin();
+    this.far.begin();
+    this.stats.levels.fill(0);
+  }
+
+  /** Draws one of the cast. Returns the slot to write their channels to, or -1 when nobody would see them. */
+  show(person: number, x: number, y: number, z: number, yaw: number, speed: number, step: number, size: number): number {
+    return this.draw(person, x, y, z, yaw, speed, step, size, this.view.sees(x, y + 1, z, 1.6));
+  }
+
+  /** Draws all walkers. */
+  walk(time: number): void {
+    const { walkers: w, clips } = this;
+    for (let i = 0; i < w.high; i++) {
+      if (!w.seen[i]) continue;
+      const slot = this.draw(CAST + i, w.x[i]!, w.y[i]!, w.z[i]!, w.yaw[i]!, w.speed[i]!, w.still[i]! > 0.6 ? -1 : w.step[i]!, w.gaits[i]!.size, w.seen[i] === 2);
+      if (slot >= 0) w.write(i, this.motion, slot, clips, time);
     }
-    const cast = this.cast.array as Uint32Array;
-    const args = this.args.array as Uint32Array;
-    order.reduce((cursor, b) => b.end(cast, args, cursor), 0);
+  }
+
+  private draw(person: number, x: number, y: number, z: number, yaw: number, speed: number, step: number, size: number, seen: boolean): number {
+    const { eye } = this;
+    const aside = Math.hypot(x - eye.x, z - eye.z);
+    const d = Math.hypot(aside, y + 1 - eye.y);
+    const near = d < NEARBY;
+    if (!seen && !near) return -1;
+    const tall = (TALL * this.zoom) / Math.max(d, 0.1);
+    if (tall < SPECK) return -1;
+    const { avatar, parts, guise, tint } = this.outfits[person]!;
+    if (seen && tall > 12) this.contact.add(x, y, z, yaw, 0.36, 0.4, 0.55);
+    const held = this.slotOf[person]! >= 0;
+    const slot = tall > LEVELS[3]! * (held ? 1 : LATER) ? this.claim(person) : -1;
+    if (slot < 0) {
+      this.far.add(person, avatar, guise, tint, x, y, z, yaw, step, size, speed);
+      return -1;
+    }
+    const who = person | (slot << 12);
+    if (seen && !(aside < TOUCH && eye.y > y - 0.3 && eye.y < y + 2.3)) {
+      if (tall > LEVELS[0]!) this.heroes.push({ who, tall });
+      else this.dress(who, parts, tall > LEVELS[1]! ? 1 : tall > LEVELS[2]! ? 2 : 3);
+    }
+    if (near) for (const p of parts) if (p.layer === 'solid' && !p.small) this.batches.shadow.add(p.bucket + 2, who);
+    return slot;
+  }
+
+  private dress(who: number, parts: readonly Part[], level: number): void {
+    this.stats.levels[level]!++;
+    for (const p of parts) if (!p.small || level < 2) this.batches[p.layer].add(p.bucket + level, who);
+  }
+
+  private claim(person: number): number {
+    let slot = this.slotOf[person]!;
+    const fresh = slot < 0;
+    if (fresh) {
+      slot = this.owner.indexOf(-1);
+      if (slot < 0) return -1;
+      this.owner[slot] = person;
+      this.slotOf[person] = slot;
+      this.high = Math.max(this.high, slot + 1);
+    }
+    this.used[slot] = this.frame;
+    this.posed[this.poses++] = fresh ? (slot | 0x80000000) >>> 0 : slot;
+    return slot;
+  }
+
+  end(): void {
+    const { batches, heroes, stats } = this;
+    heroes.sort((a, b) => b.tall - a.tall).forEach(({ who }, i) => this.dress(who, this.outfits[who & 4095]!.parts, i < HEROES ? 0 : 1));
+    for (let s = 0; s < this.high; s++) {
+      if (this.owner[s]! < 0 || this.used[s] === this.frame) continue;
+      this.slotOf[this.owner[s]!] = -1;
+      this.owner[s] = -1;
+    }
+    while (this.high && this.owner[this.high - 1]! < 0) this.high--;
+    this.poser!.update(this.posed, this.poses, this.high);
+    this.stamp.value = G.frame.value + 1;
+    const all = Object.values(batches);
+    const count = all.reduce((cursor, b) => b.end(this.cast.array as Uint32Array, this.args.array as Uint32Array, cursor), 0);
+    this.cast.clearUpdateRanges();
+    this.cast.addUpdateRange(0, count);
     this.cast.needsUpdate = true;
     this.args.needsUpdate = true;
+    stats.pictures = this.far.end();
+    stats.triangles = all.reduce((sum, b) => sum + b.triangles, 0);
   }
 }

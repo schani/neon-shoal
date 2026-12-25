@@ -2,6 +2,7 @@ import {
   decodeTown,
   type DemoName,
   demoTown,
+  TITLE_YAW,
   DEMOS,
   type Edit,
   encodeTown,
@@ -44,7 +45,7 @@ const AUTOSAVE_AFTER = 2;
 const TOOLS: readonly Tool[] = ['build', 'erase', 'paint'];
 const HOME_YAW = 0.7;
 /** Radians per second: behind the title, and while the sea waits for the first platform. */
-const DRIFT = { title: 0.03, opening: 0.012 };
+const DRIFT = { title: 0.01, opening: 0.012 };
 /** Seconds the pointer rests on a room before its name appears. */
 const REST = 0.45;
 /** Hour of the first evening. */
@@ -206,10 +207,12 @@ export class Game implements GameApi {
   openTitle(): void {
     this.replaceTown(demoTown(this.town.grid, 'title'));
     const { orbit } = this.scene;
-    orbit.target.set(0, 27, 0);
-    Object.assign(orbit, { yaw: 0.62, pitch: 0.21, distance: 205, drift: this.view.settings.reducedMotion ? 0 : DRIFT.title });
+    // The city stands right of the lettering, or above it on a tall screen.
+    const aside = this.scene.engine.camera.aspect > 1.2 ? -15 : 0;
+    orbit.target.set(aside * Math.cos(TITLE_YAW), aside ? 17 : 9, -aside * Math.sin(TITLE_YAW));
+    Object.assign(orbit, { yaw: TITLE_YAW, pitch: 0.045, distance: aside ? 90 : 125, drift: this.view.settings.reducedMotion ? 0 : DRIFT.title });
     orbit.snap();
-    this.openSky(20, 'drizzle');
+    this.openSky(20.2, 'drizzle');
   }
 
   /** Clock and weather at once, for when nobody is watching them change. */
@@ -235,7 +238,7 @@ export class Game implements GameApi {
   private startFresh(): void {
     this.replaceTown(new Uint8Array(this.town.rooms.length));
     this.book.load(null);
-    this.openSky(FIRST_HOUR, 'drizzle');
+    this.openSky(FIRST_HOUR, 'mist');
     this.adoptTier();
     this.arrive();
     this.framed = true;

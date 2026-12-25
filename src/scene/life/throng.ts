@@ -1,0 +1,664 @@
+import type { View, Walkers } from '../../engine';
+import { DECK_Y, Rng } from '../../model';
+import type { Point } from './motion';
+import { GOALS, Pavement, Pose } from './pavement';
+import type { Sight } from './sight';
+import { damp, wrapAngle, type World } from './world';
+
+const State = { gone: 0, walk: 1, seek: 2, stand: 3, leave: 4 } as const;
+
+/** Squares of the neighbour map, one metre wide, from the middle to its edge. */
+const HALF = 160;
+const SIDE = HALF * 2;
+/** How far ahead people look for others, and how wide they are when they pass. */
+const AHEAD = 1.7;
+const WIDTH = 0.62;
+/** Closer than this they push apart. */
+const TOUCH = 0.5;
+/** People keep this far from the walking player, and make way from further off. */
+const CLEAR = 1.3;
+const YIELD = 5;
+/** What the player looks along is kept open this far, this wide to each side. */
+const AISLE = 5;
+const OPEN = 0.85;
+/** Share of people who stand about when there is room. */
+const STANDING = 0.32;
+/** Those nearer to the camera than this look around twice as often. */
+const CLOSE = 28;
+
+/** The walking player: where they stand, and which way they look. */
+export interface Looker extends Point {
+  dx: number;
+  dz: number;
+}
+
+/** People whom somebody else moves: they are walked around. */
+export interface Others {
+  count: number;
+  x: Float32Array;
+  z: Float32Array;
+}
+
+/** What a walker needs to know about a body. */
+export interface Tailor {
+  /** Somebody new steps out as walker `i`. */
+  enrol(i: number): void;
+  /** They will stand somewhere: choose how. */
+  pose(i: number, pose: number): void;
+}
+
+/**
+ * The crowd in the streets: thousands who stream from place to place in both directions, alone or in small groups, around each other,
+ * around stalls and the player, and who queue, chat and wait. Flat arrays, a fixed cost per person, no allocation while running.
+ */
+export class Throng {
+  /** Comfortable speed, and step cycles per metre. Filled by the tailor. */
+  readonly pace: Float32Array;
+  readonly cadence: Float32Array;
+  alive = 0;
+  street: Pavement | null = null;
+  private world: World | null = null;
+  private readonly size: number;
+  private readonly rng = new Rng(90210);
+  private readonly state: Uint8Array;
+  private readonly cell: Int32Array;
+  private readonly came: Int32Array;
+  private readonly goal: Uint8Array;
+  private readonly lane: Float32Array;
+  private readonly tx: Float32Array;
+  private readonly tz: Float32Array;
+  private readonly vx: Float32Array;
+  private readonly vz: Float32Array;
+  private readonly heading: Float32Array;
+  private readonly timer: Float32Array;
+  private readonly post: Int32Array;
+  private readonly lead: Int32Array;
+  /** Where in a group: metres to the right of whoever leads, and behind. */
+  private readonly right: Float32Array;
+  private readonly back: Float32Array;
+  /** Has others in tow. */
+  private readonly guides: Uint8Array;
+  private readonly close: Uint8Array;
+  private readonly head = new Int16Array(SIDE * SIDE);
+  private readonly next: Int16Array;
+  private readonly px: Float32Array;
+  private readonly pz: Float32Array;
+  private taken = new Uint8Array(0);
+  private here = new Uint16Array(0);
+  /** Which bodies are in each cell, a bit each. */
+  private faces = new Uint32Array(0);
+  private inView = new Uint8Array(0);
+  private wanted = new Float32Array(0);
+  private standing = 0;
+  /** People that all streets together ask for. */
+  private total = 1;
+  private frame = 0;
+
+  constructor(
+    private readonly walkers: Walkers,
+    private readonly sight: Sight,
+    private readonly tailor: Tailor,
+    others: number,
+  ) {
+    const n = (this.size = walkers.x.length);
+    const floats = (): Float32Array => new Float32Array(n);
+    [this.pace, this.cadence, this.lane, this.tx, this.tz, this.vx, this.vz, this.heading, this.timer, this.right, this.back] = Array.from({ length: 11 }, floats) as Float32Array[] as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array];
+    [this.cell, this.came, this.post, this.lead] = Array.from({ length: 4 }, () => new Int32Array(n).fill(-1)) as [Int32Array, Int32Array, Int32Array, Int32Array];
+    this.state = new Uint8Array(n);
+    this.goal = new Uint8Array(n);
+    this.close = new Uint8Array(n);
+    this.guides = new Uint8Array(n);
+    this.next = new Int16Array(n + others);
+    this.px = new Float32Array(n + others);
+    this.pz = new Float32Array(n + others);
+  }
+
+  /** Whether a row of the walkers is a person. */
+  present(i: number): boolean {
+    return this.state[i] !== State.gone;
+  }
+
+  /** The town changed. `fresh`: another town altogether, so everybody starts anew; `goal` of them. */
+  rebuild(world: World, street: Pavement, goal: number, fresh: boolean): void {
+    const { state, cell, walkers: w, street: old } = this;
+    this.world = world;
+    this.street = street;
+    this.taken = new Uint8Array(street.posts.length);
+    this.here = new Uint16Array(street.count);
+    this.faces = new Uint32Array(street.count);
+    this.inView = new Uint8Array(street.count);
+    this.wanted = street.wish.slice();
+    this.total = street.wish.reduce((a, b) => a + b, 0) || 1;
+    this.standing = 0;
+    for (let i = 0; i < w.high; i++) {
+      if (!state[i]) continue;
+      const stood = state[i] !== State.walk;
+      state[i] = State.walk;
+      this.post[i] = -1;
+      const s = fresh || !old ? -1 : street.at(world.town, w.x[i], w.z[i]);
+      if (s < 0) {
+        this.remove(i);
+        continue;
+      }
+      cell[i] = s;
+      this.here[s]++;
+      if (!stood) this.choose(i, -1);
+      else {
+        const p = street.postsAt[s].find((q) => !this.taken[q] && Math.hypot(street.posts[q].x - w.x[i], street.posts[q].z - w.z[i]) < 0.35);
+        if (p === undefined) this.stroll(i);
+        else this.take(i, p);
+      }
+    }
+    if (fresh || !old) this.fill(goal);
+  }
+
+  /** Put a whole crowd out at once. */
+  private fill(goal: number): void {
+    const { street, rng } = this;
+    if (!street || !street.count) return;
+    for (let s = 0; s < street.count; s++) {
+      const share = (street.wish[s] / this.total) * goal;
+      let n = Math.floor(share + rng.next());
+      // Queues fill from the front, so their places come in order.
+      for (const p of street.postsAt[s]) {
+        if (n <= 0) break;
+        if (this.taken[p] || !this.reachable(p) || !rng.chance(0.55)) continue;
+        const i = this.spawn(s, street.posts[p].x, street.posts[p].z);
+        if (i < 0) return;
+        this.take(i, p);
+        this.arrive(i);
+        this.walkers.still[i] = 1;
+        this.walkers.yaw[i] = this.heading[i];
+        n--;
+      }
+      while (n > 0) {
+        const c = this.somewhere(s);
+        n -= this.party(s, c.x, c.z);
+      }
+    }
+  }
+
+  /** A random free point of a cell. */
+  private somewhere(s: number): { x: number; z: number } {
+    const { street, rng } = this;
+    const { sx, sz, solids } = street!;
+    let x = 0;
+    let z = 0;
+    for (let k = 0; k < 6; k++) {
+      const [u, v] = [rng.range(0.14, 0.86), rng.range(0.14, 0.86)];
+      const e = s * 4;
+      x = (sx[e] * (1 - u) + sx[e + 1] * u) * (1 - v) + (sx[e + 3] * (1 - u) + sx[e + 2] * u) * v;
+      z = (sz[e] * (1 - u) + sz[e + 1] * u) * (1 - v) + (sz[e + 3] * (1 - u) + sz[e + 2] * u) * v;
+      if (solids[s].every((o) => Math.hypot(o.x - x, o.z - z) > o.r + 0.3)) break;
+    }
+    return { x, z };
+  }
+
+  /** One, or two to four who belong together. Returns how many. */
+  private party(s: number, x: number, z: number): number {
+    const { rng, walkers: w } = this;
+    const first = this.spawn(s, x, z);
+    if (first < 0) return 1e9;
+    w.speed[first] = this.pace[first];
+    this.stroll(first);
+    const more = rng.chance(0.3) ? (rng.chance(0.68) ? 1 : rng.chance(0.65) ? 2 : 3) : 0;
+    this.guides[first] = more;
+    for (let k = 0; k < more; k++) {
+      const i = this.spawn(s, x + (k === 1 ? -0.6 : 0.6), z + (k > 1 ? -0.8 : 0));
+      if (i < 0) return 1e9;
+      this.lead[i] = first;
+      this.right[i] = (k === 1 ? -0.66 : k === 2 ? 0.5 : 0.66) * (this.lane[first] > 0 ? 1 : -1);
+      this.back[i] = k === 2 ? 0.85 : 0.08;
+      this.pace[i] = this.pace[first];
+      // Never in step.
+      w.step[i] = (w.step[first] + 0.29 * (k + 1)) % 1;
+      this.cadence[i] *= 1 + 0.03 * (k + 1);
+      this.state[i] = State.walk;
+    }
+    return more + 1;
+  }
+
+  private spawn(s: number, x: number, z: number): number {
+    const { walkers: w, state, rng } = this;
+    let i = rng.int(this.size);
+    for (let k = 0; state[i]; k++, i = (i + 1) % this.size) if (k >= this.size) return -1;
+    this.tailor.enrol(i);
+    // Rather somebody who does not look like those around.
+    for (let k = 0, j = i; k < 12 && this.faces[s] & this.face(i); k++) {
+      j = (j + 1) % this.size;
+      if (state[j]) continue;
+      this.tailor.enrol(j);
+      i = j;
+    }
+    this.faces[s] |= this.face(i);
+    this.alive++;
+    w.high = Math.max(w.high, i + 1);
+    w.x[i] = x;
+    w.y[i] = DECK_Y;
+    w.z[i] = z;
+    w.yaw[i] = this.heading[i] = rng.range(-3.14, 3.14);
+    w.step[i] = rng.next();
+    w.still[i] = w.speed[i] = w.glance[i] = w.talk[i] = w.seen[i] = 0;
+    this.vx[i] = this.vz[i] = this.timer[i] = this.guides[i] = 0;
+    this.cell[i] = s;
+    this.came[i] = this.post[i] = this.lead[i] = -1;
+    // Left, mostly, as in any harbour city that drives there.
+    this.lane[i] = (rng.chance(0.78) ? 1 : -1) * rng.range(0.12, 1);
+    this.goal[i] = rng.int(GOALS);
+    this.state[i] = State.walk;
+    this.here[s]++;
+    return i;
+  }
+
+  private face(i: number): number {
+    return 1 << (this.walkers.gaits[i]?.avatar ?? 0);
+  }
+
+  private remove(i: number): void {
+    const { state, walkers: w } = this;
+    this.quit(i);
+    if (this.street && this.cell[i] < this.here.length && this.here[this.cell[i]]) this.here[this.cell[i]]--;
+    state[i] = State.gone;
+    w.seen[i] = 0;
+    this.alive--;
+    while (w.high && !state[w.high - 1]) w.high--;
+  }
+
+  /** Give up a place to stand. */
+  private quit(i: number): void {
+    const p = this.post[i];
+    if (p >= 0 && p < this.taken.length) this.taken[p] = 0;
+    if (this.state[i] === State.stand) this.standing--;
+    this.post[i] = -1;
+  }
+
+  private stroll(i: number): void {
+    this.quit(i);
+    this.state[i] = State.walk;
+    this.lead[i] = -1;
+    this.choose(i, -1);
+  }
+
+  /** Nobody joins a queue in the middle. */
+  private reachable(p: number): boolean {
+    const { next } = this.street!.posts[p];
+    return next < 0 || this.taken[next] === 1;
+  }
+
+  private take(i: number, p: number): void {
+    const { street, tailor } = this;
+    const { x, z, pose } = street!.posts[p];
+    this.taken[p] = 1;
+    this.post[i] = p;
+    this.state[i] = State.seek;
+    this.tx[i] = x;
+    this.tz[i] = z;
+    tailor.pose(i, pose);
+  }
+
+  private arrive(i: number): void {
+    const { yaw, pose } = this.street!.posts[this.post[i]];
+    this.state[i] = State.stand;
+    this.standing++;
+    this.heading[i] = yaw;
+    this.timer[i] = (pose === Pose.queue ? 12 : 15) + this.rng.next() * 45;
+  }
+
+  /** Onwards from a cell: towards a goal, seldom back, rather not into a crush. `from` is the cell they left. */
+  private choose(i: number, from: number): void {
+    const { street, rng, goal, here } = this;
+    const { link, far, room, keep, length } = street!;
+    const s = this.cell[i];
+    let g = goal[i];
+    if (far[s * GOALS + g] <= 0) for (let k = 0; k < 4 && far[s * GOALS + g] <= 0; k++) g = goal[i] = rng.int(GOALS);
+    const left = far[s * GOALS + g];
+    let best = -1;
+    let most = -1e9;
+    for (let k = 0; k < 4; k++) {
+      const n = link[s * 4 + k];
+      if (n < 0) continue;
+      let v = rng.next() * 1.3 - (here[n] / room[n]) * 1.6;
+      if (far[n * GOALS + g] < left) v += 1;
+      if (n === from) v -= 3;
+      if (this.faces[n] & this.face(i)) v -= 0.5;
+      if (v > most) [best, most] = [k, v];
+    }
+    this.came[i] = from;
+    if (best < 0) {
+      const p = this.somewhere(s);
+      this.tx[i] = p.x;
+      this.tz[i] = p.z;
+      return;
+    }
+    const e = s * 4 + best;
+    const l = length[e];
+    const margin = (side: number): number => Math.min(0.46, ((link[s * 4 + side] < 0 ? keep[s * 4 + side] + 0.5 : 0.35) / l));
+    const [a, b] = [margin((best + 3) & 3), 1 - margin((best + 1) & 3)];
+    const t = a + (b - a) * (this.lane[i] * 0.5 + 0.5);
+    this.tx[i] = street!.sx[e] + street!.dx[e] * t + street!.nx[e] * 0.4;
+    this.tz[i] = street!.sz[e] + street!.dz[e] * t + street!.nz[e] * 0.4;
+  }
+
+  /** `goal`: how many should be out. `rain` makes them hurry. */
+  update(dt: number, time: number, eye: Point, player: Looker | null, view: View, goal: number, rain: number, others: Others): void {
+    const { street, walkers: w, state, cell, close, heading, inView, vx, vz } = this;
+    if (!street || !street.count) return;
+    const frame = ++this.frame;
+    const { seen } = this.sight;
+    for (let s = 0; s < street.count; s++) inView[s] = seen[s] && view.sees((street.sx[s * 4] + street.sx[s * 4 + 2]) / 2, DECK_Y + 1, (street.sz[s * 4] + street.sz[s * 4 + 2]) / 2, 6) ? 1 : 0;
+    if (frame & 1) this.map(others);
+    this.balance(goal, eye);
+    const turn = damp(dt, 7);
+    const settle = damp(dt, 6);
+    const late = Math.min(0.4, dt * 16);
+    for (let i = 0; i < w.high; i++) {
+      if (!state[i]) continue;
+      const s = cell[i];
+      const rate = inView[s] ? (close[i] ? 1 : 3) : seen[s] ? 7 : 15;
+      const due = ((i + frame) & rate) === 0;
+      if (due) {
+        this.steer(i, Math.min(0.4, dt * (rate + 1)), time, eye, player, rain);
+        if (!state[i]) continue;
+      }
+      const shown = inView[s] ? 2 : seen[s] ? 1 : 0;
+      w.seen[i] = shown;
+      if (!shown && !due) continue;
+      const h = shown ? dt : late;
+      w.x[i] += vx[i] * h;
+      w.z[i] += vz[i] * h;
+      w.yaw[i] = wrapAngle(w.yaw[i] + wrapAngle(heading[i] - w.yaw[i]) * (shown ? turn : 1));
+      const v = w.speed[i];
+      w.step[i] = (w.step[i] + v * this.cadence[i] * h) % 1;
+      w.still[i] += ((v < 0.22 ? 1 : 0) - w.still[i]) * (shown ? settle : 1);
+    }
+  }
+
+  /** Sorts everybody into squares, so that neighbours are found quickly. */
+  private map(others: Others): void {
+    const { head, next, px, pz, walkers: w, state, size, here, cell, faces } = this;
+    head.fill(-1);
+    here.fill(0);
+    faces.fill(0);
+    const put = (j: number, x: number, z: number): void => {
+      px[j] = x;
+      pz[j] = z;
+      const at = (Math.floor(z) + HALF) * SIDE + Math.floor(x) + HALF;
+      next[j] = head[at]!;
+      head[at] = j;
+    };
+    for (let i = 0; i < w.high; i++)
+      if (state[i]) {
+        put(i, w.x[i], w.z[i]);
+        here[cell[i]]++;
+        faces[cell[i]] |= this.face(i);
+      }
+    for (let j = 0; j < others.count; j++) if (Math.abs(others.x[j]) < HALF && Math.abs(others.z[j]) < HALF) put(size + j, others.x[j], others.z[j]);
+  }
+
+  /** People come and go out of sight, through doors otherwise, until every street has its share: more around somebody on foot. */
+  private balance(goal: number, eye: Point): void {
+    const { street, rng, here, inView, wanted, state, cell, walkers: w, world } = this;
+    const { wish, count, sx, sz } = street!;
+    const s0 = this.frame % count;
+    const low = eye.y < DECK_Y + 14;
+    for (let k = 0; k < 8; k++) {
+      const s = (s0 * 8 + k) % count;
+      const d = Math.hypot(sx[s * 4] - eye.x, sz[s * 4] - eye.z);
+      wanted[s] = wish[s] * (low ? 0.75 + 1.1 * Math.exp(-((d / 50) ** 2)) : 1) * (goal / this.total);
+    }
+    const lack = goal - this.alive;
+    for (let k = Math.min(10, 2 + Math.floor(lack / 60)); k > 0 && this.alive < goal; k--) {
+      const s = rng.int(count);
+      if (!inView[s] && here[s] < wanted[s]) {
+        const c = this.somewhere(s);
+        this.party(s, c.x, c.z);
+        here[s]++;
+      }
+    }
+    const { doors } = world!;
+    if (lack > 0 && doors.length && this.frame % 5 === 0) {
+      const door = rng.pick(doors);
+      const s = street!.at(world!.town, door.x + door.dx * 0.5, door.z + door.dz * 0.5);
+      if (s >= 0 && here[s] < wanted[s] * 1.4) {
+        const i = this.spawn(s, door.x + door.dx * 0.3, door.z + door.dz * 0.3);
+        if (i >= 0) {
+          w.yaw[i] = this.heading[i] = Math.atan2(door.dx, door.dz);
+          this.stroll(i);
+        }
+      }
+    }
+    for (let k = 0; k < 12 && w.high; k++) {
+      const i = rng.int(w.high);
+      if (!state[i] || state[i] === State.leave) continue;
+      const s = cell[i];
+      const many = this.alive > goal * 1.02;
+      if (!inView[s]) {
+        if (many || here[s] > wanted[s] * 1.5 + 1) this.remove(i);
+      } else if (many && state[i] === State.walk) {
+        const door = world!.doorsAt.get(street!.nodes[s]!)?.[0];
+        if (!door) continue;
+        state[i] = State.leave;
+        this.lead[i] = -1;
+        this.tx[i] = door.x - door.dx * 0.1;
+        this.tz[i] = door.z - door.dz * 0.1;
+      }
+    }
+  }
+
+  private steer(i: number, dt: number, time: number, eye: Point, player: Looker | null, rain: number): void {
+    const { state, cell, walkers: w, lead, tx, tz, vx, vz, heading, timer, post, rng, head, next, px, pz, size } = this;
+    const street = this.street!;
+    const { link, nx, nz, off, keep } = street;
+    let x = w.x[i];
+    let z = w.z[i];
+    let s = cell[i];
+    for (let e = s * 4; e < s * 4 + 4; e++) {
+      if (link[e] < 0 || x * nx[e] + z * nz[e] <= off[e]) continue;
+      const from = s;
+      s = cell[i] = link[e];
+      if (state[i] === State.walk && lead[i] < 0 && (this.guides[i] || !this.stop(i, s, rain, player))) this.choose(i, from);
+      break;
+    }
+    const away = Math.hypot(x - eye.x, z - eye.z);
+    this.close[i] = away < CLOSE ? 1 : 0;
+    // Kerbs and camber, where one can tell.
+    if (away < 60) w.y[i] += (DECK_Y + this.world!.rise(street.nodes[s], x, z) - w.y[i]) * 0.5;
+
+    if (state[i] === State.stand) {
+      this.idle(i, dt, time, player);
+      if (state[i] === State.stand) return;
+    }
+
+    let want = this.pace[i] * (1 + rain * 0.08);
+    const guide = lead[i];
+    if (guide >= 0) {
+      if (state[guide] !== State.walk || lead[guide] >= 0) {
+        lead[i] = -1;
+        this.choose(i, -1);
+      } else {
+        const [sin, cos] = [Math.sin(w.yaw[guide]), Math.cos(w.yaw[guide])];
+        tx[i] = w.x[guide] - cos * this.right[i] - sin * this.back[i] + sin * 0.6;
+        tz[i] = w.z[guide] + sin * this.right[i] - cos * this.back[i] + cos * 0.6;
+      }
+    }
+    let ux = tx[i] - x;
+    let uz = tz[i] - z;
+    const left = Math.hypot(ux, uz);
+    // Lost them.
+    if (lead[i] >= 0 && left > 5) lead[i] = -1;
+    if (lead[i] >= 0) want = Math.min(want * 1.35, w.speed[guide] + (ux * Math.sin(w.yaw[guide]) + uz * Math.cos(w.yaw[guide]) - 0.6) * 1.2);
+    else if (state[i] === State.walk) {
+      if (left < 0.45) this.choose(i, this.came[i]);
+    } else {
+      want = Math.min(want, 0.25 + left);
+      if (left < 0.14) {
+        if (state[i] === State.leave) return this.remove(i);
+        this.arrive(i);
+        vx[i] = vz[i] = w.speed[i] = 0;
+        return;
+      }
+    }
+    if (left > 1e-3) {
+      ux /= left;
+      uz /= left;
+    }
+
+    // Others: aside in good time, slower behind somebody slow, apart when too close.
+    let aside = 0;
+    let push = 0;
+    let shove = 0;
+    const [cx, cz] = [Math.floor(x + ux * 0.6) + HALF, Math.floor(z + uz * 0.6) + HALF];
+    for (let b = cz - 1; b <= cz + 1; b++)
+      for (let a = cx - 1; a <= cx + 1; a++)
+        for (let j = head[b * SIDE + a]!; j >= 0; j = next[j]!) {
+          if (j === i) continue;
+          const ox = px[j]! - x;
+          const oz = pz[j]! - z;
+          const d2 = ox * ox + oz * oz;
+          if (d2 > AHEAD * AHEAD) continue;
+          if (d2 < TOUCH * TOUCH) {
+            const d = Math.sqrt(d2) + 1e-3;
+            push -= (ox / d) * (TOUCH - d) * 3.5;
+            shove -= (oz / d) * (TOUCH - d) * 3.5;
+          }
+          const ahead = ox * ux + oz * uz;
+          if (ahead < 0.05) continue;
+          const beside = oz * ux - ox * uz;
+          const gap = WIDTH - Math.abs(beside);
+          if (gap <= 0 || (j < size && (lead[j] === i || j === guide))) continue;
+          const urgent = 1 - ahead / AHEAD;
+          aside += (beside > 0.06 ? -1 : beside < -0.06 ? 1 : -1) * urgent * gap * 3;
+          if (ahead < 0.95 && gap > 0.26) want = Math.min(want, j < size ? Math.max(0.12, (vx[j]! * ux + vz[j]! * uz) * 0.95 + (ahead - 0.45) * 0.9) : 0.45);
+        }
+    if (player && Math.abs(player.y - w.y[i]) < 2) {
+      const ox = player.x - x;
+      const oz = player.z - z;
+      const d = Math.hypot(ox, oz) + 1e-3;
+      if (d < YIELD) {
+        const ahead = (ox * ux + oz * uz) / d;
+        const beside = oz * ux - ox * uz;
+        if (ahead > 0 && Math.abs(beside) < CLEAR + 0.2) aside += (beside > 0 ? -1 : 1) * (1.1 - d / YIELD) * 1.5;
+        if (d < CLEAR) {
+          push -= (ox / d) * (CLEAR - d) * 5;
+          shove -= (oz / d) * (CLEAR - d) * 5;
+          want *= 0.7;
+        }
+        const along = -(ox * player.dx + oz * player.dz);
+        const across = oz * player.dx - ox * player.dz;
+        const wide = OPEN - Math.abs(across);
+        if (along > 0 && along < AISLE && wide > 0) {
+          const k = Math.sign(across || 1) * wide * (1.3 - along / AISLE) * 2;
+          push += player.dz * k;
+          shove -= player.dx * k;
+        }
+        this.glimpse(i, d, Math.atan2(ox, oz), dt);
+      } else w.glance[i] *= 0.9;
+    } else if (w.glance[i]) w.glance[i] *= 0.9;
+    aside = Math.max(-0.75, Math.min(0.75, aside));
+    let gx = ux * want - uz * aside + push;
+    let gz = uz * want + ux * aside + shove;
+
+    // Things in the way, then walls and the water's edge.
+    for (const o of street.solids[s]!) {
+      const ox = x - o.x;
+      const oz = z - o.z;
+      const d = Math.hypot(ox, oz) + 1e-3;
+      const deep = o.r + 0.42 - d;
+      if (deep <= 0) continue;
+      // Slide round on the side that leads on.
+      const round = (oz * ux - ox * uz > 0 ? 1 : -1) * Math.min(1, deep * 3) * want * 0.7;
+      gx += (ox * deep * 4 + oz * round) / d;
+      gz += (oz * deep * 4 - ox * round) / d;
+    }
+    if (state[i] !== State.leave)
+      for (let e = s * 4; e < s * 4 + 4; e++) {
+        if (link[e] >= 0) continue;
+        const deep = x * nx[e]! + z * nz[e]! - off[e]! + keep[e]! + 0.24;
+        if (deep <= 0) continue;
+        const into = Math.max(0, gx * nx[e]! + gz * nz[e]!);
+        gx -= nx[e]! * (into + deep * 3);
+        gz -= nz[e]! * (into + deep * 3);
+        if (deep > 0.14) {
+          x -= nx[e]! * (deep - 0.14);
+          z -= nz[e]! * (deep - 0.14);
+        }
+      }
+    w.x[i] = x;
+    w.z[i] = z;
+    const fastest = this.pace[i] * 1.5 + 0.2;
+    const v = Math.hypot(gx, gz);
+    if (v > fastest) {
+      gx *= fastest / v;
+      gz *= fastest / v;
+    }
+    const ease = 1 - Math.exp(-dt * 9);
+    vx[i] += (gx - vx[i]) * ease;
+    vz[i] += (gz - vz[i]) * ease;
+    const speed = Math.hypot(vx[i], vz[i]);
+    w.speed[i] = speed;
+    if (speed > 0.25) heading[i] = Math.atan2(vx[i], vz[i]);
+    timer[i] += dt;
+    // Stuck in a corner: go somewhere else.
+    if (speed > 0.3) timer[i] = 0;
+    else if (timer[i] > 4 && state[i] === State.walk && lead[i] < 0) {
+      timer[i] = 0;
+      this.goal[i] = rng.int(GOALS);
+      this.choose(i, -1);
+    } else if (timer[i] > 6 && state[i] === State.seek && post[i] >= 0) this.stroll(i);
+  }
+
+  /** Just came into a cell: stay a while if there is a place, though never in front of the player. */
+  private stop(i: number, s: number, rain: number, player: Looker | null): boolean {
+    const { street, rng, taken } = this;
+    if (this.standing > this.alive * STANDING || !rng.chance(0.22 - rain * 0.08)) return false;
+    const places = street!.postsAt[s]!;
+    if (!places.length) return false;
+    const p = places[rng.int(places.length)]!;
+    const at = street!.posts[p]!;
+    if (taken[p] || !this.reachable(p) || (player && Math.hypot(at.x - player.x, at.z - player.z) < 4)) return false;
+    this.take(i, p);
+    return true;
+  }
+
+  private idle(i: number, dt: number, time: number, player: Looker | null): void {
+    const { walkers: w, street, timer, heading, rng, taken } = this;
+    const at = street!.posts[this.post[i]]!;
+    this.vx[i] = this.vz[i] = w.speed[i] = 0;
+    timer[i] -= dt;
+    // The queue moves up.
+    if (at.pose === Pose.queue && at.next >= 0 && !taken[at.next] && rng.chance(0.4)) {
+      this.quit(i);
+      this.take(i, at.next);
+      return;
+    }
+    const turn = time * 0.45 + i * 1.7;
+    w.talk[i] = at.pose === Pose.talk && Math.sin(turn) > 0.1 ? 1 : 0;
+    let glance = at.pose === Pose.phone ? 0 : Math.sin(turn * 0.63) * Math.sin(turn * 0.29 + 1) * 0.5;
+    if (player && Math.abs(player.y - w.y[i]) < 2) {
+      const ox = player.x - w.x[i];
+      const oz = player.z - w.z[i];
+      const d = Math.hypot(ox, oz) + 1e-3;
+      if (d < CLEAR) {
+        // Make room, and stay there.
+        const k = Math.min(0.12, (CLEAR - d) * dt * 5);
+        w.x[i] -= (ox / d) * k;
+        w.z[i] -= (oz / d) * k;
+      }
+      // In the way of the view: soon gone.
+      if (d < 3.6 && -(ox * player.dx + oz * player.dz) > 0 && Math.abs(oz * player.dx - ox * player.dz) < 0.75) timer[i] -= dt * 12;
+      const off = wrapAngle(Math.atan2(ox, oz) - w.yaw[i]);
+      if (d < 4 && Math.abs(off) < 1.2 && Math.sin(time * 0.37 + i * 2.3) > 0.55) glance = off;
+    }
+    w.glance[i] += (Math.max(-1, Math.min(1, glance)) - w.glance[i]) * damp(dt, 3);
+    heading[i] = at.yaw;
+    if (timer[i] <= 0 && (at.pose !== Pose.queue || at.next < 0 || timer[i] < -30)) this.stroll(i);
+  }
+
+  /** A short look at somebody coming the other way. */
+  private glimpse(i: number, d: number, towards: number, dt: number): void {
+    const { walkers: w } = this;
+    const off = wrapAngle(towards - w.yaw[i]);
+    const look = d > 1.6 && d < 4.2 && Math.abs(off) < 1.1 && i % 5 < 2 ? off : 0;
+    w.glance[i] += (look - w.glance[i]) * damp(dt, 5);
+  }
+}

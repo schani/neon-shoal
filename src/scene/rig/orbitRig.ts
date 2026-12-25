@@ -7,6 +7,8 @@ const FOV = 35;
 const MIN_DISTANCE = 13;
 const MAX_DISTANCE = 420;
 const UP = new Vector3(0, 1, 0);
+/** Pace of the swing, radians per second. */
+const SWAY = 0.07;
 
 interface View {
   x: number;
@@ -32,7 +34,7 @@ export class OrbitRig {
   yaw = 0.7;
   pitch = 0.55;
   distance = 90;
-  /** Turns by itself, radians per second. */
+  /** Swings slowly by itself, at most this many radians per second. */
   drift = 0;
   readonly pose: Pose = createPose();
   /** Bumped by snap(), so a transition in progress can be cut. */
@@ -157,7 +159,7 @@ export class OrbitRig {
       this.coast(dt);
       if (this.drift) {
         this.driftTime += dt;
-        this.yaw += this.drift * smooth(0, 4, this.driftTime) * dt;
+        this.yaw += this.drift * smooth(0, 4, this.driftTime) * Math.cos(this.driftTime * SWAY) * dt;
         this.pitch += Math.cos(this.driftTime * 0.13) * this.drift * 0.13 * dt;
       } else this.driftTime = 0;
     }
