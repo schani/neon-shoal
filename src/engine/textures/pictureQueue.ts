@@ -32,11 +32,15 @@ export interface Picture {
 
 /** Milliseconds between two looks at what the screen shows. */
 const LOOK = 150;
-/** Milliseconds of work per frame: behind the loading screen, and in the game. */
-const HIDDEN = 40;
-const SHOWN = 8;
-/** Pictures downloaded and decoded ahead. */
-const AHEAD = Math.min(12, Math.max(4, navigator.hardwareConcurrency - 2));
+/** Milliseconds of work per millisecond: behind the loading screen, while something on the screen is blurred, and otherwise. */
+const HIDDEN = 2;
+const HURRY = 0.45;
+const CALM = 0.15;
+/** Milliseconds of a frame that count. */
+const LONGEST = 50;
+/** Pictures downloaded and decoded ahead, in either case. */
+const AHEAD = Math.min(12, Math.max(4, navigator.hardwareConcurrency));
+const FEW = 3;
 /** Small tiers have at least this many pixels. */
 const SMALL = 256;
 /** Urgency of a picture that is not there at all. */
@@ -72,6 +76,9 @@ export class PictureQueue {
   private active = 0;
   private uploading = false;
   private looked = -Infinity;
+  /** Milliseconds of work that may be done, and since when they are counted. */
+  private credit = 0;
+  private paid = 0;
   /** GPU milliseconds per pixel written, as fast as it has been seen to go. */
   private pace = 3e-6;
 
@@ -144,14 +151,11 @@ export class PictureQueue {
       const u = p.busy ? 0 : urgency(p);
       if (u > most) [best, most] = [p, u];
     }
-    // What looks sharp as it is comes one at a time.
-    return most > 1 || !(this.active + this.decoded.length) ? best : undefined;
+    return this.active + this.decoded.length < (most > 1 ? AHEAD : FEW) ? best : undefined;
   }
 
   private pump(): void {
-    while (this.active + this.decoded.length < AHEAD) {
-      const p = this.next();
-      if (!p) return;
+    for (let p = this.next(); p; p = this.next()) {
       p.busy = true;
       this.active++;
       const { small, full } = p.tiers;
@@ -175,14 +179,19 @@ export class PictureQueue {
     let before: Promise<void> = Promise.resolve();
     while (this.decoded.length) {
       const start = performance.now();
+      const share = this.hidden ? HIDDEN : this.loading ? HURRY : CALM;
+      this.credit = Math.min(0, this.credit) + share * Math.min(LONGEST, start - this.paid);
+      this.paid = start;
       let pixels = 0;
-      while (this.decoded.length && performance.now() - start + pixels * this.pace < (this.hidden ? HIDDEN : SHOWN)) {
+      while (this.decoded.length && this.credit > 0) {
         const { p, image, last } = this.decoded.shift()!;
+        const t = performance.now();
         // Its layer may have been given to another picture meanwhile.
         const write = async () => (this.pictures.has(p) ? p.write(image, this.encoder) : 0);
         await this.inTurn(write).then(
           (n) => {
             pixels += n;
+            this.credit -= performance.now() - t + n * this.pace;
             p.held = image.width / p.planes;
             this.settle(p, (w) => w.done(), last || p.held >= p.width());
           },
