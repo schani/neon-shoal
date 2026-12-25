@@ -1,13 +1,8 @@
-import type { Avatar, Clip } from './assets';
+import { type Avatar, type Clip, legOf } from './assets';
 import { CHANNELS, Take } from './poser';
 
 /** Seconds a change of clip takes. */
 const FADE = 0.35;
-
-const legOf = ({ bind }: Avatar): number => {
-  const d = (a: number, b: number): number => Math.hypot(...[0, 1, 2].map((k) => bind[a]![k]! - bind[b]![k]!));
-  return d(14, 15) + d(15, 16);
-};
 
 interface Track {
   clip: number;
@@ -58,6 +53,12 @@ export class Puppet {
 
   get playing(): number {
     return this.b.clip;
+  }
+
+  /** Share of the step cycle done, or -1 when standing. */
+  get step(): number {
+    const c = this.clips[this.b.clip]!;
+    return c.speed > 0 && this.speed > 0.1 ? this.b.frame / c.count : -1;
   }
 
   /** Metres per second at which a clip's feet stay put on this body. */

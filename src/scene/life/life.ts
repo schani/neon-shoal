@@ -55,7 +55,7 @@ export class Life {
     ground: Ground,
   ) {
     this.world = new World(town, ground);
-    this.contact = new ContactShadows(engine.scene, 512);
+    this.contact = new ContactShadows(engine.scene, 1536);
     this.people = new People(engine, this.world);
     this.chart = new Chart(town);
     this.traffic = new Traffic(engine, this.chart);
