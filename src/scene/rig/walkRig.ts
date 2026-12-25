@@ -15,6 +15,13 @@ const FOV = 41.1;
 /** Upright screens widen the lens until this much fits across. */
 const ACROSS = 36;
 
+interface Stop {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
 /** A camera move that takes over from the legs: stepping into a lift, sitting down. */
 interface Ride {
   points: Vector3[];
@@ -79,7 +86,7 @@ export class WalkRig {
 
   /** Stand at a world position looking along yaw (0 = -z). */
   place(x: number, y: number, z: number, yaw: number): void {
-    this.body.place(x, y, z);
+    this.body.place(...this.open(x, y, z));
     this.ride = this.seat = null;
     this.yaw = yaw;
     this.pitch = 0;
@@ -90,6 +97,17 @@ export class WalkRig {
     this.compose(0);
   }
 
+  /** A place near by with nothing in the way, to walk on from. */
+  private open(x: number, y: number, z: number): [number, number, number] {
+    for (let r = 0; r < 3; r += 0.3)
+      for (let a = 0; a < 6; a += r ? 0.5 : 6) {
+        const [cx, cz] = this.ground.clear(x + Math.sin(a) * r, y, z + Math.cos(a) * r, GIRTH);
+        const [ox, oz] = this.ground.clear(cx, y, cz, GIRTH);
+        if (Math.hypot(ox - cx, oz - cz) < 0.01 && this.body.fits(cx, y, cz)) return [cx, y, cz];
+      }
+    return [x, y, z];
+  }
+
   /** Pixels of pointer travel, y down. */
   look(dx: number, dy: number): void {
     const k = 0.0019 * this.sensitivity;
@@ -98,7 +116,13 @@ export class WalkRig {
   }
 
   /** Glide through `points` (feet positions) and stand at the last one. */
-  glide(points: readonly { x: number; y: number; z: number; yaw: number }[], seconds: number, done: () => void = () => {}): void {
+  glide(points: readonly Stop[], seconds: number, done: () => void = () => {}): void {
+    const end = points.at(-1)!;
+    const [x, y, z] = this.open(end.x, end.y, end.z);
+    this.move([...points.slice(0, -1), { x, y, z, yaw: end.yaw }], seconds, done);
+  }
+
+  private move(points: readonly Stop[], seconds: number, done: () => void): void {
     const { x, y, z } = this.body;
     const start = { x, y, z, yaw: this.yaw };
     const all = [start, ...points];
@@ -109,7 +133,7 @@ export class WalkRig {
   }
 
   sit(x: number, y: number, z: number, yaw: number): void {
-    this.glide([{ x, y: y - 0.9, z, yaw }], 0.8, () => (this.seat = { x, y, z }));
+    this.move([{ x, y: y - 0.9, z, yaw }], 0.8, () => (this.seat = { x, y, z }));
   }
 
   stand(): void {
@@ -124,9 +148,11 @@ export class WalkRig {
     else if (this.seat) {
       if (Math.abs(input.forward) + Math.abs(input.strafe) > 0.3 || input.jump) this.stand();
     } else {
-      this.body.update(dt, input, this.yaw, this.events);
-      const { x, y, z } = this.body;
-      [this.body.x, this.body.z] = this.ground.clear(x, y, z, GIRTH);
+      const { body } = this;
+      const from = { x: body.x, z: body.z };
+      body.update(dt, input, this.yaw, this.events);
+      const [x, z] = this.ground.around(from, body, GIRTH);
+      if (x !== body.x || z !== body.z) Object.assign(body, body.fits(x, body.y, z) ? { x, z } : from);
     }
 
     for (const e of this.events) {

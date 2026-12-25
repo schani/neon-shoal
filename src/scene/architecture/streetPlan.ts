@@ -518,6 +518,8 @@ export interface Block {
 }
 /** Size of the squares that blocks are filed under. */
 const FILE = 2;
+/** Metres that a walker may brush into something. */
+const PLAY = 0.03;
 const fileOf = (x: number, z: number): number => Math.floor(x / FILE) * 4096 + Math.floor(z / FILE);
 
 /** What everyone out of doors walks on and has to walk around, for the whole town. */
@@ -584,6 +586,24 @@ export class Ground {
         [x, z] = [b.x + ox * r, b.z + oz * r];
       }
     return [x, z];
+  }
+
+  /** Where a step leads that goes round whatever stands there. Whoever already stands in something may only leave it. */
+  around(from: { x: number; z: number }, to: { x: number; y: number; z: number }, radius: number): readonly [number, number] {
+    let { x, z } = to;
+    const near = this.near(x, z).filter((b) => Math.abs(b.y - to.y) < 1);
+    for (let pass = 0; pass < 4; pass++) {
+      let free = true;
+      for (const b of near) {
+        const [d, was, whole] = [Math.hypot(x - b.x, z - b.z), Math.hypot(from.x - b.x, from.z - b.z), b.size + radius];
+        const r = Math.min(whole, was);
+        if (d >= Math.min(whole - PLAY, was - 1e-4) || d < 1e-3) continue;
+        free = false;
+        [x, z] = [b.x + ((x - b.x) / d) * r, b.z + ((z - b.z) / d) * r];
+      }
+      if (free) return [x, z];
+    }
+    return [from.x, from.z];
   }
 
   /** How much higher or lower than the deck the street is here; 0 for a point at any other height. */
