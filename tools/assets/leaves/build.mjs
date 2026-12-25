@@ -210,7 +210,7 @@ const CARDS = [
   (b) => {
     for (const [name, x, tall, turn, z] of [['c', 0.5, 0.86, 1.1, -0.3], ['d', 0.42, 0.8, 2.6, 0], ['d', 0.6, 0.86, 0.3, 0.1], ['e', 0.33, 0.62, 0.6, 0.3], ['e', 0.68, 0.6, 2.2, 0.35], ['e', 0.5, 0.55, 4, 0.45]]) b.plant('searsia_lucida', `searsia_lucida_${name}_LOD0`, x, 0.01, tall, { turn, z });
   },
-  (b) => mound(b, [...HEART, ...HEART, ...LOBED], 330, 0.115, { rim: 0.44, old: 0.02 }),
+  (b) => mound(b, [...HEART, ...HEART, ...LOBED], 330, 0.115, { rim: 0.44, old: 0 }),
   (b) => {
     for (let i = 0; i < 9; i++) b.plant('grass_medium_01', `grass_medium_01_${['mid_b', 'mid_c', 'tall_b', 'mid_a', 'tall_c', 'large_b', 'mid_b', 'tall_a', 'large_c'][i]}_LOD0`, 0.16 + (0.68 * i) / 8, -0.02, [0.55, 0.62, 0.95, 0.6, 0.85, 0.42, 0.62, 0.9, 0.4][i], { turn: b.rnd(0, 6), z: b.rnd(-0.2, 0.2) });
   },
@@ -226,8 +226,8 @@ const CARDS = [
   (b) => b.leaf(FROND[0], [0.5, 0, 0], [0, 1, 0], [0, 0, 1], 1, { droop: 0, wide: 1.9, fold: 0.3 }),
   palm,
   (b) => b.leaf(BROAD[0], [0.5, 0, 0], [0, 1, 0], [0, 0, 1], 1, { droop: 0, wide: 1.25, fold: 0.35 }),
-  (b) => creeper(b, HEART, 9, 0.105, { gap: 0.36, old: 0.03 }),
-  (b) => creeper(b, LOBED, 10, 0.1, { gap: 0.33, old: 0.03 }),
+  (b) => creeper(b, HEART, 9, 0.105, { gap: 0.36, old: 0 }),
+  (b) => creeper(b, LOBED, 10, 0.1, { gap: 0.33, old: 0 }),
   (b) => creeper(b, HEART, 9, 0.095, { gap: 0.36, blossom: 0.75, old: 0 }),
 ];
 
