@@ -41,7 +41,7 @@ function crownWall(w: MeshWriter, f: Front, [field]: readonly Bay[]): void {
   const [x0, x1] = piers(w, f, 0.3, deep, 0.3);
   const [wide, y1] = [x1 - x0, field!.y1];
   if (d.shine.crown) washed(w, Mat.plaster, color, Math.max(2, Math.round(wide / 0.8)), 6, (u, v) => [x0 + wide * u, y1 * v, -deep], [0, 0, 1], (u, v) => glow((y1 * v) / top) * (0.8 + 0.2 * Math.cos(u * Math.round(wide / 1.6) * Math.PI * 2)), [wide, y1]);
-  else if (d.crown === 'wall') pour(w, k.plane, k.planeColor, x0, 0, x1, y1, -deep, c.rnd(790), 1.5);
+  else if (d.crown === 'wall') pour(w, k.plane, k.planeColor, [x0, 0, x1, y1], -deep, c.rnd(790));
   else dark(w).rect(x0, 0, x1, y1, -deep);
   if (d.crown === 'louvre') {
     metal(w, k);

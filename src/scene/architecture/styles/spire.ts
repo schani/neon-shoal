@@ -16,7 +16,8 @@ export const spire: StyleBuilder = {
   layout(c) {
     beginRoom(c.foot);
     const { bays, added } = elevation(front(c));
-    return [...bays, ...added];
+    // One thing over several storeys is not a repetition: each shows another part of it.
+    return [...bays.map((q) => (q.o?.on.u || q.o?.on.d ? { ...q, y0: q.o.whole.y0, y1: q.o.whole.y1 } : q)), ...added];
   },
   wall(w, c) {
     beginRoom(c.foot);

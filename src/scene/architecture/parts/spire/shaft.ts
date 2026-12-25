@@ -1,11 +1,14 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { Town } from '../../../../model';
 import type { WallCtx } from '../../context';
+import type { Feature, Opening, Slice } from '../../plan';
 import type { Piece } from '../common/variety';
-import type { Design, Storey } from './design';
+import { type Design, filmOf, type Storey } from './design';
 import { isCore, type Tower, tower } from './form';
 import { body, COOL, type Look, lookFor, metal, officeSeed, plane } from './look';
-import { type End, type Panel, panelAt } from './outline';
+import { type End, type Panel, panelAt, rail } from './outline';
+import { planned } from './planned';
+import { type Kind, rhythmOf, RULES } from './rules';
 import { belt, pier, type PierOptions, pierced, pierWidth } from './solids';
 
 /** One storey of one wall with everything its parts need to line up with the ones around it. */
@@ -25,11 +28,21 @@ export interface Front {
   /** The next wall has another front: close ours. */
   endL: boolean;
   endR: boolean;
+  /** The building's façade plan where it passes this wall. */
+  drafted: Slice<Kind>;
+  /** Which of its family's three ways of dividing a zone this one follows, 0..2. */
+  rhythm: number;
+  /** Its units run on past an end into the next wall. */
+  openL: boolean;
+  openR: boolean;
 }
 
 /** An opening of a wall or a thing built onto it, counted from the left. */
 export interface Bay extends Piece {
   i: number;
+  /** Where it comes straight from the façade plan: the opening, or the part of the wall that stands out or lies back. */
+  o?: Opening<Kind>;
+  part?: Feature<Kind>;
 }
 
 /** One make of storey: which openings a wall has, and the wall built round exactly these. */
@@ -63,9 +76,18 @@ export function front(c: WallCtx): Front {
   };
   const breaks = (e: End, right: boolean) => {
     const o = tower(town, e.cell, level);
-    return o.zone !== t.zone || o.design !== d || isCore(e.cell, o, wallBeyond(town, cell, edge, e.cell, right)) !== core;
+    if (o.zone !== t.zone || o.design !== d) return true;
+    const beyond = wallBeyond(town, cell, edge, e.cell, right);
+    const film = filmOf(d, e.cell, beyond);
+    return isCore(e.cell, o, beyond) !== core || (!!film && level >= film.from && level <= film.to);
   };
-  return { c, t, d, s: d.storeys[t.under]!, k: lookFor(d, cell, level), p, h: c.h, core, up: t.above > 0 && same(level + 1), down: t.under > 0 && same(level - 1), endL: breaks(p.left, false), endR: breaks(p.right, true) };
+  const [endL, endR] = [breaks(p.left, false), breaks(p.right, true)];
+  const drafted = planned(c, p, RULES[d.scheme]);
+  const runs = (e: End, end: boolean) => !end && !!drafted.rule.across && e.kind === 'straight' && !e.cut;
+  return {
+    c, t, d, s: d.storeys[t.under]!, k: lookFor(d, cell, level), p, h: c.h, core, up: t.above > 0 && same(level + 1), down: t.under > 0 && same(level - 1), endL, endR,
+    drafted, rhythm: rhythmOf(drafted.rule), openL: runs(p.left, endL), openR: runs(p.right, endR),
+  };
 }
 
 /** Modules of about `size` metres between two points. */
@@ -98,9 +120,10 @@ export function frames(w: MeshWriter, k: Look, x0: number, y0: number, x1: numbe
 }
 
 /** What is left of a wall between its solid ends when it is recessed `deep` behind them. */
-export const between = ({ p }: Front, deep: number, least?: number): readonly [x0: number, x1: number] => {
-  const [l, r] = [pierWidth(p.left, deep, least), pierWidth(p.right, deep, least)];
-  return p.w - l - r > 0.4 ? [l, p.w - r] : [p.w / 2, p.w / 2];
+export const between = ({ p, openL, openR }: Front, deep: number, least?: number): readonly [x0: number, x1: number] => {
+  const line = rail(p, -deep);
+  const [l, r] = [openL ? line[0]!.x : pierWidth(p.left, deep, least), openR ? line[line.length - 1]!.x : p.w - pierWidth(p.right, deep, least)];
+  return r - l > 0.4 ? [l, r] : [p.w / 2, p.w / 2];
 };
 
 /** The solid ends of a wall. */
@@ -108,8 +131,8 @@ export function piers(w: MeshWriter, f: Front, z: number, deep: number, least?: 
   const { p, h } = f;
   const [x0, x1] = between(f, deep, least);
   const o = (shut: boolean): PierOptions => ({ y0: 0, y1: h, z, deep, shut });
-  pier(w, p, false, x0, o(f.endL));
-  pier(w, p, true, p.w - x1, o(f.endR));
+  if (!f.openL) pier(w, p, false, x0, o(f.endL));
+  if (!f.openR) pier(w, p, true, p.w - x1, o(f.endR));
   return [x0, x1];
 }
 

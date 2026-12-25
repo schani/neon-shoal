@@ -1,83 +1,57 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
-import { type Choices, choose, spanOf } from '../common/variety';
-import { wallRnd } from './design';
-import { COOL, dark, lit, metal, plane } from './look';
+import { cast, COOL, dark, lit, metal, plane } from './look';
+import { type Fill, fillOf } from './rules';
 import { type Bay, frames, type Front, glazing, modules, roofDoor } from './shaft';
 import { cheek, louvres, roomDepth, shelf } from './solids';
 
+/** What the plan knows nothing of, in the order it turns up from floor to floor. */
+const LATER = ['shutter', 'blocks', 'panes'] as const;
+
+/** The plan's openings that show between x0 and x1. Where all that sets this storey apart lies beyond, something happened here as well. */
+export function shown({ c, drafted }: Front, x0: number, x1: number, usual: Fill, least: number): Bay[] {
+  const out = drafted.openings.flatMap((o): Bay[] => {
+    const [a, b] = [Math.max(o.x0, x0), Math.min(o.x1, x1)];
+    return o.z || b - a < (o.on.l || o.on.r ? 0.04 : least) ? [] : [{ what: fillOf(o, usual), i: 0, o, x0: a, x1: b, y0: 0, y1: 0 }];
+  });
+  const r = (i: number) => hash(c.cell * 4 + c.wall.edge, c.level, i, 703);
+  const later = LATER[(c.level + Math.floor(hash(c.cell, c.wall.edge, 704) * 3)) % 3]!;
+  if (!out.length && x1 - x0 > least + 0.3) {
+    const wide = Math.max(least, Math.min(x1 - x0 - 0.2, 1 + 0.8 * r(0)));
+    const a = x0 + 0.1 + (x1 - x0 - 0.2 - wide) * r(1);
+    return [{ what: later, i: 0, x0: a, x1: a + wide, y0: 0, y1: 0 }];
+  }
+  if (out.every(({ what, o }) => what === usual && !o!.on.u && !o!.on.d)) {
+    const at = out.reduce((p, q) => (q.x1 - q.x0 > (p.x1 - p.x0) * (0.6 + r(3)) ? q : p), out[0]!);
+    if (at) at.what = later;
+  }
+  return out;
+}
+
 /**
- * What sixty years of tenants have put into an opening. glass: as built. room: let on its own, with curtains. frost: film on
- * the panes. open: a light tilted out. swap: panes replaced with what was in stock. panel: sheet metal with a grille.
- * louvre: a plant room. unit: half a panel and a cooler. solid: concrete. loggia: panes taken out, the room given to the wind.
+ * The plan's openings as units side by side from x0 to x1. What parts two of them is a mullion, or a piece of wall where it is
+ * wider than `wall`.
  */
-export type Fill = 'glass' | 'room' | 'frost' | 'open' | 'swap' | 'panel' | 'louvre' | 'unit' | 'solid' | 'loggia' | 'door';
-
-/** What one column of openings has become over several floors: a shaft, a stack of loggias, wash rooms. */
-const STACKS: Choices<Fill> = [['loggia', 0.36], ['solid', 0.26], ['louvre', 0.16], ['frost', 0.12], ['unit', 0.1]];
-
-/** The one opening per storey that is sure to have changed: no way comes back within seven floors. */
-const TURN_KEPT: readonly Fill[] = ['room', 'frost', 'louvre', 'open', 'swap', 'glass', 'panel'];
-const TURN_LET: readonly Fill[] = ['unit', 'room', 'panel', 'swap', 'louvre', 'frost', 'open'];
-type Odds = readonly (readonly [Fill, number])[];
-const KEPT: Odds = [['glass', 0.6], ['room', 0.14], ['frost', 0.1], ['open', 0.07], ['swap', 0.05], ['louvre', 0.04]];
-const LET: Odds = [['glass', 0.4], ['room', 0.16], ['frost', 0.1], ['open', 0.08], ['swap', 0.09], ['panel', 0.07], ['louvre', 0.04], ['unit', 0.06]];
-/** Flats: curtains, not blinds. */
-const HOMES: Odds = [['room', 0.52], ['glass', 0.14], ['frost', 0.1], ['swap', 0.08], ['open', 0.06], ['panel', 0.05], ['unit', 0.05]];
-/** Nobody was meant to look at the back. */
-const REAR: Odds = [['solid', 0.36], ['glass', 0.24], ['room', 0.12], ['frost', 0.1], ['panel', 0.07], ['louvre', 0.05], ['unit', 0.06]];
-
-function pick(odds: Odds, r: number): Fill {
-  for (const [kind, p] of odds) if ((r -= p) < 0) return kind;
-  return 'glass';
-}
-
-function drawn(f: Front, level: number, n: number): Fill[] {
-  const { c, d } = f;
-  const { edge } = c.wall;
-  const kept = d.care > 0.45;
-  const odds = d.b.aspects[edge] === 'rear' ? REAR : d.scheme === 'terrace' ? HOMES : kept ? KEPT : LET;
-  const base = Math.floor(wallRnd(c.cell, edge, 1) * 49);
-  const out = Array.from({ length: n }, (_, i) => pick(odds, wallRnd(c.cell, edge, 2 + i, level)));
-  const stack = n > 2 ? spanOf(d.b, level, 20000 + c.cell * 4 + edge, d.b.aspects[edge] === 'front' ? 0.34 : 0.5, 2, 6) : null;
-  const own = stack ? Math.floor(wallRnd(c.cell, edge, 90, stack.index) * n) : -1;
-  if (stack) out[own] = choose(STACKS, wallRnd(c.cell, edge, 91, stack.index), d.scheme === 'terrace' && 'loggia');
-  // Slides along the wall by a third of it, so that no column of odd bays forms.
-  const at = (base + level * Math.max(1, Math.round(n * 0.38))) % n;
-  out[at === own ? (at + 1) % n : at] = (kept ? TURN_KEPT : TURN_LET)[(base + level * 3) % 7]!;
+export function tiles(f: Front, [x0, x1]: readonly [number, number], y0: number, y1: number, usual: Fill = 'glass', wall = 0.55): Bay[] {
+  if (x1 - x0 < 0.4) return [];
+  const out: Bay[] = [];
+  const add = (b: Omit<Bay, 'i' | 'y0' | 'y1'>) => out.push({ ...b, i: out.length, y0: b.what === 'door' ? 0 : y0, y1 });
+  const list = shown(f, x0, x1, usual, 0.25);
+  let at = x0;
+  list.forEach((b, i) => {
+    const next = list[i + 1]?.x0;
+    const start = b.x0 - at > wall ? b.x0 : at;
+    if (start > at) add({ what: 'solid', x0: at, x1: start });
+    const end = (next ?? x1) - b.x1 > wall ? b.x1 : next === undefined ? x1 : (b.x1 + next) / 2;
+    add({ ...b, x0: start, x1: end });
+    at = end;
+  });
+  if (x1 > at) add({ what: 'solid', x0: at, x1 });
   return out;
 }
-
-/** Fillings of the n openings of this wall, from left to right; never those of the storey below. */
-export function fills(f: Front, n: number): Fill[] {
-  if (n < 1) return [];
-  const { level, door } = f.c;
-  const out = drawn(f, level, n);
-  if (drawn(f, level - 1, n).join() === out.join()) out[0] = out[0] === 'frost' ? 'swap' : 'frost';
-  if (door) out[n >> 1] = 'door';
-  return out;
-}
-
-/** The same openings side by side between given lines. */
-export const row = (f: Front, at: readonly number[], y0: number, y1: number): Bay[] =>
-  fills(f, at.length - 1).map((what, i) => ({ what, i, x0: at[i]!, x1: at[i + 1]!, y0: what === 'door' ? 0 : y0, y1 }));
 
 /** Bay lines of a row. */
 export const cuts = (bays: readonly Bay[]): number[] => bays.slice(1).map((b) => b.x0);
-
-/** Bay lines between two points, no two bays quite of one width. Rhythms: even, wide and narrow in turn, broad. */
-export function lines(f: Front, [x0, x1]: readonly [number, number], size: number, rhythm: number): number[] {
-  if (x1 - x0 < 0.4) return [x0];
-  const { c, s } = f;
-  const beat = rhythm === 1 ? [1.2 + 0.5 * s.v[0]!, 0.55 + 0.3 * s.v[0]!] : [rhythm ? 1.6 + 0.5 * s.v[0]! : 0.9 + 0.25 * s.v[0]!];
-  const at = [0];
-  while (at[at.length - 1]! < (x1 - x0) / size - 0.5 || at.length < 2) {
-    const i = at.length - 1;
-    at.push(at[i]! + beat[i % beat.length]! * (0.86 + 0.28 * wallRnd(c.cell, c.wall.edge, 70 + i, s.zone)));
-  }
-  const k = (x1 - x0) / at[at.length - 1]!;
-  return at.map((q) => x0 + q * k);
-}
 
 /** Draw what stands in an opening at depth z. */
 export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay, z: number): void {
@@ -138,6 +112,36 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
       if (seed > 0.72) lit(w, seed < 0.86 ? 0xffd2a0 : COOL, 0.6).cylinder(m, y1 - 0.06, (z + back) / 2, y1, 0.11, 0.11, 10, 'both');
       return;
     }
+    case 'shutter': {
+      const foot = y0 + (y1 - y0) * (0.15 + 0.6 * seed);
+      glazing(w, f, x0, y0, x1, y1, z, n);
+      w.surface(Mat.corrugated, seed < 0.5 ? 0x8a8e90 : 0x6d6a60, { wear: 0.7 }).rect(x0 + 0.05, foot, x1 - 0.05, y1 - 0.24, z + 0.09);
+      metal(w, k).box(x0, y0, z, x0 + 0.06, y1, z + 0.13, 'ktb').box(x1 - 0.06, y0, z, x1, y1, z + 0.13, 'ktb').box(x0, y1 - 0.24, z, x1, y1, z + 0.24, 'k').box(x0 + 0.05, foot - 0.05, z + 0.06, x1 - 0.05, foot, z + 0.11, 'klr');
+      return;
+    }
+    case 'blocks': {
+      // Laid in panels between steel tees, a few lights set into them.
+      w.surface(Mat.glassFrosted, 0x7f9492, { seed, wear: 0.5 }).rect(x0, y0, x1, y1, z + 0.06, [0, 0, 1, 1]);
+      metal(w, k);
+      const [u, v] = [modules(x0, x1, 0.42), modules(y0, y1, 0.42)];
+      w.stream('detail');
+      for (let j = 0; j <= u; j++) w.box(x0 + ((x1 - x0) * j) / u - 0.013, y0, z, x0 + ((x1 - x0) * j) / u + 0.013, y1, z + 0.085, 'ktb');
+      for (let j = 0; j <= v; j++) w.box(x0, y0 + ((y1 - y0) * j) / v - 0.013, z, x1, y0 + ((y1 - y0) * j) / v + 0.013, z + 0.08, 'klr');
+      w.stream('core');
+      return;
+    }
+    case 'panes': {
+      w.surface(Mat.window, k.metal, { seed, wear: 0.7 }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
+      w.stream('detail').surface(Mat.metal, seed < 0.5 ? 0x39433f : 0x5a3b30, { wear: 0.7 });
+      const [u, v] = [modules(x0, x1, 0.55), modules(y0, y1, 0.7)];
+      for (let j = 0; j <= u; j++) w.box(x0 + ((x1 - x0) * j) / u - 0.018, y0, z, x0 + ((x1 - x0) * j) / u + 0.018, y1, z + 0.05, 'ktb');
+      for (let j = 0; j <= v; j++) w.box(x0, y0 + ((y1 - y0) * j) / v - 0.018, z, x1, y0 + ((y1 - y0) * j) / v + 0.018, z + 0.045, 'klr');
+      w.stream('core');
+      return;
+    }
+    case 'blind':
+      cast(w, Mat.metal, k.metal, seed, 0.3).box(x0 + 0.01, y0, z, x1 - 0.01, y1, z + 0.12, 'tbk');
+      return;
     case 'solid':
       plane(w, k).rect(x0, y0, x1, y1, z + 0.06);
       return;

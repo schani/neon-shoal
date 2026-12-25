@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import { wallRnd } from './design';
-import { cuts, fills, infill, lines, row } from './fills';
+import { cuts, infill, shown, tiles } from './fills';
 import { body, cast, dark, metal, plane } from './look';
 import { sweep } from './outline';
 import { type Bay, between, type Family, type Front, piers } from './shaft';
@@ -33,14 +33,14 @@ const glassWall = (w: MeshWriter, f: Front, bays: readonly Bay[]): void => {
     bar(w, x0, x1, foot - 0.05, foot, -deep - 0.12, 0.04, 0.008);
   }
   metal(w, k);
-  if (s.rhythm === 1) {
+  if (f.rhythm === 1) {
     for (const [y, t] of [[sill - 0.04, 0.1], [h - 0.08, 0.08]] as const) bar(w, x0, x1, y, y + t, -deep, 0.09, 0.012);
     w.stream('detail');
     for (const x of at) rib(w, x - 0.02, x + 0.02, sill + 0.06, h - 0.08, -deep, -deep + 0.09, 0.006);
     w.stream('core');
   } else {
     at.forEach((x, i) => {
-      const tall = s.rhythm === 2 && i % 2 === 0;
+      const tall = f.rhythm === 2 && i % 2 === 0;
       rib(w, x - (tall ? 0.045 : 0.028), x + (tall ? 0.045 : 0.028), foot, h, -deep, tall ? fin : 0.03, 0.01);
     });
     bar(w, x0, x1, sill - 0.04, sill + 0.02, -deep, -deep + 0.09, 0.008);
@@ -53,7 +53,7 @@ const glassWall = (w: MeshWriter, f: Front, bays: readonly Bay[]): void => {
 
 /** Black curtain wall between stone piers. Rhythms: hairline mullions, steel rails, tall fins. */
 export const glass: Family = {
-  plan: (f) => row(f, lines(f, between(f, GLASS_DEEP, stout(f)), 1.5 * f.d.bay, f.s.rhythm === 2 ? 1 : 0), curb(f), f.h - 0.03),
+  plan: (f) => tiles(f, between(f, GLASS_DEEP, stout(f)), curb(f), f.h - 0.03),
   draw: glassWall,
   face: 0.1,
 };
@@ -63,7 +63,7 @@ const parapet = (f: Front): number => 0.62 + 0.4 * f.s.v[1]!;
 
 /** Steel frame outside the glass, crossed over every two storeys. Rhythms: crosses, single diagonals, bare frame with sun blades. */
 export const brace: Family = {
-  plan: (f) => row(f, lines(f, between(f, BRACE_DEEP, 0.36), 1.32 * f.d.bay, f.s.rhythm === 1 ? 1 : 0), parapet(f), f.h - 0.26),
+  plan: (f) => tiles(f, between(f, BRACE_DEEP, 0.36), parapet(f), f.h - 0.26),
   draw: braceWall,
   face: 0.33,
 };
@@ -97,19 +97,19 @@ function braceWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   w.stream('core');
   const m = p.w / 2;
   const [a, b] = [0.2, p.w - 0.2];
-  if (s.rhythm < 2 && p.w > 2.6) {
+  if (f.rhythm < 2 && p.w > 2.6) {
     const low = c.level % 2 === 1;
     const [y0, y1] = [low ? 0.12 : -0.02, low ? h : h - 0.14];
-    if (s.rhythm === 0) for (const [q, r] of low ? [[a, m], [b, m]] : [[m, a], [m, b]]) member(w, f, q!, y0, r!, y1);
+    if (f.rhythm === 0) for (const [q, r] of low ? [[a, m], [b, m]] : [[m, a], [m, b]]) member(w, f, q!, y0, r!, y1);
     else member(w, f, low ? a : m, y0, low ? m : b, y1);
     // Node plates where members meet.
-    const nodes: readonly (readonly [number, number])[] = s.rhythm === 0 ? (low ? [[a, 0.1], [b, 0.1]] : [[m, 0], [a, h - 0.15], [b, h - 0.15]]) : low ? [[a, 0.1]] : [[m, 0], [b, h - 0.15]];
+    const nodes: readonly (readonly [number, number])[] = f.rhythm === 0 ? (low ? [[a, 0.1], [b, 0.1]] : [[m, 0], [a, h - 0.15], [b, h - 0.15]]) : low ? [[a, 0.1]] : [[m, 0], [b, h - 0.15]];
     for (const [x, y] of nodes) {
       const [r, z] = [0.34, 0.325];
       const oct = Array.from({ length: 8 }, (_, i) => [x + Math.cos((i + 0.5) * 0.785) * r, y + Math.sin((i + 0.5) * 0.785) * r, z] as const);
       for (let i = 0; i < 3; i++) w.quad(oct[i]!, oct[i + 1]!, oct[6 - i]!, oct[7 - i]!);
     }
-  } else if (s.rhythm === 2) {
+  } else if (f.rhythm === 2) {
     // Sun blades on brackets.
     metal(w, k);
     const blades = 2 + Math.floor(s.v[2]! * 2.5);
@@ -146,15 +146,8 @@ export const capsule: Family = {
   plan(f) {
     const { s, c, h } = f;
     const [x0, x1] = between(f, PLUG_DEEP, 0.2);
-    const wide = Math.min(x1 - x0 - 0.04, (s.rhythm === 2 ? 2.4 : 1.95) + 0.5 * s.v[1]!);
-    if (wide < 1) return [];
-    const n = Math.max(1, Math.floor((x1 - x0) / (wide + 0.12)));
-    const gap = (x1 - x0 - n * wide) / (n + 1);
-    const lean = s.rhythm === 1 ? gap * (c.level % 2 ? 0.8 : -0.8) : gap * 0.5 * (wallRnd(c.cell, c.wall.edge, 40, c.level) - 0.5);
-    return fills(f, n).map((what, i) => {
-      const x = x0 + gap * (i + 1) + wide * i + lean;
-      return { what, i, x0: x, x1: x + wide, y0: what === 'door' ? 0 : 0.2 + 0.2 * s.v[2]!, y1: h - 0.24 - 0.16 * s.v[3]! };
-    });
+    const lean = f.rhythm === 1 ? (c.level % 2 ? 0.07 : -0.07) : 0;
+    return shown(f, x0 + 0.1, x1 - 0.1, 'glass', 1).map((b, i) => ({ ...b, i, x0: b.x0 + lean, x1: b.x1 + lean, y0: b.what === 'door' ? 0 : 0.2 + 0.2 * s.v[2]!, y1: h - 0.24 - 0.16 * s.v[3]! }));
   },
   draw: capsuleWall,
   face: 0,
@@ -173,11 +166,10 @@ function capsuleWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   }
   // Service risers in the gaps.
   w.stream('detail').surface(Mat.galvanised, 0x8a8c8e, { wear: 0.7 });
-  let from = x0;
-  for (const to of [...bays.map((b) => b.x0), x1]) {
+  [...bays, null].forEach((b, i) => {
+    const [from, to] = [bays[i - 1]?.x1 ?? x0, b?.x0 ?? x1];
     if (to - from > 0.24) w.box((from + to) / 2 - 0.045, 0, -deep, (from + to) / 2 + 0.045, h, -deep + 0.09, 'ktb');
-    from = to + (bays[0] ? bays[0].x1 - bays[0].x0 : 0);
-  }
+  });
   w.stream('core');
 }
 

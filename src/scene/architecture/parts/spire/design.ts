@@ -15,8 +15,6 @@ export type Floor = 'shaft' | 'plant' | 'sky' | 'loft';
 /** One storey of a building. */
 export interface Storey {
   floor: Floor;
-  /** Kind of rhythm of the bays in this zone, 0..2; it changes from zone to zone. */
-  rhythm: number;
   /** Counts zones, and values 0..1 that set the measures of this one: sills, depths, bay ratios. */
   zone: number;
   v: readonly number[];
@@ -96,14 +94,13 @@ function conceive(b: Building, hue: number): Design {
 /** How the outline goes up. straight: one shaft. step: set back once. steps: set back again and again. jut: broader at the top. */
 const MASSES = [['straight', 0.38], ['step', 0.27], ['steps', 0.17], ['jut', 0.18]] as const;
 
-/** Every zone has a rhythm of its own; one may open with a machine floor, one in a few towers with a lobby two storeys high. */
+/** A zone may open with a machine floor, one in a few towers with a lobby two storeys high. */
 function storeys(b: Building): Storey[] {
   const out: Storey[] = [];
   const tall = b.to - b.from + 1 >= TALL;
   const mass = choose(MASSES, b.rnd(111));
   // Which of the zones after the base sets back, and which one opens to the air.
   const [stepAt, skyAt] = [1 + Math.floor(b.rnd(112) * 3), b.rnd(113) < 0.34 ? 1 + Math.floor(b.rnd(114) * 3) : -1];
-  let rhythm = Math.floor(b.rnd(110) * 3);
   let inset = 0;
   let zone = -1;
   let count = -1;
@@ -116,7 +113,6 @@ function storeys(b: Building): Storey[] {
       count++;
       const r = (i: number) => b.rnd(120 + zone * 4 + i);
       v = [0, 1, 2, 3, 4].map((i) => b.rnd(200 + zone * 8 + i));
-      if (zone) rhythm = (rhythm + 1 + Math.floor(r(0) * 2)) % 3;
       const long = z.to - z.from + 1;
       const free: boolean = tall && zone > 0 && level - b.from > 2 && special === 'shaft';
       special = !free ? 'shaft' : count === skyAt && long > 2 && z.kind === 'middle' ? 'sky' : r(1) < 0.36 ? 'plant' : 'shaft';
@@ -128,9 +124,18 @@ function storeys(b: Building): Storey[] {
     }
     const at = level - z.from;
     const floor = special === 'plant' ? (at ? 'shaft' : 'plant') : special === 'sky' ? (at > 1 ? 'shaft' : at ? 'loft' : 'sky') : 'shaft';
-    out.push({ floor, rhythm, zone, v, at, of: z.to - z.from + 1, inset });
+    out.push({ floor, zone, v, at, of: z.to - z.from + 1, inset });
   }
   return out;
+}
+
+/** Storeys of one front that a few towers have let to an advertiser, in one plane from foot to head. */
+export function filmOf({ b, storeys }: Design, cell: number, edge: number): { from: number; to: number } | null {
+  if (b.to - b.from < 8 || b.rnd(410) > 0.26 || Math.floor(b.id / 64) !== cell || Math.floor(b.rnd(411) * 4) !== edge) return null;
+  const from = b.from + 2 + Math.floor(b.rnd(412) * 2);
+  let to = from;
+  while (to < b.to - 1 && to - from < 2 + Math.floor(b.rnd(413) * 3) && storeys[to + 1 - b.from]!.inset === storeys[from - b.from]!.inset) to++;
+  return to - from > 1 ? { from, to } : null;
 }
 
 /** Stable 0..1 values for one wall: of a cell's edge, and of one storey of it. */

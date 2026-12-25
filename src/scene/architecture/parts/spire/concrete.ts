@@ -1,17 +1,19 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
-import { fit, fitting, isFitting } from './additions';
+import { did, type Feature, jambs, type Opening, type Rect, stain } from '../../plan';
+import { fit, fitting } from './additions';
 import { wallRnd } from './design';
-import { cuts, fills, infill, lines, row } from './fills';
+import { cuts, infill, tiles } from './fills';
 import { body, cast, COOL, dark, lit, metal, plane } from './look';
-import { sweep } from './outline';
+import { type End, sweep } from './outline';
+import { fillOf, type Kind } from './rules';
 import { type Bay, between, type Family, type Front, frames, modules, piers } from './shaft';
 import { bar, belt, boss, cheek, course, pour, rib, shelf } from './solids';
 
 const FIN_DEEP = 0.62;
 const capped = (f: Front): boolean => f.s.at === f.s.of - 1 || !f.up;
 /** Glass runs through every other floor of a broad zone. */
-const through = (f: Front): boolean => f.s.rhythm === 2 && f.s.of >= 3 && f.s.at % 2 === 1 && !f.c.door;
+const through = (f: Front): boolean => f.rhythm === 2 && f.s.of >= 3 && f.s.at % 2 === 1 && !f.c.door;
 
 /** Spandrel, and how far the ribs stand out: less towards the top of the tower. */
 const breast = (f: Front): number => 0.55 + 0.5 * f.s.v[1]!;
@@ -19,7 +21,7 @@ const ribs = (f: Front): number => (0.22 + 0.34 * f.d.b.rnd(151)) * (1.15 - 0.45
 
 /** Giant ribs over a whole zone, tied by a deep beam at its head. Rhythms: even, wide and narrow, broad with two-storey glass. */
 export const fins: Family = {
-  plan: (f) => row(f, lines(f, between(f, FIN_DEEP, 0.26), 1.42 * f.d.bay, f.s.rhythm), through(f) ? 0 : breast(f) + 0.1, capped(f) ? f.h - 0.62 : f.h),
+  plan: (f) => tiles(f, between(f, FIN_DEEP, 0.26), through(f) ? 0 : breast(f) + 0.1, capped(f) ? f.h - 0.62 : f.h),
   draw: finWall,
   face: 0.3,
 };
@@ -33,12 +35,12 @@ function finWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   const [x0, x1] = piers(w, f, out, deep, 0.26);
   const head = capped(f);
   const y1 = head ? h - 0.62 : h;
-  const half = [0.09, 0.08, 0.15][s.rhythm]! + 0.07 * s.v[2]!;
+  const half = [0.09, 0.08, 0.15][f.rhythm]! + 0.07 * s.v[2]!;
   body(w, k);
   for (const x of cuts(bays)) {
     rib(w, x - half, x + half, 0.012, y1, -deep, out, 0.04);
     // Shuttered joint per lift.
-    if (s.rhythm === 2) for (const e of [-1, 1]) w.box(x + e * (half - 0.05) - 0.012, 0.02, out - 0.012, x + e * (half - 0.05) + 0.012, y1, out + 0.012, 'ktb');
+    if (f.rhythm === 2) for (const e of [-1, 1]) w.box(x + e * (half - 0.05) - 0.012, 0.02, out - 0.012, x + e * (half - 0.05) + 0.012, y1, out + 0.012, 'ktb');
   }
   if (head) course(w, p, y1, h, -deep, out + 0.1, { left: f.endL, right: f.endR });
   for (const bay of bays) {
@@ -61,7 +63,7 @@ function finWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
 }
 
 /** Lower and upper edge of a ribbon of windows. */
-const ribbon = (f: Front): readonly [number, number] => [[0.86, 1.3, 0.6][f.s.rhythm]! + 0.32 * f.s.v[1]!, [2.8, 2.66, 2.9][f.s.rhythm]! + 0.14 * f.s.v[2]!];
+const ribbon = (f: Front): readonly [number, number] => [[0.86, 1.3, 0.6][f.rhythm]! + 0.32 * f.s.v[1]!, [2.8, 2.66, 2.9][f.rhythm]! + 0.14 * f.s.v[2]!];
 
 const BAND_DEEP = 0.56;
 
@@ -69,17 +71,7 @@ const BAND_DEEP = 0.56;
 export const bands: Family = {
   plan(f) {
     const [y0, y1] = ribbon(f);
-    const bays = row(f, lines(f, between(f, BAND_DEEP, 0.22), 1.5 * f.d.bay, f.s.rhythm === 0 ? 1 : 0), y0, y1 + 0.06);
-    // On some floors the ribbon stops short: stores and wash rooms lie behind the rest.
-    const { c, s } = f;
-    const r = (i: number, level = 0) => wallRnd(c.cell, c.wall.edge, 93 + i, level);
-    const shut = Math.round(bays.length * (0.25 + 0.5 * r(0, c.level)));
-    // Never on two floors running.
-    if (c.door || !shut || shut >= bays.length || r(1, c.level) > Math.min(r(1, c.level - 1), r(1, c.level + 1))) return bays;
-    const left = r(2, s.zone) < 0.5;
-    const gone = left ? bays.slice(0, shut) : bays.slice(-shut);
-    const wall: Bay = { ...gone[0]!, what: 'blind', x1: gone[shut - 1]!.x1 };
-    return left ? [wall, ...bays.slice(shut)] : [...bays.slice(0, -shut), wall];
+    return tiles(f, between(f, BAND_DEEP, 0.22), y0, y1 + 0.06);
   },
   draw: bandWall,
   face: 0.38,
@@ -115,13 +107,13 @@ function bandWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
     if (b.what !== 'blind') infill(w, f, b, -deep);
     else {
       cast(w, k.body, k.color, hash(c.cell * 4 + c.wall.edge, c.level, 745));
-      w.box(b.x0 + 0.01, y0, -deep, b.x1 - 0.01, y1 + 0.07, s.rhythm === 1 ? -0.15 : out - 0.02, 'tbk');
+      w.box(b.x0 + 0.01, y0, -deep, b.x1 - 0.01, y1 + 0.07, f.rhythm === 1 ? -0.15 : out - 0.02, 'tbk');
     }
   }
   // Metal sill with its upstand.
   metal(w, k);
   if (door < 0) bar(w, x0, x1, y0 - 0.005, y0 + 0.05, -deep, -deep + 0.12, 0.01);
-  if (s.rhythm === 1) {
+  if (f.rhythm === 1) {
     for (const z of [-0.12, 0.08]) {
       w.quad([x0, y1 - 0.34, z + 0.14], [x1, y1 - 0.34, z + 0.14], [x1, y1 - 0.24, z], [x0, y1 - 0.24, z]).quad([x1, y1 - 0.36, z + 0.14], [x0, y1 - 0.36, z + 0.14], [x0, y1 - 0.26, z], [x1, y1 - 0.26, z]);
       w.rect(x0, y1 - 0.36, x1, y1 - 0.34, z + 0.14);
@@ -129,7 +121,7 @@ function bandWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
     w.stream('detail');
     for (const x of at) w.box(x - 0.012, y1 - 0.38, -0.2, x + 0.012, y1 + 0.06, 0.2, 't');
     w.stream('core');
-  } else for (const x of at.slice(1, -1)) rib(w, x - (s.rhythm ? 0.03 : 0.06), x + (s.rhythm ? 0.03 : 0.06), y0, y1 + 0.06, -deep, s.rhythm ? 0.05 : -0.3, 0.01);
+  } else for (const x of at.slice(1, -1)) rib(w, x - (f.rhythm ? 0.03 : 0.06), x + (f.rhythm ? 0.03 : 0.06), y0, y1 + 0.06, -deep, f.rhythm ? 0.05 : -0.3, 0.01);
   const q = c.frnd(c.wall.edge, 40 + c.level);
   if (q < 0.6) w.decal('leak', x0 + q * 2, 0.02, x0 + q * 2 + 0.9, y0 - 0.06, out, { seed: q, opacity: 0.9 });
 }
@@ -137,15 +129,15 @@ function bandWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
 const CRATE_DEEP = 0.55;
 
 /** Measures of the boxes in a zone: front lip, splay at the sides, sill. */
-const mould = (f: Front) => ({ lip: 0.05 + 0.06 * f.s.v[1]!, splay: (f.s.rhythm === 1 ? 0.09 : 0.16) + 0.14 * f.s.v[2]!, sill: (f.s.rhythm === 1 ? 0.42 : 0.62) + 0.34 * f.s.v[3]! });
+const mould = (f: Front) => ({ lip: 0.05 + 0.06 * f.s.v[1]!, splay: (f.rhythm === 1 ? 0.09 : 0.16) + 0.14 * f.s.v[2]!, sill: (f.rhythm === 1 ? 0.42 : 0.62) + 0.34 * f.s.v[3]! });
 
 /** Precast boxes, one per window. Rhythms: broad, slim, splayed to one side and back again on the next floor. */
 export const crate: Family = {
   plan(f) {
-    const { s, c, h, d } = f;
+    const { c, h } = f;
     const { lip, splay, sill } = mould(f);
-    return row(f, lines(f, between(f, CRATE_DEEP, 0.13), [1.75, 1.18, 1.6][s.rhythm]! * d.bay, 0), sill, h - 0.36).map((b) => {
-      const turn = s.rhythm === 2 ? ((c.level + b.i) % 2 ? 0.7 : -0.7) * splay : 0;
+    return tiles(f, between(f, CRATE_DEEP, 0.13), sill, h - 0.36, 'glass', 1).map((b) => {
+      const turn = f.rhythm === 2 ? ((c.level + b.i) % 2 ? 0.7 : -0.7) * splay : 0;
       return { ...b, what: b.what === 'unit' ? 'solid' : b.what, x0: b.x0 + lip + splay + turn, x1: b.x1 - lip - splay + turn };
     });
   },
@@ -169,7 +161,7 @@ function crateWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
     const out = 0.27 + 0.025 * seed;
     const mid = (c0 + c1) / 2;
     const half = (c1 - c0) / 2 + lip + splay;
-    const shift = f.s.rhythm === 2 ? ((c.level + i) % 2 ? 0.7 : -0.7) * splay : 0;
+    const shift = f.rhythm === 2 ? ((c.level + i) % 2 ? 0.7 : -0.7) * splay : 0;
     const [a, b] = [mid - shift - half + (i ? 0.01 : 0), mid - shift + half - (i < n - 1 ? 0.01 : 0)];
     const [e0, e1] = [0.012, h - 0.012];
     // The front lip is one frame, its splays fall back to a flat reveal around the pane.
@@ -205,19 +197,21 @@ const JAMB = 0.16;
 export const terrace: Family = {
   plan(f) {
     const { s, c, h } = f;
-    const at = lines(f, between(f, HOME_DEEP, 0.24), 1.55 * f.d.bay, s.rhythm === 0 ? 0 : 1);
-    const n = at.length - 1;
+    const flats = tiles(f, between(f, HOME_DEEP, 0.24), 0.05, h - 0.24, 'room');
+    const n = flats.length;
+    if (!n) return [];
+    const at = [flats[0]!.x0, ...flats.map((o) => o.x1)];
     const [x0, x1] = [at[0]!, at[n]!];
     // Where there is no balcony, the bays are closed flush.
     const r = (i: number) => wallRnd(c.cell, c.wall.edge, 60 + i, c.level);
-    const whole = c.door || r(0) < [0.42, 0.12, 0.8][s.rhythm]! || n < 2;
+    const whole = c.door || r(0) < [0.42, 0.12, 0.8][f.rhythm]! || n < 2;
     const none = !whole && r(0) > 0.86;
     const left = c.level % 2 === 0;
     const share = 0.34 + 0.36 * r(1);
     const split = at[Math.max(1, Math.min(n - 1, Math.round(n * (left ? share : 1 - share))))]!;
     const [a, b] = whole ? [x0, x1] : none ? [x0, x0] : left ? [x0, split] : [split, x1];
-    const kind = s.rhythm === 2 ? 'loggia' : !whole && r(2) < 0.4 ? 'garden' : 'balcony';
-    const homes = row(f, at, 0.05, h - 0.24).map((o): Bay => {
+    const kind = f.rhythm === 2 ? 'loggia' : !whole && r(2) < 0.4 ? 'garden' : 'balcony';
+    const homes = flats.map((o): Bay => {
       const shut = o.what !== 'door' && (o.x0 < a - 0.01 || o.x1 > b + 0.01);
       return shut ? { ...o, x0: o.x0 + JAMB, x1: o.x1 - JAMB, y0: 0.8 } : o;
     });
@@ -313,86 +307,51 @@ function glazedIn(w: MeshWriter, f: Front, a: number, b: number, y0: number, y1:
   frames(w, k, a, y0, b, y1, z, n);
 }
 
-/** Board-marked planes. Rhythms: one tall slot, a scatter of punched windows, a boxed-out oriel. */
+/** Board-marked planes with windows cast into them where the rooms behind wanted one; slots, boxed-out rooms and recesses over several floors. */
 export const blank: Family = {
   plan(f) {
-    const { h, s, c } = f;
-    const { edge } = c.wall;
-    const r = (i: number) => hash(c.cell * 4 + edge, c.level, i, 770);
+    const { drafted: s } = f;
     const [x0, x1] = field(f);
-    const room = x1 - x0;
-    const m = (x0 + x1) / 2;
-    if (c.door) return [{ what: 'door', i: 0, x0: m - 0.65, x1: m + 0.65, y0: 0, y1: 2.6 }];
-    if (room < 1.1) return fitting(f, x0, x1, 1);
-    const out: Bay[] = [];
-    if (s.rhythm === 0) {
-      const wide = Math.min(room - 0.3, 0.55 + 1.1 * s.v[1]!);
-      const at = x0 + wide / 2 + 0.1 + (room - wide - 0.2) * wallRnd(c.cell, edge, 51);
-      out.push({ what: fills(f, 1)[0]!, i: 0, x0: at - wide / 2, x1: at + wide / 2, y0: 0, y1: h });
-      const small = at < m ? x1 - 0.9 : x0 + 0.2;
-      if (room > 3 && r(1) < 0.6) out.push({ what: r(9) < 0.5 ? 'frost' : 'louvre', i: 1, x0: small, x1: small + 0.6, y0: 1.5, y1: 2.25 });
-    } else if (s.rhythm === 2 && room > 2.2 && c.opposite > 4) {
-      const wide = Math.min(room - 0.3, 1.7 + 0.9 * r(60));
-      const a = x0 + 0.15 + (room - 0.3 - wide) * (c.level % 2 ? 0.1 + 0.25 * r(61) : 0.9 - 0.25 * r(61));
-      const kind = fills(f, 1)[0]!;
-      out.push({ what: 'oriel', i: -1, x0: a, x1: a + wide, y0: 0.34, y1: h - 0.38 });
-      out.push({ what: kind === 'unit' ? 'room' : kind === 'louvre' ? 'frost' : kind, i: 5, x0: a + 0.13, x1: a + wide - 0.13, y0: 0.89, y1: h - 0.51 });
-    } else {
-      // Rooms of every size behind the wall, so windows of every size in it.
-      const kinds = fills(f, 4);
-      let x = x0 + 0.12 + 0.6 * r(2) * Math.min(1, room / 3);
-      for (let i = 0; i < 4; i++) {
-        const wide = 0.5 + 1.15 * r(10 + i) ** 1.6;
-        if (x + wide > x1 - 0.1) break;
-        const kind = kinds[i]!;
-        if (kind !== 'solid') out.push({ what: wide < 0.7 && kind === 'unit' ? 'room' : kind, i, x0: x, x1: x + wide, y0: wide < 0.7 ? 1.4 + 0.3 * r(30 + i) : r(30 + i) < 0.3 ? 0.5 : 0.85 + 0.3 * r(30 + i), y1: 2.62 - (r(20 + i) < 0.25 ? 0.5 : 0) });
-        x += wide + 0.45 + 1.1 * r(50 + i);
-      }
-      if (!out.length) out.push(...fitting(f, x0, x1, 1));
-    }
-    return out.sort((q, o) => q.x0 - o.x0);
+    const cut = <T extends Rect>(q: T): T => ({ ...q, x0: Math.max(q.x0, x0), x1: Math.min(q.x1, x1) });
+    const parts = s.features.filter((q) => q.z).map(cut).filter((q) => q.x1 - q.x0 > 0.9);
+    const wide = (q: Rect) => q.x1 - q.x0 > 0.36;
+    const holes = s.openings.filter((o) => !o.z || parts.some((q) => q.z === o.z)).map(cut).filter(wide);
+    const out: Bay[] = [
+      ...parts.map((part): Bay => ({ what: part.what, i: -1, part, ...rect(part) })),
+      ...holes.map((o, i): Bay => ({ what: fillOf(o, 'glass'), i, o, ...rect(o), ...(o.kind === 'door' && { y0: 0 }) })),
+      ...holes.flatMap((o, i): Bay[] => {
+        const at = did(o, 'cooler')?.at;
+        return at && at.x0 > x0 && at.x1 < x1 ? [{ what: 'cooler', i: 20 + i, ...rect(at) }] : [];
+      }),
+    ];
+    return out.length ? out : fitting(f, x0, x1, 1);
   },
   draw: blankWall,
   face: 0.01,
 };
 
+const rect = ({ x0, y0, x1, y1 }: Rect): Rect => ({ x0, y0, x1, y1 });
+
 /** The wall between its corners. */
-const field = ({ p }: Front): readonly [number, number] => [0.3, p.w - 0.3];
+const field = ({ p }: Front): readonly [number, number] => {
+  const corner = (e: End) => (e.kind === 'straight' && !e.cut ? 0 : 0.3);
+  return [corner(p.left), p.w - corner(p.right)];
+};
 
 function blankWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
-  const { k, h, c, p } = f;
+  const { k, h, c, p, drafted } = f;
   const r = (i: number) => hash(c.cell * 4 + c.wall.edge, c.level, i, 771);
   const [x0, x1] = field(f);
-  // Corners in one piece, the field in panels.
   body(w, k);
   sweep(w, p, [[0, 0], [h - 0.012, 0]], { to: x0 });
   sweep(w, p, [[0, 0], [h - 0.012, 0]], { from: x1 });
-  const box = bays.find((o) => o.what === 'oriel');
-  const deep = 0.42;
-  let x = x0;
-  const seed = r(3);
-  const small = bays.length === 1 && isFitting(bays[0]!);
-  for (const o of [...(box || small ? [] : bays), null]) {
-    pour(w, k.plane, k.planeColor, x, 0, o ? o.x0 : x1, h, 0, seed + x);
-    if (!o) break;
-    if (o.y0 > 0) pour(w, k.plane, k.planeColor, o.x0, 0, o.x1, o.y0, 0, seed + x + 0.3);
-    if (o.y1 < h) pour(w, k.plane, k.planeColor, o.x0, o.y1, o.x1, h, 0, seed + x + 0.6);
-    body(w, k);
-    if (o.what === 'door') infill(w, f, o, -0.1);
-    else {
-      cheek(w, o.x0, o.y0, o.y1, -deep, 0, 1);
-      cheek(w, o.x1, o.y0, o.y1, -deep, 0, -1);
-      const lift = o.y0 ? 0.07 : 0.02;
-      if (o.y0 > 0 || !f.down) w.quad([o.x0, o.y0, 0], [o.x1, o.y0, 0], [o.x1, o.y0 + lift, -deep], [o.x0, o.y0 + lift, -deep]);
-      if (o.y1 < h || !f.up) shelf(w, o.x0, o.x1, o.y1, -deep, 0, false);
-      infill(w, f, { ...o, y0: o.y0 ? o.y0 + 0.05 : 0 }, -deep);
-      if (o.y0) w.decal('leak', o.x0 - 0.05, Math.max(0, o.y0 - 1.2), o.x1 + 0.05, o.y0, 0.008, { seed: r(4), opacity: 0.75 });
-    }
-    x = o.x1;
-  }
-  const pane = bays.find((o) => o.i === 5);
-  if (box && pane) oriel(w, f, box, pane);
-  if (small) fit(w, f, bays[0]!, 0.01);
+  const holes = bays.filter((b) => b.o);
+  const parts = bays.filter((b) => b.part);
+  pour(w, k.plane, k.planeColor, [x0, 0, x1, h], 0, r(3), [...holes.filter((b) => !b.o!.z), ...parts]);
+  for (const b of parts) pushed(w, f, b, b.part!, holes.filter((q) => q.o!.z === b.part!.z));
+  for (const b of holes) hole(w, f, b, b.o!);
+  for (const b of bays) if (!b.o && !b.part) fit(w, f, b, 0.01);
+  for (const m of drafted.marks) stain(w, m);
   const e = r(5);
   if (e < 0.6) {
     const wide = 0.7 + r(6) * 1.4;
@@ -401,20 +360,38 @@ function blankWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   }
 }
 
-/** Concrete box hung on the wall, glazed in front. */
-function oriel(w: MeshWriter, f: Front, { x0: a, x1: b, y0, y1 }: Bay, pane: Bay): void {
-  const { k, c } = f;
-  const r = (i: number) => hash(c.cell * 4 + c.wall.edge, c.level, i, 772);
-  const z1 = 0.5 + 0.25 * r(62);
-  const t = 0.13;
-  cast(w, k.body, k.color, r(63));
-  // Hood, cheeks and a sloping foot.
-  w.box(a, y1 - t, 0, b, y1, z1, 'k').box(a, y0, 0.02, a + t, y1 - t, z1, 'tkb').box(b - t, y0, 0.02, b, y1 - t, z1, 'tkb');
-  w.quad([a, y0 - 0.16, 0], [b, y0 - 0.16, 0], [b, y0, z1], [a, y0, z1]);
-  w.quad([a, y0 - 0.16, 0], [a, y0, z1], [a, y0, 0], [a, y0, 0]).quad([b, y0, z1], [b, y0 - 0.16, 0], [b, y0, 0], [b, y0, 0]);
-  w.rect(a + t, y0, b - t, pane.y0, z1 - 0.02);
-  shelf(w, a + t, b - t, pane.y0, z1 - 0.2, z1 - 0.02, true);
-  infill(w, f, pane, z1 - 0.2);
-  w.stream('detail').surface(Mat.galvanised, 0x8f9496, { wear: 0.6 }).box(a - 0.03, y1, 0, b + 0.03, y1 + 0.025, z1 + 0.04, 'k').stream('core');
-  w.decal('leak', a, 0.02, b, y0 - 0.02, 0.01, { seed: r(64), opacity: 0.8 });
+/** Reveal with a sill that sheds water, and what stands behind it. */
+function hole(w: MeshWriter, f: Front, b: Bay, { z, reveal, on }: Opening<Kind>): void {
+  const { x0, y0, x1, y1 } = b;
+  if (b.what === 'door') return infill(w, f, b, z - 0.1);
+  const back = z - reveal;
+  body(w, f.k);
+  if (!on.l) cheek(w, x0, y0, y1, back, z, 1);
+  if (!on.r) cheek(w, x1, y0, y1, back, z, -1);
+  if (!on.u) shelf(w, x0, x1, y1, back, z, false);
+  const lift = on.d ? 0 : 0.07;
+  if (!on.d) {
+    w.quad([x0, y0, z], [x1, y0, z], [x1, y0 + lift, back], [x0, y0 + lift, back]);
+    // Lead over the sill, turned down at its nose.
+    w.stream('detail').surface(Mat.galvanised, 0x858a8c, { wear: 0.7 }).box(x0 - 0.04, y0 - 0.03, z - 0.02, x1 + 0.04, y0 + 0.012, z + 0.045, 'k').stream('core');
+  }
+  infill(w, f, { ...b, y0: y0 + lift }, back);
+}
+
+/** Part of the wall cast further out, on a sloping foot and under a lead hood, or further in. */
+function pushed(w: MeshWriter, f: Front, { x0, y0, x1, y1 }: Bay, { z, on, r }: Feature<Kind>, holes: readonly Bay[]): void {
+  const { k } = f;
+  pour(w, k.body, k.color, [x0, y0, x1, y1], z, r(110), holes);
+  body(w, k);
+  if (z < 0) return jambs(w, { x0, y0, x1, y1 }, 0, z, on);
+  if (!on.l) cheek(w, x0, y0, y1, 0, z, -1);
+  if (!on.r) cheek(w, x1, y0, y1, 0, z, 1);
+  if (!on.u) {
+    shelf(w, x0, x1, y1, 0, z, true);
+    w.stream('detail').surface(Mat.galvanised, 0x8f9496, { wear: 0.6 }).box(x0 - 0.03, y1, 0, x1 + 0.03, y1 + 0.035, z + 0.04, 'k').stream('core');
+  }
+  if (on.d) return;
+  const foot = y0 - Math.min(0.24, y0);
+  w.quad([x0, foot, 0], [x1, foot, 0], [x1, y0, z], [x0, y0, z]);
+  w.quad([x0, foot, 0], [x0, y0, z], [x0, y0, 0], [x0, y0, 0]).quad([x1, y0, z], [x1, foot, 0], [x1, y0, 0], [x1, y0, 0]);
 }

@@ -187,8 +187,8 @@ function stairCore(w: MeshWriter, f: Front, [slot, ...rest]: readonly Bay[]): vo
   sweep(w, p, [[0, 0], [h - 0.012, 0]], { to: l });
   sweep(w, p, [[0, 0], [h - 0.012, 0]], { from: p.w - q });
   if (f.endL) sweep(w, p, [[0, -0.5], [0, 0], [h, 0], [h, -0.5]], { to: 0.01, left: true });
-  pour(w, k.plane, k.planeColor, l, 0, a - 0.14, h, 0, r(2) + c.level * 0.013, 1.5);
-  pour(w, k.plane, k.planeColor, b + 0.14, 0, p.w - q, h, 0, r(3) + c.level * 0.017, 1.5);
+  pour(w, k.plane, k.planeColor, [l, 0, a - 0.14, h], 0, r(2) + c.level * 0.013);
+  pour(w, k.plane, k.planeColor, [b + 0.14, 0, p.w - q, h], 0, r(3) + c.level * 0.017);
   // Raised jambs.
   body(w, k);
   rib(w, a - 0.14, a, 0, h, -0.05, 0.12, 0.02);

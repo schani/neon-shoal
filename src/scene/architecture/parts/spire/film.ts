@@ -1,5 +1,6 @@
 import { Mat, screenLight, screenSeed } from '../../../../engine';
 import { face } from '../common';
+import { filmOf } from './design';
 import { dark, metal, plane } from './look';
 import { sweep } from './outline';
 import { type Family, type Front, modules, piers } from './shaft';
@@ -7,15 +8,10 @@ import { type Family, type Front, modules, piers } from './shaft';
 const FILMS = ['gaze', 'profile', 'water', 'smoke', 'whisky', 'silk'] as const;
 const OUT = 0.5;
 
-/** Storeys of one front that a few towers have let to an advertiser. */
-function filmed({ c, d, p, t }: Front): { from: number; to: number } | null {
-  const { b, storeys } = d;
-  if (b.to - b.from < 8 || b.rnd(410) > 0.26 || Math.floor(b.id / 64) !== c.cell || Math.floor(b.rnd(411) * 4) !== c.wall.edge || p.w < 4 || c.opposite < 7 || c.door) return null;
-  const from = b.from + 2 + Math.floor(b.rnd(412) * 2);
-  let to = from;
-  // One plane from foot to head.
-  while (to < b.to - 1 && to - from < 2 + Math.floor(b.rnd(413) * 3) && storeys[to + 1 - b.from]!.inset === storeys[from - b.from]!.inset) to++;
-  return to - from > 1 && t.under >= from - b.from && t.under <= to - b.from ? { from, to } : null;
+/** The advertiser's storeys, if this is one of them and there is room to look at it. */
+function filmed({ c, d, p }: Front): { from: number; to: number } | null {
+  const s = p.w < 4 || c.opposite < 7 || c.door ? null : filmOf(d, c.cell, c.wall.edge);
+  return s && c.level >= s.from && c.level <= s.to ? s : null;
 }
 
 export const showing = (f: Front): boolean => filmed(f) !== null;
