@@ -1,0 +1,117 @@
+import { readFileSync } from 'node:fs';
+import { Matrix4, PerspectiveCamera } from 'three/webgpu';
+import { vi } from 'vitest';
+import type { Engine } from '../src/engine';
+import { Walkers } from '../src/engine/actors/people/walkers';
+import { MeshWriter } from '../src/engine/geometry/meshWriter';
+import { computeFields, createGrid, demoTown, type Edit, findFormations, type Formation, packRoom, Town } from '../src/model';
+
+const read = (name: string) => JSON.parse(readFileSync(`public/assets/people/${name}`, 'utf8'));
+/** Takes every call and answers with itself. */
+const mute: never = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : mute), set: () => true, apply: () => mute, construct: () => mute }) as never;
+
+/** Bodies that nobody draws. */
+class Crowd {
+  readonly loaded = true;
+  readonly walkers = new Walkers();
+  readonly avatars = read('bodies.json').avatars;
+  readonly clips = read('acts.json').clips;
+  readonly show = () => -1;
+  readonly begin = () => {};
+  readonly end = this.begin;
+  readonly walk = this.begin;
+  readonly paint = this.begin;
+  readonly wear = this.begin;
+}
+
+vi.mock('../src/engine', async (actual) => ({ ...(await actual<object>()), Crowd, Beasts: mute, Moths: mute, Birds: mute, ContactShadows: mute }));
+
+const { Architecture } = await import('../src/scene/architecture/architecture');
+const { BUILDERS } = await import('../src/scene/formations/builders');
+const { FormationView } = await import('../src/scene/formations/formationView');
+const { Stage } = await import('../src/scene/formations/stage');
+const { Life } = await import('../src/scene/life/life');
+
+export const grid = createGrid();
+export const room = packRoom(0, 1);
+
+/** Vehicles without a picture, as many as there may be. */
+class Fleet {
+  readonly slots: (object | null)[] = Array(72).fill(null);
+  readonly shine = () => {};
+  add(model: string, look: object = {}): object | null {
+    const k = this.slots.indexOf(null);
+    return k < 0 ? null : (this.slots[k] = { model, matrix: new Matrix4(), presence: 0, lamps: 1, brake: 0, signal: 0, thrust: 0, cabin: 0, spin: 0, gear: 0, alarm: 0, seed: 0.5, ...look });
+  }
+  remove(v: object): void {
+    const k = this.slots.indexOf(v);
+    if (k < 0) throw new Error('removed twice');
+    this.slots[k] = null;
+  }
+  get used(): number {
+    return this.slots.filter(Boolean).length;
+  }
+}
+
+/** A town and those who live in it, without a picture: architecture and set-pieces say where they can be. */
+export class Sim {
+  readonly fleet = new Fleet();
+  readonly camera = new PerspectiveCamera(40, 1.6, 0.1, 2000);
+  readonly town = new Town(grid);
+  readonly architecture;
+  readonly life;
+  private readonly writer = new MeshWriter();
+
+  constructor(tier: number, demo?: Parameters<typeof demoTown>[1]) {
+    this.camera.position.set(120, 90, 120);
+    this.camera.lookAt(0, 0, 0);
+    this.camera.updateMatrixWorld(true);
+    const nothing = () => {};
+    const engine = {
+      renderer: mute, scene: mute, gi: mute, fog: mute, lights: { set: nothing }, stats: {},
+      camera: this.camera, fleet: this.fleet, water: { heightAt: () => 0, splash: nothing, plough: nothing }, weather: { burst: nothing }, props: { set: nothing, footprints: () => [] }, geometry: { set: () => true },
+      await: nothing, invalidateShadows: nothing, spare: { run: (work: (ms: number) => void) => work(1e6) },
+    } as unknown as Engine;
+    this.architecture = new Architecture(engine, this.town);
+    this.life = new Life(engine, this.town, this.architecture.ground);
+    this.life.setTier(tier);
+    if (demo) this.load(demoTown(grid, demo));
+    else this.edit([]);
+  }
+
+  load(rooms: Uint8Array): void {
+    this.town.load(rooms);
+    this.settle(Array(grid.cellCount).keys());
+  }
+
+  edit(edits: readonly Edit[] | readonly Omit<Edit, 'from'>[]): void {
+    this.town.apply(edits);
+    this.settle(edits.flatMap((e) => [e.cell, ...grid.vertCells.filter((c) => c.includes(e.cell)).flat()]));
+  }
+
+  private settle(cells: Iterable<number>): void {
+    const { town, architecture, writer } = this;
+    const found = findFormations(town);
+    architecture.reserved = FormationView.prototype.reserve.call({ town }, found);
+    architecture.invalidateCells(cells);
+    architecture.flush();
+    const sharing = new Map<number, Formation[]>();
+    for (const f of found) for (const c of f.cells) sharing.set(c, [...(sharing.get(c) ?? []), f]);
+    const places = found.flatMap((f) => {
+      const stage = new Stage(town, writer, f, sharing);
+      stage.beat(0, f.x, f.y, f.z);
+      const steps = BUILDERS[f.kind](stage);
+      while (steps && !steps.next().done);
+      writer.finish();
+      return stage.spots;
+    });
+    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'), places });
+  }
+
+  run(seconds: number, each: () => void = () => {}, dt = 1 / 30): void {
+    for (let t = 0; t < seconds; t += dt) {
+      this.life.update(dt);
+      each();
+    }
+  }
+}

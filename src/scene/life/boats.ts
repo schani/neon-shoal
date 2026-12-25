@@ -18,7 +18,9 @@ interface Boat {
   craft: Vehicle;
   hull: Hull;
   route: Route | null;
-  /** Distance along the route, or the mooring it lies at. */
+  /** The mooring it is tied up at. */
+  berth: number | null;
+  /** Distance along the route. */
   s: number;
   speed: number;
   cruise: number;
@@ -67,9 +69,9 @@ const MOORED = 20;
 
 /** Everything that floats: river boats, tugs, the ferry, and what is tied up at the quays. */
 export class Boats {
-  private readonly moving: Boat[] = [];
-  private moored: Boat[] = [];
-  private callers: Caller[] = [];
+  /** Everything afloat: on a route, at a berth or calling. */
+  private readonly boats: Boat[] = [];
+  private readonly callers: Caller[] = [];
   private readonly rng = new Rng(31);
   private planning: Generator<void, void> | null = null;
   private readonly p: Point = { x: 0, y: 0, z: 0 };
@@ -92,10 +94,18 @@ export class Boats {
       cabin: hull === 'ferry' ? 1 : hull === 'sampan' ? 0 : 0.7,
     });
     const manned = hull === 'sampan' && (route !== null || hash(Math.floor(seed * 1e6), 21) < 0.3);
-    return craft && {
-      craft, hull, route, s: 0, speed: 0, cruise: HULLS[hull].cruise * r.range(0.9, 1.1), x: 0, z: 0, yaw: 0, dx: 0, dz: 0, heave: new Spring(), pitch: new Spring(), roll: new Spring(), wake: 0, turn: 0, linger: 0, gone: false,
+    if (!craft) return null;
+    const boat: Boat = {
+      craft, hull, route, berth: null, s: 0, speed: 0, cruise: HULLS[hull].cruise * r.range(0.9, 1.1), x: 0, z: 0, yaw: 0, dx: 0, dz: 0, heave: new Spring(), pitch: new Spring(), roll: new Spring(), wake: 0, turn: 0, linger: 0, gone: false,
       helm: manned ? { x: 0, y: -9, z: 0, yaw: 0, seat: HELM.seat } : null,
     };
+    this.boats.push(boat);
+    return boat;
+  }
+
+  private scrap(b: Boat): void {
+    this.engine.fleet.remove(b.craft);
+    this.boats.splice(this.boats.indexOf(b), 1);
   }
 
   /** Send for somebody. Null when no boat can reach any of the steps, or enough are under way. */
@@ -130,8 +140,7 @@ export class Boats {
     if (tier >= 2) wanted.push({ hull: 'tug', radius: near + 24, wobble: 0.1, stops: 6 }, { hull: 'sampan', radius: near * 0.7, wobble: 0.5, stops: 5 });
     if (tier >= 3) wanted.push({ hull: 'ferry', radius: near + 30, wobble: 0.06, stops: 6 }, { hull: 'waterTaxi', radius: near * 0.8, wobble: 0.5, stops: 6 });
     if (tier >= 4) wanted.push({ hull: 'barge', radius: near + 44, wobble: 0.05, stops: 7 }, { hull: 'tug', radius: near + 36, wobble: 0.12, stops: 6 });
-    const old = [...this.moving];
-    const next: Boat[] = [];
+    const old = this.boats.filter((b) => b.route);
     for (const [i, w] of wanted.entries()) {
       const cost = chart.seaCost(HULLS[w.hull].room);
       yield;
@@ -149,20 +158,19 @@ export class Boats {
       else Object.assign(b, { dx: b.x - this.p.x, dz: b.z - this.p.z });
       route.sample(b.s + 1, this.q);
       if (fresh) b.yaw = Math.atan2(this.q.x - this.p.x, this.q.z - this.p.z);
-      next.push(b);
       yield;
     }
-    for (const b of old) this.engine.fleet.remove(b.craft);
-    this.moving.splice(0, this.moving.length, ...next);
+    for (const b of old) this.scrap(b);
   }
 
   /** Tie boats up along piers, then along quays with room; low ones at the first quays. Same spot, same boat. */
   private moor(tier: number, places: readonly Anchor[], berths: readonly StreetAnchor[]): void {
     const { town } = this;
     const { quads, verts, neighbors, cellCount } = town.grid;
-    const spots: { x: number; z: number; yaw: number; id: number }[] = [];
-    for (const a of places) if (a.kind === 'berth') spots.push({ x: a.x, z: a.z, yaw: a.yaw + Math.PI, id: Math.round(a.x * 7) * 1000 + Math.round(a.z * 7) });
-    for (const a of berths.slice(0, 8)) spots.push({ x: a.x, z: a.z, yaw: Math.atan2(a.dz, -a.dx), id: -a.part });
+    const spots: { x: number; z: number; yaw: number; id: number; low?: boolean }[] = [];
+    const at = (a: { x: number; z: number }) => Math.round(a.x * 7) * 1000 + Math.round(a.z * 7);
+    for (const a of places) if (a.kind === 'berth') spots.push({ x: a.x, z: a.z, yaw: a.yaw + Math.PI, id: at(a) });
+    for (const a of berths.slice(0, 8)) spots.push({ x: a.x, z: a.z, yaw: Math.atan2(a.dz, -a.dx), id: at(a), low: true });
     const share = [0.02, 0.04, 0.05, 0.06, 0.07][tier]!;
     for (let c = 0; c < cellCount && spots.length < MOORED; c++) {
       if (!town.has(c, 0) || town.has(c, 1)) continue;
@@ -180,47 +188,44 @@ export class Boats {
         spots.push({ x, z, yaw: Math.atan2(ex, ez) + (hash(c, 3) < 0.5 ? 0 : Math.PI), id: c * 4 + k });
       }
     }
-    const before = new Map(this.moored.map((b) => [b.s, b]));
-    const next: Boat[] = [];
+    const old = this.boats.filter((b) => b.berth !== null);
     for (const s of spots.slice(0, MOORED)) {
-      const b = before.get(s.id) ?? this.make(s.id < 0 || hash(s.id, 8) < 0.72 ? 'sampan' : 'waterTaxi', hash(s.id, 4), null);
+      const k = old.findIndex((b) => b.berth === s.id);
+      const b = k < 0 ? this.make(s.low || hash(s.id, 8) < 0.72 ? 'sampan' : 'waterTaxi', hash(s.id, 4), null) : old.splice(k, 1)[0]!;
       if (!b) break;
-      before.delete(s.id);
       // Somebody left a lamp burning on every other one.
       b.craft.lamps = berths.length || hash(s.id, 6) < 0.55 ? 0.8 : 0;
       b.craft.cabin = b.hull === 'waterTaxi' && b.craft.lamps ? 0.5 : 0;
-      next.push(Object.assign(b, { x: s.x, z: s.z, yaw: s.yaw, s: s.id }));
+      Object.assign(b, { x: s.x, z: s.z, yaw: s.yaw, berth: s.id });
     }
-    for (const b of before.values()) this.engine.fleet.remove(b.craft);
-    this.moored = next;
+    for (const b of old) this.scrap(b);
   }
 
   update(dt: number): void {
     if (this.planning?.next().done) this.planning = null;
     const { water } = this.engine;
-    for (const b of this.moving) this.sail(b, dt);
+    for (const b of this.boats) if (b.route) this.sail(b, dt);
     for (const c of [...this.callers]) this.serve(c, dt);
     this.crew.length = 0;
-    for (const list of [this.moving, this.moored, this.callers.map((c) => c.boat)])
-      for (const b of list) {
-        const { half, beam, quick, line } = HULLS[b.hull];
-        b.craft.presence = Math.max(0, Math.min(1, b.craft.presence + dt * (b.gone ? -0.7 : 0.7)));
-        const [s, c] = [Math.sin(b.yaw), Math.cos(b.yaw)];
-        const at = (along: number, across: number) => water.heightAt(b.x + s * along + c * across, b.z + c * along - s * across);
-        const [bow, stern, left, right] = [at(half * 0.8, 0), at(-half * 0.8, 0), at(0, beam), at(0, -beam)];
-        // A hull is a damped spring on the water: small boats bob, freight barely stirs.
-        const y = b.heave.update((bow + stern + left + right) / 4, dt, quick, 0.5);
-        const pitch = b.pitch.update(Math.atan2(bow - stern, half * 1.6) * 0.9 + (b.speed / b.cruise) * 0.012, dt, quick, 0.4);
-        const roll = b.roll.update(Math.atan2(left - right, beam * 2) * 0.7 + b.turn * 0.12, dt, quick, 0.3);
-        // Tied up, it sways on its lines.
-        const sway = b.route || b.speed > 0.1 ? 0 : Math.sin(G.time.value * 0.45 + b.craft.seed * 30) * 0.12;
-        water.plough(line, b.x, y, b.z, b.yaw, b.speed, b.s, b.craft.presence);
-        attitude(b.craft.matrix, b.x + c * sway, y, b.z - s * sway, b.yaw + sway * 0.18, pitch, roll);
-        if (b.helm) {
-          const { x, y: at, z } = this.spot.set(0, HELM.y, HELM.z).applyMatrix4(b.craft.matrix);
-          this.crew.push(Object.assign(b.helm, { x, y: at, z, yaw: b.yaw + sway * 0.18 }));
-        }
+    for (const b of this.boats) {
+      const { half, beam, quick, line } = HULLS[b.hull];
+      b.craft.presence = Math.max(0, Math.min(1, b.craft.presence + dt * (b.gone ? -0.7 : 0.7)));
+      const [s, c] = [Math.sin(b.yaw), Math.cos(b.yaw)];
+      const at = (along: number, across: number) => water.heightAt(b.x + s * along + c * across, b.z + c * along - s * across);
+      const [bow, stern, left, right] = [at(half * 0.8, 0), at(-half * 0.8, 0), at(0, beam), at(0, -beam)];
+      // A hull is a damped spring on the water: small boats bob, freight barely stirs.
+      const y = b.heave.update((bow + stern + left + right) / 4, dt, quick, 0.5);
+      const pitch = b.pitch.update(Math.atan2(bow - stern, half * 1.6) * 0.9 + (b.speed / b.cruise) * 0.012, dt, quick, 0.4);
+      const roll = b.roll.update(Math.atan2(left - right, beam * 2) * 0.7 + b.turn * 0.12, dt, quick, 0.3);
+      // Tied up, it sways on its lines.
+      const sway = b.route || b.speed > 0.1 ? 0 : Math.sin(G.time.value * 0.45 + b.craft.seed * 30) * 0.12;
+      water.plough(line, b.x, y, b.z, b.yaw, b.speed, b.s, b.craft.presence);
+      attitude(b.craft.matrix, b.x + c * sway, y, b.z - s * sway, b.yaw + sway * 0.18, pitch, roll);
+      if (b.helm) {
+        const { x, y: at, z } = this.spot.set(0, HELM.y, HELM.z).applyMatrix4(b.craft.matrix);
+        this.crew.push(Object.assign(b.helm, { x, y: at, z, yaw: b.yaw + sway * 0.18 }));
       }
+    }
     for (const { boat, passage } of this.callers) {
       if (passage.ashore) continue;
       const { x, y, z } = this.spot.set(0, HELM.y, 1.7).applyMatrix4(boat.craft.matrix);
@@ -249,7 +254,7 @@ export class Boats {
     }
     b.gone = away && left < 6;
     if (!b.gone || b.craft.presence > 0) return;
-    this.engine.fleet.remove(b.craft);
+    this.scrap(b);
     this.callers.splice(this.callers.indexOf(c), 1);
   }
 
@@ -264,8 +269,8 @@ export class Boats {
     const off = wrap(Math.atan2(q.x - p.x, q.z - p.z) - b.yaw);
     let want = b.linger > 0 ? 0 : b.cruise * (1 - 0.5 * Math.min(1, Math.abs(off) * 1.4));
     // Give way to a boat ahead.
-    for (const o of this.moving) {
-      if (o === b) continue;
+    for (const o of this.boats) {
+      if (o === b || !o.route) continue;
       const ox = o.x - b.x;
       const oz = o.z - b.z;
       const d = Math.hypot(ox, oz);
