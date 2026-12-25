@@ -1,9 +1,8 @@
 import type { SignTag } from './signList';
 
-/** Typefaces the signs are set in, a page of the letter textures each; faces are named in tools/assets/windows/signs/draw.js. */
+/** Typefaces the signs are set in, a layer of the letter textures each; faces are named in tools/assets/windows/signs/draw.js. */
 export const PAGES = ['goth', 'ship', 'dela', 'yuji', 'tcs', 'tc', 'krb', 'anton', 'right', 'fat', 'icons', 'print'] as const;
 export type Page = (typeof PAGES)[number];
-export const LETTER_LAYERS = PAGES.length / 4;
 
 interface Trades {
   page: Page;

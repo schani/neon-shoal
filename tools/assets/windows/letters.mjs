@@ -1,7 +1,7 @@
 /**
  * Prints the letters of letters.ts as distances to their outline, which stay sharp however close one stands.
  *   node tools/assets/windows/letters.mjs <font folder>
- * letters/N.webp: four pages side by side. src/engine/materials/signage/letterInk.ts: where Latin capitals begin and end in their box.
+ * letters/<page>.webp. src/engine/materials/signage/letterInk.ts: where Latin capitals begin and end in their box.
  */
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -81,13 +81,12 @@ try {
 } finally {
   await sheet.close();
 }
-for (let layer = 0; layer * 4 < pages.length; layer++) {
-  const wide = N * 4;
-  const p = Buffer.alloc(wide * N * 3);
-  for (let k = 0; k < 4; k++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) p.fill(pages[layer * 4 + k][y * N + x], (y * wide + k * N + x) * 3, (y * wide + k * N + x) * 3 + 3);
-  const file = join(root, `public/assets/windows/letters/${layer}`);
-  writeWebp(`${file}.webp`, wide, N, p, { q: 88 });
-  const s = shrink(wide, N, p, 1);
-  writeWebp(`${file}.s.webp`, s.w, s.h, s.pixels, { q: 62 });
+for (const [i, page] of PAGES.entries()) {
+  const p = Buffer.alloc(N * N * 3);
+  pages[i].forEach((v, k) => p.fill(v, k * 3, k * 3 + 3));
+  const file = join(root, `public/assets/windows/letters/${page}`);
+  writeWebp(`${file}.webp`, N, N, p, { q: 92 });
+  const s = shrink(N, N, p, 1);
+  writeWebp(`${file}.s.webp`, s.w, s.h, s.pixels, { q: 80 });
 }
 writeFileSync(join(root, 'src/engine/materials/signage/letterInk.ts'), `/** Written by tools/assets/windows/letters.mjs: left and right end of each capital, as shares of its box. */\nexport const LETTER_INK: Record<string, Record<string, readonly [number, number]>> = ${JSON.stringify(ink).replaceAll('"', "'").replace(/'([A-Za-z]+)':/g, '$1: ').replaceAll('],', '], ').replaceAll('},', '}, ')};\n`);

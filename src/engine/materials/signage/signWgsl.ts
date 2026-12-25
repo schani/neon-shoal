@@ -1,7 +1,7 @@
 import { wgsl } from 'three/tsl';
 import { linear } from '../../geometry/meshWriter';
 import { commonWgsl } from '../wgsl/common';
-import { LETTER_REACH, LETTER_SIZE } from './letters';
+import { LETTER_REACH, LETTER_SIZE, PAGES } from './letters';
 import { SIGN_LAYERS } from './signs';
 import { INKS } from './typeset';
 
@@ -21,20 +21,20 @@ const INKS = array<vec3f, ${INKS.length}>(${INKS.map((c) => `vec3f(${linear(c).m
 /** One piece of a sign set by typeset.ts. The texture holds the distance to the outline of its letter, and everything follows from that: vinyl, raised letters, tubes, paint. */
 fn setSign(f: Frag, e: Env, page: i32, at: vec2f, letters: texture_2d_array<f32>, lettersS: sampler) -> Surf {
   let bits = i32(round(f.seed * 255.0)); let kind = (bits >> 4u) & 3; var ink = INKS[bits & 15]; var board = f.tint; if ((bits & 64) != 0) { board = ink; ink = f.tint; }
-  let layer = ${SIGN_LAYERS} + page / 4; let plane = page % 4; let unit = min(f.scale.x, f.scale.y) * ${((2 * LETTER_REACH) / LETTER_SIZE).toFixed(6)}; let em = unit * ${(LETTER_SIZE / 8 / 2 / LETTER_REACH).toFixed(3)};
-  let fw = vec2f(length(vec2f(f.dx.x, f.dy.x)), length(vec2f(f.dx.y, f.dy.y))) * f.scale; let px = max(max(fw.x, fw.y), 1e-5);
-  let d = (textureSampleGrad(letters, lettersS, at, layer, f.dx, f.dy)[plane] - 0.5) * unit; let cover = clamp(0.5 + d / px, 0.0, 1.0);
+  let layer = ${SIGN_LAYERS} + page; let scale = max(f.scale, vec2f(1e-4)); let unit = min(scale.x, scale.y) * ${((2 * LETTER_REACH) / LETTER_SIZE).toFixed(6)}; let em = unit * ${(LETTER_SIZE / 8 / 2 / LETTER_REACH).toFixed(3)};
+  let fw = vec2f(length(vec2f(f.dx.x, f.dy.x)), length(vec2f(f.dx.y, f.dy.y))) * scale; let px = max(max(fw.x, fw.y), 1e-5);
+  let raw = textureSampleGrad(letters, lettersS, at, layer, f.dx, f.dy).x; let d = (raw - 0.5) * unit; let cover = clamp(0.5 + d / px, 0.0, 1.0);
   let side = vec2f(f.P.x * f.T.x + f.P.z * f.T.z, f.P.y); let patchy = noiseSlope(side * vec2f(1.9, 1.1) + f.part * 91.0).x; let runs = noiseSlope(vec2f(side.x * 13.0, side.y * 1.3) + f.part * 37.0).x; let grime = f.wear * (0.25 + 0.75 * runs * patchy);
   let own = cH1(f.part * 7.7); let beat = signBeat(select(own * 0.88, 0.91 + 0.09 * own, bits >= 128), e.time); let power = f.glow * f.glow * 32.0 * mix(0.6, 1.0, e.night) * beat * step(0.004, f.glow);
   var o: Surf; o.normal = f.N; o.metal = 0.0; o.ao = f.ao; o.f0 = vec3f(0.045); o.soft = 0.0; o.rough = 0.24 + 0.3 * grime;
   if (kind == 0) {
     // Acrylic over fluorescent tubes that have aged each in its way.
-    let tubes = (0.72 + 0.45 * patchy) * (1.0 - 0.3 * grime); o.glow = mix(board, ink * 0.55, cover) * tubes * power; o.albedo = mix(board, ink, cover) * 0.7 * (1.0 - 0.45 * grime);
+    let tubes = (0.55 + 0.6 * patchy) * (1.0 - 0.3 * grime) * mix(1.0, 0.62, cLum(board)); o.glow = mix(board, ink, cover * 0.97) * tubes * power; o.albedo = mix(board, ink, cover) * 0.7 * (1.0 - 0.45 * grime);
   } else if (kind == 1) {
     // Boxes of sheet metal with a lit face, standing off the board and lighting it.
-    let deep = min(0.05, em * 0.12); let slide = -vec2f(dot(f.V, f.T), dot(f.V, f.B)) / max(dot(f.V, f.N), 0.3) * deep / f.scale; var behind = d; var wall = 0.0;
-    if (px < 0.02) { behind = (textureSampleLevel(letters, lettersS, at + slide, layer, 0.0)[plane] - 0.5) * unit; let half_ = (textureSampleLevel(letters, lettersS, at + slide * 0.5, layer, 0.0)[plane] - 0.5) * unit; wall = clamp(0.5 + max(half_, behind) / px, 0.0, 1.0) * (1.0 - cover); }
-    let halo = exp(min(behind, 0.0) / (0.045 * em + 0.012)); let rim = smoothstep(0.0, 0.05 * em, d); o.glow = ink * (cover * 1.7 * (0.7 + 0.3 * rim) + (1.0 - cover) * (1.0 - wall) * halo * 0.09 + wall * 0.05) * power;
+    let deep = min(0.05, em * 0.12); let slide = -vec2f(dot(f.V, f.T), dot(f.V, f.B)) / max(dot(f.V, f.N), 0.3) * deep / scale; let boxes = select(vec2f(8.0), vec2f(4.0, 16.0), page == ${PAGES.indexOf('print')}); let low = floor(at * boxes) / boxes + 0.003; let high = low + 1.0 / boxes - 0.006; var behind = d; var wall = 0.0;
+    if (px < 0.02) { behind = (textureSampleLevel(letters, lettersS, clamp(at + slide, low, high), layer, 0.0).x - 0.5) * unit; let half_ = (textureSampleLevel(letters, lettersS, clamp(at + slide * 0.5, low, high), layer, 0.0).x - 0.5) * unit; wall = clamp(0.5 + max(half_, behind) / px, 0.0, 1.0) * (1.0 - cover); }
+    let halo = exp(min(behind, 0.0) / (0.045 * em + 0.012)) * smoothstep(0.0, 0.2, raw); let rim = smoothstep(0.0, 0.05 * em, d); o.glow = ink * (cover * 1.7 * (0.7 + 0.3 * rim) + (1.0 - cover) * (1.0 - wall) * halo * 0.09 + wall * 0.05) * power;
     o.albedo = mix(mix(board * (1.0 - 0.5 * grime), vec3f(0.09), wall), ink * 0.5 + 0.1, cover); o.rough = mix(0.45, 0.25, cover);
   } else if (kind == 2) {
     // Bent glass round the painted letter.

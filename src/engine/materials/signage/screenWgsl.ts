@@ -42,7 +42,7 @@ fn advert(n: i32, uv: vec2f, asp: f32, seed: f32, time: f32, texel: f32, film: t
   let lod = max(log2(texel * 1024.0 * 0.9 / max(1.0, asp)), 0.0);
   // The same film is cut and mirrored a little differently on every wall.
   let cut = cHash2(vec2f(floor(seed * 9.0), f32(n))); p = p * (1.0 - 0.22 * cut.x) + (cut - 0.5) * 0.12; if (cut.y > 0.5) { p.x = -p.x; }
-  var c = filmShot(shot, who.z, p, time + seed * 40.0, smoothstep(1.4, 0.0, since), lod, film, filmS) * smoothstep(0.0, 0.5, since) * smoothstep(0.0, 0.35, (select(0.62, 1.0, second) - at) * span);
+  var c = filmShot(shot, who.z, p, time + seed * 40.0, smoothstep(1.4, 0.0, since), lod, film, filmS);
   c *= 1.0 - 0.45 * dot(p, p) * 2.0;
   // Lettering comes in over the lower third.
   let wide = min(0.86, 0.8 / asp); let tall = wide * asp * 0.5; let q = (uv - vec2f(0.5 - wide * 0.5, 0.07)) / vec2f(wide, tall);

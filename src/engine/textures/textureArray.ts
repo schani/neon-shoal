@@ -81,10 +81,10 @@ export class TextureArray {
   }
 
   /** Resolves when the layer can be seen, at its first tier. */
-  load(layer: number, source: string | Tiers, priority = 0): Promise<void> {
+  load(layer: number, source: string | Tiers, priority = 0, planes = this.options.planes): Promise<void> {
     const { small, full }: Tiers = typeof source === 'string' ? { full: source } : source;
-    const write = (picture: ImageBitmap, encoder: BlockEncoder) => encoder.write(this.gpu, layer, this.options.kind, picture, this.options);
-    const job = (url: string, order: number): Promise<void> => this.loader.add({ url, order, write, width: this.gpu.width * this.options.planes });
+    const write = (picture: ImageBitmap, encoder: BlockEncoder) => encoder.write(this.gpu, layer, this.options.kind, picture, { ...this.options, planes });
+    const job = (url: string, order: number): Promise<void> => this.loader.add({ url, order, write, width: this.gpu.width * planes });
     if (!small) return job(full, priority);
     const first = job(small, priority);
     void job(full, LATER + priority).catch((e: unknown) => console.warn(e));

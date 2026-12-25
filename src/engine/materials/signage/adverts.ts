@@ -1,7 +1,7 @@
 /** Photographs shown on LED walls, one texture layer each; drawn by tools/assets/windows/adverts.mjs. */
 export const SHOTS = [
   'jelly', 'jellypair', 'jellyred', 'koi', 'caustics', 'silk', 'sari', 'peony', 'peonywhite', 'orchid', 'noodles', 'udon',
-  'sushi', 'whisky', 'pour', 'margaritas', 'gin', 'latte', 'coffee', 'dumplings', 'grill', 'profile', 'gaze', 'smoke',
+  'sushi', 'whisky', 'pour', 'margaritas', 'gin', 'latte', 'foam', 'dumplings', 'grill', 'profile', 'gaze', 'smoke',
 ] as const;
 export type Shot = (typeof SHOTS)[number];
 
@@ -20,7 +20,7 @@ export const ADVERTS = [
   { id: 'sushi', shots: ['sushi', 'dumplings'], move: 'still', light: 0xffc6a0 },
   { id: 'whisky', shots: ['whisky', 'pour'], move: 'still', light: 0xffa04a },
   { id: 'cocktail', shots: ['margaritas', 'gin'], move: 'still', light: 0xffd27a },
-  { id: 'coffee', shots: ['latte', 'coffee'], move: 'still', light: 0xe0a878 },
+  { id: 'coffee', shots: ['foam', 'latte'], move: 'still', light: 0xe0a878 },
   { id: 'profile', shots: ['profile', 'jellypair'], move: 'still', light: 0xff7048 },
   { id: 'gaze', shots: ['gaze', 'caustics'], move: 'still', light: 0x68bcff },
   { id: 'smoke', shots: ['smoke', 'pour'], move: 'still', light: 0xffa868 },

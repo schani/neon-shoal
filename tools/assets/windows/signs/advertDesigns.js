@@ -22,7 +22,7 @@ export const DESIGNS = {
   's-margaritas': photo('margaritas', 'contrast(1.15) brightness(.9)'),
   's-gin': photo('gin', 'contrast(1.15) brightness(1.1)', { at: 'xMaxYMid' }),
   's-latte': photo('latte', 'contrast(1.15) brightness(.9)'),
-  's-coffee': photo('coffee', 'contrast(1.1) brightness(.8)', { at: 'xMaxYMid' }),
+  's-foam': photo('latte', 'contrast(1.2) brightness(.9)', { zoom: 2.5, fx: 0.42, fy: 0.13 }),
   's-dumplings': photo('gyoza', 'contrast(1.15) brightness(.85) saturate(1.1)', { zoom: 1.1 }),
   's-grill': photo('grill', 'contrast(1.2) brightness(.85)'),
   's-profile': head('profile', '#2a0a2c', '#c8321e', '#ff8a4a'),
