@@ -78,7 +78,7 @@ export class Life {
   private get bustle(): number {
     const { rooms } = this.world;
     if (rooms < 8) return 0;
-    return Math.max(this.tier, rooms > 800 ? 3 : rooms > 250 ? 2 : rooms > 60 ? 1 : 0);
+    return Math.max(this.tier, rooms > 800 ? 3 : rooms > 250 ? 2 : rooms > 30 ? 1 : 0);
   }
 
   /** The town changed. Small edits are taken in over the next frames, so that building stays smooth. */

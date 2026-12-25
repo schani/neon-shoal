@@ -9,6 +9,8 @@ const SIZE = 512;
 const TEXEL = MAP_SPAN / SIZE;
 const NONE = 1e4;
 
+const ROUND = Array.from({ length: 12 }, (_, i) => [Math.cos((i * Math.PI) / 6), Math.sin((i * Math.PI) / 6)] as const);
+
 /** World xz → 0..1 over the map. */
 export const mapUv = (xz: N): N => xz.div(MAP_SPAN).add(0.5);
 
@@ -20,6 +22,8 @@ export class Shore {
   readonly field = new StorageTexture(SIZE, SIZE);
   /** Where land is: centre and half-size of its bounding box, and its share of the map. */
   readonly bounds = { x: 0, z: 0, hx: 0, hz: 0, share: 0 };
+  /** Grows with every change. */
+  version = 0;
   private readonly mask: DataTexture;
   private readonly jump: N = (uniform as N)(1, 'int');
   private readonly seed: N;
@@ -91,6 +95,7 @@ export class Shore {
 
   set(mask: Uint8Array, size: number): void {
     if (size !== SIZE) throw new Error(`shore mask must be ${SIZE}²`);
+    this.version++;
     (this.mask.image.data as Uint8Array).set(mask);
     this.mask.needsUpdate = true;
     let count = 0;
@@ -111,6 +116,16 @@ export class Shore {
     b.hx = Math.max(0, ((x1 - x0) / 2) * TEXEL + 4);
     b.hz = Math.max(0, ((z1 - z0) / 2) * TEXEL + 4);
     this.solve();
+  }
+
+  /** Whether there is water at a point or `reach` metres from it. */
+  near(x: number, z: number, reach: number): boolean {
+    const mask = this.mask.image.data as Uint8Array;
+    const open = (x: number, z: number) => {
+      const [i, j] = [Math.floor(x / TEXEL + SIZE / 2), Math.floor(z / TEXEL + SIZE / 2)];
+      return i < 0 || j < 0 || i >= SIZE || j >= SIZE || mask[j * SIZE + i]! < 128;
+    };
+    return open(x, z) || ROUND.some(([c, s]) => open(x + c * reach, z + s * reach));
   }
 
   private solve(): void {
