@@ -23,6 +23,7 @@ import { CityGeometry, FIRST_DECAL } from './scene-gpu/cityGeometry';
 import { DepthGrid } from './scene-gpu/depthGrid';
 import { Views } from './scene-gpu/views';
 import { Sky } from './sky/sky';
+import { Spare } from './spare';
 import { PictureQueue } from './textures/pictureQueue';
 import { setTextureDetail } from './textures/textureArray';
 import { Fleet } from './vehicles/fleet';
@@ -78,6 +79,8 @@ export class Engine {
   /** Everything built from `city` materials that stands still, by part. */
   readonly geometry: CityGeometry;
   private readonly pictures: PictureQueue;
+  /** Time for work that may wait. */
+  readonly spare = new Spare();
   readonly sky: Sky;
   readonly lights: Lights;
   readonly props: Props;
@@ -285,6 +288,7 @@ export class Engine {
     this.sky.update(dt);
     this.fieldLens.update(dt);
     this.lights.update(dt, this.camera);
+    this.spare.run((ms) => this.lights.settle(ms), this.lights.rush);
     this.gi.update(dt);
     this.fog.update(dt, this.camera);
     this.water.update(dt);
@@ -296,6 +300,7 @@ export class Engine {
     this.pipeline.render(dt);
     this.frames++;
     this.pipeline.endTiming(dt);
+    this.spare.refill();
     const s = this.stats;
     s.cpuMs += (performance.now() - t0 - s.cpuMs) * 0.1;
     s.fps += (1 / Math.max(dt, 1e-3) - s.fps) * 0.05;

@@ -59,9 +59,7 @@ const RAMPS: Record<FieldKind, LensRamp> = {
 /** How well a room meets one condition: dark, warm, pale gold. */
 const WEIGHT: LensRamp = [0x12121a, 0x7a4526, 0xffe9b0];
 
-/** Milliseconds per frame for rooms further from an edit. */
-const CATCH_UP = 3;
-/** The same while a whole city is on its way. */
+/** Milliseconds per frame for drawing rooms while a whole city is on its way. */
 const LOADING = 24;
 
 /** Somewhere to sit or a way in. Yaw 0 looks along -z. */
@@ -143,7 +141,7 @@ export class CityScene {
     this.sound = new Soundscape(engine, town);
     this.hour = this.hourShown = engine.env.hour;
     this.cutsSeen = this.orbit.cuts;
-    town.onChange((e) => this.onEdits(e));
+    town.onChange((e) => engine.spare.run(() => this.onEdits(e), Infinity));
     // The renderer holds on to buffers of anything it has drawn until it hears otherwise.
     engine.scene.addEventListener('childremoved', ({ child }) => child.traverse((o) => (o as EventDispatcher<{ dispose: object }>).dispatchEvent({ type: 'dispose' })));
   }
@@ -464,17 +462,18 @@ export class CityScene {
     this.slow = Math.max(0, this.slow - dt);
     const world = dt * (this.slow > 0 ? lerp(1, 0.04, clamp01(this.slow * 9)) : 1);
     if (this.formationView.update(world)) this.redrawn(new Set());
+    const { spare } = this.engine;
     if (this.unsettled && --this.unsettled === 0) {
-      this.resettle();
+      spare.run(() => this.resettle(), Infinity);
       if (this.news) this.unsettled = 2;
-    } else if (this.unsettled === 1) this.report();
-    else if (this.architecture.behind) {
-      const changed = this.architecture.flush(this.arriving.length ? LOADING : CATCH_UP);
-      if (changed) {
+    } else if (this.unsettled === 1) spare.run(() => this.report(), Infinity);
+    else if (this.architecture.behind)
+      spare.run((ms) => {
+        const changed = this.architecture.flush(ms);
+        if (!changed) return;
         this.redrawn(changed);
         this.stagger(this.arriving.splice(0), true);
-      }
-    }
+      }, this.arriving.length ? LOADING : 0);
     const { walk } = this;
     const visitor = this.cameraMode === 'walk' ? { x: walk.position.x, y: walk.position.y, z: walk.position.z, yaw: walk.yaw, sitting: walk.sitting } : null;
     const { life } = this;
