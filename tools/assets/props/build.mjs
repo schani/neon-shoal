@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join, resolve } from 'node:path';
 import { bake } from './bake.mjs';
 import { FAR } from './far.mjs';
-import { isCut, KIND, levels, pack, weld } from './lods.mjs';
+import { compact, isCut, KIND, levels, pack, simplify, weld } from './lods.mjs';
 import { HALF, material, quarter } from './materials.mjs';
 import { build as buildCode } from './models.mjs';
 import { place } from './place.mjs';
@@ -80,8 +80,8 @@ for (const e of LIST) {
   const far = (FAR[e.name]?.(raw, e, g) ?? []).map(({ error, parts }) => ({ ...weld(parts.map(layered)), error }));
   if (far.length) {
     packed.solid.splice(-far.length, far.length, ...far);
-    // Its wire guards are drawn on the boxes.
-    if (packed.cut) packed.cut = packed.solid.map((l, i) => (far.includes(l) ? { v: new Float32Array(0), index: new Uint32Array(0), error: l.error } : packed.cut[Math.min(i, packed.cut.length - 1)]));
+    // Wire guards belong to the levels before.
+    if (packed.cut) packed.cut = [packed.cut[0], compact(simplify(packed.cut[0], packed.cut[0].index.length / 6)), { v: new Float32Array(0), index: new Uint32Array(0), error: far[0].error }];
   }
   save(e, packed, t0);
 }
