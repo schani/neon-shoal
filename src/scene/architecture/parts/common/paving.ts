@@ -158,7 +158,6 @@ export class Paving {
 
   private gutter(points: readonly Rim[]): void {
     const { plan, look, c } = this;
-    const { w } = this;
     const wide = 0.3;
     const y = (r: Rim, out: number): number => plan.lane(r.x + r.ox * out, r.z + r.oz * out).y;
     if (look.drain === 'gutter') {
@@ -184,7 +183,6 @@ export class Paving {
       else flat([look.gutter[0], shade(look.gutter[1], (s - 0.5) * 0.2), look.gutter[2]], 0, 1 - joint * 2, s > 0.9 ? -0.006 : 0);
       flat([look.gutter[0], 0x101010, 1], 1 - joint * 2, 1, 0.012);
     });
-    void w;
   }
 
   /** Flush stone bands that divide a square into fields. */

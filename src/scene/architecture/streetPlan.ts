@@ -65,6 +65,17 @@ export interface Rim {
   sz: number;
 }
 
+/** Foot of a lamp post or utility pole. */
+export interface Post {
+  x: number;
+  z: number;
+  /** Unit vector out into the lane. */
+  ox: number;
+  oz: number;
+  /** Of the cells that share this corner, ours draws it. */
+  own: boolean;
+}
+
 const smooth = (a: number, b: number, v: number): number => {
   const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -257,6 +268,42 @@ export class StreetPlan {
   /** On the pavement or the quay's edge. */
   paved(x: number, z: number): boolean {
     return this.out(x, z).f < 1;
+  }
+
+  /** Where a post stands at corner k: in the pavement near the kerb, on the way to the next corner across the lane. Posts keep their distance. */
+  post(k: number): Post | null {
+    if (!this.bound[k]) return null;
+    const { town } = this;
+    const { quads, verts, vertCells } = town.grid;
+    const v = quads[this.cell * 4 + k]!;
+    const ways = new Map<number, number>();
+    const streets: number[] = [];
+    for (const c of vertCells[v]!) {
+      const i = [0, 1, 2, 3].find((q) => quads[c * 4 + q] === v)!;
+      const open = isStreet(town, c);
+      if (open) streets.push(c);
+      for (const e of [1, 3]) {
+        const u = quads[c * 4 + ((i + e) & 3)]!;
+        if (hash(u, 1, 818) > hash(v, 1, 818)) return null;
+        ways.set(u, (ways.get(u) ?? 0) + (open ? 1 : 0));
+      }
+    }
+    const to = [...ways].filter(([, n]) => n === 2).sort(([a], [b]) => hash(v, a, 819) - hash(v, b, 819))[0]?.[0];
+    if (to === undefined) return null;
+    const [dx, dz] = [verts[to * 2]! - verts[v * 2]!, verts[to * 2 + 1]! - verts[v * 2 + 1]!];
+    const l = Math.hypot(dx, dz) || 1;
+    const d = (vertCells[v]!.some((c) => town.has(c, 1)) ? this.walk(v) : QUAY_WALK) - 0.3;
+    return { x: verts[v * 2]! + (dx / l) * d, z: verts[v * 2 + 1]! + (dz / l) * d, ox: dx / l, oz: dz / l, own: Math.min(...streets) === this.cell };
+  }
+
+  /** Foot of the building at corner k, with its height in storeys up to 4; null where none stands. */
+  wall(k: number): { x: number; z: number; floors: number } | null {
+    const { town } = this;
+    const b = town.grid.vertCells[town.grid.quads[this.cell * 4 + k]!]!.filter((c) => town.has(c, 1));
+    if (!b.length) return null;
+    const rise = (c: number): number => [2, 3, 4].findIndex((l) => !town.has(c, l)) + 1 || 4;
+    const [x, z] = this.foot(k);
+    return { x, z, floors: Math.max(...b.map(rise)) };
   }
 
   /** Follow a ray from the wall to the kerb line. */

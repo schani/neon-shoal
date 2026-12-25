@@ -12,3 +12,4 @@ export * from './under';
 export * from './lamps';
 export * from './paving';
 export * from './furniture';
+export * from './posts';

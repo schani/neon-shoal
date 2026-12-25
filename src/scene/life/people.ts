@@ -647,7 +647,9 @@ export class People {
   /** Hand this frame's state to the body. */
   private show(p: Person, dt: number, rain: boolean): void {
     const { puppet } = p.body;
-    Object.assign(puppet, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, turn: p.turn, speed: p.speed, lookYaw: p.lookYaw, lookPitch: p.lookPitch, presence: p.presence });
+    // Seats stand at their own height.
+    const y = p.y + (p.settled && p.spot?.seat ? 0 : this.world.ground.relief(p.x, p.y, p.z));
+    Object.assign(puppet, { x: p.x, y, z: p.z, yaw: p.yaw, turn: p.turn, speed: p.speed, lookYaw: p.lookYaw, lookPitch: p.lookPitch, presence: p.presence });
     const busy = p.doing === 'sit' || p.doing === 'dangle' || p.doing === 'eat' || p.doing === 'serve' || p.doing === 'fall';
     p.body.act({ doing: p.doing, settled: p.settled, brolly: rain && p.look.brolly && !busy, seat: p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55 });
     puppet.advance(dt);
