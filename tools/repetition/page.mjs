@@ -3,6 +3,8 @@ import { doubles, each, itself, LIMITS, prepare, STOREY } from './measure.mjs';
 
 const LEVELS = 26;
 const INSET = 0.35;
+/** Left out at either end of a front: corners, and sky where walls step back. */
+const EDGE = 0.9;
 const DECK = 1.6;
 /** Pixels per metre of a straightened façade. */
 const SCALE = 20;
@@ -10,10 +12,11 @@ const SCALE = 20;
 export const HOUR = 12;
 const WEATHER = 'clear';
 
-/** The district on show: its fronts, straightened pictures of them, and crops for the contact sheet. */
+/** The district on show: its fronts, those taken in one picture each, straightened pictures of them, and pictures for the sheet. */
 let fronts = [];
+let views = [];
 let strips = [];
-let crops = [];
+let photos = [];
 
 const hash = (a, b = 0) => {
   let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 7, 0xc2b2ae35);
@@ -56,7 +59,7 @@ function lineup(grid, style) {
     for (let e = 0; e < 4; e++) {
       const n = g.normal(c, e);
       const d = -(n[0] * x + n[1] * z) / r;
-      if (d > 0.9) facing.push({ c, e, r, a: Math.atan2(z, x), d });
+      if (d > 0.88) facing.push({ c, e, r, a: Math.atan2(z, x), d });
     }
   }
   const put = (walls, hue, floors) => {
@@ -72,7 +75,7 @@ function lineup(grid, style) {
     const wish = [1, 2, 3, 2][i % 4];
     let top = null;
     for (const f of facing) {
-      if (near(f.a, angle) > 0.09) continue;
+      if (near(f.a, angle) > 0.15) continue;
       const walls = [[f.c, f.e]];
       while (walls.length < wish) {
         const n = g.next(...walls.at(-1));
@@ -123,66 +126,84 @@ export async function still({ scene, engine, town }) {
   town.load(new Uint8Array(town.rooms.length));
   await frames(40);
   scene.life.rebuild = scene.life.update = () => {};
-  engine.setQuality('high');
+  engine.setQuality('performance');
   engine.pipeline.pin?.(1);
+  // Clear air: haze flattens the higher floors.
+  const { G } = await import(/* @vite-ignore */ `${location.origin}/src/engine/globals.ts`);
+  Object.defineProperty(G.fogDensity, 'value', { get: () => 0, set() {} });
+  // A plain lens, and stops enough to see into the shade.
+  Object.assign(engine.pipeline.lens, { glare: 0, vignette: 0, grain: 0, aberration: 0 });
 }
 
-export async function light({ game, engine }, hour) {
+const lens = (scene, stops) => scene.setPhotoLens({ aperture: 0, focus: 0, exposure: stops, fov: 35, roll: 0, grade: 'neutral' });
+
+export async function light({ game, engine, scene }, hour) {
+  lens(scene, hour === HOUR ? 1.8 : 0.6);
   game.setHour(hour);
   game.setWeather(WEATHER);
   engine.env.hour = hour;
   engine.env.weather = WEATHER;
   engine.env.settle();
-  await frames(30);
-  return fronts.filter((f) => f.kind === 'tower').length;
+  await frames(12);
 }
 
-/** Build the line-up of a district. Returns how many fronts there are to look at. */
+/** Build the line-up of a district. Returns how many pictures it takes, first the towers. */
 export async function raise(ns, style) {
   const { rooms, facades } = lineup(ns.grid, style);
-  [fronts, strips, crops] = [facades, [], []];
+  [fronts, strips, photos] = [facades, [], []];
+  views = [];
+  fronts.forEach((f, i) => {
+    const last = views.at(-1);
+    if (last && fronts[last[0]].kind === f.kind && last.length < 3) last.push(i);
+    else views.push([i]);
+  });
   ns.town.load(rooms);
   await light(ns, HOUR);
-  await frames(60);
-  return fronts.length;
+  await frames(24);
+  return { all: views.length, towers: views.filter(([i]) => fronts[i].kind === 'tower').length };
 }
 
-/** Look at a front from across the harbour, `turn` radians from square. */
-export async function face({ scene, game }, i, turn = 0) {
+/** Look at a few fronts from across the harbour, `turn` radians from square. */
+export async function face({ scene, game }, view, turn = 0) {
   if (game.view.mode === 'walk') game.build();
-  const f = fronts[i];
-  const all = f.walls.flatMap((v) => v.ends);
+  const some = views[view].map((i) => fronts[i]);
+  const all = some.flatMap((f) => f.walls.flatMap((v) => v.ends));
   const [x, z] = [0, 1].map((k) => all.reduce((s, p) => s + p[k], 0) / all.length);
-  const n = f.walls.map((v) => v.normal).reduce((a, b) => [a[0] + b[0], a[1] + b[1]]);
-  const tall = f.to * STOREY + 7;
-  Object.assign(scene.orbit, { yaw: Math.atan2(n[0], n[1]) + turn, pitch: 0.03, distance: Math.max(34, tall / 2 / Math.tan((17 * Math.PI) / 180)) });
+  const n = some.flatMap((f) => f.walls).map((v) => v.normal).reduce((a, b) => [a[0] + b[0], a[1] + b[1]]);
+  const wide = Math.max(...all.map((p) => Math.hypot(p[0] - x, p[1] - z))) * 2 + 4;
+  const tall = Math.max(...some.map((f) => f.to)) * STOREY + 7;
+  const half = Math.tan((17 * Math.PI) / 180);
+  Object.assign(scene.orbit, { yaw: Math.atan2(n[0], n[1]) + turn, pitch: turn ? 0.16 : 0.03, distance: Math.max(tall / 2 / half, (wide / 2 / half) * (innerHeight / innerWidth)) });
   scene.orbit.target.set(x, DECK + tall / 2 - 3, z);
   scene.orbit.snap();
-  f.middle = scene.orbit.target.clone();
-  await frames(14);
+  // Enough for the picture to settle.
+  await frames(9);
 }
 
 const load = async (png) => createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
 
-/** Cut a façade out of a screenshot and straighten it, wall by wall. */
-export async function straighten({ engine }, index, png) {
-  const f = fronts[index];
+/** Cut the fronts out of a screenshot and straighten them, wall by wall. */
+export async function straighten({ engine }, view, png) {
   engine.camera.updateMatrixWorld();
   const image = await load(png);
   const g = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true });
   g.drawImage(image, 0, 0);
   const src = g.getImageData(0, 0, image.width, image.height).data;
+  for (const i of views[view]) strips[i] = cut(engine, fronts[i], src, image);
+}
+
+function cut(engine, f, src, image) {
   const [y0, y1] = [DECK + (f.from - 1) * STOREY, DECK + f.to * STOREY];
   const parts = f.walls.map(({ ends: [a, b], normal: n }) => {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     return { l, at: (u) => [a[0] + ((b[0] - a[0]) * u) / l - n[0] * INSET, a[1] + ((b[1] - a[1]) * u) / l - n[1] * INSET] };
   });
-  const width = Math.floor(parts.reduce((s, p) => s + p.l, 0) * SCALE);
+  const width = Math.floor((parts.reduce((s, p) => s + p.l, 0) - 2 * EDGE) * SCALE);
   const height = Math.floor((y1 - y0) * SCALE);
   const data = new Float32Array(width * height);
   const color = new Uint8ClampedArray(width * height * 4);
   for (let i = 0; i < width; i++) {
-    let u = (i + 0.5) / SCALE;
+    let u = EDGE + (i + 0.5) / SCALE;
     let k = 0;
     while (k + 1 < parts.length && u > parts[k].l) u -= parts[k++].l;
     const [x, z] = parts[k].at(Math.min(u, parts[k].l));
@@ -202,7 +223,7 @@ export async function straighten({ engine }, index, png) {
       data[j * width + i] = ((0.2126 * color[t] + 0.7152 * color[t + 1] + 0.0722 * color[t + 2]) / 255) ** 2.2;
     }
   }
-  strips[index] = { name: f.name, kind: f.kind, data, width, height, scale: SCALE, color };
+  return { name: f.name, kind: f.kind, data, width, height, scale: SCALE, color };
 }
 
 /** Compare everything with everything. Houses of the street stand next to each other in the list. */
@@ -246,7 +267,7 @@ async function sheet(results, title) {
   const g = canvas.getContext('2d');
   g.fillStyle = '#17191c';
   g.fillRect(0, 0, canvas.width, canvas.height);
-  g.font = '15px sans-serif';
+  g.font = '13px sans-serif';
   g.fillStyle = '#fff';
   g.fillText(title, gap, 20);
   const at = [];
@@ -265,7 +286,7 @@ async function sheet(results, title) {
   results.forEach((q, i) => {
     const [x, y] = at[i];
     g.fillStyle = q.pass ? '#9fe0a0' : '#ff8d7a';
-    g.fillText(`${q.name}  ${Math.max(q.storeys, q.bays).toFixed(2)}  ${Math.round(q.twins * 100)}%`, x, y + strips[i].height * k + 18);
+    g.fillText(`${q.name.replace(/^(.).* /, '$1')}  ${Math.max(q.storeys, q.bays).toFixed(2)}  ${Math.round(q.twins * 100)}%`, x, y + strips[i].height * k + 18);
     if (!q.twin) return;
     const frame = (n, [u, v, w, h]) => g.strokeRect(at[n][0] + u * SCALE * k, at[n][1] + v * SCALE * k, w * SCALE * k, h * SCALE * k);
     g.lineWidth = i === worst ? 5 : 2;
@@ -283,27 +304,16 @@ async function encode(canvas) {
   return btoa(s);
 }
 
-/** Keep the middle of a picture for the contact sheet. */
-export async function crop({ engine }, i, png, row) {
-  const image = await load(png);
-  const f = fronts[i];
-  const wide = (f.walls.reduce((s, { ends: [a, b] }) => s + Math.hypot(b[0] - a[0], b[1] - a[1]), 0) + 9) * (image.height / (2 * engine.camera.position.distanceTo(f.middle) * Math.tan((17.5 * Math.PI) / 180)));
-  crops.push({ image, row, wide: Math.min(image.width, wide) });
+export async function keep(png, row) {
+  photos.push({ image: await load(png), row });
 }
 
-/** Towers in rows: noon and night, from the front and at an angle. */
+/** What was kept, in rows. */
 export async function contacts() {
-  const rows = [...new Set(crops.map((c) => c.row))].map((row) => crops.filter((c) => c.row === row));
-  const k = 0.62;
-  const high = crops[0].image.height * k;
-  const canvas = new OffscreenCanvas(Math.max(...rows.map((r) => r.reduce((a, c) => a + c.wide * k + 6, 6))), rows.length * (high + 6) + 6);
+  const rows = [...new Set(photos.map((p) => p.row))].map((row) => photos.filter((p) => p.row === row));
+  const [w, h] = [800, Math.round((800 * photos[0].image.height) / photos[0].image.width)];
+  const canvas = new OffscreenCanvas(Math.max(...rows.map((r) => r.length)) * (w + 6), rows.length * (h + 6));
   const g = canvas.getContext('2d');
-  rows.forEach((row, j) => {
-    let x = 6;
-    for (const { image, wide } of row) {
-      g.drawImage(image, (image.width - wide) / 2, 0, wide, image.height, x, 6 + j * (high + 6), wide * k, high);
-      x += wide * k + 6;
-    }
-  });
+  rows.forEach((row, j) => row.forEach(({ image }, i) => g.drawImage(image, i * (w + 6), j * (h + 6), w, h)));
   return encode(canvas);
 }

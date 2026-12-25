@@ -63,6 +63,19 @@ describe('a planned façade', () => {
     }
   });
 
+  it('tells where its bays lie, with one more on either side', () => {
+    for (const { c, bays, openings } of slices) {
+      bays.forEach((b, i) => i && expect(b.x0).toBeGreaterThan(bays[i - 1]!.x1));
+      for (const b of bays.slice(1, -1)) expect(b.x1 > 0 && b.x0 < c.w).toBe(true);
+      if (openings.some((o) => o.bay >= 0 && o.bay < 60)) expect(bays.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps a bay between wide corners', () => {
+    const wide = { ...TENEMENT, corner: [1.5, 2.2] } as const;
+    for (const { c } of slices) if (c.w > 2.6 && !c.beside[0] && !c.beside[1]) expect(plan(c, wide).bays.length, `cell ${c.cell} edge ${c.wall.edge}`).toBeGreaterThan(0);
+  });
+
   it('has a door wherever somebody must get out', () => {
     for (const s of slices) if (s.c.door && s.c.w > 1.4) expect(s.openings.some((o) => o.kind === 'door' && o.x1 - o.x0 > 0.85 && o.y0 < 0.05 && o.y1 > 2)).toBe(true);
   });
