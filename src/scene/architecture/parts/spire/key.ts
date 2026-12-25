@@ -1,5 +1,5 @@
 import type { Town } from '../../../../model';
-import { platformsBy, towersOver } from '../common/variety';
+import { leadOf, platformsBy, towersOver } from '../common/variety';
 import { screenHeight } from './crown';
 import { tower, ZONES } from './form';
 import { besides, outlineKey } from './outline';
@@ -21,7 +21,7 @@ export function towerKey(town: Town, cell: number, level: number): number {
     mix(o.design === t.design && o.zone === t.zone ? 1 : 0);
     if (capped) mix(ZONES.indexOf(o.zone) + Math.round(screenHeight({ level, isReserved: () => false }, n, o) * 100) * 16);
   }
-  // One cell of a building carries its mark.
-  if (capped) for (let k = 0; k < 4; k++) mix(tower(town, town.neighbor(cell, k), level).design?.b.id === t.design?.b.id ? 1 : 0);
+  // The lead cell of a building carries its sign.
+  if (capped) mix(tower(town, leadOf(town.grid, cell), level).design?.b.id === t.design?.b.id ? 1 : 0);
   return h;
 }

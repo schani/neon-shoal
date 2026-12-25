@@ -1,4 +1,4 @@
-import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, type PerspectiveCamera, RedFormat, RepeatWrapping, Storage3DTexture, Vector3, Vector4 } from 'three/webgpu';
+import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, type PerspectiveCamera, RedFormat, RepeatWrapping, Storage3DTexture, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { exp, float, Fn, fract, If, int, ivec3, localId, log, Loop, luminance, mix, smoothstep, texture3D, textureStore, uniform, uvec3, vec2, vec3, vec4, workgroupId } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
@@ -6,12 +6,12 @@ import { finite, type N } from '../nodes';
 import { SKY } from '../sky/skyState';
 import { airTint, baseDensity, phase } from './air';
 
-const W = 160;
-const H = 88;
+/** Cells across and up the view, for each finest picture level left out: as many pixels large at 1080p as at 1440p. */
+const GRIDS = [[160, 88], [120, 64]] as const;
 const D = 64;
 const NOISE = 32;
-/** Width of a cell a metre from the eye, for a usual lens. */
-const CELL_WIDTH = 0.008;
+/** Width of the view a metre from the eye, for a usual lens. */
+const VIEW_WIDTH = 1.28;
 /** How much brighter sun and moon shafts are than physics allows. */
 const SHAFTS = 2.4;
 
@@ -38,6 +38,7 @@ export class Froxels {
   /** 1 while the previous frame is of use. */
   private readonly memory: N = u(0);
   private readonly shift: N = u(new Vector4());
+  private readonly grid: N = u(new Vector2(...GRIDS[0]));
   private jumped = true;
   private readonly fresh = volume('fog.fresh');
   private readonly history = volume('fog.history');
@@ -53,9 +54,19 @@ export class Froxels {
     const cloudy = (p: N): N => texture3D(noise, p, 0).r;
     const inject = this.buildInject(cloudy, hid);
     const sum = this.buildSum();
-    inject.dispatchSize = [W / 4, H / 4, D / 4];
-    sum.dispatchSize = [W / 8, H / 8, 1];
     this.kernels = [inject, sum];
+    this.fit(0);
+  }
+
+  /** `coarser`: finest picture levels left out. */
+  fit(coarser: number): void {
+    const [w, h] = GRIDS[Math.min(coarser, GRIDS.length - 1)]!;
+    this.grid.value.set(w, h);
+    for (const t of [this.fresh, this.history, this.sum]) t.setSize(w, h, D);
+    const [inject, sum] = this.kernels;
+    inject.dispatchSize = [w / 4, h / 4, D / 4];
+    sum.dispatchSize = [w / 8, h / 8, 1];
+    this.jumped = true;
   }
 
   /** The picture jumps: forget the light of the last frames. */
@@ -119,14 +130,14 @@ export class Froxels {
       // Of two cells behind each other one rests each frame and carries its light over; what stands behind something wakes every eighth frame.
       (Loop as N)({ start: int(0), end: int(2), name: 'rests' }, ({ rests }: N) => {
         const id: N = block.add(ivec3(0, 0, block.x.add(block.y).add(int(G.frame)).add(rests).add(1).bitAnd(1))).toConst();
-        const middle: N = this.place(this.now, (vec3 as N)(id).add(0.5).div(vec3(W, H, D)).toConst()).toConst();
+        const middle: N = this.place(this.now, (vec3 as N)(id).add(0.5).div(vec3(this.grid, D)).toConst()).toConst();
         const centre = before(middle);
         const turn: N = id.x.add(id.y.mul(3)).add(id.z.shiftRight(1).mul(5)).add(int(G.frame).shiftRight(1)).bitAnd(3);
         If(centre.known.and(rests.equal(1).or(turn.notEqual(0).and(hid(mix(this.now.pos, middle, 0.97), middle.distance(this.now.pos).mul(0.02))))), () => {
           textureStore(this.fresh, uvec3(id), centre.old);
         }).Else(() => {
           const slide: N = fract(this.shift.z.add((vec2 as N)(id.xy).dot(vec2(0.06711056, 0.00583715)).fract().mul(52.9829189))).toConst();
-          const uvw: N = (vec3 as N)((vec2 as N)(id.xy).add(this.shift.xy), float(id.z).add(slide)).div(vec3(W, H, D)).toConst();
+          const uvw: N = (vec3 as N)((vec2 as N)(id.xy).add(this.shift.xy), float(id.z).add(slide)).div(vec3(this.grid, D)).toConst();
           const seen: N = this.place(this.now, uvw).toConst();
           // Cells that dip below the ground hold the air on top of it, or the picture's lowest rows would lose their fog.
           const pos: N = vec3(seen.x, seen.y.max(0.3), seen.z).toConst();
@@ -152,7 +163,7 @@ export class Froxels {
           const beam: N = G.sunColor.mul(gi.sunVisibility(pos)).mul(phase(ray.dot(G.sunDir)).mul(SHAFTS)).mul(SKY.cover.mul(-0.9).add(1));
           const lamps: N = vec3(0).toVar();
           If(veil.greaterThan(0.01), () => {
-            lamps.assign(gi.lamps.air(pos, ray, away.length().mul(CELL_WIDTH).max(0.3)));
+            lamps.assign(gi.lamps.air(pos, ray, away.length().mul(VIEW_WIDTH).div(this.grid.x).max(0.3)));
           });
           // Dust glows towards a low sun and around lamps, and drifts between ochre and ash.
           const shine: N = SKY.glow.mul(ray.dot(SKY.sunPos).max(0).pow(3).mul(0.5)).mul(SKY.dust);
@@ -174,7 +185,7 @@ export class Froxels {
   private buildSum(): N {
     return Fn(() => {
       const xy: N = (workgroupId as N).xy.mul(8).add((localId as N).xy).toConst();
-      const ndc: N = vec2(xy).add(0.5).div(vec2(W, H)).mul(2).sub(1).toConst();
+      const ndc: N = vec2(xy).add(0.5).div(this.grid).mul(2).sub(1).toConst();
       const slant: N = this.now.ahead.add(this.now.right.mul(ndc.x)).add(this.now.up.mul(ndc.y)).length().toConst();
       const light: N = vec3(0).toVar();
       const through: N = float(1).toVar();
@@ -200,14 +211,14 @@ export class Froxels {
   readonly sample: N = Fn(([pos, jitter]: N[]) => {
     const at: N = this.locate(this.now, pos).toConst();
     const slice: N = at.z.mul(D).min(D).toConst();
-    const uvw: N = vec3(at.xy.add(jitter.xy.div(vec2(W, H))), slice.add(jitter.z).sub(0.5).div(D));
+    const uvw: N = vec3(at.xy.add(jitter.xy.div(this.grid)), slice.add(jitter.z).sub(0.5).div(D));
     const s: N = texture3D(this.sum, uvw, 0);
     return mix(vec4(0, 0, 0, 1), s, at.w.mul(this.now.range.w).saturate());
   }, { pos: 'vec3', jitter: 'vec3', return: 'vec4' });
 }
 
 function volume(name: string): Storage3DTexture {
-  const t = new Storage3DTexture(W, H, D);
+  const t = new Storage3DTexture(...GRIDS[0], D);
   t.name = name;
   t.type = HalfFloatType;
   t.minFilter = t.magFilter = LinearFilter;

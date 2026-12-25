@@ -2,6 +2,7 @@ import { CAST, type ContactShadows, Crowd, type Engine, G, Hold, type Piece, typ
 import { DECK_Y, doors, hash, LEVELS, levelTop, nodeCell, nodeId, type NodeId, nodeLevel, Rng } from '../../model';
 import { type Doing, Performer } from './acting';
 import type { Helm } from './boats';
+import { type Cart, inWay, type Streets } from './carts';
 import type { Passage } from './ferry';
 import { carriesBrolly, castFor, caught, type Colours, coloursOf, dress, hangs, keysOf, type Look, outfit, type Part } from './cast';
 import { pastimes, rail } from './leisure';
@@ -85,6 +86,14 @@ interface Person {
 /** Share of the evening crowd still out, by hour. */
 const HOURS: readonly (readonly [number, number])[] = [[0, 0.6], [3, 0.12], [5, 0.15], [8, 0.7], [12, 0.8], [16, 0.75], [20, 1], [22, 1], [24, 0.6]];
 
+/** The walking player, or a camera at eye level, which is given room too. */
+export function lookerOf({ position: eye, matrixWorld }: Engine['camera'], player: Point | null): Looker | null {
+  const { elements: m } = matrixWorld;
+  const level = Math.hypot(m[8]!, m[10]!) || 1;
+  const at = player ?? (Math.abs(eye.y - DECK_Y - 1.7) < 1.5 ? { x: eye.x, y: DECK_Y, z: eye.z } : null);
+  return at && { x: at.x, y: at.y, z: at.z, dx: -m[8]! / level, dz: -m[10]! / level };
+}
+
 /** Never leaves their post. */
 const stays = (p: Person): boolean => p.doing === 'serve' || p.doing === 'guard';
 
@@ -122,7 +131,7 @@ const TRIES = 10;
 const VILLAGE = 60;
 
 /** Pedestrians: a cast with something to do, and the crowd around them. Bodies are the engine's. */
-export class People {
+export class People implements Streets {
   private readonly crowd: Crowd;
   private readonly sight: Sight;
   private readonly wardrobe: Wardrobe;
@@ -135,6 +144,7 @@ export class People {
   private readonly people: Person[] = [];
   private readonly rng = new Rng(4711);
   private actors: readonly Actor[] = [];
+  private carts: readonly Cart[] = [];
   /** Who is on each surface, refreshed every few frames. */
   private readonly onNode = new Map<NodeId, Person[]>();
   private tick = 0;
@@ -223,6 +233,22 @@ export class People {
     if (this.world.rooms < HAMLET) return 0;
     const wish = street?.wish.reduce((a, b) => a + b, 0) ?? 0;
     return Math.min(WALKERS, Math.round(Math.min(wish, this.world.rooms * PER_ROOM) * TIER_SHARE[tier]! * hourShare(G.hour.value) * (1 - 0.2 * G.rain.value)));
+  }
+
+  get street(): Pavement | null {
+    return this.throng.street;
+  }
+
+  seen(s: number): boolean {
+    return this.sight.seen[s] === 1;
+  }
+
+  room(cart: Cart, reach: number): number {
+    return this.throng.room(cart, reach);
+  }
+
+  still(x: number, z: number): number {
+    return this.throng.still(x, z);
   }
 
   /** The crowd, for whoever wants to hear it. */
@@ -435,7 +461,7 @@ export class People {
     const free = new Set(crew);
     for (const p of [...this.people]) if (p.helm && !p.ride && !free.delete(p.helm)) this.remove(p);
     const [helm] = free;
-    if (helm && this.people.length < CAST) this.enter(Object.assign(this.make(0, this.rng.next(), 'sailor'), { helm, node: -1, doing: 'sit', settled: true, presence: 1 }));
+    if (helm && this.people.length < CAST) this.enter(Object.assign(this.make(0, this.rng.next(), 'sailor'), { helm, node: -1, doing: helm.rides ? 'ride' : 'sit', settled: true, presence: 1 }));
   }
 
   private settleActors(): void {
@@ -601,13 +627,14 @@ export class People {
     this.stroll(p);
   }
 
-  update(dt: number, player: Point | null, tier: number, view: View, contact: ContactShadows, crew: readonly Helm[]): void {
+  update(dt: number, player: Point | null, tier: number, view: View, contact: ContactShadows, crew: readonly Helm[], carts: readonly Cart[]): void {
     const { people } = this;
     if (!this.crowd.loaded) return;
     if (this.waiting) {
       this.waiting = false;
       for (const _ of this.rebuild(tier, true));
     }
+    this.carts = carts;
     this.man(crew);
     this.tick++;
     if (this.tick % 4 === 0) {
@@ -679,13 +706,8 @@ export class People {
     others.count = people.length;
     if (this.tick % 30 === 1) this.wanted = this.bustle(tier, throng.street);
     sight.update(eye);
-    this.wardrobe.update(eye);
-    const { elements: m } = engine.camera.matrixWorld;
-    const level = Math.hypot(m[8]!, m[10]!) || 1;
-    // Cameras at eye level are given room too.
-    const at = player ?? (Math.abs(eye.y - DECK_Y - 1.7) < 1.5 ? { x: eye.x, y: DECK_Y, z: eye.z } : null);
-    const looker: Looker | null = at && { ...at, dx: -m[8]! / level, dz: -m[10]! / level };
-    throng.update(dt, G.time.value, eye, looker, view, this.wanted, G.rain.value, others);
+    this.wardrobe.update(eye, dt);
+    throng.update(dt, G.time.value, eye, lookerOf(engine.camera, player), view, this.wanted, G.rain.value, others, this.carts);
     crowd.walk(G.time.value);
     const { walkers: w } = crowd;
     for (let i = 0; i < w.high; i++) if (w.seen[i] === 2) treads.add(eye, w.x[i]!, w.y[i]!, w.z[i]!);
@@ -786,6 +808,13 @@ export class People {
         }
       }
     }
+
+    if (!p.spot?.seat && !stays(p))
+      for (const c of this.carts) {
+        const k = inWay(c, p.x, p.z) * 2.5 * dt * ((p.x - c.x) * c.dz < (p.z - c.z) * c.dx ? -1 : 1);
+        p.x += c.dz * k;
+        p.z -= c.dx * k;
+      }
 
     if (walking || !settled) {
       for (const o of this.onNode.get(p.node) ?? []) {
@@ -952,9 +981,9 @@ export class People {
     const y = p.y + (p.settled && p.spot?.seat ? 0 : p.relief);
     [puppet.x, puppet.y, puppet.z, puppet.yaw, puppet.turn] = [p.x, y, p.z, p.yaw, p.turn];
     [puppet.speed, puppet.lookYaw, puppet.lookPitch, puppet.presence] = [p.speed, p.lookYaw, p.lookPitch, p.presence];
-    const busy = p.doing === 'fall' || (p.settled && ['sit', 'dangle', 'browse', 'serve', 'guard'].includes(p.doing));
+    const busy = p.doing === 'fall' || (p.settled && ['sit', 'ride', 'dangle', 'browse', 'serve', 'guard'].includes(p.doing));
     const brolly = rain && carriesBrolly(p.look) && (!busy || (p.doing === 'sit' && !!p.actor));
-    if (p.rainy !== rain && (p.presence < 0.5 || d > PRIVACY)) p.rainy = rain;
+    if (p.rainy !== rain && (p.presence < 0.5 || d > PRIVACY || (!rain && p.look.burden.coat))) p.rainy = rain;
     p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55, hunch: rain && caught(p.look) && !busy ? 1 : 0 });
     p.open += Math.max(-dt * 2.5, Math.min(dt * 2.5, (brolly && puppet.holding(Hold.umbrella) > 0.7 ? 1 : 0) - p.open));
     const wet = carriesBrolly(p.look) ? puppet.holding(Hold.umbrella) > 0.35 : p.rainy;

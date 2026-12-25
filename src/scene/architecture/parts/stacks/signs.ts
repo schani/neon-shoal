@@ -1,17 +1,46 @@
 import { Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
 import type { Town } from '../../../../model';
-import type { WallCtx } from '../../context';
-import { bladeSign, face, platformsBy, signSeed, signStack } from '../common';
+import type { RoomCtx, WallCtx } from '../../context';
+import { bladeSign, face, type Landmark, landmarkAt, platformsBy, signSeed, signStack } from '../common';
 import { signColor, standing } from './building';
 
 /** Storeys that hang them out. */
 const HUNG = [2, 4, 6, 8];
-/** For `StyleBuilder.key`: which walls there have a street in front. */
-export const signKey = (town: Town, cell: number, level: number): number => (HUNG.includes(level) ? platformsBy(town, cell) : 0);
+/** For `StyleBuilder.key`: which walls there have a street in front, and on the top storey which have open water. */
+export function signKey(town: Town, cell: number, level: number): number {
+  const water = town.has(cell, level + 1) ? 0 : [0, 1, 2, 3].reduce((h, k) => h * 2 + (town.top(town.neighbor(cell, k)) < 0 ? 1 : 0), 0);
+  return water * 16 + (HUNG.includes(level) ? platformsBy(town, cell) : 0);
+}
+const SEAWARD: Landmark = { name: 'stacks seaward', kinds: 6, apart: 40, always: true };
+/** The edge over open water where the top storey of a house in a small town has its name, on the corner or on the roof: guests come by boat. */
+export function seaward(c: RoomCtx): { edge: number; onRoof: boolean } | null {
+  if (c.above > 0 || landmarkAt(c.town.grid, c.cell, SEAWARD) >= (c.under > 0 ? 4 : 3) * c.homely) return null;
+  const { town, cell, level, corners } = c;
+  const free = !c.isReserved(cell, level);
+  const onRoof = free && (c.under === 0 || c.crnd(330) < 0.4);
+  if (!onRoof && c.under === 0) return null;
+  for (let i = 0, k = Math.floor(c.crnd(331) * 4); i < 4; i++, k = (k + 1) & 3) {
+    const n = town.neighbor(cell, k);
+    if (town.top(n) < 0 && (onRoof || corners[k] === 'convex' || corners[(k + 1) & 3] === 'convex')) return { edge: k, onRoof };
+  }
+  return null;
+}
+
+/** A blade down the corner of the upper storeys. */
+function overWater(w: MeshWriter, c: WallCtx): void {
+  const e = c.wall.edge;
+  const own = seaward(c);
+  if (!own || own.onRoof || own.edge !== e || c.opposite < 6 || c.rise > 0) return;
+  const left = c.wall.left === 'convex' && (c.wall.right !== 'convex' || c.frnd(e, 300) < 0.5);
+  // Clear of the stage at the foot of the house.
+  const height = Math.min(2, c.under) * c.h + 0.6 + 0.4 * c.frnd(e, 332);
+  bladeSign(w, signSeed(c, e * 5), left ? 0.2 : c.w - 0.2, c.h - 0.5 - height, height, 2, signColor(c, c.frnd(e, 309)), 0.42, 0.1, { color: undefined, kinds: ['neon', 'channel'] });
+}
 
 /** Signs on brackets over the street up to the ninth floor, the thinner the higher, each at its own depth. */
 export function signs(w: MeshWriter, c: WallCtx): void {
   const e = c.wall.edge;
+  if (c.wall.outBelow < 0) return overWater(w, c);
   if (c.opposite < 4.5 || c.rise > 0 || !c.grounded || !c.town.has(c.wall.outCell, 0)) return;
   const left = c.wall.left !== 'concave' && (c.wall.right === 'concave' || c.frnd(e, 300) < 0.5);
   if (!left && c.wall.right === 'concave') return;

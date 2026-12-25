@@ -116,7 +116,8 @@ export const SHOPS: Record<Trade, Shop> = {
     if (lit) spill(w, h, r(4) < 0.5 ? 0xffd9a6 : FLUORESCENT, 0.24, 0.5);
     w.anchor('door', width >= 1.9 ? door + 0.42 : (a + b) / 2, 0, 0.8);
     if (lit) w.anchor('counter', (a + b) / 2, 0, 0.9);
-    if (r(8) < 0.5) w.prop(r(9) < 0.4 ? 'chalkboard' : r(9) < 0.7 ? 'crate_plastic_red' : 'potted_plant_broad', (a + b) / 2 + 0.4, 0, 0.5, { yaw: (r(10) - 0.5) * 0.8, seed: r(11) });
+    // At the far end from the door, clear of whoever keeps the counter.
+    if (r(8) < 0.5) w.prop(r(9) < 0.4 ? 'chalkboard' : r(9) < 0.7 ? 'crate_plastic_red' : 'potted_plant_broad', door === h.x0 ? b - 0.35 : a + 0.35, 0, 0.5, { yaw: (r(10) - 0.5) * 0.8, scale: r(9) < 0.4 ? 0.68 : 1, seed: r(11) });
   },
 
   /** Closing time: the shutter halfway down, light on the pavement. */

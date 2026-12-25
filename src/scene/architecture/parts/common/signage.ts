@@ -236,17 +236,27 @@ export function posterCase(w: MeshWriter, seed: number, x: number, y: number, he
   signBody(w, slot, x, y, height * slot.aspect, { z, seed, glow: 0.3 });
 }
 
-/** Cloth banner on a pole with a cross-bar, standing at (x, y, z) and facing local ±z. */
+/** Cloth banner looped to a pole and its cross-bar, standing at (x, y, z) and facing local ±z; only its free corner moves. */
 export function flagBanner(w: MeshWriter, seed: number, x: number, y: number, z: number, height = 1.8, wish: SignWish = {}): void {
   const slot = SIGN_SLOTS.flag[w.signs.next % TURNS] ?? newSign(w, 'tall', { ...wish, kinds: ['banner'] });
   const width = height * slot.aspect;
-  w.stream('detail').surface(Mat.plastic, 0xd8d6cc).cylinder(x, y + 0.1, z, y + height + 0.62, 0.012, 0.01, 5, 'top').box(x, y + height + 0.52, z - 0.006, x + width, y + height + 0.535, z + 0.006, '');
-  w.surface(Mat.concrete, 0x8a8a84).cylinder(x, y, z, y + 0.12, 0.17, 0.15, 10, 'top');
-  const sway = 0.05 + 0.1 * seed;
-  const rows = 3;
-  for (let i = 0; i < rows; i++)
-    for (const back of [0, 1])
-      signFace(w, slot, (s, t) => [x + 0.012 + (width - 0.012) * (back ? 1 - s : s), y + 0.52 + height * t, z + sway * (1 - t) ** 2 - back * 0.003], { wear: 0.5 }, [0, i / rows, 1, (i + 1) / rows]);
+  const [x0, y0] = [x + 0.035, y + 0.42 + 0.25 * seed];
+  const top = y0 + height;
+  w.stream('detail').surface(Mat.plastic, 0xd8d6cc).cylinder(x, y + 0.1, z, top + 0.09, 0.012, 0.01, 6, 'top').tube([[x, top + 0.035, z], [x0 + width + 0.02, top + 0.035, z]], 0.007, 4);
+  if (seed < 0.6) w.surface(Mat.concrete, 0x8a8a84, { wear: 0.8 }).cylinder(x, y, z, y + 0.12, 0.17, 0.15, 10, 'top');
+  else w.surface(Mat.plastic, seed < 0.8 ? 0x2f5f92 : 0xb9b7ae, { wear: 0.7 }).box(x - 0.2, y, z - 0.15, x + 0.2, y + 0.11, z + 0.15, 'b');
+  // Loops down the pole and along the bar.
+  w.surface(Mat.fabric, 0xd9d4c6);
+  for (let i = 0, by = top - 0.05; i < 5; i++, by -= (height - 0.1) / 4) w.box(x - 0.017, by, z - 0.017, x0 + 0.004, by + 0.025, z + 0.017, '');
+  for (const s of [0.1, 0.5, 0.9]) w.box(x0 + width * s - 0.012, top - 0.01, z - 0.01, x0 + width * s + 0.012, top + 0.046, z + 0.01, '');
+  const sway = ((seed * 9.1) % 1 < 0.5 ? -1 : 1) * (0.05 + 0.09 * ((seed * 5.3) % 1));
+  const out = (s: number, t: number) => sway * s * (1 - t) ** 1.5 + 0.014 * s * Math.sin(seed * 20 + 7 * t + 4 * s);
+  const [cols, rows] = [2, 4];
+  for (const back of [0, 1])
+    for (let i = 0; i < cols * rows; i++) {
+      const [u, v] = [(i % cols) / cols, Math.floor(i / cols) / rows];
+      signFace(w, slot, (s, t) => [x0 + width * (back ? 1 - s : s), y0 + height * t, z + out(back ? 1 - s : s, t) - back * 0.003], { wear: 0.5 }, [u, v, u + 1 / cols, v + 1 / rows]);
+    }
 }
 
 /** Flat LED strip on the wall plane. */

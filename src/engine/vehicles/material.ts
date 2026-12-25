@@ -98,7 +98,7 @@ export function bodyMaterial({ gi, surfaces, art, film, table, later }: VehicleI
   const scans = [texture(first), texture(first), ...others.map((t) => texture(t))];
   const spin: N = craft.row(Row.beat).w;
   const mask = (dither: N): N => (vehicleMask as N)(craft.coat, uv(), (uv() as N).dFdx(), (uv() as N).dFdy(), spin, G.time, dither, texture(art.map as N), texture(first));
-  m.maskNode = bool(mask(grain()).and(craft.row(Row.paint).w.greaterThan((interleavedGradientNoise as N)((screenCoordinate as N).yx.add((G.frame as N).toFloat().mod(64).mul(3.237))).mul(0.998))));
+  m.maskNode = bool(mask(grain()).and(craft.row(Row.paint).w.greaterThan((interleavedGradientNoise as N)((screenCoordinate as N).yx.add((G.frame as N).toFloat().mod(64).mul(5.588238))).mul(0.998))));
   m.maskShadowNode = bool(mask(float(0.5)).and(craft.row(Row.paint).w.greaterThan(0.5)));
 
   // Runs first; every other slot reads the variables it fills.

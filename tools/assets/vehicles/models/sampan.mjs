@@ -1,6 +1,6 @@
 /** Harbour sampan, seven and a half metres: planks, a canvas roof on hoops, a long-tailed motor, a stern deck to steer from. */
 import { ART } from '../art.mjs';
-import { lathe, move, spin, tube } from '../forms.mjs';
+import { aim, lathe, move, spin, tube } from '../forms.mjs';
 import { Craft } from '../kit.mjs';
 import { merge } from '../mesh.mjs';
 import { fender, lantern } from '../parts.mjs';
@@ -34,6 +34,12 @@ export function sampan(quick = 1) {
   const arch = field((x, y, z) => `sqrt((${x} * ${1 / 0.94}) * (${x} * ${1 / 0.94}) + max(${y} - 0.62, 0.0) * max(${y} - 0.62, 0.0) * ${1 / 1.02}) - 0.97 - ${sag(z)} + 0.012 * abs(floor(${y} * 3.3) - ${y} * 3.3 + 0.5)`, 0.92);
   const roof = arch.shell(0.028).and(ahead(z0 - 0.12)).and(behind(z1 + 0.14)).cut(below(0.52));
   c.solid('canvas', roof, { h: 1.1, tone: (_x, _y, z) => 0.4 + (Math.floor((z - z0) / gap + 9) % 2) * 0.2 });
+  // Its end flaps rolled up along the edge and tied.
+  const hem = Array.from({ length: 29 }, (_, i) => (i / 28) * 1.06 * Math.PI - 0.03 * Math.PI).map((a) => [Math.cos(a) * 0.905, 0.62 + Math.sin(a) * 0.985, 0]);
+  for (const z of [z0 - 0.11, z1 + 0.13]) {
+    c.form('canvas', move(tube(hem, hem.map((_, i) => 0.046 + 0.008 * Math.sin(i * 1.9)), 8), 0, 0, z), { last: 3, tone: () => 0.35 });
+    c.form('rope', merge([5, 10, 14, 18, 23].map((i) => move(aim(lathe([[0.05, -0.014], [0.061, 0], [0.05, 0.014]], 10), hem[i + 1].map((v, k) => v - hem[i - 1][k])), hem[i][0], hem[i][1], z))), { last: 1 });
+  }
   const hoop = Array.from({ length: 17 }, (_, i) => (i / 16) * Math.PI).map((a) => [Math.cos(a) * 0.9, 0.62 + Math.sin(a) * 0.96, 0]);
   const frame = Array.from({ length: hoops }, (_, i) => move(tube([[0.9, 0.36, 0], ...hoop, [-0.9, 0.36, 0]], 0.016, 6), 0, 0, z0 + i * gap));
   for (const [x, y] of [[0, 1.575], [0.6, 1.33], [-0.6, 1.33]]) frame.push(tube([[x, y, z0 - 0.1], [x, y, z1 + 0.1]], 0.014, 5));
@@ -66,8 +72,8 @@ export function sampan(quick = 1) {
   c.form('steel', tube([[0.1, 1.14, -3.4], [0.3, 1.24, -2.95], [0.34, 1.26, -2.75]], 0.014, 6), { last: 0 });
   c.form('rust', tube([[-0.2, 1.05, -3.5], [-0.3, 1.1, -3.5], [-0.32, 1.45, -3.55]], 0.028, 7), { last: 1 });
 
-  lantern(c, 0.05, 1.42, 0.6, { r: 0.075, kind: 'lantern' });
-  lantern(c, 0, 1.36, -1.6, { r: 0.06, kind: 'lantern' });
+  lantern(c, 0.05, 1.18, 0.35, { r: 0.075, kind: 'lantern' });
+  lantern(c, 0, 1.12, -1.25, { r: 0.06, kind: 'lantern' });
   c.form('iron', tube([[-0.34, 0.7, 3.2], [-0.34, 1.5, 3.2]], 0.013, 5), { last: 1 });
   lantern(c, -0.34, 1.56, 3.2, { r: 0.05, kind: 'mast' });
   c.decal(ART.sampanName, [1.8, 0.42, 2.55], [-1, 0, 0], 0.7, 0.15, { both: true, last: 2, on: lines.body });

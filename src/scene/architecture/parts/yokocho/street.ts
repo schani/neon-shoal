@@ -19,7 +19,6 @@ import {
   mixColor,
   nook,
   type Piece,
-  posterCase,
   roller,
   roomBehind,
   shade,
@@ -35,6 +34,8 @@ import {
   wallSign,
   wire,
 } from '../common';
+import { beside } from './beside';
+import { eyeAt, eyeGlass, leaf, leafAt } from './doors';
 import { type Cover, noren, pent } from './eaves';
 import { lanternRow } from './hung';
 import { casing, houses, type Lot, lotOf, type Parcel, REVEAL, shell, timbers } from './house';
@@ -50,7 +51,11 @@ const DYES = [0x2f3d55, 0x6b2f28, 0xa39a86, 0x4a4238, 0x3f5148, 0x7a5a34] as con
 
 interface Front {
   h: Parcel;
+  /** How many houses of this wall come before it that have something beside the door. */
+  i: number;
   trade: Trade;
+  /** Window beside the door of a bar. */
+  eye?: ReturnType<typeof eyeAt>['eye'];
   holes: Hole[];
 }
 
@@ -60,12 +65,15 @@ function frontsOf(c: WallCtx, lot: Lot): Front[] {
   const narrow = c.opposite < 3.5;
   const open = showsRoom(c) ? Math.floor(c.frnd(e, 40) * list.length) : -1;
   let last: Trade | null = null;
+  let before = 0;
   return list.map((h, i): Front => {
     const width = h.x1 - h.x0 - 0.28;
     const stairs = width > 1.1 && roomBehind(c, h.x0 < 0.5 ? { x0: h.x0 + 0.14, x1: h.x0 + 1, y0: 0, y1: 1 } : { x0: h.x1 - 1, x1: h.x1 - 0.14, y0: 0, y1: 1 }, 1.3) > 1.2;
     const trade: Trade = width < 0.9 ? 'back' : i === open && width > 1.7 ? 'counter' : choose(narrow ? PASSAGE : TRADES, h.r(20), last, stairs ? null : 'stairs', width < 1.5 ? 'glass' : null);
     last = trade;
-    return plan(h, trade);
+    const front = { h, i: before, trade, ...plan(c, h, before, trade) };
+    if (trade === 'bar' || trade === 'sliding' || trade === 'shut') before++;
+    return front;
   });
 }
 
@@ -97,26 +105,28 @@ export function street(w: MeshWriter, c: WallCtx): void {
 }
 
 /** The openings a trade needs in this house. */
-function plan(h: Parcel, trade: Trade): Front {
+function plan(c: WallCtx, h: Parcel, i: number, trade: Trade): Pick<Front, 'eye' | 'holes'> {
   const [a, b] = [h.x0 + 0.14, h.x1 - 0.14];
   const width = b - a;
   const flip = h.r(21) < 0.5;
   const top = HEAD - 0.06 + 0.2 * h.r(22);
   const left = (n: number, y1 = top): Hole => ({ x0: flip ? b - n : a, x1: flip ? b : a + n, y0: 0, y1 });
-  if (width < 0.9) return { h, trade, holes: [] };
-  if (trade === 'counter') return { h, trade, holes: [{ x0: a, x1: b, y0: 0, y1: top + 0.16 }] };
-  if (trade === 'sliding') return { h, trade, holes: [left(Math.min(width, 1.6 + 1 * h.r(23)))] };
-  if (trade === 'shut') return { h, trade, holes: [left(Math.min(width, 1.7 + 0.9 * h.r(23)))] };
-  if (trade === 'stairs') return { h, trade, holes: [h.x0 < 0.5 ? { x0: a, x1: a + 0.86, y0: 0, y1: top } : { x0: b - 0.86, x1: b, y0: 0, y1: top }] };
-  if (trade === 'kiosk') return { h, trade, holes: [{ x0: a + 0.1, x1: b - 0.1, y0: 0.86, y1: top - 0.04 }] };
+  if (width < 0.9) return { holes: [] };
+  if (trade === 'counter') return { holes: [{ x0: a, x1: b, y0: 0, y1: top + 0.16 }] };
+  if (trade === 'sliding') return { holes: [left(Math.min(width, 1.6 + 1 * h.r(23)))] };
+  if (trade === 'shut') return { holes: [left(Math.min(width, 1.7 + 0.9 * h.r(23)))] };
+  if (trade === 'stairs') return { holes: [h.x0 < 0.5 ? { x0: a, x1: a + 0.86, y0: 0, y1: top } : { x0: b - 0.86, x1: b, y0: 0, y1: top }] };
+  if (trade === 'kiosk') return { holes: [{ x0: a + 0.1, x1: b - 0.1, y0: 0.86, y1: top - 0.04 }] };
   const door = left(0.72 + 0.12 * h.r(24));
   const from = flip ? a + 0.1 : door.x1 + 0.35;
   const to = flip ? door.x0 - 0.35 : b - 0.1;
-  if (trade === 'glass') return { h, trade, holes: to - from > 0.6 ? [door, { x0: from - 0.2, x1: to + 0.05, y0: 0.4 + 0.3 * h.r(25), y1: top }] : [door] };
-  const size = trade === 'bar' ? 0.34 + 0.2 * h.r(26) : 0.62;
-  const m = (from + to) / 2;
-  const small: Hole[] = to - from > size + 0.1 ? [{ x0: m - size / 2, x1: m + size / 2, y0: trade === 'bar' ? 1.32 : 1.55, y1: trade === 'bar' ? 1.86 : 1.95 }] : [];
-  return { h, trade, holes: [door, ...small] };
+  if (trade === 'glass') return { holes: to - from > 0.6 ? [door, { x0: from - 0.2, x1: to + 0.05, y0: 0.4 + 0.3 * h.r(25), y1: top }] : [door] };
+  if (trade === 'bar') {
+    const { eye, holes } = eyeAt(c, i, h, from, to);
+    return { eye, holes: [door, ...holes] };
+  }
+  const m = from + 0.31 + (to - from - 0.62) * h.r(27);
+  return { holes: to - from > 0.72 ? [door, { x0: m - 0.31, x1: m + 0.31, y0: 1.55, y1: 1.95 }] : [door] };
 }
 
 /** What the name over the door is about. */
@@ -167,7 +177,8 @@ const FRONTS: Record<Trade, Draw> = {
   },
 
   /** Lattice doors with frosted glass, a curtain when the pots are on. */
-  sliding(w, c, { h, holes }, timber) {
+  sliding(w, c, f, timber) {
+    const { h, holes } = f;
     const r = h.r;
     const o = holes[0]!;
     const lit = h.s(30) < 0.72;
@@ -194,39 +205,28 @@ const FRONTS: Record<Trade, Draw> = {
     const m = (o.x0 + o.x1) / 2;
     w.anchor('door', m, 0, 0.75);
     if (lit) w.anchor('counter', m + 0.4, 0, 0.9);
-    menu(w, h, o, r);
-    clutter(w, c, h, o);
+    if (!beside(w, c, f, timber)) clutter(w, c, h, o);
   },
 
-  /** A door, a bell, a window the size of a face. */
-  bar(w, c, { h, holes }, timber, tone) {
+  /** A door, a lamp, a window that shows nothing. */
+  bar(w, c, f, timber, tone) {
+    const { h, i, eye, holes } = f;
     const r = h.r;
-    const [o, eye] = holes as [Hole, Hole | undefined];
-    const paint = mixColor(tone, 0x3a332c, r(30) * 0.5);
+    const [o, ...glass] = holes as [Hole, ...Hole[]];
     const z = h.z - REVEAL;
-    casing(w, o, h.z, timber);
-    w.stream('core').surface(r(31) < 0.6 ? Mat.paintedWood : Mat.chippedPaint, paint, { wear: 0.6 }).rect(o.x0, 0, o.x1, o.y1, z);
     const m = (o.x0 + o.x1) / 2;
-    const pane = { x0: m - 0.14, x1: m + 0.14, y0: 1.3, y1: 1.72 };
-    casing(w, pane, z, shade(paint, -0.2), 0.03, 0.015);
-    glazing(w, pane, z + 0.006, { frame: paint, seed: h.s(31), glow: h.s(32) < 0.75 ? 0.13 : 0, mat: Mat.glassFrosted });
-    w.stream('detail').surface(Mat.steel, 0xd8b070, { wear: 0.6 }).box(o.x1 - 0.12, 0.92, z, o.x1 - 0.09, 1.16, z + 0.05, 'k');
-    if (eye) {
-      casing(w, eye, h.z, timber, 0.04);
-      glazing(w, eye, z, { frame: timber, seed: h.s(33), glow: h.s(32) < 0.6 ? 0.1 : 0, mat: Mat.glassFrosted });
-      if (r(33) < 0.6) barsUp(w.stream('detail').surface(Mat.darkMetal, 0x2a2826), eye.x0, eye.x1, eye.y0, eye.y1, h.z - 0.02, 0.1, 0.012);
-    }
-    // Lamp over the door, name beside it.
-    if (h.s(34) < 0.8) {
-      doorLight(w, c, m, HEAD + 0.3, Math.max(0, h.z), r(34), 70);
-    }
+    const lit = h.s(32) < 0.75;
+    casing(w, o, h.z, timber);
+    leaf(w, leafAt(c, i), o, { z, timber, paint: mixColor(tone, 0x3a332c, r(30) * 0.5), lit, r: (k) => r(300 + k) });
+    for (const g of glass) eyeGlass(w, eye!, g, h.z, z, { timber, lit: h.s(33) < 0.6, r: (k) => r(320 + k) });
+    if (h.s(34) < 0.8) doorLight(w, c, m, HEAD + 0.3, Math.max(0, h.z), r(34), 70, c.wall.edge + i * 2);
     w.anchor('door', m, 0, 0.7);
-    menu(w, h, o, r);
-    clutter(w, c, h, o);
+    if (!beside(w, c, f, timber)) clutter(w, c, h, o);
   },
 
   /** Nobody home, or not until nine. */
-  shut(w, c, { h, holes }, _timber) {
+  shut(w, c, f, timber) {
+    const { h, holes } = f;
     const r = h.r;
     const o = holes[0]!;
     if (r(30) < 0.6) {
@@ -242,7 +242,7 @@ const FRONTS: Record<Trade, Draw> = {
         w.surface(Mat.wood, shade(0xa89880, -r(35 + i) * 0.35), { wear: 0.9 }).box(o.x0 + s * i, 0.02, h.z - 0.12, o.x0 + s * (i + 1) + 0.02, o.y1, h.z - 0.09 + (i % 2) * 0.03, 'kb');
       }
     }
-    clutter(w, c, h, null);
+    if (!beside(w, c, f, timber)) clutter(w, c, h, null);
   },
 
   /** Stairs as steep as a ladder to the bars above, a lit name for each of them. */
@@ -304,35 +304,27 @@ const FRONTS: Record<Trade, Draw> = {
   },
 
   /** Kitchen side: meters, gas, a fan that has seen everything. */
-  back(w, c, { h, holes }, timber) {
+  back(w, c, { h, holes }, timber, tone) {
     const r = h.r;
     const [o, win] = holes as [Hole | undefined, Hole | undefined];
     const z = Math.max(0, h.z);
     if (o) {
       casing(w, o, h.z, timber);
-      w.stream('core').surface(Mat.plywood, 0x9a8c74, { wear: 0.9 }).rect(o.x0, 0, o.x1, o.y1, h.z - REVEAL);
-      w.stream('detail').surface(Mat.steel, 0xffffff, { wear: 0.8 }).box(o.x0 + 0.07, 0.95, h.z - REVEAL, o.x0 + 0.1, 1.1, h.z - 0.05, 'k');
+      leaf(w, r(35) < 0.45 ? 'steel' : r(35) < 0.8 ? 'boards' : 'louvres', o, { z: h.z - REVEAL, timber, paint: mixColor(tone, 0x6a6658, 0.3 + 0.5 * r(36)), lit: false, r: (k) => r(300 + k) });
       w.anchor('door', (o.x0 + o.x1) / 2, 0, 0.7);
     }
     if (win) glazing(w, win, h.z - REVEAL, { frame: 0x7d827f, seed: h.s(30), mat: Mat.glassFrosted, wear: 0.9 });
-    const m = win ? (win.x0 + win.x1) / 2 : (h.x0 + h.x1) / 2;
-    if (h.x1 - h.x0 > 1.4) w.prop('meter_electric', m + 0.1, 1.2, z).prop('meter_electric', m - 0.16, 1.2, z, { seed: r(31) }).prop('switch_box', m + 0.42, 1.1, z);
+    // On the wall beside the door, under its window.
+    const right = !o || h.x1 - o.x1 > o.x0 - h.x0;
+    const [a, b] = o ? (right ? [o.x1 + 0.08, h.x1 - 0.05] : [h.x0 + 0.05, o.x0 - 0.08]) : [h.x0, h.x1];
+    const m = win ? (win.x0 + win.x1) / 2 : (a + b) / 2 - 0.1;
+    if (b - a > 0.8) w.prop('meter_electric', m + 0.1, 1.2, z).prop('meter_electric', m - 0.16, 1.2, z, { seed: r(31) }).prop('switch_box', m + 0.42, 1.1, z);
     if (win && r(32) < 0.7) w.prop('vent_fan_box', win.x0 - 0.02, 2.3, z, { wear: 1 }).decal('grime', win.x0 - 0.35, 2.4, win.x0 + 0.3, 3.2, h.z, { seed: r(33) }).anchor('steam', win.x0, 2.3, z + 0.14, 0.3, 0xe8e2d8);
     clutter(w, c, h, o ?? null);
   },
 };
 
 const BOTTLES = [0x3a2a1c, 0x24402e, 0x8a8f86, 0x5a3a1e, 0x2c3a44, 0xb0a680, 0x6a2a22] as const;
-
-/** What is on tonight: a lit case, a flag at the kerb, or bills pasted over bills. */
-function menu(w: MeshWriter, h: Parcel, o: Hole, r: (k: number) => number): void {
-  const right = h.x1 - o.x1 > o.x0 - h.x0;
-  const [a, b] = right ? [o.x1 + 0.1, h.x1 - 0.1] : [h.x0 + 0.1, o.x0 - 0.1];
-  if (b - a < 0.45) return;
-  const m = right ? a + 0.26 : b - 0.26;
-  if (r(60) < 0.42) posterCase(w, r(61), m, 1.02, 0.56, h.z, { tags: ['food', 'drink'] });
-  else if (r(60) < 0.7) w.decal('flyers', m - 0.25, 0.9, m + 0.25, 1.7, h.z, { seed: r(61) });
-}
 
 /** Crates, gas, bicycles, plants in fish boxes: everything that does not fit indoors, clear of the door. */
 function clutter(w: MeshWriter, c: WallCtx, h: Parcel, door: Hole | null): void {

@@ -44,7 +44,7 @@ const SIGHT = 25;
 const AT_ONCE = 6;
 /** More edits than this at once mean another city. */
 export const MANY = 200;
-/** Highest storey that looks different in a small town. */
+/** Highest storey that looks different in a small town, but for the topmost. */
 const LOW = 3;
 
 type Edges = [EdgeKind, EdgeKind, EdgeKind, EdgeKind];
@@ -138,7 +138,7 @@ export class Architecture {
     const now = Math.ceil(homely(town.roomCount()) * 3) / 3;
     if (now !== this.homely) {
       this.homely = now;
-      for (let c = 0; c < town.grid.cellCount; c++) for (let l = 0; l <= Math.min(LOW, town.top(c)); l++) this.dirty.add(c * LEVELS + l);
+      for (let c = 0; c < town.grid.cellCount; c++) for (let l = 0; l <= town.top(c); l++) if (l <= LOW || !town.has(c, l + 1)) this.dirty.add(c * LEVELS + l);
     }
     const near = new Set<number>();
     const redraw = (p: number, cells: Set<number>): void => {
@@ -310,7 +310,7 @@ export class Architecture {
       for (const side of [0, 1] as const) mix(this.further(cell, k, level, side) * 512);
     }
     for (let k = 0; k < 4; k++) for (let l = Math.max(1, level - 1); l <= level + 1; l++) mix(this.offset(cell, k, l) * 512);
-    if (level <= LOW) mix(this.homely * 3);
+    if (open || level <= LOW) mix(this.homely * 3);
     for (const u of [this.neon, this.films]) mix(u.key(cell * LEVELS + level));
     if (level === 0) for (const p of this.fronts(cell)) mix(this.rooms.get(p)?.feet ?? 0);
     mix(STYLE_BUILDERS[roomStyle(town.get(cell, level))]!.key?.(town, cell, level) ?? 0);

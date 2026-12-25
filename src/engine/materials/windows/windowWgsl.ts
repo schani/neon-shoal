@@ -43,14 +43,30 @@ fn lampLit(r: Room, s: Seen) -> vec3f {
 /** The room by what falls in from the street, as a share of the light on the pane. */
 fn dayLit(s: Seen) -> vec3f { return s.photo * 0.5 / (1.0 + 0.7 * s.q.z * s.q.z); }
 
+/** Ten shades, foot at the bottom. x: metres outside of one, y: how bright it is there. */
+fn shadeOf(n: i32, q: vec2f) -> vec2f {
+  switch n {
+    case 0: { let v = q.y / 0.2; return vec2f(max(abs(v) - 0.5, (abs(q.x) - mix(0.21, 0.1, v + 0.5)) / 0.2) * 0.2, 2.6 - 1.4 * v); }
+    case 1: { return vec2f(max(abs(q.x) - 0.17, abs(q.y) - 0.1), 2.7 - 9.0 * abs(q.y)); }
+    case 2: { return vec2f(length(q) - 0.11, 3.2); }
+    case 3: { let v = clamp(q.y / 0.28 + 0.5, 0.0, 1.0); return vec2f(max(abs(q.y) - 0.14, abs(q.x) - mix(0.19, 0.045, sqrt(v))), 3.0 - 1.6 * v); }
+    case 4: { let l = length(q * vec2f(1.0, 1.12)); return vec2f(l - 0.2, (2.4 - 5.0 * l) * (0.75 + 0.25 * step(0.3, fract(q.y / 0.036)))); }
+    case 5: { return vec2f(max(abs(q.x) - 0.075, abs(q.y) - 0.25), 2.2 + 0.6 * sin(q.y * 95.0)); }
+    case 6: { let x = abs(q.x) - 0.13; return vec2f(min(length(vec2f(x, q.y)), length(q + vec2f(0.0, 0.05))) - 0.055, 3.2 - 12.0 * q.y); }
+    case 7: { return vec2f(max(length(q) - 0.19, -q.y), 0.25 + 9.0 * smoothstep(0.035, 0.01, q.y)); }
+    case 8: { return vec2f(length(q) - 0.035, 13.0); }
+    default: { return vec2f((length(q * vec2f(1.0, 5.0)) - 0.27) * 0.3, 3.0 - 20.0 * q.y); }
+  }
+}
 /** The lamp itself, against the mean light of the room. */
 fn lampSeen(r: Room, o: vec3f, d: vec3f, dist: f32, px: f32) -> f32 {
   let up = r.kind > 0.6 && r.kind <= 0.78; if (up && d.y < 0.02) { return 0.0; }
   let t = select(r.lamp.z / d.z, (r.size.y - 0.08 - o.y) / max(d.y, 0.02), up); let q = o + d * t - r.lamp; let a = px * (dist + t) / max(dist, 0.1);
   if (up) { let e = length(vec2f(q.x, q.z)) - 0.23; return 7.0 * smoothstep(a * 2.0, -a * 2.0, e) * min(1.0, 0.2 / a); }
   if (r.kind > 0.78) { return 11.0 * cBar(q.y, 0.035, a) * smoothstep(0.6 + a, 0.6 - a, abs(q.x)); }
-  let tall = select(0.2, 0.26, r.kind <= 0.4); let v = q.y / tall; let e = max(abs(v) - 0.5, (abs(q.x) - mix(0.21, 0.1, v + 0.5)) / tall) * tall;
-  return smoothstep(a, -a, e) * min(1.0, 0.14 / a) * select(1.2 + 9.0 * smoothstep(-0.3, -0.5, v), 2.6 - 1.4 * v, r.kind <= 0.4);
+  // In every third room it stands out of sight; of the shades only the first six stand on a table.
+  if (fract(r.kind * 57.3) < 0.33) { return 0.0; } let s = 0.75 + 0.6 * fract(r.kind * 91.3);
+  let b = shadeOf(i32(fract(r.kind * 23.7) * select(10.0, 6.0, r.kind <= 0.4)), q.xy / s); return smoothstep(a, -a, b.x * s) * min(1.0, 0.14 / a) * b.y;
 }
 
 /** Card \`n\` of a grid of \`grid\` cells. p: 0..1 from its lower left. Premultiplied. */

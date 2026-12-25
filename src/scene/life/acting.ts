@@ -1,9 +1,9 @@
 import { type Avatar, type Clip, G, Hold, type Piece, Puppet } from '../../engine';
 import type { Look } from './cast';
-import { AMBLING, type Burden, DINING, fitting, hands, type Manner, MANNERS, plain, SEATED, STROLLING } from './manners';
+import { AMBLING, type Burden, DINING, fitting, hands, type Manner, MANNERS, plain, RIDING, SEATED, STROLLING } from './manners';
 import { Pose } from './pavement';
 
-export type Doing = 'walk' | 'idle' | 'sit' | 'dangle' | 'browse' | 'smoke' | 'talk' | 'phone' | 'serve' | 'guard' | 'fish' | 'leave' | 'fall';
+export type Doing = 'walk' | 'idle' | 'sit' | 'dangle' | 'browse' | 'smoke' | 'talk' | 'phone' | 'serve' | 'guard' | 'fish' | 'ride' | 'leave' | 'fall';
 
 /** Clips by sex; which of several depends on the seed. */
 const BOOK = {
@@ -11,9 +11,9 @@ const BOOK = {
   amble: { m: ['oldM', 'strollM2', 'slowM2'], f: ['strollF2', 'slowF2', 'coolF2'] },
   brisk: { m: ['fastM', 'walkM2', 'fastM2'], f: ['fastF', 'walkF', 'fastF2'] },
   jog: { m: ['jogM'], f: ['jogF'] },
-  idle: { m: ['idleM', 'idleM2', 'waitM', 'lookM'], f: ['idleF', 'idleF2', 'waitF'] },
+  idle: { m: ['idleM', 'idleM2'], f: ['idleF', 'idleF2', 'waitF'] },
   talk: { m: ['talkM', 'talkM2', 'talkM3', 'talkM4', 'talkM5', 'talkM6', 'argueM'], f: ['talkF', 'talkF2', 'talkF3', 'talkF4', 'talkF5', 'talkF6', 'argueF'] },
-  listen: { m: ['listenM', 'listenM2', 'listenM3'], f: ['listenF', 'listenF2', 'listenF3'] },
+  listen: { m: ['listenM', 'listenM3'], f: ['listenF', 'listenF2', 'listenF3'] },
   laugh: { m: ['laughM'], f: ['laughF'] },
   think: { m: ['thinkM'], f: ['thinkF'] },
   sit: { m: ['sitM', 'sitM2', 'sitM3', 'sitM4'], f: ['sitF', 'sitF2', 'sitF3'] },
@@ -43,13 +43,13 @@ export function strolling(look: Look, seed: number): Manner {
 const CHAIR = 0.46;
 /** Seconds between two draws on a cigarette, and when in them the smoke comes out; poser.ts moves the hand. */
 const DRAW = [11, 0.27] as const;
-const SERVING: readonly Manner[] = [{ ...plain, act: 'work' }, { ...plain, right: Hold.hip, left: Hold.hip }, { ...plain, act: 'work' }, { ...plain, right: Hold.crossed, left: Hold.crossed }];
-/** On duty: hands folded behind, on the belt, or before them. */
-const GUARDING: readonly Manner[] = [Hold.behind, Hold.hip, Hold.behind, Hold.crossed].map((h) => ({ ...plain, right: h, left: h }));
+const SERVING: readonly Manner[] = [{ ...plain, act: 'work' }, { ...plain, right: Hold.pocket }, { ...plain, act: 'work' }, { ...plain, right: Hold.crossed, left: Hold.crossed }];
+/** On duty: hands folded behind or before them. */
+const GUARDING: readonly Manner[] = [Hold.behind, Hold.crossed].map((h) => ({ ...plain, right: h, left: h }));
 const WAVING: Manner = { ...plain, act: 'wave' };
 const DOING: Partial<Record<Doing, readonly Manner[]>> = {
-  browse: MANNERS[Pose.queue]!, talk: MANNERS[Pose.talk]!, phone: MANNERS[Pose.phone]!, serve: SERVING, guard: GUARDING, dangle: SEATED,
-  smoke: MANNERS[Pose.wait]!.filter((m) => m.holds === 'smoke'), fish: [{ ...plain, act: 'crouch' }, { ...plain, right: Hold.pocket, left: Hold.hip }],
+  browse: MANNERS[Pose.queue]!, talk: MANNERS[Pose.talk]!, phone: MANNERS[Pose.phone]!, serve: SERVING, guard: GUARDING, dangle: SEATED, ride: [RIDING],
+  smoke: MANNERS[Pose.wait]!.filter((m) => m.holds === 'smoke'), fish: [{ ...plain, act: 'crouch' }, { ...plain, right: Hold.pocket }],
 };
 
 /** Chooses clips and hands for what somebody is up to. */
@@ -85,7 +85,7 @@ export class Performer {
   /** Something else every half a minute. */
   private choose(s: { doing: Doing; brolly: boolean; counter: boolean }): Manner {
     const list = s.doing === 'sit' ? (s.counter ? DINING : SEATED) : (DOING[s.doing] ?? MANNERS[Pose.wait]!);
-    const fits = fitting(list, s.doing === 'sit' || s.doing === 'dangle' ? { ...this.burden, hanging: false } : this.burden, s.brolly);
+    const fits = fitting(list, s.doing === 'sit' || s.doing === 'dangle' || s.doing === 'ride' ? { ...this.burden, hanging: false } : this.burden, s.brolly);
     return fits[Math.floor(G.time.value / 27 + this.seed * 91) % (fits.length || 1)] ?? plain;
   }
 

@@ -1,5 +1,6 @@
 import type { View, Walkers } from '../../engine';
 import { DECK_Y, nodeCell, Rng } from '../../model';
+import { type Cart, inWay } from './carts';
 import type { Point } from './motion';
 import { DOUBLED, Lookalikes } from './lookalikes';
 import { GOALS, Pavement, Pose } from './pavement';
@@ -154,7 +155,7 @@ export class Throng {
   private readonly ground: Float32Array;
   private readonly feltX: Float32Array;
   private readonly feltZ: Float32Array;
-  private readonly head = new Int16Array(SIDE * SIDE);
+  private readonly head = new Int16Array(SIDE * SIDE).fill(-1);
   private readonly next: Int16Array;
   private readonly px: Float32Array;
   private readonly pz: Float32Array;
@@ -172,6 +173,7 @@ export class Throng {
   private total = 1;
   private frame = 0;
   private swept = 0;
+  private carts: readonly Cart[] = [];
   private met = 0;
   /** Milliseconds left for looking at strangers in this frame, and when they are over. */
   private left = Infinity;
@@ -516,10 +518,11 @@ export class Throng {
   }
 
   /** `goal`: how many should be out. `rain` makes them hurry. */
-  update(dt: number, time: number, eye: Point, player: Looker | null, view: View, goal: number, rain: number, others: Others): void {
+  update(dt: number, time: number, eye: Point, player: Looker | null, view: View, goal: number, rain: number, others: Others, carts: readonly Cart[] = []): void {
     const { street, walkers: w, state, cell, heed, owed, heading, inView, vx, vz } = this;
     if (!street || !street.count) return;
     const frame = ++this.frame;
+    this.carts = carts;
     const { seen } = this.sight;
     const cut = !!player && dist(player.x - this.was.x, player.z - this.was.z) > LEAP;
     for (let s = 0; s < street.count; s++) inView[s] = seen[s] && view.sees((street.sx[s * 4] + street.sx[s * 4 + 2]) / 2, DECK_Y + 1, (street.sz[s * 4] + street.sz[s * 4 + 2]) / 2, 6) ? 1 : 0;
@@ -751,6 +754,7 @@ export class Throng {
 
     if (state[i] === State.stand) {
       this.idle(i, dt, time, player);
+      if (state[i] === State.stand && this.carts.some((c) => inWay(c, x, z))) this.stroll(i);
       if (state[i] === State.stand) return;
     }
 
@@ -879,6 +883,16 @@ export class Throng {
       gz = vz[guide] + pullZ * 3 + shove;
     }
 
+    // Out of the way of whatever comes on wheels, a couple to the same side.
+    for (const c of this.carts) {
+      const deep = inWay(c, x, z);
+      if (!deep) continue;
+      const j = this.coupled[i] ? guide : i;
+      const k = deep * 5 * ((w.x[j]! - c.x) * c.dz < (w.z[j]! - c.z) * c.dx ? -1 : 1);
+      gx += c.dz * k;
+      gz -= c.dx * k;
+    }
+
     // Things in the way, then walls and the water's edge.
     for (const o of street.solids[s]!) {
       const ox = x - o.x;
@@ -933,6 +947,34 @@ export class Throng {
       this.goal[i] = rng.int(GOALS);
       this.choose(i, -1, shy);
     } else if (timer[i] > 6 && state[i] === State.seek && post[i] >= 0) this.stroll(i);
+  }
+
+  /** Metres before a cart to the first who is still in its way, `reach` at most. */
+  room(cart: Cart, reach: number): number {
+    const { head, next, px, pz } = this;
+    const { x, z, dx, dz, half } = cart;
+    let free = reach;
+    const [ax, az, bx, bz] = [Math.min(x, x + dx * reach), Math.min(z, z + dz * reach), Math.max(x, x + dx * reach), Math.max(z, z + dz * reach)].map((v) => Math.max(1, Math.min(SIDE - 2, Math.floor(v) + HALF)));
+    for (let b = az - 1; b <= bz + 1; b++)
+      for (let a = ax - 1; a <= bx + 1; a++)
+        for (let j = head[b * SIDE + a]!; j >= 0; j = next[j]!) {
+          const [ox, oz] = [px[j]! - x, pz[j]! - z];
+          const along = ox * dx + oz * dz;
+          if (along > 0.3 && along < free + 0.8 && Math.abs(ox * dz - oz * dx) < half + 0.28) free = Math.max(0, along - 0.8);
+        }
+    return free;
+  }
+
+  /** How many stay where they are about a place. */
+  still(x: number, z: number): number {
+    const { head, next, px, pz, state, size } = this;
+    let n = 0;
+    const [a0, b0] = [Math.floor(x) + HALF, Math.floor(z) + HALF];
+    if (Math.min(a0, b0) < 1 || Math.max(a0, b0) > SIDE - 2) return 0;
+    for (let b = b0 - 1; b <= b0 + 1; b++)
+      for (let a = a0 - 1; a <= a0 + 1; a++)
+        for (let j = head[b * SIDE + a]!; j >= 0; j = next[j]!) if ((j >= size || state[j] === State.stand) && dist(px[j]! - x, pz[j]! - z) < 0.9) n++;
+    return n;
   }
 
   /** Just came into a cell: stay a while if there is a place, though never in front of the player. */

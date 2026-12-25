@@ -14,7 +14,7 @@ export type Floor = 'shaft' | 'plant' | 'sky' | 'loft';
 
 /**
  * The one thing a building is known by from afar at night. floors: offices at work on every other storey. lines: light up the
- * reveals of its piers. crown: a washed cap with the owner's mark. halo: an open frame on the roof, lit from within. stairs: a
+ * reveals of its piers. crown: a washed cap with the owner's sign. halo: an open frame on the roof, lit from within. stairs: a
  * lit slot from foot to head. sky: a lit lobby in mid-air. plant: lamps left on behind the louvres of its machine floors.
  */
 type Gesture = 'floors' | 'lines' | 'crown' | 'halo' | 'stairs' | 'sky' | 'plant';

@@ -222,7 +222,8 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
   const power = grazed ? 0.15 : 0.17;
   // How much of the bright wall a point sees, by its distance from it.
   const spill = (d: number) => power * 0.8 * Math.sqrt(1 - d / Math.hypot(d, 1.7));
-  const from = (x: number, zz: number) => spill(side === 0 ? zz - back : side === 1 ? x - x0 : x1 - x);
+  // A side reaches less of the room, so lamps in the ceiling help.
+  const from = (x: number, zz: number) => (side === 0 ? spill(zz - back) : 0.075 + spill(side === 1 ? x - x0 : x1 - x));
   const at = (y: number) => (y - y0) / full;
   const [v0, v1] = [at(0), at(y1)];
   const fall = (v: number) => 0.8 + 0.2 * Math.sin(Math.PI * (v0 + (v1 - v0) * v));
@@ -230,7 +231,7 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
     const m = Math.max(2, Math.round(length / 1.1));
     if (on && grazed) {
       // Lamps in the slot throw scallops that melt together further down.
-      washed(w0, Mat.plaster, color, m * 3, tall ? 6 : 8, a, n, (u, v) => {
+      washed(w0, Mat.plaster, color, m * 3, 6, a, n, (u, v) => {
         const d = 1 - (v0 + (v1 - v0) * v);
         const scallop = 1 - (0.5 - 0.5 * Math.cos(u * m * Math.PI * 2 + Math.PI)) * 0.55 * Math.exp(-d * 5);
         return (0.07 + 0.26 * Math.exp(-d * full * 0.5)) * scallop;
@@ -243,7 +244,7 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
       const behind = (u: number, v: number) => { const q = a(u, v); return [q[0] - n[0] * 0.02, q[1], q[2] - n[2] * 0.02] as const; };
       dark(w0).quad(behind(0, 0), behind(1, 0), behind(1, 1), behind(0, 1));
       if (c.crnd(433) < 0.6) slats(w0, a, n, length, y1);
-    } else washed(w0, Mat.marble, 0x55585c, 4, 2, a, n, (u, v) => { const q = a(u, v); return from(q[0], q[2]) * fall(v); }, [length, y1]);
+    } else washed(w0, Mat.marble, side ? 0x7c7f82 : 0x55585c, 4, 2, a, n, (u, v) => { const q = a(u, v); return from(q[0], q[2]) * fall(v); }, [length, y1]);
   };
   shiny(w, side === 0, (u, v) => [x0 + wide * u, y1 * v, back], [0, 0, 1], wide);
   shiny(w, side === 1, (u, v) => [x0, y1 * v, z - depth * u], [1, 0, 0], depth);
@@ -317,6 +318,8 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
   if (upper) return;
   const [cy, tallness] = [full / 2, full * 0.9];
   w.light('rect', m, cy, z + 0.12, { color, power: (tall ? 9000 : 5200) * power * power, w: wide * 0.9, h: tallness, shadow: 0.7 });
+  // Over the heads of those who work here, from the side of the street.
+  w.light('spot', m, full - 0.1, z - 0.35, { color, power: tall ? 10000 : 3600, angle: 1, w: 0.4, shadow: 0.5, range: full + 2.5, dir: [0, -1, -0.45 * (3.4 / full)] });
 };
 
 /** Post beside the doors: names of the firms, an intercom, a camera on the frame above. */

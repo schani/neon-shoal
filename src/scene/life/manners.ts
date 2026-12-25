@@ -10,7 +10,7 @@ export interface Manner {
   holds: Piece | null;
 }
 
-const { free, pocket, crossed, phone, ear, smoke, cup, bowl, sticks, page, camera, strap, hip, behind, rail, load, broom } = Hold;
+const { free, pocket, crossed, phone, ear, smoke, cup, bowl, sticks, page, camera, strap, behind, rail, load, broom } = Hold;
 const does = (act: Act, right: number, left: number, holds: Piece | null = null): Manner => ({ act, right, left, holds });
 
 export const plain = does('idle', free, free);
@@ -18,15 +18,14 @@ export const plain = does('idle', free, free);
 const M = {
   pockets: does('idle', pocket, pocket),
   crossed: does('idle', crossed, crossed),
-  hips: does('idle', hip, hip),
-  cocked: does('idle', pocket, hip),
+  pocket: does('idle', pocket, free),
   behind: does('idle', behind, behind),
   strap: does('idle', strap, pocket),
   thinks: does('think', free, free),
   texts: does('idle', phone, pocket, 'phone'),
   types: does('idle', phone, phone, 'phone'),
   calls: does('idle', ear, pocket, 'phone'),
-  rings: does('idle', ear, hip, 'phone'),
+  rings: does('idle', ear, free, 'phone'),
   smokes: does('idle', smoke, pocket, 'smoke'),
   drinks: does('idle', cup, pocket, 'cup'),
   eats: does('idle', sticks, bowl, 'bowl'),
@@ -43,7 +42,7 @@ const M = {
   waits: does('listen', behind, behind),
   sips: does('listen', cup, pocket, 'cup'),
   puffs: does('listen', smoke, pocket, 'smoke'),
-  stands: does('listen', pocket, hip),
+  stands: does('listen', pocket, free),
   laughs: does('laugh', pocket, pocket),
   chuckles: does('laugh', crossed, crossed),
   shares: does('listen', phone, pocket, 'phone'),
@@ -51,20 +50,21 @@ const M = {
 
 /** What people do at each kind of place; those named twice are more common. Neighbours take turns down the list. */
 export const MANNERS: Record<number, readonly Manner[]> = {
-  [Pose.wait]: [M.pockets, M.smokes, M.texts, M.crossed, M.drinks, M.cocked, M.calls, M.reads, M.strap, M.behind, M.types, M.hips, M.smokes, M.squats, M.thinks, M.films],
+  [Pose.wait]: [M.pockets, M.smokes, M.texts, M.crossed, M.drinks, M.pocket, M.calls, M.reads, M.strap, M.behind, M.types, M.smokes, M.squats, M.thinks, M.films],
   [Pose.phone]: [M.texts, M.calls, M.types, M.texts, M.rings, M.types, M.texts],
   [Pose.talk]: [M.listens, M.sips, M.nods, M.laughs, M.puffs, M.stands, M.shares, M.waits, M.listens, M.chuckles],
-  [Pose.queue]: [M.texts, M.pockets, M.crossed, M.types, M.strap, M.cocked, M.behind, M.calls, M.pockets],
+  [Pose.queue]: [M.texts, M.pockets, M.crossed, M.types, M.strap, M.pocket, M.behind, M.calls, M.pockets],
   [Pose.watch]: [M.leans, M.smokes, M.leans, M.films, M.pockets, M.leans, M.drinks, M.texts],
   [Pose.lean]: [M.texts, M.crossed, M.smokes, M.pockets, M.drinks, M.calls, M.types, M.squats, M.eats, M.thinks],
   [Pose.eat]: [M.eats, M.drinks, M.eats, M.smokes, M.eats],
   [Pose.work]: [M.sweeps, M.lifts, M.hauls, M.sweeps, M.brings],
 };
 /** What those who walk with empty hands do when held up. */
-export const HELD_UP: readonly Manner[] = [M.pockets, M.cocked, M.hips, M.behind, M.strap];
+export const HELD_UP: readonly Manner[] = [M.pockets, M.pocket, M.behind, M.strap];
 /** Hands of those who sit: on a bench, and at a counter. */
 export const SEATED: readonly Manner[] = [does('sit', free, free), does('sit', phone, free, 'phone'), does('sit', crossed, crossed), does('sit', smoke, free, 'smoke'), does('sit', cup, free, 'cup'), does('sit', phone, phone, 'phone'), does('sit', page, page, 'news'), does('sit', sticks, bowl, 'bowl')];
 export const DINING: readonly Manner[] = [does('table', sticks, bowl, 'bowl'), does('table', free, free), does('table', sticks, bowl, 'bowl'), does('table', cup, free, 'cup'), does('table', phone, free, 'phone')];
+export const RIDING = does('sit', Hold.bars, Hold.bars);
 /** What keeps those who walk busy, by how common it is. */
 export const STROLLING: readonly (readonly [number, Manner])[] = [
   [0.4, does('walk', free, free)],
@@ -98,7 +98,7 @@ export interface Burden {
 
 /** Those of a list that somebody can do with what they carry and with an umbrella up. */
 export function fitting(list: readonly Manner[], { hanging, straps, coat, hooded }: Burden, brolly: boolean): Manner[] {
-  return list.filter((m) => !(coat && (m.act === 'crouch' || m.right === broom)) && !(hooded && m.right === ear) && !((hanging || brolly) && both(m)) && !(m.right === strap && !straps) && !(m.act === 'think' && (hanging || brolly)) && !(m.act === 'crouch' && hanging) && !(hanging && brolly && m.right !== pocket && m.right !== hip));
+  return list.filter((m) => !(coat && (m.act === 'crouch' || m.right === broom)) && !(hooded && m.right === ear) && !((hanging || brolly) && both(m)) && !(m.right === strap && !straps) && !(m.act === 'think' && (hanging || brolly)) && !(m.act === 'crouch' && hanging) && !(hanging && brolly && m.right !== pocket));
 }
 
 /** The hands, with the umbrella or the bag in the left; the bag moves over when both are out. */

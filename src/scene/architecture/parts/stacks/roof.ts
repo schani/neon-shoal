@@ -3,6 +3,7 @@ import type { RoofCtx } from '../../context';
 import { furnishRoof, type RoofRules, roofscape } from '../../plan';
 import { centreFrame, edgeOut, FRAMES, mixColor, parapet, roofSign, shade } from '../common';
 import { type Block, blockOf } from './building';
+import { seaward } from './signs';
 
 /** What the edge of a roof is made of. */
 const RIMS = ['coped', 'rail', 'breeze', 'screen', 'sheet', 'planted', 'eave'] as const;
@@ -21,12 +22,13 @@ export function stacksRoof(w: MeshWriter, c: RoofCtx): void {
   rim(w, c, f);
   if (c.reserved || c.headroom < 5) return;
   const r = (k: number) => c.crnd(700 + k);
-  // The tall ones sell their skyline.
-  if (c.under >= 3 && c.headroom > 12 && r(70) < 0.35) {
-    const edge = [0, 1, 2, 3].map((k) => (k + Math.floor(r(71) * 4)) % 4).find((k) => c.edges[k] === 'open');
+  // The tall ones sell their skyline, the first ones call the boats.
+  if (c.headroom > 12) {
+    const sea = seaward(c);
+    const edge = sea?.onRoof ? sea.edge : c.under >= 3 && r(70) < 0.35 ? [0, 1, 2, 3].map((k) => (k + Math.floor(r(71) * 4)) % 4).find((k) => c.edges[k] === 'open') : undefined;
     if (edge !== undefined) {
       w.push();
-      roofSign(w, c, edge, c.y, 1.3 + r(72) * 0.7, r(73), r(74) < 0.5 ? c.swatch.neon : c.swatch.neon2);
+      roofSign(w, c, edge, c.y, 1.3 + r(72) * 0.7, r(73), r(74) < 0.5 ? c.swatch.neon : c.swatch.neon2, !!sea?.onRoof);
       w.pop();
     }
   }
