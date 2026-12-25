@@ -9,13 +9,13 @@ import { EVENTS, family, type Light, OPENINGS } from './rules';
 
 /** Kitchens, bathrooms and lifts on the walls towards the neighbours. */
 const FLANKS: Choices<ZoneRule<Light>> = [
-  [{ bay: [1.4, 2.5], uneven: 0.9, pier: [0.3, 1], order: 'columns', odd: 0.24, align: [0, 1], fill: [['small', 3.4], [null, 0.5], ['slot', 1], ['wide', 1.2]] }, 2],
+  [{ bay: [1.4, 2.5], uneven: 0.9, pier: [0.3, 1], order: 'free', align: [0, 1], fill: [['small', 3.4], [null, 0.5], ['slot', 1], ['wide', 1.2]] }, 2],
   [{ bay: [2, 3.2], uneven: 0.8, pier: [0.3, 1], order: 'columns', odd: 0.24, align: [0, 1], fill: [['landing', 1.6], ['small', 2], ['strip', 1.6], ['wide', 1], [null, 0.4]] }, 1.6],
   [{ bay: [2.6, 5], uneven: 0.8, pier: [0.3, 0.9], order: 'rows', odd: 0.3, align: [0, 1], fill: [['strip', 3], ['louvre', 1.4], ['wide', 1.6]] }, 1.2],
   [{ bay: [1.5, 2.4], uneven: 0.6, pier: [0.3, 0.8], order: 'free', align: [0, 1], fill: [['small', 3], ['wide', 2], ['tall', 1.4], ['slot', 0.6], [null, 0.5]] }, 1.6],
 ];
 const BACKS: Choices<ZoneRule<Light>> = [
-  [{ bay: [1.4, 2.2], uneven: 0.8, pier: [0.3, 0.9], order: 'columns', odd: 0.24, align: [0, 1], fill: [['small', 4], ['landing', 1.4], [null, 0.4], ['wide', 1.2]] }, 1.4],
+  [{ bay: [1.4, 2.2], uneven: 0.8, pier: [0.3, 0.9], order: 'free', align: [0, 1], fill: [['small', 4], ['landing', 1.4], [null, 0.4], ['wide', 1.2]] }, 1.4],
   [{ bay: [1.8, 3], uneven: 0.7, pier: [0.3, 0.8], order: 'free', align: [0, 1], fill: [['small', 2.4], ['strip', 1.6], ['landing', 1.4], ['wide', 1.4]] }, 1],
 ];
 /** The bar with the view. */

@@ -215,7 +215,7 @@ export class Facade<K extends string> {
       const wide = o.width === 'bay' ? clear : Math.min(clear, usual(o.width, 0));
       if (wide < least) continue;
       const slack = room - k * wide - (k - 1) * gap;
-      const start = bay.u0 + slack * lerp(rule.align ?? [0.5, 0.5], this.zoneRnd(zone.index, 340 + i));
+      const start = bay.u0 + slack * lerp(rule.align ?? [0.5, 0.5], rule.order === 'free' ? this.rnd(level, i, 24) : this.zoneRnd(zone.index, 340 + i));
       const uses: Choices<Use> = ROOMS[this.aspect];
       return Array.from({ length: k }, (_, nth): Opening<K> => {
         const x = start + nth * (wide + gap) + Math.min(slack, 0.05) * (miss(nth, 20) * 10);
