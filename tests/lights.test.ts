@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import type { Emitter } from '../src/engine/geometry/meshWriter';
 import { type Light, sound } from '../src/engine/lights/light';
-import { LightGrid } from '../src/engine/lights/lightGrid';
+import { CELL_COUNT, CELL_SLOTS } from '../src/engine/lights/lamps.wgsl';
+import { type Box, LightGrid, type Point } from '../src/engine/lights/lightGrid';
 
 const emitter = (r: number): Emitter => ({ x: 0, y: 1, z: 2, r, g: 1, b: 1, mode: 0 });
 const light = (o: Partial<Light>): Light => ({ kind: 'spot', x: 0, y: 1, z: 2, dir: [0, -1, 0], along: [1, 0, 0], r: 1, g: 1, b: 1, range: 5, angle: 1, w: 0.2, h: 1, mode: 0, shadow: 0, part: 0, ...o });
@@ -17,22 +18,49 @@ it('keeps broken lamps out of the city and names their group once', () => {
 });
 
 it('leaves no removed lamp in the grid, however crowded it was and whoever waited for a veil', () => {
-  const lights: (Light | null)[] = [];
-  const grid = new LightGrid(lights, () => true, () => [0, 0, 0]);
+  const grid = new LightGrid(() => true);
   const random = (k: number) => Math.abs(Math.sin(k * 127.1) * 43758.5) % 1;
-  for (let id = 0; id < 100; id++) lights.push(null);
-  for (let id = 100; id < 180; id++) lights.push(light({ kind: 'point', x: random(id) * 6, y: random(id + 0.3) * 6, z: random(id + 0.7) * 6, range: 1 + random(id + 0.9) * 4, r: 1 + random(id + 0.1) }));
-  const added = new Set<number>();
+  const lamp = (id: number) => light({ kind: 'point', x: random(id) * 6, y: random(id + 0.3) * 6, z: random(id + 0.7) * 6, range: 1 + random(id + 0.9) * 4, r: 1 + random(id + 0.1) });
+  const placed = new Set<number>();
   for (let step = 0; step < 500; step++) {
     const id = 100 + Math.floor(random(step + 0.5) * 80);
-    const l = lights[id];
-    if (l && !added.has(id)) {
-      added.add(id);
-      grid.add(id);
-    } else if (l && random(step + 0.2) < 0.5) {
-      lights[id] = null;
-      grid.remove(id, l);
+    if (!placed.has(id)) {
+      placed.add(id);
+      grid.place(id, lamp(id), [0, 0, 0], []);
+    } else if (random(step + 0.2) < 0.5) {
+      placed.delete(id);
+      grid.remove(id);
     }
-    if (step % 10 === 0) expect(() => grid.flush()).not.toThrow();
+    if (step % 10) continue;
+    grid.flush();
+    expect(held(grid).filter(([, other]) => !placed.has(other))).toEqual([]);
   }
 });
+
+it('after a wall has gone up or down holds the same lamps as a grid made afresh', () => {
+  // Voxels of 1.5 m from (-144, -3, -144); a wall stands across x = 0.
+  const walls = new Set<number>();
+  const sees = (from: Point, x: number, _y: number, z: number) => !(walls.has(z >> 2) && from[0] < 0 !== x * 1.5 - 144 < 0);
+  const grid = new LightGrid(sees);
+  const lamps = Array.from({ length: 40 }, (_, i) => light({ kind: 'point', x: (i % 8) * 3 - 11, y: 4, z: Math.floor(i / 8) * 4 - 8, range: 12, r: 1 + i }));
+  const at = (l: Light): Point => [l.x, l.y, l.z];
+  const place = (g: LightGrid, changed: readonly Box[]) => lamps.forEach((l, id) => g.place(id, l, at(l), changed));
+  place(grid, []);
+  for (const piece of [23, 24, 25, 24, 22, 23]) {
+    if (!walls.delete(piece)) walls.add(piece);
+    place(grid, [[-20, -3, piece * 6 - 144, 20, 40, piece * 6 - 138]]);
+    grid.flush();
+    const fresh = new LightGrid(sees);
+    place(fresh, []);
+    fresh.flush();
+    expect(held(grid).join(' ')).toBe(held(fresh).join(' '));
+  }
+});
+
+/** What a grid holds, as cells with lamps. */
+function held(grid: LightGrid): [cell: number, id: number][] {
+  const slots = new Uint16Array(grid.buffer.array.buffer, 0, CELL_COUNT * CELL_SLOTS);
+  const out: [number, number][] = [];
+  for (let c = 0; c < CELL_COUNT; c++) for (let i = 1; i <= slots[c * CELL_SLOTS]!; i++) out.push([c, slots[c * CELL_SLOTS + i]!]);
+  return out;
+}

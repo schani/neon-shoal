@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGrid, decodeTown, demoTown, DEMOS, encodeTown, footprint, homely, LEVELS, packRoom, pick, placement, Town, walls } from '../src/model';
+import { createGrid, decodeTown, demoTown, DEMOS, encodeTown, footprint, homely, LEVELS, packRoom, pick, placement, Town, turnsOf, walls } from '../src/model';
 
 const grid = createGrid();
 
@@ -93,4 +93,13 @@ describe('pick', () => {
     expect(placement(t, side)!.cell).not.toBe(c);
     expect(LEVELS).toBe(26);
   });
+});
+
+it('no two cells within 80 m have the same turn', () => {
+  const grid = createGrid();
+  const turns = turnsOf(grid);
+  const { centers, cellCount } = grid;
+  for (let a = 0; a < cellCount; a++)
+    for (let b = 0; b < a; b++)
+      if (turns[a] === turns[b] && Math.hypot(centers[a * 2]! - centers[b * 2]!, centers[a * 2 + 1]! - centers[b * 2 + 1]!) < 80) expect.unreachable(`${a} ${b}`);
 });

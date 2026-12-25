@@ -4,7 +4,7 @@ import { type Character, CHARACTERS, characterAt } from './character';
 import { stack } from './clutter';
 import { at } from './frames';
 import { AQUA_TUBE, nits, ROSE_TUBE } from './lamps';
-import { wallSign } from './signage';
+import { newSign, signBody } from './signage';
 import { perDistrict, spread } from './spread';
 
 type Rnd = (i: number) => number;
@@ -76,9 +76,11 @@ const boxSign: Item = (w, r) => {
   const turn = Math.PI / 2 + (r(2) - 0.5) * 0.5;
   at(w, 0, 0, 0, turn, () => {
     w.stream('detail').surface(Mat.metal, 0x3a3d3e, { wear: 0.7 }).box(-0.24, 0.12, -0.085, 0.24, 1.18, 0.085, '').box(-0.2, 0, -0.2, -0.15, 0.12, 0.2, 'b').box(0.15, 0, -0.2, 0.2, 0.12, 0.2, 'b');
-    wallSign(w, 'tall', seed, 0, 0.17, 0.96, 0.42, color, 0.36, 0.09);
+    const slot = newSign(w, 'tall', { color });
+    const width = Math.min(0.42, 0.96 * slot.aspect);
+    signBody(w, slot, 0, 0.17, width, { z: 0.09, seed, glow: 0.36 });
     w.push().rotate('y', Math.PI);
-    wallSign(w, 'tall', seed, 0, 0.17, 0.96, 0.42, color, 0.36, 0.09);
+    signBody(w, slot, 0, 0.17, width, { z: 0.09, seed, glow: 0.36 });
     w.pop();
     for (const e of [-1, 1]) w.light('rect', 0, 0.65, 0.12 * e, { color, power: nits(0.36) * 0.45, w: 0.4, h: 0.9, dir: [0, 0, e], along: [e, 0, 0], range: 6 });
   });

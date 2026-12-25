@@ -13,6 +13,11 @@ const RUN = VOX_X * BRICK * BRICK;
 /** Share of a flickering emitter that is baked in. The rest is added as a moving light. */
 export const STEADY = 0.5;
 
+/** First and last voxel of a box. */
+export type Voxels = readonly [number, number, number, number, number, number];
+
+const { min, max } = Math;
+
 interface Queue {
   writeTexture(dst: object, data: ArrayBufferView, layout: object, size: object): void;
 }
@@ -30,7 +35,8 @@ export class VoxelField {
   /** Bricks holding any emitter. */
   readonly lit = new Uint8Array(BRICK_COUNT);
   private readonly occupied = new StorageBufferAttribute(new Uint32Array(BRICK_COUNT), 1);
-  private readonly touched = new Set<number>();
+  /** By brick, the box that changed in it: first and last voxel. */
+  private readonly touched = new Map<number, Voxels>();
   private readonly head = new Int32Array(BRICK_COUNT);
   private readonly keys = new Float64Array(BRICK_COUNT);
   private readonly lastKeys = new Float64Array(BRICK_COUNT);
@@ -52,20 +58,28 @@ export class VoxelField {
   /** Announce that `voxels` changed inside a box, in voxel coordinates with inclusive ends. */
   touch(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): void {
     for (let z = z0 >> 3; z <= z1 >> 3; z++)
-      for (let y = y0 >> 3; y <= y1 >> 3; y++) for (let x = x0 >> 3; x <= x1 >> 3; x++) this.touched.add(x + BRICKS_X * (y + BRICKS_Y * z));
+      for (let y = y0 >> 3; y <= y1 >> 3; y++)
+        for (let x = x0 >> 3; x <= x1 >> 3; x++) {
+          const b = x + BRICKS_X * (y + BRICKS_Y * z);
+          const lo = [Math.max(x0, x * BRICK), Math.max(y0, y * BRICK), Math.max(z0, z * BRICK)] as const;
+          const hi = [Math.min(x1, x * BRICK + 7), Math.min(y1, y * BRICK + 7), Math.min(z1, z * BRICK + 7)] as const;
+          const old = this.touched.get(b);
+          this.touched.set(b, old ? [min(lo[0], old[0]), min(lo[1], old[1]), min(lo[2], old[2]), max(hi[0], old[3]), max(hi[1], old[4]), max(hi[2], old[5])] : [...lo, ...hi]);
+        }
   }
 
-  /** Upload everything that changed. Returns the changed bricks, and those of them whose walls changed. */
-  commit(emitters: readonly Emitter[]): { changed: number[]; solids: number[] } {
+  /** Upload everything that changed. Returns the changed bricks, and boxes around the walls that changed. */
+  commit(emitters: readonly Emitter[]): { changed: number[]; walls: Voxels[] } {
     this.sortEmitters(emitters);
-    const solids = [...this.touched].sort((a, b) => a - b);
+    const solids = [...this.touched.keys()].sort((a, b) => a - b);
+    const walls = [...this.touched.values()];
     this.touched.clear();
     const lights: number[] = [];
     for (let b = 0; b < BRICK_COUNT; b++) if (this.keys[b] !== this.lastKeys[b]) lights.push(b);
     this.lastKeys.set(this.keys);
     this.upload(this.surface, solids, 4, this.bytes, (b, at, row) => this.packSurface(b, at, row));
     this.upload(this.emission, lights, 8, this.halves, (b, at, row) => this.packEmission(emitters, b, at, row));
-    return { changed: [...new Set([...solids, ...lights])], solids };
+    return { changed: [...new Set([...solids, ...lights])], walls };
   }
 
   /** Assign each emitter to a voxel and link it into its brick. */
