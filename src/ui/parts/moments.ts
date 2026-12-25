@@ -1,7 +1,6 @@
 import type { GameEvent } from '../../game';
-import { FORMATION_KINDS } from '../../model';
 import { TIERS } from '../../game/api';
-import { FORMATION_JA, JA } from '../art/captions';
+import { JA } from '../art/captions';
 import { accentOf, diagramMarkup } from '../art/diagrams';
 import { portrait } from '../art/portraits';
 import type { Ui } from '../core/context';
@@ -31,7 +30,7 @@ interface Lane {
   skip(): boolean;
 }
 
-/** Announcements: a split-flap board in the middle for the first discovery and for tiers, slim plates at the side for the rest. */
+/** Announcements: a split-flap board over the skyline for tiers, slim plates at the side for the rest. */
 export function mountMoments(ui: Ui): void {
   const middle = lane(ui, 'moments', 1);
   const side = lane(ui, 'moments.side', 3);
@@ -98,21 +97,12 @@ function moment(ui: Ui, e: GameEvent): Moment | null {
   switch (e.type) {
     case 'discover': {
       const { kind, name, text } = e.entry;
-      const spoken = `Discovered: ${name}. ${text}`;
-      if (ui.store.view.codex.filter((c) => c.found).length > 1)
-        return {
-          side: true,
-          hold: 3400 + text.length * 22,
-          key: kind,
-          spoken,
-          build: () => h('div.word.found.plate', { style: `--c:${accentOf(kind)}` }, h('span.word-art', { html: diagramMarkup(kind, true) }), h('p', {}, h('strong', {}, name), h('span', {}, text))),
-        };
       return {
-        side: false,
-        hold: 3000 + text.length * 25,
+        side: true,
+        hold: 3400 + text.length * 22,
         key: kind,
-        spoken,
-        build: () => board(ui, accentOf(kind), String(FORMATION_KINDS.indexOf(kind) + 1).padStart(2, '0'), 'Discovered', JA.discovery, name, FORMATION_JA[kind], text),
+        spoken: `Discovered: ${name}. ${text}`,
+        build: () => h('div.word.found.plate', { style: `--c:${accentOf(kind)}` }, h('span.word-art', { html: diagramMarkup(kind, true) }), h('p', {}, h('strong', {}, name), h('span', {}, text))),
       };
     }
     case 'tier': {
@@ -123,11 +113,9 @@ function moment(ui: Ui, e: GameEvent): Moment | null {
         key: `tier${index}`,
         spoken: `The city is now ${name}.`,
         build: () => {
-          const el = board(ui, 'var(--coral)', String(index), 'Now arriving', JA.tier, name, '', next === null ? 'The end of the line, and nobody wants to get off.' : `New life moves in. Next stop, ${TIERS[index + 1]!.name}: ${next} residents, ${TIERS[index + 1]!.rooms} rooms.`);
           const map = h('span.line-map.big', { style: `--p:${(index - 1) / (TIERS.length - 1)}` }, h('span.track', {}, h('span.done')), ...TIERS.map((_, i) => h(i <= index ? 'i.stop.past' : 'i.stop')), h('span.train'));
-          el.append(map);
           window.setTimeout(() => map.style.setProperty('--p', String(index / (TIERS.length - 1))), ui.calm() ? 0 : 500);
-          return el;
+          return board(ui, index, name, next === null ? 'The end of the line, and nobody wants to get off.' : `New life moves in. Next stop, ${TIERS[index + 1]!.name}: ${next} residents, ${TIERS[index + 1]!.rooms} rooms.`, map);
         },
       };
     }
@@ -150,7 +138,7 @@ function moment(ui: Ui, e: GameEvent): Moment | null {
   }
 }
 
-function board(ui: Ui, color: string, num: string, kicker: string, kickerJa: string, name: string, nameJa: string, text: string): HTMLElement {
+function board(ui: Ui, tier: number, name: string, text: string, map: HTMLElement): HTMLElement {
   const flaps = h('div.flaps');
   const cells = [...name.toUpperCase()].map((ch) => {
     const c = h('span.flap', {}, h('b', {}, ' '));
@@ -172,5 +160,5 @@ function board(ui: Ui, color: string, num: string, kicker: string, kickerJa: str
     };
     window.setTimeout(tick, 160);
   });
-  return h('div.board.plate.hung', { style: `--c:${color};--len:${name.length}` }, h('p.board-kicker', {}, h('span.bullet', {}, num), kicker, ja(nameJa || kickerJa)), flaps, h('p.board-text', {}, text));
+  return h('div.board.plate.hung', { style: `--c:var(--coral);--len:${name.length}` }, h('div', {}, h('p.board-kicker', {}, h('span.bullet', {}, String(tier)), 'Now arriving', ja(JA.tier)), flaps), h('div', {}, h('p.board-text', {}, text), map));
 }

@@ -15,26 +15,32 @@ const LEAN = 0.09;
 /** Factory paints, long past their best. Body, second colour. */
 export const PAINTS: readonly (readonly [number, number])[] = [[0x8d8a80, 0x2a2c2e], [0x2b3036, 0x5a5f62], [0x59201f, 0x2a2626], [0x25424a, 0x8a8778], [0x6d6a5c, 0x33352f], [0x1d2127, 0x73303a], [0x4a5038, 0x8c8468], [0xb0aca0, 0x3d4a55]];
 /** What the engines burn: tired blue, sodium, pale violet. */
-const BURNS: readonly (readonly [number, number, number])[] = [[0.42, 0.68, 1], [1, 0.55, 0.24], [0.62, 0.6, 1], [1, 0.72, 0.45]];
+export const BURNS: readonly (readonly [number, number, number])[] = [[0.42, 0.68, 1], [1, 0.55, 0.24], [0.62, 0.6, 1], [1, 0.72, 0.45]];
 
 interface Type {
   model: Model;
   /** Relative frequency. */
   share: number;
   cruise: number;
-  paint?: readonly [number, number];
+  paints?: readonly (readonly [number, number])[];
   /** 0 nimble → 1 ponderous. */
   heavy: number;
   /** Berths kept from the camera. */
   room: number;
+  /** A bus: its floor stays level, and there is one of its kind at a time. */
+  bus?: boolean;
 }
+/** How much a bus tilts, compared with the rest. */
+const LEVEL = 0.12;
 const TYPES: readonly Type[] = [
   { model: 'sedan', share: 0.36, cruise: 13, heavy: 0.1, room: 1 },
-  { model: 'taxi', share: 0.2, cruise: 12, paint: [0xa8690f, 0x17181a], heavy: 0.1, room: 1 },
+  { model: 'taxi', share: 0.2, cruise: 12, paints: [[0xa8690f, 0x17181a]], heavy: 0.1, room: 1 },
   { model: 'van', share: 0.18, cruise: 10.5, heavy: 0.35, room: 1.3 },
-  { model: 'bus', share: 0.1, cruise: 8.5, paint: [0x27484c, 0xa39f90], heavy: 0.8, room: 1.8 },
-  { model: 'lifter', share: 0.1, cruise: 7.5, paint: [0xa05212, 0x2c2e30], heavy: 0.9, room: 1.6 },
-  { model: 'police', share: 0.06, cruise: 14.5, paint: [0x15181c, 0xb4b2aa], heavy: 0.1, room: 1 },
+  { model: 'bus', share: 0.05, cruise: 8.5, paints: [[0x2c6068, 0xc0bba8], [0x30488a, 0xc6c3b4]], heavy: 0.8, room: 1.8, bus: true },
+  { model: 'shuttle', share: 0.04, cruise: 9.5, paints: [[0x9a2c20, 0xc8bd9e], [0xb07a1c, 0x3c403e]], heavy: 0.6, room: 1.4, bus: true },
+  { model: 'tram', share: 0.05, cruise: 7.5, paints: [[0x2a7048, 0xd0bf8c], [0x8a2a32, 0xc4bda8]], heavy: 0.9, room: 1.8, bus: true },
+  { model: 'lifter', share: 0.1, cruise: 7.5, paints: [[0xa05212, 0x2c2e30]], heavy: 0.9, room: 1.6 },
+  { model: 'police', share: 0.06, cruise: 14.5, paints: [[0x15181c, 0xb4b2aa]], heavy: 0.1, room: 1 },
 ];
 
 interface Car extends Point {
@@ -103,7 +109,7 @@ export class Traffic {
 
   private *plan(tier: number): Generator<void, void> {
     const { chart } = this;
-    const count = [0, 0, 1, 2, 3][tier]!;
+    const count = [0, 1, 1, 2, 3][tier]!;
     const next: Lane[] = [];
     const rng = new Rng(17);
     const tall = Math.max(16, chart.height);
@@ -143,11 +149,12 @@ export class Traffic {
     const { rng, engine } = this;
     const { route } = this.lanes[lane]!;
     // Pads are small: only cars land there.
-    let pick = rng.next() * (pad ? TYPES[0]!.share + TYPES[1]!.share : 1);
-    const type = TYPES.find((t) => (pick -= t.share) < 0) ?? TYPES[0]!;
-    const [paint, paint2] = type.paint ?? rng.pick(PAINTS);
+    const types = pad ? TYPES.slice(0, 2) : TYPES.filter((t) => !(t.bus && this.cars.some((c) => c.type === t)));
+    let pick = rng.next() * types.reduce((s, t) => s + t.share, 0);
+    const type = types.find((t) => (pick -= t.share) < 0) ?? TYPES[0]!;
+    const [paint, paint2] = rng.pick(type.paints ?? PAINTS);
     const seed = rng.next();
-    const craft = engine.fleet.add(type.model, { paint: linear(paint), paint2: linear(paint2), glow: rng.pick(BURNS), seed: type.model === 'bus' ? 0.55 + seed * 0.45 : seed, dirt: rng.range(0.35, 0.95), cabin: type.model === 'bus' ? 1 : rng.range(0.25, 0.6) });
+    const craft = engine.fleet.add(type.model, { paint: linear(paint), paint2: linear(paint2), glow: rng.pick(BURNS), seed: type.bus ? seed * 0.5 : seed, dirt: rng.range(0.35, 0.95), cabin: type.bus ? 1 : rng.range(0.25, 0.6) });
     if (!craft) return;
     // Come in where nobody is looking: the furthest of a few places with room.
     let [s, best] = [0, -1];
@@ -193,7 +200,7 @@ export class Traffic {
     if (this.planning?.next().done) this.planning = null;
     const { cars, lanes, rng, engine } = this;
     const share = G.hour.value > 1.5 && G.hour.value < 5.5 ? 0.5 : 1;
-    const goal = Math.min(MAX - 3, Math.round(lanes.length * [0, 0, 3, 4, 5][tier]! * share));
+    const goal = Math.min(MAX - 3, Math.round(lanes.length * [0, 1, 3, 4, 5][tier]! * share));
     const pads = this.pads.slice(0, 3);
     if (lanes.length) {
       if (cars.length < goal + pads.length && rng.chance(dt * 1.5)) this.add(rng.int(lanes.length), null);
@@ -217,7 +224,8 @@ export class Traffic {
       const flying = c.phase === 'parked' ? 0 : 1;
       // Gusts, which the driver corrects a little late.
       const gust = (rate: number, phase: number) => (Math.sin(G.time.value * rate + craft.seed * phase) + 0.6 * Math.sin(G.time.value * rate * 2.7 + craft.seed * phase * 1.7)) * flying * (1 - type.heavy * 0.65);
-      attitude(craft.matrix, c.x, c.y + gust(0.9, 40) * 0.08, c.z, c.yaw, c.pitch.value + gust(0.7, 55) * 0.012, c.roll.value + gust(0.53, 70) * 0.026);
+      const tilt = type.bus ? LEVEL : 1;
+      attitude(craft.matrix, c.x, c.y + gust(0.9, 40) * 0.08, c.z, c.yaw, (c.pitch.value + gust(0.7, 55) * 0.012) * tilt, (c.roll.value + gust(0.53, 70) * 0.026) * tilt);
       const height = c.pad && Math.hypot(c.x - c.pad.x, c.z - c.pad.z) < 3 ? Math.max(0, c.y - c.pad.y) : 99;
       if (height < 9) contact.add(c.pad!.x, c.pad!.y, c.pad!.z, c.yaw, 1.7, 2.8, 0.55 * (1 - height / 9));
     }

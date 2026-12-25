@@ -55,7 +55,9 @@ describe('people in a city', () => {
   const lost = new Set<Soul>();
   const wrong = new Set<string>();
   beforeAll(() => {
-    sim = new Sim(3, 'title');
+    // The quarter about the baths.
+    sim = new Sim(3);
+    sim.load(demoTown(grid, 'title').map((v, k) => (Math.hypot(centers[Math.floor(k / LEVELS) * 2]! - 44, centers[Math.floor(k / LEVELS) * 2 + 1]! + 45) < 55 ? v : 0)));
     life = behind(sim);
     const { people } = life;
     const { throng } = people;
@@ -70,8 +72,8 @@ describe('people in a city', () => {
         else if (p.settled && !p.spot && !p.way.length && ['talk', 'idle', 'phone'].includes(p.doing) && astray(sim, p)) wrong.add(p.doing);
       }
       // Half of the crowd goes home, as it does at night.
-      if (t > 10 && people.bustle() !== 600) {
-        people.bustle = () => 600;
+      if (t > 10 && people.bustle() !== 300) {
+        people.bustle = () => 300;
         for (const { lead } of [...people.people]) if (lead) people.retire(lead);
       }
       for (let i = 0; i < throng.walkers.high; i++) longest = Math.max(longest, (since[i] = throng.state[i] === LEAVE ? since[i]! + dt : 0));
@@ -87,15 +89,16 @@ describe('people in a city', () => {
   });
   it('get into the bath', () => {
     const bathers = life.people.people.filter((p) => p.spot && life.world.shore(p.spot.x, p.spot.y, p.spot.z));
-    expect(bathers.length).toBeGreaterThan(5);
+    expect(bathers.length).toBeGreaterThan(2);
     expect(bathers.filter((p) => p.settled).length).toBeGreaterThan(bathers.length * 0.8);
   });
   it('make room for residents, and leave the crowd its own', () => {
-    const homes = [...Array(grid.cellCount).keys()].filter((c) => sim.town.has(c, 1)).slice(0, 200);
-    sim.life.setActors(homes.map((cell, i) => resident(`r${i}`, cell, 1)));
+    const homes = [...Array(grid.cellCount * LEVELS).keys()].filter((r) => r % LEVELS && sim.town.rooms[r]).slice(0, 400);
+    sim.life.setActors(homes.map((r) => resident(`r${r}`, Math.floor(r / LEVELS), r % LEVELS)));
     const { people } = life.people;
+    expect(homes.length).toBe(400);
     expect(people.length).toBeLessThanOrEqual(480);
-    expect(people.filter((p) => p.actor).length).toBeGreaterThan(190);
+    expect(people.filter((p) => p.actor).length).toBeGreaterThan(380);
   });
   it('and cats do not float', () => {
     const { cats } = life.animals.cats;

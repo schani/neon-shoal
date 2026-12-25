@@ -246,10 +246,12 @@ interface Scratch {
 
 type Pipelines = Record<'unpack' | 'halve' | 'encode' | 'stretch', GPUComputePipeline>;
 
-/** Rows of a picture sent, and pixels compressed, in one go. */
+/** Rows of a picture sent in one go. */
 const ROWS = 512;
-const BATCH = 2 ** 18;
-/** What else is done to a pixel, in times of compressing it. */
+/** What compressing a pixel takes, in times of the dearest kind, and how much of that goes to the chip at once: less would leave most of its cores idle. */
+const EFFORT: Record<TextureKind, number> = { color: 0.5, mask: 1, normal: 0.15, gray: 0.1 };
+const BATCH = 2 ** 19;
+/** What else is done to a pixel. */
 const SEND = 0.1;
 const HALVE = 0.12;
 const STRETCH = 0.08;
@@ -314,7 +316,7 @@ export class BlockEncoder {
       return { w, across, stride, at };
     });
     const jobs = levels.flatMap(({ w, across }, i) => {
-      const step = i < best ? across : Math.max(8, Math.floor((BATCH / w / (w / across)) / 8) * 8);
+      const step = i < best ? across : Math.max(8, Math.floor((BATCH / EFFORT[kind] / w / (w / across)) / 8) * 8);
       return Array.from({ length: Math.ceil(across / step) }, (_, k) => ({ level: i, from: k * step, rows: Math.min(step, across - k * step) }));
     });
     const slot = 256;
@@ -344,7 +346,7 @@ export class BlockEncoder {
     for (const [i, { level, rows }] of jobs.entries()) {
       const { w, across } = levels[level]!;
       const enlarged = level < best;
-      await ask(((w * w * rows) / across) * (enlarged ? STRETCH : 1));
+      await ask(((w * w * rows) / across) * (enlarged ? STRETCH : EFFORT[kind]));
       pass = encoder.beginComputePass();
       const out = { buffer: blocks };
       if (enlarged) run(pass, made.stretch, [view(best), out, block(i + 1), this.sampler], across, rows);

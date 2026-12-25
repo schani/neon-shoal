@@ -5,9 +5,11 @@ import type { Folk } from '../voices';
 import { Airship } from './airship';
 import { Animals } from './animals';
 import { Boats } from './boats';
+import { Carts } from './carts';
 import { Drones } from './drones';
+import { Flybys } from './flybys';
 import { Parked } from './parked';
-import { People } from './people';
+import { lookerOf, People } from './people';
 import { Chart } from './routes';
 import { Traffic } from './traffic';
 import { type Spot, type Surroundings, World } from './world';
@@ -33,6 +35,8 @@ export class Life {
   private readonly chart: Chart;
   private readonly traffic: Traffic;
   private readonly parked: Parked;
+  private readonly carts: Carts;
+  private readonly flybys: Flybys;
   private readonly boats: Boats;
   private readonly drones: Drones;
   private readonly airship: Airship;
@@ -62,6 +66,8 @@ export class Life {
     this.chart = new Chart(town);
     this.traffic = new Traffic(engine, this.chart);
     this.parked = new Parked(engine);
+    this.carts = new Carts(engine, town, this.world.ground);
+    this.flybys = new Flybys(engine, town);
     this.boats = new Boats(engine, town, this.chart);
     this.drones = new Drones(engine, this.world, this.chart);
     this.airship = new Airship(engine, this.chart);
@@ -72,7 +78,7 @@ export class Life {
   private get bustle(): number {
     const { rooms } = this.world;
     if (rooms < 8) return 0;
-    return Math.max(this.tier, rooms > 800 ? 3 : rooms > 250 ? 2 : rooms > 60 ? 1 : 0);
+    return Math.max(this.tier, rooms > 800 ? 3 : rooms > 250 ? 2 : rooms > 30 ? 1 : 0);
   }
 
   /** The town changed. Small edits are taken in over the next frames, so that building stays smooth. */
@@ -147,7 +153,7 @@ export class Life {
 
   /** What flies past and can be heard. */
   flyers(): Traffic['flyers'] {
-    return this.traffic.flyers;
+    return [...this.traffic.flyers, ...this.flybys.flyers];
   }
 
   /** `player` is the walking player's feet, or null when seen from above. */
@@ -174,7 +180,10 @@ export class Life {
     this.traffic.update(dt, bustle, contact);
     this.parked.update(contact);
     this.boats.update(dt);
-    this.people.update(dt, player, bustle, view, contact, this.boats.crew);
+    const looker = lookerOf(engine.camera, player);
+    this.carts.update(dt, bustle, looker, view, contact, this.people);
+    this.flybys.update(dt, bustle, looker, view, this.people);
+    this.people.update(dt, player, bustle, view, contact, [...this.boats.crew, ...this.carts.riders], this.carts.list);
     this.drones.update(dt, bustle);
     this.airship.update(dt, bustle);
     this.animals.update(dt, player, view, contact);

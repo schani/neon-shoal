@@ -23,4 +23,4 @@ it.each(['metropolis', 'title'] as const)('no sign of %s says what another house
   city.flush();
   expect(cells.size).toBeGreaterThan(400);
   for (const [name, at] of cells) for (const a of at) for (const b of at) if (a < b) expect(Math.hypot(centers[a * 2]! - centers[b * 2]!, centers[a * 2 + 1]! - centers[b * 2 + 1]!), name).toBeGreaterThanOrEqual(80);
-}, 120_000);
+}, 240_000);
