@@ -230,11 +230,11 @@ export class Clouds {
     })();
   }
 
-  /** Sunlight reaching the ground through the deck, 0..1. */
+  /** Sunlight reaching the ground through the deck, 0..1. Lone clouds are thin. */
   shadow(worldPos: N): N {
     const l: N = G.sunDir;
     const at: N = worldPos.xz.add(l.xz.div(l.y.max(0.2)).mul(BASE)).sub(SKY.drift.mul(PACE));
-    return smoothstep(0.05, 0.75, coverage(this.noise, at)).mul(0.9).oneMinus();
+    return smoothstep(0.05, 0.75, coverage(this.noise, at)).mul(mix(float(0.45), float(0.9), smoothstep(0.3, 0.7, SKY.cover))).oneMinus();
   }
 
   /** Draw the next slices. `rush` begins a fresh picture and finishes it within a few frames, for when the light has jumped. */
