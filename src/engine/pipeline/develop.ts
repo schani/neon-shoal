@@ -68,10 +68,6 @@ export class DevelopPass {
     return [[this.pass, target]];
   }
 
-  dispose(): void {
-    this.pass.dispose();
-  }
-
   private node({ dof, blur, glare, local, exposure, film }: Developing): N {
     const wide: N = input(glare.texture);
     const streak: N = input(glare.streakTexture);

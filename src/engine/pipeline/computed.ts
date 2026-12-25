@@ -42,9 +42,4 @@ export class Computed {
     for (const t of this.textures) t.setSize(width, height, 1);
     this.step.dispatchSize = [Math.ceil(width / TILE), Math.ceil(height / TILE), 1];
   }
-
-  dispose(): void {
-    this.step.dispose();
-    for (const t of this.textures) t.dispose();
-  }
 }

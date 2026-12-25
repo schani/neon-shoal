@@ -105,7 +105,6 @@ export function depthOf(from: MeshBasicNodeMaterial): MeshBasicNodeMaterial {
   m.colorWrite = false;
   m.side = from.side;
   m.positionNode = from.positionNode;
-  m.opacityNode = depthFade(1);
   m.polygonOffset = true;
   m.polygonOffsetFactor = m.polygonOffsetUnits = 1;
   return m;

@@ -63,10 +63,6 @@ export class Puppet {
     this.b = { ...this.a };
   }
 
-  get playing(): number {
-    return this.b.clip;
-  }
-
   /** Share of the step cycle done, or -1 when standing. */
   get step(): number {
     const c = this.clips[this.b.clip]!;

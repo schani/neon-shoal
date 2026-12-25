@@ -9,7 +9,7 @@ import type { Roofs } from './roofs';
 import { Vents } from './vents';
 
 export interface Vent {
-  kind: 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks' | 'spores';
+  kind: 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks';
   x: number;
   y: number;
   z: number;

@@ -25,8 +25,6 @@ function volume(draw: (w: MeshWriter) => void): number {
 it('closes rounded shapes and turns their faces outwards', () => {
   expect(volume((w) => w.bevelBox(1, 1, 1, 3, 2, 4, 0.05))).toBeCloseTo(6, 1);
   expect(volume((w) => w.lathe(2, 1, [[0, 0], [0.5, 0], [0.5, 1], [0, 1]], 48))).toBeCloseTo(Math.PI / 4, 1);
-  // Ends and back stay open: a moulding is laid against a wall.
-  expect(volume((w) => w.trim(0, 2, [[0, 0], [0.1, 0], [0.1, 0.2], [0, 0.2]]))).toBeGreaterThan(0);
 });
 
 it('gives every corner of a quad its normal, also where two corners meet', () => {

@@ -293,14 +293,14 @@ export interface Anchor {
   color: number;
 }
 /**
- * steam … spores feed the weather particles; door … drop tell life where to go. People sit on a `seat`, stand and look at a
+ * steam … sparks feed the weather particles; door … drop tell life where to go. People sit on a `seat`, stand and look at a
  * `counter` from its front, serve at a `stall`, wait in a `queue`, `lean` on something, take `shelter`, stand in a ring of `smokers`, look on
  * at a `game`, wait at a `stop` for the bus or the ferry and set goods down at a `drop`, all of them facing outwards.
  * berth: room for a boat along the quay. landing: top of steps to the water. A `block` is in everybody's way, `size` metres around;
  * its outward direction leads past it.
  */
 export type AnchorKind =
-  | 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks' | 'spores'
+  | 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks'
   | 'door' | 'lamp' | 'perch' | 'seat' | 'counter' | 'stall' | 'queue' | 'lean' | 'shelter' | 'smokers' | 'game' | 'stop' | 'drop'
   | 'berth' | 'landing' | 'block' | 'guard';
 
@@ -650,14 +650,6 @@ export class MeshWriter {
     return this.sheet(rows, seg, ({ p, n }, t, run) => {
       const [c, s] = [Math.cos(t * Math.PI * 2), Math.sin(t * Math.PI * 2)];
       return this.vertex(x + c * p[0], p[1], z + s * p[0], c * n[0], n[1], s * n[0], t * widest, run);
-    });
-  }
-
-  /** Moulding along local x: a profile of [depth, height] points, bottom to top, drawn from x0 to x1. Cornices, sills, kerbs, rails. */
-  trim(x0: number, x1: number, profile: readonly (readonly [number, number])[]): this {
-    return this.sheet(shaded(profile), 1, ({ p, n }, t, run) => {
-      const x = x1 + (x0 - x1) * t;
-      return this.vertex(x, p[1], p[0], 0, n[1], n[0], x, run);
     });
   }
 

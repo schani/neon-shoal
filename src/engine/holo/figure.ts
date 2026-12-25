@@ -193,7 +193,6 @@ export class Figure {
     m.side = side;
     m.positionNode = position;
     if (solid) m.maskNode = solid;
-    m.opacityNode = depthFade(1);
     m.polygonOffset = true;
     m.polygonOffsetFactor = m.polygonOffsetUnits = 1;
     return m;

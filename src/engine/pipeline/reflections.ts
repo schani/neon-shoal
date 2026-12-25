@@ -73,10 +73,6 @@ export class ReflectionPass {
     return [this.raw, this.current, this.target];
   }
 
-  dispose(): void {
-    for (const s of this.all) s.dispose();
-  }
-
   private trace(pixel: N): N {
     const { depth, surface, paint, matter } = this.s;
     const full: N = at(pixel).toVar();

@@ -81,10 +81,6 @@ export class GlarePass {
     return [...this.down, ...this.up.toReversed(), ...(flares ? [...this.streaks, this.ghost] : [])];
   }
 
-  dispose(): void {
-    for (const s of this.steps(true)) s.dispose();
-  }
-
   /** 13-tap downsample of overlapping boxes. `weigh` tames single hot pixels on the first level. */
   private boxes(read: (offset: N) => N, weigh: boolean): N {
     const at = (x: number, y: number): N => read(vec2(x, y)).toVar();
