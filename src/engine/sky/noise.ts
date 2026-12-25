@@ -136,6 +136,7 @@ export function createCloudNoise(renderer: WebGPURenderer): Storage3DTexture {
   const tex = new Storage3DTexture(DEEP, DEEP, DEEP);
   tex.wrapS = tex.wrapT = tex.wrapR = RepeatWrapping;
   tex.minFilter = tex.magFilter = LinearFilter;
+  tex.generateMipmaps = false;
   const bake: N = F(() => {
     const id: N = uvec3(instanceIndex.mod(uint(DEEP)), instanceIndex.div(uint(DEEP)).mod(uint(DEEP)), instanceIndex.div(uint(DEEP * DEEP)));
     const p: N = vec3(id).add(0.5).div(DEEP).toVar();

@@ -7,7 +7,7 @@ export interface Target {
   mode: 'add' | 'remove' | 'paint';
 }
 
-interface Point {
+export interface Point {
   x: number;
   y: number;
   z: number;

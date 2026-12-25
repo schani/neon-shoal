@@ -6,7 +6,7 @@ Targets on an M2 Max, 'metropolis' (2 000 rooms) in the rain at night with full 
 | --- | --- | --- | --- |
 | Output | 2560×1440 | 2560×1440 | 1920×1080 |
 | Frame | 60 fps, GPU ≤ 14 ms at any distance | ≥ 45 fps | GPU ≤ 8 ms, so that a base M1 holds 60 fps |
-| Graphics memory | ≤ 2.3 GB | ≤ 2.5 GB | ≤ 1.2 GB, aim 700 MB |
+| Graphics memory | ≤ 2.0 GB | ≤ 2.5 GB | ≤ 1.2 GB, aim 700 MB |
 
 CPU ≤ 4 ms a frame, one-room edit ≤ 8 ms, no frame over 25 ms, first picture ≤ 25 MB and 5 s with a warm cache.
 
@@ -64,6 +64,8 @@ First street, 1440p High: page ready after 5.0 to 6.1 s and 26 MB, everything wi
 - `Math.hypot` takes ten times as long as a square root; not in anything done per person and frame.
 - Texture arrays follow the quality level (`textures/textureArray.ts`), so shaders ask for `textureDimensions` instead of knowing sizes. New arrays are `counted` and told by `see` how near they are.
 - Work caused by an edit asks `engine.spare` for time, which shares 2.5 ms a frame among all; what cannot wait, such as undoing a whole town, happens behind the curtain.
+- A `StorageTexture` or `Storage3DTexture` has mip levels, and three.js fills those of flat ones after every write: `generateMipmaps = false` where nobody reads them.
+- Steps of a frame that need a picture only one after the other share it (`over` in `pipeline/computed.ts`). Pictures made on the GPU that stay are compressed like any other (`PictureQueue.pack`), and arrays whose layers a town may never use have `grows`.
 - What the first frame does not show is fetched after it: wait for `PictureQueue.shown`.
 - Unpacking and converting files happens in workers, and pictures take only the GPU time that a frame leaves free (`textures/pictureQueue.ts`).
 - A dispatch takes as long as its longest thread: a few long rays cost as much as many. Bounced light therefore does four frames' work in one (`gi/radianceVolume.ts`).

@@ -67,7 +67,8 @@ const stubScene = (town: Town, settleAfter: number) => {
     /** Every cast handed to the streets. */
     casts: [] as { id: string; cell: number; level: number }[][],
     turns: 0,
-    orbit: { target, yaw: 0, pitch: 0.5, distance: 60, tele: 1, drift: 0, snap: nothing, flyTo: nothing, release: nothing, rotate: () => void scene.turns++, pan: nothing, zoom: nothing, drive: nothing, rise: nothing, sink: nothing },
+    rises: 0,
+    orbit: { target, yaw: 0, pitch: 0.5, distance: 60, tele: 1, drift: 0, snap: nothing, flyTo: nothing, release: nothing, rotate: () => void scene.turns++, pan: nothing, zoom: nothing, drive: nothing, rise: () => void scene.rises++, sink: nothing },
     walk: { yaw: 0, sensitivity: 1, sitting: false, riding: false, position: { x: 0, y: 1.6, z: 0 }, body: { swimming: false }, place: nothing, look: nothing },
     free: { focus: 10, fov: 40, look: nothing },
     walkInput: {},
@@ -184,6 +185,23 @@ describe('fingers and buttons', () => {
     scene.turns = 0;
     for (let i = 0; i < 10; i++) pointer('pointermove', 1, 600 + i * 5, 300, { pointerType: 'mouse' });
     expect(scene.turns).toBe(0);
+  });
+
+  it('brings the camera up for the builder only while the pointer rests', () => {
+    const { scene, run } = playing();
+    const mouse = { pointerType: 'mouse' };
+    ['pointerdown', 'pointermove', 'pointermove', 'pointerup'].forEach((type, i) => pointer(type, 1, 500 + i * 20, 300, { ...mouse, button: 2 }));
+    run(2);
+    expect(scene.rises).toBe(0);
+    for (const type of ['pointermove', 'pointerdown', 'pointerup']) pointer(type, 1, 640, 360, mouse);
+    run(0.5);
+    pointer('pointermove', 1, 660, 360, mouse);
+    run(0.8);
+    expect(scene.rises).toBe(0);
+    run(0.5);
+    expect(scene.rises).toBe(1);
+    run(3);
+    expect(scene.rises).toBe(1);
   });
 
   it('lets a pinch take back its stroke without touching what redo brings', () => {
