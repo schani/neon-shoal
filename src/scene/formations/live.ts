@@ -1,11 +1,10 @@
-import type { Camera } from 'three/webgpu';
 import { type Engine, type HoloKit, type Light, linear, type WhalePose } from '../../engine';
 import { hash, type Town } from '../../model';
 import type { LiveSpec } from './stage';
 
 /** A moving part of a set-piece. `presence` eases 0 → 1 when found and back to 0 when broken. */
 export interface Live {
-  update(dt: number, presence: number, camera: Camera): void;
+  update(dt: number, presence: number): void;
   dispose(): void;
 }
 
@@ -162,6 +161,7 @@ export class KoiPond {
   /** Write every fish to the GPU. */
   commit(): void {
     const { place, swim } = this.kit.koi;
+    this.kit.koi.begin();
     let n = 0;
     for (const s of this.shoals)
       for (const f of s.fish) {
@@ -192,9 +192,9 @@ class School implements Shoal {
       const r = (k: number) => hash(c, i, k, 77);
       const size = spec.size[0] + (spec.size[1] - spec.size[0]) * r(3);
       this.fish.push({
-        x: centers[c * 2]! + (r(0) - 0.5) * size,
+        x: (spec.round?.x ?? centers[c * 2]!) + (r(0) - 0.5) * size,
         y: spec.y[0] + (spec.y[1] - spec.y[0]) * r(1),
-        z: centers[c * 2 + 1]! + (r(2) - 0.5) * size,
+        z: (spec.round?.z ?? centers[c * 2 + 1]!) + (r(2) - 0.5) * size,
         yaw: r(4) * 6.28,
         speed: size * 0.5,
         turn: 0,
@@ -209,7 +209,10 @@ class School implements Shoal {
     this.presence = ease(presence);
     this.clock += dt;
     const { grid } = this.town;
-    const inside = (x: number, z: number) => this.home.has(grid.cellAt(x, z));
+    const { round } = this.spec;
+    const inside = round
+      ? (x: number, z: number) => (x - round.x) ** 2 + (z - round.z) ** 2 < round.r ** 2
+      : (x: number, z: number) => this.home.has(grid.cellAt(x, z));
     for (const [i, f] of this.fish.entries()) {
       const L = f.size;
       let want = Math.sin(this.clock * 0.23 + f.seed * 40) * 0.5;
