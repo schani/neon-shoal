@@ -11,6 +11,7 @@ import type { Point } from './motion';
 import { Pavement } from './pavement';
 import { Sight } from './sight';
 import { type Looker, type Others, Throng } from './throng';
+import { Treads } from './treads';
 import { Wardrobe } from './wardrobe';
 import { damp, facing, type Spot, type World, wrapAngle } from './world';
 
@@ -121,6 +122,8 @@ export class People {
   private readonly wardrobe: Wardrobe;
   private readonly throng: Throng;
   private readonly audible: Folk;
+  /** Feet near the camera. */
+  readonly treads = new Treads();
   /** Where the cast is, for the crowd to walk around. */
   private readonly others: Others = { count: 0, x: new Float32Array(CAST), z: new Float32Array(CAST) };
   private readonly people: Person[] = [];
@@ -271,7 +274,8 @@ export class People {
     let own: number;
     let k = 0;
     do {
-      [look, own] = [castFor(avatars, part, k ? r.next() : seed, part === 'resident', played), r.next()];
+      own = r.next();
+      look = castFor(avatars, part, k ? r.next() : seed, part === 'resident', own, played);
       colours = coloursOf(avatars[look.avatar]!, look, own, null);
       alike.know(i, keysOf(avatars[look.avatar]!, look, colours, G.rain.value > 0.1));
     } while (++k < TRIES && alike.clash(i, c.x, c.z));
@@ -621,7 +625,7 @@ export class People {
     for (let i = people.length - 1; i >= 0; i--) {
       const p = people[i]!;
       const turn = i + this.tick;
-      const d = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
+      const d = Math.sqrt((p.x - eye.x) ** 2 + (p.y - eye.y) ** 2 + (p.z - eye.z) ** 2);
       const absent = !p.helm && !view.sees(p.x, p.y + 1, p.z, 2);
       // Whoever sits where nobody looks hardly needs moving.
       if (absent && turn & 15 && p.settled && (p.doing === 'sit' || stays(p))) continue;
@@ -637,8 +641,9 @@ export class People {
   }
 
   private draw(dt: number, player: Point | null, tier: number, view: View, contact: ContactShadows): void {
-    const { people, crowd, others, sight, throng, engine } = this;
+    const { people, crowd, others, sight, throng, engine, treads } = this;
     const eye = engine.camera.position;
+    treads.clear();
     crowd.begin(engine.camera, view, contact);
     people.forEach((p, i) => {
       const onStreet = !p.helm && Math.abs(p.y - DECK_Y) < 1;
@@ -646,6 +651,7 @@ export class People {
       others.z[i] = p.z;
       if (p.presence < 0.02) return;
       const { puppet } = p.body;
+      if (!p.helm) treads.add(eye, puppet.x, puppet.y, puppet.z);
       const slot = crowd.show(i, puppet.x, puppet.y, puppet.z, puppet.yaw, puppet.speed, puppet.step, puppet.size);
       if (slot >= 0) puppet.write(crowd.motion, slot);
     });
@@ -660,6 +666,8 @@ export class People {
     const looker: Looker | null = at && { ...at, dx: -m[8]! / level, dz: -m[10]! / level };
     throng.update(dt, G.time.value, eye, looker, view, this.wanted, G.rain.value, others);
     crowd.walk(G.time.value);
+    const { walkers: w } = crowd;
+    for (let i = 0; i < w.high; i++) if (w.seen[i] === 2) treads.add(eye, w.x[i]!, w.y[i]!, w.z[i]!);
     crowd.end();
     engine.stats.crowd = crowd.stats;
   }
@@ -701,7 +709,7 @@ export class People {
     // Goal: where to, how fast, facing where.
     let dx = p.tx - p.x;
     let dz = p.tz - p.z;
-    let left = Math.hypot(dx, dz);
+    let left = Math.sqrt(dx * dx + dz * dz);
     const walking = p.doing === 'walk';
     if (walking && !p.lead && left < 0.45) {
       this.arrive(p);
@@ -726,7 +734,7 @@ export class People {
     if (player && Math.abs(player.y - p.y) < 2) {
       const px = player.x - p.x;
       const pz = player.z - p.z;
-      const pd = Math.hypot(px, pz);
+      const pd = Math.sqrt(px * px + pz * pz);
       if (p.actor && pd < 4.5 && p.doing !== 'leave') {
         want = 0;
         heading = facing(px, pz);
@@ -763,7 +771,7 @@ export class People {
         if (o === p) continue;
         const ox = o.x - p.x;
         const oz = o.z - p.z;
-        const od = Math.hypot(ox, oz);
+        const od = Math.sqrt(ox * ox + oz * oz);
         const gap = o === p.mate || o === p.lead || o.lead === p ? 0.6 : 0.8;
         if (od > gap || od < 1e-3) continue;
         const ahead = (ox * Math.sin(p.yaw) + oz * Math.cos(p.yaw)) / od;
@@ -781,7 +789,7 @@ export class People {
         if (s.kind !== 'stall') continue;
         const ox = p.x - s.x - Math.sin(s.yaw) * 0.6;
         const oz = p.z - s.z - Math.cos(s.yaw) * 0.6;
-        const od = Math.hypot(ox, oz);
+        const od = Math.sqrt(ox * ox + oz * oz);
         if (od > 1.7 || od < 1e-3) continue;
         const k = ((1.7 - od) * 2.5 * dt) / od;
         p.x += (ox - oz * 0.4) * k;
@@ -936,6 +944,9 @@ export class People {
     }
     Object.assign(puppet, { coat: coatOf(p.wearing), open: p.open, soaked: p.open > 0.5 ? 0.35 : 1 });
     puppet.advance(dt);
-    if (p.body.exhales) this.engine.weather.burst('smoke', p.x + Math.sin(p.yaw) * 0.22, y + 1.55 * p.look.size, p.z + Math.cos(p.yaw) * 0.22, 0);
+    if (p.body.exhales) {
+      const [to, tall] = [p.yaw + p.lookYaw, this.crowd.avatars[p.look.avatar]!.height * p.look.size];
+      this.engine.weather.burst('smoke', p.x + Math.sin(to) * 0.15, puppet.y + tall * (puppet.seated ? 0.69 : 0.905), p.z + Math.cos(to) * 0.15, 0, 0, to);
+    }
   }
 }

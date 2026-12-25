@@ -25,7 +25,7 @@ let performer: Promise<Performer> | null = null;
 /** Reads figure.bin, see tools/assets/windows/figure.mjs. */
 async function load(renderer: WebGPURenderer): Promise<Performer> {
   const skin = new TextureArray(renderer, { label: 'figure', kind: 'color', size: 1024, layers: 1 });
-  const [file] = await Promise.all([fetch(`${ROOT}.bin`).then((r) => r.arrayBuffer()), skin.load(0, { small: `${ROOT}.s.webp`, full: `${ROOT}.webp` }, 200)]);
+  const [file] = await Promise.all([fetch(`${ROOT}.bin`).then((r) => r.arrayBuffer()), skin.load(0, { small: `${ROOT}.s.webp`, full: `${ROOT}.webp` })]);
   const head = new DataView(file).getUint32(0, true);
   const { frames, duration, bones, far, parts } = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, head))) as Omit<Performer, 'geometry' | 'pose' | 'skin'> & { far: number; parts: Record<string, [number, number]> };
   const part = <T>(name: string, type: new (b: ArrayBuffer, at: number, n: number) => T): T => new type(file, 4 + head + parts[name]![0], parts[name]![1]);

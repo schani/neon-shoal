@@ -10,6 +10,7 @@ import type { Tailor, Throng } from './throng';
 const PER_FRAME = 90;
 /** Nobody changes clothes closer to the camera than this. */
 const PRIVACY = 22;
+const GOLDEN = 0.6180339887;
 /** Share of people who push a cart. */
 const CARTS = 0.012;
 
@@ -38,7 +39,7 @@ export class Wardrobe implements Tailor {
   constructor(private readonly crowd: Crowd) {}
 
   meet(i: number, who: number): void {
-    this.remember(i, (this.people[i] = this.create(who)));
+    this.remember(i, (this.people[i] = this.create(who, i)));
   }
 
   enrol(i: number): void {
@@ -94,10 +95,10 @@ export class Wardrobe implements Tailor {
     this.clothe(i, p);
   }
 
-  private create(who: number): Person {
+  private create(who: number, i: number): Person {
     const { avatars } = this.crowd;
     const r = new Rng(who * 2654435 + 17);
-    const [seed, look] = [r.next(), castFor(avatars, 'walker', r.next(), raining())];
+    const [seed, look] = [r.next(), castFor(avatars, 'walker', r.next(), raining(), (i * GOLDEN) % 1)];
     const pushes = !look.wears.length && look.stoop < 0.5 && r.chance(CARTS * 3);
     return { look, seed, colours: coloursOf(avatars[look.avatar]!, look, seed, null), flees: caught(look) && r.chance(0.65), stroll: pushes ? PUSHING : strolling(look, seed), rainy: raining(), pose: -1, turn: 0, takes: null };
   }

@@ -59,7 +59,7 @@ export function fill(w: MeshWriter, opening: Hole, s: Spot): void {
       const many = o.kind === 'house';
       const lamp = o.r(103) < (many ? 0.92 : 0.8) && r(3) < 0.88 ? lampOf(k, o.r(104)) : null;
       w.push().translate(0, 0, z + 0.05);
-      glazing(w, o.x0, o.y0, o.x1, o.y1, { lamp, rnd: r, broken: 0.04 + 0.24 * k.grown * o.r(105), pane: 0.42 + 0.4 * o.r(106), shine: !many || (c.level & 1) === 0 });
+      glazing(w, o.x0, o.y0, o.x1, o.y1, { lamp, rnd: r, broken: 0.04 + 0.24 * k.grown * o.r(105), pane: 0.42 + 0.4 * o.r(106), sort: many ? o.r(109) : r(1), shine: !many || (c.level & 1) === 0 });
       // Floors behind the glass.
       if (many && on.d) rust(w.stream('detail')).box(o.x0, 0, 0, o.x1, 0.16, 0.1, 'klr');
       w.pop();
@@ -326,9 +326,9 @@ export function balcony(w: MeshWriter, t: Tray, s: Spot): void {
     if (glass) {
       w.stream('core').surface(m < 0.4 ? Mat.rustCorrugated : m < 0.7 ? Mat.corrugated : Mat.planks, m < 0.4 ? 0xffffff : m < 0.7 ? k.paint : 0x7c705e, { wear: 0.95 }).box(x0, 0.01, 0, x1, apron, reach, 'ktb');
       w.push().translate(0, 0, reach);
-      glazing(w, x0, apron, x1, top, { lamp, rnd: r, broken: 0.14 });
+      glazing(w, x0, apron, x1, top, { lamp, rnd: r, broken: 0.14, sort: r(1) });
       w.pop();
-      for (const out of [false, true]) if (ends[out ? 1 : 0]) side(out ? x1 : x0, (l) => glazing(w, 0.02, apron, l - 0.02, top, { lamp, rnd: (i) => r(i + 7), broken: 0.12, shine: false }), out);
+      for (const out of [false, true]) if (ends[out ? 1 : 0]) side(out ? x1 : x0, (l) => glazing(w, 0.02, apron, l - 0.02, top, { lamp, sort: r(1), rnd: (i) => r(i + 7), broken: 0.12, shine: false }), out);
     } else {
       // Boards, sheets and cloth up to the roof, gaps for the light.
       w.stream('core').surface(m < 0.5 ? Mat.planks : k.cladding, m < 0.5 ? 0x7c7060 : k.claddingColor, { wear: 1 });
@@ -367,7 +367,7 @@ export function balcony(w: MeshWriter, t: Tray, s: Spot): void {
     w.stream('detail').surface(Mat.galvanised, 0x8a877c, { wear: 0.9 }).box(a, y + 0.02, reach * 0.5 - 0.06, b, y + 0.06, reach * 0.5 + 0.06, '');
     for (const x of [a + 0.1, b - 0.1]) w.box(x - 0.005, y + 0.06, reach * 0.5 - 0.005, x + 0.005, c.h - 0.16, reach * 0.5 + 0.005, 'tb');
     w.surface(Mat.neon, GROW, { glow: 0.55 }).tube([[a + 0.05, y, reach * 0.5], [b - 0.05, y, reach * 0.5]], 0.016, 5);
-    tubeLight(w, [a + 0.05, y - 0.03, reach * 0.5], [b - 0.05, y - 0.03, reach * 0.5], GROW, 0.55, 0.06);
+    tubeLight(w, [a + 0.05, y - 0.03, reach * 0.5], [b - 0.05, y - 0.03, reach * 0.5], GROW, 0.55, 0.026, { range: 4 });
   }
   if (kind !== 'panel') w.stream('detail').surface(Mat.planks, 0x7a6e5e, { wear: 0.95 }).box(x0 + 0.08, 0.02, z - 0.34, x1 - 0.08, 0.42, z - 0.02, 'b');
   hedgeRow(w, x0 + 0.1, x1 - 0.1, kind === 'panel' ? 0.9 : 0.4, z - 0.16, r(19), 0.95 * lush + 0.35);

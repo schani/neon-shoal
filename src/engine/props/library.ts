@@ -2,6 +2,7 @@ import { BufferAttribute, DataUtils, StorageBufferAttribute, type WebGPURenderer
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { lend } from '../lend';
 import { gpuDevice } from '../materials/bake';
+import { PictureQueue } from '../textures/pictureQueue';
 import { TextureArray } from '../textures/textureArray';
 import { CATALOG, type PropName } from './catalog';
 import data from './library.json';
@@ -53,6 +54,15 @@ export interface Draw {
   count: number;
 }
 
+/** A layer on a model. */
+interface Use {
+  model: number;
+  /** Metres that its picture is wide. */
+  width: number;
+  /** Pixels per metre above which the model does without it. */
+  most: number;
+}
+
 interface Slot {
   level: Level;
   stream: PropStream;
@@ -99,8 +109,14 @@ export class PropLibrary {
   private readonly slots = new Map<number, Slot[]>();
   private readonly slices: { maps: Maps; slice: number; key: string }[] = [];
   private readonly wanted = new Set<number>();
-  private readonly pictures = new Set<number>();
-  private readonly queue: { url: string; late: boolean; done(data: ArrayBuffer): void }[] = [];
+  private readonly pictures = new Map<number, Promise<unknown>>();
+  /** Where each layer is to be seen. */
+  private readonly uses = new Map<number, Use[]>();
+  /** How far each model goes from its origin, metres. */
+  readonly reach = new Float32Array(NAMES.length);
+  /** Pixels that a metre of each model covers on the screen, in its largest copy. */
+  readonly near = new Float32Array(NAMES.length);
+  private readonly queue: { url: string; model: number; late: boolean; done(data: ArrayBuffer): void }[] = [];
   private active = 0;
   private settled: (() => void)[] = [];
 
@@ -112,6 +128,7 @@ export class PropLibrary {
       const m = LIBRARY.models[name];
       this.table[at + 7] = LEVELS;
       if (!m) return;
+      this.reach[id] = m.radius + Math.hypot(...[0, 1, 2].map((k) => m.box[k]! + m.box[k + 3]! / 2));
       this.table.set([m.box[0]!, m.box[1]!, m.box[2]!, m.radius, m.box[3]!, m.box[4]!, m.box[5]!, LEVELS, ...m.uv], at);
       const slots: Slot[] = [];
       STREAMS.forEach((stream, s) => {
@@ -168,9 +185,9 @@ export class PropLibrary {
     return Object.values(this.maps).flatMap(({ large, small }) => [large, small]).flatMap((m) => [m.color, m.normal, m.mask]).reduce((s, t) => s + t.bytes, 0);
   }
 
-  /** Models or full-size pictures are still on their way. */
+  /** Models or pictures that show are still on their way. */
   get loading(): boolean {
-    return this.pending > 0 || this.maps.cut.large.color.loading;
+    return this.pending > 0 || PictureQueue.of(this.device).loading;
   }
 
   /** Resolves when everything asked for so far is in. */
@@ -205,22 +222,23 @@ export class PropLibrary {
     let show = (): void => {};
     const shown = new Promise<void>((done) => (show = done));
     this.pending += fine.length ? 2 : 1;
-    this.fetch(`${file}.bin`, false, async (bytes) => {
-      await this.decode(bytes, slots.filter((s) => !fine.includes(s)));
+    this.fetch(`${file}.bin`, id, false, async (bytes) => {
+      await this.decode(id, bytes, slots.filter((s) => !fine.includes(s)));
       ready(Math.max(...STREAMS.map(late)));
       show();
       arrived();
     });
     if (fine.length)
-      this.fetch(`${file}.fine.bin`, true, async (bytes) => {
-        await Promise.all([this.decode(bytes, fine), shown]);
+      this.fetch(`${file}.fine.bin`, id, true, async (bytes) => {
+        await Promise.all([this.decode(id, bytes, fine), shown]);
         ready(0);
         arrived();
       });
   }
 
   /** Unpack levels into the shared buffers. Resolves when their pictures are in. */
-  private async decode(file: ArrayBuffer, slots: readonly Slot[]): Promise<void> {
+  private async decode(id: number, file: ArrayBuffer, slots: readonly Slot[]): Promise<void> {
+    const m = LIBRARY.models[NAMES[id]!]!;
     const layers = new Set<number>();
     let at = 0;
     for (const { level, stream, vertex, index } of slots) {
@@ -232,7 +250,18 @@ export class PropLibrary {
       MeshoptDecoder.decodeIndexBuffer(new Uint8Array(small.buffer), count, 2, new Uint8Array(file, at + vertexBytes, indexBytes));
       at += vertexBytes + indexBytes;
       const first = stream === 'cut' ? this.cutLayers : 0;
-      for (let i = 0; i < n; i++) if (((packed[i * 4 + 1]! >>> 26) & 7) !== GLASS) layers.add(first + ((packed[i * 4 + 1]! >>> 16) & 1023));
+      const here = new Set<number>();
+      for (let i = 0; i < n; i++) if (((packed[i * 4 + 1]! >>> 26) & 7) !== GLASS) here.add(first + ((packed[i * 4 + 1]! >>> 16) & 1023));
+      const nr = m[stream]!.indexOf(level);
+      const most = nr ? this.table[id * MODEL_STRIDE * 4 + 12 + nr]! : Infinity;
+      for (const layer of here) {
+        const uses = this.uses.get(layer) ?? [];
+        this.uses.set(layer, uses);
+        const known = uses.find((u) => u.model === id);
+        if (known) known.most = Math.max(known.most, most);
+        else uses.push({ model: id, width: widthOf(m, packed, small, layer - first), most });
+        layers.add(layer);
+      }
       const { queue } = this.device;
       queue.writeBuffer(this.buffers[stream].vertex, vertex * 16, packed);
       queue.writeBuffer(this.buffers[stream].index, index * 4, Uint32Array.from(small, (i) => i + vertex));
@@ -240,26 +269,43 @@ export class PropLibrary {
     await Promise.all([...layers].map((l) => this.paint(l)));
   }
 
-  private async paint(layer: number): Promise<void> {
-    if (this.pictures.has(layer)) return;
-    this.pictures.add(layer);
-    const { maps: m, slice, key } = this.slices[layer]!;
-    const file = (k: string) => ({ small: `${ROOT}/t/${key}.${k}.s.webp`, full: `${ROOT}/t/${key}.${k}.webp` });
-    // Leaves lose their shape in the small pictures, so theirs are replaced first.
-    const order = layer < this.cutLayers ? 20 : 10;
-    await Promise.all([m.color.load(slice, file('c'), order), m.normal.load(slice, file('n'), order + 1), m.mask.load(slice, file('m'), order)]).catch((e: unknown) => console.warn(e));
+  /** Resolves when the pictures of a layer are in. */
+  private paint(layer: number): Promise<unknown> {
+    let shown = this.pictures.get(layer);
+    if (!shown) {
+      const { maps: m, slice, key } = this.slices[layer]!;
+      const load = (t: TextureArray, k: string) => t.load(slice, { small: `${ROOT}/t/${key}.${k}.s.webp`, full: `${ROOT}/t/${key}.${k}.webp` }, this.pixels(layer));
+      shown = Promise.all([load(m.color, 'c'), load(m.normal, 'n'), load(m.mask, 'm')]).catch((e: unknown) => console.warn(e));
+      this.pictures.set(layer, shown);
+    }
+    return shown;
   }
 
-  private fetch(url: string, late: boolean, done: (data: ArrayBuffer) => void | Promise<void>): void {
-    const job = { url, late, done: (d: ArrayBuffer) => void done(d) };
-    const at = late ? -1 : this.queue.findIndex((q) => q.late);
-    this.queue.splice(at < 0 ? this.queue.length : at, 0, job);
+  /** `near` has changed: tell the arrays how large their pictures are. */
+  look(): void {
+    for (const layer of this.pictures.keys()) {
+      const { maps: m, slice } = this.slices[layer]!;
+      const width = this.pixels(layer);
+      for (const t of [m.color, m.normal, m.mask]) t.see(slice, width);
+    }
+  }
+
+  /** Pixels that a layer's pictures are wide on the screen. */
+  private pixels(layer: number): number {
+    return this.uses.get(layer)!.reduce((most, u) => Math.max(most, Math.min(this.near[u.model]!, u.most) * u.width), 0);
+  }
+
+  private fetch(url: string, model: number, late: boolean, done: (data: ArrayBuffer) => void | Promise<void>): void {
+    this.queue.push({ url, model, late, done: (d: ArrayBuffer) => void done(d) });
     this.pump();
   }
 
   private pump(): void {
     while (this.active < PARALLEL && this.queue.length) {
-      const job = this.queue.shift()!;
+      // Coarse levels first, then what is largest on the screen.
+      const rank = ({ late, model }: (typeof this.queue)[number]) => (late ? 0 : 1e9) + this.near[model]!;
+      const job = this.queue.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+      this.queue.splice(this.queue.indexOf(job), 1);
       this.active++;
       void Promise.all([fetch(job.url), MeshoptDecoder.ready])
         .then(async ([r]) => {
@@ -288,11 +334,28 @@ function threshold(m: Model, level: number): number {
 /** Kind of a vertex that needs no pictures. */
 const GLASS = 1;
 
+/** Metres that the picture of a layer is wide on a model, on average. */
+function widthOf({ box, uv }: Model, vertices: Uint32Array, index: Uint16Array, layer: number): number {
+  const at = (v: number, k: number): number => ((vertices[v * 4 + (k >> 1)]! >>> ((k & 1) * 16)) & 0xffff) / 65535;
+  let area = 0;
+  let share = 0;
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [index[i]!, index[i + 1]!, index[i + 2]!];
+    if (((vertices[a * 4 + 1]! >>> 16) & 1023) !== layer) continue;
+    const side = (v: number, k: number, size: number): number => (at(v, k) - at(a, k)) * size;
+    const p = [0, 1, 2].map((k) => side(b, k, box[k + 3]!)) as [number, number, number];
+    const q = [0, 1, 2].map((k) => side(c, k, box[k + 3]!)) as [number, number, number];
+    area += Math.hypot(p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]);
+    share += Math.abs(side(b, 6, uv[2]!) * side(c, 7, uv[3]!) - side(c, 6, uv[2]!) * side(b, 7, uv[3]!));
+  }
+  return Math.sqrt(area / Math.max(share, 1e-9));
+}
+
 function maps(renderer: WebGPURenderer, label: string, size: number, count: number, { cutout = false, bare = false } = {}): Maps {
   const layers = Math.max(1, count);
   return {
-    color: new TextureArray(renderer, { label: `${label} colour`, kind: 'color', size, layers, cutout, bare }),
-    normal: new TextureArray(renderer, { label: `${label} normal`, kind: 'normal', size, layers, planes: 2, bare: true }),
-    mask: new TextureArray(renderer, { label: `${label} mask`, kind: 'mask', size: size / 2, layers, planes: 4, bare: true }),
+    color: new TextureArray(renderer, { label: `${label} colour`, kind: 'color', size, layers, cutout, bare, counted: true }),
+    normal: new TextureArray(renderer, { label: `${label} normal`, kind: 'normal', size, layers, planes: 2, bare: true, counted: true }),
+    mask: new TextureArray(renderer, { label: `${label} mask`, kind: 'mask', size: size / 2, layers, planes: 4, bare: true, counted: true }),
   };
 }

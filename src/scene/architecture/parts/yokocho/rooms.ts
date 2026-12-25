@@ -5,7 +5,7 @@ import { barsUp, batten, canvasAwning, cloth, doorUnit, glazing, type Hole, laun
 import { pent } from './eaves';
 import { casing, type Lot, pick } from './house';
 import type { Light } from './rules';
-import { closed, deck, louvre, slot } from './towers';
+import { arch, caged, closed, curtain, deck, filmOf, gutted, joints, lettered, louvre, portal, shaft, slot } from './fronts';
 
 export type Room = Opening<Light>;
 type Draw = (w: MeshWriter, c: WallCtx, o: Room, lot: Lot) => void;
@@ -46,7 +46,8 @@ function planked(w: MeshWriter, o: Room, lot: Lot): boolean {
 /** Glass in its hole, with a fan in the upper part if a kitchen lies behind it. */
 function glazed(w: MeshWriter, o: Room, lot: Lot, deep: number): void {
   const fan = did(o, 'fan');
-  const look = { ...lookOf(o, lot), mat: did(o, 'film') || o.use === 'bath' ? Mat.glassFrosted : Mat.window };
+  const dyed = did(o, 'dyed');
+  const look = dyed ? { frame: filmOf(dyed, lot), seed: 0.95, mat: Mat.glassDyed } : { ...lookOf(o, lot), mat: did(o, 'film') || o.use === 'bath' ? Mat.glassFrosted : Mat.window };
   const y = fan ? o.y1 - 0.3 - 0.1 * fan.r(100) : o.y1;
   glazing(w, { ...o, y1: y }, deep, look);
   if (!fan) return;
@@ -196,31 +197,39 @@ const tall: Draw = (w, _c, o, lot) => {
 };
 
 /** Steel windows of a bar that would rather not be looked into. */
-const strip: Draw = (w, _c, o, lot) => {
+const strip: Draw = (w, c, o, lot) => {
   if (planked(w, o, lot)) return;
-  const shut = did(o, 'shut');
+  const [shut, bare] = [did(o, 'shut'), did(o, 'gutted')];
   if (shut) return closed(w, o, shut, lot);
+  if (bare) return gutted(w, c, o, bare);
   const { whole, r, z } = o;
   const span = whole.x1 - whole.x0;
-  const n = Math.max(2, Math.round(span / (0.65 + 0.6 * lot.rnd(70))));
+  // Every other bar in a tower has put in sashes of its own.
+  const n = Math.max(o.kind === 'stage' ? 1 : 2, Math.round(span / (lot.tower && o.tenant.r(25) < 0.7 ? 0.6 + 1.9 * o.tenant.r(26) : 0.65 + 0.6 * lot.rnd(70))));
+  const joint = joints(whole, n, lot.tower && o.tenant.r(28) < 0.7 ? 2 * o.tenant.r(29) : 0, (i) => o.tenant.r(40 + i));
   const { frame, seed, wear } = lookOf(o, lot);
+  const [dyed, tolet] = [did(o, 'dyed'), did(o, 'tolet')];
+  const shop = lot.tower && o.y0 < 0.7 && o.tenant.r(27) < 0.5;
   const [film, posters, split, fan] = [did(o, 'film'), did(o, 'posters'), did(o, 'split'), did(o, 'fan')];
   for (let i = 0; i < n; i++) {
-    const q = { ...o, x0: Math.max(o.x0, whole.x0 + (span * i) / n), x1: Math.min(o.x1, whole.x0 + (span * (i + 1)) / n) };
+    const q = { ...o, x0: Math.max(o.x0, joint[i]!), x1: Math.min(o.x1, joint[i + 1]!) };
     if (q.x1 - q.x0 < 0.01) continue;
     const frosted = film || (posters && posters.r(100 + i) < 0.8) || (split && (split.r(100) < 0.5 ? i < n * split.r(101) : i > n * split.r(101)));
     if (fan && i === Math.floor(fan.r(100) * n)) {
       w.stream('core').surface(Mat.plywood, 0x8f8a7c, { wear: 0.8 }).rect(q.x0, q.y0, q.x1, q.y1, z - o.reveal + 0.03);
       w.prop('vent_fan', (q.x0 + q.x1) / 2, lerp([q.y0, q.y1], 0.4 + 0.3 * fan.r(101)), z - o.reveal + 0.03, { seed: fan.r(102), wear: 0.9, scale: 0.8 });
-    } else glazing(w, q, z - o.reveal, { frame, seed: Math.max(0, seed * (0.6 + 0.4 * r(130 + Math.floor(i / 2))) - i * 0.003), wear, mat: frosted ? Mat.glassFrosted : Mat.window });
+    } else if (dyed) glazing(w, q, z - o.reveal, { frame: filmOf(dyed, lot), seed: Math.max(0.75, seed), wear, mat: Mat.glassDyed });
+    else glazing(w, q, z - o.reveal, { frame, seed: tolet ? 0 : Math.max(0, seed * (0.6 + 0.4 * r(130 + Math.floor(i / 2))) - i * 0.003), wear, mat: frosted ? Mat.glassFrosted : shop ? Mat.shopWindow : Mat.window });
     if (posters && posters.r(110 + i) < 0.6 && q.x1 - q.x0 > 0.4) w.decal('poster', q.x0 + 0.05 + 0.1 * posters.r(120 + i), q.y0 + 0.1, q.x1 - 0.05 - 0.1 * posters.r(130 + i), q.y1 - 0.1 - 0.4 * posters.r(140 + i), z - o.reveal + 0.012, { seed: posters.r(150 + i) });
   }
   w.stream('detail').surface(Mat.chippedPaint, frame, { wear: 0.7 });
   for (let i = 1; i < n; i++) {
-    const x = whole.x0 + (span * i) / n;
+    const x = joint[i]!;
     if (x > o.x0 + 0.02 && x < o.x1 - 0.02) w.box(x - 0.025, o.y0, z - o.reveal, x + 0.025, o.y1, z - o.reveal + 0.07, 'ktb');
   }
-  w.stream('core').surface(Mat.concrete, 0x8f8b82, { wear: 0.8 }).box(o.x0 - (o.on.l ? 0 : 0.05), o.y0 - 0.07, z, o.x1 + (o.on.r ? 0 : 0.05), o.y0, z + 0.05 + 0.07 * lot.rnd(71), 'k');
+  lettered(w, c, o, z - o.reveal + 0.02);
+  if (dyed) w.emit((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, z + 0.4, filmOf(dyed, lot), 1.2);
+  if (o.kind !== 'stage') w.stream('core').surface(Mat.concrete, 0x8f8b82, { wear: 0.8 }).box(o.x0 - (o.on.l ? 0 : 0.05), o.y0 - 0.07, z, o.x1 + (o.on.r ? 0 : 0.05), o.y0, z + 0.05 + 0.07 * lot.rnd(71), 'k');
 };
 
 /** Landing of the open stairs: a steel door, a lit name, crates nobody took down. */
@@ -269,7 +278,11 @@ const band: Draw = (w, _c, o, lot) => {
 
 export const ROOMS: Record<Light, Draw> = {
   wide, lattice, small, veranda, vault, tall, strip, landing, band, slot, louvre, deck,
-  glass: strip,
+  glass: strip, curtain, arch, cage: caged, shaft,
+  stage(w, c, o, lot) {
+    strip(w, c, o, lot);
+    portal(w, o, lot);
+  },
   door: (w, c, o, lot) => doorUnit(w, c, o, mixColor(lot.paint, 0x5a5248, 0.4), o.r(90), o.z, o.reveal),
 };
 
