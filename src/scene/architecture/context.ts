@@ -1,6 +1,7 @@
-import type { MeshWriter } from '../../engine';
+import type { MeshWriter, NeonName, ScreenProgramme } from '../../engine';
 import type { CornerKind, StyleId, Swatch, Town, Wall } from '../../model';
 import type { Footing } from './floor';
+import type { NeonField } from './uniques';
 import type { Building, Piece } from './parts/common/variety';
 
 /**
@@ -38,6 +39,10 @@ export interface RoomCtx {
   grounded: boolean;
   /** 1 in a hamlet, in thirds down to 0 in a city: how much people do to make a small place bright and lived in. */
   homely: number;
+  /** The neon drawing that hangs on a wall of this room, if one is left. */
+  neon(edge: number, field: NeonField): NeonName | undefined;
+  /** The film this house shows on a wall of LEDs. */
+  film(edge: number): ScreenProgramme;
 }
 
 /** The wall that continues another one in the next cell, of the same building. */
@@ -55,7 +60,7 @@ export interface WallCtx extends RoomCtx {
   wall: Wall;
   w: number;
   h: number;
-  /** Clear distance to the wall opposite at this level, in coarse steps up to 40 m. */
+  /** Clear distance to the wall opposite at this level, in coarse steps up to 16 m. */
   opposite: number;
   /** How far this wall stands out of its lot; its frame has moved along. */
   offset: number;
@@ -109,6 +114,8 @@ export interface DeckCtx extends RoomCtx {
   reserved: boolean;
   /** What the walls around have standing or hanging over the pavement. */
   standing: Footing;
+  /** What their doors need free there. */
+  doorsteps: Footing;
 }
 
 /** Platform side facing the sea. Writer frame like a wall: y 0 = KEEL_Y, y h = deck. */

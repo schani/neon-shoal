@@ -1,8 +1,8 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y, FLOOR_H, hash, type StyleId } from '../../../../model';
 import type { DeckCtx } from '../../context';
-import { type Footing, footingOf, moved } from '../../floor';
-import { type Post, postMayStand } from '../../streetPlan';
+import { footingOf } from '../../floor';
+import { overhung, type Post, postMayStand } from '../../streetPlan';
 import { characterAt, lamplightAt } from './character';
 import { dress, LAMP_POSTS, LAMPS_IN, type LampState } from './lampPosts';
 import { FLUORESCENT, SODIUM, TUNGSTEN } from './lamps';
@@ -42,7 +42,7 @@ export function posts(w: MeshWriter, c: DeckCtx, p: Paving): void {
   const walls: (V3 | null)[] = [];
   const hooks = [0, 1, 2, 3].map((k): V3 | null => {
     const v = corner(k);
-    const post = vertCells[v]!.some((n) => c.town.has(n, 2) && !c.town.has(n, 1)) ? null : plan.post(k);
+    const post = overhung(c.town, v) ? null : plan.post(k);
     const wall = plan.wall(k);
     walls.push(wall && wall.floors > 1 ? [wall.x, DECK_Y + 3.75 + hash(v, 8, 820) * 0.6, wall.z] : null);
     if (post) {
@@ -59,9 +59,9 @@ export function posts(w: MeshWriter, c: DeckCtx, p: Paving): void {
         const draw = (o: MeshWriter) => lamp.draw(o, { seed, state, color: quay ? SODIUM : lamplightAt(c.style, grid.verts[v * 2]!, grid.verts[v * 2 + 1]!) });
         draw(w);
         w.pop();
-        const here = (f: Footing) => moved(f, post.x, post.z, post.oz, -post.ox);
-        dress(w, lamp, seed, TIDY.has(c.style), (f) => p.floor.put(here(f)));
-        p.floor.add(here(footingOf(w, draw)));
+        const at = { x: post.x, z: post.z, dx: post.oz, dz: -post.ox };
+        dress(w, lamp, seed, TIDY.has(c.style), (f) => p.floor.put(f, at));
+        p.floor.add(footingOf(w, draw), at);
       }
       if (wired && hook) return hook;
     }

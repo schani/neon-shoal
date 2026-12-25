@@ -14,7 +14,7 @@ const CLOTH = [0x8a3a34, 0x35566a, 0x8a7440, 0x5b5f63, 0x3f5a4a, 0xa89a80] as co
 const BEACH = [0xb98a84, 0x7fa9a6, 0xc2b49a, 0x8f8aa0, 0xa9b59a, 0xb8a7a0] as const;
 
 /** Who sells what from under which roof: indices into the tables below, and the colour of the cloth. */
-export interface Pitch {
+interface Pitch {
   frame: number;
   trade: number;
   cloth: number;

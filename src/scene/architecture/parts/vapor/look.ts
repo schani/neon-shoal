@@ -1,6 +1,6 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { RoomCtx } from '../../context';
-import { type Building, type Choices, choose, mixColor, shade } from '../common';
+import { type Building, type Choices, choose, inDistrict, mixColor, shade } from '../common';
 
 /**
  * Structure of a building: long steel windows under eyebrows, tall slots between ribs, single casements, balconies the
@@ -116,7 +116,4 @@ export const chrome = (w: MeshWriter): MeshWriter => w.surface(Mat.chrome, 0xb9b
 /** Something that shines: 0.55 is a bare tube, 0.2 a panel one can look at. */
 export const lit = (w: MeshWriter, color: number, glow: number): MeshWriter => w.surface(Mat.neon, color, { glow });
 
-export const isVapor = (c: RoomCtx, cell: number, level = c.level): boolean => {
-  const r = c.town.get(cell, level);
-  return r > 0 && Math.floor((r - 1) / 8) === 5;
-};
+export const isVapor = inDistrict(5);

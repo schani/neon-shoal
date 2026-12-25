@@ -10,7 +10,7 @@ type V3 = readonly [number, number, number];
 
 const GLOW = 0.62;
 /** Bent glass on holders, `z` off the wall, or hung under a ledge if it is negative. */
-export interface Tube {
+interface Tube {
   z: number;
   color: number;
   /** Tells one run from another. */

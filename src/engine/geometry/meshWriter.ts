@@ -490,9 +490,10 @@ export class MeshWriter {
     b.position[p] = o[0]! + ax[0]! * x + ay[0]! * y + az[0]! * z;
     b.position[p + 1] = o[1]! + ax[1]! * x + ay[1]! * y + az[1]! * z;
     b.position[p + 2] = o[2]! + ax[2]! * x + ay[2]! * y + az[2]! * z;
-    const wx = Math.round((ax[0]! * nx + ay[0]! * ny + az[0]! * nz) * 127);
-    const wy = Math.round((ax[1]! * nx + ay[1]! * ny + az[1]! * nz) * 127);
-    const wz = Math.round((ax[2]! * nx + ay[2]! * ny + az[2]! * nz) * 127);
+    const k = 127 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+    const wx = Math.round((ax[0]! * nx + ay[0]! * ny + az[0]! * nz) * k);
+    const wy = Math.round((ax[1]! * nx + ay[1]! * ny + az[1]! * nz) * k);
+    const wz = Math.round((ax[2]! * nx + ay[2]! * ny + az[2]! * nz) * k);
     b.normal[i] = (wx & 255) | ((wy & 255) << 8) | ((wz & 255) << 16);
     b.uv[i * 2] = u;
     b.uv[i * 2 + 1] = v;
@@ -504,6 +505,17 @@ export class MeshWriter {
 
   tri(a: number, b: number, c: number): void {
     this.buf.tri(a, b, c);
+  }
+
+  /** The same unless it has no area or turns its back to the normal at `a`: for strips that pinch and fold. */
+  facing(a: number, b: number, c: number): void {
+    const { position: p, normal } = this.buf;
+    const [i, j, k] = [a * 3, b * 3, c * 3];
+    const [ux, uy, uz] = [p[j]! - p[i]!, p[j + 1]! - p[i + 1]!, p[j + 2]! - p[i + 2]!];
+    const [vx, vy, vz] = [p[k]! - p[i]!, p[k + 1]! - p[i + 1]!, p[k + 2]! - p[i + 2]!];
+    const n = normal[a]!;
+    const along = (uy * vz - uz * vy) * ((n << 24) >> 24) + (uz * vx - ux * vz) * ((n << 16) >> 24) + (ux * vy - uy * vx) * ((n << 8) >> 24);
+    if (along > SLIVER * 127) this.buf.tri(a, b, c);
   }
 
   /** Counter-clockwise quad seen from its front. Default uv in metres from the first corner. */

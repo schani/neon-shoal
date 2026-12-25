@@ -66,7 +66,7 @@ function summit(w: MeshWriter, c: RoofCtx, lot: Lot): void {
   const edge = openEdge(c, Math.max(0, c.building.aspects.indexOf('front')));
   if (edge >= 0 && c.headroom > 12 && (lot.tower?.signs === 'roof' || r(0) < 0.12)) {
     w.push();
-    roofSign(w, c.foot, edge, c.y, 1.4 + 0.8 * r(1), r(2), r(3) < 0.5 ? c.swatch.neon : c.swatch.neon2);
+    roofSign(w, c, edge, c.y, 1.4 + 0.8 * r(1), r(2), r(3) < 0.5 ? c.swatch.neon : c.swatch.neon2);
     w.pop();
   }
   const { hx, hz } = centreFrame(w, c.foot, c.y, Math.floor(r(4) * 4));

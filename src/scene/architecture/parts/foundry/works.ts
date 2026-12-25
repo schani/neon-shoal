@@ -1,12 +1,8 @@
-import { hash, roomHue, roomStyle, type Town } from '../../../../model';
-import { type Building, buildingOf, zoneOf } from '../common/variety';
+import { hash, roomHue, type Town } from '../../../../model';
+import { type Building, buildingOf, inDistrict, towersOver, zoneOf } from '../common/variety';
+import { besides, outlineKey } from '../spire/outline';
 
-const FOUNDRY = 3;
-
-export const isFoundry = (town: Town, cell: number, level: number): boolean => {
-  const r = town.get(cell, level);
-  return level > 0 && r !== 0 && roomStyle(r) === FOUNDRY;
-};
+export const isFoundry = inDistrict(3);
 
 /**
  * mill: corrugated iron in a steel frame. box: profiled sheet, few openings. brick: tall windows between pilasters.
@@ -17,7 +13,7 @@ export type Works = 'mill' | 'box' | 'brick' | 'plant' | 'silo' | 'grid' | 'plat
 export const WORKS: readonly Works[] = ['mill', 'box', 'brick', 'plant', 'silo', 'grid', 'plate', 'still'];
 
 /** How a storey is closed: by its own make, by sheets or bricks that came with a change of plan, or not at all. */
-export type Clad = 'own' | 'sheet' | 'patch' | 'brick' | 'open';
+type Clad = 'own' | 'sheet' | 'patch' | 'brick' | 'open';
 
 /** What an open floor does. Goods are lifted to the top and fall from one to the next. */
 export type Stage = 'pumps' | 'drum' | 'vessels' | 'mill' | 'hopper' | 'belt' | 'switchgear';
@@ -109,14 +105,12 @@ export const openStorey = (town: Town, cell: number, level: number): boolean =>
 
 /** Digest of the neighbouring buildings that shape this room, for the geometry cache. */
 export function worksKey(town: Town, cell: number, level: number): number {
-  const { quads, vertCells } = town.grid;
-  let h = 7;
-  for (let k = 0; k < 4; k++)
-    for (const c of vertCells[quads[cell * 4 + k]!]!) {
-      if (!isFoundry(town, c, level)) continue;
-      const { id, from, to } = buildingOf(town, c, level);
-      h = Math.imul(h ^ (id + from * 5 + to * 131), 0x5bd1e995);
-    }
+  const own = buildingOf(town, cell, level).id;
+  const kin = (n: number): number => (isFoundry(town, n, level) && buildingOf(town, n, level).id === own ? 1 : 0);
+  let h = outlineKey(town, cell, level) + towersOver(town, cell, level);
+  const mix = (v: number) => (h = Math.imul(h ^ (h >>> 15) ^ v, 0x01000193));
+  for (const n of besides(town, cell, level)) mix(kin(n) + (openStorey(town, n, level) ? 2 : 0));
+  if (!town.has(cell, level + 1)) for (let k = 0; k < 4; k++) mix(kin(town.neighbor(cell, k)));
   return h;
 }
 

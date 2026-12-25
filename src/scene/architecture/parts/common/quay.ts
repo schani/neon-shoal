@@ -9,7 +9,7 @@ import { band, block, raised } from './shapes';
 /** Poured concrete, granite courses, brick, driven sheet piles, or timber. */
 type Build = 'cast' | 'granite' | 'brick' | 'steel' | 'timber';
 
-export interface QuayLook {
+interface QuayLook {
   /** Kinds of wall found in this district. */
   builds: readonly Build[];
   wall: number;

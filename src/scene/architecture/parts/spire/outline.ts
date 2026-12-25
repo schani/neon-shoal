@@ -1,5 +1,5 @@
 import type { MeshWriter } from '../../../../engine';
-import { type CornerKind, edgeNormal, LEVELS, type Town, WALL_INSET } from '../../../../model';
+import { type CornerKind, edgeNormal, LEVELS, outlineAt, type Town, WALL_INSET } from '../../../../model';
 import { tower } from './form';
 
 /** A vertex of the building outline at one level, after setbacks. */
@@ -17,11 +17,6 @@ interface Corner {
   n0: Pt;
   n1: Pt;
 }
-
-const cornerOf = (town: Town, cell: number, vert: number): number => {
-  for (let k = 0; k < 4; k++) if (town.grid.quads[cell * 4 + k] === vert) return k;
-  return -1;
-};
 
 const edgeLength = (town: Town, cell: number, k: number): number => {
   const { quads, verts } = town.grid;
@@ -49,39 +44,46 @@ function corner(town: Town, cell: number, level: number, k: number): Corner {
   return c;
 }
 
+/** Whether edge k has a wall. */
+const bare = (town: Town, cell: number, level: number, k: number): boolean => !town.has(town.neighbor(cell, k), level);
+
+/** Cells whose walls carry on round the ends of the walls of this one. */
+export const besides = (town: Town, cell: number, level: number): number[] =>
+  [0, 1, 2, 3].flatMap((k) => (bare(town, cell, level, k) || bare(town, cell, level, (k + 3) % 4) ? (outlineAt(town, cell, level, k) ?? []).map((e) => e >> 2) : []));
+
+/** Digest of the outline of this storey and of those its walls close against, for the geometry cache. */
+export function outlineKey(town: Town, cell: number, level: number): number {
+  beginRoom({});
+  let h = 7;
+  const mix = (v: number) => (h = Math.imul(h ^ (h >>> 15) ^ v, 0x01000193));
+  const flat = !town.has(cell, level + 1) || !town.has(cell, level - 1);
+  for (let l = Math.max(1, level - 1); l <= level + 1; l++) {
+    if (!town.has(cell, l)) continue;
+    for (let k = 0; k < 4; k++) {
+      const wall = bare(town, cell, level, k);
+      if (wall && l !== level) mix(bare(town, cell, l, k) ? 1 : 0);
+      if (!wall && !bare(town, cell, level, (k + 3) % 4) && !(flat && l === level)) continue;
+      const c = corner(town, cell, l, k);
+      for (const v of [c.x, c.z, c.cut]) mix(Math.round(v * 1000));
+    }
+  }
+  return h;
+}
+
 /** All rooms sharing a vertex agree on its setback (the smallest asked for), so shells stay watertight. */
 function findCorner(town: Town, cell: number, level: number, k: number): Corner {
-  const { quads, verts, neighbors } = town.grid;
+  const { quads, verts } = town.grid;
   const v = quads[cell * 4 + k]!;
   let { inset, cut } = tower(town, cell, level);
-  const visit = (c: number) => {
+  const at = outlineAt(town, cell, level, k, (c) => {
     const t = tower(town, c, level);
     inset = Math.min(inset, t.inset);
     cut = Math.min(cut, t.cut);
-  };
-  let c = cell;
-  let e = (k + 3) % 4;
-  for (let i = 0; i < 12; i++) {
-    const n = neighbors[c * 4 + e]!;
-    if (!town.has(n, level)) break;
-    c = n;
-    e = (cornerOf(town, n, v) + 3) % 4;
-    if (c === cell) return { x: verts[v * 2]!, z: verts[v * 2 + 1]!, inner: true, kind: 'straight', cut: 0, prevCell: -1, nextCell: -1, n0: FLAT, n1: FLAT };
-    visit(c);
-  }
-  const prevCell = c;
-  const prevEdge = e;
-  c = cell;
-  e = k;
-  for (let i = 0; i < 12; i++) {
-    const n = neighbors[c * 4 + e]!;
-    if (!town.has(n, level)) break;
-    c = n;
-    e = cornerOf(town, n, v);
-    visit(c);
-  }
+  });
+  if (!at) return { x: verts[v * 2]!, z: verts[v * 2 + 1]!, inner: true, kind: 'straight', cut: 0, prevCell: -1, nextCell: -1, n0: FLAT, n1: FLAT };
+  const [prevCell, prevEdge, nextCell, nextEdge] = at.flatMap((e) => [e >> 2, e & 3]) as [number, number, number, number];
   const n0 = edgeNormal(town.grid, prevCell, prevEdge);
-  const n1 = edgeNormal(town.grid, c, e);
+  const n1 = edgeNormal(town.grid, nextCell, nextEdge);
   const dot = n0.x * n1.x + n0.z * n1.z;
   const cross = n0.x * n1.z - n0.z * n1.x;
   const kind = Math.abs(cross) < 0.3 && dot > 0 ? 'straight' : cross > 0 ? 'convex' : 'concave';
@@ -91,9 +93,9 @@ function findCorner(town: Town, cell: number, level: number, k: number): Corner 
     z: verts[v * 2 + 1]! - (n0.z + n1.z) * s,
     inner: false,
     kind,
-    cut: kind === 'convex' ? Math.min(cut, 0.24 * edgeLength(town, prevCell, prevEdge), 0.24 * edgeLength(town, c, e)) : 0,
+    cut: kind === 'convex' ? Math.min(cut, 0.24 * edgeLength(town, prevCell, prevEdge), 0.24 * edgeLength(town, nextCell, nextEdge)) : 0,
     prevCell,
-    nextCell: c,
+    nextCell,
     n0,
     n1,
   };

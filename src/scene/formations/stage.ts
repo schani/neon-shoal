@@ -4,9 +4,6 @@ import { type Formation, type FormationKind, hash, type Town } from '../../model
 import type { Anchor, AnchorKind } from './anchors';
 import type { V3 } from './kit/shapes';
 
-/** Metres from a crown to the roofs that light its giant. */
-export const THROW = 24;
-
 /** Something that moves every frame. Created when its formation is built, `age` counts seconds since discovery. */
 export type LiveSpec =
   | { kind: 'whale'; x: number; z: number; orbit: number; length: number; height: number; hue: number }

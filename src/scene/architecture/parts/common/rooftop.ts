@@ -1,4 +1,4 @@
-import { filmAt, Mat, type MatId, type MeshWriter } from '../../../../engine';
+import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { RoofCtx } from '../../context';
 import { edgeOut } from './frames';
 import { shade } from './colors';
@@ -38,9 +38,9 @@ export function ventPipe(w: MeshWriter, x: number, z: number, h: number, r: numb
 }
 
 /** Sign or LED wall on a scaffold above an open roof edge, readable from the street and the air; `both` puts the name on its back as well. */
-export function roofSign(w: MeshWriter, foot: ArrayLike<number>, k: number, y: number, height: number, seed: number, color: number, both = false): void {
+export function roofSign(w: MeshWriter, { foot, film: filmOn }: RoofCtx, k: number, y: number, height: number, seed: number, color: number, both = false): void {
   const l = edgeOut(w, foot, k, y);
-  const film = !both && (seed * 7.3) % 1 < 0.4 && l > 4 ? filmAt(foot[0]!, foot[1]!) : null;
+  const film = !both && (seed * 7.3) % 1 < 0.4 && l > 4 ? filmOn(k) : null;
   const slot = film ? null : newSign(w, 'wide', { color, kinds: both ? ['neon', 'channel'] : ['neon', 'channel', 'lightbox'] });
   const width = slot ? Math.min(l - 0.9, height * slot.aspect) : Math.min(l - 0.7, 6.4);
   const h = slot ? width / slot.aspect : width * 0.58;

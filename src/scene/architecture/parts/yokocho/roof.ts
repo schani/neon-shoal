@@ -1,7 +1,7 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
-import { roomStyle } from '../../../../model';
+import type { Town } from '../../../../model';
 import type { RoofCtx, RoomCtx } from '../../context';
-import { cloth, glazing, laundry, openEdge, shade, ventPipe, wire } from '../common';
+import { cloth, glazing, inDistrict, laundry, openEdge, shade, ventPipe, wire } from '../common';
 import { tileEnds } from './eaves';
 import { type Lot, lotOf, type Skin } from './house';
 import { isFlat } from './terrace';
@@ -10,7 +10,6 @@ import { isFlat } from './terrace';
 export const RIDGE = 1.45;
 const EAVE = 0.42;
 const THICK = 0.13;
-const STYLE = 1;
 
 /** Roof height over the wall top at distance d from the eave line, in half cells. */
 const rise = (d: number): number => 0.04 + (d <= 1 ? (RIDGE - 0.04) * d : RIDGE - 0.04 + (d - 1) * 1.2);
@@ -43,6 +42,17 @@ export const coverOf = (c: RoomCtx): Cover => COVERS[c.building.family(COVERS.le
 const lerp = (a: P, b: P, t: number): P => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, d: a.d + (b.d - a.d) * t });
 const height = (p: P): number => rise(p.d);
 
+const isYokocho = inDistrict(1);
+const pitched = (town: Town, cell: number, level: number): boolean => isYokocho(town, cell, level) && !town.has(cell, level + 1) && !isFlat(town, cell, level);
+/** For `StyleBuilder.key`: the roofs and walls around that this one may run into. */
+export function roofKey(town: Town, cell: number, level: number): number {
+  if (town.has(cell, level + 1)) return 0;
+  const { quads, vertCells } = town.grid;
+  let h = 1;
+  for (let k = 0; k < 4; k++) for (const n of vertCells[quads[cell * 4 + k]!]!) h = Math.imul(h, 31) + (town.has(n, level + 1) ? 2 : pitched(town, n, level) ? 1 : 0);
+  return h;
+}
+
 /**
  * Pitched roof that merges with its neighbours. Every grid vertex, edge midpoint and cell centre gets a distance
  * from the eaves that all rooms around it agree on: ridges follow joined cells and end in gables,
@@ -54,7 +64,7 @@ export function pitchedRoof(w: MeshWriter, c: RoofCtx): void {
   const cover = coverOf(c);
   const { timber, second } = lotOf(c);
   const taller = (n: number) => town.has(n, level + 1);
-  const kin = (n: number) => town.has(n, level) && !taller(n) && roomStyle(town.get(n, level)) === STYLE && !isFlat(town, n, level) && !c.isReserved(n, level);
+  const kin = (n: number) => pitched(town, n, level) && !c.isReserved(n, level);
 
   const V = [0, 1, 2, 3].map((k): P => {
     const ring = grid.vertCells[grid.quads[cell * 4 + k]!]!;

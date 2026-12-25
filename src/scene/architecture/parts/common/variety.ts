@@ -1,4 +1,4 @@
-import { type Grid, hash, type Town, type Wall } from '../../../../model';
+import { type Grid, hash, roomStyle, type StyleId, type Town } from '../../../../model';
 
 /**
  * What keeps buildings from looking stamped: who belongs to which building, what kind it is, how it divides from
@@ -18,8 +18,23 @@ export interface Building {
   rnd(salt: number): number;
   /** Street front, flank or back, for each edge of this cell. */
   aspects: readonly [Aspect, Aspect, Aspect, Aspect];
+  /** The same for any cell of its lot. */
+  aspectsAt(cell: number): Building['aspects'];
 }
 export type Aspect = 'front' | 'side' | 'rear';
+
+/** Tells whether a storey belongs to a district. */
+export const inDistrict = (style: StyleId) => (town: Town, cell: number, level: number): boolean => {
+  const r = town.get(cell, level);
+  return level > 0 && r !== 0 && roomStyle(r) === style;
+};
+
+/** Which of the cells next door have a platform, for keys of rooms higher up. */
+export const platformsBy = (town: Town, cell: number): number => [0, 1, 2, 3].reduce((a, k) => a * 2 + (town.has(town.neighbor(cell, k), 0) ? 1 : 0), 0);
+
+/** Whether anything stands higher than `level` next door, edge by edge, for keys of roofs. */
+export const towersOver = (town: Town, cell: number, level: number): number =>
+  town.has(cell, level + 1) ? 0 : [0, 1, 2, 3].reduce((a, k) => a * 2 + (town.top(town.neighbor(cell, k)) > level ? 1 : 0), 0);
 
 /** Part of a building's height with a rhythm of its own. */
 export interface Zone {
@@ -160,7 +175,8 @@ export function buildingOf(town: Town, cell: number, level: number): Building {
   // Whether or not the lead stands yet, so that a house next door changes nothing here.
   const home = leadOf(grid, cell);
   const rnd = (salt: number): number => hash(home, room, salt, 88);
-  return { id: home * 64 + room, from, to, family: (n) => kindsOf(grid, n)[home * 2 + (room & 1)]!, rnd, aspects: aspectsOf(grid, cell, home, rnd) };
+  const aspectsAt = (c: number) => aspectsOf(grid, c, home, rnd);
+  return { id: home * 64 + room, from, to, family: (n) => kindsOf(grid, n)[home * 2 + (room & 1)]!, rnd, aspects: aspectsAt(cell), aspectsAt };
 }
 
 /** Outward direction of a cell's edge, xz. */
@@ -250,9 +266,3 @@ export function weave<T>(choices: Choices<T>, count: number, level: number, roll
   }
   return row;
 }
-
-/** What a storey looks like in short. Two storeys with the same signature look the same. */
-export const signature = (pieces: readonly Piece[], wall: Pick<Wall, 'width'>): string => {
-  const across = (x: number) => Math.round((x / wall.width) * 16);
-  return pieces.map((p) => [p.what, across(p.x0), across(p.x1), Math.round(p.y0 * 4), Math.round(p.y1 * 4)].join(' ')).sort().join('|');
-};
