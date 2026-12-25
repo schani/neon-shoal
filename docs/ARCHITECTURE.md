@@ -23,6 +23,7 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 - Vents, doors, lamps, seats and other points of interest are recorded with `anchor()` and read back through `Architecture.anchors(...kinds)`.
 - Room geometry is cached: a style may look only at its context and at rooms within one level and one shared vertex.
 - Every material adds bounced light with `gi.irradiance()`. Transparent materials apply `fog.transparent()` themselves; opaque ones are fogged in post.
+- Anything that moves by itself writes motion vectors: `material.userData.moves = true`, and `positionPrevious` assigned in its `positionNode` (`engine/pipeline/motion.ts`). The opaque pass outputs them as `motion`: xy = uv now − uv one frame ago, z = view depth one frame ago, w = 1 for movers.
 - Meshes on `LAYER_REFLECT` also appear in the sea's planar reflection.
 
 ## An edit, end to end
