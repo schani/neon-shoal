@@ -1,5 +1,5 @@
 import { Engine } from './engine';
-import { Game } from './game';
+import { Game, Store } from './game';
 import { createGrid, LEVELS, Town } from './model';
 import { CityScene } from './scene';
 import { mountUi } from './ui/ui';
@@ -19,10 +19,12 @@ async function boot(): Promise<void> {
   const grid = createGrid();
   const town = new Town(grid);
   await milestone(0.2);
-  const engine = await Engine.create(canvas, grid.cellCount * LEVELS);
+  const demo = params.get('demo');
+  const store = Store.browser();
+  const engine = await Engine.create(canvas, grid.cellCount * LEVELS, demo ? 'high' : store.quality());
   await milestone(0.5);
   const scene = new CityScene(engine, town);
-  const game = new Game(scene, town, canvas);
+  const game = new Game(scene, town, canvas, store);
   await milestone(0.65);
 
   const resize = () => {
@@ -32,7 +34,6 @@ async function boot(): Promise<void> {
   addEventListener('resize', resize);
   resize();
 
-  const demo = params.get('demo');
   if (!demo || !game.openDemo(demo, params.has('noui'))) game.openTitle();
   if (!params.has('noui')) mountUi(uiRoot, game);
   await milestone(0.7);

@@ -53,7 +53,8 @@
   };
   const track = (kind, object, bytes) => {
     memory[kind] += bytes;
-    const key = `${kind === 'buffers' ? 'buffer' : 'texture'} ${object.label || '?'}`;
+    const size = kind === 'buffers' ? `${bytes} bytes` : `${object.format} ${object.width}×${object.height}×${object.depthOrArrayLayers}`;
+    const key = `${kind === 'buffers' ? 'buffer' : 'texture'} ${object.label || size}`;
     memory.largest.set(key, (memory.largest.get(key) ?? 0) + bytes);
     const destroy = object.destroy.bind(object);
     let alive = true;
@@ -288,10 +289,10 @@
     frame: run,
     crowd,
     totals,
-    memory: () => ({
+    memory: (most = 25) => ({
       buffers: memory.buffers,
       textures: memory.textures,
-      largest: [...memory.largest].sort((a, b) => b[1] - a[1]).slice(0, 25),
+      largest: [...memory.largest].sort((a, b) => b[1] - a[1]).slice(0, most),
     }),
     get device() {
       return device;

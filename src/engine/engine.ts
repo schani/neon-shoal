@@ -8,16 +8,20 @@ import { type Stream, STREAMS } from './geometry/meshWriter';
 import { RadianceVolume } from './gi/radianceVolume';
 import { G } from './globals';
 import type { Lights } from './lights/lights';
+import { gpuDevice } from './materials/bake';
 import { createCityMaterials } from './materials/cityMaterial';
 import { FieldLens } from './materials/fieldLens';
 import { PartAnim } from './materials/partAnim';
 import type { N } from './nodes';
+import { gauge } from './pipeline/gauge';
 import { Pipeline, type Quality } from './pipeline/pipeline';
+import { FEATURES } from './pipeline/quality';
 import { ambientOcclusion, hybridReflection } from './pipeline/screenLight';
 import { Props } from './props/props';
 import { CityGeometry } from './scene-gpu/cityGeometry';
 import { Views } from './scene-gpu/views';
 import { Sky } from './sky/sky';
+import { setTextureDetail } from './textures/textureArray';
 import { Fleet } from './vehicles/fleet';
 import { Water } from './water/water';
 import { Roofs } from './weather/roofs';
@@ -80,6 +84,7 @@ export class Engine {
   private constructor(
     readonly renderer: WebGPURenderer,
     partCount: number,
+    quality: Quality,
   ) {
     this.gi = new RadianceVolume(renderer);
     this.lights = this.gi.lamps;
@@ -106,10 +111,11 @@ export class Engine {
     for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
     this.scene.add(this.sun, this.sun.target);
-    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.lights);
+    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.lights, quality);
   }
 
-  static async create(canvas: HTMLCanvasElement, partCount: number): Promise<Engine> {
+  /** Without a `quality` the GPU's speed decides. */
+  static async create(canvas: HTMLCanvasElement, partCount: number, quality?: Quality): Promise<Engine> {
     const { limits } = (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })) ?? {};
     const requiredLimits = Object.fromEntries(WANTED_LIMITS.flatMap(([k, v]) => (limits ? [[k, Math.min(v, limits[k])]] : [])));
     const renderer = new WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', requiredLimits });
@@ -118,10 +124,18 @@ export class Engine {
     renderer.toneMapping = NoToneMapping;
     renderer.outputColorSpace = LinearSRGBColorSpace;
     renderer.shadowMap.enabled = true;
-    return new Engine(renderer, partCount);
+    const device = gpuDevice(renderer);
+    const start = quality ?? (await gauge(device));
+    setTextureDetail(device, FEATURES[start].coarser);
+    return new Engine(renderer, partCount, start);
+  }
+
+  get quality(): Quality {
+    return this.pipeline.quality;
   }
 
   setQuality(q: Quality): void {
+    setTextureDetail(gpuDevice(this.renderer), FEATURES[q].coarser);
     this.pipeline.setQuality(q);
   }
 

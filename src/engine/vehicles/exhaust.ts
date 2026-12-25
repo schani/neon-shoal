@@ -1,7 +1,8 @@
 import { type BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry } from 'three/webgpu';
-import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, Fn, positionLocal, screenUV, sin, smoothstep, varying, vec2, vec4, viewportSharedTexture } from 'three/tsl';
+import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, Fn, positionLocal, screenUV, sin, smoothstep, varying, vec2, vec4 } from 'three/tsl';
 import { G } from '../globals';
 import { depthFade } from '../holo/hologram';
+import { behind } from '../pipeline/behind';
 import type { N } from '../nodes';
 
 const MOST = 48;
@@ -42,7 +43,7 @@ export class Exhaust {
       const wave: N = vec2(sin(q.y.sub(t).add(sin(q.x.mul(2.1).add(t.mul(0.37))).mul(1.4))), sin(q.x.mul(3.3).add(q.y.mul(0.8)).sub(t.mul(0.8))));
       const body: N = smoothstep(1, 0.35, p.x.abs()).mul(smoothstep(0, 0.12, p.y)).mul(smoothstep(1, 0.3, p.y));
       const bend: N = wave.mul(body).mul(heat).mul(0.012).div(away.max(4));
-      return vec4((viewportSharedTexture as N)((screenUV as N).add(bend)).rgb, body.mul(depthFade(0.3)));
+      return vec4(behind.picture.sample((screenUV as N).add(bend)).rgb, body.mul(depthFade(0.3)));
     })();
     this.mesh = new Mesh(this.geometry, m);
     this.mesh.name = 'vehicle exhaust';

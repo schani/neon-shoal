@@ -1,5 +1,7 @@
 import { BufferAttribute, DataUtils, StorageBufferAttribute, type WebGPURenderer } from 'three/webgpu';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { lend } from '../lend';
+import { gpuDevice } from '../materials/bake';
 import { TextureArray } from '../textures/textureArray';
 import { CATALOG, type PropName } from './catalog';
 import data from './library.json';
@@ -75,6 +77,8 @@ export class PropLibrary {
   /** Packed vertices as uvec4 (see tools/assets/props/lods.mjs). */
   readonly vertices: Record<PropStream, BufferAttribute>;
   readonly indices: Record<PropStream, BufferAttribute>;
+  private readonly buffers: Record<PropStream, { vertex: GPUBuffer; index: GPUBuffer }>;
+  private readonly device: GPUDevice;
   readonly draws: Record<PropStream, Draw[]> = { solid: [], cut: [] };
   /**
    * Per model: box low + radius; box size + first level that can be drawn; uv range;
@@ -124,9 +128,17 @@ export class PropLibrary {
       for (let l = 0; l < LEVELS; l++) this.table[at + 12 + l] = threshold(m, l);
       this.slots.set(id, slots);
     });
-    const buffer = (count: number, size: number) => new BufferAttribute(new Uint32Array(Math.max(1, count) * size), size);
-    this.vertices = { solid: buffer(total.solid[0]!, 4), cut: buffer(total.cut[0]!, 4) };
-    this.indices = { solid: buffer(total.solid[1]!, 1), cut: buffer(total.cut[1]!, 1) };
+    const device = (this.device = gpuDevice(renderer));
+    const { VERTEX, INDEX, COPY_DST } = GPUBufferUsage;
+    const buffers = (stream: PropStream) => ({
+      vertex: device.createBuffer({ label: `Prop vertices, ${stream}`, size: Math.max(1, total[stream][0]!) * 16, usage: VERTEX | COPY_DST }),
+      index: device.createBuffer({ label: `Prop indices, ${stream}`, size: Math.max(1, total[stream][1]!) * 4, usage: INDEX | COPY_DST }),
+    });
+    this.buffers = { solid: buffers('solid'), cut: buffers('cut') };
+    const { solid: s, cut: c } = this.buffers;
+    const attribute = (size: number, b: GPUBuffer) => lend(renderer, new BufferAttribute(new Uint32Array(size), size), b);
+    this.vertices = { solid: attribute(4, s.vertex), cut: attribute(4, c.vertex) };
+    this.indices = { solid: attribute(1, s.index), cut: attribute(1, c.index) };
     this.models = new StorageBufferAttribute(this.table, 4);
 
     const { solid, cut } = LIBRARY;
@@ -214,21 +226,16 @@ export class PropLibrary {
     for (const { level, stream, vertex, index } of slots) {
       const [n, count, , vertexBytes, indexBytes] = level;
       if (!count) continue;
-      const v = this.vertices[stream];
-      const array = v.array as Uint32Array;
-      MeshoptDecoder.decodeVertexBuffer(new Uint8Array(array.buffer, vertex * 16, n * 16), n, 16, new Uint8Array(file, at, vertexBytes));
+      const packed = new Uint32Array(n * 4);
+      MeshoptDecoder.decodeVertexBuffer(new Uint8Array(packed.buffer), n, 16, new Uint8Array(file, at, vertexBytes));
       const small = new Uint16Array(count);
       MeshoptDecoder.decodeIndexBuffer(new Uint8Array(small.buffer), count, 2, new Uint8Array(file, at + vertexBytes, indexBytes));
       at += vertexBytes + indexBytes;
-      const ix = this.indices[stream];
-      const to = ix.array as Uint32Array;
-      for (let i = 0; i < count; i++) to[index + i] = small[i]! + vertex;
       const first = stream === 'cut' ? this.cutLayers : 0;
-      for (let i = vertex; i < vertex + n; i++) if (((array[i * 4 + 1]! >>> 26) & 7) !== GLASS) layers.add(first + ((array[i * 4 + 1]! >>> 16) & 1023));
-      v.addUpdateRange(vertex * 4, n * 4);
-      v.needsUpdate = true;
-      ix.addUpdateRange(index, count);
-      ix.needsUpdate = true;
+      for (let i = 0; i < n; i++) if (((packed[i * 4 + 1]! >>> 26) & 7) !== GLASS) layers.add(first + ((packed[i * 4 + 1]! >>> 16) & 1023));
+      const { queue } = this.device;
+      queue.writeBuffer(this.buffers[stream].vertex, vertex * 16, packed);
+      queue.writeBuffer(this.buffers[stream].index, index * 4, Uint32Array.from(small, (i) => i + vertex));
     }
     await Promise.all([...layers].map((l) => this.paint(l)));
   }

@@ -349,6 +349,10 @@ export class CityScene {
     this.engine.audio.setVolumes(v);
   }
 
+  get quality(): Quality {
+    return this.engine.quality;
+  }
+
   setQuality(q: Quality): void {
     this.engine.setQuality(q);
   }
