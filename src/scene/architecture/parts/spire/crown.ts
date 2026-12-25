@@ -1,59 +1,131 @@
-import type { MeshWriter } from '../../../../engine';
+import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
+import { crownSign } from './additions';
 import { type Tower, tower } from './form';
-import { body, dark, metal, plane } from './look';
+import { body, COOL, dark, metal } from './look';
 import { sweep } from './outline';
-import { type Front, modules, shaft } from './shaft';
-import { belt, pierWidth, rib } from './solids';
+import { type Front, modules, piers } from './shaft';
+import { bar, belt, cheek, course, louvres, pour, rib, washed } from './solids';
+import { shaft } from './storey';
 
-/** Height of the wall around the roof. Tall towers hide their machinery behind it. */
+const AMBER = 0xffb060;
+/** Tall towers hide their machinery behind a screen. */
+const TALL = 7;
+
+/** Height of the wall around the roof. */
 export function screenHeight(c: Pick<WallCtx, 'level' | 'isReserved'>, cell: number, t: Tower): number {
-  if (t.floors < 9 || c.isReserved(cell, c.level)) return 0.95;
-  return 1.9 + (hash(cell, 70, 77) < 0.5 ? 0 : 0.9);
+  if (t.floors < TALL || !t.design || c.isReserved(cell, c.level)) return 0.95;
+  return 1.7 + 1.5 * hash(t.design.id, 77);
 }
 
-/** Top floor, blind in tall towers. */
+/** Top floor. Tall towers close it: panels, ribs or louvres, some washed with light from a trough at their foot. */
 export function crown(w: MeshWriter, f: Front): void {
-  shaft(w, f, f.t.floors >= 7);
+  const { t, d, k, h, p, c } = f;
+  if (t.floors < TALL || d.crown === 'frame' || f.core || c.door || p.w < 2) {
+    shaft(w, f);
+    cap(w, f);
+    return;
+  }
+  const top = h + screenHeight(c, c.cell, t) - 0.2;
+  const color = hash(d.id, 78) < 0.45 ? AMBER : COOL;
+  const glow = (v: number) => 0.045 + 0.3 * Math.exp(-v * 3.4);
+  const deep = d.crown === 'wall' ? 0.12 : 0.34;
+  body(w, k);
+  const [x0, x1] = piers(w, f, 0.3, deep, 0.3);
+  const [wide, y1] = [x1 - x0, d.crown === 'wall' ? h - 0.5 : h];
+  if (d.shine.crown) washed(w, Mat.plaster, color, Math.max(2, Math.round(wide / 0.8)), 6, (u, v) => [x0 + wide * u, y1 * v, -deep], [0, 0, 1], (u, v) => glow((y1 * v) / top) * (0.8 + 0.2 * Math.cos(u * Math.round(wide / 1.6) * Math.PI * 2)), [wide, y1]);
+  else if (d.crown === 'wall') pour(w, k.plane, k.planeColor, x0, 0, x1, y1, -deep, c.rnd(790), 1.5);
+  else dark(w).rect(x0, 0, x1, y1, -deep);
+  if (d.crown === 'louvre') {
+    metal(w, k);
+    const n = modules(x0, x1, 2);
+    louvres(w, x0, x1, 0.4, y1, 0.12, 0.34);
+    for (let i = 1; i < n; i++) w.box(x0 + (wide * i) / n - 0.05, 0.3, -deep, x0 + (wide * i) / n + 0.05, y1, 0.16, 'ktb');
+  } else if (d.crown === 'ribs') {
+    body(w, k);
+    const n = modules(x0, x1, 1.05);
+    for (let i = 1; i < n; i++) rib(w, x0 + (wide * i) / n - 0.09, x0 + (wide * i) / n + 0.09, 0.2, y1, -deep, 0.3, 0.025);
+  }
+  // Trough that hides the lamps.
+  body(w, k);
+  course(w, p, 0, 0.36, -deep, 0.44, { left: f.endL, right: f.endR });
+  if (d.shine.crown && c.opposite > 9 && c.wall.edge % 2 === 0) w.light('rect', p.w / 2, 0.5, 0.5, { color, power: 160, w: wide * 0.8, h: 0.3, dir: [0, 0.8, -0.6], shadow: 0.5 });
   cap(w, f);
 }
 
 /** Heavy cornice and the wall around the roof. */
 export function cap(w: MeshWriter, f: Front): void {
-  const { c, t, k, h, p } = f;
+  const { c, t, d, k, h, p } = f;
   const ends = { left: f.endL, right: f.endR };
-  const out = k.scheme === 'blank' ? 0.05 : 0.38;
-  (k.scheme === 'glass' ? plane : body)(w, k);
+  const out = d.scheme === 'blank' || d.scheme === 'capsule' ? 0.08 : 0.38;
   const tall = screenHeight(c, c.cell, t);
+  const high = tall > 1.2;
   // The neighbour's wall may stop lower or be of another tower.
   const lower = (cell: number) => {
     const o = tower(c.town, cell, c.level);
     return (o.zone !== 'crown' && o.zone !== 'pavilion') || screenHeight(c, cell, o) < tall;
   };
   const closed = { left: ends.left || lower(p.left.cell), right: ends.right || lower(p.right.cell) };
-  belt(w, p, h - 0.5, h, -0.5, out, { ...ends, over: false });
-  sweep(w, p, [[h, out - 0.03], [h + tall - 0.12, out - 0.03], [h + tall - 0.12, -0.24], [h - 0.02, -0.24], [h, out - 0.03]], closed);
+  const wall = high && d.crown === 'frame' ? 0.95 : tall;
+  body(w, k);
+  course(w, p, h - 0.5, h, -0.5, out, { ...ends, over: false });
+  sweep(w, p, [[h, out - 0.03], [h + wall - 0.12, out - 0.03], [h + wall - 0.12, -0.24], [h - 0.02, -0.24], [h, out - 0.03]], closed);
   // Coping: a folded metal cap with a drip on both sides.
   metal(w, k);
-  sweep(w, p, [[h + tall - 0.16, out + 0.02], [h + tall, out], [h + tall + 0.02, -0.25], [h + tall - 0.1, -0.3]], closed);
-  if (tall > 1.5) ribbed(w, f, out - 0.03, tall);
+  sweep(w, p, [[h + wall - 0.16, out + 0.02], [h + wall, out], [h + wall + 0.02, -0.25], [h + wall - 0.1, -0.3]], closed);
+  if (high && d.crown === 'frame') openFrame(w, f, out, tall + 0.7, closed);
+  else if (high) screen(w, f, out - 0.03, tall);
   const s = c.frnd(c.wall.edge, 470);
-  w.decal('leak', p.w * s * 0.6, h - 0.45, p.w * s * 0.6 + 1.6, h + tall - 0.2, out - 0.03, { seed: s });
-  if (tall < 1.5 && s < 0.5) rail(w, f, tall);
+  w.decal('leak', p.w * s * 0.6, h - 0.45, p.w * s * 0.6 + 1.6, h + wall - 0.2, out - 0.025, { seed: s });
+  const signed = high && d.crown !== 'frame' && crownSign(w, f, h + 0.18, out + 0.02, Math.min(1.5, tall - 0.5));
+  if (!high && !signed && s < 0.5) rail(w, f, tall);
 }
 
-/** Dark slots between the ribs of the roof screen. */
-function ribbed(w: MeshWriter, f: Front, z: number, tall: number): void {
+/** Posts and a ring beam against the sky. */
+function openFrame(w: MeshWriter, f: Front, out: number, tall: number, closed: { left: boolean; right: boolean }): void {
   const { p, h, k } = f;
-  const [x0, x1] = [pierWidth(p.left, 0.4), p.w - pierWidth(p.right, 0.4)];
-  if (k.scheme === 'blank' || x1 - x0 < 1) return;
-  const n = modules(x0, x1, 1.45);
+  body(w, k);
+  belt(w, p, h + tall - 0.45, h + tall, -0.3, out, { ...closed });
+  sweep(w, p, [[h + tall, -0.3], [h + tall - 0.45, -0.3]], closed);
+  const n = modules(0.3, p.w - 0.3, 2.4);
+  for (let i = 0; i <= n; i++) {
+    const x = 0.35 + ((p.w - 0.7) * i) / n;
+    w.box(x - 0.13, h + 0.95, -0.2, x + 0.13, h + tall - 0.45, 0.14, 'tb');
+  }
+}
+
+/** Face of the roof screen: slots between ribs, steel blades or a plain wall with its joints. */
+function screen(w: MeshWriter, f: Front, z: number, tall: number): void {
+  const { p, h, k, d } = f;
+  const [x0, x1] = [p.left.cut + 0.45, p.w - p.right.cut - 0.45];
+  if (x1 - x0 < 1) return;
+  const [y0, y1] = [h + 0.22, h + tall - 0.28];
+  if (d.crown === 'wall') {
+    w.stream('detail');
+    dark(w);
+    const n = modules(x0, x1, 1.5);
+    for (let i = 0; i <= n; i++) w.rect(x0 + ((x1 - x0) * i) / n - 0.01, h + 0.02, x0 + ((x1 - x0) * i) / n + 0.01, h + tall - 0.16, z + 0.004);
+    w.stream('core');
+    return;
+  }
+  const n = modules(x0, x1, d.crown === 'ribs' ? 1.05 : 2);
   const s = (x1 - x0) / n;
   dark(w);
-  for (let i = 0; i < n; i++) w.rect(x0 + s * i + 0.16, h + 0.25, x0 + s * (i + 1) - 0.16, h + tall - 0.3, z + 0.004);
-  body(w, k);
-  for (let i = 0; i <= n; i++) rib(w, x0 + s * i - 0.1, x0 + s * i + 0.1, h, h + tall - 0.14, z, z + 0.06, 0.02);
+  for (let i = 0; i < n; i++) w.rect(x0 + s * i + 0.09, y0, x0 + s * (i + 1) - 0.09, y1, z + 0.004);
+  if (d.crown === 'ribs') {
+    body(w, k);
+    for (let i = 0; i <= n; i++) rib(w, x0 + s * i - 0.09, x0 + s * i + 0.09, h, h + tall - 0.14, z, z + 0.08, 0.02);
+    return;
+  }
+  metal(w, k);
+  for (let i = 0; i < n; i++) louvres(w, x0 + s * i + 0.09, x0 + s * (i + 1) - 0.09, y0, y1, z + 0.12, 0.2);
+  bar(w, x0, x1, y1, y1 + 0.06, z, z + 0.14, 0.01);
+  for (let i = 0; i <= n; i++) {
+    cheek(w, x0 + s * i - 0.07, y0, y1, z, z + 0.12, -1);
+    cheek(w, x0 + s * i + 0.07, y0, y1, z, z + 0.12, 1);
+    w.rect(x0 + s * i - 0.07, y0, x0 + s * i + 0.07, y1, z + 0.12);
+  }
 }
 
 /** Track of the window-cleaning machine on the parapet. */

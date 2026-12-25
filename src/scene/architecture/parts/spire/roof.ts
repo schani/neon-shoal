@@ -2,6 +2,7 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoofCtx, UnderCtx } from '../../context';
 import { centreFrame, edgeOut } from '../common';
+import { designOf } from './design';
 import { isSpire, tower } from './form';
 import { BEACON, body, COOL, dark, lit, type Look, lookFor, metal, plane } from './look';
 import { plan } from './outline';
@@ -10,8 +11,8 @@ import { cheek, louvres, shelf } from './solids';
 type V3 = readonly [number, number, number];
 
 export function roof(w: MeshWriter, c: RoofCtx): void {
-  const k = lookFor(c);
   const t = tower(c.town, c.cell, c.level);
+  const k = lookFor(t.design!, c.cell, c.level);
   w.surface(Mat.bitumen, 0x54575a, { wear: 0.7 }).slab(plan(c.town, c.cell, c.level), c.y);
   if (c.reserved || c.headroom < 5) return;
   const { hx, hz } = centreFrame(w, c.foot, c.y, c.crnd(53) < 0.5 ? 0 : 1);
@@ -152,7 +153,7 @@ function davit(w: MeshWriter, c: RoofCtx, k: number): void {
 
 /** Underside of a hanging block: a coffered slab between deep edge beams, two lamps, no more. */
 export function under(w: MeshWriter, c: UnderCtx): void {
-  const k = lookFor(c);
+  const k = lookFor(designOf(c.town, c.cell, c.level), c.cell, c.level);
   const { y } = c;
   plane(w, k).slab(plan(c.town, c.cell, c.level), y, false);
   const drop = Math.min(0.5, c.gap * 0.12);
