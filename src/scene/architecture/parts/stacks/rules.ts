@@ -1,7 +1,7 @@
 import type { WallCtx } from '../../context';
 import { type EventRule, type FeatureRule, type OpeningRule, outline, overlaps, plan, type Rules, type Slice, type ZoneRule } from '../../plan';
 import type { Choices, Piece } from '../common/variety';
-import { clearBehind, escapes } from '../common/escape';
+import { clearBehind, oneEscape } from '../common/escape';
 import { tiered } from '../common/tiers';
 import { type Block, blockOf, type Structure } from './building';
 import { racked } from './hung';
@@ -93,7 +93,7 @@ const HUNG: readonly FeatureRule<Kind>[] = [
   { what: 'rack', chance: 0.4, on: ['side'], width: [1.8, 3.4], storeys: [1, 3], share: 0.3, inset: [0.02, 0.5] },
   { what: 'shaft', chance: 0.36, on: ['front'], width: [0.75, 1.15], storeys: [4, 12], share: 0.6, clears: true },
   { what: 'shaft', chance: 0.75, on: ['side', 'rear'], width: [0.8, 1.2], storeys: [4, 14], share: 0.7, clears: true },
-  { what: 'escape', chance: 0.36, on: ['side', 'rear'], width: [2.5, 3.3], storeys: [4, 14], share: 0.7 },
+  { what: 'escape', chance: 0.5, on: ['side', 'rear'], width: [2.5, 3.3], storeys: [4, 14] },
   { what: 'escape', chance: 0.16, on: ['front'], width: [2.5, 3.3], storeys: [3, 8] },
   { what: 'box', chance: 0.42, on: ['front', 'rear'], width: [1.5, 3], storeys: [2, 5], share: 0.35, push: [0.4, 0.95], inset: [0.1, 0.9] },
   { what: 'well', chance: 0.24, width: [1.2, 2.2], storeys: [2, 7], share: 0.4, push: [-1, -0.5], inset: [0.02, 0.25] },
@@ -211,9 +211,10 @@ export const RULES: Record<Structure, Rules<Kind>> = {
 
 export function storey(c: WallCtx, f: Block): Slice<Kind> {
   const s = plan(tiered(c, f), RULES[f.kind]);
+  oneEscape(c, s);
   // Nothing else hangs where a fire escape or a rack does.
   for (const g of s.features)
-    if (escapes(c, g) || racked(c, g)) {
+    if (g.what === 'escape' || racked(c, g)) {
       clearBehind(s, g);
       for (const o of s.openings) if (o.reach && overlaps(o, g, 0.3)) Object.assign(o, { kind: 'window', reach: 0, y0: Math.max(o.y0, 0.8) });
     }

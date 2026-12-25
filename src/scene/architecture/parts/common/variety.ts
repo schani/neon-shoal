@@ -164,7 +164,7 @@ export function buildingOf(town: Town, cell: number, level: number): Building {
 }
 
 /** Outward direction of a cell's edge, xz. */
-function outward({ quads, verts }: Grid, cell: number, edge: number): [number, number] {
+export function outward({ quads, verts }: Grid, cell: number, edge: number): [number, number] {
   const [a, b] = [quads[cell * 4 + edge]! * 2, quads[cell * 4 + ((edge + 1) % 4)]! * 2];
   const [dx, dz] = [verts[b]! - verts[a]!, verts[b + 1]! - verts[a + 1]!];
   const l = Math.hypot(dx, dz);
