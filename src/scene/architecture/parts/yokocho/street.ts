@@ -305,19 +305,21 @@ const FRONTS: Record<Trade, Draw> = {
   },
 
   /** Kitchen side: meters, gas, a fan that has seen everything. */
-  back(w, c, { h, holes }, timber) {
+  back(w, c, { h, holes }, timber, tone) {
     const r = h.r;
     const [o, win] = holes as [Hole | undefined, Hole | undefined];
     const z = Math.max(0, h.z);
     if (o) {
       casing(w, o, h.z, timber);
-      w.stream('core').surface(Mat.plywood, 0x9a8c74, { wear: 0.9 }).rect(o.x0, 0, o.x1, o.y1, h.z - REVEAL);
-      w.stream('detail').surface(Mat.steel, 0xffffff, { wear: 0.8 }).box(o.x0 + 0.07, 0.95, h.z - REVEAL, o.x0 + 0.1, 1.1, h.z - 0.05, 'k');
+      leaf(w, r(35) < 0.45 ? 'steel' : r(35) < 0.8 ? 'boards' : 'louvres', o, { z: h.z - REVEAL, timber, paint: mixColor(tone, 0x6a6658, 0.3 + 0.5 * r(36)), lit: false, r: (k) => r(300 + k) });
       w.anchor('door', (o.x0 + o.x1) / 2, 0, 0.7);
     }
     if (win) glazing(w, win, h.z - REVEAL, { frame: 0x7d827f, seed: h.s(30), mat: Mat.glassFrosted, wear: 0.9 });
-    const m = win ? (win.x0 + win.x1) / 2 : (h.x0 + h.x1) / 2;
-    if (h.x1 - h.x0 > 1.4) w.prop('meter_electric', m + 0.1, 1.2, z).prop('meter_electric', m - 0.16, 1.2, z, { seed: r(31) }).prop('switch_box', m + 0.42, 1.1, z);
+    // On the wall beside the door, under its window.
+    const right = !o || h.x1 - o.x1 > o.x0 - h.x0;
+    const [a, b] = o ? (right ? [o.x1 + 0.08, h.x1 - 0.05] : [h.x0 + 0.05, o.x0 - 0.08]) : [h.x0, h.x1];
+    const m = win ? (win.x0 + win.x1) / 2 : (a + b) / 2 - 0.1;
+    if (b - a > 0.8) w.prop('meter_electric', m + 0.1, 1.2, z).prop('meter_electric', m - 0.16, 1.2, z, { seed: r(31) }).prop('switch_box', m + 0.42, 1.1, z);
     if (win && r(32) < 0.7) w.prop('vent_fan_box', win.x0 - 0.02, 2.3, z, { wear: 1 }).decal('grime', win.x0 - 0.35, 2.4, win.x0 + 0.3, 3.2, h.z, { seed: r(33) }).anchor('steam', win.x0, 2.3, z + 0.14, 0.3, 0xe8e2d8);
     clutter(w, c, h, o ?? null);
   },
