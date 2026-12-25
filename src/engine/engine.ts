@@ -30,6 +30,9 @@ export interface EngineStats {
   drawCalls: number;
 }
 
+/** Half the height of the picture a metre away, through a normal lens. */
+const NORMAL_LENS = Math.tan((35 * Math.PI) / 360);
+
 /** Colour and strength a full flash adds to the key light. */
 const LIGHTNING = new Color(0.62, 0.78, 1).multiplyScalar(5);
 
@@ -171,6 +174,7 @@ export class Engine {
     G.time.value += dt;
     G.dt.value = dt;
     G.frame.value++;
+    G.lens.value = Math.min(1, Math.tan((this.camera.fov * Math.PI) / 360) / NORMAL_LENS);
     this.env.update(dt);
     if (this.env.jumped) this.cut();
     this.env.jumped = false;

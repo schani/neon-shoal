@@ -3,7 +3,11 @@ import { CELL, levelTop, type Town, WORLD_RADIUS } from '../../model';
 import { createPose, type Pose } from './pose';
 import { clamp, Damped, easeInOut, lerp, nearAngle, smooth } from './smooth';
 
+/** Framing: the height a metre of `distance` shows. Further out the eye steps back and the lens grows from 38 to 85 mm to match. */
 const FOV = 35;
+const NORMAL = 38;
+const LONG = 85;
+const focal = (distance: number): number => lerp(NORMAL, LONG, smooth(40, 130, distance));
 const MIN_DISTANCE = 13;
 const MAX_DISTANCE = 420;
 const UP = new Vector3(0, 1, 0);
@@ -185,9 +189,9 @@ export class OrbitRig {
     pose.position.y += Math.max(0, this.lift.value);
     const target = new Vector3(n.x.value, n.y.value, n.z.value);
     pose.rotation.setFromRotationMatrix(this.look.lookAt(pose.position, target, UP));
-    pose.fov = FOV;
+    pose.fov = (Math.atan((Math.tan((FOV * Math.PI) / 360) * NORMAL) / focal(n.distance.value)) * 360) / Math.PI;
     pose.focus = pose.position.distanceTo(target);
-    pose.blur = 1 - smooth(45, 190, n.distance.value);
+    pose.blur = 1 - smooth(16, 40, n.distance.value);
   }
 
   private current(): View {
@@ -196,8 +200,9 @@ export class OrbitRig {
   }
 
   private eye(v: View, out: Vector3): Vector3 {
-    const h = Math.cos(v.pitch) * v.distance;
-    return out.set(v.x + Math.sin(v.yaw) * h, v.y + Math.sin(v.pitch) * v.distance, v.z + Math.cos(v.yaw) * h);
+    const back = (v.distance * focal(v.distance)) / NORMAL;
+    const h = Math.cos(v.pitch) * back;
+    return out.set(v.x + Math.sin(v.yaw) * h, v.y + Math.sin(v.pitch) * back, v.z + Math.cos(v.yaw) * h);
   }
 
   /** How far the camera must rise to clear the sea and the buildings around it. */

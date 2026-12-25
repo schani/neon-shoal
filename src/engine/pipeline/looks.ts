@@ -62,16 +62,18 @@ const RAIN_NIGHT: Look = { ...STOCK, balance: 0.55, contrast: 1.03, saturation: 
 const SMOG_NIGHT: Look = { ...STOCK, key: 1.1, balance: 0.28, saturation: 1.04, cast: [1, 0.45, 0.16], leaning: 0.12, shadows: [-0.2, 0, 0.2], highlights: [0.1, 0, -0.1], base: [0.0018, 0.0012, 0.0008], glow: 1.2 };
 const SMOG_DAY: Look = { ...STOCK, key: 0.7, balance: 0.35, contrast: 0.96, saturation: 0.96, cast: [1, 0.72, 0.44], leaning: 0.12, shadows: [-0.12, -0.02, 0.1], highlights: [0.06, 0, -0.06], base: [0.003, 0.0022, 0.0015], glow: 1.15 };
 const BLUE_HOUR: Look = { ...STOCK, key: 0.25, saturation: 0.98, shadows: [-0.6, -0.04, 0.46], mids: [-0.16, 0, 0.16], highlights: [0.24, 0.05, -0.3] };
+/** Hard sun: cream where it falls, blue where it does not. */
+const SUN: Look = { ...STOCK, key: 0.95, balance: 0.2, contrast: 1.08, saturation: 0.98, shadows: [-0.16, 0, 0.16], highlights: [0.08, 0.02, -0.1], grain: 0.8 };
 /** White sky, no shadows, colours washed out. */
-const OVERCAST: Look = { ...STOCK, key: 1.15, contrast: 1.05, saturation: 1.2, shadows: [-0.08, 0, 0.08], base: [0.0014, 0.0016, 0.0018], grain: 0.8 };
+const OVERCAST: Look = { ...STOCK, key: 1.05, contrast: 1.16, saturation: 1.2, shadows: [-0.08, 0, 0.08], base: [0.0014, 0.0016, 0.0018], grain: 0.8 };
 const STORM_NIGHT: Look = { ...STOCK, key: -0.2, contrast: 1.08, saturation: 0.8, shadows: [-0.5, 0, 0.14], mids: [-0.08, 0.03, 0.03], highlights: [0.1, 0.02, -0.06], base: [0.0007, 0.001, 0.0012] };
 const STORM_DAY: Look = { ...STOCK, key: -0.5, contrast: 1.04, saturation: 0.6, shadows: [-0.18, 0, 0.08], mids: [-0.06, 0.02, 0.03] };
-const SUNSET: Look = { ...STOCK, key: 0.5, balance: 0.1, saturation: 1, cast: [1, 0.55, 0.2], leaning: 0.34, shadows: [-0.15, -0.02, 0.08], mids: [0.06, 0, -0.06], highlights: [0.18, 0.02, -0.22], glow: 1.25 };
-const DAWN: Look = { ...STOCK, contrast: 0.95, saturation: 0.84, cast: [1, 0.76, 0.52], leaning: 0.2, shadows: [-0.18, 0, 0.12], base: [0.0016, 0.0016, 0.0018] };
+const SUNSET: Look = { ...STOCK, key: 0.7, balance: 0.3, contrast: 1.04, saturation: 1.04, cast: [1, 0.55, 0.2], leaning: 0.08, shadows: [-0.35, -0.02, 0.32], highlights: [0.16, 0.02, -0.2], glow: 1.25 };
+const DAWN: Look = { ...STOCK, key: 0.5, saturation: 0.94, cast: [1, 0.76, 0.52], leaning: 0.06, shadows: [-0.24, 0, 0.22], highlights: [0.1, 0.02, -0.12], base: [0.0016, 0.0016, 0.0018] };
 
 /** The day under a clear sky. */
 const DAY: readonly (readonly [number, Look])[] = [
-  [0, NIGHT], [4.6, NIGHT], [5.5, BLUE_HOUR], [6.8, DAWN], [9, OVERCAST], [15.5, OVERCAST], [17.3, SUNSET], [18.9, SUNSET], [19.8, BLUE_HOUR], [21, NIGHT], [24, NIGHT],
+  [0, NIGHT], [4.6, NIGHT], [5.5, BLUE_HOUR], [6.8, DAWN], [9, SUN], [15.5, SUN], [17.3, SUNSET], [18.9, SUNSET], [19.8, BLUE_HOUR], [21, NIGHT], [24, NIGHT],
 ];
 
 /** Films a photographer can load instead of the colourist's own choice. */
