@@ -3,6 +3,8 @@ import { doubles, each, itself, LIMITS, prepare, STOREY } from './measure.mjs';
 
 const LEVELS = 26;
 const INSET = 0.35;
+/** Left out at either end of a front: corners, and sky where walls step back. */
+const EDGE = 0.9;
 const DECK = 1.6;
 /** Pixels per metre of a straightened façade. */
 const SCALE = 20;
@@ -56,7 +58,7 @@ function lineup(grid, style) {
     for (let e = 0; e < 4; e++) {
       const n = g.normal(c, e);
       const d = -(n[0] * x + n[1] * z) / r;
-      if (d > 0.9) facing.push({ c, e, r, a: Math.atan2(z, x), d });
+      if (d > 0.88) facing.push({ c, e, r, a: Math.atan2(z, x), d });
     }
   }
   const put = (walls, hue, floors) => {
@@ -72,7 +74,7 @@ function lineup(grid, style) {
     const wish = [1, 2, 3, 2][i % 4];
     let top = null;
     for (const f of facing) {
-      if (near(f.a, angle) > 0.09) continue;
+      if (near(f.a, angle) > 0.15) continue;
       const walls = [[f.c, f.e]];
       while (walls.length < wish) {
         const n = g.next(...walls.at(-1));
@@ -125,9 +127,14 @@ export async function still({ scene, engine, town }) {
   scene.life.rebuild = scene.life.update = () => {};
   engine.setQuality('high');
   engine.pipeline.pin?.(1);
+  // A plain lens, and stops enough to see into the shade.
+  Object.assign(engine.pipeline.lens, { glare: 0, vignette: 0, grain: 0, aberration: 0 });
 }
 
-export async function light({ game, engine }, hour) {
+const lens = (scene, stops) => scene.setPhotoLens({ aperture: 0, focus: 0, exposure: stops, fov: 35, roll: 0, grade: 'neutral' });
+
+export async function light({ game, engine, scene }, hour) {
+  lens(scene, hour === HOUR ? 1.8 : 0.6);
   game.setHour(hour);
   game.setWeather(WEATHER);
   engine.env.hour = hour;
@@ -177,12 +184,12 @@ export async function straighten({ engine }, index, png) {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     return { l, at: (u) => [a[0] + ((b[0] - a[0]) * u) / l - n[0] * INSET, a[1] + ((b[1] - a[1]) * u) / l - n[1] * INSET] };
   });
-  const width = Math.floor(parts.reduce((s, p) => s + p.l, 0) * SCALE);
+  const width = Math.floor((parts.reduce((s, p) => s + p.l, 0) - 2 * EDGE) * SCALE);
   const height = Math.floor((y1 - y0) * SCALE);
   const data = new Float32Array(width * height);
   const color = new Uint8ClampedArray(width * height * 4);
   for (let i = 0; i < width; i++) {
-    let u = (i + 0.5) / SCALE;
+    let u = EDGE + (i + 0.5) / SCALE;
     let k = 0;
     while (k + 1 < parts.length && u > parts[k].l) u -= parts[k++].l;
     const [x, z] = parts[k].at(Math.min(u, parts[k].l));
@@ -246,7 +253,7 @@ async function sheet(results, title) {
   const g = canvas.getContext('2d');
   g.fillStyle = '#17191c';
   g.fillRect(0, 0, canvas.width, canvas.height);
-  g.font = '15px sans-serif';
+  g.font = '13px sans-serif';
   g.fillStyle = '#fff';
   g.fillText(title, gap, 20);
   const at = [];
@@ -265,7 +272,7 @@ async function sheet(results, title) {
   results.forEach((q, i) => {
     const [x, y] = at[i];
     g.fillStyle = q.pass ? '#9fe0a0' : '#ff8d7a';
-    g.fillText(`${q.name}  ${Math.max(q.storeys, q.bays).toFixed(2)}  ${Math.round(q.twins * 100)}%`, x, y + strips[i].height * k + 18);
+    g.fillText(`${q.name.replace(/^(.).* /, '$1')}  ${Math.max(q.storeys, q.bays).toFixed(2)}  ${Math.round(q.twins * 100)}%`, x, y + strips[i].height * k + 18);
     if (!q.twin) return;
     const frame = (n, [u, v, w, h]) => g.strokeRect(at[n][0] + u * SCALE * k, at[n][1] + v * SCALE * k, w * SCALE * k, h * SCALE * k);
     g.lineWidth = i === worst ? 5 : 2;
