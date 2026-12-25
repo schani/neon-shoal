@@ -551,54 +551,86 @@ export class MeshWriter {
     return this;
   }
 
-  /** Box with chamfered edges: 3 visible-face groups plus bevel strips that catch rim light and wear first. */
+  /** Box whose edges read as rounded over `b` metres: bevel strips shaded from one face's normal to the next, and worn first. */
   bevelBox(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, b = 0.04): this {
-    const mx = (x0 + x1) / 2;
-    const my = (y0 + y1) / 2;
-    const mz = (z0 + z1) / 2;
     const h = [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2] as const;
     b = Math.min(b, h[0] * 0.9, h[1] * 0.9, h[2] * 0.9);
-    this.push().translate(mx, my, mz);
-    const P = (ax: number, s: number, u: number, v: number): V3 => {
+    this.push().translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    /** Corner u, v of the flat part of face s on axis ax. */
+    const at = (ax: number, s: number, u: number, v: number): V3 => {
       const p: [number, number, number] = [0, 0, 0];
       p[ax] = s * h[ax]!;
       p[(ax + 1) % 3] = u * (h[(ax + 1) % 3]! - b);
       p[(ax + 2) % 3] = v * (h[(ax + 2) % 3]! - b);
       return p;
     };
+    const soft = (ax: number, s: number, u: number, v: number): number => {
+      const n: [number, number, number] = [0, 0, 0];
+      n[ax] = s;
+      const p = at(ax, s, u, v);
+      return this.vertex(...p, ...n, p[(ax + 1) % 3]!, p[(ax + 2) % 3]!);
+    };
     const { data } = this;
-    const worn = (data & ~0xff0000) | (Math.min(255, ((data >>> 16) & 255) + 100) << 16);
-    for (let ax = 0; ax < 3; ax++) {
-      this.data = data;
-      for (const s of [1, -1]) this.quad(P(ax, s, -s, -1), P(ax, s, s, -1), P(ax, s, s, 1), P(ax, s, -s, 1));
-      this.data = worn;
-      // Bevel between face ±ax and face ±(ax+1).
-      const bx = (ax + 1) % 3;
+    for (let ax = 0; ax < 3; ax++) for (const s of [1, -1]) this.quad(at(ax, s, -s, -1), at(ax, s, s, -1), at(ax, s, s, 1), at(ax, s, -s, 1));
+    this.data = (data & ~0xff0000) | (Math.min(255, ((data >>> 16) & 255) + 100) << 16);
+    for (let ax = 0; ax < 3; ax++)
       for (const s of [1, -1])
         for (const t of [1, -1]) {
-          const a0 = P(ax, s, t, -1);
-          const a1 = P(ax, s, t, 1);
-          const b0 = P(bx, t, -1, s);
-          const b1 = P(bx, t, 1, s);
-          if (s * t > 0) this.quad(a0, b0, b1, a1);
-          else this.quad(b0, a0, a1, b1);
+          // Between face s of this axis and face t of the next.
+          const i = soft(ax, s, t, -1);
+          soft(ax, s, t, 1);
+          soft((ax + 1) % 3, t, 1, s);
+          soft((ax + 1) % 3, t, -1, s);
+          if (s * t > 0) this.tri(i, i + 3, i + 2), this.tri(i, i + 2, i + 1);
+          else this.tri(i, i + 1, i + 2), this.tri(i, i + 2, i + 3);
         }
-    }
     for (const sx of [1, -1])
       for (const sy of [1, -1])
         for (const sz of [1, -1]) {
-          const a = P(0, sx, sy, sz);
-          const c = P(1, sy, sz, sx);
-          const d = P(2, sz, sx, sy);
-          const n = [sx * 0.577, sy * 0.577, sz * 0.577] as const;
-          const i = this.vertex(...a, ...n, 0, 0);
-          this.vertex(...c, ...n, 0, 0);
-          this.vertex(...d, ...n, 0, 0);
+          const i = soft(0, sx, sy, sz);
+          soft(1, sy, sz, sx);
+          soft(2, sz, sx, sy);
           if (sx * sy * sz > 0) this.tri(i, i + 1, i + 2);
           else this.tri(i, i + 2, i + 1);
         }
     this.data = data;
     return this.pop();
+  }
+
+  /** Turn a profile of [radius, height] points, bottom to top, about the local vertical through x, z. Bends under 40° are shaded round. */
+  lathe(x: number, z: number, profile: readonly (readonly [number, number])[], seg = 16): this {
+    const rows = shaded(profile);
+    const widest = Math.max(...profile.map(([r]) => r)) * Math.PI * 2;
+    return this.sheet(rows, seg, ({ p, n }, t, run) => {
+      const [c, s] = [Math.cos(t * Math.PI * 2), Math.sin(t * Math.PI * 2)];
+      return this.vertex(x + c * p[0], p[1], z + s * p[0], c * n[0], n[1], s * n[0], t * widest, run);
+    });
+  }
+
+  /** Moulding along local x: a profile of [depth, height] points, bottom to top, drawn from x0 to x1. Cornices, sills, kerbs, rails. */
+  trim(x0: number, x1: number, profile: readonly (readonly [number, number])[]): this {
+    return this.sheet(shaded(profile), 1, ({ p, n }, t, run) => {
+      const x = x1 + (x0 - x1) * t;
+      return this.vertex(x, p[1], p[0], 0, n[1], n[0], x, run);
+    });
+  }
+
+  private sheet(rows: readonly ProfilePoint[][], seg: number, put: (q: ProfilePoint, t: number, run: number) => void): this {
+    let run = 0;
+    for (const [a, b] of rows as [ProfilePoint, ProfilePoint][]) {
+      const base = this.buf.count;
+      const next = run + Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]);
+      for (let i = 0; i <= seg; i++) {
+        put(a, i / seg, run);
+        put(b, i / seg, next);
+      }
+      for (let k = base; k < base + seg * 2; k += 2) {
+        this.tri(k, k + 1, k + 3);
+        this.tri(k, k + 3, k + 2);
+      }
+      run = next;
+    }
+    return this;
   }
 
   /** Vertical (local y) cylinder or cone, smooth-shaded. */
@@ -836,6 +868,23 @@ const unit = (b: V3, a: V3): V3 => {
   const l = Math.hypot(...d) || 1;
   return [d[0] / l, d[1] / l, d[2] / l];
 };
+interface ProfilePoint {
+  p: readonly [number, number];
+  /** Outwards, i.e. to the right of the way up. */
+  n: readonly [number, number];
+}
+/** Segments of a profile with normals averaged by length where it bends gently. */
+function shaded(profile: readonly (readonly [number, number])[]): ProfilePoint[][] {
+  const edges = profile.slice(1).map((b, i) => [b[1] - profile[i]![1], profile[i]![0] - b[0]] as const);
+  const blend = (i: number, j: number): readonly [number, number] => {
+    const [a, b] = [edges[i]!, edges[j] ?? edges[i]!];
+    const soft = a[0] * b[0] + a[1] * b[1] > 0.766 * Math.hypot(...a) * Math.hypot(...b);
+    const [x, y] = soft ? [a[0] + b[0], a[1] + b[1]] : a;
+    const l = Math.hypot(x, y) || 1;
+    return [x / l, y / l];
+  };
+  return edges.map((_, i) => [{ p: profile[i]!, n: blend(i, i - 1) }, { p: profile[i + 1]!, n: blend(i, i + 1) }]);
+}
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const along = (p: V3, d: V3, t: number): V3 => [p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t];
 const byte = (v: number): number => Math.max(0, Math.min(255, Math.round(v * 255)));

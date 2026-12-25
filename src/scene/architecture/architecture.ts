@@ -280,7 +280,7 @@ export class Architecture {
       w.stream('core').surface(level === 0 ? Mat.paving : Mat.concrete, level === 0 ? 0x5b6066 : ctx.swatch.trim);
       style.ledge?.(w, ctx);
       // Below the pavement that the street outside lays up to the wall.
-      this.ledge(ctx.foot, footprint(town, cell, level + 1), level === 0 ? y - 0.02 : y);
+      this.ledge(ctx.foot, footprint(town, cell, level + 1), (k) => (level ? y : y - (town.has(town.neighbor(cell, k), 0) ? 0.09 : 0.02)));
     }
 
     if (level > 0 && !town.has(cell, level - 1)) {
@@ -294,8 +294,9 @@ export class Architecture {
   }
 
   /** Close the strip between two storeys whose outlines differ. */
-  private ledge(lower: Float32Array, upper: Float32Array, y: number): void {
+  private ledge(lower: Float32Array, upper: Float32Array, height: (edge: number) => number): void {
     const w = this.writer.frame(0, 0, 0);
+    let y = 0;
     const tri = (...p: number[]) => {
       const area = (p[2]! - p[0]!) * (p[5]! - p[1]!) - (p[4]! - p[0]!) * (p[3]! - p[1]!);
       if (Math.abs(area) < 0.02) return;
@@ -307,6 +308,7 @@ export class Architecture {
     };
     for (let k = 0; k < 4; k++) {
       const j = (k + 1) % 4;
+      y = height(k);
       const [ax, az, bx, bz] = [lower[k * 2]!, lower[k * 2 + 1]!, lower[j * 2]!, lower[j * 2 + 1]!];
       const [cx, cz, dx, dz] = [upper[j * 2]!, upper[j * 2 + 1]!, upper[k * 2]!, upper[k * 2 + 1]!];
       const side = (x: number, z: number) => (bx - ax) * (z - az) - (bz - az) * (x - ax);
