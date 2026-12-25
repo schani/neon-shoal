@@ -39,6 +39,7 @@ export interface Stance {
   speed?: number;
   size?: number;
   breadth?: number;
+  girth?: number;
   open?: boolean;
   coat?: number;
   stoop?: number;
@@ -55,7 +56,7 @@ export function posed(s: Stance): number[][] {
   const a = clip(s.act);
   const f = (s.at ?? 0) * clips[a]!.count;
   people.set([
-    0, 0, 0, 0, s.size ?? 1, 0, s.seed, s.avatar, a, f, a, f, 0, clip(s.clip ?? 'talkM'), 0, 1, holds(s.right, s.left), 0, 0, 0,
+    0, 0, 0, 0, s.size ?? 1, s.girth ?? 0, s.seed, s.avatar, a, f, a, f, 0, clip(s.clip ?? 'talkM'), 0, 1, holds(s.right, s.left), 0, 0, 0,
     s.speed ?? 0, 0, s.coat ?? 0, s.seated ?? 0, 1, 1, 0, s.open ? 1 : 0, s.stoop ?? 0, s.breadth ?? 1, s.hunch ?? 0, 1,
   ]);
   frame.time = s.time ?? 0;

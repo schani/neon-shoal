@@ -43,13 +43,13 @@ export function strolling(look: Look, seed: number): Manner {
 const CHAIR = 0.46;
 /** Seconds between two draws on a cigarette, and when in them the smoke comes out; poser.ts moves the hand. */
 const DRAW = [11, 0.27] as const;
-const SERVING: readonly Manner[] = [{ ...plain, act: 'work' }, { ...plain, right: Hold.hip, left: Hold.hip }, { ...plain, act: 'work' }, { ...plain, right: Hold.crossed, left: Hold.crossed }];
-/** On duty: hands folded behind, on the belt, or before them. */
-const GUARDING: readonly Manner[] = [Hold.behind, Hold.hip, Hold.behind, Hold.crossed].map((h) => ({ ...plain, right: h, left: h }));
+const SERVING: readonly Manner[] = [{ ...plain, act: 'work' }, { ...plain, right: Hold.pocket }, { ...plain, act: 'work' }, { ...plain, right: Hold.crossed, left: Hold.crossed }];
+/** On duty: hands folded behind or before them. */
+const GUARDING: readonly Manner[] = [Hold.behind, Hold.crossed].map((h) => ({ ...plain, right: h, left: h }));
 const WAVING: Manner = { ...plain, act: 'wave' };
 const DOING: Partial<Record<Doing, readonly Manner[]>> = {
   browse: MANNERS[Pose.queue]!, talk: MANNERS[Pose.talk]!, phone: MANNERS[Pose.phone]!, serve: SERVING, guard: GUARDING, dangle: SEATED,
-  smoke: MANNERS[Pose.wait]!.filter((m) => m.holds === 'smoke'), fish: [{ ...plain, act: 'crouch' }, { ...plain, right: Hold.pocket, left: Hold.hip }],
+  smoke: MANNERS[Pose.wait]!.filter((m) => m.holds === 'smoke'), fish: [{ ...plain, act: 'crouch' }, { ...plain, right: Hold.pocket }],
 };
 
 /** Chooses clips and hands for what somebody is up to. */

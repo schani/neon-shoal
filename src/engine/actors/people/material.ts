@@ -127,7 +127,7 @@ export class Wearer {
       // What lies under a raincoat is drawn in, down to its hem.
       const ends: N = float(WAIST).sub(long.mul(WAIST - HEM)).max(0.58);
       const under: N = this.flag(3).equal(uint(1)).select(this.channel(5).z, float(0)).mul(smoothstep(0, 0.1, p.y.sub(ends)));
-      p.addAssign(n.mul(this.channel(1).y.sub(under.mul(0.018)).mul(cloth)));
+      p.addAssign(n.mul(mix(this.channel(1).y, float(-0.018), under).mul(cloth)));
       If(region.equal(uint(Region.coat)), () => {
         const below: N = float(WAIST).sub(p.y).max(0).toVar();
         const wide: N = this.channel(1).z.mul(83.1).fract().mul(0.16).sub(0.1).mul(long).mul(below).add(1);

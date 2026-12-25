@@ -2,7 +2,7 @@ import { Triangle, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Hold, type Piece } from '../src/engine';
 import { castFor, carriesBrolly, outfit } from '../src/scene/life/cast';
-import { AMBLING, type Burden, fitting, hands, MANNERS, PUSHING, STROLLING } from '../src/scene/life/manners';
+import { AMBLING, type Burden, fitting, hands, HELD_UP, MANNERS, PUSHING, STROLLING } from '../src/scene/life/manners';
 // @ts-expect-error plain JavaScript
 import { Bvh } from '../tools/assets/people/bvh.mjs';
 import { position } from './bodies';
@@ -99,6 +99,40 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
         // Its front lies before their ends.
         for (const end of ends) expect(shell.cast([end[0]!, end[1]!, end[2]!], [0, 0, 1], 0.3).length, `${pack}: hangs from its straps`).toBeGreaterThan(0);
       }
+    }
+  });
+});
+
+it('keeps the elbows by the sides', () => {
+  /** How far an elbow lies outside its shoulder. */
+  const out = (rows: number[][], a: number, side: 'L' | 'R'): number => {
+    const x = (name: string): number => {
+      const b = bones.indexOf(`${side}_${name}`);
+      const at = avatars[a]!.bind[b]!;
+      return rows[b * 3]!.reduce((sum, m, k) => sum + m * (k < 3 ? at[k]! : 1), 0);
+    };
+    return (x('Forearm') - x('UpperArm')) * (side === 'L' ? 1 : -1);
+  };
+  for (const { brolly, coat, arms } of ways.filter(({ m }) => m.act === 'walk')) {
+    const wide = avatars.flatMap((avatar, a) => (a % 6 ? [] : [0, 0.3, 0.6, 0.9].flatMap((at) => {
+      const rows = posed({ avatar: a, seed: (at + a * 0.137) % 1, right: arms.right, left: arms.left, act: avatar.sex === 'm' ? 'walkM' : 'walkF', at, time: at * 40, open: brolly, coat: coat ? 1 : 0, speed: 1.2 });
+      return [out(rows, a, 'L'), out(rows, a, 'R')];
+    })));
+    expect(wide.reduce((s, v) => s + v, 0) / wide.length, `${arms.right} and ${arms.left}`).toBeLessThan(0.085);
+  }
+  // Nobody is held up with their hands on their hips.
+  expect(HELD_UP.filter((m) => m.right === Hold.hip || m.left === Hold.hip)).toEqual([]);
+});
+
+it('swings the front of a raincoat without lifting it', () => {
+  const front = bones.indexOf('HemF') * 3;
+  avatars.forEach(({ sex }, a) => {
+    for (const breadth of [0.92, 1.08]) for (const at of [0, 0.125, 0.25, 0.5, 0.625, 0.75]) {
+      const rows = posed({ avatar: a, seed: 0.4, right: 0, left: 0, act: sex === 'm' ? 'fastM' : 'fastF', at, coat: 1, speed: 1.6, breadth });
+      // Its hem when it is short.
+      const [y, z] = [1, 2].map((r) => rows[front + r]!.reduce((sum, m, k) => sum + m * [0, 0.8, 0.15, 1][k]!, 0)) as [number, number];
+      expect(y, avatars[a]!.name).toBeLessThan(0.845);
+      expect(z, avatars[a]!.name).toBeGreaterThan(0.13);
     }
   });
 });

@@ -144,45 +144,45 @@ fn hold(arm: u32, s: f32, kind: i32, w: f32) {
   let shoulder = P[arm];
   switch (kind) {
     // In up to the knuckles.
-    case POCKET: { hand(arm, P[0] + vec3f(s * (hipped + 0.034), 0.112, 0.03), vec3f(-0.4 * s, -0.9, 0.12), vec3f(-s, 0, -0.1), vec3f(0.6 * s, -0.1, -0.8), w); }
+    case POCKET: { hand(arm, P[0] + vec3f(s * (hipped + 0.034), 0.075, 0.03), vec3f(-0.4 * s, -0.9, 0.12), vec3f(-s, 0, -0.1), vec3f(0.12 * s, -0.1, -1), w); }
     // The arm swings as before, past the hip.
     case HANDLE: { let at = P[arm + 2u]; hand(arm, vec3f(P[0].x + s * max(s * (at.x - P[0].x), hipped + 0.065), at.yz), vec3f(0.08 * s, -1, 0.1), vec3f(-s, 0, 0.15), vec3f(0.4 * s, 0, -1), w); }
     case UMBRELLA: {
-      let at = P[NECK] + vec3f(s * (0.23 + 0.04 * own.x), -0.29 + 0.11 * own.y - 0.05 * slung(), 0.18 + 0.05 * own.z);
-      grip(arm, s, at, over - at, at - shoulder + vec3f(-0.16 * s, 0.29, 0.02), vec3f(0.35 * s, -1, -0.25), w);
+      let at = P[NECK] + vec3f(s * (0.21 + 0.03 * own.x), -0.29 + 0.11 * own.y - 0.05 * slung(), 0.18 + 0.05 * own.z);
+      grip(arm, s, at, over - at, at - shoulder + vec3f(-0.16 * s, 0.29, 0.02), vec3f(0.2 * s, -1, -0.3), w);
     }
     // Past the knees of somebody who squats.
-    case PHONE: { palm(arm, upon(vec3f(s * (0.036 + select(0.05, 0.0, joined) * own.x), -0.17 - 0.08 * own.y, 0.31) + (1.0 - smoothstep(0.4, 0.8, P[0].y)) * vec3f(0, 0.02, 0.06)), vec3f(-0.5 * s, 0.72, 0.42), vec3f(-0.15 * s, 0.5, -0.85), vec3f(0.45 * s, -1, -0.1), w); }
-    case EAR: { palm(arm, P[HEAD] + qrot(face, vec3f(0.098 * s, 0.035, 0.045)), qrot(face, vec3f(-0.05 * s, 0.86, -0.5)), qrot(face, vec3f(-s, 0, 0.15)), vec3f(0.75 * s, -1, 0.1), w); }
+    case PHONE: { palm(arm, upon(vec3f(s * (0.036 + select(0.05, 0.0, joined) * own.x), -0.17 - 0.08 * own.y, 0.31) + (1.0 - smoothstep(0.4, 0.8, P[0].y)) * vec3f(0, 0.02, 0.06)), vec3f(-0.5 * s, 0.72, 0.42), vec3f(-0.15 * s, 0.5, -0.85), vec3f(0.3 * s, -1, -0.15), w); }
+    case EAR: { palm(arm, P[HEAD] + qrot(face, vec3f(0.098 * s, 0.035, 0.045)), qrot(face, vec3f(-0.05 * s, 0.86, -0.5)), qrot(face, vec3f(-s, 0, 0.15)), vec3f(0.45 * s, -1, 0.2), w); }
     case SMOKE: {
       let k = once(11.0, 0.07, 0.2); let low = select(shoulder + vec3f(0.07 * s, -0.47, 0.1), upon(vec3f(0.24 * s, -0.17, 0.2)), own.y > 0.45);
       let x = normalize(mix(vec3f(-0.25 * s, select(-0.9, 1.1, own.y > 0.45), 0.6), vec3f(-0.62 * s, 0.74, -0.05), k)); let y = mix(vec3f(-s, 0.05, 0.15), vec3f(0, 0.1, -1), k);
-      palm(arm, mix(low, mouth - x * 0.045 - vec3f(0, 0.002, -0.022), k) + vec3f(0.05 * s, 0, 0.05) * sin(k * 3.1416), x, y, vec3f(0.6 * s, -1, -0.1), w);
+      palm(arm, mix(low, mouth - x * 0.045 - vec3f(0, 0.002, -0.022), k) + vec3f(0.05 * s, 0, 0.05) * sin(k * 3.1416), x, y, vec3f(0.2 * s, -1, -0.3), w);
     }
     case CUP: {
       let k = once(14.0, 0.08, 0.16); let up = normalize(mix(vec3f(0, 1, 0), vec3f(0, 0.8, -0.6), k));
-      grip(arm, s, mix(upon(vec3f(0.07 * s, -0.3, 0.25)), mouth - up * 0.075 + vec3f(0, 0.004, 0.02), k), up, vec3f(-0.6 * s, 0, 0.75), vec3f(0.5 * s, -1, -0.15), w);
+      grip(arm, s, mix(upon(vec3f(0.07 * s, -0.3, 0.25)), mouth - up * 0.075 + vec3f(0, 0.004, 0.02), k), up, vec3f(-0.6 * s, 0, 0.75), vec3f(0.25 * s, -1, -0.2), w);
     }
-    case BOWL: { palm(arm, upon(vec3f(0.05 * s, -0.2, 0.24)), vec3f(-0.6 * s, 0.05, 0.8), vec3f(0, 1, 0), vec3f(0.5 * s, -1, 0), w); }
+    case BOWL: { palm(arm, upon(vec3f(0.05 * s, -0.2, 0.24)), vec3f(-0.6 * s, 0.05, 0.8), vec3f(0, 1, 0), vec3f(0.25 * s, -1, -0.1), w); }
     case STICKS: {
       let k = once(3.4, 0.16, 0.42); let x = normalize(mix(vec3f(-0.72 * s, -0.55, 0.05), vec3f(-0.72 * s, 0.05, -0.6), k)); let side = normalize(vec3f(-0.3 * s, -0.7, -0.55)); let y = normalize(side - x * dot(side, x));
-      let tip = mix(upon(vec3f(-0.05 * s, -0.115, 0.245)), mouth + vec3f(0, 0, 0.012), k); palm(arm, tip - x * 0.165 - y * 0.03 + cross(x, y) * 0.028, x, side, vec3f(0.8 * s, -0.8, -0.1), w);
+      let tip = mix(upon(vec3f(-0.05 * s, -0.115, 0.245)), mouth + vec3f(0, 0, 0.012), k); palm(arm, tip - x * 0.165 - y * 0.03 + cross(x, y) * 0.028, x, side, vec3f(0.4 * s, -1, -0.1), w);
     }
-    case LOAD: { palm(arm, front + vec3f(0.2 * s, -0.02, 0.01), vec3f(-0.12 * s, -0.3, 0.95), vec3f(-s, 0.3, 0), vec3f(0.6 * s, -0.6, -0.7), w); }
+    case LOAD: { palm(arm, front + vec3f(0.2 * s, -0.02, 0.01), vec3f(-0.12 * s, -0.3, 0.95), vec3f(-s, 0.3, 0), vec3f(0.3 * s, -0.7, -0.7), w); }
     case BAR: { palm(arm, vec3f(0.19 * s, 0.955, 0.42), vec3f(-0.15 * s, -0.25, 0.95), vec3f(0, -0.95, -0.3), vec3f(0.6 * s, -0.8, -0.4), w); }
     case BROOM: {
-      let sweep = sin(clock * 3.6); let low = vec3f(0.13 + 0.1 * sweep, 0.84, 0.36); let high = upon(vec3f(-0.03 + 0.03 * sweep, -0.27, 0.2)); let stick = normalize(high - low);
+      let sweep = sin(clock * 3.6); let low = vec3f(0.13 + 0.1 * sweep, 0.84, 0.36); let high = upon(vec3f(-0.03 + 0.03 * sweep, -0.27, chested + 0.11)); let stick = normalize(high - low);
       if (s > 0.0) { grip(arm, s, low, stick, vec3f(-0.8, 0, 0.6), vec3f(0.7, -0.5, -0.4), w); } else { grip(arm, s, low + stick * min(distance(high, low), 0.5), stick, vec3f(0.8, 0, 0.6), vec3f(-0.8, -0.7, -0.2), w); }
     }
     case COVER: { palm(arm, P[HEAD] + qrot(level(), vec3f(0.13 * s, 0.235, 0.07)), vec3f(-0.35 * s, -0.05, 0.9), vec3f(-0.5 * s, 0.85, 0), vec3f(s, -0.35, 0.25), w); }
-    case PAGE: { palm(arm, front + qrot(turn(vec3f(1, 0, 0), -0.4), vec3f(0.27 * s, 0.02, 0.04)), vec3f(-0.35 * s, 0.6, 0.55), vec3f(-s, 0, 0.2), vec3f(0.6 * s, -1, -0.1), w); }
-    case CAMERA: { palm(arm, eyes + qrot(face, vec3f(0.066 * s, -0.02, 0.1)), vec3f(-0.3 * s, 0.75, 0.45), vec3f(-0.95 * s, 0, -0.2), vec3f(0.6 * s, -1, 0), w); }
-    case STRAP: { palm(arm, upon(vec3f(0.135 * s, -0.19, chested + 0.01)), vec3f(-0.4 * s, 0.9, 0.05), vec3f(0, 0.05, -1), vec3f(0.6 * s, -1, -0.15), w); }
-    case SLING: { palm(arm, upon(vec3f(0.02, -0.2, chested + 0.03)), vec3f(-0.75 * s, 0.6, 0.05), vec3f(0, 0.05, -1), vec3f(0.6 * s, -1, -0.15), w); }
+    case PAGE: { palm(arm, front + qrot(turn(vec3f(1, 0, 0), -0.4), vec3f(0.27 * s, 0.02, 0.04)), vec3f(-0.35 * s, 0.6, 0.55), vec3f(-s, 0, 0.2), vec3f(0.25 * s, -1, -0.1), w); }
+    case CAMERA: { palm(arm, eyes + qrot(face, vec3f(0.066 * s, -0.02, 0.1)), vec3f(-0.3 * s, 0.75, 0.45), vec3f(-0.95 * s, 0, -0.2), vec3f(0.35 * s, -1, 0), w); }
+    case STRAP: { palm(arm, upon(vec3f(0.135 * s, -0.19, chested + 0.01)), vec3f(-0.4 * s, 0.9, 0.05), vec3f(0, 0.05, -1), vec3f(0.2 * s, -1, -0.25), w); }
+    case SLING: { palm(arm, upon(vec3f(0.02, -0.2, chested + 0.03)), vec3f(-0.75 * s, 0.6, 0.05), vec3f(0, 0.05, -1), vec3f(0.3 * s, -1, -0.15), w); }
     case HIP: { hand(arm, P[0] + vec3f(s * (max(waisted, hipped) + 0.03), 0.13, -0.03), vec3f(-0.13 * s, -0.3, 0.92), vec3f(-0.9 * s, 0, -0.2), vec3f(s, 0.1, -0.5), w); }
     case BEHIND: { hand(arm, P[0] + vec3f(s * 0.07, 0.02 + 0.03 * s, -0.19), vec3f(-0.85 * s, -0.5, -0.05), vec3f(0, 0.1, -1), vec3f(0.9 * s, 0.1, -0.7), w); }
     case RAIL: { palm(arm, vec3f(s * (0.1 + 0.06 * own.x), 1.07, 0.4 + 0.03 * s), vec3f(-0.8 * s, 0, 0.6), vec3f(0, -1, 0), vec3f(s, -0.4, -0.2), w); }
-    case COLLAR: { palm(arm, upon(vec3f(0.02 * s, -0.12, chested + 0.01)), vec3f(-0.6 * s, 0.75, -0.1), vec3f(0, 0.1, -1), vec3f(0.5 * s, -1, 0.1), w); }
+    case COLLAR: { palm(arm, upon(vec3f(0.02 * s, -0.12, chested + 0.01)), vec3f(-0.6 * s, 0.75, -0.1), vec3f(0, 0.1, -1), vec3f(0.3 * s, -1, 0.1), w); }
     // Hand in hand, the other half a step behind or ahead.
     case LEAD: { palm(arm, vec3f(0.3 * s, 0.8, -0.09), vec3f(0.25 * s, -1, -0.1), vec3f(0, 0, -1), vec3f(0.3 * s, 0, -1), w); }
     case LED: { palm(arm, vec3f(0.28 * s, 0.8, 0.09), vec3f(0.25 * s, -1, 0.1), vec3f(0, 0, 1), vec3f(0.3 * s, 0, -1), w); }
@@ -222,7 +222,7 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
   let tilt = weight * (0.045 + 0.04 * own.y) * (1.0 - lean);
   let railed = m3.w * f32(right == RAIL) * still;
   P[0] += vec3f(weight * 0.045, -0.006 * still - 0.014 * abs(weight) - 0.045 * lean, -0.17 * lean - 0.1 * railed);
-  var upright = vec4f(0, 0, 0, 1);
+  var upright = vec4f(0, 0, 0, 1); var astray = 0.0;
   for (var i = 0u; i < F.moved; i++) {
     var q = joint(a, i);
     if (m3.x > 0.001) { q = qmix(q, joint(b, i), m3.x); }
@@ -238,6 +238,12 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
     Q[i] = normalize(qmul(Q[up], q)); P[i] = P[up] + qrot(Q[up], r.xyz);
     if (i == 1u || i == 2u) { Q[i] = normalize(qmul(turn(vec3f(0, 0, 1), -0.8 * tilt), Q[i])); }
     if (i >= 1u && i <= 3u) { Q[i] = normalize(qmul(turn(vec3f(1, 0, 0), bend / 3.0), Q[i])); }
+    // Arms that hang do so close to the body, whatever the build of whoever was recorded.
+    if (i == ARM_L || i == ARM_R || i == ARM_L + 1u || i == ARM_R + 1u) {
+      let s = select(-1.0, 1.0, arm_l); let upper = select(i - 1u, i, i == ARM_L || i == ARM_R);
+      if (upper == i) { let d = normalize(qrot(Q[i], rest[body + (i + 1u) * 3u].xyz)); astray = s * 0.7 * max(atan2(s * d.x, -d.y) - 0.14, 0.0) * smoothstep(0.6, 0.9, -d.y); }
+      Q[i] = normalize(qmul(turn(vec3f(0, 0, 1), select(astray, -astray, upper == i)), Q[i]));
+    }
     // Shoulders go up in the rain.
     if (i == 6u || i == 10u) { Q[i] = normalize(qmul(turn(vec3f(0, 0, 1), select(-0.2, 0.2, i == 6u) * m7.z), Q[i])); }
     // The glance is shared out from the chest to the head; who has a phone at the ear hardly turns.
@@ -263,7 +269,7 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
   eyes = P[HEAD] + qrot(face, ((rest[body + u32(EYE_L) * 3u + 1u].xyz + rest[body + u32(EYE_L + 1) * 3u + 1u].xyz) * 0.5 - rest[body + HEAD * 3u + 1u].xyz) * skull); mouth = eyes + qrot(face, vec3f(0, -0.068, 0.016));
   // An umbrella is held upright over the head, its shaft beside the ear, or rests on the shoulder; and a little into the wind.
   let gust = vec2f(F.windX * cos(m0.w) - F.windZ * sin(m0.w), F.windX * sin(m0.w) + F.windZ * cos(m0.w));
-  over = crown + vec3f((0.195 + 0.05 * own.z) * select(1.0, -1.0, right == UMBRELLA) + 0.012 * noise(t * 0.8), 0.42 - 0.04 * slung(), mix(0.05 + 0.12 * own.w, -0.2, slung()) + 0.012 * noise(t * 0.7 + 9.0)) - vec3f(gust.x, 0, gust.y) * 0.012;
+  over = crown + vec3f((0.225 + 0.035 * own.z) * select(1.0, -1.0, right == UMBRELLA) + 0.012 * noise(t * 0.8), 0.42 - 0.04 * slung(), mix(0.05 + 0.12 * own.w, -0.2, slung()) + 0.012 * noise(t * 0.7 + 9.0)) - vec3f(gust.x, 0, gust.y) * 0.012;
   front = P[0] + vec3f(0, 0.15 + 0.05 * own.x, 0.31); if (right == PAGE) { front = upon(vec3f(0, -0.2, 0.35)); } if (right == CAMERA) { front = eyes + qrot(face, vec3f(0, 0, 0.1)); }
   if (right == CROSSED) {
     // One hand lies under the other arm, the other on top of it.
@@ -300,8 +306,10 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
     let angles = vec4f(max(ahead * 1.08 + 0.02 * m5.x, -0.02 - drag * 0.5) + stir, min(behind * 0.9, 0.5 * max(m5.w, 0.0)) - drag + stir * 1.4, max(0.0, atan2(now[0].x, -now[0].y) * 0.8 - 0.06) + stir * 0.6, max(0.0, atan2(-now[1].x, -now[1].y) * 0.8 - 0.06) - stir * 0.6);
     for (var i = 0; i < 4; i++) {
       let k = HEM + i; var q = turn(vec3f(1, 0, 0), -angles[i]);
-      if (i >= 2) { q = qmul(turn(vec3f(1, 0, 0), -(angles.x + angles.y) * 0.4), turn(vec3f(0, 0, 1), select(-1.0, 1.0, i == 2) * angles[i])); }
-      Q[k] = qmul(level, q); P[k] = P[0] + qrot(qmul(Q[0], qinv(rest[body + 2u])), rest[body + u32(k) * 3u + 1u].xyz - rest[body + 1u].xyz);
+      if (i >= 2) { q = qmul(turn(vec3f(1, 0, 0), -0.8 * clamp(max(fl[i - 2], ll[i - 2] * 0.6), -0.5, 1.0)), turn(vec3f(0, 0, 1), select(-1.0, 1.0, i == 2) * angles[i])); }
+      // It turns about a line in the cloth, or it would be lifted.
+      let spread = vec3f(broad, 1, mix(1.0, wide, 0.7) + 0.1 * stout); let inside = array<vec3f, 4>(vec3f(0, 0, -0.06), vec3f(0, 0, 0.04), vec3f(-0.08, 0, 0), vec3f(0.08, 0, 0))[i] * spread;
+      Q[k] = qmul(level, q); P[k] = P[0] + qrot(qmul(Q[0], qinv(rest[body + 2u])), (rest[body + u32(k) * 3u + 1u].xyz - rest[body + 1u].xyz) * spread - inside) + qrot(Q[k], inside);
     }
   } else { for (var i = HEM; i < HEM + 4; i++) { Q[i] = Q[0]; P[i] = P[0]; } }
 
@@ -309,7 +317,7 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
   for (var i = 0u; i < F.bones; i++) {
     var grown = select(vec3f(1), skull, i == u32(HEAD) || (i >= u32(JAW) && i < u32(HEM))); if (i == u32(JAW)) { grown *= vec3f(0.95 + 0.1 * build.w, 0.96 + 0.09 * own.y, 1); }
     // Trunk, then limbs; a belly grows forwards from the spine.
-    if (i < u32(NECK) || i == 6u || i == 10u) { let belly = stout * select(0.0, 1.0, i <= 2u); grown = vec3f(wide + 0.1 * belly, 1, mix(1.0, wide, 0.7) + select(0.26, 0.1, i == 0u) * belly); }
+    if (i < u32(NECK) || i == 6u || i == 10u || i >= u32(HEM)) { let low = i == 0u || i >= u32(HEM); let belly = stout * select(0.0, 1.0, i <= 2u || low); grown = vec3f(wide + 0.1 * belly, 1, mix(1.0, wide, 0.7) + select(0.26, 0.1, low) * belly); }
     else if (i >= u32(THIGH_L) && i < FINGERS_L && i != 16u && i != 17u && i != 20u && i != 21u) { let thick = mix(1.0, wide, 0.7) + 0.05 * stout; grown = vec3f(thick, 1, thick); }
     else if (i == ARM_L || i == ARM_L + 1u || i == ARM_R || i == ARM_R + 1u) { grown = vec3f(1, 1, wide + 0.06 * stout); }
     let q = qmul(Q[i], qinv(rest[body + i * 3u + 2u])); emit(first + i * 3u, q, P[i] - qrot(q, rest[body + i * 3u + 1u].xyz * grown), m0, size, grown);

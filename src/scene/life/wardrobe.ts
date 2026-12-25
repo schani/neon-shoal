@@ -220,8 +220,8 @@ export class Wardrobe implements Tailor {
     const covers = rainy && look.rain.includes('cover');
     const arms = (m: Manner): Gait['moving'] => {
       const a = hands(m, look.burden, brolly, speech);
-      // A newspaper overhead; otherwise the collar is held shut.
-      return covers ? { ...a, right: Hold.cover } : wet && m === going && !m.holds ? { ...a, right: Hold.collar, left: a.left || Hold.pocket } : a;
+      // A newspaper overhead; otherwise hands go into pockets, or one holds the collar shut.
+      return covers ? { ...a, right: Hold.cover } : wet && m === going && !m.holds ? { ...a, right: (seed * 57) % 1 < 0.25 ? Hold.collar : a.right || Hold.pocket, left: a.left || Hold.pocket } : a;
     };
     const going = fits(p.takes ?? p.stroll);
     const held = pose < 0 ? going : manner;
