@@ -7,8 +7,8 @@ import { behind, zBehind } from '../pipeline/behind';
 import type { N } from '../nodes';
 
 const MOST = 192;
-/** Metres from the camera within which jets show their flame and the air behind them bends the picture. */
-export const SHIMMER = 240;
+/** Metres from the camera, times the tangent of half its angle, within which jets show their flame and the air behind them bends the picture. */
+export const SHIMMER = 80;
 /** Metres by which hot air shifts what is behind it. */
 const BEND = 0.03;
 /** Wider openings are ducts that blow cold air. */

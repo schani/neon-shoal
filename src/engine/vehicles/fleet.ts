@@ -170,7 +170,8 @@ export class Fleet {
     frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     const eye = camera.position;
     // Metres of error per metre of distance that stay under the tolerance.
-    const fine = (TOLERANCE * 2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, height);
+    const angle = Math.tan((camera.fov * Math.PI) / 360);
+    const fine = (TOLERANCE * 2 * angle) / Math.max(1, height);
     const counts = new Map<Mesh, number>();
     const time = G.time.value;
     const seen = { x: 0, y: 0, z: 0, r: 0, g: 0, b: 0 };
@@ -200,7 +201,7 @@ export class Fleet {
       if (!frustum.intersectsSphere(this.ball)) return;
       const way = [3, 7, 11].map((i) => data[o + i]! - data[o + Row.before * 4 + i]!) as [number, number, number];
       if (away > 12) for (const l of kind.info.lamps) if (seenFrom(v, l, [eye.x, eye.y, eye.z], time, seen)) this.sparks.add(seen, l.r, way);
-      if (away < SHIMMER) for (const l of kind.info.lamps) if (l.kind === 'lift' || l.kind === 'jet') this.exhaust.add(place(v.matrix, l.at, 1), place(v.matrix, l.dir, 0), l.r, v.thrust * v.presence, v.glow, way);
+      if (away * angle < SHIMMER) for (const l of kind.info.lamps) if (l.kind === 'lift' || l.kind === 'jet') this.exhaust.add(place(v.matrix, l.at, 1), place(v.matrix, l.dir, 0), l.r, v.thrust * v.presence, v.glow, way);
       const grade = kind.radius > 2.75 ? (kind.radius / 2.75) ** 0.6 : kind.radius / 2.75;
       let level = 0;
       while (level < 3 && ERRORS[level + 1]! * grade < away * fine) level++;
