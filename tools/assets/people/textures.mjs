@@ -9,7 +9,7 @@ import { pixels, toLinear } from './pix.mjs';
 const SIZE = 1024;
 const SMALL = 256;
 
-function webp(rgba, w, h, out, { quality, scale = 1, exact = false, gray = false }) {
+export function webp(rgba, w, h, out, { quality, scale = 1, exact = false, gray = false }) {
   const dir = mkdtempSync(join(tmpdir(), 'people-'));
   const raw = join(dir, 'a.raw');
   const png = join(dir, 'a.png');

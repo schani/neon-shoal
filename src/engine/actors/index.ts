@@ -7,6 +7,6 @@ export type { Avatar, Clip } from './people/assets';
 export * from './fleet';
 export * from './vehicleMeshes';
 export * from './adScreen';
-export { Fur, Plume } from './animalMeshes';
+export { Fur, Plume } from './pelt';
 export { pawStrideOf } from './animalPoses';
 export * from './critters';

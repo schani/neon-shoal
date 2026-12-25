@@ -141,9 +141,9 @@ export class Life {
     lights.length = beams.length = 0;
     view.update(engine.camera);
     contact.begin();
-    this.people.update(dt, player, bustle, view, contact);
     this.traffic.update(dt, bustle, lights, beams, contact);
     this.boats.update(dt, bustle, lights, view);
+    this.people.update(dt, player, bustle, view, contact, this.boats.crew);
     this.drones.update(dt, bustle, beams);
     this.airship.update(dt, bustle, lights);
     this.animals.update(dt, player, view, contact);

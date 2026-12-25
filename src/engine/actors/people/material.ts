@@ -1,15 +1,14 @@
-import { CustomBlending, MeshStandardNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type StorageInstancedBufferAttribute } from 'three/webgpu';
+import { CustomBlending, type MeshStandardNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type StorageInstancedBufferAttribute } from 'three/webgpu';
 import {
-  attribute, bool, cameraPosition, cameraViewMatrix, cameraWorldMatrix, cos, faceDirection, float, Fn, If, instanceIndex, interleavedGradientNoise, metalness, mix, normalGeometry, normalLocal, normalWorldGeometry, output, positionGeometry,
-  positionPrevious, positionView, positionWorld, property, roughness, screenCoordinate, sin, smoothstep, storage, texture, uint, uniform, unpackUnorm4x8, uv, vec2, vec3, vec4,
+  attribute, bool, cameraPosition, cameraWorldMatrix, cos, faceDirection, float, Fn, If, instanceIndex, interleavedGradientNoise, mix, normalGeometry, normalLocal, normalWorldGeometry, output, positionGeometry,
+  positionPrevious, positionView, positionWorld, property, screenCoordinate, sin, smoothstep, storage, texture, uint, uniform, unpackUnorm4x8, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Fog } from '../../fog/fog';
 import type { RadianceVolume } from '../../gi/radianceVolume';
 import { G } from '../../globals';
-import type { SurfaceVars } from '../../materials/cityLighting';
 import type { N } from '../../nodes';
 import type { TextureArray } from '../../textures/textureArray';
-import { type BodyVars, PeopleLighting } from './lighting';
+import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
 import { CHANNELS, type Poser, Socket } from './poser';
 
 /** What a vertex is made of; tools/assets/people/bodies.mjs writes these. */
@@ -109,31 +108,11 @@ export interface PeopleTextures {
   extra: TextureArray;
 }
 
-class PersonMaterial extends MeshStandardNodeMaterial {
-  constructor(
-    private readonly s: SurfaceVars,
-    private readonly body: BodyVars,
-    private readonly gi: RadianceVolume,
-  ) {
-    super();
-    this.userData.moves = true;
-  }
-
-  override setupLightingModel(): never {
-    return new PeopleLighting(this.s, this.body, this.gi) as never;
-  }
-
-  override setupVariants(): void {
-    (metalness as N).assign(this.s.metal);
-    (roughness as N).assign(this.s.rough);
-  }
-}
-
 const luma = (c: N): N => c.dot(vec3(0.2126, 0.7152, 0.0722));
 const rand = (p: N): N => sin(p.dot(vec2(127.1, 311.7))).mul(43758.5453).fract();
 
 /** Directions along which a flat coordinate grows over the surface, from its change across the screen. */
-function frame(q: N): { across: N; down: N } {
+export function frame(q: N): { across: N; down: N } {
   const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
   const px: N = turn((positionView as N).dFdx()).toVar();
   const py: N = turn((positionView as N).dFdy()).toVar();
@@ -162,13 +141,11 @@ export type Layer = 'solid' | 'cards' | 'vinyl';
 /** Skin, cloth, hair and belongings of everybody. */
 export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, tex: PeopleTextures, draws: Layer): MeshStandardNodeMaterial {
   const wearer = new Wearer(b);
-  const s: SurfaceVars = {
-    albedo: property('vec3', 'pAlbedo'), metal: property('float', 'pMetal'), normal: property('vec3', 'pNormal'), rough: property('float', 'pRough'), ao: property('float', 'pAo'), f0: property('vec3', 'pF0'), soft: property('float', 'pSoft'),
-  };
-  const body: BodyVars = { flesh: property('vec3', 'pFlesh'), strand: property('float', 'pStrand'), along: property('vec3', 'pAlong') };
+  const s = surfaceVars();
+  const body = bodyVars();
   const glow: N = property('vec3', 'pGlow');
   const cover: N = property('float', 'pCover');
-  const m = new PersonMaterial(s, body, gi);
+  const m = new BodyMaterial(s, body, gi);
   m.positionNode = wearer.position();
 
   // Pixels look their person up themselves: varyings are scarce.
@@ -335,7 +312,6 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     s.normal.assign(n);
     return vec4(s.albedo, 1);
   })();
-  m.normalNode = (cameraViewMatrix as N).mul(vec4(s.normal, 0)).xyz.normalize();
   m.emissiveNode = glow;
 
   if (draws === 'vinyl') {

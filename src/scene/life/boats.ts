@@ -1,9 +1,15 @@
-import { Matrix4 } from 'three/webgpu';
-import { BOATS, type BoatModel, boatGeometry, type Emitter, type Engine, Fleet, G, linear, type View } from '../../engine';
+import { Matrix4, Vector3 } from 'three/webgpu';
+import { BOATS, type BoatModel, boatGeometry, type Emitter, type Engine, Fleet, G, HELM, linear, type View } from '../../engine';
 import { hash, Rng, type Town } from '../../model';
 import type { Anchor } from '../formations/anchors';
 import { attitude, type Point, Spring, wrap } from './motion';
 import { type Chart, loop, type Route } from './routes';
+
+/** Where somebody sits aboard, feet at `y`. */
+export interface Helm extends Point {
+  yaw: number;
+  seat: number;
+}
 
 interface Boat {
   model: BoatModel;
@@ -30,6 +36,8 @@ interface Boat {
   turn: number;
   /** Seconds of dawdling left; the curious skiff stops to look. */
   linger: number;
+  /** Set when somebody is aboard. */
+  helm: Helm | null;
 }
 
 const HULLS: Record<BoatModel, { half: number; beam: number; cruise: number; draught: number; room: number }> = {
@@ -56,6 +64,9 @@ export class Boats {
   private readonly p: Point = { x: 0, y: 0, z: 0 };
   private readonly q: Point = { x: 0, y: 0, z: 0 };
   private keys = 0;
+  private readonly spot = new Vector3();
+  /** Seats of everybody afloat. */
+  readonly crew: Helm[] = [];
 
   constructor(
     private readonly engine: Engine,
@@ -69,6 +80,7 @@ export class Boats {
   private make(model: BoatModel, seed: number, route: Route | null): Boat {
     const r = new Rng(Math.floor(seed * 1e9) + 3);
     const hull = HULLS[model];
+    const manned = (model === 'sampan' || model === 'skiff') && (route !== null || hash(Math.floor(seed * 1e6), 21) < 0.3);
     return {
       model,
       key: this.keys++,
@@ -93,6 +105,7 @@ export class Boats {
       presence: 0,
       turn: 0,
       linger: 0,
+      helm: manned ? { x: 0, y: -9, z: 0, yaw: 0, seat: HELM[model].seat } : null,
     };
   }
 
@@ -172,6 +185,7 @@ export class Boats {
     this.drift(dt, tier === 4 && night > 0.45);
     const counts: Record<BoatModel, number> = { sampan: 0, barge: 0, foil: 0, skiff: 0, lantern: 0 };
     for (const f of Object.values(this.fleets)) f.begin();
+    this.crew.length = 0;
     for (const list of [this.moving, this.moored, this.lanterns])
       for (const b of list) {
         b.presence = Math.min(1, b.presence + dt * 0.7);
@@ -179,6 +193,7 @@ export class Boats {
         const { half, beam } = hull;
         const { water } = this.engine;
         const key = counts[b.model]++;
+        if (b.helm) this.crew.push(b.helm);
         if (night > 0.3 && b.model !== 'lantern') {
           const k = (b.model === 'sampan' ? 4 : 3) * night;
           emitters.push({ x: b.x, y: b.heave.value + hull.draught + 1.6, z: b.z, r: b.glow[0]! * k, g: b.glow[1]! * k, b: b.glow[2]! * k, mode: 0 });
@@ -204,6 +219,10 @@ export class Boats {
         const grow = b.presence * b.presence * (3 - 2 * b.presence);
         attitude(this.m, b.x + c * sway, y + hull.draught, b.z - s * sway, b.yaw + sway * 0.25, pitch, roll, b.size * grow);
         this.fleets[b.model].add(key, this.m, b.body, b.accent, b.glow, b.seed, b.route || b.model === 'lantern' ? 1 : 0.75);
+        if (b.helm && (b.model === 'sampan' || b.model === 'skiff')) {
+          const { x, y: at, z } = this.spot.set(0, HELM[b.model].y, HELM[b.model].z).applyMatrix4(this.m);
+          Object.assign(b.helm, { x, y: at, z, yaw: b.yaw + sway * 0.25 });
+        }
       }
     for (const f of Object.values(this.fleets)) f.end();
   }

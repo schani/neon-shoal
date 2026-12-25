@@ -1,4 +1,4 @@
-// A shepherd dog from its scan and a street cat modelled as a distance field, both on the four-legged skeleton of animalPoses.ts.
+// A shepherd dog from its scan; a street cat and birds modelled as distance fields. All on the skeletons of animalPoses.ts.
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { Bvh, occlusion } from './bvh.mjs';
@@ -18,9 +18,26 @@ for (const [s, f, w, t, h] of [['L', 3, 4, 7, 8], ['R', 5, 6, 9, 10]]) Object.as
 
 /** Two bones and the second one's share, as the rig wants them. */
 const pair = (w) => {
-  const [a, b] = [...w].sort((p, q) => q[1] - p[1]);
+  const [a, b] = w.sort((p, q) => q[1] - p[1]);
   return b ? [a[0], b[0], b[1] / (a[1] + b[1])] : [a[0], a[0], 0];
 };
+
+/** Shares per vertex, evened out with their neighbours so that skin bends instead of tearing, as bone pairs. */
+function blendRig(pos, tris, shares, passes) {
+  const key = (v) => [0, 1, 2].map((k) => Math.round(pos[v * 3 + k] * 2e4)).join();
+  const ids = new Map();
+  const weld = shares.map((_, v) => ids.get(key(v)) ?? (ids.set(key(v), ids.size), ids.size - 1));
+  const near = Array.from({ length: ids.size }, () => new Set());
+  for (let i = 0; i < tris.length; i += 3) for (let k = 0; k < 3; k++) near[weld[tris[i + k]]].add(weld[tris[i + ((k + 1) % 3)]]).add(weld[tris[i + ((k + 2) % 3)]]);
+  let w = Array.from({ length: ids.size }, () => new Float32Array(16));
+  shares.forEach((m, v) => {
+    const sum = [...m.values()].reduce((a, b) => a + b, 0);
+    w[weld[v]].fill(0);
+    for (const [b, s] of m) w[weld[v]][b] = s / sum;
+  });
+  for (let i = 0; i < passes; i++) w = w.map((own, v) => own.map((s, b) => s * 0.4 + ([...near[v]].reduce((a, o) => a + w[o][b], 0) / Math.max(1, near[v].size)) * 0.6));
+  return shares.flatMap((_, v) => pair([...w[weld[v]].entries()].filter(([, s]) => s > 0.01)));
+}
 
 function finish(m, counts) {
   const ao = occlusion(new Bvh(m.pos, m.tris), m.pos, m.nrm);
@@ -29,7 +46,7 @@ function finish(m, counts) {
 
 export function dog(file) {
   const { root } = loadFbx(file);
-  const out = { pos: [], nrm: [], uv: [], rig: [], tris: [] };
+  const out = { pos: [], nrm: [], uv: [], shares: [], tris: [] };
   const seen = new Map();
   const at = new THREE.Vector3();
   const n = new THREE.Vector3();
@@ -62,11 +79,12 @@ export function dog(file) {
         out.pos.push(...p);
         out.nrm.push(...n.toArray());
         out.uv.push(...t);
-        out.rig.push(...pair(w));
+        out.shares.push(w);
       }
       out.tris.push(seen.get(key));
     }
   });
+  out.rig = blendRig(out.pos, out.tris, out.shares, 3);
   return finish(out, [1e9, 700, 180]);
 }
 
@@ -146,8 +164,8 @@ export function cat() {
   const m = tidy(whole);
   const n = m.pos.length / 3;
   m.uv = [];
-  m.rig = [];
   m.part = [];
+  const shares = [];
   for (let v = 0; v < n; v++) {
     const [x, y, z] = [m.pos[v * 3], m.pos[v * 3 + 1], m.pos[v * 3 + 2]];
     const w = new Map();
@@ -157,12 +175,13 @@ export function cat() {
       w.set(a, (w.get(a) ?? 0) + near * (1 - t));
       w.set(b, (w.get(b) ?? 0) + near * t);
     }
-    m.rig.push(...pair(w));
+    shares.push(w);
     // Hair runs back along the body and down the legs.
     const leg = y < 0.15;
     m.uv.push(leg ? 0.3 - y * 4 : 0.5 - z * 4 * 0.5, leg ? 0.5 + Math.atan2(x - Math.sign(x) * 0.043, z - (z > 0 ? 0.1 : -0.13)) * 0.06 : 0.5 + Math.atan2(x, y - 0.21) * 0.11);
     m.part.push(0);
   }
+  m.rig = blendRig(m.pos, m.tris, shares, 5);
   // Eyes are balls of their own.
   const { head } = PAW;
   for (const s of [1, -1]) {
@@ -184,6 +203,108 @@ export function cat() {
   }
   m.nrm = Array.from(normalsOf(m.pos, m.tris));
   return finish(m, [3400, 900, 220]);
+}
+
+const BIRD = { body: 0, head: 1, innerL: 2, outerL: 3, innerR: 4, outerR: 5, legs: 6 };
+/** What a bird's vertex belongs to. */
+const PLUME = { body: 0, wing: 1, tail: 2, beak: 3, neck: 4, eye: 5 };
+const lerp = (table, x) => {
+  const i = Math.max(1, table.findIndex(([at]) => at >= x));
+  const [[a, u], [b, v]] = [table[i - 1], table[i]];
+  return u + (v - u) * Math.min(1, Math.max(0, (x - a) / (b - a)));
+};
+
+/** Outstretched and level, wings of `SPAN` skeleton units a side. */
+export function bird(gull) {
+  const plump = gull ? 1 : 1.1;
+  const bill = gull ? 0.166 : 0.15;
+  const shapes = [
+    [ball([0, 0, -0.018], [0.034 * plump, 0.034 * plump, 0.086]), 0.03],
+    [ball([0, -0.003, 0.034], [0.034 * plump, 0.036 * plump, 0.05]), 0.03],
+    [limb([0, 0.004, -0.06], [0, 0.01, -0.125], 0.022, 0.008), 0.03],
+    [limb([0, 0.01, 0.058], [0, 0.034, 0.1], 0.026, 0.0185), 0.025],
+    [ball([0, 0.0385, 0.108], [0.0185, 0.0195, 0.0235]), 0.015],
+    [limb([0, 0.0345, 0.124], [0, 0.031, bill], 0.0068, 0.0022), 0.006],
+  ];
+  const { fill, surface } = grid({ H: 0.0036, LO: [-0.054, -0.054, -0.15], N: [31, 34, 92], FAR: 0.02 });
+  const whole = surface(fill((x, y, z) => shapes.reduce((v, [f, soft]) => blend(v, f(x, y, z), soft), 9)));
+  relax(whole, 1);
+  const m = tidy(whole);
+  Object.assign(m, { uv: [], rig: [], part: [] });
+  for (let v = 0; v < m.pos.length / 3; v++) {
+    const [y, z] = [m.pos[v * 3 + 1], m.pos[v * 3 + 2]];
+    const t = Math.min(1, Math.max(0, (z + y - 0.082) / 0.035));
+    m.uv.push(0.5 + z, 0.5 + y);
+    m.rig.push(BIRD.body, BIRD.head, t);
+    m.part.push(z > 0.1295 ? PLUME.beak : z + y > 0.075 ? PLUME.neck : PLUME.body);
+  }
+  const put = (p, uv, rig, part) => {
+    m.pos.push(...p);
+    m.uv.push(...uv);
+    m.rig.push(...rig);
+    m.part.push(part);
+    return m.pos.length / 3 - 1;
+  };
+  /** A thin panel, `at(u, v)` its middle, seen from both sides. */
+  const panel = (nu, nv, at, rig, part, flip) => {
+    for (const side of [1, -1]) {
+      const rows = Array.from({ length: nu + 1 }, (_, i) =>
+        Array.from({ length: nv + 1 }, (_, j) => {
+          const [u, v] = [i / nu, j / nv];
+          const [x, y, z] = at(u, v);
+          const thick = 0.0032 * Math.sin(Math.PI * Math.min(1, v * 1.4 + 0.1)) ** 0.5 * (1 - u * 0.7);
+          return put([x, y + side * thick, z], [u, v], rig(u), part);
+        }),
+      );
+      for (let i = 0; i < nu; i++)
+        for (let j = 0; j < nv; j++) {
+          const [a, b, c, d] = [rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1]];
+          m.tris.push(...(side * flip > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]));
+        }
+    }
+  };
+  const SPAN = gull ? 0.37 : 0.3;
+  const front = gull ? [[0, 0.06], [0.4, 0.092], [0.7, 0.058], [1, -0.03]] : [[0, 0.064], [0.42, 0.088], [0.75, 0.056], [1, 0]];
+  const chord = gull ? [[0, 0.118], [0.4, 0.1], [0.75, 0.062], [0.93, 0.03], [1, 0.006]] : [[0, 0.13], [0.42, 0.122], [0.75, 0.085], [0.93, 0.045], [1, 0.012]];
+  for (const s of [1, -1]) {
+    const [inner, outer] = s > 0 ? [BIRD.innerL, BIRD.outerL] : [BIRD.innerR, BIRD.outerR];
+    const wing = (u, v) => {
+      const long = lerp(chord, u);
+      // Flight feathers end one by one.
+      const tooth = u > 0.45 ? 0.0065 * Math.abs(((u * 16) % 1) - 0.5) * v : 0;
+      return [s * (0.024 + SPAN * u), 0.022 + 0.011 * Math.sin(Math.PI * v ** 0.7) * (1 - u * 0.6), lerp(front, u) - v * long + tooth];
+    };
+    const share = (u) => {
+      const x = 0.024 + SPAN * u;
+      return x < 0.1 ? [BIRD.body, inner, Math.min(1, Math.max(0, (x - 0.02) / 0.02))] : [inner, outer, Math.min(1, Math.max(0, (x - 0.165) / 0.03))];
+    };
+    panel(18, 4, wing, share, PLUME.wing, s);
+    // Leg and foot.
+    const foot = [s * 0.014, -0.112, -0.004];
+    const ring = (y, z, r) => [0, 1, 2, 3].map((k) => put([s * 0.014 + Math.cos((k * Math.PI) / 2) * r, y, z + Math.sin((k * Math.PI) / 2) * r], [0, 0], [BIRD.legs, BIRD.legs, 0], PLUME.beak));
+    const [top, low] = [ring(-0.028, -0.01, 0.0042), ring(foot[1], foot[2], 0.0024)];
+    for (let k = 0; k < 4; k++) m.tris.push(top[k], top[(k + 1) & 3], low[k], low[k], top[(k + 1) & 3], low[(k + 1) & 3]);
+    for (const a of gull ? [0] : [-0.5, 0, 0.5, Math.PI]) {
+      const w = gull ? 0.42 : 0.13;
+      const toe = (b, l) => put([foot[0] + Math.sin(b) * l, foot[1] - 0.001, foot[2] + Math.cos(b) * l], [0, 0], [BIRD.legs, BIRD.legs, 0], PLUME.beak);
+      m.tris.push(toe(0, 0), toe(a - w, 0.026), toe(a + w, 0.026));
+    }
+    // Eyes sit in the sides of the head.
+    const c = [s * 0.0152, 0.0425, 0.1155];
+    const first = m.pos.length / 3;
+    for (let j = 0; j <= 3; j++)
+      for (let i = 0; i <= 6; i++) {
+        const [a, b] = [(j / 3) * 1.7, (i / 6) * Math.PI * 2];
+        put([c[0] + s * Math.cos(a) * 0.0042, c[1] + Math.sin(a) * Math.cos(b) * 0.0042, c[2] + s * Math.sin(a) * Math.sin(b) * 0.0042], [0.5 + Math.sin(a) * Math.cos(b) * 0.5, 0.5 + Math.sin(a) * Math.sin(b) * 0.5], [BIRD.head, BIRD.head, 0], PLUME.eye);
+        if (j && i) {
+          const k = first + j * 7 + i;
+          m.tris.push(k, k - 1, k - 7, k - 1, k - 8, k - 7);
+        }
+      }
+  }
+  panel(4, 3, (u, v) => [(u - 0.5) * (0.034 + v * (gull ? 0.062 : 0.05)), 0.012 - 0.002 * v, -0.095 - v * (gull ? 0.1 : 0.115) + 0.012 * (u - 0.5) ** 2 * 4 * v], () => [BIRD.body, BIRD.body, 0], PLUME.tail, -1);
+  m.nrm = Array.from(normalsOf(m.pos, m.tris));
+  return finish(m, [1500, 320]);
 }
 
 /** Pictures: the dog's coat, and a patch of its black saddle made to repeat, for the cats. */
