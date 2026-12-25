@@ -1,30 +1,32 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { RoofCtx } from '../../context';
-import { choose, type Choices, type Cover, cover, insetBy, pushed, sheets, shade, thinWall, wallUnder } from '../common';
-import { GLOW, glazing, PANE } from './glass';
-import { concrete, DARK, type Kind, lampOf, type Look, rust } from './look';
+import { choose, type Choices, cover, insetBy, type Landmark, landmarkAt, pushed, sheets, shade, thinWall, wallUnder } from '../common';
+import { glazing } from './glass';
+import { concrete, type Kind, lampOf, type Look, rust } from './look';
 import { cascade, green, hedgeRow } from './plants';
 
-type V3 = readonly [number, number, number];
-/** An open roof; one with a stair head; a storey of sheet and boards; a tin or tiled roof; a glasshouse; a row of skylights; a storey that never got its walls. */
-export type Top = 'flat' | 'stairs' | 'shack' | 'tin' | 'glass' | 'teeth' | 'bare';
+/** An open roof; one with a stair head; a storey of sheet and boards; a tin or tiled roof; a row of skylights; a storey that never got its walls. */
+export type Top = 'flat' | 'stairs' | 'shack' | 'tin' | 'teeth' | 'bare';
 
 const TOPS: Readonly<Record<Kind, Choices<Top>>> = {
   gallery: [['flat', 3], ['shack', 3], ['stairs', 1], ['tin', 1.6]],
-  glass: [['glass', 5], ['teeth', 2], ['flat', 2], ['stairs', 0.6]],
-  grid: [['flat', 3], ['stairs', 2], ['glass', 2], ['bare', 1]],
+  glass: [['teeth', 3], ['flat', 3], ['stairs', 1]],
+  grid: [['flat', 3], ['stairs', 2], ['tin', 1], ['bare', 1]],
   panels: [['teeth', 3], ['stairs', 1.4], ['tin', 2], ['flat', 2.4]],
   loggia: [['flat', 4], ['tin', 2.4], ['shack', 1.6], ['stairs', 0.8]],
-  ribbon: [['teeth', 4], ['glass', 2.4], ['flat', 2.4], ['stairs', 1]],
+  ribbon: [['teeth', 4], ['flat', 3.4], ['stairs', 1]],
   frame: [['bare', 4], ['shack', 3], ['flat', 1.6], ['stairs', 0.8]],
-  boxes: [['shack', 4], ['tin', 2], ['flat', 2], ['glass', 1.4]],
+  boxes: [['shack', 4], ['tin', 2], ['flat', 2]],
 };
 const TIN: readonly (readonly [MatId, number])[] = [[Mat.rustCorrugated, 0xffffff], [Mat.corrugated, 0x86857a], [Mat.boxProfile, 0x6f7a70], [Mat.clayTile, 0x86654f], [Mat.rustCorrugated, 0xd8cfc4]];
+
+/** Rows of skylights are not seen side by side. */
+const TEETH: Landmark = { name: 'teeth', kinds: 3, apart: 70 };
 
 /** What stands on this part of the roof. Anything as large as the roof itself leaves the walls and doors of taller neighbours alone. */
 export function topOf(c: RoofCtx, k: Look): Top {
   if (c.reserved || c.headroom < 6.5) return 'flat';
-  const top = choose(TOPS[k.kind], c.crnd(170));
+  const top = choose(TOPS[k.kind], c.crnd(170), ...(landmarkAt(c.town.grid, c.cell, TEETH) < 0 ? ['teeth'] : []));
   return c.edges.includes('abuts') && top !== 'stairs' ? 'flat' : top;
 }
 
@@ -40,8 +42,7 @@ export function crown(w: MeshWriter, c: RoofCtx, k: Look, top: Top): number[] {
   const turn = Math.floor(4 * r(0));
   const shape = { foot: insetBy(c.foot, (e) => back[e]!), y: c.y, turn, free: (e: number) => free(e) || back[e]! > 0 };
   const flush = all.filter((e) => !back[e]);
-  if (top === 'glass') hothouse(w, c, k, r, shape);
-  else if (top === 'teeth') {
+  if (top === 'teeth') {
     const lamp = r(1) < 0.88 ? lampOf(k, r(2)) : null;
     const pane = 0.5 + 0.35 * r(3);
     const skin = TIN[Math.floor(3 * r(4))]!;
@@ -79,55 +80,6 @@ export function crown(w: MeshWriter, c: RoofCtx, k: Look, top: Top): number[] {
     });
   }
   return flush;
-}
-
-/** Glasshouse as large as the roof, on a wall of block or brick. */
-function hothouse(w: MeshWriter, c: RoofCtx, k: Look, r: (n: number) => number, shape: Pick<Cover, 'foot' | 'y' | 'turn' | 'free'>): void {
-  const lamp = r(1) < 0.88 ? lampOf(k, r(2)) : null;
-  const [pane, base, low] = [0.5 + 0.35 * r(3), 0.25 + 0.5 * r(11), 1.1 + 1.1 * r(5)];
-  const lit = () => w.stream('core').surface(Mat.glasshouse, lamp ?? DARK, { wear: 0.9, seed: r(12), glow: lamp === null ? 0 : GLOW });
-  const slope = (a: V3, b: V3, d: V3, e: V3) => {
-    const on = (u: number, v: number, up: number): V3 => {
-      const at = (i: number) => (a[i]! + (b[i]! - a[i]!) * u) * (1 - v) + (e[i]! + (d[i]! - e[i]!) * u) * v;
-      return [at(0), at(1) + up, at(2)];
-    };
-    const [l, up] = [Math.hypot(b[0] - a[0], b[2] - a[2]), Math.hypot(e[0] - a[0], e[1] - a[1], e[2] - a[2])];
-    const [nx, ny] = [Math.max(2, Math.round(l / pane)), Math.max(1, Math.round(up / 0.95))];
-    for (let i = 0; i < nx; i++) {
-      const s = r(100 + i + Math.round(Math.abs(a[0] + a[2]) * 7) % 40);
-      const [u0, u1] = [i / nx, (i + 1) / nx];
-      const v = s < 0.16 ? (Math.floor(s * 60) % ny) / ny : -1;
-      // A pane is gone here and there, or a sheet lies in its place.
-      for (let j = 0; j < ny; j++) {
-        const [v0, v1] = [j / ny, (j + 1) / ny];
-        if (Math.abs(v - v0) < 1e-6) w.stream('core').surface(s < 0.08 ? Mat.rustCorrugated : Mat.tarp, s < 0.08 ? 0xffffff : 0x56645c, { wear: 1 }).quad(on(u0, v0, 0.02), on(u1, v0, 0.02), on(u1, v1, 0.02), on(u0, v1, 0.02));
-        else lit().quad(on(u0, v0, 0), on(u1, v0, 0), on(u1, v1, 0), on(u0, v1, 0), [i * PANE[0], j * PANE[1], (i + 1) * PANE[0], (j + 1) * PANE[1]]);
-      }
-    }
-    rust(w.stream('detail'));
-    for (let i = 0; i <= nx; i++) w.tube([on(i / nx, 0, 0.01), on(i / nx, 1, 0.01)], i % 3 ? 0.014 : 0.026, 4);
-    for (let j = 0; j <= ny; j++) w.tube([on(0, j / ny, 0.012), on(1, j / ny, 0.012)], j % ny ? 0.012 : 0.035, 4);
-  };
-  cover(w, {
-    ...shape, form: 'ridge', low, rise: 0.8 + 0.8 * r(6), over: 0.05,
-    draw: {
-      slope,
-      light: () => {},
-      wall: (e, l, line) => {
-        w.stream('core').surface(r(13) < 0.5 ? k.infill : Mat.brick, r(13) < 0.5 ? k.infillColor : 0x8a6d5e, { wear: 0.95 });
-        wallUnder(w, [[0, base], [l, base]]);
-        glazing(w, 0.02, base, l - 0.02, low, { lamp, rnd: (i) => c.frnd(e, 190 + (i % 60)), broken: 0.06 + 0.16 * r(14), pane, sort: r(12), shine: c.edges[e] === 'open' });
-        if (line.length < 3) return;
-        lit();
-        wallUnder(w, line, low);
-        rust(w.stream('detail'));
-        const m = line[1]![0];
-        for (const x of [m / 2, m, (m + l) / 2]) w.box(x - 0.014, low, 0, x + 0.014, low + (line[1]![1] - low) * (1 - Math.abs(x - m) / m), 0.05, 'ktb');
-      },
-    },
-  });
-  if (lamp !== null) w.push().frame(c.cx, c.y, c.cz).light('point', 0, low + 1.9, 0, { color: lamp, power: 90, w: 1.4, range: 6 }).pop();
-  if (r(15) < 0.4) w.push().frame(c.cx, c.y, c.cz).anchor('steam', 0, low + 1.7, 0, 0.8, 0xdfe6ea).pop();
 }
 
 /** Columns and beams of a storey nobody finished, overgrown from the beds under it. */

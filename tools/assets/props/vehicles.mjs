@@ -1,5 +1,5 @@
 /** Scooter, bicycle and rowing boat. Front to +z. */
-import { around, box, cup, curve, grid, join, lathe, loft, mix, move, rad, ring, rod, scale, spin, tube, warp } from './shapes.mjs';
+import { around, box, cup, curve, grid, join, lathe, loft, mix, move, plate, rad, ring, rod, scale, spin, tube, warp } from './shapes.mjs';
 
 const { cos, sin, PI, abs, max } = Math;
 /** Lay a shape that turns about y on its side, so that it rolls along z. */
@@ -163,20 +163,15 @@ export function boat() {
     const [x, y] = at(j / strakes, z, v * 0.016);
     return [side * x, y, z, z, v * 0.02];
   }));
-  const outline = Array.from({ length: 15 }, (_, k) => at(1 - abs(k / 7 - 1), -long, 0.004).map((c, q) => (q ? c : c * Math.sign(k - 7))));
-  const transom = (d) => {
-    const s = { p: [0, 0.12, -long + d], t: [0, 0], i: [] };
-    outline.forEach(([x, y], k) => { s.p.push(x, y, -long + d); s.t.push(x, -y); if (k) s.i.push(0, d ? k : k + 1, d ? k + 1 : k); });
-    s.i.push(0, d ? 15 : 1, d ? 1 : 15);
-    return s;
-  };
+  const end = Array.from({ length: 8 }, (_, k) => at(k / 7, -long, 0.004).slice(0, 2));
+  const transom = move(plate([...end, ...end.slice(1).reverse().map(([x, y]) => [-x, y])], 0.035, 0.005), 0, 0, 0.0175 - long);
   const rail = (side) => tube(curve(Array.from({ length: 12 }, (_, k) => { const z = mix(-long, long, k / 11); const [x, y] = at(1, z); return [side * (x + 0.004), y + 0.004, z]; }), 2), 0.021, 8);
   const rib = (z) => tube(Array.from({ length: 13 }, (_, k) => { const q = k / 6 - 1; const [x, y] = at(abs(q), z, -0.03); return [Math.sign(q) * x, y, z]; }), 0.013, 5);
   const plank = (z, y, w) => { const x = beam(z) * 0.93; return box(-x, y, z - w / 2, x, y + 0.028, z + w / 2, 0.006); };
   const oar = (x, tilt) => move(spin(join(rod(0.021, -1.05, 1.0, 10, 0.006), rod(0.017, 1.0, 1.15, 10, 0.006), loft([[0, -1.55, 0, 0.1, 0.012, 3, -90], [0, -1.4, 0, 0.13, 0.014, 3.4, -90], [0, -1.15, 0, 0.08, 0.025, 2.6, -90], [0, -1.0, 0, 0.04, 0.04, 2, -90]], 12, 3)), 90, tilt), x, 0.235, 0.25);
   return [
-    ['hull', join(skin(1, false), skin(-1, false), lower(1), lower(-1), transom(0))],
-    ['wood', join(skin(1, true), skin(-1, true), transom(0.03))],
+    ['hull', join(skin(1, false), skin(-1, false), lower(1), lower(-1), transom)],
+    ['wood', join(skin(1, true), skin(-1, true))],
     ['wood', join(rail(1), rail(-1), [-1.6, -1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2, 1.55].map(rib), plank(-1.62, 0.16, 0.5), plank(-0.35, 0.16, 0.26), plank(0.75, 0.17, 0.26), [-0.24, -0.08, 0.08, 0.24].map((x) => box(x - 0.07, -0.115, -1.55, x + 0.07, -0.095, 1.1, 0.004)), tube(curve([[0, -0.2, -1.95], [0, -0.21, 0], [0, -0.2, 1.1], [0, -0.1, 1.7], [0, 0.2, 2.0], [0, 0.64, 2.05]], 5), 0.024, 8), oar(-0.3, 2), oar(0.32, -3))],
     ['iron', join([-1, 1].map((s) => { const [x, y] = at(1, 0.15); return join(move(rod(0.008, 0, 0.06, 8, 0.002), s * x, y, 0.15), move(spin(ring(0.032, 0.006, 14, 6), 90), s * x, y + 0.09, 0.15)); }), move(spin(ring(0.035, 0.007, 16, 6), 0), 0, 0.5, 1.98))],
     ['rope', { ...tube(curve([[0, 0.5, 1.98], [0.06, 0.3, 1.75], [0.16, 0.0, 1.5], [0.02, -0.08, 1.35], [-0.12, -0.07, 1.45], [-0.02, -0.06, 1.6], [0.12, -0.06, 1.42], [0.03, -0.05, 1.3]], 6), 0.011, 7) }],
