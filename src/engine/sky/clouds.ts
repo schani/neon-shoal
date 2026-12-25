@@ -104,7 +104,7 @@ export class Clouds {
         const y: N = v.mul(v).max(0.0004).toVar();
         const flat: N = y.mul(y).oneMinus().max(0).sqrt();
         textureStore(map, id, this.march(vec3(az.cos().mul(flat), y, az.sin().mul(flat)).toVar(), id)).toWriteOnly();
-      })().compute(W * ROWS),
+      })().compute(W * ROWS).setName('Clouds'),
     );
   }
 
