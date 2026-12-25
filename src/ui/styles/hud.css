@@ -99,7 +99,7 @@
   position: absolute;
   inset: 0.25rem 0.25rem;
   border-radius: 1rem;
-  background: #465069;
+  background: #42494e;
   overflow: hidden;
 }
 
@@ -118,7 +118,7 @@
   height: 0.625rem;
   flex: none;
   border-radius: 50%;
-  border: 2px solid #7c869e;
+  border: 2px solid #7f8488;
   background: var(--ink);
 }
 
@@ -267,11 +267,11 @@
   inset: 1.5rem;
   border-radius: 50%;
   background: var(--ink);
-  box-shadow: 0 0 0 1px rgb(10 14 24 / 0.6);
+  box-shadow: 0 0 0 1px rgb(8 10 12 / 0.6);
 }
 
 .dial .ticks {
-  stroke: #8b93a5;
+  stroke: #8d9194;
   stroke-width: 1.4;
   stroke-linecap: round;
 }
@@ -373,7 +373,7 @@
   bottom: 50%;
   height: 100%;
   width: 0.25rem;
-  background: #465069;
+  background: #42494e;
 }
 
 .stops li.past + .past::before {
@@ -469,7 +469,7 @@
   min-width: 0.75rem;
   height: 0.4375rem;
   border-radius: 1px;
-  background: color-mix(in oklab, var(--c) calc(8% + var(--i) * 10%), #26304a);
+  background: color-mix(in oklab, var(--c) calc(8% + var(--i) * 10%), #2a3136);
 }
 
 .probe {
@@ -531,7 +531,7 @@
   font-weight: 600;
   font-size: 0.8125rem;
   white-space: nowrap;
-  box-shadow: 0 2px 8px rgb(2 4 12 / 0.4);
+  box-shadow: 0 2px 8px rgb(2 3 4 / 0.4);
 }
 
 .hint p {

@@ -328,11 +328,10 @@ export class FormationView {
     for (const c of Object.values(chunks)) for (let i = 0; i < c.part.length; i++) c.part[i] = blocks ? c.part[i]! + parts : parts;
     for (const p of [...props, ...lights]) p.part = blocks ? p.part + parts : parts;
     const bounds = Object.values(chunks).reduce((b, c) => b.union(new Box3().setFromArray(c.position)), new Box3());
-    const { anim } = this.engine;
     if (blocks) s.beats.forEach((b, i) => {
       // A garden that merely grew keeps still, except for what stands on new ground.
       const old = quiet || (parent && (parent.formation.id === f.id || parent.formation.cells.includes(this.town.grid.cellAt(b.x, b.z))));
-      anim.pop(parts + i, b.x, b.y, b.z, old ? -99 : 0.12 + b.delay);
+      this.engine.raise(parts + i, b.y, 5, old ? -99 : 0.12 + b.delay);
     });
     // The old lawn stays until the new one is laid.
     const lawn = parent?.lawn ?? null;

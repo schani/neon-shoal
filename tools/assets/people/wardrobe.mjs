@@ -161,7 +161,7 @@ export function coat(body, layer, hooded) {
       for (const v of [list[i], list[i + 2], list[i + 1]]) {
         if (!lining.has(v)) {
           const w = [0, 1, 2, 3].map((k) => [out.bone[v * 4 + k], out.weight[v * 4 + k]]);
-          lining.set(v, push(out, three(out.pos, v), three(out.nrm, v).map((c) => -c), out.uv.slice(v * 2, v * 2 + 2), w, Region.coat, 0.22));
+          lining.set(v, push(out, three(out.pos, v), three(out.nrm, v).map((c) => -c), out.uv.slice(v * 2, v * 2 + 2), w, Region.coat, 0.5));
         }
         both.push(lining.get(v));
       }

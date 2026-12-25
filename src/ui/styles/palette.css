@@ -69,6 +69,7 @@
 .district {
   display: block;
   width: 3.5rem;
+  filter: saturate(0.5) brightness(0.9) contrast(1.08);
 }
 
 .leg {
@@ -179,13 +180,15 @@
 }
 
 .swatch .tube {
-  stroke: var(--n);
-  stroke-width: 6;
+  --tube: var(--n);
+  stroke: color-mix(in oklab, var(--tube) 50%, #fff);
+  stroke-width: 4;
   stroke-linecap: round;
+  filter: drop-shadow(0 0 2.5px var(--tube));
 }
 
 .swatch .two {
-  stroke: var(--m);
+  --tube: var(--m);
 }
 
 @media (hover: hover) {

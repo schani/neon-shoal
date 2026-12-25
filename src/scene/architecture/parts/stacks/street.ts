@@ -20,7 +20,8 @@ interface Frontage {
   fronts: Front[];
 }
 
-const TRADES: Choices<Trade> = [['window', 3], ['shut', 2.6], ['hatch', 1.8], ['lattice', 1.6], ['parlour', 1.5], ['half', 1.2], ['plant', 0.7]];
+/** In a hamlet everybody is still open. */
+const tradesOf = (homely: number): Choices<Trade> => [['window', 3 + 4 * homely], ['shut', 2.6 - 2.4 * homely], ['hatch', 1.8], ['lattice', 1.6], ['parlour', 1.5], ['half', 1.2 - homely], ['plant', 0.7 - 0.6 * homely]];
 const ALLEY: Choices<Trade> = [['shut', 3], ['plant', 2.4], ['parlour', 1.2], ['lattice', 1]];
 const ROOMS: Choices<Trade> = [['noodles', 5], ['grocer', 2.8], ['workshop', 2.2]];
 const WAYS: Partial<Record<Trade, Choices<string>>> = {
@@ -56,7 +57,7 @@ function trades(c: WallCtx, top: number): Front[] {
   const room = span - pier * (n - 1);
   const shares = Array.from({ length: n }, (_, i) => 0.75 + 0.5 * c.frnd(e, 480 + i));
   const total = shares.reduce((s, v) => s + v, 0);
-  const open = showsRoom(c) && c.frnd(e, 405) < (narrow ? 0.4 : 0.75) ? Math.floor(c.frnd(e, 407) * n) : -1;
+  const open = showsRoom(c) && c.frnd(e, 405) < (narrow ? 0.4 : 0.75) + c.homely ? Math.floor(c.frnd(e, 407) * n) : -1;
   const out: Front[] = [];
   let x = a;
   if (stairs && left) {
@@ -67,7 +68,7 @@ function trades(c: WallCtx, top: number): Front[] {
   let way = '';
   for (let i = 0; i < n; i++) {
     const width = (room * shares[i]!) / total;
-    const trade: Trade = choose(i === open && width > 1.7 ? ROOMS : narrow ? ALLEY : TRADES, c.frnd(e, 410 + i), last, width < 1.8 ? 'parlour' : null, width < 1.6 ? 'plant' : null);
+    const trade: Trade = choose(i === open && width > 1.7 ? ROOMS : narrow ? ALLEY : tradesOf(c.homely), c.frnd(e, 410 + i), last, width < 1.8 ? 'parlour' : null, width < 1.6 ? 'plant' : null);
     way = WAYS[trade] ? choose(WAYS[trade]!, c.frnd(e, 430 + i), way) : '';
     out.push({ x0: x, x1: x + width, y0: 0, y1: trade === 'plant' ? Math.min(top, 2.3) : top, trade, way });
     x += width + pier;
@@ -133,7 +134,7 @@ function over(w: MeshWriter, c: WallCtx, { block: f, head, fronts }: Frontage): 
   };
   const lamp = (y: number, z: number) => {
     const lit = c.frnd(e, 402);
-    if (lit < 0.6) batten(w, c.w * (0.25 + 0.5 * c.frnd(e, 403)), y, z, 1.2, { glow: 0.46, mode: lit < 0.08 ? 2 : 1, color: lit < 0.35 ? FLUORESCENT : 0xfff0d6 });
+    if (lit < 0.6 + 0.4 * c.homely) batten(w, c.w * (0.25 + 0.5 * c.frnd(e, 403)), y, z, 1.2, { glow: 0.46, mode: lit < 0.08 ? 2 : 1, color: lit < 0.35 ? FLUORESCENT : 0xfff0d6 });
   };
   if (head === 'slab') {
     // One canopy for the whole building.

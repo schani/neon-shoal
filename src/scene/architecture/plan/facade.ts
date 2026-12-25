@@ -117,7 +117,7 @@ export class Facade<K extends string> {
     // Between two cells of a building stands a pier, though rarely in the middle of it.
     if (!rule.across)
       run.walls.slice(1).forEach(({ u0 }, i) => {
-        const wide = Math.max(0.34, lerp(rule.pier, r(10 + i)) * (1 + 0.8 * r(14 + i)));
+        const wide = Math.max(0.34, Math.min(1.6, lerp(rule.pier, r(10 + i)) * (1 + 0.8 * r(14 + i))));
         stops.push([u0 + (r(18 + i) - 0.5) * (wide - 0.24), wide]);
       });
     stops.push([run.width - corner(2) / 2, corner(2)]);
@@ -244,7 +244,12 @@ export class Facade<K extends string> {
     });
     const hidden = this.features(level, TOP).filter((f) => f.rule.clears || f.rule.push || f.rule.opening);
     for (const s of this.run.walls) {
-      const seen = (list: readonly Opening<K>[]) => list.filter((o) => o.x1 > s.u0 && o.x0 < s.u1 && !hidden.some((f) => f.x0 < o.x1 && f.x1 > o.x0));
+      // What is sure to show on this wall: not what pokes in from the next one, may be cut at a corner, or lies behind a feature.
+      const within = (list: readonly Opening<K>[], pad: number) => list.filter((o) => Math.min(o.x1, s.u1 - pad) - Math.max(o.x0, s.u0 + pad) > Math.min(1, (o.x1 - o.x0) * 0.6));
+      const seen = (list: readonly Opening<K>[]) => {
+        const clear = list.filter((o) => !hidden.some((f) => f.x0 < o.x1 && f.x1 > o.x0));
+        return [within(clear, 1), within(clear, 0.4), within(list, 0.4)].find((l) => l.length) ?? [];
+      };
       const own = seen(openings);
       if (!own.length) continue;
       const altered = () => own.some((o) => o.acts.some((a) => this.event(a)?.as === 'alter' && !a.reach));
@@ -328,7 +333,8 @@ export class Facade<K extends string> {
       const { rule, u0, u1 } = s;
       const hangs = rule.from === 'roof';
       const [from, end] = hangs ? [Math.max(this.house.from, to - s.to), to] : [s.from, Math.min(s.to, to)];
-      if (level < from || level > end || end - from + 1 < rule.storeys[0]) return [];
+      // A shorter one is better than one that turns up in old walls when the building grows.
+      if (level < from || level > end || end - from + 1 < Math.min(2, rule.storeys[0])) return [];
       const [low, high] = rule.inset ? [lerp(rule.inset, s.r(1)), lerp(rule.inset, s.r(2))] : [0, 0];
       const whole = { x0: u0, x1: u1, y0: (from - level) * FLOOR_H + low, y1: (end - level + 1) * FLOOR_H - high };
       return [{ ...whole, what: rule.what, rule, from, to: end, z: s.z, on: { l: false, r: false, u: level < end, d: level > from }, whole, r: s.r }];

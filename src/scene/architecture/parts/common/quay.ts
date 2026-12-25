@@ -1,5 +1,5 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import { hash, KEEL_Y } from '../../../../model';
+import { hash, KEEL_Y, type Town } from '../../../../model';
 import type { QuayCtx, RoomCtx } from '../../context';
 import { shade } from './colors';
 import { downlight, SODIUM, TUNGSTEN } from './lamps';
@@ -26,10 +26,45 @@ const reach = (c: RoomCtx, metres: number, salt: number): number => hash(Math.fl
 
 /** What one side of the quay is used for. The deck above keeps its railing clear of it. */
 export function quayUse(c: RoomCtx, k: number): Use {
-  if (reach(c, 24, 311) < 0.16) return 'rocks';
-  const r = c.frnd(k, 11);
-  const at = (['steps', 'ladder', 'mooring', 'tyres', 'piles', 'outfall', 'pipe'] as const)[[0.09, 0.2, 0.4, 0.58, 0.7, 0.8, 0.88].findIndex((v) => r < v)];
-  return at ?? 'plain';
+  if (c.homely < 1 && reach(c, 24, 311) < 0.16) return 'rocks';
+  return useOf(c.cell, k, c.homely === 1);
+}
+
+const USES = ['steps', 'ladder', 'mooring', 'tyres', 'piles', 'outfall', 'pipe'] as const;
+/** A hamlet lives off the water. */
+const useOf = (cell: number, k: number, hamlet: boolean): Use => {
+  const r = hash(cell, k, 11, 33);
+  return USES[(hamlet ? [0.3, 0.42, 0.75, 0.9, 1] : [0.09, 0.2, 0.4, 0.58, 0.7, 0.8, 0.88]).findIndex((v) => r < v)] ?? 'plain';
+};
+
+/** Room for a boat and its lines. */
+const long = ({ grid: { quads, verts } }: Town, cell: number, k: number): boolean => {
+  const [a, b] = [quads[cell * 4 + k]! * 2, quads[cell * 4 + ((k + 1) & 3)]! * 2];
+  return Math.hypot(verts[b]! - verts[a]!, verts[b + 1]! - verts[a + 1]!) > 4.9;
+};
+
+/** The first platform: a cell for a house and three around its corner towards `eye`, with a berth and steps to the water if possible. */
+export function landingStage(town: Town, cell: number, eye: { x: number; z: number }): number[] {
+  const { centers } = town.grid;
+  const [cx, cz] = [centers[cell * 2]!, centers[cell * 2 + 1]!];
+  const far = Math.hypot(eye.x - cx, eye.z - cz) || 1;
+  const facing = (n: number) => {
+    const [dx, dz] = [centers[n * 2]! - cx, centers[n * 2 + 1]! - cz];
+    return (dx * (eye.x - cx) + dz * (eye.z - cz)) / ((Math.hypot(dx, dz) || 1) * far);
+  };
+  let best = [cell];
+  let top = -Infinity;
+  for (let k = 0; k < 4; k++)
+    for (const j of [(k + 1) & 3, (k + 3) & 3]) {
+      const [front, side] = [town.neighbor(cell, k), town.neighbor(cell, j)];
+      const corner = [0, 1, 2, 3].map((e) => town.neighbor(front, e)).find((c) => c >= 0 && c !== cell && [0, 1, 2, 3].some((e) => town.neighbor(side, e) === c));
+      if (front < 0 || side < 0 || corner === undefined) continue;
+      const stage = [cell, front, side, corner];
+      const uses = stage.slice(1).flatMap((c) => [0, 1, 2, 3].filter((e) => !stage.includes(town.neighbor(c, e)) && long(town, c, e)).map((e) => useOf(c, e, true)));
+      const score = facing(stage[1]!) * 1.5 + facing(stage[2]!) + (uses.includes('mooring') ? 1 : 0) + (uses.includes('steps') ? 1 : 0);
+      if (score > top) [top, best] = [score, stage];
+    }
+  return best;
 }
 
 /** Steps leave the quay this far along the wall, seen from the sea. */
@@ -213,8 +248,9 @@ function mooring(w: MeshWriter, c: QuayCtx, depth: (x: number) => number): void 
   const [a, b] = [m - 2.1, m + 2.1];
   ring(w, a, SEA + 1.05, depth(a));
   ring(w, b, SEA + 1.05, depth(b));
-  w.stream('detail').prop('boat', m, SEA - 0.03, 1.45, { yaw: Math.PI / 2 + (s - 0.5) * 0.16, tint: [0xffffff, 0x8fa8b0, 0xb0806a][Math.floor(s * 3)]!, seed: s, wear: 0.8 });
-  w.surface(Mat.fabric, 0x8d8068, { wear: 0.8 });
+  if (c.homely > 0) w.anchor('berth', m, SEA, 1.45);
+  else w.stream('detail').prop('boat', m, SEA - 0.03, 1.45, { yaw: Math.PI / 2 + (s - 0.5) * 0.16, tint: [0xffffff, 0x8fa8b0, 0xb0806a][Math.floor(s * 3)]!, seed: s, wear: 0.8 });
+  w.stream('detail').surface(Mat.fabric, 0x8d8068, { wear: 0.8 });
   w.cable([a, SEA + 0.9, depth(a) + 0.05], [m - 1.85, SEA + 0.52, 1.4], 0.22, 0.014, 5).cable([b, SEA + 0.9, depth(b) + 0.05], [m + 1.85, SEA + 0.5, 1.4], 0.3, 0.014, 5);
 }
 

@@ -5,6 +5,7 @@ import type { Emitter } from '../geometry/meshWriter';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
 import type { VoxelField } from '../gi/voxelField';
 import { G } from '../globals';
+import { partSeed, wakeAt } from '../materials/partAnim';
 import type { N } from '../nodes';
 import { airLamps, bodyLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
 import { LampShadows } from './lampShadows';
@@ -74,6 +75,9 @@ export class Lights {
   /** By id. The first ids are kept for lights that move. */
   private readonly lights: (Light | null)[] = Array.from({ length: MAX_MOVING }, () => null);
   private readonly free: number[] = [];
+  /** Parts just built, with the time they began to rise, and the lamps on them that are not yet burning steadily. */
+  private readonly rising = new Map<number, number>();
+  private readonly waking = new Map<number, { since: number; seed: number; now: number }>();
   private readonly data = new Float32Array((SHADOW_BASE + MAX_SHADOWS * SHADOW_STRIDE) * 4);
   private readonly buffer = new StorageBufferAttribute(this.data, 4);
   private readonly grid: LightGrid;
@@ -105,6 +109,28 @@ export class Lights {
     else this.groups.delete(group);
   }
 
+  /** The lamps on this part come on as a new part's do. */
+  wake(part: number, since: number): void {
+    this.rising.set(part, since);
+  }
+
+  private flicker(): void {
+    if (this.rising.size) {
+      for (const [l, id] of this.ids) {
+        const since = this.rising.get(l.part);
+        if (since !== undefined) this.waking.set(id, { since, seed: partSeed(l.part), now: 1 });
+      }
+      this.rising.clear();
+    }
+    for (const [id, w] of this.waking) {
+      const l = this.lights[id];
+      const power = l ? wakeAt(G.time.value - w.since, w.seed) : 1;
+      if (l && power !== w.now) for (const [i, v] of [l.r, l.g, l.b].entries()) this.write(id, 4 + i, v * NIT * LIFT * power);
+      w.now = power;
+      if (power === 1) this.waking.delete(id);
+    }
+  }
+
   /** Buildings changed in these boxes (world metres, min and max corners): veils and shadows nearby are stale. */
   invalidate(boxes: readonly (readonly [number, number, number, number, number, number])[]): void {
     if (!boxes.length) return;
@@ -134,6 +160,7 @@ export class Lights {
     });
     if (moving.length) this.touch(0, moving.length * LAMP_STRIDE * 4);
     this.grid.move(moving);
+    this.flicker();
     this.shadows.update(dt, camera, this.lights);
     this.grid.flush();
     // The veil tracer reads the lamps, so it goes last and its results are published with the next frame.
@@ -179,6 +206,7 @@ export class Lights {
     const id = this.free.pop() ?? this.lights.length;
     if (id >= MAX_LIGHTS) return;
     this.lights[id] = l;
+    this.waking.delete(id);
     this.ids.set(l, id);
     this.pack(id, l);
     this.data[id * 24 + 23] = 0;
