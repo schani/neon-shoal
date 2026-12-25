@@ -1,6 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
+import { area } from '../../floor';
 import { insetBy, NEUTRAL, standardQuay, streetDeck, underside } from '../common';
 import { lookFor, trim } from './look';
 import { roundedFoot } from './outline';
@@ -8,7 +9,7 @@ import { palmTub } from './rooftop';
 
 /** Terrazzo pavements round a worn carriageway, palms in tubs where nobody walks. */
 export function deck(w: MeshWriter, c: DeckCtx): void {
-  streetDeck(w, c);
+  const p = streetDeck(w, c);
   if (c.reserved || c.covered || c.headroom < 9) return;
   const k = lookFor(c);
   // Corners between two walls or two sea edges are out of everyone's way.
@@ -18,11 +19,12 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
     const l = Math.hypot(gx, gz) || 1;
     if (l < 3) continue;
     const [x, z] = [c.foot[i * 2]! + (gx / l) * 1.35, c.foot[i * 2 + 1]! + (gz / l) * 1.35];
-    if (w.anchors.some((a) => a.kind === 'block' && Math.hypot(a.x - x, a.z - z) < a.size + 0.75)) continue;
     const size = 0.95 + 0.3 * c.rnd(44 + i);
+    const r = 0.6 * size;
+    if (!p.floor.put(area(x - r, z - r, x + r, z + r))) continue;
     w.frame(x, DECK_Y, z);
     palmTub(w, k, 0, 0, c.rnd(40 + i), size);
-    w.anchor('block', 0, 0, 0, 0.6 * size);
+    w.anchor('block', 0, 0, 0, r);
   }
 }
 

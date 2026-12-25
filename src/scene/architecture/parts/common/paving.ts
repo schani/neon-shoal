@@ -1,6 +1,7 @@
 import { type DecalKind, type DecalOptions, Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx } from '../../context';
+import { type Floor, floorOf } from '../../floor';
 import { type Rim, StreetPlan } from '../../streetPlan';
 import { stretchAt } from './character';
 import { shade } from './colors';
@@ -54,6 +55,8 @@ function blend(x: number, z: number, a: Bed, s: number, b: Bed, t: number, c: Be
 /** Draws on the ground of one open deck cell, in world coordinates. */
 export class Paving {
   readonly plan: StreetPlan;
+  /** What is still free. */
+  readonly floor: Floor;
   private rings: Bed[][] = [];
 
   constructor(
@@ -64,6 +67,7 @@ export class Paving {
     private readonly walks: readonly Skin[],
   ) {
     this.plan = new StreetPlan(c.town, (n) => c.isReserved(n, 0), c.cell);
+    this.floor = floorOf(c);
   }
 
   walkBeside(side: number): Skin {

@@ -1,6 +1,7 @@
 import { CATALOG, Mat, type MeshWriter, type PropName, screenSeed } from '../../../../engine';
 import type { StyleId } from '../../../../model';
 import { type Character, CHARACTERS, characterAt } from './character';
+import { LACQUERS } from './colors';
 import { granite, guardPost, kiosk, sculpture, taxiStand } from './downtown';
 import { AQUA_TUBE, downlight, HALOGEN, nits, ROSE_TUBE, TUNGSTEN } from './lamps';
 import { at } from './frames';
@@ -116,7 +117,7 @@ const bikes: Cluster = {
   draw(w, r) {
     w.stream('detail');
     const n = 1 + Math.floor(r(0) * 2.6);
-    for (let i = 0; i < n; i++) w.prop('bicycle', 1 + (r(1 + i) - 0.5) * 0.3, 0, 0.3 + i * 0.32, { yaw: (r(4 + i) < 0.5 ? 1 : -1) * (Math.PI / 2) + (r(7 + i) - 0.5) * 0.2, tint: pick([0xffffff, 0x9a5a4a, 0x55707f, 0x6f7a60], r(10 + i)), seed: r(10 + i), wear: 0.7 });
+    for (let i = 0; i < n; i++) w.prop('bicycle', 1 + (r(1 + i) - 0.5) * 0.3, 0, 0.3 + i * 0.32, { yaw: (r(4 + i) < 0.5 ? 1 : -1) * (Math.PI / 2) + (r(7 + i) - 0.5) * 0.2, tint: pick(LACQUERS, r(10 + i)), seed: r(10 + i), wear: 0.7 });
   },
 };
 
@@ -483,7 +484,7 @@ const repair: Cluster = {
   wide: 2.5,
   deep: 1.1,
   draw(w, r) {
-    w.stream('detail').prop('scooter', 0.95, 0, 0.55, { yaw: Math.PI / 2 + (r(0) - 0.5) * 0.25, seed: r(0), wear: 0.9, tint: pick([0x8a4038, 0x4d6a5a, 0x9a8a50, 0x3f4f66], r(1)) });
+    w.stream('detail').prop('scooter', 0.95, 0, 0.55, { yaw: Math.PI / 2 + (r(0) - 0.5) * 0.25, seed: r(0), wear: 0.9, tint: pick(LACQUERS, r(1)) });
     for (let i = 0; i < 2 + Math.floor(r(2) * 3); i++) w.prop('tyre', 2.15 + (r(3 + i) - 0.5) * 0.08, i * 0.155, 0.36, { yaw: r(3 + i) * 6, scale: 0.9, seed: r(3 + i), wear: 0.9 });
     w.prop('tool_chest', 0.1, 0, 0.8, { yaw: 0.5, seed: r(8), wear: 0.8 }).prop('canister', 1.75, 0, 0.95, { yaw: r(9) * 6, seed: r(9) }).prop('stool_plastic', 1.95, 0, 0.95, { seed: r(10), tint: 0x4f78a0 });
   },
@@ -725,10 +726,9 @@ const scooters: Cluster = {
   wide: 2.4,
   deep: 1.9,
   draw(w, r) {
-    const tints = [0xffffff, 0x8a4038, 0x4d6a5a, 0x3f4f66, 0xa08a50];
-    const first = Math.floor(r(0) * 5);
+    const first = Math.floor(r(0) * 4);
     w.stream('detail');
-    for (let i = 0; i < 2 + Math.floor(r(1) * 2); i++) w.prop('scooter', 0.45 + i * 0.78, 0, 0.95 + (r(2 + i) - 0.5) * 0.2, { yaw: (r(5 + i) - 0.5) * 0.3 + (r(8 + i) < 0.25 ? Math.PI : 0), tint: tints[(first + i * 2) % 5]!, seed: r(2 + i), wear: 0.5 + r(5 + i) * 0.4 });
+    for (let i = 0; i < 2 + Math.floor(r(1) * 2); i++) w.prop('scooter', 0.45 + i * 0.78, 0, 0.95 + (r(2 + i) - 0.5) * 0.2, { yaw: (r(5 + i) - 0.5) * 0.3 + (r(8 + i) < 0.25 ? Math.PI : 0), tint: LACQUERS[(first + i) % 4]!, seed: r(2 + i), wear: 0.5 + r(5 + i) * 0.4 });
   },
 };
 

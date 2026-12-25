@@ -1,5 +1,6 @@
 import type { MeshWriter } from '../../engine';
 import type { CornerKind, StyleId, Swatch, Town, Wall } from '../../model';
+import type { Footing } from './floor';
 import type { Building, Piece } from './parts/common/variety';
 
 /**
@@ -106,6 +107,8 @@ export interface DeckCtx extends RoomCtx {
   /** Metres of headroom, 100 when open to the sky. */
   headroom: number;
   reserved: boolean;
+  /** What the walls around have standing or hanging over the pavement. */
+  standing: Footing;
 }
 
 /** Platform side facing the sea. Writer frame like a wall: y 0 = KEEL_Y, y h = deck. */

@@ -8,6 +8,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
+import { reader } from './gutters.mjs';
 import { avif, decode } from './images.mjs';
 import { LIST } from './recipe.mjs';
 
@@ -15,7 +16,7 @@ const out = resolve(import.meta.dirname, '../../../public/assets/props');
 const SMALL = 256;
 const WORKERS = 6;
 /** Raise to redraw every picture. */
-const VERSION = 4;
+const VERSION = 5;
 const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 
 function oklab(r, g, b) {
@@ -76,15 +77,17 @@ function read(l, size) {
   const { color, normal, arm, ao, rough, metal: shiny, alpha, emissive } = l.files;
   const n = size * size;
   const flat = (r, g, b) => Buffer.from(Uint8Array.from({ length: n * 3 }, (_, i) => [r, g, b][i % 3]));
-  const c = color ? Buffer.from(decode(color, size, size)) : flat(255, 255, 255);
+  // Cut-outs bring their own ground.
+  const open = reader(alpha ? null : color, size);
+  const c = color ? open(color) : flat(255, 255, 255);
   const f = l.factor ?? [1, 1, 1, 1];
   if (f.slice(0, 3).some((v) => Math.abs(v - 1) > 0.001))
     for (let i = 0; i < c.length; i++) c[i] = Math.round(255 * Math.min(1, (linear(c[i] / 255) * f[i % 3]) ** (1 / 2.2)));
-  const nr = normal ? decode(normal, size, size) : flat(128, 128, 255);
-  const a = arm ? Buffer.from(decode(arm, size, size)) : flat(255, Math.round((l.rough ?? 0.5) * 255), Math.round((l.metal ?? 0) * 255));
+  const nr = normal ? open(normal) : flat(128, 128, 255);
+  const a = arm ? open(arm) : flat(255, Math.round((l.rough ?? 0.5) * 255), Math.round((l.metal ?? 0) * 255));
   if (!arm)
     for (const [k, file, gain] of [[0, ao, 1], [1, rough, l.rough], [2, shiny, 1]])
-      if (file) decode(file, size, size, 1).forEach((v, i) => (a[i * 3 + k] = Math.min(255, v * gain)));
+      if (file) open(file, 1).forEach((v, i) => (a[i * 3 + k] = Math.min(255, v * gain)));
   // Some scans come without occlusion, or with it on a few parts only, and leave the rest of its channel black.
   let bright = 0;
   for (let i = 0; i < n; i++) if (a[i * 3] > 60) bright++;

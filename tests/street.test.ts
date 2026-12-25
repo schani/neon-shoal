@@ -1,12 +1,40 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type AnchorKind, type Engine, Mat, type MeshChunk, type PropRef } from '../src/engine';
 import { createGrid, DECK_Y, demoTown, LEVELS, type StyleId, Town, WALL_INSET } from '../src/model';
 import { Architecture } from '../src/scene/architecture/architecture';
+import { type Footing, footing, overStreet } from '../src/scene/architecture/floor';
 import { clustersOf } from '../src/scene/architecture/parts/common/clutter';
 import { doorLightsOf } from '../src/scene/architecture/parts/common/doorLights';
 import { lampsOf } from '../src/scene/architecture/parts/common/posts';
 import { pitchesOf } from '../src/scene/architecture/parts/common/stalls';
 import { AISLE, isStreet } from '../src/scene/architecture/streetPlan';
+
+type Point = [number, number];
+/** Corners of everything that stands on a street. */
+const stood = vi.hoisted((): [number, number, number][][] => {
+  // Files share a worker: what another one has loaded would pass the mock by.
+  vi.resetModules();
+  return [];
+});
+vi.mock('../src/scene/architecture/parts/common/gather', async (load) => {
+  const gather = await load<typeof import('../src/scene/architecture/parts/common/gather')>();
+  const blocked: typeof gather.blocked = (w, x0, z0, x1, z1) => {
+    stood.push([w.point(x0, 0, z0), w.point(x1, 0, z0), w.point(x1, 0, z1), w.point(x0, 0, z1)]);
+    gather.blocked(w, x0, z0, x1, z1);
+  };
+  return { ...gather, blocked };
+});
+/** Metres by which two rectangles reach into each other. */
+const shared = (a: Point[], b: Point[]): number =>
+  Math.min(
+    ...[a, b].flatMap((q) =>
+      [0, 1].map((i) => {
+        const [dx, dz] = [q[i + 1]![0] - q[i]![0], q[i + 1]![1] - q[i]![1]];
+        const [u, v] = [a, b].map((s) => s.map(([x, z]) => (x * dx + z * dz) / Math.hypot(dx, dz))) as [number[], number[]];
+        return Math.min(Math.max(...u), Math.max(...v)) - Math.max(Math.min(...u), Math.min(...v));
+      }),
+    ),
+  );
 
 const grid = createGrid();
 const { verts, quads } = grid;
@@ -183,6 +211,24 @@ describe('a furnished town', () => {
       return [...new Set(inWay.flat())].slice(0, 2);
     });
     expect(found).toEqual([]);
+  }, SLOW);
+
+  it('stands one thing in one place', () => {
+    const things = stood.filter((r) => Math.abs(r[0]![1] - DECK_Y) < 0.5).map((r) => r.map(([x, , z]): Point => [x, z]));
+    expect(things.length).toBeGreaterThan(streets.length / 2);
+    const both = things.flatMap((a, i) => things.slice(0, i).filter((b) => Math.hypot(a[0]![0] - b[0]![0], a[0]![1] - b[0]![1]) < 8 && shared(a, b) > 0.2).map(() => a[0]!.map((v) => v.toFixed(1)).join()));
+    expect(both).toEqual([]);
+  }, SLOW);
+
+  it('stands nothing in what the houses have on the pavement', () => {
+    const at = (cell: number, level: number) => ({ chunks: drawn.get(cell * LEVELS + level) ?? {}, props: props.filter((p) => p.part === cell * LEVELS + level && p.name !== 'weeds') });
+    const spots = (f: Footing) => f.flatMap((x, i) => (i & 1 ? [] : `${Math.round(x * 10)},${Math.round(f[i + 1]! * 10)}`));
+    const found = streets.flatMap((c) => {
+      const houses = new Set([0, 1, 2, 3].map((k) => town.neighbor(c, k)).filter((n) => town.has(n, 1)).flatMap((n) => spots(overStreet(town, n, at(n, 1)))));
+      return spots(footing(at(c, 0), DECK_Y)).some((s) => houses.has(s)) ? [c] : [];
+    });
+    // Lamp posts keep to the corners of the grid, whatever a house has there.
+    expect(found.length).toBeLessThanOrEqual(3);
   }, SLOW);
 
   it('gives a crowd places to gather', () => {

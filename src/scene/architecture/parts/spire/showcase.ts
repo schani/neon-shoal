@@ -1,8 +1,8 @@
 import { Mat, type MeshWriter, type PropName } from '../../../../engine';
 import { boss } from './solids';
 
-/** What the firm is proud of having made, and how much larger than life its replica is. */
-const RELICS: readonly (readonly [PropName, number])[] = [['film_camera', 2.2], ['radio_transceiver', 1.1], ['tv_wood', 0.8], ['boombox', 0.9], ['jug', 1.7], ['statue_cat', 1.6], ['alarm_clock', 2.2], ['multimeter', 1.3], ['laptop', 1]];
+/** What the firm is proud of having made. */
+const RELICS: readonly PropName[] = ['film_camera', 'radio_transceiver', 'tv_crt', 'boombox', 'jug', 'statue_cat', 'alarm_clock', 'multimeter', 'laptop'];
 
 /** Fills a lit case from x0 to x1 and y0 to y1, its back wall at depth z. */
 export function exhibit(w: MeshWriter, x0: number, x1: number, y0: number, y1: number, z: number, seed: number): void {
@@ -22,6 +22,5 @@ export function exhibit(w: MeshWriter, x0: number, x1: number, y0: number, y1: n
     }
     return;
   }
-  const [name, scale] = RELICS[Math.floor(r(3) * RELICS.length)]!;
-  w.prop(name, m, top, z + 0.17, { scale, seed, yaw: 0.8 * (r(4) - 0.5), wear: 0.3 });
+  w.prop(RELICS[Math.floor(r(3) * RELICS.length)]!, m, top, z + 0.17, { seed, yaw: 0.8 * (r(4) - 0.5), wear: 0.3 });
 }

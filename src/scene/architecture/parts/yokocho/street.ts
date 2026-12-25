@@ -14,6 +14,7 @@ import {
   flue,
   glazing,
   type Hole,
+  LACQUERS,
   lantern,
   mixColor,
   nook,
@@ -351,7 +352,7 @@ function clutter(w: MeshWriter, c: WallCtx, h: Parcel, door: Hole | null): void 
   } else if (k < 0.52) {
     for (let i = 0, n = Math.min(2, Math.floor(width / 0.38)); i < n; i++) w.prop('gas_bottle', a + 0.22 + i * 0.37, 0, z + 0.2, { yaw: s(70 + i) * 6, wear: 0.8, tint: i ? 0xc8c4b8 : 0xffffff });
     w.stream('detail').surface(Mat.rubber, 0x9a5a34).tube([[a + 0.22, 0.56, z + 0.2], [a + 0.3, 0.8, z + 0.12], [a + 0.28, 1.1, z + 0.02]], 0.01, 4);
-  } else if (k < 0.7 && width > 1.5) w.prop('bicycle', (a + b) / 2, 0, z + 0.36, { yaw: Math.PI / 2 + (s(72) - 0.5) * 0.2, seed: s(73), wear: 0.8 });
+  } else if (k < 0.7 && width > 1.5) w.prop('bicycle', (a + b) / 2, 0, z + 0.36, { yaw: Math.PI / 2 + (s(72) - 0.5) * 0.2, seed: s(73), tint: LACQUERS[Math.floor(s(73) * 4)]!, wear: 0.8 });
   else if (k < 0.88) {
     for (let i = 0, x = a + 0.3; x < b - 0.2 && i < 3; i++, x += 0.5) {
       const t = s(74 + i);
