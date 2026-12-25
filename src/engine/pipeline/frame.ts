@@ -172,11 +172,11 @@ export class Frame {
       this.outHeight = outHeight;
       this.temporal.resize(outWidth, outHeight);
       this.dof.resize(outWidth, outHeight);
+      this.blur.resize(outWidth, outHeight);
       this.glare.resize(outWidth, outHeight);
       this.local.resize(outWidth, outHeight);
       this.tracker.reset();
     }
-    this.blur.resize(w, h, outWidth, outHeight);
   }
 
   setFeatures(f: Features): void {

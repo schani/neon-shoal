@@ -17,6 +17,8 @@ const SOFT_BODY = 0.012;
 const SOFT_PIXELS = 1.6;
 /** A moon behind clouds: nothing that moves casts a shadow one could see. */
 const FAINT = 0.06;
+/** Seconds after sunset until the movers' maps are given back. */
+const LINGER = 5;
 /** The sun shines through this much of an ear or a sleeve. */
 const THIN = 0.012;
 /** How much of the sun reaches this point past whatever stands in its way; the clouds are not counted. */
@@ -94,7 +96,7 @@ export class CityShadows {
   private readonly wide = new Cascade('Shadow city', 4096);
   private readonly tight = new Cascade('Shadow focus', 2048);
   private readonly movers = MOVERS.map((_, i) => {
-    const c = new Cascade(`Shadow movers ${i}`, 2048, true);
+    const c = new Cascade(`Shadow movers ${i}`, 1, !i);
     // Read texel by texel: materials have no sampler to spare.
     c.map.compareFunction = null;
     c.map.minFilter = c.map.magFilter = NearestFilter;
@@ -110,6 +112,9 @@ export class CityShadows {
   private readonly refresh: { at: number; cascade: Cascade }[] = [];
   private readonly bounds = { center: new Vector3(0, 20, 0), half: 40 };
   private boundsDirty = true;
+  /** Texels across the movers' maps, and when the sun was last up to draw them. By night they take no memory. */
+  private across = 2048;
+  private sunny = -Infinity;
 
   constructor(
     renderer: WebGPURenderer,
@@ -123,7 +128,7 @@ export class CityShadows {
 
   setQuality(size: number, taps: number): void {
     this.wide.resize(size);
-    for (const c of [this.tight, ...this.movers]) c.resize(size / 2);
+    this.tight.resize((this.across = size / 2));
     this.taps.value = taps;
   }
 
@@ -169,10 +174,13 @@ export class CityShadows {
   /** Shadows of whatever moves near the camera, while the sun is up. */
   private follow(camera: Camera): void {
     const { r, g, b } = G.sunColor.value as Color;
-    const shown = Math.max(r, g, b) > FAINT && camera.position.distanceTo(G.focus.value as Vector3) < MOVERS[1] * 2;
+    const up = Math.max(r, g, b) > FAINT;
+    if (up) this.sunny = this.clock;
+    const shown = up && camera.position.distanceTo(G.focus.value as Vector3) < MOVERS[1] * 2;
     const ahead = camera.getWorldDirection(new Vector3()).setY(0).normalize();
     this.movers.forEach((c, i) => {
       c.info.value.z = 0;
+      c.resize(this.clock - this.sunny < LINGER ? this.across : 1);
       if (shown) this.draw(c, ahead.clone().multiplyScalar(MOVERS[i]! * 0.8).add(camera.position), MOVERS[i]!, G.sunDir.value as Vector3, castsMoving);
     });
   }

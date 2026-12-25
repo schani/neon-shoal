@@ -5,7 +5,6 @@ import { letterEdges, letterFace, letterRim, lineWidth, setLine } from '../commo
 import { COOL, dark, lit, metal } from './look';
 import { nameOf } from './mark';
 import type { Front } from './shaft';
-import { washed } from './solids';
 
 type P2 = readonly [x: number, y: number];
 /** Convex part of an emblem, counter-clockwise, in a square from −1 to 1. `tone` is how bright it is, `second` puts it in the other colour. */
@@ -141,6 +140,30 @@ function name(w: MeshWriter, f: Front, at: Place, y: number, tall: number, z: nu
   });
 }
 
+/** Plate `2 · half` metres wide with light on it from behind an emblem of size s. In rings, which keep their shape when they are simplified. */
+function halo(w: MeshWriter, { x, y0, y1, z, on }: Place, s: number, half: number, color: number): void {
+  const m = (y0 + y1) / 2;
+  const at = (u: number, v: number, glow: number) => w.surface(Mat.plaster, color, { glow: on ? glow : 0, wear: 0.2 }).vertex(x + u, m + v, z + 0.02, 0, 0, 1, u, v);
+  const n = 16;
+  // Once round the edge of a square, counter-clockwise from a corner.
+  const edge = Array.from({ length: n }, (_, i): P2 => {
+    const t = ((i % 4) / 4) * 2 - 1;
+    return ([[1, t], [-t, 1], [-1, -t], [t, -1]] as const)[i >> 2]!;
+  });
+  const ring = (r: number, glow: number) => edge.map(([u, v]) => at((u / Math.hypot(u, v)) * r * s, (v / Math.hypot(u, v)) * r * s, glow));
+  const middle = at(0, 0, 0.34);
+  const rings = [ring(0.68, 0.34), ring(0.92, 0.17), edge.map(([u, v]) => at(u * half, v * s * 1.16, 0))];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    w.tri(middle, rings[0]![i]!, rings[0]![j]!);
+    for (const k of [0, 1]) {
+      const [a, b] = [rings[k]!, rings[k + 1]!];
+      w.tri(a[i]!, b[i]!, b[j]!);
+      w.tri(a[i]!, b[j]!, a[j]!);
+    }
+  }
+}
+
 type Build = (w: MeshWriter, f: Front, at: Place, emblem: readonly Plate[], r: Rnd) => void;
 
 const BUILDS: readonly Build[] = [
@@ -198,12 +221,8 @@ const BUILDS: readonly Build[] = [
   },
   /** Cut from steel, with light behind it. */
   (w, _, at, emblem, r) => {
-    const { s, m, on } = square(at, 0.86);
-    const reach = Math.min(at.wide / 2, s * 1.4);
-    washed(w, Mat.plaster, shade(oneOf(COLORS, r(40))[1], -0.3), 14, 10, (u, v) => [at.x + (u * 2 - 1) * reach, m + (v * 2 - 1) * s * 1.16, at.z + 0.02], [0, 0, 1], (u, v) => {
-      const d = Math.hypot((u * 2 - 1) * reach, (v * 2 - 1) * s * 1.16) / s;
-      return at.on ? 0.34 * Math.exp(-Math.max(0, d - 0.7) * 3.2) * Math.max(0, Math.min(1, (1.45 - d) / 0.6)) : 0;
-    }, [reach * 2, s * 2.3]);
+    const { s, on } = square(at, 0.86);
+    halo(w, at, s, Math.min(at.wide / 2, s * 1.4), shade(oneOf(COLORS, r(40))[1], -0.3));
     dark(w);
     for (const p of emblem) {
       sides(w, p, at.z + 0.22, at.z + 0.3, on);

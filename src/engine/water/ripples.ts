@@ -36,6 +36,7 @@ export class Ripples {
     this.map.minFilter = this.map.magFilter = LinearFilter;
     this.churned.type = HalfFloatType;
     this.churned.minFilter = this.churned.magFilter = LinearFilter;
+    this.map.generateMipmaps = this.churned.generateMipmaps = false;
     // x: height, y: velocity.
     const cells: N = instancedArray(SIZE * SIZE, 'vec2');
     const track: N = instancedArray(SIZE * SIZE, 'float');

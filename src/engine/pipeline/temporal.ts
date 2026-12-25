@@ -148,7 +148,7 @@ export class TemporalPass {
           lo.assign(lo.min(s));
           hi.assign(hi.max(s));
           reactive.addAssign(raw.a.min(1).mul(1 / 9));
-          spray.assign(spray.max(raw.a.sub(1).min(1).mul(r2.oneMinus())));
+          spray.assign(spray.max(raw.a.sub(1).clamp(0, 1).mul(r2.oneMinus())));
         }
       }
 
