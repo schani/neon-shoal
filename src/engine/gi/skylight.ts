@@ -7,7 +7,7 @@ import { SKY } from '../sky/skyState';
 const SEA = 0.14;
 
 /** Daylight that comes through and off the clouds, which are brighter than the blue behind them. */
-const deck = (): N => SKY.cloudSun.mul(SKY.gloom.mul(-0.6).add(1)).mul(0.45);
+const deck = (): N => SKY.cloudSun.mul(SKY.gloom.mul(-0.6).add(1)).mul(0.12);
 const clouded = (open: N): N => mix(open, open.mul(0.5).add(deck()), smoothstep(0.1, 0.8, SKY.cover));
 /** Dust colours the air in front of things far more than the light that falls on them. */
 const settled = (c: N): N => mix(c, vec3((luminance as N)(c)), SKY.dust.mul(0.7));

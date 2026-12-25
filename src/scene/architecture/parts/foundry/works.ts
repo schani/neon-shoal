@@ -122,6 +122,7 @@ export function worksKey(town: Town, cell: number, level: number): number {
 
 /** A column that stands alone carries a vessel instead of a hall. */
 export function isTank(town: Town, cell: number, level: number): boolean {
+  if (level === 1 && !town.has(cell, 2)) return false;
   if (!isFoundry(town, cell, level) || hash(cell, 80, 77) > 0.62) return false;
   for (let k = 0; k < 4; k++) if (town.has(town.neighbor(cell, k), level)) return false;
   return true;

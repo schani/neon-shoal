@@ -45,7 +45,7 @@ export class GrassPatch {
   /** Thin out with distance; the shader widens what is left. */
   update(camera: Camera): void {
     const s = this.geometry.boundingSphere!;
-    const d = Math.max(0, camera.position.distanceTo(s.center) - s.radius);
+    const d = Math.max(0, camera.position.distanceTo(s.center) * G.lens.value - s.radius);
     const keep = Math.max(0.12, Math.min(1, 22 / (d + 8)));
     this.geometry.instanceCount = Math.ceil(this.total * keep);
     this.mesh.visible = d < 420;
@@ -58,7 +58,7 @@ export class GrassPatch {
 
 /** Shared look and movement of all lawns. */
 export class Grass {
-  readonly material = new MeshStandardNodeMaterial();
+  readonly material = Object.assign(new MeshStandardNodeMaterial(), { name: 'grass' });
   private readonly feet = Array.from({ length: FEET }, () => new Vector4(0, -99, 0, 1));
 
   constructor(gi: RadianceVolume, noise: StorageTexture) {

@@ -31,6 +31,8 @@ export const G = {
   flash: u(0),
   /** What the camera looks at. */
   focus: u(new Vector3()),
+  /** Metres from the eye times this: how far away a normal lens would show it. Below 1 for long lenses. */
+  lens: u(1),
   /** 0 orbit → 1 street-level. */
   street: u(0),
   /** 0 city → 1 hamlet, where far more windows are lit. */
