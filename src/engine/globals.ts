@@ -1,0 +1,36 @@
+import { Color, Vector2, Vector3 } from 'three/webgpu';
+import { uniform } from 'three/tsl';
+import type { N } from './nodes';
+
+const u = (value: unknown, type?: string): N => (uniform as N)(value, type);
+
+/** Uniforms shared by every shader. Written only by Environment and Engine. */
+export const G = {
+  time: u(0),
+  dt: u(1 / 60),
+  frame: u(0, 'uint'),
+  /** 0..24 */
+  hour: u(21),
+  /** 0 day → 1 full night. Drives windows, signs and lamps. */
+  night: u(1),
+  /** Direction towards the key light: sun by day, moon by night. */
+  sunDir: u(new Vector3(0.4, 0.7, 0.5).normalize()),
+  sunColor: u(new Color(1, 1, 1)),
+  skyZenith: u(new Color(0.02, 0.03, 0.06)),
+  skyHorizon: u(new Color(0.1, 0.06, 0.12)),
+  fogColor: u(new Color(0.05, 0.05, 0.09)),
+  /** Extinction per metre at sea level. */
+  fogDensity: u(0.0022),
+  /** 0 dry → 1 soaked. Lags behind rain. */
+  wet: u(0.8),
+  /** 0 none → 1 downpour. */
+  rain: u(0.4),
+  /** xz metres per second. */
+  wind: u(new Vector2(1.5, 0.6)),
+  /** Lightning flash, 0 most of the time. */
+  flash: u(0),
+  /** What the camera looks at. */
+  focus: u(new Vector3()),
+  /** 0 orbit → 1 street-level. */
+  street: u(0),
+};

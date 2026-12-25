@@ -1,0 +1,205 @@
+import { Color, MathUtils, Vector3 } from 'three/webgpu';
+import { G } from './globals';
+import { SKY } from './sky/skyState';
+
+export const WEATHERS = ['clear', 'drizzle', 'downpour', 'smog', 'storm'] as const;
+export type Weather = (typeof WEATHERS)[number];
+
+interface Key {
+  hour: number;
+  zenith: number;
+  horizon: number;
+  /** Colour temperature of the key light in kelvin, multiplied by `tint`. */
+  kelvin: number;
+  tint: number;
+  power: number;
+  /** Horizon colour under the sun, and its strength. */
+  glow: number;
+  glowPower: number;
+  night: number;
+}
+
+/** Colour script. Interpolated around the clock. */
+const KEYS: readonly Key[] = [
+  { hour: 0, zenith: 0x0b2140, horizon: 0x1f4a66, kelvin: 9500, tint: 0xc4e4ff, power: 0.95, glow: 0x3a6a90, glowPower: 0, night: 1 },
+  { hour: 3, zenith: 0x0c1d42, horizon: 0x23406a, kelvin: 10500, tint: 0xc0d6ff, power: 0.95, glow: 0x5070b0, glowPower: 0, night: 1 },
+  { hour: 5, zenith: 0x1f3468, horizon: 0x6a5e88, kelvin: 9000, tint: 0xd8dcff, power: 0.5, glow: 0xe08a80, glowPower: 0.35, night: 0.92 },
+  { hour: 6.5, zenith: 0x2f7c90, horizon: 0xe49c7c, kelvin: 3000, tint: 0xffe6da, power: 2.6, glow: 0xffb27a, glowPower: 0.9, night: 0.42 },
+  { hour: 8.5, zenith: 0x4f98a6, horizon: 0xc9c8b4, kelvin: 4400, tint: 0xffffff, power: 3.6, glow: 0xffd9a8, glowPower: 0.5, night: 0.08 },
+  { hour: 12, zenith: 0x2680a8, horizon: 0x8fc0c4, kelvin: 5700, tint: 0xfffaf0, power: 4.2, glow: 0xfff2dc, glowPower: 0.35, night: 0 },
+  { hour: 15.5, zenith: 0x3c8698, horizon: 0xb8bf96, kelvin: 4700, tint: 0xfff6e4, power: 4, glow: 0xffe0a0, glowPower: 0.5, night: 0.04 },
+  { hour: 17.5, zenith: 0x2f6f70, horizon: 0xde8a2c, kelvin: 2900, tint: 0xfff0c8, power: 3.4, glow: 0xffb040, glowPower: 1, night: 0.3 },
+  { hour: 19, zenith: 0x3c4a80, horizon: 0xd8706a, kelvin: 2200, tint: 0xffd8d0, power: 2, glow: 0xff8048, glowPower: 1.1, night: 0.6 },
+  { hour: 20, zenith: 0x232a68, horizon: 0xa8488c, kelvin: 2000, tint: 0xffb0c8, power: 1.15, glow: 0xff6450, glowPower: 1.05, night: 0.82 },
+  { hour: 20.75, zenith: 0x141f4c, horizon: 0x5c3c74, kelvin: 7000, tint: 0xe0d0ff, power: 0.1, glow: 0xc84a78, glowPower: 0.6, night: 0.95 },
+  { hour: 22, zenith: 0x0a2140, horizon: 0x193f58, kelvin: 9000, tint: 0xc8ecff, power: 0.95, glow: 0x3a6a90, glowPower: 0, night: 1 },
+  { hour: 24, zenith: 0x0b2140, horizon: 0x1f4a66, kelvin: 9500, tint: 0xc4e4ff, power: 0.95, glow: 0x3a6a90, glowPower: 0, night: 1 },
+];
+
+/** The key light changes from moon to sun and back here, while it is faint. */
+const SUN_UP = 5.35;
+const SUN_DOWN = 20.7;
+
+interface Mood {
+  rain: number;
+  cover: number;
+  gloom: number;
+  haze: number;
+  /** Extinction per metre. */
+  fog: number;
+  wind: number;
+  swell: number;
+  sun: number;
+}
+
+const MOODS: Record<Weather, Mood> = {
+  clear: { rain: 0, cover: 0.38, gloom: 0, haze: 0.12, fog: 0.0011, wind: 1.6, swell: 0.08, sun: 1 },
+  drizzle: { rain: 0.35, cover: 0.62, gloom: 0.3, haze: 0.35, fog: 0.0026, wind: 2.6, swell: 0.18, sun: 0.7 },
+  downpour: { rain: 1, cover: 0.86, gloom: 0.65, haze: 0.6, fog: 0.0042, wind: 4.5, swell: 0.4, sun: 0.4 },
+  smog: { rain: 0, cover: 0.5, gloom: 0.15, haze: 1, fog: 0.0062, wind: 0.5, swell: 0.04, sun: 0.6 },
+  storm: { rain: 1, cover: 0.97, gloom: 1, haze: 0.5, fog: 0.0036, wind: 10, swell: 1, sun: 0.3 },
+};
+
+/** Black-body colour in linear RGB, normalised to its brightest channel. */
+export function kelvin(k: number, out: Color): Color {
+  const t = MathUtils.clamp(k, 1000, 15000) / 100;
+  const r = t <= 66 ? 255 : 329.7 * (t - 60) ** -0.1332;
+  const g = t <= 66 ? 99.47 * Math.log(t) - 161.12 : 288.12 * (t - 60) ** -0.0755;
+  const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04;
+  const s = (v: number) => MathUtils.clamp(v, 0, 255) / 255;
+  return out.setRGB(s(r), s(g), s(b), 'srgb');
+}
+
+const ramp = KEYS.map((k) => ({
+  ...k,
+  zenithC: new Color(k.zenith),
+  horizonC: new Color(k.horizon),
+  glowC: new Color(k.glow).multiplyScalar(k.glowPower),
+  sunC: kelvin(k.kelvin, new Color()).multiply(new Color(k.tint)).multiplyScalar(k.power),
+}));
+
+const bump = (x: number, a: number, b: number) => MathUtils.smoothstep(x, a, b);
+
+/** Direction from elevation and heading, both in radians. */
+const aim = (out: Vector3, el: number, az: number) => out.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+
+/** Turns clock and weather into the shared uniforms. */
+export class Environment {
+  hour = 21;
+  weather: Weather = 'drizzle';
+  /** Called when lightning strikes: where, how strong (0..1). Thunder is up to the listener. */
+  onLightning: ((x: number, y: number, z: number, strength: number) => void) | null = null;
+  private shown = 21;
+  private readonly mood: Mood = { ...MOODS.drizzle };
+  private time = 0;
+  private nextStrike = 3;
+  private strikeAge = 1e3;
+  private strikeSeed = 0;
+
+  update(dt: number): void {
+    this.time += Math.min(dt, 0.1);
+    const settle = dt > 10;
+    const gap = ((this.hour - this.shown + 36) % 24) - 12;
+    this.shown = settle || Math.abs(gap) < 0.02 ? this.hour : this.shown + gap * (1 - Math.exp(-dt * 3.5));
+    const h = ((this.shown % 24) + 24) % 24;
+    this.blendMood(dt);
+    this.light(h);
+    this.wind(dt);
+    this.lightning(dt, settle);
+  }
+
+  /** Skip every lag, e.g. after loading. */
+  settle(): void {
+    this.update(1e3);
+  }
+
+  private blendMood(dt: number): void {
+    const to = MOODS[this.weather];
+    const m = this.mood;
+    const k = 1 - Math.exp(-dt * 0.7);
+    for (const key of Object.keys(to) as (keyof Mood)[]) m[key] += (to[key] - m[key]) * k;
+    G.rain.value = m.rain;
+    G.wet.value += (Math.min(1, m.rain * 2.2) - G.wet.value) * (1 - Math.exp(-dt * (m.rain * 2.2 > G.wet.value ? 0.35 : 0.08)));
+    G.fogDensity.value = m.fog;
+    SKY.cover.value = m.cover;
+    SKY.gloom.value = m.gloom;
+    SKY.haze.value = m.haze;
+    SKY.swell.value = m.swell;
+  }
+
+  private light(h: number): void {
+    let i = 0;
+    while (ramp[i + 1]!.hour <= h) i++;
+    const a = ramp[i]!;
+    const b = ramp[i + 1]!;
+    const t = (h - a.hour) / (b.hour - a.hour);
+    const m = this.mood;
+    G.hour.value = h;
+    const night = a.night + (b.night - a.night) * t;
+    G.night.value = Math.min(1, night + m.gloom * 0.35 * (1 - night));
+
+    const zenith = G.skyZenith.value.copy(a.zenithC).lerp(b.zenithC, t) as Color;
+    const horizon = G.skyHorizon.value.copy(a.horizonC).lerp(b.horizonC, t) as Color;
+    const glow = SKY.glow.value.copy(a.glowC).lerp(b.glowC, t) as Color;
+    const sun = G.sunColor.value.copy(a.sunC).lerp(b.sunC, t) as Color;
+    // Overcast skies lose contrast between zenith and horizon and turn slate; smog keeps the horizon's hue.
+    const mean = (zenith.r + zenith.g + zenith.b + horizon.r + horizon.g + horizon.b) / 6;
+    slate.setRGB(mean * 0.62, mean * 0.86, mean * 1.02);
+    zenith.lerp(slate, m.gloom * 0.6);
+    horizon.lerp(slate, m.gloom * 0.55).multiplyScalar(1 - m.gloom * 0.25);
+    zenith.lerp(horizon, m.haze * m.haze * 0.35);
+    glow.multiplyScalar(1 - m.gloom * 0.85);
+    sun.multiplyScalar(m.sun);
+
+    const day = MathUtils.clamp((h - 5.6) / (20.15 - 5.6), -0.3, 1.3);
+    const sunEl = day < 0 || day > 1 ? -0.9 * (day < 0 ? -day : day - 1) : 0.92 * Math.sin(day * Math.PI) ** 0.8;
+    aim(SKY.sunPos.value, sunEl, 2.35 + day * 1.95);
+    const dark = ((h - 19.4 + 24) % 24) / 10.9;
+    aim(SKY.moonPos.value, dark < 1.08 ? 0.76 * Math.sin(dark * Math.PI * 0.94) : -0.4, 3.25 + dark * 1.1);
+    const sunUp = h > SUN_UP && h < SUN_DOWN;
+    if (sunUp) aim(G.sunDir.value, Math.max(0.13, sunEl), 2.35 + day * 1.95);
+    else G.sunDir.value.copy(SKY.moonPos.value);
+    // Fade across the hand-over so shadows never swing.
+    const hand = Math.min(bump(Math.abs(h - SUN_UP), 0.02, 0.5), bump(Math.abs(h - SUN_DOWN), 0.02, 0.5));
+    sun.multiplyScalar(hand);
+
+    SKY.moon.value = bump(G.night.value, 0.55, 0.95) * (sunUp && h < 12 ? 0.2 : 1) * (1 - m.gloom * 0.5);
+    SKY.stars.value = bump(night, 0.8, 1) * (1 - m.haze * 0.7) * (1 - m.gloom);
+    SKY.shade.value.copy(horizon).lerp(zenith, 0.55 * bump(glow.r, 0.1, 0.6));
+    SKY.sunDisc.value.copy(sun).multiplyScalar(sunUp ? 9 : 0);
+    G.fogColor.value.copy(horizon).lerp(zenith, 0.3 - m.haze * 0.15).multiplyScalar(0.92);
+  }
+
+  private wind(dt: number): void {
+    const t = this.time;
+    const gust = 1 + 0.35 * Math.sin(t * 0.37) * Math.sin(t * 0.23 + 1) + 0.25 * Math.sin(t * 1.3) * Math.sin(t * 0.71);
+    const heading = 0.35 + 0.25 * Math.sin(t * 0.05);
+    const v = this.mood.wind * gust;
+    G.wind.value.set(Math.cos(heading) * v, Math.sin(heading) * v);
+    SKY.drift.value.addScaledVector(G.wind.value, Math.min(dt, 0.1));
+  }
+
+  private lightning(dt: number, settle: boolean): void {
+    this.strikeAge += Math.min(dt, 0.1);
+    if (this.weather === 'storm' && !settle && (this.nextStrike -= dt) <= 0) {
+      const r = Math.random;
+      this.nextStrike = 3 + r() ** 2 * 11;
+      this.strikeAge = 0;
+      this.strikeSeed = r();
+      const az = r() * Math.PI * 2;
+      const d = 260 + r() * 620;
+      SKY.strike.value.set(Math.sin(az) * d, 230, Math.cos(az) * d);
+      this.onLightning?.(SKY.strike.value.x, 120, SKY.strike.value.z, 1 - (d - 260) / 900);
+    }
+    // Return strokes: one leader, one or two re-strikes, a dying flicker.
+    const s = this.strikeSeed;
+    const pulse = (at: number, size: number, fade: number) => {
+      const x = this.strikeAge - at;
+      return x < 0 ? 0 : size * Math.min(1, x * 60) * Math.exp(-x * fade);
+    };
+    const f = pulse(0, 0.7, 26) + pulse(0.09 + s * 0.07, 1, 13) + (s > 0.45 ? pulse(0.3 + s * 0.12, 0.75, 9) : 0);
+    G.flash.value = f < 1e-3 ? 0 : Math.min(1, f);
+  }
+}
+
+const slate = new Color();

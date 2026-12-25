@@ -1,0 +1,611 @@
+.corner {
+  position: absolute;
+  top: var(--edge-t);
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  z-index: 7;
+}
+
+.corner.left {
+  left: var(--edge-l);
+}
+
+.corner.right {
+  right: var(--edge-r);
+}
+
+.mount {
+  position: relative;
+}
+
+/* Clock */
+.clock,
+.tier {
+  display: flex;
+  align-items: center;
+  height: 3.125rem;
+  gap: 0.75rem;
+  padding: 0 0.9375rem 0 0.4375rem;
+  transition:
+    translate var(--slide) var(--click),
+    opacity 140ms var(--ease);
+}
+
+.led-window {
+  display: grid;
+  place-items: center;
+  height: 2.25rem;
+  padding: 0 0.5rem;
+  border-radius: 0.45rem;
+  background: var(--ink-deep);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7);
+}
+
+.led-clock {
+  width: 5.25rem;
+  display: block;
+  stroke-linecap: round;
+  stroke-width: 0.78;
+  fill: none;
+}
+
+.led-clock .off {
+  stroke: rgb(255 180 84 / 0.1);
+}
+
+.led-clock .on {
+  stroke: var(--led);
+}
+
+.hour-name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Line map of the city's growth */
+.tier {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0 0.875rem;
+  width: 10.5rem;
+}
+
+.tier-text {
+  display: flex;
+  justify-content: space-between;
+  line-height: 1;
+  font-weight: 600;
+}
+
+.tier-count {
+  font-size: 0.8125rem;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.line-map {
+  --p: 0;
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 0.75rem;
+}
+
+.line-map .track {
+  position: absolute;
+  inset: 0.25rem 0.25rem;
+  border-radius: 1rem;
+  background: #465069;
+  overflow: hidden;
+}
+
+.line-map .done {
+  position: absolute;
+  inset: 0;
+  background: var(--coral);
+  transform-origin: 0 50%;
+  transform: scaleX(var(--p));
+  transition: transform 900ms var(--ease);
+}
+
+.stop {
+  position: relative;
+  width: 0.625rem;
+  height: 0.625rem;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid #7c869e;
+  background: var(--ink);
+}
+
+.stop.past,
+.past .stop {
+  border-color: var(--coral);
+  background: var(--text);
+}
+
+.line-map .train {
+  position: absolute;
+  left: calc(var(--p) * (100% - 0.625rem) + 0.3125rem);
+  width: 1.125rem;
+  height: 0.75rem;
+  margin-left: -0.5625rem;
+  border-radius: 0.25rem;
+  background:
+    linear-gradient(var(--ink), var(--ink)) 0.25rem 0.25rem / 0.1875rem 0.25rem no-repeat,
+    linear-gradient(var(--ink), var(--ink)) 0.6875rem 0.25rem / 0.1875rem 0.25rem no-repeat,
+    var(--text);
+  box-shadow: 0 0 0 2px var(--ink);
+  transition: left 900ms var(--ease);
+}
+
+/* Popovers hang under the sign that opened them */
+.pop {
+  --from: 0 -0.75rem;
+  --n: 0px;
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  padding: 0.75rem;
+  z-index: 5;
+}
+
+.tools .pop {
+  left: auto;
+  right: 0;
+}
+
+.pop-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0 0.25rem 0.5rem !important;
+  font-weight: 700;
+}
+
+.pop-note {
+  padding: 0.5rem 0.25rem 0.125rem !important;
+  color: var(--dim);
+  font-size: 0.8125rem;
+  text-wrap: pretty;
+}
+
+.choices {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.choice {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.25rem;
+  width: 4.75rem;
+  height: 4.75rem;
+  padding: 0;
+  border-radius: 0.55rem;
+  background: var(--ink-raised);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.1;
+  transition:
+    background-color 120ms,
+    color 120ms,
+    translate 90ms;
+}
+
+.choice .icon {
+  color: var(--c, var(--text));
+}
+
+@media (hover: hover) {
+  .choice:hover:not([aria-checked='true']) {
+    background: var(--ink-hover);
+  }
+}
+
+.choice:active {
+  translate: 0 1px;
+}
+
+.choice[aria-checked='true'] {
+  background: var(--text);
+  color: var(--ink);
+}
+
+.choice[aria-checked='true'] .icon {
+  color: inherit;
+}
+
+.choice[aria-checked='true'] .ja {
+  color: #5a5648;
+}
+
+/* Time dial */
+.dial-box {
+  width: 15.5rem;
+}
+
+.dial {
+  position: relative;
+  width: 14rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: grab;
+}
+
+.dial.held {
+  cursor: grabbing;
+}
+
+.dial .sky,
+.dial .sky i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #5d636a;
+}
+
+.dial .sky i {
+  inset: 0.625rem;
+  box-shadow: none;
+}
+
+.dial svg {
+  position: absolute;
+  inset: 0;
+}
+
+.dial .sky::after {
+  content: '';
+  position: absolute;
+  inset: 1.5rem;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px rgb(10 14 24 / 0.6);
+}
+
+.dial .ticks {
+  stroke: #8b93a5;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+.dial text {
+  font: 400 10px 'DotGothic16', monospace;
+  fill: var(--dim);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.hand {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hand i {
+  position: absolute;
+  left: 50%;
+  top: 0.75rem;
+  translate: -50% -50%;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 50%;
+  background: var(--text);
+  border: 0.25rem solid var(--ink);
+  box-shadow: 0 0 0 1.5px var(--text);
+  transition: scale 120ms var(--ease);
+}
+
+.dial.held .hand i {
+  scale: 1.12;
+}
+
+.dial-mid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.dial-time {
+  font-size: 1.875rem;
+  line-height: 1;
+}
+
+.dial-name {
+  margin-top: 0.25rem;
+  font-weight: 600;
+  font-size: 0.8125rem;
+}
+
+.presets {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.5rem 0;
+}
+
+.presets button {
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.25rem;
+  border-radius: 0.4rem;
+  font-size: 0.8125rem;
+  color: var(--dim);
+  transition: color 120ms;
+}
+
+@media (hover: hover) {
+  .presets button:hover {
+    color: var(--text);
+  }
+}
+
+.run {
+  width: 100%;
+}
+
+.tier-box {
+  width: 16rem;
+}
+
+.stops li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.3125rem 0.25rem;
+  color: var(--dim);
+}
+
+.stops li + li::before {
+  content: '';
+  position: absolute;
+  left: 0.4375rem;
+  bottom: 50%;
+  height: 100%;
+  width: 0.25rem;
+  background: #465069;
+}
+
+.stops li.past + .past::before {
+  background: var(--coral);
+}
+
+.stops small {
+  margin-left: auto;
+  font-size: 0.8125rem;
+}
+
+.stops .past {
+  color: var(--text);
+}
+
+.stops [aria-current] {
+  font-weight: 700;
+}
+
+/* The one sign left when the rest are hidden */
+.unhide {
+  position: absolute;
+  top: var(--edge-t);
+  right: var(--edge-r);
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.55rem;
+  pointer-events: auto;
+  opacity: 0.35;
+  filter: drop-shadow(0 1px 2px #000);
+  transition: opacity 200ms;
+}
+
+.unhide:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+
+/* Lens key and readout */
+.key.on .icon {
+  color: var(--led);
+}
+
+.legend {
+  --from: 0 1rem;
+  --n: 0px;
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--edge-b) + 7.25rem);
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--gap));
+  margin-inline: auto;
+  transform: translateX(-50%);
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+}
+
+.legend-icon {
+  color: var(--c);
+}
+
+.legend-body p {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  line-height: 1.3;
+}
+
+.legend-text {
+  color: var(--dim);
+  font-size: 0.8125rem;
+}
+
+.scale {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--dim);
+}
+
+.ramp {
+  display: flex;
+  gap: 2px;
+  flex: 1;
+}
+
+.ramp i {
+  flex: 1;
+  min-width: 0.75rem;
+  height: 0.4375rem;
+  border-radius: 1px;
+  background: color-mix(in oklab, var(--c) calc(8% + var(--i) * 10%), #26304a);
+}
+
+.probe {
+  --n: 0px;
+  position: fixed;
+  top: 0;
+  left: 0;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.5rem;
+  pointer-events: none;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.probe p {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+}
+
+.probe .led {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  color: var(--c);
+}
+
+.probe-name {
+  font-size: 0.8125rem;
+}
+
+.probe-place {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.hint {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  padding: 0.1875rem 0.5625rem 0.1875rem 0.4375rem;
+  border-radius: 0.4rem;
+  background: var(--ink);
+  font-weight: 600;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(2 4 12 / 0.4);
+}
+
+.hint i {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.hint.unknown i {
+  background: none;
+  border: 1.5px dashed var(--dim);
+}
+
+/* Narrow screens: tools become a column at the thumb's edge */
+@media (max-width: 1060px) {
+  .tier-mount {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .hour-name {
+    display: none;
+  }
+
+  .clock {
+    padding-right: 0.4375rem;
+  }
+
+  .corner.right {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .history {
+    order: 0;
+  }
+
+  .tools > .strip {
+    flex-direction: column;
+  }
+
+  .tools .rule {
+    width: auto;
+    height: 1px;
+    margin: 0.125rem 0.5rem;
+  }
+
+  .tools > .hung::after {
+    display: none;
+  }
+
+  .tools > .strip {
+    --n: 0px;
+  }
+
+  .tools .pop {
+    --from: 1rem 0;
+    top: 0;
+    right: calc(100% + 0.5rem);
+  }
+
+  .choices {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: max-content;
+  }
+
+  .tools .pop-note {
+    max-width: 14.75rem;
+  }
+
+  .legend-text {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) and (min-height: 521px) {
+  .legend {
+    bottom: calc(var(--edge-b) + 13rem);
+  }
+}
+
+@media (max-height: 520px) {
+  .legend {
+    bottom: calc(var(--edge-b) + 5rem);
+  }
+}

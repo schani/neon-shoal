@@ -1,0 +1,55 @@
+import { Engine } from './engine';
+import { Game } from './game';
+import { createGrid, LEVELS, Town } from './model';
+import { CityScene } from './scene';
+import { mountUi } from './ui/ui';
+
+const canvas = document.querySelector('canvas')!;
+const uiRoot = document.querySelector<HTMLElement>('#ui')!;
+
+/** Drives the loading screen drawn by index.html. */
+const milestone = (done: number): Promise<void> => {
+  document.documentElement.style.setProperty('--boot', String(done));
+  return new Promise((next) => setTimeout(next));
+};
+
+async function boot(): Promise<void> {
+  const params = new URLSearchParams(location.search);
+  await milestone(0.1);
+  const grid = createGrid();
+  const town = new Town(grid);
+  await milestone(0.2);
+  const engine = await Engine.create(canvas, grid.cellCount * LEVELS);
+  await milestone(0.5);
+  const scene = new CityScene(engine, town);
+  const game = new Game(scene, town, canvas);
+  await milestone(0.65);
+
+  const resize = () => scene.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2));
+  addEventListener('resize', resize);
+  resize();
+
+  const demo = params.get('demo');
+  if (!demo || !game.openDemo(demo, params.has('noui'))) game.openTitle();
+  if (!params.has('noui')) mountUi(uiRoot, game);
+  await milestone(0.7);
+  await engine.warmup((p) => void milestone(0.7 + 0.25 * p));
+
+  let last = performance.now();
+  let frames = 0;
+  engine.renderer.setAnimationLoop((now: number) => {
+    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+    last = now;
+    game.update(dt);
+    if (++frames === 2) {
+      document.body.dataset.ready = '1';
+      void milestone(1);
+    }
+  });
+  Object.assign(window, { __ns: { engine, scene, game, town, grid } });
+}
+
+boot().catch((e: unknown) => {
+  console.error(e);
+  document.body.dataset.error = e instanceof Error ? e.message : String(e);
+});

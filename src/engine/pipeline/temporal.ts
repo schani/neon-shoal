@@ -1,0 +1,182 @@
+import type { PerspectiveCamera, RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
+import type { N } from '../nodes';
+import { colorTarget, input, ScreenPass, tap } from './screenPass';
+import { clipToUv, linearDepth, V, worldAt } from './view';
+import { exp, float, floor, Fn, If, ivec2, max, mix, sqrt, step, uniform, uv, vec2, vec3, vec4 } from './tsl';
+
+/** Range compression for filtering: keeps single hot pixels from dominating. Hue is preserved. */
+const compress = (c: N): N => c.div(max(c.r, c.g, c.b).mul(3).add(1)).mul(3);
+const expand = (c: N): N => c.div(max(c.r, c.g, c.b).oneMinus().max(1e-3).mul(3));
+
+const toYCoCg = (c: N): N => vec3(c.r.mul(0.25).add(c.g.mul(0.5)).add(c.b.mul(0.25)), c.r.mul(0.5).sub(c.b.mul(0.5)), c.g.mul(0.5).sub(c.r.mul(0.25)).sub(c.b.mul(0.25)));
+const fromYCoCg = (c: N): N => vec3(c.x.add(c.y).sub(c.z), c.x.add(c.z), c.x.sub(c.y).sub(c.z));
+
+/**
+ * Temporal anti-aliasing and upscaling: jittered low-resolution frames accumulate into an output-resolution image.
+ * Alpha carries inverse view depth, resolved like colour, for depth of field and disocclusion tests.
+ */
+export class TemporalPass {
+  private a = colorTarget('Temporal A');
+  private b = colorTarget('Temporal B');
+  private readonly history: N;
+  private readonly pass: ScreenPass;
+  private readonly fresh: N = uniform(1);
+  /** Lower bound of the current frame's weight; 1/n averages n frames of a still image. */
+  readonly blend: N = uniform(0.06);
+  /** 1 while accumulating a still: history is trusted without clipping. */
+  readonly still: N = uniform(0);
+
+  constructor(color: N, depth: N) {
+    this.history = input(this.b.texture);
+    this.pass = new ScreenPass('Temporal upscale', this.resolve(color, depth));
+  }
+
+  get target(): RenderTarget {
+    return this.a;
+  }
+
+  get texture(): Texture {
+    return this.a.texture;
+  }
+
+  resize(width: number, height: number): void {
+    if (this.a.width === width && this.a.height === height) return;
+    this.a.setSize(width, height);
+    this.b.setSize(width, height);
+    this.fresh.value = 1;
+  }
+
+  render(renderer: WebGPURenderer, camera: PerspectiveCamera): void {
+    [this.a, this.b] = [this.b, this.a];
+    this.history.value = this.b.texture;
+    if (!V.continuous.value) this.fresh.value = 1;
+    this.pass.render(renderer, this.a, camera);
+    this.fresh.value = 0;
+  }
+
+  reset(): void {
+    this.fresh.value = 1;
+  }
+
+  passes(): [ScreenPass, RenderTarget][] {
+    return [[this.pass, this.a]];
+  }
+
+  dispose(): void {
+    this.pass.dispose();
+    this.a.dispose();
+    this.b.dispose();
+  }
+
+  /** Five-tap Catmull-Rom: keeps history sharp while it is resampled under motion. */
+  private sampleHistory(at: N): N {
+    const size: N = V.outSize;
+    const p: N = at.mul(size).toVar();
+    const c: N = floor(p.sub(0.5)).add(0.5).toVar();
+    const f: N = p.sub(c).toVar();
+    const w0: N = f.mul(f.mul(f.mul(-0.5).add(1)).sub(0.5)).toVar();
+    const w1: N = f.mul(f).mul(f.mul(1.5).sub(2.5)).add(1).toVar();
+    const w2: N = f.mul(f.mul(f.mul(-1.5).add(2)).add(0.5)).toVar();
+    const w3: N = f.mul(f).mul(f.mul(0.5).sub(0.5)).toVar();
+    const w12: N = w1.add(w2).toVar();
+    const t0: N = c.sub(1).div(size).toVar();
+    const t3: N = c.add(2).div(size).toVar();
+    const t12: N = c.add(w2.div(w12)).div(size).toVar();
+    const parts: [N, N][] = [
+      [vec2(t12.x, t0.y), w12.x.mul(w0.y)],
+      [vec2(t0.x, t12.y), w0.x.mul(w12.y)],
+      [vec2(t12.x, t12.y), w12.x.mul(w12.y)],
+      [vec2(t3.x, t12.y), w3.x.mul(w12.y)],
+      [vec2(t12.x, t3.y), w12.x.mul(w3.y)],
+    ];
+    const sum: N = vec4(0).toVar();
+    const total: N = float(0).toVar();
+    for (const [q, w] of parts) {
+      sum.addAssign(tap(this.history, q).mul(w));
+      total.addAssign(w);
+    }
+    return sum.div(total).max(0);
+  }
+
+  private resolve(color: N, depth: N): N {
+    return Fn(() => {
+      const here: N = uv().toVar();
+      const p: N = here.mul(V.size).toVar();
+      const nearest: N = floor(p.add(V.jitter)).toVar();
+      const last: N = V.size.sub(1);
+      const ratio: N = V.outSize.x.div(V.size.x).clamp(1, 2).toVar();
+
+      const sharp: N = vec4(0).toVar();
+      const soft: N = vec4(0).toVar();
+      const cover: N = vec3(0).toVar();
+      const m1: N = vec3(0).toVar();
+      const m2: N = vec3(0).toVar();
+      const lo: N = vec4(1e4).toVar();
+      const hi: N = vec4(-1e4).toVar();
+      const front: N = float(1).toVar();
+      const frontAt: N = vec2(0).toVar();
+      const reactive: N = float(0).toVar();
+
+      for (let y = -1; y <= 1; y++) {
+        for (let x = -1; x <= 1; x++) {
+          const at: N = nearest.add(vec2(x, y)).clamp(vec2(0), last).toVar();
+          const raw: N = color.load(ivec2(at)).toVar();
+          const c: N = toYCoCg(compress(raw.rgb.greaterThan(0).select(raw.rgb.min(4e3), vec3(0)))).toVar();
+          const d: N = depth.load(ivec2(at)).r.toVar();
+          If(d.lessThan(front), () => {
+            front.assign(d);
+            frontAt.assign(at);
+          });
+          const s: N = vec4(c, linearDepth(d).reciprocal()).toVar();
+          const offset: N = p.sub(nearest.add(vec2(x, y)).add(0.5).sub(V.jitter)).toVar();
+          const r2: N = offset.dot(offset).toVar();
+          const w: N = exp(r2.mul(ratio).mul(ratio).mul(-2.3)).toVar();
+          const fall: N = offset.mul(offset).div(2.25).oneMinus().max(0).toVar();
+          const area: N = fall.x.mul(fall.y).pow(2).toVar();
+          const wide: N = area.mul(area).toVar();
+          sharp.addAssign(s.mul(w));
+          soft.addAssign(s.mul(wide));
+          cover.addAssign(vec3(w, wide, area));
+          m1.addAssign(c.mul(area));
+          m2.addAssign(c.mul(c).mul(area));
+          lo.assign(lo.min(s));
+          hi.assign(hi.max(s));
+          reactive.addAssign(raw.a.mul(1 / 9));
+        }
+      }
+
+      const mean: N = m1.div(cover.z).toVar();
+      const sigma: N = sqrt(m2.div(cover.z).sub(mean.mul(mean)).max(0)).toVar();
+      const world: N = worldAt(frontAt.add(0.5).div(V.size), front).toVar();
+      const nowUv: N = clipToUv(V.cleanViewProj.mul(vec4(world, 1))).toVar();
+      const prevClip: N = V.prevViewProj.mul(vec4(world, 1)).toVar();
+      const velocity: N = nowUv.sub(clipToUv(prevClip)).toVar();
+      const past: N = here.sub(velocity).toVar();
+      const speed: N = velocity.mul(V.outSize).length().toVar();
+
+      const old: N = this.sampleHistory(past).toVar();
+      const expected: N = prevClip.w.max(1e-3).reciprocal().toVar();
+      const revealed: N = step(expected.mul(1.25).add(5e-4), old.a);
+      const inside: N = step(0, past.x).mul(step(past.x, 1)).mul(step(0, past.y)).mul(step(past.y, 1));
+      const lost: N = max(inside.oneMinus(), this.fresh, revealed.mul(step(0.05, speed))).toVar();
+
+      const before: N = toYCoCg(compress(old.rgb)).toVar();
+      const calm: N = speed.mul(2).oneMinus().clamp(0, 1).toVar();
+      const box: N = sigma.mul(mix(float(1.35), float(2.2), calm)).add(0.002).toVar();
+      const delta: N = before.sub(mean).toVar();
+      const unit: N = delta.abs().div(box).toVar();
+      const excess: N = max(unit.x, unit.y, unit.z).toVar();
+      const clipped: N = mix(mean.add(delta.div(excess.max(1))), before, this.still).toVar();
+
+      const confident: N = sharp.div(cover.x.max(1e-4)).clamp(lo, hi).toVar();
+      const spread: N = soft.div(cover.y.max(1e-4)).toVar();
+      const torn: N = excess.sub(1).mul(0.5).clamp(0, 0.8).mul(this.still.oneMinus());
+      const now: N = mix(confident, spread, max(lost, torn)).toVar();
+
+      const base: N = max(this.blend, speed.mul(0.006).min(0.12), reactive.mul(0.12)).toVar();
+      const weight: N = mix(base.mul(mix(cover.x.min(1), float(1), this.still)), float(1), lost).clamp(0, 1).toVar();
+      const rgb: N = expand(fromYCoCg(mix(clipped, now.xyz, weight)).clamp(0, 0.99966));
+      return vec4(rgb.min(4e3), mix(old.a.clamp(lo.a, hi.a), now.a, weight));
+    })();
+  }
+}

@@ -1,0 +1,201 @@
+import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, type PerspectiveCamera, RedFormat, RepeatWrapping, Storage3DTexture, Vector3, Vector4 } from 'three/webgpu';
+import { exp, float, Fn, fract, If, int, ivec3, localId, log, Loop, mix, smoothstep, texture3D, textureStore, uniform, uvec3, vec2, vec3, vec4, workgroupId } from 'three/tsl';
+import type { RadianceVolume } from '../gi/radianceVolume';
+import { G } from '../globals';
+import type { N } from '../nodes';
+import { SKY } from '../sky/skyState';
+import { baseDensity, phase } from './air';
+
+const W = 160;
+const H = 88;
+const D = 64;
+const NOISE = 32;
+/** How much brighter sun and moon shafts are than physics allows. */
+const SHAFTS = 2.4;
+
+const u = (v: unknown): N => (uniform as N)(v);
+
+/** The camera a froxel grid belongs to. */
+const eye = () => ({
+  pos: u(new Vector3()),
+  /** Half-width and half-height of the view one metre ahead, as world vectors. */
+  right: u(new Vector3(1, 0, 0)),
+  up: u(new Vector3(0, 1, 0)),
+  ahead: u(new Vector3(0, 0, -1)),
+  /** near, far, log(far / near), 1 / z of the first slice's end. */
+  range: u(new Vector4(1, 300, 5, 1)),
+});
+type Eye = ReturnType<typeof eye>;
+
+/** Air in view-aligned cells: light and density per cell, blended over time, then summed front to back. */
+export class Froxels {
+  readonly now = eye();
+  private readonly last = eye();
+  /** 1 while the previous frame is of use. */
+  private readonly memory: N = u(0);
+  private readonly shift: N = u(new Vector4());
+  private readonly fresh = volume('fog.fresh');
+  private readonly history = volume('fog.history');
+  private readonly sum = volume('fog.sum');
+  private readonly kernels: N[];
+
+  constructor(private readonly gi: RadianceVolume) {
+    const noise = noiseTexture();
+    const cloudy = (p: N): N => texture3D(noise, p, 0).r;
+    const inject = this.buildInject(cloudy);
+    const sum = this.buildSum();
+    inject.dispatchSize = [W / 4, H / 4, D / 4];
+    sum.dispatchSize = [W / 8, H / 8, 1];
+    this.kernels = [inject, sum];
+  }
+
+  update(camera: PerspectiveCamera): void {
+    camera.updateMatrixWorld();
+    const { now, last } = this;
+    for (const k of ['pos', 'right', 'up', 'ahead', 'range'] as const) last[k].value.copy(now[k].value);
+    const e = camera.matrixWorld.elements;
+    const ty = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom;
+    now.pos.value.setFromMatrixPosition(camera.matrixWorld);
+    now.right.value.set(e[0]!, e[1]!, e[2]!).multiplyScalar(ty * camera.aspect);
+    now.up.value.set(e[4]!, e[5]!, e[6]!).multiplyScalar(ty);
+    now.ahead.value.set(-e[8]!, -e[9]!, -e[10]!);
+    // Spend the slices on the city: start just before it, end behind it.
+    const { x, y, z } = now.pos.value as Vector3;
+    const away = Math.hypot(Math.max(0, Math.abs(x) - 110), Math.max(0, y - 45), Math.max(0, Math.abs(z) - 110));
+    const near = Math.max(0.6, away * 0.75);
+    const far = Math.max(280, Math.hypot(x, y, z) + 170);
+    const ratio = Math.log(far / near);
+    now.range.value.set(near, far, ratio, 1 / (near * Math.exp(ratio / D)));
+    const moved = last.pos.value.distanceTo(now.pos.value);
+    this.memory.value = moved > 12 || last.ahead.value.dot(now.ahead.value) < 0.9 ? 0 : 1;
+    const f = G.frame.value % 1024;
+    this.shift.value.set((f * 0.7549) % 1, (f * 0.5698) % 1, (f * 0.6180339) % 1, 0);
+    this.gi.renderer.compute(this.kernels);
+  }
+
+  /** World position of a point in the grid: xy and depth fraction in 0..1. */
+  private place(e: Eye, uvw: N): N {
+    const z: N = e.range.x.mul(exp(uvw.z.mul(e.range.z)));
+    const ndc: N = uvw.xy.mul(2).sub(1);
+    return e.pos.add(e.ahead.add(e.right.mul(ndc.x)).add(e.up.mul(ndc.y)).mul(z));
+  }
+
+  /** Inverse of `place`. w is the depth in metres. */
+  private locate(e: Eye, pos: N): N {
+    const v: N = pos.sub(e.pos).toConst();
+    const z: N = v.dot(e.ahead).toConst();
+    const front: N = z.max(1e-3);
+    return vec4(
+      v.dot(e.right).div(e.right.dot(e.right)).div(front).mul(0.5).add(0.5),
+      v.dot(e.up).div(e.up.dot(e.up)).div(front).mul(0.5).add(0.5),
+      log(front.div(e.range.x)).div(e.range.z),
+      z,
+    );
+  }
+
+  private buildInject(cloudy: (p: N) => N): N {
+    const { gi } = this;
+    return Fn(() => {
+      const id: N = ivec3((workgroupId as N).mul(uvec3(4, 4, 4)).add(localId)).toConst();
+      const slide: N = fract(this.shift.z.add((vec2 as N)(id.xy).dot(vec2(0.06711056, 0.00583715)).fract().mul(52.9829189))).toConst();
+      const uvw: N = (vec3 as N)((vec2 as N)(id.xy).add(this.shift.xy), float(id.z).add(slide)).div(vec3(W, H, D)).toConst();
+      const pos: N = this.place(this.now, uvw).toConst();
+      const out: N = vec4(0).toVar();
+      If(pos.y.greaterThan(-1), () => {
+        const y: N = pos.y.max(0).toConst();
+        const light: N = gi.haze(pos).toConst();
+        const drift: N = vec3(SKY.drift.x, G.time.mul(-0.25), SKY.drift.y);
+        const big: N = cloudy(pos.sub(drift.mul(0.7)).mul(vec3(1 / 95, 1 / 48, 1 / 95)));
+        const small: N = cloudy(pos.sub(drift).mul(vec3(1 / 31, 1 / 17, 1 / 31)).add(0.37));
+        const patches: N = smoothstep(0.3, 0.72, big.mul(0.65).add(small.mul(0.35))).toConst();
+        // Mist lies on the water and in streets that see little sky.
+        const sea: N = gi.ground(pos.xz).oneMinus();
+        const low: N = exp(y.div(-5)).mul(sea.mul(1.1).add(light.a.oneMinus().mul(0.7)).add(0.15));
+        const canyon: N = light.a.oneMinus().mul(exp(y.div(-30))).mul(0.35);
+        const sigma: N = baseDensity(y).mul(patches.mul(1.1).add(0.45)).add(G.fogDensity.mul(low.add(canyon)).mul(patches.mul(1.5).add(0.25))).toConst();
+        const toEye: N = pos.sub(this.now.pos).normalize();
+        const beam: N = G.sunColor.mul(gi.sunVisibility(pos)).mul(phase(toEye.dot(G.sunDir)).mul(SHAFTS));
+        out.assign(vec4(light.rgb.add(beam).mul(sigma), sigma));
+      });
+      const before: N = this.locate(this.last, pos).toConst();
+      const known: N = before.xyz.greaterThan(vec3(0)).all().and(before.xyz.lessThan(vec3(1)).all()).toConst();
+      const old: N = texture3D(this.history, before.xyz, 0);
+      const keep: N = known.select(this.memory.mul(0.92), float(0));
+      textureStore(this.fresh, uvec3(id), mix(out, old, keep));
+    })()
+      .computeKernel([4, 4, 4])
+      .setName('fog.inject');
+  }
+
+  private buildSum(): N {
+    return Fn(() => {
+      const xy: N = (workgroupId as N).xy.mul(8).add((localId as N).xy).toConst();
+      const ndc: N = vec2(xy).add(0.5).div(vec2(W, H)).mul(2).sub(1).toConst();
+      const slant: N = this.now.ahead.add(this.now.right.mul(ndc.x)).add(this.now.up.mul(ndc.y)).length().toConst();
+      const light: N = vec3(0).toVar();
+      const through: N = float(1).toVar();
+      const z0: N = float(0).toVar();
+      (Loop as N)({ start: int(0), end: int(D), name: 'k' }, ({ k }: N) => {
+        const cell: N = ivec3(ivec3(uvec3(xy, 0)).xy, k).toConst();
+        const s: N = texture3D(this.fresh, cell, 0).setSampler(false).toConst();
+        const z1: N = this.now.range.x.mul(exp(float(k).add(1).div(D).mul(this.now.range.z))).toConst();
+        const step: N = exp(s.a.mul(z1.sub(z0)).mul(slant).negate()).toConst();
+        // Exact for constant density within the cell, so slice thickness does not change brightness.
+        light.addAssign(s.rgb.div(s.a.max(1e-6)).mul(step.oneMinus()).mul(through));
+        through.mulAssign(step);
+        z0.assign(z1);
+        textureStore(this.sum, uvec3(cell), vec4(light, through));
+        textureStore(this.history, uvec3(cell), s);
+      });
+    })()
+      .computeKernel([8, 8, 1])
+      .setName('fog.sum');
+  }
+
+  /** Light gained (rgb) and share kept (a) between the camera and a world position, up to the far end of the grid. */
+  readonly sample: N = Fn(([pos, jitter]: N[]) => {
+    const at: N = this.locate(this.now, pos).toConst();
+    const slice: N = at.z.mul(D).min(D).toConst();
+    const uvw: N = vec3(at.xy.add(jitter.xy.div(vec2(W, H))), slice.add(jitter.z).sub(0.5).div(D));
+    const s: N = texture3D(this.sum, uvw, 0);
+    return mix(vec4(0, 0, 0, 1), s, at.w.mul(this.now.range.w).saturate());
+  }, { pos: 'vec3', jitter: 'vec3', return: 'vec4' });
+}
+
+function volume(name: string): Storage3DTexture {
+  const t = new Storage3DTexture(W, H, D);
+  t.name = name;
+  t.type = HalfFloatType;
+  t.minFilter = t.magFilter = LinearFilter;
+  t.wrapS = t.wrapT = t.wrapR = ClampToEdgeWrapping;
+  return t;
+}
+
+/** Two octaves of tiling value noise. */
+function noiseTexture(): Data3DTexture {
+  const rnd = (x: number, y: number, z: number, n: number) => {
+    const h = Math.sin((x % n) * 127.1 + (y % n) * 311.7 + (z % n) * 74.7 + n) * 43758.5453;
+    return h - Math.floor(h);
+  };
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  const octave = (x: number, y: number, z: number, n: number) => {
+    const [px, py, pz] = [(x / NOISE) * n, (y / NOISE) * n, (z / NOISE) * n];
+    const [ix, iy, iz] = [Math.floor(px), Math.floor(py), Math.floor(pz)];
+    const [fx, fy, fz] = [ease(px - ix), ease(py - iy), ease(pz - iz)];
+    let v = 0;
+    for (let c = 0; c < 8; c++) {
+      const [i, j, k] = [c & 1, (c >> 1) & 1, c >> 2];
+      v += rnd(ix + i, iy + j, iz + k, n) * (i ? fx : 1 - fx) * (j ? fy : 1 - fy) * (k ? fz : 1 - fz);
+    }
+    return v;
+  };
+  const data = new Uint8Array(NOISE ** 3);
+  for (let z = 0, i = 0; z < NOISE; z++) for (let y = 0; y < NOISE; y++) for (let x = 0; x < NOISE; x++) data[i++] = 255 * (octave(x, y, z, 4) * 0.65 + octave(x, y, z, 8) * 0.35);
+  const t = new Data3DTexture(data, NOISE, NOISE, NOISE);
+  t.format = RedFormat;
+  t.minFilter = t.magFilter = LinearFilter;
+  t.wrapS = t.wrapT = t.wrapR = RepeatWrapping;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+}

@@ -1,0 +1,30 @@
+# Architecture
+
+TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. No assets: geometry, textures, signs and sound are generated.
+
+## Layers
+
+`ui → game → scene → engine`, each importing only the next one down. `model` is pure data and rules, usable by all. `tests/layers.test.ts` enforces it.
+
+| Layer | Owns |
+| --- | --- |
+| `model/` | Grid, rooms, wall shapes, picking, formations, fields, city codes. No three.js, no DOM. |
+| `engine/` | GPU and audio. All shaders live here. Knows voxels, emitters and vertex streams, not towns. |
+| `scene/` | Turns a town into engine objects: architecture, formations, life, sound, cameras. |
+| `game/` | Session: input, tools, wishes, codex, saves, photo. The only layer that edits the town. |
+| `ui/` | DOM. Reads `GameView`, calls `GameApi`. |
+
+## Conventions
+
+- Metres, y up, sea at y = 0, deck at 1.6, floors 3.4 high (`model/dims.ts`).
+- A *part* is one room: `cell * LEVELS + level`.
+- Randomness in geometry comes from `hash()` with stable salts, so an edit never reshuffles its neighbours.
+- Geometry goes through `MeshWriter`. Lights for GI are recorded with `emit()`.
+- Vents, doors, lamps, seats and other points of interest are recorded with `anchor()` and read back through `Architecture.anchors(...kinds)`.
+- Room geometry is cached: a style may look only at its context and at rooms within one level and one shared vertex.
+- Every material adds bounced light with `gi.irradiance()`. Transparent materials apply `fog.transparent()` themselves; opaque ones are fogged in post.
+- Meshes on `LAYER_REFLECT` also appear in the sea's planar reflection.
+
+## An edit, end to end
+
+`Town.apply` → `CityScene.onEdits` → formations and fields recomputed → dirty columns rebuilt (`Architecture`) → chunks merged → voxels and emitters committed to `RadianceVolume` → shadows refreshed → pop, splash, note.

@@ -1,0 +1,280 @@
+import { Matrix4, Vector3 } from 'three/webgpu';
+import { CELL, levelTop, type Town, WORLD_RADIUS } from '../../model';
+import { createPose, type Pose } from './pose';
+import { clamp, Damped, easeInOut, lerp, nearAngle, smooth } from './smooth';
+
+const FOV = 35;
+const MIN_DISTANCE = 13;
+const MAX_DISTANCE = 420;
+const UP = new Vector3(0, 1, 0);
+
+interface View {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  distance: number;
+}
+
+interface Flight {
+  from: View;
+  to: View;
+  t: number;
+  seconds: number;
+  /** Extra distance at the halfway point, so long hops rise over the city. */
+  arc: number;
+}
+
+/** Diorama camera: drag to rotate, pan along the sea, zoom towards a point. Everything eases and coasts. */
+export class OrbitRig {
+  readonly target = new Vector3(0, 6, 0);
+  yaw = 0.7;
+  pitch = 0.55;
+  distance = 90;
+  /** Turns slowly by itself, for the title screen. */
+  drift = false;
+  readonly pose: Pose = createPose();
+  /** Bumped by snap(), so a transition in progress can be cut. */
+  cuts = 0;
+  private readonly now = {
+    x: new Damped(0),
+    y: new Damped(6),
+    z: new Damped(0),
+    yaw: new Damped(0.7),
+    pitch: new Damped(0.55),
+    distance: new Damped(90),
+  };
+  private readonly lift = new Damped(0);
+  private flight: Flight | null = null;
+  private readonly spin = { yaw: 0, pitch: 0, x: 0, z: 0 };
+  /** Drag speed over the last few frames, in units per second. */
+  private readonly drag = { yaw: 0, pitch: 0, x: 0, z: 0 };
+  private held = false;
+  private driftTime = 0;
+  private viewportHeight = 900;
+  private readonly last = new Vector3();
+  private readonly look = new Matrix4();
+
+  constructor(private readonly town: Town) {
+    this.snap();
+  }
+
+  /** CSS pixels, so a pan keeps the ground under the pointer. */
+  resize(height: number): void {
+    this.viewportHeight = height;
+  }
+
+  get flying(): boolean {
+    return !!this.flight;
+  }
+
+  rotate(dx: number, dy: number): void {
+    this.takeOver();
+    this.turn(-dx * 0.0052, dy * 0.0042);
+    this.drag.yaw -= dx * 0.0052;
+    this.drag.pitch += dy * 0.0042;
+  }
+
+  /** Screen-space drag in pixels. */
+  pan(dx: number, dy: number): void {
+    this.takeOver();
+    const k = (2 * this.distance * Math.tan((FOV * Math.PI) / 360)) / this.viewportHeight;
+    const depth = k / Math.max(0.35, Math.sin(this.pitch));
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    const x = -dx * k * c - dy * depth * s;
+    const z = dx * k * s - dy * depth * c;
+    this.move(x, z);
+    this.drag.x += x;
+    this.drag.z += z;
+  }
+
+  /** Continuous input from keys or a stick, each -1..1, applied for `dt` seconds. */
+  drive(right: number, forward: number, turn: number, dt: number): void {
+    if (!right && !forward && !turn) return;
+    this.takeOver();
+    const v = (10 + this.distance * 0.55) * dt;
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    this.move((right * c - forward * s) * v, (-right * s - forward * c) * v);
+    this.turn(turn * 1.7 * dt, 0);
+  }
+
+  /** Positive zooms in. The point `at` stays put on screen. */
+  zoom(amount: number, at?: { x: number; y: number; z: number }): void {
+    this.takeOver();
+    const before = this.distance;
+    this.distance = clamp(before * Math.exp(-amount), MIN_DISTANCE, MAX_DISTANCE);
+    const s = this.distance / before;
+    if (at) {
+      const { target } = this;
+      target.set(lerp(at.x, target.x, s), clamp(lerp(at.y, target.y, s), 1.6, 85), lerp(at.z, target.z, s));
+    }
+    if (amount < 0) this.target.y = lerp(this.target.y, 6, smooth(80, 320, this.distance) * 0.2);
+    this.bound();
+  }
+
+  /** The pointer let go: keep turning for a moment. */
+  release(): void {
+    if (!this.held) return;
+    this.held = false;
+    const { spin, drag } = this;
+    const reach = this.distance * 0.06;
+    Object.assign(spin, { yaw: clamp(drag.yaw, -0.14, 0.14), pitch: clamp(drag.pitch, -0.08, 0.08), x: clamp(drag.x, -reach, reach), z: clamp(drag.z, -reach, reach) });
+  }
+
+  /** Ease to a point, optionally with a new distance, yaw and pitch. */
+  flyTo(x: number, y: number, z: number, distance = this.distance, yaw = this.yaw, pitch = this.pitch): void {
+    const from = this.current();
+    const to: View = { x, y, z, yaw: nearAngle(from.yaw, yaw), pitch, distance: clamp(distance, MIN_DISTANCE, MAX_DISTANCE) };
+    const travel = Math.hypot(x - from.x, z - from.z);
+    const seconds = clamp(0.7 + travel * 0.006 + Math.abs(Math.log(to.distance / from.distance)) * 0.35, 0.8, 2.2);
+    this.rest();
+    this.flight = { from, to, t: 0, seconds, arc: Math.max(0, travel * 0.45 - Math.max(from.distance, to.distance) * 0.15) };
+  }
+
+  /** Jump to the current settings without easing. */
+  snap(): void {
+    const n = this.now;
+    this.flight = null;
+    this.rest();
+    n.x.snap(this.target.x);
+    n.y.snap(this.target.y);
+    n.z.snap(this.target.z);
+    n.yaw.snap(this.yaw);
+    n.pitch.snap(this.pitch);
+    n.distance.snap(this.distance);
+    this.lift.snap(this.liftFor(this.eye(this.current(), this.pose.position)));
+    this.cuts++;
+    this.compose();
+    this.last.copy(this.pose.position);
+  }
+
+  update(dt: number): void {
+    if (this.flight) this.fly(dt);
+    else {
+      this.coast(dt);
+      if (this.drift) {
+        this.driftTime += dt;
+        this.yaw += 0.045 * smooth(0, 4, this.driftTime) * dt;
+        this.pitch += Math.cos(this.driftTime * 0.13) * 0.006 * dt;
+      } else this.driftTime = 0;
+    }
+    const n = this.now;
+    const follow = this.flight ? 0.02 : 0.16;
+    n.x.step(this.target.x, follow, dt);
+    n.y.step(this.target.y, follow, dt);
+    n.z.step(this.target.z, follow, dt);
+    n.yaw.step(this.yaw, follow * 0.8, dt);
+    n.pitch.step(this.pitch, follow * 0.8, dt);
+    n.distance.step(this.distance, follow * 1.2, dt);
+    const eye = this.eye(this.current(), this.pose.position);
+    // Look ahead along the motion, so the rise starts before the wall arrives.
+    const ahead = new Vector3().subVectors(eye, this.last).multiplyScalar(clamp(0.3 / Math.max(dt, 1e-3), 0, 30));
+    this.last.copy(eye);
+    const need = Math.max(this.liftFor(eye), this.liftFor(ahead.clampLength(0, 25).add(eye)));
+    this.lift.step(need, need > this.lift.value ? 0.22 : 0.7, dt);
+    this.compose();
+  }
+
+  private compose(): void {
+    const n = this.now;
+    const { pose } = this;
+    this.eye(this.current(), pose.position);
+    pose.position.y += Math.max(0, this.lift.value);
+    const target = new Vector3(n.x.value, n.y.value, n.z.value);
+    pose.rotation.setFromRotationMatrix(this.look.lookAt(pose.position, target, UP));
+    pose.fov = FOV;
+    pose.focus = pose.position.distanceTo(target);
+    pose.blur = 1 - smooth(45, 190, n.distance.value);
+  }
+
+  private current(): View {
+    const n = this.now;
+    return { x: n.x.value, y: n.y.value, z: n.z.value, yaw: n.yaw.value, pitch: n.pitch.value, distance: n.distance.value };
+  }
+
+  private eye(v: View, out: Vector3): Vector3 {
+    const h = Math.cos(v.pitch) * v.distance;
+    return out.set(v.x + Math.sin(v.yaw) * h, v.y + Math.sin(v.pitch) * v.distance, v.z + Math.cos(v.yaw) * h);
+  }
+
+  /** How far the camera must rise to clear the sea and the buildings around it. */
+  private liftFor(p: Vector3): number {
+    const { grid } = this.town;
+    let floor = 1.7;
+    const c = grid.cellAt(p.x, p.z);
+    if (c >= 0) {
+      for (let k = 0; k < 4; k++)
+        for (const n of grid.vertCells[grid.quads[c * 4 + k]!]!) {
+          const top = this.town.top(n);
+          if (top < 0) continue;
+          const d = Math.hypot(grid.centers[n * 2]! - p.x, grid.centers[n * 2 + 1]! - p.z);
+          floor = Math.max(floor, lerp(1.7, levelTop(top) + 2.6, smooth(CELL * 1.8, CELL * 0.85, d)));
+        }
+    }
+    return Math.max(0, floor - p.y);
+  }
+
+  private fly(dt: number): void {
+    const f = this.flight!;
+    f.t = Math.min(1, f.t + dt / f.seconds);
+    const k = easeInOut(f.t);
+    this.target.set(lerp(f.from.x, f.to.x, k), lerp(f.from.y, f.to.y, k), lerp(f.from.z, f.to.z, k));
+    this.yaw = lerp(f.from.yaw, f.to.yaw, k);
+    this.pitch = lerp(f.from.pitch, f.to.pitch, k);
+    this.distance = f.from.distance * Math.pow(f.to.distance / f.from.distance, k) + f.arc * Math.sin(Math.PI * k) ** 2;
+    if (f.t >= 1) this.flight = null;
+  }
+
+  private coast(dt: number): void {
+    const { spin, drag } = this;
+    if (this.held) {
+      // `drag` holds distance moved; turn it into a decaying speed estimate.
+      const k = Math.exp(-dt * 14);
+      for (const key of ['yaw', 'pitch', 'x', 'z'] as const) drag[key] *= k;
+      return;
+    }
+    const v = dt * 11;
+    if (Math.abs(spin.yaw) + Math.abs(spin.pitch) > 1e-5) this.turn(spin.yaw * v, spin.pitch * v);
+    if (Math.abs(spin.x) + Math.abs(spin.z) > 1e-4) this.move(spin.x * v, spin.z * v);
+    const decay = Math.exp(-dt * 5);
+    for (const key of ['yaw', 'pitch', 'x', 'z'] as const) spin[key] *= decay;
+  }
+
+  /** Any input cancels a flight and catches a coasting camera. */
+  private takeOver(): void {
+    if (this.flight) {
+      this.flight = null;
+      const c = this.current();
+      this.target.set(c.x, c.y, c.z);
+      Object.assign(this, { yaw: c.yaw, pitch: c.pitch, distance: c.distance });
+    }
+    if (!this.held) this.rest();
+    this.held = true;
+  }
+
+  private rest(): void {
+    for (const o of [this.spin, this.drag]) Object.assign(o, { yaw: 0, pitch: 0, x: 0, z: 0 });
+  }
+
+  private turn(yaw: number, pitch: number): void {
+    this.yaw += yaw;
+    this.pitch = clamp(this.pitch + pitch, 0.03, 1.5);
+  }
+
+  private move(x: number, z: number): void {
+    this.target.x += x;
+    this.target.z += z;
+    this.bound();
+  }
+
+  private bound(): void {
+    const r = Math.hypot(this.target.x, this.target.z);
+    if (r > WORLD_RADIUS) {
+      this.target.x *= WORLD_RADIUS / r;
+      this.target.z *= WORLD_RADIUS / r;
+    }
+  }
+}

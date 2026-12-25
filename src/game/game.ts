@@ -1,0 +1,919 @@
+import {
+  decodeTown,
+  type DemoName,
+  demoTown,
+  DEMOS,
+  type Edit,
+  encodeTown,
+  FIELD_KINDS,
+  type FieldKind,
+  type Formation,
+  FORMATION_KINDS,
+  type FormationKind,
+  HUE_COUNT,
+  LEVELS,
+  levelTop,
+  packRoom,
+  pick,
+  roomHue,
+  roomStyle,
+  roomSwatch,
+  STYLE_COUNT,
+  type StyleId,
+  type Town,
+} from '../model';
+import type { CityScene } from '../scene';
+import type { CodexEntry, GameApi, GameEvent, GameView, PhotoState, Probe, Settings, Tool, WeatherId } from './api';
+import { Builder, type Refusal, type Target } from './builder';
+import { hourName, HOURS_PER_SECOND, WeatherDrift } from './clock';
+import { CODEX } from './codex';
+import { Foresight } from './foresight';
+import { Gestures } from './input/gestures';
+import { Keys } from './input/keys';
+import { Pad } from './input/pad';
+import { Pointer, type PointerMode, stickAxes } from './input/pointer';
+import { type CitySave, citySave, Store } from './store';
+import { Stroll } from './stroll';
+import { vantage } from './vantage';
+import { WishBook } from './wishes';
+
+const TRAVEL = 1.5;
+const AUTOSAVE_AFTER = 2;
+const TOOLS: readonly Tool[] = ['build', 'erase', 'paint'];
+const HOME_VIEW = { x: 0, y: 5, z: 0, yaw: 0.7, pitch: 0.46 };
+
+/** Session state and input. The only layer that edits the town. */
+export class Game implements GameApi {
+  view: GameView;
+  private readonly subs = new Set<(v: GameView) => void>();
+  private readonly events = new Set<(e: GameEvent) => void>();
+  private readonly builder: Builder;
+  private readonly foresight: Foresight;
+  private readonly book: WishBook;
+  private readonly stroll: Stroll;
+  private readonly gestures: Gestures;
+  private readonly pointer: Pointer;
+  private readonly keys: Keys;
+  private readonly pad = new Pad();
+  private readonly drift = new WeatherDrift();
+
+  /** Pointer over the canvas in CSS pixels, or null when it left. */
+  private cursor: { x: number; y: number } | null = null;
+  private target: Target | Refusal = 'none';
+  private hinted: Formation | null = null;
+  private readonly found: Set<FormationKind>;
+  private known = new Set<string>();
+  private readonly discoveries: FormationKind[] = [];
+  private discoverIn = 0;
+  private readonly shown = new Map<string, number>();
+  private saveIn = Infinity;
+  private statsIn = 0;
+  /** Loading a city: nothing in it counts as news. */
+  private quiet = false;
+  private blackout: { t: number; then: (() => void) | null } | null = null;
+  /** Opened by name for a look; never saved, never discovered. */
+  private demo = false;
+  private resume: { yaw: number; pitch: number; distance: number } | null = null;
+
+  constructor(
+    private readonly scene: CityScene,
+    private readonly town: Town,
+    private readonly canvas: HTMLElement,
+    private readonly store: Store = Store.browser(),
+  ) {
+    this.found = store.found();
+    this.book = new WishBook(town);
+    this.book.load(null);
+    this.builder = new Builder(town);
+    this.foresight = new Foresight(town);
+    this.stroll = new Stroll(scene, town, this.book, (then) => this.curtain(then));
+    const settings = store.settings();
+    this.view = {
+      mode: 'title',
+      tool: 'build',
+      style: 0,
+      hue: 0,
+      hour: 20,
+      hourName: hourName(20),
+      clockRuns: false,
+      weather: 'drizzle',
+      lens: null,
+      canUndo: false,
+      canRedo: false,
+      rooms: 0,
+      tier: this.book.tier,
+      wishes: [],
+      residents: this.book.residents,
+      codex: this.writeCodex([]),
+      settings,
+      photo: { aperture: 2.8, focus: 60, exposure: 0, fov: 35, roll: 0, grade: scene.grades[0]!, grades: scene.grades },
+      saves: store.slots(),
+      probe: null,
+      prompt: null,
+      speech: null,
+      stats: { fps: 0, gpuMs: 0, cpuMs: 0, triangles: 0, drawCalls: 0 },
+      uiHidden: false,
+      device: 'mouse',
+      hint: null,
+      pointerLocked: false,
+      stick: null,
+      canContinue: !!store.autosave(),
+    };
+    this.gestures = new Gestures(this.gestureSink());
+    this.keys = new Keys(window, (code) => this.keyPressed(code));
+    this.pointer = new Pointer(canvas, {
+      gestures: this.gestures,
+      pointerMode: () => this.pointerMode(),
+      spaceHeld: () => this.keys.has('Space'),
+      look: (dx, dy) => this.look(dx, dy),
+      tap: (x, y, touch) => this.tap(x, y, touch),
+      leave: () => (this.cursor = null),
+      wheel: (amount, x, y, shift) => this.wheel(amount, x, y, shift),
+      used: (device) => this.set({ device }),
+      locked: (pointerLocked) => this.set({ pointerLocked }),
+    });
+    addEventListener('pagehide', () => this.autosave());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.autosave();
+    });
+    town.onChange((e) => this.townChanged(e));
+    this.applySettings(settings);
+    scene.setHour(this.view.hour);
+    scene.setWeather(this.view.weather);
+  }
+
+  // ---------------------------------------------------------------- opening
+
+  /** Show a built-in city by name. `play` skips the title screen. */
+  openDemo(name: string, play: boolean): boolean {
+    if (!DEMOS.includes(name as DemoName)) return false;
+    this.demo = true;
+    this.replaceTown(demoTown(this.town.grid, name as DemoName));
+    for (const f of this.scene.formations) this.found.add(f.kind);
+    this.set({ codex: this.writeCodex(this.scene.formations), ...(play ? { mode: 'build' } : {}) });
+    return true;
+  }
+
+  /** The showcase city behind the title. */
+  openTitle(): void {
+    this.replaceTown(demoTown(this.town.grid, 'title'));
+    const { orbit } = this.scene;
+    orbit.target.set(0, 27, 0);
+    Object.assign(orbit, { yaw: 0.62, pitch: 0.21, distance: 205, drift: !this.view.settings.reducedMotion });
+    orbit.snap();
+    this.openSky(20, 'drizzle');
+  }
+
+  /** Clock and weather at once, for when nobody is watching them change. */
+  private openSky(hour: number, weather: WeatherId): void {
+    this.setHour(hour);
+    this.setWeather(weather);
+    this.scene.setHour(hour, true);
+  }
+
+  begin(fresh = false): void {
+    if (this.view.mode !== 'title') return;
+    this.scene.startAudio();
+    this.scene.sound.cue('open');
+    this.scene.orbit.drift = false;
+    this.set({ mode: 'build' });
+    if (this.demo) return;
+    const saved = fresh ? null : this.store.autosave();
+    this.curtain(() => {
+      if (!saved || !this.restore(saved)) this.startFresh();
+    });
+  }
+
+  private startFresh(): void {
+    const { grid } = this.town;
+    const rooms = new Uint8Array(this.town.rooms.length);
+    rooms[grid.cellAt(0, 0) * LEVELS] = packRoom(this.view.style, this.view.hue);
+    this.replaceTown(rooms, true);
+    this.book.load(null);
+    this.openSky(20, 'drizzle');
+    this.arrive(46);
+  }
+
+  private restore(city: CitySave): boolean {
+    const rooms = decodeTown(city.code, this.town.grid.cellCount);
+    if (!rooms) return false;
+    this.replaceTown(rooms, true);
+    this.book.load(city.people);
+    this.set({ style: city.style, hue: city.hue });
+    this.openSky(city.hour, city.weather);
+    this.arrive(this.extent().distance);
+    return true;
+  }
+
+  /** Load a city without treating its contents as the player's doing. */
+  private replaceTown(rooms: Uint8Array, rising = false): void {
+    this.quiet = true;
+    this.scene.flourish = rising;
+    this.town.load(rooms);
+    this.scene.flourish = false;
+    this.quiet = false;
+  }
+
+  /** Start wide and settle in. */
+  private arrive(distance: number): void {
+    const { orbit } = this.scene;
+    const { x, y, z } = this.extent();
+    orbit.target.set(x, y, z);
+    Object.assign(orbit, { yaw: HOME_VIEW.yaw - 0.5, pitch: HOME_VIEW.pitch - 0.16, distance: distance * 1.7, drift: false });
+    orbit.snap();
+    orbit.flyTo(x, y, z, distance, HOME_VIEW.yaw, HOME_VIEW.pitch);
+  }
+
+  /** Middle of the city and a distance that frames it. */
+  private extent(): { x: number; y: number; z: number; distance: number } {
+    const { grid } = this.town;
+    let n = 0;
+    let x = 0;
+    let z = 0;
+    let top = 0;
+    for (let c = 0; c < grid.cellCount; c++) {
+      const t = this.town.top(c);
+      if (t < 0) continue;
+      n++;
+      x += grid.centers[c * 2]!;
+      z += grid.centers[c * 2 + 1]!;
+      top = Math.max(top, t);
+    }
+    if (!n) return { ...HOME_VIEW, distance: 60 };
+    x /= n;
+    z /= n;
+    let r = 12;
+    for (let c = 0; c < grid.cellCount; c++) if (this.town.top(c) >= 0) r = Math.max(r, Math.hypot(grid.centers[c * 2]! - x, grid.centers[c * 2 + 1]! - z));
+    return { x, y: Math.min(24, 3 + levelTop(top) * 0.3), z, distance: Math.min(300, 28 + r * 2.1) };
+  }
+
+  /** Fade to black, run, fade back. A second call while dark runs at once. */
+  private curtain(then: () => void): void {
+    if (this.blackout && !this.blackout.then) then();
+    else {
+      this.blackout?.then?.();
+      this.blackout = { t: 0, then };
+    }
+  }
+
+  // ---------------------------------------------------------------- the frame
+
+  update(dt: number): void {
+    this.pad.poll();
+    if (this.pad.active && this.view.device !== 'gamepad') this.set({ device: 'gamepad' });
+    this.gestures.update(dt);
+    this.moveCurtain(dt);
+    this.steer(dt);
+    this.runClock(dt);
+    this.scene.update(dt);
+
+    const { mode } = this.view;
+    if (mode === 'build') this.aim(dt);
+    if (mode !== 'title' && this.view.settings.wishes) this.tellStory(dt);
+    if (mode === 'walk') this.stroll.update(dt);
+    this.announce(dt);
+
+    this.saveIn -= dt;
+    if (this.saveIn <= 0) this.autosave();
+
+    const walking = mode === 'walk';
+    this.set({
+      prompt: walking ? (this.stroll.offer?.text ?? null) : null,
+      speech: walking ? this.stroll.speech : null,
+      stick: this.pointer.stick,
+      hint: mode === 'build' ? this.describeHint() : null,
+      probe: mode === 'build' ? this.readProbe() : null,
+    });
+    this.statsIn -= dt;
+    if (this.statsIn <= 0) {
+      this.statsIn = 0.5;
+      this.set({ stats: { ...this.scene.stats } });
+    }
+  }
+
+  private moveCurtain(dt: number): void {
+    const b = this.blackout;
+    if (!b) return;
+    b.t += dt;
+    if (b.then) {
+      this.scene.fade = Math.min(1, b.t / 0.32);
+      if (b.t < 0.36) return;
+      const { then } = b;
+      b.then = null;
+      b.t = 0;
+      then();
+      return;
+    }
+    this.scene.fade = Math.max(0, 1 - b.t / 0.7);
+    if (b.t >= 0.7) this.blackout = null;
+  }
+
+  private runClock(dt: number): void {
+    if (!this.view.clockRuns || this.view.mode === 'title') return;
+    const hours = dt * HOURS_PER_SECOND;
+    this.moveClock((this.view.hour + hours) % 24);
+    const next = this.drift.advance(hours, this.view.weather);
+    if (next) this.changeWeather(next);
+  }
+
+  private moveClock(hour: number): void {
+    this.scene.setHour(hour);
+    this.set({ hour, hourName: hourName(hour) });
+  }
+
+  private changeWeather(weather: WeatherId): void {
+    this.scene.setWeather(weather);
+    this.set({ weather });
+  }
+
+  // ---------------------------------------------------------------- input
+
+  private pointerMode(): PointerMode {
+    const { mode } = this.view;
+    return mode === 'build' ? 'build' : mode === 'title' ? 'none' : mode;
+  }
+
+  private gestureSink(): ConstructorParameters<typeof Gestures>[0] {
+    const { orbit } = this.scene;
+    const at = (x: number, y: number) => {
+      this.cursor = { x, y };
+      return this.rayAt(x, y);
+    };
+    return {
+      hover: (x, y) => (this.cursor = { x, y }),
+      press: (x, y) => this.press(at(x, y)),
+      drag: (x, y) => (this.cursor = { x, y }),
+      release: () => this.builder.release(),
+      cancel: () => this.builder.cancel(),
+      secondary: (x, y) => {
+        if (this.builder.remove(at(x, y))) this.felt('remove');
+      },
+      sample: (x, y) => {
+        const room = this.builder.sample(at(x, y));
+        if (!room) return;
+        this.set({ style: roomStyle(room), hue: roomHue(room) });
+        this.scene.sound.cue('select');
+      },
+      orbit: (dx, dy) => orbit.rotate(dx, this.view.settings.invertY ? -dy : dy),
+      pan: (dx, dy) => orbit.pan(dx, dy),
+      zoom: (amount, x, y) => this.zoomAt(amount, x, y),
+      settle: () => orbit.release(),
+    };
+  }
+
+  private rayAt(x: number, y: number): ReturnType<CityScene['ray']> {
+    return this.scene.ray((x / this.canvas.clientWidth) * 2 - 1, 1 - (y / this.canvas.clientHeight) * 2);
+  }
+
+  private press(ray: ReturnType<CityScene['ray']>): void {
+    this.prime();
+    const no = this.builder.press(ray);
+    if (!no) {
+      this.felt(this.view.tool === 'erase' ? 'remove' : 'add');
+      return;
+    }
+    if (no === 'none') return;
+    this.scene.denyGhost();
+    this.scene.sound.cue('deny');
+    this.pad.rumble(0.1, 0.3, 90);
+    this.emit({ type: 'notice', text: no === 'limit' ? 'That is as high as it goes' : 'The sea ends here' });
+  }
+
+  private prime(): void {
+    this.builder.tool = this.view.tool;
+    this.builder.room = packRoom(this.view.style, this.view.hue);
+  }
+
+  /** What an edit does to the hands and the camera. */
+  private felt(kind: 'add' | 'remove'): void {
+    this.scene.nudge(kind === 'add' ? 0.35 : -0.2);
+    if (this.view.device === 'gamepad') this.pad.rumble(kind === 'add' ? 0.25 : 0.12, 0.35, kind === 'add' ? 60 : 40);
+    if (this.view.device === 'touch') navigator.vibrate?.(kind === 'add' ? 9 : 5);
+  }
+
+  private zoomAt(amount: number, x: number, y: number): void {
+    const r = this.rayAt(x, y);
+    const hit = pick(this.town, r.ox, r.oy, r.oz, r.dx, r.dy, r.dz);
+    const t = r.dy < -0.02 ? -r.oy / r.dy : 0;
+    const at = hit ?? (t > 0 && t < 500 ? { x: r.ox + r.dx * t, y: 0, z: r.oz + r.dz * t } : undefined);
+    this.scene.orbit.zoom(amount, at);
+  }
+
+  private wheel(amount: number, x: number, y: number, shift: boolean): void {
+    const { mode, photo, hue } = this.view;
+    if (mode === 'photo') this.setPhoto({ fov: Math.max(10, Math.min(100, photo.fov * Math.exp(-amount))) });
+    else if (mode === 'build') {
+      if (!shift) this.zoomAt(amount, x, y);
+      else if (Math.abs(amount) > 0.02) this.setHue((hue + (amount < 0 ? 1 : HUE_COUNT - 1)) % HUE_COUNT);
+    }
+  }
+
+  private look(dx: number, dy: number): void {
+    const y = this.view.settings.invertY ? -dy : dy;
+    if (this.view.mode === 'walk') this.scene.walk.look(dx, y);
+    else this.scene.free.look(-dx, -y);
+  }
+
+  private tap(x: number, y: number, touch: boolean): void {
+    if (this.view.mode === 'photo') {
+      const r = this.rayAt(x, y);
+      const hit = pick(this.town, r.ox, r.oy, r.oz, r.dx, r.dy, r.dz);
+      if (hit) this.setPhoto({ focus: Math.hypot(hit.x - r.ox, hit.y - r.oy, hit.z - r.oz) });
+      return;
+    }
+    if (this.stroll.offer) this.act();
+    else if (touch) this.jumpFor = 0.18;
+  }
+
+  /** Seconds a tapped jump is still held. */
+  private jumpFor = 0;
+
+  private keyPressed(code: string): void {
+    if (this.view.mode === 'walk' && code === 'KeyE') this.act();
+    if (this.view.device === 'gamepad') this.set({ device: 'mouse' });
+  }
+
+  private steer(dt: number): void {
+    const { keys, pad, scene } = this;
+    const { mode } = this.view;
+    const right = keys.axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']) + pad.lx;
+    const forward = keys.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']) - pad.ly;
+    const shift = keys.has('ShiftLeft', 'ShiftRight');
+    const invert = this.view.settings.invertY ? -1 : 1;
+    if (mode === 'build') {
+      scene.orbit.drive(right, forward, keys.axis(['KeyE'], ['KeyQ']), dt);
+      if (pad.rx || pad.ry) scene.orbit.rotate(pad.rx * 420 * dt, -pad.ry * 300 * dt * -invert);
+      if (pad.lt || pad.rt) scene.orbit.zoom((pad.rt - pad.lt) * 1.5 * dt);
+      this.padBuild();
+    } else if (mode === 'walk') {
+      const stick = stickAxes(this.pointer.stick);
+      this.jumpFor -= dt;
+      Object.assign(scene.walkInput, {
+        strafe: Math.max(-1, Math.min(1, right + stick.x)),
+        forward: Math.max(-1, Math.min(1, forward + stick.y)),
+        run: shift || pad.lt > 0.4 || pad.down('ls') || Math.hypot(stick.x, stick.y) > 0.97,
+        jump: keys.has('Space') || (pad.down('a') && !this.view.prompt) || this.jumpFor > 0,
+      });
+      if (pad.rx || pad.ry) scene.walk.look(pad.rx * 1250 * dt, pad.ry * 900 * dt * invert);
+      if (pad.pressed('x') || (pad.pressed('a') && this.view.prompt)) this.act();
+      if (pad.pressed('b') || pad.pressed('start')) this.build();
+    } else if (mode === 'photo') {
+      const up = keys.axis(['KeyQ', 'KeyF'], ['KeyE', 'KeyR', 'Space']) + pad.rt - pad.lt;
+      Object.assign(scene.freeInput, { right, forward, up, fast: shift || pad.down('ls') });
+      if (pad.rx || pad.ry) scene.free.look(pad.rx * 700 * dt, pad.ry * 600 * dt * invert);
+      if (pad.pressed('a')) void this.takePhoto();
+      if (pad.pressed('b')) this.build();
+    }
+    if (mode === 'title' && (pad.pressed('a') || pad.pressed('start'))) this.begin();
+  }
+
+  /** A reticle in the middle of the screen builds. */
+  private padBuild(): void {
+    const { pad } = this;
+    if (this.view.device !== 'gamepad') return;
+    this.cursor = { x: this.canvas.clientWidth / 2, y: this.canvas.clientHeight / 2 };
+    if (pad.pressed('a')) this.press(this.rayAt(this.cursor.x, this.cursor.y));
+    if (pad.released('a')) this.builder.release();
+    if (pad.pressed('x') && this.builder.remove(this.rayAt(this.cursor.x, this.cursor.y))) this.felt('remove');
+    if (pad.pressed('b')) this.undo();
+    if (pad.pressed('y')) this.setTool(TOOLS[(TOOLS.indexOf(this.view.tool) + 1) % TOOLS.length]!);
+    if (pad.pressed('rb')) this.setStyle(((this.view.style + 1) % STYLE_COUNT) as StyleId);
+    if (pad.pressed('lb')) this.setStyle(((this.view.style + STYLE_COUNT - 1) % STYLE_COUNT) as StyleId);
+    if (pad.pressed('right')) this.setHue((this.view.hue + 1) % HUE_COUNT);
+    if (pad.pressed('left')) this.setHue((this.view.hue + HUE_COUNT - 1) % HUE_COUNT);
+    if (pad.pressed('up')) this.setLens([...FIELD_KINDS, null][(this.view.lens ? FIELD_KINDS.indexOf(this.view.lens) + 1 : 0) % (FIELD_KINDS.length + 1)]!);
+    if (pad.pressed('down')) this.redo();
+    if (pad.pressed('start')) this.visit();
+  }
+
+  // ---------------------------------------------------------------- building
+
+  /** Follow the pointer once per frame: extend a stroke, move the ghost, look for formations. */
+  private aim(dt: number): void {
+    const { cursor, builder, scene } = this;
+    const steering = this.gestures.steering;
+    this.pointer.cursor(steering ? 'grabbing' : 'crosshair');
+    if (!cursor || steering || scene.travelling || this.blackout?.then) {
+      this.target = 'none';
+      this.foresee(dt, null);
+      scene.setGhost(null);
+      return;
+    }
+    this.prime();
+    const ray = this.rayAt(cursor.x, cursor.y);
+    if (builder.stroking) {
+      const before = this.town.roomCount();
+      builder.drag(ray);
+      if (this.town.roomCount() !== before) this.felt(this.view.tool === 'erase' ? 'remove' : 'add');
+    }
+    this.target = builder.aim(ray);
+    const t = this.target;
+    if (typeof t === 'string') {
+      scene.setGhost(null);
+      this.foresee(dt, null);
+      return;
+    }
+    scene.setGhost({ ...t, color: roomSwatch(builder.room).neon });
+    this.foresee(dt, builder.stroking || t.mode === 'paint' ? null : { cell: t.cell, level: t.level, to: t.mode === 'add' ? builder.room : 0 });
+  }
+
+  private foresee(dt: number, at: { cell: number; level: number; to: number } | null): void {
+    const news = this.foresight.update(dt, at, this.scene.formations);
+    if (news === undefined || news === this.hinted) return;
+    this.hinted = news;
+    this.scene.suggest(news);
+  }
+
+  private describeHint(): GameView['hint'] {
+    const f = this.hinted;
+    const t = this.target;
+    if (!f || typeof t === 'string') return null;
+    const { centers } = this.town.grid;
+    const p = this.scene.project(centers[t.cell * 2]!, levelTop(t.level) + 1, centers[t.cell * 2 + 1]!);
+    if (!p) return null;
+    const x = Math.round(((p.x + 1) / 2) * this.canvas.clientWidth);
+    const y = Math.round(((1 - p.y) / 2) * this.canvas.clientHeight);
+    const old = this.view.hint;
+    const text = this.found.has(f.kind) ? CODEX[f.kind].name : '?';
+    return old && old.x === x && old.y === y && old.kind === f.kind && old.text === text ? old : { x, y, kind: f.kind, text };
+  }
+
+  private readProbe(): Probe | null {
+    const { cursor } = this;
+    if (!this.view.lens || !cursor || this.gestures.steering) return null;
+    const r = this.rayAt(cursor.x, cursor.y);
+    const hit = pick(this.town, r.ox, r.oy, r.oz, r.dx, r.dy, r.dz);
+    if (!hit || hit.level < 0) return null;
+    const part = hit.cell * LEVELS + hit.level;
+    const fields = Object.fromEntries(FIELD_KINDS.map((k) => [k, this.scene.fields[k][part]!])) as Record<FieldKind, number>;
+    const f = this.scene.formations.find((f) => f.cells.includes(hit.cell));
+    const formation = f ? (this.found.has(f.kind) ? CODEX[f.kind].name : '?') : null;
+    const old = this.view.probe;
+    if (old && old.x === cursor.x && old.y === cursor.y && old.formation === formation && FIELD_KINDS.every((k) => old.fields[k] === fields[k])) return old;
+    return { x: cursor.x, y: cursor.y, fields, formation };
+  }
+
+  private townChanged(edits: readonly Edit[]): void {
+    const { formations, fields } = this.scene;
+    this.foresight.reset();
+    this.book.observe(formations, fields, edits);
+    if (!this.quiet)
+      for (const f of formations)
+        if (!this.known.has(f.id) && !this.found.has(f.kind)) {
+          this.found.add(f.kind);
+          this.discoveries.push(f.kind);
+        }
+    this.known = new Set(formations.map((f) => f.id));
+    if (!this.quiet && !this.demo) this.saveIn = AUTOSAVE_AFTER;
+    this.set({ canUndo: this.town.canUndo, canRedo: this.town.canRedo, rooms: this.town.roomCount(), codex: this.writeCodex(formations) });
+  }
+
+  // ---------------------------------------------------------------- people and discoveries
+
+  /** Entries keep their identity while nothing about them changes. */
+  private writeCodex(formations: readonly Formation[]): readonly CodexEntry[] {
+    const old = this.view?.codex as readonly CodexEntry[] | undefined;
+    let same = !!old;
+    const next = FORMATION_KINDS.map((kind, i) => {
+      const count = formations.reduce((n, f) => n + Number(f.kind === kind), 0);
+      const found = this.found.has(kind);
+      if (old && old[i]!.count === count && old[i]!.found === found) return old[i]!;
+      same = false;
+      return { kind, ...CODEX[kind], found, count };
+    });
+    return same ? old! : next;
+  }
+
+  /** Discoveries are celebrated one at a time. */
+  private announce(dt: number): void {
+    this.discoverIn -= dt;
+    if (this.discoverIn > 0 || !this.discoveries.length) return;
+    const kind = this.discoveries.shift()!;
+    this.discoverIn = 1.6;
+    if (!this.demo) this.store.keepFound(this.found);
+    const { scene } = this;
+    const f = scene.formations.find((f) => f.kind === kind);
+    if (f) scene.ping(f.cells[0]!, f.level, 0xffd890);
+    scene.hitStop(0.16);
+    scene.shake(0.45);
+    scene.sound.cue('discover');
+    this.pad.rumble(0.5, 0.8, 260);
+    this.emit({ type: 'discover', entry: this.view.codex.find((e) => e.kind === kind)! });
+  }
+
+  private tellStory(dt: number): void {
+    const { book, scene } = this;
+    const events = book.update(dt);
+    for (const e of events) {
+      if (e.type === 'tier') {
+        scene.life.setTier(e.tier.index);
+        scene.sound.cue('tier');
+        scene.shake(0.3);
+        this.pad.rumble(0.7, 0.7, 420);
+        this.set({ tier: e.tier });
+        this.emit(e);
+        continue;
+      }
+      const resident = book.residents.find((r) => r.id === e.id)!;
+      const at = book.spot(e.id);
+      if (e.type === 'moveIn') {
+        scene.sound.cue('moveIn');
+        if (at) scene.ping(at.cell, at.level, resident.color);
+        this.emit({ type: 'moveIn', resident });
+      } else if (e.type === 'restless') {
+        scene.sound.cue('restless');
+        this.emit({ type: 'restless', resident });
+      } else this.emit({ type: 'notice', text: `${resident.name} is content again` });
+    }
+    if (events.length) {
+      this.placeActors();
+      if (!this.demo) this.saveIn = Math.min(this.saveIn, AUTOSAVE_AFTER);
+    }
+    this.set({ residents: book.residents, wishes: book.wishes, tier: book.tier });
+  }
+
+  private placeActors(): void {
+    this.scene.setRestless(this.book.settled().flatMap((s) => (s.happy ? [] : [s.home])));
+    this.scene.life.setActors(
+      this.book.settled().map(({ who, home, happy }) => ({ id: who.id, name: who.name, color: who.color, happy, cell: Math.floor(home / LEVELS), level: home % LEVELS })),
+    );
+  }
+
+  // ---------------------------------------------------------------- GameApi
+
+  subscribe(fn: (v: GameView) => void): () => void {
+    this.subs.add(fn);
+    return () => this.subs.delete(fn);
+  }
+  onEvent(fn: (e: GameEvent) => void): () => void {
+    this.events.add(fn);
+    return () => this.events.delete(fn);
+  }
+
+  /** Publishes a new view only when something in it differs. */
+  private set(patch: Partial<GameView>): void {
+    const keys = Object.keys(patch) as (keyof GameView)[];
+    if (keys.every((k) => Object.is(this.view[k], patch[k]))) return;
+    this.view = { ...this.view, ...patch };
+    for (const fn of this.subs) fn(this.view);
+  }
+
+  private emit(e: GameEvent): void {
+    for (const fn of this.events) fn(e);
+  }
+
+  setTool(tool: Tool): void {
+    this.set({ tool });
+  }
+  setStyle(style: StyleId): void {
+    this.set({ style });
+  }
+  setHue(hue: number): void {
+    this.set({ hue });
+  }
+  undo(): void {
+    if (this.builder.stroking) return;
+    if (!this.town.undo().length) this.scene.sound.cue('deny');
+  }
+  redo(): void {
+    if (this.builder.stroking) return;
+    if (!this.town.redo().length) this.scene.sound.cue('deny');
+  }
+  /** One undo step, like any other edit. */
+  clearCity(): void {
+    this.overwrite(new Uint8Array(this.town.rooms.length));
+  }
+
+  private overwrite(rooms: Uint8Array): void {
+    this.quiet = this.scene.flourish = true;
+    this.town.apply(Array.from(rooms, (to, i) => ({ cell: Math.floor(i / LEVELS), level: i % LEVELS, to })));
+    this.quiet = this.scene.flourish = false;
+    if (!this.demo) this.saveIn = AUTOSAVE_AFTER;
+  }
+
+  setHour(hour: number): void {
+    this.moveClock(((hour % 24) + 24) % 24);
+  }
+  setClockRuns(clockRuns: boolean): void {
+    this.set({ clockRuns });
+  }
+  setWeather(weather: WeatherId): void {
+    this.drift.hold();
+    this.changeWeather(weather);
+  }
+  setLens(lens: FieldKind | null): void {
+    this.scene.setLens(lens);
+    this.set({ lens });
+  }
+
+  visit(): void {
+    if (this.view.mode === 'walk') return;
+    const { scene } = this;
+    const { x, z } = scene.orbit.target;
+    const spot = vantage(this.town, scene.formations, x, z, scene.stalls());
+    if (!spot) {
+      scene.sound.cue('deny');
+      this.emit({ type: 'notice', text: 'Raise a platform to stand on first' });
+      return;
+    }
+    this.leaveMode();
+    const { yaw, pitch, distance } = scene.orbit;
+    this.resume = { yaw, pitch, distance };
+    scene.walk.place(spot.x, spot.y, spot.z, spot.yaw);
+    scene.go('walk', TRAVEL);
+    if (this.view.mode !== 'title' && this.view.device === 'mouse') this.pointer.lock();
+    scene.sound.cue('open');
+    this.set({ mode: 'walk' });
+  }
+
+  build(): void {
+    const { mode } = this.view;
+    if (mode === 'build' || mode === 'title') return;
+    this.leaveMode();
+    const { orbit, walk } = this.scene;
+    if (mode === 'walk') {
+      const { x, y, z } = walk.position;
+      orbit.target.set(x, y + 3, z);
+      const { pitch, distance } = this.resume ?? { pitch: 0.5, distance: 70 };
+      Object.assign(orbit, { yaw: walk.yaw, pitch: Math.max(0.35, pitch), distance: Math.min(110, Math.max(45, distance)) });
+      orbit.snap();
+    }
+    this.scene.go('orbit', TRAVEL);
+    this.scene.sound.cue('close');
+    this.set({ mode: 'build' });
+  }
+
+  photoMode(): void {
+    if (this.view.mode === 'photo' || this.view.mode === 'title') return;
+    this.leaveMode();
+    this.scene.go('free');
+    const { focus, fov } = this.scene.free;
+    this.scene.sound.cue('open');
+    this.set({ mode: 'photo' });
+    this.setPhoto({ focus, fov, roll: 0 });
+  }
+
+  /** Let go of everything the old mode was holding. */
+  private leaveMode(): void {
+    this.pointer.unlock();
+    this.pointer.reset();
+    this.pointer.cursor('default');
+    this.keys.clear();
+    this.builder.release();
+    this.stroll.leave();
+    this.scene.setGhost(null);
+    this.scene.suggest(null);
+    this.hinted = null;
+    this.scene.setPhotoLens(null);
+    Object.assign(this.scene.walkInput, { forward: 0, strafe: 0, run: false, jump: false });
+  }
+
+  setPhoto(p: Partial<PhotoState>): void {
+    const photo = { ...this.view.photo, ...p };
+    this.set({ photo });
+    if (this.view.mode === 'photo') this.scene.setPhotoLens(photo);
+  }
+
+  async takePhoto(): Promise<void> {
+    this.scene.sound.cue('shutter');
+    this.pad.rumble(0, 0.6, 50);
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    const scale = Math.min(4, Math.max(1, 3840 / w));
+    const blob = await this.scene.capture(Math.round(w * scale), Math.round(h * scale));
+    if (!blob) {
+      this.emit({ type: 'notice', text: 'The camera jammed. Try again' });
+      return;
+    }
+    const time = `${String(Math.floor(this.view.hour)).padStart(2, '0')}${String(Math.floor((this.view.hour % 1) * 60)).padStart(2, '0')}`;
+    this.emit({ type: 'photo', url: URL.createObjectURL(blob), name: `neon-shoal-${time}-${Date.now().toString(36)}.png` });
+  }
+
+  showResident(id: string): void {
+    const at = this.book.spot(id);
+    const who = this.book.character(id);
+    if (!at || !who) {
+      this.scene.sound.cue('deny');
+      return;
+    }
+    this.showRoom(at.cell, at.level, who.color);
+  }
+
+  skipWish(id: string): void {
+    this.book.skip(id);
+    this.set({ wishes: this.book.wishes, residents: this.book.residents });
+  }
+
+  /** Repeated calls visit one after the other. */
+  showFormation(kind: FormationKind): void {
+    const all = this.scene.formations.filter((f) => f.kind === kind);
+    if (!all.length) return;
+    const n = this.shown.get(kind) ?? 0;
+    this.shown.set(kind, n + 1);
+    const f = all[n % all.length]!;
+    this.showRoom(f.cells[0]!, f.level, 0xffd890, f);
+  }
+
+  private showRoom(cell: number, level: number, color: number, f?: Formation): void {
+    if (this.view.mode !== 'build') this.build();
+    const { grid } = this.town;
+    const { orbit } = this.scene;
+    const y = Math.max(2, levelTop(level) - 1.5);
+    orbit.flyTo(f?.x ?? grid.centers[cell * 2]!, y, f?.z ?? grid.centers[cell * 2 + 1]!, Math.max(34, Math.min(70, (f?.radius ?? 6) * 3.4 + y * 0.4)), orbit.yaw, 0.5);
+    this.scene.ping(cell, level, color);
+  }
+
+  setSettings(s: Partial<Settings>): void {
+    const settings = { ...this.view.settings, ...s };
+    this.set({ settings });
+    this.applySettings(settings);
+    if (!this.demo) this.store.keepSettings(settings);
+  }
+
+  private applySettings(s: Settings): void {
+    const { scene } = this;
+    scene.setVolumes(s);
+    scene.shakeScale = s.shake;
+    scene.stillCamera = s.reducedMotion;
+    if (!this.demo) scene.setQuality(s.quality);
+    if (!s.wishes) this.set({ wishes: [] });
+  }
+
+  exportCode(): string {
+    return encodeTown(this.town.rooms);
+  }
+
+  /** The previous city is one undo away. */
+  importCode(code: string): boolean {
+    const rooms = decodeTown(code, this.town.grid.cellCount);
+    if (!rooms) return false;
+    this.overwrite(rooms);
+    if (this.view.mode !== 'title') {
+      if (this.view.mode !== 'build') this.build();
+      const { x, y, z, distance } = this.extent();
+      this.scene.orbit.flyTo(x, y, z, distance);
+    }
+    return true;
+  }
+
+  async save(name: string): Promise<void> {
+    const city = this.snapshot();
+    const rooms = this.town.roomCount();
+    const thumb = await this.scene.capture(384, 240).then(toDataUrl, () => null);
+    const ok = this.store.keep(name.trim() || 'Untitled shoal', rooms, thumb, city);
+    this.set({ saves: this.store.slots() });
+    this.emit({ type: 'notice', text: ok ? 'City saved' : 'No room left to save in this browser' });
+  }
+
+  load(id: string): void {
+    const city = this.store.city(id);
+    if (!city) return;
+    this.demo = false;
+    this.curtain(() => {
+      if (this.view.mode !== 'build') {
+        this.leaveMode();
+        this.scene.go('orbit');
+        this.set({ mode: 'build' });
+      }
+      this.restore(city);
+      this.saveIn = AUTOSAVE_AFTER;
+    });
+  }
+
+  deleteSave(id: string): void {
+    this.store.forget(id);
+    this.set({ saves: this.store.slots() });
+  }
+
+  private snapshot(): CitySave {
+    const { hour, weather, style, hue } = this.view;
+    return citySave({ code: this.exportCode(), hour, weather, style, hue, people: this.book.save() });
+  }
+
+  private autosave(): void {
+    this.saveIn = Infinity;
+    if (this.demo || this.view.mode === 'title' || this.blackout) return;
+    if (this.store.keepAutosave(this.snapshot())) this.set({ canContinue: true });
+  }
+
+  act(): void {
+    this.stroll.act();
+  }
+
+  toggleUi(): void {
+    this.set({ uiHidden: !this.view.uiHidden });
+  }
+
+  uiSound(kind: 'hover' | 'select' | 'open' | 'close' | 'deny'): void {
+    this.scene.sound.cue(kind);
+  }
+}
+
+const toDataUrl = (blob: Blob | null): Promise<string | null> =>
+  blob
+    ? new Promise((done) => {
+        const r = new FileReader();
+        r.onload = () => done(String(r.result));
+        r.onerror = () => done(null);
+        r.readAsDataURL(blob);
+      })
+    : Promise.resolve(null);

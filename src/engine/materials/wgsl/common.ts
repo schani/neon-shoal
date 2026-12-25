@@ -1,0 +1,26 @@
+import { wgsl } from 'three/tsl';
+
+/** Hashes, box-filtered lines and the surface record shared by the surface shaders. */
+export const commonWgsl = wgsl(/* wgsl */ `
+fn cHash(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+fn cHash2(p: vec2f) -> vec2f { var q = fract(vec3f(p.xyx) * vec3f(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+fn cH1(x: f32) -> f32 { return fract(sin(x * 91.3458) * 47453.5453); }
+fn cLum(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
+/** Coverage of a bar of width w centred on 0, box-filtered over one pixel. */
+fn cBar(x: f32, w: f32, px: f32) -> f32 { return clamp((w * 0.5 - abs(x)) / max(px, 1e-5) + 0.5, 0.0, 1.0) * min(1.0, w / max(px, 1e-5)); }
+/** Radiance that keeps its hue: the brightest channel leads, the others stay well below. */
+fn cGlow(tint: vec3f, power: f32) -> vec3f { let m = max(max(tint.r, tint.g), max(tint.b, 1e-3)); let c = tint / m; return mix(c, c * c, 0.35) * power / (1.0 + power * 0.045); }
+struct Surf {
+  albedo: vec3f, metal: f32,
+  normal: vec3f, rough: f32,
+  glow: vec3f, ao: f32,
+  f0: vec3f, /** 0..1 light let through or wrapped around. */ soft: f32,
+}
+struct Env { night: f32, wet: f32, rain: f32, lit: f32, time: f32, flash: f32 }
+/** Everything a surface knows about its pixel. Lengths in metres. */
+struct Frag {
+  P: vec3f, V: vec3f, N: vec3f, T: vec3f, B: vec3f, px: vec3f, py: vec3f,
+  uv: vec2f, dx: vec2f, dy: vec2f, /** metres per uv unit */ scale: vec2f,
+  dist: f32, tint: vec3f, glow: f32, id: i32, seed: f32, wear: f32, ao: f32, part: f32, restless: f32,
+}
+`);

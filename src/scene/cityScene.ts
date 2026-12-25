@@ -1,0 +1,419 @@
+import { Vector3 } from 'three/webgpu';
+import { type Engine, type EngineStats, G, GRADES, type LensRamp, type Quality, type Weather } from '../engine';
+import {
+  computeFields,
+  type Edit,
+  type FieldKind,
+  type Fields,
+  findFormations,
+  type Formation,
+  type Hit,
+  LEVELS,
+  levelBase,
+  pick,
+  type Ray,
+  roomSwatch,
+  type Town,
+} from '../model';
+import { Architecture } from './architecture/architecture';
+import { FormationView } from './formations/formationView';
+import { Ghost, type GhostState, Pings } from './ghost';
+import { Life } from './life/life';
+import { Director } from './rig/director';
+import { FreeRig } from './rig/freeRig';
+import { OrbitRig } from './rig/orbitRig';
+import { clamp01, lerp } from './rig/smooth';
+import { type WalkInput, WalkRig } from './rig/walkRig';
+import { Shoreline } from './shoreline';
+import { Soundscape } from './soundscape';
+import { Voxelizer } from './voxelize';
+
+export type CameraMode = 'orbit' | 'walk' | 'free';
+
+/** Lens settings of the photo camera. */
+export interface LensSettings {
+  /** f-number. */
+  aperture: number;
+  /** Metres. */
+  focus: number;
+  /** EV. */
+  exposure: number;
+  /** Vertical degrees. */
+  fov: number;
+  /** Degrees. */
+  roll: number;
+  grade: string;
+}
+
+/** Low, middle and high value of each field as the lens paints it. */
+const RAMPS: Record<FieldKind, LensRamp> = {
+  glow: [0x141a2e, 0x8a2f7c, 0xffa6ee],
+  hush: [0x6a2016, 0x2c4c78, 0xa6e4ff],
+  green: [0x241c18, 0x2f7c3c, 0xccff78],
+  signal: [0x17191f, 0x2a6c9e, 0x9ff6ff],
+  view: [0x1c1628, 0x8c5c2a, 0xffe28c],
+};
+
+/** Somewhere to sit or a way in. Yaw 0 looks along -z. */
+export interface Place {
+  x: number;
+  y: number;
+  z: number;
+  /** Facing outwards from the bench or door. */
+  yaw: number;
+  cell: number;
+}
+
+/** The town made visible and audible. The game layer talks only to this. */
+export class CityScene {
+  readonly orbit: OrbitRig;
+  readonly walk: WalkRig;
+  readonly free = new FreeRig();
+  readonly life: Life;
+  readonly sound: Soundscape;
+  readonly walkInput: WalkInput = { forward: 0, strafe: 0, run: false, jump: false };
+  /** Photo camera input, each -1..1. */
+  readonly freeInput = { right: 0, up: 0, forward: 0, fast: false };
+  readonly grades = GRADES;
+  formations: readonly Formation[] = [];
+  fields: Fields;
+  /** 0..1 multipliers from the player's settings. */
+  shakeScale = 0.5;
+  /** Let a whole city rise in a wave when it is loaded. */
+  flourish = false;
+  /** No bobbing, tilting or sweeping camera moves. */
+  stillCamera = false;
+  /** Black screen, 0..1, on top of what the walk camera asks for. */
+  fade = 0;
+  private cameraMode: CameraMode = 'orbit';
+  private cutsSeen = 0;
+  private photo: LensSettings | null = null;
+  private hour: number;
+  private hourShown: number;
+  private slow = 0;
+  private lensField: FieldKind | null = null;
+  private readonly director: Director;
+  private readonly architecture: Architecture;
+  private readonly formationView: FormationView;
+  private readonly voxelizer: Voxelizer;
+  private readonly ghost: Ghost;
+  private readonly pings: Pings;
+  private readonly shoreline: Shoreline;
+  private reservedKey = '';
+  /** Frames until life hears of an edit: one later, to keep the edit's own frame short. */
+  private unsettled = 0;
+  private places: Record<'seat' | 'door', Place[]> = { seat: [], door: [] };
+
+  constructor(
+    readonly engine: Engine,
+    readonly town: Town,
+  ) {
+    this.architecture = new Architecture(engine, town);
+    this.formationView = new FormationView(engine, town);
+    this.voxelizer = new Voxelizer(engine, town);
+    this.ghost = new Ghost(engine, town);
+    this.pings = new Pings(engine, town);
+    this.shoreline = new Shoreline(engine, town);
+    this.orbit = new OrbitRig(town);
+    this.walk = new WalkRig(town);
+    this.director = new Director(engine.camera);
+    this.life = new Life(engine, town);
+    this.sound = new Soundscape(engine, town);
+    this.fields = computeFields(town, []);
+    this.hour = this.hourShown = engine.env.hour;
+    this.cutsSeen = this.orbit.cuts;
+    town.onChange((e) => this.onEdits(e));
+  }
+
+  private onEdits(edits: readonly Edit[]): void {
+    this.architecture.invalidate(edits);
+    this.formations = findFormations(this.town);
+    this.fields = computeFields(this.town, this.formations);
+    const reserved = this.formationView.reserve(this.formations);
+    const key = [...reserved].sort((a, b) => a - b).join();
+    if (key !== this.reservedKey) {
+      const before = this.architecture.reserved;
+      const moved = new Set<number>();
+      for (const p of reserved) if (!before.has(p)) moved.add(Math.floor(p / LEVELS));
+      for (const p of before) if (!reserved.has(p)) moved.add(Math.floor(p / LEVELS));
+      this.architecture.reserved = reserved;
+      this.architecture.invalidateCells(moved);
+      this.reservedKey = key;
+    }
+    const changed = this.architecture.flush();
+    this.shoreline.update(changed);
+    this.formationView.rebuild(this.formations);
+    const vents = [...this.architecture.anchors('steam', 'smoke', 'flame', 'sparks', 'spores'), ...this.formationView.vents()];
+    this.engine.weather.setVents(vents);
+    this.voxelizer.update(changed, [...this.architecture.emitters(), ...this.formationView.emitters()]);
+    if (this.lensField) this.setLens(this.lensField);
+    this.unsettled ||= 2;
+    this.sound.rebuild(this.formations, vents);
+    this.ghost.refresh();
+    this.stagger(edits);
+    if (edits.length < 200) {
+      this.sound.onEdits(edits);
+      for (const e of edits) {
+        const x = this.town.grid.centers[e.cell * 2]!;
+        const z = this.town.grid.centers[e.cell * 2 + 1]!;
+        if (e.level === 0) this.engine.water.splash(x, z, 1);
+        else this.engine.weather.burst(e.to ? 'dust' : 'shards', x, levelBase(e.level), z, roomSwatch(e.to || e.from).neon);
+      }
+    }
+  }
+
+  /** People find their way around the changed streets. */
+  private resettle(): void {
+    this.findPlaces();
+    this.life.rebuild(this.formations, {
+      fields: this.fields,
+      street: this.architecture.anchors('door', 'lamp', 'seat', 'counter', 'perch'),
+      places: this.formationView.anchors(),
+    });
+  }
+
+  /** Rooms placed together rise one after the other, outwards from the first and from the ground up. */
+  private stagger(edits: readonly Edit[]): void {
+    if (edits.length < 2 || (edits.length >= 400 && !this.flourish)) return;
+    const { centers } = this.town.grid;
+    const [x0, z0] = this.flourish ? [0, 0] : [centers[edits[0]!.cell * 2]!, centers[edits[0]!.cell * 2 + 1]!];
+    const spread = this.flourish ? 0.014 : 0.009;
+    for (const e of edits) {
+      if (!e.to) continue;
+      const x = centers[e.cell * 2]!;
+      const z = centers[e.cell * 2 + 1]!;
+      const delay = Math.hypot(x - x0, z - z0) * spread + e.level * 0.035;
+      this.engine.anim.pop(e.cell * LEVELS + e.level, x, levelBase(Math.max(0, e.level)), z, Math.min(1.8, delay));
+    }
+  }
+
+  get mode(): CameraMode {
+    return this.cameraMode;
+  }
+
+  /** Hand the camera to another rig, in one continuous move of `seconds`. */
+  go(mode: CameraMode, seconds = 0): void {
+    if (mode === 'free' && this.cameraMode !== 'free') this.free.start(this.director.pose);
+    this.cameraMode = mode;
+    this.cutsSeen = this.rig.cuts;
+    if (seconds && !this.stillCamera) this.director.transition(seconds);
+    else this.director.cut();
+  }
+
+  /** The camera is on its way between two rigs. */
+  get travelling(): boolean {
+    return this.director.moving;
+  }
+
+  private get rig(): OrbitRig | WalkRig | FreeRig {
+    return this.cameraMode === 'orbit' ? this.orbit : this.cameraMode === 'walk' ? this.walk : this.free;
+  }
+
+  /** Eye ray through a point in normalised device coordinates (-1..1, y up). */
+  ray(ndcX: number, ndcY: number): Ray {
+    const cam = this.engine.camera;
+    const { x, y, z } = cam.position;
+    const d = new Vector3(ndcX, ndcY, 0.5).unproject(cam).sub(cam.position).normalize();
+    return { ox: x, oy: y, oz: z, dx: d.x, dy: d.y, dz: d.z };
+  }
+
+  /** Town under a point in normalised device coordinates (-1..1, y up). */
+  pick(ndcX: number, ndcY: number): Hit | null {
+    const r = this.ray(ndcX, ndcY);
+    return pick(this.town, r.ox, r.oy, r.oz, r.dx, r.dy, r.dz);
+  }
+
+  /** World point to normalised device coordinates, or null when behind the camera. */
+  project(x: number, y: number, z: number): { x: number; y: number } | null {
+    const v = new Vector3(x, y, z).project(this.engine.camera);
+    return v.z > 1 || v.z < 0 ? null : { x: v.x, y: v.y };
+  }
+
+  setGhost(g: GhostState | null): void {
+    this.ghost.set(g);
+  }
+
+  /** Outline the cells of a formation the ghost would complete. */
+  suggest(f: Formation | null): void {
+    this.ghost.suggest(f);
+  }
+
+  denyGhost(): void {
+    this.ghost.deny();
+  }
+
+  /** Closest bench or door within reach of someone standing at (x, y, z). */
+  nearest(kind: 'seat' | 'door', x: number, y: number, z: number, reach: number): Place | null {
+    let best: Place | null = null;
+    let least = reach;
+    for (const p of this.places[kind]) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < least && Math.abs(p.y - y) < 1.2 && (kind !== 'seat' || this.life.seatFree(p.x, p.z))) [least, best] = [d, p];
+    }
+    return best;
+  }
+
+  /** Whether any building has a visible door; plain walls serve otherwise. */
+  get hasDoors(): boolean {
+    return this.places.door.length > 0;
+  }
+
+  /** Where market traders stand and which way they face. */
+  stalls(): { x: number; z: number; yaw: number }[] {
+    return this.formationView.anchors().filter((a) => a.kind === 'stall');
+  }
+
+  private findPlaces(): void {
+    const { grid } = this.town;
+    const facing = (dx: number, dz: number) => Math.atan2(-dx, -dz);
+    this.places = {
+      door: this.architecture.anchors('door').map((a) => ({ x: a.x, y: a.y, z: a.z, yaw: facing(a.dx, a.dz), cell: Math.floor(a.part / LEVELS) })),
+      seat: [
+        ...this.architecture.anchors('seat').map((a) => ({ x: a.x, y: a.y, z: a.z, yaw: facing(a.dx, a.dz), cell: Math.floor(a.part / LEVELS) })),
+        ...this.formationView.anchors().flatMap((a) => (a.kind === 'seat' ? [{ x: a.x, y: a.y, z: a.z, yaw: a.yaw, cell: grid.cellAt(a.x, a.z) }] : [])),
+      ],
+    };
+  }
+
+  /** Colour the city by a field, or null for the normal view. */
+  setLens(field: FieldKind | null): void {
+    this.lensField = field;
+    this.engine.fieldLens.show(field && this.fields[field].map((v) => v / 10), field ? RAMPS[field] : undefined);
+  }
+
+  /** Homes whose windows stutter, as cell * LEVELS + level. */
+  setRestless(parts: Iterable<number>): void {
+    this.engine.fieldLens.setRestless(parts);
+  }
+
+  /** Attention ping on a room, e.g. where a wish is almost met. */
+  ping(cell: number, level: number, color: number): void {
+    if (cell < 0) return;
+    if (level >= 0) this.engine.fieldLens.ping(cell * LEVELS + level, color);
+    if (this.cameraMode === 'orbit') this.pings.add(cell, level, color);
+  }
+
+  /** Clock time, 0..24. Eases there the short way round, or jumps. */
+  setHour(hour: number, jump = false): void {
+    this.hour = hour;
+    if (!jump) return;
+    this.hourShown = this.engine.env.hour = hour;
+    this.engine.env.settle();
+  }
+
+  setWeather(weather: Weather): void {
+    this.engine.env.weather = weather;
+  }
+
+  startAudio(): void {
+    void this.engine.audio.start();
+  }
+
+  setVolumes(v: { master: number; music: number; effects: number; ambience: number }): void {
+    this.engine.audio.setVolumes(v);
+  }
+
+  setQuality(q: Quality): void {
+    this.engine.setQuality(q);
+  }
+
+  get stats(): EngineStats {
+    return this.engine.stats;
+  }
+
+  /** Photo camera lens, or null to leave the lens to the rigs. */
+  setPhotoLens(lens: LensSettings | null): void {
+    this.photo = lens && { ...lens };
+    if (!lens) return;
+    this.free.fov = lens.fov;
+    this.free.roll = lens.roll;
+    this.free.focus = lens.focus;
+  }
+
+  resize(width: number, height: number, dpr: number): void {
+    this.engine.resize(width, height, dpr);
+    this.orbit.resize(height);
+  }
+
+  /** Camera rumble, 0..1. */
+  shake(amount: number): void {
+    if (!this.stillCamera) this.director.shake(amount * this.shakeScale * 1.4);
+  }
+
+  /** A soft push from placing something. */
+  nudge(amount: number): void {
+    if (!this.stillCamera) this.director.nudge(amount * this.shakeScale);
+  }
+
+  /** Freeze the world, not the camera, for a beat. */
+  hitStop(seconds: number): void {
+    this.slow = Math.max(this.slow, seconds);
+  }
+
+  /** PNG of the current view without UI. */
+  async capture(width: number, height: number): Promise<Blob | null> {
+    return this.engine.capture(width, height).catch(() => null);
+  }
+
+  update(dt: number): void {
+    this.advanceClock(dt);
+    this.moveCamera(dt);
+    this.architecture.update(this.engine.camera);
+    this.slow = Math.max(0, this.slow - dt);
+    const world = dt * (this.slow > 0 ? lerp(1, 0.04, clamp01(this.slow * 9)) : 1);
+    this.formationView.update(world);
+    if (this.unsettled && --this.unsettled === 0) this.resettle();
+    this.life.update(world, this.cameraMode === 'walk' ? this.walk.position : null);
+    this.ghost.update(dt);
+    this.pings.update(dt);
+    this.sound.update(dt);
+    this.engine.frame(world);
+  }
+
+  private advanceClock(dt: number): void {
+    const { env } = this.engine;
+    if (Math.abs(env.hour - this.hourShown) > 1e-6) this.hourShown = env.hour;
+    const gap = ((this.hour - this.hourShown + 36) % 24) - 12;
+    this.hourShown = Math.abs(gap) < 0.002 ? this.hour : (this.hourShown + gap * (1 - Math.exp(-dt * 3.5)) + 24) % 24;
+    env.hour = this.hourShown;
+  }
+
+  private moveCamera(dt: number): void {
+    const { walk, free, freeInput: f, director } = this;
+    if (this.cameraMode === 'orbit') this.orbit.update(dt);
+    else if (this.cameraMode === 'free') free.update(dt, f.right, f.up, f.forward, f.fast);
+    else {
+      walk.motion = this.stillCamera ? 0 : 1;
+      walk.update(dt, this.walkInput);
+      for (const e of walk.events) {
+        this.sound.cue(e.type);
+        if (e.type === 'splash') this.engine.water.splash(e.x, e.z, 1.4);
+      }
+    }
+    if (this.rig.cuts !== this.cutsSeen) {
+      this.cutsSeen = this.rig.cuts;
+      director.cut();
+    }
+    director.update(dt, this.rig.pose);
+
+    const { pose } = director;
+    const { lens } = this.engine.pipeline;
+    const black = Math.max(this.fade, this.cameraMode === 'walk' ? walk.fade : 0);
+    lens.focus = pose.focus;
+    lens.aperture = pose.blur > 0.02 ? 5 / pose.blur : 0;
+    lens.exposure = 0;
+    const onFoot = G.street.value * (this.photo ? 0 : 1);
+    lens.motionBlur = this.stillCamera ? 0 : 0.3 * onFoot;
+    lens.droplets = G.rain.value * onFoot * clamp01(0.25 + walk.pitch * 1.5) * 0.8;
+    if (this.photo) {
+      lens.aperture = this.photo.aperture;
+      lens.exposure = this.photo.exposure;
+    }
+    lens.grade = this.photo?.grade ?? this.grades[0]!;
+    lens.exposure -= black * black * 14;
+    const street = this.cameraMode === 'walk' ? 1 : 0;
+    G.street.value += (street - G.street.value) * (1 - Math.exp(-dt * 3));
+    const ahead = new Vector3(0, 0, -pose.focus).applyQuaternion(pose.rotation).add(pose.position);
+    G.focus.value.copy(ahead);
+  }
+}

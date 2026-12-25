@@ -1,0 +1,18 @@
+import * as TSL from 'three/tsl';
+import type { N } from '../nodes';
+
+const T: Record<string, N> = TSL as N;
+
+/** TSL without its generated types, which reject many valid graphs. */
+export const {
+  abs, acos, atomicAdd, atomicLoad, atomicStore, cameraPosition, clamp, context, cos, cross, dot, exp, exp2, float, floor, Fn, fract, globalId, If, instancedArray, instanceIndex, int, ivec2,
+  length, log2, Loop, luminance, mat3, max, min, mix, mrt, normalize, normalWorld, output, positionGeometry, positionWorld, pow, property, reflect, roughness, screenCoordinate,
+  sin, sqrt, step, storage, texture, uint, uniform, uv, uvec2, vec2, vec3, vec4, Break, Discard, Return,
+} = T;
+
+/** Like the built-in, but also defined for descending edges. */
+export const smoothstep = (from: N, to: N, x: N): N => {
+  const a: N = float(from);
+  const t: N = float(x).sub(a).div(float(to).sub(a)).clamp(0, 1).toVar();
+  return t.mul(t).mul(t.mul(-2).add(3));
+};

@@ -1,0 +1,158 @@
+import { Color, DirectionalLight, DoubleSide, LinearSRGBColorSpace, Mesh, type NodeMaterial, NoToneMapping, PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
+import { uniform } from 'three/tsl';
+import { AudioEngine } from './audio/audio';
+import { Environment } from './environment';
+import { Fog } from './fog/fog';
+import { Mat, mergeChunks, MeshWriter, type Stream, STREAMS } from './geometry/meshWriter';
+import { RadianceVolume } from './gi/radianceVolume';
+import { G } from './globals';
+import { createCityMaterials } from './materials/cityMaterial';
+import { FieldLens } from './materials/fieldLens';
+import { PartAnim } from './materials/partAnim';
+import type { N } from './nodes';
+import { Pipeline, type Quality } from './pipeline/pipeline';
+import { ambientOcclusion, hybridReflection } from './pipeline/screenLight';
+import { Sky } from './sky/sky';
+import { Water } from './water/water';
+import { WeatherFx } from './weather/weather';
+
+export interface EngineStats {
+  fps: number;
+  cpuMs: number;
+  gpuMs: number;
+  triangles: number;
+  drawCalls: number;
+}
+
+/** Colour and strength a full flash adds to the key light. */
+const LIGHTNING = new Color(0.62, 0.78, 1).multiplyScalar(5);
+
+/** Part ids beyond the town's own, for animated geometry that is not a room. The first one is the room count. */
+export const SPARE_PARTS = 8192;
+
+/** Facade over the GPU and audio. The scene layer talks to this and nothing below it. */
+export class Engine {
+  readonly scene = new Scene();
+  readonly camera = new PerspectiveCamera(35, 1, 0.1, 2500);
+  readonly env = new Environment();
+  readonly audio = new AudioEngine();
+  readonly sun = new DirectionalLight();
+  readonly gi: RadianceVolume;
+  readonly fog: Fog;
+  readonly anim: PartAnim;
+  /** Data overlay, pings and restless windows, per part. */
+  readonly fieldLens: FieldLens;
+  readonly city: Record<Stream, NodeMaterial>;
+  /** Resolves when procedural textures and signs are drawn. */
+  readonly texturesReady: Promise<void>;
+  readonly sky: Sky;
+  readonly water: Water;
+  readonly weather: WeatherFx;
+  readonly pipeline: Pipeline;
+  readonly stats: EngineStats = { fps: 0, cpuMs: 0, gpuMs: 0, triangles: 0, drawCalls: 0 };
+
+  private constructor(
+    readonly renderer: WebGPURenderer,
+    partCount: number,
+  ) {
+    this.gi = new RadianceVolume(renderer);
+    this.refineLight(this.gi);
+    this.fog = new Fog(this.gi);
+    this.anim = new PartAnim(partCount + SPARE_PARTS);
+    this.fieldLens = new FieldLens(partCount + SPARE_PARTS);
+    const { streams, ready } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog);
+    this.city = streams;
+    this.texturesReady = ready;
+    this.sky = new Sky(renderer, this.scene);
+    this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog);
+    this.weather = new WeatherFx(this.scene, this.gi, this.sky);
+    for (const s of STREAMS) this.city[s].shadowSide = DoubleSide;
+    Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
+    this.scene.add(this.sun, this.sun.target);
+    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun);
+  }
+
+  static async create(canvas: HTMLCanvasElement, partCount: number): Promise<Engine> {
+    const renderer = new WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
+    await renderer.init();
+    if (!(renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) throw new Error('no-webgpu');
+    renderer.toneMapping = NoToneMapping;
+    renderer.outputColorSpace = LinearSRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    return new Engine(renderer, partCount);
+  }
+
+  setQuality(q: Quality): void {
+    this.pipeline.setQuality(q);
+  }
+
+  resize(width: number, height: number, dpr: number): void {
+    const ratio = this.pipeline.pixelRatio(width, height, dpr);
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.pipeline.resize(width, height, ratio);
+  }
+
+  /** Call when static geometry changed, so cached shadows refresh. */
+  invalidateShadows(): void {
+    this.pipeline.invalidateShadows();
+  }
+
+  /** Compile every shader up front, so neither the first frame nor the first room stalls. Progress runs 0..1. */
+  async warmup(onProgress: (progress: number) => void = () => {}): Promise<void> {
+    const w = new MeshWriter();
+    for (const s of STREAMS) w.stream(s).frame(0, -50, 0).surface(Mat.concrete, 0x808080).box(0, 0, 0, 0.01, 0.01, 0.01);
+    const { chunks } = w.finish();
+    const samples = STREAMS.map((s) => {
+      const mesh = new Mesh(mergeChunks([chunks[s]!]), this.city[s]);
+      mesh.frustumCulled = false;
+      mesh.castShadow = mesh.receiveShadow = s !== 'holo';
+      return mesh;
+    });
+    this.scene.add(...samples);
+    await this.pipeline.compile((done, total) => onProgress(done / total));
+    await this.texturesReady;
+    this.scene.remove(...samples);
+    for (const m of samples) m.geometry.dispose();
+  }
+
+  /** One converged still as PNG at any size. The live view holds meanwhile. */
+  capture(width: number, height: number): Promise<Blob> {
+    return this.pipeline.capture(width, height);
+  }
+
+  /** Screen-space occlusion and reflections sharpen what the voxels provide, for every material that asks for light. */
+  private refineLight(gi: RadianceVolume): void {
+    const irradiance = gi.irradiance.bind(gi);
+    const reflection = gi.reflection.bind(gi);
+    gi.irradiance = (pos, normal) => irradiance(pos, normal).mul(ambientOcclusion());
+    gi.reflection = (pos, dir, roughness) => hybridReflection(reflection(pos, dir, roughness), roughness);
+  }
+
+  frame(dt: number): void {
+    if (this.pipeline.busy) return;
+    const t0 = performance.now();
+    this.pipeline.beginTiming();
+    G.time.value += dt;
+    G.dt.value = dt;
+    G.frame.value++;
+    this.env.update(dt);
+    this.sun.position.copy(G.sunDir.value).multiplyScalar(350);
+    this.fieldLens.update(dt);
+    this.gi.update(dt);
+    this.fog.update(dt, this.camera);
+    this.sky.update(dt);
+    this.water.update(dt);
+    this.weather.update(dt, this.camera);
+    this.pipeline.render(dt);
+    this.pipeline.endTiming(dt);
+    const s = this.stats;
+    s.cpuMs += (performance.now() - t0 - s.cpuMs) * 0.1;
+    s.fps += (1 / Math.max(dt, 1e-3) - s.fps) * 0.05;
+    s.gpuMs = this.pipeline.gpuMs;
+    s.triangles = this.renderer.info.render.triangles;
+    s.drawCalls = this.renderer.info.render.drawCalls;
+  }
+}

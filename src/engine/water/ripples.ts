@@ -1,0 +1,90 @@
+import { HalfFloatType, LinearFilter, StorageTexture, Vector4, type WebGPURenderer } from 'three/webgpu';
+import { float, Fn, instancedArray, instanceIndex, int, ivec2, Loop, texture, textureLoad, textureStore, uint, uniform, uniformArray, uvec2, vec2, vec4 } from 'three/tsl';
+import type { N } from '../nodes';
+import { MAP_SPAN, mapUv, type Shore } from './shore';
+
+const F = Fn as N;
+const SIZE = 512;
+const TEXEL = MAP_SPAN / SIZE;
+const SPEED = 5.5;
+const DROPS = 12;
+
+/** Interactive wavelets on a height field over the whole map. They bounce off quays. */
+export class Ripples {
+  /** r: height. gb: slope. a: energy, for foam and plankton. */
+  readonly map = new StorageTexture(SIZE, SIZE);
+  private readonly drops = Array.from({ length: DROPS }, () => new Vector4(0, 0, 1, 0));
+  private readonly queue: Vector4[] = [];
+  private readonly courant: N = (uniform as N)(0.02);
+  private readonly steps: readonly N[];
+  private quietFor = 1e3;
+
+  constructor(
+    private readonly renderer: WebGPURenderer,
+    shore: Shore,
+  ) {
+    this.map.type = HalfFloatType;
+    this.map.minFilter = this.map.magFilter = LinearFilter;
+    // x: height, y: velocity.
+    const cells: N = instancedArray(SIZE * SIZE, 'vec2');
+    const drops: N = (uniformArray as N)(this.drops, 'vec4');
+    const here = (): N => ivec2(int(instanceIndex.mod(uint(SIZE))), int(instanceIndex.div(uint(SIZE))));
+    const index = (p: N): N => uint(p.y).mul(uint(SIZE)).add(uint(p.x));
+    const height = (p: N, own: N): N => {
+      const q: N = p.clamp(ivec2(0), ivec2(SIZE - 1));
+      const land: N = (textureLoad(shore.field, q) as N).r.lessThan(0);
+      return land.select(own, cells.element(index(q)).x);
+    };
+    const OFFSETS = [ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1)];
+    const push: N = F(() => {
+      const p: N = here().toVar();
+      const c: N = cells.element(instanceIndex).toVar();
+      let sum: N = float(0);
+      for (const o of OFFSETS) sum = sum.add(height(p.add(o), c.x));
+      const v: N = c.y.add(sum.sub(c.x.mul(4)).mul(this.courant)).mul(0.988).toVar();
+      const w: N = vec2(p).add(0.5).mul(TEXEL).sub(MAP_SPAN / 2).toVar();
+      Loop(DROPS, ({ i }: { i: N }) => {
+        const d: N = drops.element(i).toVar();
+        const r: N = w.sub(d.xy).length().div(d.z).toVar();
+        v.addAssign(d.w.mul(r.mul(r).mul(-1).exp()).mul(r.mul(r).mul(2).sub(1)));
+      });
+      cells.element(instanceIndex).y.assign(v);
+    })().compute(SIZE * SIZE);
+    const move: N = F(() => {
+      const c: N = cells.element(instanceIndex);
+      c.x.assign(c.x.add(c.y).mul(0.9985).clamp(-2, 2));
+    })().compute(SIZE * SIZE);
+    const write: N = F(() => {
+      const p: N = here().toVar();
+      const c: N = cells.element(instanceIndex).toVar();
+      const [r, l, u, d] = OFFSETS.map((o) => height(p.add(o), c.x));
+      const slope: N = vec2(r!.sub(l!), u!.sub(d!)).div(TEXEL * 2);
+      textureStore(this.map, uvec2(p), vec4(c.x, slope, c.x.abs().mul(2).add(c.y.abs().mul(14)))).toWriteOnly();
+    })().compute(SIZE * SIZE);
+    this.steps = [push, move, write];
+  }
+
+  drop(x: number, z: number, strength: number, radius = 1.6): void {
+    if (this.queue.length < 256) this.queue.push(new Vector4(x, z, radius, strength * 0.055));
+  }
+
+  update(dt: number): void {
+    // Nothing moves any more: leave the last, flat state.
+    if (!this.queue.length && (this.quietFor += dt) > 14) return;
+    if (this.queue.length) this.quietFor = 0;
+    this.courant.value = Math.min(0.24, ((SPEED * Math.min(dt, 0.033)) / TEXEL) ** 2);
+    for (const d of this.drops) {
+      const q = this.queue.shift();
+      if (q) d.copy(q);
+      else d.w = 0;
+    }
+    for (const s of this.steps) this.renderer.compute(s);
+  }
+
+  /** (height, slope x, slope z, energy) at a world position, zero beyond the map. */
+  sample(xz: N): N {
+    const uv: N = mapUv(xz);
+    const inside: N = uv.sub(0.5).abs().x.max(uv.sub(0.5).abs().y).lessThan(0.495);
+    return inside.select((texture(this.map, uv) as N).level(0), vec4(0));
+  }
+}

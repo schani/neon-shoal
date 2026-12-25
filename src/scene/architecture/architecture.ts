@@ -1,0 +1,379 @@
+import { type Camera, Mesh, Sphere, Vector3 } from 'three/webgpu';
+import {
+  type Anchor,
+  type AnchorKind,
+  type Emitter,
+  type Engine,
+  LAYER_REFLECT,
+  Mat,
+  mergeChunks,
+  type MeshChunk,
+  MeshWriter,
+  type Stream,
+  STREAMS,
+} from '../../engine';
+import {
+  type CornerKind,
+  cornerInset,
+  type Edit,
+  footprint,
+  hash,
+  KEEL_Y,
+  LEVELS,
+  levelBase,
+  levelTop,
+  roomHue,
+  roomStyle,
+  roomSwatch,
+  type Town,
+  WALL_INSET,
+  walls,
+} from '../../model';
+import type { EdgeKind, RoomCtx, WallCtx } from './context';
+import { STYLE_BUILDERS } from './styles';
+
+const CHUNK_SIZE = 36;
+const CHUNKS_PER_ROW = 9;
+/** Detail chunks beyond this are skipped: their props are a few pixels tall. */
+const DETAIL_RANGE = 230;
+/** Steps of `opposite`; coarse so that distant edits rarely touch a room. */
+const OPPOSITE = [40, 24, 16, 12, 9, 7.5, 6, 4.5, 3];
+const RAY_STEP = 1.5;
+
+type Edges = [EdgeKind, EdgeKind, EdgeKind, EdgeKind];
+
+interface Room {
+  /** Hash of everything the geometry depends on. */
+  key: number;
+  chunks: Partial<Record<Stream, MeshChunk>>;
+  emitters: Emitter[];
+  anchors: Anchor[];
+}
+
+/** Turns the town into meshes: one cached geometry per room, merged into spatial chunks. */
+export class Architecture {
+  private readonly rooms = new Map<number, Room>();
+  private readonly writer = new MeshWriter();
+  private readonly meshes = new Map<string, Mesh>();
+  private readonly chunkCells: number[][] = Array.from({ length: CHUNKS_PER_ROW ** 2 }, () => []);
+  /** Per cell: itself and every cell sharing a vertex. */
+  private readonly rings: number[][];
+  /** Per cell and edge, lazily: the cells met when marching outwards in RAY_STEPs. */
+  private readonly rays: (Int16Array | undefined)[];
+  private readonly dirtyCells = new Set<number>();
+  private readonly dirtyRooms = new Set<number>();
+  /** Decks (level 0) and roofs claimed by formations, as cell * LEVELS + level. */
+  reserved: ReadonlySet<number> = new Set();
+
+  constructor(
+    private readonly engine: Engine,
+    private readonly town: Town,
+  ) {
+    const { grid } = town;
+    this.rays = Array.from({ length: grid.cellCount * 4 });
+    this.rings = Array.from({ length: grid.cellCount }, (_, c) => {
+      const ring = new Set([c]);
+      for (let k = 0; k < 4; k++) for (const n of grid.vertCells[grid.quads[c * 4 + k]!]!) ring.add(n);
+      return [...ring];
+    });
+    for (let c = 0; c < grid.cellCount; c++) this.chunkCells[this.chunkOf(c)]!.push(c);
+  }
+
+  /** Mark everything whose geometry depends on these edits, and start pop-in animations. */
+  invalidate(edits: readonly Edit[]): void {
+    const { centers, cellCount } = this.town.grid;
+    const all = edits.length > 200;
+    if (all) for (let c = 0; c < cellCount; c++) this.dirtyCells.add(c);
+    for (const e of edits) {
+      const x = centers[e.cell * 2]!;
+      const z = centers[e.cell * 2 + 1]!;
+      if (!all) {
+        for (const c of this.rings[e.cell]!) this.dirtyCells.add(c);
+        for (let c = 0; c < cellCount; c++) if ((centers[c * 2]! - x) ** 2 + (centers[c * 2 + 1]! - z) ** 2 < 46 ** 2) this.dirtyRooms.add(c * LEVELS + e.level);
+      }
+      if (e.to && edits.length < 400) this.engine.anim.pop(e.cell * LEVELS + e.level, x, levelBase(Math.max(0, e.level)), z);
+    }
+  }
+
+  invalidateCells(cells: Iterable<number>): void {
+    for (const c of cells) for (const n of this.rings[c]!) this.dirtyCells.add(n);
+  }
+
+  /** Rebuild whatever changed and merge its chunks. Returns the cells that changed. */
+  flush(): ReadonlySet<number> {
+    const changed = new Set<number>();
+    for (const c of this.dirtyCells) for (let l = 0; l < LEVELS; l++) if (this.refresh(c, l)) changed.add(c);
+    for (const p of this.dirtyRooms) if (this.refresh(Math.floor(p / LEVELS), p % LEVELS)) changed.add(Math.floor(p / LEVELS));
+    this.dirtyCells.clear();
+    this.dirtyRooms.clear();
+    if (!changed.size) return changed;
+    for (const id of new Set([...changed].map((c) => this.chunkOf(c)))) this.mergeChunk(id);
+    this.engine.invalidateShadows();
+    return changed;
+  }
+
+  emitters(): Emitter[] {
+    const out: Emitter[] = [];
+    for (const r of this.rooms.values()) for (const e of r.emitters) out.push(e);
+    return out;
+  }
+
+  /** Points of interest of the given kinds: vents for the weather, doors, lamps and seats for life. */
+  anchors<K extends AnchorKind>(...kinds: K[]): (Anchor & { kind: K })[] {
+    const out: (Anchor & { kind: K })[] = [];
+    const wanted = (a: Anchor): a is Anchor & { kind: K } => (kinds as AnchorKind[]).includes(a.kind);
+    for (const r of this.rooms.values()) for (const a of r.anchors) if (wanted(a)) out.push(a);
+    return out;
+  }
+
+  /** Per frame: skip small props that are too far away to read. */
+  update(camera: Camera): void {
+    for (const m of this.meshes.values()) {
+      if (m.name !== 'city:detail') continue;
+      const s = m.geometry.boundingSphere!;
+      m.visible = camera.position.distanceTo(s.center) - s.radius < DETAIL_RANGE;
+    }
+  }
+
+  /** Bring one room's geometry up to date. True if anything changed. */
+  private refresh(cell: number, level: number): boolean {
+    const id = cell * LEVELS + level;
+    const old = this.rooms.get(id);
+    if (!this.town.has(cell, level)) return this.rooms.delete(id);
+    const key = this.keyOf(cell, level);
+    if (old?.key === key) return false;
+    this.rooms.set(id, { key, ...this.build(cell, level) });
+    return true;
+  }
+
+  private keyOf(cell: number, level: number): number {
+    const { town } = this;
+    const { rooms } = town;
+    let a = 0x811c9dc5;
+    let b = 0x1b873593;
+    const mix = (v: number) => {
+      a = Math.imul(a ^ v, 0x01000193);
+      b = Math.imul(b ^ (v + 0x9e37), 0x5bd1e995);
+      b ^= b >>> 15;
+    };
+    for (const n of this.rings[cell]!) {
+      const i = n * LEVELS + level;
+      mix(level > 0 ? rooms[i - 1]! : 0);
+      mix(rooms[i]!);
+      mix(level + 1 < LEVELS ? rooms[i + 1]! : 0);
+      mix((this.reserved.has(i) ? 1 : 0) + (level > 0 && this.reserved.has(i - 1) ? 2 : 0));
+    }
+    for (let l = level + 1; l < LEVELS; l++) mix(rooms[cell * LEVELS + l] ? 1 : 0);
+    for (let l = 0; l < level; l++) mix(rooms[cell * LEVELS + l] ? 1 : 0);
+    for (let k = 0; k < 4; k++) {
+      const n = town.neighbor(cell, k);
+      if (town.has(n, level)) continue;
+      mix(town.below(n, level) + 2);
+      mix(town.top(n) > level ? 1 : 0);
+      mix(this.opposite(cell, k, level) * 2);
+    }
+    mix(STYLE_BUILDERS[roomStyle(town.get(cell, level))]!.key?.(town, cell, level) ?? 0);
+    return (a >>> 0) * 0x200000 + ((b >>> 0) & 0x1fffff);
+  }
+
+  private chunkOf(cell: number): number {
+    const { centers } = this.town.grid;
+    const half = CHUNKS_PER_ROW / 2;
+    const i = Math.max(0, Math.min(CHUNKS_PER_ROW - 1, Math.floor(centers[cell * 2]! / CHUNK_SIZE + half)));
+    const j = Math.max(0, Math.min(CHUNKS_PER_ROW - 1, Math.floor(centers[cell * 2 + 1]! / CHUNK_SIZE + half)));
+    return j * CHUNKS_PER_ROW + i;
+  }
+
+  private mergeChunk(id: number): void {
+    const rooms: Room[] = [];
+    const lo = new Vector3(Infinity, KEEL_Y, Infinity);
+    const hi = new Vector3(-Infinity, 0, -Infinity);
+    const { centers } = this.town.grid;
+    for (const c of this.chunkCells[id]!) {
+      const top = this.town.top(c);
+      if (top < 0) continue;
+      for (let l = 0; l <= top; l++) {
+        const r = this.rooms.get(c * LEVELS + l);
+        if (r) rooms.push(r);
+      }
+      const x = centers[c * 2]!;
+      const z = centers[c * 2 + 1]!;
+      // Room for eaves, signs and masts beyond the cell itself.
+      lo.min(new Vector3(x - 8, KEEL_Y, z - 8));
+      hi.max(new Vector3(x + 8, levelTop(top) + 12, z + 8));
+    }
+    const sphere = new Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2);
+    for (const s of STREAMS) {
+      const key = `${id}:${s}`;
+      const parts = rooms.flatMap((r) => r.chunks[s] ?? []);
+      let mesh = this.meshes.get(key);
+      if (!parts.length) {
+        mesh?.geometry.dispose();
+        mesh?.removeFromParent();
+        this.meshes.delete(key);
+        continue;
+      }
+      const geometry = mergeChunks(parts, mesh?.geometry);
+      geometry.boundingSphere = sphere;
+      if (!mesh) {
+        mesh = new Mesh(geometry, this.engine.city[s]);
+        mesh.name = `city:${s}`;
+        mesh.castShadow = mesh.receiveShadow = s !== 'holo';
+        if (s !== 'detail') mesh.layers.enable(LAYER_REFLECT);
+        this.engine.scene.add(mesh);
+        this.meshes.set(key, mesh);
+      }
+      mesh.geometry = geometry;
+    }
+  }
+
+  private build(cell: number, level: number): Omit<Room, 'key'> {
+    const { town, writer: w } = this;
+    w.part = cell * LEVELS + level;
+    const ctx = this.roomCtx(cell, level);
+    const style = STYLE_BUILDERS[ctx.style]!;
+    const open = !town.has(cell, level + 1);
+
+    for (const wall of walls(town, cell, level)) {
+      const lk = (wall.edge + 1) % 4;
+      const rk = wall.edge;
+      const side = (k: number) => ctx.out[k * 2]! * wall.rx + ctx.out[k * 2 + 1]! * wall.rz;
+      const landing = wall.walkOut ? (level > 1 && !this.reserved.has(wall.outCell * LEVELS + level - 1) && this.pitchOf(wall.outCell, level - 1)) || 0 : 0;
+      const wc: WallCtx = {
+        ...ctx,
+        wall,
+        w: wall.width,
+        h: wall.y1 - wall.y0,
+        opposite: this.opposite(cell, wall.edge, level),
+        ml: -side(lk),
+        mr: side(rk),
+        door: wall.walkOut && landing === 0,
+        rise: landing,
+        leftCorner: lk,
+        rightCorner: rk,
+      };
+      w.stream('core').wallFrame(wall);
+      if (level === 0) style.quay(w, { ...wc, openDeck: open });
+      else style.wall(w, wc);
+    }
+
+    const y = levelTop(level);
+    if (open) {
+      const edges = this.edges(cell, level, (n) => town.has(n, level + 1));
+      const reserved = this.reserved.has(w.part);
+      let lid = level + 1;
+      while (lid < LEVELS && !town.has(cell, lid)) lid++;
+      const covered = lid < LEVELS;
+      const headroom = covered ? levelBase(lid) - y : 100;
+      w.stream('core').frame(ctx.cx, y, ctx.cz);
+      if (level === 0) style.deck(w, { ...ctx, edges, covered, headroom, reserved });
+      else style.roof(w, { ...ctx, y, edges, headroom, reserved });
+    } else if (!STYLE_BUILDERS[roomStyle(town.get(cell, level + 1))]!.seals) {
+      w.stream('core').surface(level === 0 ? Mat.paving : Mat.concrete, level === 0 ? 0x5b6066 : ctx.swatch.trim);
+      style.ledge?.(w, ctx);
+      this.ledge(ctx.foot, footprint(town, cell, level + 1), y);
+    }
+
+    if (level > 0 && !town.has(cell, level - 1)) {
+      const b = town.below(cell, level);
+      const base = levelBase(level);
+      const edges = this.edges(cell, level, (n) => town.has(n, level - 1));
+      w.stream('core').frame(ctx.cx, base, ctx.cz);
+      style.under(w, { ...ctx, y: base, edges, below: b < 0 ? 'sea' : b === 0 ? 'deck' : 'roof', gap: base - (b < 0 ? 0 : levelTop(b)) });
+    }
+    return w.finish();
+  }
+
+  /** Close the strip between two storeys whose outlines differ. */
+  private ledge(lower: Float32Array, upper: Float32Array, y: number): void {
+    const w = this.writer.frame(0, 0, 0);
+    const tri = (...p: number[]) => {
+      const area = (p[2]! - p[0]!) * (p[5]! - p[1]!) - (p[4]! - p[0]!) * (p[3]! - p[1]!);
+      if (Math.abs(area) < 0.02) return;
+      const up = area > 0;
+      const i = w.vertex(p[0]!, y, p[1]!, 0, up ? 1 : -1, 0, p[0]!, p[1]!);
+      w.vertex(p[2]!, y, p[3]!, 0, up ? 1 : -1, 0, p[2]!, p[3]!);
+      w.vertex(p[4]!, y, p[5]!, 0, up ? 1 : -1, 0, p[4]!, p[5]!);
+      if (up) w.tri(i, i + 2, i + 1);
+      else w.tri(i, i + 1, i + 2);
+    };
+    for (let k = 0; k < 4; k++) {
+      const j = (k + 1) % 4;
+      const [ax, az, bx, bz] = [lower[k * 2]!, lower[k * 2 + 1]!, lower[j * 2]!, lower[j * 2 + 1]!];
+      const [cx, cz, dx, dz] = [upper[j * 2]!, upper[j * 2 + 1]!, upper[k * 2]!, upper[k * 2 + 1]!];
+      tri(ax, az, bx, bz, cx, cz);
+      tri(ax, az, cx, cz, dx, dz);
+    }
+  }
+
+  private edges(cell: number, level: number, abuts: (n: number) => boolean): Edges {
+    return [0, 1, 2, 3].map((k): EdgeKind => {
+      const n = this.town.neighbor(cell, k);
+      return !this.town.has(n, level) ? 'open' : abuts(n) ? 'abuts' : 'joined';
+    }) as Edges;
+  }
+
+  private pitchOf(cell: number, level: number): number {
+    return STYLE_BUILDERS[roomStyle(this.town.get(cell, level))]!.pitch ?? 0;
+  }
+
+  private roomCtx(cell: number, level: number): RoomCtx {
+    const { town } = this;
+    const room = town.get(cell, level);
+    const foot = footprint(town, cell, level);
+    const out = new Float32Array(8);
+    const corners: CornerKind[] = [];
+    for (let k = 0; k < 4; k++) {
+      const o = cornerInset(town, cell, level, k, WALL_INSET);
+      out[k * 2] = -o.x / WALL_INSET;
+      out[k * 2 + 1] = -o.z / WALL_INSET;
+      corners.push(o.kind);
+    }
+    let above = 0;
+    while (town.has(cell, level + above + 1)) above++;
+    let under = 0;
+    while (level - under > 1 && town.has(cell, level - under - 1)) under++;
+    return {
+      town,
+      cell,
+      level,
+      style: roomStyle(room),
+      hue: roomHue(room),
+      swatch: roomSwatch(room),
+      foot,
+      out,
+      corners: corners as RoomCtx['corners'] & CornerKind[],
+      cx: (foot[0]! + foot[2]! + foot[4]! + foot[6]!) / 4,
+      cz: (foot[1]! + foot[3]! + foot[5]! + foot[7]!) / 4,
+      rnd: (salt) => hash(cell, level, salt, 1),
+      crnd: (salt) => hash(cell, salt, 77),
+      frnd: (edge, salt) => hash(cell, edge, salt, 33),
+      isReserved: (c, l) => this.reserved.has(c * LEVELS + l),
+      above,
+      under,
+      grounded: level - under <= 1 && town.has(cell, 0),
+    };
+  }
+
+  /** Free distance in front of a wall until another room at this level blocks the view. */
+  private opposite(cell: number, edge: number, level: number): number {
+    const ray = (this.rays[cell * 4 + edge] ??= this.castRay(cell, edge));
+    const hit = ray.findIndex((c) => this.town.has(c, level));
+    return hit < 0 ? OPPOSITE[0]! : (OPPOSITE.find((d) => d <= (hit + 1) * RAY_STEP) ?? 3);
+  }
+
+  private castRay(cell: number, edge: number): Int16Array {
+    const { grid } = this.town;
+    const a = grid.quads[cell * 4 + edge]! * 2;
+    const b = grid.quads[cell * 4 + ((edge + 1) % 4)]! * 2;
+    const dx = grid.verts[b]! - grid.verts[a]!;
+    const dz = grid.verts[b + 1]! - grid.verts[a + 1]!;
+    const l = Math.hypot(dx, dz);
+    const x = (grid.verts[a]! + grid.verts[b]!) / 2;
+    const z = (grid.verts[a + 1]! + grid.verts[b + 1]!) / 2;
+    return Int16Array.from({ length: 26 }, (_, i) => {
+      const d = (i + 1) * RAY_STEP;
+      return grid.cellAt(x + (dz / l) * d, z - (dx / l) * d);
+    });
+  }
+}

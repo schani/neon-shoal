@@ -1,0 +1,109 @@
+import { LinearMipmapLinearFilter, RepeatWrapping, StorageTexture, type WebGPURenderer } from 'three/webgpu';
+import { dot, float, Fn, instanceIndex, Loop, mix, smoothstep, texture, textureStore, uint, uvec2, vec2, vec3, vec4 } from 'three/tsl';
+import type { N } from '../nodes';
+
+const F = Fn as N;
+
+/** Hash without sine, stable for coordinates up to a few thousand. */
+export const hash21: N = F(([p]: N[]) => {
+  const q: N = vec3(p.xyx).mul(0.1031).fract().toVar();
+  q.addAssign(dot(q, q.yzx.add(33.33)));
+  return q.x.add(q.y).mul(q.z).fract();
+}).setLayout({ name: 'hash21', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
+
+export const hash22: N = F(([p]: N[]) => {
+  const q: N = vec3(p.xyx).mul(vec3(0.1031, 0.103, 0.0973)).fract().toVar();
+  q.addAssign(dot(q, q.yzx.add(33.33)));
+  return q.xx.add(q.yz).mul(q.zy).fract();
+}).setLayout({ name: 'hash22', type: 'vec2', inputs: [{ name: 'p', type: 'vec2' }] });
+
+export const hash33: N = F(([p]: N[]) => {
+  const q: N = p.mul(vec3(0.1031, 0.103, 0.0973)).fract().toVar();
+  q.addAssign(dot(q, q.yxz.add(33.33)));
+  return q.xxy.add(q.yxx).mul(q.zyx).fract();
+}).setLayout({ name: 'hash33', type: 'vec3', inputs: [{ name: 'p', type: 'vec3' }] });
+
+const gradient: N = F(([cell, f, period, seed]: N[]) => {
+  const a: N = hash21(cell.mod(period).add(seed)).mul(6.2832);
+  return dot(vec2(a.cos(), a.sin()), f);
+}).setLayout({
+  name: 'tileGradient',
+  type: 'float',
+  inputs: [
+    { name: 'cell', type: 'vec2' },
+    { name: 'f', type: 'vec2' },
+    { name: 'period', type: 'float' },
+    { name: 'seed', type: 'float' },
+  ],
+});
+
+const perlin: N = F(([p, period, seed]: N[]) => {
+  const i: N = p.floor().toVar();
+  const f: N = p.fract().toVar();
+  const w: N = f.mul(f).mul(f).mul(f.mul(f.mul(6).sub(15)).add(10)).toVar();
+  const g = (x: number, y: number) => gradient(i.add(vec2(x, y)), f.sub(vec2(x, y)), period, seed);
+  return mix(mix(g(0, 0), g(1, 0), w.x), mix(g(0, 1), g(1, 1), w.x), w.y);
+}).setLayout({
+  name: 'tilePerlin',
+  type: 'float',
+  inputs: [
+    { name: 'p', type: 'vec2' },
+    { name: 'period', type: 'float' },
+    { name: 'seed', type: 'float' },
+  ],
+});
+
+/** Distance to the nearest and second-nearest feature point, in cells. */
+const worley: N = F(([p, period, seed]: N[]) => {
+  const i: N = p.floor().toVar();
+  const f: N = p.fract().toVar();
+  const best: N = vec2(8).toVar();
+  Loop(9, ({ i: k }: { i: N }) => {
+    const o: N = vec2(float(k.mod(3)), float(k.div(3))).sub(1).toVar();
+    const d: N = o.add(hash22(i.add(o).mod(period).add(seed))).sub(f).length().toVar();
+    best.assign(d.lessThan(best.x).select(vec2(d, best.x), vec2(best.x, best.y.min(d))));
+  });
+  return best;
+}).setLayout({
+  name: 'tileWorley',
+  type: 'vec2',
+  inputs: [
+    { name: 'p', type: 'vec2' },
+    { name: 'period', type: 'float' },
+    { name: 'seed', type: 'float' },
+  ],
+});
+
+const SIZE = 512;
+
+/**
+ * Tiling noise shared by clouds, waves, sea floor and smoke. All channels centred on 0.5.
+ * r: broad fbm. g: independent fbm. b: billowy cells. a: caustic web, bright on the lines.
+ */
+export function createNoise(renderer: WebGPURenderer): StorageTexture {
+  const tex = new StorageTexture(SIZE, SIZE);
+  tex.wrapS = tex.wrapT = RepeatWrapping;
+  tex.generateMipmaps = true;
+  tex.minFilter = LinearMipmapLinearFilter;
+  tex.anisotropy = 4;
+  const bake: N = F(() => {
+    const id: N = uvec2(instanceIndex.mod(uint(SIZE)), instanceIndex.div(uint(SIZE)));
+    const p: N = vec2(id).add(0.5).div(SIZE).toVar();
+    const fbm = (base: number, seed: number) => {
+      let sum: N = float(0);
+      for (let o = 0; o < 6; o++) sum = sum.add(perlin(p.mul(base * 2 ** o), float(base * 2 ** o), float(seed + o * 17)).mul(0.5 ** o));
+      return sum.mul(0.62).add(0.5);
+    };
+    let cells: N = float(0);
+    for (let o = 0; o < 4; o++) cells = cells.add(worley(p.mul(6 * 2 ** o), float(6 * 2 ** o), float(91 + o * 13)).x.oneMinus().mul(0.55 * 0.5 ** o));
+    const bend: N = vec2(perlin(p.mul(8), float(8), float(201)), perlin(p.mul(8), float(8), float(222))).mul(0.045);
+    const w: N = worley(p.add(bend).mul(9), float(9), float(301)).toVar();
+    const web: N = smoothstep(0.0, 0.22, w.y.sub(w.x)).oneMinus();
+    textureStore(tex, id, vec4(fbm(4, 3), fbm(5, 57), cells, web.mul(web)).clamp(0, 1)).toWriteOnly();
+  })().compute(SIZE * SIZE);
+  renderer.compute(bake);
+  return tex;
+}
+
+/** Sample a tiling noise at a position in tiles. */
+export const tile = (tex: StorageTexture, uv: N, level?: number | N): N => (level === undefined ? texture(tex, uv) : (texture(tex, uv) as N).level(level));

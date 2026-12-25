@@ -1,0 +1,163 @@
+import { ContactShadows, type Emitter, type Engine, View } from '../../engine';
+import type { Formation, Town } from '../../model';
+import { Airship } from './airship';
+import { Animals } from './animals';
+import { Boats } from './boats';
+import { Drones } from './drones';
+import { People } from './people';
+import { Chart } from './routes';
+import { Traffic } from './traffic';
+import { type Spot, type Surroundings, World } from './world';
+
+/** A named resident who has moved in and can be met on foot. */
+export interface Actor {
+  id: string;
+  name: string;
+  cell: number;
+  level: number;
+  /** Coat colour. */
+  color: number;
+  happy: boolean;
+}
+
+/** Everything that moves: crowds, animals, boats, drones, sky traffic. */
+export class Life {
+  private readonly world: World;
+  private readonly contact: ContactShadows;
+  private readonly people: People;
+  private readonly chart: Chart;
+  private readonly traffic: Traffic;
+  private readonly boats: Boats;
+  private readonly drones: Drones;
+  private readonly airship: Airship;
+  private readonly animals: Animals;
+  private readonly view = new View();
+  private readonly lights: Emitter[] = [];
+  private tier = 0;
+  /** Seconds until routes are redrawn; edits come in bursts. */
+  private settle = 0;
+  private routed = -1;
+  /** An edit still to be taken in, and how far that has got. */
+  private news: { formations: readonly Formation[]; around: Surroundings | undefined } | null = null;
+  private stage = 0;
+
+  /** Lights that move, at most this many; the nearest win. */
+  static readonly LIGHTS = 56;
+
+  constructor(
+    readonly engine: Engine,
+    readonly town: Town,
+  ) {
+    this.world = new World(town);
+    this.contact = new ContactShadows(engine.scene, 512);
+    this.people = new People(engine, this.world);
+    this.chart = new Chart(town);
+    this.traffic = new Traffic(engine, this.chart);
+    this.boats = new Boats(engine, town, this.chart);
+    this.drones = new Drones(engine, this.world, this.chart);
+    this.airship = new Airship(engine, this.chart);
+    this.animals = new Animals(engine, this.world, this.chart);
+  }
+
+  /** Big cities are busy even before their residents have settled; an empty sea is quiet whatever has been achieved. */
+  private get bustle(): number {
+    const { rooms } = this.world;
+    if (rooms < 8) return 0;
+    return Math.max(this.tier, rooms > 800 ? 3 : rooms > 250 ? 2 : rooms > 60 ? 1 : 0);
+  }
+
+  /** The town changed. Small edits are taken in over the next frames, so that building stays smooth. */
+  rebuild(formations: readonly Formation[], around?: Surroundings): void {
+    this.news = { formations, around };
+    this.stage = 0;
+    if (Math.abs(this.town.roomCount() - this.world.rooms) <= 40) return;
+    this.world.rebuild(formations, around);
+    this.settleIn(true);
+    this.news = null;
+  }
+
+  private settleIn(swapped: boolean): void {
+    this.people.rebuild(this.bustle, swapped);
+    this.drones.replan();
+    this.animals.rebuild(this.bustle);
+    this.settle = swapped ? 0 : 0.7;
+    this.routed = -1;
+  }
+
+  /** City tier 0..4: more traffic, bigger spectacles. */
+  setTier(tier: number): void {
+    this.tier = Math.max(0, Math.min(4, Math.floor(tier)));
+  }
+
+  setActors(actors: readonly Actor[]): void {
+    this.people.setActors(actors);
+  }
+
+  /** Resident within reach of a walking player. */
+  nearestActor(x: number, y: number, z: number, reach: number): Actor | null {
+    return this.people.nearestActor(x, y, z, reach);
+  }
+
+  /** Where a resident is right now, at their feet. */
+  whereIs(id: string): { x: number; y: number; z: number } | null {
+    return this.people.whereIs(id);
+  }
+
+  /** Nobody sits here or is on the way to. */
+  seatFree(x: number, z: number): boolean {
+    return !this.seatAt(x, z)?.taken;
+  }
+
+  /** Keep a seat for the player, or hand it back. */
+  holdSeat(x: number, z: number, hold: boolean): void {
+    const seat = this.seatAt(x, z);
+    if (seat) seat.taken = hold;
+  }
+
+  private seatAt(x: number, z: number): Spot | undefined {
+    return this.world.spots.find((s) => s.kind === 'seat' && Math.hypot(s.x - x, s.z - z) < 0.3);
+  }
+
+  /** `player` is the walking player's feet, or null when seen from above. */
+  update(dt: number, player: { x: number; y: number; z: number } | null = null): void {
+    // Paused: everything stays where it was drawn.
+    if (dt < 1e-4) return;
+    const { bustle, lights, view, contact, engine } = this;
+    if (this.news && this.stage++ === 0) this.world.rebuild(this.news.formations, this.news.around);
+    else if (this.news) {
+      this.news = null;
+      this.settleIn(false);
+    }
+    this.settle -= dt;
+    if (this.settle <= 0 && this.routed !== bustle) {
+      this.routed = bustle;
+      this.chart.update();
+      this.traffic.replan(bustle, this.world.places);
+      this.boats.replan(bustle, this.world.places);
+      this.animals.replan(bustle);
+    }
+    lights.length = 0;
+    view.update(engine.camera);
+    contact.begin();
+    this.people.update(dt, player, bustle, view, contact);
+    this.traffic.update(dt, bustle, lights, contact);
+    this.boats.update(dt, bustle, lights, view);
+    this.drones.update(dt, bustle, lights);
+    this.airship.update(dt, bustle, lights);
+    this.animals.update(dt, player, view, contact);
+    contact.end();
+    this.shine();
+  }
+
+  /** Hand the lights nearest to what the camera looks at to global illumination. */
+  private shine(): void {
+    const { lights, engine } = this;
+    const eye = engine.camera.position;
+    if (lights.length > Life.LIGHTS) {
+      const d = (e: Emitter) => ((e.x - eye.x) ** 2 + (e.y - eye.y) ** 2 + (e.z - eye.z) ** 2) / (e.r + e.g + e.b + 0.1);
+      lights.sort((a, b) => d(a) - d(b));
+      lights.length = Life.LIGHTS;
+    }
+    engine.gi.setDynamicEmitters(lights);
+  }
+}

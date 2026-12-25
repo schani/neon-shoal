@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { Governor } from './quality';
+
+/** Seconds of play on a GPU that needs `fixed` ms plus `full` ms at full resolution, with noise and hitches. */
+function play(g: Governor, fixed: number, full: number, seconds: number): { changes: number; ms: number } {
+  let changes = 0;
+  let ms = 0;
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < seconds * 60; i++) {
+    const relief = [1, 0.8, 0.6][g.relief]!;
+    ms = (fixed + full * g.scale ** 2) * relief;
+    const seen = ms * (0.92 + 0.16 * random()) + (random() < 0.004 ? 30 : 0);
+    if (g.update(seen, 1 / 60)) changes++;
+  }
+  return { changes, ms };
+}
+
+describe('Governor', () => {
+  it.each([[2, 6], [3, 14], [4, 22], [5, 34], [7, 50]])('settles inside the frame at %d + %d ms', (fixed, full) => {
+    const g = new Governor();
+    play(g, fixed, full, 90);
+    const { changes, ms } = play(g, fixed, full, 120);
+    expect(ms).toBeLessThan(15);
+    expect(changes).toBeLessThanOrEqual(2);
+  });
+
+  it('gives resolution back when the scene gets lighter', () => {
+    const g = new Governor();
+    play(g, 5, 34, 60);
+    const low = g.scale;
+    play(g, 2, 6, 60);
+    expect(g.scale).toBeGreaterThan(low);
+    expect(g.relief).toBe(0);
+  });
+
+  it('reacts to overload within two seconds', () => {
+    const g = new Governor();
+    play(g, 2, 8, 30);
+    expect(play(g, 5, 30, 2).changes).toBeGreaterThan(0);
+  });
+});

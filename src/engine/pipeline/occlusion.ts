@@ -1,0 +1,145 @@
+import type { PerspectiveCamera, RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { G } from '../globals';
+import type { N } from '../nodes';
+import { noiseAt } from './noise';
+import { colorTarget, ScreenPass } from './screenPass';
+import { linearDepth, octDecode, V, viewAt } from './view';
+import { acos, cos, cross, dot, float, Fn, If, int, ivec2, Loop, max, min, mix, normalize, screenCoordinate, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
+
+/**
+ * Half-resolution ground-truth ambient occlusion and contact shadows, denoised with depth weights.
+ * Output: r = ambient occlusion, g = contact shadow, b = view depth.
+ */
+export class OcclusionPass {
+  readonly target = colorTarget('Occlusion', { nearest: true });
+  private readonly raw = colorTarget('Occlusion raw', { nearest: true });
+  private readonly trace: ScreenPass;
+  private readonly denoise: ScreenPass;
+  readonly slices: N = uniform(2);
+
+  constructor(depth: N, normals: N) {
+    this.trace = new ScreenPass('Occlusion trace', this.traceNode(depth, normals));
+    this.denoise = new ScreenPass('Occlusion denoise', this.denoiseNode());
+  }
+
+  resize(width: number, height: number): void {
+    const w = Math.ceil(width / 2);
+    const h = Math.ceil(height / 2);
+    this.target.setSize(w, h);
+    this.raw.setSize(w, h);
+  }
+
+  render(renderer: WebGPURenderer, camera: PerspectiveCamera): void {
+    this.trace.render(renderer, this.raw, camera);
+    this.denoise.render(renderer, this.target, camera);
+  }
+
+  passes(): [ScreenPass, RenderTarget][] {
+    return [[this.trace, this.raw], [this.denoise, this.target]];
+  }
+
+  dispose(): void {
+    for (const [p, t] of this.passes()) {
+      p.dispose();
+      t.dispose();
+    }
+  }
+
+  private traceNode(depth: N, normals: N): N {
+    const STEPS = 4;
+    return Fn(() => {
+      const pixel: N = ivec2(screenCoordinate.xy).toVar();
+      const full: N = pixel.mul(2).min(ivec2(V.size).sub(1)).toVar();
+      const d: N = depth.load(full).r.toVar();
+      const z: N = linearDepth(d).toVar();
+      const uv: N = vec2(full).add(0.5).div(V.size).toVar();
+      const p: N = viewAt(uv, d).toVar();
+      const n: N = V.view.mul(vec4(octDecode(normals.load(full)), 0)).xyz.toVar();
+      const toEye: N = normalize(p.negate()).toVar();
+      const origin: N = p.add(toEye.mul(z.mul(0.0012))).add(n.mul(z.mul(0.0008))).toVar();
+      const noise: N = noiseAt(pixel).toVar();
+      const ao: N = float(1).toVar();
+      const contact: N = float(1).toVar();
+
+      const texel = (at: N): N => ivec2(at.mul(V.size)).clamp(ivec2(0), ivec2(V.size).sub(1));
+      const scene = (at: N): N => viewAt(at, depth.load(texel(at)).r);
+
+      If(d.lessThan(1), () => {
+        const radius: N = mix(float(3.2), float(1.3), G.street).toVar();
+        const reach: N = min(radius.mul(V.proj.element(1).element(1)).mul(0.5).div(z), 0.12).toVar();
+        const aspect: N = vec2(V.size.y.div(V.size.x), -1);
+        const sum: N = float(0).toVar();
+
+        Loop({ start: int(0), end: int(this.slices), type: 'int', condition: '<' }, ({ i }: N) => {
+          const angle: N = float(i).add(noise.x).div(this.slices).mul(Math.PI).toVar();
+          const dir: N = vec2(cos(angle), sin(angle)).toVar();
+          const along: N = vec3(dir, 0);
+          const axis: N = normalize(cross(along, toEye)).toVar();
+          const tangent: N = cross(toEye, axis).toVar();
+          const projected: N = n.sub(axis.mul(dot(n, axis))).toVar();
+          const weight: N = projected.length().max(1e-4).toVar();
+          const cosN: N = dot(projected, toEye).div(weight).clamp(-1, 1).toVar();
+          const gamma: N = acos(cosN).mul(dot(projected, tangent).lessThan(0).select(float(-1), float(1))).toVar();
+          const sinN: N = sin(gamma).toVar();
+
+          const horizon = (side: 1 | -1): N => {
+            const limit: N = cos(gamma.add(side * (Math.PI / 2))).toVar();
+            const h: N = limit.toVar();
+            for (let s = 0; s < STEPS; s++) {
+              const t: N = float(s).add(noise.y.mul(0.9).add(0.1)).div(STEPS);
+              const at: N = uv.add(dir.mul(aspect).mul(reach.mul(t).mul(t).add(V.size.y.reciprocal().mul(1.5))).mul(side)).toVar();
+              const delta: N = scene(at).sub(origin).toVar();
+              const len: N = delta.length().max(1e-4).toVar();
+              const fade: N = smoothstep(1, 0.35, len.div(radius)).mul(step(0, at.x)).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1));
+              h.assign(max(h, mix(limit, dot(delta, toEye).div(len), fade)));
+            }
+            return acos(h.clamp(-1, 1));
+          };
+          const a: N = horizon(1).toVar();
+          const b: N = horizon(-1).negate().toVar();
+          const arc = (h: N): N => cos(h.mul(2).sub(gamma)).negate().add(cosN).add(h.mul(2).mul(sinN));
+          sum.addAssign(weight.mul(arc(a).add(arc(b))).mul(0.25));
+        });
+        ao.assign(sum.div(this.slices).clamp(0, 1));
+
+        const sun: N = V.view.mul(vec4(G.sunDir, 0)).xyz.toVar();
+        If(dot(n, sun).greaterThan(0.02), () => {
+          const span: N = z.mul(0.014).clamp(0.12, 1.6).toVar();
+          const start: N = p.add(n.mul(z.mul(0.0015).add(0.004))).toVar();
+          Loop(8, ({ i }: N) => {
+            const t: N = float(i).add(noise.z).div(8).mul(span).toVar();
+            const at: N = start.add(sun.mul(t)).toVar();
+            const clip: N = V.proj.mul(vec4(at, 1)).toVar();
+            const suv: N = clip.xy.div(clip.w).mul(vec2(0.5, -0.5)).add(0.5).toVar();
+            const behind: N = at.z.negate().sub(linearDepth(depth.load(texel(suv)).r)).toVar();
+            const hit: N = behind.greaterThan(z.mul(0.0008).add(0.004)).and(behind.lessThan(span.mul(0.5).add(0.08))).and(suv.greaterThan(0).all()).and(suv.lessThan(1).all());
+            If(hit, () => {
+              contact.assign(min(contact, smoothstep(0.5, 1, t.div(span))));
+            });
+          });
+        });
+      });
+      return vec4(ao, contact, z, 1);
+    })();
+  }
+
+  private denoiseNode(): N {
+    const raw: N = texture(this.raw.texture);
+    return Fn(() => {
+      const pixel: N = ivec2(screenCoordinate.xy).toVar();
+      const limit: N = ivec2(raw.size(int(0))).sub(1).toVar();
+      const centre: N = raw.load(pixel).toVar();
+      const sum: N = centre.xy.mul(2).toVar();
+      const total: N = float(2).toVar();
+      const slack: N = centre.z.mul(0.012).add(0.02).toVar();
+      const ring = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]] as const;
+      for (const [x, y] of ring) {
+        const s: N = raw.load(pixel.add(ivec2(x, y)).clamp(ivec2(0), limit)).toVar();
+        const w: N = s.z.sub(centre.z).abs().div(slack).oneMinus().max(0).mul(Math.abs(x) + Math.abs(y) > 1 ? 0.6 : 1).toVar();
+        sum.addAssign(s.xy.mul(w));
+        total.addAssign(w);
+      }
+      return vec4(sum.div(total), centre.z, 1);
+    })();
+  }
+}

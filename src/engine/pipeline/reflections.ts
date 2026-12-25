@@ -1,0 +1,199 @@
+import type { PerspectiveCamera, RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
+import type { N } from '../nodes';
+import { noiseAt } from './noise';
+import { colorTarget, input, ScreenPass, tap } from './screenPass';
+import { clipToUv, linearDepth, octDecode, V, viewAt, worldAt } from './view';
+import { Break, cos, cross, dot, float, Fn, If, int, ivec2, Loop, luminance, max, min, mix, normalize, reflect, screenCoordinate, sin, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
+
+/** Rougher surfaces than this keep the voxel reflection. */
+const MAX_ROUGHNESS = 0.6;
+/** The sea has its own planar mirror. */
+const SEA_TOP = 0.7;
+
+/**
+ * Half-resolution stochastic screen-space reflections: one GGX ray per pixel, accumulated over time and filtered.
+ * Output: radiance premultiplied by coverage. Materials blend it over the voxel fallback.
+ */
+export class ReflectionPass {
+  readonly target = colorTarget('Reflections', { nearest: true });
+  private readonly raw = colorTarget('Reflections raw', { nearest: true });
+  private a = colorTarget('Reflections A');
+  private b = colorTarget('Reflections B');
+  private readonly history: N;
+  private readonly current: N;
+  private readonly lit: N;
+  private readonly trace: ScreenPass;
+  private readonly accumulate: ScreenPass;
+  private readonly filter: ScreenPass;
+  private readonly fresh: N = uniform(1);
+  readonly steps: N = uniform(20);
+
+  constructor(lit: Texture, depth: N, normals: N) {
+    this.lit = input(lit);
+    this.history = input(this.b.texture);
+    this.current = input(this.a.texture);
+    this.trace = new ScreenPass('Reflection trace', this.traceNode(depth, normals));
+    this.accumulate = new ScreenPass('Reflection accumulate', this.accumulateNode(depth));
+    this.filter = new ScreenPass('Reflection filter', this.filterNode(depth, normals));
+  }
+
+  resize(width: number, height: number): void {
+    const w = Math.ceil(width / 2);
+    const h = Math.ceil(height / 2);
+    if (this.raw.width !== w || this.raw.height !== h) this.fresh.value = 1;
+    for (const t of [this.target, this.raw, this.a, this.b]) t.setSize(w, h);
+  }
+
+  /** `lit` is this frame's resolved image. */
+  render(renderer: WebGPURenderer, camera: PerspectiveCamera, lit: Texture): void {
+    this.lit.value = lit;
+    [this.a, this.b] = [this.b, this.a];
+    this.history.value = this.b.texture;
+    this.current.value = this.a.texture;
+    if (!V.continuous.value) this.fresh.value = 1;
+    this.trace.render(renderer, this.raw, camera);
+    this.accumulate.render(renderer, this.a, camera);
+    this.filter.render(renderer, this.target, camera);
+    this.fresh.value = 0;
+  }
+
+  passes(): [ScreenPass, RenderTarget][] {
+    return [[this.trace, this.raw], [this.accumulate, this.a], [this.filter, this.target]];
+  }
+
+  dispose(): void {
+    for (const [p] of this.passes()) p.dispose();
+    for (const t of [this.target, this.raw, this.a, this.b]) t.dispose();
+  }
+
+  private traceNode(depth: N, normals: N): N {
+    return Fn(() => {
+      const pixel: N = ivec2(screenCoordinate.xy).toVar();
+      const full: N = pixel.mul(2).min(ivec2(V.size).sub(1)).toVar();
+      const d: N = depth.load(full).r.toVar();
+      const g: N = normals.load(full).toVar();
+      const uv: N = vec2(full).add(0.5).div(V.size).toVar();
+      const rough: N = g.b.toVar();
+      const out: N = vec4(0).toVar();
+
+      If(d.lessThan(1).and(rough.lessThan(MAX_ROUGHNESS)).and(worldAt(uv, d).y.greaterThan(SEA_TOP)), () => {
+        const p: N = viewAt(uv, d).toVar();
+        const z: N = p.z.negate().toVar();
+        const n: N = normalize(V.view.mul(vec4(octDecode(g), 0)).xyz).toVar();
+        const eye: N = normalize(p).toVar();
+        const noise: N = noiseAt(pixel.add(ivec2(37, 17))).toVar();
+
+        const a2: N = rough.pow(4).toVar();
+        const xi: N = noise.x.mul(0.75).toVar();
+        const cosT: N = sqrt(xi.oneMinus().div(xi.mul(a2.sub(1)).add(1))).toVar();
+        const sinT: N = sqrt(cosT.mul(cosT).oneMinus().max(0)).toVar();
+        const phi: N = noise.y.mul(Math.PI * 2).toVar();
+        const up: N = n.z.abs().lessThan(0.99).select(vec3(0, 0, 1), vec3(1, 0, 0));
+        const tx: N = normalize(cross(up, n)).toVar();
+        const h: N = normalize(tx.mul(sinT.mul(cos(phi))).add(cross(n, tx).mul(sinT.mul(sin(phi)))).add(n.mul(cosT))).toVar();
+        const r: N = reflect(eye, h).toVar();
+        r.assign(dot(r, n).lessThan(0.02).select(reflect(eye, n), r));
+
+        const far: N = z.mul(0.9).clamp(12, 90).toVar();
+        const reach: N = r.z.greaterThan(0).select(min(far, z.sub(V.near).mul(0.98).div(r.z.max(1e-4))), far).toVar();
+        const start: N = p.add(n.mul(z.mul(0.002).add(0.01))).toVar();
+        const c0: N = V.proj.mul(vec4(start, 1)).toVar();
+        const c1: N = V.proj.mul(vec4(start.add(r.mul(reach)), 1)).toVar();
+        const s0: N = vec3(clipToUv(c0), c0.z.div(c0.w)).toVar();
+        const s1: N = vec3(clipToUv(c1), c1.z.div(c1.w)).toVar();
+        const ray: N = s1.sub(s0).toVar();
+        const room: N = ray.xy.greaterThan(0).select(s0.xy.oneMinus(), s0.xy).div(ray.xy.abs().max(1e-5)).toVar();
+        ray.mulAssign(min(room.x, room.y, 1));
+
+        const count: N = int(this.steps).toVar();
+        const hitAt: N = float(-1).toVar();
+        const lo: N = float(0).toVar();
+        Loop({ start: int(0), end: count, type: 'int', condition: '<' }, ({ i }: N) => {
+          const k: N = float(i).add(noise.z).div(float(count)).toVar();
+          const t: N = k.mul(k.mul(0.7).add(0.3)).toVar();
+          const q: N = s0.add(ray.mul(t)).toVar();
+          const scene: N = linearDepth(depth.load(ivec2(q.xy.mul(V.size))).r).toVar();
+          const own: N = linearDepth(q.z).toVar();
+          const gap: N = own.sub(scene).toVar();
+          const thick: N = own.mul(0.02).add(0.35).add(own.sub(linearDepth(s0.z.add(ray.z.mul(lo)))).abs());
+          If(gap.greaterThan(own.mul(0.0008)).and(gap.lessThan(thick)), () => {
+            hitAt.assign(t);
+            Break();
+          });
+          lo.assign(t);
+        });
+
+        If(hitAt.greaterThan(0), () => {
+          const hi: N = hitAt.toVar();
+          for (let i = 0; i < 4; i++) {
+            const mid: N = lo.add(hi).mul(0.5).toVar();
+            const q: N = s0.add(ray.mul(mid)).toVar();
+            const under: N = linearDepth(q.z).greaterThan(linearDepth(depth.load(ivec2(q.xy.mul(V.size))).r)).toVar();
+            hi.assign(under.select(mid, hi));
+            lo.assign(under.select(lo, mid));
+          }
+          const at: N = s0.add(ray.mul(hi)).toVar();
+          const texel: N = ivec2(at.xy.mul(V.size)).toVar();
+          const facing: N = dot(V.view.mul(vec4(octDecode(normals.load(texel)), 0)).xyz, r);
+          const edge: N = min(at.x, at.x.oneMinus(), at.y, at.y.oneMinus());
+          const cover: N = smoothstep(0, 0.09, edge)
+            .mul(smoothstep(MAX_ROUGHNESS, MAX_ROUGHNESS - 0.2, rough))
+            .mul(smoothstep(0.25, 0, facing))
+            .mul(step(depth.load(texel).r, 0.99999))
+            .toVar();
+          const c: N = tap(this.lit, at.xy).rgb.toVar();
+          out.assign(vec4(c.mul(min(float(1), float(10).div(luminance(c).max(1e-3)))), 1).mul(cover));
+        });
+      });
+      return out;
+    })();
+  }
+
+  private accumulateNode(depth: N): N {
+    const raw: N = texture(this.raw.texture);
+    return Fn(() => {
+      const pixel: N = ivec2(screenCoordinate.xy).toVar();
+      const limit: N = ivec2(raw.size(int(0))).sub(1).toVar();
+      const full: N = pixel.mul(2).min(ivec2(V.size).sub(1)).toVar();
+      const uv: N = vec2(full).add(0.5).div(V.size).toVar();
+      const d: N = depth.load(full).r.toVar();
+      const m1: N = vec4(0).toVar();
+      const m2: N = vec4(0).toVar();
+      for (let y = -1; y <= 1; y++) {
+        for (let x = -1; x <= 1; x++) {
+          const s: N = raw.load(pixel.add(ivec2(x, y)).clamp(ivec2(0), limit)).toVar();
+          m1.addAssign(s);
+          m2.addAssign(s.mul(s));
+        }
+      }
+      const mean: N = m1.div(9).toVar();
+      const box: N = sqrt(m2.div(9).sub(mean.mul(mean)).max(0)).mul(1.4).add(0.01).toVar();
+      const past: N = clipToUv(V.prevViewProj.mul(vec4(worldAt(uv, d), 1))).toVar();
+      const old: N = tap(this.history, past).clamp(mean.sub(box), mean.add(box));
+      const gone: N = max(this.fresh, past.lessThan(0).any().or(past.greaterThan(1).any()).select(float(1), float(0)));
+      return mix(old, mix(mean, raw.load(pixel), 0.5), max(float(0.1), gone)).max(0);
+    })();
+  }
+
+  private filterNode(depth: N, normals: N): N {
+    return Fn(() => {
+      const pixel: N = ivec2(screenCoordinate.xy).toVar();
+      const limit: N = ivec2(this.current.size(int(0))).sub(1).toVar();
+      const at = (q: N): N => q.mul(2).min(ivec2(V.size).sub(1));
+      const z: N = linearDepth(depth.load(at(pixel)).r).toVar();
+      const g: N = normals.load(at(pixel)).toVar();
+      const sum: N = this.current.load(pixel).toVar();
+      const total: N = float(1).toVar();
+      const wide: N = smoothstep(0.02, 0.3, g.b).toVar();
+      for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 2], [-2, 2], [2, -2], [-2, -2]] as const) {
+        const q: N = pixel.add(ivec2(x, y)).clamp(ivec2(0), limit).toVar();
+        const near: N = linearDepth(depth.load(at(q)).r).sub(z).abs().div(z.mul(0.02).add(0.05)).oneMinus().max(0);
+        const same: N = normals.load(at(q)).rg.sub(g.rg).abs().dot(vec2(12)).oneMinus().max(0);
+        const w: N = near.mul(same).mul(wide).toVar();
+        sum.addAssign(this.current.load(q).mul(w));
+        total.addAssign(w);
+      }
+      return sum.div(total);
+    })();
+  }
+}
