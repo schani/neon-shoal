@@ -2,6 +2,7 @@ import type { PerspectiveCamera, Scene } from 'three/webgpu';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import type { Sky } from '../sky/sky';
 import { type BurstKind, Bursts } from './bursts';
+import { Debris, type Loose } from './debris';
 import { Lightning } from './lightning';
 import { Rain } from './rain';
 import type { Roofs } from './roofs';
@@ -20,6 +21,7 @@ export interface Vent {
 export class WeatherFx {
   private readonly rain: Rain;
   private readonly bursts: Bursts;
+  private readonly debris: Debris;
   private readonly vents: Vents;
   private readonly lightning: Lightning;
 
@@ -31,6 +33,7 @@ export class WeatherFx {
   ) {
     this.rain = new Rain(scene, gi, sky.noise, this.roofs);
     this.bursts = new Bursts(scene, gi, sky.noise, this.roofs);
+    this.debris = new Debris(scene, gi, this.roofs);
     this.vents = new Vents(scene, gi, sky.noise);
     this.lightning = new Lightning(scene);
   }
@@ -43,12 +46,18 @@ export class WeatherFx {
   update(dt: number, camera: PerspectiveCamera): void {
     this.rain.update(dt, camera);
     this.bursts.update();
+    this.debris.update();
     this.lightning.update();
   }
 
-  /** Particle burst at a world position. */
-  burst(kind: BurstKind, x: number, y: number, z: number, color: number): void {
-    this.bursts.emit(kind, x, y, z, color);
+  /** Particle burst at a world position, `delay` seconds from now. */
+  burst(kind: BurstKind, x: number, y: number, z: number, color: number, delay = 0): void {
+    this.bursts.emit(kind, x, y, z, color, delay);
+  }
+
+  /** Tubes and rubble coming down. */
+  tumble(all: readonly Loose[]): void {
+    this.debris.add(all);
   }
 
   /** Continuous sources such as vents, chimneys and food stalls. Replaces the previous set. */

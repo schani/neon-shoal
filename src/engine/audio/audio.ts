@@ -33,7 +33,7 @@ export class AudioEngine {
   /** What the music plays to. Written by the scene. */
   readonly surroundings: Surroundings = { mix: [0, 0, 0, 0, 0, 0], size: 0, tier: 0, hour: 21, night: 1 };
   /** What the weather sounds like from here. Written by the scene. */
-  readonly conditions: Conditions = { rain: 0, wet: 0, wind: 1.5, height: 10, cover: 0, close: 0, sea: 1, city: 0 };
+  readonly conditions: Conditions = { rain: 0, wet: 0, wind: 1.5, height: 10, cover: 0, close: 0, sea: 1, city: 0, crowd: 0 };
   occlusion: Occlusion | null = null;
   readonly bank = new Bank();
   private rig: Rig | null = null;

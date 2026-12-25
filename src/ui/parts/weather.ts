@@ -6,6 +6,7 @@ import { attr, h, icon, ja, roving } from '../core/dom';
 
 export const WEATHER: Record<WeatherId, { name: string; icon: IconName }> = {
   clear: { name: 'Clear', icon: 'clearSky' },
+  mist: { name: 'Fine rain', icon: 'mist' },
   drizzle: { name: 'Drizzle', icon: 'drizzle' },
   downpour: { name: 'Downpour', icon: 'downpour' },
   smog: { name: 'Smog', icon: 'smog' },
