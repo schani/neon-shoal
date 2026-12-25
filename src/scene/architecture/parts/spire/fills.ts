@@ -21,9 +21,9 @@ export function units({ c, drafted }: Front, x0: number, x1: number, usual: Fill
 
 /**
  * The plan's openings as units side by side from x0 to x1. What parts two of them is a mullion, or a piece of wall where it is
- * wider than `wall`.
+ * wider than `wall`. `stray`: share of its unit by which a mullion may miss the ones above and below.
  */
-export function tiles(f: Front, [x0, x1]: readonly [number, number], y0: number, y1: number, usual: Fill = 'glass', wall = 0.55): Bay[] {
+export function tiles(f: Front, [x0, x1]: readonly [number, number], y0: number, y1: number, { usual = 'glass', wall = 0.55, stray = 0 }: { usual?: Fill; wall?: number; stray?: number } = {}): Bay[] {
   if (x1 - x0 < 0.4) return [];
   const out: Bay[] = [];
   const add = (b: Omit<Bay, 'i' | 'y0' | 'y1'>) => out.push({ ...b, i: out.length, y0: b.what === 'door' ? 0 : y0, y1 });
@@ -33,7 +33,8 @@ export function tiles(f: Front, [x0, x1]: readonly [number, number], y0: number,
     const next = list[i + 1]?.x0;
     const start = b.x0 - at > wall ? b.x0 : at;
     if (start > at) add({ what: 'solid', x0: at, x1: start });
-    const end = (next ?? x1) - b.x1 > wall ? b.x1 : next === undefined ? x1 : (b.x1 + next) / 2;
+    const miss = next === undefined ? 0 : (hash(f.c.cell * 4 + f.c.wall.edge, f.c.level, i, 706) - 0.5) * stray * Math.min(b.x1 - b.x0, list[i + 1]!.x1 - next);
+    const end = (next ?? x1) - b.x1 > wall ? b.x1 : next === undefined ? x1 : (b.x1 + next) / 2 + miss;
     add({ ...b, x0: start, x1: end });
     at = end;
   });

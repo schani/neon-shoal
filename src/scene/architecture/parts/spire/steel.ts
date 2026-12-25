@@ -9,8 +9,8 @@ import { type Bay, between, type Family, type Front, piers } from './shaft';
 import { bar, boss, course, rib, shelf } from './solids';
 
 const GLASS_DEEP = 0.2;
-/** Top of the spandrel. */
-const curb = (f: Front): number => 0.42 + 0.6 * f.s.v[1]!;
+/** Top of the spandrel, one of three in a zone: the floors behind were let to different people. */
+const curb = (f: Front): number => 0.36 + 0.34 * f.s.v[1]! + 0.34 * Math.floor(3 * f.d.b.rnd(1500 + f.c.level) ** 1.5);
 /** Some curtain walls reach the corner, others hang between heavy piers. */
 const stout = (f: Front): number => 0.24 + 0.36 * f.d.b.rnd(130);
 
@@ -60,7 +60,7 @@ const glassWall = (w: MeshWriter, f: Front, bays: readonly Bay[]): void => {
 
 /** Black curtain wall between stone piers. Rhythms: hairline mullions, steel rails, tall fins. */
 export const glass: Family = {
-  plan: (f) => tiles(f, between(f, GLASS_DEEP, stout(f)), curb(f), f.h - 0.03),
+  plan: (f) => tiles(f, between(f, GLASS_DEEP, stout(f)), curb(f), f.h - 0.03, { stray: [0.9, 0.5, 0][f.rhythm]! }),
   draw: glassWall,
   face: 0.1,
 };

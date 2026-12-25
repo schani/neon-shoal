@@ -98,7 +98,7 @@ const cast = (bay: Range, uneven: number, bare: number, order: Zone['order']): Z
 
 /** How each family divides its fronts. The three ways of a family are the rhythms its drawing knows. */
 export const RULES: Record<Scheme, Rules<Kind>> = {
-  glass: rules([units([1.1, 1.8], 0.15, 0.2, true), units([1.3, 2], 0.2), units([0.9, 2], 0.9)], [VOID, STACK, BLIND], 0.5),
+  glass: rules([units([1.1, 1.8], 0.15, 0.2, true), units([1.3, 2], 0.2), units([0.9, 2], 0.9)], [VOID, STACK, { ...BLIND, chance: 0.7, share: 0.4 }], 0.7),
   crate: rules([units([1.6, 2.3], 0.3), units([1.05, 1.5], 0.25), units([1.4, 2], 0.3)], [STACK, BLIND], 0.5, 0.9),
   fins: rules([units([1.15, 1.75], 0.15), units([1, 2], 1), units([1.9, 2.9], 0.3)], [VOID, STACK, BLIND], 0.5),
   brace: rules([units([1.1, 1.7], 0.15), units([1, 2], 0.9), units([1.3, 2], 0.25)], [VOID, STACK, { ...BLIND, chance: 0.35 }], 0.5),
@@ -116,5 +116,5 @@ export const RULES: Record<Scheme, Rules<Kind>> = {
     { ...units([1.8, 2.8], 0.9, 1.2), pier: [0.14, 0.6], order: 'free' },
     { ...units([2.6, 3.6], 0.6, 0.6), pier: [0.14, 0.3] },
   ], [{ ...STACK, chance: 0.4 }], 0.55, 1),
-  bands: rules([units([1.1, 2], 0.8, 0.2, true), units([1.4, 2], 0.2, 0.2, true), units([1.3, 2], 0.3, 0.2, true)], [{ ...VOID, chance: 0.4 }, STACK, { ...BLIND, chance: 0.75, share: 0.4 }], 0.5),
+  bands: rules([units([1.1, 2], 0.8, 0.2, true), units([1.4, 2], 0.2, 0.2, true), units([1.3, 2], 0.3, 0.2, true)], [{ ...VOID, chance: 0.4 }, STACK, { ...BLIND, chance: 0.75, share: 0.4 }], 0.65),
 };

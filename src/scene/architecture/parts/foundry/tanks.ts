@@ -23,8 +23,8 @@ function tankRadius(c: RoomCtx): number {
   return r;
 }
 
-/** What stiffens a side of the frame, floor by floor: rods, knees, sheets against the wind, nothing where a door leads out. */
-const TIES = ['cross', 'panel', 'rise', 'knees', 'louvre', 'fall', 'bare'] as const;
+/** What stiffens a side of the frame, floor by floor: rods, one or two, knees, sheets against the wind, nothing where a door leads out. */
+const TIES = ['cross', 'panel', 'knees', 'rise', 'louvre', 'panel', 'bare'] as const;
 
 export function frame(c: WallCtx): readonly Part[] {
   const e = c.wall.edge;
@@ -38,8 +38,9 @@ export function frame(c: WallCtx): readonly Part[] {
 function tie(w: MeshWriter, c: WallCtx, k: Look, { what, x0, x1, y0, y1 }: Part): void {
   const z = -0.14;
   steel(w, k);
-  if (what === 'cross' || what === 'rise') brace(w, [x0, y0], [x1, y1], z);
-  if (what === 'cross' || what === 'fall') brace(w, [x0, y1], [x1, y0], z - 0.06);
+  const falls = c.frnd(c.wall.edge, 940 + c.level) < 0.5;
+  if (what === 'cross' || (what === 'rise' && !falls)) brace(w, [x0, y0], [x1, y1], z);
+  if (what === 'cross' || (what === 'rise' && falls)) brace(w, [x0, y1], [x1, y0], z - 0.06);
   if (what === 'knees') {
     const s = Math.min(1.1, (x1 - x0) * 0.35);
     brace(w, [x0, y1 - s], [x0 + s, y1], z);

@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
-import { did, type Feature, jambs, type Opening, type Rect, stain } from '../../plan';
+import { did, type Feature, jambs, type Opening, pierced, type Rect, stain } from '../../plan';
 import { fit, fitting } from './additions';
 import { wallRnd } from './design';
 import { cuts, infill, tiles } from './fills';
@@ -63,8 +63,8 @@ function finWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   if (c.frnd(c.wall.edge, 30 + c.level) < 0.35) w.decal('leak', x0 + 0.1, 0, Math.min(x1, x0 + 1.4), sill, -0.24, { seed: c.rnd(31), opacity: 0.8 });
 }
 
-/** Lower and upper edge of a ribbon of windows. */
-const ribbon = (f: Front): readonly [number, number] => [[0.86, 1.3, 0.6][f.rhythm]! + 0.32 * f.s.v[1]!, [2.8, 2.66, 2.9][f.rhythm]! + 0.14 * f.s.v[2]!];
+/** Lower and upper edge of a ribbon of windows; no floor is quite as open as the next. */
+const ribbon = (f: Front): readonly [number, number] => [[0.86, 1.2, 0.6][f.rhythm]! + 0.2 * f.s.v[1]! + 0.42 * f.d.b.rnd(1500 + f.c.level), [2.8, 2.66, 2.9][f.rhythm]! + 0.14 * f.s.v[2]! - 0.3 * f.d.b.rnd(1540 + f.c.level) ** 2];
 
 const BAND_DEEP = 0.56;
 
@@ -72,7 +72,7 @@ const BAND_DEEP = 0.56;
 export const bands: Family = {
   plan(f) {
     const [y0, y1] = ribbon(f);
-    return tiles(f, between(f, BAND_DEEP, 0.22), y0, y1 + 0.06);
+    return tiles(f, between(f, BAND_DEEP, 0.22), y0, y1 + 0.06, { stray: 0.7 });
   },
   draw: bandWall,
   face: 0.38,
@@ -137,7 +137,7 @@ export const crate: Family = {
   plan(f) {
     const { c, h } = f;
     const { lip, splay, sill } = mould(f);
-    return tiles(f, between(f, CRATE_DEEP, 0.13), sill, h - 0.36, 'glass', 1).map((b) => {
+    return tiles(f, between(f, CRATE_DEEP, 0.13), sill, h - 0.36, { wall: 1 }).map((b) => {
       const turn = f.rhythm === 2 ? ((c.level + b.i) % 2 ? 0.7 : -0.7) * splay : 0;
       return { ...b, what: b.what === 'unit' ? 'solid' : b.what, x0: b.x0 + lip + splay + turn, x1: b.x1 - lip - splay + turn };
     });
@@ -154,7 +154,6 @@ function crateWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   const n = bays.length;
   const { lip, splay } = mould(f);
   if (!f.down) shelf(w, x0, x1, 0, -deep, 0.28, false);
-  dark(w).rect(x0, 0, x1, h, 0.2);
   for (const bay of bays) {
     const { what, i, x0: c0, x1: c1, y1: d1 } = bay;
     const d0 = what === 'door' ? 0.02 : bay.y0;
@@ -165,7 +164,8 @@ function crateWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
     const shift = f.rhythm === 2 ? ((c.level + i) % 2 ? 0.7 : -0.7) * splay : 0;
     const [a, b] = [mid - shift - half + (i ? 0.01 : 0), mid - shift + half - (i < n - 1 ? 0.01 : 0)];
     const [e0, e1] = [0.012, h - 0.012];
-    // The front lip is one frame, its splays fall back to a flat reveal around the pane.
+    // Shadow in the joints; the front lip is one frame, its splays fall back to a flat reveal around the pane.
+    pierced(dark(w), { x0: i ? a - 0.01 : a, y0: 0, x1: i < n - 1 ? b + 0.01 : b, y1: h }, [{ x0: a + lip / 2, y0: e0 + lip / 2, x1: b - lip / 2, y1: e1 - lip / 2 }], out - 0.03);
     cast(w, k.body, k.color, seed, 0.18);
     w.rect(a, e0, a + lip, e1, out).rect(b - lip, e0, b, e1, out).rect(a + lip, e1 - lip, b - lip, e1, out).rect(a + lip, e0, b - lip, e0 + lip, out);
     const z = -deep + 0.14;
@@ -198,7 +198,7 @@ const JAMB = 0.16;
 export const terrace: Family = {
   plan(f) {
     const { s, c, h } = f;
-    const flats = tiles(f, between(f, HOME_DEEP, 0.24), 0.05, h - 0.24, 'room');
+    const flats = tiles(f, between(f, HOME_DEEP, 0.24), 0.05, h - 0.24, { usual: 'room', stray: 0.3 });
     const n = flats.length;
     if (!n) return [];
     const at = [flats[0]!.x0, ...flats.map((o) => o.x1)];

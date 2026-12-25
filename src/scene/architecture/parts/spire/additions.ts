@@ -88,7 +88,6 @@ export function fitting(f: Front, x0: number, x1: number, n: number): Bay[] {
     return { what, i, x0: x, x1: x + w2, y0: y, y1: y + high };
   });
 }
-export const isFitting = (o: Bay): boolean => o.what in SIZES;
 const SIZES: Record<(typeof FITTINGS)[number], readonly [w: number, h: number]> = { slit: [0.5, 1.1], vent: [0.45, 0.45], patch: [1.1, 0.8], lamp: [0.3, 0.3], hatch: [0.7, 1], cooler: [0.95, 0.7], grille: [0.9, 0.7] };
 
 /** Draw a fitting on a wall at depth z. */
