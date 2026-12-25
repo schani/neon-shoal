@@ -3,6 +3,7 @@ import { uniform } from 'three/tsl';
 import type { CrowdStats } from './actors/people/crowd';
 import { AudioEngine } from './audio/audio';
 import { Environment } from './environment';
+import { FarShore } from './farshore/farShore';
 import { Fog } from './fog/fog';
 import { type Stream, STREAMS } from './geometry/meshWriter';
 import { RadianceVolume } from './gi/radianceVolume';
@@ -93,6 +94,7 @@ export class Engine {
   readonly props: Props;
   /** Cars, boats, drones and the airship. */
   readonly fleet: Fleet;
+  readonly farShore: FarShore;
   readonly water: Water;
   readonly weather: WeatherFx;
   readonly pipeline: Pipeline;
@@ -140,7 +142,8 @@ export class Engine {
     };
     this.sky = new Sky(renderer, this.scene);
     this.sky.fit(FEATURES[quality].coarser);
-    this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog);
+    this.farShore = new FarShore(this.scene, this.sky);
+    this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog, this.farShore.boxes);
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
     for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
@@ -299,6 +302,7 @@ export class Engine {
     this.spare.run((ms) => this.lights.settle(ms), this.lights.rush);
     this.gi.update(dt);
     this.fog.update(dt, this.camera);
+    this.farShore.update(this.camera);
     this.water.update(dt);
     this.weather.update(dt, this.camera);
     this.fleet.update(this.camera, this.renderer.domElement.height);

@@ -1,4 +1,5 @@
 import { type Kit, type Paint, type Random, Skin } from './kit';
+import { lengthOf } from './names';
 
 export const plain = (tint: number, seed = 0.5): Paint => ({ skin: Skin.plain, tint, seed });
 export const lamp = (tint: number, strength = 0.6, beat = 0): Paint => ({ skin: Skin.lamp, tint, seed: strength, beat });
@@ -92,6 +93,11 @@ export function tower(k: Kit, rnd: Random, o: Block): void {
   } else k.lamp(a + w * 0.2, b, top + 0.7, 1.1, { ...RED, beat: 0.3 + rnd() * 0.5 });
 }
 
+/** Name in lights, facing the bay from `y` up. */
+export function sign(k: Kit, a: number, b: number, y: number, high: number, name: number, tint: number): void {
+  k.panel(a, b, high * lengthOf(name), y, high, { skin: Skin.sign, tint, beat: name / 16 });
+}
+
 /** Lamps on masts every `step` metres. */
 export function lamps(k: Kit, a0: number, a1: number, b: number, y: number, step: number, tint: number, high = 8, strength = 0.6): void {
   for (let a = a0 + step / 2; a < a1; a += step) {
@@ -182,17 +188,17 @@ export function ship(k: Kit, rnd: Random, kind: Ship, a: number, b: number, leng
   k.hull(a, b, length, beam, deck, { ...plain(side, 0.7), flood }, { ...plain(kind === 'tanker' ? 0x6b3b2c : 0x57534b), flood });
   const stern = a - length * 0.38;
   if (kind === 'barge') {
-    k.box(stern, b, 8, 9, deck, deck + 7, { skin: Skin.offices, tint: 0xc7c4b8, seed: 0.9 });
+    k.box(stern, b, 8, 9, deck, deck + 7, { skin: Skin.offices, tint: 0x9c988c, seed: 0.9 });
     towerCrane(k, a + length * 0.12, b, deck, 16, rnd() * 6, 0.9, 0xc08a2c);
     return;
   }
   if (kind === 'liner') {
-    for (let i = 0; i < 4; i++) k.box(a - length * 0.03 - i * 3, b, length * (0.76 - i * 0.07), beam * (0.92 - i * 0.05), deck + i * 3, deck + (i + 1) * 3, { skin: Skin.flats, tint: 0xe4e4de, seed: 0.97 });
+    for (let i = 0; i < 4; i++) k.box(a - length * 0.03 - i * 3, b, length * (0.76 - i * 0.07), beam * (0.92 - i * 0.05), deck + i * 3, deck + (i + 1) * 3, { skin: Skin.flats, tint: 0xbcbab0, seed: 0.97, beat: 1 });
     k.drum(a - length * 0.12, b, 3.2, 2.6, deck + 12, deck + 20, plain(0x8a2a22), undefined, 10);
   } else {
     const bridge = kind === 'boxes' ? 24 : 17;
-    k.box(stern, b, 11, beam * 0.86, deck, deck + bridge, { skin: Skin.flats, tint: 0xdcdcd4, seed: 0.93, flood });
-    k.box(stern + 1, b, 7, beam * 1.06, deck + bridge, deck + bridge + 3, { skin: Skin.offices, tint: 0xdcdcd4, seed: 0.95 });
+    k.box(stern, b, 11, beam * 0.86, deck, deck + bridge, { skin: Skin.flats, tint: 0xaeaba0, seed: 0.93, beat: 1, flood });
+    k.box(stern + 1, b, 7, beam * 1.06, deck + bridge, deck + bridge + 3, { skin: Skin.offices, tint: 0xa09d93, seed: 0.95 });
     k.drum(stern - 9, b, 2.6, 2.2, deck, deck + bridge + 4, plain(side), undefined, 8);
     if (kind === 'boxes') stacks(k, rnd, a + length * 0.05, b, Math.floor((length * 0.66) / 12.6), Math.floor((beam * 0.94) / 5) * 2, deck, 6, flood);
     if (kind === 'bulk')

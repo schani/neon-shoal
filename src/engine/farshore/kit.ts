@@ -10,7 +10,7 @@ export interface Paint {
   tint: number;
   /** 0..1: what is lit, how it is laid out. A lamp's strength. */
   seed?: number;
-  /** A lamp's pace of blinking; 0 burns steadily. */
+  /** A lamp's pace of blinking; 0 burns steadily. On a wall with windows: how much smaller than usual they are. On a sign: which name. */
   beat?: number;
   /** 0..1: how much floodlight falls here at night. */
   flood?: number;
@@ -26,14 +26,30 @@ export const TALLEST = 255;
 /** Slices of the circle, each drawn or left out as one. */
 const SECTORS = 18;
 
-/** Corners, faces and looks of one slice. */
+/** Corners, faces and looks of one slice, four corners a face. */
 class Slice {
-  readonly position: number[] = [];
-  readonly normal: number[] = [];
-  readonly face: number[] = [];
-  readonly look: number[] = [];
-  readonly tint: number[] = [];
-  readonly index: number[] = [];
+  count = 0;
+  position = new Float32Array(3 * ROOM);
+  normal = new Int8Array(4 * ROOM);
+  face = new Float32Array(4 * ROOM);
+  look = new Uint8Array(4 * ROOM);
+  tint = new Uint8Array(4 * ROOM);
+
+  /** Number of the first of four new corners. */
+  add(): number {
+    const { count } = this;
+    this.count += 4;
+    if (this.count * 3 > this.position.length) for (const k of ['position', 'normal', 'face', 'look', 'tint'] as const) this[k] = grown(this[k]) as never;
+    return count;
+  }
+}
+
+/** Corners a slice starts with. */
+const ROOM = 8192;
+function grown<T extends Float32Array | Int8Array | Uint8Array>(old: T): T {
+  const next = new (old.constructor as new (n: number) => T)(old.length * 2);
+  next.set(old);
+  return next;
 }
 
 export type Random = () => number;
@@ -141,7 +157,7 @@ export class Kit {
     });
   }
 
-  /** Ship's hull with its bow towards +a, afloat round (a, b). */
+  /** Ship's hull with its bow towards +a, afloat round (a, b), red below its load line. */
   hull(a: number, b: number, length: number, beam: number, deck: number, paint: Paint, over: Paint): void {
     const outline = (sheer: number): [number, number][] => [[-0.5, -0.36 * sheer], [-0.44, -0.5], [0.3, -0.5], [0.42, -0.34 * sheer], [0.5 * (0.96 + 0.04 * sheer), 0], [0.42, 0.34 * sheer], [0.3, 0.5], [-0.44, 0.5], [-0.5, 0.36 * sheer]];
     const [low, high] = [outline(0.75), outline(1)];
@@ -149,9 +165,16 @@ export class Kit {
     const put = ([p, q]: [number, number], y: number): Point => [a + p * length, y, b + q * beam];
     low.forEach((p, i) => {
       const j = (i + 1) % low.length;
-      const [l0, l1, h1, h0] = [put(p, -1), put(low[j]!, -1), put(high[j]!, deck + (j === 4 ? 2.4 : 0)), put(high[i]!, deck + (i === 4 ? 2.4 : 0))];
-      const step = Math.hypot(l1[0] - l0[0], l1[2] - l0[2]);
-      this.quad([l1, l0, h0, h1], [run + step, -1, run, -1, run, deck, run + step, deck], length * 2, deck, paint);
+      const step = Math.hypot((low[j]![0] - p[0]) * length, (low[j]![1] - p[1]) * beam);
+      const line = deck * 0.2;
+      const swell = ([a0, b0]: [number, number], [a1, b1]: [number, number], y: number): Point => {
+        const t = (y + 1) / (deck + 1);
+        return put([a0 + (a1 - a0) * t, b0 + (b1 - b0) * t], y);
+      };
+      const top = (k: number): Point => put(high[k]!, deck + (k === 4 ? 2.4 : 0));
+      const [l0, l1, m0, m1] = [put(p, -1), put(low[j]!, -1), swell(p, high[i]!, line), swell(low[j]!, high[j]!, line)];
+      this.quad([l1, l0, m0, m1], [run + step, -1, run, -1, run, line, run + step, line], length * 2, deck, { ...paint, tint: 0x6a2018 });
+      this.quad([m1, m0, top(i), top(j)], [run + step, line, run, line, run, deck, run + step, deck], length * 2, deck, paint);
       run += step;
       this.quad([[a, deck, b], put(high[j]!, deck), put(high[i]!, deck), [a, deck, b]], [9, 9, 2, 2, 2, 2, 9, 9], length, beam, over);
     });
@@ -175,41 +198,54 @@ export class Kit {
 
   /** Any flat piece. Corners run anticlockwise as seen, `place` holds their metres on it. */
   quad(p: readonly [Point, Point, Point, Point], place: readonly number[], w: number, h: number, paint: Paint, normals?: readonly Point[]): void {
-    const { cos, sin } = this;
-    const [e, f] = [1, 2].map((k) => [0, 1, 2].map((i) => p[k === 2 ? 3 : 1]![i]! - p[0][i]!)) as [number[], number[]];
-    const g = f[0] === e[0] && f[1] === e[1] && f[2] === e[2] || Math.hypot(...f) < 1e-6 ? [0, 1, 2].map((i) => p[2][i]! - p[0][i]!) : f;
-    const flat: Point = [e[1]! * g[2]! - e[2]! * g[1]!, e[2]! * g[0]! - e[0]! * g[2]!, e[0]! * g[1]! - e[1]! * g[0]!];
-    const [mx, mz] = this.world((p[0][0] + p[2][0]) / 2, (p[0][2] + p[2][2]) / 2);
-    const s = this.slices[Math.floor((Math.atan2(mx, mz) / (Math.PI * 2) + 1) * SECTORS) % SECTORS]!;
-    const base = s.position.length / 3;
-    const look = [paint.skin, (paint.seed ?? 0.5) * 255, (paint.beat ?? 0) * 255, (paint.flood ?? 0) * 255];
-    const tint = [(paint.tint >> 16) & 255, (paint.tint >> 8) & 255, paint.tint & 255, 255];
+    const { cos, sin, x, z } = this;
+    const [o, q, r] = p;
+    // The last corner may coincide with the first or the third.
+    let [fa, fy, fb] = [p[3][0] - o[0], p[3][1] - o[1], p[3][2] - o[2]];
+    if (fa * fa + fy * fy + fb * fb < 1e-9) [fa, fy, fb] = [r[0] - o[0], r[1] - o[1], r[2] - o[2]];
+    const [ea, ey, eb] = [q[0] - o[0], q[1] - o[1], q[2] - o[2]];
+    const flat: Point = [ey * fb - eb * fy, eb * fa - ea * fb, ea * fy - ey * fa];
+    const [ma, mb] = [(o[0] + r[0]) / 2, (o[2] + r[2]) / 2];
+    const s = this.slices[Math.floor((Math.atan2(x + ma * cos + mb * sin, z - ma * sin + mb * cos) / (Math.PI * 2) + 1) * SECTORS) % SECTORS]!;
+    const base = s.add();
     for (let i = 0; i < 4; i++) {
       const [a, y, b] = p[i]!;
-      const [na, ny, nb] = normals?.[i] ?? flat;
-      const l = Math.hypot(na, ny, nb) || 1;
-      s.position.push(this.x + a * cos + b * sin, y, this.z - a * sin + b * cos);
-      s.normal.push(((na * cos + nb * sin) / l) * 127, (ny / l) * 127, ((nb * cos - na * sin) / l) * 127, 0);
-      s.face.push(place[i * 2]!, place[i * 2 + 1]!, w, h);
-      s.look.push(...look);
-      s.tint.push(...tint);
+      const [na, ny, nb] = normals ? normals[i]! : flat;
+      const l = 127 / (Math.hypot(na, ny, nb) || 1);
+      const [k3, k4] = [(base + i) * 3, (base + i) * 4];
+      s.position[k3] = x + a * cos + b * sin;
+      s.position[k3 + 1] = y;
+      s.position[k3 + 2] = z - a * sin + b * cos;
+      s.normal[k4] = (na * cos + nb * sin) * l;
+      s.normal[k4 + 1] = ny * l;
+      s.normal[k4 + 2] = (nb * cos - na * sin) * l;
+      s.face[k4] = place[i * 2]!;
+      s.face[k4 + 1] = place[i * 2 + 1]!;
+      s.face[k4 + 2] = w;
+      s.face[k4 + 3] = h;
+      s.look[k4] = paint.skin;
+      s.look[k4 + 1] = (paint.seed ?? 0.5) * 255;
+      s.look[k4 + 2] = (paint.beat ?? 0) * 255;
+      s.look[k4 + 3] = (paint.flood ?? 0) * 255;
+      s.tint[k4] = paint.tint >> 16;
+      s.tint[k4 + 1] = paint.tint >> 8;
+      s.tint[k4 + 2] = paint.tint;
+      s.tint[k4 + 3] = 255;
     }
-    s.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 
-  /** One mesh a slice; empty ones are left out. */
+  /** One mesh a slice. */
   geometries(): BufferGeometry[] {
-    return this.slices.filter((s) => s.index.length).map((s) => {
-      const g = new BufferGeometry();
-      g.setAttribute('position', new BufferAttribute(Float32Array.from(s.position), 3));
-      g.setAttribute('normal', new BufferAttribute(Int8Array.from(s.normal), 4, true));
-      g.setAttribute('face', new BufferAttribute(Float32Array.from(s.face), 4));
-      g.setAttribute('look', new BufferAttribute(Uint8Array.from(s.look), 4, true));
-      g.setAttribute('tint', new BufferAttribute(Uint8Array.from(s.tint), 4, true));
-      g.setIndex(new BufferAttribute(s.position.length / 3 > 65535 ? Uint32Array.from(s.index) : Uint16Array.from(s.index), 1));
-      g.computeBoundingBox();
-      g.computeBoundingSphere();
-      return g;
+    return this.slices.map(({ count, position, normal, face, look, tint }) => {
+      const index = new Uint16Array(count * 1.5);
+      for (let i = 0, v = 0; v < count; v += 4, i += 6) index.set([v, v + 1, v + 2, v, v + 2, v + 3], i);
+      return new BufferGeometry()
+        .setAttribute('position', new BufferAttribute(position.slice(0, count * 3), 3))
+        .setAttribute('normal', new BufferAttribute(normal.slice(0, count * 4), 4, true))
+        .setAttribute('face', new BufferAttribute(face.slice(0, count * 4), 4))
+        .setAttribute('look', new BufferAttribute(look.slice(0, count * 4), 4, true))
+        .setAttribute('tint', new BufferAttribute(tint.slice(0, count * 4), 4, true))
+        .setIndex(new BufferAttribute(index, 1));
     });
   }
 
@@ -222,17 +258,19 @@ export class Kit {
   private raise(a: number, b: number, w: number, d: number, top: number): void {
     if (Math.min(w, d) < 3) return;
     const scale = TEXELS / (REACH * 2);
-    const [x, z] = this.world(a, b);
-    const { cos, sin } = this;
-    const value = Math.min(255, Math.max(0, Math.round((top / TALLEST) * 255)));
-    const r = Math.hypot(w, d) / 2;
-    const [i0, i1, j0, j1] = [x - r, x + r, z - r, z + r].map((v) => Math.min(TEXELS - 1, Math.max(0, Math.floor((v + REACH) * scale)))) as [number, number, number, number];
-    for (let j = j0; j <= j1; j++)
+    const { cos, sin, heights } = this;
+    const value = Math.min(255, Math.round((top / TALLEST) * 255));
+    // In texels from here on.
+    const [x, z] = [(this.x + a * cos + b * sin + REACH) * scale - 0.5, (this.z - a * sin + b * cos + REACH) * scale - 0.5];
+    const [hw, hd] = [(w / 2) * scale, (d / 2) * scale];
+    const [rx, rz] = [Math.abs(hw * cos) + Math.abs(hd * sin), Math.abs(hw * sin) + Math.abs(hd * cos)];
+    const [i0, i1] = [Math.max(0, Math.ceil(x - rx)), Math.min(TEXELS - 1, Math.floor(x + rx))];
+    for (let j = Math.max(0, Math.ceil(z - rz)); j <= Math.min(TEXELS - 1, Math.floor(z + rz)); j++) {
+      const dz = j - z;
       for (let i = i0; i <= i1; i++) {
-        const [dx, dz] = [(i + 0.5) / scale - REACH - x, (j + 0.5) / scale - REACH - z];
-        if (Math.abs(dx * cos - dz * sin) > w / 2 || Math.abs(dx * sin + dz * cos) > d / 2) continue;
-        const k = j * TEXELS + i;
-        if (this.heights[k]! < value) this.heights[k] = value;
+        const dx = i - x;
+        if (heights[j * TEXELS + i]! < value && Math.abs(dx * cos - dz * sin) <= hw && Math.abs(dx * sin + dz * cos) <= hd) heights[j * TEXELS + i] = value;
       }
+    }
   }
 }

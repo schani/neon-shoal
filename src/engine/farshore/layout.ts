@@ -1,4 +1,4 @@
-import { type Block, COLD, flats, house, lamp, lamps, mast, pick, plain, quayCrane, RED, ship, type Ship, SODIUM, span, stacks, tower, towerCrane } from './buildings';
+import { type Block, COLD, flats, house, lamp, lamps, mast, pick, plain, quayCrane, RED, ship, type Ship, sign, SODIUM, span, stacks, tower, towerCrane } from './buildings';
 import { Kit, type Paint, type Random, random, Skin } from './kit';
 
 /** Level of the quays, and how far inland the city goes. */
@@ -98,7 +98,7 @@ const centre: District = (s) => {
     const o: Block = { a, b, w: w * 0.8, d: d * 0.8, y: QUAY, h, paint: paint(skin, pick(rnd, skin === Skin.glass ? GLASS : CONCRETE), rnd) };
     if (h > 60) tower(k, rnd, o);
     else house(k, rnd, o);
-    if (row < 3 && signs < 4 && h > 40 && rnd() < 0.4) k.panel(a, b - o.d / 2 - 0.4, o.w * 0.62, QUAY + h - 13, 9, { skin: Skin.sign, tint: [0xff3a5c, 0x37c8ff, 0xffb040, 0xe8f0ff][signs++]!, seed: rnd() });
+    if (row < 3 && signs < 4 && h > 40 && rnd() < 0.4) sign(k, a, b - o.d / 2 - 0.4, QUAY + h - 11, 6.4, [1, 3, 5, 2][signs]!, [0xff3a5c, 0x37c8ff, 0xffb040, 0xe8f0ff][signs++]!);
   });
   behind(s, 345, 30, 92, 0.06);
 };
@@ -139,8 +139,8 @@ const oldTown: District = (s) => {
     if (h < 14 && rnd() < 0.6) k.gable(a, b, w, d, QUAY, QUAY + h, span(rnd, 2, 4), paint(Skin.flats, pick(rnd, BRICK), rnd), plain(pick(rnd, [0x5a4a40, 0x4c4f4c, 0x6e3f30])));
     else house(k, rnd, { a, b, w, d, y: QUAY, h, paint: paint(Skin.flats, pick(rnd, rnd() < 0.4 ? BRICK : PASTEL), rnd) });
   });
-  k.panel(-half * 0.3, 5, 11, QUAY + 13, 3.4, { skin: Skin.sign, tint: 0xff4a30, seed: 0.31 });
-  k.panel(half * 0.44, 5, 8, QUAY + 12, 4.4, { skin: Skin.sign, tint: 0x4cffb0, seed: 0.72 });
+  sign(k, -half * 0.3, 5, QUAY + 13, 3.6, 6, 0xff4a30);
+  sign(k, half * 0.44, 5, QUAY + 12, 4.4, 1, 0x4cffb0);
   behind(s, 222, 20, 66, 0.05);
 };
 
@@ -148,7 +148,8 @@ const yard: District = (s) => {
   const { k, rnd, half } = s;
   // Building hall, and the gantry over the dock.
   k.box(-half * 0.6, 74, 62, 108, QUAY, QUAY + 54, paint(Skin.shed, 0x7d8b92, rnd, 0.35), plain(0x676b6b));
-  k.panel(-half * 0.6, 19.4, 44, QUAY + 40, 8, { skin: Skin.sign, tint: 0xf0f4ff, seed: 0.55 });
+  sign(k, -half * 0.6, 19.4, QUAY + 39, 4.6, 0, 0xdfe8ff);
+  for (const e of [-15, 15]) k.box(-half * 0.6 + e, 19.6, 26, 0.8, QUAY, QUAY + 35, plain(e > 0 ? 0x4d5a60 : 0x59666b, 0.2));
   const [l, r, high] = [-half * 0.6 + 52, -half * 0.6 + 158, QUAY + 72];
   const blue: Paint = { ...plain(0x2f5f8c), flood: 0.55 };
   for (const b of [38, 56]) {
@@ -194,7 +195,7 @@ const godowns: District = (s) => {
     const h = span(rnd, 20, 42);
     const look = paint(rnd() < 0.6 ? Skin.piers : Skin.offices, pick(rnd, CONCRETE), rnd, 0.12);
     house(k, rnd, { a, b, w, d, y: QUAY, h, paint: look });
-    if (row === 0) k.panel(a, b - d / 2 - 0.3, w * 0.5, QUAY + h - 8, 5, { skin: Skin.sign, tint: pick(rnd, [0xf6f0e0, 0xff5a3c, 0x58b8ff]), seed: rnd() });
+    if (row === 0) sign(k, a, b - d / 2 - 0.3, QUAY + h - 8, 5, pick(rnd, [4, 7, 5]), pick(rnd, [0xf6f0e0, 0xff5a3c, 0x58b8ff]));
   });
   behind(s, 188, 26, 80, 0.06);
 };
@@ -242,7 +243,7 @@ const hill: District = (s) => {
       else house(k, rnd, o);
     });
   });
-  k.panel(-half * 0.2, 5, 14, QUAY + 17, 4, { skin: Skin.sign, tint: 0xffd070, seed: 0.13 });
+  sign(k, -half * 0.2, 5, QUAY + 17, 4, 2, 0xffd070);
   behind(s, 300, 60, 104, 0.05);
 };
 
