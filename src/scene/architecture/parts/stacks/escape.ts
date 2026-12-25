@@ -46,15 +46,18 @@ export function escape(w: MeshWriter, c: WallCtx, { x0, x1, r, on }: Feature<Kin
   const top = far - s * LANDING;
   const at = (t: number) => edge + (top - edge) * t;
   steel('core');
-  for (const z of [WALK + 0.03, DEEP - 0.03]) {
-    const q = [[edge, -0.02, z], [top, c.h - 0.02, z], [top, c.h - 0.26, z], [edge + s * 0.1, -0.02, z]] as const;
-    w.quad(q[0], q[1], q[2], q[3]).quad(q[3], q[2], q[1], q[0]);
+  for (const z of [WALK, DEEP - 0.04]) {
+    const [p, q] = [z, z + 0.04];
+    const [lo, hi] = [0.1, 0.24];
+    const face = (ya: number, za: number, yb: number, zb: number) => w.quad([edge, ya - lo, za], [top, c.h + ya - lo, za], [top, c.h + yb - lo, zb], [edge, yb - lo, zb]);
+    if (right) face(0, q, hi, q), face(hi, p, 0, p), face(hi, q, hi, p), face(0, p, 0, q);
+    else face(hi, q, 0, q), face(0, p, hi, p), face(hi, p, hi, q), face(0, q, 0, p);
   }
   steel('detail');
   const steps = 13;
   for (let i = 1; i < steps; i++) {
     const [x, y] = [at((i - 0.5) / steps), (c.h * i) / steps];
-    w.box(x - 0.11, y - 0.025, WALK + 0.03, x + 0.11, y, DEEP - 0.03, 'kf');
+    w.box(x - 0.11, y - 0.025, WALK + 0.04, x + 0.11, y, DEEP - 0.04, 'kf');
   }
   bar(edge, RAIL * 0.9, DEEP, top, c.h + RAIL * 0.9, DEEP);
   for (const t of [0.33, 0.67]) bar(at(t), c.h * t, DEEP - 0.02, at(t), c.h * t + RAIL * 0.9, DEEP - 0.02, 0.014);

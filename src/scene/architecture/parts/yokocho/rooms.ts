@@ -103,6 +103,9 @@ const small: Draw = (w, c, o, lot) => {
   if (seed > 0.78 && c.level < 6) w.emit((o.x0 + o.x1) / 2, o.y0 + 0.3, o.z + 0.4, 0xffb878, 0.5);
 };
 
+/** Depth to be had behind an opening, clear of the reveals round the corner. */
+const behind = (c: WallCtx, o: Room, most: number): number => roomBehind(c, { x0: o.x0 - 0.25, x1: o.x1 + 0.25, y0: 0, y1: 1 }, most);
+
 /** Passage behind a rail, sliding doors along it. */
 const veranda: Draw = (w, c, o, lot) => {
   const { frame, seed } = lookOf(o, lot);
@@ -110,7 +113,7 @@ const veranda: Draw = (w, c, o, lot) => {
   const span = o.x1 - o.x0;
   const DEEP = 0.8 + 0.2 * lot.rnd(59);
   const shut = did(o, 'glazed');
-  if (shut || roomBehind(c, { x0: o.x0, x1: o.x1, y0: 0, y1: 1 }, DEEP + o.reveal) < DEEP + o.reveal) {
+  if (shut || behind(c, o, DEEP + o.reveal) < DEEP + o.reveal) {
     // Closed off with whatever sashes were left from another house.
     const t = (k: number) => (shut ? shut.r(100 + k) : r(60 + k));
     const y = 0.6 + 0.4 * t(0);
@@ -222,7 +225,7 @@ const strip: Draw = (w, _c, o, lot) => {
 const landing: Draw = (w, c, o, lot) => {
   const { r, z } = o;
   const span = o.x1 - o.x0;
-  const room = roomBehind(c, { x0: o.x0, x1: o.x1, y0: 0, y1: 1 }, 1);
+  const room = behind(c, o, 1);
   const DEEP = Math.min(room - o.reveal, 0.75 + 0.2 * lot.rnd(59));
   const front = z - o.reveal;
   const paint = mixColor(lot.paint, pick([0x7a3a34, 0x3a4a5c, 0x6a6a60, 0x40544a, 0x7a6a40], r(1)), 0.6);

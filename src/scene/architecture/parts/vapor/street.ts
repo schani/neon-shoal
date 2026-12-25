@@ -3,6 +3,7 @@ import type { WallCtx } from '../../context';
 import { type Choices, choose, downlight, face, HALOGEN, mixColor, shade, sheet, slats, TUNGSTEN, wallSign } from '../common';
 import { doorLamp, eyebrow, frame, free, leaf, weather } from './facade';
 import { steelLetters, wordWidth } from './letters';
+import { line, tubeOf } from './neon';
 import { body, chrome, lit, type Look, steel, stone, trim } from './look';
 import { cut, nose, type Opening, openWall, type Path, plate, sheetAlong, stand, sweep } from './outline';
 import type { Unit } from './plan';
@@ -78,6 +79,8 @@ export function groundFloor(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   body(w.stream('core'), k);
   openWall(w, p, c.h, holes);
   plinth(w, p, k, holes);
+  // Over whoever trades here, the owner had a line of it too.
+  if (kind !== 'back' && kind !== 'flats' && k.tubes !== 'none' && c.frnd(e, 52) < 0.65) line(w, p, a + 0.1, b - 0.1, c.h - 0.14, tubeOf(k, c.frnd(e, 53), 0.12), 1.3);
   const units = holes.map((o) => o.unit);
   weather(w, c, k, units, a, b, foot, kind === 'back' ? c.h : 3);
   for (let x = a; x < b - 1; x += 1.6) if (units.every((o) => o.y0 > 0.8 || o.u1 < x || o.u0 > x + 1.5)) w.decal('grime', x, foot, x + 1.5, foot + 0.7, 0, { seed: r(20 + Math.round(x)), opacity: 0.7 });
@@ -177,7 +180,7 @@ function hotel(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole, blo
   const reach = 1.1 + 0.8 * v(8);
   canopy(w, c, k, m - out, m + out, reach, y0, y1, 0.25 + 0.65 * v(9), c.frnd(e, 41));
   const h = 0.32 + 0.14 * v(10);
-  if (wordWidth(k.name, h) < out * 1.8) steelLetters(w, k.name, m, y1, reach - 0.2, h, { paint: k.steel, lamp: k.lamp, seed: k.rnd(31), alive: 0.88 });
+  if (wordWidth(k.name, h) < out * 1.8) steelLetters(w, k.name, m, y1, reach - 0.2, h, { paint: k.steel, lamp: k.letters, seed: k.rnd(31), alive: 0.88 });
   threshold(w, m - half - 0.4, m + half + 0.4, 0.5 + 0.5 * v(11));
   w.anchor('door', m, 0, 0.9);
   for (const s of [-1, 1]) if (c.frnd(e, 42 + s) < 0.7) w.prop(c.frnd(e, 48 + s) < 0.5 ? 'pachira_tall' : 'pachira', m + s * (out + 0.2), 0, 0.45, { yaw: s * 2, seed: c.frnd(e, 43) });
@@ -256,7 +259,7 @@ function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: n
     if (open) downlight(w, m, 2.55, 0.35, HALOGEN, 140, 1.2, { shadow: 0.5 });
   }
   wallSign(w, 'wide', r(16), (x0 + x1) / 2, high + 0.38, 0.34 + 0.14 * r(22), (x1 - x0) * (0.6 + 0.4 * r(23)), open ? k.lamp : 0x9a948a, open ? 0.3 : 0.02);
-  if (!right && b - m > 1.3) w.prop('ac_condenser', b - 0.45, 0.02, 0.05, { seed: r(17), wear: 0.8 });
+  if (!right && b - m > 1.3) w.prop('ac_condenser', b - 0.6, 0.02, 0.56, { seed: r(17), wear: 0.8 });
 }
 
 /** Canvas on a folding frame, faded along the front, sagging between its arms. */

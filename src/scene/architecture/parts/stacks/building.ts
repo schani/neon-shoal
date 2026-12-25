@@ -53,7 +53,7 @@ const tier = (b: Building, level: number): Tier<Structure> => tierOf(b, level, S
 export function blockOf(c: RoomCtx): Block {
   const house = tier(c.building, c.level);
   const { kind, era, rnd } = house;
-  const base = shade(mixColor(era ? pick(WASHES, rnd(12)) : c.swatch.wall, DUST, 0.18 + 0.28 * rnd(1)), (rnd(2) - 0.5) * 0.36);
+  const base = shade(mixColor(era ? pick(WASHES, rnd(12)) : c.swatch.wall, DUST, 0.1 + 0.26 * rnd(1)), (rnd(2) - 0.42) * 0.36);
   const wall = era ? pick(ADDED_WALLS, rnd(3)) : pick(WALLS[kind], rnd(3));
   let patch: MatId = pick(PATCHES, rnd(4));
   if (patch === wall) patch = Mat.stucco;
@@ -84,7 +84,9 @@ export function standing(town: Town, b: Building, cell: number, edge: number, le
   return rnd(8) < 0.42 ? 0.16 + 0.34 * rnd(9) : rnd(8) < 0.7 ? -0.55 - 0.35 * rnd(9) : 0;
 }
 
-export const worn = (f: Finish): SurfaceOptions => ({ wear: f.wear });
+const SHEET: readonly MatId[] = [Mat.corrugated, Mat.boxProfile, Mat.galvanised, Mat.chippedPaint];
+/** Sheet metal is painted now and then; what rusts is below its fixings. */
+export const worn = (f: Finish): SurfaceOptions => ({ wear: SHEET.includes(f.mat) ? f.wear * 0.6 : f.wear });
 
 /** Signs come in every colour here, whatever the building's own. */
 const TRADES = [0xff3b5c, 0x36e0d0, 0xffb030, 0x4aa8ff, 0xff3a28, 0x3dffb0, 0xff6a2a, 0xf4f0ff] as const;

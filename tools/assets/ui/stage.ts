@@ -56,23 +56,28 @@ export async function districts(): Promise<Still[]> {
   return out;
 }
 
-/** Everybody who may ask for a home, on a quay at dusk between a warm lamp and a cold one. */
+/** Everybody who may ask for a home, alone on a quay at dusk between a warm lamp and a cold one. */
 export async function faces(): Promise<Still[]> {
   const out: Still[] = [];
   const { people } = scene.life;
-  build((_, x, z) => (Math.hypot(x + 9, z + 9) < 6 ? Array(4).fill(1) : Math.hypot(x, z) < 16 ? [1] : []));
+  build((c, x, z) => (c === grid.cellAt(0, 0) || Math.hypot(x, z) < 6 ? [1] : []));
   game.setWeather('clear');
   await frames(200);
   const lamp = (x: number, z: number, r: number, g: number, b: number): Light => ({ kind: 'point', x, y: 0, z, dir: [0, -1, 0], along: [1, 0, 0], r, g, b, range: 12, angle: 1, w: 0.4, h: 0.4, mode: 0, shadow: 0, part: 0 });
-  const lamps = [lamp(0.8, 1.5, 34, 26, 17), lamp(-0.9, -1.2, 14, 26, 34)];
+  const lamps = [lamp(0.8, 1.5, 48, 36, 24), lamp(-0.9, -1.2, 18, 32, 42)];
   game.begin();
   game.photoMode();
   game.setPhoto({ lens: 85, aperture: 4, focus: 1.85 });
-  for (const { id, name, color } of CAST) {
-    people.setActors([{ id, name, cell: grid.cellAt(0, 0), level: 1, color, happy: true }]);
+  for (const { id, name, color, body } of CAST) {
+    people.setActors([{ id, name, cell: grid.cellAt(0, 0), level: 1, color, body, happy: true }]);
     const who = people.people.find((p: any) => p.actor?.id === id);
-    const pose = () => Object.assign(who, { x: 0, y: 1.6, z: 0, tx: 0, tz: 0, yaw: 0.35, face: 0.35, doing: 'idle', settled: true, timer: 1e9, ride: null, helm: null, way: [], presence: 1, speed: 0, open: 0 });
-    const eyes = 1.6 + who.look.size * 1.62;
+    const { puppet } = who.body;
+    // The first frame of a clip looks ahead.
+    const pose = () => {
+      puppet.a.frame = puppet.b.frame = 0;
+      Object.assign(who, { x: 0, y: 1.6, z: 0, tx: 0, tz: 0, yaw: 0.35, face: 0.35, doing: 'idle', settled: true, timer: 1e9, ride: null, helm: null, way: [], presence: 1, speed: 0, open: 0, lookYaw: 0, lookPitch: 0 });
+    };
+    const eyes = 1.6 + who.look.size * people.crowd.avatars[who.look.avatar].height * 0.9;
     for (const l of lamps) {
       l.y = eyes + 0.35;
       engine.lights.floating.add(l);
@@ -80,7 +85,7 @@ export async function faces(): Promise<Still[]> {
     scene.free.start({ position: new Vector3(0, eyes + 0.02, 1.9), rotation: new Quaternion().setFromEuler(new Euler(-0.03, 0, 0)), fov: scene.free.fov, focus: 1.85 });
     // The finest model and pictures of a head arrive once somebody looks closely.
     await frames(110, pose);
-    out.push([id, await print(await scene.capture(384, 384, 17), [0, 0, 384, 384], 144)]);
+    out.push([id, await print(await scene.capture(384, 384, 17), [56, 24, 272, 272], 144)]);
   }
   for (const l of lamps) engine.lights.floating.delete(l);
   return out;

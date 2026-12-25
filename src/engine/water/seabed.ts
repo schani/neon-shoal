@@ -106,7 +106,7 @@ export class Seabed {
       // Rows of windows; only some floors of some buildings still have power.
       const cell: N = face.div(vec2(1.3, 3)).toVar();
       const f: N = cell.fract().sub(0.5).abs();
-      const pane: N = smoothstep(0.38, 0.28, f.x).mul(smoothstep(0.24, 0.16, f.y));
+      const pane: N = smoothstep(0.62, 0, f.mul(vec2(1.1, 1.7)).length()).pow(2);
       const r: N = hash21(cell.floor().add(seed.mul(911)).add(normalGeometry.xz.mul(31))).toVar();
       const storey: N = hash21(vec2(cell.y.floor(), seed.y.mul(733)));
       const alive: N = powered(noise, positionWorld.xz).mul(0.55).add(0.05);
@@ -121,7 +121,7 @@ export class Seabed {
         return exp(lap.fract().sub(0.5).mul(46 / 1.3).pow(2).negate()).mul(smoothstep(1.3, 0, uv().x.sub(0.5).mul(size.x).sub(side).abs())).mul(gone);
       };
       const cars: N = vec3(3, 0.95, 0.6).mul(car(0.05, 1.7, 0.2)).add(vec3(5, 0.3, 0.3).mul(car(-0.042, -1.7, 0.7))).mul(size.w.sub(1).abs().lessThan(0.5).select(top, float(0)));
-      return rooms.mul(2).add(cars.mul(2.2)).mul(smoothstep(0.35, 0.9, G.night));
+      return rooms.mul(0.7).add(cars.mul(1.1)).mul(smoothstep(0.35, 0.9, G.night));
     })();
     m.colorNode = albedo;
     m.emissiveNode = skyIrradiance(normalWorld).mul(albedo).add(glow);
