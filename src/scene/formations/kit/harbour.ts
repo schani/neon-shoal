@@ -102,8 +102,8 @@ export function lilies(s: Stage, x: number, y: number, z: number, seed: number, 
 
 function pad(s: Stage, x: number, y: number, z: number, r: number, turn: number, q: number): void {
   const { w } = s;
-  const tone = q > 0.82 ? 0x6b5a30 : q > 0.5 ? 0x33452a : 0x2a3d28;
-  w.stream('core').surface(Mat.plastic, tone, { wear: 0.6 });
+  const tone = q > 0.82 ? 0x5e5230 : q > 0.5 ? 0x3d5230 : 0x32482c;
+  w.stream('core').surface(Mat.rubber, tone, { wear: 0.1 });
   const seg = 14;
   const notch = 0.16;
   const mid = w.vertex(x, y + 0.004, z, 0, 1, 0, 0, 0);

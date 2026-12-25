@@ -72,7 +72,7 @@ const NAMES = ['LIDO', 'MIRAMAR', 'ROYAL', 'CORAL', 'PALACE', 'OCEANA', 'CELESTE
 
 export const roundOf = (b: Building): number => {
   const t = b.rnd(710);
-  return t < 0.24 ? 0 : t < 0.42 ? 0.8 : 1.3 + 1.1 * t;
+  return t < 0.3 ? 0 : t < 0.42 ? 0.8 : 1.3 + 1.6 * t;
 };
 
 export function lookFor(c: RoomCtx): Look {

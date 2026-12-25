@@ -173,6 +173,7 @@ export class Flocks {
         x += (c.x - x) * 0.35;
         z += (c.z - z) * 0.35;
       }
+      [x, z] = world.shore(x, c.y, z) ?? [x, z];
       Object.assign(b.site, { x, y: c.y, z });
     });
   }
@@ -339,7 +340,7 @@ export class Flocks {
       const go = 0.35 * dt;
       const x = b.site.x + Math.sin(b.yaw) * go;
       const z = b.site.z + Math.cos(b.yaw) * go;
-      if (groundAt(this.world.town, x, z, b.site.y, 0.1) === b.site.y) Object.assign(b.site, { x, z });
+      if (groundAt(this.world.town, x, z, b.site.y, 0.1) === b.site.y && !this.world.shore(x, b.site.y, z)) Object.assign(b.site, { x, z });
       else b.yaw = wrap(b.yaw + 2.4);
     }
   }

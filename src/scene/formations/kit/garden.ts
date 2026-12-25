@@ -115,7 +115,7 @@ export class Ground {
     return 0.035 + (h - 0.035) * smooth(-0.12, 0.55, this.offPath(x, z, cell));
   }
 
-  draw(s: Stage, mat: MatId, tint: number, bed: { mat: MatId; tint: number } = { mat, tint }): void {
+  *draw(s: Stage, mat: MatId, tint: number, bed: { mat: MatId; tint: number } = { mat, tint }): Generator<void> {
     const { w } = s;
     const { region } = this;
     w.frame(0, 0, 0);
@@ -148,6 +148,7 @@ export class Ground {
           w.tri(ground[a]!, ground[b + 1]!, ground[a + 1]!);
           w.tri(ground[a]!, ground[b]!, ground[b + 1]!);
         }
+      yield;
     }
     if (this.pond) this.drawBank(s, this.pond, mat, tint, bed);
   }
@@ -184,7 +185,7 @@ export class Ground {
   }
 
   /** Low row of set stones that holds the earth back from the paving. */
-  kerb(s: Stage, tint = 0x6f6e68): void {
+  *kerb(s: Stage, tint = 0x6f6e68): Generator<void> {
     const { w } = s;
     const { region } = this;
     w.stream('detail').surface(Mat.rock, tint, { wear: 0.8 });
@@ -205,6 +206,7 @@ export class Ground {
         w.bevelBox(-half, -0.05, -0.085 - 0.03 * q, half, high, 0.085, 0.035);
         w.pop();
       }
+      yield;
     }
     w.frame(0, 0, 0);
   }
@@ -285,7 +287,7 @@ export class Beds {
   }
 
   /** Plants in drifts: tall ones against the walls, ferns before them, tufts and weeds out to the path. */
-  plant(density: number, back: readonly PropName[], front: readonly PropName[], cover: readonly PropName[]): void {
+  *plant(density: number, back: readonly PropName[], front: readonly PropName[], cover: readonly PropName[]): Generator<void> {
     const { s, ground } = this;
     const { region, walk } = ground;
     const drift = (list: readonly PropName[], x: number, z: number, q: number): PropName => list[Math.floor(((Math.sin(x * 0.8 + z * 0.5) + Math.sin(z * 0.9 - x * 0.3 + 2)) * 0.25 + 0.5 + (q - 0.5) * 0.35) * list.length * 0.999 + list.length) % list.length]!;
@@ -308,6 +310,7 @@ export class Beds {
           this.put(drift(list, x, z, q), x, z, { scale: 0.75 + 0.5 * v, seed: q, r });
         }
       });
+      yield;
     }
   }
 

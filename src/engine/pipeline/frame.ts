@@ -102,10 +102,10 @@ export class Frame {
     const color: N = input(this.scene.textures[0]!);
     this.airPass = new ScreenPass('Air', this.airNode(color, depth, ctx.fog));
     this.occlusion = new OcclusionPass(depth, normals);
-    this.temporal = new TemporalPass(input(this.air.texture), depth, motion, ctx.exposure);
+    this.blur = new MotionBlurPass(depth, motion);
+    this.temporal = new TemporalPass(input(this.air.texture), depth, motion, input(this.blur.reach), ctx.exposure);
     this.reflections = new ReflectionPass(this.temporal.texture, depth, normals);
     this.dof = new DepthOfFieldPass(this.temporal.texture, ctx.autofocus);
-    this.blur = new MotionBlurPass(depth, motion);
     this.glare = new GlarePass(this.temporal.texture, this.dof, ctx.exposure);
     this.local = new LocalExposure(this.glare.small);
     this.develop = new DevelopPass(this.temporal.texture, { dof: this.dof, blur: this.blur, glare: this.glare, local: this.local, exposure: ctx.exposure, film: ctx.film });
@@ -205,6 +205,7 @@ export class Frame {
     restore = this.transparent();
     renderer.render(scene, camera);
     restore();
+    this.blur.render(renderer, camera);
     this.temporal.render(renderer, camera);
     if (reflect) this.reflections.render(renderer, camera, this.temporal.texture);
     this.reflecting = reflect;
@@ -218,7 +219,6 @@ export class Frame {
     const image = this.temporal.texture;
     if (this.dof.setLens(optics.focus, optics.stop, camera.fov)) this.dof.render(renderer, camera, image);
     this.blur.shutter.value = optics.shutter;
-    this.blur.render(renderer, camera);
     this.glare.render(renderer, camera, image);
     this.local.render(renderer, camera);
     if (dt > 0) exposure.update(renderer, this.glare.small, dt);

@@ -44,7 +44,8 @@ it.each(['formations', 'styles', 'metropolis'] as const)('every lamp, emitter an
   for (const f of found) {
     const stage = new Stage(town, w, f, sharing);
     stage.beat(0, f.x, f.y, f.z);
-    BUILDERS[f.kind](stage);
+    const steps = BUILDERS[f.kind](stage);
+    while (steps && !steps.next().done);
     expect(broken(w.finish()), f.kind).toEqual([]);
   }
 });

@@ -5,10 +5,10 @@ import { arc, sweep } from '../spire/outline';
 import { bar, cheek, rib, shelf } from '../spire/solids';
 import { fit, FITTING, fitting } from './fittings';
 import { type Bay, drafts, type Make, type Part, shifted } from './halls';
-import { pipe, SODIUM, steel, zinc } from './look';
+import { pipe, steel, zinc } from './look';
 import { opening } from './openings';
 import { LATER } from './rules';
-import { bulkhead, girder } from './steelwork';
+import { girder, wallLamp } from './steelwork';
 import { gate, planGate } from './yard';
 
 /** Bulge of a cell before the wall line. */
@@ -171,7 +171,7 @@ export const plate: Make = {
     for (const o of round) scuttle(w, f, o);
     if (own(255) < 0.6) w.decal('rust', p.w * 0.8 * own(256), 0.1, p.w * 0.8 * own(256) + 0.5, h - 0.3, 0.006, { seed: own(257) });
     if (f.street && own(258) < 0.5) pipe(w, own(259)).tube([[p.w - 0.25, 0.2, deep + 0.1], [p.w - 0.25, h, deep + 0.1]], 0.05, 7);
-    if (c.level === 2 && own(259) < 0.3) bulkhead(w, p.w * 0.3, 2.6, 0.02, 70, SODIUM);
+    if (c.level === 2 && own(259) < 0.6) wallLamp(w, shop, p.w * 0.3, 2.6, 0.02, 70);
   },
 };
 
