@@ -1,4 +1,4 @@
-import type { Texture, WebGPURenderer } from 'three/webgpu';
+import type { Texture } from 'three/webgpu';
 import { G } from '../globals';
 import type { N } from '../nodes';
 import { GREY } from './film';
@@ -48,6 +48,7 @@ export class Exposure {
   private readonly dt: N = uniform(1 / 60);
   private readonly bias: N = uniform(0);
   private readonly snap: N = uniform(1);
+  private jumping = true;
   private readonly correct: N = uniform(0);
   private readonly clear: N;
   private readonly count: N;
@@ -146,12 +147,13 @@ export class Exposure {
       .setName('Exposure adapt');
   }
 
-  /** `source` is a small, blurred copy of the frame. */
-  update(renderer: WebGPURenderer, source: Texture, dt: number): void {
+  /** Compute steps of one frame. `source` is a small, blurred copy of it. */
+  steps(source: Texture, dt: number): N[] {
     this.source.value = source;
     this.dt.value = dt;
-    renderer.compute([this.clear, this.count, this.adapt] as never);
-    this.snap.value = 0;
+    this.snap.value = this.jumping ? 1 : 0;
+    this.jumping = false;
+    return this.computes();
   }
 
   /** Stops on top of the metered exposure. */
@@ -166,7 +168,7 @@ export class Exposure {
 
   /** Adapt instantly on the next frame. */
   jump(): void {
-    this.snap.value = 1;
+    this.jumping = true;
   }
 
   computes(): N[] {
