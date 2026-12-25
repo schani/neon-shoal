@@ -1,8 +1,9 @@
 /**
  * Trees with a million scanned leaves, rebuilt for real time:
  *   level 0  scanned trunk and boughs, one textured card per leaf for part of the leaves
- *   1, 2     trunk, and cards showing rendered clumps of the same foliage
- *   3        three crossed pictures of the whole tree
+ *   1, 2     trunk, and cards showing rendered twigs, then tufts, of the same foliage
+ *   3        one card that turns to the viewer and shows the scan from the nearest of 60 sides (see propMaterial.ts)
+ * Leaves know how much of the sky reaches them, so the inside of the crown stays dark.
  */
 import { join } from 'node:path';
 import { png } from './images.mjs';
@@ -11,14 +12,22 @@ import { material } from './materials.mjs';
 import { bounds, place } from './place.mjs';
 import { Sheet } from './raster.mjs';
 
-const SHEET = 1024;
-const TILE = 256;
+/** Sides of the far level: turns around the tree, heights from level to straight above; tiles per row of its sheet. */
+const VIEWS = { size: 1024, turns: 12, heights: 5, row: 8 };
+/** Twigs, then tufts: edge of the sheet, edge of a tile, tiles, first tile row, radius shown as a share of the tree's height. */
+const SHEET = 512;
+const TWIGS = { tile: 64, count: 32, top: 0, radius: 0.03 };
+const TUFTS = { tile: 128, count: 8, top: 256, radius: 0.052 };
+/** Width of such a piece as a share of its length, and area of its leaves as a share of its own. */
+const [SLIM, COVER] = [0.55, 0.9];
+const EDGE = 3;
 const norm = (v) => {
   const l = Math.hypot(...v) || 1;
   return v.map((c) => c / l);
 };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const add = (p, d, t) => p.map((c, k) => c + d[k] * t);
+const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 export function tree(raw, e, layerOf) {
   const g = place(raw, e);
@@ -29,58 +38,56 @@ export function tree(raw, e, layerOf) {
   const height = hi[1] - lo[1];
   let seed = 11;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const any = () => norm([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]);
 
   const all = split(leaves);
   const crown = all.reduce((s, l) => s.map((c, k) => c + l.center[k] / all.length), [0, 0, 0]);
+  const light = daylight(all, lo, hi, height * 0.045);
+  // Shading normals lean outwards, so that the crown takes light as one body.
+  const puff = (p, n, k) => {
+    const o = norm([p[0] - crown[0], (p[1] - crown[1]) * 0.8 + height * 0.06, p[2] - crown[2]]);
+    return norm([n[0] * (1 - k) + o[0] * k, n[1] * (1 - k) + o[1] * k, n[2] * (1 - k) + o[2] * k]);
+  };
+  const sway = (p) => Math.min(1, ((p[1] - lo[1]) / height) * 0.5 + Math.hypot(p[0], p[2]) / height);
 
-  // Clumps of foliage photographed from outside the crown.
-  const reach = height * 0.075;
+  // Pieces of foliage photographed from outside the crown.
   const sheet = new Sheet(SHEET);
-  const clumps = 8;
-  for (let i = 0; i < clumps; i++) {
-    const outer = all.filter((_, k) => k % clumps === i);
-    let best = null;
-    for (let t = 0; t < 24; t++) {
-      const l = outer[Math.floor(rnd() * outer.length)];
-      if (Math.hypot(l.center[0] - crown[0], l.center[1] - crown[1], l.center[2] - crown[2]) < height * 0.16) continue;
-      const near = all.filter((q) => Math.hypot(q.center[0] - l.center[0], q.center[1] - l.center[1], q.center[2] - l.center[2]) < reach);
-      if (!best || near.length > best.near.length) best = { l, near };
+  for (const { tile, count, top, radius } of [TWIGS, TUFTS]) {
+    const reach = radius * height;
+    const near = neighbours(all, reach);
+    for (let i = 0; i < count; i++) {
+      let best = null;
+      for (let t = 0; t < 12; t++) {
+        const l = all[Math.floor(rnd() * all.length)];
+        const list = near(l.center);
+        if (!best || list.length > best.length) best = list;
+      }
+      const c = best.reduce((s, q) => s.map((v, k) => v + q.center[k] / best.length), [0, 0, 0]);
+      const out = norm(add(norm(c.map((v, k) => v - crown[k])), any(), 0.7));
+      const right = norm(cross([0, 1, 0], out));
+      const up = cross(out, right);
+      // Longer than wide and with gaps: full discs would show as lobes.
+      const flat = ([x, y, z]) => [right, up].map((a) => a[0] * x + a[1] * y + a[2] * z);
+      const spray = best.filter((l) => {
+        const [x, y] = flat(l.center.map((v, k) => v - c[k]));
+        return Math.hypot(x * Math.cos(i) + y * Math.sin(i), (y * Math.cos(i) - x * Math.sin(i)) / SLIM) < reach;
+      });
+      const corner = (t) => flat(leaves.position.subarray(leaves.index[t] * 3, leaves.index[t] * 3 + 3));
+      const area = spray.flatMap((l) => l.tris).reduce((s, t) => {
+        const [p, q, r] = [corner(t), corner(t + 1), corner(t + 2)];
+        return s + Math.abs((q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1])) / 2;
+      }, 0);
+      const keep = (COVER * Math.PI * SLIM * reach * reach) / area;
+      const per = SHEET / tile;
+      sheet.draw([{ ...leaves, pick: spray.filter((_, k) => (k * 0.61803398875) % 1 < keep).flatMap((l) => l.tris) }], { center: c, right, up, half: [reach * 1.12, reach * 1.12] }, (i % per) * tile + EDGE, top + Math.floor(i / per) * tile + EDGE, tile - 2 * EDGE, tile - 2 * EDGE);
     }
-    const c = best.near.reduce((s, q) => s.map((v, k) => v + q.center[k] / best.near.length), [0, 0, 0]);
-    const out = norm([c[0] - crown[0], (c[1] - crown[1]) * 0.6 + height * 0.05, c[2] - crown[2]]);
-    const right = norm(cross([0, 1, 0], out));
-    const up = cross(out, right);
-    const twigs = wood.filter((s) => /branch|twig/.test(s.material.key)).map((s) => ({ ...s, pick: pickNear(s, c, reach * 1.05) }));
-    sheet.draw([{ ...leaves, pick: best.near.flatMap((l) => l.tris) }, ...twigs], { center: c, right, up, half: [reach * 1.12, reach * 1.12] }, (i % 4) * TILE + 3, (i >> 2) * TILE + 3, TILE - 6, TILE - 6);
-  }
-  // The whole tree from three sides.
-  const mid = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
-  const wide = Math.max(...[0, 1, 2].map((i) => {
-    const a = (i * Math.PI) / 3;
-    let w = 0;
-    for (const s of parts) for (let k = 0; k < s.position.length; k += 30) w = Math.max(w, Math.abs((s.position[k] - mid[0]) * Math.cos(a) + (s.position[k + 2] - mid[2]) * Math.sin(a)));
-    return w;
-  })) * 1.02;
-  const tall = (height / 2) * 1.02;
-  for (let i = 0; i < 3; i++) {
-    const a = (i * Math.PI) / 3;
-    sheet.draw(parts, { center: mid, right: [Math.cos(a), 0, Math.sin(a)], up: [0, 1, 0], half: [wide, tall] }, i * 341 + 3, 2 * TILE + 3, 335, 2 * TILE - 6);
   }
   sheet.bleed();
-  const base = join(raw, '../gen', `${e.name}_cards`);
-  png(`${base}.color.png`, sheet.color, SHEET, SHEET);
-  png(`${base}.alpha.png`, sheet.alpha, SHEET, SHEET);
-  png(`${base}.normal.png`, sheet.normal, SHEET, SHEET);
-  png(`${base}.arm.png`, sheet.arm, SHEET, SHEET);
-  const cards = { key: `${e.name}_cards`, kind: KIND.leaf, cut: true, files: { color: `${base}.color.png`, alpha: `${base}.alpha.png`, normal: `${base}.normal.png`, arm: `${base}.arm.png`, emissive: null }, factor: [1, 1, 1, 1], metal: 0, rough: 1 };
+  const cards = save(raw, `${e.name}_cards`, sheet, SHEET);
 
   const leafLayer = layerOf(leaves.material, e);
   const cardLayer = layerOf(cards, e);
-  const sway = (p) => Math.min(1, ((p[1] - lo[1]) / height) * 0.5 + Math.hypot(p[0], p[2]) / height);
-  // Shading normals lean outwards, so that the crown takes light as one body.
-  const puff = (p, n, k) => norm(n.map((c, i) => c * (1 - k) + norm([p[0] - crown[0], (p[1] - crown[1]) * 0.8 + height * 0.06, p[2] - crown[2]])[i] * k));
-
-  const quads = new Builder();
+  const quads = new Builder(light);
   const share = Math.min(1, (e.leaves ?? 14000) / all.length);
   const grow = Math.min(1.7, Math.sqrt(1 / share));
   all.forEach((l, i) => {
@@ -93,53 +100,159 @@ export function tree(raw, e, layerOf) {
     quads.quad([at(u0, v1), at(u1, v1), at(u1, v0), at(u0, v0)], [u0, v1, u1, v0], (p) => puff(p, n, 0.35), leafLayer, sway);
   });
 
-  const card = (b, c, size, tile, n, roll) => {
-    const right0 = norm(cross(Math.abs(n[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0], n));
-    const up0 = cross(n, right0);
-    const right = right0.map((v, k) => v * Math.cos(roll) + up0[k] * Math.sin(roll));
-    const up = up0.map((v, k) => v * Math.cos(roll) - right0[k] * Math.sin(roll));
-    const [u, v] = [(tile % 4) / 4 + 3 / SHEET, (tile >> 2) / 4 + 3 / SHEET];
-    const w = (TILE - 6) / SHEET;
-    b.quad([add(add(c, right, -size), up, -size), add(add(c, right, size), up, -size), add(add(c, right, size), up, size), add(add(c, right, -size), up, size)], [u, v + w, u + w, v], (p) => puff(p, n, 0.6), cardLayer, sway);
-  };
-  const clumped = (cell, perCell, size) => {
-    const b = new Builder();
-    const cells = new Map();
-    for (const l of all) {
-      const k = l.center.map((c) => Math.floor(c / cell)).join();
-      if (!cells.has(k)) cells.set(k, { n: 0, c: [0, 0, 0] });
-      const q = cells.get(k);
-      q.n++;
-      for (let i = 0; i < 3; i++) q.c[i] += l.center[i];
+  /** About `target` cards, one for the leaves of each cell of a grid. */
+  const clumped = ({ tile, count, top, radius }, target) => {
+    const reach = radius * height;
+    let cells;
+    let [small, large] = [0.01 * height, 0.3 * height];
+    for (let t = 0; t < 14; t++) {
+      const edge = (small + large) / 2;
+      cells = new Map();
+      for (const l of all) {
+        const k = Math.floor(l.center[0] / edge) * 1e6 + Math.floor(l.center[1] / edge) * 1e3 + Math.floor(l.center[2] / edge);
+        let q = cells.get(k);
+        if (!q) cells.set(k, (q = { n: 0, c: [0, 0, 0] }));
+        q.n++;
+        for (let i = 0; i < 3; i++) q.c[i] += l.center[i];
+      }
+      if (cells.size > target) small = edge;
+      else large = edge;
     }
     const mean = all.length / cells.size;
+    const b = new Builder(light);
+    const per = SHEET / tile;
+    const w = (tile - 2 * EDGE) / SHEET;
     for (const q of cells.values()) {
-      if (q.n < mean * 0.22) continue;
+      if (q.n < mean * 0.08) continue;
       const c = q.c.map((v) => v / q.n);
-      const s = size * Math.min(1.25, 0.6 + 0.4 * Math.sqrt(q.n / mean));
-      for (let i = 0; i < perCell; i++) {
-        const out = norm([c[0] - crown[0] + (rnd() - 0.5) * height * 0.3, (c[1] - crown[1]) * 0.7 + (rnd() - 0.2) * height * 0.25, c[2] - crown[2] + (rnd() - 0.5) * height * 0.3]);
-        const n = i === 0 ? out : norm(cross(out, [rnd() - 0.5, rnd() * 0.4, rnd() - 0.5]));
-        card(b, add(c, [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], cell * 0.3), s, Math.floor(rnd() * clumps), n, (rnd() - 0.5) * 1.6);
-      }
+      const size = reach * 1.12 * Math.min(1.35, Math.max(0.6, Math.sqrt(q.n / mean) * 1.1));
+      const n = norm(add(any(), norm(c.map((v, k) => v - crown[k])), 0.6));
+      const roll = (rnd() - 0.5) * 1.8;
+      const right0 = norm(cross(Math.abs(n[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0], n));
+      const up0 = cross(n, right0);
+      const right = right0.map((v, k) => v * Math.cos(roll) + up0[k] * Math.sin(roll));
+      const up = up0.map((v, k) => v * Math.cos(roll) - right0[k] * Math.sin(roll));
+      const i = Math.floor(rnd() * count);
+      const [u, v] = [((i % per) * tile + EDGE) / SHEET, (top + Math.floor(i / per) * tile + EDGE) / SHEET];
+      b.quad([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => add(add(c, right, x * size), up, y * size)), [u, v + w, u + w, v], (p) => puff(p, n, 0.6), cardLayer, sway);
     }
     return b.done();
   };
-
-  const far = new Builder();
-  for (let i = 0; i < 3; i++) {
-    const a = (i * Math.PI) / 3;
-    const right = [Math.cos(a), 0, Math.sin(a)];
-    const [u0, v0, u1, v1] = [(i * 341 + 3) / SHEET, (2 * TILE + 3) / SHEET, (i * 341 + 338) / SHEET, (4 * TILE - 3) / SHEET];
-    const q = [[-wide, -tall], [wide, -tall], [wide, tall], [-wide, tall]].map(([x, y]) => [mid[0] + right[0] * x, mid[1] + y, mid[2] + right[2] * x]);
-    far.quad(q, [u0, v1, u1, v0], (p) => puff(p, cross(right, [0, 1, 0]), 0.5), cardLayer, () => 0);
-  }
+  const cut = [quads.done(), clumped(TWIGS, 2800), clumped(TUFTS, 1200)];
 
   const trunk = levels(weld(wood.map((s) => ({ ...s, layer: layerOf(s.material, e), kind: KIND.solid }))), 9000);
   const none = { v: new Float32Array(0), index: new Uint32Array(0), error: 0 };
-  return {
-    solid: [trunk[0], trunk[1], trunk[2] ?? trunk.at(-1), none],
-    cut: [quads.done(), clumped(reach * 0.92, 2, reach * 1.25), clumped(reach * 1.7, 2, reach * 1.9), far.done()].map((l, i) => ({ ...l, error: [0, height * 0.004, height * 0.012, height * 0.03][i] })),
+  const solid = [trunk[0], trunk[1], trunk[2] ?? trunk.at(-1), none];
+
+  // The whole tree from all sides, around the middle of everything built so far: that is where the shader puts the card.
+  const box = bounds([...solid, ...cut].map(({ v }) => ({ position: v.filter((_, i) => i % 10 < 3) })));
+  const mid = box.lo.map((c, k) => (c + box.hi[k]) / 2);
+  const sides = Array.from({ length: VIEWS.turns * VIEWS.heights }, (_, i) => {
+    const turn = ((i % VIEWS.turns) / VIEWS.turns) * 2 * Math.PI;
+    const rise = (Math.floor(i / VIEWS.turns) / (VIEWS.heights - 1)) * (Math.PI / 2);
+    const right = [Math.cos(turn), 0, -Math.sin(turn)];
+    return { right, up: cross([Math.sin(turn) * Math.cos(rise), Math.sin(rise), Math.cos(turn) * Math.cos(rise)], right) };
+  });
+  let half = 0;
+  for (const { right, up } of sides)
+    for (const s of parts)
+      for (let k = 0; k < s.position.length; k += 30)
+        for (const a of [right, up]) half = Math.max(half, Math.abs((s.position[k] - mid[0]) * a[0] + (s.position[k + 1] - mid[1]) * a[1] + (s.position[k + 2] - mid[2]) * a[2]));
+  half *= 1.02;
+  const shaded = parts.map((s) => {
+    const n = s.position.length / 3;
+    const ao = new Float32Array(n);
+    const normal = Float32Array.from(s.normal);
+    for (let i = 0; i < n; i++) {
+      const p = [s.position[i * 3], s.position[i * 3 + 1], s.position[i * 3 + 2]];
+      // Nothing casts shadows on the card itself, so its pictures carry more of the shade.
+      ao[i] = light(p) ** 1.6;
+      if (s === leaves) normal.set(puff(p, [normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2]], 0.5), i * 3);
+    }
+    return { ...s, ao, normal, through: s === leaves ? 0.6 : 0.05 };
+  });
+  const views = new Sheet(VIEWS.size);
+  const tile = VIEWS.size / VIEWS.row;
+  sides.forEach(({ right, up }, i) => views.draw(shaded, { center: mid, right, up, half: [half, half] }, (i % VIEWS.row) * tile + EDGE, Math.floor(i / VIEWS.row) * tile + EDGE, tile - 2 * EDGE, tile - 2 * EDGE));
+  views.bleed();
+  const far = new Builder(() => 0, KIND.view);
+  // An eighth of its size, so that it leaves the model's box alone.
+  const f = half / 8;
+  const [u0, u1] = [EDGE / VIEWS.size, (tile - EDGE) / VIEWS.size];
+  far.quad([[-f, -f], [f, -f], [f, f], [-f, f]].map(([x, y]) => add(mid, [x, y, 0], 1)), [u0, u1, u1, u0], () => [0, 0, 1], layerOf(save(raw, `${e.name}_view_cards`, views, VIEWS.size), e), () => 0);
+
+  // Tufts deviate more than the pictures of the scan itself.
+  return { solid, cut: [...cut, far.done()].map((l, i) => ({ ...l, error: height * [0, 0.004, 0.021, 0.01][i] })) };
+}
+
+/** Write a sheet and describe it as a material. */
+function save(raw, key, sheet, tex) {
+  const base = join(raw, '../gen', key);
+  png(`${base}.color.png`, sheet.color, tex, tex);
+  png(`${base}.alpha.png`, sheet.alpha, tex, tex);
+  png(`${base}.normal.png`, sheet.normal, tex, tex);
+  png(`${base}.arm.png`, sheet.arm, tex, tex);
+  return { key, kind: KIND.leaf, cut: true, files: { color: `${base}.color.png`, alpha: `${base}.alpha.png`, normal: `${base}.normal.png`, arm: `${base}.arm.png`, emissive: null }, factor: [1, 1, 1, 1], metal: 0, rough: 1, tex };
+}
+
+/** Leaves within `reach` of a point. */
+function neighbours(all, reach) {
+  const cells = new Map();
+  const key = (x, y, z) => x * 1e6 + y * 1e3 + z;
+  const cell = (c) => c.map((v) => Math.floor(v / reach));
+  for (const l of all) {
+    const k = key(...cell(l.center));
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(l);
+  }
+  return (p) => {
+    const [x, y, z] = cell(p);
+    const out = [];
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) for (const l of cells.get(key(x + i, y + j, z + k)) ?? []) if (apart(l.center, p) < reach) out.push(l);
+    return out;
+  };
+}
+
+/** Share of the sky that reaches a point of the crown, 0..1: leaves counted along rays through a grid. */
+function daylight(all, lo, hi, edge) {
+  const n = lo.map((v, k) => Math.ceil((hi[k] - v) / edge) + 2);
+  const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= n[0] || y >= n[1] || z >= n[2] ? -1 : (z * n[1] + y) * n[0] + x);
+  const count = new Float32Array(n[0] * n[1] * n[2]);
+  for (const l of all) count[at(...l.center.map((v, k) => Math.floor((v - lo[k]) / edge) + 1))]++;
+  const rays = Array.from({ length: 24 }, (_, i) => {
+    const y = 1 - (i + 0.5) / 15;
+    const a = i * 2.399963;
+    return [Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y)];
+  });
+  const depth = rays.map((r) => {
+    const sum = new Float32Array(count.length);
+    for (let z = 0; z < n[2]; z++) for (let y = 0; y < n[1]; y++) for (let x = 0; x < n[0]; x++)
+      for (let t = 0.7; ; t++) {
+        const q = at(Math.round(x + r[0] * t), Math.round(y + r[1] * t), Math.round(z + r[2] * t));
+        if (q < 0) break;
+        sum[at(x, y, z)] += count[q];
+      }
+    return sum;
+  });
+  const open = (k) => count.map((_, i) => depth.reduce((s, d) => s + Math.exp(-d[i] * k), 0) / rays.length);
+  // Half of the sky for the average leaf.
+  let [a, b] = [0, 1];
+  for (let t = 0; t < 24; t++) {
+    const k = (a + b) / 2;
+    const o = open(k);
+    if (count.reduce((s, c, i) => s + c * o[i], 0) / all.length > 0.5) a = k;
+    else b = k;
+  }
+  const field = open(a);
+  return (p) => {
+    const f = p.map((v, k) => Math.min(n[k] - 1.001, Math.max(0, (v - lo[k]) / edge + 0.5)));
+    const i = f.map(Math.floor);
+    let sum = 0;
+    for (let c = 0; c < 8; c++) {
+      const o = [c & 1, (c >> 1) & 1, c >> 2];
+      sum += field[at(i[0] + o[0], i[1] + o[1], i[2] + o[2])] * o.reduce((w, q, k) => w * (q ? f[k] - i[k] : 1 - f[k] + i[k]), 1);
+    }
+    return sum;
   };
 }
 
@@ -216,23 +329,18 @@ function fit(s, l) {
   return { du, dv, at: (u, v) => [0, 1, 2].map((k) => m[2 + k] + du[k] * (u - m[0]) + dv[k] * (v - m[1])) };
 }
 
-const pickNear = (s, c, r) => {
-  const out = [];
-  for (let t = 0; t < s.index.length; t += 3) {
-    const i = s.index[t] * 3;
-    if (Math.hypot(s.position[i] - c[0], s.position[i + 1] - c[1], s.position[i + 2] - c[2]) < r) out.push(t);
-  }
-  return out;
-};
-
-/** Quads as a welded level. */
+/** Quads as a welded level; each carries the light at its middle. */
 class Builder {
   v = [];
   index = [];
+  constructor(light, kind = KIND.crown) {
+    Object.assign(this, { light, kind });
+  }
   quad(points, [u0, v0, u1, v1], normal, layer, sway) {
     const i = this.v.length / 10;
     const uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-    points.forEach((p, k) => this.v.push(...p, ...normal(p), ...uv[k], layer | (KIND.leaf << 10), sway(p)));
+    const light = Math.round(this.light(points[0].map((c, k) => (c + points[2][k]) / 2)) * 255);
+    for (let k = 0; k < 4; k++) this.v.push(...points[k], ...normal(points[k]), ...uv[k], layer | (this.kind << 10), sway(points[k]) * 0.999 + light);
     this.index.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
   done() {
