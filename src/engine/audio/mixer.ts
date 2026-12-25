@@ -34,7 +34,7 @@ const STRIPS = {
   notes: strip('effects', 1, 0.34, 0.2, 0, 'tape'),
   foley: strip('effects', 1, 0.05, 0, 0.3),
   ui: strip('effects', 1, 0.16, 0.05),
-  beds: strip('ambience', 1),
+  beds: strip('ambience', 0.72),
   spots: strip('ambience', 0.6),
   far: strip('ambience', 1, 0.55, 0.12),
 } satisfies Record<string, Strip>;

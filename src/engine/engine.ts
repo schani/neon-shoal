@@ -115,6 +115,11 @@ export class Engine {
     this.pipeline.invalidateShadows();
   }
 
+  /** The picture jumps: forget what the last frames looked like. */
+  cut(): void {
+    this.pipeline.cut();
+  }
+
   /** Compile every shader up front, so neither the first frame nor the first room stalls. Progress runs 0..1. */
   async warmup(onProgress: (progress: number) => void = () => {}): Promise<void> {
     const w = new MeshWriter();
@@ -135,6 +140,11 @@ export class Engine {
     for (const m of samples) m.geometry.dispose();
   }
 
+  /** A still is being exposed and the live view holds. */
+  get busy(): boolean {
+    return this.pipeline.busy;
+  }
+
   /** One converged still as PNG at any size. The live view holds meanwhile. */
   capture(width: number, height: number): Promise<Blob> {
     return this.pipeline.capture(width, height);
@@ -149,13 +159,15 @@ export class Engine {
   }
 
   frame(dt: number): void {
-    if (this.pipeline.busy) return;
+    if (this.busy) return;
     const t0 = performance.now();
     this.pipeline.beginTiming();
     G.time.value += dt;
     G.dt.value = dt;
     G.frame.value++;
     this.env.update(dt);
+    if (this.env.jumped) this.cut();
+    this.env.jumped = false;
     this.sun.position.copy(G.sunDir.value).multiplyScalar(350);
     this.fieldLens.update(dt);
     this.gi.update(dt);

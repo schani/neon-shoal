@@ -1,10 +1,7 @@
-export const QUALITIES = ['low', 'medium', 'high', 'ultra'] as const;
-/** `auto` keeps the features of `high` and trades resolution, then features, for frame rate. */
-export type Quality = 'auto' | (typeof QUALITIES)[number];
+export const QUALITIES = ['performance', 'high', 'ultra'] as const;
+export type Quality = (typeof QUALITIES)[number];
 
 export interface Features {
-  /** Internal resolution as a fraction of the output. */
-  scale: number;
   /** Output pixels before the canvas itself is scaled down. */
   maxPixels: number;
   occlusionSlices: number;
@@ -17,54 +14,69 @@ export interface Features {
   shadowTaps: number;
 }
 
-export const FEATURES: Record<(typeof QUALITIES)[number], Features> = {
-  low: { scale: 0.5, maxPixels: 2.1e6, occlusionSlices: 1, reflectionSteps: 0, bokehTaps: 0, streaks: false, shadowSize: 2048, shadowTaps: 4 },
-  medium: { scale: 0.59, maxPixels: 3.7e6, occlusionSlices: 1, reflectionSteps: 12, bokehTaps: 22, streaks: false, shadowSize: 4096, shadowTaps: 6 },
-  high: { scale: 0.67, maxPixels: 4.2e6, occlusionSlices: 2, reflectionSteps: 20, bokehTaps: 34, streaks: true, shadowSize: 4096, shadowTaps: 8 },
-  ultra: { scale: 0.86, maxPixels: 8.5e6, occlusionSlices: 3, reflectionSteps: 32, bokehTaps: 56, streaks: true, shadowSize: 4096, shadowTaps: 14 },
+/** A quality level: its features, what it gives up when even its lowest resolution is too slow, and its frame budget. */
+export interface Level extends Features {
+  relief: readonly Features[];
+  /** GPU milliseconds per frame. */
+  budget: number;
+  /** Internal resolutions as fractions of the output. Few and far apart, because each change reallocates. */
+  scales: readonly number[];
+  /** Index into `scales` to begin with. */
+  start: number;
+}
+
+const lean: Features = { maxPixels: 2.1e6, occlusionSlices: 1, reflectionSteps: 0, bokehTaps: 0, streaks: false, shadowSize: 2048, shadowTaps: 4 };
+const modest: Features = { maxPixels: 3.7e6, occlusionSlices: 1, reflectionSteps: 12, bokehTaps: 24, streaks: true, shadowSize: 4096, shadowTaps: 6 };
+const full: Features = { maxPixels: 4.2e6, occlusionSlices: 2, reflectionSteps: 20, bokehTaps: 40, streaks: true, shadowSize: 4096, shadowTaps: 8 };
+const lavish: Features = { maxPixels: 8.5e6, occlusionSlices: 3, reflectionSteps: 32, bokehTaps: 64, streaks: true, shadowSize: 4096, shadowTaps: 14 };
+
+export const FEATURES: Record<Quality, Level> = {
+  performance: { ...modest, relief: [lean], budget: 13.2, scales: [0.5, 0.58, 0.67], start: 1 },
+  high: { ...full, relief: [modest, lean], budget: 13.2, scales: [0.6, 0.67, 0.75, 0.86, 1], start: 1 },
+  ultra: { ...lavish, relief: [full], budget: 28, scales: [0.75, 0.86, 1], start: 1 },
 };
 
-/** Internal resolutions the governor may choose. Few and far apart, because each change reallocates. */
-const LADDER = [0.45, 0.5, 0.56, 0.62, 0.69, 0.77, 0.86];
-
 /**
- * Dynamic resolution: steers the internal scale so a frame fits the display interval.
+ * Dynamic resolution: steers the internal scale so a frame fits the budget.
  * Drops quickly, climbs only after a long calm stretch, and backs off longer each time a climb failed.
  */
 export class Governor {
-  private rung = 4;
+  private rung: number;
   private load = 0;
   private samples = 0;
   private calm = 0;
   private patience = 4;
   private sinceClimb = 1e3;
-  /** 0 none … 2 drop to cheaper features, once the lowest resolution is not enough. */
+  /** How many times cheaper features were needed, because the lowest resolution was not enough. */
   relief = 0;
 
-  constructor(private readonly budget = 13.2) {}
+  constructor(private readonly level: Pick<Level, 'budget' | 'scales' | 'start' | 'relief'>) {
+    this.rung = level.start;
+  }
 
   get scale(): number {
-    return LADDER[this.rung]!;
+    return this.level.scales[this.rung]!;
   }
 
   /** Feed one frame's GPU milliseconds. Returns true when scale or relief changed. */
   update(ms: number, dt: number): boolean {
+    const { budget, scales, relief } = this.level;
     this.sinceClimb += dt;
     const fresh = this.samples < 10;
     this.load += (Math.min(ms, fresh ? 60 : this.load * 1.5 + 1) - this.load) * (fresh ? 0.3 : 0.06);
     if (++this.samples < 30) return false;
-    if (this.load > this.budget * 1.08) {
+    if (this.load > budget * 1.08) {
       if (this.sinceClimb < 6) this.patience = Math.min(60, this.patience * 2);
-      const steps = this.load > this.budget * 1.6 ? 2 : 1;
+      const steps = this.load > budget * 1.6 ? 2 : 1;
       if (this.rung === 0) {
-        if (this.relief === 2) return false;
+        if (this.relief === relief.length) return false;
         this.relief++;
       } else this.rung = Math.max(0, this.rung - steps);
       return this.settle();
     }
-    const next = LADDER[this.rung + 1];
+    const next = scales[this.rung + 1];
     const forecast = next ? this.load * (0.35 + 0.65 * (next / this.scale) ** 2) : Infinity;
-    const roomy = this.relief ? this.load < this.budget * 0.6 : forecast < this.budget * 0.88;
+    const roomy = this.relief ? this.load < budget * 0.6 : forecast < budget * 0.88;
     this.calm = roomy ? this.calm + dt : 0;
     if (this.calm < this.patience) return false;
     if (this.relief) this.relief--;

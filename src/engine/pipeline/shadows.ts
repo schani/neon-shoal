@@ -153,7 +153,7 @@ export class CityShadows {
 
   /** Pipelines used by the shadow pass. */
   async compile(): Promise<void> {
-    await this.pass(this.wide, () => compileWithDepth(this.renderer, this.scene, this.wide.camera));
+    await compileWithDepth(this.renderer, this.scene, this.wide.camera, () => this.prepare(this.wide));
   }
 
   dispose(): void {
@@ -190,11 +190,13 @@ export class CityShadows {
   private draw(c: Cascade, center: Vector3, half: number, dir: Vector3): void {
     c.aim(center, half, dir);
     c.dirty = false;
-    void this.pass(c, () => this.renderer.render(this.scene, c.camera));
+    const restore = this.prepare(c);
+    this.renderer.render(this.scene, c.camera);
+    restore();
   }
 
-  /** Run `fn` with the renderer set up for a depth-only pass over the static casters. */
-  private pass<T>(c: Cascade, fn: () => T): T {
+  /** Set the renderer up for a depth-only pass over the static casters. Returns the way back. */
+  private prepare(c: Cascade): () => void {
     const { renderer, scene } = this;
     const background = scene.backgroundNode;
     scene.backgroundNode = null;
@@ -203,14 +205,12 @@ export class CityShadows {
     renderer.setRenderObjectFunction((object: Object3D, ...rest: unknown[]) => {
       if (casts(object)) (renderer.renderObject as (...a: unknown[]) => void)(object, ...rest);
     });
-    try {
-      return fn();
-    } finally {
+    return () => {
       renderer.setRenderObjectFunction(null as never);
       renderer.setRenderTarget(null);
       scene.overrideMaterial = null;
       scene.backgroundNode = background;
-    }
+    };
   }
 
   private node(): N {
