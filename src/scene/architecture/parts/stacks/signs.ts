@@ -1,7 +1,13 @@
 import { Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
+import type { Town } from '../../../../model';
 import type { WallCtx } from '../../context';
-import { bladeSign, face, signSeed, signStack } from '../common';
+import { bladeSign, face, platformsBy, signSeed, signStack } from '../common';
 import { signColor, standing } from './building';
+
+/** Storeys that hang them out. */
+const HUNG = [2, 4, 6, 8];
+/** For `StyleBuilder.key`: which walls there have a street in front. */
+export const signKey = (town: Town, cell: number, level: number): number => (HUNG.includes(level) ? platformsBy(town, cell) : 0);
 
 /** Signs on brackets over the street up to the ninth floor, the thinner the higher, each at its own depth. */
 export function signs(w: MeshWriter, c: WallCtx): void {
@@ -9,7 +15,7 @@ export function signs(w: MeshWriter, c: WallCtx): void {
   if (c.opposite < 4.5 || c.rise > 0 || !c.grounded || !c.town.has(c.wall.outCell, 0)) return;
   const left = c.wall.left !== 'concave' && (c.wall.right === 'concave' || c.frnd(e, 300) < 0.5);
   if (!left && c.wall.right === 'concave') return;
-  const slot = [2, 4, 6, 8].indexOf(c.level);
+  const slot = HUNG.indexOf(c.level);
   if (slot < 0) return;
   const reach = Math.min(1.9, c.opposite * 0.24);
   // Whatever its colour, as long as it is not that of the corner before.

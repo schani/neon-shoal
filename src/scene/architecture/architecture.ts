@@ -10,6 +10,7 @@ import {
   LEVELS,
   levelBase,
   levelTop,
+  outlineAt,
   roomHue,
   roomStyle,
   roomSwatch,
@@ -25,16 +26,20 @@ import { porch, quayLamp, stovepipe } from './parts/common/homely';
 import { buildingOf, leadOf } from './parts/common/variety';
 import { runOf } from './plan/run';
 import { type Footing, overStreet } from './floor';
-import { Ground, isStreet } from './streetPlan';
+import { floorsAt, Ground, isStreet, overhung } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
 import { FILMS, NEONS, neonSuits, Uniques } from './uniques';
 
 /** Props and lamps are handed over in square groups of this many metres. */
 const CHUNK_SIZE = 36;
 const CHUNKS_PER_ROW = 9;
-/** Steps of `opposite`; coarse so that distant edits rarely touch a room. */
-const OPPOSITE = [40, 24, 16, 12, 9, 7.5, 6, 4.5, 3];
+/** Steps of `opposite`; coarse so that distant edits rarely touch a room, and none beyond what a style tells apart. */
+const OPPOSITE = [16, 12, 9, 7.5, 6, 4.5, 3];
 const RAY_STEP = 1.5;
+/** Steps that fall short of the first. */
+const RAY = 10;
+/** Metres between the middles of two cells that may be in view of each other, by a wall of their own or one it continues. */
+const SIGHT = 25;
 /** Edits whose surroundings follow at once. */
 const AT_ONCE = 6;
 /** More edits than this at once mean another city. */
@@ -114,7 +119,7 @@ export class Architecture {
       const x = centers[cell * 2]!;
       const z = centers[cell * 2 + 1]!;
       for (const c of this.rings[cell]!) for (let l = 0; l < LEVELS; l++) this.dirty.add(c * LEVELS + l);
-      for (let c = 0; c < cellCount; c++) if ((centers[c * 2]! - x) ** 2 + (centers[c * 2 + 1]! - z) ** 2 < 46 ** 2) this.dirty.add(c * LEVELS + level);
+      for (let c = 0; c < cellCount; c++) if ((centers[c * 2]! - x) ** 2 + (centers[c * 2 + 1]! - z) ** 2 < SIGHT ** 2) this.dirty.add(c * LEVELS + level);
     }
   }
 
@@ -243,34 +248,69 @@ export class Architecture {
       b = Math.imul(b ^ (v + 0x9e37), 0x5bd1e995);
       b ^= b >>> 15;
     };
+    const own = cell * LEVELS + level;
+    const [low, high] = [Math.max(0, level - 1), Math.min(LEVELS - 1, level + 1)];
+    let [top, foot] = [level, level];
+    while (town.has(cell, top + 1)) top++;
+    while (foot > 0 && town.has(cell, foot - 1)) foot--;
+    const [open, hangs] = [top === level, foot === level && level > 0];
+    for (let l = low; l <= high; l++) mix(rooms[own - level + l]!);
+    // Which of the rooms around it touches shows in its outline, which of those above in the ledge between the two.
+    for (const l of open || STYLE_BUILDERS[roomStyle(rooms[own + 1]!)]!.seals ? [level] : [level, level + 1])
+      for (let k = 0; k < 4; k++) for (const e of outlineAt(town, cell, l, k) ?? [-1]) mix(e);
+    const nextDoor = [0, 1, 2, 3].map((k) => town.neighbor(cell, k));
+    const under = town.below(cell, level);
+    // Higher ones have no posts, which rooms around share.
+    const props = hangs && level - under <= 4;
     for (const n of this.rings[cell]!) {
-      const i = n * LEVELS + level;
-      mix(level > 0 ? rooms[i - 1]! : 0);
-      mix(rooms[i]!);
-      mix(level + 1 < LEVELS ? rooms[i + 1]! : 0);
-      mix((this.reserved.has(i) ? 1 : 0) + (level > 0 && this.reserved.has(i - 1) ? 2 : 0));
-      // Cables over a street hang from the storeys around it.
-      if (level === 0) for (let l = 2; l <= 4; l++) mix(rooms[i + l] ? 1 : 0);
+      const i = n * LEVELS;
+      let h = (this.reserved.has(i + level) ? 1 : 0) + (level > 0 && this.reserved.has(i + level - 1) ? 2 : 0);
+      if (props) h += (rooms[i + level] ? 4 : 0) + (rooms[i + level - 1] ? 8 : 0);
+      if (nextDoor.includes(n)) {
+        // A building in several cells has one roof.
+        if (open && rooms[i + level]) h += (rooms[i + level] === rooms[own] && leadOf(town.grid, n) === leadOf(town.grid, cell) ? 16 : 0) + (rooms[i + high] ? 32 : 0);
+        if (level > 0 && rooms[i + level - 1] && (hangs || !rooms[i + level])) h += level > 1 && this.pitchOf(n, level - 1) ? 192 : 64;
+      }
+      mix(h);
+      if (level > 0 || !open) continue;
+      // Streets go by the district of those around and where houses stand, pavements by the house that laid them.
+      mix(rooms[i] ? roomStyle(rooms[i]!) + 1 : 0);
+      mix(nextDoor.includes(n) ? rooms[i + 1]! : rooms[i + 1] ? 1 : 0);
     }
-    for (let l = level + 1; l < LEVELS; l++) mix(rooms[cell * LEVELS + l] ? 1 : 0);
-    for (let l = 0; l < level; l++) mix(rooms[cell * LEVELS + l] ? 1 : 0);
+    if (level === 0 && open)
+      for (let k = 0; k < 4; k++) {
+        const v = town.grid.quads[cell * 4 + k]!;
+        mix(floorsAt(town, v) * 2 + (overhung(town, v) ? 1 : 0));
+      }
+    const { id, from, to } = buildingOf(town, cell, level);
+    for (const v of [id, from, to]) mix(v);
+    // Of a column counts whether it stands on a platform, whether another building sits on this one, and little of its height.
+    mix(Math.min(3, top - level) * 32 + Math.min(3, level - foot) * 4 + (foot === 0 ? 2 : 0) + (top > to ? 1 : 0));
+    if (open) {
+      // No room asks how much is free above 25 m.
+      const lid = this.lid(cell, level);
+      mix(lid === LEVELS ? 0 : Math.min(8, lid - level));
+    }
+    if (hangs) for (const n of nextDoor) mix(under * 2 + (town.has(n, 1) ? 1 : 0));
     for (let k = 0; k < 4; k++) {
-      const n = town.neighbor(cell, k);
-      if (town.has(n, level)) continue;
-      mix(town.below(n, level) + 2);
-      mix(town.top(n) > level ? 1 : 0);
+      if (!level || town.has(town.neighbor(cell, k), level)) continue;
       mix(this.opposite(cell, k, level) * 2);
       for (const b of this.beside(cell, k, level)) mix(b ? b.opposite * 4096 + b.from * 64 + b.to * 2 + (b.walkOut ? 1 : 0) : 0), b && mix(b.offset * 512);
       for (const side of [0, 1] as const) mix(this.further(cell, k, level, side) * 512);
     }
     for (let k = 0; k < 4; k++) for (let l = Math.max(1, level - 1); l <= level + 1; l++) mix(this.offset(cell, k, l) * 512);
-    const { id, from, to } = buildingOf(town, cell, level);
-    for (const v of [id, from, to]) mix(v);
     if (level <= LOW) mix(this.homely * 3);
     for (const u of [this.neon, this.films]) mix(u.key(cell * LEVELS + level));
     if (level === 0) for (const p of this.fronts(cell)) mix(this.rooms.get(p)?.feet ?? 0);
     mix(STYLE_BUILDERS[roomStyle(town.get(cell, level))]!.key?.(town, cell, level) ?? 0);
     return (a >>> 0) * 0x200000 + ((b >>> 0) & 0x1fffff);
+  }
+
+  /** The next room above an open one, or `LEVELS`. */
+  private lid(cell: number, level: number): number {
+    let lid = level + 1;
+    while (lid < LEVELS && !this.town.has(cell, lid)) lid++;
+    return lid;
   }
 
   private chunkOf(cell: number): number {
@@ -340,8 +380,7 @@ export class Architecture {
     if (open) {
       const edges = this.edges(cell, level, (n) => town.has(n, level + 1));
       const reserved = this.reserved.has(w.part);
-      let lid = level + 1;
-      while (lid < LEVELS && !town.has(cell, lid)) lid++;
+      const lid = this.lid(cell, level);
       const covered = lid < LEVELS;
       const headroom = covered ? levelBase(lid) - y : 100;
       w.stream('core').frame(ctx.cx, y, ctx.cz);
@@ -567,7 +606,7 @@ export class Architecture {
     const l = Math.hypot(dx, dz);
     const x = (grid.verts[a]! + grid.verts[b]!) / 2;
     const z = (grid.verts[a + 1]! + grid.verts[b + 1]!) / 2;
-    return Int16Array.from({ length: 26 }, (_, i) => {
+    return Int16Array.from({ length: RAY }, (_, i) => {
       const d = (i + 1) * RAY_STEP;
       return grid.cellAt(x + (dz / l) * d, z - (dx / l) * d);
     });

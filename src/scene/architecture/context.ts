@@ -60,7 +60,7 @@ export interface WallCtx extends RoomCtx {
   wall: Wall;
   w: number;
   h: number;
-  /** Clear distance to the wall opposite at this level, in coarse steps up to 40 m. */
+  /** Clear distance to the wall opposite at this level, in coarse steps up to 16 m. */
   opposite: number;
   /** How far this wall stands out of its lot; its frame has moved along. */
   offset: number;

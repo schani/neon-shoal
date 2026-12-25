@@ -27,6 +27,13 @@ export const inDistrict = (style: StyleId) => (town: Town, cell: number, level: 
   return level > 0 && r !== 0 && roomStyle(r) === style;
 };
 
+/** Which of the cells next door have a platform, for keys of rooms higher up. */
+export const platformsBy = (town: Town, cell: number): number => [0, 1, 2, 3].reduce((a, k) => a * 2 + (town.has(town.neighbor(cell, k), 0) ? 1 : 0), 0);
+
+/** Whether anything stands higher than `level` next door, edge by edge, for keys of roofs. */
+export const towersOver = (town: Town, cell: number, level: number): number =>
+  town.has(cell, level + 1) ? 0 : [0, 1, 2, 3].reduce((a, k) => a * 2 + (town.top(town.neighbor(cell, k)) > level ? 1 : 0), 0);
+
 /** Part of a building's height with a rhythm of its own. */
 export interface Zone {
   kind: 'base' | 'middle' | 'top';

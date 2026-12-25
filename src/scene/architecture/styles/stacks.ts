@@ -4,6 +4,7 @@ import { batten, centreFrame, spanOf, standardQuay, streetDeck, underside, wire 
 import { blockOf, standing, STRUCTURES, worn } from '../parts/stacks/building';
 import { stacksRoof } from '../parts/stacks/roof';
 import { layout } from '../parts/stacks/rules';
+import { signKey } from '../parts/stacks/signs';
 import { plinth, street, streetLayout } from '../parts/stacks/street';
 import { scaffold, upper } from '../parts/stacks/upper';
 
@@ -20,7 +21,7 @@ export const stacks: StyleBuilder = {
   },
   massing: standing,
   // Signs hang where there is a street below, however high.
-  key: (town, cell) => [0, 1, 2, 3].reduce((a, k) => a * 2 + (town.has(town.neighbor(cell, k), 0) ? 1 : 0), 0),
+  key: signKey,
   flank(w, c) {
     const { wall } = blockOf(c);
     w.surface(wall.mat, wall.color, worn(wall));

@@ -38,6 +38,13 @@ const LIP = 0.022;
 /** Deck without a building on it. */
 export const isStreet = (town: Town, cell: number): boolean => cell >= 0 && town.has(cell, 0) && !town.has(cell, 1);
 
+/** Storeys of the tallest building around a vertex, up to 4. */
+export const floorsAt = (town: Town, v: number): number =>
+  Math.max(0, ...town.grid.vertCells[v]!.map((c) => (town.has(c, 1) ? [2, 3, 4].findIndex((l) => !town.has(c, l)) + 1 || 4 : 0)));
+
+/** Whether a room hangs low over a vertex, where no lamp post fits. */
+export const overhung = (town: Town, v: number): boolean => town.grid.vertCells[v]!.some((c) => town.has(c, 2) && !town.has(c, 1));
+
 export type Side = 'joined' | 'wall' | 'sea';
 
 /** Foot of a building or edge of the quay near a cell. */
@@ -347,12 +354,10 @@ export class StreetPlan {
 
   /** Foot of the building at corner k, with its height in storeys up to 4; null where none stands. */
   wall(k: number): { x: number; z: number; floors: number } | null {
-    const { town } = this;
-    const b = town.grid.vertCells[town.grid.quads[this.cell * 4 + k]!]!.filter((c) => town.has(c, 1));
-    if (!b.length) return null;
-    const rise = (c: number): number => [2, 3, 4].findIndex((l) => !town.has(c, l)) + 1 || 4;
+    const floors = floorsAt(this.town, this.town.grid.quads[this.cell * 4 + k]!);
+    if (!floors) return null;
     const [x, z] = this.foot(k);
-    return { x, z, floors: Math.max(...b.map(rise)) };
+    return { x, z, floors };
   }
 
   /** Follow a ray from the wall to the kerb line. */

@@ -7,7 +7,7 @@ import { type Design, designFor } from './design';
  * machine floor. sky, loft: the two halves of a lobby in mid-air. crown: the heavy cap under the roof.
  */
 export type Zone = 'pavilion' | 'lobby' | 'gallery' | 'shaft' | 'plant' | 'sky' | 'loft' | 'crown';
-const ZONES: readonly Zone[] = ['pavilion', 'lobby', 'gallery', 'shaft', 'plant', 'sky', 'loft', 'crown'];
+export const ZONES: readonly Zone[] = ['pavilion', 'lobby', 'gallery', 'shaft', 'plant', 'sky', 'loft', 'crown'];
 
 /** Everything a floor derives from the height of its tower. */
 export interface Tower {
@@ -47,20 +47,6 @@ export function tower(town: Town, cell: number, level: number): Tower {
   else if (above > (floor === 'sky' ? 1 : 0)) zone = floor;
   // Whatever stands on top expects the plain outline.
   return { zone, above, under, floors, inset: loaded ? 0 : inset, cut: loaded && above === 0 ? 0 : design.cut, aspects: b.aspects, design };
-}
-
-/** Digest of all neighbouring towers that shape this room, for the geometry cache. */
-export function towerKey(town: Town, cell: number, level: number): number {
-  const { quads, vertCells } = town.grid;
-  let h = 7;
-  for (let k = 0; k < 4; k++)
-    for (const c of vertCells[quads[cell * 4 + k]!]!)
-      for (let l = level - 1; l <= level + 1; l++) {
-        const t = tower(town, c, l);
-        if (t.design) h = Math.imul(h ^ (t.design.b.id + t.design.b.from * 5 + t.design.b.to * 131), 0x5bd1e995);
-        h = Math.imul(h ^ (ZONES.indexOf(t.zone) + (Math.round(t.inset * 20) + 8) * 8 + Math.round(t.cut * 20) * 1024), 0x01000193);
-      }
-  return h;
 }
 
 /** Is this wall the back of a stair core? One edge of about half the cells of a tall building, the same on every floor: a flank, unless it is meant to be seen. */

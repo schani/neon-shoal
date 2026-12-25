@@ -1,5 +1,6 @@
 import { hash, roomHue, type Town } from '../../../../model';
-import { type Building, buildingOf, inDistrict, zoneOf } from '../common/variety';
+import { type Building, buildingOf, inDistrict, towersOver, zoneOf } from '../common/variety';
+import { outlineKey } from '../spire/outline';
 
 export const isFoundry = inDistrict(3);
 
@@ -105,12 +106,12 @@ export const openStorey = (town: Town, cell: number, level: number): boolean =>
 /** Digest of the neighbouring buildings that shape this room, for the geometry cache. */
 export function worksKey(town: Town, cell: number, level: number): number {
   const { quads, vertCells } = town.grid;
-  let h = 7;
+  const own = buildingOf(town, cell, level).id;
+  let h = outlineKey(town, cell, level) + towersOver(town, cell, level);
   for (let k = 0; k < 4; k++)
     for (const c of vertCells[quads[cell * 4 + k]!]!) {
-      if (!isFoundry(town, c, level)) continue;
-      const { id, from, to } = buildingOf(town, c, level);
-      h = Math.imul(h ^ (id + from * 5 + to * 131), 0x5bd1e995);
+      const kin = isFoundry(town, c, level) && buildingOf(town, c, level).id === own;
+      h = Math.imul(h ^ (h >>> 15) ^ ((kin ? 1 : 0) + (openStorey(town, c, level) ? 2 : 0)), 0x01000193);
     }
   return h;
 }
