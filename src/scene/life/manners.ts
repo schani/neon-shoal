@@ -84,7 +84,8 @@ const both = (m: Manner): boolean => [crossed, page, camera, rail, load, broom, 
 /** What people have to their name besides their clothes: something hanging from a hand, straps to hold on to. */
 export interface Burden {
   hanging: boolean;
-  straps: boolean;
+  /** How a hand holds on to the straps they wear, or 0. */
+  straps: number;
 }
 
 /** Those of a list that somebody can do with what they carry and with an umbrella up. */
@@ -93,7 +94,7 @@ export function fitting(list: readonly Manner[], { hanging, straps }: Burden, br
 }
 
 /** The hands, with the umbrella or the bag in the left; the bag moves over when both are out. */
-export function hands(m: Manner, { hanging }: Burden, brolly: boolean, clip: number): Arms {
-  if (brolly) return { right: hanging ? Hold.handle : m.right, left: Hold.umbrella, clip };
-  return { right: m.right, left: hanging ? Hold.handle : m.left, clip };
+export function hands(m: Manner, { hanging, straps }: Burden, brolly: boolean, clip: number): Arms {
+  if (brolly) return { right: hanging ? Hold.handle : m.right === strap ? straps : m.right, left: Hold.umbrella, clip };
+  return { right: m.right === strap ? straps : m.right, left: hanging ? Hold.handle : m.left, clip };
 }

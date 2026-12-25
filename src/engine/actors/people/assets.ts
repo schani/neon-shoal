@@ -119,7 +119,7 @@ export async function loadPeople(): Promise<PeopleAssets> {
       count,
       position: new Int16Array(stream('position').buffer),
       normal: new Int8Array(stream('normal').buffer),
-      uv: new Uint16Array(stream('uv').buffer),
+      uv: new Uint16Array(stream('uv').buffer).map((v) => (v * 65535) / 4095),
       rig,
     },
     index: new Uint32Array(stream('index').buffer),

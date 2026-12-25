@@ -65,7 +65,7 @@ export function coat(body, layer, hooded) {
     return 0.55 * Math.sin(a * 5 + 0.6) + 0.35 * Math.sin(a * 9 + 2.1) + 0.3 * Math.sin(a * 14 + 4.0);
   };
   const d = around(pos, trunk, (x, y) => 0.022 + (hooded ? 0.016 : 0.008) * step(neck[1] - 0.02, neck[1] + 0.06, y));
-  drape(d, neck[1] - 0.27, hooded ? 0.13 : 0.1);
+  drape(d, neck[1] - 0.27, hooded ? 0.085 : 0.07);
   alter(d, (v, x, y, z) => v + folds(x, z - neck[2]) * 0.03 * step(pelvis[1] + 0.12, hem, y) + 0.004 * Math.sin(y * 38 + Math.sin(x * 21) * 2) * step(neck[1], pelvis[1], y));
   if (hooded) {
     // The hood stands forward of the brow, and away from the crown.
@@ -432,14 +432,14 @@ function shell(body, gap, line) {
   }
   return trim(whole, (x, y, z) => y - line(z));
 }
-function hat(body, layer, m, counts) {
+function hat(body, layer, m, counts, region) {
   const out = piece(layer);
   const shape = tidy(m);
   const nrm = normalsOf(shape.pos, shape.tris);
   const head = joint(body, 'Head');
   for (let i = 0; i < shape.pos.length / 3; i++) {
     const [x, y, z] = three(shape.pos, i);
-    push(out, [x, y, z], three(nrm, i), [Math.atan2(x, z - head[2]) * 0.09 + 0.5, (y - head[1]) * 0.8 + 0.2], [[INDEX.get('Head'), 1]], Region.gear, 1);
+    push(out, [x, y, z], three(nrm, i), [Math.atan2(x, z - head[2]) * 0.09 + 0.5, (y - head[1]) * 0.8 + 0.2], [[INDEX.get('Head'), 1]], region, 1);
   }
   out.lods = levels(out.pos, nrm, shape.tris, counts).map((l) => Array.from(l));
   return out;
@@ -448,7 +448,7 @@ function hat(body, layer, m, counts) {
 export function cap(body, layer) {
   const head = joint(body, 'Head');
   const line = brim(body);
-  const out = hat(body, layer, shell(body, () => 0.014, line), [900, 420, 110, 40]);
+  const out = hat(body, layer, shell(body, () => 0.014, line), [900, 420, 110, 40], Region.cap);
   const edge = (a) => {
     // The rim of the crown, looked for along a ray at its height.
     let r = 0;
@@ -485,11 +485,11 @@ export function beanie(body, layer) {
   const head = joint(body, 'Head');
   const line = brim(body);
   const crown = shell(body, (x, y) => 0.015 + 0.012 * step(head[1] + 0.12, head[1] + 0.22, y), line);
-  const out = hat(body, layer, crown, [900, 320, 110, 40]);
+  const out = hat(body, layer, crown, [900, 320, 110, 40], Region.rib);
   const n = 26;
-  const cuff = rigid(out, 'Head', Region.gear);
-  const ring = (y0, push_) => Array.from({ length: n }, (_, i) => {
-    const a = (i / n) * Math.PI * 2;
+  const cuff = rigid(out, 'Head', Region.rib);
+  const ring = (y0, push_) => Array.from({ length: n + 1 }, (_, i) => {
+    const a = (i / n * 2 - 1) * Math.PI;
     let r = 0;
     for (let v = 0; v < crown.pos.length / 3; v++) {
       const [x, y, z] = three(crown.pos, v);
@@ -501,8 +501,8 @@ export function beanie(body, layer) {
     return [Math.sin(a) * (r + push_), line(z) + y0, z];
   });
   const rings = [ring(0.002, 0), ring(0.001, 0.006), ring(0.018, 0.0085), ring(0.036, 0.007), ring(0.04, 0.001)];
-  const made = rings.map((r) => r.map((q) => cuff.at(q, unit([q[0], 0, q[2] - head[2]]), [q[0] + 0.5, q[1] % 1])));
-  for (let j = 1; j < rings.length; j++) for (let i = 0; i < n; i++) cuff.face(made[j - 1][i], made[j - 1][(i + 1) % n], made[j][(i + 1) % n], made[j][i]);
+  const made = rings.map((r) => r.map((q, i) => cuff.at(q, unit([q[0], 0, q[2] - head[2]]), [(i / n * 2 - 1) * Math.PI * 0.09 + 0.5, (q[1] - head[1]) * 0.8 + 0.2])));
+  for (let j = 1; j < rings.length; j++) for (let i = 0; i < n; i++) cuff.face(made[j - 1][i], made[j - 1][i + 1], made[j][i + 1], made[j][i]);
   cuff.into(0, 1, 2);
   return out;
 }

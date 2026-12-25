@@ -15,9 +15,8 @@ const VIEWS: Record<string, readonly [number, number, number]> = {
   stacks: [-54.2, -9.4, -2.214], yokocho: [7.4, -48.2, -2.214], spire: [49, -17, 2.498],
   foundry: [29, 53, 0.928], canopy: [-12.2, 64.6, 5.64], vapor: [-33.4, 6.2, 2.498],
 };
-/** How far one can tell people apart, and how near nobody has a double. */
+/** How far one can tell people apart. */
 const FAR = 40;
-const NEAR = 25;
 const PEOPLE = 3300;
 
 const { avatars } = JSON.parse(readFileSync('public/assets/people/people.json', 'utf8')) as { avatars: Avatar[] };
@@ -74,8 +73,7 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     expect(who.length).toBeGreaterThan(25);
     const doubles = who.filter((i) => who.some((j) => j > i && face[i] === face[j]));
     expect(doubles.length).toBe(0);
-    for (const i of who) expect(who.filter((j) => shape[j] === shape[i] && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < NEAR).length).toBeLessThanOrEqual(2);
-    // Across the whole view a third may slip in, seldom.
+    // A third may slip in, seldom.
     const alike = who.map((i) => who.filter((j) => shape[j] === shape[i]).length);
     expect(Math.max(...alike)).toBeLessThanOrEqual(3);
     expect(alike.filter((n) => n > 2).length / who.length).toBeLessThan(0.05);
@@ -91,6 +89,13 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
   it.each(views)('%s: leaves the camera room', (_, at) => {
     c.run(3, at);
     for (const i of c.seen(at)) expect(Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1])).toBeGreaterThan(w.open[i]! > 0.5 ? 1.7 : 1.3);
+  });
+
+  it('has few doubles within 25 m anywhere', () => {
+    const { face } = throng.alike;
+    const all = [...w.seen.keys()].filter((i) => throng.present(i));
+    const near = all.filter((i) => all.some((j) => j !== i && face[j] === face[i] && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 25));
+    expect(near.length / all.length).toBeLessThan(0.01);
   });
 
   it('differs in height, build and gait', () => {

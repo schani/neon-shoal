@@ -12,7 +12,7 @@ import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
 import { CHANNELS, type Poser, Socket } from './poser';
 
 /** What a vertex is made of; tools/assets/people/bodies.mjs writes these. */
-export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20 } as const;
+export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20, cap: 21, rib: 22 } as const;
 /** Cloth by the look of it: roughness when dry, down on it, how strongly its threads show, metres until it repeats. */
 export const FABRICS = {
   wool: [0.96, 0.5, 1.3, 0.4],
@@ -241,7 +241,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
   const plain = (n: N, albedo: N, rough: N, wet: N): void => {
     const coat: N = is(Region.coat);
     const canopy: N = is(Region.canopy);
-    const gear: N = is(Region.gear);
+    const [cap, rib] = [is(Region.cap), is(Region.rib)];
+    const gear: N = is(Region.gear, Region.cap, Region.rib);
     const q: N = (uv() as N).toVar();
     // Round the pole of an umbrella; elsewhere charts are in metres.
     const spin: N = q.x.mul(8.01 * (Math.PI / 4));
@@ -249,7 +250,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const { across, down } = frame(flat);
     const fold: N = shared('cloth', canopy.select(flat.mul(2.5), flat.mul(coat.select(float(0.8), float(1.65)))).add(seed)).toVar();
     const crease: N = fold.xy.mul(2).sub(1).mul(coat.select(draws === 'vinyl' ? float(0.5) : mix(float(0.42), float(0.2), paint.coat.w), canopy.select(float(0.12), float(0.3))));
-    const wool: N = coat.select(paint.coat.w.lessThan(0.5).select(float(1), float(0)), float(0)).toVar();
+    const wool: N = coat.select(paint.coat.w.lessThan(0.5).select(float(1), float(0)), rib.select(float(1), float(0))).toVar();
     const thread: N = numbered(wool.greaterThan(0.5).select(uint(SHARED.indexOf('wool')), uint(SHARED.indexOf('poplin'))), flat.mul(2.5)).toVar();
     const weave: N = thread.xy.mul(2).sub(1).mul(wool.mul(1.1).add(0.25));
     const up: N = n.y.mul(0.5).add(0.5);
@@ -266,6 +267,11 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     n.assign(n.add(down.mul(tube.pow(3).mul(-7).mul(has(2)))).normalize());
     const strap: N = has(1).mul(smoothstep(0.021, 0.024, height.sub(WAIST + 0.04).abs()).oneMinus());
     const strip: N = has(4).mul(smoothstep(0.024, 0.026, height.sub(1.2).abs()).oneMinus());
+    // Hats: six panels sewn together, or knitted ribs. Their charts run round the head.
+    const round: N = q.x.sub(0.5).div(0.09).toVar();
+    const seam: N = round.mul(3 / Math.PI).fract().sub(0.5).toVar();
+    const sewn: N = cap.select(smoothstep(0.012, 0.045, seam.abs()).oneMinus(), float(0)).toVar();
+    n.assign(n.add(across.mul(seam.sign().mul(sewn).mul(0.7).add(rib.select(sin(round.mul(64)).mul(0.55), float(0))))).normalize());
     // Zip and storm flap down the front.
     const mid: N = q.x.sub(0.48).abs().mul(1.25);
     const flap: N = coat.select(smoothstep(0.0015, 0.004, mid).mul(smoothstep(0.03, 0.034, mid).oneMinus().mul(0.25).add(0.75)), float(1));
@@ -281,10 +287,10 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const second: N = print.lessThan(0.5).select(float(0), print.lessThan(1.5).select(smoothstep(0.84, 0.85, q.y).mul(smoothstep(0.93, 0.94, q.y).oneMinus()), print.lessThan(2.5).select(panel, dots))).mul(canopy.select(float(1), float(0)));
     own.assign(mix(own, luma(own).lessThan(0.12).select(vec3(0.42, 0.41, 0.38), vec3(0.02, 0.022, 0.026)), second));
     own.assign(mix(own.mul(strap.mul(0.5).oneMinus()), vec3(0.55, 0.57, 0.58), strip));
-    albedo.assign(own.mul(fold.z.mul(0.4).add(0.8)).mul(mix(float(1), thread.z.mul(2), wool)).mul(flap.mul(0.6).add(0.4)).mul(mix(float(1), float(0.62), damp.mul(coat.select(paint.coat.w.oneMinus(), float(0.8))))));
+    albedo.assign(own.mul(fold.z.mul(0.4).add(0.8)).mul(mix(float(1), thread.z.mul(2), wool)).mul(flap.mul(0.6).add(0.4)).mul(sewn.mul(0.45).oneMinus()).mul(rib.select(cos(round.mul(64)).mul(0.18).add(0.82), float(1))).mul(mix(float(1), float(0.62), damp.mul(coat.select(paint.coat.w.oneMinus(), float(0.8))))));
     const dry: N = coat.select(mix(float(0.96), float(0.3), paint.coat.w), canopy.or(bag).select(float(0.5), gear.or(paper).or(card).or(wood).select(float(0.62), drop.select(float(0.07), float(0.34)))));
     rough.assign(mix(dry, dry.min(0.36), damp.mul(0.8)).sub(d.z.mul(0.24)));
-    s.soft.assign(coat.select(wool.mul(0.45).add(0.05), canopy.or(bag).select(float(0.75), float(0))));
+    s.soft.assign(coat.or(rib).select(wool.mul(0.45).add(0.05), canopy.or(bag).select(float(0.75), float(0))));
     s.metal.assign(is(Region.steel).select(float(0.6), strip.mul(0.5)));
     s.f0.assign(mix(mix(vec3(0.04), vec3(0.02), wool), vec3(0.4), s.metal));
     // A lit phone, and what little glows of itself.

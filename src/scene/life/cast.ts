@@ -1,4 +1,4 @@
-import { type Avatar, coatCut, type Crowd, linear, Paint, type Piece } from '../../engine';
+import { type Avatar, coatCut, type Crowd, Hold, linear, Paint, type Piece } from '../../engine';
 import { Rng } from '../../model';
 import type { Burden } from './manners';
 
@@ -120,7 +120,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, bo
     breadth: 1 + wide - (role === 'teen' ? 0.05 : 0),
     stoop: old ? r.range(0.25, 1) : r.chance(0.08) ? r.range(0.1, 0.35) : 0,
     wears, rain, long, form, cut,
-    burden: { hanging, straps: wears.includes('straps') || wears.includes('sling') },
+    burden: { hanging, straps: wears.includes('straps') ? Hold.strap : wears.includes('sling') ? Hold.sling : 0 },
   };
 }
 const HANGING = new Set<Piece>(['bag', 'box', 'tote', 'sack']);

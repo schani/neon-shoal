@@ -1,7 +1,8 @@
 // Vertex and index streams for the game: small integers, meshopt-compressed, one file.
 import { MeshoptEncoder } from 'meshoptimizer/encoder';
 
-export const POSITION_SCALE = 1.25;
+/** Metres of the largest position: steps of 0.15 mm. */
+export const POSITION_SCALE = 5;
 const s16 = (v) => Math.max(-32767, Math.min(32767, Math.round(v * 32767)));
 
 /** 28 bytes per vertex: position, normal, uv, bones, weights, and flags (layer, region, occlusion, cover). */
@@ -20,8 +21,9 @@ export class Vertices {
       b.writeInt16LE(s16(pos[i * 3 + 2] / POSITION_SCALE), o + 4);
       const l = Math.hypot(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]) || 1;
       for (let k = 0; k < 3; k++) b.writeInt8(Math.round((nrm[i * 3 + k] / l) * 127), o + 8 + k);
-      b.writeUInt16LE(Math.round((uv[i * 2] - Math.floor(uv[i * 2])) * 65535), o + 12);
-      b.writeUInt16LE(Math.round((uv[i * 2 + 1] - Math.floor(uv[i * 2 + 1])) * 65535), o + 14);
+      // Twelve bits; assets.ts widens them again.
+      b.writeUInt16LE(Math.round((uv[i * 2] - Math.floor(uv[i * 2])) * 4095), o + 12);
+      b.writeUInt16LE(Math.round((uv[i * 2 + 1] - Math.floor(uv[i * 2 + 1])) * 4095), o + 14);
       const w = [0, 1, 2, 3].map((k) => Math.round(weight[i * 4 + k] * 255));
       w[w.indexOf(Math.max(...w))] += 255 - w.reduce((a, c) => a + c, 0);
       for (let k = 0; k < 4; k++) {
