@@ -186,7 +186,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const flat: N = canopy.select(vec2(cos(spin), sin(spin)).mul(q.y).mul(0.54), q.mul(vec2(1.25, 2.2))).toVar();
     const { across, down } = frame(flat);
     const fold: N = shared('cloth', canopy.select(flat.mul(2.5), flat.mul(coat.select(float(0.8), float(1.65)))).add(seed)).toVar();
-    const crease: N = fold.xy.mul(2).sub(1).mul(coat.select(draws === 'vinyl' ? float(0.5) : float(0.42), canopy.select(float(0.12), float(0.3))));
+    const crease: N = fold.xy.mul(2).sub(1).mul(coat.select(draws === 'vinyl' ? float(0.5) : mix(float(0.42), float(0.2), paint.coat.w), canopy.select(float(0.12), float(0.3))));
     const weave: N = shared('weave', flat.mul(26)).xy.mul(2).sub(1).mul(coat.select(paint.coat.w.oneMinus(), float(0.5)).mul(0.5));
     const up: N = n.y.mul(0.5).add(0.5);
     const damp: N = wet.mul(canopy.select(float(1), smoothstep(0.15, 0.8, up))).mul(is(Region.steel).select(float(0.3), float(1))).toVar();

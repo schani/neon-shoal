@@ -1,5 +1,5 @@
-import { Mat, screenSeed } from '../../../engine';
-import { FLOOR_H, levelBase, levelTop, roomSwatch } from '../../../model';
+import { Mat, screenLight, screenSeed } from '../../../engine';
+import { FLOOR_H, levelBase, levelTop } from '../../../model';
 import { edgeOut } from '../../architecture/parts/common/frames';
 import { downlight, HALOGEN, LED, nits, SODIUM } from '../../architecture/parts/common/lamps';
 import { cabin, floodlight, projector } from '../kit/cabin';
@@ -10,8 +10,7 @@ import type { Builder, Stage } from '../stage';
 
 /** Height of the lamp room's tower. */
 const BEACON_Y = 6.2;
-/** Towers of this height may carry a giant projection, in this light. */
-const GIANT_LEVEL = 11;
+/** The light of a giant projection. */
 const GIANT = 0xc88ad8;
 const PROGRAMMES = ['profile', 'jellyfish', 'silk', 'whisky', 'gaze', 'koi'] as const;
 const CABINS = [0x7d8478, 0x8a7a62, 0x66737a, 0x8c8a80] as const;
@@ -28,7 +27,8 @@ export const crown: Builder = (s) => {
   const from = pad ?? lamp;
   const spot = (from && points.filter((p) => p.clear > 1.3).sort((a, b) => Math.hypot(b.x - from.x, b.z - from.z) - Math.hypot(a.x - from.x, a.z - from.z))[0]) || points[0]!;
   const seed = s.rnd(spot.cell, 5);
-  const high = Math.min(19, 11 + f.level * 0.4) * (from ? 0.8 : 1);
+  const filmed = s.rnd(f.cells[0]!, 90) < 0.6;
+  const high = Math.min(19, 11 + f.level * 0.4) * (filmed ? 0.5 : from ? 0.8 : 1);
   const wide = Math.min(2, spot.clear * 0.7);
   const turn = seed * 1.5;
   w.frame(spot.x, y, spot.z, Math.cos(turn), Math.sin(turn));
@@ -89,7 +89,7 @@ export const crown: Builder = (s) => {
   floodlight(s, back * 0.8, 0, -back * 0.65, -0.86, 1.12, SODIUM, 3600, 0.46);
   stain(w, 'puddle', 0, 0.4, 3.4, 2.6, 0.01, { seed });
   w.frame(0, 0, 0);
-  if (f.level >= GIANT_LEVEL && s.rnd(f.cells[0]!, 90) < 0.6) giant(s, spot.x, y, spot.z);
+  if (filmed) giant(s, spot.x, y, spot.z);
 };
 
 /** A filmed person over the roofs, turned to where the view is widest. */
@@ -403,7 +403,6 @@ export const monolith: Builder = (s) => {
   const [x0, x1, y1] = [0.75, l - 0.75, top - 0.5];
   if (y1 - foot < 3 || x1 - x0 < 1.5) return;
   const z = 0.95;
-  const swatch = roomSwatch(s.town.get(c, f.level));
   const seed = s.rnd(c, 71);
   s.beat(0.1, ...w.point(l / 2, foot, z));
   // Cabinets on a frame of channels, with a service gap behind.
@@ -422,9 +421,9 @@ export const monolith: Builder = (s) => {
   const tall = (y1 - foot) / rows;
   for (let i = 0; i < rows; i++) {
     const y = foot + i * tall;
-    const color = i % 2 ? swatch.neon2 : swatch.neon;
-    w.stream('core').surface(Mat.screen, color, { glow: 0.4, seed: screenSeed(PROGRAMMES[(i + Math.floor(seed * 6)) % 6]!, s.rnd(c, i + 72)) }).rect(x0, y + 0.03, x1, y + tall - 0.03, z + 0.02, [0, 0, 1, 1]);
-    w.light('rect', l / 2, y + tall * 0.5, z + 0.1, { color, power: nits(0.4) * 0.45, w: wide, h: tall - 0.06, shadow: 0.6 });
+    const film = PROGRAMMES[(i + Math.floor(seed * 6)) % 6]!;
+    w.stream('core').surface(Mat.screen, 0xffffff, { glow: 0.4, seed: screenSeed(film, s.rnd(c, i + 72)) }).rect(x0, y + 0.03, x1, y + tall - 0.03, z + 0.02, [0, 0, 1, 1]);
+    w.light('rect', l / 2, y + tall * 0.5, z + 0.1, { color: screenLight(film), power: nits(0.4) * 0.45, w: wide, h: tall - 0.06, shadow: 0.6 });
   }
   // Catwalks at foot and head, a ladder between them, feeds down the side.
   s.beat(0.3, ...w.point(l / 2, foot, z));
