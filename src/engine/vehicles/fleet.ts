@@ -152,7 +152,8 @@ export class Fleet {
       if (!v || !kind) continue;
       const e = v.matrix.elements;
       const away = Math.hypot(e[12]! - eye.x, e[13]! - eye.y, e[14]! - eye.z);
-      throwLight(v, away < APART ? kind.each : kind.throws, away, G.time.value, night, lights, emitters);
+      // The streak of a boat's lamp on the water is seen from much further off than its light on anything else.
+      throwLight(v, away < APART ? kind.each : kind.throws, AFLOAT.has(v.model) ? away / 4 : away, G.time.value, night, lights, emitters);
     }
   }
 

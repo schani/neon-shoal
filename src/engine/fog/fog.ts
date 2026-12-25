@@ -10,6 +10,15 @@ import { Froxels } from './froxels';
 /** Metres of blue air over the bay. The far shore brings its own. */
 const BAY = 700;
 
+/** How much air stands in front of the sky, in metres. */
+export const SKY_DISTANCE = 420;
+
+/** Light gained (rgb) and share kept (a) over `length` metres between two heights: height fog in the horizon's colour. */
+const plain = (y0: N, y1: N, length: N): N => {
+  const kept: N = exp(pathDensity(y0, y1, length).negate());
+  return vec4(G.fogColor.mul(kept.oneMinus()), kept);
+};
+
 /** Air between the camera and everything else. */
 export class Fog {
   private readonly froxels: Froxels;
@@ -32,11 +41,15 @@ export class Fog {
   /** The same air for transparent materials to apply to their own colour. Falls back to plain height fog in the sea's mirror. */
   transparent(color: N, worldPos: N): N {
     const eye: N = cameraPosition;
-    const kept: N = exp(pathDensity(eye.y.abs(), worldPos.y, worldPos.distance(eye)).negate());
-    const plain: N = vec4(G.fogColor.mul(kept.oneMinus()), kept);
     const own: N = eye.distance(this.froxels.now.pos).lessThan(0.5);
-    const air: N = own.select(this.between(worldPos, vec3(0)), plain).toVar();
+    const air: N = own.select(this.between(worldPos, vec3(0)), plain(eye.y.abs(), worldPos.y, worldPos.distance(eye))).toVar();
     return color.mul(air.a).add(air.rgb);
+  }
+
+  /** The sky along a unit direction as the sea sees it, through as much air as the frame puts in front of it: from an orbit twice as thick behind the subject. */
+  overhead(sky: N, dir: N): N {
+    const air: N = plain(float(0), dir.y.mul(SKY_DISTANCE), G.street.oneMinus().add(1).mul(SKY_DISTANCE)).toVar();
+    return sky.mul(air.a).add(air.rgb);
   }
 
   /** The picture jumps: forget what the air looked like. */

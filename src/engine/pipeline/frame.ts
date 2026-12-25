@@ -1,7 +1,7 @@
 import {
   BlendMode, DepthTexture, HalfFloatType, LinearFilter, MaterialBlending, type MRTNode, NearestFilter, NormalBlending, PerspectiveCamera, RenderTarget, Scene, type Texture, UnsignedByteType, type WebGPURenderer,
 } from 'three/webgpu';
-import type { Fog } from '../fog/fog';
+import { type Fog, SKY_DISTANCE } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import type { N } from '../nodes';
 import { behind } from './behind';
@@ -47,8 +47,6 @@ export interface Optics {
   movers: number;
 }
 
-/** Fog in front of the sky is evaluated at this distance. */
-const SKY_DISTANCE = 420;
 /** See `V.turn`. */
 const TURNS = [[0, 0], [1, 1], [1, 0], [0, 1]] as const;
 
