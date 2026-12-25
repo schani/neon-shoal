@@ -54,6 +54,12 @@ export class WalkBody {
     Object.assign(this.safe, { x, y, z });
   }
 
+  /** There is ground here, and no wall too near to stand. */
+  fits(x: number, y: number, z: number): boolean {
+    const to = slide(this.town, x, z, y, RADIUS, 0, 0, HEIGHT);
+    return this.support(x, z, y) >= y - LEDGE && Math.hypot(to.x - x, to.z - z) < 0.03;
+  }
+
   /** Back to the last safe spot. */
   recover(): void {
     const { x, y, z } = this.safe;
@@ -173,6 +179,11 @@ export class WalkBody {
     const to = slide(this.town, x, z, this.y, RADIUS, this.vx * dt, this.vz * dt, HEIGHT);
     let bumped = to.hit;
     if (guarded) for (let pass = 0; pass < 2; pass++) bumped = this.holdBack(to) || bumped;
+    // Over the corner where two decks meet, past the edges of both.
+    if (guarded && this.support(to.x, to.z, this.y) < this.y - LEDGE) {
+      Object.assign(to, { x, z });
+      bumped = true;
+    }
     this.x = to.x;
     this.z = to.z;
     if (!bumped) return;
