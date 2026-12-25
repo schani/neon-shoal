@@ -235,6 +235,7 @@
       const frames = [];
       const parts = {};
       const pipelines = [];
+      const into = new Map();
       for (let i = 0; i < count; i++) {
         const cell = cells[(i * 7919) % cells.length];
         const level = town.top(cell) + 1;
@@ -242,18 +243,22 @@
         cpu.clear();
         const t0 = performance.now();
         const before = probe.totals.uploaded;
+        const earlier = new Map(probe.uploads);
         if (i % 3 === 2) town.undo();
         else town.apply([{ cell, level, to }]);
         apply.push(performance.now() - t0);
         for (const [k, v] of cpu) (parts[k] ??= []).push(v);
         for (let k = 0; k < 4; k++) {
           const f = await probe.frame(step);
-          if (k === 0) bytes.push(probe.totals.uploaded - before);
+          if (k === 0) {
+            bytes.push(probe.totals.uploaded - before);
+            for (const [name, sum] of probe.uploads) into.set(name, (into.get(name) ?? 0) + (sum - (earlier.get(name) ?? 0)) / count);
+          }
           pipelines.push(...f.pipelines);
           frames.push(f.cpu + (k ? 0 : apply.at(-1)));
         }
       }
-      return { apply: spread(apply), frame: spread(frames), bytes: spread(bytes), pipelines, parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, at(v, 0.5)])) };
+      return { apply: spread(apply), frame: spread(frames), bytes: spread(bytes), into: [...into].sort((a, b) => b[1] - a[1]).slice(0, 12), pipelines, parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, at(v, 0.5)])) };
     },
     async heap(frames) {
       const used = () => performance.memory?.usedJSHeapSize ?? 0;

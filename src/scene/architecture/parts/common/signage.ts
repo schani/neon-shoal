@@ -204,14 +204,20 @@ export function signCase(w: MeshWriter, seed: number, x: number, y: number, floo
   let lit = 0;
   let brightest: SignSlot | null = null;
   for (let i = 0; i < floors; i++) {
-    const slot = signSlot('wide', (seed + i * 0.6180339887498949) % 1, wish);
     const vacant = (seed * 37.7 + i * 0.7548776662466927) % 1 < 0.16;
     const [a, b] = [y + i * each + 0.012, y + (i + 1) * each - 0.012];
-    if (vacant) w.surface(Mat.plastic, 0xb8b5aa, { wear: 0.8 });
-    else w.surface(Mat.sign, 0xffffff, { glow: FULL, seed: (seed + i * 0.37) % 1 });
-    w.quad([x - t - 0.006, a, z0], [x - t - 0.006, a, z1], [x - t - 0.006, b, z1], [x - t - 0.006, b, z0], vacant ? undefined : slot.uv);
-    w.quad([x + t + 0.006, a, z1], [x + t + 0.006, a, z0], [x + t + 0.006, b, z0], [x + t + 0.006, b, z1], vacant ? undefined : slot.uv);
-    if (vacant) continue;
+    const s = t + 0.006;
+    if (vacant) {
+      w.surface(Mat.plastic, 0xb8b5aa, { wear: 0.8 });
+      w.quad([x - s, a, z0], [x - s, a, z1], [x - s, b, z1], [x - s, b, z0]);
+      w.quad([x + s, a, z1], [x + s, a, z0], [x + s, b, z0], [x + s, b, z1]);
+      continue;
+    }
+    const slot = newSign(w, 'wide', { kinds: ['lightbox'], ...wish });
+    const high = Math.min(b - a, ((z1 - z0) / slot.aspect) * 1.2);
+    const [m, wide, low] = [(z0 + z1) / 2, Math.min(z1 - z0, high * slot.aspect * 1.2) / 2, (a + b - high) / 2];
+    signFace(w, slot, (u, v) => [x - s, low + high * v, m + wide * (2 * u - 1)], { seed: (seed + i * 0.37) % 1 });
+    signFace(w, slot, (u, v) => [x + s, low + high * v, m - wide * (2 * u - 1)], { seed: (seed + i * 0.37) % 1 });
     lit += slot.nits / floors;
     if (!brightest || slot.nits > brightest.nits) brightest = slot;
   }

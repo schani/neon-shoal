@@ -1,6 +1,6 @@
 /**
  * Texture arrays filled from WebP/JPEG/PNG files: decoded off the main thread, mip-mapped and block-compressed on the GPU,
- * a few per frame. The GPU texture never changes, so nothing recompiles and layers simply sharpen.
+ * a few per frame. Nothing recompiles, layers simply sharpen. `setTextureDetail` makes every array smaller or larger as a whole.
  *
  *   const albedo = new TextureArray(renderer, { label: 'prop colour', kind: 'color', size: 1024, layers: 40 });
  *   const normal = new TextureArray(renderer, { label: 'prop normal', kind: 'normal', size: 1024, layers: 40 });
@@ -44,33 +44,46 @@ export interface TextureArrayOptions {
   cutout?: boolean;
   /** Alpha is the square root of the colour's emission; mips keep the light. */
   glow?: boolean;
+  /** Shaders pick its levels by number, so `setTextureDetail` leaves it alone. */
+  fixed?: boolean;
 }
 
 export interface Tiers {
   small?: string;
   full: string;
+  /** Where these pictures differ from the array's. */
+  planes?: number;
 }
 
 export class TextureArray {
   readonly map: ExternalTexture;
-  /** GPU memory, bytes. */
-  readonly bytes: number;
-  private readonly gpu: GPUTexture;
+  private gpu: GPUTexture;
+  /** Larger, and takes the place of `gpu` once it holds as much. */
+  private next: GPUTexture | null = null;
+  private readonly sources: Tiers[] = [];
   private readonly loader: Loader;
+  private readonly size: number;
+  private readonly create: (size: number) => GPUTexture;
   private readonly options: Required<Pick<TextureArrayOptions, 'kind' | 'planes' | 'flipY' | 'cutout' | 'glow'>>;
 
-  constructor(renderer: WebGPURenderer, { label, kind, size, layers, planes = 1, anisotropy = 8, flipY = false, cutout = false, bare = false, glow = false }: TextureArrayOptions) {
+  constructor(
+    private readonly renderer: WebGPURenderer,
+    { label, kind, size, layers, planes = 1, anisotropy = 8, flipY = false, cutout = false, bare = false, glow = false, fixed = false }: TextureArrayOptions,
+  ) {
     const device = gpuDevice(renderer);
-    this.gpu = device.createTexture({
-      label,
-      size: [size, size, layers],
-      format: arrayFormat(device, kind),
-      mipLevelCount: Math.floor(Math.log2(size)) + 1,
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-    });
-    this.bytes = layerBytes(device, kind, size) * layers;
+    this.create = (across) =>
+      device.createTexture({
+        label,
+        size: [across, across, layers],
+        format: arrayFormat(device, kind),
+        mipLevelCount: Math.floor(Math.log2(across)) + 1,
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC,
+      });
+    this.size = size;
     this.options = { kind, planes, flipY, cutout, glow };
     this.loader = Loader.of(device);
+    if (!fixed) this.loader.arrays.add(this);
+    this.gpu = this.create(fixed ? size : size >> this.loader.skip);
     this.map = new ExternalTexture(this.gpu as never);
     Object.assign(this.map, { isArrayTexture: true, name: label });
     // three.js leaves out the sampler of a texture without filtering.
@@ -80,15 +93,65 @@ export class TextureArray {
     this.map.anisotropy = anisotropy;
   }
 
+  /** GPU memory, bytes. */
+  get bytes(): number {
+    return layerBytes(gpuDevice(this.renderer), this.options.kind, this.gpu.width) * this.gpu.depthOrArrayLayers;
+  }
+
   /** Resolves when the layer can be seen, at its first tier. */
-  load(layer: number, source: string | Tiers, priority = 0, planes = this.options.planes): Promise<void> {
-    const { small, full }: Tiers = typeof source === 'string' ? { full: source } : source;
-    const write = (picture: ImageBitmap, encoder: BlockEncoder) => encoder.write(this.gpu, layer, this.options.kind, picture, { ...this.options, planes });
-    const job = (url: string, order: number): Promise<void> => this.loader.add({ url, order, write, width: this.gpu.width * planes });
-    if (!small) return job(full, priority);
-    const first = job(small, priority);
-    void job(full, LATER + priority).catch((e: unknown) => console.warn(e));
+  load(layer: number, source: string | Tiers, priority = 0): Promise<void> {
+    const { small, full } = (this.sources[layer] = typeof source === 'string' ? { full: source } : source);
+    if (!small) return this.fetch(layer, full, priority);
+    const first = this.fetch(layer, small, priority);
+    void this.fetch(layer, full, LATER + priority).catch((e: unknown) => console.warn(e));
     return first;
+  }
+
+  /** Leave out the finest `skip` levels. Fewer are gone at once, more are there when their pictures are. */
+  async fit(skip: number): Promise<void> {
+    const size = this.size >> skip;
+    this.next?.destroy();
+    this.next = null;
+    if (size === this.gpu.width) return;
+    const made = this.create(size);
+    if (size < this.gpu.width) {
+      const device = gpuDevice(this.renderer);
+      const encoder = device.createCommandEncoder();
+      const dropped = this.gpu.mipLevelCount - made.mipLevelCount;
+      for (let m = 0; m < made.mipLevelCount; m++) {
+        const across = Math.max(made.format.startsWith('bc') ? 4 : 1, size >> m);
+        encoder.copyTextureToTexture({ texture: this.gpu, mipLevel: m + dropped }, { texture: made, mipLevel: m }, [across, across, made.depthOrArrayLayers]);
+      }
+      device.queue.submit([encoder.finish()]);
+      return this.replace(made);
+    }
+    this.next = made;
+    void Promise.allSettled(this.sources.map((s, layer) => this.fetch(layer, s.full, LATER))).then(() =>
+      this.loader.inTurn(async () => {
+        if (this.next !== made) return;
+        this.next = null;
+        this.replace(made);
+      }),
+    );
+  }
+
+  private fetch(layer: number, url: string, order: number): Promise<void> {
+    const { kind } = this.options;
+    const planes = this.sources[layer]!.planes ?? this.options.planes;
+    const write = async (picture: ImageBitmap, encoder: BlockEncoder) => {
+      for (const target of [this.gpu, this.next]) if (target) await encoder.write(target, layer, kind, picture, { ...this.options, planes });
+    };
+    return this.loader.add({ url, order, write, width: () => (this.next ?? this.gpu).width * planes });
+  }
+
+  private replace(gpu: GPUTexture): void {
+    const old = this.gpu;
+    this.gpu = gpu;
+    // three.js keeps the views of a texture until it forgets the texture.
+    (this.renderer.backend as unknown as { destroyTexture(t: ExternalTexture): void }).destroyTexture(this.map);
+    this.map.sourceTexture = gpu as never;
+    this.map.needsUpdate = true;
+    old.destroy();
   }
 
   /** Pictures for any array are still on their way, second tiers included. */
@@ -97,9 +160,19 @@ export class TextureArray {
   }
 
   dispose(): void {
+    this.loader.arrays.delete(this);
+    this.next?.destroy();
     this.gpu.destroy();
     this.map.dispose();
   }
+}
+
+/** Leave out the finest `skip` levels of every array there is and will be. Each takes three quarters of the memory along. */
+export function setTextureDetail(device: GPUDevice, skip: number): void {
+  const loader = Loader.of(device);
+  if (loader.skip === skip) return;
+  loader.skip = skip;
+  for (const array of loader.arrays) void loader.inTurn(() => array.fit(loader.skip));
 }
 
 /** Order offset of second tiers. */
@@ -112,7 +185,7 @@ interface Job {
   url: string;
   order: number;
   /** Largest useful picture width. */
-  width: number;
+  width(): number;
   write(picture: ImageBitmap, encoder: BlockEncoder): Promise<void>;
 }
 interface Waiting extends Job {
@@ -129,6 +202,9 @@ class Loader {
     return l;
   }
 
+  readonly arrays = new Set<TextureArray>();
+  skip = 0;
+  private turn: Promise<void> = Promise.resolve();
   private readonly encoder: BlockEncoder;
   private readonly waiting: Waiting[] = [];
   private readonly decoded: { job: Waiting; picture: ImageBitmap }[] = [];
@@ -151,6 +227,13 @@ class Loader {
       if (job.order < LATER) this.first++;
       this.fetchNext();
     });
+  }
+
+  /** Whatever writes to or replaces textures does so one after the other. */
+  inTurn(work: () => Promise<void>): Promise<void> {
+    const done = this.turn.then(work);
+    this.turn = done.catch(() => {});
+    return done;
   }
 
   private fetchNext(): void {
@@ -183,7 +266,7 @@ class Loader {
       }
       spent += cost;
       try {
-        await job.write(picture, this.encoder);
+        await this.inTurn(() => job.write(picture, this.encoder));
         this.finish(job, job.done);
       } catch (e) {
         this.finish(job, () => job.fail(e));
@@ -209,8 +292,9 @@ async function decode({ url, width }: Job): Promise<ImageBitmap> {
   const picture = await createImageBitmap(await response.blob(), options).catch(() => {
     throw new Error(`${url}: not a picture`);
   });
-  if (picture.width <= width) return picture;
-  const fitted = await createImageBitmap(picture, { ...options, resizeWidth: width, resizeHeight: Math.round((picture.height * width) / picture.width), resizeQuality: 'high' });
+  const most = width();
+  if (picture.width <= most) return picture;
+  const fitted = await createImageBitmap(picture, { ...options, resizeWidth: most, resizeHeight: Math.round((picture.height * most) / picture.width), resizeQuality: 'high' });
   picture.close();
   return fitted;
 }

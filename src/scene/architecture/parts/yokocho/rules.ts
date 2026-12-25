@@ -4,7 +4,7 @@ import type { House } from './house';
 
 export type Light = 'wide' | 'lattice' | 'small' | 'vault' | 'tall' | 'strip' | 'band' | 'veranda' | 'landing' | 'door' | 'glass' | 'slot' | 'louvre' | 'deck';
 
-const OPENINGS: Rules<Light>['openings'] = {
+export const OPENINGS: Rules<Light>['openings'] = {
   wide: { width: [1.15, 2.1], sill: [0.58, 0.96], head: [1.85, 2.35], reveal: [0.07, 0.12], least: 0.95, instead: 'small' },
   lattice: { width: [0.95, 1.9], sill: [0.6, 1.05], head: [1.9, 2.42], reveal: [0.07, 0.11], least: 0.85, instead: 'small' },
   small: { width: [0.48, 0.98], sill: [0.98, 1.5], head: [1.68, 2.25], reveal: [0.07, 0.11], least: 0.42 },
@@ -58,6 +58,7 @@ export const EVENTS: readonly EventRule<Light>[] = [
   { what: 'washing', as: 'add', weight: 4, on: ['veranda'], by: { family: 1.8, gone: 0 } },
   { what: 'cooler', as: 'add', weight: 2, on: ['wide', 'lattice', 'small', 'tall', 'strip', 'band', 'vault', 'glass', 'slot', 'louvre'], by: { bed: 1.6, gone: 0 }, size: [0.92, 0.82], places: ['below', 'side', 'above'], leaves: { mark: 'leak', width: [0.3, 0.7], length: [0.8, 3] } },
   { what: 'lamp', as: 'add', weight: 1.4, on: [...ROOMS, 'strip', 'landing', 'band', 'glass', 'slot', 'deck'], by: { trade: 3, gone: 0, old: 0.5 }, reach: 0.6, size: [0.5, 1], places: ['side'] },
+  { what: 'vent', as: 'add', weight: 1.2, on: ['small', 'wide', 'strip', 'tall', 'glass', 'louvre'], by: { kitchen: 3, trade: 2, gone: 0.4 }, size: [0.5, 0.5], places: ['above', 'side'], leaves: { mark: 'grime', width: [0.3, 0.7], length: [0.6, 2.6] } },
   { what: 'meters', as: 'add', weight: 0.3, on: [...ROOMS, 'strip', 'landing'], size: [1.04, 0.8], places: ['side', 'below'], leaves: { mark: 'rust', width: [0.2, 0.6], length: [0.5, 1.6] } },
 ];
 

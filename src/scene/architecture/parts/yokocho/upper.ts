@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, build, coolerAt, type Feature, type Opening, painted, pierced, type Rect, riser, type Slice } from '../../plan';
-import { bladeSign, cableRun, escape, escapes, fadedAd, flue, mixColor, overhead, shade, signSeed, standpipe } from '../common';
+import { bladeSign, cableRun, escape, fadedAd, flue, mixColor, overhead, shade, signSeed, standpipe } from '../common';
 import { clearRuns, ledge } from '../common/ledges';
 import { pent } from './eaves';
 import { faceOf, LATER, type Lot, lotOf, pick, type Skin } from './house';
@@ -37,14 +37,15 @@ export function upper(w: MeshWriter, c: WallCtx): void {
       cooler: (a, o) => coolerAt(w, o, a),
       lamp: (a, o) => lamp(w, c, o as Room, a, lot),
       meters: (a, o) => meters(w, o as Room, a),
+      vent: (a, o) => void w.stream('detail').prop('vent_fan_box', (a.at!.x0 + a.at!.x1) / 2, (a.at!.y0 + a.at!.y1) / 2, o.z, { seed: a.r(20), wear: 0.7 + 0.3 * a.r(21), scale: 0.7 + 0.35 * a.r(22) }),
     },
     features: {
       riser: (g) => riser(w, c, g, s.openings, 0x7d7a70),
-      duct: (g) => duct(w, c, g),
+      duct: (g) => duct(w, c, g, lot),
       box: (g) => jutting(w, g, lot),
       eave: (g) => eave(w, c, g, lot),
       lanterns: (g) => lanterns(w, c, g, lot),
-      escape: (g) => void (escapes(c, g) && escape(w, c, g, lot.paint)),
+      escape: (g) => escape(w, c, g, lot.paint),
       board: (g) => board(w, c, g, lot),
       mural: (g) => fadedAd(w, c, g),
       parcel(g) {
@@ -165,11 +166,11 @@ function jutting(w: MeshWriter, { x0, x1, y0, y1, z, on, r }: Part, lot: Lot): v
 }
 
 /** Kitchen air on its way to the roof. */
-function duct(w: MeshWriter, c: WallCtx, { x0, x1, y0, y1, on, r }: Part): void {
+function duct(w: MeshWriter, c: WallCtx, { x0, x1, y0, y1, on, r }: Part, lot: Lot): void {
   if (c.opposite < 3 || c.rise > y0) return;
   const x = (x0 + x1) / 2;
   const [down, up] = [on.d && c.flush.down, on.u && c.flush.up];
-  flue(w, x, 0.2, down ? 0 : y0 + 0.1, up ? c.h : y1 - 0.5, 0.2 + 0.1 * r(100), up ? 'through' : 'cowl');
+  flue(w, x, 0.2, down ? 0 : y0 + 0.1, up ? c.h : y1 - 0.5, 0.2 + 0.1 * r(100), up ? 'through' : 'cowl', true, r(103) < 0.35 ? undefined : r(103) < 0.75 ? shade(faceOf(c, lot).color, -0.1) : 0x4c4e4c);
   if (!down) w.prop('vent_fan', x, y0 + 0.02, 0, { wear: 1, seed: r(101) }).decal('grime', x - 0.4, Math.max(0, y0 - 0.8), x + 0.4, y0 + 0.2, 0, { seed: r(102) });
 }
 

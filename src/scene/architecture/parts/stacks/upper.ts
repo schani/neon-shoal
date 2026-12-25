@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { build, cageOver, coolerAt, type Feature, grilleOver, hoodOver, painted, pierced, type Rect, riser, type Slice } from '../../plan';
-import { airCon, arrises, band, barsUp, branch, cableRun, choose, type Choices, cloth, dish, escape, escapes, fadedAd, flue, mixColor, overhead, shade, standpipe } from '../common';
+import { airCon, arrises, band, barsUp, branch, cableRun, choose, type Choices, cloth, dish, escape, fadedAd, flue, mixColor, overhead, shade, standpipe } from '../common';
 import { ledge } from '../common/ledges';
 import { type Block, blockOf, type Finish, standing, worn } from './building';
 import { balcony, dock, fin, gallery, loggia, oriel, ribbon, stairwell, terraceDoor } from './fronts';
@@ -62,7 +62,7 @@ export function upper(w: MeshWriter, c: WallCtx): void {
       shaft: (g) => shaft(w, c, g, f, tone),
       well: (g) => well(w, g, f, tone),
       box: (g) => hung(w, g),
-      escape: (g) => void (escapes(c, g) && escape(w, c, g, f.paint)),
+      escape: (g) => escape(w, c, g, f.paint),
       rack: (g) => void (racked(c, g) && rack(w, c, g, f)),
       awning: (g) => awning(w, c, g, f),
       mural: (g) => fadedAd(w, c, g),

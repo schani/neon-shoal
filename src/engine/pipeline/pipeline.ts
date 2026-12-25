@@ -65,8 +65,7 @@ export class Pipeline {
   private readonly autofocus = new Autofocus();
   private readonly timer: GPUTimer;
   private timing = false;
-  private quality: Quality = 'high';
-  private governor = new Governor(FEATURES.high);
+  private governor: Governor;
   private pinned = 0;
   private width = 1;
   private height = 1;
@@ -79,7 +78,9 @@ export class Pipeline {
     fog: Fog,
     sun: DirectionalLight,
     private readonly lamps: Lights,
+    private level: Quality,
   ) {
+    this.governor = new Governor(FEATURES[level]);
     this.ctx = { renderer, scene, fog, exposure: this.exposure, film: this.film, autofocus: this.autofocus.inverse };
     this.shadows = new CityShadows(renderer, scene, sun);
     this.frame = new Frame(this.ctx);
@@ -111,9 +112,13 @@ export class Pipeline {
     this.autofocus.jump();
   }
 
+  get quality(): Quality {
+    return this.level;
+  }
+
   setQuality(q: Quality): void {
-    if (q === this.quality) return;
-    this.quality = q;
+    if (q === this.level) return;
+    this.level = q;
     this.governor = new Governor(FEATURES[q]);
     this.applyFeatures();
   }

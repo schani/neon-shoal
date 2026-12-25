@@ -155,7 +155,7 @@ fn windowPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, pa
 
   let always = step(0.004, f.glow); var on = max(always, smoothstep(0.0, 0.004, e.lit - (1.0 - f.seed)));
   on *= mix(1.0, 0.3 + 0.7 * step(0.35, cH1(floor(e.time * 4.0) + f.seed * 77.0)) * step(0.25, cH1(floor(e.time * 1.3) + f.seed * 13.0)), f.restless);
-  var power = mix(0.3, 2.3, pow(fract(h.y * 5.7 + g.x), 1.6)) * (1.0 + 2.0 * f.glow) * mix(0.4, 1.0, e.night); var lamp = lampTint(select(home.x, fract(h.w * 3.1 + g.z), g.y > 0.7));
+  var power = mix(0.45, 2.5, pow(fract(h.y * 5.7 + g.x), 1.6)) * (1.0 + 2.0 * f.glow) * mix(0.4, 1.0, e.night); var lamp = lampTint(select(home.x, fract(h.w * 3.1 + g.z), g.y > 0.7));
   let trade = home.y > 0.78; var r = pickRoom(select(0, ${HOMES}, trade), select(${HOMES}, ${WORKS}, trade), h); let sill = select(0.85, aboveFloor(f.P.y - dot(vec2f(w.p.y, 0.0), vec2f(f.B.y, 0.0))), abs(f.N.y) < 0.3);
   // Television: the only light in the room, low down and restless.
   let tv = step(0.86, fract(g.w * 9.7)); let beat = e.time * 2.2 + h.x * 90.0; let cut = 0.3 + 0.7 * mix(cH1(floor(beat)), cH1(floor(beat) + 1.0), smoothstep(0.75, 1.0, fract(beat))) + 0.08 * sin(e.time * 23.0);
@@ -187,7 +187,7 @@ fn windowPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, pa
       // Two curtains, rarely quite closed.
       let gap = select(select(0.4 + 0.5 * h.w, 0.18 + 0.7 * h.w * h.w, drawn), 0.015 + 0.07 * h.w, kind > 0.36 && (drawn || h.y > 0.7)); let mid = 0.5 + 0.12 * (g.x - 0.5); let left = u < mid; let side = select(1.0 - u, u, left); let reach = (1.0 - gap) * select(1.0 - mid, mid, left) + 0.012 * sin(v * 7.0 + h.x * 9.0) + 0.02 * (1.0 - v);
       let squeeze = mix(1.0, 1.9, gap); let s = textureSampleLevel(panes, panesS, vec2f(side * size.x * squeeze / 2.4 + select(0.37, 0.0, left) + h.z, 1.0 - hang), ${paneLayer('curtain')}, lod + log2(squeeze)); let aa = w.fw.x / size.x;
-      cover = smoothstep(reach + aa, reach - aa, side); cloth = s.g * s.g * pool * dye * mix(0.2, 1.1, g.w) * (1.0 + 1.5 * smoothstep(0.94, 1.0, v)); skin = dye * (0.15 + 1.1 * s.g * s.g);
+      cover = smoothstep(reach + aa, reach - aa, side); cloth = s.g * s.g * pool * dye * mix(0.3, 1.2, g.w) * (1.0 + 1.5 * smoothstep(0.94, 1.0, v)); skin = dye * (0.15 + 1.1 * s.g * s.g);
     } else if (kind < 0.55) {
       // Venetian blind: bent, dusty, never level.
       let drop = 1.0 - (0.35 + 0.65 * step(select(0.6, 0.25, drawn), h.w) + 0.1 * h.z); let y = q.y + (h.z - 0.5) * 0.05 * (u - 0.5) + 0.004 * sin(u * 9.0 + h.x * 20.0); let n = floor(y / 0.026); let jog = cHash2(vec2f(n, h.x * 91.0)); let s = fract(y / 0.026);

@@ -3,7 +3,7 @@ import type { Town } from '../../../../model';
 import type { WallCtx } from '../../context';
 import type { Slice } from '../../plan';
 import { doorLight } from '../common/doorLights';
-import { type Design, late, screened, type Storey, wallRnd } from './design';
+import { type Design, late, refit, screened, type Storey, wallRnd } from './design';
 import { isCore, type Tower, tower } from './form';
 import { body, dark, lit, type Look, lookFor, metal, officeSeed, plane, white } from './look';
 import { type End, type Panel, panelAt, rail, skin } from './outline';
@@ -24,6 +24,8 @@ export interface Front {
   core: boolean;
   /** People still work behind it at night. */
   late: boolean;
+  /** How far the sills of this storey have moved since it was built. */
+  lift: number;
   /** The same wall continues on the floor above / below without a step. */
   up: boolean;
   down: boolean;
@@ -85,7 +87,7 @@ export function front(c: WallCtx): Front {
   const drafted = planned(c, p, RULES[d.scheme], flows(level + 1), flows(level - 1));
   const runs = (e: End, end: boolean) => !end && !!drafted.rule.across && e.kind === 'straight' && !e.cut;
   return {
-    c, t, d, s: d.storeys[t.under]!, k: lookFor(d, cell, level), p, h: c.h, core, late: busy === 1 || (busy > 0 && wallRnd(cell, edge, 704, level) < 0.5), up: t.above > 0 && same(level + 1), down: t.under > 0 && same(level - 1), endL, endR,
+    c, t, d, s: d.storeys[t.under]!, k: lookFor(d, cell, level), p, h: c.h, core, late: busy === 1 || (busy > 0 && wallRnd(cell, edge, 704, level) < 0.5), lift: refit(d, level), up: t.above > 0 && same(level + 1), down: t.under > 0 && same(level - 1), endL, endR,
     drafted, rhythm: rhythmOf(drafted.rule), openL: runs(p.left, endL), openR: runs(p.right, endR),
   };
 }

@@ -57,6 +57,19 @@ export function bay(c: WallCtx): Bay {
 const isBrick = ({ s, shop }: Bay): boolean => s.clad === 'brick' || (shop.works === 'brick' && s.clad === 'own');
 const inFrame = ({ s, shop }: Bay): boolean => !isBrick({ s, shop } as Bay) && (shop.works !== 'box' || s.clad !== 'own');
 
+/** Size of an opening after what was done to it: leaves for goods reach down to the floor, makeshift covers close what is left of a window. */
+function resized(q: Part): Part {
+  const { what, x0, x1, y0, y1 } = q;
+  const { on, r } = q.o!;
+  if (what === 'door') return { ...q, y0: 0 };
+  if (on.l || on.r || on.u || on.d) return q;
+  if (what === 'hatch') return { ...q, y0: Math.min(y0, 0.32) };
+  if (what === 'tarp') return { ...q, y0: y0 + (y1 - y0) * (0.2 + 0.25 * r(130)) };
+  if (what !== 'mesh' || x1 - x0 < 0.9) return q;
+  const x = x0 + (x1 - x0) * (0.4 + 0.2 * r(130));
+  return r(131) < 0.5 ? { ...q, x0: x } : { ...q, x1: x };
+}
+
 /** What the plan puts on a closed wall: parts that stand out or lie back, openings, and what was hung beside them. */
 export function drafts({ drafted, p }: Bay): Part[] {
   const parts = drafted.features.filter((q) => q.z).map((part): Part => ({ what: part.what, i: -1, part, ...rect(part) }));
@@ -66,7 +79,7 @@ export function drafts({ drafted, p }: Bay): Part[] {
     const { x0, x1, y0, y1 } = a.at;
     return [{ what: a.what, i: FITTING, ...(a.what === 'stage' ? { x0: x0 - 0.15, x1: x1 + 0.15, y0: y0 - 0.1, y1: y0 + 1 } : { x0, x1, y0, y1 }) }];
   }));
-  return [...parts, ...holes.map((q) => (q.what === 'door' ? { ...q, y0: 0 } : q)), ...hung];
+  return [...parts, ...holes.map(resized), ...hung];
 }
 
 /** Closed wall of sheets or bricks. */

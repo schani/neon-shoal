@@ -15,13 +15,13 @@ export class SignTextures {
 
   constructor(renderer: WebGPURenderer) {
     const art = new TextureArray(renderer, { label: 'signs', kind: 'color', size: SIGN_SIZE, layers: SIGN_LAYERS, flipY: true, glow: true, bare: true });
-    const relief = new TextureArray(renderer, { label: 'sign relief', kind: 'mask', size: SIGN_SIZE / 2, layers: SIGN_LAYERS + PAGES.length, flipY: true, planes: 4, bare: true });
-    const film = new TextureArray(renderer, { label: 'adverts', kind: 'color', size: ADVERT_SIZE, layers: ADVERT_LAYERS, bare: true });
+    const relief = new TextureArray(renderer, { label: 'sign relief', kind: 'mask', size: SIGN_SIZE / 2, layers: SIGN_LAYERS + PAGES.length, flipY: true, planes: 4, bare: true, fixed: true });
+    const film = new TextureArray(renderer, { label: 'adverts', kind: 'color', size: ADVERT_SIZE, layers: ADVERT_LAYERS, bare: true, fixed: true });
     this.film = film.map;
     this.art = art.map;
     this.relief = relief.map;
     const load = (t: TextureArray, folder: string, file: number | string, priority: number, layer = Number(file), planes?: number) =>
-      t.load(layer, { small: `/assets/windows/${folder}/${file}.s.webp`, full: `/assets/windows/${folder}/${file}.webp` }, priority, planes);
+      t.load(layer, { small: `/assets/windows/${folder}/${file}.s.webp`, full: `/assets/windows/${folder}/${file}.webp`, planes }, priority);
     const each = (n: number, go: (layer: number) => Promise<void>) => Array.from({ length: n }, (_, i) => go(i));
     this.ready = Promise.all([
       ...each(SIGN_LAYERS, (i) => load(art, 'signs', i, 10 + i)),

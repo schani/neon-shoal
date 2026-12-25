@@ -116,7 +116,7 @@ export class Game implements GameApi {
     this.foresight = new Foresight(town);
     this.coach = new Coach(store.lessons());
     this.stroll = new Stroll(scene, town, this.book, (then) => this.curtain(then));
-    const settings = store.settings();
+    const settings = store.settings(scene.quality);
     this.view = {
       mode: 'title',
       tool: 'build',
