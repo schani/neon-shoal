@@ -62,6 +62,8 @@ export interface LampLight {
 export class Lights {
   /** Lights that move: headlights, drones. Set anew each frame; at most 64, nearest first. */
   dynamic: readonly Light[] = [];
+  /** Lights of floating projections. They come before the others and may be moved in place. */
+  readonly floating = new Set<Light>();
   readonly shadows: LampShadows;
   /** Lamps looked at per pixel, strongest first. */
   readonly most: N = uniform(18);
@@ -124,7 +126,7 @@ export class Lights {
   }
 
   update(dt: number, camera: PerspectiveCamera): void {
-    const moving = this.dynamic.slice(0, MAX_MOVING);
+    const moving = [...this.floating, ...this.dynamic].slice(0, MAX_MOVING);
     moving.forEach((l, id) => this.pack(id, l));
     if (moving.length) this.touch(0, moving.length * LAMP_STRIDE * 4);
     this.grid.move(moving);
