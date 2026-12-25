@@ -247,8 +247,8 @@ export class Water {
       // The far sea dissolves into the sky so its edge never shows.
       const level: N = vec3(V.x.negate(), 0, V.z.negate()).normalize().toVar();
       const horizon: N = this.fog.transparent(sky.horizon(level), cameraPosition.add(level.mul(SKY_DISTANCE)));
-      // Haze over the bay holds the glow of the city behind it.
-      color.addAssign(cityGlow(noise, level, 0).mul(exp(away.sub(60).max(0).mul(G.fogDensity).mul(-0.8)).oneMinus()));
+      // Haze low over the bay holds the glow of the city behind it.
+      color.addAssign(cityGlow(noise, level, 0).mul(exp(away.sub(60).max(0).mul(G.fogDensity).mul(-0.8)).oneMinus()).mul(exp(V.y.mul(-11))));
       const through: N = below.mul(seen).mul(lid).toVar();
       const fogged: N = through.add(color.sub(through).mul(air)).add(haze.mul(seen.mul(lid).oneMinus()));
       return mix(fogged, horizon, smoothstep(700, 2100, away)).max(0);

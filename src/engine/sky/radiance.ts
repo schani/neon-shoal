@@ -42,7 +42,7 @@ export const cityGlow = (noise: StorageTexture, dir: N, streaks: N | number): N 
   const y: N = dir.y.max(0).toVar();
   const broad: N = smoothstep(0.3, 0.7, tile(noise, vec2(az.mul(3), 0.21), 0).r).mul(0.85).add(0.2).toVar();
   const hue: N = smoothstep(0.42, 0.62, tile(noise, vec2(az.mul(4), 0.63), 0).g).toVar();
-  const fine: N = tile(noise, vec2(az.mul(31), 0.4), 0).r.sub(0.42).max(0).mul(5).pow(2);
+  const fine: N = tile(noise, vec2(az.mul(31), 0.4), 0).r.sub(0.42).max(0).mul(4.4).pow(2).add(tile(noise, vec2(az.mul(83), 0.77), 0).g.sub(0.46).max(0).mul(4.6).pow(2));
   const dome: N = exp(y.div(SKY.haze.mul(0.07).add(0.055)).negate()).mul(0.085).add(exp(y.mul(-5)).mul(0.02));
   const roofs: N = exp(y.div(-0.055)).mul(fine).mul(streaks).mul(3.4);
   return mix(vec3(1, 0.5, 0.21), vec3(0.24, 0.62, 0.66), hue.mul(0.75)).mul(dome.add(roofs)).mul(broad).mul(G.night.mul(G.night)).mul(SKY.haze.mul(0.7).add(G.rain.mul(0.5)).add(0.6));

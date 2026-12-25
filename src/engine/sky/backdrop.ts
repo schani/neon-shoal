@@ -146,24 +146,6 @@ const adverts = (noise: StorageTexture, dir: N): N => {
   return color.mul(inside).mul(strokes.mul(0.5).add(ring).add(0.12)).mul(lines).mul(flicker).mul(G.night.mul(G.night)).mul(SKY.haze.mul(0.09).add(0.075));
 };
 
-/** An orbital ring and the tether that hangs from it. */
-const megastructure = (dir: N, pixel: N): N => {
-  const axis: N = vec3(0.46, 0.64, 0.615).normalize();
-  const lane: N = dir.dot(axis).sub(0.24).toVar();
-  const along: N = dir.x.mul(2.1).sub(dir.z).toVar();
-  const strand = (at: number, w: number) => smoothstep(pixel.mul(1.2).add(w), pixel.mul(0.3).add(w * 0.4), lane.sub(at).abs());
-  const segments: N = smoothstep(0.1, 0.16, along.mul(60).fract()).mul(0.35).add(0.65);
-  const ring: N = strand(0, 0.0022).mul(segments).add(strand(0.0065, 0.0007).mul(0.6));
-  const sparks: N = smoothstep(0.93, 1, along.mul(420).add(G.time.mul(0.6)).sin()).mul(strand(0.0065, 0.0009)).mul(G.night);
-  const tether: N = vec2(-0.55, -0.835);
-  const side: N = dir.x.mul(tether.y).sub(dir.z.mul(tether.x)).abs().toVar();
-  const ahead: N = smoothstep(0, 0.2, dir.x.mul(tether.x).add(dir.z.mul(tether.y)));
-  const cable: N = smoothstep(pixel.mul(1.1).add(0.0004), 0, side).mul(ahead).mul(smoothstep(0.002, 0.0, lane.max(0)));
-  const climber: N = smoothstep(0.965, 1, dir.y.mul(26).sub(G.time.mul(0.12)).fract().sub(0.5).abs().mul(-2).add(1)).mul(cable);
-  const tone: N = mix(G.skyZenith.mul(0.9).add(G.skyHorizon.mul(0.35)), vec3(0.42, 0.62, 0.8).mul(0.22), G.night);
-  return tone.mul(ring.mul(0.55).add(cable.mul(0.5))).add(vec3(0.5, 0.9, 1).mul(sparks.add(climber.mul(1.4))).mul(0.5)).mul(smoothstep(0.03, 0.2, dir.y)).mul(SKY.haze.mul(-0.75).add(1));
-};
-
 /** Sky dome drawn at the far plane behind everything else. */
 export class Backdrop {
   readonly mesh: Mesh;
@@ -187,7 +169,7 @@ export class Backdrop {
         const cloud: N = clouds.sharp(dir).toVar();
         const clear: N = cloud.a.oneMinus().toVar();
         const air: N = smoothstep(0, 0.22, dir.y).mul(SKY.haze.mul(-0.6).add(1));
-        const beyond: N = megastructure(dir, pixel).mul(air).mul(clear).toVar();
+        const beyond: N = vec3(0).toVar();
         const starry: N = SKY.stars.mul(air).mul(clear.pow(4)).mul(smoothstep(0.3, 0.02, G.rain)).toVar();
         If(starry.greaterThan(0.004), () => {
           beyond.addAssign(stars(noise, dir, pixel).mul(starry));
