@@ -75,7 +75,7 @@ export async function faces(): Promise<Still[]> {
     people.setActors([{ id, name, cell: grid.cellAt(0, 0), level: 1, color, body, happy: true }]);
     const who = people.people.find((p: any) => p.actor?.id === id);
     const { puppet } = who.body;
-    Object.assign(who.look, { rain: [], wears: who.look.wears.filter((w: string) => w === 'coat') });
+    Object.assign(who.look, { rain: [], wears: [] });
     who.worn = null;
     who.body.choose = () => plain;
     // The first frame of a clip looks ahead.

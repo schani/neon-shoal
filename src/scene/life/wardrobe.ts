@@ -1,7 +1,7 @@
 import { cadenceOf, CAST, type Crowd, G, Hold, paceOf } from '../../engine';
 import { Rng } from '../../model';
 import { type Act, clipFor, strolling } from './acting';
-import { carriesBrolly, castFor, caught, coatOf, type Colours, coloursOf, dress, exchanged, gearOf, homesOf, keysOf, lightened, type Look, outfit } from './cast';
+import { carriesBrolly, castFor, caught, type Colours, coloursOf, dress, exchanged, gearOf, homesOf, keysOf, lightened, type Look, outfit } from './cast';
 import type { Keys } from './lookalikes';
 import { fitting, hands, HELD_UP, type Manner, MANNERS, PUSHING } from './manners';
 import { Pose } from './pavement';
@@ -10,9 +10,13 @@ import type { Tailor, Throng } from './throng';
 /** Clothes that change with the weather are looked at this many people a frame, for so many milliseconds at most. */
 const PER_FRAME = 90;
 const BRIEF = 0.3;
+/** Rain that changes by this much in a frame has jumped. */
+const JUMP = 0.08;
 /** Nobody changes clothes closer to the camera than this. */
 const PRIVACY = 22;
-/** Strangers there are: by whether they wear a hat or a coat (see castFor), and of each of these. */
+/** Nor puts away a raincoat closer than this. */
+const CLOSE = 8;
+/** Strangers there are: by whether they wear a hat (see castFor), and of each of these. */
 const HABITS = 48;
 const EACH = 96;
 /** Nobody stands like somebody else closer than this, in metres. */
@@ -55,6 +59,8 @@ export class Wardrobe implements Tailor {
   /** How people stand, by post. */
   private readonly stances = new Map<number, Manner>();
   private turn = 0;
+  /** Rain at the last look. */
+  private fell = G.rain.value;
 
   constructor(private readonly crowd: Crowd) {}
 
@@ -117,13 +123,15 @@ export class Wardrobe implements Tailor {
     this.clothe(i, p);
   }
 
-  /** Umbrellas go up and hoods come off, a few at a time and out of sight. */
+  /** People dress for the weather a few at a time and out of sight, and all at once when it jumps. When it is dry raincoats go sooner than umbrellas. */
   update(eye: { x: number; z: number }): void {
     const { walkers: w } = this.crowd;
+    if (Math.abs(G.rain.value - this.fell) > JUMP) this.change();
+    this.fell = G.rain.value;
     const until = performance.now() + BRIEF;
     for (let k = 0; k < PER_FRAME && w.high && performance.now() < until; k++) {
       const i = (this.turn = (this.turn + 1) % w.high);
-      if (w.seen[i]! < 2 || Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) > PRIVACY) this.suit(i, w.seen[i]! < 2);
+      if (w.seen[i]! < 2 || Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) > (!raining() && this.people[i]?.look.burden.hooded ? CLOSE : PRIVACY)) this.suit(i, w.seen[i]! < 2);
     }
   }
 
@@ -228,7 +236,7 @@ export class Wardrobe implements Tailor {
       // What takes both hands is held on the way there too.
       moving: arms(act === 'jog' ? { ...going, right: Hold.free, left: Hold.free } : holds ? held : going),
       resting: arms(manner),
-      leans: pose === Pose.lean, coat: coatOf(wearing), hunch: wet || covers ? 1 : rainy && !brolly ? 0.4 : 0,
+      leans: pose === Pose.lean, coat: wearing.includes('raincoat') ? 1 : 0, hunch: wet || covers ? 1 : rainy && !brolly ? 0.4 : 0,
       screen: holds === 'phone' ? (held.right === Hold.ear ? 0.1 : 1) : 0,
     };
     w.open[i] = brolly ? 1 : 0;

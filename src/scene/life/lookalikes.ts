@@ -10,7 +10,7 @@ const BESIDE = 12;
 const TOGETHER = 7;
 const SIBLINGS = 22;
 /** Nor is the same bag seen twice within this. */
-const BAGS = 40;
+const BAGS = 60;
 /** The same for those in view together. */
 const VIEW = [70, 44] as const;
 const BUCKETS = 4096;
