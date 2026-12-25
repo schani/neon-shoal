@@ -6,7 +6,8 @@ export type { Lesson };
 export type Mode = 'title' | 'build' | 'walk' | 'photo';
 export type Tool = 'build' | 'erase' | 'paint';
 export type WeatherId = 'clear' | 'drizzle' | 'downpour' | 'smog' | 'storm';
-export type QualityId = 'auto' | 'low' | 'medium' | 'high' | 'ultra';
+export const QUALITY_IDS = ['performance', 'high', 'ultra'] as const;
+export type QualityId = (typeof QUALITY_IDS)[number];
 
 /** One condition on a home, with how close the best spot in the city comes. */
 export interface Condition {

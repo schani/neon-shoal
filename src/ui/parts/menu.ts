@@ -1,4 +1,4 @@
-import type { QualityId, Settings } from '../../game';
+import { QUALITY_IDS, type Settings } from '../../game';
 import { JA } from '../art/captions';
 import type { Ui } from '../core/context';
 import { attr, h, icon, ja, roving } from '../core/dom';
@@ -119,7 +119,7 @@ function settings(ui: Ui, page: HTMLElement): void {
   const { game, store } = ui;
 
   const quality = h('div.seg', { role: 'radiogroup', 'aria-label': 'Picture quality' });
-  for (const q of ['auto', 'low', 'medium', 'high', 'ultra'] satisfies QualityId[]) {
+  for (const q of QUALITY_IDS) {
     const b = h('button', { type: 'button', role: 'radio', onclick: () => {
       game.uiSound('select');
       game.setSettings({ quality: q });

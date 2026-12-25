@@ -2,10 +2,12 @@
 /**
  * Render the game headlessly and save a PNG.
  *   node tools/shot.mjs --out a.png --demo metropolis --hour 21 --weather drizzle --orbit yaw,pitch,dist[,x,y,z]
- *   --walk x,y,z,yaw,pitch   --size 1280x720   --wait 2   --eval "js with __ns"   --ui   --quality high   --perf   --dpr 1
+ *   --walk x,y,z,yaw,pitch   --size 1280x720   --wait 2   --eval "js with __ns"   --ui   --perf   --dpr 1
+ *   --quality performance|high|ultra   --scale 1 (internal resolution; 0 follows the frame rate)
+ *   --still (photo mode's accumulated capture)   --stats (luminance percentiles)   --chart (tools/chart.ts instead of the city)
  * Several shots in one browser: repeat --shot "key=value&key=value" (same keys as above).
  */
-import { mkdirSync, openSync, closeSync, rmSync, statSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -44,6 +46,28 @@ process.on('exit', release);
 process.on('SIGINT', () => process.exit(1));
 process.on('SIGTERM', () => process.exit(1));
 
+/** Runs in the page. Percentiles of display luminance (code values, 0..100) and mean saturation. */
+async function measure(png) {
+  const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+  const g = new OffscreenCanvas(image.width, image.height).getContext('2d');
+  g.drawImage(image, 0, 0);
+  const { data } = g.getImageData(0, 0, image.width, image.height);
+  const levels = new Uint32Array(256);
+  let saturation = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    levels[Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b)]++;
+    const high = Math.max(r, g, b);
+    saturation += high ? (high - Math.min(r, g, b)) / high : 0;
+  }
+  const n = data.length / 4;
+  const at = (share) => {
+    let sum = 0;
+    return Math.round((levels.findIndex((v) => (sum += v) >= share * n) / 255) * 100);
+  };
+  return { p5: at(0.05), p25: at(0.25), median: at(0.5), p75: at(0.75), p95: at(0.95), p99: at(0.99), saturation: Math.round((saturation / n) * 100) };
+}
+
 const root = resolve(import.meta.dirname, '..');
 const server = await createServer({ root, cacheDir: join(root, '.vite'), server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' });
 await server.listen();
@@ -54,7 +78,7 @@ try {
   let page = null;
   let loaded = '';
   for (const s of shots) {
-    const o = { demo: 'metropolis', hour: '21', weather: 'drizzle', size: '1280x720', wait: '1.5', dpr: '1', ...base, ...s };
+    const o = { demo: 'metropolis', hour: '21', weather: 'drizzle', size: '1280x720', wait: '1.5', dpr: '1', quality: 'high', scale: '1', ...base, ...s };
     const [width, height] = o.size.split('x').map(Number);
     const key = [o.demo, o.size, o.dpr, !!o.ui].join();
     if (key !== loaded) {
@@ -84,7 +108,8 @@ try {
       const n = (v) => v.split(',').map(Number);
       game.setHour(Number(o.hour));
       game.setWeather(o.weather);
-      if (o.quality) engine.setQuality(o.quality);
+      engine.setQuality(o.quality);
+      engine.pipeline.pin(Number(o.scale));
       if (o.walk) {
         const [x, y, z, yaw = 0, pitch = 0] = n(o.walk);
         if (game.view.mode !== 'walk') game.visit();
@@ -101,6 +126,7 @@ try {
       engine.env.weather = o.weather;
       engine.env.settle();
     }, o);
+    if (o.chart) await page.evaluate(async (path) => (await import(path)).show(window.__ns.engine), '/tools/chart.ts');
     if (o.eval) console.log('eval:', JSON.stringify(await page.evaluate(o.eval)));
     await page.waitForTimeout(Number(o.wait) * 1000);
     if (o.perf) {
@@ -116,8 +142,19 @@ try {
     if (o.out) {
       const out = resolve(o.out);
       mkdirSync(dirname(out), { recursive: true });
-      await page.screenshot({ path: out });
+      if (o.still) {
+        const t0 = Date.now();
+        const data = await page.evaluate(async ([w, h]) => {
+          const bytes = new Uint8Array(await (await window.__ns.engine.capture(w, h)).arrayBuffer());
+          let s = '';
+          for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
+          return btoa(s);
+        }, [width, height]);
+        writeFileSync(out, Buffer.from(data, 'base64'));
+        console.log(`still in ${Date.now() - t0} ms`);
+      } else await page.screenshot({ path: out });
       console.log('wrote', out);
+      if (o.stats) console.log('stats:', o.out, JSON.stringify(await page.evaluate(measure, readFileSync(out).toString('base64'))));
     }
   }
 } catch (e) {

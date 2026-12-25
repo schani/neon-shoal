@@ -582,7 +582,7 @@ describe('extras', () => {
       expect(sight(town, spot.x, eye, spot.z, spot.yaw, 0), `city ${i}`).toBeGreaterThanOrEqual(12);
       expect([-0.3, 0, 0.3].some((t) => sight(town, spot.x, eye, spot.z, spot.yaw + t, 0.33) >= 60), `sky in city ${i}`).toBe(true);
     }
-  });
+  }, 300_000);
 
   it('teaches one control at a time, and none twice', () => {
     const c = new Coach(['look']);

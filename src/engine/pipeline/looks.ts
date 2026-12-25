@@ -1,0 +1,126 @@
+import { MathUtils } from 'three/webgpu';
+import { G } from '../globals';
+import { SKY } from '../sky/skyState';
+
+type Rgb = readonly [number, number, number];
+
+/** How a colourist sets one scene. Every field interpolates, so looks cross-fade. */
+export interface Look {
+  /** Stops on top of the metered exposure. */
+  key: number;
+  /** -1 cold … 1 warm, and -1 green … 1 magenta. */
+  temperature: number;
+  tint: number;
+  /** Slope around middle grey; 1 is the print stock's own. */
+  contrast: number;
+  /** Ratio between channels, in stops; 1 leaves it alone. Raising it darkens colours rather than brightening them. */
+  saturation: number;
+  /** Stops per channel in the dark, everywhere, and in the bright part of the image. */
+  shadows: Rgb;
+  mids: Rgb;
+  highlights: Rgb;
+  /** The colour a scene leans towards and how far, 0..1. */
+  cast: Rgb;
+  leaning: number;
+  /** Channel weights of brightness; a coloured filter for black and white. */
+  weights: Rgb;
+  /** Light the print never blocks. */
+  base: Rgb;
+  /** Multipliers on glare, halation, grain and vignette. */
+  glow: number;
+  halation: number;
+  grain: number;
+  vignette: number;
+}
+
+const STOCK: Look = {
+  key: 0,
+  temperature: 0,
+  tint: 0,
+  contrast: 1,
+  saturation: 1.08,
+  shadows: [0, 0, 0],
+  mids: [0, 0, 0],
+  highlights: [0, 0, 0],
+  cast: [1, 1, 1],
+  leaning: 0,
+  weights: [0.2126, 0.7152, 0.0722],
+  base: [0.0008, 0.0009, 0.001],
+  glow: 1,
+  halation: 1,
+  grain: 1,
+  vignette: 1,
+};
+
+const NIGHT: Look = { ...STOCK, shadows: [-0.3, 0.02, 0.12], highlights: [0.12, 0.02, -0.12], saturation: 0.98 };
+/** Teal-green shadows against warm practicals. */
+const RAIN_NIGHT: Look = { ...STOCK, contrast: 1.03, saturation: 0.94, shadows: [-0.55, 0.1, 0.12], mids: [-0.04, 0.02, 0], highlights: [0.2, 0.03, -0.2], base: [0.0006, 0.0012, 0.0013], glow: 1.15 };
+/** Las Vegas in dust: one hue, and everything else hangs in it. */
+const SMOG_NIGHT: Look = { ...STOCK, key: 0.15, contrast: 0.94, saturation: 0.86, cast: [1, 0.44, 0.13], leaning: 0.5, shadows: [0.1, -0.02, -0.25], highlights: [0.1, 0, -0.12], base: [0.002, 0.0012, 0.0006], glow: 1.3 };
+const SMOG_DAY: Look = { ...STOCK, contrast: 0.9, saturation: 0.7, cast: [1, 0.62, 0.3], leaning: 0.6, shadows: [0.02, 0, -0.1], base: [0.003, 0.002, 0.001], glow: 1.2 };
+const BLUE_HOUR: Look = { ...STOCK, saturation: 0.95, shadows: [-0.4, -0.04, 0.24], mids: [-0.12, 0, 0.1], highlights: [0.18, 0.03, -0.12] };
+/** White sky, no shadows, colours washed out. */
+const OVERCAST: Look = { ...STOCK, key: -0.1, contrast: 0.96, saturation: 0.72, shadows: [-0.1, 0, 0.08], mids: [-0.02, 0.01, 0.01], base: [0.0016, 0.0018, 0.002], grain: 0.8 };
+const STORM_NIGHT: Look = { ...STOCK, key: -0.2, contrast: 1.08, saturation: 0.8, shadows: [-0.5, 0, 0.14], mids: [-0.08, 0.03, 0.03], highlights: [0.1, 0.02, -0.06], base: [0.0007, 0.001, 0.0012] };
+const STORM_DAY: Look = { ...STOCK, key: -0.5, contrast: 1.04, saturation: 0.6, shadows: [-0.18, 0, 0.08], mids: [-0.06, 0.02, 0.03] };
+const SUNSET: Look = { ...STOCK, saturation: 0.94, cast: [1, 0.6, 0.27], leaning: 0.24, shadows: [-0.22, 0, 0.1], highlights: [0.16, 0.02, -0.2], glow: 1.2 };
+const DAWN: Look = { ...STOCK, contrast: 0.95, saturation: 0.84, cast: [1, 0.76, 0.52], leaning: 0.2, shadows: [-0.18, 0, 0.12], base: [0.0016, 0.0016, 0.0018] };
+
+/** The day under a clear sky. */
+const DAY: readonly (readonly [number, Look])[] = [
+  [0, NIGHT], [4.6, NIGHT], [5.5, BLUE_HOUR], [6.8, DAWN], [9, OVERCAST], [15.5, OVERCAST], [17.3, SUNSET], [18.9, SUNSET], [19.8, BLUE_HOUR], [21, NIGHT], [24, NIGHT],
+];
+
+/** Films a photographer can load instead of the colourist's own choice. */
+const FILMS: Record<string, Look> = {
+  'Teal rain': { ...RAIN_NIGHT, saturation: 0.9, shadows: [-0.85, 0.12, 0.2], highlights: [0.28, 0.04, -0.3] },
+  'Kodak night': { ...STOCK, temperature: 0.12, contrast: 1.05, saturation: 1.1, shadows: [-0.2, -0.04, 0.16], highlights: [0.26, 0.06, -0.26], base: [0.002, 0.0013, 0.0016], halation: 2, grain: 1.7 },
+  'Blue hour': { ...BLUE_HOUR, temperature: -0.2, shadows: [-0.6, -0.04, 0.3] },
+  Sodium: { ...SMOG_NIGHT, leaning: 0.72, contrast: 1 },
+  Bleach: { ...STOCK, contrast: 1.26, saturation: 0.42, shadows: [-0.08, 0, 0.06], grain: 1.5 },
+  Fog: { ...OVERCAST, contrast: 0.82, saturation: 0.6, base: [0.006, 0.0068, 0.0075], glow: 2, vignette: 0.6 },
+  Mono: { ...STOCK, contrast: 1.1, leaning: 1, weights: [0.42, 0.44, 0.14], halation: 0.6, grain: 2, vignette: 1.3 },
+};
+
+/** Names a photographer can choose from. `neutral` grades by hour and weather. */
+export const GRADES: readonly string[] = ['neutral', ...Object.keys(FILMS)];
+
+const FIELDS = Object.keys(STOCK) as (keyof Look)[];
+
+export function blend(a: Look, b: Look, t: number): Look {
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  const out: Record<string, unknown> = {};
+  for (const f of FIELDS) {
+    const x = a[f];
+    const y = b[f];
+    out[f] = typeof x === 'number' ? MathUtils.lerp(x, y as number, t) : x.map((v, i) => MathUtils.lerp(v, (y as Rgb)[i]!, t));
+  }
+  return out as unknown as Look;
+}
+
+export interface Conditions {
+  hour: number;
+  /** All 0..1. */
+  night: number;
+  rain: number;
+  haze: number;
+  gloom: number;
+}
+
+/** What the colourist does with this hour and weather. */
+export function lookFor({ hour, night, rain, haze, gloom }: Conditions): Look {
+  let i = 0;
+  while (i < DAY.length - 2 && DAY[i + 1]![0] <= hour) i++;
+  const [from, a] = DAY[i]!;
+  const [to, b] = DAY[i + 1]!;
+  let look = blend(a, b, MathUtils.smoothstep(hour, from, to));
+  const dark = MathUtils.smoothstep(night, 0.45, 0.95);
+  look = blend(look, blend(OVERCAST, RAIN_NIGHT, dark), MathUtils.smoothstep(rain, 0, 0.3));
+  look = blend(look, blend(STORM_DAY, STORM_NIGHT, dark), MathUtils.smoothstep(gloom, 0.6, 1));
+  return blend(look, blend(SMOG_DAY, SMOG_NIGHT, dark), MathUtils.smoothstep(haze, 0.62, 1));
+}
+
+/** The look in use: chosen by the photographer, or by hour and weather. */
+export const currentLook = (film: string): Look =>
+  FILMS[film] ?? lookFor({ hour: G.hour.value, night: G.night.value, rain: G.rain.value, haze: SKY.haze.value, gloom: SKY.gloom.value });
