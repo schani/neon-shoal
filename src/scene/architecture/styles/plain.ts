@@ -1,6 +1,6 @@
 import { Mat } from '../../../engine';
 import type { StyleBuilder } from '../context';
-import { band, bladeSign, doorUnit, type Hole, holedWall, parapet, standardDeck, standardQuay, streetClutter, windowUnit } from '../parts/common';
+import { band, bladeSign, doorUnit, type Hole, holedWall, parapet, streetDeck, standardQuay, streetClutter, windowUnit } from '../parts/common';
 
 /** Neutral reference. Shows how the shared parts fit together; every real style replaces the methods it cares about. */
 export const plain: StyleBuilder = {
@@ -34,6 +34,6 @@ export const plain: StyleBuilder = {
   under(w, c) {
     w.surface(Mat.concrete, c.swatch.trim).slab(c.foot, c.y, false);
   },
-  deck: (w, c) => standardDeck(w, c),
+  deck: (w, c) => void streetDeck(w, c),
   quay: (w, c) => standardQuay(w, c),
 };
