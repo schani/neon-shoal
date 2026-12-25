@@ -5,7 +5,7 @@ import type { Stage } from '../stage';
 import { flagstone, type V3 } from './shapes';
 
 /** Metres between terrain vertices, about. */
-const GRAIN = 0.46;
+const GRAIN = 0.55;
 
 export interface Spot {
   x: number;
@@ -23,9 +23,10 @@ export interface Track {
   half: number;
 }
 
-const off = ([ax, az, dx, dz, square, half]: Stretch, x: number, z: number): number => {
-  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / square));
-  return Math.sqrt((x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2) - half;
+const off = (s: Stretch, x: number, z: number): number => {
+  const [px, pz] = [x - s.ax, z - s.az];
+  const t = Math.max(0, Math.min(1, (px * s.dx + pz * s.dz) / s.square));
+  return Math.sqrt((px - s.dx * t) ** 2 + (pz - s.dz * t) ** 2) - s.half;
 };
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -53,7 +54,14 @@ export const bank = (p: Pond, a: number): number => p.r * (1 + 0.16 * Math.sin(a
 
 /** Metres beyond a cell in which a path still shapes its ground. */
 const REACH = 1.5;
-type Stretch = readonly [ax: number, az: number, dx: number, dz: number, square: number, half: number];
+interface Stretch {
+  ax: number;
+  az: number;
+  dx: number;
+  dz: number;
+  square: number;
+  half: number;
+}
 
 /** Planted ground: mounds against the walls, a level middle, a sunken path and the hollow of a pond. Heights are above the deck. */
 export class Ground {
@@ -72,7 +80,7 @@ export class Ground {
       const some = points.filter((_, i) => i % 3 === 0 || i === points.length - 1);
       return some.slice(1).map(([bx, bz], i): Stretch => {
         const [ax, az] = some[i]!;
-        return [ax, az, bx - ax, bz - az, (bx - ax) ** 2 + (bz - az) ** 2 || 1, half];
+        return { ax, az, dx: bx - ax, dz: bz - az, square: (bx - ax) ** 2 + (bz - az) ** 2 || 1, half };
       });
     });
     const { quads, verts, centers } = region.grid;
@@ -93,7 +101,10 @@ export class Ground {
   /** Metres from the water's edge, negative in the pond. */
   offPond(x: number, z: number): number {
     const p = this.pond;
-    return p ? Math.hypot(x - p.x, z - p.z) - bank(p, Math.atan2(z - p.z, x - p.x)) : 9;
+    if (!p) return 9;
+    const d = Math.sqrt((x - p.x) ** 2 + (z - p.z) ** 2);
+    const beyond = d - p.r * 1.25;
+    return beyond > 1.6 ? beyond : d - bank(p, Math.atan2(z - p.z, x - p.x));
   }
 
   height(cell: number, x: number, z: number, edge = this.region.clearance(cell, x, z) - this.walk): number {
