@@ -13,6 +13,12 @@ const FAINT = 0.1;
  */
 const KEY = 3;
 const LOWER = 0.45;
+/** Beside a lamp that light is not needed: metres within which none of it comes, and from which all does. */
+const BESIDE = '0.6, 1.6';
+/** Nor may a bare bulb burn a face out: one nearer than about this, in metres, gets no brighter. */
+const ROOM = 1.3;
+/** Width in metres of the smallest lamp as the shadows on people see it: whoever stands between is close, and a gap past a head must not print like spilt paint. */
+const SOFTEST = 0.6;
 /** How far that light reaches round a body, as a cosine. */
 const ROUND = 0.3;
 /** Radius of an eyeball in metres, and how bright the light in it is over the light on the face. */
@@ -71,16 +77,16 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, gloss: f32
     if (slot >= 0) {
       // One lamp among many needs no soft edge.
       if (bright * here < ${FAINT} * total && shine <= best.x) { let m = lampSeen(map, mapS, lamps, u32(slot), P + N * 0.04); lit = max(m, 0.0); mapped = select(0.0, fade, m >= 0.0); }
-      else { let m = lampShadow(map, mapS, lamps, u32(slot), P, N, nl, clamp(size * 2.0, 0.12, 0.9), noise, taps); lit = m.x; mapped = fade * m.y; }
+      else { let m = lampShadow(map, mapS, lamps, u32(slot), P, N, nl, clamp(size * 2.0, select(0.12, ${SOFTEST}, body), 0.9), noise, taps); lit = m.x; mapped = fade * m.y; }
     }
     if (mapped < 1.0) { lit = mix(max(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), 1.0 - smoothstep(${(INDOORS - 0.6).toFixed(1)}, ${INDOORS.toFixed(1)}, d)), lit, mapped); }
     if (lit <= 0.0) { continue; }
-    let sent = lit * lampBeside(e.w, d);
+    let dim = select(1.0, d2 / sqrt(d2 * d2 + ${(ROOM ** 4).toFixed(2)}), body); let sent = lit * dim * lampBeside(e.w, d);
     let light = b.rgb * (gain * sent); let add = light * here + light * back * through; let lum = dot(add, L);
-    total += lum; hue += add + light * full * 0.08; flow += l * (bright * sent * full); shine *= lit;
+    total += lum; hue += add + light * full * 0.08; flow += l * (bright * sent * full * select(1.0, smoothstep(${BESIDE}, d), body)); shine *= lit * dim;
     let w = bright * sent * here * (1.0 - mapped) * (1.0 - smoothstep(6.0, 9.0, d));
     if (w > key.w) { key = vec4f(v / d, w); }
-    let pick = f32(id) + min(lit, 0.998);
+    let pick = f32(id) + min(lit * dim, 0.998);
     if (shine > best.x) { best = vec3f(shine, best.xy); picks = vec3f(pick, picks.xy); }
     else if (shine > best.y) { best = vec3f(best.x, shine, best.y); picks = vec3f(picks.x, pick, picks.y); }
     else if (shine > best.z) { best.z = shine; picks.z = pick; }
