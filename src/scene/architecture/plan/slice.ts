@@ -70,6 +70,11 @@ export function plan<K extends string>(c: WallCtx, rules: Rules<K>): Slice<K> {
     else if (f.z) kept = shift(rules, kept, f, facade.other(row, f, u));
   }
   if (c.door) doorway(c, rules, kept, features, u);
+  // Whatever was meant for this wall found no room: something else, now left, now right. One storey in four may stay like that.
+  if (!kept.length && !features.length && !c.rise && (c.level + c.cell) % 4) {
+    const x0 = c.level % 2 ? 0 : c.w * 0.4;
+    kept = [facade.other(row, { x0, x1: x0 + c.w * 0.6, y0: 0, y1: c.h }, u) ?? []].flat();
+  }
   kept.sort((a, b) => a.x0 - b.x0 || a.y0 - b.y0);
   hang(c, rules, kept, features);
   const slice: Slice<K> = { c, rules, zone: row.zone, rule: row.rule, bays: around(c, row, u), openings: kept, features, marks: [], u, width: facade.run.width };
@@ -174,7 +179,7 @@ function trim<K extends string>(rules: Rules<K>, o: Opening<K>, by: readonly Rec
 /** Move what lies in front of a feature that stands out or lies back into its plane, and the rest out of its way. */
 function shift<K extends string>(rules: Rules<K>, openings: readonly Opening<K>[], f: Feature<K>, spare: Opening<K> | null): Opening<K>[] {
   const least = (o: Opening<K>) => Math.min(rules.openings[o.kind].least ?? 0.45, o.x1 - o.x0);
-  const [a, b] = [f.on.l ? 0 : f.x0 + 0.1, f.on.r ? f.x1 : f.x1 - 0.1];
+  const [a, b] = [f.x0 + 0.1, f.x1 - 0.1];
   const inside = (o: Rect) => o.x0 >= a - 0.01 && o.x1 <= b + 0.01;
   let any = openings.some((o) => !o.z && overlaps(o, f) && inside(o));
   const into = (o: Opening<K>): Opening<K>[] => {
@@ -238,9 +243,13 @@ function doorway<K extends string>(c: WallCtx, rules: Rules<K>, openings: Openin
 /** Find room for what needs a place beside its opening; what finds none was never put up. */
 function hang<K extends string>(c: WallCtx, rules: Rules<K>, openings: Opening<K>[], features: readonly Feature<K>[]): void {
   const low = c.rise > 0 ? c.rise + 0.1 : 0.03;
-  const taken: Rect[] = [...openings, ...features.filter((f) => f.rule.clears || f.z)];
+  const sized = (a: Act) => rules.events.find((v) => v.what === a.what)?.size;
+  /** An opening with what was put up over it. */
+  const clad = (o: Opening<K>): Rect => (o.reach || o.acts.some((a) => a.reach && !sized(a)) ? { x0: o.x0 - 0.22, x1: o.x1 + 0.22, y0: o.y0 - 0.24, y1: o.y1 + 0.32 } : o);
+  const taken: Rect[] = [...openings.map(clad), ...features.filter((f) => f.rule.clears || f.z)];
   const fits = (r: Rect): boolean => r.x0 > 0.1 && r.x1 < c.w - 0.1 && r.y0 >= low && r.y1 < c.h - 0.02 && !taken.some((t) => overlaps(r, t, 0.03));
-  for (const o of openings)
+  for (const o of openings) {
+    const all = clad(o);
     o.acts = o.acts.filter((a) => {
       const e = rules.events.find((v) => v.what === a.what)!;
       if (!e.size) return true;
@@ -250,8 +259,8 @@ function hang<K extends string>(c: WallCtx, rules: Rules<K>, openings: Opening<K
         const box = (x: number, y: number): Rect => ({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h });
         if (p === 'front') return o;
         if (p === 'in') return o.y1 - o.y0 > h + 0.4 && o.x1 - o.x0 > w ? { ...box(Math.max(o.x0 + w / 2, Math.min(o.x1 - w / 2, mid)), 0), y0: o.y1 - h, y1: o.y1 } : null;
-        const y = p === 'below' ? o.y0 - h - 0.08 - 0.12 * a.r(6) : p === 'above' ? o.y1 + 0.06 + 0.1 * a.r(6) : o.y0 + (o.y1 - o.y0 - h) * a.r(6);
-        const at = p !== 'side' ? [mid, o.x0 + w / 2, o.x1 - w / 2] : a.r(7) < 0.5 ? [o.x0 - w / 2 - 0.08, o.x1 + w / 2 + 0.08] : [o.x1 + w / 2 + 0.08, o.x0 - w / 2 - 0.08];
+        const y = p === 'below' ? all.y0 - h - 0.08 - 0.12 * a.r(6) : p === 'above' ? all.y1 + 0.06 + 0.1 * a.r(6) : o.y0 + (o.y1 - o.y0 - h) * a.r(6);
+        const at = p !== 'side' ? [mid, o.x0 + w / 2, o.x1 - w / 2] : a.r(7) < 0.5 ? [all.x0 - w / 2 - 0.08, all.x1 + w / 2 + 0.08] : [all.x1 + w / 2 + 0.08, all.x0 - w / 2 - 0.08];
         return at.map((x) => box(x, Math.max(low, y))).find(fits) ?? null;
       };
       const wish = e.places ?? ['below', 'side', 'above'];
@@ -260,6 +269,7 @@ function hang<K extends string>(c: WallCtx, rules: Rules<K>, openings: Opening<K
       if (a.at && a.at !== o) taken.push(a.at);
       return !!a.at;
     });
+  }
 }
 
 /** What has run down this wall from here and from the storeys above. */

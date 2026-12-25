@@ -19,9 +19,14 @@ const BALANCE = [20, 12] as const;
 const DAY_KEY = -0.3;
 const NIGHT_KEY = -1.85;
 /** Luminance, as log2, that the eye is adapted to by day and by night. The meter only corrects part of the way from there. */
-const DAY_LIGHT = -1.5;
+const DAY_LIGHT = 0.2;
 const NIGHT_LIGHT = -5;
 const TRUST = 0.88;
+/** By day it is set for the sun, so lanes and rooms stay in the shade. */
+const DAY_TRUST = 0.75;
+/** Scenes with few lamps, by metered log2 luminance: the lens opens this many stops, so their shadows still read. */
+const FEW_LAMPS = [-3.8, -5.2] as const;
+const OPEN_UP = 0.8;
 /** The brightest two percent may sit this many stops above middle grey before they start to hold the exposure down. */
 const HEADROOM = 5;
 
@@ -89,7 +94,7 @@ export class Exposure {
       });
       const average: N = sum.div(used.max(1)).toVar();
       const usual: N = mix(float(DAY_LIGHT), float(NIGHT_LIGHT), G.night);
-      const wanted: N = mix(float(DAY_KEY), float(NIGHT_KEY), G.night).sub(mix(usual, average, TRUST)).toVar();
+      const wanted: N = mix(float(DAY_KEY), float(NIGHT_KEY), G.night).sub(mix(usual, average, mix(float(DAY_TRUST), float(TRUST), G.night))).add(smoothstep(...FEW_LAMPS, average).mul(G.night).mul(OPEN_UP)).toVar();
       const glaring: N = bright.add(wanted).sub(HEADROOM).max(0);
       const target: N = wanted.sub(glaring.min(4).mul(0.3)).clamp(-9, 7).add(Math.log2(GREY)).toVar();
       const s: N = this.state.element(0);

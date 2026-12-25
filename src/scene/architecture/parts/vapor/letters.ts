@@ -1,32 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
-import { face } from '../common';
+import { face, glyphWidth as wide, GLYPHS } from '../common';
 import { lit } from './look';
 
-/** Strokes on a grid 4 wide and 6 high. */
-const GLYPHS: Record<string, readonly (readonly number[])[]> = {
-  A: [[0, 0, 0, 4, 1.2, 6, 2.8, 6, 4, 4, 4, 0], [0, 2.4, 4, 2.4]],
-  C: [[4, 5, 3, 6, 1, 6, 0, 5, 0, 1, 1, 0, 3, 0, 4, 1]],
-  D: [[0, 0, 0, 6, 2.6, 6, 4, 4.6, 4, 1.4, 2.6, 0, 0, 0]],
-  E: [[4, 6, 0, 6, 0, 0, 4, 0], [0, 3, 3, 3]],
-  H: [[0, 0, 0, 6], [4, 0, 4, 6], [0, 3, 4, 3]],
-  I: [[0, 0, 0, 6]],
-  L: [[0, 6, 0, 0, 3.6, 0]],
-  M: [[0, 0, 0, 6, 2.5, 2.4, 5, 6, 5, 0]],
-  N: [[0, 0, 0, 6, 4, 0, 4, 6]],
-  O: [[1.2, 0, 0, 1.4, 0, 4.6, 1.2, 6, 2.8, 6, 4, 4.6, 4, 1.4, 2.8, 0, 1.2, 0]],
-  P: [[0, 0, 0, 6, 3, 6, 4, 5, 4, 3.6, 3, 2.6, 0, 2.6]],
-  R: [[0, 0, 0, 6, 3, 6, 4, 5, 4, 3.8, 3, 2.8, 0, 2.8], [2, 2.8, 4, 0]],
-  S: [[4, 5, 3, 6, 1, 6, 0, 5, 0, 4, 1, 3.2, 3, 2.8, 4, 2, 4, 1, 3, 0, 1, 0, 0, 1]],
-  T: [[0, 6, 4, 6], [2, 6, 2, 0]],
-  U: [[0, 6, 0, 1.2, 1.2, 0, 2.8, 0, 4, 1.2, 4, 6]],
-  V: [[0, 6, 2, 0, 4, 6]],
-  X: [[0, 0, 4, 6], [0, 6, 4, 0]],
-  Y: [[0, 6, 2, 3, 4, 6], [2, 3, 2, 0]],
-};
 const GAP = 1.7;
-const wide = (ch: string): number => Math.max(...GLYPHS[ch]!.flatMap((s) => s.filter((_, i) => i % 2 === 0)));
-
 /** Width of a word whose letters are `height` tall. */
 export const wordWidth = (word: string, height: number): number => ([...word].reduce((a, ch) => a + wide(ch) + GAP, -GAP) * height) / 6;
 

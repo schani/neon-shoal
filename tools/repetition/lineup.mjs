@@ -66,18 +66,18 @@ export function lineup(grid, style) {
     const wish = [1, 2, 3, 2][i % 4];
     let top = null;
     for (const f of facing) {
-      if (near(f.a, angle) > 0.15) continue;
+      if (near(f.a, angle) > 0.4) continue;
       const walls = [[f.c, f.e]];
       while (walls.length < wish) {
         const n = g.next(...walls.at(-1));
         if (!n) break;
         walls.push(n);
       }
-      const free = walls.every(([c]) => !used.has(c) && ![0, 1, 2, 3].some((k) => used.has(grid.neighbors[c * 4 + k])));
-      const score = (free ? 0 : -9) + walls.length + f.d - near(f.a, angle) * 3;
+      if (walls.some(([c]) => used.has(c) || [0, 1, 2, 3].some((k) => used.has(grid.neighbors[c * 4 + k])))) continue;
+      const score = walls.length + f.d - near(f.a, angle) * 3 - (near(f.a, angle) > 0.15 ? 5 : 0);
       if (!top || score > top.score) top = { score, walls };
     }
-    if (!top || top.score < 0) continue;
+    if (!top) continue;
     const floors = 9 + Math.floor(hash(i, 1) * 5);
     put(top.walls, (i * 3 + 1) % 8, floors);
     add(`tower ${i + 1}`, 'tower', top.walls, floors);

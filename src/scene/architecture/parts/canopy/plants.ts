@@ -146,7 +146,7 @@ export function vineCurtain(w: MeshWriter, x: number, y: number, z: number, widt
     const long = Math.min(len, half * 2.4);
     const cards = 1 + Math.ceil((len - long) / (long * 0.6));
     for (let p = 0; p < cards; p++) {
-      leafSurface(w, 'blossom', species(kind, r(seed, i * 3 + 2 + p * 31)), color);
+      leafSurface(w, 'blossom', species(kind, r(seed, i * 3 + 2 + p * 31)), lit(color, 0.55 + 0.6 * r(seed, i * 3 + 4)));
       const y0 = p && ((len - long) * p) / (cards - 1);
       const bow = (d: number): number => z + 0.01 + out * (d / len) * (1.6 - d / len) - 0.012 * p;
       const [z0, z1] = [bow(y0), bow(y0 + long)];
@@ -163,67 +163,146 @@ export function vineCurtain(w: MeshWriter, x: number, y: number, z: number, widt
   w.stream('detail');
 }
 
-/** One creeper card pressed against a wall, its strands hanging at angle `a` from straight down. */
-function ivyCard(w: MeshWriter, x: number, y: number, z: number, lift: number, a: number, s: number): void {
-  const [c, d] = [Math.cos(a) * s * 0.6, Math.sin(a) * s * 0.6];
-  const k = w.vertex(x - c + d, y - d - c, z, -0.35, -0.1, 0.9, 0, 0);
-  w.vertex(x + c + d, y + d - c, z, 0.35, -0.1, 0.9, 1, 0);
-  w.vertex(x + c - d, y + d + c, z + lift, 0.35, 0.5, 0.8, 1, 1);
-  w.vertex(x - c - d, y - d + c, z + lift, -0.35, 0.5, 0.8, 0, 1);
+/** Creepers let down from a ledge x0..x1 at height y: long in one or two places, up to `drop`, and short or missing between them. */
+export function cascade(w: MeshWriter, x0: number, x1: number, y: number, z: number, drop: number, seed: number, color = green(seed)): void {
+  const step = 0.45;
+  const n = Math.max(1, Math.round((x1 - x0) / step));
+  const kind = r(seed, 96) < 0.6 ? HEART : LOBED;
+  const wave = 1.1 + 1.5 * r(seed, 97);
+  for (let i = 0; i < n; i++) {
+    const x = x0 + ((x1 - x0) * i) / n;
+    const v = 0.5 + 0.5 * Math.sin((x - x0) * wave + seed * 30);
+    if (v > 0.18) vineCurtain(w, x, y, z, (x1 - x0) / n, 0.3 + drop * v * v * v, seed + i * 0.17, color, kind);
+  }
+}
+
+/** A colour `by` times as bright. */
+const lit = (color: number, by: number): number => [16, 8, 0].reduce((c, s) => c | (Math.max(0, Math.min(255, Math.round(((color >> s) & 255) * by))) << s), 0);
+
+type Vec = readonly [number, number, number];
+/** Leaf card in front of a wall, `s` across and turned by `a`, lying on a slope of (gx, gy) metres outwards per metre along x and y. */
+function coatCard(w: MeshWriter, x: number, y: number, z: number, a: number, s: number, gx: number, gy: number, lift: number): void {
+  const [c, d] = [(Math.cos(a) * s) / 2, (Math.sin(a) * s) / 2];
+  const l = Math.hypot(gx, gy, 1);
+  const n: Vec = [-gx / l, (0.2 - gy) / l, 1 / l];
+  const put = (dx: number, dy: number, u: number, v: number) => w.vertex(x + dx, y + dy, Math.max(0.01, z + gx * dx + gy * dy + lift * (v - 0.5)), n[0] + dx * 0.5, n[1] + dy * 0.5, n[2], u, v);
+  const k = put(d - c, -d - c, 0, 0);
+  put(d + c, d - c, 1, 0);
+  put(c - d, d + c, 1, 1);
+  put(-c - d, c - d, 0, 1);
   w.tri(k, k + 1, k + 2);
   w.tri(k, k + 2, k + 3);
 }
 
-/** Creeper spreading over a wall, densest at its root (x, y0) and thinning upwards and outwards. 2 triangles a patch. */
-export function ivyPatch(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, z: number, seed: number, count: number, color = green(seed)): void {
-  w.stream('foliage');
-  const root = x0 + (x1 - x0) * (0.25 + 0.5 * r(seed, 80));
-  for (let i = 0; i < count; i++) {
-    const up = r(seed, i * 5 + 4) ** 1.35;
-    leafSurface(w, 'blossom', species(r(seed, 81) < 0.5 ? HEART : LOBED, r(seed, i * 5 + 1)), color);
-    const s = 0.4 + 0.45 * r(seed, i * 5 + 2);
-    const reach = 0.25 + 0.75 * Math.sin(Math.PI * Math.min(1, 0.25 + up * 0.75));
-    const side = r(seed, i * 5 + 3) * 2 - 1;
-    const x = Math.max(x0 + s * 0.6, Math.min(x1 - s * 0.6, root + side * reach * (side < 0 ? root - x0 : x1 - root)));
-    const y = Math.max(y0 + s * 0.3, Math.min(y1 - s * 0.6, y0 + (y1 - y0) * up));
-    ivyCard(w, x, y, z + 0.015 + 0.02 * (i % 4), 0.05 + 0.07 * r(seed, i * 5), Math.PI + side * 1.1 + (r(seed, i * 5 + 5) - 0.5) * 0.9, s);
-  }
-  w.stream('detail');
+/** What grows on a wall, in the wall's own metres. */
+export interface Coat {
+  /** 0 at the outline of the mass and beyond, 1 where it is thickest. */
+  cover(x: number, y: number): number;
+  /** 0 alive, 1 long dead: bare stems with a few dry leaves. */
+  dead(x: number, y: number): number;
+  /** Smooth 0..1 swelling of the mass, continuous round corners. */
+  swell(x: number, y: number): number;
+  /** Depth of what it grows over. */
+  front(x: number, y: number): number;
+  /** Cut back round these. */
+  clear: readonly { x0: number; x1: number; y0: number; y1: number }[];
 }
 
+const DRY = 0x7d6a44;
+/** Metres between the plants of a coat. */
+const STEP = 0.4;
 /**
- * Climbers over the whole of a wall, cut back round the openings in `clear` and bare in places. `hue` picks the species,
- * so that storeys above one another match. 2 triangles a patch, about 5 patches a square metre.
+ * Creepers over the part of a wall, `wide` × `high`, that they cover: dark leaves on the wall, cushions of brighter ones up to half
+ * a metre in front of them, shoots at the outline, ends hanging from the underside, and bare stems where a stretch has died.
+ * `hue` picks the species. 4 triangles a plant.
  */
-export function climbers(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, z: number, seed: number, hue: number, clear: readonly { x0: number; x1: number; y0: number; y1: number }[]): void {
-  w.stream('foliage');
+export function creeper(w: MeshWriter, wide: number, high: number, coat: Coat, seed: number, hue: number): void {
+  const { cover, dead, swell, front, clear } = coat;
   const color = green(hue);
-  const n = Math.round((x1 - x0) * (y1 - y0) * 6.5);
-  for (let i = 0; i < n; i++) {
-    const [px, py] = [x0 + (x1 - x0) * r(seed, i * 6), y0 + (y1 - y0) * r(seed, i * 6 + 1)];
-    let s = 0.5 + 0.45 * r(seed, i * 6 + 2);
-    // Small shoots next to openings.
-    for (const o of clear) s = Math.min(s, 0.2 + 1.6 * Math.max(o.x0 - px, px - o.x1, o.y0 - py, py - o.y1));
-    if (s < 0.26) continue;
-    if (Math.sin(px * 1.9 + hue * 9) * Math.sin(py * 1.4 + seed * 5) < -0.55) continue;
-    leafSurface(w, 'blossom', species(r(hue, 82) < 0.55 ? LOBED : HEART, r(seed, i * 6 + 3)), color);
-    ivyCard(w, px, py, z + 0.03 * (i % 5), 0.06 + 0.1 * r(seed, i * 6 + 4), Math.PI + (r(seed, i * 6 + 5) - 0.5) * 1.5, s);
-  }
+  const kind = r(hue, 82) < 0.55 ? LOBED : HEART;
+  const thick = (x: number, y: number): number => Math.min(1, cover(x, y) * 2) * (0.03 + 0.55 * swell(x, y) ** 1.5);
+  const [nx, ny] = [Math.max(1, Math.round(wide / STEP)), Math.max(1, Math.round(high / STEP))];
+  w.stream('foliage');
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const q = (n: number) => r(seed, (j * nx + i) * 9 + n);
+      const [x, y] = [((i + 0.1 + 0.8 * q(0)) * wide) / nx, ((j + 0.1 + 0.8 * q(1)) * high) / ny];
+      const v = cover(x, y);
+      if (v <= 0.02 || q(2) > 0.4 + 2.4 * v) continue;
+      let room = 1;
+      for (const o of clear) room = Math.min(room, Math.max(o.x0 - x, x - o.x1, o.y0 - y, y - o.y1));
+      if (room < 0.1) continue;
+      const [z, t] = [front(x, y), thick(x, y)];
+      if (dead(x, y) > q(3)) {
+        const a = (q(4) - 0.5) * 1.6;
+        const long = 0.45 + 0.5 * q(5);
+        w.stream('detail').surface(Mat.bark, BARK, { wear: 0.8 });
+        limb(w, [[x, y, z + 0.02], [x + Math.sin(a) * long, Math.min(high, y + Math.cos(a) * long), z + 0.05 + 0.05 * q(6)]], 0.018, 0.012, 3);
+        w.stream('foliage');
+        if (q(7) > 0.3) continue;
+        leafSurface(w, 'blossom', species(kind, q(8)), lit(DRY, 0.6 + 0.6 * q(5)));
+        coatCard(w, x, y, z + 0.06, Math.PI + a, Math.min(0.26, room * 2), 0, 0, 0.1);
+        continue;
+      }
+      const [gx, gy] = [(thick(x + 0.2, y) - t) / 0.2, (thick(x, y + 0.25) - t) / 0.25].map((g) => Math.max(-1.2, Math.min(1.2, g))) as [number, number];
+      const fit = (s: number) => Math.min(s, 0.24 + room * 1.5);
+      if (v > 0.2) {
+        leafSurface(w, 'cluster', species(CREEPER, q(5)), lit(color, 0.42 + 0.14 * q(4)));
+        coatCard(w, x + 0.15 * (q(6) - 0.5), y, z + 0.02, q(6) * 6.3, fit(0.8 + 0.3 * v), 0, 0, 0.04);
+      }
+      // The top of a cushion is in the light, its underside in its own shadow.
+      const bright = Math.max(0.5, Math.min(1.25, 0.76 - 0.42 * gy + 0.8 * (t - 0.2))) * (0.8 + 0.4 * q(4));
+      const full = v > 0.22 && q(7) < 0.75;
+      leafSurface(w, full ? 'cluster' : 'blossom', full ? species(CREEPER, q(8)) : species(kind, q(8)), lit(color, bright));
+      coatCard(w, x, y, z + 0.03 + t, full ? q(6) * 6.3 : Math.PI + (q(6) - 0.5) * 1.4, fit(0.42 + 0.3 * q(5) + 0.12 * Math.min(1, v * 2)), gx, gy, 0.1 + 0.14 * q(3));
+      if (v > 0.05 && y > 0.5 && cover(x, y - 0.55) <= 0.02 && q(7) < 0.8) {
+        // It hangs free where it has nothing left to hold on to.
+        const long = 0.5 + 0.9 * q(3) * q(3);
+        if (clear.some((o) => x > o.x0 - 0.2 && x < o.x1 + 0.2 && y > o.y0 && y - long < o.y1)) continue;
+        leafSurface(w, 'blossom', species(kind, q(1)), lit(color, 0.7 + 0.4 * q(2)));
+        coatCard(w, x, y - long / 2, z + 0.06 + t * 0.7, Math.PI, long, 0, -0.12, 0);
+      }
+    }
   w.stream('detail');
 }
 
-/** Weeds and creepers lying over the ground of x0..x1, z0..z1 in drifts. 2 triangles a patch, 2 patches a square metre. */
+/** Creeper on something small, x0..x1 × y0..y1 at depth z, thickest at one end of its foot. */
+export function ivyPatch(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, z: number, seed: number): void {
+  const [wide, high] = [x1 - x0, y1 - y0];
+  const root = wide * r(seed, 80);
+  w.push().translate(x0, y0, z);
+  creeper(w, wide, high, { cover: (x, y) => 1 - Math.abs(x - root) / wide - (0.6 * y) / high, dead: () => 0, swell: (x, y) => 0.5 + 0.5 * Math.sin(x * 4 + y * 3 + seed * 20), front: () => 0, clear: [] }, seed, seed);
+  w.pop();
+}
+
+/** Woody stem up a wall `high` metres tall. `at` gives its place along the wall and its radius at a height, or null above its end. */
+export function stem(w: MeshWriter, at: (y: number) => readonly [number, number] | null, high: number, front: (x: number, y: number) => number): void {
+  const pts: [number, number, number][] = [];
+  let [r0, r1] = [0, 0];
+  for (let i = 0; i <= 5; i++) {
+    const y = (high * i) / 5;
+    const p = at(y);
+    if (!p) break;
+    pts.push([p[0], y, front(p[0], y)]);
+    if (!i) r0 = p[1];
+    r1 = p[1];
+  }
+  if (pts.length > 1) limb(w.stream('detail').surface(Mat.bark, BARK, { wear: 0.7 }), pts, r0, r1, 5);
+}
+
+/** Weeds and creepers over the ground of x0..x1, z0..z1 in drifts, low and ragged. 2 triangles a patch, 3 patches a square metre. */
 export function overgrow(w: MeshWriter, x0: number, z0: number, x1: number, z1: number, y: number, seed: number): void {
   w.stream('foliage');
   const color = green(seed);
-  const n = Math.round((x1 - x0) * (z1 - z0) * 2);
+  const n = Math.round((x1 - x0) * (z1 - z0) * 3);
   for (let i = 0; i < n; i++) {
     const [x, z] = [x0 + (x1 - x0) * r(seed, i * 5), z0 + (z1 - z0) * r(seed, i * 5 + 1)];
-    if (Math.sin(x * 1.3 + seed * 9) * Math.sin(z * 1.5 + seed * 5) < -0.15) continue;
-    leafSurface(w, 'cluster', species(i & 1 ? CREEPER : BUSH, r(seed, i * 5 + 2)), color);
-    const s = 0.7 + 0.5 * r(seed, i * 5 + 3);
+    if (Math.sin(x * 1.3 + seed * 9) * Math.sin(z * 1.5 + seed * 5) < -0.1) continue;
+    const q = r(seed, i * 5 + 3);
+    leafSurface(w, 'cluster', species(q < 0.4 ? CREEPER : q < 0.7 ? BUSH : HAND, r(seed, i * 5 + 2)), lit(color, 0.6 + 0.5 * r(seed, i * 5 + 4)));
+    const s = 0.35 + 0.4 * q;
     const a = r(seed, i * 5 + 4) * 6.3;
-    leafCard(w, x - Math.sin(a) * s * 0.5, y + 0.03 + 0.015 * (i % 4), z - Math.cos(a) * s * 0.5, a, 1.4, s, s);
+    leafCard(w, x - Math.sin(a) * s * 0.4, y - 0.03, z - Math.cos(a) * s * 0.4, a, 0.7 + 0.5 * r(seed, i * 5 + 2), s, s);
   }
   w.stream('detail');
 }
@@ -361,5 +440,28 @@ export function hedgeRow(w: MeshWriter, x0: number, x1: number, y: number, z: nu
     else if (s < 0.4) grassTuft(w, x, y, zz, seed + i * 0.13, k);
     else if (s < 0.68) fern(w, x, y, zz, seed + i * 0.13, k * 0.75);
     else bush(w, x, y, zz, seed + i * 0.13, k * 0.72);
+  }
+}
+
+/**
+ * Cable from a to b that a creeper has taken over: leaves along it, strands of any length below, stretches of it still bare.
+ * About 40 triangles a metre.
+ */
+export function garland(w: MeshWriter, a: Vec, b: Vec, sag: number, seed: number, lush: number): void {
+  const at = (t: number): Vec => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+  w.stream('detail').surface(Mat.rubber, 0x1b1b18).tube(Array.from({ length: 9 }, (_, i) => at(i / 8)), 0.01, 3);
+  const n = Math.max(3, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.32));
+  const color = green(seed);
+  const along = Math.atan2(a[2] - b[2], b[0] - a[0]);
+  for (let i = 0; i < n; i++) {
+    const cover = Math.max(0, 0.35 + 0.65 * Math.sin(seed * 7 + i * 0.42) + 0.5 * (lush - 0.6));
+    if (cover < 0.08) continue;
+    const [x, y, z] = at((i + 0.5) / n);
+    w.push().translate(x, y, z).rotate('y', along + (i & 1 ? Math.PI : 0));
+    if (r(seed, i + 200) < 0.55) vineCurtain(w, -0.2, 0.05, 0, 0.42, 0.3 + 1.5 * cover * lush * r(seed, i + 240), seed + i * 0.21, color);
+    w.stream('foliage');
+    leafSurface(w, 'cluster', species(CREEPER, r(seed, i + 280)), lit(color, 0.95));
+    for (const side of [0, 2.1, 4.2]) leafCard(w, 0, -0.05, 0, side + 2 * r(seed, i + 320), 0.3 + 1.7 * r(seed, i * 3 + 360 + side), 0.4 + 0.25 * cover, 0.26 + 0.2 * cover);
+    w.pop().stream('detail');
   }
 }

@@ -9,6 +9,8 @@ export interface SceneView {
   camera: Camera;
   /** Pixels per metre at one metre, or everywhere when orthographic. */
   zoom: number;
+  /** Pixels drawn per pixel of the finished picture. */
+  scale: number;
   ortho: boolean;
 }
 
@@ -20,11 +22,13 @@ export class Views {
     scene.onBeforeRender = ((_r: WebGPURenderer, s: Scene, camera: Camera, target: RenderTarget | null) => {
       // The transparent pass sees what the opaque one before it saw; maps of movers hold nothing else.
       if (!renderer.opaque || s.userData.movers) return;
-      const height = target ? target.height : renderer.getDrawingBufferSize(size).y;
+      const full = renderer.getDrawingBufferSize(size).y;
+      const height = target ? target.height : full;
       const view: SceneView = {
         kind: s.overrideMaterial ? 'shadow' : camera.layers.mask === MIRROR ? 'mirror' : 'main',
         camera,
         zoom: (camera.projectionMatrix.elements[5]! * height) / 2,
+        scale: Math.min(1, height / full),
         ortho: (camera as OrthographicCamera).isOrthographicCamera === true,
       };
       for (const use of this.users) use(view);

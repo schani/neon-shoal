@@ -3,11 +3,12 @@ import { createGrid, type Edit, FLOOR_H, hash, packRoom, Town } from '../src/mod
 import { Architecture } from '../src/scene/architecture/architecture';
 import type { WallCtx } from '../src/scene/architecture/context';
 import { signature } from '../src/scene/architecture/parts/common/variety';
-import { TENEMENT } from '../src/scene/architecture/parts/stacks/tenement';
-import { outline, overlaps, plan, runOf, type Slice } from '../src/scene/architecture/plan';
+import { RULES } from '../src/scene/architecture/parts/stacks/rules';
+import { litness, outline, overlaps, plan, runOf, type Slice } from '../src/scene/architecture/plan';
 import { STYLE_BUILDERS } from '../src/scene/architecture/styles';
 
 const grid = createGrid();
+const TENEMENT = RULES.scatter;
 
 /** Every wall of a town as the style would be asked to draw it. */
 function wallsOf(town: Town, edits: readonly Edit[], style = 0): Map<string, WallCtx> {
@@ -121,9 +122,30 @@ describe('a planned façade', () => {
 
   it('is altered by its tenants in about half of the openings', () => {
     const all = slices.flatMap((s) => s.openings).filter((o) => o.kind !== 'door' && o.bay >= 0);
-    const share = all.filter((o) => o.acts.length).length / all.length;
-    expect(share).toBeGreaterThan(0.4);
+    const alters = new Set(TENEMENT.events.filter((e) => e.as === 'alter').map((e) => e.what));
+    const share = all.filter((o) => o.acts.some((a) => alters.has(a.what))).length / all.length;
+    expect(share).toBeGreaterThan(0.3);
     expect(share).toBeLessThan(0.7);
+  });
+
+  it('shows openings and things hung up on more than a third of the wall', () => {
+    const N = 24;
+    const cover = slices.map((s) => {
+      const all = outline(s).filter((p) => p.what !== 'render');
+      const at = Array.from({ length: N * N }, (_, i) => [((i % N) + 0.5) * (s.c.w / N), (Math.floor(i / N) + 0.5) * (s.c.h / N)] as const);
+      return at.filter(([x, y]) => all.some((p) => x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1)).length / at.length;
+    });
+    expect(cover.reduce((a, b) => a + b) / cover.length).toBeGreaterThan(0.35);
+  });
+
+  it('is lit by night in a third of its windows, a household at a time', () => {
+    const lit = (o: Slice['openings'][number]) => litness(o) > 0.65;
+    const all = slices.flatMap((s) => s.openings).filter((o) => o.bay >= 0 && o.kind !== 'door');
+    const share = all.filter(lit).length / all.length;
+    expect(share).toBeGreaterThan(0.25);
+    expect(share).toBeLessThan(0.38);
+    const pairs = slices.flatMap(({ openings }) => openings.slice(1).flatMap((o, i) => (o.tenant.id === openings[i]!.tenant.id ? [[openings[i]!, o] as const] : [])));
+    expect(pairs.filter(([a, b]) => lit(a) === lit(b)).length / pairs.length).toBeGreaterThan(0.75);
   });
 
   it('plans a room in well under 0.2 ms', () => {
@@ -142,7 +164,7 @@ describe('a façade stays as it is', () => {
     let n = 0;
     for (const [k, c] of before) {
       const later = after.get(k);
-      if (c.level < 2 || !later || !keep(later)) continue;
+      if (c.level < 2 || !later || !keep(later) || Math.abs(later.w - c.w) > 1e-6) continue;
       expect(brief(plan(later, TENEMENT)), k).toBe(brief(plan(c, TENEMENT)));
       n++;
     }

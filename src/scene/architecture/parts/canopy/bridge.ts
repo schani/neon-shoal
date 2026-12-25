@@ -3,7 +3,7 @@ import { hash, type Town } from '../../../../model';
 import type { WallCtx } from '../../context';
 import { barsUp } from '../common';
 import { rust } from './look';
-import { hedgeRow, vineCurtain } from './plants';
+import { cascade, hedgeRow } from './plants';
 
 const grower = (town: Town, cell: number, level: number): boolean => {
   const r = town.get(cell, level);
@@ -40,7 +40,6 @@ export function gangway(w: MeshWriter, c: WallCtx, far: number): void {
   const [ax, az] = mid(c.cell);
   const [bx, bz] = mid(far);
   const l = Math.hypot(bx - ax, bz - az);
-  const s = hash(c.cell, far, 84);
   // Local x runs along the gangway; both ends reach back to the walls.
   w.push().frame(ax, c.wall.y0, az, (bx - ax) / l, (bz - az) / l);
   const [x0, x1] = [-0.36, l + 0.36];
@@ -56,8 +55,16 @@ export function gangway(w: MeshWriter, c: WallCtx, far: number): void {
   }
   for (const z of [-0.57, 0.57]) w.tube([[x0, 1.06, z], [x1, 1.06, z]], 0.022, 6).tube([[x0, 0.55, z], [x1, 0.55, z]], 0.016, 5);
   barsUp(w, x0 + l * 0.3, x0 + l * 0.7, 0.03, 0.55, -0.57, 0.14, 0.012);
-  w.surface(Mat.planks, 0x7a6f60, { wear: 0.95 }).box(l * 0.25, 0.1, 0.6, l * 0.75, 0.4, 0.86, 't');
-  hedgeRow(w, l * 0.27, l * 0.73, 0.34, 0.73, s, 1);
-  vineCurtain(w, l * 0.2, 0, 0.62, l * 0.6, 1.1 + s, s);
+  // Troughs outside both rails, planted by whoever lives at that end, and what has grown down from them.
+  for (const side of [0, 1]) {
+    const q = hash(c.cell, far, 85 + side);
+    const [a, b] = side ? [l * 0.3 * q, l * 0.96] : [l * 0.04, l * (0.7 + 0.28 * q)];
+    w.push().translate(side ? l : 0, 0, 0).rotate('y', side * Math.PI);
+    w.surface(Mat.planks, 0x7a6f60, { wear: 0.95 }).box(a, 0.1, 0.6, b, 0.42, 0.9, 't');
+    w.surface(Mat.soil, 0x43372b).quad([a, 0.38, 0.9], [b, 0.38, 0.9], [b, 0.38, 0.6], [a, 0.38, 0.6]);
+    hedgeRow(w, a + 0.05, b - 0.05, 0.36, 0.74, q, 1.25);
+    cascade(w, a, b, 0.4, 0.9, 1.2 + 2 * q, q);
+    w.pop();
+  }
   w.pop();
 }

@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash, type Town } from '../../../../model';
 import type { RoofCtx } from '../../context';
-import { centreFrame, edgeOut, laundry, lantern, mixColor, parapet, shack, shade, stairHead, TUNGSTEN, wire } from '../common';
+import { bulb, centreFrame, edgeOut, laundry, lantern, mixColor, parapet, shack, shade, stairHead, TUNGSTEN, wire } from '../common';
 import { type Lot, lotOf } from './house';
 
 /** One house in three never had a pitched roof, or lost it. */
@@ -18,7 +18,7 @@ export function terrace(w: MeshWriter, c: RoofCtx): void {
   const [ax, az] = [hx - 0.4, hz - 0.4];
   if (ax < 1.1 || az < 1.1) return;
   const use = r(2);
-  if (use < 0.3) {
+  if (use < 0.42) {
     stairHead(w, -ax + 0.9, -az + 0.95, 1.6, 1.8, 2.25, lot.second.mat, lot.second.color, lot.paint, TUNGSTEN);
     for (let i = 0, n = 1 + Math.floor(r(3) * 2.5); i < n; i++) {
       const [x, z] = [ax - 0.6 - 1.3 * (i % 2), az - 0.6 - 1.2 * Math.floor(i / 2)];
@@ -33,11 +33,11 @@ export function terrace(w: MeshWriter, c: RoofCtx): void {
       wire(w, [x0, 2.18, z0], [x1, 2.18, z1], 0.16, 0.007);
       for (let k = 1; k < 4; k++) lantern(w, x0 + ((x1 - x0) * k) / 4, 2.04, z0 + ((z1 - z0) * k) / 4, 0.1, 0.24, r(20 + i) < 0.6 ? 0xd2452a : 0xffcf94, k === 2 ? 0.8 : 0);
     }
-  } else if (use < 0.55) {
+  } else if (use < 0.62) {
     const [sx, sz] = [Math.min(3.2, ax * (1.1 + 0.6 * r(3))), Math.min(2.4, az * (0.9 + 0.4 * r(4)))];
     shack(w, -ax + sx / 2 + 0.1, -az + sz / 2 + 0.15, sx, sz, 2 + 0.4 * r(5), mixColor(lot.paint, 0x7f7c72, 0.5), (i) => r(30 + i));
     w.prop('antenna_tv', ax - 0.2, 0, -az + 0.2, { yaw: r(6) * 6, wear: 0.8 });
-  } else if (use < 0.8) {
+  } else if (use < 0.83) {
     // Everything green the lane has no room for.
     const plants = ['pachira', 'fern_large', 'potted_plant_tall', 'shrub', 'potted_plant_broad', 'planter_box_long'] as const;
     for (let i = 0; i < 7; i++) w.prop(plants[Math.floor(r(50 + i) * 6)]!, -ax + (i % 4) * ((2 * ax) / 3.4) + r(57 + i) * 0.3, 0, -az + Math.floor(i / 4) * 0.9 + r(64 + i) * 0.3, { yaw: r(71 + i) * 6, seed: r(64 + i) });
@@ -57,6 +57,12 @@ function washing(w: MeshWriter, ax: number, az: number, r: (k: number) => number
   for (const x of [-ax + 0.2, ax - 0.2]) w.tube([[x, 0, z], [x, 1.95, z]], 0.024, 5);
   w.tube([[-ax + 0.1, 1.9, z], [ax - 0.1, 1.9, z]], 0.014, 5);
   laundry(w, -ax + 0.4, ax - 0.4, 1.89, z, (i) => r(80 + i), 0.8);
+  if (r(13) > 0.6) return;
+  // Somebody left the light on.
+  const x = ax - 0.2;
+  w.stream('detail').surface(Mat.timber, 0x8c7b52, { wear: 0.7 }).tube([[x, 1.9, z], [x, 2.3, z], [x - 0.3, 2.3, z]], 0.018, 4);
+  w.prop('bulb_bare', x - 0.28, 2.29, z, { glow: 1 });
+  bulb(w, x - 0.28, 1.78, z, TUNGSTEN, 60, { w: 0.1, range: 6, shadow: 0.3 });
 }
 
 /** Its edge: a wall under a course of tiles, a timber rail, or a front that pretends to be a storey higher. */

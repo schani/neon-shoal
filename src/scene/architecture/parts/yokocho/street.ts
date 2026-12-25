@@ -78,7 +78,7 @@ export function street(w: MeshWriter, c: WallCtx): void {
   const { timber } = lot;
   const narrow = c.opposite < 3.5;
   const fronts = frontsOf(c, lot);
-  for (const f of fronts) shell(w, c, f.h, f.holes, timber);
+  for (const f of fronts) shell(w, c, f.h, f.holes);
   timbers(w, c, fronts.map((f) => f.h), lot);
   // Doorsteps, under the walls that stand back.
   w.surface(Mat.stonePaving, 0x8a857a, { wear: 0.9 }).box(0, -0.1, -0.3, c.w, 0.012, 0.025, 'kblr');
@@ -366,9 +366,10 @@ function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, timber: n
   const awake = trade === 'counter' || trade === 'sliding' || trade === 'stairs';
   const m = (h.x0 + h.x1) / 2;
   const cover = trade === 'back' ? null : choose([['tiles', 3], ['tin', 2.6], ['canvas', 2.2], [null, 1.6]] as Choices<Cover | null>, r(80), last);
-  const y = Math.max(HEAD + 0.5, (holes[0]?.y1 ?? 0) + 0.36) + r(81) * 0.2;
   const reach = Math.min(narrow ? 0.4 : 1, cover === 'canvas' ? 0.8 : 0.5 + 0.4 * r(82));
   const drop = 0.14 + 0.12 * r(89);
+  // Umbrellas pass below it.
+  const y = Math.max(HEAD + 0.5, (holes[0]?.y1 ?? 0) + 0.36, 2.56 + drop) + r(81) * 0.12;
   const [a, b] = [h.x0 + 0.05 + 0.15 * r(90), h.x1 - 0.05 - 0.15 * r(91)];
   if (cover) pent(w, a, b, y, reach, drop, cover, cover === 'tiles' ? 0x6a6e72 : cover === 'tin' ? (r(83) < 0.5 ? 0xffffff : 0x6f7a74) : mixColor(DYES[Math.floor(r(84) * DYES.length)]!, 0x807868, 0.25), timber, r(83), z);
   const under = cover ? y - drop - 0.1 : HEAD + 0.35;
@@ -428,7 +429,7 @@ export function footing(w: MeshWriter, c: WallCtx): void {
     const m = (h.x0 + h.x1) / 2;
     const win: Hole = { x0: m - 0.4, x1: m + 0.4, y0: 1.5, y1: 2.05 };
     const has = h.x1 - h.x0 > 1.4 && h.s(10) < 0.6;
-    shell(w, c, h, has ? [win] : [], timber);
+    shell(w, c, h, has ? [win] : []);
     if (has) {
       casing(w, win, h.z, timber, 0.04);
       glazing(w, win, h.z - REVEAL, { frame: timber, seed: h.s(11) * 0.9, mat: Mat.glassFrosted, wear: 0.9 });

@@ -1,6 +1,8 @@
 import { Mat, type MatId, type SurfaceOptions } from '../../../../engine';
+import type { Town } from '../../../../model';
 import type { RoomCtx } from '../../context';
-import { type Choices, choose, FRAMES, mixColor, shade } from '../common';
+import { massOf, type MassingRule } from '../../plan';
+import { type Building, type Choices, mixColor, shade, type Tier, tierOf } from '../common';
 
 /** How a house was put together: each kind has openings, depth, rhythm and top of its own. */
 export const STRUCTURES = ['scatter', 'balconies', 'gallery', 'ribbon', 'frame', 'oriels', 'party', 'fins'] as const;
@@ -13,23 +15,14 @@ export interface Finish {
 }
 
 /** A house, or one of the houses later put on top of it. */
-export interface Block {
-  structure: Structure;
-  /** 0 is the original. */
-  era: number;
-  from: number;
-  to: number;
+export interface Block extends Tier<Structure> {
   wall: Finish;
   /** Later repairs and tenants' own masonry. */
   patch: Finish;
   slab: number;
   /** Paint on doors, cages and shutters. */
   paint: number;
-  /** How far it stands out over what is below, or steps back behind it. */
-  jut: number;
   eyebrows: boolean;
-  /** Stable 0..1 values. */
-  rnd(salt: number): number;
 }
 
 const DUST = 0x8a867c;
@@ -55,41 +48,45 @@ const ADDED_WALLS = [Mat.brick, Mat.plaster, Mat.corrugated, Mat.peelingPlaster,
 
 const pick = <T>(list: readonly T[], r: number): T => list[Math.floor(r * list.length)]!;
 
-/** The house a storey belongs to. Tall ones were built upon, once or more. */
+const tier = (b: Building, level: number): Tier<Structure> => tierOf(b, level, STRUCTURES[b.family(STRUCTURES.length)]!, ADDED, (_, era, r) => (era ? 2 : 5) + Math.floor(r * 6));
+
 export function blockOf(c: RoomCtx): Block {
-  const b = c.building;
-  let structure: Structure = STRUCTURES[b.family(STRUCTURES.length)]!;
-  let [era, from] = [0, b.from];
-  let run = 5 + Math.floor(b.rnd(60) * 6);
-  // What is left above has to be worth calling a house.
-  while (c.level >= from + run && b.to > from + run) {
-    from += run;
-    run = 2 + Math.floor(b.rnd(61 + era * 3) * 6);
-    era++;
-    structure = choose(ADDED, b.rnd(62 + era * 3), structure);
-  }
-  const rnd = (salt: number) => b.rnd(1000 + era * 200 + salt);
-  const base = shade(mixColor(era ? pick(WASHES, rnd(12)) : c.swatch.wall, DUST, 0.18 + 0.28 * rnd(1)), (rnd(2) - 0.5) * 0.36);
-  const wall = era ? pick(ADDED_WALLS, rnd(3)) : pick(WALLS[structure], rnd(3));
+  const house = tier(c.building, c.level);
+  const { kind, era, rnd } = house;
+  const base = shade(mixColor(era ? pick(WASHES, rnd(12)) : c.swatch.wall, DUST, 0.1 + 0.26 * rnd(1)), (rnd(2) - 0.42) * 0.36);
+  const wall = era ? pick(ADDED_WALLS, rnd(3)) : pick(WALLS[kind], rnd(3));
   let patch: MatId = pick(PATCHES, rnd(4));
   if (patch === wall) patch = Mat.stucco;
   return {
-    structure,
-    era,
-    from,
-    to: b.to > from + run ? from + run - 1 : b.to,
+    ...house,
     wall: { mat: wall, color: wall === Mat.brick ? mixColor(base, 0xffffff, 0.45) : base, wear: 0.5 + 0.35 * rnd(5) },
     patch: { mat: patch, color: mixColor(shade(base, 0.12), 0x9a958a, 0.5), wear: 0.8 },
     slab: mixColor(c.swatch.trim, DUST, 0.35 + 0.3 * rnd(6)),
     paint: PAINTS[Math.floor(rnd(7) * PAINTS.length)]!,
-    jut: !era ? 0 : rnd(8) < 0.42 ? 0.16 + 0.28 * rnd(9) : rnd(8) < 0.66 ? -0.6 - 0.5 * rnd(9) : 0,
     eyebrows: rnd(11) < 0.45,
-    rnd,
   };
 }
 
-export const worn = (f: Finish): SurfaceOptions => ({ wear: f.wear });
-export const frameColor = (r: number): number => FRAMES[Math.floor(r * FRAMES.length)]!;
+/** Upper floors built out over the pavement, a storey more behind the parapet. */
+const MASS: readonly MassingRule[] = [
+  { what: 'jetty', chance: 0.36, on: ['front'], by: [0.3, 0.9] },
+  { what: 'jetty', chance: 0.2, on: ['side', 'rear'], by: [0.25, 0.6] },
+  { what: 'bulge', chance: 0.35, on: ['front', 'rear'], by: [-0.6, 0.5] },
+  { what: 'setback', chance: 0.36, by: [-1, -0.5] },
+];
+
+/** How far a wall stands out of its lot, or behind it, metres. */
+export function standing(town: Town, b: Building, cell: number, edge: number, level: number): number {
+  if (level < 2) return 0;
+  const { era, rnd } = tier(b, level);
+  if (!era) return massOf(MASS, town.grid, b, cell, edge, level);
+  // What came later stands out over the old house, or back behind a terrace of its own.
+  return rnd(8) < 0.42 ? 0.16 + 0.34 * rnd(9) : rnd(8) < 0.7 ? -0.55 - 0.35 * rnd(9) : 0;
+}
+
+const SHEET: readonly MatId[] = [Mat.corrugated, Mat.boxProfile, Mat.galvanised, Mat.chippedPaint];
+/** Sheet metal is painted now and then; what rusts is below its fixings. */
+export const worn = (f: Finish): SurfaceOptions => ({ wear: SHEET.includes(f.mat) ? f.wear * 0.6 : f.wear });
 
 /** Signs come in every colour here, whatever the building's own. */
 const TRADES = [0xff3b5c, 0x36e0d0, 0xffb030, 0x4aa8ff, 0xff3a28, 0x3dffb0, 0xff6a2a, 0xf4f0ff] as const;

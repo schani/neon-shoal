@@ -5,8 +5,6 @@ import type { Run } from './run';
 
 /** Openings stay this far from the grid's corners, whichever way the outline turns there. */
 const CORNER = 0.42;
-/** What shows less than this on a wall does not tell its storey from the next. */
-const SEEN = 0.4;
 /** No tower is higher. */
 const TOP = 99;
 
@@ -119,7 +117,7 @@ export class Facade<K extends string> {
     // Between two cells of a building stands a pier, though rarely in the middle of it.
     if (!rule.across)
       run.walls.slice(1).forEach(({ u0 }, i) => {
-        const wide = Math.max(0.34, lerp(rule.pier, r(10 + i)) * (1 + 0.8 * r(14 + i)));
+        const wide = Math.max(0.34, Math.min(1.6, lerp(rule.pier, r(10 + i)) * (1 + 0.8 * r(14 + i))));
         stops.push([u0 + (r(18 + i) - 0.5) * (wide - 0.24), wide]);
       });
     stops.push([run.width - corner(2) / 2, corner(2)]);
@@ -169,9 +167,10 @@ export class Facade<K extends string> {
     return row;
   }
 
-  /** Flats of one to three bays; now and then somebody has taken in the next one. */
+  /** Flats of one to three bays; now and then somebody has taken in the next one. Those awake are spread over the wall. */
   private tenants(level: number, zone: Zone, bays: number): Tenant[] {
     const out: Tenant[] = [];
+    const awake = this.zoneRnd(0, 330);
     let left = 0;
     for (let i = 0; i < bays; i++) {
       if (left-- > 0) {
@@ -182,7 +181,7 @@ export class Facade<K extends string> {
       left = Math.floor((odd ? this.rnd(level, i, 11) : this.zoneRnd(zone.index, 400 + i)) * 3);
       const id = hash(this.house.id, this.run.id, level * 64 + i, 53) * 0xffffffff;
       const r: Rnd = (salt) => hash(id, salt, 54);
-      out.push({ id, kind: choose(HABITS, r(0)), neglect: r(1), lit: r(2), taste: r(3), r });
+      out.push({ id, kind: choose(HABITS, r(0)), neglect: r(1), lit: (awake + level * 0.7549 + i * 0.5698 + 0.2 * r(2)) % 1, taste: r(3), r });
     }
     return out;
   }
@@ -223,30 +222,40 @@ export class Facade<K extends string> {
 
   /** Sixty years of tenants. Nobody did what the one below or next door had done, and few storeys were left alone. */
   private live(row: Row<K>, below: Row<K> | null): void {
-    const { events, altered = 0.5 } = this.rules;
+    const { events, altered = 0.5, added } = this.rules;
     const { level, openings } = row;
     const share = 1 - Math.sqrt(1 - altered);
+    const [over, beside] = added ?? [share * 1.1, 0];
     const under = openings.map((o) => below?.openings.filter((b) => b.x0 < o.x1 && b.x1 > o.x0).flatMap((b) => b.acts.map((a) => a.what)) ?? []);
-    const doing = (o: Opening<K>, i: number, as: EventRule<K>['as'], salt: number, quiet = false): boolean => {
-      const list = events.filter((e) => e.as === as && (!e.on || e.on.includes(o.kind)) && !(quiet && e.reach));
+    const alter = (e: EventRule<K>) => e.as === 'alter';
+    const doing = (o: Opening<K>, i: number, some: (e: EventRule<K>) => boolean, salt: number, quiet = false): void => {
+      const list = events.filter((e) => some(e) && (!e.on || e.on.includes(o.kind)) && !(quiet && e.reach));
       const weight = (e: EventRule<K>) => e.weight * (e.by?.[o.use] ?? 1) * (e.by?.[o.tenant.kind] ?? 1);
-      const beside = openings[i - 1]?.acts.map((a) => a.what) ?? [];
-      const choices = list.filter((e) => weight(e) > 0 && !under[i]!.includes(e.what) && !beside.includes(e.what)).map((e) => [e, weight(e)] as const);
-      if (!choices.length) return false;
+      const left = openings[i - 1]?.acts.map((a) => a.what) ?? [];
+      // Machines do stand in rows.
+      const again = (e: EventRule<K>) => !(added && e.size) && (under[i]!.includes(e.what) || left.includes(e.what));
+      const choices = list.filter((e) => weight(e) > 0 && !again(e)).map((e) => [e, weight(e)] as const);
+      if (!choices.length) return;
       const e = choose(choices, o.r(salt));
       const r: Rnd = (k) => o.r(100 + salt * 40 + k);
       o.acts.push({ what: e.what, at: null, reach: e.reach ?? 0, r });
       if (e.grow) this.resize(row, i, e.grow, r);
       if (e.becomes) o.kind = e.becomes;
-      return true;
     };
     openings.forEach((o, i) => {
-      if (o.r(0) < share * (o.tenant.kind === 'gone' ? 1.5 : 1)) doing(o, i, 'alter', 1);
-      if (o.r(2) < share * (o.tenant.kind === 'gone' ? 0.4 : 1.1)) doing(o, i, 'add', 3);
+      const gone = o.tenant.kind === 'gone';
+      if (o.r(0) < share * (gone ? 1.5 : 1)) doing(o, i, alter, 1);
+      if (o.r(2) < over * (gone ? 0.36 : 1)) doing(o, i, (e) => e.as === 'add' && !(added && e.size), 3);
+      if (o.r(45) < beside) doing(o, i, (e) => e.as === 'add' && !!e.size, 46);
     });
     const hidden = this.features(level, TOP).filter((f) => f.rule.clears || f.rule.push || f.rule.opening);
     for (const s of this.run.walls) {
-      const seen = (list: readonly Opening<K>[]) => list.filter((o) => Math.min(o.x1, s.u1) - Math.max(o.x0, s.u0) > Math.min(SEEN, o.x1 - o.x0 - 0.01) && !hidden.some((f) => f.x0 < o.x1 && f.x1 > o.x0));
+      // What is sure to show on this wall: not what pokes in from the next one, may be cut at a corner, or lies behind a feature.
+      const within = (list: readonly Opening<K>[], pad: number) => list.filter((o) => Math.min(o.x1, s.u1 - pad) - Math.max(o.x0, s.u0 + pad) > Math.min(1, (o.x1 - o.x0) * 0.6));
+      const seen = (list: readonly Opening<K>[]) => {
+        const clear = list.filter((o) => !hidden.some((f) => f.x0 < o.x1 && f.x1 > o.x0));
+        return [within(clear, 1), within(clear, 0.4), within(list, 0.4)].find((l) => l.length) ?? [];
+      };
       const own = seen(openings);
       if (!own.length) continue;
       const altered = () => own.some((o) => o.acts.some((a) => this.event(a)?.as === 'alter' && !a.reach));
@@ -255,7 +264,7 @@ export class Facade<K extends string> {
       for (let k = 0; k < own.length * 2 && (!altered() || look(own) === last); k++) {
         const o = own[(first + k) % own.length]!;
         o.acts = o.acts.filter((a) => this.event(a)?.as !== 'alter');
-        doing(o, openings.indexOf(o), 'alter', 4 + k, true);
+        doing(o, openings.indexOf(o), alter, 4 + k, true);
       }
     }
   }
@@ -330,7 +339,8 @@ export class Facade<K extends string> {
       const { rule, u0, u1 } = s;
       const hangs = rule.from === 'roof';
       const [from, end] = hangs ? [Math.max(this.house.from, to - s.to), to] : [s.from, Math.min(s.to, to)];
-      if (level < from || level > end || end - from + 1 < rule.storeys[0]) return [];
+      // A shorter one is better than one that turns up in old walls when the building grows.
+      if (level < from || level > end || end - from + 1 < Math.min(2, rule.storeys[0])) return [];
       const [low, high] = rule.inset ? [lerp(rule.inset, s.r(1)), lerp(rule.inset, s.r(2))] : [0, 0];
       const whole = { x0: u0, x1: u1, y0: (from - level) * FLOOR_H + low, y1: (end - level + 1) * FLOOR_H - high };
       return [{ ...whole, what: rule.what, rule, from, to: end, z: s.z, on: { l: false, r: false, u: level < end, d: level > from }, whole, r: s.r }];

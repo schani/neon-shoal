@@ -33,6 +33,9 @@ const row = (g: Grid, cell: number, edge: number, n: number): number[] => {
   return out;
 };
 
+/** Floors of the corporate centre of the metropolis by blocks of 14 m: a few towers, each of its own height. */
+const TOWERS: Record<string, number> = { '0,1': 19, '0,-1': 12, '1,-1': 12, '-1,0': 11, '0,2': 11, '1,0': 9, '-1,1': 5 };
+
 const builders = {
   /** Nothing but sea. */
   empty: () => {},
@@ -71,8 +74,8 @@ const builders = {
       // A canal beside the shops on the right.
       if (Math.abs(u - 41 - 4 * Math.sin(v * 0.06)) < 3.6 && v > -22) return;
 
-      const crown = near(0, -45);
-      const tall = [near(-27, -50), near(26, -56)];
+      const crown = near(1, -47);
+      const tall = [near(-32, -50), near(31, -56)];
       const style = crown < 14 || tall.some((d) => d < 13) ? 2 : u < -30 ? (v > -10 ? 1 : 3) : side < 0 ? (v > 14 ? 1 : 0) : u > 44 ? (v > -6 ? 5 : 4) : v > 22 ? 1 : 0;
       put(c, 0, packRoom(style, hue));
       if (crown < 7) return build(2, 1, 10);
@@ -85,7 +88,7 @@ const builders = {
       if (street || lane || v > quay - 7.5 || shore > 77) return;
       const back = Math.max(0, Math.min(1, (24 - v) / 60));
       const floors = 2 + back * 7 + block * (1.4 + 4 * back) + jitter * 0.9;
-      build(style, hue, Math.max(2, Math.round(style === 1 ? Math.min(4, floors * 0.6) : floors)));
+      build(style, hue, Math.max(2, Math.round(Math.min(floors * (style === 1 ? 0.6 : 1), style === 1 ? 4 : crown < 24 ? 5 : 99))));
     });
   },
 
@@ -114,14 +117,16 @@ const builders = {
       if (r > edge) return;
       const canal = Math.abs(x * 0.45 - z * 0.9 + 14 * Math.sin(x * 0.045));
       if (canal < 7) return;
-      const style = Math.floor(((a + Math.PI) / (2 * Math.PI)) * 5.999 + (r < 30 ? 2 : 0)) % STYLE_COUNT;
+      const central = r < 26;
+      const style = central ? 2 : Math.floor(((a + Math.PI) / (2 * Math.PI)) * 5.999 + (r < 30 ? 2 : 0)) % STYLE_COUNT;
       const block = hash(Math.round(x / 14), Math.round(z / 14), 9);
       const hue = Math.floor(hash(Math.round(x / 9), Math.round(z / 9), 3) * 8);
       put(c, 0, packRoom(style, hue));
       const street = Math.abs(((x * 0.8 + z * 0.6 + 400) % 26) - 13) < 3.4 || Math.abs(((z * 0.8 - x * 0.6 + 400) % 34) - 17) < 3.2;
       if (canal < 12 || r > edge - 7) return;
       const core = Math.max(0, 1 - r / 85);
-      const floors = Math.max(1, Math.round((0.25 + block * block) * (3 + 19 * core * core) + hash(c, 2) * 1.6));
+      const tower = TOWERS[`${Math.round(x / 14)},${Math.round(z / 14)}`] ?? 4;
+      const floors = central ? tower - Math.floor(hash(c, 2) * 3.5) : Math.max(1, Math.round((0.25 + block * block) * (3 + 19 * core * core) + hash(c, 2) * 1.6));
       if (street) {
         if (hash(c, 8) < 0.1) for (let l = 3; l < 5; l++) put(c, l, packRoom(style, hue));
         return;
