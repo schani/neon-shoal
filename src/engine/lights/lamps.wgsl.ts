@@ -1,5 +1,6 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
+import { LIFT } from './light';
 
 /** World-space cells of the light lists. */
 export const CELL_VOXELS = 2;
@@ -276,6 +277,7 @@ fn surfaceLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, 
     let w = dot(add, vec3f(0.3, 0.6, 0.1)) * (1.0 - mapped) * (1.0 - smoothstep(6.0, 9.0, d));
     if (w > key.w) { key = vec4f(v / d, w); }
   }
+  spec *= mix(${(1 / LIFT).toFixed(4)}, 1.0, smoothstep(0.25, 0.6, rough));
   return mat4x4f(vec4f(diffuse, key.w / max(dot(diffuse, vec3f(0.3, 0.6, 0.1)), 1e-6)), vec4f(spec, 0), vec4f(through, 0), vec4f(key.xyz, 0));
 }`,
   [lampsWgsl],

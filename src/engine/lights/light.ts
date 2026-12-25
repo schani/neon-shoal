@@ -6,6 +6,12 @@
  */
 export const NIT = 0.01;
 
+/**
+ * As on a film set, lamps light the street harder than their faces in the picture suggest. Applies to matte surfaces, air and
+ * bounce; mirror images of lamps keep their true brightness.
+ */
+export const LIFT = 3;
+
 export type LightKind = 'point' | 'spot' | 'rect' | 'tube';
 
 /** A lamp that lights surfaces directly, with highlights and, near the camera, shadows. */
@@ -40,5 +46,5 @@ export interface Light {
 /** Highest intensity a lamp has in any direction, candela. */
 export const peakIntensity = (l: Pick<Light, 'kind' | 'r' | 'g' | 'b' | 'w' | 'h'>): number => Math.max(l.r, l.g, l.b) * (l.kind === 'rect' || l.kind === 'tube' ? l.w * l.h : 1);
 
-/** Metres at which a lamp of this peak intensity is down to about 4 lux. Beyond, the light volume carries what is left of it. */
+/** Metres at which a lamp of this peak intensity is down to a few lux. Beyond, the light volume carries what is left of it. */
 export const usefulRange = (candela: number): number => Math.min(20, Math.max(2.5, Math.sqrt(candela / 4)));

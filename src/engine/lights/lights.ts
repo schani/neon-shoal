@@ -8,7 +8,7 @@ import { G } from '../globals';
 import type { N } from '../nodes';
 import { airLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
 import { LampShadows } from './lampShadows';
-import { type Light, NIT } from './light';
+import { type Light, LIFT, NIT } from './light';
 import { LightGrid } from './lightGrid';
 import { Veils } from './veils';
 
@@ -99,7 +99,7 @@ export class Lights {
     const out: Emitter[] = [];
     for (const l of this.lights) {
       if (!l) continue;
-      const k = NIT * mean(l);
+      const k = NIT * LIFT * mean(l);
       out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode, reach: l.range });
     }
     return out;
@@ -179,7 +179,8 @@ export class Lights {
     const o = id * 24;
     const kind = KIND[l.kind];
     const area = kind > 1;
-    this.data.set([l.x, l.y, l.z, l.range, l.r * NIT, l.g * NIT, l.b * NIT, kind, ...l.dir, Math.cos(l.angle), ...l.along, l.w / 2, l.h / 2, l.mode, l.x * 1.3 + l.z, -1], o);
+    const k = NIT * LIFT;
+    this.data.set([l.x, l.y, l.z, l.range, l.r * k, l.g * k, l.b * k, kind, ...l.dir, Math.cos(l.angle), ...l.along, l.w / 2, l.h / 2, l.mode, l.x * 1.3 + l.z, -1], o);
     if (!area) this.data[o + 16] = this.data[o + 15]!;
     if (id < MAX_MOVING) this.data.set([l.x, l.y, l.z, 0], o + 20);
     else this.data.set(this.clearing(l), o + 20);
