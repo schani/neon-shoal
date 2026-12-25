@@ -197,6 +197,7 @@ export class People {
     }
     yield;
     const street = new Pavement(world, this.solids());
+    yield;
     yield* street.furnish(world);
     yield;
     this.sight.rebuild(street);

@@ -103,8 +103,10 @@ export class LampShadows {
     this.pass = new DepthPass(this.renderer, scene);
   }
 
-  async compile(): Promise<void> {
-    await this.pass?.compile(this.target, this.slots[0]!.camera, (o) => o.castShadow);
+  /** Have the shaders ready. */
+  rehearse(): void {
+    this.pass?.rehearse(this.target, this.slots[0]!.camera);
+    this.refresh();
   }
 
   /** Geometry changed inside a sphere: redraw what sees it. */

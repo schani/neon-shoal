@@ -1,5 +1,6 @@
 import { BufferAttribute, DataUtils, StorageBufferAttribute, type WebGPURenderer } from 'three/webgpu';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { download } from '../download';
 import { lend } from '../lend';
 import { gpuDevice } from '../materials/bake';
 import { PictureQueue } from '../textures/pictureQueue';
@@ -120,7 +121,7 @@ export class PropLibrary {
   readonly reach = new Float32Array(NAMES.length);
   /** Pixels that a metre of each model covers on the screen, in its largest copy. */
   readonly near = new Float32Array(NAMES.length);
-  private readonly queue: { url: string; model: number; late: boolean; done(data: ArrayBuffer): void }[] = [];
+  private readonly queue: { url: string; model: number; late: boolean; done(data: Promise<ArrayBuffer>): void }[] = [];
   private active = 0;
   private settled: (() => void)[] = [];
 
@@ -204,7 +205,7 @@ export class PropLibrary {
     return LIBRARY.models[name]?.box;
   }
 
-  /** Fetch a model unless that is under way. */
+  /** Fetch a model unless that is under way or done. */
   want(id: number): void {
     if (this.wanted.has(id)) return;
     this.wanted.add(id);
@@ -218,29 +219,25 @@ export class PropLibrary {
       this.table[id * MODEL_STRIDE * 4 + 7] = level;
       this.models.addUpdateRange(id * MODEL_STRIDE * 4, MODEL_STRIDE * 4);
       this.models.needsUpdate = true;
-      this.onLoad();
     };
-    const arrived = () => {
-      if (--this.pending === 0) for (const done of this.settled.splice(0)) done();
+    /** Bring in some levels; those from `first` on can be drawn then. Fine ones come `after` the others. */
+    const load = async (url: string, levels: readonly Slot[], first: number, after?: Promise<void>): Promise<void> => {
+      this.pending++;
+      try {
+        await Promise.all([this.fetch(url, id, !!after).then((bytes) => this.decode(id, bytes, levels)), after]);
+        ready(first);
+      } finally {
+        if (--this.pending === 0) for (const done of this.settled.splice(0)) done();
+      }
     };
-    let show = (): void => {};
-    const shown = new Promise<void>((done) => (show = done));
-    this.pending++;
-    this.fetch(`${file}.bin`, id, false, async (bytes) => {
-      await this.decode(id, bytes, slots.filter((s) => !fine.includes(s)));
-      ready(Math.max(...STREAMS.map(late)));
-      show();
-      arrived();
+    const shown = load(`${file}.bin`, slots.filter((s) => !fine.includes(s)), Math.max(...STREAMS.map(late)));
+    shown.then(() => this.onLoad(), (e: unknown) => {
+      console.warn(e);
+      this.finer.delete(id);
+      this.wanted.delete(id);
     });
     if (!fine.length) return;
-    const fetch = () => {
-      this.pending++;
-      this.fetch(`${file}.fine.bin`, id, true, async (bytes) => {
-        await Promise.all([this.decode(id, bytes, fine), shown]);
-        ready(0);
-        arrived();
-      });
-    };
+    const fetch = () => void load(`${file}.fine.bin`, fine, 0, shown).catch((e: unknown) => console.warn(e));
     this.finer.set(id, { fetch, from: SOON * this.table[id * MODEL_STRIDE * 4 + 12 + Math.max(...STREAMS.map(late))]! });
   }
 
@@ -315,9 +312,11 @@ export class PropLibrary {
     return this.uses.get(layer)!.reduce((most, u) => Math.max(most, Math.min(this.near[u.model]!, u.most) * u.width), 0);
   }
 
-  private fetch(url: string, model: number, late: boolean, done: (data: ArrayBuffer) => void | Promise<void>): void {
-    this.queue.push({ url, model, late, done: (d: ArrayBuffer) => void done(d) });
-    this.pump();
+  private fetch(url: string, model: number, late: boolean): Promise<ArrayBuffer> {
+    return new Promise((done) => {
+      this.queue.push({ url, model, late, done });
+      this.pump();
+    });
   }
 
   private pump(): void {
@@ -327,16 +326,14 @@ export class PropLibrary {
       const job = this.queue.reduce((a, b) => (rank(b) > rank(a) ? b : a));
       this.queue.splice(this.queue.indexOf(job), 1);
       this.active++;
-      void Promise.all([fetch(job.url), MeshoptDecoder.ready])
-        .then(async ([r]) => {
-          if (!r.ok) throw new Error(`${job.url}: ${r.status}`);
-          job.done(await r.arrayBuffer());
-        })
-        .catch((e: unknown) => console.warn(e))
-        .finally(() => {
-          this.active--;
-          this.pump();
-        });
+      job.done(
+        Promise.all([download(job.url, (r) => r.arrayBuffer()), MeshoptDecoder.ready])
+          .then(([data]) => data)
+          .finally(() => {
+            this.active--;
+            this.pump();
+          }),
+      );
     }
   }
 }

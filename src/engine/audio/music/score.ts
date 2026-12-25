@@ -45,7 +45,7 @@ interface Event {
 
 /** Plays the composer's bars on the audio clock. */
 export class Score {
-  private readonly composer: Composer;
+  private readonly composer = new Composer(Math.floor(Math.random() * 2 ** 31));
   private readonly queue: Event[] = [];
   private bar: Bar | null = null;
   private previous: Bar | null = null;
@@ -57,10 +57,7 @@ export class Score {
     private readonly bank: Bank,
     private readonly mixer: Mixer,
     private readonly player: Player,
-    seed: number,
-  ) {
-    this.composer = new Composer(seed);
-  }
+  ) {}
 
   /** The bar sounding now. The scheduler is already writing the next one. */
   get current(): Bar | null {

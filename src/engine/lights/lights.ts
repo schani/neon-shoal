@@ -21,8 +21,7 @@ const FULL = 28;
 const FEW = 5;
 /** Metres by which signs, awnings and pipes stand out from the walls. */
 const OVERHANG = 6;
-/** Milliseconds per frame for finding the cells of lamps, and with more than so many lamps on their way. */
-const STEADY = 3;
+/** Milliseconds per frame for finding the cells of lamps with more than so many on their way. */
 const RUSH = 24;
 const MANY = 600;
 const ltc = RectAreaLightTexturesLib.init() as unknown as { LTC_HALF_1: Texture; LTC_HALF_2: Texture };
@@ -176,7 +175,16 @@ export class Lights {
     this.grid.flush();
     // The veil tracer reads the lamps, so it goes last and its results are published with the next frame.
     for (const id of this.veils.update(this.renderer)) this.traced.add(id);
-    const end = performance.now() + (this.traced.size > MANY ? RUSH : STEADY);
+  }
+
+  /** Milliseconds per frame that lamps need to get to their places in good time. */
+  get rush(): number {
+    return this.traced.size > MANY ? RUSH : 0;
+  }
+
+  /** Find the cells of lamps whose light has been traced, for up to `ms` milliseconds. */
+  settle(ms: number): void {
+    const end = performance.now() + ms;
     for (const id of this.traced) {
       this.traced.delete(id);
       const l = this.lights[id];

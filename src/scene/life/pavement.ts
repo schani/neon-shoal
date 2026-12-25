@@ -175,7 +175,7 @@ export class Pavement {
     const open = (s: number, x: number, z: number): boolean => this.free(s, x, z, 0.28) && this.postsAt[s]!.every((p) => Math.hypot(this.posts[p]!.x - x, this.posts[p]!.z - z) > 0.6);
     const stalls = world.spots.filter((o) => o.kind === 'stall');
     for (let s = 0; s < this.count; s++) {
-      if (s % 400 === 399) yield;
+      if (s % 100 === 99) yield;
       const node: NodeId = this.nodes[s]!;
       const r = new Rng(node * 7919 + 3);
       const busy = Math.min(1, world.heat[node]! / 6);

@@ -92,7 +92,7 @@ export function groundFloor(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   // Over whoever trades here, the owner had a line of it too, clear of their names.
   if (kind !== 'back' && kind !== 'flats' && k.tubes !== 'none' && c.frnd(e, 52) < 0.65) {
     for (const [from, to] of [[a + 0.1, Math.min(b, named[0]) - 0.1], [named[1] + 0.1, b - 0.1]] as const) {
-      if (hasWaves(k) && to - from > 1.5) waves(w, p, from, to, c.h - 0.22, k, c.frnd(e, 53));
+      if (hasWaves(k) && to - from > 1.5) waves(w, p, from, to, c.h - 0.26, 0.4, k, c.frnd(e, 53));
       else if (to - from > 0.9) line(w, p, from, to, c.h - 0.14, tubeOf(k, c.frnd(e, 53), 0.12), 1.3);
     }
   }

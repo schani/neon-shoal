@@ -182,9 +182,10 @@ export class CityShadows {
     });
   }
 
-  /** Pipelines used by the shadow pass. */
-  async compile(): Promise<void> {
-    await Promise.all([this.pass.compile(this.wide.target, this.wide.camera, castsStill), this.pass.compile(this.movers[0]!.target, this.movers[0]!.camera, castsMoving)]);
+  /** Have the shaders of both kinds of map ready. */
+  rehearse(): void {
+    for (const { target, camera } of [this.wide, this.movers[0]!]) this.pass.rehearse(target, camera);
+    this.wide.dirty = true;
   }
 
   dispose(): void {

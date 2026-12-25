@@ -1,7 +1,9 @@
 import { Box3, type Camera, Color, Frustum, HalfFloatType, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, RenderTarget, RendererUtils, type Scene, Vector2, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { mrt, output, texture, uniform, vec2, vec4 } from 'three/tsl';
+import { G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
 import type { N } from '../nodes';
+import { compileWithDepth } from '../pipeline/screenPass';
 import type { Shore } from './shore';
 
 /** Tallest thing worth mirroring, in metres. */
@@ -18,7 +20,6 @@ export class PlanarReflection {
   readonly texel: N = (uniform as N)(0.002);
   /** Resolution as a share of the canvas. */
   scale = 0.36;
-  private turn = 0;
   private readonly eye = new PerspectiveCamera();
   private state = {} as RendererUtils.RendererState;
   /**
@@ -43,7 +44,7 @@ export class PlanarReflection {
       this.active.value = 0;
       return;
     }
-    if (this.active.value && this.turn++ % 2 === 0) return;
+    if (this.active.value && G.frame.value % 2) return;
     this.renderer.getDrawingBufferSize(size);
     const w = Math.max(8, Math.round(size.x * this.scale));
     const h = Math.max(8, Math.round(size.y * this.scale));
@@ -51,14 +52,25 @@ export class PlanarReflection {
     this.aim(camera);
     this.texel.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / h;
 
-    const { renderer, scene } = this;
+    const restore = this.prepare();
+    this.renderer.render(this.scene, this.eye);
+    restore();
+    this.active.value = 1;
+  }
+
+  compile(camera: PerspectiveCamera): Promise<void> {
+    this.aim(camera);
+    return compileWithDepth(this.renderer, this.scene, this.eye, () => this.prepare());
+  }
+
+  /** Set the renderer up. Returns the way back. */
+  private prepare(): () => void {
+    const { renderer } = this;
     this.state = RendererUtils.resetRendererState(renderer, this.state);
     renderer.setClearColor(black, 0);
     renderer.setRenderTarget(this.target);
     renderer.setMRT(this.layout);
-    renderer.render(scene, this.eye);
-    RendererUtils.restoreRendererState(renderer, this.state);
-    this.active.value = 1;
+    return () => RendererUtils.restoreRendererState(renderer, this.state);
   }
 
   private landVisible(camera: Camera): boolean {

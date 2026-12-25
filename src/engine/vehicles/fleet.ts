@@ -13,13 +13,14 @@ import type { N } from '../nodes';
 import { PictureQueue } from '../textures/pictureQueue';
 import type { Sight } from '../textures/sight';
 import { TextureArray } from '../textures/textureArray';
-import { ART, GRIME, type Lamp, loadModel, type Model, type ModelInfo, MODELS, type Shape, STRIDE, TIERS, unfold } from './assets';
+import { ART, GRIME, type Lamp, type Model, modelFile, type ModelInfo, MODELS, type Parts, TIERS } from './assets';
 import { Exhaust, SHIMMER } from './exhaust';
 import { GRIMY } from './grime';
 import { beaconAt, paired, place, seenFrom, strobesAt, throwLight } from './lamps';
 import { bodyMaterial, glassMaterial, Row, ROWS } from './material';
 import { COAT_SCANS } from './shade.wgsl';
 import { Sparks } from './sparks';
+import type { ModelAnswer } from './unpack.worker';
 
 type RGB = readonly [number, number, number];
 
@@ -228,10 +229,17 @@ export class Fleet {
 
   private async load(art: TextureArray): Promise<void> {
     [ART, GRIME].forEach((page, i) => void art.load(i, page).catch((e: unknown) => console.warn(e)));
+    const worker = new Worker(new URL('./unpack.worker.ts', import.meta.url), { type: 'module' });
+    const unpacked = (url: string): Promise<Parts> =>
+      new Promise((done, fail) => {
+        worker.onmessage = ({ data }: MessageEvent<ModelAnswer>) => ('error' in data ? fail(new Error(data.error)) : done(data));
+        worker.postMessage(new URL(url, location.href).href);
+      });
     for (const tier of TIERS) {
       if (tier === 'near') await PictureQueue.of(gpuDevice(this.gi.renderer)).shown;
-      for (const model of MODELS) await loadModel(model, tier).then((shape) => this.take(model, shape)).catch((e: unknown) => console.warn(`vehicle ${model}.${tier} is missing:`, e));
+      for (const model of MODELS) await unpacked(modelFile(model, tier)).then((parts) => this.take(model, parts)).catch((e: unknown) => console.warn(`vehicle ${model}.${tier} is missing:`, e));
     }
+    worker.terminate();
   }
 
   private mesh(attributes: Record<string, BufferAttribute>, index: BufferAttribute, [first, count]: readonly [number, number], material: NodeMaterial, name: string): Mesh {
@@ -255,26 +263,11 @@ export class Fleet {
       position: new BufferAttribute(new Float32Array(9), 3), normal: new BufferAttribute(new Int16Array(12), 4, true), facts: new BufferAttribute(new Uint32Array(3), 1), uv: new BufferAttribute(new Uint16Array(6), 2, true),
       who: new InstancedBufferAttribute(new Uint32Array(1), 1),
     };
-    for (const m of [this.body, this.glass]) Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { count: 1, castShadow: m === this.body });
+    for (const m of [this.body, this.glass]) Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { count: 1, castShadow: m === this.body, userData: { dynamic: true } });
   }
 
-  private take(model: Model, { info, vertices, index }: Shape): void {
-    const n = info.vertices;
-    const [short, bytes, uvs] = [new Int16Array(vertices), new Uint8Array(vertices), new Uint16Array(vertices)];
-    const share = (v: number, from: number, to: number) => Math.round((v / from) * to);
-    const place = new Float32Array(n * 3);
-    const normal = new Int16Array(n * 4);
-    const facts = new Uint32Array(n);
-    const uv = new Uint16Array(n * 2);
-    for (let i = 0; i < n; i++) {
-      const [s, b] = [i * (STRIDE / 2), i * STRIDE];
-      for (let c = 0; c < 3; c++) place[i * 3 + c] = short[s + c]! * info.step;
-      normal.set(unfold(short[s + 4]!, short[s + 5]!), i * 4);
-      facts[i] = (bytes[b + 6]! | (share(bytes[b + 12]!, 31, 127) << 5) | (share(bytes[b + 13]!, 31, 127) << 12) | (share(bytes[b + 14]!, 31, 63) << 19) | (bytes[b + 7]! << 25)) >>> 0;
-      uv[i * 2] = uvs[s + 8]!;
-      uv[i * 2 + 1] = uvs[s + 9]!;
-    }
-    const shared = { position: new BufferAttribute(place, 3), normal: new BufferAttribute(normal, 4, true), facts: new BufferAttribute(facts, 1), uv: new BufferAttribute(uv, 2, true) };
+  private take(model: Model, { info, position, normal, facts, uv, index }: Parts): void {
+    const shared = { position: new BufferAttribute(position, 3), normal: new BufferAttribute(normal, 4, true), facts: new BufferAttribute(facts, 1), uv: new BufferAttribute(uv, 2, true) };
     const triangles = new BufferAttribute(index, 1);
     for (const a of [...Object.values(shared), triangles]) handOver(this.gi.renderer, a, 'Vehicle geometry');
     const kind = this.kinds.get(model) ?? { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), each: info.lamps.map((lamp) => ({ lamp, count: 1 })), meshes: new Map() };

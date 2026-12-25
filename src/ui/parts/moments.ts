@@ -144,7 +144,7 @@ function moment(ui: Ui, e: GameEvent): Moment | null {
       };
     }
     case 'notice':
-      return { side: false, always: true, hold: 2600, key: e.text, spoken: e.text, build: () => h('div.notice.plate', {}, e.text) };
+      return { side: false, always: true, hold: Math.max(2600, e.text.length * 65), key: e.text, spoken: e.text, build: () => h('div.notice.plate', {}, e.text) };
     default:
       return null;
   }
