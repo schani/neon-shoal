@@ -20,6 +20,14 @@ export type Floor = 'shaft' | 'plant' | 'sky' | 'loft';
 export type Gesture = 'floors' | 'lines' | 'crown' | 'halo' | 'stairs' | 'sky' | 'plant';
 const GESTURES: readonly Gesture[] = ['halo', 'floors', 'plant', 'stairs', 'crown', 'lines', 'sky'];
 
+/**
+ * How a building shows its stairs and lifts. flights: stairs behind glass. decks: open landings behind solid edges. lights: small
+ * windows that climb with the steps. blocks: a strip of glass blocks. slots: tall slits. lift: cars in a glass shaft. shaft:
+ * louvres before the ducts. bare: a closed wall.
+ */
+export type Spine = 'flights' | 'decks' | 'lights' | 'blocks' | 'slots' | 'lift' | 'shaft' | 'bare';
+const SPINES: readonly (Spine | null)[] = ['flights', 'slots', null, 'lift', 'lights', 'shaft', 'decks', 'blocks', null];
+
 /** One storey of a building. */
 export interface Storey {
   floor: Floor;
@@ -46,6 +54,8 @@ export interface Design {
   /** Corner cut, metres. */
   cut: number;
   gesture: Gesture;
+  /** Its core; none where that does not show. */
+  spine: Spine | null;
   crown: 'wall' | 'ribs' | 'frame' | 'louvre';
   /** Swatch it was ordered in, and how it came out: tone, and warm against cold. */
   hue: number;
@@ -88,6 +98,7 @@ function conceive(b: Building, hue: number): Design {
   // Board-marked walls have no reveals to light.
   const gesture = scheme === 'blank' && wish === 'lines' ? 'stairs' : wish;
   const film = filmOf(b);
+  const spine = SPINES[b.family(SPINES.length)]!;
   return {
     b,
     scheme,
@@ -96,6 +107,7 @@ function conceive(b: Building, hue: number): Design {
     storeys: storeys(b, gesture, !!film),
     cut: CUT[scheme][Math.floor(b.rnd(105) * 3)]!,
     gesture,
+    spine: gesture !== 'stairs' ? spine : spine === 'shaft' ? 'slots' : (spine ?? 'lift'),
     crown: gesture === 'halo' ? 'frame' : (['wall', 'ribs', 'louvre', 'frame'] as const)[Math.floor(b.rnd(106) * (gesture === 'crown' ? 3 : 4))]!,
     hue,
     tone: 0.76 + 0.44 * b.rnd(107),
@@ -153,18 +165,27 @@ function filmOf(b: Building): Design['film'] {
 export const screened = ({ film, b }: Design, cell: number, aspect: Aspect, level: number): boolean =>
   !!film && level >= film.from && level <= film.to && aspect === 'front' && Math.floor(b.id / 64) === cell;
 
-/** How much of a storey is at work after dark: tenants have one to three floors each. 1 all of it, 0.5 some of its rooms, 0 none. */
-export function late({ b, gesture }: Design, level: number): number {
-  const known = gesture === 'floors';
-  const s = spanOf(b, level, 151, known ? 0.8 : 0.4, 1, 3);
-  return !s ? 0 : b.rnd(6100 + s.index) < (known ? 0.8 : 0.65) ? 1 : 0.5;
+/**
+ * What goes on behind a storey's windows after dark. office: all at work. cleaners: some of the tubes on. desks: rooms let one by
+ * one, a lamp in every other. works: stripped for the next tenant. dark: nobody.
+ */
+export type Shift = 'office' | 'cleaners' | 'desks' | 'works' | 'dark';
+const SHIFTS = [['office', 0.3], ['cleaners', 0.16], ['desks', 0.34], ['works', 0.08], ['dark', 0.12]] as const;
+const BUSY = [['office', 0.38], ['cleaners', 0.2], ['desks', 0.28], ['dark', 0.14]] as const;
+
+/** Tenants have one to three floors each, and every tower a fair mix of them; no more than one floor in a row stands empty. */
+export function shiftOf({ b, gesture }: Design, level: number): Shift {
+  const span = spanOf(b, level, 151, 1, 1, 3);
+  const s = choose(gesture === 'floors' ? BUSY : SHIFTS, (b.rnd(6100) + 0.618 * (span?.index ?? 0)) % 1);
+  return span && level > span.from && (s === 'works' || s === 'dark') ? 'desks' : s;
 }
+export const staffed = (s: Shift): boolean => s === 'office' || s === 'cleaners';
 
 /** Metres by which a tenant has cut down the sills of a storey, or walled them up to leave a strip of light. Offices keep their windows. */
 export function refit(d: Design, level: number): number {
   const { b } = d;
   const s = b.to - b.from + 1 >= TALL ? spanOf(b, level, 152, 0.45, 1, 2) : null;
-  return !s ? 0 : b.rnd(6200 + s.index) < 0.5 ? -0.6 : late(d, level) ? 0 : 0.8;
+  return !s ? 0 : b.rnd(6200 + s.index) < 0.5 ? -0.6 : staffed(shiftOf(d, level)) ? 0 : 0.8;
 }
 
 /** Stable 0..1 values for one wall: of a cell's edge, and of one storey of it. */

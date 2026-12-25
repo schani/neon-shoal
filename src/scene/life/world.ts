@@ -40,7 +40,7 @@ export const wrapAngle = (a: number): number => a - Math.round(a / (Math.PI * 2)
 /** Styles whose roofs are neither pitched nor planted: stacks, spire, vapor. */
 const FLAT = new Set([0, 2, 5]);
 /** Places where people stand about, each for its own reason. */
-const WAITS = new Set<AnchorKind>(['queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop']);
+const WAITS = new Set<AnchorKind>(['queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard']);
 
 /** The town as its inhabitants see it. Rebuilt after edits. */
 export class World {

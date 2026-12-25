@@ -6,12 +6,10 @@ import type { Body } from '../../lights/lights';
 import { CityLighting, type SurfaceVars } from '../../materials/cityLighting';
 import type { N } from '../../nodes';
 
-export type BodyVars = Omit<Body, 'tint'>;
-
 export const surfaceVars = (): SurfaceVars => ({
   albedo: property('vec3', 'pAlbedo'), metal: property('float', 'pMetal'), normal: property('vec3', 'pNormal'), rough: property('float', 'pRough'), ao: property('float', 'pAo'), f0: property('vec3', 'pF0'), soft: property('float', 'pSoft'),
 });
-export const bodyVars = (): BodyVars => ({ flesh: property('vec3', 'pFlesh'), strand: property('float', 'pStrand'), along: property('vec3', 'pAlong') });
+export const bodyVars = (): Body => ({ flesh: property('vec3', 'pFlesh'), strand: property('float', 'pStrand'), along: property('vec3', 'pAlong') });
 
 /** Sunlight a surface scatters, to be multiplied by its albedo. */
 const sunDiffuse = wgslFn(/* wgsl */ `
@@ -43,7 +41,7 @@ fn sunSpecular(n: vec3f, v: vec3f, l: vec3f, albedo: vec3f, f0: vec3f, rough: f3
 export class PeopleLighting extends CityLighting {
   constructor(
     private readonly surface: SurfaceVars,
-    private readonly body: BodyVars,
+    private readonly body: Body,
     private readonly field: RadianceVolume,
   ) {
     super(surface, field, body);
@@ -76,7 +74,7 @@ export class PeopleLighting extends CityLighting {
 export class BodyMaterial extends MeshStandardNodeMaterial {
   constructor(
     readonly s: SurfaceVars,
-    readonly body: BodyVars,
+    readonly body: Body,
     private readonly gi: RadianceVolume,
   ) {
     super();

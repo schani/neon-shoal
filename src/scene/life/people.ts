@@ -68,6 +68,8 @@ interface Person {
   settled: boolean;
   /** Dressed for rain. */
   rainy: boolean;
+  /** Height of the street underfoot over its deck. */
+  relief: number;
   /** How far the umbrella is up. */
   open: number;
   wearing: readonly Piece[];
@@ -77,6 +79,10 @@ interface Person {
 
 /** Share of the evening crowd still out, by hour. */
 const HOURS: readonly (readonly [number, number])[] = [[0, 0.6], [3, 0.12], [5, 0.15], [8, 0.7], [12, 0.8], [16, 0.75], [20, 1], [22, 1], [24, 0.6]];
+
+/** Never leaves their post. */
+const stays = (p: Person): boolean => p.doing === 'serve' || p.doing === 'guard';
+
 function hourShare(h: number): number {
   for (let i = 1; i < HOURS.length; i++) {
     const [b, sb] = HOURS[i]!;
@@ -91,6 +97,8 @@ const TIER_SHARE = [0.35, 0.6, 0.8, 1, 1.15];
 const CLEAR = 1.6;
 /** Nobody changes clothes closer to the camera than this. */
 const PRIVACY = 22;
+/** Out of the picture and beyond this no shadow falls into it: moved every fourth frame. */
+const ABSENT = 12;
 
 /** Of the cast, how many wander; the others serve, sail and sit. */
 const ROAM = 70;
@@ -306,6 +314,7 @@ export class People {
       greeted: 0,
       settled: false,
       rainy: G.rain.value > 0.1,
+      relief: NaN,
       open: 0,
       wearing: [],
       worn: null,
@@ -391,17 +400,18 @@ export class People {
     for (const q of this.people) if (q.lead === p) q.lead = null;
   }
 
-  /** Vendors and cooks belong to their stall. */
+  /** Vendors and cooks belong to their stall, guards to their gate. */
   private staff(): void {
     for (const s of this.world.spots) {
-      if ((s.kind !== 'stall' && s.kind !== 'counter') || s.taken || this.people.length >= CAST - 20) continue;
+      const guards = s.why === 'guard';
+      if ((s.kind !== 'stall' && s.kind !== 'counter' && !guards) || s.taken || this.people.length >= CAST - 20) continue;
       const seed = hash(Math.round(s.x * 10), Math.round(s.z * 10), 5);
-      const p = this.make(s.node, seed, s.kind === 'counter' || seed < 0.4 ? 'cook' : 'vendor');
+      const p = this.make(s.node, seed, guards ? 'guard' : s.kind === 'counter' || seed < 0.4 ? 'cook' : 'vendor');
       s.taken = true;
-      Object.assign(p, { x: s.x, y: s.y, z: s.z, tx: s.x, tz: s.z, yaw: s.yaw, face: s.yaw, doing: 'serve', spot: s, timer: 1e9, presence: 1 });
+      Object.assign(p, { x: s.x, y: s.y, z: s.z, tx: s.x, tz: s.z, yaw: s.yaw, face: s.yaw, doing: guards ? 'guard' : 'serve', spot: s, timer: 1e9, presence: 1 });
       this.enter(p);
     }
-    for (const p of [...this.people]) if (p.doing === 'serve' && !p.spot) this.remove(p);
+    for (const p of [...this.people]) if (stays(p) && !p.spot) this.remove(p);
   }
 
   /** One for every manned boat. */
@@ -526,7 +536,7 @@ export class People {
     const spots = world.spotsAt.get(p.node);
     if (spots && rng.chance(0.4)) {
       const s = spots[rng.int(spots.length)]!;
-      if (!s.taken && s.kind !== 'stall' && s.kind !== 'counter') {
+      if (!s.taken && s.kind !== 'stall' && s.kind !== 'counter' && s.why !== 'guard') {
         this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : s.kind === 'browse' ? 'browse' : s.why === 'smokers' ? 'smoke' : rng.chance(0.5) ? 'phone' : 'idle', 14 + rng.next() * 30);
         s.taken = true;
         Object.assign(p, { spot: s, tx: s.x, tz: s.z, face: s.yaw });
@@ -596,7 +606,7 @@ export class People {
     }
     if (this.tick % 12 === 0) {
       const goal = this.goal(tier);
-      const roaming = people.reduce((n, p) => n + (p.helm || p.actor || p.doing === 'serve' || p.doing === 'sit' ? 0 : 1), 0);
+      const roaming = people.reduce((n, p) => n + (p.helm || p.actor || stays(p) || p.doing === 'sit' ? 0 : 1), 0);
       if (roaming < goal) this.spawn(false);
       else if (roaming > goal + 6) {
         const p = people[this.rng.int(people.length)]!;
@@ -607,12 +617,20 @@ export class People {
     const spot = this.tick % 3 || !spots.length ? null : this.rng.pick(spots);
     if (spot && this.rng.next() < this.full() && !view.sees(spot.x, spot.y + 1, spot.z, 2)) this.seat(spot);
     const rain = G.rain.value > 0.1;
+    const eye = this.engine.camera.position;
     for (let i = people.length - 1; i >= 0; i--) {
       const p = people[i]!;
+      const turn = i + this.tick;
+      const d = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
+      const absent = !p.helm && !view.sees(p.x, p.y + 1, p.z, 2);
       // Whoever sits where nobody looks hardly needs moving.
-      if ((i + this.tick) & 15 && p.settled && (p.doing === 'sit' || p.doing === 'serve') && !p.helm && !view.sees(p.x, p.y + 1, p.z, 2)) continue;
-      this.step(p, dt, player, rain);
-      this.show(p, i, dt, rain);
+      if (absent && turn & 15 && p.settled && (p.doing === 'sit' || stays(p))) continue;
+      const rare = absent && d > ABSENT;
+      if (rare && turn & 3) continue;
+      const passed = rare ? Math.min(dt * 4, 0.1) : dt;
+      this.step(p, passed, player, rain);
+      if (!(turn & 7) || Number.isNaN(p.relief) || (p.speed > 0.01 && d < 60)) p.relief = this.world.ground.relief(p.x, p.y, p.z);
+      this.show(p, i, d, passed, rain);
       if (p.presence <= 0 && (p.doing === 'leave' || p.y < -2)) this.remove(p);
     }
     this.draw(dt, player, tier, view, contact);
@@ -723,7 +741,7 @@ export class People {
         if (p.glance < -6 && Math.abs(off) < 1.3) p.glance = 0.8 + p.seed * 1.6;
         if ((p.glance > 0 || p.actor) && Math.abs(off) < 1.6) lookYaw = off;
       }
-      if (pd < 3.2 && pd > 1e-3 && p.doing !== 'sit' && p.doing !== 'serve') {
+      if (pd < 3.2 && pd > 1e-3 && p.doing !== 'sit' && !stays(p)) {
         // Step aside in good time, on whichever side they already are.
         const side = px * Math.cos(p.yaw) - pz * Math.sin(p.yaw) > 0 ? -1 : 1;
         const ahead = (px * Math.sin(p.yaw) + pz * Math.cos(p.yaw)) / pd;
@@ -799,7 +817,7 @@ export class People {
       p.timer -= dt;
       if (p.timer <= 0) {
         if (p.doing === 'leave') p.presence -= dt * 3;
-        else if (p.doing !== 'serve') this.onward(p);
+        else if (!stays(p)) this.onward(p);
       }
     }
     if (p.doing !== 'leave') p.presence = Math.min(1, p.presence + dt * 3);
@@ -899,15 +917,14 @@ export class People {
   }
 
   /** Hand this frame's state to the body. */
-  private show(p: Person, i: number, dt: number, rain: boolean): void {
+  private show(p: Person, i: number, d: number, dt: number, rain: boolean): void {
     const { puppet } = p.body;
     // Seats stand at their own height.
-    const y = p.y + (p.settled && p.spot?.seat ? 0 : this.world.ground.relief(p.x, p.y, p.z));
+    const y = p.y + (p.settled && p.spot?.seat ? 0 : p.relief);
     Object.assign(puppet, { x: p.x, y, z: p.z, yaw: p.yaw, turn: p.turn, speed: p.speed, lookYaw: p.lookYaw, lookPitch: p.lookPitch, presence: p.presence });
-    const busy = p.doing === 'fall' || (p.settled && ['sit', 'dangle', 'browse', 'serve'].includes(p.doing));
+    const busy = p.doing === 'fall' || (p.settled && ['sit', 'dangle', 'browse', 'serve', 'guard'].includes(p.doing));
     const brolly = rain && carriesBrolly(p.look) && (!busy || (p.doing === 'sit' && !!p.actor));
-    const eye = this.engine.camera.position;
-    if (p.rainy !== rain && (p.presence < 0.5 || Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) > PRIVACY)) p.rainy = rain;
+    if (p.rainy !== rain && (p.presence < 0.5 || d > PRIVACY)) p.rainy = rain;
     p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55, hunch: rain && caught(p.look) && !busy ? 1 : 0 });
     p.open += Math.max(-dt * 2.5, Math.min(dt * 2.5, (brolly && puppet.holding(Hold.umbrella) > 0.7 ? 1 : 0) - p.open));
     const wet = carriesBrolly(p.look) ? puppet.holding(Hold.umbrella) > 0.35 : p.rainy;

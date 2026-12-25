@@ -27,7 +27,7 @@ export class DepthPass {
     const { renderer } = this;
     const { autoClear } = renderer;
     renderer.autoClear = !keep;
-    const restore = this.prepare(target, casts, layer);
+    const restore = this.prepare(target, casts, layer, keep || casts === castsMoving);
     renderer.render(this.scene, camera);
     restore();
     renderer.autoClear = autoClear;
@@ -42,12 +42,12 @@ export class DepthPass {
   }
 
   /** Set the renderer up for the casters alone. Returns the way back. */
-  private prepare(target: RenderTarget, casts: (o: Object3D) => boolean, layer: number): () => void {
+  private prepare(target: RenderTarget, casts: (o: Object3D) => boolean, layer: number, movers = false): () => void {
     const { renderer, scene } = this;
     const background = scene.backgroundNode;
     scene.backgroundNode = null;
     scene.overrideMaterial = this.material;
-    scene.userData.movers = casts === castsMoving;
+    scene.userData.movers = movers;
     renderer.setRenderTarget(target, layer);
     renderer.setRenderObjectFunction((object: Object3D, ...rest: unknown[]) => {
       if (casts(object)) (renderer.renderObject as (...a: unknown[]) => void)(object, ...rest);
