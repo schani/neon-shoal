@@ -1,6 +1,6 @@
 import { nodeCell, type NodeId, nodeLevel } from '../../model';
 import type { Doing } from './acting';
-import { facing, type Spot, type World } from './world';
+import { facing, type Spot, type SpotKind, type World } from './world';
 
 /** Something to do near one's own door, or in it. */
 export interface Pastime {
@@ -16,6 +16,7 @@ export interface Pastime {
 
 /** Metres from the door. */
 const NEAR = 20;
+const USE: Partial<Record<SpotKind, Pastime['doing']>> = { seat: 'sit', browse: 'browse', wait: 'idle' };
 
 /** The middle of an edge of the quay with nothing but water beyond, a step back from it. */
 export function rail({ town }: World, cell: number, k: number, along = 0.5): { x: number; z: number; face: number } | null {
@@ -40,7 +41,8 @@ export function pastimes(world: World, home: NodeId): Pastime[] {
   const add = (o: Omit<Pastime, 'dark'>) => out.push({ ...o, dark: dark(o.x, o.z) });
   for (const s of spots) {
     if (s.taken || !near(s.x, s.z) || nav.region[s.node] !== nav.region[home]) continue;
-    if (s.kind === 'seat' || s.kind === 'browse') add({ doing: s.kind === 'seat' ? 'sit' : 'browse', node: s.node, x: s.x, z: s.z, face: s.yaw, spot: s });
+    const doing = USE[s.kind];
+    if (doing) add({ doing, node: s.node, x: s.x, z: s.z, face: s.yaw, spot: s });
   }
   for (const node of nav.nodes) {
     const c = world.center(node);
