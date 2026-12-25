@@ -2,9 +2,9 @@ import type { Bank, Take } from './bank';
 import type { BedId } from './bake/beds';
 import type { Mixer } from './mixer';
 
-const VOICES = 24;
+const VOICES = 30;
 /** Of these, how many continuous emitters may hold; the rest are for one-shots. */
-const LOOPS = 14;
+const LOOPS = 20;
 const SOUND_SPEED = 343;
 
 /** A continuous source in the world. The owner may move it or change its gain at any time. */

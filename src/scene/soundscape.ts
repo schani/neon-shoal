@@ -1,6 +1,7 @@
 import { Vector3 } from 'three/webgpu';
 import { type BedId, type Engine, G, type RoomMix, type SoundEmitter, type Stinger, type TakeId, type ToneId, type Vent } from '../engine';
 import { DECK_Y, type Edit, edgeNormal, FLOOR_H, type Formation, type FormationKind, hash, LEVELS, levelBase, levelTop, roomStyle, STYLE_COUNT, type StyleId, type Town, WORLD_RADIUS } from '../model';
+import { type Folk, Voices } from './voices';
 
 export type Cue = 'hover' | 'select' | 'deny' | 'discover' | 'moveIn' | 'restless' | 'tier' | 'shutter' | 'open' | 'close' | 'step' | 'jump' | 'land' | 'splash';
 
@@ -116,7 +117,9 @@ export class Soundscape {
   private lastNote = -9;
   private stroke = 0;
   private strokeLevel = -1;
-  private crowd = 0;
+  /** Notes piled up lately. */
+  private haste = 0;
+  private readonly voices: Voices;
   private readonly flying = new Map<number, Source>();
   private readonly timers = { clank: 3, bird: 2, creak: 5, ping: 4, whale: 6 };
   private readonly ear = { x: 0, y: 10, z: 0 };
@@ -127,6 +130,7 @@ export class Soundscape {
     readonly engine: Engine,
     readonly town: Town,
   ) {
+    this.voices = new Voices(engine.audio);
     const { grid } = town;
     this.census = new Uint8Array(grid.cellCount * STYLE_COUNT);
     this.tops = new Int8Array(grid.cellCount).fill(-1);
@@ -173,7 +177,7 @@ export class Soundscape {
   }
 
   private publish(): void {
-    this.engine.audio.setEmitters([...this.sources, ...this.flying.values()]);
+    this.engine.audio.setEmitters([...this.sources, ...this.voices.sources, ...this.flying.values()]);
   }
 
   private findSources(): Source[] {
@@ -242,8 +246,8 @@ export class Soundscape {
       if (now - this.lastNote < 0.14) at = audio.slot(Math.max(now, this.lastNote + 0.05), this.lastNote - now > 0.3 ? 8 : 4);
       const sounding = at - now < MAX_QUEUE;
       if (sounding) this.lastNote = at;
-      this.crowd++;
-      const thin = 1 / (1 + Math.max(0, this.crowd - 1) * 0.35);
+      this.haste++;
+      const thin = 1 / (1 + Math.max(0, this.haste - 1) * 0.35);
 
       if (e.level === 0) {
         audio.play(grown ? 'platform' : 'splash', 'foley', { gain: (grown ? 0.62 : 0.3) * near * thin, at, pan, tone: grown ? undefined : 2600 });
@@ -355,8 +359,8 @@ export class Soundscape {
     return Math.min(1, inside / 6);
   }
 
-  /** `flyers` are the vehicles in the air, wherever they are. */
-  update(dt: number, flyers: Iterable<Flyer> = []): void {
+  /** `flyers` are the vehicles in the air, wherever they are; `stalls` the places where food is sold. */
+  update(dt: number, flyers: Iterable<Flyer>, folk: Folk, stalls: readonly { x: number; y: number; z: number }[]): void {
     const { audio, camera, env } = this.engine;
     const street = G.street.value as number;
     const focus = G.focus.value as Vector3;
@@ -371,7 +375,7 @@ export class Soundscape {
     const { ear, look, up } = this;
     audio.setListener(ear.x, ear.y, ear.z, look.x, look.y, look.z, up.x, up.y, up.z);
 
-    this.crowd *= Math.exp(-dt * 2.5);
+    this.haste *= Math.exp(-dt * 2.5);
     this.castRay();
     for (const f of flyers) {
       const s = this.flying.get(f.key);
@@ -384,6 +388,8 @@ export class Soundscape {
       this.stale = false;
       this.survey(street, focus, away);
       this.follow(flyers);
+      this.voices.survey(folk, this.ear, G.rain.value);
+      audio.conditions.crowd = this.voices.loudness;
     }
     const c = audio.conditions;
     const w = G.wind.value as { x: number; y: number };
@@ -397,6 +403,7 @@ export class Soundscape {
     audio.surroundings.night = G.night.value;
 
     this.happen(dt);
+    this.voices.happen(dt, stalls, ear, this.voices.loudness * (1 - 0.4 * c.rain));
     audio.update(dt);
   }
 
