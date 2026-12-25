@@ -20,6 +20,8 @@ export const V = {
   prevViewProj: u(new Matrix4()),
   /** Offset of the rasterised image in internal pixels. */
   jitter: u(new Vector2()),
+  /** Which pixel of each block of four the passes at half resolution look at; another one each frame. */
+  turn: uniform(new Vector2(), 'ivec2') as N,
   /** Internal and output resolution. */
   size: u(new Vector2(1, 1)),
   outSize: u(new Vector2(1, 1)),

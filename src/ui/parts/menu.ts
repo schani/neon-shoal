@@ -181,7 +181,7 @@ const SHEET: readonly (readonly [string, readonly (readonly [string, string])[]]
     ['Wheel', 'Closer, further'],
     ['W A S D', 'Slide'],
     ['Q  E', 'Turn'],
-    ['F', 'The whole town'],
+    ['F', 'The town'],
     ['Two fingers', 'Turn and zoom by touch'],
   ]],
   ['Signs', [
