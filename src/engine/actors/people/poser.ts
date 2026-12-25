@@ -230,8 +230,12 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
     if (kind == 1 && share > 0.001) { q = qmix(q, joint(c, i), share); }
     if (i == 0u) { upright = normalize(qmul(turn(vec3f(0, 0, 1), -m5.y), q)); Q[0] = normalize(qmul(qmul(turn(vec3f(0, 0, 1), tilt), turn(vec3f(1, 0, 0), -0.06 * lean)), upright)); continue; }
     var r = rest[body + i * 3u]; let up = u32(r.w);
-    // Fingers close from flat, the thumb less.
-    if (kind > 1 && i >= FINGERS_L) { q = qmix(q, qmul(qmul(qinv(rest[body + up * 3u + 2u]), rest[body + i * 3u + 2u]), turn(vec3f(0, 0, 1), CLOSED[kind] * select(1.0, 0.35, (i - FINGERS_L) % 10u < 2u))), share); }
+    // Fingers close from flat, the thumb less; those of a free hand hang half closed, the little one most.
+    if (i >= FINGERS_L) {
+      let k = (i - FINGERS_L) % 10u; let flat = qmul(qinv(rest[body + up * 3u + 2u]), rest[body + i * 3u + 2u]);
+      q = qmix(q, qmul(flat, turn(vec3f(0, 0, 1), select(0.3 + 0.05 * f32(k / 2u) + 0.15 * f32(k % 2u) + 0.15 * own.w, 0.2, k < 2u))), select(0.8, 0.35, kind == 1));
+      if (kind > 1) { q = qmix(q, qmul(flat, turn(vec3f(0, 0, 1), CLOSED[kind] * select(1.0, 0.35, k < 2u))), share); }
+    }
     // Broad people have their arms and legs further apart.
     if (i == 6u || i == 10u || i == ARM_L || i == ARM_R) { r = vec4f(r.xyz * wide, r.w); } else if (i == u32(THIGH_L) || i == u32(THIGH_R)) { r = vec4f(r.xyz * mix(1.0, wide, 0.6), r.w); }
     Q[i] = normalize(qmul(Q[up], q)); P[i] = P[up] + qrot(Q[up], r.xyz);
