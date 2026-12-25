@@ -1,9 +1,10 @@
-import { FramebufferTexture, LinearFilter } from 'three/webgpu';
-import { screenUV, viewportTexture } from 'three/tsl';
+import { DepthTexture, FramebufferTexture } from 'three/webgpu';
+import { cameraFar, cameraNear, perspectiveDepthToViewZ, screenUV } from 'three/tsl';
 import type { N } from '../nodes';
+import { input } from './screenPass';
 
-const picture = new FramebufferTexture(1, 1);
-picture.minFilter = picture.magFilter = LinearFilter;
+/** The opaque picture behind transparent surfaces and its depth. The frame copies both once, before it draws the first of them. */
+export const behind = { picture: input(new FramebufferTexture(1, 1)), depth: input(new DepthTexture(1, 1)) };
 
-/** The opaque picture behind transparent surfaces. One copy a frame, however often it is sampled; `viewportSharedTexture` makes one per sample. */
-export const pictureBehind: N = (viewportTexture as N)(screenUV, null, picture);
+/** View-space z of the nearest opaque surface. */
+export const zBehind = (at: N = screenUV): N => perspectiveDepthToViewZ(behind.depth.sample(at).r, cameraNear, cameraFar);

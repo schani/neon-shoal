@@ -1,7 +1,5 @@
 import { BufferAttribute, BufferGeometry, Mesh, NodeMaterial, NoBlending, type PerspectiveCamera, type Scene } from 'three/webgpu';
 import {
-  cameraFar,
-  cameraNear,
   cameraPosition,
   cameraViewMatrix,
   dot,
@@ -10,7 +8,6 @@ import {
   Fn,
   If,
   mix,
-  perspectiveDepthToViewZ,
   positionLocal,
   positionView,
   positionWorld,
@@ -23,14 +20,13 @@ import {
   vec2,
   vec3,
   vec4,
-  viewportDepthTexture,
 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { skyIrradiance } from '../gi/skylight';
 import { G } from '../globals';
 import type { N } from '../nodes';
-import { pictureBehind } from '../pipeline/behind';
+import { behind, zBehind } from '../pipeline/behind';
 import { noiseAt } from '../pipeline/noise';
 import { hash22, tile } from '../sky/noise';
 import { cityGlow } from '../sky/radiance';
@@ -122,8 +118,6 @@ export class Water {
   private shade(surface: N): N {
     const { gi, sky, shore, ripples, mirror } = this;
     const { noise } = sky;
-    const behind: N = pictureBehind;
-    const depth: N = viewportDepthTexture(screenUV);
     return F(() => {
       const P: N = positionWorld.toVar();
       const toEye: N = cameraPosition.sub(P).toVar();
@@ -152,8 +146,7 @@ export class Water {
 
       // Look through the surface at whatever was drawn below it.
       const ownZ: N = positionView.z.toVar();
-      const zAt = (at: N): N => perspectiveDepthToViewZ(depth.sample(at).r, cameraNear, cameraFar);
-      const straightZ: N = zAt(screenUV).toVar();
+      const straightZ: N = zBehind(screenUV).toVar();
       const thick: N = ownZ.sub(straightZ).max(0).toVar();
       const bend: N = slope.mul(thick.min(9).mul(0.3)).div(away.max(4)).toVar();
       const side: N = vec2(V.z, V.x.negate()).div(flat);
@@ -161,7 +154,7 @@ export class Water {
       // Depth blurs: every ripple on the way bends the ray a little further.
       const haziness: N = thick.sub(5).max(0).min(40).mul(0.011).div(away.max(4)).toVar();
       const bentUv: N = screenUV.add(shift).clamp(0.001, 0.999).toVar();
-      const bentZ: N = zAt(bentUv).toVar();
+      const bentZ: N = zBehind(bentUv).toVar();
       const valid: N = bentZ.lessThan(ownZ.sub(0.02));
       const seenUv: N = valid.select(bentUv, screenUV);
       const seenZ: N = valid.select(bentZ, straightZ).toVar();
@@ -181,13 +174,13 @@ export class Water {
       const web: N = net.mul(net).mul(soft.mul(0.9).add(0.55)).add(soft.mul(0.22)).mul(exp(drop.mul(-0.24))).mul(smoothstep(0.1, 1, drop)).toVar();
       const focused: N = daylight.mul(G.night.oneMinus().mul(0.9).add(0.1)).add(neon.mul(0.05)).mul(vec3(0.7, 1, 0.92)).mul(web).mul(smoothstep(0.45, 0.06, pixel).mul(0.75).add(0.25));
 
-      const below: N = behind.sample(seenUv).rgb.min(24).toVar();
+      const below: N = behind.picture.sample(seenUv).rgb.min(24).toVar();
       If(haziness.greaterThan(1e-4), () => {
         const a: N = jitter.x.mul(Math.PI * 2).toVar();
         for (let i = 0; i < 5; i++) {
           const r = Math.sqrt((i + 0.6) / 5);
           const to: N = vec2(a.add(i * 2.4).cos().mul(r), a.add(i * 2.4).sin().mul(r * 1.7)).mul(haziness);
-          below.addAssign(behind.sample(seenUv.add(to).clamp(0.001, 0.999)).rgb.min(24));
+          below.addAssign(behind.picture.sample(seenUv.add(to).clamp(0.001, 0.999)).rgb.min(24));
         }
         below.divAssign(6);
       });

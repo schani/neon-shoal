@@ -12,8 +12,8 @@ const read = (n: string): string => `c = textureSampleGrad(c${n}, samp, uv, laye
  * b.w: share of daylight 0..255; more on a far tree's card (see propView), whose pictures hold it.
  * Kinds: 0 solid, 1 glass, 2 leaf, 3 bulb, 4 wire, 5 lit picture. Returns the same four columns as the city's surfaces.
  */
-const surface = (name: string, sizes: readonly string[]): string => /* wgsl */ `
-fn ${name}(P: vec3f, N0: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: vec2f, nx: vec3f, ny: vec3f, a: vec4u, b: vec4u, restless: f32, sky: vec4f, clock: vec2f, open: f32, samp: sampler, ${sizes.map(set).join(', ')}) -> mat4x4f {
+const surface = /* wgsl */ `
+fn propSurface(P: vec3f, N0: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: vec2f, nx: vec3f, ny: vec3f, a: vec4u, b: vec4u, restless: f32, sky: vec4f, clock: vec2f, open: f32, samp: sampler, ${set('A')}, ${set('B')}) -> mat4x4f {
   let e = Env(sky.x, sky.y, sky.z, sky.w, clock.x, clock.y);
   // The side that faces the viewer, whichever way the triangle was wound.
   let face = cross(px, py); var N = normalize(N0); if (dot(N, face) * dot(V, face) < 0.0) { N = -N; }
@@ -30,7 +30,7 @@ fn ${name}(P: vec3f, N0: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: v
     return mat4x4f(vec4f(vec3f(0.02), 0.0), vec4f(N, 0.05), vec4f(shine * 0.06, 1.0), vec4f(vec3f(max(0.04, f * 0.5)), 0.0));
   }
   var c: vec4f; var nm: vec2f; var m: vec4f;
-  ${sizes.length > 1 ? `if ((a.z & 256u) != 0u) { ${read(sizes[0]!)} } else { ${read(sizes[1]!)} }` : read(sizes[0]!)}
+  if ((a.z & 256u) != 0u) { ${read('A')} } else { ${read('B')} }
   let leaf = kind == 2u; var ao = m.r; var rough = m.g; var metal = select(m.b, 0.0, leaf); let soft = select(0.0, m.b, leaf);
   var alb = c.rgb;
 
@@ -87,8 +87,7 @@ fn cNoise(p: vec3f) -> f32 {
 
 const includes = [commonWgsl, waterWgsl, noiseWgsl];
 
-export const solidProp = wgslFn(surface('solidProp', ['A', 'B']), includes);
-export const cutProp = wgslFn(surface('cutProp', ['A']), includes);
+export const propSurface = wgslFn(surface, includes);
 
 /**
  * Picture coordinates of a far tree's turning card, which shows the scan from 12 sides at 5 heights, 8 tiles to a row
@@ -104,10 +103,10 @@ fn propView(uv: vec2f, view: u32, dither: f32) -> vec2f {
 
 /** Whether a pixel of a cut-out belongs to it. \`dither\` is 0..1 noise; the top byte of \`fade\` dissolves one level into the next. */
 export const propMask = wgslFn(/* wgsl */ `
-fn propMask(uv: vec2f, dx: vec2f, dy: vec2f, a: vec4u, dither: f32, fade: u32, color: texture_2d_array<f32>, colorS: sampler) -> bool {
+fn propMask(uv: vec2f, dx: vec2f, dy: vec2f, a: vec4u, dither: f32, fade: u32, large: texture_2d_array<f32>, samp: sampler, small: texture_2d_array<f32>) -> bool {
   let kind = (a.z >> 11u) & 7u; let f = f32(fade & 127u) / 127.0; let d2 = fract(dither * 7.13 + 0.37);
   if (fade > 127u) { if (d2 < f) { return false; } } else if (fade > 0u && d2 >= f) { return false; }
   if (kind == 1u) { return dither < 0.34; }
-  let o = textureSampleGrad(color, colorS, uv, i32(a.z & 255u), dx, dy).a; let blur = clamp(max(length(dx), length(dy)) * 1024.0 * 0.25, 0.08, 1.0);
+  let layer = i32(a.z & 255u); var o: f32; if ((a.z & 256u) != 0u) { o = textureSampleGrad(large, samp, uv, layer, dx, dy).a; } else { o = textureSampleGrad(small, samp, uv, layer, dx, dy).a; } let blur = clamp(max(length(dx), length(dy)) * 1024.0 * 0.25, 0.08, 1.0);
   return clamp((o - 0.5) / blur + 0.5, 0.0, 1.0) > dither * 0.98 + 0.01;
 }`);
