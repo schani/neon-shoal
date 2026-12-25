@@ -1,3 +1,11 @@
+/**
+ * Scene-linear value of one nit: 1.0 on screen before exposure is 100 cd/m². Everything that shines agrees on it.
+ * Neon tube 3000 nits (30), sign face 500 (5), shop window 300 (3), lit home window 80 (0.8), asphalt under a street lamp 1–3
+ * (0.01–0.03), city-lit cloud 0.3–1 (0.003–0.01), clear night sky 0.05. Candela scale alike: a street lamp is 600–1500 cd,
+ * which puts 25–50 lux below it; a lantern 20–60 cd, a bulkhead lamp 60–150 cd.
+ */
+export const NIT = 0.01;
+
 export type LightKind = 'point' | 'spot' | 'rect' | 'tube';
 
 /** A lamp that lights surfaces directly, with highlights and, near the camera, shadows. */
@@ -10,7 +18,7 @@ export interface Light {
   dir: readonly [number, number, number];
   /** Unit axis along a rect's width or a tube's length. */
   along: readonly [number, number, number];
-  /** Linear RGB × candela (point, spot) or × nits (rect, tube). */
+  /** Linear RGB × candela (point, spot) or × nits (rect, tube). Unscaled; the engine applies `NIT`. */
   r: number;
   g: number;
   b: number;
