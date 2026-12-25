@@ -9,10 +9,12 @@ import {
   type GrassPatch,
   HoloKit,
   LAYER_REFLECT,
+  type Light,
   mergeChunks,
   type MeshChunk,
   MeshWriter,
   type Pool,
+  type PropRef,
   SPARE_PARTS,
   type Stream,
   STREAMS,
@@ -39,6 +41,8 @@ interface Piece {
   bucket: string;
   chunks: Partial<Record<Stream, MeshChunk>>;
   bounds: Box3;
+  props: PropRef[];
+  lights: Light[];
   emitters: Emitter[];
   vents: Vent[];
   spots: readonly Anchor[];
@@ -234,10 +238,11 @@ export class FormationView {
     s.beat(0, f.x, f.y, f.z);
     w.stream('core').frame(0, 0, 0);
     BUILDERS[f.kind](s);
-    const { chunks, emitters, anchors } = w.finish();
+    const { chunks, emitters, anchors, props, lights } = w.finish();
     const { parts, blocks } = this.claim(Math.ceil(s.beats.length / BLOCK));
     // Without free ids the piece still stands, it just does not pop.
     for (const c of Object.values(chunks)) for (let i = 0; i < c.part.length; i++) c.part[i] = blocks ? c.part[i]! + parts : parts;
+    for (const p of [...props, ...lights]) p.part = blocks ? p.part + parts : parts;
     const bounds = Object.values(chunks).reduce((b, c) => b.union(new Box3().setFromArray(c.position)), new Box3());
     const { anim } = this.engine;
     if (blocks) s.beats.forEach((b, i) => {
@@ -257,6 +262,8 @@ export class FormationView {
       bucket: `${Math.round(f.x / BUCKET)},${Math.round(f.z / BUCKET)}`,
       chunks,
       bounds,
+      props,
+      lights,
       emitters,
       vents: anchors.filter((a): a is WriterAnchor & { kind: Vent['kind'] } => VENTS.has(a.kind)),
       spots: s.spots,
@@ -278,6 +285,8 @@ export class FormationView {
     const bounds = pieces.reduce((b, p) => b.union(p.bounds), new Box3()).getBoundingSphere(new Sphere());
     // Room for the overshoot of the grow-in.
     bounds.radius += 2;
+    this.engine.props.set(`formation:${bucket}`, pieces.flatMap((p) => p.props));
+    this.engine.lights.set(`formation:${bucket}`, pieces.flatMap((p) => p.lights));
     for (const s of STREAMS) {
       const key = `${bucket}:${s}`;
       const parts = pieces.flatMap((p) => p.chunks[s] ?? []);

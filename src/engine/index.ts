@@ -16,3 +16,7 @@ export * from './actors';
 export * from './materials/fieldLens';
 export * from './materials/leaves';
 export * from './materials/screens';
+export * from './lights/light';
+export * from './lights/lights';
+export * from './props/catalog';
+export * from './props/props';

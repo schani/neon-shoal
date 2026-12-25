@@ -2,14 +2,13 @@ import { type Camera, Mesh, Sphere, Vector3 } from 'three/webgpu';
 import {
   type Anchor,
   type AnchorKind,
+  type Drawing,
   type Emitter,
   type Engine,
   LAYER_REFLECT,
   Mat,
   mergeChunks,
-  type MeshChunk,
   MeshWriter,
-  type Stream,
   STREAMS,
 } from '../../engine';
 import {
@@ -42,12 +41,9 @@ const RAY_STEP = 1.5;
 
 type Edges = [EdgeKind, EdgeKind, EdgeKind, EdgeKind];
 
-interface Room {
+interface Room extends Drawing {
   /** Hash of everything the geometry depends on. */
   key: number;
-  chunks: Partial<Record<Stream, MeshChunk>>;
-  emitters: Emitter[];
-  anchors: Anchor[];
 }
 
 /** Turns the town into meshes: one cached geometry per room, merged into spatial chunks. */
@@ -202,6 +198,8 @@ export class Architecture {
       lo.min(new Vector3(x - 8, KEEL_Y, z - 8));
       hi.max(new Vector3(x + 8, levelTop(top) + 12, z + 8));
     }
+    this.engine.props.set(`city:${id}`, rooms.flatMap((r) => r.props));
+    this.engine.lights.set(`city:${id}`, rooms.flatMap((r) => r.lights));
     const sphere = new Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2);
     for (const s of STREAMS) {
       const key = `${id}:${s}`;
@@ -227,7 +225,7 @@ export class Architecture {
     }
   }
 
-  private build(cell: number, level: number): Omit<Room, 'key'> {
+  private build(cell: number, level: number): Drawing {
     const { town, writer: w } = this;
     w.part = cell * LEVELS + level;
     const ctx = this.roomCtx(cell, level);

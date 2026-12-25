@@ -6,12 +6,14 @@ import { Fog } from './fog/fog';
 import { Mat, mergeChunks, MeshWriter, type Stream, STREAMS } from './geometry/meshWriter';
 import { RadianceVolume } from './gi/radianceVolume';
 import { G } from './globals';
+import { Lights } from './lights/lights';
 import { createCityMaterials } from './materials/cityMaterial';
 import { FieldLens } from './materials/fieldLens';
 import { PartAnim } from './materials/partAnim';
 import type { N } from './nodes';
 import { Pipeline, type Quality } from './pipeline/pipeline';
 import { ambientOcclusion, hybridReflection } from './pipeline/screenLight';
+import { Props } from './props/props';
 import { Sky } from './sky/sky';
 import { Water } from './water/water';
 import { WeatherFx } from './weather/weather';
@@ -46,6 +48,8 @@ export class Engine {
   /** Resolves when procedural textures and signs are drawn. */
   readonly texturesReady: Promise<void>;
   readonly sky: Sky;
+  readonly lights = new Lights();
+  readonly props = new Props();
   readonly water: Water;
   readonly weather: WeatherFx;
   readonly pipeline: Pipeline;

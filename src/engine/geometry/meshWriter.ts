@@ -1,5 +1,7 @@
-import { BufferAttribute, BufferGeometry } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Matrix4, Quaternion } from 'three/webgpu';
 import type { Wall } from '../../model';
+import type { Light, LightKind } from '../lights/light';
+import type { PropName, PropRef } from '../props/catalog';
 
 /** Surface ids understood by the city material. UVs are in metres unless noted. */
 export const Mat = {
@@ -54,6 +56,9 @@ export interface SurfaceOptions {
 }
 
 type V3 = readonly [number, number, number];
+type Row3 = [number, number, number, number, number, number, number, number, number, number, number, number];
+const basis = new Matrix4();
+const turn = new Quaternion();
 /** Narrow wooden faces are single timbers, not boarding. */
 const isTimber = (w: number, h: number): boolean => Math.min(w, h) < 0.36 || (Math.min(w, h) < 0.8 && Math.max(w, h) > 4 * Math.min(w, h));
 
@@ -135,6 +140,40 @@ export interface Emitter {
   mode: number;
 }
 
+export interface PropOptions {
+  /** Turn about the frame's vertical, radians. */
+  yaw?: number;
+  scale?: number;
+  tint?: number;
+  seed?: number;
+  wear?: number;
+}
+
+export interface LightOptions {
+  color: number;
+  /** Candela (point, spot) or nits (rect, tube). */
+  power: number;
+  /** Local axis a spot points along or a rect faces. Default: out of the wall for rects, down otherwise. */
+  dir?: V3;
+  /** Local axis of a rect's width or a tube's length. Default: local x. */
+  along?: V3;
+  range?: number;
+  angle?: number;
+  w?: number;
+  h?: number;
+  mode?: 0 | 1 | 2;
+  shadow?: number;
+}
+
+/** Everything drawn since the last `finish()`. */
+export interface Drawing {
+  chunks: Partial<Record<Stream, MeshChunk>>;
+  emitters: Emitter[];
+  anchors: Anchor[];
+  props: PropRef[];
+  lights: Light[];
+}
+
 const srgb = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 /** Linear RGB triple from a hex colour. */
 export const linear = (hex: number): [number, number, number] => [srgb(((hex >> 16) & 255) / 255), srgb(((hex >> 8) & 255) / 255), srgb((hex & 255) / 255)];
@@ -157,6 +196,8 @@ export class MeshWriter {
   part = 0;
   readonly emitters: Emitter[] = [];
   readonly anchors: Anchor[] = [];
+  readonly props: PropRef[] = [];
+  readonly lights: Light[] = [];
 
   stream(s: Stream): this {
     this.buf = this.bufs[s];
@@ -471,6 +512,45 @@ export class MeshWriter {
     return this.pop();
   }
 
+  /** Place a scanned model; its origin and front follow the catalogue. */
+  prop(name: PropName, x: number, y: number, z: number, { yaw = 0, scale = 1, tint = 0xffffff, seed = 0, wear = 0.4 }: PropOptions = {}): this {
+    const p = this.point(x, y, z);
+    this.props.push({ name, x: p[0], y: p[1], z: p[2], q: this.quaternion(yaw), scale, tint, seed, wear, part: this.part });
+    return this;
+  }
+
+  /** Record a lamp that lights surfaces directly. Draw its fixture and any glowing face separately. */
+  light(kind: LightKind, x: number, y: number, z: number, opt: LightOptions): this {
+    const p = this.point(x, y, z);
+    const [r, g, b] = linear(opt.color);
+    const { power, range = 14, angle = 0.9, w = 1, h = kind === 'tube' ? 0.03 : 1, mode = 1, shadow = kind === 'spot' ? 0.5 : 0 } = opt;
+    const dir = this.axis(opt.dir ?? (kind === 'rect' ? [0, 0, 1] : [0, -1, 0]));
+    const along = this.axis(opt.along ?? [1, 0, 0]);
+    this.lights.push({ kind, x: p[0], y: p[1], z: p[2], dir, along, r: r * power, g: g * power, b: b * power, range, angle, w, h, mode, shadow, part: this.part });
+    return this;
+  }
+
+  /** Local direction → world, normalised. */
+  private axis([x, y, z]: V3): V3 {
+    const { ax, ay, az } = this;
+    const v = [0, 1, 2].map((i) => ax[i]! * x + ay[i]! * y + az[i]! * z) as [number, number, number];
+    const l = Math.hypot(...v) || 1;
+    return [v[0] / l, v[1] / l, v[2] / l];
+  }
+
+  /** Rotation of the frame, after a turn about its own vertical. */
+  private quaternion(yaw: number): [number, number, number, number] {
+    const { ax, ay, az } = this;
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    basis.set(
+      ...([0, 1, 2].flatMap((i) => [ax[i]! * c - az[i]! * s, ay[i]!, ax[i]! * s + az[i]! * c, 0]) as Row3),
+      0, 0, 0, 1,
+    );
+    const q = turn.setFromRotationMatrix(basis);
+    return [q.x, q.y, q.z, q.w];
+  }
+
   /** Record a light for global illumination. Local position; colour is sRGB hex; power ≈ 1 for a lit window, 4 for a sign, 8 for a lamp. */
   emit(x: number, y: number, z: number, color: number, power: number, mode: 0 | 1 | 2 = 1): this {
     const p = this.point(x, y, z);
@@ -492,7 +572,7 @@ export class MeshWriter {
   }
 
   /** Extract and reset. Streams with no triangles are omitted. */
-  finish(): { chunks: Partial<Record<Stream, MeshChunk>>; emitters: Emitter[]; anchors: Anchor[] } {
+  finish(): Drawing {
     const chunks: Partial<Record<Stream, MeshChunk>> = {};
     for (const s of STREAMS) {
       const b = this.bufs[s];
@@ -512,7 +592,7 @@ export class MeshWriter {
       b.indices = 0;
     }
     this.stream('core');
-    return { chunks, emitters: this.emitters.splice(0), anchors: this.anchors.splice(0) };
+    return { chunks, emitters: this.emitters.splice(0), anchors: this.anchors.splice(0), props: this.props.splice(0), lights: this.lights.splice(0) };
   }
 }
 
