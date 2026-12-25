@@ -82,14 +82,14 @@ function refit({ c, openings }: Slice<Light>, lot: Lot): void {
       o.y1 = Math.min(c.h - 0.4, Math.max(o.y0 + 0.8, o.y1 - 0.45 + 1.05 * v(1)));
       o.whole = { ...o.whole, y0: o.y0, y1: o.y1 };
     }
-    // Two floors in five have a store or the toilets at one end, behind a solid wall.
-    const wall = (o.x1 - o.x0) * (0.2 + 0.3 * v(3));
-    if (!ACROSS.includes(o.kind) || o.x1 - o.x0 < 3 || Math.abs(v(2) - 0.5) < 0.3) continue;
+    // Every other floor has a store or the toilets at one end, behind a solid wall.
+    const wall = (o.x1 - o.x0) * (0.18 + 0.4 * v(3));
+    if (!ACROSS.includes(o.kind) || o.x1 - o.x0 < 3 || Math.abs(v(2) - 0.5) < 0.24) continue;
     if (v(2) < 0.5 && !o.on.l) o.whole = { ...o.whole, x0: (o.x0 += wall) };
     if (v(2) > 0.5 && !o.on.r) o.whole = { ...o.whole, x1: (o.x1 -= wall) };
   }
 }
 const SASHED: readonly Light[] = ['strip', 'glass', 'wide', 'tall'];
-const ACROSS: readonly Light[] = ['strip', 'glass', 'stage', 'curtain', 'louvre'];
+const ACROSS: readonly Light[] = ['strip', 'glass', 'stage', 'curtain', 'louvre', 'deck'];
 
 export const layout = (c: WallCtx): readonly Piece[] => outline(storey(c, lotOf(c)));
