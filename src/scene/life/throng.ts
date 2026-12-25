@@ -1,7 +1,7 @@
 import type { View, Walkers } from '../../engine';
 import { DECK_Y, nodeCell, Rng } from '../../model';
 import type { Point } from './motion';
-import { Lookalikes } from './lookalikes';
+import { DOUBLED, Lookalikes } from './lookalikes';
 import { GOALS, Pavement, Pose } from './pavement';
 import type { Sight } from './sight';
 import { damp, dist, wrapAngle, type World } from './world';
@@ -38,8 +38,13 @@ const SETTLED = 2;
 const BLINK = 0.5;
 /** Umbrellas stay further away by this. */
 const BROLLY = 0.5;
-/** Strangers looked at before one of them steps out. */
+/** Strangers looked at before one of them steps out, or takes the place of somebody who does not fit in, out of sight: at most, even when enough were looked at, and in one frame. */
 const TRIES = 60;
+const SWAPS = 8;
+const LEAST = 6;
+const LOOKS = 160;
+/** Further away than this only doubles are replaced. */
+const AROUND = 75;
 /** Checked for doubles per frame: those out of view, and those who come into it. */
 const SWEEP = 24;
 const ENTRIES = 40;
@@ -68,10 +73,12 @@ export interface Others {
 
 /** What a walker needs to know about a body. */
 export interface Tailor {
-  /** Walker `i` will be person number `who`: notes what they look like. */
+  /** Walker `i` may become person number `who`: notes what they look like. */
   meet(i: number, who: number): void;
-  /** They step out, dressed. */
-  enrol(i: number): void;
+  /** Walker `i` stays who they are. */
+  stay(i: number): void;
+  /** Whoever was met last steps out, dressed. */
+  enrol(i: number, x: number, z: number): void;
   /** Nobody has looked yet: whoever is dressed for other weather changes. */
   change(): void;
   /** Two who belong together, `b` to the right of `a` or to the left: whether they walk hand in hand. */
@@ -136,6 +143,8 @@ export class Throng {
   private frame = 0;
   private swept = 0;
   private met = 0;
+  /** Strangers that may still be looked at in this frame. */
+  private looks = Infinity;
   /** Where the player was and looked, and since when. */
   private readonly was = { x: Infinity, z: Infinity, dx: 0, dz: 0, time: 0 };
   private readonly stood = { x: Infinity, z: Infinity, time: 0 };
@@ -174,6 +183,7 @@ export class Throng {
   rebuild(world: World, street: Pavement, goal: number, fresh: boolean): void {
     const { state, cell, walkers: w, street: old } = this;
     this.world = world;
+    this.looks = Infinity;
     this.street = street;
     this.taken = new Uint8Array(street.posts.length);
     this.here = new Uint16Array(street.count);
@@ -282,17 +292,19 @@ export class Throng {
     return more + 1;
   }
 
-  /** Somebody who does not look like those around. */
-  private cast(i: number, x: number, z: number, shown: boolean): void {
+  /** Somebody who does not look like those around, or whoever is there if they fit in as well, which is told. */
+  private cast(i: number, x: number, z: number, shown: boolean, least = Infinity, tries = TRIES): boolean {
     const { alike, tailor, walkers: w } = this;
     let best = 0;
-    for (let k = 0, least = Infinity; k < TRIES && least; k++) {
+    for (let k = 0; k < tries && least && (k < LEAST || this.looks > 0 || least >= DOUBLED); k++, this.looks--) {
       tailor.meet(i, ++this.met);
-      const clash = alike.clash(i, x, z, shown ? w.seen : undefined);
+      const clash = alike.clash(i, x, z, shown ? w.seen : undefined, least);
       if (clash < least) [best, least] = [this.met, clash];
     }
-    if (best !== this.met) tailor.meet(i, best);
-    tailor.enrol(i);
+    if (!best) tailor.stay(i);
+    else if (best !== this.met) tailor.meet(i, best);
+    if (best) tailor.enrol(i, x, z);
+    return !!best;
   }
 
   /** Somebody else walks on in their place. */
@@ -314,11 +326,11 @@ export class Throng {
     }
   }
 
-  /** Lets somebody else take the place of a double. */
-  private recast(i: number, shown: boolean): void {
+  /** Lets somebody else take the place of a double, or of whoever fits in no better than `from` (see Lookalikes.clash). */
+  private recast(i: number, shown: boolean, from = 1): void {
     const { walkers: w, alike, post, lead } = this;
-    if (!alike.clash(i, w.x[i], w.z[i], shown ? w.seen : undefined)) return;
-    this.cast(i, w.x[i], w.z[i], shown);
+    const ill = alike.clash(i, w.x[i], w.z[i], shown ? w.seen : undefined);
+    if (ill < (this.looks > 0 ? from : DOUBLED) || !this.cast(i, w.x[i], w.z[i], shown, ill, shown ? TRIES : SWAPS)) return;
     this.rejoin(i);
     if (post[i] >= 0) this.tailor.pose(i, this.street!.posts[post[i]].pose, post[i]);
     if (lead[i] >= 0) this.pace[i] = this.pace[lead[i]];
@@ -450,6 +462,7 @@ export class Throng {
     const { seen } = this.sight;
     const cut = !!player && dist(player.x - this.was.x, player.z - this.was.z) > 3;
     for (let s = 0; s < street.count; s++) inView[s] = seen[s] && view.sees((street.sx[s * 4] + street.sx[s * 4 + 2]) / 2, DECK_Y + 1, (street.sz[s * 4] + street.sz[s * 4 + 2]) / 2, 6) ? 1 : 0;
+    this.looks = cut ? Infinity : LOOKS;
     if (cut) {
       this.part(player);
       heed.fill(1);
@@ -600,7 +613,8 @@ export class Throng {
     }
     for (let k = 0; k < SWEEP && w.high; k++) {
       const i = (this.swept = (this.swept + 1) % w.high);
-      if (state[i] && w.seen[i] < 2 && dist(w.x[i] - eye.x, w.z[i] - eye.z) > KNOWN) this.recast(i, false);
+      const away = dist(w.x[i] - eye.x, w.z[i] - eye.z);
+      if (state[i] && w.seen[i] < 2 && away > KNOWN) this.recast(i, false, away > AROUND ? DOUBLED : 1);
     }
     for (let k = 0; k < 12 && w.high; k++) {
       const i = rng.int(w.high);

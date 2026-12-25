@@ -40,7 +40,8 @@ function ends(s: Slice<Light>, lot: Lot): readonly [number, number] {
     if (o.x0 >= lo && o.x1 <= hi) return [o];
     const cut = { x0: Math.max(o.x0, lo), x1: Math.min(o.x1, hi) };
     if (cut.x1 - cut.x0 < Math.min(OPENINGS[o.kind].least ?? 0.45, o.x1 - o.x0)) return [];
-    return [{ ...o, ...cut, whole: { ...o.whole, ...cut }, on: { ...o.on, l: false, r: false }, acts: o.acts.filter((a) => !a.at || (a.at.x0 > lo && a.at.x1 < hi)) }];
+    const [l, r] = [o.on.l && o.x0 >= lo, o.on.r && o.x1 <= hi];
+    return [{ ...o, ...cut, whole: { ...o.whole, x0: l ? o.whole.x0 : cut.x0, x1: r ? o.whole.x1 : cut.x1 }, on: { ...o.on, l, r }, acts: o.acts.filter((a) => !a.at || (a.at.x0 > lo && a.at.x1 < hi)) }];
   });
   if (near || far) s.features = s.features.filter((g) => g.x0 > lo && g.x1 < hi);
   return [lo, hi];
@@ -70,17 +71,25 @@ function lone({ c, openings }: Slice<Light>): void {
   o.acts = o.acts.filter((a) => !a.at);
 }
 
-/** Every floor was fitted out by another builder: sills and heads do not line up from one storey to the next. */
+/** Every floor was fitted out by another builder: sills, heads and ends do not line up from one storey to the next. */
 function refit({ c, openings }: Slice<Light>, lot: Lot): void {
-  if (c.rise || (openings.length < 2 && !openings[0]?.on.l && !openings[0]?.on.r)) return;
+  if (c.rise) return;
   const v = climbing(c.level, (k) => lot.rnd(590 + k));
   for (const o of openings) {
-    if (!REFIT.includes(o.kind) || o.z || o.y0 < 0.1 || o.acts.some((a) => a.at)) continue;
-    o.y0 = Math.max(0.2, o.y0 - 0.65 + 1.05 * v(0));
-    o.y1 = Math.min(c.h - 0.4, Math.max(o.y0 + 0.8, o.y1 - 0.45 + 1.05 * v(1)));
-    o.whole = { ...o.whole, y0: o.y0, y1: o.y1 };
+    if (o.z || o.acts.some((a) => a.at)) continue;
+    if (SASHED.includes(o.kind) && o.y0 >= 0.1 && (openings.length > 1 || o.on.l || o.on.r)) {
+      o.y0 = Math.max(0.2, o.y0 - 0.65 + 1.05 * v(0));
+      o.y1 = Math.min(c.h - 0.4, Math.max(o.y0 + 0.8, o.y1 - 0.45 + 1.05 * v(1)));
+      o.whole = { ...o.whole, y0: o.y0, y1: o.y1 };
+    }
+    // Two floors in five have a store or the toilets at one end, behind a solid wall.
+    const wall = (o.x1 - o.x0) * (0.2 + 0.3 * v(3));
+    if (!ACROSS.includes(o.kind) || o.x1 - o.x0 < 3 || Math.abs(v(2) - 0.5) < 0.3) continue;
+    if (v(2) < 0.5 && !o.on.l) o.whole = { ...o.whole, x0: (o.x0 += wall) };
+    if (v(2) > 0.5 && !o.on.r) o.whole = { ...o.whole, x1: (o.x1 -= wall) };
   }
 }
-const REFIT: readonly Light[] = ['strip', 'glass', 'wide', 'tall'];
+const SASHED: readonly Light[] = ['strip', 'glass', 'wide', 'tall'];
+const ACROSS: readonly Light[] = ['strip', 'glass', 'stage', 'curtain', 'louvre'];
 
 export const layout = (c: WallCtx): readonly Piece[] => outline(storey(c, lotOf(c)));

@@ -324,9 +324,10 @@ function parlour(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i
 
 /** Shop: plate glass over a low stall riser, a door beside it, a tired awning. */
 function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): Named {
-  const m = c.w / 2;
   const right = r(11) < 0.5;
-  const [low, high] = [0.2 + 0.6 * r(18), 2.3 + 0.25 * r(19)];
+  // The door gives way to the window.
+  const m = c.w / 2 + (right ? -1 : 1) * 0.45 * r(24) * Math.min(1, Math.max(0, (b - a) / 2 - 1));
+  const [low, high] = [0.2 + 0.6 * r(18), 2.1 + 0.5 * r(19)];
   const wide = Math.min(1.9, (b - a) / 2 - 0.35);
   const [g0, g1] = right ? [m + 0.7, m + 0.7 + wide] : [m - 0.7 - wide, m - 0.7];
   const open = r(12) < 0.7;

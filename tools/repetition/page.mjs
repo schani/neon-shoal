@@ -56,12 +56,16 @@ export async function raise(ns, style) {
 }
 
 /** Look at a few fronts from across the harbour, `turn` radians from square. */
-export async function face({ scene, game }, view, turn = 0) {
+export async function face({ scene, game, engine }, view, turn = 0) {
   if (game.view.mode === 'walk') game.build();
   const { x, y, z, yaw, distance } = stand(views[view].map((i) => fronts[i]), innerHeight / innerWidth);
   Object.assign(scene.orbit, { yaw: yaw + turn, pitch: turn ? 0.16 : 0.03, distance });
   scene.orbit.target.set(x, y, z);
   scene.orbit.snap();
+  // Textures come when they are seen, late on a busy machine.
+  engine.cut();
+  await frames(2);
+  await engine.pictures.ready(20_000);
   // Enough for the picture to settle.
   await frames(9);
 }
@@ -151,7 +155,7 @@ async function sheet(results, title) {
     const [x, y] = at[i];
     g.fillStyle = q.pass ? '#9fe0a0' : '#ff8d7a';
     g.fillText(`${q.name.replace(/^(.).* /, '$1')}  ${Math.max(q.storeys, q.bays).toFixed(2)}  ${Math.round(q.twins * 100)}%`, x, y + strips[i].height * k + 18);
-    if (!q.twin) return;
+    if (!q.twin?.a) return;
     const frame = (n, [u, v, w, h]) => g.strokeRect(at[n][0] + u * SCALE * k, at[n][1] + v * SCALE * k, w * SCALE * k, h * SCALE * k);
     g.lineWidth = i === worst ? 5 : 2;
     g.strokeStyle = i === worst ? '#ff3020' : '#ffd040';

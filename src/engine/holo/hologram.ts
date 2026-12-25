@@ -37,15 +37,11 @@ export interface ProjectionOptions {
   normal?: N;
   /** Object-space position after animation. */
   position?: N;
-  /** False where the surface has holes. */
-  solid?: N;
   /** 0..1, for growing in. */
   presence?: N;
   /** Metres over which it dissolves in front of solid things. */
   softness?: number;
   gain?: number;
-  /** 0..1: how much of what stands behind it is lost in the haze, however dark the picture. */
-  veil?: number;
 }
 
 /**
@@ -59,7 +55,6 @@ export function projection(fog: Fog, noise: StorageTexture, o: ProjectionOptions
   m.blending = CustomBlending;
   m.blendSrc = OneFactor;
   m.blendDst = OneMinusSrcAlphaFactor;
-  if (o.solid) m.maskNode = o.solid;
   const row = Math.max(0.012, o.size / 420);
   const slab = o.size / 34;
   /** Share of the light a row still gets: slabs lose their signal for a moment. */
@@ -95,23 +90,19 @@ export function projection(fog: Fog, noise: StorageTexture, o: ProjectionOptions
     return c.mul(raster).mul(grain).mul(density).mul(roll).mul(beat).mul(signal(p.y)).mul(air).mul(there).mul(holoLevel()).mul(o.gain ?? 1).clamp(0, 8);
   })().toVar();
   // Bright parts also veil what stands behind them.
-  m.opacityNode = film.dot(vec3(0.3)).mul(0.5).clamp(0, 0.6).max(there.mul(o.veil ?? 0));
+  m.opacityNode = film.dot(vec3(0.3)).mul(0.5).clamp(0, 0.6);
   m.colorNode = film;
   return m;
 }
 
-/**
- * Lay down the depth of a projection before its light, so that only its near side shows and the lens focuses on it.
- * `only`: the part that hides what is behind it.
- */
-export function solidify(mesh: Mesh, only?: N): void {
+/** Lay down the depth of a projection before its light, so that only its near side shows and the lens focuses on it. */
+export function solidify(mesh: Mesh): void {
   const from = mesh.material as MeshBasicNodeMaterial;
   const m = new MeshBasicNodeMaterial();
   m.transparent = true;
   m.colorWrite = false;
   m.side = from.side;
   m.positionNode = from.positionNode;
-  m.maskNode = only ?? from.maskNode;
   m.opacityNode = depthFade(1);
   m.polygonOffset = true;
   m.polygonOffsetFactor = m.polygonOffsetUnits = 1;

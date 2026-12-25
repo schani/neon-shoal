@@ -73,7 +73,36 @@ function shutter(w: MeshWriter, f: Bay, o: Part, open: number): void {
   w.surface(Mat.shutter, [0x6a665e, 0x5c6462, 0x7a5a48][Math.floor(f.col(61) * 3)]!, { wear: 0.9, seed: f.col(62) }).rect(o.x0 + 0.09, open, o.x1 - 0.09, o.y1, z);
   dark(w).box(o.x0 + 0.09, open, z - 0.03, o.x1 - 0.09, open + 0.1, z + 0.035, '');
   w.decal('hands', (o.x0 + o.x1) / 2 - 0.5, open, (o.x0 + o.x1) / 2 + 0.5, open + 0.9, z + 0.002);
+  handles(w, f, o, open, z + 0.035);
   w.decal('rust', o.x0 + 0.1, open, o.x0 + 1.1, o.y1, z + 0.003, { seed: f.col(63), opacity: 0.8 });
+}
+
+/** What a shutter is worked by: two lift handles, a lock with its hasp, and by the jamb a chain or a box of buttons. */
+function handles(w: MeshWriter, f: Bay, o: Part, open: number, z: number): void {
+  const { col } = f;
+  const m = (o.x0 + o.x1) / 2;
+  const half = (o.x1 - o.x0) / 2;
+  w.stream('detail');
+  zinc(w, 0.6);
+  for (const s of [-1, 1]) {
+    const x = m + s * half * 0.5;
+    w.box(x - 0.09, open + 0.03, z, x - 0.07, open + 0.07, z + 0.05, 'k').box(x + 0.07, open + 0.03, z, x + 0.09, open + 0.07, z + 0.05, 'k').box(x - 0.09, open + 0.035, z + 0.05, x + 0.09, open + 0.06, z + 0.07, '');
+  }
+  if (!open) {
+    w.box(m - 0.05, 0.02, z, m + 0.05, 0.13, z + 0.02, 'kb');
+    w.surface(Mat.metal, 0x9a7f42, { wear: 0.6 }).box(m - 0.03, 0.03, z + 0.02, m + 0.03, 0.09, z + 0.05, 'k');
+  }
+  const x = col(57) < 0.5 ? o.x0 - 0.24 : o.x1 + 0.24;
+  if (col(58) < 0.5) {
+    zinc(w, 0.9);
+    for (const s of [-0.035, 0.035]) w.box(x + s - 0.008, 0.75, 0.1, x + s + 0.008, o.y1 + 0.12, 0.116, 'tb');
+    w.box(x - 0.043, 0.735, 0.1, x + 0.043, 0.75, 0.116, '');
+  } else {
+    steel(w, f.k).box(x - 0.07, 1.15, 0.01, x + 0.07, 1.45, 0.1, 'k');
+    [0x3f7a4a, 0x2a2c2c, 0x9a2c20].forEach((color, i) => w.surface(Mat.plastic, color, { wear: 0.5 }).box(x - 0.022, 1.37 - i * 0.085, 0.1, x + 0.022, 1.41 - i * 0.085, 0.115, 'k'));
+    zinc(w, 0.8).box(x - 0.012, 1.45, 0.01, x + 0.012, o.y1 + 0.2, 0.034, 'tbk');
+  }
+  w.stream('core');
 }
 
 /** Works at heat: the light of the furnace spills under a shutter left half up. */
@@ -153,6 +182,21 @@ function sliding(w: MeshWriter, f: Bay, o: Part): void {
   steel(w, k);
   for (const y of [0.1, o.y1 * 0.5, o.y1 - 0.08]) w.box(o.x0 + gap, y, 0.11, o.x1 + gap * 0.6, y + 0.1, 0.135, 'k');
   w.box(o.x0 - 0.15, o.y1 + 0.14, 0, o.x1 + Math.min(wide * 0.6, 0.6), o.y1 + 0.24, 0.16, '');
+  // Hung from wheels, drawn by a long handle, a padlock on its hasp.
+  w.stream('detail');
+  dark(w);
+  for (const u of [0.15, 0.85]) {
+    const x = o.x0 + gap + (wide - gap * 0.4) * u;
+    w.box(x - 0.04, o.y1 - 0.12, 0.135, x + 0.04, o.y1 + 0.26, 0.175, 'k');
+  }
+  zinc(w, 0.5);
+  const grip = o.x0 + gap + 0.16;
+  w.box(grip - 0.02, 0.8, 0.11, grip + 0.02, 0.84, 0.2, 'k').box(grip - 0.02, 1.36, 0.11, grip + 0.02, 1.4, 0.2, 'k').box(grip - 0.018, 0.78, 0.18, grip + 0.018, 1.42, 0.21, '');
+  if (gap < 0.3) {
+    w.box(o.x0 - 0.08, 1.16, 0.03, grip - 0.04, 1.23, 0.15, 'k');
+    w.surface(Mat.metal, 0x9a7f42, { wear: 0.6 }).box(o.x0 + 0.02, 1.07, 0.15, o.x0 + 0.09, 1.16, 0.18, 'k');
+  }
+  w.stream('core');
   if (gap > 0.3) w.light('point', o.x0 + gap / 2, 1, 0.12, { color, power: arcing ? 260 : 60, w: 0.25, ...(arcing && { mode: 1 }) });
   if (arcing) w.anchor('sparks', o.x0 + gap * 0.6, 0.6, back + 0.3, 0.7, 0xcfe0ff);
   w.decal('rust', o.x0 + gap + 0.1, 0.1, o.x1 - 0.1, o.y1, 0.137, { seed: col(63), opacity: 0.7 });
@@ -172,6 +216,8 @@ function entry(w: MeshWriter, f: Bay, o: Part, x0: number, x1: number): void {
   w.surface(Mat.concrete, 0x78766f, { wear: 0.8 }).box(o.x0 - 0.1, -0.02, 0, o.x1 + 0.1, 0.05, 0.35, 'kb');
   w.stream('detail');
   dark(w).box(d + (left ? 0.3 : -0.36), 0.95, -0.12, d + (left ? 0.36 : -0.3), 1.12, -0.05);
+  zinc(w, 0.8).rect(o.x0 + 0.05, 0.03, o.x1 - 0.05, 0.27, -0.116);
+  for (const y of [0.3, 1, 1.75]) w.cylinder(left ? o.x0 + 0.055 : o.x1 - 0.055, y, -0.1, y + 0.12, 0.016, 0.016, 6, 'top');
   w.decal('hands', o.x0, 0.6, o.x1, 1.5, -0.118);
   plate(w, d, 1.62, -0.116, 0.22, col(85));
   w.stream('core');
@@ -206,7 +252,7 @@ function entry(w: MeshWriter, f: Bay, o: Part, x0: number, x1: number): void {
 
 /** Enamel plate, a hand or two high. */
 function plate(w: MeshWriter, x: number, y: number, z: number, h: number, seed: number): void {
-  const slot = signSlot('label', seed);
+  const slot = signSlot('label', seed, { tags: ['notice'] });
   const half = (h * slot.aspect) / 2;
   w.surface(Mat.sign, 0xb8b09a, { wear: 0.9 }).rect(x - half, y - h / 2, x + half, y + h / 2, z + 0.006, slot.uv);
 }
