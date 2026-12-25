@@ -54,8 +54,8 @@ export function cloth(w: MeshWriter, x0: number, x1: number, y1: number, drop: n
   }
 }
 
-/** Washing as it comes: whites, denim, work clothes, one loud towel in ten. */
-const WASHING = [0xb9b4a6, 0xc9c5ba, 0x44505e, 0x2f3944, 0x6d6a62, 0x8a8478, 0x5d4a44, 0x3c4640, 0xa7a59c, 0x8c4a40] as const;
+/** Washing as it comes: whites, denim, work clothes, and something loud on every line. */
+const WASHING = [0xc9c4b6, 0xd6d2c8, 0x44587a, 0x2f3944, 0x6d6a62, 0xb84a3a, 0x5d4a44, 0x3c4640, 0xc9c5ba, 0xd0a848, 0x4a8f86, 0xc27f92, 0x3f6ea4, 0x7f9a5a] as const;
 
 /** Shirts, trousers and towels on a rod from x0 to x1, hanging from y. `rnd` gives stable 0..1 values. */
 export function laundry(w: MeshWriter, x0: number, x1: number, y: number, z: number, rnd: (i: number) => number, density = 0.8): void {

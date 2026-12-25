@@ -5,8 +5,7 @@ import { price } from '../common/wares';
 import { type Parcel, pick } from './house';
 
 /*
- * What a house hangs or stands beside its door. Every kind keeps its distance from the next of its kind, and where none is due the
- * wall stays bare.
+ * What a house hangs or stands beside its door. One of a kind to a wall, as far as can be from the next of its kind.
  */
 
 /** A free stretch of wall, its plane at z. */
@@ -274,19 +273,19 @@ const ITEMS = {
   },
 } as const satisfies Record<string, Item>;
 const KINDS = Object.keys(ITEMS) as (keyof typeof ITEMS)[];
-const BESIDE: Landmark = { name: 'yokocho beside', kinds: KINDS.length, apart: 40, slots: 8 };
+const BESIDE: Landmark = { name: 'yokocho beside', kinds: KINDS.length, apart: 40, slots: 2, always: true };
 
-/** Hangs or stands something beside the openings of the `i`th house of a wall; tells whether it takes the ground there. */
+/** Hangs or stands something beside the openings of a house, the `i`th of its wall to have any; tells whether it takes the ground there. */
 export function beside(w: MeshWriter, c: WallCtx, { h, i, holes }: { h: Parcel; i: number; holes: readonly Hole[] }, timber: number): boolean {
-  const kind = landmarkAt(c.town.grid, c.cell, BESIDE, c.wall.edge * 2 + (i & 1));
-  if (kind < 0) return false;
   const stops = holes.map((o) => [o.x0 - 0.1, o.x1 + 0.1] as const).sort((a, b) => a[0] - b[0]);
   let [a, b, x] = [0, 0, h.x0 + 0.1];
   for (const [from, to] of [...stops, [h.x1 - 0.1, 0] as const]) {
     if (from - x > b - a) [a, b] = [x, from];
     x = Math.max(x, to);
   }
-  const item: Item = ITEMS[KINDS[kind]!];
+  // The next house has a board, which has a name of its own, or nothing.
+  if (i && h.s(400) < 0.5) return false;
+  const item: Item = i ? ITEMS.board : ITEMS[KINDS[landmarkAt(c.town.grid, c.cell, BESIDE, c.wall.edge & 1)]!];
   if (b - a < item.wide || (item.stands && c.opposite < 2.5)) return false;
   w.push();
   item.draw(w, { a, b, z: item.stands ? Math.max(0, h.z) : h.z, r: (k) => h.s(400 + k), timber });

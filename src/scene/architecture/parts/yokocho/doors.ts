@@ -132,7 +132,7 @@ const LEAVES = {
   },
 } as const satisfies Record<string, Leaf>;
 const NAMES = Object.keys(LEAVES) as (keyof typeof LEAVES)[];
-const DOOR: Landmark = { name: 'yokocho door', kinds: NAMES.length, apart: 20, slots: 8, always: true };
+const DOOR: Landmark = { name: 'yokocho door', kinds: NAMES.length, apart: 40, slots: 2, always: true };
 
 /** Shapes of the window beside the door: width, foot and head; null where there is none. */
 const EYES = [
@@ -147,13 +147,14 @@ const EYES = [
   { what: 'blank', wide: 0, y0: 0, y1: 0 },
 ] as const;
 type Eye = (typeof EYES)[number]['what'];
-const EYE: Landmark = { name: 'yokocho eye', kinds: EYES.length, apart: 20, slots: 8, always: true };
-const slotOf = (c: WallCtx, i: number): number => c.wall.edge * 2 + (i & 1);
+const EYE: Landmark = { name: 'yokocho eye', kinds: EYES.length, apart: 40, slots: 2, always: true };
+/** Houses of one wall are a few kinds apart. */
+const kindAt = (c: WallCtx, part: Landmark, i: number): number => (landmarkAt(c.town.grid, c.cell, part, c.wall.edge & 1) + i * 4) % part.kinds;
 
-export const leafAt = (c: WallCtx, i: number): keyof typeof LEAVES => NAMES[landmarkAt(c.town.grid, c.cell, DOOR, slotOf(c, i))]!;
+export const leafAt = (c: WallCtx, i: number): keyof typeof LEAVES => NAMES[kindAt(c, DOOR, i)]!;
 /** Window of the `i`th house of a wall within a..b, and the holes it needs. */
 export function eyeAt(c: WallCtx, i: number, h: Parcel, a: number, b: number): { eye: Eye; holes: Hole[] } {
-  const e = EYES[landmarkAt(c.town.grid, c.cell, EYE, slotOf(c, i))]!;
+  const e = EYES[kindAt(c, EYE, i)]!;
   const wide = Math.min(b - a, e.wide * (0.85 + 0.3 * h.r(26)));
   if (!e.wide || wide < Math.min(0.24, e.wide * 0.85)) return { eye: 'blank', holes: [] };
   const [x, dy] = [a + (b - a - wide) * h.r(27), 0.12 * (h.r(28) - 0.5)];

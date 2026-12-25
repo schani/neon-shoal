@@ -51,7 +51,7 @@ const DYES = [0x2f3d55, 0x6b2f28, 0xa39a86, 0x4a4238, 0x3f5148, 0x7a5a34] as con
 
 interface Front {
   h: Parcel;
-  /** Which of the houses of this wall it is. */
+  /** How many houses of this wall come before it that have something beside the door. */
   i: number;
   trade: Trade;
   /** Window beside the door of a bar. */
@@ -65,12 +65,15 @@ function frontsOf(c: WallCtx, lot: Lot): Front[] {
   const narrow = c.opposite < 3.5;
   const open = showsRoom(c) ? Math.floor(c.frnd(e, 40) * list.length) : -1;
   let last: Trade | null = null;
+  let before = 0;
   return list.map((h, i): Front => {
     const width = h.x1 - h.x0 - 0.28;
     const stairs = width > 1.1 && roomBehind(c, h.x0 < 0.5 ? { x0: h.x0 + 0.14, x1: h.x0 + 1, y0: 0, y1: 1 } : { x0: h.x1 - 1, x1: h.x1 - 0.14, y0: 0, y1: 1 }, 1.3) > 1.2;
     const trade: Trade = width < 0.9 ? 'back' : i === open && width > 1.7 ? 'counter' : choose(narrow ? PASSAGE : TRADES, h.r(20), last, stairs ? null : 'stairs', width < 1.5 ? 'glass' : null);
     last = trade;
-    return { h, i, trade, ...plan(c, h, i, trade) };
+    const front = { h, i: before, trade, ...plan(c, h, before, trade) };
+    if (trade === 'bar' || trade === 'sliding' || trade === 'shut') before++;
+    return front;
   });
 }
 
