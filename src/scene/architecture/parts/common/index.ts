@@ -22,6 +22,7 @@ export * from './street';
 export * from './tiers';
 export * from './under';
 export * from './variety';
+export * from './landmarks';
 export * from './lamps';
 export * from './paving';
 export * from './furniture';
