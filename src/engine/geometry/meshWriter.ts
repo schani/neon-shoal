@@ -3,22 +3,39 @@ import type { Wall } from '../../model';
 import type { Light, LightKind } from '../lights/light';
 import type { PropName, PropRef } from '../props/catalog';
 
-/** Surface ids understood by the city material. UVs are in metres unless noted. */
+/**
+ * Surface ids understood by the city material: scanned materials at true scale unless noted. UVs are in metres, u along the
+ * wall (or the grain, or the ribs' normal), v up. Flat faces are re-anchored to the world, so only their direction matters.
+ * The tint is paint or pigment: it fades, chips and stains; white shows the scan as photographed.
+ */
 export const Mat = {
+  /** Plain cast concrete, weathered. */
   concrete: 0,
+  /** Large precast panels with joints. */
   panel: 1,
+  /** Small square ceramic tiles, 5 cm. */
   tile: 2,
+  /** Rough render. */
   stucco: 3,
+  /** Painted sheet steel, clean to lightly chipped. */
   metal: 4,
+  /** Painted corrugated iron; ribs run along v. */
   corrugated: 5,
+  /** Bare rusted steel plate. */
   rust: 6,
+  /** Dark bare or blackened steel. */
   darkMetal: 7,
+  /** Horizontal boards along u; narrow faces become solid timber by themselves. */
   wood: 8,
+  /** Grey Japanese roof tiles, courses along u. */
   roofTile: 9,
   asphalt: 10,
+  /** Concrete pavers. */
   paving: 11,
+  /** Bar grating. Opaque. */
   grate: 12,
   plastic: 13,
+  /** Woven cloth: awnings, noren, laundry. */
   fabric: 14,
   soil: 15,
   /** Reflective curtain wall with mullions; lit offices behind. */
@@ -33,18 +50,140 @@ export const Mat = {
   screen: 20,
   /** Leaves and grass; use the 'foliage' stream. uv 0..1 on a leaf card, v = 0 at the stem; seed from leafSeed(). */
   leaf: 21,
-  /** Diagonal hazard paint. */
+  /** Diagonal hazard paint on steel. */
   hazard: 22,
   /** Rough rock. */
   rock: 23,
   /** Tree trunks and limbs; v runs along them. */
   bark: 24,
+  /** One solid piece of weathered timber, grain along u. */
+  timber: 25,
+  /** Concrete cast against boards or panels, with tie holes. */
+  castConcrete: 26,
+  /** Concrete streaked black by decades of rain. */
+  stainedConcrete: 27,
+  /** Concrete with moss and algae. */
+  mossConcrete: 28,
+  /** Smooth painted plaster, faded and patchy. */
+  plaster: 29,
+  /** Paint and plaster peeling off the wall in sheets. */
+  peelingPlaster: 30,
+  brick: 31,
+  /** Brick under old paint. */
+  paintedBrick: 32,
+  /** Mosaic tile, 2 cm. */
+  mosaic: 33,
+  /** Glazed oblong tile: kitchens, stations, bath houses. */
+  whiteTile: 34,
+  /** Old square wall tile with black joints. */
+  grimyTile: 35,
+  /** Corrugated iron eaten by rust; ribs run along v. */
+  rustCorrugated: 36,
+  /** Trapezoidal cladding sheet; ribs run along v. */
+  boxProfile: 37,
+  /** Side of a shipping container; ribs run along v. */
+  container: 38,
+  /** Roller shutter; slats run along u. */
+  shutter: 39,
+  /** Heavily chipped paint over rusting steel. */
+  chippedPaint: 40,
+  /** Galvanised steel: ducts, AC housings, brackets. */
+  galvanised: 41,
+  /** Steel tread plate. */
+  diamondPlate: 42,
+  /** Dark weathered boards, upright: they run along v. */
+  planks: 43,
+  /** Boards under flaking paint, upright. */
+  paintedWood: 44,
+  /** Fine Japanese timber cladding, upright. */
+  timberWall: 45,
+  plywood: 46,
+  /** Clay roof tiles, courses along u. */
+  clayTile: 47,
+  /** Bitumen or gravel flat roof. */
+  bitumen: 48,
+  crackedAsphalt: 49,
+  /** Large natural stone slabs. */
+  stonePaving: 50,
+  /** Small stone setts. */
+  cobble: 51,
+  terrazzo: 52,
+  /** Polished dark granite. */
+  polishedStone: 53,
+  marble: 54,
+  moss: 55,
+  /** Tarpaulin or canvas sheet. */
+  tarp: 56,
+  leather: 57,
+  rubber: 58,
+  gravel: 59,
+  /** Brushed stainless steel: fins, counters, lift doors. */
+  steel: 60,
+  /** Chromium plate. */
+  chrome: 61,
+  /** Cast concrete floor, trowelled and worn. */
+  concreteFloor: 62,
+  /** Stained suspended ceiling panels, 60 cm. */
+  ceiling: 63,
 } as const;
 export type MatId = (typeof Mat)[keyof typeof Mat];
 
-/** core: walls, roofs, signs. detail: clutter, dropped from reflections and at distance. foliage: two-sided cut-outs. holo: additive. */
-export const STREAMS = ['core', 'detail', 'foliage', 'holo'] as const;
+/** core: walls, roofs, signs. detail: clutter, dropped from reflections and at distance. foliage: two-sided cut-outs. decal: written by `decal()`. holo: additive. */
+export const STREAMS = ['core', 'detail', 'foliage', 'decal', 'holo'] as const;
 export type Stream = (typeof STREAMS)[number];
+/** Streams that cast shadows. */
+export const castsShadow = (s: Stream): boolean => s !== 'holo' && s !== 'decal';
+
+/**
+ * Marks laid over a surface. Sizes are typical; anything goes. Runs start at the top edge and fade towards the bottom.
+ * Tint colours the paint, paper or ink where there is any; leave it out for the natural colour.
+ */
+export const DECALS = [
+  /** Dark water streaks below a ledge, sill or vent. 0.3–2 m wide, 1–4 m tall. */
+  'leak',
+  /** Rust run below a fixing. 0.1–0.6 m wide, 0.5–3 m tall. */
+  'rust',
+  /** Hairline cracks, 1–3 m. */
+  'crack',
+  /** Filled patch: mortar on walls, fresh bitumen on roads. */
+  'patch',
+  /** Oil and fuel on the ground, 0.3–2 m. */
+  'oil',
+  /** Pair of tyre marks along y. 1.6 m wide, 2–6 m long. */
+  'tyre',
+  /** Pasted poster, creased. 0.6 × 0.85 m. */
+  'poster',
+  /** Layers of torn flyers and paste. 0.4–1.5 m. */
+  'flyers',
+  /** Cluster of small stickers. 0.3–0.6 m. */
+  'stickers',
+  /** Spray-can tag, 0.5–2 m wide. */
+  'tag',
+  /** Worn painted stripe filling the rectangle: lane line, kerb edge. */
+  'line',
+  /** Zebra bars, each 0.45 m wide, along y. */
+  'crossing',
+  /** Straight-ahead arrow pointing at +y. 0.9 × 3 m. */
+  'arrow',
+  /** 止まれ, read from −y. 1.6 × 3 m. */
+  'stop',
+  /** Soot and grease around a drain or vent. */
+  'grime',
+  /** Hand marks and scuffs at 0.8–1.4 m beside a door. */
+  'hands',
+  /** Moss creeping out of joints. */
+  'moss',
+  /** Water standing where the ground sags, 0.5–4 m; dries with the weather. */
+  'puddle',
+] as const;
+export type DecalKind = (typeof DECALS)[number];
+
+export interface DecalOptions {
+  tint?: number;
+  /** 0..1, picks the variant. */
+  seed?: number;
+  opacity?: number;
+}
 
 export interface SurfaceOptions {
   /** 0..1, squared and scaled ×32 by the material. */
@@ -57,6 +196,8 @@ export interface SurfaceOptions {
 
 type V3 = readonly [number, number, number];
 type Row3 = [number, number, number, number, number, number, number, number, number, number, number, number];
+/** Height of a decal above its surface, metres; the material adds depth bias for the distance. */
+const DECAL_LIFT = 0.004;
 const basis = new Matrix4();
 const turn = new Quaternion();
 /** Narrow wooden faces are single timbers, not boarding. */
@@ -183,7 +324,7 @@ export const linear = (hex: number): [number, number, number] => [srgb(((hex >> 
  * then draw. All coordinates below are local to the frame.
  */
 export class MeshWriter {
-  private bufs: Record<Stream, Buf> = { core: new Buf(), detail: new Buf(), foliage: new Buf(), holo: new Buf() };
+  private bufs: Record<Stream, Buf> = { core: new Buf(), detail: new Buf(), foliage: new Buf(), decal: new Buf(), holo: new Buf() };
   private buf = this.bufs.core;
   private readonly o = [0, 0, 0];
   private readonly ax = [1, 0, 0];
@@ -331,17 +472,20 @@ export class MeshWriter {
     return this;
   }
 
-  /** Posts, beams and slats are one piece of wood each: grain along the length, all of the width inside the seamless first board. */
+  /** Posts, beams and slats are one piece of wood each, grain along the length. */
   private timber(corners: readonly V3[], n: V3, [u0, v0, u1, v1]: readonly [number, number, number, number]): this {
     const upright = Math.abs(v1 - v0) > Math.abs(u1 - u0);
-    const half = Math.min(0.085, Math.min(Math.abs(u1 - u0), Math.abs(v1 - v0)) / 2);
+    const half = Math.min(Math.abs(u1 - u0), Math.abs(v1 - v0)) / 2;
     const [from, to] = upright ? [v0, v1] : [u0, u1];
     const i = this.buf.count;
+    const { data } = this;
+    this.data = (data & ~255) | Mat.timber;
     corners.forEach((p, k) => {
       const right = k === 1 || k === 2;
       const top = k > 1;
-      this.vertex(...p, ...n, (upright ? top : right) ? to : from, 0.1 + ((upright ? right : top) ? half : -half));
+      this.vertex(...p, ...n, (upright ? top : right) ? to : from, (upright ? right : top) ? half : -half);
     });
+    this.data = data;
     this.tri(i, i + 1, i + 2);
     this.tri(i, i + 2, i + 3);
     return this;
@@ -350,6 +494,17 @@ export class MeshWriter {
   /** Rectangle in the wall plane at depth z, facing out. */
   rect(x0: number, y0: number, x1: number, y1: number, z = 0, uv: readonly [number, number, number, number] = [x0, y0, x1, y1]): this {
     return this.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], uv);
+  }
+
+  /** Mark the wall plane at depth z, over whatever is drawn there. The current stream and surface stay as they are. */
+  decal(kind: DecalKind, x0: number, y0: number, x1: number, y1: number, z = 0, { tint = 0xffffff, seed = 0.5, opacity = 1 }: DecalOptions = {}): this {
+    const { buf, tint: color, data } = this;
+    this.stream('decal').surface(DECALS.indexOf(kind) as MatId, tint, { seed, glow: opacity });
+    this.rect(x0, y0, x1, y1, z + DECAL_LIFT, [0, 0, 1, 1]);
+    this.buf = buf;
+    this.tint = color;
+    this.data = data;
+    return this;
   }
 
   /** Axis-aligned box between two local corners. `skip` omits faces: any of 'l r b t k f' (left, right, bottom, top, back, front). */

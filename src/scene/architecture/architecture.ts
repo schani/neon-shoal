@@ -2,6 +2,7 @@ import { type Camera, Mesh, Sphere, Vector3 } from 'three/webgpu';
 import {
   type Anchor,
   type AnchorKind,
+  castsShadow,
   type Drawing,
   type Emitter,
   type Engine,
@@ -216,7 +217,9 @@ export class Architecture {
       if (!mesh) {
         mesh = new Mesh(geometry, this.engine.city[s]);
         mesh.name = `city:${s}`;
-        mesh.castShadow = mesh.receiveShadow = s !== 'holo';
+        mesh.renderOrder = s === 'decal' ? 1 : 0;
+        mesh.castShadow = castsShadow(s);
+        mesh.receiveShadow = s !== 'holo';
         if (s !== 'detail') mesh.layers.enable(LAYER_REFLECT);
         this.engine.scene.add(mesh);
         this.meshes.set(key, mesh);

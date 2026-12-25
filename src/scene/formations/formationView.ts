@@ -7,6 +7,7 @@ import {
   type GlowPoint,
   Grass,
   type GrassPatch,
+  castsShadow,
   HoloKit,
   LAYER_REFLECT,
   type Light,
@@ -310,7 +311,9 @@ export class FormationView {
   private meshOf(s: Stream): Mesh {
     const mesh = new Mesh(undefined, this.engine.city[s]);
     mesh.name = `formation:${s}`;
-    mesh.castShadow = mesh.receiveShadow = s !== 'holo';
+    mesh.renderOrder = s === 'decal' ? 1 : 0;
+    mesh.castShadow = castsShadow(s);
+    mesh.receiveShadow = s !== 'holo';
     if (s !== 'detail') mesh.layers.enable(LAYER_REFLECT);
     this.engine.scene.add(mesh);
     return mesh;
