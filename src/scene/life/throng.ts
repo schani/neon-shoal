@@ -20,6 +20,8 @@ const TOUCH = 0.5;
 const CLEAR = 1.3;
 const LENS = 1.1;
 const YIELD = 5;
+/** Hands meet when a couple is no further than this from walking side by side. */
+const REACH = 0.15;
 /** So many at most stand or walk this near before the player. */
 const FEW = 2;
 const NEAR = 3.6;
@@ -71,6 +73,8 @@ export interface Tailor {
   enrol(i: number): void;
   /** Nobody has looked yet: whoever is dressed for other weather changes. */
   change(): void;
+  /** Two who belong together, `b` to the right of `a` or to the left: whether they walk hand in hand. */
+  couple(a: number, b: number, right: boolean): boolean;
   /** They will stand somewhere, or walk on (-1): choose how. Neighbours have consecutive turns. */
   pose(i: number, pose: number, turn: number): void;
 }
@@ -106,6 +110,8 @@ export class Throng {
   /** Where in a group: metres to the right of whoever leads, and behind. */
   private readonly right: Float32Array;
   private readonly back: Float32Array;
+  /** Holds the hand of whoever leads. */
+  private readonly coupled: Uint8Array;
   /** Has others in tow. */
   private readonly guides: Uint8Array;
   private readonly close: Uint8Array;
@@ -150,6 +156,7 @@ export class Throng {
     this.goal = new Uint8Array(n);
     this.close = new Uint8Array(n);
     this.guides = new Uint8Array(n);
+    this.coupled = new Uint8Array(n);
     this.next = new Int16Array(n + others);
     this.alike = new Lookalikes(n + others);
     this.px = new Float32Array(n + others);
@@ -259,6 +266,11 @@ export class Throng {
       // Never abreast: the second half a step behind, the others in a second row.
       this.right[i] = (k === 0 ? rng.range(0.56, 0.72) : k === 1 ? rng.range(-0.3, 0.15) : rng.range(0.5, 0.95)) * (this.lane[first] > 0 ? 1 : -1);
       this.back[i] = k === 0 ? rng.range(-0.15, 0.4) : rng.range(0.95, 1.5);
+      if (more === 1 && rng.chance(0.8) && this.tailor.couple(first, i, this.right[i] > 0)) {
+        this.coupled[i] = 1;
+        this.right[i] = 0.58 * Math.sign(this.right[i]);
+        this.back[i] = 0.18;
+      }
       this.pace[i] = this.pace[first];
       // Never in step.
       w.step[i] = (w.step[first] + 0.29 * (k + 1)) % 1;
@@ -285,7 +297,19 @@ export class Throng {
   replace(i: number): void {
     const { walkers: w } = this;
     this.cast(i, w.x[i], w.z[i], false);
+    this.rejoin(i);
     if (this.post[i] >= 0) this.tailor.pose(i, this.street!.posts[this.post[i]].pose, this.post[i]);
+  }
+
+  /** Whoever took somebody's place takes the hand they held, if theirs is free. */
+  private rejoin(i: number): void {
+    const { lead, coupled } = this;
+    if (lead[i] < 0 && !this.guides[i]) return;
+    for (let j = 0; j < this.walkers.high; j++) {
+      if (!coupled[j] || (j !== i && lead[j] !== i)) continue;
+      coupled[j] = lead[j] >= 0 && this.tailor.couple(lead[j], j, this.right[j] > 0) ? 1 : 0;
+      if (lead[j] >= 0) this.pace[j] = this.pace[lead[j]];
+    }
   }
 
   /** Lets somebody else take the place of a double. */
@@ -293,6 +317,7 @@ export class Throng {
     const { walkers: w, alike, post, lead } = this;
     if (!alike.clash(i, w.x[i], w.z[i], shown ? w.seen : undefined)) return;
     this.cast(i, w.x[i], w.z[i], shown);
+    this.rejoin(i);
     if (post[i] >= 0) this.tailor.pose(i, this.street!.posts[post[i]].pose, post[i]);
     if (lead[i] >= 0) this.pace[i] = this.pace[lead[i]];
   }
@@ -311,7 +336,7 @@ export class Throng {
     w.yaw[i] = this.heading[i] = rng.range(-3.14, 3.14);
     w.step[i] = rng.next();
     w.still[i] = w.speed[i] = w.glance[i] = w.nod[i] = w.talk[i] = w.seen[i] = 0;
-    this.vx[i] = this.vz[i] = this.timer[i] = this.guides[i] = 0;
+    this.vx[i] = this.vz[i] = this.timer[i] = this.guides[i] = this.coupled[i] = w.clasp[i] = 0;
     this.cell[i] = s;
     this.came[i] = this.post[i] = this.lead[i] = -1;
     // Left, mostly, as in any harbour city that drives there.
@@ -617,7 +642,9 @@ export class Throng {
     }
 
     let want = this.pace[i] * (1 + rain * 0.08);
+    w.clasp[i] = Math.max(0, w.clasp[i] - Math.min(dt, 0.04) * 1.5);
     const guide = lead[i];
+    let [pullX, pullZ, gone] = [0, 0, Infinity];
     const alone = guide < 0 && !this.guides[i];
     if (guide >= 0) {
       if (state[guide] !== State.walk || lead[guide] >= 0) {
@@ -626,10 +653,18 @@ export class Throng {
       } else {
         const [sin, cos] = [Math.sin(w.yaw[guide]), Math.cos(w.yaw[guide])];
         // They drift about their place, and look at each other now and then.
-        const back = this.back[i] + 0.22 * Math.sin(time * 0.31 + i * 1.9);
-        const right = this.right[i] + 0.1 * Math.sin(time * 0.23 + i * 2.7);
+        const roams = this.coupled[i] ? 0.1 : 1;
+        const back = this.back[i] + 0.22 * roams * Math.sin(time * 0.31 + i * 1.9);
+        const right = this.right[i] + 0.1 * roams * Math.sin(time * 0.23 + i * 2.7);
         tx[i] = w.x[guide] - cos * right - sin * back + sin * 0.6;
         tz[i] = w.z[guide] + sin * right - cos * back + cos * 0.6;
+        if (this.coupled[i]) {
+          pullX = tx[i] - sin * 0.6 - x;
+          pullZ = tz[i] - cos * 0.6 - z;
+          gone = Math.hypot(pullX, pullZ);
+          const held = gone < (w.clasp[i] > 0.5 ? REACH * 1.6 : REACH) && w.reaches(i) && w.reaches(guide);
+          w.clasp[guide] = w.clasp[i] = held ? Math.min(1, w.clasp[i] + dt * 6) : Math.max(0, w.clasp[i] - dt * 4);
+        }
         const chat = Math.sin(time * 0.4 + guide * 2.1);
         const off = wrapAngle(Math.atan2(w.x[guide] - x, w.z[guide] - z) - w.yaw[i]);
         w.glance[i] += ((chat > 0.2 && Math.abs(off) < 2.2 ? Math.max(-0.9, Math.min(0.9, off)) : 0) - w.glance[i]) * damp(dt, 4);
@@ -725,6 +760,11 @@ export class Throng {
     aside = Math.max(-0.75, Math.min(0.75, aside));
     let gx = ux * want - uz * aside + push;
     let gz = uz * want + ux * aside + shove;
+    // Couples go round others as one.
+    if (gone < 1.2) {
+      gx = vx[guide] + pullX * 3 + push;
+      gz = vz[guide] + pullZ * 3 + shove;
+    }
 
     // Things in the way, then walls and the water's edge.
     for (const o of street.solids[s]!) {
@@ -769,7 +809,8 @@ export class Throng {
     const speed = Math.hypot(vx[i], vz[i]);
     w.speed[i] = speed;
     // Faces where they want to go more than where they are pushed.
-    if (speed > 0.25) heading[i] = Math.atan2(vx[i] + ux * 0.8, vz[i] + uz * 0.8);
+    if (gone < 0.5) heading[i] = heading[guide];
+    else if (speed > 0.25) heading[i] = Math.atan2(vx[i] + ux * 0.8, vz[i] + uz * 0.8);
     timer[i] += dt;
     // Stuck in a corner: go somewhere else.
     if (speed > 0.3) timer[i] = 0;

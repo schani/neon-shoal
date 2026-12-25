@@ -18,6 +18,7 @@ const joint = (body, name) => body.bind[INDEX.get(name)];
 /** Texture layer, region, openness, cover. */
 const piece = (layer) => ({ pos: [], nrm: [], uv: [], bone: [], weight: [], flag: [], layer, lods: [[], [], [], []], count: 0 });
 function push(p, [x, y, z], n, [u, v], weights, region, open) {
+  if ([x, y, z, ...[...weights].flat()].some((c) => !Number.isFinite(c))) throw new Error('A vertex without a place or a bone');
   p.pos.push(x, y, z);
   p.nrm.push(...n);
   p.uv.push(u, v);
@@ -100,6 +101,8 @@ export function coat(body, layer, hooded) {
     cut = trim(cut, (x, y, z) => (z > neck[2] ? Math.abs(x) - 0.42 * (y - neck[1] + 0.1) : 1));
   }
   const m = tidy(cut);
+  const [cloth, sewn] = [m.pos.length / 3, m.tris.length];
+  const edge = hooded ? [] : collar(m, d, neck);
   const nrm = normalsOf(m.pos, m.tris);
   const weights = dress(m.pos, m.tris, body, [...trunk, ...arms], 7);
   const legs = new Set(['L_Thigh', 'R_Thigh', 'L_Calf', 'R_Calf'].map((n) => INDEX.get(n)));
@@ -127,7 +130,9 @@ export function coat(body, layer, hooded) {
   const open = (i) => {
     const [x, y, z] = three(m.pos, i);
     const n = three(nrm, i);
-    return [0.03, 0.06, 0.12].reduce((s, t) => s + Math.min(1, Math.max(0, value(d, x + n[0] * t, y + n[1] * t, z + n[2] * t)) / t), 0) / 3;
+    // Dark along the edge of the collar.
+    const under = i < cloth ? Math.min(1, ...edge.map((e) => Math.hypot(x - e[0], y - e[1], z - e[2]) / 0.035)) : 1;
+    return ([0.03, 0.06, 0.12].reduce((s, t) => s + Math.min(1, Math.max(0, value(d, x + n[0] * t, y + n[1] * t, z + n[2] * t)) / t), 0) / 3) * (0.35 + 0.65 * under);
   };
   const chart = (i, arm) => {
     const [x, y, z] = three(m.pos, i);
@@ -135,7 +140,7 @@ export function coat(body, layer, hooded) {
     const s = x > 0 ? 0 : 1;
     return [((Math.atan2(z - fore[s][2], y - (fore[s][1] - (Math.abs(x) - Math.abs(fore[s][0])) * 0.95)) / (Math.PI * 2)) + 0.5) * 0.48, Math.abs(x) / 1.7];
   };
-  const tris = [];
+  const [tris, extra] = [[], []];
   for (let i = 0; i < m.tris.length; i += 3) {
     const t = [m.tris[i], m.tris[i + 1], m.tris[i + 2]];
     const arm = t.reduce((s, v) => s + inArm[v], 0) > 1.5;
@@ -146,7 +151,7 @@ export function coat(body, layer, hooded) {
       const shift = wraps && uvs[k][0] < span;
       const key = `${v},${arm},${shift}`;
       if (!made.has(key)) made.set(key, push(out, three(m.pos, v), three(nrm, v), [uvs[k][0] + (shift ? turn : 0), uvs[k][1]], weights[v], Region.coat, open(v)));
-      tris.push(made.get(key));
+      (i < sewn ? tris : extra).push(made.get(key));
     });
   }
   // Linings where one can look inside.
@@ -155,8 +160,11 @@ export function coat(body, layer, hooded) {
     return y > neck[1] - (hooded ? 0.02 : 0.1) || y < hem + 0.3 || Math.abs(x) > Math.abs(hand[0][0]) - 0.1;
   });
   const lining = new Map();
-  out.lods = levels(out.pos, Float32Array.from(out.nrm), tris, [2600, 1050, 360, 130]).map((list) => {
-    const both = Array.from(list);
+  const nrms = Float32Array.from(out.nrm);
+  const turned = levels(out.pos, nrms, extra, [400, 110, 30, 0]);
+  out.lods = levels(out.pos, nrms, tris, [2600, 1000, 330, 130]).map((plain, l) => {
+    const list = [...plain, ...turned[l]];
+    const both = list.slice();
     for (let i = 0; i < list.length; i += 3) {
       if (!shown[list[i]] && !shown[list[i + 1]] && !shown[list[i + 2]]) continue;
       for (const v of [list[i], list[i + 2], list[i + 1]]) {
@@ -170,6 +178,55 @@ export function coat(body, layer, hooded) {
     return both;
   });
   return out;
+}
+
+/** Sewn to the opening of a coat, rolled over and laid on the shoulders, with two points in front. Returns its edge. */
+function collar(m, d, neck) {
+  const rim = (a) => {
+    let y = neck[1] + 0.06;
+    let q;
+    for (let pass = 0; pass < 6; pass++) {
+      let r = 0.24;
+      while (r > 0.03 && value(d, Math.sin(a) * r, y, neck[2] - Math.cos(a) * r) > 0) r -= 0.002;
+      q = [Math.sin(a) * r, y, neck[2] - Math.cos(a) * r];
+      const top = Math.min(neck[1] + 0.075 - 0.3 * (q[2] - neck[2]), q[2] > neck[2] ? neck[1] - 0.1 + Math.abs(q[0]) / 0.42 : 9);
+      y += (top - y) * 0.6;
+    }
+    return q;
+  };
+  const slope = (q) => unit([0, 1, 2].map((k) => value(d, ...q.map((v, j) => v + (j === k ? 0.008 : 0))) - value(d, ...q.map((v, j) => v - (j === k ? 0.008 : 0)))));
+  let end = 1.4;
+  while (end < 3 && rim(end)[1] > neck[1] - 0.03) end += 0.02;
+  const [n, rows] = [22, 7];
+  const lines = Array.from({ length: n + 1 }, (_, i) => {
+    const u = (i / n) * 2 - 1;
+    const base = rim(u * end);
+    const out = unit([base[0], 0, base[2] - neck[2]]);
+    const front = Math.abs(u) ** 3;
+    const line = [add(base, out, -0.004), add(add(base, out, -0.001), [0, 1, 0], 0.024 - 0.014 * front), add(add(base, out, 0.006), [0, 1, 0], 0.028 - 0.015 * front)];
+    let q = add(add(base, out, 0.013), [0, 1, 0], 0.018 - 0.01 * front);
+    for (let j = 3; j <= rows; j++) {
+      line.push(q);
+      const g = slope(q);
+      const fall = [-g[0] * -g[1], -1 - g[1] * -g[1], -g[2] * -g[1]];
+      q = add(q, unit(fall), (0.066 + 0.05 * front) / (rows - 3));
+      q = add(q, slope(q), 0.01 + 0.0025 * (j - 3) - value(d, ...q));
+    }
+    return line;
+  });
+  // Cloth does not follow every hollow.
+  for (let pass = 0; pass < 3; pass++) {
+    const from = lines.map((l) => l.map((q) => q.slice()));
+    for (let i = 1; i < n; i++) for (let j = 0; j <= rows; j++) for (let k = 0; k < 3; k++) lines[i][j][k] = (from[i - 1][j][k] + 2 * from[i][j][k] + from[i + 1][j][k]) / 4;
+  }
+  const first = m.pos.length / 3;
+  for (const l of lines) for (const q of l) m.pos.push(...q);
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < rows; j++) {
+      const k = first + i * (rows + 1) + j;
+      m.tris.push(k, k + 1, k + rows + 2, k, k + rows + 2, k + rows + 1);
+    }
+  return lines.map((l) => l[rows]);
 }
 
 /** Marks body vertices that a coat hides, so that they can be drawn in under it. */
@@ -194,7 +251,7 @@ export function mask(body, layer) {
   const axis = head[2] + 0.02;
   let front = -1;
   let chin = 9;
-  for (let v = 0; v < body.count; v++) if (body.part[v] === 1 && body.region[v] === Region.skin) front = Math.max(front, body.pos[v * 3 + 2]);
+  for (let v = 0; v < body.count; v++) if (body.region[v] === Region.skin && /Head|MJaw/.test(boneOf(body, v))) front = Math.max(front, body.pos[v * 3 + 2]);
   for (let v = 0; v < body.count; v++) if (/Head|MJaw/.test(boneOf(body, v)) && body.pos[v * 3 + 2] > front - 0.045) chin = Math.min(chin, body.pos[v * 3 + 1]);
   const [cols, rows] = [18, 18];
   const top = (a) => eye[1] - 0.022 - 0.02 * Math.sin(a) ** 2;
@@ -234,7 +291,7 @@ export function mask(body, layer) {
   const out = piece(layer);
   for (let v = 0; v < pos.length / 3; v++) push(out, three(pos, v), three(nrm, v), [pos[v * 3] + 0.5, pos[v * 3 + 1] / 2.2], [[INDEX.get('Head'), 1]], Region.gear, 0.95);
   out.lods = levels(pos, nrm, tris, [648, 150, 50, 0]).map((l) => Array.from(l));
-  const loops = rigid(out, 'Head', Region.gear);
+  const loops = rigid(out, INDEX.get('Head'), Region.gear);
   for (const s of [-1, 1])
     for (const [from, to] of [[top, eye[1] - 0.012], [low, eye[1] - 0.05]]) {
       const [a0, y0] = [turn(cols), from(turn(cols)) + (from === top ? -0.003 : 0.003)];
@@ -272,7 +329,7 @@ export function straps(body, layer) {
   // Webbing from their lower ends back under the arms to the bottom of the pack.
   const { bvh } = torso(body);
   const back = joint(body, 'Spine2');
-  const web = rigid(out, 'Spine2', Region.gear, 0.7);
+  const web = rigid(out, INDEX.get('Spine2'), Region.gear, 0.7);
   for (const s of [1, -1]) {
     const line = [];
     for (let k = 0; k <= 7; k++) {
@@ -360,7 +417,7 @@ export function sling(body, layer) {
   });
   const line = taut(loop, 40).map(([u, v]) => add(add(mid, up, u), ahead, v));
   const out = piece(layer);
-  const strap = rigid(out, 'Spine1', Region.gear, 0.9);
+  const strap = rigid(out, INDEX.get('Spine1'), Region.gear, 0.9);
   ribbon(strap, line, line.map((q) => unit(add(q, mid, -1))), 0.034, 0.004, true);
   dress(out.pos, strap.tris, body, tris, 1).forEach((w, i) => {
     const four = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4);
@@ -376,15 +433,15 @@ export function sling(body, layer) {
     const [x, y, z] = f(a, t);
     return add(add(add(hip, side, x), [0, 1, 0], y), d, z);
   };
-  const bag = rigid(out, 'Pelvis', Region.gear);
+  const bag = rigid(out, INDEX.get('Pelvis'), Region.gear);
   loft(bag, place(pillow([0.33, 0.24, 0.1], { square: 0.45, ends: 8, sag: 0.25, folds: 0.025 })), 20, 8);
   const flap = pillow([0.335, 0.17, 0.112], { square: 0.45, ends: 8, folds: 0.02 });
   loft(bag, place((a, t) => add(flap(a, t), [0, 0.04, 0.006])), 20, 6);
   bag.into(0, 1);
-  const far = rigid(out, 'Pelvis', Region.gear);
+  const far = rigid(out, INDEX.get('Pelvis'), Region.gear);
   loft(far, place(pillow([0.33, 0.25, 0.11], { square: 0.45, ends: 8 })), 6, 2);
   far.into(2, 3);
-  const steel = rigid(out, 'Pelvis', Region.steel);
+  const steel = rigid(out, INDEX.get('Pelvis'), Region.steel);
   for (const s of [-0.09, 0.09]) block(steel, add(add(add(hip, side, s), [0, -0.035, 0]), d, 0.064), [0.022, 0.028, 0.022], 0.004, 1);
   steel.into(0, 1);
   return out;
@@ -395,6 +452,12 @@ const brim = (body) => {
   const [eye, head] = [joint(body, 'LEye'), joint(body, 'Head')];
   return (z) => eye[1] + 0.03 + 0.16 * (z - head[2]);
 };
+/** Hair no hat goes over. */
+export function bushy(body) {
+  const line = brim(body);
+  for (let v = 0; v < body.count; v++) if (body.part[v] === 1 && body.pos[v * 3 + 1] > line(body.pos[v * 3 + 2]) && Math.abs(body.pos[v * 3]) > 0.112) return true;
+  return false;
+}
 /** Hair that still shows under a hat. */
 export function under(body, tris) {
   const line = brim(body);
@@ -458,7 +521,7 @@ export function cap(body, layer) {
     }
     return r || 0.1;
   };
-  const peak = rigid(out, 'Head', Region.gear);
+  const peak = rigid(out, INDEX.get('Head'), Region.gear);
   const [n, rows] = [14, 4];
   const angles = Array.from({ length: n + 1 }, (_, i) => (i / n - 0.5) * 2.05);
   const rims = angles.map(edge);
@@ -487,7 +550,7 @@ export function beanie(body, layer) {
   const crown = shell(body, (x, y) => 0.015 + 0.012 * step(head[1] + 0.12, head[1] + 0.22, y), line);
   const out = hat(body, layer, crown, [900, 320, 110, 40], Region.rib);
   const n = 26;
-  const cuff = rigid(out, 'Head', Region.rib);
+  const cuff = rigid(out, INDEX.get('Head'), Region.rib);
   const ring = (y0, push_) => Array.from({ length: n + 1 }, (_, i) => {
     const a = (i / n * 2 - 1) * Math.PI;
     let r = 0;
@@ -518,7 +581,7 @@ export function glasses(body, layer) {
   let side = 0;
   for (let v = 0; v < body.count; v++) if (body.part[v] === 1 && Math.abs(body.pos[v * 3 + 1] - y) < 0.02 && Math.abs(body.pos[v * 3 + 2] - head[2] - 0.05) < 0.03) side = Math.max(side, Math.abs(body.pos[v * 3]));
   const p = piece(layer);
-  const r = rigid(p, 'Head', Region.steel);
+  const r = rigid(p, INDEX.get('Head'), Region.steel);
   const bend = (x) => z - 1.6 * x * x;
   for (const s of [1, -1]) {
     const c = s * Math.max(l[0], 0.031);

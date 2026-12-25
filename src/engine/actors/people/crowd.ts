@@ -43,7 +43,7 @@ const SPECK = 2.5;
 /** Metres around the camera within which people throw shadows, also from outside the picture: of lamps, and of the sun. */
 const NEARBY = [15, 28] as const;
 /** Closer than this their shadows are as detailed as they are, and their hair throws some too. */
-const DETAILED = 4;
+const DETAILED = 5;
 /** Nobody is drawn closer to the lens than this, and no clear umbrella, whose ribs would scratch the picture, closer than that. */
 const TOUCH = 0.55;
 const VEIL = 2;
@@ -381,7 +381,7 @@ export class Crowd {
     }
     if (seen) this.close.see(avatar, d);
     if (near) {
-      const level = d < DETAILED ? 2 : d < NEARBY[0] ? 3 : 4;
+      const level = d < DETAILED ? 2 : d < NEARBY[0] ? 4 : LAST;
       for (const p of parts) if (p.layer === 'solid' && p.shade >= 0) this.batches.shadow.add(p.bucket + Math.max(p.shade, level), who);
       if (d < DETAILED) for (const p of parts) if (p.layer === 'cards') this.batches.locks.add(p.bucket + level, who);
     }

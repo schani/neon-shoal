@@ -157,10 +157,12 @@ export class Facade<K extends string> {
     const z = (salt: number) => this.zoneRnd(zone.index, 300 + salt);
     const same = below?.zone.index === zone.index && below.rule === rule ? below : null;
     const kinds: (K | null)[] = [];
-    const storey = choose(fill, this.rnd(level, 0, 0), ...(same && rule.order === 'rows' ? [same.openings[0]?.built ?? null] : []));
+    // One window above another is not yet a column.
+    const order = rule.order === 'columns' && bays.length < 2 ? 'rows' : rule.order;
+    const storey = choose(fill, this.rnd(level, 0, 0), ...(same && order === 'rows' ? [same.openings[0]?.built ?? null] : []));
     bays.forEach((_, i) => {
       const under = same?.openings.find((o) => o.bay === i)?.built ?? null;
-      const usual = rule.order === 'columns' ? choose(fill, z(i)) : rule.order === 'rows' ? storey : choose(fill, this.rnd(level, i, 1), ...(same ? [under] : []), ...(i ? [kinds[i - 1]] : []));
+      const usual = order === 'columns' ? choose(fill, z(i)) : order === 'rows' ? storey : choose(fill, this.rnd(level, i, 1), ...(same ? [under] : []), ...(i ? [kinds[i - 1]] : []));
       kinds.push(this.rnd(level, i, 2) < (rule.odd ?? 0) ? choose(fill, this.rnd(level, i, 3), usual) : usual);
     });
     // Now and then a storey has no window; two in a row belong to a shed.
@@ -191,7 +193,7 @@ export class Facade<K extends string> {
       left = Math.floor((odd ? this.rnd(level, i, 11) : this.zoneRnd(zone.index, 400 + i)) * 3);
       const id = hash(this.house.id, this.run.id, level * 64 + i, 53) * 0xffffffff;
       const r: Rnd = (salt) => hash(id, salt, 54);
-      out.push({ id, kind: choose(HABITS, r(0)), neglect: r(1), lit: (awake + level * 0.7549 + i * 0.5698 + 0.2 * r(2)) % 1, taste: r(3), r });
+      out.push({ id, kind: choose(HABITS, r(0)), neglect: r(1), lit: ((awake + level * 0.7549 + i * 0.5698 + 0.2 * r(2)) % 1) ** 0.75, taste: r(3), r });
     }
     return out;
   }
@@ -213,7 +215,7 @@ export class Facade<K extends string> {
       const wide = o.width === 'bay' ? clear : Math.min(clear, usual(o.width, 0));
       if (wide < least) continue;
       const slack = room - k * wide - (k - 1) * gap;
-      const start = bay.u0 + slack * lerp(rule.align ?? [0.5, 0.5], this.zoneRnd(zone.index, 340 + i));
+      const start = bay.u0 + slack * lerp(rule.align ?? [0.5, 0.5], rule.order === 'free' ? this.rnd(level, i, 24) : this.zoneRnd(zone.index, 340 + i));
       const uses: Choices<Use> = ROOMS[this.aspect];
       return Array.from({ length: k }, (_, nth): Opening<K> => {
         const x = start + nth * (wide + gap) + Math.min(slack, 0.05) * (miss(nth, 20) * 10);

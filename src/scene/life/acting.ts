@@ -11,7 +11,7 @@ const BOOK = {
   amble: { m: ['oldM', 'strollM2', 'slowM2'], f: ['strollF2', 'slowF2', 'coolF2'] },
   brisk: { m: ['fastM', 'walkM2', 'fastM2'], f: ['fastF', 'walkF', 'fastF2'] },
   jog: { m: ['jogM'], f: ['jogF'] },
-  idle: { m: ['idleM', 'idleM2', 'waitM', 'lookM'], f: ['idleF', 'idleF2', 'waitF', 'loafF'] },
+  idle: { m: ['idleM', 'idleM2', 'waitM', 'lookM'], f: ['idleF', 'idleF2', 'waitF'] },
   talk: { m: ['talkM', 'talkM2', 'talkM3', 'talkM4', 'talkM5', 'talkM6', 'argueM'], f: ['talkF', 'talkF2', 'talkF3', 'talkF4', 'talkF5', 'talkF6', 'argueF'] },
   listen: { m: ['listenM', 'listenM2', 'listenM3'], f: ['listenF', 'listenF2', 'listenF3'] },
   laugh: { m: ['laughM'], f: ['laughF'] },

@@ -98,11 +98,14 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
   });
 
   it.each(views)('%s: leaves the camera room', (_, at) => {
-    c.run(3, at);
-    const near = c.seen(at).map((i) => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]));
-    expect(Math.min(...near)).toBeGreaterThan(1.3);
-    expect(near.filter((d) => d < 2).length).toBeLessThanOrEqual(1);
-    expect(near.filter((d) => d < 3.5).length).toBeLessThanOrEqual(4);
+    const close = [...Array(9)].map(() => {
+      c.run(1, at);
+      const near = c.seen(at).map((i) => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]));
+      expect(Math.min(...near)).toBeGreaterThan(1.3);
+      expect(near.filter((d) => d < 2).length).toBeLessThanOrEqual(1);
+      return near.filter((d) => d < 3.5).length;
+    });
+    expect(close.sort((a, b) => a - b)[4]).toBeLessThanOrEqual(3);
   });
 
   it('looks up, down and about', () => {
@@ -113,9 +116,36 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     expect(share((i) => Math.abs(w.glance[i]!) > 0.35)).toBeGreaterThan(0.15);
   });
 
+  it.runIf(rain)('holds an umbrella in one hand and little in the other, and few hide under a newspaper', () => {
+    const who = [...w.seen.keys()].filter((i) => throng.present(i));
+    for (const i of who.filter((i) => w.open[i])) for (const { right, left } of [w.gaits[i]!.moving, w.gaits[i]!.resting]) {
+      expect(left).toBe(Hold.umbrella);
+      expect([Hold.crossed, Hold.page, Hold.camera, Hold.rail, Hold.load, Hold.broom, Hold.sticks, Hold.behind]).not.toContain(right);
+    }
+    expect(who.filter((i) => on.get(CAST + i)?.includes('cover')).length / who.length).toBeLessThan(1 / 40);
+    expect(new Set(who.filter((i) => w.open[i]).map((i) => w.gaits[i]!.resting.right)).size).toBeGreaterThan(3);
+  });
+
   it.runIf(!rain)('has neither hoods nor umbrellas up in dry weather', () => {
     const who = [...w.seen.keys()].filter((i) => throng.present(i));
     expect(who.filter((i) => w.open[i] || avatars[w.gaits[i]!.avatar]!.role === 'hooded' || on.get(CAST + i)?.some((p) => p === 'hood' || p === 'clearHood')).length).toBe(0);
+  });
+
+  it.runIf(!rain)('has couples hand in hand', () => {
+    const at = VIEWS.stacks!;
+    const hand = (i: number, kind: number): [number, number] => {
+      const s = w.gaits[i]!.moving.left === kind ? 1 : -1;
+      const [x, z] = kind === Hold.lead ? [0.3 * s, -0.09] : [0.28 * s, 0.09];
+      return [w.x[i]! + x * Math.cos(w.yaw[i]!) + z * Math.sin(w.yaw[i]!), w.z[i]! - x * Math.sin(w.yaw[i]!) + z * Math.cos(w.yaw[i]!)];
+    };
+    const has = (kind: number): number[] => [...Array(w.high).keys()].filter((i) => throng.present(i) && Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]) < 28 && w.clasp[i]! > 0.5 && w.still[i]! < 0.5 && [w.gaits[i]!.moving.left, w.gaits[i]!.moving.right].includes(kind));
+    const gaps = [...Array(5)].flatMap(() => {
+      c.run(4, at);
+      const leaders = has(Hold.lead).map((i) => hand(i, Hold.lead));
+      return has(Hold.led).map((i) => Math.min(...leaders.map(([x, z]) => Math.hypot(hand(i, Hold.led)[0] - x, hand(i, Hold.led)[1] - z))));
+    }).sort((a, b) => a - b);
+    expect(gaps.length).toBeGreaterThan(5);
+    expect(gaps[Math.floor(gaps.length / 2)]).toBeLessThan(0.15);
   });
 
   it('has few doubles within 25 m anywhere', () => {
