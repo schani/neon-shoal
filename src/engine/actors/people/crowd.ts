@@ -20,10 +20,19 @@ export const CAST = 480;
 const PEOPLE = CAST + WALKERS;
 /** People drawn as meshes at once. */
 const SLOTS = 1024;
-/** Pixels of height above which each mesh is used. Smaller people are pictures. */
-const LEVELS = [380, 115, 48, 28];
+/** Pixels of height above which each mesh is used, off by less than a pixel then. Smaller people are pictures. */
+const LEVELS = [460, 210, 120, 70, 42, 28];
+const LAST = LEVELS.length - 1;
 /** At most this many of the finest. */
 const HEROES = 6;
+/** Triangles of the whole crowd, shadows included. In a throng simpler bodies begin nearer, up to twice as near. */
+const BUDGET = 250_000;
+/** The mesh for somebody so tall, the second finest at best. */
+const levelOf = (tall: number): number => {
+  let l = 1;
+  while (l < LAST && tall <= LEVELS[l]!) l++;
+  return l;
+};
 /** A picture turns into a mesh only this much later than a mesh into a picture. */
 const LATER = 1.15;
 const TALL = 1.75;
@@ -44,12 +53,12 @@ const CLEAR = new Set<Piece>(['clearHood', 'clearCanopy']);
 /** Those that differ from body to body. */
 const FIT = new Set<Piece>([...FITTED, 'clearHood']);
 
-/** Too small to matter from the third mesh on. */
+/** Too small to matter from the fourth mesh on. */
 const SMALL = new Set<Piece>(['mask', 'straps', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera']);
 /** Hair stays under these. */
 const HATS = new Set<Piece>(['cap', 'beanie']);
 
-/** Triangle ranges of everything one material draws, four levels each. */
+/** Triangle ranges of everything one material draws, one per level. */
 class Ranges {
   readonly all: (readonly [number, number])[] = [];
   private readonly first = new Map<string, number>();
@@ -134,7 +143,7 @@ interface Outfit {
 
 /** How the crowd was drawn: people per mesh, finest first, then as pictures; triangles of meshes. */
 export interface CrowdStats {
-  levels: [number, number, number, number];
+  levels: number[];
   pictures: number;
   triangles: number;
 }
@@ -147,7 +156,7 @@ export class Crowd {
   /** Resolves when people can be drawn, with small pictures. */
   readonly ready: Promise<void>;
   readonly walkers = new Walkers();
-  readonly stats: CrowdStats = { levels: [0, 0, 0, 0], pictures: 0, triangles: 0 };
+  readonly stats: CrowdStats = { levels: LEVELS.map(() => 0), pictures: 0, triangles: 0 };
   avatars: readonly Avatar[] = [];
   clips: readonly Clip[] = [];
   private poser: Poser | null = null;
@@ -160,6 +169,8 @@ export class Crowd {
   private ranges!: Record<Layer, Ranges>;
   private readonly batches = {} as Record<Layer | 'shadow' | 'locks', Batch>;
   private close!: ClosePictures;
+  /** How much taller than `LEVELS` somebody has to be for a detailed body. */
+  private strain = 1;
   /** One of `NEARBY`. */
   private nearby: number = NEARBY[0];
   private readonly stamp = stampNode();
@@ -301,6 +312,8 @@ export class Crowd {
     for (const b of Object.values(this.batches)) b.begin();
     this.far.begin();
     this.stats.levels.fill(0);
+    const load = this.stats.triangles / BUDGET;
+    if (load > 1 || load < 0.8) this.strain = Math.min(2, Math.max(1, this.strain * Math.max(load, 0.1) ** 0.1));
   }
 
   /** Draws one of the cast. Returns the slot to write their channels to, or -1 when nobody would see them. */
@@ -319,7 +332,7 @@ export class Crowd {
   }
 
   private draw(person: number, x: number, y: number, z: number, yaw: number, speed: number, step: number, size: number, seen: boolean): number {
-    const { eye } = this;
+    const { eye, strain } = this;
     const aside = Math.hypot(x - eye.x, z - eye.z);
     const d = Math.hypot(aside, y + 1 - eye.y);
     const near = d < this.nearby;
@@ -329,7 +342,7 @@ export class Crowd {
     const { avatar, parts, guise, tint } = this.outfits[person]!;
     if (seen && tall > 12) this.contact.add(x, y, z, yaw, 0.36, 0.4, 0.55);
     const held = this.slotOf[person]! >= 0;
-    const slot = tall > LEVELS[3]! * (held ? 1 : LATER) ? this.claim(person) : -1;
+    const slot = tall > LEVELS[LAST]! * (held ? 1 : LATER) ? this.claim(person) : -1;
     if (slot < 0) {
       this.far.add(person, avatar, guise, tint, x, y, z, yaw, step, size, speed);
       return -1;
@@ -337,20 +350,20 @@ export class Crowd {
     const who = person | (slot << 12);
     if (seen && !(aside < TOUCH && eye.y > y - 0.3 && eye.y < y + 2.3)) {
       if (tall > LEVELS[0]!) this.heroes.push({ who, tall });
-      else this.dress(who, parts, tall > LEVELS[1]! ? 1 : tall > LEVELS[2]! ? 2 : 3);
+      else this.dress(who, parts, levelOf(tall / strain));
     }
     if (seen) this.close.see(avatar, d);
     if (near) {
-      const level = d < DETAILED ? 1 : d < NEARBY[0] ? 2 : 3;
+      const level = d < DETAILED ? 2 : d < NEARBY[0] ? 3 : 4;
       for (const p of parts) if (p.layer === 'solid' && !p.small) this.batches.shadow.add(p.bucket + level, who);
-      if (level === 1) for (const p of parts) if (p.layer === 'cards') this.batches.locks.add(p.bucket + level, who);
+      if (d < DETAILED) for (const p of parts) if (p.layer === 'cards') this.batches.locks.add(p.bucket + level, who);
     }
     return slot;
   }
 
   private dress(who: number, parts: readonly Part[], level: number): void {
     this.stats.levels[level]!++;
-    for (const p of parts) if (!p.small || level < 2) this.batches[p.layer].add(p.bucket + level, who);
+    for (const p of parts) if (!p.small || level < 3) this.batches[p.layer].add(p.bucket + level, who);
   }
 
   private claim(person: number): number {

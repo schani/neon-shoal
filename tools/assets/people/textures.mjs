@@ -11,15 +11,16 @@ const SIZE = 1024;
 const SMALL = 256;
 const LARGE = 2048;
 
-export function webp(rgba, w, h, out, { quality, scale = 1, exact = false, gray = false }) {
+/** Writes `out`.avif. */
+export function avif(rgba, w, h, out, { quality, scale = 1, gray = false }) {
   const dir = mkdtempSync(join(tmpdir(), 'people-'));
   const raw = join(dir, 'a.raw');
   const png = join(dir, 'a.png');
   writeFileSync(raw, rgba);
   execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', gray ? 'gray' : 'rgba', '-s', `${w}x${h}`, '-i', raw, '-vf', `scale=${Math.round(w * scale)}:${Math.round(h * scale)}:flags=area`, png]);
-  execFileSync('cwebp', ['-quiet', '-q', String(quality), '-alpha_q', '70', '-m', '4', '-sharp_yuv', ...(exact ? ['-exact'] : []), png, '-o', out]);
+  execFileSync('avifenc', ['-s', '6', '-j', '2', '-q', String(quality), '--qalpha', '45', '-y', gray ? '400' : '420', png, `${out}.avif`], { stdio: 'ignore' });
   rmSync(dir, { recursive: true });
-  return statSync(out).size;
+  return statSync(`${out}.avif`).size;
 }
 
 /** Region of every texel: triangles drawn into the map, then grown over the gaps between them. */
@@ -117,24 +118,33 @@ function slow(px, size, weight) {
   };
 }
 
-/** Where head and body meet: how close texels are to it, 0..1, and the average colour along it. */
+/** How close texels are to some of the vertices, 0..1. `reach`: in 128ths of the picture. */
+function around(body, part, among, reach) {
+  const cells = 128;
+  const g = new Float32Array(cells * cells);
+  for (let i = 0; i < body.count; i++) {
+    if (body.part[i] !== part || !among(i)) continue;
+    const [u, v] = [body.uv[i * 2] * cells, body.uv[i * 2 + 1] * cells];
+    for (let y = Math.max(0, Math.floor(v - reach)); y < Math.min(cells, v + reach); y++)
+      for (let x = Math.max(0, Math.floor(u - reach)); x < Math.min(cells, u + reach); x++) g[y * cells + x] = Math.max(g[y * cells + x], smooth(reach, 1, Math.hypot(x + 0.5 - u, y + 0.5 - v)));
+  }
+  return (u, v) => g[Math.floor(v * cells) * cells + Math.floor(u * cells)];
+}
+
+/** Where head and body meet: how close texels are to it, and how light the skin is along it. */
 function seam(body, part, px, size) {
   const key = (i) => [0, 1, 2].map((a) => Math.round(body.pos[i * 3 + a] * 1000)).join();
   const other = new Set();
   for (let i = 0; i < body.count; i++) if (body.part[i] === 1 - part && body.region[i] === Region.skin) other.add(key(i));
-  const cells = 128;
-  const g = new Float32Array(cells * cells);
-  const sum = [0, 0, 0, 0];
+  const joins = (i) => body.region[i] === Region.skin && other.has(key(i));
+  const light = [];
   for (let i = 0; i < body.count; i++) {
-    if (body.part[i] !== part || body.region[i] !== Region.skin || !other.has(key(i))) continue;
-    const [u, v] = [body.uv[i * 2] * cells, body.uv[i * 2 + 1] * cells];
-    for (let y = Math.max(0, Math.floor(v - 20)); y < Math.min(cells, v + 20); y++)
-      for (let x = Math.max(0, Math.floor(u - 20)); x < Math.min(cells, u + 20); x++) g[y * cells + x] = Math.max(g[y * cells + x], smooth(20, 1, Math.hypot(x + 0.5 - u, y + 0.5 - v)));
-    const k = (Math.min(size - 1, Math.floor((v / cells) * size)) * size + Math.min(size - 1, Math.floor((u / cells) * size))) * 4;
-    for (let a = 0; a < 3; a++) sum[a] += toLinear[px[k + a]];
-    sum[3]++;
+    if (body.part[i] !== part || !joins(i)) continue;
+    const k = (Math.min(size - 1, Math.floor(body.uv[i * 2 + 1] * size)) * size + Math.min(size - 1, Math.floor(body.uv[i * 2] * size))) * 4;
+    light.push(luma([toLinear[px[k]], toLinear[px[k + 1]], toLinear[px[k + 2]]]));
   }
-  return { near: (u, v) => g[Math.floor(v * cells) * cells + Math.floor(u * cells)], mean: sum.map((v) => v / Math.max(1, sum[3])) };
+  light.sort((a, b) => a - b);
+  return { near: around(body, part, joins, 20), light: light[light.length >> 1] ?? 1 };
 }
 
 /** How deep in a crease every texel lies, from the slopes around it at several widths: 1 on the flat. */
@@ -187,6 +197,10 @@ function hairOf(px, size, body, map) {
   const spread = [0, 1, 2].map((a) => sets.reduce((s, l, i) => s + l.reduce((t, c) => t + (c[a] - mid[i][a]) ** 2, 0) / l.length, 0.01));
   const axis = [0, 1, 2].map((a) => (mid[1][a] - mid[0][a]) / spread[a]);
   const reach = axis.reduce((s, v, a) => s + v * (mid[1][a] - mid[0][a]), 0);
+  // Lids are as dark as hair.
+  const eyes = [];
+  for (let i = 0; i < body.count; i++) if (body.region[i] === Region.eye) eyes.push([body.pos[i * 3], body.pos[i * 3 + 1], body.pos[i * 3 + 2]]);
+  const lids = around(body, 1, (i) => (body.region[i] === Region.skin || body.region[i] === Region.scalp) && eyes.some((e) => Math.hypot(e[0] - body.pos[i * 3], e[1] - body.pos[i * 3 + 1], e[2] - body.pos[i * 3 + 2]) < 0.008), 4);
   // The scalp, widened by a few hairs' length.
   const cell = 16;
   const n = size / cell;
@@ -210,7 +224,7 @@ function hairOf(px, size, body, map) {
       const gap = mid[1][k] - mid[0][k];
       if (Math.abs(gap) > 0.7) least = Math.min(least, (off / gap) * 1.3);
     }
-    near[i] = smooth(0.28, 0.72, Math.min(t, least)) * smooth(0.42, 0.62, w);
+    near[i] = smooth(0.28, 0.72, Math.min(t, least)) * smooth(0.42, 0.62, w) * (1 - lids(x / size, y / size));
   }
   return near;
 }
@@ -220,7 +234,7 @@ export function bakeTextures(body, out, plain) {
   const { tex, tones } = body;
   const size = LARGE;
   const write = (rgba, w, h, name, sizes, opts = {}) => {
-    for (const [end, high, quality] of sizes) webp(rgba, w, h, join(out, `${name}${end}.webp`), { quality, scale: high / h, ...opts });
+    for (const [end, high, quality] of sizes) avif(rgba, w, h, join(out, `${name}${end}`), { quality, scale: high / h, ...opts });
   };
   const relief = (t, name, quality) => {
     const normal = pixels(t.normal, SIZE).data;
@@ -234,7 +248,7 @@ export function bakeTextures(body, out, plain) {
         flat[row + SIZE + x] = normal[k + 1];
         flat[row + SIZE * 2 + x] = g ? Math.round(Math.sqrt((g[k] * 0.3 + g[k + 1] * 0.59 + g[k + 2] * 0.11) / 255) * 255) : 90;
       }
-    write(flat, SIZE * 3, SIZE, name, [['', SIZE, quality], ['.s', SMALL, 68]], { gray: true });
+    write(flat, SIZE * 3, SIZE, name, [['', SIZE, quality], ['.s', SMALL, 55]], { gray: true });
   };
   let face = 0;
   let tone = null;
@@ -273,7 +287,7 @@ export function bakeTextures(body, out, plain) {
         // Any head goes with any body: both have the same tone where they meet.
         const j = joint.near((i % size) / size, Math.floor(i / size) / size);
         for (let a = 0; a < 3; a++) {
-          const gain = (((to[a] * own * m[3]) / m[a]) ** 0.8 * bright) ** (1 - j) * (tone[a] / joint.mean[a]) ** j;
+          const gain = ((to[a] * own * m[3]) / m[a]) ** (0.8 + 0.2 * j) * bright ** (1 - j) * (face / joint.light) ** j;
           px[k + a] = encode(toLinear[px[k + a]] * (1 + (gain - 1) * w) * (0.55 + 0.45 * deep[i]));
         }
       } else if (part === 0 && (r === Region.upper || r === Region.lower || r === Region.shoe)) {
@@ -293,17 +307,17 @@ export function bakeTextures(body, out, plain) {
       // Never quite zero: some decoders drop the colour of clear pixels.
       px[k + 3] = Math.round(8 + (hair ? hair[i] : cloth) * 247);
     }
-    write(px, size, size, name, [['.l', LARGE, quality], ['', SIZE, 80], ['.s', SMALL, 74]], { exact: true });
+    write(px, size, size, name, [['.l', LARGE, quality], ['', SIZE, 62], ['.s', SMALL, 60]]);
   };
   const n = body.name;
-  for (const [t, part, name, quality] of [[tex.head, 1, 'head', 58], [tex.body, 0, 'body', 45]]) {
+  for (const [t, part, name, quality] of [[tex.head, 1, 'head', 50], [tex.body, 0, 'body', 42]]) {
     colour(t, part, pixels(t.normal, size).data, `${n}.${name}`, quality);
-    relief(t, `${n}.${name}.n`, 50);
+    relief(t, `${n}.${name}.n`, 47);
   }
   if (tex.extra.color) {
     const px = Buffer.from(pixels(tex.extra.color, SIZE).data);
     if (tex.hat) for (let i = 3; i < px.length; i += 4) px[i] = 255;
-    write(px, SIZE, SIZE, `${n}.extra`, [['', SIZE, 74], ['.s', SMALL, 68]], { exact: true });
+    write(px, SIZE, SIZE, `${n}.extra`, [['', SIZE, 55], ['.s', SMALL, 55]]);
   }
   return tone;
 }
@@ -332,7 +346,7 @@ export function bakeFabrics(raw, out) {
         flat[row + SIZE] = n[i * 4 + 1];
         flat[row + SIZE * 2] = Math.min(255, Math.round((light[i] / around(x, y)) * 127));
       }
-    for (const [end, quality, scale] of [['', 62, 1], ['.s', 60, SMALL / SIZE]]) webp(flat, SIZE * 3, SIZE, join(out, `${name}.n${end}.webp`), { quality, scale, gray: true });
+    for (const [end, quality, scale] of [['', 48, 1], ['.s', 55, SMALL / SIZE]]) avif(flat, SIZE * 3, SIZE, join(out, `${name}.n${end}`), { quality, scale, gray: true });
   }
 }
 
@@ -363,7 +377,7 @@ export function bakeShared(out) {
         flat[row + SIZE] = byte(0.5 + (at(x, y + 2) - at(x, y - 2)) * gain);
         flat[row + SIZE * 2] = byte(tone(at(x, y)));
       }
-    for (const [file, quality, scale] of [[`${name}.n`, 62, 1], [`${name}.n.s`, 60, SMALL / SIZE]]) webp(flat, SIZE * 3, SIZE, join(out, `${file}.webp`), { quality, scale, gray: true });
+    for (const [file, quality, scale] of [[`${name}.n`, 48, 1], [`${name}.n.s`, 55, SMALL / SIZE]]) avif(flat, SIZE * 3, SIZE, join(out, file), { quality, scale, gray: true });
   };
 
   // Creases run along slanted lines that bend and fade out.

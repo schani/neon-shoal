@@ -500,7 +500,7 @@ export function beanie(body, layer) {
     const z = head[2] + Math.cos(a) * (r + push_);
     return [Math.sin(a) * (r + push_), line(z) + y0, z];
   });
-  const rings = [ring(0.002, 0), ring(0.001, 0.006), ring(0.018, 0.0085), ring(0.036, 0.007), ring(0.04, 0.001)];
+  const rings = [ring(0.002, 0), ring(0.001, 0.003), ring(0.018, 0.0055), ring(0.036, 0.0045), ring(0.04, 0.0005)];
   const made = rings.map((r) => r.map((q, i) => cuff.at(q, unit([q[0], 0, q[2] - head[2]]), [(i / n * 2 - 1) * Math.PI * 0.09 + 0.5, (q[1] - head[1]) * 0.8 + 0.2])));
   for (let j = 1; j < rings.length; j++) for (let i = 0; i < n; i++) cuff.face(made[j - 1][i], made[j - 1][i + 1], made[j][i + 1], made[j][i]);
   cuff.into(0, 1, 2);

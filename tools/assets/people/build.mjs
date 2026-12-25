@@ -14,7 +14,7 @@ import { bakeBody, spans } from './bodies.mjs';
 import { bakeClip, CLIPS, REACH } from './clips.mjs';
 import { bundle, Indices, optimize, packBeast, pick, POSITION_SCALE, Vertices } from './pack.mjs';
 import { BONES, MOVED, PARENT } from './rig.mjs';
-import { bakeFabrics, bakeShared, bakeTextures, webp } from './textures.mjs';
+import { avif, bakeFabrics, bakeShared, bakeTextures } from './textures.mjs';
 import * as wardrobe from './wardrobe.mjs';
 
 const [raw, out, what, ...names] = process.argv.slice(2);
@@ -50,11 +50,12 @@ if (what === 'motion') {
   const indices = new Indices();
   const avatars = [];
   const WIDTHS = { pos: 3, nrm: 3, uv: 2, bone: 4, weight: 4, flag: 4 };
-  /** Triangle ranges per level. */
+  /** Triangle ranges per level. Belongings are made in four, bodies in six. */
   const wear = (p) => {
     const { order, lists } = optimize(p.count, p.lods);
     const base = vertices.add(pick(p, order, WIDTHS));
-    return lists.map((l) => indices.add(l, base));
+    const ranges = lists.map((l) => indices.add(l, base));
+    return [0, 1, 1, 2, 3, 3].map((l) => ranges[l]);
   };
   // Cloth without a photograph shares the layer after the last body.
   const plain = AVATARS.length * 2;
@@ -104,5 +105,5 @@ if (what === 'motion') {
   const { table, data } = bundle({ ...streams, index: indices.stream() });
   save('beasts.bin', data);
   save('beasts.json', JSON.stringify({ scale: SCALE, streams: table, models }));
-  if (!names.includes('shapes')) beastTextures(join(raw, 'beasts'), out, webp);
+  if (!names.includes('shapes')) beastTextures(join(raw, 'beasts'), out, avif);
 }

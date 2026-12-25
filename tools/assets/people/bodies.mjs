@@ -10,7 +10,7 @@ import { BONES, FACE, HEM, INDEX, keeper, loadFbx, THREE } from './rig.mjs';
 export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20, cap: 21, rib: 22 };
 export const PARTS = ['body', 'head', 'extra'];
 /** Triangles per level, solid and cut-out hair. */
-const LEVELS = [[1e9, 1e9], [3000, 260], [900, 90], [260, 0]];
+const LEVELS = [[1e9, 1e9], [3000, 260], [1500, 150], [750, 90], [380, 50], [180, 0]];
 
 const files = (dir, tag) => {
   const f = readdirSync(dir).find((n) => n.includes(tag) && !n.includes('glasses') && n.endsWith('.png'));

@@ -207,14 +207,14 @@ function cinema(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole): v
   canopy(w, c, k, x0, x1, reach, y0, y1, 0.15 + 0.6 * v(7), c.frnd(e, 42));
   const [bw, bh] = [x1 - x0 - 0.3 - 1.3 * v(7), y1 - y0 - 0.1];
   const y = (y0 + y1 - bh) / 2;
-  lit(w.stream('core'), 0xffe6c4, 0.24).rect(m - bw / 2, y, m + bw / 2, y + bh, reach + 0.03);
+  lit(w.stream('core'), 0xffdcae, 0.36).rect(m - bw / 2, y, m + bw / 2, y + bh, reach + 0.03);
   const film = Math.floor(v(9) * FILMS.length);
   w.stream('detail').surface(Mat.plastic, 0x1d1a1a, { wear: 0.5 });
-  lettering(w, FILMS[(film + e) % FILMS.length]!, m, y + bh * 0.52, reach + 0.036, bh * 0.38, bw - 0.16, (i) => c.frnd(e, 520 + i));
+  lettering(w, FILMS[(film + e * 3 + c.cell) % FILMS.length]!, m, y + bh * 0.52, reach + 0.036, bh * 0.38, bw - 0.16, (i) => c.frnd(e, 520 + i));
   lettering(w, TIMES[Math.floor(c.frnd(e, 45) * TIMES.length)]!, m, y + bh * 0.1, reach + 0.036, bh * 0.3, bw - 0.16, (i) => c.frnd(e, 550 + i));
   chrome(w.stream('detail'));
   for (const yy of [y - 0.04, y + bh]) w.box(m - bw / 2 - 0.04, yy, reach, m + bw / 2 + 0.04, yy + 0.04, reach + 0.05, 'k');
-  face(w, m - bw / 2, y, m + bw / 2, y + bh, reach + 0.1, 0xfff0d8, 0.3, 0.6);
+  face(w, m - bw / 2, y, m + bw / 2, y + bh, reach + 0.1, 0xffdcae, 0.36, 0.8);
   for (const s of [-1, 1]) if (c.frnd(e, 49 + s) < 0.8) poster(w, m + s * (half + 0.4) - 0.28, m + s * (half + 0.4) + 0.28, 0.85 + 0.2 * v(8), 1.8 + 0.2 * v(8), c.frnd(e, 47 + s));
   w.anchor('door', m, 0, 0.9);
 }
