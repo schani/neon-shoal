@@ -205,8 +205,8 @@ export class Wardrobe implements Tailor {
     const going = takes ?? stroll;
     // Whoever is held up on their way does something with their hands.
     if (pose < 0 && going.right === Hold.free && going.left === Hold.free) return HELD_UP[Math.floor(seed * 997) % HELD_UP.length]!;
-    // Those with their arms full stop as they are.
-    if (pose < 0 || LADEN.has(going.right)) return going;
+    // Those on their way with their arms full stop as they are.
+    if (pose < 0 || (LADEN.has(going.right) && i < this.crowd.walkers.low)) return going;
     // Nobody sweeps in a suit.
     const at = pose === Pose.work && this.crowd.avatars[look.avatar]!.role === 'suit' ? Pose.wait : pose;
     const brolly = rainy && carriesBrolly(look);

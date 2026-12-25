@@ -222,13 +222,14 @@ export class Architecture {
     if (old?.key === key) return false;
     this.release(id);
     const { chunks, ...rest } = this.build(cell, level);
-    this.engine.geometry.set(id, chunks);
     rest.anchors.push(...this.outlooks(cell, level, { chunks, props: rest.props }));
     const footing = level === 1 ? overStreet(this.town, cell, { chunks, ...rest }) : [];
     const steps = level === 1 ? doorsteps(rest.anchors) : [];
     const feet = [...footing, ...steps].reduce((h, v) => (Math.imul(h, 31) + Math.round(v * 20)) | 0, 0);
     if (feet !== (old?.feet ?? 0)) for (let k = 0; k < 4; k++) if (isStreet(this.town, this.town.neighbor(cell, k))) this.dirty.add(this.town.neighbor(cell, k) * LEVELS);
     this.rooms.set(id, { key, footing, doorsteps: steps, feet, ...rest });
+    // Takes the arrays along.
+    this.engine.geometry.set(id, chunks);
     return true;
   }
 

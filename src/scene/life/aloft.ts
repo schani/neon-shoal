@@ -22,8 +22,11 @@ const PARTY = [2, 12] as const;
 const TALK = [0.7, 1.7] as const;
 /** Strangers looked at before one of them steps out. */
 const TRIES = 12;
-/** Places looked at per frame. */
+/** Places looked at per frame, and for how many milliseconds after a cut, until everybody is out. */
 const ROUND = 48;
+const BRIEF = 4;
+/** And at once while the town changes. */
+const STRIDE = 300;
 /** Nobody appears closer to the camera than this, and in a new house only after so many seconds. */
 const PRIVACY = 16;
 const WAIT = 1.5;
@@ -81,6 +84,8 @@ export class Aloft {
   private free = ALOFT;
   private short = false;
   private turn = 0;
+  /** Places not looked at since the last cut. */
+  private rest = 0;
   private frame = 0;
   private met = 0;
   private homely = 0;
@@ -92,6 +97,7 @@ export class Aloft {
     private readonly sight: Sight,
     private readonly tailor: Tailor,
     private readonly alike: Lookalikes,
+    private readonly clock = (): number => performance.now(),
   ) {
     this.first = walkers.x.length - ALOFT;
     walkers.low = this.first;
@@ -102,11 +108,13 @@ export class Aloft {
     return this.at.reduce((n, p) => n + (p < 0 ? 0 : 1), 0);
   }
 
-  /** The town changed; `homely` is 1 in a hamlet and 0 in a city. Whoever still has their place stays. */
-  rebuild(outlooks: readonly Anchor[], homely: number, fresh: boolean): void {
+  /** The town changed; `homely` is 1 in a hamlet and 0 in a city. Whoever still has their place stays. In small steps. */
+  *rebuild(outlooks: readonly Anchor[], homely: number, fresh: boolean): Generator<void, void> {
+    const places = yield* this.choose(outlooks);
     const known = new Map(this.places.map((p, i) => [p.id, this.row[i]!]));
     this.homely = homely;
-    this.places = this.choose(outlooks);
+    this.places = places;
+    [this.turn, this.rest] = [0, this.rest && places.length];
     this.row = new Int16Array(this.places.length).fill(-1);
     this.at.fill(-1);
     this.free = ALOFT;
@@ -122,13 +130,15 @@ export class Aloft {
   }
 
   /** Who could be where, doing what. */
-  private choose(anchors: readonly Anchor[]): Place[] {
+  private *choose(anchors: readonly Anchor[]): Generator<void, Place[]> {
     const { town } = this;
     const out: Place[] = [];
     const floors = new Map<string, Anchor[]>();
     const put = (a: Anchor, kind: Kind, turn: number, pose: number, yaw = facing(a.dx, a.dz)): number =>
       out.push({ id: `${kind}:${Math.round(a.x * 10)}:${Math.round(a.y * 10)}:${Math.round(a.z * 10)}`, kind, x: a.x, y: a.y, z: a.z, yaw, pose, quarter: roomStyle(town.rooms[a.part]!), turn, mates: [] }) - 1;
+    let done = 0;
     for (const a of anchors) {
+      if (++done % STRIDE === 0) yield;
       if (a.kind !== 'window') {
         if (this.walled(a)) continue;
         const key = `${a.part}:${Math.round(a.y)}`;
@@ -139,11 +149,12 @@ export class Aloft {
       put({ ...a, x: a.x - a.dx * BACK, z: a.z - a.dz * BACK }, 'window', r, r * 7919 % 1 < 0.6 && a.size > 0.7 ? Pose.watch : Pose.phone);
     }
     for (const list of floors.values()) {
+      if ((done += list.length) % STRIDE < list.length) yield;
       const [{ part, y }] = list as [Anchor];
       const kind = y > levelTop(part % LEVELS) - 1 ? 'roof' : 'balcony';
       const turn = hash(part, Math.round(y * 10), 3);
       const most = kind === 'roof' ? PARTY[0] + Math.floor(hash(part, 5) * (PARTY[1] - PARTY[0] + 1)) : list.length;
-      const left = [...list].sort((a, b) => hash(Math.round(a.x * 20), Math.round(a.z * 20), 7) - hash(Math.round(b.x * 20), Math.round(b.z * 20), 7));
+      const left = list.map((a) => [hash(Math.round(a.x * 20), Math.round(a.z * 20), 7), a] as const).sort(([a], [b]) => a - b).map(([, a]) => a);
       for (let n = 0; n < most && left.length; ) {
         const a = left.shift()!;
         const r = hash(Math.round(a.x * 20), Math.round(a.z * 20), 11);
@@ -164,6 +175,7 @@ export class Aloft {
         n++;
       }
     }
+    yield;
     // Rows go to those most likely to be there.
     const order = out.map((_, i) => i).sort((a, b) => out[a]!.turn - out[b]!.turn);
     const now = new Int32Array(out.length);
@@ -241,17 +253,19 @@ export class Aloft {
       this.stale.fill(1);
     }
     const shares = { roof: this.share('roof', busy, rain), balcony: this.share('balcony', busy, rain), window: this.share('window', busy, rain) };
-    if (cut) this.turn = 0;
+    if (cut) [this.turn, this.rest] = [0, places.length];
     if (!this.turn) this.short = places.reduce((n, p) => n + (p.turn < shares[p.kind] ? 1 : 0), 0) > ALOFT;
     const near = (p: Place): boolean => !this.short || (view.sees(p.x, p.y + 1, p.z, SOON) && sight.clear(p.x, p.z, p.y + 2));
     if (cut) for (let r = 0; r < ALOFT; r++) if (at[r]! >= 0 && !near(places[at[r]!]!)) this.empty(r);
-    for (let k = cut ? places.length : Math.min(ROUND, places.length); k > 0; k--) {
+    const until = this.clock() + BRIEF;
+    for (let k = this.rest || Math.min(ROUND, places.length); k > 0 && (!this.rest || this.clock() < until); k--) {
       const i = this.turn;
       this.turn = (i + 1) % places.length;
       const p = places[i]!;
       const out = p.turn < shares[p.kind] && near(p);
       const r = row[i]!;
-      if (cut || !view.sees(p.x, p.y + 1, p.z, BODY)) {
+      if (this.rest || !view.sees(p.x, p.y + 1, p.z, BODY)) {
+        this.rest = Math.max(0, this.rest - 1);
         if (r >= 0 && (!out || this.stale[r])) this.empty(r);
         if (out && row[i]! < 0) this.fill(i, 1);
       } else if (r >= 0) this.going[r] = out ? 0 : 1;

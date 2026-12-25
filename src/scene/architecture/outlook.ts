@@ -27,22 +27,23 @@ const meshes = ({ chunks }: Pick<Drawing, 'chunks'>): MeshChunk[] => [chunks.cor
 function cuts(drawn: readonly MeshChunk[], heights: readonly number[]): Cut[] {
   const out: Cut[] = heights.map(() => []);
   const [low, high] = [Math.min(...heights), Math.max(...heights)];
+  const cross = (cut: Cut, p: Float32Array, i: number, j: number, h: number): void => {
+    const y0 = p[i + 1]!;
+    const y1 = p[j + 1]!;
+    if (y0 < h === y1 < h) return;
+    const s = (h - y0) / (y1 - y0);
+    cut.push(p[i]! + (p[j]! - p[i]!) * s, p[i + 2]! + (p[j + 2]! - p[i + 2]!) * s);
+  };
   for (const { position: p, index } of drawn)
     for (let t = 0; t < index.length; t += 3) {
-      const [a, b, c] = [index[t]! * 3, index[t + 1]! * 3, index[t + 2]! * 3];
-      const [ya, yb, yc] = [p[a + 1]!, p[b + 1]!, p[c + 1]!];
-      if ((ya < low && yb < low && yc < low) || (ya > high && yb > high && yc > high)) continue;
+      const a = index[t]! * 3;
+      const b = index[t + 1]! * 3;
+      const c = index[t + 2]! * 3;
+      if (Math.max(p[a + 1]!, p[b + 1]!, p[c + 1]!) < low || Math.min(p[a + 1]!, p[b + 1]!, p[c + 1]!) > high) continue;
       for (let k = 0; k < heights.length; k++) {
-        const h = heights[k]!;
-        const cross = (i: number, j: number): void => {
-          const [y0, y1] = [p[i + 1]!, p[j + 1]!];
-          if (y0 < h === y1 < h) return;
-          const s = (h - y0) / (y1 - y0);
-          out[k]!.push(p[i]! + (p[j]! - p[i]!) * s, p[i + 2]! + (p[j + 2]! - p[i + 2]!) * s);
-        };
-        cross(a, b);
-        cross(b, c);
-        cross(c, a);
+        cross(out[k]!, p, a, b, heights[k]!);
+        cross(out[k]!, p, b, c, heights[k]!);
+        cross(out[k]!, p, c, a, heights[k]!);
       }
     }
   return out;
@@ -52,8 +53,10 @@ function cuts(drawn: readonly MeshChunk[], heights: readonly number[]): Cut[] {
 function reach(cut: Cut, x: number, z: number, dx: number, dz: number, far: number): number {
   let least = far;
   for (let i = 0; i < cut.length; i += 4) {
-    const [ax, az] = [cut[i]! - x, cut[i + 1]! - z];
-    const [ex, ez] = [cut[i + 2]! - cut[i]!, cut[i + 3]! - cut[i + 1]!];
+    const ax = cut[i]! - x;
+    const az = cut[i + 1]! - z;
+    const ex = cut[i + 2]! - cut[i]!;
+    const ez = cut[i + 3]! - cut[i + 1]!;
     const det = dx * ez - dz * ex;
     if (Math.abs(det) < 1e-9) continue;
     const t = (ax * ez - az * ex) / det;
@@ -67,8 +70,10 @@ function reach(cut: Cut, x: number, z: number, dx: number, dz: number, far: numb
 function gap(cut: Cut, x: number, z: number): number {
   let least = Infinity;
   for (let i = 0; i < cut.length; i += 4) {
-    const [ax, az] = [cut[i]!, cut[i + 1]!];
-    const [dx, dz] = [cut[i + 2]! - ax, cut[i + 3]! - az];
+    const ax = cut[i]!;
+    const az = cut[i + 1]!;
+    const dx = cut[i + 2]! - ax;
+    const dz = cut[i + 3]! - az;
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
     least = Math.min(least, (ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2);
   }
@@ -104,20 +109,25 @@ export function floors(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number,
     for (let t = 0; t < index.length; t += 3) {
       const a = index[t]! * 3;
       const ya = p[a + 1]!;
-      // Upright, or on another storey.
-      if (Math.abs((normal[index[t]!]! << 16) >> 24) < 38 || ya > ground + 4 || ya < ground - 2) continue;
-      const [b, c] = [index[t + 1]! * 3, index[t + 2]! * 3];
+      // On another storey, or upright.
+      if (ya > ground + 4 || ya < ground - 2 || Math.abs((normal[index[t]!]! << 16) >> 24) < 38) continue;
+      const b = index[t + 1]! * 3;
+      const c = index[t + 2]! * 3;
       const ax = p[a]!, az = p[a + 2]!, bx = p[b]! - ax, bz = p[b + 2]! - az, cx = p[c]! - ax, cz = p[c + 2]! - az;
-      const area = bx * cz - bz * cx;
-      if (Math.abs(area) < 1e-6) continue;
-      const [yb, yc] = [p[b + 1]! - ya, p[c + 1]! - ya];
+      // Most lie between the points.
       const i0 = Math.max(0, Math.ceil((ax + Math.min(0, bx, cx) - x0) / STEP));
       const i1 = Math.min(nx - 1, Math.floor((ax + Math.max(0, bx, cx) - x0) / STEP));
+      if (i0 > i1) continue;
       const j0 = Math.max(0, Math.ceil((az + Math.min(0, bz, cz) - z0) / STEP));
       const j1 = Math.min(nz - 1, Math.floor((az + Math.max(0, bz, cz) - z0) / STEP));
+      const area = bx * cz - bz * cx;
+      if (j0 > j1 || Math.abs(area) < 1e-6) continue;
+      const yb = p[b + 1]! - ya;
+      const yc = p[c + 1]! - ya;
       for (let j = j0; j <= j1; j++)
         for (let i = i0; i <= i1; i++) {
-          const [x, z] = [x0 + i * STEP - ax, z0 + j * STEP - az];
+          const x = x0 + i * STEP - ax;
+          const z = z0 + j * STEP - az;
           const u = (x * cz - z * cx) / area;
           const v = (bx * z - bz * x) / area;
           if (u < -0.01 || v < -0.01 || u + v > 1.01) continue;
@@ -126,8 +136,9 @@ export function floors(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number,
         }
     }
   const even = (i: number): boolean => Math.abs(top[i]! - ground) < TREAD;
+  const row = (i: number): boolean => even(i - 1) && even(i) && even(i + 1);
   const free: number[] = [];
-  for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) if ([-1, 0, 1].every((v) => [-1, 0, 1].every((u) => even((j + v) * nx + i + u)))) free.push(j * nx + i);
+  for (let j = 1; j < nz - 1; j++) for (let i = j * nx + 1; i < j * nx + nx - 1; i++) if (row(i) && row(i - nx) && row(i + nx)) free.push(i);
   if (!free.length) return [];
 
   const props = footing({ chunks: {}, props: drawing.props }, ground);
@@ -140,7 +151,7 @@ export function floors(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number,
     const [x, z] = [x0 + (at % nx) * STEP, z0 + Math.floor(at / nx) * STEP];
     if (out.some((o) => Math.hypot(o.x - x, o.z - z) < apart)) continue;
     const near = (px: number, pz: number): boolean => Math.abs(px - x) < ROOM && Math.abs(pz - z) < ROOM;
-    if (props.some((px, i) => !(i & 1) && near(px, props[i + 1]!)) || Math.min(gap(shins, x, z), gap(elbows, x, z), gap(eyes, x, z)) < ROOM) continue;
+    if (props.some((px, i) => !(i & 1) && near(px, props[i + 1]!)) || [eyes, elbows, shins].some((cut) => gap(cut, x, z) < ROOM)) continue;
     const views = Array.from({ length: ROSE }, (_, k) => [Math.sin((k / ROSE) * 2 * Math.PI), Math.cos((k / ROSE) * 2 * Math.PI)] as const).filter(([dx, dz]) => reach(eyes, x, z, dx, dz, FREE) === FREE);
     if (views.length < ROSE / 6) continue;
     // Towards the edge of the floor that is nearest, and where there is a view.
