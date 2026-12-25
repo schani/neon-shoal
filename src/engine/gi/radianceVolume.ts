@@ -74,7 +74,7 @@ export class RadianceVolume {
     this.sun = new SunMap(this.field);
     this.lamps = new Lights(renderer, this.field);
     this.lights = new LightTree(this.field, this.jobs);
-    this.probes = new ProbeField(this.field, this.sun, this.lights, this.jobs);
+    this.probes = new ProbeField(renderer, this.field, this.sun, this.lights, this.jobs);
     this.glow = new GlowField(this.field, this.probes, this.lamps, this.jobs);
     for (let b = 0; b < BRICK_COUNT; b++) this.fresh.push(b);
   }

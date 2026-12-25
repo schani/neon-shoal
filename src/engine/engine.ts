@@ -8,16 +8,21 @@ import { type Stream, STREAMS } from './geometry/meshWriter';
 import { RadianceVolume } from './gi/radianceVolume';
 import { G } from './globals';
 import type { Lights } from './lights/lights';
+import { gpuDevice } from './materials/bake';
 import { createCityMaterials } from './materials/cityMaterial';
 import { FieldLens } from './materials/fieldLens';
 import { PartAnim } from './materials/partAnim';
 import type { N } from './nodes';
+import { gauge } from './pipeline/gauge';
 import { Pipeline, type Quality } from './pipeline/pipeline';
+import { FEATURES } from './pipeline/quality';
 import { ambientOcclusion, hybridReflection } from './pipeline/screenLight';
 import { Props } from './props/props';
+import { ask, patience, type Trouble } from './pulse';
 import { CityGeometry } from './scene-gpu/cityGeometry';
 import { Views } from './scene-gpu/views';
 import { Sky } from './sky/sky';
+import { setTextureDetail } from './textures/textureArray';
 import { Fleet } from './vehicles/fleet';
 import { Water } from './water/water';
 import { Roofs } from './weather/roofs';
@@ -47,6 +52,8 @@ const WANTED_LIMITS = [
 
 /** Part ids beyond the town's own, for animated geometry that is not a room. The first one is the room count. */
 export const SPARE_PARTS = 8192;
+/** Seconds the slowest chip may take over a few shaders. */
+const COMPILE = 120;
 
 /** Facade over the GPU and audio. The scene layer talks to this and nothing below it. */
 export class Engine {
@@ -77,9 +84,13 @@ export class Engine {
   readonly loading: Promise<unknown>[] = [];
   readonly stats: EngineStats = { fps: 0, cpuMs: 0, gpuMs: 0, triangles: 0, drawCalls: 0 };
 
+  private frames = 0;
+  private silent = (_: boolean): void => {};
+
   private constructor(
     readonly renderer: WebGPURenderer,
     partCount: number,
+    quality: Quality,
   ) {
     this.gi = new RadianceVolume(renderer);
     this.lights = this.gi.lamps;
@@ -106,22 +117,50 @@ export class Engine {
     for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
     this.scene.add(this.sun, this.sun.target);
-    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.lights);
+    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.lights, quality);
   }
 
-  static async create(canvas: HTMLCanvasElement, partCount: number): Promise<Engine> {
-    const { limits } = (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })) ?? {};
-    const requiredLimits = Object.fromEntries(WANTED_LIMITS.flatMap(([k, v]) => (limits ? [[k, Math.min(v, limits[k])]] : [])));
+  /** `tell` hears of trouble with the graphics chip, and null when it is over. Without a `quality` the GPU's speed decides. */
+  static async create(canvas: HTMLCanvasElement, partCount: number, tell: (trouble: Trouble | null) => void, quality?: Quality): Promise<Engine> {
+    const silent = (on: boolean) => tell(on ? 'gpu-silent' : null);
+    const adapter = navigator.gpu && (await ask(navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }), silent));
+    if (!adapter) throw new Error('no-webgpu' satisfies Trouble);
+    const requiredLimits = Object.fromEntries(WANTED_LIMITS.map(([k, v]) => [k, Math.min(v, adapter.limits[k])]));
     const renderer = new WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', requiredLimits });
-    await renderer.init();
-    if (!(renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) throw new Error('no-webgpu');
+    await ask(renderer.init(), silent);
+    const { device } = renderer.backend as unknown as { device?: GPUDevice };
+    // Without a device three falls back to WebGL.
+    if (!device) throw new Error('gpu-silent' satisfies Trouble);
+    const lost = renderer.onDeviceLost.bind(renderer);
+    renderer.onDeviceLost = (info) => {
+      lost(info);
+      tell('gpu-lost');
+    };
     renderer.toneMapping = NoToneMapping;
     renderer.outputColorSpace = LinearSRGBColorSpace;
     renderer.shadowMap.enabled = true;
-    return new Engine(renderer, partCount);
+    const start = quality ?? (await ask(gauge(device), silent));
+    setTextureDetail(device, FEATURES[start].coarser);
+    const engine = new Engine(renderer, partCount, start);
+    engine.silent = silent;
+    void engine.attend(device);
+    return engine;
+  }
+
+  /** Until the first frames are out, make sure that the chip still answers. */
+  private async attend(device: GPUDevice): Promise<void> {
+    while (this.frames < 3) {
+      await ask(device.queue.onSubmittedWorkDone(), this.silent);
+      await new Promise((next) => setTimeout(next, 1000));
+    }
+  }
+
+  get quality(): Quality {
+    return this.pipeline.quality;
   }
 
   setQuality(q: Quality): void {
+    setTextureDetail(gpuDevice(this.renderer), FEATURES[q].coarser);
     this.pipeline.setQuality(q);
   }
 
@@ -145,6 +184,11 @@ export class Engine {
     this.lights.wake(part, G.time.value + delay);
   }
 
+  /** Part of the city goes down to its foot within `SUNK` seconds, and stays there. */
+  sink(part: number, foot: number): void {
+    this.anim.sink(part, foot);
+  }
+
   /** The picture jumps: forget what the last frames looked like. */
   cut(): void {
     this.pipeline.cut();
@@ -153,7 +197,11 @@ export class Engine {
   /** Compile every shader up front, so neither the first frame nor the first room stalls. Progress runs 0..1. */
   async warmup(onProgress: (progress: number) => void = () => {}): Promise<void> {
     await Promise.all(this.loading);
-    await this.pipeline.compile((done, total) => onProgress(done / total));
+    const { heard, stop } = patience(COMPILE, this.silent);
+    await this.pipeline.compile((done, total) => {
+      heard();
+      onProgress(done / total);
+    }).finally(stop);
     await this.texturesReady;
   }
 
@@ -196,6 +244,7 @@ export class Engine {
     this.weather.update(dt, this.camera);
     this.fleet.update(this.camera, this.renderer.domElement.height);
     this.pipeline.render(dt);
+    this.frames++;
     this.pipeline.endTiming(dt);
     const s = this.stats;
     s.cpuMs += (performance.now() - t0 - s.cpuMs) * 0.1;

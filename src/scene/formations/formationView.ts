@@ -1,4 +1,4 @@
-import { Box3, Mesh, Sphere, Vector3 } from 'three/webgpu';
+import { Vector3 } from 'three/webgpu';
 import {
   type Anchor as WriterAnchor,
   type Drawing,
@@ -8,18 +8,13 @@ import {
   type GlowPoint,
   Grass,
   type GrassPatch,
-  castsShadow,
   HoloKit,
-  LAYER_REFLECT,
   type Light,
-  mergeChunks,
-  type MeshChunk,
   MeshWriter,
   type Pool,
   type PropRef,
   SPARE_PARTS,
-  type Stream,
-  STREAMS,
+  SUNK,
   type Vent,
 } from '../../engine';
 import { type Formation, type FormationKind, LEVELS, type Town } from '../../model';
@@ -33,7 +28,6 @@ const BUCKET = 72;
 const BLOCK = 32;
 /** More discoveries than this at once means a city was loaded: no ceremony. */
 const CROWD = 6;
-const LEAVE = 0.55;
 /** Seconds after discovery when lamps, water and holograms come on. */
 const LIGHTS_ON = 0.7;
 /** Kinds with too much in them to draw within one frame. */
@@ -45,8 +39,8 @@ interface Piece {
   formation: Formation;
   key: number;
   bucket: string;
-  chunks: Partial<Record<Stream, MeshChunk>>;
-  bounds: Box3;
+  /** Its geometry in the engine. */
+  unit: number;
   props: PropRef[];
   lights: Light[];
   emitters: Emitter[];
@@ -84,7 +78,7 @@ interface Draft {
 
 interface Leaving {
   piece: Piece;
-  meshes: Mesh[];
+  /** Seconds since it broke. */
   t: number;
 }
 
@@ -99,7 +93,8 @@ export class FormationView {
   private readonly pieces = new Map<string, Piece>();
   private readonly drafts = new Map<string, Draft>();
   private readonly leaving: Leaving[] = [];
-  private readonly meshes = new Map<string, Mesh>();
+  /** Pieces drawn so far. */
+  private drawn = 0;
   private readonly used = new Uint8Array(Math.floor(SPARE_PARTS / BLOCK));
 
   constructor(
@@ -260,22 +255,10 @@ export class FormationView {
     if (switched) this.light();
     for (let i = this.leaving.length - 1; i >= 0; i--) {
       const l = this.leaving[i]!;
-      l.t += dt / LEAVE;
-      const { formation: f } = l.piece;
-      // A small rise before the drop, so the eye is on it when it goes.
-      const s = Math.max(0, 1 - Math.max(0, l.t - 0.18) ** 2 * 1.5 + Math.sin(Math.min(1, l.t / 0.18) * Math.PI) * 0.05);
-      for (const m of l.meshes) {
-        m.scale.set(0.6 + 0.4 * s, s, 0.6 + 0.4 * s);
-        m.position.set(f.x * (1 - m.scale.x), f.y * (1 - s), f.z * (1 - m.scale.z));
-      }
-      const wide = 0.6 + 0.4 * s;
-      this.engine.props.set(`leaving:${f.id}`, l.t < 1 ? l.piece.props.map((p) => ({ ...p, x: f.x + (p.x - f.x) * wide, y: f.y + (p.y - f.y) * s, z: f.z + (p.z - f.z) * wide, scale: p.scale * s })) : []);
-      for (const live of l.piece.lives) live.update(dt, Math.max(0, 1 - l.t));
-      if (l.t < 1) continue;
-      for (const m of l.meshes) {
-        m.geometry.dispose();
-        m.removeFromParent();
-      }
+      l.t += dt;
+      for (const live of l.piece.lives) live.update(dt, Math.max(0, 1 - l.t / SUNK));
+      if (l.t < SUNK) continue;
+      this.engine.props.set(`leaving:${l.piece.formation.id}`, []);
       this.drop(l.piece);
       this.leaving.splice(i, 1);
     }
@@ -327,7 +310,8 @@ export class FormationView {
     // Without free ids the piece still stands, it just does not pop.
     for (const c of Object.values(chunks)) for (let i = 0; i < c.part.length; i++) c.part[i] = blocks ? c.part[i]! + parts : parts;
     for (const p of [...props, ...lights]) p.part = blocks ? p.part + parts : parts;
-    const bounds = Object.values(chunks).reduce((b, c) => b.union(new Box3().setFromArray(c.position)), new Box3());
+    const unit = this.town.rooms.length + this.drawn++;
+    this.engine.geometry.set(unit, chunks);
     if (blocks) s.beats.forEach((b, i) => {
       // A garden that merely grew keeps still, except for what stands on new ground.
       const old = quiet || (parent && (parent.formation.id === f.id || parent.formation.cells.includes(this.town.grid.cellAt(b.x, b.z))));
@@ -343,8 +327,7 @@ export class FormationView {
       formation: f,
       key,
       bucket: `${Math.round(f.x / BUCKET)},${Math.round(f.z / BUCKET)}`,
-      chunks,
-      bounds,
+      unit,
       props,
       lights,
       emitters,
@@ -365,60 +348,22 @@ export class FormationView {
 
   private merge(bucket: string): void {
     const pieces = [...this.pieces.values()].filter((p) => p.bucket === bucket);
-    const bounds = pieces.reduce((b, p) => b.union(p.bounds), new Box3()).getBoundingSphere(new Sphere());
-    // Room for the overshoot of the grow-in.
-    bounds.radius += 2;
     this.engine.props.set(`formation:${bucket}`, pieces.flatMap((p) => p.props));
     this.engine.lights.set(`formation:${bucket}`, pieces.flatMap((p) => p.lights));
-    for (const s of STREAMS) {
-      const key = `${bucket}:${s}`;
-      const parts = pieces.flatMap((p) => p.chunks[s] ?? []);
-      let mesh = this.meshes.get(key);
-      if (!parts.length) {
-        mesh?.geometry.dispose();
-        mesh?.removeFromParent();
-        this.meshes.delete(key);
-        continue;
-      }
-      const geometry = mergeChunks(parts, mesh?.geometry);
-      geometry.boundingSphere = bounds;
-      if (!mesh) {
-        mesh = this.meshOf(s);
-        this.meshes.set(key, mesh);
-      }
-      mesh.geometry = geometry;
-    }
   }
 
-  private meshOf(s: Stream): Mesh {
-    const mesh = new Mesh(undefined, this.engine.city[s]);
-    mesh.name = `formation:${s}`;
-    mesh.renderOrder = s === 'decal' ? 1 : 0;
-    mesh.castShadow = castsShadow(s);
-    mesh.receiveShadow = s !== 'holo';
-    if (s !== 'detail') mesh.layers.enable(LAYER_REFLECT);
-    this.engine.scene.add(mesh);
-    return mesh;
-  }
-
-  /** Let a broken set-piece sink away on its own meshes. */
+  /** Let a broken set-piece sink away. */
   private leave(piece: Piece): void {
     piece.lawn?.dispose();
     piece.lawn?.mesh.removeFromParent();
     piece.lawn = null;
-    const meshes = STREAMS.flatMap((s) => {
-      const c = piece.chunks[s];
-      if (!c) return [];
-      const mesh = this.meshOf(s);
-      mesh.geometry = mergeChunks([c]);
-      mesh.frustumCulled = false;
-      return [mesh];
-    });
+    for (let i = 0; i < piece.blocks * BLOCK; i++) this.engine.sink(piece.parts + i, piece.formation.y);
     this.engine.props.set(`leaving:${piece.formation.id}`, piece.props);
-    this.leaving.push({ piece, meshes, t: 0 });
+    this.leaving.push({ piece, t: 0 });
   }
 
   private drop(piece: Piece): void {
+    this.engine.geometry.set(piece.unit, null);
     for (const l of piece.lives) l.dispose();
     piece.lawn?.dispose();
     piece.lawn?.mesh.removeFromParent();

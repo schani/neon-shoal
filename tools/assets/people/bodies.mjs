@@ -6,14 +6,14 @@ import { Bvh, occlusion } from './bvh.mjs';
 import { pixels, sample } from './pix.mjs';
 import { BONES, FACE, HEM, INDEX, keeper, loadFbx, THREE } from './rig.mjs';
 
-/** What a vertex is made of; the last six belong to wardrobe.mjs. */
-export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18 };
+/** What a vertex is made of; those from the coat on belong to wardrobe.mjs. */
+export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20, cap: 21, rib: 22, news: 23 };
 export const PARTS = ['body', 'head', 'extra'];
 /** Triangles per level, solid and cut-out hair. */
 const LEVELS = [[1e9, 1e9], [3000, 260], [1500, 150], [750, 90], [380, 50], [180, 0]];
 
 const files = (dir, tag) => {
-  const f = readdirSync(dir).find((n) => n.includes(tag) && n.endsWith('.png'));
+  const f = readdirSync(dir).find((n) => n.includes(tag) && !n.includes('glasses') && n.endsWith('.png'));
   return f ? join(dir, f) : null;
 };
 export function texturesOf(dir) {
@@ -47,7 +47,7 @@ export async function bakeBody(dir, name) {
     const groups = g.groups.length ? g.groups : [{ start: 0, count: position.count, materialIndex: 0 }];
     for (const { start, count, materialIndex } of groups) {
       const mat = mats[materialIndex].name;
-      if (/pistol|gun|holster/.test(mat)) continue;
+      if (/pistol|gun|holster|glass/.test(mat)) continue;
       const part = /head/.test(mat) ? 1 : /body/.test(mat) ? 0 : 2;
       const cut = part === 2 && !tex.hat;
       for (let i = start; i < start + count; i++) {
@@ -239,7 +239,8 @@ function classify({ pos, uv, V, tris, tex, count }) {
         if (dist(sample(pic[0], u, v), skin) < SKINNY) skinny++;
       }
       const share = (re) => ids.filter((i) => re.test(main[i])).length / ids.length;
-      if ((skinny * 3) / t.length > 0.6 || (share(/Hand|Finger/) > 0.4 && dist(mean, skin) < 0.13)) r = Region.skin;
+      const tone = (skinny * 3) / t.length;
+      if (tone > 0.6 || (share(/Hand|Finger/) > 0.4 && dist(mean, skin) < 0.16) || (tone > 0.4 && share(/arm|Arm/) > 0.6 && dist(mean, skin) < 0.1)) r = Region.skin;
       else if (share(/Foot|Toe/) > 0.45) r = Region.shoe;
       else if (share(/Thigh|Calf|Foot|Toe/) > 0.5) r = Region.lower;
     }

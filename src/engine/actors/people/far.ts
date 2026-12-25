@@ -8,8 +8,8 @@ import { bakeMips, createBaked, gpuDevice, MIP_WGSL, pipelines } from '../../mat
 import type { N } from '../../nodes';
 import type { PeopleAssets, Range } from './assets';
 import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
-import { Paint, PAINTS, type PeopleTextures, Region } from './material';
-import { CHANNELS, type Poser, Take } from './poser';
+import { Paint, PAINTS, type PeopleTextures, Region, luma } from './material';
+import { CHANNELS, Hold, holds, type Poser } from './poser';
 
 /** Steps of a walk cycle that are photographed, and one more of somebody standing. */
 const STEPS = 8;
@@ -147,7 +147,7 @@ export class FarCrowd {
         for (let p = 0; p < POSES; p++) {
           const k = ((i * 2 + held) * POSES + p) * CHANNELS * 4;
           const [c, frame] = p < STEPS ? [walk, (p / STEPS) * clips[walk]!.count] : [stand, 0];
-          m.set([0, 0, 0, 0, 1, 0, 0.5, this.models[i]!, c, frame, c, frame, 1, clip(a.sex === 'm' ? 'brollyM' : 'brollyF'), 0, held, Take.left, 0, 0, 0, p < STEPS ? 1.3 : 0, 0, held ? 0 : 1, 0, 1, 1, 0, 1], k);
+          m.set([0, 0, 0, 0, 1, 0, 0.5, this.models[i]!, c, frame, c, frame, 1, 0, 0, 0, holds(Hold.free, held ? Hold.umbrella : Hold.free), 0, 0, 0, p < STEPS ? 1.3 : 0, 0, held ? 0 : 1, 0, 1, 1, 0, 1, 0, 1, 0, held], k);
         }
     });
     const slots = sitters.length * 2 * POSES;
@@ -314,7 +314,7 @@ export class FarCrowd {
       const carried: N = form.x.div(cover).toVar();
       const colour = (p: number): N => paints.element(who.mul(PAINTS).add(p));
       const tone = (k: number): N => tones.element(avatar.mul(3).add(k)).rgb;
-      const dyed = (p: number, k: number): N => tone(k).mul(mix(vec3(1), colour(p).rgb, colour(p).w));
+      const dyed = (p: number, k: number): N => mix(tone(k), mix(tone(k), vec3(luma(tone(k))), colour(p).w.sub(1).max(0)).mul(colour(p).rgb), colour(p).w.min(1));
       const albedo: N = look.bitAnd(Tint.coated).equal(Tint.coated).select(colour(Paint.coat).rgb, dyed(Paint.upper, 0)).mul(share.x).toVar();
       albedo.addAssign(dyed(Paint.lower, 1).mul(share.y));
       albedo.addAssign(tone(2).mul(colour(Paint.skin).rgb).mul(share.z));

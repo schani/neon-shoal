@@ -22,8 +22,8 @@ export interface Clip {
 /** Ranges per level of detail. */
 export type Levels = readonly Range[];
 /** Clothes fitted to a body, and things that hang on anybody. */
-export const FITTED = ['hood', 'coat', 'mask', 'straps', 'phones'] as const;
-export const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke'] as const;
+export const FITTED = ['hood', 'coat', 'mask', 'straps', 'phones', 'sling', 'cap', 'beanie', 'glasses'] as const;
+export const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news'] as const;
 
 export interface Avatar {
   name: string;
@@ -42,6 +42,8 @@ export interface Avatar {
   bind: readonly (readonly number[])[];
   lods: readonly { solid: Range; hair: Range }[];
   wear: Readonly<Record<(typeof FITTED)[number], Levels>>;
+  /** What shows of the cut-out hair below a hat. */
+  under: Levels;
 }
 
 /** Length of a leg at rest. */
@@ -94,7 +96,7 @@ export function unpack(table: Readonly<Record<string, Stream>>, bundle: ArrayBuf
 
 /** Everything but the pictures: about 2.5 MB. */
 export async function loadPeople(): Promise<PeopleAssets> {
-  const [info, bodies, track, motion] = await Promise.all([get('people.json').then((r) => r.json()), get('bodies.bin').then((r) => r.arrayBuffer()), get('motion.json').then((r) => r.json()), get('motion.bin').then((r) => r.arrayBuffer()), MeshoptDecoder.ready]);
+  const [info, bodies, track, motion] = await Promise.all([get('cast.json').then((r) => r.json()), get('cast.bin').then((r) => r.arrayBuffer()), get('acts.json').then((r) => r.json()), get('acts.bin').then((r) => r.arrayBuffer()), MeshoptDecoder.ready]);
   const stream = unpack(info.streams, bodies);
   const count = info.streams.position.count as number;
   // Bones, weights and flags travel as one word each, unpacked in the shader.
@@ -117,7 +119,7 @@ export async function loadPeople(): Promise<PeopleAssets> {
       count,
       position: new Int16Array(stream('position').buffer),
       normal: new Int8Array(stream('normal').buffer),
-      uv: new Uint16Array(stream('uv').buffer),
+      uv: new Uint16Array(stream('uv').buffer).map((v) => (v * 65535) / 4095),
       rig,
     },
     index: new Uint32Array(stream('index').buffer),

@@ -42,7 +42,7 @@ export class GrowBuffer {
   reserve(size: number): void {
     const old = this.buffer;
     if (size <= old.size) return;
-    this.buffer = this.create(Math.max(size, old.size * 1.5));
+    this.buffer = this.create(Math.max(size, old.size * 1.2));
     const encoder = this.device.createCommandEncoder({ label: `${this.label} grows` });
     encoder.copyBufferToBuffer(old, 0, this.buffer, 0, old.size);
     this.device.queue.submit([encoder.finish()]);

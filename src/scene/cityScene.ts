@@ -187,7 +187,7 @@ export class CityScene {
     this.findPlaces();
     this.life.rebuild(this.formations, {
       fields: this.fields,
-      street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'berth', 'landing'),
+      street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'berth', 'landing'),
       places: this.formationView.anchors(),
     });
   }
@@ -347,6 +347,10 @@ export class CityScene {
 
   setVolumes(v: { master: number; music: number; effects: number; ambience: number }): void {
     this.engine.audio.setVolumes(v);
+  }
+
+  get quality(): Quality {
+    return this.engine.quality;
   }
 
   setQuality(q: Quality): void {

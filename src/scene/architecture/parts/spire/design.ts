@@ -155,8 +155,16 @@ export const screened = ({ film, b }: Design, cell: number, aspect: Aspect, leve
 
 /** How much of a storey is at work after dark: tenants have one to three floors each. 1 all of it, 0.5 some of its rooms, 0 none. */
 export function late({ b, gesture }: Design, level: number): number {
-  const s = spanOf(b, level, 151, gesture === 'floors' ? 0.65 : 0.4, 1, 3);
-  return !s ? 0 : b.rnd(6100 + s.index) < 0.65 ? 1 : 0.5;
+  const known = gesture === 'floors';
+  const s = spanOf(b, level, 151, known ? 0.8 : 0.4, 1, 3);
+  return !s ? 0 : b.rnd(6100 + s.index) < (known ? 0.8 : 0.65) ? 1 : 0.5;
+}
+
+/** Metres by which a tenant has cut down the sills of a storey, or walled them up to leave a strip of light. Offices keep their windows. */
+export function refit(d: Design, level: number): number {
+  const { b } = d;
+  const s = b.to - b.from + 1 >= TALL ? spanOf(b, level, 152, 0.45, 1, 2) : null;
+  return !s ? 0 : b.rnd(6200 + s.index) < 0.5 ? -0.6 : late(d, level) ? 0 : 0.8;
 }
 
 /** Stable 0..1 values for one wall: of a cell's edge, and of one storey of it. */

@@ -46,7 +46,7 @@ const DETAILED = 6;
 const TOUCH = 0.55;
 const VEIL = 2;
 /** List entries per mesh: body, hair and what they wear, once for the picture and once for shadows. */
-const PARTS = 14;
+const PARTS = 20;
 
 /** Something worn or carried. The clear ones are see-through twins. */
 export type Piece = (typeof FITTED)[number] | (typeof GEAR)[number] | 'clearHood' | 'clearCanopy';
@@ -55,7 +55,11 @@ const CLEAR = new Set<Piece>(['clearHood', 'clearCanopy']);
 const FIT = new Set<Piece>([...FITTED, 'clearHood']);
 
 /** Too small to matter from the fourth mesh on. */
-const SMALL = new Set<Piece>(['mask', 'straps', 'phones', 'phone']);
+const SMALL = new Set<Piece>(['mask', 'straps', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera']);
+/** Sheets, whose shadows would fall on themselves. */
+const SHEETS = new Set<Piece>(['news', 'cover']);
+/** Hair stays under these. */
+const HATS = new Set<Piece>(['cap', 'beanie']);
 
 /** Triangle ranges of everything one material draws, one per level. */
 class Ranges {
@@ -126,11 +130,12 @@ class Batch {
   }
 }
 
-/** One thing somebody has on: which batch draws it, its finest level, whether it may be left out at a distance. */
+/** One thing somebody has on: which batch draws it, its finest level, whether it may be left out at a distance, whether it throws a shadow. */
 interface Part {
   layer: Layer;
   bucket: number;
   small: boolean;
+  casts: boolean;
 }
 
 interface Outfit {
@@ -216,14 +221,15 @@ export class Crowd {
     this.paintAttr.needsUpdate = true;
   }
 
-  /** Who somebody is, and what they have on besides their own clothes; at most seven pieces. */
+  /** Who somebody is, and what they have on besides their own clothes; at most eight pieces. */
   wear(person: number, avatar: number, pieces: readonly Piece[]): void {
     const { ranges } = this;
+    const parts: Part[] = [{ layer: 'solid', bucket: ranges.solid.of(`${avatar}`), small: false, casts: true }];
     // No hair under a hood.
-    const parts: Part[] = (['solid', 'cards'] as const).filter((layer) => layer === 'solid' || !pieces.includes('hood')).map((layer) => ({ layer, bucket: ranges[layer].of(`${avatar}`), small: false }));
+    if (!pieces.includes('hood')) parts.push({ layer: 'cards', bucket: ranges.cards.of(pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`), small: false, casts: true });
     for (const p of pieces) {
       const layer = CLEAR.has(p) ? 'vinyl' : 'solid';
-      parts.push({ layer, bucket: ranges[layer].of(FIT.has(p) ? `${p}${avatar}` : p), small: SMALL.has(p) });
+      parts.push({ layer, bucket: ranges[layer].of(FIT.has(p) ? `${p}${avatar}` : p), small: SMALL.has(p), casts: !SMALL.has(p) && !SHEETS.has(p) });
     }
     const guise = pieces.includes('umbrella') ? Guise.umbrella : pieces.includes('hood') ? Guise.coat : Guise.plain;
     const tint = (pieces.includes('coat') || guise === Guise.coat ? Tint.coated : 0) + (pieces.includes('clearCanopy') ? Tint.clear : 0);
@@ -260,6 +266,7 @@ export class Crowd {
     avatars.forEach((a, i) => {
       ranges.solid.put(`${i}`, a.lods.map((l) => l.solid));
       ranges.cards.put(`${i}`, a.lods.map((l) => l.hair));
+      ranges.cards.put(`under${i}`, a.under);
       for (const f of FITTED) ranges.solid.put(`${f}${i}`, a.wear[f]);
       ranges.vinyl.put(`clearHood${i}`, a.wear.hood);
     });
@@ -355,7 +362,7 @@ export class Crowd {
     if (seen) this.close.see(avatar, d);
     if (near) {
       const level = d < DETAILED ? 2 : d < NEARBY[0] ? 3 : 4;
-      for (const p of parts) if (p.layer === 'solid' && !p.small) this.batches.shadow.add(p.bucket + level, who);
+      for (const p of parts) if (p.layer === 'solid' && p.casts) this.batches.shadow.add(p.bucket + level, who);
       if (d < DETAILED) for (const p of parts) if (p.layer === 'cards') this.batches.locks.add(p.bucket + level, who);
     }
     return slot;

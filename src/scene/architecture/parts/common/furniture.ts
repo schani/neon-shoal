@@ -5,7 +5,7 @@ import { LANE, type Rim } from '../../streetPlan';
 import { type Character, characterAt, stretchAt } from './character';
 import { clustersOf } from './clutter';
 import { edgeIn } from './frames';
-import { blocked, facing } from './gather';
+import { blocked, facing, ring } from './gather';
 import { kerbItemsOf } from './kerbItems';
 import { downlight, HALOGEN } from './lamps';
 import type { Paving } from './paving';
@@ -162,6 +162,13 @@ function atWall(w: MeshWriter, c: DeckCtx, k: number, width: Width, fill: Fill, 
   const from = stands ? kind.wide + 0.5 : l * 0.3;
   if (c.covered) for (const t of [0.1, 0.75]) w.anchor('shelter', from + (l - 0.9 - from) * t, 0, 0.1);
   else if (c.frnd(k, 162) < 0.4) w.anchor('lean', from + (l - 0.9 - from) * c.frnd(k, 163), 0, 0.02);
+  else if (c.frnd(k, 162) < 0.52) facing(w, 'drop', from + (l - 0.9 - from) * c.frnd(k, 163), 0.45);
+  else if (c.frnd(k, 162) < 0.7 && l - from > 1.4) {
+    const x = from + 0.5 + (l - from - 1.4) * c.frnd(k, 163);
+    // Butts go into a tin on the wall.
+    w.stream('detail').surface(Mat.metal, 0x7d8284, { wear: 1 }).box(x - 0.07, 1.02, -WALL_INSET, x + 0.07, 1.24, 0.07 - WALL_INSET, 'k').decal('grime', x - 0.12, 0.6, x + 0.12, 1.05, 0.003 - WALL_INSET, { seed: c.frnd(k, 164), opacity: 0.7 });
+    ring(w, 'smokers', x, -0.25, 0.7, 2 + Math.floor(c.frnd(k, 164) * 1.5), c.frnd(k, 165));
+  }
 }
 
 /** Benches, carts and tables along the water, clear of the railing, and people looking out over it. */

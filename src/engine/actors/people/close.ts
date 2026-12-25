@@ -20,9 +20,10 @@ export const SHARED_AT = NEAR * RELIEFS;
 class Nearest {
   private readonly nearest: number[];
   private readonly held: number[];
+  /** Frame each was last wanted in; infinite while it loads. */
   private readonly used: number[];
   private frame = 0;
-  private busy = false;
+  private loading = 0;
 
   /** `load` fills a place; `move` tells where an avatar is found, or -1. */
   constructor(
@@ -42,7 +43,7 @@ class Nearest {
     if (d < this.nearest[avatar]!) this.nearest[avatar] = d;
   }
 
-  /** Once per frame: fetches what is missing, one avatar at a time, in place of whoever has been away longest. */
+  /** Once per frame: fetches what is missing, two avatars at a time, in place of whoever has been away longest. */
   update(): void {
     const { nearest, held, used } = this;
     this.frame++;
@@ -50,20 +51,29 @@ class Nearest {
     nearest.forEach((d, a) => {
       if (d > this.reach) return;
       const at = held.indexOf(a);
-      if (at >= 0) used[at] = this.frame;
+      if (at >= 0) used[at] = Math.max(used[at]!, this.frame);
       else if (next < 0 || d < nearest[next]!) next = a;
     });
     nearest.fill(Infinity);
-    if (next < 0 || this.busy) return;
+    if (next < 0 || this.loading > 1) return;
     const at = used.indexOf(Math.min(...used));
-    if (used[at] === this.frame) return;
+    if (used[at]! >= this.frame) return;
     if (held[at]! >= 0) this.move(held[at]!, -1);
     held[at] = next;
-    used[at] = this.frame;
-    this.busy = true;
+    used[at] = Infinity;
+    this.loading++;
     Promise.all(this.load(next, at))
-      .then(() => this.move(next, at), (e: unknown) => console.warn(e))
-      .finally(() => (this.busy = false));
+      .then(
+        () => this.move(next, at),
+        (e: unknown) => {
+          console.warn(e);
+          held[at] = -1;
+        },
+      )
+      .finally(() => {
+        used[at] = this.frame;
+        this.loading--;
+      });
   }
 }
 
