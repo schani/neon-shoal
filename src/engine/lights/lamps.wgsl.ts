@@ -265,7 +265,7 @@ fn lampBody(s: LampSurface, b: LampBody, f0: vec3f, v: vec3f, d: f32, kind: f32,
   let edge = pow(1.0 - nv, 2.5);
   if (hair > 0.0) { o.spec += bodyHair(l, s.V, b.along.xyz, b.tint, f0.y * 50.0, edge) * (clamp(nl * 0.6 + 0.4, 0.0, 1.0) * clamp(s.micro * 0.5 + 0.5, 0.0, 1.0) * hair); }
   // Down and stray fibres stand out against a lamp behind them.
-  let behind = 0.4 + 2.6 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 2.0); let down = max(max(s.soft - 0.1, 0.0), max(hair * 0.4, skin * 0.12));
+  let behind = 0.4 + 2.6 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 2.0); let down = max(bodyDown(s.soft), max(hair * 0.4, skin * 0.12));
   o.spec += (sqrt(b.tint) * 0.5 + 0.03) * (edge * behind * clamp((nl + 0.5) / 1.5, 0.0, 1.0) * down / LAMP_PI);
   o.spec *= fall;
   return o;

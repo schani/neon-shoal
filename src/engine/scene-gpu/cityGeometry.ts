@@ -1,6 +1,8 @@
 import { Box3, BufferAttribute, BufferGeometry, Frustum, IndirectStorageBufferAttribute, Matrix4, Mesh, type NodeMaterial, type Scene, Sphere, Vector3, WebGPUCoordinateSystem, type WebGPURenderer } from 'three/webgpu';
 import { castsShadow, type MeshChunk, type Stream, STREAMS } from '../geometry/meshWriter';
 import { LAYER_REFLECT } from '../layers';
+import { lend } from '../lend';
+import { gpuDevice } from '../materials/bake';
 import { ALL_LEVELS, boundsOf, type Clusters, cluster, CLUSTER_WORDS, ERRORS, FREE, place, type Point, TOLERANCE } from './clusters';
 import { GrowBuffer } from './growBuffer';
 import { Heap } from './heap';
@@ -94,23 +96,19 @@ export class CityGeometry {
   private turn = 0;
 
   constructor(renderer: WebGPURenderer, scene: Scene, materials: Record<Stream, NodeMaterial>, views: Views) {
-    const backend = renderer.backend as unknown as { device: GPUDevice; get(o: object): { buffer?: GPUBuffer } };
-    const device = (this.device = backend.device);
+    const device = (this.device = gpuDevice(renderer));
     const { VERTEX, INDEX, STORAGE, INDIRECT, UNIFORM, COPY_DST, COPY_SRC } = GPUBufferUsage;
     const grow = (label: string, usage: number, size: number): GrowBuffer => {
       const b = new GrowBuffer(device, `City ${label}`, usage, size);
       b.onGrow = () => (this.groups = null);
       return b;
     };
-    /** Give a three.js attribute a buffer of our own. */
-    const lend = <T extends BufferAttribute>(attribute: T, b: GrowBuffer): T => {
-      const bind = () => (backend.get(attribute).buffer = b.buffer);
-      bind();
+    const follow = <T extends BufferAttribute>(attribute: T, b: GrowBuffer): T => {
       b.onGrow = () => {
         this.groups = null;
-        bind();
+        lend(renderer, attribute, b.buffer);
       };
-      return attribute;
+      return lend(renderer, attribute, b.buffer);
     };
     this.vertexBuffers = LAYOUT.map(([name, type, items]) => grow(name, VERTEX, (1 << 20) * items * type.BYTES_PER_ELEMENT));
     this.shorts = grow('index store', STORAGE, 1 << 22);
@@ -121,10 +119,9 @@ export class CityGeometry {
     this.view = device.createBuffer({ label: 'City view', size: VIEW_BYTES, usage: UNIFORM | COPY_DST });
     this.args = device.createBuffer({ label: 'City draws', size: this.argData.byteLength, usage: STORAGE | INDIRECT | COPY_DST | COPY_SRC });
 
-    const attributes = LAYOUT.map(([name, type, items, normalized], i) => [name, lend(new BufferAttribute(new type(items), items, normalized), this.vertexBuffers[i]!)] as const);
-    const index = lend(new BufferAttribute(new Uint32Array(3), 1), this.drawn);
-    const indirect = new IndirectStorageBufferAttribute(this.argData, 1);
-    backend.get(indirect).buffer = this.args;
+    const attributes = LAYOUT.map(([name, type, items, normalized], i) => [name, follow(new BufferAttribute(new type(items), items, normalized), this.vertexBuffers[i]!)] as const);
+    const index = follow(new BufferAttribute(new Uint32Array(3), 1), this.drawn);
+    const indirect = lend(renderer, new IndirectStorageBufferAttribute(this.argData, 1), this.args);
     this.meshes = STREAMS.map((s, i) => {
       const g = new BufferGeometry();
       for (const [name, a] of attributes) g.setAttribute(name, a);

@@ -150,7 +150,7 @@ function screen(w: MeshWriter, f: Front, z: number, tall: number): void {
     return;
   }
   metal(w, k);
-  for (let i = 0; i < n; i++) louvres(w, x0 + s * i + 0.09, x0 + s * (i + 1) - 0.09, y0, y1, z + 0.12, 0.2);
+  for (let i = 0; i < n; i++) louvres(w, x0 + s * i + 0.09, x0 + s * (i + 1) - 0.09, y0, y1, z + 0.12, 0.26);
   bar(w, x0, x1, y1, y1 + 0.06, z, z + 0.14, 0.01);
   for (let i = 0; i <= n; i++) {
     cheek(w, x0 + s * i - 0.07, y0, y1, z, z + 0.12, -1);
