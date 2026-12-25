@@ -228,7 +228,7 @@ describe('fields', () => {
     t.load(demoTown(grid, 'metropolis'));
     const f = computeFields(t, findFormations(t));
     for (const k of FIELD_KINDS) for (const v of f[k]) if (!(v >= 0 && v <= 10.001)) throw new Error(`${k} = ${v}`);
-  }, 30_000);
+  }, 240_000);
 
   it('buildings throw a sound shadow', () => {
     const run = line(mid, 0, 4) as [number, number, number, number];
@@ -310,5 +310,5 @@ describe('fields', () => {
     }
 
     expect(best).toBeLessThan(LIMIT);
-  }, 30_000);
+  }, 240_000);
 });

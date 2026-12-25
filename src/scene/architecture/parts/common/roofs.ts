@@ -20,30 +20,32 @@ export function parapet(w: MeshWriter, c: Top, y: number, look: ParapetLook): vo
   const { height, thick = 0.22, mat = Mat.concrete, color, cap } = look;
   const inner = pushed(c, -thick);
   const over = 0.06;
-  const capOut = pushed(c, over);
-  const capIn = pushed(c, -thick - over);
+  const blunt = 0.018;
+  const [capOut, capIn] = [pushed(c, over), pushed(c, -thick - over)];
+  const [topOut, topIn] = [pushed(c, over - blunt), pushed(c, -thick - over + blunt)];
   w.push().frame(0, 0, 0);
   for (let k = 0; k < 4; k++) {
     if (c.edges[k] !== 'open') continue;
-    const wall = (a: Float32Array, y0: number, y1: number, inwards: boolean) => {
+    /** Strip from line a at y0 up to line b at y1, seen from outside, or from the roof when `inwards`. */
+    const strip = (a: Float32Array, y0: number, b: Float32Array, y1: number, inwards: boolean) => {
       const [p, q] = ends(c, a, k, inwards);
-      w.quad([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]]);
+      const [r, s] = ends(c, b, k, inwards);
+      w.quad([p[0], y0, p[1]], [q[0], y0, q[1]], [s[0], y1, s[1]], [r[0], y1, r[1]]);
     };
-    const top = (a: Float32Array, b: Float32Array, y0: number) => {
-      const [p, q] = ends(c, a, k, false);
-      const [r, s] = ends(c, b, k, false);
-      w.quad([p[0], y0, p[1]], [q[0], y0, q[1]], [s[0], y0, s[1]], [r[0], y0, r[1]]);
-    };
+    const top = y + height;
     w.surface(mat, color);
-    wall(c.foot, y, y + height, false);
-    wall(inner, y, y + height, true);
-    if (cap === undefined) top(c.foot, inner, y + height);
+    strip(c.foot, y, c.foot, top, false);
+    strip(inner, y, inner, top, true);
+    if (cap === undefined) strip(c.foot, top, inner, top, false);
     else {
       const t = 0.1;
-      w.surface(Mat.concrete, cap);
-      wall(capOut, y + height, y + height + t, false);
-      wall(capIn, y + height, y + height + t, true);
-      top(capOut, capIn, y + height + t);
+      w.surface(Mat.concrete, cap, { wear: 0.8 });
+      strip(c.foot, top, capOut, top, false);
+      strip(capOut, top, capOut, top + t - blunt, false);
+      strip(capOut, top + t - blunt, topOut, top + t, false);
+      strip(topOut, top + t, topIn, top + t, false);
+      strip(capIn, top + t - blunt, topIn, top + t, true);
+      strip(capIn, top, capIn, top + t - blunt, true);
     }
   }
   w.pop();

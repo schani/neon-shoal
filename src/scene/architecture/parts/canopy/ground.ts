@@ -1,14 +1,15 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
-import { edgeOut, standardQuay, streetDeck, underside } from '../common';
+import { bend, edgeOut, gate, type Paving, shade, standardQuay, streetDeck, underside } from '../common';
 import { concrete, lookFor } from './look';
 import { fern, grassTuft, green, HAND, hedgeRow, leafSurface, tree, vineCurtain } from './plants';
 
 /** Concrete streets coming apart, with trees where they were planted and where they were not. */
 export function deck(w: MeshWriter, c: DeckCtx): void {
-  streetDeck(w, c);
+  const p = streetDeck(w, c);
   if (c.reserved) return;
+  duckboards(w, c, p);
   for (let i = 0; i < 4; i++) {
     const [a, b] = [c.edges[i]!, c.edges[(i + 3) % 4]!];
     if (a === 'joined' || b === 'joined') continue;
@@ -25,6 +26,26 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
     litter(w, 0, 0.3, 1.5, s);
     if (c.covered) w.emit(0, 0.4, 0, 0x5f9a7c, 0.35);
   }
+}
+
+/** Boards laid through the wet from one side of the cell to the other. */
+function duckboards(w: MeshWriter, c: DeckCtx, p: Paving): void {
+  const joined = [0, 1, 2, 3].filter((k) => p.plan.sides[k] === 'joined');
+  if (joined.length < 2 || c.crnd(240) > (p.plan.square ? 0.6 : 0.22)) return;
+  const [a, b] = [joined[0]!, joined.at(-1)!];
+  const path = bend(gate(p, a), [c.cx, c.cz], gate(p, b), 40);
+  w.stream('detail');
+  path.slice(0, -1).forEach(([x, z], i) => {
+    const s = c.crnd(241 + i);
+    if (s < 0.04) return;
+    const [nx, nz] = path[i + 1]!;
+    const l = Math.hypot(nx - x, nz - z) || 1;
+    // Local x runs across the path.
+    w.frame(x, DECK_Y + p.plan.height(x, z), z, -(nz - z) / l, (nx - x) / l);
+    w.surface(Mat.timber, shade(s > 0.9 ? 0x9a8a70 : 0x685e50, (s - 0.5) * 0.3), { wear: 1, seed: s });
+    w.box(-0.46 - s * 0.03, 0.008, -l * 0.42, 0.45 + s * 0.04, 0.034 + s * 0.006, l * 0.42, 'b');
+  });
+  w.frame(0, 0, 0);
 }
 
 /** Tree in a square of cast kerbs, roots over the edge, ferns below. */
@@ -63,7 +84,7 @@ export function litter(w: MeshWriter, x: number, z: number, r: number, seed: num
 
 /** Harbour wall with whatever hangs from its coping. */
 export function quay(w: MeshWriter, c: QuayCtx): void {
-  standardQuay(w, c, { wall: 0x75776b, coping: 0x85867a, light: 0xffe0c0 });
+  standardQuay(w, c, { builds: ['cast', 'timber'], wall: 0x75776b, coping: 0x85867a });
   const e = c.wall.edge;
   if (c.frnd(e, 51) < 0.6) vineCurtain(w, c.w * 0.5 * c.frnd(e, 52), c.h - 0.05, 0.14, c.w * 0.45, 2.2, c.frnd(e, 53), green(c.crnd(7)));
 }
@@ -71,7 +92,7 @@ export function quay(w: MeshWriter, c: QuayCtx): void {
 /** Ribbed slab, stained and dripping, creepers along its free edges. */
 export function soffit(w: MeshWriter, c: UnderCtx): void {
   const k = lookFor(c);
-  underside(w, c, { mat: k.frame, color: k.frameColor, beam: k.frameColor, light: 0xffe0c0, strut: [Mat.rust, 0x5a4636] });
+  underside(w, c, { mat: k.frame, color: k.frameColor, beam: k.frameColor, light: 0xffe0c0 });
   for (let e = 0; e < 4; e++) {
     if (c.edges[e] !== 'open' || c.rnd(20 + e) > 0.3 + 0.5 * k.grown) continue;
     const l = edgeOut(w, c.foot, e, c.y);

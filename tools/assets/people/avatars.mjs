@@ -1,4 +1,4 @@
-/** The cast: Rocketbox name, folder, sex, and what they pass for. Order is the order of texture layers. */
+/** The cast: Rocketbox name, folder, sex, what they pass for, and whether to paint out a printed shirt. Order is the order of texture layers. */
 export const AVATARS = [
   ['Business_Male_01', 'Professions', 'm', 'suit'],
   ['Female_Adult_03', 'Adults', 'f', 'casual'],
@@ -6,7 +6,7 @@ export const AVATARS = [
   ['Female_Adult_04', 'Adults', 'f', 'casual'],
   ['Male_Adult_04', 'Adults', 'm', 'casual'],
   ['Business_Female_01', 'Professions', 'f', 'suit'],
-  ['Male_Adult_09', 'Adults', 'm', 'casual'],
+  ['Male_Adult_09', 'Adults', 'm', 'casual', true],
   ['Female_Adult_07', 'Adults', 'f', 'casual'],
   ['Male_Adult_03', 'Adults', 'm', 'elder'],
   ['Male_Adult_18', 'Adults', 'm', 'hooded'],

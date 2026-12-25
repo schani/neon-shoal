@@ -1,28 +1,29 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import { hash } from '../../../../model';
-import type { RoofCtx } from '../../context';
-import { bulb, centreFrame, crateStack, hvac, parapet, ventPipe } from '../common';
-import { plan, type Pt } from '../spire/outline';
-import { clearOver, crane, facing } from './crane';
-import { gauge, isFoundry, MOLTEN, pipe, sheet, SODIUM, steel } from './look';
-import { stack } from './shed';
-import { flare, isTank, tankTop } from './tank';
+import { hash, roomHue } from '../../../../model';
+import type { RoomCtx, RoofCtx } from '../../context';
+import { centreFrame, edgeOut } from '../common';
+import { arc, plan, type Pt } from '../spire/outline';
+import { dark, isFoundry, lit, type Look, lookAt, MERCURY, pipe, sheet, SODIUM, steel, zinc } from './look';
+import { flare, isTank, tankTop } from './plant';
+import { stack } from './services';
+import { column, flood } from './steelwork';
 
-/** Height of a hall roof over one period of world distance: [u, height before, height after]. Jumps are glazed. */
-interface Hall {
-  period: number;
-  steps: readonly (readonly [number, number, number])[];
-}
-const SAW: Hall = { period: 3.1, steps: [[0, 0.22, 0.22], [3.1, 1.36, 0.22]] };
-const MONITOR: Hall = { period: 6.4, steps: [[0, 0.22, 0.22], [1.9, 0.62, 1.34], [3.2, 1.42, 1.42], [4.5, 1.34, 0.62], [6.4, 0.22, 0.22]] };
-/** All halls of the district share one bearing, so roofs run through from cell to cell. */
+/** Saw-tooth: north lights, one every PERIOD metres of world distance along BEARING, so that halls run through from cell to cell. */
+const PERIOD = 4.6;
+const LOW = 0.2;
+/** Height a hall roof reaches. */
+export const RIDGE = 1.95;
 const BEARING = 0.42;
 const COS = Math.cos(BEARING);
 const SIN = Math.sin(BEARING);
 
-const hallOf = (hue: number): Hall => (hash(hue, 90) < 0.55 ? SAW : MONITOR);
 const along = (q: Pt): number => q.x * COS + q.z * SIN;
 const across = (q: Pt): number => -q.x * SIN + q.z * COS;
+/** Roof height; at a ridge, `towards` picks the side. */
+const rise = (u: number, towards: number): number => LOW + (RIDGE - LOW) * ((u - Math.floor(towards / PERIOD) * PERIOD) / PERIOD);
+
+/** Box works lie under flat decks. */
+const sawtooth = (k: Look): boolean => k.works === 'mill' || k.works === 'brick';
 
 /** Keep the part of a polygon with sign * (u - at) <= 0. */
 function cut(poly: readonly Pt[], at: number, sign: number): Pt[] {
@@ -37,189 +38,279 @@ function cut(poly: readonly Pt[], at: number, sign: number): Pt[] {
   return out;
 }
 
-/** Break points of the profile between two distances, with the height just before and after each. */
-function breaks(hall: Hall, u0: number, u1: number): { u: number; before: number; after: number }[] {
-  const out: { u: number; before: number; after: number }[] = [];
-  for (let n = Math.floor(u0 / hall.period); n * hall.period <= u1; n++)
-    hall.steps.forEach(([u, before, after], i) => {
-      if (i) out.push({ u: n * hall.period + u, before, after });
-      else if (n * hall.period < u0) out.push({ u: n * hall.period, before, after });
-    });
-  return out;
+export function roof(w: MeshWriter, c: RoofCtx): void {
+  if (isTank(c.town, c.cell, c.level)) {
+    tankTop(w, c);
+    return;
+  }
+  const k = lookAt(c.town, c.cell, c.level);
+  const open = !c.reserved && c.headroom > 3;
+  if (open && sawtooth(k)) {
+    hall(w, c, k);
+    if (c.headroom > 14 && c.crnd(92) < (c.above + c.under >= 3 ? 0.3 : 0.14)) {
+      w.frame(c.cx, c.y, c.cz);
+      stack(w, k, 0.5 + 0.2 * c.crnd(98), 6 + c.crnd(94) * 5, { brick: k.works === 'brick' });
+    }
+    return;
+  }
+  w.surface(Mat.bitumen, 0x565554, { wear: 0.8 }).slab(plan(c.town, c.cell, c.level), c.y);
+  c.edges.forEach((e, i) => {
+    if (e !== 'joined') edge(w, c, k, i, e === 'open');
+  });
+  if (open && c.headroom > 5) yard(w, c, k);
 }
 
-/** Saw-tooth or monitor roof cut out of one endless profile, closed with gables where no matching roof continues. */
-function hallRoof(w: MeshWriter, c: RoofCtx): void {
-  const hall = hallOf(c.hue);
+/** Low sheet parapet with a folded coping, or a flashing against the taller wall. */
+function edge(w: MeshWriter, c: RoofCtx, k: Look, i: number, free: boolean): void {
+  const l = edgeOut(w, c.foot, i, c.y);
+  if (!free) {
+    zinc(w).quad([0, 0.01, -0.16], [l, 0.01, -0.16], [l, 0.2, -0.01], [0, 0.2, -0.01]);
+    return;
+  }
+  sheet(w, k);
+  w.rect(0, 0, l, 0.5, 0);
+  w.quad([l, 0, -0.12], [0, 0, -0.12], [0, 0.5, -0.12], [l, 0.5, -0.12]);
+  zinc(w);
+  w.quad([-0.04, 0.42, 0.045], [l + 0.04, 0.42, 0.045], [l + 0.04, 0.53, 0.045], [-0.04, 0.53, 0.045]);
+  w.quad([-0.04, 0.53, 0.045], [l + 0.04, 0.53, 0.045], [l + 0.04, 0.51, -0.16], [-0.04, 0.51, -0.16]);
+  w.quad([l + 0.04, 0.42, -0.16], [-0.04, 0.42, -0.16], [-0.04, 0.51, -0.16], [l + 0.04, 0.51, -0.16]);
+}
+
+/** Piece of the endless saw-tooth over this cell, closed with gables where no hall continues. */
+function hall(w: MeshWriter, c: RoofCtx, k: Look): void {
   const flat = plan(c.town, c.cell, c.level, c.edges.map((e) => (e === 'abuts' ? 0.42 : 0)));
   const poly: Pt[] = [];
   for (let i = 0; i < flat.length; i += 2) poly.push({ x: flat[i]!, z: flat[i + 1]! });
   const us = poly.map(along);
-  const list = breaks(hall, Math.min(...us), Math.max(...us));
+  const [u0, u1] = [Math.min(...us), Math.max(...us)];
   w.frame(0, c.y, 0);
-  for (let i = 0; i < list.length - 1; i++) {
-    const a = list[i]!;
-    const b = list[i + 1]!;
-    const piece = cut(cut(poly, a.u, -1), b.u, 1);
+  const slope = (RIDGE - LOW) / PERIOD;
+  const n = Math.hypot(1, slope);
+  for (let i = Math.floor(u0 / PERIOD); i * PERIOD < u1; i++) {
+    const a = i * PERIOD;
+    const piece = cut(cut(poly, a, -1), a + PERIOD, 1);
     if (piece.length < 3) continue;
-    const k = (b.before - a.after) / (b.u - a.u);
-    const n = Math.hypot(1, k);
-    w.surface(Mat.corrugated, c.swatch.trim, { wear: 0.45 });
+    const odd = hash(c.cell, i, 95);
+    if (odd < 0.25) w.surface(k.works === 'brick' ? Mat.rustCorrugated : k.patch, k.works === 'brick' ? 0xffffff : k.patchColor, { wear: 0.95 });
+    else w.surface(Mat.corrugated, k.works === 'brick' ? 0x5a5a58 : k.color, { wear: 0.9 });
     const first = w.count;
-    for (const q of piece) w.vertex(q.x, a.after + (along(q) - a.u) * k, q.z, (-k * COS) / n, 1 / n, (-k * SIN) / n, across(q), (along(q) - a.u) * n);
+    for (const q of piece) w.vertex(q.x, rise(along(q), a + 0.1), q.z, (-slope * COS) / n, 1 / n, (-slope * SIN) / n, across(q), (along(q) - a) * n);
     for (let j = 1; j < piece.length - 1; j++) w.tri(first, first + j + 1, first + j);
   }
-  for (const b of list) if (Math.abs(b.after - b.before) > 0.05) light(w, c, poly, b.u, b.before, b.after);
-  c.edges.forEach((e, k) => {
-    const n = c.town.neighbor(c.cell, k);
-    const level = c.level;
+  for (let i = Math.ceil(u0 / PERIOD); i * PERIOD < u1; i++) northLight(w, c, k, poly, i);
+  c.edges.forEach((e, j) => {
+    const other = c.town.neighbor(c.cell, j);
     if (e === 'abuts') return;
-    if (e === 'joined' && isFoundry(c.town, n, level) && !c.isReserved(n, level) && hallOf((c.town.get(n, level) - 1) % 8) === hall) return;
-    gable(w, c, k, list, e === 'open');
+    if (e === 'joined' && isFoundry(c.town, other, c.level) && !c.isReserved(other, c.level) && sawtooth(lookAt(c.town, other, c.level))) return;
+    gable(w, c, k, j, e === 'open');
   });
 }
 
-/** Row of north lights along a jump of the profile. */
-function light(w: MeshWriter, c: RoofCtx, poly: readonly Pt[], u: number, before: number, after: number): void {
-  const hits = poly.flatMap((q, i) => {
-    const r = poly[(i + 1) % poly.length]!;
+/** Glazed drop of the saw-tooth: bars, dirty panes, gutter at its foot. The hall behind is lit or not as a whole. */
+function northLight(w: MeshWriter, c: RoofCtx, k: Look, poly: readonly Pt[], i: number): void {
+  const u = i * PERIOD;
+  const hits = poly.flatMap((q, j) => {
+    const r = poly[(j + 1) % poly.length]!;
     const [a, b] = [along(q) - u, along(r) - u];
     return a < 0 === b < 0 ? [] : [{ x: q.x + ((r.x - q.x) * a) / (a - b), z: q.z + ((r.z - q.z) * a) / (a - b) }];
   });
   if (hits.length < 2) return;
-  hits.sort((p, q) => across(p) - across(q));
-  // Seen from the low side, left first.
-  const [l, r] = before > after ? [hits[hits.length - 1]!, hits[0]!] : [hits[0]!, hits[hits.length - 1]!];
+  hits.sort((p, q) => across(q) - across(p));
+  const [l, r] = [hits[0]!, hits[hits.length - 1]!];
   const width = Math.hypot(r.x - l.x, r.z - l.z);
   if (width < 0.3) return;
-  const y0 = Math.min(before, after);
-  const y1 = Math.max(before, after);
-  w.push().translate(l.x, 0, l.z);
-  const [dx, dz] = [(r.x - l.x) / width, (r.z - l.z) / width];
-  const P = (x: number, y: number, z: number) => [dx * x - dz * z, y, dz * x + dx * z] as const;
-  steel(w, c.swatch).quad(P(0, y0, 0), P(width, y0, 0), P(width, y1, 0), P(0, y1, 0));
-  if (width > 0.9) {
-    const [a, b] = [y0 + 0.14, y1 - 0.1];
-    w.surface(Mat.window, 0x3a3f42, { seed: 0.7 + 0.3 * c.rnd(Math.round(u)), glow: 0.03 }).quad(P(0.12, a, 0.03), P(width - 0.12, a, 0.03), P(width - 0.12, b, 0.03), P(0.12, b, 0.03), [0, 0, 1, 1]);
-    w.light('rect', ...P(width / 2, (a + b) / 2, 0.06), { color: SODIUM, power: 110, dir: P(0, 0, 1), along: P(1, 0, 0), w: width - 0.24, h: b - a });
-  }
-  steel(w, c.swatch).quad(P(0, y1 - 0.08, 0.16), P(width, y1 - 0.08, 0.16), P(width, y1 + 0.02, 0.02), P(0, y1 + 0.02, 0.02));
+  // x along the light, z out of the glass, towards the low side of the next bay.
+  w.push().frame(l.x, c.y, l.z, (r.x - l.x) / width, (r.z - l.z) / width);
+  const [y0, y1] = [LOW, RIDGE];
+  const [a, b] = [y0 + 0.24, y1 - 0.12];
+  sheet(w, k).rect(0, y0, width, a, 0);
+  steel(w, k).rect(0, b, width, y1, 0.02);
+  const lamp = hash(roomHue(c.town.get(c.cell, c.level)), i, 97);
+  const on = lamp < 0.42;
+  const color = lamp < 0.14 ? MERCURY : SODIUM;
+  if (width > 0.7) {
+    if (on) w.surface(Mat.glassFrosted, color, { seed: c.rnd(97), wear: 1, glow: 0.12 + 0.05 * c.rnd(98) });
+    else w.surface(Mat.glassFrosted, 0x3a3f40, { seed: c.rnd(97), wear: 1 });
+    w.rect(0, a, width, b, -0.03, [0, 0, width / 2.4, 1]);
+    dark(w);
+    const n = Math.max(1, Math.round(width / 0.6));
+    for (let j = 0; j <= n; j++) {
+      const x = Math.min(width - 0.02, Math.max(0.02, (width * j) / n));
+      w.box(x - 0.018, a, -0.03, x + 0.018, b, 0.025, 'ktb');
+    }
+    const m = (a + b) / 2;
+    w.box(0, m - 0.02, -0.03, width, m + 0.02, 0.018, 'klr');
+    if (on && width > 1.5) w.light('rect', width / 2, m, 0.05, { color, power: 70, w: width * 0.9, h: b - a });
+  } else sheet(w, k).rect(0, a, width, b, 0);
+  zinc(w);
+  w.quad([0, y1 - 0.06, 0.12], [width, y1 - 0.06, 0.12], [width, y1 + 0.02, 0], [0, y1 + 0.02, 0]);
+  w.quad([0, y0 + 0.02, 0.24], [width, y0 + 0.02, 0.24], [width, y0 + 0.16, 0.24], [0, y0 + 0.16, 0.24]);
+  w.quad([width, y0 + 0.02, 0.24], [0, y0 + 0.02, 0.24], [0, y0 + 0.16, 0.24], [width, y0 + 0.16, 0.24]);
   w.pop();
 }
 
-/** End wall under the profile along edge k, with a verge board when it looks outside. */
-function gable(w: MeshWriter, c: RoofCtx, k: number, list: readonly { u: number; before: number; after: number }[], verge: boolean): void {
-  const j = (k + 1) % 4;
-  const l = { x: c.foot[j * 2]!, z: c.foot[j * 2 + 1]! };
-  const r = { x: c.foot[k * 2]!, z: c.foot[k * 2 + 1]! };
-  const len = Math.hypot(r.x - l.x, r.z - l.z);
-  if (len < 0.2) return;
-  const [ul, ur] = [along(l), along(r)];
-  const [rx, rz] = [(r.x - l.x) / len, (r.z - l.z) / len];
-  const height = (u: number, towards: number): number => {
-    for (let i = 0; i < list.length - 1; i++) {
-      const [a, b] = [list[i]!, list[i + 1]!];
-      if (towards >= a.u && towards <= b.u) return a.after + ((b.before - a.after) * (u - a.u)) / (b.u - a.u);
-    }
-    return 0.22;
-  };
+/** End wall under the saw-tooth along edge j, with a bargeboard where it looks outside. */
+function gable(w: MeshWriter, c: RoofCtx, k: Look, j: number, free: boolean): void {
+  const len = edgeOut(w, c.foot, j, c.y);
+  const i = (j + 1) % 4;
+  const ul = along({ x: c.foot[i * 2]!, z: c.foot[i * 2 + 1]! });
+  const ur = along({ x: c.foot[j * 2]!, z: c.foot[j * 2 + 1]! });
   const stops = [0, len];
   if (Math.abs(ur - ul) > 1e-3)
-    for (const b of list) {
-      const x = ((b.u - ul) / (ur - ul)) * len;
+    for (let n = Math.ceil(Math.min(ul, ur) / PERIOD); n * PERIOD < Math.max(ul, ur); n++) {
+      const x = ((n * PERIOD - ul) / (ur - ul)) * len;
       if (x > 0.01 && x < len - 0.01) stops.push(x);
     }
   stops.sort((a, b) => a - b);
-  w.push().translate(l.x, 0, l.z);
-  const P = (x: number, y: number, z: number) => [rx * x - rz * z, y, rz * x + rx * z] as const;
-  for (let i = 0; i < stops.length - 1; i++) {
-    const [a, b] = [stops[i]!, stops[i + 1]!];
-    const m = ul + ((ur - ul) * (a + b)) / 2 / len;
-    const ya = height(ul + ((ur - ul) * a) / len, m);
-    const yb = height(ul + ((ur - ul) * b) / len, m);
-    sheet(w, c.swatch).quad(P(a, 0, 0), P(b, 0, 0), P(b, yb, 0), P(a, ya, 0), [a, 0, b, 1]);
-    if (!verge) continue;
-    steel(w, c.swatch);
-    w.quad(P(a, ya - 0.16, 0.12), P(b, yb - 0.16, 0.12), P(b, yb + 0.05, 0.12), P(a, ya + 0.05, 0.12));
-    w.quad(P(a, ya + 0.05, 0.12), P(b, yb + 0.05, 0.12), P(b, yb + 0.05, -0.04), P(a, ya + 0.05, -0.04));
-    w.quad(P(a, ya - 0.16, 0), P(b, yb - 0.16, 0), P(b, yb - 0.16, 0.12), P(a, ya - 0.16, 0.12));
+  for (let n = 0; n < stops.length - 1; n++) {
+    const [a, b] = [stops[n]!, stops[n + 1]!];
+    const mid = ul + ((ur - ul) * (a + b)) / 2 / len;
+    const ya = rise(ul + ((ur - ul) * a) / len, mid);
+    const yb = rise(ul + ((ur - ul) * b) / len, mid);
+    if (k.works === 'brick') w.surface(Mat.brick, k.brick, { wear: 0.85 });
+    else sheet(w, k);
+    w.quad([a, 0, 0], [b, 0, 0], [b, yb, 0], [a, ya, 0], [a, 0, b, 1]);
+    if (!free) continue;
+    zinc(w);
+    w.quad([a, ya - 0.16, 0.08], [b, yb - 0.16, 0.08], [b, yb + 0.04, 0.08], [a, ya + 0.04, 0.08]);
+    w.quad([a, ya + 0.04, 0.08], [b, yb + 0.04, 0.08], [b, yb + 0.04, -0.04], [a, ya + 0.04, -0.04]);
+    w.quad([a, ya - 0.16, 0], [b, yb - 0.16, 0], [b, yb - 0.16, 0.08], [a, ya - 0.16, 0.08]);
   }
-  w.pop();
 }
 
-export function roof(w: MeshWriter, c: RoofCtx): void {
-  if (isTank(c, c.level)) {
-    tankTop(w, c);
-    return;
-  }
-  const joined = c.edges.some((e, k) => e === 'joined' && isFoundry(c.town, c.town.neighbor(c.cell, k), c.level));
-  if (!c.reserved && (joined || c.crnd(91) < 0.3)) {
-    hallRoof(w, c);
-    if (c.headroom > 14 && c.crnd(92) < (c.above + c.under >= 3 ? 0.5 : 0.22)) {
-      w.frame(c.cx, c.y, c.cz);
-      if (c.crnd(93) < 0.72) chimney(w, c, 0, 0, 4.5 + c.crnd(94) * 3.5);
-      else flare(w, 0, 0, 1, 5 + c.crnd(94) * 2);
-    }
-    return;
-  }
-  w.surface(Mat.metal, 0x565b5c, { wear: 0.8 }).slab(plan(c.town, c.cell, c.level, c.edges.map((e) => (e === 'abuts' ? 0.42 : 0))), c.y);
-  parapet(w, c, c.y, { height: 0.55, thick: 0.14, mat: Mat.corrugated, color: c.swatch.wall, cap: c.swatch.trim });
-  if (c.reserved || c.headroom < 5) return;
-  yard(w, c);
-}
-
-/** Machinery on a flat roof. */
-function yard(w: MeshWriter, c: RoofCtx): void {
+/** Machinery on a flat deck. */
+function yard(w: MeshWriter, c: RoofCtx, k: Look): void {
   const { hx, hz } = centreFrame(w, c.foot, c.y, Math.floor(c.crnd(95) * 4));
+  const [x, z] = [hx - 0.6, hz - 0.6];
+  if (x < 1 || z < 1) return;
+  const tall = c.headroom > 14;
   const r = c.crnd(96);
-  if (r < 0.34 && c.headroom > 12) {
-    chimney(w, c, -hx * 0.4, -hz * 0.35, 5 + c.crnd(94) * 4);
-    boiler(w, c, hx * 0.35, hz * 0.2, Math.min(0.85, hx * 0.4), hz * 0.62);
-  } else if (r < 0.6 && c.headroom > 12) jib(w, c, hx);
-  else if (r < 0.8) {
-    boiler(w, c, -hx * 0.4, 0, Math.min(0.9, hx * 0.42), hz * 0.7);
-    ventPipe(w, hx * 0.5, -hz * 0.5, 1.7, 0.24, true, 0x8f3b2a);
-    crateStack(w, hx * 0.45, 0, hz * 0.05, (i) => c.crnd(120 + i));
+  if (tall && r < 0.2) {
+    w.push().translate(-x * 0.5, 0, -z * 0.4);
+    stack(w, k, 0.42 + 0.2 * c.crnd(98), 6 + c.crnd(94) * 6);
+    w.pop();
+    exchanger(w, k, c, x * 0.45, z * 0.3, z * 0.75);
+  } else if (tall && r < 0.32 && c.above + c.under >= 2) flare(w, k, 8 + 4 * c.crnd(94));
+  else if (tall && r < 0.42 && c.edges.some((e, i) => e === 'open' && clearOver(c, i))) jib(w, c, k);
+  else if (r < 0.72) {
+    cyclone(w, k, c, -x * 0.45, -z * 0.1);
+    exchanger(w, k, c, x * 0.5, 0, z * 0.8);
   } else {
-    hvac(w, 0, -hz * 0.3, Math.min(3, hx * 1.4), 1.4, 1.25, 0x7c8382);
-    ventPipe(w, -hx * 0.6, hz * 0.5, 1.3, 0.2, true);
-    pipe(w.stream('core'), c.crnd(97)).tube([[-hx * 0.6, 0.35, hz * 0.2], [hx * 0.6, 0.35, hz * 0.2], [hx * 0.75, 0.35, hz * 0.1], [hx * 0.75, 0.35, -hz * 0.8]], 0.16, 7);
+    fans(w, k, c, x, z);
+    if (tall && c.crnd(99) < 0.35) mast(w, k, -x * 0.85, z * 0.85, 5.5);
   }
 }
 
-/** Brick stack with a ladder. */
-function chimney(w: MeshWriter, c: RoofCtx, x: number, z: number, h: number): void {
-  const r = 0.5 + c.crnd(98) * 0.18;
-  w.stream('core').surface(Mat.concrete, 0x6f5a4e, { wear: 0.6 }).push().translate(x, 0, z);
-  stack(w, r, h, 0.3);
-  w.stream('detail').surface(Mat.metal, 0xc8962c, { wear: 0.5 });
-  const at = (y: number) => r * (1 - (0.3 * y) / h) + 0.1;
-  for (const s of [-0.18, 0.18]) w.quad([s - 0.025, 0, at(0)], [s + 0.025, 0, at(0)], [s + 0.025, h, at(h)], [s - 0.025, h, at(h)]);
-  for (let y = 0.4; y < h; y += 0.5) w.box(-0.18, y, at(y) - 0.02, 0.18, y + 0.045, at(y) + 0.02, 'lrk');
-  w.pop();
-}
-
-/** Horizontal drum on saddles, stoked at one end. */
-function boiler(w: MeshWriter, c: RoofCtx, x: number, z: number, r: number, half: number): void {
-  w.stream('core').push().translate(x, r + 0.35, z).rotate('x', Math.PI / 2);
-  w.surface(Mat.metal, c.swatch.wall, { wear: 0.65 }).cylinder(0, -half, 0, half, r, r, 12, 'none');
-  w.cylinder(0, half, 0, half + 0.22, r, r * 0.55, 12, 'top').push().rotate('x', Math.PI).cylinder(0, half, 0, half + 0.22, r, r * 0.55, 12, 'top').pop();
-  steel(w, c.swatch);
-  for (const y of [-half * 0.55, half * 0.45]) w.cylinder(0, y, 0, y + 0.14, r + 0.05, r + 0.05, 12, 'none');
-  w.pop();
-  for (const s of [-half * 0.55, half * 0.55]) w.box(x - r * 0.8, 0, z + s - 0.12, x + r * 0.8, r * 0.7, z + s + 0.12, 'tb');
-  const front = z + half + 0.23;
-  w.surface(Mat.neon, MOLTEN, { glow: 0.26 }).rect(x - 0.2, r + 0.1, x + 0.2, r + 0.4, front);
-  bulb(w, x, r + 0.25, front + 0.3, MOLTEN, 160, { w: 0.4, mode: 2 });
-  gauge(w, x, r + 0.62, front + 0.02, 0.13);
-}
-
-/** Jib crane reaching over an open edge. */
-function jib(w: MeshWriter, c: RoofCtx, hx: number): void {
-  const k = [0, 1, 2, 3].find((k) => c.edges[k] === 'open' && clearOver(c, k));
-  if (k === undefined) {
-    hvac(w, 0, 0, Math.min(3, hx * 1.4), 1.4, 1.25, 0x7c8382);
-    return;
+/** Two drums over each other in a frame. */
+function exchanger(w: MeshWriter, k: Look, c: RoomCtx, x: number, z: number, half: number): void {
+  const r = 0.42;
+  [0.75, 1.75].forEach((y, i) => {
+    w.push().translate(x, y, z).rotate('x', Math.PI / 2);
+    pipe(w, c.crnd(110 + i));
+    arc(w, Math.PI * 2, 0, [[-half, 0], [-half + 0.06, r * 0.75], [-half + 0.2, r], [half - 0.2, r], [half - 0.06, r * 0.75], [half, 0]], 14);
+    steel(w, k);
+    for (const s of [-half + 0.25, half - 0.3]) w.cylinder(0, s, 0, s + 0.06, r + 0.06, r + 0.06, 14, 'both');
+    w.pop();
+  });
+  for (const s of [-half * 0.5, half * 0.5]) {
+    w.box(x - r - 0.14, 0, z + s - 0.05, x - r - 0.04, 1.8, z + s + 0.05, 'b').box(x + r + 0.04, 0, z + s - 0.05, x + r + 0.14, 1.8, z + s + 0.05, 'b');
+    w.box(x - r - 0.14, 0.28, z + s - 0.05, x + r + 0.14, 0.38, z + s + 0.05).box(x - r - 0.14, 1.27, z + s - 0.05, x + r + 0.14, 1.37, z + s + 0.05);
   }
-  crane(w, c, 3.6, facing(w, c, k, c.y) + 2.6, 1.2 + c.crnd(99) * 2.2);
+  pipe(w, c.crnd(112)).tube([[x, 2.1, z - half * 0.3], [x, 2.55, z - half * 0.3], [x, 2.7, z - half * 0.3 - 0.15], [x, 2.7, z - half * 0.9], [x - 0.15, 2.7, z - half * 1.02], [x - 0.7, 2.7, z - half * 1.02], [x - 0.8, 2.6, z - half * 1.02], [x - 0.8, 0, z - half * 1.02]], 0.1, 8);
+}
+
+/** Dust cyclone on four legs with its inlet duct. */
+function cyclone(w: MeshWriter, k: Look, c: RoomCtx, x: number, z: number): void {
+  const r = 0.7;
+  steel(w, k);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) column(w, x + sx * 0.62, z + sz * 0.62, 0, 2.5, 0.06);
+  w.push().translate(x, 0, z);
+  w.surface(Mat.chippedPaint, 0x7b7f7a, { wear: 0.85 });
+  arc(w, Math.PI * 2, 0, [[0.7, 0.14], [2.3, r], [3.9, r], [3.98, r * 0.5], [3.98, 0.3], [4.6, 0.3]], 16);
+  zinc(w).cylinder(0, 4.6, 0, 4.62, 0.3, 0.3, 14, 'top').cylinder(0, 4.8, 0, 5.05, 0.5, 0.05, 14, 'both');
+  for (const y of [2.32, 3.8]) w.cylinder(0, y, 0, y + 0.06, r + 0.04, r + 0.04, 16, 'both');
+  w.tube([[0.3, 3.5, r - 0.25], [1.4, 3.5, r - 0.25], [1.75, 3.2, r - 0.25], [1.75, 0, r - 0.25]], 0.26, 10);
+  w.pop();
+  if (c.crnd(113) < 0.35) w.anchor('steam', x, 5, z, 0.8, 0xd8d4cc);
+}
+
+/** Extract fans in a row, a pipe rack, drums. */
+function fans(w: MeshWriter, k: Look, c: RoomCtx, x: number, z: number): void {
+  const n = Math.max(1, Math.min(3, Math.floor(x / 0.75)));
+  for (let i = 0; i < n; i++) {
+    const fx = -x * 0.7 + 0.5 + i * 1.45;
+    zinc(w, 0.9).cylinder(fx, 0, -z * 0.5, 0.75, 0.42, 0.42, 14, 'none').cylinder(fx, 0.75, -z * 0.5, 0.85, 0.42, 0.62, 14, 'none').cylinder(fx, 0.95, -z * 0.5, 1.15, 0.62, 0.2, 14, 'both');
+  }
+  steel(w, k);
+  for (const s of [-0.75, 0, 0.75]) w.box(x * s - 0.04, 0, z * 0.5 - 0.5, x * s + 0.04, 0.3, z * 0.5 + 0.5, 'b');
+  [0.13, 0.08, 0.055, 0.08].forEach((r, i) => pipe(w, c.crnd(114 + i)).tube([[-x, 0.3 + r, z * 0.5 - 0.36 + i * 0.24], [x * 0.9, 0.3 + r, z * 0.5 - 0.36 + i * 0.24], [x, 0.24 + r, z * 0.5 - 0.36 + i * 0.24], [x, 0, z * 0.5 - 0.36 + i * 0.24]], r, 7));
+  w.stream('detail').prop('barrel_rusty', x * 0.7, 0, -z * 0.7, { seed: c.crnd(118) }).prop('barrel_steel', x * 0.7 - 0.66, 0, -z * 0.62, { seed: c.crnd(119), wear: 0.8 }).stream('core');
+}
+
+/** Lattice mast with flood lamps. */
+function mast(w: MeshWriter, k: Look, x: number, z: number, h: number): void {
+  w.push().translate(x, 0, z);
+  steel(w, k);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [0, 1]] as const) w.tube([[sx * 0.24, 0, sz * 0.24], [sx * 0.13, h, sz * 0.13]], 0.028, 5);
+  w.stream('detail');
+  for (let i = 0; i < h * 1.6; i++) {
+    const [y0, y1] = [i / 1.6, Math.min(h, (i + 1) / 1.6)];
+    const s = 0.23 - (0.11 * y0) / h;
+    w.tube([[i % 2 ? -s : s, y0, -s], [i % 2 ? s : -s, y1, -s]], 0.012, 3).tube([[i % 2 ? -s : 0, y0, i % 2 ? -s : s], [i % 2 ? 0 : -s, y1, i % 2 ? s : -s]], 0.012, 3);
+  }
+  w.stream('core');
+  steel(w, k).box(-0.75, h, -0.05, 0.75, h + 0.08, 0.05, '');
+  for (const s of [-0.5, 0.5]) flood(w, s, h - 0.12, -0.45, s < 0 ? 2600 : 0, SODIUM, 0.55);
+  w.pop();
+}
+
+/** Nothing stands or hangs above this level across edge k. */
+const clearOver = (c: Pick<RoomCtx, 'town' | 'cell' | 'level'>, k: number): boolean => c.town.top(c.town.neighbor(c.cell, k)) <= c.level;
+
+/** Slewing crane on a mast reaching over an open edge: lattice boom, trolley, block and hook. */
+function jib(w: MeshWriter, c: RoofCtx, k: Look): void {
+  const e = [0, 1, 2, 3].find((i) => c.edges[i] === 'open' && clearOver(c, i))!;
+  const j = (e + 1) % 4;
+  const [mx, mz] = [(c.foot[e * 2]! + c.foot[j * 2]!) / 2 - c.cx, (c.foot[e * 2 + 1]! + c.foot[j * 2 + 1]!) / 2 - c.cz];
+  const l = Math.hypot(mx, mz) || 1;
+  w.frame(c.cx, c.y, c.cz, mx / l, mz / l);
+  const [h, reach] = [6.2, l + 3.2];
+  w.surface(Mat.concrete, 0x6c6a64, { wear: 0.9 }).box(-0.7, 0, -0.7, 0.7, 0.4, 0.7, 'b');
+  w.surface(Mat.chippedPaint, 0x9a7a34, { wear: 0.9 });
+  const legs = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
+  const s = 0.38;
+  for (const [sx, sz] of legs) w.box(sx * s - 0.05, 0.4, sz * s - 0.05, sx * s + 0.05, h, sz * s + 0.05, 'tb');
+  // Boom: two lower chords, one upper.
+  const tail = -2.4;
+  for (const sz of [-0.34, 0.34]) w.box(tail, h + 0.35, sz - 0.05, reach, h + 0.45, sz + 0.05, '');
+  w.box(tail + 0.3, h + 1.2, -0.05, reach - 0.8, h + 1.3, 0.05, '');
+  w.tube([[-0.3, h + 0.4, 0], [0.2, h + 2.5, 0]], 0.06, 6).tube([[0.5, h + 0.4, 0], [0.2, h + 2.5, 0]], 0.06, 6);
+  w.stream('detail');
+  for (const [sx, sz] of legs) for (let i = 0; i < 5; i++) {
+    const [y0, y1] = [0.4 + ((h - 0.4) * i) / 5, 0.4 + ((h - 0.4) * (i + 1)) / 5];
+    // Each leg braces the face it starts.
+    const [tx, tz] = [-sz * (sx * sz > 0 ? 1 : -1), sx * (sx * sz > 0 ? 1 : -1)];
+    w.tube([[sx * s, i % 2 ? y0 : y1, sz * s], [tx * s, i % 2 ? y1 : y0, tz * s]], 0.025, 3);
+  }
+  const n = Math.round((reach - tail) / 0.8);
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [tail + 0.3 + ((reach - tail - 1.1) * i) / n, tail + 0.3 + ((reach - tail - 1.1) * (i + 1)) / n];
+    for (const sz of [-0.32, 0.32]) w.tube([[a, i % 2 ? h + 1.24 : h + 0.4, i % 2 ? 0 : sz], [b, i % 2 ? h + 0.4 : h + 1.24, i % 2 ? sz : 0]], 0.02, 3);
+  }
+  dark(w).tube([[0.2, h + 2.5, 0], [reach - 0.9, h + 1.25, 0]], 0.018, 4).tube([[0.2, h + 2.5, 0], [tail + 0.4, h + 1.25, 0]], 0.018, 4);
+  w.stream('core');
+  w.surface(Mat.concrete, 0x5c5f5d, { wear: 0.8 }).box(tail - 0.1, h - 0.2, -0.45, tail + 0.75, h + 0.34, 0.45, '');
+  // Cab beside the mast.
+  steel(w, k).box(0.5, h - 1.35, 0.42, 1.5, h + 0.3, 1.3, '');
+  w.surface(Mat.window, 0x2a3032, { seed: c.crnd(120), wear: 0.7 }).quad([1.505, h - 0.8, 1.22], [1.505, h - 0.8, 0.5], [1.505, h + 0.15, 0.5], [1.505, h + 0.15, 1.22], [0, 0, 1, 1]);
+  const hook = reach - 1.3;
+  const drop = 2 + 4 * c.crnd(121);
+  dark(w).box(hook - 0.35, h + 0.2, -0.4, hook + 0.35, h + 0.36, 0.4, '');
+  for (const sz of [-0.09, 0.09]) w.box(hook - 0.012, h - drop, sz - 0.012, hook + 0.012, h + 0.22, sz + 0.012, 'tb');
+  w.surface(Mat.chippedPaint, 0x8a6c28, { wear: 0.95 }).box(hook - 0.12, h - drop - 0.45, -0.16, hook + 0.12, h - drop, 0.16, '');
+  dark(w).tube([[hook, h - drop - 0.45, 0], [hook, h - drop - 0.62, 0], [hook + 0.13, h - drop - 0.78, 0], [hook + 0.24, h - drop - 0.62, 0]], 0.035, 6);
+  lit(w, 0xff2418, 0.75).cylinder(0.2, h + 2.5, 0, h + 2.66, 0.06, 0.05, 8, 'both');
+  w.push().translate(reach * 0.55, h + 0.3, 0);
+  flood(w, 0, 0, -0.52, 1500, SODIUM, 0.05);
+  w.pop();
 }

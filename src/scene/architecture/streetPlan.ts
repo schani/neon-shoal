@@ -82,7 +82,7 @@ const smooth = (a: number, b: number, v: number): number => {
 };
 
 /** Slow noise over the ground, 0..1. */
-function swell(x: number, z: number): number {
+export function swell(x: number, z: number): number {
   const [i, j] = [Math.floor(x), Math.floor(z)];
   const [u, v] = [smooth(0, 1, x - i), smooth(0, 1, z - j)];
   const h = (a: number, b: number) => hash(i + a, j + b, 811);

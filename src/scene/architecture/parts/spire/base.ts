@@ -3,7 +3,7 @@ import { entrance } from './form';
 import { body, COOL, dark, lit, metal, stone } from './look';
 import type { Front } from './shaft';
 import { glazing, modules } from './shaft';
-import { bar, belt, cheek, louvres, pier, pierced, pierWidth, rib, shelf, washed } from './solids';
+import { bar, belt, cheek, louvres, pier, pierced, pierWidth, rib, roomDepth, shelf, washed } from './solids';
 
 type Kind = 'hall' | 'dock' | 'service' | 'glass' | 'blank';
 
@@ -58,7 +58,7 @@ function soffit(w: MeshWriter, f: Front, x0: number, x1: number, y: number, deep
   const { c } = f;
   const out = c.town.neighbor(c.cell, c.wall.edge);
   const street = c.town.has(out, 0) && !c.town.has(out, 1);
-  if (!street || c.frnd(c.wall.edge, 421) > 0.55) return;
+  if (!street || c.frnd(c.wall.edge, 421) > 0.75) return;
   const n = modules(x0, x1, 1.1);
   const z = -deep * 0.45;
   for (let i = 0; i < n; i++) {
@@ -66,7 +66,7 @@ function soffit(w: MeshWriter, f: Front, x0: number, x1: number, y: number, deep
     lit(w, COOL, 0.62);
     shelf(w, x - 0.05, x + 0.05, y - 0.012, z - 0.05, z + 0.05, false);
   }
-  w.light('spot', (x0 + x1) / 2, y - 0.05, z, { color: COOL, power: upper ? 1500 : 480, angle: 0.95, w: 0.4, shadow: 0.8, dir: [0, -1, 0.12] });
+  w.light('spot', (x0 + x1) / 2, y - 0.05, z, { color: COOL, power: upper ? 1900 : 700, angle: 0.95, w: 0.4, shadow: 0.8, dir: [0, -1, 0.12] });
 }
 
 /** Entrance hall: a deep room behind tall glass, lit by one wall. Its light is painted onto the room, and thrown out by one lamp. */
@@ -75,13 +75,15 @@ const hall: Fill = (w, f, x0, x1, y1, z, upper) => {
   const tall = t.floors >= 5;
   const seed = c.crnd(430);
   const [y0, full] = [upper ? -h : 0, tall ? h * 2 - 0.85 : y1];
-  const depth = hallDepth(f, -z);
+  const depth = roomDepth(c, -z);
   const back = z - depth;
   const wide = x1 - x0;
   // 0: the far wall shines, 1 and 2: one of the sides.
   const side = seed < 0.62 ? 0 : seed < 0.81 ? 1 : 2;
-  const power = 0.21;
-  const color = 0xe4ebf2;
+  // A wall grazed by a slot of light in the ceiling, or tall sheets of back-lit glass.
+  const grazed = c.crnd(431) < 0.6;
+  const color = c.crnd(432) < 0.6 ? 0xffc98e : 0xe4ebf2;
+  const power = grazed ? 0.15 : 0.17;
   // How much of the bright wall a point sees, by its distance from it.
   const spill = (d: number) => power * 0.62 * Math.sqrt(1 - d / Math.hypot(d, 1.7));
   const from = (x: number, zz: number) => spill(side === 0 ? zz - back : side === 1 ? x - x0 : x1 - x);
@@ -89,13 +91,21 @@ const hall: Fill = (w, f, x0, x1, y1, z, upper) => {
   const [v0, v1] = [at(0), at(y1)];
   const fall = (v: number) => 0.8 + 0.2 * Math.sin(Math.PI * (v0 + (v1 - v0) * v));
   const shiny = (w0: MeshWriter, on: boolean, a: (u: number, v: number) => readonly [number, number, number], n: readonly [number, number, number], length: number) => {
-    if (on) {
-      // Tall sheets of back-lit glass, none quite as bright as the next.
-      const m = Math.max(2, Math.round(length / 0.9));
+    const m = Math.max(2, Math.round(length / 1.1));
+    if (on && grazed) {
+      // Lamps in the slot throw scallops that melt together further down.
+      washed(w0, Mat.plaster, color, m * 4, tall ? 7 : 9, a, n, (u, v) => {
+        const d = 1 - (v0 + (v1 - v0) * v);
+        const scallop = 1 - (0.5 - 0.5 * Math.cos(u * m * Math.PI * 2 + Math.PI)) * 0.55 * Math.exp(-d * 5);
+        return (0.07 + 0.26 * Math.exp(-d * full * 0.5)) * scallop;
+      }, [length, y1]);
+    } else if (on) {
       for (let i = 0; i < m; i++) {
-        const tone = 0.88 + 0.12 * c.crnd(440 + i);
-        washed(w0, Mat.plastic, color, 1, 3, (u, v) => a((i + 0.012 + u * 0.976) / m, v), n, (_, v) => power * tone * fall(v), [length / m, y1]);
+        const tone = 0.7 + 0.3 * c.crnd(440 + i);
+        washed(w0, Mat.plastic, color, 1, 4, (u, v) => a((i + 0.02 + u * 0.96) / m, v), n, (_, v) => power * tone * (1.15 - 0.4 * (v0 + (v1 - v0) * v)), [length / m, y1]);
       }
+      const behind = (u: number, v: number) => { const q = a(u, v); return [q[0] - n[0] * 0.02, q[1], q[2] - n[2] * 0.02] as const; };
+      dark(w0).quad(behind(0, 0), behind(1, 0), behind(1, 1), behind(0, 1));
     } else washed(w0, Mat.marble, 0x55585c, 4, 2, a, n, (u, v) => { const q = a(u, v); return from(q[0], q[2]) * fall(v); }, [length, y1]);
   };
   shiny(w, side === 0, (u, v) => [x0 + wide * u, y1 * v, back], [0, 0, 1], wide);
@@ -110,6 +120,12 @@ const hall: Fill = (w, f, x0, x1, y1, z, upper) => {
     const dz = back + Math.min(1.15, depth * 0.45);
     w.surface(Mat.polishedStone, 0x2a2c2e, { wear: 0.2 }).box(dx - 0.95, 0.02, dz - 0.3, dx + 0.95, 1.08, dz + 0.3, 'b');
     w.surface(Mat.steel, 0x9aa0a4, { wear: 0.2 }).box(dx - 1, 1.08, dz - 0.35, dx + 1, 1.12, dz + 0.35, '');
+    if (depth > 2.2) {
+      // Security gates.
+      const gx = dx < m ? dx + 1.7 : dx - 1.7;
+      dark(w);
+      for (const s of [-0.75, 0, 0.75]) if (gx + s > x0 + 0.2 && gx + s < x1 - 0.2) w.box(gx + s - 0.09, 0.02, dz - 0.55, gx + s + 0.09, 0.98, dz + 0.55, 'b');
+    }
   }
   // Glass front: uprights, a transom, two leaves with bar handles.
   const n = modules(x0, x1, 1.5);
@@ -136,19 +152,8 @@ const hall: Fill = (w, f, x0, x1, y1, z, upper) => {
   w.stream('holo').surface(Mat.glass, 0x0c1012, { glow: 0 }).rect(x0, 0, x1, y1, z + 0.01).stream('core');
   if (upper || !tall) return;
   const [cy, tallness] = [full / 2, full * 0.9];
-  w.light('rect', m, cy, z + 0.12, { color, power: 2400 * power * power, w: wide * 0.9, h: tallness, shadow: 0.7 });
+  w.light('rect', m, cy, z + 0.12, { color, power: 5200 * power * power, w: wide * 0.9, h: tallness, shadow: 0.7 });
 };
-
-/** Room behind the wall, up to a hand's breadth from the recess on the far side of the building. */
-function hallDepth(f: Front, front: number): number {
-  const { c } = f;
-  let least = 9;
-  for (let i = 0; i < 4; i++) {
-    if (i === c.leftCorner || i === c.rightCorner) continue;
-    least = Math.min(least, (c.wall.lx - c.foot[i * 2]!) * c.wall.nx + (c.wall.lz - c.foot[i * 2 + 1]!) * c.wall.nz);
-  }
-  return Math.max(0.8, Math.min(3, least - front - 1.35));
-}
 
 /** Loading bay: roller door in a steel frame, buffers, scraped concrete. */
 const dock: Fill = (w, f, x0, x1, y1, z, upper) => {

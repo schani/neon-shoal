@@ -1,0 +1,173 @@
+import { Mat, type MatId, type MeshWriter, signSlot } from '../../../../engine';
+import { bar, cheek, louvres, roomDepth, washed } from '../spire/solids';
+import type { Bay, Opening } from './halls';
+import { clear } from './halls';
+import { dark, FIRE, MERCURY, SODIUM, steel, zinc } from './look';
+import { bulkhead, flood } from './steelwork';
+
+type V3 = readonly [number, number, number];
+
+/** What stands at street level. Returns the opening to leave in the wall. */
+export function ground(w: MeshWriter, f: Bay): Opening | null {
+  const { c, p, col } = f;
+  const [x0, x1] = clear(f);
+  const wide = x1 - x0;
+  const r = col(60);
+  if (c.door) {
+    if (wide > 3.4 && r < 0.36) return furnace(w, f, x0, x1);
+    if (wide > 3 && r < 0.62) return dock(w, f, x0, x1);
+    if (wide > 1.4) return entry(w, f, x0, x1);
+    return null;
+  }
+  if (p.w > 2.6 && r < 0.5) {
+    const m = (x0 + x1) / 2;
+    dark(w).rect(m - 0.8, 1.9, m + 0.8, 2.7, -0.12);
+    zinc(w, 0.9);
+    louvres(w, m - 0.77, m + 0.77, 1.92, 2.68, 0.03, 0.16);
+    return [m - 0.8, 1.9, m + 0.8, 2.7];
+  }
+  return null;
+}
+
+/** Steel frame round a gate, scraped by what goes through it. */
+function gateFrame(w: MeshWriter, f: Bay, o: Opening): void {
+  steel(w, f.k, 0.95);
+  for (const x of [o[0], o[2]]) w.box(x - 0.09, 0, -0.28, x + 0.09, o[3] + 0.09, 0.06, 'b');
+  w.box(o[0] + 0.09, o[3] - 0.02, -0.28, o[2] - 0.09, o[3] + 0.09, 0.06, 'lr');
+  // Housing of the shutter.
+  zinc(w, 0.9);
+  bar(w, o[0] - 0.12, o[2] + 0.12, o[3] + 0.09, o[3] + 0.42, 0, 0.36, 0.05);
+  cheek(w, o[0] - 0.12, o[3] + 0.09, o[3] + 0.42, 0, 0.33, -1);
+  cheek(w, o[2] + 0.12, o[3] + 0.09, o[3] + 0.42, 0, 0.33, 1);
+}
+
+/** Posts that keep lorries off the frame; their yellow is nearly gone. */
+function posts(w: MeshWriter, o: Opening): void {
+  w.surface(Mat.chippedPaint, 0x8a6c28, { wear: 0.98 });
+  for (const x of [o[0] - 0.3, o[2] + 0.3]) w.cylinder(x, 0, 0.42, 1.02, 0.075, 0.075, 12, 'top');
+}
+
+function shutter(w: MeshWriter, f: Bay, o: Opening, open: number): void {
+  const z = -0.2;
+  w.surface(Mat.shutter, [0x6a665e, 0x5c6462, 0x7a5a48][Math.floor(f.col(61) * 3)]!, { wear: 0.9, seed: f.col(62) }).rect(o[0] + 0.09, open, o[2] - 0.09, o[3], z);
+  dark(w).box(o[0] + 0.09, open, z - 0.03, o[2] - 0.09, open + 0.1, z + 0.035, '');
+  w.decal('hands', (o[0] + o[2]) / 2 - 0.5, open, (o[0] + o[2]) / 2 + 0.5, open + 0.9, z + 0.002);
+  w.decal('rust', o[0] + 0.1, open, o[0] + 1.1, o[3], z + 0.003, { seed: f.col(63), opacity: 0.8 });
+}
+
+/** Works at heat: the light of the furnace spills under a shutter left half up. */
+function furnace(w: MeshWriter, f: Bay, x0: number, x1: number): Opening {
+  const { c, col } = f;
+  const m = (x0 + x1) / 2;
+  const half = Math.min(1.9, (x1 - x0) / 2 - 0.35);
+  const o: Opening = [m - half, 0, m + half, 2.62];
+  const open = 1.15 + 0.75 * col(64);
+  gateFrame(w, f, o);
+  shutter(w, f, o, open);
+  posts(w, o);
+  const front = -0.28;
+  const back = front - roomDepth(c, -front);
+  const [a, b] = [o[0], o[2]];
+  const top = o[3];
+  const mx = m + (col(65) - 0.5) * half * 0.7;
+  const hearth: V3 = [mx, 0.85, back + 0.62];
+  // Radiance falls with the square of the distance to the mouth: glow with the distance itself.
+  const heat = (q: V3) => Math.min(0.3, 0.15 / (0.3 + Math.hypot(q[0] - hearth[0], q[1] - hearth[1], q[2] - hearth[2])));
+  const wash = (mat: MatId, color: number, at: (u: number, v: number) => V3, n: V3, size: readonly [number, number]) =>
+    washed(w, mat, color, 5, 4, at, n, (u, v) => heat(at(u, v)), size);
+  const deep = front - back;
+  wash(Mat.paintedBrick, 0xe0601c, (u, v) => [a + (b - a) * u, top * v, back], [0, 0, 1], [b - a, top]);
+  wash(Mat.paintedBrick, 0xe0601c, (u, v) => [a, top * v, front - deep * u], [1, 0, 0], [deep, top]);
+  wash(Mat.paintedBrick, 0xe0601c, (u, v) => [b, top * v, back + deep * u], [-1, 0, 0], [deep, top]);
+  wash(Mat.plaster, 0xd0561a, (u, v) => [a + (b - a) * u, 0.015, front - deep * v], [0, 1, 0], [b - a, deep]);
+  wash(Mat.corrugated, 0xc04c18, (u, v) => [a + (b - a) * u, top, back + deep * v], [0, -1, 0], [b - a, deep]);
+  // The furnace: a brick block bound in steel, its mouth white hot.
+  const z = back + Math.min(0.6, deep * 0.4);
+  w.surface(Mat.brick, 0x4a3830, { wear: 0.9 }).box(mx - 0.85, 0.015, back, mx + 0.85, 1.75, z, 'kb');
+  dark(w);
+  for (const s of [-0.85, -0.42, 0.36, 0.79]) w.box(mx + s, 0.015, z, mx + s + 0.06, 1.75, z + 0.05, 'kb');
+  w.box(mx - 0.4, 1.15, z, mx + 0.4, 1.24, z + 0.09, 'k').box(mx - 0.4, 0.5, z, mx + 0.4, 0.58, z + 0.14, 'k');
+  washed(w, Mat.plastic, 0xff8430, 4, 4, (u, v) => [mx - 0.34 + 0.68 * u, 0.58 + 0.57 * v, z + 0.01], [0, 0, 1], (u, v) => 0.66 - 0.5 * Math.hypot(u - 0.5, (v - 0.35) * 0.8), [1, 1]);
+  // Moulds and a trough, black against it.
+  dark(w).box(mx - 0.16, 0.36, z + 0.05, mx + 0.16, 0.5, front - 0.5, 'k');
+  for (let i = 0; i < 3; i++) {
+    const x = a + 0.4 + (b - a - 0.8) * col(66 + i);
+    if (Math.abs(x - mx) > 0.45) w.box(x - 0.24, 0.015, front - 0.75 - 0.5 * col(70 + i), x + 0.24, 0.45 + 0.4 * col(73 + i), front - 0.4 - 0.3 * col(70 + i), 'b');
+  }
+  w.light('rect', mx, open * 0.5, 0.1, { color: FIRE, power: 850, w: half * 1.5, h: open * 0.85, mode: 2, shadow: 1 });
+  w.anchor('sparks', mx, 0.7, front + 0.1, 1, 0xffa040).anchor('door', m, 0, 0.7);
+  w.decal('grime', o[0], o[3] + 0.42, o[2], c.h - 0.35, 0.013, { tint: 0x14100e });
+  if (col(76) < 0.5) bulkhead(w, o[2] + 0.45, 2.35, 0.02, 60, MERCURY);
+  return o;
+}
+
+/** Shut gate under a flood lamp. */
+function dock(w: MeshWriter, f: Bay, x0: number, x1: number): Opening {
+  const { col } = f;
+  const m = (x0 + x1) / 2;
+  const half = Math.min(1.55, (x1 - x0) / 2 - 0.35);
+  const o: Opening = [m - half, 0, m + half, 2.62];
+  gateFrame(w, f, o);
+  shutter(w, f, o, 0);
+  posts(w, o);
+  if (col(77) < 0.55) flood(w, m + half * 0.4, o[3] + 0.55, 0.05, 1000, col(78) < 0.35 ? MERCURY : SODIUM, 0.35);
+  plate(w, m - half * 0.55, 1.75, -0.19, 0.3, col(79));
+  w.stream('detail');
+  if (col(80) < 0.5) w.prop('pallet', x0 + 0.2, 0, 0.75, { yaw: 0.2, seed: col(81) }).prop('crate_wood_long', x0 + 0.2, 0.14, 0.75, { yaw: 0.3, seed: col(82), wear: 0.7 });
+  w.stream('core').anchor('door', m, 0, 0.7);
+  return o;
+}
+
+/** Personnel door with a lamp, a barred window, switch boxes. */
+function entry(w: MeshWriter, f: Bay, x0: number, x1: number): Opening {
+  const { col } = f;
+  const wide = x1 - x0;
+  const left = col(83) < 0.5;
+  const d = left ? x0 + 0.85 : x1 - 0.85;
+  const o: Opening = [d - 0.47, 0, d + 0.47, 2.1];
+  w.surface(Mat.chippedPaint, [0x4c5a54, 0x5a4a40, 0x45505a][Math.floor(col(84) * 3)]!, { wear: 0.9 }).rect(o[0], 0.02, o[2], o[3], -0.12);
+  steel(w, f.k);
+  for (const x of [o[0], o[2]]) w.box(x - 0.045, 0, -0.12, x + 0.045, o[3] + 0.045, 0.03, 'b');
+  w.box(o[0] + 0.045, o[3] - 0.045, -0.12, o[2] - 0.045, o[3] + 0.045, 0.03, 'lr');
+  w.surface(Mat.concrete, 0x78766f, { wear: 0.8 }).box(o[0] - 0.1, -0.02, 0, o[2] + 0.1, 0.05, 0.35, 'kb');
+  w.stream('detail');
+  dark(w).box(d + (left ? 0.3 : -0.36), 0.95, -0.12, d + (left ? 0.36 : -0.3), 1.12, -0.05);
+  w.decal('hands', o[0], 0.6, o[2], 1.5, -0.118);
+  plate(w, d, 1.62, -0.116, 0.22, col(85));
+  w.stream('core');
+  bulkhead(w, d, 2.42, 0.02, 85, col(86) < 0.42 ? MERCURY : SODIUM);
+  w.stream('detail');
+  zinc(w);
+  w.box(d - 0.012, 2.54, 0, d + 0.012, 3.06, 0.026).box(d - 0.06, 2.98, 0, d + 0.06, 3.08, 0.05);
+  w.stream('core').anchor('door', d, 0, 0.7);
+  if (wide < 3) return o;
+  const m = left ? Math.min(x1 - 0.9, d + 2.1) : Math.max(x0 + 0.9, d - 2.1);
+  if (col(87) < 0.6) {
+    // Office window with bars, light on now and then.
+    const on = col(88) < 0.4;
+    steel(w, f.k).box(m - 0.66, 1.2, 0, m + 0.66, 2.3, 0.05);
+    w.surface(Mat.window, 0x33383a, { seed: f.own(88), wear: 0.8, glow: on ? 0.1 : 0 }).rect(m - 0.6, 1.26, m + 0.6, 2.24, 0.052, [0, 0, 1, 1]);
+    w.stream('detail');
+    dark(w);
+    for (let i = 0; i <= 8; i++) w.box(m - 0.62 + i * 0.155 - 0.007, 1.22, 0.1, m - 0.62 + i * 0.155 + 0.007, 2.28, 0.114, 'k');
+    for (const y of [1.3, 1.75, 2.2]) w.box(m - 0.64, y - 0.012, 0.05, m + 0.64, y + 0.012, 0.115, 'k');
+    w.stream('core');
+  } else {
+    const n = 2 + Math.floor(col(89) * 2);
+    w.surface(Mat.chippedPaint, 0x6a7268, { wear: 0.85 }).box(m - n * 0.3, 0.12, 0, m + n * 0.3, 1.65, 0.4);
+    w.stream('detail');
+    dark(w);
+    for (let i = 0; i < n; i++) w.box(m + (i - n / 2) * 0.6 + 0.48, 0.85, 0.4, m + (i - n / 2) * 0.6 + 0.52, 1.02, 0.43);
+    zinc(w);
+    for (let i = 0; i < 3; i++) w.box(m - 0.3 + i * 0.12, 1.65, 0.12, m - 0.26 + i * 0.12, 3.1, 0.16, 'tb');
+    w.stream('core');
+  }
+  return o;
+}
+
+/** Enamel plate, a hand or two high. */
+function plate(w: MeshWriter, x: number, y: number, z: number, h: number, seed: number): void {
+  const slot = signSlot('label', seed);
+  const half = (h * slot.aspect) / 2;
+  w.surface(Mat.sign, 0xb8b09a, { wear: 0.9 }).rect(x - half, y - h / 2, x + half, y + h / 2, z + 0.006, slot.uv);
+}

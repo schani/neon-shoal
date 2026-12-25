@@ -1,13 +1,16 @@
 import { HalfFloatType, LinearFilter, StorageTexture, Vector4, type WebGPURenderer } from 'three/webgpu';
-import { float, Fn, instancedArray, instanceIndex, int, ivec2, Loop, texture, textureLoad, textureStore, uint, uniform, uniformArray, uvec2, vec2, vec4 } from 'three/tsl';
+import { float, Fn, instancedArray, instanceIndex, int, ivec2, Loop, texture, textureLoad, textureStore, uint, uniformArray, uvec2, vec2, vec4 } from 'three/tsl';
 import type { N } from '../nodes';
 import { MAP_SPAN, mapUv, type Shore } from './shore';
 
 const F = Fn as N;
 const SIZE = 512;
 const TEXEL = MAP_SPAN / SIZE;
-const SPEED = 5.5;
 const DROPS = 12;
+/** Seconds. Constant, because a varying step feeds the shortest waves until they swamp the map. */
+const STEP = 1 / 60;
+/** (5.5 m/s · step / texel)². */
+const COURANT = ((5.5 * STEP) / TEXEL) ** 2;
 
 /** Interactive wavelets on a height field over the whole map. They bounce off quays. */
 export class Ripples {
@@ -15,9 +18,10 @@ export class Ripples {
   readonly map = new StorageTexture(SIZE, SIZE);
   private readonly drops = Array.from({ length: DROPS }, () => new Vector4(0, 0, 1, 0));
   private readonly queue: Vector4[] = [];
-  private readonly courant: N = (uniform as N)(0.02);
   private readonly steps: readonly N[];
+  private readonly write: N;
   private quietFor = 1e3;
+  private owed = 0;
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -41,12 +45,13 @@ export class Ripples {
       const c: N = cells.element(instanceIndex).toVar();
       let sum: N = float(0);
       for (const o of OFFSETS) sum = sum.add(height(p.add(o), c.x));
-      const v: N = c.y.add(sum.sub(c.x.mul(4)).mul(this.courant)).mul(0.988).toVar();
+      const v: N = c.y.add(sum.sub(c.x.mul(4)).mul(COURANT)).mul(0.988).toVar();
       const w: N = vec2(p).add(0.5).mul(TEXEL).sub(MAP_SPAN / 2).toVar();
       Loop(DROPS, ({ i }: { i: N }) => {
         const d: N = drops.element(i).toVar();
         const r: N = w.sub(d.xy).length().div(d.z).toVar();
-        v.addAssign(d.w.mul(r.mul(r).mul(-1).exp()).mul(r.mul(r).mul(2).sub(1)));
+        // The ring holds what the dip gives up, or the harbour would fill.
+        v.addAssign(d.w.mul(r.mul(r).mul(-1).exp()).mul(r.mul(r).sub(1)));
       });
       cells.element(instanceIndex).y.assign(v);
     })().compute(SIZE * SIZE);
@@ -54,14 +59,14 @@ export class Ripples {
       const c: N = cells.element(instanceIndex);
       c.x.assign(c.x.add(c.y).mul(0.9985).clamp(-2, 2));
     })().compute(SIZE * SIZE);
-    const write: N = F(() => {
+    this.write = F(() => {
       const p: N = here().toVar();
       const c: N = cells.element(instanceIndex).toVar();
       const [r, l, u, d] = OFFSETS.map((o) => height(p.add(o), c.x));
       const slope: N = vec2(r!.sub(l!), u!.sub(d!)).div(TEXEL * 2);
       textureStore(this.map, uvec2(p), vec4(c.x, slope, c.x.abs().mul(2).add(c.y.abs().mul(14)))).toWriteOnly();
     })().compute(SIZE * SIZE);
-    this.steps = [push, move, write];
+    this.steps = [push, move];
   }
 
   drop(x: number, z: number, strength: number, radius = 1.6): void {
@@ -72,13 +77,17 @@ export class Ripples {
     // Nothing moves any more: leave the last, flat state.
     if (!this.queue.length && (this.quietFor += dt) > 14) return;
     if (this.queue.length) this.quietFor = 0;
-    this.courant.value = Math.min(0.24, ((SPEED * Math.min(dt, 0.033)) / TEXEL) ** 2);
-    for (const d of this.drops) {
-      const q = this.queue.shift();
-      if (q) d.copy(q);
-      else d.w = 0;
+    this.owed = Math.min(this.owed + dt, STEP * 2);
+    if (this.owed < STEP) return;
+    for (; this.owed >= STEP; this.owed -= STEP) {
+      for (const d of this.drops) {
+        const q = this.queue.shift();
+        if (q) d.copy(q);
+        else d.w = 0;
+      }
+      for (const s of this.steps) this.renderer.compute(s);
     }
-    for (const s of this.steps) this.renderer.compute(s);
+    this.renderer.compute(this.write);
   }
 
   /** (height, slope x, slope z, energy) at a world position, zero beyond the map. */
