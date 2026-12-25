@@ -1,20 +1,11 @@
-import { leafSeed, Mat, type MeshWriter, screenLight, type ScreenProgramme, screenSeed, signSlot } from '../../../../engine';
+import { leafSeed, Mat, type MeshWriter, screenLight, type ScreenProgramme, screenSeed } from '../../../../engine';
 import { doorLight, face as shining, tubeLight } from '../common';
 import { clad } from './clad';
-import { cast, COOL, dark, lit, metal, stone } from './look';
+import { cones, kit, lineColor, seam } from './gear';
+import { cast, dark, lit, metal, stone } from './look';
 import { mark, word } from './mark';
 import type { Front } from './shaft';
 import { boss, cheek, louvres, shelf, washed } from './solids';
-
-/** Colour of the light lines a building was fitted with. */
-export const lineColor = (f: Front): number => (f.d.b.rnd(149) < 0.7 ? COOL : 0xffdcae);
-
-/** Upright line of light let into a wall at x. */
-function seam(w: MeshWriter, f: Front, x: number, y0: number, y1: number, z: number): void {
-  dark(w).rect(x - 0.05, y0, x + 0.05, y1, z + 0.012);
-  lit(w, lineColor(f), 0.6).rect(x - 0.016, y0 + 0.04, x + 0.016, y1 - 0.04, z + 0.014);
-  tubeLight(w, [x, y0 + 0.1, z + 0.09], [x, y1 - 0.1, z + 0.09], lineColor(f), 0.3, 0.05, { range: 7 });
-}
 
 /** Closed bay of the base: its panels, the tie holes of concrete, what drains and serves the building, a louvre. */
 export function screen(w: MeshWriter, f: Front, x0: number, x1: number, y1: number, z: number, upper: boolean): void {
@@ -49,58 +40,6 @@ export function screen(w: MeshWriter, f: Front, x0: number, x1: number, y1: numb
     w.box(a - 0.78, y1 - 1.38, z, a - 0.7, y1 - 0.32, z + 0.13).box(a + 0.7, y1 - 1.38, z, a + 0.78, y1 - 0.32, z + 0.13).box(a - 0.7, y1 - 0.4, z, a + 0.7, y1 - 0.32, z + 0.13);
   }
   if (!upper && wide > 1.3) kit(w, f, x0 + (drained ? 0.45 : 0.15), x1 - (drained ? 0.45 : 0.15), y1, z + 0.007);
-}
-
-/** What serves a building within reach of the street. */
-const KIT = ['inlet', 'conduits', 'hatch', 'meter', 'notice'] as const;
-
-function kit(w: MeshWriter, f: Front, x0: number, x1: number, y1: number, z: number): void {
-  const { c, k } = f;
-  const r = (i: number) => c.frnd(c.wall.edge, 480 + i);
-  const n = Math.min(3, Math.floor((x1 - x0) / 1.1));
-  for (let i = 0; i < n; i++) {
-    const slot = (x1 - x0) / n;
-    const x = x0 + slot * (i + 0.35 + 0.3 * r(i));
-    const seed = r(4 + i);
-    w.stream('detail');
-    switch (KIT[Math.floor(r(9) * 5 + i * 2) % 5]!) {
-      case 'inlet': {
-        // Where the fire brigade feeds the risers.
-        w.surface(Mat.steel, 0x8a8f92, { wear: 0.6 }).box(x - 0.34, 0.5, z, x + 0.34, 1.02, z + 0.05, 'k');
-        w.surface(Mat.chippedPaint, 0x8c2a20, { wear: 0.7, seed }).rect(x - 0.3, 0.54, x + 0.3, 0.98, z + 0.052);
-        w.surface(Mat.metal, 0x9a7a3c, { wear: 0.5 });
-        for (const s of [-0.14, 0.14]) w.push().translate(x + s, 0.72, z + 0.05).rotate('x', Math.PI / 2 - 0.3).cylinder(0, 0, 0, 0.13, 0.055, 0.055, 10, 'none').cylinder(0, 0.13, 0, 0.17, 0.075, 0.075, 10, 'both').pop();
-        break;
-      }
-      case 'conduits': {
-        w.surface(Mat.galvanised, 0x8f9496, { wear: 0.7 }).box(x - 0.2, 1.05, z, x + 0.2, 1.6, z + 0.14, 'k');
-        const count = 2 + Math.floor(3 * seed);
-        for (let j = 0; j < count; j++) {
-          const at = x - 0.14 + (0.28 * j) / Math.max(1, count - 1);
-          w.cylinder(at, 1.6, z + 0.05, y1, 0.02, 0.02, 6, 'none');
-        }
-        for (let y = 2; y < y1; y += 0.9) w.box(x - 0.19, y, z, x + 0.19, y + 0.03, z + 0.075, 'k');
-        break;
-      }
-      case 'hatch':
-        boss(w.surface(Mat.metal, 0x5c6062, { wear: 0.8, seed }), x - 0.38, 0.3, x + 0.38, 1.25, z - 0.02, z + 0.045, 0.012);
-        w.surface(Mat.steel, 0x9aa0a4, { wear: 0.5 }).box(x + 0.24, 0.72, z + 0.045, x + 0.28, 0.9, z + 0.08, 'k');
-        for (const y of [0.42, 1.08]) w.box(x - 0.41, y, z, x - 0.36, y + 0.1, z + 0.065, 'k');
-        break;
-      case 'meter':
-        w.stream('core').prop(seed < 0.5 ? 'electric_cabinet' : 'electric_cabinet_wide', x, 0.02, z + 0.24, { wear: 0.6, seed });
-        break;
-      default: {
-        const board = signSlot('label', seed, { tags: ['notice'] });
-        const wide = Math.min(0.62, 0.42 * board.aspect);
-        const high = wide / board.aspect;
-        metal(w, k).box(x - wide / 2 - 0.02, 1.7 - high / 2 - 0.02, z, x + wide / 2 + 0.02, 1.7 + high / 2 + 0.02, z + 0.02, 'k');
-        w.surface(Mat.sign, 0xffffff, { wear: 0.4 }).rect(x - wide / 2, 1.7 - high / 2, x + wide / 2, 1.7 + high / 2, z + 0.022, board.uv);
-        w.stream('core').prop('cctv_small', x, 2.7, z);
-      }
-    }
-    w.stream('core');
-  }
 }
 
 /** Wall that carries the owner's name in steel letters, lit from behind: polished slabs, or concrete cast in flutes and raked by a line of light. */
@@ -222,13 +161,7 @@ export function doorLamp(w: MeshWriter, f: Front, x: number, z: number): void {
     shelf(w, x - 0.5, x + 0.5, 2.236, z + 0.3, z + 0.34, false);
     w.light('spot', x, 2.2, z + 0.3, { color, power: 130, angle: 1.2, w: 0.5, shadow: 0.5 });
   } else if (kind === 2) {
-    // Two cones, up and down the wall.
-    metal(w, k).box(x - 0.055, 2.36, z, x + 0.055, 2.66, z + 0.13, 'k');
-    lit(w, color, 0.7);
-    shelf(w, x - 0.035, x + 0.035, 2.356, z + 0.03, z + 0.1, false);
-    shelf(w, x - 0.035, x + 0.035, 2.664, z + 0.03, z + 0.1, true);
-    w.light('spot', x, 2.33, z + 0.12, { color, power: 170, angle: 0.7, core: 0.7, w: 0.08, shadow: 0.5 });
-    w.light('spot', x, 2.7, z + 0.12, { color, power: 170, angle: 0.7, core: 0.7, w: 0.08, dir: [0, 1, 0] });
+    cones(w, f, x, 2.36, z);
   } else {
     doorLight(w, c, x, 2.45, z, c.rnd(8), 85);
   }

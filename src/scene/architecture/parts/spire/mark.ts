@@ -102,12 +102,15 @@ export function mark(w: MeshWriter, { d: { b }, k }: Front, x: number, y: number
 const HEADS = ['VAL', 'ORI', 'TEN', 'NOR', 'CEL', 'HAD', 'ARC', 'MER', 'SOL', 'LUM', 'DYN', 'OCT', 'CYR', 'HEL', 'NAC', 'TOR', 'SYN', 'ALT', 'ERE', 'DEL', 'UNI', 'STR'];
 const TAILS = ['ON', 'IA', 'EX', 'ENT', 'IS', 'UM', 'ACE', 'OR', 'ADA', 'ICOR', 'YS', 'ANT', 'ARIS', 'OX', 'IDE', 'EON'];
 
-/** What the owner of a building trades as. */
-export const nameOf = (b: Building): string => HEADS[Math.floor(b.rnd(155) * HEADS.length)]! + TAILS[Math.floor(b.rnd(156) * TAILS.length)]!;
+/** What the owner of a building trades as, and tenant number i. */
+export const nameOf = (b: Building, i = 0): string => HEADS[Math.floor(b.rnd(155 + i * 1000) * HEADS.length)]! + TAILS[Math.floor(b.rnd(156 + i * 1000) * TAILS.length)]!;
 
-/** The owner's name in steel letters `tall` metres high, centred on x with their feet at y and at most `most` wide, their faces at depth z. */
-export function word(w: MeshWriter, { d: { b } }: Front, x: number, y: number, tall: number, most: number, z: number): void {
-  const name = [...nameOf(b)];
+/** The owner's name, see `letters`. */
+export const word = (w: MeshWriter, f: Front, x: number, y: number, tall: number, most: number, z: number, thick?: number): void => letters(w, f, nameOf(f.d.b), x, y, tall, most, z, thick);
+
+/** Steel letters `tall` metres high, centred on x with their feet at y and at most `most` wide, their faces at depth z. Far from the eye they need no thickness. */
+export function letters(w: MeshWriter, { d: { b } }: Front, text: string, x: number, y: number, tall: number, most: number, z: number, thick = 0.035): void {
+  const name = [...text];
   const gap = 1.7 + 2.5 * b.rnd(157);
   const length = name.reduce((sum, ch) => sum + glyphWidth(ch) + gap, -gap);
   const u = Math.min(tall / 6, most / length);
@@ -121,9 +124,9 @@ export function word(w: MeshWriter, { d: { b } }: Front, x: number, y: number, t
         const l = Math.hypot(bx - ax, by - ay);
         const [dx, dy] = [((bx - ax) / l) * t, ((by - ay) / l) * t];
         const [p, q, r, o] = [[ax - dx + dy, ay - dy - dx], [bx + dx + dy, by + dy - dx], [bx + dx - dy, by + dy + dx], [ax - dx - dy, ay - dy + dx]] as const;
-        const back = z - 0.035;
+        const back = z - thick;
         w.quad([...p, z], [...q, z], [...r, z], [...o, z]);
-        w.quad([...p, back], [...q, back], [...q, z], [...p, z]).quad([...r, back], [...o, back], [...o, z], [...r, z]);
+        if (thick) w.quad([...p, back], [...q, back], [...q, z], [...p, z]).quad([...r, back], [...o, back], [...o, z], [...r, z]);
       }
     left += (glyphWidth(ch) + gap) * u;
   }
