@@ -328,7 +328,8 @@ static void *wear(void *arg) {
       // Shallow underneath and falling away around: thin sheet alone is no edge.
       float falls = 0;
       for (int k = 0; k < AROUND; k++) falls += larger(0, D[DIRS * TAPS + 2 + k]) / DEEP;
-      r[1] = lesser(1, larger(0, lesser(1 + D[DIRS * TAPS] / DEEP, falls)));
+      // Still outside underneath: something that is not part of the solid.
+      r[1] = D[DIRS * TAPS] > DEEP * 0.6f ? 0 : lesser(1, larger(0, lesser(1 + D[DIRS * TAPS] / DEEP, falls)));
       r[2] = lesser(1, larger(0, 1 - D[DIRS * TAPS + 1] / HIGH));
     }
   }

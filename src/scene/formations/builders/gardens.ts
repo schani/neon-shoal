@@ -1,454 +1,476 @@
-import { Mat } from '../../../engine';
-import { DECK_Y, LEVELS, levelTop } from '../../../model';
+import { Mat, type PropName } from '../../../engine';
+import { DECK_Y, levelTop } from '../../../model';
+import { centreFrame, edgeIn } from '../../architecture/parts/common/frames';
+import { bulb, downlight, TUNGSTEN } from '../../architecture/parts/common/lamps';
 import { block } from '../../architecture/parts/common/shapes';
-import { bench } from '../../architecture/parts/common/street';
-import { edgeIn } from '../../architecture/parts/common/frames';
-import { bonsai, bush, fern, flower, grassTuft, smallTree } from '../../architecture/parts/canopy/plants';
-import { growLamp, pathLight, WARM } from '../lamps';
-import { bloomOf, greatTree, limb, stone } from '../plants';
+import { bank, Beds, curve, Ground, type Pond, POND_LEVEL, type Track } from '../kit/garden';
+import { lilies } from '../kit/harbour';
+import { paperWall, stoneLantern } from '../kit/lamps';
+import { flagstone, lathe, stain } from '../kit/shapes';
 import { corners, openPoints, Region } from '../region';
-import type { Builder, Stage } from '../stage';
+import type { Builder, Sown, Stage } from '../stage';
 
-/** Soil stands this far above the paving. */
-const BED = 0.14;
-const GROUND = DECK_Y + BED;
 /** Paved walk left along the buildings. */
 const WALK = 0.95;
+/** Walls stand this far behind a deck's edge. */
+const WALL = -0.35;
+/** Moonlight and mercury lamps. */
+const COOL = 0xcfe2ff;
 
-interface Circle {
-  x: number;
-  z: number;
-  r: number;
+const MOSS = { mat: Mat.moss, tint: 0x77805a } as const;
+const MUD = { mat: Mat.soil, tint: 0x4c4639 } as const;
+
+type Side = readonly [cell: number, edge: number];
+
+/** Whether a side can be walked through, i.e. there is a passage rather than a building behind it. */
+const walkable = (s: Stage, [c, k]: Side): boolean => !s.town.has(s.town.neighbor(c, k), 1);
+
+/** Point `d` metres inside edge k of a cell, at t along it. */
+function middle(region: Region, [c, k]: Side, d: number, t = 0.5): [number, number] {
+  const foot = region.inset(c, d);
+  const j = (k + 1) & 3;
+  return [foot[k * 2]! * (1 - t) + foot[j * 2]! * t, foot[k * 2 + 1]! * (1 - t) + foot[j * 2 + 1]! * t];
 }
 
-/** Raised lawn with a kerb, leaving a paved walk around it. */
-function bed(s: Stage, region: Region, walk: number): void {
+/** The two sides furthest apart, ways in first. */
+function gates(s: Stage, region: Region): [Side, Side] {
+  const open = region.rim.filter((e) => walkable(s, e));
+  const from = open.length ? open : region.rim;
+  const to = open.length > 1 ? open : region.rim;
+  let best: [Side, Side] = [from[0]!, to[to.length - 1]!];
+  let far = -1;
+  for (const a of from)
+    for (const b of to) {
+      const [p, q] = [middle(region, a, 0), middle(region, b, 0)];
+      const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+      if (d > far) [far, best] = [d, [a, b]];
+    }
+  return best;
+}
+
+/** Path from side to side through the middles of the cells between, where people walk. */
+function track(region: Region, [a, b]: readonly [Side, Side], half: number): Track {
+  const { centers } = region.grid;
+  const cells = region.path(a[0], b[0]);
+  return { half, points: curve([middle(region, a, 0.1), ...cells.map((c): [number, number] => [centers[c * 2]!, centers[c * 2 + 1]!]), middle(region, b, 0.1)], 0.45) };
+}
+
+/** Pond where four cells meet or where there is most room, clear of the path. */
+function findPond(region: Region, ground: Ground, want: number, seed: number): Pond | null {
+  let best: Pond | null = null;
+  for (const p of openPoints(region)) {
+    const r = Math.min(want, (ground.offPath(p.x, p.z) - 0.35) / 1.22, (p.clear - ground.walk - 0.7) / 1.22);
+    if (r > 0.95 && r > (best?.r ?? 0) + 0.05) best = { x: p.x, z: p.z, r, seed };
+  }
+  return best;
+}
+
+function pondWater(s: Stage, region: Region, p: Pond, fish: number, size: readonly [number, number]): void {
+  const n = 18;
+  const y = DECK_Y + POND_LEVEL;
+  const rim = Array.from({ length: n }, (_, i) => {
+    const a = (-i / n) * Math.PI * 2;
+    return [p.x + Math.cos(a) * (bank(p, a) + 0.25), p.z + Math.sin(a) * (bank(p, a) + 0.25)];
+  });
+  s.pools.push({ kind: 'water', corners: rim.flat(), y, murk: 0.85 });
+  s.lives.push({ kind: 'koi', cells: region.cells, round: { x: p.x, z: p.z, r: p.r * 0.8 }, count: fish, size, y: [y - 0.15, y - 0.11] });
+  const a = p.seed * 6.28;
+  if (p.r > 1.6) lilies(s, p.x + Math.cos(a) * p.r * 0.45, y + 0.012, p.z + Math.sin(a) * p.r * 0.45, p.seed, p.r * 0.32);
+  s.w.frame(p.x, y, p.z);
+  s.spot('pool', 0, 0, 0, p.r);
+}
+
+/** Timber plank on two stones: seats two, facing local z. */
+function plankBench(s: Stage): void {
   const { w } = s;
-  for (const c of region.cells) {
-    const foot = region.inset(c, walk);
-    w.stream('core').surface(Mat.soil, 0x3f6a2c, { wear: 0.4 }).slab(foot, GROUND);
-    for (const [cell, k] of region.rim) {
-      if (cell !== c) continue;
-      const l = edgeIn(w, foot, k, DECK_Y);
-      if (l < 0.4) continue;
-      w.surface(Mat.concrete, 0x8f9089, { wear: 0.6 });
-      block(w, -0.06, 0, -0.18, l + 0.06, BED + 0.08, 0.04, 0.035);
-    }
-  }
+  w.stream('core').surface(Mat.rock, 0x8b8a84, { wear: 0.8 });
+  for (const x of [-0.55, 0.55]) w.bevelBox(x - 0.13, -0.06, -0.16, x + 0.13, 0.36, 0.17, 0.05);
+  w.surface(Mat.wood, 0x7c6a58, { wear: 0.7 }).bevelBox(-0.92, 0.36, -0.2, 0.92, 0.44, 0.2, 0.012);
+  for (const x of [-0.42, 0.42]) s.spot('seat', x, 0.44, 0.02);
+}
+
+/** Hollowed stone fed by a bamboo spout, with its ladle. */
+function basin(s: Stage, x: number, y: number, z: number, turn: number): void {
+  const { w } = s;
+  w.frame(x, y, z).push().rotate('y', turn);
+  w.stream('core').surface(Mat.mossConcrete, 0x7f8078, { wear: 0.9 });
+  lathe(w, 0, 0, 0, [[0.3, -0.05], [0.36, 0.1], [0.37, 0.3], [0.33, 0.42], [0.27, 0.44], [0.22, 0.4], [0.19, 0.3]], 11);
+  w.cylinder(0, 0.2, 0, 0.3, 0.2, 0.2, 11, 'top');
+  w.stream('detail').surface(Mat.wood, 0x8f8a58, { wear: 0.5 });
+  w.tube([[0.5, -0.05, 0], [0.5, 0.92, 0]], 0.045, 8);
+  w.tube([[0.56, 0.84, 0], [0.12, 0.7, 0]], 0.028, 7);
+  w.tube([[-0.36, 0.47, 0.12], [0.3, 0.47, -0.06]], 0.011, 5);
+  w.cylinder(-0.36, 0.44, 0.12, 0.51, 0.04, 0.045, 8, 'none');
+  const at = (dx: number, dz: number): [number, number] => {
+    const [px, , pz] = w.point(dx, 0, dz);
+    return [px, pz];
+  };
+  s.pools.push({ kind: 'water', corners: Array.from({ length: 10 }, (_, i) => at(Math.cos((-i / 10) * 6.2832) * 0.25, Math.sin((-i / 10) * 6.2832) * 0.25)).flat(), y: y + 0.4, murk: 0.15, flow: [0.12, 0.05] });
+  s.pools.push({ kind: 'fall', corners: [...at(0.11, -0.014), ...at(0.11, 0.014), ...at(0.08, 0.02), ...at(0.08, -0.02)], ys: [y + 0.69, y + 0.69, y + 0.4, y + 0.4] });
+  w.pop();
+}
+
+/** Lamp on the wall of a side, high up and aimed at a point: moonlight for a garden. */
+function moonlight(s: Stage, region: Region, side: Side, to: readonly [number, number, number], candela: number): void {
+  const { w } = s;
+  const wall = levelTop(Math.max(1, s.town.top(s.town.neighbor(...side)))) - DECK_Y;
+  const l = edgeIn(w, corners(region.grid, side[0]), side[1], DECK_Y);
+  const y = Math.min(wall - 0.5, 6.4);
+  const [ox, oy, oz] = w.point(l * 0.35, y, WALL + 0.35);
+  const d = [to[0] - ox, to[1] - oy, to[2] - oz] as const;
+  const face = Math.atan2(d[0], d[2]);
+  w.prop('flood_light_wall', l * 0.35, y, WALL, { glow: 1, tint: 0xffffff, wear: 0.7 });
+  w.frame(ox, oy, oz, Math.cos(face), -Math.sin(face));
+  w.light('spot', 0, 0, 0, { color: COOL, power: candela, dir: [0, d[1], Math.hypot(d[0], d[2])], angle: 0.52, w: 0.22, range: 18, shadow: 1 });
   w.frame(0, 0, 0);
-}
-
-/** The lawn: dense, in random order, clear of everything in `keep`. */
-function sow(s: Stage, region: Region, walk: number, height: number, keep: readonly Circle[], path: readonly Circle[]): { tufts: Float32Array; looks: Float32Array } {
-  const per = Math.round((region.area / region.cells.length) * Math.min(26, 15000 / region.area));
-  const tufts = new Float32Array(region.cells.length * per * 4);
-  const looks = new Float32Array(tufts.length);
-  let n = 0;
-  for (const c of region.cells) {
-    const [ax, az, bx, bz, cx, cz, dx, dz] = corners(region.grid, c) as unknown as [number, number, number, number, number, number, number, number];
-    const mx = (ax + bx + cx + dx) / 4;
-    const mz = (az + bz + cz + dz) / 4;
-    const half = Math.hypot(Math.max(Math.abs(ax - mx), Math.abs(bx - mx), Math.abs(cx - mx), Math.abs(dx - mx)), Math.max(Math.abs(az - mz), Math.abs(bz - mz), Math.abs(cz - mz), Math.abs(dz - mz)));
-    // What reaches into this cell, five numbers each: x, z, bare radius, width of the short fringe, height where the fringe begins.
-    const near: number[] = [];
-    for (const k of keep) if (Math.hypot(k.x - mx, k.z - mz) < half + k.r + 0.5) near.push(k.x, k.z, k.r, 0.5, 0.55);
-    for (const k of path) if (Math.hypot(k.x - mx, k.z - mz) < half + k.r + 0.35) near.push(k.x, k.z, k.r - 0.06, 0.41, 0.4);
-    for (let i = 0; i < per; i++) {
-      const u = s.rnd(c, i * 5 + 1000);
-      const v = s.rnd(c, i * 5 + 1001);
-      const x = (ax * (1 - u) + bx * u) * (1 - v) + (dx * (1 - u) + cx * u) * v;
-      const z = (az * (1 - u) + bz * u) * (1 - v) + (dz * (1 - u) + cz * u) * v;
-      let open = 1;
-      for (let k = 0; k < near.length && open; k += 5) {
-        const ox = x - near[k]!;
-        const oz = z - near[k + 1]!;
-        const d2 = ox * ox + oz * oz;
-        const r = near[k + 2]!;
-        const soft = near[k + 3]!;
-        if (d2 >= (r + soft) * (r + soft)) continue;
-        const low = near[k + 4]!;
-        open = d2 < r * r ? 0 : Math.min(open, low + ((Math.sqrt(d2) - r) / soft) * (1 - low));
-      }
-      if (!open) continue;
-      const edge = region.clearance(c, x, z) - walk;
-      if (edge < 0.04) continue;
-      const a = s.rnd(c, i * 5 + 1002);
-      const drift = Math.sin(x * 0.55 + 1.3) * Math.sin(z * 0.61 + 0.7) + Math.sin(x * 0.23 - z * 0.31);
-      const bloom = drift > 0.62 && a > 0.72 ? 1 + Math.min(2.99, Math.floor((drift * 1.7 + 4) % 3)) : 0;
-      const o = n * 4;
-      tufts[o] = x;
-      tufts[o + 1] = GROUND - 0.02;
-      tufts[o + 2] = z;
-      tufts[o + 3] = height * (0.72 + 0.5 * a) * Math.min(1, 0.5 + edge * 1.2) * open * (bloom ? 1.25 : 1);
-      looks[o] = a * 6.28 + i;
-      looks[o + 1] = Math.max(0, s.rnd(c, i * 5 + 1004) * 1.3 - 0.75);
-      looks[o + 2] = s.rnd(c, i * 5 + 1003);
-      looks[o + 3] = bloom;
-      n++;
-    }
-  }
-  // Shuffled, because a distant lawn draws only the first tufts.
-  for (let i = n - 1; i > 0; i--) {
-    const j = Math.floor(s.rnd(region.cells[0]!, i + 90000) * (i + 1));
-    for (const list of [tufts, looks]) for (let k = 0; k < 4; k++) [list[i * 4 + k], list[j * 4 + k]] = [list[j * 4 + k]!, list[i * 4 + k]!];
-  }
-  return { tufts: tufts.slice(0, n * 4), looks: looks.slice(0, n * 4) };
-}
-
-/** Lowest wall top around a region, in metres above the deck, for lamps that hang between the walls. */
-function wallHeight(s: Stage, region: Region): number {
-  let low = LEVELS;
-  for (const [c, k] of region.rim) low = Math.min(low, Math.max(1, s.town.top(s.town.neighbor(c, k))));
-  return levelTop(low) - DECK_Y;
 }
 
 export const courtyard: Builder = (s) => {
   const { w, formation: f } = s;
-  const { grid } = s.town;
-  const region = new Region(grid, f.cells);
-  bed(s, region, WALK);
-  const spot = openPoints(region)[0]!;
-  const seed = s.rnd(spot.cell, 1);
-  const wall = wallHeight(s, region);
-  const height = Math.min(7.4, Math.max(5, wall * 0.95));
-  const spread = Math.min(2.7, spot.clear * 0.86);
+  const region = new Region(s.town.grid, f.cells);
+  const ways = gates(s, region);
+  const path = track(region, ways, 0.55);
+  const seed = s.rnd(f.cells[0]!, 1);
+  const flat = new Ground(region, WALK, 0.3, [path], null);
+  const pond = region.area > 55 ? findPond(region, flat, 1.9, seed) : null;
+  const ground = new Ground(region, WALK, 0.3, [path], pond);
+  const beds = new Beds(s, ground);
+  ground.draw(s, MOSS.mat, MOSS.tint, MUD);
+  ground.kerb(s);
+  ground.pave(s, path, Mat.gravel, 0xb4aca0);
+  if (pond) pondWater(s, region, pond, Math.round(pond.r * 3), [0.35, 0.52]);
 
-  s.beat(0.2, spot.x, GROUND, spot.z);
-  greatTree(w, spot.x, GROUND, spot.z, height, spread, seed, [0x5f9a46, 0xd87a9a, 0x7da24a, 0x4c8a5c][Math.floor(seed * 4)]!, seed > 0.55 ? 0xffa030 : 0);
-
-  const lampY = GROUND + height + 1.5;
-  s.beat(0.75, spot.x, lampY, spot.z);
-  growLamp(s, spot.x, lampY, spot.z, Math.min(1.5, spread * 0.62));
-  w.emit(spot.x, GROUND + height * 0.3, spot.z, 0xffd8f0, 2);
-
-  // Stones lead from the wall nearest a way in, round the tree, to a bench.
-  const rim = [...region.rim].sort((a, b) => walkable(s, b) - walkable(s, a));
-  const path: Circle[] = [];
-  const [gc, gk] = rim[0]!;
-  const [gx, gz] = middle(region, gc, gk, 0.5);
-  s.beat(0.35, gx, GROUND, gz);
-  w.stream('detail');
-  const from = Math.atan2(gz - spot.z, gx - spot.x);
-  const reach = Math.hypot(gx - spot.x, gz - spot.z);
-  for (let i = 0; i < 9; i++) {
-    const t = i / 8;
-    const round = Math.min(reach, 1.55);
-    const a = from + Math.max(0, t - 0.4) * 4.4;
-    const d = t < 0.4 ? reach + (round - reach) * (t / 0.4) : round;
-    const x = spot.x + Math.cos(a) * d;
-    const z = spot.z + Math.sin(a) * d;
-    const cell = grid.cellAt(x, z);
-    if (!region.set.has(cell) || region.clearance(cell, x, z) < 0.5) continue;
-    path.push({ x, z, r: 0.3 });
-    stone(w, x, GROUND - 0.03, z, 0.34, 0.09, s.rnd(gc, i + 40));
+  // Stepping stones in the gravel.
+  const [gx, gz] = path.points[0]!;
+  s.beat(0.25, gx, DECK_Y, gz);
+  w.stream('core').surface(Mat.rock, 0x9c9a94, { wear: 0.5 });
+  for (let i = 1; i < path.points.length - 1; i++) {
+    const [x, z] = path.points[i]!;
+    const q = s.rnd(f.cells[0]!, i + 40);
+    if (region.clearance(region.grid.cellAt(x, z), x, z) < WALK - 0.1) continue;
+    flagstone(w, x + (q - 0.5) * 0.26, DECK_Y + 0.03, z + (q * 7 % 1 - 0.5) * 0.26, 0.2 + 0.06 * q, 0.06, q);
   }
 
-  const [bc, bk] = rim[rim.length - 1]!;
-  const l = edgeIn(w, region.inset(bc, 0.35), bk, GROUND);
-  const bx = l / 2;
-  const benchAt = w.point(bx, 0, 0.45);
-  s.beat(0.5, benchAt[0], GROUND, benchAt[2]);
-  bench(w, bx, 0, 0.1);
-  s.spot('seat', bx - 0.4, 0.45, 0.42);
-  s.spot('seat', bx + 0.4, 0.45, 0.42);
-  pathLight(s, bx + 1.15, 0, 0.35);
-  w.frame(0, 0, 0);
+  // The wall of paper closes the view from the way in.
+  const [ex, ez] = middle(region, ways[0], WALK);
+  const backs = region.rim.filter((e) => e !== ways[0] && e !== ways[1] && !walkable(s, e));
+  const back = backs.sort((a, b) => {
+    const d = (e: Side) => {
+      const [x, z] = middle(region, e, WALK);
+      return Math.hypot(x - ex, z - ez);
+    };
+    return d(b) - d(a);
+  })[0];
+  if (back) {
+    const l = edgeIn(w, region.inset(back[0], WALK + 0.12), back[1], DECK_Y + 0.06);
+    const half = Math.min(1.75, l / 2 - 0.1);
+    const [px, , pz] = w.point(l / 2, 0, 0);
+    s.beat(0.35, px, DECK_Y, pz);
+    paperWall(s, l / 2 - half, l / 2 + half, 2.05);
+    for (const t of [-0.8, 0, 0.8]) beds.take(...flat2(w.point(l / 2 + half * t, 0, 0)), 0.32);
+    // Stems and leaves stand against it.
+    const stems: readonly (readonly [PropName, along: number, out: number, scale: number])[] = [
+      ['pachira_tall', 0.72, 0.42, 1.05], ['shrub_dry', -0.8, 0.5, 1.15], ['grass_tall', 0.36, 0.4, 1.7], ['grass_tall', -0.42, 0.36, 1.5], ['fern_large', -0.6, 0.85, 1.05], ['fern_large', 0.95, 0.8, 1.1],
+      ['grass_tall', 0.1, 0.55, 1.2], ['shrub', -1.12, 0.35, 1], ['shrub_dry', 1.1, 0.4, 1], ['fern', 0.45, 0.9, 1.1], ['fern', -0.2, 0.95, 0.9],
+    ];
+    const at = stems.map(([, along, out]) => flat2(w.point(l / 2 + half * along, 0, out)));
+    stems.forEach(([name, , , scale], i) => {
+      const [x, z] = at[i]!;
+      if (beds.free(x, z, 0.1, 0.12, 0.5)) beds.put(name, x, z, { scale, seed: s.rnd(back[0], i + 90), r: 0.2 });
+    });
+  }
 
-  s.beat(0.6, spot.x, GROUND, spot.z);
-  const keep: Circle[] = [{ x: spot.x, z: spot.z, r: 0.34 }, { x: benchAt[0], z: benchAt[2], r: 0.75 }];
-  let planted = 0;
-  for (const [c, k] of region.rim)
-    for (const t of [0.18, 0.5, 0.82]) {
-      const [x, z] = middle(region, c, k, WALK + 0.45, t);
-      const q = s.rnd(c, k * 9 + t * 7 + 60);
-      if (region.clearance(c, x, z) < WALK + 0.2 || Math.hypot(x - benchAt[0], z - benchAt[2]) < 1.3 || path.some((p) => Math.hypot(x - p.x, z - p.z) < 0.7)) continue;
-      if (q < 0.4) fern(w, x, GROUND, z, q * 2, 1.5);
-      else if (q < 0.55) bush(w, x, GROUND, z, q * 2, 0.95);
-      else if (q < 0.8) flower(w, x, GROUND, z, q, 1.3, bloomOf(q * 7 % 1));
-      else grassTuft(w, x, GROUND, z, q, 1.1);
-      planted++;
+  // One leaning tree with its stones and lantern.
+  const points = openPoints(region).filter((p) => p.clear > WALK + 0.7);
+  const tree = points.filter((p) => beds.free(p.x, p.z, 0.35, 0.45)).sort((a, b) => ground.offPath(b.x, b.z) - ground.offPath(a.x, a.z))[0];
+  if (tree) {
+    s.beat(0.45, tree.x, DECK_Y, tree.z);
+    beds.put('tree_gnarled', tree.x, tree.z, { scale: 0.98 + 0.25 * seed, seed, sink: 0.08, r: 0.45 });
+    beds.rocks(tree.x + 0.9, tree.z + 0.5, seed, 0.85);
+    const lit = backs.find((e) => e !== back) ?? ways[1];
+    moonlight(s, region, lit, [tree.x, DECK_Y + 1.6, tree.z], 2600);
+  }
+  const near = (x: number, z: number, r0: number, r1: number, size: number, salt: number): [number, number] | null => {
+    for (let i = 0; i < 24; i++) {
+      const a = s.rnd(f.cells[0]!, salt + i) * 6.28;
+      const d = r0 + ((r1 - r0) * i) / 24;
+      const [px, pz] = [x + Math.cos(a) * d, z + Math.sin(a) * d];
+      if (beds.free(px, pz, size, 0.18)) return [px, pz];
     }
-  if (planted) w.anchor('spores', spot.x, GROUND + 0.8, spot.z, spread, 0xb8ffd0);
-  s.sow = () => sow(s, region, WALK, 0.36, keep, path);
+    return null;
+  };
+  const [mx, mz] = path.points[Math.floor(path.points.length / 2)]!;
+  const lamp = near(pond?.x ?? mx, pond?.z ?? mz, pond ? pond.r + 0.5 : 1, 3.5, 0.3, 140);
+  if (lamp) {
+    s.beat(0.55, lamp[0], DECK_Y, lamp[1]);
+    stoneLantern(s, lamp[0], beds.y(...lamp) - 0.03, lamp[1], 1, seed * 6);
+    beds.take(...lamp, 0.36);
+  }
+  const bowl = near(gx, gz, 1.6, 3.6, 0.42, 170);
+  if (bowl) {
+    s.beat(0.6, bowl[0], DECK_Y, bowl[1]);
+    basin(s, bowl[0], beds.y(...bowl), bowl[1], Math.atan2(-(mz - bowl[1]), mx - bowl[0]) + 2.2);
+    beds.take(...bowl, 0.6);
+    w.frame(0, 0, 0);
+  }
+  const rest = near(mx, mz, 1.1, 3, 0.5, 200);
+  if (rest) {
+    const face = tree ? Math.atan2(tree.x - rest[0], tree.z - rest[1]) : 0;
+    s.beat(0.5, rest[0], DECK_Y, rest[1]);
+    w.frame(rest[0], beds.y(...rest), rest[1], Math.cos(face), -Math.sin(face));
+    plankBench(s);
+    w.prop('teapot', -0.02, 0.44, 0.02, { yaw: 1.2 }).prop('teacup', 0.12, 0.44, 0.08);
+    w.frame(0, 0, 0);
+    beds.take(...rest, 0.85);
+  }
+
+  s.beat(0.65, f.x, DECK_Y, f.z);
+  if (pond) beds.shore(pond, ['grass_tall', 'fern', 'anthurium_small']);
+  beds.plant(1.5, ['shrub', 'pachira', 'fern_large', 'shrub_dry', 'fern_large'], ['fern_large', 'fern', 'anthurium', 'fern', 'calathea'], ['grass_clump', 'fern', 'weeds', 'grass_clump']);
+  w.frame(0, 0, 0);
 };
 
-/** 1 when a side can be walked through, i.e. there is a passage rather than a building behind it. */
-const walkable = (s: Stage, [c, k]: readonly [number, number]): number => (s.town.has(s.town.neighbor(c, k), 1) ? 0 : 1);
+const flat2 = ([x, , z]: readonly [number, number, number]): [number, number] => [x, z];
 
-/** Point `d` metres inside edge k of a cell, at t along it. */
-function middle(region: Region, c: number, k: number, d: number, t = 0.5): [number, number] {
-  const foot = region.inset(c, d);
-  const j = (k + 1) & 3;
-  return [foot[k * 2]! * (1 - t) + foot[j * 2]! * t, foot[k * 2 + 1]! * (1 - t) + foot[j * 2 + 1]! * t];
+/** Blades for the lawn between the plantings: long, uneven, thin where people walk. In an order without pattern, because a distant lawn draws only the first of them. */
+function* sow(s: Stage, beds: Beds, height: number): Generator<void, Sown> {
+  const { ground } = beds;
+  const { region } = ground;
+  const { cells, area } = region;
+  const all = cells.length * Math.round((area / cells.length) * Math.min(42, 17000 / area));
+  const tufts = new Float32Array(all * 4);
+  const looks = new Float32Array(all * 3);
+  const stones = beds.taken.filter((t) => t.r > 0.4);
+  const common = (a: number, b: number): number => (b ? common(b, a % b) : a);
+  let stride = Math.floor(all * 0.618);
+  while (common(all, stride) > 1) stride++;
+  let n = 0;
+  for (let k = 0; k < all; k++) {
+    if (k % 1200 === 1199) yield;
+    const i = (k * stride) % all;
+    const c = cells[i % cells.length]!;
+    const [x, z] = region.at(c, s.rnd(c, i * 5 + 1000), s.rnd(c, i * 5 + 1001));
+    const edge = region.clearance(c, x, z) - ground.walk;
+    if (edge < 0.06) continue;
+    const off = ground.offPath(x, z, c);
+    if (off < 0.1 || ground.offPond(x, z) < 0.12) continue;
+    if (stones.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < (t.r * 0.7) ** 2)) continue;
+    const a = s.rnd(c, i * 5 + 1002);
+    const patch = 0.5 + 0.5 * Math.sin(x * 0.55 + 1.3 + Math.sin(z * 0.61));
+    const y = ground.height(c, x, z, edge);
+    tufts.set([x, DECK_Y + y - 0.015, z, height * (0.45 + 0.55 * a) * (0.6 + 0.8 * patch) * Math.min(1, 0.35 + off * 0.5)], n * 4);
+    looks.set([a * 6.28 + i, Math.max(0, s.rnd(c, i * 5 + 1004) * 1.4 - 0.8), s.rnd(c, i * 5 + 1003)], n * 3);
+    n++;
+  }
+  return { tufts: tufts.slice(0, n * 4), looks: looks.slice(0, n * 3) };
 }
 
 export const commons: Builder = (s) => {
   const { w, formation: f } = s;
   const { grid } = s.town;
   const region = new Region(grid, f.cells);
-  bed(s, region, WALK);
-  const points = openPoints(region);
-  const pond = points[0]!;
-  const pondR = Math.min(2.7, Math.max(1.5, pond.clear * 0.5));
-  const keep: Circle[] = [{ x: pond.x, z: pond.z, r: pondR + 0.42 }];
+  const ways = gates(s, region);
+  const path = track(region, ways, 0.85);
+  const seed = s.rnd(f.cells[0]!, 3);
+  const pond = findPond(region, new Ground(region, WALK, 0.32, [path], null), 3.4, seed);
+  const ground = new Ground(region, WALK, 0.32, [path], pond);
+  const beds = new Beds(s, ground);
+  ground.draw(s, Mat.moss, 0x5d6140, MUD);
+  ground.kerb(s);
+  ground.pave(s, path, Mat.gravel, 0xa79d8e);
+  if (pond) {
+    pondWater(s, region, pond, Math.round(pond.r * 3.4), [0.4, 0.62]);
+    beds.rocks(pond.x + pond.r + 0.7, pond.z + 0.4, seed, 1.15);
+  }
 
-  basin(s, pond.x, pond.z, pondR, s.rnd(pond.cell, 3));
-
-  // The path wanders from the two sides furthest apart, past the pond.
-  const rim = region.rim.map(([c, k]) => ({ c, k, at: middle(region, c, k, WALK - 0.2) }));
-  const gates = rim.filter(({ c, k }) => !s.town.has(s.town.neighbor(c, k), 1));
-  const pool = gates.length > 1 ? gates : rim;
-  let ends: [(typeof rim)[number], (typeof rim)[number]] = [pool[0]!, pool[0]!];
-  let far = -1;
-  for (const a of gates.length ? gates : rim)
-    for (const b of pool.length > 1 ? pool : rim) {
-      const d = Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]);
-      if (d > far) [far, ends] = [d, [a, b]];
+  if (pond) {
+    // A lantern on the far bank, so that the water has something to mirror.
+    const a = Math.atan2(pond.z - path.points[Math.floor(path.points.length / 2)]![1], pond.x - path.points[Math.floor(path.points.length / 2)]![0]) + 0.5;
+    const d = bank(pond, a) + 0.55;
+    const [x, z] = [pond.x + Math.cos(a) * d, pond.z + Math.sin(a) * d];
+    if (beds.free(x, z, 0.3, 0.1, 0.7)) {
+      s.beat(0.35, x, DECK_Y, z);
+      stoneLantern(s, x, beds.y(x, z) - 0.04, z, 1.15, a);
+      beds.take(x, z, 0.4);
     }
-  const path = trail(s, region, ends, pond, pondR);
+  }
 
-  // Trees keep a crown's width apart and off the path; the biggest stands where there is most air.
+  // Street lamps along the path; the rest stays dark.
+  let lamps = 0;
+  const step = Math.max(9, Math.round(path.points.length / Math.max(1, Math.round((path.points.length * 0.45) / 9))));
+  for (let i = Math.floor(step / 2); i < path.points.length - 2; i += step) {
+    const [x, z] = path.points[i]!;
+    const [nx, nz] = path.points[i + 1]!;
+    const l = Math.hypot(nx - x, nz - z) || 1;
+    const side = lamps % 2 ? 1 : -1;
+    const [px, pz] = [x - ((nz - z) / l) * side * 1.25, z + ((nx - x) / l) * side * 1.25];
+    if (!beds.free(px, pz, 0.2, 0.1)) continue;
+    s.beat(0.2 + lamps * 0.08, px, DECK_Y, pz);
+    beds.put('street_lamp_tall', px, pz, { yaw: Math.atan2(x - px, z - pz), sink: 0, r: 0.3 });
+    w.frame(px, beds.y(px, pz), pz);
+    w.stream('core').surface(Mat.neon, TUNGSTEN, { glow: 0.5 }).cylinder(0, 3.3, 0, 3.5, 0.07, 0.07, 8, 'both');
+    downlight(w, 0, 3.45, 0, TUNGSTEN, 900, 1.25, { w: 0.3, shadow: 1 });
+    bulb(w, 0, 3.6, 0, TUNGSTEN, 60, { w: 0.3 });
+    lamps++;
+  }
+
+  // Benches look over the water or the path; somebody left a bicycle, somebody an umbrella.
+  let benches = 0;
+  const bench = (x: number, z: number, tx: number, tz: number): boolean => {
+    if (!beds.free(x, z, 0.75, 0.2)) return false;
+    const face = Math.atan2(tx - x, tz - z);
+    s.beat(0.4, x, DECK_Y, z);
+    w.frame(x, beds.y(x, z) - 0.02, z, Math.cos(face), -Math.sin(face)).prop('bench_street', 0, 0, 0, { seed: s.rnd(benches, 9), wear: 0.7 });
+    for (const e of [-0.72, 0, 0.72]) s.spot('seat', e, 0.45, 0.05);
+    if (benches === 0) w.prop('bicycle', 1.75, 0.02, 0.1, { yaw: 1.9, wear: 0.6 });
+    if (benches === 1) w.prop('umbrella', -1.4, 0.05, 0.35, { yaw: 0.6 });
+    if (benches === 2) w.prop('statue_cat', 0.95, 0.46, 0, { yaw: -0.4 });
+    beds.take(x, z, 1.3);
+    benches++;
+    return true;
+  };
+  if (pond)
+    for (let i = 0; i < 14 && benches < 2; i++) {
+      const a = i * 2.4 + seed * 6;
+      bench(pond.x + Math.cos(a) * (bank(pond, a) + 1.5), pond.z + Math.sin(a) * (bank(pond, a) + 1.5), pond.x, pond.z);
+    }
+  for (let i = 6; i < path.points.length - 4 && benches < 4; i += 5) {
+    const [x, z] = path.points[i]!;
+    const [nx, nz] = path.points[i + 1]!;
+    const l = Math.hypot(nx - x, nz - z) || 1;
+    const side = i % 2 ? 1 : -1;
+    if (bench(x - ((nz - z) / l) * side * 1.6, z + ((nx - x) / l) * side * 1.6, x, z)) i += 12;
+  }
+
+  // Old trees stand at the edges and where cells meet, a crown's width apart.
   const trees: { x: number; z: number; r: number }[] = [];
-  const wanted = Math.min(9, 1 + Math.round(region.area / 75));
-  for (const p of points) {
-    if (trees.length >= wanted) break;
-    const spread = Math.min(3.4, p.clear * 0.8) * (0.78 + 0.22 * s.rnd(p.cell, Math.round(p.x * 10)));
-    if (spread < 1.5) break;
-    if (Math.hypot(p.x - pond.x, p.z - pond.z) < pondR + 1.7) continue;
-    if (trees.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < (t.r + spread) * 0.95)) continue;
-    if (path.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.95)) continue;
-    trees.push({ x: p.x, z: p.z, r: spread });
-    keep.push({ x: p.x, z: p.z, r: 0.36 });
-    const seed = s.rnd(p.cell, Math.round(p.x * 7) + 11);
-    s.beat(0.25 + trees.length * 0.09, p.x, GROUND, p.z);
-    const bloom = trees.length % 3 === 2;
-    greatTree(w, p.x, GROUND, p.z, 4.2 + spread * 1.35, spread, seed, bloom ? 0xe58aa6 : [0x5f9a46, 0x7da24a, 0x4c8a5c][Math.floor(seed * 3)]!, !bloom && seed > 0.35 ? 0xffa030 : 0);
+  for (const p of openPoints(region).sort((a, b) => Math.abs(a.clear - 3.2) - Math.abs(b.clear - 3.2) || a.x - b.x)) {
+    if (trees.length >= 2 + region.area / 120) break;
+    if (p.clear < WALK + 1 || !beds.free(p.x, p.z, 0.5, 0.5)) continue;
+    const q = s.rnd(p.cell, Math.round(p.x * 7) + 11);
+    const big = p.clear > 2.8;
+    if (trees.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < (big ? 4.6 : 3.4))) continue;
+    trees.push({ x: p.x, z: p.z, r: 2 });
+    s.beat(0.25 + trees.length * 0.07, p.x, DECK_Y, p.z);
+    beds.put(big ? (q > 0.7 ? 'tree_gnarled' : 'tree_broad') : 'tree_slender', p.x, p.z, { scale: (big ? 1.25 : 1.1) + 0.35 * q, seed: q, sink: 0.06, r: 0.55 });
+    if (q < 0.4) beds.put('roots', p.x + 0.3, p.z, { scale: 0.7, seed: q, r: 0.4 });
   }
-  const lampTree = trees[0];
-  if (lampTree) {
-    const y = GROUND + 4.2 + lampTree.r * 1.35 + 1.4;
-    s.beat(0.9, lampTree.x, y, lampTree.z);
-    growLamp(s, lampTree.x, y, lampTree.z, 1.5);
+
+  // The one cold light: a drinks machine humming against a wall.
+  const wall = region.rim.filter((e) => !walkable(s, e)).sort((a, b) => s.rnd(a[0], a[1] + 9) - s.rnd(b[0], b[1] + 9))[0];
+  if (wall) {
+    const l = edgeIn(w, corners(grid, wall[0]), wall[1], DECK_Y);
+    s.beat(0.5, ...w.point(l * 0.5, 0, 0));
+    w.prop('vending_machine', l * 0.5, 0, WALL + 0.42, { glow: 1, seed, wear: 0.6 }).prop('trash_can', l * 0.5 + 0.95, 0, WALL + 0.4, { wear: 0.8 });
+    w.light('rect', l * 0.5, 1.15, WALL + 0.82, { color: 0xe4efff, power: 420, w: 0.85, h: 1.2, shadow: 0.8 });
+    stain(w, 'puddle', l * 0.5, 0.8, 1.6, 1, 0, { seed });
+    w.frame(0, 0, 0);
   }
-  if (points.some((p) => p.clear > 5)) growLamp(s, pond.x, GROUND + 7.5, pond.z, 1.15, 0xffd9a0);
 
-  furnishPath(s, region, path, pond, pondR, keep);
-
-  // Shrubs and flowers fill the edges.
-  s.beat(0.65, f.x, GROUND, f.z);
-  for (const [c, k] of region.rim)
-    for (const t of [0.12, 0.34, 0.6, 0.86]) {
-      const [x, z] = middle(region, c, k, WALK + 0.5, t);
-      const q = s.rnd(c, k * 13 + t * 90);
-      if (region.clearance(c, x, z) < WALK + 0.25 || [...path, ...keep].some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 0.55)) continue;
-      if (q < 0.26) bush(w, x, GROUND, z, q * 3, 1.05);
-      else if (q < 0.5) fern(w, x, GROUND, z, q * 2, 1.45);
-      else if (q < 0.84) {
-        for (let i = 0; i < 4; i++) flower(w, x + Math.cos(i * 2.2) * 0.35, GROUND, z + Math.sin(i * 2.2) * 0.35, (q + i * 0.21) % 1, 1.15, bloomOf((q * 5 + (i % 2) * 0.17) % 1));
-      } else grassTuft(w, x, GROUND, z, q, 1.2);
-    }
-  for (const c of f.cells) if (s.rnd(c, 5) > 0.55) w.anchor('spores', grid.centers[c * 2]!, GROUND + 0.9, grid.centers[c * 2 + 1]!, 2.5, 0xd8ffb0);
-  for (const p of points.filter((p, i) => i % 5 === 0 && p.clear > 2.4 && keep.every((q) => Math.hypot(p.x - q.x, p.z - q.z) > q.r + 1)).slice(0, 6)) {
-    w.frame(p.x, GROUND, p.z);
+  s.beat(0.6, f.x, DECK_Y, f.z);
+  if (pond) beds.shore(pond, ['grass_tall', 'grass_tall', 'fern_large', 'anthurium']);
+  beds.plant(0.85, ['shrub_tall', 'shrub', 'shrub_dry', 'shrub', 'fern_large'], ['fern_large', 'grass_tall', 'anthurium', 'fern'], ['grass_tall', 'weeds', 'grass_clump', 'fern']);
+  for (const p of openPoints(region).filter((p, i) => i % 5 === 0 && beds.free(p.x, p.z, 0.8, 0.4)).slice(0, 6)) {
+    w.frame(p.x, beds.y(p.x, p.z), p.z);
     s.spot('stage', 0, 0, 0, 1.4, s.rnd(p.cell, 8) * 6.28);
   }
   w.frame(0, 0, 0);
-  s.sow = () => sow(s, region, WALK, 0.42, keep, path);
+  s.sow = sow(s, beds, 0.26);
 };
 
-/** Eight-sided tiled pond with a light column in the middle. */
-function basin(s: Stage, x: number, z: number, radius: number, seed: number): void {
-  const { w } = s;
-  const n = 8;
-  s.beat(0.1, x, GROUND, z);
-  const p = (k: number, d: number): [number, number] => {
-    const a = ((k + 0.5) / n) * Math.PI * 2 + seed;
-    return [x + Math.cos(a) * d, z + Math.sin(a) * d];
-  };
-  const high = 0.46;
-  const foot: number[] = [];
-  for (let k = 0; k < n; k++) {
-    const [ax, az] = p(k, radius + 0.3);
-    const [bx, bz] = p(k + 1, radius + 0.3);
-    foot.push(...p(k, radius));
-    const l = Math.hypot(bx - ax, bz - az);
-    w.stream('core').frame(bx, GROUND, bz, (ax - bx) / l, (az - bz) / l);
-    w.surface(Mat.tile, k % 2 ? 0x2f7f9a : 0xe6dcc4, { wear: 0.3 }).rect(0, -0.1, l, high - 0.1);
-    w.surface(Mat.concrete, 0xd8cdb4, { wear: 0.35 }).rect(-0.03, high - 0.1, l + 0.03, high, 0.05);
-    const inner = 0.3 * 1.08;
-    const cut = inner * Math.tan(Math.PI / n);
-    w.quad([-0.03, high, 0.05], [l + 0.03, high, 0.05], [l - cut, high, -inner], [cut, high, -inner]);
-    w.surface(Mat.tile, 0x1d5a70, { wear: 0.2 }).quad([l - cut, high - 0.22, -inner], [cut, high - 0.22, -inner], [cut, high, -inner], [l - cut, high, -inner]);
-  }
-  w.frame(0, 0, 0);
-  s.pools.push({ kind: 'basin', corners: foot, y: GROUND + high - 0.16, open: Array.from({ length: n }, () => 0.4), color: 0x2ad8e0, glow: 0.85 });
-  w.surface(Mat.concrete, 0xd8cdb4, { wear: 0.3 }).cylinder(x, GROUND, z, GROUND + 0.75, 0.24, 0.17, 8, 'none').cylinder(x, GROUND + 0.75, z, GROUND + 0.9, 0.2, 0.62, 10, 'none').cylinder(x, GROUND + 0.9, z, GROUND + 0.96, 0.62, 0.62, 10, 'top');
-  w.surface(Mat.neon, 0x8af4ff, { glow: 0.3 }).cylinder(x, GROUND + 0.96, z, GROUND + 1.7, 0.09, 0.03, 8, 'top');
-  s.pools.push({ kind: 'basin', corners: Array.from({ length: n }, (_, k) => [x + Math.cos((k / n) * 6.2832) * 0.54, z + Math.sin((k / n) * 6.2832) * 0.54]).flat(), y: GROUND + 0.975, open: Array.from({ length: n }, () => 1), color: 0x5af0ff, glow: 1 });
-  // Four thin sheets fall from the bowl.
-  for (let i = 0; i < 4; i++) {
-    const a = i * 1.5708 + seed;
-    const [c, d] = [Math.cos(a), Math.sin(a)];
-    const at = (out: number, side: number): [number, number] => [x + c * out - d * side, z + d * out + c * side];
-    s.pools.push({ kind: 'fall', corners: [...at(0.63, -0.12), ...at(0.63, 0.12), ...at(0.95, 0.15), ...at(0.95, -0.15)], y: 0, ys: [GROUND + 0.95, GROUND + 0.95, GROUND + high - 0.15, GROUND + high - 0.15], open: [1, 1, 1, 1], color: 0x7aeaff, glow: 0.5 });
-  }
-  w.light('point', x, GROUND + 1.1, z, { color: 0x5ae8ff, power: 180, w: 1.2 });
-  w.emit(x + radius * 0.6, GROUND + 0.8, z, 0x2ad8e0, 2);
-  w.emit(x - radius * 0.6, GROUND + 0.8, z, 0x2ad8e0, 2);
-  s.glow(x, GROUND + 1.5, z, 0x8af4ff, 1.5, 0.35);
-}
-
-/** Pairs of stones along a curve through the cells between two sides, bent around the pond. */
-function trail(s: Stage, region: Region, [a, b]: readonly { c: number; at: [number, number] }[], pond: { cell: number; x: number; z: number }, pondR: number): Circle[] {
-  const { centers } = region.grid;
-  const cells = [...region.path(a!.c, pond.cell), ...region.path(pond.cell, b!.c).slice(1)];
-  const pts: [number, number][] = [a!.at, ...cells.map((c): [number, number] => [centers[c * 2]! + (s.rnd(c, 21) - 0.5) * 1.6, centers[c * 2 + 1]! + (s.rnd(c, 22) - 0.5) * 1.6]), b!.at];
-  const { w } = s;
-  const out: Circle[] = [];
-  const at = (t: number): [number, number] => {
-    const i = Math.min(pts.length - 2, Math.floor(t));
-    const f = t - i;
-    const [p0, p1, p2, p3] = [pts[Math.max(0, i - 1)]!, pts[i]!, pts[i + 1]!, pts[Math.min(pts.length - 1, i + 2)]!];
-    const h = (k: 0 | 1) => 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * f + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * f * f + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * f ** 3);
-    return [h(0), h(1)];
-  };
-  let last: [number, number] = [1e9, 1e9];
-  let n = 0;
-  for (let t = 0; t <= pts.length - 1; t += 0.02) {
-    let [x, z] = at(t);
-    // Around the rim of the pond, not through it.
-    const dx = x - pond.x;
-    const dz = z - pond.z;
-    const d = Math.hypot(dx, dz) || 1;
-    const hold = pondR + 1.0;
-    if (d < hold) [x, z] = [pond.x + (dx / d) * hold, pond.z + (dz / d) * hold];
-    const step = Math.hypot(x - last[0], z - last[1]);
-    if (step < 0.62) continue;
-    if (n % 6 === 0) s.beat(0.2 + n * 0.012, x, GROUND, z);
-    const [ux, uz] = n ? [(x - last[0]) / step, (z - last[1]) / step] : [1, 0];
-    w.stream('detail');
-    for (const side of [-1, 0, 1]) {
-      const q = s.rnd(n * 3 + side + 900, 31);
-      const px = x - uz * side * 0.55 + (q - 0.5) * 0.14 + ux * (side ? 0.28 : 0);
-      const pz = z + ux * side * 0.55 + (q - 0.5) * 0.14 + uz * (side ? 0.28 : 0);
-      const cell = region.grid.cellAt(px, pz);
-      if (!region.set.has(cell)) continue;
-      stone(w, px, GROUND - 0.03, pz, 0.29 + q * 0.05, 0.07, q, Mat.concrete, q > 0.5 ? 0xa8a292 : 0x8c8f8c);
-    }
-    out.push({ x, z, r: 0.82 });
-    last = [x, z];
-    n++;
-  }
-  return out;
-}
-
-/** Benches facing the pond and the path, lights every few steps. */
-function furnishPath(s: Stage, region: Region, path: readonly Circle[], pond: { x: number; z: number }, pondR: number, keep: Circle[]): void {
-  const { w } = s;
-  const seat = (x: number, z: number, faceX: number, faceZ: number): boolean => {
-    const cell = region.grid.cellAt(x, z);
-    if (!region.set.has(cell) || region.clearance(cell, x, z) < WALK + 0.55) return false;
-    if (keep.some((k) => Math.hypot(k.x - x, k.z - z) < k.r + 0.95) || path.some((p) => Math.hypot(p.x - x, p.z - z) < 1.25)) return false;
-    s.beat(0.5, x, GROUND, z);
-    // Local z faces what there is to see.
-    const l = Math.hypot(faceX - x, faceZ - z) || 1;
-    const [fx, fz] = [(faceX - x) / l, (faceZ - z) / l];
-    w.frame(x, GROUND, z, fz, -fx);
-    bench(w, 0, 0, -0.3);
-    for (const side of [-0.42, 0.42]) s.spot('seat', side, 0.45, 0.02);
-    pathLight(s, 1.15, 0, -0.2);
-    w.frame(0, 0, 0);
-    keep.push({ x, z, r: 0.8 });
-    return true;
-  };
-  let around = 0;
-  for (let i = 0; i < 12 && around < 2; i++) {
-    const a = i * 2.4 + 0.6;
-    if (seat(pond.x + Math.cos(a) * (pondR + 2.1), pond.z + Math.sin(a) * (pondR + 2.1), pond.x, pond.z)) around++;
-  }
-  for (let i = 4; i < path.length - 3; i += 7) {
-    const p = path[i]!;
-    const q = path[i + 1]!;
-    const side = (i / 7) % 2 < 1 ? 1 : -1;
-    const l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
-    const [nx, nz] = [(-(q.z - p.z) / l) * side, ((q.x - p.x) / l) * side];
-    if (i % 2 === 0 && seat(p.x + nx * 1.75, p.z + nz * 1.75, p.x, p.z)) continue;
-    const [x, z] = [p.x + nx * 1.05, p.z + nz * 1.05];
-    if (keep.every((k) => Math.hypot(k.x - x, k.z - z) > k.r + 0.2)) pathLight(s, x, GROUND, z);
-  }
-}
-
-/** Hot spring on a roof nobody can look into. */
+/** Open-air bath on a roof nobody can look into. */
 export const terrace: Builder = (s) => {
   const { w, formation: f } = s;
   const { grid } = s.town;
   const region = new Region(grid, f.cells);
   const y = f.y;
+  for (const c of f.cells) w.stream('core').surface(Mat.planks, 0x9c8a76, { wear: 0.5 }).slab(region.inset(c, 0.42), y + 0.06);
+
   const spot = openPoints(region)[0]!;
-  const deckIn = 0.7;
-  for (const c of f.cells) w.stream('core').surface(Mat.wood, 0x8a6242, { wear: 0.4 }).slab(region.inset(c, deckIn), y + 0.05);
-
-  // One organic pool following the roof's own outline.
-  s.beat(0.15, spot.x, y, spot.z);
-  const water = Math.min(2.1, spot.clear * 0.62);
-  const rimStones = f.cells.length === 1 ? 13 : 16;
-  const outline: number[] = [];
-  const reach = (a: number): number => {
-    let d = 0.4;
-    while (d < 5.5) {
-      const [x, z] = [spot.x + Math.cos(a) * (d + 0.15), spot.z + Math.sin(a) * (d + 0.15)];
-      const c = grid.cellAt(x, z);
-      if (!region.set.has(c) || region.clearance(c, x, z) < 1.75) break;
-      d += 0.15;
-    }
-    return Math.max(Math.min(water, d), Math.min(d, 3.2));
-  };
-  const radii = Array.from({ length: rimStones }, (_, i) => reach((i / rimStones) * 6.2832));
-  w.stream('core');
-  radii.forEach((_, i) => {
-    const a = (i / rimStones) * 6.2832;
-    const r = (radii[i]! * 2 + radii[(i + 1) % rimStones]! + radii[(i + rimStones - 1) % rimStones]!) / 4;
-    const [x, z] = [spot.x + Math.cos(a) * r, spot.z + Math.sin(a) * r];
-    outline.push(x, z);
-    const q = s.rnd(spot.cell, i + 70);
-    stone(w, spot.x + Math.cos(a) * (r + 0.24), y, spot.z + Math.sin(a) * (r + 0.24), 0.36 + q * 0.14, 0.34 + q * 0.2, q, Mat.rock, q > 0.5 ? 0x6f7472 : 0x5a6163);
-  });
-  s.pools.push({ kind: 'basin', corners: outline, y: y + 0.3, open: radii.map(() => 0.35), color: 0x46f0d0, glow: 0.8 });
-  for (let i = 0; i < 3; i++) {
-    const a = i * 2.1 + s.rnd(spot.cell, 2) * 6;
-    w.anchor('steam', spot.x + Math.cos(a) * 0.9, y + 0.4, spot.z + Math.sin(a) * 0.9, 1.7, 0xe8f6f4);
-    w.frame(spot.x + Math.cos(a) * radii[0]! * 0.62, y + 0.05, spot.z + Math.sin(a) * radii[0]! * 0.62);
-    s.spot('seat', 0, 0, 0, 0.6, Math.atan2(-Math.cos(a), -Math.sin(a)));
+  const { hx, hz } = centreFrame(w, corners(grid, spot.cell), y + 0.06);
+  if (f.cells.length > 1) {
+    const [[ox, , oz], [px, , pz]] = [w.point(0, 0, 0), w.point(1, 0, 0)];
+    w.frame(spot.x, y + 0.06, spot.z, px - ox, pz - oz);
   }
-  w.frame(0, 0, 0);
-  w.light('point', spot.x, y + 0.5, spot.z, { color: 0x46f0d0, power: 160, w: 1.6 });
+  const [bx, bz] = [Math.min(1.75, hx - 1.05), Math.min(1.3, hz - 1.05)];
+  s.beat(0.1, spot.x, y, spot.z);
+  // Tub of dark stone with a coping of worn timber.
+  const rim = 0.56;
+  w.stream('core').surface(Mat.rock, 0x8d8f8c, { wear: 0.7 });
+  for (const [x0, z0, x1, z1] of [[-bx - 0.24, bz, bx + 0.24, bz + 0.24], [-bx - 0.24, -bz - 0.24, bx + 0.24, -bz], [-bx - 0.24, -bz, -bx, bz], [bx, -bz, bx + 0.24, bz]] as const) w.box(x0, 0, z0, x1, rim, z1, 'b');
+  w.surface(Mat.wood, 0x8a745c, { wear: 0.55 });
+  for (const e of [-1, 1]) {
+    w.push().translate(0, rim, e * (bz + 0.12));
+    block(w, -bx - 0.32, 0, -0.19, bx + 0.32, 0.055, 0.19, 0.015);
+    w.pop().push().translate(e * (bx + 0.12), rim, 0);
+    block(w, -0.19, 0, -bz + 0.07, 0.19, 0.054, bz - 0.07, 0.015);
+    w.pop();
+  }
+  w.surface(Mat.polishedStone, 0x6d7a78).box(-bx, 0.02, -bz, bx, 0.03, bz, 'lrbkf');
+  const at = (dx: number, dz: number): [number, number] => flat2(w.point(dx, 0, dz));
+  s.pools.push({ kind: 'water', corners: [...at(-bx, bz), ...at(bx, bz), ...at(bx, -bz), ...at(-bx, -bz)], y: y + 0.06 + 0.5, murk: 0.05, flow: [0.03, 0.02] });
+  w.light('point', -bx * 0.6, 0.2, -bz * 0.6, { color: TUNGSTEN, power: 60, w: 0.2, range: 5 });
+  w.light('point', bx * 0.6, 0.2, bz * 0.2, { color: TUNGSTEN, power: 60, w: 0.2, range: 5 });
+  for (const [dx, dz, size] of [[-0.6, -0.3, 1.5], [0.7, 0.2, 1.3], [0, -0.5, 1.1]] as const) w.anchor('steam', dx * bx, 0.62, dz * bz, size, 0xeef2f2);
+  // Feet in the water, sitting on the coping.
+  for (const [dx, dz] of [[-1, 0.35], [1, -0.3], [-0.4, 1]] as const) s.spot('seat', dx * (bx + 0.1), rim + 0.055, dz * (bz + 0.1), 0.6, Math.atan2(-Math.trunc(dx), -Math.trunc(dz)));
+  // Mossy stones at one end, hot water falling from between them.
+  const g = -bz - 0.42;
+  w.prop('rock_mossy_a', -bx * 0.55, -0.2, g - 0.1, { scale: 0.75, yaw: 0.4 }).prop('rock_mossy_b', bx * 0.35, -0.1, g, { scale: 0.8, yaw: 2 }).prop('rock_mossy_c', bx * 0.95, -0.05, g + 0.1, { scale: 0.8, yaw: 4 });
+  w.stream('detail').surface(Mat.wood, 0x8f8a58, { wear: 0.5 }).tube([[0.02, 0.98, g - 0.15], [0.02, 0.86, -bz + 0.2]], 0.045, 8);
+  s.pools.push({ kind: 'fall', corners: [...at(-0.025, -bz + 0.21), ...at(0.065, -bz + 0.21), ...at(0.085, -bz + 0.3), ...at(-0.045, -bz + 0.3)], ys: [y + 0.9, y + 0.9, y + 0.56, y + 0.56] });
+  // Where they undressed and washed.
+  w.prop('stool_wood', bx + 0.75, 0, 0.35, { yaw: 0.5 }).prop('bucket', bx + 0.7, 0, -0.35, { scale: 0.75, yaw: 2 }).prop('basket', -bx - 0.8, 0, 0.5, { yaw: 0.3, scale: 1.2 }).prop('bucket', -bx * 0.3, rim + 0.055, bz + 0.12, { scale: 0.5 });
+  w.stream('detail').surface(Mat.fabric, 0xd9d2c4, { wear: 0.3 });
+  for (const [x, yy, z] of [[bx + 0.75, 0.44, 0.35], [-bx - 0.8, 0.1, 0.5]] as const) w.bevelBox(x - 0.16, yy, z - 0.12, x + 0.16, yy + 0.07, z + 0.12, 0.025);
+  w.prop('lantern_wood', bx + 0.12, rim + 0.055, bz + 0.1, { glow: 1, scale: 0.8 });
+  bulb(w, bx + 0.12, rim + 0.3, bz + 0.1, TUNGSTEN, 45, { mode: 2, w: 0.14 });
 
-  // Lanterns, pine and bathing things around the edge.
-  s.beat(0.45, f.x, y, f.z);
+  // Reed screens and planting along the walls.
+  s.beat(0.35, f.x, y, f.z);
   let i = 0;
   for (const [c, k] of region.rim) {
-    const l = edgeIn(w, region.inset(c, 0.42), k, y);
+    const l = edgeIn(w, region.inset(c, 0.3), k, y);
     const q = s.rnd(c, k + 30);
-    i++;
-    if (l < 1.2) continue;
-    if (i % 3 === 1) {
-      pathLight(s, l * 0.22, 0.05, 0.25, WARM);
-      bonsai(w, l * 0.7, 0.05, 0.2, q, 1.7);
-    } else if (i % 3 === 2) {
-      // Stool, bucket and a folded towel.
-      w.stream('detail').surface(Mat.wood, 0xb98a58).box(l * 0.4 - 0.2, 0.26, 0.1, l * 0.4 + 0.2, 0.32, 0.4, '').box(l * 0.4 - 0.17, 0.05, 0.14, l * 0.4 - 0.12, 0.26, 0.36, 't').box(l * 0.4 + 0.12, 0.05, 0.14, l * 0.4 + 0.17, 0.26, 0.36, 't');
-      w.cylinder(l * 0.4 + 0.5, 0.05, 0.28, 0.3, 0.15, 0.18, 8, 'none');
-      w.surface(Mat.fabric, 0xf0e6d8).box(l * 0.4 - 0.13, 0.32, 0.15, l * 0.4 + 0.13, 0.39, 0.35, 'b');
+    if (l < 1.4 || i > 5) continue;
+    if (i % 2 === 0) {
+      const [x0, x1] = [l / 2 - Math.min(1.5, l / 2 - 0.2), l / 2 + Math.min(1.5, l / 2 - 0.2)];
+      w.stream('core').surface(Mat.wood, 0x7a6a4c, { wear: 0.7 });
+      const n = Math.round((x1 - x0) / 0.085);
+      for (let j = 0; j < n; j++) {
+        const h = 1.72 + 0.1 * Math.sin(j * 2.3 + q * 9);
+        w.cylinder(x0 + ((x1 - x0) * (j + 0.5)) / n, 0.05, 0.05, h, 0.036, 0.034, 5, 'none');
+      }
+      w.stream('detail').surface(Mat.wood, 0x4a3c2c, { wear: 0.6 });
+      for (const h of [0.35, 1, 1.6]) w.box(x0, h, 0.085, x1, h + 0.05, 0.115, '');
+      if (i === 0) {
+        // The dominant light: a paper lamp standing before the reeds, behind the steam.
+        paperLamp(s, l / 2, 0.06, 0.42);
+      }
+      w.prop('fern_large', x0 + 0.3, 0.05, 0.45, { yaw: q * 6, scale: 0.8 });
     } else {
-      for (let j = 0; j < 5; j++) limb(w.stream('detail').surface(Mat.wood, 0x9aa860), [[l * 0.3 + j * 0.24, 0, 0.12], [l * 0.3 + j * 0.24, 1.15 + (j % 2) * 0.16, 0.12]], 0.075, 0.07, 6);
-      fern(w, l * 0.3 + 1.4, 0.05, 0.3, q, 1.1);
+      w.prop('planter_box_long', l / 2, 0.05, 0.2, { wear: 0.8, scale: 1.1 }).prop(q > 0.5 ? 'shrub' : 'pachira', l / 2 - 0.2, 0.42, 0.2, { yaw: q * 6, scale: 0.8 }).prop('fern', l / 2 + 0.35, 0.44, 0.2, { yaw: q * 9 });
     }
+    i++;
   }
   w.frame(0, 0, 0);
-  if (spot.clear > 2.6) smallTree(w, spot.x + water + 0.9, y, spot.z, s.rnd(spot.cell, 9), 0.8, 0x4c8a5c, 0xff8ab0);
 };
 
-/** Water steps down a flight of roofs between planters. */
+/** Floor lamp of paper on a timber frame, 0.95 m tall. */
+function paperLamp(s: Stage, x: number, y: number, z: number): void {
+  const { w } = s;
+  const h = 0.13;
+  w.stream('core').surface(Mat.tarp, 0xf0d9b0, { glow: 0.3 }).box(x - h, y + 0.12, z - h, x + h, y + 0.86, z + h, 'b');
+  w.stream('detail').surface(Mat.wood, 0x2f251d, { wear: 0.5 });
+  for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) w.box(x + dx * h - 0.012, y, z + dz * h - 0.012, x + dx * h + 0.012, y + 0.92, z + dz * h + 0.012, 'b');
+  for (const yy of [0.12, 0.49, 0.86]) for (const e of [-1, 1]) {
+    w.box(x - h, y + yy - 0.008, z + e * h - 0.012, x + h, y + yy + 0.008, z + e * h + 0.012, 'lr');
+    w.box(x + e * h - 0.012, y + yy - 0.008, z - h, x + e * h + 0.012, y + yy + 0.008, z + h, 'kf');
+  }
+  bulb(w, x, y + 0.5, z, TUNGSTEN, 130, { w: 0.3, shadow: 0.6 });
+}
+
+/** Water steps down a flight of roofs between planted troughs. */
 export const stair: Builder = (s) => {
   const { w, formation: f } = s;
   const { grid } = s.town;
@@ -459,56 +481,58 @@ export const stair: Builder = (s) => {
     const region = new Region(grid, [c]);
     const [cx, cz] = [grid.centers[c * 2]!, grid.centers[c * 2 + 1]!];
     s.beat(0.08 * (steps.length - i), cx, y, cz);
-    const down = steps[i + 1];
-    const up = steps[i - 1];
     const edgeTo = (n: number | undefined) => [0, 1, 2, 3].find((k) => n !== undefined && grid.neighbors[c * 4 + k] === n);
-    const ku = edgeTo(up);
-    const kd = edgeTo(down);
-    const mid = (k: number | undefined): [number, number] | null => (k === undefined ? null : middle(region, c, k, k === kd ? 0.35 : -0.3));
-    const a = mid(ku) ?? [cx, cz];
-    const b = mid(kd) ?? [cx, cz];
-    // The channel runs from under the upper wall to the lower edge.
+    const ku = edgeTo(steps[i - 1]);
+    const kd = edgeTo(steps[i + 1]);
+    const mid = (k: number | undefined): [number, number] => (k === undefined ? [cx, cz] : middle(region, [c, k], k === kd ? 0.35 : -0.3));
+    const [a, b] = [mid(ku), mid(kd)];
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (l > 0.5) {
       const [ux, uz] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-      const half = 0.42;
+      const half = 0.34;
       const lane = (d: number, side: number): [number, number] => [a[0] + ux * d - uz * side, a[1] + uz * d + ux * side];
-      s.pools.push({ kind: 'basin', corners: [...lane(0, -half), ...lane(l, -half), ...lane(l, half), ...lane(0, half)], y: y + 0.14, open: [0.5, 0.5, 0.5, 0.5], color: 0x4af0c0, glow: 0.6, flow: [ux * 1.6, uz * 1.6] });
-      w.stream('core').frame(a[0], y, a[1], ux, uz).surface(Mat.rock, 0x7f8784, { wear: 0.6 });
-      block(w, 0, 0, half, l, 0.24, half + 0.2, 0.04);
-      block(w, 0, 0, -half - 0.2, l, 0.24, -half, 0.04);
+      // Cast channel, black with algae.
+      w.stream('core').frame(a[0], y, a[1], ux, uz).surface(Mat.mossConcrete, 0x8d8c82, { wear: 0.8 });
+      for (const e of [-1, 1]) w.push().translate(0, 0, e * (half + 0.1)).bevelBox(0, 0, -0.1, l, 0.3, 0.1, 0.02).pop();
+      if (ku === undefined) w.bevelBox(-0.2, 0, -half - 0.2, 0, 0.3, half + 0.2, 0.02);
+      if (kd === undefined) w.bevelBox(l, 0, -half - 0.2, l + 0.2, 0.3, half + 0.2, 0.02);
+      w.surface(Mat.moss, 0x3c4030).box(0, 0.01, -half, l, 0.05, half, 'lrbkf');
+      s.pools.push({ kind: 'water', corners: [...lane(0, half), ...lane(l, half), ...lane(l, -half), ...lane(0, -half)], y: y + 0.21, murk: 0.25, flow: [ux * 0.55, uz * 0.55] });
+      for (const [d, e] of [[0.3, 1], [0.62, -1]] as const) w.prop(e > 0 ? 'rock_mossy_c' : 'rock_mossy_b', l * d, 0, e * (half + 0.45), { scale: 0.45, yaw: d * 9 });
       if (kd !== undefined) {
-        const lip = lane(l + 0.02, 0);
-        const drop = levelTop(level - 1) + 0.14;
-        const out = 0.5;
-        const p = (d: number, side: number): [number, number] => [lip[0] + ux * d - uz * side, lip[1] + uz * d + ux * side];
-        s.pools.push({ kind: 'fall', corners: [...p(0, -half * 0.9), ...p(0, half * 0.9), ...p(out, half), ...p(out, -half)], y: 0, ys: [y + 0.16, y + 0.16, drop, drop], open: [1, 1, 1, 1], color: 0x8affe0, glow: 0.35 });
-        w.emit(l + 0.6, -2.6, 0, 0x4af0c0, 1.4);
+        const foot = levelTop(s.town.top(steps[i + 1]!)) + 0.22;
+        const out = 0.42;
+        s.pools.push({ kind: 'fall', corners: [...lane(l + 0.02, -half * 0.92), ...lane(l + 0.02, half * 0.92), ...lane(l + out, half), ...lane(l + out, -half)], ys: [y + 0.22, y + 0.22, foot, foot] });
+        w.prop('ivy_hanging', l - 0.02, 0.3, half + 0.55, { yaw: Math.PI / 2, scale: 1.1 }).prop('ivy_hanging', l - 0.02, 0.3, -half - 0.6, { yaw: Math.PI / 2, scale: 0.8 });
+        // A lamp behind the falling water.
+        w.light('point', l + 0.18, -1.2, 0, { color: TUNGSTEN, power: 70, w: 0.2, range: 6 });
       }
       w.frame(0, 0, 0);
-      w.emit((a[0] + b[0]) / 2, y + 0.6, (a[1] + b[1]) / 2, 0x4af0c0, 1.6);
     }
-    // Planters fill the other sides.
     for (let k = 0; k < 4; k++) {
       if (k === ku || k === kd) continue;
       const len = edgeIn(w, region.inset(c, 0.55), k, y);
       if (len < 1) continue;
       const q = s.rnd(c, k + 3);
-      w.stream('core').surface(Mat.rock, 0x6f7a74, { wear: 0.5 });
-      block(w, 0.1, 0, 0.05, len - 0.1, 0.5, 0.75, 0.05);
-      w.surface(Mat.soil, 0x4a3a2c).box(0.2, 0.4, 0.13, len - 0.2, 0.52, 0.67, 'lrbkf');
-      const n = Math.max(2, Math.floor(len / 0.65));
+      const [x0, x1] = [0.1, len - 0.1];
+      const high = 0.55;
+      w.stream('core').surface(Mat.castConcrete, 0xa09c92, { wear: 0.8 });
+      for (const [p0, r0, p1, r1] of [[x0, 0.7, x1, 0.82], [x0, 0, x1, 0.12], [x0, 0.12, x0 + 0.12, 0.7], [x1 - 0.12, 0.12, x1, 0.7]] as const) w.bevelBox(p0, 0, r0, p1, high, r1, 0.018);
+      w.surface(Mat.soil, 0x8a8074).box(x0 + 0.1, 0.3, 0.1, x1 - 0.1, high - 0.06, 0.72, 'lrbkf');
+      const n = Math.max(2, Math.floor(len / 0.5));
+      const list: readonly PropName[] = ['fern_large', 'shrub', 'anthurium', 'fern', 'grass_tall', 'fern_large', 'shrub_dry'];
       for (let j = 0; j < n; j++) {
-        const x = 0.35 + ((len - 0.7) * j) / Math.max(1, n - 1);
+        const x = 0.4 + ((len - 0.8) * j) / Math.max(1, n - 1);
         const t = (q + j * 0.37) % 1;
-        if (t < 0.3) bush(w, x, 0.46, 0.4, t * 3, 0.8);
-        else if (t < 0.55) fern(w, x, 0.46, 0.4, t, 1.15);
-        else flower(w, x, 0.46, 0.4, t, 1.25, bloomOf((q * 3 + j * 0.13) % 1));
+        w.prop(list[Math.floor(t * list.length)]!, x, high - 0.1, 0.36 + t * 0.12, { yaw: t * 20, scale: 0.7 + 0.35 * t, seed: t });
       }
-      if (k % 2 === 0) smallTree(w, len * 0.5, 0.45, 0.4, q, 0.72, 0x6d9a3e, q > 0.5 ? 0xff8ab0 : 0);
-      pathLight(s, len - 0.35, 0.5, 0.62, 0xd0ffb0);
+      if (k % 2 === 0) w.prop('tree_slender', len * 0.5, high - 0.12, 0.4, { yaw: q * 6, scale: 0.62 + 0.2 * q, seed: q });
+      w.prop('ivy_hanging', len * (0.25 + 0.5 * q), high, 0.83, { scale: 0.3 });
+      // Step light set low in the trough.
+      w.stream('detail').surface(Mat.neon, TUNGSTEN, { glow: 0.42 }).rect(len - 0.75, 0.2, len - 0.45, 0.25, 0.825);
+      w.light('rect', len - 0.6, 0.22, 0.86, { color: TUNGSTEN, power: 2600, w: 0.3, h: 0.05, dir: [0, -0.6, 1] });
+      w.decal('leak', len * 0.3, 0.02, len * 0.3 + 0.7, high, 0.82, { seed: q });
     }
     w.frame(0, 0, 0);
   });
 };
-

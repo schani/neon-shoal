@@ -1,10 +1,9 @@
-import { InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type StorageTexture } from 'three/webgpu';
-import { attribute, cos, float, Fn, fwidth, mix, normalLocal, positionLocal, sin, smoothstep, step, varying, vec2, vec3 } from 'three/tsl';
-import type { Fog } from '../fog/fog';
-import { LAYER_REFLECT } from '../layers';
+import { DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type StorageTexture } from 'three/webgpu';
+import { attribute, cos, float, Fn, mix, normalLocal, positionPrevious, sin, smoothstep, varying, vec2, vec3 } from 'three/tsl';
+import type { RadianceVolume } from '../gi/radianceVolume';
+import { lit } from '../materials/lit';
 import type { N } from '../nodes';
 import { tile } from '../sky/noise';
-import { filmLight, lines, projection, solidify } from './hologram';
 import { Loft, type Station } from './loft';
 
 const F = Fn as N;
@@ -22,20 +21,19 @@ const BODY: readonly Station[] = [
 ];
 
 function geometry(): InstancedBufferGeometry {
-  const l = new Loft().body(BODY, 40, 28);
-  // Veil tail, dorsal sail, paired fins, all thin enough to see through.
+  const l = new Loft().body(BODY, 18, 12);
+  // Veil tail, dorsal sail, paired fins.
   l.blade(
-    Array.from({ length: 17 }, (_, i) => {
-      const f = i / 8 - 1;
-      const a = Math.abs(f);
-      return { x: 0, y: f * (0.1 + 0.06 * a), t0: 0.78 + a * a * 0.12, t1: 0.95 + a ** 1.5 * 0.24 - a ** 8 * 0.1, thick: 0 };
+    Array.from({ length: 7 }, (_, i) => {
+      const f = i / 3 - 1;
+      return { x: 0, y: f * 0.115, t0: 0.8 + Math.abs(f) * 0.045, t1: 0.9 + Math.abs(f) ** 1.5 * 0.13, thick: 0 };
     }),
     2,
   );
-  l.blade(Array.from({ length: 8 }, (_, i) => ({ x: 0, y: 0.07 + i * 0.013, t0: 0.27 + i * i * 0.0035, t1: 0.62 + i * 0.006 - (i / 7) ** 3 * 0.12, thick: 0 })), 3);
+  l.blade([0, 1, 2, 3].map((i) => ({ x: 0, y: 0.075 + i * 0.026, t0: 0.27 + i * 0.045, t1: 0.6 - i * 0.02, thick: 0 })), 0);
   for (const s of [1, -1]) {
-    l.blade(Array.from({ length: 9 }, (_, i) => ({ x: s * (0.07 + i * 0.019), y: -0.045 - i * 0.005, t0: 0.2 + i * i * 0.0022, t1: 0.27 + i * 0.022 - (i / 8) ** 4 * 0.07, thick: 0 })), 1);
-    l.blade(Array.from({ length: 6 }, (_, i) => ({ x: s * (0.04 + i * 0.014), y: -0.06 - i * 0.006, t0: 0.5 + i * i * 0.003, t1: 0.56 + i * 0.02 - (i / 5) ** 4 * 0.05, thick: 0 })), 1);
+    l.blade([0, 1, 2, 3].map((i) => ({ x: s * (0.075 + i * 0.045), y: -0.045 - i * 0.012, t0: 0.2 + i * 0.03, t1: 0.27 + i * 0.045 - (i === 3 ? 0.02 : 0), thick: 0 })), 1);
+    l.blade([0, 1, 2].map((i) => ({ x: s * (0.045 + i * 0.03), y: -0.06 - i * 0.014, t0: 0.5 + i * 0.03, t1: 0.55 + i * 0.035, thick: 0 })), 1);
   }
   const g = new InstancedBufferGeometry();
   const src = l.build(1);
@@ -44,29 +42,29 @@ function geometry(): InstancedBufferGeometry {
   return g;
 }
 
-/** Projected carp, all in one draw call, bent by the vertex shader as they swim. */
+/** All carp of the town in one draw call, bent by the vertex shader as they swim. */
 export class KoiSwarm {
   readonly mesh: Mesh;
   /** Per fish: x, y, z, yaw. */
   readonly place: Float32Array;
   /** Per fish: tail phase, turn in 1/m, length in metres, seed. A length of 0 hides it. */
   readonly swim: Float32Array;
+  private readonly wasPlace: Float32Array;
+  private readonly wasSwim: Float32Array;
   private readonly attrs: InstancedBufferAttribute[];
   private readonly geometry = geometry();
 
-  constructor(fog: Fog, noise: StorageTexture, capacity: number) {
-    this.place = new Float32Array(capacity * 4);
-    this.swim = new Float32Array(capacity * 4);
-    this.attrs = [new InstancedBufferAttribute(this.place, 4), new InstancedBufferAttribute(this.swim, 4)];
-    this.geometry.setAttribute('place', this.attrs[0]!);
-    this.geometry.setAttribute('swim', this.attrs[1]!);
+  constructor(gi: RadianceVolume, noise: StorageTexture, capacity: number) {
+    const list = () => new Float32Array(capacity * 4);
+    [this.place, this.swim, this.wasPlace, this.wasSwim] = [list(), list(), list(), list()];
+    this.attrs = [this.place, this.swim, this.wasPlace, this.wasSwim].map((a) => new InstancedBufferAttribute(a, 4));
+    ['place', 'swim', 'wasPlace', 'wasSwim'].forEach((k, i) => this.geometry.setAttribute(k, this.attrs[i]!));
     this.geometry.instanceCount = 0;
 
     const aux: N = attribute('aux', 'vec3');
-    const place: N = attribute('place', 'vec4');
     const swim: N = attribute('swim', 'vec4');
-    const bend = (): { p: N; n: N } => {
-      const src: N = positionLocal;
+    const bend = (place: N, swim: N): { p: N; n: N } => {
+      const src: N = attribute('position', 'vec3');
       const t: N = src.z;
       const L: N = swim.z;
       const d: N = float(0.36).sub(t).mul(L).toVar();
@@ -88,45 +86,46 @@ export class KoiSwarm {
     };
     const seed: N = varying(swim.w);
     const skin: N = varying(vec3(attribute('position', 'vec3') as N));
-    const normal: N = varying(F(() => bend().n)());
-    const picture: N = F(() => {
-      const n: N = normal.normalize().toVar();
-      const isBody: N = aux.x.lessThan(0.5).select(float(1), float(0)).toVar();
-      const side: N = aux.z.sub(1).abs().toVar();
-      const warp: N = tile(noise, vec2(skin.z.mul(1.9), side.mul(1.3)).add(seed.mul(5))).r.sub(0.5).mul(0.05);
-      const cloud: N = tile(noise, vec2(skin.z.mul(0.21).add(seed.mul(7.7)).add(warp), side.mul(0.13).add(seed.mul(3.1)).add(warp)), 1).r;
-      const back: N = smoothstep(0.35, 0.75, side).mul(0.12);
-      const marked: N = smoothstep(0.5, 0.53, cloud.add(back).add(seed.mul(0.1)).sub(0.02)).mul(isBody).toVar();
-      const inked: N = smoothstep(0.62, 0.64, tile(noise, vec2(skin.z.mul(0.4), side.mul(0.2)).add(seed.mul(9.1)), 1).r).mul(step(0.6, seed)).mul(isBody);
-      const hide: N = mix(mix(vec3(0.72, 0.66, 0.58), vec3(0.85, 0.12, 0.02), marked), vec3(0.03), inked).toVar();
-      // Rows of scales, each a little brighter at its edge; fins are thin and rayed.
-      const row: N = skin.z.mul(58).toVar();
-      const scale: N = vec2(row.fract(), side.mul(17).add(row.floor().mul(0.5)).fract().sub(0.5)).toVar();
-      const net: N = smoothstep(0.35, 0.62, scale.sub(vec2(0.35, 0)).length()).mul(smoothstep(0.7, 0.3, fwidth(row))).mul(smoothstep(0.17, 0.24, skin.z)).mul(isBody);
-      hide.mulAssign(net.mul(-0.4).add(1));
-      hide.mulAssign(isBody.add(isBody.oneMinus().mul(lines(aux.y.mul(13).add(aux.z.mul(1.5)), 0.9).mul(0.4).add(0.25))));
-      // Gill cover, mouth and eye.
-      const gill: N = smoothstep(0.014, 0.002, skin.z.sub(0.185).sub(side.sub(0.55).mul(1.9).pow(2).mul(-0.035)).abs()).mul(smoothstep(0.1, 0.25, side)).mul(smoothstep(0.88, 0.7, side));
-      const mouth: N = smoothstep(0.012, 0.003, skin.z.sub(0.012).add(side.sub(0.42).mul(0.1)).abs()).mul(0.7);
-      const eye: N = vec2(skin.z.sub(0.075).mul(8), side.sub(0.6)).length().toVar();
-      hide.mulAssign(gill.add(mouth).add(smoothstep(0.1, 0.085, eye).mul(0.55)).mul(isBody).mul(0.85).oneMinus().max(0.02));
-      hide.assign(mix(hide, vec3(0.005), smoothstep(0.06, 0.05, eye).mul(isBody)));
-      const sun: N = filmLight(n, vec3(0.2, 1, 0.3));
-      return hide.mul(vec3(1, 0.95, 0.86).mul(sun).mul(1.7).add(vec3(0.16, 0.26, 0.3).mul(0.6)));
+    const kind: N = varying(aux.x);
+    const round: N = varying(aux.z);
+    const normal: N = varying(F(() => bend(attribute('place', 'vec4'), swim).n)());
+    const albedo: N = F(() => {
+      const isFin: N = smoothstep(0.3, 0.6, kind);
+      const flank: N = round.sub(1).abs().toVar();
+      const cloud = (k: number): N => tile(noise, vec2(skin.z.mul(0.16).add(seed.mul(7.7 + k)), round.mul(0.09).add(seed.mul(3.1 + k * 1.7))), 1);
+      const scales: N = cos(skin.z.mul(230)).mul(cos(round.mul(88))).mul(0.12).add(0.94);
+      // Most are old bronze carp; one in four is a faded red and white, one in eight ink on white.
+      const bronze: N = mix(vec3(0.028, 0.022, 0.012), vec3(0.105, 0.078, 0.038), smoothstep(0.95, 0.3, flank));
+      const white: N = vec3(0.42, 0.37, 0.3);
+      const red: N = mix(white, vec3(0.34, 0.062, 0.018), smoothstep(0.5, 0.56, cloud(0).r.add(smoothstep(0.1, 0.8, flank).mul(0.09))));
+      const ink: N = mix(white, vec3(0.018, 0.017, 0.018), smoothstep(0.47, 0.52, cloud(1).b));
+      const coat: N = seed.greaterThan(0.875).select(ink, seed.greaterThan(0.6).select(red, bronze)).toVar();
+      const web: N = sin(round.mul(38)).mul(0.12).add(0.75);
+      return mix(coat.mul(scales), coat.mul(web).mul(0.8), isFin);
     })();
-    const body: N = aux.x.lessThan(0.5).select(float(1), float(0));
-    const m = projection(fog, noise, { picture, tint: vec3(0.45, 0.6, 0.66), size: 3, normal, position: F(() => bend().p)(), presence: body.max(smoothstep(1, 0.3, aux.z)), softness: 0.5, gain: 0.9 });
+    const m = lit(gi, { albedo, rough: float(0.34), soft: smoothstep(0.3, 0.6, kind).mul(0.6), normal });
+    m.side = DoubleSide;
+    m.userData.moves = true;
+    m.positionNode = F(() => {
+      (positionPrevious as N).assign(bend(attribute('wasPlace', 'vec4'), attribute('wasSwim', 'vec4')).p);
+      return bend(attribute('place', 'vec4'), swim).p;
+    })();
     this.mesh = new Mesh(this.geometry, m);
-    this.mesh.name = 'holo:koi';
+    this.mesh.name = 'koi';
     this.mesh.frustumCulled = false;
-    this.mesh.layers.enable(LAYER_REFLECT);
+    this.mesh.receiveShadow = true;
     this.mesh.visible = false;
-    solidify(this.mesh, body.greaterThan(0.5));
   }
 
+  /** Send every fish to the GPU. Call `begin` before writing the new places. */
   commit(count: number): void {
     this.geometry.instanceCount = count;
     this.mesh.visible = count > 0;
     for (const a of this.attrs) a.needsUpdate = true;
+  }
+
+  begin(): void {
+    this.wasPlace.set(this.place);
+    this.wasSwim.set(this.swim);
   }
 }
