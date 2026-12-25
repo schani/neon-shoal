@@ -1,0 +1,94 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { Walkers } from '../src/engine/actors/people/walkers';
+import type { View } from '../src/engine';
+import { createGrid, DECK_Y, demoTown, nodeCell, Town } from '../src/model';
+import { Ground } from '../src/scene/architecture/streetPlan';
+import { Pavement } from '../src/scene/life/pavement';
+import { Sight } from '../src/scene/life/sight';
+import { type Looker, Throng } from '../src/scene/life/throng';
+import { World } from '../src/scene/life/world';
+
+const grid = createGrid();
+const view = { sees: () => true } as unknown as View;
+const nobody = { count: 0, x: new Float32Array(1), z: new Float32Array(1) };
+const high = { x: 100, y: 120, z: 100 };
+
+function city(name: 'title' | 'first'): { town: Town; world: World; street: Pavement; walkers: Walkers; throng: Throng; sight: Sight } {
+  const town = new Town(grid);
+  town.load(demoTown(grid, name));
+  const world = new World(town, new Ground(town, () => false));
+  world.rebuild([], undefined);
+  const street = new Pavement(world, []);
+  const sight = new Sight(town);
+  sight.rebuild(street);
+  const walkers = new Walkers();
+  const throng = new Throng(walkers, sight, { enrol: (i) => ((throng.pace[i] = 1.3), (throng.cadence[i] = 0.7)), pose: () => {} }, 1);
+  return { town, world, street, walkers, throng, sight };
+}
+
+describe('crowd', () => {
+  const c = city('title');
+  const { walkers: w, throng, street, world } = c;
+  const out = (): number[] => [...w.seen.keys()].filter((i) => w.seen[i]);
+  const run = (seconds: number, goal: number, eye = high, player: Looker | null = null) => {
+    for (let t = 0; t < seconds; t += 1 / 30) {
+      c.sight.update(eye as never);
+      throng.update(1 / 30, t, eye, player, view, goal, 0, nobody);
+    }
+  };
+  beforeAll(() => {
+    throng.rebuild(world, street, 400, true);
+    run(6, 400);
+  });
+
+  it('fills the streets and keeps to them', () => {
+    expect(throng.alive).toBeGreaterThan(360);
+    for (const i of out()) {
+      const s = street.at(c.town, w.x[i]!, w.z[i]!);
+      expect(s).toBeGreaterThanOrEqual(0);
+      for (let e = s * 4; e < s * 4 + 4; e++) if (street.link[e]! < 0) expect(street.beyond(e, w.x[i]!, w.z[i]!)).toBeLessThan(0.02);
+    }
+  });
+
+  it('streams, both ways', () => {
+    const moving = out().filter((i) => w.speed[i]! > 0.6);
+    expect(moving.length).toBeGreaterThan(throng.alive * 0.3);
+    const east = moving.filter((i) => Math.sin(w.yaw[i]!) > 0).length;
+    expect(east / moving.length).toBeGreaterThan(0.25);
+    expect(east / moving.length).toBeLessThan(0.75);
+  });
+
+  it('leaves the walking player some room', () => {
+    const s = [...street.wish.keys()].sort((a, b) => street.wish[b]! - street.wish[a]!)[0]!;
+    const { centers } = grid;
+    const cell = nodeCell(street.nodes[s]!);
+    const me = { x: centers[cell * 2]!, y: DECK_Y, z: centers[cell * 2 + 1]!, dx: 0, dz: 1 };
+    run(5, 400, { ...me, y: DECK_Y + 1.7 }, me);
+    let sum = 0;
+    let least = 9;
+    for (let k = 0; k < 60; k++) {
+      run(0.1, 400, { ...me, y: DECK_Y + 1.7 }, me);
+      const d = Math.min(...out().map((i) => Math.hypot(w.x[i]! - me.x, w.z[i]! - me.z)));
+      sum += d / 60;
+      least = Math.min(least, d);
+    }
+    expect(sum).toBeGreaterThan(1.05);
+    expect(least).toBeGreaterThan(0.7);
+  });
+
+  it('follows the hour', () => {
+    run(12, 120);
+    expect(throng.alive).toBeLessThan(330);
+  });
+
+  it('leaves decks that are taken away', () => {
+    const node = street.nodes[street.wish.indexOf(Math.max(...street.wish))]!;
+    c.town.apply([{ cell: nodeCell(node), level: 0, to: 0 }]);
+    world.rebuild([], undefined);
+    const next = new Pavement(world, []);
+    c.sight.rebuild(next);
+    throng.rebuild(world, next, 120, false);
+    run(1, 120);
+    for (const i of out()) expect(next.at(c.town, w.x[i]!, w.z[i]!)).toBeGreaterThanOrEqual(0);
+  });
+});

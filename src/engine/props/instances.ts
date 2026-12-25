@@ -1,5 +1,5 @@
-import { DataUtils, StorageBufferAttribute } from 'three/webgpu';
-import type { PropRef } from './catalog';
+import { DataUtils, Quaternion, StorageBufferAttribute, Vector3 } from 'three/webgpu';
+import type { PropName, PropRef } from './catalog';
 import { MODEL_ID, NAMES } from './library';
 
 /** uvec4s per instance: position + scale; rotation; model | mode << 10 | seed << 14 | wear << 22, tint, stretch + glow as halves, part. */
@@ -72,6 +72,17 @@ export class Instances {
     r.used = refs.length;
     this.recount(r, 1);
     return true;
+  }
+
+  /** Everything placed. */
+  each(fn: (model: PropName, at: Vector3, q: Quaternion, scale: number) => void): void {
+    const { words, floats } = this;
+    const at = new Vector3();
+    const q = new Quaternion();
+    for (let o = 0; o < this.high * WORDS; o += WORDS) {
+      const model = words[o + 8]! & 1023;
+      if (model !== EMPTY) fn(NAMES[model]!, at.fromArray(floats, o), q.fromArray(floats, o + 4), floats[o + 3]!);
+    }
   }
 
   private recount(r: Range, sign: number): void {

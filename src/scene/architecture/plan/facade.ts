@@ -109,7 +109,8 @@ export class Facade<K extends string> {
   private divide(rule: ZoneRule<K>, r: Rnd): Bay[] {
     const { run, rules } = this;
     const pitch = lerp(rule.bay, r(0));
-    const corner = (salt: number) => CORNER + lerp(rules.corner ?? [0.05, 0.6], r(salt));
+    // However wide the corners, a window's width stays free between them.
+    const corner = (salt: number) => Math.min(CORNER + lerp(rules.corner ?? [0.05, 0.6], r(salt)), Math.max(CORNER, run.width / 2 - 0.6));
     /** Middle and width of every pier. */
     const piers: [number, number][] = [];
     const stops: [number, number][] = [[corner(1) / 2, corner(1)]];
