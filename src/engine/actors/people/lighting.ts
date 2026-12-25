@@ -81,6 +81,7 @@ export class BodyMaterial extends MeshStandardNodeMaterial {
   ) {
     super();
     this.userData.moves = this.userData.rounded = true;
+    this.userData.lift = body.strand.mul(0.035);
     this.normalNode = (cameraViewMatrix as N).mul(vec4(s.normal, 0)).xyz.normalize();
   }
 
