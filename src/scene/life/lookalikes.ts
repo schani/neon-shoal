@@ -12,7 +12,7 @@ const SIBLINGS = 22;
 /** Nor is the same bag seen twice within this. */
 const BAGS = 40;
 /** The same for those in view together. */
-const VIEW = [56, 44] as const;
+const VIEW = [70, 44] as const;
 const BUCKETS = 4096;
 
 /** People by a number they share; 0 for none. */
@@ -161,7 +161,7 @@ export class Lookalikes {
     ill += 2 * Math.max(0, alike);
     if (body)
       for (let j = bodies.after(body); j >= 0 && ill < most; j = bodies.after(body, j))
-        if (near(j, SIBLINGS) && (akin(tone[who]!, tone[j]!) || (seen && near(j, TOGETHER)))) ill += near(j, TOGETHER) ? 6 : 1;
+        if (near(j, SIBLINGS) && (akin(tone[who]!, tone[j]!) || (seen && near(j, TOGETHER)))) ill += near(j, TOGETHER) ? 6 : 2;
     return ill;
   }
 }

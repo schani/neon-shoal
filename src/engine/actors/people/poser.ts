@@ -145,7 +145,7 @@ fn hold(arm: u32, s: f32, kind: i32, w: f32) {
   let shoulder = P[arm];
   switch (kind) {
     // In up to the knuckles.
-    case POCKET: { hand(arm, P[0] + vec3f(s * (hipped + 0.026), 0.112, 0.03), vec3f(-0.4 * s, -0.9, 0.12), vec3f(-s, 0, -0.1), vec3f(0.6 * s, -0.1, -0.8), w); }
+    case POCKET: { hand(arm, P[0] + vec3f(s * (hipped + 0.034), 0.112, 0.03), vec3f(-0.4 * s, -0.9, 0.12), vec3f(-s, 0, -0.1), vec3f(0.6 * s, -0.1, -0.8), w); }
     // The arm swings as before, past the hip.
     case HANDLE: { let at = P[arm + 2u]; hand(arm, vec3f(P[0].x + s * max(s * (at.x - P[0].x), hipped + 0.065), at.yz), vec3f(0.08 * s, -1, 0.1), vec3f(-s, 0, 0.15), vec3f(0.4 * s, 0, -1), w); }
     case UMBRELLA: {

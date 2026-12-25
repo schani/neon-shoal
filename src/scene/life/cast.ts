@@ -95,7 +95,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   let hanging = false;
   if (free && !trade) {
     const courier = part === 'walker' && role !== 'veiled' && r.chance(0.025);
-    if (!courier && role !== 'hooded' && role !== 'veiled' && (habit * 7) % 1 < (rainy ? 0.28 : 0.14)) wears.push('coat');
+    if (!courier && role !== 'hooded' && role !== 'veiled' && (habit * 7) % 1 < (rainy ? 0.28 : 0.1)) wears.push('coat');
     // Straps and slings are cut for what is under a coat or a veil.
     const coated = wears.includes('coat') || role === 'veiled';
     if (courier) wears.push('crate', 'straps');
@@ -170,7 +170,7 @@ export function coloursOf(avatar: Avatar, look: Look, seed: number, mark: number
   const keep = r.next();
   const trade = TRADES.includes(avatar.role);
   const suit = avatar.role === 'suit' ? linear(r.pick(SUITS)) : avatar.role === 'builder' ? linear(r.pick(WORK)) : null;
-  const upper = suit ?? linear(r.pick(r.chance(0.08) ? LOUD : r.chance(0.65) ? FADED : DARK));
+  const upper = suit ?? linear(r.pick(r.chance(0.07) ? LOUD : r.chance(0.65) ? FADED : DARK));
   const lower = suit ?? linear(r.pick(r.chance(0.24) ? PALE : LEGS));
   const grey = r.range(0.75, 1.15);
   const same: RGB = [grey, grey, grey];
@@ -218,10 +218,10 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
   const back = 1 + BACKS.findIndex((p) => on.includes(p));
   const head = 1 + HEADS.findIndex((p) => on.includes(p));
   const garment = coated ? (on.includes('clearHood') ? 90 : 60) + (look.long * 2 + (hood ? 1 : 0)) * 4 + (hood && look.long === 2 ? 0 : look.form) : avatar.role === 'suit' ? (avatar.sex === 'm' ? 58 : 59) : 100 + look.avatar * 4 + (top % 4);
-  // Something seldom seen, a uniform, a sweatshirt with its hood up, or a loud colour overhead or all over.
+  // Something seldom seen, a uniform, a sweatshirt with its hood up, or a coat in a loud colour.
   const rare = 1 + RARE.findIndex((p) => on.includes(p));
   const garish = (rgb: RGB): boolean => Math.max(...rgb) > Math.max(0.1, 2.5 * Math.min(...rgb));
-  const loud = coated && garish(c.coat.rgb) ? 70 + shade(c.coat) : on.includes('canopy') && garish(c.gear.rgb) ? 50 + shade({ rgb: c.gear.rgb }) : 0;
+  const loud = coated && garish(c.coat.rgb) ? 70 + shade(c.coat) : 0;
   const bag = BAGS.findIndex((p) => on.includes(p));
   return {
     mark: rare || (TRADES.includes(avatar.role) ? 10 + look.avatar : avatar.role === 'hooded' && !coated ? 9 : loud),
