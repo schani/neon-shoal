@@ -3,7 +3,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { download } from '../download';
 import { lend } from '../lend';
 import { gpuDevice } from '../materials/bake';
-import { PictureQueue } from '../textures/pictureQueue';
+import { PASSABLE, PictureQueue } from '../textures/pictureQueue';
 import { TextureArray } from '../textures/textureArray';
 import { CATALOG, type PropName } from './catalog';
 import data from './library.json';
@@ -43,9 +43,8 @@ export const LEVELS = 4;
 export const MODEL_STRIDE = 5;
 /** Levels from this one on, and always the last, come in the first file (see pack in tools/assets/props/lods.mjs). */
 const EARLY = 2;
-/** The second file is fetched when a model is this large on the screen, in times of where its levels are needed; the loading screen waits only for what is larger by far. */
+/** The second file is fetched when a model is this large on the screen, in times of where its levels are needed. */
 const SOON = 0.6;
-const LARGE = 1.5;
 const PARALLEL = 6;
 
 export const NAMES = Object.keys(CATALOG) as PropName[];
@@ -240,9 +239,9 @@ export class PropLibrary {
   /** Fetch the fine levels that are needed soon and, when nothing else is on its way, the next that might be. */
   private refine(): void {
     const { finer, near } = this;
-    const { hidden } = PictureQueue.of(this.device);
-    const want = [...finer].filter(([id, f]) => near[id]! > f.from * (hidden ? LARGE : SOON));
-    if (!want.length && finer.size && !this.pending && !hidden) want.push([...finer].reduce((a, b) => (near[b[0]]! > near[a[0]]! ? b : a)));
+    const { opening } = PictureQueue.of(this.device);
+    const want = [...finer].filter(([id, f]) => near[id]! > f.from * (opening ? PASSABLE : SOON));
+    if (!want.length && finer.size && !this.pending && !opening) want.push([...finer].reduce((a, b) => (near[b[0]]! > near[a[0]]! ? b : a)));
     for (const [id, f] of want) {
       finer.delete(id);
       f.fetch();

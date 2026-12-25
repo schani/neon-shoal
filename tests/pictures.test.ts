@@ -62,18 +62,23 @@ describe('picture queue', () => {
   });
 
   it('brings each picture at the size it has on the screen', async () => {
-    const [close, far, unseen] = [picture('close', 900), picture('far', 100), picture('unseen', 0)];
-    await Promise.all([close, far, unseen].map((p) => queue.add(p)));
+    const [close, near, far, unseen] = [picture('close', 900), picture('near', 300), picture('far', 100), picture('unseen', 0)];
+    await Promise.all([close, near, far, unseen].map((p) => queue.add(p)));
+    await queue.ready(1000);
     expect(written).toContain('close.1024');
+    expect(written).toContain('near.256');
     expect(written).toContain('far.256');
-    expect(queue.loading).toBe(false);
 
-    // Behind the loading screen that will do. Then what is seen comes ahead of its time, the rest does not.
+    // The first frames wait for no more. Then what is seen comes ahead of its time, the rest does not.
+    expect(written).not.toContain('near.512');
     expect(written).not.toContain('far.1024');
     queue.hidden = false;
-    queue.each(() => (far.need = 100));
+    queue.reveal();
+    await queue.shown;
+    queue.each(() => ([near.need, far.need] = [300, 100]));
     queue.look(camera, 1440, true);
     await vi.waitFor(() => expect(written).toContain('far.1024'));
+    expect(written.indexOf('near.512')).toBeGreaterThan(written.indexOf('near.256'));
     expect(written).not.toContain('unseen.1024');
 
     // The camera moves.
