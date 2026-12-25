@@ -2,14 +2,19 @@ import type { Texture, WebGPURenderer } from 'three/webgpu';
 import type { N } from '../nodes';
 import { input } from './screenPass';
 import { linearDepth, V } from './view';
-import { abs, exp, float, Fn, instancedArray, int, ivec2, Loop, mix, storage, uniform, vec2 } from './tsl';
+import { abs, exp, float, Fn, instancedArray, int, ivec2, Loop, mix, step, storage, uniform, vec2 } from './tsl';
 
 /** Samples per side of the focus area. */
 const SIDE = 14;
 /** Half the focus area as a share of the frame. */
 const AREA = [0.2, 0.3] as const;
 /** Movers, that is people, pull focus this many times harder than walls. */
-const PEOPLE = 5;
+const PEOPLE = 3;
+/** Whoever stands closer than this has walked into the shot. */
+const TOO_CLOSE = 2.5;
+/** The street is the subject: metres. */
+const NEAREST = 5;
+const FARTHEST = 12;
 
 /** Focus puller: finds the distance of whatever fills the middle of the frame, on the GPU, and eases towards it. */
 export class Autofocus {
@@ -31,7 +36,7 @@ export class Autofocus {
           const p: N = vec2(float(i.mod(SIDE)), float(i.div(SIDE))).add(0.5).div(SIDE).mul(2).sub(1).toVar();
           const at: N = ivec2(p.mul(vec2(...AREA)).add(0.5).mul(V.size)).toVar();
           const inverse: N = linearDepth(depth.load(at).r).reciprocal().toVar();
-          visit(inverse, exp(p.dot(p).mul(-1.6)).mul(motion.load(at).w.mul(PEOPLE - 1).add(1)));
+          visit(inverse, exp(p.dot(p).mul(-1.6)).mul(motion.load(at).w.mul(PEOPLE - 1).add(1)).mul(step(inverse, 1 / TOO_CLOSE)));
         });
       };
       const sum: N = float(0).toVar();
@@ -43,8 +48,8 @@ export class Autofocus {
         total.addAssign(w);
       });
       // Start on the near side, then climb to the nearest cluster.
-      const mean: N = sum.div(total).toVar();
-      const guess: N = mean.add(square.div(total).sub(mean.mul(mean)).max(0).sqrt().mul(0.6)).toVar();
+      const mean: N = sum.div(total.max(1e-3)).toVar();
+      const guess: N = mean.add(square.div(total.max(1e-3)).sub(mean.mul(mean)).max(0).sqrt().mul(0.6)).toVar();
       for (let pass = 0; pass < 4; pass++) {
         sum.assign(0);
         total.assign(0);
@@ -57,7 +62,7 @@ export class Autofocus {
       }
       const s: N = this.state.element(int(0));
       const k: N = exp(this.dt.mul(-3.5)).oneMinus().max(this.snap).max(s.y.oneMinus());
-      s.assign(vec2(mix(s.x, guess.clamp(1 / 2000, 1 / 0.5), k), 1));
+      s.assign(vec2(mix(s.x, guess.clamp(1 / FARTHEST, 1 / NEAREST), k), 1));
     })()
       .compute(1)
       .setName('Autofocus');

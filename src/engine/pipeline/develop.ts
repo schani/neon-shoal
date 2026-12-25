@@ -102,14 +102,14 @@ export class DevelopPass {
       c.assign(blur.smear(at, c, (q) => dof.compose(tap(this.source, q), q)));
 
       const around: N = tap(half, at).toVar();
-      c.assign(mix(c, around.rgb, smoothstep(0.45, 1.15, field).mul(0.5).max(water.mul(0.6))));
+      c.assign(mix(c, around.rgb, smoothstep(0.75, 1.3, field).mul(0.35).max(water.mul(0.6))));
 
       const stray: N = tap(wide, at).toVar();
       c.assign(mix(c, stray.rgb, optics.glare.mul(film.glow).mul(SCATTER).mul(water.mul(3).add(1)).min(0.5)));
 
-      c.mulAssign(exposure.value.mul(local.factor(c, at, exposure)));
+      c.mulAssign(exposure.value.mul(local.factor(c, at, exposure)).mul(exposure.balance));
       c.addAssign(vec3(...BASE_GLOW).mul(stray.a).mul(optics.halation).mul(film.halation).mul(0.02));
-      c.addAssign(tap(streak, at).rgb.mul(vec3(...STREAK)).mul(exposure.value).mul(optics.streak).mul(optics.glare).mul(0.035));
+      c.addAssign(tap(streak, at).rgb.mul(vec3(...STREAK)).mul(exposure.value).mul(exposure.balance).mul(optics.streak).mul(optics.glare).mul(0.035));
       for (const [place, strength, tone] of GHOSTS) {
         const from: N = off.div(place).toVar();
         const seen: N = smoothstep(0.5, 0.3, from.x.abs().max(from.y.abs()));

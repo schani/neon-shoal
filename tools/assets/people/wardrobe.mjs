@@ -56,19 +56,22 @@ export function coat(body, layer, hooded) {
     }
   };
   sort(body.tris, false);
-  sort(body.cards, true);
+  // A hood closes over the head; hair is not drawn under it.
+  if (!hooded) sort(body.cards, true);
 
   const folds = (x, z) => {
     const a = Math.atan2(x, z);
     return 0.55 * Math.sin(a * 5 + 0.6) + 0.35 * Math.sin(a * 9 + 2.1) + 0.3 * Math.sin(a * 14 + 4.0);
   };
-  const d = around(pos, trunk, (x, y) => 0.022 + 0.008 * step(neck[1] - 0.02, neck[1] + 0.06, y));
+  const d = around(pos, trunk, (x, y) => 0.022 + (hooded ? 0.016 : 0.008) * step(neck[1] - 0.02, neck[1] + 0.06, y));
   drape(d, neck[1] - 0.27, hooded ? 0.13 : 0.1);
   alter(d, (v, x, y, z) => v + folds(x, z - neck[2]) * 0.03 * step(pelvis[1] + 0.12, hem, y) + 0.004 * Math.sin(y * 38 + Math.sin(x * 21) * 2) * step(neck[1], pelvis[1], y));
   if (hooded) {
     // The hood stands forward of the brow, and away from the crown.
     const still = d.slice();
     alter(d, (v, x, y, z) => (y > neck[1] + 0.04 ? Math.min(v, value(still, x, y, z - 0.034), value(still, x, y - 0.012, z + 0.02)) : v));
+    // From the temples it falls to the shoulders.
+    drape(d, eye[1] + 0.02, -0.16, neck[1] - 0.06);
   }
   const sleeve = sleeves.get(body) ?? around(pos, arms, (x) => 0.018 + 0.016 * step(0.2, 0.55, Math.abs(x)));
   sleeves.set(body, sleeve);
@@ -158,7 +161,7 @@ export function coat(body, layer, hooded) {
       for (const v of [list[i], list[i + 2], list[i + 1]]) {
         if (!lining.has(v)) {
           const w = [0, 1, 2, 3].map((k) => [out.bone[v * 4 + k], out.weight[v * 4 + k]]);
-          lining.set(v, push(out, three(out.pos, v), three(out.nrm, v).map((c) => -c), out.uv.slice(v * 2, v * 2 + 2), w, Region.coat, 0.22));
+          lining.set(v, push(out, three(out.pos, v), three(out.nrm, v).map((c) => -c), out.uv.slice(v * 2, v * 2 + 2), w, Region.coat, 0.5));
         }
         both.push(lining.get(v));
       }

@@ -4,6 +4,7 @@ import {
   reflect, screenCoordinate, screenUV, smoothstep, varying, vec2, vec3, vec4, viewportDepthTexture,
 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
+import { VOXEL } from '../gi/grid';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { linear } from '../geometry/meshWriter';
 import { G } from '../globals';
@@ -171,7 +172,9 @@ function waterMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): Nod
       const at = clip(t);
       const uv: N = at.uv.toVar();
       const z: N = at.z.toVar();
-      If(uv.x.lessThan(0).or(uv.x.greaterThan(1)).or(uv.y.lessThan(0)).or(uv.y.greaterThan(1)).or(z.greaterThan(-0.1)), () => Break());
+      If(uv.x.lessThan(0).or(uv.x.greaterThan(1)).or(uv.y.lessThan(0)).or(uv.y.greaterThan(1)).or(z.greaterThan(-0.1)), () => {
+        Break();
+      });
       const gap: N = viewZ(uv).sub(z).toVar();
       If(gap.greaterThan(0).and(gap.lessThan(t.sub(before).mul(1.5).add(0.25))), () => {
         const lo: N = before.toVar();
@@ -192,7 +195,8 @@ function waterMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): Nod
       t.mulAssign(1.3);
       t.addAssign(0.04);
     });
-    const far: N = gi.reflection(P.add(vec3(0, 0.1, 0)), R, float(0.08));
+    // Started anywhere within a step, or still water shows the steps of the march.
+    const far: N = gi.reflection(P.add(vec3(0, 0.1, 0)).add(R.mul(jitter.mul(VOXEL))), R, float(0.08));
     const mirror: N = mix(far, found.rgb, found.a);
     const fresnel: N = n.dot(V).clamp(0.02, 1).oneMinus().pow(5).mul(0.98).add(0.02).toVar();
 
@@ -256,7 +260,7 @@ function sunkLampMaterial(fog: Fog, noise: StorageTexture): MeshBasicNodeMateria
     const ray: N = vec3(down.x.mul(0.75).add(sway.x), down.xz.mul(0.75).dot(down.xz.mul(0.75)).oneMinus().max(0.05).sqrt().negate(), down.z.mul(0.75).add(sway.y)).normalize().toVar();
     const to: N = lamp.xyz.sub(top).toVar();
     const along: N = to.dot(ray).max(0).toVar();
-    const miss: N = to.sub(ray.mul(along)).length().max(0.09).toVar();
+    const miss: N = to.sub(ray.mul(along)).length().max(0.34).toVar();
     // Closed form of the light gathered on a line past a point, dimmed by the silt on both legs.
     const glow: N = float(Math.PI / 2).add(along.div(miss).atan()).div(miss).mul(exp(along.add(miss).mul(-0.62))).toVar();
     const silt: N = tile(noise, ground.mul(0.05).add(sway.mul(0.1)).add(G.time.mul(0.003))).b.mul(0.9).add(0.5);
