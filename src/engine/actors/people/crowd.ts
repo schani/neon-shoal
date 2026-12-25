@@ -9,7 +9,7 @@ import type { ContactShadows } from '../contact';
 import type { View } from '../view';
 import { type Avatar, type Clip, FITTED, GEAR, type Levels, loadPeople, type PeopleAssets, picture } from './assets';
 import { FarCrowd, Guise, Tint } from './far';
-import { ClosePictures } from './close';
+import { ClosePictures, SHARED_AT } from './close';
 import { FABRICS, type Layer, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
 import { Poser } from './poser';
 import { WALKERS, Walkers } from './walkers';
@@ -42,8 +42,9 @@ const SPECK = 2.5;
 const NEARBY = [15, 28] as const;
 /** Closer than this their shadows are as detailed as they are, and their hair throws some too. */
 const DETAILED = 6;
-/** Nobody is drawn closer to the lens than this. */
+/** Nobody is drawn closer to the lens than this, and no clear umbrella, whose ribs would scratch the picture, closer than that. */
 const TOUCH = 0.55;
+const VEIL = 2;
 /** List entries per mesh: body, hair and what they wear, once for the picture and once for shadows. */
 const PARTS = 14;
 
@@ -135,6 +136,8 @@ interface Part {
 interface Outfit {
   avatar: number;
   parts: Part[];
+  /** Without a clear umbrella. */
+  unveiled: Part[];
   guise: number;
   tint: number;
 }
@@ -180,7 +183,7 @@ export class Crowd {
   private poses = 0;
   private high = 0;
   private frame = 0;
-  private readonly heroes: { who: number; tall: number }[] = [];
+  private readonly heroes: { who: number; tall: number; parts: readonly Part[] }[] = [];
   /** Pixels that a metre covers at a metre's distance. */
   private zoom = 1;
   private readonly eye = new Vector3();
@@ -224,18 +227,20 @@ export class Crowd {
     }
     const guise = pieces.includes('umbrella') ? Guise.umbrella : pieces.includes('hood') ? Guise.coat : Guise.plain;
     const tint = (pieces.includes('coat') || guise === Guise.coat ? Tint.coated : 0) + (pieces.includes('clearCanopy') ? Tint.clear : 0);
-    this.outfits[person] = { avatar, parts, guise, tint };
+    const unveiled = pieces.includes('clearCanopy') ? parts.filter((p) => p.bucket !== (p.layer === 'vinyl' ? ranges.vinyl.of('clearCanopy') : ranges.solid.of('umbrella'))) : parts;
+    this.outfits[person] = { avatar, parts, unveiled, guise, tint };
   }
 
   private async build(assets: PeopleAssets): Promise<void> {
     const { renderer, scene, gi, fog } = this;
     const { avatars, vertices: v } = assets;
     const n = avatars.length;
-    const color = new TextureArray(renderer, { label: 'people colour', kind: 'color', size: 1024, layers: n * 2 });
-    const relief = new TextureArray(renderer, { label: 'people relief', kind: 'mask', size: 1024, layers: n * 2 + SHARED.length, planes: 3 });
-    const extra = new TextureArray(renderer, { label: 'people hair', kind: 'color', size: 1024, layers: n, cutout: true });
+    const close = (this.close = new ClosePictures(renderer, avatars));
+    const color = new TextureArray(renderer, { label: 'people colour', kind: 'color', size: 512, layers: n * 2 });
+    const relief = new TextureArray(renderer, { label: 'people relief', kind: 'mask', size: 512, layers: n * 2, planes: 3, bare: true });
+    const extra = new TextureArray(renderer, { label: 'people hair', kind: 'color', size: 512, layers: n, cutout: true });
     const pictures = [
-      ...SHARED.map((name, i) => relief.load(n * 2 + i, picture(`${name}.n`), 23)),
+      ...close.shared(23),
       ...avatars.flatMap(({ name, hat, lods }, i) => [
         color.load(i * 2, picture(`${name}.body`), 20),
         relief.load(i * 2, picture(`${name}.body.n`), 22),
@@ -265,7 +270,6 @@ export class Crowd {
     this.ranges = ranges;
 
     const poser = new Poser(renderer, assets, SLOTS);
-    const close = (this.close = new ClosePictures(renderer, avatars));
     const cloth = uniformArray(
       avatars.flatMap((a) =>
         a.cloth.flatMap((k, i) => {
@@ -274,8 +278,8 @@ export class Crowd {
         }),
       ),
     );
-    const buffers: PeopleBuffers = { poser, cast: this.cast, paint: this.paintAttr, shared: n * 2, scale: assets.scale, stamp: this.stamp, cloth, close: close.places };
-    const textures = { color, relief, extra, close: close.color };
+    const buffers: PeopleBuffers = { poser, cast: this.cast, paint: this.paintAttr, shared: SHARED_AT, scale: assets.scale, stamp: this.stamp, cloth, close: close.places };
+    const textures = { color, relief, extra, near: close };
     let first = 0;
     for (const layer of ['solid', 'cards', 'vinyl'] as const) {
       this.batches[layer] = new Batch(g, personMaterial(gi, fog, buffers, textures, layer), ranges[layer], first, `people:${layer}`);
@@ -335,7 +339,7 @@ export class Crowd {
     if (!seen && !near) return -1;
     const tall = (TALL * this.zoom) / Math.max(d, 0.1);
     if (tall < SPECK) return -1;
-    const { avatar, parts, guise, tint } = this.outfits[person]!;
+    const { avatar, parts, unveiled, guise, tint } = this.outfits[person]!;
     if (seen && tall > 12) this.contact.add(x, y, z, yaw, 0.36, 0.4, 0.55);
     const held = this.slotOf[person]! >= 0;
     const slot = tall > LEVELS[LAST]! * (held ? 1 : LATER) ? this.claim(person) : -1;
@@ -345,8 +349,8 @@ export class Crowd {
     }
     const who = person | (slot << 12);
     if (seen && !(aside < TOUCH && eye.y > y - 0.3 && eye.y < y + 2.3)) {
-      if (tall > LEVELS[0]!) this.heroes.push({ who, tall });
-      else this.dress(who, parts, levelOf(tall / strain));
+      if (tall > LEVELS[0]!) this.heroes.push({ who, tall, parts: aside < VEIL ? unveiled : parts });
+      else this.dress(who, aside < VEIL ? unveiled : parts, levelOf(tall / strain));
     }
     if (seen) this.close.see(avatar, d);
     if (near) {
@@ -379,7 +383,7 @@ export class Crowd {
 
   end(): void {
     const { batches, heroes, stats } = this;
-    heroes.sort((a, b) => b.tall - a.tall).forEach(({ who }, i) => this.dress(who, this.outfits[who & 4095]!.parts, i < HEROES ? 0 : 1));
+    heroes.sort((a, b) => b.tall - a.tall).forEach(({ who, parts }, i) => this.dress(who, parts, i < HEROES ? 0 : 1));
     for (let s = 0; s < this.high; s++) {
       if (this.owner[s]! < 0 || this.used[s] === this.frame) continue;
       this.slotOf[this.owner[s]!] = -1;

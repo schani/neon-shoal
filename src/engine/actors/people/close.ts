@@ -1,48 +1,54 @@
-import type { WebGPURenderer } from 'three/webgpu';
+import { Vector2, type WebGPURenderer } from 'three/webgpu';
 import { uniformArray } from 'three/tsl';
 import type { N } from '../../nodes';
 import { TextureArray } from '../../textures/textureArray';
 import { type Avatar, picture } from './assets';
+import { SHARED } from './material';
 
-/** Avatars whose largest pictures are kept. */
-const HELD = 6;
-/** Metres within which the usual pictures look soft. */
-const REACH = 3.5;
 /** After everything the game loads at the start. */
 const PRIORITY = 1e6;
+/** Avatars drawn finer than the rest, and those whose heads are finer still. */
+const NEAR = 8;
+const HEADS = 4;
+/** Layers of the near arrays per avatar: body and head, and in colour the hair that is cut out. */
+const COLORS = 3;
+const RELIEFS = 2;
+/** Where pictures shared by everybody begin among the near reliefs. */
+export const SHARED_AT = NEAR * RELIEFS;
 
-/** The largest pictures, 5 MB per avatar on the GPU, for whoever stands close. */
-export class ClosePictures {
-  /** Body and head of each avatar held, one after the other. */
-  readonly color: TextureArray;
-  /** Per avatar: its place in `color`, or -1. */
-  readonly places: N;
-  private readonly place: number[];
+/** Keeps what the avatars nearest to the camera need, `held` at a time. */
+class Nearest {
   private readonly nearest: number[];
-  private readonly held: number[] = new Array<number>(HELD).fill(-1);
-  private readonly used: number[] = new Array<number>(HELD).fill(0);
+  private readonly held: number[];
+  private readonly used: number[];
   private frame = 0;
   private busy = false;
 
-  constructor(renderer: WebGPURenderer, private readonly avatars: readonly Avatar[]) {
-    this.color = new TextureArray(renderer, { label: 'people close by', kind: 'color', size: 2048, layers: HELD * 2, bare: true });
-    this.place = avatars.map(() => -1);
-    this.nearest = avatars.map(() => Infinity);
-    this.places = uniformArray(this.place, 'float');
+  /** `load` fills a place; `move` tells where an avatar is found, or -1. */
+  constructor(
+    avatars: number,
+    held: number,
+    /** Metres within which the coarser pictures look soft. */
+    private readonly reach: number,
+    private readonly load: (avatar: number, at: number) => Promise<void>[],
+    private readonly move: (avatar: number, at: number) => void,
+  ) {
+    this.nearest = new Array<number>(avatars).fill(Infinity);
+    this.held = new Array<number>(held).fill(-1);
+    this.used = new Array<number>(held).fill(0);
   }
 
-  /** Somebody with this body is `d` metres away. */
   see(avatar: number, d: number): void {
     if (d < this.nearest[avatar]!) this.nearest[avatar] = d;
   }
 
   /** Once per frame: fetches what is missing, one avatar at a time, in place of whoever has been away longest. */
   update(): void {
-    const { nearest, place, held, used } = this;
+    const { nearest, held, used } = this;
     this.frame++;
     let next = -1;
     nearest.forEach((d, a) => {
-      if (d > REACH) return;
+      if (d > this.reach) return;
       const at = held.indexOf(a);
       if (at >= 0) used[at] = this.frame;
       else if (next < 0 || d < nearest[next]!) next = a;
@@ -51,13 +57,61 @@ export class ClosePictures {
     if (next < 0 || this.busy) return;
     const at = used.indexOf(Math.min(...used));
     if (used[at] === this.frame) return;
-    if (held[at]! >= 0) place[held[at]!] = -1;
+    if (held[at]! >= 0) this.move(held[at]!, -1);
     held[at] = next;
     used[at] = this.frame;
     this.busy = true;
-    const { name } = this.avatars[next]!;
-    Promise.all(['body', 'head'].map((part, i) => this.color.load(at * 2 + i, picture(`${name}.${part}`).large, PRIORITY)))
-      .then(() => (place[next] = at), (e: unknown) => console.warn(e))
+    Promise.all(this.load(next, at))
+      .then(() => this.move(next, at), (e: unknown) => console.warn(e))
       .finally(() => (this.busy = false));
+  }
+}
+
+/** Finer pictures for whoever stands near; everybody else makes do with 512 pixels. */
+export class ClosePictures {
+  readonly color: TextureArray;
+  readonly relief: TextureArray;
+  readonly heads: TextureArray;
+  /** Per avatar: its place among the near ones and among the heads, or -1. */
+  readonly places: N;
+  private readonly sets: readonly Nearest[];
+
+  constructor(renderer: WebGPURenderer, avatars: readonly Avatar[]) {
+    this.color = new TextureArray(renderer, { label: 'people near by', kind: 'color', size: 1024, layers: NEAR * COLORS, bare: true });
+    this.relief = new TextureArray(renderer, { label: 'people relief near by', kind: 'mask', size: 1024, layers: SHARED_AT + SHARED.length, planes: 3 });
+    this.heads = new TextureArray(renderer, { label: 'people heads', kind: 'color', size: 2048, layers: HEADS, bare: true });
+    const places = avatars.map(() => new Vector2(-1, -1));
+    this.places = uniformArray(places);
+    const load = (into: TextureArray, layer: number, url: string) => into.load(layer, url, PRIORITY);
+    this.sets = [
+      new Nearest(
+        avatars.length,
+        NEAR,
+        14,
+        (a, at) => {
+          const { name, hat, lods } = avatars[a]!;
+          return [
+            ...['body', 'head'].flatMap((part, i) => [load(this.color, at * COLORS + i, picture(`${name}.${part}`).full), load(this.relief, at * RELIEFS + i, picture(`${name}.${part}.n`).full)]),
+            ...(lods[0]!.hair[1] || hat ? [load(this.color, at * COLORS + 2, picture(`${name}.extra`).full)] : []),
+          ];
+        },
+        (a, at) => (places[a]!.x = at),
+      ),
+      new Nearest(avatars.length, HEADS, 3.5, (a, at) => [load(this.heads, at, picture(`${avatars[a]!.name}.head`).large)], (a, at) => (places[a]!.y = at)),
+    ];
+  }
+
+  /** What everybody shares is always there. */
+  shared(priority: number): Promise<void>[] {
+    return SHARED.map((name, i) => this.relief.load(SHARED_AT + i, picture(`${name}.n`), priority));
+  }
+
+  /** Somebody with this body is `d` metres away. */
+  see(avatar: number, d: number): void {
+    for (const s of this.sets) s.see(avatar, d);
+  }
+
+  update(): void {
+    for (const s of this.sets) s.update();
   }
 }
