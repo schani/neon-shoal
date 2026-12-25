@@ -86,7 +86,7 @@ export class Engine {
     for (const s of STREAMS) this.city[s].shadowSide = DoubleSide;
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
     this.scene.add(this.sun, this.sun.target);
-    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun);
+    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.lights);
   }
 
   static async create(canvas: HTMLCanvasElement, partCount: number): Promise<Engine> {

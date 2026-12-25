@@ -4,7 +4,7 @@ import type { RadianceVolume } from '../gi/radianceVolume';
 import type { Body } from '../lights/lights';
 import { G } from '../globals';
 import type { N } from '../nodes';
-import { lampContact, lampNoise } from '../pipeline/screenLight';
+import { ambientOcclusion as screenOcclusion, lampContact, lampNoise, mirrored } from '../pipeline/screenLight';
 
 /** Per-pixel surface properties, as shader variables. World-space normal. */
 export interface SurfaceVars {
@@ -67,13 +67,15 @@ export class CityLighting extends LightingModel {
     const n: N = s.normal;
     const v: N = cameraPosition.sub(positionWorld).normalize().toVar();
     const nv: N = n.dot(v).clamp(1e-3, 1).toVar();
-    const ao: N = s.ao.min(ambientOcclusion).toVar();
+    const near: N = screenOcclusion().toVar();
+    const ao: N = s.ao.min(ambientOcclusion).mul(near).toVar();
     const base: N = s.albedo.mul(s.metal.oneMinus()).toVar();
     const lab: N = envBrdf(s.rough, nv).toVar();
     // Single-scatter lobe plus the energy it loses to repeated bounces.
     const loss: N = s.f0.mul(lab.x.add(lab.y).clamp(0.2, 1).reciprocal().sub(1)).add(1);
     const spec: N = s.f0.mul(lab.x).add(lab.y).mul(loss).toVar();
-    const bounced: N = this.gi.irradiance(positionWorld, n).toVar();
+    const bounced: N = this.gi.probes.irradiance(positionWorld, n).toVar();
+    mirrored.assign(0);
     const glossy: N = bounced.toVar();
     const sharp: N = smoothstep(0.52, 0.4, s.rough).toVar();
     If(sharp.greaterThan(0.01).and(spec.x.max(spec.y).max(spec.z).greaterThan(0.012)), () => {
@@ -88,8 +90,8 @@ export class CityLighting extends LightingModel {
     const gain: N = base.mul(2.7552).add(0.6903);
     const open: N = ao.mul(lift).add(drop).mul(ao).add(gain).mul(ao).max(ao);
     const bolt: N = vec3(0.72, 0.84, 1).mul(G.flash).mul(n.dot(vec3(0.35, 0.86, 0.36)).mul(0.5).add(0.5)).mul(2.5);
-    const lamps = this.gi.lamps.shade({ position: positionWorld, normal: n, view: v, rough: s.rough, f0: s.f0, soft: s.soft, open: ao.mul(ao), mirror: smoothstep(0.06, 0.24, s.rough), noise: lampNoise(), ...(this.flesh && { body: { ...this.flesh, tint: s.albedo } }) });
-    const touch: N = lampContact(lamps.key, lamps.share);
+    const lamps = this.gi.lamps.shade({ position: positionWorld, normal: n, view: v, rough: s.rough, f0: s.f0, soft: s.soft, open: s.ao.mul(s.ao).mul(near.sqrt()), mirror: mirrored.mul(sharp).oneMinus(), noise: lampNoise(), ...(this.flesh && { body: { ...this.flesh, tint: s.albedo } }) });
+    const touch: N = lampContact(n, lamps.key, lamps.share);
     reflectedLight!.directDiffuse.addAssign(lamps.diffuse.mul(touch).add(s.albedo.sqrt().mul(lamps.through)).mul(base).mul(s.f0.oneMinus()));
     reflectedLight!.directSpecular.addAssign(lamps.specular.mul(touch));
     reflectedLight!.indirectDiffuse.addAssign(bounced.add(bolt).mul(base).mul(open).mul(spec.oneMinus().clamp()));

@@ -12,6 +12,10 @@ export interface Features {
   streaks: boolean;
   shadowSize: number;
   shadowTaps: number;
+  /** Lamps per pixel, lamps with shadow maps, and samples of their filter. */
+  lamps: number;
+  lampShadows: number;
+  lampTaps: number;
 }
 
 /** A quality level: its features, what it gives up when even its lowest resolution is too slow, and its frame budget. */
@@ -25,10 +29,10 @@ export interface Level extends Features {
   start: number;
 }
 
-const lean: Features = { maxPixels: 2.1e6, occlusionSlices: 1, reflectionSteps: 0, bokehTaps: 0, streaks: false, shadowSize: 2048, shadowTaps: 4 };
-const modest: Features = { maxPixels: 3.7e6, occlusionSlices: 1, reflectionSteps: 12, bokehTaps: 24, streaks: true, shadowSize: 4096, shadowTaps: 6 };
-const full: Features = { maxPixels: 4.2e6, occlusionSlices: 2, reflectionSteps: 20, bokehTaps: 40, streaks: true, shadowSize: 4096, shadowTaps: 8 };
-const lavish: Features = { maxPixels: 8.5e6, occlusionSlices: 3, reflectionSteps: 32, bokehTaps: 64, streaks: true, shadowSize: 4096, shadowTaps: 14 };
+const lean: Features = { maxPixels: 2.1e6, occlusionSlices: 1, reflectionSteps: 0, bokehTaps: 0, streaks: false, shadowSize: 2048, shadowTaps: 4, lamps: 10, lampShadows: 10, lampTaps: 3 };
+const modest: Features = { maxPixels: 3.7e6, occlusionSlices: 1, reflectionSteps: 12, bokehTaps: 24, streaks: true, shadowSize: 4096, shadowTaps: 6, lamps: 13, lampShadows: 16, lampTaps: 4 };
+const full: Features = { maxPixels: 4.2e6, occlusionSlices: 2, reflectionSteps: 20, bokehTaps: 40, streaks: true, shadowSize: 4096, shadowTaps: 8, lamps: 18, lampShadows: 24, lampTaps: 6 };
+const lavish: Features = { maxPixels: 8.5e6, occlusionSlices: 3, reflectionSteps: 32, bokehTaps: 64, streaks: true, shadowSize: 4096, shadowTaps: 14, lamps: 23, lampShadows: 32, lampTaps: 10 };
 
 export const FEATURES: Record<Quality, Level> = {
   performance: { ...modest, relief: [lean], budget: 13.2, scales: [0.5, 0.58, 0.67], start: 1 },

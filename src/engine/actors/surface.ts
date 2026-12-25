@@ -1,4 +1,4 @@
-import { type Material, MeshStandardNodeMaterial } from 'three/webgpu';
+import type { Material } from 'three/webgpu';
 import { cameraPosition, cos, float, Fn, fract, max, mix, normalWorld, positionWorld, sin, smoothstep, step, vec3 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
@@ -22,8 +22,6 @@ export interface ActorSurface {
 /** Shared shading for people, animals and vehicles: city light, wet sheen, soft rim, and the parts that glow. */
 export function actorMaterial(gi: RadianceVolume, s: ActorSurface): Material {
   const is = (k: number): N => s.kind.sub(k).abs().lessThan(0.5);
-  const m = new MeshStandardNodeMaterial();
-  m.userData.moves = true;
   const view: N = (cameraPosition as N).sub(positionWorld).normalize();
   const facing: N = (normalWorld as N).dot(view).clamp(0, 1);
   const glowing: N = is(Kind.glow).or(is(Kind.blink)).or(is(Kind.lamp));
@@ -46,18 +44,12 @@ export function actorMaterial(gi: RadianceVolume, s: ActorSurface): Material {
     // Catchlight that makes a bead read as an eye.
     const spark: N = smoothstep(0.86, 0.93, (normalWorld as N).dot(view.add(vec3(0.25, 0.75, 0)).normalize()));
     e.addAssign(is(Kind.eye).select(vec3(0.9).mul(spark), vec3(0)));
-    // Light from behind catches cloth and hair at grazing angles.
-    const rim: N = facing.oneMinus().pow(3).mul(0.55);
-    const behind: N = gi.irradiance((positionWorld as N).sub(view.mul(0.8)), view.negate());
-    e.addAssign(glowing.select(vec3(0), behind.mul(rim).mul(s.tint.mul(0.7).add(0.12)).mul(s.ao)));
-    e.addAssign(is(Kind.skin).select(gi.irradiance(positionWorld, vec3(0, 0.4, 0)).mul(s.tint).mul(vec3(0.16, 0.05, 0.03)), vec3(0)));
     return e;
   })();
-  lit(m, gi, albedo, extra);
   const soaked: N = max((normalWorld as N).y, 0).mul(G.wet);
   const rough: N = is(Kind.eye).or(is(Kind.cabin)).select(float(0.06), is(Kind.gloss).select(float(0.24), is(Kind.metal).select(float(0.32), mix(float(0.82), float(0.38), soaked))));
-  m.roughnessNode = rough;
-  m.metalnessNode = is(Kind.metal).select(float(0.85), float(0));
+  const m = lit(gi, { albedo, rough, metal: is(Kind.metal).select(float(0.85), float(0)), ao: s.ao, soft: is(Kind.skin).or(is(Kind.cloth)).select(float(0.35), float(0)), glow: extra });
+  m.userData.moves = true;
   return m;
 }
 

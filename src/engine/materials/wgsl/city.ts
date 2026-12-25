@@ -2,7 +2,7 @@ import { wgsl, wgslFn } from 'three/tsl';
 import { Mat } from '../../geometry/meshWriter';
 import { windowWgsl } from '../windows/windowWgsl';
 import { commonWgsl } from './common';
-import { decalWgsl } from './decals';
+import { decalWgsl, MARK_ARGS, MARKS } from './decals';
 import { leafWgsl } from './leaf';
 import { lightsWgsl } from './lights';
 import { SCAN_ARGS, SCANS, texturedWgsl } from './textured';
@@ -72,12 +72,12 @@ export const citySurface = wgslFn(
 
 /** Leaf cards; anything else on them is an ordinary surface. */
 export const foliageSurface = wgslFn(
-  evaluate('foliageSurface', `${SCANS}, ${LEAVES}`, `if (f.id == ${Mat.leaf}) { o = leafFace(f, e, leaves, leavesS); } else { o = textured(anchored(f), e, ${SCAN_ARGS}); }`),
+  evaluate('foliageSurface', `${SCANS}, ${LEAVES}, relief: texture_2d_array<f32>`, `if (f.id == ${Mat.leaf}) { o = leafFace(f, e, leaves, leavesS, relief); } else { o = textured(anchored(f), e, ${SCAN_ARGS}); }`),
   [commonWgsl, anchorWgsl, texturedWgsl, leafWgsl],
 );
 
 /** Marks over other surfaces; the last component is their opacity. */
-export const decalSurface = wgslFn(evaluate('decalSurface', SCANS, 'o = decalFace(f, e);'), [commonWgsl, decalWgsl]);
+export const decalSurface = wgslFn(evaluate('decalSurface', MARKS, `o = decalFace(f, e, ${MARK_ARGS});`), [commonWgsl, decalWgsl]);
 
 export const foliageMask = wgslFn(
   /* wgsl */ `

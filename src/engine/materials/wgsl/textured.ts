@@ -2,6 +2,7 @@ import { wgsl } from 'three/tsl';
 import { Mat } from '../../geometry/meshWriter';
 import { layerOf, LOOKS_WGSL, LOW_LAYER } from '../library';
 import { commonWgsl } from './common';
+import { waterWgsl } from './water';
 
 /** Parameters and arguments that hand the scans to a shader function. */
 export const SCANS = 'hiC: texture_2d_array<f32>, samp: sampler, hiN: texture_2d_array<f32>, hiM: texture_2d_array<f32>, loC: texture_2d_array<f32>, loN: texture_2d_array<f32>, loM: texture_2d_array<f32>, noise: texture_2d<f32>';
@@ -21,21 +22,6 @@ fn tap(layer: i32, q: vec2f, gx: vec2f, gy: vec2f, ${SCANS}) -> Tap {
   if (layer < ${LOW_LAYER}) { return Tap(textureSampleGrad(hiC, samp, q, layer, gx, gy).rgb, textureSampleGrad(hiN, samp, q, layer, gx, gy).xy * 2.0 - 1.0, textureSampleGrad(hiM, samp, q, layer, gx, gy)); }
   let l = layer - ${LOW_LAYER}; return Tap(textureSampleGrad(loC, samp, q, l, gx, gy).rgb, textureSampleGrad(loN, samp, q, l, gx, gy).xy * 2.0 - 1.0, textureSampleGrad(loM, samp, q, l, gx, gy));
 }
-
-/** Rings of falling drops: slope of the water surface. */
-fn rainRings(p: vec2f, time: f32, rain: f32) -> vec2f {
-  var s = vec2f(0);
-  for (var k = 0; k < 3; k++) {
-    let fk = f32(k); let q = p * (3.1 + fk * 1.3) + fk * 17.3; let i = floor(q); let h = cHash2(i + fk * 7.0);
-    let clock = time * (1.5 + h.x * 0.6) + h.y; let age = fract(clock); let on = step(cHash(i + floor(clock) * 1.7), rain * 0.85 + 0.05);
-    let c = 0.5 + (cHash2(i + floor(clock) * 3.1) - 0.5) * 0.5; let v = fract(q) - c; let d = length(v); let x = (d - age * 0.42) * 46.0;
-    s += on * v / max(d, 1e-3) * cos(x) * exp(-x * x * 0.03) * (1.0 - age) * (1.0 - age) * smoothstep(0.5, 0.38, d);
-  }
-  return s;
-}
-
-/** Colours of an oil film from its thickness and the viewing angle. */
-fn oilFilm(t: f32, nv: f32) -> vec3f { return 0.5 + 0.5 * cos(6.2831853 * (t * 2.6 * mix(0.55, 1.0, nv) + vec3f(0.0, 0.33, 0.67))); }
 
 /** Old paint: chalky, a little lighter and greyer where sun and rain got at it. */
 fn faded(tint: vec3f, age: f32) -> vec3f { let l = cLum(tint); return mix(tint, vec3f(l * 0.85 + 0.035), clamp(age, 0.0, 1.0) * 0.45); }
@@ -122,14 +108,15 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
   alb *= mix(vec3f(1), pow(clamp(alb, vec3f(0.0), vec3f(1.0)), vec3f(0.35)) * 0.86, soak);
   var film = select(wet * mix(0.72, 0.62, k.porous), 1.0 - exp(-wet * 4.0), up > 0.75); var level_ = 0.0;
   if (up > 0.75 && k.soft == 0.0) {
-    let basin = textureSampleGrad(noise, samp, f.P.xz / 9.7 + 0.21, f.px.xz / 9.7, f.py.xz / 9.7); let sag = (basin.r - 0.5) * 1.15 + (big.r - 0.5) * 0.8 + (basin.a - 0.5) * 0.12;
+    let basin = textureSampleGrad(noise, samp, f.P.xz / 9.7 + 0.21, f.px.xz / 9.7, f.py.xz / 9.7); let drift = (basin.r - 0.5) * 1.15 + (big.r - 0.5) * 0.8 + (basin.a - 0.5) * 0.12;
+    // Modelled ground says through its seed where water gathers: gutters and hollows.
+    let sag = select(drift, drift * 0.55 + f.seed * 1.1 - 0.62, f.seed > 0.0);
     level_ = smoothstep(0.0, 0.16, mix(-0.75, 0.42, wet) + sag - (height - 0.5) * 0.45) * smoothstep(0.75, 0.95, up) * step(0.02, wet);
   }
   // Even without a puddle, water stands between the grains and only their tips break it.
   let tips = smoothstep(0.35, 0.8, height); rough = mix(rough, mix(0.13, 0.2 + 0.12 * tips, k.porous) + (mid.a - 0.5) * 0.08, film); n *= 1.0 - film * 0.5; let keep = (1.0 - film * 0.75) * (1.0 - film * 0.75);
   if (level_ > 0.0) {
-    var ripple = vec2f(0); let g = f.P.xz; let calm = smoothstep(55.0, 20.0, f.dist);
-    if (calm > 0.0) { ripple = (rainRings(g, e.time, e.rain) * 0.16 * step(0.02, e.rain) + 0.004 * vec2f(sin(g.x * 9.0 + e.time * 1.9 + g.y * 4.0), cos(g.y * 8.0 - e.time * 1.6 + g.x * 5.0)) * (0.3 + e.rain)) * calm; }
+    var ripple = puddleSlope(f.P.xz, f.dist, e.time, e.rain);
     ripple = vec2f(dot(vec3f(ripple.x, 0.0, ripple.y), f.T), dot(vec3f(ripple.x, 0.0, ripple.y), f.B));
     n = mix(n, ripple, level_); alb *= 1.0 - 0.5 * level_ * k.porous; rough = mix(rough, 0.025, level_); metal *= 1.0 - level_; ao = mix(ao, f.ao, level_);
     if (f.id == ${Mat.asphalt} || f.id == ${Mat.crackedAsphalt}) { let oil = smoothstep(0.7, 0.85, big.b + (mid.a - 0.5) * 0.2) * level_; f0 = mix(f0, oilFilm(big.r + mid.a * 0.35, nv) * 0.09, oil * 0.6); }
@@ -141,7 +128,7 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
 
   var o: Surf;
   let nz = sqrt(max(0.05, 1.0 - dot(n, n))); let r2 = rough * rough;
-  o.normal = normalize(f.T * n.x + f.B * n.y + f.N * nz);
+  o.normal = normalize(f.T * n.x + f.B * n.y + mix(f.N, vec3f(0.0, 1.0, 0.0), level_) * nz);
   o.albedo = clamp(alb, vec3f(0.0), vec3f(0.85)); o.metal = metal; o.rough = clamp(sqrt(sqrt(r2 * r2 + lost * keep * (1.0 - level_))), 0.02, 1.0);
   o.ao = clamp(ao, 0.0, 1.0); o.f0 = mix(f0, o.albedo, metal); o.soft = k.soft; o.glow = vec3f(0);
   // Painted lamps, shades and lanterns: any plain surface may shine.
@@ -149,5 +136,5 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
   return o;
 }
 `,
-  [commonWgsl],
+  [commonWgsl, waterWgsl],
 );
