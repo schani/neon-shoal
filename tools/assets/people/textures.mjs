@@ -109,6 +109,7 @@ export function bakeTextures(body, out, plain) {
         const hue = Math.hypot(c[0] / sc - m[0] / sm, c[1] / sc - m[1] / sm, c[2] / sc - m[2] / sm) * Math.min(1, sc / 0.05);
         cloth = smooth(0.2, 0.08, hue) * smooth(2.1, 1.3, Math.abs(Math.log(sc / sm)));
         if (plain && r === Region.upper) {
+          cloth = smooth(0.09, 0.04, hue) * smooth(0.6, 0.35, Math.abs(Math.log(sc / sm)));
           for (let a = 0; a < 3; a++) px[i * 4 + a] = Math.round(px[i * 4 + a] * cloth + encode(m[a]) * (1 - cloth));
           cloth = 1;
         } else if (r === Region.upper && cloth < 0.5) hush(px, i * 4);
@@ -132,42 +133,71 @@ export function bakeTextures(body, out, plain) {
   return bytes;
 }
 
-/** A square of heavy cloth that repeats: long folds with small creases between them, as slopes and a gloss that thins in the hollows. */
-export function bakeCloth(out) {
+/** Squares that repeat and that everybody shares: folds of heavy cloth, pores of skin, weave of cloth. */
+export function bakeShared(out) {
   const hash = (x, y, s) => {
     const h = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453;
     return h - Math.floor(h);
   };
+  const wrap = (v, n) => ((v % n) + n) % n;
   const noise = (x, y, px, py, s) => {
     const [i, j] = [Math.floor(x), Math.floor(y)];
     const [u, v] = [smooth(0, 1, x - i), smooth(0, 1, y - j)];
-    const at = (a, b) => hash((((i + a) % px) + px) % px, (((j + b) % py) + py) % py, s);
+    const at = (a, b) => hash(wrap(i + a, px), wrap(j + b, py), s);
     return (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v;
   };
+  /** Slopes of a height map, and the height itself as gloss or cavity. */
+  const save = (name, gain, tone, fn) => {
+    const height = new Float32Array(SIZE * SIZE);
+    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) height[y * SIZE + x] = fn(x / SIZE, y / SIZE);
+    const at = (x, y) => height[wrap(y, SIZE) * SIZE + wrap(x, SIZE)];
+    const flat = new Uint8Array(SIZE * 3 * SIZE);
+    const byte = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+    for (let y = 0; y < SIZE; y++)
+      for (let x = 0; x < SIZE; x++) {
+        const row = y * SIZE * 3 + x;
+        flat[row] = byte(0.5 - (at(x + 2, y) - at(x - 2, y)) * gain);
+        flat[row + SIZE] = byte(0.5 + (at(x, y + 2) - at(x, y - 2)) * gain);
+        flat[row + SIZE * 2] = byte(tone(at(x, y)));
+      }
+    for (const [file, quality, scale] of [[`${name}.n`, 72, 1], [`${name}.n.s`, 66, SMALL / SIZE]]) webp(flat, SIZE * 3, SIZE, join(out, `${file}.webp`), { quality, scale, gray: true });
+  };
+
   // Creases run along slanted lines that bend and fade out.
   const CREASES = [[3, 0, 1, 1.1], [4, 1, 0.75, 1.2], [5, -1, 0.6, 1.2], [3, 3, 0.4, 1.5], [-4, 3, 0.38, 1.5], [7, 2, 0.3, 1.6], [6, -5, 0.2, 1.8], [9, 7, 0.13, 2], [-11, 6, 0.12, 2]];
-  const height = new Float32Array(SIZE * SIZE);
-  for (let y = 0; y < SIZE; y++)
-    for (let x = 0; x < SIZE; x++) {
-      const [u, v] = [x / SIZE, y / SIZE];
-      let h = noise(u * 256, v * 256, 256, 256, 8) * 0.01;
-      CREASES.forEach(([a, b, w, bend], i) => {
-        const n = Math.max(2, Math.round(Math.hypot(a, b) * 0.6));
-        const phase = a * u + b * v + (noise(u * n, v * n, n, n, 10 + i) + noise(u * n * 2, v * n * 2, n * 2, n * 2, 30 + i) * 0.4 - 0.7) * bend;
-        const here = smooth(0.3, 0.75, noise(u * n + 0.5, v * n, n, n, 50 + i));
-        h += w * here * (Math.exp(-((Math.abs(Math.sin(phase * Math.PI)) / 0.42) ** 2)) - 0.3 * Math.exp(-((Math.abs(Math.cos(phase * Math.PI)) / 0.3) ** 2)));
-      });
-      height[y * SIZE + x] = h;
-    }
-  const at = (x, y) => height[((y + SIZE) % SIZE) * SIZE + ((x + SIZE) % SIZE)];
-  const flat = new Uint8Array(SIZE * 3 * SIZE);
-  const byte = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
-  for (let y = 0; y < SIZE; y++)
-    for (let x = 0; x < SIZE; x++) {
-      const row = y * SIZE * 3 + x;
-      flat[row] = byte(0.5 - (at(x + 2, y) - at(x - 2, y)) * 4);
-      flat[row + SIZE] = byte(0.5 + (at(x, y + 2) - at(x, y - 2)) * 4);
-      flat[row + SIZE * 2] = byte(0.4 + at(x, y) * 0.3);
-    }
-  for (const [name, quality, scale] of [['cloth.n', 72, 1], ['cloth.n.s', 66, SMALL / SIZE]]) webp(flat, SIZE * 3, SIZE, join(out, `${name}.webp`), { quality, scale, gray: true });
+  save('cloth', 4, (h) => 0.4 + h * 0.3, (u, v) => {
+    let h = noise(u * 256, v * 256, 256, 256, 8) * 0.01;
+    CREASES.forEach(([a, b, w, bend], i) => {
+      const n = Math.max(2, Math.round(Math.hypot(a, b) * 0.6));
+      const phase = a * u + b * v + (noise(u * n, v * n, n, n, 10 + i) + noise(u * n * 2, v * n * 2, n * 2, n * 2, 30 + i) * 0.4 - 0.7) * bend;
+      const here = smooth(0.3, 0.75, noise(u * n + 0.5, v * n, n, n, 50 + i));
+      h += w * here * (Math.exp(-((Math.abs(Math.sin(phase * Math.PI)) / 0.42) ** 2)) - 0.3 * Math.exp(-((Math.abs(Math.cos(phase * Math.PI)) / 0.3) ** 2)));
+    });
+    return h;
+  });
+
+  // Pits at the corners of tiny plates.
+  const CELLS = 56;
+  save('pores', 1.5, (h) => h, (u, v) => {
+    const [x, y] = [u * CELLS + noise(u * 9, v * 9, 9, 9, 3), v * CELLS + noise(u * 9, v * 9, 9, 9, 4)];
+    const near = [9, 9];
+    for (let j = -1; j <= 1; j++)
+      for (let i = -1; i <= 1; i++) {
+        const [a, b] = [Math.floor(x) + i, Math.floor(y) + j];
+        const d = Math.hypot(a + 0.15 + 0.7 * hash(wrap(a, CELLS), wrap(b, CELLS), 1) - x, b + 0.15 + 0.7 * hash(wrap(a, CELLS), wrap(b, CELLS), 2) - y);
+        if (d < near[0]) (near[1] = near[0]), (near[0] = d);
+        else if (d < near[1]) near[1] = d;
+      }
+    const depth = 0.4 + 0.6 * noise(u * CELLS, v * CELLS, CELLS, CELLS, 5);
+    return 0.9 - depth * (0.6 * Math.exp(-((near[0] / 0.24) ** 2)) + 0.3 * Math.exp(-(((near[1] - near[0]) / 0.12) ** 2)));
+  });
+
+  const THREADS = 64;
+  save('weave', 1.1, (h) => 0.35 + h * 0.5, (u, v) => {
+    const [x, y] = [u * THREADS, v * THREADS];
+    const over = wrap(Math.floor(x) + Math.floor(y), 4) < 2;
+    const [a, b] = [x - Math.floor(x) - 0.5, y - Math.floor(y) - 0.5];
+    const thread = over ? 1 - a * a * 3.4 : 0.85 - b * b * 3.4;
+    return thread * (0.8 + 0.2 * noise(u * THREADS, v * THREADS * 0.25, THREADS, THREADS / 4, 7)) + 0.12 * noise(u * 256, v * 256, 256, 256, 9);
+  });
 }

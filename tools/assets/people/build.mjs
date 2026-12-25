@@ -12,7 +12,7 @@ import { bakeBody } from './bodies.mjs';
 import { bakeClip, CLIPS, REACH } from './clips.mjs';
 import { bundle, Indices, optimize, pick, POSITION_SCALE, Vertices } from './pack.mjs';
 import { BONES, MOVED, PARENT } from './rig.mjs';
-import { bakeCloth, bakeTextures } from './textures.mjs';
+import { bakeShared, bakeTextures } from './textures.mjs';
 import { canopy, coat, covered, crate, mask, pack, phone, phones, straps, umbrella } from './wardrobe.mjs';
 
 const [raw, out, what, ...names] = process.argv.slice(2);
@@ -76,5 +76,5 @@ if (what === 'motion') {
     const b = await bakeBody(join(raw, 'av', name), name);
     console.log(name, (bakeTextures(b, out, plain) / 1e6).toFixed(2), 'MB');
   }
-  bakeCloth(out);
+  bakeShared(out);
 }

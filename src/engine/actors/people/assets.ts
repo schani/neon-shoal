@@ -18,6 +18,12 @@ export interface Clip {
   hip: number;
 }
 
+/** Ranges per level of detail. */
+export type Levels = readonly Range[];
+/** Clothes fitted to a body, and things that hang on anybody. */
+export const FITTED = ['hood', 'coat', 'mask', 'straps', 'phones'] as const;
+export const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate'] as const;
+
 export interface Avatar {
   name: string;
   sex: 'm' | 'f';
@@ -29,11 +35,13 @@ export interface Avatar {
   /** Position and rotation of every bone at rest. */
   bind: readonly (readonly number[])[];
   lods: readonly { solid: Range; hair: Range }[];
+  wear: Readonly<Record<(typeof FITTED)[number], Levels>>;
 }
 
 export interface PeopleAssets {
   avatars: readonly Avatar[];
   clips: readonly Clip[];
+  gear: Readonly<Record<(typeof GEAR)[number], Levels>>;
   parents: readonly number[];
   /** Bones with recorded motion; the others follow rules. */
   moved: number;
@@ -80,6 +88,7 @@ export async function loadPeople(): Promise<PeopleAssets> {
   MeshoptDecoder.decodeVertexBuffer(frames, rows, 8, new Uint8Array(motion));
   return {
     avatars: info.avatars,
+    gear: info.gear,
     clips: track.clips,
     parents: info.parents,
     moved: info.moved,
@@ -98,4 +107,4 @@ export async function loadPeople(): Promise<PeopleAssets> {
   };
 }
 
-export const picture = (name: string, what: string): { small: string; full: string } => ({ small: `${ROOT}${name}.${what}.s.webp`, full: `${ROOT}${name}.${what}.webp` });
+export const picture = (name: string): { small: string; full: string } => ({ small: `${ROOT}${name}.s.webp`, full: `${ROOT}${name}.webp` });

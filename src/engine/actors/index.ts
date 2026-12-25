@@ -1,5 +1,5 @@
 export * from './contact';
-export { Crowd, CROWD_MAX } from './people/crowd';
+export { Crowd, CROWD_MAX, type Piece } from './people/crowd';
 export { Puppet } from './people/puppet';
 export { Take } from './people/poser';
 export { Paint } from './people/material';

@@ -1,25 +1,16 @@
 // Clothes cut from a distance field around a body: offset, draped, meshed, trimmed and skinned like the body under them.
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 
-const H = 0.0125;
-const LO = [-0.66, 0.2, -0.36];
-const N = [106, 142, 62];
-const [NX, NY, NZ] = N;
-const TOTAL = NX * NY * NZ;
-const FAR = 0.07;
-const at = (x, y, z) => (z * NY + y) * NX + x;
-
 /** Closest point of a triangle, as squared distance and weights of its corners. */
-function nearest(p, a, b, c, out) {
-  const sub = (u, v) => [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
-  const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-  const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a);
-  const d1 = dot(ab, ap), d2 = dot(ac, ap);
+function nearest([px, py, pz], [ax, ay, az], [bx, by, bz], [cx, cy, cz], out) {
+  const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+  const qx = px - ax, qy = py - ay, qz = pz - az;
+  const d1 = ux * qx + uy * qy + uz * qz, d2 = vx * qx + vy * qy + vz * qz;
   let v = 0;
   let w = 0;
-  if (!(d1 <= 0 && d2 <= 0)) {
-    const bp = sub(p, b), cp = sub(p, c);
-    const d3 = dot(ab, bp), d4 = dot(ac, bp), d5 = dot(ab, cp), d6 = dot(ac, cp);
+  if (d1 > 0 || d2 > 0) {
+    const uu = ux * ux + uy * uy + uz * uz, uv = ux * vx + uy * vy + uz * vz, vv = vx * vx + vy * vy + vz * vz;
+    const d3 = d1 - uu, d4 = d2 - uv, d5 = d1 - uv, d6 = d2 - vv;
     const vc = d1 * d4 - d3 * d2, vb = d5 * d2 - d1 * d6, va = d3 * d6 - d5 * d4;
     if (d3 >= 0 && d4 <= d3) v = 1;
     else if (vc <= 0 && d1 >= 0 && d3 <= 0) v = d1 / (d1 - d3);
@@ -32,83 +23,15 @@ function nearest(p, a, b, c, out) {
       w = vc * s;
     }
   }
+  const x = qx - ux * v - vx * w, y = qy - uy * v - vy * w, z = qz - uz * v - vz * w;
+  out[0] = x * x + y * y + z * z;
   out[1] = 1 - v - w;
   out[2] = v;
   out[3] = w;
-  let sum = 0;
-  for (let k = 0; k < 3; k++) sum += (p[k] - a[k] - ab[k] * v - ac[k] * w) ** 2;
-  out[0] = sum;
   return out;
 }
 
 const corner = (pos, v) => [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]];
-
-/** Signed field: zero `gap(x, y, z)` metres outside the triangles, holes narrower than that closed. */
-export function around(pos, tris, gap) {
-  const d = new Float32Array(TOTAL).fill(FAR);
-  const hit = [0, 0, 0, 0];
-  for (let i = 0; i < tris.length; i += 3) {
-    const [a, b, c] = [corner(pos, tris[i]), corner(pos, tris[i + 1]), corner(pos, tris[i + 2])];
-    const lo = [0, 1, 2].map((k) => Math.max(0, Math.ceil((Math.min(a[k], b[k], c[k]) - FAR - LO[k]) / H)));
-    const hi = [0, 1, 2].map((k) => Math.min(N[k] - 1, Math.floor((Math.max(a[k], b[k], c[k]) + FAR - LO[k]) / H)));
-    for (let z = lo[2]; z <= hi[2]; z++)
-      for (let y = lo[1]; y <= hi[1]; y++)
-        for (let x = lo[0]; x <= hi[0]; x++) {
-          const k = at(x, y, z);
-          const v = Math.sqrt(nearest([LO[0] + x * H, LO[1] + y * H, LO[2] + z * H], a, b, c, hit)[0]);
-          if (v < d[k]) d[k] = v;
-        }
-  }
-  for (let z = 0, k = 0; z < NZ; z++) for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++, k++) d[k] -= gap(LO[0] + x * H, LO[1] + y * H, LO[2] + z * H);
-  // Whatever the outside cannot reach is inside.
-  const open = new Uint8Array(TOTAL);
-  const queue = new Int32Array(TOTAL);
-  let n = 1;
-  open[0] = 1;
-  for (let q = 0; q < n; q++) {
-    const k = queue[q];
-    const x = k % NX, y = ((k / NX) | 0) % NY, z = (k / (NX * NY)) | 0;
-    const go = (j) => {
-      if (!open[j] && d[j] > 0) {
-        open[j] = 1;
-        queue[n++] = j;
-      }
-    };
-    if (x > 0) go(k - 1);
-    if (x < NX - 1) go(k + 1);
-    if (y > 0) go(k - NX);
-    if (y < NY - 1) go(k + NX);
-    if (z > 0) go(k - NX * NY);
-    if (z < NZ - 1) go(k + NX * NY);
-  }
-  for (let k = 0; k < TOTAL; k++) if (!open[k] && d[k] > 0) d[k] = -0.03;
-  // Distance further out, step by step from the shell.
-  for (let k = 0; k < TOTAL; k++) if (d[k] > 0.045) d[k] = 9;
-  const steps = [];
-  for (const dz of [-1, 0]) for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) if (dz < 0 || dy < 0 || (dy === 0 && dx < 0)) steps.push([dx, dy, dz, H * Math.hypot(dx, dy, dz)]);
-  for (const s of [1, -1])
-    for (let i = 0; i < TOTAL; i++) {
-      const k = s > 0 ? i : TOTAL - 1 - i;
-      if (d[k] < 0.03) continue;
-      const x = k % NX, y = ((k / NX) | 0) % NY, z = (k / (NX * NY)) | 0;
-      for (const [dx, dy, dz, l] of steps) {
-        const [a, b, c] = [x + dx * s, y + dy * s, z + dz * s];
-        if (a < 0 || b < 0 || c < 0 || a >= NX || b >= NY || c >= NZ) continue;
-        const v = d[at(a, b, c)] + l;
-        if (v < d[k]) d[k] = v;
-      }
-    }
-  return d;
-}
-
-/** Cloth hangs: below `from` it falls straight, widening by `flare` per metre. */
-export function drape(d, from, flare) {
-  for (let y = Math.floor((from - LO[1]) / H); y >= 0; y--) for (let z = 0; z < NZ; z++) for (let x = 0; x < NX; x++) d[at(x, y, z)] = Math.min(d[at(x, y, z)], d[at(x, y + 1, z)] - flare * H);
-}
-
-export function alter(d, f) {
-  for (let z = 0, k = 0; z < NZ; z++) for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++, k++) d[k] = f(d[k], LO[0] + x * H, LO[1] + y * H, LO[2] + z * H, k);
-}
 
 /** Rounded union. */
 export const join = (a, b, k) => {
@@ -116,69 +39,160 @@ export const join = (a, b, k) => {
   return Math.min(a, b) - h * h * k * 0.25;
 };
 
-export function blur(d, passes) {
-  const from = new Float32Array(TOTAL);
-  for (let i = 0; i < passes; i++)
-    for (const step of [1, NX, NX * NY]) {
-      from.set(d);
-      for (let z = 1; z < NZ - 1; z++)
-        for (let y = 1; y < NY - 1; y++)
-          for (let x = 1; x < NX - 1; x++) {
+/** Distance fields on a grid of `N` cells of `H` metres from the corner `LO`, trusted up to `FAR` from a surface. */
+export function grid({ H, LO, N, FAR }) {
+  const [NX, NY, NZ] = N;
+  const TOTAL = NX * NY * NZ;
+  const at = (x, y, z) => (z * NY + y) * NX + x;
+
+  /** Signed field: zero `gap(x, y, z)` metres outside the triangles, holes narrower than that closed. */
+  function around(pos, tris, gap) {
+    const d = new Float32Array(TOTAL).fill(FAR);
+    const hit = [0, 0, 0, 0];
+    const p = [0, 0, 0];
+    for (let i = 0; i < tris.length; i += 3) {
+      const [a, b, c] = [corner(pos, tris[i]), corner(pos, tris[i + 1]), corner(pos, tris[i + 2])];
+      const mid = [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3);
+      const wide = Math.max(...[a, b, c].map((q) => Math.hypot(q[0] - mid[0], q[1] - mid[1], q[2] - mid[2])));
+      const lo = [0, 1, 2].map((k) => Math.max(0, Math.ceil((Math.min(a[k], b[k], c[k]) - FAR - LO[k]) / H)));
+      const hi = [0, 1, 2].map((k) => Math.min(N[k] - 1, Math.floor((Math.max(a[k], b[k], c[k]) + FAR - LO[k]) / H)));
+      for (let z = lo[2]; z <= hi[2]; z++)
+        for (let y = lo[1]; y <= hi[1]; y++)
+          for (let x = lo[0]; x <= hi[0]; x++) {
             const k = at(x, y, z);
-            d[k] = from[k] * 0.5 + (from[k - step] + from[k + step]) * 0.25;
+            p[0] = LO[0] + x * H;
+            p[1] = LO[1] + y * H;
+            p[2] = LO[2] + z * H;
+            const r = d[k] + wide;
+            if ((p[0] - mid[0]) ** 2 + (p[1] - mid[1]) ** 2 + (p[2] - mid[2]) ** 2 > r * r) continue;
+            const v = Math.sqrt(nearest(p, a, b, c, hit)[0]);
+            if (v < d[k]) d[k] = v;
           }
     }
-}
-
-/** Smooth value of the field anywhere. */
-export function value(d, x, y, z) {
-  const g = [(x - LO[0]) / H, (y - LO[1]) / H, (z - LO[2]) / H].map((v, k) => Math.min(N[k] - 1.001, Math.max(0, v)));
-  const [i, j, k] = g.map(Math.floor);
-  const [u, v, w] = [g[0] - i, g[1] - j, g[2] - k];
-  let s = 0;
-  for (const c of [0, 1]) for (const b of [0, 1]) for (const a of [0, 1]) s += d[at(i + a, j + b, k + c)] * (a ? u : 1 - u) * (b ? v : 1 - v) * (c ? w : 1 - w);
-  return s;
-}
-
-/** The zero surface as one vertex per crossed cell, facing outwards. */
-export function surface(d) {
-  const id = new Int32Array(TOTAL).fill(-1);
-  const pos = [];
-  const tris = [];
-  for (let z = 0; z < NZ - 1; z++)
-    for (let y = 0; y < NY - 1; y++)
-      for (let x = 0; x < NX - 1; x++) {
-        const c = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => d[at(x + (i & 1), y + ((i >> 1) & 1), z + (i >> 2))]);
-        const inside = c.filter((v) => v < 0).length;
-        if (!inside || inside === 8) continue;
-        const sum = [0, 0, 0];
-        let n = 0;
-        for (let i = 0; i < 8; i++)
-          for (const b of [1, 2, 4]) {
-            const j = i | b;
-            if (i & b || c[i] < 0 === c[j] < 0) continue;
-            const t = c[i] / (c[i] - c[j]);
-            [1, 2, 4].forEach((m, k) => (sum[k] += (i & m ? 1 : 0) + (b === m ? t : 0)));
-            n++;
-          }
-        id[at(x, y, z)] = pos.length / 3;
-        pos.push(LO[0] + (x + sum[0] / n) * H, LO[1] + (y + sum[1] / n) * H, LO[2] + (z + sum[2] / n) * H);
-      }
-  const S = [1, NX, NX * NY];
-  for (let z = 1; z < NZ - 1; z++)
-    for (let y = 1; y < NY - 1; y++)
-      for (let x = 1; x < NX - 1; x++) {
-        const k = at(x, y, z);
-        for (let a = 0; a < 3; a++) {
-          const b = k + S[a];
-          if (d[k] < 0 === d[b] < 0) continue;
-          const [u, v] = [S[(a + 1) % 3], S[(a + 2) % 3]];
-          const q = [id[k - u - v], id[k - v], id[k], id[k - u]];
-          if (d[k] >= 0) q.reverse();
-          tris.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+    for (let z = 0, k = 0; z < NZ; z++) for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++, k++) d[k] -= gap(LO[0] + x * H, LO[1] + y * H, LO[2] + z * H);
+    // Whatever the outside cannot reach is inside.
+    const open = new Uint8Array(TOTAL);
+    const queue = new Int32Array(TOTAL);
+    let n = 1;
+    open[0] = 1;
+    for (let q = 0; q < n; q++) {
+      const k = queue[q];
+      const x = k % NX, y = ((k / NX) | 0) % NY, z = (k / (NX * NY)) | 0;
+      const go = (j) => {
+        if (!open[j] && d[j] > 0) {
+          open[j] = 1;
+          queue[n++] = j;
+        }
+      };
+      if (x > 0) go(k - 1);
+      if (x < NX - 1) go(k + 1);
+      if (y > 0) go(k - NX);
+      if (y < NY - 1) go(k + NX);
+      if (z > 0) go(k - NX * NY);
+      if (z < NZ - 1) go(k + NX * NY);
+    }
+    for (let k = 0; k < TOTAL; k++) if (!open[k] && d[k] > 0) d[k] = -0.03;
+    // Distance further out, step by step from the shell.
+    for (let k = 0; k < TOTAL; k++) if (d[k] > 0.045) d[k] = 9;
+    const steps = [];
+    for (const dz of [-1, 0]) for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) if (dz < 0 || dy < 0 || (dy === 0 && dx < 0)) steps.push([dx, dy, dz, H * Math.hypot(dx, dy, dz)]);
+    for (const s of [1, -1])
+      for (let i = 0; i < TOTAL; i++) {
+        const k = s > 0 ? i : TOTAL - 1 - i;
+        if (d[k] < 0.03) continue;
+        const x = k % NX, y = ((k / NX) | 0) % NY, z = (k / (NX * NY)) | 0;
+        for (const [dx, dy, dz, l] of steps) {
+          const [a, b, c] = [x + dx * s, y + dy * s, z + dz * s];
+          if (a < 0 || b < 0 || c < 0 || a >= NX || b >= NY || c >= NZ) continue;
+          const v = d[at(a, b, c)] + l;
+          if (v < d[k]) d[k] = v;
         }
       }
-  return { pos, tris };
+    return d;
+  }
+
+  /** Cloth hangs: below `from` it falls straight, widening by `flare` per metre. */
+  function drape(d, from, flare) {
+    for (let y = Math.floor((from - LO[1]) / H); y >= 0; y--) for (let z = 0; z < NZ; z++) for (let x = 0; x < NX; x++) d[at(x, y, z)] = Math.min(d[at(x, y, z)], d[at(x, y + 1, z)] - flare * H);
+  }
+
+  function alter(d, f) {
+    for (let z = 0, k = 0; z < NZ; z++) for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++, k++) d[k] = f(d[k], LO[0] + x * H, LO[1] + y * H, LO[2] + z * H, k);
+  }
+
+  function blur(d, passes) {
+    const from = new Float32Array(TOTAL);
+    for (let i = 0; i < passes; i++)
+      for (const step of [1, NX, NX * NY]) {
+        from.set(d);
+        for (let z = 1; z < NZ - 1; z++)
+          for (let y = 1; y < NY - 1; y++)
+            for (let x = 1; x < NX - 1; x++) {
+              const k = at(x, y, z);
+              d[k] = from[k] * 0.5 + (from[k - step] + from[k + step]) * 0.25;
+            }
+      }
+  }
+
+  /** Smooth value of the field anywhere. */
+  function value(d, x, y, z) {
+    const g = [(x - LO[0]) / H, (y - LO[1]) / H, (z - LO[2]) / H].map((v, k) => Math.min(N[k] - 1.001, Math.max(0, v)));
+    const [i, j, k] = g.map(Math.floor);
+    const [u, v, w] = [g[0] - i, g[1] - j, g[2] - k];
+    let s = 0;
+    for (const c of [0, 1]) for (const b of [0, 1]) for (const a of [0, 1]) s += d[at(i + a, j + b, k + c)] * (a ? u : 1 - u) * (b ? v : 1 - v) * (c ? w : 1 - w);
+    return s;
+  }
+
+  /** The zero surface as one vertex per crossed cell, facing outwards. */
+  function surface(d) {
+    const id = new Int32Array(TOTAL).fill(-1);
+    const pos = [];
+    const tris = [];
+    for (let z = 0; z < NZ - 1; z++)
+      for (let y = 0; y < NY - 1; y++)
+        for (let x = 0; x < NX - 1; x++) {
+          const c = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => d[at(x + (i & 1), y + ((i >> 1) & 1), z + (i >> 2))]);
+          const inside = c.filter((v) => v < 0).length;
+          if (!inside || inside === 8) continue;
+          const sum = [0, 0, 0];
+          let n = 0;
+          for (let i = 0; i < 8; i++)
+            for (const b of [1, 2, 4]) {
+              const j = i | b;
+              if (i & b || c[i] < 0 === c[j] < 0) continue;
+              const t = c[i] / (c[i] - c[j]);
+              [1, 2, 4].forEach((m, k) => (sum[k] += (i & m ? 1 : 0) + (b === m ? t : 0)));
+              n++;
+            }
+          id[at(x, y, z)] = pos.length / 3;
+          pos.push(LO[0] + (x + sum[0] / n) * H, LO[1] + (y + sum[1] / n) * H, LO[2] + (z + sum[2] / n) * H);
+        }
+    const S = [1, NX, NX * NY];
+    for (let z = 1; z < NZ - 1; z++)
+      for (let y = 1; y < NY - 1; y++)
+        for (let x = 1; x < NX - 1; x++) {
+          const k = at(x, y, z);
+          for (let a = 0; a < 3; a++) {
+            const b = k + S[a];
+            if (d[k] < 0 === d[b] < 0) continue;
+            const [u, v] = [S[(a + 1) % 3], S[(a + 2) % 3]];
+            const q = [id[k - u - v], id[k - v], id[k], id[k - u]];
+            if (d[k] >= 0) q.reverse();
+            tris.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+          }
+        }
+    return { pos, tris };
+  }
+
+  /** A field from a formula. */
+  const fill = (f) => {
+    const d = new Float32Array(TOTAL);
+    alter(d, (_, x, y, z) => f(x, y, z));
+    return d;
+  };
+
+  return { around, drape, alter, blur, value, surface, fill };
 }
 
 /** Relaxes a mesh, keeping its volume. */

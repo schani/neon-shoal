@@ -1,7 +1,9 @@
 // What people wear and carry over the scanned clothes: coats and masks fitted to each body, and things that hang on a hand, a head or a back.
 import { Region } from './bodies.mjs';
 import { BONES, INDEX } from './rig.mjs';
-import { alter, around, blur, drape, dress, join, levels, normalsOf, relax, surface, tidy, trim, value } from './shell.mjs';
+import { dress, grid, join, levels, normalsOf, relax, tidy, trim } from './shell.mjs';
+
+const { around, drape, alter, blur, value, surface } = grid({ H: 0.0125, LO: [-0.66, 0.2, -0.36], N: [106, 142, 62], FAR: 0.07 });
 
 /** Attachment points follow the bones; poser.ts places them. */
 const SOCKET = { umbrella: BONES.length, right: BONES.length + 1, left: BONES.length + 2, phone: BONES.length + 3, head: BONES.length + 4, back: BONES.length + 5 };
@@ -29,6 +31,8 @@ function push(p, [x, y, z], n, [u, v], weights, region, open) {
 }
 const three = (a, v) => [a[v * 3], a[v * 3 + 1], a[v * 3 + 2]];
 
+/** The same for both coats of a body. */
+const sleeves = new WeakMap();
 /** A long raincoat: with the hood up, or open at the collar. */
 export function coat(body, layer, hooded) {
   const { pos } = body;
@@ -66,7 +70,8 @@ export function coat(body, layer, hooded) {
     const still = d.slice();
     alter(d, (v, x, y, z) => (y > neck[1] + 0.04 ? Math.min(v, value(still, x, y, z - 0.034), value(still, x, y - 0.012, z + 0.02)) : v));
   }
-  const sleeve = around(pos, arms, (x) => 0.018 + 0.016 * step(0.2, 0.55, Math.abs(x)));
+  const sleeve = sleeves.get(body) ?? around(pos, arms, (x) => 0.018 + 0.016 * step(0.2, 0.55, Math.abs(x)));
+  sleeves.set(body, sleeve);
   const trunkOnly = d.slice();
   alter(d, (v, x, y, z, k) => join(v, sleeve[k], 0.05));
   const soft = d.slice();
