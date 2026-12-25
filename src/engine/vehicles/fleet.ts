@@ -13,9 +13,9 @@ import type { N } from '../nodes';
 import { PictureQueue } from '../textures/pictureQueue';
 import type { Sight } from '../textures/sight';
 import { TextureArray } from '../textures/textureArray';
-import { ART, GRIME, type Lamp, type Model, modelFile, type ModelInfo, MODELS, type Parts, TIERS } from './assets';
+import { ART, GRIME, type Lamp, LATE, type Model, modelFile, type ModelInfo, MODELS, type Parts } from './assets';
 import { Exhaust, SHIMMER } from './exhaust';
-import { GRIMY } from './grime';
+import { dirtOf } from './grime';
 import { beaconAt, paired, place, seenFrom, strobesAt, throwLight } from './lamps';
 import { bodyMaterial, glassMaterial, Row, ROWS } from './material';
 import { COAT_SCANS } from './shade.wgsl';
@@ -190,7 +190,7 @@ export class Fleet {
       data.set([...v.paint, v.presence, ...v.paint2, 1, ...v.glow, v.gear, v.seed, v.dirt, v.brake, v.signal, beaconAt(time, v.seed) * v.lamps, ...strobesAt(time, v.seed).map((s) => s * v.alarm), v.spin, v.lamps, v.thrust, v.cabin, AFLOAT.has(v.model) ? 1 : 0], o + Row.paint * 4);
       const kind = this.kinds.get(v.model);
       const [low, high] = kind?.info.room ?? NOWHERE;
-      data.set([...low, 0, ...high, 0, ...(kind?.info.size ?? NOWHERE[0]), GRIMY.indexOf(v.model)], o + Row.low * 4);
+      data.set([...low, 0, ...high, 0, ...(kind?.info.size ?? NOWHERE[0]), dirtOf(v.model)], o + Row.low * 4);
       if (!kind || v.presence <= 0.002) return;
       this.ball.center.set(e[12]!, e[13]!, e[14]!);
       const away = Math.max(0.5, this.ball.center.distanceTo(eye) - kind.radius * 0.6);
@@ -229,9 +229,10 @@ export class Fleet {
         worker.onmessage = ({ data }: MessageEvent<ModelAnswer>) => ('error' in data ? fail(new Error(data.error)) : done(data));
         worker.postMessage(new URL(url, location.href).href);
       });
-    for (const tier of TIERS) {
-      if (tier === 'near') await PictureQueue.of(gpuDevice(this.gi.renderer)).shown;
-      for (const model of MODELS) await unpacked(modelFile(model, tier)).then((parts) => this.take(model, parts)).catch((e: unknown) => console.warn(`vehicle ${model}.${tier} is missing:`, e));
+    const [soon, late] = [false, true].map((l) => MODELS.filter((m) => LATE.has(m) === l)) as [Model[], Model[]];
+    for (const [tier, models] of [['far', soon], ['far', late], ['near', MODELS]] as const) {
+      if (models !== soon) await PictureQueue.of(gpuDevice(this.gi.renderer)).shown;
+      for (const model of models) await unpacked(modelFile(model, tier)).then((parts) => this.take(model, parts)).catch((e: unknown) => console.warn(`vehicle ${model}.${tier} is missing:`, e));
     }
     worker.terminate();
   }

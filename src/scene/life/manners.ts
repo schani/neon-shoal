@@ -65,6 +65,7 @@ export const HELD_UP: readonly Manner[] = [M.pockets, M.cocked, M.hips, M.behind
 /** Hands of those who sit: on a bench, and at a counter. */
 export const SEATED: readonly Manner[] = [does('sit', free, free), does('sit', phone, free, 'phone'), does('sit', crossed, crossed), does('sit', smoke, free, 'smoke'), does('sit', cup, free, 'cup'), does('sit', phone, phone, 'phone'), does('sit', page, page, 'news'), does('sit', sticks, bowl, 'bowl')];
 export const DINING: readonly Manner[] = [does('table', sticks, bowl, 'bowl'), does('table', free, free), does('table', sticks, bowl, 'bowl'), does('table', cup, free, 'cup'), does('table', phone, free, 'phone')];
+export const RIDING = does('sit', Hold.bars, Hold.bars);
 /** What keeps those who walk busy, by how common it is. */
 export const STROLLING: readonly (readonly [number, Manner])[] = [
   [0.4, does('walk', free, free)],

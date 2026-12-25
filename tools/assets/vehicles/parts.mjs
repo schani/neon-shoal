@@ -24,11 +24,15 @@ export const seat = (w = 0.5) =>
     box(w * 0.5, 0.17, 0.09, 0.035).turn('x', -10).at(0, 0.73, -0.39),
   ], 0.02);
 
-const upper = (hand) => [
+/** `hand` and `grip`: where the right and the left hand are, [out, up, ahead]. */
+const upper = (hand, grip) => [
   limb([0, 0.05, -0.02], [0, 0.34, -0.1], 0.135, 0.15),
   limb([-0.17, 0.42, -0.1], [0.17, 0.42, -0.1], 0.072),
   limb([0, 0.44, -0.1], [0, 0.53, -0.08], 0.075, 0.06),
-  ...[-1, 1].flatMap((s) => [limb([0.2 * s, 0.41, -0.1], [0.26 * s, 0.16, 0.0], 0.055, 0.045), limb([0.26 * s, 0.16, 0.0], [hand[0] * s, hand[1], hand[2]], 0.045, 0.036)]),
+  ...[[-1, hand], [1, grip]].flatMap(([s, [x, y, z]]) => {
+    const elbow = y > 0.5 ? [0.3 * s, 0.5, 0.04] : [0.26 * s, 0.16, 0.0];
+    return [limb([0.2 * s, 0.41, -0.1], elbow, 0.055, 0.045), limb(elbow, [x * s, y, z], 0.045, 0.036)];
+  }),
 ];
 const skull = join([
   ball(0.092, 0.84, 1, 1.03).at(0, 0.682, -0.06),
@@ -45,12 +49,12 @@ const face = join([
   limb([-0.011, 0.596, 0.0355], [0.011, 0.596, 0.0355], 0.006),
   ball(0.0115).at(0.031, 0.659, 0.0265).mirror(),
 ], 0.006);
-const head = (hand) => join([face, limb([0, 0.6, -0.06], [0, 0.52, -0.08], 0.052), ball(0.017, 0.5, 1.5, 0.95).at(0.077, 0.652, -0.055).mirror(), ball(0.036).at(hand[0], hand[1], hand[2] + 0.03).mirror()], 0.012);
+const head = (hand, grip) => join([face, limb([0, 0.6, -0.06], [0, 0.52, -0.08], 0.052), ball(0.017, 0.5, 1.5, 0.95).at(0.077, 0.652, -0.055).mirror(), ball(0.036).at(-hand[0], hand[1], hand[2] + 0.03), ball(0.036).at(grip[0], grip[1], grip[2] + 0.03)], 0.012);
 const cap = join([ball(0.105, 0.86, 0.75, 1).at(0, 0.71, -0.05).cut(below(0.7)), box(0.15, 0.012, 0.09, 0.005).at(0, 0.705, 0.065)], 0.01);
 const hair = ball(0.104, 0.86, 1.1, 1.02).at(0, 0.675, -0.062).cut(box(0.3, 0.2, 0.2, 0.03).at(0, 0.6, 0.075)).cut(below(0.6));
 
 /** People sitting (hips at the origin) or standing (feet at the origin), facing +z, at places [x, y, z, yaw]. */
-export function people(c, places, { stand = false, capped = false, hand = stand ? [0.24, -0.02, 0.05] : [0.12, 0.06, 0.25], last = 1 } = {}) {
+export function people(c, places, { stand = false, capped = false, hand = stand ? [0.24, -0.02, 0.05] : [0.12, 0.06, 0.25], grip = hand, last = 1 } = {}) {
   const legs = stand
     ? [-1, 1].flatMap((s) => [limb([0.09 * s, 0, 0], [0.1 * s, -0.44, 0.02], 0.085, 0.06), limb([0.1 * s, -0.44, 0.02], [0.1 * s, -0.86, -0.02], 0.06, 0.045), box(0.09, 0.07, 0.25, 0.03).at(0.1 * s, -0.89, 0.04)])
     : [-1, 1].flatMap((s) => [limb([0.09 * s, 0.02, 0], [0.11 * s, 0.06, 0.42], 0.085, 0.065), limb([0.11 * s, 0.06, 0.42], [0.11 * s, -0.36, 0.46], 0.06, 0.045), box(0.09, 0.07, 0.24, 0.03).at(0.11 * s, -0.4, 0.52)]);
@@ -58,8 +62,8 @@ export function people(c, places, { stand = false, capped = false, hand = stand 
   const copies = places.map(([x, y, z, yaw = 0]) => [x, y + lift, z, yaw]);
   const tone = (_x, _y, _z, i) => (Math.abs(Math.sin(places[i][0] * 12.9 + places[i][2] * 7.3 + i)) * 43.7) % 1;
   const h = Math.max(0.45, 0.008 / (c.h / c.quick));
-  c.solid('cloth', join([...upper(hand), ...legs], 0.05), { h: h * 1.4, last, copies, tone });
-  c.solid('skin', head(hand), { h, last, copies, tone });
+  c.solid('cloth', join([...upper(hand, grip), ...legs], 0.05), { h: h * 1.4, last, copies, tone });
+  c.solid('skin', head(hand, grip), { h, last, copies, tone });
   c.solid('cloth', capped ? cap : hair, { h, last, copies, tone: () => (capped ? 0.5 : 0) });
 }
 

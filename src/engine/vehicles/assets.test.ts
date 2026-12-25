@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { MODELS, STRIDE, TIERS, unpack } from './assets';
+import { LATE, MODELS, STRIDE, TIERS, unpack } from './assets';
 import { cellsOf, GRIMY, PAGE } from './grime';
 
 const DIR = 'public/assets/vehicles/';
@@ -28,7 +28,7 @@ describe('vehicle files', () => {
 
   it('stay small, the ones that come first above all', () => {
     const size = (names: readonly string[]) => names.reduce((s, n) => s + statSync(DIR + n).size, 0) / 1e6;
-    const soon = [...FILES.filter(([, first]) => first).map(([n]) => n), 'art.s.webp', 'grime.s.webp'];
+    const soon = [...MODELS.filter((m) => !LATE.has(m)).map((m) => `${m}.far.craft`), 'art.s.webp', 'grime.s.webp'];
     expect(size(soon)).toBeLessThan(1.5);
     expect(size([...FILES.map(([n]) => n), 'art.s.webp', 'art.webp', 'grime.s.webp', 'grime.webp'])).toBeLessThan(18);
   });
