@@ -30,6 +30,7 @@ import {
   walls,
 } from '../../model';
 import type { EdgeKind, RoomCtx, WallCtx } from './context';
+import { buildingOf } from './parts/common/variety';
 import { Ground } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
 
@@ -176,6 +177,8 @@ export class Architecture {
       mix(town.top(n) > level ? 1 : 0);
       mix(this.opposite(cell, k, level) * 2);
     }
+    const { id, from, to } = buildingOf(town, cell, level);
+    for (const v of [id, from, to]) mix(v);
     mix(STYLE_BUILDERS[roomStyle(town.get(cell, level))]!.key?.(town, cell, level) ?? 0);
     return (a >>> 0) * 0x200000 + ((b >>> 0) & 0x1fffff);
   }
@@ -360,6 +363,7 @@ export class Architecture {
       style: roomStyle(room),
       hue: roomHue(room),
       swatch: roomSwatch(room),
+      building: buildingOf(town, cell, level),
       foot,
       out,
       corners: corners as RoomCtx['corners'] & CornerKind[],
