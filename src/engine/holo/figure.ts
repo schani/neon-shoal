@@ -36,6 +36,8 @@ export class Figure {
   readonly root = new Group();
   /** Resolves when its meshes are in place, or nobody can say what they look like. */
   readonly built: Promise<void>;
+  /** Resolves when they have their picture. */
+  readonly painted: Promise<void>;
   /** Where the chest and the skirt are in the world. */
   readonly chest = new Vector3();
   readonly hem = new Vector3();
@@ -66,6 +68,7 @@ export class Figure {
       film = null;
       console.warn(e);
     });
+    this.painted = this.built.then(() => this.film?.painted);
   }
 
   /** 0..1, how bright it is by itself; night is reckoned apart. */

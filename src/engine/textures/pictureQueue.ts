@@ -87,9 +87,10 @@ export class PictureQueue {
   skip = 0;
   /** Nobody is watching: frames may take long. */
   hidden = true;
-  /** Resolves when somebody is. */
+  /** Resolves when the first frames are out: what they do not show is fetched after that. */
   readonly shown: Promise<void>;
-  private reveal!: () => void;
+  /** They are. */
+  reveal!: () => void;
   /** GPU milliseconds that frames take of late. */
   frames = 0;
   private readonly sight = new Sight();
@@ -114,12 +115,6 @@ export class PictureQueue {
   private constructor(private readonly device: GPUDevice) {
     this.encoder = new BlockEncoder(device);
     this.shown = new Promise((done) => (this.reveal = done));
-  }
-
-  /** The loading screen goes. */
-  show(): void {
-    this.hidden = false;
-    this.reveal();
   }
 
   /** `see` tells arrays how large their pictures are (`TextureArray.see`). */

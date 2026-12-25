@@ -67,6 +67,8 @@ export const SPARE_PARTS = 8192;
 const SHARPEN = 3000;
 /** Seconds the slowest chip may take over a few shaders. */
 const COMPILE = 120;
+/** So many frames are the first ones. */
+const FIRST = 3;
 
 /** Facade over the GPU and audio. The scene layer talks to this and nothing below it. */
 export class Engine {
@@ -176,7 +178,7 @@ export class Engine {
 
   /** Until the first frames are out, make sure that the chip still answers. */
   private async attend(device: GPUDevice): Promise<void> {
-    while (this.frames < 3) {
+    while (this.frames < FIRST) {
       await ask(device.queue.onSubmittedWorkDone(), this.silent);
       await new Promise((next) => setTimeout(next, 1000));
     }
@@ -244,7 +246,7 @@ export class Engine {
     await Promise.race([this.props.library.settle(), new Promise((done) => setTimeout(done, SHARPEN))]);
     this.pictures.look(this.camera, height, true);
     await this.pictures.ready(SHARPEN);
-    this.pictures.show();
+    this.pictures.hidden = false;
   }
 
   private async compile(onProgress: (progress: number) => void): Promise<void> {
@@ -304,7 +306,7 @@ export class Engine {
     this.pictures.look(this.camera, this.renderer.domElement.height, this.jumped);
     this.jumped = false;
     this.pipeline.render(dt);
-    this.frames++;
+    if (++this.frames === FIRST) this.pictures.reveal();
     this.pipeline.endTiming(dt);
     this.spare.refill();
     const s = this.stats;

@@ -348,7 +348,7 @@ export class Crowd {
       this.clips = clips;
       this.finest = assets.first;
       this.poser = poser;
-      void assets.finer().then((d) => {
+      void PictureQueue.of(gpuDevice(renderer)).shown.then(assets.finer).then((d) => {
         fill(d, true);
         this.finest = 0;
       });

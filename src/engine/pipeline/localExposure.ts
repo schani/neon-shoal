@@ -18,6 +18,8 @@ const NIGHT_SHADOWS = 0.5;
 const FLOOR = -3.6;
 const DAY_FLOOR = -2.6;
 const CEILING = 0.6;
+/** Where the shade gets back what the sun held down, in stops around middle grey: not at all, and fully. */
+const SHADE = [0.8, -2] as const;
 /** Lamps, neon and glints shine through: stops above middle grey, and above what is around, where burning gives way and where hardly any is left. */
 const SHINING = [1.5, 3.5] as const;
 const APART = [1, 2.5] as const;
@@ -61,10 +63,12 @@ export class LocalExposure {
     const own: N = logLight(c).toVar();
     const gain: N = log2(exposure.value.div(GREY)).toVar();
     const area: N = line.x.mul(own).add(line.y).add(gain).toVar();
+    const lift: N = exposure.held.mul(smoothstep(...SHADE, area)).toVar();
+    area.addAssign(lift);
     const soft = (x: N): N => x.add(sqrt(x.mul(x).add(0.6))).mul(0.5);
     const burn: N = soft(area.sub(CEILING)).mul(mix(float(DAY_HIGHLIGHTS - 1), float(HIGHLIGHTS - 1), G.night)).mul(smoothstep(...SHINING, own.add(gain)).mul(smoothstep(...APART, own.sub(line.z))).mul(0.85).oneMinus());
     const dodge: N = soft(mix(float(DAY_FLOOR), float(FLOOR), G.night).sub(area)).min(3).mul(mix(float(1 - SHADOWS), float(1 - NIGHT_SHADOWS), G.street.max(G.night)));
-    return exp2(burn.add(dodge));
+    return exp2(burn.add(dodge).add(lift));
   }
 
   /** Gaussian over 25 taps of `of(texel)`, two texels apart. */
