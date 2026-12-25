@@ -42,7 +42,7 @@ const HURRY = 0.45;
 const CALM = 0.15;
 /** The same for this many milliseconds after the view has jumped. */
 const RUSH = 1;
-const CUT = 1000;
+const CUT = 3000;
 /** Milliseconds between two batches that count. */
 const LONGEST = 100;
 /** Pictures downloaded and decoded ahead, in either case. */
