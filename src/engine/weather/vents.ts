@@ -1,7 +1,8 @@
 import { Color, CustomBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, type Scene, type StorageTexture } from 'three/webgpu';
-import { attribute, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, mix, smoothstep, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, exp, float, Fn, mix, smoothstep, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
+import { depthFade } from '../holo/hologram';
 import type { N } from '../nodes';
 import { tile } from '../sky/noise';
 import type { Vent } from './weather';
@@ -10,7 +11,7 @@ const F = Fn as N;
 const MAX = 9000;
 
 /** Puffs per source, by kind. */
-const PUFFS: Record<Vent['kind'], number> = { steam: 7, smoke: 11, flame: 4, sparks: 9, spores: 10 };
+const PUFFS: Record<Vent['kind'], number> = { steam: 9, smoke: 11, flame: 4, sparks: 9, spores: 10 };
 const ID: Record<Vent['kind'], number> = { steam: 0, smoke: 1, flame: 2, sparks: 3, spores: 4 };
 
 /** Steam, smoke, fire, embers and spores from fixed places. Every puff loops on its own clock in the vertex shader. */
@@ -59,12 +60,12 @@ export class Vents {
       const age: N = clock.fract().toVar();
       const turn: N = clock.floor().mul(2.399).add(seed.mul(50)).toVar();
       const a2: N = age.mul(age);
-      const rise: N = pick(age.mul(2.6), age.mul(8.5).sub(a2.mul(1.5)), age.mul(0.9), age.mul(4.2), age.sub(0.5).mul(2.6).add(turn.sin()));
-      const wander: N = pick(age.mul(0.5), age.mul(1.1), 0.1, age.mul(0.9).add(0.1), 2.2);
+      const rise: N = pick(age.mul(3.8).sub(a2.mul(0.8)), age.mul(8.5).sub(a2.mul(1.5)), age.mul(0.9), age.mul(4.2), age.sub(0.5).mul(2.6).add(turn.sin()));
+      const wander: N = pick(age.mul(0.6), age.mul(1.1), 0.1, age.mul(0.9).add(0.1), 2.2);
       const swing: N = G.time.mul(pick(0.5, 0.3, 2, 3, 0.35)).add(turn.mul(3));
       const p: N = place.xyz.add(vec3(turn.cos().mul(wander).add(swing.sin().mul(wander).mul(0.3)), rise, turn.sin().mul(wander).add(swing.cos().mul(wander).mul(0.3))).mul(size)).toVar();
       p.xz.addAssign(G.wind.mul(pick(a2.mul(0.75), a2.mul(4.2).add(age.mul(0.6)), 0, age.mul(0.6), 0)));
-      const w: N = pick(age.sqrt().mul(1.25).add(0.3), age.sqrt().mul(2.8).add(0.5), age.mul(-0.35).add(0.95), 0.055, seed.mul(0.05).add(0.05)).mul(size).toVar();
+      const w: N = pick(age.sqrt().mul(1.75).add(0.3), age.sqrt().mul(2.8).add(0.5), age.mul(-0.35).add(0.95), 0.055, seed.mul(0.05).add(0.05)).mul(size).toVar();
       const tall: N = is(2).select(age.mul(0.5).add(1.5), is(3).select(float(2.2), float(1)));
       const c: N = uv().sub(0.5).toVar();
       const spin: N = turn.add(age.mul(0.9)).mul(is(2).or(is(3)).select(float(0), float(1))).toVar();
@@ -73,7 +74,10 @@ export class Vents {
       const far: N = view.z.negate().toVar();
       vAge.assign(age);
       vClose.assign(smoothstep(0.4, 2.5, far).mul(smoothstep(0.0012, 0.004, w.div(far.max(0.1)))).mul(exp(far.mul(G.fogDensity).mul(-0.7))));
-      vLight.assign(gi.inscatter(p).mul(2.2).add(G.skyHorizon.mul(0.5)).add(gi.irradiance(p, vec3(0, 1, 0)).mul(0.4)).add(G.sunColor.mul(0.16)).add(vec3(0.6, 0.7, 1).mul(G.flash).mul(0.5)));
+      // Lit corner by corner, so a puff beside a lamp is bright on one side.
+      const corner: N = p.add(cameraWorldMatrix.mul(vec4(q, 0, 0)).xyz.mul(0.7)).toVar();
+      const lamps: N = gi.lamps.air(corner, corner.sub(cameraPosition).normalize(), float(0.5).add(w.mul(0.3)));
+      vLight.assign(gi.inscatter(corner).mul(1.8).add(lamps.mul(4.5)).add(G.skyHorizon.mul(0.5)).add(gi.irradiance(p, vec3(0, 1, 0)).mul(0.4)).add(G.sunColor.mul(0.16)).add(vec3(0.6, 0.7, 1).mul(G.flash).mul(0.5)));
       return cameraProjectionMatrix.mul(vec4(view.add(vec3(q, 0)), 1));
     })();
     m.colorNode = F(() => {
@@ -82,8 +86,11 @@ export class Vents {
       const is = (k: number) => vKind.sub(k).abs().lessThan(0.5);
       const age: N = vAge.toVar();
       const n: N = tile(noise, uv().mul(0.13).add(vSeed.mul(9)).add(vec2(age.mul(0.03), age.mul(-0.09))));
-      const body: N = smoothstep(1, 0.05, r.add(n.r.sub(0.5).mul(1.5)).add(n.b.sub(0.5).mul(0.4)));
-      const steam: N = body.mul(smoothstep(0, 0.12, age)).mul(age.oneMinus().pow(1.4)).mul(0.5);
+      const curl: N = tile(noise, uv().mul(0.34).add(vSeed.mul(5)).add(n.rg.mul(0.16)).add(vec2(0, age.mul(-0.16)))).toVar();
+      const thick: N = r.oneMinus().add(n.r.sub(0.5).mul(1.5)).add(curl.r.sub(0.5).mul(0.85)).add(curl.b.sub(0.5).mul(0.4)).toVar();
+      const body: N = smoothstep(0, 0.95, thick).mul(smoothstep(1, 0.72, r)).toVar();
+      const shade: N = mix(float(1.3), float(0.6), body);
+      const steam: N = body.mul(smoothstep(0, 0.12, age)).mul(age.oneMinus().pow(1.2)).mul(0.5);
       const smoke: N = body.mul(smoothstep(0, 0.08, age)).mul(age.oneMinus()).mul(0.62);
 
       const lick: N = tile(noise, vec2(uv().x.mul(0.09).add(vSeed.mul(5)), uv().y.mul(0.1).sub(G.time.mul(0.16)))).r.sub(0.5);
@@ -97,10 +104,10 @@ export class Vents {
       const spore: N = vTint.mul(smoothstep(1, 0, r).pow(1.6)).mul(age.mul(Math.PI).sin()).mul(glow).mul(G.night.mul(2.2).add(0.5));
 
       const out: N = is(0).select(
-        vec4(vLight.mul(mix(vec3(0.9), vTint, 0.35)).mul(steam), steam),
-        is(1).select(vec4(vLight.mul(vec3(0.075, 0.07, 0.08)).mul(smoke), smoke), is(2).select(vec4(fire, tongue.mul(0.25)), is(3).select(vec4(ember, 0), vec4(spore, 0)))),
+        vec4(vLight.mul(mix(vec3(0.9), vTint, 0.35)).mul(shade).mul(steam), steam),
+        is(1).select(vec4(vLight.mul(vec3(0.075, 0.07, 0.08)).mul(shade).mul(smoke), smoke), is(2).select(vec4(fire, tongue.mul(0.25)), is(3).select(vec4(ember, 0), vec4(spore, 0)))),
       );
-      return out.mul(vClose);
+      return out.mul(vClose).mul(is(0).or(is(1)).select(depthFade(0.7), float(1)));
     })();
     this.mesh = new Mesh(g, m);
     this.mesh.name = 'vents';

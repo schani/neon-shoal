@@ -118,16 +118,15 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
   let lod = log2(max(max(length(gx), length(gy)) * texels, 1.0)); let lost = k.spread * lod * lod / (lod * lod + k.blend * k.blend);
 
   // Water: soaked pores, a film over the grain, puddles in the lows, rivulets on tight walls.
-  let sky = select(clamp(0.5 + 0.35 * streak + 0.3 * e.rain, 0.0, 1.0), 1.0, up > 0.6) * smoothstep(-0.5, 0.1, up) * f.open; let wet = e.wet * sky; let soak = wet * k.porous; var f0 = mix(vec3f(0.04), alb, metal);
+  let sky = select(clamp(0.5 + 0.35 * streak + 0.3 * e.rain, 0.0, 1.0), 1.0, up > 0.6) * smoothstep(-0.5, 0.1, up) * mix(select(0.0, 0.4, up > 0.75), 1.0, f.open); let wet = e.wet * sky; let soak = wet * k.porous; var f0 = mix(vec3f(0.04), alb, metal);
   alb *= mix(vec3f(1), pow(clamp(alb, vec3f(0.0), vec3f(1.0)), vec3f(0.35)) * 0.86, soak);
-  var film = wet * mix(0.72, 0.62, k.porous); var level_ = 0.0;
+  var film = select(wet * mix(0.72, 0.62, k.porous), 1.0 - exp(-wet * 4.0), up > 0.75); var level_ = 0.0;
   if (up > 0.75 && k.soft == 0.0) {
     let basin = textureSampleGrad(noise, samp, f.P.xz / 9.7 + 0.21, f.px.xz / 9.7, f.py.xz / 9.7); let sag = (basin.r - 0.5) * 1.15 + (big.r - 0.5) * 0.8 + (basin.a - 0.5) * 0.12;
     level_ = smoothstep(0.0, 0.16, mix(-0.75, 0.42, wet) + sag - (height - 0.5) * 0.45) * smoothstep(0.75, 0.95, up) * step(0.02, wet);
-    // Even without a puddle, water stands between the grains.
-    film = max(film, wet * smoothstep(0.62, 0.3, height) * 0.9);
   }
-  rough = mix(rough, mix(0.12, 0.3, k.porous) + rough * 0.06, film); n *= 1.0 - film * 0.45; let keep = (1.0 - film * 0.6) * (1.0 - film * 0.6);
+  // Even without a puddle, water stands between the grains and only their tips break it.
+  let tips = smoothstep(0.35, 0.8, height); rough = mix(rough, mix(0.13, 0.2 + 0.12 * tips, k.porous) + (mid.a - 0.5) * 0.08, film); n *= 1.0 - film * 0.5; let keep = (1.0 - film * 0.75) * (1.0 - film * 0.75);
   if (level_ > 0.0) {
     var ripple = vec2f(0); let g = f.P.xz; let calm = smoothstep(55.0, 20.0, f.dist);
     if (calm > 0.0) { ripple = (rainRings(g, e.time, e.rain) * 0.16 * step(0.02, e.rain) + 0.004 * vec2f(sin(g.x * 9.0 + e.time * 1.9 + g.y * 4.0), cos(g.y * 8.0 - e.time * 1.6 + g.x * 5.0)) * (0.3 + e.rain)) * calm; }

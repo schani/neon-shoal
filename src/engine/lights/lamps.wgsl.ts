@@ -229,6 +229,41 @@ fn lampTube(s: LampSurface, v: vec3f, d: f32, along: vec3f, half: f32, radius: f
   }
   return o;
 }
+
+/** Skin, cloth and hair. flesh: how far each colour spreads under the skin · along: direction of the hairs, share of hair · tint: albedo. */
+struct LampBody { flesh: vec3f, along: vec4f, tint: vec3f }
+struct BodyTerm { diffuse: vec3f, through: f32, spec: vec3f }
+
+fn lampBody(s: LampSurface, b: LampBody, f0: vec3f, v: vec3f, d: f32, kind: f32, dir: vec3f, along: vec3f, half: vec2f) -> BodyTerm {
+  var o: BodyTerm; let l = v / d; let nl = dot(s.N, l); let nv = clamp(dot(s.N, s.V), 1e-3, 1.0); let hair = b.along.w; let skin = step(0.01, b.flesh.x);
+  // On the scale of a face every lamp is a disc.
+  var area = 1.0; var fall = 1.0 / max(d * d, half.x * half.x + 0.01); var size = half.x;
+  if (kind > 1.5) {
+    let k = dot(l, along); area = 4.0 * half.x * half.y * select(max(-dot(l, dir), 0.0), sqrt(max(1.0 - k * k, 0.0)), kind > 2.5);
+    fall = area / (d * d + area); size = sqrt(area) * 0.5;
+  }
+  let micro = lampMicro(s, nl); let wrap = max(vec3f(s.soft * 0.6), b.flesh * 0.42);
+  // Red travels furthest under the skin, so the edge of the light warms (after Penner's pre-integrated skin).
+  let spread = clamp((nl + wrap) / (1.0 + wrap), vec3f(0), vec3f(1)); let soft = max(s.soft, hair * 0.7);
+  o.diffuse = fall * mix(spread, spread * spread, skin) * max(micro, max(s.soft, skin * 0.6)) / LAMP_PI;
+  o.through = fall * clamp(-nl, 0.0, 1.0) * soft * (0.3 + 1.5 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 3.0)) / LAMP_PI;
+  if (nl > 0.0) {
+    var wide = s; wide.rough = min(s.rough * mix(1.0, 1.35, skin), 1.0); var shine = lampLobe(wide, v, d, size);
+    if (skin > 0.0) { var oil = s; oil.rough = s.rough * 0.62; shine = shine * 0.6 + lampLobe(oil, v, d, size) * 0.4; }
+    o.spec = (f0 * shine.x + shine.y) * micro * (1.0 - hair);
+  }
+  if (hair > 0.0) {
+    // One white streak and one in the hair's own colour further down (Kajiya, Kay; shifted after Scheuermann).
+    let h = normalize(l + s.V); let t1 = dot(normalize(b.along.xyz + s.N * 0.12), h); let t2 = dot(normalize(b.along.xyz - s.N * 0.16), h);
+    let lit = clamp(nl * 0.75 + 0.25, 0.0, 1.0) * hair / LAMP_PI;
+    o.spec += (vec3f(0.12 * pow(max(1.0 - t1 * t1, 0.0), 45.0)) + b.tint * 0.5 * pow(max(1.0 - t2 * t2, 0.0), 12.0)) * lit;
+  }
+  // Down and stray fibres stand out against a lamp behind them.
+  let edge = pow(1.0 - nv, 3.0); let behind = 0.3 + 1.7 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 2.0);
+  o.spec += (sqrt(b.tint) * 0.35 + 0.03) * (edge * behind * clamp((nl + 0.5) / 1.5, 0.0, 1.0) * max(soft, skin * 0.3) / LAMP_PI);
+  o.spec *= fall;
+  return o;
+}
 `);
 
 const BUFFERS = 'lamps: ptr<storage, array<vec4f>, read>, cells: ptr<storage, array<u32>, read>, veil: texture_2d<f32>';
@@ -246,13 +281,21 @@ const head = (reach: string): string => /* wgsl */ `
     let g = (*lamps)[at + 4u]; var gain = aim * lampPower(g.y, g.z, clock.x, clock.y) * lampWindow(d2, a.w); let h = (*lamps)[at + 3u];
     let slot = i32(floor(g.w)); let fade = fract(g.w) * 1.002;`;
 
+const shadeWall = /* wgsl */ `var t: LampTerm;
+    if (b.w > 2.5) { t = lampTube(s, v, d, h.xyz, h.w, g.x); } else if (b.w > 1.5) { t = lampRect(s, v, d, c.xyz, h.xyz, vec2f(h.w, g.x)); } else { t = lampPoint(s, v, d, h.w); }
+    let light = b.rgb * gain; let add = light * t.diffuse;
+    diffuse += add; spec += light * (f0 * t.spec.x + t.spec.y); through += light * t.through;`;
+const shadeBody = /* wgsl */ `let t = lampBody(s, LampBody(flesh, along, tint), f0, v, d, b.w, c.xyz, h.xyz, vec2f(h.w, g.x));
+    let light = b.rgb * gain; let add = light * t.diffuse;
+    diffuse += add; spec += light * t.spec; through += light * t.through;`;
+
 /**
  * Everything lamps do to a surface. Columns: diffuse irradiance / π and the strongest unmapped lamp's share of it ·
  * specular radiance · light let through, / π · direction to that strongest lamp.
  */
-export const surfaceLamps = wgslFn(
+const surface = (name: string, body: boolean) => wgslFn(
   /* wgsl */ `
-fn surfaceLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, micro: f32, analytic: f32, ltc: vec4f, lobe: vec4f, clock: vec2f, noise: vec2f, taps: u32, ${BUFFERS}, ${SHADOWS}) -> mat4x4f {
+fn ${name}(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, micro: f32, analytic: f32, ltc: vec4f, lobe: vec4f, clock: vec2f, noise: vec2f, taps: u32, ${body ? 'flesh: vec3f, along: vec4f, tint: vec3f, ' : ''}${BUFFERS}, ${SHADOWS}) -> mat4x4f {
   var s: LampSurface; s.P = P; s.N = N; s.V = V; s.rough = rough; s.soft = soft; s.micro = micro; s.ltc = ltc; s.lobe = vec2f(lobe.x - lobe.y, lobe.y); s.analytic = analytic;
   let flat = V - N * dot(V, N); let fl = length(flat); s.T = select(lampBasis(N)[0], flat / max(fl, 1e-5), fl > 1e-3); s.B = -cross(N, s.T);
   var diffuse = vec3f(0); var spec = vec3f(0); var through = vec3f(0); var key = vec4f(0);
@@ -270,18 +313,18 @@ fn surfaceLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, 
     if (mapped < 1.0) { lit = mix(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), lit, mapped); }
     gain *= lit;
     if (gain <= 0.0) { continue; }
-    var t: LampTerm;
-    if (b.w > 2.5) { t = lampTube(s, v, d, h.xyz, h.w, g.x); } else if (b.w > 1.5) { t = lampRect(s, v, d, c.xyz, h.xyz, vec2f(h.w, g.x)); } else { t = lampPoint(s, v, d, h.w); }
-    let light = b.rgb * gain; let add = light * t.diffuse;
-    diffuse += add; spec += light * (f0 * t.spec.x + t.spec.y); through += light * t.through;
+    ${body ? shadeBody : shadeWall}
     let w = dot(add, vec3f(0.3, 0.6, 0.1)) * (1.0 - mapped) * (1.0 - smoothstep(6.0, 9.0, d));
     if (w > key.w) { key = vec4f(v / d, w); }
   }
-  spec *= mix(${(1 / LIFT).toFixed(4)}, 1.0, smoothstep(0.25, 0.6, rough));
+  spec *= mix(${(1 / LIFT).toFixed(4)}, 1.0, smoothstep(0.25, 0.6, ${body ? 'max(rough, along.w)' : 'rough'}));
   return mat4x4f(vec4f(diffuse, key.w / max(dot(diffuse, vec3f(0.3, 0.6, 0.1)), 1e-6)), vec4f(spec, 0), vec4f(through, 0), vec4f(key.xyz, 0));
 }`,
   [lampsWgsl],
 );
+export const surfaceLamps = surface('surfaceLamps', false);
+/** The same for skin, cloth and hair, see `LampBody`. */
+export const bodyLamps = surface('bodyLamps', true);
 
 /** Average intensity towards P for lamps seen from afar or by something without a surface. */
 const intensity = /* wgsl */ `

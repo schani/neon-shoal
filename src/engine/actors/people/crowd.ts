@@ -131,6 +131,7 @@ export class Crowd {
     const ranges = avatars.flatMap((a) => a.lods);
     this.solid = new Batch(g, personMaterial(gi, buffers, textures, false), ranges.map((l) => l.solid), 0, 'people');
     this.hair = new Batch(g, personMaterial(gi, buffers, textures, true), ranges.map((l) => l.hair), buckets, 'people:hair');
+    this.solid.mesh.castShadow = true;
     scene.add(this.solid.mesh, this.hair.mesh);
     await Promise.all([poser.ready, ...pictures]);
     this.avatars = avatars;
