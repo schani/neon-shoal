@@ -42,7 +42,7 @@ function city(rain: number) {
   const walkers = new Walkers();
   const on = new Map<number, readonly Piece[]>();
   const colours = new Map<number, string>();
-  const crowd = { avatars, clips, walkers, wear: (i: number, _: number, pieces: readonly Piece[]) => on.set(i, pieces), paint: (i: number, part: number, rgb: readonly number[]) => part === 0 && colours.set(i, rgb.join()) };
+  const crowd = { avatars, known: avatars.length, clips, walkers, wear: (i: number, _: number, pieces: readonly Piece[]) => on.set(i, pieces), paint: (i: number, part: number, rgb: readonly number[]) => part === 0 && colours.set(i, rgb.join()) };
   const wardrobe = new Wardrobe(crowd as unknown as Crowd);
   // Time goes by with every look, however busy the machine is.
   let ticks = 0;

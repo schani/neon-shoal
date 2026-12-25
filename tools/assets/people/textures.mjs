@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Region } from './bodies.mjs';
 import { FOLDS } from './folds.mjs';
-import { bleed, groom, groomCards, local } from './groom.mjs';
+import { bleed, encode, groom, groomCards } from './groom.mjs';
 import { pixels, toLinear } from './pix.mjs';
 
 /** Pictures come in three sizes: everybody's first, everybody's, and the colours of whoever stands close. */
@@ -100,7 +100,6 @@ function hush(px, k) {
   const down = Math.min(1, (0.4 - loud) / Math.max(l, 1e-4));
   for (let a = 0; a < 3; a++) px[k + a] = encode(Math.max(0, (l + (c[a] - l) * 0.4) * Math.max(0.3, down)));
 }
-const encode = (v) => Math.round(255 * Math.min(1, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
 
 const luma = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
 /** Red and blue of real skin as multiples of green, by brightness: from the lightest to the darkest measured. */
@@ -246,29 +245,43 @@ export function hairOf(px, size, body) {
   const eyes = [];
   for (let i = 0; i < body.count; i++) if (body.region[i] === Region.eye) eyes.push([body.pos[i * 3], body.pos[i * 3 + 1], body.pos[i * 3 + 2]]);
   const lids = around(body, 1, (i) => (body.region[i] === Region.skin || body.region[i] === Region.scalp) && eyes.some((e) => Math.hypot(e[0] - body.pos[i * 3], e[1] - body.pos[i * 3 + 1], e[2] - body.pos[i * 3 + 2]) < 0.008), 4);
-  const at = (i) => (Math.floor(i / size) >> 2) * (size / 4) + ((i % size) >> 2);
-  const shown = Float32Array.from({ length: size * size }, (_, i) => (Number.isNaN(above[at(i)]) ? 0 : 1));
-  const share = Float32Array.from({ length: size * size }, (_, i) => {
-    const [x, y] = [i % size, Math.floor(i / size)];
-    const h = above[at(i)];
-    return h > -0.12 ? hair.share([0, 1, 2].map((a) => toLinear[px[i * 4 + a]]), h) * (h > 5 ? 1 : 1 - lids(x / size, y / size)) : 0;
-  });
-  return { shown, share, at };
+  // Nor are brows.
+  const mean = [0, 1, 2].map((k) => eyes.reduce((s, e) => s + e[k], 0) / Math.max(1, eyes.length));
+  const inner = Float32Array.from({ length: body.count }, (_, i) => Math.min(0.057 - Math.abs(body.pos[i * 3]), body.pos[i * 3 + 1] - mean[1] + 0.09, mean[1] + 0.042 - body.pos[i * 3 + 1], body.pos[i * 3 + 2] - mean[2] + 0.04));
+  const face = field(body, 1, size / 4, inner);
+  /** A field at a texel, smooth except where it ends. */
+  const value = (f, x, y) => {
+    const n = size / 4;
+    const near = f[(y >> 2) * n + (x >> 2)];
+    const [u, v] = [Math.max(0, x / 4 - 0.375), Math.max(0, y / 4 - 0.375)];
+    const [a, b] = [Math.min(n - 2, u | 0), Math.min(n - 2, v | 0)];
+    const [p, q, o] = [Math.min(1, u - a), Math.min(1, v - b), b * n + a];
+    const soft = (f[o] * (1 - p) + f[o + 1] * p) * (1 - q) + (f[o + n] * (1 - p) + f[o + n + 1] * p) * q;
+    return Number.isNaN(soft) || Math.abs(soft - near) > 0.05 ? near : soft;
+  };
+  const [shown, share] = [new Float32Array(size * size), new Float32Array(size * size)];
+  for (let y = 0, i = 0; y < size; y++)
+    for (let x = 0; x < size; x++, i++) {
+      const h = value(above, x, y);
+      if (Number.isNaN(h)) continue;
+      shown[i] = 1;
+      if (h < -0.16) continue;
+      share[i] = hair.share([toLinear[px[i * 4]], toLinear[px[i * 4 + 1]], toLinear[px[i * 4 + 2]]], h);
+      if (h < 5) share[i] *= smooth(-0.16, -0.115, h) * (1 - lids(x / size, y / size)) * smooth(0.004, -0.003, value(face, x, y));
+    }
+  return { shown, share };
 }
 
-/** Draws the strands of a head; what they do not cover becomes skin. Returns their colours. */
-function drawn(px, size, body, { shown, share, at }) {
+/** Draws the hair of a head. Returns its colours. */
+function drawn(px, size, body, { shown, share }) {
   const { across, down, pace } = lie(body, size);
+  const n = size / 4;
   const fall = [across, down].map((v) => {
-    const f = field(body, 1, size / 4, v);
-    return Float32Array.from({ length: size * size }, (_, i) => f[at(i)] || 0);
+    const f = field(body, 1, n, v);
+    return Float32Array.from({ length: n * n * 4 }, (_, i) => f[(Math.floor(i / (n * 2)) >> 1) * n + ((i % (n * 2)) >> 1)] || 0);
   });
-  const bare = share.map((v, i) => (shown[i] && v < 0.02 ? 1 : 0));
   const { colours, tone } = groom(px, size, share, shown, fall, pace);
   body.tress = tone;
-  const r = Math.round(pace * 0.006);
-  const skin = [0, 1, 2].map((a) => local(Float32Array.from(bare, (_, i) => toLinear[px[i * 4 + a]]), bare, size, size, r));
-  for (let i = 0; i < size * size; i++) if (share[i] > 0.02) for (let a = 0; a < 3; a++) px[i * 4 + a] = encode(skin[a][i] || (tone?.[a] ?? 0) * 0.5);
   return colours;
 }
 
@@ -387,9 +400,9 @@ export function bakeTextures(body, out, plain) {
       // Never quite zero: some decoders drop the colour of clear pixels.
       px[k + 3] = Math.round(8 + (cloth || (hair ? hair[i] : 0)) * 247);
     }
-    if (head) {
+    if (strands) {
       for (let i = 0; i < size * size; i++) for (let a = 0; a < 3 && hair[i] > 0; a++) px[i * 4 + a] = encode(toLinear[px[i * 4 + a]] * (1 - hair[i]) + strands[i * 3 + a] * hair[i] * (0.4 + 0.6 * deep[i]));
-      bleed(head.shown, size, 24, (to, from) => px.copy(px, to * 4, from * 4, from * 4 + 4));
+      bleed(px, head.shown, size, 24);
     }
     write(px, size, size, name, [...(head ? [['.l', LARGE, quality]] : []), ['', SIZE, 62], ['.s', SMALL, 60]]);
   };
@@ -403,8 +416,7 @@ export function bakeTextures(body, out, plain) {
     if (tex.hard) for (let i = 3; i < px.length; i += 4) px[i] = 255;
     else {
       comb(px, SIZE, SIZE);
-      const colours = groomCards(px, SIZE, SIZE, body.tress);
-      for (let i = 0; i < SIZE * SIZE; i++) if (px[i * 4 + 3] > 2) for (let a = 0; a < 3; a++) px[i * 4 + a] = encode(colours[i * 3 + a]);
+      groomCards(px, SIZE, SIZE, body.tress);
     }
     write(px, SIZE, SIZE, `${n}.extra`, [['', SIZE, 55], ['.s', SMALL, 55]]);
   }

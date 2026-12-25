@@ -61,6 +61,9 @@ export class Wardrobe implements Tailor {
   /** How people stand, by post. */
   private readonly stances = new Map<number, Manner>();
   private turn = 0;
+  /** Bodies the strangers were made of; once there are more, everybody out of sight below `stale` makes way for somebody new. */
+  private known = 0;
+  private stale = 0;
   private readonly rng = new Rng(41);
   /** Rain at the last look. */
   private fell = G.rain.value;
@@ -142,6 +145,12 @@ export class Wardrobe implements Tailor {
       else if (this.rng.chance(dt)) w.open[i] = 0.99;
     }
     const until = performance.now() + BRIEF;
+    if (this.known !== this.crowd.known) {
+      this.stale = this.known && w.high;
+      this.known = this.crowd.known;
+      for (const s of this.strangers) s.length = 0;
+    }
+    while (this.stale && performance.now() < until) if (this.throng.present(--this.stale) && w.seen[this.stale]! < 2) this.throng.replace(this.stale);
     for (let k = 0; k < PER_FRAME && w.high && performance.now() < until; k++) {
       const i = (this.turn = (this.turn + 1) % w.high);
       if (!near(i)) this.suit(i, w.seen[i]! < 2);
@@ -170,7 +179,7 @@ export class Wardrobe implements Tailor {
   private create(k: number): Stranger {
     const { avatars } = this.crowd;
     const r = new Rng(k * 2654435 + 17);
-    const [seed, look] = [r.next(), castFor(avatars, 'walker', r.next(), raining(), (Math.floor(k / EACH) + 0.5) / HABITS)];
+    const [seed, look] = [r.next(), castFor(avatars.slice(0, this.crowd.known), 'walker', r.next(), raining(), (Math.floor(k / EACH) + 0.5) / HABITS)];
     const pushes = !look.wears.length && look.stoop < 0.5 && r.chance(CARTS * 3);
     const colours = coloursOf(avatars[look.avatar]!, look, seed, null);
     const stroll = pushes ? PUSHING : strolling(look, seed);

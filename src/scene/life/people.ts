@@ -274,8 +274,10 @@ export class People {
   private make(node: NodeId, seed: number, part: Part, played?: string): Person {
     const r = new Rng(Math.floor(seed * 1e9) + 1);
     const c = this.world.center(node);
-    const { avatars, clips } = this.crowd;
+    const { avatars, clips, early, known } = this.crowd;
     const { alike } = this.throng;
+    // Residents look the same however much has arrived.
+    const there = avatars.slice(0, part === 'resident' ? early : known);
     // Somebody who does not look like those around.
     const i = WALKERS + this.people.length;
     let look: Look;
@@ -284,7 +286,7 @@ export class People {
     let k = 0;
     do {
       own = r.next();
-      look = castFor(avatars, part, k ? r.next() : seed, part === 'resident', own, played);
+      look = castFor(there, part, k ? r.next() : seed, part === 'resident', own, played);
       colours = coloursOf(avatars[look.avatar]!, look, own, null);
       alike.know(i, keysOf(avatars[look.avatar]!, look, colours, G.rain.value > 0.1));
     } while (++k < TRIES && alike.clash(i, c.x, c.z));

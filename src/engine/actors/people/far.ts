@@ -104,14 +104,14 @@ export class FarCrowd {
     scene: Scene,
     gi: RadianceVolume,
     paint: StorageInstancedBufferAttribute,
-    private readonly assets: Pick<PeopleAssets, 'avatars' | 'clips' | 'gear' | 'scale'>,
+    private readonly assets: Pick<PeopleAssets, 'avatars' | 'soon' | 'clips' | 'gear' | 'scale'>,
     capacity: number,
   ) {
     const device = gpuDevice(renderer);
-    const { avatars } = assets;
+    const { avatars, soon } = assets;
     const tall = (a: number): number => avatars[a]!.height;
     this.models = ['m', 'f'].flatMap((sex) => {
-      const all = avatars.flatMap((a, i) => (a.sex === sex && !a.hat ? [i] : [])).sort((a, b) => tall(a) - tall(b));
+      const all = avatars.flatMap((a, i) => (a.sex === sex && !a.hat && i < soon ? [i] : [])).sort((a, b) => tall(a) - tall(b));
       const n = Math.min(MODELS, all.length);
       return Array.from({ length: n }, (_, k) => all[Math.floor(((k + 0.5) / n) * all.length)]!);
     });

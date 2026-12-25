@@ -41,8 +41,11 @@ export interface Avatar {
   hem: number;
   /** Linear colour of jacket, trousers and shoes as photographed. */
   tones: readonly (readonly [number, number, number])[];
-  /** The same of the skin. */
+  /** The same of the skin, and of the hair, if there is any. */
   skin: readonly [number, number, number];
+  tress: readonly [number, number, number] | null;
+  /** Whether a hat has to hide the head. */
+  bald: boolean;
   /** What jacket, trousers and shoes are made of, and how many metres of it the width of the picture shows. */
   cloth: readonly [Fabric, Fabric, Fabric];
   span: readonly [number, number, number];
@@ -75,10 +78,11 @@ export interface PeopleAssets {
   /** Total frames, then per frame one row for the pelvis position and one per moved bone. */
   frames: number;
   motion: Uint32Array;
-  /** The finest level that `mesh` holds. */
+  /** How many avatars `mesh` holds, and their finest level in it. */
+  soon: number;
   first: number;
   mesh: BodyData;
-  /** How many corners and indices there are with those of finer levels, which follow, and what they are. */
+  /** How many corners and indices there are with those of finer levels and of the other avatars, which follow, and what they are. */
   size: { corners: number; indices: number };
   finer: () => Promise<BodyData>;
 }
@@ -138,6 +142,7 @@ export async function loadPeople(): Promise<PeopleAssets> {
     reach: track.reach,
     frames: track.frames,
     motion: new Uint32Array(frames.buffer),
+    soon: info.soon,
     first: info.first,
     mesh: bodyData(soon, bodies),
     size: { corners: soon.position.count + later.position.count, indices: soon.index.count + later.index.count },

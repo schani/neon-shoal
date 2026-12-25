@@ -245,13 +245,15 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
   const above: N = flags.shiftRight(26).bitAnd(3);
   /** How light the lock around a strand is. */
   const around = (map: N): N => luma(texture(map, uv()).depth(layer).bias(float(3)).rgb).max(0.004);
-  /** Stray strands above solid hair: more holes the higher they lie. */
+  /** Of everybody, by rain on them. */
+  const soaked: N = (G.wet as N).mul(weather.y);
+  /** Stray strands above solid hair: more holes the higher they lie, and the wetter they are. The last shell are single hairs. */
   const strays = (): N => {
     const c: N = (personColor as N)(texture(tex.color.map), texture(tex.color.map), texture(tex.near.color.map), texture(tex.near.heads.map), uv(), layer, uint(1), place, ...steps());
     const own: N = luma(c.rgb).div(around(tex.color.map));
     const wisp: N = shared('cloth', (uv() as N).mul(vec2(9, 2.5)).add(above.toFloat().mul(0.31))).z;
-    const deep: N = above.toFloat().mul(0.28).add(0.42);
-    return vec4(c.rgb, c.a.sub(8 / 255).mul(255 / 247).clamp().mul(smoothstep(deep, deep.add(0.35), own.mul(0.55).add(wisp.mul(0.6)))));
+    const deep: N = above.toFloat().mul(0.28).add(0.42).add(soaked.mul(0.4));
+    return vec4(c.rgb, above.equal(uint(3)).select(soaked.mul(-0.75).add(1), c.a.sub(8 / 255).mul(255 / 247).clamp().mul(smoothstep(deep, deep.add(0.35), own.mul(0.55).add(wisp.mul(0.6))))));
   };
   const picture: N = draws === 'cards' ? (Fn(() => {
     const c: N = vec4(0).toVar();
@@ -270,8 +272,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     m.side = 2;
   }
 
-  /** Turns the surface into hair by `share`. `strand`: how light a strand is beside its neighbours; the dark ones lie deep. */
-  const hair = (n: N, strand: N, share: N): void => {
+  /** Turns the surface into hair by `share`. `strand`: how light a strand is beside its neighbours; the dark ones lie deep. Rain glues them into locks that shine. */
+  const hair = (n: N, strand: N, share: N, wet: N): void => {
     // Locks are flat cards; together they are as round as the head.
     const round: N = positionWorld.sub(wearer.socket(Socket.head, slot)).sub(vec3(0, 0.08, 0)).normalize();
     n.assign(n.add(round.mul(share.mul(1.6))).normalize());
@@ -279,7 +281,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     n.assign(n.add((cross as N)(n, along).mul(strand.sub(1).mul(share).mul(0.4))).normalize());
     s.ao.mulAssign(mix(float(1), smoothstep(0.25, 1.15, strand).mul(0.65).add(0.35), share));
     s.rough.assign(mix(s.rough, float(0.8), share));
-    s.f0.assign(mix(s.f0, vec3(0.012).mul(strand.pow(3)).mul(smoothstep(0.4, 1, share)).min(0.04), share));
+    s.f0.assign(mix(s.f0, vec3(0.012).mul(strand.pow(1.5)).mul(wet.mul(1.6).add(1)).mul(smoothstep(0.4, 1, share)).min(0.05), share));
     body.strand.assign(share);
     body.along.assign(along.add(n.mul(strand.sub(1).mul(0.5))).normalize());
   };
@@ -406,8 +408,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       const lock: N = above.greaterThan(uint(0)).select(around(tex.color.map), around(tex.extra.map));
       const strand: N = luma(c).div(lock).clamp(0.25, 1.9).toVar();
       const dyed: N = mix(c, c.mul(paint.hair.rgb), paint.hair.w);
-      s.albedo.assign(dyed.mul(mix(float(1), float(0.6), wet)).mul(strand.mul(0.45).add(0.55)).min(0.7));
-      hair(n, strand, float(1));
+      s.albedo.assign(dyed.mul(mix(float(1), float(0.6), wet)).min(0.7));
+      hair(n, strand, float(1), wet);
       s.normal.assign(n);
       return vec4(s.albedo, 1);
     }
@@ -450,8 +452,6 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       const flesh: N = is(Region.skin, Region.scalp);
       const head: N = layer.bitAnd(1).equal(uint(1));
       const hairy: N = flesh.and(head).select(c.a.sub(8 / 255).mul(255 / 247).clamp(), float(0)).toVar();
-      // Scalp shows through thin pale hair, but no redder than the hair.
-      c.r.assign(mix(c.r, c.r.min(c.g.mul(1.25)), hairy.mul(luma(c.rgb).smoothstep(0.12, 0.3))));
 
       // Threads and pores are finer than the photographs.
       const piece: N = layer.shiftRight(1).mul(3).add(region.clamp(uint(1), uint(3)).sub(1)).mul(2);
@@ -488,8 +488,10 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       n.assign(n.add(across.mul(bead.x).add(down.mul(bead.y)).mul(cloth.select(float(0.45), float(0.8)))).normalize());
       const worn: N = thread.z.mul(2).sub(1).mul(feel.z).mul(0.8).add(1).clamp(0.3, 1.8);
       albedo.assign(c.rgb.mul(cloth.select(worn.mul(mix(float(1), float(0.5), damp)), float(1))));
-      const dry: N = cloth.select(feel.x.sub(gloss.mul(0.25)).add(grime.sub(0.5).mul(0.2)).add(float(1).sub(detail).mul(0.12)).max(feel.x.sub(0.08)), mix(float(0.86), float(0.42), gloss.mul(2.2).clamp()));
-      rough.assign(cloth.select(mix(dry, dry.min(feel.y.mul(0.6).add(0.38)), damp.mul(0.75)).sub(bead.z.mul(0.2)), dry));
+      const dry: N = cloth.select(feel.x.sub(gloss.mul(0.25)).add(grime.sub(0.5).mul(0.2)).add(float(1).sub(detail).mul(0.12)).max(feel.x.min(0.8)), mix(float(0.86), float(0.42), gloss.mul(2.2).clamp()));
+      // Soaked on the shoulders, damp further down.
+      const lying: N = wet.mul(smoothstep(0.55, 0.95, n.y.mul(0.5).add(0.5)));
+      rough.assign(cloth.select(mix(mix(dry, dry.min(feel.y.mul(0.6).add(0.38)), damp.mul(0.75)), float(0.27), lying.mul(0.9)).sub(bead.z.mul(0.15)), dry));
       s.f0.assign(cloth.select(vec3(feel.x.greaterThan(0.6).select(float(0.022), float(0.04))), vec3(0.04)));
       s.soft.assign(cloth.select(feel.y.mul(damp.oneMinus()), float(0)));
 
@@ -500,7 +502,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       s.f0.assign(flesh.select(vec3(0.028), s.f0));
       body.flesh.assign(vec3(1, 0.36, 0.2).mul(bare));
       s.rough.assign(rough);
-      hair(n, detail.sub(1).mul(hairy).add(1), hairy);
+      albedo.mulAssign(hairy.mul(wet).mul(-0.4).add(1));
+      hair(n, detail.sub(1).mul(hairy).add(1), hairy, wet);
       rough.assign(s.rough);
 
       // Eyes: wet, shaded by their lids, the white never white.

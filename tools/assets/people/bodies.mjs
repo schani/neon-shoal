@@ -59,7 +59,7 @@ export async function bakeBody(dir, name) {
     const groups = g.groups.length ? g.groups : [{ start: 0, count: position.count, materialIndex: 0 }];
     for (const { start, count, materialIndex } of groups) {
       const mat = mats[materialIndex].name;
-      if (/pistol|gun|holster|glass/.test(mat) || (/helmet/.test(mat) && tex.hard !== 'helmet')) continue;
+      if (/pistol|gun|holster|glass|stetoskop/.test(mat) || (/helmet/.test(mat) && tex.hard !== 'helmet')) continue;
       const part = /head/.test(mat) ? 1 : /body/.test(mat) ? 0 : 2;
       const cut = part === 2 && !tex.hard;
       for (let i = start; i < start + count; i++) {
@@ -143,7 +143,7 @@ export async function bakeBody(dir, name) {
     return [Uint32Array.from(s.tris, (v) => v + base), cards];
   });
   mesh.shell = new Array(mesh.part.length).fill(0);
-  for (const [l, heights] of FUZZ.entries()) lods[l][1] = Uint32Array.from([...lods[l][1], ...heights.flatMap((h, k) => fuzz(mesh, lods[l][0], h, k + 1)), ...wisps(mesh, tris, WISPS[l], crown)]);
+  if (!tex.capped) for (const [l, heights] of FUZZ.entries()) lods[l][1] = Uint32Array.from([...lods[l][1], ...heights.flatMap((h, k) => fuzz(mesh, lods[l][0], h, k + 1)), ...wisps(mesh, tris, WISPS[l], crown)]);
 
   // Bind pose of the shared skeleton.
   const p = new THREE.Vector3();
@@ -167,7 +167,7 @@ export async function bakeBody(dir, name) {
   });
   let top = 0;
   for (let i = 0; i < count; i++) top = Math.max(top, pos[i * 3 + 1]);
-  return { name, mesh: { ...mesh, count: mesh.part.length }, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, hair: region.hair, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex };
+  return { name, mesh: { ...mesh, count: mesh.part.length }, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, hair: region.hair, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex, bald: tex.hard !== 'helmet' && files(dir, '_helmet_color') !== null };
 }
 
 /** Of a body at rest: half its width at the hips, at the waist, how far the chest lies before the neck, half the width at the hips in a raincoat, and how far the back lies behind the spine. */
