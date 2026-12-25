@@ -28,6 +28,8 @@ export interface VehicleInputs {
   film: ExternalTexture;
   /** `ROWS` rows per vehicle. */
   table: StorageBufferAttribute;
+  /** Frames by which everything is further along its way. */
+  later: N;
 }
 
 /** Vertex side of both materials: where a craft's triangle is, and what the pixel wants to know about it. */
@@ -42,7 +44,7 @@ class Craft {
   readonly coat: N;
   readonly id: N;
 
-  constructor(table: StorageBufferAttribute) {
+  constructor(table: StorageBufferAttribute, private readonly later: N) {
     this.rows = (storage(table, 'vec4') as N).toReadOnly();
     this.place = (positionGeometry as N).toVarying('vPlace');
     this.facing = (normalGeometry as N).toVarying('vFacing');
@@ -71,8 +73,11 @@ class Craft {
       // Lettering floats a little higher the further away it is, clear of coarser paint and the depth buffer's grain.
       const far: N = apply(now).sub(cameraPosition).length();
       p.addAssign(n.mul(coat.equal(Coat.decal).select(far.mul(1.5e-6).add(8e-4).mul(far), float(0))));
-      (positionPrevious as N).assign(apply(at(Row.before)));
-      return apply(now);
+      const before: N = apply(at(Row.before)).toVar();
+      const place: N = apply(now).toVar();
+      const drift: N = place.sub(before).mul(this.later).toVar();
+      (positionPrevious as N).assign(before.add(drift));
+      return place.add(drift);
     })();
   }
 }
@@ -81,8 +86,8 @@ const grain = (): N => (interleavedGradientNoise as N)((screenCoordinate as N).x
 const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
 
 /** Everything of a vehicle but its windows. */
-export function bodyMaterial({ gi, surfaces, art, film, table }: VehicleInputs): NodeMaterial {
-  const craft = new Craft(table);
+export function bodyMaterial({ gi, surfaces, art, film, table, later }: VehicleInputs): NodeMaterial {
+  const craft = new Craft(table, later);
   const s = { ...surfaceVars(), coat: property('float', 'sCoat') as N };
   const glow: N = property('vec3', 'vGlow');
   const m = new SurfaceMaterial(s, gi);
@@ -124,8 +129,8 @@ export function bodyMaterial({ gi, surfaces, art, film, table }: VehicleInputs):
 }
 
 /** Windows: a dark tint, grime along the seals, rain, and the city in them. */
-export function glassMaterial({ gi, fog, surfaces, table }: VehicleInputs): NodeMaterial {
-  const craft = new Craft(table);
+export function glassMaterial({ gi, fog, surfaces, table, later }: VehicleInputs): NodeMaterial {
+  const craft = new Craft(table, later);
   const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: FrontSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
   m.positionNode = craft.position();
   const noise = surfaces.noise as N;

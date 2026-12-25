@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, type ExternalTexture, Frustum, InstancedBufferAttribute, Matrix4, Mesh, type NodeMaterial, type PerspectiveCamera, type Scene, Sphere, StorageBufferAttribute } from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import type { Emitter } from '../geometry/meshWriter';
 import type { RadianceVolume } from '../gi/radianceVolume';
@@ -8,6 +9,7 @@ import { handOver } from '../lend';
 import type { Light } from '../lights/light';
 import { gpuDevice } from '../materials/bake';
 import type { SurfaceLibrary } from '../materials/library';
+import type { N } from '../nodes';
 import { PictureQueue } from '../textures/pictureQueue';
 import type { Sight } from '../textures/sight';
 import { TextureArray } from '../textures/textureArray';
@@ -84,6 +86,7 @@ export class Fleet {
   private readonly sparks: Sparks;
   private readonly exhaust: Exhaust;
   private readonly specks: readonly Mesh[];
+  private readonly later: N = uniform(0);
 
   constructor(
     private readonly scene: Scene,
@@ -93,11 +96,11 @@ export class Fleet {
     film: ExternalTexture,
   ) {
     const art = new TextureArray(gi.renderer, { label: 'vehicle art', kind: 'color', size: 2048, layers: 2, flipY: true, bare: true });
-    const inputs = { gi, fog, surfaces, art, film, table: this.table };
+    const inputs = { gi, fog, surfaces, art, film, table: this.table, later: this.later };
     this.body = bodyMaterial(inputs);
     this.glass = glassMaterial(inputs);
-    this.sparks = new Sparks(fog);
-    this.exhaust = new Exhaust(fog);
+    this.sparks = new Sparks(fog, this.later);
+    this.exhaust = new Exhaust(fog, this.later);
     scene.add(this.sparks.mesh, this.exhaust.mesh);
     this.specks = this.makeSpecks();
     void this.load(art);
@@ -159,9 +162,15 @@ export class Fleet {
     }
   }
 
+  /** For a still: everything `frames` further along its way, until the next update. */
+  drift(frames: number): void {
+    this.later.value = frames;
+  }
+
   /** Hand this frame's places to the GPU. `height` is that of the picture in pixels. */
   update(camera: PerspectiveCamera, height: number): void {
     const { data, frustum } = this;
+    this.later.value = 0;
     for (const m of this.specks) m.visible = false;
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
@@ -195,8 +204,9 @@ export class Fleet {
       // Out of the picture it still throws shadows and stands in the water's mirror.
       this.ball.radius = kind.radius * (away < 60 ? 3 : 1.5);
       if (!frustum.intersectsSphere(this.ball)) return;
-      if (away > 12) for (const l of kind.info.lamps) if (seenFrom(v, l, [eye.x, eye.y, eye.z], time, seen)) this.sparks.add(seen, l.r);
-      if (away < SHIMMER) for (const l of kind.info.lamps) if (l.kind === 'lift' || l.kind === 'jet') this.exhaust.add(place(v.matrix, l.at, 1), place(v.matrix, l.dir, 0), l.r, v.thrust * v.presence, v.glow);
+      const way = [3, 7, 11].map((i) => data[o + i]! - data[o + Row.before * 4 + i]!) as [number, number, number];
+      if (away > 12) for (const l of kind.info.lamps) if (seenFrom(v, l, [eye.x, eye.y, eye.z], time, seen)) this.sparks.add(seen, l.r, way);
+      if (away < SHIMMER) for (const l of kind.info.lamps) if (l.kind === 'lift' || l.kind === 'jet') this.exhaust.add(place(v.matrix, l.at, 1), place(v.matrix, l.dir, 0), l.r, v.thrust * v.presence, v.glow, way);
       const grade = kind.radius > 2.75 ? (kind.radius / 2.75) ** 0.6 : kind.radius / 2.75;
       let level = 0;
       while (level < 3 && ERRORS[level + 1]! * grade < away * fine) level++;
