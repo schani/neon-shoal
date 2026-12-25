@@ -127,12 +127,12 @@ export function bill(w: MeshWriter, c: WallCtx, g: Feature<Light>, lot: Lot): vo
 /** Coolers of every floor over one another, their pipes in a tray beside them. */
 export function battery(w: MeshWriter, c: WallCtx, { x0, x1, y0, y1, r }: Feature<Light>): void {
   const m = (x0 + x1) / 2;
-  const s = (k: number) => r(200 + (c.level % 32) * 8 + k);
+  const s = (k: number) => r(200 + (c.level % 32) * 16 + k);
   w.stream('core').surface(Mat.galvanised, 0xb9b8b2, { wear: 0.8 }).box(x1 - 0.1, y0, 0, x1 - 0.02, y1, 0.05, 'ktb');
-  const n = s(0) < 0.25 ? 3 : s(0) < 0.8 ? 2 : 1;
+  const n = s(0) < 0.14 ? 0 : s(0) < 0.5 ? 1 : s(0) < 0.88 ? 2 : 3;
   for (let i = 0; i < n; i++) {
-    const y = y0 + 0.2 + ((y1 - y0 - 0.2) * (i + 0.25 * s(1))) / n;
-    if (y + 0.8 < y1) w.prop('ac_unit', m - 0.05 + 0.04 * (s(2 + i) - 0.5), y + 0.4, 0, { seed: s(3 + i), wear: 0.5 + 0.5 * s(4 + i) });
+    const y = y0 + 0.2 + ((y1 - y0 - 0.2) * i) / n + Math.max(0, (y1 - y0 - 0.2) / n - 0.85) * s(10 + i);
+    if (y + 0.8 < y1) w.prop('ac_unit', m - 0.05 + 0.12 * (s(2 + i) - 0.5), y + 0.4, 0, { seed: s(3 + i), wear: 0.5 + 0.5 * s(4 + i) });
   }
   w.decal('leak', x0 + 0.1, Math.max(0, y0), x0 + 0.6, y0 + 0.9, 0, { seed: r(110) });
 }
