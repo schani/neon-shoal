@@ -2,6 +2,7 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import type { Rect } from '../../plan';
 import { doorLight } from '../common/doorLights';
 import { bar, louvres, shelf } from '../spire/solids';
+import { extractor, hasWheel } from './extractors';
 import type { Bay, Part } from './halls';
 import { dark, MERCURY, steel, zinc } from './look';
 
@@ -36,26 +37,15 @@ export function opening(w: MeshWriter, f: Bay, o: Part, z: number, brick: boolea
 }
 
 export function fill(w: MeshWriter, f: Bay, o: Part, z: number): void {
-  const { own, c, k } = f;
+  const { own, c } = f;
   const { what, i, x0, y0, x1, y1 } = o;
   const m = (x0 + x1) / 2;
-  if (what === 'louvre') {
+  if (what === 'fan' || hasWheel(f, o)) extractor(w, f, o, z);
+  else if (what === 'louvre') {
     dark(w).rect(x0, y0, x1, y1, z);
     zinc(w, 0.9);
     louvres(w, x0 + 0.03, x1 - 0.03, y0 + 0.02, y1 - 0.02, z + 0.13, 0.17);
     for (const x of x1 - x0 > 1.3 ? [x0, m, x1] : [x0, x1]) w.box(x - 0.03, y0, z, x + 0.03, y1, z + 0.15, 'ktb');
-  } else if (what === 'fan') {
-    // A big extractor in a steel plate.
-    const r = Math.min((x1 - x0) / 2, (y1 - y0) / 2, 0.62) - 0.06;
-    const y = (y0 + y1) / 2;
-    steel(w, k).rect(x0, y0, x1, y1, z + 0.02);
-    w.push().translate(m, y, z + 0.02).rotate('x', Math.PI / 2);
-    dark(w).cylinder(0, 0, 0, 0.02, r, r, 14, 'top');
-    zinc(w, 0.9).cylinder(0, 0, 0, 0.16, r + 0.02, r + 0.04, 14, 'none').cylinder(0, 0.16, 0, 0.161, r + 0.04, r - 0.02, 14, 'none').cylinder(0, 0.02, 0, 0.1, 0.1, 0.08, 8, 'top');
-    w.pop();
-    w.stream('detail').push().translate(m, y, z + 0.08).rotate('z', own(230 + i) * 3);
-    for (let j = 0; j < 2; j++) w.rotate('z', Math.PI / 2).box(-r * 0.92, -0.09, 0, r * 0.92, 0.09, 0.014, 'k');
-    w.pop().stream('core');
   } else if (what === 'sheet') {
     w.surface(own(231 + i) < 0.5 ? Mat.rustCorrugated : Mat.plywood, own(231 + i) < 0.5 ? 0xffffff : 0x8a7a64, { wear: 0.9, seed: own(232 + i) }).rect(x0, y0, x1, y1, z + 0.03);
     w.surface(Mat.planks, 0x6a5c4a, { wear: 0.9 });
