@@ -127,7 +127,7 @@ fn lookOf(id: i32, ${LOOKS_PARAM}) -> Look {
   return Look(i32(bits & 127u), b.xy, b.zw, a.y, c.xyz, a.z, a.w, is.x, is.y, c.w, d.x, d.zw, d.y, is.z, is.w, f32((bits >> 11u) & 1u));
 }`;
 
-const URL_BASE = '/assets/surfaces/';
+const URL_BASE = `${import.meta.env.BASE_URL}assets/surfaces/`;
 
 /** The scans behind every surface id: colour, normal and masks, in an array each for 2K and 1K sets; decal art; shared large-scale noise. */
 export class SurfaceLibrary {
@@ -167,7 +167,7 @@ export class SurfaceLibrary {
     this.sheets = new TextureArray(renderer, { label: 'marks', kind: 'color', size: 1024, layers: MARK_SHEETS + PRINT_SHEETS, flipY: true, bare: true, counted: true });
     this.marks = this.sheets.map;
     for (let i = 0; i < MARK_SHEETS; i++) this.sheets.load(i, files(`mark.${i}`)).catch(missing);
-    for (let i = 0; i < PRINT_SHEETS; i++) this.sheets.load(MARK_SHEETS + i, { small: `/assets/street/print.${i}.s.webp`, full: `/assets/street/print.${i}.webp` }).catch(missing);
+    for (let i = 0; i < PRINT_SHEETS; i++) this.sheets.load(MARK_SHEETS + i, { small: `${import.meta.env.BASE_URL}assets/street/print.${i}.s.webp`, full: `${import.meta.env.BASE_URL}assets/street/print.${i}.webp` }).catch(missing);
     const device = gpuDevice(renderer);
     const noise = createBaked(device, 'surface noise', 1024, 1024);
     noise.map.minFilter = noise.map.magFilter = NearestFilter;

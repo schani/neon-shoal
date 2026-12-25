@@ -34,7 +34,7 @@ interface Library {
 }
 
 const LIBRARY = data as unknown as Library;
-const ROOT = '/assets/props';
+const ROOT = `${import.meta.env.BASE_URL}assets/props`;
 export const STREAMS = ['solid', 'cut'] as const;
 export type PropStream = (typeof STREAMS)[number];
 export const LEVELS = 4;

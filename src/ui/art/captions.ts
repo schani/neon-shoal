@@ -35,10 +35,6 @@ export const FORMATION_JA: Record<FormationKind, string> = {
 export const JA = {
   menu: '案内',
   guide: '図鑑',
-  residents: '住民',
-  cities: '町',
-  settings: '設定',
-  controls: '操作',
   undo: '戻す',
   redo: '進む',
   lens: '検査',
@@ -52,6 +48,5 @@ export const JA = {
   settled: '入居済',
   discovery: '発見',
   tier: '次の駅',
-  notice: 'お知らせ',
   unknown: '未発見',
 } as const;

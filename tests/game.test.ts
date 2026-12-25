@@ -209,7 +209,7 @@ describe('wishes', () => {
     town.apply([{ cell: middle, level: 3, to: 1 }]);
     look();
     expect(run(book, 1)).toEqual([]);
-    expect(run(book, 3)).toContainEqual({ type: 'moveIn', id: 'a', again: false });
+    expect(run(book, 3)).toContainEqual({ type: 'moveIn', id: 'a' });
     expect(book.spot('a')).toEqual({ cell: middle, level: 3 });
 
     town.undo();
@@ -219,7 +219,7 @@ describe('wishes', () => {
     expect(book.settled()).toHaveLength(0);
     tower(town, grid.neighbors[middle * 4]!, 4);
     look();
-    expect(run(book, 6)).toContainEqual({ type: 'moveIn', id: 'a', again: true });
+    expect(run(book, 6)).toContainEqual({ type: 'moveIn', id: 'a' });
   });
 
   it('needs every condition in the same room', () => {
@@ -246,22 +246,42 @@ describe('wishes', () => {
     expect(run(book, 2)).toContainEqual({ type: 'restless', id: 'a' });
     tower(town, middle, 3);
     book.observe([], noFields(), []);
-    expect(run(book, 6)).toContainEqual({ type: 'moveIn', id: 'a', again: true });
+    expect(run(book, 6)).toContainEqual({ type: 'moveIn', id: 'a' });
   });
 
   it('minds the neighbours, and only the others', () => {
     const town = new Town(grid);
-    const [hermit, host]: Character[] = [
+    const crew: Character[] = [
       { ...CAST[0]!, id: 'hermit', wave: 0, needs: [{ kind: 'folk', max: 0, within: 14, text: '' }, { kind: 'roof', text: '' }] },
       { ...CAST[0]!, id: 'host', wave: 0, needs: [{ kind: 'folk', min: 1, within: 14, text: '' }] },
     ];
-    const book = new WishBook(town, [hermit!, host!]);
-    book.load(null);
     tower(town, middle, 2);
+    const told = (book: WishBook) => run(book, 14).map((e) => `${e.type} ${'id' in e ? e.id : ''}`);
+    const crowded = new WishBook(town, crew);
+    crowded.load({ homes: { hermit: middle * LEVELS + 2, host: middle * LEVELS + 1 } });
+    crowded.observe([], noFields(), []);
+    expect(told(crowded)).toEqual(['restless hermit']);
+
+    const book = new WishBook(town, crew);
+    book.load(null);
     book.observe([], noFields(), []);
-    const events = run(book, 14).map((e) => `${e.type} ${'id' in e ? e.id : ''}`);
-    expect(events.slice(0, 3)).toEqual(['moveIn hermit', 'moveIn host', 'restless hermit']);
+    expect(told(book)).toEqual(['moveIn hermit']);
+    expect(book.foresee(town, [], noFields())).toEqual([]);
+    expect(book.survey('host', 0)!.best).toBe(-1);
     expect(book.spot('hermit')).toEqual({ cell: middle, level: 2 });
+  });
+
+  it('does not let two people chase each other through the city', () => {
+    const town = new Town(grid);
+    const book = new WishBook(town, ['dov', 'ansel'].map((id) => ({ ...CAST.find((c) => c.id === id)!, wave: 0 })));
+    book.load(null);
+    const far = grid.cellAt(40, 0);
+    tower(town, middle, 2);
+    tower(town, far, 2);
+    const fields = noFields();
+    for (const cell of [middle, far]) fields.signal[cell * LEVELS + 2] = 9;
+    book.observe([], fields, []);
+    expect(run(book, 600).length).toBeLessThan(3);
   });
 
   it('knows who an edit would please or upset, and where one condition is met', () => {

@@ -3,7 +3,7 @@ import { type Condition, type Resident, type Tier, TIERS } from './api';
 import { CAST, type Character, type Need } from './residents';
 
 export type WishEvent =
-  | { type: 'moveIn'; id: string; again: boolean }
+  | { type: 'moveIn'; id: string }
   | { type: 'restless'; id: string }
   | { type: 'settled'; id: string }
   | { type: 'tier'; tier: Tier };
@@ -210,13 +210,13 @@ export class WishBook {
     const need = m?.who.needs[index];
     if (!m || !need || !this.fields) return null;
     const values = new Float32Array(this.town.rooms.length);
-    const taken = this.taken(m);
+    const barred = this.barred(m);
     let best = NOWHERE;
     let top = 0;
     for (const part of this.rooms) {
       const v = (values[part] = this.rate(need, part, 0, m));
       const score = v + (part === m.best ? 0.01 : 0);
-      if (score <= top || taken.has(part)) continue;
+      if (score <= top || barred(part)) continue;
       top = score;
       best = part;
     }
@@ -233,8 +233,8 @@ export class WishBook {
       if (m.state === 'home' && m.fits && (!town.rooms[m.home] || !all(m, m.home, PATIENCE))) out.push({ id: m.who.id, happy: false });
       else if (m.state === 'restless' && m.home >= 0 && town.rooms[m.home] && all(m, m.home, 0)) out.push({ id: m.who.id, happy: true });
       else if (m.state === 'wishing' && !m.fits) {
-        const taken = this.taken(m);
-        if (other.rooms.some((part) => !taken.has(part) && all(m, part, 0))) out.push({ id: m.who.id, happy: true });
+        const barred = this.barred(m);
+        if (other.rooms.some((part) => !barred(part) && all(m, part, 0))) out.push({ id: m.who.id, happy: true });
       }
     }
     return out;
@@ -300,9 +300,22 @@ export class WishBook {
     return out;
   }
 
-  /** Rooms that belong to somebody else. */
-  private taken(m: Member): Set<number> {
-    return new Set(this.members.filter((o) => o !== m && o.home >= 0).map((o) => o.home));
+  /** Rooms someone may not move into: those of others, and those that would crowd a contented neighbour out. */
+  private barred(m: Member): (part: number) => boolean {
+    const others = this.members.filter((o) => o !== m && o.home >= 0);
+    const taken = new Set(others.map((o) => o.home));
+    const shy: { home: number; within: number }[] = [];
+    for (const { state, home, who } of others)
+      for (const n of state === 'home' ? who.needs : [])
+        if (n.kind === 'folk' && n.max !== undefined && others.filter((o) => o.home !== home && this.apart(o.home, home) <= n.within).length >= n.max) shy.push({ home, within: n.within });
+    return (part) => taken.has(part) || shy.some((s) => this.apart(part, s.home) <= s.within);
+  }
+
+  /** Metres between the cells of two rooms. */
+  private apart(a: number, b: number): number {
+    const { centers } = this.town.grid;
+    const [p, q] = [Math.floor(a / LEVELS) * 2, Math.floor(b / LEVELS) * 2];
+    return Math.hypot(centers[p]! - centers[q]!, centers[p + 1]! - centers[q + 1]!);
   }
 
   /** Somebody moved: rooms are taken or free again, and neighbourhoods differ. */
@@ -352,12 +365,12 @@ export class WishBook {
       }
     }
     // Looking for a home: rate every free room.
-    const taken = this.taken(m);
+    const barred = this.barred(m);
     let best = -1;
     let top = 0;
     let found = false;
     for (const part of this.rooms) {
-      if (taken.has(part)) continue;
+      if (barred(part)) continue;
       let sum = 0;
       let all = true;
       for (const n of needs) {
@@ -390,14 +403,13 @@ export class WishBook {
     // A moment's pause, so a stroke or an undo passing through does not count. Restless people try to stay first.
     if (!m.fits || m.best < 0 || m.seen !== this.revision || this.nextMove > 0) return;
     if (m.state === 'restless' ? m.held < 4 : m.held < 0.45 || m.asked < READING) return;
-    const again = m.state === 'restless';
     m.home = m.best;
     this.enter(m, 'home');
     m.fits = true;
     this.stir();
     this.nextMove = 1.4;
     this.nextCard = Math.max(this.nextCard, 1.6);
-    events.push({ type: 'moveIn', id: m.who.id, again });
+    events.push({ type: 'moveIn', id: m.who.id });
   }
 
   /** Put new cards on the table. The first people come one by one. */

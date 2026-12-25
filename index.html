@@ -64,6 +64,10 @@
       (() => {
         const { body, documentElement: root } = document;
         const stuck = 'Your graphics chip does not answer. Close other heavy programs and reload.';
+        window.missing = (e) => {
+          console.error(e);
+          body.dataset.error ??= 'a file did not arrive. Check your connection and reload.';
+        };
         const say = () => {
           const e = body.dataset.error;
           if (!e) return;
@@ -75,13 +79,13 @@
         };
         new MutationObserver(say).observe(body, { attributes: true, attributeFilter: ['data-error'] });
         if (!navigator.gpu && !location.search.includes('fixture')) body.dataset.error = 'no-webgpu';
-        addEventListener('error', (e) => { if (e.target instanceof HTMLScriptElement) body.dataset.error = 'a file did not arrive. Check your connection and reload.'; }, true);
+        addEventListener('error', (e) => { if (e.target instanceof HTMLScriptElement) missing(e); }, true);
         if (matchMedia('(prefers-reduced-motion: reduce)').matches) root.dataset.calm = '';
       })();
     </script>
     <script type="module">
-      if (import.meta.env.DEV && location.search.includes('fixture')) import('/src/ui/dev/fixture.ts');
-      else import('/src/main.ts');
+      if (import.meta.env.DEV && location.search.includes('fixture')) import('/src/ui/dev/fixture.ts').catch(missing);
+      else import('/src/main.ts').catch(missing);
     </script>
   </body>
 </html>
