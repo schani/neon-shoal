@@ -83,7 +83,6 @@ export class Fleet {
   private readonly ball = new Sphere();
   private readonly sparks: Sparks;
   private readonly exhaust: Exhaust;
-  private readonly specks: readonly Mesh[];
 
   constructor(
     private readonly scene: Scene,
@@ -99,7 +98,7 @@ export class Fleet {
     this.sparks = new Sparks(fog);
     this.exhaust = new Exhaust(fog);
     scene.add(this.sparks.mesh, this.exhaust.mesh);
-    this.specks = this.makeSpecks();
+    this.addSpecks();
     void this.load(art);
     PictureQueue.of(gpuDevice(gi.renderer)).each((sight) => this.measure(sight));
   }
@@ -162,7 +161,6 @@ export class Fleet {
   /** Hand this frame's places to the GPU. `height` is that of the picture in pixels. */
   update(camera: PerspectiveCamera, height: number): void {
     const { data, frustum } = this;
-    for (const m of this.specks) m.visible = false;
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     const eye = camera.position;
@@ -220,8 +218,10 @@ export class Fleet {
 
   private async load(art: TextureArray): Promise<void> {
     [ART, GRIME].forEach((page, i) => void art.load(i, page).catch((e: unknown) => console.warn(e)));
-    for (const tier of TIERS)
+    for (const tier of TIERS) {
+      if (tier === 'near') await PictureQueue.of(gpuDevice(this.gi.renderer)).shown;
       for (const model of MODELS) await loadModel(model, tier).then((shape) => this.take(model, shape)).catch((e: unknown) => console.warn(`vehicle ${model}.${tier} is missing:`, e));
+    }
   }
 
   private mesh(attributes: Record<string, BufferAttribute>, index: BufferAttribute, [first, count]: readonly [number, number], material: NodeMaterial, name: string): Mesh {
@@ -239,13 +239,13 @@ export class Fleet {
     return out;
   }
 
-  /** A speck in each material, there while shaders are compiled, so that the first car to appear stalls nothing. */
-  private makeSpecks(): Mesh[] {
+  /** A speck in each material, never seen, so that shaders are compiled before the first car arrives. */
+  private addSpecks(): void {
     const attributes = {
       position: new BufferAttribute(new Float32Array(9), 3), normal: new BufferAttribute(new Int16Array(12), 4, true), facts: new BufferAttribute(new Uint32Array(3), 1), uv: new BufferAttribute(new Uint16Array(6), 2, true),
       who: new InstancedBufferAttribute(new Uint32Array(1), 1),
     };
-    return [this.body, this.glass].map((m, i) => Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { count: 1, visible: true, castShadow: !i }));
+    for (const m of [this.body, this.glass]) Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { count: 1, castShadow: m === this.body });
   }
 
   private take(model: Model, { info, vertices, index }: Shape): void {

@@ -148,7 +148,7 @@ export class People {
     this.wardrobe = new Wardrobe(this.crowd);
     this.throng = this.wardrobe.throng = new Throng(this.crowd.walkers, this.sight, this.wardrobe, CAST);
     this.audible = { walkers: this.crowd.walkers, present: (i) => this.throng.present(i) };
-    engine.loading.push(this.crowd.ready);
+    engine.await(this.crowd);
   }
 
   *rebuild(tier: number, fresh: boolean): Generator<void> {

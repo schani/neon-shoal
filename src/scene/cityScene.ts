@@ -114,6 +114,8 @@ export class CityScene {
   private readonly site: Site;
   private readonly shoreline: Shoreline;
   private reservedKey = '';
+  /** The first picture has been shown. */
+  private warm = false;
   /** Edits of a city that is still being drawn. */
   private readonly arriving: Edit[] = [];
   /** Frames until life hears of an edit: one later, to keep the edit's own frame short. */
@@ -160,8 +162,8 @@ export class CityScene {
       this.reservedKey = key;
     }
     this.engine.env.homely = homely(this.town.roomCount());
-    const swift = edits.length <= MANY || this.flourish;
-    const changed = this.architecture.flush(swift ? 0 : undefined);
+    const later = edits.length <= MANY || this.flourish || !this.warm;
+    const changed = this.architecture.flush(later ? 0 : undefined);
     this.formationView.rebuild(this.formations);
     if (changed) this.redrawn(changed);
     if (this.lensField) this.setLens(this.lensField);
@@ -414,9 +416,19 @@ export class CityScene {
   }
 
   /** Get everything the first picture needs. Progress runs 0..1. */
-  warmup(onProgress: (progress: number) => void): Promise<void> {
+  async warmup(onProgress: (progress: number) => void): Promise<void> {
     this.moveCamera(0);
-    return this.engine.warmup(onProgress);
+    await this.engine.warmup(this.build(), onProgress);
+    this.warm = true;
+  }
+
+  /** Draw the town in slices, so that everything else can load meanwhile. */
+  private async build(): Promise<void> {
+    while (this.architecture.behind) {
+      const changed = this.architecture.flush(LOADING);
+      if (changed) this.redrawn(changed);
+      await new Promise((next) => setTimeout(next));
+    }
   }
 
   update(dt: number): void {

@@ -54,6 +54,7 @@ export class Flocks {
     private readonly chart: Chart,
   ) {
     this.bodies = new Birds(engine.renderer, engine.scene, engine.gi, MAX);
+    engine.await(this.bodies);
   }
 
   replan(tier: number): void {

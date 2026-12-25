@@ -112,10 +112,8 @@ export class TextureArray {
       waiters: [],
       planes: options.planes,
       width: () => (this.next ?? this.gpu).width,
-      write: async (image, encoder) => {
-        let pixels = 0;
-        for (const target of [this.gpu, this.next]) if (target) pixels += await encoder.write(target, layer, options.kind, image, options);
-        return pixels;
+      write: async (image, encoder, turn, most) => {
+        for (const target of [this.gpu, this.next]) if (target) await encoder.write(target, layer, options.kind, image, options, turn, most);
       },
     };
     return this.queue.add((this.pictures[layer] = p));
