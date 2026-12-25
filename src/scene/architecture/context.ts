@@ -1,5 +1,6 @@
 import type { MeshWriter } from '../../engine';
 import type { CornerKind, StyleId, Swatch, Town, Wall } from '../../model';
+import type { Building, Piece } from './parts/common/variety';
 
 /**
  * What a style may look at. Geometry is cached per room, so it may depend only on this context
@@ -12,6 +13,7 @@ export interface RoomCtx {
   style: StyleId;
   hue: number;
   swatch: Swatch;
+  building: Building;
   /** Inset footprint, world xz × 4, corner k at [2k, 2k+1]. */
   foot: Float32Array;
   /** Per corner, xz: foot + out * d is the outline pushed d metres outwards. Zero where the corner is inside the building. */
@@ -107,6 +109,10 @@ export interface StyleBuilder {
   pitch?: number;
   /** Hash of anything else the geometry depends on, within the cells sharing a vertex. Must be cheap. */
   key?(town: Town, cell: number, level: number): number;
+  /** How many kinds of building it has. */
+  families?: number;
+  /** What a wall will show, for tests that no two storeys and no two neighbours look alike. */
+  layout?(c: WallCtx): readonly Piece[];
   /** `wall` closes the strip down to the storey below by itself. */
   seals?: true;
 }

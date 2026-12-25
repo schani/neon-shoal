@@ -86,6 +86,11 @@ export class LampShadows {
     for (const s of this.slots) if (s.id >= 0 && lights[s.id] && near(lights[s.id]!)) s.dirty = true;
   }
 
+  /** Things that cast shadows changed anywhere. */
+  refresh(): void {
+    for (const s of this.slots) s.dirty = s.id >= 0;
+  }
+
   /** A lamp is gone, or another one took its id. */
   release(id: number): void {
     for (const s of this.slots)

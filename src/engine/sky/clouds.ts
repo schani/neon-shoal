@@ -23,6 +23,8 @@ const BEND = 0.035;
 const SIGMA = 0.021;
 /** Clouds sail faster than the wind on the ground. */
 const PACE = 3;
+/** Metres the wind pushes a cloud over per metre of height. */
+const LEAN: N = vec2(0.8, 0.5);
 /** Heading of the brightest district across the bay, whose light rakes the underside of the deck. */
 const TOWN = [0.62, -0.78] as const;
 
@@ -97,10 +99,10 @@ export class Clouds {
   /** Density 0..1 at `p` metres, y above the base, under a given coverage. */
   private density(p: N, cover: N, fine: boolean): N {
     const h: N = p.y.div(TOP - BASE).toVar();
-    const lean: N = vec3(p.x.sub(p.y.mul(0.5)), p.y.mul(1.35), p.z.sub(p.y.mul(0.3))).toVar();
+    const lean: N = vec3(p.x.sub(p.y.mul(LEAN.x)), p.y.mul(2.2), p.z.sub(p.y.mul(LEAN.y))).toVar();
     const crown: N = cover.mul(0.62).add(0.36);
     const profile: N = smoothstep(0, 0.16, h).mul(smoothstep(crown, crown.mul(0.5), h));
-    const shape: N = block(this.volume, lean.div(1630)).r.mul(0.6).add(block(this.volume, lean.mul(vec3(1, 1.7, 1)).div(470).add(0.4)).r.mul(0.4));
+    const shape: N = block(this.volume, lean.div(1630)).r.mul(0.6).add(block(this.volume, lean.mul(vec3(1, 1.2, 1)).div(470).add(0.4)).r.mul(0.4));
     const body: N = remap(shape, cover.mul(profile).mul(0.88).oneMinus()).mul(cover.mul(0.6).add(0.4)).toVar();
     if (!fine) return body;
     const wisps: N = block(this.volume, lean.div(370).add(0.31)).g.mul(0.6).add(block(this.volume, lean.div(113)).g.mul(0.4));
@@ -135,7 +137,7 @@ export class Clouds {
       const h: N = reach.div(span).toVar();
       const flat: N = dir.xz.mul(near.add(reach)).toVar();
       const p: N = vec3(flat.x.sub(this.drawn.x), reach.mul(bend), flat.y.sub(this.drawn.y)).toVar();
-      const cover: N = coverage(noise, p.xz).toVar();
+      const cover: N = coverage(noise, p.xz.sub(p.y.mul(LEAN))).toVar();
       const d: N = this.density(p, cover, true).toVar();
       If(d.lessThan(0.003), () => {
         empty.addAssign(1);
