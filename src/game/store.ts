@@ -1,5 +1,6 @@
 import { FORMATION_KINDS, type FormationKind, type StyleId } from '../model';
 import type { SaveSlot, Settings, WeatherId } from './api';
+import { type Lesson, LESSONS } from './coach';
 import type { WishState } from './wishes';
 
 const VERSION = 1;
@@ -29,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   wishes: true,
   shake: 0.5,
   invertY: false,
+  sensitivity: 0.5,
   reducedMotion: false,
 };
 
@@ -67,6 +69,15 @@ export class Store {
 
   keepFound(kinds: ReadonlySet<FormationKind>): boolean {
     return this.write('codex', [...kinds]);
+  }
+
+  lessons(): Lesson[] {
+    const saved = this.read<unknown>('lessons');
+    return LESSONS.filter((l) => Array.isArray(saved) && saved.includes(l));
+  }
+
+  keepLessons(known: readonly Lesson[]): boolean {
+    return this.write('lessons', known);
   }
 
   autosave(): CitySave | null {

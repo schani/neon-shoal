@@ -2,6 +2,7 @@ import type { Condition, Resident } from '../../game';
 import { FORMATION_JA, JA } from '../art/captions';
 import { portraitMarkup } from '../art/portraits';
 import { hoverSound, type Ui } from '../core/context';
+import { onHover } from '../core/tips';
 import { attr, h, hex, icon, ja } from '../core/dom';
 import { FIELDS } from './lens';
 
@@ -13,6 +14,11 @@ interface Ticket {
 
 const STAMP_MS = 1900;
 const LEAVE_MS = 260;
+/** How long a new card shows its whole text, and a changed bar which way it went. */
+const PEEK_MS = 5200;
+const CUE_MS = 1300;
+/** People who hold their card open until they are housed. */
+const NEWCOMERS = 3;
 
 /** Ticket stubs along the left edge: one per wish, then a curled one for everybody whose home stopped working. */
 export function mountWishes(ui: Ui): void {
@@ -87,21 +93,33 @@ function ticket(ui: Ui, first: Resident): Ticket {
   const el = h('li.ticket', { style: `--c:${hex(first.color)}` }, h('div.paper', {}, tag, stub, detail, h('span.stamp', { 'aria-hidden': 'true' }, h('b', {}, 'At home'), ja(JA.settled))));
   hoverSound(ui, stub);
 
+  // The first few people are the tutorial; later cards open for a moment and fold up.
+  const newcomer = store.view.tier.index === 0 && store.view.tier.content < NEWCOMERS && innerWidth > 700 && innerHeight > 640;
+  let held = true;
   const expand = (on: boolean) => {
-    el.classList.toggle('open', on);
-    attr(stub, 'aria-expanded', String(on));
+    el.classList.toggle('open', on || held);
+    attr(stub, 'aria-expanded', String(on || held));
   };
+  const peek = newcomer ? 0 : window.setTimeout(() => {
+    held = false;
+    expand(el.matches(':hover') || el.contains(document.activeElement));
+  }, PEEK_MS);
   el.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && expand(true));
   el.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !el.contains(document.activeElement) && expand(false));
   el.addEventListener('focusin', () => expand(true));
   el.addEventListener('focusout', (e) => !el.contains(e.relatedTarget as Node | null) && !el.matches(':hover') && expand(false));
   expand(false);
 
+  let weighing = false;
   let bars: ReturnType<typeof condition>[] = [];
   const stops: (() => void)[] = [];
   return {
     el,
-    dispose: () => stops.forEach((stop) => stop()),
+    dispose: () => {
+      clearTimeout(peek);
+      if (weighing) game.weigh(null);
+      stops.forEach((stop) => stop());
+    },
     update(r) {
       const restless = r.state === 'restless';
       el.classList.toggle('restless', restless);
@@ -109,7 +127,7 @@ function ticket(ui: Ui, first: Resident): Ticket {
       tag.replaceChildren(restless ? 'Restless' : 'Looking for a home', ja(JA.wish));
       skip.hidden = restless;
       if (bars.length !== r.conditions.length) {
-        bars = r.conditions.map((c) => condition(ui, c));
+        bars = r.conditions.map((c, i) => condition(ui, c, i));
         rows.replaceChildren(...bars.map((b) => b.row));
         pips.replaceChildren(...bars.map((b) => b.pip));
       }
@@ -119,7 +137,7 @@ function ticket(ui: Ui, first: Resident): Ticket {
   };
 
   /** One line of the ask: a live bar, and a shortcut to the lens or guide plate that explains it. */
-  function condition(u: Ui, c: Condition) {
+  function condition(u: Ui, c: Condition, index: number) {
     const pip = h('i.pip');
     const bar = h('span.bar', {}, h('i'));
     const text = h('span');
@@ -134,7 +152,22 @@ function ticket(ui: Ui, first: Resident): Ticket {
       } }, icon(field));
       stops.push(store.watch((v) => v.lens === field, (on) => attr(aid!, 'aria-pressed', String(on))));
     }
-    const row = h('li', {}, h('span.mark', {}, icon('check')), line, aid, bar);
+    const how = h('small.how');
+    if (c.formation)
+      stops.push(store.watch((v) => v.codex.find((e) => e.kind === c.formation)!, (e) => {
+        how.textContent = e.count ? '' : e.hint;
+      }));
+    const row = h('li', {}, h('span.mark', {}, icon('check')), line, aid, bar, how);
+    const weigh = (on: boolean) => {
+      if (on === weighing) return;
+      weighing = on;
+      row.classList.toggle('weighing', on);
+      u.game.weigh(on ? id : null, index);
+    };
+    onHover(row, () => weigh(true));
+    row.addEventListener('pointerleave', () => weigh(false));
+    let last = c.progress;
+    let cue = 0;
     return {
       row,
       pip,
@@ -143,6 +176,15 @@ function ticket(ui: Ui, first: Resident): Ticket {
         row.classList.toggle('met', n.met);
         for (const x of [row, pip]) x.style.setProperty('--v', String(n.met ? 1 : Math.min(0.96, n.progress)));
         pip.classList.toggle('met', n.met);
+        if (Math.abs(n.progress - last) > 0.005) {
+          clearTimeout(cue);
+          const up = n.progress > last;
+          const clear = () => [row, pip].forEach((x) => x.classList.remove('up', 'down'));
+          clear();
+          for (const x of [row, pip]) x.classList.add(up ? 'up' : 'down');
+          cue = window.setTimeout(clear, CUE_MS);
+        }
+        last = n.progress;
       },
     };
   }

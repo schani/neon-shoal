@@ -3,7 +3,7 @@ import { uniform } from 'three/tsl';
 import { AudioEngine } from './audio/audio';
 import { Environment } from './environment';
 import { Fog } from './fog/fog';
-import { Mat, mergeChunks, MeshWriter, type Stream, STREAMS } from './geometry/meshWriter';
+import { castsShadow, Mat, mergeChunks, MeshWriter, type Stream, STREAMS } from './geometry/meshWriter';
 import { RadianceVolume } from './gi/radianceVolume';
 import { G } from './globals';
 import type { Lights } from './lights/lights';
@@ -123,7 +123,8 @@ export class Engine {
     const samples = STREAMS.map((s) => {
       const mesh = new Mesh(mergeChunks([chunks[s]!]), this.city[s]);
       mesh.frustumCulled = false;
-      mesh.castShadow = mesh.receiveShadow = s !== 'holo';
+      mesh.castShadow = castsShadow(s);
+      mesh.receiveShadow = s !== 'holo';
       return mesh;
     });
     this.scene.add(...samples);

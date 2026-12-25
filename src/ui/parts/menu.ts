@@ -129,7 +129,7 @@ function settings(ui: Ui, page: HTMLElement): void {
   }
   roving(quality);
 
-  type Level = 'master' | 'music' | 'effects' | 'ambience' | 'shake';
+  type Level = 'master' | 'music' | 'effects' | 'ambience' | 'shake' | 'sensitivity';
   const level = (id: Level, label: string) => {
     const input = h('input', { type: 'range', min: 0, max: 100, step: 1 });
     const out = h('output.led');
@@ -161,7 +161,7 @@ function settings(ui: Ui, page: HTMLElement): void {
   page.append(
     section('Picture', '', quality, fps),
     section('Sound', '', level('master', 'Everything'), level('music', 'Music'), level('effects', 'Effects'), level('ambience', 'Harbour')),
-    section('Play', '', flag('wishes', 'Residents’ wishes', 'Off leaves a sandbox without goals'), flag('invertY', 'Invert looking up and down', 'On foot'), flag('reducedMotion', 'Less motion', 'Signs and camera stay still'), level('shake', 'Camera shake')),
+    section('Play', '', flag('wishes', 'Residents’ wishes', 'Off leaves a sandbox without goals'), flag('invertY', 'Invert looking up and down', 'On foot'), flag('reducedMotion', 'Less motion', 'Signs and camera stay still'), level('sensitivity', 'Look speed on foot'), level('shake', 'Camera shake')),
   );
 }
 

@@ -1,12 +1,10 @@
 import type { PhotoState } from '../../game';
+import { LENSES } from '../../game/api';
 import { JA } from '../art/captions';
 import { hoverSound, iconKey, onlyIn, type Ui } from '../core/context';
 import { attr, clamp, h, icon, roving } from '../core/dom';
 
-type Dial = 'aperture' | 'focus' | 'exposure' | 'fov' | 'roll';
-
-/** 24 mm tall frame. */
-const focal = (fov: number): number => 12 / Math.tan((fov * Math.PI) / 360);
+type Dial = 'aperture' | 'focus' | 'exposure' | 'roll';
 
 interface DialSpec {
   id: Dial;
@@ -24,7 +22,6 @@ const DIALS: readonly DialSpec[] = [
   { id: 'aperture', name: 'Aperture', min: 1.2, max: 16, log: true, read: (v) => `f/${v < 10 ? v.toFixed(1) : v.toFixed(0)}` },
   { id: 'focus', name: 'Focus', min: 1, max: 400, log: true, read: (v) => (v >= 395 ? '∞' : `${v < 10 ? v.toFixed(1) : v.toFixed(0)} m`) },
   { id: 'exposure', name: 'Exposure', min: -2, max: 2, rest: 0, read: (v) => `${v > 0.04 ? '+' : v < -0.04 ? '−' : ''}${Math.abs(v).toFixed(1)}` },
-  { id: 'fov', name: 'Lens', min: 80, max: 12, log: true, read: (v) => `${focal(v).toFixed(0)} mm` },
   { id: 'roll', name: 'Roll', min: -30, max: 30, rest: 0, read: (v) => `${v > 0.4 ? '+' : v < -0.4 ? '−' : ''}${Math.abs(v).toFixed(0)}°` },
 ];
 
@@ -46,7 +43,9 @@ export function mountPhoto(ui: Ui): void {
   store.watch((v) => v.photo.roll, (r) => finder.classList.toggle('level', Math.abs(r) < 0.5));
 
   const back = iconKey(ui, { icon: 'back', tip: { title: 'Back to building', key: 'Esc' }, onclick: () => game.build() });
-  const dials = h('div.dials', {}, ...DIALS.map((d) => ruler(ui, d)));
+  const matte = h('div.matte', { 'aria-hidden': 'true' });
+  store.watch((v) => v.mode === 'photo' && v.photo.scope, (on) => matte.classList.toggle('on', on));
+  const dials = h('div.dials', {}, bag(ui), ...DIALS.map((d) => ruler(ui, d)));
   const strips = h('div.strips.scroll', { role: 'radiogroup', 'aria-label': 'Film' });
   store.watch((v) => v.photo.grades, (grades) => {
     strips.replaceChildren(...grades.map((g) => {
@@ -83,7 +82,7 @@ export function mountPhoto(ui: Ui): void {
   const flash = h('div.flash', { 'aria-hidden': 'true' });
 
   const camera = h('section.camera.plate.dock', { 'aria-label': 'Camera' }, back, h('div.camera-mid', {}, dials, strips), shutter);
-  ui.root.append(finder, flash, camera);
+  ui.root.append(matte, finder, flash, camera);
   onlyIn(ui, camera, 'photo');
   onlyIn(ui, finder, 'photo');
   game.onEvent((e) => {
@@ -92,6 +91,27 @@ export function mountPhoto(ui: Ui): void {
   store.watch((v) => v.mode, (m) => {
     if (m !== 'photo') ui.root.querySelector('.print-veil')?.remove();
   });
+}
+
+/** Four fixed lenses, and the wide anamorphic frame. */
+function bag(ui: Ui): HTMLElement {
+  const { store, game } = ui;
+  const lenses = h('span.primes', { role: 'radiogroup', 'aria-label': 'Lens, in millimetres' });
+  for (const mm of LENSES) {
+    const b = h('button', { type: 'button', role: 'radio', onclick: () => {
+      game.uiSound('select');
+      game.setPhoto({ lens: mm });
+    } }, String(mm));
+    store.watch((v) => v.photo.lens === mm, (on) => attr(b, 'aria-checked', String(on)));
+    lenses.append(b);
+  }
+  roving(lenses);
+  const scope = h('button.scope', { type: 'button', role: 'switch', 'aria-label': 'Anamorphic frame, 2.39 to 1', onclick: () => {
+    game.uiSound('select');
+    game.setPhoto({ scope: !store.view.photo.scope });
+  } }, '2.39');
+  store.watch((v) => v.photo.scope, (on) => attr(scope, 'aria-checked', String(on)));
+  return h('div.ruler.bag', {}, h('span', {}, 'Lens'), h('span.led', {}, 'mm'), h('span.primes-row', {}, lenses, scope));
 }
 
 function ruler(ui: Ui, d: DialSpec): HTMLElement {
