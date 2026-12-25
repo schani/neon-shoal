@@ -1,4 +1,4 @@
-/** Twelve-metre city bus on lift skirts, lit from inside, people on their way home. */
+/** Twelve-metre city bus on lift skirts with jets between them, lit from inside, people on their way home. */
 import { ART } from '../art.mjs';
 import { move, spin, tube } from '../forms.mjs';
 import { Craft } from '../kit.mjs';
@@ -38,12 +38,15 @@ export function bus(quick = 1) {
   c.solid('trim', sheet(openings, 0.02).and(shell.grow(0.009).shell(0.032), 0.003), { h: 0.8, last: 2 });
   c.solid('trim', join([side.grow(0.014).shell(0.03).and(box(4, 0.07, 11.4, 0.02).at(0, 0.56, 0), 0.006).cut(within(0.8)), bow.grow(0.06).shell(0.09).and(box(2.3, 0.2, 2, 0.05).at(0, 0.5, 5.4), 0.02).and(side.grow(0.02), 0.05), box(2.3, 0.2, 0.1, 0.03).at(0, 0.52, -6.0)]), { last: 2 });
 
-  // Lift skirts: three long units a side in a frame below the floor.
+  // Lift skirts: three long units a side in a frame below the floor, and three jets a side, turned a little aft.
   const lifts = [-4.1, -1.2, 1.7].flatMap((z) => [[0.66, z]]);
-  c.solid('iron', join([...lifts.map(([x, z]) => sheet(box(0.86, 0.34, 2.5, 0.06), 0.02).and(below(0.1)).at(x, 0.26, z).mirror()), box(2.3, 0.08, 11.4, 0.02).at(0, 0.42, -0.1), box(0.3, 0.2, 9, 0.04).at(0, 0.3, -0.8)]), { last: 2 });
-  c.solid('steel', join(lifts.map(([x, z]) => box(0.82, 0.11, 0.014, 0.003).turn('x', 26).repeat('z', 0.12, 20).at(x, 0.28, z).mirror())), { h: 0.7, last: 1 });
-  c.solid('glow', join(lifts.map(([x, z]) => box(0.8, 0.04, 2.4).at(x, 0.36, z).mirror())), { last: 3 });
-  for (const z of [-4.1, -1.2, 1.7]) c.lamp('lift', [0, 0.16, z], [0, -1, 0], { r: 0.8 });
+  c.solid('iron', join([...lifts.map(([x, z]) => sheet(box(0.86, 0.34, 2.0, 0.06), 0.02).and(below(0.1)).at(x, 0.26, z).mirror()), box(2.3, 0.08, 11.4, 0.02).at(0, 0.42, -0.1), box(0.3, 0.2, 9, 0.04).at(0, 0.3, -0.8)]), { last: 2 });
+  c.solid('steel', join(lifts.map(([x, z]) => box(0.82, 0.11, 0.014, 0.003).turn('x', 26).repeat('z', 0.12, 16).at(x, 0.28, z).mirror())), { h: 0.7, last: 1 });
+  c.solid('glow', join(lifts.map(([x, z]) => box(0.8, 0.04, 1.9).at(x, 0.36, z).mirror())), { last: 3 });
+  for (const z of [-2.65, 0.25, 3.2]) {
+    jet(c, 0.92, 0.02, z - 0.06, 0.24, 0.46, { down: 20 });
+    c.solid('steel', join([rod('x', 0.07, 0.62, 0.01).at(0.92, 0.26, z + 0.03), ...[0.64, 1.2].map((x) => limb([x, 0.26, z + 0.03], [x, 0.5, z + 0.16], 0.034, 0.045))]).mirror(), { h: 0.7, last: 2 });
+  }
   jet(c, 0.84, 0.78, -6.02, 0.17, 0.4);
 
   // Inside: floor, ceiling lights, seats two and two, poles, people.

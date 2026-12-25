@@ -77,12 +77,12 @@ fn signFace(f: Frag, e: Env, art: texture_2d_array<f32>, artS: sampler, relief: 
   return o;
 }
 
-/** Glass tube or LED strip: the gas burns white in the middle and shows its colour where the glass turns away. */
+/** Glass tube or LED strip. In a tube the gas burns white, and shows its colour where the glass turns away. */
 fn neonTube(f: Frag, e: Env) -> Surf {
   let nv = max(dot(f.N, f.V), 0.0); let power = max(f.glow * f.glow * 32.0, 1.2) * mix(0.6, 1.0, e.night) * signBeat(f.seed, e.time);
-  let c = f.tint / max(max(f.tint.r, f.tint.g), max(f.tint.b, 1e-3)); let core = mix(0.45, smoothstep(0.45, 0.95, nv), smoothstep(30.0, 8.0, f.dist));
+  let c = f.tint / max(max(f.tint.r, f.tint.g), max(f.tint.b, 1e-3)); let core = mix(0.45, smoothstep(0.35, 0.8, nv), smoothstep(30.0, 8.0, f.dist));
   var o: Surf;
-  o.glow = mix(c * c, mix(c, vec3f(1), 0.7), core) * power * (0.55 + 0.6 * core);
+  o.glow = mix(c * c, mix(c, vec3f(1), mix(0.7, 0.5, f.curved)), core) * power * (0.55 + mix(0.6, 1.7, f.curved) * core);
   o.albedo = f.tint * 0.2 + 0.02; o.metal = 0.0; o.normal = f.N; o.rough = 0.1; o.ao = f.ao; o.f0 = vec3f(0.045); o.soft = 0.0;
   return o;
 }

@@ -4,7 +4,7 @@ import type { DeckCtx } from '../../context';
 import { type Post, postMayStand } from '../../streetPlan';
 import { characterAt, lamplightAt } from './character';
 import { dress, LAMP_POSTS, LAMPS_IN, type LampState } from './lampPosts';
-import { AQUA, AQUA_TUBE, FLUORESCENT, nits, ROSE_TUBE, SODIUM, TUNGSTEN } from './lamps';
+import { FLUORESCENT, SODIUM, TUNGSTEN } from './lamps';
 import type { Paving } from './paving';
 import { perDistrict, spread } from './spread';
 
@@ -12,8 +12,6 @@ type V3 = readonly [number, number, number];
 
 const WIRED = new Set<StyleId>([0, 1]);
 const TIDY = new Set<StyleId>([2]);
-/** Districts that hang tubes over their streets instead of bulbs. */
-const NEON = new Set<StyleId>([5]);
 /** One lamp in ten flickers, one is dead, never two close together. */
 const STATES: readonly LampState[] = ['dead', 'flicker', 'lit', 'lit', 'lit', 'lit', 'lit', 'lit', 'lit', 'lit'];
 
@@ -77,33 +75,11 @@ export function posts(w: MeshWriter, c: DeckCtx, p: Paving): void {
     bundle(w, from, to, hash(u, v, 822));
   }
   const character = characterAt(c.style, c.cx, c.cz);
-  if (c.reserved || (character !== 'market' && !(NEON.has(c.style) && character !== 'service'))) return;
+  if (c.reserved || character !== 'market') return;
   const [a, b] = c.crnd(230) < 0.5 ? [0, 2] : [1, 3];
   const [from, to] = [walls[a!], walls[b!]];
   if (!from || !to) return;
-  if (NEON.has(c.style) && c.crnd(232) < 0.7) wave(w, from, to, lamplightAt(c.style, c.cx, c.cz) === AQUA ? [AQUA_TUBE, ROSE_TUBE] : [ROSE_TUBE, AQUA_TUBE], c.crnd(231));
-  else festoon(w, from, to, c.crnd(231));
-}
-
-/** Bent tubes on two wires across the street, one colour above the other. */
-function wave(w: MeshWriter, a: V3, b: V3, colors: readonly [number, number], seed: number): void {
-  const span = Math.hypot(b[0] - a[0], b[2] - a[2]);
-  const at = (t: number, up: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + 0.5 + up, a[2] + (b[2] - a[2]) * t];
-  w.stream('detail').surface(Mat.steel, 0x8d9092, { wear: 0.7 });
-  for (const up of [-0.3, 0.3]) w.tube([at(0, up), at(1, up)], 0.005, 3);
-  const n = Math.max(1, Math.floor((span - 1) / 1.7));
-  colors.forEach((color, i) => {
-    w.stream('core');
-    for (let j = 0; j < n; j++) {
-      // One piece in seven has died.
-      const dead = (seed * 23 + j * 0.618 + i * 0.29) % 1 < 0.14;
-      w.surface(dead ? Mat.plastic : Mat.neon, dead ? 0x9a9c98 : color, { glow: dead ? 0 : 0.5 });
-      const [t0, t1] = [0, 1].map((e) => 0.5 + ((j + e - n / 2) * 1.7 - (e - 0.5) * 0.12) / span) as [number, number];
-      w.tube(Array.from({ length: 13 }, (_, q) => at(t0 + ((t1 - t0) * q) / 12, Math.sin((q / 12) * 6.2832) * (0.12 + seed * 0.1) + (i ? -0.11 : 0.11))), 0.016, 4);
-    }
-    const [x, y, z] = at(0.5, i ? -0.3 : 0.3);
-    w.light('tube', x, y, z, { color, power: nits(0.5) * 1.3, along: [(b[0] - a[0]) / span, 0, (b[2] - a[2]) / span], w: Math.min(span, n * 1.7), h: 0.07, shadow: 0.4, range: 8 });
-  });
+  festoon(w, from, to, c.crnd(231));
 }
 
 /** Bulbs on a cord across a market street, a few of them gone. */

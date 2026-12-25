@@ -484,6 +484,8 @@ export class CityScene {
     lens.exposure = 0;
     const onFoot = G.street.value * (this.photo ? 0 : 1);
     lens.motionBlur = this.stillCamera ? 0 : MathUtils.lerp(0.2, 0.4, G.night.value) * onFoot;
+    // Seen from outside, what flies and floats blurs as at 24 frames a second and half a turn.
+    lens.exposed = this.stillCamera ? 0 : (1 - onFoot) / 48;
     const up = new Vector3(0, 0, -1).applyQuaternion(pose.rotation).y;
     const low = Math.max(onFoot, clamp01(1 - (pose.position.y - 3) / 12));
     lens.droplets = G.rain.value * (this.photo ? 0.3 : low * clamp01(up * 1.6 - 0.5) * 0.7);

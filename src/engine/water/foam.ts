@@ -7,10 +7,10 @@ import { SKY } from '../sky/skyState';
 
 /**
  * Share of a point covered by foam: wash where waves run against an open quay, froth on wakes, and white horses in a storm.
- * `fold`: crest sharpness. `ripple`: interactive wavelets. `shore`: metres to land. `gap`: metres to the solid seen through the water.
+ * `fold`: crest sharpness. `ripple`: interactive wavelets. `churned`: 0..1 behind a hull. `shore`: metres to land. `gap`: metres to the solid seen through the water.
  * `hit`: how hard waves strike the nearest land, 0 in a basin.
  */
-export const foamOn = (noise: StorageTexture, xz: N, slope: N, fold: N, ripple: N, shore: N, gap: N, hit: N, pixel: N): N => {
+export const foamOn = (noise: StorageTexture, xz: N, slope: N, fold: N, ripple: N, churned: N, shore: N, gap: N, hit: N, pixel: N): N => {
   const froth: N = tile(noise, xz.div(3.1).add(slope.mul(0.4)).add(vec2(G.time.mul(0.012), G.time.mul(-0.007)))).b.toVar();
   const wash: N = float(0).toVar();
   If(hit.greaterThan(0.02).and(shore.lessThan(4)), () => {
@@ -38,6 +38,6 @@ export const foamOn = (noise: StorageTexture, xz: N, slope: N, fold: N, ripple: 
     const lines: N = smoothstep(0.54, 0.86, tile(noise, downwind).b.add(lace.mul(0.2))).mul(smoothstep(-0.3, 0.9, fold)).mul(0.3);
     horses.assign(breaking.add(lines).mul(smoothstep(0.3, 0.9, SKY.swell)));
   });
-  const wake: N = smoothstep(0.09, 0.35, ripple.yz.length()).mul(smoothstep(0.45, 0.68, froth)).mul(0.5);
+  const wake: N = smoothstep(0.09, 0.35, ripple.yz.length()).mul(smoothstep(0.45, 0.68, froth)).mul(0.5).add(smoothstep(0.74, 1, churned).mul(smoothstep(0.5, 0.95, tile(noise, xz.div(1.3).add(slope)).b.mul(0.6).add(froth.mul(0.6)))).mul(0.4));
   return wash.add(horses).add(wake).mul(smoothstep(-0.9, -0.2, shore).max(float(0.35))).clamp(0, 1);
 };
