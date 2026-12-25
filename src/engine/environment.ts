@@ -157,6 +157,11 @@ export class Environment {
     zenith.add(slate.multiplyScalar(0.3));
     glow.multiplyScalar(1 - m.gloom * 0.85);
     sun.multiplyScalar(m.sun);
+    // Smog is dust: pale ochre by day, orange where only the city lights it.
+    const thick = (SKY.dust.value = MathUtils.smoothstep(m.haze, 0.62, 1));
+    dust.copy(DUST_DAY).lerp(DUST_NIGHT, night).multiplyScalar(mean);
+    horizon.lerp(dust, thick * 0.85);
+    zenith.lerp(dust.multiplyScalar(0.7), thick * 0.8);
 
     const day = MathUtils.clamp((h - 5.6) / (20.15 - 5.6), -0.3, 1.3);
     const sunEl = day < 0 || day > 1 ? -0.9 * (day < 0 ? -day : day - 1) : 0.92 * Math.sin(day * Math.PI) ** 0.8;
@@ -210,4 +215,7 @@ export class Environment {
 }
 
 const slate = new Color();
+const dust = new Color();
+const DUST_DAY = new Color(1.75, 1.2, 0.72);
+const DUST_NIGHT = new Color(8.5, 3, 0.62);
 const CITY_HAZE = new Color(0.05, 0.036, 0.029);
