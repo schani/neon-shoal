@@ -2,6 +2,8 @@ import type { Model } from './assets';
 
 /** What flies through exhaust and rain, in the order of its place on the page of dirt. */
 export const GRIMY: readonly Model[] = ['sedan', 'taxi', 'police', 'van', 'bus', 'lifter'];
+/** Place on the page, where buses are all streaked like the long one; -1 for what has none, -2 for wheels, which throw the street up to the knee. */
+export const dirtOf = (name: Model): number => (name === 'scooter' ? -2 : GRIMY.indexOf(name === 'shuttle' || name === 'tram' ? 'bus' : name));
 /** Pixels a side. */
 export const PAGE = 2048;
 /** Of one vehicle: its side over the whole width, below it the top and the tail. */

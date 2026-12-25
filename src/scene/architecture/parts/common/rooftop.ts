@@ -37,11 +37,11 @@ export function ventPipe(w: MeshWriter, x: number, z: number, h: number, r: numb
   if (steam) w.anchor('steam', x, h + 0.35, z, r * 3, 0xdfe6ea);
 }
 
-/** Sign or LED wall on a scaffold above an open roof edge, readable from the street and the air. */
-export function roofSign(w: MeshWriter, foot: ArrayLike<number>, k: number, y: number, height: number, seed: number, color: number): void {
+/** Sign or LED wall on a scaffold above an open roof edge, readable from the street and the air; `both` puts the name on its back as well. */
+export function roofSign(w: MeshWriter, foot: ArrayLike<number>, k: number, y: number, height: number, seed: number, color: number, both = false): void {
   const l = edgeOut(w, foot, k, y);
-  const film = (seed * 7.3) % 1 < 0.4 && l > 4 ? filmAt(foot[0]!, foot[1]!) : null;
-  const slot = film ? null : newSign(w, 'wide', { color, kinds: ['neon', 'channel', 'lightbox'] });
+  const film = !both && (seed * 7.3) % 1 < 0.4 && l > 4 ? filmAt(foot[0]!, foot[1]!) : null;
+  const slot = film ? null : newSign(w, 'wide', { color, kinds: both ? ['neon', 'channel'] : ['neon', 'channel', 'lightbox'] });
   const width = slot ? Math.min(l - 0.9, height * slot.aspect) : Math.min(l - 0.7, 6.4);
   const h = slot ? width / slot.aspect : width * 0.58;
   const x0 = (l - width) / 2;
@@ -57,6 +57,12 @@ export function roofSign(w: MeshWriter, foot: ArrayLike<number>, k: number, y: n
   for (const t of [0.2, 0.55, 0.9]) w.box(x0 - 0.12, y0 + h * t, z - 0.1, x0 + width + 0.12, y0 + h * t + 0.05, z - 0.03, 'k');
   if (slot) signBody(w, slot, l / 2, y0, width, { z: z - 0.03, seed });
   else screen(w, x0, y0, x0 + width, y0 + h, z, film!, seed);
+  if (both) {
+    w.push().translate(l / 2, 0, z - 0.14).rotate('y', Math.PI);
+    signBody(w, slot!, 0, y0, width, { seed });
+    w.pop();
+    return;
+  }
   w.stream('core').surface(Mat.galvanised, 0x5a5e60, { wear: 0.8 });
   w.quad([x0 + width, y0, z - 0.03], [x0, y0, z - 0.03], [x0, y0 + h, z - 0.03], [x0 + width, y0 + h, z - 0.03]);
 }

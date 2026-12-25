@@ -193,13 +193,24 @@ const CELLS = {
   droneCode: lines(260, 90, [['COURIER 0319', 0.5, 0.34, 38, STENCIL, WHITE], ['落下注意', 0.5, 0.76, 32, PLUS, '#d9a520']]),
   parcel: lines(300, 200, [['速達 EXPRESS', 0.5, 0.2, 40, DELA, RED], ['HANDLE WITH CARE', 0.5, 0.46, 30, PARK, BLACK], ['▌▌▏▌▏▏▌▌▏▌▏▌▌▏▌▏▌', 0.5, 0.76, 52, PARK, BLACK]]),
 };
+/** Added later, below the others, which models already refer to. */
+const ROUTES = {
+  shuttleFront: lit('8 夜市場 NIGHT MKT', '#8dffb0', 900, 110, 92),
+  shuttleSide: lit('8 夜市場', '#8dffb0', 420, 96, 80),
+  shuttleName: lines(900, 130, [['HILL SHUTTLE', 0.3, 0.52, 104, STENCIL, WHITE, { wide: 480, space: 4 }], ['坂の上循環', 0.8, 0.52, 78, DELA, WHITE, { wide: 330 }]]),
+  shuttleNumber: lines(200, 110, [['813', 0.5, 0.52, 92, STENCIL, WHITE]]),
+  tramFront: lit('63 天文台 OBSERVATORY', '#ffe9c8', 900, 110, 92),
+  tramSide: lit('63 天文台', '#ffe9c8', 420, 96, 80),
+  tramName: lines(900, 130, [['PEAK LINE', 0.2, 0.52, 104, STENCIL, WHITE, { wide: 330, space: 4 }], ['山頂電車 · SINCE 2031', 0.7, 0.52, 72, PLUS, WHITE, { wide: 500 }]]),
+  tramNumber: lines(200, 110, [['63-2', 0.5, 0.52, 92, STENCIL, WHITE]]),
+};
 
 // Tallest first, each as high up as it fits.
 const placed = {};
 const STEP = 4;
 const depth = new Array(SIZE / STEP).fill(0);
-const cells = Object.entries(CELLS).map(([name, c]) => [name, { ...c, w: Math.round(c.w * SCALE), h: Math.round(c.h * SCALE) }]);
-for (const [name, c] of cells.sort((a, b) => b[1].h - a[1].h || b[1].w - a[1].w)) {
+const sorted = (cells) => Object.entries(cells).map(([name, c]) => [name, { ...c, w: Math.round(c.w * SCALE), h: Math.round(c.h * SCALE) }]).sort((a, b) => b[1].h - a[1].h || b[1].w - a[1].w);
+for (const [name, c] of [...sorted(CELLS), ...sorted(ROUTES)]) {
   const n = Math.ceil((c.w + MARGIN * 2) / STEP);
   let best = [Infinity, 0];
   for (let i = 0; i + n <= depth.length; i++) {

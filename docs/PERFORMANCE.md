@@ -40,7 +40,7 @@ Milliseconds on the GPU, 'metropolis' at 21 h in a storm, M2 Max with nobody els
 | Everything else | 0.38 | 0.44 | 0.49 | 0.26 | 0.42 | 0.40 | 0.25 | 0.24 |
 | **All** | **11.4** | **10.3** | **11.8** | **11.9** | **7.3** | **6.8** | **8.3** | **8.7** |
 
-Clouds take 2 ms (Performance 0.6) in every other frame for two of about 2.6 seconds: 0.8 (0.25) on average, which 40 frames catch more or less of. Whoever walks or turns pays for motion blur: Develop then takes 1.8 to 3.5 ms at High.
+Clouds take 2 ms (Performance 0.6) in every other frame for two of about 2.6 seconds: 0.8 (0.25) on average, which 40 frames catch more or less of. Whoever walks or turns pays for motion blur on top: about 1 ms on a busy machine, not yet measured on a quiet one.
 
 From afar most of the opaque pass is geometry: 1 ms for a million triangles, whatever the resolution.
 

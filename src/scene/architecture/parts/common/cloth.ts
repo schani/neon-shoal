@@ -54,8 +54,29 @@ export function cloth(w: MeshWriter, x0: number, x1: number, y1: number, drop: n
   }
 }
 
-/** Washing as it comes: whites, denim, work clothes, one loud towel in ten. */
-const WASHING = [0xb9b4a6, 0xc9c5ba, 0x44505e, 0x2f3944, 0x6d6a62, 0x8a8478, 0x5d4a44, 0x3c4640, 0xa7a59c, 0x8c4a40] as const;
+/** Washing as it comes: whites, denim, work clothes, and something loud on every line. */
+const WASHING = [0xc9c4b6, 0xd6d2c8, 0x44587a, 0x2f3944, 0x6d6a62, 0xb84a3a, 0x5d4a44, 0x3c4640, 0xc9c5ba, 0xd0a848, 0x4a8f86, 0xc27f92, 0x3f6ea4, 0x7f9a5a] as const;
+
+/** A shirt on a hanger, in the current surface: a tee, a vest or one with long sleeves and buttons. */
+function shirt(w: MeshWriter, x: number, y: number, z: number, width: number, lean: number, r: (k: number) => number): void {
+  const long = r(0) < 0.4;
+  const vest = r(0) > 0.82;
+  const [b, neck] = [width * (vest ? 0.3 : 0.37), 0.075];
+  const [top, arm] = [y - 0.05, y - 0.1 - 0.03 * r(1)];
+  const both = (...q: (readonly [number, number, number])[]): void => void w.quad(q[0]!, q[1]!, q[2]!, q[3]!).quad(q[3]!, q[2]!, q[1]!, q[0]!);
+  cloth(w, x - b, x + b, arm - 0.02, 0.52 + 0.14 * r(2), z, { folds: 1.2 + 0.5 * r(3), depth: 0.016, lean, seed: r(4), taper: 1.05 + 0.1 * r(5) });
+  for (const e of [-1, 1]) {
+    // Shoulders fall away from the hanger, sleeves from the shoulders.
+    const at = (dx: number, py: number, pz = z): readonly [number, number, number] => [x + e * dx, py, pz];
+    both(at(0.02, arm - 0.02), at(b, arm - 0.02), at(vest ? neck + 0.05 : b, vest ? top : arm), at(neck, top));
+    if (vest) continue;
+    const down = long ? 0.42 + 0.06 * r(6) : 0.17 + 0.05 * r(6);
+    const out = down * (long ? 0.16 : 0.5);
+    both(at(b, arm - 0.17), at(b + out - 0.02, arm - 0.13 - down, z + lean), at(b + out + 0.1, arm - down, z + lean + 0.012), at(b, arm));
+  }
+  if (long) for (const s of [1, -1]) w.push().translate(x, 0, z).rotate('y', s > 0 ? 0 : Math.PI).box(-0.014, arm - 0.5, 0.004, 0.014, arm - 0.02, 0.022, 'ktb').pop();
+  w.surface(Mat.wood, 0x9a7a54).tube([[x - b + 0.02, arm + 0.005, z - 0.004], [x, top + 0.02, z - 0.004], [x, y + 0.02, z - 0.004]], 0.006, 3).tube([[x, top + 0.02, z - 0.004], [x + b - 0.02, arm + 0.005, z - 0.004]], 0.006, 3);
+}
 
 /** Shirts, trousers and towels on a rod from x0 to x1, hanging from y. `rnd` gives stable 0..1 values. */
 export function laundry(w: MeshWriter, x0: number, x1: number, y: number, z: number, rnd: (i: number) => number, density = 0.8): void {
@@ -71,16 +92,10 @@ export function laundry(w: MeshWriter, x0: number, x1: number, y: number, z: num
       const lean = (seed - 0.5) * 0.08;
       const m = x + width / 2;
       if (kind < 0.45) {
-        // Shirt on a hanger: sloping shoulders, short sleeves.
-        const [s, b] = [width / 2, width * 0.36];
-        cloth(w, m - b, m + b, y - 0.06, 0.62 + seed * 0.12, z, { folds: 1.4, depth: 0.03, lean, seed });
-        for (const e of [-1, 1]) {
-          const q = [[m + e * b, y - 0.06, z], [m + e * (s + 0.06), y - 0.27, z], [m + e * (s - 0.02), y - 0.36, z], [m + e * b, y - 0.3, z]] as const;
-          w.quad(q[0], q[1], q[2], q[3]).quad(q[3], q[2], q[1], q[0]);
-        }
+        shirt(w, m, y, z, width, lean, (k) => rnd(i * 7 + 100 + k));
       } else if (kind < 0.72) {
         const len = 0.82 + seed * 0.12;
-        for (const e of [0, 1]) cloth(w, m - width / 2 + (e * width) / 2 + 0.006, m - 0.006 + (e * width) / 2, y, len, z, { folds: 0.6, depth: 0.025, lean, seed: seed + e, taper: 0.8 });
+        for (const e of [0, 1]) cloth(w, m - width / 2 + (e * width) / 2 + 0.006, m - 0.006 + (e * width) / 2, y, len, z, { folds: 0.6, depth: 0.015, lean, seed: seed + e, taper: 0.8 });
       } else cloth(w, x, x + width, y, 0.55 + rnd(i * 7 + 5) * 0.5, z, { folds: 1.6, depth: 0.025, lean, seed });
     }
     x += width + 0.06 + rnd(i * 7 + 6) * 0.12;

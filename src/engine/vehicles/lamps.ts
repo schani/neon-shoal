@@ -31,6 +31,7 @@ const THROWS: Record<LampKind, Throw> = {
   tail: { color: RED, candela: 9, side: 26, range: 4.5, far: 60, pair: true },
   lift: { color: [1, 1, 1], candela: 70, side: 8, angle: 1.15, range: 11, far: 160, bounce: 0.5, pair: true },
   jet: { color: [1, 1, 1], candela: 60, side: 22, range: 6, far: 70, pair: true },
+  raft: { color: [1, 1, 1], candela: 1500, side: 0, angle: 1, range: 34, far: 260, bounce: 1 },
   sign: { color: [1, 0.72, 0.4], candela: 26, side: 9, range: 4, far: 45 },
   strobe: { color: [1, 1, 1], candela: 520, side: 60, range: 22, far: 160, bounce: 1 },
   search: { color: COLD, candela: 14000, side: 3, angle: 0.13, range: 60, far: 160 },
@@ -72,6 +73,7 @@ const powerOf = (v: Vehicle, kind: LampKind, left: boolean, time: number): numbe
       return v.lamps * 0.35 + v.brake;
     case 'lift':
     case 'jet':
+    case 'raft':
       return v.thrust;
     case 'cabin':
       return v.cabin;
@@ -85,7 +87,7 @@ const powerOf = (v: Vehicle, kind: LampKind, left: boolean, time: number): numbe
 };
 
 const tint = (v: Vehicle, kind: LampKind, lamp: Lamp, left: boolean): RGB => {
-  if (kind === 'lift' || kind === 'jet') return v.glow;
+  if (kind === 'lift' || kind === 'jet' || kind === 'raft') return v.glow;
   if (kind === 'strobe') return left ? RED : [0.05, 0.14, 1];
   return lamp.colour ?? THROWS[kind].color;
 };

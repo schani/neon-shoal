@@ -225,7 +225,7 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
   let wet = sky.y * smoothstep(-0.55, 0.2, up) * mix(0.25, 1.0, roofless) * smoothstep(0.12, 0.5, open_); let soot = vec3f(0.012, 0.011, 0.01); let dust = vec3f(0.085, 0.076, 0.064);
   if (shows == 0.0) {
     let recess = clamp(hollow * 1.1 + (1.0 - open_) * 0.45 + (0.4 - s.m.a) * 0.25, 0.0, 1.0) * (0.35 + 0.65 * dirt); alb = mix(alb, soot + alb * 0.12, recess * 0.85); rough = mix(rough, 0.8, recess * 0.7); clear *= 1.0 - recess * 0.8; metal *= 1.0 - recess * 0.7;
-    let film = clamp(dirt * select(0.3 * smoothstep(0.45, 0.85, big.r), 0.22 * smoothstep(1.1, 0.2, O.y), flies), 0.0, 0.8) * (1.0 - 0.35 * wet); alb = mix(alb, dust * 0.55, film * 0.75); clear *= 1.0 - film * 0.8; rough = mix(rough, 0.62, film);
+    let film = clamp(dirt * select(select(0.3 * smoothstep(0.45, 0.85, big.r), 1.15 * smoothstep(0.64, 0.16, O.y + (mid.r - 0.5) * 0.3 + (runs - 0.5) * 0.2), body.w < -1.5), 0.22 * smoothstep(1.1, 0.2, O.y), flies), 0.0, 0.8) * (1.0 - 0.35 * wet); alb = mix(alb, dust * 0.55, film * 0.75); clear *= 1.0 - film * 0.8; rough = mix(rough, 0.62, film);
     let settled = smoothstep(0.5, 0.95, up) * dirt * (1.0 - wet) * (0.3 + 0.5 * mid.r) * select(1.0, 0.35, flies); alb = mix(alb, dust, settled); clear *= 1.0 - settled; rough = mix(rough, 0.85, settled); metal *= 1.0 - max(film, settled);
     let streak = smoothstep(0.42, 0.85, runs * 0.8 + (big.g - 0.5) * 0.4 + hollow * 0.2) * upright * dirt * select(1.0, 0.0, flies); alb = mix(alb, alb * 0.5 + soot * 0.4, streak * 0.5); clear *= 1.0 - streak * 0.35;
     if (flies) {
@@ -261,7 +261,7 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
   let crowd = smoothstep(0.6, 1.0, lamps.z) * (1.0 - afloat);
   let reach = O + No * 0.25; let indoors = all(reach > low) && all(reach < high);
   if (indoors) { ao *= select(0.22, 0.5, afloat > 0.5); }
-  if (indoors || coat == ${Coat.cloth}u || coat == ${Coat.skin}u) { lit += alb * mix(vec3f(1.0, 0.78, 0.55), vec3f(0.82, 1.0, 0.93), step(0.55, seed)) * (0.4 + 0.6 * clamp(up, 0.0, 1.0) + 0.25 * clamp(-up, 0.0, 1.0)) * mix(0.5, 1.0, open_) * (lamps.z * select(0.6, 1.35 - smoothstep(0.7, 1.0, abs(O.z * 2.0 - high.z - low.z) / max(high.z - low.z, 0.1)), indoors) * (1.0 + 2.0 * crowd) + lamps.x * 0.03); }
+  if (indoors || coat == ${Coat.cloth}u || coat == ${Coat.skin}u) { lit += alb * mix(vec3f(1.0, 0.78 - 0.14 * crowd, 0.55 - 0.2 * crowd), vec3f(0.82, 1.0, 0.93), step(0.55, seed)) * (0.4 + 0.6 * clamp(up, 0.0, 1.0) + 0.25 * clamp(-up, 0.0, 1.0)) * mix(0.5, 1.0, open_) * (lamps.z * select(0.6, 1.35 - smoothstep(0.7, 1.0, abs(O.z * 2.0 - high.z - low.z) / max(high.z - low.z, 0.1)), indoors) * (1.0 + mix(20.0, 3.4, sky.x) * crowd) + lamps.x * 0.03); }
 
   // High above the roofs the city lights everything from below.
   if (afloat < 0.5) { let under = clamp(0.5 - 0.5 * up, 0.0, 1.0); lit += alb * vec3f(1.0, 0.64, 0.38) * 0.5 * under * sky.x * open_ * smoothstep(12.0, 45.0, P.y); }

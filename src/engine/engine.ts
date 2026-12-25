@@ -57,7 +57,7 @@ const WANTED_LIMITS = [
 ] as const;
 /** What the main pass takes, where WebGPU promises less. */
 const LEAST_LIMITS = [
-  ['maxSampledTexturesPerShaderStage', 20],
+  ['maxSampledTexturesPerShaderStage', 21],
   ['maxColorAttachmentBytesPerSample', 40],
 ] as const;
 
@@ -80,6 +80,7 @@ export class Engine {
   readonly gi: RadianceVolume;
   readonly fog: Fog;
   private readonly anim: PartAnim;
+  private readonly roofs: Roofs;
   /** Data overlay, pings and restless windows, per part. */
   readonly fieldLens: FieldLens;
   readonly city: Record<Stream, NodeMaterial>;
@@ -124,7 +125,7 @@ export class Engine {
     this.fog = new Fog(this.gi, depths.hid.bind(depths));
     this.anim = new PartAnim(partCount + SPARE_PARTS);
     this.fieldLens = new FieldLens(partCount + SPARE_PARTS);
-    const roofs = new Roofs();
+    const roofs = (this.roofs = new Roofs(renderer, this.scene));
     const { streams, ready, see, surfaces, film } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
     this.city = streams;
     this.loading.push(ready);
@@ -142,6 +143,7 @@ export class Engine {
     };
     this.sky = new Sky(renderer, this.scene);
     this.sky.fit(FEATURES[quality].coarser);
+    this.fog.fit(FEATURES[quality].coarser);
     this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog);
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
     for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });
@@ -194,6 +196,7 @@ export class Engine {
     if (q === this.quality) return;
     setTextureDetail(gpuDevice(this.renderer), FEATURES[q].coarser);
     this.sky.fit(FEATURES[q].coarser);
+    this.fog.fit(FEATURES[q].coarser);
     this.pipeline.setQuality(q);
     this.resize(...this.size);
   }
@@ -211,6 +214,7 @@ export class Engine {
   /** Call when static geometry changed, so cached shadows refresh. */
   invalidateShadows(): void {
     this.pipeline.invalidateShadows();
+    this.roofs.invalidate();
   }
 
   /** Part of the city comes up `height` metres from its foot, and its lights flicker on. */
@@ -254,7 +258,7 @@ export class Engine {
   private async compile(onProgress: (progress: number) => void): Promise<void> {
     await Promise.all(this.meshes);
     const { heard, stop } = patience(COMPILE, this.silent);
-    await this.pipeline.compile([() => this.water.compile()], (done, total) => {
+    await this.pipeline.compile([() => this.water.compile(), async () => this.roofs.rehearse()], (done, total) => {
       heard();
       onProgress(done / total);
     }).finally(stop);
