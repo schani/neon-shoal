@@ -11,7 +11,7 @@ const FAINT = 0.1;
  * As a gaffer would, people get a soft light more from where most of the lamplight on them comes, in its colour and this many times as strong: signs and
  * shop fronts are close to their walls, but metres from whoever walks by. It stands lower than the lamps, by this share of their height, so that it reaches under brows.
  */
-const KEY = 2.5;
+const KEY = 3;
 const LOWER = 0.45;
 /** How far that light reaches round a body, as a cosine. */
 const ROUND = 0.3;
@@ -171,9 +171,9 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, P: vec3f, N: vec3f
     // Down and stray fibres stand out against a lamp behind them.
     let behind = 0.4 + 2.6 * pow(clamp(-dot(V, to), 0.0, 1.0), 2.0); let down = max(bodyDown(soft), max(hair * 0.4, select(0.0, 0.12, skin)));
     spec += hue * (paint * 0.5 + 0.03) * (edge * behind * clamp((nr + 0.5) / 1.5, 0.0, 1.0) * down * pure * seem);
-    // Skin without any flesh is an eye.
+    // Skin without any flesh is an eye. Its cornea stands out of the ball towards whoever it looks at, so lamps at the side show in it too.
     if (skin && kind.y < 0.1) {
-      let off = acos(clamp(dot(N, normalize(key + V)), -1.0, 1.0)); let least = 1.2 * z * grain / ${EYEBALL};
+      let off = acos(clamp(dot(N, normalize(normalize(key + V) + 0.7 * V)), -1.0, 1.0)); let least = 1.2 * z * grain / ${EYEBALL};
       spec += hue * (${CATCH.toFixed(1)} * pure * smoothstep(1.0, 0.6, off / clamp(least, 0.12, 0.5)));
     }
   }
