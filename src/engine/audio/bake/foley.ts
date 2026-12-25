@@ -217,8 +217,7 @@ function thunder(seed: number): Clip {
       return Math.tanh((roll + tear) * e * 0.9);
     });
   });
-  for (const c of channels) edges(c, rate, 4, 1500);
-  return { rate, channels: normalize(channels, 0.85) };
+  return { rate, channels: normalize(channels, 0.85).map((c) => edges(c, rate, 4, 1500)) };
 }
 
 /** Whale song: a throat of sliding harmonics, half heard through water. */
