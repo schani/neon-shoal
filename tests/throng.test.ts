@@ -77,7 +77,7 @@ describe('crowd', () => {
   });
 
   it('follows the hour', () => {
-    run(12, 120);
+    run(20, 120);
     expect(throng.alive).toBeLessThan(330);
   });
 
