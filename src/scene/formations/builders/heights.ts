@@ -14,7 +14,7 @@ const BEACON_Y = 6.2;
 const GIANT = 0xc88ad8;
 const CABINS = [0x7d8478, 0x8a7a62, 0x66737a, 0x8c8a80] as const;
 
-/** Broadcast mast of the tallest roof. */
+/** The tallest roof carries a broadcast mast, or a filmed giant who has it to themselves. */
 export const crown: Builder = (s) => {
   const { w, formation: f } = s;
   const region = new Region(s.town.grid, f.cells);
@@ -27,8 +27,19 @@ export const crown: Builder = (s) => {
   const spot = (from && points.filter((p) => p.clear > 1.3).sort((a, b) => Math.hypot(b.x - from.x, b.z - from.z) - Math.hypot(a.x - from.x, a.z - from.z))[0]) || points[0]!;
   const seed = s.rnd(spot.cell, 5);
   const filmed = s.rnd(f.cells[0]!, 90) < 0.6;
-  const high = Math.min(19, 11 + f.level * 0.4) * (filmed ? 0.5 : from ? 0.8 : 1);
   const wide = Math.min(2, spot.clear * 0.7);
+  // A hut at the foot, for the transmitter or the projectionist.
+  const side = points.filter((q) => Math.hypot(q.x - spot.x, q.z - spot.z) > wide * 0.5 + 2.1 && q.clear > 1.5 && (!pad || Math.hypot(q.x - pad.x, q.z - pad.z) > 6) && (!lamp || Math.hypot(q.x - lamp.x, q.z - lamp.z) > 3))[0];
+  if (side) {
+    const face = Math.atan2(spot.x - side.x, spot.z - side.z);
+    s.beat(0.3, side.x, y, side.z);
+    w.frame(side.x, y, side.z, Math.cos(face), -Math.sin(face));
+    cabin(s, { sx: 3, sz: 2.1, paint: CABINS[Math.floor(seed * 4)]!, seed });
+    w.prop('fire_extinguisher', -1.1, 0, 1.4, { wear: 0.6 }).prop('tool_chest', 0.1, 0, 1.45, { yaw: 0.4, wear: 0.7 });
+  }
+  if (filmed) return giant(s, spot.x, y, spot.z);
+
+  const high = Math.min(19, 11 + f.level * 0.4) * (from ? 0.8 : 1);
   const turn = seed * 1.5;
   w.frame(spot.x, y, spot.z, Math.cos(turn), Math.sin(turn));
 
@@ -67,20 +78,16 @@ export const crown: Builder = (s) => {
     stay(w, [spot.x, y + top, spot.z], [q.x, y + 0.1, q.z]);
   }
 
-  // Transmitter hut at its foot, floods washing the steel from below.
-  const side = points.filter((q) => Math.hypot(q.x - spot.x, q.z - spot.z) > wide * 0.5 + 2.1 && q.clear > 1.5 && (!pad || Math.hypot(q.x - pad.x, q.z - pad.z) > 6) && (!lamp || Math.hypot(q.x - lamp.x, q.z - lamp.z) > 3))[0];
+  // Cables from the hut, floods washing the steel from below.
   if (side) {
     const face = Math.atan2(spot.x - side.x, spot.z - side.z);
-    s.beat(0.3, side.x, y, side.z);
     w.frame(side.x, y, side.z, Math.cos(face), -Math.sin(face));
-    cabin(s, { sx: 3, sz: 2.1, paint: CABINS[Math.floor(seed * 4)]!, seed });
     w.stream('detail').surface(Mat.galvanised, 0xa9a79f, { wear: 0.8 });
     const d = Math.hypot(spot.x - side.x, spot.z - side.z);
     for (const e of [-0.16, 0.16]) bar(w, [-0.9 + e, 2.9, 1], [-0.9 + e, 2.9, d - wide * 0.4], 0.03, 0.06);
     for (let z = 1.1; z < d - wide * 0.4; z += 0.45) bar(w, [-1.06, 2.9, z], [-0.74, 2.9, z], 0.03);
     w.surface(Mat.rubber, 0x1d1d1c);
     for (const e of [-0.08, 0, 0.08]) w.tube([[-0.9 + e, 2.95, 0.9], [-0.9 + e, 2.95, d - wide * 0.4]], 0.022, 5);
-    w.prop('fire_extinguisher', -1.1, 0, 1.4, { wear: 0.6 }).prop('tool_chest', 0.1, 0, 1.45, { yaw: 0.4, wear: 0.7 });
   }
   w.frame(spot.x, y, spot.z, Math.cos(turn), Math.sin(turn));
   const back = p + 1.5;
@@ -88,7 +95,6 @@ export const crown: Builder = (s) => {
   floodlight(s, back * 0.8, 0, -back * 0.65, -0.86, 1.12, SODIUM, 3600, 0.46);
   stain(w, 'puddle', 0, 0.4, 3.4, 2.6, 0.01, { seed });
   w.frame(0, 0, 0);
-  if (filmed) giant(s, spot.x, y, spot.z);
 };
 
 /** A filmed person over the roofs, turned to where the view is widest. */
@@ -102,11 +108,10 @@ function giant(s: Stage, x: number, y: number, z: number): void {
     }, 0);
   const yaw = Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2).reduce((a, b) => (roofs(b) < roofs(a) ? b : a));
   const height = Math.min(26, 13 + f.level * 0.6);
-  const [px, pz] = [x + Math.sin(yaw) * 2.6, z + Math.cos(yaw) * 2.6];
-  s.lives.push({ kind: 'figure', x: px, y, z: pz, yaw, height, hue: GIANT });
-  w.light('point', px + Math.sin(yaw) * 2, y + height * 0.55, pz + Math.cos(yaw) * 2, { color: GIANT, power: height * height * 5, w: height * 0.25, range: height * 1.5 });
+  s.lives.push({ kind: 'figure', x, y, z, yaw, height, hue: GIANT });
+  w.light('point', x + Math.sin(yaw) * 2, y + height * 0.55, z + Math.cos(yaw) * 2, { color: GIANT, power: height * height * 5, w: height * 0.25, range: height * 1.5 });
   for (const e of [-1, 1]) {
-    w.frame(px + Math.cos(yaw) * e * 1.6, y, pz - Math.sin(yaw) * e * 1.6, Math.cos(yaw), -Math.sin(yaw));
+    w.frame(x + Math.cos(yaw) * e * 1.6, y, z - Math.sin(yaw) * e * 1.6, Math.cos(yaw), -Math.sin(yaw));
     projector(s, 0, 0, 1.25, GIANT, 1400, s.rnd(f.cells[0]!, 91 + e));
   }
   w.frame(0, 0, 0);

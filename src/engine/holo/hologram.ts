@@ -44,6 +44,8 @@ export interface ProjectionOptions {
   /** Metres over which it dissolves in front of solid things. */
   softness?: number;
   gain?: number;
+  /** 0..1: how much of what stands behind it is lost in the haze, however dark the picture. */
+  veil?: number;
 }
 
 /**
@@ -93,7 +95,7 @@ export function projection(fog: Fog, noise: StorageTexture, o: ProjectionOptions
     return c.mul(raster).mul(grain).mul(density).mul(roll).mul(beat).mul(signal(p.y)).mul(air).mul(there).mul(holoLevel()).mul(o.gain ?? 1).clamp(0, 8);
   })().toVar();
   // Bright parts also veil what stands behind them.
-  m.opacityNode = film.dot(vec3(0.3)).mul(0.5).clamp(0, 0.6);
+  m.opacityNode = film.dot(vec3(0.3)).mul(0.5).clamp(0, 0.6).max(there.mul(o.veil ?? 0));
   m.colorNode = film;
   return m;
 }
