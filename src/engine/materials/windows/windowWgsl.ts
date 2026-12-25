@@ -132,7 +132,7 @@ fn windowPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, pa
   let always = step(0.004, f.glow); var on = max(always, smoothstep(0.0, 0.004, e.lit - (1.0 - f.seed)));
   on *= mix(1.0, 0.3 + 0.7 * step(0.35, cH1(floor(e.time * 4.0) + f.seed * 77.0)) * step(0.25, cH1(floor(e.time * 1.3) + f.seed * 13.0)), f.restless);
   // A few rooms are bright, most are lit by one lamp in a corner or the next room.
-  var power = mix(0.12, 1.5, pow(fract(h.y * 5.7 + g.x), 2.6)) * (1.0 + 2.0 * f.glow) * mix(0.6, 1.0, e.night); var lamp = lampTint(fract(h.w * 3.1 + g.z));
+  var power = mix(0.4, 1.9, pow(fract(h.y * 5.7 + g.x), 1.8)) * (1.0 + 2.0 * f.glow) * mix(0.6, 1.0, e.night); var lamp = lampTint(fract(h.w * 3.1 + g.z));
   let tv = step(0.9, fract(g.w * 9.7)) * on; let beat = e.time * 2.2 + h.x * 90.0; let cut = 0.35 + 0.65 * mix(cH1(floor(beat)), cH1(floor(beat) + 1.0), smoothstep(0.75, 1.0, fract(beat))) + 0.08 * sin(e.time * 23.0);
   lamp = mix(lamp, mix(vec3f(0.35, 0.55, 1.0), vec3f(0.6, 0.62, 1.0), cH1(floor(beat * 0.5))), tv * 0.85); power *= mix(1.0, cut * 0.9, tv);
 

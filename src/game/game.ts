@@ -782,7 +782,7 @@ export class Game implements GameApi {
   private placeActors(): void {
     this.scene.setRestless(this.book.settled().flatMap((s) => (s.happy ? [] : [s.home])));
     this.scene.life.setActors(
-      this.book.settled().map(({ who, home, happy }) => ({ id: who.id, name: who.name, color: who.color, happy, cell: Math.floor(home / LEVELS), level: home % LEVELS })),
+      this.book.settled().map(({ who, home, happy }) => ({ id: who.id, name: who.name, color: who.color, body: who.body, happy, cell: Math.floor(home / LEVELS), level: home % LEVELS })),
     );
   }
 

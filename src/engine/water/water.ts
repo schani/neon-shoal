@@ -111,7 +111,7 @@ export class Water {
       If(G.rain.greaterThan(0.01), () => {
         const near: N = smoothstep(0.09, 0.02, footprint).toVar();
         If(near.greaterThan(0), () => {
-          for (const layer of [0, 1, 2]) slope.addAssign(rainRing(xz, layer).mul(near));
+          for (const cell of [0.47, 0.71, 1.13, 1.7]) slope.addAssign(rainRing(xz, cell, footprint).mul(near));
         });
         variance.addAssign(G.rain.mul(near.oneMinus()).mul(0.0035));
       });
@@ -211,15 +211,16 @@ export class Water {
       If(mirror.active.greaterThan(0.5), () => {
         const throwTo: N = d.max(0).mul(1.25).add(5).toVar();
         const ahead: N = V.xz.div(flat).toVar();
-        const TAPS = 5;
-        const nudge: N = jitter.x.sub(0.5);
-        const blur: N = spread.mul(2.2).mul(throwTo).div(throwTo.add(away)).div(mirror.texel).mul(1 / TAPS).max(1).log2().add(0.8).min(5);
+        const TAPS = 9;
+        const WIDE = 2.4;
+        // Each tap is as blurred as the taps are far apart, so together they draw one unbroken streak.
+        const blur: N = spread.mul((WIDE * 4) / TAPS).mul(throwTo).div(throwTo.add(away)).div(mirror.texel).max(1).log2().min(5);
         let sum = 0;
         for (let i = 0; i < TAPS; i++) {
           const t = ((i + 0.5) / TAPS) * 2 - 1;
           const weight = Math.exp(-t * t * 1.4);
           sum += weight;
-          const s: N = slope.add(ahead.mul(nudge.mul(2 / TAPS).add(t).mul(spread).mul(2.4)));
+          const s: N = slope.add(ahead.mul(spread.mul(t * WIDE)));
           const r: N = reflect(V.negate(), vec3(s.x.negate(), 1, s.y.negate()).normalize()).toVar();
           const up: N = vec3(r.x, r.y.abs().max(0.02), r.z);
           city.addAssign(mirror.sample(P.add(up.mul(throwTo)), blur).mul(weight));
@@ -229,7 +230,7 @@ export class Water {
       const mirrored: N = above.mul(city.a.oneMinus()).mul(fresnel).add(city.rgb.min(40).mul(fresnel.mul(G.night.mul(0.7).add(1.15)).add(G.night.mul(0.008).add(0.022)))).toVar();
 
       // A film of oil here and there by the quays, thin enough to split the light into colours.
-      const slick: N = smoothstep(0.65, 0.78, tile(noise, P.xz.div(67).add(slope.mul(0.02)).add(SKY.drift.mul(0.0004))).g).mul(smoothstep(34, 6, d)).mul(SKY.swell.mul(-2).add(1).max(0)).toVar();
+      const slick: N = smoothstep(0.65, 0.78, tile(noise, P.xz.div(67).add(slope.mul(0.02)).add(SKY.drift.mul(0.0004))).g).mul(smoothstep(12, 2, d)).mul(smoothstep(0.05, 0.015, pixel)).mul(SKY.swell.mul(-2).add(1).max(0)).toVar();
       const film: N = tile(noise, P.xz.div(23).add(slope.mul(0.05))).r.mul(3.2).add(0.6).mul(cosine.mul(0.5).add(0.7)).toVar();
       mirrored.mulAssign(mix(vec3(1), vec3(film, film.mul(1.2), film.mul(1.45)).mul(Math.PI * 2).cos().mul(0.75).add(1.7), slick.mul(0.45)));
 
@@ -243,10 +244,10 @@ export class Water {
       const waste: N = flotsam(noise, P.xz, slope, d, pixel).toVar();
       const lid: N = fresnel.oneMinus().mul(foam.mul(-0.8).add(1)).mul(waste.a.oneMinus()).toVar();
       const color: N = mix(mix(under.mul(fresnel.oneMinus()).add(mirrored), foamLight.mul(waste.rgb), waste.a), foamLight, foam.mul(0.8)).toVar();
-      // The disc as it stands in the sky, dimmed by the cloud in front of it.
+      // A high sun shines on the water as it does on the ground; a low one also has to show its disc between the clouds.
       const lamp: N = SKY.sunPos.y.greaterThan(-0.01).select(SKY.sunPos, SKY.moonPos).toVar();
-      const bare: N = sky.clouds.sample(lamp, 3).a.min(1).oneMinus().toVar();
-      const shine: N = G.sunColor.mul(cloudy).mul(bare.mul(bare).mul(0.95).add(0.05)).mul(smoothstep(-0.01, 0.05, lamp.y)).mul(G.night.mul(-0.85).add(1));
+      const bare: N = sky.clouds.sample(lamp, 3).a.min(1).oneMinus().pow(2).max(smoothstep(0.12, 0.4, lamp.y).mul(0.8)).toVar();
+      const shine: N = G.sunColor.mul(cloudy).mul(bare.mul(0.95).add(0.05)).mul(smoothstep(-0.01, 0.05, lamp.y)).mul(G.night.mul(-0.85).add(1));
       color.addAssign(glitter(P.xz, V, lamp, slope, variance, pixel, shine).mul(city.a.oneMinus()).mul(foam.oneMinus()).mul(SKY.haze.mul(-0.6).add(1)));
       color.addAssign(vec3(0.55, 0.7, 1).mul(G.flash).mul(fresnel.mul(0.5).add(0.03)));
       // The far sea dissolves into the sky so its edge never shows.
@@ -285,19 +286,29 @@ export class Water {
   }
 }
 
-/** Slope of rain rings: one drop per cell, reborn at random. */
-const rainRing = (xz: N, layer: number): N => {
-  const p: N = xz.mul(1.35 + layer * 0.45).add(layer * 17.3).toVar();
-  const cell: N = p.floor();
-  const r: N = hash22(cell.add(layer * 57)).toVar();
-  const clock: N = G.time.mul(1.15).add(r.x.mul(7)).toVar();
-  const age: N = clock.fract().toVar();
-  const s: N = hash22(cell.add(clock.floor().mod(97).mul(13.1))).toVar();
-  const off: N = p.fract().sub(s.mul(0.5).add(0.25)).toVar();
+/**
+ * Slope of rain rings: at most one drop at a time in every `cell` metres, big or small, each with its own clock.
+ * Grids of several sizes, turned against each other, let rings run through one another.
+ */
+const rainRing = (xz: N, cell: number, footprint: N): N => {
+  const a = cell * 9;
+  const p: N = vec2(xz.x.mul(Math.cos(a)).sub(xz.y.mul(Math.sin(a))), xz.x.mul(Math.sin(a)).add(xz.y.mul(Math.cos(a)))).div(cell).toVar();
+  const id: N = p.floor().add(Math.round(cell * 700)).toVar();
+  const r: N = hash22(id).toVar();
+  const clock: N = G.time.mul(r.y.mul(0.8).add(0.6)).add(r.x.mul(7)).toVar();
+  const s: N = hash22(id.add(clock.floor().mod(97).mul(13.1))).toVar();
+  const size: N = s.x.mul(37).fract().pow(2).toVar();
+  // Small drops are spent sooner.
+  const age: N = clock.fract().mul(mix(float(2.4), float(1), size)).min(1).toVar();
+  const off: N = p.fract().sub(s.mul(0.4).add(0.3)).mul(cell).toVar();
   const dist: N = off.length().max(1e-3).toVar();
-  const front: N = dist.sub(age.mul(0.42)).toVar();
-  const wave: N = front.mul(46).sin().mul(exp(front.mul(front).mul(-520))).mul(age.oneMinus().mul(age.oneMinus()));
-  return off.div(dist).mul(wave).mul(s.y.lessThan(G.rain.mul(0.85).add(0.15)).select(float(0.42), float(0)));
+  const front: N = dist.sub(age.mul(mix(float(0.16), float(0.29), size)).mul(cell)).toVar();
+  // Two or three crests that lengthen as they run, never finer than the pixels can hold.
+  const k: N = mix(float(230), float(95), age).min(footprint.max(1e-4).reciprocal().mul(1.5)).toVar();
+  const crest: N = front.mul(k).sin().mul(exp(front.mul(k).mul(0.33).pow(2).negate()));
+  const strength: N = age.oneMinus().pow(2).mul(mix(float(0.05), float(0.17), size)).mul(s.y.lessThan(G.rain.mul(0.85).add(0.06)).select(float(1), float(0)));
+  const turned: N = off.div(dist).mul(crest).mul(strength).toVar();
+  return vec2(turned.x.mul(Math.cos(a)).add(turned.y.mul(Math.sin(a))), turned.y.mul(Math.cos(a)).sub(turned.x.mul(Math.sin(a))));
 };
 
 /** Rings that widen with distance, so triangles stay about the same size on screen. */

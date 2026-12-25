@@ -1,7 +1,7 @@
 import type { CodexEntry, Resident } from '../../game';
 import { FORMATION_JA, JA } from '../art/captions';
 import { accentOf, diagramMarkup } from '../art/diagrams';
-import { portraitMarkup } from '../art/portraits';
+import { portrait } from '../art/portraits';
 import { hoverSound, type Ui } from '../core/context';
 import { attr, h, hex, icon, ja } from '../core/dom';
 import { drawer } from './drawer';
@@ -85,7 +85,7 @@ function residents(ui: Ui, page: HTMLElement, badge: HTMLElement): void {
         ui.game.showResident(r.id);
       } }, icon('locate'));
       row.el.replaceChildren(
-        h('span.face', { html: portraitMarkup(r.id, r.color) }),
+        portrait(r.id),
         h('div', {}, h('p.person-name', {}, h('strong', {}, known ? r.name : r.trade), known && h('span', {}, r.trade)), h('p.person-state', {}, h('i'), STATE[r.state]), said && h('p.person-said', {}, said)),
         ...(show ? [show] : []),
       );

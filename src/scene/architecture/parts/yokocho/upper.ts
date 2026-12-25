@@ -5,6 +5,7 @@ import { bladeSign, cableRun, flue, mixColor, overhead, shade, signSeed, standpi
 import { clearRuns, ledge } from '../common/ledges';
 import { pent } from './eaves';
 import { LATER, type Lot, lotOf, type Skin } from './house';
+import { lamp, lanterns, meters } from './hung';
 import { HUNG, pick, type Room, ROOMS } from './rooms';
 import { type Light, storey } from './rules';
 
@@ -31,12 +32,15 @@ export function upper(w: MeshWriter, c: WallCtx): void {
       ...Object.fromEntries(Object.entries(HUNG).map(([what, draw]) => [what, (a: Act, o: Opening) => draw(w, o as Room, a, lot)])),
       painted: (a, o) => painted(w, c, o, a, tinted(a.r(100) < 0.4 ? lot.second : { mat: Mat.plaster, color: mixColor(lot.main.color, 0xa89c84, 0.3 + 0.5 * a.r(101)), wear: 0.9 }, a.r(102))),
       cooler: (a, o) => coolerAt(w, o, a),
+      lamp: (a, o) => lamp(w, c, o as Room, a, lot),
+      meters: (a, o) => meters(w, o as Room, a),
     },
     features: {
       riser: (g) => riser(w, c, g, s.openings, 0x7d7a70),
       duct: (g) => duct(w, c, g),
       box: (g) => jutting(w, g, lot),
       eave: (g) => eave(w, c, g, lot),
+      lanterns: (g) => lanterns(w, c, g, lot),
       parcel(g) {
         set(cloak(g, lot, 0.35));
         pierced(w, g, holes, 0.008);
@@ -45,7 +49,7 @@ export function upper(w: MeshWriter, c: WallCtx): void {
       },
       sheet(g) {
         const rusty = g.r(100) < 0.5;
-        set({ mat: rusty ? Mat.rustCorrugated : pick([Mat.boxProfile, Mat.plywood, Mat.corrugated], g.r(101)), color: rusty ? 0xffffff : mixColor(lot.paint, 0x7d8078, 0.4 + 0.5 * g.r(102)), wear: 0.9 });
+        set({ mat: rusty ? Mat.rustCorrugated : pick([Mat.boxProfile, Mat.plywood, Mat.corrugated], g.r(101)), color: rusty ? 0xffffff : mixColor(lot.paint, 0x7d8078, 0.4 + 0.5 * g.r(102)), wear: 0.55 });
         pierced(w, g, holes, 0.016);
         w.rect(g.x0, g.y0 - 0.004, g.x1, g.y0, 0.016);
         if (!g.on.d) w.decal('rust', g.x0 + 0.05, Math.max(0, g.y0 - 0.9), Math.min(g.x1, g.x0 + 0.4), g.y0, 0, { seed: g.r(103) });

@@ -3,6 +3,9 @@ import { hash } from '../../../../model';
 import type { RoofCtx } from '../../context';
 import { cloth } from './cloth';
 import { mixColor, shade } from './colors';
+import { edgeOut } from './frames';
+import { festoon, TUNGSTEN } from './lamps';
+import { dish, ventPipe } from './rooftop';
 import { type Choices, choose, leadOf } from './variety';
 
 /** A piece of a roof, in metres of the frame in its middle. */
@@ -35,21 +38,23 @@ export function roofPlan<K extends string>(c: RoofCtx, family: RoofFamily<K>, hx
   const { building: b, town } = c;
   const lead = leadOf(town.grid, c.cell);
   const order = c.cell === lead ? 0 : 1 + [0, 1, 2, 3].map((k) => town.neighbor(lead, k)).indexOf(c.cell);
+  const fits = family.uses.filter(([use]) => least[use][0] <= 2 * hx - 0.2 && least[use][1] <= 2 * hz);
+  if (!fits.length) return [];
   const taken: K[] = [];
-  const draw = (cell: number): { use: K; r(n: number): number }[] => {
+  const draw = (cell: number, uses: Choices<K>): { use: K; r(n: number): number }[] => {
     const q = (n: number) => hash(b.id, cell, n, 91);
     if (q(0) < family.bare) return [];
-    const n = Math.max(1, Math.min(4, Math.round((2 * hx) / family.apart + q(1) - 0.5)));
+    const n = Math.max(1, Math.min(4, Math.round((2 * hx) / family.apart + q(1) - 0.35)));
     const out: { use: K; r(n: number): number }[] = [];
     for (let i = 0; i < n; i++) {
-      const use = i && q(10 + i) < 0.3 ? out[i - 1]!.use : choose(family.uses, q(20 + i), ...taken);
+      const use = i && q(10 + i) < 0.3 ? out[i - 1]!.use : choose(uses, q(20 + i), ...taken);
       if (!taken.includes(use)) taken.push(use);
       out.push({ use, r: (s) => hash(b.id, cell * 8 + i, s, 92) });
     }
     return out;
   };
-  for (let i = 0; i < order; i++) draw(i);
-  const list = draw(order);
+  for (let i = 0; i < order; i++) draw(i, family.uses);
+  const list = draw(order, fits);
   // Uneven lots along the roof, each thing somewhere in its own.
   const share = list.map((o) => 0.6 + 0.9 * o.r(0));
   const sum = share.reduce((x, y) => x + y, 0);
@@ -58,14 +63,16 @@ export function roofPlan<K extends string>(c: RoofCtx, family: RoofFamily<K>, hx
     const lot = (2 * hx * share[i]!) / sum;
     const from = x;
     x += lot;
-    const [lx, lz] = least[o.use];
-    const turned = lot < lx + 0.2 && lz + 0.2 <= lot && lx <= 2 * hz;
+    // Too large for its lot: something else the family keeps goes there.
+    const narrow = (use: K) => lot < least[use][0] + 0.2 && least[use][0] <= 2 * hz;
+    const use = [o.use, ...family.uses.map(([k]) => k)].find((k) => least[k][narrow(k) ? 1 : 0] <= lot - 0.2 && least[k][narrow(k) ? 0 : 1] <= 2 * hz);
+    if (!use) return [];
+    const [turned, [lx, lz]] = [narrow(use), least[use]];
     const [wide, deep] = turned ? [lz, lx] : [lx, lz];
     const room = lot - 0.2;
-    if (room < wide || 2 * hz < deep) return [];
     const [w, d] = [wide + (room - wide) * (0.25 + 0.75 * o.r(1)), deep + (2 * hz - deep) * o.r(2) ** 1.5];
     const [px, pz] = [from + 0.1 + (room - w) * o.r(3), o.r(4) < 0.4 ? -hz : o.r(4) < 0.8 ? hz - d : -hz + (2 * hz - d) * o.r(5)];
-    return [{ use: o.use, r: o.r, plot: { x0: px, x1: px + w, z0: pz, z1: pz + d } }];
+    return [{ use, r: o.r, plot: { x0: px, x1: px + w, z0: pz, z1: pz + d } }];
   });
 }
 
@@ -79,6 +86,65 @@ export function onPlot(w: MeshWriter, p: Plot): { hx: number; hz: number } {
   if (a >= b) return { hx: a, hz: b };
   w.rotate('y', Math.PI / 2);
   return { hx: b, hz: a };
+}
+
+/** What runs along a parapet: aerials, pipes, ducts, condensers, in the half metre behind it. `taken`: edges with something else there. */
+export function alongEdges(w: MeshWriter, c: RoofCtx, taken: readonly number[] = []): void {
+  for (let e = 0; e < 4; e++) {
+    if (c.edges[e] === 'joined' || taken.includes(e)) continue;
+    const l = edgeOut(w, c.foot, e, c.y);
+    if (l < 2.4) continue;
+    const r = (n: number) => c.frnd(e, 380 + n);
+    const [z, m] = [-0.36, 0.7 + (l - 1.4) * r(1)];
+    const t = r(0);
+    if (t < 0.24) {
+      const [x0, x1] = [0.6 + (l - 1.2) * 0.35 * r(2), l - 0.6 - (l - 1.2) * 0.35 * r(3)];
+      const y = 0.24 + 0.12 * r(4);
+      w.run('duct_round', [[x0, y, z], [x1, y, z], ...(r(5) < 0.5 ? [[x1, y + 0.7 + r(6), z] as const] : [])], { seed: r(7), wear: 0.9 });
+    } else if (t < 0.5) {
+      const kind = r(2) < 0.4 ? 'pipe' : r(2) < 0.7 ? 'pipe_pvc' : 'pipe_thin';
+      for (let i = 0; i < 1 + Math.floor(3 * r(3)); i++) w.run(kind, [[0.5, 0.12 + 0.13 * i, z + 0.05], [l - 0.5 - i * 0.3, 0.12 + 0.13 * i, z + 0.05]], { seed: r(7 + i), wear: 0.9 });
+    } else if (t < 0.62) for (let i = 0; i < 1 + Math.floor(2.6 * r(2)) && m + i * 1.05 < l - 0.6; i++) w.prop('ac_condenser', m + i * 1.05, 0.04, z - 0.5, { yaw: Math.PI, seed: r(7 + i), wear: 0.6 + 0.4 * r(8 + i) });
+    // Somebody comes up here to look over the edge.
+    if (c.edges[e] === 'open' && r(20) < 0.35) w.push().translate(0.8 + (l - 1.6) * r(21), 1, -0.35).rotate('y', Math.PI).anchor('counter', 0, 0, 0).pop();
+    if (r(12) < 0.42) {
+      for (let i = 0; i < 1 + Math.floor(2.4 * r(13) ** 2); i++) w.prop('antenna_tv', Math.min(l - 0.4, 0.5 + (l - 1) * r(14) + i * 0.8), 0, z + 0.05, { yaw: r(15 + i) * 6.3, scale: 0.8 + 0.5 * r(17 + i), wear: 0.8, seed: r(16 + i) });
+    } else if (r(12) < 0.62) for (let i = 0; i < 1 + Math.floor(2 * r(13)); i++) dish(w, Math.min(l - 0.4, 0.5 + (l - 1) * r(14) + i * 0.85), 0.05, z, 0.3 + 0.25 * r(17), r(15) * 6.3);
+    else if (r(12) < 0.8) for (let i = 0; i < 2 + Math.floor(2 * r(13)); i++) ventPipe(w, Math.min(l - 0.4, 0.5 + (l - 1.6) * r(14) + i * (0.3 + 0.3 * r(17))), z, 0.5 + 0.9 * r(18 + i), 0.05 + 0.04 * r(15), i === 0 && r(16) < 0.25);
+  }
+}
+
+const SEATS = ['chair_plastic', 'chair_bistro', 'stool_plastic', 'chair_school', 'stool_wood'] as const;
+/** Table and whatever could be carried up to sit on, a bulb over it. */
+export function sitting(w: MeshWriter, plot: Plot, r: Rnd): void {
+  const { hx, hz } = onPlot(w, plot);
+  w.prop(pick(['table_round', 'table_bistro', 'barrel_steel'] as const, r(20)), 0, 0, 0, { yaw: r(21) * 6, seed: r(22), wear: 0.9 });
+  const n = 2 + Math.floor(3 * r(23));
+  const far = Math.min(hx, hz, 0.95);
+  for (let i = 0; i < n; i++) {
+    const a = r(24) * 6 + ((i + 0.3 * r(25 + i)) * 6.2832) / n;
+    w.push().translate(Math.sin(a) * far * 0.86, 0, Math.cos(a) * far * 0.86).rotate('y', a + Math.PI + (r(30 + i) - 0.5) * 0.7);
+    w.prop(r(29) < 0.6 ? pick(SEATS, r(28)) : pick(SEATS, r(35 + i)), 0, 0, 0, { seed: r(40 + i), wear: 0.8 });
+    if (r(45 + i) < 0.75) w.anchor('seat', 0, 0.45, 0);
+    w.pop();
+  }
+  if (hx > 1.4 && r(26) < 0.5) w.prop('parasol', 0, 0, 0, { yaw: r(27) * 6, seed: r(27), wear: 0.9 });
+  else {
+    const [x, y] = [far * 0.9, 2.2 + 0.3 * r(27)];
+    w.stream('detail').surface(Mat.rust, 0x6d5748, { wear: 0.9 }).box(x - 0.02, 0, -0.02, x + 0.02, y, 0.02, 'b').tube([[x, y - 0.02, 0], [x * 0.5, y + 0.12, 0], [0, y, 0]], 0.012, 4);
+    w.surface(Mat.neon, TUNGSTEN, { glow: 0.55 }).box(-0.035, y - 0.13, -0.035, 0.035, y - 0.03, 0.035, '');
+    w.light('point', 0, y - 0.15, 0, { color: TUNGSTEN, power: 55, w: 0.12 });
+  }
+  w.pop();
+}
+
+/** Strings of bulbs from post to post over the free middle of a roof. */
+export function strungLights(w: MeshWriter, hx: number, hz: number, r: Rnd, color = TUNGSTEN): void {
+  const y = 2.5 + 0.4 * r(60);
+  const post = (x: number, z: number) => (w.stream('detail').surface(Mat.galvanised, 0x86837a, { wear: 1 }).cylinder(x, 0, z, y + 0.05, 0.025, 0.025, 6, 'none'), [x, y, z] as const);
+  const from = post(-hx, r(61) < 0.5 ? -hz : hz);
+  const to = [post(hx, -from[2]), ...(r(62) < 0.6 ? [post(hx, from[2])] : [])];
+  to.forEach((p, i) => festoon(w, from, p, 0.25 + 0.3 * r(63 + i), r(65 + i), color));
 }
 
 const legs = (w: MeshWriter, a: number, b: number, tall: number, t = 0.035): void => {

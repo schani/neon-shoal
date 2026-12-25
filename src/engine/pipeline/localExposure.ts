@@ -11,8 +11,8 @@ const HIGHLIGHTS = 0.62;
 /** By day sun and shade stay apart. */
 const DAY_HIGHLIGHTS = 0.88;
 const SHADOWS = 0.82;
-/** On foot, eyes rest in the dark for longer. */
-const STREET_SHADOWS = 0.5;
+/** On foot and at night, eyes rest in the dark for longer. */
+const NIGHT_SHADOWS = 0.5;
 /** That range, in stops around middle grey. */
 const FLOOR = -3.6;
 const CEILING = 0.6;
@@ -60,7 +60,7 @@ export class LocalExposure {
     const area: N = line.x.mul(logLight(c)).add(line.y).add(log2(exposure.value.div(GREY))).toVar();
     const soft = (x: N): N => x.add(sqrt(x.mul(x).add(0.6))).mul(0.5);
     const burn: N = soft(area.sub(CEILING)).mul(mix(float(DAY_HIGHLIGHTS - 1), float(HIGHLIGHTS - 1), G.night));
-    const dodge: N = soft(float(FLOOR).sub(area)).min(3).mul(mix(float(1 - SHADOWS), float(1 - STREET_SHADOWS), G.street));
+    const dodge: N = soft(float(FLOOR).sub(area)).min(3).mul(mix(float(1 - SHADOWS), float(1 - NIGHT_SHADOWS), G.street.max(G.night)));
     return exp2(burn.add(dodge));
   }
 
