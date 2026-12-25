@@ -3,7 +3,7 @@ import type { Rect } from '../../plan';
 import { bar, louvres, shelf } from '../spire/solids';
 import type { Bay, Part } from './halls';
 import { dark, MERCURY, steel, zinc } from './look';
-import { bulkhead } from './steelwork';
+import { wallLamp } from './steelwork';
 
 /** Fill an opening at depth z and dress its edges. */
 export function opening(w: MeshWriter, f: Bay, o: Part, z: number, brick: boolean): void {
@@ -13,7 +13,7 @@ export function opening(w: MeshWriter, f: Bay, o: Part, z: number, brick: boolea
   if (what === 'door') {
     w.surface(Mat.chippedPaint, 0x4e5350, { wear: 0.8 }).rect(x0, 0.02, x1, y1, -0.12);
     shelf(w, x0, x1, 0.02, -0.12, 0.02, true);
-    bulkhead(w, m, y1 + 0.34, 0, f.col(42) < 0.5 ? 70 : 0);
+    wallLamp(w, f.shop, m, y1 + 0.34, 0, 70);
     w.anchor('door', m, 0, 0.6);
     return;
   }

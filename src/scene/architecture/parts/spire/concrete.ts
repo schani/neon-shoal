@@ -199,7 +199,7 @@ const JAMB = 0.16;
 export const terrace: Family = {
   plan(f) {
     const { s, c, h } = f;
-    const flats = tiles(f, between(f, HOME_DEEP, 0.24), 0.05, h - 0.24, { usual: 'room', stray: 0.3 });
+    const flats = tiles(f, between(f, HOME_DEEP, 0.24), 0.05, h - 0.24, { usual: 'room', stray: 0.6 });
     const n = flats.length;
     if (!n) return [];
     const at = [flats[0]!.x0, ...flats.map((o) => o.x1)];
@@ -214,8 +214,10 @@ export const terrace: Family = {
     const [a, b] = whole ? [x0, x1] : none ? [x0, x0] : left ? [x0, split] : [split, x1];
     const kind = f.rhythm === 2 ? 'loggia' : !whole && r(2) < 0.4 ? 'garden' : 'balcony';
     const homes = flats.map((o): Bay => {
-      const shut = o.what !== 'door' && (o.x0 < a - 0.01 || o.x1 > b + 0.01);
-      return shut ? { ...o, x0: o.x0 + JAMB, x1: o.x1 - JAMB, y0: 0.8 } : o;
+      if (o.what === 'door') return o;
+      if (o.x0 < a - 0.01 || o.x1 > b + 0.01) return { ...o, x0: o.x0 + JAMB, x1: o.x1 - JAMB, y0: 0.8 };
+      // Next to the way out, a room may have a window over a low wall.
+      return n > 1 && wallRnd(c.cell, c.wall.edge, 64 + o.i, c.level) < 0.4 ? { ...o, y0: 0.45 + 0.3 * r(3) } : o;
     });
     return b - a > 0.4 ? [{ what: kind, i: -1, x0: a, x1: b, y0: 0, y1: 0.78 + 0.27 * s.v[1]! }, ...homes] : homes;
   },
@@ -255,6 +257,7 @@ function terraceWall(w: MeshWriter, f: Front, all: readonly Bay[]): void {
   else if (edgeOf) rails(w, p.w, a, b, top, reach);
   for (const bay of bays) {
     if (bay.y0 < 0.8) {
+      if (bay.y0 > 0.1) boss(cast(w, k.plane, k.planeColor, r(40 + bay.i)), bay.x0, 0.03, bay.x1, bay.y0, -deep, -deep + 0.09, 0.02);
       infill(w, f, bay, -deep);
       continue;
     }
