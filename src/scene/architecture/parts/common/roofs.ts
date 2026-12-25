@@ -47,6 +47,14 @@ export function parapet(w: MeshWriter, c: Top, y: number, look: ParapetLook): vo
       strip(capIn, top + t - blunt, topIn, top + t, true);
       strip(capIn, top, capIn, top + t - blunt, true);
     }
+    // The roof next door may have another rim, or none.
+    for (const [side, next] of [(k + 1) % 4, (k + 3) % 4].entries()) {
+      if (c.edges[next] !== 'joined') continue;
+      const [a, b] = side ? [c.foot, inner] : [inner, c.foot];
+      const [p, q] = [ends(c, a, k, false)[side]!, ends(c, b, k, false)[side]!];
+      const high = cap === undefined ? top : top + 0.1;
+      w.surface(mat, color).quad([p[0], y, p[1]], [q[0], y, q[1]], [q[0], high, q[1]], [p[0], high, p[1]]);
+    }
   }
   w.pop();
 }
