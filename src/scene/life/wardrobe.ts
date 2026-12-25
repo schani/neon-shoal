@@ -11,6 +11,8 @@ const PER_FRAME = 90;
 /** Nobody changes clothes closer to the camera than this. */
 const PRIVACY = 22;
 const GOLDEN = 0.6180339887;
+/** Nobody stands like somebody else closer than this, in metres. */
+const APART = 6;
 /** Share of people who push a cart. */
 const CARTS = 0.012;
 
@@ -23,7 +25,7 @@ interface Person {
   /** What their hands do while they walk. */
   stroll: Manner;
   rainy: boolean;
-  /** Where they stand, or -1, and whose turn it is there. */
+  /** Where they stand, or -1, and at which post. */
   pose: number;
   turn: number;
   /** Goes on with what was in hand at the last stop. */
@@ -34,6 +36,8 @@ interface Person {
 export class Wardrobe implements Tailor {
   throng!: Throng;
   private readonly people: Person[] = [];
+  /** How people stand, by post. */
+  private readonly stances = new Map<number, Manner>();
   private turn = 0;
 
   constructor(private readonly crowd: Crowd) {}
@@ -63,7 +67,8 @@ export class Wardrobe implements Tailor {
   pose(i: number, pose: number, turn: number): void {
     const p = this.people[i]!;
     // Whoever has picked something up takes it along.
-    if (p.pose === Pose.work && pose < 0) p.takes = this.manner(p);
+    if (p.pose === Pose.work && pose < 0) p.takes = this.stances.get(p.turn) ?? null;
+    if (p.pose >= 0) this.stances.delete(p.turn);
     Object.assign(p, { pose, turn });
     this.clothe(i, p);
   }
@@ -115,7 +120,28 @@ export class Wardrobe implements Tailor {
     // Nobody sweeps in a suit.
     const at = pose === Pose.work && this.crowd.avatars[look.avatar]!.role === 'suit' ? Pose.wait : pose;
     const list = fitting(MANNERS[at]!, look.burden, rainy && carriesBrolly(look));
-    return list[turn % list.length] ?? going;
+    let [best, room] = [going, -1];
+    for (let k = 0; k < list.length && room < APART; k++) {
+      const m = list[(turn + k) % list.length]!;
+      const d = this.nearest(turn, m);
+      if (d > room) [best, room] = [m, d];
+    }
+    return best;
+  }
+
+  /** Metres from a post to the nearest where somebody stands in the same way, in this street and the next ones. */
+  private nearest(post: number, { right, left, act }: Manner): number {
+    const { posts, postsAt, link } = this.throng.street!;
+    const { x, z, cell } = posts[post]!;
+    let least = APART * APART;
+    for (let k = -1; k < 4; k++) {
+      const c = k < 0 ? cell : link[cell * 4 + k]!;
+      if (c >= 0) for (const o of postsAt[c]!) {
+        const s = o === post ? null : this.stances.get(o);
+        if (s && s.right === right && s.left === left && (s.act === 'crouch') === (act === 'crouch')) least = Math.min(least, (posts[o]!.x - x) ** 2 + (posts[o]!.z - z) ** 2);
+      }
+    }
+    return Math.sqrt(least);
   }
 
   private clip({ look, seed }: Person, act: Act, turn = 0): number {
@@ -132,6 +158,7 @@ export class Wardrobe implements Tailor {
     const speech = this.clip(p, 'talk', turn);
     const fits = (m: Manner): Manner => (fitting([m], look.burden, brolly).length ? m : fitting(MANNERS[Pose.queue]!, look.burden, brolly)[0]!);
     const manner = fits(this.manner(p));
+    if (pose >= 0) this.stances.set(turn, manner);
     const covers = rainy && look.rain.includes('cover');
     const arms = (m: Manner): Gait['moving'] => {
       const a = hands(m, look.burden, brolly, speech);
