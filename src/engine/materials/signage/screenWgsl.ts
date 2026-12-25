@@ -30,16 +30,17 @@ fn filmShot(shot: i32, move_: i32, p: vec2f, t: f32, blur: f32, lod: f32, film: 
 
 /** What advert n shows at uv on a wall asp times as wide as it is tall. texel: uv height one sample covers. */
 fn advert(n: i32, uv: vec2f, asp: f32, seed: f32, time: f32, texel: f32, film: texture_2d_array<f32>, filmS: sampler) -> vec3f {
+  let rows = f32(textureDimensions(film).y);
   if (n == ${TICKER} || asp > 3.4) {
     let line = i32(cH1(seed * 9.1 + 0.3) * 7.99); let band = (uv.y - 0.5) / 0.74 + 0.5; let x = fract(uv.x * asp / (0.74 * 8.0) + time * 0.045 + seed);
-    let s = textureSampleLevel(film, filmS, vec2f(x, (f32(line) + clamp(1.0 - band, 0.02, 0.98)) / 8.0), ${TICKER_LAYER}, max(log2(texel * 1.35 * 128.0), 0.0));
+    let s = textureSampleLevel(film, filmS, vec2f(x, (f32(line) + clamp(1.0 - band, 0.02, 0.98)) / 8.0), ${TICKER_LAYER}, max(log2(texel * 1.35 * rows / 8.0), 0.0));
     return s.rgb * s.a * step(0.0, band) * step(band, 1.0) * 1.3 + vec3f(0.004);
   }
   let who = CAST[n]; let span = 15.0 + 6.0 * seed; let beat = time / span + seed * 7.0; let at = fract(beat); let turn = floor(beat);
   let second = at > 0.62; let shot = select(who.x, who.y, second); let since = select(at, at - 0.62, second) * span; let k = select(at / 0.62, (at - 0.62) / 0.38, second);
   var p = (uv - 0.5) * select(vec2f(asp, 1.0), vec2f(1.0, 1.0 / asp), asp > 1.0);
   p = p * (0.94 - 0.13 * k * select(1.0, -0.6, cH1(turn + seed) > 0.5)) + vec2f(0.03, 0.02) * (k - 0.5) * select(1.0, -1.0, second);
-  let lod = max(log2(texel * 1024.0 * 0.9 / max(1.0, asp)), 0.0);
+  let lod = max(log2(texel * rows * 0.9 / max(1.0, asp)), 0.0);
   // The same film is cut and mirrored a little differently on every wall.
   let cut = cHash2(vec2f(floor(seed * 9.0), f32(n))); p = p * (1.0 - 0.22 * cut.x) + (cut - 0.5) * 0.12; if (cut.y > 0.5) { p.x = -p.x; }
   var c = filmShot(shot, who.z, p, time + seed * 40.0, smoothstep(1.4, 0.0, since), lod, film, filmS);
@@ -49,7 +50,7 @@ fn advert(n: i32, uv: vec2f, asp: f32, seed: f32, time: f32, texel: f32, film: t
   let show = select(smoothstep(2.2, 3.4, since), 1.0, second);
   c *= 1.0 - 0.5 * show * smoothstep(1.7, 0.4, q.y);
   if (all(q > vec2f(0)) && all(q < vec2f(1))) {
-    let s = textureSampleLevel(film, filmS, vec2f(q.x, (1.0 - q.y + f32(n % 2)) * 0.5), ${LETTERING_LAYER} + n / 2, max(log2(texel / tall * 512.0), 0.0));
+    let s = textureSampleLevel(film, filmS, vec2f(q.x, (1.0 - q.y + f32(n % 2)) * 0.5), ${LETTERING_LAYER} + n / 2, max(log2(texel / tall * rows * 0.5), 0.0));
     c = mix(c, s.rgb * 1.15, s.a * show);
   }
   return c;

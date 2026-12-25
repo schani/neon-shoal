@@ -2,7 +2,7 @@ import type { EventRule, FeatureRule, Rules, ZoneRule } from '../../plan';
 import type { Choices } from '../common/variety';
 import type { House } from './house';
 
-export type Light = 'wide' | 'lattice' | 'small' | 'vault' | 'tall' | 'strip' | 'band' | 'veranda' | 'landing' | 'door' | 'glass' | 'slot' | 'louvre' | 'deck';
+export type Light = 'wide' | 'lattice' | 'small' | 'vault' | 'tall' | 'strip' | 'band' | 'veranda' | 'landing' | 'door' | 'glass' | 'slot' | 'louvre' | 'deck' | 'stage' | 'curtain' | 'arch' | 'cage' | 'shaft';
 
 export const OPENINGS: Rules<Light>['openings'] = {
   wide: { width: [1.15, 2.1], sill: [0.58, 0.96], head: [1.85, 2.35], reveal: [0.07, 0.12], least: 0.95, instead: 'small' },
@@ -18,6 +18,11 @@ export const OPENINGS: Rules<Light>['openings'] = {
   slot: { width: [0.5, 0.8], sill: [0.3, 0.7], head: [2.7, 3], reveal: [0.1, 0.18], least: 0.45, use: 'common' },
   louvre: { width: 'bay', sill: [0.3, 0.7], head: [2.5, 2.9], reveal: [0.14, 0.2], least: 1.1, instead: 'small', use: 'work' },
   deck: { width: 'bay', sill: [0.03, 0.03], head: [2.5, 2.75], reveal: [0.08, 0.14], least: 1.8, instead: 'strip', use: 'work' },
+  stage: { width: 'bay', sill: [0.1, 0.42], head: [2.72, 2.98], reveal: [0.1, 0.3], least: 1.3, instead: 'tall', use: 'work' },
+  curtain: { width: 'bay', sill: [0.03, 0.03], head: [3.08, 3.12], reveal: [0.03, 0.06], least: 0.6, use: 'work' },
+  arch: { width: [1, 2], sill: [0.24, 0.8], head: [2.72, 3], reveal: [0.2, 0.34], least: 0.8, instead: 'small', use: 'work' },
+  cage: { width: [1.3, 2.9], sill: [0.03, 0.03], head: [2.2, 2.5], reveal: [0.1, 0.16], reach: [0.6, 0.95], least: 1.2, instead: 'wide', use: 'living' },
+  shaft: { width: 'bay', sill: [0.03, 0.03], head: [3, 3], reveal: [0.08, 0.14], use: 'common' },
   door: { width: [0.82, 0.9], sill: [0.02, 0.02], head: [2.02, 2.08], reveal: [0.1, 0.12] },
 };
 
@@ -143,7 +148,7 @@ export const HOUSE_RULES: Record<House, Rules<Light>> = {
   /** One bar to a floor: its landing on the open stairs, and a strip of glass. */
   block: family(
     [
-      [{ bay: [2, 4.4], uneven: 1, pier: [0.24, 0.5], order: 'columns', odd: 0.1, fill: [['strip', 4], ['landing', 2], ['small', 0.8]] }, 3],
+      [{ bay: [2, 4.4], uneven: 1, pier: [0.24, 0.5], order: 'columns', odd: 0.26, fill: [['strip', 4], ['landing', 2], ['small', 0.8]] }, 3],
       [{ bay: [1.5, 2.2], uneven: 0.6, pier: [0.24, 0.6], order: 'columns', odd: 0.18, fill: [['landing', 1.6], ['small', 2.4], ['strip', 1.6], [null, 0.6]] }, 2],
       [{ bay: [4, 8], uneven: 0.4, pier: [0.24, 0.4], order: 'rows', odd: 0.1, across: true, fill: [['strip', 1]] }, 1.4],
     ],

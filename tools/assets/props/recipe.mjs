@@ -11,6 +11,7 @@
  *   mirror   adds a mirror image across the far end along this direction
  *   origin   overrides the mount's origin, metres in the turned frame
  *   tris     triangles of the first level (default 6000)
+ *   last     triangles of the last level (default 110)
  *   tex      texture edge in pixels (default 512)
  *   paint    1 where `tint` recolours paint
  */
@@ -127,7 +128,7 @@ p('vending_machine', 'floor', 'street', 'Drinks machine with a lit front', 'code
 p('scooter', 'floor', 'street', 'Delivery scooter with a rear box', 'code', { tris: 17000 });
 p('bicycle', 'floor', 'street', 'City bicycle with basket', 'code', { tris: 10500 });
 p('covered_car', 'floor', 'street', 'Car under a tarpaulin', 'covered_car', { tex: 1024, tris: 9000 });
-p('manhole_cover', 'floor', 'street', 'Cast-iron cover in its frame', 'water_manhole_cover', { tris: 2500 });
+p('manhole_cover', 'floor', 'street', 'Cast-iron cover in its frame', 'water_manhole_cover', { tris: 2500, last: 24 });
 p('traffic_cone', 'floor', 'street', 'Dirty road cone', 'code');
 p('barrier_concrete', 'floor', 'street', 'Concrete block barrier', 'concrete_road_barrier_02', { tex: 1024, tris: 6000 });
 p('barrier_striped', 'floor', 'street', 'Concrete barrier with worn stripes', 'concrete_road_barrier', { tex: 1024, tris: 6000 });

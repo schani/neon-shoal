@@ -16,9 +16,11 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
     if (a === 'joined' || b === 'joined') continue;
     const [gx, gz] = [c.cx - c.foot[i * 2]!, c.cz - c.foot[i * 2 + 1]!];
     const l = Math.hypot(gx, gz) || 1;
-    w.frame(c.foot[i * 2]! + (gx / l) * 1.45, DECK_Y, c.foot[i * 2 + 1]! + (gz / l) * 1.45, gz / l, -gx / l);
+    const [x, z] = [c.foot[i * 2]! + (gx / l) * 1.35, c.foot[i * 2 + 1]! + (gz / l) * 1.35];
+    const free = w.anchors.every((q) => q.kind !== 'block' || Math.hypot(q.x - x, q.z - z) > q.size + 0.8);
+    w.frame(x, DECK_Y, z, gz / l, -gx / l);
     const s = c.rnd(70 + i);
-    if (!c.covered && c.headroom > 6 && s < 0.72) treePit(w, c, s, Math.min(8.5, c.headroom * 0.75));
+    if (free && l > 3.1 && !c.covered && c.headroom > 6 && s < 0.72) treePit(w, c, s, Math.min(8.5, c.headroom * 0.75));
     else {
       fern(w, 0, 0, 0, s, 1.3);
       fern(w, 0.6, 0, 0.3, s + 0.2, 0.9);
@@ -72,7 +74,7 @@ function treePit(w: MeshWriter, c: DeckCtx, s: number, tall: number): void {
   concrete(w.stream('detail'), k);
   const a = 0.72;
   const [t, h] = [0.13, 0.26];
-  w.box(-a, 0, -a, a, h, -a + t, 'b').box(-a, 0, a - t, a, h, a, 'b').box(-a, 0, -a + t, -a + t, h, a - t, 'bkf').box(a - t, 0, -a + t, a, h, a - t, 'bkf');
+  w.anchor('block', 0, 0, 0, 0.9).box(-a, 0, -a, a, h, -a + t, 'b').box(-a, 0, a - t, a, h, a, 'b').box(-a, 0, -a + t, -a + t, h, a - t, 'bkf').box(a - t, 0, -a + t, a, h, a - t, 'bkf');
   w.surface(Mat.soil, 0x453a2e).quad([-a, h - 0.05, a], [a, h - 0.05, a], [a, h - 0.05, -a], [-a, h - 0.05, -a]);
   tree(w, 0, h - 0.08, 0, tall * (0.55 + 0.6 * s), s * 7);
   for (let i = 0; i < 4; i++) {

@@ -5,8 +5,6 @@ import { TextureArray } from '../../textures/textureArray';
 import { type Avatar, picture } from './assets';
 import { SHARED } from './material';
 
-/** After everything the game loads at the start. */
-const PRIORITY = 1e6;
 /** Avatars drawn finer than the rest, and those whose heads are finer still. */
 const NEAR = 8;
 const HEADS = 4;
@@ -92,7 +90,7 @@ export class ClosePictures {
     this.heads = new TextureArray(renderer, { label: 'people heads', kind: 'color', size: 2048, layers: HEADS, bare: true });
     const places = avatars.map(() => new Vector2(-1, -1));
     this.places = uniformArray(places);
-    const load = (into: TextureArray, layer: number, url: string) => into.load(layer, url, PRIORITY);
+    const load = (into: TextureArray, layer: number, url: string) => into.load(layer, url);
     this.sets = [
       new Nearest(
         avatars.length,
@@ -112,8 +110,8 @@ export class ClosePictures {
   }
 
   /** What everybody shares is always there. */
-  shared(priority: number): Promise<void>[] {
-    return SHARED.map((name, i) => this.relief.load(SHARED_AT + i, picture(`${name}.n`), priority));
+  shared(): Promise<void>[] {
+    return SHARED.map((name, i) => this.relief.load(SHARED_AT + i, picture(`${name}.n`)));
   }
 
   /** Somebody with this body is `d` metres away. */

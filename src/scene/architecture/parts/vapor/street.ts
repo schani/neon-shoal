@@ -137,7 +137,7 @@ const cut2 = (x0: number, x1: number): Path => ({ x: [x0, x1], z: [0, 0], mx: [0
 /** Pair of glazed steel doors with push bars. */
 function glazedDoors(w: MeshWriter, k: Look, x0: number, x1: number, y1: number, z: number, seed: number, leaves: number): void {
   w.stream('core').surface(Mat.shopWindow, k.steel, { seed, wear: 0.5, glow: 0.12 }).rect(x0, 0.04, x1, y1, z, [0, 0, 1, 1]);
-  face(w, x0, 0.4, x1, y1, 0.03, 0xffecd2, 0.25, 0.8, { shadow: 0.5 });
+  face(w, x0, 0.4, x1, y1, 0.03, 0xffecd2, 0.23, 0.8, { shadow: 0.5 });
   w.stream('detail');
   for (let i = 0; i <= leaves; i++) {
     const x = x0 + ((x1 - x0) * i) / leaves;
@@ -173,7 +173,7 @@ function canopy(w: MeshWriter, c: WallCtx, k: Look, x0: number, x1: number, reac
       w.cylinder(0, y0 - 0.062, -0.12, y0 - 0.035, 0.03, 0.036, 6, 'none').cylinder(0, y0 - 0.09, -0.12, y0 - 0.062, 0.012, 0.03, 6, 'none');
     });
   }
-  downlight(w, (x0 + x1) / 2, y0 - 0.1, reach * 0.6, HALOGEN, 26 * on, 1.35, { w: (x1 - x0) * 0.7, shadow: 0.7 });
+  downlight(w, (x0 + x1) / 2, y0 - 0.1, reach * 0.6, HALOGEN, 24 * on, 1.35, { w: (x1 - x0) * 0.7, shadow: 0.7 });
   return q;
 }
 
@@ -216,7 +216,7 @@ function cinema(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole): v
   lettering(w, TIMES[Math.floor(c.frnd(e, 45) * TIMES.length)]!, m, y + bh * 0.1, reach + 0.036, bh * 0.3, bw - 0.16, (i) => c.frnd(e, 550 + i));
   chrome(w.stream('detail'));
   for (const yy of [y - 0.04, y + bh]) w.box(m - bw / 2 - 0.04, yy, reach, m + bw / 2 + 0.04, yy + 0.04, reach + 0.05, 'k');
-  face(w, m - bw / 2, y, m + bw / 2, y + bh, reach + 0.1, 0xffdcae, 0.36, 0.8);
+  face(w, m - bw / 2, y, m + bw / 2, y + bh, reach + 0.1, 0xffdcae, 0.32, 0.6);
   for (const s of [-1, 1]) if (c.frnd(e, 49 + s) < 0.8) poster(w, m + s * (half + 0.4) - 0.28, m + s * (half + 0.4) + 0.28, 0.85 + 0.2 * v(8), 1.8 + 0.2 * v(8), c.frnd(e, 47 + s));
   w.anchor('door', m, 0, 0.9);
 }
@@ -292,7 +292,7 @@ function parlour(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i
     else lit(w, i % 2 ? TUNGSTEN : color, 0.6);
     w.box(x - 0.028, y - 0.028, 0, x + 0.028, y + 0.028, 0.06, 'k');
   }
-  face(w, m - half, 0.4, m + half, high, 0.1, color, 0.55, 0.8, { shadow: 0.5 });
+  face(w, m - half, 0.4, m + half, high, 0.1, color, 0.4, 0.6, { shadow: 0.5 });
   wallSign(w, 'wide', r(16), m, high + 0.3, 0.4 + 0.12 * r(17), half * 2, color, 0.3);
   threshold(w, m - half, m + half, 0.4 + 0.3 * r(18));
   w.anchor('door', m, 0, 0.9);
@@ -315,7 +315,7 @@ function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: n
     w.stream('core').surface(Mat.shopWindow, k.steel, { seed, wear: 0.7 });
     sheetAlong(w, q, low, high, -0.14);
     frame(w, k, q, low, high, -0.14, 0.06);
-    if (open) face(w, from, low + 0.1, end, high, 0.03, 0xffecd2, 0.25, 0.8, { shadow: 0.5 });
+    if (open) face(w, from, low + 0.1, end, high, 0.03, 0xffecd2, 0.23, 0.8, { shadow: 0.5 });
   });
   hole(m - 0.5, m + 0.5, 0, 2.2, 0.2, () => {
     w.stream('core').surface(Mat.shopWindow, k.steel, { seed: seed * 0.98, wear: 0.8 }).rect(m - 0.5, 0.04, m + 0.5, 2.2, -0.18, [0, 0, 1, 1]);
@@ -333,7 +333,7 @@ function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: n
   }
   else {
     eyebrow(w, k, cut2(x0, x1), high + 0.14, 0.45 + 0.35 * r(20));
-    if (open) downlight(w, m, 2.55, 0.35, HALOGEN, 140, 1.2, { shadow: 0.5 });
+    if (open) downlight(w, m, 2.55, 0.35, HALOGEN, 125, 1.2, { shadow: 0.5 });
   }
   wallSign(w, 'wide', r(16), (x0 + x1) / 2, high + 0.38, 0.34 + 0.14 * r(22), (x1 - x0) * (0.6 + 0.4 * r(23)), open ? k.lamp : 0x9a948a, open ? 0.3 : 0.02);
   if (!right && b - m > 1.3) w.prop('ac_condenser', b - 0.6, 0.02, 0.56, { seed: r(17), wear: 0.8 });

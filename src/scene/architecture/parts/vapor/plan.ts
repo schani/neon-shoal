@@ -281,8 +281,12 @@ function gather(p: Storey): void {
   });
 }
 
-/** Flats that had their windows made another size and height: `share` of them, on narrow walls all. */
+/** Flats that had their windows made another size and height: `share` of them. On narrow walls all, and there the stairs change sides now and then. */
 function settle(p: Storey, a: number, b: number, share: number, r: (i: number, n: number) => number): void {
+  if (share === 1 && r(0, 5) < 0.5 && ![p.bows, p.balconies, p.ribs, p.fields, p.features].some((v) => v.length) && !p.brow && p.units.every((o) => o.by && !o.up && !o.down && o.u0 >= a && o.fill !== 'door')) {
+    for (const o of p.units) Object.assign(o, { u0: a + b - o.u1, u1: a + b - o.u0, acts: o.acts.filter((v) => !v.at) });
+    p.units.reverse();
+  }
   p.units.forEach((o, i) => {
     if (r(i, 4) >= share || !o.by || o.up || o.down || o.u0 < a || !['sash', 'bath', 'blocks', 'bricked', 'boarded', 'louvre', 'sheet', 'screen'].includes(o.fill)) return;
     const [lo, hi] = [Math.max(a, (p.units[i - 1]?.u1 ?? a) + 0.15), Math.min(b, (p.units[i + 1]?.u0 ?? b) - 0.15)];

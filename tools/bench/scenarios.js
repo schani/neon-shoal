@@ -196,6 +196,7 @@
     place,
     PATHS,
     collect,
+    counts,
     summary,
     views: Object.keys(VIEWS),
     async view(name, frames) {

@@ -52,7 +52,7 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
   let texels = select(1024.0, 2048.0, k.layer < ${LOW_LAYER}); let sharp = 0.75;
   var q = f.uv / k.size; let gx = f.dx / k.size * sharp; let gy = f.dy / k.size * sharp;
   // Shifted copies of the scan side by side hide its repeat. Patterned scans shift by whole cells.
-  let vast = textureSampleLevel(noise, samp, w / (max(k.size.x, k.size.y) * 7.3) + 0.11, 4.0); let slow = vast.r * 9.0; let pick = floor(slow); let seam = select(slow - pick, round(slow - pick), f.dist > 60.0);
+  let vast = textureSampleLevel(noise, samp, w / (max(k.size.x, k.size.y) * 7.3) + 0.11, 5.5); let slow = vast.r * 9.0; let pick = floor(slow); let seam = select(slow - pick, round(slow - pick), f.dist > 60.0);
   var s0 = cHash2(vec2f(pick, 3.7)); var s1 = cHash2(vec2f(pick + 1.0, 3.7));
   s0 = select(select(floor(s0 * k.grid) / max(k.grid, vec2f(1)), vec2f(0), k.grid == vec2f(0)), s0, k.grid < vec2f(0)); s1 = select(select(floor(s1 * k.grid) / max(k.grid, vec2f(1)), vec2f(0), k.grid == vec2f(0)), s1, k.grid < vec2f(0));
 
@@ -92,7 +92,7 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
   var tint = f.tint;
   if (f.id == ${Mat.hazard}) { tint = select(vec3f(0.02), f.tint, fract((w.x + w.y) * 2.2) > 0.5); }
   let coat = faded(tint, age * (0.35 + patchy) + 0.5 * sunny) * chipped * (1.0 + 0.15 * sunny);
-  let plain = step(2.985, dot(f.tint, vec3f(1))); let grey = mix(vec3f(cLum(f.tint)), f.tint, 0.72); let shift = exp(log(clamp((grey + 0.004) / (k.mean + 0.004), vec3f(0.12), vec3f(6.0))) * k.wash * (1.0 - plain));
+  let plain = step(2.985, dot(f.tint, vec3f(1))); let grey = mix(vec3f(cLum(f.tint)), f.tint, 0.72); let shift = select(exp(log(clamp((grey + 0.004) / (k.mean + 0.004), vec3f(0.12), vec3f(6.0))) * k.wash * (1.0 - plain)), f.tint / k.mean, k.glazed > 0.5);
   var alb = mix(a.c * shift, coat, paint); let dust = cLum(alb);
   // Years of sun: whole stretches of wall and roof have paled more than others.
   alb = mix(vec3f(cLum(alb)), alb, mix(0.8, 1.2, smoothstep(0.36, 0.64, vast.g))) * mix(0.86, 1.1, smoothstep(0.36, 0.64, vast.b));
