@@ -41,6 +41,7 @@ it('lights the others once some are gone, and forgets none', () => {
   expect(burning().length).toBe(ROOM);
   expect(lights.emitters().length).toBe(all.length);
   for (let i = 0; i < 60; i++) lights.set(`city:${i}`, []);
+  expect(lights.emitters().length).toBe(all.length - 6000);
   look(0, 1500);
   expect(new Set(burning())).toEqual(new Set(groups.slice(60).flat()));
 });

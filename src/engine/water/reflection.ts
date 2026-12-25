@@ -1,5 +1,6 @@
 import { Box3, type Camera, Color, Frustum, HalfFloatType, Lighting, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, RenderTarget, RendererUtils, type Scene, Vector2, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { mrt, output, texture, uniform, vec2, vec4 } from 'three/tsl';
+import { G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
 import type { N } from '../nodes';
 import { compileWithDepth } from '../pipeline/screenPass';
@@ -19,7 +20,6 @@ export class PlanarReflection {
   readonly texel: N = (uniform as N)(0.002);
   /** Resolution as a share of the canvas. */
   scale = 0.36;
-  private turn = 0;
   private readonly eye = new PerspectiveCamera();
   private state = {} as RendererUtils.RendererState;
   /**
@@ -46,7 +46,7 @@ export class PlanarReflection {
       this.active.value = 0;
       return;
     }
-    if (this.active.value && this.turn++ % 2 === 0) return;
+    if (this.active.value && G.frame.value % 2) return;
     this.renderer.getDrawingBufferSize(size);
     const w = Math.max(8, Math.round(size.x * this.scale));
     const h = Math.max(8, Math.round(size.y * this.scale));
@@ -60,8 +60,8 @@ export class PlanarReflection {
     this.active.value = 1;
   }
 
-  /** Pipelines of everything the mirror may show. */
-  compile(): Promise<void> {
+  compile(camera: PerspectiveCamera): Promise<void> {
+    this.aim(camera);
     return compileWithDepth(this.renderer, this.scene, this.eye, () => this.prepare());
   }
 

@@ -127,7 +127,7 @@ export const orbital: Builder = (s) => {
   w.frame(0, 0, 0);
 };
 
-export const pier: Builder = (s) => {
+export function* pier(s: Stage): Generator<void> {
   const { w, formation: f } = s;
   const { grid } = s.town;
   const c = f.cells[0]!;
@@ -163,6 +163,7 @@ export const pier: Builder = (s) => {
   crabPot(s, m - half + 0.4, y, 2.5, 0.2, 0.2);
   crabPot(s, m - half + 0.38, y, 3.15, -0.12, 0.8);
   crabPot(s, m - half + 0.42, y + 0.36, 2.82, 0.5, 0.6);
+  yield;
   rope(s, [m - half + 0.4, y + 0.72, 2.8], [m - half + 0.1, y + 0.05, 1.6], 0.2);
   w.prop('rope_coil', m + half - 0.42, y, 1.35).prop('bucket', m + half - 0.3, y, long - 1.7, { yaw: 1, scale: 0.75, wear: 0.8 }).prop('styrofoam_box', m + half - 0.42, y, 2.55, { yaw: 1.5, wear: 0.7 });
   w.prop('lifebuoy', m + half - 0.02, y + 1.25, 3.4, { yaw: -Math.PI / 2, wear: 0.6 });
@@ -184,6 +185,7 @@ export const pier: Builder = (s) => {
   rope(s, [boat - 0.1, 0.45, 6.2], [m + half, y + 0.05, long - 0.3], 0.12);
   w.prop('buoy', m - half - 3.4, 0, long + 2.4, { yaw: 1, wear: 0.9 });
 
+  yield;
   // On the quay: bollards, a net drying over a rail, fish boxes.
   s.beat(0.2, f.x, DECK_Y, f.z);
   for (let k = 0; k < 4; k++) {
@@ -203,11 +205,12 @@ export const pier: Builder = (s) => {
       }
       bar(w, [a - 0.2, 1.64, 0.8], [b + 0.2, 1.64, 0.8], 0.07);
       net(s, [a, 1.69, 0.85], [b, 1.69, 0.85], 1.35, s.rnd(c, 9));
+      yield;
       net(s, [b, 1.69, 0.75], [a, 1.69, 0.75], 1.1, s.rnd(c, 8));
     }
   }
   w.frame(0, 0, 0);
-};
+}
 
 export const stilt: Builder = (s) => {
   const { w, formation: f } = s;

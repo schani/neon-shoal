@@ -88,7 +88,9 @@ export class Life {
     this.world.rebuild(formations, around);
     yield;
     yield* this.people.rebuild(this.bustle, swapped);
+    yield;
     this.drones.replan();
+    yield;
     this.animals.rebuild(this.bustle);
     this.settle = swapped ? 0 : 0.7;
     this.routed = -1;
@@ -153,7 +155,10 @@ export class Life {
     // Paused: everything stays where it was drawn.
     if (dt < 1e-4) return;
     const { bustle, lights, beams, view, contact, engine } = this;
-    if (this.news?.next().done) this.news = null;
+    engine.spare.run((ms) => {
+      const end = performance.now() + ms;
+      while (this.news && performance.now() < end) if (this.news.next().done) this.news = null;
+    });
     this.settle -= dt;
     if (this.settle <= 0 && this.routed !== bustle) {
       this.routed = bustle;

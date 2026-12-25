@@ -10,7 +10,7 @@ import type { N } from '../nodes';
 import { gatherLamps, shineLamps } from './deferred.wgsl';
 import { airLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
 import { LampShadows } from './lampShadows';
-import { boost, type Light, LIFT, NIT, sound } from './light';
+import { boost, heirs, type Light, LIFT, NIT, sound } from './light';
 import { type Box, LightGrid, type Point } from './lightGrid';
 import { Veils } from './veils';
 
@@ -21,8 +21,7 @@ const FULL = 28;
 const FEW = 5;
 /** Metres by which signs, awnings and pipes stand out from the walls. */
 const OVERHANG = 6;
-/** Milliseconds per frame for finding the cells of lamps, and with more than so many lamps on their way. */
-const STEADY = 3;
+/** Milliseconds per frame for finding the cells of lamps with more than so many on their way. */
 const RUSH = 24;
 const MANY = 600;
 /** A town with more lamps than there is room for ranks them by distance, in rings of so many metres, */
@@ -117,12 +116,20 @@ export class Lights {
     this.shadows = new LampShadows(renderer, this.buffer, (id, value) => this.write(id, 19, value));
   }
 
-  /** Replace the lights of one group (a city chunk or a set-piece). Empty removes it. Lights keep their identity between calls. */
+  /** Replace the lights of one group (a city chunk or a set-piece). Empty removes it. One that comes back just as it was burns on. */
   set(group: string, all: readonly Light[]): void {
     const lights = sound(all, group);
     const next = new Set(lights);
-    for (const l of this.groups.get(group) ?? []) if (!next.has(l)) this.drop(l);
-    for (const l of next) if (!this.ids.has(l)) this.take(l);
+    for (const l of this.groups.get(group) ?? []) this.waiting.delete(l);
+    const gone = new Set((this.groups.get(group) ?? []).filter((l) => !next.has(l) && this.ids.has(l)));
+    const fresh = [...next].filter((l) => !this.ids.has(l));
+    const same = heirs(gone, fresh);
+    for (const [l, old] of same) {
+      this.follow(l, old);
+      gone.delete(old);
+    }
+    for (const l of gone) this.drop(l);
+    for (const l of fresh) if (!same.has(l)) this.take(l);
     if (lights.length) this.groups.set(group, lights);
     else this.groups.delete(group);
   }
@@ -186,7 +193,16 @@ export class Lights {
     this.grid.flush();
     // The veil tracer reads the lamps, so it goes last and its results are published with the next frame.
     for (const id of this.veils.update(this.renderer)) this.traced.add(id);
-    const end = performance.now() + (this.traced.size > MANY ? RUSH : STEADY);
+  }
+
+  /** Milliseconds per frame that lamps need to get to their places in good time. */
+  get rush(): number {
+    return this.traced.size > MANY ? RUSH : 0;
+  }
+
+  /** Find the cells of lamps whose light has been traced, for up to `ms` milliseconds. */
+  settle(ms: number): void {
+    const end = performance.now() + ms;
     for (const id of this.traced) {
       this.traced.delete(id);
       const l = this.lights[id];
@@ -276,8 +292,15 @@ export class Lights {
     this.veils.add(id);
   }
 
+  private follow(l: Light, old: Light): void {
+    const id = this.ids.get(old)!;
+    this.ids.delete(old);
+    this.ids.set(l, id);
+    this.lights[id] = l;
+    this.shadows.redraw(id);
+  }
+
   private drop(l: Light): void {
-    this.waiting.delete(l);
     const id = this.ids.get(l);
     if (id === undefined) return;
     this.ids.delete(l);

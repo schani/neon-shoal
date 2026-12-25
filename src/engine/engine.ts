@@ -23,6 +23,7 @@ import { CityGeometry, FIRST_DECAL } from './scene-gpu/cityGeometry';
 import { DepthGrid } from './scene-gpu/depthGrid';
 import { Views } from './scene-gpu/views';
 import { Sky } from './sky/sky';
+import { Spare } from './spare';
 import { PictureQueue } from './textures/pictureQueue';
 import { setTextureDetail } from './textures/textureArray';
 import { Fleet } from './vehicles/fleet';
@@ -59,8 +60,6 @@ const WANTED_LIMITS = [
 export const SPARE_PARTS = 8192;
 /** Milliseconds that the first picture may wait for its models, and again for its details. */
 const SHARPEN = 3000;
-/** GPU milliseconds that a frame may take in all. */
-const SWIFT = 15;
 /** Seconds the slowest chip may take over a few shaders. */
 const COMPILE = 120;
 
@@ -80,6 +79,8 @@ export class Engine {
   /** Everything built from `city` materials that stands still, by part. */
   readonly geometry: CityGeometry;
   private readonly pictures: PictureQueue;
+  /** Time for work that may wait. */
+  readonly spare = new Spare();
   readonly sky: Sky;
   readonly lights: Lights;
   readonly props: Props;
@@ -243,11 +244,10 @@ export class Engine {
   private async compile(onProgress: (progress: number) => void): Promise<void> {
     await Promise.all(this.meshes);
     const { heard, stop } = patience(COMPILE, this.silent);
-    const frames = this.pipeline.compile((done, total) => {
+    await this.pipeline.compile([() => this.water.compile()], (done, total) => {
       heard();
       onProgress(done / total);
-    });
-    await Promise.all([frames, this.water.compile()]).finally(stop);
+    }).finally(stop);
   }
 
   /** A still is being exposed and the live view holds. */
@@ -288,17 +288,19 @@ export class Engine {
     this.sky.update(dt);
     this.fieldLens.update(dt);
     this.lights.update(dt, this.camera);
+    this.spare.run((ms) => this.lights.settle(ms), this.lights.rush);
     this.gi.update(dt);
     this.fog.update(dt, this.camera);
     this.water.update(dt);
     this.weather.update(dt, this.camera);
     this.fleet.update(this.camera, this.renderer.domElement.height);
-    this.pictures.spare = SWIFT - this.pipeline.gpuMs;
+    this.pictures.frames = this.pipeline.gpuMs;
     this.pictures.look(this.camera, this.renderer.domElement.height, this.jumped);
     this.jumped = false;
     this.pipeline.render(dt);
     this.frames++;
     this.pipeline.endTiming(dt);
+    this.spare.refill();
     const s = this.stats;
     s.cpuMs += (performance.now() - t0 - s.cpuMs) * 0.1;
     s.fps += (1 / Math.max(dt, 1e-3) - s.fps) * 0.05;

@@ -4,17 +4,13 @@ import { ClosePictures } from '../src/engine/actors/people/close';
 import type { Avatar } from '../src/engine/actors/people/assets';
 import { download } from '../src/engine/download';
 import { MODEL_ID, PropLibrary } from '../src/engine/props/library';
+import { BlockEncoder } from '../src/engine/textures/blockEncoder';
 import type { PictureAnswer, PictureAsk } from '../src/engine/textures/decode.worker';
 import { PictureQueue } from '../src/engine/textures/pictureQueue';
 import { setTextureDetail } from '../src/engine/textures/textureArray';
 
-vi.mock('../src/engine/textures/blockEncoder', () => ({
-  arrayFormat: () => 'rgba8unorm',
-  BlockEncoder: class {
-    async write() {}
-    release() {}
-  },
-}));
+// Not a mock of the module: without isolation another file may have loaded it before.
+vi.spyOn(BlockEncoder.prototype, 'write').mockResolvedValue();
 
 const warned = vi.spyOn(console, 'warn');
 beforeEach(() => void warned.mockReset());
@@ -62,6 +58,8 @@ class Pictures {
 }
 const flags = new Proxy({}, { get: () => 1 }) as never;
 const device = {
+  features: new Set(),
+  createSampler: () => ({}),
   createTexture: ({ size: [width, , depthOrArrayLayers], format, mipLevelCount }: { size: number[]; format: string; mipLevelCount: number }) => ({ width, depthOrArrayLayers, format, mipLevelCount, destroy() {} }),
   createBuffer: () => ({}),
   createCommandEncoder: () => ({ copyTextureToTexture() {}, finish() {} }),

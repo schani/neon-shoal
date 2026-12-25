@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { Emitter } from '../src/engine/geometry/meshWriter';
-import { type Light, sound } from '../src/engine/lights/light';
+import { heirs, type Light, sound } from '../src/engine/lights/light';
 import { CELL_COUNT, CELL_SLOTS } from '../src/engine/lights/lamps.wgsl';
 import { type Box, LightGrid, type Point } from '../src/engine/lights/lightGrid';
 
@@ -15,6 +15,14 @@ it('keeps broken lamps out of the city and names their group once', () => {
   expect(error).toHaveBeenCalledTimes(1);
   expect(error.mock.calls[0]![0]).toContain('city:7');
   error.mockRestore();
+});
+
+it('knows lamps that were drawn anew just as they were, each once', () => {
+  const [a, twin, b] = [light({ part: 1 }), light({ part: 2 }), light({ x: 3 })];
+  const next = [light({ part: 7 }), light({ x: 3, r: 2 }), light({}), light({})];
+  const found = heirs([a, twin, b], next);
+  expect([...found.keys()]).toEqual([next[0], next[2]]);
+  expect(new Set(found.values())).toEqual(new Set([a, twin]));
 });
 
 it('leaves no removed lamp in the grid, however crowded it was and whoever waited for a veil', () => {
