@@ -2,11 +2,11 @@ import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
 import { cableRun, damaged, downlight, fireEscape, FLUORESCENT, lettering, mural, riser, type Rung, scaffold, standpipe, streaks, TUNGSTEN } from '../common';
-import { coverOf, type Root, rootsOf } from './cover';
+import { coatOf, type Root, rootsOf } from './cover';
 import { concrete, drumTint, type Look, roll, rust } from './look';
 import { balcony, fill, oriel, pierced, type Spot, trough } from './openings';
 import { type Feature, planStorey, type Scrap, type Storey } from './plan';
-import { creeper, fern, hedgeRow, stem, vineCurtain } from './plants';
+import { type Coat, creeper, fern, hedgeRow, stem, vineCurtain } from './plants';
 
 /** One storey of the estate: its structure, what fills it, who lives there and what grows on it. */
 export function storey(w: MeshWriter, c: WallCtx): void {
@@ -14,10 +14,10 @@ export function storey(w: MeshWriter, c: WallCtx): void {
   const { k } = p;
   const e = c.wall.edge;
   const { h, level } = c;
-  const roots = rootsOf(c, k);
-  const cover = coverOf(roots);
   const { lx, lz, rx, rz, y0 } = c.wall;
-  const grown = (x: number, y: number) => cover(lx + rx * x, y0 + y, lz + rz * x);
+  const roots = rootsOf(c, k, y0);
+  const coat = coatOf(roots, (x) => [lx + rx * x, lz + rz * x], y0);
+  const grown = coat.cover;
   const lushness = lightAndWater(c, k);
   const spot = (i: number, x: number): Spot => ({ c, p, lush: Math.min(1, Math.max(lushness(x), grown(x, 1))), r: (n) => hash(c.cell * 4 + e, level * 64 + i, n, 67) });
 
@@ -41,7 +41,7 @@ export function storey(w: MeshWriter, c: WallCtx): void {
   for (const o of p.scraps) scrap(w, p, o, roll(c, e, level, 95));
   dress(w, c, p, spot(40, c.w / 2));
   stains(w, c, p);
-  growth(w, c, p, roots, grown, lushness);
+  growth(w, c, p, roots, coat, lushness);
   if (level === 1) foot(w, c, p, lushness);
   w.pop();
 }
@@ -203,11 +203,12 @@ function feature(w: MeshWriter, c: WallCtx, p: Storey, f: Feature): void {
 }
 
 /** Creepers inside the outline of their roots, curtains where they meet a ledge, moss on what stays wet. */
-function growth(w: MeshWriter, c: WallCtx, p: Storey, roots: readonly Root[], grown: (x: number, y: number) => number, lush: (x: number) => number): void {
+function growth(w: MeshWriter, c: WallCtx, p: Storey, roots: readonly Root[], coat: Omit<Coat, 'front' | 'clear'>, lush: (x: number) => number): void {
   const { h, level } = c;
   const { k, slab, fins } = p;
   const e = c.wall.edge;
   const hue = k.rnd(140);
+  const grown = coat.cover;
   const edge = slab ? h - slab.tall : h;
   const front = (x: number, y: number): number => {
     if (fins) return fins.out;
@@ -217,7 +218,7 @@ function growth(w: MeshWriter, c: WallCtx, p: Storey, roots: readonly Root[], gr
   const kept = p.openings.filter((o) => o.fill !== 'board' && o.fill !== 'brick' && o.fill !== 'sheet' && !(o.fill === 'dark' && k.grown > 0.5));
   const clear = [...kept.map((o) => (o.fill === 'door' ? { ...o, x0: o.x0 - 0.3, x1: o.x1 + 0.3, y1: o.y1 + 0.4 } : o)), ...p.boxes, ...p.features.filter((f) => f.kind !== 'mural' && f.kind !== 'number' && f.kind !== 'riser' && f.kind !== 'scaffold').map((f) => ({ x0: f.x0, x1: f.x1, y0: 0, y1: h }))];
   const taken = p.trays.filter((t) => t.use === 'glazed' || t.use === 'screen').map((t) => ({ x0: t.x0, x1: t.x1, y0: 0, y1: h }));
-  creeper(w, c.w, h, grown, front, [...clear, ...taken], hash(c.cell * 4 + e, level, 69), hue);
+  creeper(w, c.w, h, { ...coat, front, clear: [...clear, ...taken] }, hash(c.cell * 4 + e, level, 69), hue);
   for (const o of roots) {
     if (!o.up) continue;
     // Woody stems go up from the root; only the wall they stand on shows them.

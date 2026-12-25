@@ -1,23 +1,29 @@
-import { Mat, type MeshWriter } from '../../../../engine';
+import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoofCtx, RoomCtx } from '../../context';
-import { at, buildingOf, centreFrame, dish, edgeIn, edgeOut, leadOf, mixColor, openEdge, shade, shrunk, TUNGSTEN, ventPipe } from '../common';
+import { at, buildingOf, centreFrame, dish, dryingLines, edgeIn, edgeOut, leftovers, mixColor, onPlot, openEdge, type RoofFamily, roofPlan, shade, shed, shrunk, solarRow, tank, TUNGSTEN, ventPipe } from '../common';
 import { palm } from '../canopy/plants';
 import { steelLetters, wordWidth } from './letters';
 import { body, chrome, isVapor, lit, type Look, lookFor, panel, steel, trim } from './look';
 import { capEnd, edgePath, enter, nose, part, patch, type Patch, type Path, plate, roundedFoot, sweep } from './outline';
 import { named } from './plan';
 
-const USES = ['terrace', 'plant', 'solarium', 'bar', 'palms'] as const;
-type Use = (typeof USES)[number] | 'pool';
-
-/** What a roof is for. A pool takes the whole of a building, otherwise its cells differ. */
-function roofUse(c: RoomCtx, k: Look): Use {
-  const { building: b } = c;
-  if (k.rnd(80) < 0.24 && b.to > 1) return 'pool';
-  const other = c.cell === leadOf(c.town.grid, c.cell) ? 0 : 1 + Math.floor(c.crnd(47) * (USES.length - 1));
-  return USES[(b.family(USES.length + 3) + other) % USES.length]!;
-}
+type Rnd = (n: number) => number;
+type Use = 'head' | 'motor' | 'tank' | 'cooling' | 'chairs' | 'solarium' | 'bar' | 'palms' | 'lines' | 'solar' | 'junk' | 'shed';
+const LEAST: Readonly<Record<Use, readonly [number, number]>> = {
+  head: [2.4, 2.1], motor: [2.2, 2], tank: [1.3, 1.2], cooling: [1.3, 1.1], chairs: [2, 2], solarium: [2.6, 2], bar: [2.4, 2.4], palms: [1.4, 1.3], lines: [2.4, 1], solar: [2.2, 1.2], junk: [1.3, 1], shed: [1.9, 1.7],
+};
+/** Hotels with guests, hotels without, houses let by the room, places where only the machines are left. */
+const FAMILIES: readonly RoofFamily<Use>[] = [
+  { bare: 0.15, apart: 3.4, uses: [['chairs', 4], ['palms', 3], ['bar', 2], ['head', 2]] },
+  { bare: 0.4, apart: 3.8, uses: [['motor', 3], ['cooling', 3], ['tank', 1.5]] },
+  { bare: 0.3, apart: 3, uses: [['lines', 4], ['tank', 2.4], ['shed', 2], ['junk', 1.4]] },
+  { bare: 0.25, apart: 4, uses: [['solarium', 4], ['palms', 2], ['head', 1.4]] },
+  { bare: 0.55, apart: 4, uses: [['head', 3], ['junk', 2], ['tank', 1]] },
+  { bare: 0.25, apart: 3.4, uses: [['solar', 3], ['cooling', 2], ['motor', 2], ['junk', 1]] },
+];
+/** A pool takes the whole of a building. */
+const hasPool = (c: RoomCtx, k: Look): boolean => k.rnd(80) < 0.24 && c.building.to > 1;
 
 /** Height of the parapet, and whether a ship's rail stands on it. */
 const edgeOf = (k: Look): { height: number; rail: boolean } => (k.rnd(81) < 0.36 ? { height: 0.22 + 0.25 * k.rnd(82), rail: true } : { height: 0.6 + 0.55 * k.rnd(82), rail: false });
@@ -79,23 +85,50 @@ function crest(w: MeshWriter, k: Look, x0: number, x1: number, y: number): void 
   w.decal('leak', a + 0.1, y, a + 0.7, y + step, 0.022, { seed: k.rnd(89) });
 }
 
+const FLOORS: readonly (readonly [MatId, number])[] = [[Mat.terrazzo, 0x958c80], [Mat.stonePaving, 0x8f887c], [Mat.bitumen, 0x56534e], [Mat.stainedConcrete, 0x8a867a], [Mat.mosaic, 0x8f9a94]];
 export function rooftop(w: MeshWriter, c: RoofCtx): void {
   const k = lookFor(c);
-  const use = c.reserved ? 'plant' : roofUse(c, k);
+  const swim = !c.reserved && hasPool(c, k);
   w.stream('core');
-  if (use === 'pool') pool(w, c, k);
-  else (use === 'plant' ? w.surface(Mat.bitumen, 0x56534e, { wear: 0.9 }) : w.surface(k.rnd(90) < 0.6 ? Mat.terrazzo : Mat.stonePaving, mixColor(0x958c80, k.wall, 0.15), { wear: 0.9 })).slab(roundedFoot(c, k.round), c.y);
+  if (swim) pool(w, c, k);
+  else {
+    const [mat, tint] = FLOORS[Math.floor(k.rnd(90) * FLOORS.length)]!;
+    w.surface(mat, mixColor(tint, k.wall, mat === Mat.bitumen ? 0 : 0.15), { wear: 0.9 }).slab(roundedFoot(c, k.round), c.y);
+  }
   parapet(w, c, k);
   if (c.reserved) return;
   const sign = signEdge(c, k);
   if (sign >= 0) roofLetters(w, c, k, sign);
-  if (use === 'pool') return;
-  const { hx, hz } = centreFrame(w, shrunk(c.foot, 0.55), c.y, Math.floor(c.crnd(3) * 4));
-  if (use === 'terrace') terrace(w, c, k, hx, hz);
-  else if (use === 'solarium') solarium(w, c, k, hx, hz);
-  else if (use === 'bar') bar(w, c, k, hx, hz);
-  else if (use === 'palms') palms(w, c, k, hx, hz);
-  else plant(w, c, k, hx, hz);
+  if (swim) return;
+  let { hx, hz } = centreFrame(w, shrunk(c.foot, 0.55), c.y, 0);
+  if (hx < hz) {
+    [hx, hz] = [hz, hx];
+    w.rotate('y', Math.PI / 2);
+  }
+  for (let i = 0; i < 3; i++) {
+    const s = c.rnd(40 + i);
+    const [x, z, d] = [-hx + (2 * hx - 1.6) * s, -hz + (2 * hz - 1.2) * c.rnd(43 + i), 0.8 + 1.4 * c.rnd(46 + i)];
+    w.groundDecal(s < 0.35 ? 'crack' : s < 0.7 ? 'puddle' : 'grime', x, z, x + d, z + d * 0.7, 0.004, { seed: s });
+  }
+  for (const { use, plot, r } of roofPlan(c, FAMILIES[c.building.family(8) % FAMILIES.length]!, hx, hz, LEAST)) {
+    if (use === 'tank') tank(w, plot, r);
+    else if (use === 'shed') shed(w, plot, r, { wall: k.body, color: k.wall, paint: k.cloth });
+    else if (use === 'lines') dryingLines(w, plot, r);
+    else if (use === 'solar') solarRow(w, plot, r);
+    else if (use === 'junk') leftovers(w, plot, r);
+    else {
+      const { hx: a, hz: b } = onPlot(w, plot);
+      if (r(19) < 0.5) w.rotate('y', Math.PI);
+      if (use === 'chairs') terrace(w, k, a, b, r);
+      else if (use === 'solarium') solarium(w, k, a, b, r);
+      else if (use === 'bar') bar(w, k, a, b, r);
+      else if (use === 'palms') palms(w, k, a, b, r, c.headroom);
+      else if (use === 'head') stairHead(w, k, a, b, r);
+      else if (use === 'motor') motorRoom(w, k, a, b, r);
+      else cooling(w, a, b, r);
+      w.pop();
+    }
+  }
 }
 
 /** Edge that carries the hotel's name, or -1: one roof in a group, over the street, unless the name is on the wall. */
@@ -134,48 +167,85 @@ function roofLetters(w: MeshWriter, c: RoofCtx, k: Look, e: number): void {
   w.surface(Mat.galvanised, 0x908d84, { wear: 0.9 }).box(m + wide / 2 - 0.3, 0.1, z - 0.5, m + wide / 2 + 0.05, 0.62, z - 0.22, '');
 }
 
-/** Tanks, condensers, ducts: what keeps an old hotel running. */
-function plant(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number): void {
-  const s = c.rnd(5);
-  if (s < 0.42 && hx > 1.3 && hz > 1.3) stairHead(w, k, -hx + 1.15, -hz + 1.35, c.rnd(6));
-  else if (s < 0.72) {
-    w.stream('core').surface(Mat.concrete, 0x8c887e, { wear: 0.8 }).box(-hx + 0.1, 0, -hz + 0.1, -hx + 1.7, 0.3, -hz + 1.7, 'b');
-    w.prop(s < 0.58 ? 'water_tank_wood' : 'water_tank', -hx + 0.9, 0.3, -hz + 0.9, { seed: s, wear: 0.8 });
-  }
-  const n = 1 + Math.floor(c.rnd(7) * 3);
-  for (let i = 0; i < n; i++) w.prop('ac_condenser', hx - 0.5, 0.06, -hz + 0.6 + i * 1.05, { yaw: -Math.PI / 2, seed: c.rnd(8 + i), wear: 0.8 });
-  w.run('pipe', [[hx - 0.8, 0.18, -hz + 0.2], [hx - 0.8, 0.18, hz - 0.2]], { seed: s, wear: 0.8 });
-  if (c.rnd(12) < 0.6) ventPipe(w, 0.2, hz - 0.5, 0.9, 0.12, c.rnd(13) < 0.4, 0x8c8980);
-  if (c.rnd(14) < 0.4) w.prop('antenna_tv', -hx + 0.3, 0, hz - 0.3, { yaw: c.rnd(15) * 6, wear: 0.7 });
-  if (c.rnd(16) < 0.4) dish(w, -0.4, 0.5, hz - 0.2, 0.42, c.rnd(17) * 2 - 1);
+/** Condensers in a row or back to back, their pipes, an aerial. */
+function cooling(w: MeshWriter, hx: number, hz: number, r: Rnd): void {
+  const n = Math.max(1, Math.floor((2 * hx) / (0.95 + 0.3 * r(20))));
+  const rows = hz > 1 && r(21) < 0.5 ? 2 : 1;
+  const big = 0.85 + 0.35 * r(22);
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < n; i++) {
+      const s = r(30 + j * 8 + i);
+      if (s < 0.18) continue;
+      w.prop('ac_condenser', -hx + (2 * hx * (i + 0.5)) / n, 0.05, rows > 1 ? (j ? 0.55 : -0.55) : 0, { yaw: j ? 0 : Math.PI, seed: s, wear: 0.5 + 0.5 * s, scale: big });
+    }
+  w.run('pipe', [[-hx, 0.18, hz * 0.95], [hx, 0.18, hz * 0.95]], { seed: r(23), wear: 0.8 });
+  if (r(24) < 0.4) ventPipe(w, hx - 0.15, -hz + 0.15, 0.6 + 0.7 * r(25), 0.12, r(26) < 0.4, 0x8c8980);
+  if (r(27) < 0.4) w.prop('antenna_tv', -hx + 0.15, 0, -hz + 0.15, { yaw: r(28) * 6, wear: 0.7 });
 }
 
-/** Rendered stair head with a rounded slab for a roof, a door and its lamp. */
-function stairHead(w: MeshWriter, k: Look, x: number, z: number, seed: number): void {
-  body(w.stream('core'), k).box(x - 0.95, 0, z - 1.2, x + 0.95, 2.35, z + 1, 'b');
-  trim(w, k).bevelBox(x - 1.15, 2.35, z - 1.4, x + 1.15, 2.5, z + 1.3, 0.02);
-  w.surface(Mat.chippedPaint, 0x5c6b66, { wear: 0.9 }).box(x - 0.42, 0.04, z + 1, x + 0.42, 2.0, z + 1.03, 'kb');
-  steel(w.stream('detail'), k).box(x - 0.48, 0, z + 1, x - 0.42, 2.06, z + 1.06, 'kb').box(x + 0.42, 0, z + 1, x + 0.48, 2.06, z + 1.06, 'kb').box(x - 0.48, 2.0, z + 1, x + 0.48, 2.06, z + 1.06, 'k');
-  lit(w, TUNGSTEN, seed < 0.6 ? 0.4 : 0).box(x - 0.08, 2.16, z + 1, x + 0.08, 2.24, z + 1.07, 'k');
-  if (seed < 0.6) w.light('point', x, 2.15, z + 1.25, { color: TUNGSTEN, power: 45, w: 0.15 });
-  w.push().translate(x, 0, z + 1);
-  w.decal('leak', -0.95, 0.4, -0.45, 2.35, 0, { seed }).decal('grime', -0.95, 0, 0.95, 0.6, 0, { seed });
+/** Rendered stair head, square or with one round corner, under a slab that keeps the rain off its door. */
+function stairHead(w: MeshWriter, k: Look, hx: number, hz: number, r: Rnd): void {
+  const [a, b, tall] = [Math.min(hx, 1.05 + 0.6 * r(20)), Math.min(hz, 0.95 + 0.4 * r(21)), 2.25 + 0.6 * r(22)];
+  const q = nose(-a, a, 2 * b, r(23) < 0.55 ? Math.min(b, a) * (0.3 + 0.6 * r(24)) : 0.03);
+  w.push().translate(0, 0, -b);
+  body(w.stream('core'), k);
+  sweep(w, q, [0, 0, tall, 0]);
+  w.quad([a, 0, 0], [-a, 0, 0], [-a, tall, 0], [a, tall, 0]);
+  trim(w, k);
+  const out = 0.1 + 0.3 * r(25);
+  sweep(w, q, [tall, 0, tall, out, tall + 0.13, out, tall + 0.16, 0]);
+  w.surface(Mat.bitumen, 0x5a5750, { wear: 1 });
+  plate(w, q, tall + 0.155, true, 0);
+  w.translate(0, 0, 2 * b);
+  const x = (r(26) - 0.5) * a * 0.5;
+  w.stream('detail').surface(Mat.chippedPaint, mixColor(k.cloth, 0x5c6b66, 0.6), { wear: 0.9 }).box(x - 0.42, 0.04, 0, x + 0.42, 2.0, 0.03, 'kb');
+  steel(w, k).box(x - 0.48, 0, 0, x - 0.42, 2.06, 0.06, 'kb').box(x + 0.42, 0, 0, x + 0.48, 2.06, 0.06, 'kb').box(x - 0.48, 2.0, 0, x + 0.48, 2.06, 0.06, 'k');
+  const on = r(27) < 0.4;
+  lit(w, TUNGSTEN, on ? 0.4 : 0).box(x - 0.08, 2.12, 0, x + 0.08, 2.2, 0.07, 'k');
+  if (on) w.light('point', x, 2.1, 0.25, { color: TUNGSTEN, power: 45, w: 0.15 });
+  w.decal('leak', -a * 0.6, 0.4, -a * 0.6 + 0.5, tall, 0.004, { seed: r(28) }).decal('grime', -a * 0.6, 0, a * 0.6, 0.6, 0.004, { seed: r(29) });
   w.pop();
 }
 
-/** Deck chairs that wait for a season: a stack, a few left out, palms in tubs. */
-function terrace(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number): void {
-  if (c.headroom > 7 && c.rnd(20) < 0.55) palmTub(w, k, -hx + 0.7, -hz + 0.7, c.rnd(21), 0.75);
-  if (c.rnd(22) < 0.5) {
-    const n = 3 + Math.floor(c.rnd(23) * 3);
-    at(w, hx - 0.8, 0, -hz + 1.1, 0.06, () => {
+/** Room of the lift's motor, stepped like the front of the house, louvres on its sides and an aerial on top. */
+function motorRoom(w: MeshWriter, k: Look, hx: number, hz: number, r: Rnd): void {
+  const [a, b, tall] = [Math.min(hx, 1.05 + 0.7 * r(20)), Math.min(hz, 0.95 + 0.6 * r(21)), 2.4 + 1.5 * r(22)];
+  body(w.stream('core'), k).box(-a, 0, -b, a, tall, b, 'b');
+  let y = tall;
+  const steps = Math.floor(3 * r(23));
+  for (let i = 1; i <= steps; i++) {
+    const f = 1 - i * (0.14 + 0.14 * r(24));
+    const up = 0.25 + 0.5 * r(24 + i);
+    body(w, k).box(-a * f, y, -b * f, a * f, y + up, b * f, 'b');
+    y += up;
+  }
+  const f = steps ? 1 - steps * (0.14 + 0.14 * r(24)) : 1;
+  trim(w, k).box(-a * f - 0.06, y, -b * f - 0.06, a * f + 0.06, y + 0.1, b * f + 0.06, '');
+  const [p, q] = [-a * 0.5, a * (0.1 + 0.4 * r(28))];
+  w.surface(Mat.rubber, 0x15171a).rect(p, 0.9, q, 1.9, b + 0.005);
+  steel(w.stream('detail'), k);
+  for (let i = 0; i < 6; i++) w.quad([p, 0.92 + i * 0.165, b + 0.07], [q, 0.92 + i * 0.165, b + 0.07], [q, 1.06 + i * 0.165, b + 0.01], [p, 1.06 + i * 0.165, b + 0.01]);
+  w.push().translate(0, 0, b);
+  w.decal('leak', -a, tall * 0.4, -a + 0.8, tall, 0.004, { seed: r(29) }).decal('leak', a * 0.4, tall * 0.3, a, tall, 0.004, { seed: r(30) });
+  w.pop();
+  if (r(31) < 0.5) w.prop('antenna_tv', a * f * 0.5, y + 0.1, 0, { yaw: r(32) * 6, wear: 0.7 });
+  else if (r(31) < 0.7) dish(w, -a * f * 0.4, y + 0.1, 0, 0.36, r(32) * 2 - 1);
+}
+
+/** Deck chairs that wait for a season: a stack, a few left out. */
+function terrace(w: MeshWriter, k: Look, hx: number, hz: number, r: Rnd): void {
+  const from = r(20) < 0.55 ? 1 : 0;
+  if (from) {
+    const n = 3 + Math.floor(r(23) * 4);
+    at(w, hx - 0.4, 0, -hz + 0.95, 0.06, () => {
       for (let i = 0; i < n; i++) lounger(w, (i % 2) * 0.02, i * 0.13, (i % 3) * 0.02, true);
-      if (c.rnd(24) < 0.5) w.surface(Mat.tarp, 0x5f7478, { wear: 0.8 }).box(-0.36, n * 0.13 + 0.16, -0.8, 0.36, n * 0.13 + 0.18, 0.4, '').box(-0.36, n * 0.13 - 0.2, 0.4, 0.36, n * 0.13 + 0.18, 0.42, '');
+      if (r(24) < 0.5) w.surface(Mat.tarp, 0x5f7478, { wear: 0.8 }).box(-0.36, n * 0.13 + 0.16, -0.8, 0.36, n * 0.13 + 0.18, 0.4, '').box(-0.36, n * 0.13 - 0.2, 0.4, 0.36, n * 0.13 + 0.18, 0.42, '');
     });
   }
-  for (let i = 0; i < 3; i++) if (c.rnd(26 + i) < 0.5) at(w, -hx + 1 + i * 0.95, 0, hz - 1, c.rnd(29 + i) * 0.5 - 0.25, () => lounger(w, 0, 0, 0, false));
-  if (c.rnd(33) < 0.4) w.prop('parasol', 0.3, 0, 0, { yaw: c.rnd(34) * 6, seed: c.rnd(35), wear: 0.8 });
-  if (c.rnd(36) < 0.5) for (const s of [-1, 1]) w.prop(s < 0 ? 'planter_box_long' : 'pachira', s * hx * 0.5, 0, hz - 0.1, { seed: c.rnd(37), yaw: s });
+  const n = Math.floor((2 * hx - from * 1) / 0.95);
+  for (let i = 0; i < n; i++) if (r(26 + i) < 0.6) at(w, -hx + 0.45 + i * 0.95, 0, hz - 1 + 0.4 * r(36 + i), r(46 + i) * 0.7 - 0.35, () => lounger(w, 0, 0, 0, r(56 + i) < 0.3));
+  if (r(33) < 0.4) w.prop('parasol', 0.3, 0, 0, { yaw: r(34) * 6, seed: r(35), wear: 0.8 });
+  if (r(66) < 0.4) w.prop('pachira', -hx + 0.3, 0, -hz + 0.3, { seed: r(67), yaw: r(68) * 6 });
 }
 
 /** Slatted steel lounger, 1.8 m long, head towards -z. */
@@ -202,15 +272,15 @@ export function palmTub(w: MeshWriter, k: Look, x: number, z: number, seed: numb
 }
 
 /** Screen of glass blocks against the wind, bent round a corner, and what is left of the furniture. */
-function solarium(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number): void {
-  const [a, b, r, tall] = [hx * (0.5 + 0.4 * c.crnd(50)), hz * (0.5 + 0.35 * c.crnd(51)), 0.7, 1.7 + 0.5 * c.crnd(52)];
+function solarium(w: MeshWriter, k: Look, hx: number, hz: number, r_: Rnd): void {
+  const [a, b, r, tall] = [hx - 0.1, hz - 0.1, 0.35 + 0.8 * r_(50), 1.4 + 0.8 * r_(52)];
   const q = nose(-a, a, 2 * b, Math.min(r, b, a - 0.1));
   w.push().translate(0, 0, -b);
   trim(w.stream('core'), k);
   // The side towards the sun stays open.
   const s = part(q, 0, q.x.length - 2);
   sweep(w, s, [0, 0.06, 0.35, 0.06, 0.35, -0.06, 0, -0.06]);
-  w.surface(Mat.glassBlock, 0xffdcb4, { seed: c.crnd(53) * 0.5, wear: 0.7 });
+  w.surface(Mat.glassBlock, 0xffdcb4, { seed: r_(53) * 0.5, wear: 0.7 });
   sweep(w, s, [0.35, 0.045, tall, 0.045]);
   sweep(w, s, [tall, -0.045, 0.35, -0.045]);
   trim(w, k);
@@ -218,15 +288,14 @@ function solarium(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number): v
   for (const end of [0, 1] as const) capEnd(w, s, [0, -0.06, 0, 0.06, tall + 0.08, 0.06, tall + 0.08, -0.06], end);
   w.pop();
   const n = Math.max(1, Math.floor((2 * a - 0.6) / 1.05));
-  for (let i = 0; i < n; i++) if (c.rnd(54 + i) < 0.75) at(w, -a + 0.75 + i * 1.05, 0, 0.1 - 0.3 * c.rnd(58 + i), c.rnd(62 + i) * 0.5 - 0.25, () => lounger(w, 0, 0, 0, c.rnd(66 + i) < 0.4));
-  if (c.rnd(70) < 0.5) palmTub(w, k, a * 0.7, b * 0.6, c.rnd(71), 0.6);
+  for (let i = 0; i < n; i++) if (r_(54 + i) < 0.75) at(w, -a + 0.75 + i * 1.05, 0, 0.1 - 0.3 * r_(58 + i), r_(62 + i) * 0.5 - 0.25, () => lounger(w, 0, 0, 0, r_(66 + i) < 0.4));
 }
 
 /** Bar with a rounded counter under a slab, shut for the winter or for good. */
-function bar(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number): void {
-  const [a, b] = [Math.min(1.7, hx * 0.75) * (0.8 + 0.2 * c.crnd(50)), Math.min(1.25, hz * 0.6)];
+function bar(w: MeshWriter, k: Look, hx: number, hz: number, r_: Rnd): void {
+  const [a, b] = [Math.min(2, hx) * (0.8 + 0.2 * r_(50)), Math.min(1.35, hz * 0.7)];
   const q = nose(-a, a, 2 * b, Math.min(0.75, b, a - 0.1));
-  const top = 2.35 + 0.3 * c.crnd(51);
+  const top = 2.35 + 0.3 * r_(51);
   w.push().translate(0, 0, -hz + 0.15);
   panel(w.stream('core'), k);
   sweep(w, q, [0, 0, 1.02, 0]);
@@ -239,31 +308,28 @@ function bar(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number): void {
   sweep(w, q, roof);
   w.surface(Mat.bitumen, 0x56534e, { wear: 0.9 });
   plate(w, q, top + 0.18, true, 0.42);
-  for (let i = 0; i < 3; i++) if (c.rnd(54 + i) < 0.7) w.prop('stool_bar', -a * 0.7 + i * a * 0.7, 0, 2 * b + 0.42, { yaw: c.rnd(57 + i) * 6, seed: c.rnd(60 + i), wear: 0.8 });
-  if (c.rnd(63) < 0.4) {
+  for (let i = 0; i < 3; i++) if (r_(54 + i) < 0.7) w.prop('stool_bar', -a * 0.7 + i * a * 0.7, 0, 2 * b + 0.42, { yaw: r_(57 + i) * 6, seed: r_(60 + i), wear: 0.8 });
+  if (r_(63) < 0.4) {
     lit(w.stream('detail'), TUNGSTEN, 0.42).cylinder(0, top - 0.07, 2 * b + 0.25, top, 0.07, 0.07, 9, 'both');
     w.light('point', 0, top - 0.2, 2 * b + 0.25, { color: TUNGSTEN, power: 50, w: 0.15 });
   }
   w.pop();
-  if (hz > 2) w.prop('parasol', hx * 0.6, 0, hz * 0.6, { yaw: c.rnd(64) * 6, seed: c.rnd(65), wear: 0.8 });
 }
 function steelTop(w: MeshWriter, q: Path): void {
   w.surface(Mat.steel, 0xa8a59b, { wear: 0.8 });
   sweep(w, q, [1.02, 0, 1.02, 0.12, 1.07, 0.12, 1.07, -0.14]);
 }
 
-/** A few palms in tubs that nobody waters, on a floor of cracked tiles. */
-function palms(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number): void {
-  const n = 1 + Math.floor(3 * c.crnd(50));
+/** Palms in tubs that nobody waters, dry shrubs in boxes. */
+function palms(w: MeshWriter, k: Look, hx: number, hz: number, r: Rnd, headroom: number): void {
+  const n = Math.max(1, Math.min(4, Math.round(hx * (0.5 + 0.8 * r(50)))));
   for (let i = 0; i < n; i++) {
-    const s = c.crnd(51 + i);
-    const [x, z] = [-hx + 0.6 + (2 * hx - 1.2) * ((i + 0.2 + 0.6 * s) / n), (hz - 0.6) * (i % 2 ? 0.8 : -0.8)];
-    if (c.headroom > 7 && s < 0.7) palmTub(w, k, x, z, s, 0.5 + 0.45 * s);
+    const s = r(51 + i);
+    const [x, z] = [-hx + 0.6 + (2 * hx - 1.2) * ((i + 0.2 + 0.6 * s) / n), (hz - 0.6) * (2 * r(61 + i) - 1)];
+    if (headroom > 7 && s < 0.62) palmTub(w, k, x, z, s, 0.45 + 0.7 * r(71 + i));
     else w.prop('planter_box_long', x, 0, z, { yaw: s * 3, seed: s, wear: 1 }).prop(s < 0.85 ? 'shrub_dry' : 'shrub', x, 0.36, z, { yaw: s * 9, seed: s, scale: 0.8 });
   }
-  w.prop('bench_street', 0, 0, 0, { yaw: c.crnd(55) * 6, seed: c.crnd(56), wear: 0.9, scale: 0.85 });
-  if (c.rnd(57) < 0.5) w.prop('chair_bistro', hx * 0.5, 0, 0.2, { yaw: c.rnd(58) * 6, wear: 0.9 });
-  for (let i = 0; i < 2; i++) w.groundDecal('crack', -hx + hx * c.rnd(59 + i), -hz + i, hx * c.rnd(61 + i), hz * 0.4 + i * 0.5, 0.004, { seed: c.rnd(63 + i) });
+  if (r(55) < 0.35) w.prop('bench_street', 0, 0, 0, { yaw: r(55) * 16, seed: r(56), wear: 0.9, scale: 0.85 });
 }
 
 type Loop = { x: number; z: number; open: boolean }[];

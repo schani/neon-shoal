@@ -34,7 +34,7 @@ export function extra(w: MeshWriter, kind: Extra, o: Hole, { paint, deep, r }: E
     case 'awning': {
       const [a, b, y, reach] = [o.x0 - 0.05 - 0.2 * r(1), o.x1 + 0.05 + 0.2 * r(2), o.y1 + 0.12 + 0.16 * r(3), 0.6 + 0.5 * r(4)];
       if (r(5) < 0.55) canvasAwning(w, a, b, y, reach, 0.28 + 0.2 * r(6), paint, 1);
-      else hood(w, a, b, y, reach * 0.8, 0.12 + 0.14 * r(6), r(7) < 0.6 ? Mat.rustCorrugated : Mat.corrugated, r(7) < 0.6 ? 0xffffff : paint);
+      else hood(w, a, b, y, reach * 0.8, 0.08 + 0.2 * r(6), r(7) < 0.25 ? Mat.rustCorrugated : r(7) < 0.5 ? Mat.galvanised : Mat.corrugated, r(7) < 0.25 ? 0xffffff : r(7) < 0.5 ? 0x8a877c : paint);
       break;
     }
     case 'ac':

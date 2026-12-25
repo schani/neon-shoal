@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { barsUp, cloth, downlight, extra, FLUORESCENT, grille, type Hole, holedWall, hood, laundry, mixColor, shade, sill, slats, TUNGSTEN } from '../common';
+import { barsUp, canvasAwning, cloth, downlight, extra, FLUORESCENT, grille, type Hole, holedWall, hood, laundry, mixColor, shade, sill, slats, TUNGSTEN } from '../common';
 import { glazing } from './glass';
 import { concrete, drumTint, GROW, type Look, PLAIN, rust } from './look';
 import type { Box, Opening, Storey, Tray } from './plan';
@@ -215,7 +215,13 @@ function door(w: MeshWriter, o: Opening, { c, p: { k }, r }: Spot, main: boolean
   w.surface(Mat.neon, cold ? FLUORESCENT : TUNGSTEN, { glow: 0.42 }).box(x - 0.1, o.y1 + 0.215, 0.07, x + 0.1, o.y1 + 0.32, 0.12, 'k');
   downlight(w, x, o.y1 + 0.24, 0.2, cold ? FLUORESCENT : TUNGSTEN, c.level === 1 ? 110 : 45, 1.25, { shadow: 0.5 });
   if (!main) return;
-  hood(w, o.x0 - 0.3, o.x1 + 0.3, o.y1 + 0.62, 0.75, 0.18, Mat.rustCorrugated, 0xffffff);
+  // Some keep the rain off the step.
+  const cover = r(76);
+  const [a, b, y, out] = [o.x0 - 0.12 - 0.4 * r(77), o.x1 + 0.12 + 0.4 * r(78), o.y1 + 0.5 + 0.2 * r(79), 0.55 + 0.45 * r(80)];
+  if (cover < 0.28) concrete(w.stream('core'), k).box(a, y, 0, b, y + 0.12, out, 'k');
+  else if (cover < 0.42) hood(w, a, b, y, out, 0.1 + 0.2 * r(81), Mat.corrugated, k.paint);
+  else if (cover < 0.52) hood(w, a, b, y, out, 0.1 + 0.2 * r(81), Mat.rustCorrugated, 0xffffff);
+  else if (cover < 0.66) canvasAwning(w, a, b, y, out * 1.2, 0.35, mixColor(k.paint, 0x8b8474, 0.4), 1);
   w.anchor('door', x, 0, 0.7);
 }
 
@@ -289,8 +295,8 @@ function rail(w: MeshWriter, k: Look, x0: number, x1: number, z: number, kind: L
   if (kind === 'bars') {
     barsUp(w, x0 + 0.1, x1 - 0.1, 0.09, top - 0.03, z + 0.02, 0.12, 0.014);
     w.box(x0, 0.07, z, x1, 0.1, z + 0.04, '');
-  } else if (kind === 'mesh') {
-    w.surface(Mat.grate, 0x4b4740, { wear: 0.9 }).box(x0 + 0.04, 0.08, z + 0.012, x1 - 0.04, top - 0.04, z + 0.03, 'tb');
+  } else if (kind === 'wired') {
+    w.surface(Mat.glassFrosted, 0x8c958a, { wear: 0.8 }).box(x0 + 0.04, 0.08, z + 0.012, x1 - 0.04, top - 0.04, z + 0.03, 'tb');
   } else {
     const n = Math.max(2, Math.round((x1 - x0) / (kind === 'timber' ? 0.24 : 0.8)));
     for (let i = 0; i < n; i++) {
@@ -396,5 +402,5 @@ export function oriel(w: MeshWriter, b: Box, s: Spot): void {
   rust(w.stream('detail'));
   for (const x of [x0 + 0.2, x1 - 0.26]) w.box(x, y0 - 0.08, 0, x + 0.06, y0, reach - 0.1, 'kt').tube([[x + 0.03, y0 - 0.7, 0.02], [x + 0.03, y0 - 0.05, reach * 0.75]], 0.028, 4);
   w.decal('leak', x0 + 0.1, y0, x0 + 0.7, y0 + 1, reach + 0.002, { seed: r(6) }).decal('rust', x1 - 0.5, y0 - 1, x1, y0, 0.002, { seed: r(7) });
-  if (lush > 0.7) ivyPatch(w, x0, y0, x1, y0 + 0.8, reach + 0.02, r(8), 8);
+  if (lush > 0.7) ivyPatch(w, x0, y0, x1, y0 + 0.8, reach + 0.02, r(8));
 }

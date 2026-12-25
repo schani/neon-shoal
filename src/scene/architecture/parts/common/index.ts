@@ -10,6 +10,7 @@ export * from './quay';
 export * from './roofs';
 export * from './services';
 export * from './rooftop';
+export * from './roofscape';
 export * from './shapes';
 export * from './signage';
 export * from './street';

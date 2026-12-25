@@ -1,10 +1,8 @@
-import { hash } from '../../../../model';
-import type { WallCtx } from '../../context';
+import { hash, type Town } from '../../../../model';
+import type { RoomCtx } from '../../context';
 import { leadOf } from '../common';
 import type { Look } from './look';
-
-/** How far growth has got at a point of the outside wall, in world coordinates: 0 at its outline and below, 1 where it is thickest. */
-export type Cover = (x: number, y: number, z: number) => number;
+import type { Coat } from './plants';
 
 /** Where a creeper stands or hangs: it covers `reach` metres round (x, z) at y, thinning out over `long` metres upwards or down. */
 export interface Root {
@@ -15,46 +13,83 @@ export interface Root {
   long: number;
   up: boolean;
   seed: number;
+  /** Share of its length that is alive, from the root. */
+  alive: number;
 }
 
 const LEVEL = 3.4;
+const cornersOf = ({ grid }: Town, cell: number): [number, number][] => [0, 1, 2, 3].map((i) => [grid.verts[grid.quads[cell * 4 + i]! * 2]!, grid.verts[grid.quads[cell * 4 + i]! * 2 + 1]!]);
 
 /**
- * Creepers of a whole building: some climb from the soil at its corners, some fall from its roof, and where a drain or a
- * slab has leaked for years they start half way. Continuous over storeys and round corners.
+ * Creepers of a whole building. Most have none, some one great mass, a few two: up from the soil at a corner, down from the roof, or
+ * out of a gutter half way. Continuous over storeys and round corners. `base`: height of this storey's floor.
  */
-export function rootsOf(c: WallCtx, k: Look): Root[] {
-  const { building: b, town, level, wall } = c;
-  const { quads, verts } = town.grid;
-  const home = leadOf(town.grid, c.cell);
-  const ground = wall.y0 - (level - b.from) * LEVEL;
-  const top = wall.y0 + (b.to - level + 1) * LEVEL;
-  const roofed = c.above > b.to - level;
+export function rootsOf(c: RoomCtx, k: Look, base: number): Root[] {
+  const { building: b, town, level } = c;
+  const ground = base - (level - b.from) * LEVEL;
+  const top = base + (b.to - level + 1) * LEVEL;
+  const corners = cornersOf(town, leadOf(town.grid, c.cell));
+  const first = Math.floor(b.rnd(141) * 4);
   const out: Root[] = [];
-  for (let i = 0; i < 4; i++) {
-    const v = quads[home * 4 + i]!;
-    const next = quads[home * 4 + ((i + 1) % 4)]!;
-    const t = 0.35 * hash(b.id, i, 71) * (hash(b.id, i, 72) < 0.5 ? 0 : 1);
-    const [x, z] = [verts[v * 2]! + (verts[next * 2]! - verts[v * 2]!) * t, verts[v * 2 + 1]! + (verts[next * 2 + 1]! - verts[v * 2 + 1]!) * t];
-    const r = (n: number) => hash(b.id, i, n, 73);
-    const seed = r(9) * 40;
-    if (c.grounded && b.from === 1 && r(0) < 0.2 + 0.55 * k.grown) out.push({ x, y: ground, z, up: true, reach: 1.4 + 4.5 * r(1) * k.grown, long: 4 + 24 * r(2) ** 1.4 * (0.4 + 0.6 * k.grown), seed });
-    if (!roofed && r(3) < 0.25 + 0.5 * k.grown) out.push({ x, y: top + 0.6, z, up: false, reach: 1.6 + 4 * r(4), long: 1.5 + 11 * r(5) ** 1.6 * (0.4 + 0.6 * k.grown), seed: seed + 3 });
-    if (top - ground > 16 && r(6) < 0.4 * k.grown) out.push({ x, y: ground + (top - ground) * (0.3 + 0.4 * r(7)), z, up: false, reach: 1 + 2.4 * r(8), long: 3 + 6 * r(10), seed: seed + 7 });
+  for (let n = 0; n < (k.grown < 0.5 ? 0 : k.grown < 0.86 ? 1 : 2); n++) {
+    const r = (i: number) => hash(b.id, n, i, 73);
+    const at = (first + n * 2) % 4;
+    const [[ax, az], [bx, bz]] = [corners[at]!, corners[(at + 1) % 4]!];
+    const t = r(0) < 0.5 ? 0 : 0.5 * r(1);
+    const [x, z] = [ax + (bx - ax) * t, az + (bz - az) * t];
+    const seed = r(2) * 40;
+    const alive = r(3) < 0.4 ? 0.35 + 0.5 * r(4) : 2;
+    const how = r(5);
+    if (how < 0.55 && c.grounded && b.from === 1) out.push({ x, y: ground, z, up: true, reach: 2.4 + 3.4 * r(6), long: 6 + 24 * r(7) ** 1.3, seed, alive });
+    else if (how < 0.85 && c.above <= b.to - level) out.push({ x, y: top + 0.7, z, up: false, reach: 2.4 + 3.4 * r(6), long: 3 + 13 * r(7) ** 1.3, seed, alive });
+    else if (top - ground > 14) out.push({ x, y: ground + (top - ground) * (0.4 + 0.35 * r(8)), z, up: false, reach: 1.8 + 2 * r(6), long: 4 + 8 * r(7), seed, alive });
   }
   return out;
 }
 
-export const coverOf = (roots: readonly Root[]): Cover => (x, y, z) => {
-  let best = 0;
-  for (const o of roots) {
-    const run = (o.up ? y - o.y : o.y - y) / o.long;
-    if (run < -0.12 || run > 1) continue;
-    const d = Math.hypot(x - o.x, z - o.z);
-    // Fingers along the way it grows, lobes across it.
-    const fringe = 0.3 * Math.sin((x + z) * 1.7 + o.seed) + 0.22 * Math.sin((x - z) * 3.1 + o.seed * 2 + y * 0.4) + 0.2 * Math.sin(y * 0.9 + o.seed * 3);
-    const wide = o.reach * (1 - run ** (o.up ? 1.6 : 1.1)) * (1 + 0.6 * fringe);
-    if (wide > 0.05) best = Math.max(best, Math.min(1, (1 - d / wide) * (1.7 - run)));
+/** Smooth 0..1 noise with bumps about a metre across. */
+function noise(x: number, y: number, z: number, salt: number): number {
+  const [i, j, k] = [Math.floor(x), Math.floor(y), Math.floor(z)];
+  const s = (t: number) => t * t * (3 - 2 * t);
+  const [u, v, f] = [s(x - i), s(y - j), s(z - k)];
+  let sum = 0;
+  for (let n = 0; n < 8; n++) {
+    const [a, b, c] = [n & 1, (n >> 1) & 1, n >> 2];
+    sum += (a ? u : 1 - u) * (b ? v : 1 - v) * (c ? f : 1 - f) * hash(i + a + (k + c) * 131, j + b, salt);
   }
-  return best;
-};
+  return sum;
+}
+
+/** What they make of a wall or a parapet: `at` gives world x and z for a place along it, y is counted from `base`. */
+export function coatOf(roots: readonly Root[], at: (x: number) => readonly [number, number], base: number): Pick<Coat, 'cover' | 'dead' | 'swell'> {
+  const s = Math.floor((roots[0]?.seed ?? 0) * 97);
+  /** How far growth has got, and how far along its root the place lies. */
+  const best = (x: number, y: number): [number, number, Root | null] => {
+    const [px, pz] = at(x);
+    const py = base + y;
+    let out: [number, number, Root | null] = [0, 0, null];
+    let ragged = -9;
+    for (const o of roots) {
+      const run = (o.up ? py - o.y : o.y - py) / o.long;
+      if (run < -0.2 || run > 1.4) continue;
+      const d = Math.hypot(px - o.x, pz - o.z) / o.reach;
+      if (d > 1.6) continue;
+      // Broad lobes, and fingers along the way it grows.
+      if (ragged < -1) ragged = 1.3 * (noise(px * 0.42, py * 0.36, pz * 0.42, s) - 0.5) + 0.9 * (noise(px * 1.1, py * 0.28, pz * 1.1, s + 1) - 0.5);
+      const v = Math.min(1, 1.3 * (0.94 - d ** 1.6 - Math.max(0, run) ** 1.8 + ragged));
+      if (v > out[0]) out = [v, run, o];
+    }
+    return out;
+  };
+  return {
+    cover: (x, y) => best(x, y)[0],
+    dead: (x, y) => {
+      const [, run, o] = best(x, y);
+      return o ? Math.max(0, Math.min(1, (run - o.alive) * 5)) : 0;
+    },
+    swell: (x, y) => {
+      const [px, pz] = at(x);
+      return 0.72 * noise(px * 0.62, (base + y) * 0.85, pz * 0.62, s + 2) + 0.28 * noise(px * 1.7, (base + y) * 1.9, pz * 1.7, s + 3);
+    },
+  };
+}

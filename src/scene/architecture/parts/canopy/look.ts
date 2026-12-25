@@ -3,7 +3,7 @@ import { hash } from '../../../../model';
 import type { RoomCtx } from '../../context';
 import { mixColor, shade } from '../common';
 
-export type Rail = 'panel' | 'bars' | 'sheet' | 'mesh' | 'timber';
+export type Rail = 'panel' | 'bars' | 'sheet' | 'wired' | 'timber';
 
 /** Structure of a building: open galleries, tall glass, a grid of fins, flat panels, deep loggias, ribbons of windows, a bare frame, boxes stuck on. */
 export const KINDS = ['gallery', 'glass', 'grid', 'panels', 'loggia', 'ribbon', 'frame', 'boxes'] as const;
@@ -45,7 +45,7 @@ const FRAMES: readonly (readonly [MatId, number])[] = [
 ];
 const INFILLS: readonly MatId[] = [Mat.castConcrete, Mat.peelingPlaster, Mat.mosaic, Mat.stainedConcrete, Mat.brick, Mat.paintedBrick, Mat.plaster, Mat.grimyTile];
 const CLADDINGS: readonly (readonly [MatId, number])[] = [[Mat.rustCorrugated, 0xffffff], [Mat.boxProfile, 0x7f8a80], [Mat.plywood, 0x8a7d66], [Mat.paintedWood, 0x73816f], [Mat.corrugated, 0x86857a], [Mat.planks, 0x6f6455]];
-const RAILS: readonly Rail[] = ['panel', 'bars', 'sheet', 'mesh', 'timber'];
+const RAILS: readonly Rail[] = ['panel', 'bars', 'sheet', 'wired', 'timber'];
 const SASHES = [0x7d7a6e, 0x5a5348, 0x4d5a4c, 0x8f8a7c, 0x3c3f3c] as const;
 
 export function lookFor(c: RoomCtx): Look {

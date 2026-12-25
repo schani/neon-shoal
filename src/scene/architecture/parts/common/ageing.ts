@@ -5,16 +5,16 @@ import { mixColor } from './colors';
 
 /** Ragged field on a wall, no two of one outline: render that fell off, or was put back. In the current surface. */
 export function blotch(w: MeshWriter, x: number, y: number, wide: number, tall: number, seed: number, z = 0.005): void {
-  const n = 22;
+  const n = 34;
   const lean = (hash(seed * 9973, 2) - 0.5) * 0.7;
   // Large bites and small ones, as render breaks.
-  const coarse = (i: number) => hash(seed * 9973, 30 + (Math.floor(i / 4) % 6));
+  const coarse = (i: number) => hash(seed * 9973, 30 + (Math.floor(((i + n) % n) / 5) % 7));
   const m = w.vertex(x, y, z, 0, 0, 1, x, y);
   const ring = Array.from({ length: n }, (_, i) => {
     const t = ((i + 0.6 * hash(seed * 9973, 40 + i)) / n) * Math.PI * 2;
     // Between an ellipse and a rectangle, bitten here and there.
     const square = 1 / Math.max(Math.abs(Math.cos(t)), Math.abs(Math.sin(t)));
-    const r = (1 + (square - 1) * hash(seed * 9973, 3)) * (0.42 + 0.4 * coarse(i) + 0.18 * hash(seed * 9973, 70 + i));
+    const r = (1 + (square - 1) * hash(seed * 9973, 3)) * (0.44 + 0.18 * (coarse(i - 1) + coarse(i)) + 0.2 * hash(seed * 9973, 70 + i));
     const [dx, dy] = [(Math.cos(t) * r * wide) / 2, (Math.sin(t) * r * tall) / 2];
     return w.vertex(x + dx + lean * dy, y + dy, z, 0, 0, 1, x + dx + lean * dy, y + dy);
   });
