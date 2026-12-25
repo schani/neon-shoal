@@ -7,6 +7,17 @@ import { FLAKE_ROUGH, FLAKES } from './light';
 const SMOOTH = 0.6;
 /** Share of the light so far below which the shadow of a lamp has a hard edge. */
 const FAINT = 0.1;
+/**
+ * As a gaffer would, people get a soft light more from where most of the lamplight on them comes, in its colour and this many times as strong: signs and
+ * shop fronts are close to their walls, but metres from whoever walks by. It stands lower than the lamps, by this share of their height, so that it reaches under brows.
+ */
+const KEY = 2.5;
+const LOWER = 0.45;
+/** How far that light reaches round a body, as a cosine. */
+const ROUND = 0.3;
+/** Radius of an eyeball in metres, and how bright the light in it is over the light on the face. */
+const EYEBALL = 0.012;
+const CATCH = 4;
 
 /**
  * Lamps at one point of the picture. Columns:
@@ -58,9 +69,10 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, gloss: f32
     }
     if (mapped < 1.0) { lit = mix(max(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), 1.0 - smoothstep(${(INDOORS - 0.6).toFixed(1)}, ${INDOORS.toFixed(1)}, d)), lit, mapped); }
     if (lit <= 0.0) { continue; }
-    let light = b.rgb * (gain * lit); let add = light * here + light * back * through; let lum = dot(add, L);
-    total += lum; hue += add + light * full * 0.08; flow += l * (bright * lit * full); shine *= lit;
-    let w = bright * lit * here * (1.0 - mapped) * (1.0 - smoothstep(6.0, 9.0, d));
+    let sent = lit * lampBeside(e.w, d);
+    let light = b.rgb * (gain * sent); let add = light * here + light * back * through; let lum = dot(add, L);
+    total += lum; hue += add + light * full * 0.08; flow += l * (bright * sent * full); shine *= lit;
+    let w = bright * sent * here * (1.0 - mapped) * (1.0 - smoothstep(6.0, 9.0, d));
     if (w > key.w) { key = vec4f(v / d, w); }
     let pick = f32(id) + min(lit, 0.998);
     if (shine > best.x) { best = vec3f(shine, best.xy); picks = vec3f(pick, picks.xy); }
@@ -94,12 +106,12 @@ fn halfTexel(i: u32, pixel: vec2i, shift: vec2i, z: f32, N: vec3f, depths: textu
 
 /**
  * Columns: light of all lamps from one pixel towards the eye, its open sky · what it mirrors, how much of that is on screen (-1 not known).
- * `paint` and `matter`: see `defer`. `fill`, `flow` and `picks` are the gathered picture at half
+ * `grain`: size of a pixel at a distance of 1. `paint` and `matter`: see `defer`. `fill`, `flow` and `picks` are the gathered picture at half
  * the resolution; alpha of `fill` is its view depth (0 nothing), alpha of `flow` its open sky.
  */
 export const shineLamps = wgslFn(
   /* wgsl */ `
-fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, rough: f32, paint: vec3f, tilt: f32, matter: vec4f, clock: vec2f, noise: f32,
+fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, P: vec3f, N: vec3f, V: vec3f, rough: f32, paint: vec3f, tilt: f32, matter: vec4f, clock: vec2f, noise: f32,
   fill: texture_2d<f32>, flow: texture_2d<f32>, picks: texture_2d<f32>, mirrors: texture_2d<f32>, surface: texture_2d<f32>, lamps: ptr<storage, array<vec4f>, read>) -> mat4x4f {
   const L = vec3f(0.3, 0.6, 0.1);
   let metal = max(matter.x * 2.0 - 1.0, 0.0); let albedo = paint * paint; let f0 = mix(vec3f(select(matter.x * 0.32, 0.04, metal > 0.0)), albedo, metal);
@@ -117,10 +129,11 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
   rest /= sum.a; let D = R + N * rest; let hue = light / lum; let strong = max(length(D), 1e-6); let open = matter.y * matter.y * near * 2.0 - 1.0;
   let nl = dot(N, D); let micro = clamp(nl / strong + open, 0.0, 1.0);
   var diffuse = hue * (mix(max(nl, 0.0), lum, soft) * max(micro, max(soft, 0.12)));
-  let pure = max(length(R), 1e-6); let nr = dot(N, R) / pure;
+  let pure = max(length(R), 1e-6); let nr = dot(N, R) / pure; let key = normalize(R * vec3f(1, ${LOWER}, 1) + vec3f(0, 1e-7, 0)); let more = select(1.0, ${(1 + KEY / 2).toFixed(2)}, body);
   if (body) {
     let reach = bodyReach(select(vec3f(0), vec3f(1, 0.36, 0.2) * kind.y, skin), soft + hair * 0.5);
-    diffuse = hue * ((pure * bodyEdge(nr, reach) + max(nl - pure * max(nr, 0.0), 0.0)) * clamp(abs(nr) + reach.x + open, 0.0, 1.0));
+    let own = pure * bodyEdge(nr, reach) + max(nl - pure * max(nr, 0.0), 0.0); let side = dot(N, key);
+    diffuse = hue * (own * clamp(abs(nr) + reach.x + open, 0.0, 1.0) + ${KEY.toFixed(1)} * pure * bodyEdge(side, reach + ${ROUND}) * clamp(abs(side) + ${ROUND} + open, 0.0, 1.0));
   }
   var s: LampSurface; s.N = N; s.V = V; s.rough = rough; s.soft = 0.0; s.micro = open; s.analytic = 1.0;
   // The edge of a sleeve shines most in the lamps behind it, which the sum of all directions hides.
@@ -141,7 +154,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
       else { k = lampPoint(s, l.v, l.d, l.half.x).spec; }
       sharp += l.color * lampTrue(l.more, rough) * (f0 * k.x + k.y);
     }
-    spec += sharp * (1.0 - blunt);
+    spec += sharp * ((1.0 - blunt) * more);
   }
   if (body) {
     let to = R / pure; let edge = pow(1.0 - clamp(dot(N, V), 1e-3, 1.0), 2.5);
@@ -153,11 +166,16 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
         let l = lampPick(lamps, three[i], P, clock); let nl = dot(N, l.v) / l.d;
         locks += l.color * (l.fall * clamp(nl * 0.6 + 0.4, 0.0, 1.0)) * bodyHair(l.v / l.d, V, along, albedo, f0.y * 50.0, edge);
       }
-      spec = spec * (1.0 - hair) + locks * (clamp(open * 0.5 + 0.5, 0.0, 1.0) * hair);
+      spec = spec * (1.0 - hair) + locks * (clamp(open * 0.5 + 0.5, 0.0, 1.0) * hair * more);
     }
     // Down and stray fibres stand out against a lamp behind them.
     let behind = 0.4 + 2.6 * pow(clamp(-dot(V, to), 0.0, 1.0), 2.0); let down = max(bodyDown(soft), max(hair * 0.4, select(0.0, 0.12, skin)));
     spec += hue * (paint * 0.5 + 0.03) * (edge * behind * clamp((nr + 0.5) / 1.5, 0.0, 1.0) * down * pure * seem);
+    // Skin without any flesh is an eye.
+    if (skin && kind.y < 0.1) {
+      let off = acos(clamp(dot(N, normalize(key + V)), -1.0, 1.0)); let least = 1.2 * z * grain / ${EYEBALL};
+      spec += hue * (${CATCH.toFixed(1)} * pure * smoothstep(1.0, 0.6, off / clamp(least, 0.12, 0.5)));
+    }
   }
   spec *= mirror;
   var pigment = albedo * (1.0 - metal);

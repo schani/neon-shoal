@@ -499,10 +499,10 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       // Eyes: wet, shaded by their lids, the white never white.
       const eye: N = is(Region.eye);
       const lid: N = smoothstep(0.05, 0.75, shade);
-      const spark: N = smoothstep(0.955, 0.985, n.dot(view.add(vec3(0.22, 0.6, 0)).normalize()));
       rough.assign(eye.select(float(0.09), rough));
       albedo.assign(eye.select(albedo.mul(lid.mul(0.45).add(0.3)), albedo));
-      glow.addAssign(eye.select(gi.irradiance(positionWorld, view).mul(spark).mul(0.45), vec3(0)));
+      // Too little to be flesh: the lamps put a light into it, see `shineLamps`.
+      body.flesh.assign(eye.select(vec3(0.02, 0, 0), body.flesh));
       s.ao.assign(eye.select(lid.mul(0.6).add(0.2), s.ao));
       albedo.assign(is(Region.mouth).select(albedo.mul(0.45), albedo));
     });
