@@ -40,6 +40,9 @@ const defaultLens = (): Lens => ({ focus: 0, aperture: 2, exposure: 0, glare: 1,
 /** Stops a night seen from orbit gets on top. */
 const ABOVE = 0.35;
 
+/** Share by which a wide lens on foot pulls the edges in. */
+const DISTORTION = 0.02;
+
 /** Samples in a still: as many as fit the time, within these bounds. */
 const STILL = { least: 40, most: 160, seconds: 7 } as const;
 
@@ -250,6 +253,7 @@ export class Pipeline {
     optics.grain.value = lens.grain;
     optics.aberration.value = lens.aberration;
     optics.droplets.value = lens.droplets;
+    optics.distortion.value = DISTORTION * (G.street.value as number);
     optics.sharpen.value = 0.5 + (1 - this.scale) * 0.9;
   }
 }

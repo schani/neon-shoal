@@ -22,6 +22,8 @@ export const optics = {
   aberration: uniform(1) as N,
   droplets: uniform(0) as N,
   sharpen: uniform(0.5) as N,
+  /** Barrel of a wide anamorphic lens. Off where the pointer has to hit what it sees. */
+  distortion: uniform(0) as N,
 };
 
 /** Share of the light a clean cinema lens scatters. */
@@ -29,6 +31,12 @@ const SCATTER = 0.055;
 /** What film base sends back is red-orange: blue and green are absorbed on the way. */
 const BASE_GLOW = [1, 0.27, 0.05] as const;
 const STREAK = [0.5, 0.78, 1.2] as const;
+/** Reflections between lens elements: scale of the image they throw (negative is upside down), strength, coating colour. */
+const GHOSTS = [
+  [-0.38, 0.6, [0.35, 0.8, 1]],
+  [-0.8, 1, [1, 0.62, 0.3]],
+  [0.45, 0.45, [0.4, 1, 0.75]],
+] as const;
 /** Grains across the frame height. */
 const GRAINS = 1000;
 
@@ -68,9 +76,13 @@ export class DevelopPass {
     const wide: N = input(glare.texture);
     const streak: N = input(glare.streakTexture);
     const half: N = input(glare.half);
+    const ghost: N = input(glare.ghostTexture);
     return Fn(() => {
-      const at: N = uv().toVar();
       const aspect: N = V.outSize.x.div(V.outSize.y).toVar();
+      const plain: N = uv().sub(0.5).toVar();
+      // Corners stay where they are, so nothing from outside the frame is needed.
+      const bend: N = plain.dot(plain).mul(2).oneMinus().mul(optics.distortion);
+      const at: N = plain.mul(bend.oneMinus()).add(0.5).toVar();
       const water: N = float(0).toVar();
       If(optics.droplets.greaterThan(0.001), () => {
         const d: N = dropletOffset(at, aspect, optics.droplets).toVar();
@@ -98,6 +110,11 @@ export class DevelopPass {
       c.mulAssign(exposure.value.mul(local.factor(c, at, exposure)));
       c.addAssign(vec3(...BASE_GLOW).mul(stray.a).mul(optics.halation).mul(film.halation).mul(0.02));
       c.addAssign(tap(streak, at).rgb.mul(vec3(...STREAK)).mul(exposure.value).mul(optics.streak).mul(optics.glare).mul(0.035));
+      for (const [place, strength, tone] of GHOSTS) {
+        const from: N = off.div(place).toVar();
+        const seen: N = smoothstep(0.5, 0.3, from.x.abs().max(from.y.abs()));
+        c.addAssign(tap(ghost, from.add(0.5)).rgb.mul(vec3(...tone)).mul(seen).mul(optics.streak).mul(optics.glare).mul(strength * 0.012));
+      }
       const shade: N = field.mul(field).mul(optics.vignette).mul(film.vignette).mul(0.2).add(1);
       c.divAssign(shade.mul(shade));
 
