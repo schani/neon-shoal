@@ -11,7 +11,7 @@ const unit = (v) => v.map((e) => e / hypot(...v));
 const MESH = new URL('./mesh.mjs', import.meta.url).href;
 
 /** Largest distance from the true surface per level, metres, for something 5 m long. */
-export const LEVELS = [0.0007, 0.004, 0.018, 0.07];
+export const LEVELS = [0.0012, 0.004, 0.018, 0.07];
 
 export class Craft {
   /** `h`: size of the grid a solid is cut from, `size`: [width, height, length] of the whole, `deep`: how far below 0 it reaches. */
@@ -48,7 +48,7 @@ export class Craft {
    * A picture from the atlas wrapped onto the body: shot from `at` along `dir`, `w` × `h` metres, upright along `up`.
    * It keeps `lift` metres clear of the paint.
    */
-  decal(cell, at, dir, w, h, { up = [0, 1, 0], lift = 0.0012, coat = 'decal', both = false, last = 1, on } = {}) {
+  decal(cell, at, dir, w, h, { up = [0, 1, 0], lift = 0.002, coat = 'decal', both = false, last = 1, on } = {}) {
     const d = unit(dir);
     const x = unit([up[1] * -d[2] - up[2] * -d[1], up[2] * -d[0] - up[0] * -d[2], up[0] * -d[1] - up[1] * -d[0]]);
     const y = [-d[1] * x[2] + d[2] * x[1], -d[2] * x[0] + d[0] * x[2], -d[0] * x[1] + d[1] * x[0]];
