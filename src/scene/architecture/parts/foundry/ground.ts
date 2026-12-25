@@ -1,28 +1,18 @@
-import { Mat, type MeshWriter } from '../../../../engine';
+import type { MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
-import { centreFrame, edgeIn, edgeOut, standardDeck, standardQuay } from '../common';
+import { centreFrame, edgeIn, edgeOut, standardQuay, streetDeck } from '../common';
 import { dark, grating, lit, lookAt, pipe, SODIUM, steel } from './look';
 import { isTank } from './plant';
-import { mast } from './roofs';
 import { brace } from './steelwork';
 
-/** Oily asphalt under flood masts, with what a works leaves lying about. */
+/** Oily asphalt, with what a works leaves lying at the water. */
 export function deck(w: MeshWriter, c: DeckCtx): void {
-  standardDeck(w, c, {
-    ground: Mat.concrete,
-    color: 0x5c5a55,
-    streetColor: 0x47464a,
-    kerb: 0x6e6a62,
-    light: SODIUM,
-    lamp: SODIUM,
-    railing: 0x7a6430,
-    lampPost: (m) => mast(m, YARD, 0, 0.1, 6.5),
-  });
+  streetDeck(w, c);
   if (c.reserved) return;
   w.stream('detail');
   for (let k = 0; k < 4; k++) {
-    if (c.edges[k] === 'joined') continue;
+    if (c.edges[k] !== 'open') continue;
     const r = c.frnd(k, 101);
     const l = edgeIn(w, c.foot, k, DECK_Y);
     if (l < 3 || r > 0.42) continue;
@@ -39,7 +29,6 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
   }
   w.stream('core');
 }
-const YARD = { works: 'box', skin: Mat.boxProfile, color: 0, patch: Mat.corrugated, patchColor: 0, steel: 0x5a5c5a, brick: 0 } as const;
 
 export function quay(w: MeshWriter, c: QuayCtx): void {
   standardQuay(w, c, { wall: 0x55504a, coping: 0x6e6a62, light: SODIUM });

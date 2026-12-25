@@ -3,7 +3,7 @@ import { DECK_Y, LEVELS, levelTop } from '../../../model';
 import { block } from '../../architecture/parts/common/shapes';
 import { bench } from '../../architecture/parts/common/street';
 import { edgeIn } from '../../architecture/parts/common/frames';
-import { bonsai, bush, fern, flower, mushroomPatch, smallTree } from '../../architecture/parts/canopy/plants';
+import { bonsai, bush, fern, flower, grassTuft, smallTree } from '../../architecture/parts/canopy/plants';
 import { growLamp, pathLight, WARM } from '../lamps';
 import { bloomOf, greatTree, limb, stone } from '../plants';
 import { corners, openPoints, Region } from '../region';
@@ -165,7 +165,7 @@ export const courtyard: Builder = (s) => {
       if (q < 0.4) fern(w, x, GROUND, z, q * 2, 1.5);
       else if (q < 0.55) bush(w, x, GROUND, z, q * 2, 0.95);
       else if (q < 0.8) flower(w, x, GROUND, z, q, 1.3, bloomOf(q * 7 % 1));
-      else mushroomPatch(w, x, GROUND, z, q, 1.1);
+      else grassTuft(w, x, GROUND, z, q, 1.1);
       planted++;
     }
   if (planted) w.anchor('spores', spot.x, GROUND + 0.8, spot.z, spread, 0xb8ffd0);
@@ -246,7 +246,7 @@ export const commons: Builder = (s) => {
       else if (q < 0.5) fern(w, x, GROUND, z, q * 2, 1.45);
       else if (q < 0.84) {
         for (let i = 0; i < 4; i++) flower(w, x + Math.cos(i * 2.2) * 0.35, GROUND, z + Math.sin(i * 2.2) * 0.35, (q + i * 0.21) % 1, 1.15, bloomOf((q * 5 + (i % 2) * 0.17) % 1));
-      } else mushroomPatch(w, x, GROUND, z, q, 1.2, 4);
+      } else grassTuft(w, x, GROUND, z, q, 1.2);
     }
   for (const c of f.cells) if (s.rnd(c, 5) > 0.55) w.anchor('spores', grid.centers[c * 2]!, GROUND + 0.9, grid.centers[c * 2 + 1]!, 2.5, 0xd8ffb0);
   for (const p of points.filter((p, i) => i % 5 === 0 && p.clear > 2.4 && keep.every((q) => Math.hypot(p.x - q.x, p.z - q.z) > q.r + 1)).slice(0, 6)) {

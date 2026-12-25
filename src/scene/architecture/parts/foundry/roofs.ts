@@ -248,7 +248,7 @@ function fans(w: MeshWriter, k: Look, c: RoomCtx, x: number, z: number): void {
 }
 
 /** Lattice mast with flood lamps. */
-export function mast(w: MeshWriter, k: Look, x: number, z: number, h: number): void {
+function mast(w: MeshWriter, k: Look, x: number, z: number, h: number): void {
   w.push().translate(x, 0, z);
   steel(w, k);
   for (const [sx, sz] of [[-1, -1], [1, -1], [0, 1]] as const) w.tube([[sx * 0.24, 0, sz * 0.24], [sx * 0.13, h, sz * 0.13]], 0.028, 5);

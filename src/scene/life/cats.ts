@@ -174,7 +174,7 @@ export class Cats {
       const c = this.cats[i]!;
       const k = i * 20;
       m[k] = c.x;
-      m[k + 1] = c.y;
+      m[k + 1] = c.y + (c.perched ? 0 : this.world.ground.relief(c.x, c.y, c.z));
       m[k + 2] = c.z;
       m[k + 3] = c.yaw;
       m[k + 4] = c.phase;
