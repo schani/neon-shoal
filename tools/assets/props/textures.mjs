@@ -1,8 +1,8 @@
 /**
- * node textures.mjs <raw models> [layer keys...]   Pictures of the prop library, after build.mjs.
+ * node textures.mjs <raw models> [--prune] [layer keys...]   Pictures of the prop library, after build.mjs.
  * Per layer, full and small (256 px): <key>.c colour (opacity in alpha for cut-outs), .n normal xy as two grey planes,
  * .m four grey planes: occlusion, roughness, metal (light let through for leaves), and paint below half / lamp above half.
- * Writes public/assets/props/t/ and src/engine/props/library.json, and drops model files that are no longer listed.
+ * Writes public/assets/props/t/ and src/engine/props/library.json; --prune drops files that are no longer listed.
  * Pictures are drawn again when their size or their sources change, or when named.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -86,10 +86,10 @@ function convert(l) {
   if (!arm)
     for (const [k, file, gain] of [[0, ao, 1], [1, rough, l.rough], [2, shiny, 1]])
       if (file) decode(file, size, size, 1).forEach((v, i) => (a[i * 3 + k] = Math.min(255, v * gain)));
-  // Some scans come without occlusion and leave its channel black.
-  let brightest = 0;
-  for (let i = 0; i < n; i++) brightest = Math.max(brightest, a[i * 3]);
-  if (brightest < 40) for (let i = 0; i < n; i++) a[i * 3] = 255;
+  // Some scans come without occlusion, or with it on a few parts only, and leave the rest of its channel black.
+  let bright = 0;
+  for (let i = 0; i < n; i++) if (a[i * 3] > 60) bright++;
+  if (bright < n * 0.22) for (let i = 0; i < n; i++) a[i * 3] = 255;
   const metal = new Uint8Array(n);
   for (let i = 0; i < n; i++) metal[i] = a[i * 3 + 2] * (arm ? (l.metal ?? 1) : 1);
   // Leaves carry the light they let through in place of metal.
@@ -176,7 +176,11 @@ async function main() {
   const size = (l) => ['c', 'n', 'm'].reduce((s, k) => s + ['', '.s'].reduce((q, t) => q + (existsSync(join(out, 't', `${l.key}.${k}${t}.webp`)) ? statSync(join(out, 't', `${l.key}.${k}${t}.webp`)).size : 0), 0), 0);
   const pictures = all.reduce((s, l) => s + size(l), 0);
   const used = Object.entries(models).flatMap(([n, m]) => [`${n}.${m.hash}.bin`, `${n}.${m.hash}.fine.bin`]);
-  for (const f of readdirSync(join(out, 'm'))) if (!used.includes(f)) rmSync(join(out, 'm', f));
+  if (only.includes('--prune')) {
+    const keys = new Set(all.map((l) => l.key));
+    for (const f of readdirSync(join(out, 'm'))) if (!used.includes(f)) rmSync(join(out, 'm', f));
+    for (const f of readdirSync(join(out, 't'))) if (!keys.has(f.replace(/\.[cnm](\.s)?\.webp$/, ''))) rmSync(join(out, 't', f));
+  }
   const mesh = used.reduce((s, f) => s + (existsSync(join(out, 'm', f)) ? statSync(join(out, 'm', f)).size : 0), 0);
   console.log(`${Object.keys(models).length} models ${(mesh / 1e6).toFixed(1)} MB, ${state.solid.length} + ${state.cut.length} layers ${(pictures / 1e6).toFixed(1)} MB (${(total / 1e6).toFixed(1)} new)`);
 }

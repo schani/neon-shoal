@@ -32,7 +32,9 @@ const ALPHA = {
 };
 /** Pictures to use instead of the exported ones. */
 const COLOR = { exterior_aircon_unit_02: 'textures/exterior_aircon_unit_01_diff_2k.jpg', exterior_aircon_unit_rusted_02: 'textures/exterior_aircon_unit_rusted_01_diff_2k.jpg' };
-const SOLID = /wine_bottles_01_glass|modern_ceiling_lamp_01_glass|hanging_industrial_lamp_glass$/;
+/** Glass drawn as an opaque dark surface, linear colour: the scans leave it to transparency. */
+const BOTTLE = { wine_bottles_01_glass_orange: [0.028, 0.011, 0.004], wine_bottles_01_glass_yellow: [0.012, 0.042, 0.014] };
+const SOLID = /modern_ceiling_lamp_01_glass|hanging_industrial_lamp_glass$/;
 const BULB = /_bulb$|_globe$|fluorescent_lights_glass$|security_light_glass$|wall_lamp_glass$/;
 
 /** Layers that make do with 512 px although their model has larger ones. */
@@ -40,7 +42,7 @@ export const HALF = new Set([
   'potted_plant_01_pot', 'searsia_lucida', 'island_tree_01_branches', 'island_tree_02_branches', 'tree_small_02_branch', 'modular_electric_cables', 'modular_street_seating_armrests',
   'modular_street_seating_supports', 'modular_street_seating_timber', 'CoffeeCart_01_props', 'flat_CoffeeCart_01_mugs', 'potted_plant_02_pot', 'modular_pipes_pvc', 'old_military_compressor', 'street_lamp_02',
   'pachira_aquatica_01_bark', 'root_cluster_02', 'overhead_crane_trim', 'lateral_sea_marker', 'chinese_chandelier', 'sofa_03', 'sofa_03_cut', 'utility_box_02', 'rock_moss_set_02', 'namaqualand_boulder_03',
-  'modular_airduct_rectangular_01_parts02', 'concrete_road_barrier_02', 'exterior_aircon_unit_rusted_01_cut', 'island_tree_01', 'island_tree_02',
+  'dead_tree_trunk_02', 'quiver_tree_02', 'ocean_buoy', 'overhead_crane', 'modular_industrial_pipes_01_group02', 'modular_airduct_rectangular_01_parts02', 'concrete_road_barrier_02', 'exterior_aircon_unit_rusted_01_cut', 'island_tree_01', 'island_tree_02',
 ]);
 
 /** Default light of lamps: linear colour × nits / 100 at glow 1. */
@@ -55,6 +57,7 @@ export const LAMP = {
 
 /** → { key, kind, cut, files, factor, lamp } for one glTF material. */
 export function material(raw, source, m, leaf) {
+  if (BOTTLE[m.name]) return { key: `flat_${m.name}`, kind: KIND.solid, cut: false, files: {}, factor: BOTTLE[m.name], metal: 0, rough: 0.08, tex: 256 };
   const file = (u) => (u ? join(raw, source, u) : null);
   const bulb = BULB.test(m.name);
   const alpha = ALPHA[m.name];
