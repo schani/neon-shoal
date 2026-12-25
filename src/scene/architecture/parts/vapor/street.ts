@@ -60,11 +60,12 @@ export function groundFloor(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
       sweep(w, q, [y0, -0.08, y1, -0.08]);
     });
 
+  let named: Named = [b, b];
   if (kind === 'hotel') hotel(w, c, k, m, hole, blocks);
   else if (kind === 'cinema') cinema(w, c, k, m, hole);
-  else if (kind === 'parlour') parlour(w, c, k, a, b, r, hole);
-  else if (kind === 'shop') shop(w, c, k, a, b, r, hole);
-  else if (kind === 'shut') shut(w, c, k, m, r, hole);
+  else if (kind === 'parlour') named = parlour(w, c, k, a, b, r, hole);
+  else if (kind === 'shop') named = shop(w, c, k, a, b, r, hole);
+  else if (kind === 'shut') named = shut(w, c, k, m, r, hole);
   else if (kind === 'flats') {
     door(w, c, k, m, r(1), hole);
     // The hall is lit all night, seen through a strip of glass block.
@@ -88,10 +89,12 @@ export function groundFloor(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   body(w.stream('core'), k);
   openWall(w, p, c.h, holes);
   plinth(w, p, k, holes);
-  // Over whoever trades here, the owner had a line of it too.
+  // Over whoever trades here, the owner had a line of it too, clear of their names.
   if (kind !== 'back' && kind !== 'flats' && k.tubes !== 'none' && c.frnd(e, 52) < 0.65) {
-    if (hasWaves(k)) waves(w, p, a + 0.1, b - 0.1, c.h - 0.22, k, c.frnd(e, 53));
-    else line(w, p, a + 0.1, b - 0.1, c.h - 0.14, tubeOf(k, c.frnd(e, 53), 0.12), 1.3);
+    for (const [from, to] of [[a + 0.1, Math.min(b, named[0]) - 0.1], [named[1] + 0.1, b - 0.1]] as const) {
+      if (hasWaves(k) && to - from > 1.5) waves(w, p, from, to, c.h - 0.22, k, c.frnd(e, 53));
+      else line(w, p, from, to, c.h - 0.14, tubeOf(k, c.frnd(e, 53), 0.12), 1.3);
+    }
   }
   const units = holes.map((o) => o.unit);
   weather(w, c, k, units, a, b, foot, kind === 'back' ? c.h : 3);
@@ -275,8 +278,15 @@ function machines(w: MeshWriter, c: WallCtx, x0: number, x1: number, z: number, 
   }
 }
 
+/** Where a name hangs over an entrance, from and to. */
+type Named = readonly [number, number];
+const nameBoard = (w: MeshWriter, seed: number, x: number, y: number, high: number, most: number, color: number, glow: number): Named => {
+  const half = wallSign(w, 'wide', seed, x, y, high, most, color, glow) / 2;
+  return [x - half, x + half];
+};
+
 /** Slot machines and pinball behind folding doors that never close, bulbs around the opening. */
-function parlour(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): void {
+function parlour(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): Named {
   const m = c.w / 2;
   const half = Math.min(1.1 + 1.1 * r(11), m - a, b - m);
   const [high, deep] = [2.35 + 0.2 * r(12), 0.8 + 0.2 * r(13)];
@@ -301,15 +311,15 @@ function parlour(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i
     w.box(x - 0.028, y - 0.028, 0, x + 0.028, y + 0.028, 0.06, 'k');
   }
   face(w, m - half, 0.4, m + half, high, 0.1, color, 0.4, 0.6, { shadow: 0.5 });
-  wallSign(w, 'wide', r(16), m, high + 0.3, 0.4 + 0.12 * r(17), half * 2, color, 0.3);
   threshold(w, m - half, m + half, 0.4 + 0.3 * r(18));
   w.anchor('door', m, 0, 0.9);
+  return nameBoard(w, r(16), m, high + 0.3, 0.4 + 0.12 * r(17), half * 2, color, 0.3);
   if (half > 1.3) w.anchor('counter', m - half * 0.6, 0.9, 0.4);
   if (b - m - half > 0.95) poster(w, m + half + 0.3, m + half + 0.85, 1, 1.85, r(19));
 }
 
 /** Shop: plate glass over a low stall riser, a door beside it, a tired awning. */
-function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): void {
+function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): Named {
   const m = c.w / 2;
   const right = r(11) < 0.5;
   const [low, high] = [0.2 + 0.6 * r(18), 2.3 + 0.25 * r(19)];
@@ -343,8 +353,8 @@ function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: n
     eyebrow(w, k, cut2(x0, x1), high + 0.14, 0.45 + 0.35 * r(20));
     if (open) downlight(w, m, 2.55, 0.35, HALOGEN, 125, 1.2, { shadow: 0.5 });
   }
-  wallSign(w, 'wide', r(16), (x0 + x1) / 2, high + 0.38, 0.34 + 0.14 * r(22), (x1 - x0) * (0.6 + 0.4 * r(23)), open ? k.lamp : 0x9a948a, open ? 0.3 : 0.02);
   if (!right && b - m > 1.3) w.prop('ac_condenser', b - 0.6, 0.02, 0.56, { seed: r(17), wear: 0.8 });
+  return nameBoard(w, r(16), (x0 + x1) / 2, high + 0.38, 0.34 + 0.14 * r(22), (x1 - x0) * (0.6 + 0.4 * r(23)), open ? k.lamp : 0x9a948a, open ? 0.3 : 0.02);
 }
 
 /** Canvas on a folding frame, faded along the front, sagging between its arms. */
@@ -366,7 +376,7 @@ export function awning(w: MeshWriter, x0: number, x1: number, y: number, reach: 
 }
 
 /** Shop given up or closed for the night. */
-function shut(w: MeshWriter, c: WallCtx, k: Look, m: number, r: (i: number) => number, hole: AddHole): void {
+function shut(w: MeshWriter, c: WallCtx, k: Look, m: number, r: (i: number) => number, hole: AddHole): Named {
   const half = Math.min(1.5, c.w / 2 - 0.5);
   hole(m - half, m + half, 0, 2.5, 0.2, () => {
     w.stream('core').surface(Mat.shutter, mixColor(k.steel, 0x8a857a, 0.5), { wear: 0.9 });
@@ -379,8 +389,8 @@ function shut(w: MeshWriter, c: WallCtx, k: Look, m: number, r: (i: number) => n
   });
   w.anchor('door', m, 0, 0.8);
   eyebrow(w, k, cut2(m - half - 0.15, m + half + 0.15), 2.68, 0.5);
-  wallSign(w, 'wide', r(26), m, 2.9, 0.36, half * 2, 0x9a958c, 0.02);
   if (r(27) < 0.75) doorLamp(w, c, m + half + 0.25, 2.4, r(28));
+  return nameBoard(w, r(26), m, 2.9, 0.36, half * 2, 0x9a958c, 0.02);
 }
 
 /** Electricity meters, their conduits, and whatever leans against a side wall. */

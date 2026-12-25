@@ -35,7 +35,7 @@ const gasOf = (t: Tube, s: State): Gas | null => (s === 'dead' ? null : { color:
 
 /** Its light on the wall, from a little further out than the glass, or it would only graze it. */
 function spill(w: MeshWriter, a: V3, b: V3, t: Tube, s: State, by = 1): void {
-  tubeLight(w, a, b, t.color, GLOW, 0.02 * by, { mode: s === 'faulty' ? 2 : 1 });
+  tubeLight(w, a, b, t.color, GLOW, 0.02 * by, { mode: s === 'faulty' ? 4 : 1 });
 }
 const off = (p: Path, u: number, y: number, z: number): V3 => {
   const q = cut(p, u, u + 1e-3);
@@ -109,7 +109,7 @@ export function ring(w: MeshWriter, x: number, y: number, r: number, t: Tube): v
   const at = (i: number): Perch => ({ foot: [x + Math.cos((i / n) * 6.1 - 1.48) * r, y + Math.sin((i / n) * 6.1 - 1.48) * r, 0], out: [0, 0, 1] });
   glassTube(w, Array.from({ length: n + 1 }, (_, i) => at(i)), t.z, gasOf(t, s));
   jumper(w, at(0).foot, at(n).foot);
-  if (s !== 'dead') w.light('point', x, y, t.z + 0.22, { color: t.color, power: 22, w: r, mode: s === 'faulty' ? 2 : 1 });
+  if (s !== 'dead') w.light('point', x, y, t.z + 0.22, { color: t.color, power: 22, w: r, mode: s === 'faulty' ? 4 : 1 });
 }
 
 /** Whether the owner took waves instead of straight lines. */

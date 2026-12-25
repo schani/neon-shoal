@@ -57,7 +57,7 @@ export function glassTube(w: MeshWriter, perches: readonly Perch[], stand: numbe
     const [on, along] = [off(here, stand), toward(lifted[k]!, lifted[k + 1]!)];
     w.tube([here.foot, off(here, stand - r)], 0.006, 4).tube([shift(on, along, -0.007), shift(on, along, 0.007)], r * 1.25, 6);
   }
-  if (gas) w.stream('holo').surface(Mat.neon, gas.color, { glow: gas.glow, seed: gas.seed }).halo(lifted, r * 18).stream('detail');
+  if (gas) w.stream('holo').surface(Mat.neon, gas.color, { glow: gas.glow, seed: gas.seed }).halo(lifted, r * 16).stream('detail');
 }
 
 /** Cable from one electrode to the next, hanging a little. */
