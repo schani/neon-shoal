@@ -1,5 +1,5 @@
 import { FORMATION_KINDS, type FormationKind, type StyleId } from '../model';
-import { QUALITY_IDS, type SaveSlot, type Settings, type WeatherId } from './api';
+import { QUALITIES, type SaveSlot, type Settings, type WeatherId } from './api';
 import { type Lesson, LESSONS } from './coach';
 import type { WishState } from './wishes';
 
@@ -55,7 +55,7 @@ export class Store {
     const saved = this.read<Partial<Settings>>('settings');
     if (saved && typeof saved === 'object')
       for (const k of Object.keys(out) as (keyof Settings)[]) if (typeof saved[k] === typeof out[k]) Object.assign(out, { [k]: saved[k] });
-    if (!QUALITY_IDS.includes(out.quality)) out.quality = DEFAULT_SETTINGS.quality;
+    if (!QUALITIES.includes(out.quality)) out.quality = DEFAULT_SETTINGS.quality;
     return out;
   }
 

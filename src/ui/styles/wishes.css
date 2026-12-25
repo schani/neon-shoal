@@ -444,35 +444,27 @@
 }
 
 /* Which way a condition just went: colour and an arrow */
-.conditions li,
-.pip {
+.conditions li {
   position: relative;
 }
 
-.conditions li::after,
-.pip::after {
+.conditions li:is(.up, .down)::after {
   position: absolute;
-  font-size: 0.75rem;
-  line-height: 1;
-  font-weight: 800;
-}
-
-.conditions li::after {
   left: 0.1875rem;
   bottom: 0;
 }
 
-.pip::after {
-  left: 0.25rem;
-  top: -0.8125rem;
-}
-
-.up::after {
+.pips:has(.up, .down)::after,
+.conditions li:is(.up, .down)::after {
   content: '▲';
+  font-size: 0.75rem;
+  line-height: 0.3125rem;
+  font-weight: 800;
   color: #2f7d4b;
 }
 
-.down::after {
+.pips:has(.down)::after,
+.conditions li.down::after {
   content: '▼';
   color: #b3311f;
 }
