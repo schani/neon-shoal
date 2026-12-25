@@ -74,6 +74,8 @@ export class Clouds {
   private back = 0;
   private next = 0;
   private started = false;
+  /** The light has jumped and the picture on show is out of date. */
+  private late = false;
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -233,7 +235,7 @@ export class Clouds {
     return smoothstep(0.05, 0.75, coverage(this.noise, at)).mul(0.9).oneMinus();
   }
 
-  /** Draw the next slices. `rush` finishes a fresh picture within a few frames, for when the light has jumped. */
+  /** Draw the next slices. `rush` begins a fresh picture and finishes it within a few frames, for when the light has jumped. */
   update(rush: boolean): void {
     const visible = 1 - this.back;
     if (!this.started) {
@@ -243,13 +245,17 @@ export class Clouds {
       this.turnOver();
       return;
     }
+    if (rush) {
+      this.late = true;
+      this.next = 0;
+    }
     const goal = visible;
     const gap = goal - this.shown.value;
     if (Math.abs(gap) > 1e-3) {
-      this.shown.value = Math.abs(gap) <= 1 / BLEND || rush ? goal : this.shown.value + Math.sign(gap) / BLEND;
+      this.shown.value = Math.abs(gap) <= 1 / BLEND || this.late ? goal : this.shown.value + Math.sign(gap) / BLEND;
       return;
     }
-    if (this.draw(rush ? 8 : 1)) this.turnOver();
+    if (this.draw(this.late ? 8 : 1)) this.turnOver();
   }
 
   /** Returns true when the picture is complete. */
@@ -267,6 +273,7 @@ export class Clouds {
 
   private turnOver(): void {
     this.next = 0;
+    this.late = false;
     this.back = 1 - this.back;
   }
 }
