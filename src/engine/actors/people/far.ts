@@ -7,9 +7,10 @@ import { G } from '../../globals';
 import { bakeMips, createBaked, gpuDevice, MIP_WGSL, pipelines } from '../../materials/bake';
 import type { N } from '../../nodes';
 import type { PeopleAssets, Range } from './assets';
+import type { BodyMesh } from './crowd';
 import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
-import { Paint, PAINTS, type PeopleTextures, Region } from './material';
-import { CHANNELS, type Poser, Take } from './poser';
+import { Paint, PAINTS, type PeopleTextures, Region, luma } from './material';
+import { CHANNELS, Hold, holds, type Poser } from './poser';
 
 /** Steps of a walk cycle that are photographed, and one more of somebody standing. */
 const STEPS = 8;
@@ -26,11 +27,13 @@ const COLUMNS = POSES * SIDES;
 /** What a picture shows: own clothes, under an umbrella, in a coat with the hood up. */
 export const Guise = { plain: 0, umbrella: 1, coat: 2 } as const;
 const GUISES = 3;
+/** People of each sex who sit for the pictures; everybody else borrows those of the one nearest in height, in their own colours. */
+const MODELS = 5;
 /** Colours that are not as usual: a coat's instead of the jacket's; a clear umbrella. */
 export const Tint = { coated: 1, clear: 2 } as const;
 /** Rows of the instance buffer per person. */
 const ROWS = 2;
-/** The mesh that sits for the pictures. */
+/** Level of detail of the mesh in the pictures. */
 const SITTER = 2;
 
 const PHOTO_WGSL = /* wgsl */ `
@@ -94,17 +97,31 @@ export class FarCrowd {
   private readonly parts: { gpu: GPUTexture; map: ExternalTexture };
   private readonly form: { gpu: GPUTexture; map: ExternalTexture };
   private n = 0;
+  /** Avatars that are photographed, and per avatar which of them stands in for it. */
+  private readonly models: number[];
+  private readonly model: number[];
 
   constructor(
     private readonly renderer: WebGPURenderer,
     scene: Scene,
     gi: RadianceVolume,
     paint: StorageInstancedBufferAttribute,
-    private readonly assets: PeopleAssets,
+    private readonly assets: Pick<PeopleAssets, 'avatars' | 'clips' | 'gear' | 'scale'>,
     capacity: number,
   ) {
     const device = gpuDevice(renderer);
-    const layers = assets.avatars.length * GUISES;
+    const { avatars } = assets;
+    const tall = (a: number): number => avatars[a]!.height;
+    this.models = ['m', 'f'].flatMap((sex) => {
+      const all = avatars.flatMap((a, i) => (a.sex === sex && !a.hat ? [i] : [])).sort((a, b) => tall(a) - tall(b));
+      const n = Math.min(MODELS, all.length);
+      return Array.from({ length: n }, (_, k) => all[Math.floor(((k + 0.5) / n) * all.length)]!);
+    });
+    this.model = avatars.map((a) => {
+      const off = (m: number): number => Math.abs(tall(m) - a.height) + (avatars[m]!.sex === a.sex ? 0 : 9);
+      return this.models.reduce((best, m, i) => (off(m) < off(this.models[best]!) ? i : best), 0);
+    });
+    const layers = this.models.length * GUISES;
     this.parts = createBaked(device, 'far people', COLUMNS * TILE[0], TILTS.length * TILE[1], layers);
     this.form = createBaked(device, 'far people form', COLUMNS * TILE[0], TILTS.length * TILE[1], layers);
     this.rows = new StorageInstancedBufferAttribute(new Float32Array(capacity * ROWS * 4), 4);
@@ -116,37 +133,36 @@ export class FarCrowd {
   }
 
   /** Take the pictures. Uses the first slots of the poser. */
-  async bake(poser: Poser, textures: PeopleTextures): Promise<void> {
+  async bake(poser: Poser, textures: PeopleTextures, mesh: BodyMesh): Promise<void> {
     const { assets, renderer } = this;
-    const { avatars, clips, vertices: v, gear } = assets;
+    const { avatars, clips, gear } = assets;
     const device = gpuDevice(renderer);
     const clip = (name: string): number => Math.max(0, clips.findIndex((c) => c.name === name));
     const luma = (c: readonly number[]): number => Math.max(0.003, c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722);
     const m = poser.motion;
-    avatars.forEach((a, i) => {
+    const sitters = this.models.map((i) => avatars[i]!);
+    sitters.forEach((a, i) => {
       const walk = clip(a.sex === 'm' ? 'walkM' : 'walkF');
       const stand = clip(a.sex === 'm' ? 'idleM' : 'idleF');
       for (let held = 0; held < 2; held++)
         for (let p = 0; p < POSES; p++) {
           const k = ((i * 2 + held) * POSES + p) * CHANNELS * 4;
           const [c, frame] = p < STEPS ? [walk, (p / STEPS) * clips[walk]!.count] : [stand, 0];
-          m.set([0, 0, 0, 0, 1, 0, 0.5, i, c, frame, c, frame, 1, clip(a.sex === 'm' ? 'brollyM' : 'brollyF'), 0, held, Take.left, 0, 0, 0, p < STEPS ? 1.3 : 0, 0, held ? 0 : 1, 0, 1, 1, 0, 1], k);
+          m.set([0, 0, 0, 0, 1, 0, 0.5, this.models[i]!, c, frame, c, frame, 1, 0, 0, 0, holds(Hold.free, held ? Hold.umbrella : Hold.free), 0, 0, 0, p < STEPS ? 1.3 : 0, 0, held ? 0 : 1, 0, 1, 1, 0, 1, 0, 1, 0, held], k);
         }
     });
-    const slots = avatars.length * 2 * POSES;
+    const slots = sitters.length * 2 * POSES;
     poser.update(Uint32Array.from({ length: slots }, (_, i) => i), slots, slots);
 
-    const buffer = (data: ArrayBufferView, usage: number): GPUBuffer => {
-      const b = device.createBuffer({ size: Math.ceil(data.byteLength / 4) * 4, usage: usage | GPUBufferUsage.COPY_DST });
-      device.queue.writeBuffer(b, 0, data as Float32Array<ArrayBuffer>);
+    const uniforms = (data: ArrayBuffer): GPUBuffer => {
+      const b = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(b, 0, data);
       return b;
     };
-    const streams = [v.position, v.normal, v.uv, v.rig].map((d) => buffer(d, GPUBufferUsage.VERTEX));
-    const index = buffer(assets.index, GPUBufferUsage.INDEX);
     const common = new ArrayBuffer(16);
     new Float32Array(common)[0] = assets.scale;
     new Uint32Array(common).set([poser.rows, poser.now.value, poser.boneCount], 1);
-    const commons = buffer(new Uint8Array(common), GPUBufferUsage.UNIFORM);
+    const commons = uniforms(common);
     const module = device.createShaderModule({ label: 'far people', code: PHOTO_WGSL });
     const stream = (arrayStride: number, format: GPUVertexFormat, shaderLocation: number): GPUVertexBufferLayout => ({ arrayStride, attributes: [{ format, offset: 0, shaderLocation }] });
     const [pipeline, [mips]] = await Promise.all([
@@ -168,14 +184,14 @@ export class FarCrowd {
     const sampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
     const encoder = device.createCommandEncoder({ label: 'far people' });
     const spent: GPUBuffer[] = [];
-    avatars.forEach((avatar, i) => {
+    sitters.forEach((avatar, i) => {
       const { tones, skin, lods, wear } = avatar;
       const worn: Range[][] = [[], [gear.umbrella[SITTER]!, gear.canopy[SITTER]!], [wear.hood[SITTER]!]];
       worn.forEach((on, guise) => {
         const data = new ArrayBuffer(32);
         new Uint32Array(data)[0] = (i * 2 + (guise === Guise.umbrella ? 1 : 0)) * POSES;
         new Float32Array(data).set([guise === Guise.coat ? 1 : 0, luma(tones[0]!), luma(tones[1]!), luma(skin)], 1);
-        const sitter = buffer(new Uint8Array(data), GPUBufferUsage.UNIFORM);
+        const sitter = uniforms(data);
         spent.push(sitter);
         const layer = i * GUISES + guise;
         const into = (t: GPUTexture): GPUTextureView => t.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 });
@@ -185,8 +201,8 @@ export class FarCrowd {
         });
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ buffer: commons }, { buffer: sitter }, { buffer: poser.buffer }, skins, extras, sampler].map((resource, binding) => ({ binding, resource })) }));
-        streams.forEach((s, k) => pass.setVertexBuffer(k, s));
-        pass.setIndexBuffer(index, 'uint32');
+        mesh.streams.forEach((s, k) => pass.setVertexBuffer(k, s));
+        pass.setIndexBuffer(mesh.index, 'uint32');
         for (const [first, count] of [lods[SITTER]!.solid, ...(guise === Guise.coat ? [] : [lods[SITTER]!.hair]), ...on]) if (count) pass.drawIndexed(count, COLUMNS * TILTS.length, first);
         pass.end();
       });
@@ -196,7 +212,7 @@ export class FarCrowd {
     shrink.end();
     device.queue.submit([encoder.finish()]);
     for (const t of [a, b, depth]) t.destroy();
-    for (const b of [...streams, index, commons, ...spent]) b.destroy();
+    for (const b of [commons, ...spent]) b.destroy();
   }
 
   begin(): void {
@@ -211,7 +227,7 @@ export class FarCrowd {
     a[k + 1] = y;
     a[k + 2] = z;
     a[k + 3] = yaw;
-    a[k + 4] = person + 4096 * ((avatar * GUISES + guise) * 4 + tint);
+    a[k + 4] = person + 4096 * ((avatar * 4 + guise) * 4 + tint);
     a[k + 5] = step;
     a[k + 6] = size;
     a[k + 7] = speed;
@@ -234,8 +250,8 @@ export class FarCrowd {
     m.name = 'people:far';
     const rows: N = (storage(this.rows, 'vec4') as N).toReadOnly();
     const paints: N = (storage(paint, 'vec4') as N).toReadOnly();
-    /** Colours as photographed: jacket, trousers, skin. */
-    const tones: N = uniformArray(avatars.flatMap((a) => [a.tones[0]!, a.tones[1]!, a.skin].map((c) => new Vector4(c[0], c[1], c[2], 0))));
+    /** Colours as photographed: jacket, trousers, skin; and whose pictures they are seen in. */
+    const tones: N = uniformArray(avatars.flatMap((a, i) => [a.tones[0]!, a.tones[1]!, a.skin].map((c) => new Vector4(c[0], c[1], c[2], this.model[i]!))));
     /** Unit vectors of a picture that faces the camera from a person's middle: right, up, towards the camera. */
     const basis = (at: N, size: N): { mid: N; right: N; up: N; to: N } => {
       const mid: N = at.xyz.add(vec3(0, size.mul(MID), 0)).toVar();
@@ -275,7 +291,8 @@ export class FarCrowd {
     const code: N = uint(more.x);
     const who: N = code.bitAnd(4095);
     const look: N = code.shiftRight(12);
-    const layer: N = look.shiftRight(2);
+    const avatar: N = look.shiftRight(4);
+    const layer: N = uint(tones.element(avatar.mul(3)).w).mul(GUISES).add(look.shiftRight(2).bitAnd(3));
     const at: N = tile.xy.round().add(0.5).add(vec2(corner.x.mul(tile.z), corner.y.negate()).mul(0.5)).div(vec2(COLUMNS, TILTS.length));
     // Coarser mips would mix neighbouring pictures.
     const texel: N = at.mul(vec2(COLUMNS * TILE[0], TILTS.length * TILE[1]));
@@ -295,8 +312,8 @@ export class FarCrowd {
       const share: N = vec4(parts.mul(parts).mul(4)).toVar();
       const carried: N = form.x.div(cover).toVar();
       const colour = (p: number): N => paints.element(who.mul(PAINTS).add(p));
-      const tone = (k: number): N => tones.element(layer.div(GUISES).mul(3).add(k)).rgb;
-      const dyed = (p: number, k: number): N => tone(k).mul(mix(vec3(1), colour(p).rgb, colour(p).w));
+      const tone = (k: number): N => tones.element(avatar.mul(3).add(k)).rgb;
+      const dyed = (p: number, k: number): N => mix(tone(k), mix(tone(k), vec3(luma(tone(k))), colour(p).w.sub(1).max(0)).mul(colour(p).rgb), colour(p).w.min(1));
       const albedo: N = look.bitAnd(Tint.coated).equal(Tint.coated).select(colour(Paint.coat).rgb, dyed(Paint.upper, 0)).mul(share.x).toVar();
       albedo.addAssign(dyed(Paint.lower, 1).mul(share.y));
       albedo.addAssign(tone(2).mul(colour(Paint.skin).rgb).mul(share.z));

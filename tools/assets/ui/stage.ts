@@ -1,6 +1,7 @@
 import { Euler, Quaternion, Vector3 } from 'three/webgpu';
 import type { Light } from '../../../src/engine';
 import { CAST } from '../../../src/game/residents';
+import { plain } from '../../../src/scene/life/manners';
 import { HUE_COUNT, LEVELS, packRoom, STYLES, type StyleId } from '../../../src/model';
 
 /** Sets for stills.mjs; runs in the page of tools/shot.mjs. */
@@ -68,13 +69,18 @@ export async function faces(): Promise<Still[]> {
   game.begin();
   game.photoMode();
   game.setPhoto({ lens: 85, aperture: 4, focus: 1.85 });
+  // New wishes would send the sitter away.
+  game.placeActors = () => {};
   for (const { id, name, color, body } of CAST) {
     people.setActors([{ id, name, cell: grid.cellAt(0, 0), level: 1, color, body, happy: true }]);
     const who = people.people.find((p: any) => p.actor?.id === id);
     const { puppet } = who.body;
+    Object.assign(who.look, { rain: [], wears: who.look.wears.filter((w: string) => w === 'coat') });
+    who.worn = null;
+    who.body.choose = () => plain;
     // The first frame of a clip looks ahead.
     const pose = () => {
-      puppet.a.frame = puppet.b.frame = 0;
+      puppet.a.frame = puppet.b.frame = puppet.stoop = 0;
       Object.assign(who, { x: 0, y: 1.6, z: 0, tx: 0, tz: 0, yaw: 0.35, face: 0.35, doing: 'idle', settled: true, timer: 1e9, ride: null, helm: null, way: [], presence: 1, speed: 0, open: 0, lookYaw: 0, lookPitch: 0 });
     };
     const eyes = 1.6 + who.look.size * people.crowd.avatars[who.look.avatar].height * 0.9;
@@ -85,7 +91,8 @@ export async function faces(): Promise<Still[]> {
     scene.free.start({ position: new Vector3(0, eyes + 0.02, 1.9), rotation: new Quaternion().setFromEuler(new Euler(-0.03, 0, 0)), fov: scene.free.fov, near: 0.1, focus: 1.85, blur: 0 });
     // The finest model and pictures of a head arrive once somebody looks closely.
     await frames(110, pose);
-    out.push([id, await print(await scene.capture(384, 384, 17), [56, 24, 272, 272], 144)]);
+    if (!people.people.includes(who) || Math.hypot(who.x, who.z) > 0.2) throw new Error(`${id} has left: ${[who.x, who.z, who.doing, who.presence]}`);
+    out.push([id, await print(await scene.capture(384, 384, 17), [70, 24, 272, 272], 144)]);
   }
   for (const l of lamps) engine.lights.floating.delete(l);
   return out;

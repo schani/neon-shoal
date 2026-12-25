@@ -1,26 +1,26 @@
-import { type Avatar, type Clip, G, Puppet, Take } from '../../engine';
+import { type Avatar, type Clip, G, Hold, type Piece, Puppet } from '../../engine';
+import type { Look } from './cast';
+import { AMBLING, type Burden, DINING, fitting, hands, type Manner, MANNERS, plain, SEATED, STROLLING } from './manners';
+import { Pose } from './pavement';
 
 export type Doing = 'walk' | 'idle' | 'sit' | 'dangle' | 'browse' | 'smoke' | 'talk' | 'phone' | 'serve' | 'fish' | 'leave' | 'fall';
 
 /** Clips by sex; which of several depends on the seed. */
 const BOOK = {
-  walk: { m: ['walkM', 'walkM2', 'strollM', 'coolM', 'slowM', 'walkM'], f: ['walkF', 'walkF2', 'strollF', 'sureF', 'slowF', 'walkF'] },
-  brisk: { m: ['fastM', 'walkM2'], f: ['fastF', 'walkF'] },
+  walk: { m: ['walkM', 'walkM2', 'walkM3', 'strollM', 'coolM', 'slowM', 'coolM2', 'slowM2', 'fastM'], f: ['walkF', 'walkF2', 'walkF3', 'strollF', 'sureF', 'slowF', 'walkF4', 'coolF', 'slowF2', 'fastF'] },
+  amble: { m: ['oldM', 'strollM2', 'slowM2'], f: ['strollF2', 'slowF2', 'coolF2'] },
+  brisk: { m: ['fastM', 'walkM2', 'fastM2'], f: ['fastF', 'walkF', 'fastF2'] },
   jog: { m: ['jogM'], f: ['jogF'] },
-  idle: { m: ['idleM', 'idleM2', 'waitM', 'lookM'], f: ['idleF', 'idleF2', 'waitF', 'loafF'] },
-  talk: { m: ['talkM', 'talkM2', 'talkM3'], f: ['talkF', 'talkF2', 'talkF3'] },
+  idle: { m: ['idleM', 'idleM2', 'waitM', 'lookM'], f: ['idleF', 'idleF2', 'waitF'] },
+  talk: { m: ['talkM', 'talkM2', 'talkM3', 'talkM4', 'talkM5', 'talkM6', 'argueM'], f: ['talkF', 'talkF2', 'talkF3', 'talkF4', 'talkF5', 'talkF6', 'argueF'] },
   listen: { m: ['listenM', 'listenM2', 'listenM3'], f: ['listenF', 'listenF2', 'listenF3'] },
+  laugh: { m: ['laughM'], f: ['laughF'] },
   think: { m: ['thinkM'], f: ['thinkF'] },
-  hips: { m: ['hipsM'], f: ['hipsF'] },
-  drink: { m: ['drinkM'], f: ['drinkF'] },
-  text: { m: ['textM'], f: ['textF'] },
-  call: { m: ['callM'], f: ['callF'] },
-  sit: { m: ['sitM', 'sitM2'], f: ['sitF'] },
-  table: { m: ['tableM'], f: ['tableF'] },
+  sit: { m: ['sitM', 'sitM2', 'sitM3', 'sitM4'], f: ['sitF', 'sitF2', 'sitF3'] },
+  table: { m: ['tableM', 'tableM2'], f: ['tableF', 'tableF2'] },
   work: { m: ['workM'], f: ['workM'] },
-  brolly: { m: ['brollyM'], f: ['brollyF'] },
   wave: { m: ['waveM'], f: ['waveF'] },
-  crouch: { m: ['crouchM'], f: ['crouchM'] },
+  crouch: { m: ['crouchM'], f: ['crouchF'] },
 } as const;
 export type Act = keyof typeof BOOK;
 
@@ -31,23 +31,46 @@ export function clipFor(clips: readonly Clip[], body: Avatar, act: Act, seed: nu
   return Math.max(0, clips.findIndex((c) => c.name === name));
 }
 
+/** What somebody does with their hands while they walk. */
+export function strolling(look: Look, seed: number): Manner {
+  if (look.stoop > 0.5 && !look.burden.hanging && seed < 0.6) return AMBLING;
+  let left = (seed * 17.77) % 1;
+  for (const [share, m] of STROLLING) if ((left -= share) < 0) return fitting([m], look.burden, false).length ? m : STROLLING[0]![1];
+  return STROLLING[0]![1];
+}
+
 /** Height of the chair the seated clips were recorded on. */
 const CHAIR = 0.46;
+/** Seconds between two draws on a cigarette, and when in them the smoke comes out; poser.ts moves the hand. */
+const DRAW = [11, 0.27] as const;
+const SERVING: readonly Manner[] = [{ ...plain, act: 'work' }, { ...plain, right: Hold.hip, left: Hold.hip }, { ...plain, act: 'work' }, { ...plain, right: Hold.crossed, left: Hold.crossed }];
+const WAVING: Manner = { ...plain, act: 'wave' };
+const DOING: Partial<Record<Doing, readonly Manner[]>> = {
+  browse: MANNERS[Pose.queue]!, talk: MANNERS[Pose.talk]!, phone: MANNERS[Pose.phone]!, serve: SERVING, dangle: SEATED,
+  smoke: MANNERS[Pose.wait]!.filter((m) => m.holds === 'smoke'), fish: [{ ...plain, act: 'crouch' }],
+};
 
-/** Chooses clips for what somebody is up to. */
+/** Chooses clips and hands for what somebody is up to. */
 export class Performer {
   readonly puppet: Puppet;
   talking = 0;
   waving = false;
-  /** Cigarettes are held as a telephone is. */
-  private drag = false;
   /** Whether they breathe out smoke now. */
   exhales = false;
+  /** What they have in hand for the moment. */
+  holds: Piece | null = null;
   private readonly clip: Record<Act, number>;
+  private readonly stroll: Manner;
+  private readonly burden: Burden;
+  private drawn = 0;
 
-  constructor(clips: readonly Clip[], avatar: number, body: Avatar, size: number, private readonly seed: number) {
+  constructor(clips: readonly Clip[], look: Look, body: Avatar, private readonly seed: number) {
     this.clip = Object.fromEntries((Object.keys(BOOK) as Act[]).map((a) => [a, clipFor(clips, body, a, seed)])) as Record<Act, number>;
-    this.puppet = new Puppet(clips, avatar, body, size, seed, this.clip.idle);
+    if (look.stoop > 0.5) this.clip.walk = this.clip.amble;
+    this.puppet = new Puppet(clips, look.avatar, body, look.size, seed, this.clip.idle);
+    Object.assign(this.puppet, { girth: look.girth, breadth: look.breadth, stoop: look.stoop });
+    this.burden = look.burden;
+    this.stroll = strolling(look, seed);
   }
 
   /** Comfortable speed of a gait on these legs. */
@@ -55,45 +78,39 @@ export class Performer {
     return this.puppet.paceOf(this.clip[act]);
   }
 
-  /** What somebody does with idle hands; it changes every half a minute. */
-  private fidget(brolly: boolean): number {
-    const { carries } = this.puppet;
-    const turn = Math.floor(G.time.value / 27 + this.seed * 9);
-    const what = Math.sin((this.seed * 91 + turn) * 78.233) * 43758.5453;
-    const share = what - Math.floor(what);
-    if (carries || share > 0.62) return Take.none;
-    return share < 0.4 ? (brolly ? Take.leftPocket : Take.pockets) : brolly ? Take.none : Take.crossed;
+  /** Something else every half a minute. */
+  private choose(s: { doing: Doing; brolly: boolean; counter: boolean }): Manner {
+    const list = s.doing === 'sit' ? (s.counter ? DINING : SEATED) : (DOING[s.doing] ?? MANNERS[Pose.wait]!);
+    const fits = fitting(list, this.burden, s.brolly);
+    return fits[Math.floor(G.time.value / 27 + this.seed * 91) % (fits.length || 1)] ?? plain;
   }
 
-  act(s: { doing: Doing; settled: boolean; brolly: boolean; seat: number; counter: boolean }): void {
+  act(s: { doing: Doing; settled: boolean; brolly: boolean; seat: number; counter: boolean; hunch: number }): void {
     const { puppet: p, clip: c } = this;
     const moving = p.speed > 0.12 && !(s.settled && s.doing !== 'walk');
-    let act: Act;
-    let taken = 0;
-    let arms: Act = 'brolly';
-    const drags = s.doing === 'smoke' && s.settled && Math.sin(G.time.value * 0.55 + this.seed * 40) > 0.6;
-    this.exhales = this.drag && !drags;
-    this.drag = drags;
-    if (s.doing === 'fall') act = 'jog';
+    const falls = s.doing === 'fall';
+    let m = falls ? plain : moving ? this.stroll : this.waving ? WAVING : this.choose(s);
+    let act: Act = m.act;
+    if (falls) act = 'jog';
     else if (moving) act = p.speed > this.pace('brisk') * 1.25 ? 'jog' : p.speed > this.pace('walk') * 1.22 ? 'brisk' : 'walk';
-    else if (this.waving) act = 'wave';
-    else if (!s.settled) act = 'idle';
-    else if (s.doing === 'sit') act = s.counter ? 'table' : 'sit';
-    else if (s.doing === 'dangle') act = 'sit';
-    else if (s.doing === 'serve') act = this.talking > 0.5 ? 'talk' : Math.sin(G.time.value * 0.33 + this.seed * 40) > 0.25 ? 'work' : 'idle';
-    else if (s.doing === 'fish') act = this.seed > 0.5 ? 'crouch' : 'idle';
-    else if (drags) act = 'call';
-    else if (s.doing === 'phone' && !p.carries) act = this.seed > 0.3 ? 'text' : 'call';
-    else act = this.talking > 0.5 ? 'talk' : s.doing === 'talk' ? 'listen' : 'idle';
-    const idles = !moving && (act === 'idle' || act === 'listen');
-    if (s.brolly) taken = (idles && this.fidget(true)) || Take.left;
-    else if (s.doing === 'phone' && moving && !p.carries) [taken, arms] = [Take.arms, 'text'];
-    else if (idles && s.settled) taken = this.fidget(false);
+    else if (this.talking > 0.5 && !s.brolly && act !== 'sit' && act !== 'table') {
+      // Whoever speaks frees their hands.
+      act = 'talk';
+      if (m.right === m.left || m.right === Hold.pocket) m = plain;
+      else m = { ...m, left: Hold.free };
+    }
+    if (act === 'jog') m = plain;
+    const arms = hands(m, this.burden, s.brolly, c.talk);
     p.play(c[act]);
-    p.screen = act === 'text' || (taken && arms === 'text') ? 1 : act === 'call' && !drags ? 0.1 : 0;
-    p.hold(taken || Take.left, c[arms], taken ? 1 : 0);
+    p.hold(arms.right, arms.left, arms.clip);
+    this.holds = arms.right === m.right ? m.holds : null;
+    p.screen = this.holds === 'phone' ? (arms.right === Hold.ear ? 0.1 : 1) : 0;
     p.seated = act === 'sit' || act === 'table' ? 1 : 0;
+    p.hunch = s.hunch * (1 - p.seated);
     p.y += p.seated * (s.seat - CHAIR * p.size);
     p.talk = this.talking;
+    const draw = ((G.time.value + this.seed * 97) / DRAW[0] + ((this.seed * 733.9) % 1)) % 1;
+    this.exhales = this.holds === 'smoke' && this.drawn < DRAW[1] && draw >= DRAW[1];
+    this.drawn = draw;
   }
 }

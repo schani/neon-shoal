@@ -10,6 +10,13 @@
   const labels = new WeakMap();
   const memory = { buffers: 0, textures: 0, largest: new Map() };
   const totals = { pipelines: 0, uploaded: 0 };
+  /** Bytes uploaded so far by what they went to. */
+  const uploads = new Map();
+  const upload = (to, bytes) => {
+    totals.uploaded += bytes;
+    const name = to.label || `${(to.size / 1024) | 0} KB buffer`;
+    uploads.set(name, (uploads.get(name) ?? 0) + bytes);
+  };
   /** Names of every pipeline made so far. */
   const compiled = [];
   const nameOf = (p) => (p.label || '?').replace(/^(render|compute)Pipeline_(compute_)?/, '').replace(/_\d+$/, '');
@@ -53,7 +60,8 @@
   };
   const track = (kind, object, bytes) => {
     memory[kind] += bytes;
-    const key = `${kind === 'buffers' ? 'buffer' : 'texture'} ${object.label || '?'}`;
+    const size = kind === 'buffers' ? `${bytes} bytes` : `${object.format} ${object.width}×${object.height}×${object.depthOrArrayLayers}`;
+    const key = `${kind === 'buffers' ? 'buffer' : 'texture'} ${object.label || size}`;
     memory.largest.set(key, (memory.largest.get(key) ?? 0) + bytes);
     const destroy = object.destroy.bind(object);
     let alive = true;
@@ -91,8 +99,15 @@
     });
   patch(GPUQueue.prototype, 'writeBuffer', (write) => function (b, at, data, offset = 0, size) {
     const unit = data.BYTES_PER_ELEMENT ?? 1;
-    totals.uploaded += size === undefined ? data.byteLength - offset * unit : size * unit;
+    upload(b, size === undefined ? data.byteLength - offset * unit : size * unit);
     return size === undefined ? write.call(this, b, at, data, offset) : write.call(this, b, at, data, offset, size);
+  });
+
+  patch(GPUQueue.prototype, 'writeTexture', (write) => function (to, data, layout, size) {
+    const [side, bytes] = block(to.texture.format);
+    const { width, height = 1, depthOrArrayLayers = 1 } = Array.isArray(size) ? { width: size[0], height: size[1], depthOrArrayLayers: size[2] } : size;
+    upload(to.texture, Math.ceil(width / side) * Math.ceil(height / side) * depthOrArrayLayers * bytes);
+    return write.call(this, to, data, layout, size);
   });
 
   const stamp = (kind, d) => {
@@ -246,8 +261,16 @@
     @fragment fn nothing(@builtin(position) p: vec4f) -> @location(0) vec4f { return textureLoad(t, vec2i(0), 0); }`;
   const LINKS = 8;
   let known = null;
+  /** The same for one of the CPU's fast cores: a million steps of four cycles, each needing the one before, at 3.6 GHz. */
+  const STEPS_ALONE = 1.1;
+  const steps = () => {
+    const start = performance.now();
+    let x = 1;
+    for (let i = 0; i < 1e6; i++) x = (Math.imul(x, 48271) + i) | 0;
+    return x === 0 ? 0 : performance.now() - start;
+  };
   /**
-   * What the others on the GPU do to us just now. `compute`, `render`: how many times longer than alone work of known size
+   * What the others on the machine do to us just now. `compute`, `render`, `cpu`: how many times longer than alone work of known size
    * takes. `wait`: milliseconds a render pass waits for its turn, whatever it draws, from a chain of passes that draw nothing.
    */
   const crowd = async () => {
@@ -281,17 +304,18 @@
       device.queue.submit([encoder.finish()]);
     });
     const wait = passes.slice(2).reduce((s, p) => s + p.ms, 0) / LINKS;
-    return { compute: passes[0].ms / ALONE, render: Math.max(1, (passes[1].ms - wait) / ALONE), wait };
+    return { compute: passes[0].ms / ALONE, render: Math.max(1, (passes[1].ms - wait) / ALONE), wait, cpu: steps() / STEPS_ALONE };
   };
 
   window.__probe = {
     frame: run,
     crowd,
     totals,
-    memory: () => ({
+    uploads,
+    memory: (most = 25) => ({
       buffers: memory.buffers,
       textures: memory.textures,
-      largest: [...memory.largest].sort((a, b) => b[1] - a[1]).slice(0, 25),
+      largest: [...memory.largest].sort((a, b) => b[1] - a[1]).slice(0, most),
     }),
     get device() {
       return device;

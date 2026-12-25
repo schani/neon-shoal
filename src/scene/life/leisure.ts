@@ -41,7 +41,7 @@ export function pastimes(world: World, home: NodeId): Pastime[] {
   const add = (o: Omit<Pastime, 'dark'>) => out.push({ ...o, dark: dark(o.x, o.z) });
   for (const s of spots) {
     if (s.taken || !near(s.x, s.z) || nav.region[s.node] !== nav.region[home]) continue;
-    const doing = USE[s.kind];
+    const doing = s.why === 'smokers' ? 'smoke' : USE[s.kind];
     if (doing) add({ doing, node: s.node, x: s.x, z: s.z, face: s.yaw, spot: s });
   }
   for (const node of nav.nodes) {

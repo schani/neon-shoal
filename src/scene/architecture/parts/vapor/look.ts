@@ -83,7 +83,7 @@ export function lookFor(c: RoomCtx): Look {
   const kind = KINDS[b.family(KINDS.length)]!;
   const tubes = choose(TUBES[kind], rnd(4));
   const lamp = choose(LAMPS, rnd(8));
-  const wall = shade(mixColor(c.swatch.wall, DUST, 0.22 + 0.36 * rnd(5)), 0.3 - 0.24 * rnd(6));
+  const wall = shade(mixColor(c.swatch.wall, DUST, 0.12 + 0.34 * rnd(5)), 0.2 - 0.26 * rnd(6));
   return {
     kind,
     body: pick(BODIES, 1),
