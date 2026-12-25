@@ -4,8 +4,8 @@ import { colorTarget, input, ScreenPass, tap } from './screenPass';
 import { V } from './view';
 import { cos, float, floor, Fn, fract, If, int, Loop, max, min, mix, screenCoordinate, sin, smoothstep, sqrt, step, texture, uniform, uv, vec2, vec3, vec4 } from './tsl';
 
-/** Large-format sensor, 54.12 × 25.58 mm. The vertical field of view fixes the focal length. */
-export const SENSOR_HEIGHT = 0.02558;
+/** Large-format sensor, 24 mm tall. The vertical field of view fixes the focal length. */
+export const SENSOR_HEIGHT = 0.024;
 export const focalLength = (fov: number): number => SENSOR_HEIGHT / 2 / Math.tan((fov * Math.PI) / 360);
 
 /** Highlights open into upright ovals behind an anamorphic lens. Same area as a circle. */

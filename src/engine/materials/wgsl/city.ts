@@ -1,6 +1,7 @@
 import { wgslFn } from 'three/tsl';
 import { Mat } from '../../geometry/meshWriter';
 import { commonWgsl } from './common';
+import { decalWgsl } from './decals';
 import { leafWgsl } from './leaf';
 import { lightsWgsl } from './lights';
 import { roomsWgsl } from './rooms';
@@ -52,6 +53,9 @@ export const foliageSurface = wgslFn(
   evaluate('foliageSurface', `${TEXTURED}, ${LEAVES}`, `if (f.id == ${Mat.leaf}) { o = leafFace(f, e, leaves, leavesS); } else { o = textured(f, e, surf, surfS, tone, toneS); }`),
   [commonWgsl, texturedWgsl, leafWgsl],
 );
+
+/** Marks over other surfaces; the last component is their opacity. */
+export const decalSurface = wgslFn(evaluate('decalSurface', TEXTURED, 'o = decalFace(f, e);'), [commonWgsl, decalWgsl]);
 
 export const foliageMask = wgslFn(
   /* wgsl */ `

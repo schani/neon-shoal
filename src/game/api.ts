@@ -1,4 +1,7 @@
 import type { FieldKind, FormationKind, StyleId } from '../model';
+import type { Lesson } from './coach';
+
+export type { Lesson };
 
 export type Mode = 'title' | 'build' | 'walk' | 'photo';
 export type Tool = 'build' | 'erase' | 'paint';
@@ -45,13 +48,13 @@ export interface CodexEntry {
   count: number;
 }
 
-/** Contented residents (`at`) that make each tier. */
-export const TIERS: readonly { name: string; at: number }[] = [
-  { name: 'Drift', at: 0 },
-  { name: 'Shoal', at: 3 },
-  { name: 'Sprawl', at: 8 },
-  { name: 'Arcology', at: 15 },
-  { name: 'Legend', at: 24 },
+/** Contented residents (`at`) and size of the city that make each tier. */
+export const TIERS: readonly { name: string; at: number; rooms: number }[] = [
+  { name: 'Drift', at: 0, rooms: 0 },
+  { name: 'Shoal', at: 3, rooms: 0 },
+  { name: 'Sprawl', at: 8, rooms: 80 },
+  { name: 'Arcology', at: 15, rooms: 240 },
+  { name: 'Legend', at: 24, rooms: 500 },
 ];
 
 export interface Tier {
@@ -59,6 +62,8 @@ export interface Tier {
   name: string;
   /** Contented residents needed for the next tier, or null at the top. */
   next: number | null;
+  /** Rooms needed for it. */
+  nextRooms: number | null;
   content: number;
 }
 
@@ -71,14 +76,24 @@ export interface Settings {
   wishes: boolean;
   shake: number;
   invertY: boolean;
+  /** Pointer speed on foot, 0..1 with the usual one in the middle. */
+  sensitivity: number;
   reducedMotion: boolean;
 }
+
+/** Focal lengths in the camera bag, for a frame 24 mm tall. */
+export const LENSES = [24, 35, 50, 85] as const;
+/** Width of an anamorphic frame over its height. */
+export const SCOPE = 2.39;
 
 export interface PhotoState {
   aperture: number;
   focus: number;
   exposure: number;
-  fov: number;
+  /** Millimetres, one of LENSES. */
+  lens: number;
+  /** Wide anamorphic frame between black bars. */
+  scope: boolean;
   roll: number;
   grade: string;
   grades: readonly string[];
@@ -99,14 +114,20 @@ export interface Probe {
   y: number;
   fields: Record<FieldKind, number>;
   formation: string | null;
+  /** "Stacks, 3rd floor". */
+  room: string;
+  who: { name: string; color: number; happy: boolean } | null;
 }
 
-/** Shown beside the ghost. `text` is "?" until the formation has been discovered. */
+/** What a click would lead to, shown beside the ghost. */
 export interface Hint {
   x: number;
   y: number;
-  kind: FormationKind;
+  /** Formation it would complete. `text` is "?" until that has been discovered. */
+  kind: FormationKind | null;
   text: string;
+  /** Who would move in, settle down or turn restless. */
+  people: readonly { name: string; color: number; happy: boolean }[];
 }
 
 /** Immutable snapshot; a new object whenever anything in it changed. */
@@ -141,12 +162,14 @@ export interface GameView {
   uiHidden: boolean;
   /** Last used input, for key glyphs. */
   device: 'mouse' | 'touch' | 'gamepad';
-  /** Formation the room under the cursor would create. */
+  /** What the room under the cursor would lead to. */
   hint: Hint | null;
   /** The walk camera holds the pointer. When false on foot, dragging looks around and a click captures it. */
   pointerLocked: boolean;
   /** Touch stick on foot, in CSS pixels. */
   stick: { x: number; y: number; dx: number; dy: number } | null;
+  /** The one control worth pointing out right now. */
+  lesson: Lesson | null;
   /** A saved city waits behind the title screen: "Continue" rather than "Begin". */
   canContinue: boolean;
 }
@@ -189,6 +212,8 @@ export interface GameApi {
   /** Fly to the best spot for a wish, or to a settled resident's home. */
   showResident(id: string): void;
   skipWish(id: string): void;
+  /** Colour the city by how well each room meets one condition of a resident, or stop with null. */
+  weigh(id: string | null, condition?: number): void;
   showFormation(kind: FormationKind): void;
 
   setSettings(s: Partial<Settings>): void;

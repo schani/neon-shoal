@@ -3,7 +3,7 @@ import type { IconName } from '../art/icons';
 import { h, icon } from './dom';
 import type { Panels } from './panels';
 import type { Store } from './store';
-import type { Tip, Tips } from './tips';
+import { onHover, type Tip, type Tips } from './tips';
 
 /** What every part of the interface is given. */
 export interface Ui {
@@ -47,9 +47,7 @@ export function iconKey(ui: Ui, { icon: name, tip, class: cls = '', onclick }: K
 }
 
 export function hoverSound(ui: Ui, el: HTMLElement): void {
-  el.addEventListener('pointerenter', (e) => {
-    if (e.pointerType === 'mouse') ui.game.uiSound('hover');
-  });
+  onHover(el, () => ui.game.uiSound('hover'));
 }
 
 /** Shows `el` only in the given modes. */

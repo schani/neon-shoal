@@ -5,6 +5,7 @@ import { Panels } from './core/panels';
 import { bindShortcuts } from './core/shortcuts';
 import { Store } from './core/store';
 import { Tips } from './core/tips';
+import { mountCoach } from './parts/coach';
 import { mountHint } from './parts/hint';
 import { mountHud } from './parts/hud';
 import { mountLegend } from './parts/lens';
@@ -51,6 +52,7 @@ export function mountUi(root: HTMLElement, game: GameApi): void {
   mountPalette(ui);
   mountHud(ui);
   mountLegend(ui);
+  mountCoach(ui);
   mountMoments(ui);
   mountWalk(ui);
   mountPhoto(ui);

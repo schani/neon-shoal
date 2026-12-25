@@ -6,9 +6,11 @@ import { WalkBody, type WalkEvent, type WalkInput } from './walkBody';
 
 export type { WalkInput } from './walkBody';
 
-const EYE = 1.65;
-/** 29 mm on the large-format sensor. */
-const FOV = 48;
+const EYE = 1.68;
+/** Vertical degrees: a 28 mm lens on a 24 mm tall frame. */
+const FOV = 46.4;
+/** Upright screens widen the lens until this much fits across. */
+const ACROSS = 36;
 
 /** A camera move that takes over from the legs: stepping into a lift, sitting down. */
 interface Ride {
@@ -20,7 +22,7 @@ interface Ride {
   done: () => void;
 }
 
-/** First-person camera on a WalkBody: head-bob, strafe tilt, landing dip, running FOV, smoothed steps. */
+/** Film camera carried on a WalkBody: heavy, never quite still, and calm on its feet. */
 export class WalkRig {
   readonly body: WalkBody;
   readonly pose: Pose = createPose();
@@ -28,6 +30,8 @@ export class WalkRig {
   pitch = 0;
   /** 0 keeps the head still. */
   motion = 1;
+  /** Pointer speed on top of the usual one. */
+  sensitivity = 1;
   cuts = 0;
   /** 0 clear → 1 black, while fished out of the sea. */
   fade = 0;
@@ -37,6 +41,8 @@ export class WalkRig {
   private readonly eye = new Damped(EYE);
   private readonly dip = new Kick(130, 17);
   private readonly fov = new Damped(FOV);
+  private base = FOV;
+  private time = 0;
   private readonly tilt = new Damped(0);
   private bob = 0;
   private side = 1;
@@ -60,6 +66,11 @@ export class WalkRig {
     return !!this.seat;
   }
 
+  resize(width: number, height: number): void {
+    this.base = clamp((Math.atan((Math.tan((ACROSS * Math.PI) / 360) * height) / Math.max(1, width)) * 360) / Math.PI, FOV, 72);
+    this.fov.snap(this.base);
+  }
+
   /** Stand at a world position looking along yaw (0 = -z). */
   place(x: number, y: number, z: number, yaw: number): void {
     this.body.place(x, y, z);
@@ -75,8 +86,9 @@ export class WalkRig {
 
   /** Pixels of pointer travel, y down. */
   look(dx: number, dy: number): void {
-    this.yaw -= dx * 0.0022;
-    this.pitch = clamp(this.pitch - dy * 0.0022, -1.45, 1.45);
+    const k = 0.0019 * this.sensitivity;
+    this.yaw -= dx * k;
+    this.pitch = clamp(this.pitch - dy * k, -1.45, 1.45);
   }
 
   /** Glide through `points` (feet positions) and stand at the last one. */
@@ -108,7 +120,7 @@ export class WalkRig {
     } else this.body.update(dt, input, this.yaw, this.events);
 
     for (const e of this.events) {
-      if (e.type === 'land') this.dip.velocity -= Math.min(e.speed, 14) * 0.35 * this.motion;
+      if (e.type === 'land') this.dip.velocity -= Math.min(e.speed, 14) * 0.22 * this.motion;
     }
     if (this.body.swimming) {
       this.fade = Math.min(1, this.fade + dt / 0.55);
@@ -143,27 +155,31 @@ export class WalkRig {
     const { body, pose, motion } = this;
     const glued = !!this.ride || !!this.seat || !body.grounded;
     this.viewYaw.value = nearAngle(this.yaw, this.viewYaw.value);
-    const yaw = dt ? this.viewYaw.step(this.yaw, 0.035, dt) : this.yaw;
-    const pitch = dt ? this.viewPitch.step(this.pitch, 0.035, dt) : this.pitch;
+    const weight = 0.035 + 0.055 * motion;
+    this.time += dt;
+    // Hands breathe: two slow, unrelated waves, a tenth of a degree or so.
+    const drift = (seed: number) => (Math.sin(this.time * 0.83 + seed) * 0.6 + Math.sin(this.time * 2.17 + seed * 3.1) * 0.25) * 0.0022 * motion;
+    const yaw = (dt ? this.viewYaw.step(this.yaw, weight, dt) : this.yaw) + drift(1.3);
+    const pitch = (dt ? this.viewPitch.step(this.pitch, weight, dt) : this.pitch) + drift(4.7);
 
     // Small steps in the ground are smoothed; jumps and falls are followed exactly.
     if (glued || !dt) this.eye.snap(body.y + EYE);
-    else this.eye.step(body.y + EYE, 0.12, dt);
+    else this.eye.step(body.y + EYE, 0.18, dt);
 
     const speed = body.grounded && !this.ride ? body.speed : 0;
-    const wanted = motion * smooth(0.4, 3, speed) * (speed > 4.5 ? 1.6 : 1);
+    const wanted = motion * smooth(0.4, 3, speed) * (speed > 3.6 ? 1.5 : 1);
     this.bob = approach(this.bob, wanted, dt * 5);
     if (body.phase < this.lastPhase) this.side = -this.side;
     this.lastPhase = body.phase;
-    const lift = Math.sin(body.phase * Math.PI) * 0.034 * this.bob;
-    const sway = Math.sin(body.phase * Math.PI) * 0.018 * this.bob * this.side;
+    const lift = Math.sin(body.phase * Math.PI) * 0.017 * this.bob;
+    const sway = Math.sin(body.phase * Math.PI) * 0.012 * this.bob * this.side;
 
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
     const strafe = body.vx * cos - body.vz * sin;
-    const roll = dt ? this.tilt.step(-strafe * 0.0055 * motion, 0.18, dt) : 0;
-    const running = smooth(4.2, 6.4, speed);
-    pose.fov = dt ? this.fov.step(FOV + running * 4 * motion, 0.25, dt) : FOV;
+    const roll = dt ? this.tilt.step(-strafe * 0.0022 * motion, 0.35, dt) : 0;
+    const running = smooth(3.2, 5.4, speed);
+    pose.fov = dt ? this.fov.step(this.base + running * 3 * motion, 0.6, dt) : this.base;
     pose.position.set(body.x + cos * sway, this.eye.value + lift + this.dip.step(dt), body.z - sin * sway);
     pose.rotation.setFromEuler(new Euler(pitch, yaw, roll + sway * 0.12, 'YXZ'));
     pose.focus = 14;

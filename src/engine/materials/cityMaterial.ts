@@ -1,4 +1,4 @@
-import { AdditiveBlending, DoubleSide, MeshBasicNodeMaterial, MeshStandardNodeMaterial, type NodeMaterial } from 'three/webgpu';
+import { AdditiveBlending, CustomBlending, DoubleSide, MeshBasicNodeMaterial, MeshStandardNodeMaterial, type NodeMaterial } from 'three/webgpu';
 import {
   attribute,
   bool,
@@ -36,7 +36,7 @@ import { CityLighting, type SurfaceVars } from './cityLighting';
 import type { FieldLens } from './fieldLens';
 import { LeafTextures } from './leaves';
 import type { PartAnim } from './partAnim';
-import { citySurface, foliageMask, foliageSurface, holoGlow } from './wgsl/city';
+import { citySurface, decalSurface, foliageMask, foliageSurface, holoGlow } from './wgsl/city';
 
 /** Hour → share of windows lit. */
 const WAKING: readonly (readonly [number, number])[] = [[0, 0.44], [1.5, 0.27], [3, 0.16], [5, 0.15], [6.5, 0.34], [8, 0.22], [10, 0.1], [13, 0.08], [16, 0.16], [17.5, 0.42], [19, 0.66], [21, 0.72], [22.5, 0.62], [24, 0.44]];
@@ -92,8 +92,9 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
     return { px: turn((positionView as N).dFdx()).toVar(), py: turn((positionView as N).dFdy()).toVar(), dx: (uv() as N).dFdx().toVar(), dy: (uv() as N).dFdy().toVar(), dist, view: away.div(dist.max(1e-4)).toVar() };
   };
 
-  const solid = (stream: 'core' | 'detail' | 'foliage'): NodeMaterial => {
+  const solid = (stream: 'core' | 'detail' | 'foliage' | 'decal'): NodeMaterial => {
     const foliage = stream === 'foliage';
+    const decal = stream === 'decal';
     const s: SurfaceVars = {
       albedo: property('vec3', 'sAlbedo'),
       metal: property('float', 'sMetal'),
@@ -111,7 +112,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
       const { px, py, dx, dy, dist, view } = pixel();
       const n: N = foliage ? (normalWorldGeometry as N).mul(faceDirection) : normalWorldGeometry;
       const args = [positionWorld, n, view, dist, px, py, uv(), dx, dy, tint, data, partHash, state.y, sky, vec2(G.time, G.flash), ...textured];
-      const r: N = foliage ? (foliageSurface as N)(...args, ...map(leaves.map)) : (citySurface as N)(...args, ...map(art.signs), ...map(art.interiors));
+      const r: N = decal ? (decalSurface as N)(...args) : foliage ? (foliageSurface as N)(...args, ...map(leaves.map)) : (citySurface as N)(...args, ...map(art.signs), ...map(art.interiors));
       const o: N = r.toVar();
       const [a, b, c, d] = [0, 1, 2, 3].map((i) => o.element(i).toVar()) as [N, N, N, N];
       s.albedo.assign(a.xyz);
@@ -121,13 +122,20 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
       glow.assign(c.xyz);
       s.ao.assign(c.w);
       s.f0.assign(d.xyz);
-      s.soft.assign(d.w);
+      s.soft.assign(decal ? 0 : d.w);
       lens.apply(state, s.albedo, glow, s.normal);
-      return vec4(s.albedo, 1);
+      return vec4(s.albedo, decal ? d.w : 1);
     })();
     m.normalNode = (cameraViewMatrix as N).mul(vec4(s.normal, 0)).xyz.normalize();
     m.emissiveNode = glow;
     m.positionNode = anim.position();
+    if (decal) {
+      // Blended, yet drawn with the opaque surfaces, so that fog, occlusion and reflections see it.
+      m.blending = CustomBlending;
+      m.depthWrite = false;
+      m.polygonOffset = true;
+      m.polygonOffsetFactor = m.polygonOffsetUnits = -2;
+    }
     if (foliage) {
       m.side = DoubleSide;
       m.positionNode = Fn(() => {
@@ -175,7 +183,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   };
 
   return {
-    streams: { core: solid('core'), detail: solid('detail'), foliage: solid('foliage'), holo: holo() },
+    streams: { core: solid('core'), detail: solid('detail'), foliage: solid('foliage'), decal: solid('decal'), holo: holo() },
     ready: Promise.all([surfaces.ready, art.ready, leaves.ready]).then(() => {}),
   };
 }

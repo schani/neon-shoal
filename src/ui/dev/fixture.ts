@@ -60,12 +60,12 @@ class Fixture implements GameApi {
     canUndo: true,
     canRedo: false,
     rooms: 214,
-    tier: { index: 1, name: 'Shoal', next: 8, content: 5 },
+    tier: { index: 1, name: 'Shoal', next: 8, nextRooms: 80, content: 5 },
     wishes: PEOPLE.filter((r) => r.state === 'wishing'),
     residents: PEOPLE,
     codex: FORMATION_KINDS.map((kind): CodexEntry => ({ kind, name: NAMES[kind][0], hint: NAMES[kind][1], text: NAMES[kind][2], found: FOUND.has(kind), count: kind === 'pier' ? 0 : FOUND.has(kind) ? NAMES[kind][0].length % 4 + 1 : 0 })),
-    settings: { quality: 'high', master: 0.8, music: 0.6, effects: 0.8, ambience: 0.7, wishes: true, shake: 0.5, invertY: false, reducedMotion: false },
-    photo: { aperture: 2.8, focus: 60, exposure: 0, fov: 35, roll: 0, grade: 'neutral', grades: ['neutral', 'Teal rain', 'Kodak night', 'Blue hour', 'Sodium', 'Bleach', 'Fog', 'Mono'] },
+    settings: { quality: 'high', master: 0.8, music: 0.6, effects: 0.8, ambience: 0.7, wishes: true, shake: 0.5, invertY: false, sensitivity: 0.5, reducedMotion: false },
+    photo: { aperture: 2.8, focus: 60, exposure: 0, lens: 35, scope: false, roll: 0, grade: 'neutral', grades: ['neutral', 'Teal rain', 'Kodak night', 'Blue hour', 'Sodium', 'Bleach', 'Fog', 'Mono'] },
     saves: [
       { id: 'a', name: 'Lantern bay', rooms: 412, savedAt: Date.now() - 86_400_000, thumb: THUMB },
       { id: 'b', name: 'Test of many towers', rooms: 1893, savedAt: Date.now() - 400_000_000, thumb: null },
@@ -79,6 +79,7 @@ class Fixture implements GameApi {
     hint: null,
     pointerLocked: false,
     stick: null,
+    lesson: null,
     canContinue: true,
   };
   readonly calls: string[] = [];
@@ -104,7 +105,7 @@ class Fixture implements GameApi {
   }
   arrive(index: number): void {
     const t = TIERS[index]!;
-    const tier = { index, name: t.name, next: TIERS[index + 1]?.at ?? null, content: t.at };
+    const tier = { index, name: t.name, next: TIERS[index + 1]?.at ?? null, nextRooms: TIERS[index + 1]?.rooms ?? null, content: t.at };
     this.set({ tier });
     this.emit({ type: 'tier', tier });
   }
@@ -139,6 +140,7 @@ class Fixture implements GameApi {
   };
   showResident = (id: string): void => void this.calls.push(`showResident ${id}`);
   skipWish = (id: string): void => this.set({ wishes: this.view.wishes.filter((r) => r.id !== id) });
+  weigh = (id: string | null, condition = 0): void => void this.calls.push(`weigh ${id} ${condition}`);
   showFormation = (kind: FormationKind): void => void this.calls.push(`showFormation ${kind}`);
   setSettings = (s: Partial<GameView['settings']>): void => this.set({ settings: { ...this.view.settings, ...s } });
   exportCode = (): string => 'NS1-c0ffee7a9b2d4e8f0a1b3c5d7e9f';

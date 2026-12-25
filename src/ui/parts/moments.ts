@@ -2,17 +2,19 @@ import type { GameEvent } from '../../game';
 import { FORMATION_KINDS } from '../../model';
 import { TIERS } from '../../game/api';
 import { FORMATION_JA, JA } from '../art/captions';
-import { accentOf } from '../art/diagrams';
+import { accentOf, diagramMarkup } from '../art/diagrams';
 import { portraitMarkup } from '../art/portraits';
 import type { Ui } from '../core/context';
 import { h, hex, ja } from '../core/dom';
 
 const REEL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ ';
 const FLIP_MS = 62;
+/** Older news than this many is dropped. */
+const WAITING = 4;
 
 interface Moment {
-  /** Shown before anything still waiting. */
-  urgent: boolean;
+  /** Shown at the edge, out of the way of the hands. */
+  side: boolean;
   /** Shown even while a photo is being framed. */
   always?: boolean;
   hold: number;
@@ -23,86 +25,105 @@ interface Moment {
   build(): HTMLElement;
 }
 
-/** Announcements under the top edge: a split-flap board for discoveries and tiers, slim plates for the rest. */
+interface Lane {
+  push(m: Moment): void;
+  /** Take down the oldest announcement; false when there was none. */
+  skip(): boolean;
+}
+
+/** Announcements: a split-flap board in the middle for the first discovery and for tiers, slim plates at the side for the rest. */
 export function mountMoments(ui: Ui): void {
-  const dock = h('div.moments', { 'aria-hidden': 'true' });
+  const middle = lane(ui, 'moments', 1);
+  const side = lane(ui, 'moments.side', 3);
+  ui.skipMoment = () => middle.skip() || side.skip();
+  ui.game.onEvent((e) => {
+    const m = moment(ui, e);
+    if (!m) return;
+    ui.say(m.spoken);
+    (m.side ? side : middle).push(m);
+  });
+}
+
+/** A place on screen with room for so many at once. */
+function lane(ui: Ui, spec: string, room: number): Lane {
+  const dock = h(`div.${spec}`, { 'aria-hidden': 'true' });
   ui.root.append(dock);
   const queue: Moment[] = [];
-  let live: { el: HTMLElement; timer: number } | null = null;
-
+  const live: { el: HTMLElement; timer: number }[] = [];
   const open = () => !ui.store.view.uiHidden && (ui.store.view.mode === 'build' || ui.store.view.mode === 'walk');
+
   const next = () => {
-    const at = open() ? 0 : queue.findIndex((q) => q.always);
-    const m = queue[at];
-    if (!m) return;
-    queue.splice(at, 1);
-    const el = m.build();
-    el.classList.add('dock');
-    el.addEventListener('click', end);
-    dock.append(el);
-    live = { el, timer: window.setTimeout(end, m.hold) };
+    while (dock.childElementCount < room) {
+      const at = open() ? 0 : queue.findIndex((q) => q.always);
+      const m = queue[at];
+      if (!m) return;
+      queue.splice(at, 1);
+      const el = m.build();
+      el.classList.add('dock');
+      const shown = { el, timer: window.setTimeout(() => end(shown), m.hold) };
+      el.addEventListener('click', () => end(shown));
+      dock.append(el);
+      live.push(shown);
+    }
   };
-  const end = () => {
-    if (!live) return;
-    const { el, timer } = live;
-    live = null;
+  const end = (shown: (typeof live)[number] | undefined) => {
+    const at = shown ? live.indexOf(shown) : -1;
+    if (at < 0) return false;
+    const [{ el, timer }] = live.splice(at, 1) as [(typeof live)[number]];
     clearTimeout(timer);
     el.hidden = true;
     window.setTimeout(() => {
       el.remove();
-      if (!live) next();
+      next();
     }, ui.calm() ? 0 : 180);
-  };
-  const push = (m: Moment) => {
-    ui.say(m.spoken);
-    if (queue.some((q) => q.key === m.key)) return;
-    const at = m.urgent ? queue.findIndex((q) => !q.urgent) : -1;
-    if (at < 0) queue.push(m);
-    else queue.splice(at, 0, m);
-    if (!live) next();
-    else if (queue.length > 2) {
-      clearTimeout(live.timer);
-      live.timer = window.setTimeout(end, 1400);
-    }
+    return true;
   };
   // News waits while a photo is being framed or the signs are hidden.
   ui.store.watch(open, (on) => {
-    if (!on) end();
-    else if (!live) next();
+    if (on) next();
+    else while (live.length) end(live[0]);
   });
-  ui.skipMoment = () => {
-    const had = !!live;
-    end();
-    return had;
+  return {
+    push(m) {
+      if (queue.some((q) => q.key === m.key)) return;
+      if (queue.length >= WAITING) queue.shift();
+      queue.push(m);
+      next();
+    },
+    skip: () => end(live[0]),
   };
-
-  ui.game.onEvent((e) => {
-    const m = moment(ui, e);
-    if (m) push(m);
-  });
 }
 
 function moment(ui: Ui, e: GameEvent): Moment | null {
   switch (e.type) {
     case 'discover': {
       const { kind, name, text } = e.entry;
+      const spoken = `Discovered: ${name}. ${text}`;
+      if (ui.store.view.codex.filter((c) => c.found).length > 1)
+        return {
+          side: true,
+          hold: 3400 + text.length * 22,
+          key: kind,
+          spoken,
+          build: () => h('div.word.found.plate', { style: `--c:${accentOf(kind)}` }, h('span.word-art', { html: diagramMarkup(kind, true) }), h('p', {}, h('strong', {}, name), h('span', {}, text))),
+        };
       return {
-        urgent: true,
-        hold: 4000 + text.length * 40,
+        side: false,
+        hold: 3000 + text.length * 25,
         key: kind,
-        spoken: `Discovered: ${name}. ${text}`,
+        spoken,
         build: () => board(ui, accentOf(kind), String(FORMATION_KINDS.indexOf(kind) + 1).padStart(2, '0'), 'Discovered', JA.discovery, name, FORMATION_JA[kind], text),
       };
     }
     case 'tier': {
       const { index, name, next } = e.tier;
       return {
-        urgent: true,
-        hold: 6800,
+        side: false,
+        hold: 5000,
         key: `tier${index}`,
         spoken: `The city is now ${name}.`,
         build: () => {
-          const el = board(ui, 'var(--coral)', String(index), 'Now arriving', JA.tier, name, '', next === null ? 'The end of the line, and nobody wants to get off.' : `New life moves in. Next stop, ${TIERS[index + 1]!.name}, at ${next} residents.`);
+          const el = board(ui, 'var(--coral)', String(index), 'Now arriving', JA.tier, name, '', next === null ? 'The end of the line, and nobody wants to get off.' : `New life moves in. Next stop, ${TIERS[index + 1]!.name}: ${next} residents, ${TIERS[index + 1]!.rooms} rooms.`);
           const map = h('span.line-map.big', { style: `--p:${(index - 1) / (TIERS.length - 1)}` }, h('span.track', {}, h('span.done')), ...TIERS.map((_, i) => h(i <= index ? 'i.stop.past' : 'i.stop')), h('span.train'));
           el.append(map);
           window.setTimeout(() => map.style.setProperty('--p', String(index / (TIERS.length - 1))), ui.calm() ? 0 : 500);
@@ -115,15 +136,15 @@ function moment(ui: Ui, e: GameEvent): Moment | null {
       const { id, name, color, thanks, complaint } = e.resident;
       const home = e.type === 'moveIn';
       return {
-        urgent: false,
-        hold: 3000 + (home ? thanks : complaint).length * 40,
+        side: true,
+        hold: 2600 + (home ? thanks : complaint).length * 28,
         key: `${e.type}${id}`,
         spoken: `${name} ${home ? 'moved in' : 'is restless'}. ${home ? thanks : complaint}`,
         build: () => h('div.word.plate', { style: `--c:${hex(color)}` }, h('span', { html: portraitMarkup(id, color) }), h('p', {}, h('strong', {}, `${name} ${home ? 'moved in' : 'is restless'}`), h('span', {}, home ? thanks : complaint))),
       };
     }
     case 'notice':
-      return { urgent: false, always: true, hold: 2600, key: e.text, spoken: e.text, build: () => h('div.notice.plate', {}, e.text) };
+      return { side: false, always: true, hold: 2600, key: e.text, spoken: e.text, build: () => h('div.notice.plate', {}, e.text) };
     default:
       return null;
   }
