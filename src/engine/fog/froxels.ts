@@ -4,7 +4,7 @@ import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
 import { SKY } from '../sky/skyState';
-import { baseDensity, phase } from './air';
+import { airTint, baseDensity, phase } from './air';
 
 const W = 160;
 const H = 88;
@@ -115,7 +115,7 @@ export class Froxels {
         const sigma: N = baseDensity(y).mul(patches.mul(1.1).add(0.45)).add(G.fogDensity.mul(low.add(canyon)).mul(patches.mul(1.5).add(0.25))).toConst();
         const toEye: N = pos.sub(this.now.pos).normalize();
         const beam: N = G.sunColor.mul(gi.sunVisibility(pos)).mul(phase(toEye.dot(G.sunDir)).mul(SHAFTS));
-        out.assign(vec4(light.rgb.add(beam).mul(sigma), sigma));
+        out.assign(vec4(light.rgb.add(beam).mul(airTint).mul(sigma), sigma));
       });
       const before: N = this.locate(this.last, pos).toConst();
       const known: N = before.xyz.greaterThan(vec3(0)).all().and(before.xyz.lessThan(vec3(1)).all()).toConst();
