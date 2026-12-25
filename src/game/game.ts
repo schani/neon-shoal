@@ -307,7 +307,7 @@ export class Game implements GameApi {
     this.openSky(city.hour, city.weather);
     this.adoptTier();
     this.arrive();
-    if (this.town.roomCount()) this.coach.did('platform');
+    this.skipLessons();
     this.coach.start();
   }
 
@@ -717,6 +717,12 @@ export class Game implements GameApi {
     return this.view.rooms > 0 || !this.coach.known.includes('platform');
   }
 
+  /** A city that stands already teaches nobody its first two clicks. */
+  private skipLessons(): void {
+    if (this.town.roomCount()) this.coach.did('platform');
+    if (this.town.rooms.some((r, i) => r && i % LEVELS)) this.coach.did('room');
+  }
+
   /** True when that was news. */
   private learned(lesson: Lesson): boolean {
     const news = this.coach.did(lesson);
@@ -941,7 +947,7 @@ export class Game implements GameApi {
     change();
     this.quiet = this.scene.flourish = false;
     this.changed(true);
-    if (this.town.roomCount()) this.coach.did('platform');
+    this.skipLessons();
   }
 
   setHour(hour: number): void {
