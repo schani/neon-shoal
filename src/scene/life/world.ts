@@ -210,3 +210,6 @@ function push<K, V>(m: Map<K, V[]>, k: K, v: V): void {
 }
 
 export const damp = (dt: number, rate: number): number => 1 - Math.exp(-dt * rate);
+
+/** `Math.hypot` takes ten times as long. */
+export const dist = (x: number, z: number): number => Math.sqrt(x * x + z * z);

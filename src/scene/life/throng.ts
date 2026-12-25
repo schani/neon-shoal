@@ -4,7 +4,7 @@ import type { Point } from './motion';
 import { Lookalikes } from './lookalikes';
 import { GOALS, Pavement, Pose } from './pavement';
 import type { Sight } from './sight';
-import { damp, wrapAngle, type World } from './world';
+import { damp, dist, wrapAngle, type World } from './world';
 
 const State = { gone: 0, walk: 1, seek: 2, stand: 3, leave: 4 } as const;
 
@@ -49,8 +49,9 @@ const MEMORY = 4;
 /** Share of people who stand about when there is room, in the whole town and in one place. */
 const STANDING = 0.3;
 const RESTING = 0.36;
-/** Those nearer to the camera than this look around twice as often. */
+/** Those nearer to the camera than this look around twice as often, those further away than that half as often. */
 const CLOSE = 28;
+const REMOTE = 55;
 
 /** The walking player, or a camera at eye level: where they stand, and which way they look. */
 export interface Looker extends Point {
@@ -114,7 +115,8 @@ export class Throng {
   private readonly coupled: Uint8Array;
   /** Has others in tow. */
   private readonly guides: Uint8Array;
-  private readonly close: Uint8Array;
+  /** Frames between looking around, less one, for those in view. */
+  private readonly heed: Uint8Array;
   private readonly head = new Int16Array(SIDE * SIDE);
   private readonly next: Int16Array;
   private readonly px: Float32Array;
@@ -154,7 +156,7 @@ export class Throng {
     [this.cell, this.came, this.post, this.lead] = Array.from({ length: 4 }, () => new Int32Array(n).fill(-1)) as [Int32Array, Int32Array, Int32Array, Int32Array];
     this.state = new Uint8Array(n);
     this.goal = new Uint8Array(n);
-    this.close = new Uint8Array(n);
+    this.heed = new Uint8Array(n);
     this.guides = new Uint8Array(n);
     this.coupled = new Uint8Array(n);
     this.next = new Int16Array(n + others);
@@ -195,7 +197,7 @@ export class Throng {
       this.here[s]++;
       if (!stood) this.choose(i, -1);
       else {
-        const p = street.postsAt[s].find((q) => !this.taken[q] && Math.hypot(street.posts[q].x - w.x[i], street.posts[q].z - w.z[i]) < 0.35);
+        const p = street.postsAt[s].find((q) => !this.taken[q] && dist(street.posts[q].x - w.x[i], street.posts[q].z - w.z[i]) < 0.35);
         if (p === undefined) this.stroll(i);
         else this.take(i, p);
       }
@@ -245,7 +247,7 @@ export class Throng {
       const e = s * 4;
       x = (sx[e] * (1 - u) + sx[e + 1] * u) * (1 - v) + (sx[e + 3] * (1 - u) + sx[e + 2] * u) * v;
       z = (sz[e] * (1 - u) + sz[e + 1] * u) * (1 - v) + (sz[e + 3] * (1 - u) + sz[e + 2] * u) * v;
-      if (solids[s].every((o) => Math.hypot(o.x - x, o.z - z) > o.r + 0.3)) break;
+      if (solids[s].every((o) => dist(o.x - x, o.z - z) > o.r + 0.3)) break;
     }
     return { x, z };
   }
@@ -436,17 +438,17 @@ export class Throng {
     to(a + (b - a) * (this.lane[i] * 0.5 + 0.5));
     // Not where the player stands, but past them on the wider side.
     const { was } = this;
-    const off = (t: number): number => Math.hypot(street!.sx[e] + street!.dx[e] * t - was.x, street!.sz[e] + street!.dz[e] * t - was.z);
-    if (this.shut >= 0 && Math.hypot(this.tx[i] - was.x, this.tz[i] - was.z) < CLEAR + LENS + 0.6) to(off(a) > off(b) ? a : b);
+    const off = (t: number): number => dist(street!.sx[e] + street!.dx[e] * t - was.x, street!.sz[e] + street!.dz[e] * t - was.z);
+    if (this.shut >= 0 && dist(this.tx[i] - was.x, this.tz[i] - was.z) < CLEAR + LENS + 0.6) to(off(a) > off(b) ? a : b);
   }
 
   /** `goal`: how many should be out. `rain` makes them hurry. */
   update(dt: number, time: number, eye: Point, player: Looker | null, view: View, goal: number, rain: number, others: Others): void {
-    const { street, walkers: w, state, cell, close, heading, inView, vx, vz } = this;
+    const { street, walkers: w, state, cell, heed, heading, inView, vx, vz } = this;
     if (!street || !street.count) return;
     const frame = ++this.frame;
     const { seen } = this.sight;
-    const cut = !!player && Math.hypot(player.x - this.was.x, player.z - this.was.z) > 3;
+    const cut = !!player && dist(player.x - this.was.x, player.z - this.was.z) > 3;
     for (let s = 0; s < street.count; s++) inView[s] = seen[s] && view.sees((street.sx[s * 4] + street.sx[s * 4 + 2]) / 2, DECK_Y + 1, (street.sz[s * 4] + street.sz[s * 4 + 2]) / 2, 6) ? 1 : 0;
     if (cut) {
       this.part(player);
@@ -454,10 +456,10 @@ export class Throng {
     }
     if (time - this.opened < BLINK) this.tailor.change();
     const { was } = this;
-    if (player && player.dx * was.dx + player.dz * was.dz < 0.97 * Math.hypot(player.dx, player.dz) * Math.hypot(was.dx, was.dz)) Object.assign(was, { dx: player.dx, dz: player.dz, time });
+    if (player && player.dx * was.dx + player.dz * was.dz < 0.97 * dist(player.dx, player.dz) * dist(was.dx, was.dz)) Object.assign(was, { dx: player.dx, dz: player.dz, time });
     [was.x, was.z] = player ? [player.x, player.z] : [Infinity, Infinity];
     const { stood } = this;
-    if (!player || Math.hypot(player.x - stood.x, player.z - stood.z) > 0.7) Object.assign(stood, player ? { x: player.x, z: player.z, time: cut ? -SETTLED : time } : { x: Infinity, z: Infinity, time });
+    if (!player || dist(player.x - stood.x, player.z - stood.z) > 0.7) Object.assign(stood, player ? { x: player.x, z: player.z, time: cut ? -SETTLED : time } : { x: Infinity, z: Infinity, time });
     this.shut = player && time - stood.time > SETTLED ? street.at(this.world!.town, player.x + player.dx * 1.2, player.z + player.dz * 1.2) : -1;
     const known = time - was.time > MEMORY ? 0 : KNOWN;
     if (frame & 1) this.map(others);
@@ -471,7 +473,7 @@ export class Throng {
     for (let i = 0; i < w.high; i++) {
       if (!state[i]) continue;
       const s = cell[i];
-      const rate = inView[s] ? (close[i] ? 1 : 3) : seen[s] ? 7 : 15;
+      const rate = inView[s] ? heed[i] : seen[s] ? 7 : 15;
       const due = ((i + frame) & rate) === 0;
       if (due) {
         this.steer(i, Math.min(0.4, dt * (rate + 1)), time, eye, player, rain);
@@ -483,7 +485,7 @@ export class Throng {
         const d2 = ox * ox + oz * oz;
         if (d2 < NEAR * NEAR && (ox * player.dx + oz * player.dz) ** 2 > 0.25 * d2 && ox * player.dx + oz * player.dz > 0) few++;
       }
-      if (shown === 2 && w.seen[i] < 2 && (cut || Math.hypot(w.x[i] - eye.x, w.z[i] - eye.z) > known) && entries-- > 0) this.recast(i, true);
+      if (shown === 2 && w.seen[i] < 2 && (cut || dist(w.x[i] - eye.x, w.z[i] - eye.z) > known) && entries-- > 0) this.recast(i, true);
       w.seen[i] = shown;
       if (!shown && !due) continue;
       const h = shown ? dt : late;
@@ -504,7 +506,7 @@ export class Throng {
     let few = 0;
     for (let i = 0; i < w.high; i++) {
       const [ox, oz] = [w.x[i]! - player.x, w.z[i]! - player.z];
-      const d = Math.hypot(ox, oz) + 1e-3;
+      const d = dist(ox, oz) + 1e-3;
       if (!state[i] || d > CALM) continue;
       const along = ox * player.dx + oz * player.dz;
       const clear = this.berth(i, along / d);
@@ -569,7 +571,7 @@ export class Throng {
     const low = eye.y < DECK_Y + 14;
     for (let k = 0; k < 8; k++) {
       const s = (s0 * 8 + k) % count;
-      const d = Math.hypot(sx[s * 4] - eye.x, sz[s * 4] - eye.z);
+      const d = dist(sx[s * 4] - eye.x, sz[s * 4] - eye.z);
       const calm = low ? Math.exp(-((d / CALM) ** 2)) : 0;
       wanted[s] = wish[s] * (low ? 0.75 + 1.1 * Math.exp(-((d / 50) ** 2)) - 1.2 * calm : 1) * (goal / this.total);
       this.tight[s] = 1 + 1.5 * calm;
@@ -597,7 +599,7 @@ export class Throng {
     }
     for (let k = 0; k < SWEEP && w.high; k++) {
       const i = (this.swept = (this.swept + 1) % w.high);
-      if (state[i] && w.seen[i] < 2 && Math.hypot(w.x[i] - eye.x, w.z[i] - eye.z) > KNOWN) this.recast(i, false);
+      if (state[i] && w.seen[i] < 2 && dist(w.x[i] - eye.x, w.z[i] - eye.z) > KNOWN) this.recast(i, false);
     }
     for (let k = 0; k < 12 && w.high; k++) {
       const i = rng.int(w.high);
@@ -631,8 +633,8 @@ export class Throng {
       if (state[i] === State.walk && lead[i] < 0 && !(this.guides[i] ? this.gather(i, s, player) : this.stop(i, s, rain, player))) this.choose(i, from);
       break;
     }
-    const away = Math.hypot(x - eye.x, z - eye.z);
-    this.close[i] = away < CLOSE ? 1 : 0;
+    const away = dist(x - eye.x, z - eye.z);
+    this.heed[i] = away < CLOSE ? 1 : away < REMOTE ? 3 : 7;
     // Kerbs and camber, where one can tell.
     if (away < 60) w.y[i] += (DECK_Y + this.world!.rise(street.nodes[s], x, z) - w.y[i]) * 0.5;
 
@@ -661,7 +663,7 @@ export class Throng {
         if (this.coupled[i]) {
           pullX = tx[i] - sin * 0.6 - x;
           pullZ = tz[i] - cos * 0.6 - z;
-          gone = Math.hypot(pullX, pullZ);
+          gone = dist(pullX, pullZ);
           const held = gone < (w.clasp[i] > 0.5 ? REACH * 1.6 : REACH) && w.reaches(i) && w.reaches(guide);
           w.clasp[guide] = w.clasp[i] = held ? Math.min(1, w.clasp[i] + dt * 6) : Math.max(0, w.clasp[i] - dt * 4);
         }
@@ -674,7 +676,7 @@ export class Throng {
     }
     let ux = tx[i] - x;
     let uz = tz[i] - z;
-    const left = Math.hypot(ux, uz);
+    const left = dist(ux, uz);
     // Lost them.
     if (lead[i] >= 0 && left > 5) lead[i] = -1;
     if (lead[i] >= 0) want = Math.min(want * 1.35, w.speed[guide] + (ux * Math.sin(w.yaw[guide]) + uz * Math.cos(w.yaw[guide]) - 0.6) * 1.2);
@@ -726,7 +728,7 @@ export class Throng {
     if (player && Math.abs(player.y - w.y[i]) < 2) {
       const ox = player.x - x;
       const oz = player.z - z;
-      const d = Math.hypot(ox, oz) + 1e-3;
+      const d = dist(ox, oz) + 1e-3;
       if (d < YIELD) {
         const ahead = (ox * ux + oz * uz) / d;
         const beside = oz * ux - ox * uz;
@@ -770,7 +772,7 @@ export class Throng {
     for (const o of street.solids[s]!) {
       const ox = x - o.x;
       const oz = z - o.z;
-      const d = Math.hypot(ox, oz) + 1e-3;
+      const d = dist(ox, oz) + 1e-3;
       const deep = o.r + 0.42 - d;
       if (deep <= 0) continue;
       // Slide round on the side that leads on.
@@ -798,7 +800,7 @@ export class Throng {
     w.x[i] = x;
     w.z[i] = z;
     const fastest = this.pace[i] * 1.5 + 0.2;
-    const v = Math.hypot(gx, gz);
+    const v = dist(gx, gz);
     if (v > fastest) {
       gx *= fastest / v;
       gz *= fastest / v;
@@ -806,7 +808,7 @@ export class Throng {
     const ease = 1 - Math.exp(-dt * 5);
     vx[i] += (gx - vx[i]) * ease;
     vz[i] += (gz - vz[i]) * ease;
-    const speed = Math.hypot(vx[i], vz[i]);
+    const speed = dist(vx[i], vz[i]);
     w.speed[i] = speed;
     // Faces where they want to go more than where they are pushed.
     if (gone < 0.5) heading[i] = heading[guide];
@@ -830,7 +832,7 @@ export class Throng {
     const p = places[rng.int(places.length)]!;
     const at = street!.posts[p]!;
     // Friends wait for each other; nobody chats alone.
-    if (taken[p] || !this.reachable(p) || (at.mates.length && !at.mates.some((q) => taken[q])) || (player && Math.hypot(at.x - player.x, at.z - player.z) < 4)) return false;
+    if (taken[p] || !this.reachable(p) || (at.mates.length && !at.mates.some((q) => taken[q])) || (player && dist(at.x - player.x, at.z - player.z) < 4)) return false;
     this.take(i, p);
     return true;
   }
@@ -841,7 +843,7 @@ export class Throng {
     if (this.rests[s]! >= this.here[s]! * RESTING || !rng.chance(0.3)) return false;
     const { posts, postsAt } = street!;
     const first = postsAt[s]!.find((p) => posts[p]!.mates[0] === p && posts[p]!.mates.length > this.guides[i]! && !posts[p]!.mates.some((q) => taken[q]));
-    if (first === undefined || (player && Math.hypot(posts[first]!.x - player.x, posts[first]!.z - player.z) < 4.5)) return false;
+    if (first === undefined || (player && dist(posts[first]!.x - player.x, posts[first]!.z - player.z) < 4.5)) return false;
     const { mates } = posts[first]!;
     let k = 0;
     for (let j = 0; j < w.high && k < mates.length - 1; j++) if (lead[j] === i && this.state[j] === State.walk) this.join(j, mates[++k]!);
@@ -888,7 +890,7 @@ export class Throng {
     if (player && Math.abs(player.y - w.y[i]) < 2) {
       const ox = player.x - w.x[i];
       const oz = player.z - w.z[i];
-      const d = Math.hypot(ox, oz) + 1e-3;
+      const d = dist(ox, oz) + 1e-3;
       const along = -(ox * player.dx + oz * player.dz);
       const clear = this.berth(i, along / d);
       if (d < clear) {
