@@ -54,6 +54,8 @@ const FIRST_HOUR = 20.15;
 const MAGNET = 90;
 /** Frames the screen stays black over a new city, so that its people are in place. */
 const SETTLE = 6;
+/** History steps of more rooms than this happen in the dark. */
+const MANY = 200;
 
 /** Vertical degrees of a lens on a frame 24 mm tall. */
 export const angle = (mm: number): number => (Math.atan(12 / mm) * 360) / Math.PI;
@@ -819,12 +821,16 @@ export class Game implements GameApi {
     this.set({ hue });
   }
   undo(): void {
-    if (this.builder.stroking) return;
-    if (!this.town.undo().length) this.scene.sound.cue('deny');
+    this.step(this.town.undoSize, () => this.town.undo());
   }
   redo(): void {
+    this.step(this.town.redoSize, () => this.town.redo());
+  }
+  private step(rooms: number, take: () => void): void {
     if (this.builder.stroking) return;
-    if (!this.town.redo().length) this.scene.sound.cue('deny');
+    if (!rooms) this.scene.sound.cue('deny');
+    else if (rooms <= MANY) take();
+    else this.curtain(() => this.wholesale(take));
   }
   /** One undo step, like any other edit. */
   clearCity(): void {
@@ -833,12 +839,17 @@ export class Game implements GameApi {
 
   private overwrite(rooms: Uint8Array, then = () => {}): void {
     this.curtain(() => {
-      this.quiet = this.scene.flourish = true;
-      this.town.apply(Array.from(rooms, (to, i) => ({ cell: Math.floor(i / LEVELS), level: i % LEVELS, to })));
-      this.quiet = this.scene.flourish = false;
-      if (!this.demo) this.saveIn = AUTOSAVE_AFTER;
+      this.wholesale(() => this.town.apply(Array.from(rooms, (to, i) => ({ cell: Math.floor(i / LEVELS), level: i % LEVELS, to }))));
       then();
     });
+  }
+
+  /** Change most of the city in the dark. */
+  private wholesale(change: () => void): void {
+    this.quiet = this.scene.flourish = true;
+    change();
+    this.quiet = this.scene.flourish = false;
+    if (!this.demo) this.saveIn = AUTOSAVE_AFTER;
   }
 
   setHour(hour: number): void {

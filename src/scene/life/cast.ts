@@ -16,7 +16,7 @@ export interface Look {
   wears: readonly Piece[];
   /** Added when it rains. A hood takes the place of an open coat and of a hat. */
   rain: readonly Piece[];
-  /** Length of the coat, 0 to 2, whether it is quilted (1) or has a belt (2), and how it is made (see coatCut). */
+  /** Length of the coat, 0 to 2, whether it has a belt, and how it is made (see coatCut). */
   long: number;
   form: number;
   cut: number;
@@ -86,9 +86,9 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   // Jackets, car coats, long ones.
   const long = r.pick([0, 0, 1, 1, 2]);
   const length = [r.range(0.3, 0.42), r.range(0.5, 0.72), r.range(0.86, 0.98)][long]!;
-  const [quilt, belt] = [long < 2 && r.chance(0.22), long > 0 && r.chance(0.35)];
-  const form = (quilt ? 1 : 0) + (belt ? 2 : 0);
-  const cut = coatCut(length, { quilt, belt, tape: !belt && r.chance(0.2), piping: r.chance(0.16) });
+  const belt = long > 0 && r.chance(0.35);
+  const form = belt ? 1 : 0;
+  const cut = coatCut(length, { belt, tape: !belt && r.chance(0.2), piping: r.chance(0.16) });
   let hanging = false;
   if (free && !trade) {
     const courier = part === 'walker' && r.chance(0.025);

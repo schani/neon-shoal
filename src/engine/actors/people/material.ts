@@ -124,7 +124,9 @@ export class Wearer {
       const long: N = cut.fract().toVar();
       const p: N = (positionGeometry as N).mul(this.b.scale).add(vec3(0, 1, 0)).toVar();
       const hidden: N = p.y.greaterThan(float(WAIST).sub(long.mul(WAIST - HEM))).select(float(1), float(0));
-      const under: N = smoothstep(0.7, 0.8, this.channel(5).z).mul(this.flag(3).bitAnd(1).toFloat()).mul(hidden);
+      // Marked by the bake, and the shoulders outside the collar.
+      const inside: N = this.flag(3).bitAnd(1).equal(uint(1)).or(region.equal(uint(Region.upper)).and(p.x.abs().greaterThan(0.1)));
+      const under: N = smoothstep(0.7, 0.8, this.channel(5).z).mul(inside.select(float(1), float(0))).mul(hidden);
       p.addAssign(n.mul(this.channel(1).y.mul(cloth).sub(under.mul(0.035))));
       If(region.equal(uint(Region.coat)), () => {
         const below: N = float(WAIST).sub(p.y).max(0).toVar();
