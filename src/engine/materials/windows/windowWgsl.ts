@@ -211,8 +211,8 @@ fn shopWindow(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, pa
   return glaze(f, c * light, front, mean * light * 1.5, film, bars, f.tint * 0.4 + 0.006, p, vec2f(floor(p.x / size.x * across), step(rail, p.y) + f.seed * 255.0), vec2f(size.x / across, size.y), 0.7);
 }
 
-/** Etched or film-covered glass: the room as soft patches of light. */
-fn frostedPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, panes: texture_2d_array<f32>, panesS: sampler) -> Surf {
+/** Etched or film-covered glass: the room as soft patches of light, in the film's own colour if it is dyed. */
+fn frostedPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, panes: texture_2d_array<f32>, panesS: sampler, dyed: bool) -> Surf {
   let w = paneOf(f); let size = w.size; let h = w.h; let g = w.g; let across = max(1.0, round(size.x / 1.0)); let bars = glazingBars(w.p, size, across, 0.0, 0.05, 0.022, w.fw); let p = w.p;
   let film = paneFilm(panes, panesS, p + h.xy * 7.0, bars.edge, w.px, 0.3 + f.wear * (0.4 + g.w), e.wet, e.time); let always = step(0.004, f.glow); let on = max(always, smoothstep(0.0, 0.004, e.lit - (1.0 - f.seed)));
   var r = pickRoom(0, ${HOMES + WORKS}, h); r.size.x = max(r.size.x, size.x + 0.4); let o = vec3f(p.x + (r.size.x - size.x) * h.z, p.y + 0.9, 0.0); let grain = noiseSlope(p * 210.0) - vec3f(0.5, 0.0, 0.0); let nearby = smoothstep(0.004, 0.001, w.px);
@@ -222,8 +222,8 @@ fn frostedPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, p
   let hot = p + w.d.xy / max(w.d.z, 0.2) * 0.5 - vec2f(size.x * (0.2 + 0.6 * h.w), size.y * (0.7 + 0.5 * g.w)); c *= 0.4 + 1.5 * exp(-dot(hot, hot) * 1.6 / max(size.y, 0.6));
   let wide = min(0.9, size.x); let thing = paneCard(panes, panesS, select(${paneLayer('sill')}, ${paneLayer('plants')}, h.x > 0.5), vec2f(2, 2), floor(fract(g.x * 13.7) * 4.0), vec2f((p.x - (size.x - wide) * g.z) / wide, p.y / wide + 0.05), max(log2(max(w.px * 512.0 / wide, 1e-3)), 0.0) + 3.6); c *= 1.0 - 0.6 * thing.a * step(0.35, fract(g.z * 5.1));
   c *= 1.0 - 0.45 * exp(-p.y / 0.12) * noiseSlope(vec2f(p.x * 9.0, p.y * 3.0) + h.xy * 30.0).x;
-  let light = lampTint(fract(h.w * 3.1 + g.z)) * mix(0.25, 1.3, h.y * h.y) * on * (1.0 + 2.0 * f.glow) * mix(0.6, 1.0, e.night);
-  var s = glaze(f, c * light, vec3f(0.16), vec3f(0.3) * light, film, bars, f.tint * 0.5 + 0.006, p, vec2f(floor(p.x / size.x * across), f.seed * 255.0), size, 0.5); s.normal = normalize(s.normal + (f.T * grain.y + f.B * grain.z) * 0.05 * nearby * (1.0 - bars.cover)); s.rough = mix(max(s.rough, 0.38), s.rough, max(film.water, bars.cover)); return s;
+  let light = select(lampTint(fract(h.w * 3.1 + g.z)) * mix(0.25, 1.3, h.y * h.y), f.tint / max(cLum(f.tint), 0.02) * mix(0.35, 0.9, h.y), dyed) * on * (1.0 + 2.0 * f.glow) * mix(0.6, 1.0, e.night);
+  var s = glaze(f, c * light, select(vec3f(0.16), mix(vec3f(cLum(f.tint)), f.tint, 0.7) * 0.2 + 0.012, dyed), vec3f(0.3) * light, film, bars, select(f.tint * 0.5 + 0.006, vec3f(0.03), dyed), p, vec2f(floor(p.x / size.x * across), f.seed * 255.0), size, 0.5); s.normal = normalize(s.normal + (f.T * grain.y + f.B * grain.z) * 0.05 * nearby * (1.0 - bars.cover)); s.rough = mix(max(s.rough, 0.38), s.rough, max(film.water, bars.cover)); return s;
 }
 
 /** Glass block, uv in metres: 19 cm blocks that each show a small bent picture of the light behind. */

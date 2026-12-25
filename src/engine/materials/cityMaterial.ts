@@ -107,7 +107,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
       s.normal.assign(b.xyz);
       s.rough.assign(b.w);
       // Fewer lamps to compete with: the windows of a hamlet are its street light.
-      const pane: N = [Mat.window, Mat.shopWindow, Mat.glassFrosted].map((k) => data.x.mul(255).round().equal(k)).reduce((x, y) => x.or(y));
+      const pane: N = [Mat.window, Mat.shopWindow, Mat.glassFrosted, Mat.glassDyed].map((k) => data.x.mul(255).round().equal(k)).reduce((x, y) => x.or(y));
       glow.assign(c.xyz.mul(awake).mul(pane.select(G.homely.mul(0.8).add(1), float(1))));
       s.ao.assign(c.w);
       s.f0.assign(d.xyz);
