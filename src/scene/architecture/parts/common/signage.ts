@@ -1,10 +1,20 @@
 import { Mat, type MeshWriter, type ScreenProgramme, screenLight, screenSeed, SIGN_SLOTS, type SignShape, type SignSlot, type SignWish, signSlot } from '../../../../engine';
+import type { RoomCtx } from '../../context';
 import { bulb, face, nits, tubeLight } from './lamps';
 import { cable } from './shapes';
 
 /** The emission of a sign face follows glow squared; slots are measured at this value. */
 const FULL = 0.42;
 const lampLit = (slot: SignSlot): boolean => slot.kind === 'painted' || slot.kind === 'banner';
+
+/**
+ * Seed for a sign that nobody meets again within a few streets: places close to one another get values far apart.
+ * `slot` counts the signs of one cell.
+ */
+export function signSeed({ town: { grid }, cell }: Pick<RoomCtx, 'town' | 'cell'>, slot: number): number {
+  const [i, j] = [Math.round(grid.centers[cell * 2]! / 6), Math.round(grid.centers[cell * 2 + 1]! / 6)];
+  return (((i * 0.7548776662466927 + j * 0.5698402909980532 + slot * 0.6180339887498949) % 1) + 1) % 1;
+}
 
 export interface SignMount {
   /** Wall plane the sign is fixed to. */
@@ -121,7 +131,7 @@ export function signStack(w: MeshWriter, seed: number, x: number, y0: number, y1
     const r = Math.abs(rnd(i));
     const h = Math.min(y1 - y, 0.9 + Math.abs(rnd(i + 40)) ** 1.6 * 4);
     if (r < 0.3) {
-      const slot = signSlot('icon', Math.abs(rnd(i + 80)), { color });
+      const slot = signSlot('icon', (seed + i * 0.6180339887498949) % 1);
       const size = Math.min(h, maxReach - 0.35, 0.9);
       w.push().translate(x, y, 0.28 + size / 2 + z).rotate('y', -Math.PI / 2);
       signBody(w, slot, 0, 0, size, { z: 0, seed: r * 3, lamps: false });
@@ -131,7 +141,7 @@ export function signStack(w: MeshWriter, seed: number, x: number, y0: number, y1
       w.stream('detail').surface(Mat.metal, 0x3c3f40, { wear: 0.8 }).box(x - 0.02, y + size * 0.5, 0, x + 0.02, y + size * 0.5 + 0.04, 0.28 + z, 'kf');
       y += size + 0.12;
     } else {
-      bladeSign(w, Math.abs(rnd(i + 120)), x, y, h, maxReach * (0.65 + 0.35 * r), color, FULL, z);
+      bladeSign(w, (seed + i * 0.6180339887498949) % 1, x, y, h, maxReach * (0.65 + 0.35 * r), color, FULL, z, { color: undefined });
       y += h + 0.1;
     }
   }

@@ -256,6 +256,8 @@ export class Cats {
         c.tz = c.z;
       }
     }
+    // Nor do they like water.
+    [c.x, c.z] = this.world.shore(c.x, c.y, c.z) ?? [c.x, c.z];
     const gait = Math.max(c.speed, Math.min(0.25, Math.abs(c.turn) * 0.09)) / c.size;
     c.phase = (c.phase + (gait * dt) / pawStrideOf(gait)) % 1;
     const settle = damp(dt, 3.5);

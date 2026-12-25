@@ -1,5 +1,6 @@
 export * from './contact';
-export { Crowd, CROWD_MAX, type Piece } from './people/crowd';
+export { CAST, Crowd, type CrowdStats, type Piece } from './people/crowd';
+export { cadenceOf, type Gait, paceOf, WALKERS, type Walkers } from './people/walkers';
 export { Puppet } from './people/puppet';
 export { Take } from './people/poser';
 export { Paint } from './people/material';

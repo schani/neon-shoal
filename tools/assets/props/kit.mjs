@@ -41,7 +41,7 @@ const SURFACES = {
   /** Lamp of a vehicle: keeps its colour whatever the paint. */
   beam: { art: 'white', emissive: 'white', roughness: 0.1, lamp: 'kit_lamp_warm', kind: KIND.screen, tex: 256 },
   glass: { kind: KIND.glass },
-  ivy: { scan: 'LeafSet017', kind: KIND.leaf },
+  ivy: { scan: 'LeafSet017', kind: KIND.leaf, gain: [0.6, 0.75, 0.5] },
 };
 export const SCANS = Object.values(SURFACES).flatMap((s) => s.scan ?? []);
 
