@@ -32,6 +32,16 @@ export function createBaked(device: GPUDevice, label: string, width: number, hei
   return { gpu, map };
 }
 
+/** Show another texture through a map, and give the old one up. */
+export function swap(renderer: WebGPURenderer, map: ExternalTexture, gpu: GPUTexture): void {
+  const old = map.sourceTexture as unknown as GPUTexture;
+  // three.js keeps the views of a texture until it forgets the texture.
+  (renderer.backend as unknown as { destroyTexture(t: ExternalTexture): void }).destroyTexture(map);
+  map.sourceTexture = gpu as never;
+  map.needsUpdate = true;
+  old.destroy();
+}
+
 const layerView = (t: GPUTexture, layer: number, level: number) =>
   t.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: level, mipLevelCount: 1 });
 

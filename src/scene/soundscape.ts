@@ -1,6 +1,7 @@
 import { Vector3 } from 'three/webgpu';
 import { type BedId, type Engine, G, type RoomMix, type SoundEmitter, type Stinger, type TakeId, type ToneId, type Vent } from '../engine';
 import { DECK_Y, type Edit, edgeNormal, FLOOR_H, type Formation, type FormationKind, hash, LEVELS, levelBase, levelTop, roomStyle, STYLE_COUNT, type StyleId, type Town, WORLD_RADIUS } from '../model';
+import { clamp01, smooth } from './rig/smooth';
 import { type Folk, Voices } from './voices';
 
 export type Cue = 'hover' | 'select' | 'deny' | 'discover' | 'moveIn' | 'restless' | 'tier' | 'shutter' | 'open' | 'close' | 'step' | 'jump' | 'land' | 'splash';
@@ -90,11 +91,6 @@ const SPAN = Math.ceil((WORLD_RADIUS + 12) / RASTER) * 2;
 const RAYS = 8;
 const FAR = 44;
 
-const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
-const smooth = (a: number, b: number, x: number): number => {
-  const t = clamp01((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
 const pickOne = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)]!;
 
 /** What the city sounds like: notes for edits, music that follows its districts, ambience in 3D. */
