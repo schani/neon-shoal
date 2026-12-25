@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { createGrid, LEVELS } from '../src/model/index.ts';
+import { lineup, pictures, stand } from '../tools/repetition/lineup.mjs';
 import { doubles, each, itself, LIMITS, prepare, STOREY } from '../tools/repetition/measure.mjs';
 
 const SCALE = 8;
@@ -50,6 +52,27 @@ function varied(seed) {
 const worst = (p) => Math.max(itself(p).storeys.score, itself(p).bays.score);
 
 describe('the repetition meter', () => {
+  it('sees every front whole', () => {
+    const grid = createGrid();
+    const { rooms, facades } = lineup(grid, 0);
+    expect(facades.length).toBe(24);
+    const built = Array.from({ length: grid.cellCount }, (_, c) => c).filter((c) => rooms[c * LEVELS + 1]);
+    const quads = built.map((c) => [0, 1, 2, 3].map((k) => grid.quads[c * 4 + k] * 2).map((v) => [grid.verts[v], grid.verts[v + 1]]));
+    const inside = (x, z) => quads.some((q) => new Set(q.map(([ax, az], k) => Math.sign((q[(k + 1) % 4][0] - ax) * (z - az) - (q[(k + 1) % 4][1] - az) * (x - ax)))).size === 1);
+    for (const picture of pictures(facades)) {
+      const fronts = picture.map((i) => facades[i]);
+      const { x, z, yaw, distance } = stand(fronts, 0.5);
+      const eye = [x + Math.sin(yaw) * distance, z + Math.cos(yaw) * distance];
+      for (const { name, walls } of fronts)
+        for (const { ends: [a, b], normal } of walls)
+          for (const u of [0.1, 0.5, 0.9]) {
+            const p = [0, 1].map((k) => a[k] + (b[k] - a[k]) * u + normal[k] * 0.05);
+            const clear = Array.from({ length: 300 }, (_, i) => i / 300).every((t) => !inside(p[0] + (eye[0] - p[0]) * t, p[1] + (eye[1] - p[1]) * t));
+            expect(clear, name).toBe(true);
+          }
+    }
+  });
+
   it('catches one storey stacked', () => {
     const p = strip(1, module);
     expect(itself(p).storeys.score).toBeGreaterThan(LIMITS.storeys * 1.6);
