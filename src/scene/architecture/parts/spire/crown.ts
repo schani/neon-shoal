@@ -48,9 +48,11 @@ function crownWall(w: MeshWriter, f: Front, [field]: readonly Bay[]): void {
   else dark(w).rect(x0, 0, x1, y1, -deep);
   if (d.crown === 'louvre') {
     metal(w, k);
-    const n = modules(x0, x1, 2);
+    const n = modules(x0, x1, 1.1 + 0.8 * d.b.rnd(161));
     louvres(w, x0, x1, 0.4, y1, 0.12, 0.34);
-    for (let i = 1; i < n; i++) w.box(x0 + (wide * i) / n - 0.05, 0.3, -deep, x0 + (wide * i) / n + 0.05, y1, 0.16, 'ktb');
+    body(w, k);
+    const half = 0.05 + 0.12 * d.b.rnd(162);
+    for (let i = 1; i < n; i++) rib(w, x0 + (wide * i) / n - half, x0 + (wide * i) / n + half, 0.3, y1, -deep, 0.2, 0.02);
   } else if (d.crown === 'ribs') {
     body(w, k);
     const n = modules(x0, x1, 1.05);

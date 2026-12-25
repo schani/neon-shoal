@@ -1,7 +1,7 @@
 import { type DirectionalLight, GPUTimer, type PerspectiveCamera, RenderTarget, type Scene, UnsignedByteType, type Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
-import type { Lights } from '../lights/lights';
+import type { RadianceVolume } from '../gi/radianceVolume';
 import { Autofocus } from './autofocus';
 import { focalLength, OVAL } from './depthOfField';
 import { optics } from './develop';
@@ -9,7 +9,7 @@ import { Exposure } from './exposure';
 import { Film } from './film';
 import { Frame, type FrameContext, type Optics } from './frame';
 import { FEATURES, type Features, Governor, type Quality } from './quality';
-import { NO_REFLECTION } from './screenLight';
+import { NO_OCCLUSION } from './screenLight';
 import { CityShadows } from './shadows';
 
 export { GRADES } from './looks';
@@ -61,7 +61,7 @@ export class Pipeline {
   private readonly ctx: FrameContext;
   private readonly shadows: CityShadows;
   private readonly film = new Film();
-  private readonly exposure = new Exposure(NO_REFLECTION);
+  private readonly exposure = new Exposure(NO_OCCLUSION);
   private readonly autofocus = new Autofocus();
   private readonly timer: GPUTimer;
   private timing = false;
@@ -77,11 +77,11 @@ export class Pipeline {
     private readonly camera: PerspectiveCamera,
     fog: Fog,
     sun: DirectionalLight,
-    private readonly lamps: Lights,
+    private readonly gi: RadianceVolume,
     private level: Quality,
   ) {
     this.governor = new Governor(FEATURES[level]);
-    this.ctx = { renderer, scene, fog, lamps, exposure: this.exposure, film: this.film, autofocus: this.autofocus.inverse };
+    this.ctx = { renderer, scene, fog, gi, exposure: this.exposure, film: this.film, autofocus: this.autofocus.inverse };
     this.shadows = new CityShadows(renderer, scene, sun);
     this.frame = new Frame(this.ctx);
     this.autofocus.watch(this.frame.depthMap, this.frame.motionMap);
@@ -219,7 +219,7 @@ export class Pipeline {
   /** Compile everything the first frames need. */
   async compile(onProgress: (done: number, total: number) => void): Promise<void> {
     await this.renderer.compileComputeAsync([...this.film.computes(), ...this.exposure.computes(), ...this.autofocus.computes()] as never);
-    await Promise.all([this.shadows.compile(), this.lamps.shadows.compile()]);
+    await Promise.all([this.shadows.compile(), this.gi.lamps.shadows.compile()]);
     const target = stillTarget(8, 8);
     this.still ??= new Frame(this.ctx);
     const steps = [...this.frame.compileSteps(this.camera, null), ...this.still.compileSteps(this.camera, target)];
@@ -239,9 +239,9 @@ export class Pipeline {
     const f = this.features;
     this.frame.setFeatures(f);
     this.shadows.setQuality(f.shadowSize, f.shadowTaps);
-    this.lamps.most.value = f.lamps;
-    this.lamps.taps.value = f.lampTaps;
-    this.lamps.shadows.count = f.lampShadows;
+    this.gi.lamps.most.value = f.lamps;
+    this.gi.lamps.taps.value = f.lampTaps;
+    this.gi.lamps.shadows.count = f.lampShadows;
     this.frame.resize(this.width, this.height, this.scale);
   }
 

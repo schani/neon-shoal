@@ -208,7 +208,7 @@ fn lampSheen(s: LampSurface, v: vec3f, d: f32, size: f32) -> vec2f {
 }
 /** Tangents of a surface that both sides of the picture agree on: level, and down the slope. */
 fn lampFrame(n: vec3f) -> mat3x3f { let t = normalize(vec3f(n.z, 0, -n.x) + vec3f(1e-4, 0, 0)); return mat3x3f(t, cross(t, n), n); }
-/** What a surface is, and how much of it; see \`deferLamps\`. */
+/** What a surface is, and how much of it; see \`defer\`. */
 struct LampKind { x: u32, y: f32 }
 fn lampKind(code: f32) -> LampKind { let k = min(u32(code * 4.0), 3u); return LampKind(k, clamp((code * 4.0 - f32(k) - 0.05) / 0.91, 0.0, 1.0)); }
 /** Light wrapped around and let through. */

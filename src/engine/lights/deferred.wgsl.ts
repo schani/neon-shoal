@@ -71,30 +71,32 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, back: vec3
 );
 
 /**
- * Light of all lamps from one pixel towards the eye. `paint` and `matter`: see `deferLamps`. `fill`, `flow` and `picks` are the gathered picture at half
+ * Columns: light of all lamps from one pixel towards the eye, its open sky · what it mirrors, how much of that is on screen (-1 not known).
+ * `paint` and `matter`: see `defer`. `fill`, `flow` and `picks` are the gathered picture at half
  * the resolution, of which texel k was taken at pixel 2k + shift; alpha of `fill` is its view depth (0 nothing), alpha of `flow` its open sky.
  */
 export const shineLamps = wgslFn(
   /* wgsl */ `
 fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, rough: f32, paint: vec3f, tilt: f32, matter: vec4f, ltc: vec4f, lobe: vec4f, clock: vec2f, noise: f32,
-  fill: texture_2d<f32>, flow: texture_2d<f32>, picks: texture_2d<f32>, surface: texture_2d<f32>, lamps: ptr<storage, array<vec4f>, read>) -> vec3f {
+  fill: texture_2d<f32>, flow: texture_2d<f32>, picks: texture_2d<f32>, mirrors: texture_2d<f32>, surface: texture_2d<f32>, lamps: ptr<storage, array<vec4f>, read>) -> mat4x4f {
   const L = vec3f(0.3, 0.6, 0.1);
   let metal = max(matter.x * 2.0 - 1.0, 0.0); let albedo = paint * paint; let f0 = mix(vec3f(select(matter.x * 0.32, 0.04, metal > 0.0)), albedo, metal);
   let kind = lampKind(matter.z); let skin = kind.x == ${KIND.skin}u; let hair = select(0.0, kind.y, kind.x == ${KIND.hair}u); let soft = lampSoft(kind); let body = kind.x > 0u;
   let off = pixel - shift; let base = off >> vec2u(1u); let f = vec2f(off - base * 2) * 0.5; let last = vec2i(textureDimensions(fill)) - 1; let edge = vec2i(textureDimensions(surface)) - 1;
   // rest: light that is not in the flow, because lamps on all sides cancel out there or the surface is lit past its edge.
-  var sum = vec4f(0); var way = vec4f(0); var rest = 0.0; var chosen = vec2i(0); let slack = 1.0 / (z * 0.01 + 0.01);
+  var sum = vec4f(0); var way = vec4f(0); var seen = vec4f(0); var rest = 0.0; var chosen = vec2i(0); let slack = 1.0 / (z * 0.01 + 0.01);
   for (var i = 0u; i < 4u; i++) {
     let o = vec2i(vec2u(i & 1u, i >> 1u)); let at = clamp(base + o, vec2i(0), last); let e = textureLoad(fill, at, 0); let r = textureLoad(flow, at, 0);
     let g = textureLoad(surface, min(at * 2 + shift, edge), 0).xy * 2.0 - 1.0; let gz = 1.0 - abs(g.x) - abs(g.y); let t = max(-gz, 0.0); let m = normalize(vec3f(g - select(vec2f(-t), vec2f(t), g >= vec2f(0)), gz));
     let gap = (e.a - z) * slack; let side = mix(1.0 - f, f, vec2f(o)); let turn = max(dot(N, m), 0.0);
     let w = step(0.01, e.a) * (side.x * side.y + 0.003) * (turn * turn * turn * turn + 0.02) / (0.02 + gap * gap);
-    sum += vec4f(e.rgb, 1) * w; way += r * w; rest += (dot(e.rgb, L) - dot(r.xyz, m)) * turn * w;
+    sum += vec4f(e.rgb, 1) * w; way += r * w; seen += textureLoad(mirrors, at, 0) * w; rest += (dot(e.rgb, L) - dot(r.xyz, m)) * turn * w;
     if (fract(noise + f32(i) * 0.618034) * sum.a <= w) { chosen = at; }
   }
-  if (sum.a <= 0.0) { return vec3f(0); }
-  let light = sum.rgb / sum.a; let R = way.xyz / sum.a; let lum = dot(light, L); if (lum <= 0.0) { return vec3f(0); }
-  rest /= sum.a; let D = R + N * rest; let hue = light / lum; let strong = max(length(D), 1e-6); let open = matter.y * matter.y * way.w / sum.a * 2.0 - 1.0;
+  if (sum.a <= 0.0) { return mat4x4f(vec4f(0, 0, 0, 1), vec4f(0, 0, 0, -1), vec4f(0), vec4f(0)); }
+  let near = way.w / sum.a; seen /= sum.a;
+  let light = sum.rgb / sum.a; let R = way.xyz / sum.a; let lum = dot(light, L); if (lum <= 0.0) { return mat4x4f(vec4f(0, 0, 0, near), seen, vec4f(0), vec4f(0)); }
+  rest /= sum.a; let D = R + N * rest; let hue = light / lum; let strong = max(length(D), 1e-6); let open = matter.y * matter.y * near * 2.0 - 1.0;
   let nl = dot(N, D); let micro = clamp(nl / strong + open, 0.0, 1.0);
   var diffuse = hue * (mix(max(nl, 0.0), lum, soft) * max(micro, max(soft, 0.12)));
   let pure = max(length(R), 1e-6); let nr = dot(N, R) / pure;
@@ -122,7 +124,8 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
     }
     spec += sharp * (1.0 - blunt);
   }
-  var mirror = matter.w;
+  // What is seen on screen has the lamps in it.
+  var mirror = 1.0 - seen.a * (1.0 - smoothstep(0.4, 0.52, rough));
   if (body) {
     let to = R / pure; let edge = pow(1.0 - clamp(dot(N, V), 1e-3, 1.0), 2.5);
     if (hair > 0.0) {
@@ -140,7 +143,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
     spec += hue * (paint * 0.5 + 0.03) * (edge * behind * clamp((nr + 0.5) / 1.5, 0.0, 1.0) * down * pure);
   }
   spec *= mirror * mix(${(1 / LIFT).toFixed(4)}, 1.0, smoothstep(0.25, 0.6, max(rough, hair)));
-  return diffuse * albedo * (1.0 - metal) * (1.0 - f0) + spec;
+  return mat4x4f(vec4f(diffuse * albedo * (1.0 - metal) * (1.0 - f0) + spec, near), seen, vec4f(0), vec4f(0));
 }`,
   [lampsWgsl, bodyWgsl],
 );

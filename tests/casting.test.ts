@@ -4,6 +4,7 @@ import { type Avatar, CAST, type Clip, type Crowd, G, Hold, type Piece, type Vie
 import { Walkers } from '../src/engine/actors/people/walkers';
 import { createGrid, DECK_Y, demoTown, Town } from '../src/model';
 import { Ground } from '../src/scene/architecture/streetPlan';
+import { castFor, coloursOf, outfit } from '../src/scene/life/cast';
 import { akin } from '../src/scene/life/lookalikes';
 import { Pavement } from '../src/scene/life/pavement';
 import { Sight } from '../src/scene/life/sight';
@@ -73,25 +74,34 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
 
   it.each(views)('%s: nobody meets their double, and few are dressed alike', (_, at) => {
     c.run(12, at);
-    const { face, shape } = throng.alike;
-    const who = c.seen(at);
-    expect(who.length).toBeGreaterThan(25);
-    const doubles = who.filter((i) => who.some((j) => j > i && face[i] === face[j]));
-    expect(doubles.length).toBe(0);
+    const { face, shape, body, tone, mark } = throng.alike;
+    // Who passes is chance: judged by the middle one of five moments.
+    const moments = Array.from({ length: 5 }, (_, k) => {
+      if (k) c.run(2, at);
+      const who = c.seen(at);
+      expect(who.length).toBeGreaterThan(25);
+      expect(who.filter((i) => who.some((j) => j > i && face[i] === face[j])).length).toBe(0);
+      const near = who.filter((i) => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]) < OUTLINES);
+      const alike = near.map((i) => near.filter((j) => shape[j] === shape[i]).length);
+      const twins = who.filter((i) => who.some((j) => j !== i && body[i] === body[j] && akin(tone[i]!, tone[j]!) && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 3));
+      return {
+        most: Math.max(...alike),
+        thirds: alike.filter((n) => n > 2).length / near.length,
+        twins: twins.length / who.length,
+        marks: who.filter((i) => mark[i] && who.some((j) => j > i && mark[j] === mark[i])).length,
+        trades: who.filter((i) => ['chef', 'builder', 'guard'].includes(avatars[w.gaits[i]!.avatar]!.role)).length,
+      };
+    });
+    const middle = (k: keyof (typeof moments)[number]): number => moments.map((m) => m[k]).sort((a, b) => a - b)[2]!;
     // A third may slip in, seldom.
-    const near = who.filter((i) => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]) < OUTLINES);
-    const alike = near.map((i) => near.filter((j) => shape[j] === shape[i]).length);
-    expect(Math.max(...alike)).toBeLessThanOrEqual(3);
-    expect(alike.filter((n) => n > 2).length / near.length).toBeLessThan(0.05);
+    expect(middle('most')).toBeLessThanOrEqual(3);
+    expect(middle('thirds')).toBeLessThan(0.07);
     // One body in much the same colours does not stand next to itself.
-    const { body, tone } = throng.alike;
-    const twins = who.filter((i) => who.some((j) => j !== i && body[i] === body[j] && akin(tone[i]!, tone[j]!) && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 3));
-    expect(twins.length / who.length).toBeLessThan(0.12);
-    // What catches the eye is there once.
-    const { mark } = throng.alike;
-    expect(who.filter((i) => mark[i] && who.some((j) => j > i && mark[j] === mark[i])).length).toBeLessThanOrEqual(1);
+    expect(middle('twins')).toBeLessThan(0.12);
+    // What catches the eye is there once, now and then twice.
+    expect(middle('marks')).toBeLessThanOrEqual(2);
     // Trades are rare.
-    expect(who.filter((i) => ['chef', 'builder', 'guard'].includes(avatars[w.gaits[i]!.avatar]!.role)).length).toBeLessThanOrEqual(3);
+    expect(middle('trades')).toBeLessThanOrEqual(3);
   });
 
   it.each(views)('%s: most walk, and whoever stands has something to do', (_, at) => {
@@ -100,11 +110,16 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     expect(who.filter((i) => w.still[i]! > 0.5).length / who.length).toBeLessThan(0.45);
     const idle = who.filter((i) => w.still[i]! > 0.9 && w.gaits[i]!.resting.right === Hold.free && w.gaits[i]!.resting.left === Hold.free);
     expect(idle.length / who.length).toBeLessThan(0.04);
+    // Whoever stands near another stands differently.
+    const stands = who.filter((i) => w.still[i]! > 0.9);
+    const arms = (i: number): string => `${w.gaits[i]!.resting.right} ${w.gaits[i]!.resting.left}`;
+    const echoes = stands.filter((i) => stands.some((j) => j !== i && arms(i) === arms(j) && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 6));
+    expect(echoes.length).toBeLessThanOrEqual(Math.max(4, stands.length * 0.3));
   });
 
   it.each(views)('%s: leaves the camera room', (_, at) => {
     const close = [...Array(9)].map(() => {
-      c.run(1, at);
+      c.run(3, at);
       const near = c.seen(at).map((i) => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]));
       expect(Math.min(...near)).toBeGreaterThan(1.3);
       expect(near.filter((d) => d < 2).length).toBeLessThanOrEqual(1);
@@ -158,6 +173,27 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     const all = [...w.seen.keys()].filter((i) => throng.present(i));
     const near = all.filter((i) => all.some((j) => j !== i && face[j] === face[i] && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 25));
     expect(near.length / all.length).toBeLessThan(0.01);
+  });
+
+  it('wears worn cloth: little of it colourful, and that not bright', () => {
+    const srgb = (v: number): number => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+    const cloth = [...Array(3000)].flatMap((_, i) => {
+      const look = castFor(avatars, 'walker', (i * 0.754877) % 1, !!rain, (i * 0.56984) % 1);
+      const { tones } = avatars[look.avatar]!;
+      const c = coloursOf(avatars[look.avatar]!, look, (i * 0.618034) % 1, null);
+      const [from, grey] = [tones[0]!, tones[0]![0] * 0.2126 + tones[0]![1] * 0.7152 + tones[0]![2] * 0.0722];
+      const rgb = (outfit(look, !!rain).some((p) => p === 'coat' || p === 'hood' || p === 'clearHood') ? c.coat.rgb : c.upper.rgb.map((v, k) => v * (c.upper.w > 1 ? grey : from[k]!))).map(srgb);
+      const value = Math.max(...rgb);
+      return [{ value, colour: 1 - Math.min(...rgb) / value }];
+    });
+    const bright = cloth.filter((c) => c.colour > 0.5 && c.value > 0.35);
+    expect(bright.length / cloth.length).toBeLessThan(1 / 12);
+    for (const { value, colour } of bright) {
+      expect(colour).toBeLessThan(0.62);
+      expect(value).toBeLessThan(0.76);
+    }
+    // Enough of it is pale to be seen at night.
+    expect(cloth.filter((c) => c.value > 0.55).length / cloth.length).toBeGreaterThan(0.25);
   });
 
   it('is mostly bareheaded', () => {

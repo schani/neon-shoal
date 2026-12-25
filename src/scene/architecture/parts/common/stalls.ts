@@ -32,7 +32,7 @@ export const pitchesOf = perDistrict((grid, style) => {
 });
 
 /** Room a stall needs, metres. */
-export const STALL = { wide: 2.9, deep: 1.5 } as const;
+export const STALL = { wide: 2.9, deep: 1.78 } as const;
 
 /** Market stall open to +z, its back at z = 0 and its middle at x = 0, with a trader, customers and people waiting. */
 export function stall(w: MeshWriter, pitch: Pitch, seed: number): void {
@@ -94,7 +94,7 @@ const canvas: Frame = {
     return [produce, noodles, fish, plants, gadgets, tea];
   },
   draw(w, cloth, pick) {
-    const [hw, deep, high] = [1.15 + pick(20) * 0.3, 1.45, HEAD + 0.24 + pick(21) * 0.16];
+    const [hw, deep, high] = [1.15 + pick(20) * 0.3, 1.34, HEAD + 0.24 + pick(21) * 0.16];
     const top = 0.86;
     w.stream('detail').surface(Mat.galvanised, 0x8b9092, { wear: 0.8 });
     for (const x of [-hw, hw]) {
@@ -106,7 +106,7 @@ const canvas: Frame = {
     bulbs(w, pick(23) < 0.5 ? [-0.8, 0.05, 0.85] : [-0.5, 0.6], high - 0.02, deep * 0.72, pick);
     trestle(w, hw, top, deep, cloth, pick(24));
     if (pick(5) > 0.5) wallSign(w, 'wide', pick(6), 0, high + 0.12, 0.42, 1.7, PARTY[Math.floor(pick(2) * 5)]!, 0.36, deep + 0.44);
-    if (pick(3) < 0.6) lantern(w, pick(7) > 0.5 ? hw + 0.05 : -hw - 0.05, high - 0.12, deep + 0.42, 0.15, 0.42, 0xe04a2c, 1.8);
+    if (pick(3) < 0.6) lantern(w, pick(7) > 0.5 ? hw + 0.05 : -hw - 0.05, high - 0.02, deep + 0.42, 0.15, 0.38, 0xe04a2c, 1.8);
     if (pick(8) > 0.4) crateStack(w, hw + 0.4, 0, 0.25, (i) => pick(i + 40));
     w.stream('detail').prop('gas_bottle', -hw + 0.2, 0, 0.3, { seed: pick(9), wear: 0.8, scale: 1.2 }).prop('stool_plastic', 0.75, 0, 0.35, { tint: 0x5078a0, seed: pick(10) });
     return { hw, top, deep };
@@ -141,17 +141,17 @@ const leanTo: Frame = {
     return [produce, plants, fish, books, tea];
   },
   draw(w, cloth, pick) {
-    const [hw, deep, back, front] = [1.4, 1.5, 3.02, HEAD + 0.12 + pick(21) * 0.12];
+    const [hw, deep, back, front] = [1.4, 1.4, 3.02, HEAD + 0.12 + pick(21) * 0.12];
     w.stream('detail').surface(Mat.timber, 0x8f7f55, { wear: 0.8 });
     const poles = [-hw + pick(22) * 0.2, hw - pick(23) * 0.2] as const;
-    for (const [i, x] of poles.entries()) w.tube([[x + (pick(24 + i) - 0.5) * 0.3, 0, 1.95], [x, front + 0.12, 1.85]], 0.026, 6);
+    for (const [i, x] of poles.entries()) w.tube([[x + (pick(24 + i) - 0.5) * 0.3, 0, 1.72], [x, front + 0.12, 1.66]], 0.026, 6);
     for (const x of [-hw, hw]) w.tube([[x, 0, -0.1], [x, back + 0.1, -0.2]], 0.026, 6);
     const [n, m] = [10, 6];
     const at = (i: number, j: number) => {
       const [u, v] = [i / n, j / m];
       const belly = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.22 + Math.sin(u * 13 + v * 4) * 0.012;
       const edge = j === m ? Math.sin(u * Math.PI) * 0.1 : 0;
-      return [(u - 0.5) * 2 * (hw + 0.1) * (1 - 0.05 * Math.sin(v * Math.PI)), back + (front - back) * v - belly - edge, -0.25 + 2.1 * v] as const;
+      return [(u - 0.5) * 2 * (hw + 0.1) * (1 - 0.05 * Math.sin(v * Math.PI)), back + (front - back) * v - belly - edge, -0.25 + 1.91 * v] as const;
     };
     w.stream('foliage').surface(Mat.tarp, cloth, { wear: 0.9 });
     const id = Array.from({ length: m + 1 }, (_, j) =>
@@ -166,7 +166,7 @@ const leanTo: Frame = {
         w.tri(id[j + 1]![i]!, id[j]![i + 1]!, id[j]![i]!);
       }
     w.stream('detail').surface(Mat.fabric, 0xa8a090, { wear: 0.6 });
-    for (const [i, x] of poles.entries()) w.tube([at(i ? n : 0, m), [x, front + 0.08, 1.86], [x + (i ? 0.35 : -0.35), 0.03, 2.35]], 0.007, 4);
+    for (const [i, x] of poles.entries()) w.tube([at(i ? n : 0, m), [x, front + 0.08, 1.67], [x + (i ? 0.25 : -0.25), 0.03, 1.74]], 0.007, 4);
     const top = 0.7;
     // Doors and boards laid over crates.
     w.surface(Mat.paintedWood, 0x6a7a72, { wear: 1 }).box(-hw + 0.1, top - 0.045, deep - 0.8, hw - 0.1, top, deep - 0.05, '');
@@ -228,8 +228,8 @@ const handcart: Frame = {
     w.light('spot', 0, eave - 0.45, m, { color: TUNGSTEN, power: 380, angle: 1.3, w: 0.8, shadow: 1 });
     const seats = pick(25) < 0.5 ? [-0.7, 0, 0.7] : [-0.45, 0.5];
     for (const [i, x] of seats.entries()) {
-      w.stream('detail').prop(cloth % 2 ? 'stool_wood' : 'stool_painted', x, 0, deep + 0.38, { yaw: pick(26 + i) * 6, seed: pick(26 + i), wear: 0.8 });
-      w.anchor('seat', x, 0.45, deep + 0.38);
+      w.stream('detail').prop(cloth % 2 ? 'stool_wood' : 'stool_painted', x, 0, deep + 0.34, { yaw: pick(26 + i) * 6, seed: pick(26 + i), wear: 0.8 });
+      w.anchor('seat', x, 0.45, deep + 0.34);
     }
     w.prop('bucket', hw + 0.35, 0, deep - 0.4, { yaw: pick(29) * 6, seed: pick(29), scale: 0.8 });
     return { hw: hw - 0.08, top: top + 0.035, deep: deep + 0.02 };
@@ -242,7 +242,7 @@ const kiosk: Frame = {
     return [gadgets, tea, produce, books];
   },
   draw(w, cloth, pick) {
-    const [hw, deep, high, top] = [1.2, 1.4, HEAD + 0.22, 0.95];
+    const [hw, deep, high, top] = [1.2, 1.2, HEAD + 0.22, 0.95];
     const skin = pick(20) < 0.5 ? Mat.corrugated : Mat.paintedWood;
     w.stream('core').surface(skin, cloth, { wear: 0.9 });
     w.box(-hw, 0, 0, -hw + 0.04, high, deep, '').box(hw - 0.04, 0, 0, hw, high, deep, '').box(-hw, 0, 0, hw, high, 0.04, '').box(-hw + 0.04, 0, deep - 0.04, hw - 0.04, top - 0.03, deep, '');
@@ -273,7 +273,7 @@ const sheet: Frame = {
     return [books, gadgets, plants];
   },
   draw(w, cloth, pick) {
-    const [hw, deep] = [1.25, 1.45];
+    const [hw, deep] = [1.25, 1.35];
     w.stream('detail').surface(Mat.tarp, cloth, { wear: 0.8 });
     const n = 8;
     for (let i = 0; i < n; i++) {
@@ -312,7 +312,7 @@ const noodles: Trade = (w, top, deep, pick, u) => {
   w.prop('pot_brass', 0.55 * u, top, deep - 0.44, { seed: pick(13), wear: 0.7 });
   for (let i = 0; i < 4; i++) w.prop('bowl_noodle', (0.85 + (i % 2) * 0.2) * u, top + (i > 1 ? 0.045 : 0), deep - 0.3, { seed: pick(14 + i) });
   w.prop('bottle_dark', 1.2 * u, top, deep - 0.6, { seed: pick(18) }).prop('bottle_green', 1.1 * u, top, deep - 0.62, { seed: pick(19) });
-  w.anchor('steam', -0.85 * u, top + 0.2, deep - 0.4, 0.8, 0xffe8d0).anchor('steam', 0, top + 0.45, deep - 0.4, 0.5, 0xffe8d0);
+  w.anchor('steam', -0.85 * u, 0.94, deep - 0.42, 0.7, 0xffe8d0).anchor('steam', -0.2, top + 0.38, deep - 0.42, 0.4, 0xffe8d0);
   w.light('point', -0.85 * u, top - 0.02, deep - 0.4, { color: 0xff7a34, power: 26, w: 0.3, mode: 2 });
 };
 
@@ -377,7 +377,7 @@ const tea: Trade = (w, top, deep, pick, u) => {
     w.surface(Mat.glassFrosted, [0x9a7a40, 0x6a7a4a, 0x8a4a30, 0xa89a70][i]!, { wear: 0.3 }).cylinder(x, top, z - 0.05, top + h, 0.065, 0.065, 9, 'none');
     w.surface(Mat.metal, 0x8a7a50).cylinder(x, top + h, z - 0.05, top + h + 0.03, 0.068, 0.068, 9, 'top');
   }
-  w.anchor('steam', -0.5 * u, top + 0.25, z, 0.4, 0xf4ece0);
+  w.anchor('steam', -0.5 * u, top + 0.18, z + 0.08, 0.28, 0xf4ece0);
 };
 
 /** Paperbacks and magazines, spines up, in boxes. */

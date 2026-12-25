@@ -17,15 +17,20 @@ export class LeafTextures {
   readonly map: ExternalTexture;
   /** Normal xy, occlusion, blossom. Sampled with the sampler of `map`. */
   readonly relief: ExternalTexture;
-  readonly ready: Promise<void>;
+  private readonly arrays: readonly TextureArray[];
 
   constructor(renderer: WebGPURenderer) {
-    const color = new TextureArray(renderer, { label: 'leaves', kind: 'color', size: 1024, layers: CARDS, flipY: true, cutout: true, anisotropy: 4 });
-    const relief = new TextureArray(renderer, { label: 'leaf relief', kind: 'mask', size: 512, layers: CARDS, planes: 4, flipY: true, bare: true });
+    const color = new TextureArray(renderer, { label: 'leaves', kind: 'color', size: 1024, layers: CARDS, flipY: true, cutout: true, anisotropy: 4, counted: true });
+    const relief = new TextureArray(renderer, { label: 'leaf relief', kind: 'mask', size: 512, layers: CARDS, planes: 4, flipY: true, bare: true, counted: true });
     this.map = color.map;
     this.relief = relief.map;
-    this.ready = Promise.all(
-      Array.from({ length: CARDS }, (_, i) => [color.load(i, { small: `${URL_BASE}${i}.c.s.webp`, full: `${URL_BASE}${i}.c.webp` }, 40 + i), relief.load(i, `${URL_BASE}${i}.m.webp`, 60 + i)]).flat(),
-    ).then(() => {});
+    this.arrays = [color, relief];
+    for (let i = 0; i < CARDS; i++)
+      Promise.all([color.load(i, { small: `${URL_BASE}${i}.c.s.webp`, full: `${URL_BASE}${i}.c.webp` }), relief.load(i, `${URL_BASE}${i}.m.webp`)]).catch((e: unknown) => console.warn(e));
+  }
+
+  /** A metre of the closest leaves covers `scale` pixels on the screen. */
+  see(scale: number): void {
+    for (const t of this.arrays) for (let i = 0; i < CARDS; i++) t.see(i, scale);
   }
 }

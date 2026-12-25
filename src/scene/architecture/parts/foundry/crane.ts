@@ -43,7 +43,7 @@ export function crane(w: MeshWriter, c: RoofCtx, k: Look, edge: number): void {
   for (const [sx, sz] of LEGS) w.box(sx * 0.85 - 0.3, 0, sz * 0.85 - 0.3, sx * 0.85 + 0.3, 0.3, sz * 0.85 + 0.3, 'b');
   w.surface(Mat.chippedPaint, paint, { wear: 0.95 });
   w.push().translate(0, 0.3, 0).rotate('z', Math.PI / 2);
-  lattice(w, h - 0.3, Math.max(3, Math.round(h / 1.1)), (t) => 0.85 - 0.3 * t, [0, 1], 0.06);
+  lattice(w, h - 0.3, Math.max(3, Math.round(h / 1.3)), (t) => 0.85 - 0.3 * t, [0, 1], 0.06);
   w.pop();
   ladder(w, 0, 0, h, 0.2, false);
 
@@ -87,7 +87,7 @@ export function crane(w: MeshWriter, c: RoofCtx, k: Look, edge: number): void {
   const long = Math.hypot(dx, dy);
   w.push().translate(...foot).rotate('z', Math.atan2(dy, dx));
   w.surface(Mat.chippedPaint, paint, { wear: 0.95 });
-  lattice(w, long, Math.round(long / 0.85), (t) => 0.1 + 0.26 * Math.min(1, t * 5, (1 - t) * 3), [0, 0.2, 2 / 3, 1], 0.036);
+  lattice(w, long, Math.round(long / 1.05), (t) => 0.1 + 0.26 * Math.min(1, t * 5, (1 - t) * 3), [0, 0.2, 2 / 3, 1], 0.036);
   w.push().translate(long * 0.55, 0, 0).rotate('z', -Math.atan2(dy, dx));
   flood(w, 0, -0.45, -0.52, 1500, SODIUM, 0.05);
   w.pop().pop();

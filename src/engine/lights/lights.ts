@@ -64,6 +64,8 @@ export interface Gathered {
   fill: N;
   flow: N;
   picks: N;
+  /** Reflections on the same grid, see `ReflectionPass`. */
+  mirrors: N;
 }
 
 /** Every direct light of the city, on the GPU. */
@@ -208,11 +210,11 @@ export class Lights {
     );
   }
 
-  /** Shader: light of the gathered lamps from a pixel of the full picture towards the eye. */
+  /** Shader: light of the gathered lamps from a pixel of the full picture towards the eye, see `shineLamps`. */
   shine(at: { pixel: N; shift: N; depth: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; surface: N }, g: Gathered): N {
     return (shineLamps as N)(
       at.pixel, at.shift, at.depth, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, ...lobe(at.rough, at.normal, at.view), clock, at.noise,
-      g.fill, g.flow, g.picks, at.surface, this.lamps,
+      g.fill, g.flow, g.picks, g.mirrors, at.surface, this.lamps,
     );
   }
 

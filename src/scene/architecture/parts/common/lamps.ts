@@ -63,6 +63,6 @@ export function festoon(w: MeshWriter, a: V3, b: V3, sag: number, seed: number, 
   for (let i = 0; i < parts; i++) {
     const [p, q] = [at((i + 0.08) / parts), at((i + 0.92) / parts)];
     const long = (0.84 * l) / parts;
-    w.light('tube', (p[0] + q[0]) / 2, (p[1] + q[1]) / 2 - 0.06, (p[2] + q[2]) / 2, { color, power: (42 * on) / parts / (long * 0.1), along: [(q[0] - p[0]) / long, (q[1] - p[1]) / long, (q[2] - p[2]) / long], w: long, h: 0.1 });
+    w.light('tube', (p[0] + q[0]) / 2, (p[1] + q[1]) / 2 - 0.06, (p[2] + q[2]) / 2, { color, power: (18 * on) / parts / (long * 0.1), along: [(q[0] - p[0]) / long, (q[1] - p[1]) / long, (q[2] - p[2]) / long], w: long, h: 0.1 });
   }
 }
