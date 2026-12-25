@@ -45,6 +45,8 @@ export const FEATURES: Record<Quality, Level> = {
 /** While nobody plays, a frame may fill the time a 60 Hz screen leaves, and a hitch as resolution changes disturbs nobody. */
 const SHOW = { budget: 15.4, patience: 1, margin: 0.97 } as const;
 const PLAY = { patience: 4, margin: 0.88 } as const;
+/** How many times as long a frame may take once a relief ends. */
+const RELIEVED = 1.35;
 
 /**
  * Dynamic resolution: steers the internal scale so a frame fits the budget.
@@ -100,8 +102,8 @@ export class Governor {
       return this.settle();
     }
     const next = scales[this.rung + 1];
-    const forecast = next ? this.load * (0.35 + 0.65 * (next / this.scale) ** 2) : Infinity;
-    const roomy = this.relief ? this.load < budget * 0.6 : forecast < budget * (this.onShow ? SHOW : PLAY).margin;
+    const forecast = this.relief ? this.load * RELIEVED : next ? this.load * (0.35 + 0.65 * (next / this.scale) ** 2) : Infinity;
+    const roomy = forecast < budget * (this.onShow ? SHOW : PLAY).margin;
     this.calm = roomy ? this.calm + dt : 0;
     if (this.calm < this.patience) return false;
     if (this.relief) this.relief--;
