@@ -1,4 +1,4 @@
-import { filmAt, Mat, screenLight, screenSeed } from '../../../../engine';
+import { Mat, screenLight, screenSeed } from '../../../../engine';
 import { face } from '../common';
 import { screened } from './design';
 import { dark, metal, plane } from './look';
@@ -38,7 +38,7 @@ export const film: Family = {
     const { left, right, u0, u1 } = part(f);
     const line = rail(p, OUT);
     const [x0, x1] = [left ? line[0]!.x + 0.02 : o!.x0, right ? line[line.length - 1]!.x - 0.02 : o!.x1];
-    const programme = filmAt(c.cx, c.cz);
+    const programme = c.film(c.wall.edge);
     const [glow, total, v] = [0.42, (to - from + 1) * h - 1, (c.level - from) * h - 0.5];
     plane(w, k);
     const [a, b] = piers(w, f, 0, 0.06);

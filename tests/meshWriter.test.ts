@@ -40,6 +40,25 @@ it('gives every corner of a quad its normal, also where two corners meet', () =>
   expect(normals(a, b, a, b)).toEqual([]);
 });
 
+it('keeps the direction of a normal of any length', () => {
+  const w = new MeshWriter();
+  for (const l of [0.2, 1, 1.02, 3]) w.vertex(0, 0, 0, 0.6 * l, -0.8 * l, 0, 0, 0);
+  w.tri(0, 1, 2);
+  const [first, ...others] = w.finish().chunks.core!.normal;
+  expect(first! & 0xffffff).toBe(76 | ((-102 & 255) << 8));
+  for (const n of others) expect(n).toBe(first);
+});
+
+it('leaves out faces of a strip that pinch to nothing or turn over', () => {
+  const faces = (c: [number, number]): number => {
+    const w = new MeshWriter();
+    for (const [x, z] of [[0, 0], [1, 0], c] as const) w.vertex(x, 0, z, 0, 1, 0, 0, 0);
+    w.facing(0, 1, 2);
+    return (w.finish().chunks.core?.index.length ?? 0) / 3;
+  };
+  expect([faces([0, -1]), faces([0.5, 0]), faces([0, 1])]).toEqual([1, 0, 0]);
+});
+
 it('cuts a drawing that is too large for 16-bit indices without losing a triangle', () => {
   const w = new MeshWriter();
   w.box(0, 0, 0, 1, 1, 1);

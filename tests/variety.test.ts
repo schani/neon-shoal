@@ -6,8 +6,9 @@ import type { WallCtx } from '../src/scene/architecture/context';
 import { GREENHOUSE, greenhouse } from '../src/scene/architecture/parts/canopy/greenhouses';
 import type { Look } from '../src/scene/architecture/parts/canopy/look';
 import { type Landmark, landmarkAt } from '../src/scene/architecture/parts/common/landmarks';
-import { buildingOf, climb, leadOf, signature, spanOf, weave, zoneOf } from '../src/scene/architecture/parts/common/variety';
+import { buildingOf, climb, leadOf, spanOf, weave, zoneOf } from '../src/scene/architecture/parts/common/variety';
 import { STYLE_BUILDERS } from '../src/scene/architecture/styles';
+import { signature } from './signature';
 
 const grid = createGrid();
 

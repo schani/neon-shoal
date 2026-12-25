@@ -1,14 +1,11 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash, type Town } from '../../../../model';
 import type { WallCtx } from '../../context';
-import { barsUp } from '../common';
+import { barsUp, inDistrict } from '../common';
 import { rust } from './look';
 import { cascade, hedgeRow } from './plants';
 
-const grower = (town: Town, cell: number, level: number): boolean => {
-  const r = town.get(cell, level);
-  return r > 0 && Math.floor((r - 1) / 8) === 4;
-};
+const grower = inDistrict(4);
 
 /**
  * The cell a gangway leads to from this wall, or -1. Gangways span one empty cell between two growers' rooms;

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { type AnchorKind, type Engine, Mat, type MeshChunk, type PropRef } from '../src/engine';
 import { createGrid, DECK_Y, demoTown, doors, LEVELS, nodeCell, type StyleId, Town, WALL_INSET } from '../src/model';
 import { Architecture } from '../src/scene/architecture/architecture';
-import { type Footing, footing, overStreet } from '../src/scene/architecture/floor';
+import { doorsteps, type Footing, footing, overStreet } from '../src/scene/architecture/floor';
 import { clustersOf } from '../src/scene/architecture/parts/common/clutter';
 import { doorLightsOf } from '../src/scene/architecture/parts/common/doorLights';
 import { lampsOf } from '../src/scene/architecture/parts/common/posts';
@@ -221,15 +221,32 @@ describe('a furnished town', () => {
     expect(both).toEqual([]);
   }, SLOW);
 
-  it('stands nothing in what the houses have on the pavement', () => {
-    const at = (cell: number, level: number) => ({ chunks: drawn.get(cell * LEVELS + level) ?? {}, props: props.filter((p) => p.part === cell * LEVELS + level && p.name !== 'weeds') });
+  /** Streets with something of their own where the floor has what `taken` finds at the houses beside them. */
+  const onto = (taken: (cell: number) => Footing, sells: (street: number) => boolean = () => false): number[] => {
     const spots = (f: Footing) => f.flatMap((x, i) => (i & 1 ? [] : `${Math.round(x * 10)},${Math.round(f[i + 1]! * 10)}`));
-    const found = streets.flatMap((c) => {
-      const houses = new Set([0, 1, 2, 3].map((k) => town.neighbor(c, k)).filter((n) => town.has(n, 1)).flatMap((n) => spots(overStreet(town, n, at(n, 1)))));
-      return spots(footing(at(c, 0), DECK_Y)).some((s) => houses.has(s)) ? [c] : [];
+    return streets.filter((c) => {
+      if (sells(c)) return false;
+      const houses = new Set([0, 1, 2, 3].map((k) => town.neighbor(c, k)).filter((n) => town.has(n, 1)).flatMap((n) => spots(taken(n))));
+      return spots(footing(at(c, 0), DECK_Y)).some((s) => houses.has(s));
     });
+  };
+  const at = (cell: number, level: number) => {
+    const id = cell * LEVELS + level;
+    return { chunks: drawn.get(id) ?? {}, props: props.filter((p) => p.part === id && p.name !== 'weeds') };
+  };
+
+  it('stands nothing in what the houses have on the pavement', () => {
     // Lamp posts keep to the corners of the grid, whatever a house has there.
-    expect(found.length).toBeLessThanOrEqual(3);
+    expect(onto((n) => overStreet(town, n, at(n, 1))).length).toBeLessThanOrEqual(3);
+  }, SLOW);
+
+  it('stands nothing but stalls and lamp posts before a door', () => {
+    const open = city.anchors('door').filter((d) => d.part % LEVELS === 1);
+    const stalls = new Set(city.anchors('stall').map((a) => Math.floor(a.part / LEVELS)));
+    expect(open.length).toBeGreaterThan(streets.length);
+    expect(onto((n) => doorsteps(open.filter((d) => d.part === n * LEVELS + 1)), (c) => stalls.has(c)).length).toBeLessThanOrEqual(9);
+    const blocks = city.anchors('block');
+    expect(open.filter((d) => blocks.some((b) => Math.abs(b.y - d.y) < 1 && Math.hypot(b.x - d.x, b.z - d.z) < b.size))).toEqual([]);
   }, SLOW);
 
   it('gives a crowd places to gather', () => {
