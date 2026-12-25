@@ -71,7 +71,7 @@ export class Space {
       const panner = new PannerNode(ctx, { panningModel: 'HRTF', rolloffFactor: 0 });
       const zone = new GainNode(ctx, { gain: 0.2 });
       input.connect(filter).connect(panner).connect(mixer.in.spots);
-      filter.connect(zone).connect(mixer.zoneSend);
+      filter.connect(zone).connect(mixer.zoneSend.ambience);
       return { input, filter, panner, zone, emitter: null, source: null, fade: null, busyUntil: 0, gain: 0, reach: 1, x: 0, y: 0, z: 0, blocked: 0, px: 0, py: 0, pz: 0 };
     });
   }
@@ -152,8 +152,8 @@ export class Space {
     const now = this.ctx.currentTime;
     v.emitter = e;
     v.fade = new GainNode(this.ctx, { gain: 0 });
-    v.fade.gain.setValueAtTime(0, now);
-    v.fade.gain.linearRampToValueAtTime(1, now + 0.5);
+    // Unlike a ramp, this leaves its value in place when it is cut short.
+    v.fade.gain.setTargetAtTime(1, now, 0.15);
     v.source = new AudioBufferSourceNode(this.ctx, { buffer, loop: true, playbackRate: e.rate ?? 1 });
     v.source.connect(v.fade).connect(v.input);
     v.source.start(now, Math.random() * buffer.duration);
@@ -235,11 +235,5 @@ export class Space {
       } else if (v.source) this.mixer.glide(v.source.playbackRate, e.rate ?? 1, 0.4);
       this.apply(v, 0.08);
     }
-  }
-
-  /** Voices in use, for tests. */
-  get active(): number {
-    const now = this.ctx.currentTime;
-    return this.voices.filter((v) => v.emitter || v.busyUntil > now).length;
   }
 }

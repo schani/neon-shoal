@@ -14,6 +14,17 @@ export interface LetterLook {
   alive?: number;
 }
 
+/** Points of an outline, those of a curve no closer than `step`. */
+function bends<P extends readonly [number, number]>(edge: readonly P[], step: number): P[] {
+  const out = [edge[0]!];
+  for (let i = 1; i < edge.length; i++) {
+    const [a, p, b] = [out[out.length - 1]!, edge[i]!, edge[(i + 1) % edge.length]!];
+    const turn = Math.atan2(p[1] - a[1], p[0] - a[0]) - Math.atan2(b[1] - p[1], b[0] - p[0]);
+    if (Math.cos(turn) < 0.75 || Math.hypot(b[0] - a[0], b[1] - a[1]) > step) out.push(p);
+  }
+  return out;
+}
+
 /** Open letters of sheet steel, a glass tube bent along the inside of each, centred on x with their feet at y. */
 export function steelLetters(w: MeshWriter, word: string, x: number, y: number, z: number, height: number, { paint, lamp, seed, alive = 0.85 }: LetterLook): void {
   const deep = Math.max(0.05, height * 0.13);
@@ -29,14 +40,15 @@ export function steelLetters(w: MeshWriter, word: string, x: number, y: number, 
     letterFace(w, 'deco', ch, left, y, height, z + 0.008);
     if (on) w.surface(Mat.neon, lamp, { glow: 0.6 });
     else w.surface(Mat.plastic, 0x8d8a84, { wear: 0.6 });
-    for (const line of letterEdges('deco', ch, left, y, height, height * 0.06)) {
+    for (const edge of letterEdges('deco', ch, left, y, height, height * 0.06)) {
+      const line = bends(edge, height * 0.07);
       const front = z + deep * 0.72;
       const glass = line.map(([px, py]) => [px, py, front] as const);
       // From one electrode round to the other, beside it.
       const [a, b] = [line[0]!, line[1]!];
       const gap = Math.min(0.4, (0.02 * height) / Math.hypot(b[0] - a[0], b[1] - a[1]));
       const start = [a[0] + (b[0] - a[0]) * gap, a[1] + (b[1] - a[1]) * gap] as const;
-      w.tube([[...start, z], [...start, front], ...glass.slice(1), glass[0]!, [a[0], a[1], z]], bore, 5);
+      w.tube([[...start, z], [...start, front], ...glass.slice(1), glass[0]!, [a[0], a[1], z]], bore, 3);
     }
   });
   if (!burning) return;

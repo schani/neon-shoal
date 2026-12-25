@@ -8,7 +8,8 @@ export interface Volumes {
   ambience: number;
 }
 
-type Bus = 'music' | 'effects' | 'ambience';
+const BUSES = ['music', 'effects', 'ambience'] as const;
+type Bus = (typeof BUSES)[number];
 type Insert = 'chorus' | 'tape' | 'dust';
 
 interface Strip {
@@ -53,8 +54,8 @@ const clip = shape((x) => {
 /** Buses, sends, reverbs and the master chain. */
 export class Mixer {
   readonly in: Readonly<Record<StripId, GainNode>>;
-  /** Send into the reverb of wherever the listener stands. */
-  readonly zoneSend: GainNode;
+  /** Sends into the reverb of wherever the listener stands. */
+  readonly zoneSend: Readonly<Record<Bus, GainNode>>;
   readonly output: GainNode;
   private readonly volume: Record<Bus, GainNode>;
   private readonly hallSend: Record<Bus, GainNode>;
@@ -99,18 +100,20 @@ export class Mixer {
     this.echoTime = echo.times;
     echo.output.connect(master);
     echo.output.connect(gain(0.35)).connect(hall);
-    for (const b of ['music', 'effects', 'ambience'] as const) {
+    for (const b of BUSES) {
       this.hallSend[b].connect(hall);
       this.echoSend[b].connect(echo.input);
     }
 
-    this.zoneSend = gain();
+    this.zoneSend = buses(0);
+    const zone = gain();
+    for (const b of BUSES) this.zoneSend[b].connect(zone);
     const zoneTrim = gain(0.9);
     zoneTrim.connect(master);
     for (const id of Object.keys(ROOMS) as RoomId[]) {
       if (id === 'hall') continue;
       this.rooms[id] = gain(id === 'sea' ? 1 : 0);
-      this.zoneSend.connect(this.rooms[id]).connect(convolver(id)).connect(zoneTrim);
+      zone.connect(this.rooms[id]).connect(convolver(id)).connect(zoneTrim);
     }
 
     this.pump = gain();
@@ -125,7 +128,7 @@ export class Mixer {
       const send = (amount: number, to: AudioNode) => amount && (id === 'gated' ? this.gate : dry).connect(gain(amount)).connect(to);
       send(s.hall, this.hallSend[s.bus]);
       send(s.echo, this.echoSend[s.bus]);
-      send(s.zone, this.zoneSend);
+      send(s.zone, this.zoneSend[s.bus]);
       strips[id] = input;
     }
     this.in = strips;
@@ -220,8 +223,8 @@ export class Mixer {
   setVolumes(v: Volumes): void {
     // The curves put the default sliders at the intended balance.
     const level: Record<Bus, number> = { music: (v.music / 0.6) ** 1.8, effects: (v.effects / 0.8) ** 1.8, ambience: (v.ambience / 0.7) ** 1.8 };
-    for (const b of ['music', 'effects', 'ambience'] as const) {
-      for (const g of [this.volume[b], this.hallSend[b], this.echoSend[b]]) this.glide(g.gain, level[b], 0.06);
+    for (const b of BUSES) {
+      for (const g of [this.volume[b], this.hallSend[b], this.echoSend[b], this.zoneSend[b]]) this.glide(g.gain, level[b], 0.06);
     }
     this.glide(this.output.gain, (v.master / 0.8) ** 1.8, 0.06);
   }
@@ -258,7 +261,7 @@ export class Mixer {
 
   update(): void {
     const now = this.ctx.currentTime;
-    for (const b of ['music', 'effects', 'ambience'] as const) {
+    for (const b of BUSES) {
       let g = 1;
       for (const d of this.ducks) if (d.bus === b) g = Math.min(g, 1 - d.depth);
       const falling = g < (this.set.get(this.duckGain[b].gain) ?? 1);

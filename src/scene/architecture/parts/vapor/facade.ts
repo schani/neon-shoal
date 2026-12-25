@@ -1,8 +1,8 @@
-import { filmAt, Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
+import { filmAt, Mat, type MeshWriter, NEON_FIGURES, NEON_NAMES, NEON_WORDS, neonAt, type NeonName, neonShape, screenLight, screenSeed } from '../../../../engine';
 import { hash, levelBase, levelTop } from '../../../../model';
 import type { WallCtx } from '../../context';
 import { type Act, cageOver, coolerAt, grilleOver, hoodOver, litness, painted, stain } from '../../plan';
-import { barsUp, buildingOf, buildingSign, cableRun, cloth, damaged, doorLight, extra, face, fireEscape, HALOGEN, holedWall, laundry, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks } from '../common';
+import { barsUp, buildingOf, buildingSign, cableRun, cloth, damaged, doorLight, extra, face, fireEscape, HALOGEN, holedWall, laundry, lettering, mixColor, mural, neonSign, overhead, riser, type Rung, scaffold, shade, standpipe, streaks, transformer } from '../common';
 import { steelLetters } from './letters';
 import { body, chrome, isVapor, lit, type Look, panel, roundOf, steel, stone, trim } from './look';
 import { has, line, ring, tubeOf, tubes, upright } from './neon';
@@ -543,6 +543,66 @@ function feature(w: MeshWriter, c: WallCtx, k: Look, f: Feature): void {
       return blade(w, c, k, f);
     case 'led':
       return ledWall(w, k, rung);
+    case 'figure':
+      if (!rung.index) figure(w, k, rung);
+      return;
+    case 'flag':
+      if (!rung.index) flag(w, k, rung, Math.min(3.1, Math.max(2.4, 0.3 * c.opposite)));
+  }
+}
+
+/** Enamel of sign boards. */
+const BOARDS = [0x1b2230, 0x2a1518, 0x14262a, 0x241c2c, 0x1d1d1f] as const;
+
+/** Neon for a field of this size: which drawing, and metres to its square. The house's own name may be among them. */
+function neonFor(w: MeshWriter, k: Look, x: number, z: number, wide: number, high: number): { name: NeonName; size: number; wide: number; high: number } | null {
+  const fit = (n: NeonName) => {
+    const [x0, y0, x1, y1] = neonShape(n).box;
+    const size = Math.min(wide / (x1 - x0), high / (y1 - y0), 6.4);
+    return { name: n, size, wide: size * (x1 - x0), high: size * (y1 - y0) };
+  };
+  const [px, , pz] = w.point(x, 0, z);
+  const name = neonAt(px, pz, [...NEON_FIGURES, ...NEON_WORDS, ...NEON_NAMES.filter((n) => n.toUpperCase() === k.name)], (n) => Math.sqrt((fit(n).wide * fit(n).high) / (wide * high)) + (isWord(n) ? 0 : 0.25));
+  return name && fit(name);
+}
+const fault = (name: NeonName, t: number) => {
+  const { length } = neonShape(name).glows;
+  const group = Math.floor(t * 97) % length;
+  return length < 2 || t > 0.42 ? null : t < 0.2 ? { dead: group } : t < 0.32 ? { faulty: group } : 'stuck' as const;
+};
+const isWord = (n: NeonName): boolean => !NEON_FIGURES.includes(n);
+
+/** Neon on the wall, over two storeys where it finds the room. */
+function figure(w: MeshWriter, k: Look, o: Rung): void {
+  const [m, room] = [(o.x0 + o.x1) / 2, o.count * o.h - 0.75];
+  const sign = neonFor(w, k, m, 0, o.x1 - o.x0 - 0.15, room);
+  if (!sign) return;
+  const y = 0.4 + sign.high / 2 + (room - sign.high) * 0.3;
+  const board = o.r(20) < 0.15 ? 0.05 : 0;
+  if (board) w.stream('core').surface(Mat.chippedPaint, BOARDS[Math.floor(o.r(21) * BOARDS.length)]!, { wear: 0.75 }).box(m - sign.wide / 2 - 0.16, y - sign.high / 2 - 0.16, 0, m + sign.wide / 2 + 0.16, y + sign.high / 2 + 0.16, board, 'k');
+  w.push().translate(0, 0, board);
+  neonSign(w, sign.name, m, y, sign.size, { seed: 0.89 * o.r(22), ails: fault(sign.name, o.r(23)), mirror: !isWord(sign.name) && o.r(24) < 0.5 });
+  w.pop();
+  const side = o.r(25) < 0.5 ? -1 : 1;
+  if (o.r(26) < 0.5) transformer(w, m + side * (sign.wide / 2 - 0.2), Math.max(0.02, y - sign.high / 2 - 0.5), [m + side * (sign.wide / 2 - 0.55), y - sign.high / 2, 0]);
+}
+
+/** Neon on both sides of a board that stands out over the pavement, stayed with rods. */
+function flag(w: MeshWriter, k: Look, o: Rung, reach: number): void {
+  const [x, room] = [(o.x0 + o.x1) / 2, o.count * o.h - 1.2];
+  const sign = neonFor(w, k, x, 0.6, reach - 0.3, room);
+  if (!sign) return;
+  const [wide, high] = [sign.wide + 0.34, sign.high + 0.34];
+  const [y0, z0] = [0.5 + (room - sign.high) * 0.3, 0.32];
+  const [y1, z1] = [y0 + high, z0 + wide];
+  w.stream('core').surface(Mat.chippedPaint, BOARDS[Math.floor(o.r(21) * BOARDS.length)]!, { wear: 0.75 }).box(x - 0.06, y0, z0, x + 0.06, y1, z1);
+  steel(w.stream('detail'), k);
+  for (const y of [y0 + 0.2, y1 - 0.2]) w.box(x - 0.03, y - 0.03, 0, x + 0.03, y + 0.03, z0, 'k');
+  for (const s of [-1, 1]) w.tube([[x + s * 0.5, y1 + 0.1, 0], [x + s * 0.06, y1 - 0.05, z1 - 0.3]], 0.009, 4);
+  for (const s of [-1, 1]) {
+    w.push().translate(x + s * 0.06, (y0 + y1) / 2, (z0 + z1) / 2).rotate('y', (s * Math.PI) / 2);
+    neonSign(w, sign.name, 0, 0, sign.size, { seed: 0.89 * o.r(22), ails: fault(sign.name, o.r(23)), mirror: !isWord(sign.name) && s < 0, lamps: 2 });
+    w.pop();
   }
 }
 

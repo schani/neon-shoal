@@ -1,4 +1,4 @@
-import { HalfFloatType, LinearMipmapLinearFilter, RepeatWrapping, type Storage3DTexture, StorageTexture, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { Color, HalfFloatType, LinearMipmapLinearFilter, RepeatWrapping, type Storage3DTexture, StorageTexture, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
 import { Break, exp, float, Fn, If, instanceIndex, Loop, mix, smoothstep, texture, textureStore, uint, uniform, uvec2, vec2, vec3, vec4 } from 'three/tsl';
 import { G } from '../globals';
 import type { N } from '../nodes';
@@ -67,6 +67,8 @@ export class Clouds {
   });
   /** Drift of the deck when each picture was begun. */
   private readonly born: N[] = [u(new Vector2()), u(new Vector2())];
+  /** Rough brightness of a cloud. The pictures hold multiples of it, so they follow the light before they are drawn anew. */
+  private readonly light: N = u(new Color());
   /** 0 shows the first picture, 1 the second. */
   private readonly shown: N = u(0);
   private readonly slice: N = u(0, 'uint');
@@ -81,6 +83,8 @@ export class Clouds {
   private started = false;
   /** The light has jumped and the picture on show is out of date. */
   private late = false;
+  /** It has jumped again since the picture being drawn was begun. */
+  private again = false;
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -202,14 +206,14 @@ export class Clouds {
         });
     });
     const fade: N = exp(near.div(mix(float(-15000), float(-4200), SKY.haze))).mul(smoothstep(0, 0.04, dir.y)).toVar();
-    return vec4(light.mul(fade), through.oneMinus().mul(fade)).max(0);
+    return vec4(light.div(this.light).mul(fade), through.oneMinus().mul(fade)).max(0);
   }
 
   /** Panorama lookup. `level` blurs, counted from the full size. */
   sample(dir: N, level: N | number): N {
     const own: N = (float as N)(level).sub(this.skip).max(0);
     const at = (i: number): N => (texture(this.maps[i]!, panoramaUv(before(dir, SKY.drift.mul(PACE).sub(this.born[i])))) as N).level(own);
-    return mix(at(0), at(1), this.shown);
+    return mix(at(0), at(1), this.shown).mul(vec4(this.light, 1));
   }
 
   /** The visible sky, with noise at screen resolution carving the edges. */
@@ -254,27 +258,44 @@ export class Clouds {
     return smoothstep(0.05, 0.75, coverage(this.noise, at)).mul(mix(float(0.45), float(0.9), smoothstep(0.3, 0.7, SKY.cover))).oneMinus();
   }
 
-  /** Draw the next slices. `rush` begins a fresh picture and finishes it within a few frames, for when the light has jumped. */
+  /** Draw the next slices. `rush` drops a picture in the old light and finishes the next within a few frames, for when the light has jumped. */
   update(rush: boolean): void {
-    const visible = 1 - this.back;
+    this.relight();
     if (!this.started) {
       this.started = true;
       this.draw(SLICES);
-      this.shown.value = this.back;
+      this.late = this.again = false;
       this.turnOver();
+      this.shown.value = 1 - this.back;
       return;
     }
     if (rush) {
+      if (!this.late) this.next = 0;
       this.late = true;
-      this.next = 0;
+      this.again = this.next > 0;
     }
-    const goal = visible;
+    const goal = 1 - this.back;
     const gap = goal - this.shown.value;
-    if (Math.abs(gap) > 1e-3) {
-      this.shown.value = Math.abs(gap) <= 1 / BLEND || this.late ? goal : this.shown.value + Math.sign(gap) / BLEND;
+    if (this.late) this.shown.value = goal;
+    else if (Math.abs(gap) > 1e-3) {
+      this.shown.value = Math.abs(gap) <= 1 / BLEND ? goal : this.shown.value + Math.sign(gap) / BLEND;
       return;
     }
-    if (this.draw(this.late ? 8 : 1)) this.turnOver();
+    if (!this.draw(this.late ? 8 : 1)) return;
+    this.turnOver();
+    if (!this.late) return;
+    this.shown.value = 1 - this.back;
+    this.late = this.again;
+    this.again = false;
+  }
+
+  private relight(): void {
+    const night = G.night.value as number;
+    const gloom = SKY.gloom.value as number;
+    const sun = 0.4 * (1 - 0.75 * gloom);
+    const sky = 0.17 * (1 - 0.5 * gloom) * (1 - 0.5 * night);
+    const own = (c: 'r' | 'g' | 'b'): number => SKY.cloudSun.value[c] * sun + (G.skyHorizon.value[c] * 0.6 + G.skyZenith.value[c]) * sky + night * night * 0.008 + 1e-4;
+    this.light.value.setRGB(own('r'), own('g'), own('b'));
   }
 
   /** Returns true when the picture is complete. */
@@ -292,7 +313,6 @@ export class Clouds {
 
   private turnOver(): void {
     this.next = 0;
-    this.late = false;
     this.back = 1 - this.back;
   }
 }

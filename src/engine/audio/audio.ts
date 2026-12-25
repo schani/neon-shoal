@@ -18,7 +18,7 @@ export type RoomMix = Parameters<Mixer['setRooms']>[0];
 
 /** Everything that exists only while a context is open. */
 interface Rig {
-  ctx: BaseAudioContext;
+  ctx: AudioContext;
   mixer: Mixer;
   player: Player;
   beds: Beds;
@@ -44,26 +44,20 @@ export class AudioEngine {
   async start(): Promise<void> {
     if (!this.rig) {
       const ctx = new AudioContext({ latencyHint: 0.025, sampleRate: RATE });
-      this.open(ctx);
+      const mixer = new Mixer(ctx, this.bank);
+      const player = new Player(ctx);
+      const beds = new Beds(ctx, this.bank, mixer);
+      const space = new Space(ctx, this.bank, mixer);
+      const score = new Score(ctx, this.bank, mixer, player);
+      this.rig = { ctx, mixer, player, beds, space, score, stingers: new Stingers(ctx, this.bank, mixer, player, score), outdoors: new Outdoors(ctx, this.bank, mixer, player, beds) };
+      mixer.setVolumes(this.volumes);
+      space.setEmitters(this.emitters);
       const sync = () => void (document.hidden ? ctx.suspend() : ctx.resume());
       document.addEventListener('visibilitychange', sync);
       // Phones interrupt the context for calls; the next touch brings it back.
       document.addEventListener('pointerdown', () => ctx.state !== 'running' && sync());
     }
-    const { ctx } = this.rig!;
-    if (ctx instanceof AudioContext) await ctx.resume();
-  }
-
-  /** Build the mix on a context. An offline one renders the same thing faster than real time. */
-  open(ctx: BaseAudioContext, seed = Math.floor(Math.random() * 2 ** 31)): void {
-    const mixer = new Mixer(ctx, this.bank);
-    const player = new Player(ctx);
-    const beds = new Beds(ctx, this.bank, mixer);
-    const space = new Space(ctx, this.bank, mixer);
-    const score = new Score(ctx, this.bank, mixer, player, seed);
-    this.rig = { ctx, mixer, player, beds, space, score, stingers: new Stingers(ctx, this.bank, mixer, player, score), outdoors: new Outdoors(ctx, this.bank, mixer, player, beds) };
-    mixer.setVolumes(this.volumes);
-    space.setEmitters(this.emitters);
+    await this.rig!.ctx.resume();
   }
 
   setVolumes(v: Volumes): void {
@@ -146,7 +140,7 @@ export class AudioEngine {
 
   update(dt: number): void {
     const { rig } = this;
-    if (!rig || (rig.ctx instanceof AudioContext && rig.ctx.state !== 'running')) return;
+    if (rig?.ctx.state !== 'running') return;
     rig.space.occlusion = this.occlusion;
     rig.score.update(this.surroundings);
     rig.outdoors.update(dt, this.conditions);
