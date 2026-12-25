@@ -3,7 +3,7 @@ import type { WallCtx } from '../../context';
 import { type Act, type Feature, lerp, stowed } from '../../plan';
 import { barsUp, clearSpan, hood, laundry, mixColor, signSeed, wallSign } from '../common';
 import { type Block, signColor } from './building';
-import { boards, DUST, type Home, pick, SHEETS, STEEL, tubeAt } from './homes';
+import { boards, DUST, type Home, pick, shadedTube, SHEETS, STEEL } from './homes';
 import type { Kind } from './rules';
 
 /*
@@ -52,7 +52,7 @@ export function rack(w: MeshWriter, c: WallCtx, g: Feature<Kind>, f: Block): voi
       w.stream('core').surface(mat, color, { wear: 0.6 }).box(a, y + 0.03, reach + 0.01, b, top - 0.03 - (v > 0.18 ? 0.3 * t(16) * (top - y) : 0), reach + 0.025, '');
     }
   }
-  if (r(112) < 0.4) tubeAt(w, c, lerp([x0, x1], 0.3 + 0.4 * r(113)), y1 - 0.12, 0.2, Math.min(1.1, x1 - x0 - 0.3), r(114));
+  if (r(112) < 0.4) shadedTube(w, c, lerp([x0, x1], 0.3 + 0.4 * r(113)), y1 - 0.12, 0.2, Math.min(1.1, x1 - x0 - 0.3), r(114));
   if (!on.u) hood(w, x0 - 0.06, x1 + 0.06, y1 + 0.12 + 0.12 * r(106), reach + 0.08 + 0.14 * r(107), 0.12 + 0.12 * r(108), pick(SHEETS, r(109)), 0x9a9488);
 }
 
@@ -91,7 +91,7 @@ export function tube(w: MeshWriter, c: WallCtx, o: Home, a: Act): void {
   const [x, half] = [(x0 + x1) / 2, 0.2 + 0.15 * a.r(20)];
   w.stream('detail').surface(Mat.galvanised, 0x8d8a80, { wear: 0.8 });
   for (const s of [-1, 1]) w.box(x + s * half - 0.012, y1 - 0.02, o.z, x + s * half + 0.012, y1, o.z + 0.17, 'k');
-  tubeAt(w, c, x, y1 - 0.02, o.z + 0.15, 2 * half, a.r(21), 0.8);
+  shadedTube(w, c, x, y1 - 0.02, o.z + 0.15, 2 * half, a.r(21));
 }
 
 /** Washing on a rod along the wall. */

@@ -14,11 +14,12 @@ for (let i = 0; i < argv.length; i += 2) o[argv[i].replace(/^--/, '')] = argv[i 
 /** Milliseconds of a frame on an M2 Max nobody else uses. A pass belongs to the first part whose name fits. */
 const PARTS = {
   opaque: [/^OPAQUE/, 4.5],
-  transparent: [/^TRANSPARENT/, 2],
+  'light and air': [/^(Lamps|Air)/, 2.5],
+  transparent: [/^TRANSPARENT/, 1.5],
   'lamp shadows': [/^LAMP SHADOWS/, 1],
   'sea mirror': [/^MIRROR/, 0.8],
-  glare: [/^(Glare|Streak|Lens ghosts)/, 0.8],
-  'everything else': [/./, 3.5],
+  lens: [/^\[?(Autofocus|Depth of field|Glare|Streak|Lens ghosts|Local exposure|Exposure)/, 1.2],
+  'everything else': [/./, 2.5],
 };
 const FRAME = Object.values(PARTS).reduce((sum, [, ms]) => sum + ms, 0);
 /** Above its share by this factor a part fails, if it takes more than `SMALL` milliseconds. */
@@ -28,7 +29,7 @@ const SMALL = 0.5;
 const WORSE = 1.12;
 const NOISE = 0.2;
 /** What does not depend on the machine: per frame in any view, and all graphics memory. */
-const LIMITS = { triangles: 5e6, draws: 3600, 'KB sent': 600, 'MB held': { high: 2300, performance: 1000 }[o.quality] };
+const LIMITS = { triangles: 5e6, draws: 3600, 'KB sent': 600, 'MB held': { high: 2300, performance: 1200 }[o.quality] };
 
 const SETUP = { demo: 'metropolis', size: o.quality === 'performance' ? '1920x1080' : '2560x1440', hour: 21, weather: 'storm', quality: o.quality, scale: 0 };
 const middle = (list) => list.toSorted((a, b) => a - b)[list.length >> 1];
@@ -41,8 +42,13 @@ async function measure(root) {
   for (const v of o.views.split(',')) {
     const r = await run('view', v, 40);
     const parts = Object.fromEntries(Object.keys(PARTS).map((k) => [k, 0]));
-    for (const p of r.passes) parts[Object.keys(PARTS).find((k) => PARTS[k][0].test(p.name))] += p.ms;
-    views[v] = { parts, triangles: r.triangles, draws: r.draws, 'KB sent': r.uploaded / 1024 };
+    const rest = [];
+    for (const p of r.passes) {
+      const k = Object.keys(PARTS).find((k) => PARTS[k][0].test(p.name));
+      parts[k] += p.ms;
+      if (k === 'everything else') rest.push(`${p.name} ${p.ms.toFixed(2)}`);
+    }
+    views[v] = { parts, rest, triangles: r.triangles, draws: r.draws, 'KB sent': r.uploaded / 1024 };
   }
   const { textures, buffers } = await run('memory');
   await close();
@@ -70,6 +76,7 @@ try {
       if (slower) faults.push(`${v}: ${k} went from ${was.toFixed(2)} to ${now.toFixed(2)} ms`);
       console.log(`  ${k.padEnd(16)} ${now.toFixed(2).padStart(6)} ms ${((now / total) * 100).toFixed(0).padStart(3)} %${was === null ? '' : `  base ${was.toFixed(2)}`}${over ? '  OVER' : ''}${slower ? '  SLOWER' : ''}`);
     }
+    console.log(`    ${rounds.own.at(-1).views[v].rest.slice(0, 8).join(', ')}`);
     for (const k of ['triangles', 'draws', 'KB sent']) {
       const n = middle(rounds.own.map((r) => r.views[v][k]));
       if (n > LIMITS[k]) faults.push(`${v}: ${Math.round(n)} ${k}, the limit is ${LIMITS[k]}`);

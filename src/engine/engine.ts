@@ -20,6 +20,7 @@ import { ambientOcclusion } from './pipeline/screenLight';
 import { Props } from './props/props';
 import { ask, patience, type Trouble } from './pulse';
 import { CityGeometry, FIRST_DECAL } from './scene-gpu/cityGeometry';
+import { DepthGrid } from './scene-gpu/depthGrid';
 import { Views } from './scene-gpu/views';
 import { Sky } from './sky/sky';
 import { PictureQueue } from './textures/pictureQueue';
@@ -109,14 +110,15 @@ export class Engine {
     this.city = streams;
     this.loading.push(ready);
     const views = new Views(renderer, this.scene);
-    this.geometry = new CityGeometry(renderer, this.scene, streams, views);
+    const depths = new DepthGrid(renderer, views);
+    this.geometry = new CityGeometry(renderer, this.scene, streams, views, depths);
     this.pictures = PictureQueue.of(gpuDevice(renderer));
     this.pictures.each((sight) => {
       const near = this.geometry.measure(sight);
       see(near.subarray(0, FIRST_DECAL), near.subarray(FIRST_DECAL));
     });
     this.fleet = new Fleet(this.scene, this.gi, this.fog, surfaces, film);
-    this.props = new Props(renderer, this.scene, views, this.gi, this.anim, this.fieldLens, roofs);
+    this.props = new Props(renderer, this.scene, views, depths, this.gi, this.anim, this.fieldLens, roofs);
     this.props.onChange = () => {
       this.invalidateShadows();
       this.lights.shadows.refresh();
@@ -229,7 +231,7 @@ export class Engine {
 
   /** One converged still as PNG at any size. The live view holds meanwhile. */
   capture(width: number, height: number): Promise<Blob> {
-    return this.pipeline.capture(width, height);
+    return this.pipeline.capture(width, height, (n) => this.weather.shower(n));
   }
 
   /** Screen-space occlusion sharpens what the voxels provide, for every material that asks for light. */

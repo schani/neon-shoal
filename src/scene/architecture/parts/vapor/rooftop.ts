@@ -337,7 +337,7 @@ export function palmTub(w: MeshWriter, k: Look, x: number, z: number, seed: numb
   for (let i = 0; i < 2; i++) w.prop((['fern', 'anthurium_small', 'weeds'] as const)[Math.floor(((seed * 7 + i * 0.4) % 1) * 3)]!, x + Math.cos(seed * 9 + i * 2.6) * 0.3 * s, 0.52, z + Math.sin(seed * 9 + i * 2.6) * 0.3 * s, { yaw: seed * 20 + i, scale: 0.7, seed });
 }
 
-/** Screen of glass blocks against the wind, bent round a corner, and what is left of the furniture. */
+/** Glass screen against the wind, bent round a corner, and what is left of the furniture. */
 function solarium(w: MeshWriter, k: Look, hx: number, hz: number, r_: Rnd): void {
   const [a, b, r, tall] = [hx - 0.1, hz - 0.1, 0.35 + 0.8 * r_(50), 1.4 + 0.8 * r_(52)];
   const q = nose(-a, a, 2 * b, Math.min(r, b, a - 0.1));
@@ -346,7 +346,7 @@ function solarium(w: MeshWriter, k: Look, hx: number, hz: number, r_: Rnd): void
   // The side towards the sun stays open.
   const s = part(q, 0, q.x.length - 2);
   sweep(w, s, [0, 0.06, 0.35, 0.06, 0.35, -0.06, 0, -0.06]);
-  w.surface(Mat.glassBlock, 0xffdcb4, { seed: r_(53) * 0.5, wear: 0.7 });
+  w.surface(k.blocks ? Mat.glassBlock : Mat.glass, k.blocks ? 0xffdcb4 : 0x59686a, { seed: r_(53) * 0.5, wear: 0.7 });
   sweep(w, s, [0.35, 0.045, tall, 0.045]);
   sweep(w, s, [tall, -0.045, 0.35, -0.045]);
   trim(w, k);
