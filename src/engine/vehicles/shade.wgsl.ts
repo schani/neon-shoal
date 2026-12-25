@@ -137,7 +137,7 @@ fn cityLights(R: vec3f, afloat: f32, noise: texture_2d<f32>, samp: sampler) -> v
   let at = vec2f(atan2(R.x, R.z) * 0.15915494, R.y); let a = textureSampleLevel(noise, samp, at * vec2f(9.0, 2.4), 3.5); let b = textureSampleLevel(noise, samp, at * vec2f(2.0, 0.4) + 0.37, 3.0);
   let band = select(smoothstep(0.05, -0.05, R.y) * smoothstep(-1.1, -0.3, R.y), smoothstep(0.26, 0.05, abs(R.y)) * select(0.2, 0.6, R.y > 0.0), afloat > 0.5);
   let hue = select(select(vec3f(1.0, 0.56, 0.26), vec3f(0.85, 0.95, 1.0), b.a > 0.55), select(vec3f(0.1, 0.85, 0.8), vec3f(1.0, 0.12, 0.3), b.a > 0.93), abs(b.a - 0.5) > 0.42);
-  return (hue * pow(a.a, 4.0) * 1.6 * smoothstep(0.2, 0.7, b.r) + vec3f(1.0, 0.62, 0.36) * 0.1) * band;
+  return (hue * pow(a.a, 4.0) * 1.6 * smoothstep(0.2, 0.7, b.r) + vec3f(1.0, 0.62, 0.36) * 0.3) * band;
 }
 
 /** Steel boxes come in few colours. */
@@ -167,7 +167,7 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
   let big = textureSampleGrad(noise, samp, q / 3.1 + move_, qx / 3.1, qy / 3.1); let mid = textureSampleGrad(noise, samp, q.yx / 0.71 + move_.yx, qx.yx / 0.71, qy.yx / 0.71);
   let runs = textureSampleGrad(noise, samp, q / vec2f(0.42, 3.1) + move_, qx / vec2f(0.42, 3.1), qy / vec2f(0.42, 3.1)).g;
   let open_ = worn.x; let edge = worn.y; let hollow = worn.z; let tone = worn.w; let upright = 1.0 - abs(No.y);
-  let flies = body.w >= 0.0; let grime = grimeAt(axis, O, No, ox, oy, body, art, samp) * (0.45 + 0.75 * dirt); let bright = 1.0 + 5.0 * (1.0 - sky.x);
+  let flies = body.w >= 0.0; let blast = grimeAt(axis, O, No, ox, oy, body, art, samp); let grime = blast * (0.45 + 0.75 * dirt); let bright = 1.0 + 5.0 * (1.0 - sky.x);
 
   var tint = m.color; var lit = vec3f(0); let lens = 0.62 + 0.38 * cos(q.x * 520.0) * smoothstep(0.004, 0.0012, px); let ahead = vec3f(r0.z, r1.z, r2.z);
   switch (coat) {
@@ -257,13 +257,17 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
   let sheet_ = max(wet * mix(0.55, 0.8, m.porous), sea * 0.85) * (1.0 - m.soft); rough = mix(rough, min(rough, 0.16 + 0.1 * mid.a), sheet_); n *= 1.0 - 0.35 * sheet_;
   if (wet > 0.03 && dist < 26.0 && m.soft < 0.3 && m.porous < 0.3) { let b = beads(q, px, wet, steep, time * step(0.01, sky.z)); n = mix(n, b.xy, b.z); rough = mix(rough, 0.05, b.z); f0 = mix(f0, max(f0 * 0.6, vec3f(0.025)), b.z); alb *= 1.0 - 0.12 * b.z; }
 
-  // People, seats and walls under the cabin lamps. Little daylight gets in.
+  // People, seats and walls under the cabin lamps, tubes in a bus. Little daylight gets in.
+  let crowd = smoothstep(0.6, 1.0, lamps.z) * (1.0 - afloat);
   let reach = O + No * 0.25; let indoors = all(reach > low) && all(reach < high);
   if (indoors) { ao *= select(0.22, 0.5, afloat > 0.5); }
-  if (indoors || coat == ${Coat.cloth}u || coat == ${Coat.skin}u) { lit += alb * mix(vec3f(1.0, 0.78, 0.55), vec3f(0.82, 1.0, 0.93), step(0.55, seed)) * (0.4 + 0.6 * clamp(up, 0.0, 1.0) + 0.25 * clamp(-up, 0.0, 1.0)) * mix(0.5, 1.0, open_) * (lamps.z * select(0.6, 1.35 - smoothstep(0.7, 1.0, abs(O.z * 2.0 - high.z - low.z) / max(high.z - low.z, 0.1)), indoors) + lamps.x * 0.03); }
+  if (indoors || coat == ${Coat.cloth}u || coat == ${Coat.skin}u) { lit += alb * mix(vec3f(1.0, 0.78, 0.55), vec3f(0.82, 1.0, 0.93), step(0.55, seed)) * (0.4 + 0.6 * clamp(up, 0.0, 1.0) + 0.25 * clamp(-up, 0.0, 1.0)) * mix(0.5, 1.0, open_) * (lamps.z * select(0.6, 1.35 - smoothstep(0.7, 1.0, abs(O.z * 2.0 - high.z - low.z) / max(high.z - low.z, 0.1)), indoors) * (1.0 + 2.0 * crowd) + lamps.x * 0.03); }
 
   // High above the roofs the city lights everything from below.
-  if (afloat < 0.5) { let under = clamp(0.5 - 0.5 * up, 0.0, 1.0); lit += alb * vec3f(1.0, 0.64, 0.38) * select(0.3, 0.5, coat == ${Coat.envelope}u) * under * sky.x * open_ * smoothstep(12.0, 45.0, P.y); }
+  if (afloat < 0.5) { let under = clamp(0.5 - 0.5 * up, 0.0, 1.0); lit += alb * vec3f(1.0, 0.64, 0.38) * 0.5 * under * sky.x * open_ * smoothstep(12.0, 45.0, P.y); }
+
+  // Where the jets leave soot they also shine.
+  lit += (alb + 0.03) * glow * lamps.y * blast.b * (1.0 - 0.7 * max(up, 0.0)) * 1.5;
 
   let o = normalize(No + T * n.x + B * n.y); let N = normalize(vec3f(dot(r0, o), dot(r1, o), dot(r2, o)));
   let gloss = smoothstep(0.42, 0.12, rough) * open_ * sky.x * max(afloat, smoothstep(6.0, 30.0, P.y));
@@ -287,10 +291,10 @@ fn vehicleGlass(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f, o
   let b = beads(q, px, wet, smoothstep(0.85, 0.4, abs(up)), time * step(0.01, sky.z)); let wave = (big.rb - 0.5) * 0.012;
   let o = normalize(No + T * mix(wave.x, b.x, b.z) + B * mix(wave.y, b.y, b.z)); let N = normalize(vec3f(dot(r0, o), dot(r1, o), dot(r2, o)));
   // Drops have run through it, and somebody has wiped a patch.
-  let trail = 1.0 - 0.8 * smoothstep(0.72, 0.86, textureSampleGrad(noise, samp, q / vec2f(0.6, 1.9) + state.x * 5.0, qx / vec2f(0.6, 1.9), qy / vec2f(0.6, 1.9)).g); let wiped = smoothstep(0.2, 0.5, big.r + 0.3 * edge);
-  let breath = smoothstep(0.6, 1.0, cabin) * mix(0.12, 0.42, sky.y) * trail * wiped * (0.7 + 0.5 * edge) * (1.0 - 0.8 * b.z);
+  let trail = 1.0 - 0.8 * smoothstep(0.72, 0.86, textureSampleGrad(noise, samp, q / vec2f(0.6, 1.9) + state.x * 5.0, qx / vec2f(0.6, 1.9), qy / vec2f(0.6, 1.9)).g); let wiped = mix(0.6, 1.0, smoothstep(0.2, 0.6, big.r + 0.3 * edge));
+  let breath = smoothstep(0.6, 1.0, cabin) * mix(0.1, 0.28, sky.y) * trail * wiped * (0.7 + 0.5 * edge) * (1.0 - 0.8 * b.z);
   let lights = cityLights(reflect(-V, N), afloat, noise, samp) * sky.x * max(afloat, smoothstep(6.0, 30.0, P.y));
-  return mat4x4f(vec4f(N, mix(0.05 + dirt * 0.4, 0.04, b.z)), vec4f(select(0.56, 0.38, afloat > 0.5) + 0.1 * state.x, dirt, breath, 0.0), vec4f(lights, 0.0), vec4f(0));
+  return mat4x4f(vec4f(N, mix(0.05 + dirt * 0.4, 0.04, b.z)), vec4f(select(mix(0.56, 0.2, smoothstep(0.6, 1.0, cabin)), 0.38, afloat > 0.5) + 0.1 * state.x, dirt, breath, 0.0), vec4f(lights, 0.0), vec4f(0));
 }
 `,
   [vehicleWgsl],

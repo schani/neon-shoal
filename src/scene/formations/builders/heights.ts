@@ -2,19 +2,20 @@ import { filmAt, Mat, screenLight, screenSeed } from '../../../engine';
 import { FLOOR_H, levelBase, levelTop } from '../../../model';
 import { edgeOut } from '../../architecture/parts/common/frames';
 import { downlight, HALOGEN, LED, nits, SODIUM } from '../../architecture/parts/common/lamps';
-import { cabin, floodlight, projector } from '../kit/cabin';
+import { cabin, floodlight, poleProjector, projector } from '../kit/cabin';
 import { bar, lathe, stain, type V3 } from '../kit/shapes';
 import { drum, gallery, latticeMast, OBSTRUCTION, obstructionLight, panels, stay } from '../kit/steel';
 import { corners, openPoints, Region } from '../region';
-import type { Builder, Stage } from '../stage';
+import { type Builder, type Stage, THROW } from '../stage';
 
 /** Height of the lamp room's tower. */
 const BEACON_Y = 6.2;
 /** The light of a giant projection. */
-const GIANT = 0xc88ad8;
+const GIANT = 0xd565c6;
+const GIANT_H = 30;
 const CABINS = [0x7d8478, 0x8a7a62, 0x66737a, 0x8c8a80] as const;
 
-/** The tallest roof carries a broadcast mast, or a filmed giant who has it to themselves. */
+/** The tallest roof carries a broadcast mast; one in town, near enough to the streets, has a filmed giant to itself. */
 export const crown: Builder = (s) => {
   const { w, formation: f } = s;
   const region = new Region(s.town.grid, f.cells);
@@ -26,7 +27,7 @@ export const crown: Builder = (s) => {
   const from = pad ?? lamp;
   const spot = (from && points.filter((p) => p.clear > 1.3).sort((a, b) => Math.hypot(b.x - from.x, b.z - from.z) - Math.hypot(a.x - from.x, a.z - from.z))[0]) || points[0]!;
   const seed = s.rnd(spot.cell, 5);
-  const filmed = s.rnd(f.cells[0]!, 90) < 0.6;
+  const filmed = s.lowest('crown', (o) => s.rnd(o.cells[0]!, 90) < 0.6) === f;
   const wide = Math.min(2, spot.clear * 0.7);
   // A hut at the foot, for the transmitter or the projectionist.
   const side = points.filter((q) => Math.hypot(q.x - spot.x, q.z - spot.z) > wide * 0.5 + 2.1 && q.clear > 1.5 && (!pad || Math.hypot(q.x - pad.x, q.z - pad.z) > 6) && (!lamp || Math.hypot(q.x - lamp.x, q.z - lamp.z) > 3))[0];
@@ -107,14 +108,33 @@ function giant(s: Stage, x: number, y: number, z: number): void {
       return sum + Math.max(0, c >= 0 ? s.town.top(c) : 0) / Math.sqrt(d);
     }, 0);
   const yaw = Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2).reduce((a, b) => (roofs(b) < roofs(a) ? b : a));
-  const height = Math.min(26, 13 + f.level * 0.6);
-  s.lives.push({ kind: 'figure', x, y, z, yaw, height, hue: GIANT });
-  w.light('point', x + Math.sin(yaw) * 2, y + height * 0.55, z + Math.cos(yaw) * 2, { color: GIANT, power: height * height * 5, w: height * 0.25, range: height * 1.5 });
-  for (const e of [-1, 1]) {
-    w.frame(x + Math.cos(yaw) * e * 1.6, y, z - Math.sin(yaw) * e * 1.6, Math.cos(yaw), -Math.sin(yaw));
+  const lenses: V3[] = [];
+  // Projectors on poles, on roofs below that lie to different sides.
+  const sites = Array.from({ length: grid.cellCount }, (_, c) => {
+    const [cx, cz] = [grid.centers[c * 2]!, grid.centers[c * 2 + 1]!];
+    return { c, x: cx, z: cz, roof: levelTop(s.town.top(c)), far: Math.hypot(cx - x, cz - z), face: Math.atan2(x - cx, z - cz) };
+  })
+    .filter((q) => s.town.top(q.c) >= 0 && q.far > 7 && q.far < THROW && q.roof < y - 3 && q.roof > y - 24)
+    .sort((a, b) => Math.abs(a.far - 13) - Math.abs(b.far - 13) + s.rnd(a.c, 90) * 5 - s.rnd(b.c, 90) * 5);
+  const taken: number[] = [];
+  for (const q of sites) {
+    if (taken.length > 2) break;
+    if (taken.some((t) => Math.cos(t - q.face) > 0.2)) continue;
+    taken.push(q.face);
+    const lens = q.roof + 3.1;
+    s.beat(0.2 + taken.length * 0.15, q.x, q.roof, q.z);
+    w.frame(q.x, q.roof, q.z, Math.cos(q.face), -Math.sin(q.face));
+    poleProjector(s, 3.1, Math.atan2(y + GIANT_H * 0.5 - lens, q.far), GIANT, 1400);
+    lenses.push([q.x, lens, q.z]);
+  }
+  for (let e = -1; lenses.length < 2; e += 2) {
+    const [px, pz] = [x + Math.cos(yaw) * e * 1.6, z - Math.sin(yaw) * e * 1.6];
+    w.frame(px, y, pz, Math.cos(yaw), -Math.sin(yaw));
     projector(s, 0, 0, 1.25, GIANT, 1400, s.rnd(f.cells[0]!, 91 + e));
+    lenses.push([px, y + 1.4, pz]);
   }
   w.frame(0, 0, 0);
+  s.lives.push({ kind: 'figure', x, y, z, yaw, height: GIANT_H, hue: GIANT, lenses });
 }
 
 /** Aeronautical beacon on a lattice tower, its keeper's hut beside it. */

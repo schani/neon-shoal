@@ -1,10 +1,10 @@
 /**
- * Texture arrays filled from WebP/JPEG/PNG files: decoded off the main thread, mip-mapped and block-compressed on the GPU,
+ * Texture arrays filled from AVIF/WebP/JPEG/PNG files: decoded off the main thread, mip-mapped and block-compressed on the GPU,
  * a few per frame. Nothing recompiles, layers simply sharpen. `setTextureDetail` makes every array smaller or larger as a whole.
  *
  *   const albedo = new TextureArray(renderer, { label: 'prop colour', kind: 'color', size: 1024, layers: 40 });
  *   const normal = new TextureArray(renderer, { label: 'prop normal', kind: 'normal', size: 1024, layers: 40 });
- *   await Promise.all([albedo.load(3, { small: '/assets/props/crate.c.s.webp', full: '/assets/props/crate.c.webp' }), …]);
+ *   await Promise.all([albedo.load(3, { small: '/assets/props/crate.c.s.avif', full: '/assets/props/crate.c.avif' }), …]);
  *
  * Kinds (blue and alpha are free unless noted):
  *   color   BC7 sRGB: sampling returns linear light; alpha is linear data (height, opacity).
@@ -19,7 +19,7 @@
  *
  * `load()` resolves when the picture can be seen; `full` follows when it is needed (pictureQueue.ts). `small` may be any size (256 or 512 is typical), it is enlarged to fill the layer.
  * `full` should have the array's size. `planes: n` means that the picture holds n greyscale channels side by side
- * (width = n × height), which keeps normals and masks clear of chroma subsampling: `cwebp` them like any photograph.
+ * (width = n × height), which keeps normals and masks clear of chroma subsampling: encode them like any photograph.
  */
 import { ExternalTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RepeatWrapping, type WebGPURenderer } from 'three/webgpu';
 import { gpuDevice } from '../materials/bake';
@@ -161,14 +161,6 @@ export class TextureArray {
     this.map.sourceTexture = gpu as never;
     this.map.needsUpdate = true;
     old.destroy();
-  }
-
-  dispose(): void {
-    this.queue.arrays.delete(this);
-    for (const p of this.pictures) if (p) this.queue.drop(p);
-    this.next?.destroy();
-    this.gpu.destroy();
-    this.map.dispose();
   }
 }
 

@@ -241,11 +241,11 @@ export function pylon(w: MeshWriter, r: Rnd): void {
   const [wide, h] = [0.3, 1.95 + r(0) * 0.3];
   w.stream('core').surface(Mat.metal, pick([DARK, 0x4c5358, 0x1f3040], r(1)), { wear: 0.35 }).bevelBox(-wide, 0, -0.07, wide, h, 0.07, 0.012);
   for (const e of [0, Math.PI]) {
-    w.push().rotate('y', e).surface(Mat.neon, r(2) < 0.6 ? 0xdfe9ff : 0xfff1de, { glow: 0.2 }).rect(-wide + 0.05, 1, wide - 0.05, h - 0.32, 0.073);
+    w.push().rotate('y', e).surface(Mat.neon, r(2) < 0.6 ? 0xdfe9ff : 0xfff1de, { glow: 0.14 }).rect(-wide + 0.05, 1, wide - 0.05, h - 0.32, 0.073);
     w.print(MAP, -0.25, 1, 0.25, 1.62, 0.073).print(INFO, -0.24, h - 0.22, 0.16, h - 0.073, 0.071);
     w.pop();
   }
-  w.light('rect', 0, 1.35, 0.12, { color: 0xdfe9ff, power: nits(0.2) * 0.8, w: 0.5, h: 0.7, range: 5, mode: 0 }).anchor('counter', 0, 0, 0.55);
+  w.light('rect', 0, 1.35, 0.12, { color: 0xdfe9ff, power: nits(0.14) * 0.8, w: 0.5, h: 0.7, range: 5, mode: 0 }).anchor('counter', 0, 0, 0.55);
 }
 
 /** Round stone bowl on a ring of light, clipped green in it. */

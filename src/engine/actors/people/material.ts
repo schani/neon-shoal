@@ -242,18 +242,24 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
   const place: N = b.close.element(layer.shiftRight(1));
   const numbered = (n: number | N, q: N): N => texture(tex.near.relief.map, q).depth(uint(b.shared).add(uint(n))).xyz;
   const shared = (name: (typeof SHARED)[number], q: N): N => numbered(SHARED.indexOf(name), q);
-  /** Stray strands above solid hair: more holes the higher they lie. */
   const above: N = flags.shiftRight(26).bitAnd(3);
+  /** How light the lock around a strand is. */
+  const around = (map: N): N => luma(texture(map, uv()).depth(layer).bias(float(3)).rgb).max(0.004);
+  /** Stray strands above solid hair: more holes the higher they lie. */
   const strays = (): N => {
     const c: N = (personColor as N)(texture(tex.color.map), texture(tex.color.map), texture(tex.near.color.map), texture(tex.near.heads.map), uv(), layer, uint(1), place, ...steps());
-    const own: N = luma(c.rgb).div(luma(texture(tex.color.map, uv()).depth(layer).bias(float(3)).rgb).max(0.004));
+    const own: N = luma(c.rgb).div(around(tex.color.map));
     const wisp: N = shared('cloth', (uv() as N).mul(vec2(9, 2.5)).add(above.toFloat().mul(0.31))).z;
     const deep: N = above.toFloat().mul(0.28).add(0.42);
     return vec4(c.rgb, c.a.sub(8 / 255).mul(255 / 247).clamp().mul(smoothstep(deep, deep.add(0.35), own.mul(0.55).add(wisp.mul(0.6)))));
   };
   const picture: N = draws === 'cards' ? (Fn(() => {
     const c: N = vec4(0).toVar();
-    If(above.greaterThan(uint(0)), () => c.assign(strays())).Else(() => c.assign(cutOut()));
+    If(above.greaterThan(uint(0)), () => {
+      c.assign(strays());
+    }).Else(() => {
+      c.assign(cutOut());
+    });
     return c;
   }) as N)() : null;
 
@@ -405,7 +411,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     if (draws === 'cards') {
       const c: N = picture.rgb;
       // Strands stand out against the lock they lie in.
-      const lock: N = luma(texture(tex.extra.map, uv()).depth(layer).bias(float(3)).rgb).max(0.004);
+      const lock: N = above.greaterThan(uint(0)).select(around(tex.color.map), around(tex.extra.map));
       const strand: N = luma(c).div(lock).clamp(0.25, 1.9).toVar();
       const dyed: N = mix(c, c.mul(paint.hair.rgb), paint.hair.w);
       s.albedo.assign(dyed.mul(mix(float(1), float(0.6), wet)).mul(strand.mul(0.45).add(0.55)).min(0.7));
@@ -431,7 +437,9 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       return vec4(albedo, 1);
     }
 
-    If(region.greaterThanEqual(uint(Region.coat)), () => plain(n, albedo, rough, wet)).Else(() => {
+    If(region.greaterThanEqual(uint(Region.coat)), () => {
+      plain(n, albedo, rough, wet);
+    }).Else(() => {
       const { across, down } = frame(uv());
       const hat: N = is(Region.hard);
       // Hats lie where others keep their hair.
@@ -441,6 +449,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       const flesh: N = is(Region.skin, Region.scalp);
       const head: N = layer.bitAnd(1).equal(uint(1));
       const hairy: N = flesh.and(head).select(c.a.sub(8 / 255).mul(255 / 247).clamp(), float(0)).toVar();
+      // Scalp shows through thin pale hair, but no redder than the hair.
+      c.r.assign(mix(c.r, c.r.min(c.g.mul(1.25)), hairy.mul(luma(c.rgb).smoothstep(0.12, 0.3))));
 
       // Threads and pores are finer than the photographs.
       const piece: N = layer.shiftRight(1).mul(3).add(region.clamp(uint(1), uint(3)).sub(1)).mul(2);

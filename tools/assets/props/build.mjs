@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { bake } from './bake.mjs';
-import { isCut, KIND, levels, pack, weld } from './lods.mjs';
+import { FAR } from './far.mjs';
+import { compact, isCut, KIND, levels, pack, simplify, weld } from './lods.mjs';
 import { HALF, material, quarter } from './materials.mjs';
 import { build as buildCode } from './models.mjs';
 import { place } from './place.mjs';
@@ -49,9 +50,10 @@ for (const e of LIST) {
     continue;
   }
   let parts;
+  let g;
   if (e.source === 'code') parts = buildCode(raw, e.name);
   else {
-    const g = place(raw, e);
+    g = place(raw, e);
     if (e.heap) parts = heap(g, e);
     else parts = g.parts;
     parts = parts.map((s) => {
@@ -65,10 +67,8 @@ for (const e of LIST) {
     continue;
   }
   const streams = { solid: [], cut: [] };
-  for (const s of parts) {
-    const m = s.material;
-    streams[isCut(m.kind) ? 'cut' : 'solid'].push({ ...s, layer: layerOf(m, e), kind: m.kind, bend: s.bend ?? (m.kind === KIND.leaf ? bend(s, parts) : undefined) });
-  }
+  const layered = (s) => ({ ...s, layer: layerOf(s.material, e), kind: s.material.kind });
+  for (const s of parts) streams[isCut(s.material.kind) ? 'cut' : 'solid'].push({ ...layered(s), bend: s.bend ?? (s.material.kind === KIND.leaf ? bend(s, parts) : undefined) });
   const budget = e.tris ?? 6000;
   const total = parts.reduce((s, q) => s + q.index.length / 3, 0);
   const packed = {};
@@ -76,6 +76,12 @@ for (const e of LIST) {
     if (!list.length) continue;
     const share = list.reduce((s, q) => s + q.index.length / 3, 0) / total;
     packed[k] = levels(weld(list), Math.max(60, Math.round(budget * share)), { foliage: k === 'cut' && list.some((q) => q.kind === KIND.leaf), last: e.last ?? (e.source.startsWith('modular') ? 90 : 110) });
+  }
+  const far = (FAR[e.name]?.(raw, e, g) ?? []).map(({ error, parts }) => ({ ...weld(parts.map(layered)), error }));
+  if (far.length) {
+    packed.solid.splice(-far.length, far.length, ...far);
+    // Wire guards belong to the levels before.
+    if (packed.cut) packed.cut = [packed.cut[0], compact(simplify(packed.cut[0], packed.cut[0].index.length / 6)), { v: new Float32Array(0), index: new Uint32Array(0), error: far[0].error }];
   }
   save(e, packed, t0);
 }

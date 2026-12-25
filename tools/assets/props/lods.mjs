@@ -52,7 +52,7 @@ const area = (v, ix) => {
 };
 
 /** Deviation in metres: the shape's own, plus a share of what happens to normals and texture coordinates. */
-function simplify({ v, index }, triangles, { coarse = false } = {}) {
+export function simplify({ v, index }, triangles, { coarse = false } = {}) {
   const n = v.length / 10;
   const pos = new Float32Array(n * 3);
   const att = new Float32Array(n * 5);
