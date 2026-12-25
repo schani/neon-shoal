@@ -132,7 +132,7 @@ fn windowPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, pa
   let always = step(0.004, f.glow); var on = max(always, smoothstep(0.0, 0.004, e.lit - (1.0 - f.seed)));
   on *= mix(1.0, 0.3 + 0.7 * step(0.35, cH1(floor(e.time * 4.0) + f.seed * 77.0)) * step(0.25, cH1(floor(e.time * 1.3) + f.seed * 13.0)), f.restless);
   // A few rooms are bright, most are lit by one lamp in a corner or the next room.
-  var power = mix(0.4, 1.9, pow(fract(h.y * 5.7 + g.x), 1.8)) * (1.0 + 2.0 * f.glow) * mix(0.6, 1.0, e.night); var lamp = lampTint(fract(h.w * 3.1 + g.z));
+  var power = mix(0.6, 2.4, pow(fract(h.y * 5.7 + g.x), 1.6)) * (1.0 + 2.0 * f.glow) * mix(0.6, 1.0, e.night); var lamp = lampTint(fract(h.w * 3.1 + g.z));
   let tv = step(0.9, fract(g.w * 9.7)) * on; let beat = e.time * 2.2 + h.x * 90.0; let cut = 0.35 + 0.65 * mix(cH1(floor(beat)), cH1(floor(beat) + 1.0), smoothstep(0.75, 1.0, fract(beat))) + 0.08 * sin(e.time * 23.0);
   lamp = mix(lamp, mix(vec3f(0.35, 0.55, 1.0), vec3f(0.6, 0.62, 1.0), cH1(floor(beat * 0.5))), tv * 0.85); power *= mix(1.0, cut * 0.9, tv);
 
@@ -160,7 +160,7 @@ fn windowPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, pa
       // Two curtains, rarely quite closed.
       let gap = select(0.18 + 0.7 * h.w * h.w, 0.015 + 0.05 * h.w, kind > 0.36); let mid = 0.5 + 0.12 * (g.x - 0.5); let left = u < mid; let side = select(1.0 - u, u, left); let reach = (1.0 - gap) * select(1.0 - mid, mid, left) + 0.012 * sin(v * 7.0 + h.x * 9.0) + 0.02 * (1.0 - v);
       let squeeze = mix(1.0, 1.9, gap); let s = textureSampleLevel(panes, panesS, vec2f(side * size.x * squeeze / 2.4 + select(0.37, 0.0, left) + h.z, 1.0 - hang), ${paneLayer('curtain')}, lod + log2(squeeze)); let aa = w.fw.x / size.x;
-      cover = smoothstep(reach + aa, reach - aa, side); cloth = s.g * pool * dye * mix(0.16, 0.62, g.w) * (1.0 + 1.5 * smoothstep(0.94, 1.0, v));
+      cover = smoothstep(reach + aa, reach - aa, side); cloth = s.g * pool * dye * mix(0.3, 0.75, g.w) * (1.0 + 1.5 * smoothstep(0.94, 1.0, v));
     } else if (kind < 0.55) {
       // Venetian blind: bent, dusty, never level.
       let drop = 1.0 - (0.35 + 0.65 * step(0.25, h.w) + 0.1 * h.z); let y = q.y + (h.z - 0.5) * 0.05 * (u - 0.5) + 0.004 * sin(u * 9.0 + h.x * 20.0); let n = floor(y / 0.026); let jog = cHash2(vec2f(n, h.x * 91.0)); let s = fract(y / 0.026);

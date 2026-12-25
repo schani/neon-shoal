@@ -8,7 +8,7 @@ import { G } from '../globals';
 import type { FieldLens } from '../materials/fieldLens';
 import { SurfaceMaterial, surfaceVars } from '../materials/lit';
 import type { PartAnim } from '../materials/partAnim';
-import { cutProp, propMask, propView, solidProp } from '../materials/wgsl/prop';
+import { propMask, propSurface, propView } from '../materials/wgsl/prop';
 import type { N } from '../nodes';
 import type { Roofs } from '../weather/roofs';
 import { type PropCull, turn } from './cull';
@@ -122,8 +122,8 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
   const awake: N = varying(anim.wake(part, part.toFloat().mul(0.6180339887).fract()));
   const state = lens.state(part);
   const maps = (l: Maps): N[] => [l.color, l.normal, l.mask].map((t) => texture(t.map));
-  const { large, small, cut: cards } = library.maps;
-  const pictures = cut ? [texture(cards.color.map), ...maps(cards)] : [texture(large.color.map), ...maps(large), ...maps(small)];
+  const { large, small } = library.maps[stream];
+  const pictures = [texture(large.color.map), ...maps(large), ...maps(small)];
   m.colorNode = Fn(() => {
     const turnBack = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
     const away: N = (cameraPosition as N).sub(positionWorld).toVar();
@@ -134,7 +134,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
       positionWorld, vNormal, away.div(dist.max(1e-4)), dist, px, py, seen(noise), ux, uy, vNormal.dFdx(), vNormal.dFdy(), vA, vB, state.y,
       vec4(G.night, G.wet, G.rain, 0), vec2(G.time, G.flash), roofs.open(positionWorld, vNormal),
     ];
-    const o: N = ((cut ? cutProp : solidProp) as N)(...args, ...pictures).toVar();
+    const o: N = (propSurface as N)(...args, ...pictures).toVar();
     const [a, b, c, d] = [0, 1, 2, 3].map((i) => o.element(i).toVar()) as [N, N, N, N];
     s.albedo.assign(a.xyz);
     s.metal.assign(a.w);
@@ -150,8 +150,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
   m.normalNode = (cameraViewMatrix as N).mul(vec4(s.normal, 0)).xyz.normalize();
   m.emissiveNode = glow;
   if (cut) {
-    const color = library.maps.cut.color.map;
-    const mask = (dither: N, fade: N): N => bool((propMask as N)(seen(dither), ux, uy, vA, dither, fade, texture(color), texture(color)));
+    const mask = (dither: N, fade: N): N => bool((propMask as N)(seen(dither), ux, uy, vA, dither, fade, texture(large.color.map), texture(large.color.map), texture(small.color.map)));
     m.maskNode = mask(noise, vA.y.shiftRight(24));
     m.maskShadowNode = mask(float(0.5), vA.y.mul(0));
   }

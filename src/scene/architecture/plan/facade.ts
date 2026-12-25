@@ -24,6 +24,8 @@ export interface Row<K extends string> {
   rule: ZoneRule<K>;
   bays: readonly Bay[];
   openings: Opening<K>[];
+  /** What each wall of the run shows of this storey and of those just below it. */
+  looks: string[][];
 }
 
 /** Where a feature goes, before it is known how high the building is. */
@@ -74,16 +76,24 @@ export class Facade<K extends string> {
     return hash(this.house.id, this.run.id * 32 + level, i * 256 + salt, 52);
   }
 
+  /** The zone of a storey; those that go on as the one below count as it. */
+  private zoneAt(level: number, to: number): Zone {
+    const zone = zoneOf({ from: this.house.from, to, rnd: this.house.rnd }, level);
+    let { index } = zone;
+    if (zone.kind === 'middle') while (index > 1 && this.house.rnd(312 + index) < (this.rules.steady ?? 0)) index--;
+    return { ...zone, index };
+  }
+
   /** The storey at `level` of a building that ends at `to`. */
   row(level: number, to: number): Row<K> {
-    const zone = zoneOf({ from: this.house.from, to, rnd: this.house.rnd }, level);
+    const zone = this.zoneAt(level, to);
     if (zone.kind === 'top') {
       const key = level * 32 + level - zone.from;
       let row = this.tops.get(key);
       if (!row) this.tops.set(key, (row = this.solve(level, zone, level > this.house.from ? this.row(level - 1, level > zone.from ? to : TOP) : null)));
       return row;
     }
-    return (this.rows[level] ??= this.solve(level, zoneOf({ from: this.house.from, to: TOP, rnd: this.house.rnd }, level), level > this.house.from ? this.row(level - 1, TOP) : null));
+    return (this.rows[level] ??= this.solve(level, this.zoneAt(level, TOP), level > this.house.from ? this.row(level - 1, TOP) : null));
   }
 
   /** How this zone is divided: its neighbours above and below do it another way. */
@@ -147,10 +157,12 @@ export class Facade<K extends string> {
     const z = (salt: number) => this.zoneRnd(zone.index, 300 + salt);
     const same = below?.zone.index === zone.index && below.rule === rule ? below : null;
     const kinds: (K | null)[] = [];
-    const storey = choose(fill, this.rnd(level, 0, 0), ...(same && rule.order === 'rows' ? [same.openings[0]?.built ?? null] : []));
+    // One window above another is not yet a column.
+    const order = rule.order === 'columns' && bays.length < 2 ? 'rows' : rule.order;
+    const storey = choose(fill, this.rnd(level, 0, 0), ...(same && order === 'rows' ? [same.openings[0]?.built ?? null] : []));
     bays.forEach((_, i) => {
       const under = same?.openings.find((o) => o.bay === i)?.built ?? null;
-      const usual = rule.order === 'columns' ? choose(fill, z(i)) : rule.order === 'rows' ? storey : choose(fill, this.rnd(level, i, 1), ...(same ? [under] : []), ...(i ? [kinds[i - 1]] : []));
+      const usual = order === 'columns' ? choose(fill, z(i)) : order === 'rows' ? storey : choose(fill, this.rnd(level, i, 1), ...(same ? [under] : []), ...(i ? [kinds[i - 1]] : []));
       kinds.push(this.rnd(level, i, 2) < (rule.odd ?? 0) ? choose(fill, this.rnd(level, i, 3), usual) : usual);
     });
     // Now and then a storey has no window; two in a row belong to a shed.
@@ -162,7 +174,7 @@ export class Facade<K extends string> {
     }
     const tenants = this.tenants(level, zone, bays.length);
     const openings = bays.flatMap((b, i) => (kinds[i] ? this.cut(kinds[i]!, b, i, level, zone, tenants[i]!) : []));
-    const row: Row<K> = { level, zone, rule, bays, openings };
+    const row: Row<K> = { level, zone, rule, bays, openings, looks: [] };
     this.live(row, below);
     return row;
   }
@@ -181,7 +193,7 @@ export class Facade<K extends string> {
       left = Math.floor((odd ? this.rnd(level, i, 11) : this.zoneRnd(zone.index, 400 + i)) * 3);
       const id = hash(this.house.id, this.run.id, level * 64 + i, 53) * 0xffffffff;
       const r: Rnd = (salt) => hash(id, salt, 54);
-      out.push({ id, kind: choose(HABITS, r(0)), neglect: r(1), lit: (awake + level * 0.7549 + i * 0.5698 + 0.2 * r(2)) % 1, taste: r(3), r });
+      out.push({ id, kind: choose(HABITS, r(0)), neglect: r(1), lit: ((awake + level * 0.7549 + i * 0.5698 + 0.2 * r(2)) % 1) ** 0.75, taste: r(3), r });
     }
     return out;
   }
@@ -203,7 +215,7 @@ export class Facade<K extends string> {
       const wide = o.width === 'bay' ? clear : Math.min(clear, usual(o.width, 0));
       if (wide < least) continue;
       const slack = room - k * wide - (k - 1) * gap;
-      const start = bay.u0 + slack * lerp(rule.align ?? [0.5, 0.5], this.zoneRnd(zone.index, 340 + i));
+      const start = bay.u0 + slack * lerp(rule.align ?? [0.5, 0.5], rule.order === 'free' ? this.rnd(level, i, 24) : this.zoneRnd(zone.index, 340 + i));
       const uses: Choices<Use> = ROOMS[this.aspect];
       return Array.from({ length: k }, (_, nth): Opening<K> => {
         const x = start + nth * (wide + gap) + Math.min(slack, 0.05) * (miss(nth, 20) * 10);
@@ -249,7 +261,7 @@ export class Facade<K extends string> {
       if (o.r(45) < beside) doing(o, i, (e) => e.as === 'add' && !!e.size, 46);
     });
     const hidden = this.features(level, TOP).filter((f) => f.rule.clears || f.rule.push || f.rule.opening);
-    for (const s of this.run.walls) {
+    this.run.walls.forEach((s, n) => {
       // What is sure to show on this wall: not what pokes in from the next one, may be cut at a corner, or lies behind a feature.
       const within = (list: readonly Opening<K>[], pad: number) => list.filter((o) => Math.min(o.x1, s.u1 - pad) - Math.max(o.x0, s.u0 + pad) > Math.min(1, (o.x1 - o.x0) * 0.6));
       const seen = (list: readonly Opening<K>[]) => {
@@ -257,16 +269,21 @@ export class Facade<K extends string> {
         return [within(clear, 1), within(clear, 0.4), within(list, 0.4)].find((l) => l.length) ?? [];
       };
       const own = seen(openings);
-      if (!own.length) continue;
-      const altered = () => own.some((o) => o.acts.some((a) => this.event(a)?.as === 'alter' && !a.reach));
-      const last = below ? look(seen(below.openings)) : '';
+      const past = below?.looks[n] ?? [];
+      row.looks[n] = past;
+      if (!own.length) return;
+      // What was hung up may yet find no room.
+      const lasting = (a: Act) => !a.reach && this.event(a)?.as === 'alter';
+      const altered = () => own.some((o) => o.acts.some(lasting));
+      const now = () => look(own.map((o) => ({ ...o, acts: o.acts.filter(lasting) })));
       const first = Math.floor(this.rnd(level, s.cell % 16, 5) * own.length);
-      for (let k = 0; k < own.length * 2 && (!altered() || look(own) === last); k++) {
+      for (let k = 0; k < Math.max(6, own.length * 2) && (!altered() || past.includes(now())); k++) {
         const o = own[(first + k) % own.length]!;
         o.acts = o.acts.filter((a) => this.event(a)?.as !== 'alter');
         doing(o, openings.indexOf(o), alter, 4 + k, true);
       }
-    }
+      row.looks[n] = [now(), ...past.slice(0, 2)];
+    });
   }
 
   /** An opening for a part of the wall that has none, x measured from `u`. */

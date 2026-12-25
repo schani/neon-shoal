@@ -21,12 +21,14 @@ export class FieldLens {
   /** Horizontal centre the overlay spreads from. */
   private readonly origin: N = u(new Vector3());
   private readonly pings: readonly { part: N; color: N; start: N }[] = Array.from({ length: PINGS }, () => ({ part: u(0xffffffff, 'uint'), color: u(new Color()), start: u(-1e3) }));
+  private restless = new Set<number>();
   private next = 0;
   private wanted = 0;
 
   constructor(partCount: number) {
     this.data = new Float32Array(partCount * 2);
     this.attr = new StorageBufferAttribute(this.data, 2);
+    this.attr.name = 'Part fields';
   }
 
   /** Show values (0..1 per part), or hide the overlay with null. */
@@ -36,6 +38,7 @@ export class FieldLens {
       return;
     }
     for (let i = 0; i * 2 < this.data.length; i++) this.data[i * 2] = values[i] ?? 0;
+    this.attr.addUpdateRange(0, this.data.length);
     this.attr.needsUpdate = true;
     ramp?.forEach((hex, i) => this.ramp[i]!.value.set(hex));
     if (!this.wanted) this.origin.value.copy(G.focus.value);
@@ -44,9 +47,14 @@ export class FieldLens {
 
   /** Windows of restless homes stutter. */
   setRestless(parts: Iterable<number>): void {
-    for (let i = 1; i < this.data.length; i += 2) this.data[i] = 0;
-    for (const p of parts) this.data[p * 2 + 1] = 1;
-    this.attr.needsUpdate = true;
+    const now = new Set(parts);
+    for (const p of [...now, ...this.restless]) {
+      if (now.has(p) && this.restless.has(p)) continue;
+      this.data[p * 2 + 1] = now.has(p) ? 1 : 0;
+      this.attr.addUpdateRange(p * 2 + 1, 1);
+      this.attr.needsUpdate = true;
+    }
+    this.restless = now;
   }
 
   /** Flash one part in a colour a few times. Up to four at once; the oldest gives way. */

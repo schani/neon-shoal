@@ -93,6 +93,7 @@ try {
     const r = (report.edits = await run('edits', Number(o.edits)));
     console.log(`\n== edits: call p50 ${f(r.apply.p50)} p95 ${f(r.apply.p95)} max ${f(r.apply.max)} ms | frame with it p50 ${f(r.frame.p50)} max ${f(r.frame.max)} ms | uploads p50 ${(r.bytes.p50 / 1024).toFixed(0)} KB max ${(r.bytes.max / 1024).toFixed(0)} KB${r.pipelines.length ? ` | COMPILED: ${r.pipelines.join(', ')}` : ''}`);
     console.log('   ', Object.entries(r.parts).sort((a, b) => b[1] - a[1]).filter(([, v]) => v > 0.05).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '));
+    console.log('    uploads, KB an edit:', r.into.map(([k, v]) => `${k} ${(v / 1024).toFixed(0)}`).join(', '));
   }
   if (o.memory) {
     report.heapPerFrame = await run('heap', 60);

@@ -162,6 +162,8 @@ export interface Rules<K extends string = string> {
   /** What a door out onto a neighbour's roof or a terrace is. */
   door: K;
   features?: readonly FeatureRule<K>[];
+  /** Chance that a zone goes on as the one below it was laid out. */
+  steady?: number;
   events: readonly EventRule<K>[];
   /** Share of openings somebody has altered or added to, 0.5 unless given. */
   altered?: number;

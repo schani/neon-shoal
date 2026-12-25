@@ -1,5 +1,5 @@
 import { StorageInstancedBufferAttribute } from 'three/webgpu';
-import { attribute, exp, float, Fn, If, positionLocal, storage } from 'three/tsl';
+import { attribute, exp, float, Fn, If, positionLocal, sin, storage } from 'three/tsl';
 import { G } from '../globals';
 import type { N } from '../nodes';
 
@@ -8,6 +8,9 @@ const RISEN = 0.8;
 const AWAKE = 1.6;
 /** Eagerness of the rise, 1/s. */
 const PULL = 9;
+/** Seconds until a part has sunk away, and the share of them in which it rises a little, so that the eye is on it. */
+export const SUNK = 0.55;
+const HOP = 0.18;
 
 /** How a tube comes on: seconds after it is switched, and brightness from then on. */
 const FLICKER = [[0, 0.7], [0.05, 0.04], [0.16, 0.9], [0.2, 0.12], [0.36, 0.8], [0.4, 0.5], [0.46, 1]] as const;
@@ -18,9 +21,9 @@ export const wakeAt = (age: number, seed: number): number => FLICKER.findLast(([
 /** Stable 0..1 per part. */
 export const partSeed = (part: number): number => (part * 0.6180339887) % 1;
 
-/** New parts of the city, run in the vertex shader: they come up out of what lies below them, and then their lights flicker on. */
+/** New parts of the city, run in the vertex shader: they come up out of what lies below them, and then their lights flicker on. Some sink away again. */
 export class PartAnim {
-  /** Per part: metres it has to rise, height of its foot, unused, time it starts. */
+  /** Per part: metres it has to rise, height of its foot, whether it sinks, time it starts. */
   private readonly data: Float32Array;
   private readonly attr: StorageInstancedBufferAttribute;
 
@@ -28,10 +31,21 @@ export class PartAnim {
     this.data = new Float32Array(count * 4);
     for (let i = 0; i < count; i++) this.data[i * 4 + 3] = -1e3;
     this.attr = new StorageInstancedBufferAttribute(this.data, 4);
+    this.attr.name = 'Part animation';
   }
 
   raise(part: number, foot: number, height: number, delay: number): void {
-    this.data.set([height, foot, 0, G.time.value + delay], part * 4);
+    this.write(part, [height, foot, 0, G.time.value + delay]);
+  }
+
+  /** Down to the foot, flat, until it is raised again. */
+  sink(part: number, foot: number): void {
+    this.write(part, [0, foot, 1, G.time.value]);
+  }
+
+  private write(part: number, row: readonly number[]): void {
+    this.data.set(row, part * 4);
+    this.attr.addUpdateRange(part * 4, 4);
     this.attr.needsUpdate = true;
   }
 
@@ -45,7 +59,11 @@ export class PartAnim {
       const p: N = this.of(part).toVar();
       const t: N = G.time.sub(p.w).toVar();
       const out: N = at.toVar();
-      If(t.lessThan(RISEN), () => {
+      If(p.z.greaterThan(0), () => {
+        const s: N = t.div(SUNK).toVar();
+        const tall: N = s.sub(HOP).max(0).pow(2).mul(1.5).oneMinus().add(sin(s.div(HOP).min(1).mul(Math.PI)).mul(0.05)).max(0);
+        out.y.assign(out.y.sub(p.y).mul(tall).add(p.y));
+      }).ElseIf(t.lessThan(RISEN), () => {
         const s: N = t.max(0).mul(PULL).toVar();
         const sunk: N = exp(s.negate()).mul(s.add(1)).mul(p.x);
         // What is still below the foot lies flat on it.
@@ -58,9 +76,10 @@ export class PartAnim {
   /** Shader: `wakeAt` of a part. */
   wake(part: N, seed: N): N {
     return Fn(() => {
-      const t: N = G.time.sub(this.of(part).w).toVar();
+      const p: N = this.of(part).toVar();
+      const t: N = G.time.sub(p.w).toVar();
       const on: N = float(1).toVar();
-      If(t.lessThan(AWAKE), () => {
+      If(t.lessThan(AWAKE).and(p.z.equal(0)), () => {
         const a: N = t.sub(switched(0)).sub(seed.mul(switched(1) - switched(0))).toVar();
         on.assign(0);
         for (const [from, v] of FLICKER) on.assign(a.greaterThanEqual(from).select(float(v), on));

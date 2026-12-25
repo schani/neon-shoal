@@ -53,6 +53,13 @@ function origin(town: Town, c: WallCtx): number {
   return run.walls.find((s) => s.cell === cell && s.edge === edge)!.u0 + (lx - verts[v]!) * rx + (lz - verts[v + 1]!) * rz;
 }
 
+type Ends = readonly [left: number, right: number];
+/** Where it meets the walls beside it, as both of them reckon. */
+function endsOf<K extends string>({ run }: Facade<K>, { wall }: WallCtx, u: number): Ends {
+  const s = run.walls.find((o) => o.cell === wall.cell && o.edge === wall.edge)!;
+  return [s.u0 - u, s.u1 - u];
+}
+
 const moved = (r: Rect, dx: number): Rect => ({ x0: r.x0 - dx, x1: r.x1 - dx, y0: r.y0, y1: r.y1 });
 
 /** This wall's part of the building's façade: solved once for the building, then fitted to what stands around this wall. */
@@ -100,27 +107,31 @@ const airOf = (c: WallCtx, on: Opening['on']): number => Math.min(c.opposite, on
 /** Room to stand out by `reach`. */
 const free = (c: WallCtx, reach: number, on: Opening['on']): boolean => c.rise === 0 && (c.level === 1 || !c.wall.walkOut) && airOf(c, on) > reach + 2.6;
 
-/** Cut something to this wall, whether it stands out by `reach` or lies back by less than 0. Null if too little is left. */
-function clip<T extends Rect & { on: Opening['on']; whole: Rect }>(c: WallCtx, it: T, least: number, reach = 0): T | null {
+/** What reaches less than this past a joint ends there. */
+const SLIVER = 0.05;
+/** Cut something to this wall, joined to the next ones at `ends`, whether it stands out by `reach` or lies back by less than 0. Null if too little is left. */
+function clip<T extends Rect & { on: Opening['on']; whole: Rect }>(c: WallCtx, ends: Ends, it: T, least: number, reach = 0): T | null {
   const on = { ...it.on };
   const [near, far] = reach > 0 ? clearSpan(c, reach, PAD) : [PAD + Math.max(0, -c.ml * reach), c.w - PAD - Math.max(0, -c.mr * reach)];
   const out = { ...it, on };
-  if (it.x0 < 0 && it.x1 > 0 && goesOn(c, 0)) [out.x0, on.l] = [0, true];
+  const crosses = (x: number) => it.x0 < x - SLIVER && it.x1 > x + SLIVER;
+  if (crosses(ends[0]) && goesOn(c, 0)) [out.x0, on.l] = [0, true];
   else out.x0 = Math.max(it.x0, near);
-  if (it.x1 > c.w && it.x0 < c.w && goesOn(c, 1)) [out.x1, on.r] = [c.w, true];
+  if (crosses(ends[1]) && goesOn(c, 1)) [out.x1, on.r] = [c.w, true];
   else out.x1 = Math.min(it.x1, far);
-  return out.x1 - out.x0 < (on.l || on.r ? 0.02 : least) ? null : out;
+  return out.x1 - out.x0 < (on.l || on.r ? 0.01 : least) ? null : out;
 }
 
 function fit<K extends string>(c: WallCtx, facade: Facade<K>, row: Row<K>, u: number): Opening<K>[] {
   const { rules } = facade;
   const low = c.rise > 0 ? c.rise + 0.22 : 0;
+  const ends = endsOf(facade, c, u);
   return row.openings.flatMap((o): Opening<K>[] => {
     const at = { ...o, ...moved(o, u), whole: moved(o, u), acts: o.acts.map((a) => ({ ...a })) };
     if (at.x1 < 0 || at.x0 > c.w) return [];
     const rule = rules.openings[o.kind];
     let kind = o.kind;
-    let cut = clip(c, at, rule.least ?? 0.45, o.reach);
+    let cut = clip(c, ends, at, rule.least ?? 0.45, o.reach);
     // No room to stand out, or a roof leaning on the wall where its foot would be.
     if (rule.reach && (!cut || !free(c, o.reach, cut.on))) {
       if (!rule.instead) return [];
@@ -129,7 +140,7 @@ function fit<K extends string>(c: WallCtx, facade: Facade<K>, row: Row<K>, u: nu
       const wide = flat.width === 'bay' ? at.x1 - at.x0 : Math.min(at.x1 - at.x0, lerp(flat.width, o.r(40)));
       const m = (at.x0 + at.x1) / 2;
       Object.assign(at, { x0: m - wide / 2, x1: m + wide / 2, y0: lerp(flat.sill, o.r(41)), y1: lerp(flat.head, o.r(42)), reach: 0 });
-      cut = clip(c, at, flat.least ?? 0.45);
+      cut = clip(c, ends, at, flat.least ?? 0.45);
     }
     if (!cut) return [];
     if (cut.y0 < low) [cut.y0, cut.y1] = [low, Math.max(cut.y1, low + 0.5)];
@@ -145,7 +156,7 @@ function pass<K extends string>(c: WallCtx, facade: Facade<K>, f: Feature<K>, u:
   const at = { ...f, ...moved(f, u), whole: moved(f.whole, u), y0: Math.max(0, f.y0), y1: Math.min(c.h, f.y1) };
   if (at.x1 < 0 || at.x0 > c.w || at.y1 - at.y0 < 0.05) return [];
   const wide = at.x1 - at.x0;
-  const cut = clip(c, at, Math.min(wide, 0.6) * 0.8, f.z);
+  const cut = clip(c, endsOf(facade, c, u), at, Math.min(wide, 0.6) * 0.8, f.z);
   if (!cut) return [];
   // The other half must be there and as tall, or its end would stand open.
   for (const side of [0, 1] as const)

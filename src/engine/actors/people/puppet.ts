@@ -1,5 +1,5 @@
 import { type Avatar, type Clip, legOf } from './assets';
-import { CARRY, CHANNELS, Take } from './poser';
+import { CHANNELS, Hold, holds } from './poser';
 
 /** Seconds a change of clip takes. */
 const FADE = 0.35;
@@ -7,6 +7,12 @@ const FADE = 0.35;
 interface Track {
   clip: number;
   frame: number;
+}
+/** What a hand does, and how far it has got there. */
+interface Hand {
+  hold: number;
+  weight: number;
+  want: number;
 }
 
 /** Plays clips on one body: cross-fades, feet that match the ground, arms taken over for things in hand. */
@@ -29,14 +35,18 @@ export class Puppet {
   soaked = 1;
   /** Light of a screen in the hand. */
   screen = 0;
-  /** Something hangs from the right hand. */
-  carries = false;
+  /** Of shoulders and hips; how bent by age; drawn in against the rain. */
+  breadth = 1;
+  stoop = 0;
+  hunch = 0;
   /** How far the umbrella is open. */
   open = 0;
   private a: Track = { clip: 0, frame: 0 };
   private b: Track = { clip: 0, frame: 0 };
   private mix = 1;
-  private arms: Track & { take: number; weight: number; want: number } = { clip: 0, frame: 0, take: Take.right, weight: 0, want: 0 };
+  private arms: Track = { clip: 0, frame: 0 };
+  private readonly right: Hand = { hold: 0, weight: 0, want: 0 };
+  private readonly left: Hand = { hold: 0, weight: 0, want: 0 };
   private readonly leg: number;
 
   constructor(
@@ -81,23 +91,21 @@ export class Puppet {
     this.mix = this.mix > 0.5 ? 0 : 1 - this.mix;
   }
 
-  /** Hand some bones to another clip, or give them back with weight 0. */
-  hold(take: number, clip: number, weight = 1): void {
-    if (weight > 0) {
-      if (this.arms.clip !== clip || this.arms.take !== take) {
-        if (this.arms.weight > 0.05) {
-          // Lower the arms first.
-          this.arms.want = 0;
-          return;
-        }
-        this.arms = { clip, frame: (this.seed * 331) % this.clips[clip]!.count, take, weight: this.arms.weight, want: weight };
-      }
+  /** What the hands do from now on (see Hold), and the clip for those that follow one. */
+  hold(right: number, left: number, clip: number): void {
+    const stale = this.arms.clip !== clip;
+    for (const [hand, hold] of [[this.right, right], [this.left, left]] as const) {
+      // Whatever it did comes to an end first.
+      if (hand.hold !== hold || (hold === Hold.clip && stale)) hand.want = 0;
+      if (hand.weight < 0.05) hand.hold = hold;
+      if (hand.hold === hold && !(hold === Hold.clip && stale)) hand.want = hold ? 1 : 0;
     }
-    this.arms.want = weight;
+    if (stale && [this.right, this.left].every((h) => h.hold !== Hold.clip || h.weight < 0.05)) this.arms = { clip, frame: (this.seed * 331) % this.clips[clip]!.count };
   }
 
-  get holding(): number {
-    return this.arms.weight;
+  /** How far a hand has got with something. */
+  holding(hold: number): number {
+    return Math.max(...[this.right, this.left].map((h) => (h.hold === hold ? h.weight : 0)));
   }
 
   advance(dt: number): void {
@@ -110,22 +118,23 @@ export class Puppet {
     }
     const w = this.arms;
     w.frame = (w.frame + dt * this.clips[w.clip]!.fps) % this.clips[w.clip]!.count;
-    w.weight += Math.max(-dt * 3, Math.min(dt * 3, w.want - w.weight));
+    for (const h of [this.right, this.left]) h.weight += Math.max(-dt * 3, Math.min(dt * 3, h.want - h.weight));
   }
 
   write(m: Float32Array, i: number): void {
     let k = i * CHANNELS * 4;
-    const { a, b, arms: c } = this;
+    const { a, b, arms: c, right, left } = this;
     const eased = this.mix * this.mix * (3 - 2 * this.mix);
-    const reach = c.weight * c.weight * (3 - 2 * c.weight);
+    const reach = ({ weight }: Hand): number => weight * weight * (3 - 2 * weight);
     for (const v of [
       this.x, this.y, this.z, this.yaw,
       this.size, this.girth, this.seed, this.avatar,
       a.clip, a.frame, b.clip, b.frame,
-      eased, c.clip, c.frame, reach,
-      c.take + (this.carries ? CARRY : 0), this.lookYaw, this.lookPitch, this.talk,
+      eased, c.clip, c.frame, reach(right),
+      holds(right.hold, left.hold), this.lookYaw, this.lookPitch, this.talk,
       this.speed, Math.max(-0.08, Math.min(0.08, this.turn * this.speed * 0.03)), this.coat, this.seated,
       this.presence, this.soaked, this.screen, this.open,
+      this.stoop, this.breadth, this.hunch, reach(left),
     ])
       m[k++] = v;
   }

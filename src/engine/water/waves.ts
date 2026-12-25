@@ -13,8 +13,8 @@ const HALF = FREQS / 2;
 
 /** Patches from long swell to ripples. Slopes are RMS, calm and in a storm. */
 const BANDS: readonly (Band & { calm: number; storm: number })[] = [
-  { span: 173, turn: 0.21, longest: 62, shortest: 5.6, spread: 5, calm: 0.007, storm: 0.165 },
-  { span: 32.3, turn: -0.47, longest: 6.2, shortest: 1.05, spread: 2.2, calm: 0.024, storm: 0.13 },
+  { span: 173, turn: 0.21, longest: 62, shortest: 5.6, spread: 2.6, calm: 0.0032, storm: 0.165 },
+  { span: 21.7, turn: -0.47, longest: 4.1, shortest: 0.71, spread: 1.4, calm: 0.026, storm: 0.13 },
   { span: 8.7, turn: 0.95, longest: 1.2, shortest: 0.28, spread: 1.2, calm: 0.044, storm: 0.1 },
 ];
 
