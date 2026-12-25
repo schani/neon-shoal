@@ -20,12 +20,19 @@ export function colorTarget(name: string, { type = HalfFloatType, format, neares
   return t;
 }
 
-/** `renderer.compileAsync` for a render target with depth: it assumes the canvas' depth setting, and ours has none. */
-export function compileWithDepth(renderer: WebGPURenderer, scene: Scene, camera: Camera): Promise<unknown> {
+/**
+ * `renderer.compileAsync` for a render target with depth: it assumes the canvas' depth setting, and ours has none.
+ * `prepare` sets the renderer up and returns the way back, which waits for the last pipeline.
+ */
+export async function compileWithDepth(renderer: WebGPURenderer, scene: Scene, camera: Camera, prepare: () => () => void): Promise<void> {
+  const restore = prepare();
   renderer.depth = true;
-  const done = renderer.compileAsync(scene, camera);
-  renderer.depth = false;
-  return done;
+  try {
+    await renderer.compileAsync(scene, camera);
+  } finally {
+    renderer.depth = false;
+    restore();
+  }
 }
 
 /** Texture node whose `.value` can be swapped between frames. */

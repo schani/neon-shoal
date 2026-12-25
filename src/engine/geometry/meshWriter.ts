@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Matrix4, Quaternion } from 'three/webg
 import type { Wall } from '../../model';
 import type { Light, LightKind } from '../lights/light';
 import type { PropName, PropRef } from '../props/catalog';
+import { kit, type RunKit } from '../props/runs';
 
 /**
  * Surface ids understood by the city material: scanned materials at true scale unless noted. UVs are in metres, u along the
@@ -299,7 +300,11 @@ export interface PropOptions {
   tint?: number;
   seed?: number;
   wear?: number;
+  /** Lit bulbs, tubes and panels: 1 is a normal lamp. Add a light() for what it throws on its surroundings. */
+  glow?: number;
+  mode?: 0 | 1 | 2;
 }
+export type RunOptions = Omit<PropOptions, 'yaw' | 'scale' | 'glow' | 'mode'>;
 
 export interface LightOptions {
   color: number;
@@ -679,10 +684,50 @@ export class MeshWriter {
   }
 
   /** Place a scanned model; its origin and front follow the catalogue. */
-  prop(name: PropName, x: number, y: number, z: number, { yaw = 0, scale = 1, tint = 0xffffff, seed = 0, wear = 0.4 }: PropOptions = {}): this {
+  prop(name: PropName, x: number, y: number, z: number, { yaw = 0, scale = 1, tint = 0xffffff, seed = 0, wear = 0.4, glow = 0, mode = 1 }: PropOptions = {}): this {
     const p = this.point(x, y, z);
-    this.props.push({ name, x: p[0], y: p[1], z: p[2], q: this.quaternion(yaw), scale, tint, seed, wear, part: this.part });
+    this.props.push({ name, x: p[0], y: p[1], z: p[2], q: this.quaternion(yaw), scale, stretch: 1, tint, seed, wear, glow, mode, part: this.part });
     return this;
+  }
+
+  /** Lay a pipe, duct or conduit along a local path, with elbows at its corners. Right angles only. */
+  run(name: RunKit, path: readonly V3[], { tint = 0xffffff, seed = 0, wear = 0.4 }: RunOptions = {}): this {
+    const { straight, length, elbow, reach } = kit(name);
+    const place = (piece: PropName, at: V3, y: V3, x: V3, stretch: number) => {
+      this.push().translate(...at);
+      const [wx, wy] = [this.axis(x), this.axis(y)];
+      this.setAxes(...wx, ...wy, wx[1] * wy[2] - wx[2] * wy[1], wx[2] * wy[0] - wx[0] * wy[2], wx[0] * wy[1] - wx[1] * wy[0]);
+      this.props.push({ name: piece, x: this.o[0]!, y: this.o[1]!, z: this.o[2]!, q: this.quaternion(0), scale: 1, stretch, tint, seed, wear, glow: 0, mode: 0, part: this.part });
+      this.pop();
+    };
+    const dirs = path.slice(1).map((b, i) => unit(b, path[i]!));
+    dirs.forEach((d, i) => {
+      const [a, b] = [path[i]!, path[i + 1]!];
+      const next = elbow && i + 1 < dirs.length ? dirs[i + 1]! : null;
+      const from = i > 0 && elbow ? reach : 0;
+      const span = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) - from - (next ? reach : 0);
+      // Keep the face that is z in the kit towards the frame's +z, i.e. away from the wall.
+      const side: V3 = Math.abs(d[2]) > 0.9 ? [1, 0, 0] : cross(d, [0, 0, 1]);
+      const n = Math.max(1, Math.round(span / length));
+      if (span > 0.02) for (let k = 0; k < n; k++) place(straight, along(a, d, from + (span * k) / n), d, side, span / (n * length));
+      if (next) place(elbow!, along(b, d, -reach), d, next, 1);
+    });
+    return this;
+  }
+
+  /** Cable hanging between two local points: `sag` metres below the chord at its middle. */
+  cable(from: V3, to: V3, sag: number, radius = 0.012, seg = 5): this {
+    const chord = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+    const n = Math.max(4, Math.min(24, Math.ceil(chord / 0.5 + sag * 4)));
+    // The droop is a catenary normalised to depth 1; slack cables hang deeper towards the middle.
+    const k = Math.max(0.3, (4 * sag) / Math.max(chord, 0.01));
+    const deep = Math.cosh(k) - 1;
+    const path = Array.from({ length: n + 1 }, (_, i): V3 => {
+      const t = i / n;
+      const droop = sag * (1 - (Math.cosh(k * (2 * t - 1)) - 1) / deep);
+      return [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t - droop, from[2] + (to[2] - from[2]) * t];
+    });
+    return this.tube(path, radius, seg);
   }
 
   /** Record a lamp that lights surfaces directly. Draw its fixture and any glowing face separately. */
@@ -762,6 +807,13 @@ export class MeshWriter {
   }
 }
 
+const unit = (b: V3, a: V3): V3 => {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
+  const l = Math.hypot(...d) || 1;
+  return [d[0] / l, d[1] / l, d[2] / l];
+};
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const along = (p: V3, d: V3, t: number): V3 => [p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t];
 const byte = (v: number): number => Math.max(0, Math.min(255, Math.round(v * 255)));
 
 const LAYOUT = ['position', 'uv', 'normal', 'tint', 'data', 'part'] as const;

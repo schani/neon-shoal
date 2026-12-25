@@ -1,0 +1,90 @@
+import type { PerspectiveCamera, RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
+import type { N } from '../nodes';
+import type { Exposure } from './exposure';
+import { GREY } from './film';
+import { colorTarget, ScreenPass, tap } from './screenPass';
+import { exp2, float, Fn, int, log2, luminance, sqrt, texture, uv, vec2, vec4 } from './tsl';
+
+/** Contrast between large areas above and below the comfortable range; detail inside them is untouched. */
+const HIGHLIGHTS = 0.62;
+const SHADOWS = 0.82;
+/** That range, in stops around middle grey. */
+const FLOOR = -3.6;
+const CEILING = 0.6;
+/** Variations smaller than about this many stops count as detail. */
+const DETAIL = 1.1;
+
+const logLight = (c: N): N => log2(luminance(c).max(1e-6));
+
+/**
+ * Dodging and burning. A guided filter splits the image into large areas and detail without halos; the areas are then
+ * brought closer together, so a shop interior and the street beside it both hold.
+ */
+export class LocalExposure {
+  private readonly moments = colorTarget('Local exposure moments');
+  private readonly guide = colorTarget('Local exposure');
+  private readonly measure: ScreenPass;
+  private readonly fit: ScreenPass;
+
+  /** `source` is a small copy of the frame. */
+  constructor(source: Texture) {
+    const moments: N = texture(this.moments.texture);
+    this.measure = new ScreenPass('Local exposure moments', this.blur(texture(source), (c) => {
+      const l: N = logLight(c.rgb).toVar();
+      return vec4(l, l.mul(l), 0, 0);
+    }));
+    this.fit = new ScreenPass('Local exposure', this.blur(moments, (m) => {
+      const spread: N = m.y.sub(m.x.mul(m.x)).max(0).toVar();
+      const a: N = spread.div(spread.add(DETAIL * DETAIL)).toVar();
+      return vec4(a, m.x.mul(a.oneMinus()), 0, 0);
+    }));
+  }
+
+  render(renderer: WebGPURenderer, camera: PerspectiveCamera): void {
+    this.measure.render(renderer, this.moments, camera);
+    this.fit.render(renderer, this.guide, camera);
+  }
+
+  resize(width: number, height: number): void {
+    for (const t of [this.moments, this.guide]) t.setSize(Math.max(2, width >> 4), Math.max(2, height >> 4));
+  }
+
+  /** Multiplier for unexposed scene colour `c` at `at`. */
+  factor(c: N, at: N, exposure: Exposure): N {
+    const line: N = tap(texture(this.guide.texture), at).xy.toVar();
+    const area: N = line.x.mul(logLight(c)).add(line.y).add(log2(exposure.value.div(GREY))).toVar();
+    const soft = (x: N): N => x.add(sqrt(x.mul(x).add(0.6))).mul(0.5);
+    const burn: N = soft(area.sub(CEILING)).mul(HIGHLIGHTS - 1);
+    const dodge: N = soft(float(FLOOR).sub(area)).min(3).mul(1 - SHADOWS);
+    return exp2(burn.add(dodge));
+  }
+
+  passes(): [ScreenPass, RenderTarget][] {
+    return [[this.measure, this.moments], [this.fit, this.guide]];
+  }
+
+  dispose(): void {
+    for (const [p, t] of this.passes()) {
+      p.dispose();
+      t.dispose();
+    }
+  }
+
+  /** Gaussian over 25 taps of `of(texel)`, two texels apart. */
+  private blur(source: N, of: (c: N) => N): N {
+    return Fn(() => {
+      const here: N = uv().toVar();
+      const px: N = vec2(1).div(vec2(source.size(int(0)))).toVar();
+      const sum: N = vec4(0).toVar();
+      let total = 0;
+      for (let y = -2; y <= 2; y++) {
+        for (let x = -2; x <= 2; x++) {
+          const w = Math.exp(-(x * x + y * y) / 4.5);
+          sum.addAssign(of(tap(source, here.add(vec2(x * 2, y * 2).mul(px)))).mul(w));
+          total += w;
+        }
+      }
+      return sum.div(total);
+    })();
+  }
+}

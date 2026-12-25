@@ -1,65 +1,73 @@
 import type { PerspectiveCamera, RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
 import type { N } from '../nodes';
+import type { DepthOfFieldPass } from './depthOfField';
+import type { Exposure } from './exposure';
+import { GREY } from './film';
 import { colorTarget, input, ScreenPass, tap } from './screenPass';
-import { float, Fn, int, luminance, max, mix, texture, uniform, uv, vec2, vec3, vec4 } from './tsl';
+import { float, Fn, int, max, mix, texture, uniform, uv, vec2, vec3, vec4 } from './tsl';
 
-const LEVELS = 6;
+const LEVELS = 7;
+/** Share of each level that comes from the next wider one: slow fall-off, like light scattered inside a lens. */
+const SPREAD = 0.74;
+/** The same for halation, which stays close to its source. */
+const HALO = [0.9, 0.72, 0.4, 0.15, 0, 0] as const;
+/** Exposed values, as multiples of middle grey, above which film base reflects and anamorphic glass flares. */
+const HALATES = 9;
+const FLARES = 90;
 
 const texelOf = (t: N): N => vec2(1).div(vec2(t.size(int(0))));
 
 /**
- * Physically plausible glare: the frame is blurred at six scales and mixed back without a threshold.
- * The brightest pixels additionally smear into horizontal anamorphic streaks.
+ * Light that goes astray in the lens and in the film. The frame is blurred at seven scales and mixed back without a
+ * threshold, so energy is kept. Alpha carries halation: red light that passes the film, bounces off its base and
+ * exposes the layers again, around highlights only.
+ * The very brightest points additionally smear into horizontal anamorphic streaks.
  */
-export class BloomPass {
-  private readonly down = Array.from({ length: LEVELS }, (_, i) => colorTarget(`Bloom down ${i}`));
-  private readonly up = Array.from({ length: LEVELS - 1 }, (_, i) => colorTarget(`Bloom up ${i}`));
+export class GlarePass {
+  private readonly down = Array.from({ length: LEVELS }, (_, i) => colorTarget(`Glare down ${i}`));
+  private readonly up = Array.from({ length: LEVELS - 1 }, (_, i) => colorTarget(`Glare up ${i}`));
   private readonly streaks = [0, 1, 2].map((i) => colorTarget(`Streak ${i}`));
   private readonly downPasses: ScreenPass[];
   private readonly upPasses: ScreenPass[];
   private readonly streakPasses: ScreenPass[];
   private readonly sharp: N;
-  private readonly blurred: N;
   readonly streaksOn: N = uniform(1);
 
-  /** `blurred` is the depth-of-field layer at half resolution, premixed by its alpha. */
-  constructor(sharp: Texture, blurred: Texture) {
+  constructor(sharp: Texture, dof: DepthOfFieldPass, exposure: Exposure) {
     this.sharp = input(sharp);
-    this.blurred = input(blurred);
-    this.downPasses = this.down.map((_, i) => new ScreenPass(`Bloom down ${i}`, i ? this.downNode(texture(this.down[i - 1]!.texture)) : this.firstNode()));
+    this.downPasses = this.down.map((_, i) => new ScreenPass(`Glare down ${i}`, i ? this.downNode(texture(this.down[i - 1]!.texture)) : this.firstNode(dof, exposure)));
     this.upPasses = this.up.map((_, i) => {
       const smaller = i === LEVELS - 2 ? this.down[LEVELS - 1]! : this.up[i + 1]!;
-      return new ScreenPass(`Bloom up ${i}`, this.upNode(texture(smaller.texture), texture(this.down[i]!.texture)));
+      return new ScreenPass(`Glare up ${i}`, this.upNode(texture(smaller.texture), texture(this.down[i]!.texture), HALO[i]!));
     });
-    this.streakPasses = this.streaks.map((_, i) => new ScreenPass(`Streak ${i}`, this.streakNode(texture(i ? this.streaks[i - 1]!.texture : this.down[2]!.texture), i)));
+    this.streakPasses = this.streaks.map((_, i) => new ScreenPass(`Streak ${i}`, this.streakNode(texture(i ? this.streaks[i - 1]!.texture : this.down[1]!.texture), i, exposure)));
   }
 
-  /** Wide, normalised glare. */
+  /** Wide, normalised glare. a: exposed halation. */
   get texture(): Texture {
     return this.up[0]!.texture;
   }
   get streakTexture(): Texture {
     return this.streaks[2]!.texture;
   }
-  /** 1/16 resolution copy for metering. */
-  get meter(): Texture {
-    return this.down[3]!.texture;
+  /** Half-resolution copy of the frame. */
+  get half(): Texture {
+    return this.down[0]!.texture;
   }
-  /** Very soft copy for local exposure. */
-  get ambient(): Texture {
-    return this.up[3]!.texture;
+  /** 1/16 resolution copy of the frame. */
+  get small(): Texture {
+    return this.down[3]!.texture;
   }
 
   resize(width: number, height: number): void {
     const size = (i: number): [number, number] => [Math.max(2, width >> (i + 1)), Math.max(2, height >> (i + 1))];
     this.down.forEach((t, i) => t.setSize(...size(i)));
     this.up.forEach((t, i) => t.setSize(...size(i)));
-    for (const t of this.streaks) t.setSize(...size(2));
+    for (const t of this.streaks) t.setSize(size(3)[0], size(1)[1]);
   }
 
-  render(renderer: WebGPURenderer, camera: PerspectiveCamera, sharp: Texture, blurred: Texture): void {
+  render(renderer: WebGPURenderer, camera: PerspectiveCamera, sharp: Texture): void {
     this.sharp.value = sharp;
-    this.blurred.value = blurred;
     this.downPasses.forEach((p, i) => p.render(renderer, this.down[i]!, camera));
     for (let i = LEVELS - 2; i >= 0; i--) this.upPasses[i]!.render(renderer, this.up[i]!, camera);
     if (this.streaksOn.value) this.streakPasses.forEach((p, i) => p.render(renderer, this.streaks[i]!, camera));
@@ -85,25 +93,27 @@ export class BloomPass {
     const at = (x: number, y: number): N => read(vec2(x, y)).toVar();
     const c = [at(-2, -2), at(0, -2), at(2, -2), at(-1, -1), at(1, -1), at(-2, 0), at(0, 0), at(2, 0), at(-1, 1), at(1, 1), at(-2, 2), at(0, 2), at(2, 2)] as N[];
     const groups: [number, number[]][] = [[0.5, [3, 4, 8, 9]], [0.125, [0, 1, 5, 6]], [0.125, [1, 2, 6, 7]], [0.125, [5, 6, 10, 11]], [0.125, [6, 7, 11, 12]]];
-    const sum: N = vec3(0).toVar();
+    const sum: N = vec4(0).toVar();
     const total: N = float(0).toVar();
     for (const [w, ids] of groups) {
       const mean: N = ids.map((i) => c[i]!).reduce((a, b) => a.add(b)).mul(0.25).toVar();
-      const k: N = weigh ? float(w).div(luminance(mean).mul(0.25).add(1)) : float(w);
+      const k: N = weigh ? float(w).div(mean.a.mul(0.002).add(1)) : float(w);
       sum.addAssign(mean.mul(k));
       total.addAssign(k);
     }
-    return vec4(sum.div(total), 1);
+    return sum.div(total);
   }
 
-  private firstNode(): N {
+  private firstNode(dof: DepthOfFieldPass, exposure: Exposure): N {
     return Fn(() => {
       const here: N = uv().toVar();
       const px: N = texelOf(this.sharp).toVar();
+      const gain: N = exposure.value.div(GREY).toVar();
       return this.boxes((o) => {
         const q: N = here.add(o.mul(px)).toVar();
-        const soft: N = tap(this.blurred, q).toVar();
-        return mix(tap(this.sharp, q).rgb, soft.rgb, soft.a);
+        const c: N = dof.compose(tap(this.sharp, q), q).toVar();
+        const over: N = c.r.mul(gain).sub(HALATES).max(0);
+        return vec4(c, over.div(over.mul(0.004).add(1)));
       }, true);
     })();
   }
@@ -112,36 +122,37 @@ export class BloomPass {
     return Fn(() => {
       const here: N = uv().toVar();
       const px: N = texelOf(source).toVar();
-      return this.boxes((o) => tap(source, here.add(o.mul(px))).rgb, false);
+      return this.boxes((o) => tap(source, here.add(o.mul(px))), false);
     })();
   }
 
-  private upNode(smaller: N, own: N): N {
+  private upNode(smaller: N, own: N, halo: number): N {
     return Fn(() => {
       const here: N = uv().toVar();
       const px: N = texelOf(smaller).toVar();
-      const sum: N = tap(smaller, here).rgb.mul(4).toVar();
+      const sum: N = tap(smaller, here).mul(4).toVar();
       for (const [x, y, w] of [[-1, 0, 2], [1, 0, 2], [0, -1, 2], [0, 1, 2], [-1, -1, 1], [1, -1, 1], [-1, 1, 1], [1, 1, 1]] as const) {
-        sum.addAssign(tap(smaller, here.add(vec2(x, y).mul(px))).rgb.mul(w));
+        sum.addAssign(tap(smaller, here.add(vec2(x, y).mul(px))).mul(w));
       }
-      return vec4(mix(tap(own, here).rgb, sum.div(16), 0.62), 1);
+      return mix(tap(own, here), sum.div(16), vec4(vec3(SPREAD), halo));
     })();
   }
 
   /** Three passes of seven taps, each four times wider, reach a fifth of the frame. */
-  private streakNode(source: N, pass: number): N {
+  private streakNode(source: N, pass: number, exposure: Exposure): N {
     const stride = 4 ** pass;
     return Fn(() => {
       const here: N = uv().toVar();
-      const px: N = texelOf(source).x.toVar();
+      const px: N = pass ? texelOf(source).x.toVar() : texelOf(source).x.mul(4).toVar();
       const sum: N = vec3(0).toVar();
       const total: N = float(0).toVar();
       for (let i = -3; i <= 3; i++) {
-        const w = 0.955 ** Math.abs(i * stride);
+        const w = 0.965 ** Math.abs(i * stride);
         const c: N = tap(source, here.add(vec2(px.mul(i * stride), 0))).rgb.toVar();
         if (pass === 0) {
-          const peak: N = max(c.r, c.g, c.b).toVar();
-          c.mulAssign(peak.sub(2.2).max(0).div(peak.max(1e-3)));
+          const peak: N = max(c.r, c.g, c.b).mul(exposure.value).div(GREY).toVar();
+          const over: N = peak.sub(FLARES).max(0);
+          c.mulAssign(over.div(over.mul(0.002).add(1)).div(peak.max(1e-3)));
         }
         sum.addAssign(c.mul(w));
         total.addAssign(w);

@@ -1,18 +1,27 @@
 import type { PerspectiveCamera, RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
 import type { N } from '../nodes';
+import type { Exposure } from './exposure';
 import { colorTarget, input, ScreenPass, tap } from './screenPass';
 import { clipToUv, linearDepth, V, worldAt } from './view';
-import { exp, float, floor, Fn, If, ivec2, max, mix, sqrt, step, uniform, uv, vec2, vec3, vec4 } from './tsl';
+import { exp, float, floatBitsToUint, floor, Fn, If, ivec2, max, mix, sqrt, step, uint, uniform, uv, vec2, vec3, vec4 } from './tsl';
 
-/** Range compression for filtering: keeps single hot pixels from dominating. Hue is preserved. */
-const compress = (c: N): N => c.div(max(c.r, c.g, c.b).mul(3).add(1)).mul(3);
-const expand = (c: N): N => c.div(max(c.r, c.g, c.b).oneMinus().max(1e-3).mul(3));
+/** Brightest scene value the image holds. */
+const PEAK = 2e4;
+
+/** Range compression for filtering exposed colour above 1 / `k`: keeps single hot pixels from dominating. Hue is preserved. */
+const compress = (c: N, k: N): N => c.div(max(c.r, c.g, c.b).mul(k).add(1));
+const expand = (c: N, k: N): N => c.div(max(c.r, c.g, c.b).mul(k).oneMinus().max(1e-4));
 
 const toYCoCg = (c: N): N => vec3(c.r.mul(0.25).add(c.g.mul(0.5)).add(c.b.mul(0.25)), c.r.mul(0.5).sub(c.b.mul(0.5)), c.g.mul(0.5).sub(c.r.mul(0.25)).sub(c.b.mul(0.25)));
 const fromYCoCg = (c: N): N => vec3(c.x.add(c.y).sub(c.z), c.x.add(c.z), c.x.sub(c.y).sub(c.z));
 
+/** Tests the bits, because shader compilers may assume that NaN does not happen. */
+const broken = (v: N): N => floatBitsToUint(v).bitAnd(0x7f800000).equal(uint(0x7f800000));
+const finite = (c: N): N => broken(c).select(vec3(0), c.clamp(0, PEAK));
+
 /**
  * Temporal anti-aliasing and upscaling: jittered low-resolution frames accumulate into an output-resolution image.
+ * Movers are followed by their motion vectors, everything else is reprojected from depth.
  * Alpha carries inverse view depth, resolved like colour, for depth of field and disocclusion tests.
  */
 export class TemporalPass {
@@ -26,9 +35,9 @@ export class TemporalPass {
   /** 1 while accumulating a still: history is trusted without clipping. */
   readonly still: N = uniform(0);
 
-  constructor(color: N, depth: N) {
+  constructor(color: N, depth: N, motion: N, exposure: Exposure) {
     this.history = input(this.b.texture);
-    this.pass = new ScreenPass('Temporal upscale', this.resolve(color, depth));
+    this.pass = new ScreenPass('Temporal upscale', this.resolve(color, depth, motion, exposure.value));
   }
 
   get target(): RenderTarget {
@@ -95,11 +104,14 @@ export class TemporalPass {
       sum.addAssign(tap(this.history, q).mul(w));
       total.addAssign(w);
     }
-    return sum.div(total).max(0);
+    return sum.div(total);
   }
 
-  private resolve(color: N, depth: N): N {
+  private resolve(color: N, depth: N, motion: N, exposed: N): N {
     return Fn(() => {
+      const gain: N = exposed.max(1e-6).toVar();
+      // A still averages light, so bokeh keeps its energy.
+      const k: N = mix(float(1), float(0.03), this.still).toVar();
       const here: N = uv().toVar();
       const p: N = here.mul(V.size).toVar();
       const nearest: N = floor(p.add(V.jitter)).toVar();
@@ -114,14 +126,14 @@ export class TemporalPass {
       const lo: N = vec4(1e4).toVar();
       const hi: N = vec4(-1e4).toVar();
       const front: N = float(1).toVar();
-      const frontAt: N = vec2(0).toVar();
+      const frontAt: N = nearest.clamp(vec2(0), last).toVar();
       const reactive: N = float(0).toVar();
 
       for (let y = -1; y <= 1; y++) {
         for (let x = -1; x <= 1; x++) {
           const at: N = nearest.add(vec2(x, y)).clamp(vec2(0), last).toVar();
           const raw: N = color.load(ivec2(at)).toVar();
-          const c: N = toYCoCg(compress(raw.rgb.greaterThan(0).select(raw.rgb.min(4e3), vec3(0)))).toVar();
+          const c: N = toYCoCg(compress(finite(raw.rgb).mul(gain), k)).toVar();
           const d: N = depth.load(ivec2(at)).r.toVar();
           If(d.lessThan(front), () => {
             front.assign(d);
@@ -148,19 +160,22 @@ export class TemporalPass {
       const mean: N = m1.div(cover.z).toVar();
       const sigma: N = sqrt(m2.div(cover.z).sub(mean.mul(mean)).max(0)).toVar();
       const world: N = worldAt(frontAt.add(0.5).div(V.size), front).toVar();
-      const nowUv: N = clipToUv(V.cleanViewProj.mul(vec4(world, 1))).toVar();
       const prevClip: N = V.prevViewProj.mul(vec4(world, 1)).toVar();
-      const velocity: N = nowUv.sub(clipToUv(prevClip)).toVar();
+      const mover: N = motion.load(ivec2(frontAt)).toVar();
+      const moves: N = step(0.5, mover.w).toVar();
+      const velocity: N = mix(clipToUv(V.cleanViewProj.mul(vec4(world, 1))).sub(clipToUv(prevClip)), mover.xy, moves).mul(this.still.oneMinus()).toVar();
       const past: N = here.sub(velocity).toVar();
       const speed: N = velocity.mul(V.outSize).length().toVar();
 
       const old: N = this.sampleHistory(past).toVar();
-      const expected: N = prevClip.w.max(1e-3).reciprocal().toVar();
+      const expected: N = mix(prevClip.w, mover.z, moves).max(1e-3).reciprocal().toVar();
+      const bad: N = broken(old).any().toVar();
+      old.assign(bad.select(vec4(0), old.max(0)));
       const revealed: N = step(expected.mul(1.25).add(5e-4), old.a);
-      const inside: N = step(0, past.x).mul(step(past.x, 1)).mul(step(0, past.y)).mul(step(past.y, 1));
-      const lost: N = max(inside.oneMinus(), this.fresh, revealed.mul(step(0.05, speed))).toVar();
+      const inside: N = step(0, past.x).mul(step(past.x, 1)).mul(step(0, past.y)).mul(step(past.y, 1)).mul(bad.select(float(0), float(1)));
+      const lost: N = max(inside.oneMinus(), this.fresh, revealed.mul(max(step(0.05, speed), moves)).mul(this.still.oneMinus())).toVar();
 
-      const before: N = toYCoCg(compress(old.rgb)).toVar();
+      const before: N = toYCoCg(compress(old.rgb.mul(gain), k)).toVar();
       const calm: N = speed.mul(2).oneMinus().clamp(0, 1).toVar();
       const box: N = sigma.mul(mix(float(1.35), float(2.2), calm)).add(0.002).toVar();
       const delta: N = before.sub(mean).toVar();
@@ -175,8 +190,8 @@ export class TemporalPass {
 
       const base: N = max(this.blend, speed.mul(0.006).min(0.12), reactive.mul(0.12)).toVar();
       const weight: N = mix(base.mul(mix(cover.x.min(1), float(1), this.still)), float(1), lost).clamp(0, 1).toVar();
-      const rgb: N = expand(fromYCoCg(mix(clipped, now.xyz, weight)).clamp(0, 0.99966));
-      return vec4(rgb.min(4e3), mix(old.a.clamp(lo.a, hi.a), now.a, weight));
+      const rgb: N = expand(fromYCoCg(mix(clipped, now.xyz, weight)).max(0), k).div(gain);
+      return vec4(finite(rgb), mix(old.a.clamp(lo.a, hi.a), now.a, weight));
     })();
   }
 }

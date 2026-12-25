@@ -1,54 +1,44 @@
 import { type DirectionalLight, GPUTimer, type PerspectiveCamera, RenderTarget, type Scene, UnsignedByteType, type Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
-import { film } from './develop';
+import { Autofocus } from './autofocus';
+import { focalLength, OVAL } from './depthOfField';
+import { optics } from './develop';
 import { Exposure } from './exposure';
+import { Film } from './film';
 import { Frame, type FrameContext, type Optics } from './frame';
-import { GradeUniforms } from './grades';
 import { FEATURES, type Features, Governor, type Quality } from './quality';
 import { NO_REFLECTION } from './screenLight';
 import { CityShadows } from './shadows';
 
-export { GRADES } from './grades';
+export { GRADES } from './looks';
 export { QUALITIES, type Quality } from './quality';
 
 /** Lens and film settings, animated by the camera rig and photo mode. */
 export interface Lens {
-  /** Focus distance in metres; 0 follows the point of interest. */
+  /** Focus distance in metres; 0 follows whatever fills the middle of the frame, people first. */
   focus: number;
-  /** f-number; larger is sharper. 0 disables depth of field. */
+  /** T-stop on a large-format sensor. 0 keeps everything sharp. */
   aperture: number;
-  /** EV offset on top of auto-exposure. */
+  /** Stops on top of auto-exposure. */
   exposure: number;
-  /** 0..1 strengths. */
-  bloom: number;
+  /** Multipliers on the look of the film. */
+  glare: number;
   vignette: number;
   grain: number;
   aberration: number;
-  /** Only at street level; 1 is a 180° shutter. */
+  /** Share of the frame interval the shutter stays open. */
   motionBlur: number;
   /** Raindrops on the lens. */
   droplets: number;
-  /** Colour grade by name. */
+  /** Film by name, or `neutral` to grade by hour and weather. */
   grade: string;
 }
 
-const defaultLens = (): Lens => ({
-  focus: 0,
-  aperture: 8,
-  exposure: 0,
-  bloom: 0.5,
-  vignette: 0.4,
-  grain: 0.3,
-  aberration: 0.2,
-  motionBlur: 0.4,
-  droplets: 0,
-  grade: 'neutral',
-});
+const defaultLens = (): Lens => ({ focus: 0, aperture: 2, exposure: 0, glare: 1, vignette: 1, grain: 1, aberration: 1, motionBlur: 0.4, droplets: 0, grade: 'neutral' });
 
-/** The world is photographed as if it were this many metres from the lens in orbit, which reads as a miniature. */
-const TABLE_DISTANCE = 2.6;
-const CAPTURE_FRAMES = 48;
+/** Samples in a still: as many as fit the time, within these bounds. */
+const STILL = { least: 40, most: 160, seconds: 7 } as const;
 
 /** Scene → HDR → screen. Owns every full-screen pass, the shadow maps and the frame budget. */
 export class Pipeline {
@@ -60,12 +50,14 @@ export class Pipeline {
   private still: Frame | null = null;
   private readonly ctx: FrameContext;
   private readonly shadows: CityShadows;
-  private readonly grade = new GradeUniforms();
+  private readonly film = new Film();
   private readonly exposure = new Exposure(NO_REFLECTION);
+  private readonly autofocus = new Autofocus();
   private readonly timer: GPUTimer;
   private timing = false;
-  private governor = new Governor();
-  private quality: Quality = 'auto';
+  private quality: Quality = 'high';
+  private governor = new Governor(FEATURES.high);
+  private pinned = 0;
   private width = 1;
   private height = 1;
   private capturing = false;
@@ -77,9 +69,10 @@ export class Pipeline {
     fog: Fog,
     sun: DirectionalLight,
   ) {
-    this.ctx = { renderer, scene, fog, exposure: this.exposure, grade: this.grade };
+    this.ctx = { renderer, scene, fog, exposure: this.exposure, film: this.film, autofocus: this.autofocus.inverse };
     this.shadows = new CityShadows(renderer, scene, sun);
     this.frame = new Frame(this.ctx);
+    this.autofocus.watch(this.frame.depthMap, this.frame.motionMap);
     this.timer = new GPUTimer(renderer);
     this.applyFeatures();
   }
@@ -91,13 +84,26 @@ export class Pipeline {
 
   /** Internal resolution as a fraction of the output. */
   get scale(): number {
-    return this.quality === 'auto' ? this.governor.scale : FEATURES[this.quality].scale;
+    return this.pinned || this.governor.scale;
+  }
+
+  /** Hold the internal resolution at a fraction of the output, for comparable pictures. 0 lets it follow the frame rate. */
+  pin(scale: number): void {
+    this.pinned = scale;
+    this.applyFeatures();
+  }
+
+  /** The next frame has nothing to do with the last one: forget history, expose and focus at once. */
+  cut(): void {
+    this.frame.reset();
+    this.exposure.jump();
+    this.autofocus.jump();
   }
 
   setQuality(q: Quality): void {
     if (q === this.quality) return;
     this.quality = q;
-    this.governor = new Governor();
+    this.governor = new Governor(FEATURES[q]);
     this.applyFeatures();
   }
 
@@ -129,20 +135,27 @@ export class Pipeline {
     void this.timer.end().then((r) => {
       const ms = r && r.delta > 0 ? r.delta : dt * 1000;
       this.gpuMs += (ms - this.gpuMs) * 0.1;
-      if (this.quality === 'auto' && !this.capturing && this.governor.update(ms, dt)) this.applyFeatures();
+      if (!this.pinned && !this.capturing && this.governor.update(ms, dt)) this.applyFeatures();
     });
   }
 
   render(dt: number): void {
     if (this.capturing) return;
-    const { camera, lens, features } = this;
+    const { camera, features } = this;
     this.develop(dt);
     this.shadows.update(dt, camera.position);
-    this.frame.light(camera, features.reflectionSteps > 0 && this.reflective(camera));
-    this.frame.finish(camera, null, this.optics(camera, lens), dt);
+    if (this.frame.light(camera, features.reflectionSteps > 0 && this.reflective(camera))) {
+      this.exposure.jump();
+      this.autofocus.jump();
+    }
+    if (this.lens.focus <= 0) this.autofocus.update(this.renderer, dt);
+    this.frame.finish(camera, null, this.optics(), dt);
   }
 
-  /** One converged still of any size as PNG. The live picture holds until it is done. */
+  /**
+   * One converged still of any size as PNG: many exposures, each through another point of the pupil and another corner of
+   * the pixel, averaged as light. The live picture holds until it is done.
+   */
   async capture(width: number, height: number): Promise<Blob> {
     if (this.capturing) throw new Error('capture in progress');
     this.capturing = true;
@@ -151,23 +164,32 @@ export class Pipeline {
     camera.updateProjectionMatrix();
     const frame = (this.still ??= new Frame(this.ctx));
     const target = stillTarget(width, height);
+    const lens = this.optics();
     try {
+      const focus = lens.focus || 1 / Math.max(1e-3, await this.autofocus.measure(this.renderer));
+      const pupil = lens.stop > 0 ? focalLength(camera.fov) / lens.stop / 2 : 0;
       frame.reset();
       frame.resize(width, height, 1);
       frame.setFeatures(FEATURES.ultra);
-      const batch = Math.max(1, Math.round(8 / Math.max(1, (width * height) / 2e6)));
-      for (let i = 0; i < CAPTURE_FRAMES; i++) {
+      const start = performance.now();
+      let n = 0;
+      for (; n < STILL.most; n++) {
         G.frame.value++;
-        frame.accumulate(camera, i, true);
-        if (i % batch === batch - 1) await new Promise(requestAnimationFrame);
+        const angle = n * 2.39996323;
+        const r = Math.sqrt((n * 0.7548776662 + 0.5) % 1) * pupil;
+        frame.accumulate(camera, n, { x: Math.cos(angle) * r * OVAL[0], y: Math.sin(angle) * r * OVAL[1], focus });
+        if (n % 4 < 3) continue;
+        await (this.renderer.backend as unknown as { device: GPUDevice }).device.queue.onSubmittedWorkDone();
+        const seconds = (performance.now() - start) / 1000;
+        if (n + 1 >= STILL.least && (seconds / (n + 1)) * (n + 5) > STILL.seconds) break;
       }
-      const motion = film.motionBlur.value;
-      const droplets = film.droplets.value;
-      film.motionBlur.value = 0;
-      film.sharpen.value = 0.25;
-      frame.finish(camera, target, this.optics(camera, this.lens), 0);
-      film.motionBlur.value = motion;
-      film.droplets.value = droplets;
+      const { sharpen, droplets } = optics;
+      const crisp = sharpen.value;
+      sharpen.value = 0.3;
+      droplets.value = this.lens.droplets;
+      // What is left between the samples of the pupil is closed by a small blur.
+      frame.finish(camera, target, { focus, stop: lens.stop && (lens.stop * Math.sqrt(n)) / 1.8, shutter: 0 }, 0);
+      sharpen.value = crisp;
       this.renderer.setRenderTarget(null);
       const pixels = await this.renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
       return await encode(pixels as Uint8Array, width, height);
@@ -180,8 +202,7 @@ export class Pipeline {
 
   /** Compile everything the first frames need. */
   async compile(onProgress: (done: number, total: number) => void): Promise<void> {
-    const nodes = this.exposure.nodes();
-    await this.renderer.compileComputeAsync(nodes as never);
+    await this.renderer.compileComputeAsync([...this.film.computes(), ...this.exposure.computes(), ...this.autofocus.computes()] as never);
     await this.shadows.compile();
     const target = stillTarget(8, 8);
     this.still ??= new Frame(this.ctx);
@@ -195,8 +216,7 @@ export class Pipeline {
   }
 
   private get features(): Features {
-    if (this.quality !== 'auto') return FEATURES[this.quality];
-    return this.governor.relief === 2 ? FEATURES.low : this.governor.relief === 1 ? FEATURES.medium : FEATURES.high;
+    return FEATURES[this.quality].relief[this.governor.relief - 1] ?? FEATURES[this.quality];
   }
 
   private applyFeatures(): void {
@@ -211,24 +231,22 @@ export class Pipeline {
     return G.street.value > 0.05 || camera.position.distanceTo(G.focus.value as Vector3) < 190;
   }
 
-  private optics(camera: PerspectiveCamera, lens: Lens): Optics {
-    const focus = lens.focus > 0 ? lens.focus : Math.max(1, camera.position.distanceTo(G.focus.value as Vector3));
-    const street = G.street.value as number;
-    return { focus, aperture: lens.aperture, miniature: Math.max(1, (focus / TABLE_DISTANCE) ** (1 - street)) };
+  private optics(): Optics {
+    const { lens } = this;
+    return { focus: Math.max(0, lens.focus), stop: lens.aperture, shutter: lens.motionBlur };
   }
 
   private develop(dt: number): void {
     const { lens } = this;
-    this.grade.update(lens.grade, dt);
-    this.exposure.setBias(lens.exposure);
-    film.bloom.value = lens.bloom;
-    film.streak.value = this.features.streaks ? 1 : 0;
-    film.vignette.value = lens.vignette;
-    film.grain.value = lens.grain;
-    film.aberration.value = lens.aberration;
-    film.motionBlur.value = lens.motionBlur * 0.5 * G.street.value;
-    film.droplets.value = lens.droplets;
-    film.sharpen.value = 0.18 + (1 - this.scale) * 0.45;
+    this.film.update(this.renderer, lens.grade, dt);
+    this.exposure.setBias(lens.exposure + this.film.key);
+    optics.glare.value = lens.glare;
+    optics.streak.value = this.features.streaks ? 1 : 0;
+    optics.vignette.value = lens.vignette;
+    optics.grain.value = lens.grain;
+    optics.aberration.value = lens.aberration;
+    optics.droplets.value = lens.droplets;
+    optics.sharpen.value = 0.5 + (1 - this.scale) * 0.9;
   }
 }
 
