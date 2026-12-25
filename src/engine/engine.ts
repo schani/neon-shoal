@@ -57,8 +57,6 @@ const WANTED_LIMITS = [
 export const SPARE_PARTS = 8192;
 /** Milliseconds that the first picture may wait for its models, and again for its details. */
 const SHARPEN = 3000;
-/** GPU milliseconds that a frame may take in all. */
-const SWIFT = 15;
 /** Seconds the slowest chip may take over a few shaders. */
 const COMPILE = 120;
 
@@ -234,7 +232,7 @@ export class Engine {
   private async compile(onProgress: (progress: number) => void): Promise<void> {
     await Promise.all(this.meshes);
     const { heard, stop } = patience(COMPILE, this.silent);
-    await this.pipeline.compile((done, total) => {
+    await this.pipeline.compile([() => this.water.compile()], (done, total) => {
       heard();
       onProgress(done / total);
     }).finally(stop);
@@ -279,7 +277,7 @@ export class Engine {
     this.water.update(dt);
     this.weather.update(dt, this.camera);
     this.fleet.update(this.camera, this.renderer.domElement.height);
-    this.pictures.spare = SWIFT - this.pipeline.gpuMs;
+    this.pictures.frames = this.pipeline.gpuMs;
     this.pictures.look(this.camera, this.renderer.domElement.height, this.jumped);
     this.jumped = false;
     this.pipeline.render(dt);

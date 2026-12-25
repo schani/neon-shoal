@@ -255,7 +255,7 @@ export class Fleet {
       position: new BufferAttribute(new Float32Array(9), 3), normal: new BufferAttribute(new Int16Array(12), 4, true), facts: new BufferAttribute(new Uint32Array(3), 1), uv: new BufferAttribute(new Uint16Array(6), 2, true),
       who: new InstancedBufferAttribute(new Uint32Array(1), 1),
     };
-    for (const m of [this.body, this.glass]) Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { count: 1, castShadow: m === this.body });
+    for (const m of [this.body, this.glass]) Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { count: 1, castShadow: m === this.body, userData: { dynamic: true } });
   }
 
   private take(model: Model, { info, vertices, index }: Shape): void {

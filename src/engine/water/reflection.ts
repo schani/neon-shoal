@@ -2,6 +2,7 @@ import { Box3, type Camera, Color, Frustum, HalfFloatType, LinearMipmapLinearFil
 import { mrt, output, texture, uniform, vec2, vec4 } from 'three/tsl';
 import { LAYER_REFLECT } from '../layers';
 import type { N } from '../nodes';
+import { compileWithDepth } from '../pipeline/screenPass';
 import type { Shore } from './shore';
 
 /** Tallest thing worth mirroring, in metres. */
@@ -51,14 +52,25 @@ export class PlanarReflection {
     this.aim(camera);
     this.texel.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / h;
 
-    const { renderer, scene } = this;
+    const restore = this.prepare();
+    this.renderer.render(this.scene, this.eye);
+    restore();
+    this.active.value = 1;
+  }
+
+  compile(camera: PerspectiveCamera): Promise<void> {
+    this.aim(camera);
+    return compileWithDepth(this.renderer, this.scene, this.eye, () => this.prepare());
+  }
+
+  /** Set the renderer up. Returns the way back. */
+  private prepare(): () => void {
+    const { renderer } = this;
     this.state = RendererUtils.resetRendererState(renderer, this.state);
     renderer.setClearColor(black, 0);
     renderer.setRenderTarget(this.target);
     renderer.setMRT(this.layout);
-    renderer.render(scene, this.eye);
-    RendererUtils.restoreRendererState(renderer, this.state);
-    this.active.value = 1;
+    return () => RendererUtils.restoreRendererState(renderer, this.state);
   }
 
   private landVisible(camera: Camera): boolean {

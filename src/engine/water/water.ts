@@ -296,6 +296,11 @@ export class Water {
     return this.waves.heightAt(x, z);
   }
 
+  /** Shaders of everything that the water mirrors. */
+  compile(): Promise<void> {
+    return this.mirror.compile(this.camera);
+  }
+
   update(dt: number): void {
     const { camera } = this;
     this.view.value = 2 * Math.tan((camera.fov * Math.PI) / 360);

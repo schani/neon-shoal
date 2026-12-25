@@ -220,16 +220,17 @@ export class Pipeline {
     }
   }
 
-  /** Compile everything the first frames need. */
-  async compile(onProgress: (done: number, total: number) => void): Promise<void> {
+  /** Compile everything the first frames need, `others` included. */
+  async compile(others: readonly (() => Promise<void>)[], onProgress: (done: number, total: number) => void): Promise<void> {
     const target = stillTarget(8, 8);
     this.still ??= new Frame(this.ctx);
     const steps = [
       ...this.frame.compileSteps(this.camera, null),
       ...this.still.compileSteps(this.camera, target),
       () => this.renderer.compileComputeAsync([...this.film.computes(), ...this.exposure.computes(), ...this.autofocus.computes()] as never),
-      () => this.shadows.compile(),
-      () => this.gi.lamps.shadows.compile(),
+      ...others,
+      async () => this.shadows.rehearse(),
+      async () => this.gi.lamps.shadows.rehearse(),
     ];
     let done = 0;
     const running: Promise<void>[] = [];

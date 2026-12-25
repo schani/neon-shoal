@@ -102,7 +102,7 @@ export class PropLibrary {
   /** Index of the first cut layer. */
   readonly cutLayers = LIBRARY.solid.length;
   readonly maps: Record<PropStream, { large: Maps; small: Maps }>;
-  /** Called whenever another level of some model can be drawn. */
+  /** Called whenever another model can be drawn. Its finer levels look the same to whoever sees a coarse one. */
   onLoad: () => void = () => {};
   /** Files asked for and not yet in. */
   private pending = 0;
@@ -218,7 +218,6 @@ export class PropLibrary {
       this.table[id * MODEL_STRIDE * 4 + 7] = level;
       this.models.addUpdateRange(id * MODEL_STRIDE * 4, MODEL_STRIDE * 4);
       this.models.needsUpdate = true;
-      this.onLoad();
     };
     const arrived = () => {
       if (--this.pending === 0) for (const done of this.settled.splice(0)) done();
@@ -229,6 +228,7 @@ export class PropLibrary {
     this.fetch(`${file}.bin`, id, false, async (bytes) => {
       await this.decode(id, bytes, slots.filter((s) => !fine.includes(s)));
       ready(Math.max(...STREAMS.map(late)));
+      this.onLoad();
       show();
       arrived();
     });
