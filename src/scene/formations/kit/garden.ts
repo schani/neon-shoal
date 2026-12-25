@@ -5,7 +5,7 @@ import type { Stage } from '../stage';
 import { flagstone, type V3 } from './shapes';
 
 /** Metres between terrain vertices, about. */
-const GRAIN = 0.38;
+const GRAIN = 0.46;
 
 export interface Spot {
   x: number;
@@ -23,6 +23,10 @@ export interface Track {
   half: number;
 }
 
+const off = ([ax, az, dx, dz, square, half]: Stretch, x: number, z: number): number => {
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / square));
+  return Math.sqrt((x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2) - half;
+};
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -30,33 +34,59 @@ const smooth = (a: number, b: number, x: number): number => {
 /** Gentle swell, −1..1. */
 const swell = (x: number, z: number): number => Math.sin(x * 0.9 + 1.3 * Math.sin(z * 0.5)) * 0.5 + Math.sin(z * 1.1 + 1.7 * Math.sin(x * 0.4 + 2)) * 0.5;
 
+const unit = ([x, y, z]: V3): V3 => {
+  const l = (Math.hypot(x, y, z) || 1) * Math.sign(y || 1);
+  return [x / l, y / l, z / l];
+};
+/** Upward normal of a surface from two chords across it. */
+const facing = (a: V3, b: V3, c: V3, d: V3): V3 => {
+  const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const [vx, vy, vz] = [d[0] - c[0], d[1] - c[1], d[2] - c[2]];
+  return unit([vy * uz - vz * uy, vz * ux - vx * uz, vx * uy - vy * ux]);
+};
+
 /** Water stands this far above the deck in a garden pond. */
 export const POND_LEVEL = 0.27;
 
 /** How far out the bank of a pond is in a direction. */
 export const bank = (p: Pond, a: number): number => p.r * (1 + 0.16 * Math.sin(a * 2 + p.seed * 9) + 0.09 * Math.sin(a * 3 + p.seed * 23));
 
+/** Metres beyond a cell in which a path still shapes its ground. */
+const REACH = 1.5;
+type Stretch = readonly [ax: number, az: number, dx: number, dz: number, square: number, half: number];
+
 /** Planted ground: mounds against the walls, a level middle, a sunken path and the hollow of a pond. Heights are above the deck. */
 export class Ground {
+  private readonly stretches: readonly Stretch[];
+  private readonly close = new Map<number, readonly Stretch[]>();
+
   constructor(
     readonly region: Region,
     readonly walk: number,
     readonly mound: number,
     readonly tracks: readonly Track[],
     readonly pond: Pond | null,
-  ) {}
+  ) {
+    // Every third point is close enough to tell how far the path is.
+    this.stretches = tracks.flatMap(({ points, half }) => {
+      const some = points.filter((_, i) => i % 3 === 0 || i === points.length - 1);
+      return some.slice(1).map(([bx, bz], i): Stretch => {
+        const [ax, az] = some[i]!;
+        return [ax, az, bx - ax, bz - az, (bx - ax) ** 2 + (bz - az) ** 2 || 1, half];
+      });
+    });
+    const { quads, verts, centers } = region.grid;
+    for (const c of region.cells) {
+      const [x, z] = [centers[c * 2]!, centers[c * 2 + 1]!];
+      const r = Math.max(...[0, 1, 2, 3].map((k) => Math.hypot(verts[quads[c * 4 + k]! * 2]! - x, verts[quads[c * 4 + k]! * 2 + 1]! - z)));
+      this.close.set(c, this.stretches.filter((t) => off(t, x, z) < r + REACH));
+    }
+  }
 
-  /** Metres from the middle of the nearest path, minus half its width. */
-  offPath(x: number, z: number): number {
-    let best = 9;
-    for (const { points, half } of this.tracks)
-      for (let i = 0; i + 1 < points.length; i++) {
-        const [ax, az] = points[i]!;
-        const [bx, bz] = points[i + 1]!;
-        const [dx, dz] = [bx - ax, bz - az];
-        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-        best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t) - half);
-      }
+  /** Metres from the middle of the nearest path, minus half its width. With the `cell` of the point it is quick and stops at REACH. */
+  offPath(x: number, z: number, cell = -1): number {
+    let best = cell < 0 ? 9 : REACH;
+    for (const t of this.close.get(cell) ?? this.stretches) best = Math.min(best, off(t, x, z));
     return best;
   }
 
@@ -66,13 +96,12 @@ export class Ground {
     return p ? Math.hypot(x - p.x, z - p.z) - bank(p, Math.atan2(z - p.z, x - p.x)) : 9;
   }
 
-  height(cell: number, x: number, z: number): number {
-    const edge = this.region.clearance(cell, x, z) - this.walk;
+  height(cell: number, x: number, z: number, edge = this.region.clearance(cell, x, z) - this.walk): number {
     const back = smooth(0, 0.55, edge) * smooth(3.1, 0.7, edge);
     let h = 0.05 + 0.07 * smooth(0, 0.5, edge) + (0.55 + 0.45 * swell(x, z)) * this.mound * back + 0.025 * swell(x * 2.3, z * 2.1);
     const off = this.offPond(x, z);
-    if (off < 1.6) h = off > 0 ? h + (POND_LEVEL + 0.06 - Math.min(h, POND_LEVEL)) * smooth(1.6, 0.12, off) : POND_LEVEL + 0.05 - 0.32 * smooth(0.08, -0.5, off);
-    return 0.035 + (h - 0.035) * smooth(-0.12, 0.55, this.offPath(x, z));
+    if (off < 1.6) h = off > 0 ? h + (POND_LEVEL + 0.06 - Math.min(h, POND_LEVEL)) * smooth(1.6, 0.12, off) : POND_LEVEL + 0.05 - 0.31 * smooth(0.08, -0.32, off);
+    return 0.035 + (h - 0.035) * smooth(-0.12, 0.55, this.offPath(x, z, cell));
   }
 
   draw(s: Stage, mat: MatId, tint: number, bed: { mat: MatId; tint: number } = { mat, tint }): void {
@@ -86,15 +115,20 @@ export class Ground {
       const n = Math.max(4, Math.min(22, Math.round(span / GRAIN)));
       const at = (u: number, v: number, i: number) => (p(0, i) * (1 - u) + p(1, i) * u) * (1 - v) + (p(3, i) * (1 - u) + p(2, i) * u) * v;
       const e = 0.12;
-      w.stream('core').surface(mat, tint, { wear: 0.5 });
-      const ground = Array.from({ length: (n + 1) ** 2 }, (_, q) => {
-        const [u, v] = [(q % (n + 1)) / n, Math.floor(q / (n + 1)) / n];
+      const row = n + 1;
+      const points = Array.from({ length: row * row }, (_, q): V3 => {
+        const [u, v] = [(q % row) / n, Math.floor(q / row) / n];
         const [x, z] = [at(u, v, 0), at(u, v, 1)];
-        const y = this.height(c, x, z);
-        const [nx, nz] = [(y - this.height(c, x + e, z)) / e, (y - this.height(c, x, z + e)) / e];
-        const l = Math.hypot(nx, 1, nz);
+        return [x, this.height(c, x, z), z];
+      });
+      w.stream('core').surface(mat, tint, { wear: 0.5 });
+      const ground = points.map(([x, y, z], q) => {
+        const [i, j] = [q % row, Math.floor(q / row)];
+        // Seams between cells need the same normal from both sides.
+        const seam = !i || !j || i === n || j === n;
+        const normal = seam ? unit([(y - this.height(c, x + e, z)) / e, 1, (y - this.height(c, x, z + e)) / e]) : facing(points[q - 1]!, points[q + 1]!, points[q - row]!, points[q + row]!);
         // The bank is drawn on its own and finer.
-        return w.vertex(x, DECK_Y + y - 0.2 * smooth(0.72, 0.4, this.offPond(x, z)), z, nx / l, 1 / l, nz / l, x, z);
+        return w.vertex(x, DECK_Y + y - 0.2 * smooth(0.72, 0.4, this.offPond(x, z)), z, ...normal, x, z);
       });
       for (let j = 0; j < n; j++)
         for (let i = 0; i < n; i++) {
@@ -119,19 +153,15 @@ export class Ground {
       const h = this.region.set.has(cell) ? this.height(cell, x, z) : 0;
       return [x, DECK_Y + h - (d > 0.7 ? 0.06 : 0) + 0.018 * swell(x * 5, z * 5) * smooth(0.6, 0.2, d) * smooth(-0.4, 0, d), z];
     };
+    const rings = rows.map((d) => Array.from({ length: seg }, (_, i) => at(d, (i / seg) * Math.PI * 2)));
     let prev = -1;
-    rows.forEach((d, j) => {
+    rows.forEach((_, j) => {
       w.stream('core').surface(j > 6 ? bed.mat : mat, j > 6 ? bed.tint : tint, { wear: 0.6 });
       const first = w.count;
       for (let i = 0; i <= seg; i++) {
-        const a = (i / seg) * Math.PI * 2;
-        const v = at(d, a);
-        const [out, on] = [at(d + 0.12, a), at(d, a + 0.06)];
-        const [ux, uy, uz] = [out[0] - v[0], out[1] - v[1], out[2] - v[2]];
-        const [vx, vy, vz] = [on[0] - v[0], on[1] - v[1], on[2] - v[2]];
-        const n = [vy * uz - vz * uy, vz * ux - vx * uz, vx * uy - vy * ux];
-        const l = (Math.hypot(n[0]!, n[1]!, n[2]!) || 1) * Math.sign(n[1]! || 1);
-        w.vertex(...v, n[0]! / l, n[1]! / l, n[2]! / l, v[0], v[2]);
+        const v = rings[j]![i % seg]!;
+        const [out, inn] = [rings[Math.max(0, j - 1)]![i % seg]!, rings[Math.min(rows.length - 1, j + 1)]![i % seg]!];
+        w.vertex(...v, ...facing(inn, out, rings[j]![(i + 1) % seg]!, rings[j]![(i + seg - 1) % seg]!), v[0], v[2]);
       }
       if (prev >= 0 && j !== 7)
         for (let i = 0; i < seg; i++) {
@@ -226,7 +256,7 @@ export class Beds {
   free(x: number, z: number, r: number, path = 0.1, snug = 1): boolean {
     const { region, walk } = this.ground;
     const cell = region.grid.cellAt(x, z);
-    return region.set.has(cell) && region.clearance(cell, x, z) > walk + Math.min(0.3, r * 0.5) && this.ground.offPath(x, z) > path && this.ground.offPond(x, z) > -0.05 && this.taken.every((t) => Math.hypot(t.x - x, t.z - z) > (t.r + r) * snug);
+    return region.set.has(cell) && region.clearance(cell, x, z) > walk + Math.min(0.3, r * 0.5) && this.ground.offPath(x, z, cell) > path && this.ground.offPond(x, z) > -0.05 && this.taken.every((t) => Math.hypot(t.x - x, t.z - z) > (t.r + r) * snug);
   }
 
   /** World height of the ground. */

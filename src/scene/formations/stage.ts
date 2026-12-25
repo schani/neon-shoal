@@ -10,6 +10,12 @@ export type LiveSpec =
   | { kind: 'figure'; x: number; y: number; z: number; yaw: number; height: number; hue: number }
   | { kind: 'beam'; x: number; y: number; z: number; color: number; length: number };
 
+/** Grass of a lawn: x, y, z, height and yaw, dryness, seed of every tuft. */
+export interface Sown {
+  tufts: Float32Array;
+  looks: Float32Array;
+}
+
 /** One stretch of the grow-in: everything drawn after it pops up about its pivot, `delay` seconds in. */
 interface Beat {
   x: number;
@@ -25,8 +31,8 @@ export class Stage {
   readonly pools: Pool[] = [];
   readonly spots: Anchor[] = [];
   readonly lives: LiveSpec[] = [];
-  /** Makes the lawn, see GrassPatch. Called a frame later, since grass is the slowest thing to lay out. */
-  sow: (() => { tufts: Float32Array; looks: Float32Array }) | null = null;
+  /** Lays out the lawn over the following frames, since grass is the slowest thing to make. */
+  sow: Generator<void, Sown> | null = null;
 
   constructor(
     readonly town: Town,

@@ -57,7 +57,7 @@ export function paperWall(s: Stage, x0: number, x1: number, high: number, z = 0)
   w.stream('core');
   const paper = (y: number): void => {
     const t = (y - low) / (high - low);
-    w.surface(Mat.tarp, 0xf0dcb8, { glow: 0.265 - 0.13 * t ** 0.7, wear: 0.35 });
+    w.surface(Mat.fabric, 0xf0dcb8, { glow: 0.21 - 0.12 * t ** 0.7 });
   };
   for (const side of [1, -1]) {
     const first = w.count;

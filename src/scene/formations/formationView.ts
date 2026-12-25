@@ -211,7 +211,9 @@ export class FormationView {
 
   private plant(p: Piece): void {
     const { formation: f } = p;
-    const { tufts, looks } = p.sow!();
+    const sown = p.sow!.next();
+    if (!sown.done) return;
+    const { tufts, looks } = sown.value;
     p.sow = null;
     p.lawn?.dispose();
     p.lawn?.mesh.removeFromParent();

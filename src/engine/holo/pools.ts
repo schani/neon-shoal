@@ -143,11 +143,15 @@ function waterMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): Nod
     const bentZ: N = viewZ(bent).toVar();
     const valid: N = bentZ.lessThan(ownZ.sub(0.01)).toVar();
     const path: N = ownZ.sub(valid.select(bentZ, viewZ(screenUV))).max(0).mul(away.div(ownZ.negate().max(0.01))).min(20).toVar();
-    const seen: N = exp(path.negate().mul(mix(vec3(0.55, 0.28, 0.3), vec3(3.2, 2.3, 2.9), own.z))).toVar();
+    const seen: N = exp(path.negate().mul(mix(vec3(0.55, 0.28, 0.3), vec3(9, 6.5, 8.4), own.z))).toVar();
     const sky: N = gi.irradiance(P.add(vec3(0, 0.15, 0)), vec3(0, 1, 0)).toVar();
     const lamps = gi.lamps.shade({ position: P, normal: n, view: V, rough: float(0.05), f0: vec3(0.02) });
     const body: N = sky.add(lamps.diffuse).mul(mix(vec3(0.02, 0.05, 0.05), vec3(0.0045, 0.006, 0.0035), own.z));
-    const under: N = behind.sample(valid.select(bent, screenUV)).rgb.min(30).mul(seen).toVar();
+    // Ripples gather the light into threads on the floor of a clear bath.
+    const floor: N = P.xz.sub(V.xz.mul(path)).toVar();
+    const weave = (scale: number, drift: number): N => tile(noise, floor.mul(scale).add(G.time.mul(vec2(drift, drift * 0.7))), 0).r;
+    const threads: N = exp(weave(0.31, 0.017).sub(weave(0.27, -0.013)).abs().mul(-22)).mul(1.5).sub(0.3).mul(own.z.oneMinus()).mul(smoothstep(0.05, 0.3, path));
+    const under: N = behind.sample(valid.select(bent, screenUV)).rgb.min(30).mul(seen).mul(threads.add(1)).toVar();
 
     // What stands around the pond, found on screen along the mirrored ray; the light volume knows the rest.
     const R: N = reflect(V.negate(), n).toVar();
@@ -187,12 +191,12 @@ function waterMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): Nod
       t.mulAssign(1.3);
       t.addAssign(0.04);
     });
-    const far: N = gi.reflection(P.add(vec3(0, 0.1, 0)), R, float(0.08)).add(lamps.specular);
+    const far: N = gi.reflection(P.add(vec3(0, 0.1, 0)), R, float(0.08));
     const mirror: N = mix(far, found.rgb, found.a);
     const fresnel: N = n.dot(V).clamp(0.02, 1).oneMinus().pow(5).mul(0.98).add(0.02).toVar();
 
     // The picture below already carries its air; only what the surface adds still needs some.
-    const add: N = mix(body.mul(seen.oneMinus()), mirror, fresnel);
+    const add: N = mix(body.mul(seen.oneMinus()), mirror, fresnel).add(lamps.specular);
     const haze: N = fog.transparent(vec3(0), P).toVar();
     const air: N = fog.transparent(vec3(1), P).sub(haze);
     return vec4(under.mul(fresnel.oneMinus()).add(add.mul(air)).max(0), 1);

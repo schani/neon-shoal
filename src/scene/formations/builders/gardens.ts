@@ -8,7 +8,7 @@ import { lilies } from '../kit/harbour';
 import { paperWall, stoneLantern } from '../kit/lamps';
 import { flagstone, lathe, stain } from '../kit/shapes';
 import { corners, openPoints, Region } from '../region';
-import type { Builder, Stage } from '../stage';
+import type { Builder, Sown, Stage } from '../stage';
 
 /** Paved walk left along the buildings. */
 const WALK = 0.95;
@@ -73,7 +73,7 @@ function pondWater(s: Stage, region: Region, p: Pond, fish: number, size: readon
     return [p.x + Math.cos(a) * (bank(p, a) + 0.25), p.z + Math.sin(a) * (bank(p, a) + 0.25)];
   });
   s.pools.push({ kind: 'water', corners: rim.flat(), y, murk: 0.85 });
-  s.lives.push({ kind: 'koi', cells: region.cells, round: { x: p.x, z: p.z, r: p.r * 0.8 }, count: fish, size, y: [y - 0.15, y - 0.08] });
+  s.lives.push({ kind: 'koi', cells: region.cells, round: { x: p.x, z: p.z, r: p.r * 0.8 }, count: fish, size, y: [y - 0.15, y - 0.11] });
   const a = p.seed * 6.28;
   if (p.r > 1.6) lilies(s, p.x + Math.cos(a) * p.r * 0.45, y + 0.012, p.z + Math.sin(a) * p.r * 0.45, p.seed, p.r * 0.32);
   s.w.frame(p.x, y, p.z);
@@ -105,7 +105,7 @@ function basin(s: Stage, x: number, y: number, z: number, turn: number): void {
     const [px, , pz] = w.point(dx, 0, dz);
     return [px, pz];
   };
-  s.pools.push({ kind: 'water', corners: Array.from({ length: 10 }, (_, i) => at(Math.cos((-i / 10) * 6.2832) * 0.25, Math.sin((-i / 10) * 6.2832) * 0.25)).flat(), y: y + 0.4, murk: 0.5, flow: [0.12, 0.05] });
+  s.pools.push({ kind: 'water', corners: Array.from({ length: 10 }, (_, i) => at(Math.cos((-i / 10) * 6.2832) * 0.25, Math.sin((-i / 10) * 6.2832) * 0.25)).flat(), y: y + 0.4, murk: 0.15, flow: [0.12, 0.05] });
   s.pools.push({ kind: 'fall', corners: [...at(0.11, -0.014), ...at(0.11, 0.014), ...at(0.08, 0.02), ...at(0.08, -0.02)], ys: [y + 0.69, y + 0.69, y + 0.4, y + 0.4] });
   w.pop();
 }
@@ -138,7 +138,7 @@ export const courtyard: Builder = (s) => {
   ground.draw(s, MOSS.mat, MOSS.tint, MUD);
   ground.kerb(s);
   ground.pave(s, path, Mat.gravel, 0xb4aca0);
-  if (pond) pondWater(s, region, pond, Math.round(pond.r * 3), [0.4, 0.62]);
+  if (pond) pondWater(s, region, pond, Math.round(pond.r * 3), [0.35, 0.52]);
 
   // Stepping stones in the gravel.
   const [gx, gz] = path.points[0]!;
@@ -169,11 +169,14 @@ export const courtyard: Builder = (s) => {
     paperWall(s, l / 2 - half, l / 2 + half, 2.05);
     for (const t of [-0.8, 0, 0.8]) beds.take(...flat2(w.point(l / 2 + half * t, 0, 0)), 0.32);
     // Stems and leaves stand against it.
-    const stems: readonly PropName[] = ['shrub_dry', 'pachira_tall', 'grass_tall', 'fern_large', 'grass_tall', 'shrub'];
-    stems.forEach((name, i) => {
-      const [x, , z] = w.point(l / 2 + half * [-0.78, 0.7, 0.2, -0.3, 0.98, -1.1][i]!, 0, [0.62, 0.5, 0.45, 0.85, 0.7, 0.35][i]!);
-      if (beds.free(x, z, 0.12, 0.25)) beds.put(name, x, z, { scale: [0.8, 0.95, 1.2, 0.9, 1.1, 0.95][i]!, seed: s.rnd(back[0], i + 90), r: 0.2 });
-      edgeIn(w, region.inset(back[0], WALK + 0.12), back[1], DECK_Y + 0.06);
+    const stems: readonly (readonly [PropName, along: number, out: number, scale: number])[] = [
+      ['pachira_tall', 0.72, 0.42, 1.05], ['shrub_dry', -0.8, 0.5, 1.15], ['grass_tall', 0.36, 0.4, 1.7], ['grass_tall', -0.42, 0.36, 1.5], ['fern_large', -0.6, 0.85, 1.05], ['fern_large', 0.95, 0.8, 1.1],
+      ['grass_tall', 0.1, 0.55, 1.2], ['shrub', -1.12, 0.35, 1], ['shrub_dry', 1.1, 0.4, 1], ['fern', 0.45, 0.9, 1.1], ['fern', -0.2, 0.95, 0.9],
+    ];
+    const at = stems.map(([, along, out]) => flat2(w.point(l / 2 + half * along, 0, out)));
+    stems.forEach(([name, , , scale], i) => {
+      const [x, z] = at[i]!;
+      if (beds.free(x, z, 0.1, 0.12, 0.5)) beds.put(name, x, z, { scale, seed: s.rnd(back[0], i + 90), r: 0.2 });
     });
   }
 
@@ -229,37 +232,35 @@ export const courtyard: Builder = (s) => {
 
 const flat2 = ([x, , z]: readonly [number, number, number]): [number, number] => [x, z];
 
-/** Blades for the lawn between the plantings: long, uneven, thin where people walk. */
-function sow(s: Stage, beds: Beds, height: number): { tufts: Float32Array; looks: Float32Array } {
+/** Blades for the lawn between the plantings: long, uneven, thin where people walk. In an order without pattern, because a distant lawn draws only the first of them. */
+function* sow(s: Stage, beds: Beds, height: number): Generator<void, Sown> {
   const { ground } = beds;
   const { region } = ground;
-  const per = Math.round((region.area / region.cells.length) * Math.min(42, 17000 / region.area));
-  const tufts = new Float32Array(region.cells.length * per * 4);
-  const looks = new Float32Array(region.cells.length * per * 3);
+  const { cells, area } = region;
+  const all = cells.length * Math.round((area / cells.length) * Math.min(42, 17000 / area));
+  const tufts = new Float32Array(all * 4);
+  const looks = new Float32Array(all * 3);
+  const stones = beds.taken.filter((t) => t.r > 0.4);
+  const common = (a: number, b: number): number => (b ? common(b, a % b) : a);
+  let stride = Math.floor(all * 0.618);
+  while (common(all, stride) > 1) stride++;
   let n = 0;
-  for (const c of region.cells)
-    for (let i = 0; i < per; i++) {
-      const [x, z] = region.at(c, s.rnd(c, i * 5 + 1000), s.rnd(c, i * 5 + 1001));
-      const edge = region.clearance(c, x, z) - ground.walk;
-      if (edge < 0.06) continue;
-      const off = ground.offPath(x, z);
-      if (off < 0.1 || ground.offPond(x, z) < 0.12) continue;
-      if (beds.taken.some((t) => t.r > 0.4 && Math.hypot(t.x - x, t.z - z) < t.r * 0.7)) continue;
-      const a = s.rnd(c, i * 5 + 1002);
-      const patch = 0.5 + 0.5 * Math.sin(x * 0.55 + 1.3 + Math.sin(z * 0.61));
-      const y = ground.height(c, x, z);
-      tufts.set([x, DECK_Y + y - 0.015, z, height * (0.45 + 0.55 * a) * (0.6 + 0.8 * patch) * Math.min(1, 0.35 + off * 0.5)], n * 4);
-      looks.set([a * 6.28 + i, Math.max(0, s.rnd(c, i * 5 + 1004) * 1.4 - 0.8), s.rnd(c, i * 5 + 1003)], n * 3);
-      n++;
-    }
-  // Shuffled, because a distant lawn draws only the first tufts.
-  for (let i = n - 1; i > 0; i--) {
-    const j = Math.floor(s.rnd(region.cells[0]!, i + 90000) * (i + 1));
-    for (const [list, k] of [[tufts, 4], [looks, 3]] as const) {
-      const held = list.slice(i * k, i * k + k);
-      list.copyWithin(i * k, j * k, j * k + k);
-      list.set(held, j * k);
-    }
+  for (let k = 0; k < all; k++) {
+    if (k % 1200 === 1199) yield;
+    const i = (k * stride) % all;
+    const c = cells[i % cells.length]!;
+    const [x, z] = region.at(c, s.rnd(c, i * 5 + 1000), s.rnd(c, i * 5 + 1001));
+    const edge = region.clearance(c, x, z) - ground.walk;
+    if (edge < 0.06) continue;
+    const off = ground.offPath(x, z, c);
+    if (off < 0.1 || ground.offPond(x, z) < 0.12) continue;
+    if (stones.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < (t.r * 0.7) ** 2)) continue;
+    const a = s.rnd(c, i * 5 + 1002);
+    const patch = 0.5 + 0.5 * Math.sin(x * 0.55 + 1.3 + Math.sin(z * 0.61));
+    const y = ground.height(c, x, z, edge);
+    tufts.set([x, DECK_Y + y - 0.015, z, height * (0.45 + 0.55 * a) * (0.6 + 0.8 * patch) * Math.min(1, 0.35 + off * 0.5)], n * 4);
+    looks.set([a * 6.28 + i, Math.max(0, s.rnd(c, i * 5 + 1004) * 1.4 - 0.8), s.rnd(c, i * 5 + 1003)], n * 3);
+    n++;
   }
   return { tufts: tufts.slice(0, n * 4), looks: looks.slice(0, n * 3) };
 }
@@ -278,8 +279,20 @@ export const commons: Builder = (s) => {
   ground.kerb(s);
   ground.pave(s, path, Mat.gravel, 0xa79d8e);
   if (pond) {
-    pondWater(s, region, pond, Math.round(pond.r * 3.4), [0.5, 0.85]);
+    pondWater(s, region, pond, Math.round(pond.r * 3.4), [0.4, 0.62]);
     beds.rocks(pond.x + pond.r + 0.7, pond.z + 0.4, seed, 1.15);
+  }
+
+  if (pond) {
+    // A lantern on the far bank, so that the water has something to mirror.
+    const a = Math.atan2(pond.z - path.points[Math.floor(path.points.length / 2)]![1], pond.x - path.points[Math.floor(path.points.length / 2)]![0]) + 0.5;
+    const d = bank(pond, a) + 0.55;
+    const [x, z] = [pond.x + Math.cos(a) * d, pond.z + Math.sin(a) * d];
+    if (beds.free(x, z, 0.3, 0.1, 0.7)) {
+      s.beat(0.35, x, DECK_Y, z);
+      stoneLantern(s, x, beds.y(x, z) - 0.04, z, 1.15, a);
+      beds.take(x, z, 0.4);
+    }
   }
 
   // Street lamps along the path; the rest stays dark.
@@ -362,7 +375,7 @@ export const commons: Builder = (s) => {
     s.spot('stage', 0, 0, 0, 1.4, s.rnd(p.cell, 8) * 6.28);
   }
   w.frame(0, 0, 0);
-  s.sow = () => sow(s, beds, 0.26);
+  s.sow = sow(s, beds, 0.26);
 };
 
 /** Open-air bath on a roof nobody can look into. */
@@ -395,15 +408,12 @@ export const terrace: Builder = (s) => {
   }
   w.surface(Mat.polishedStone, 0x6d7a78).box(-bx, 0.02, -bz, bx, 0.03, bz, 'lrbkf');
   const at = (dx: number, dz: number): [number, number] => flat2(w.point(dx, 0, dz));
-  s.pools.push({ kind: 'water', corners: [...at(-bx, bz), ...at(bx, bz), ...at(bx, -bz), ...at(-bx, -bz)], y: y + 0.06 + 0.5, murk: 0.12, flow: [0.03, 0.02] });
+  s.pools.push({ kind: 'water', corners: [...at(-bx, bz), ...at(bx, bz), ...at(bx, -bz), ...at(-bx, -bz)], y: y + 0.06 + 0.5, murk: 0.05, flow: [0.03, 0.02] });
   w.light('point', -bx * 0.6, 0.2, -bz * 0.6, { color: TUNGSTEN, power: 60, w: 0.2, range: 5 });
   w.light('point', bx * 0.6, 0.2, bz * 0.2, { color: TUNGSTEN, power: 60, w: 0.2, range: 5 });
   for (const [dx, dz, size] of [[-0.6, -0.3, 1.5], [0.7, 0.2, 1.3], [0, -0.5, 1.1]] as const) w.anchor('steam', dx * bx, 0.62, dz * bz, size, 0xeef2f2);
-  for (const [dx, dz] of [[-0.55, -0.62], [0.35, -0.66], [0.72, 0.4]] as const) {
-    w.push().translate(dx * bx, 0.05, dz * bz);
-    s.spot('seat', 0, 0, 0, 0.6, Math.atan2(-dx, -dz));
-    w.pop();
-  }
+  // Feet in the water, sitting on the coping.
+  for (const [dx, dz] of [[-1, 0.35], [1, -0.3], [-0.4, 1]] as const) s.spot('seat', dx * (bx + 0.1), rim + 0.055, dz * (bz + 0.1), 0.6, Math.atan2(-Math.trunc(dx), -Math.trunc(dz)));
   // Mossy stones at one end, hot water falling from between them.
   const g = -bz - 0.42;
   w.prop('rock_mossy_a', -bx * 0.55, -0.2, g - 0.1, { scale: 0.75, yaw: 0.4 }).prop('rock_mossy_b', bx * 0.35, -0.1, g, { scale: 0.8, yaw: 2 }).prop('rock_mossy_c', bx * 0.95, -0.05, g + 0.1, { scale: 0.8, yaw: 4 });
@@ -487,7 +497,7 @@ export const stair: Builder = (s) => {
       if (ku === undefined) w.bevelBox(-0.2, 0, -half - 0.2, 0, 0.3, half + 0.2, 0.02);
       if (kd === undefined) w.bevelBox(l, 0, -half - 0.2, l + 0.2, 0.3, half + 0.2, 0.02);
       w.surface(Mat.moss, 0x3c4030).box(0, 0.01, -half, l, 0.05, half, 'lrbkf');
-      s.pools.push({ kind: 'water', corners: [...lane(0, -half), ...lane(l, -half), ...lane(l, half), ...lane(0, half)], y: y + 0.21, murk: 0.55, flow: [ux * 0.55, uz * 0.55] });
+      s.pools.push({ kind: 'water', corners: [...lane(0, -half), ...lane(l, -half), ...lane(l, half), ...lane(0, half)], y: y + 0.21, murk: 0.25, flow: [ux * 0.55, uz * 0.55] });
       for (const [d, e] of [[0.3, 1], [0.62, -1]] as const) w.prop(e > 0 ? 'rock_mossy_c' : 'rock_mossy_b', l * d, 0, e * (half + 0.45), { scale: 0.45, yaw: d * 9 });
       if (kd !== undefined) {
         const foot = levelTop(s.town.top(steps[i + 1]!)) + 0.22;
