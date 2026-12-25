@@ -18,7 +18,7 @@ import { pitchesOf, STALL, stall } from './stalls';
 const BOLLARDS = new Set<StyleId>([0, 2, 5]);
 const PARKED = new Set<StyleId>([0, 1, 5]);
 const TIDY = new Set<StyleId>([2]);
-/** A deck with this many models on it gets nothing more at its kerbs. */
+/** A deck with this many models on it gets nothing more at its kerbs and in its joints. */
 const FULL = 16;
 
 /** How much of everything a street has: shares of the corners, quays and kerbs that are taken, stalls, scooters, works, sheets of litter. */
@@ -300,7 +300,7 @@ function litter(p: Paving, c: DeckCtx, fill: Fill): void {
     const r = rim[Math.floor(c.crnd(200 + i * 2) * rim.length)]!;
     const s = c.crnd(201 + i * 2);
     if (s < 0.45) p.mark('flyers', r.x + r.ox * (0.2 + s), r.z + r.oz * (0.2 + s), 0.3 + s * 0.5, 0.3 + s * 0.5, s * 40, { seed: s * 2, opacity: 0.8 });
-    else if (s < 0.75) {
+    else if (s < 0.75 && w.props.length < FULL) {
       const [x, z] = [r.x + (r.sx - r.x) * 0.72, r.z + (r.sz - r.z) * 0.72];
       w.frame(x, DECK_Y, z).stream('detail').prop('weeds', 0, 0, 0, { yaw: s * 40, scale: 0.7 + s * 0.6, seed: s });
     }

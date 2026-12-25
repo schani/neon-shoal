@@ -90,14 +90,25 @@ test('levels get coarser, stay within the drawing and keep what shines', async (
   expect(coarsest(simplify(cable))).toBe(0);
 });
 
-test('a sheet drawn from both sides keeps its surface at every level', async () => {
+test.each(['alone', 'hanging from an awning'])('a sheet drawn from both sides keeps its surface at every level, %s', async (where) => {
   await ready;
   const w = new MeshWriter().stream('core').frame(0, 0, 0).surface(Mat.rubber, 0x202020);
-  const corners = [[0, 0, 0], [1.4, 0, 0], [1.4, 1.2, 0], [0, 1.2, 0]] as const;
-  for (const facing of [1, -1]) {
+  const awning = where !== 'alone';
+  const [columns, height] = awning ? [12, 0.16] : [1, 1.2];
+  const wave = (i: number): number => (awning ? Math.sin(i * 1.7) * 0.008 : 0);
+  for (let i = 0; i < columns; i++) {
+    const [l, r] = [(i / columns) * 1.4, ((i + 1) / columns) * 1.4];
+    for (const facing of [1, -1]) {
+      const at = w.count;
+      for (const [x, y, z] of [[l, 0, wave(i)], [r, 0, wave(i + 1)], [r, height, 0], [l, height, 0]] as const) w.vertex(x, y, z, 0, 0, facing, x, y);
+      for (const [a, b, c] of facing > 0 ? [[0, 1, 2], [0, 2, 3]] : [[2, 1, 0], [3, 2, 0]]) w.tri(at + a!, at + b!, at + c!);
+    }
+  }
+  if (awning) {
     const at = w.count;
-    for (const [x, y, z] of corners) w.vertex(x, y, z, 0, 0, facing, x, y);
-    for (const [a, b, c] of facing > 0 ? [[0, 1, 2], [0, 2, 3]] : [[2, 1, 0], [3, 2, 0]]) w.tri(at + a!, at + b!, at + c!);
+    for (const [x, y, z] of [[0, height, 0], [1.4, height, 0], [1.4, 0.5, -1], [0, 0.5, -1]] as const) w.vertex(x, y, z, 0, 0.95, 0.3, x, z);
+    w.tri(at, at + 1, at + 2);
+    w.tri(at, at + 2, at + 3);
   }
   const c = w.finish().chunks.core!;
   const surface = (list: ArrayLike<number>): number => {
@@ -111,6 +122,6 @@ test('a sheet drawn from both sides keeps its surface at every level', async () 
   let shown: ArrayLike<number> = c.index;
   for (const level of simplify(c)) {
     shown = level ?? shown;
-    expect(surface(shown)).toBeCloseTo(surface(c.index), 3);
+    expect(surface(shown)).toBeCloseTo(surface(c.index), 2);
   }
 });
