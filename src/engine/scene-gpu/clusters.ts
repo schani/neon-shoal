@@ -2,24 +2,22 @@ import { type MeshChunk, type Stream, STREAMS } from '../geometry/meshWriter';
 
 /** Triangles per cluster, at most: what the GPU keeps or drops as one. */
 export const CLUSTER = 64;
-/** Levels of detail, finest first. */
-export const LODS = 4;
-/** Uints per cluster: unit | levels << 16 | stream << 20 | (triangles - 1) << 23; first index; base vertex; centre and radius as four shorts; cone; slot. */
+/** Triangles a cluster should have before it ends where the wall turns. */
+const LEAST = 24;
+/** What the levels of detail may be off, in metres; before them comes the drawing as it was made. */
+export const ERRORS = [0.012, 0.03, 0.07, 0.17] as const;
+export const ALL_LEVELS = (1 << (ERRORS.length + 1)) - 1;
+/** Uints per cluster: unit | levels << 16 | stream << 21 | (triangles - 1) << 24; first index; base vertex; centre and radius as four shorts; cone; slot. */
 export const CLUSTER_WORDS = 7;
 /** Steps per metre of a cluster's sphere, whose centre counts from the unit's. */
 export const FINE = 256;
 /** First word of an unused row. */
 export const FREE = 0xffffffff;
 
-export interface Sphere {
-  x: number;
-  y: number;
-  z: number;
-  r: number;
-}
+export type Point = readonly [x: number, y: number, z: number];
 
-/** Sphere around everything a unit draws. */
-export function boundsOf(chunks: Partial<Record<Stream, MeshChunk>>): Sphere {
+/** Centre and radius of a sphere around everything a unit draws. */
+export function boundsOf(chunks: Partial<Record<Stream, MeshChunk>>): { centre: Point; radius: number } {
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
   for (const c of Object.values(chunks))
@@ -28,59 +26,128 @@ export function boundsOf(chunks: Partial<Record<Stream, MeshChunk>>): Sphere {
       if (v < lo[i % 3]!) lo[i % 3] = v;
       if (v > hi[i % 3]!) hi[i % 3] = v;
     }
-  const [x, y, z] = [0, 1, 2].map((k) => (lo[k]! + hi[k]!) / 2) as [number, number, number];
-  return { x, y, z, r: Math.hypot(hi[0]! - x, hi[1]! - y, hi[2]! - z) };
+  const centre = [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2] as const;
+  return { centre, radius: Math.hypot(hi[0]! - centre[0], hi[1]! - centre[1], hi[2]! - centre[2]) };
 }
 
-/** Rows for one index list. `first` counts shorts, `slot` triangles. */
-export function clusterRows(out: Uint32Array, at: number, unit: number, levels: number, stream: Stream, position: Float32Array, index: ArrayLike<number>, first: number, base: number, slot: number, around: Sphere): number {
-  const count = index.length / 3;
-  const head = (unit | (levels << 16) | (STREAMS.indexOf(stream) << 20)) >>> 0;
-  for (let t = 0; t < count; t += CLUSTER) {
-    const n = Math.min(CLUSTER, count - t);
+/** Unit normals of triangles, three numbers each; degenerate ones get zero. */
+function facesOf(position: Float32Array, index: ArrayLike<number>): Float32Array {
+  const out = new Float32Array(index.length);
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [index[i]! * 3, index[i + 1]! * 3, index[i + 2]! * 3];
+    const [px, py, pz] = [position[a]!, position[a + 1]!, position[a + 2]!];
+    const [ux, uy, uz] = [position[b]! - px, position[b + 1]! - py, position[b + 2]! - pz];
+    const [vx, vy, vz] = [position[c]! - px, position[c + 1]! - py, position[c + 2]! - pz];
+    const [x, y, z] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const l = Math.sqrt(x * x + y * y + z * z) || 1;
+    out[i] = x / l;
+    out[i + 1] = y / l;
+    out[i + 2] = z / l;
+  }
+  return out;
+}
+
+/** Eight sides, top and underside. */
+const side = (x: number, y: number, z: number): number => (y > 0.7 ? 8 : y < -0.7 ? 9 : ((Math.atan2(z, x) / Math.PI) * 4 + 8.5) & 7);
+
+export interface Clusters {
+  index: Uint16Array;
+  /** Rows as the GPU reads them, but for unit, levels, first index, base vertex and slot. */
+  rows: Uint32Array;
+}
+
+/** Cut a triangle list into clusters. Where the order is free, triangles that face the same way share clusters, so that the far side of a room is dropped. */
+export function cluster(position: Float32Array, source: ArrayLike<number>, stream: Stream, centre: Point, free: boolean): Clusters {
+  const count = source.length / 3;
+  const index = new Uint16Array(source.length + (source.length & 1));
+  let faces = facesOf(position, source);
+  const cuts: number[] = [];
+  if (free) {
+    const sides = new Uint8Array(count);
+    const starts = new Uint32Array(11);
+    for (let t = 0; t < count; t++) starts[(sides[t] = side(faces[t * 3]!, faces[t * 3 + 1]!, faces[t * 3 + 2]!)) + 1]!++;
+    let run = 0;
+    for (let s = 0; s < 10; s++) {
+      for (let left = starts[s + 1]!; left > 0; ) {
+        const n = Math.min(left, CLUSTER - run);
+        run += n;
+        left -= n;
+        if (run === CLUSTER || (left === 0 && run >= LEAST)) {
+          cuts.push(run);
+          run = 0;
+        }
+      }
+      starts[s + 1]! += starts[s]!;
+    }
+    if (run) cuts.push(run);
+    const sorted = new Float32Array(faces.length);
+    for (let t = 0; t < count; t++) {
+      const to = starts[sides[t]!]!++ * 3;
+      for (let k = 0; k < 3; k++) {
+        index[to + k] = source[t * 3 + k]!;
+        sorted[to + k] = faces[t * 3 + k]!;
+      }
+    }
+    faces = sorted;
+  } else {
+    index.set(source);
+    for (let t = 0; t < count; t += CLUSTER) cuts.push(Math.min(CLUSTER, count - t));
+  }
+
+  const rows = new Uint32Array(cuts.length * CLUSTER_WORDS);
+  const code = STREAMS.indexOf(stream) << 21;
+  let from = 0;
+  cuts.forEach((n, row) => {
+    const at = row * CLUSTER_WORDS;
+    const to = from + n * 3;
     let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
     let [ax, ay, az] = [0, 0, 0];
-    for (let i = t * 3; i < (t + n) * 3; i += 3) {
-      const [a, b, c] = [index[i]! * 3, index[i + 1]! * 3, index[i + 2]! * 3];
-      const [px, py, pz] = [position[a]!, position[a + 1]!, position[a + 2]!];
-      const [qx, qy, qz] = [position[b]!, position[b + 1]!, position[b + 2]!];
-      const [rx, ry, rz] = [position[c]!, position[c + 1]!, position[c + 2]!];
-      x0 = Math.min(x0, px, qx, rx);
-      y0 = Math.min(y0, py, qy, ry);
-      z0 = Math.min(z0, pz, qz, rz);
-      x1 = Math.max(x1, px, qx, rx);
-      y1 = Math.max(y1, py, qy, ry);
-      z1 = Math.max(z1, pz, qz, rz);
-      const nx = (qy - py) * (rz - pz) - (qz - pz) * (ry - py);
-      const ny = (qz - pz) * (rx - px) - (qx - px) * (rz - pz);
-      const nz = (qx - px) * (ry - py) - (qy - py) * (rx - px);
-      const l = Math.hypot(nx, ny, nz) || 1;
-      ax += normals[i - t * 3] = nx / l;
-      ay += normals[i - t * 3 + 1] = ny / l;
-      az += normals[i - t * 3 + 2] = nz / l;
+    for (let i = from; i < to; i++) {
+      const v = index[i]! * 3;
+      const [x, y, z] = [position[v]!, position[v + 1]!, position[v + 2]!];
+      if (x < x0) x0 = x;
+      if (y < y0) y0 = y;
+      if (z < z0) z0 = z;
+      if (x > x1) x1 = x;
+      if (y > y1) y1 = y;
+      if (z > z1) z1 = z;
     }
-    const l = Math.hypot(ax, ay, az);
+    for (let i = from; i < to; i += 3) {
+      ax += faces[i]!;
+      ay += faces[i + 1]!;
+      az += faces[i + 2]!;
+    }
+    const l = Math.sqrt(ax * ax + ay * ay + az * az);
     let narrow = l > 0 ? 1 : -1;
-    for (let i = 0; i < n * 3; i += 3) {
-      const [x, y, z] = [normals[i]!, normals[i + 1]!, normals[i + 2]!];
+    for (let i = from; i < to; i += 3) {
+      const [x, y, z] = [faces[i]!, faces[i + 1]!, faces[i + 2]!];
       if (x || y || z) narrow = Math.min(narrow, (x * ax + y * ay + z * az) / l);
     }
     const [x, y, z] = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
     const r = Math.hypot(x1 - x, y1 - y, z1 - z);
-    out[at] = (head | ((n - 1) << 23)) >>> 0;
-    out[at + 1] = first + t * 3;
-    out[at + 2] = base;
-    out[at + 3] = shorts(Math.round((x - around.x) * FINE), Math.round((y - around.y) * FINE));
-    out[at + 4] = shorts(Math.round((z - around.z) * FINE), Math.ceil(r * FINE) + 1);
-    // Faces all turn away from an eye within the cone around the opposite of the mean normal; 127 means there is none.
+    rows[at] = (code | ((n - 1) << 24)) >>> 0;
+    rows[at + 1] = from;
+    rows[at + 3] = shorts((x - centre[0]) * FINE, (y - centre[1]) * FINE);
+    rows[at + 4] = shorts((z - centre[2]) * FINE, Math.ceil(r * FINE) + 1);
+    // Seen from within a cone, all faces turn away; 127 means there is none.
     const cut = narrow > 0.1 ? Math.min(127, Math.ceil(Math.sqrt(1 - narrow * narrow) * 127) + 2) : 127;
     const s = l > 0 ? 127 / l : 0;
-    out[at + 5] = ((Math.round(ax * s) & 255) | ((Math.round(ay * s) & 255) << 8) | ((Math.round(az * s) & 255) << 16) | (cut << 24)) >>> 0;
-    out[at + 6] = slot + t;
-    at += CLUSTER_WORDS;
-  }
-  return at;
+    rows[at + 5] = ((Math.round(ax * s) & 255) | ((Math.round(ay * s) & 255) << 8) | ((Math.round(az * s) & 255) << 16) | (cut << 24)) >>> 0;
+    rows[at + 6] = from / 3;
+    from = to;
+  });
+  return { index, rows };
 }
 
-const normals = new Float32Array(CLUSTER * 3);
-const shorts = (a: number, b: number): number => ((a & 0xffff) | ((b & 0xffff) << 16)) >>> 0;
+const shorts = (a: number, b: number): number => ((Math.round(a) & 0xffff) | ((Math.round(b) & 0xffff) << 16)) >>> 0;
+
+/** Tell rows where their unit lies in the shared buffers. `first` counts shorts, `slot` triangles. */
+export function place(rows: Uint32Array, unit: number, levels: number, first: number, base: number, slot: number): Uint32Array {
+  for (let at = 0; at < rows.length; at += CLUSTER_WORDS) {
+    rows[at]! |= unit | (levels << 16);
+    rows[at + 1]! += first;
+    rows[at + 2] = base;
+    rows[at + 6]! += slot;
+  }
+  return rows;
+}

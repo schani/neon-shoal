@@ -1,9 +1,10 @@
 import { Box3, BufferAttribute, BufferGeometry, Frustum, IndirectStorageBufferAttribute, Matrix4, Mesh, type NodeMaterial, type Scene, Sphere, Vector3, WebGPUCoordinateSystem, type WebGPURenderer } from 'three/webgpu';
 import { castsShadow, type MeshChunk, type Stream, STREAMS } from '../geometry/meshWriter';
 import { LAYER_REFLECT } from '../layers';
-import { boundsOf, CLUSTER, CLUSTER_WORDS, clusterRows, FREE, LODS } from './clusters';
+import { ALL_LEVELS, boundsOf, type Clusters, cluster, CLUSTER_WORDS, ERRORS, FREE, place, type Point } from './clusters';
 import { GrowBuffer } from './growBuffer';
 import { Heap } from './heap';
+import type { LodAnswer, LodRequest } from './lod.worker';
 import { ARGS, copyShader, pickShader, VIEW_BYTES } from './pick.wgsl';
 import type { SceneView, ViewKind, Views } from './views';
 
@@ -29,8 +30,10 @@ const KINDS: Record<ViewKind, { streams: number; oneSided: number; tolerance: nu
 };
 /** Blended, so its triangles keep their order. */
 const STABLE = STREAMS.indexOf('decal');
-/** Level errors of a unit that has one level. */
-const NEVER = 1e9;
+/** Simplified in the background; the others look the same at every level. */
+const SOLID = ['core', 'detail'] as const;
+/** Level errors of a unit that waits for its levels. */
+const NEVER = [1e9, 1e9, 1e9, 1e9];
 
 interface Range {
   start: number;
@@ -42,9 +45,13 @@ interface Unit {
   row: number;
   hash: number;
   vertices: Range;
+  /** First vertex of each stream. */
+  bases: number[];
   /** In shorts. */
-  indices: Range;
-  clusters: Range;
+  indices: Range[];
+  /** Clusters of all levels, then those of the finest one until the others are there. */
+  clusters: Range[];
+  fine: Uint32Array;
   /** In triangles, of the stable stream. */
   slots: Range;
   /** Triangles per stream at the finest level. */
@@ -83,6 +90,8 @@ export class CityGeometry {
   private readonly copy: GPUComputePipeline;
   private groups: [GPUBindGroup, GPUBindGroup] | null = null;
   private stale = true;
+  private readonly workers: Worker[];
+  private turn = 0;
 
   constructor(renderer: WebGPURenderer, scene: Scene, materials: Record<Stream, NodeMaterial>, views: Views) {
     const backend = renderer.backend as unknown as { device: GPUDevice; get(o: object): { buffer?: GPUBuffer } };
@@ -138,9 +147,14 @@ export class CityGeometry {
     this.pick = pipeline('City pick', pickShader(STREAMS.length, STABLE));
     this.copy = pipeline('City copy', copyShader(STREAMS.length));
     views.each((v) => this.prepare(v));
+    this.workers = Array.from({ length: Math.min(4, Math.max(1, navigator.hardwareConcurrency >> 2)) }, () => {
+      const w = new Worker(new URL('./lod.worker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = ({ data }: MessageEvent<LodAnswer>) => this.adopt(data);
+      return w;
+    });
   }
 
-  /** Replace what a unit draws; null removes it. Returns whether anything changed. */
+  /** Replace what a unit draws; null removes it. Takes the arrays over. Returns whether anything changed. */
   set(id: number, chunks: Chunks | null): boolean {
     const old = this.units.get(id);
     const parts = STREAMS.map((s) => chunks?.[s]);
@@ -153,61 +167,106 @@ export class CityGeometry {
     if (old?.hash === hash) return false;
     if (old) this.remove(id, old);
 
-    const count = parts.reduce((n, c) => n + (c?.vertices ?? 0), 0);
-    const around = boundsOf(chunks!);
+    const { centre, radius } = boundsOf(chunks!);
     const row = this.rows.claim(1);
-    const vertices = claim(this.vertexHeap, count);
-    const indices = claim(this.indexHeap, parts.reduce((n, c) => n + even(c?.index.length ?? 0), 0));
-    const clusters = claim(this.clusterHeap, parts.reduce((n, c) => n + Math.ceil((c?.index.length ?? 0) / 3 / CLUSTER), 0));
+    const vertices = claim(this.vertexHeap, parts.reduce((n, c) => n + (c?.vertices ?? 0), 0));
     const triangles = parts.map((c) => (c?.index.length ?? 0) / 3);
     const slots = claim(this.slotHeap, triangles[STABLE]!);
+    const bases: number[] = [];
+    parts.reduce((v, c, i) => (bases[i] = v) + (c?.vertices ?? 0), vertices.start);
+    LAYOUT.forEach(([name], a) => parts.forEach((c, i) => c && this.vertexBuffers[a]!.write(bases[i]! * STRIDES[a]!, c[name])));
 
-    LAYOUT.forEach(([name, , items], a) => {
-      let v = vertices.start;
-      for (const c of parts) {
-        if (!c) continue;
-        this.vertexBuffers[a]!.write(v * STRIDES[a]!, c[name]);
-        if (c[name].byteLength !== c.vertices * STRIDES[a]!) throw new Error(`${name}: ${c[name].byteLength / c.vertices} bytes a vertex, ${items} items`);
-        v += c.vertices;
-      }
-    });
-    const rows = new Uint32Array(clusters.size * CLUSTER_WORDS);
-    let base = vertices.start;
-    let first = indices.start;
-    let at = 0;
-    STREAMS.forEach((s, i) => {
+    const unit: Unit = { row, hash, vertices, bases, indices: [], clusters: [], fine: NONE, slots, triangles };
+    const rows = STREAMS.map((s, i) => {
       const c = parts[i];
-      if (!c) return;
+      if (!c) return NONE;
       if (c.vertices > 65536) throw new Error(`city: ${c.vertices} vertices in one ${s} chunk`);
-      const shorts = new Uint16Array(even(c.index.length));
-      shorts.set(c.index);
-      this.shorts.write(first * 2, shorts);
-      at = clusterRows(rows, at, row, (1 << LODS) - 1, s, c.position, c.index, first, base, slots.start, around);
-      base += c.vertices;
-      first += shorts.length;
+      const solid = isSolid(s);
+      return this.lay(unit, i, solid ? 0 : ALL_LEVELS, cluster(c.position, c.index, s, centre, solid));
     });
-    this.clusters.write(clusters.start * CLUSTER_WORDS * 4, rows);
-    this.unitTable.write(row * 32, new Float32Array([around.x, around.y, around.z, around.r, NEVER, NEVER, NEVER, 0]));
-    this.spheres[row * 4] = around.x;
-    this.spheres[row * 4 + 1] = around.y;
-    this.spheres[row * 4 + 2] = around.z;
-    this.spheres[row * 4 + 3] = around.r;
-    this.units.set(id, { row, hash, vertices, indices, clusters, slots, triangles });
+    this.list(unit, join(rows.filter((_, i) => !isSolid(STREAMS[i]!))));
+    unit.fine = join(rows.filter((_, i) => isSolid(STREAMS[i]!)));
+    this.list(unit, levelled(unit.fine, ALL_LEVELS));
+    this.describe(row, centre, radius, NEVER);
+    this.units.set(id, unit);
     triangles.forEach((n, i) => (this.triangles[i]! += n));
     this.stale = true;
+    this.refine(id, hash, centre, chunks!);
     return true;
   }
 
   private remove(id: number, u: Unit): void {
     this.units.delete(id);
-    this.clusters.write(u.clusters.start * CLUSTER_WORDS * 4, new Uint32Array(u.clusters.size * CLUSTER_WORDS).fill(FREE));
+    for (const c of u.clusters) this.unlist(c);
     this.spheres[u.row * 4 + 3] = -1;
     this.rows.release(u.row, 1);
     this.vertexHeap.release(u.vertices.start, u.vertices.size);
-    this.indexHeap.release(u.indices.start, u.indices.size);
-    this.clusterHeap.release(u.clusters.start, u.clusters.size);
+    for (const i of u.indices) this.indexHeap.release(i.start, i.size);
     this.slotHeap.release(u.slots.start, u.slots.size);
     u.triangles.forEach((n, i) => (this.triangles[i]! -= n));
+    this.stale = true;
+  }
+
+  /** Store the indices of one stream of a unit. Returns its rows. */
+  private lay(unit: Unit, stream: number, levels: number, { index, rows }: Clusters): Uint32Array {
+    const range = claim(this.indexHeap, index.length);
+    unit.indices.push(range);
+    this.shorts.write(range.start * 2, index);
+    return place(rows, unit.row, levels, range.start, unit.bases[stream]!, stream === STABLE ? unit.slots.start : 0);
+  }
+
+  private list(unit: Unit, rows: Uint32Array): void {
+    const range = claim(this.clusterHeap, rows.length / CLUSTER_WORDS);
+    unit.clusters.push(range);
+    this.clusters.write(range.start * CLUSTER_WORDS * 4, rows);
+  }
+
+  private unlist({ start, size }: Range): void {
+    this.clusters.write(start * CLUSTER_WORDS * 4, new Uint32Array(size * CLUSTER_WORDS).fill(FREE));
+    this.clusterHeap.release(start, size);
+  }
+
+  private describe(row: number, centre: Point, radius: number, errors: readonly number[]): void {
+    this.spheres.splice(row * 4, 4, ...centre, radius);
+    this.unitTable.write(row * 32, new Float32Array([...centre, radius, ...errors]));
+  }
+
+  /** Ask a worker for coarser levels. The chunks go with the request. */
+  private refine(id: number, hash: number, centre: Point, chunks: Chunks): void {
+    const solids: LodRequest['solids'] = {};
+    const buffers: ArrayBufferLike[] = [];
+    for (const s of SOLID) {
+      const c = chunks[s];
+      if (!c) continue;
+      const { vertices, position, normal, tint, data, index } = c;
+      solids[s] = { vertices, position, normal, tint, data, index };
+      buffers.push(position.buffer, normal.buffer, tint.buffer, data.buffer, index.buffer);
+    }
+    if (buffers.length) this.workers[this.turn++ % this.workers.length]?.postMessage({ id, hash, centre, solids } satisfies LodRequest, buffers as ArrayBuffer[]);
+  }
+
+  /** Coarser levels have come. */
+  private adopt({ id, hash, levels }: LodAnswer): void {
+    const unit = this.units.get(id);
+    if (unit?.hash !== hash) return;
+    const rows: Uint32Array[] = [];
+    let finest = 0;
+    for (const s of SOLID) {
+      const list = levels[s];
+      if (!list) continue;
+      // A level that is missing is drawn with the one before it.
+      const spans: { clusters: Clusters | null; levels: number }[] = [{ clusters: null, levels: 1 }];
+      list.forEach((clusters, i) => (clusters ? spans.push({ clusters, levels: 2 << i }) : (spans.at(-1)!.levels |= 2 << i)));
+      finest = spans[0]!.levels;
+      const at = STREAMS.indexOf(s);
+      rows.push(levelled(unit.fine.filter((_, i) => ((unit.fine[i - (i % CLUSTER_WORDS)]! >>> 21) & 7) === at), finest));
+      for (const { clusters, levels: mask } of spans) if (clusters) rows.push(this.lay(unit, at, mask, clusters));
+    }
+    this.unlist(unit.clusters.pop()!);
+    unit.fine = NONE;
+    this.list(unit, join(rows));
+    const [x, y, z, r] = this.spheres.slice(unit.row * 4, unit.row * 4 + 4) as [number, number, number, number];
+    this.describe(unit.row, [x, y, z], r, ERRORS);
     this.stale = true;
   }
 
@@ -289,8 +348,18 @@ export class CityGeometry {
 
 /** Bytes per vertex and attribute. */
 const STRIDES = LAYOUT.map(([, type, items]) => type.BYTES_PER_ELEMENT * items);
-const even = (n: number): number => n + (n & 1);
+const NONE = new Uint32Array(0);
+const isSolid = (s: Stream): boolean => (SOLID as readonly Stream[]).includes(s);
 const claim = (heap: Heap, size: number): Range => ({ start: heap.claim(size), size });
+
+/** Rows with their levels filled in, as a copy. */
+const levelled = (rows: Uint32Array, levels: number): Uint32Array => rows.map((v, i) => (i % CLUSTER_WORDS ? v : (v | (levels << 16)) >>> 0));
+
+function join(parts: readonly Uint32Array[]): Uint32Array {
+  const out = new Uint32Array(parts.reduce((n, p) => n + p.length, 0));
+  parts.reduce((at, p) => (out.set(p, at), at + p.length), 0);
+  return out;
+}
 
 /** 53 bits over everything a unit's chunks hold. */
 function hashOf(parts: readonly (MeshChunk | undefined)[]): number {
