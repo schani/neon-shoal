@@ -166,8 +166,7 @@ export class Pipeline {
       this.exposure.jump();
       this.autofocus.jump();
     }
-    if (this.lens.focus <= 0) this.autofocus.update(this.renderer, dt);
-    this.frame.finish(camera, null, this.optics(dt), dt);
+    this.frame.finish(camera, null, this.optics(dt), dt, this.lens.focus <= 0 ? this.autofocus.steps(dt) : []);
   }
 
   /**

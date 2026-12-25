@@ -182,7 +182,7 @@ export class Frame {
     this.occlusion.slices.value = f.occlusionSlices;
     this.reflections.steps = f.reflectionSteps;
     this.dof.taps.value = f.bokehTaps;
-    this.glare.streaksOn.value = f.streaks ? 1 : 0;
+    this.glare.flares = f.streaks;
   }
 
   /** Forget history, so the next frames converge from scratch. */
@@ -232,33 +232,36 @@ export class Frame {
     restore = this.transparent();
     renderer.render(scene, camera);
     restore();
-    this.blur.render(renderer, camera);
+    this.blur.render(renderer);
     this.temporal.render(renderer, camera);
     this.tracker.end(camera);
     return !V.continuous.value;
   }
 
-  /** Resolved HDR image to pixels. `dt` 0 leaves the exposure alone. */
-  finish(camera: PerspectiveCamera, target: RenderTarget | null, optics: Optics, dt: number): void {
+  /** Resolved HDR image to pixels. `dt` 0 leaves the exposure alone. `before`: compute steps that come first. */
+  finish(camera: PerspectiveCamera, target: RenderTarget | null, optics: Optics, dt: number, before: N[] = []): void {
     const { renderer, exposure } = this.ctx;
+    const { dof, glare, local } = this;
     const image = this.temporal.texture;
-    if (this.dof.setLens(optics.focus, optics.stop, camera.fov)) this.dof.render(renderer, camera, image);
     this.blur.shutter.value = optics.shutter;
     this.blur.movers.value = optics.movers;
-    this.glare.render(renderer, camera, image);
-    this.local.render(renderer, camera);
-    if (dt > 0) exposure.update(renderer, this.glare.small, dt);
+    dof.watch(image);
+    glare.watch(image);
+    const steps = [...(dof.setLens(optics.focus, optics.stop, camera.fov) ? dof.steps : []), ...glare.steps(), ...local.steps];
+    renderer.compute([...before, ...steps.map((s) => s.step), ...(dt > 0 ? exposure.steps(glare.small, dt) : [])]);
     this.develop.render(renderer, camera, target, image);
   }
 
   /** One step per pipeline to compile: the scene's materials, then every full-screen pass. */
   compileSteps(camera: PerspectiveCamera, target: RenderTarget | null): (() => Promise<unknown>)[] {
     const { renderer, scene } = this.ctx;
-    const passes = [...this.occlusion.passes(), ...this.reflections.passes(), ...this.lamps.passes(), [this.airPass, this.fogged] as const, ...this.temporal.passes(), ...this.dof.passes(), ...this.blur.passes(), ...this.glare.passes(), ...this.local.passes(), ...this.develop.passes(target)];
+    const passes = [...this.occlusion.passes(), ...this.reflections.passes(), ...this.lamps.passes(), [this.airPass, this.fogged] as const, ...this.temporal.passes(), ...this.develop.passes(target)];
+    const steps = [...this.blur.steps, ...this.dof.steps, ...this.glare.steps(true), ...this.local.steps];
     return [
       () => compileWithDepth(renderer, scene, camera, () => this.opaque()),
       () => compileWithDepth(renderer, scene, camera, () => this.transparent()),
       ...passes.map(([pass, to]) => () => pass.compile(renderer, to, camera)),
+      ...steps.map((s) => () => renderer.compileComputeAsync(s.step)),
     ];
   }
 
