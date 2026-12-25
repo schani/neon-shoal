@@ -35,6 +35,8 @@ export interface RoomCtx {
   under: number;
   /** The stack below reaches the deck without a gap. */
   grounded: boolean;
+  /** 1 in a hamlet, in thirds down to 0 in a city: how much people do to make a small place bright and lived in. */
+  homely: number;
 }
 
 /** The wall that continues another one in the next cell, of the same building. */

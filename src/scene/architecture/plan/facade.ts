@@ -5,6 +5,8 @@ import type { Run } from './run';
 
 /** Openings stay this far from the grid's corners, whichever way the outline turns there. */
 const CORNER = 0.42;
+/** What shows less than this on a wall does not tell its storey from the next. */
+const SEEN = 0.4;
 /** No tower is higher. */
 const TOP = 99;
 
@@ -109,7 +111,8 @@ export class Facade<K extends string> {
   private divide(rule: ZoneRule<K>, r: Rnd): Bay[] {
     const { run, rules } = this;
     const pitch = lerp(rule.bay, r(0));
-    const corner = (salt: number) => CORNER + lerp(rules.corner ?? [0.05, 0.6], r(salt));
+    // However wide the corners, a window's width stays free between them.
+    const corner = (salt: number) => Math.min(CORNER + lerp(rules.corner ?? [0.05, 0.6], r(salt)), Math.max(CORNER, run.width / 2 - 0.6));
     /** Middle and width of every pier. */
     const piers: [number, number][] = [];
     const stops: [number, number][] = [[corner(1) / 2, corner(1)]];
@@ -243,7 +246,7 @@ export class Facade<K extends string> {
     });
     const hidden = this.features(level, TOP).filter((f) => f.rule.clears || f.rule.push || f.rule.opening);
     for (const s of this.run.walls) {
-      const seen = (list: readonly Opening<K>[]) => list.filter((o) => o.x1 > s.u0 && o.x0 < s.u1 && !hidden.some((f) => f.x0 < o.x1 && f.x1 > o.x0));
+      const seen = (list: readonly Opening<K>[]) => list.filter((o) => Math.min(o.x1, s.u1) - Math.max(o.x0, s.u0) > Math.min(SEEN, o.x1 - o.x0 - 0.01) && !hidden.some((f) => f.x0 < o.x1 && f.x1 > o.x0));
       const own = seen(openings);
       if (!own.length) continue;
       const altered = () => own.some((o) => o.acts.some((a) => this.event(a)?.as === 'alter' && !a.reach));

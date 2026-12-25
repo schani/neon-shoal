@@ -15,28 +15,28 @@
 }
 
 :root {
-  --ink: #141a28;
-  --ink-raised: #1f283b;
-  --ink-hover: #2a3550;
-  --ink-deep: #0a0e18;
+  --ink: #12161a;
+  --ink-raised: #1f252a;
+  --ink-hover: #2e363c;
+  --ink-deep: #080a0c;
   --hairline: rgb(243 236 220 / 0.13);
   --text: #f3ecdc;
   --dim: #b3ae9f;
-  --steel: linear-gradient(172deg, #a3a6a2, #565c64 34%, #2c323c 78%, #474d56);
-  --paper: #ecdcbb;
-  --paper-shade: #d9c59c;
-  --print: #2b2422;
-  --print-dim: #6a5746;
-  --coral: #ff7a66;
+  --steel: linear-gradient(172deg, #6f726f, #3b4044 34%, #22272b 78%, #33383c);
+  --paper: #171b1e;
+  --paper-shade: #0f1214;
+  --print: #ece6d6;
+  --print-dim: #a39e90;
+  --coral: #e4532f;
   --led: #ffb454;
   --yes: #8fd06a;
 
-  --line-stacks: #3dbba6;
-  --line-yokocho: #f0644a;
-  --line-spire: #5c9af0;
-  --line-foundry: #efad33;
-  --line-canopy: #86c653;
-  --line-vapor: #f08bb4;
+  --line-stacks: #4d9c8e;
+  --line-yokocho: #d2543a;
+  --line-spire: #6a93c4;
+  --line-foundry: #d99a35;
+  --line-canopy: #7ea65a;
+  --line-vapor: #cf86a0;
 
   --field-glow: #ff8f6b;
   --field-hush: #a3a4ff;
@@ -154,7 +154,7 @@
 
 /* A plate: matte enamel, brushed edge, two die-cut notches where it hangs from its rail. */
 .plate {
-  --shadow: 0 0.5rem 1.5rem rgb(2 4 12 / 0.36), 0 1px 3px rgb(2 4 12 / 0.5);
+  --shadow: 0 0.5rem 1.5rem rgb(2 3 4 / 0.36), 0 1px 3px rgb(2 3 4 / 0.5);
   --n: 0.36rem;
   --nx: 1.25rem;
   --ny: 0px;
@@ -255,7 +255,7 @@
 
 .key:disabled {
   cursor: default;
-  color: #5f6675;
+  color: #5d6264;
 }
 
 .key:is([aria-checked='true'], [aria-pressed='true'], [aria-expanded='true']) {
@@ -307,18 +307,18 @@
 }
 
 .btn:disabled {
-  color: #7d8494;
+  color: #7f8486;
   cursor: default;
 }
 
 .btn.main {
-  background-color: var(--coral);
-  color: #2a0f12;
+  background-color: var(--text);
+  color: var(--ink);
 }
 
 @media (hover: hover) {
   .btn.main:hover {
-    background-color: #ff9180;
+    background-color: #fff;
   }
 }
 
@@ -385,7 +385,7 @@ kbd {
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #4a5570 transparent;
+  scrollbar-color: #4a5155 transparent;
 }
 
 [data-calm] #ui *,

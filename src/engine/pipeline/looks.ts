@@ -58,8 +58,8 @@ const STOCK: Look = {
 const NIGHT: Look = { ...STOCK, balance: 0.55, shadows: [-0.4, 0, 0.18], highlights: [0.12, 0.02, -0.12], saturation: 1.02 };
 /** Teal-green shadows against warm practicals. */
 const RAIN_NIGHT: Look = { ...STOCK, balance: 0.55, contrast: 1.03, saturation: 1, shadows: [-0.6, 0.02, 0.16], mids: [-0.04, 0.01, 0.02], highlights: [0.18, 0.03, -0.18], base: [0.0006, 0.0012, 0.0013], glow: 1.1 };
-/** Las Vegas in dust: one hue, and everything else hangs in it. */
-const SMOG_NIGHT: Look = { ...STOCK, key: 1.1, balance: 0.28, saturation: 1.04, cast: [1, 0.45, 0.16], leaning: 0.12, shadows: [-0.2, 0, 0.2], highlights: [0.1, 0, -0.1], base: [0.0018, 0.0012, 0.0008], glow: 1.2 };
+/** Lamps glow in the dust, and what they do not reach is cool and black. */
+const SMOG_NIGHT: Look = { ...STOCK, key: 0.6, balance: 0.5, contrast: 1.04, saturation: 1, shadows: [-0.45, 0, 0.16], highlights: [0.12, 0.02, -0.12], base: [0.0005, 0.0008, 0.0009], glow: 1.1 };
 const SMOG_DAY: Look = { ...STOCK, key: 0.7, balance: 0.35, contrast: 0.96, saturation: 0.96, cast: [1, 0.72, 0.44], leaning: 0.12, shadows: [-0.12, -0.02, 0.1], highlights: [0.06, 0, -0.06], base: [0.003, 0.0022, 0.0015], glow: 1.15 };
 const BLUE_HOUR: Look = { ...STOCK, key: 0.25, saturation: 0.98, shadows: [-0.6, -0.04, 0.46], mids: [-0.16, 0, 0.16], highlights: [0.24, 0.05, -0.3] };
 /** White sky, no shadows, colours washed out. */
@@ -79,7 +79,7 @@ const FILMS: Record<string, Look> = {
   'Teal rain': { ...RAIN_NIGHT, saturation: 0.9, shadows: [-0.85, 0.12, 0.2], highlights: [0.28, 0.04, -0.3] },
   'Kodak night': { ...STOCK, temperature: 0.12, contrast: 1.05, saturation: 1.1, shadows: [-0.2, -0.04, 0.16], highlights: [0.26, 0.06, -0.26], base: [0.002, 0.0013, 0.0016], halation: 2, grain: 1.7 },
   'Blue hour': { ...BLUE_HOUR, temperature: -0.2, shadows: [-0.6, -0.04, 0.3] },
-  Sodium: { ...SMOG_NIGHT, leaning: 0.72, contrast: 1 },
+  Sodium: { ...SMOG_NIGHT, key: 1.1, balance: 0.28, cast: [1, 0.45, 0.16], leaning: 0.72, contrast: 1, base: [0.0018, 0.0012, 0.0008] },
   Bleach: { ...STOCK, contrast: 1.26, saturation: 0.42, shadows: [-0.08, 0, 0.06], grain: 1.5 },
   Fog: { ...OVERCAST, contrast: 0.82, saturation: 0.6, base: [0.006, 0.0068, 0.0075], glow: 2, vignette: 0.6 },
   Mono: { ...STOCK, contrast: 1.1, leaning: 1, weights: [0.42, 0.44, 0.14], halation: 0.6, grain: 2, vignette: 1.3 },

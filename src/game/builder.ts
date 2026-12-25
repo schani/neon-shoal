@@ -30,7 +30,14 @@ export class Builder {
   room = 1;
   private stroke: Stroke | null = null;
 
-  constructor(private readonly town: Town) {}
+  /** Where the first house should go: in the middle of the first platform. */
+  plot = -1;
+
+  constructor(
+    private readonly town: Town,
+    /** Cells of the first platform, that of the first house in front. */
+    private readonly stage: (cell: number) => readonly number[] = (cell) => [cell],
+  ) {}
 
   get stroking(): boolean {
     return !!this.stroke;
@@ -63,7 +70,11 @@ export class Builder {
       last: { x: hit.x, z: hit.z },
       open: false,
     };
-    this.commit([at]);
+    if (at.mode === 'add' && !this.town.roomCount()) {
+      const cells = this.stage(at.cell);
+      this.plot = cells[0]!;
+      this.commit(cells.map((cell) => ({ ...at, cell })));
+    } else this.commit([at]);
     return null;
   }
 

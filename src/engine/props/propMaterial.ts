@@ -1,7 +1,7 @@
 import { DoubleSide, type NodeMaterial } from 'three/webgpu';
 import {
   atan, attribute, bitcast, bool, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, cross, float, Fn, If, instanceIndex, interleavedGradientNoise, positionView, positionWorld, property, screenCoordinate, sin,
-  storage, texture, unpackHalf2x16, unpackSnorm2x16, unpackUnorm2x16, uvec4, varyingProperty, vec2, vec3, vec4,
+  storage, texture, unpackHalf2x16, unpackSnorm2x16, unpackUnorm2x16, uvec4, varying, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
@@ -117,6 +117,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
 
   const noise: N = (interleavedGradientNoise as N)((screenCoordinate as N).xy.add((G.frame as N).toFloat().mod(64).mul(5.588238)));
   const seen = (dither: N): N => (cut ? (propView as N)(vUv, vB.w, dither) : vUv);
+  const awake: N = varying(anim.wake(part, part.toFloat().mul(0.6180339887).fract()));
   const state = lens.state(part);
   const maps = (l: Maps): N[] => [l.color, l.normal, l.mask].map((t) => texture(t.map));
   const { large, small, cut: cards } = library.maps;
@@ -137,7 +138,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
     s.metal.assign(a.w);
     s.normal.assign(b.xyz);
     s.rough.assign(b.w);
-    glow.assign(c.xyz);
+    glow.assign(c.xyz.mul(awake));
     s.ao.assign(c.w);
     s.f0.assign(d.xyz);
     s.soft.assign(d.w);
