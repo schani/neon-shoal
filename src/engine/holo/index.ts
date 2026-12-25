@@ -44,7 +44,7 @@ export class HoloKit {
   /** One of everything that comes and goes, so that its shaders are compiled before the first is needed and stay for the next. */
   private unseen(engine: Engine): Object3D {
     const figure = this.figure({ height: 1, hue: 0, lenses: [[0, 0, 0]] });
-    engine.await({ built: figure.built, ready: figure.built });
+    engine.await({ built: figure.built, ready: figure.painted });
     const all = new Group();
     all.add(this.whale(1, 0).mesh, this.beam(1, 0).mesh, this.lawn(new Float32Array(4), new Float32Array(3), new Vector3(), 1).mesh, figure.root, figure.air);
     all.visible = false;

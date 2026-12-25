@@ -16,6 +16,8 @@ interface Far {
 export interface Film {
   body: BufferGeometry;
   skin: TextureArray;
+  /** The skin can be seen. */
+  painted: Promise<void>;
   frames: number;
   fps: number;
   bones: number;
@@ -32,7 +34,8 @@ export interface Film {
 /** Reads giant.bin, see tools/assets/windows/giant.mjs. */
 export async function loadFilm(renderer: WebGPURenderer): Promise<Film> {
   const skin = new TextureArray(renderer, { label: 'giant', kind: 'color', size: 1024, layers: 1 });
-  const [file] = await Promise.all([download(`${ROOT}.bin`, (r) => r.arrayBuffer()), skin.load(0, { small: `${ROOT}.s.webp`, full: `${ROOT}.webp` })]);
+  const painted = skin.load(0, { small: `${ROOT}.s.webp`, full: `${ROOT}.webp` });
+  const file = await download(`${ROOT}.bin`, (r) => r.arrayBuffer());
   const head = new DataView(file).getUint32(0, true);
   const { parts, ...facts } = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, head))) as Pick<Film, 'frames' | 'fps' | 'bones' | 'round' | 'rows' | 'far'> & { parts: Record<string, [number, number]> };
   const part = <T>(name: string, type: new (b: ArrayBuffer, at: number, n: number) => T): T => new type(file, 4 + head + parts[name]![0], parts[name]![1]);
@@ -45,7 +48,7 @@ export async function loadFilm(renderer: WebGPURenderer): Promise<Film> {
   body.setAttribute('joints', new BufferAttribute(part('joints', Uint8Array), 4));
   body.setAttribute('weights', new BufferAttribute(part('weights', Uint8Array), 4, true));
   body.setIndex(new BufferAttribute(part('index', Uint16Array), 1));
-  return { ...facts, body, skin, pose: part('pose', Int16Array), cloth: part('cloth', Int16Array) };
+  return { ...facts, body, skin, painted, pose: part('pose', Int16Array), cloth: part('cloth', Int16Array) };
 }
 
 /** One moment between two frames of `reel`, on a smooth curve through their neighbours. `scale` repeats every four numbers. */
