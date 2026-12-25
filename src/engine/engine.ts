@@ -45,18 +45,22 @@ const NORMAL_LENS = Math.tan((35 * Math.PI) / 360);
 /** Colour and strength a full flash adds to the key light. */
 const LIGHTNING = new Color(0.62, 0.78, 1).multiplyScalar(5);
 
-/** Bindings the city material needs beyond WebGPU's defaults, where the GPU has them. */
+/** What the city needs beyond WebGPU's defaults, where the GPU has it. */
 const WANTED_LIMITS = [
   ['maxSampledTexturesPerShaderStage', 32],
   ['maxSamplersPerShaderStage', 16],
   ['maxStorageBuffersPerShaderStage', 10],
   ['maxColorAttachmentBytesPerSample', 64],
+  ['maxStorageBufferBindingSize', Infinity],
+  ['maxBufferSize', Infinity],
 ] as const;
 
 /** Part ids beyond the town's own, for animated geometry that is not a room. The first one is the room count. */
 export const SPARE_PARTS = 8192;
 /** Milliseconds that the first picture may wait for its models, and again for its details. */
 const SHARPEN = 3000;
+/** GPU milliseconds that a frame may take in all. */
+const SWIFT = 15;
 /** Seconds the slowest chip may take over a few shaders. */
 const COMPILE = 120;
 
@@ -84,11 +88,14 @@ export class Engine {
   readonly water: Water;
   readonly weather: WeatherFx;
   readonly pipeline: Pipeline;
-  /** Assets the first frame waits for. */
-  readonly loading: Promise<unknown>[] = [];
+  /** What the first frame waits for, and what shaders wait for. */
+  private readonly loading: Promise<unknown>[] = [];
+  private readonly meshes: Promise<unknown>[] = [];
   readonly stats: EngineStats = { fps: 0, cpuMs: 0, gpuMs: 0, triangles: 0, drawCalls: 0 };
 
   private frames = 0;
+  /** Of the window, in CSS pixels, and device pixels per CSS pixel. */
+  private size: [width: number, height: number, dpr: number] = [1, 1, 1];
   /** The view has jumped since the last frame. */
   private jumped = true;
   private silent = (_: boolean): void => {};
@@ -102,15 +109,15 @@ export class Engine {
     this.lights = this.gi.lamps;
     this.lights.shadows.bind(this.scene);
     this.refineLight(this.gi);
-    this.fog = new Fog(this.gi);
+    const views = new Views(renderer, this.scene);
+    const depths = new DepthGrid(renderer, views);
+    this.fog = new Fog(this.gi, depths.hid.bind(depths));
     this.anim = new PartAnim(partCount + SPARE_PARTS);
     this.fieldLens = new FieldLens(partCount + SPARE_PARTS);
     const roofs = new Roofs();
     const { streams, ready, see, surfaces, film } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
     this.city = streams;
     this.loading.push(ready);
-    const views = new Views(renderer, this.scene);
-    const depths = new DepthGrid(renderer, views);
     this.geometry = new CityGeometry(renderer, this.scene, streams, views, depths);
     this.pictures = PictureQueue.of(gpuDevice(renderer));
     this.pictures.each((sight) => {
@@ -173,12 +180,15 @@ export class Engine {
   }
 
   setQuality(q: Quality): void {
+    if (q === this.quality) return;
     setTextureDetail(gpuDevice(this.renderer), FEATURES[q].coarser);
     this.sky.fit(FEATURES[q].coarser);
     this.pipeline.setQuality(q);
+    this.resize(...this.size);
   }
 
   resize(width: number, height: number, dpr: number): void {
+    this.size = [width, height, dpr];
     const ratio = this.pipeline.pixelRatio(width, height, dpr);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height, false);
@@ -206,22 +216,37 @@ export class Engine {
   /** The picture jumps: forget what the last frames looked like. */
   cut(): void {
     this.pipeline.cut();
+    this.fog.cut();
     this.jumped = true;
   }
 
-  /** Compile every shader up front, so neither the first frame nor the first room stalls, and load what the camera sees. Progress runs 0..1. */
-  async warmup(onProgress: (progress: number) => void = () => {}): Promise<void> {
-    this.pictures.look(this.camera, this.renderer.domElement.height, true);
-    await Promise.all(this.loading);
+  /** Have the first frame wait for something that is `built` of meshes and then gets pictures until it is `ready`, or fails to. */
+  await({ built, ready }: { built: Promise<unknown>; ready: Promise<unknown> }): void {
+    const missing = (e: unknown) => console.warn(e);
+    this.meshes.push(built.catch(missing));
+    this.loading.push(ready.catch(missing));
+  }
+
+  /**
+   * Compile every shader up front, so neither the first frame nor the first room stalls, and load what the camera sees of a town that is
+   * `built` meanwhile. Progress runs 0..1.
+   */
+  async warmup(built: Promise<void>, onProgress: (progress: number) => void): Promise<void> {
+    const { height } = this.renderer.domElement;
+    await Promise.all([built.then(() => this.pictures.look(this.camera, height, true)), this.compile(onProgress), ...this.loading]);
+    await Promise.race([this.props.library.settle(), new Promise((done) => setTimeout(done, SHARPEN))]);
+    this.pictures.look(this.camera, height, true);
+    await this.pictures.ready(SHARPEN);
+    this.pictures.show();
+  }
+
+  private async compile(onProgress: (progress: number) => void): Promise<void> {
+    await Promise.all(this.meshes);
     const { heard, stop } = patience(COMPILE, this.silent);
     await this.pipeline.compile((done, total) => {
       heard();
       onProgress(done / total);
     }).finally(stop);
-    await Promise.race([this.props.library.settle(), new Promise((done) => setTimeout(done, SHARPEN))]);
-    this.pictures.look(this.camera, this.renderer.domElement.height, true);
-    await this.pictures.ready(SHARPEN);
-    this.pictures.hidden = false;
   }
 
   /** A still is being exposed and the live view holds. */
@@ -252,17 +277,22 @@ export class Engine {
     G.frame.value++;
     G.lens.value = Math.min(1, Math.tan((this.camera.fov * Math.PI) / 360) / NORMAL_LENS);
     this.env.update(dt);
-    if (this.env.jumped) this.cut();
+    if (this.env.jumped) {
+      this.cut();
+      this.gi.renew();
+    }
     this.env.jumped = false;
     this.sun.position.copy(G.sunDir.value).multiplyScalar(350);
+    // Before the light, which looks at the clouds.
+    this.sky.update(dt);
     this.fieldLens.update(dt);
     this.lights.update(dt, this.camera);
     this.gi.update(dt);
     this.fog.update(dt, this.camera);
-    this.sky.update(dt);
     this.water.update(dt);
     this.weather.update(dt, this.camera);
     this.fleet.update(this.camera, this.renderer.domElement.height);
+    this.pictures.spare = SWIFT - this.pipeline.gpuMs;
     this.pictures.look(this.camera, this.renderer.domElement.height, this.jumped);
     this.jumped = false;
     this.pipeline.render(dt);

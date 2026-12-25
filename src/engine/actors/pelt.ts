@@ -28,18 +28,19 @@ const blink = (seed: N): N => {
 export interface PeltTextures {
   color: TextureArray;
   relief: TextureArray;
+  ready: Promise<unknown>;
 }
 
 const PICTURES = ['dog', 'fur'];
-let pictures: Promise<PeltTextures> | null = null;
+let pictures: PeltTextures | null = null;
 
 /** The dog's coat, and strands that repeat. */
-export function peltTextures(renderer: WebGPURenderer): Promise<PeltTextures> {
+export function peltTextures(renderer: WebGPURenderer): PeltTextures {
   if (!pictures) {
     const layers = PICTURES.length;
     const color = new TextureArray(renderer, { label: 'animal colour', kind: 'color', size: 1024, layers });
     const relief = new TextureArray(renderer, { label: 'animal relief', kind: 'mask', size: 1024, layers, planes: 3 });
-    pictures = Promise.all(PICTURES.flatMap((n, i) => [color.load(i, picture(n)), relief.load(i, picture(`${n}.n`))])).then(() => ({ color, relief }));
+    pictures = { color, relief, ready: Promise.all(PICTURES.flatMap((n, i) => [color.load(i, picture(n)), relief.load(i, picture(`${n}.n`))]).map((p) => p.catch((e: unknown) => console.warn(e)))) };
   }
   return pictures;
 }

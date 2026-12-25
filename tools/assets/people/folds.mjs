@@ -1,4 +1,4 @@
-// Folds that all coats share, as one picture over the chart of a coat, taken from clothes people were scanned in.
+// Folds that all raincoats share, as one picture over the chart of one, taken from clothes people were scanned in.
 import { Region } from './bodies.mjs';
 import { Bvh } from './bvh.mjs';
 import { pixels } from './pix.mjs';

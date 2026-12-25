@@ -8,6 +8,8 @@ import { SHARED } from './material';
 /** Avatars drawn finer than the rest, and those whose heads are finer still. */
 const NEAR = 8;
 const HEADS = 4;
+/** Milliseconds before pictures that did not come are asked for again. */
+const REST = 10_000;
 /** Layers of the near arrays per avatar: body and head, and in colour the hair that is cut out. */
 const COLORS = 3;
 const RELIEFS = 2;
@@ -20,6 +22,8 @@ class Nearest {
   private readonly held: number[];
   /** Frame each was last wanted in; infinite while it loads. */
   private readonly used: number[];
+  /** When each avatar may be asked for again. */
+  private readonly rest: number[];
   private frame = 0;
   private loading = 0;
 
@@ -35,6 +39,7 @@ class Nearest {
     this.nearest = new Array<number>(avatars).fill(Infinity);
     this.held = new Array<number>(held).fill(-1);
     this.used = new Array<number>(held).fill(0);
+    this.rest = new Array<number>(avatars).fill(0);
   }
 
   see(avatar: number, d: number): void {
@@ -43,14 +48,15 @@ class Nearest {
 
   /** Once per frame: fetches what is missing, two avatars at a time, in place of whoever has been away longest. */
   update(): void {
-    const { nearest, held, used } = this;
+    const { nearest, held, used, rest } = this;
+    const now = performance.now();
     this.frame++;
     let next = -1;
     nearest.forEach((d, a) => {
       if (d > this.reach) return;
       const at = held.indexOf(a);
       if (at >= 0) used[at] = Math.max(used[at]!, this.frame);
-      else if (next < 0 || d < nearest[next]!) next = a;
+      else if (rest[a]! <= now && (next < 0 || d < nearest[next]!)) next = a;
     });
     nearest.fill(Infinity);
     if (next < 0 || this.loading > 1) return;
@@ -66,6 +72,7 @@ class Nearest {
         (e: unknown) => {
           console.warn(e);
           held[at] = -1;
+          rest[next] = performance.now() + REST;
         },
       )
       .finally(() => {

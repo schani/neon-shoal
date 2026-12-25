@@ -1,5 +1,6 @@
 import { BufferAttribute, DataUtils, StorageBufferAttribute, type WebGPURenderer } from 'three/webgpu';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { download } from '../download';
 import { lend } from '../lend';
 import { gpuDevice } from '../materials/bake';
 import { PictureQueue } from '../textures/pictureQueue';
@@ -34,7 +35,7 @@ interface Library {
 }
 
 const LIBRARY = data as unknown as Library;
-const ROOT = '/assets/props';
+const ROOT = `${import.meta.env.BASE_URL}assets/props`;
 export const STREAMS = ['solid', 'cut'] as const;
 export type PropStream = (typeof STREAMS)[number];
 export const LEVELS = 4;
@@ -42,6 +43,8 @@ export const LEVELS = 4;
 export const MODEL_STRIDE = 5;
 /** Levels from this one on, and always the last, come in the first file (see pack in tools/assets/props/lods.mjs). */
 const EARLY = 2;
+/** The second file is fetched when a model is this much smaller on the screen than where its levels are needed. */
+const SOON = 0.6;
 const PARALLEL = 6;
 
 export const NAMES = Object.keys(CATALOG) as PropName[];
@@ -104,6 +107,8 @@ export class PropLibrary {
   onLoad: () => void = () => {};
   /** Files asked for and not yet in. */
   private pending = 0;
+  /** Models without their fine levels so far, how to fetch those, and from how many pixels per metre on they are needed. */
+  private readonly finer = new Map<number, { fetch(): void; from: number }>();
 
   private readonly table = new Float32Array(NAMES.length * MODEL_STRIDE * 4);
   private readonly slots = new Map<number, Slot[]>();
@@ -116,7 +121,7 @@ export class PropLibrary {
   readonly reach = new Float32Array(NAMES.length);
   /** Pixels that a metre of each model covers on the screen, in its largest copy. */
   readonly near = new Float32Array(NAMES.length);
-  private readonly queue: { url: string; model: number; late: boolean; done(data: ArrayBuffer): void }[] = [];
+  private readonly queue: { url: string; model: number; late: boolean; done(data: Promise<ArrayBuffer>): void }[] = [];
   private active = 0;
   private settled: (() => void)[] = [];
 
@@ -200,7 +205,7 @@ export class PropLibrary {
     return LIBRARY.models[name]?.box;
   }
 
-  /** Fetch a model unless that is under way. */
+  /** Fetch a model unless that is under way or done. */
   want(id: number): void {
     if (this.wanted.has(id)) return;
     this.wanted.add(id);
@@ -216,24 +221,36 @@ export class PropLibrary {
       this.models.needsUpdate = true;
       this.onLoad();
     };
-    const arrived = () => {
-      if (--this.pending === 0) for (const done of this.settled.splice(0)) done();
+    /** Bring in some levels; those from `first` on can be drawn then. Fine ones come `after` the others. */
+    const load = async (url: string, levels: readonly Slot[], first: number, after?: Promise<void>): Promise<void> => {
+      this.pending++;
+      try {
+        await Promise.all([this.fetch(url, id, !!after).then((bytes) => this.decode(id, bytes, levels)), after]);
+        ready(first);
+      } finally {
+        if (--this.pending === 0) for (const done of this.settled.splice(0)) done();
+      }
     };
-    let show = (): void => {};
-    const shown = new Promise<void>((done) => (show = done));
-    this.pending += fine.length ? 2 : 1;
-    this.fetch(`${file}.bin`, id, false, async (bytes) => {
-      await this.decode(id, bytes, slots.filter((s) => !fine.includes(s)));
-      ready(Math.max(...STREAMS.map(late)));
-      show();
-      arrived();
+    const shown = load(`${file}.bin`, slots.filter((s) => !fine.includes(s)), Math.max(...STREAMS.map(late)));
+    shown.catch((e: unknown) => {
+      console.warn(e);
+      this.finer.delete(id);
+      this.wanted.delete(id);
     });
-    if (fine.length)
-      this.fetch(`${file}.fine.bin`, id, true, async (bytes) => {
-        await Promise.all([this.decode(id, bytes, fine), shown]);
-        ready(0);
-        arrived();
-      });
+    if (!fine.length) return;
+    const fetch = () => void load(`${file}.fine.bin`, fine, 0, shown).catch((e: unknown) => console.warn(e));
+    this.finer.set(id, { fetch, from: SOON * this.table[id * MODEL_STRIDE * 4 + 12 + Math.max(...STREAMS.map(late))]! });
+  }
+
+  /** Fetch the fine levels that are needed soon and, when nothing else is on its way, the next that might be. */
+  private refine(): void {
+    const { finer, near } = this;
+    const want = [...finer].filter(([id, f]) => near[id]! > f.from);
+    if (!want.length && finer.size && !this.pending && !PictureQueue.of(this.device).hidden) want.push([...finer].reduce((a, b) => (near[b[0]]! > near[a[0]]! ? b : a)));
+    for (const [id, f] of want) {
+      finer.delete(id);
+      f.fetch();
+    }
   }
 
   /** Unpack levels into the shared buffers. Resolves when their pictures are in. */
@@ -288,6 +305,7 @@ export class PropLibrary {
       const width = this.pixels(layer);
       for (const t of [m.color, m.normal, m.mask]) t.see(slice, width);
     }
+    this.refine();
   }
 
   /** Pixels that a layer's pictures are wide on the screen. */
@@ -295,9 +313,11 @@ export class PropLibrary {
     return this.uses.get(layer)!.reduce((most, u) => Math.max(most, Math.min(this.near[u.model]!, u.most) * u.width), 0);
   }
 
-  private fetch(url: string, model: number, late: boolean, done: (data: ArrayBuffer) => void | Promise<void>): void {
-    this.queue.push({ url, model, late, done: (d: ArrayBuffer) => void done(d) });
-    this.pump();
+  private fetch(url: string, model: number, late: boolean): Promise<ArrayBuffer> {
+    return new Promise((done) => {
+      this.queue.push({ url, model, late, done });
+      this.pump();
+    });
   }
 
   private pump(): void {
@@ -307,16 +327,14 @@ export class PropLibrary {
       const job = this.queue.reduce((a, b) => (rank(b) > rank(a) ? b : a));
       this.queue.splice(this.queue.indexOf(job), 1);
       this.active++;
-      void Promise.all([fetch(job.url), MeshoptDecoder.ready])
-        .then(async ([r]) => {
-          if (!r.ok) throw new Error(`${job.url}: ${r.status}`);
-          job.done(await r.arrayBuffer());
-        })
-        .catch((e: unknown) => console.warn(e))
-        .finally(() => {
-          this.active--;
-          this.pump();
-        });
+      job.done(
+        Promise.all([download(job.url, (r) => r.arrayBuffer()), MeshoptDecoder.ready])
+          .then(([data]) => data)
+          .finally(() => {
+            this.active--;
+            this.pump();
+          }),
+      );
     }
   }
 }

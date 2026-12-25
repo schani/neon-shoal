@@ -1,0 +1,480 @@
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GameEvent } from '../src/game';
+import { computeFields, createGrid, encodeTown, type Formation, findFormations, LEVELS, packRoom, Town } from '../src/model';
+
+vi.setConfig({ testTimeout: 120_000 });
+
+// Just enough of a page for a session to run in node.
+type Listener = (e: unknown) => void;
+let ears: Record<string, Listener[]> = {};
+const on = (type: string, fn: Listener): void => void (ears[type] ??= []).push(fn);
+const fire = (type: string, e: unknown = {}): void => ears[type]?.forEach((fn) => fn(e));
+class El {
+  style: Record<string, string> = {};
+  clientWidth = 1280;
+  clientHeight = 720;
+  addEventListener = on;
+  requestPointerLock?: () => Promise<void>;
+  closest(): null {
+    return null;
+  }
+  setPointerCapture(): void {}
+}
+const page = {
+  addEventListener: on,
+  hidden: false,
+  pointerLockElement: null as unknown,
+  activeElement: null,
+  body: {},
+  exitPointerLock: () => {
+    page.pointerLockElement = null;
+    fire('pointerlockchange');
+  },
+};
+for (const [name, value] of Object.entries({ window: { addEventListener: on }, document: page, addEventListener: on, Element: El, HTMLElement: El, innerWidth: 1280, matchMedia: undefined })) vi.stubGlobal(name, value);
+afterAll(() => void vi.unstubAllGlobals());
+
+const { Game } = await import('../src/game/game');
+const { Store } = await import('../src/game/store');
+
+const grid = createGrid();
+const middle = grid.cellAt(0, 0);
+const beside = grid.neighbors[middle * 4]!;
+
+/** Local storage with a limit on its characters. */
+const disk = (limit = Infinity) => {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      let n = v.length;
+      for (const [other, kept] of data) if (other !== k) n += kept.length;
+      if (n > limit) throw new DOMException('full', 'QuotaExceededError');
+      data.set(k, v);
+    },
+  };
+};
+type Disk = ReturnType<typeof disk>;
+const stored = (d: Disk, key: string) => JSON.parse(d.data.get(`neon-shoal:${key}`) ?? 'null');
+
+/** A scene that draws nothing. `settleAfter` frames pass before a big change stands. */
+const stubScene = (town: Town, settleAfter: number) => {
+  let left = 0;
+  const target = { x: 0, y: 0, z: 0, set: (x: number, y: number, z: number) => void Object.assign(target, { x, y, z }) };
+  const nothing = () => {};
+  const scene = {
+    /** Every cast handed to the streets. */
+    casts: [] as { id: string; cell: number; level: number }[][],
+    turns: 0,
+    orbit: { target, yaw: 0, pitch: 0.5, distance: 60, tele: 1, drift: 0, snap: nothing, flyTo: nothing, release: nothing, rotate: () => void scene.turns++, pan: nothing, zoom: nothing, drive: nothing },
+    walk: { yaw: 0, sensitivity: 1, sitting: false, riding: false, position: { x: 0, y: 1.6, z: 0 }, body: { swimming: false }, place: nothing, look: nothing },
+    free: { focus: 10, fov: 40, look: nothing },
+    walkInput: {},
+    freeInput: {},
+    quality: 'high',
+    grades: ['neutral'],
+    formations: [] as Formation[],
+    fields: computeFields(town, []),
+    stats: {},
+    travelling: false,
+    get settled() {
+      return left <= 0;
+    },
+    life: { setActors: (cast: { id: string; cell: number; level: number }[]) => void scene.casts.push(cast), setTier: nothing, holdSeat: nothing, nearestActor: () => null },
+    sound: { cue: nothing, setTier: nothing },
+    update: () => void left--,
+    stage: (cell: number) => [cell],
+    ray: () => ({ ox: 0, oy: 200, oz: 0, dx: 0, dy: -1, dz: 0 }),
+    project: () => null,
+    stalls: () => [],
+    nearest: () => null,
+    capture: async (): Promise<Blob | null> => null,
+    ...Object.fromEntries(['setVolumes', 'setQuality', 'setHour', 'setWeather', 'setRestless', 'ping', 'shake', 'nudge', 'hitStop', 'trace', 'suggest', 'setGhost', 'denyGhost', 'setPhotoLens', 'startAudio', 'go', 'setLens', 'weigh'].map((k) => [k, nothing])),
+  };
+  town.onChange((edits) => {
+    scene.formations = findFormations(town);
+    scene.fields = computeFields(town, scene.formations);
+    if (edits.length > 200) left = settleAfter;
+  });
+  return scene;
+};
+
+/** A tab with the game open on its title. */
+const open = (d: Disk = disk(), settleAfter = 0) => {
+  const before = Object.fromEntries(Object.entries(ears).map(([k, v]) => [k, v.length]));
+  const town = new Town(grid);
+  const scene = stubScene(town, settleAfter);
+  const canvas = new El();
+  const game = new Game(scene as never, town, canvas as never, new Store(d, grid.cellCount));
+  const own = Object.fromEntries(Object.entries(ears).map(([k, v]) => [k, v.slice(before[k] ?? 0)]));
+  const mine = (type: string) => own[type] ?? [];
+  const events: GameEvent[] = [];
+  game.onEvent((e) => events.push(e));
+  game.openTitle();
+  return {
+    town,
+    scene,
+    canvas,
+    game,
+    disk: d,
+    events,
+    notices: () => events.flatMap((e) => (e.type === 'notice' ? [e.text] : [])),
+    run: (seconds: number) => {
+      for (let t = 0; t < seconds; t += 1 / 60) game.update(1 / 60);
+    },
+    /** Only this tab hears it. */
+    leave: () => mine('pagehide').forEach((fn) => fn({})),
+    hears: (key: string) => mine('storage').forEach((fn) => fn({ key: `neon-shoal:${key}` })),
+  };
+};
+const playing = (d?: Disk, settleAfter?: number) => {
+  const tab = open(d, settleAfter);
+  tab.game.begin(true);
+  tab.run(2);
+  return tab;
+};
+const tower = (town: Town, cell: number, top: number) => town.apply(Array.from({ length: top + 1 }, (_, level) => ({ cell, level, to: packRoom(0, 0) })));
+const code = (...towers: [cell: number, top: number][]): string => {
+  const town = new Town(grid);
+  for (const [cell, top] of towers) tower(town, cell, top);
+  return encodeTown(town.rooms);
+};
+const pointer = (type: string, id: number, x: number, y: number, more: object = {}): void =>
+  fire(type, { pointerId: id, clientX: x, clientY: y, pointerType: 'touch', button: 0, shiftKey: false, altKey: false, movementX: 0, movementY: 0, preventDefault: () => {}, ...more });
+
+beforeEach(() => {
+  ears = {};
+});
+
+describe('fingers and buttons', () => {
+  it('forgets a finger that is lifted in another mode', () => {
+    const { game, town, run } = playing();
+    tower(town, middle, 0);
+    run(3);
+    pointer('pointerdown', 2, 100, 600);
+    run(0.1);
+    game.visit();
+    run(1);
+    pointer('pointerup', 2, 100, 600);
+    game.build();
+    run(1);
+    const rooms = town.roomCount();
+    for (let id = 3; id < 13; id++) {
+      pointer('pointerdown', id, 500, 300);
+      run(0.05);
+      pointer('pointerup', id, 500, 300);
+      run(0.05);
+    }
+    expect(town.roomCount()).toBe(rooms + 10);
+  });
+
+  it('forgets a mouse button that is released in another mode', () => {
+    const { game, town, run, scene } = playing();
+    tower(town, middle, 0);
+    run(1);
+    const right = { pointerType: 'mouse', button: 2 };
+    pointer('pointerdown', 1, 500, 300, right);
+    pointer('pointermove', 1, 540, 300, right);
+    game.photoMode();
+    run(0.5);
+    pointer('pointerup', 1, 540, 300, right);
+    game.build();
+    run(1);
+    scene.turns = 0;
+    for (let i = 0; i < 10; i++) pointer('pointermove', 1, 600 + i * 5, 300, { pointerType: 'mouse' });
+    expect(scene.turns).toBe(0);
+  });
+
+  it('lets a pinch take back its stroke without touching what redo brings', () => {
+    const { game, town, run } = playing();
+    tower(town, middle, 1);
+    game.undo();
+    run(1);
+    pointer('pointerdown', 1, 500, 300);
+    pointer('pointermove', 1, 540, 300);
+    run(0.05);
+    expect(town.roomCount()).toBeGreaterThan(0);
+    pointer('pointerdown', 2, 700, 300);
+    expect(town.roomCount()).toBe(0);
+    expect(game.view.canRedo).toBe(true);
+    game.redo();
+    expect(encodeTown(town.rooms)).toBe(code([middle, 1]));
+  });
+
+  it('gives back a pointer that was captured too late', () => {
+    const { game, town, run, canvas } = playing();
+    tower(town, middle, 0);
+    run(0.1);
+    canvas.requestPointerLock = () => Promise.resolve();
+    game.visit();
+    game.build();
+    page.pointerLockElement = canvas;
+    fire('pointerlockchange');
+    expect(page.pointerLockElement === null).toBe(true);
+    expect(game.view.pointerLocked).toBe(false);
+  });
+});
+
+describe('the city that is kept', () => {
+  it('goes into a slot of its own before a new one starts', () => {
+    const first = playing();
+    tower(first.town, middle, 20);
+    first.run(5);
+    first.leave();
+    const second = open(first.disk);
+    expect(second.game.view.canContinue).toBe(true);
+    second.game.begin(true);
+    second.run(2);
+    second.leave();
+    const [slot] = second.game.view.saves;
+    expect(slot).toMatchObject({ rooms: 21, name: expect.stringMatching(/^Before /) });
+    expect(second.notices()).toEqual([expect.stringContaining(slot!.name)]);
+    second.game.load(slot!.id);
+    second.run(3);
+    expect(encodeTown(second.town.rooms)).toBe(code([middle, 20]));
+  });
+
+  it('goes into a slot when another is loaded or built from a code, and at most three of those are kept', async () => {
+    const { game, town, run } = playing();
+    tower(town, middle, 1);
+    await game.save('One');
+    tower(town, beside, 3);
+    game.load(game.view.saves[0]!.id);
+    run(3);
+    expect(game.view.saves.map((s) => [s.name.split(' ')[0], s.rooms])).toEqual([['Before', 6], ['One', 2]]);
+    for (const top of [4, 5, 6, 7]) {
+      game.importCode(code([beside, top]));
+      run(3);
+    }
+    expect(game.view.saves.map((s) => s.rooms)).toEqual([7, 6, 5, 2]);
+    expect(new Set(game.view.saves.map((s) => s.name)).size).toBe(4);
+  });
+
+  it('is not put into a slot twice, nor when nothing stands in it', async () => {
+    const { game, town, run } = playing();
+    game.importCode(code([middle, 1]));
+    run(12);
+    expect(game.view.saves).toEqual([]);
+    await game.save('One');
+    game.load(game.view.saves[0]!.id);
+    run(3);
+    expect(game.view.saves.map((s) => s.name)).toEqual(['One']);
+    expect(town.roomCount()).toBe(2);
+  });
+
+  it('is not given up when no room is left to put it aside', () => {
+    const d = disk(3000);
+    const first = playing(d);
+    tower(first.town, middle, 20);
+    first.run(5);
+    d.data.set('other', 'x'.repeat(2990 - [...d.data.values()].join('').length));
+    const second = open(d);
+    second.game.begin(true);
+    second.run(3);
+    expect(encodeTown(second.town.rooms)).toBe(code([middle, 20]));
+    expect(second.notices()).toHaveLength(1);
+  });
+
+  it('is not overwritten by a tab in which nothing happened', () => {
+    const a = playing();
+    tower(a.town, middle, 1);
+    a.run(5);
+    const b = open(a.disk);
+    b.game.begin();
+    b.run(2);
+    tower(b.town, beside, 20);
+    b.run(5);
+    const newer = stored(a.disk, 'auto').code;
+    a.leave();
+    a.run(60);
+    a.leave();
+    expect(stored(a.disk, 'auto').code).toBe(newer);
+    expect(newer).toBe(code([middle, 1], [beside, 20]));
+  });
+
+  it('goes into one slot when two tabs build', () => {
+    const a = playing();
+    tower(a.town, middle, 1);
+    a.run(5);
+    const b = open(a.disk);
+    b.game.begin();
+    b.run(2);
+    for (let i = 0; i < 4; i++) {
+      b.town.apply([{ cell: beside, level: i, to: 1 }]);
+      b.run(3);
+      a.town.apply([{ cell: middle, level: 2 + i, to: 1 }]);
+      a.run(3);
+    }
+    expect(stored(a.disk, 'auto').code).toBe(encodeTown(a.town.rooms));
+    const slots = new Store(a.disk, grid.cellCount).slots();
+    expect(slots.map((s) => s.rooms)).toContain(b.town.roomCount());
+    expect(slots.length).toBeLessThanOrEqual(2);
+  });
+
+  it('shows up on the title and in the menu of another tab', async () => {
+    const a = playing();
+    const b = open(a.disk);
+    expect(b.game.view.canContinue).toBe(false);
+    tower(a.town, middle, 1);
+    a.run(5);
+    await a.game.save('One');
+    b.hears('auto');
+    b.hears('slots');
+    expect(b.game.view.canContinue).toBe(true);
+    expect(b.game.view.saves.map((s) => s.name)).toEqual(['One']);
+  });
+
+  it('is written while somebody keeps building', () => {
+    const { town, run, disk: d } = playing();
+    for (let cell = 0; cell < 8; cell++) {
+      town.apply([{ cell, level: 0, to: 1 }]);
+      run(1.5);
+    }
+    expect(stored(d, 'auto')).not.toBeNull();
+  });
+
+  it('is written although it takes long to stand', () => {
+    const { game, town, run, disk: d } = playing(undefined, 1e9);
+    tower(town, middle, 2);
+    run(4);
+    const big = new Uint8Array(town.rooms.length);
+    for (let cell = 0; cell < 400; cell++) big[cell * LEVELS] = 1;
+    game.importCode(encodeTown(big));
+    run(10);
+    expect(stored(d, 'auto').code).toBe(encodeTown(big));
+  });
+
+  it('is worth more than old thumbnails', () => {
+    const city = { v: 1, code: code([middle, 1]), hour: 20, weather: 'mist', style: 0, hue: 0, people: null };
+    const slot = (id: string, savedAt: number) => ({ id, name: id, rooms: 2, savedAt, thumb: `data:${'x'.repeat(4000)}`, city });
+    const slots = JSON.stringify([slot('new', 2), slot('old', 1)]);
+    const d = disk(slots.length + 500);
+    d.setItem('neon-shoal:slots', slots);
+    const { town, run, notices } = playing(d);
+    for (let i = 0; i < 40; i++) tower(town, i * 7, 1 + (i % 5));
+    run(3);
+    expect(stored(d, 'auto').code).toBe(encodeTown(town.rooms));
+    expect(stored(d, 'slots').map((s: { thumb: string | null }) => !!s.thumb)).toEqual([true, false]);
+    expect(notices()).toEqual([]);
+  });
+
+  it('says once that it cannot be written', () => {
+    const { town, run, notices } = playing(disk(700));
+    for (let i = 0; i < 60; i++) {
+      tower(town, i * 7, 1 + (i % 5));
+      run(2.5);
+    }
+    expect(notices()).toHaveLength(1);
+  });
+
+  it('gets a name nobody else has', async () => {
+    const { game, town, run } = playing();
+    tower(town, middle, 4);
+    await game.save('');
+    game.clearCity();
+    run(2);
+    tower(town, 30, 4);
+    await game.save('');
+    expect(game.view.saves.map((s) => s.name)).toEqual(['City of 5 rooms 2', 'City of 5 rooms']);
+  });
+});
+
+describe('coming back', () => {
+  it('finds the residents in the streets', () => {
+    const first = playing();
+    tower(first.town, middle, 3);
+    first.run(20);
+    expect(first.scene.casts.at(-1)!.map((a) => a.id)).toContain('ottoline');
+    first.leave();
+    const second = open(first.disk);
+    second.game.begin();
+    second.run(1);
+    expect(second.scene.casts.at(-1)).toEqual(first.scene.casts.at(-1));
+  });
+
+  it('sends the people of the old city away', async () => {
+    const { game, town, run, scene } = playing();
+    await game.save('Sea');
+    tower(town, middle, 3);
+    run(20);
+    expect(scene.casts.at(-1)).not.toEqual([]);
+    game.load(game.view.saves.at(-1)!.id);
+    run(1);
+    expect(scene.casts.at(-1)).toEqual([]);
+  });
+
+  it('repairs what it can and says so when it cannot', () => {
+    const good = { v: 1, code: code([middle, 3]), hour: 20, weather: 'drizzle', style: 0, hue: 0, people: null };
+    const d = disk();
+    d.data.set('neon-shoal:auto', JSON.stringify({ ...good, weather: 'snow', style: 9, hue: -1, hour: null, people: { homes: { ottoline: 1e9 } } }));
+    const tab = open(d);
+    tab.game.begin();
+    tab.run(3);
+    expect(tab.town.roomCount()).toBe(4);
+    expect(tab.game.view).toMatchObject({ weather: 'drizzle', style: 0, hue: 0, hour: 20 });
+    expect(tab.scene.casts.at(-1)).toEqual([]);
+
+    const bad = disk();
+    bad.data.set('neon-shoal:auto', JSON.stringify({ ...good, code: 'NS1.garbage' }));
+    bad.data.set('neon-shoal:slots', JSON.stringify([{ id: 'x', name: 'x', rooms: 1, savedAt: 1, thumb: null, city: { ...good, code: 'NS1.bad' } }]));
+    const other = open(bad);
+    expect(other.game.view.canContinue).toBe(false);
+    other.game.begin();
+    other.run(3);
+    other.game.load('x');
+    other.run(3);
+    expect(other.notices()).toHaveLength(2);
+  });
+
+  it('does not offer steps that history no longer has', async () => {
+    const { game, town, run } = playing();
+    tower(town, middle, 3);
+    await game.save('One');
+    game.load(game.view.saves[0]!.id);
+    run(3);
+    expect([game.view.canUndo, game.view.canRedo]).toEqual([false, false]);
+  });
+});
+
+it('keeps the camera still when the system asks for it', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  expect(open().game.view.settings.reducedMotion).toBe(true);
+  const kept = disk();
+  kept.data.set('neon-shoal:settings', JSON.stringify({ reducedMotion: false }));
+  expect(open(kept).game.view.settings.reducedMotion).toBe(false);
+  vi.stubGlobal('matchMedia', undefined);
+});
+
+it('does not take undo for a lesson in removing', () => {
+  const { game, town, run, disk: d } = playing();
+  tower(town, middle, 0);
+  run(1);
+  game.undo();
+  run(1);
+  expect(stored(d, 'lessons')).toEqual(['platform']);
+});
+
+it('does not speak of roofs while there is only sea', () => {
+  const d = disk();
+  d.data.set('neon-shoal:lessons', JSON.stringify(['platform', 'room']));
+  const { game, town, run } = playing(d);
+  run(20);
+  expect(game.view.lesson).toBeNull();
+  tower(town, middle, 0);
+  run(3);
+  expect(game.view.lesson).toBe('higher');
+});
+
+it('drops a photo that is ready after its mode has ended', async () => {
+  const { game, town, scene, events } = playing();
+  tower(town, middle, 1);
+  let develop = (_: Blob) => {};
+  scene.capture = () => new Promise((done) => (develop = done));
+  game.photoMode();
+  const taken = game.takePhoto();
+  game.build();
+  develop(new Blob(['x']));
+  await taken;
+  expect(events.filter((e) => e.type === 'photo')).toEqual([]);
+});

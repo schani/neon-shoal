@@ -1,6 +1,8 @@
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { download } from '../download';
 
-const ROOT = '/assets/vehicles/';
+/** The asset tools read this file without Vite. */
+const ROOT = `${import.meta.env?.BASE_URL}assets/vehicles/`;
 
 export const MODELS = ['sedan', 'taxi', 'police', 'van', 'bus', 'lifter', 'sampan', 'tug', 'waterTaxi', 'ferry', 'barge', 'courier', 'watcher', 'airship'] as const;
 export type Model = (typeof MODELS)[number];
@@ -56,12 +58,6 @@ export function unfold(a: number, b: number): [number, number, number] {
   return [Math.round(x * k), Math.round(y * k), Math.round(z * k)];
 }
 
-const get = async (name: string): Promise<Response> => {
-  const r = await fetch(ROOT + name);
-  if (!r.ok) throw new Error(`${name}: ${r.status}`);
-  return r;
-};
-
 export interface Shape {
   info: ModelInfo;
   vertices: ArrayBuffer;
@@ -83,7 +79,7 @@ export async function unpack(zipped: Blob): Promise<Shape> {
 
 /** The two coarse levels of a model, small and soon there, and the two fine ones. */
 export const TIERS = ['far', 'near'] as const;
-export const loadModel = async (name: Model, tier: (typeof TIERS)[number]): Promise<Shape> => unpack(await (await get(`${name}.${tier}.craft`)).blob());
+export const loadModel = async (name: Model, tier: (typeof TIERS)[number]): Promise<Shape> => unpack(await download(`${ROOT}${name}.${tier}.craft`, (r) => r.blob()));
 
 /** Plates, liveries, signs and warning labels; where dirt gathers on what flies (grime.ts). */
 export const ART = { small: `${ROOT}art.s.webp`, full: `${ROOT}art.webp` };

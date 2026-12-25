@@ -1,13 +1,15 @@
-import { type DirectionalLight, GPUTimer, type NodeMaterial, type PerspectiveCamera, RenderTarget, type Scene, UnsignedByteType, type Vector3, type WebGPURenderer } from 'three/webgpu';
+import { type DirectionalLight, type NodeMaterial, type PerspectiveCamera, RenderTarget, type Scene, UnsignedByteType, type Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
 import type { RadianceVolume } from '../gi/radianceVolume';
+import { gpuDevice } from '../materials/bake';
 import { Autofocus } from './autofocus';
 import { focalLength, OVAL } from './depthOfField';
 import { optics } from './develop';
 import { Exposure } from './exposure';
 import { Film } from './film';
 import { Frame, type FrameContext, type Optics } from './frame';
+import { FrameClock } from './frameClock';
 import { FEATURES, type Features, Governor, type Quality } from './quality';
 import { NO_OCCLUSION } from './screenLight';
 import { CityShadows } from './shadows';
@@ -65,7 +67,7 @@ export class Pipeline {
   private readonly film = new Film();
   private readonly exposure = new Exposure(NO_OCCLUSION);
   private readonly autofocus = new Autofocus();
-  private readonly timer: GPUTimer;
+  private readonly clock: FrameClock;
   private timing = false;
   private governor: Governor;
   private pinned = 0;
@@ -87,7 +89,7 @@ export class Pipeline {
     this.shadows = new CityShadows(renderer, scene, sun);
     this.frame = new Frame(this.ctx);
     this.autofocus.watch(this.frame.depthMap, this.frame.motionMap);
-    this.timer = new GPUTimer(renderer);
+    this.clock = new FrameClock(renderer, gpuDevice(renderer).queue);
     renderer.setOpaqueSort(cutOutsLast);
     this.applyFeatures();
   }
@@ -128,7 +130,7 @@ export class Pipeline {
 
   /** Device pixels per CSS pixel worth rendering at this quality. */
   pixelRatio(width: number, height: number, dpr: number): number {
-    return Math.min(dpr, Math.sqrt(this.features.maxPixels / Math.max(1, width * height)));
+    return Math.min(dpr, Math.sqrt(FEATURES[this.level].maxPixels / Math.max(1, width * height)));
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -144,15 +146,15 @@ export class Pipeline {
   /** Bracket the GPU work of a frame, passes issued by other systems included. */
   beginTiming(): void {
     if (this.timing || this.capturing) return;
-    this.timer.begin();
+    this.clock.begin();
     this.timing = true;
   }
 
   endTiming(dt: number): void {
     if (!this.timing) return;
     this.timing = false;
-    void this.timer.end().then((r) => {
-      const ms = r && r.delta > 0 ? r.delta : dt * 1000;
+    void this.clock.end().then((ms) => {
+      if (!ms) return;
       this.gpuMs += (ms - this.gpuMs) * 0.1;
       if (!this.pinned && !this.capturing && this.governor.update(ms, dt)) this.applyFeatures();
     });
@@ -222,16 +224,22 @@ export class Pipeline {
 
   /** Compile everything the first frames need. */
   async compile(onProgress: (done: number, total: number) => void): Promise<void> {
-    await this.renderer.compileComputeAsync([...this.film.computes(), ...this.exposure.computes(), ...this.autofocus.computes()] as never);
-    await Promise.all([this.shadows.compile(), this.gi.lamps.shadows.compile()]);
     const target = stillTarget(8, 8);
     this.still ??= new Frame(this.ctx);
-    const steps = [...this.frame.compileSteps(this.camera, null), ...this.still.compileSteps(this.camera, target)];
+    const steps = [
+      ...this.frame.compileSteps(this.camera, null),
+      ...this.still.compileSteps(this.camera, target),
+      () => this.renderer.compileComputeAsync([...this.film.computes(), ...this.exposure.computes(), ...this.autofocus.computes()] as never),
+      () => this.shadows.compile(),
+      () => this.gi.lamps.shadows.compile(),
+    ];
     let done = 0;
+    const running: Promise<void>[] = [];
     for (const step of steps) {
-      await step();
-      onProgress(++done, steps.length);
+      running.push(step().then(() => onProgress(++done, steps.length)));
+      await new Promise((next) => setTimeout(next));
     }
+    await Promise.all(running);
     target.dispose();
   }
 

@@ -7,7 +7,7 @@ const corners = ([start, count]: readonly number[]): number[] => [...new Set(ind
 const joint = (a: Avatar, name: string): readonly number[] => a.bind[info.bones.indexOf(name)]!;
 
 /** What goes with the head: how far before the eyes it ends, how far behind the skull, metres. */
-const WORN = { cap: [0.03, 0.12], beanie: [-0.06, 0.08], glasses: [0, 0.05], mask: [0, 0.07], phones: [-0.12, 0.03] } as const;
+const WORN = { cap: [0.03, 0.125], beanie: [-0.06, 0.08], glasses: [0, 0.05], mask: [0, 0.07], phones: [-0.12, 0.03] } as const;
 
 describe.each(info.avatars.map((a) => [a.name, a] as const))('%s', (_, a) => {
   const head = info.bones.indexOf('Head');

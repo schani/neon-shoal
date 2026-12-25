@@ -54,11 +54,11 @@ const HEAD = 0.6;
 /** List entries per mesh: body, hair and what they wear, once for the picture and once for shadows. */
 const PARTS = 20;
 
-/** Something worn or carried. The clear ones are see-through twins. */
-export type Piece = (typeof FITTED)[number] | (typeof GEAR)[number] | 'clearHood' | 'clearCanopy';
-const CLEAR = new Set<Piece>(['clearHood', 'clearCanopy']);
+/** Something worn or carried. */
+export type Piece = (typeof FITTED)[number] | (typeof GEAR)[number] | 'clearCanopy';
+const CLEAR = new Set<Piece>(['raincoat', 'clearCanopy']);
 /** Those that differ from body to body. */
-const FIT = new Set<Piece>([...FITTED, 'clearHood']);
+const FIT = new Set<Piece>(FITTED);
 
 /** Too small to matter from the fourth mesh on. */
 const SMALL = new Set<Piece>(['mask', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera']);
@@ -182,6 +182,8 @@ export interface CrowdStats {
 export class Crowd {
   /** Resolves when people can be drawn, with small pictures. */
   readonly ready: Promise<void>;
+  /** Resolves when their meshes are in the scene, for shaders to be compiled. */
+  readonly built: Promise<void>;
   readonly walkers = new Walkers();
   readonly stats: CrowdStats = { levels: LEVELS.map(() => 0), pictures: 0, triangles: 0 };
   avatars: readonly Avatar[] = [];
@@ -226,7 +228,9 @@ export class Crowd {
     private readonly gi: RadianceVolume,
     private readonly fog: Fog,
   ) {
-    this.ready = loadPeople().then((a) => this.build(a));
+    const parts = loadPeople().then((a) => this.build(a));
+    this.built = parts.then(() => {});
+    this.ready = parts.then(({ dressed }) => dressed);
   }
 
   get loaded(): boolean {
@@ -250,21 +254,19 @@ export class Crowd {
   /** Who somebody is, and what they have on besides their own clothes; at most eight pieces. */
   wear(person: number, avatar: number, pieces: readonly Piece[]): void {
     const { ranges } = this;
-    const coated = pieces.includes('coat') || pieces.includes('hood');
-    const parts: Part[] = [{ layer: 'solid', bucket: ranges.solid.of(coated ? `coated${avatar}` : `${avatar}`), small: false, coarse: false, shade: true }];
-    // No hair under a hood.
-    if (!pieces.includes('hood')) parts.push({ layer: 'cards', bucket: ranges.cards.of(pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`), small: false, coarse: false, shade: true });
+    const parts: Part[] = [{ layer: 'solid', bucket: ranges.solid.of(`${avatar}`), small: false, coarse: false, shade: true }];
+    parts.push({ layer: 'cards', bucket: ranges.cards.of(pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`), small: false, coarse: false, shade: true });
     for (const p of pieces) {
       const layer = CLEAR.has(p) ? 'vinyl' : 'solid';
       parts.push({ layer, bucket: ranges[layer].of(FIT.has(p) ? `${p}${avatar}` : p), small: SMALL.has(p), coarse: !FINE.has(p), shade: !SHADELESS.has(p) });
     }
-    const guise = pieces.includes('umbrella') ? Guise.umbrella : pieces.includes('hood') ? Guise.coat : Guise.plain;
-    const tint = (coated ? Tint.coated : 0) + (pieces.includes('clearCanopy') ? Tint.clear : 0);
+    const guise = pieces.includes('umbrella') ? Guise.umbrella : Guise.plain;
+    const tint = (pieces.includes('raincoat') ? Tint.coated : 0) + (pieces.includes('clearCanopy') ? Tint.clear : 0);
     const unveiled = pieces.includes('clearCanopy') ? parts.filter((p) => p.bucket !== (p.layer === 'vinyl' ? ranges.vinyl.of('clearCanopy') : ranges.solid.of('umbrella'))) : parts;
     this.outfits[person] = { avatar, parts, unveiled, guise, tint };
   }
 
-  private async build(assets: PeopleAssets): Promise<void> {
+  private build(assets: PeopleAssets): { dressed: Promise<void> } {
     const { renderer, scene, gi, fog } = this;
     const { avatars, clips, gear, scale, size } = assets;
     const n = avatars.length;
@@ -304,11 +306,9 @@ export class Crowd {
     const ranges: Record<Layer, Ranges> = { solid: new Ranges(), cards: new Ranges(), vinyl: new Ranges() };
     avatars.forEach((a, i) => {
       ranges.solid.put(`${i}`, a.lods.map((l) => l.solid));
-      ranges.solid.put(`coated${i}`, a.lods.map((l) => [l.solid[0], l.coated]));
       ranges.cards.put(`${i}`, a.lods.map((l) => l.hair));
       ranges.cards.put(`under${i}`, a.under);
-      for (const f of FITTED) ranges.solid.put(`${f}${i}`, a.wear[f]);
-      ranges.vinyl.put(`clearHood${i}`, a.wear.hood);
+      for (const f of FITTED) ranges[CLEAR.has(f) ? 'vinyl' : 'solid'].put(`${f}${i}`, a.wear[f]);
     });
     for (const k of GEAR) ranges.solid.put(k, gear[k]);
     ranges.vinyl.put('clearCanopy', gear.canopy);
@@ -341,29 +341,31 @@ export class Crowd {
       scene.add(mesh);
     }
     const far = new FarCrowd(renderer, scene, gi, this.paintAttr, { avatars, clips, gear, scale }, PEOPLE);
-    await Promise.all([poser.ready, ...pictures]);
-    await far.bake(poser, textures, mesh);
-    this.far = far;
-    this.avatars = avatars;
-    this.clips = clips;
-    this.finest = assets.first;
-    this.poser = poser;
-    void assets.finer().then((d) => {
-      fill(d, true);
-      this.finest = 0;
-    });
-    this.near = new Float32Array(n);
-    PictureQueue.of(gpuDevice(renderer)).each(() => {
-      avatars.forEach(({ span }, i) => {
-        const near = this.near[i]!;
-        for (const t of [color, relief]) {
-          t.see(i * 2, near * Math.max(...span));
-          t.see(i * 2 + 1, near * HEAD);
-        }
-        extra.see(i, near * HEAD);
+    const dressed = Promise.all([poser.ready, ...pictures.map((p) => p.catch((e: unknown) => console.warn(e)))]).then(async () => {
+      await far.bake(poser, textures, mesh);
+      this.far = far;
+      this.avatars = avatars;
+      this.clips = clips;
+      this.finest = assets.first;
+      this.poser = poser;
+      void assets.finer().then((d) => {
+        fill(d, true);
+        this.finest = 0;
       });
-      this.near.fill(0);
+      this.near = new Float32Array(n);
+      PictureQueue.of(gpuDevice(renderer)).each(() => {
+        avatars.forEach(({ span }, i) => {
+          const near = this.near[i]!;
+          for (const t of [color, relief]) {
+            t.see(i * 2, near * Math.max(...span));
+            t.see(i * 2 + 1, near * HEAD);
+          }
+          extra.see(i, near * HEAD);
+        });
+        this.near.fill(0);
+      });
     });
+    return { dressed };
   }
 
   begin(camera: PerspectiveCamera, view: View, contact: ContactShadows): void {
@@ -405,7 +407,7 @@ export class Crowd {
     const tall = (TALL * this.zoom) / Math.max(d, 0.1);
     if (tall < SPECK) return -1;
     const { avatar, parts, unveiled, guise, tint } = this.outfits[person]!;
-    if (seen && tall > 12) this.contact.add(x, y, z, yaw, 0.36, 0.4, 0.55);
+    if (seen && tall > 40) this.contact.add(x, y, z, yaw, 0.36, 0.4, 0.55);
     const held = this.slotOf[person]! >= 0;
     const slot = tall > LEVELS[LAST]! * Math.sqrt(strain) * (held ? 1 : LATER) ? this.claim(person) : -1;
     if (slot < 0) {

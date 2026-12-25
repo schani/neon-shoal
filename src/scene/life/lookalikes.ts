@@ -10,7 +10,7 @@ const BESIDE = 12;
 const TOGETHER = 7;
 const SIBLINGS = 22;
 /** Nor is the same bag seen twice within this. */
-const BAGS = 40;
+const BAGS = 60;
 /** The same for those in view together. */
 const VIEW = [70, 44] as const;
 const BUCKETS = 4096;
@@ -130,12 +130,13 @@ export class Lookalikes {
     this.tone[who] = tone;
   }
 
-  /** Whether somebody near a place has the same bag. */
-  sameBag(who: number, x: number, z: number): boolean {
+  /** How many near a place have the same bag. */
+  sameBags(who: number, x: number, z: number): number {
     const { bags } = this;
     const bag = bags.of[who]!;
-    for (let j = bag ? bags.after(bag) : -1; j >= 0; j = bags.after(bag, j)) if (j !== who && Math.hypot(this.x[j]! - x, this.z[j]! - z) < BAGS) return true;
-    return false;
+    let n = 0;
+    for (let j = bag ? bags.after(bag) : -1; j >= 0; j = bags.after(bag, j)) if (j !== who && Math.hypot(this.x[j]! - x, this.z[j]! - z) < BAGS) n++;
+    return n;
   }
 
   /** How ill `who` fits in at a place, no further than to `most`: doubles count most, then one body twice in a group, then what is seen once, then coats of one colour, then those dressed alike side by side or beyond a pair. `seen`: also among those in view, further away. */

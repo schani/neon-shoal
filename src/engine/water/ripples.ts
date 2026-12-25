@@ -9,6 +9,8 @@ const TEXEL = MAP_SPAN / SIZE;
 const DROPS = 12;
 /** Seconds. Constant, because a varying step feeds the shortest waves until they swamp the map. */
 const STEP = 1 / 60;
+/** Seconds until the last wavelet has died. */
+const QUIET = 90;
 /** (5.5 m/s · step / texel)². */
 const COURANT = ((5.5 * STEP) / TEXEL) ** 2;
 
@@ -22,8 +24,9 @@ export class Ripples {
   private readonly queue: Vector4[] = [];
   private readonly steps: readonly N[];
   private readonly write: N;
-  private quietFor = 1e3;
-  private owed = 0;
+  /** The first frame, which nobody sees, takes a step, so that the shaders are ready. */
+  private quietFor = QUIET - 1;
+  private owed = STEP;
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -86,7 +89,7 @@ export class Ripples {
 
   update(dt: number): void {
     // Nothing moves any more: leave the last, flat state.
-    if (!this.queue.length && (this.quietFor += dt) > 90) return;
+    if (!this.queue.length && (this.quietFor += dt) > QUIET) return;
     if (this.queue.length) this.quietFor = 0;
     this.owed = Math.min(this.owed + dt, STEP * 2);
     if (this.owed < STEP) return;

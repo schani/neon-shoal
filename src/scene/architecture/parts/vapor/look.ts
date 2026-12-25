@@ -9,17 +9,17 @@ import { type Building, type Choices, choose, mixColor, shade } from '../common'
 export const KINDS = ['ribbon', 'slots', 'pairs', 'decks', 'bows', 'blind', 'screens', 'cabins'] as const;
 export type Kind = (typeof KINDS)[number];
 
-/** Where the owner had neon put up: along the parapet, under eyebrows, in lines above the windows, on fins, beside the stairs, up a corner, round portholes, along balconies or bays. */
-export type Tubes = 'none' | 'cornice' | 'cove' | 'bands' | 'fins' | 'stairs' | 'upright' | 'rings' | 'decks' | 'bows';
+/** Where the owner had neon put up: under eyebrows, in lines above the windows, on fins, beside the stairs, up a corner, round portholes, along balconies or bays. */
+export type Tubes = 'none' | 'cove' | 'bands' | 'fins' | 'stairs' | 'upright' | 'rings' | 'decks' | 'bows';
 const TUBES: Readonly<Record<Kind, Choices<Tubes>>> = {
-  ribbon: [['cove', 3], ['bands', 3], ['cornice', 2], ['none', 1.4]],
-  slots: [['fins', 5], ['upright', 1], ['cornice', 1.6], ['none', 1.2]],
-  pairs: [['cornice', 3], ['cove', 2], ['stairs', 1.6], ['bands', 1.6], ['none', 2]],
-  decks: [['decks', 5], ['cornice', 1.6], ['none', 1.4]],
-  bows: [['bows', 4], ['cornice', 1.6], ['bands', 1], ['none', 1.4]],
+  ribbon: [['cove', 3], ['bands', 3], ['none', 1.4]],
+  slots: [['fins', 5], ['upright', 1], ['none', 1.2]],
+  pairs: [['cove', 2], ['stairs', 1.6], ['bands', 1.6], ['none', 2]],
+  decks: [['decks', 5], ['none', 1.4]],
+  bows: [['bows', 4], ['bands', 1], ['none', 1.4]],
   blind: [['rings', 3], ['upright', 3], ['bands', 2.4], ['none', 0.8]],
-  screens: [['stairs', 4], ['cornice', 2], ['upright', 1.6], ['none', 1.2]],
-  cabins: [['decks', 3], ['cornice', 2], ['stairs', 1.4], ['none', 1.8]],
+  screens: [['stairs', 4], ['upright', 1.6], ['none', 1.2]],
+  cabins: [['decks', 3], ['stairs', 1.4], ['none', 1.8]],
 };
 
 /** One building's design and what the sea air has done to it. */
@@ -42,8 +42,6 @@ export interface Look {
   /** Tangent length of its rounded corners; 0 leaves them sharp. */
   round: number;
   tubes: Tubes;
-  /** A line along the parapet too. */
-  crown: boolean;
   lamp: number;
   /** Colour of the letters. */
   letters: number;
@@ -100,7 +98,6 @@ export function lookFor(c: RoomCtx): Look {
     wear: 0.45 + 0.5 * rnd(7),
     round: roundOf(b),
     tubes,
-    crown: tubes === 'cornice' || (tubes !== 'none' && rnd(16) < 0.3),
     lamp,
     letters: rnd(17) < 0.5 ? lamp : choose(LAMPS, rnd(18), lamp),
     burn: 0.62 + 0.34 * rnd(19),

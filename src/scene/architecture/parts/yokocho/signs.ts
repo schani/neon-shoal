@@ -66,7 +66,7 @@ function column(w: MeshWriter, c: WallCtx, lot: Lot, x: number, reach: number, s
   for (let i = 0; i < n; i++) {
     const vacant = f(8 + i) < 0.16;
     const [lo, hi] = [edges[i]! + 0.025, edges[i + 1]! - 0.025];
-    const slot = vacant ? null : listedSign(c, tall ? 'tall' : 'wide', (c.level - 2) * 4 + i);
+    const slot = vacant ? null : tall ? listedSign(c, 'tall', c.level - 2) : listedSign(c, 'wide', (c.level - 2) * 4 + i);
     w.surface(Mat.plastic, slot ? (slot.board ?? 0x1b1d20) : 0xb8b5aa, { wear: 0.6 }).box(x - t + 0.012, lo - 0.02, z0, x + t - 0.012, hi + 0.02, z1, 'tbkf');
     if (!slot) continue;
     // Letters keep their shape.

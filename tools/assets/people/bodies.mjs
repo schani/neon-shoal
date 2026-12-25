@@ -164,8 +164,8 @@ export async function bakeBody(dir, name) {
   return { name, mesh: { ...mesh, count: mesh.part.length }, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, hair: region.hair, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex };
 }
 
-/** Of a body at rest: half its width at the hips, at the waist, how far the chest lies before the neck, half the width at the hips in a coat, and how far the back lies behind the spine. */
-export function girth({ mesh, lods, bind }, coats) {
+/** Of a body at rest: half its width at the hips, at the waist, how far the chest lies before the neck, half the width at the hips in a raincoat, and how far the back lies behind the spine. */
+export function girth({ mesh, lods, bind }, coat) {
   const at = (bone) => bind[BONES.findIndex(([n]) => n === bone)];
   const [pelvis, spine, neck] = [at('Pelvis'), at('Spine2'), at('Neck')];
   const trunk = new Set(BONES.flatMap(([n], i) => (/Pelvis|Spine|Neck|Thigh|Calf|Foot|Toe/.test(n) ? [i] : [])));
@@ -178,8 +178,8 @@ export function girth({ mesh, lods, bind }, coats) {
     return out;
   };
   const [own, low, high] = [lods[1][0], pelvis[1] - 0.06, pelvis[1] + 0.1];
-  // Before and behind the hips the folds of a coat stand out further.
-  return [most(mesh, own, 0, low, high, 1), most(mesh, own, 0, high - 0.03, high + 0.09, 1), most(mesh, own, 1, neck[1] - 0.27, neck[1] - 0.13, 0.18) - neck[2], Math.max(...coats.map((c) => most(c, c.lods[1], 0, low, high, 1))) + 0.02, most(mesh, own, -1, spine[1] - 0.17, spine[1] + 0.03, 0.1) + spine[2]].map((v) => +v.toFixed(4));
+  // Before and behind the hips the folds of a raincoat stand out further.
+  return [most(mesh, own, 0, low, high, 1), most(mesh, own, 0, high - 0.03, high + 0.09, 1), most(mesh, own, 1, neck[1] - 0.27, neck[1] - 0.13, 0.18) - neck[2], most(coat, coat.lods[1], 0, low, high, 1) + 0.02, most(mesh, own, -1, spine[1] - 0.17, spine[1] + 0.03, 0.1) + spine[2]].map((v) => +v.toFixed(4));
 }
 
 /** A copy of the hair among some triangles, `off` above it. */

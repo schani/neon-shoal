@@ -203,9 +203,9 @@ export class Lights {
   }
 
   /** Shader: the lamps at one point of the picture, `away` metres from the eye, see `gatherLamps`. */
-  gather(s: { position: N; away: N; normal: N; view: N; rough: N; matter: N; noise: N }, back: N): N {
+  gather(s: { position: N; away: N; normal: N; view: N; rough: N; matter: N; gloss: N; noise: N }, back: N): N {
     return (gatherLamps as N)(
-      s.position, s.normal, s.view, s.rough, s.matter, back, vec3(clock, this.count(s.away, this.most).add(s.noise.x)), s.noise, this.taps,
+      s.position, s.normal, s.view, s.rough, s.matter, s.gloss, back, vec3(clock, this.count(s.away, this.most).add(s.noise.x)), s.noise, this.taps,
       this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map),
     );
   }
@@ -213,7 +213,7 @@ export class Lights {
   /** Shader: light of the gathered lamps from a pixel of the full picture towards the eye, see `shineLamps`. */
   shine(at: { pixel: N; shift: N; depth: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; surface: N }, g: Gathered): N {
     return (shineLamps as N)(
-      at.pixel, at.shift, at.depth, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, ...lobe(at.rough, at.normal, at.view), clock, at.noise,
+      at.pixel, at.shift, at.depth, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, clock, at.noise,
       g.fill, g.flow, g.picks, g.mirrors, at.surface, this.lamps,
     );
   }
@@ -223,9 +223,9 @@ export class Lights {
     return bounceLamps(position, normal, vec3(clock, 99), this.lamps, this.cells, texture(this.veils.atlas));
   }
 
-  /** Shader: light a grain of air at `position` sends along `ray` back to the eye, averaged over `size` metres. */
-  air(position: N, ray: N, size: N): N {
-    return airLamps(position, ray, size, vec3(clock, this.most.min(8)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
+  /** Shader: light a grain of air at `position` sends along `ray` back to the eye, averaged over `size` metres, from the strongest lamps there. */
+  air(position: N, ray: N, size: N, lamps = 8): N {
+    return airLamps(position, ray, size, vec3(clock, this.most.min(lamps)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
   }
 
   private take(l: Light): void {

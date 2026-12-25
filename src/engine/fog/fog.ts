@@ -7,12 +7,19 @@ import { SKY } from '../sky/skyState';
 import { pathDensity } from './air';
 import { Froxels } from './froxels';
 
+/** Metres of blue air over the bay. The far shore brings its own. */
+const BAY = 700;
+
 /** Air between the camera and everything else. */
 export class Fog {
   private readonly froxels: Froxels;
 
-  constructor(readonly gi: RadianceVolume) {
-    this.froxels = new Froxels(gi);
+  /** `hid`: see `DepthGrid`. */
+  constructor(
+    readonly gi: RadianceVolume,
+    hid: (centre: N, radius: N) => N,
+  ) {
+    this.froxels = new Froxels(gi, hid);
   }
 
   /** Fog over opaque pixels: `worldPos` reconstructed from depth, `color` linear HDR. Returns linear HDR. */
@@ -32,6 +39,11 @@ export class Fog {
     return color.mul(air.a).add(air.rgb);
   }
 
+  /** The picture jumps: forget what the air looked like. */
+  cut(): void {
+    this.froxels.cut();
+  }
+
   update(_dt: number, camera: PerspectiveCamera): void {
     this.froxels.update(camera);
   }
@@ -46,7 +58,7 @@ export class Fog {
     const beyond: N = depth.div(now.range.y).max(1).toConst();
     const edge: N = now.pos.add(v.div(beyond));
     const rest: N = v.length().mul(beyond.sub(1).div(beyond)).toConst();
-    const kept: N = exp(pathDensity(edge.y, pos.y, rest).add(rest.mul(SKY.aerial).mul(0.3)).negate()).toConst();
+    const kept: N = exp(pathDensity(edge.y, pos.y, rest).add(rest.min(BAY).mul(SKY.aerial).mul(0.3)).negate()).toConst();
     return vec4(near.rgb.add(G.fogColor.mul(kept.oneMinus()).mul(near.a)), near.a.mul(kept));
   }, { pos: 'vec3', jitter: 'vec3', return: 'vec4' });
 }

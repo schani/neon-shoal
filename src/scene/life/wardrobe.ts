@@ -1,27 +1,30 @@
 import { cadenceOf, CAST, type Crowd, G, Hold, paceOf } from '../../engine';
 import { Rng } from '../../model';
 import { type Act, clipFor, strolling } from './acting';
-import { carriesBrolly, castFor, caught, coatOf, type Colours, coloursOf, dress, gearOf, keysOf, lightened, type Look, outfit } from './cast';
+import { carriesBrolly, castFor, caught, type Colours, coloursOf, dress, exchanged, gearOf, keysOf, lightened, type Look, outfit } from './cast';
 import type { Keys } from './lookalikes';
 import { fitting, hands, type Manner, MANNERS, PUSHING } from './manners';
 import { Pose } from './pavement';
 import type { Tailor, Throng } from './throng';
 
-/** Clothes that change with the weather are looked at this many people a frame. */
+/** Clothes that change with the weather are looked at this many people a frame, for so many milliseconds at most. */
 const PER_FRAME = 90;
+const BRIEF = 0.3;
 /** Rain that changes by this much in a frame has jumped. */
 const JUMP = 0.08;
 /** Nobody changes clothes closer to the camera than this. */
 const PRIVACY = 22;
-/** Strangers there are: by whether they wear a hat or a coat (see castFor), and of each of these. */
+/** Nor puts away a raincoat closer than this. */
+const CLOSE = 8;
+/** Strangers there are: by whether they wear a hat (see castFor), and of each of these. */
 const HABITS = 48;
 const EACH = 96;
 /** Nobody stands like somebody else closer than this, in metres. */
 const APART = 6;
 /** Share of people who push a cart. */
 const CARTS = 0.012;
-/** Colours tried for a bag before it is left at home. */
-const SHOPS = 6;
+/** Colours and kinds tried for a bag before it is left at home. */
+const SHOPS = 10;
 
 /** Somebody who may step out. */
 interface Stranger {
@@ -37,8 +40,6 @@ interface Stranger {
 
 interface Person extends Omit<Stranger, 'keys'> {
   rainy: boolean;
-  /** Hoods are down while it does not rain. */
-  dry: boolean;
   /** Where they stand, or -1, and at which post. */
   pose: number;
   turn: number;
@@ -73,12 +74,21 @@ export class Wardrobe implements Tailor {
 
   enrol(i: number, x: number, z: number): void {
     const { keys: _, ...guest } = this.guest;
-    const p = (this.people[i] = { ...guest, rainy: raining(), dry: !raining(), pose: -1, turn: 0, takes: null });
-    // The same bag is not seen twice: they have it in another colour, or none.
-    for (let k = 1; this.throng.alike.sameBag(i, x, z); k++) {
-      if (k > SHOPS) p.look = lightened(p.look);
-      else p.colours = { ...p.colours, gear: gearOf(p.look, new Rng(Math.floor(p.seed * 1e9) + k)) };
+    const p = (this.people[i] = { ...guest, rainy: raining(), pose: -1, turn: 0, takes: null });
+    const { alike } = this.throng;
+    // The same bag is not seen twice: they have it in another colour, or another, or none, unless they would look like others without it.
+    for (let k = 0; k < SHOPS && alike.sameBags(i, x, z); k++) {
+      const r = new Rng(Math.floor(p.seed * 1e9) + k);
+      if (k > 1) p.look = exchanged(p.look, r);
+      p.colours = { ...p.colours, gear: gearOf(p.look, r) };
       this.remember(i, p);
+    }
+    if (alike.sameBags(i, x, z)) {
+      const clash = (): number => alike.clash(i, x, z, this.crowd.walkers.seen) + 4 * alike.sameBags(i, x, z);
+      const [ill, look] = [clash(), lightened(p.look)];
+      this.remember(i, { ...p, look });
+      if (clash() > ill) this.remember(i, p);
+      else p.look = look;
     }
     dress(this.crowd, CAST + i, p.colours);
     this.clothe(i, p);
@@ -105,16 +115,15 @@ export class Wardrobe implements Tailor {
     this.clothe(i, p);
   }
 
-  /** People dress for the weather a few at a time and out of sight, and all at once when it jumps. Hoods come down as soon as it is dry. */
+  /** People dress for the weather a few at a time and out of sight, and all at once when it jumps. When it is dry raincoats go sooner than umbrellas. */
   update(eye: { x: number; z: number }): void {
     const { walkers: w } = this.crowd;
     if (Math.abs(G.rain.value - this.fell) > JUMP) this.change();
     this.fell = G.rain.value;
-    for (let k = 0; k < PER_FRAME && w.high; k++) {
+    const until = performance.now() + BRIEF;
+    for (let k = 0; k < PER_FRAME && w.high && performance.now() < until; k++) {
       const i = (this.turn = (this.turn + 1) % w.high);
-      if (w.seen[i]! < 2 || Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) > PRIVACY) this.suit(i, w.seen[i]! < 2);
-      const p = this.people[i];
-      if (p?.rainy && p.dry === raining() && p.look.burden.hooded) this.clothe(i, p);
+      if (w.seen[i]! < 2 || Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) > (!raining() && this.people[i]?.look.burden.hooded ? CLOSE : PRIVACY)) this.suit(i, w.seen[i]! < 2);
     }
   }
 
@@ -186,7 +195,6 @@ export class Wardrobe implements Tailor {
   }
 
   private clothe(i: number, p: Person): void {
-    p.dry = !raining();
     const { crowd, throng } = this;
     const { look, seed, rainy, pose, turn } = p;
     const { walkers: w, clips } = crowd;
@@ -206,7 +214,7 @@ export class Wardrobe implements Tailor {
     const going = fits(p.takes ?? p.stroll);
     const held = pose < 0 ? going : manner;
     const holds = covers || hands(held, look.burden, brolly, 0).right !== held.right ? null : held.holds;
-    const wearing = [...outfit(look, rainy, p.dry), ...(holds ? [holds] : [])];
+    const wearing = [...outfit(look, rainy), ...(holds ? [holds] : [])];
     crowd.wear(CAST + i, look.avatar, wearing);
     const act = wet && p.flees ? (seed < 0.3 ? 'jog' : 'brisk') : look.stoop > 0.5 ? 'amble' : 'walk';
     const walk = this.clip(p, act);
@@ -216,7 +224,7 @@ export class Wardrobe implements Tailor {
       // What takes both hands is held on the way there too.
       moving: arms(act === 'jog' ? { ...going, right: Hold.free, left: Hold.free } : holds ? held : going),
       resting: arms(manner),
-      leans: pose === Pose.lean, coat: coatOf(wearing), hunch: wet || covers ? 1 : rainy && !brolly ? 0.4 : 0,
+      leans: pose === Pose.lean, coat: wearing.includes('raincoat') ? 1 : 0, hunch: wet || covers ? 1 : rainy && !brolly ? 0.4 : 0,
       screen: holds === 'phone' ? (held.right === Hold.ear ? 0.1 : 1) : 0,
     };
     w.open[i] = brolly ? 1 : 0;

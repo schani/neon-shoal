@@ -53,6 +53,8 @@ export class Pointer {
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
       host.locked(this.locked);
+      // The browser may answer after the walk is over.
+      if (host.pointerMode() !== 'walk') this.unlock();
     });
   }
 

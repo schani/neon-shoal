@@ -1,11 +1,12 @@
 import type { Vector3 } from 'three/webgpu';
-import { CELL, DECK_Y, FLOOR_H, type Town } from '../../model';
+import { DECK_Y, FLOOR_H, type Town } from '../../model';
 import type { Pavement } from './pavement';
 
 /** Metres between samples of a line of sight, and per cell of the height map. */
 const STEP = 1.5;
-/** Frames after which every street has been looked at again. */
+/** Frames after which every street has been looked at again, and metres in one frame after which all are at once. */
 const ROUND = 8;
+const LEAP = 24;
 
 /** Which streets the camera could see past the buildings. Errs on the side of seeing. */
 export class Sight {
@@ -60,7 +61,7 @@ export class Sight {
   update(eye: Vector3): void {
     const { street, raw, seen, from } = this;
     if (!street || !street.count) return;
-    const cut = Math.hypot(eye.x - from.x, eye.y - from.y, eye.z - from.z) > CELL / 2;
+    const cut = Math.hypot(eye.x - from.x, eye.y - from.y, eye.z - from.z) > LEAP;
     Object.assign(from, { x: eye.x, y: eye.y, z: eye.z });
     for (let s = cut ? 0 : this.turn; s < street.count; s += cut ? 1 : ROUND) raw[s] = this.look(street, s) ? 1 : 0;
     this.turn = (this.turn + 1) % ROUND;

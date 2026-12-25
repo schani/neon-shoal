@@ -1,7 +1,8 @@
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { download } from '../../download';
 import type { Fabric } from './material';
 
-const ROOT = '/assets/people/';
+const ROOT = `${import.meta.env.BASE_URL}assets/people/`;
 
 /** First index and index count. */
 export type Range = readonly [number, number];
@@ -22,7 +23,7 @@ export interface Clip {
 /** Ranges per level of detail. */
 export type Levels = readonly Range[];
 /** Clothes fitted to a body, and things that hang on anybody. */
-export const FITTED = ['hood', 'coat', 'mask', 'straps', 'phones', 'sling', 'cap', 'beanie', 'glasses'] as const;
+export const FITTED = ['raincoat', 'mask', 'straps', 'phones', 'sling', 'cap', 'beanie', 'glasses'] as const;
 export const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'purse', 'holdall', 'net', 'buns'] as const;
 
 export interface Avatar {
@@ -31,6 +32,8 @@ export interface Avatar {
   role: string;
   /** Whether no hat fits over the hair, or one belongs to the head. */
   hat: boolean;
+  /** Whether hair would come through a hood. */
+  loose: boolean;
   /** Whether there is a picture of cut-out hair. */
   cards: boolean;
   height: number;
@@ -43,12 +46,11 @@ export interface Avatar {
   /** What jacket, trousers and shoes are made of, and how many metres of it the width of the picture shows. */
   cloth: readonly [Fabric, Fabric, Fabric];
   span: readonly [number, number, number];
-  /** At rest: half the width at the hips, at the waist, how far the chest lies before the neck, half the width at the hips in a coat, how far the back lies behind the spine. */
+  /** At rest: half the width at the hips, at the waist, how far the chest lies before the neck, half the width at the hips in a raincoat, how far the back lies behind the spine. */
   girth: readonly number[];
   /** Position and rotation of every bone at rest. */
   bind: readonly (readonly number[])[];
-  /** `coated`: how much of `solid` is drawn under a coat. */
-  lods: readonly { solid: Range; coated: number; hair: Range }[];
+  lods: readonly { solid: Range; hair: Range }[];
   wear: Readonly<Record<(typeof FITTED)[number], Levels>>;
   /** What shows of the cut-out hair below a hat. */
   under: Levels;
@@ -93,11 +95,8 @@ export interface Stream {
   size: number;
 }
 
-export const get = async (name: string): Promise<Response> => {
-  const r = await fetch(ROOT + name);
-  if (!r.ok) throw new Error(`${name}: ${r.status}`);
-  return r;
-};
+export const getJson = (name: string) => download(ROOT + name, (r) => r.json());
+export const getBytes = (name: string) => download(ROOT + name, (r) => r.arrayBuffer());
 
 /** Reads streams out of a bundle by name. */
 export function unpack(table: Readonly<Record<string, Stream>>, bundle: ArrayBuffer): (name: string) => Uint8Array {
@@ -122,10 +121,9 @@ export function bodyData(table: Readonly<Record<string, Stream>>, bundle: ArrayB
   };
 }
 
-const bundle = (name: string): Promise<ArrayBuffer> => get(name).then((r) => r.arrayBuffer());
 /** What it takes to stand and move, without pictures. */
 export async function loadPeople(): Promise<PeopleAssets> {
-  const [info, bodies, track, motion] = await Promise.all([get('crowd.json').then((r) => r.json()), bundle('crowd.soon.bin'), get('acts.json').then((r) => r.json()), bundle('acts.bin'), MeshoptDecoder.ready]);
+  const [info, bodies, track, motion] = await Promise.all([getJson('crowd.json'), getBytes('crowd.soon.bin'), getJson('acts.json'), getBytes('acts.bin'), MeshoptDecoder.ready]);
   const { soon, later } = info.streams;
   const rows = track.frames * track.rows;
   const frames = new Uint8Array(rows * 8);
@@ -143,7 +141,7 @@ export async function loadPeople(): Promise<PeopleAssets> {
     first: info.first,
     mesh: bodyData(soon, bodies),
     size: { corners: soon.position.count + later.position.count, indices: soon.index.count + later.index.count },
-    finer: async () => bodyData(later, await bundle('crowd.later.bin')),
+    finer: async () => bodyData(later, await getBytes('crowd.later.bin')),
   };
 }
 

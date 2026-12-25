@@ -112,7 +112,7 @@ export class Builder {
 
   /** Take the stroke back, e.g. when a second finger turns it into a camera move. */
   cancel(): void {
-    if (this.stroke?.open) this.town.undo();
+    if (this.stroke?.open) this.town.withdraw();
     this.stroke = null;
   }
 

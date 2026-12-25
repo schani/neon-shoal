@@ -3,7 +3,7 @@ export { CAST, Crowd, type CrowdStats, type Piece } from './people/crowd';
 export { type Arms, cadenceOf, type Gait, paceOf, WALKERS, type Walkers } from './people/walkers';
 export { Puppet } from './people/puppet';
 export { Hold } from './people/poser';
-export { coatCut, coatOver, Paint } from './people/material';
+export { coatOver, Paint } from './people/material';
 export type { Avatar, Clip } from './people/assets';
 export * from './view';
 export { Fur, Plume } from './pelt';

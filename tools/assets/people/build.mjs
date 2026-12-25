@@ -29,7 +29,7 @@ const save = (name, data) => {
   console.log(name, (data.length / 1e6).toFixed(2), 'MB');
 };
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
-/** What the folds of coats are taken from: a hooded jacket and a long dress. */
+/** What the folds of raincoats are taken from: a hooded jacket and a long dress. */
 const sew = async () => wardrobe.sew(...(await Promise.all(['Male_Adult_18', 'Female_Adult_06'].map(async (n) => {
   const b = await bakeBody(join(raw, 'av', n), n);
   return { ...b, ...b.mesh };
@@ -74,23 +74,16 @@ if (what === 'motion') {
     for (let i = 0; i < m.count; i++) flag.set([m.part[i] === 2 ? avatars.length : layer + m.part[i], m.region[i], Math.round(m.ao[i] * 255), hidden[i] + m.shell[i] * 4], i * 4);
     const { order, lists } = optimize(m.count, [...b.lods.flat(), ...b.lods.map(([, hair]) => wardrobe.under({ ...b, ...m }, hair))]);
     const base = vertices.add(pick({ ...m, flag }, order, WIDTHS));
-    // What even the shortest coat covers comes last, to be left out under one.
-    const inner = order.map((v) => hidden[v] === 1 && (m.pos[v * 3 + 1] > 0.92 || Math.abs(m.pos[v * 3]) > 0.42));
-    const lods = b.lods.map((_, l) => {
-      const [kept, gone] = [[], []];
-      for (let i = 0; i < lists[l * 2].length; i += 3) {
-        const t = lists[l * 2].slice(i, i + 3);
-        (t.every((v) => inner[v]) ? gone : kept).push(...t);
-      }
-      return { solid: indices.add(Uint32Array.from([...kept, ...gone]), base), coated: kept.length, hair: indices.add(lists[l * 2 + 1], base) };
-    });
+    const lods = b.lods.map((_, l) => ({ solid: indices.add(lists[l * 2], base), hair: indices.add(lists[l * 2 + 1], base) }));
     const under = b.lods.map((_, l) => indices.add(lists[b.lods.length * 2 + l], base));
     // How far down their own jacket reaches.
     let hem = b.height;
     for (let i = 0; i < m.count; i++) if (m.region[i] === Region.upper && m.part[i] === 0 && Math.abs(m.pos[i * 3]) < 0.28) hem = Math.min(hem, m.pos[i * 3 + 1]);
     const hat = b.tex.hat || wardrobe.bushy(b);
-    const worn = { hood: wardrobe.coat(b, plain, true), coat: wardrobe.coat(b, plain, false), mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) };
-    avatars.push({ name, sex, role, hem: +hem.toFixed(2), hat, cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, girth: girth(b, [worn.coat, worn.hood]), bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries(worn).map(([k, p]) => [k, wear(p)])) });
+    const raincoat = wardrobe.raincoat(b, plain);
+    const loose = wardrobe.loose(b);
+    const worn = { raincoat, mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) };
+    avatars.push({ name, sex, role, hem: +hem.toFixed(2), hat, loose, cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, girth: girth(b, raincoat), bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries(worn).map(([k, p]) => [k, wear(p)])) });
     console.log(name, order.length, lods.map((l) => l.solid[1] / 3).join(' '));
   }
   const gear = Object.fromEntries(GEAR.map((k) => [k, wear({ ...wardrobe[k](), layer: plain })]));

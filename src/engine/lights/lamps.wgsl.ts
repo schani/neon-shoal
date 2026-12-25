@@ -195,14 +195,28 @@ fn lampMicro(s: LampSurface, nl: f32) -> f32 { return clamp(nl + s.micro, 0.0, 1
 /** Highlights on smooth surfaces are pictures of the lamp and show it as bright as it looks. more: strength of its light over that of others. */
 fn lampTrue(more: f32, rough: f32) -> f32 { return mix(${(1 / LIFT).toFixed(4)} / more, 1.0, smoothstep(0.25, 0.6, rough)); }
 
+/** GGX times the cosine for light from l: its height, its height in the middle of the highlight, and the Fresnel term. a: roughness squared. */
+fn lampGgx(s: LampSurface, l: vec3f, a: f32) -> vec3f {
+  let h = normalize(l + s.V); let nh = clamp(dot(s.N, h), 0.0, 1.0); let nv = clamp(dot(s.N, s.V), 1e-3, 1.0); let nl = clamp(dot(s.N, l), 0.0, 1.0);
+  let g = nh * nh * (a * a - 1.0) + 1.0; let vis = 0.5 * nl / (LAMP_PI * max(mix(2.0 * nl * nv, nl + nv, a), 1e-3));
+  return vec3f(vis * a * a / (g * g), vis / (a * a), pow(1.0 - clamp(dot(s.V, h), 0.0, 1.0), 5.0));
+}
 /** GGX highlight of a lamp seen as a sphere, times the cosine: scale and bias of F0, for intensity 1 at distance 1. */
 fn lampLobe(s: LampSurface, v: vec3f, d: f32, radius: f32) -> vec2f {
   // The point of the sphere closest to the mirror ray stands in for all of it (Karis).
   let r = reflect(-s.V, s.N); let c = r * dot(v, r) - v; let near = normalize(v + c * clamp(radius / max(length(c), 1e-4), 0.0, 1.0));
-  let h = normalize(near + s.V); let nh = clamp(dot(s.N, h), 0.0, 1.0); let nv = clamp(dot(s.N, s.V), 1e-3, 1.0); let nl = clamp(dot(s.N, near), 0.0, 1.0); let vh = clamp(dot(s.V, h), 0.0, 1.0);
-  let a = max(s.rough * s.rough, 0.002); let wide = clamp(a + radius / (2.0 * d), 0.0, 1.0); let g = nh * nh * (a * a - 1.0) + 1.0;
-  let D = a * a / (LAMP_PI * g * g) * (a / wide) * (a / wide); let vis = 0.5 / max(mix(2.0 * nl * nv, nl + nv, a), 1e-3); let fc = pow(1.0 - vh, 5.0);
-  return vec2f(1.0 - fc, fc) * (D * vis * nl);
+  let a = max(s.rough * s.rough, 0.002); let g = lampGgx(s, near, a); let wide = a / clamp(a + radius / (2.0 * d), 0.0, 1.0);
+  return vec2f(1.0 - g.z, g.z) * (g.x * wide * wide);
+}
+/** The same for a flat lamp or a tube of radiance 1. Each of its sides counts no further than the highlight is wide. */
+fn lampPanel(s: LampSurface, v: vec3f, dir: vec3f, along: vec3f, half: vec2f, tube: bool) -> vec2f {
+  let r = reflect(-s.V, s.N); let up = cross(dir, along); var at = vec2f(0);
+  if (tube) { let k = dot(r, along); at.x = (dot(r, v) * k - dot(v, along)) / max(1.0 - k * k, 1e-3); }
+  else { let q = r * (dot(v, dir) / min(dot(r, dir), -0.02)) - v; at = vec2f(dot(q, along), dot(q, up)); }
+  at = clamp(at, -half, half); let near = v + along * at.x + up * at.y; let d2 = dot(near, near); let l = near * inverseSqrt(d2);
+  let g = lampGgx(s, l, max(s.rough * s.rough, 0.002)); let k = dot(l, along); let side = sqrt(max(1.0 - k * k, 0.0025));
+  let size = 2.0 * half * vec2f(side, select(max(-dot(l, dir), 0.0) / side, 1.0, tube)); let fill = size / sqrt(d2 + 1.4 * g.y * size * size);
+  return vec2f(1.0 - g.z, g.z) * (g.x * fill.x * fill.y);
 }
 /** Skin shines twice: a broad sheen and a tight one from oil or rain. */
 fn lampSheen(s: LampSurface, v: vec3f, d: f32, size: f32) -> vec2f {
@@ -302,18 +316,21 @@ export const surfaceLamps = wgslFn(
 fn surfaceLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, micro: f32, analytic: f32, ltc: vec4f, lobe: vec4f, clock: vec3f, ${BUFFERS}, ${SHADOWS}) -> mat3x3f {
   var s: LampSurface; s.N = N; s.V = V; s.rough = rough; s.soft = soft; s.micro = micro; s.ltc = ltc; s.lobe = vec2f(lobe.x - lobe.y, lobe.y); s.analytic = analytic;
   let flat = V - N * dot(V, N); let fl = length(flat); s.T = select(lampBasis(N)[0], flat / max(fl, 1e-5), fl > 1e-3); s.B = -cross(N, s.T);
-  var diffuse = vec3f(0); var spec = vec3f(0); var through = vec3f(0);
+  var diffuse = vec3f(0); var spec = vec3f(0); var through = vec3f(0); var total = 0.0;
   var list = lampList(cells, P, clock.z); let n = lampTotal(list);
   for (var i = 0u; i < n; i++) {
     ${head('a.w * a.w')}
     let nl = dot(N, v) / d; let size = select(h.w, max(h.w, g.x), b.w > 1.5);
     if (nl < -size / d && soft <= 0.0) { continue; }
+    var bright = dot(b.rgb, vec3f(0.3, 0.6, 0.1)) * gain / (d2 + size * size); if (b.w > 1.5) { bright *= 4.0 * h.w * g.x; }
+    if (bright < 0.03 * total && !lampCatches(s, v / d, size / d)) { continue; }
     let e = (*lamps)[at + 5u];
     var lit = 1.0;
     if (slot >= 0) { lit = lampSeen(map, mapS, lamps, u32(slot), P + N * 0.04); }
     if (slot < 0 || lit < 0.0) { lit = max(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), 1.0 - smoothstep(${(INDOORS - 0.6).toFixed(1)}, ${INDOORS.toFixed(1)}, d)); }
     gain *= lit;
     if (gain <= 0.0) { continue; }
+    total += bright * lit;
     var t: LampTerm;
     if (b.w > 2.5) { t = lampTube(s, v, d, h.xyz, h.w, g.x); } else if (b.w > 1.5) { t = lampRect(s, v, d, c.xyz, h.xyz, vec2f(h.w, g.x)); } else { t = lampPoint(s, v, d, h.w); }
     let light = b.rgb * gain;
