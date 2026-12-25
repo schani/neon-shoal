@@ -52,15 +52,8 @@ export interface ModelInfo {
 
 /** Bytes per vertex; the layout is in tools/assets/vehicles/pack.mjs. */
 export const STRIDE = 20;
-
-/** A normal, as signed shorts, from the two numbers of a file: the octahedron unfolded into a square of ±1023. */
-export function unfold(a: number, b: number): [number, number, number] {
-  const z = 1023 - Math.abs(a) - Math.abs(b);
-  const over = Math.max(0, -z);
-  const [x, y] = [a < 0 ? a + over : a - over, b < 0 ? b + over : b - over];
-  const k = 32767 / Math.hypot(x, y, z);
-  return [Math.round(x * k), Math.round(y * k), Math.round(z * k)];
-}
+/** Steps from the middle to a corner of the square that normals are unfolded into. */
+export const FOLD = 1023;
 
 export interface Shape {
   info: ModelInfo;
@@ -81,33 +74,28 @@ export async function unpack(zipped: Blob): Promise<Shape> {
   return { info, vertices: vertices.buffer, index: new Uint32Array(index.buffer) };
 }
 
-/** A shape as the shaders read it. */
+/** A shape as the shaders read it (material.ts, `Craft`), 16 bytes a vertex. */
 export interface Parts {
   info: ModelInfo;
-  position: Float32Array;
-  normal: Int16Array;
-  facts: Uint32Array;
-  uv: Uint16Array;
+  /** x, y | z, edge 5 bits, hollow 5, tone 6. */
+  place: Uint32Array;
+  /** uv | normal 11 and 11 bits, coat 5, openness 5. */
+  look: Uint32Array;
   index: Uint32Array;
 }
 
 export function spread({ info, vertices, index }: Shape): Parts {
-  const n = info.vertices;
-  const [short, bytes, uvs] = [new Int16Array(vertices), new Uint8Array(vertices), new Uint16Array(vertices)];
-  const share = (v: number, from: number, to: number) => Math.round((v / from) * to);
-  const position = new Float32Array(n * 3);
-  const normal = new Int16Array(n * 4);
-  const facts = new Uint32Array(n);
-  const uv = new Uint16Array(n * 2);
-  for (let i = 0; i < n; i++) {
-    const [s, b] = [i * (STRIDE / 2), i * STRIDE];
-    for (let c = 0; c < 3; c++) position[i * 3 + c] = short[s + c]! * info.step;
-    normal.set(unfold(short[s + 4]!, short[s + 5]!), i * 4);
-    facts[i] = (bytes[b + 6]! | (share(bytes[b + 12]!, 31, 127) << 5) | (share(bytes[b + 13]!, 31, 127) << 12) | (share(bytes[b + 14]!, 31, 63) << 19) | (bytes[b + 7]! << 25)) >>> 0;
-    uv[i * 2] = uvs[s + 8]!;
-    uv[i * 2 + 1] = uvs[s + 9]!;
+  const [words, short, bytes] = [new Uint32Array(vertices), new Int16Array(vertices), new Uint8Array(vertices)];
+  const place = new Uint32Array(info.vertices * 2);
+  const look = new Uint32Array(info.vertices * 2);
+  for (let i = 0; i < info.vertices; i++) {
+    const [w, s, b] = [i * (STRIDE / 4), i * (STRIDE / 2), i * STRIDE];
+    place[i * 2] = words[w]!;
+    place[i * 2 + 1] = (short[s + 2]! & 0xffff) | (bytes[b + 13]! << 16) | (bytes[b + 14]! << 21) | (Math.round((bytes[b + 7]! / 127) * 63) << 26);
+    look[i * 2] = words[w + 4]!;
+    look[i * 2 + 1] = (short[s + 4]! + FOLD) | ((short[s + 5]! + FOLD) << 11) | (bytes[b + 6]! << 22) | (bytes[b + 12]! << 27);
   }
-  return { info, position, normal, facts, uv, index };
+  return { info, place, look, index };
 }
 
 /** The two coarse levels of a model, small and soon there, and the two fine ones. */

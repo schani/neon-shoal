@@ -1,21 +1,27 @@
-import { Matrix4, Vector3 } from 'three/webgpu';
+import { Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import { CELL, levelTop, type Town, WORLD_RADIUS } from '../../model';
 import { createPose, type Pose } from './pose';
 import { clamp, Damped, easeInOut, lerp, nearAngle, smooth } from './smooth';
 
-/** Framing: the height a metre of `distance` shows. Further out the eye steps back and the lens grows from 38 to 100 mm to match. */
+/** Framing: the height a metre of `distance` shows. Further out the eye steps back and the lens grows to match. */
 const FOV = 35;
 const NORMAL = 38;
-const LONG = 100;
-/** Lens for composed views, close or far. */
-const TELE = 72;
 const focal = (distance: number, tele: number): number => {
-  const own = lerp(NORMAL, LONG, smooth(40, 130, distance));
-  return own + Math.max(0, TELE - own) * tele;
+  const long = Math.max(72, lerp(NORMAL, 100, smooth(40, 130, distance)));
+  return lerp(lerp(NORMAL, 58, smooth(30, 90, distance)), long, tele);
 };
+/** Tangent of half the picture's height. */
+const half = (mm: number): number => (Math.tan((FOV * Math.PI) / 360) * NORMAL) / mm;
 const MIN_DISTANCE = 13;
 const MAX_DISTANCE = 420;
+/** The camera points above its target, to keep the horizon this far up the upper half of the picture. */
+const HORIZON = 0.6;
+const LOWEST = 0.03;
+const STEEPEST = 1.5;
+/** Radians of tilt that come with turning. */
+const TOUCH = 0.05;
 const UP = new Vector3(0, 1, 0);
+const RIGHT = new Vector3(1, 0, 0);
 /** Pace of the swing, radians per second. */
 const SWAY = 0.07;
 
@@ -33,6 +39,19 @@ export function lowest(town: Town, x: number, z: number): number {
       floor = Math.max(floor, lerp(1.7, levelTop(top) + 2.6, smooth(CELL * 1.8, CELL * 0.85, d)));
     }
   return floor;
+}
+
+/** Pitch from which a view of this size has a skyline. The wheel leads back to it. */
+export const restPitch = (distance: number): number => lerp(0.28, 0.21, smooth(30, 110, distance));
+/** Pitch from which decks behind the houses can be reached. */
+const workPitch = (distance: number): number => lerp(0.28, 0.45, smooth(35, 70, distance));
+
+/** Radians the camera points above its target; none from high up, where no horizon can be had. */
+function headroom(pitch: number, distance: number, tele: number): number {
+  const tall = half(focal(distance, tele));
+  // The target itself stays in the middle third.
+  const most = Math.atan(lerp(0.2, 0.45, smooth(30, 110, distance)) * tall);
+  return clamp(pitch - Math.atan(HORIZON * tall), 0, most) * (1 - smooth(0.3, 0.62, pitch));
 }
 
 interface View {
@@ -60,8 +79,12 @@ export class OrbitRig {
   yaw = 0.7;
   pitch = 0.55;
   distance = 90;
-  /** 0: the lens that goes with the distance. 1: never shorter than 72 mm, from further back. */
+  /** 0: the lens that goes with the distance. 1: 72 mm and longer, from further back. */
   tele = 0;
+  /** How far the player has tilted away from restPitch(). */
+  private own = 0;
+  /** `own` when the camera came up for the builder. */
+  private risen: number | null = null;
   /** Swings slowly by itself, at most this many radians per second. */
   drift = 0;
   readonly pose: Pose = createPose();
@@ -86,6 +109,7 @@ export class OrbitRig {
   private viewportHeight = 900;
   private readonly last = new Vector3();
   private readonly look = new Matrix4();
+  private readonly tilt = new Quaternion();
 
   constructor(private readonly town: Town) {
     this.snap();
@@ -137,7 +161,12 @@ export class OrbitRig {
     this.takeOver();
     const before = this.distance;
     this.distance = clamp(before * Math.exp(-amount), MIN_DISTANCE, MAX_DISTANCE);
-    this.tele *= Math.exp(-Math.abs(amount) * 2);
+    const ease = Math.exp(-Math.abs(amount) * 2);
+    this.tele *= ease;
+    const lean = this.pitch - this.own - restPitch(before);
+    // Far out, where nobody builds, the player's own tilt goes too.
+    if (amount < 0) this.own *= ease ** smooth(70, 130, this.distance);
+    this.pitch = clamp(restPitch(this.distance) + this.own + lean * ease, LOWEST, STEEPEST);
     const s = this.distance / before;
     if (at) {
       const { target } = this;
@@ -156,6 +185,33 @@ export class OrbitRig {
     Object.assign(spin, { yaw: clamp(drag.yaw, -0.14, 0.14), pitch: clamp(drag.pitch, -0.08, 0.08), x: clamp(drag.x, -reach, reach), z: clamp(drag.z, -reach, reach) });
   }
 
+  /** Somebody builds at a point: come up to look over the houses around it, unless the player has gone low. */
+  rise(at: { x: number; y: number; z: number }): void {
+    const { own } = this;
+    const pitch = workPitch(this.distance);
+    if (this.flight || own < -TOUCH || pitch - this.pitch < 0.03) return;
+    this.lean(pitch, new Vector3(at.x, at.y, at.z));
+    this.risen = own;
+  }
+
+  /** Nobody builds any more: back to the skyline, unless the player has tilted since. */
+  sink(): void {
+    if (this.risen !== null && Math.abs(this.own - this.risen) < TOUCH) this.lean(restPitch(this.distance) + this.own, this.target.clone());
+    this.risen = null;
+  }
+
+  /** Ease to another pitch round a point, which stays where it is in the picture. */
+  private lean(pitch: number, at: Vector3): void {
+    const { own } = this;
+    const from = this.current();
+    const to = { ...from, pitch };
+    const turn = headroom(from.pitch, from.distance, from.tele) - from.pitch - headroom(pitch, to.distance, to.tele) + pitch;
+    const eye = this.eye(from, new Vector3()).sub(at).applyAxisAngle(new Vector3(Math.cos(from.yaw), 0, -Math.sin(from.yaw)), -turn).add(at);
+    const { x, y, z } = eye.sub(this.eye({ ...to, x: 0, y: 0, z: 0 }, new Vector3()));
+    this.flyTo(x, clamp(y, 1.6, 85), z, to.distance, to.yaw, pitch, to.tele);
+    this.own = own;
+  }
+
   /** Ease to a point, optionally with a new distance, yaw, pitch and lens. */
   flyTo(x: number, y: number, z: number, distance = this.distance, yaw = this.yaw, pitch = this.pitch, tele = this.tele): void {
     const from = this.current();
@@ -163,6 +219,8 @@ export class OrbitRig {
     const travel = Math.hypot(x - from.x, z - from.z);
     const seconds = clamp(0.7 + travel * 0.006 + Math.abs(Math.log(to.distance / from.distance)) * 0.35, 0.8, 2.2);
     this.rest();
+    this.own = 0;
+    this.risen = null;
     this.flight = { from, to, t: 0, seconds, arc: Math.max(0, travel * 0.45 - Math.max(from.distance, to.distance) * 0.15) };
   }
 
@@ -171,6 +229,8 @@ export class OrbitRig {
     const n = this.now;
     this.flight = null;
     this.rest();
+    this.own = 0;
+    this.risen = null;
     n.x.snap(this.target.x);
     n.y.snap(this.target.y);
     n.z.snap(this.target.z);
@@ -219,7 +279,9 @@ export class OrbitRig {
     pose.position.y += Math.max(0, this.lift.value);
     const target = new Vector3(n.x.value, n.y.value, n.z.value);
     pose.rotation.setFromRotationMatrix(this.look.lookAt(pose.position, target, UP));
-    pose.fov = (Math.atan((Math.tan((FOV * Math.PI) / 360) * NORMAL) / focal(n.distance.value, n.tele.value)) * 360) / Math.PI;
+    const pitch = Math.asin(clamp((pose.position.y - target.y) / pose.position.distanceTo(target), -1, 1));
+    pose.rotation.multiply(this.tilt.setFromAxisAngle(RIGHT, headroom(pitch, n.distance.value, n.tele.value)));
+    pose.fov = (Math.atan(half(focal(n.distance.value, n.tele.value))) * 360) / Math.PI;
     pose.near = lerp(0.1, 4, smooth(40, 130, n.distance.value));
     pose.focus = pose.position.distanceTo(target);
     pose.blur = 1 - smooth(16, 40, n.distance.value);
@@ -286,7 +348,9 @@ export class OrbitRig {
 
   private turn(yaw: number, pitch: number): void {
     this.yaw += yaw;
-    this.pitch = clamp(this.pitch + pitch, 0.03, 1.5);
+    const before = this.pitch;
+    this.pitch = clamp(before + pitch, LOWEST, STEEPEST);
+    this.own += this.pitch - before;
   }
 
   private move(x: number, z: number): void {

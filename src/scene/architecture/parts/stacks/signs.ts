@@ -1,7 +1,7 @@
-import { Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
+import { Mat, type MeshWriter, screenLight, screenSeed, type SignWish } from '../../../../engine';
 import type { Town } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
-import { bladeSign, face, type Landmark, landmarkAt, platformsBy, signSeed, signStack } from '../common';
+import { bladeSign, cornerSign, face, type Landmark, landmarkAt, platformsBy, signSeed, signStack } from '../common';
 import { signColor, standing } from './building';
 
 /** Storeys that hang them out. */
@@ -18,7 +18,6 @@ export function seaward(c: RoomCtx): { edge: number; onRoof: boolean } | null {
   const { town, cell, level, corners } = c;
   const free = !c.isReserved(cell, level);
   const onRoof = free && (c.under === 0 || c.crnd(330) < 0.4);
-  if (!onRoof && c.under === 0) return null;
   for (let i = 0, k = Math.floor(c.crnd(331) * 4); i < 4; i++, k = (k + 1) & 3) {
     const n = town.neighbor(cell, k);
     if (town.top(n) < 0 && (onRoof || corners[k] === 'convex' || corners[(k + 1) & 3] === 'convex')) return { edge: k, onRoof };
@@ -26,15 +25,19 @@ export function seaward(c: RoomCtx): { edge: number; onRoof: boolean } | null {
   return null;
 }
 
-/** A blade down the corner of the upper storeys. */
+/** A name down the corner of the upper storeys, where boats read it from two sides. */
 function overWater(w: MeshWriter, c: WallCtx): void {
   const e = c.wall.edge;
   const own = seaward(c);
   if (!own || own.onRoof || own.edge !== e || c.opposite < 6 || c.rise > 0) return;
   const left = c.wall.left === 'convex' && (c.wall.right !== 'convex' || c.frnd(e, 300) < 0.5);
   // Clear of the stage at the foot of the house.
-  const height = Math.min(2, c.under) * c.h + 0.6 + 0.4 * c.frnd(e, 332);
-  bladeSign(w, signSeed(c, e * 5), left ? 0.2 : c.w - 0.2, c.h - 0.5 - height, height, 2, signColor(c, c.frnd(e, 309)), 0.42, 0.1, { color: undefined, kinds: ['neon', 'channel'] });
+  const height = c.under ? Math.min(2, c.under) * c.h + 0.6 + 0.4 * c.frnd(e, 332) : 1.8;
+  const y = c.h - 0.4 - height;
+  const color = signColor(c, c.frnd(e, 309));
+  const wish: SignWish = { color: undefined, kinds: ['neon', 'channel'] };
+  if (c.under && c.frnd(e, 333) < 0.3) bladeSign(w, signSeed(c, e * 5), left ? 0.2 : c.w - 0.2, y, height, 2, color, 0.42, 0.1, wish);
+  else cornerSign(w, signSeed(c, e * 5), left ? 0 : c.w, y, height, left ? -Math.atan(c.ml) : Math.atan(c.mr), 1.5, color, 0.42, wish);
 }
 
 /** Signs on brackets over the street up to the ninth floor, the thinner the higher, each at its own depth. */

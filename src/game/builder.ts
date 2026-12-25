@@ -7,6 +7,12 @@ export interface Target {
   mode: 'add' | 'remove' | 'paint';
 }
 
+interface Point {
+  x: number;
+  y: number;
+  z: number;
+}
+
 /** none: nothing there. limit: the tower is as high as it goes. rim: the sea ends here. */
 export type Refusal = 'none' | 'limit' | 'rim';
 
@@ -114,8 +120,11 @@ export class Builder {
     this.commit([...todo.values()]);
   }
 
-  release(): void {
+  /** Ends the stroke. Returns where, if it changed anything. */
+  release(): Point | null {
+    const s = this.stroke;
     this.stroke = null;
+    return s?.open ? { ...s.last, y: s.plane } : null;
   }
 
   /** Take the stroke back, e.g. when a second finger turns it into a camera move. */

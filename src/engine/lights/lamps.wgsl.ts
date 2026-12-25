@@ -1,4 +1,5 @@
 import { wgsl, wgslFn } from 'three/tsl';
+import { DUSK } from '../globals';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
 import { LIFT } from './light';
 
@@ -76,11 +77,13 @@ fn lampAt(cells: ptr<storage, array<u32>, read>, list: ptr<function, vec4u>, i: 
 
 /** Switched by the hour, or faulty. */
 fn lampPower(mode: f32, seed: f32, night: f32, time: f32) -> f32 {
-  let on = select(1.0, mix(0.03, 1.0, night), mode > 0.5 && (mode < 1.5 || mode > 2.5));
+  let dusk = smoothstep(${DUSK.map((v) => v.toFixed(2)).join(', ')}, night); let on = select(mix(0.25, 1.0, dusk), night * dusk, mode > 0.5);
   if (mode < 1.5 || (mode > 2.5 && mode < 3.5)) { return on; }
   let dip = clamp(sin(time * 1.9 + seed) * sin(time * 3.7 + seed * 1.7) * 2.5 - 0.4, 0.0, 1.0);
   return on * (1.0 - dip * (0.7 + 0.3 * sin(time * 50.0 + seed)));
 }
+/** The soft box beside a lamp (SOFTBOX) faces the street: what the lamp hangs on gets its own light only. more: strength of both over that. */
+fn lampBeside(more: f32, d: f32) -> f32 { return mix(1.0 / more, 1.0, smoothstep(0.4, 3.0, d)); }
 /** Web of light that moving water throws from a lamp below it; \`v\` leads back to the lamp. */
 fn lampRipple(v: vec3f, time: f32) -> f32 {
   let p = v.xz / (0.3 * length(v) + abs(v.y)) * 6.0; let t = time * 0.9; let q = p + vec2f(sin(p.y * 1.3 + t), sin(p.x * 1.1 - t * 0.8)) * 0.9;
@@ -333,8 +336,8 @@ fn surfaceLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, 
     total += bright * lit;
     var t: LampTerm;
     if (b.w > 2.5) { t = lampTube(s, v, d, h.xyz, h.w, g.x); } else if (b.w > 1.5) { t = lampRect(s, v, d, c.xyz, h.xyz, vec2f(h.w, g.x)); } else { t = lampPoint(s, v, d, h.w); }
-    let light = b.rgb * gain;
-    diffuse += light * t.diffuse; spec += light * lampTrue(e.w, rough) * (f0 * t.spec.x + t.spec.y); through += light * t.through;
+    let light = b.rgb * (gain * lampBeside(e.w, d));
+    diffuse += light * t.diffuse; spec += b.rgb * (gain * lampTrue(e.w, rough)) * (f0 * t.spec.x + t.spec.y); through += light * t.through;
   }
   return mat3x3f(diffuse, spec * analytic, through);
 }`,

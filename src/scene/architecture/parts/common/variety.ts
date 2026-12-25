@@ -18,6 +18,8 @@ export interface Building {
   rnd(salt: number): number;
   /** Street front, flank or back, for each edge of this cell. */
   aspects: readonly [Aspect, Aspect, Aspect, Aspect];
+  /** The same for any cell of its lot. */
+  aspectsAt(cell: number): Building['aspects'];
 }
 export type Aspect = 'front' | 'side' | 'rear';
 
@@ -173,7 +175,8 @@ export function buildingOf(town: Town, cell: number, level: number): Building {
   // Whether or not the lead stands yet, so that a house next door changes nothing here.
   const home = leadOf(grid, cell);
   const rnd = (salt: number): number => hash(home, room, salt, 88);
-  return { id: home * 64 + room, from, to, family: (n) => kindsOf(grid, n)[home * 2 + (room & 1)]!, rnd, aspects: aspectsOf(grid, cell, rnd) };
+  const aspectsAt = (c: number) => aspectsOf(grid, c, home, rnd);
+  return { id: home * 64 + room, from, to, family: (n) => kindsOf(grid, n)[home * 2 + (room & 1)]!, rnd, aspects: aspectsAt(cell), aspectsAt };
 }
 
 /** Outward direction of a cell's edge, xz. */
@@ -184,9 +187,8 @@ export function outward({ quads, verts }: Grid, cell: number, edge: number): [nu
   return [dz / l, -dx / l];
 }
 
-/** `Building.aspects` of a cell, by the `rnd` of its building. */
-export function aspectsOf(grid: Grid, cell: number, rnd: Building['rnd']): Building['aspects'] {
-  const [fx, fz] = outward(grid, leadOf(grid, cell), Math.floor(rnd(1) * 4));
+function aspectsOf(grid: Grid, cell: number, home: number, rnd: (salt: number) => number): Building['aspects'] {
+  const [fx, fz] = outward(grid, home, Math.floor(rnd(1) * 4));
   // Corner houses have two fronts, some houses in a row have a second one at the back.
   const second = rnd(2) < 0.5 ? 1 : -1;
   return [0, 1, 2, 3].map((k): Aspect => {

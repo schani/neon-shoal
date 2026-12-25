@@ -28,18 +28,25 @@ const every = [...Object.values(MANNERS).flat(), ...STROLLING.map(([, m]) => m),
 
 const ways = [...new Map(every.map((w) => [JSON.stringify(w), w])).values()];
 
+/** Every way is tried on a body or two, and on every twelfth with `npm run test:long`. */
+const { LONG } = process.env;
+const TURNS = LONG ? 12 : 12 * Math.floor(avatars.length / 12);
+
 const place = new Float32Array((position.length / 4) * 3);
+const corners = new WeakMap<Uint32Array, Uint32Array>();
 /** Carries vertices to where the bones are; returns the triangles. */
 const put = (rows: number[][], tris: Uint32Array): Uint32Array => {
-  for (const v of new Set(tris)) place.set(skinned(rows, v), v * 3);
+  if (!corners.has(tris)) corners.set(tris, Uint32Array.from(new Set(tris)));
+  for (const v of corners.get(tris)!) place.set(skinned(rows, v), v * 3);
   return tris;
 };
 const at = (v: number): V3 => [place[v * 3]!, place[v * 3 + 1]!, place[v * 3 + 2]!];
 const only = (tris: Uint32Array, is: (bone: string) => boolean): Uint32Array => tris.filter((_, i) => is(boneOf(tris[i - (i % 3)]!)));
 const [t, p, q] = [new Triangle(), new Vector3(), new Vector3()];
-const gap = (points: readonly V3[], tris: Uint32Array): number => {
+/** Metres between points and a surface; near `enough` it looks no further. */
+const gap = (points: readonly V3[], tris: Uint32Array, enough: number): number => {
   let least = 1;
-  for (let i = 0; i < tris.length; i += 3) {
+  for (let i = 0; i < tris.length && least >= enough; i += 3) {
     [t.a, t.b, t.c].forEach((c, k) => c.fromArray(place, tris[i + k]! * 3));
     for (const v of points) least = Math.min(least, t.closestPointToPoint(p.fromArray(v as number[]), q).distanceTo(p));
   }
@@ -58,7 +65,7 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
 
   it('has hands, and they hold on', () => {
     ways.forEach(({ m, brolly, coat, arms }, k) => {
-      if ((k + a) % 12 || (['hooded', 'veiled'].includes(avatar.role) && arms.right === Hold.ear)) return;
+      if ((k + a) % TURNS || (['hooded', 'veiled'].includes(avatar.role) && arms.right === Hold.ear)) return;
       const seed = ((k * 7 + a * 3) % 29) / 29;
       const rows = posed({ avatar: a, seed, right: arms.right, left: arms.left, act: clip(m.act), at: seed, time: seed * 50, open: brolly, coat: coat ? 1 : 0, speed: m.act === 'walk' ? 1.2 : 0 });
       const cloth = new Bvh(place, coat ? [...put(rows, trunk), ...put(rows, cover)] : put(rows, trunk));
@@ -71,7 +78,7 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
         const hidden = skin.filter((v) => { const l = Math.hypot(v[0]!, v[2]!); return [[v[0]! / l, 0, v[2]! / l], [Math.sign(v[0]!), 0, 0], [0, 0.6, 0.8]].every((d) => cloth.cast(v, d, 0.4, true).length); }).length / skin.length;
         expect(hidden, `${name}: hidden`).toBeLessThan(does === Hold.pocket ? 0.85 : 0.45);
         const thing = does === Hold.handle ? HANGING[(k + a) % HANGING.length] : does === Hold.load ? m.holds : THING[does];
-        if (thing) expect(gap(skin, put(rows, piece(avatar, thing))), `${name}: away from the ${thing}`).toBeLessThan(0.01);
+        if (thing) expect(gap(skin, put(rows, piece(avatar, thing)), 0.01), `${name}: away from the ${thing}`).toBeLessThan(0.01);
         if (does !== Hold.umbrella) continue;
         const [o, u] = [3, 1].map((c) => [0, 1, 2].map((r) => rows[bones.length * 3 + r]![c]!)) as [number[], number[]];
         const clear = head.map((v) => skinned(rows, v).map((c, k) => c - o[k]!)).map((v) => [v, v.reduce((s, c, k) => s + c * u[k]!, 0)] as const).filter(([, h]) => h > 0).map(([v, h]) => Math.hypot(...v.map((c, k) => c - u[k]! * h)));
@@ -82,7 +89,8 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
 
   it.skipIf(avatar.role === 'veiled')('has the straps of a pack on the shoulders, and the pack on the straps', () => {
     const torso = only(fine, (b) => !/Forearm|Hand|Finger|Head|Thigh|Calf|Foot|Toe/.test(b));
-    for (const [right, act] of [[Hold.phone, 'idle'], [Hold.free, 'walk'], [Hold.ear, 'idle']] as const) {
+    // One of three stances for each body.
+    for (const [right, act] of ([[Hold.phone, 'idle'], [Hold.free, 'walk'], [Hold.ear, 'idle']] as const).filter((_, k) => LONG || k === a % 3)) {
       const rows = posed({ avatar: a, seed: 0.4, right, left: Hold.free, act: clip(act), at: 0.3 });
       const straps = [...new Set(put(rows, piece(avatar, 'straps')))].map(at);
       const mid = (Math.max(...straps.map((v) => v[1]!)) + Math.min(...straps.map((v) => v[1]!))) / 2;
@@ -92,7 +100,7 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
       const z = Math.max(...straps.map((v) => v[2]!)) - 0.12;
       const before = straps.filter((v, i) => i % 4 === 0 && v[2]! > z);
       expect(before.length).toBeGreaterThan(10);
-      for (const v of before) expect(gap([v], torso)).toBeLessThan(0.035);
+      for (const v of before) expect(gap([v], torso, 0.035)).toBeLessThan(0.035);
       for (const pack of ['pack', 'rucksack', 'daypack', 'gymsack', 'slab'] as const) {
         const body = put(rows, piece(avatar, pack));
         const shell = new Bvh(place, body);
@@ -113,8 +121,10 @@ it('keeps the elbows by the sides', () => {
     };
     return (x('Forearm') - x('UpperArm')) * (side === 'L' ? 1 : -1);
   };
-  for (const { brolly, coat, arms } of ways.filter(({ m }) => m.act === 'walk')) {
-    const wide = avatars.flatMap((avatar, a) => (a % 6 ? [] : [0, 0.3, 0.6, 0.9].flatMap((at) => {
+  const walks = new Map(ways.filter(({ m }) => m.act === 'walk').map((w) => [`${w.arms.right} ${w.arms.left} ${w.brolly} ${w.coat}`, w]));
+  const few = Math.ceil(avatars.length / 5);
+  for (const { brolly, coat, arms } of walks.values()) {
+    const wide = avatars.flatMap((avatar, a) => (a % few ? [] : [0, 0.3, 0.6, 0.9].flatMap((at) => {
       const rows = posed({ avatar: a, seed: (at + a * 0.137) % 1, right: arms.right, left: arms.left, act: avatar.sex === 'm' ? 'walkM' : 'walkF', at, time: at * 40, open: brolly, coat: coat ? 1 : 0, speed: 1.2 });
       return [out(rows, a, 'L'), out(rows, a, 'R')];
     })));

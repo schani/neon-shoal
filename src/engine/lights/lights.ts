@@ -53,7 +53,7 @@ export interface Body {
   flesh: N;
   /** 1 where the surface is hair: highlights stretch across the strands. */
   strand: N;
-  /** World direction of the hairs. */
+  /** World direction of the hairs, or of what an eye looks at. */
   along: N;
 }
 
@@ -257,9 +257,9 @@ export class Lights {
   }
 
   /** Shader: light of the gathered lamps from a pixel of the full picture towards the eye, see `shineLamps`. */
-  shine(at: { pixel: N; shift: N; depth: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; surface: N }, g: Gathered): N {
+  shine(at: { pixel: N; shift: N; depth: N; grain: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; surface: N }, g: Gathered): N {
     return (shineLamps as N)(
-      at.pixel, at.shift, at.depth, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, clock, at.noise,
+      at.pixel, at.shift, at.depth, at.grain, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, clock, at.noise,
       g.fill, g.flow, g.picks, g.mirrors, at.surface, this.lamps,
     );
   }

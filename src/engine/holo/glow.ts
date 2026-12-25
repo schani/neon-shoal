@@ -1,7 +1,7 @@
 import { AdditiveBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry } from 'three/webgpu';
 import { attribute, cameraProjectionMatrix, cameraViewMatrix, float, Fn, mix, positionLocal, sin, smoothstep, uv, varying, vec3, vec4 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
-import { G } from '../globals';
+import { DUSK, G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
 import type { N } from '../nodes';
 import { hash21 } from '../sky/noise';
@@ -88,7 +88,7 @@ export class GlowPoints {
         const strobe: N = flash(beat, 0.02).add(flash(beat, 0.2)).mul(2.8).add(0.1);
         const chase: N = smoothstep(0.78, 1, t.mul(0.7).sub(phase).fract()).mul(3.2).add(0.35);
         const breath: N = sin(t.mul(1.7).add(phase.mul(40))).mul(0.08).add(1).mul(hash21(vec4(t.mul(11).floor(), phase.mul(91), 0, 0).xy).greaterThan(0.97).select(float(0.7), float(1)));
-        const night: N = mix(float(0.22), float(1), G.night);
+        const night: N = mix(float(0.01), float(1), smoothstep(...DUSK, G.night));
         const k: N = tone.w;
         // A lamp shrunk below its minimum size spreads the same light thinner.
         const thin: N = place.w.div(size);

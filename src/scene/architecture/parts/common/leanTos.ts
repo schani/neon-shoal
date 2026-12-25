@@ -173,7 +173,7 @@ const DESIGNS: readonly Design[] = [
 ];
 
 /** Its design where a roof may have one: no two alike in sight of each other. */
-export const LEAN_TO: Landmark = { name: 'lean-to', kinds: DESIGNS.length };
+export const LEAN_TO: Landmark = { name: 'lean-to', kinds: DESIGNS.length, clear: 25 };
 
 /** A household's glasshouse of whatever others threw away, `sx` × `sz` metres, `h` to the eaves; its front looks along +z. */
 export function leanTo(w: MeshWriter, k: LeanToLook, design: number, sx: number, sz: number, h: number, r: Rnd): void {

@@ -31,7 +31,7 @@ export class Animals {
   rebuild(tier: number): void {
     this.cats.rebuild(tier);
     this.moths.settle(this.world.lamps);
-    for (const e of this.world.touched) this.flocks.startle(e.x, e.y, e.z, 26);
+    this.flocks.rebuild();
   }
 
   /** The flyways have been redrawn. */

@@ -10,8 +10,8 @@ import { Stage } from '../src/scene/formations/stage';
 import { City, copyOf, type Difference, differences, same, strays } from './cityModel';
 import { edit, quarter } from './edits';
 
-/** `npm run test:edits` takes ten times as long and looks everywhere. */
-const ALL = process.env.EDITS === 'all';
+/** `npm run test:long` takes ten times as long and looks everywhere. */
+const ALL = !!process.env.LONG;
 const SLOW = ALL ? 900_000 : 240_000;
 
 const grid = createGrid();

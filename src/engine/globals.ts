@@ -4,6 +4,9 @@ import type { N } from './nodes';
 
 const u = (value: unknown, type?: string): N => (uniform as N)(value, type);
 
+/** Photocells switch the lamps on while `night` rises through this. */
+export const DUSK = [0.15, 0.32] as const;
+
 /** Uniforms shared by every shader. Written only by Environment and Engine. */
 export const G = {
   time: u(0),
