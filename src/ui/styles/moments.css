@@ -9,6 +9,17 @@
   z-index: 6;
 }
 
+/* Under the tools, clear of the building in the middle */
+.moments.side {
+  top: calc(var(--edge-t) + 4.5rem);
+  left: auto;
+  right: var(--edge-r);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
 .moments > * {
   grid-area: 1 / 1;
   cursor: pointer;
@@ -46,7 +57,7 @@
 }
 
 .flaps {
-  --w: min(2rem, calc((100vw - 5rem) / var(--len)));
+  --w: min(1.625rem, calc((100vw - 5rem) / var(--len)));
   display: flex;
   justify-content: center;
   gap: 2px;
@@ -105,7 +116,7 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  max-width: min(24rem, calc(100vw - 2 * var(--gap)));
+  max-width: min(21rem, calc(100vw - 2 * var(--gap)));
   padding: 0.5rem 1rem 0.5rem 0.5rem;
 }
 
@@ -117,6 +128,16 @@
 .word p span {
   color: #d3cdbd;
   text-wrap: pretty;
+}
+
+.word .word-art svg {
+  display: block;
+  width: 4rem;
+  height: auto;
+}
+
+.found strong {
+  color: var(--c);
 }
 
 .notice {
@@ -135,6 +156,11 @@
 
   .moments:has(.board) {
     padding-inline: 0;
+  }
+
+  .moments.side {
+    right: 0;
+    top: calc(var(--edge-t) + 3.75rem);
   }
 
   .board {

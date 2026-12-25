@@ -1,0 +1,56 @@
+/** What the hands have to learn, in the order it is of use. */
+export const LESSONS = ['room', 'higher', 'street', 'look', 'remove'] as const;
+export type Lesson = (typeof LESSONS)[number];
+
+/** A lesson nobody follows goes away by itself; only the first click is worth waiting for. */
+const PATIENCE = 14;
+const PAUSE = 2.5;
+
+/** Shows one control at a time, when it is needed, and never one the player has already used. */
+export class Coach {
+  current: Lesson | null = null;
+  private readonly left: Set<Lesson>;
+  private wait = 0;
+  private shown = 0;
+  private on = false;
+
+  constructor(known: Iterable<Lesson>) {
+    this.left = new Set(LESSONS);
+    for (const l of known) this.left.delete(l);
+  }
+
+  get known(): Lesson[] {
+    return LESSONS.filter((l) => !this.left.has(l));
+  }
+
+  start(): void {
+    this.on = true;
+    this.wait = 1.4;
+  }
+
+  /** The player did it. True when that was news. */
+  did(lesson: Lesson): boolean {
+    if (!this.left.delete(lesson)) return false;
+    if (this.current === lesson) this.rest();
+    return true;
+  }
+
+  /** True when a lesson ran out unheeded. */
+  update(dt: number): boolean {
+    if (!this.on) return false;
+    if (this.current) {
+      this.shown += dt;
+      if (this.current === 'room' || this.shown < PATIENCE) return false;
+      return this.did(this.current);
+    }
+    this.wait -= dt;
+    if (this.wait <= 0) this.current = LESSONS.find((l) => this.left.has(l)) ?? null;
+    return false;
+  }
+
+  private rest(): void {
+    this.current = null;
+    this.shown = 0;
+    this.wait = PAUSE;
+  }
+}
