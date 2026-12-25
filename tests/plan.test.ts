@@ -14,7 +14,7 @@ function wallsOf(town: Town, edits: readonly Edit[], style = 0): Map<string, Wal
   const seen = new Map<string, WallCtx>();
   const spy = vi.spyOn(STYLE_BUILDERS[style]!, 'wall').mockImplementation((_, c) => void seen.set(`${c.cell}/${c.wall.edge}/${c.level}`, c));
   const none = () => {};
-  const engine = { anim: { pop: none }, props: { set: none }, lights: { set: none }, scene: { add: none }, city: {}, invalidateShadows: none };
+  const engine = { anim: { pop: none }, geometry: { set: () => true }, props: { set: none }, lights: { set: none }, scene: { add: none }, city: {}, invalidateShadows: none };
   const city = new Architecture(engine as never, town);
   city.invalidate(edits);
   city.flush();
