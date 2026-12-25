@@ -1,6 +1,7 @@
 import { HalfFloatType, type Texture } from 'three/webgpu';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { sharpness } from '../gi/ambient';
+import { G } from '../globals';
 import { finite, type N } from '../nodes';
 import { Computed } from './computed';
 import type { Surfaces } from './lampPass';
@@ -178,7 +179,7 @@ export class ReflectionPass {
   }
 
   private accumulate(pixel: N, history: N): N {
-    const { depth } = this.s;
+    const { depth, surface } = this.s;
     const raw: N = texture(this.raw.texture);
     const limit: N = ivec2(raw.size(int(0))).sub(1).toVar();
     const full: N = at(pixel).toVar();
@@ -202,7 +203,9 @@ export class ReflectionPass {
     const old: N = tap(history, past).clamp(mean.sub(box), mean.add(box));
     const gone: N = max(this.fresh, past.lessThan(0).any().or(past.greaterThan(1).any()).select(float(1), float(0)));
     const now: N = raw.load(pixel).toVar();
-    return now.a.lessThan(0).select(now, mix(old, mix(mean, now, 0.5), max(float(0.1), gone)).max(0));
+    // Rings on a puddle are gone before a slow average shows them, and a mirror has no noise to hide.
+    const lively: N = smoothstep(0.09, 0.06, surface.load(full).b).mul(G.rain.mul(10).min(1)).toVar();
+    return now.a.lessThan(0).select(now, mix(old, mix(mean, now, lively.mul(0.5).add(0.5)), max(lively.mul(0.4).add(0.1), gone)).max(0));
   }
 
   /** Rough surfaces smear reflections along the plane of incidence: on wet streets, into long vertical streaks. */

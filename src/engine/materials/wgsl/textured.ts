@@ -178,7 +178,7 @@ fn textured(f: Frag, e: Env, ${LOOKS_PARAM}, ${SCANS}) -> Surf {
   // Water: soaked pores, a film over the grain, puddles in the lows, rivulets on tight walls.
   // Under a roof the ground is only as wet as the feet that cross it, and the rain blows in unevenly; walls are splashed at the foot.
   let reached = smoothstep(0.1, 0.9, f.open + (mid.b - 0.5) * 0.6); let sky = select(clamp(0.5 + 0.35 * streak + 0.3 * e.rain + e.rain * exp(-max(rise, 0.0) / 0.3), 0.0, 1.0), 1.0, up > 0.6) * smoothstep(-0.5, 0.1, up) * mix(select(0.0, 0.1 + 0.4 * mid.r, up > 0.75), 1.0, reached); let wet = e.wet * sky; let soak = wet * k.porous; var f0 = mix(vec3f(0.04), alb, metal);
-  var film = select(wet * mix(0.72, 0.62, k.porous), 1.0 - exp(-wet * 4.0), up > 0.75); alb *= select(mix(vec3f(1), pow(clamp(alb, vec3f(0.0), vec3f(1.0)), vec3f(0.24)) * 0.88, soak), vec3f(1.0 - (0.6 + 0.25 * smoothstep(0.1, 0.35, alb.g)) * film), up > 0.75); var level_ = 0.0; var shore = 0.0;
+  var film = select(wet * mix(0.72, 0.62, k.porous), 1.0 - exp(-wet * 4.0), up > 0.75); alb *= select(mix(vec3f(1), pow(clamp(alb, vec3f(0.0), vec3f(1.0)), vec3f(0.24)) * 0.88, soak), vec3f(1.0 - (0.6 + 0.25 * smoothstep(0.1, 0.35, alb.g)) * film), up > 0.75); if (k.deep > 0.0 && up > 0.75) { alb *= 1.0 - 0.35 * film; } var level_ = 0.0; var shore = 0.0;
   if (up > 0.75 && k.soft == 0.0) {
     let basin = cloud(noise, samp, f.P.xz / 9.7 + 0.21, px / 9.7); let drift = (basin.r - 0.5) * 1.1 + (mid.r - 0.5) * 0.8 + (basin.a - 0.5) * 0.12;
     // Modelled ground says through its seed where water gathers: gutters and hollows.
@@ -191,7 +191,7 @@ fn textured(f: Frag, e: Env, ${LOOKS_PARAM}, ${SCANS}) -> Surf {
     shore = smoothstep(-0.3, 0.1, depth) * flat_; film = max(film, shore); alb *= 1.0 - 0.25 * shore * k.porous;
   }
   // Even without a puddle, water stands between the grains and only their tips break it.
-  let tips = smoothstep(0.35, 0.8, height) * (1.0 - shore * 0.8); rough = mix(rough, select(mix(0.13, 0.2 + 0.12 * tips, k.porous), mix(0.14, 0.18, k.porous) + 0.15 * tips, up > 0.75) + (mid.a - 0.5) * 0.08, film); n *= 1.0 - film * 0.5 - shore * 0.3; let keep = (1.0 - film * 0.75) * (1.0 - film * 0.75);
+  let tips = smoothstep(0.35, 0.8, height) * (1.0 - shore * 0.8); rough = mix(rough, select(mix(0.13, 0.2 + 0.12 * tips, k.porous), 0.1 + 0.08 * tips, up > 0.75) + (mid.a - 0.5) * 0.08, film); n *= 1.0 - (film * 0.5 + shore * 0.3) * select(1.0, 0.3, k.deep > 0.0); let keep = (1.0 - film * 0.75) * (1.0 - film * 0.75);
   if (level_ > 0.0) {
     var ripple = puddleSlope(f.P.xz, f.dist, e.time, e.rain);
     ripple = vec2f(dot(vec3f(ripple.x, 0.0, ripple.y), f.T), dot(vec3f(ripple.x, 0.0, ripple.y), f.B));
