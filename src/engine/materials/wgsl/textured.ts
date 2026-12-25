@@ -105,7 +105,7 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
 
   // Water: soaked pores, a film over the grain, puddles in the lows, rivulets on tight walls.
   let sky = select(clamp(0.5 + 0.35 * streak + 0.3 * e.rain, 0.0, 1.0), 1.0, up > 0.6) * smoothstep(-0.5, 0.1, up) * mix(select(0.0, 0.4, up > 0.75), 1.0, f.open); let wet = e.wet * sky; let soak = wet * k.porous; var f0 = mix(vec3f(0.04), alb, metal);
-  alb *= mix(vec3f(1), pow(clamp(alb, vec3f(0.0), vec3f(1.0)), vec3f(0.35)) * 0.86, soak);
+  alb *= mix(vec3f(1), pow(clamp(alb, vec3f(0.0), vec3f(1.0)), vec3f(0.16)) * 0.9, soak);
   var film = select(wet * mix(0.72, 0.62, k.porous), 1.0 - exp(-wet * 4.0), up > 0.75); var level_ = 0.0;
   if (up > 0.75 && k.soft == 0.0) {
     let basin = textureSampleGrad(noise, samp, f.P.xz / 9.7 + 0.21, f.px.xz / 9.7, f.py.xz / 9.7); let sag = (basin.r - 0.5) * 1.15 + (big.r - 0.5) * 0.8 + (basin.a - 0.5) * 0.12;

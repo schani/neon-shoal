@@ -155,7 +155,7 @@ export function streetLamp(w: MeshWriter, x: number, y: number, z: number, heigh
   w.box(x - 0.05, y + height - 0.06, z - 0.05, x + 0.05, y + height + 0.04, z + 0.95, '');
   w.box(x - 0.14, y + height - 0.02, z + 0.42, x + 0.14, y + height + 0.1, z + 1.05, 'b');
   w.surface(Mat.neon, color, { glow: 0.55 }).box(x - 0.1, y + height - 0.08, z + 0.48, x + 0.1, y + height - 0.02, z + 1.0, 't');
-  downlight(w, x, y + height - 0.1, z + 0.75, color, 2600, 0.86, { w: 0.35, range: 15, shadow: 1 });
+  downlight(w, x, y + height - 0.1, z + 0.75, color, 4200, 0.86, { w: 0.35, range: 16, shadow: 1 });
   w.anchor('lamp', x, y + height - 0.1, z + 0.75, 1, color);
 }
 
