@@ -1,3 +1,4 @@
+import { lowest } from '../scene/rig/orbitRig';
 import { CELL, edgeNormal, levelBase, levelTop, type Town } from '../model';
 
 /** A view for the orbit camera; `distance` as if through its usual lens. */
@@ -76,8 +77,8 @@ function front(town: Town): number {
   return best;
 }
 
-/** The lowest view of a room that no other building stands in, with as little turning as possible. */
-export function glimpse(town: Town, cell: number, level: number, yaw: number, reach: number): { yaw: number; pitch: number } {
+/** The lowest view of a room that no other building stands in, with as little turning as possible; over the roofs at one walled in on all sides. */
+export function glimpse(town: Town, cell: number, level: number, yaw: number, reach: number): { yaw: number; pitch: number; clear: boolean } {
   const { grid } = town;
   const [x, z, y] = [grid.centers[cell * 2]!, grid.centers[cell * 2 + 1]!, Math.max(2, levelTop(level) - 1.5)];
   const free = (heading: number, pitch: number): boolean => {
@@ -87,8 +88,10 @@ export function glimpse(town: Town, cell: number, level: number, yaw: number, re
       if (c < 0 || c === cell) continue;
       if (h < levelTop(town.top(c))) for (let l = town.top(c); l >= 0; l--) if (levelTop(l) > h && levelBase(l) <= h && town.has(c, l)) return false;
     }
-    return true;
+    // Where the camera would have to rise out of the way of a house, it sees something else.
+    const [far, high] = [Math.cos(pitch) * reach, y + Math.sin(pitch) * reach];
+    return lowest(town, x + Math.sin(heading) * far, z + Math.cos(heading) * far) <= high + 1;
   };
-  for (const pitch of PITCHES) for (const turn of TURNS) if (free(yaw + turn, pitch)) return { yaw: yaw + turn, pitch };
-  return { yaw, pitch: 1.1 };
+  for (const pitch of PITCHES) for (const turn of TURNS) if (free(yaw + turn, pitch)) return { yaw: yaw + turn, pitch, clear: true };
+  return { yaw, pitch: 0.65, clear: false };
 }
