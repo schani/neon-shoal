@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MeshWriter } from '../src/engine/geometry/meshWriter';
 import { createGrid, type Edit, hash, packRoom, STYLES, Town } from '../src/model';
 import { Architecture } from '../src/scene/architecture/architecture';
 import type { WallCtx } from '../src/scene/architecture/context';
+import { GREENHOUSE, greenhouse } from '../src/scene/architecture/parts/canopy/greenhouses';
+import type { Look } from '../src/scene/architecture/parts/canopy/look';
 import { type Landmark, landmarkAt } from '../src/scene/architecture/parts/common/landmarks';
 import { buildingOf, climb, leadOf, signature, spanOf, weave, zoneOf } from '../src/scene/architecture/parts/common/variety';
 import { STYLE_BUILDERS } from '../src/scene/architecture/styles';
@@ -113,6 +116,19 @@ describe('landmarks', () => {
       expect(landmarkAt(grid, c, { name: 'lamp', kinds: 12, apart: 40, always: true })).toBeGreaterThanOrEqual(0);
     }
   });
+});
+
+it('no two greenhouses are drawn alike, and none costs too much', () => {
+  const drawn = Array.from({ length: GREENHOUSE.kinds }, (_, design) => {
+    const w = new MeshWriter();
+    greenhouse(w, { grown: 0.6, rnd: () => 0.5 } as unknown as Look, design, 2.2, 1.9, (n) => hash(n, design));
+    const { chunks } = w.finish();
+    const triangles = Object.values(chunks).reduce((sum, c) => sum + c.index.length / 3, 0);
+    expect(triangles, `design ${design}`).toBeLessThan(3000);
+    for (const c of Object.values(chunks)) expect([...c.position].every(Number.isFinite), `design ${design}`).toBe(true);
+    return Object.values(chunks).map((c) => [...c.position].reduce((sum, x, i) => sum + x * (1 + (i % 7)), 0)).join();
+  });
+  expect(new Set(drawn).size).toBe(GREENHOUSE.kinds);
 });
 
 /** Every wall of a cluster of towers, by cell and edge, from the bottom up. */
