@@ -94,10 +94,10 @@ export class RigPool {
   }
 
   /**
-   * Vertex position in the world, for geometry carrying `rig` and an instanced `who`. Also sets the normal and last
-   * frame's position. `shape` may deform the rest pose first.
+   * Vertex position in the world, for geometry carrying `rig` and an instanced `who`; stored positions are multiplied
+   * by `scale`. Also sets the normal and last frame's position.
    */
-  skin(shape: (p: N) => N = (p) => p): N {
+  skin(scale: number): N {
     const bones = this.bonesView;
     return Fn(() => {
       const rig: N = attribute('rig', 'uvec4');
@@ -106,7 +106,7 @@ export class RigPool {
       const a: N = base.add(rig.x.mul(3)).toVar();
       const b: N = base.add(rig.y.mul(3)).toVar();
       const blend = (r: number): N => bones.element(a.add(r)).mul(w.oneMinus()).add(bones.element(b.add(r)).mul(w));
-      const p: N = shape(positionGeometry).toVar();
+      const p: N = (positionGeometry as N).mul(scale).toVar();
       const n: N = normalGeometry;
       const r0: N = blend(0).toVar();
       const r1: N = blend(1).toVar();
@@ -118,45 +118,48 @@ export class RigPool {
     })();
   }
 
-  /** Palette colour (rgb, spare) of a vertex carrying `rig`. */
-  tint(): N {
-    const slot: N = attribute('rig', 'uvec4').w;
-    return this.paletteView.element(RigPool.who().mul(PALETTE).add(slot));
+  /** Palette colour (rgb, spare) of an actor. */
+  colour(who: N, slot: number): N {
+    return this.paletteView.element(who.mul(PALETTE).add(slot));
   }
 }
 
-/** One mesh worn by a changing set of actors. */
+/** One model worn by a changing set of actors, at several levels of detail. */
 export class Costume {
-  readonly mesh: Mesh;
-  private readonly who: InstancedBufferAttribute;
-  private readonly ids: Uint32Array;
-  count = 0;
+  private readonly levels: { mesh: Mesh & { count: number }; who: InstancedBufferAttribute; count: number }[];
 
-  constructor(scene: Scene, geometry: BufferGeometry, material: Material, capacity: number, name: string) {
-    this.ids = new Uint32Array(capacity);
-    this.who = new InstancedBufferAttribute(this.ids, 1);
-    geometry.setAttribute('who', this.who);
-    this.mesh = new Mesh(geometry, material);
-    this.mesh.name = name;
-    this.mesh.frustumCulled = false;
-    this.mesh.visible = false;
-    scene.add(this.mesh);
+  constructor(scene: Scene, shapes: readonly BufferGeometry[], material: Material, capacity: number, name: string) {
+    this.levels = shapes.map((shape) => {
+      const who = new InstancedBufferAttribute(new Uint32Array(capacity), 1);
+      shape.setAttribute('who', who);
+      const mesh = Object.assign(new Mesh(shape, material), { count: 0, name, frustumCulled: false, visible: false });
+      mesh.castShadow = true;
+      mesh.userData.dynamic = true;
+      scene.add(mesh);
+      return { mesh, who, count: 0 };
+    });
   }
 
   begin(): void {
-    this.count = 0;
+    for (const l of this.levels) l.count = 0;
   }
 
-  add(actor: number): void {
-    if (this.count < this.ids.length) this.ids[this.count++] = actor;
+  /** `tall`: height as a share of the picture's. */
+  add(actor: number, tall: number): void {
+    const { levels } = this;
+    const l = levels[Math.min(levels.length - 1, tall > 0.12 ? 0 : tall > 0.03 ? 1 : 2)]!;
+    const ids = l.who.array as Uint32Array;
+    if (l.count < ids.length) ids[l.count++] = actor;
   }
 
   end(): void {
-    (this.mesh as Mesh & { count: number }).count = this.count;
-    this.mesh.visible = this.count > 0;
-    if (!this.count) return;
-    this.who.clearUpdateRanges();
-    this.who.addUpdateRange(0, this.count);
-    this.who.needsUpdate = true;
+    for (const l of this.levels) {
+      l.mesh.count = l.count;
+      l.mesh.visible = l.count > 0;
+      if (!l.count) continue;
+      l.who.clearUpdateRanges();
+      l.who.addUpdateRange(0, l.count);
+      l.who.needsUpdate = true;
+    }
   }
 }
