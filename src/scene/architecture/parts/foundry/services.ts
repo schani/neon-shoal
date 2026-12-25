@@ -1,7 +1,12 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
+import type { Feature } from '../../plan';
 import { type End, type Panel, rail } from '../spire/outline';
-import { BEACON, dark, isFoundry, lit, type Look, pipe, pipeLevel, steel, zinc } from './look';
+import type { Bay, Part } from './halls';
+import { BEACON, dark, lit, type Look, MERCURY, pipe, pipeLevel, sheet, SODIUM, steel, walkLevel, zinc } from './look';
+import type { Kind } from './rules';
+import { bulkhead, cathead, flood, ladder, rainPipe, strut, walkway } from './steelwork';
+import { isFoundry, shopOf } from './works';
 
 type V3 = readonly [number, number, number];
 
@@ -12,7 +17,9 @@ const RACK = [
   { y: 0.64, z: 0.37, r: 0.05 },
 ] as const;
 
-const carriesOn = (c: WallCtx, e: End): boolean => isFoundry(c.town, e.cell, c.level) && Math.abs(e.half) < 1;
+/** The building goes on round the corner, and what runs along its walls with it. */
+const carriesOn = (c: WallCtx, e: End): boolean =>
+  isFoundry(c.town, e.cell, c.level) && Math.abs(e.half) < 1 && shopOf(c.town, e.cell, c.level).b.id === shopOf(c.town, c.cell, c.level).b.id;
 
 /** End of a run at depth z: a turn into the next wall, or an elbow into this one. Listed outwards from the middle. */
 function finish(c: WallCtx, p: Panel, right: boolean, y: number, z: number, r: number): V3[] {
@@ -43,13 +50,12 @@ export function wheel(w: MeshWriter, x: number, y: number, z: number, r = 0.13):
 }
 
 /** Bundle of pipes on brackets, running from building to building at the district's pipe levels. */
-export function pipeRack(w: MeshWriter, c: WallCtx, p: Panel, k: Look, y: number): void {
-  if (!pipeLevel(c.level) || c.opposite < 4 || p.w < 1.6) return;
+function pipeRack(w: MeshWriter, c: WallCtx, p: Panel, k: Look, y: number): void {
   const e = c.wall.edge;
   RACK.forEach((q, i) => {
     const seed = (c.level * 0.37 + i * 0.29) % 1;
     w.stream(i ? 'detail' : 'core');
-    pipe(w, seed).tube([...finish(c, p, false, y + q.y, q.z, q.r).reverse(), ...finish(c, p, true, y + q.y, q.z, q.r)], q.r, i ? 6 : 9);
+    pipe(w, seed).tube([...finish(c, p, false, y + q.y, q.z, q.r).reverse(), ...finish(c, p, true, y + q.y, q.z, q.r)], q.r, i ? 5 : 8);
     w.stream('detail');
     flange(w, p.w * (0.25 + 0.5 * ((seed * 5) % 1)), y + q.y, q.z, q.r);
   });
@@ -64,17 +70,104 @@ export function pipeRack(w: MeshWriter, c: WallCtx, p: Panel, k: Look, y: number
   w.stream('core');
 }
 
-/** Pipes climbing a facade side by side, over all its floors. */
-export function risers(w: MeshWriter, c: WallCtx, k: Look, x: number, n: number): void {
+export const CLIMBS = ['duct', 'risers', 'ladder', 'rain'];
+/** Longest stretch of a wall that nothing climbs. */
+export function clear({ p, drafted }: Bay): readonly [x0: number, x1: number] {
+  const taken = drafted.features.filter((q) => CLIMBS.includes(q.what)).sort((a, b) => a.x0 - b.x0);
+  let best: readonly [number, number] = [0.32, 0.32];
+  let from = 0.32;
+  for (const q of [...taken, { x0: p.w - 0.22, x1: p.w }]) {
+    if (q.x0 - 0.1 - from > best[1] - best[0]) best = [from, q.x0 - 0.1];
+    from = Math.max(from, q.x1 + 0.1);
+  }
+  return best;
+}
+
+/** All that is fixed to a wall besides its openings: what the façade plan runs up it, and what runs round the building. */
+export function fixtures(f: Bay): Part[] {
+  const { c, p, h, col, own, shop, drafted } = f;
+  const out = drafted.features.flatMap((part): Part[] => {
+    // Drawn whole by the wall its middle lies on.
+    const m = (part.whole.x0 + part.whole.x1) / 2;
+    if (m < 0 || m >= p.w) return [];
+    const room = part.what === 'cabin' ? c.opposite >= 6 && c.rise === 0 && !f.street && !c.door : part.what === 'duct' ? c.opposite >= 6 : true;
+    return room && (part.what === 'cabin' || CLIMBS.includes(part.what)) ? [{ what: part.what, i: -1, part, x0: part.whole.x0, x1: part.whole.x1, y0: part.y0, y1: part.y1 }] : [];
+  });
+  const add = (what: string, x0: number, x1: number, y0: number, y1: number) => out.push({ what, i: -1, x0, x1, y0, y1 });
+  const free = !out.some((q) => q.what === 'duct' || q.what === 'cabin') && !drafted.features.some((q) => q.z > 0);
+  const walk = !f.street && walkLevel(shop, c.level) && !c.wall.walkOut && c.opposite > 4 && p.w > 2;
+  if (free && walk) add('walkway', 0, p.w, -0.1, 1.1);
+  else if (c.rise === 0 && !c.door && free && pipeLevel(shop, c.level) && c.opposite >= 4 && p.w >= 1.6) add('rack', 0, p.w, 2.2, 3.1);
+  if (c.under > 1 && c.above > 0 && own(92) < 0.1 && c.opposite > 7 && c.rise === 0 && !c.door && free && !out.length && !pipeLevel(shop, c.level) && p.w > 3) add('hoist', p.w / 2 - 0.2, p.w / 2 + 0.2, h - 0.62, h);
+  if (!f.street && p.w > 2 && c.opposite >= 4) {
+    if (walk && col(43) < 0.45) add('lamp', p.w * 0.72 - 0.1, p.w * 0.72 + 0.1, 2, 2.3);
+    else if (c.level === 3 && col(44) < 0.3 && c.grounded) add('flood', p.w * 0.3 - 0.2, p.w * 0.3 + 0.2, 0.5, 0.8);
+  }
+  return out;
+}
+
+export function fixture(w: MeshWriter, f: Bay, o: Part): void {
+  const { c, p, k, h, col, shop } = f;
+  const framed = shop.works !== 'box' && shop.works !== 'silo';
+  const m = (o.x0 + o.x1) / 2;
+  // Before round cells it stands off the wall.
+  const off = shop.works === 'silo' && CLIMBS.includes(o.what);
+  if (off) w.push().translate(0, 0, 0.32);
+  if (o.what === 'duct') duct(w, c, k, m, o.part!);
+  else if (o.what === 'risers') risers(w, f, o.x0, o.part!);
+  else if (o.what === 'cabin') hang(w, f, o);
+  else if (o.what === 'rack') pipeRack(w, c, p, k, 2.3);
+  else if (o.what === 'walkway') {
+    walkway(w, p, k, -0.02, 0, 0.95, { left: !carriesOn(c, p.left), right: !carriesOn(c, p.right) });
+  } else if (o.what === 'ladder') ladder(w, m, 0, c.above === 0 ? h + 1.1 : h, framed ? 0.36 : 0.24, c.under > 0);
+  else if (o.what === 'rain') rainPipe(w, m, framed ? 0.27 : 0.18, h, f.street);
+  else if (o.what === 'hoist') cathead(w, k, m, h - 0.62, 1.9, 2 + 4 * col(93));
+  else if (o.what === 'lamp') bulkhead(w, m, 2.15, 0.2, 80);
+  else if (o.what === 'flood') flood(w, m, 0.6, 0.18, 1300, col(45) < 0.12 ? MERCURY : SODIUM, 0.35);
+  if (off) w.pop();
+}
+
+/** Sheet-metal box on struts: windows on three sides, a man on nights. */
+function hang(w: MeshWriter, f: Bay, { x0, x1, y0, y1 }: Part): void {
+  const { k, shop } = f;
+  const { b } = shop;
+  const z = 0.75 + 0.35 * b.rnd(326);
+  const [lo, hi] = [y0 + 0.85, y1 - 0.3];
+  const on = b.rnd(327) < 0.6;
+  sheet(w, { ...k, skin: Mat.boxProfile }, 0.8);
+  w.box(x0, y0, 0, x1, lo, z, 'k').box(x0, hi, 0, x1, y1, z, 'k');
+  const n = Math.max(2, Math.round((x1 - x0) / 0.75));
+  w.surface(Mat.window, on ? 0xffc98e : 0x33383a, { seed: b.rnd(328), wear: 0.8, glow: on ? 0.12 : 0 }).rect(x0 + 0.05, lo, x1 - 0.05, hi, z - 0.04, [0, 0, 1, 1]);
+  w.quad([x0 + 0.04, lo, 0], [x0 + 0.04, lo, z - 0.05], [x0 + 0.04, hi, z - 0.05], [x0 + 0.04, hi, 0], [0, 0, 1, 1]).quad([x1 - 0.04, lo, z - 0.05], [x1 - 0.04, lo, 0], [x1 - 0.04, hi, 0], [x1 - 0.04, hi, z - 0.05], [0, 0, 1, 1]);
+  steel(w, k);
+  for (let i = 0; i <= n; i++) {
+    const x = x0 + 0.03 + ((x1 - x0 - 0.06) * i) / n;
+    w.box(x - 0.03, lo, z - 0.06, x + 0.03, hi, z, 'tbk');
+  }
+  zinc(w).box(x0 - 0.08, y1, 0, x1 + 0.08, y1 + 0.05, z + 0.12, 'k');
+  steel(w, k);
+  for (const x of [x0 + 0.12, x1 - 0.12]) strut(w, [x, y0 - 0.75, 0], [x, y0 - 0.06, z - 0.08], 0.04);
+  w.decal('leak', x0, Math.max(0, y0 - 0.1), x1, y0 + 0.75, z + 0.004, { seed: b.rnd(329), opacity: 0.8 });
+  if (on) w.light('rect', (x0 + x1) / 2, (lo + hi) / 2, z + 0.06, { color: 0xffc98e, power: 45, w: x1 - x0, h: hi - lo });
+}
+
+/** Pipes climbing side by side from one floor to another: out of the wall at the foot, into it or over the roof at the head. */
+function risers(w: MeshWriter, f: Bay, x: number, { from, to, r: own }: Feature<Kind>): void {
+  const { c, k } = f;
   const { h } = c;
-  const e = c.wall.edge;
+  const [first, last] = [c.level === from && c.under > 0, c.level === to];
+  const roof = last && c.above === 0;
+  const n = 2 + Math.floor(own(110) * 3);
   let at = x;
   for (let i = 0; i < n; i++) {
-    const r = [0.055, 0.09, 0.14, 0.04][Math.floor(c.frnd(e, 130 + i) * 4)]!;
+    const r = 0.035 + 0.11 * own(111 + i) ** 1.5;
     at += r;
     const z = 0.08 + r;
-    pipe(w, c.frnd(e, 135 + i));
-    if (c.above === 0) w.tube([[at, 0, z], [at, h + 0.5 + i * 0.12, z], [at, h + 0.62 + i * 0.12, z - 0.12], [at, h + 0.62 + i * 0.12, -0.7]], r, 8);
+    pipe(w, own(116 + i));
+    const foot: V3[] = first ? [[at, 0.5 + i * 0.16, -0.05], [at, 0.5 + i * 0.16, z - 0.06], [at, 0.58 + i * 0.16, z]] : [[at, 0, z]];
+    const top = 2.5 - i * 0.16;
+    const head: V3[] = roof ? [[at, h + 0.5 + i * 0.12, z], [at, h + 0.62 + i * 0.12, z - 0.12], [at, h + 0.62 + i * 0.12, -0.7]] : last ? [[at, top - 0.08, z], [at, top, z - 0.06], [at, top, -0.05]] : [[at, h, z]];
+    if (foot.length + head.length > 2) w.tube([...foot, ...head], r, 8);
     else w.cylinder(at, 0, z, h, r, r, 8, 'none');
     w.stream('detail');
     if ((c.level + i) % 3 === 0) w.cylinder(at, 1.2 + i * 0.1, z, 1.28 + i * 0.1, r + 0.05, r + 0.05, 9, 'both');
@@ -84,19 +177,22 @@ export function risers(w: MeshWriter, c: WallCtx, k: Look, x: number, n: number)
   }
   w.stream('detail');
   steel(w, k);
-  for (const y of [0.7, 2.4]) w.box(x - 0.08, y, 0, at + 0.03, y + 0.05, 0.05, '');
+  for (const y of [0.95, 1.9]) w.box(x - 0.08, y, 0, at + 0.03, y + 0.05, 0.05, '');
   w.stream('core');
 }
 
 /** Wide sheet-metal duct with a collar at every joint: a blower at its foot, a cowl over the roof. */
-export function duct(w: MeshWriter, c: WallCtx, k: Look, x: number): void {
+function duct(w: MeshWriter, c: WallCtx, k: Look, x: number, { to }: Feature<Kind>): void {
   const { h } = c;
   const r = 0.4;
   const z = r + 0.18;
   const first = c.under === 0;
   const y0 = first ? 1.15 : 0;
-  const top = c.above === 0 ? h + 2.4 + c.crnd(48) * 1.4 : h;
+  const ends = c.level === to && c.above > 0;
+  const top = c.above === 0 ? h + 2.4 + c.crnd(48) * 1.4 : ends ? h - 0.9 : h;
   zinc(w, 0.9).cylinder(x, y0, z, top, r, r, 14, 'none');
+  // It turns into the wall where its floor of machines is.
+  if (ends) w.tube([[x, top - 0.05, z], [x, top + 0.18, z - 0.06], [x, top + 0.3, z - 0.24], [x, top + 0.32, -0.1]], r, 12);
   for (let y = y0 + 0.4; y < top; y += 1.6) w.cylinder(x, y, z, y + 0.05, r + 0.035, r + 0.035, 14, 'both');
   steel(w, k);
   for (const y of [y0 + 0.5, h - 0.7]) w.box(x - r - 0.05, y, 0, x + r + 0.05, y + 0.07, z, 'k');

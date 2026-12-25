@@ -3,6 +3,7 @@ import { DECK_Y, levelBase, levelTop, LEVELS, roomSwatch } from '../../../model'
 import { cloth, laundry } from '../../architecture/parts/common/cloth';
 import { edgeIn } from '../../architecture/parts/common/frames';
 import { bulb, downlight, FLUORESCENT, TUNGSTEN } from '../../architecture/parts/common/lamps';
+import { parasol } from '../../architecture/parts/common/parasol';
 import { cableRun } from '../../architecture/parts/common/services';
 import { bladeSign } from '../../architecture/parts/common/signage';
 import { StreetPlan } from '../../architecture/streetPlan';
@@ -147,7 +148,7 @@ function tables(s: Stage, seed: number): void {
   w.stream('detail').surface(Mat.rust, 0xffffff, { wear: 0.8 }).cylinder(0, -0.02, 0.62, 0.3, 0.17, 0.17, 12, 'top');
   w.surface(Mat.galvanised, 0x9a968c, { wear: 0.8 }).tube([[0, 0, 0.62], [0, 2.35, 0.62], [0, 2.42, 0.5], [0, 2.4, 0.15]], 0.019, 7);
   bareBulb(w, 0, 2.4, 0.16, 0.34, 170);
-  if (seed > 0.5) w.prop('parasol', 0.05, 0, 0.3, { tint: 0xb8b0a0, wear: 0.9, seed });
+  if (seed > 0.5) parasol(w, 0.05, 0.3, seed, 0xa8a090, seed > 0.75 ? 0x8a5a4c : 0xa8a090);
 }
 
 export const arch: Builder = (s) => {
@@ -382,11 +383,11 @@ function grating(s: Stage, x: number, z: number, seed: number): void {
   const { w } = s;
   const [gx, , gz] = w.point(x, 0, z);
   w.push().translate(x, new StreetPlan(s.town, () => false, s.town.grid.cellAt(gx, gz)).height(gx, gz) + 0.012, z).rotate('y', (seed - 0.5) * 0.3);
-  w.stream('core').surface(Mat.darkMetal, 0x2a2a28, { wear: 0.9 }).box(-0.95, 0, -0.42, 0.95, 0.006, 0.42, 'b');
+  w.stream('core').surface(Mat.grate, 0x4a4b49, { wear: 0.9 }).box(-0.95, 0, -0.42, 0.95, 0.014, 0.42, 'blrkf');
   w.stream('detail').surface(Mat.galvanised, 0x7d7a72, { wear: 0.9 });
-  for (const e of [-0.42, 0.4]) w.box(-0.97, 0, e, 0.97, 0.028, e + 0.03, 'b');
-  for (let i = 0; i <= 38; i++) w.box(-0.96 + i * 0.05, 0.004, -0.4, -0.947 + i * 0.05, 0.026, 0.41, 'bkf');
-  for (const dx of [-0.5, 0.45]) w.anchor('steam', dx, 0.1, 0, 1.3, 0xe4e8ea);
+  for (const e of [-0.42, 0.4]) w.box(-0.97, 0, e, 0.97, 0.022, e + 0.03, 'b');
+  for (const e of [-0.97, -0.015, 0.94]) w.box(e, 0, -0.39, e + 0.03, 0.022, 0.4, 'bkf');
+  w.anchor('mist', 0, 0.1, 0, 0.95, 0xe4e8ea);
   w.light('spot', 0.3, 0.05, 0, { color: FLUORESCENT, power: 120, dir: [0, 1, 0], angle: 0.9, w: 0.5 });
   w.pop();
 }
