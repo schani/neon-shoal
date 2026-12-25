@@ -22,6 +22,7 @@ export function furnish(w: MeshWriter, c: DeckCtx, p: Paving): void {
   if (c.reserved) return;
   corners(w, c);
   for (let k = 0; k < 4; k++) if (c.edges[k] === 'open') place(w, c, k);
+  harbourLight(w, c);
   kerbside(w, c, p);
   litter(p, c);
 }
@@ -37,6 +38,19 @@ function corners(w: MeshWriter, c: DeckCtx): void {
     w.translate(0.05, 0, -0.18);
     kind.draw(w, (i) => c.frnd(k, 1000 + i));
   }
+}
+
+/** Mast on a corner of the quay with a red or green lamp for the boats. */
+function harbourLight(w: MeshWriter, c: DeckCtx): void {
+  const k = [0, 1, 2, 3].find((i) => c.edges[i] === 'open' && c.edges[(i + 3) & 3] === 'open');
+  if (k === undefined || c.frnd(k, 175) > 0.3) return;
+  const color = c.frnd(k, 176) < 0.6 ? 0xff2416 : 0x28ff7a;
+  edgeIn(w, c.foot, k, DECK_Y);
+  const [x, z] = [0.55, 0.55];
+  w.stream('detail').surface(Mat.metal, color === 0x28ff7a ? 0x2f5a45 : 0x7a2f26, { wear: 1 });
+  w.cylinder(x, 0, z, 0.35, 0.16, 0.14, 10, 'top').cylinder(x, 0.35, z, 2.9, 0.05, 0.045, 8, 'none').cylinder(x, 2.9, z, 2.95, 0.12, 0.12, 10, 'both').cylinder(x, 3.17, z, 3.25, 0.12, 0.03, 10, 'both');
+  w.stream('core').surface(Mat.neon, color, { glow: 0.45 }).cylinder(x, 2.95, z, 3.17, 0.08, 0.08, 9, 'none');
+  w.light('point', x, 3.06, z, { color, power: 14, w: 0.2 });
 }
 
 /** Benches, carts and tables along the water, clear of the railing. */
@@ -78,7 +92,8 @@ function kerbside(w: MeshWriter, c: DeckCtx, p: Paving): void {
     for (let i = 0; i < n; i++) {
       const r = run[Math.min(run.length - 1, Math.floor(run.length / 2) + i)]!;
       const [x, z] = [r.x + r.ox * 0.48, r.z + r.oz * 0.48];
-      w.frame(x, DECK_Y + plan.lane(x, z).y, z, r.oz, -r.ox).stream('detail');
+      const l = Math.hypot(r.ox, r.oz);
+      w.frame(x, DECK_Y + plan.lane(x, z).y, z, r.oz / l, -r.ox / l).stream('detail');
       w.prop('scooter', 0, 0, 0, { yaw: Math.PI / 2 + (c.crnd(190 + i) - 0.5) * 0.3, seed: c.crnd(192 + i), tint: [0xffffff, 0x8a4038, 0x4d6a5a, 0x3f4f66][Math.floor(c.crnd(194 + i) * 4)]!, wear: 0.7 });
     }
   }
@@ -89,7 +104,7 @@ function roadworks(w: MeshWriter, c: DeckCtx, p: Paving, r: Rim): void {
   const [x, z] = [r.x + r.ox * 1.05, r.z + r.oz * 1.05];
   const turn = Math.atan2(-r.ox, r.oz);
   p.patch(x, z, 1.7, 0.75, turn, [Mat.soil, 0x2f2a24, 1], 0.009);
-  w.frame(x, DECK_Y + p.plan.lane(x, z).y, z, r.oz, -r.ox).stream('detail');
+  w.frame(x, DECK_Y + p.plan.lane(x, z).y, z, Math.cos(turn), Math.sin(turn)).stream('detail');
   const s = (i: number) => c.crnd(211 + i);
   for (const [i, e] of [-1.15, 1.15].entries()) w.prop('barrier_striped', e, 0, 0, { yaw: Math.PI / 2 + (s(i) - 0.5) * 0.3, scale: 0.8, seed: s(i), wear: 0.8 });
   for (let i = 0; i < 4; i++) w.prop('traffic_cone', -0.9 + i * 0.6 + (s(4 + i) - 0.5) * 0.2, 0, 0.62 + (s(8 + i) - 0.5) * 0.15, { yaw: s(4 + i) * 6, seed: s(4 + i), wear: 0.8 });

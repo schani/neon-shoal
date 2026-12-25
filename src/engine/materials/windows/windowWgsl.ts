@@ -237,7 +237,7 @@ fn glassBlock(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, pa
 fn glasshouse(f: Frag, e: Env, panes: texture_2d_array<f32>, panesS: sampler) -> Surf {
   let fw = max(vec2f(length(vec2f(f.dx.x, f.dy.x)), length(vec2f(f.dx.y, f.dy.y))), vec2f(1e-4)); let px = sqrt(fw.x * fw.y); let size = vec2f(0.62, 1.15); let sheet = floor(f.uv / size); let p = fract(f.uv / size) * size; let k = cHash2(sheet + f.part * 91.0);
   let bars = glazingBars(p, size, 1.0, 0.0, 0.02, 0.02, fw); var film = paneFilm(panes, panesS, f.uv + k * 5.0, bars.edge, px, 0.9 + 0.8 * f.wear, e.wet, e.time); let slant = vec2f(-dot(f.V, f.T), -dot(f.V, f.B)) / max(dot(f.V, f.N), 0.25);
-  let mist = 0.35 + 0.65 * noiseSlope(f.uv * vec2f(0.9, 0.6)).x; let high = smoothstep(0.0, 2.6, aboveFloor(f.P.y)); let glare = f.tint * (0.25 + 0.9 * high * high) * mist; var c = glare; var front = vec3f(0.02);
+  let mist = 0.35 + 0.65 * noiseSlope(f.uv * vec2f(0.9, 0.6)).x; let high = smoothstep(0.0, 2.6, aboveFloor(f.P.y)); let glare = f.tint * (0.25 + 0.9 * high * high) * mist; var c = glare; var front = vec3f(0.02) + vec3f(0.15, 0.17, 0.145) * mist;
   // Beds of leaves one behind another in the lamp's mist, the first pressed against the glass.
   for (var i = 2; i >= 0; i--) {
     let z = f32(i); let q = (f.uv + slant * (0.04 + 0.55 * z)) / (2.4 + 0.3 * z) + vec2f(z * 0.37 + floor(f.part * 97.0) * 0.21, z * 0.13); let s = textureSampleLevel(panes, panesS, vec2f(q.x, -q.y), ${paneLayer('thicket')}, max(log2(max(px * 427.0, 1e-3)), 0.0) + 0.3 + 1.3 * z);

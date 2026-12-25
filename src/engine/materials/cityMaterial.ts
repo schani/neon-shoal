@@ -85,10 +85,12 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
     const glow: N = property('vec3', 'sGlow');
     const m = new SurfaceMaterial(s, gi);
     const state = lens.state();
+    const isLeaf: N = data.x.mul(255).round().equal(Mat.leaf);
     // Runs first; every other slot reads the variables it fills.
     m.colorNode = Fn(() => {
       const { px, py, dx, dy, dist, view } = pixel();
-      const n: N = foliage ? (normalWorldGeometry as N).mul(faceDirection) : normalWorldGeometry;
+      // Normals of leaf cards describe the whole plant, from either side.
+      const n: N = foliage ? (normalWorldGeometry as N).mul(isLeaf.select(float(1), faceDirection)) : normalWorldGeometry;
       const args = [positionWorld, n, view, dist, px, py, uv(), dx, dy, tint, data, partHash, state.y, sky, vec2(G.time, G.flash), roofs.open(positionWorld, n), ...(decal ? marks : scans)];
       const r: N = decal ? (decalSurface as N)(...args) : foliage ? (foliageSurface as N)(...args, ...map(leaves.map), texture(leaves.relief)) : (citySurface as N)(...args, ...art);
       const o: N = r.toVar();
@@ -118,7 +120,6 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
       m.side = DoubleSide;
       m.positionNode = Fn(() => {
         const v: N = uv().y.clamp(0, 1);
-        const isLeaf: N = data.x.mul(255).round().equal(Mat.leaf);
         const phase: N = positionLocal.x.mul(0.35).add(positionLocal.z.mul(0.27)).add(data.y.mul(6));
         const gust: N = sin(G.time.mul(1.3).add(phase)).mul(0.6).add(sin(G.time.mul(3.1).add(phase.mul(2.3))).mul(0.3)).add(0.5);
         const flutter: N = sin(G.time.mul(7.3).add(positionLocal.y.mul(9)).add(phase.mul(5))).mul(0.008);
