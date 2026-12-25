@@ -12,6 +12,7 @@ Keys of a set:
   gain     multiplies the colour
   grid     cells per tile (u, v) that a shifted copy must respect; −1 or omitted where any offset will do
   relief   depth of the height map in metres
+  ao       'height' to work occlusion out from the height map where the scan's own is wrong
 """
 
 SETS = {
@@ -35,7 +36,7 @@ SETS = {
     'chippedPaint': dict(src='rusty_metal_04', m=(2.0, 2.0), hi=1, paint=dict(light=(0.29, 0.4)), flatten=0.4, relief=0.002),
     'metal': dict(src='blue_metal_plate', m=(2.5, 2.5), hi=1, paint=dict(ref='mode', soft=0.2), flatten=0.6, relief=0.002),
     # The rest: 1K.
-    'peelingPlaster': dict(src='white_rough_plaster', m=(1.5, 1.5), paint=dict(light=(0.58, 0.7)), flatten=0.4, relief=0.006),
+    'peelingPlaster': dict(src='white_rough_plaster', m=(1.5, 1.5), paint=dict(light=(0.58, 0.7)), flatten=0.4, relief=0.006, ao='height'),
     'stucco': dict(src='white_stucco_02', m=(1.8, 1.8), flatten=0.6, relief=0.006),
     'paintedBrick': dict(src='painted_brick', m=(1.8, 1.8), paint=dict(ref='mode', soft=0.3), flatten=0.5, relief=0.02, grid=(7, 11)),
     'mosaic': dict(src='rounded_square_tiled_wall', m=(2.0, 2.0), neutral=0.5, flatten=0.5, relief=0.004, grid=(20, 20)),

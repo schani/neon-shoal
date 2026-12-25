@@ -49,7 +49,7 @@ def prepare(job):
     metal = read(f'{d}/metal.jpg', 1, box) if has('metal') else np.zeros(box, np.float32)
     lo, hi = np.percentile(height[::2, ::2], [0.3, 99.7])
     height = np.clip((height - lo) / max(hi - lo, 1e-3), 0, 1)
-    if ao is None:
+    if ao is None or spec.get('ao') == 'height':
         ao = np.clip(1 + 1.6 * np.minimum(height - blur(height, size / 90), 0), 0, 1)
     for _ in range(spec.get('turn', 0)):
         color, height, rough, ao, metal, normal = (np.rot90(a).copy() for a in (color, height, rough, ao, metal, normal))

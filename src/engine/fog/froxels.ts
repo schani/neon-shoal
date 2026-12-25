@@ -1,5 +1,5 @@
 import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, type PerspectiveCamera, RedFormat, RepeatWrapping, Storage3DTexture, Vector3, Vector4 } from 'three/webgpu';
-import { exp, float, Fn, fract, If, int, ivec3, localId, log, Loop, mix, Return, smoothstep, texture3D, textureStore, uniform, uvec3, vec2, vec3, vec4, workgroupId } from 'three/tsl';
+import { exp, float, Fn, fract, If, int, ivec3, localId, log, Loop, luminance, mix, Return, smoothstep, texture3D, textureStore, uniform, uvec3, vec2, vec3, vec4, workgroupId } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import { finite, type N } from '../nodes';
@@ -119,6 +119,9 @@ export class Froxels {
       const pos: N = vec3(seen.x, seen.y.max(0.3), seen.z).toConst();
       const { y } = pos;
       const light: N = gi.haze(pos).toConst();
+      // Daylight in dust takes the dust's colour, whatever lamps are near.
+      const dawn: N = SKY.dust.mul(G.night.oneMinus()).toConst();
+      const air: N = mix(light.rgb, G.fogColor.mul(luminance(light.rgb).div(luminance(G.fogColor).max(1e-4))), dawn.mul(0.8));
       const drift: N = vec3(SKY.drift.x, G.time.mul(-0.25), SKY.drift.y);
       const big: N = cloudy(pos.sub(drift.mul(0.7)).mul(vec3(1 / 95, 1 / 48, 1 / 95)));
       const small: N = cloudy(pos.sub(drift).mul(vec3(1 / 31, 1 / 17, 1 / 31)).add(0.37));
@@ -140,7 +143,7 @@ export class Froxels {
       const hue: N = mix(vec3(1), mix(vec3(0.8, 0.96, 1.12), vec3(1.18, 1, 0.8), smoothstep(0.35, 0.65, big)), SKY.dust);
       // By day blue air gathers behind the subject, never in front of it.
       const blue: N = SKY.aerial.mul(smoothstep(0.75, 1.5, behind)).toConst();
-      const out: N = vec4(light.rgb.add(beam).add(shine).mul(airTint).mul(hue).add(lamps.mul(SKY.dust.mul(1.5).add(1))).mul(sigma).add(G.fogColor.mul(BLUE_AIR).mul(blue)), sigma.add(blue));
+      const out: N = vec4(air.add(beam).add(shine).mul(airTint).mul(hue).add(lamps.mul(mix(vec3(1), vec3(1.12, 0.92, 0.5), SKY.dust)).mul(SKY.dust.mul(G.night.mul(G.night)).mul(1.5).add(1)).mul(dawn.mul(-0.7).add(1))).mul(sigma).add(G.fogColor.mul(BLUE_AIR).mul(blue)), sigma.add(blue));
       const past = before(seen);
       textureStore(this.fresh, uvec3(id), finite(mix(out, past.old, past.known.select(float(0.88), float(0)))));
     })()

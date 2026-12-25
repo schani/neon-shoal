@@ -129,6 +129,9 @@ export const Mat = {
   concreteFloor: 62,
   /** Stained suspended ceiling panels, 60 cm. */
   ceiling: 63,
+  /** Bricks of glazed tile, 4 × 13 cm, and mosaic of 4.5 cm: the tint is the glaze. */
+  glazedTile: 64,
+  glazedMosaic: 65,
   /** Plate glass before a deep, bright shop with goods and people. Used like `window`; start it 0–0.6 m above the floor. */
   shopWindow: 80,
   /** Etched or film-covered glass. Used like `window`. */
@@ -137,6 +140,8 @@ export const Mat = {
   glassBlock: 82,
   /** Dirty greenhouse glazing with wet plants behind, uv in metres; the tint is the colour of the lamps. */
   glasshouse: 83,
+  /** Glass under coloured film, a bar or a karaoke box behind it. Used like `window`; the tint is the film and the light through it. */
+  glassDyed: 84,
 } as const;
 export type MatId = (typeof Mat)[keyof typeof Mat];
 
@@ -288,7 +293,7 @@ export interface Anchor {
 export type AnchorKind =
   | 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks' | 'spores'
   | 'door' | 'lamp' | 'perch' | 'seat' | 'counter' | 'stall' | 'queue' | 'lean' | 'shelter' | 'smokers' | 'game' | 'stop' | 'drop'
-  | 'berth' | 'landing' | 'block';
+  | 'berth' | 'landing' | 'block' | 'guard';
 
 export interface Emitter {
   x: number;

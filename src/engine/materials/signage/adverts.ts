@@ -47,10 +47,10 @@ export const screenLight = (programme: ScreenProgramme): number => ADVERTS[SCREE
 
 /** What films are shown for, without the running lines. */
 const FILMS = SCREEN_PROGRAMMES.filter((p) => p !== 'ticker');
-/** Film for a wall at (x, z), metres. Walls close to each other show different ones. */
+/** Film for a wall at (x, z), metres. With 23 films none comes back within 20 m. */
 export const filmAt = (x: number, z: number): ScreenProgramme => {
-  const t = Math.floor(x / 14) * 0.7548776662466927 + Math.floor(z / 14) * 0.5698402909980532;
-  return FILMS[Math.floor((t - Math.floor(t)) * FILMS.length)]!;
+  const [i, n] = [Math.floor(x / 6) * 5 + Math.floor(z / 6), FILMS.length];
+  return FILMS[((i % n) + n) % n]!;
 };
 
 export const ADVERT_SIZE = 1024;

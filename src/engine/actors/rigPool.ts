@@ -144,12 +144,13 @@ export class Costume {
     for (const l of this.levels) l.count = 0;
   }
 
-  /** `tall`: height as a share of the picture's. */
-  add(actor: number, tall: number): void {
+  /** `tall`: height as a share of the picture's. Returns what draws them. */
+  add(actor: number, tall: number): Mesh {
     const { levels } = this;
     const l = levels[Math.min(levels.length - 1, tall > 0.12 ? 0 : tall > 0.03 ? 1 : 2)]!;
     const ids = l.who.array as Uint32Array;
     if (l.count < ids.length) ids[l.count++] = actor;
+    return l.mesh;
   }
 
   end(): void {
