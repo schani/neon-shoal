@@ -143,7 +143,7 @@
     return Object.fromEntries([...names].map((k) => [k, at(frames.map((f) => f.systems[k] ?? 0), 0.5)]).sort((a, b) => b[1] - a[1]));
   };
   const summary = (frames) => {
-    const crowd = Object.fromEntries(['compute', 'render', 'wait'].map((k) => [k, mean(frames.map((f) => f.crowd[k]))]));
+    const crowd = Object.fromEntries(['compute', 'render', 'wait', 'cpu'].map((k) => [k, mean(frames.map((f) => f.crowd[k]))]));
     const passes = byPass(frames, crowd);
     return {
       crowd,
