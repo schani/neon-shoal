@@ -1,6 +1,6 @@
 import type { Condition, Resident } from '../../game';
 import { FORMATION_JA, JA } from '../art/captions';
-import { portraitMarkup } from '../art/portraits';
+import { portrait } from '../art/portraits';
 import { hoverSound, type Ui } from '../core/context';
 import { onHover } from '../core/tips';
 import { attr, h, hex, icon, ja } from '../core/dom';
@@ -18,7 +18,7 @@ const LEAVE_MS = 260;
 const PEEK_MS = 5200;
 const CUE_MS = 1300;
 /** People who hold their card open until they are housed. */
-const NEWCOMERS = 3;
+const NEWCOMERS = 1;
 
 /** Ticket stubs along the left edge: one per wish, then a curled one for everybody whose home stopped working. */
 export function mountWishes(ui: Ui): void {
@@ -83,7 +83,7 @@ function ticket(ui: Ui, first: Resident): Ticket {
     game.uiSound('select');
     game.showResident(id);
   };
-  const stub = h('button.stub', { type: 'button', 'aria-expanded': 'false', onclick: go }, h('span', { html: portraitMarkup(id, first.color) }), h('span.who', {}, h('strong', {}, given, h('span.family', {}, ` ${family.join(' ')}`)), h('small', {}, first.trade), pips));
+  const stub = h('button.stub', { type: 'button', 'aria-expanded': 'false', onclick: go }, portrait(id), h('span.who', {}, h('strong', {}, given, h('span.family', {}, ` ${family.join(' ')}`)), h('small', {}, first.trade), pips));
   const skip = h('button.text-key', { type: 'button', onclick: () => {
     game.uiSound('close');
     game.skipWish(id);

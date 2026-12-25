@@ -3,7 +3,7 @@ import { G } from '../globals';
 import type { N } from '../nodes';
 import { GREY } from './film';
 import { input, tap } from './screenPass';
-import { atomicAdd, atomicLoad, atomicStore, clamp, exp, exp2, float, Fn, globalId, instancedArray, instanceIndex, log2, Loop, luminance, mix, smoothstep, storage, uint, uniform, vec2 } from './tsl';
+import { atomicAdd, atomicLoad, atomicStore, clamp, exp, exp2, float, Fn, globalId, instancedArray, instanceIndex, log2, Loop, luminance, mix, smoothstep, storage, uint, uniform, vec2, vec3, vec4 } from './tsl';
 
 const BINS = 104;
 /** Metered range: log2 of scene luminance. */
@@ -12,13 +12,21 @@ const HIGH = 12;
 /** Sample grid laid over the frame, in workgroups of 8 × 8. */
 const GRID = [20, 12] as const;
 
+/** Samples for white balance. */
+const BALANCE = [20, 12] as const;
+
 /** Where the average of the image should land, in stops from middle grey. Night is printed as night. */
 const DAY_KEY = -0.3;
 const NIGHT_KEY = -1.85;
 /** Luminance, as log2, that the eye is adapted to by day and by night. The meter only corrects part of the way from there. */
-const DAY_LIGHT = -1.5;
+const DAY_LIGHT = 0.2;
 const NIGHT_LIGHT = -5;
 const TRUST = 0.88;
+/** By day it is set for the sun, so lanes and rooms stay in the shade. */
+const DAY_TRUST = 0.75;
+/** Scenes with few lamps, by metered log2 luminance: the lens opens this many stops, so their shadows still read. */
+const FEW_LAMPS = [-3.8, -5.2] as const;
+const OPEN_UP = 0.8;
 /** The brightest two percent may sit this many stops above middle grey before they start to hold the exposure down. */
 const HEADROOM = 5;
 
@@ -28,18 +36,21 @@ const HEADROOM = 5;
  */
 export class Exposure {
   private readonly bins: N = instancedArray(BINS, 'uint').toAtomic();
-  /** x: exposure multiplier, y: metered average, z: 1 once started, w: highlights. */
-  private readonly state: N = instancedArray(1, 'vec4');
-  private readonly read: N = storage(this.state.value, 'vec4', 1).toReadOnly();
+  /** x: exposure multiplier, y: metered average, z: 1 once started, w: highlights. Then stops of white balance. */
+  private readonly state: N = instancedArray(2, 'vec4');
+  private readonly read: N = storage(this.state.value, 'vec4', 2).toReadOnly();
   private readonly source: N;
   private readonly dt: N = uniform(1 / 60);
   private readonly bias: N = uniform(0);
   private readonly snap: N = uniform(1);
+  private readonly correct: N = uniform(0);
   private readonly clear: N;
   private readonly count: N;
   private readonly adapt: N;
   /** Multiplier for scene-linear colour. */
   readonly value: N = this.read.element(0).x.mul(exp2(this.bias));
+  /** White balance: leaves some of the prevailing colour of the light, as an eye or a colourist would. */
+  readonly balance: N = exp2(this.read.element(1).xyz);
 
   constructor(source: Texture) {
     this.source = input(source);
@@ -83,7 +94,7 @@ export class Exposure {
       });
       const average: N = sum.div(used.max(1)).toVar();
       const usual: N = mix(float(DAY_LIGHT), float(NIGHT_LIGHT), G.night);
-      const wanted: N = mix(float(DAY_KEY), float(NIGHT_KEY), G.night).sub(mix(usual, average, TRUST)).toVar();
+      const wanted: N = mix(float(DAY_KEY), float(NIGHT_KEY), G.night).sub(mix(usual, average, mix(float(DAY_TRUST), float(TRUST), G.night))).add(smoothstep(...FEW_LAMPS, average).mul(G.night).mul(OPEN_UP)).toVar();
       const glaring: N = bright.add(wanted).sub(HEADROOM).max(0);
       const target: N = wanted.sub(glaring.min(4).mul(0.3)).clamp(-9, 7).add(Math.log2(GREY)).toVar();
       const s: N = this.state.element(0);
@@ -96,6 +107,23 @@ export class Exposure {
       s.y.assign(average);
       s.z.assign(1);
       s.w.assign(bright);
+
+      // Colour of whatever is neither black nor shining, in stops against green.
+      const tint: N = vec2(0).toVar();
+      const seen: N = float(0).toVar();
+      Loop(BALANCE[0] * BALANCE[1], ({ i }: N) => {
+        const p: N = vec2(float(i.mod(BALANCE[0])), float(i.div(BALANCE[0]))).add(0.5).div(vec2(...BALANCE));
+        const c: N = tap(this.source, p).rgb.max(1e-5).toVar();
+        const off: N = log2(luminance(c)).sub(average).sub(0.5).toVar();
+        const w: N = exp(off.mul(off).mul(-0.25)).toVar();
+        tint.addAssign(log2(vec2(c.r, c.b).div(c.g)).clamp(-1.6, 1.6).mul(w));
+        seen.addAssign(w);
+      });
+      const shift: N = tint.div(seen.max(1e-3)).mul(this.correct.negate()).clamp(-0.8, 0.8).toVar();
+      // Brightness stays where the meter put it.
+      const level: N = shift.x.mul(0.2126).add(shift.y.mul(0.0722));
+      const b: N = this.state.element(1);
+      b.assign(vec4(mix(b.xyz, vec3(shift.x, 0, shift.y).sub(level), exp(this.dt.mul(-0.7)).oneMinus().max(jump)), 0));
     })()
       .compute(1)
       .setName('Exposure adapt');
@@ -112,6 +140,11 @@ export class Exposure {
   /** Stops on top of the metered exposure. */
   setBias(stops: number): void {
     this.bias.value = stops;
+  }
+
+  /** Share of the light's colour to take out, 0..1. */
+  setBalance(share: number): void {
+    this.correct.value = share;
   }
 
   /** Adapt instantly on the next frame. */

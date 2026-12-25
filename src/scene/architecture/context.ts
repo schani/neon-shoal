@@ -1,5 +1,6 @@
 import type { MeshWriter } from '../../engine';
 import type { CornerKind, StyleId, Swatch, Town, Wall } from '../../model';
+import type { Building, Piece } from './parts/common/variety';
 
 /**
  * What a style may look at. Geometry is cached per room, so it may depend only on this context
@@ -12,6 +13,7 @@ export interface RoomCtx {
   style: StyleId;
   hue: number;
   swatch: Swatch;
+  building: Building;
   /** Inset footprint, world xz × 4, corner k at [2k, 2k+1]. */
   foot: Float32Array;
   /** Per corner, xz: foot + out * d is the outline pushed d metres outwards. Zero where the corner is inside the building. */
@@ -33,6 +35,18 @@ export interface RoomCtx {
   under: number;
   /** The stack below reaches the deck without a gap. */
   grounded: boolean;
+  /** 1 in a hamlet, in thirds down to 0 in a city: how much people do to make a small place bright and lived in. */
+  homely: number;
+}
+
+/** The wall that continues another one in the next cell, of the same building. */
+export interface Beside {
+  opposite: number;
+  walkOut: boolean;
+  offset: number;
+  /** Lowest and highest storey of the building there. */
+  from: number;
+  to: number;
 }
 
 /** One exposed wall. The writer's frame is already set to it: x 0..w, y 0..h, z out. */
@@ -42,6 +56,12 @@ export interface WallCtx extends RoomCtx {
   h: number;
   /** Clear distance to the wall opposite at this level, in coarse steps up to 40 m. */
   opposite: number;
+  /** How far this wall stands out of its lot; its frame has moved along. */
+  offset: number;
+  /** The storey below and the one above stand as far out. */
+  flush: { down: boolean; up: boolean };
+  /** The same building going on beyond the left and right end, or null. */
+  beside: readonly [Beside | null, Beside | null];
   /** Mitre: at depth z the wall runs from x = -ml * z to x = w + mr * z. Positive at convex corners. */
   ml: number;
   mr: number;
@@ -107,6 +127,14 @@ export interface StyleBuilder {
   pitch?: number;
   /** Hash of anything else the geometry depends on, within the cells sharing a vertex. Must be cheap. */
   key?(town: Town, cell: number, level: number): number;
+  /** How far the wall on an edge should stand out of the lot or, below 0, behind it. See plan/massing. */
+  massing?(town: Town, b: Building, cell: number, edge: number, level: number): number;
+  /** Set the surface of a wall's flank where the wall beside it lies further back. */
+  flank?(w: MeshWriter, c: WallCtx): void;
+  /** How many kinds of building it has. */
+  families?: number;
+  /** What a wall will show, for tests that no two storeys and no two neighbours look alike. */
+  layout?(c: WallCtx): readonly Piece[];
   /** `wall` closes the strip down to the storey below by itself. */
   seals?: true;
 }

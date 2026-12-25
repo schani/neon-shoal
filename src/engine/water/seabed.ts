@@ -36,6 +36,7 @@ export class Seabed {
 
   private floor(noise: StorageTexture, shore: Shore): Mesh {
     const m = new MeshLambertNodeMaterial();
+    m.name = 'seabed';
     m.positionNode = F(() => {
       const p: N = positionLocal;
       return vec3(p.x, floorY(noise, shore, p.xz).sub(smoothstep(RADIUS * 0.8, RADIUS, p.xz.length()).mul(20)), p.z);
@@ -72,7 +73,7 @@ export class Seabed {
       const q: N = streetGrid(positionWorld.xz);
       const post: N = hash21(q.div(15).round().add(77)).toVar();
       const on: N = post.greaterThan(0.32).select(float(1), float(0)).mul(smoothstep(-0.92, -0.8, G.time.mul(post.mul(0.5).add(0.2)).add(post.mul(70)).sin()));
-      return vec3(4.4, 0.95, 0.2).mul(roads.z).mul(on).mul(powered(noise, positionWorld.xz)).mul(deep).mul(smoothstep(0.35, 0.9, G.night)).mul(1.5);
+      return vec3(3.3, 0.6, 0.12).mul(roads.z).mul(on).mul(powered(noise, positionWorld.xz)).mul(deep).mul(smoothstep(0.35, 0.9, G.night)).mul(1.5);
     })();
     m.colorNode = albedo;
     m.emissiveNode = skyIrradiance(vec3(0, 1, 0)).mul(albedo).add(lamps);
@@ -85,6 +86,7 @@ export class Seabed {
   private ruins(noise: StorageTexture): InstancedMesh {
     const { geometry, matrices, count } = drownedCity();
     const m = new MeshLambertNodeMaterial();
+    m.name = 'seabed';
     /** xyz: size in metres. w: 0 building, 1 roadway, 2 plain. */
     const size: N = attribute('size', 'vec4');
     const seed: N = attribute('seed', 'vec2');
@@ -104,13 +106,13 @@ export class Seabed {
       // Rows of windows; only some floors of some buildings still have power.
       const cell: N = face.div(vec2(1.3, 3)).toVar();
       const f: N = cell.fract().sub(0.5).abs();
-      const pane: N = smoothstep(0.38, 0.28, f.x).mul(smoothstep(0.24, 0.16, f.y));
+      const pane: N = smoothstep(0.62, 0, f.mul(vec2(1.1, 1.7)).length()).pow(2);
       const r: N = hash21(cell.floor().add(seed.mul(911)).add(normalGeometry.xz.mul(31))).toVar();
       const storey: N = hash21(vec2(cell.y.floor(), seed.y.mul(733)));
       const alive: N = powered(noise, positionWorld.xz).mul(0.55).add(0.05);
       const lit: N = r.lessThan(smoothstep(0.5, 0.62, storey).mul(0.72).add(0.03)).and(seed.y.lessThan(alive)).select(float(1), float(0));
       const beat: N = smoothstep(-0.97, -0.9, G.time.mul(r.mul(0.6).add(0.15)).add(r.mul(80)).sin());
-      const rooms: N = mix(vec3(4.4, 0.95, 0.2), vec3(1.6, 0.8, 0.8), r.mul(37).fract().greaterThan(0.75).select(float(1), float(0))).mul(pane.mul(lit).mul(beat)).mul(size.w.lessThan(0.5).select(top.oneMinus(), float(0)));
+      const rooms: N = mix(vec3(3.9, 0.36, 0.07), vec3(1.1, 0.4, 0.5), r.mul(37).fract().greaterThan(0.75).select(float(1), float(0))).mul(pane.mul(lit).mul(beat)).mul(size.w.lessThan(0.5).select(top.oneMinus(), float(0)));
       // Driverless cars never noticed the flood.
       const at: N = seed.x.add(uv().y.oneMinus()).mul(9).toVar();
       const car = (speed: number, side: number, salt: number): N => {
@@ -119,7 +121,7 @@ export class Seabed {
         return exp(lap.fract().sub(0.5).mul(46 / 1.3).pow(2).negate()).mul(smoothstep(1.3, 0, uv().x.sub(0.5).mul(size.x).sub(side).abs())).mul(gone);
       };
       const cars: N = vec3(3, 0.95, 0.6).mul(car(0.05, 1.7, 0.2)).add(vec3(5, 0.3, 0.3).mul(car(-0.042, -1.7, 0.7))).mul(size.w.sub(1).abs().lessThan(0.5).select(top, float(0)));
-      return rooms.mul(2).add(cars.mul(2.2)).mul(smoothstep(0.35, 0.9, G.night));
+      return rooms.mul(0.7).add(cars.mul(1.1)).mul(smoothstep(0.35, 0.9, G.night));
     })();
     m.colorNode = albedo;
     m.emissiveNode = skyIrradiance(normalWorld).mul(albedo).add(glow);

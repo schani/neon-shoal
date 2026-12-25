@@ -2,7 +2,7 @@
 /**
  * Render the game headlessly and save a PNG.
  *   node tools/shot.mjs --out a.png --demo metropolis --hour 21 --weather drizzle --orbit yaw,pitch,dist[,x,y,z]
- *   --walk x,y,z,yaw,pitch   --size 1280x720   --wait 2   --eval "js with __ns"   --ui   --perf   --dpr 1
+ *   --walk x,y,z,yaw,pitch   --size 1280x720   --wait 2 (in 60ths: 120 drawn frames)   --eval "js with __ns"   --ui   --perf   --dpr 1
  *   --quality performance|high|ultra   --scale 1 (internal resolution; 0 follows the frame rate)
  *   --still (photo mode's accumulated capture)   --stats (luminance percentiles)   --chart (tools/chart.ts instead of the city)
  * Several shots in one browser: repeat --shot "key=value&key=value" (same keys as above).
@@ -132,7 +132,14 @@ try {
     }, o);
     if (o.chart) await page.evaluate(async (path) => (await import(path)).show(window.__ns.engine), '/tools/chart.ts');
     if (o.eval) console.log('eval:', JSON.stringify(await page.evaluate(o.eval)));
-    await page.waitForTimeout(Number(o.wait) * 1000);
+    // Exposure, light and history settle per frame, and a busy machine draws few of them per second.
+    await page.evaluate(async (frames) => {
+      const late = performance.now() + 90_000;
+      for (let n = 0; n < frames && performance.now() < late; ) {
+        await new Promise(requestAnimationFrame);
+        if (!window.__ns.engine.busy && !window.__ns.engine.props.library.pending) n++;
+      }
+    }, Number(o.wait) * 60);
     if (o.perf) {
       const p = await page.evaluate(async () => {
         const n = 60;

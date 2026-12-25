@@ -6,13 +6,13 @@ import { mountUi } from '../ui';
 /** A pretend game for working on the interface without the engine. Open ?fixture; drive it from the console with __fx. */
 
 const NAMES: Record<FormationKind, readonly [string, string, string]> = {
-  courtyard: ['Courtyard', 'Walls on every side, and a square of sky.', 'A pocket garden under a grow-lamp. Noise stops at the walls.'],
+  courtyard: ['Courtyard', 'Walls on every side, and a square of sky.', 'A pocket garden, a stone lantern, a pond. Noise stops at the walls.'],
   commons: ['Commons', 'Give the walls more room to breathe.', 'Grass, a crooked path and benches that are always taken.'],
-  lagoon: ['Lagoon', 'What happens to water with nowhere to go?', 'Still, glowing water. The koi are not real, but they are punctual.'],
+  lagoon: ['Lagoon', 'What happens to water with nowhere to go?', 'Black water, lit from below. The carp are punctual.'],
   arch: ['Lantern arch', 'Somewhere to stand when it rains.', 'A covered passage with a noodle bar and two lanterns.'],
   skybridge: ['Skybridge', 'Two towers, one idea.', 'Struts, cable lights and a very good view of the street.'],
   canyon: ['Neon canyon', 'Tall neighbours, narrow street.', 'Signs lean over the street and cables cross above it.'],
-  crown: ['Crown', 'Outgrow everybody.', 'A mast, a strobe and a halo that ships steer by.'],
+  crown: ['Crown', 'Outgrow everybody.', 'A mast, its stays and the red lights that pilots steer by.'],
   relay: ['Relay', 'Lonely, tall and useful.', 'A beam sweeps the harbour all night.'],
   nightmarket: ['Night market', 'Different districts, one table.', 'Three districts, one street, no agreement on prices. Awnings up at dusk, down when the soup runs out.'],
   terrace: ['Bath terrace', 'A roof can have walls too.', 'Hot water, steam and gossip.'],
@@ -44,7 +44,7 @@ const PEOPLE: readonly Resident[] = [
 
 const THUMB = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 50"><path fill="#2a2347" d="M0 0h80v50H0z"/><path fill="#0d1a2b" d="M0 34h80v16H0z"/><path fill="#f0644a" d="M22 34V18h12v16z"/><path fill="#5c9af0" d="M34 34V8h9v26z"/><path fill="#efad33" d="M43 34V22h14v12z"/></svg>')}`;
 
-const hourName = (h: number): string => (h < 5 ? 'Neon hour' : h < 8 ? 'Dawn smog' : h < 15.5 ? 'Hazy noon' : h < 18.5 ? 'Golden hour' : h < 20.5 ? 'Violet dusk' : 'Neon hour');
+const hourName = (h: number): string => (h < 5 ? 'Neon hour' : h < 8 ? 'Dawn smog' : h < 15.5 ? 'Hazy noon' : h < 18.5 ? 'Golden hour' : h < 19.6 ? 'Violet dusk' : h < 20.9 ? 'Blue hour' : 'Neon hour');
 
 class Fixture implements GameApi {
   view: GameView = {

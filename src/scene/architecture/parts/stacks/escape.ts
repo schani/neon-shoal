@@ -1,0 +1,64 @@
+import { Mat, type MeshWriter } from '../../../../engine';
+import type { WallCtx } from '../../context';
+import type { Feature } from '../../plan';
+import { mixColor } from '../common';
+import type { Block } from './building';
+import type { Kind } from './rules';
+
+/** The walk along the wall is this wide; the flights run in front of it, a landing at either end. */
+const WALK = 0.44;
+const DEEP = 0.94;
+const LANDING = 0.62;
+const RAIL = 1.02;
+
+/** Whether a fire escape passes this wall. */
+export const escapes = (c: WallCtx, g: Feature<Kind>): boolean => g.what === 'escape' && !g.on.l && !g.on.r && g.x1 - g.x0 > 2.3 && c.opposite > 4 && c.rise === 0 && !c.wall.walkOut;
+
+/** Steel gallery outside the windows and the flight to the next one: they zigzag up the wall. */
+export function escape(w: MeshWriter, c: WallCtx, { x0, x1, r, on }: Feature<Kind>, f: Block): void {
+  const rust = r(100) < 0.5;
+  const paint = mixColor(f.paint, 0x4a4844, 0.3 + 0.5 * r(101));
+  const steel = (stream: 'core' | 'detail') => w.stream(stream).surface(rust ? Mat.rust : Mat.chippedPaint, rust ? 0xc8b8a8 : paint, { wear: 0.85 });
+  // Every other flight runs the other way.
+  const right = c.level % 2 === 1;
+  const [near, far] = right ? [x0, x1] : [x1, x0];
+  const s = right ? 1 : -1;
+  const edge = near + s * LANDING;
+  const slab = (a: number, b: number, z0: number, z1: number) => w.box(Math.min(a, b), -0.03, z0, Math.max(a, b), 0.01, z1, 'k');
+  w.stream('core').surface(Mat.grate, 0x8a847a, { wear: 0.8 });
+  slab(near, far, 0, WALK);
+  slab(near, edge, WALK, DEEP);
+
+  steel('detail');
+  const bar = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, thick = 0.016) => w.tube([[ax, ay, az], [bx, by, bz]], thick, 4);
+  for (const y of [RAIL, RAIL * 0.5]) {
+    bar(near, y, 0, near, y, DEEP);
+    bar(near, y, DEEP, edge, y, DEEP);
+    bar(edge, y, WALK, far, y, WALK);
+    bar(far, y, WALK, far, y, 0);
+  }
+  for (const [x, z] of [[near, DEEP], [edge, DEEP], [edge, WALK], [(edge + far) / 2, WALK], [far, WALK]] as const) bar(x, -0.02, z, x, RAIL, z, 0.02);
+  // Brackets, and a beam to carry the edge.
+  for (const x of [near + s * 0.08, (near + far) / 2, far - s * 0.08]) bar(x, -0.62, 0.02, x, -0.05, x === near + s * 0.08 ? DEEP - 0.1 : WALK - 0.04, 0.022);
+  w.box(Math.min(near, far), -0.11, WALK - 0.05, Math.max(near, far), -0.03, WALK, 't');
+  if (!on.u || !c.flush.up) return;
+
+  const top = far - s * LANDING;
+  const at = (t: number) => edge + (top - edge) * t;
+  steel('core');
+  for (const z of [WALK, DEEP - 0.04]) {
+    const [p, q] = [z, z + 0.04];
+    const [lo, hi] = [0.1, 0.24];
+    const face = (ya: number, za: number, yb: number, zb: number) => w.quad([edge, ya - lo, za], [top, c.h + ya - lo, za], [top, c.h + yb - lo, zb], [edge, yb - lo, zb]);
+    if (right) face(0, q, hi, q), face(hi, p, 0, p), face(hi, q, hi, p), face(0, p, 0, q);
+    else face(hi, q, 0, q), face(0, p, hi, p), face(hi, p, hi, q), face(0, q, 0, p);
+  }
+  steel('detail');
+  const steps = 13;
+  for (let i = 1; i < steps; i++) {
+    const [x, y] = [at((i - 0.5) / steps), (c.h * i) / steps];
+    w.box(x - 0.11, y - 0.025, WALK + 0.04, x + 0.11, y, DEEP - 0.04, 'kf');
+  }
+  bar(edge, RAIL * 0.9, DEEP, top, c.h + RAIL * 0.9, DEEP);
+  for (const t of [0.33, 0.67]) bar(at(t), c.h * t, DEEP - 0.02, at(t), c.h * t + RAIL * 0.9, DEEP - 0.02, 0.014);
+}

@@ -1,12 +1,13 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import { hash, KEEL_Y } from '../../../../model';
+import { hash, KEEL_Y, type Town } from '../../../../model';
 import type { QuayCtx, RoomCtx } from '../../context';
+import { stretchAt } from './character';
 import { shade } from './colors';
 import { downlight, SODIUM, TUNGSTEN } from './lamps';
 import { band, block, raised } from './shapes';
 
-/** Poured concrete, granite courses, driven sheet piles, or timber. */
-type Build = 'cast' | 'granite' | 'steel' | 'timber';
+/** Poured concrete, granite courses, brick, driven sheet piles, or timber. */
+type Build = 'cast' | 'granite' | 'brick' | 'steel' | 'timber';
 
 export interface QuayLook {
   /** Kinds of wall found in this district. */
@@ -22,14 +23,47 @@ const LOW = SEA - 2.6;
 
 type Use = 'rocks' | 'steps' | 'ladder' | 'mooring' | 'tyres' | 'piles' | 'outfall' | 'pipe' | 'plain';
 
-const reach = (c: RoomCtx, metres: number, salt: number): number => hash(Math.floor(c.cx / metres), Math.floor(c.cz / metres), salt);
-
 /** What one side of the quay is used for. The deck above keeps its railing clear of it. */
 export function quayUse(c: RoomCtx, k: number): Use {
-  if (reach(c, 24, 311) < 0.16) return 'rocks';
-  const r = c.frnd(k, 11);
-  const at = (['steps', 'ladder', 'mooring', 'tyres', 'piles', 'outfall', 'pipe'] as const)[[0.09, 0.2, 0.4, 0.58, 0.7, 0.8, 0.88].findIndex((v) => r < v)];
-  return at ?? 'plain';
+  if (c.homely < 1 && stretchAt(c.cx, c.cz, 24, 8) < 0.14) return 'rocks';
+  return useOf(c.cell, k, c.homely === 1);
+}
+
+const USES = ['steps', 'ladder', 'mooring', 'tyres', 'piles', 'outfall', 'pipe'] as const;
+/** A hamlet lives off the water. */
+const useOf = (cell: number, k: number, hamlet: boolean): Use => {
+  const r = hash(cell, k, 11, 33);
+  return USES[(hamlet ? [0.3, 0.42, 0.75, 0.9, 1] : [0.09, 0.2, 0.4, 0.58, 0.7, 0.8, 0.88]).findIndex((v) => r < v)] ?? 'plain';
+};
+
+/** Room for a boat and its lines. */
+const long = ({ grid: { quads, verts } }: Town, cell: number, k: number): boolean => {
+  const [a, b] = [quads[cell * 4 + k]! * 2, quads[cell * 4 + ((k + 1) & 3)]! * 2];
+  return Math.hypot(verts[b]! - verts[a]!, verts[b + 1]! - verts[a + 1]!) > 4.9;
+};
+
+/** The first platform: a cell for a house and three around its corner towards `eye`, with a berth and steps to the water if possible. */
+export function landingStage(town: Town, cell: number, eye: { x: number; z: number }): number[] {
+  const { centers } = town.grid;
+  const [cx, cz] = [centers[cell * 2]!, centers[cell * 2 + 1]!];
+  const far = Math.hypot(eye.x - cx, eye.z - cz) || 1;
+  const facing = (n: number) => {
+    const [dx, dz] = [centers[n * 2]! - cx, centers[n * 2 + 1]! - cz];
+    return (dx * (eye.x - cx) + dz * (eye.z - cz)) / ((Math.hypot(dx, dz) || 1) * far);
+  };
+  let best = [cell];
+  let top = -Infinity;
+  for (let k = 0; k < 4; k++)
+    for (const j of [(k + 1) & 3, (k + 3) & 3]) {
+      const [front, side] = [town.neighbor(cell, k), town.neighbor(cell, j)];
+      const corner = [0, 1, 2, 3].map((e) => town.neighbor(front, e)).find((c) => c >= 0 && c !== cell && [0, 1, 2, 3].some((e) => town.neighbor(side, e) === c));
+      if (front < 0 || side < 0 || corner === undefined) continue;
+      const stage = [cell, front, side, corner];
+      const uses = stage.slice(1).flatMap((c) => [0, 1, 2, 3].filter((e) => !stage.includes(town.neighbor(c, e)) && long(town, c, e)).map((e) => useOf(c, e, true)));
+      const score = facing(stage[1]!) * 1.5 + facing(stage[2]!) + (uses.includes('mooring') ? 1 : 0) + (uses.includes('steps') ? 1 : 0);
+      if (score > top) [top, best] = [score, stage];
+    }
+  return best;
 }
 
 /** Steps leave the quay this far along the wall, seen from the sea. */
@@ -37,12 +71,12 @@ export const stepsAt = (l: number): number => Math.max(1.1, l * 0.2);
 
 /** Harbour wall with its capping, weed at the waterline and what boats need. */
 export function standardQuay(w: MeshWriter, c: QuayCtx, custom: Partial<QuayLook> = {}): void {
-  const look: QuayLook = { builds: ['cast', 'granite'], wall: 0x76746e, coping: 0x85837d, ...custom };
+  const look: QuayLook = { builds: ['cast', 'granite', 'brick'], wall: 0x76746e, coping: 0x85837d, ...custom };
   const { w: l, h } = c;
   const k = c.wall.edge;
-  const build = look.builds[Math.floor(reach(c, 30, 312) * look.builds.length)]!;
+  const build = look.builds[Math.floor(stretchAt(c.cx, c.cz, 30, 9) * look.builds.length)]!;
   w.stream('core').surface(Mat.mossConcrete, 0x2c332d, { wear: 1 }).rect(0, 0, l, LOW);
-  const depth = WALLS[build](w, c, look);
+  const depth = spans(w, c, look, build);
   w.surface(build === 'timber' ? Mat.timber : Mat.concrete, build === 'timber' ? 0x5d5348 : look.coping, { wear: 0.85 });
   band(w, c, h - 0.4, h - 0.02, build === 'steel' ? 0.42 : 0.12, 0.025);
   tide(w, c, depth);
@@ -72,71 +106,124 @@ export function standardQuay(w: MeshWriter, c: QuayCtx, custom: Partial<QuayLook
   }
 }
 
-/** Draws the wall from LOW to the capping and tells how far it stands out at x. */
-type Wall = (w: MeshWriter, c: QuayCtx, look: QuayLook) => (x: number) => number;
+/** Draws the wall from LOW to the capping between x0 and x1, and tells how far it stands out at x. */
+type Wall = (w: MeshWriter, c: QuayCtx, look: QuayLook, x0: number, x1: number) => (x: number) => number;
 
-const cast: Wall = (w, c, look) => {
+/** What a breach was closed with. */
+const REPAIRS: Record<Build, readonly Build[]> = {
+  cast: ['steel', 'brick', 'granite'],
+  granite: ['cast', 'cast', 'steel', 'brick'],
+  brick: ['cast', 'steel', 'granite'],
+  steel: ['cast', 'timber'],
+  timber: ['cast', 'steel'],
+};
+
+/** The wall of this stretch, two times out of five with a length that was rebuilt another way between cast ribs. */
+function spans(w: MeshWriter, c: QuayCtx, look: QuayLook, build: Build): (x: number) => number {
   const { w: l, h } = c;
+  const r = (i: number) => c.frnd(c.wall.edge, 560 + i);
+  const wide = 1.4 + r(1) * 1.8;
+  if (r(0) > 0.42 || l < wide + 2.4) return WALLS[build](w, c, look, 0, l);
+  const a = 0.6 + r(2) * (l - wide - 1.2);
+  const b = a + wide;
+  const other = REPAIRS[build][Math.floor(r(3) * REPAIRS[build].length)]!;
+  const parts = [
+    [0, WALLS[build](w, c, look, 0, a)],
+    [a, WALLS[other](w, c, { ...look, wall: shade(look.wall, 0.12) }, a, b)],
+    [b, WALLS[build](w, c, look, b, l)],
+  ] as const;
+  const out = Math.max(...parts.flatMap(([x, d], i) => [d(x + 0.01), d((parts[i + 1]?.[0] ?? l) - 0.01)])) + 0.05;
+  w.stream('core').surface(Mat.concrete, shade(look.wall, 0.06), { wear: 0.9 });
+  for (const x of [a, b]) w.box(x - 0.12, LOW, 0, x + 0.12, h - 0.38, out, 'ktb');
+  w.box(a - 0.14, h - 0.48, 0, b + 0.14, h - 0.33, out + 0.02, 'k');
+  return (x) => (Math.min(Math.abs(x - a), Math.abs(x - b)) < 0.12 ? out : parts.findLast(([from]) => x >= from)![1](x));
+}
+
+const cast: Wall = (w, c, look, x0, x1) => {
+  const { h } = c;
+  const l = x1 - x0;
   const k = c.wall.edge;
-  w.surface(Mat.castConcrete, look.wall, { wear: 0.85 }).rect(0, LOW, l, h - 0.38, 0, [0, LOW, l, h - 0.38]);
-  const n = Math.max(1, Math.round(l / 2.8));
+  const salt = Math.round(x0 * 7);
+  const smooth = c.frnd(k, 580 + salt) < 0.35;
+  w.stream('core').surface(smooth ? Mat.stainedConcrete : Mat.castConcrete, look.wall, { wear: 0.85 }).rect(x0, LOW, x1, h - 0.38, 0, [x0, LOW, x1, h - 0.38]);
+  const n = Math.max(1, Math.round(l / (smooth ? 3.6 : 2.6)));
   w.surface(Mat.concrete, shade(look.wall, -0.7), { wear: 1 });
-  for (let i = 0; i < n; i++) w.rect((l * i) / n - 0.012, LOW, (l * i) / n + 0.012, h - 0.39, 0.003);
+  for (let i = 0; i < n; i++) w.rect(x0 + (l * i) / n - 0.012, LOW, x0 + (l * i) / n + 0.012, h - 0.39, 0.003);
   for (let i = 0; i < n; i++) {
-    const x = (l * (i + 0.5)) / n;
-    const s = c.frnd(k, 20 + i);
+    const x = x0 + (l * (i + 0.5)) / n;
+    const s = c.frnd(k, 20 + i + salt);
     // Weep hole and what it has left on the wall.
-    w.stream('core').surface(Mat.rubber, 0x0a0b0b).rect(x - 0.05, h - 0.72, x + 0.05, h - 0.62, 0.004);
-    w.decal('leak', x - 0.22 - s * 0.2, SEA + 0.1, x + 0.22 + s * 0.2, h - 0.64, 0, { seed: s });
+    if (s > 0.25) {
+      w.stream('core').surface(Mat.rubber, 0x0a0b0b).rect(x - 0.05, h - 0.72, x + 0.05, h - 0.62, 0.004);
+      w.decal('leak', x - 0.22 - s * 0.2, SEA + 0.1, x + 0.22 + s * 0.2, h - 0.64, 0, { seed: s });
+    } else w.decal('patch', x - 0.5, SEA + 0.7, x + 0.3 + s, SEA + 1.5, 0.002, { seed: s * 4 });
     if (s > 0.5) w.decal('leak', x + 0.4, SEA + 0.4, x + 0.4 + s, h - 0.38, 0, { seed: 1 - s, opacity: 0.7 });
-    else w.decal('crack', x - 1, SEA + 0.2, x + 0.6, h - 0.5, 0, { seed: s });
+    else if (l > 2) w.decal('crack', x - 1, SEA + 0.2, x + 0.6, h - 0.5, 0, { seed: s });
   }
   return () => 0;
 };
 
-const granite: Wall = (w, c, look) => {
-  const { w: l, h } = c;
+const granite: Wall = (w, c, look, x0, x1) => {
+  const { h } = c;
+  const l = x1 - x0;
   const k = c.wall.edge;
   const low = SEA - 0.5;
-  w.surface(Mat.rock, shade(look.wall, -0.35), { wear: 1 }).rect(0, LOW, l, low);
-  w.surface(Mat.concrete, 0x2f2f2d, { wear: 1 }).rect(0, low, l, h - 0.38);
-  const rows = 4;
-  const high = (h - 0.4 - low) / rows;
-  const n = Math.max(2, Math.round(l / 1.25));
-  for (let r = 0; r < rows; r++)
-    for (let i = 0; i <= n; i++) {
-      const [a, b] = [(l * (i - (r % 2) * 0.5)) / n, (l * (i + 1 - (r % 2) * 0.5)) / n];
-      const [x0, x1] = [Math.max(0, a), Math.min(l, b)];
-      if (x1 - x0 < 0.1) continue;
-      const s = c.frnd(k, 200 + r * 20 + i);
-      w.surface(Mat.rock, shade(look.wall, (s - 0.5) * 0.24), { wear: 0.7 });
-      raised(w, x0 + 0.008, low + high * r + 0.008, x1 - 0.008, low + high * (r + 1) - 0.008, 0, 0.05 + s * 0.02, 0.018);
+  w.stream('core').surface(Mat.rock, shade(look.wall, -0.35), { wear: 1 }).rect(x0, LOW, x1, low);
+  w.surface(Mat.concrete, 0x2f2f2d, { wear: 1 }).rect(x0, low, x1, h - 0.38);
+  let y = low;
+  for (let r = 0; y < h - 0.5; r++) {
+    // Courses of different heights, stones of different lengths.
+    const top = Math.min(h - 0.4, y + 0.42 + 0.3 * c.frnd(k, 190 + r));
+    for (let x = x0 - 0.9 * c.frnd(k, 196 + r), i = 0; x < x1; i++) {
+      const s = c.frnd(k, 200 + r * 20 + i + Math.round(x0));
+      const next = x + 0.75 + s * 0.85;
+      const [a, b] = [Math.max(x0, x), Math.min(x1, next)];
+      x = next;
+      if (b - a < 0.1) continue;
+      w.surface(s > 0.93 ? Mat.concrete : Mat.rock, shade(look.wall, (s - 0.5) * 0.24), { wear: 0.7 });
+      raised(w, a + 0.008, y + 0.008, b - 0.008, top - 0.008, 0, 0.05 + ((s * 7) % 1) * 0.02, 0.018);
     }
+    y = top;
+  }
   for (let i = 0; i < 2; i++) {
     const s = c.frnd(k, 30 + i);
-    w.decal('leak', l * s * 0.8, SEA + 0.1, l * s * 0.8 + 0.7, h - 0.42, 0.07, { seed: s });
+    w.decal('leak', x0 + (l - 0.7) * s, SEA + 0.1, x0 + (l - 0.7) * s + 0.7, h - 0.42, 0.07, { seed: s });
   }
   return () => 0.06;
 };
 
-/** Trough-shaped piles, driven side by side. */
-const steel: Wall = (w, c) => {
-  const { w: l, h } = c;
+/** Hard-burnt brick on a stone footing, bands of headers standing proud. */
+const brick: Wall = (w, c, look, x0, x1) => {
+  const { h } = c;
   const k = c.wall.edge;
-  const n = Math.max(2, Math.round(l / 1.15));
+  const s = c.frnd(k, 585);
+  w.stream('core').surface(Mat.rock, shade(look.wall, -0.3), { wear: 1 }).box(x0, LOW, 0, x1, SEA + 0.35, 0.07, 'kblr');
+  w.surface(s < 0.3 ? Mat.paintedBrick : Mat.brick, s < 0.3 ? 0x7f8078 : 0x6f5548, { wear: 1 }).rect(x0, SEA + 0.35, x1, h - 0.38, 0.02, [x0, 0, x1, h - 0.73 - SEA]);
+  w.surface(Mat.brick, 0x5c463c, { wear: 1 });
+  for (const y of [SEA + 0.95, SEA + 1.5]) w.box(x0, y, 0.02, x1, y + 0.075, 0.045, 'klr');
+  for (let x = x0 + 0.6, i = 0; x < x1 - 0.8; x += 2.2, i++) w.decal(i % 2 ? 'moss' : 'leak', x, SEA + 0.3, x + 0.9, h - 0.4, 0.024, { seed: c.frnd(k, 586 + i) });
+  return () => 0.07;
+};
+
+/** Trough-shaped piles, driven side by side. */
+const steel: Wall = (w, c, _, x0, x1) => {
+  const { h } = c;
+  const l = x1 - x0;
+  const k = c.wall.edge;
+  const n = Math.max(1, Math.round(l / 1.15));
   const shape = [[0, 0.03], [0.36, 0.03], [0.5, 0.36], [0.86, 0.36], [1, 0.03]] as const;
   for (let i = 0; i < n; i++) {
-    const s = c.frnd(k, 40 + i);
-    w.surface(Mat.rust, s < 0.5 ? 0x7a5a48 : 0x64503f, { wear: 0.9 });
+    const s = c.frnd(k, 40 + i + Math.round(x0));
+    w.stream('core').surface(s > 0.85 ? Mat.chippedPaint : Mat.rust, s < 0.5 ? 0x7a5a48 : s > 0.85 ? 0x3f4a4a : 0x64503f, { wear: 0.9 });
     for (let j = 0; j < 4; j++) {
       const [[a, za], [b, zb]] = [shape[j]!, shape[j + 1]!];
-      const [x0, x1] = [(l * (i + a)) / n, (l * (i + b)) / n];
-      w.quad([x0, LOW, za], [x1, LOW, zb], [x1, h - 0.36, zb], [x0, h - 0.36, za], [x0, LOW, x0 + Math.hypot(x1 - x0, zb - za), h]);
+      const [p, q] = [x0 + (l * (i + a)) / n, x0 + (l * (i + b)) / n];
+      w.quad([p, LOW, za], [q, LOW, zb], [q, h - 0.36, zb], [p, h - 0.36, za], [p, LOW, p + Math.hypot(q - p, zb - za), h]);
     }
-    if (s > 0.6) w.decal('leak', (l * (i + 0.52)) / n, SEA, (l * (i + 0.84)) / n, h - 0.4, 0.36, { seed: s });
+    if (s > 0.6) w.decal('leak', x0 + (l * (i + 0.52)) / n, SEA, x0 + (l * (i + 0.84)) / n, h - 0.4, 0.36, { seed: s });
   }
   return (x) => {
-    const u = Math.max(0, Math.min(0.999, ((x * n) / l) % 1));
+    const u = Math.max(0, Math.min(0.999, (((x - x0) * n) / l) % 1));
     const j = shape.findIndex(([a]) => a > u) - 1;
     const [[a, za], [b, zb]] = [shape[j]!, shape[j + 1]!];
     return za + ((zb - za) * (u - a)) / (b - a);
@@ -144,22 +231,23 @@ const steel: Wall = (w, c) => {
 };
 
 /** Boards behind round piles and a waling. */
-const timber: Wall = (w, c) => {
-  const { w: l, h } = c;
+const timber: Wall = (w, c, _, x0, x1) => {
+  const { h } = c;
+  const l = x1 - x0;
   const k = c.wall.edge;
-  w.surface(Mat.planks, 0x5a5048, { wear: 1 }).rect(0, LOW, l, h - 0.38);
-  const n = Math.max(2, Math.round(l / 1.5));
+  w.stream('core').surface(Mat.planks, 0x5a5048, { wear: 1 }).rect(x0, LOW, x1, h - 0.38);
+  const n = Math.max(1, Math.round(l / 1.5));
   for (let i = 0; i < n; i++) {
-    const s = c.frnd(k, 50 + i);
-    const x = (l * (i + 0.3 + s * 0.4)) / n;
-    w.surface(Mat.bark, shade(0x5c5046, (s - 0.5) * 0.3), { wear: 1 }).cylinder(x, LOW, 0.16, h - 0.4, 0.17, 0.14, 8, 'none');
+    const s = c.frnd(k, 50 + i + Math.round(x0));
+    const x = x0 + (l * (i + 0.3 + s * 0.4)) / n;
+    w.surface(Mat.bark, shade(0x5c5046, (s - 0.5) * 0.3), { wear: 1 }).cylinder(x, LOW, 0.16, h - 0.4 + (s > 0.8 ? 0.55 : 0), 0.17, 0.14, 8, s > 0.8 ? 'top' : 'none');
   }
   w.surface(Mat.timber, 0x4e453c, { wear: 1 });
-  block(w, 0, SEA + 0.75, 0.3, l, SEA + 0.97, 0.44, 0.015);
+  block(w, x0, SEA + 0.75, 0.3, x1, SEA + 0.97, 0.44, 0.015);
   return () => 0.02;
 };
 
-const WALLS: Record<Build, Wall> = { cast, granite, steel, timber };
+const WALLS: Record<Build, Wall> = { cast, granite, brick, steel, timber };
 
 /** Weed and barnacles between the tides, ragged at the top. */
 function tide(w: MeshWriter, c: QuayCtx, depth: (x: number) => number): void {
@@ -213,8 +301,9 @@ function mooring(w: MeshWriter, c: QuayCtx, depth: (x: number) => number): void 
   const [a, b] = [m - 2.1, m + 2.1];
   ring(w, a, SEA + 1.05, depth(a));
   ring(w, b, SEA + 1.05, depth(b));
-  w.stream('detail').prop('boat', m, SEA - 0.03, 1.45, { yaw: Math.PI / 2 + (s - 0.5) * 0.16, tint: [0xffffff, 0x8fa8b0, 0xb0806a][Math.floor(s * 3)]!, seed: s, wear: 0.8 });
-  w.surface(Mat.fabric, 0x8d8068, { wear: 0.8 });
+  if (c.homely > 0) w.anchor('berth', m, SEA, 1.45);
+  else w.stream('detail').prop('boat', m, SEA - 0.03, 1.45, { yaw: Math.PI / 2 + (s - 0.5) * 0.16, tint: [0xffffff, 0x8fa8b0, 0xb0806a][Math.floor(s * 3)]!, seed: s, wear: 0.8 });
+  w.stream('detail').surface(Mat.fabric, 0x8d8068, { wear: 0.8 });
   w.cable([a, SEA + 0.9, depth(a) + 0.05], [m - 1.85, SEA + 0.52, 1.4], 0.22, 0.014, 5).cable([b, SEA + 0.9, depth(b) + 0.05], [m + 1.85, SEA + 0.5, 1.4], 0.3, 0.014, 5);
 }
 

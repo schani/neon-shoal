@@ -1,9 +1,10 @@
-import { Color, DirectionalLight, DoubleSide, LinearSRGBColorSpace, Mesh, type NodeMaterial, NoToneMapping, PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
+import { Color, DirectionalLight, DoubleSide, LinearSRGBColorSpace, type NodeMaterial, NoToneMapping, PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
+import type { CrowdStats } from './actors/people/crowd';
 import { AudioEngine } from './audio/audio';
 import { Environment } from './environment';
 import { Fog } from './fog/fog';
-import { castsShadow, Mat, mergeChunks, MeshWriter, type Stream, STREAMS } from './geometry/meshWriter';
+import { type Stream, STREAMS } from './geometry/meshWriter';
 import { RadianceVolume } from './gi/radianceVolume';
 import { G } from './globals';
 import type { Lights } from './lights/lights';
@@ -14,7 +15,10 @@ import type { N } from './nodes';
 import { Pipeline, type Quality } from './pipeline/pipeline';
 import { ambientOcclusion, hybridReflection } from './pipeline/screenLight';
 import { Props } from './props/props';
+import { CityGeometry } from './scene-gpu/cityGeometry';
+import { Views } from './scene-gpu/views';
 import { Sky } from './sky/sky';
+import { Fleet } from './vehicles/fleet';
 import { Water } from './water/water';
 import { Roofs } from './weather/roofs';
 import { WeatherFx } from './weather/weather';
@@ -25,7 +29,11 @@ export interface EngineStats {
   gpuMs: number;
   triangles: number;
   drawCalls: number;
+  crowd?: CrowdStats;
 }
+
+/** Half the height of the picture a metre away, through a normal lens. */
+const NORMAL_LENS = Math.tan((35 * Math.PI) / 360);
 
 /** Colour and strength a full flash adds to the key light. */
 const LIGHTNING = new Color(0.62, 0.78, 1).multiplyScalar(5);
@@ -49,15 +57,19 @@ export class Engine {
   readonly sun = new DirectionalLight();
   readonly gi: RadianceVolume;
   readonly fog: Fog;
-  readonly anim: PartAnim;
+  private readonly anim: PartAnim;
   /** Data overlay, pings and restless windows, per part. */
   readonly fieldLens: FieldLens;
   readonly city: Record<Stream, NodeMaterial>;
+  /** Everything built from `city` materials that stands still, by part. */
+  readonly geometry: CityGeometry;
   /** Resolves when signs are drawn and every surface has its first tier. */
   readonly texturesReady: Promise<void>;
   readonly sky: Sky;
   readonly lights: Lights;
   readonly props: Props;
+  /** Cars, boats, drones and the airship. */
+  readonly fleet: Fleet;
   readonly water: Water;
   readonly weather: WeatherFx;
   readonly pipeline: Pipeline;
@@ -77,15 +89,21 @@ export class Engine {
     this.anim = new PartAnim(partCount + SPARE_PARTS);
     this.fieldLens = new FieldLens(partCount + SPARE_PARTS);
     const roofs = new Roofs();
-    const { streams, ready } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
+    const { streams, ready, surfaces, film } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
     this.city = streams;
     this.texturesReady = ready;
-    this.props = new Props(renderer, this.scene, this.gi, this.anim, this.fieldLens, roofs);
-    this.props.onChange = () => this.invalidateShadows();
+    const views = new Views(renderer, this.scene);
+    this.geometry = new CityGeometry(renderer, this.scene, streams, views);
+    this.fleet = new Fleet(this.scene, this.gi, this.fog, surfaces, film);
+    this.props = new Props(renderer, this.scene, views, this.gi, this.anim, this.fieldLens, roofs);
+    this.props.onChange = () => {
+      this.invalidateShadows();
+      this.lights.shadows.refresh();
+    };
     this.sky = new Sky(renderer, this.scene);
     this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog);
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
-    for (const s of STREAMS) this.city[s].shadowSide = DoubleSide;
+    for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
     this.scene.add(this.sun, this.sun.target);
     this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.lights);
@@ -121,6 +139,12 @@ export class Engine {
     this.pipeline.invalidateShadows();
   }
 
+  /** Part of the city comes up `height` metres from its foot, and its lights flicker on. */
+  raise(part: number, foot: number, height: number, delay = 0): void {
+    this.anim.raise(part, foot, height, delay);
+    this.lights.wake(part, G.time.value + delay);
+  }
+
   /** The picture jumps: forget what the last frames looked like. */
   cut(): void {
     this.pipeline.cut();
@@ -128,22 +152,9 @@ export class Engine {
 
   /** Compile every shader up front, so neither the first frame nor the first room stalls. Progress runs 0..1. */
   async warmup(onProgress: (progress: number) => void = () => {}): Promise<void> {
-    const w = new MeshWriter();
-    for (const s of STREAMS) w.stream(s).frame(0, -50, 0).surface(Mat.concrete, 0x808080).box(0, 0, 0, 0.01, 0.01, 0.01);
-    const { chunks } = w.finish();
-    const samples = STREAMS.map((s) => {
-      const mesh = new Mesh(mergeChunks([chunks[s]!]), this.city[s]);
-      mesh.frustumCulled = false;
-      mesh.castShadow = castsShadow(s);
-      mesh.receiveShadow = s !== 'holo';
-      return mesh;
-    });
-    this.scene.add(...samples);
     await Promise.all(this.loading);
     await this.pipeline.compile((done, total) => onProgress(done / total));
     await this.texturesReady;
-    this.scene.remove(...samples);
-    for (const m of samples) m.geometry.dispose();
   }
 
   /** A still is being exposed and the live view holds. */
@@ -171,6 +182,7 @@ export class Engine {
     G.time.value += dt;
     G.dt.value = dt;
     G.frame.value++;
+    G.lens.value = Math.min(1, Math.tan((this.camera.fov * Math.PI) / 360) / NORMAL_LENS);
     this.env.update(dt);
     if (this.env.jumped) this.cut();
     this.env.jumped = false;
@@ -182,6 +194,7 @@ export class Engine {
     this.sky.update(dt);
     this.water.update(dt);
     this.weather.update(dt, this.camera);
+    this.fleet.update(this.camera, this.renderer.domElement.height);
     this.pipeline.render(dt);
     this.pipeline.endTiming(dt);
     const s = this.stats;

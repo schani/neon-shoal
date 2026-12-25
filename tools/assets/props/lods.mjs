@@ -1,7 +1,7 @@
 /** Levels of detail, quantisation and packing of one model. */
 import { MeshoptEncoder as enc, MeshoptSimplifier as sim } from 'meshoptimizer';
 
-export const KIND = { solid: 0, glass: 1, leaf: 2, bulb: 3, wire: 4 };
+export const KIND = { solid: 0, glass: 1, leaf: 2, bulb: 3, wire: 4, screen: 5 };
 /** Glass, leaves and wire meshes need a cut-out pipeline; the rest is solid. */
 export const isCut = (kind) => kind === KIND.glass || kind === KIND.leaf || kind === KIND.wire;
 
@@ -63,16 +63,16 @@ function simplify({ v, index }, triangles, { coarse = false } = {}) {
   const weights = coarse ? [0.2, 0.2, 0.2, 0.25, 0.25] : [0.5, 0.5, 0.5, 1, 1];
   const goal = triangles * 3;
   const attempt = (flags) => sim.simplifyWithAttributes(index, pos, 3, att, 5, weights, null, goal, 1, flags);
-  const base = coarse ? ['Permissive'] : [];
-  // Pruning loose bits helps clutter but can swallow a lattice whole.
-  const options = [attempt([...base, 'Prune']), attempt(base), attempt(['Permissive'])];
-  let [out, error] = options.find(([ix]) => ix.length > goal * 0.6 && ix.length < goal * 1.25) ?? options.filter(([ix]) => ix.length > goal * 0.6).sort((p, q) => p[0].length - q[0].length)[0] ?? options[1];
+  // Pruning loose bits helps clutter but can swallow a panel or a lattice whole; the reported error tells.
+  const tries = [[], ['Prune'], ['Permissive'], ['Permissive', 'Prune']].map((f) => [...attempt(f), f.includes('Prune')]).filter(([ix]) => ix.length > goal * 0.6);
+  const fit = tries.filter(([ix]) => ix.length < goal * 1.25);
+  let [out, error, pruned] = fit.length ? fit.sort((p, q) => p[1] - q[1])[0] : (tries.sort((p, q) => p[0].length - q[0].length)[0] ?? attempt([]));
   if (out.length > goal * 1.6 && coarse) {
     const [ix, e] = sim.simplifySloppy(index, pos, 3, null, goal, 1);
-    if (ix.length > goal * 0.4) [out, error] = [ix, e];
+    if (ix.length > goal * 0.4) [out, error, pruned] = [ix, e, false];
   }
   const [, shape] = sim.simplify(index, pos, 3, Math.max(out.length, 12), 1, []);
-  return { v, index: out, error: Math.max(Math.min(shape, error), error * 0.12) * scale };
+  return { v, index: out, error: (pruned ? error : Math.max(Math.min(shape, error), error * 0.12)) * scale };
 }
 
 /** Foliage thins out instead: whole leaves go, the rest grow to keep the covered area. */
@@ -140,6 +140,18 @@ function thin(mesh, triangles) {
   return { v: Float32Array.from(out), index: Uint32Array.from(ix), error: Math.sqrt(mean) * (grow - 1) * 1.2 };
 }
 
+/** Simplify to the goal, or less far where that would harm the shape: beyond 2, 5 or 15 % of its size by level. */
+function reduce(mesh, goal, most, level) {
+  const limit = [0.02, 0.05, 0.15][level] * sim.getScale(Float32Array.from({ length: (mesh.v.length / 10) * 3 }, (_, i) => mesh.v[Math.floor(i / 3) * 10 + (i % 3)]), 3) * 0.5;
+  let best = null;
+  for (let g = goal; g <= Math.max(goal, most); g *= 1.6) {
+    const next = simplify(mesh, Math.round(g), { coarse: level > 0 });
+    if (!best || next.error < best.error * 0.8) best = next;
+    if (best.error < limit) break;
+  }
+  return best;
+}
+
 /** Levels as separate meshes, finest first; `error` is the deviation in metres. */
 export function levels(mesh, triangles, { foliage = false, last = 140 } = {}) {
   const count = mesh.index.length / 3;
@@ -152,7 +164,7 @@ export function levels(mesh, triangles, { foliage = false, last = 140 } = {}) {
     if (goal > have * 0.75) continue;
     let next = null;
     if (foliage) next = thin(out[0], goal);
-    if (!next) next = simplify(foliage ? out[0] : mesh.index.length > 6e6 ? out[0] : first, goal, { coarse: i > 0 });
+    if (!next) next = reduce(foliage || mesh.index.length > 6e6 ? out[0] : first, goal, have * 0.75, i);
     if (foliage && next.index.length / 3 > goal * 1.6) {
       const more = simplify(next, goal, { coarse: true });
       next = { ...more, error: next.error + more.error };
@@ -181,7 +193,7 @@ const oct = ([x, y, z]) => {
 /**
  * Pack { solid?: levels, cut?: levels }. Vertex, 16 bytes: position u16×3 in the box, layer | kind << 10 | bend << 13,
  * octahedral normal s16×2, uv u16×2 in the uv range. Indices u16, counted from each level's first vertex.
- * `coarse` holds what comes first: every level but the finest, or all of a stream that has only one. `fine` holds the rest.
+ * `coarse` holds what comes first: the levels from the third on, and always the last. `fine` holds the rest.
  * Within a file: solid before cut, coarser after finer; vertices, then indices, meshopt-encoded.
  * info: box [lo, size], uv [lo, span], radius, and per stream [vertices, indices, error, vertex bytes, index bytes] by level.
  */
@@ -225,7 +237,7 @@ export function pack(streams) {
       }
       const vz = n ? enc.encodeVertexBuffer(new Uint8Array(vb.buffer), n, 16) : new Uint8Array(0);
       const iz = n ? enc.encodeIndexBuffer(new Uint8Array(Uint16Array.from(index).buffer), index.length, 2) : new Uint8Array(0);
-      files[level === 0 && list.length > 1 ? 'fine' : 'coarse'].push(vz, iz);
+      files[level < Math.min(2, list.length - 1) ? 'fine' : 'coarse'].push(vz, iz);
       return [n, index.length, +error.toPrecision(3), vz.length, iz.length];
     });
   }

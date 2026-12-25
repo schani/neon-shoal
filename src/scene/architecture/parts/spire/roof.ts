@@ -2,25 +2,30 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoofCtx, UnderCtx } from '../../context';
 import { centreFrame, edgeOut } from '../common';
+import { designOf } from './design';
 import { isSpire, tower } from './form';
-import { BEACON, body, COOL, dark, lit, type Look, lookFor, metal, plane } from './look';
+import { beacon, body, COOL, dark, lit, type Look, lookFor, metal, plane } from './look';
 import { plan } from './outline';
 import { cheek, louvres, shelf } from './solids';
 
 type V3 = readonly [number, number, number];
 
 export function roof(w: MeshWriter, c: RoofCtx): void {
-  const k = lookFor(c);
   const t = tower(c.town, c.cell, c.level);
+  const k = lookFor(t.design!, c.cell, c.level);
   w.surface(Mat.bitumen, 0x54575a, { wear: 0.7 }).slab(plan(c.town, c.cell, c.level), c.y);
   if (c.reserved || c.headroom < 5) return;
   const { hx, hz } = centreFrame(w, c.foot, c.y, c.crnd(53) < 0.5 ? 0 : 1);
   const [x, z] = [hx - 0.75, hz - 0.75];
   if (x < 0.9 || z < 0.9) return;
+  const { b } = t.design!;
   if (t.floors >= 4 && leads(c)) {
-    const h = penthouse(w, c, k, Math.min(x, 1.9), Math.min(z, 1.7), t.floors);
-    if (t.floors >= 8) mast(w, -Math.min(x, 1.9) * 0.45, h, 0, t.floors >= 14 ? 11 : 6.5, c.crnd(56));
-  } else if (t.floors >= 10 && c.crnd(50) < 0.4 && c.edges.every((e) => e !== 'abuts')) helipad(w, k, Math.min(hx, hz) - 0.2);
+    const [px, pz] = [Math.min(x, 1.1 + 1.1 * b.rnd(160)), Math.min(z, 1 + 1 * b.rnd(161))];
+    const kind = b.rnd(162);
+    const tall = (t.floors >= 9 ? 2.8 : 2.4) + (t.floors >= 9 ? 2.4 : 0.8) * b.rnd(163);
+    const h = kind < 0.42 ? penthouse(w, c, k, px, pz, tall) : kind < 0.7 ? drum(w, c, k, Math.min(px, pz), tall) : coolers(w, c, k, px, pz);
+    if (t.floors >= 8) aerial(w, c, k, px * 0.5, h, t.floors, b.rnd(164));
+  } else if (t.floors >= 10 && c.crnd(50) < 0.3 && c.edges.every((e) => e !== 'abuts')) helipad(w, k, Math.min(hx, hz) - 0.2);
   else plant(w, c, x, z);
 }
 
@@ -31,8 +36,7 @@ function leads(c: RoofCtx): boolean {
 }
 
 /** Lift machinery and stairs: a concrete block with louvres, a door and a ladder. Returns its height. */
-function penthouse(w: MeshWriter, c: RoofCtx, k: Look, x: number, z: number, floors: number): number {
-  const h = floors >= 9 ? 4.6 : 2.9;
+function penthouse(w: MeshWriter, c: RoofCtx, k: Look, x: number, z: number, h: number): number {
   plane(w, k).box(-x, 0, -z, x, h, z, 'tb');
   body(w, k).box(-x - 0.12, h - 0.32, -z - 0.12, x + 0.12, h, z + 0.12, 'b');
   w.surface(Mat.bitumen, 0x505356).quad([-x, h + 0.01, z], [x, h + 0.01, z], [x, h + 0.01, -z], [-x, h + 0.01, -z]);
@@ -54,6 +58,73 @@ function penthouse(w: MeshWriter, c: RoofCtx, k: Look, x: number, z: number, flo
   w.stream('detail').run('duct_rect', [[x + 0.45, 0.35, -z + 0.4], [x + 0.45, 0.35, z + 0.5], [-x * 0.2, 0.35, z + 0.5]], { wear: 0.6 });
   w.prop('ac_condenser', x * 0.45, h, z * 0.1, { seed: c.rnd(9), wear: 0.6 });
   return h;
+}
+
+/** Round tank room: ribs outside, a flat lid, a stair head leaning against it. */
+function drum(w: MeshWriter, c: RoofCtx, k: Look, r: number, h: number): number {
+  plane(w, k).cylinder(0, 0, 0, h, r, r, 26, 'top');
+  body(w, k).cylinder(0, h - 0.4, 0, h + 0.06, r + 0.1, r + 0.1, 26, 'both');
+  const n = 9 + Math.floor(c.crnd(59) * 7);
+  for (let i = 0; i < n; i++) {
+    w.push().rotate('y', (i / n) * Math.PI * 2).box(-0.07, 0, r - 0.05, 0.07, h - 0.4, r + 0.14, 'tbk').pop();
+  }
+  w.push().rotate('y', 0.6 + c.crnd(58) * 4);
+  plane(w, k).box(-0.65, 0, r * 0.6, 0.65, 2.35, r + 0.75, 'bk');
+  w.surface(Mat.metal, 0x4a4e50, { wear: 0.7 }).rect(-0.42, 0.05, 0.42, 2.02, r + 0.76);
+  w.prop('wall_lamp_bulkhead', 0, 2.2, r + 0.75, { glow: 1, seed: c.rnd(8) });
+  w.pop();
+  w.decal('leak', -r * 0.3, h * 0.3, r * 0.3, h - 0.4, r + 0.01, { seed: c.crnd(58) });
+  return h + 0.06;
+}
+
+/** Cooling towers side by side in a louvred pen, steam on a cold night. */
+function coolers(w: MeshWriter, c: RoofCtx, k: Look, x: number, z: number): number {
+  const h = 1.9 + 0.7 * c.crnd(59);
+  const n = x > 1.5 ? 2 : 1;
+  for (let i = 0; i < n; i++) {
+    const m = n > 1 ? (i - 0.5) * x : 0;
+    const r = Math.min(z, x / n) * 0.8;
+    w.surface(Mat.galvanised, 0x8f9394, { wear: 0.75 }).cylinder(m, 0.3, 0, h + 0.1, r * 0.94, r * 0.86, 20, 'none').cylinder(m, h + 0.1, 0, h + 0.75, r * 0.72, r * 0.8, 20, 'none').cylinder(m, h + 0.05, 0, h + 0.1, r * 0.86, r * 0.72, 20, 'top');
+    dark(w).cylinder(m, h + 0.4, 0, h + 0.42, r * 0.74, r * 0.74, 16, 'top');
+  }
+  for (const turn of [0, 1, 2, 3]) {
+    const [half, d] = turn % 2 ? [z, x] : [x, z];
+    w.push().rotate('y', (turn * Math.PI) / 2);
+    metal(w, k);
+    louvres(w, -half, half, 0.25, h, d + 0.1, 0.3);
+    for (const s of [-half, 0, half - 0.08]) w.box(s, 0, d - 0.06, s + 0.08, h + 0.05, d + 0.1, 'b');
+    w.pop();
+  }
+  if (c.headroom > 20 && c.crnd(60) < 0.4) w.anchor('steam', 0, h + 0.8, 0, 1.1, 0xdfe6ea);
+  return 0;
+}
+
+/** What the top is let for: a lattice mast, whips, dishes, or nothing but a rod with a light. */
+function aerial(w: MeshWriter, c: RoofCtx, k: Look, x: number, y: number, floors: number, r: number): void {
+  if (y === 0) x = Math.max(1.2, x * 2.6);
+  if (r < 0.26) mast(w, -x, y, 0, 3.5 + 0.45 * floors * (0.6 + 0.8 * c.crnd(56)), c.crnd(56));
+  else if (r < 0.5) {
+    const n = 2 + Math.floor(c.crnd(55) * 3);
+    for (let i = 0; i < n; i++) {
+      const [px, pz, h] = [(i - (n - 1) / 2) * 0.55, (c.crnd(61 + i) - 0.5) * 0.9, 2.2 + 3.4 * c.crnd(64 + i)];
+      w.surface(Mat.galvanised, 0x9a9d9e, { wear: 0.5 }).cylinder(px, y, pz, y + h, 0.035, 0.012, 6, 'top').cylinder(px, y, pz, y + 0.3, 0.09, 0.07, 8, 'top');
+      if (i === 0) beacon(w, px, y + h, pz);
+    }
+  } else if (r < 0.74) {
+    for (let i = 0; i < 3; i++) {
+      const s = 0.45 + 0.35 * c.crnd(67 + i);
+      w.push().translate((i - 1) * 0.95, y, (c.crnd(70 + i) - 0.5) * 0.8).rotate('y', c.crnd(73) * 6.3 + i * 0.25);
+      metal(w, k).cylinder(0, 0, 0, 0.9, 0.05, 0.05, 8, 'none');
+      w.translate(0, 0.95, 0).rotate('x', 0.95).surface(Mat.plastic, 0xa9acab, { wear: 0.6 });
+      w.cylinder(0, 0.05, 0, 0.22, s * 0.35, s, 18, 'none').cylinder(0, 0.22, 0, 0.221, s, s * 0.3, 18, 'none').cylinder(0, 0.1, 0, 0.11, s * 0.4, s * 0.4, 12, 'both');
+      metal(w, k).cylinder(0, 0.1, 0, 0.6, 0.015, 0.03, 5, 'top');
+      w.pop();
+    }
+    beacon(w, 0, y, 0);
+  } else {
+    metal(w, k).cylinder(0, y, 0, y + 1.6, 0.03, 0.02, 6, 'top');
+    beacon(w, 0, y + 1.6, 0);
+  }
 }
 
 /** Lattice mast with obstruction lights, on the frame's x, y. */
@@ -85,12 +156,6 @@ function mast(w: MeshWriter, x: number, y: number, z: number, h: number, seed: n
   beacon(w, 0, h, 0);
   if (h > 9) beacon(w, 0.2, h * 0.45, 0);
   w.pop();
-}
-
-/** Red obstruction light. */
-function beacon(w: MeshWriter, x: number, y: number, z: number): void {
-  lit(w, BEACON, 0.75).cylinder(x, y, z, y + 0.2, 0.075, 0.06, 8, 'top');
-  w.light('point', x, y + 0.1, z, { color: BEACON, power: 28, w: 0.15, range: 9 });
 }
 
 /** Steel deck on legs with worn markings and flush edge lights. */
@@ -152,7 +217,7 @@ function davit(w: MeshWriter, c: RoofCtx, k: number): void {
 
 /** Underside of a hanging block: a coffered slab between deep edge beams, two lamps, no more. */
 export function under(w: MeshWriter, c: UnderCtx): void {
-  const k = lookFor(c);
+  const k = lookFor(designOf(c.town, c.cell, c.level), c.cell, c.level);
   const { y } = c;
   plane(w, k).slab(plan(c.town, c.cell, c.level), y, false);
   const drop = Math.min(0.5, c.gap * 0.12);

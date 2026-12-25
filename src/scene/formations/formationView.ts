@@ -70,7 +70,7 @@ interface Leaving {
   t: number;
 }
 
-const VENTS = new Set(['steam', 'smoke', 'flame', 'sparks', 'spores']);
+const VENTS = new Set(['steam', 'mist', 'smoke', 'flame', 'sparks', 'spores']);
 
 /** Builds what each formation earns: gardens, markets, beacons, holograms. */
 export class FormationView {
@@ -179,7 +179,7 @@ export class FormationView {
     for (const p of this.pieces.values()) {
       p.age += dt;
       if (!p.lit && p.age > LIGHTS_ON) switched = p.lit = true;
-      for (const l of p.lives) l.update(dt, Math.max(0, Math.min(1, (p.age - LIGHTS_ON) / 1.4)), camera);
+      for (const l of p.lives) l.update(dt, Math.max(0, Math.min(1, (p.age - LIGHTS_ON) / 1.4)));
       if (!p.lawn) continue;
       p.lawn.update(camera);
       const up = 1 - (1 - Math.max(0, Math.min(1, (p.age - 0.3) / 0.9))) ** 3;
@@ -197,7 +197,9 @@ export class FormationView {
         m.scale.set(0.6 + 0.4 * s, s, 0.6 + 0.4 * s);
         m.position.set(f.x * (1 - m.scale.x), f.y * (1 - s), f.z * (1 - m.scale.z));
       }
-      for (const live of l.piece.lives) live.update(dt, Math.max(0, 1 - l.t), camera);
+      const wide = 0.6 + 0.4 * s;
+      this.engine.props.set(`leaving:${f.id}`, l.t < 1 ? l.piece.props.map((p) => ({ ...p, x: f.x + (p.x - f.x) * wide, y: f.y + (p.y - f.y) * s, z: f.z + (p.z - f.z) * wide, scale: p.scale * s })) : []);
+      for (const live of l.piece.lives) live.update(dt, Math.max(0, 1 - l.t));
       if (l.t < 1) continue;
       for (const m of l.meshes) {
         m.geometry.dispose();
@@ -211,7 +213,9 @@ export class FormationView {
 
   private plant(p: Piece): void {
     const { formation: f } = p;
-    const { tufts, looks } = p.sow!();
+    const sown = p.sow!.next();
+    if (!sown.done) return;
+    const { tufts, looks } = sown.value;
     p.sow = null;
     p.lawn?.dispose();
     p.lawn?.mesh.removeFromParent();
@@ -245,11 +249,10 @@ export class FormationView {
     for (const c of Object.values(chunks)) for (let i = 0; i < c.part.length; i++) c.part[i] = blocks ? c.part[i]! + parts : parts;
     for (const p of [...props, ...lights]) p.part = blocks ? p.part + parts : parts;
     const bounds = Object.values(chunks).reduce((b, c) => b.union(new Box3().setFromArray(c.position)), new Box3());
-    const { anim } = this.engine;
     if (blocks) s.beats.forEach((b, i) => {
       // A garden that merely grew keeps still, except for what stands on new ground.
       const old = quiet || (parent && (parent.formation.id === f.id || parent.formation.cells.includes(this.town.grid.cellAt(b.x, b.z))));
-      anim.pop(parts + i, b.x, b.y, b.z, old ? -99 : 0.12 + b.delay);
+      this.engine.raise(parts + i, b.y, 5, old ? -99 : 0.12 + b.delay);
     });
     // The old lawn stays until the new one is laid.
     const lawn = parent?.lawn ?? null;
@@ -332,6 +335,7 @@ export class FormationView {
       mesh.frustumCulled = false;
       return [mesh];
     });
+    this.engine.props.set(`leaving:${piece.formation.id}`, piece.props);
     this.leaving.push({ piece, meshes, t: 0 });
   }
 

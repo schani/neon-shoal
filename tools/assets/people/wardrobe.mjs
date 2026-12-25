@@ -56,19 +56,22 @@ export function coat(body, layer, hooded) {
     }
   };
   sort(body.tris, false);
-  sort(body.cards, true);
+  // A hood closes over the head; hair is not drawn under it.
+  if (!hooded) sort(body.cards, true);
 
   const folds = (x, z) => {
     const a = Math.atan2(x, z);
     return 0.55 * Math.sin(a * 5 + 0.6) + 0.35 * Math.sin(a * 9 + 2.1) + 0.3 * Math.sin(a * 14 + 4.0);
   };
-  const d = around(pos, trunk, (x, y) => 0.022 + 0.008 * step(neck[1] - 0.02, neck[1] + 0.06, y));
+  const d = around(pos, trunk, (x, y) => 0.022 + (hooded ? 0.016 : 0.008) * step(neck[1] - 0.02, neck[1] + 0.06, y));
   drape(d, neck[1] - 0.27, hooded ? 0.13 : 0.1);
   alter(d, (v, x, y, z) => v + folds(x, z - neck[2]) * 0.03 * step(pelvis[1] + 0.12, hem, y) + 0.004 * Math.sin(y * 38 + Math.sin(x * 21) * 2) * step(neck[1], pelvis[1], y));
   if (hooded) {
     // The hood stands forward of the brow, and away from the crown.
     const still = d.slice();
     alter(d, (v, x, y, z) => (y > neck[1] + 0.04 ? Math.min(v, value(still, x, y, z - 0.034), value(still, x, y - 0.012, z + 0.02)) : v));
+    // From the temples it falls to the shoulders.
+    drape(d, eye[1] + 0.02, -0.16, neck[1] - 0.06);
   }
   const sleeve = sleeves.get(body) ?? around(pos, arms, (x) => 0.018 + 0.016 * step(0.2, 0.55, Math.abs(x)));
   sleeves.set(body, sleeve);
@@ -158,7 +161,7 @@ export function coat(body, layer, hooded) {
       for (const v of [list[i], list[i + 2], list[i + 1]]) {
         if (!lining.has(v)) {
           const w = [0, 1, 2, 3].map((k) => [out.bone[v * 4 + k], out.weight[v * 4 + k]]);
-          lining.set(v, push(out, three(out.pos, v), three(out.nrm, v).map((c) => -c), out.uv.slice(v * 2, v * 2 + 2), w, Region.coat, 0.22));
+          lining.set(v, push(out, three(out.pos, v), three(out.nrm, v).map((c) => -c), out.uv.slice(v * 2, v * 2 + 2), w, Region.coat, 0.5));
         }
         both.push(lining.get(v));
       }
@@ -183,7 +186,7 @@ export function covered(body) {
   });
 }
 
-/** Cloth pulled over nose, mouth and chin: the furthest the face reaches in each direction, without its hollows. */
+/** Pleated cloth over nose, mouth and chin, with loops round the ears: the furthest the face reaches in each direction, without its hollows. */
 export function mask(body, layer) {
   const eye = joint(body, 'LEye');
   const head = joint(body, 'Head');
@@ -192,17 +195,17 @@ export function mask(body, layer) {
   let chin = 9;
   for (let v = 0; v < body.count; v++) if (body.part[v] === 1 && body.region[v] === Region.skin) front = Math.max(front, body.pos[v * 3 + 2]);
   for (let v = 0; v < body.count; v++) if (/Head|MJaw/.test(boneOf(body, v)) && body.pos[v * 3 + 2] > front - 0.045) chin = Math.min(chin, body.pos[v * 3 + 1]);
-  const [cols, rows] = [18, 9];
+  const [cols, rows] = [18, 18];
   const top = (a) => eye[1] - 0.022 - 0.02 * Math.sin(a) ** 2;
   const low = (a) => chin - 0.004 + 0.045 * Math.sin(Math.abs(a)) ** 2;
-  const turn = (i) => (i / cols - 0.5) * 2.75;
+  const turn = (i) => (i / cols - 0.5) * 2.3;
+  const face = (a, y) => {
+    const hits = [-0.004, 0, 0.004].flatMap((up) => [-0.05, 0, 0.05].flatMap((aside) => body.bvh.cast([Math.sin(a + aside) * 0.3, y + up, axis + Math.cos(a + aside) * 0.3], [-Math.sin(a + aside), 0, -Math.cos(a + aside)], 0.3)));
+    return hits.length ? 0.3 - Math.min(...hits.map((h) => h[0])) : 0.05;
+  };
   const grid = Array.from({ length: cols + 1 }, (_, i) => {
     const a = turn(i);
-    const reach = Array.from({ length: rows + 1 }, (_, j) => {
-      const y = top(a) + (low(a) - top(a)) * (j / rows);
-      const hits = [-0.004, 0, 0.004].flatMap((up) => [-0.05, 0, 0.05].flatMap((aside) => body.bvh.cast([Math.sin(a + aside) * 0.3, y + up, axis + Math.cos(a + aside) * 0.3], [-Math.sin(a + aside), 0, -Math.cos(a + aside)], 0.3)));
-      return hits.length ? 0.3 - Math.min(...hits.map((h) => h[0])) : 0.05;
-    });
+    const reach = Array.from({ length: rows + 1 }, (_, j) => face(a, top(a) + (low(a) - top(a)) * (j / rows)));
     return reach.map((r, j) => {
       let out = r;
       for (let lo = 0; lo <= j; lo++) for (let hi = j + 1; hi <= rows; hi++) out = Math.max(out, reach[lo] + ((reach[hi] - reach[lo]) * (j - lo)) / (hi - lo));
@@ -218,7 +221,9 @@ export function mask(body, layer) {
   for (let i = 0; i <= cols; i++)
     for (let j = 0; j <= rows; j++) {
       const a = turn(i);
-      const r = grid[i][j] + 0.0035;
+      // Three folds, stitched flat at the sides.
+      const fold = j > 4 && j < 14 ? ((j - 5) % 3) * 0.0011 * Math.min(1, 1.6 * Math.cos(a) - 0.4) : 0;
+      const r = grid[i][j] + 0.0035 + fold;
       pos.push(Math.sin(a) * r, top(a) + (low(a) - top(a)) * (j / rows), axis + Math.cos(a) * r);
       if (!i || !j) continue;
       const k = i * (rows + 1) + j;
@@ -227,7 +232,19 @@ export function mask(body, layer) {
   const nrm = normalsOf(pos, tris);
   const out = piece(layer);
   for (let v = 0; v < pos.length / 3; v++) push(out, three(pos, v), three(nrm, v), [pos[v * 3] + 0.5, pos[v * 3 + 1] / 2.2], [[INDEX.get('Head'), 1]], Region.gear, 0.95);
-  out.lods = levels(pos, nrm, tris, [400, 150, 50, 0]).map((l) => Array.from(l));
+  out.lods = levels(pos, nrm, tris, [648, 150, 50, 0]).map((l) => Array.from(l));
+  const loops = rigid(out, 'Head', Region.gear);
+  for (const s of [-1, 1])
+    for (const [from, to] of [[top, eye[1] - 0.012], [low, eye[1] - 0.05]]) {
+      const [a0, y0] = [turn(cols), from(turn(cols)) + (from === top ? -0.003 : 0.003)];
+      const line = Array.from({ length: 6 }, (_, k) => {
+        const [a, y] = [a0 + (1.8 - a0) * (k / 5), y0 + (to - y0) * (k / 5)];
+        const r = (k ? face(s * a, y) : grid[s > 0 ? cols : 0][from === top ? 0 : rows]) + 0.002;
+        return [Math.sin(s * a) * r, y, axis + Math.cos(a) * r];
+      });
+      tube(loops, line, line.map(() => 0.0013), 4, false);
+    }
+  loops.into(0);
   return out;
 }
 
@@ -282,10 +299,13 @@ function tube(r, points, radii, sides, cap = true) {
     if (Math.abs(t[2]) > 0.9) ref = [1, 0, 0];
     const u = unit(cross(ref, t));
     const w = cross(t, u);
+    // Leans with the outline.
+    const [i0, i1] = [Math.max(i - 1, 0), Math.min(i + 1, points.length - 1)];
+    const lean = (radii[i0] - radii[i1]) / (Math.hypot(...add(points[i1], points[i0], -1)) || 1);
     return Array.from({ length: sides }, (_, k) => {
       const a = (k / sides) * Math.PI * 2;
       const n = add(u.map((v) => v * Math.cos(a)), w, Math.sin(a));
-      return r.at(add(p, n, radii[i]), n);
+      return r.at(add(p, n, radii[i]), unit(add(n, t, lean)));
     });
   });
   for (let i = 1; i < rings.length; i++) for (let k = 0; k < sides; k++) r.face(rings[i - 1][k], rings[i - 1][(k + 1) % sides], rings[i][(k + 1) % sides], rings[i][k]);
@@ -435,8 +455,10 @@ export function phones(body, layer) {
   const glow = rigid(p, INDEX.get('Head'), Region.glow);
   for (const s of [1, -1]) {
     const out = (t) => [s * (at[0] + t), at[1], at[2]];
-    tube(shell, s > 0 ? [out(-0.012), out(0.006), out(0.018), out(0.022)] : [out(0.022), out(0.018), out(0.006), out(-0.012)], s > 0 ? [0.029, 0.032, 0.03, 0.022] : [0.022, 0.03, 0.032, 0.029], 14);
-    tube(glow, s > 0 ? [out(0.0195), out(0.0235)] : [out(0.0235), out(0.0195)], [0.012, 0.012], 12);
+    const cup = [[-0.012, 0.029], [-0.006, 0.034], [0.004, 0.0355], [0.011, 0.0325], [0.017, 0.026], [0.0205, 0.016], [0.0215, 0.002]];
+    if (s < 0) cup.reverse();
+    tube(shell, cup.map(([t]) => out(t)), cup.map(([, r]) => r), 18, false);
+    tube(glow, s > 0 ? [out(0.0205), out(0.0225)] : [out(0.0225), out(0.0205)], [0.007, 0.007], 10);
   }
   const arc = Array.from({ length: 15 }, (_, i) => {
     const a = (i / 14) * Math.PI;

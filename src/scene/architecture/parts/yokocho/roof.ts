@@ -1,9 +1,10 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { roomStyle } from '../../../../model';
-import type { RoofCtx } from '../../context';
-import { cloth, laundry, openEdge, shade, ventPipe, wire } from '../common';
+import type { RoofCtx, RoomCtx } from '../../context';
+import { cloth, glazing, laundry, openEdge, shade, ventPipe, wire } from '../common';
 import { tileEnds } from './eaves';
-import { family, type Skin, timberOf } from './house';
+import { type Lot, lotOf, type Skin } from './house';
+import { isFlat } from './terrace';
 
 /** Height of the ridge above the wall top, one cell half-width in. */
 export const RIDGE = 1.45;
@@ -28,18 +29,16 @@ interface Cover {
 }
 
 const TILES: Cover = { mat: Mat.roofTile, color: 0x777c80, tiles: true };
-/** One hue in four has lost its tiles to tin. */
+/** Some have lost their tiles to tin. */
 const COVERS: readonly Cover[] = [
   TILES,
   { mat: Mat.clayTile, color: 0x8c6a58, tiles: true },
-  TILES,
   { ...TILES, color: 0x6a7280 },
-  { mat: Mat.boxProfile, color: 0x5f7064, tiles: false },
-  TILES,
-  { ...TILES, color: 0x7a6c66 },
   { mat: Mat.rustCorrugated, color: 0xe4dcd4, tiles: false },
+  { ...TILES, color: 0x7a6c66 },
+  { mat: Mat.boxProfile, color: 0x5f7064, tiles: false },
 ];
-export const coverOf = (hue: number): Cover => COVERS[hue]!;
+export const coverOf = (c: RoomCtx): Cover => COVERS[c.building.family(COVERS.length)]!;
 
 const lerp = (a: P, b: P, t: number): P => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, d: a.d + (b.d - a.d) * t });
 const height = (p: P): number => rise(p.d);
@@ -52,10 +51,10 @@ const height = (p: P): number => rise(p.d);
 export function pitchedRoof(w: MeshWriter, c: RoofCtx): void {
   const { town, cell, level, y } = c;
   const { grid } = town;
-  const cover = coverOf(c.hue);
-  const timber = timberOf(c);
+  const cover = coverOf(c);
+  const { timber, second } = lotOf(c);
   const taller = (n: number) => town.has(n, level + 1);
-  const kin = (n: number) => town.has(n, level) && !taller(n) && roomStyle(town.get(n, level)) === STYLE && !c.isReserved(n, level);
+  const kin = (n: number) => town.has(n, level) && !taller(n) && roomStyle(town.get(n, level)) === STYLE && !isFlat(town, n, level) && !c.isReserved(n, level);
 
   const V = [0, 1, 2, 3].map((k): P => {
     const ring = grid.vertCells[grid.quads[cell * 4 + k]!]!;
@@ -68,8 +67,10 @@ export function pitchedRoof(w: MeshWriter, c: RoofCtx): void {
   });
   const long = length(V[0]!, V[1]!) + length(V[2]!, V[3]!) > length(V[1]!, V[2]!) + length(V[3]!, V[0]!) ? 1 : 0;
   const alone = !joined.some(Boolean);
+  // One in four of those is hipped.
+  const hipped = alone && c.crnd(809) < 0.25;
   // The ridge runs out through a free end that faces a neighbour, or along the longer side of a house on its own.
-  const gable = joined.map((j, k) => !j && (alone ? k % 2 === long : joined[(k + 2) % 4]! && !joined[(k + 1) % 4] && !joined[(k + 3) % 4]) && V[k]!.d === 0 && V[(k + 1) % 4]!.d === 0);
+  const gable = joined.map((j, k) => !j && (alone ? !hipped && k % 2 === long : joined[(k + 2) % 4]! && !joined[(k + 1) % 4] && !joined[(k + 3) % 4]) && V[k]!.d === 0 && V[(k + 1) % 4]!.d === 0);
   const M = [0, 1, 2, 3].map((k): P => {
     const a = V[k]!;
     const b = V[(k + 1) % 4]!;
@@ -90,7 +91,7 @@ export function pitchedRoof(w: MeshWriter, c: RoofCtx): void {
     w.stream('core').surface(cover.mat, cover.color, { wear: 0.85 });
     face(w, a, m, C);
     face(w, m, b, C);
-    if (gable[k]) gableEnd(w, c, k, a, m, b, C, family(c).second, timber);
+    if (gable[k]) gableEnd(w, c, k, a, m, b, C, second, timber);
     else if (m.d === 0) eaves(w, c, k, a, b, cover, timber);
     else if (taller(town.neighbor(cell, k))) flashing(w, c, k, a, m, b);
   }
@@ -102,7 +103,31 @@ export function pitchedRoof(w: MeshWriter, c: RoofCtx): void {
     if (v.d === 0 ? m.d === 0 && prev.d === 0 && c.corners[k] === 'convex' : v.d > C.d) crest(w, C, v, cover.tiles, false);
   }
   w.pop();
+  if (gable.some(Boolean) && c.crnd(808) < 0.3 && c.headroom > 6) monitor(w, c, M, C, gable.findIndex(Boolean), cover, timber);
   onTop(w, c, M, C);
+  attic(w, c, M, C, cover, lotOf(c));
+}
+
+/** Little roof over a slot in the ridge that once let the smoke out. */
+function monitor(w: MeshWriter, c: RoofCtx, M: readonly P[], C: P, end: number, cover: Cover, timber: number): void {
+  const to = M[end]!;
+  const l = length(C, to) || 1;
+  const p = lerp(C, to, 0.3);
+  const [a, b, y] = [0.6 + 0.4 * c.crnd(807), 0.42, 0.5];
+  w.push().frame(p.x, c.y + height(p), p.z, (to.x - C.x) / l, (to.z - C.z) / l);
+  w.stream('core').surface(Mat.wood, timber, { wear: 0.85 }).box(-a, -0.45, -b, a, y, b, 'tb');
+  w.stream('detail').surface(Mat.wood, shade(timber, 0.12), { wear: 0.9 });
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) w.box(-a + 0.05, 0.12 + i * 0.09, s * b - 0.02, a - 0.05, 0.16 + i * 0.09, s * b + 0.02, 'lr');
+  w.stream('core').surface(cover.mat, cover.color, { wear: 0.85 });
+  const [e, r] = [b + 0.24, y + 0.34];
+  w.quad([-a - 0.15, y - 0.04, e], [a + 0.15, y - 0.04, e], [a + 0.15, r, 0], [-a - 0.15, r, 0]).quad([a + 0.15, y - 0.04, -e], [-a - 0.15, y - 0.04, -e], [-a - 0.15, r, 0], [a + 0.15, r, 0]);
+  w.surface(Mat.wood, timber, { wear: 0.85 });
+  w.quad([a + 0.15, y - 0.08, e], [-a - 0.15, y - 0.08, e], [-a - 0.15, r - 0.04, 0], [a + 0.15, r - 0.04, 0]).quad([-a - 0.15, y - 0.08, -e], [a + 0.15, y - 0.08, -e], [a + 0.15, r - 0.04, 0], [-a - 0.15, r - 0.04, 0]);
+  for (const [x, s] of [[-a, -1], [a, 1]] as const) {
+    const q = [[x, y, -s * b], [x, y, s * b], [x, r - 0.05, 0], [x, r - 0.05, 0]] as const;
+    w.quad(q[1], q[0], q[2], q[3]);
+  }
+  w.pop();
 }
 
 const length = (a: P, b: P): number => Math.hypot(a.x - b.x, a.z - b.z);
@@ -267,6 +292,50 @@ function onTop(w: MeshWriter, c: RoofCtx, M: readonly P[], C: P): void {
     for (const [x, y] of [[-0.85, 0.7], [0.8, 0.65], [-0.8, -0.85], [0.1, -0.9], [0.85, -0.8]] as const) w.bevelBox(x - 0.17, y - 0.11, 0.02, x + 0.17, y + 0.11, 0.14, 0.05);
     w.pop();
   } else if (r > 0.86) w.prop('satellite_dish', 0.4, 0.5, -l * 0.35, { yaw: c.crnd(817) * 6, wear: 0.7 });
+  w.pop();
+}
+
+/** Somebody lives under the roof as well: a dormer or a pane between the tiles, on a slope that nothing else stands on. */
+function attic(w: MeshWriter, c: RoofCtx, M: readonly P[], C: P, cover: Cover, { timber, second }: Pick<Lot, 'timber' | 'second'>): void {
+  const taken = openEdge(c, Math.floor(c.crnd(811) * 4));
+  const r = (k: number) => c.crnd(880 + k);
+  const k = [0, 1, 2, 3].map((i) => (i + Math.floor(r(0) * 4)) % 4).find((i) => i !== taken && c.edges[i] === 'open' && M[i]!.d === 0);
+  if (k === undefined || c.headroom < 5 || r(1) > 0.62) return;
+  const m = M[k]!;
+  const l = length(m, C) || 1;
+  const p = lerp(C, m, 0.5 + 0.12 * r(2));
+  const steep = Math.atan2(height(C) - height(m), l);
+  const look = { frame: shade(timber, 0.1), seed: 0.5 + 0.5 * r(3), wear: 0.5 };
+  const half = 0.36 + 0.3 * r(4);
+  w.push().frame(p.x, c.y + height(p), p.z, (m.z - C.z) / l, -(m.x - C.x) / l).translate((r(5) - 0.5) * 0.9, 0, 0);
+  if (r(1) < 0.26) {
+    // Panes in a frame a hand above the tiles.
+    w.rotate('x', steep - Math.PI / 2);
+    const tall = 0.35 + 0.25 * r(6);
+    w.stream('core').surface(Mat.wood, timber, { wear: 0.8 }).box(-half - 0.06, -tall - 0.06, -0.05, half + 0.06, tall + 0.06, 0.07, 'k');
+    glazing(w, { x0: -half, x1: half, y0: -tall, y1: tall }, 0.075, look);
+  } else {
+    const [front, y, back] = [0.42, 0.62 + 0.24 * r(6), 0.95];
+    const foot = -front * Math.tan(steep) - 0.05;
+    const rise = 0.14 + 0.2 * r(7);
+    w.stream('core').surface(second.mat, second.color, { wear: second.wear });
+    w.rect(-half - 0.09, foot, half + 0.09, 0.02, front).rect(-half - 0.09, 0.02, -half, y, front).rect(half, 0.02, half + 0.09, y, front);
+    for (const s of [-1, 1]) {
+      const x = s * (half + 0.09);
+      const q = [[x, foot, front], [x, 0, -back], [x, y + rise, -back], [x, y, front]] as const;
+      if (s > 0) w.quad(q[0], q[1], q[2], q[3]);
+      else w.quad(q[1], q[0], q[3], q[2]);
+    }
+    glazing(w, { x0: -half, x1: half, y0: 0.02, y1: y }, front - 0.03, look);
+    const [a, b, t] = [half + 0.24, front + 0.2, 0.045];
+    const at = (z: number) => y + 0.02 + (rise * (front - z)) / (front + back);
+    w.stream('core').surface(cover.tiles ? Mat.galvanised : cover.mat, cover.tiles ? 0x8d8a80 : cover.color, { wear: 0.6 });
+    w.quad([-a, at(b) + t, b], [a, at(b) + t, b], [a, at(-back) + t, -back], [-a, at(-back) + t, -back]).quad([a, at(b), b], [-a, at(b), b], [-a, at(-back), -back], [a, at(-back), -back]);
+    w.quad([-a, at(b), b], [a, at(b), b], [a, at(b) + t, b], [-a, at(b) + t, b]);
+    w.quad([a, at(b), b], [a, at(-back), -back], [a, at(-back) + t, -back], [a, at(b) + t, b]).quad([-a, at(-back), -back], [-a, at(b), b], [-a, at(b) + t, b], [-a, at(-back) + t, -back]);
+    w.stream('core').surface(Mat.wood, timber, { wear: 0.8 }).box(-half - 0.1, -0.06, front - 0.02, half + 0.1, 0.02, front + 0.06, 'k');
+  }
+  if (look.seed > 0.65) w.emit(0, 0.4, 0.8, 0xffb878, 0.8);
   w.pop();
 }
 

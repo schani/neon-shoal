@@ -2,7 +2,7 @@ import { Color, MathUtils, Vector3 } from 'three/webgpu';
 import { G } from './globals';
 import { SKY } from './sky/skyState';
 
-export const WEATHERS = ['clear', 'drizzle', 'downpour', 'smog', 'storm'] as const;
+export const WEATHERS = ['clear', 'mist', 'drizzle', 'downpour', 'smog', 'storm'] as const;
 export type Weather = (typeof WEATHERS)[number];
 
 interface Key {
@@ -13,6 +13,8 @@ interface Key {
   kelvin: number;
   tint: number;
   power: number;
+  /** Brightness of the sky. By day both it and the sun leave the lamps behind. */
+  sky: number;
   /** Horizon colour under the sun, and its strength. */
   glow: number;
   glowPower: number;
@@ -21,19 +23,19 @@ interface Key {
 
 /** Colour script. Interpolated around the clock. */
 const KEYS: readonly Key[] = [
-  { hour: 0, zenith: 0x0d141c, horizon: 0x222a2e, kelvin: 7800, tint: 0xdfeaf2, power: 0.34, glow: 0x2c343c, glowPower: 0, night: 1 },
-  { hour: 3, zenith: 0x0d131c, horizon: 0x20282f, kelvin: 8200, tint: 0xdce8f4, power: 0.34, glow: 0x2c343c, glowPower: 0, night: 1 },
-  { hour: 5, zenith: 0x263341, horizon: 0x56585c, kelvin: 7600, tint: 0xe6ecf2, power: 0.2, glow: 0xb8866a, glowPower: 0.3, night: 0.92 },
-  { hour: 6.5, zenith: 0x556874, horizon: 0xb3a18c, kelvin: 3800, tint: 0xfff0e2, power: 1.9, glow: 0xffc292, glowPower: 0.7, night: 0.42 },
-  { hour: 8.5, zenith: 0x64798a, horizon: 0xaab4b6, kelvin: 5900, tint: 0xffffff, power: 3.2, glow: 0xfff0e0, glowPower: 0.35, night: 0.08 },
-  { hour: 12, zenith: 0x57748a, horizon: 0xa9b6bb, kelvin: 6400, tint: 0xfffcf6, power: 4, glow: 0xfff6ea, glowPower: 0.3, night: 0 },
-  { hour: 15.5, zenith: 0x5a7180, horizon: 0xb3b0a2, kelvin: 5700, tint: 0xfff9ee, power: 3.6, glow: 0xffeccc, glowPower: 0.42, night: 0.04 },
-  { hour: 17.5, zenith: 0x4f606c, horizon: 0xa89a88, kelvin: 4300, tint: 0xfff3e4, power: 2.7, glow: 0xffd8b0, glowPower: 0.6, night: 0.3 },
-  { hour: 19, zenith: 0x364655, horizon: 0x7e7470, kelvin: 3000, tint: 0xffe8da, power: 1.6, glow: 0xffc8a0, glowPower: 0.6, night: 0.6 },
-  { hour: 20, zenith: 0x1d2836, horizon: 0x4a4b54, kelvin: 2400, tint: 0xffe4d4, power: 0.7, glow: 0xf2b48c, glowPower: 0.4, night: 0.82 },
-  { hour: 20.75, zenith: 0x131c28, horizon: 0x32343a, kelvin: 6500, tint: 0xe6e6f0, power: 0.08, glow: 0x9a8078, glowPower: 0.18, night: 0.95 },
-  { hour: 22, zenith: 0x0d141d, horizon: 0x232b30, kelvin: 7600, tint: 0xdfeaf2, power: 0.34, glow: 0x2c343c, glowPower: 0, night: 1 },
-  { hour: 24, zenith: 0x0d141c, horizon: 0x222a2e, kelvin: 7800, tint: 0xdfeaf2, power: 0.34, glow: 0x2c343c, glowPower: 0, night: 1 },
+  { hour: 0, zenith: 0x0d141c, horizon: 0x222a2e, kelvin: 7800, tint: 0xdfeaf2, power: 0.34, sky: 1, glow: 0x2c343c, glowPower: 0, night: 1 },
+  { hour: 3, zenith: 0x0d131c, horizon: 0x20282f, kelvin: 8200, tint: 0xdce8f4, power: 0.34, sky: 1, glow: 0x2c343c, glowPower: 0, night: 1 },
+  { hour: 5, zenith: 0x263341, horizon: 0x56585c, kelvin: 7600, tint: 0xe6ecf2, power: 0.2, sky: 1, glow: 0xb8866a, glowPower: 0.3, night: 0.92 },
+  { hour: 6.5, zenith: 0x556874, horizon: 0xb3a18c, kelvin: 3800, tint: 0xfff0e2, power: 6, sky: 1.6, glow: 0xffc292, glowPower: 1.1, night: 0.42 },
+  { hour: 8.5, zenith: 0x4d6f8e, horizon: 0xa6b5bc, kelvin: 5900, tint: 0xffffff, power: 27, sky: 4.8, glow: 0xfff0e0, glowPower: 1.7, night: 0.08 },
+  { hour: 12, zenith: 0x416a92, horizon: 0xa0b4c2, kelvin: 6400, tint: 0xfffcf6, power: 35, sky: 5.4, glow: 0xfff6ea, glowPower: 1.65, night: 0 },
+  { hour: 15.5, zenith: 0x4a6c88, horizon: 0xb0b2aa, kelvin: 5700, tint: 0xfff9ee, power: 31, sky: 5.1, glow: 0xffeccc, glowPower: 2, night: 0.04 },
+  { hour: 17.5, zenith: 0x46637e, horizon: 0xa89a88, kelvin: 4300, tint: 0xfff3e4, power: 14, sky: 2.8, glow: 0xffd8b0, glowPower: 1.7, night: 0.3 },
+  { hour: 19, zenith: 0x30465c, horizon: 0x7e7470, kelvin: 3000, tint: 0xffe8da, power: 4.5, sky: 1.35, glow: 0xffc8a0, glowPower: 0.8, night: 0.6 },
+  { hour: 20, zenith: 0x1b2c44, horizon: 0x43536a, kelvin: 3000, tint: 0xffe4d4, power: 0.35, sky: 1, glow: 0xdca08c, glowPower: 0.18, night: 0.82 },
+  { hour: 20.75, zenith: 0x121e2e, horizon: 0x2c3746, kelvin: 6500, tint: 0xe6e6f0, power: 0.08, sky: 1, glow: 0x8a7a7c, glowPower: 0.08, night: 0.95 },
+  { hour: 22, zenith: 0x0d141d, horizon: 0x232b30, kelvin: 7600, tint: 0xdfeaf2, power: 0.34, sky: 1, glow: 0x2c343c, glowPower: 0, night: 1 },
+  { hour: 24, zenith: 0x0d141c, horizon: 0x222a2e, kelvin: 7800, tint: 0xdfeaf2, power: 0.34, sky: 1, glow: 0x2c343c, glowPower: 0, night: 1 },
 ];
 
 /** The key light changes from moon to sun and back here, while it is faint. */
@@ -42,6 +44,8 @@ const SUN_DOWN = 20.7;
 
 interface Mood {
   rain: number;
+  /** How wet the streets get. */
+  wet: number;
   cover: number;
   gloom: number;
   haze: number;
@@ -53,11 +57,12 @@ interface Mood {
 }
 
 const MOODS: Record<Weather, Mood> = {
-  clear: { rain: 0, cover: 0.46, gloom: 0, haze: 0.14, fog: 0.0016, wind: 1.6, swell: 0.08, sun: 1 },
-  drizzle: { rain: 0.35, cover: 0.8, gloom: 0.3, haze: 0.35, fog: 0.0055, wind: 2.6, swell: 0.18, sun: 0.7 },
-  downpour: { rain: 1, cover: 0.95, gloom: 0.65, haze: 0.6, fog: 0.0085, wind: 4.5, swell: 0.4, sun: 0.4 },
-  smog: { rain: 0, cover: 0.6, gloom: 0.15, haze: 1, fog: 0.0075, wind: 0.5, swell: 0.04, sun: 0.6 },
-  storm: { rain: 1, cover: 1, gloom: 1, haze: 0.55, fog: 0.0078, wind: 10, swell: 1, sun: 0.3 },
+  clear: { rain: 0, wet: 0, cover: 0.26, gloom: 0, haze: 0.14, fog: 0.0016, wind: 1.6, swell: 0.08, sun: 1 },
+  mist: { rain: 0.14, wet: 0.85, cover: 0.62, gloom: 0.12, haze: 0.28, fog: 0.0035, wind: 2, swell: 0.12, sun: 0.85 },
+  drizzle: { rain: 0.35, wet: 0.77, cover: 0.8, gloom: 0.3, haze: 0.35, fog: 0.0055, wind: 2.6, swell: 0.18, sun: 0.7 },
+  downpour: { rain: 1, wet: 1, cover: 0.95, gloom: 0.65, haze: 0.6, fog: 0.0085, wind: 4.5, swell: 0.4, sun: 0.4 },
+  smog: { rain: 0, wet: 0, cover: 0.6, gloom: 0.15, haze: 1, fog: 0.0075, wind: 0.5, swell: 0.04, sun: 0.6 },
+  storm: { rain: 1, wet: 1, cover: 1, gloom: 1, haze: 0.55, fog: 0.0078, wind: 10, swell: 1, sun: 0.3 },
 };
 
 /** Black-body colour in linear RGB, normalised to its brightest channel. */
@@ -72,8 +77,8 @@ export function kelvin(k: number, out: Color): Color {
 
 const ramp = KEYS.map((k) => ({
   ...k,
-  zenithC: new Color(k.zenith),
-  horizonC: new Color(k.horizon),
+  zenithC: new Color(k.zenith).multiplyScalar(k.sky),
+  horizonC: new Color(k.horizon).multiplyScalar(k.sky),
   glowC: new Color(k.glow).multiplyScalar(k.glowPower),
   sunC: kelvin(k.kelvin, new Color()).multiply(new Color(k.tint)).multiplyScalar(k.power),
 }));
@@ -87,6 +92,8 @@ const aim = (out: Vector3, el: number, az: number) => out.set(Math.sin(az) * Mat
 export class Environment {
   hour = 21;
   weather: Weather = 'drizzle';
+  /** 0 city → 1 hamlet. */
+  homely = 0;
   /** Every lag was skipped since this was last cleared. */
   jumped = false;
   /** Called when lightning strikes: where, how strong (0..1). Thunder is up to the listener. */
@@ -106,6 +113,7 @@ export class Environment {
     const h = ((this.shown % 24) + 24) % 24;
     this.blendMood(dt);
     this.light(h);
+    G.homely.value += (this.homely - G.homely.value) * (1 - Math.exp(-dt * 0.8));
     this.wind(dt);
     this.lightning(dt, settle);
   }
@@ -122,8 +130,7 @@ export class Environment {
     const k = 1 - Math.exp(-dt * 0.7);
     for (const key of Object.keys(to) as (keyof Mood)[]) m[key] += (to[key] - m[key]) * k;
     G.rain.value = m.rain;
-    G.wet.value += (Math.min(1, m.rain * 2.2) - G.wet.value) * (1 - Math.exp(-dt * (m.rain * 2.2 > G.wet.value ? 0.35 : 0.08)));
-    G.fogDensity.value = m.fog;
+    G.wet.value += (m.wet - G.wet.value) * (1 - Math.exp(-dt * (m.wet > G.wet.value ? 0.35 : 0.08)));
     SKY.cover.value = m.cover;
     SKY.gloom.value = m.gloom;
     SKY.haze.value = m.haze;
@@ -157,19 +164,24 @@ export class Environment {
     zenith.add(slate.multiplyScalar(0.3));
     glow.multiplyScalar(1 - m.gloom * 0.85);
     sun.multiplyScalar(m.sun);
-    // Smog is dust: pale ochre by day, orange where only the city lights it.
+    // Smog is dust: pale ochre by day, orange over the city at dusk. In streets and late at night it is dull, so that lamps stay the warm part.
     const thick = (SKY.dust.value = MathUtils.smoothstep(m.haze, 0.62, 1));
-    dust.copy(DUST_DAY).lerp(DUST_NIGHT, night).multiplyScalar(mean);
+    // What gives a street at night its depth is a veil over a city in daylight or seen from above. Dust may hide it.
+    G.fogDensity.value = m.fog * G.lens.value * MathUtils.lerp((1 - 0.65 * (1 - night)) * MathUtils.lerp(0.4, 1, G.street.value), 1, thick);
+    SKY.aerial.value = 0.0026 * (1 - night) * (1 - m.haze) ** 3;
+    dust.copy(DUST_DUSK).lerp(DUST_NIGHT, Math.max(G.street.value, MathUtils.smoothstep(night, 0.7, 0.95))).lerp(DUST_DAY, 1 - night).multiplyScalar(mean);
     horizon.lerp(dust, thick * 0.85);
     zenith.lerp(dust.multiplyScalar(0.7), thick * 0.8);
 
     const day = MathUtils.clamp((h - 5.6) / (20.15 - 5.6), -0.3, 1.3);
-    const sunEl = day < 0 || day > 1 ? -0.9 * (day < 0 ? -day : day - 1) : 0.92 * Math.sin(day * Math.PI) ** 0.8;
-    aim(SKY.sunPos.value, sunEl, 2.35 + day * 1.95);
+    const sunEl = day < 0 || day > 1 ? -0.9 * (day < 0 ? -day : day - 1) : 0.84 * Math.sin(day * Math.PI) ** 0.8;
+    // It crosses the usual views from the side in the morning and stands behind the city by evening.
+    const sunAz = 0.85 + 2.75 * Math.max(0, day) ** 1.25;
+    aim(SKY.sunPos.value, sunEl, sunAz);
     const dark = ((h - 19.4 + 24) % 24) / 10.9;
     aim(SKY.moonPos.value, dark < 1.08 ? 0.76 * Math.sin(dark * Math.PI * 0.94) : -0.4, 3.25 + dark * 1.1);
     const sunUp = h > SUN_UP && h < SUN_DOWN;
-    if (sunUp) aim(G.sunDir.value, Math.max(0.13, sunEl), 2.35 + day * 1.95);
+    if (sunUp) aim(G.sunDir.value, Math.max(0.13, sunEl), sunAz);
     else G.sunDir.value.copy(SKY.moonPos.value);
     // Fade across the hand-over so shadows never swing.
     const hand = Math.min(bump(Math.abs(h - SUN_UP), 0.02, 0.5), bump(Math.abs(h - SUN_DOWN), 0.02, 0.5));
@@ -217,5 +229,6 @@ export class Environment {
 const slate = new Color();
 const dust = new Color();
 const DUST_DAY = new Color(1.75, 1.2, 0.72);
-const DUST_NIGHT = new Color(8.5, 3, 0.62);
+const DUST_DUSK = new Color(8.5, 3, 0.62);
+const DUST_NIGHT = new Color(3.4, 2.1, 1.35);
 const CITY_HAZE = new Color(0.05, 0.036, 0.029);

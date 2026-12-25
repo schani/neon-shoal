@@ -1,4 +1,4 @@
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const ROOT = '/assets/people/';
 
@@ -32,11 +32,19 @@ export interface Avatar {
   height: number;
   /** Linear colour of jacket, trousers and shoes as photographed. */
   tones: readonly (readonly [number, number, number])[];
+  /** The same of the skin. */
+  skin: readonly [number, number, number];
   /** Position and rotation of every bone at rest. */
   bind: readonly (readonly number[])[];
   lods: readonly { solid: Range; hair: Range }[];
   wear: Readonly<Record<(typeof FITTED)[number], Levels>>;
 }
+
+/** Length of a leg at rest. */
+export const legOf = ({ bind }: Avatar): number => {
+  const d = (a: number, b: number): number => Math.hypot(...[0, 1, 2].map((k) => bind[a]![k]! - bind[b]![k]!));
+  return d(14, 15) + d(15, 16);
+};
 
 export interface PeopleAssets {
   avatars: readonly Avatar[];

@@ -1,4 +1,4 @@
-import { exp, mix } from 'three/tsl';
+import { exp, luminance, mix, smoothstep, vec3 } from 'three/tsl';
 import { G } from '../globals';
 import type { N } from '../nodes';
 import { SKY } from '../sky/skyState';
@@ -6,16 +6,24 @@ import { SKY } from '../sky/skyState';
 /** What the dark sea returns, as a share of the horizon. */
 const SEA = 0.14;
 
+/** Daylight that comes through and off the clouds, which are brighter than the blue behind them. */
+const deck = (): N => SKY.cloudSun.mul(SKY.gloom.mul(-0.6).add(1)).mul(0.12);
+const clouded = (open: N): N => mix(open, open.mul(0.5).add(deck()), smoothstep(0.1, 0.8, SKY.cover));
+/** Lights of the far city on the underside of low cloud: what still shows walls and ground where no lamp reaches. */
+const afterglow = (): N => vec3(0.034, 0.042, 0.053).mul(G.night.mul(G.night)).mul(SKY.cover.mul(0.6).add(0.4)).mul(SKY.dust.oneMinus());
+/** Dust colours the air in front of things far more than the light that falls on them. */
+const settled = (c: N): N => mix(c, vec3((luminance as N)(c)), SKY.dust.mul(0.7));
+
 /** Smooth stand-in for the sky and the sea around the city, cheap enough for every ray. */
 export const skyRadiance = (dir: N): N => {
   const y: N = dir.y.max(0);
   const lobe: N = dir.dot(SKY.sunPos).max(0).pow(5).mul(0.34).mul(exp(y.mul(-3.1)));
   const up: N = mix(G.skyZenith, G.skyHorizon, exp(y.mul(-3.6))).add(SKY.glow.mul(lobe));
-  return mix(G.skyHorizon.mul(SEA), up, dir.y.mul(8).add(0.5).saturate());
+  return settled(mix(G.skyHorizon.mul(SEA), clouded(up).add(afterglow()), dir.y.mul(8).add(0.5).saturate()));
 };
 
 /** Irradiance / π of the open sky on a surface facing `n`. */
-export const skyIrradiance = (n: N): N => mix(G.skyHorizon.mul(SEA), mix(G.skyZenith, G.skyHorizon, 0.3), n.y.mul(0.5).add(0.5));
+export const skyIrradiance = (n: N): N => settled(mix(G.skyHorizon.mul(SEA), clouded(mix(G.skyZenith, G.skyHorizon, 0.3)).add(afterglow()), n.y.mul(0.5).add(0.5)));
 
 /** Mean radiance around a point in open air. */
-export const openAir = (): N => mix(G.skyZenith, G.skyHorizon, 0.35).add(G.skyHorizon.mul(SEA)).mul(0.5);
+export const openAir = (): N => settled(clouded(mix(G.skyZenith, G.skyHorizon, 0.35)).add(afterglow()).add(G.skyHorizon.mul(SEA)).mul(0.5));

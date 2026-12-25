@@ -1,4 +1,4 @@
-import { cornerInset, DECK_Y, hash, roomStyle, type StyleId, type Town, WALL_INSET } from '../../model';
+import { cornerInset, DECK_Y, type Grid, hash, roomStyle, type StyleId, type Town, WALL_INSET } from '../../model';
 
 /** How a district lays its streets, metres. */
 interface Profile {
@@ -24,6 +24,12 @@ const CROWN = 0.035;
 const SAG = 0.026;
 /** Width of the gutter. */
 const GUTTER = 0.3;
+/** From the edge of a quay to the inside of its railing. */
+const RAIL = 0.2;
+/** What stands on a street leaves this much of it free. */
+export const LANE = 2.65;
+/** Room a walker needs around their middle. */
+const BODY = 0.3;
 /** Lip that a lowered kerb keeps. */
 const LIP = 0.022;
 
@@ -42,6 +48,8 @@ interface Hard {
   /** Width of the pavement at either end. */
   wa: number;
   wb: number;
+  /** How far behind this line the wall or the railing stands. */
+  back: number;
 }
 
 /** Point of the kerb line or of the seam with a neighbour, in the order of the cell's corners. */
@@ -74,6 +82,14 @@ export interface Post {
   oz: number;
   /** Of the cells that share this corner, ours draws it. */
   own: boolean;
+}
+
+/** Posts keep their distance: a corner may only have one if its hash beats those of the corners next to it. */
+export function postMayStand({ quads, vertCells }: Grid, v: number): boolean {
+  return vertCells[v]!.every((c) => {
+    const k = [0, 1, 2, 3].find((q) => quads[c * 4 + q] === v)!;
+    return [1, 3].every((e) => hash(quads[c * 4 + ((k + e) & 3)]!, 1, 818) <= hash(v, 1, 818));
+  });
 }
 
 const smooth = (a: number, b: number, v: number): number => {
@@ -167,13 +183,17 @@ export class StreetPlan {
         const l = Math.hypot(dx, dz) || 1;
         // Corners beyond this cell may have neighbours it must not depend on.
         const width = (u: number) => (!town.has(n, 1) ? QUAY_WALK : this.walk(own.includes(u) ? u : v));
-        this.hard.push({ ax: verts[a * 2]!, az: verts[a * 2 + 1]!, dx: dx / l, dz: dz / l, l, wa: width(a), wb: width(b) });
+        this.hard.push({ ax: verts[a * 2]!, az: verts[a * 2 + 1]!, dx: dx / l, dz: dz / l, l, wa: width(a), wb: width(b), back: this.back(n) });
       }
       lone ||= joined === 2 && ring.some((n) => town.has(n, 1));
     }
     this.bound.push(bound);
     this.rise.push(flat ? 0 : (rise / Math.max(1, open)) * (bound ? 1 : 0.35));
     if (bound && lone && hash(v, 5, 812) < 0.7) this.ramps.push([verts[v * 2]!, verts[v * 2 + 1]!, this.walk(v)]);
+  }
+
+  private back(cell: number): number {
+    return this.town.has(cell, 1) ? WALL_INSET : -RAIL;
   }
 
   /** Pavement width at a grid corner: the districts' own, but never so wide that no lane is left. */
@@ -203,16 +223,20 @@ export class StreetPlan {
     let ox = 0;
     let oz = 1;
     for (const h of this.hard) {
-      const [px, pz] = [x - h.ax, z - h.az];
+      const px = x - h.ax;
+      const pz = z - h.az;
       const along = Math.max(0, Math.min(h.l, px * h.dx + pz * h.dz));
-      const [rx, rz] = [px - h.dx * along, pz - h.dz * along];
-      const d = Math.hypot(rx, rz);
+      const rx = px - h.dx * along;
+      const rz = pz - h.dz * along;
       const w = h.wa + ((h.wb - h.wa) * along) / h.l;
-      if (d / w >= f) continue;
+      const near = f * w;
+      const square = rx * rx + rz * rz;
+      if (square >= near * near) continue;
+      const d = Math.sqrt(square);
       f = d / w;
       past = d - w;
-      if (d > 1e-3) [ox, oz] = [rx / d, rz / d];
-      else [ox, oz] = [-h.dz, h.dx];
+      ox = d > 1e-3 ? rx / d : -h.dz;
+      oz = d > 1e-3 ? rz / d : h.dx;
     }
     return { f, past, ox, oz };
   }
@@ -265,17 +289,30 @@ export class StreetPlan {
     return (t < 1 ? this.walkway(x, z, f) * (1 - t) : 0) + (t > 0 ? this.lane(x, z).y * t : 0);
   }
 
+  /** From a point at the foot of a wall or the edge of the quay to whatever is across the street, looking along (ox, oz). */
+  across(x: number, z: number, ox: number, oz: number): number {
+    let near = 30;
+    for (const h of this.hard) {
+      const along = Math.max(0, Math.min(h.l, (x - h.ax) * h.dx + (z - h.az) * h.dz));
+      const [rx, rz] = [h.ax + h.dx * along - x, h.az + h.dz * along - z];
+      const d = Math.hypot(rx, rz);
+      if (d > 0.5 && rx * ox + rz * oz > 0.5 * d) near = Math.min(near, d + h.back);
+    }
+    return near;
+  }
+
   /** On the pavement or the quay's edge. */
   paved(x: number, z: number): boolean {
     return this.out(x, z).f < 1;
   }
 
-  /** Where a post stands at corner k: in the pavement near the kerb, on the way to the next corner across the lane. Posts keep their distance. */
+  /** Where a post stands at corner k: in the pavement near the kerb, on the way to the next corner across the lane. */
   post(k: number): Post | null {
     if (!this.bound[k]) return null;
     const { town } = this;
     const { quads, verts, vertCells } = town.grid;
     const v = quads[this.cell * 4 + k]!;
+    if (!postMayStand(town.grid, v)) return null;
     const ways = new Map<number, number>();
     const streets: number[] = [];
     for (const c of vertCells[v]!) {
@@ -284,7 +321,6 @@ export class StreetPlan {
       if (open) streets.push(c);
       for (const e of [1, 3]) {
         const u = quads[c * 4 + ((i + e) & 3)]!;
-        if (hash(u, 1, 818) > hash(v, 1, 818)) return null;
         ways.set(u, (ways.get(u) ?? 0) + (open ? 1 : 0));
       }
     }
@@ -453,25 +489,90 @@ export class StreetPlan {
   }
 }
 
-/** Ground height under anyone out of doors, for the whole town. */
+/** Something round that stands in the street; (dx, dz) leads past it, towards the lane. */
+export interface Block {
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dz: number;
+  size: number;
+}
+/** Size of the squares that blocks are filed under. */
+const FILE = 2;
+const fileOf = (x: number, z: number): number => Math.floor(x / FILE) * 4096 + Math.floor(z / FILE);
+
+/** What everyone out of doors walks on and has to walk around, for the whole town. */
 export class Ground {
   private readonly plans = new Map<number, StreetPlan>();
+  private files: Map<number, Block[]> | null = null;
 
   constructor(
     private readonly town: Town,
     private readonly reserved: (cell: number) => boolean,
+    private readonly blocks: () => readonly Block[] = () => [],
   ) {}
 
   /** The town changed. */
   reset(): void {
     this.plans.clear();
+    this.files = null;
+  }
+
+  private near(x: number, z: number): readonly Block[] {
+    if (!this.files) {
+      this.files = new Map();
+      for (const b of this.blocks()) {
+        const r = (b.size + BODY) * 1.8;
+        for (let i = Math.floor((b.x - r) / FILE); i <= (b.x + r) / FILE; i++)
+          for (let j = Math.floor((b.z - r) / FILE); j <= (b.z + r) / FILE; j++) {
+            const key = i * 4096 + j;
+            const list = this.files.get(key);
+            if (list) list.push(b);
+            else this.files.set(key, [b]);
+          }
+      }
+    }
+    return this.files.get(fileOf(x, z)) ?? [];
+  }
+
+  /** Which way, and how many metres, a passer-by should give way to what stands here or just ahead. */
+  aside(x: number, y: number, z: number): readonly [number, number] {
+    let most = 0;
+    let way: readonly [number, number] = [0, 0];
+    for (const b of this.near(x, z)) {
+      if (Math.abs(b.y - y) > 1) continue;
+      const [px, pz] = [x - b.x, z - b.z];
+      const out = px * b.dx + pz * b.dz;
+      const r = b.size + BODY;
+      // Whoever is well behind it stays behind it.
+      const side = out < -0.3 * r ? -1 : 1;
+      const u = Math.abs(px * b.dz - pz * b.dx) / (1.8 * r);
+      const go = u < 1 ? r * Math.cos((u * Math.PI) / 2) ** 2 - side * out : 0;
+      if (go > most) [most, way] = [go, [b.dx * side * go, b.dz * side * go]];
+    }
+    return way;
+  }
+
+  /** The nearest place where somebody `radius` wide does not stand inside anything. */
+  clear(x: number, y: number, z: number, radius: number): readonly [number, number] {
+    for (const b of this.near(x, z)) {
+      const d = Math.hypot(x - b.x, z - b.z);
+      const r = b.size + radius;
+      if (Math.abs(b.y - y) < 1 && d < r && d > 1e-3) [x, z] = [b.x + ((x - b.x) / d) * r, b.z + ((z - b.z) / d) * r];
+    }
+    return [x, z];
   }
 
   /** How much higher or lower than the deck the street is here; 0 for a point at any other height. */
   relief(x: number, y: number, z: number): number {
     if (Math.abs(y - DECK_Y) > 0.3) return 0;
     const cell = this.town.grid.cellAt(x, z);
-    if (!isStreet(this.town, cell)) return 0;
+    return isStreet(this.town, cell) ? this.rise(cell, x, z) : 0;
+  }
+
+  /** The same for a point of a street cell. */
+  rise(cell: number, x: number, z: number): number {
     let plan = this.plans.get(cell);
     if (!plan) this.plans.set(cell, (plan = new StreetPlan(this.town, this.reserved, cell)));
     return plan.height(x, z);

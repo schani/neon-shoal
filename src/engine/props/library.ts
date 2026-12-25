@@ -37,6 +37,8 @@ export type PropStream = (typeof STREAMS)[number];
 export const LEVELS = 4;
 /** vec4s per model in the model table. */
 export const MODEL_STRIDE = 5;
+/** Levels from this one on, and always the last, come in the first file (see pack in tools/assets/props/lods.mjs). */
+const EARLY = 2;
 const PARALLEL = 6;
 
 export const NAMES = Object.keys(CATALOG) as PropName[];
@@ -67,7 +69,7 @@ const half = DataUtils.toHalfFloat;
 
 /**
  * Geometry and pictures of every scanned model, in a few shared buffers. A model is fetched the first time it is asked for:
- * coarse levels and small pictures first, then the finest level and the full pictures.
+ * coarse levels and small pictures first, then the fine levels and the full pictures.
  */
 export class PropLibrary {
   /** Packed vertices as uvec4 (see tools/assets/props/lods.mjs). */
@@ -86,6 +88,8 @@ export class PropLibrary {
   readonly maps: { large: Maps; small: Maps; cut: Maps };
   /** Called whenever another level of some model can be drawn. */
   onLoad: () => void = () => {};
+  /** Files asked for and not yet in. */
+  pending = 0;
 
   private readonly table = new Float32Array(NAMES.length * MODEL_STRIDE * 4);
   private readonly slots = new Map<number, Slot[]>();
@@ -94,7 +98,6 @@ export class PropLibrary {
   private readonly pictures = new Set<number>();
   private readonly queue: { url: string; late: boolean; done(data: ArrayBuffer): void }[] = [];
   private active = 0;
-  private pending = 0;
   private settled: (() => void)[] = [];
 
   constructor(renderer: WebGPURenderer) {
@@ -149,9 +152,14 @@ export class PropLibrary {
     return Object.values(this.maps).flatMap((m) => Object.values(m as unknown as Record<string, TextureArray>)).reduce((s, t) => s + t.bytes, 0);
   }
 
-  /** Resolves when the coarse levels of everything asked for so far are in. */
+  /** Resolves when everything asked for so far is in. */
   settle(): Promise<void> {
     return this.pending ? new Promise((done) => this.settled.push(done)) : Promise.resolve();
+  }
+
+  /** Lowest corner and size of a model, if there is one. */
+  boxOf(name: PropName): readonly number[] | undefined {
+    return LIBRARY.models[name]?.box;
   }
 
   /** Fetch a model unless that is under way. */
@@ -161,8 +169,8 @@ export class PropLibrary {
     const m = LIBRARY.models[NAMES[id]!];
     if (!m) return;
     const slots = this.slots.get(id)!;
-    const single = (s: Slot) => m[s.stream]!.length === 1;
-    const fine = slots.filter((s) => s.level === m[s.stream]![0] && !single(s));
+    const late = (stream: PropStream): number => Math.max(0, Math.min(EARLY, (m[stream]?.length ?? 1) - 1));
+    const fine = slots.filter((s) => m[s.stream]!.indexOf(s.level) < late(s.stream));
     const file = `${ROOT}/m/${NAMES[id]!}.${m.hash}`;
     const ready = (level: number) => {
       this.table[id * MODEL_STRIDE * 4 + 7] = level;
@@ -170,22 +178,28 @@ export class PropLibrary {
       this.models.needsUpdate = true;
       this.onLoad();
     };
-    this.pending++;
-    this.fetch(`${file}.bin`, false, async (bytes) => {
-      const layers = this.decode(bytes, slots.filter((s) => !fine.includes(s)));
-      await Promise.all([...layers].map((l) => this.paint(l)));
-      ready(fine.length ? 1 : 0);
+    const arrived = () => {
       if (--this.pending === 0) for (const done of this.settled.splice(0)) done();
+    };
+    let show = (): void => {};
+    const shown = new Promise<void>((done) => (show = done));
+    this.pending += fine.length ? 2 : 1;
+    this.fetch(`${file}.bin`, false, async (bytes) => {
+      await this.decode(bytes, slots.filter((s) => !fine.includes(s)));
+      ready(Math.max(...STREAMS.map(late)));
+      show();
+      arrived();
     });
     if (fine.length)
-      this.fetch(`${file}.fine.bin`, true, (bytes) => {
-        this.decode(bytes, fine);
+      this.fetch(`${file}.fine.bin`, true, async (bytes) => {
+        await Promise.all([this.decode(bytes, fine), shown]);
         ready(0);
+        arrived();
       });
   }
 
-  /** Unpack levels into the shared buffers. Returns the layers they use. */
-  private decode(file: ArrayBuffer, slots: readonly Slot[]): Set<number> {
+  /** Unpack levels into the shared buffers. Resolves when their pictures are in. */
+  private async decode(file: ArrayBuffer, slots: readonly Slot[]): Promise<void> {
     const layers = new Set<number>();
     let at = 0;
     for (const { level, stream, vertex, index } of slots) {
@@ -207,7 +221,7 @@ export class PropLibrary {
       ix.addUpdateRange(index, count);
       ix.needsUpdate = true;
     }
-    return layers;
+    await Promise.all([...layers].map((l) => this.paint(l)));
   }
 
   private async paint(layer: number): Promise<void> {
@@ -243,13 +257,14 @@ export class PropLibrary {
   }
 }
 
-/** A level will do once its deviation is below a pixel, or its triangles are only a few pixels large. */
+/** A level will do once its deviation is below a pixel, or below three where its triangles are only a few pixels large. */
 function threshold(m: Model, level: number): number {
   const streams = STREAMS.flatMap((s) => (m[s] ? [m[s]] : []));
   if (streams.every((s) => s.length <= level)) return 0;
   const at = streams.map((s) => s[Math.min(level, s.length - 1)]!);
   const triangles = at.reduce((s, l) => s + l[1] / 3, 0);
-  return Math.max(0.9 / Math.max(1e-5, ...at.map((l) => l[2])), (2.1 * Math.sqrt(triangles)) / m.radius);
+  const error = Math.max(1e-5, ...at.map((l) => l[2]));
+  return Math.max(0.9 / error, Math.min(3 / error, (2.1 * Math.sqrt(triangles)) / m.radius));
 }
 
 /** Kind of a vertex that needs no pictures. */

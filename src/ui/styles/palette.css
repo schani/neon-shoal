@@ -56,19 +56,15 @@
 }
 
 .thumb {
-  display: grid;
-  place-items: end center;
-  width: 3.75rem;
+  display: block;
+  width: 3.875rem;
   height: 3.125rem;
   border-radius: 0.45rem 0.45rem 0 0;
+  object-fit: cover;
+  filter: brightness(0.7);
   transition:
-    background-color 140ms,
+    filter 140ms,
     translate 160ms var(--click);
-}
-
-.district {
-  display: block;
-  width: 3.5rem;
 }
 
 .leg {
@@ -123,7 +119,7 @@
 
 @media (hover: hover) {
   .stop-key:hover .thumb {
-    background: var(--ink-hover);
+    filter: brightness(0.95);
   }
 
   .stop-key:hover .stop-name {
@@ -132,7 +128,7 @@
 }
 
 .stop-key[aria-checked='true'] .thumb {
-  background: color-mix(in oklab, var(--c) 34%, var(--ink));
+  filter: brightness(1.15);
 }
 
 .stop-key[aria-checked='true'] .leg i {
@@ -179,13 +175,15 @@
 }
 
 .swatch .tube {
-  stroke: var(--n);
-  stroke-width: 6;
+  --tube: var(--n);
+  stroke: color-mix(in oklab, var(--tube) 50%, #fff);
+  stroke-width: 4;
   stroke-linecap: round;
+  filter: drop-shadow(0 0 2.5px var(--tube));
 }
 
 .swatch .two {
-  stroke: var(--m);
+  --tube: var(--m);
 }
 
 @media (hover: hover) {
@@ -226,10 +224,6 @@
   .thumb {
     width: calc(100% - 0.25rem);
     height: 2.625rem;
-  }
-
-  .district {
-    width: 2.875rem;
   }
 
   .stop-name {
@@ -273,10 +267,6 @@
   .thumb {
     width: 3.25rem;
     height: 2.5rem;
-  }
-
-  .district {
-    width: 2.625rem;
   }
 
   .palette {

@@ -1,10 +1,12 @@
 import { ContactShadows, type Emitter, type Engine, type Light, View } from '../../engine';
 import type { Formation, Town } from '../../model';
 import type { Ground } from '../architecture/streetPlan';
+import type { Folk } from '../voices';
 import { Airship } from './airship';
 import { Animals } from './animals';
 import { Boats } from './boats';
 import { Drones } from './drones';
+import { Parked } from './parked';
 import { People } from './people';
 import { Chart } from './routes';
 import { Traffic } from './traffic';
@@ -18,6 +20,8 @@ export interface Actor {
   level: number;
   /** Coat colour. */
   color: number;
+  /** Name of the avatar that plays them. */
+  body: string;
   happy: boolean;
 }
 
@@ -28,6 +32,7 @@ export class Life {
   private readonly people: People;
   private readonly chart: Chart;
   private readonly traffic: Traffic;
+  private readonly parked: Parked;
   private readonly boats: Boats;
   private readonly drones: Drones;
   private readonly airship: Airship;
@@ -53,10 +58,11 @@ export class Life {
     ground: Ground,
   ) {
     this.world = new World(town, ground);
-    this.contact = new ContactShadows(engine.scene, 512);
-    this.people = new People(engine, this.world);
+    this.contact = new ContactShadows(engine.scene, 1536);
+    this.people = new People(engine, this.world, (to) => this.boats.bring(this.world.landings, to));
     this.chart = new Chart(town);
     this.traffic = new Traffic(engine, this.chart);
+    this.parked = new Parked(engine);
     this.boats = new Boats(engine, town, this.chart);
     this.drones = new Drones(engine, this.world, this.chart);
     this.airship = new Airship(engine, this.chart);
@@ -122,6 +128,21 @@ export class Life {
     return this.world.spots.find((s) => s.kind === 'seat' && Math.hypot(s.x - x, s.z - z) < 0.3);
   }
 
+  /** Everybody on foot. */
+  get folk(): Folk {
+    return this.people.folk;
+  }
+
+  /** Where food is sold. */
+  get stalls(): readonly Spot[] {
+    return this.world.stalls;
+  }
+
+  /** What flies past and can be heard. */
+  flyers(): Traffic['flyers'] {
+    return this.traffic.flyers;
+  }
+
   /** `player` is the walking player's feet, or null when seen from above. */
   update(dt: number, player: { x: number; y: number; z: number } | null = null): void {
     // Paused: everything stays where it was drawn.
@@ -137,17 +158,19 @@ export class Life {
       this.routed = bustle;
       this.chart.update();
       this.traffic.replan(bustle, this.world.places);
-      this.boats.replan(bustle, this.world.places);
+      this.parked.replan(this.world.places);
+      this.boats.replan(bustle, this.world.places, this.world.berths);
       this.animals.replan(bustle);
     }
     lights.length = beams.length = 0;
     view.update(engine.camera);
     contact.begin();
-    this.traffic.update(dt, bustle, lights, beams, contact);
-    this.boats.update(dt, bustle, lights, view);
+    this.traffic.update(dt, bustle, contact);
+    this.parked.update(contact);
+    this.boats.update(dt);
     this.people.update(dt, player, bustle, view, contact, this.boats.crew);
-    this.drones.update(dt, bustle, beams);
-    this.airship.update(dt, bustle, lights);
+    this.drones.update(dt, bustle);
+    this.airship.update(dt, bustle);
     this.animals.update(dt, player, view, contact);
     contact.end();
     this.shine();
@@ -157,6 +180,7 @@ export class Life {
   private shine(): void {
     const { lights, beams, engine } = this;
     const eye = engine.camera.position;
+    engine.fleet.shine(eye, beams, lights);
     if (lights.length > Life.LIGHTS) {
       const d = (e: Emitter) => ((e.x - eye.x) ** 2 + (e.y - eye.y) ** 2 + (e.z - eye.z) ** 2) / (e.r + e.g + e.b + 0.1);
       lights.sort((a, b) => d(a) - d(b));

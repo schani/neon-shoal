@@ -2,6 +2,7 @@ import {
   decodeTown,
   type DemoName,
   demoTown,
+  TITLE_YAW,
   DEMOS,
   type Edit,
   encodeTown,
@@ -42,12 +43,14 @@ import { WishBook } from './wishes';
 const TRAVEL = 1.5;
 const AUTOSAVE_AFTER = 2;
 const TOOLS: readonly Tool[] = ['build', 'erase', 'paint'];
-const HOME_VIEW = { x: 0, y: 5, z: 0, yaw: 0.7, pitch: 0.46 };
+const HOME_YAW = 0.7;
+/** Radians per second: behind the title, and while the sea waits for the first platform. */
+const DRIFT = { title: 0.01, opening: 0.012 };
 /** Seconds the pointer rests on a room before its name appears. */
 const REST = 0.45;
-/** Hour of the first evening: light enough to see the bare platform by. */
-const FIRST_HOUR = 18.8;
-/** Pixels around the first room's outline that count as pointing at it. */
+/** Hour of the first evening. */
+const FIRST_HOUR = 20.15;
+/** Pixels around the first platform and house that count as pointing at them. */
 const MAGNET = 90;
 /** Frames the screen stays black over a new city, so that its people are in place. */
 const SETTLE = 6;
@@ -109,7 +112,7 @@ export class Game implements GameApi {
     this.found = store.found();
     this.book = new WishBook(town);
     this.book.load(null);
-    this.builder = new Builder(town);
+    this.builder = new Builder(town, (cell) => scene.stage(cell));
     this.foresight = new Foresight(town);
     this.coach = new Coach(store.lessons());
     this.stroll = new Stroll(scene, town, this.book, (then) => this.curtain(then));
@@ -204,10 +207,12 @@ export class Game implements GameApi {
   openTitle(): void {
     this.replaceTown(demoTown(this.town.grid, 'title'));
     const { orbit } = this.scene;
-    orbit.target.set(0, 27, 0);
-    Object.assign(orbit, { yaw: 0.62, pitch: 0.21, distance: 205, drift: !this.view.settings.reducedMotion });
+    // The city stands right of the lettering, or above it on a tall screen.
+    const aside = this.scene.engine.camera.aspect > 1.2 ? -15 : 0;
+    orbit.target.set(aside * Math.cos(TITLE_YAW), aside ? 17 : 9, -aside * Math.sin(TITLE_YAW));
+    Object.assign(orbit, { yaw: TITLE_YAW, pitch: 0.045, distance: aside ? 90 : 125, drift: this.view.settings.reducedMotion ? 0 : DRIFT.title });
     orbit.snap();
-    this.openSky(20, 'drizzle');
+    this.openSky(20.2, 'drizzle');
   }
 
   /** Clock and weather at once, for when nobody is watching them change. */
@@ -221,7 +226,7 @@ export class Game implements GameApi {
     if (this.view.mode !== 'title') return;
     this.scene.startAudio();
     this.scene.sound.cue('open');
-    this.scene.orbit.drift = false;
+    this.scene.orbit.drift = 0;
     this.set({ mode: 'build' });
     if (this.demo) return;
     const saved = fresh ? null : this.store.autosave();
@@ -231,15 +236,13 @@ export class Game implements GameApi {
   }
 
   private startFresh(): void {
-    const { grid } = this.town;
-    const rooms = new Uint8Array(this.town.rooms.length);
-    rooms[grid.cellAt(0, 0) * LEVELS] = packRoom(this.view.style, this.view.hue);
-    this.replaceTown(rooms, true);
+    this.replaceTown(new Uint8Array(this.town.rooms.length));
     this.book.load(null);
-    this.openSky(FIRST_HOUR, 'drizzle');
+    this.openSky(FIRST_HOUR, 'mist');
     this.adoptTier();
-    this.arrive(30, 0.36);
+    this.arrive();
     this.framed = true;
+    this.scene.orbit.drift = this.view.settings.reducedMotion ? 0 : DRIFT.opening;
     this.coach.start();
   }
 
@@ -251,7 +254,8 @@ export class Game implements GameApi {
     this.set({ style: city.style, hue: city.hue });
     this.openSky(city.hour, city.weather);
     this.adoptTier();
-    this.arrive(this.extent().distance);
+    this.arrive();
+    if (this.town.roomCount()) this.coach.did('platform');
     this.coach.start();
     return true;
   }
@@ -274,36 +278,31 @@ export class Game implements GameApi {
   }
 
   /** Start wide and settle in. */
-  private arrive(distance: number, pitch = HOME_VIEW.pitch): void {
+  private arrive(): void {
     const { orbit } = this.scene;
-    const { x, y, z } = this.extent();
+    const { x, y, z, distance, pitch } = this.framing();
     orbit.target.set(x, y, z);
-    Object.assign(orbit, { yaw: HOME_VIEW.yaw - 0.5, pitch: pitch - 0.16, distance: distance * 1.7, drift: false });
+    Object.assign(orbit, { yaw: HOME_YAW - 0.3, pitch: pitch * 0.8, distance: distance * 1.5, drift: 0 });
     orbit.snap();
-    orbit.flyTo(x, y, z, distance, HOME_VIEW.yaw, pitch);
+    orbit.flyTo(x, y, z, distance, HOME_YAW, pitch);
   }
 
-  /** Middle of the city and a distance that frames it. */
-  private extent(): { x: number; y: number; z: number; distance: number } {
-    const { grid } = this.town;
-    let n = 0;
-    let x = 0;
-    let z = 0;
-    let top = 0;
-    for (let c = 0; c < grid.cellCount; c++) {
-      const t = this.town.top(c);
-      if (t < 0) continue;
-      n++;
-      x += grid.centers[c * 2]!;
-      z += grid.centers[c * 2 + 1]!;
-      top = Math.max(top, t);
-    }
-    if (!n) return { ...HOME_VIEW, distance: 60 };
-    x /= n;
-    z /= n;
-    let r = 12;
-    for (let c = 0; c < grid.cellCount; c++) if (this.town.top(c) >= 0) r = Math.max(r, Math.hypot(grid.centers[c * 2]! - x, grid.centers[c * 2 + 1]! - z));
-    return { x, y: Math.min(24, 3 + levelTop(top) * 0.3), z, distance: Math.min(300, 28 + r * 2.1) };
+  /** How to film the town: a few houses close and low against the skyline, a city from further up. */
+  private framing(): { x: number; y: number; z: number; distance: number; pitch: number } {
+    const { centers, cellCount } = this.town.grid;
+    const built = Array.from({ length: cellCount }, (_, c) => c).filter((c) => this.town.top(c) >= 0);
+    const mean = (i: number) => built.reduce((sum, c) => sum + centers[c * 2 + i]!, 0) / (built.length || 1);
+    const [x, z] = [mean(0), mean(1)];
+    const reach = Math.max(8.5, ...built.map((c) => Math.hypot(centers[c * 2]! - x, centers[c * 2 + 1]! - z) + 3.5));
+    const height = Math.max(5, ...built.map((c) => levelTop(this.town.top(c))));
+    const narrow = Math.max(1, (1.5 * this.canvas.clientHeight) / this.canvas.clientWidth);
+    return {
+      x,
+      y: Math.min(24, 2 + height * 0.32),
+      z,
+      distance: Math.min(300, Math.max(reach * 2.45 * narrow, height * 2)),
+      pitch: 0.13 + 0.33 * Math.min(1, (reach - 8.5) / 40) ** 0.7,
+    };
   }
 
   /** Fade to black, run, fade back. A second call while dark runs at once. */
@@ -442,7 +441,7 @@ export class Game implements GameApi {
     if (first) {
       const { centers } = this.town.grid;
       const [cx, cz] = [centers[first.cell * 2]!, centers[first.cell * 2 + 1]!];
-      const p = this.scene.project(cx, levelTop(0) + 1.4, cz);
+      const p = this.scene.project(cx, first.level ? levelTop(0) + 1.4 : 0.5, cz);
       if (p && Math.hypot(((p.x + 1) / 2) * this.canvas.clientWidth - x, ((1 - p.y) / 2) * this.canvas.clientHeight - y) < MAGNET) return { ox: cx, oy: 200, oz: cz, dx: 0, dy: -1, dz: 0 };
     }
     return this.rayAt(x, y);
@@ -610,25 +609,27 @@ export class Game implements GameApi {
     this.foresee(dt, builder.stroking || t.mode === 'paint' ? null : { cell: t.cell, level: t.level, to: t.mode === 'add' ? builder.room : 0 });
   }
 
-  /** Until the player takes the camera, it steps back as the first city grows. */
+  /** Until the player takes the camera, it steps back as the first town grows. */
   private keepFramed(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance } = this.extent();
-    const far = Math.min(90, distance * 0.72);
-    if (far < orbit.distance * 1.12) return;
-    orbit.flyTo(x, y, z, far);
+    const { x, y, z, distance, pitch } = this.framing();
+    if (distance > 90 || distance < orbit.distance * 1.08) return;
+    orbit.flyTo(x, y, z, distance, orbit.yaw, pitch);
   }
 
-  /** Before the first room, the platform itself asks for one. */
+  /** The sea asks for a platform, and the platform for a house. */
   private invitation(): GhostState | null {
-    if (this.view.lesson !== 'room') return null;
-    const cell = this.town.grid.cellAt(0, 0);
-    if (this.town.top(cell) !== 0) return null;
-    return { cell, level: 1, mode: 'add', color: roomSwatch(packRoom(this.view.style, this.view.hue)).neon, calling: true };
+    const { town, builder } = this;
+    const { lesson } = this.view;
+    const at = lesson === 'platform' && !town.roomCount() ? { cell: town.grid.cellAt(0, 0), level: 0 } : lesson === 'room' && town.top(builder.plot) === 0 ? { cell: builder.plot, level: 1 } : null;
+    return at && { ...at, mode: 'add', color: roomSwatch(packRoom(this.view.style, this.view.hue)).neon, calling: true };
   }
 
-  private learned(lesson: Lesson): void {
-    if (this.coach.did(lesson) && !this.demo) this.store.keepLessons(this.coach.known);
+  /** True when that was news. */
+  private learned(lesson: Lesson): boolean {
+    const news = this.coach.did(lesson);
+    if (news && !this.demo) this.store.keepLessons(this.coach.known);
+    return news;
   }
 
   private foresee(dt: number, at: Trial | null): void {
@@ -695,12 +696,14 @@ export class Game implements GameApi {
     this.people = [];
     this.resting.t = 0;
     this.book.observe(formations, fields, edits);
-    if (!this.quiet)
+    if (!this.quiet) {
       for (const e of edits) {
         if (!e.to) this.learned('remove');
-        else if (e.level === 0) this.learned('street');
-        else this.learned(e.level > 1 ? 'higher' : 'room');
+        else if (e.level) this.learned(e.level > 1 ? 'higher' : 'room');
       }
+      if (edits.some((e) => e.to && !e.level) && !this.learned('platform')) this.learned('street');
+      this.scene.orbit.drift = 0;
+    }
     if (!this.quiet)
       for (const f of formations)
         if (!this.known.has(f.id) && !this.found.has(f.kind)) {
@@ -779,7 +782,7 @@ export class Game implements GameApi {
   private placeActors(): void {
     this.scene.setRestless(this.book.settled().flatMap((s) => (s.happy ? [] : [s.home])));
     this.scene.life.setActors(
-      this.book.settled().map(({ who, home, happy }) => ({ id: who.id, name: who.name, color: who.color, happy, cell: Math.floor(home / LEVELS), level: home % LEVELS })),
+      this.book.settled().map(({ who, home, happy }) => ({ id: who.id, name: who.name, color: who.color, body: who.body, happy, cell: Math.floor(home / LEVELS), level: home % LEVELS })),
     );
   }
 
@@ -1015,7 +1018,7 @@ export class Game implements GameApi {
     this.overwrite(rooms);
     if (this.view.mode !== 'title') {
       if (this.view.mode !== 'build') this.build();
-      const { x, y, z, distance } = this.extent();
+      const { x, y, z, distance } = this.framing();
       this.scene.orbit.flyTo(x, y, z, distance);
     }
     return true;

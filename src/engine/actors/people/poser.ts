@@ -1,6 +1,8 @@
 import { StorageInstancedBufferAttribute, type WebGPURenderer } from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { G } from '../../globals';
 import { gpuDevice } from '../../materials/bake';
+import type { N } from '../../nodes';
 import type { PeopleAssets } from './assets';
 
 /** vec4 channels per person, see POSE_WGSL. */
@@ -13,7 +15,7 @@ export const Socket = { umbrella: 0, right: 1, left: 2, phone: 3, head: 4, back:
 export const Take = { none: 0, right: 1, left: 2, arms: 3, torso: 4 } as const;
 
 const POSE_WGSL = /* wgsl */ `
-struct Frame { count: u32, bones: u32, moved: u32, frames: u32, time: f32, reach: f32, windX: f32, windZ: f32 }
+struct Frame { count: u32, bones: u32, moved: u32, frames: u32, time: f32, reach: f32, windX: f32, windZ: f32, now: u32, before: u32 }
 @group(0) @binding(0) var<uniform> F: Frame;
 @group(0) @binding(1) var<storage, read> motion: array<vec2u>;
 /** first frame, frames, leg length of the recorded body, spare */
@@ -26,6 +28,8 @@ struct Frame { count: u32, bones: u32, moved: u32, frames: u32, time: f32, reach
  */
 @group(0) @binding(4) var<storage, read> people: array<vec4f>;
 @group(0) @binding(5) var<storage, read_write> out: array<vec4f>;
+/** Slots to pose. The top bit marks somebody who was not posed last frame. */
+@group(0) @binding(6) var<storage, read> who: array<u32>;
 
 const PELVIS = 0; const SPINE2 = 3; const NECK = 4; const HEAD = 5;
 const HAND_L = 9; const HAND_R = 13; const THIGH_L = 14; const THIGH_R = 18;
@@ -59,11 +63,13 @@ fn takes(kind: f32, b: u32) -> bool {
 
 var<private> Q: array<vec4f, 64>;
 var<private> P: array<vec3f, 64>;
+var<private> fresh: bool;
 
 fn emit(at: u32, q: vec4f, p: vec3f, place: vec4f, size: f32) {
   let world = qmul(turn(vec3f(0, 1, 0), place.w), q); let t = qrot(turn(vec3f(0, 1, 0), place.w), p * size) + place.xyz;
   let x = qrot(world, vec3f(size, 0, 0)); let y = qrot(world, vec3f(0, size, 0)); let z = qrot(world, vec3f(0, 0, size));
-  out[at] = vec4f(x.x, y.x, z.x, t.x); out[at + 1u] = vec4f(x.y, y.y, z.y, t.y); out[at + 2u] = vec4f(x.z, y.z, z.z, t.z);
+  var rows = array<vec4f, 3>(vec4f(x.x, y.x, z.x, t.x), vec4f(x.y, y.y, z.y, t.y), vec4f(x.z, y.z, z.z, t.z));
+  for (var i = 0u; i < 3u; i++) { out[F.now + at + i] = rows[i]; if (fresh) { out[F.before + at + i] = rows[i]; } }
 }
 /** Rotation whose y runs along up, with z as near to front as that allows. */
 fn frameOf(up: vec3f, front: vec3f) -> vec4f {
@@ -75,8 +81,9 @@ fn frameOf(up: vec3f, front: vec3f) -> vec4f {
 }
 
 @compute @workgroup_size(8) fn pose(@builtin(global_invocation_id) id: vec3u) {
-  let who = id.x; if (who >= F.count) { return; }
-  let at = who * ${CHANNELS}u;
+ if (id.x >= F.count) { return; }
+  let slot = who[id.x] & 0xffffu; fresh = (who[id.x] >> 31u) == 1u;
+  let at = slot * ${CHANNELS}u;
   let m0 = people[at]; let m1 = people[at + 1u]; let m2 = people[at + 2u]; let m3 = people[at + 3u]; let m4 = people[at + 4u]; let m5 = people[at + 5u];
   let size = m1.x; let seed = m1.z; let body = u32(m1.w) * F.bones * 3u; let t = F.time + seed * 97.0;
   let a = cut(m2.x, m2.y); let b = cut(m2.z, m2.w); let c = cut(m3.y, m3.z);
@@ -105,7 +112,7 @@ fn frameOf(up: vec3f, front: vec3f) -> vec4f {
   for (var i = JAW; i < HEM; i++) {
     let r = rest[body + u32(i) * 3u + 1u].xyz; let rq = rest[body + u32(i) * 3u + 2u]; let head = rest[body + HEAD * 3u + 1u].xyz;
     var own = vec4f(0, 0, 0, 1); var p = r;
-    if (i == JAW) { own = turn(vec3f(1, 0, 0), 0.004 + 0.16 * chat); }
+    if (i == JAW) { own = turn(vec3f(1, 0, 0), 0.004 + 0.085 * chat); }
     else if (i < LID_L) { own = qmul(turn(vec3f(0, 1, 0), clamp(m4.y * 0.5, -0.4, 0.4) + 0.12 * noise(floor(t * 1.3) * 7.7)), turn(vec3f(1, 0, 0), 0.05 * noise(floor(t * 1.3) * 3.1) - m4.z * 0.3)); }
     else { let eye = rest[body + u32(i - 2) * 3u + 1u].xyz; own = turn(vec3f(1, 0, 0), 0.62 * max(blink, 0.12 + 0.14 * fract(seed * 7.3))); p = eye + qrot(own, r - eye); }
     Q[i] = qmul(carried, qmul(own, rq)); P[i] = P[HEAD] + qrot(carried, p - head);
@@ -129,7 +136,7 @@ fn frameOf(up: vec3f, front: vec3f) -> vec4f {
     }
   } else { for (var i = HEM; i < HEM + 4; i++) { Q[i] = Q[0]; P[i] = P[0]; } }
 
-  let first = who * (F.bones + ${SOCKETS}u) * 3u;
+  let first = slot * (F.bones + ${SOCKETS}u) * 3u;
   for (var i = 0u; i < F.bones; i++) {
     let q = qmul(Q[i], qinv(rest[body + i * 3u + 2u])); emit(first + i * 3u, q, P[i] - qrot(q, rest[body + i * 3u + 1u].xyz), m0, size);
   }
@@ -139,7 +146,8 @@ fn frameOf(up: vec3f, front: vec3f) -> vec4f {
   let palmR = P[HAND_R] + qrot(Q[HAND_R], vec3f(0.085, 0.03, 0.0)); let palmL = P[HAND_L] + qrot(Q[HAND_L], vec3f(0.085, 0.03, 0.0));
   let crown = P[HEAD] + qrot(carried, vec3f(0, 0.16, 0.03));
   let over = crown + vec3f(0.0, 0.42, 0.06);
-  emit(sockets, frameOf(normalize(over - palmL + vec3f(0.02 * noise(t * 0.8), 0, 0.02 * noise(t * 0.7 + 9.0))), vec3f(0, 0, 1)), palmL, m0, size);
+  let shaft = normalize(over - palmL + vec3f(0.02 * noise(t * 0.8), 0, 0.02 * noise(t * 0.7 + 9.0)));
+  emit(sockets, frameOf(shaft, vec3f(0, 0, 1)), palmL + shaft * 0.07, m0, size);
   emit(sockets + 3u, Q[HAND_R], palmR, m0, size);
   emit(sockets + 6u, Q[HAND_L], palmL, m0, size);
   let gaze = normalize(crown - vec3f(0, 0.08, 0) - palmR + vec3f(0, 0, 1e-3));
@@ -154,16 +162,19 @@ const own = (renderer: WebGPURenderer, attribute: StorageInstancedBufferAttribut
   return backend.get(attribute).buffer;
 };
 
-/** Turns a few channels per person into bone matrices, this frame's and the last one's, on the GPU. */
+/** Turns a few channels per person into bone matrices on the GPU. Whoever is drawn as a mesh holds a slot. */
 export class Poser {
-  /** Three matrix rows per bone, then per socket, for every person. */
+  /** Three matrix rows per bone, then per socket, for every slot: this frame's and the last one's, taking turns. */
   readonly bones: StorageInstancedBufferAttribute;
-  readonly before: StorageInstancedBufferAttribute;
   readonly people: StorageInstancedBufferAttribute;
   readonly motion: Float32Array;
   readonly rows: number;
   readonly boneCount: number;
+  /** Where this frame's and last frame's matrices start. */
+  readonly now: N = uniform(0, 'uint');
+  readonly before: N = uniform(0, 'uint');
   private readonly frame: GPUBuffer;
+  private readonly list: GPUBuffer;
   private readonly bind: Promise<void>;
   private run: { pipeline: GPUComputePipeline; group: GPUBindGroup } | null = null;
 
@@ -175,21 +186,22 @@ export class Poser {
     const device = gpuDevice(renderer);
     this.boneCount = assets.parents.length;
     this.rows = (this.boneCount + SOCKETS) * 3;
+    this.before.value = capacity * this.rows;
     this.motion = new Float32Array(capacity * CHANNELS * 4);
     this.people = new StorageInstancedBufferAttribute(this.motion, 4);
-    this.bones = new StorageInstancedBufferAttribute(new Float32Array(capacity * this.rows * 4), 4);
-    this.before = new StorageInstancedBufferAttribute(new Float32Array(capacity * this.rows * 4), 4);
+    this.bones = new StorageInstancedBufferAttribute(new Float32Array(capacity * this.rows * 8), 4);
     const upload = (data: Uint32Array | Float32Array): GPUBuffer => {
       const b = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(b, 0, data as Float32Array<ArrayBuffer>);
       return b;
     };
     const buffers = [upload(assets.motion), upload(new Float32Array(assets.clips.flatMap((c) => [c.first, c.count, c.leg, 0]))), upload(restOf(assets))];
-    this.frame = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.list = upload(new Uint32Array(capacity));
+    this.frame = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.frame, 0, new Uint32Array([0, this.boneCount, assets.moved, assets.frames]));
     device.queue.writeBuffer(this.frame, 20, new Float32Array([assets.reach]));
     this.bind = device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ label: 'pose', code: POSE_WGSL }), entryPoint: 'pose' } }).then((pipeline) => {
-      const entries = [this.frame, ...buffers, own(renderer, this.people), own(renderer, this.bones)].map((buffer, binding) => ({ binding, resource: { buffer } }));
+      const entries = [this.frame, ...buffers, own(renderer, this.people), own(renderer, this.bones), this.list].map((buffer, binding) => ({ binding, resource: { buffer } }));
       this.run = { pipeline, group: device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries }) };
     });
   }
@@ -198,16 +210,23 @@ export class Poser {
     return this.bind;
   }
 
-  /** Pose the first `count` people from `motion`. */
-  update(count: number): void {
+  /** The bone matrices, for shaders of our own. */
+  get buffer(): GPUBuffer {
+    return own(this.renderer, this.bones);
+  }
+
+  /** Pose `count` slots named in `who`; `high` is one past the last slot in use. */
+  update(who: Uint32Array, count: number, high: number): void {
     if (!count || !this.run) return;
     const device = gpuDevice(this.renderer);
+    [this.now.value, this.before.value] = [this.before.value, this.now.value];
     device.queue.writeBuffer(this.frame, 0, new Uint32Array([count]));
     device.queue.writeBuffer(this.frame, 16, new Float32Array([G.time.value]));
     device.queue.writeBuffer(this.frame, 24, new Float32Array([G.wind.value.x, G.wind.value.y]));
-    device.queue.writeBuffer(own(this.renderer, this.people), 0, this.motion as Float32Array<ArrayBuffer>, 0, count * CHANNELS * 4);
+    device.queue.writeBuffer(this.frame, 32, new Uint32Array([this.now.value, this.before.value]));
+    device.queue.writeBuffer(this.list, 0, who as Uint32Array<ArrayBuffer>, 0, count);
+    device.queue.writeBuffer(own(this.renderer, this.people), 0, this.motion as Float32Array<ArrayBuffer>, 0, high * CHANNELS * 4);
     const encoder = device.createCommandEncoder();
-    encoder.copyBufferToBuffer(own(this.renderer, this.bones), 0, own(this.renderer, this.before), 0, count * this.rows * 16);
     const pass = encoder.beginComputePass();
     pass.setPipeline(this.run.pipeline);
     pass.setBindGroup(0, this.run.group);

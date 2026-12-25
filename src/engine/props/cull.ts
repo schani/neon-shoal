@@ -1,13 +1,12 @@
-import { type Camera, Frustum, IndirectStorageBufferAttribute, Matrix4, type OrthographicCamera, StorageBufferAttribute, Vector3, Vector4, WebGPUCoordinateSystem, type WebGPURenderer } from 'three/webgpu';
+import { Frustum, IndirectStorageBufferAttribute, Matrix4, StorageBufferAttribute, Vector3, Vector4, WebGPUCoordinateSystem, type WebGPURenderer } from 'three/webgpu';
 import type { N } from '../nodes';
 import { NO_OCCLUSION, screenInputs } from '../pipeline/screenLight';
 import { atomicAdd, atomicLoad, bitcast, Break, float, Fn, If, instanceIndex, int, ivec2, Loop, Return, storage, uint, uniform, uniformArray, unpackHalf2x16, vec2, vec3, vec4 } from '../pipeline/tsl';
 import { V } from '../pipeline/view';
+import type { SceneView, ViewKind } from '../scene-gpu/views';
 import { EMPTY, type Instances, STRIDE } from './instances';
 import { LEVELS, MODEL_STRIDE, type PropLibrary, type PropStream, STREAMS } from './library';
 
-/** What a view needs from its props. */
-export type ViewKind = 'main' | 'shadow' | 'mirror';
 /** How much coarser than on screen levels may be; smallest radius drawn, in pixels. */
 const VIEWS: Record<ViewKind, readonly [coarser: number, least: number]> = { main: [1, 0.6], shadow: [2, 1], mirror: [2.5, 5] };
 /** Uints per indirect draw. */
@@ -68,14 +67,13 @@ export class PropCull {
     if (at > this.visible.count) console.warn(`props: ${at} draw slots wanted`);
   }
 
-  /** Fill the draw arguments for one camera and a picture of the given height in pixels. */
-  run(renderer: WebGPURenderer, camera: Camera, height: number, kind: ViewKind): void {
+  /** Fill the draw arguments for one view. */
+  run(renderer: WebGPURenderer, { camera, kind, zoom, ortho }: SceneView): void {
     const [coarser, least] = VIEWS[kind];
-    const ortho = (camera as OrthographicCamera).isOrthographicCamera === true;
     this.frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), WebGPUCoordinateSystem);
     this.frustum.planes.forEach((p, i) => this.planes.array[i].set(p.normal.x, p.normal.y, p.normal.z, p.constant));
     this.eye.value.setFromMatrixPosition(camera.matrixWorld);
-    this.zoom.value = (camera.projectionMatrix.elements[5]! * height) / 2;
+    this.zoom.value = zoom;
     this.ortho.value = ortho ? 1 : 0;
     this.coarser.value = coarser;
     this.least.value = least;

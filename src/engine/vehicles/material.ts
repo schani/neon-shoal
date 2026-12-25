@@ -1,0 +1,151 @@
+import { CustomBlending, type ExternalTexture, FrontSide, MeshBasicNodeMaterial, type NodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type StorageBufferAttribute } from 'three/webgpu';
+import {
+  attribute, bool, cameraPosition, cameraViewMatrix, cameraWorldMatrix, float, Fn, interleavedGradientNoise, normalGeometry, normalLocal, positionGeometry, positionPrevious, positionView, positionWorld, property, screenCoordinate,
+  storage, texture, uv, vec3, vec4,
+} from 'three/tsl';
+import type { Fog } from '../fog/fog';
+import type { RadianceVolume } from '../gi/radianceVolume';
+import { G } from '../globals';
+import type { SurfaceLibrary } from '../materials/library';
+import { SurfaceMaterial, surfaceVars } from '../materials/lit';
+import type { N } from '../nodes';
+import type { TextureArray } from '../textures/textureArray';
+import { Coat } from './coats';
+import { vehicleGlass, vehicleMask, vehicleSurface } from './shade.wgsl';
+
+/** vec4 per vehicle: rows of its matrix now and last frame, paint + presence, second paint, glow, state, beat, lamps, corners of its lit room. */
+export const ROWS = 14;
+export const Row = { now: 0, before: 3, paint: 6, paint2: 7, glow: 8, state: 9, beat: 10, lamps: 11, low: 12, high: 13 } as const;
+
+export interface VehicleInputs {
+  gi: RadianceVolume;
+  fog: Fog;
+  surfaces: SurfaceLibrary;
+  art: TextureArray;
+  /** Pictures for the airship's screens. */
+  film: ExternalTexture;
+  /** `ROWS` rows per vehicle. */
+  table: StorageBufferAttribute;
+}
+
+/** Vertex side of both materials: where a craft's triangle is, and what the pixel wants to know about it. */
+class Craft {
+  readonly who: N = attribute('who', 'uint');
+  private readonly rows: N;
+  private readonly facts: N = attribute('facts', 'uint');
+  /** Place and normal in the craft's own frame. */
+  readonly place: N;
+  readonly facing: N;
+  readonly worn: N;
+  readonly coat: N;
+  readonly id: N;
+
+  constructor(table: StorageBufferAttribute) {
+    this.rows = (storage(table, 'vec4') as N).toReadOnly();
+    this.place = (positionGeometry as N).toVarying('vPlace');
+    this.facing = (normalGeometry as N).toVarying('vFacing');
+    const bits = (from: number, n: number): N => this.facts.shiftRight(from).bitAnd((1 << n) - 1).toFloat().div((1 << n) - 1);
+    this.worn = vec4(bits(5, 7), bits(12, 7), bits(19, 6), bits(25, 7)).toVarying('vWorn');
+    this.coat = this.facts.bitAnd(31).toVarying('vCoat');
+    this.id = this.who.toVarying('vCraft');
+  }
+
+  row(i: number, who: N = this.id): N {
+    return this.rows.element(who.mul(ROWS).add(i));
+  }
+
+  position(): N {
+    return Fn(() => {
+      const p: N = (positionGeometry as N).toVar();
+      const n: N = normalGeometry;
+      const at = (r: number): N[] => [0, 1, 2].map((i) => this.row(r + i, this.who).toVar());
+      const apply = (m: N[]): N => vec3(...(m.map((r) => r.xyz.dot(p).add(r.w)) as [N, N, N]));
+      const now = at(Row.now);
+      (normalLocal as N).assign(vec3(...(now.map((r) => r.xyz.dot(n)) as [N, N, N])).add(vec3(0, 1e-6, 0)).normalize());
+      // Lettering floats a little higher the further away it is, clear of coarser paint and the depth buffer's grain.
+      const far: N = apply(now).sub(cameraPosition).length();
+      p.addAssign(n.mul(this.facts.bitAnd(31).equal(Coat.decal).select(far.mul(1.5e-6).add(8e-4).mul(far), float(0))));
+      (positionPrevious as N).assign(apply(at(Row.before)));
+      return apply(now);
+    })();
+  }
+}
+
+const grain = (): N => (interleavedGradientNoise as N)((screenCoordinate as N).xy.add((G.frame as N).toFloat().mod(64).mul(5.588238)));
+const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
+
+/** Everything of a vehicle but its windows. */
+export function bodyMaterial({ gi, surfaces, art, film, table }: VehicleInputs): NodeMaterial {
+  const craft = new Craft(table);
+  const s = surfaceVars();
+  const glow: N = property('vec3', 'vGlow');
+  const m = new SurfaceMaterial(s, gi);
+  m.name = 'vehicles';
+  m.userData.moves = true;
+  m.positionNode = craft.position();
+  const [first, ...others] = [...surfaces.maps, surfaces.noise] as N[];
+  const scans = [texture(first), texture(first), ...others.map((t) => texture(t))];
+  const spin: N = craft.row(Row.beat).w;
+  const mask = (dither: N): N => (vehicleMask as N)(craft.coat, uv(), (uv() as N).dFdx(), (uv() as N).dFdy(), spin, G.time, dither, texture(art.map as N), texture(first));
+  m.maskNode = bool(mask(grain()).and(craft.row(Row.paint).w.greaterThan((interleavedGradientNoise as N)((screenCoordinate as N).yx.add((G.frame as N).toFloat().mod(64).mul(3.237))).mul(0.998))));
+  m.maskShadowNode = bool(mask(float(0.5)).and(craft.row(Row.paint).w.greaterThan(0.5)));
+
+  // Runs first; every other slot reads the variables it fills.
+  m.colorNode = Fn(() => {
+    const away: N = (cameraPosition as N).sub(positionWorld).toVar();
+    const dist: N = away.length().toVar();
+    const rows = [0, 1, 2].map((i) => craft.row(i).xyz.toVar());
+    const inward = (v: N): N => rows[0].mul(v.x).add(rows[1].mul(v.y)).add(rows[2].mul(v.z));
+    const r: N = (vehicleSurface as N)(
+      positionWorld, away.div(dist.max(1e-4)), dist, craft.place, craft.facing.normalize(), inward(turn((positionView as N).dFdx())), inward(turn((positionView as N).dFdy())), uv(), (uv() as N).dFdx(), (uv() as N).dFdy(), craft.coat, craft.worn,
+      craft.row(Row.paint).xyz, craft.row(Row.paint2).xyz, craft.row(Row.glow).xyz, craft.row(Row.state), craft.row(Row.beat), craft.row(Row.lamps), craft.row(Row.low).xyz, craft.row(Row.high).xyz, ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, craft.row(Row.paint2).w, grain(), ...scans, texture(art.map as N), texture(film as N),
+    ).toVar();
+    const [a, b, c, d] = [0, 1, 2, 3].map((i) => r.element(i).toVar()) as [N, N, N, N];
+    s.albedo.assign(a.xyz);
+    s.metal.assign(a.w);
+    s.normal.assign(b.xyz);
+    s.rough.assign(b.w);
+    glow.assign(c.xyz);
+    s.ao.assign(c.w);
+    s.f0.assign(d.xyz);
+    s.soft.assign(d.w);
+    return vec4(s.albedo, 1);
+  })();
+  m.normalNode = (cameraViewMatrix as N).mul(vec4(s.normal, 0)).xyz.normalize();
+  m.emissiveNode = glow;
+  return m;
+}
+
+/** Windows: a dark tint, grime along the seals, rain, and the city in them. */
+export function glassMaterial({ gi, fog, surfaces, table }: VehicleInputs): NodeMaterial {
+  const craft = new Craft(table);
+  const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: FrontSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
+  m.positionNode = craft.position();
+  const noise = surfaces.noise as N;
+  const first = surfaces.maps[0] as N;
+  const cover: N = property('float', 'gCover');
+  m.colorNode = Fn(() => {
+    const away: N = (cameraPosition as N).sub(positionWorld).toVar();
+    const dist: N = away.length().toVar();
+    const view: N = away.div(dist.max(1e-4)).toVar();
+    const rows = [0, 1, 2].map((i) => craft.row(i).xyz.toVar());
+    const inward = (v: N): N => rows[0].mul(v.x).add(rows[1].mul(v.y)).add(rows[2].mul(v.z));
+    const r: N = (vehicleGlass as N)(positionWorld, view, dist, craft.place, craft.facing.normalize(), inward(turn((positionView as N).dFdx())), inward(turn((positionView as N).dFdy())), craft.worn, craft.row(Row.state), craft.row(Row.lamps).z, craft.row(Row.lamps).w, ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, texture(noise), texture(first)).toVar();
+    const [a, b, lights] = [0, 1, 2].map((i) => r.element(i).toVar()) as [N, N, N];
+    const n: N = a.xyz;
+    const nv: N = n.dot(view).clamp(0.02, 1).toVar();
+    const f: N = nv.oneMinus().pow(5).mul(0.94).add(0.06).toVar();
+    const lamps = gi.lamps.shade({ position: positionWorld, normal: n, view, rough: a.w, f0: vec3(0.05) });
+    const mirror: N = gi.reflection((positionWorld as N).add(n.mul(0.12)), view.negate().reflect(n).normalize(), a.w).add(lights.xyz);
+    const around: N = gi.irradiance(positionWorld, n).add(lamps.diffuse).toVar();
+    // Misted panes glow with the light behind them.
+    const inside: N = craft.row(Row.state).x.lessThan(0.55).select(vec3(1, 0.74, 0.44), vec3(0.82, 1, 0.9)).mul(craft.row(Row.lamps).z).mul(0.16);
+    const film: N = vec3(0.075, 0.068, 0.058).mul(around).mul(b.y).add(inside.add(around.mul(0.12)).mul(b.z));
+    const there: N = craft.row(Row.paint).w;
+    cover.assign(f.oneMinus().mul(b.x.oneMinus()).mul(b.y.oneMinus()).mul(b.z.oneMinus()).oneMinus().mul(there));
+    const c: N = mirror.mul(f).add(lamps.specular).add(film).mul(there);
+    return fog.transparent(c, positionWorld).sub(fog.transparent(vec3(0), positionWorld).mul(cover.oneMinus())).clamp(0, 60);
+  })();
+  m.opacityNode = cover;
+  return m;
+}

@@ -239,7 +239,7 @@ export class Pipeline {
 
   /** From far away reflections cover too few pixels to pay for the trace. */
   private reflective(camera: PerspectiveCamera): boolean {
-    return G.street.value > 0.05 || camera.position.distanceTo(G.focus.value as Vector3) < 190;
+    return G.street.value > 0.05 || camera.position.distanceTo(G.focus.value as Vector3) * G.lens.value < 190;
   }
 
   private optics(): Optics {
@@ -252,6 +252,7 @@ export class Pipeline {
     this.film.update(this.renderer, lens.grade, dt);
     // From above, streets are small and roofs are dark: open up a little.
     this.exposure.setBias(lens.exposure + this.film.key + ABOVE * (1 - G.street.value) * G.night.value);
+    this.exposure.setBalance(this.film.balance);
     optics.glare.value = lens.glare;
     optics.streak.value = this.features.streaks ? 1 : 0;
     optics.vignette.value = lens.vignette;

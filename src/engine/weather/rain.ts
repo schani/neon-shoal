@@ -24,18 +24,28 @@ function lightMaterial(name: string): NodeMaterial {
 }
 
 const HIDDEN: N = vec4(0, 0, -2, 1);
+/** Share of a splash's clock its droplets fly, as a divisor. */
+const CROWN = 9;
+/** Metres within which lamps light splashes one by one. */
+const LAMPS = 18;
 const seedOf = (salt: number): N => hash33(vec3(float(instanceIndex.mod(4096)), float(instanceIndex.div(4096)).add(salt), salt * 1.7));
 
-/** Clip-space ribbon from a to b, at least `minPx` wide so it never shimmers. Returns (clip, how much of a pixel it covers). */
+/**
+ * Clip-space ribbon from a to b. A few pixels wide at least, so that a tent across it lights every pixel row alike and a thin line stays unbroken.
+ * `thin`: share of that width the drop really fills.
+ */
 const ribbon = (a: N, b: N, width: N, pixel: N, t: N, s: N): { clip: N; thin: N } => {
   const pa: N = cameraViewMatrix.mul(vec4(a, 1)).xyz.toVar();
   const pb: N = cameraViewMatrix.mul(vec4(b, 1)).xyz.toVar();
   const at: N = mix(pa, pb, t).toVar();
   const side: N = pb.sub(pa).cross(at).normalize();
   const px: N = at.z.negate().max(0.1).mul(pixel).toVar();
-  const w: N = max(width, px.mul(1.25)).toVar();
+  const w: N = max(width, px.mul(2.6)).toVar();
   return { clip: cameraProjectionMatrix.mul(vec4(at.add(side.mul(w.mul(s))), 1)), thin: width.div(w) };
 };
+
+/** Brightness across a ribbon. */
+const tent = (): N => uv().x.sub(0.5).abs().mul(-2).add(1);
 
 /** Falling streaks, splashes where they land, and drips from the eaves. */
 export class Rain {
@@ -43,6 +53,8 @@ export class Rain {
   private readonly view: N = u(0.6);
   /** Radians per pixel. */
   private readonly pixel: N = this.view.div(screenSize.y);
+  /** Seconds the shutter stays open: a frame, within reason. */
+  private readonly shutter: N = u(0.016);
   /** Distance fallen by a drop since the start. */
   private readonly fallen: N = u(new Vector3());
   private readonly ahead: N = u(new Vector3());
@@ -83,7 +95,7 @@ export class Rain {
         glow.assign(this.gi.lamps.air(p, toEye.negate(), float(0.4)).mul(smoothstep(15, 10, gap)).mul(5));
       });
     }
-    return this.gi.inscatter(p).mul(2.6).add(glow).add(G.skyHorizon.mul(0.4)).add(G.sunColor.mul(back).mul(0.3)).add(vec3(0.6, 0.7, 1).mul(G.flash).mul(0.6));
+    return this.gi.inscatter(p).mul(1.7).add(glow.mul(1.5)).add(G.skyHorizon.mul(G.night.mul(-0.25).add(0.4))).add(G.sunColor.mul(back).mul(0.3)).add(vec3(0.6, 0.7, 1).mul(G.flash).mul(0.6));
   }
 
   private streaks(far: boolean): NodeMaterial {
@@ -105,7 +117,7 @@ export class Rain {
       const p: N = r.mul(size).add(drift).sub(origin).mod(size).add(origin).toVar();
       const v: N = vec3(G.wind.x.mul(0.75), speed.mul(-15), G.wind.y.mul(0.75)).normalize();
       const dist: N = p.sub(cameraPosition).length().toVar();
-      const length: N = far ? dist.mul(this.pixel).mul(s.y.mul(14).add(12)) : s.y.mul(0.5).add(0.5);
+      const length: N = far ? dist.mul(this.pixel).mul(s.y.mul(14).add(12)) : s.y.mul(0.5).add(0.5).max(this.shutter.mul(speed).mul(18));
       const { clip, thin } = ribbon(p, p.sub(v.mul(length)), float(0.0045), this.pixel, uv().y, uv().x.sub(0.5));
       const open: N = p.y.sub(length).greaterThan(this.roofs.at(p.xz).add(0.05));
       const fade: N = exp(dist.mul(G.fogDensity).mul(-1.4)).mul(smoothstep(0.6, 2, dist));
@@ -116,19 +128,21 @@ export class Rain {
       return open.select(clip, HIDDEN);
     })();
     const along: N = uv().y;
-    m.colorNode = vec4(tone.mul(smoothstep(0, 0.25, along).mul(smoothstep(1, 0.5, along)).mul(uv().x.sub(0.5).abs().mul(-2).add(1).mul(1.6).min(1))), 1);
+    m.colorNode = vec4(tone.mul(smoothstep(0, 0.25, along).mul(smoothstep(1, 0.5, along)).mul(tent()).mul(0.85)), 1);
     return m;
   }
 
+  /** Droplets thrown up where a drop lands, for a frame or two, wherever a lamp catches them. */
   private splashes(): NodeMaterial {
     const m = lightMaterial('rain-splash');
     const strength: N = u(0);
     m.userData.strength = strength;
     const tone: N = varying(vec3(0));
     const life: N = varying(float(0));
+    const seed: N = varying(vec3(0));
     m.vertexNode = F(() => {
       const r: N = seedOf(41).toVar();
-      const clock: N = G.time.mul(r.y.mul(0.8).add(2.2)).add(r.x.mul(9)).toVar();
+      const clock: N = G.time.mul(r.y.mul(1.6).add(1.6)).add(r.x.mul(9)).toVar();
       const age: N = clock.fract().toVar();
       const j: N = hash22(vec2(float(instanceIndex), clock.floor().mod(83))).toVar();
       const half = 17;
@@ -136,21 +150,34 @@ export class Rain {
       const xz: N = centre.add(j.sub(0.5).mul(half * 2)).toVar();
       const y: N = this.roofs.at(xz).toVar();
       const dist: N = vec3(xz.x, y, xz.y).sub(cameraPosition).length().toVar();
-      const size: N = r.z.mul(0.09).add(0.06).mul(age.mul(0.9).add(0.35)).max(dist.mul(this.pixel).mul(1.5));
+      const real: N = j.x.mul(29).fract().pow(3).mul(0.13).add(0.03).toVar();
+      const size: N = real.max(dist.mul(this.pixel).mul(4)).toVar();
       const base: N = cameraViewMatrix.mul(vec4(xz.x, y.add(0.015), xz.y, 1)).xyz;
-      const corner: N = vec3(uv().x.sub(0.5).mul(2.1), uv().y, 0).mul(size);
-      life.assign(age);
-      tone.assign(this.light(vec3(xz.x, y.add(0.25), xz.y)).mul(strength).mul(smoothstep(half * 1.7, half, dist)).mul(exp(dist.mul(G.fogDensity).negate())));
-      return y.lessThan(cameraPosition.y.add(0.5)).select(cameraProjectionMatrix.mul(vec4(base.add(corner), 1)), HIDDEN);
+      const corner: N = vec3(uv().x.sub(0.5).mul(1.6), uv().y, 0).mul(size);
+      life.assign(age.mul(CROWN));
+      seed.assign(vec3(j, r.x));
+      const at: N = vec3(xz.x, y.add(0.1), xz.y).toVar();
+      const lit: N = vec3(0).toVar();
+      If(dist.lessThan(LAMPS).and(age.lessThan(1 / CROWN)), () => {
+        lit.assign(this.gi.lamps.air(at, at.sub(cameraPosition).normalize(), float(0.3)).mul(smoothstep(LAMPS, LAMPS * 0.6, dist)).mul(9));
+      });
+      tone.assign(lit.mul(strength).mul(real.div(size).pow(1.5)));
+      return y.lessThan(cameraPosition.y.add(0.5)).and(age.lessThan(1 / CROWN)).and(tone.dot(vec3(1)).greaterThan(0.004)).select(cameraProjectionMatrix.mul(vec4(base.add(corner), 1)), HIDDEN);
     })();
     m.colorNode = F(() => {
-      // A ring seen at a slant, widening, with beads flung up from it.
-      const p: N = vec2(uv().x.sub(0.5).mul(2), uv().y);
-      const wide: N = life.sqrt().mul(0.85).add(0.1).toVar();
-      const rim: N = smoothstep(0.22, 0.02, vec2(p.x.div(wide), p.y.sub(0.14).mul(7).div(wide.add(0.2))).length().sub(1).abs());
-      const arc: N = life.mul(life.oneMinus()).mul(3.4).toVar();
-      const bead = (x: number, h: number): N => smoothstep(0.09, 0.02, vec2(p.x.sub(life.mul(x)), p.y.sub(arc.mul(h).add(0.12))).length());
-      return vec4(tone.mul(rim.mul(0.35).add(bead(-0.7, 0.6)).add(bead(0.25, 0.9)).add(bead(0.8, 0.45))).mul(life.oneMinus()).mul(1.3), 1);
+      const p: N = vec2(uv().x.sub(0.5).mul(1.6), uv().y).toVar();
+      const sum: N = float(0).toVar();
+      for (let i = 0; i < 4; i++) {
+        const q: N = seed.mul(vec3(17 + i * 5.3, 31 + i * 7.9, 11 + i * 3.7)).fract().toVar();
+        // The stretch of its path a droplet covers while the shutter is open.
+        const aim: N = vec2(q.x.sub(0.5).mul(1.1), q.y.mul(0.5).add(0.4)).toVar();
+        const from: N = aim.mul(life.mul(0.55).add(0.06)).toVar();
+        const along: N = aim.mul(0.36).toVar();
+        const t: N = p.sub(from).dot(along).div(along.dot(along)).clamp(0, 1).toVar();
+        const off: N = p.sub(from).sub(along.mul(t)).length().div(q.z.mul(0.035).add(0.03));
+        sum.addAssign(exp(off.mul(off).negate()).mul(t.mul(-0.7).add(1)).mul(q.z.mul(0.8).add(0.2)));
+      }
+      return vec4(tone.mul(sum).mul(life.oneMinus().max(0)), 1);
     })();
     return m;
   }
@@ -176,19 +203,20 @@ export class Rain {
       const t: N = G.time.mul(s.y.mul(0.5).add(0.6)).add(s.z.mul(20)).fract().mul(1.4).toVar();
       const y: N = eave.sub(0.35).sub(t.mul(t).mul(4.9)).toVar();
       const p: N = vec3(at.x, y, at.y).toVar();
-      const stretch: N = t.mul(0.32).add(0.03);
+      const stretch: N = t.mul(this.shutter.mul(11).max(0.32)).add(0.03);
       const { clip, thin } = ribbon(p, p.add(vec3(0, stretch, 0)), float(0.011), this.pixel, uv().y, uv().x.sub(0.5));
       const dist: N = p.sub(cameraPosition).length();
       tone.assign(this.light(p).mul(strength).mul(thin.mul(3).min(1)).mul(smoothstep(half * 1.6, half * 0.8, dist)));
       return height.greaterThan(1.2).and(y.greaterThan(ground)).select(clip, HIDDEN);
     })();
-    m.colorNode = vec4(tone.mul(smoothstep(0.5, 0.1, uv().x.sub(0.5).abs())).mul(uv().y.oneMinus().mul(0.8).add(0.2)), 1);
+    m.colorNode = vec4(tone.mul(tent()).mul(smoothstep(0, 0.2, uv().y)).mul(uv().y.oneMinus()), 1);
     return m;
   }
 
   update(dt: number, camera: PerspectiveCamera): void {
     const rain = G.rain.value as number;
     const wet = G.wet.value as number;
+    this.shutter.value = Math.min(dt, 1 / 24);
     const fall = this.fallen.value as Vector3;
     fall.x += G.wind.value.x * 0.75 * dt;
     fall.y -= 15 * dt;
@@ -203,7 +231,7 @@ export class Rain {
     this.parts.forEach((p, i) => {
       const k = shares[i]!;
       p.mesh.visible = k > 0.01;
-      p.mesh.count = Math.max(1, Math.floor(p.count * Math.min(1, k * 0.85 + 0.15)));
+      p.mesh.count = Math.max(1, Math.floor(p.count * Math.min(1, k * 0.95 + 0.05)));
       p.strength.value = Math.min(1, k * 3) * (0.55 + 0.45 * k);
     });
   }

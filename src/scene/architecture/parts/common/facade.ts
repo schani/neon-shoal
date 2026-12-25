@@ -42,39 +42,6 @@ export function pane(w: MeshWriter, h: Hole, z: number, seed: number, power = 0.
   else if (power > 0 && seed > 0.4) w.emit((h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, z + 0.45, 0xffb070, power);
 }
 
-export interface WindowLook {
-  frame: number;
-  /** Extra glazing bars: panes across and down. */
-  cols?: number;
-  rows?: number;
-  /** Colour of a projecting sill, if any. */
-  sill?: number;
-  deep?: number;
-  power?: number;
-  /** Always lit, 0..1. */
-  glow?: number;
-}
-
-/** Glass, glazing bars and sill for a hole made by `holedWall`. */
-export function windowUnit(w: MeshWriter, h: Hole, seed: number, look: WindowLook, z = 0): void {
-  const back = z - (look.deep ?? 0.18);
-  w.stream('core');
-  pane(w, h, back, seed, look.power, look.frame, look.glow);
-  const { cols = 1, rows = 1 } = look;
-  w.surface(Mat.metal, look.frame);
-  const t = 0.05;
-  const f = back + 0.04;
-  for (let i = 1; i < cols; i++) {
-    const x = h.x0 + ((h.x1 - h.x0) * i) / cols;
-    w.rect(x - t / 2, h.y0, x + t / 2, h.y1, f);
-  }
-  for (let i = 1; i < rows; i++) {
-    const y = h.y0 + ((h.y1 - h.y0) * i) / rows;
-    w.rect(h.x0, y - t / 2, h.x1, y + t / 2, f);
-  }
-  if (look.sill !== undefined) w.surface(Mat.concrete, look.sill).box(h.x0 - 0.1, h.y0 - 0.1, z, h.x1 + 0.1, h.y0, z + 0.12);
-}
-
 /** Door leaf for a hole reaching the ground, with a lamp above and an anchor for people. */
 export function doorUnit(w: MeshWriter, h: Hole, color: number, lamp: number, z = 0, deep = 0.18): void {
   const back = z - deep;

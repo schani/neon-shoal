@@ -2,7 +2,7 @@ import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, type P
 import { exp, float, Fn, fract, If, int, ivec3, localId, log, Loop, mix, Return, smoothstep, texture3D, textureStore, uniform, uvec3, vec2, vec3, vec4, workgroupId } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
-import type { N } from '../nodes';
+import { finite, type N } from '../nodes';
 import { SKY } from '../sky/skyState';
 import { airTint, baseDensity, phase } from './air';
 
@@ -14,6 +14,8 @@ const NOISE = 32;
 const CELL_WIDTH = 0.008;
 /** How much brighter sun and moon shafts are than physics allows. */
 const SHAFTS = 2.4;
+
+const BLUE_AIR: N = vec3(0.84, 1, 1.2);
 
 const u = (v: unknown): N => (uniform as N)(v);
 
@@ -128,11 +130,13 @@ export class Froxels {
       const sigma: N = baseDensity(y).mul(patches.mul(1.1).add(0.45)).add(G.fogDensity.mul(low.add(canyon)).mul(patches.mul(1.5).add(0.25))).toConst();
       const away: N = pos.sub(this.now.pos).toConst();
       const ray: N = away.normalize().toConst();
-      const beam: N = G.sunColor.mul(gi.sunVisibility(pos)).mul(phase(ray.dot(G.sunDir)).mul(SHAFTS));
+      const beam: N = G.sunColor.mul(gi.sunVisibility(pos)).mul(phase(ray.dot(G.sunDir)).mul(SHAFTS)).mul(SKY.cover.mul(-0.9).add(1));
       const lamps: N = gi.lamps.air(pos, ray, away.length().mul(CELL_WIDTH).max(0.3));
-      const out: N = vec4(light.rgb.add(beam).add(lamps).mul(airTint).mul(sigma), sigma);
+      // By day blue air gathers behind the subject, never in front of it.
+      const blue: N = SKY.aerial.mul(smoothstep(0.75, 1.5, away.length().div(G.focus.distance(this.now.pos).max(40)))).toConst();
+      const out: N = vec4(light.rgb.add(beam).add(lamps).mul(airTint).mul(sigma).add(G.fogColor.mul(BLUE_AIR).mul(blue)), sigma.add(blue));
       const past = before(seen);
-      textureStore(this.fresh, uvec3(id), mix(out, past.old, past.known.select(float(0.88), float(0))));
+      textureStore(this.fresh, uvec3(id), finite(mix(out, past.old, past.known.select(float(0.88), float(0)))));
     })()
       .computeKernel([4, 4, 4])
       .setName('fog.inject');

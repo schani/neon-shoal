@@ -17,7 +17,7 @@ export const foamOn = (noise: StorageTexture, xz: N, slope: N, fold: N, ripple: 
   const reach: N = lap.mul(0.12).add(0.1).add(SKY.swell.mul(0.3)).toVar();
   const wide: N = pixel.mul(1.2).toVar();
   const edge: N = gap.min(shore.abs().add(0.12)).add(froth.sub(0.5).mul(0.14)).toVar();
-  const line: N = smoothstep(reach.add(wide), reach.mul(0.35), edge).mul(smoothstep(0.32, 0.6, froth).mul(0.5).add(0.42));
+  const line: N = smoothstep(reach.add(wide), reach.mul(0.35), edge).mul(smoothstep(0.32, 0.6, froth).mul(0.5).add(0.42)).mul(smoothstep(0.35, 0.05, pixel).mul(0.45).add(0.2).add(SKY.swell.mul(0.35)));
   // Left behind as the water draws back, drifting out and breaking up.
   const age: N = G.time.mul(0.16).add(slow.mul(0.31)).fract().toVar();
   const trail: N = smoothstep(wide.add(0.07), 0, gap.sub(age.mul(0.9).add(0.25)).abs()).mul(smoothstep(0.42, 0.62, froth)).mul(age.oneMinus()).mul(smoothstep(0, 0.12, age)).mul(0.4);

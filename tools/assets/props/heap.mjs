@@ -1,11 +1,15 @@
-/** A market heap: many copies of a few small things piled in a 0.4 × 0.3 m mound. */
+/** Copies of a few things piled up: in a 0.4 × 0.3 m mound, or each at its own [x, y, z, yaw, tilt, scale], degrees. */
 import { MeshoptSimplifier as sim } from 'meshoptimizer';
 
 await sim.ready;
 const TAU = Math.PI * 2;
 
 export function heap({ parts }, e) {
-  const { n, each, r, parts: names } = e.heap;
+  const { n, each, r, parts: names, at: spots } = e.heap;
+  if (spots) {
+    const light = parts.map((s) => reduced(s, s.position, each));
+    return spots.flatMap(([x, y, z, yaw, tilt, scale]) => light.map((s) => moved(s, [x, y, z], (yaw / 360) * TAU, (tilt / 360) * TAU, scale)));
+  }
   const kinds = names ? names.map((s) => parts.filter((p) => p.name.endsWith(s))) : [parts];
   const items = kinds.map((list) => list.map((s) => centred(s, each)));
   let seed = 7;
@@ -31,7 +35,10 @@ function centred(s, triangles) {
     for (let i = k; i < s.position.length; i += 3) [lo, hi] = [Math.min(lo, s.position[i]), Math.max(hi, s.position[i])];
     return (lo + hi) / 2;
   });
-  const position = s.position.map((v, i) => v - c[i % 3]);
+  return reduced(s, s.position.map((v, i) => v - c[i % 3]), triangles);
+}
+
+function reduced(s, position, triangles) {
   const [index] = sim.simplify(Uint32Array.from(s.index), position, 3, triangles * 3, 1, []);
   return { ...s, position, index };
 }
