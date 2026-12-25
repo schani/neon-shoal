@@ -78,7 +78,7 @@ export const concrete = (w: MeshWriter, k: Look): MeshWriter => w.surface(k.fram
 export const rust = (w: MeshWriter): MeshWriter => w.surface(Mat.rust, 0x7a5a45, { wear: 0.9 });
 
 /** Grow lamps seen through wet glass: magenta, or a plain warm white. */
-export const GROW = 0xff8adf;
+export const GROW = 0xff74d8;
 export const PLAIN = 0xffeed8;
 export const DARK = 0x3c443c;
 /** Lamp of a greenhouse; `t` 0..1. Every grower swears by one kind. */

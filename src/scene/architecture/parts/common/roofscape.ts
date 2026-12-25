@@ -105,6 +105,8 @@ export function alongEdges(w: MeshWriter, c: RoofCtx, taken: readonly number[] =
       const kind = r(2) < 0.4 ? 'pipe' : r(2) < 0.7 ? 'pipe_pvc' : 'pipe_thin';
       for (let i = 0; i < 1 + Math.floor(3 * r(3)); i++) w.run(kind, [[0.5, 0.12 + 0.13 * i, z + 0.05], [l - 0.5 - i * 0.3, 0.12 + 0.13 * i, z + 0.05]], { seed: r(7 + i), wear: 0.9 });
     } else if (t < 0.62) for (let i = 0; i < 1 + Math.floor(2.6 * r(2)) && m + i * 1.05 < l - 0.6; i++) w.prop('ac_condenser', m + i * 1.05, 0.04, z - 0.5, { yaw: Math.PI, seed: r(7 + i), wear: 0.6 + 0.4 * r(8 + i) });
+    // Somebody comes up here to look over the edge.
+    if (c.edges[e] === 'open' && r(20) < 0.35) w.push().translate(0.8 + (l - 1.6) * r(21), 1, -0.35).rotate('y', Math.PI).anchor('counter', 0, 0, 0).pop();
     if (r(12) < 0.42) {
       for (let i = 0; i < 1 + Math.floor(2.4 * r(13) ** 2); i++) w.prop('antenna_tv', Math.min(l - 0.4, 0.5 + (l - 1) * r(14) + i * 0.8), 0, z + 0.05, { yaw: r(15 + i) * 6.3, scale: 0.8 + 0.5 * r(17 + i), wear: 0.8, seed: r(16 + i) });
     } else if (r(12) < 0.62) for (let i = 0; i < 1 + Math.floor(2 * r(13)); i++) dish(w, Math.min(l - 0.4, 0.5 + (l - 1) * r(14) + i * 0.85), 0.05, z, 0.3 + 0.25 * r(17), r(15) * 6.3);

@@ -248,7 +248,7 @@ export function creeper(w: MeshWriter, wide: number, high: number, coat: Coat, s
       const fit = (s: number) => Math.min(s, 0.24 + room * 1.5);
       if (v > 0.2) {
         leafSurface(w, 'cluster', species(CREEPER, q(5)), lit(color, 0.42 + 0.14 * q(4)));
-        coatCard(w, x + 0.15 * (q(6) - 0.5), y, z + 0.02, q(6) * 6.3, fit(0.8), 0, 0, 0.04);
+        coatCard(w, x + 0.15 * (q(6) - 0.5), y, z + 0.02, q(6) * 6.3, fit(0.8 + 0.3 * v), 0, 0, 0.04);
       }
       // The top of a cushion is in the light, its underside in its own shadow.
       const bright = Math.max(0.5, Math.min(1.25, 0.76 - 0.42 * gy + 0.8 * (t - 0.2))) * (0.8 + 0.4 * q(4));

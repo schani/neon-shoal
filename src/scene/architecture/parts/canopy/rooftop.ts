@@ -298,7 +298,7 @@ function tunnel(w: MeshWriter, k: Look, a: number, hz: number, r: Rnd): void {
       // Slack between the hoops, inside and out.
       for (const [u, v, f] of [[x0, m, 0], [m, x1, 1]] as const) {
         const [ya, za, yb, zb, yc, zc, yd, zd] = f ? [p0, q0, y0, z0, y1, z1, p1, q1] : [y0, z0, p0, q0, p1, q1, y1, z1];
-        if (lamp !== null) w.surface(Mat.glasshouse, lamp, { wear: 1, seed: s, glow: 0.42 });
+        if (lamp !== null) w.surface(Mat.glasshouse, lamp, { wear: 1, seed: s, glow: 0.9 });
         w.quad([v, yb, zb], [u, ya, za], [u, yd, zd], [v, yc, zc], lamp === null ? undefined : [(2 * i + f + 1) * 0.62, j * 0.575, (2 * i + f) * 0.62, (j + 1) * 0.575]);
         if (lamp === null) w.quad([u, ya - 0.01, za], [v, yb - 0.01, zb], [v, yc - 0.01, zc], [u, yd - 0.01, zd]);
       }

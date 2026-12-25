@@ -62,14 +62,14 @@ const EVENTS: readonly EventRule<Built>[] = [
 ];
 
 const F = {
-  shaft: { what: 'shaft', chance: 0.4, width: [0.9, 1.7], storeys: [4, 16], from: 'ground', opening: 'shaft', clears: true, inset: [0.4, 0.7] },
-  slot: { what: 'slot', chance: 0.9, on: ['front'], width: [0.62, 1.05], storeys: [2, 5], share: 0.85, opening: 'slot', clears: true, inset: [0.45, 0.8] },
-  slit: { what: 'slit', chance: 0.85, on: ['front'], width: [0.5, 0.9], storeys: [3, 7], share: 0.8, opening: 'slit', clears: true, inset: [0.5, 0.9] },
-  deck: { what: 'deck', chance: 1, on: ['front'], bays: [2, 9], storeys: [1, 3], share: 0.72 },
+  shaft: { what: 'shaft', chance: 0.5, width: [0.9, 2.5], storeys: [4, 16], from: 'ground', opening: 'shaft', clears: true, inset: [0.4, 0.7] },
+  slot: { what: 'slot', chance: 0.9, on: ['front'], width: [0.6, 1.3], storeys: [2, 6], share: 0.85, opening: 'slot', clears: true, inset: [0.45, 0.8] },
+  slit: { what: 'slit', chance: 0.85, on: ['front'], width: [0.5, 1.5], storeys: [3, 8], share: 0.8, opening: 'slit', clears: true, inset: [0.5, 0.9] },
+  deck: { what: 'deck', chance: 1, on: ['front'], bays: [3, 9], storeys: [1, 4], share: 0.84 },
   bow: { what: 'bow', chance: 1, on: ['front'], width: [1.9, 3.1], storeys: [2, 6], share: 0.82, clears: true },
   brow: { what: 'brow', chance: 0.8, on: ['front', 'side'], bays: [2, 9], storeys: [1, 1], share: 0.55 },
   ribs: { what: 'ribs', chance: 0.8, on: ['front'], bays: [3, 9], storeys: [3, 12], share: 0.9 },
-  field: { what: 'field', chance: 0.8, on: ['front'], width: [1.4, 3.4], storeys: [1, 4], share: 0.6, clears: true, inset: [0.2, 0.7] },
+  field: { what: 'field', chance: 0.8, on: ['front'], width: [1.4, 4.4], storeys: [2, 7], share: 0.7, clears: true, inset: [0.2, 0.7] },
   /** Windows of a row, or one above the other, drawn together by a field of the second colour. */
   stripe: { what: 'stripe', chance: 0.75, on: ['front', 'side'], bays: [2, 6], storeys: [1, 3], share: 0.6 },
   strip: { what: 'strip', chance: 0.6, on: ['front', 'side'], width: [1.7, 2.7], storeys: [3, 9], share: 0.75 },
@@ -110,11 +110,11 @@ const family = (middle: readonly Z[], features: readonly FeatureRule<Built>[], a
 export const RULES: Readonly<Record<Kind, R>> = {
   ribbon: family(
     [
-      [{ bay: [1.1, 2.3], uneven: 0.6, pier: [0.08, 0.4], order: 'columns', across: true, fill: [['pane', 12], [null, 1.2]] }, 5],
+      [{ bay: [1.1, 2.3], uneven: 0.6, pier: [0.06, 0.24], order: 'columns', across: true, fill: [['pane', 12], [null, 0.8]] }, 7],
       [ROOMS, 1.2],
     ],
     [F.stripe, F.brow, { ...F.shaft, on: ['front', 'side'] }, { ...F.bow, chance: 0.3 }, { ...F.field, chance: 0.4 }],
-    0.58,
+    0.5,
   ),
   slots: family(
     [
@@ -123,7 +123,7 @@ export const RULES: Readonly<Record<Kind, R>> = {
     ],
     [F.slot, { ...F.slot, share: 0.7 }, { ...F.slot, chance: 0.8, storeys: [3, 8] }, F.ribs, { ...F.strip, chance: 0.5 }],
   ),
-  pairs: family([[ROOMS, 4], [{ ...ROOMS, bay: [1.6, 2.4], order: 'free', fill: [['sash', 3], ['slim', 2], ['french', 2], ['high', 1.4], ['tall', 1.4], ['round', 1], [null, 1]] }, 2]], [F.strip, F.stripe, { ...F.brow, chance: 0.5 }, { ...F.shaft, on: ['front', 'side'] }, { ...F.field, chance: 0.5 }]),
+  pairs: family([[ROOMS, 4], [{ ...ROOMS, bay: [1.6, 2.4], order: 'free', fill: [['sash', 3], ['slim', 2], ['french', 2], ['high', 1.4], ['tall', 1.4], ['round', 1], [null, 1]] }, 2]], [{ ...F.field, chance: 0.6, storeys: [4, 12], width: [1, 2.4] }, { ...F.shaft, on: ['front', 'side'] }, F.strip, F.stripe, { ...F.brow, chance: 0.5 }]),
   decks: family(
     [
       [{ bay: [2.1, 3.3], uneven: 0.6, pier: [0.4, 1.1], order: 'columns', odd: 0.24, align: [0.1, 0.9], fill: [['entry', 5], ['sash', 2.4], ['wide', 1.6], ['high', 1.2], ['bath', 0.8]] }, 4],
@@ -132,13 +132,13 @@ export const RULES: Readonly<Record<Kind, R>> = {
     [F.deck, { ...F.deck, bays: [1, 4], share: 0.6 }, { ...F.deck, chance: 0.8, bays: [2, 5], storeys: [1, 2], share: 0.5 }, F.strip, { ...F.shaft, on: ['front', 'side'] }, { ...F.field, chance: 0.4 }],
   ),
   bows: family([[{ bay: [1.6, 2.8], uneven: 0.8, pier: [0.5, 1.2], order: 'columns', odd: 0.2, align: [0, 1], fill: [['bath', 2.4], ['round', 1.6], ['sash', 2], ['high', 1.6], ['tall', 1], [null, 2]] }, 1]], [F.bow, { ...F.bow, chance: 0.75, storeys: [2, 4], share: 0.7 }, F.stripe, { ...F.shaft, chance: 0.4 }, { ...F.field, chance: 0.5 }]),
-  blind: family([[{ bay: [1.4, 2.6], uneven: 0.8, pier: [0.5, 1.4], order: 'free', align: [0, 1], fill: [['round', 2], ['bath', 1.6], [null, 4], ['high', 1.8], ['sash', 1.2], ['wide', 1]] }, 1]], [F.slit, F.field, { ...F.field, chance: 0.7, storeys: [1, 2] }, { ...F.brow, chance: 0.4 }], 0.5),
+  blind: family([[{ bay: [1.4, 2.6], uneven: 0.8, pier: [0.5, 1.4], order: 'free', align: [0, 1], fill: [['round', 2], ['bath', 1.6], [null, 4], ['high', 1.8], ['sash', 1.2], ['wide', 1]] }, 1]], [F.slit, F.field, { ...F.field, chance: 0.7, storeys: [1, 3] }, { ...F.brow, chance: 0.4 }], 0.5),
   screens: family(
     [
       [{ bay: [1.9, 3], uneven: 0.6, pier: [0.25, 0.7], order: 'free', align: [0.1, 0.9], fill: [['screen', 3], ['loggia', 3], ['sash', 1.8], ['tall', 1.2], ['high', 1], ['wide', 1], ['bath', 0.7]] }, 4],
       [{ bay: [2.4, 3.6], uneven: 0.5, pier: [0.3, 0.6], order: 'columns', odd: 0.3, align: [0.2, 0.8], fill: [['loggia', 4], ['screen', 2], ['wide', 2]] }, 2],
     ],
-    [{ ...F.shaft, chance: 0.9, on: ['front', 'side'] }, { ...F.field, chance: 0.4 }, { ...F.strip, chance: 0.5 }],
+    [{ ...F.shaft, chance: 0.9, on: ['front', 'side'], width: [1.6, 3.2] }, { ...F.field, chance: 0.4 }, { ...F.strip, chance: 0.5 }],
   ),
   cabins: family(
     [

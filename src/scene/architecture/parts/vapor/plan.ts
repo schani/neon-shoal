@@ -140,7 +140,7 @@ function claimed(o: Opening<Built>, w: number): Opening<Built> | null {
   return m > 0.001 && m < w - 0.001 ? { ...o, x0: o.whole.x0, x1: o.whole.x1 } : null;
 }
 
-const STATES: Choices<Bow['state']> = [['glass', 2.4], ['walled', 1.8], ['boarded', 1.4], ['blocks', 1.4], ['frosted', 0.8], ['shaded', 1.6], ['lifted', 1.4]];
+const STATES: readonly Bow['state'][] = ['glass', 'walled', 'shaded', 'blocks', 'lifted', 'boarded', 'frosted'];
 const USES: Choices<Balcony['use']> = [['open', 3], ['plants', 2], ['glazed', 1.8], ['laundry', 1.8], ['boxed', 1.1]];
 const MENDS: Choices<NonNullable<Unit['mended']>['with'] | null> = [[null, 3], ['boards', 1.4], ['bricks', 1.2], ['vent', 0.8], ['render', 0.8]];
 const SCRAPS: Choices<Scrap['kind']> = [['mended', 2.6], ['grille', 1.4], ['bricks', 1.6], ['box', 1], ['vent', 1.2], ['plaque', 0.7]];
@@ -182,6 +182,7 @@ export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
   const solid: Rect[] = [...(sign ? [{ ...sign, y0: 0, y1: h }] : []), ...things.filter((f) => f.rule.clears)];
   for (const f of things) element(out, c, s, f, curved && f.x0 < a + 0.4);
   windows(out, c, s, solid, { a, b, arc }, curved);
+  if (b - a < 4.4) settle(out, a, b, (i, n) => hash(c.cell * 4 + e, level, 3600 + i * 8 + n, 61));
   gather(out);
   const [only] = out.units;
   if (only && out.units.length === 1 && !only.up && !only.down && only.u0 >= a && !out.bows.length && !out.balconies.some((o) => o.along || o.u1 - o.u0 > 3.4)) {
@@ -229,7 +230,9 @@ function element(p: Storey, c: WallCtx, s: Slice<Built>, f: Tall<Built>, corner:
       p.bows.push({
         x0, x1, reach, up, down,
         round: Math.min(wide / 2 - 0.1, reach * (0.6 + 0.35 * f.r(104))), panes: Math.max(1, Math.round(wide / (0.7 + 0.8 * own(8)))),
-        sill: 0.4 + 0.3 * f.r(105) + 0.55 * own(5), head: 1.95 + 0.35 * f.r(106) + 0.5 * own(6), state: climb(STATES, level, (l) => own(7, l)),
+        sill: 0.4 + 0.3 * f.r(105) + 0.55 * own(5), head: 1.95 + 0.35 * f.r(106) + 0.5 * own(6), 
+        // Every storey of a bay another one, until all have had their turn.
+        state: STATES[(Math.floor(f.r(110) * 7) + level * (1 + Math.floor(f.r(111) * 6))) % 7]!,
       });
       p.units.push(unit('doors', x0 + 0.3, x1 - 0.3, 0.05, 2.2));
       return;
@@ -274,6 +277,20 @@ function gather(p: Storey): void {
     if (!own.length) return [];
     const [x0, x1] = [Math.min(f.x0, own[0]!.u0 - 0.12), Math.max(f.x1, own.at(-1)!.u1 + 0.12)];
     return p.fields.some((o) => o !== f && o.x0 < x1 && o.x1 > x0) ? [] : [{ ...f, x0, x1, y0: Math.min(...own.map((o) => o.y0)) - 0.09, y1: Math.max(...own.map((o) => o.y1)) + 0.09 }];
+  });
+}
+
+/** Narrow walls have a window or two a storey, and every flat had them its own size and height. */
+function settle(p: Storey, a: number, b: number, r: (i: number, n: number) => number): void {
+  p.units.forEach((o, i) => {
+    if (!o.by || o.up || o.down || o.u0 < a || !['sash', 'bath', 'blocks', 'bricked', 'boarded', 'louvre', 'sheet', 'screen'].includes(o.fill)) return;
+    const [lo, hi] = [Math.max(a, (p.units[i - 1]?.u1 ?? a) + 0.15), Math.min(b, (p.units[i + 1]?.u0 ?? b) - 0.15)];
+    if (p.bows.some((t) => t.x0 < o.u1 && t.x1 > o.u0) || p.balconies.some((t) => t.u0 < hi && t.u1 > lo)) return;
+    const wide = Math.min(hi - lo, Math.max(0.5, (o.u1 - o.u0) * (0.6 + 0.9 * r(i, 0))));
+    const u0 = Math.max(lo, Math.min(hi - wide, o.u0 + (r(i, 1) - 0.5) * 0.7));
+    const y0 = Math.max(0.35, Math.min(1.7, o.y0 + (r(i, 2) - 0.5) * 0.8));
+    const y1 = Math.max(y0 + 0.55, Math.min(2.8, o.y1 + (r(i, 3) - 0.5) * 0.5));
+    Object.assign(o, { u0, u1: u0 + wide, y0, y1, by: { ...o.by, x0: u0, x1: u0 + wide, y0, y1 }, acts: o.acts.filter((v) => !v.at) });
   });
 }
 
@@ -368,7 +385,7 @@ function rounded(c: WallCtx, k: Look, zone: number, from: number, to: number): U
   const odd = t(20) < 0.5;
   const n = whole ? Math.max(1, Math.round(room / (0.9 + 0.7 * (odd ? t(21) : v(2))))) : room > 2 && (odd ? t(21) : v(2)) < 0.5 ? 2 : 1;
   const wide = whole ? room / n : Math.min(room / n - 0.2, 0.7 + 0.8 * (odd ? t(22) : v(3)));
-  const [low, high] = [0.4 + 0.8 * (odd ? t(23) : v(4)), 2 + 0.7 * (odd ? t(25) : v(5))];
+  const [low, high] = [0.4 + 0.6 * (odd ? t(23) : v(4)) + 0.3 * (c.level % 2), 2 + 0.7 * (odd ? t(25) : v(5))];
   return Array.from({ length: n }, (_, i) => {
     const m = from + (room * (i + 0.5)) / n + (whole ? 0 : (room / n - wide) * 0.5 * (t(24) - 0.5));
     const s = t(i);
