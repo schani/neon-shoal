@@ -10,22 +10,26 @@ const newest = (dir) => readdirSync(dir, { withFileTypes: true }).reduce((t, e) 
 
 /**
  * Builds the game as players get it, unless that has been done since the last change, and serves it.
- * Isolated, because then performance.now() counts microseconds instead of tenths of milliseconds.
+ * Isolated, because then performance.now() counts microseconds instead of tenths of milliseconds. `sent()`: bytes so far.
  */
 export async function serve(root) {
   const out = join(root, '.vite/bench');
   const made = join(out, 'index.html');
   const changed = Math.max(newest(join(root, 'src')), statSync(join(root, 'index.html')).mtimeMs);
   if (!existsSync(made) || statSync(made).mtimeMs < changed) await build({ root, logLevel: 'error', build: { outDir: out, copyPublicDir: false, emptyOutDir: true, minify: false } });
+  let sent = 0;
   const server = createServer((req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/\/$/, '/index.html');
     const file = [out, join(root, 'public')].map((d) => join(d, path)).find((f) => existsSync(f));
     if (!file) return res.writeHead(404).end();
     readFile(file).then(
-      (data) => res.writeHead(200, { 'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' }).end(data),
+      (data) => {
+        sent += data.length;
+        res.writeHead(200, { 'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' }).end(data);
+      },
       () => res.writeHead(500).end(),
     );
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
-  return { url: `http://127.0.0.1:${server.address().port}/`, close: () => server.close() };
+  return { url: `http://127.0.0.1:${server.address().port}/`, sent: () => sent, close: () => server.close() };
 }

@@ -1,4 +1,4 @@
-import { CylinderGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type Scene } from 'three/webgpu';
+import { CylinderGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type Scene } from 'three/webgpu';
 import { attribute, cos, float, Fn, mix, normalLocal, positionPrevious, sin, smoothstep, sqrt, varying, vec3 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
@@ -39,7 +39,6 @@ export class Debris {
     for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, tube.getAttribute(k));
     this.attrs = ['place', 'along', 'speed', 'nature'].map((name) => {
       const a = new InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
-      a.setUsage(DynamicDrawUsage);
       g.setAttribute(name, a);
       return a;
     });

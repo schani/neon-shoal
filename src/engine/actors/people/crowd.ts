@@ -236,6 +236,7 @@ export class Crowd {
     this.paints[at + 1] = rgb[1]!;
     this.paints[at + 2] = rgb[2]!;
     this.paints[at + 3] = w;
+    this.paintAttr.addUpdateRange(at, 4);
     this.paintAttr.needsUpdate = true;
   }
 
