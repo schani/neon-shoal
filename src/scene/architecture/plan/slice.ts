@@ -3,7 +3,7 @@ import type { WallCtx } from '../context';
 import { type Piece, zoneOf } from '../parts/common/variety';
 import { clearSpan } from '../parts/common/shapes';
 import { Facade, lerp, overlaps, type Row } from './facade';
-import type { Act, Feature, Mark, Opening, Place, Rect, Rules, Zone, ZoneRule } from './rules';
+import type { Act, Feature, Mark, Opening, Place, Range, Rect, Rules, Zone, ZoneRule } from './rules';
 import { runOf } from './run';
 
 /** What one wall shows of its building's façade, in the wall's own metres. */
@@ -77,7 +77,7 @@ export function plan<K extends string>(c: WallCtx, rules: Rules<K>): Slice<K> {
 /** Whether the building goes on past an end of this wall with the same storey, so that an element may be drawn half here and half there. */
 function goesOn(c: WallCtx, side: 0 | 1): boolean {
   const n = c.beside[side];
-  if (!n || (c.level > 1 && c.wall.walkOut) || n.walkOut !== c.wall.walkOut || n.from !== c.building.from) return false;
+  if (!n || (c.level > 1 && c.wall.walkOut) || n.walkOut !== c.wall.walkOut || n.from !== c.building.from || n.offset !== c.offset) return false;
   return zoneOf({ ...c.building, to: n.to }, c.level).index === zoneOf(c.building, c.level).index;
 }
 
@@ -86,10 +86,10 @@ const airOf = (c: WallCtx, on: Opening['on']): number => Math.min(c.opposite, on
 /** Room to stand out by `reach`. */
 const free = (c: WallCtx, reach: number, on: Opening['on']): boolean => c.rise === 0 && (c.level === 1 || !c.wall.walkOut) && airOf(c, on) > reach + 2.6;
 
-/** Cut something to this wall. Null if too little is left. */
+/** Cut something to this wall, whether it stands out by `reach` or lies back by less than 0. Null if too little is left. */
 function clip<T extends Rect & { on: Opening['on']; whole: Rect }>(c: WallCtx, it: T, least: number, reach = 0): T | null {
   const on = { ...it.on };
-  const [near, far] = reach > 0 ? clearSpan(c, reach, PAD) : [PAD, c.w - PAD];
+  const [near, far] = reach > 0 ? clearSpan(c, reach, PAD) : [PAD + Math.max(0, -c.ml * reach), c.w - PAD - Math.max(0, -c.mr * reach)];
   const out = { ...it, on };
   if (it.x0 < 0 && it.x1 > 0 && goesOn(c, 0)) [out.x0, on.l] = [0, true];
   else out.x0 = Math.max(it.x0, near);
@@ -131,7 +131,7 @@ function pass<K extends string>(c: WallCtx, facade: Facade<K>, f: Feature<K>, u:
   const at = { ...f, ...moved(f, u), whole: moved(f.whole, u), y0: Math.max(0, f.y0), y1: Math.min(c.h, f.y1) };
   if (at.x1 < 0 || at.x0 > c.w || at.y1 - at.y0 < 0.05) return [];
   const wide = at.x1 - at.x0;
-  const cut = clip(c, at, Math.min(wide, 0.6) * 0.8, f.z > 0 ? f.z : 0);
+  const cut = clip(c, at, Math.min(wide, 0.6) * 0.8, f.z);
   if (!cut) return [];
   // The other half must be there and as tall, or its end would stand open.
   for (const side of [0, 1] as const)
@@ -144,6 +144,8 @@ function pass<K extends string>(c: WallCtx, facade: Facade<K>, f: Feature<K>, u:
   if (f.z > 0 && !free(c, f.z, cut.on)) return [];
   if (!cut.on.l && !cut.on.r && cut.x1 - cut.x0 < Math.min(wide, 1) * 0.7) return [];
   if (c.rise > cut.y0 && f.z) return [];
+  // Where the storey above or below stands in another plane, it ends at the floor line.
+  if (f.z) Object.assign(cut.on, { u: cut.on.u && c.flush.up, d: cut.on.d && c.flush.down });
   return [cut];
 }
 
@@ -185,14 +187,20 @@ function shift<K extends string>(rules: Rules<K>, openings: readonly Opening<K>[
   return any || !spare ? out : [...out, ...into(spare)];
 }
 
+/** Wall left at either side of an opening in something that stands out. */
+const CHEEK: Range = [0.14, 0.32];
+
 /** The one opening of a feature that spans storeys. */
 function tall<K extends string>(rules: Rules<K>, f: Feature<K>, row: Row<K>): Opening<K> {
   const kind = f.rule.opening!;
   const like = row.openings[0];
-  const { whole, on } = f;
   const r = (salt: number) => f.r(20 + salt);
+  const [a, b, up] = f.z ? [lerp(CHEEK, r(4)), lerp(CHEEK, r(5)), lerp(CHEEK, r(6)) * 2] : [0, 0, 0];
+  const { on } = f;
+  const whole = { x0: f.whole.x0 + a, x1: f.whole.x1 - b, y0: f.whole.y0 + up, y1: f.whole.y1 - up };
+  const cut = { x0: on.l ? f.x0 : f.x0 + a, x1: on.r ? f.x1 : f.x1 - b, y0: on.d ? f.y0 : f.y0 + up, y1: on.u ? f.y1 : f.y1 - up };
   return {
-    x0: f.x0, x1: f.x1, y0: f.y0, y1: f.y1, kind, built: kind, bay: -1, nth: 0, use: rules.openings[kind].use ?? 'common',
+    ...cut, kind, built: kind, bay: -1, nth: 0, use: rules.openings[kind].use ?? 'common',
     tenant: like?.tenant ?? { id: 0, kind: 'trade', neglect: 0.5, lit: r(1), taste: r(2), r }, z: f.z, reveal: lerp(rules.openings[kind].reveal, r(3)), acts: [], reach: 0, on, whole, r,
   };
 }

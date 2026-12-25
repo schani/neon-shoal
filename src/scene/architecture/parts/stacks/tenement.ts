@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import type { WallCtx } from '../../context';
-import { balcony, build, cageOver, closed, coolerAt, did, grilleOver, hoodOver, outline, painted, plan, riser, type Rules, type Skin, window, type WindowLook } from '../../plan';
+import type { RoomCtx, WallCtx } from '../../context';
+import { balcony, build, cageOver, closed, coolerAt, did, grilleOver, hoodOver, type MassingRule, outline, painted, plan, riser, type Rules, type Skin, window, type WindowLook } from '../../plan';
 import { band, doorUnit, FLUORESCENT, mixColor, shade } from '../common';
 import type { Piece } from '../common/variety';
 
@@ -20,10 +20,10 @@ export const TENEMENT: Rules<Kind> = {
   door: 'door',
   zones: {
     middle: [
-      [{ bay: [1.7, 2.6], uneven: 0.7, pier: [0.25, 1.3], order: 'columns', odd: 0.16, align: [0.1, 0.9], fill: [['window', 6], ['pair', 1.6], ['bath', 1.4], ['wide', 1.2], [null, 1.1]] }, 4],
-      [{ bay: [2.4, 3.4], uneven: 0.5, pier: [0.35, 0.9], order: 'columns', odd: 0.14, align: [0.2, 0.8], fill: [['balcony', 5], ['window', 2.6], ['bath', 0.8], ['pair', 1]] }, 3.4],
-      [{ bay: [1.4, 1.9], uneven: 0.25, pier: [0.3, 0.6], order: 'free', align: [0.3, 0.7], fill: [['window', 5], ['bath', 2], [null, 1.4], ['pair', 0.6]] }, 2],
-      [{ bay: [2.6, 3.6], uneven: 0.4, pier: [0.4, 1], order: 'rows', odd: 0.25, align: [0.1, 0.9], fill: [['wide', 3], ['window', 2], ['pair', 2]] }, 1.6],
+      [{ bay: [1.5, 2.3], uneven: 0.7, pier: [0.25, 1], order: 'columns', odd: 0.16, align: [0.1, 0.9], fill: [['window', 6], ['pair', 1.6], ['bath', 1.4], ['wide', 1.2], [null, 0.7]] }, 4],
+      [{ bay: [1.9, 2.9], uneven: 0.6, pier: [0.25, 0.7], order: 'columns', odd: 0.14, align: [0.2, 0.8], fill: [['balcony', 5], ['window', 2.6], ['bath', 0.8], ['pair', 1]] }, 3.4],
+      [{ bay: [1.35, 1.8], uneven: 0.25, pier: [0.25, 0.55], order: 'free', align: [0.3, 0.7], fill: [['window', 5], ['bath', 2], [null, 0.9], ['pair', 0.6]] }, 2],
+      [{ bay: [2.2, 3.2], uneven: 0.4, pier: [0.3, 0.8], order: 'rows', odd: 0.25, align: [0.1, 0.9], fill: [['wide', 3], ['window', 2], ['pair', 2]] }, 1.6],
     ],
     top: [
       [{ bay: [2.2, 3], uneven: 0.4, pier: [0.2, 0.5], order: 'free', fill: [['wide', 4], ['window', 2], ['balcony', 1.4], [null, 0.6]] }, 2],
@@ -32,7 +32,7 @@ export const TENEMENT: Rules<Kind> = {
     side: [[{ bay: [2.2, 3.6], uneven: 0.9, pier: [0.8, 1.8], order: 'columns', odd: 0.2, align: [0, 1], fill: [['bath', 3], ['window', 3], [null, 3]] }, 1], [{ bay: [2, 3], uneven: 0.6, pier: [0.6, 1.4], order: 'free', align: [0, 1], fill: [['window', 2], ['bath', 2], [null, 2.4], ['pair', 0.7]] }, 1]],
     rear: [[{ bay: [1.4, 2.2], uneven: 0.7, pier: [0.3, 0.9], order: 'columns', odd: 0.24, align: [0.1, 0.9], fill: [['bath', 4], ['window', 3.4], [null, 1.2], ['pair', 0.8]] }, 1], [{ bay: [1.9, 2.7], uneven: 0.5, pier: [0.3, 0.8], order: 'free', align: [0.2, 0.8], fill: [['window', 3], ['bath', 2], ['balcony', 1.4], [null, 1]] }, 1]],
   },
-  corner: [0.05, 0.7],
+  corner: [0.05, 0.4],
   features: [
     { what: 'tower', chance: 0.4, on: ['front', 'side'], width: [1.5, 2.3], storeys: [4, 14], from: 'ground', push: [0.35, 0.8], clears: true, opening: 'stair', inset: [0, 0] },
     { what: 'recess', chance: 0.36, on: ['front', 'rear'], bays: [1, 1], storeys: [2, 5], share: 0.4, push: [-0.75, -0.4], inset: [0.02, 0.25] },
@@ -59,6 +59,14 @@ export const TENEMENT: Rules<Kind> = {
   ],
 };
 
+/** Upper floors built out over the pavement, a storey more behind the parapet. */
+export const TENEMENT_MASS: readonly MassingRule[] = [
+  { what: 'jetty', chance: 0.45, on: ['front'], by: [0.35, 0.95] },
+  { what: 'jetty', chance: 0.25, on: ['side', 'rear'], by: [0.25, 0.6] },
+  { what: 'bulge', chance: 0.35, on: ['front', 'rear'], by: [-0.6, 0.5] },
+  { what: 'setback', chance: 0.4, by: [-1.2, -0.5] },
+];
+
 const DUST = 0x8a867c;
 const WALLS = [Mat.stainedConcrete, Mat.peelingPlaster, Mat.paintedBrick, Mat.mosaic, Mat.stucco] as const;
 const PATCHES = [Mat.plaster, Mat.peelingPlaster, Mat.whiteTile, Mat.mosaic, Mat.stucco] as const;
@@ -67,13 +75,23 @@ const PAINTS = [0x4f6a66, 0x5a4636, 0x3f5f55, 0x6b4234, 0x5d4448, 0x46525e, 0x6a
 const OWN = [0xa9a08c, 0x7f938c, 0x8c7a6b, 0x6e7a80, 0x96897c, 0xa58f6a, 0x7d6a72] as const;
 const pick = <T>(list: readonly T[], r: number): T => list[Math.floor(r * list.length)]!;
 
+function wallOf(c: RoomCtx): Skin {
+  const b = (salt: number) => c.building.rnd(500 + salt);
+  return { mat: pick(WALLS, b(3)), color: shade(mixColor(c.swatch.wall, DUST, 0.36 + 0.24 * b(1)), (b(2) - 0.5) * 0.3), wear: 0.5 + 0.35 * b(4) };
+}
+
+export function tenementFlank(w: MeshWriter, c: RoomCtx): void {
+  const { mat, color, wear } = wallOf(c);
+  w.surface(mat, color, { wear });
+}
+
 export const tenementLayout = (c: WallCtx): readonly Piece[] => outline(plan(c, TENEMENT));
 
 export function tenement(w: MeshWriter, c: WallCtx): void {
   const s = plan(c, TENEMENT);
   const b = (salt: number) => c.building.rnd(500 + salt);
-  const base = shade(mixColor(c.swatch.wall, DUST, 0.36 + 0.24 * b(1)), (b(2) - 0.5) * 0.3);
-  const wall: Skin = { mat: pick(WALLS, b(3)), color: base, wear: 0.5 + 0.35 * b(4) };
+  const wall = wallOf(c);
+  const base = wall.color;
   const patch: Skin = { mat: pick(PATCHES, b(5)), color: mixColor(shade(base, 0.12), 0x9a958a, 0.5), wear: 0.8 };
   const slab = mixColor(c.swatch.trim, DUST, 0.35 + 0.3 * b(6));
   const paint = pick(PAINTS, b(7));

@@ -38,7 +38,7 @@ const blocks = (): (readonly [number, number, number, number])[] =>
     return [[c, 0, street ? 0 : 7 + Math.floor(hash(i, j, 3) * 5) + Math.floor(hash(c, 4) * 3), Math.floor(hash(i, j, 5) * 8)] as const];
   });
 
-const brief = (s: Slice): string => JSON.stringify([s.openings.map((o) => [o.kind, o.x0, o.y0, o.x1, o.y1, o.acts.map((a) => [a.what, a.at])]), s.features.map((f) => [f.what, f.x0, f.y0, f.x1, f.y1])]);
+const brief = (s: Slice): string => JSON.stringify([s.c.offset, s.openings.map((o) => [o.kind, o.x0, o.y0, o.x1, o.y1, o.acts.map((a) => [a.what, a.at])]), s.features.map((f) => [f.what, f.x0, f.y0, f.x1, f.y1])]);
 
 const { town, edits } = build(blocks());
 const walls = [...wallsOf(town, edits).values()].filter((c) => c.level > 1);
@@ -67,6 +67,11 @@ describe('a planned façade', () => {
     for (const s of slices) if (s.c.door && s.c.w > 1.4) expect(s.openings.some((o) => o.kind === 'door' && o.x1 - o.x0 > 0.85 && o.y0 < 0.05 && o.y1 > 2)).toBe(true);
   });
 
+  it('stands out over the street, but not where there is a roof to step out on', () => {
+    expect(walls.filter((c) => c.offset > 0.2).length).toBeGreaterThan(20);
+    for (const c of walls) if (c.wall.walkOut) expect(c.offset).toBe(0);
+  });
+
   it('meets the next cell of its building at the same heights', () => {
     const at = new Map(slices.map((s) => [`${s.c.cell}/${s.c.wall.edge}/${s.c.level}`, s]));
     let met = 0;
@@ -80,7 +85,7 @@ describe('a planned façade', () => {
       expect(left.map((o) => [o.y0, o.y1, o.z])).toEqual(right.map((o) => [o.y0, o.y1, o.z]));
       met += right.length;
     }
-    expect(met).toBeGreaterThan(5);
+    expect(met).toBeGreaterThan(1);
   });
 
   it('never looks the same on two storeys in a row, nor on more than a third', () => {

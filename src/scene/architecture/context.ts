@@ -41,6 +41,7 @@ export interface RoomCtx {
 export interface Beside {
   opposite: number;
   walkOut: boolean;
+  offset: number;
   /** Lowest and highest storey of the building there. */
   from: number;
   to: number;
@@ -53,6 +54,10 @@ export interface WallCtx extends RoomCtx {
   h: number;
   /** Clear distance to the wall opposite at this level, in coarse steps up to 40 m. */
   opposite: number;
+  /** How far this wall stands out of its lot; its frame has moved along. */
+  offset: number;
+  /** The storey below and the one above stand as far out. */
+  flush: { down: boolean; up: boolean };
   /** The same building going on beyond the left and right end, or null. */
   beside: readonly [Beside | null, Beside | null];
   /** Mitre: at depth z the wall runs from x = -ml * z to x = w + mr * z. Positive at convex corners. */
@@ -120,6 +125,10 @@ export interface StyleBuilder {
   pitch?: number;
   /** Hash of anything else the geometry depends on, within the cells sharing a vertex. Must be cheap. */
   key?(town: Town, cell: number, level: number): number;
+  /** How far the wall on an edge should stand out of the lot or, below 0, behind it. See plan/massing. */
+  massing?(town: Town, b: Building, cell: number, edge: number, level: number): number;
+  /** Set the surface of a wall's flank where the wall beside it lies further back. */
+  flank?(w: MeshWriter, c: WallCtx): void;
   /** How many kinds of building it has. */
   families?: number;
   /** What a wall will show, for tests that no two storeys and no two neighbours look alike. */
