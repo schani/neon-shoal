@@ -52,7 +52,8 @@ export interface Bow {
   down: boolean;
 }
 export interface Feature {
-  kind: 'stairs' | 'blade' | 'led' | 'escape' | 'scaffold' | 'mural' | 'name' | 'riser';
+  /** `figure`: a drawing in neon on the wall; `flag`: on a board that stands out into the street. */
+  kind: 'stairs' | 'blade' | 'led' | 'escape' | 'scaffold' | 'mural' | 'name' | 'riser' | 'figure' | 'flag';
   x0: number;
   x1: number;
   from: number;
@@ -180,9 +181,14 @@ export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
     const reach = reachOf(f);
     if (reach && !stands(c, f, reach, runs)) return [];
     const at = within(f, a, b, runs ? 1.1 : f.x1 - f.x0 - 0.02);
-    return at && !(sign && at.x0 < sign.x1 + 0.2 && at.x1 > sign.x0 - 0.2 && f.what !== 'brow') ? [at] : [];
+    if (!at || !sign || at.x0 >= sign.x1 + 0.2 || at.x1 <= sign.x0 - 0.2 || (f.what === 'brow' && !['figure', 'flag'].includes(sign.kind))) return at ? [at] : [];
+    if (sign.kind !== 'flag' || !runs) return [];
+    // What runs along the wall ends beside the board.
+    const [x0, x1] = sign.x0 - at.x0 > at.x1 - sign.x1 ? [at.x0, sign.x0 - 0.2] : [sign.x1 + 0.2, at.x1];
+    return x1 - x0 > 1.1 ? [{ ...at, x0, x1 }] : [];
   });
   if (sign) out.features.push(sign);
+  if (sign?.kind === 'figure') out.lines = [];
   const solid: Rect[] = [...(sign ? [{ ...sign, y0: 0, y1: h }] : []), ...things.filter((f) => f.rule.clears)];
   for (const f of things) element(out, c, k, s, f, curved && f.x0 < a + 0.4);
   windows(out, c, s, solid, { a, b, arc }, curved);
@@ -467,6 +473,8 @@ function signOf(c: WallCtx, k: Look, a: number, b: number): Feature | null {
     const from = Math.max(v.from + 1, v.to - 2 - Math.floor(3 * v.rnd(743)));
     return far - near > 2.4 && level >= from ? { kind: 'blade', x0, x1: x0 + wide, from, to: v.to } : null;
   }
+  const figure = figureOf(c, main, near, far);
+  if (figure) return level >= figure.from && level <= figure.to ? figure : null;
   if (v.aspects[e] !== 'side' || c.frnd(e, 430) > 0.22) return null;
   // A letter a storey, high up.
   const wide = 1.4 + 0.7 * c.frnd(e, 433);
@@ -474,6 +482,27 @@ function signOf(c: WallCtx, k: Look, a: number, b: number): Feature | null {
   const from = to - k.name.length + 1;
   const x0 = near + (far - near - wide) * c.frnd(e, 432);
   return from > 2 && far - near > wide + 0.7 && level >= from && level <= to ? { kind: 'name', x0, x1: x0 + wide, from, to } : null;
+}
+
+/** The big neon of a street hangs over its shops, from the second storey to the fourth: on nearly every front, and on most gables that can be seen. */
+function figureOf(c: WallCtx, main: boolean, near: number, far: number): Feature | null {
+  const { building: v } = c;
+  const e = c.wall.edge;
+  const rear = v.aspects[e] === 'rear';
+  if (c.opposite < 5 || c.frnd(e, 440) > (rear ? 0.6 : 0.95)) return null;
+  const from = v.to > 3 && c.frnd(e, 445) < 0.25 ? 3 : 2;
+  const to = Math.min(v.to, from + 1);
+  if (c.frnd(e, 441) < (c.opposite < 9 ? 0.92 : 0.5)) {
+    const [l, r] = clearSpan(c, 2.2, 0.4);
+    const [lo, hi] = [Math.max(l, near), Math.min(r, far)];
+    const x = c.frnd(e, 442) < 0.5 ? lo : hi - 0.5;
+    if (hi - lo > 0.9) return { kind: 'flag', x0: x, x1: x + 0.5, from, to };
+  }
+  if (rear) return null;
+  const wide = far - near;
+  const span = Math.min(wide, 2.8 + 2.8 * c.frnd(e, 443));
+  const x0 = near + (wide - span) * c.frnd(e, 444);
+  return span > 2.1 ? { kind: 'figure', x0, x1: x0 + span, from, to: span > 2.9 ? to : from } : null;
 }
 
 /** Something on the widest stretch of bare wall. */

@@ -20,6 +20,7 @@ export { SUNK } from './materials/partAnim';
 export * from './materials/leaves';
 export * from './materials/signage/adverts';
 export * from './materials/signage/films';
+export { BAND_STEPS, NEON_BANDS, NEON_FIGURES, NEON_HOOP, NEON_NAMES, NEON_ROD, NEON_WORDS, neonAt, type NeonName, neonShape, ROD_STEP, STAND } from './materials/signage/figures';
 export * from './lights/light';
 export * from './lights/lights';
 export * from './props/catalog';

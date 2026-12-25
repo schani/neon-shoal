@@ -93,8 +93,8 @@ fn foliageMask(uv: vec2f, dx: vec2f, dy: vec2f, data: vec4f, dither: f32, ${LEAV
 /** Light added by clear panes and by the air around neon tubes, premultiplied. */
 export const holoGlow = wgslFn(
   /* wgsl */ `
-fn holoGlow(P: vec3f, N: vec3f, V: vec3f, uv: vec2f, tint: vec4f, data: vec4f, sky: vec4f, time: f32, front: bool, reflected: vec3f) -> vec3f {
-  let px = dpdx(P); let py = dpdy(P); let flat_ = cross(px, py); let along = cross(py, flat_) * dpdx(uv.y) + cross(flat_, px) * dpdy(uv.y);
+fn holoGlow(N: vec3f, V: vec3f, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: vec2f, tint: vec4f, data: vec4f, sky: vec4f, time: f32, front: bool, reflected: vec3f) -> vec3f {
+  let flat_ = cross(px, py); let along = cross(py, flat_) * dx.y + cross(flat_, px) * dy.y;
   let c = pow(max(tint.rgb, vec3f(0)), vec3f(2.2)); let nv = abs(dot(N, V));
   if (i32(round(data.x * 255.0)) == ${Mat.glass}) { return reflected * (0.05 + 0.95 * pow(1.0 - nv, 5.0)) + c * (0.05 + tint.a) * (0.6 + 0.4 * (1.0 - nv)); }
   if (!front) { return vec3f(0); }

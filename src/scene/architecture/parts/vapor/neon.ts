@@ -1,16 +1,14 @@
-import type { MeshWriter } from '../../../../engine';
+import { type MeshWriter, NEON_BANDS } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
-import { AQUA_TUBE, type Gas, glassTube, jumper, type Perch, ROSE_TUBE, transformer, tubeLight } from '../common';
+import { AQUA_TUBE, type Gas, glassTube, hoop, jumper, neonBand, type Perch, ROSE_TUBE, transformer, tubeLight } from '../common';
 import { type Look, trim, type Tubes } from './look';
-import { cut, nose, type Path, stand } from './outline';
+import { cut, nose, type Path } from './outline';
 import { lined, type Storey } from './plan';
 
 type V3 = readonly [number, number, number];
 
 const GLOW = 0.62;
-/** Metres from crest to crest of a wave. */
-const SWELL = 1.5;
 /** Bent glass on holders, `z` off the wall, or hung under a ledge if it is negative. */
 export interface Tube {
   z: number;
@@ -21,8 +19,6 @@ export interface Tube {
   burn: number;
   /** Metres from one electrode to the next. */
   pitch: number;
-  /** Rises and falls by this much. */
-  swing?: number;
 }
 export const tubeOf = (k: Look, seed: number, z = 0.1, color = k.lamp): Tube => ({ z, color, seed, burn: k.burn, pitch: 1.1 + 1.2 * k.rnd(26) });
 
@@ -54,8 +50,7 @@ export function line(w: MeshWriter, p: Path, from: number, to: number, y: number
   if (to - from < 0.3) return;
   const n = Math.max(1, Math.round((to - from) / t.pitch));
   const step = (to - from) / n;
-  const height = (u: number) => y + (t.swing ?? 0) * Math.sin(((u - from) / SWELL) * Math.PI * 2);
-  const sit = (u: number) => perch(p, u, height(u), t.z);
+  const sit = (u: number) => perch(p, u, y, t.z);
   const stand = t.z > 0 ? t.z : 0.07;
   let run: [number, State] | null = null;
   for (let i = 0; i <= n; i++) {
@@ -63,7 +58,7 @@ export function line(w: MeshWriter, p: Path, from: number, to: number, y: number
     const s = i < n ? stateOf(t, i) : 'dead';
     if (i < n) {
       const [u0, u1] = [u + 0.03, u + step - 0.03];
-      const bends = t.swing ? Array.from({ length: Math.ceil((u1 - u0) / 0.035) - 1 }, (_, j, all = Math.ceil((u1 - u0) / 0.035)) => u0 + ((u1 - u0) * (j + 1)) / all) : p.u.filter((v) => v > u0 + 0.05 && v < u1 - 0.05);
+      const bends = p.u.filter((v) => v > u0 + 0.05 && v < u1 - 0.05);
       glassTube(w, [u0, ...bends, u1].map(sit), stand, gasOf(t, s));
       if (i + 1 < n && t.z > 0) jumper(w, sit(u1).foot, sit(u1 + 0.06).foot);
     }
@@ -80,12 +75,12 @@ export function line(w: MeshWriter, p: Path, from: number, to: number, y: number
   }
 }
 
-/** Two waves one above the other from `from` to `to` around height y, and what feeds them. */
-export function waves(w: MeshWriter, p: Path, from: number, to: number, y: number, k: Look, seed: number): void {
-  const swing = 0.075 + 0.045 * k.rnd(36);
-  const end = to - 0.45;
-  for (const [i, color] of [k.lamp, k.letters === k.lamp ? partner(k.lamp) : k.letters].entries()) line(w, p, from, end, y + (i ? -0.055 : 0.055), { ...tubeOf(k, (seed + i * 0.37) % 1, 0.09, color), swing }, i ? 0.8 : 1);
-  stand(w, p, to - 0.17, () => transformer(w, 0, y - 0.12, [-0.31, y - 0.055 + swing * Math.sin(((end - 0.03 - from) / SWELL) * Math.PI * 2), 0]));
+/** A band of bent glass along the straight part of a wall, `high` metres tall around y, in the pattern the owner chose. */
+export function waves(w: MeshWriter, p: Path, from: number, to: number, y: number, high: number, k: Look, seed: number): void {
+  const start = Math.max(from, p.first ? p.x0 : 0);
+  if (to - start < 1.2) return;
+  neonBand(w, k.rnd(36) < 0.5 ? 'swell' : NEON_BANDS[Math.floor(((k.rnd(36) - 0.5) / 0.5) * NEON_BANDS.length)]!, start, to - 0.45, y, high, k.lamp, 0.88 * seed);
+  transformer(w, to - 0.17, y - 0.12, [to - 0.48, y, 0]);
 }
 
 /** Tubes round a canopy from the wall to its letterboard, `board` wide, on both sides. */
@@ -116,25 +111,20 @@ export function upright(w: MeshWriter, x: number, y0: number, y1: number, t: Tub
 /** Ring round a window. */
 export function ring(w: MeshWriter, x: number, y: number, r: number, t: Tube): void {
   const s = stateOf(t, 0);
-  const n = 44;
-  // Where its ends meet there is a gap.
-  const at = (i: number): Perch => ({ foot: [x + Math.cos((i / n) * 6.1 - 1.48) * r, y + Math.sin((i / n) * 6.1 - 1.48) * r, 0], out: [0, 0, 1] });
-  glassTube(w, Array.from({ length: n + 1 }, (_, i) => at(i)), t.z, gasOf(t, s));
-  jumper(w, at(0).foot, at(n).foot);
+  hoop(w, x, y, r, t.z, gasOf(t, s));
   if (s !== 'dead') w.light('point', x, y, t.z + 0.22, { color: t.color, power: 22, w: r, mode: s === 'faulty' ? 4 : 1 });
 }
 
 /** Whether the owner took waves instead of straight lines. */
-export const hasWaves = (k: Look): boolean => k.rnd(35) < 0.6;
+export const hasWaves = (k: Look): boolean => k.rnd(35) < 0.75;
 /** What goes with a colour of gas: cold with warm. */
 const partner = (color: number): number => ((color >> 16) > (color & 255) ? AQUA_TUBE : ROSE_TUBE);
 
-/** Whether the house has its tubes here: a run of storeys, the same for all its walls. */
+/** Whether the house has its tubes here: a run of its lowest storeys, the same for all its walls. */
 export function has(c: RoomCtx, k: Look, what: Tubes): boolean {
   if (k.tubes !== what || lined(c.building, k)) return false;
-  const top = c.building.to;
-  const from = 2 + Math.floor((top - 1) * 0.6 * k.rnd(22));
-  return c.level >= from && c.level <= from + (what === 'bands' ? 0 : Math.floor(1 + 4 * k.rnd(27)));
+  const from = 2 + Math.floor((Math.min(c.building.to, 4) - 1) * 0.6 * k.rnd(22));
+  return c.level >= from && c.level <= Math.min(4, from + (what === 'bands' ? 0 : Math.floor(1 + 2 * k.rnd(27))));
 }
 
 /** Tubes on the wall itself. Those on balconies, bays and round windows come with them. */
@@ -143,12 +133,12 @@ export function tubes(w: MeshWriter, c: WallCtx, k: Look, p: Path, s: Storey, a:
   const own = (n: number) => hash(c.building.id, c.cell * 4 + e, n, 80);
   const [first, last] = [p.first ? p.u[0]! + 0.05 : 0.05, Math.min(p.x1, c.w - 0.05)];
   const open = s.balconies.every((o) => !o.along);
-  if (c.level === 1 && s.aspect === 'front' && hasWaves(k)) {
+  if (c.level === 2 && s.aspect !== 'rear' && c.opposite > 5 && hasWaves(k)) {
     // Between the shops and the first windows.
     let from = first;
     const taken = [...s.balconies, ...s.units.filter((o) => o.y0 < 0.72), ...[...s.bows, ...s.features].map((o) => ({ u0: o.x0, u1: o.x1 })), { u0: last + 0.12, u1: last }].sort((u, v) => u.u0 - v.u0);
     for (const o of taken) {
-      if (o.u0 - 0.12 - from > 1.6) waves(w, p, from, o.u0 - 0.12, 0.42, k, own(5));
+      if (o.u0 - 0.12 - from > 1.6) waves(w, p, from, o.u0 - 0.12, 0.36, 0.6, k, own(5));
       from = Math.max(from, o.u1 + 0.12);
     }
   }
@@ -164,7 +154,7 @@ export function tubes(w: MeshWriter, c: WallCtx, k: Look, p: Path, s: Storey, a:
     let from = first;
     for (const [x0, x1] of [...tall, [stop, stop] as const]) {
       const till = Math.min(stop, x0 - 0.12);
-      if (hasWaves(k) && till - from > 1.2) waves(w, p, from, till, Math.max(3, low + 0.16), k, own(2));
+      if (hasWaves(k) && till - from > 1.2) waves(w, p, from, till, Math.max(3.05, low + 0.2), 0.42, k, own(2));
       else for (let i = 0; i < n && low + i * 0.13 < 3.2; i++) line(w, p, from, till, low + i * 0.13, tubeOf(k, own(10 + i)), i === 0 ? 1.6 : 0);
       from = Math.max(from, x1 + 0.12);
     }

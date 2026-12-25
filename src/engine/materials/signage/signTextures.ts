@@ -1,6 +1,8 @@
 import type { ExternalTexture, WebGPURenderer } from 'three/webgpu';
 import { TextureArray } from '../../textures/textureArray';
+import { gpuDevice } from '../bake';
 import { ADVERT_LAYERS, ADVERT_SIZE } from './adverts';
+import { neonField } from './figureField';
 import { PAGES } from './letters';
 import { SIGN_SIZE } from './pack';
 import { SIGN_LAYERS } from './signs';
@@ -9,17 +11,20 @@ import { SIGN_LAYERS } from './signs';
 const SHEET = 8;
 const WALL = 6;
 
-/** Artwork of every sign with its light, the relief of letters, tubes and sheet metal with the alphabets behind it, and the pictures of the LED walls. */
+/** Artwork of every sign with its light, the relief of letters, tubes and sheet metal with the alphabets behind it, the pictures of the LED walls, and the tubes of neon figures. */
 export class SignTextures {
   readonly art: ExternalTexture;
   readonly relief: ExternalTexture;
   readonly film: ExternalTexture;
+  readonly neon: ExternalTexture;
+  readonly ready: Promise<void>;
   private readonly arrays: readonly TextureArray[];
 
   constructor(renderer: WebGPURenderer) {
     const art = new TextureArray(renderer, { label: 'signs', kind: 'color', size: SIGN_SIZE, layers: SIGN_LAYERS, flipY: true, glow: true, bare: true, counted: true });
     const relief = new TextureArray(renderer, { label: 'sign relief', kind: 'mask', size: SIGN_SIZE / 2, layers: SIGN_LAYERS + PAGES.length, flipY: true, planes: 4, bare: true, fixed: true, counted: true });
     const film = new TextureArray(renderer, { label: 'adverts', kind: 'color', size: ADVERT_SIZE, layers: ADVERT_LAYERS, bare: true, counted: true });
+    ({ map: this.neon, ready: this.ready } = neonField(gpuDevice(renderer)));
     this.film = film.map;
     this.art = art.map;
     this.relief = relief.map;

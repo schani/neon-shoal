@@ -13,20 +13,20 @@ export const MIP_WGSL = /* wgsl */ `
 
 export const gpuDevice = (renderer: WebGPURenderer): GPUDevice => (renderer.backend as unknown as { device: GPUDevice }).device;
 
-/** An empty RGBA8 texture, optionally layered, with a full mip chain, that both compute passes and materials can use. */
-export function createBaked(device: GPUDevice, label: string, width: number, height: number, layers = 1, wrap = false): { gpu: GPUTexture; map: ExternalTexture } {
+/** An empty RGBA8 texture, optionally layered, by default with a full mip chain, that both compute passes and materials can use. */
+export function createBaked(device: GPUDevice, label: string, width: number, height: number, layers = 1, wrap = false, mips = true): { gpu: GPUTexture; map: ExternalTexture } {
   const gpu = device.createTexture({
     label,
     size: [width, height, layers],
     format: 'rgba8unorm',
-    mipLevelCount: Math.floor(Math.log2(Math.max(width, height))) + 1,
+    mipLevelCount: mips ? Math.floor(Math.log2(Math.max(width, height))) + 1 : 1,
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
   });
   const map = new ExternalTexture(gpu as never);
   Object.assign(map, { isArrayTexture: layers > 1 });
-  map.minFilter = LinearMipmapLinearFilter;
+  map.minFilter = mips ? LinearMipmapLinearFilter : LinearFilter;
   map.magFilter = LinearFilter;
-  map.anisotropy = 8;
+  if (mips) map.anisotropy = 8;
   if (wrap) map.wrapS = map.wrapT = RepeatWrapping;
   return { gpu, map };
 }
