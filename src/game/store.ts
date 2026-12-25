@@ -1,5 +1,5 @@
 import { FORMATION_KINDS, type FormationKind, type StyleId } from '../model';
-import type { SaveSlot, Settings, WeatherId } from './api';
+import { QUALITY_IDS, type SaveSlot, type Settings, type WeatherId } from './api';
 import type { WishState } from './wishes';
 
 const VERSION = 1;
@@ -21,7 +21,7 @@ interface Slot extends SaveSlot {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  quality: 'auto',
+  quality: 'high',
   master: 0.8,
   music: 0.6,
   effects: 0.8,
@@ -53,6 +53,7 @@ export class Store {
     const saved = this.read<Partial<Settings>>('settings');
     if (saved && typeof saved === 'object')
       for (const k of Object.keys(out) as (keyof Settings)[]) if (typeof saved[k] === typeof out[k]) Object.assign(out, { [k]: saved[k] });
+    if (!QUALITY_IDS.includes(out.quality)) out.quality = DEFAULT_SETTINGS.quality;
     return out;
   }
 

@@ -48,27 +48,32 @@ function blueNoise(): DataTexture {
   return t;
 }
 
-/** Smudges and dust on the front element. */
-function lensDirt(): DataTexture {
+/** Silver grain: noise with neither pixels nor clouds in it. Channels share most of their pattern. Mean 0.5, deviation 0.16. */
+function silver(): DataTexture {
   const size = 256;
-  const f = new Float32Array(size * size);
+  const n = size * size;
   const rnd = random(4242);
-  for (let i = 0; i < 260; i++) {
-    const r = 2 + rnd() ** 3 * 26;
-    const cx = rnd() * size;
-    const cy = rnd() * size;
-    const a = (0.05 + rnd() * 0.3) / (1 + r * 0.08);
-    for (let y = Math.floor(cy - r); y <= cy + r; y++)
-      for (let x = Math.floor(cx - r); x <= cx + r; x++) {
-        const d = Math.hypot(x - cx, y - cy) / r;
-        if (d > 1) continue;
-        f[(y & 255) * size + (x & 255)]! += a * (0.6 + 0.4 * d) * Math.min(1, (1 - d) * 4);
-      }
-  }
-  const out = new Uint8Array(size * size * 4);
-  for (let i = 0; i < f.length; i++) out.fill(Math.min(255, f[i]! * 255), i * 4, i * 4 + 4);
+  const layer = (): Float32Array => {
+    const white = Float32Array.from({ length: n }, () => rnd() + rnd() + rnd() + rnd() - 2);
+    const soft = (src: Float32Array, sigma: number): Float32Array => {
+      const reach = Math.ceil(sigma * 2.5);
+      const kernel = Array.from({ length: reach * 2 + 1 }, (_, k) => Math.exp(-((k - reach) ** 2) / (2 * sigma * sigma)));
+      const total = kernel.reduce((a, b) => a + b);
+      const pass = (from: Float32Array, dx: number, dy: number): Float32Array =>
+        from.map((_, i) => kernel.reduce((sum, w, k) => sum + w * from[(((i >> 8) + (k - reach) * dy) & 255) * size + (((i & 255) + (k - reach) * dx) & 255)]!, 0) / total);
+      return pass(pass(src, 1, 0), 0, 1);
+    };
+    const fine = soft(white, 0.75);
+    const broad = soft(white, 2.6);
+    const out = fine.map((v, i) => v - broad[i]!);
+    const deviation = Math.sqrt(out.reduce((a, v) => a + v * v, 0) / n);
+    return out.map((v) => v / deviation);
+  };
+  const common = layer();
+  const out = new Uint8Array(n * 4).fill(255);
+  for (let ch = 0; ch < 3; ch++) layer().forEach((v, i) => (out[i * 4 + ch] = Math.min(255, Math.max(0, 128 + (common[i]! * 0.85 + v * 0.53) * 41))));
   const t = new DataTexture(out, size, size, RGBAFormat, UnsignedByteType);
-  t.name = 'Lens dirt';
+  t.name = 'Grain';
   t.wrapS = t.wrapT = RepeatWrapping;
   t.minFilter = t.magFilter = LinearFilter;
   t.needsUpdate = true;
@@ -82,4 +87,4 @@ export const noiseFrame: N = uniform(0);
 /** Four independent blue-noise values in 0..1 at an integer pixel, changing every frame along the golden ratio. */
 export const noiseAt = (pixel: N): N => blue.load(ivec2(pixel).bitAnd(SIZE - 1)).add(noiseFrame.mul(0.61803398875)).fract();
 
-export const dirt: N = texture(lensDirt());
+export const grain: N = texture(silver());

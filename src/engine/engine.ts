@@ -113,6 +113,11 @@ export class Engine {
     this.pipeline.invalidateShadows();
   }
 
+  /** The picture jumps: forget what the last frames looked like. */
+  cut(): void {
+    this.pipeline.cut();
+  }
+
   /** Compile every shader up front, so neither the first frame nor the first room stalls. Progress runs 0..1. */
   async warmup(onProgress: (progress: number) => void = () => {}): Promise<void> {
     const w = new MeshWriter();
@@ -152,6 +157,8 @@ export class Engine {
     G.dt.value = dt;
     G.frame.value++;
     this.env.update(dt);
+    if (this.env.jumped) this.cut();
+    this.env.jumped = false;
     this.sun.position.copy(G.sunDir.value).multiplyScalar(350);
     this.fieldLens.update(dt);
     this.gi.update(dt);

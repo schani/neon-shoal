@@ -393,18 +393,20 @@ export class CityScene {
     if (this.rig.cuts !== this.cutsSeen) {
       this.cutsSeen = this.rig.cuts;
       director.cut();
+      this.engine.cut();
     }
     director.update(dt, this.rig.pose);
 
     const { pose } = director;
     const { lens } = this.engine.pipeline;
     const black = Math.max(this.fade, this.cameraMode === 'walk' ? walk.fade : 0);
-    lens.focus = pose.focus;
-    lens.aperture = pose.blur > 0.02 ? 5 / pose.blur : 0;
+    // On foot the focus puller follows whoever fills the middle of the frame.
+    lens.focus = this.cameraMode === 'walk' && !director.moving ? 0 : pose.focus;
+    lens.aperture = pose.stop;
     lens.exposure = 0;
     const onFoot = G.street.value * (this.photo ? 0 : 1);
-    lens.motionBlur = this.stillCamera ? 0 : 0.3 * onFoot;
-    lens.droplets = G.rain.value * onFoot * clamp01(0.25 + walk.pitch * 1.5) * 0.8;
+    lens.motionBlur = this.stillCamera ? 0 : 0.45 * onFoot;
+    lens.droplets = G.rain.value * (this.photo ? 0.35 : onFoot * clamp01(walk.pitch * 1.6 - 0.5) * 0.7);
     if (this.photo) {
       lens.aperture = this.photo.aperture;
       lens.exposure = this.photo.exposure;

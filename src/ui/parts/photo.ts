@@ -5,8 +5,8 @@ import { attr, clamp, h, icon, roving } from '../core/dom';
 
 type Dial = 'aperture' | 'focus' | 'exposure' | 'fov' | 'roll';
 
-/** 24 mm tall frame. */
-const focal = (fov: number): number => 12 / Math.tan((fov * Math.PI) / 360);
+/** Large-format frame, 25.6 mm tall. */
+const focal = (fov: number): number => 12.8 / Math.tan((fov * Math.PI) / 360);
 
 interface DialSpec {
   id: Dial;
@@ -21,7 +21,7 @@ interface DialSpec {
 }
 
 const DIALS: readonly DialSpec[] = [
-  { id: 'aperture', name: 'Aperture', min: 1.2, max: 16, log: true, read: (v) => `f/${v < 10 ? v.toFixed(1) : v.toFixed(0)}` },
+  { id: 'aperture', name: 'Aperture', min: 1.2, max: 16, log: true, read: (v) => `T${v < 10 ? v.toFixed(1) : v.toFixed(0)}` },
   { id: 'focus', name: 'Focus', min: 1, max: 400, log: true, read: (v) => (v >= 395 ? '∞' : `${v < 10 ? v.toFixed(1) : v.toFixed(0)} m`) },
   { id: 'exposure', name: 'Exposure', min: -2, max: 2, rest: 0, read: (v) => `${v > 0.04 ? '+' : v < -0.04 ? '−' : ''}${Math.abs(v).toFixed(1)}` },
   { id: 'fov', name: 'Lens', min: 80, max: 12, log: true, read: (v) => `${focal(v).toFixed(0)} mm` },
@@ -30,14 +30,14 @@ const DIALS: readonly DialSpec[] = [
 
 /** Shadow, middle and highlight of each film. */
 const FILM: Record<string, readonly [string, string, string]> = {
-  neutral: ['#1b2438', '#c0705c', '#f4dcae'],
+  neutral: ['#101a1d', '#8a6a4c', '#f2dfc0'],
   'Teal rain': ['#0c2c36', '#3f9c9a', '#f2c795'],
   'Kodak night': ['#20182a', '#d9803f', '#ffe2a0'],
-  Vapor: ['#2c1a4c', '#e56bb0', '#bff0ff'],
+  'Blue hour': ['#0d1626', '#4a6c92', '#f0cfa0'],
   Bleach: ['#23282b', '#8f938c', '#f3efe2'],
   Sodium: ['#26170c', '#d1852c', '#ffdf98'],
   Mono: ['#17181b', '#7f8286', '#eceae4'],
-  Dream: ['#3a3158', '#d49bb8', '#ffeedd'],
+  Fog: ['#474d50', '#9aa3a5', '#eef0ee'],
 };
 
 export function mountPhoto(ui: Ui): void {

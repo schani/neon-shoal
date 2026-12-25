@@ -7,7 +7,8 @@ import { WalkBody, type WalkEvent, type WalkInput } from './walkBody';
 export type { WalkInput } from './walkBody';
 
 const EYE = 1.65;
-const FOV = 60;
+/** 29 mm on the large-format sensor. */
+const FOV = 48;
 
 /** A camera move that takes over from the legs: stepping into a lift, sitting down. */
 interface Ride {
@@ -162,10 +163,10 @@ export class WalkRig {
     const strafe = body.vx * cos - body.vz * sin;
     const roll = dt ? this.tilt.step(-strafe * 0.0055 * motion, 0.18, dt) : 0;
     const running = smooth(4.2, 6.4, speed);
-    pose.fov = dt ? this.fov.step(FOV + running * 7 * motion, 0.25, dt) : FOV;
+    pose.fov = dt ? this.fov.step(FOV + running * 4 * motion, 0.25, dt) : FOV;
     pose.position.set(body.x + cos * sway, this.eye.value + lift + this.dip.step(dt), body.z - sin * sway);
     pose.rotation.setFromEuler(new Euler(pitch, yaw, roll + sway * 0.12, 'YXZ'));
     pose.focus = 14;
-    pose.blur = 0.9;
+    pose.stop = 1.5;
   }
 }
