@@ -61,6 +61,9 @@ const WEIGHT: LensRamp = [0x12121a, 0x7a4526, 0xffe9b0];
 
 /** Milliseconds per frame for drawing rooms while a whole city is on its way. */
 const LOADING = 24;
+/** Frames after a change until everybody hears of it, and at most while set-pieces are still being drawn. */
+const SETTLE = 3;
+const PATIENCE = 12;
 
 /** Somewhere to sit or a way in. Yaw 0 looks along -z. */
 export interface Place {
@@ -180,7 +183,7 @@ export class CityScene {
   private redrawn(changed: ReadonlySet<number>): void {
     this.news ??= new Set();
     for (const c of changed) this.news.add(c);
-    this.unsettled ||= 3;
+    this.unsettled ||= this.formationView.drafting ? PATIENCE : SETTLE;
   }
 
   /** Tell everyone who works from the architecture what has changed. */
@@ -461,7 +464,10 @@ export class CityScene {
     if (bare !== this.bare) this.engine.water.seabed.bare((this.bare = bare));
     this.slow = Math.max(0, this.slow - dt);
     const world = dt * (this.slow > 0 ? lerp(1, 0.04, clamp01(this.slow * 9)) : 1);
-    if (this.formationView.update(world)) this.redrawn(new Set());
+    if (this.formationView.update(world)) {
+      this.redrawn(new Set());
+      this.unsettled = Math.min(this.unsettled, SETTLE);
+    }
     const { spare } = this.engine;
     if (this.unsettled && --this.unsettled === 0) {
       spare.run(() => this.resettle(), Infinity);

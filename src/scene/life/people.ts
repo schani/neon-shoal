@@ -200,6 +200,8 @@ export class People {
     yield;
     yield* street.furnish(world);
     yield;
+    this.sight.survey();
+    yield;
     this.sight.rebuild(street);
     this.throng.alike.clear();
     this.people.forEach((p, i) => this.throng.alike.put(WALKERS + i, p.x, p.z));
