@@ -1,25 +1,6 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { RoofCtx } from '../../context';
-import {
-  antenna,
-  block,
-  canopy,
-  centreFrame,
-  clothesline,
-  dish,
-  edgeOut,
-  hvac,
-  openEdge,
-  parapet,
-  planter,
-  roofSign,
-  shack,
-  shade,
-  skylight,
-  strip,
-  ventPipe,
-  waterTank,
-} from '../common';
+import { antenna, block, canopy, centreFrame, clothesline, dish, downlight, edgeOut, hvac, openEdge, parapet, planter, roofSign, shack, shade, skylight, strip, TUNGSTEN, ventPipe, waterTank } from '../common';
 import { CLOTHES, finish, signColor } from './look';
 
 /** Flat roof with a parapet and whatever forty years of tenants carried up there. */
@@ -88,5 +69,5 @@ function stairHead(w: MeshWriter, c: RoofCtx, x: number, z: number, mat: MatId, 
   w.surface(Mat.concrete, c.swatch.trim).box(x - 1.1, 2.4, z - 1.1, x + 1.1, 2.55, z + 1.25, '');
   w.surface(Mat.panel, 0x4c6468, { wear: 0.7 }).rect(x - 0.45, 0, x + 0.45, 2.05, z + 0.965);
   w.surface(Mat.neon, 0xffc890, { glow: 0.45 }).box(x - 0.2, 2.18, z + 0.95, x + 0.2, 2.28, z + 1.08);
-  w.emit(x, 2, z + 1.4, 0xffc890, 2.5);
+  downlight(w, x, 2.16, z + 1.05, TUNGSTEN, 220, 1.15);
 }

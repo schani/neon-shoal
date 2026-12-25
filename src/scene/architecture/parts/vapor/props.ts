@@ -1,5 +1,6 @@
 import { Mat, type MeshWriter, SIGN_ART, SIGN_SLOTS, type SignSlot } from '../../../../engine';
 import { mix } from './outline';
+import { bulb, face } from '../common';
 
 /** Shop names set in script and disco lettering suit the period. */
 const DECO = SIGN_ART.filter((a) => a.shape === 'wide').flatMap((a, i) => (['script', 'disco', 'tilt', 'bungee'].includes(a.font) ? [SIGN_SLOTS.wide[i]!] : []));
@@ -69,7 +70,7 @@ export function globeLamp(w: MeshWriter, x: number, y: number, z: number, color:
   w.stream('detail').surface(Mat.metal, 0xf2f2ee).cylinder(x, y, z, y + 2.6, 0.09, 0.05, 5, 'none');
   w.surface(Mat.neon, color, { glow: 0.34 });
   w.cylinder(x, y + 2.58, z, y + 2.74, 0.1, 0.2, 7, 'none').cylinder(x, y + 2.74, z, y + 2.92, 0.2, 0.12, 7, 'top');
-  w.emit(x, y + 2.75, z, color, 5);
+  bulb(w, x, y + 2.75, z, color, 260, { w: 0.4, shadow: 0.9 });
 }
 
 /** Neon lettering on a white scaffold, facing local +z, bottom centre at (x, y, z). The back shows its ribs and a tube round the edge. */
@@ -88,7 +89,8 @@ export function roofSign(w: MeshWriter, x: number, y: number, z: number, wide: n
   w.surface(Mat.neon, color, { glow: 0.36 });
   w.box(x0 - 0.05, y1, z - 0.08, x1 + 0.05, y1 + 0.06, z + 0.02, '').box(x0 - 0.05, y0 - 0.06, z - 0.08, x1 + 0.05, y0, z + 0.02, '');
   w.box(x0 - 0.05, y0, z - 0.08, x0, y1, z + 0.02, 'tb').box(x1, y0, z - 0.08, x1 + 0.05, y1, z + 0.02, 'tb');
-  w.emit(x, y0 + tall / 2, z + 0.6, color, 6).emit(x, y0, z - 0.6, color, 2);
+  face(w, x0, y0, x1, y1, z + 0.05, color, 0.42, 0.45);
+  w.emit(x, y0, z - 0.6, color, 2);
 }
 
 /** Roadside pylon: a white fin, lettering, and an arrow that says you have arrived. Faces local ±z. */
@@ -108,7 +110,8 @@ export function pylon(w: MeshWriter, x: number, y: number, z: number, seed: numb
   w.tube([[-0.55, 4.72, 0], [0.4, 4.95, 0], [1.5, 4.7, 0], [2.6, 4.2, 0], [2.6, 3.1, 0], [1.9, 2.6, 0], [0.7, 2.5, 0]], 0.05, 5);
   w.tube([[1.0, 2.74, 0], [0.66, 2.5, 0], [1.02, 2.24, 0]], 0.05, 5);
   w.box(-0.58, 0.4, 0.14, -0.52, 4.5, 0.2, 'k').box(-0.58, 0.4, -0.2, -0.52, 4.5, -0.14, '');
-  w.emit(0.7, 3.4, 0.7, neon, 3.5).emit(0.7, 3.4, -0.7, neon2, 3.5);
+  bulb(w, 0.7, 3.6, 0.6, neon, 200, { w: 1.2 });
+  bulb(w, 0.7, 3.6, -0.6, neon2, 200, { w: 1.2 });
   w.pop();
 }
 

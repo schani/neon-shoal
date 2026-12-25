@@ -1,31 +1,6 @@
 import { Mat, type MeshWriter, signSlot } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import {
-  acUnit,
-  awning,
-  band,
-  bars,
-  bladeSign,
-  cable,
-  doorUnit,
-  type Hole,
-  holedWall,
-  louvre,
-  mixColor,
-  pane,
-  railing,
-  riser,
-  screen,
-  shade,
-  sheet,
-  shutter,
-  streetClutter,
-  strip,
-  tray,
-  tuft,
-  wallSign,
-  windowUnit,
-} from '../common';
+import { acUnit, awning, band, bars, bladeSign, cable, doorUnit, downlight, face, FLUORESCENT, type Hole, holedWall, louvre, mixColor, pane, railing, riser, screen, shade, sheet, shutter, streetClutter, strip, tray, tubeLight, tuft, TUNGSTEN, wallSign, windowUnit } from '../common';
 import { cagedBalcony, fireEscape, glazedBay } from './balconies';
 import { CLOTHES, finish, signColor } from './look';
 
@@ -48,7 +23,7 @@ export function stacksWall(w: MeshWriter, c: WallCtx): void {
   // Now and then a stack wears its corners in neon.
   if (c.wall.left === 'convex' && c.level > 1 && c.under + c.above > 2 && c.crnd(15) < 0.24) {
     w.surface(Mat.neon, signColor(c, c.crnd(16)), { glow: 0.42 }).cylinder(-0.1 * c.ml, 0.15, 0.1, c.h - 0.15, 0.05, 0.05, 5, 'none');
-    w.emit(-0.1, c.h / 2, 0.35, signColor(c, c.crnd(16)), 1.4);
+    tubeLight(w, [-0.1 * c.ml, 0.15, 0.1], [-0.1 * c.ml, c.h - 0.15, 0.1], signColor(c, c.crnd(16)), 0.42, 0.1);
   }
   if (c.wall.left === 'concave') riser(w, 0.2, 0.16, 0, c.h, 0.08, 0x59615f);
   if (c.wall.right !== 'convex' && c.frnd(e, 3) < 0.6) {
@@ -253,9 +228,9 @@ function hangingSign(w: MeshWriter, c: WallCtx, x: number, far: number): void {
   w.stream('core').surface(Mat.darkMetal, 0x1c1f22).box(-width / 2 - 0.06, -0.06, -0.08, width / 2 + 0.06, h + 0.06, 0.08, '');
   const color = signColor(c, c.frnd(e, 330 + c.level));
   w.surface(Mat.sign, color, { glow: 0.42, seed }).rect(-width / 2, 0, width / 2, h, 0.09, [...slot.uv]);
-  w.emit(0, h / 2, 0.7, color, 2.5);
+  face(w, -width / 2, 0, width / 2, h, 0.12, color, 0.42, 0.4);
   w.rotate('y', Math.PI).rect(-width / 2, 0, width / 2, h, 0.09, [...slot.uv]);
-  w.emit(0, h / 2, 0.7, color, 2.5);
+  face(w, -width / 2, 0, width / 2, h, 0.12, color, 0.42, 0.4);
   w.pop();
 }
 
@@ -338,7 +313,7 @@ function shop(w: MeshWriter, c: WallCtx, h: Hole, seed: number, neon: number): v
   const e = c.wall.edge;
   w.stream('core');
   pane(w, { ...h, y0: 0.55 }, -0.2, seed, 0, 0x3f474a, 0.35);
-  w.emit(m, 1.4, 0.9, seed < 0.6 ? 0xffc890 : 0xd6f0ff, 5);
+  face(w, h.x0, 0.55, h.x1, h.y1, -0.15, seed < 0.6 ? TUNGSTEN : FLUORESCENT, 0.3, 0.6, { shadow: 0.7 });
   w.surface(Mat.tile, shade(c.swatch.wall, -0.15)).box(h.x0, 0.04, -0.2, h.x1, 0.55, -0.02, 'klrb');
   shutter(w, h, 0x7c8a8c, 0.86, 0, 0.22);
   if (seed < 0.62) awning(w, h.x0 - 0.1, h.x1 + 0.1, 2.5, 0.85, mixColor(neon, 0x3a3438, 0.45), 0.35);
@@ -376,6 +351,6 @@ function plinth(w: MeshWriter, c: WallCtx): void {
     const x = c.w * 0.5;
     w.surface(Mat.darkMetal, 0x2a2e30).box(x - 0.2, 2.7, 0, x + 0.2, 2.8, 0.3);
     w.stream('core').surface(Mat.neon, 0xffb868, { glow: 0.5 }).box(x - 0.15, 2.63, 0.08, x + 0.15, 2.7, 0.26, 'kt');
-    w.emit(x, 2.4, 0.5, 0xffb868, 3.5);
+    downlight(w, x, 2.6, 0.18, TUNGSTEN, 420, 1.15, { shadow: 0.9 });
   }
 }

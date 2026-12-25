@@ -148,7 +148,7 @@ export const orbital: Builder = (s) => {
       w.surface(Mat.neon, 0x5ae8ff, { glow: 0.45 }).cylinder(0, 0.18, 0, 0.21, 0.21, 0.21, 9, 'top');
       s.glow(0, 0.4, 0, 0x5ae8ff, 0.9, 0.6);
       w.pop();
-      w.emit(l / 2, 0.9, 0.2, 0x5ae8ff, 2.5);
+      w.light('point', l / 2, 0.8, -0.1, { color: 0x5ae8ff, power: 80, w: 0.4 });
     }
   w.frame(0, 0, 0);
 };

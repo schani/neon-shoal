@@ -293,7 +293,7 @@ function basin(s: Stage, x: number, z: number, radius: number, seed: number): vo
     const at = (out: number, side: number): [number, number] => [x + c * out - d * side, z + d * out + c * side];
     s.pools.push({ kind: 'fall', corners: [...at(0.63, -0.12), ...at(0.63, 0.12), ...at(0.95, 0.15), ...at(0.95, -0.15)], y: 0, ys: [GROUND + 0.95, GROUND + 0.95, GROUND + high - 0.15, GROUND + high - 0.15], open: [1, 1, 1, 1], color: 0x7aeaff, glow: 0.5 });
   }
-  w.emit(x, GROUND + 1.3, z, 0x5ae8ff, 5);
+  w.light('point', x, GROUND + 1.1, z, { color: 0x5ae8ff, power: 180, w: 1.2 });
   w.emit(x + radius * 0.6, GROUND + 0.8, z, 0x2ad8e0, 2);
   w.emit(x - radius * 0.6, GROUND + 0.8, z, 0x2ad8e0, 2);
   s.glow(x, GROUND + 1.5, z, 0x8af4ff, 1.5, 0.35);
@@ -422,7 +422,7 @@ export const terrace: Builder = (s) => {
     s.spot('seat', 0, 0, 0, 0.6, Math.atan2(-Math.cos(a), -Math.sin(a)));
   }
   w.frame(0, 0, 0);
-  w.emit(spot.x, y + 0.9, spot.z, 0x46f0d0, 4);
+  w.light('point', spot.x, y + 0.5, spot.z, { color: 0x46f0d0, power: 160, w: 1.6 });
 
   // Lanterns, pine and bathing things around the edge.
   s.beat(0.45, f.x, y, f.z);

@@ -4,6 +4,7 @@ import type { RoomCtx, RoofCtx, WallCtx } from '../../context';
 import { gauge, hazard, isFoundry, MOLTEN, notice, numeral, pipe, SODIUM, sodiumLamp, steel, valve } from './look';
 import { beam } from '../spire/facade';
 import { arc } from '../spire/outline';
+import { bulb } from '../common';
 
 /** A lone foundry column may be a silo instead of a hall. */
 export function isTank(c: Pick<RoomCtx, 'town' | 'cell'>, level: number): boolean {
@@ -144,7 +145,7 @@ function coolerWall(w: MeshWriter, c: WallCtx, r: number, a0: number, a1: number
     w.surface(Mat.neon, 0xff2a1a, { glow: 0.55 });
     const [x, z] = [Math.cos(a0) * (rim + 0.12), Math.sin(a0) * (rim + 0.12)];
     w.cylinder(x, h + 0.12, z, h + 0.34, 0.1, 0.07, 6, 'top');
-    w.emit(x, h + 0.4, z, 0xff2a1a, 1.4, 2);
+    bulb(w, x, h + 0.4, z, 0xff2a1a, 60, { mode: 2 });
   }
 }
 
@@ -224,6 +225,6 @@ export function flare(w: MeshWriter, x: number, z: number, y0: number, h: number
   w.cylinder(x, y1 - 0.15, z, y1 + 0.3, 0.17, 0.27, 9, 'none');
   w.surface(Mat.neon, 0xffb050, { glow: 0.6 }).cylinder(x, y1 + 0.18, z, y1 + 0.24, 0.24, 0.24, 9, 'top');
   w.surface(Mat.neon, MOLTEN, { glow: 0.5 }).cylinder(x, y1 + 0.2, z, y1 + 0.95, 0.2, 0.02, 7, 'none');
-  w.emit(x, y1 + 0.8, z, MOLTEN, 16, 2);
+  bulb(w, x, y1 + 0.7, z, MOLTEN, 1500, { w: 0.5, mode: 2 });
   w.anchor('flame', x, y1 + 0.25, z, 1.3, SODIUM);
 }

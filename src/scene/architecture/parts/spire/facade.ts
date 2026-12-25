@@ -3,6 +3,7 @@ import type { WallCtx } from '../../context';
 import { type Tower, tower } from './form';
 import { dark, frame, led, type Look, lookOf } from './look';
 import { type End, type Panel, rail, sweep } from './outline';
+import { face, tubeLight } from '../common';
 
 type Profile = readonly (readonly [number, number])[];
 type Span = readonly [number, number];
@@ -83,7 +84,7 @@ function slot(w: MeshWriter, f: Facade): Span | null {
   if (!f.up) w.quad([a, c.h, d], [b, c.h, d], [b, c.h, 0], [a, c.h, 0]);
   if (!f.down) w.quad([a, 0.01, 0], [b, 0.01, 0], [b, 0.01, d], [a, 0.01, d]);
   led(w, k.neon).box(m - 0.07, 0, d, m + 0.07, c.h, d + 0.07, 'ktb');
-  w.emit(m, c.h / 2, 0.1, k.neon, 1.8);
+  tubeLight(w, [m, 0, d + 0.1], [m, c.h, d + 0.1], k.neon, 0.4, 0.1);
   // The express lift, somewhere on its way.
   if (Math.floor(c.crnd(30 + c.wall.edge) * t.floors) === t.under) {
     w.surface(Mat.darkMetal, 0x15181c).box(a + 0.1, 0.5, d + 0.05, b - 0.1, 2.9, -0.06, 'k');
@@ -109,7 +110,7 @@ function banner(w: MeshWriter, f: Facade): Span | null {
   const span = BANNER * c.h - 1.2;
   const v = (y: number) => (i * c.h + y - 0.7) / span;
   w.surface(Mat.screen, k.neon, { glow: 0.4, seed: c.frnd(e, 23) }).rect(a, y0, b, y1, 0.41, [0, v(y0), 1, v(y1)]);
-  w.emit(m, c.h / 2, 1, k.neon, 5);
+  face(w, a, y0, b, y1, 0.45, k.neon, 0.4, 0.5);
   return [a - 0.1, b + 0.1];
 }
 

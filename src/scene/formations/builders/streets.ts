@@ -119,7 +119,7 @@ function stall(s: Stage, seed: number, index: number): void {
     w.quad([m, front - 0.3, deep + 0.41], [b, front - 0.2, deep + 0.41], [b, front, deep + 0.4], [m, front, deep + 0.4]);
   }
   strip(w, -hw, high - 0.13, hw, high - 0.09, deep, WARM, 0);
-  w.emit(-0.6, high - 0.45, deep * 0.55, WARM, 4.5).emit(0.6, high - 0.45, deep * 0.55, WARM, 4.5);
+  w.light('spot', 0, high - 0.16, deep * 0.75, { color: WARM, power: 620, angle: 1.2, w: 1, shadow: 1 });
   s.glow(0, high - 0.35, deep * 0.7, WARM, 1.9, 0.28);
 
   // Counter.
@@ -183,7 +183,7 @@ function skewers(s: Stage, top: number, deep: number, hw: number): void {
     w.surface(Mat.darkMetal, 0x33383a).cylinder(x, top + 0.34, deep - 0.38, top + 0.38, 0.21, 0.05, 10, 'top');
   }
   w.anchor('steam', 0.5, top + 0.45, deep - 0.38, 0.5, 0xffe0c0).anchor('smoke', -0.5, top + 0.4, deep - 0.4, 0.35, 0xd8c8b8);
-  w.emit(-0.5, top + 0.5, deep - 0.3, 0xff6a2a, 3);
+  w.light('point', -0.5, top + 0.35, deep - 0.3, { color: 0xff6a2a, power: 90, w: 0.3, mode: 2 });
 }
 
 function iceCounter(s: Stage, top: number, deep: number, hw: number, pick: Pick): void {
@@ -201,7 +201,7 @@ function iceCounter(s: Stage, top: number, deep: number, hw: number, pick: Pick)
   // Live tank.
   w.stream('core').surface(Mat.neon, 0x1ab8d8, { glow: 0.15 }).box(0.5, top, deep - 0.6, hw - 0.12, top + 0.42, deep - 0.18, 'b');
   w.stream('detail').surface(Mat.darkMetal, 0x23282b).box(0.47, top + 0.42, deep - 0.63, hw - 0.09, top + 0.47, deep - 0.15, '');
-  w.emit(0.85, top + 0.6, deep, 0x3ad8f0, 3);
+  w.light('point', 0.85, top + 0.3, deep - 0.1, { color: 0x3ad8f0, power: 70, w: 0.5 });
 }
 
 function gadgets(s: Stage, top: number, deep: number, hw: number, pick: Pick): void {
@@ -218,7 +218,7 @@ function gadgets(s: Stage, top: number, deep: number, hw: number, pick: Pick): v
     w.stream('detail').surface(Mat.plastic, [0x3a4046, 0xd8d4c4, 0x7a3a3a][i % 3]!).box(x - a, y, z, x + a, y + b * 2, z + 0.24, 'b');
     w.stream('core').surface(Mat.neon, PARTY[Math.floor(pick(i + 30) * 5)]!, { glow: 0.2 }).rect(x - a + 0.04, y + 0.05, x + a - 0.04, y + b * 2 - 0.05, z + 0.25);
   }
-  w.emit(0, top + 0.7, 0.7, 0x7ad8ff, 2.5);
+  w.light('point', 0, top + 0.6, 0.6, { color: 0x7ad8ff, power: 60, w: 0.8 });
 }
 
 export const arch: Builder = (s) => {
@@ -333,7 +333,7 @@ function noodleBar(s: Stage, h: number, seed: number, neon: number): void {
     lantern(w, x, 2.42, front + 0.4, 0.16, 0.36, 0xff4a2a, 2.2);
     s.glow(x, 2.1, front + 0.4, 0xff5a3a, 0.8, 0.5, 'lantern', i * 0.23);
   }
-  w.emit(-h * 0.5, 2.1, 0.85, WARM, 5).emit(h * 0.5, 2.1, 0.85, WARM, 5);
+  w.light('spot', 0, 2.3, 0.7, { color: WARM, power: 620, angle: 1.2, w: 0.8, shadow: 1 });
 }
 
 export const canyon: Builder = (s) => {
@@ -453,6 +453,6 @@ function manhole(s: Stage, x: number, z: number, color: number): void {
     w.box(i * 0.14 - 0.035, 0.03, -h, i * 0.14 + 0.035, 0.06, h, 'b');
   }
   w.anchor('steam', 0, 0.15, 0, 1.4, 0xdfe8f0);
-  w.emit(0, 0.4, 0, color, 2.2);
+  w.light('point', 0, 0.3, 0, { color, power: 70, w: 0.8 });
   s.glow(0, 0.35, 0, color, 1.6, 0.25);
 }
