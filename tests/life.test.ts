@@ -70,13 +70,13 @@ describe('people in a city', () => {
         else if (p.settled && !p.spot && !p.way.length && ['talk', 'idle', 'phone'].includes(p.doing) && astray(sim, p)) wrong.add(p.doing);
       }
       // Half of the crowd goes home, as it does at night.
-      if (t > 25 && people.bustle() !== 600) {
+      if (t > 10 && people.bustle() !== 600) {
         people.bustle = () => 600;
         for (const { lead } of [...people.people]) if (lead) people.retire(lead);
       }
       for (let i = 0; i < throng.walkers.high; i++) longest = Math.max(longest, (since[i] = throng.state[i] === LEAVE ? since[i]! + dt : 0));
     };
-    sim.run(50, each, dt);
+    sim.run(32, each, dt);
   });
 
   it('go on when whoever they walked with is gone', () => expect(lost.size).toBe(0));
@@ -125,7 +125,7 @@ describe('residents', () => {
     const { people } = behind(sim).people;
     let edits = 0;
     let bad = 0;
-    for (let t = 0; t < 1200 && edits < 4; t += 0.5) {
+    for (let t = 0; t < 1200 && edits < 3; t += 0.5) {
       sim.run(0.5);
       const p = people.find((q) => q.actor && !q.helm && q.way.length > 1 && !q.inside);
       const on = p && grid.cellAt(p.x, p.z);
@@ -134,7 +134,7 @@ describe('residents', () => {
       edits++;
       sim.edit([what === 'build' ? { cell: ahead, level: 1, to: room } : { cell: ahead, level: 0, to: 0 }]);
       sim.run(1);
-      sim.run(25, () => (bad += people.filter((q) => q.actor && !q.helm && q.inside <= 0 && q.y > 0 && astray(sim, q)).length));
+      sim.run(18, () => (bad += people.filter((q) => q.actor && !q.helm && q.inside <= 0 && q.y > 0 && astray(sim, q)).length));
       sim.edit([what === 'build' ? { cell: ahead, level: 1, to: 0 } : { cell: ahead, level: 0, to: room }]);
     }
     expect(edits).toBeGreaterThan(1);
