@@ -10,7 +10,7 @@ onmessage = ({ data }: MessageEvent<string>) => {
   download(data, (r) => r.blob())
     .then(async (file) => spread(await unpack(file)))
     .then(
-      (p) => post(p, [p.position, p.normal, p.facts, p.uv, p.index].map((a) => a.buffer)),
+      (p) => post(p, [p.place, p.look, p.index].map((a) => a.buffer)),
       (e: unknown) => post({ error: e instanceof Error ? e.message : String(e) }),
     );
 };
