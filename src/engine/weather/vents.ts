@@ -91,9 +91,9 @@ export class Vents {
       const n: N = tile(noise, uv().mul(0.13).add(vSeed.mul(9)).add(vec2(age.mul(0.03), age.mul(-0.09))));
       const curl: N = tile(noise, uv().mul(0.34).add(vSeed.mul(5)).add(n.rg.mul(0.16)).add(vec2(0, age.mul(-0.16)))).toVar();
       const thick: N = r.oneMinus().add(n.r.sub(0.5).mul(1.5)).add(curl.r.sub(0.5).mul(0.85)).add(curl.b.sub(0.5).mul(0.4)).toVar();
-      const body: N = smoothstep(0, 0.95, thick).mul(smoothstep(1, 0.72, r)).toVar();
+      const body: N = smoothstep(0, 0.95, thick).mul(smoothstep(1, 0.35, r)).toVar();
       const shade: N = mix(float(1.3), float(0.6), body);
-      const steam: N = body.mul(smoothstep(0, 0.12, age)).mul(age.oneMinus().pow(1.2)).mul(G.night.mul(0.24).add(0.26));
+      const steam: N = body.mul(smoothstep(0, 0.32, age)).mul(age.oneMinus().pow(1.2)).mul(G.night.mul(0.24).add(0.26));
       const smoke: N = body.mul(smoothstep(0, 0.08, age)).mul(age.oneMinus()).mul(0.62);
 
       const lick: N = tile(noise, vec2(uv().x.mul(0.09).add(vSeed.mul(5)), uv().y.mul(0.1).sub(G.time.mul(0.16)))).r.sub(0.5);

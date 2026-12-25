@@ -1,6 +1,12 @@
 import type { Grid } from '../../model';
 
-type Segment = readonly [ax: number, az: number, bx: number, bz: number];
+interface Segment {
+  ax: number;
+  az: number;
+  dx: number;
+  dz: number;
+  square: number;
+}
 
 /** Raw corners of a cell, world xz × 4. */
 export const corners = (grid: Grid, cell: number): Float32Array =>
@@ -35,9 +41,10 @@ export class Region {
         rim.push([c, k]);
         const l = Math.hypot(bx - ax, bz - az) || 1;
         const n: [number, number] = [-(bz - az) / l, (bx - ax) / l];
+        const side: Segment = { ax, az, dx: bx - ax, dz: bz - az, square: l * l };
         for (const v of [a, b]) {
           normals.set(v, [...(normals.get(v) ?? []), n]);
-          touching.set(v, [...(touching.get(v) ?? []), [ax, az, bx, bz]]);
+          touching.set(v, [...(touching.get(v) ?? []), side]);
         }
       }
     this.rim = rim;
@@ -70,11 +77,11 @@ export class Region {
   /** Metres from a point in `cell` to the rim. Capped at about one cell. */
   clearance(cell: number, x: number, z: number): number {
     let best = 36;
-    for (const [ax, az, bx, bz] of this.near.get(cell)!) {
-      const dx = bx - ax;
-      const dz = bz - az;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-      best = Math.min(best, (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2);
+    for (const s of this.near.get(cell)!) {
+      const px = x - s.ax;
+      const pz = z - s.az;
+      const t = Math.max(0, Math.min(1, (px * s.dx + pz * s.dz) / s.square));
+      best = Math.min(best, (px - s.dx * t) ** 2 + (pz - s.dz * t) ** 2);
     }
     return Math.sqrt(best);
   }
