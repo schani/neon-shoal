@@ -45,7 +45,7 @@ export class GrassPatch {
   /** Thin out with distance; the shader widens what is left. */
   update(camera: Camera): void {
     const s = this.geometry.boundingSphere!;
-    const d = Math.max(0, camera.position.distanceTo(s.center) - s.radius);
+    const d = Math.max(0, camera.position.distanceTo(s.center) * G.lens.value - s.radius);
     const keep = Math.max(0.12, Math.min(1, 22 / (d + 8)));
     this.geometry.instanceCount = Math.ceil(this.total * keep);
     this.mesh.visible = d < 420;

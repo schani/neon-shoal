@@ -3,9 +3,6 @@ import type { RoomCtx } from '../../context';
 
 /** Segments of a rounded corner. Shared by walls, ledges, roofs and soffits so their edges meet. */
 const ARC = 7;
-/** Tangent length of rounded building corners. */
-export const ROUND = 1.5;
-
 /**
  * Plan of one building edge in the edge frame (x right, z out), from the rounded corner on its left to where the
  * next wall begins on its right. Point i pushed out by d lies at (x + mx·d, z + mz·d); (nx, nz) is the shading normal.
@@ -250,6 +247,23 @@ export function nose(x0: number, x1: number, reach: number, r: number, seg = 5):
     }
   add(x1, 0, 1, 0);
   return q;
+}
+
+/** Like `nose`, with a point at every joint between `panes` across its front: 1 + 4 + panes + 4 + 1 stretches. */
+export function bay(x0: number, x1: number, reach: number, r: number, panes: number): Path {
+  const q = nose(x0, x1, reach, r, 4);
+  const [a, b] = [q.x[5]!, q.x[6]!];
+  for (let i = panes - 1; i > 0; i--) {
+    const x = a + ((b - a) * i) / panes;
+    for (const [list, v] of [[q.x, x], [q.z, reach], [q.nx, 0], [q.nz, 1], [q.mx, 0], [q.mz, 1], [q.u, q.u[5]! + x - a]] as const) list.splice(6, 0, v);
+  }
+  return q;
+}
+
+/** Points i to j of a plan. */
+export function part(p: Path, i: number, j: number): Path {
+  const s = (list: number[]) => list.slice(i, j + 1);
+  return { ...p, x: s(p.x), z: s(p.z), mx: s(p.mx), mz: s(p.mz), nx: s(p.nx), nz: s(p.nz), u: s(p.u), first: 0 };
 }
 
 /** Fill a plan made by `nose`, moved outwards by d. */

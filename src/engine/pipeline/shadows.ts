@@ -1,5 +1,5 @@
 import {
-  DepthTexture, type DirectionalLight, FloatType, LessEqualCompare, LinearFilter, Matrix4, type Mesh, OrthographicCamera, RenderTarget, type Scene, Vector3, Vector4, WebGPUCoordinateSystem, type WebGPURenderer,
+  DepthTexture, type DirectionalLight, FloatType, LessEqualCompare, LinearFilter, MathUtils, Matrix4, type Mesh, OrthographicCamera, RenderTarget, type Scene, Vector3, Vector4, WebGPUCoordinateSystem, type WebGPURenderer,
 } from 'three/webgpu';
 import { G } from '../globals';
 import type { N } from '../nodes';
@@ -86,7 +86,7 @@ export class CityShadows {
   private readonly pass: DepthPass;
   private readonly taps: N = uniform(8);
   /** Tangent of the light's angular radius, exaggerated for softness. */
-  private readonly softness: N = uniform(0.022);
+  private readonly softness: N = uniform(0);
   private clock = 0;
   private readonly refresh: { at: number; cascade: Cascade }[] = [];
   private readonly bounds = { center: new Vector3(0, 20, 0), half: 40 };
@@ -132,7 +132,8 @@ export class CityShadows {
     }
     if (this.wide.dir.angleTo(dir) > 0.004) this.wide.dirty = true;
 
-    const reach = Math.min(60, Math.max(22, eye.distanceTo(focus) * 0.55));
+    this.softness.value = MathUtils.lerp(0.009, 0.022, G.night.value);
+    const reach = Math.min(60, Math.max(22, eye.distanceTo(focus) * G.lens.value * 0.55));
     const useful = reach < this.bounds.half * 0.7;
     const drift = this.tight.center.distanceTo(focus);
     if (useful && (drift > this.tight.half * 0.3 || Math.abs(Math.log2(this.tight.half / reach)) > 0.5 || this.tight.dir.angleTo(dir) > 0.004)) this.tight.dirty = true;
