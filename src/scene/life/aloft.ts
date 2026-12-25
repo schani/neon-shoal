@@ -13,11 +13,11 @@ export const ALOFT = 700;
 /** What share of the places of each kind is taken at the busiest hour: in a hamlet, and in a city. */
 const TAKEN = { roof: [0.4, 0.9], balcony: [0.8, 1], window: [0.5, 1] } as const;
 /** Rain sends most of them inside. */
-const WET = { roof: 0.2, balcony: 0.45, window: 0.7 } as const;
+const WET = { roof: 0.3, balcony: 0.7, window: 1 } as const;
 /** Rain that people dress for. */
 const WETS = 0.1;
 /** Fewest and most on a roof where there is anybody. */
-const PARTY = [2, 8] as const;
+const PARTY = [2, 12] as const;
 /** Friends stand this far apart. */
 const TALK = [0.7, 1.7] as const;
 /** Strangers looked at before one of them steps out. */

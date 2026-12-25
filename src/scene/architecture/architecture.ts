@@ -42,7 +42,7 @@ export const MANY = 200;
 /** Highest storey that looks different in a small town. */
 const LOW = 8;
 /** At most so many places on a roof, on the balconies of a storey and at its windows, and how far apart. */
-const ON_ROOF = [8, 0.85] as const;
+const ON_ROOF = [12, 0.8] as const;
 const ON_BALCONIES = [3, 1] as const;
 const AT_WINDOWS = 2;
 
