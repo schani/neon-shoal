@@ -45,6 +45,8 @@ const TRAVEL = 1.5;
 const AUTOSAVE_AFTER = 2;
 const TOOLS: readonly Tool[] = ['build', 'erase', 'paint'];
 const HOME_YAW = 0.7;
+/** Metres from which a home in a narrow lane is shown. */
+const LANE = 17;
 /** Radians per second: behind the title, and while the sea waits for the first platform. */
 const DRIFT = { title: 0.01, opening: 0.012 };
 /** Seconds the pointer rests on a room before its name appears. */
@@ -221,10 +223,12 @@ export class Game implements GameApi {
   openTitle(): void {
     this.replaceTown(demoTown(this.town.grid, 'title'));
     const { orbit } = this.scene;
-    // The city stands right of the lettering, or above it on a tall screen.
-    const aside = this.scene.engine.camera.aspect > 1.2 ? -15 : 0;
-    orbit.target.set(aside * Math.cos(TITLE_YAW), aside ? 21 : 9, -aside * Math.sin(TITLE_YAW));
-    Object.assign(orbit, { yaw: TITLE_YAW, pitch: 0.045, distance: aside ? 90 : 125, drift: this.view.settings.reducedMotion ? 0 : DRIFT.title });
+    // Over the roofs at the giant on the crown: right of the lettering, or above it on a tall screen.
+    const wide = this.aspect > 1.2;
+    const [u, v] = [wide ? -13.5 : 0, -33];
+    const [cos, sin] = [Math.cos(TITLE_YAW), Math.sin(TITLE_YAW)];
+    orbit.target.set(u * cos + v * sin, wide ? 35 : 28, v * cos - u * sin);
+    Object.assign(orbit, { yaw: TITLE_YAW, pitch: 0.01, distance: wide ? 66 : 95, tele: 1, drift: this.view.settings.reducedMotion ? 0 : DRIFT.title });
     orbit.snap();
     this.openSky(20.2, 'drizzle');
   }
@@ -1008,8 +1012,12 @@ export class Game implements GameApi {
     // Most of a crown stands above its roof.
     const y = Math.max(2, levelTop(level) + (f?.kind === 'crown' ? 8 : -1.5));
     const distance = Math.max(30, Math.min(64, (f?.radius ?? 6) * 3.4 + y * 0.4));
-    const { yaw, pitch } = glimpse(this.town, cell, level, orbit.yaw, distance * 2);
-    orbit.flyTo(f?.x ?? grid.centers[cell * 2]!, y, f?.z ?? grid.centers[cell * 2 + 1]!, distance, yaw, pitch, 1);
+    const far = glimpse(this.town, cell, level, orbit.yaw, distance * 2);
+    // A home deep between others is seen from its lane rather than from the sky.
+    const near = !f && far.pitch > 0.5 ? glimpse(this.town, cell, level, orbit.yaw, LANE) : far;
+    const close = near.pitch < far.pitch;
+    const { yaw, pitch } = close ? near : far;
+    orbit.flyTo(f?.x ?? grid.centers[cell * 2]!, y, f?.z ?? grid.centers[cell * 2 + 1]!, close ? LANE : distance, yaw, pitch, close ? 0 : 1);
     this.scene.ping(cell, level, color);
   }
 

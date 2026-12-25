@@ -49,13 +49,13 @@ export function across(town: Town, yaw: number): number {
   return Math.max(CELL, right - left);
 }
 
-/** Behind the title, from a boat: half the width of the picture, the waterline low in it and room for reflections. */
+/** Behind the title, from a boat: about half the width of the picture, the waterline low in it and room for reflections. */
 export function portrait(town: Town, aspect: number): Shot & { yaw: number } {
   const { x, z, height } = extent(town);
   const yaw = front(town);
   const share = across(town, yaw) / (0.63 * aspect);
-  const distance = Math.min(80, Math.max(share / 0.58, Math.min(height * 2.15, share / 0.47)));
-  return { x, y: distance * 0.2, z, distance, yaw, pitch: 0.05 };
+  const distance = Math.min(80, Math.max(share / 0.58, Math.min((height + 2) * 1.95, share / 0.46)));
+  return { x, y: Math.max(distance * 0.2, Math.min(distance * 0.25, height + 2 - distance * 0.3)), z, distance, yaw, pitch: 0.05 };
 }
 
 /** Heading that shows a wide town with most storeys straight over open water. */
