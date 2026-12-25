@@ -102,6 +102,17 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
       w.stream('detail').surface(Mat.steel, 0x8f9496, { wear: 0.6 });
       for (let y = Math.max(y0 + 0.12, 0.62); y < 1.12; y += 0.16) w.box(x0, y, z - 0.09, x1, y + 0.028, z - 0.062, 'lr');
       w.stream('core');
+      if (seed < 0.28) {
+        // A roller blind, never quite level.
+        const foot = y1 - (y1 - y0) * (0.25 + 1.2 * seed);
+        w.surface(Mat.fabric, seed < 0.14 ? 0x8c8674 : 0x5f6a68, { wear: 0.8, seed }).quad([x0 + 0.04, foot + 0.05, z - 0.12], [x1 - 0.04, foot, z - 0.12], [x1 - 0.04, y1, z - 0.12], [x0 + 0.04, y1, z - 0.12]);
+      } else if (seed < 0.55) {
+        // A slatted leaf slid before half of it.
+        const [a, b] = seed < 0.42 ? [x0 + 0.03, m + 0.1] : [m - 0.1, x1 - 0.03];
+        dark(w).rect(a, y0 + 0.04, b, y1 - 0.04, z - 0.135);
+        metal(w, k);
+        louvres(w, a, b, y0 + 0.04, y1 - 0.04, z - 0.02, 0.13);
+      }
       if (seed > 0.72) lit(w, seed < 0.86 ? 0xffd2a0 : COOL, 0.6).cylinder(m, y1 - 0.06, (z + back) / 2, y1, 0.11, 0.11, 10, 'both');
       return;
     }

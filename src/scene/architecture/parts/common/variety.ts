@@ -135,6 +135,14 @@ function kindsOf(grid: Grid, n: number): Uint8Array {
 /** Cell whose building a cell joins when it has the same colour: itself, or a neighbour. Never changes. */
 export const leadOf = (grid: Grid, cell: number): number => lotsOf(grid).lead[cell]!;
 
+/** 0..1 for the building of a cell, far from what those within 20 m get; `k` tells draws apart. */
+export function apart(grid: Grid, cell: number, k: number): number {
+  const home = leadOf(grid, cell);
+  const [i, j] = [Math.round(grid.centers[home * 2]! / 7), Math.round(grid.centers[home * 2 + 1]! / 7)];
+  const v = i * 0.7548776662466927 + j * 0.5698402909980532 + k * 0.6180339887498949;
+  return v - Math.floor(v);
+}
+
 /** The first room of this colour under a room, without a gap or another colour between. */
 function footOf(town: Town, cell: number, level: number): number {
   const room = town.get(cell, level);

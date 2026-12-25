@@ -167,7 +167,8 @@ export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
   if (k.rnd(54) < 0.35 && zone.kind === 'middle') out.lines = [0.16, 0.3, 0.44].slice(k.rnd(55) < 0.5 ? 0 : 2).map((y) => ({ y, tall: 0.05, out: 0.03 }));
   if (level === zone.to && level < building.to && k.rnd(52) < 0.6) out.lines.push({ y: h - 0.24, tall: 0.24, out: 0.12 + 0.14 * k.rnd(53) });
   if (b - a < 1.3) {
-    if (curved && !c.door) out.units = turret(c, k, zone.index, arc, b);
+    const from = curved ? arc : a;
+    if (b - from > 0.6 && !c.door) out.units = turret(c, k, zone.index, from, b);
     return out;
   }
   const sign = signOf(c, k, a, b);
@@ -182,7 +183,7 @@ export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
   const solid: Rect[] = [...(sign ? [{ ...sign, y0: 0, y1: h }] : []), ...things.filter((f) => f.rule.clears)];
   for (const f of things) element(out, c, s, f, curved && f.x0 < a + 0.4);
   windows(out, c, s, solid, { a, b, arc }, curved);
-  if (b - a < 4.4) settle(out, a, b, (i, n) => hash(c.cell * 4 + e, level, 3600 + i * 8 + n, 61));
+  settle(out, a, b, b - a < 4.4 ? 1 : 0.55, (i, n) => hash(c.cell * 4 + e, level, 3600 + i * 8 + n, 61));
   gather(out);
   const [only] = out.units;
   if (only && out.units.length === 1 && !only.up && !only.down && only.u0 >= a && !out.bows.length && !out.balconies.some((o) => o.along || o.u1 - o.u0 > 3.4)) {
@@ -280,10 +281,10 @@ function gather(p: Storey): void {
   });
 }
 
-/** Narrow walls have a window or two a storey, and every flat had them its own size and height. */
-function settle(p: Storey, a: number, b: number, r: (i: number, n: number) => number): void {
+/** Flats that had their windows made another size and height: `share` of them, on narrow walls all. */
+function settle(p: Storey, a: number, b: number, share: number, r: (i: number, n: number) => number): void {
   p.units.forEach((o, i) => {
-    if (!o.by || o.up || o.down || o.u0 < a || !['sash', 'bath', 'blocks', 'bricked', 'boarded', 'louvre', 'sheet', 'screen'].includes(o.fill)) return;
+    if (r(i, 4) >= share || !o.by || o.up || o.down || o.u0 < a || !['sash', 'bath', 'blocks', 'bricked', 'boarded', 'louvre', 'sheet', 'screen'].includes(o.fill)) return;
     const [lo, hi] = [Math.max(a, (p.units[i - 1]?.u1 ?? a) + 0.15), Math.min(b, (p.units[i + 1]?.u0 ?? b) - 0.15)];
     if (p.bows.some((t) => t.x0 < o.u1 && t.x1 > o.u0) || p.balconies.some((t) => t.u0 < hi && t.u1 > lo)) return;
     const wide = Math.min(hi - lo, Math.max(0.5, (o.u1 - o.u0) * (0.6 + 0.9 * r(i, 0))));
@@ -299,7 +300,7 @@ function windows(p: Storey, c: WallCtx, s: Slice<Built>, solid: readonly Rect[],
   const { k } = p;
   const own = s.openings.flatMap((o) => (o.bay < 0 && o.kind !== 'door' ? [] : (claimed(o, c.w) ?? [])));
   const brow = k.kind === 'pairs' || k.rnd(56) < 0.35 ? 0.28 + 0.25 * k.rnd(22) : 0;
-  if (curved && !own.some((o) => (o.kind === 'pane' || o.kind === 'glass') && o.x0 < a + 0.3)) p.units.push(...rounded(c, k, s.zone.index, arc, a - 0.15));
+  if (curved && !own.some((o) => (o.kind === 'pane' || o.kind === 'glass') && o.x0 < a + 0.3)) p.units.push(...rounded(c, k, s.zone.index, arc, a - 0.15, b - a < 1.8));
   let edge = a;
   for (const o of own) {
     const pane = o.kind === 'pane' || o.kind === 'glass';
@@ -352,7 +353,7 @@ function put(p: Storey, c: WallCtx, k: Look, o: Opening<Built>, brow: number): v
       return void p.units.push(deck ? unit('doors', x0, x1, y0, y1, base) : unit('sash', x0, x1, 0.8 + 0.2 * o.r(107), y1 + 0.1, base));
     case 'round': {
       const half = Math.min(x1 - x0, 0.84) / 2;
-      const [x, y] = [(x0 + x1) / 2, Math.min(y0 + half, 2.2)];
+      const [x, y] = [(x0 + x1) / 2, Math.min(y0 + half, 2.2) + (c.level % 2 ? 0.16 : -0.16)];
       return void p.units.push(unit(fill, x - half, x + half, y - half, y + half, { ...base, brow: 0, acts: [] }));
     }
     case 'twin': {
@@ -364,25 +365,31 @@ function put(p: Storey, c: WallCtx, k: Look, o: Opening<Built>, brow: number): v
     case 'loggia': {
       const [u0, u1] = [Math.max(1.3, x0), Math.min(c.w - 0.5, x1)];
       const m = did(o, 'halved') ? u0 + (u1 - u0) * 0.55 : u1;
-      if (u1 - u0 < 1.2 || c.wall.walkOut || c.opposite < 4.4) return void p.units.push(unit('sash', x0, x1, 0.8, y1 - 0.25, base));
+      if (u1 - u0 < 1.2 || c.wall.walkOut || c.opposite < 4.4) {
+        const wide = (x1 - x0) * (0.45 + 0.5 * o.r(113));
+        const u = x0 + (x1 - x0 - wide) * o.r(114);
+        return void p.units.push(unit(o.r(115) < 0.7 ? 'sash' : 'blocks', u, u + wide, 0.7 + 0.4 * o.r(116), y1 - 0.5 * o.r(117), base));
+      }
       if (m < u1 && m - u0 > 1.1) p.units.push(unit('bricked', m + 0.14, u1, 0.9, y1 - 0.3));
-      return void p.units.push(unit('loggia', u0, m - u0 > 1.1 ? m : u1, y0, y1, base));
+      const [near, far] = [u0, m - u0 > 1.1 ? m : u1];
+      const less = Math.max(0, Math.min(0.9, far - near - 1.2));
+      return void p.units.push(unit('loggia', near + less * o.r(118), far - less * (1 - o.r(118)) * o.r(119), y0, y1, base));
     }
     default:
       p.units.push(unit(fill, x0, x1, y0, y1, base));
   }
 }
 
-/** Windows on the curve itself: the same all the way up a stretch of storeys, but for what became of each. */
-function rounded(c: WallCtx, k: Look, zone: number, from: number, to: number): Unit[] {
+/** Windows on the curve itself: the same all the way up a stretch of storeys, but for what became of each. `most`: it is most of the wall. */
+function rounded(c: WallCtx, k: Look, zone: number, from: number, to: number, most: boolean): Unit[] {
   const v = (n: number) => hash(c.building.id, zone, c.wall.edge, 460 + n);
   const t = (n: number) => hash(c.cell * 4 + c.wall.edge, c.level, 3960 + n, 61);
   const room = to - from;
-  if (room < 0.9 || v(0) < (k.kind === 'blind' ? 0.7 : 0.16)) return [];
+  if (room < 0.9 || (!most && v(0) < (k.kind === 'blind' ? 0.7 : 0.16))) return [];
   const whole = v(1) < 0.4;
   // Now and then somebody had it their own way.
-  if (t(26) < 0.16) return [];
-  const odd = t(20) < 0.5;
+  if (!most && t(26) < 0.16) return [];
+  const odd = t(20) < (most ? 0.8 : 0.5);
   const n = whole ? Math.max(1, Math.round(room / (0.9 + 0.7 * (odd ? t(21) : v(2))))) : room > 2 && (odd ? t(21) : v(2)) < 0.5 ? 2 : 1;
   const wide = whole ? room / n : Math.min(room / n - 0.2, 0.7 + 0.8 * (odd ? t(22) : v(3)));
   const [low, high] = [0.4 + 0.6 * (odd ? t(23) : v(4)) + 0.3 * (c.level % 2), 2 + 0.7 * (odd ? t(25) : v(5))];

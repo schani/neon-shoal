@@ -138,6 +138,7 @@ class Fixture implements GameApi {
     await new Promise((r) => setTimeout(r, 300));
     this.emit({ type: 'photo', url: document.body.dataset.shot ?? THUMB, name: 'neon-shoal-2104.png' });
   };
+  showTown = (): void => void this.calls.push('showTown');
   showResident = (id: string): void => void this.calls.push(`showResident ${id}`);
   skipWish = (id: string): void => this.set({ wishes: this.view.wishes.filter((r) => r.id !== id) });
   weigh = (id: string | null, condition = 0): void => void this.calls.push(`weigh ${id} ${condition}`);

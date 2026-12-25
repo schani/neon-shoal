@@ -1,4 +1,4 @@
-import type { Anchor as StreetAnchor } from '../../engine';
+import type { AnchorKind, Anchor as StreetAnchor } from '../../engine';
 import { buildNav, DECK_Y, type Fields, type Formation, levelTop, type Nav, nodeCell, type NodeId, nodeId, nodeLevel, roomStyle, type Town } from '../../model';
 import type { Ground } from '../architecture/streetPlan';
 import type { Anchor as PlaceAnchor } from '../formations/anchors';
@@ -27,6 +27,8 @@ export interface Spot {
   yaw: number;
   /** Seat height above the ground. */
   seat: number;
+  /** What the street offers here, where that says more than the kind. */
+  why: AnchorKind | null;
   taken: boolean;
 }
 
@@ -37,6 +39,8 @@ export const wrapAngle = (a: number): number => a - Math.round(a / (Math.PI * 2)
 
 /** Styles whose roofs are neither pitched nor planted: stacks, spire, vapor. */
 const FLAT = new Set([0, 2, 5]);
+/** Places where people stand about, each for its own reason. */
+const WAITS = new Set<AnchorKind>(['queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop']);
 
 /** The town as its inhabitants see it. Rebuilt after edits. */
 export class World {
@@ -87,7 +91,7 @@ export class World {
     this.heat = new Float32Array(town.rooms.length);
     if (around) for (const n of nav.nodes) this.heat[n] = around.fields.glow[n]!;
     for (const f of formations) {
-      const extra = f.kind === 'nightmarket' ? 9 : f.kind === 'arch' || f.kind === 'canyon' ? 4 : f.kind === 'commons' || f.kind === 'courtyard' || f.kind === 'pier' ? 3 : 0;
+      const extra = f.kind === 'nightmarket' ? 9 : f.kind === 'arch' || f.kind === 'canyon' ? 4 : f.kind === 'pier' ? 3 : 0;
       if (extra && f.level >= 0) for (const c of f.cells) this.heat[c * (town.rooms.length / town.grid.cellCount) + f.level]! += extra;
     }
 
@@ -108,13 +112,13 @@ export class World {
     const taken = new Set(this.spots.filter((s) => s.taken).map((s) => s.id));
     this.spots = [];
     this.spotsAt.clear();
-    const add = (kind: SpotKind, id: string, x: number, y: number, z: number, yaw: number, seated: boolean) => {
+    const add = (kind: SpotKind, id: string, x: number, y: number, z: number, yaw: number, seated: boolean, why: AnchorKind | null = null) => {
       let node = this.nodeAt(x, y, z);
       // A jetty reaches out over the water: it belongs to the deck behind it.
       for (let back = 1; node < 0 && kind === 'angler' && back < 12; back++) node = this.nodeAt(x - Math.sin(yaw) * back, y, z - Math.cos(yaw) * back);
       if (node < 0) return;
       const ground = kind === 'angler' ? y : levelTop(nodeLevel(node));
-      const s: Spot = { kind, id, node, x, y: ground, z, yaw, seat: seated ? y - ground : 0, taken: taken.has(id) };
+      const s: Spot = { kind, id, node, x, y: ground, z, yaw, seat: seated ? y - ground : 0, why, taken: taken.has(id) };
       this.spots.push(s);
       push(this.spotsAt, node, s);
     };
@@ -124,7 +128,7 @@ export class World {
       // Customers stand in front of a shop counter and look at it.
       else if (a.kind === 'counter') add('browse', id(a), a.x + a.dx * 0.35, a.y, a.z + a.dz * 0.35, facing(-a.dx, -a.dz), false);
       else if (a.kind === 'stall') add('stall', id(a), a.x, a.y, a.z, facing(a.dx, a.dz), false);
-      else if (a.kind === 'queue' || a.kind === 'lean' || a.kind === 'shelter') add('wait', id(a), a.x, a.y, a.z, facing(a.dx, a.dz), false);
+      else if (WAITS.has(a.kind)) add('wait', id(a), a.x, a.y, a.z, facing(a.dx, a.dz), false, a.kind);
     }
     for (const a of this.places) {
       if (a.kind === 'seat' || a.kind === 'browse' || a.kind === 'stall' || a.kind === 'counter' || a.kind === 'angler') add(a.kind, a.id, a.x, a.y, a.z, a.yaw + Math.PI, a.kind === 'seat');

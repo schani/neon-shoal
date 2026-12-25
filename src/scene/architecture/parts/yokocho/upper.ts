@@ -1,13 +1,15 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, build, coolerAt, type Feature, type Opening, painted, pierced, type Rect, riser, type Slice } from '../../plan';
-import { bladeSign, cableRun, flue, mixColor, overhead, shade, signSeed, standpipe } from '../common';
+import { bladeSign, cableRun, escape, escapes, fadedAd, flue, mixColor, overhead, shade, signSeed, standpipe } from '../common';
 import { clearRuns, ledge } from '../common/ledges';
 import { pent } from './eaves';
-import { LATER, type Lot, lotOf, type Skin } from './house';
+import { faceOf, LATER, type Lot, lotOf, pick, type Skin } from './house';
 import { lamp, lanterns, meters } from './hung';
-import { HUNG, pick, type Room, ROOMS } from './rooms';
-import { type Light, storey } from './rules';
+import { HUNG, type Room, ROOMS } from './rooms';
+import { storey } from './plans';
+import type { Light } from './rules';
+import { board, directory, slabs } from './towers';
 
 type Storey = Slice<Light>;
 type Part = Feature<Light>;
@@ -21,12 +23,13 @@ export function upper(w: MeshWriter, c: WallCtx): void {
   /** What an overlay must leave open. */
   const holes: Rect[] = [...s.openings.filter((o) => !o.z), ...s.features.filter((g) => g.z)];
   const fill = (kind: Light) => (o: Room) => ROOMS[kind](w, c, o, lot);
-  const main = tinted(lot.main, lot.rnd(5));
+  const main = tinted(faceOf(c, lot), lot.rnd(5));
   build<Light>(w, s, {
     skin: (part, g) => set(part === 'slab' ? { mat: Mat.wood, color: lot.timber, wear: 0.8 } : part === 'push' ? cloak(g!, lot, 0.6) : main),
     fill: {
       wide: fill('wide'), lattice: fill('lattice'), small: fill('small'), vault: fill('vault'), tall: fill('tall'),
       strip: fill('strip'), band: fill('band'), veranda: fill('veranda'), landing: fill('landing'), door: fill('door'),
+      glass: fill('glass'), slot: fill('slot'), louvre: fill('louvre'), deck: fill('deck'),
     },
     acts: {
       ...Object.fromEntries(Object.entries(HUNG).map(([what, draw]) => [what, (a: Act, o: Opening) => draw(w, o as Room, a, lot)])),
@@ -41,6 +44,9 @@ export function upper(w: MeshWriter, c: WallCtx): void {
       box: (g) => jutting(w, g, lot),
       eave: (g) => eave(w, c, g, lot),
       lanterns: (g) => lanterns(w, c, g, lot),
+      escape: (g) => void (escapes(c, g) && escape(w, c, g, lot.paint)),
+      board: (g) => board(w, c, g, lot),
+      mural: (g) => fadedAd(w, g),
       parcel(g) {
         set(cloak(g, lot, 0.35));
         pierced(w, g, holes, 0.008);
@@ -56,10 +62,15 @@ export function upper(w: MeshWriter, c: WallCtx): void {
       },
     },
   });
-  if (lot.framed) timbers(w, s, lot);
-  else ledges(w, s, lot);
+  if (lot.tower) {
+    slabs(w, s, lot);
+    directory(w, c, lot);
+  } else {
+    if (lot.framed) timbers(w, s, lot);
+    else ledges(w, s, lot);
+    blade(w, s, lot);
+  }
   runs(w, c);
-  blade(w, s, lot);
 }
 
 const tinted = (k: Skin, r: number): Skin => ({ ...k, color: k.color === 0xffffff ? shade(k.color, -0.14 * r) : shade(mixColor(k.color, 0x807a70, 0.12), (r - 0.55) * 0.24) });

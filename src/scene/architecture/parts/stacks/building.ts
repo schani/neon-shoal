@@ -48,7 +48,12 @@ const ADDED_WALLS = [Mat.brick, Mat.plaster, Mat.corrugated, Mat.peelingPlaster,
 
 const pick = <T>(list: readonly T[], r: number): T => list[Math.floor(r * list.length)]!;
 
-const tier = (b: Building, level: number): Tier<Structure> => tierOf(b, level, STRUCTURES[b.family(STRUCTURES.length)]!, ADDED, (_, era, r) => (era ? 2 : 5) + Math.floor(r * 6));
+/** A slab goes up in one piece. What stands on its roof was never on any plan: a floor or two, now and then a whole house. */
+function tier(b: Building, level: number): Tier<Structure> {
+  const [tall, r] = [b.to - b.from + 1, b.rnd(91)];
+  const more = tall < 6 || r < 0.42 ? 0 : (r < 0.84 ? 1 : 3) + Math.floor(b.rnd(92) * 2);
+  return tierOf(b, level, STRUCTURES[b.family(STRUCTURES.length)]!, ADDED, (_, era) => (era ? more : tall - more));
+}
 
 export function blockOf(c: RoomCtx): Block {
   const house = tier(c.building, c.level);

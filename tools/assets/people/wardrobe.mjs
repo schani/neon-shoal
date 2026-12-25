@@ -6,7 +6,7 @@ import { dress, grid, join, levels, normalsOf, relax, tidy, trim } from './shell
 const { around, drape, alter, blur, value, surface } = grid({ H: 0.0125, LO: [-0.66, 0.2, -0.36], N: [106, 142, 62], FAR: 0.07 });
 
 /** Attachment points follow the bones; poser.ts places them. */
-const SOCKET = { umbrella: BONES.length, right: BONES.length + 1, left: BONES.length + 2, phone: BONES.length + 3, head: BONES.length + 4, back: BONES.length + 5 };
+const SOCKET = { umbrella: BONES.length, right: BONES.length + 1, left: BONES.length + 2, phone: BONES.length + 3, head: BONES.length + 4, back: BONES.length + 5, bag: BONES.length + 6 };
 const step = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -344,16 +344,20 @@ function block(r, [cx, cy, cz], [w, h, d], round, cells = 3) {
 
 const RIBS = 8;
 const REACH = 0.54;
-const TOP = 0.86;
-/** Canopy stretched over the ribs, drooping between them. */
+const TOP = 0.88;
+const DEPTH = 0.27;
+/** Half the opening angle of the dome. */
+const BEND = 1.12;
+/** Canopy stretched over bent ribs: flat between them, its hem drawn up from tip to tip. */
 function canopyAt(a, t) {
   const between = Math.sin((a * RIBS) / 2) ** 2;
-  const r = REACH * t * (1 - 0.055 * between * t);
-  return [Math.cos(a) * r, TOP - 0.2 * t ** 1.9 - 0.022 * between * t * (1 - 0.4 * t), Math.sin(a) * r];
+  const s = BEND * t * (1 - 0.045 * between * t * t);
+  const r = ((REACH * Math.sin(s)) / Math.sin(BEND)) * (1 - 0.035 * between * Math.min(1, t * 3));
+  return [Math.cos(a) * r, TOP - (DEPTH * (1 - Math.cos(s))) / (1 - Math.cos(BEND)), Math.sin(a) * r];
 }
 export function canopy() {
   const p = piece(0);
-  for (const [lods, around_, rings] of [[[0], 5, 6], [[1], 3, 4], [[2], 2, 2], [[3], 1, 1]])
+  for (const [lods, around_, rings] of [[[0], 6, 8], [[1], 4, 5], [[2], 2, 3], [[3], 1, 2]])
     for (const side of [1, -1]) {
       const r = rigid(p, SOCKET.umbrella, Region.canopy, side > 0 ? 1 : 0.55);
       const n = RIBS * around_;
@@ -386,10 +390,19 @@ export function umbrella() {
   for (let i = 0; i < RIBS; i++) {
     const a = (i / RIBS) * Math.PI * 2;
     const under = (t) => add(canopyAt(a, t), [0, -0.005, 0]);
-    tube(ribs, [0.03, 0.35, 0.7, 1.015].map(under), [0.0022, 0.0022, 0.002, 0.0026], 3, false);
-    tube(ribs, [[Math.cos(a) * 0.012, TOP - 0.27, Math.sin(a) * 0.012], under(0.5)], [0.0018, 0.0018], 3, false);
+    tube(ribs, [0.03, 0.25, 0.5, 0.75, 1.012].map(under), [0.0022, 0.0022, 0.0021, 0.002, 0.0026], 3, false);
+    tube(ribs, [[Math.cos(a) * 0.012, TOP - 0.3, Math.sin(a) * 0.012], under(0.5)], [0.0018, 0.0018], 3, false);
   }
   ribs.into(0, 1);
+  // Water gathers along the hem and hangs from the tips.
+  const beads = rigid(p, SOCKET.umbrella, Region.drop);
+  for (let i = 0; i < RIBS * 5; i++) {
+    const a = ((i + (i % 5 ? 0.3 * Math.sin(i * 7.3) : 0)) / (RIBS * 5)) * Math.PI * 2;
+    const size = i % 5 ? 0.0022 + 0.0014 * Math.abs(Math.sin(i * 3.7)) : 0.0042;
+    const top = add(canopyAt(a, 1), [0, 0.001, 0]);
+    tube(beads, [top, add(top, [0, -size * 1.6, 0]), add(top, [0, -size * 2.6, 0])], [0.0004, size, 0.0003], 4, false);
+  }
+  beads.into(0, 1);
   const grip = rigid(p, SOCKET.umbrella, Region.gear);
   const hook = Array.from({ length: 8 }, (_, i) => [0, -0.13 - Math.sin((i / 7) * Math.PI) * 0.03, 0.03 - Math.cos((i / 7) * Math.PI) * 0.03]);
   tube(grip, [[0, 0.045, 0], [0, 0.03, 0], ...hook], [0.006, 0.0115, ...hook.map(() => 0.0105)], 8);
@@ -435,6 +448,68 @@ export function crate() {
   const line = rigid(p, SOCKET.back, Region.glow);
   tube(line, [[-0.221, -0.12, -0.14], [-0.221, -0.12, -0.546], [0.221, -0.12, -0.546], [0.221, -0.12, -0.14]], [0.004, 0.004, 0.004, 0.004], 4);
   line.into(0, 1, 2);
+  return p;
+}
+
+/** A full carrier bag that hangs from its two loops. */
+export function bag() {
+  const p = piece(0);
+  const [w, h, d] = [0.135, 0.3, 0.075];
+  // Slack at the top, heavy at the bottom.
+  const at = (a, t) => {
+    const square = (v) => Math.sign(v) * Math.abs(v) ** 0.55;
+    const full = 0.82 + 0.3 * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.62) + 0.035 * Math.sin(a * 5 + t * 7);
+    return [square(Math.sin(a)) * d * full * (0.35 + 0.65 * Math.min(1, t * 2.2)), -0.15 - h * t, square(Math.cos(a)) * w * full];
+  };
+  for (const [lods, n, rings] of [[[0], 20, 8], [[1], 12, 5], [[2], 8, 2], [[3], 5, 1]]) {
+    const r = rigid(p, SOCKET.bag, Region.bag, 1);
+    const ring = Array.from({ length: rings + 1 }, (_, j) => Array.from({ length: n + 1 }, (_, i) => {
+      const [a, t] = [(i / n) * Math.PI * 2, j / rings];
+      const nrm = unit(cross(add(at(a, t + 1e-3), at(a, t - 1e-3), -1), add(at(a + 1e-3, t), at(a - 1e-3, t), -1)));
+      return r.at(at(a, t), nrm, [i / n, t * 0.3 + 0.1]);
+    }));
+    for (let j = 0; j < rings; j++) for (let i = 0; i < n; i++) r.face(ring[j][i], ring[j + 1][i], ring[j + 1][i + 1], ring[j][i + 1]);
+    r.face(...ring[rings].slice(0, n).map((v, i) => r.at(at((i / n) * Math.PI * 2, 1), [0, -1, 0], [i / n, 0.42])).reverse());
+    r.into(...lods);
+  }
+  const loops = rigid(p, SOCKET.bag, Region.bag);
+  for (const s of [1, -1]) tube(loops, [[s * 0.03, -0.17, 0.075], [s * 0.016, -0.08, 0.045], [0, -0.004, 0.022], [0, 0.002, 0], [0, -0.004, -0.022], [s * 0.016, -0.08, -0.045], [s * 0.03, -0.17, -0.075]], [0.005, 0.0045, 0.004, 0.004, 0.004, 0.0045, 0.005], 5, false);
+  loops.into(0, 1, 2);
+  return p;
+}
+/** A briefcase or a tool case. */
+export function box() {
+  const p = piece(0);
+  const shell = rigid(p, SOCKET.bag, Region.gear);
+  block(shell, [0, -0.22, 0], [0.1, 0.29, 0.42], 0.018, 3);
+  tube(shell, [[0, -0.075, 0.075], [0, -0.012, 0.055], [0, -0.004, 0], [0, -0.012, -0.055], [0, -0.075, -0.075]], [0.007, 0.0075, 0.009, 0.0075, 0.007], 6);
+  shell.into(0, 1);
+  const far = rigid(p, SOCKET.bag, Region.gear);
+  block(far, [0, -0.215, 0], [0.095, 0.3, 0.41], 0.012, 1);
+  far.into(2, 3);
+  return p;
+}
+/** A paper cup with a lid; the hand's thumb side is up. */
+export function cup() {
+  const p = piece(0);
+  const wall = rigid(p, SOCKET.right, Region.paper);
+  tube(wall, [[0, 0.012, -0.05], [0, 0.012, 0.05]], [0.027, 0.036], 14);
+  const lid = rigid(p, SOCKET.right, Region.steel);
+  tube(lid, [[0, 0.012, 0.048], [0, 0.012, 0.055], [0, 0.012, 0.063]], [0.038, 0.038, 0.032], 14);
+  wall.into(0, 1);
+  lid.into(0, 1);
+  return p;
+}
+/** A cigarette between two fingers. */
+export function smoke() {
+  const p = piece(0);
+  const at = (y) => [0.045, y, 0.018];
+  const paper = rigid(p, SOCKET.right, Region.paper);
+  tube(paper, [at(0.012), at(-0.056)], [0.004, 0.004], 6);
+  paper.into(0, 1);
+  const ember = rigid(p, SOCKET.right, Region.ember);
+  tube(ember, [at(-0.056), at(-0.061), at(-0.064)], [0.0043, 0.0043, 0.002], 6);
+  ember.into(0, 1, 2);
   return p;
 }
 

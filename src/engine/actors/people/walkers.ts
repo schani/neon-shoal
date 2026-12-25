@@ -1,8 +1,14 @@
 import { type Avatar, type Clip, legOf } from './assets';
-import { CHANNELS, Take } from './poser';
+import { CARRY, CHANNELS, Take } from './poser';
 
 /** Most people in the crowd at once. */
 export const WALKERS = 3600;
+
+/** What the arms do (see Take), and the clip they follow. */
+export interface Arms {
+  take: number;
+  clip: number;
+}
 
 /** How a walker is built and moves; fixed until they change clothes. */
 export interface Gait {
@@ -10,11 +16,15 @@ export interface Gait {
   size: number;
   girth: number;
   seed: number;
-  /** Clip for walking, for standing, and for the arms while `take` is not 0. */
+  /** Clip for walking and for standing, and what the arms do meanwhile. */
   walk: number;
   stand: number;
-  arms: number;
-  take: number;
+  moving: Arms;
+  resting: Arms;
+  /** Something hangs from the right hand. */
+  carries: boolean;
+  /** Has a wall behind while standing. */
+  leans: boolean;
   coat: number;
   /** Light of a screen in the hand. */
   screen: number;
@@ -61,18 +71,19 @@ export class Walkers {
     m[k + 10] = g.stand;
     m[k + 11] = frames(g.stand, 0.9 + g.seed * 0.2);
     m[k + 12] = still * still * (3 - 2 * still);
-    m[k + 13] = g.arms;
-    m[k + 14] = frames(g.arms, 1);
-    // Arms at work for the standing clip come with it.
-    m[k + 15] = g.take === Take.none ? 0 : g.take === Take.left ? 1 : 1 - still;
-    m[k + 16] = g.take;
+    // From one pair of arms to the other by way of none.
+    const { take, clip } = still > 0.5 ? g.resting : g.moving;
+    m[k + 13] = clip;
+    m[k + 14] = frames(clip, 1);
+    m[k + 15] = take === Take.none ? 0 : g.moving.take === g.resting.take ? 1 : Math.abs(1 - 2 * still);
+    m[k + 16] = take + (g.carries ? CARRY : 0);
     m[k + 17] = this.glance[i];
     m[k + 18] = g.screen > 0.5 ? -0.1 : 0;
     m[k + 19] = this.talk[i] * still;
     m[k + 20] = this.speed[i];
     m[k + 21] = 0;
     m[k + 22] = g.coat;
-    m[k + 23] = 0;
+    m[k + 23] = g.leans ? -still : 0;
     m[k + 24] = 1;
     m[k + 25] = this.open[i] > 0.5 ? 0.35 : 1;
     m[k + 26] = g.screen;

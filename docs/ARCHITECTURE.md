@@ -21,7 +21,7 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 - Randomness in geometry comes from `hash()` with stable salts, so an edit never reshuffles its neighbours.
 - Geometry goes through `MeshWriter`. `prop()` places a scanned model, `light()` records a lamp that lights surfaces directly, `emit()` adds light to the GI only.
 - Surfaces are named by what they are (`Mat` in `meshWriter.ts`); `materials/library.ts` says which scan stands behind each and how it takes tint, water and wear. Walls and slopes map from world position, so rooms join without seams. `decal()` and `groundDecal()` lay leaks, posters and road paint over anything already drawn.
-- Streets come from `StreetPlan`: lanes, kerbs and pavements follow from the cells sharing a corner. Lanes lie below the deck, so anything that walks adds `Architecture.ground.relief()`. On ground, a surface's `seed` is standing water.
+- Streets come from `StreetPlan`: lanes, kerbs and pavements follow from the cells sharing a corner. Lanes lie below the deck, so anything that walks adds `Architecture.ground.relief()`. Whatever stands there records `block` anchors, and `ground.aside()` and `clear()` lead walkers round them. On ground, a surface's `seed` is standing water.
 - Panes are one quad each. `Mat.window`, `shopWindow` and `glassFrosted` take uv 0..1, `glass`, `glassBlock` and `glasshouse` uv in metres; `seed` decides when it is lit, `glow` > 0 keeps it on.
 - `signSlot(shape, seed, wish)` picks a sign; `wallSign`, `bladeSign`, `signStack`, `roofSign`, `screen` (`parts/common`) build its box, brackets, cable and light. To add one: name it in `signage/signList.ts`, draw it in `tools/assets/windows/signs/designs.js`, run `signs.mjs`.
 - Pictures reach the GPU through `TextureArray` (`engine/textures/`): small tier first, block-compressed by compute, the full tier later without a recompile.
@@ -36,6 +36,7 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 - `engine/props/catalog.ts` (generated) lists every model: mount, size, description. Placed with `w.prop()`; pipes, ducts and conduits with `w.run()`.
 - `engine.props.set(group, refs)` replaces one chunk's models and uploads nothing else.
 - Per view a compute pass (`cull.ts`) drops what is outside, behind buildings or below a pixel, and picks one of four levels; all draws are indirect, one mesh per pipeline.
+- A far tree is one card that turns to the viewer and shows the scan from the nearest of 60 sides (`trees.mjs`, `propView`).
 - Models load when first placed, the two coarsest levels and small pictures first.
 - Built by `tools/assets/props/`: `fetch`, `art`, `build`, `textures`, `catalog`, `licenses`, in that order. `recipe.mjs` is the list to edit; models without a scan are in `models.mjs` and `vehicles.mjs`.
 

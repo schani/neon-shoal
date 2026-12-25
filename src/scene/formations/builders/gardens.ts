@@ -5,7 +5,7 @@ import { bulb, downlight, TUNGSTEN } from '../../architecture/parts/common/lamps
 import { block } from '../../architecture/parts/common/shapes';
 import { bank, Beds, curve, Ground, type Pond, POND_LEVEL, type Track } from '../kit/garden';
 import { lilies } from '../kit/harbour';
-import { paperWall, stoneLantern } from '../kit/lamps';
+import { bankLamp, paperWall, stoneLantern } from '../kit/lamps';
 import { flagstone, lathe, stain } from '../kit/shapes';
 import { corners, openPoints, Region } from '../region';
 import type { Builder, Sown, Stage } from '../stage';
@@ -17,7 +17,7 @@ const WALL = -0.35;
 /** Moonlight and mercury lamps. */
 const COOL = 0xcfe2ff;
 
-const MOSS = { mat: Mat.moss, tint: 0x77805a } as const;
+const MOSS = { mat: Mat.moss, tint: 0x46552f } as const;
 const MUD = { mat: Mat.soil, tint: 0x4c4639 } as const;
 
 type Side = readonly [cell: number, edge: number];
@@ -77,7 +77,25 @@ function pondWater(s: Stage, region: Region, p: Pond, fish: number, size: readon
   const a = p.seed * 6.28;
   if (p.r > 1.6) lilies(s, p.x + Math.cos(a) * p.r * 0.45, y + 0.012, p.z + Math.sin(a) * p.r * 0.45, p.seed, p.r * 0.32);
   s.w.frame(p.x, y, p.z);
-  s.spot('pool', 0, 0, 0, p.r);
+  s.spot('pool', 0, 0, 0, p.r * 1.06);
+}
+
+/** One warm lamp leans over the water where nothing else stands, away from the path if it can. */
+function lightPond(s: Stage, beds: Beds, p: Pond): void {
+  const { w } = s;
+  const spots = Array.from({ length: 16 }, (_, i) => {
+    const a = (i / 16) * Math.PI * 2;
+    const d = bank(p, a) + 0.22;
+    return { a, x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d };
+  }).filter((o) => beds.free(o.x, o.z, 0.12, 0.15, 0.7));
+  const best = spots.sort((a, b) => beds.ground.offPath(b.x, b.z) - beds.ground.offPath(a.x, a.z))[0];
+  if (!best) return;
+  s.beat(0.4, best.x, DECK_Y, best.z);
+  const [x, z] = [-Math.cos(best.a), -Math.sin(best.a)];
+  w.frame(best.x, beds.y(best.x, best.z), best.z, z, -x);
+  bankLamp(s, 1.3, Math.min(0.75, p.r * 0.6), 240 + 80 * p.r);
+  w.frame(0, 0, 0);
+  beds.take(best.x, best.z, 0.2);
 }
 
 /** Timber plank on two stones: seats two, facing local z. */
@@ -125,7 +143,7 @@ function moonlight(s: Stage, region: Region, side: Side, to: readonly [number, n
   w.frame(0, 0, 0);
 }
 
-export const courtyard: Builder = (s) => {
+export function* courtyard(s: Stage): Generator<void> {
   const { w, formation: f } = s;
   const region = new Region(s.town.grid, f.cells);
   const ways = gates(s, region);
@@ -135,8 +153,8 @@ export const courtyard: Builder = (s) => {
   const pond = region.area > 55 ? findPond(region, flat, 1.9, seed) : null;
   const ground = new Ground(region, WALK, 0.3, [path], pond);
   const beds = new Beds(s, ground);
-  ground.draw(s, MOSS.mat, MOSS.tint, MUD);
-  ground.kerb(s);
+  yield* ground.draw(s, MOSS.mat, MOSS.tint, MUD);
+  yield* ground.kerb(s);
   ground.pave(s, path, Mat.gravel, 0xb4aca0);
   if (pond) pondWater(s, region, pond, Math.round(pond.r * 3), [0.35, 0.52]);
 
@@ -206,6 +224,7 @@ export const courtyard: Builder = (s) => {
     stoneLantern(s, lamp[0], beds.y(...lamp) - 0.03, lamp[1], 1, seed * 6);
     beds.take(...lamp, 0.36);
   }
+  if (pond) lightPond(s, beds, pond);
   const bowl = near(gx, gz, 1.6, 3.6, 0.42, 170);
   if (bowl) {
     s.beat(0.6, bowl[0], DECK_Y, bowl[1]);
@@ -226,9 +245,9 @@ export const courtyard: Builder = (s) => {
 
   s.beat(0.65, f.x, DECK_Y, f.z);
   if (pond) beds.shore(pond, ['grass_tall', 'fern', 'anthurium_small']);
-  beds.plant(1.5, ['shrub', 'pachira', 'fern_large', 'shrub_dry', 'fern_large'], ['fern_large', 'fern', 'anthurium', 'fern', 'calathea'], ['grass_clump', 'fern', 'weeds', 'grass_clump']);
+  yield* beds.plant(1.5, ['shrub', 'pachira', 'fern_large', 'shrub_dry', 'fern_large'], ['fern_large', 'fern', 'anthurium', 'fern', 'calathea'], ['grass_clump', 'fern', 'weeds', 'grass_clump']);
   w.frame(0, 0, 0);
-};
+}
 
 const flat2 = ([x, , z]: readonly [number, number, number]): [number, number] => [x, z];
 
@@ -265,7 +284,7 @@ function* sow(s: Stage, beds: Beds, height: number): Generator<void, Sown> {
   return { tufts: tufts.slice(0, n * 4), looks: looks.slice(0, n * 3) };
 }
 
-export const commons: Builder = (s) => {
+export function* commons(s: Stage): Generator<void> {
   const { w, formation: f } = s;
   const { grid } = s.town;
   const region = new Region(grid, f.cells);
@@ -275,8 +294,8 @@ export const commons: Builder = (s) => {
   const pond = findPond(region, new Ground(region, WALK, 0.32, [path], null), 3.4, seed);
   const ground = new Ground(region, WALK, 0.32, [path], pond);
   const beds = new Beds(s, ground);
-  ground.draw(s, Mat.moss, 0x5d6140, MUD);
-  ground.kerb(s);
+  yield* ground.draw(s, Mat.moss, 0x1c3016, MUD);
+  yield* ground.kerb(s);
   ground.pave(s, path, Mat.gravel, 0xa79d8e);
   if (pond) {
     pondWater(s, region, pond, Math.round(pond.r * 3.4), [0.4, 0.62]);
@@ -293,6 +312,7 @@ export const commons: Builder = (s) => {
       stoneLantern(s, x, beds.y(x, z) - 0.04, z, 1.15, a);
       beds.take(x, z, 0.4);
     }
+    lightPond(s, beds, pond);
   }
 
   // Street lamps along the path; the rest stays dark.
@@ -369,14 +389,37 @@ export const commons: Builder = (s) => {
 
   s.beat(0.6, f.x, DECK_Y, f.z);
   if (pond) beds.shore(pond, ['grass_tall', 'grass_tall', 'fern_large', 'anthurium']);
-  beds.plant(0.85, ['shrub_tall', 'shrub', 'shrub_dry', 'shrub', 'fern_large'], ['fern_large', 'grass_tall', 'anthurium', 'fern'], ['grass_tall', 'weeds', 'grass_clump', 'fern']);
+  yield* beds.plant(0.85, ['shrub_tall', 'shrub', 'shrub_dry', 'shrub', 'fern_large'], ['fern_large', 'grass_tall', 'anthurium', 'fern'], ['grass_tall', 'weeds', 'grass_clump', 'fern']);
   for (const p of openPoints(region).filter((p, i) => i % 5 === 0 && beds.free(p.x, p.z, 0.8, 0.4)).slice(0, 6)) {
     w.frame(p.x, beds.y(p.x, p.z), p.z);
     s.spot('stage', 0, 0, 0, 1.4, s.rnd(p.cell, 8) * 6.28);
   }
   w.frame(0, 0, 0);
   s.sow = sow(s, beds, 0.26);
-};
+}
+
+/** Warm lamp on a wall beside the bath, square to the paper lamp, so that faces read against it. */
+function keyLight(s: Stage, region: Region, x: number, z: number): void {
+  const { w, formation: f } = s;
+  const facing = ([c, k]: Side): number => {
+    const [ax, az, bx, bz] = [...middle(region, [c, k], 0, 0), ...middle(region, [c, k], 0, 1)] as const;
+    return Math.atan2(bz - az, bx - ax);
+  };
+  const back = region.rim.find((e) => edgeIn(w, region.inset(e[0], 0.3), e[1], f.y) >= 1.4);
+  const walls = region.rim.filter(([c, k]) => s.town.has(s.town.neighbor(c, k), f.level + 1));
+  if (!back || !walls.length) return;
+  const cost = (e: Side): number => {
+    const [mx, mz] = middle(region, e, 0);
+    return Math.hypot(mx - x, mz - z) + 4 * Math.abs(Math.cos(facing(e) - facing(back)));
+  };
+  const side = walls.sort((a, b) => cost(a) - cost(b))[0]!;
+  const l = edgeIn(w, corners(region.grid, side[0]), side[1], f.y);
+  const [ox, , oz] = w.point(l / 2, 0, WALL + 0.24);
+  const d = Math.hypot(x - ox, z - oz) || 1;
+  w.prop('wall_lamp_shade', l / 2, 2.35, WALL, { glow: 1, wear: 0.7 });
+  w.frame(ox, f.y + 2.3, oz, (z - oz) / d, (ox - x) / d);
+  w.light('spot', 0, 0, 0, { color: TUNGSTEN, power: Math.min(3200, 700 + 120 * d * d), dir: [0, -1.3, d], angle: 0.95, core: 0.35, w: 0.3, range: 6 + d, shadow: 1 });
+}
 
 /** Open-air bath on a roof nobody can look into. */
 export const terrace: Builder = (s) => {
@@ -406,11 +449,11 @@ export const terrace: Builder = (s) => {
     block(w, -0.19, 0, -bz + 0.07, 0.19, 0.054, bz - 0.07, 0.015);
     w.pop();
   }
-  w.surface(Mat.polishedStone, 0x6d7a78).box(-bx, 0.02, -bz, bx, 0.03, bz, 'lrbkf');
+  w.surface(Mat.polishedStone, 0x98a39c).box(-bx, 0.02, -bz, bx, 0.03, bz, 'lrbkf');
   const at = (dx: number, dz: number): [number, number] => flat2(w.point(dx, 0, dz));
-  s.pools.push({ kind: 'water', corners: [...at(-bx, bz), ...at(bx, bz), ...at(bx, -bz), ...at(-bx, -bz)], y: y + 0.06 + 0.5, murk: 0.05, flow: [0.03, 0.02] });
-  w.light('point', -bx * 0.6, 0.2, -bz * 0.6, { color: TUNGSTEN, power: 60, w: 0.2, range: 5 });
-  w.light('point', bx * 0.6, 0.2, bz * 0.2, { color: TUNGSTEN, power: 60, w: 0.2, range: 5 });
+  s.pools.push({ kind: 'water', corners: [...at(-bx, bz), ...at(bx, bz), ...at(bx, -bz), ...at(-bx, -bz)], y: y + 0.06 + 0.5, murk: 0.02, flow: [0.03, 0.02] });
+  w.light('point', -bx * 0.6, 0.2, -bz * 0.6, { color: TUNGSTEN, power: 300, w: 0.4, range: 6 });
+  w.light('point', bx * 0.6, 0.2, bz * 0.2, { color: TUNGSTEN, power: 300, w: 0.4, range: 6 });
   for (const [dx, dz, size] of [[-0.65, -0.35, 0.9], [0.7, 0.3, 0.8], [0.05, -0.6, 0.7], [-0.1, 0.45, 0.85], [0.6, -0.5, 0.65]] as const) w.anchor('steam', dx * bx, 0.62, dz * bz, size, 0xeef2f2);
   // Feet in the water, sitting on the coping.
   for (const [dx, dz] of [[-1, 0.35], [1, -0.3], [-0.4, 1]] as const) s.spot('seat', dx * (bx + 0.1), rim + 0.055, dz * (bz + 0.1), 0.6, Math.atan2(-Math.trunc(dx), -Math.trunc(dz)));
@@ -431,6 +474,7 @@ export const terrace: Builder = (s) => {
 
   // Reed screens and planting along the walls.
   s.beat(0.35, f.x, y, f.z);
+  keyLight(s, region, spot.x, spot.z);
   let i = 0;
   for (const [c, k] of region.rim) {
     const l = edgeIn(w, region.inset(c, 0.3), k, y);

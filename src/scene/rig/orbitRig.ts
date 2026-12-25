@@ -3,10 +3,10 @@ import { CELL, levelTop, type Town, WORLD_RADIUS } from '../../model';
 import { createPose, type Pose } from './pose';
 import { clamp, Damped, easeInOut, lerp, nearAngle, smooth } from './smooth';
 
-/** Framing: the height a metre of `distance` shows. Further out the eye steps back and the lens grows from 38 to 85 mm to match. */
+/** Framing: the height a metre of `distance` shows. Further out the eye steps back and the lens grows from 38 to 100 mm to match. */
 const FOV = 35;
 const NORMAL = 38;
-const LONG = 85;
+const LONG = 100;
 const focal = (distance: number): number => lerp(NORMAL, LONG, smooth(40, 130, distance));
 const MIN_DISTANCE = 13;
 const MAX_DISTANCE = 420;
@@ -192,6 +192,7 @@ export class OrbitRig {
     const target = new Vector3(n.x.value, n.y.value, n.z.value);
     pose.rotation.setFromRotationMatrix(this.look.lookAt(pose.position, target, UP));
     pose.fov = (Math.atan((Math.tan((FOV * Math.PI) / 360) * NORMAL) / focal(n.distance.value)) * 360) / Math.PI;
+    pose.near = lerp(0.1, 4, smooth(40, 130, n.distance.value));
     pose.focus = pose.position.distanceTo(target);
     pose.blur = 1 - smooth(16, 40, n.distance.value);
   }

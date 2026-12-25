@@ -62,8 +62,8 @@ function crownWall(w: MeshWriter, f: Front, [field]: readonly Bay[]): void {
 }
 
 /** Fronts that carry the owner's mark, one to a side: on every building where it is lit, on few where it is bare metal. */
-const marked = ({ c, d, p }: Front): boolean =>
-  p.w > 3.2 && d.b.aspects[c.wall.edge] === 'front' && (d.gesture === 'crown' || d.b.rnd(786) < 0.25) &&
+const marked = ({ c, d, p, t }: Front): boolean =>
+  p.w > 3.2 && t.aspects[c.wall.edge] === 'front' && (d.gesture === 'crown' || d.b.rnd(786) < 0.25) &&
   [0, 1, 2, 3].every((k) => {
     const o = c.town.neighbor(c.cell, k);
     return tower(c.town, o, c.level).design?.b.id !== d.b.id || hash(o, 787) > hash(c.cell, 787);

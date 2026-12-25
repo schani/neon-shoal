@@ -3,7 +3,7 @@ import { DECK_Y, doors, hash, LEVELS, levelTop, nodeCell, nodeId, type NodeId, n
 import { type Doing, Performer } from './acting';
 import type { Helm } from './boats';
 import type { Passage } from './ferry';
-import { carriesBrolly, castFor, coatOf, dress, type Look, type Part } from './cast';
+import { carriesBrolly, castFor, coatOf, coloursOf, dress, type Look, type Part } from './cast';
 import { pastimes, rail } from './leisure';
 import type { Actor } from './life';
 import type { Folk } from '../voices';
@@ -87,7 +87,7 @@ function hourShare(h: number): number {
 
 const TIER_SHARE = [0.35, 0.6, 0.8, 1, 1.15];
 /** People keep this far from the walking player. */
-const CLEAR = 1.25;
+const CLEAR = 1.6;
 /** Nobody changes clothes closer to the camera than this. */
 const PRIVACY = 22;
 
@@ -250,7 +250,7 @@ export class People {
     const look = castFor(avatars, part, seed, played);
     const own = r.next();
     const body = new Performer(clips, look.avatar, avatars[look.avatar]!, look.size, own);
-    body.puppet.girth = look.girth;
+    Object.assign(body.puppet, { girth: look.girth, carries: look.wears.includes('bag') || look.wears.includes('box') });
     return {
       look,
       body,
@@ -295,7 +295,7 @@ export class People {
   }
 
   private dress(i: number, p: Person): void {
-    dress(this.crowd, i, this.crowd.avatars[p.look.avatar]!, p.look, p.seed, p.actor?.color ?? null);
+    dress(this.crowd, i, coloursOf(this.crowd.avatars[p.look.avatar]!, p.look, p.seed, p.actor?.color ?? null));
     this.crowd.wear(i, p.look.avatar, p.wearing);
   }
 
@@ -503,7 +503,7 @@ export class People {
     if (spots && rng.chance(0.4)) {
       const s = spots[rng.int(spots.length)]!;
       if (!s.taken && s.kind !== 'stall' && s.kind !== 'counter') {
-        this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : s.kind === 'browse' ? 'browse' : rng.chance(0.5) ? 'phone' : 'idle', 14 + rng.next() * 30);
+        this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : s.kind === 'browse' ? 'browse' : s.why === 'smokers' ? 'smoke' : rng.chance(0.5) ? 'phone' : 'idle', 14 + rng.next() * 30);
         s.taken = true;
         Object.assign(p, { spot: s, tx: s.x, tz: s.z, face: s.yaw });
         return;
