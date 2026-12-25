@@ -15,6 +15,9 @@ const GRID = [20, 12] as const;
 /** Samples for white balance. */
 const BALANCE = [20, 12] as const;
 
+/** Frames until clouds and bounced light have caught up with a jump. */
+const SETTLED = 24;
+
 /** Where the average of the image should land, in stops from middle grey. Night is printed as night. */
 const DAY_KEY = -0.3;
 const NIGHT_KEY = -1.6;
@@ -48,7 +51,8 @@ export class Exposure {
   private readonly dt: N = uniform(1 / 60);
   private readonly bias: N = uniform(0);
   private readonly snap: N = uniform(1);
-  private jumping = true;
+  /** Frames for which it still follows at once. */
+  private jumping = SETTLED;
   private readonly correct: N = uniform(0);
   private readonly clear: N;
   private readonly count: N;
@@ -152,7 +156,7 @@ export class Exposure {
     this.source.value = source;
     this.dt.value = dt;
     this.snap.value = this.jumping ? 1 : 0;
-    this.jumping = false;
+    this.jumping = Math.max(0, this.jumping - 1);
     return this.computes();
   }
 
@@ -168,7 +172,7 @@ export class Exposure {
 
   /** Adapt instantly on the next frame. */
   jump(): void {
-    this.jumping = true;
+    this.jumping = SETTLED;
   }
 
   computes(): N[] {
