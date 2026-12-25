@@ -2,6 +2,7 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y, hash, type StyleId } from '../../../../model';
 import type { DeckCtx } from '../../context';
 import { type Rim, swell } from '../../streetPlan';
+import { stretchAt } from './character';
 import { shade } from './colors';
 import { edgeIn } from './frames';
 import { Paving, type PavingLook, type Skin } from './paving';
@@ -21,16 +22,53 @@ const LOOKS: Record<StyleId, PavingLook> = {
   5: { walk: [Mat.terrazzo, 0xb3aaa0, 0.5], corner: [Mat.terrazzo, 0xb3aaa0, 0.5], lane: [Mat.concreteFloor, 0x8d8880, 0.6], square: [Mat.terrazzo, 0xa69e95, 0.5], kerb: [Mat.concrete, 0xa39d94, 0.6], gutter: [Mat.concreteFloor, 0x77726b, 0.8], drain: 'gutter' },
 };
 
+/** Pavements laid by the owners of the houses behind them, and roads as they were last resurfaced. Indexed by StyleId. */
+const OTHERS: Record<StyleId, { walks: readonly Skin[]; lanes: readonly Skin[] }> = {
+  0: { walks: [[Mat.concreteFloor, 0x7c7a74, 0.8], [Mat.grimyTile, 0x6f6a60, 0.8], [Mat.terrazzo, 0x86817a, 0.8], [Mat.mosaic, 0x7a6f66, 0.8], [Mat.paving, 0x76655c, 0.8]], lanes: [[Mat.crackedAsphalt, 0x3b3c3d, 0.8], [Mat.asphalt, 0x292b2e, 0.3], [Mat.concreteFloor, 0x5f5e5a, 0.9]] },
+  1: { walks: [[Mat.cobble, 0x625e57, 0.8], [Mat.concreteFloor, 0x66635c, 0.9], [Mat.brick, 0x5e4a42, 0.8], [Mat.mosaic, 0x5a5a58, 0.8]], lanes: [[Mat.stonePaving, 0x5a5750, 0.9], [Mat.asphalt, 0x35373a, 0.7]] },
+  2: { walks: [[Mat.terrazzo, 0x5c5e60, 0.3], [Mat.paving, 0x606264, 0.4], [Mat.polishedStone, 0x5a5856, 0.35]], lanes: [[Mat.asphalt, 0x35373a, 0.5], [Mat.stonePaving, 0x4a4b4d, 0.4]] },
+  3: { walks: [[Mat.crackedAsphalt, 0x44423e, 1], [Mat.diamondPlate, 0x4a4641, 0.9], [Mat.paving, 0x66625b, 1]], lanes: [[Mat.concreteFloor, 0x55534e, 1], [Mat.asphalt, 0x2e2d2b, 0.8]] },
+  4: { walks: [[Mat.stonePaving, 0x676a60, 1], [Mat.brick, 0x66564a, 1], [Mat.gravel, 0x6a6a60, 1]], lanes: [[Mat.cobble, 0x5a5c54, 1], [Mat.crackedAsphalt, 0x44463f, 1]] },
+  5: { walks: [[Mat.mosaic, 0xa89c90, 0.5], [Mat.paving, 0xa09890, 0.5], [Mat.polishedStone, 0x8a7f78, 0.4]], lanes: [[Mat.asphalt, 0x45474a, 0.5], [Mat.paving, 0x8f8a82, 0.6]] },
+};
+
+/** The road as it is on this stretch, half of the time the district's own. */
+function laneOf(style: StyleId, x: number, z: number): Skin {
+  const { lanes } = OTHERS[style];
+  const r = stretchAt(x, z, 30, 6) * 2 - 1;
+  return r < 0 ? LOOKS[style].lane : lanes[Math.floor(r * lanes.length)]!;
+}
+
+/** Whoever built the house also laid the pavement in front of it. */
+function walkOf(c: DeckCtx, side: number): Skin {
+  const { walks } = OTHERS[c.style];
+  const n = c.town.neighbor(c.cell, side);
+  const r = hash(n >= 0 ? c.town.get(n, 1) : 0, Math.floor(stretchAt(c.cx, c.cz, 13, 7) * 9973), 861) * 1.8 - 0.8;
+  return r < 0 ? LOOKS[c.style].walk : walks[Math.floor(r * walks.length)]!;
+}
+
 /** Street between buildings: ground, traces of use, and whatever stands around. A cell that a formation furnishes gets the ground only. */
 export function streetDeck(w: MeshWriter, c: DeckCtx): Paving {
-  const look = LOOKS[c.style];
-  const p = new Paving(w, c, look);
+  const look = { ...LOOKS[c.style], lane: laneOf(c.style, c.cx, c.cz) };
+  const p = new Paving(w, c, look, [0, 1, 2, 3].map((k) => walkOf(c, k)));
   p.lay();
+  joints(p, c, look);
   repairs(p, c, look);
   mended(p, c, look);
   if (!c.reserved) markings(p, c, look);
   furnish(w, c, p);
   return p;
+}
+
+/** Tar where one road surface was cut off square against the next. */
+function joints(p: Paving, c: DeckCtx, look: PavingLook): void {
+  const { centers } = c.town.grid;
+  for (let k = 0; k < 4; k++) {
+    const n = c.town.neighbor(c.cell, k);
+    if (p.plan.sides[k] !== 'joined' || p.plan.square || p.plan.differs(k) || n < c.cell || laneOf(c.style, centers[n * 2]!, centers[n * 2 + 1]!) === look.lane) continue;
+    p.w.stream('core');
+    p.ribbon([0, 0.25, 0.5, 0.75, 1].map((t) => gate(p, k, t)), 0.11, [Mat.bitumen, 0x131416, 0.4], 0.009);
+  }
 }
 
 type Spot = readonly [x: number, z: number];
@@ -90,9 +128,10 @@ function mended(p: Paving, c: DeckCtx, look: PavingLook): void {
       p.patch(r.sx + (r.x - r.sx) * (0.5 - t), r.sz + (r.z - r.sz) * (0.5 - t), 0.5 + s(1) * 0.3, deep - 0.2, turn, [Mat.asphalt, 0x303236, 0.4], 0.005);
       return;
     }
+    if (s(0) < 0.12) return p.patch(r.sx + (r.x - r.sx) * 0.5, r.sz + (r.z - r.sz) * 0.5, 0.6 + s(1) * 0.3, 0.55, turn, [Mat.diamondPlate, 0x4a4b49, 0.9], 0.012);
     const t = 0.3 + s(1) * 0.4;
     const [x, z] = [r.sx + (r.x - r.sx) * t, r.sz + (r.z - r.sz) * t];
-    const [mat, tint, wear] = look.walk;
+    const [mat, tint, wear] = p.walkBeside(r.side);
     const h = (s(2) < 0.5 ? 0.42 : 0.3) / 2;
     const [a, b] = [(s(3) - 0.5) * 0.05, (s(4) - 0.5) * 0.05];
     const y = (u: number, v: number) => 0.012 + u * a + v * b;

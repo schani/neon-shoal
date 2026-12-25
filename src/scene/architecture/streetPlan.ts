@@ -1,4 +1,4 @@
-import { cornerInset, DECK_Y, hash, roomStyle, type StyleId, type Town, WALL_INSET } from '../../model';
+import { cornerInset, DECK_Y, type Grid, hash, roomStyle, type StyleId, type Town, WALL_INSET } from '../../model';
 
 /** How a district lays its streets, metres. */
 interface Profile {
@@ -74,6 +74,14 @@ export interface Post {
   oz: number;
   /** Of the cells that share this corner, ours draws it. */
   own: boolean;
+}
+
+/** Posts keep their distance: a corner may only have one if its hash beats those of the corners next to it. */
+export function postMayStand({ quads, vertCells }: Grid, v: number): boolean {
+  return vertCells[v]!.every((c) => {
+    const k = [0, 1, 2, 3].find((q) => quads[c * 4 + q] === v)!;
+    return [1, 3].every((e) => hash(quads[c * 4 + ((k + e) & 3)]!, 1, 818) <= hash(v, 1, 818));
+  });
 }
 
 const smooth = (a: number, b: number, v: number): number => {
@@ -270,12 +278,13 @@ export class StreetPlan {
     return this.out(x, z).f < 1;
   }
 
-  /** Where a post stands at corner k: in the pavement near the kerb, on the way to the next corner across the lane. Posts keep their distance. */
+  /** Where a post stands at corner k: in the pavement near the kerb, on the way to the next corner across the lane. */
   post(k: number): Post | null {
     if (!this.bound[k]) return null;
     const { town } = this;
     const { quads, verts, vertCells } = town.grid;
     const v = quads[this.cell * 4 + k]!;
+    if (!postMayStand(town.grid, v)) return null;
     const ways = new Map<number, number>();
     const streets: number[] = [];
     for (const c of vertCells[v]!) {
@@ -284,7 +293,6 @@ export class StreetPlan {
       if (open) streets.push(c);
       for (const e of [1, 3]) {
         const u = quads[c * 4 + ((i + e) & 3)]!;
-        if (hash(u, 1, 818) > hash(v, 1, 818)) return null;
         ways.set(u, (ways.get(u) ?? 0) + (open ? 1 : 0));
       }
     }

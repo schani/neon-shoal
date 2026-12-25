@@ -2,6 +2,7 @@ import { type DecalKind, type DecalOptions, Mat, type MatId, type MeshWriter } f
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx } from '../../context';
 import { type Rim, StreetPlan } from '../../streetPlan';
+import { stretchAt } from './character';
 import { shade } from './colors';
 
 /** Surface, tint and wear. */
@@ -36,8 +37,14 @@ export class Paving {
     readonly w: MeshWriter,
     readonly c: DeckCtx,
     private readonly look: PavingLook,
+    /** Pavement in front of each side. */
+    private readonly walks: readonly Skin[],
   ) {
     this.plan = new StreetPlan(c.town, (n) => c.isReserved(n, 0), c.cell);
+  }
+
+  walkBeside(side: number): Skin {
+    return this.walks[side] ?? this.look.walk;
   }
 
   /** The bare ground, complete from wall to wall. */
@@ -97,7 +104,7 @@ export class Paving {
     for (let i = 0; i + 1 < points.length; i++) {
       const [a, b] = [points[i]!, points[i + 1]!];
       const side = [a.side, b.side].find((s) => s >= 0 && plan.sides[s] !== 'joined') ?? -1;
-      this.paint(side < 0 ? look.corner : look.walk);
+      this.paint(side < 0 ? look.corner : this.walkBeside(side));
       const [k, j] = [Math.max(0, side) * 2, ((Math.max(0, side) + 1) & 3) * 2];
       const l = Math.hypot(corners[j]! - corners[k]!, corners[j + 1]! - corners[k + 1]!) || 1;
       const [dx, dz] = [(corners[j]! - corners[k]!) / l, (corners[j + 1]! - corners[k + 1]!) / l];
@@ -151,19 +158,32 @@ export class Paving {
     for (let i = 0; i + 1 < row[0]!.length; i++) this.up(row[0]![i]!, row[1]![i]!, row[1]![i + 1]!, row[0]![i + 1]!);
   }
 
+  /** Kerb stones have been changed a few at a time: older granite, new castings, painted lengths, gaps filled with tar. */
+  private kerbStone(x: number, z: number, i: number, s: number): Skin {
+    const { kerb, painted } = this.look;
+    const [mat, tint, wear] = kerb;
+    const zone = stretchAt(x + (s - 0.5) * 2, z, 11, 5);
+    if (zone < 0.16) return [Mat.rock, shade(0x65646a, (s - 0.5) * 0.3), 0.8];
+    if (zone < 0.3) return [Mat.concrete, shade(tint, 0.18 + s * 0.08), 0.3];
+    if (zone < 0.4 && painted) return i % 2 ? [Mat.chippedPaint, 0x8f7b35, 1] : [mat, shade(tint, -0.1), 0.9];
+    if (zone < 0.55 && s < 0.35) return s < 0.18 ? [Mat.asphalt, 0x2c2e31, 0.6] : [Mat.concrete, shade(tint, 0.22), 0.4];
+    return [mat, shade(tint, (s - 0.5) * 0.16), wear];
+  }
+
   private kerb(points: readonly Rim[]): void {
     const { plan, look, c } = this;
-    const [mat, tint, wear] = look.kerb;
+    const [mat, tint] = look.kerb;
     const section = (r: Rim, lift: number) => {
       const top = plan.walkway(r.x, r.z, 0.98) + lift;
       return [[-0.16, top, true], [-0.03, top, true], [0.002, top - 0.024, false], [0.014, plan.lane(r.x, r.z).y - 0.03, false]] as const;
     };
     this.stones(points, 1, (a, b, i) => {
       const s = c.crnd(300 + i + points[0]!.side * 20);
-      this.paint([mat, shade(tint, (s - 0.5) * 0.16), wear]);
+      const skin = this.kerbStone(a.x, a.z, i, s);
+      this.paint(skin);
       const gap = 0.006 / Math.max(0.1, Math.hypot(b.x - a.x, b.z - a.z));
       const [from, to] = [between(a, b, gap), between(a, b, 1 - gap)];
-      const lift = 0.004 + s * 0.004;
+      const lift = skin[0] === Mat.asphalt ? 0.001 : 0.004 + s * 0.004;
       this.band(from, to, (r) => section(r, lift));
       this.paint([mat, shade(tint, -0.75), 0.9]);
       this.band(to, between(a, b, 1 + gap), (r) => section(r, 0.001));

@@ -18,3 +18,6 @@ export * from './lamps';
 export * from './paving';
 export * from './furniture';
 export * from './posts';
+export * from './character';
+export * from './lampPosts';
+export * from './spread';
