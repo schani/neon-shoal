@@ -227,10 +227,10 @@ function manhole(p: Paving, c: DeckCtx, [x, z]: Spot): void {
   if (c.headroom > 20 && c.crnd(46) < 0.4) w.anchor('mist', 0, 0.05, 0, 0.95, 0xcfd8dd);
 }
 
-/** Paint runs over every patch in the road. */
+/** A crossing runs over every patch in the road. */
 const OVER = 0.0115;
 
-/** Paint where cars once went: edge lines along the kerb, a crossing, a stop. */
+/** Paint where cars once went: edge lines along the kerb, a crossing. */
 function markings(p: Paving, c: DeckCtx, look: PavingLook): void {
   const { plan } = p;
   if (!look.painted || plan.square) return;
@@ -245,8 +245,7 @@ function markings(p: Paving, c: DeckCtx, look: PavingLook): void {
   const [m, n]: Spot = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   const kind = c.crnd(71);
   if (kind < 0.12) p.mark('crossing', m, n, across(p, m, n, turn), 2.6, turn, white, OVER);
-  else if (kind < 0.24) p.mark('stop', m, n, 1.3, Math.min(5.2, Math.hypot(b[0] - a[0], b[1] - a[1]) - 0.4), turn, white, OVER);
-  else if (kind < 0.4) p.mark('tyre', m, n, 1.6, 4.5, turn + (c.crnd(72) - 0.5) * 0.3, { seed: c.crnd(73), opacity: 0.6 });
+  else if (kind < 0.3) p.mark('tyre', m, n, 1.6, 4.5, turn + (c.crnd(72) - 0.5) * 0.3, { seed: c.crnd(73), opacity: 0.6 });
 }
 
 /** Clear width of the lane at a point, seen along `turn`. */

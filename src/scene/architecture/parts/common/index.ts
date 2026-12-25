@@ -2,6 +2,7 @@ export * from './cloth';
 export * from './clutter';
 export * from './colors';
 export * from './deck';
+export * from './doorLights';
 export * from './escape';
 export * from './facade';
 export * from './frames';
