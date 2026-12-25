@@ -1,13 +1,12 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import { DECK_Y, hash } from '../../../../model';
+import { hash } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
-import { bend, centreFrame, downlight, gate, type Paving, standardQuay, streetDeck, underside } from '../common';
-import { arc } from '../spire/outline';
-import { clearOver, crane, facing } from './crane';
-import { SODIUM, steel } from './look';
-import { isTank, tankRadius } from './tank';
+import { bend, centreFrame, edgeOut, gate, type Paving, standardQuay, streetDeck } from '../common';
+import { dark, grating, lit, lookAt, pipe, SODIUM, steel } from './look';
+import { isTank } from './plant';
+import { brace } from './steelwork';
 
-/** Works road: rails let into the concrete, steel plates over open trenches, now and then a crane at the water. */
+/** Works road: rails let into the concrete, steel plates over open trenches. */
 export function deck(w: MeshWriter, c: DeckCtx): void {
   const p = streetDeck(w, c);
   if (c.reserved) return;
@@ -17,11 +16,6 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
     const [x, z] = [Math.cos(turn), Math.sin(turn)];
     for (const s of [-0.76, 0.76]) p.patch(c.cx + x * s, c.cz + z * s, 1.5, 2.4, turn + (c.crnd(108) - 0.5) * 0.08, [Mat.diamondPlate, 0x6b6964, 0.9], 0.022);
   }
-  const berth = [0, 1, 2, 3].find((k) => c.edges[k] === 'open' && c.frnd(k, 101) < 0.07 && clearOver(c, k));
-  if (berth === undefined || c.headroom < 9) return;
-  const l = facing(w, c, berth, DECK_Y);
-  w.translate(l - 1.1, 0, 0);
-  crane(w, c, 4.6, 5.4, 1.6 + c.crnd(105) * 1.4);
 }
 
 /** Narrow-gauge rails that run on from cell to cell. */
@@ -52,31 +46,34 @@ export function quay(w: MeshWriter, c: QuayCtx): void {
   standardQuay(w, c, { builds: ['steel', 'steel', 'cast'], wall: 0x6a645c, coping: 0x7a746a });
 }
 
-/** Steel frame under a grating with a work lamp and chains; silos end in a hopper. */
+/** Trussed underside: deep edge trusses, a grated floor, pipes, one lamp. */
 export function under(w: MeshWriter, c: UnderCtx): void {
-  const { y, foot, swatch: s } = c;
-  if (isTank(c, c.level)) {
-    w.surface(Mat.grate, 0x3c4042, { wear: 0.7 }).slab(foot, y, false);
-    const r = tankRadius(c);
-    const d = Math.min(2.2, c.gap * 0.55);
-    w.surface(Mat.panel, s.wall, { wear: 0.8 });
-    arc(w, Math.PI * 2, 0, [[-d, 0.42], [-0.05, r]], 18);
-    steel(w, s).cylinder(0, -d - 0.35, 0, -d, 0.36, 0.42, 12, 'both');
-    w.surface(Mat.rust, 0x5f4a3d, { wear: 1 }).cylinder(0, -d - 0.12, 0, -d - 0.02, 0.45, 0.45, 12, 'none');
-    return;
+  const { y, foot } = c;
+  const k = lookAt(c.town, c.cell, c.level);
+  const depth = Math.min(0.9, c.gap * 0.2);
+  if (isTank(c.town, c.cell, c.level)) dark(w).slab(foot, y - 0.05, false);
+  else grating(w).slab(foot, y, false);
+  for (let e = 0; e < 4; e++) {
+    if (c.edges[e] === 'abuts') continue;
+    const l = edgeOut(w, foot, e, y);
+    // Joined rooms each hang half of the truss they share.
+    const z = c.edges[e] === 'joined' ? 0 : -0.05;
+    steel(w, k);
+    w.box(0, -depth, z - 0.12, l, -depth + 0.12, z, '').box(0, -0.12, z - 0.12, l, 0, z, 't');
+    const n = Math.max(2, Math.round(l / 1.5));
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [(l * i) / n, (l * (i + 1)) / n];
+      brace(w, [a, i % 2 ? -0.06 : -depth + 0.06], [b, i % 2 ? -depth + 0.06 : -0.06], z - 0.03, 0.04);
+    }
+    w.box(-0.06, -depth, z - 0.12, 0.06, 0, z, 'tb');
   }
-  underside(w, c, { mat: Mat.rust, color: 0x5a4d43, beam: 0x4d443d });
-  const { hx } = centreFrame(w, foot, y);
-  const drop = Math.min(0.9, c.gap * 0.25);
-  w.stream('detail').surface(Mat.metal, 0x2f3a36, { wear: 0.7 }).cylinder(0, -drop, 0, -0.3, 0.014, 0.014, 5, 'none');
-  w.cylinder(0, -drop - 0.22, 0, -drop, 0.24, 0.06, 12, 'top');
-  w.surface(Mat.neon, SODIUM, { glow: 0.9 }).cylinder(0, -drop - 0.24, 0, -drop - 0.12, 0.06, 0.05, 8, 'both');
-  downlight(w, 0, -drop - 0.25, 0, SODIUM, 700, 1.15, { w: 0.3, shadow: 1 });
-  w.anchor('lamp', 0, -drop - 0.25, 0, 1, SODIUM);
-  const hang = Math.min(c.gap - 2.6, 1.2 + c.crnd(103) * 2.4);
-  if (hang < 0.6 || c.crnd(109) > 0.4) return;
-  const x = (c.crnd(104) - 0.5) * hx;
-  w.surface(Mat.rust, 0x4a3f38, { wear: 1 });
-  for (let i = 0; i < hang / 0.09; i++) w.box(x - (i % 2 ? 0.022 : 0.008), -0.3 - i * 0.09 - 0.06, -(i % 2 ? 0.008 : 0.022), x + (i % 2 ? 0.022 : 0.008), -0.3 - i * 0.09 + 0.03, i % 2 ? 0.008 : 0.022, 'tb');
-  w.tube([[x, -0.3 - hang, 0], [x, -0.42 - hang, 0], [x + 0.07, -0.5 - hang, 0], [x + 0.14, -0.43 - hang, 0]], 0.022, 6);
+  const { hx, hz } = centreFrame(w, foot, y);
+  steel(w, k);
+  for (const s of [-0.6, 0, 0.6]) w.box(s * hx - 0.07, -0.26, -hz, s * hx + 0.07, 0, hz, 'tfk');
+  pipe(w, c.crnd(103)).tube([[-hx, -0.4, hz * 0.4], [hx, -0.4, hz * 0.4]], 0.11, 8);
+  pipe(w, c.crnd(104)).tube([[-hx, -0.36, hz * 0.4 + 0.24], [hx, -0.36, hz * 0.4 + 0.24]], 0.06, 7);
+  dark(w).box(-0.02, -0.55, -0.02, 0.02, -0.26, 0.02, 'tb').cylinder(0, -0.72, 0, -0.55, 0.3, 0.1, 12, 'none');
+  lit(w, SODIUM, 0.72).cylinder(0, -0.73, 0, -0.71, 0.24, 0.24, 12, 'both');
+  w.light('spot', 0, -0.76, 0, { color: SODIUM, power: c.gap < 12 ? 900 : 300, angle: 1.1, w: 0.3, shadow: 1 });
+  w.anchor('lamp', 0, -0.75, 0, 1, SODIUM);
 }
