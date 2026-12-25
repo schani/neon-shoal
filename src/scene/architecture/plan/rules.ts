@@ -1,4 +1,5 @@
 import type { DecalKind } from '../../../engine';
+import type { WallCtx } from '../context';
 import type { Aspect, Choices, Zone } from '../parts/common/variety';
 
 export type Range = readonly [number, number];
@@ -166,6 +167,8 @@ export interface Rules<K extends string = string> {
   altered?: number;
   /** Wall at the ends of a façade, metres. */
   corner?: Range;
+  /** Which storeys of the building are drawn from these rules, if not all. What runs on towards another ends at the floor line. */
+  drawn?(c: WallCtx, level: number): boolean;
 }
 
 /** A feature where it passes this storey. */

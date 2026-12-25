@@ -1,11 +1,7 @@
 /** Runs in the game's page: builds a line-up of one district, points the camera at one façade after another and straightens the pictures. */
-import { doubles, each, itself, LIMITS, prepare, STOREY } from './measure.mjs';
+import { DECK, EDGE, INSET, lineup } from './lineup.mjs';
+import { judge, STOREY } from './measure.mjs';
 
-const LEVELS = 26;
-const INSET = 0.35;
-/** Left out at either end of a front: corners, and sky where walls step back. */
-const EDGE = 0.9;
-const DECK = 1.6;
 /** Pixels per metre of a straightened façade. */
 const SCALE = 20;
 /** Flat daylight. */
@@ -17,105 +13,6 @@ let fronts = [];
 let views = [];
 let strips = [];
 let photos = [];
-
-const hash = (a, b = 0) => {
-  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 7, 0xc2b2ae35);
-  h = Math.imul(h ^ (h >>> 13), 0x27d4eb2f);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
-
-function geometry(grid) {
-  const { quads, verts, neighbors } = grid;
-  const ends = (c, e) => [(e + 1) % 4, e].map((k) => { const v = quads[c * 4 + k] * 2; return [verts[v], verts[v + 1]]; });
-  const normal = (c, e) => {
-    const [[ax, az], [bx, bz]] = ends(c, e);
-    const l = Math.hypot(bx - ax, bz - az);
-    return [-(bz - az) / l, (bx - ax) / l];
-  };
-  /** The wall that runs on beyond the right end. */
-  const next = (c, e) => {
-    const n = neighbors[c * 4 + ((e + 3) % 4)];
-    if (n < 0) return null;
-    const at = [0, 1, 2, 3].find((k) => quads[n * 4 + k] === quads[c * 4 + e]);
-    const f = (at + 3) % 4;
-    const [a, b] = [normal(c, e), normal(n, f)];
-    return a[0] * b[0] + a[1] * b[1] > 0.96 ? [n, f] : null;
-  };
-  return { ends, normal, next };
-}
-
-/** Twelve towers and a street of ten houses around an empty harbour, all facing it. */
-function lineup(grid, style) {
-  const g = geometry(grid);
-  const rooms = new Uint8Array(grid.cellCount * LEVELS);
-  const room = (hue) => style * 8 + hue + 1;
-  const used = new Set();
-  const facades = [];
-  const facing = [];
-  for (let c = 0; c < grid.cellCount; c++) {
-    const [x, z] = [grid.centers[c * 2], grid.centers[c * 2 + 1]];
-    const r = Math.hypot(x, z);
-    if (r < 60 || r > 84) continue;
-    for (let e = 0; e < 4; e++) {
-      const n = g.normal(c, e);
-      const d = -(n[0] * x + n[1] * z) / r;
-      if (d > 0.88) facing.push({ c, e, r, a: Math.atan2(z, x), d });
-    }
-  }
-  const put = (walls, hue, floors) => {
-    for (const [c] of walls) {
-      used.add(c);
-      for (let l = 0; l <= floors; l++) rooms[c * LEVELS + l] = room(hue);
-    }
-  };
-  const add = (name, kind, walls, floors) => facades.push({ name, kind, walls: walls.map(([c, e]) => ({ ends: g.ends(c, e), normal: g.normal(c, e) })), from: kind === 'tower' ? 2 : 1, to: floors });
-  const near = (a, b) => Math.abs(((a - b + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
-  for (let i = 0; i < 12; i++) {
-    const angle = -Math.PI + 0.12 + i * 0.32;
-    const wish = [1, 2, 3, 2][i % 4];
-    let top = null;
-    for (const f of facing) {
-      if (near(f.a, angle) > 0.15) continue;
-      const walls = [[f.c, f.e]];
-      while (walls.length < wish) {
-        const n = g.next(...walls.at(-1));
-        if (!n) break;
-        walls.push(n);
-      }
-      const free = walls.every(([c]) => !used.has(c) && ![0, 1, 2, 3].some((k) => used.has(grid.neighbors[c * 4 + k])));
-      const score = (free ? 0 : -9) + walls.length + f.d - near(f.a, angle) * 3;
-      if (!top || score > top.score) top = { score, walls };
-    }
-    if (!top || top.score < 0) continue;
-    const floors = 9 + Math.floor(hash(i, 1) * 5);
-    put(top.walls, (i * 3 + 1) % 8, floors);
-    add(`tower ${i + 1}`, 'tower', top.walls, floors);
-  }
-  // The street: one house after another without a gap, as far as the row goes.
-  let row = [];
-  for (const f of facing) {
-    if (f.a < 0.75 || f.a > 1.7 || Math.abs(f.r - 70) > 6) continue;
-    const walls = [[f.c, f.e]];
-    while (walls.length < 16) {
-      const [c, e] = walls.at(-1);
-      const n = grid.neighbors[c * 4 + ((e + 3) % 4)];
-      if (n < 0 || used.has(n) || walls.some(([o]) => o === n)) break;
-      const [x, z] = [grid.centers[n * 2], grid.centers[n * 2 + 1]];
-      const face = [0, 1, 2, 3].map((k) => [k, -(g.normal(n, k)[0] * x + g.normal(n, k)[1] * z) / Math.hypot(x, z)]).sort((p, q) => q[1] - p[1])[0];
-      if (face[1] < 0.75) break;
-      walls.push([n, face[0]]);
-    }
-    if (walls.length > row.length) row = walls;
-  }
-  for (let i = 0, k = 0; i < row.length; k++) {
-    const walls = row.slice(i, (i += 1 + Math.floor(hash(k, 2) * 2)));
-    const floors = 4 + Math.floor(hash(k, 3) * 4);
-    put(walls, (k * 5 + 2) % 8, floors);
-    add(`house ${k + 1}`, 'street', walls, floors);
-  }
-  for (const c of [...used]) for (let k = 0; k < 4; k++) if (grid.neighbors[c * 4 + k] >= 0) rooms[grid.neighbors[c * 4 + k] * LEVELS] ||= room(0);
-  return { rooms, facades };
-}
 
 const frames = async (n) => {
   for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
@@ -226,33 +123,11 @@ function cut(engine, f, src, image) {
   return { name: f.name, kind: f.kind, data, width, height, scale: SCALE, color };
 }
 
-/** Compare everything with everything. Houses of the street stand next to each other in the list. */
-function judge() {
-  const p = strips.map((s) => prepare(s));
-  const street = (i) => strips[i]?.kind === 'street';
-  const top = strips.map(() => ({ beside: 0, others: 0 }));
-  for (let i = 0; i < p.length; i++)
-    for (let j = i + 1; j < p.length; j++) {
-      const { score } = each(p[i], p[j]);
-      const key = j === i + 1 && street(i) && street(j) ? 'beside' : 'others';
-      for (const k of [i, j]) top[k][key] = Math.max(top[k][key], score);
-    }
-  return strips.map((s, i) => {
-    const own = itself(p[i]);
-    const next = [i - 1, i + 1].filter((k) => street(i) && street(k));
-    const twin = doubles(p[i], next.map((k) => p[k]));
-    if (twin.top?.other >= 0) twin.top.other = next[twin.top.other];
-    const row = { name: s.name, wide: s.width / s.scale, storeys: own.storeys.score, bays: own.bays.score, ...top[i], twins: twin.share, twin: twin.top };
-    const why = Object.keys(LIMITS).filter((k) => row[k] > LIMITS[k]);
-    return { ...row, why, pass: !why.length };
-  });
-}
-
 /** Judge the district and draw its fronts with the finds framed. */
 export async function report(name) {
-  const rows = judge();
+  const rows = judge(strips);
   const pass = rows.every((r) => r.pass);
-  return { rows, pass, image: await sheet(rows, `${name}: ${pass ? 'pass' : 'fail'}`) };
+  return { rows, image: await sheet(rows, `${name}: ${pass ? 'pass' : 'fail'}`) };
 }
 
 /** All façades side by side, with the most alike pieces of each framed; the worst in red. */

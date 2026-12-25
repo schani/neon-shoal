@@ -76,6 +76,13 @@ describe('a planned façade', () => {
     for (const { c } of slices) if (c.w > 2.6 && !c.beside[0] && !c.beside[1]) expect(plan(c, wide).bays.length, `cell ${c.cell} edge ${c.wall.edge}`).toBeGreaterThan(0);
   });
 
+  it('closes what runs on towards a storey drawn otherwise', () => {
+    const some = { ...TENEMENT, drawn: (_: WallCtx, level: number) => level !== 5 };
+    const near = slices.filter((s) => s.features.some((f) => (s.c.level === 4 && f.on.u) || (s.c.level === 6 && f.on.d)));
+    expect(near.length).toBeGreaterThan(10);
+    for (const { c } of near) for (const o of [...plan(c, some).features, ...plan(c, some).openings]) expect(c.level === 4 ? o.on.u : o.on.d).toBe(false);
+  });
+
   it('has a door wherever somebody must get out', () => {
     for (const s of slices) if (s.c.door && s.c.w > 1.4) expect(s.openings.some((o) => o.kind === 'door' && o.x1 - o.x0 > 0.85 && o.y0 < 0.05 && o.y1 > 2)).toBe(true);
   });
