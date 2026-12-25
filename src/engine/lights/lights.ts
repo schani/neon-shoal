@@ -1,5 +1,5 @@
 import { type PerspectiveCamera, StorageBufferAttribute, type Texture, type WebGPURenderer } from 'three/webgpu';
-import { float, storage, texture, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, float, storage, texture, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import type { Emitter } from '../geometry/meshWriter';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
@@ -13,6 +13,8 @@ import { LightGrid } from './lightGrid';
 import { Veils } from './veils';
 
 const KIND = { point: 0, spot: 1, rect: 2, tube: 3 } as const;
+/** Metres within which a surface looks at every lamp it may. */
+const FULL = 28;
 const ltc = RectAreaLightTexturesLib.init() as unknown as { LTC_HALF_1: Texture; LTC_HALF_2: Texture };
 
 /** What a surface tells the lamps about itself. World space; `view` points at the eye. */
@@ -65,7 +67,6 @@ export class Lights {
   readonly most: N = uniform(18);
   /** Samples of the shadow filter. */
   readonly taps: N = uniform(6, 'uint');
-  private readonly clock: N = vec3(clock, this.most);
   private readonly groups = new Map<string, readonly Light[]>();
   private readonly ids = new Map<Light, number>();
   /** By id. The first ids are kept for lights that move. */
@@ -146,10 +147,13 @@ export class Lights {
     const at: N = (vec2 as N)(rough, nv.oneMinus().sqrt()).mul(63 / 64).add(0.5 / 64).toVar();
     const shadow: N = texture(this.shadows.map);
     const { body } = s;
+    const noise: N = s.noise ?? vec2(0.5);
+    // A lamp more or less is not seen from afar.
+    const most: N = this.most.mul(float(FULL).div(s.position.distance(cameraPosition)).clamp(0.4, 1)).add(noise.x);
     const own = body ? [body.flesh, vec4(body.along, body.strand), body.tint] : [];
     const m: N = ((body ? bodyLamps : surfaceLamps) as N)(
       s.position, s.normal, s.view, rough, s.f0, (float as N)(s.soft ?? 0), (float as N)(s.open ?? 1).mul(2).sub(1), (float as N)(s.mirror ?? 1),
-      (texture as N)(ltc.LTC_HALF_1, at).level(0), (texture as N)(ltc.LTC_HALF_2, at).level(0), this.clock, s.noise ?? vec2(0.5), this.taps, ...own, this.lamps, this.cells, texture(this.veils.atlas), shadow, texture(this.shadows.map),
+      (texture as N)(ltc.LTC_HALF_1, at).level(0), (texture as N)(ltc.LTC_HALF_2, at).level(0), vec3(clock, most), noise, this.taps, ...own, this.lamps, this.cells, texture(this.veils.atlas), shadow, texture(this.shadows.map),
     ).toVar();
     const column = (i: number): N => m.element(uint(i));
     return { diffuse: column(0).xyz, share: column(0).w, specular: column(1).xyz, through: column(2).xyz, key: column(3).xyz };
