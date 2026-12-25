@@ -83,7 +83,8 @@
     /** A street from four in the morning for a day and a night, dry, and for another two under clouds. */
     day: (t) => {
       if (!t) place(VIEWS.street);
-      Object.assign(engine.env, { hour: (4 + t * 48) % 24, weather: t < 0.5 ? 'clear' : 'downpour' });
+      game.setHour((4 + t * 48) % 24);
+      game.setWeather(t < 0.5 ? 'clear' : 'storm');
     },
   };
 
