@@ -388,6 +388,8 @@ export class CityScene {
   }
 
   update(dt: number): void {
+    // Everybody holds still for the photograph.
+    if (this.engine.busy) return;
     this.advanceClock(dt);
     this.moveCamera(dt);
     this.architecture.update(this.engine.camera);

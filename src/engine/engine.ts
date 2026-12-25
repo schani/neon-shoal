@@ -137,6 +137,11 @@ export class Engine {
     for (const m of samples) m.geometry.dispose();
   }
 
+  /** A still is being exposed and the live view holds. */
+  get busy(): boolean {
+    return this.pipeline.busy;
+  }
+
   /** One converged still as PNG at any size. The live view holds meanwhile. */
   capture(width: number, height: number): Promise<Blob> {
     return this.pipeline.capture(width, height);
@@ -151,7 +156,7 @@ export class Engine {
   }
 
   frame(dt: number): void {
-    if (this.pipeline.busy) return;
+    if (this.busy) return;
     const t0 = performance.now();
     this.pipeline.beginTiming();
     G.time.value += dt;
