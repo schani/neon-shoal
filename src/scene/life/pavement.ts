@@ -184,20 +184,20 @@ export class Pavement {
         for (let i = 0; i < slots; i++) {
           if (!r.chance(wall ? 0.22 + busy * 0.4 : 0.35)) continue;
           const t = (i + r.range(0.3, 0.7)) / slots;
-          const leans = wall && r.chance(0.45);
+          const leans = wall && r.chance(0.55);
           const inset = this.keep[e]! + (leans ? 0.32 : wall ? r.range(0.34, 0.5) : 0.25);
           const x = this.sx[e]! + this.dx[e]! * t - this.nx[e]! * inset;
           const z = this.sz[e]! + this.dz[e]! * t - this.nz[e]! * inset;
           if (!open(s, x, z) || doors.some((d) => Math.hypot(d.x - x, d.z - z) < 1)) continue;
           // Backs to the wall, or faces to the water.
           const out = wall ? Math.atan2(-this.nx[e]!, -this.nz[e]!) : Math.atan2(this.nx[e]!, this.nz[e]!);
-          const at = food && r.chance(0.5) ? Pose.eat : r.chance(0.08) ? Pose.work : r.chance(0.3) ? Pose.phone : Pose.wait;
+          const at = food && r.chance(0.5) ? Pose.eat : r.chance(0.08) ? Pose.work : r.chance(0.4) ? Pose.phone : Pose.wait;
           add(s, x, z, leans ? out : out + r.range(-0.6, 0.6), leans ? Pose.lean : wall ? at : Pose.watch);
         }
       }
 
       // Rings of friends off the middle, where there is width.
-      const rings = Math.round(r.range(0, 0.8) + busy * 1.2);
+      const rings = Math.round(r.range(0, 0.9) + busy * 1.3);
       for (let i = 0; i < rings; i++) {
         const [u, v] = [r.range(0.22, 0.78), r.range(0.22, 0.78)];
         const c = nodeCell(node);
