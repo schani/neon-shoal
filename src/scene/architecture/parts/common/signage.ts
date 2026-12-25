@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter, type SignShape, signSlot } from '../../../../engine';
 import { bulb, face, nits, tubeLight } from './lamps';
-import { cable, raised } from './shapes';
+import { raised } from './shapes';
 
 /** Board lying on a wall, centred at x, bottom at y. Returns its width. */
 export function wallSign(w: MeshWriter, shape: SignShape, seed: number, x: number, y: number, height: number, maxWidth: number, color: number, glow = 0.42, z = 0.02): number {
@@ -62,28 +62,10 @@ export function screen(w: MeshWriter, x0: number, y0: number, x1: number, y1: nu
   face(w, x0, y0, x1, y1, z + 0.25, color, glow, 0.35, { shadow: 0.4 });
 }
 
-/** Paper lantern hanging from (x, y, z). */
+/** Paper lantern of height h hanging from (x, y, z). */
 export function lantern(w: MeshWriter, x: number, y: number, z: number, r: number, h: number, color: number, power = 1.5, glow = 0.3): void {
-  w.stream('core').surface(Mat.neon, color, { glow });
-  const y1 = y - 0.12;
-  const y0 = y1 - h;
-  const seg = 7;
-  w.cylinder(x, y0, z, y0 + h * 0.25, r * 0.6, r, seg, 'none');
-  w.cylinder(x, y0 + h * 0.25, z, y1 - h * 0.25, r, r, seg, 'none');
-  w.cylinder(x, y1 - h * 0.25, z, y1, r, r * 0.6, seg, 'none');
-  w.surface(Mat.darkMetal, 0x1a1614);
-  w.cylinder(x, y1, z, y1 + 0.06, r * 0.62, r * 0.62, 5, 'top').cylinder(x, y0 - 0.05, z, y0, r * 0.6, r * 0.6, 5, 'none');
-  if (power > 0) bulb(w, x, y0 + h / 2, z, color, nits(glow) * Math.PI * r * h * 0.6, { w: r * 2, shadow: 0.15 });
-}
-
-/** Lanterns on a cable between two local points. Every other one lights the street. */
-export function lanternString(w: MeshWriter, a: readonly [number, number, number], b: readonly [number, number, number], colors: readonly number[], r = 0.15, spacing = 1.2): void {
-  const sag = 0.4;
-  w.stream('detail').surface(Mat.plastic, 0x17191b);
-  cable(w, a, b, sag, 0.03, 6);
-  const n = Math.max(1, Math.floor(Math.hypot(b[0] - a[0], b[2] - a[2]) / spacing));
-  for (let i = 0; i < n; i++) {
-    const t = (i + 0.5) / n;
-    lantern(w, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t) + 0.08, a[2] + (b[2] - a[2]) * t, r, r * 2.3, colors[i % colors.length]!, i % 2 ? 0 : 2);
-  }
+  const long = h > r * 2.9;
+  const seed = Math.abs(x * 0.731 + y * 0.317 + z * 0.553) % 1;
+  w.stream('detail').prop(long ? 'lantern_paper_long' : 'lantern_paper', x, y, z, { tint: color, glow: glow * 3, scale: h / (long ? 0.8 : 0.42), seed, yaw: seed * 6, wear: 0.4 + seed * 0.5 });
+  if (power > 0) bulb(w, x, y - h * 0.55, z, color, 24, { w: r * 2, shadow: 0.15 });
 }

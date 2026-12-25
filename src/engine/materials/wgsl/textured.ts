@@ -120,9 +120,19 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
     ripple = vec2f(dot(vec3f(ripple.x, 0.0, ripple.y), f.T), dot(vec3f(ripple.x, 0.0, ripple.y), f.B));
     n = mix(n, ripple, level_); alb *= 1.0 - 0.5 * level_ * k.porous; rough = mix(rough, 0.025, level_); metal *= 1.0 - level_; ao = mix(ao, f.ao, level_);
     if (f.id == ${Mat.asphalt} || f.id == ${Mat.crackedAsphalt}) { let oil = smoothstep(0.7, 0.85, big.b + (mid.a - 0.5) * 0.2) * level_; f0 = mix(f0, oilFilm(big.r + mid.a * 0.35, nv) * 0.09, oil * 0.6); }
-  } else if (k.porous < 0.3 && abs(up) < 0.5 && wet > 0.05 && f.dist < 30.0) {
-    let long = vec2f(1.7, 7.0); let r = w / long + vec2f(0.0, e.time * 0.09 * smoothstep(0.0, 0.2, e.rain)); let d1 = textureSampleGrad(noise, samp, r, wx / long, wy / long).g; let d2 = textureSampleGrad(noise, samp, r + vec2f(0.002, 0.0), wx / long, wy / long).g;
-    let run = smoothstep(0.55, 0.9, d1) * wet * smoothstep(30.0, 12.0, f.dist); n.x += (d1 - d2) * 1.2 * run; rough = mix(rough, 0.07, run * 0.9);
+  } else if (k.porous < 0.3 && abs(up) < 0.5 && wet > 0.05 && k.soft == 0.0 && f.dist < 20.0) {
+    // Trickles that wander down with a heavy head and a thinning tail, and the beads they leave between them.
+    let grain_ = max(length(wx), length(wy)); var slope = vec2f(0.0); var smooth_ = 0.0;
+    let col = floor(w.x / 0.19); let q = cHash2(vec2f(col, 5.0)); let pace = 2.1 + 2.7 * q.y;
+    let sway = textureSampleGrad(noise, samp, vec2f(q.x, w.y / 3.1 + q.y), vec2f(0.0, wx.y / 3.1), vec2f(0.0, wy.y / 3.1)).rb - 0.5;
+    let tail = fract(w.y / pace + q.x * 9.0 + e.time * (0.04 + 0.1 * q.y) * smoothstep(0.0, 0.2, e.rain)); let reach = (0.25 + 0.6 * q.x) * wet;
+    let half_ = 0.0045 * mix(0.55, 1.5, smoothstep(0.06, 0.0, tail)); let d = ((fract(w.x / 0.19) - 0.5 - (q.y - 0.5) * 0.4) * 0.19 - (sway.x + sway.y) * 0.07) / half_;
+    let run = smoothstep(1.0, 0.8, abs(d)) * smoothstep(0.0, 0.004, tail) * smoothstep(reach, reach * 0.6, tail) * step(q.x * 0.9, wet) * smoothstep(half_ * 1.6, half_ * 0.5, grain_);
+    slope.x = d * run * 0.95; smooth_ = run;
+    let b = w / 0.024; let h = cHash2(floor(b)); let size = 0.12 + 0.24 * h.x * h.x; let v = fract(b) - 0.5 - (h - 0.5) * (0.9 - 2.0 * size);
+    let drop = smoothstep(size, size * 0.8, length(v)) * step(fract(h.x * 7.0 + h.y), wet * smoothstep(0.25, 0.7, mid.r)) * smoothstep(size * 0.03, size * 0.01, grain_) * (1.0 - run);
+    slope += v / size * drop * 0.7; smooth_ = max(smooth_, drop);
+    n += vec2f(slope.x * dot(H, f.T) + slope.y * dot(U, f.T), slope.x * dot(H, f.B) + slope.y * dot(U, f.B)); rough = mix(rough, 0.06, smooth_);
   }
   f0 = mix(f0, vec3f(0.022), max(film * 0.6, level_) * (1.0 - metal));
 
