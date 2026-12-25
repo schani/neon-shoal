@@ -175,7 +175,7 @@ export class CityScene {
   /** Tell everyone who works from the architecture what has changed. */
   private redrawn(changed: ReadonlySet<number>): void {
     this.shoreline.update(changed);
-    const vents = [...this.architecture.anchors('steam', 'smoke', 'flame', 'sparks', 'spores'), ...this.formationView.vents()];
+    const vents = [...this.architecture.anchors('steam', 'mist', 'smoke', 'flame', 'sparks', 'spores'), ...this.formationView.vents()];
     this.engine.weather.setVents(vents);
     this.voxelizer.update(changed, [...this.architecture.emitters(), ...this.formationView.emitters()]);
     this.unsettled ||= 2;
@@ -187,7 +187,7 @@ export class CityScene {
     this.findPlaces();
     this.life.rebuild(this.formations, {
       fields: this.fields,
-      street: this.architecture.anchors('door', 'lamp', 'seat', 'counter', 'perch', 'berth', 'landing'),
+      street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'berth', 'landing'),
       places: this.formationView.anchors(),
     });
   }

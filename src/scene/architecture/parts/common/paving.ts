@@ -2,6 +2,7 @@ import { type DecalKind, type DecalOptions, Mat, type MatId, type MeshWriter } f
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx } from '../../context';
 import { type Rim, StreetPlan } from '../../streetPlan';
+import { stretchAt } from './character';
 import { shade } from './colors';
 
 /** Surface, tint and wear. */
@@ -23,21 +24,50 @@ export interface PavingLook {
   painted?: boolean;
   /** Roads get dug up and filled in again. */
   dug?: boolean;
+  /** Hosed down every evening: how much water the lane always holds, 0..1. */
+  damp?: number;
 }
 
 /** Thickness of whatever lies on the lane. */
 const LIFT = 0.007;
 
+/** One corner of the lane's triangles: height above the deck, standing water 0..1 or -1 on a pavement, normal. */
+interface Bed {
+  x: number;
+  z: number;
+  y: number;
+  pool: number;
+  nx: number;
+  nz: number;
+}
+
+/** The lane is laid in rings round its middle, at these shares of the way to the gutter. */
+const RINGS = [1, 0.72, 0.42] as const;
+
+/** Point x, z of a triangle: `s` of a, `t` of b, the rest of c. */
+function blend(x: number, z: number, a: Bed, s: number, b: Bed, t: number, c: Bed): Bed {
+  const r = 1 - s - t;
+  const of = (k: 'y' | 'pool' | 'nx' | 'nz') => a[k] * s + b[k] * t + c[k] * r;
+  return { x, z, y: of('y'), pool: of('pool'), nx: of('nx'), nz: of('nz') };
+}
+
 /** Draws on the ground of one open deck cell, in world coordinates. */
 export class Paving {
   readonly plan: StreetPlan;
+  private rings: Bed[][] = [];
 
   constructor(
     readonly w: MeshWriter,
     readonly c: DeckCtx,
     private readonly look: PavingLook,
+    /** Pavement in front of each side. */
+    private readonly walks: readonly Skin[],
   ) {
     this.plan = new StreetPlan(c.town, (n) => c.isReserved(n, 0), c.cell);
+  }
+
+  walkBeside(side: number): Skin {
+    return this.walks[side] ?? this.look.walk;
   }
 
   /** The bare ground, complete from wall to wall. */
@@ -66,13 +96,46 @@ export class Paving {
   }
 
   /** Vertex on the lane, wet where water gathers. */
-  private wet(x: number, z: number, skin: Skin, lift = 0): number {
-    const { y, pool } = this.plan.lane(x, z);
+  private wet({ x, z, y, pool, nx, nz }: Bed, skin: Skin, lift = 0): number {
+    this.paint(skin, pool < 0 ? 0 : 0.01 + 0.99 * pool);
+    return this.w.vertex(x, DECK_Y + y + lift, z, nx, Math.sqrt(1 - nx * nx - nz * nz), nz, x, z);
+  }
+
+  /** The ground as it was meant to be. */
+  private cast(x: number, z: number): Bed {
+    const { plan, look } = this;
+    const { y, pool } = plan.lane(x, z);
     const e = 0.2;
-    const [nx, nz] = [(y - this.plan.lane(x + e, z).y) / e, (y - this.plan.lane(x, z + e).y) / e];
+    const [nx, nz] = [(y - plan.lane(x + e, z).y) / e, (y - plan.lane(x, z + e).y) / e];
     const l = Math.hypot(nx, 1, nz);
-    this.paint(skin, 0.01 + 0.99 * pool);
-    return this.w.vertex(x, DECK_Y + y + lift, z, nx / l, 1 / l, nz / l, x, z);
+    return { x, z, y, pool: Math.max(pool, look.damp ?? 0), nx: nx / l, nz: nz / l };
+  }
+
+  /** The ground as it was laid, flat between the corners of its triangles, so that what lies on it neither floats nor sinks. */
+  private bed(x: number, z: number): Bed {
+    const { rings } = this;
+    const mid = rings.at(-1)![0]!;
+    const rim = rings[0]!;
+    const [px, pz] = [x - mid.x, z - mid.z];
+    for (let i = 0; i < rim.length; i++) {
+      const j = (i + 1) % rim.length;
+      const [a, b] = [rim[i]!, rim[j]!];
+      const [ax, az, bx, bz] = [a.x - mid.x, a.z - mid.z, b.x - mid.x, b.z - mid.z];
+      const det = ax * bz - az * bx;
+      if (Math.abs(det) < 1e-5) continue;
+      const [u, v] = [(px * bz - pz * bx) / det, (ax * pz - az * px) / det];
+      if (u < -1e-4 || v < -1e-4 || u + v > 1.001) continue;
+      const k = RINGS.findIndex((_, n) => u + v >= (RINGS[n + 1] ?? 0));
+      const [far, near] = [RINGS[k]!, RINGS[k + 1] ?? 0];
+      const [p, q] = [rings[k]![i]!, rings[k]![j]!];
+      if (!near) return blend(x, z, p, u / far, q, v / far, mid);
+      const s = u / far;
+      const t = (v - (1 - s) * near) / (far - near);
+      if (t >= 0) return blend(x, z, p, s, q, t, rings[k + 1]![j]!);
+      const m = v / near;
+      return blend(x, z, p, (u - (1 - m) * near) / (far - near), rings[k + 1]![j]!, m, rings[k + 1]![i]!);
+    }
+    return this.cast(x, z);
   }
 
   private lane(): void {
@@ -81,8 +144,9 @@ export class Paving {
     const rim = plan.rim();
     let [cx, cz] = [0, 0];
     for (const r of rim) [cx, cz] = [cx + r.gx / rim.length, cz + r.gz / rim.length];
-    const rings = [1, 0.72, 0.42].map((t) => rim.map((r) => this.wet(cx + (r.gx - cx) * t, cz + (r.gz - cz) * t, skin)));
-    const mid = this.wet(cx, cz, skin);
+    this.rings = [...RINGS.map((t) => rim.map((r) => this.cast(cx + (r.gx - cx) * t, cz + (r.gz - cz) * t))), [this.cast(cx, cz)]];
+    const rings = this.rings.map((row) => row.map((b) => this.wet(b, skin)));
+    const [mid] = rings.pop() as [number];
     rim.forEach((_, i) => {
       const j = (i + 1) % rim.length;
       for (let k = 0; k + 1 < rings.length; k++) this.up(rings[k]![i]!, rings[k]![j]!, rings[k + 1]![j]!, rings[k + 1]![i]!);
@@ -97,7 +161,7 @@ export class Paving {
     for (let i = 0; i + 1 < points.length; i++) {
       const [a, b] = [points[i]!, points[i + 1]!];
       const side = [a.side, b.side].find((s) => s >= 0 && plan.sides[s] !== 'joined') ?? -1;
-      this.paint(side < 0 ? look.corner : look.walk);
+      this.paint(side < 0 ? look.corner : this.walkBeside(side));
       const [k, j] = [Math.max(0, side) * 2, ((Math.max(0, side) + 1) & 3) * 2];
       const l = Math.hypot(corners[j]! - corners[k]!, corners[j + 1]! - corners[k + 1]!) || 1;
       const [dx, dz] = [(corners[j]! - corners[k]!) / l, (corners[j + 1]! - corners[k + 1]!) / l];
@@ -151,19 +215,32 @@ export class Paving {
     for (let i = 0; i + 1 < row[0]!.length; i++) this.up(row[0]![i]!, row[1]![i]!, row[1]![i + 1]!, row[0]![i + 1]!);
   }
 
+  /** Kerb stones have been changed a few at a time: older granite, new castings, painted lengths, gaps filled with tar. */
+  private kerbStone(x: number, z: number, i: number, s: number): Skin {
+    const { kerb, painted } = this.look;
+    const [mat, tint, wear] = kerb;
+    const zone = stretchAt(x + (s - 0.5) * 2, z, 11, 5);
+    if (zone < 0.16) return [Mat.rock, shade(0x65646a, (s - 0.5) * 0.3), 0.8];
+    if (zone < 0.3) return [Mat.concrete, shade(tint, 0.18 + s * 0.08), 0.3];
+    if (zone < 0.4 && painted) return i % 2 ? [Mat.chippedPaint, 0x8f7b35, 1] : [mat, shade(tint, -0.1), 0.9];
+    if (zone < 0.55 && s < 0.35) return s < 0.18 ? [Mat.asphalt, 0x2c2e31, 0.6] : [Mat.concrete, shade(tint, 0.22), 0.4];
+    return [mat, shade(tint, (s - 0.5) * 0.16), wear];
+  }
+
   private kerb(points: readonly Rim[]): void {
     const { plan, look, c } = this;
-    const [mat, tint, wear] = look.kerb;
+    const [mat, tint] = look.kerb;
     const section = (r: Rim, lift: number) => {
       const top = plan.walkway(r.x, r.z, 0.98) + lift;
       return [[-0.16, top, true], [-0.03, top, true], [0.002, top - 0.024, false], [0.014, plan.lane(r.x, r.z).y - 0.03, false]] as const;
     };
     this.stones(points, 1, (a, b, i) => {
       const s = c.crnd(300 + i + points[0]!.side * 20);
-      this.paint([mat, shade(tint, (s - 0.5) * 0.16), wear]);
+      const skin = this.kerbStone(a.x, a.z, i, s);
+      this.paint(skin);
       const gap = 0.006 / Math.max(0.1, Math.hypot(b.x - a.x, b.z - a.z));
       const [from, to] = [between(a, b, gap), between(a, b, 1 - gap)];
-      const lift = 0.004 + s * 0.004;
+      const lift = skin[0] === Mat.asphalt ? 0.001 : 0.004 + s * 0.004;
       this.band(from, to, (r) => section(r, lift));
       this.paint([mat, shade(tint, -0.75), 0.9]);
       this.band(to, between(a, b, 1 + gap), (r) => section(r, 0.001));
@@ -175,7 +252,7 @@ export class Paving {
     const wide = 0.3;
     const y = (r: Rim, out: number): number => plan.lane(r.x + r.ox * out, r.z + r.oz * out).y;
     if (look.drain === 'gutter') {
-      const row = points.map((r) => [0.01, wide].map((d) => this.wet(r.x + r.ox * d, r.z + r.oz * d, look.gutter)));
+      const row = points.map((r) => [0.01, wide].map((d) => this.wet(this.cast(r.x + r.ox * d, r.z + r.oz * d), look.gutter)));
       for (let i = 0; i + 1 < row.length; i++) this.up(row[i]![0]!, row[i + 1]![0]!, row[i + 1]![1]!, row[i]![1]!);
       this.stones(points, 0.46, (a, b, i) => {
         if (i % 11 !== 4 + (c.cell % 4)) return;
@@ -211,7 +288,7 @@ export class Paving {
       const [nx, nz] = [(-(b.gz - a.gz) / l) * wide, ((b.gx - a.gx) / l) * wide];
       const row = seam.map((r, i) => {
         const t = Math.max(wide / l, Math.min(1 - wide / l, i / (seam.length - 1)));
-        return [this.wet(r.gx, r.gz, look.kerb, 0.004), this.wet(a.gx + (b.gx - a.gx) * t + nx, a.gz + (b.gz - a.gz) * t + nz, look.kerb, 0.004)];
+        return [this.wet(this.bed(r.gx, r.gz), look.kerb, 0.004), this.wet(this.bed(a.gx + (b.gx - a.gx) * t + nx, a.gz + (b.gz - a.gz) * t + nz), look.kerb, 0.004)];
       });
       for (let i = 0; i + 1 < row.length; i++) this.up(row[i]![0]!, row[i + 1]![0]!, row[i + 1]![1]!, row[i]![1]!);
     }
@@ -225,14 +302,14 @@ export class Paving {
       const [a, b] = [path[Math.max(0, i - 1)]!, path[Math.min(path.length - 1, i + 1)]!];
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       const [nx, nz] = [((b[1] - a[1]) / l) * (width / 2), (-(b[0] - a[0]) / l) * (width / 2)];
-      return [this.wet(x + nx, z + nz, skin, lift), this.wet(x - nx, z - nz, skin, lift)];
+      return [this.wet(this.bed(x + nx, z + nz), skin, lift), this.wet(this.bed(x - nx, z - nz), skin, lift)];
     });
     for (let i = 0; i + 1 < row.length; i++) this.up(row[i]![0]!, row[i + 1]![0]!, row[i + 1]![1]!, row[i]![1]!);
     w.pop();
   }
 
   /** Quadrangle that follows the ground, centred at world x, z and turned about it. */
-  drape(x: number, z: number, wide: number, long: number, turn: number, draw: (x: number, y: number, z: number, u: number, v: number) => number, lift = LIFT): void {
+  private drape(x: number, z: number, wide: number, long: number, turn: number, draw: (at: Bed, u: number, v: number) => number): void {
     const { w, plan } = this;
     w.push().frame(0, 0, 0);
     const [n, m] = [Math.max(1, Math.min(6, Math.round(wide / 0.7))), Math.max(1, Math.min(7, Math.round(long / 0.7)))];
@@ -242,7 +319,7 @@ export class Paving {
         const [u, v] = [i / n, j / m];
         const [p, q] = [(u - 0.5) * wide, (v - 0.5) * long];
         const [px, pz] = [x + p * c + q * s, z + p * s - q * c];
-        return draw(px, DECK_Y + (plan.paved(px, pz) ? plan.walkway(px, pz) : plan.lane(px, pz).y) + lift, pz, u, v);
+        return draw(plan.paved(px, pz) ? { x: px, z: pz, y: plan.walkway(px, pz), pool: -1, nx: 0, nz: 0 } : this.bed(px, pz), u, v);
       }),
     );
     for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) this.up(grid[j]![i]!, grid[j + 1]![i]!, grid[j + 1]![i + 1]!, grid[j]![i + 1]!);
@@ -250,29 +327,26 @@ export class Paving {
   }
 
   /** Mark on the ground. `turn` 0 reads from +z. */
-  mark(kind: DecalKind, x: number, z: number, wide: number, long: number, turn: number, opt: DecalOptions = {}): void {
+  mark(kind: DecalKind, x: number, z: number, wide: number, long: number, turn: number, opt: DecalOptions = {}, lift = 0.006): void {
     const { w } = this;
-    w.marked(kind, opt, () => this.drape(x, z, wide, long, turn, (px, y, pz, u, v) => w.vertex(px, y, pz, 0, 1, 0, u, v), 0.006));
+    w.marked(kind, opt, () => this.drape(x, z, wide, long, turn, (at, u, v) => w.vertex(at.x, DECK_Y + at.y + lift, at.z, 0, 1, 0, u, v)));
   }
 
-  /** Piece of other paving let into the lane. */
-  patch(x: number, z: number, wide: number, long: number, turn: number, skin: Skin, lift = LIFT): void {
+  /** Piece of other paving let into the lane; `pool` is water that stands on it anyway. */
+  patch(x: number, z: number, wide: number, long: number, turn: number, skin: Skin, lift = LIFT, pool = 0): void {
     this.w.stream('core');
-    this.drape(x, z, wide, long, turn, (px, y, pz) => {
-      this.paint(skin, this.plan.paved(px, pz) ? 0 : 0.01 + 0.99 * this.plan.lane(px, pz).pool);
-      return this.w.vertex(px, y, pz, 0, 1, 0, px, pz);
-    }, lift);
+    this.drape(x, z, wide, long, turn, (at) => this.wet(at.pool < 0 ? at : { ...at, pool: Math.max(pool, at.pool) }, skin, lift));
   }
 
   /** Painted line `out` metres from the kerb. */
   line(points: readonly Rim[], out: number, width: number, opt: DecalOptions): void {
-    const { w, plan } = this;
+    const { w } = this;
     w.marked('line', opt, () => {
       w.push().frame(0, 0, 0);
       const row = points.map((r, i) =>
         [out, out + width].map((d, v) => {
           const [x, z] = [r.x + r.ox * d, r.z + r.oz * d];
-          return w.vertex(x, DECK_Y + plan.lane(x, z).y + 0.006, z, 0, 1, 0, 0.02 + (0.96 * i) / (points.length - 1), v);
+          return w.vertex(x, DECK_Y + this.bed(x, z).y + 0.006, z, 0, 1, 0, 0.02 + (0.96 * i) / (points.length - 1), v);
         }),
       );
       for (let i = 0; i + 1 < row.length; i++) this.up(row[i]![0]!, row[i + 1]![0]!, row[i + 1]![1]!, row[i]![1]!);

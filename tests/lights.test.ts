@@ -16,19 +16,23 @@ it('keeps broken lamps out of the city and names their group once', () => {
   error.mockRestore();
 });
 
-it('forgets a lamp that was waiting for its veil when a crowded cell took it in', () => {
-  const lights: (Light | null)[] = Array.from({ length: 200 }, (_, id) => (id < 100 ? null : light({ kind: 'point', x: 1, z: 1, range: 1, r: 1 + id / 100 })));
-  const grid = new LightGrid(lights, () => true, () => [1, 1, 1]);
-  const waiting = 199;
-  for (let id = 100; id < waiting; id++) grid.add(id);
-  const drop = (id: number) => {
-    const l = lights[id]!;
-    lights[id] = null;
-    grid.remove(id, l);
-  };
-  for (let id = 110; id < waiting; id++) drop(id);
-  grid.flush();
-  grid.add(waiting);
-  drop(waiting);
-  expect(() => grid.flush()).not.toThrow();
+it('leaves no removed lamp in the grid, however crowded it was and whoever waited for a veil', () => {
+  const lights: (Light | null)[] = [];
+  const grid = new LightGrid(lights, () => true, () => [0, 0, 0]);
+  const random = (k: number) => Math.abs(Math.sin(k * 127.1) * 43758.5) % 1;
+  for (let id = 0; id < 100; id++) lights.push(null);
+  for (let id = 100; id < 180; id++) lights.push(light({ kind: 'point', x: random(id) * 6, y: random(id + 0.3) * 6, z: random(id + 0.7) * 6, range: 1 + random(id + 0.9) * 4, r: 1 + random(id + 0.1) }));
+  const added = new Set<number>();
+  for (let step = 0; step < 500; step++) {
+    const id = 100 + Math.floor(random(step + 0.5) * 80);
+    const l = lights[id];
+    if (l && !added.has(id)) {
+      added.add(id);
+      grid.add(id);
+    } else if (l && random(step + 0.2) < 0.5) {
+      lights[id] = null;
+      grid.remove(id, l);
+    }
+    if (step % 10 === 0) expect(() => grid.flush()).not.toThrow();
+  }
 });
