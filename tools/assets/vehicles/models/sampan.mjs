@@ -4,7 +4,7 @@ import { lathe, move, spin, tube } from '../forms.mjs';
 import { Craft } from '../kit.mjs';
 import { merge } from '../mesh.mjs';
 import { fender, lantern } from '../parts.mjs';
-import { ahead, ball, behind, below, box, field, join, plane, rod } from '../sdf.mjs';
+import { ahead, behind, below, box, field, join, plane, rod } from '../sdf.mjs';
 import { hull } from './hull.mjs';
 
 export function sampan(quick = 1) {
@@ -44,7 +44,10 @@ export function sampan(quick = 1) {
   // Cargo and household.
   const crate = box(0.52, 0.34, 0.4, 0.008).cut(join([box(0.46, 0.4, 0.34).at(0, 0.06, 0), box(0.6, 0.03, 0.5).at(0, 0.03, 0), box(0.6, 0.03, 0.5).at(0, -0.09, 0)]));
   c.solid('wood', join([crate.at(-0.42, 0.32, 0.72), crate.turn('y', 8).at(-0.38, 0.68, 0.7), crate.turn('y', 90).at(0.5, 0.32, 0.5), box(0.5, 0.06, 1.4, 0.01).at(0.5, 0.42, -1.2)]), { last: 1, tone: () => 0.75 });
-  c.solid('cloth', join([ball(0.3, 1, 0.62, 1.1).at(0.42, 0.32, 1.9), ball(0.26, 1.1, 0.6, 0.9).at(-0.3, 0.3, 2.05), box(0.46, 0.12, 1.3, 0.05).at(0.5, 0.5, -1.2)], 0.03), { h: 1.3, last: 1, tone: (x) => (x > 0 ? 0.2 : 0.7) });
+  c.solid('cloth', box(0.46, 0.12, 1.3, 0.05).at(0.5, 0.5, -1.2), { h: 1.3, last: 1, tone: () => 0.2 });
+  // Rice in sacks, tied at the neck.
+  const sack = join([box(0.66, 0.24, 0.42, 0.11), box(0.1, 0.09, 0.12, 0.03).at(0.35, 0.03, 0), box(0.07, 0.15, 0.2, 0.03).at(0.41, 0.03, 0)], 0.05).score([plane(0.5, 0, 0.86, 0.11), plane(0.86, 0.1, -0.5, 0.14), plane(0.8, 0, 0.6, -0.16), plane(0.97, 0, 0.24, 0.26), plane(0.94, 0, -0.34, 0.27)], 0.012, 0.012, 0.01);
+  c.solid('rope', join([sack.turn('y', 80).at(0.4, 0.26, 1.98), sack.turn('y', -14).at(-0.26, 0.26, 2.08), sack.turn('y', 30).at(0.04, 0.46, 2.0)]), { h: 1.1, last: 2, tone: () => 0.5 });
   c.form('iron', move(spin(lathe([[0, 0], [0.13, 0.01], [0.16, 0.1], [0.165, 0.1], [0.15, 0.02], [0, 0.03]], 20), 'x', -90), -0.45, 0.4, -0.7), { last: 0 });
   c.form('cream', move(spin(lathe([[0, 0], [0.12, 0], [0.13, 0.02], [0.13, 0.3], [0.11, 0.32], [0, 0.32]], 20), 'x', -90), 0.52, 0.42, -2.1), { last: 1 });
   const coil = Array.from({ length: 60 }, (_, i) => [Math.cos(i * 0.55) * (0.2 - (i % 12) * 0.004), 0.7 + i * 0.0016, 3.02 + Math.sin(i * 0.55) * (0.2 - (i % 12) * 0.004)]);

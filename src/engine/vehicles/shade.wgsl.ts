@@ -57,7 +57,7 @@ const MATTER: Record<CoatName, Matter> = {
   hull: { ...PAINTED, clear: 0.35, chips: 1.25 },
   rust: { set: 'rust', color: [0.075, 0.034, 0.02], rough: [1, 0.05], porous: 0.5 },
   plate: { set: 'diamondPlate', size: 0.6, color: [0.16, 0.16, 0.165], rough: [1, 0.05], metal: 0.9, relief: 1.2 },
-  container: { ...PAINTED, clear: 0.1, chips: 0.9 },
+  container: { ...PAINTED, clear: 0.1, chips: 1.5 },
   decal: PAINTED,
   skin: { set: 'leather', color: [0.2, 0.125, 0.09], rough: [0.5, 0.25], soft: 0.5, relief: 0.3 },
   beacon: { ...LENS, color: [0.4, 0.1, 0.01] },
@@ -165,8 +165,8 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
     case ${Coat.skin}u: { tint *= 0.45 + 0.8 * tone; }
     case ${Coat.decal}u: { let a = textureSampleGrad(art, samp, uv, 0, dx, dy); tint = a.rgb; }
     case ${Coat.head}u: { let on = select(step(0.0, O.z), 1.0, afloat > 0.5) * lamps.x; lit = vec3f(1.0, 0.86, 0.66) * on * lens * (9.0 + 240.0 * pow(max(dot(V, ahead), 0.0), 26.0)); }
-    case ${Coat.tail}u: { lit = vec3f(1.0, 0.004, 0.003) * lens * (0.55 * lamps.x + 4.0 * state.z); }
-    case ${Coat.amber}u: { lit = vec3f(1.0, 0.2, 0.006) * lens * (0.22 * lamps.x + 6.0 * state.w) * step(afloat, 0.5); }
+    case ${Coat.tail}u: { lit = vec3f(1.0, 0.004, 0.003) * lens * (1.1 * lamps.x + 4.0 * state.z); }
+    case ${Coat.amber}u: { lit = vec3f(1.0, 0.2, 0.006) * lens * (0.55 * lamps.x + 6.0 * state.w) * step(afloat, 0.5); }
     case ${Coat.glow}u: { lit = glow * lamps.y * (2.0 + 7.0 * mid.r * mid.r); }
     case ${Coat.sign}u: { let a = textureSampleGrad(art, samp, uv, 0, dx, dy); lit = a.rgb * a.rgb * 9.0 * max(lamps.x, 0.35 * lamps.z); }
     case ${Coat.beacon}u: { lit = vec3f(1.0, 0.42, 0.05) * lens * beat.x * 26.0; }
@@ -232,7 +232,7 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
   if (wet > 0.03 && dist < 26.0 && m.soft < 0.3 && m.porous < 0.3) { let b = beads(q, px, wet, steep, time * step(0.01, sky.z)); n = mix(n, b.xy, b.z); rough = mix(rough, 0.05, b.z); f0 = mix(f0, max(f0 * 0.6, vec3f(0.025)), b.z); alb *= 1.0 - 0.12 * b.z; }
 
   // People, seats and walls under the cabin lamps.
-  let reach = O + No * 0.12; let indoors = all(reach > low) && all(reach < high);
+  let reach = O + No * 0.25; let indoors = all(reach > low) && all(reach < high);
   if (indoors || coat == ${Coat.cloth}u || coat == ${Coat.skin}u) { lit += alb * mix(vec3f(1.0, 0.78, 0.55), vec3f(0.82, 1.0, 0.93), step(0.55, seed)) * (0.4 + 0.6 * clamp(up, 0.0, 1.0) + 0.25 * clamp(-up, 0.0, 1.0)) * mix(0.5, 1.0, open_) * (lamps.z * select(0.6, 1.35 - smoothstep(0.7, 1.0, abs(O.z * 2.0 - high.z - low.z) / max(high.z - low.z, 0.1)), indoors) + lamps.x * 0.03); }
 
   // High above the roofs the city lights everything from below.
