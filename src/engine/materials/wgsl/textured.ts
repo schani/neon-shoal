@@ -98,8 +98,13 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
     let under = pow(ledge, 2.2) * smoothstep(1.0, 0.95, ledge) * sheds; streak = smoothstep(0.35, 0.95, runs * 0.75 + under * 0.45 + (big.r - 0.5) * 0.3) * (0.15 + 0.85 * under) * (0.2 + f.wear);
     let foot = smoothstep(1.5, 0.0, f.P.y - 1.6 + (mid.b - 0.5) * 0.9) * step(1.55, f.P.y) * (0.25 + 0.6 * f.wear); let dirt = clamp(streak * 0.75 + foot * 0.6, 0.0, 0.88);
     alb = mix(alb, alb * vec3f(0.34, 0.31, 0.27) + grime * 0.25, dirt); rough = mix(rough, 0.82, dirt * 0.5);
-    // Weed and slime at the tide line.
-    let tide = smoothstep(1.5, 0.2, f.P.y + (mid.r - 0.5) * 1.3); alb = mix(alb, vec3f(0.018, 0.026, 0.012) * (0.5 + big.a), tide * 0.85); rough = mix(rough, 0.3, tide * 0.7);
+    // Dark and wet up to the last high water, stained above it, overgrown with weed further down.
+    let tide = f.P.y + (mid.r - 0.5) * 0.4 + (big.r - 0.5) * 0.7;
+    if (tide < 1.6) {
+      let soaked = smoothstep(0.68, 0.52, tide); let weed = smoothstep(0.45, 0.15, tide + (mid.b - 0.5) * 0.7) * 0.92;
+      alb *= mix(vec3f(1), vec3f(0.55, 0.56, 0.47), smoothstep(1.6, 0.7, tide)); alb *= 1.0 - 0.6 * soaked;
+      alb = mix(alb, mix(vec3f(0.02, 0.028, 0.008), vec3f(0.022, 0.016, 0.007), smoothstep(0.4, 0.6, big.b)) * (0.4 + 1.1 * mid.a), weed); rough = mix(rough, 0.2, soaked * 0.75);
+    }
   } else if (up > 0.0) {
     let moss = smoothstep(0.74, 0.96, mid.b * 0.5 + big.r * 0.3 + recess * 0.5 + f.wear * 0.25 - 0.1) * k.porous * step(0.3, f.wear);
     alb = mix(alb, vec3f(0.028, 0.036, 0.014) * (0.5 + mid.a), moss * 0.7); alb *= 1.0 - 0.3 * smoothstep(0.55, 0.9, big.b);
