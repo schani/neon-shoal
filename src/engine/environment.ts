@@ -53,11 +53,11 @@ interface Mood {
 }
 
 const MOODS: Record<Weather, Mood> = {
-  clear: { rain: 0, cover: 0.46, gloom: 0, haze: 0.14, fog: 0.0012, wind: 1.6, swell: 0.08, sun: 1 },
-  drizzle: { rain: 0.35, cover: 0.8, gloom: 0.3, haze: 0.35, fog: 0.0026, wind: 2.6, swell: 0.18, sun: 0.7 },
-  downpour: { rain: 1, cover: 0.95, gloom: 0.65, haze: 0.6, fog: 0.0062, wind: 4.5, swell: 0.4, sun: 0.4 },
-  smog: { rain: 0, cover: 0.6, gloom: 0.15, haze: 1, fog: 0.0062, wind: 0.5, swell: 0.04, sun: 0.6 },
-  storm: { rain: 1, cover: 1, gloom: 1, haze: 0.55, fog: 0.0056, wind: 10, swell: 1, sun: 0.3 },
+  clear: { rain: 0, cover: 0.46, gloom: 0, haze: 0.14, fog: 0.0016, wind: 1.6, swell: 0.08, sun: 1 },
+  drizzle: { rain: 0.35, cover: 0.8, gloom: 0.3, haze: 0.35, fog: 0.0055, wind: 2.6, swell: 0.18, sun: 0.7 },
+  downpour: { rain: 1, cover: 0.95, gloom: 0.65, haze: 0.6, fog: 0.0085, wind: 4.5, swell: 0.4, sun: 0.4 },
+  smog: { rain: 0, cover: 0.6, gloom: 0.15, haze: 1, fog: 0.0075, wind: 0.5, swell: 0.04, sun: 0.6 },
+  storm: { rain: 1, cover: 1, gloom: 1, haze: 0.55, fog: 0.0078, wind: 10, swell: 1, sun: 0.3 },
 };
 
 /** Black-body colour in linear RGB, normalised to its brightest channel. */

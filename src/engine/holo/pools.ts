@@ -175,10 +175,11 @@ function basinMaterial(gi: RadianceVolume, noise: StorageTexture): MeshStandardN
     const facing: N = eye.dot(normal).negate().clamp(0, 1);
     const fresnel: N = facing.oneMinus().pow(5).mul(0.96).add(0.04);
     const mirror: N = gi.reflection(p, reflect(eye, normal), float(0.1)).mul(fresnel);
+    const lamps = gi.lamps.shade({ position: p, normal, view: eye.negate(), rough: float(0.09), f0: vec3(0.02) });
     const floor: N = p.xz.sub(eye.xz.div(eye.y.min(-0.25)).mul(-0.5));
     const tone: N = attribute('tone', 'vec3');
     const light: N = web(noise, floor.add(slope.mul(2)), 0.16).mul(0.9).add(0.22).mul(water.z.mul(0.5).add(0.5));
-    return mirror.add(tone.mul(light).mul(fresnel.oneMinus()).mul(mix(float(0.45), float(1), G.night))).add(gi.irradiance(p, vec3(0, 1, 0)).mul(vec3(0.02, 0.05, 0.05)));
+    return mirror.add(lamps.specular).add(tone.mul(light).mul(fresnel.oneMinus()).mul(mix(float(0.45), float(1), G.night))).add(gi.irradiance(p, vec3(0, 1, 0)).mul(vec3(0.02, 0.05, 0.05)));
   })();
   return m;
 }

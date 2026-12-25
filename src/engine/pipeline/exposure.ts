@@ -14,7 +14,7 @@ const GRID = [20, 12] as const;
 
 /** Where the average of the image should land, in stops from middle grey. Night is printed as night. */
 const DAY_KEY = -0.3;
-const NIGHT_KEY = -2.2;
+const NIGHT_KEY = -1.85;
 /** Luminance, as log2, that the eye is adapted to by day and by night. The meter only corrects part of the way from there. */
 const DAY_LIGHT = -1.5;
 const NIGHT_LIGHT = -5;

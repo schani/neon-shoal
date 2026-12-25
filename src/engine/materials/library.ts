@@ -2,6 +2,7 @@ import { type ExternalTexture, NearestFilter, type WebGPURenderer } from 'three/
 import { type MatId, Mat } from '../geometry/meshWriter';
 import { type Tiers, TextureArray } from '../textures/textureArray';
 import { bakeMips, createBaked, gpuDevice, MIP_WGSL, pipelines } from './bake';
+import { MARK_SHEETS } from './markSets';
 import { SURFACE_SETS, type SurfaceSet, type SurfaceSetName } from './surfaceSets';
 import { NOISE_BAKE_WGSL } from './wgsl/noise';
 
@@ -118,11 +119,12 @@ fn lookOf(id: i32) -> Look {
 
 const URL_BASE = '/assets/surfaces/';
 
-/** The scans behind every surface id: colour, normal and masks, in a 2K and a 1K array each, plus shared large-scale noise. */
+/** The scans behind every surface id: colour, normal and masks, in a 2K and a 1K array each; decal art; shared large-scale noise. */
 export class SurfaceLibrary {
   /** 2K colour, normal, masks; then the same at 1K. The first one carries the sampler for all of them. */
   readonly maps: readonly ExternalTexture[];
-  /** Sampled with the scans' sampler. */
+  /** Sheets of decal art, colour and opacity, and noise. Both are sampled with the scans' sampler. */
+  readonly marks: ExternalTexture;
   readonly noise: ExternalTexture;
   /** Resolves when every surface can be seen, at its first tier. */
   readonly ready: Promise<void>;
@@ -138,12 +140,16 @@ export class SurfaceLibrary {
           size: map === 'm' ? size / 2 : size,
           layers: sets.length,
           planes: map === 'c' ? 1 : map === 'n' ? 2 : 4,
+          flipY: true,
           bare: tier + i > 0,
         });
         sets.forEach((name, layer) => jobs.push(array.load(layer, files(`${name}.${map}`), tier * 100 + layer)));
         return array.map;
       });
     });
+    const marks = new TextureArray(renderer, { label: 'marks', kind: 'color', size: 1024, layers: MARK_SHEETS, flipY: true, bare: true });
+    this.marks = marks.map;
+    for (let i = 0; i < MARK_SHEETS; i++) jobs.push(marks.load(i, files(`mark.${i}`), 200 + i));
     const device = gpuDevice(renderer);
     const noise = createBaked(device, 'surface noise', 1024, 1024);
     noise.map.minFilter = noise.map.magFilter = NearestFilter;

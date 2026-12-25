@@ -516,10 +516,21 @@ export class MeshWriter {
   }
 
   /** Mark the wall plane at depth z, over whatever is drawn there. The current stream and surface stay as they are. */
-  decal(kind: DecalKind, x0: number, y0: number, x1: number, y1: number, z = 0, { tint = 0xffffff, seed = 0.5, opacity = 1 }: DecalOptions = {}): this {
+  decal(kind: DecalKind, x0: number, y0: number, x1: number, y1: number, z = 0, options?: DecalOptions): this {
+    const f = z + DECAL_LIFT;
+    return this.mark(kind, [[x0, y0, f], [x1, y0, f], [x1, y1, f], [x0, y1, f]], options);
+  }
+
+  /** Mark the ground at height y. The picture stands upright seen from +z. */
+  groundDecal(kind: DecalKind, x0: number, z0: number, x1: number, z1: number, y = 0, options?: DecalOptions): this {
+    const f = y + DECAL_LIFT;
+    return this.mark(kind, [[x0, f, z1], [x1, f, z1], [x1, f, z0], [x0, f, z0]], options);
+  }
+
+  private mark(kind: DecalKind, [a, b, c, d]: readonly [V3, V3, V3, V3], { tint = 0xffffff, seed = 0.5, opacity = 1 }: DecalOptions = {}): this {
     const { buf, tint: color, data } = this;
     this.stream('decal').surface(DECALS.indexOf(kind) as MatId, tint, { seed, glow: opacity });
-    this.rect(x0, y0, x1, y1, z + DECAL_LIFT, [0, 0, 1, 1]);
+    this.quad(a, b, c, d, [0, 0, 1, 1]);
     this.buf = buf;
     this.tint = color;
     this.data = data;
