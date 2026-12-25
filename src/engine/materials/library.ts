@@ -1,0 +1,168 @@
+import { type ExternalTexture, NearestFilter, type WebGPURenderer } from 'three/webgpu';
+import { type MatId, Mat } from '../geometry/meshWriter';
+import { type Tiers, TextureArray } from '../textures/textureArray';
+import { bakeMips, createBaked, gpuDevice, MIP_WGSL, pipelines } from './bake';
+import { SURFACE_SETS, type SurfaceSet, type SurfaceSetName } from './surfaceSets';
+import { NOISE_BAKE_WGSL } from './wgsl/noise';
+
+/** How a surface id uses its scan. */
+export interface Look {
+  set: SurfaceSetName;
+  /** Metres per tile, where it differs from the scan's own. */
+  size?: number;
+  /** 0..1, how far the tint shifts surfaces that are not painted. */
+  wash?: number;
+  /** 0..1, how much water soaks in and darkens it. */
+  porous?: number;
+  /** Roughness = scan × scale + bias. */
+  rough?: readonly [scale: number, bias: number];
+  /** Light wrapped around and let through. */
+  soft?: number;
+  /** Ray-march the relief near the camera. */
+  deep?: boolean;
+  /** Finish that flakes off to rusty steel with wear. */
+  rusts?: boolean;
+}
+
+const LOOKS: Partial<Record<MatId, Look>> = {
+  [Mat.concrete]: { set: 'concrete', wash: 0.6, porous: 0.85 },
+  [Mat.panel]: { set: 'castConcrete', wash: 0.6, porous: 0.75 },
+  [Mat.tile]: { set: 'mosaic', wash: 0.85, porous: 0.1, rough: [0.7, 0] },
+  [Mat.stucco]: { set: 'stucco', wash: 0.9, porous: 0.8 },
+  [Mat.metal]: { set: 'metal', rusts: true, rough: [0.9, 0.12] },
+  [Mat.corrugated]: { set: 'corrugated', deep: true, rusts: true },
+  [Mat.rust]: { set: 'rust', wash: 0.25, porous: 0.5 },
+  [Mat.darkMetal]: { set: 'darkMetal', wash: 0.8, rough: [0.9, 0.05] },
+  [Mat.wood]: { set: 'wood', wash: 0.6, porous: 0.7 },
+  [Mat.roofTile]: { set: 'roofTile', wash: 0.4, porous: 0.4, deep: true },
+  [Mat.asphalt]: { set: 'asphalt', wash: 0.25, porous: 0.9 },
+  [Mat.paving]: { set: 'paving', wash: 0.4, porous: 0.7, deep: true },
+  [Mat.grate]: { set: 'grate', wash: 0.4, deep: true },
+  [Mat.plastic]: { set: 'plastic', wash: 1, rough: [0.9, 0.05] },
+  [Mat.fabric]: { set: 'fabric', wash: 1, porous: 0.7, soft: 0.4 },
+  [Mat.soil]: { set: 'soil', wash: 0.2, porous: 1 },
+  [Mat.hazard]: { set: 'chippedPaint' },
+  [Mat.rock]: { set: 'rock', wash: 0.4, porous: 0.7 },
+  [Mat.bark]: { set: 'bark', wash: 0.4, porous: 0.8 },
+  [Mat.timber]: { set: 'timber', wash: 0.75, porous: 0.7 },
+  [Mat.castConcrete]: { set: 'castConcrete', wash: 0.6, porous: 0.75 },
+  [Mat.stainedConcrete]: { set: 'stainedConcrete', wash: 0.45, porous: 0.8 },
+  [Mat.mossConcrete]: { set: 'mossConcrete', wash: 0.4, porous: 0.9 },
+  [Mat.plaster]: { set: 'plaster', porous: 0.6 },
+  [Mat.peelingPlaster]: { set: 'peelingPlaster', porous: 0.7, rough: [1, 0.15] },
+  [Mat.brick]: { set: 'brick', wash: 0.35, porous: 0.7, deep: true, rough: [1, 0.2] },
+  [Mat.paintedBrick]: { set: 'paintedBrick', porous: 0.5, deep: true },
+  [Mat.mosaic]: { set: 'mosaic', size: 0.9, wash: 0.85, porous: 0.1, rough: [0.6, 0] },
+  [Mat.whiteTile]: { set: 'whiteTile', wash: 0.7 },
+  [Mat.grimyTile]: { set: 'grimyTile', wash: 0.7, rough: [0.8, 0] },
+  [Mat.rustCorrugated]: { set: 'rustCorrugated', wash: 0.2, porous: 0.5, deep: true },
+  [Mat.boxProfile]: { set: 'boxProfile', deep: true, rusts: true },
+  [Mat.container]: { set: 'container', deep: true, rusts: true },
+  [Mat.shutter]: { set: 'shutter', deep: true, rusts: true },
+  [Mat.chippedPaint]: { set: 'chippedPaint', rusts: true },
+  [Mat.galvanised]: { set: 'galvanised', wash: 0.35 },
+  [Mat.diamondPlate]: { set: 'diamondPlate', wash: 0.5 },
+  [Mat.planks]: { set: 'planks', wash: 0.6, porous: 0.8 },
+  [Mat.paintedWood]: { set: 'paintedWood', porous: 0.5, rough: [1, 0.15] },
+  [Mat.timberWall]: { set: 'timberWall', wash: 0.5, porous: 0.6, rough: [0.8, 0] },
+  [Mat.plywood]: { set: 'plywood', wash: 0.4, porous: 0.8 },
+  [Mat.clayTile]: { set: 'clayTile', wash: 0.3, porous: 0.5, deep: true },
+  [Mat.bitumen]: { set: 'bitumen', wash: 0.3, porous: 0.6 },
+  [Mat.crackedAsphalt]: { set: 'crackedAsphalt', wash: 0.25, porous: 0.9 },
+  [Mat.stonePaving]: { set: 'stonePaving', wash: 0.35, porous: 0.6, deep: true },
+  [Mat.cobble]: { set: 'cobble', wash: 0.35, porous: 0.5, deep: true },
+  [Mat.terrazzo]: { set: 'terrazzo', wash: 0.5, porous: 0.1 },
+  [Mat.polishedStone]: { set: 'polishedStone', wash: 0.5, rough: [0.3, 0] },
+  [Mat.marble]: { set: 'marble', wash: 0.4, rough: [1, 0.06] },
+  [Mat.moss]: { set: 'moss', wash: 0.2, porous: 1, soft: 0.3 },
+  [Mat.tarp]: { set: 'tarp', wash: 1, porous: 0.2, soft: 0.3, rough: [0.6, 0] },
+  [Mat.leather]: { set: 'leather', wash: 1 },
+  [Mat.rubber]: { set: 'plastic', wash: 1, rough: [0.6, 0.4] },
+  [Mat.gravel]: { set: 'gravel', wash: 0.3, porous: 0.8 },
+  [Mat.steel]: { set: 'steel', wash: 0.35, rough: [0.75, 0] },
+  [Mat.chrome]: { set: 'steel', wash: 0.2, rough: [0.15, 0.03] },
+  [Mat.concreteFloor]: { set: 'concreteFloor', wash: 0.5, porous: 0.8 },
+  [Mat.ceiling]: { set: 'ceiling', wash: 0.5, porous: 0.8 },
+};
+
+const names = Object.keys(SURFACE_SETS) as SurfaceSetName[];
+const HI = names.filter((n) => SURFACE_SETS[n].hi);
+const LO = names.filter((n) => !SURFACE_SETS[n].hi);
+/** 2K sets count from 0, 1K sets from LOW_LAYER. */
+export const LOW_LAYER = 64;
+export const layerOf = (n: SurfaceSetName): number => (SURFACE_SETS[n].hi ? HI.indexOf(n) : LOW_LAYER + LO.indexOf(n));
+
+const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v));
+const v = (a: readonly number[]): string => `vec${a.length}f(${a.map(f).join(', ')})`;
+
+/** `lookOf(id)`: what the shader knows about each surface id. */
+export const LOOKS_WGSL = /* wgsl */ `
+struct Look {
+  layer: i32, size: vec2f, grid: vec2f, relief: f32, mean: vec3f, spread: f32, blend: f32, /** The mask marks paint. */ painted: f32, metal: f32,
+  wash: f32, porous: f32, rough: vec2f, soft: f32, deep: f32, rusts: f32,
+}
+fn lookOf(id: i32) -> Look {
+  switch (id) {
+    ${Object.entries(LOOKS)
+      .map(([id, l]) => {
+        const s: SurfaceSet = SURFACE_SETS[l.set];
+        const { size, wash = 0, porous = 0, rough = [1, 0], soft = 0, deep = false, rusts = false } = l;
+        const k = size ? size / s.size[0] : 1;
+        const args = [f(s.relief * k), v(s.mean), f(s.spread), f(s.blend), f(s.painted ? 1 : 0), f(s.metal ? 1 : 0), f(wash), f(porous), v(rough), f(soft), f(deep ? 1 : 0), f(rusts ? 1 : 0)];
+        return `case ${id}: { return Look(${layerOf(l.set)}, ${v(s.size.map((m) => m * k))}, ${v(s.grid)}, ${args.join(', ')}); }`;
+      })
+      .join('\n    ')}
+    default: { return Look(0, vec2f(2.2), vec2f(-1.0), 0.004, vec3f(0.2), 0.006, 2.0, 0.0, 0.0, 0.6, 0.8, vec2f(1.0, 0.0), 0.0, 0.0, 0.0); }
+  }
+}`;
+
+const URL_BASE = '/assets/surfaces/';
+
+/** The scans behind every surface id: colour, normal and masks, in a 2K and a 1K array each, plus shared large-scale noise. */
+export class SurfaceLibrary {
+  /** 2K colour, normal, masks; then the same at 1K. The first one carries the sampler for all of them. */
+  readonly maps: readonly ExternalTexture[];
+  /** Sampled with the scans' sampler. */
+  readonly noise: ExternalTexture;
+  /** Resolves when every surface can be seen, at its first tier. */
+  readonly ready: Promise<void>;
+
+  constructor(renderer: WebGPURenderer) {
+    const jobs: Promise<unknown>[] = [];
+    this.maps = [HI, LO].flatMap((sets, tier) => {
+      const size = tier ? 1024 : 2048;
+      return (['c', 'n', 'm'] as const).map((map, i) => {
+        const array = new TextureArray(renderer, {
+          label: `surfaces ${size} ${map}`,
+          kind: map === 'c' ? 'color' : map === 'n' ? 'normal' : 'mask',
+          size: map === 'm' ? size / 2 : size,
+          layers: sets.length,
+          planes: map === 'c' ? 1 : map === 'n' ? 2 : 4,
+          bare: tier + i > 0,
+        });
+        sets.forEach((name, layer) => jobs.push(array.load(layer, files(`${name}.${map}`), tier * 100 + layer)));
+        return array.map;
+      });
+    });
+    const device = gpuDevice(renderer);
+    const noise = createBaked(device, 'surface noise', 1024, 1024);
+    noise.map.minFilter = noise.map.magFilter = NearestFilter;
+    this.noise = noise.map;
+    jobs.push(bakeNoise(device, noise.gpu));
+    this.ready = Promise.all(jobs).then(() => {});
+  }
+}
+
+const files = (name: string): Tiers => ({ small: `${URL_BASE}${name}.s.webp`, full: `${URL_BASE}${name}.webp` });
+
+async function bakeNoise(device: GPUDevice, target: GPUTexture): Promise<void> {
+  const [[noise], [mip]] = await Promise.all([pipelines(device, NOISE_BAKE_WGSL, ['noise']), pipelines(device, MIP_WGSL, ['averageMip'])]);
+  const encoder = device.createCommandEncoder();
+  const pass = encoder.beginComputePass();
+  pass.setPipeline(noise!);
+  pass.setBindGroup(0, device.createBindGroup({ layout: noise!.getBindGroupLayout(0), entries: [{ binding: 0, resource: target.createView({ mipLevelCount: 1 }) }] }));
+  pass.dispatchWorkgroups(target.width / 8, target.height / 8);
+  bakeMips(device, pass, mip!, target);
+  pass.end();
+  device.queue.submit([encoder.finish()]);
+}

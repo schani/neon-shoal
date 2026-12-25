@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoofCtx, RoomCtx } from '../../context';
-import { edgeOut } from '../common';
+import { bulb, edgeOut, tubeLight } from '../common';
 import { bush, fern, palm, vineCurtain } from '../canopy/plants';
 import { BOUGAINVILLEA, ROUND, isVapor, spine, SPINE_HALF } from './facade';
 import { band, capEnd, edgePath, enter, mix, patch, roundedFoot, sweep } from './outline';
@@ -37,7 +37,7 @@ export function parapet(w: MeshWriter, c: RoofCtx): void {
     if (c.above === 0) {
       w.surface(Mat.neon, swatch.neon, { glow: 0.36 });
       sweep(w, p, [0.53, 0.09, 0.555, 0.17, 0.645, 0.17, 0.67, 0.09]);
-      w.emit((p.x0 + p.x1) / 2, 0.6, 0.7, swatch.neon, 2.2);
+      tubeLight(w, [p.x0, 0.6, 0.18], [p.x1, 0.6, 0.18], swatch.neon, 0.36, 0.1);
     }
     const kind = spine(c, k);
     if (kind === 'none' && c.rnd(70 + k) < 0.3) {
@@ -62,7 +62,7 @@ function crest(w: MeshWriter, m: number, s: RoofCtx['swatch'], neon: number): vo
     w.box(m + d * (a - 0.16) - 0.04, 0.1, 0.34, m + d * (a - 0.16) + 0.04, 1.62, 0.41, 'k');
     w.box(m + d * (a + 0.42) - 0.04, 0.72, 0.16, m + d * (a + 0.42) + 0.04, 1.04, 0.23, 'k');
   }
-  w.emit(m, 2, 1, neon, 4);
+  bulb(w, m, 2, 0.9, neon, 200, { w: 0.8 });
 }
 
 export function rooftop(w: MeshWriter, c: RoofCtx): void {
@@ -120,7 +120,7 @@ function cabana(w: MeshWriter, c: RoofCtx): void {
   }
   w.surface(Mat.fabric, 0xa89aa4).box(-1.5, 2.29, -1.2, 1.5, 2.3, 1.2, 'lrkft');
   w.surface(Mat.neon, swatch.neon2, { glow: 0.34 }).box(-1.5, 2.2, 1.2, 1.5, 2.27, 1.27, '').box(-1.5, 2.2, -1.27, 1.5, 2.27, -1.2, '');
-  w.emit(0, 2, 0, swatch.neon2, 2.5);
+  bulb(w, 0, 2.1, 0, swatch.neon2, 120, { w: 1.6 });
   lounger(w, -0.5, 0, 0, 0, a);
   lounger(w, 0.5, 0, 0, 0, a);
 }

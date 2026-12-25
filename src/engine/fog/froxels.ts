@@ -1,5 +1,5 @@
 import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, type PerspectiveCamera, RedFormat, RepeatWrapping, Storage3DTexture, Vector3, Vector4 } from 'three/webgpu';
-import { exp, float, Fn, fract, If, int, ivec3, localId, log, Loop, mix, smoothstep, texture3D, textureStore, uniform, uvec3, vec2, vec3, vec4, workgroupId } from 'three/tsl';
+import { exp, float, Fn, fract, If, int, ivec3, localId, log, Loop, mix, Return, smoothstep, texture3D, textureStore, uniform, uvec3, vec2, vec3, vec4, workgroupId } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
@@ -10,6 +10,8 @@ const W = 160;
 const H = 88;
 const D = 64;
 const NOISE = 32;
+/** Width of a cell a metre from the eye, for a usual lens. */
+const CELL_WIDTH = 0.008;
 /** How much brighter sun and moon shafts are than physics allows. */
 const SHAFTS = 2.4;
 
@@ -97,31 +99,40 @@ export class Froxels {
     const { gi } = this;
     return Fn(() => {
       const id: N = ivec3((workgroupId as N).mul(uvec3(4, 4, 4)).add(localId)).toConst();
+      const before = (pos: N): { old: N; known: N } => {
+        const at: N = this.locate(this.last, pos).toConst();
+        return { old: texture3D(this.history, at.xyz, 0), known: this.memory.greaterThan(0.5).and(at.xyz.greaterThan(vec3(0)).all()).and(at.xyz.lessThan(vec3(1)).all()).toConst() };
+      };
+      // Every other cell rests each frame and carries its light over.
+      const centre = before(this.place(this.now, (vec3 as N)(id).add(0.5).div(vec3(W, H, D)).toConst()));
+      const rests: N = id.x.add(id.y).add(id.z).add(int(G.frame)).bitAnd(1).equal(0);
+      If(centre.known.and(rests), () => {
+        textureStore(this.fresh, uvec3(id), centre.old);
+        Return();
+      });
       const slide: N = fract(this.shift.z.add((vec2 as N)(id.xy).dot(vec2(0.06711056, 0.00583715)).fract().mul(52.9829189))).toConst();
       const uvw: N = (vec3 as N)((vec2 as N)(id.xy).add(this.shift.xy), float(id.z).add(slide)).div(vec3(W, H, D)).toConst();
-      const pos: N = this.place(this.now, uvw).toConst();
-      const out: N = vec4(0).toVar();
-      If(pos.y.greaterThan(-1), () => {
-        const y: N = pos.y.max(0).toConst();
-        const light: N = gi.haze(pos).toConst();
-        const drift: N = vec3(SKY.drift.x, G.time.mul(-0.25), SKY.drift.y);
-        const big: N = cloudy(pos.sub(drift.mul(0.7)).mul(vec3(1 / 95, 1 / 48, 1 / 95)));
-        const small: N = cloudy(pos.sub(drift).mul(vec3(1 / 31, 1 / 17, 1 / 31)).add(0.37));
-        const patches: N = smoothstep(0.3, 0.72, big.mul(0.65).add(small.mul(0.35))).toConst();
-        // Mist lies on the water and in streets that see little sky.
-        const sea: N = gi.ground(pos.xz).oneMinus();
-        const low: N = exp(y.div(-5)).mul(sea.mul(1.1).add(light.a.oneMinus().mul(0.7)).add(0.15));
-        const canyon: N = light.a.oneMinus().mul(exp(y.div(-30))).mul(0.35);
-        const sigma: N = baseDensity(y).mul(patches.mul(1.1).add(0.45)).add(G.fogDensity.mul(low.add(canyon)).mul(patches.mul(1.5).add(0.25))).toConst();
-        const toEye: N = pos.sub(this.now.pos).normalize();
-        const beam: N = G.sunColor.mul(gi.sunVisibility(pos)).mul(phase(toEye.dot(G.sunDir)).mul(SHAFTS));
-        out.assign(vec4(light.rgb.add(beam).mul(airTint).mul(sigma), sigma));
-      });
-      const before: N = this.locate(this.last, pos).toConst();
-      const known: N = before.xyz.greaterThan(vec3(0)).all().and(before.xyz.lessThan(vec3(1)).all()).toConst();
-      const old: N = texture3D(this.history, before.xyz, 0);
-      const keep: N = known.select(this.memory.mul(0.92), float(0));
-      textureStore(this.fresh, uvec3(id), mix(out, old, keep));
+      const seen: N = this.place(this.now, uvw).toConst();
+      // Cells that dip below the ground hold the air on top of it, or the picture's lowest rows would lose their fog.
+      const pos: N = vec3(seen.x, seen.y.max(0.3), seen.z).toConst();
+      const { y } = pos;
+      const light: N = gi.haze(pos).toConst();
+      const drift: N = vec3(SKY.drift.x, G.time.mul(-0.25), SKY.drift.y);
+      const big: N = cloudy(pos.sub(drift.mul(0.7)).mul(vec3(1 / 95, 1 / 48, 1 / 95)));
+      const small: N = cloudy(pos.sub(drift).mul(vec3(1 / 31, 1 / 17, 1 / 31)).add(0.37));
+      const patches: N = smoothstep(0.3, 0.72, big.mul(0.65).add(small.mul(0.35))).toConst();
+      // Mist lies on the water and in streets that see little sky.
+      const sea: N = gi.ground(pos.xz).oneMinus();
+      const low: N = exp(y.div(-5)).mul(sea.mul(1.1).add(light.a.oneMinus().mul(0.7)).add(0.15));
+      const canyon: N = light.a.oneMinus().mul(exp(y.div(-30))).mul(0.35);
+      const sigma: N = baseDensity(y).mul(patches.mul(1.1).add(0.45)).add(G.fogDensity.mul(low.add(canyon)).mul(patches.mul(1.5).add(0.25))).toConst();
+      const away: N = pos.sub(this.now.pos).toConst();
+      const ray: N = away.normalize().toConst();
+      const beam: N = G.sunColor.mul(gi.sunVisibility(pos)).mul(phase(ray.dot(G.sunDir)).mul(SHAFTS));
+      const lamps: N = gi.lamps.air(pos, ray, away.length().mul(CELL_WIDTH).max(0.3));
+      const out: N = vec4(light.rgb.add(beam).add(lamps).mul(airTint).mul(sigma), sigma);
+      const past = before(seen);
+      textureStore(this.fresh, uvec3(id), mix(out, past.old, past.known.select(float(0.88), float(0))));
     })()
       .computeKernel([4, 4, 4])
       .setName('fog.inject');

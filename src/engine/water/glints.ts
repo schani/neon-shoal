@@ -8,10 +8,10 @@ const F = Fn as N;
 /**
  * Sun or moon glitter. The Cox-Munk slope distribution says how many facets send the light our way; near the eye they
  * separate into single flashes, which live in cells a few pixels wide so their size on screen holds at any distance.
- * `slope`: resolved wave slope. `variance`: unresolved slope variance. `pixel`: metres per pixel. `light`: irradiance.
+ * `lamp`: towards the sun or moon. `slope`: resolved wave slope. `variance`: unresolved slope variance. `pixel`: metres per pixel. `light`: irradiance.
  */
-export const glitter: N = F(([xz, view, slope, variance, pixel, light]: N[]) => {
-  const half: N = view.add(G.sunDir).normalize().toVar();
+export const glitter: N = F(([xz, view, lamp, slope, variance, pixel, light]: N[]) => {
+  const half: N = view.add(lamp).normalize().toVar();
   // Slope a facet needs to throw the light at us, relative to the wave it sits on.
   const miss: N = half.xz.negate().div(half.y.max(0.05)).sub(slope).toVar();
   const axis: N = variance.mul(0.5).max(0.0004).toVar();

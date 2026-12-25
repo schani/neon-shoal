@@ -3,6 +3,7 @@ import type { RoofCtx } from '../../context';
 import { edgeOut } from './frames';
 import { bars } from './facade';
 import { block, sheet } from './shapes';
+import { bulb, face } from './lamps';
 
 /** Water tank on legs, centred at the frame origin. */
 export function waterTank(w: MeshWriter, x: number, z: number, r: number, h: number, color: number, legs = 1): void {
@@ -47,7 +48,7 @@ export function antenna(w: MeshWriter, x: number, z: number, h: number, seed: nu
   }
   if (light !== undefined) {
     w.surface(Mat.neon, light, { glow: 0.6 }).cylinder(x, h, z, h + 0.14, 0.07, 0.07, 5, 'top');
-    w.emit(x, h + 0.2, z, light, 1.2, 2);
+    bulb(w, x, h + 0.2, z, light, 50, { mode: 2 });
   }
 }
 
@@ -108,7 +109,7 @@ export function roofSign(w: MeshWriter, foot: ArrayLike<number>, k: number, y: n
   w.box(x0 - 0.12, y0 - 0.1, z - 0.04, x0 + width + 0.12, y0, z + 0.06, '').box(x0 - 0.12, y0 + h, z - 0.04, x0 + width + 0.12, y0 + h + 0.1, z + 0.06, '');
   w.surface(Mat.sign, color, { glow: 0.46, seed }).rect(x0, y0, x0 + width, y0 + h, z + 0.05, [...slot.uv]);
   w.surface(Mat.darkMetal, 0x202326).quad([x0 + width, y0, z - 0.03], [x0, y0, z - 0.03], [x0, y0 + h, z - 0.03], [x0 + width, y0 + h, z - 0.03]);
-  w.emit(l / 2, y0 + h / 2, z + 0.8, color, Math.min(8, 2 + width * h * 0.7));
+  face(w, x0, y0, x0 + width, y0 + h, z + 0.1, color, 0.46, 0.4);
 }
 
 /** Corrugated lean-to with a lit window, centred at (x, z). Door faces local +z. */

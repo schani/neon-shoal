@@ -1,7 +1,6 @@
 import type { ExternalTexture, WebGPURenderer } from 'three/webgpu';
-import { bakeMips, createBaked, gpuDevice, pipelines } from './bake';
+import { bakeMips, createBaked, gpuDevice, MIP_WGSL, pipelines } from './bake';
 import { LEAF_BAKE_WGSL } from './wgsl/leaf';
-import { MIP_WGSL } from './wgsl/patterns';
 
 const SIZE = 512;
 
