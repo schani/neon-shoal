@@ -344,16 +344,20 @@ function block(r, [cx, cy, cz], [w, h, d], round, cells = 3) {
 
 const RIBS = 8;
 const REACH = 0.54;
-const TOP = 0.86;
-/** Canopy stretched over the ribs, drooping between them. */
+const TOP = 0.88;
+const DEPTH = 0.27;
+/** Half the opening angle of the dome. */
+const BEND = 1.12;
+/** Canopy stretched over bent ribs: flat between them, its hem drawn up from tip to tip. */
 function canopyAt(a, t) {
   const between = Math.sin((a * RIBS) / 2) ** 2;
-  const r = REACH * t * (1 - 0.055 * between * t);
-  return [Math.cos(a) * r, TOP - 0.2 * t ** 1.9 - 0.022 * between * t * (1 - 0.4 * t), Math.sin(a) * r];
+  const s = BEND * t * (1 - 0.075 * between * t * t);
+  const r = ((REACH * Math.sin(s)) / Math.sin(BEND)) * (1 - 0.05 * between * Math.min(1, t * 3));
+  return [Math.cos(a) * r, TOP - (DEPTH * (1 - Math.cos(s))) / (1 - Math.cos(BEND)), Math.sin(a) * r];
 }
 export function canopy() {
   const p = piece(0);
-  for (const [lods, around_, rings] of [[[0], 5, 6], [[1], 3, 4], [[2], 2, 2], [[3], 1, 1]])
+  for (const [lods, around_, rings] of [[[0], 6, 8], [[1], 4, 5], [[2], 2, 3], [[3], 1, 2]])
     for (const side of [1, -1]) {
       const r = rigid(p, SOCKET.umbrella, Region.canopy, side > 0 ? 1 : 0.55);
       const n = RIBS * around_;
@@ -386,10 +390,19 @@ export function umbrella() {
   for (let i = 0; i < RIBS; i++) {
     const a = (i / RIBS) * Math.PI * 2;
     const under = (t) => add(canopyAt(a, t), [0, -0.005, 0]);
-    tube(ribs, [0.03, 0.35, 0.7, 1.015].map(under), [0.0022, 0.0022, 0.002, 0.0026], 3, false);
-    tube(ribs, [[Math.cos(a) * 0.012, TOP - 0.27, Math.sin(a) * 0.012], under(0.5)], [0.0018, 0.0018], 3, false);
+    tube(ribs, [0.03, 0.25, 0.5, 0.75, 1.012].map(under), [0.0022, 0.0022, 0.0021, 0.002, 0.0026], 3, false);
+    tube(ribs, [[Math.cos(a) * 0.012, TOP - 0.3, Math.sin(a) * 0.012], under(0.5)], [0.0018, 0.0018], 3, false);
   }
   ribs.into(0, 1);
+  // Water gathers along the hem and hangs from the tips.
+  const beads = rigid(p, SOCKET.umbrella, Region.drop);
+  for (let i = 0; i < RIBS * 5; i++) {
+    const a = ((i + (i % 5 ? 0.3 * Math.sin(i * 7.3) : 0)) / (RIBS * 5)) * Math.PI * 2;
+    const size = i % 5 ? 0.0022 + 0.0014 * Math.abs(Math.sin(i * 3.7)) : 0.0042;
+    const top = add(canopyAt(a, 1), [0, 0.001, 0]);
+    tube(beads, [top, add(top, [0, -size * 1.6, 0]), add(top, [0, -size * 2.6, 0])], [0.0004, size, 0.0003], 4, false);
+  }
+  beads.into(0, 1);
   const grip = rigid(p, SOCKET.umbrella, Region.gear);
   const hook = Array.from({ length: 8 }, (_, i) => [0, -0.13 - Math.sin((i / 7) * Math.PI) * 0.03, 0.03 - Math.cos((i / 7) * Math.PI) * 0.03]);
   tube(grip, [[0, 0.045, 0], [0, 0.03, 0], ...hook], [0.006, 0.0115, ...hook.map(() => 0.0105)], 8);
