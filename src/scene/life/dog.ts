@@ -1,13 +1,14 @@
-import { type Beasts, Fur, G, linear, pawStrideOf } from '../../engine';
+import { type Beasts, G, pawStrideOf } from '../../engine';
 import { groundAt, Rng, slide } from '../../model';
 import { type Point, Spring, wrap } from './motion';
 import { damp, facing, type World } from './world';
 
-const SIZE = 1.85;
+/** A shepherd's height at the shoulder over a cat's. */
+const SIZE = 2.37;
 /** Metres between remembered footsteps of the player. */
 const CRUMB = 0.7;
 
-/** The robo-dog: trots along behind the walking player, sits when they stop, and shakes off the rain. */
+/** The dog: trots along behind the walking player, sits when they stop, and shakes off the rain. */
 export class Dog {
   out = false;
   private readonly at: Point = { x: 0, y: 0, z: 0 };
@@ -32,16 +33,7 @@ export class Dog {
   constructor(
     private readonly beasts: Beasts,
     private readonly world: World,
-  ) {
-    const { rig, dog } = beasts;
-    rig.paint(dog, Fur.base, linear(0xe8e4da));
-    rig.paint(dog, Fur.light, linear(0xff7a3c));
-    rig.paint(dog, Fur.mark, linear(0x35393f));
-    rig.paint(dog, Fur.nose, linear(0x0c0e11));
-    const glow = linear(0x4ff0ff);
-    rig.paint(dog, Fur.eye, glow);
-    rig.paint(dog, Fur.collar, [glow[0] * 0.8, glow[1] * 0.8, glow[2] * 0.8]);
-  }
+  ) {}
 
   /** Where it is, once it is really there. */
   position(): Point | null {

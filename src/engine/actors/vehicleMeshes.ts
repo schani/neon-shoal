@@ -112,12 +112,11 @@ export const parcelGeometry = (): BufferGeometry =>
     s.use(Hull.dark, Kind.metal).rod([-0.12, -0.08, 0], [-0.1, 0.06, 0], 0.01, 0.01, 4).rod([0.12, -0.08, 0], [0.1, 0.06, 0], 0.01, 0.01, 4);
   });
 
-/** A seated boatman under a wide hat. */
-function boatman(s: Sculpt, x: number, y: number, z: number): void {
-  s.use(Hull.accent, Kind.cloth).loft([{ at: [x, y - 0.02, z], r: [0.25, 0.27], ao: 0.6 }, { at: [x, y + 0.22, z], r: [0.21, 0.2] }, { at: [x, y + 0.52, z + 0.02], r: [0.22, 0.16] }, { at: [x, y + 0.64, z + 0.03], r: [0.1, 0.1] }], 9);
-  for (const k of [-1, 1]) s.rod([x + k * 0.21, y + 0.5, z + 0.02], [x + k * 0.24, y + 0.26, z + 0.24], 0.06, 0.05, 6).rod([x + k * 0.1, y + 0.05, z + 0.1], [x + k * 0.13, y + 0.05, z + 0.48], 0.085, 0.07, 6);
-  s.use(Hull.wood, Kind.skin).ball([x, y + 0.77, z + 0.05], [0.14, 0.155, 0.14], 9, 6);
-  s.use(Hull.amber, Kind.cloth).loft([{ at: [x, y + 0.86, z + 0.05], r: [0.31, 0.31], ao: 0.5 }, { at: [x, y + 0.875, z + 0.05], r: [0.315, 0.315] }, { at: [x, y + 1.04, z + 0.04], r: [0.02, 0.02] }], 11);
+/** Where whoever steers sits, in the boat's own metres: feet on the floor, bench `seat` higher. */
+export const HELM = { sampan: { y: -0.22, z: -1.75, seat: 0.42 }, skiff: { y: -0.2, z: -0.55, seat: 0.42 } } as const;
+
+function bench(s: Sculpt, { y, z, seat }: { y: number; z: number; seat: number }, wide: number): void {
+  s.use(Hull.wood, Kind.cloth).box([0, y + seat - 0.03, z - 0.08], [wide, 0.025, 0.17]).box([0, y + seat / 2 - 0.03, z - 0.1], [wide * 0.8, seat / 2 - 0.02, 0.03]);
 }
 
 export const BOATS = ['sampan', 'barge', 'foil', 'skiff', 'lantern'] as const;
@@ -157,7 +156,7 @@ export const boatGeometry: Record<BoatModel, () => BufferGeometry> = {
       s.use(Hull.glow, Kind.glow).box([0, 0.62, 0], [0.09, 0.03, 0.6]);
       s.use(Hull.amber, Kind.cloth).box([-0.3, -0.04, 1.75], [0.22, 0.18, 0.2]).use(Hull.accent, Kind.cloth).box([0.28, -0.08, 1.85], [0.2, 0.15, 0.24]);
       s.use(Hull.wood, Kind.cloth).rod([0.1, 0.35, -2.1], [1.15, -0.45, -4.6], 0.03, 0.05, 5);
-      boatman(s, 0, -0.1, -1.9);
+      bench(s, HELM.sampan, 0.55);
     }),
 
   /** Flat freighter stacked with containers. */
@@ -219,7 +218,7 @@ export const boatGeometry: Record<BoatModel, () => BufferGeometry> = {
       s.use(Hull.glow, Kind.glow).ball([0, 1.3, 1.42], [0.11, 0.13, 0.11], 8, 5);
       s.use(Hull.pale, Kind.lamp).box([0, 0.36, 2.02], [0.13, 0.05, 0.05]);
       s.use(Hull.accent, Kind.cloth).box([0.22, -0.02, -1.25], [0.26, 0.17, 0.2]).ball([-0.3, 0.02, 1.15], [0.2, 0.2, 0.2], 8, 5);
-      boatman(s, 0, 0.06, -0.75);
+      bench(s, HELM.skiff, 0.42);
     }),
 
   /** Folded paper boat with a candle, for the festival. */

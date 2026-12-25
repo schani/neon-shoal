@@ -57,7 +57,7 @@ export class Engine {
   readonly texturesReady: Promise<void>;
   readonly sky: Sky;
   readonly lights: Lights;
-  readonly props = new Props();
+  readonly props: Props;
   readonly water: Water;
   readonly weather: WeatherFx;
   readonly pipeline: Pipeline;
@@ -80,6 +80,8 @@ export class Engine {
     const { streams, ready } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
     this.city = streams;
     this.texturesReady = ready;
+    this.props = new Props(renderer, this.scene, this.gi, this.anim, this.fieldLens, roofs);
+    this.props.onChange = () => this.invalidateShadows();
     this.sky = new Sky(renderer, this.scene);
     this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog);
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);

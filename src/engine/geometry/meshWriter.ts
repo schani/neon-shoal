@@ -724,13 +724,13 @@ export class MeshWriter {
     dirs.forEach((d, i) => {
       const [a, b] = [path[i]!, path[i + 1]!];
       const next = elbow && i + 1 < dirs.length ? dirs[i + 1]! : null;
-      const from = i > 0 && elbow ? reach : 0;
-      const span = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) - from - (next ? reach : 0);
+      const from = i > 0 && elbow ? reach[1] : 0;
+      const span = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) - from - (next ? reach[0] : 0);
       // Keep the face that is z in the kit towards the frame's +z, i.e. away from the wall.
       const side: V3 = Math.abs(d[2]) > 0.9 ? [1, 0, 0] : cross(d, [0, 0, 1]);
       const n = Math.max(1, Math.round(span / length));
       if (span > 0.02) for (let k = 0; k < n; k++) place(straight, along(a, d, from + (span * k) / n), d, side, span / (n * length));
-      if (next) place(elbow!, along(b, d, -reach), d, next, 1);
+      if (next) place(elbow!, along(b, d, -reach[0]), d, next, 1);
     });
     return this;
   }
