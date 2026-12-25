@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download the 2K scans named in sets.py.  fetch.py <raw dir>"""
+"""Download the 2K scans named in sets.py and what marks.py cuts its marks from.  fetch.py <raw dir>"""
 import json, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sets import SETS
 
 AGENT = 'game-asset-fetch/1.0'
+MARKS = [f'Leaking00{i}' for i in range(1, 10)] + ['Fingerprints001', 'GraffitiSet001', 'RoadLines013']
 
 
 def curl(url, to):
@@ -45,16 +46,17 @@ def ambient_cg(name, raw, res='2K-JPG'):
     os.remove(f'{d}/set.zip')
 
 
-def fetch(name, raw):
+def fetch(name, raw, *res):
     try:
-        (ambient_cg if name[0].isupper() else poly_haven)(name, raw)
+        (ambient_cg if name[0].isupper() else poly_haven)(name, raw, *res)
     except Exception as e:
         return f'{name}: {e}'
 
 
 if __name__ == '__main__':
     raw = os.path.abspath(sys.argv[1])
+    jobs = [(n, f'{raw}/src') for n in sorted({s['src'] for s in SETS.values()})] + [(n, f'{raw}/decals', '2K-PNG') for n in MARKS]
     with ThreadPoolExecutor(8) as pool:
-        for problem in pool.map(lambda n: fetch(n, raw), sorted({s['src'] for s in SETS.values()})):
+        for problem in pool.map(lambda job: fetch(*job), jobs):
             if problem:
                 print(problem)
