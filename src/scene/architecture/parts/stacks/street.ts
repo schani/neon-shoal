@@ -76,7 +76,9 @@ function trades(c: WallCtx): Front[] {
   const e = c.wall.edge;
   const [a, b] = [c.wall.left === 'straight' ? 0.2 : 0.4, c.w - (c.wall.right === 'straight' ? 0.2 : 0.4)];
   const narrow = c.opposite < 6;
-  const stairs = b - a > 3 && c.frnd(e, 404) < 0.5;
+  const left = c.frnd(e, 408) < 0.5;
+  const flight: Front = { x0: left ? a : b - 1.05, x1: left ? a + 1.05 : b, y0: 0, y1: 2.35, trade: 'stairs' };
+  const stairs = b - a > 3 && c.frnd(e, 404) < 0.5 && roomBehind(c, flight, 1.75) > 1.4;
   const span = b - a - (stairs ? 1.35 : 0);
   const n = Math.max(1, Math.round(span / 2.7));
   const pier = 0.3;
@@ -84,10 +86,8 @@ function trades(c: WallCtx): Front[] {
   const open = showsRoom(c) && c.frnd(e, 405) < (narrow ? 0.4 : 0.75) ? Math.floor(c.frnd(e, 407) * n) : -1;
   const out: Front[] = [];
   let x = a;
-  const left = stairs && c.frnd(e, 408) < 0.5;
-  const stair = (from: number): Front => ({ x0: from, x1: from + 1.05, y0: 0, y1: 2.35, trade: 'stairs' });
-  if (left) {
-    out.push(stair(x));
+  if (stairs && left) {
+    out.push(flight);
     x += 1.35;
   }
   for (let i = 0; i < n; i++) {
@@ -96,7 +96,7 @@ function trades(c: WallCtx): Front[] {
     out.push({ x0: x, x1: x + width, y0: 0, y1: trade === 'plant' ? 2.3 : HEAD, trade });
     x += width + pier;
   }
-  if (stairs && !left) out.push(stair(b - 1.05));
+  if (stairs && !left) out.push(flight);
   return out;
 }
 
