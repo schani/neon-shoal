@@ -22,10 +22,10 @@ import {
   hood,
   laundry,
   mixColor,
+  overhead,
   shade,
   sill,
   standpipe,
-  wire,
 } from '../common';
 import { type Bay, bays, family, type Family, frameColor, slabColor, worn } from './family';
 import { signs } from './signs';
@@ -309,28 +309,7 @@ function services(w: MeshWriter, c: WallCtx, slots: readonly Slot[], f: Family):
   }
   const last = slots.at(-1)!;
   if (c.wall.right !== 'concave' && c.under > 0 && c.opposite > 4 && last.kit !== 'balcony' && c.frnd(e, 73) < 0.13) flue(w, c.w - 0.42, 0.3, 0, c.above ? c.h : c.h + 1.2, 0.4, c.above ? 'through' : 'cowl');
-  if (c.opposite <= 9 && c.level < 6) across(w, c, f);
-}
-
-/** Cables and washing lines to the building opposite. */
-function across(w: MeshWriter, c: WallCtx, f: Family): void {
-  const e = c.wall.edge;
-  const r = c.rnd(90 + e);
-  const far = c.opposite + 0.7;
-  const x = c.w * (0.25 + 0.5 * c.rnd(91 + e));
-  if (c.rise > 0) return;
-  if (r < 0.42) {
-    w.stream('detail').surface(Mat.rubber, 0x15181a);
-    const n = 2 + Math.floor(c.rnd(92 + e) * 4);
-    for (let i = 0; i < n; i++) {
-      const s = c.rnd(93 + i + e);
-      wire(w, [x + i * 0.05, 2.7 - i * 0.04, 0.05], [x + (s - 0.5) * 2.4, 2.4 + s * 0.7, far], 0.2 + s * 0.6, 0.007 + s * 0.007, 8);
-    }
-  } else if (r < 0.6 && c.level > 1) {
-    w.stream('detail').surface(Mat.galvanised, f.paint);
-    wire(w, [x, 2.45, 0], [x, 2.45, far], 0.08, 0.006, 6);
-    at(w, x, 2.4, 0, -Math.PI / 2, () => laundry(w, 0.7, far - 0.9, 0, 0, (i) => c.rnd(110 + i + e * 60), 0.7));
-  }
+  if (c.opposite <= 9 && c.level < 6) overhead(w, c, f.paint);
 }
 
 /** Bamboo and netting on a building under repair. */
