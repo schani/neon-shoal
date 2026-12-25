@@ -1,5 +1,5 @@
 import { Mat, type PropName } from '../../../engine';
-import { DECK_Y, levelBase, levelTop, LEVELS, roomSwatch } from '../../../model';
+import { DECK_Y, levelBase, levelTop, LEVELS, roomSwatch, TURNS, turnsOf } from '../../../model';
 import { cloth, laundry } from '../../architecture/parts/common/cloth';
 import { edgeIn } from '../../architecture/parts/common/frames';
 import { bulb, downlight, FLUORESCENT, TUNGSTEN } from '../../architecture/parts/common/lamps';
@@ -325,6 +325,8 @@ export const canyon: Builder = (s) => {
         const h = Math.min(6.4, high - DECK_Y - y);
         if (h > 2.4) {
           s.beat(0.25, ...w.point(l * 0.7, y, 0));
+          w.signs.next = turnsOf(grid)[a.c]! + TURNS * (2 + n);
+          w.signs.names.clear();
           bladeSign(w, s.rnd(c, 41), l * 0.74, y, h, 1.7, n % 2 ? swatch.neon : 0xff2f1e, 0.4, WALL);
           w.stream('detail').surface(Mat.galvanised, 0x8b8880, { wear: 0.8 });
           for (const t of [0.15, 0.85]) w.tube([[l * 0.74, y + h * t, WALL], [l * 0.74, y + h * t + 0.7, WALL], [l * 0.74, y + h * t, 0.9]], 0.012, 4);

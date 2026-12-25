@@ -2,7 +2,7 @@ import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
 import { type Act, build, cageOver, coolerAt, did, grilleOver, hoodOver, painted } from '../../plan';
-import { cableRun, damaged, downlight, extra, festoon, fireEscape, FLUORESCENT, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks, tubeLight, TUNGSTEN, weave, woundOn } from '../common';
+import { buildingSign, cableRun, damaged, downlight, extra, festoon, fireEscape, FLUORESCENT, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks, tubeLight, TUNGSTEN, weave, woundOn } from '../common';
 import { coatOf, type Root, rootsOf } from './cover';
 import { glazing } from './glass';
 import { concrete, DARK, drumTint, GROW, type Look, lookFor, roll, rust } from './look';
@@ -77,7 +77,7 @@ export function storey(w: MeshWriter, c: WallCtx, gangway: boolean): void {
       },
       escape: (f) => fireEscape(w, rung(j, f)),
       scaffold: (f) => scaffold(w, rung(j, f)),
-      mural: (f) => mural(w, rung(j, f), k.infillColor, f.r(120) < 0.6 ? 'plant' : 'food'),
+      mural: (f) => mural(w, rung(j, f), k.infillColor, buildingSign(c, 'tall', f.r(4), { kinds: ['painted'], tags: ['plant', 'mushroom', 'food'] })),
       number: (f) => lettering(w, rung(j, f), String(Math.floor(f.r(121) * 10 ** (f.to - f.from + 1))).padStart(f.to - f.from + 1, '0'), k.infillColor),
       riser: (f) => riser(w, rung(j, f)),
     },

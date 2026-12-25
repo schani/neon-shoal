@@ -1,9 +1,12 @@
+import { TURNS } from '../../../model';
 import { linear } from '../../geometry/meshWriter';
 import { packSigns, SIGN_SIZE } from './pack';
 import { SIGN_LIGHT } from './signLight';
 import { SIGN_SHAPES, type SignKind, type SignShape, SIGNS, type SignTag } from './signList';
+import { curtain, type Letter, type SetShape, typeset } from './typeset';
 
 export type { SignKind, SignShape, SignTag } from './signList';
+export { type SetShape, STEPS } from './typeset';
 
 /** One sign in the texture arrays. */
 export interface SignSlot {
@@ -17,6 +20,9 @@ export interface SignSlot {
   /** Colour of the light it sheds, sRGB, and the `power` that goes with it in a rect light at glow 0.42; 0 for paint and cloth. */
   color: number;
   nits: number;
+  /** A sign set from single letters: these instead of `uv`, on a board of this colour. */
+  letters?: readonly Letter[];
+  board?: number;
 }
 
 const RECTS = packSigns(SIGNS);
@@ -73,3 +79,27 @@ export const signSlot = (shape: SignShape, seed: number, { color, tags, kinds }:
   }
   return found[Math.floor(seed * found.length) % found.length]!;
 };
+
+/** Letters lie behind the drawn signs. */
+const placed = ([u0, v0, u1, v1]: SignSlot['uv']): SignSlot['uv'] => [u0 + SIGN_LAYERS * 2, v0, u1 + SIGN_LAYERS * 2, v1];
+/** Door curtain number `n`, see `curtain`. */
+export const curtainOf = (...of: Parameters<typeof curtain>): ReturnType<typeof curtain> => {
+  const made = curtain(...of);
+  return { ...made, uvs: made.uvs.map(placed) };
+};
+
+/** Drawn signs that take part in `signOf`, and at which step: shopfronts at the first, blades and squares at the second. */
+const HEROES: Record<SetShape, readonly [step: number, first: number]> = { wide: [0, 0], tall: [1, 0], icon: [1, SIGN_SLOTS.tall.length] };
+
+/**
+ * Sign for a place that is number `n` = turn + TURNS × step, see `turnsOf`: no two numbers show the same one, up to TURNS × STEPS.
+ * The first two steps hold the drawn signs, each on one turn; everybody else's are set from letters.
+ */
+export function signOf(shape: SetShape, n: number, wish: SignWish = {}): SignSlot {
+  const [step, first] = HEROES[shape];
+  const hero = SIGN_SLOTS[shape][n - step * TURNS - first];
+  if (hero && (!wish.kinds || wish.kinds.includes(hero.kind)) && (!wish.tags || hero.tags.some((t) => wish.tags!.includes(t)))) return hero;
+  const set = typeset(shape, n, wish);
+  const letters = set.letters.map((l) => ({ ...l, uv: placed(l.uv) }));
+  return { ...set, letters, uv: letters[0]!.uv };
+}

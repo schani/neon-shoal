@@ -103,7 +103,7 @@ export class Vents {
       const body: N = smoothstep(0, 0.95, thick).mul(smoothstep(1, 0.35, r)).toVar();
       const shade: N = mix(float(1.3), float(0.6), body);
       // Dense at the spout; the same water fills more and more air, and dry air by day takes it sooner.
-      const steam: N = body.pow(1.5).mul(smoothstep(0, 0.12, age)).mul(age.oneMinus().pow(mix(float(3), float(1.4), G.night))).div(age.mul(7).add(1)).mul(G.night.mul(0.28).add(0.13)).mul(smoothstep(0.2, 0.55, curl.r).mul(0.6).add(0.4)).mul(mix(float(1), smoothstep(0.42, 0.72, curl.r).mul(0.9), vThin));
+      const steam: N = body.pow(1.5).mul(smoothstep(0, 0.12, age)).mul(age.oneMinus().pow(mix(float(3), float(1.4), G.night))).div(age.mul(7).add(1)).mul(G.night.mul(0.33).add(0.08)).mul(smoothstep(0.2, 0.55, curl.r).mul(0.6).add(0.4)).mul(mix(float(1), smoothstep(0.42, 0.72, curl.r).mul(0.9), vThin));
       const smoke: N = body.mul(smoothstep(0, 0.08, age)).mul(age.oneMinus()).mul(0.62);
 
       const lick: N = tile(noise, vec2(uv().x.mul(0.09).add(vSeed.mul(5)), uv().y.mul(0.1).sub(G.time.mul(0.16)))).r.sub(0.5);

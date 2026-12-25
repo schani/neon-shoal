@@ -42,6 +42,8 @@ fn decalFace(f: Frag, e: Env, samp: sampler, marks: texture_2d_array<f32>, noise
   let t = textureSampleGrad(marks, samp, q, layer, dx, dy); var a = t.a; o.albedo = t.rgb * f.tint;
   let w = select(vec2f(dot(f.P, f.T), f.P.y), f.P.xz, lying); let wx = select(vec2f(dot(f.px, f.T), f.px.y), f.px.xz, lying); let wy = select(vec2f(dot(f.py, f.T), f.py.y), f.py.xz, lying);
   let big = textureSampleGrad(noise, samp, w / 4.3, wx / 4.3, wy / 4.3);
+  // On a wall moss climbs from below.
+  if (f.id == ${is('moss')} && !lying) { a *= smoothstep(0.75, 0.3, f.uv.y + (big.b - 0.5) * 0.8); }
   // Thickness of paper, tar and paint, close up.
   let thick = select(0.0, 1.0, f.id == ${is('poster')} || f.id == ${is('flyers')} || f.id == ${is('stickers')} || f.id == ${is('patch')} || f.id == ${is('crack')} || f.id == ${is('moss')}); var n = vec2f(0);
   if (thick > 0.0 && f.dist < 14.0) {

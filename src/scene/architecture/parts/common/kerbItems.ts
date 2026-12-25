@@ -2,9 +2,10 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import type { StyleId } from '../../../../model';
 import { type Character, CHARACTERS, characterAt } from './character';
 import { stack } from './clutter';
+import { bed, bowl, ledge, pylon, taxis } from './downtown';
 import { at } from './frames';
 import { AQUA_TUBE, nits, ROSE_TUBE } from './lamps';
-import { wallSign } from './signage';
+import { newSign, signBody } from './signage';
 import { perDistrict, spread } from './spread';
 
 type Rnd = (i: number) => number;
@@ -76,9 +77,11 @@ const boxSign: Item = (w, r) => {
   const turn = Math.PI / 2 + (r(2) - 0.5) * 0.5;
   at(w, 0, 0, 0, turn, () => {
     w.stream('detail').surface(Mat.metal, 0x3a3d3e, { wear: 0.7 }).box(-0.24, 0.12, -0.085, 0.24, 1.18, 0.085, '').box(-0.2, 0, -0.2, -0.15, 0.12, 0.2, 'b').box(0.15, 0, -0.2, 0.2, 0.12, 0.2, 'b');
-    wallSign(w, 'tall', seed, 0, 0.17, 0.96, 0.42, color, 0.36, 0.09);
+    const slot = newSign(w, 'tall', { color });
+    const width = Math.min(0.42, 0.96 * slot.aspect);
+    signBody(w, slot, 0, 0.17, width, { z: 0.09, seed, glow: 0.36 });
     w.push().rotate('y', Math.PI);
-    wallSign(w, 'tall', seed, 0, 0.17, 0.96, 0.42, color, 0.36, 0.09);
+    signBody(w, slot, 0, 0.17, width, { z: 0.09, seed, glow: 0.36 });
     w.pop();
     for (const e of [-1, 1]) w.light('rect', 0, 0.65, 0.12 * e, { color, power: nits(0.36) * 0.45, w: 0.4, h: 0.9, dir: [0, 0, e], along: [e, 0, 0], range: 6 });
   });
@@ -210,7 +213,7 @@ const palmPair: Item = (w, r) => {
 const ITEMS = {
   hydrant: [hydrant, 0.2], bin: [bin, 0.3], pillarBox: [pillarBox, 0.26], meters: [meters, 0.9], planter: [planter, 0.65], hoops: [hoops, 1.1],
   boxSign: [boxSign, 0.25], news: [news, 0.8], directions: [directions, 0.1], crates: [crates, 0.65], cans: [cans, 0.75], truck: [truck, 0.35],
-  cabinet: [cabinet, 0.5], barriers: [barriers, 1.3], gasCage: [gasCage, 0.65], kept: [kept, 0.6], stools: [stools, 0.5], board: [board, 0.35], tubs: [tubs, 0.7], palm: [palm, 0.4], palmPair: [palmPair, 0.7],
+  cabinet: [cabinet, 0.5], barriers: [barriers, 1.3], gasCage: [gasCage, 0.65], kept: [kept, 0.6], stools: [stools, 0.5], board: [board, 0.35], tubs: [tubs, 0.7], palm: [palm, 0.4], palmPair: [palmPair, 0.7], pylon: [pylon, 0.32], bowl: [bowl, 0.45], bed: [bed, 1.15], ledge: [ledge, 1], taxis: [taxis, 1.4],
 } as const satisfies Record<string, readonly [Item, number]>;
 type Kind = keyof typeof ITEMS;
 const NAMES = Object.keys(ITEMS) as Kind[];
@@ -222,26 +225,26 @@ const BY_CHARACTER: Record<Character, readonly Kind[]> = {
   wide: ['meters', 'directions', 'hydrant', 'bin', 'news', 'cabinet', 'barriers', 'pillarBox'],
 };
 /** Things only one district has. */
-const OWN: Partial<Record<StyleId, readonly Kind[]>> = { 5: ['palm', 'palmPair'] };
+const OWN: Partial<Record<StyleId, readonly Kind[]>> = { 2: ['pylon', 'bowl', 'bed', 'ledge', 'taxis'], 5: ['palm', 'palmPair'] };
 /** Things a district has no use for. */
 const NEVER: Record<StyleId, readonly Kind[]> = {
   0: [],
   1: ['meters', 'news', 'barriers', 'directions'],
-  2: ['gasCage', 'stools', 'tubs', 'kept', 'cans'],
+  2: ['gasCage', 'stools', 'tubs', 'kept', 'cans', 'barriers'],
   3: ['meters', 'board', 'planter', 'news', 'pillarBox'],
   4: ['meters', 'news', 'gasCage', 'barriers'],
   5: ['gasCage', 'cans', 'barriers', 'kept'],
 };
 
-/** What stands beside each of up to two kerbs in every cell. */
+/** What stands in each of up to four places at the kerbs of every cell. */
 export const kerbItemsOf = perDistrict((grid, style) => {
   const n = grid.cellCount;
   const { centers } = grid;
-  const twice = Float32Array.from({ length: n * 4 }, (_, i) => centers[i % (n * 2)]!);
+  const places = Float32Array.from({ length: n * 8 }, (_, i) => centers[i % (n * 2)]!);
   const ids = Object.fromEntries(CHARACTERS.map((c) => [c, [...(OWN[style] ?? []), ...BY_CHARACTER[c].filter((k) => !NEVER[style].includes(k))].map((k) => NAMES.indexOf(k))])) as Record<Character, number[]>;
-  const kinds = spread(twice, (i) => ids[characterAt(style, twice[i * 2]!, twice[i * 2 + 1]!)], 850, 16);
-  return (cell: number, run: number): { draw: Item; half: number } => {
-    const [draw, half] = ITEMS[NAMES[kinds[cell + (run & 1) * n]!]!];
+  const kinds = spread(places, (i) => ids[characterAt(style, places[i * 2]!, places[i * 2 + 1]!)], 850, 16);
+  return (cell: number, place: number): { draw: Item; half: number } => {
+    const [draw, half] = ITEMS[NAMES[kinds[cell + place * n]!]!];
     return { draw, half };
   };
 });

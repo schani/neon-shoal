@@ -7,36 +7,38 @@ import { clustersOf } from './clutter';
 import { edgeIn } from './frames';
 import { blocked, facing, ring } from './gather';
 import { kerbItemsOf } from './kerbItems';
-import { downlight, HALOGEN } from './lamps';
+import { downlight, HALOGEN, LED } from './lamps';
 import type { Paving } from './paving';
 import { posts } from './posts';
 import { quayUse } from './quay';
 import { harbourLight, quayside } from './quayEdge';
 import { pitchesOf, STALL, stall } from './stalls';
 
-/** Districts with cars worth keeping off the pavement, with scooters at the kerb, and with street sweepers. */
-const BOLLARDS = new Set<StyleId>([0, 2, 5]);
+/** Districts with scooters at the kerb, and with street sweepers. */
 const PARKED = new Set<StyleId>([0, 1, 5]);
 const TIDY = new Set<StyleId>([2]);
 /** A deck with this many models on it gets nothing more at its kerbs and in its joints. */
 const FULL = 16;
 
-/** How much of everything a street has: shares of the corners, quays and kerbs that are taken, stalls, scooters, works, sheets of litter. */
+/** How much of everything a street has: shares of the corners, quays, kerbs and middles of squares that are taken, stalls, scooters, works, sheets of litter. */
 interface Fill {
   corner: number;
   quay: number;
   kerb: number;
+  square: number;
   stall: number;
   scooter: number;
   works: number;
   litter: number;
 }
-const FILL: Record<Character | 'passage', Fill> = {
-  living: { corner: 0.8, quay: 0.65, kerb: 0.45, stall: 0.2, scooter: 0.38, works: 0.03, litter: 3 },
-  market: { corner: 0.95, quay: 0.8, kerb: 0.75, stall: 0.95, scooter: 0.24, works: 0, litter: 6 },
-  service: { corner: 0.92, quay: 0.5, kerb: 0.6, stall: 0.05, scooter: 0.2, works: 0.08, litter: 5 },
-  wide: { corner: 0.5, quay: 0.45, kerb: 0.3, stall: 0.15, scooter: 0.1, works: 0.05, litter: 1 },
-  passage: { corner: 0.95, quay: 0.3, kerb: 0.85, stall: 0.3, scooter: 0.45, works: 0, litter: 4 },
+const FILL: Record<Character | 'avenue' | 'passage', Fill> = {
+  living: { corner: 0.8, quay: 0.65, kerb: 0.45, square: 0.39, stall: 0.2, scooter: 0.38, works: 0.03, litter: 3 },
+  market: { corner: 0.95, quay: 0.8, kerb: 0.75, square: 0.92, stall: 0.95, scooter: 0.24, works: 0, litter: 6 },
+  service: { corner: 0.92, quay: 0.5, kerb: 0.6, square: 0.28, stall: 0.05, scooter: 0.2, works: 0.08, litter: 5 },
+  wide: { corner: 0.5, quay: 0.45, kerb: 0.3, square: 0.35, stall: 0.15, scooter: 0.1, works: 0.05, litter: 1 },
+  /** The centre keeps a row of things along its kerbs. */
+  avenue: { corner: 0.9, quay: 0.8, kerb: 0.95, square: 0.85, stall: 0.12, scooter: 0, works: 0.03, litter: 0 },
+  passage: { corner: 0.95, quay: 0.3, kerb: 0.85, square: 0, stall: 0.3, scooter: 0.45, works: 0, litter: 4 },
 };
 
 /** Lamp posts and bollards round the corner of a street. */
@@ -118,7 +120,8 @@ export function furnish(w: MeshWriter, c: DeckCtx, p: Paving): void {
   for (let k = 0; k < 4; k++) if (c.edges[k] === 'open') quayside(w, c, k);
   posts(w, c, p);
   if (c.reserved) return;
-  const fill = FILL[c.covered && c.headroom < 9 ? 'passage' : characterAt(c.style, c.cx, c.cz)];
+  const character = characterAt(c.style, c.cx, c.cz);
+  const fill = FILL[c.covered && c.headroom < 9 ? 'passage' : c.style === 2 && (character === 'wide' || character === 'living') ? 'avenue' : character];
   const width = new Width(c, p);
   const sold = trade(w, c, width, fill);
   const taken = sold ?? works(w, c, p, width, fill);
@@ -154,7 +157,7 @@ function trade(w: MeshWriter, c: DeckCtx, width: Width, fill: Fill): number | nu
 
 /** Out on a square: a stall, or something to sit on. */
 function island(w: MeshWriter, c: DeckCtx, bound: readonly boolean[], width: Width, fill: Fill): void {
-  if (c.crnd(250) > 0.25 + fill.stall * 0.7 || c.covered) return;
+  if (c.crnd(250) > fill.square || c.covered) return;
   // Rows run the same way over the whole square, with an aisle in front of each.
   const row = stretchAt(c.cx, c.cz, 40, 12) * Math.PI;
   const turned = (k: number) => Math.abs(Math.cos(row) * (c.foot[((k + 1) & 3) * 2]! - c.foot[k * 2]!) + Math.sin(row) * (c.foot[((k + 1) & 3) * 2 + 1]! - c.foot[k * 2 + 1]!));
@@ -162,11 +165,23 @@ function island(w: MeshWriter, c: DeckCtx, bound: readonly boolean[], width: Wid
   const l = edgeIn(w, c.foot, k, DECK_Y);
   const sells = c.crnd(253) < fill.stall;
   const kind = sells ? null : clustersOf(c.town.grid, c.style).place(c.town.grid.quads[c.cell * 4]!);
-  const { wide, deep } = kind ?? STALL;
   // Hugging one corner, the same as whatever stands back to back with it, it leaves the way round open.
   const [u, v] = [k, (k + 1) & 3].map((i) => (bound[i] ? 0 : 1) + hash(c.town.grid.quads[c.cell * 4 + i]!, 7, 815)) as [number, number];
-  const x = u < v ? 0.05 : l - wide - 0.05;
-  if ((!sells && !kind) || l < wide + LANE + (u < 1 && v < 1 ? 0.5 : 0) || !width.take(k, 0.12 + deep, x, x + wide)) return;
+  const spot = (wide: number, deep: number): number | null => {
+    const x = u < v ? 0.05 : l - wide - 0.05;
+    return l >= wide + LANE + (u < 1 && v < 1 ? 0.5 : 0) && width.take(k, 0.12 + deep, x, x + wide) ? x : null;
+  };
+  const { wide, deep } = kind ?? STALL;
+  const x = kind || sells ? spot(wide, deep) : null;
+  if (x === null) {
+    if (fill !== FILL.avenue) return;
+    const { half, draw } = kerbItemsOf(c.town.grid, c.style)(c.cell, 0);
+    const at = spot(half * 2, 0.5);
+    if (at === null) return;
+    w.translate(at + half, 0, 0.37);
+    blocked(w, -half, -0.22, half, 0.22);
+    return draw(w, (i) => c.crnd(1300 + i));
+  }
   if (!kind) {
     w.translate(x + wide / 2, 0, 0.12);
     return stall(w, pitchesOf(c.town.grid, c.style)[c.cell]!, c.crnd(243));
@@ -193,6 +208,7 @@ function atWall(w: MeshWriter, c: DeckCtx, k: number, width: Width, fill: Fill, 
   if (c.covered) for (const t of [0.1, 0.75]) w.anchor('shelter', from + (l - 0.9 - from) * t, 0, 0.1);
   else if (c.frnd(k, 162) < 0.4) w.anchor('lean', from + (l - 0.9 - from) * c.frnd(k, 163), 0, 0.02);
   else if (c.frnd(k, 162) < 0.52) facing(w, 'drop', from + (l - 0.9 - from) * c.frnd(k, 163), 0.45);
+  else if (c.style === 2 && c.frnd(k, 162) < 0.68) w.anchor('guard', from + (l - 0.9 - from) * c.frnd(k, 163), 0, 0.15);
   else if (c.frnd(k, 162) < 0.7 && l - from > 1.4) {
     const x = from + 0.5 + (l - from - 1.4) * c.frnd(k, 163);
     // Butts go into a tin on the wall.
@@ -217,14 +233,18 @@ function place(w: MeshWriter, c: DeckCtx, k: number, width: Width, fill: Fill, s
   kind.draw(w, (i) => c.frnd(k, 1300 + i));
 }
 
-/** Kinds of bollard, one to a stretch of street: height, radius, material, tint, and whether a band runs round it. */
+/** Kinds of bollard, one to a stretch of street: height, radius, material, tint, and whether a band runs round it, or a lamp. */
 const BOLLARD_KINDS = [
   [0.9, 0.055, Mat.steel, 0xa9adb0, true],
   [0.7, 0.13, Mat.concrete, 0x8a8880, false],
   [0.95, 0.07, Mat.chippedPaint, 0x2f3437, true],
   [0.8, 0.05, Mat.plastic, 0xb0602c, true],
   [1, 0.045, Mat.chippedPaint, 0x9a8436, false],
+  [0.88, 0.06, Mat.metal, 0x24272a, 'lamp'],
+  [0.6, 0.085, Mat.steel, 0xa9adb0, 'lamp'],
 ] as const;
+/** Those of districts with cars worth keeping off the pavement. */
+const BOLLARDS: Partial<Record<StyleId, readonly number[]>> = { 0: [0, 1, 2, 3, 4], 2: [5, 0, 6], 5: [0, 1, 2, 3, 4] };
 
 /** Bollards where cars might mount a corner; one thing or another beside the kerb; scooters left in the gutter. */
 function kerbside(w: MeshWriter, c: DeckCtx, p: Paving, width: Width, fill: Fill, taken: number | null): void {
@@ -234,22 +254,25 @@ function kerbside(w: MeshWriter, c: DeckCtx, p: Paving, width: Width, fill: Fill
     if (closed) return;
     const s = c.crnd(180 + points[0]!.side);
     const round = points.every((r) => r.side < 0 || plan.sides[r.side] === 'joined');
-    if (round && width.calm && BOLLARDS.has(c.style) && s < 0.6) bollards(w, c, p, points);
+    if (round && width.calm && s < 0.6) bollards(w, c, p, points);
     const run = points.filter((r) => r.side >= 0 && plan.sides[r.side] === 'wall' && r.side !== taken);
     if (run.length < 3) return;
-    const t = c.crnd(182 + n);
-    if (t < fill.kerb && w.props.length < FULL) {
-      const r = run[1 + Math.floor((t / fill.kerb) * (run.length - 2))]!;
+    const row = fill.kerb > 0.9 ? 2 : 1;
+    for (let j = 0; j < row; j++) {
+      const t = c.crnd(j ? 260 + n : 182 + n);
+      if (t >= fill.kerb || w.props.length >= FULL) continue;
+      const r = run[1 + Math.floor(((j + t / fill.kerb) / row) * (run.length - 2))]!;
       const l = Math.hypot(r.ox, r.oz) || 1;
       const [x, z] = [r.x - (r.ox / l) * 0.4, r.z - (r.oz / l) * 0.4];
-      const { half, draw } = kerbItemsOf(c.town.grid, c.style)(c.cell, n);
+      const { half, draw } = kerbItemsOf(c.town.grid, c.style)(c.cell, (n & 1) + j * 2);
       const u = width.along(r.side, x, z);
       if (width.take(r.side, width.depth(r.side, x, z) + 0.22, u - half, u + half)) {
         w.frame(x, DECK_Y + plan.walkway(x, z), z, r.oz / l, -r.ox / l);
         blocked(w, -half, -0.22, half, 0.22);
-        draw(w, (i) => c.crnd(700 + n * 50 + i));
+        draw(w, (i) => c.crnd(700 + (n + j * 4) * 50 + i));
       }
     }
+    if (row > 1 && !round) bollards(w, c, p, run, 2);
     if (s > fill.scooter || w.props.length > FULL || !PARKED.has(c.style)) return;
     for (let i = 0; i < (s < fill.scooter * 0.3 ? 2 : 1); i++) {
       const r = run[Math.min(run.length - 1, Math.floor(run.length / 2) + i)]!;
@@ -265,15 +288,21 @@ function kerbside(w: MeshWriter, c: DeckCtx, p: Paving, width: Width, fill: Fill
 }
 
 /** A row along the kerb; here and there one leans or has gone. */
-function bollards(w: MeshWriter, c: DeckCtx, p: Paving, points: readonly Rim[]): void {
-  const [h, r, mat, tint, band] = BOLLARD_KINDS[Math.floor(stretchAt(c.cx, c.cz, 22, 4) * BOLLARD_KINDS.length)]!;
-  p.along(points, 1.35, (a, _, i) => {
+function bollards(w: MeshWriter, c: DeckCtx, p: Paving, points: readonly Rim[], step = 1.35): void {
+  const kinds = BOLLARDS[c.style];
+  if (!kinds) return;
+  const [h, r, mat, tint, band] = BOLLARD_KINDS[kinds[Math.floor(stretchAt(c.cx, c.cz, 22, 4) * kinds.length)]!]!;
+  p.along(points, step, (a, _, i) => {
     const s = c.crnd(220 + i);
     if (!i || s < 0.1) return;
     const [x, z] = [a.x - a.ox * 0.3, a.z - a.oz * 0.3];
+    if (w.anchors.some((b) => b.kind === 'block' && Math.hypot(b.x - x, b.z - z) < b.size + 0.3)) return;
     w.frame(x, DECK_Y + p.plan.walkway(x, z), z).rotate('z', s > 0.88 ? (s - 0.94) * 4 : 0).stream('detail').surface(mat, tint, { wear: 0.8 });
     w.anchor('block', 0, 0, 0, r).cylinder(0, 0, 0, h, r, r * 0.92, 9, 'none').cylinder(0, h, 0, h + r * 0.6, r * 0.92, r * 0.5, 9, 'top');
-    if (band) w.surface(Mat.metal, 0xb8b6aa, { wear: 0.7 }).cylinder(0, h * 0.8, 0, h * 0.88, r + 0.003, r + 0.003, 9, 'none');
+    if (band === 'lamp') {
+      w.stream('core').surface(Mat.neon, LED, { glow: 0.5 }).cylinder(0, h - 0.13, 0, h - 0.04, r + 0.003, r + 0.003, 10, 'none');
+      if (i % 2) w.light('point', 0, h - 0.08, 0, { color: LED, power: 24, w: 0.12, shadow: 0.2, range: 4.5 });
+    } else if (band) w.surface(Mat.metal, 0xb8b6aa, { wear: 0.7 }).cylinder(0, h * 0.8, 0, h * 0.88, r + 0.003, r + 0.003, 9, 'none');
   });
 }
 

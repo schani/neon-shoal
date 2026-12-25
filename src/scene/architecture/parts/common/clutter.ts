@@ -1,6 +1,7 @@
 import { CATALOG, Mat, type MeshWriter, type PropName, screenSeed } from '../../../../engine';
 import type { StyleId } from '../../../../model';
 import { type Character, CHARACTERS, characterAt } from './character';
+import { granite, guardPost, kiosk, sculpture, taxiStand } from './downtown';
 import { AQUA_TUBE, downlight, HALOGEN, nits, ROSE_TUBE, TUNGSTEN } from './lamps';
 import { at } from './frames';
 import { facing, queue, ring } from './gather';
@@ -764,7 +765,7 @@ const ashtray: Cluster = {
   },
 };
 
-const CLUSTERS = { machines, rubbish, delivery, kitchen, bikes, cabinets, pots, supper, drums, pallets, generator, shut, planterBench, shrubs, cart, terrace, bar, basin, trough, booth, shelter, notices, movedOut, repair, altar, decorators, collector, game, rack, trolley, barrels, greens, clothes, lockers, cableDrum, welder, wok, scooters, picnic, ashtray } as const satisfies Record<string, Cluster>;
+const CLUSTERS = { machines, rubbish, delivery, kitchen, bikes, cabinets, pots, supper, drums, pallets, generator, shut, planterBench, shrubs, cart, terrace, bar, basin, trough, booth, shelter, notices, movedOut, repair, altar, decorators, collector, game, rack, trolley, barrels, greens, clothes, lockers, cableDrum, welder, wok, scooters, picnic, ashtray, granite, sculpture, guardPost, taxiStand, kiosk } as const satisfies Record<string, Cluster>;
 type Kind = keyof typeof CLUSTERS;
 const NAMES = Object.keys(CLUSTERS) as Kind[];
 /** Groups further apart than this may be alike, metres. */
@@ -786,10 +787,10 @@ const CORNERS: Pools = {
     wide: ['pots', 'bikes', 'machines', 'game', 'altar', 'rubbish', 'shut'],
   },
   2: {
-    living: ['ashtray', 'notices', 'shrubs', 'machines', 'lockers', 'booth', 'planterBench', 'bikes', 'pots'],
-    market: ['machines', 'shrubs', 'lockers', 'clothes', 'pots', 'barrels', 'booth'],
-    service: ['ashtray', 'cabinets', 'delivery', 'lockers', 'rack', 'trolley', 'rubbish'],
-    wide: ['ashtray', 'notices', 'shrubs', 'lockers', 'cabinets', 'booth', 'machines', 'bikes', 'decorators'],
+    living: ['granite', 'guardPost', 'kiosk', 'ashtray', 'shrubs', 'machines', 'lockers', 'taxiStand', 'bikes', 'pots'],
+    market: ['kiosk', 'granite', 'machines', 'shrubs', 'lockers', 'clothes', 'taxiStand', 'booth'],
+    service: ['guardPost', 'ashtray', 'cabinets', 'delivery', 'lockers', 'rack', 'trolley', 'rubbish'],
+    wide: ['granite', 'guardPost', 'taxiStand', 'kiosk', 'ashtray', 'notices', 'shrubs', 'booth', 'machines', 'bikes'],
   },
   3: {
     living: ['ashtray', 'notices', 'drums', 'game', 'bikes', 'machines', 'trolley', 'repair'],
@@ -821,10 +822,10 @@ const PLACES: Pools = {
     wide: ['planterBench', 'cart', 'supper', 'scooters', 'pots', 'picnic'],
   },
   2: {
-    living: ['planterBench', 'shrubs', 'terrace', 'cart', 'bikes', 'shelter'],
-    market: ['cart', 'terrace', 'planterBench', 'shrubs', 'clothes', 'greens', 'bikes'],
+    living: ['granite', 'sculpture', 'terrace', 'cart', 'kiosk', 'planterBench', 'shelter', 'taxiStand'],
+    market: ['cart', 'terrace', 'kiosk', 'granite', 'shrubs', 'clothes', 'greens', 'bikes'],
     service: ['cabinets', 'shrubs', 'delivery', 'scooters', 'decorators', 'planterBench', 'trolley'],
-    wide: ['shelter', 'planterBench', 'shrubs', 'bikes', 'terrace', 'lockers', 'scooters'],
+    wide: ['granite', 'sculpture', 'taxiStand', 'cart', 'shelter', 'kiosk', 'terrace', 'planterBench', 'bikes'],
   },
   3: {
     living: ['supper', 'game', 'pallets', 'bikes', 'planterBench', 'drums'],

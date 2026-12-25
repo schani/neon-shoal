@@ -1,4 +1,4 @@
-import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, Mat, MeshWriter } from '../../engine';
+import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, Mat, MeshWriter, STEPS } from '../../engine';
 import {
   type CornerKind,
   cornerInset,
@@ -14,6 +14,8 @@ import {
   roomStyle,
   roomSwatch,
   type Town,
+  TURNS,
+  turnsOf,
   type Wall,
   WALL_INSET,
   walls,
@@ -253,7 +255,13 @@ export class Architecture {
     const style = STYLE_BUILDERS[ctx.style]!;
     const open = !town.has(cell, level + 1);
 
+    const turn = turnsOf(town.grid)[cell]!;
+    let first = true;
+    w.signs.names.clear();
     for (const found of walls(town, cell, level)) {
+      // The drawn signs belong on the first wall of the two lowest storeys.
+      w.signs.next = turn + TURNS * (first && level > 0 && level < 3 ? level - 1 : 2 + ((level * 7 + found.edge * 8) % (STEPS - 2)));
+      first = false;
       const wall = this.placed(found, ctx.foot);
       const lk = (wall.edge + 1) % 4;
       const rk = wall.edge;
@@ -292,6 +300,7 @@ export class Architecture {
       const covered = lid < LEVELS;
       const headroom = covered ? levelBase(lid) - y : 100;
       w.stream('core').frame(ctx.cx, y, ctx.cz);
+      w.signs.next = turn + TURNS * (2 + ((level * 7 + 5) % (STEPS - 2)));
       if (level === 0) {
         const deck = { ...ctx, edges, covered, headroom, reserved };
         style.deck(w, deck);

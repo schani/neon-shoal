@@ -197,6 +197,7 @@ describe('a furnished town', () => {
     expect(n('game')).toBeGreaterThan(0.02);
     expect(n('stop')).toBeGreaterThan(0.05);
     expect(n('drop')).toBeGreaterThan(0.1);
+    expect(n('guard')).toBeGreaterThan(0.01);
   }, SLOW);
 
   it('hangs canvas above the heads of walkers', () => {
