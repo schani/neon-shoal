@@ -48,7 +48,8 @@ export function underside(w: MeshWriter, c: UnderCtx, look: UnderLook): void {
     const l = edgeIn(w, c.foot, k, c.y);
     w.stream('core').surface(beam, look.beam, { wear: 0.8 });
     const reach = Math.min(1.5, c.gap * 0.42);
-    for (const x of [l * 0.22, l * 0.78]) bracket(w, x, reach, wooden);
+    // Near the corners, clear of windows.
+    for (const x of [0.3, l - 0.3]) bracket(w, x, reach, wooden);
   }
 
   if (c.below === 'deck' && c.gap < 8) posts(w, c, look, beam, wooden);
