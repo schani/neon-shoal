@@ -2,6 +2,9 @@ import { Euler, Vector3 } from 'three/webgpu';
 import { copyPose, createPose, type Pose } from './pose';
 import { clamp, Damped } from './smooth';
 
+/** Metres from the middle that the camera may go, short of the ships at anchor. */
+const RANGE = 230;
+
 /** Photographer's camera: flies anywhere, rolls, changes lens. */
 export class FreeRig {
   readonly pose: Pose = createPose();
@@ -10,6 +13,7 @@ export class FreeRig {
   roll = 0;
   focus = 60;
   cuts = 0;
+  private range = RANGE;
   private readonly position = new Vector3();
   private readonly velocity = new Vector3();
   private readonly euler = new Euler(0, 0, 0, 'YXZ');
@@ -22,6 +26,7 @@ export class FreeRig {
   start(from: Pose): void {
     copyPose(this.pose, from);
     this.position.copy(from.position);
+    this.range = Math.max(RANGE, Math.hypot(from.position.x, from.position.z));
     this.velocity.set(0, 0, 0);
     this.euler.setFromQuaternion(from.rotation, 'YXZ');
     this.wantYaw = this.euler.y;
@@ -50,7 +55,7 @@ export class FreeRig {
     this.position.addScaledVector(this.velocity, dt);
     this.position.y = clamp(this.position.y, 0.6, 260);
     const r = Math.hypot(this.position.x, this.position.z);
-    if (r > 420) this.position.multiply(new Vector3(420 / r, 1, 420 / r));
+    if (r > this.range) this.position.multiply(new Vector3(this.range / r, 1, this.range / r));
     this.pose.position.copy(this.position);
     this.pose.fov = this.fov;
     this.pose.focus = this.focus;

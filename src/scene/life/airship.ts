@@ -40,7 +40,10 @@ export class Airship {
     const z = chart.cz + Math.sin(this.angle) * r;
     // Rises over anything tall in its way, long before reaching it.
     let roof = 0;
-    for (let i = 0; i < 6; i++) roof = Math.max(roof, chart.roofAt(chart.cx + Math.cos(this.angle + i * 0.1) * r, chart.cz + Math.sin(this.angle + i * 0.1) * r));
+    for (let i = 0; i < 6; i++) {
+      const at = [chart.cx + Math.cos(this.angle + i * 0.1) * r, chart.cz + Math.sin(this.angle + i * 0.1) * r] as const;
+      roof = Math.max(roof, chart.roofAt(...at), engine.farShore.roofAt(...at));
+    }
     this.climb.update(Math.max(0, roof + 18 - over), dt, 0.35);
     const y = over + this.climb.value + Math.sin(G.time.value * 0.3) * 0.7 + (1 - craft.presence) * 60;
     attitude(craft.matrix, x, y, z, Math.atan2(-Math.sin(this.angle), Math.cos(this.angle)), this.climb.velocity * 0.12, -0.03 + 0.012 * Math.sin(G.time.value * 0.23));

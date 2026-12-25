@@ -107,8 +107,8 @@ export class Game implements GameApi {
   private readonly focus = new Focus();
   /** The view is being moved with keys or sticks. */
   private turning = false;
-  /** Platforms that would make a first street. */
-  private lane: readonly number[] = [];
+  /** Platforms that would make a first street, once that is wanted. */
+  private lane: readonly number[] | null = null;
   /** The camera is still ours to move. */
   private framed = false;
   private readonly found: Set<FormationKind>;
@@ -705,8 +705,8 @@ export class Game implements GameApi {
     const { town, builder } = this;
     const { lesson } = this.view;
     if (this.view.uiHidden) return null;
-    if (lesson === 'street' && !this.lane.length) this.lane = lane(town, STREET, (cell) => this.sight(cell));
-    const next = lesson === 'street' ? this.lane[Math.floor(this.coach.shown / STRIDE)] : undefined;
+    if (lesson === 'street') this.lane ??= lane(town, STREET, (cell) => this.sight(cell));
+    const next = lesson === 'street' ? this.lane?.[Math.floor(this.coach.shown / STRIDE)] : undefined;
     const at =
       lesson === 'platform' && !town.roomCount() ? { cell: town.grid.cellAt(0, 0), level: 0 } : lesson === 'room' && town.top(builder.plot) === 0 ? { cell: builder.plot, level: 1 } : next !== undefined ? { cell: next, level: 0 } : null;
     return at && { ...at, mode: 'add', color: roomSwatch(packRoom(this.view.style, this.view.hue)).neon, calling: true };
@@ -780,7 +780,7 @@ export class Game implements GameApi {
     this.foresight.reset();
     this.people = [];
     this.focus.built();
-    this.lane = [];
+    this.lane = null;
     this.book.observe(formations, () => this.scene.fields, edits);
     if (!this.quiet) {
       if (!this.retracing) {

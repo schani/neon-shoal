@@ -1,7 +1,7 @@
 import type { GameView, Lesson } from '../../game';
 import type { Ui } from '../core/context';
+import { attr, h, hex } from '../core/dom';
 import { roomName } from './lens';
-import { h, hex } from '../core/dom';
 
 type Line = readonly [key: string, what: string];
 
@@ -36,22 +36,20 @@ const LINES: Record<GameView['device'], Record<Lesson, Line>> = {
 export function mountCoach(ui: Ui): void {
   const key = h('kbd');
   const text = h('span');
-  const el = h('p.coach.plate.dock', { role: 'status' }, key, text);
-  const place = h('span');
   const who = h('span.probe-who');
-  const about = h('p.coach.plate.dock', { 'aria-hidden': 'true' }, place, who);
-  ui.root.append(el, about);
-  ui.store.watch((v) => (v.mode === 'build' && !v.uiHidden && !v.lens && v.lesson ? LINES[v.device][v.lesson] : null), (line) => {
-    el.hidden = !line;
-    if (line) [key.textContent, text.textContent] = line;
-  });
-  ui.store.watch((v) => (v.mode === 'build' && !v.uiHidden && !v.lens && !v.lesson ? v.probe : null), (p) => {
-    about.hidden = !p;
-    if (!p) return;
-    place.textContent = roomName(p);
-    who.hidden = !p.who;
-    if (!p.who) return;
-    who.textContent = `${p.who.name} ${p.who.happy ? 'lives here' : 'is restless here'}`;
-    who.style.setProperty('--c', hex(p.who.color));
+  const el = h('p.coach.plate.dock', { role: 'status' }, key, text, who);
+  ui.root.append(el);
+  ui.store.watch((v) => (v.mode !== 'build' || v.uiHidden || v.lens ? null : v.lesson ? LINES[v.device][v.lesson] : v.probe), (now) => {
+    el.hidden = !now;
+    if (!now) return;
+    const probe = 'room' in now ? now : null;
+    attr(el, 'aria-live', probe ? 'off' : 'polite');
+    key.hidden = !!probe;
+    who.hidden = !probe?.who;
+    if ('room' in now) text.textContent = roomName(now);
+    else [key.textContent, text.textContent] = now;
+    if (!probe?.who) return;
+    who.textContent = `${probe.who.name} ${probe.who.happy ? 'lives here' : 'is restless here'}`;
+    who.style.setProperty('--c', hex(probe.who.color));
   });
 }

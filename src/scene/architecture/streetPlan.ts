@@ -1,4 +1,5 @@
 import { cornerInset, DECK_Y, type Grid, hash, roomStyle, type StyleId, type Town, WALL_INSET } from '../../model';
+import { smooth } from '../rig/smooth';
 
 /** How a district lays its streets, metres. */
 interface Profile {
@@ -94,10 +95,6 @@ export function postMayStand({ quads, vertCells }: Grid, v: number): boolean {
   });
 }
 
-const smooth = (a: number, b: number, v: number): number => {
-  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /** Slow noise over the ground, 0..1. */
 export function swell(x: number, z: number): number {
