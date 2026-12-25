@@ -341,7 +341,7 @@ export const stairwell: Draw = (w, c, o, f) => {
   batten(w, m, Math.min(y1, 2.9), back - 0.18, Math.min(0.6, o.x1 - o.x0 - 0.1), { glow: 0.42, mode: o.r(2) < 0.1 ? 2 : 0, light: c.level < 10 });
 };
 
-export const terraceDoor: Draw = (w, _c, o, f) => doorUnit(w, o, mixColor(f.paint, 0x6a6a64, 0.3), o.r(20) < 0.5 ? 0xffd2a0 : FLUORESCENT, o.z, o.reveal);
+export const terraceDoor: Draw = (w, c, o, f) => doorUnit(w, c, o, mixColor(f.paint, 0x6a6a64, 0.3), o.r(20), o.z, o.reveal);
 
 /** Tall light between two fins, with a panel below it. */
 export const fin: Draw = (w, _c, o, f) => {

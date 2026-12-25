@@ -503,7 +503,7 @@ export class People {
     if (spots && rng.chance(0.4)) {
       const s = spots[rng.int(spots.length)]!;
       if (!s.taken && s.kind !== 'stall' && s.kind !== 'counter') {
-        this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : s.kind === 'browse' ? 'browse' : rng.chance(0.5) ? 'phone' : 'idle', 14 + rng.next() * 30);
+        this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : s.kind === 'browse' ? 'browse' : s.why === 'smokers' ? 'smoke' : rng.chance(0.5) ? 'phone' : 'idle', 14 + rng.next() * 30);
         s.taken = true;
         Object.assign(p, { spot: s, tx: s.x, tz: s.z, face: s.yaw });
         return;

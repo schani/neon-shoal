@@ -33,7 +33,7 @@ interface LampPost {
 const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
 
 /** Surface of the glowing part. */
-function lens(w: MeshWriter, { state, color }: LampLook, glow: number): void {
+export function lens(w: MeshWriter, { state, color }: LampLook, glow: number): void {
   if (state === 'dead') w.surface(Mat.plastic, 0x4b4d49, { wear: 0.9 });
   else w.surface(Mat.neon, color, { glow: state === 'flicker' ? glow * 0.55 : glow });
 }
@@ -62,7 +62,7 @@ function flatHead(w: MeshWriter, look: LampLook, y: number, z: number, length: n
 }
 
 /** Bell of enamelled steel with a bulb in it, its rim 0.18 below y. */
-function enamel(w: MeshWriter, look: LampLook, x: number, y: number, z: number, candela: number, tint = 0x2f3a36): void {
+export function enamel(w: MeshWriter, look: LampLook, x: number, y: number, z: number, candela: number, tint = 0x2f3a36): void {
   w.stream('detail').surface(Mat.metal, tint, { wear: 0.6 }).cylinder(x, y - 0.1, z, y, 0.07, 0.035, 9, 'top').cylinder(x, y - 0.18, z, y - 0.1, 0.21, 0.07, 12, 'none');
   w.surface(Mat.metal, 0xd8d2c4, { wear: 0.4 }).push().translate(x, y - 0.14, z).rotate('x', Math.PI).cylinder(0, -0.035, 0, 0.04, 0.065, 0.205, 12, 'none').pop();
   lens(w, look, 0.95);
@@ -71,7 +71,7 @@ function enamel(w: MeshWriter, look: LampLook, x: number, y: number, z: number, 
 }
 
 /** Opal globe on a collar; y is its middle. */
-function globe(w: MeshWriter, look: LampLook, x: number, y: number, z: number, r: number): void {
+export function globe(w: MeshWriter, look: LampLook, x: number, y: number, z: number, r: number): void {
   w.stream('core');
   if (look.state === 'dead') w.surface(Mat.plastic, 0x9b9a90, { wear: 0.8 });
   else w.surface(Mat.neon, look.color, { glow: look.state === 'flicker' ? 0.22 : 0.4 });

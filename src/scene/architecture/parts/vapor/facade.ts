@@ -2,7 +2,7 @@ import { Mat, type MeshWriter, SCREEN_PROGRAMMES, screenLight, screenSeed } from
 import { hash, levelBase, levelTop } from '../../../../model';
 import type { WallCtx } from '../../context';
 import { type Act, cageOver, coolerAt, grilleOver, hoodOver, painted, stain } from '../../plan';
-import { barsUp, buildingOf, cableRun, cloth, damaged, downlight, extra, face, fireEscape, FLUORESCENT, HALOGEN, holedWall, laundry, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks } from '../common';
+import { barsUp, buildingOf, cableRun, cloth, damaged, doorLight, extra, face, fireEscape, HALOGEN, holedWall, laundry, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks } from '../common';
 import { steelLetters } from './letters';
 import { body, chrome, isVapor, lit, type Look, panel, roundOf, steel, stone, trim } from './look';
 import { has, line, ring, tubeOf, tubes, upright } from './neon';
@@ -243,12 +243,9 @@ export function leaf(w: MeshWriter, k: Look, x0: number, x1: number, y1: number,
   w.decal('hands', x0 + 0.1, 0.75, x1 - 0.05, 1.45, z + 0.047, { seed }).decal('grime', x0 + 0.05, 0, x1 - 0.05, 0.5, z + 0.047, { seed, opacity: 0.8 });
 }
 
-/** Bulkhead lamp over a door, and the place people come out. */
+/** Lamp over a door, and the place people come out. */
 export function doorLamp(w: MeshWriter, c: WallCtx, x: number, y: number, seed: number): void {
-  w.stream('detail').surface(Mat.darkMetal, 0x3a3c3b, { wear: 0.8 }).box(x - 0.11, y - 0.05, 0, x + 0.11, y + 0.06, 0.06, 'k');
-  const cold = seed < 0.4;
-  lit(w, cold ? FLUORESCENT : HALOGEN, 0.42).box(x - 0.085, y - 0.035, 0.06, x + 0.085, y + 0.045, 0.12, 'k');
-  downlight(w, x, y, 0.16, cold ? FLUORESCENT : HALOGEN, c.level === 1 ? 140 : 60, 1.25, { shadow: 0.5 });
+  doorLight(w, c, x, y, 0, seed, c.level === 1 ? 140 : 60);
   w.anchor('door', x, 0, 0.7);
 }
 

@@ -1,4 +1,5 @@
 import { Mat, type MeshWriter, signSlot } from '../../../../engine';
+import { doorLight } from '../common/doorLights';
 import { choose } from '../common/variety';
 import type { Scheme } from './design';
 import { entrance } from './form';
@@ -342,8 +343,7 @@ const service: Build = (w, f, x0, x1, y1, z) => {
   w.surface(Mat.steel, 0x8a8f92, { wear: 0.5 }).rect(d - 0.4, 0.05, d + 0.4, 0.35, face - 0.194);
   w.stream('detail').box(d + (left ? 0.3 : -0.36), 0.98, face - 0.2, d + (left ? 0.36 : -0.3), 1.1, face - 0.13).stream('core');
   w.decal('hands', d - 0.48, 0.7, d + 0.48, 1.5, face - 0.2);
-  w.prop('wall_lamp_bulkhead', d, 2.45, face, { glow: 1, seed: c.rnd(8) });
-  w.light('point', d, 2.42, face + 0.3, { color: 0xffe9c8, power: 85, w: 0.2 });
+  doorLight(w, c, d, 2.45, face, c.rnd(8), 85);
   if (wide > 2.8) {
     const [a, b] = left ? [d + 0.9, Math.min(x1 - 0.2, d + 2.5)] : [Math.max(x0 + 0.2, d - 2.5), d - 0.9];
     metal(w, f.k);

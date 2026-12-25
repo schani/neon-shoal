@@ -19,7 +19,7 @@ export function terrace(w: MeshWriter, c: RoofCtx): void {
   if (ax < 1.1 || az < 1.1) return;
   const use = r(2);
   if (use < 0.42) {
-    stairHead(w, -ax + 0.9, -az + 0.95, 1.6, 1.8, 2.25, lot.second.mat, lot.second.color, lot.paint, TUNGSTEN);
+    stairHead(w, c, -ax + 0.9, -az + 0.95, 1.6, 1.8, 2.25, lot.second.mat, lot.second.color, lot.paint);
     for (let i = 0, n = 1 + Math.floor(r(3) * 2.5); i < n; i++) {
       const [x, z] = [ax - 0.6 - 1.3 * (i % 2), az - 0.6 - 1.2 * Math.floor(i / 2)];
       w.prop(r(4) < 0.5 ? 'table_bistro' : 'barrel_steel', x, 0, z, { yaw: r(5 + i), wear: 0.8 }).prop('stool_plastic', x + 0.5, 0, z + 0.1, { yaw: i }).prop('stool_plastic', x - 0.4, 0, z - 0.3, { yaw: i + 1 });

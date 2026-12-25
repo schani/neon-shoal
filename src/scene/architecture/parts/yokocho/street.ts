@@ -7,7 +7,7 @@ import {
   cableRun,
   type Choices,
   choose,
-  downlight,
+  doorLight,
   face,
   flagBanner,
   FLUORESCENT,
@@ -22,6 +22,7 @@ import {
   roller,
   roomBehind,
   shade,
+  sheltered,
   showsRoom,
   signBody,
   signSeed,
@@ -214,8 +215,7 @@ const FRONTS: Record<Trade, Draw> = {
     }
     // Lamp over the door, name beside it.
     if (h.s(34) < 0.8) {
-      w.prop('wall_lamp_shade', m, HEAD + 0.3, Math.max(0, h.z), { glow: 1, seed: r(34) });
-      downlight(w, m, HEAD + 0.18, Math.max(0, h.z) + 0.2, r(35) < 0.75 ? TUNGSTEN : 0xff6a4a, 70, 1.15, { shadow: 0.4, range: 5 });
+      doorLight(w, c, m, HEAD + 0.3, Math.max(0, h.z), r(34), 70);
     }
     w.anchor('door', m, 0, 0.7);
     menu(w, h, o, r);
@@ -372,6 +372,7 @@ function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, timber: n
   const y = Math.max(HEAD + 0.5, (holes[0]?.y1 ?? 0) + 0.36, 2.56 + drop) + r(81) * 0.12;
   const [a, b] = [h.x0 + 0.05 + 0.15 * r(90), h.x1 - 0.05 - 0.15 * r(91)];
   if (cover) pent(w, a, b, y, reach, drop, cover, cover === 'tiles' ? 0x6a6e72 : cover === 'tin' ? (r(83) < 0.5 ? 0xffffff : 0x6f7a74) : mixColor(DYES[Math.floor(r(84) * DYES.length)]!, 0x807868, 0.25), timber, r(83), z);
+  if (cover) sheltered(w, a, b);
   const under = cover ? y - drop - 0.1 : HEAD + 0.35;
   if (awake && !narrow) {
     const n = 1 + Math.floor(r(85) * 2.4);

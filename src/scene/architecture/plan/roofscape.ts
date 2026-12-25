@@ -31,7 +31,7 @@ export interface RoofLook {
   slab: number;
   paint: number;
   frame: number;
-  lamp: number;
+  roof: RoofCtx;
 }
 
 interface Thing {
@@ -228,7 +228,7 @@ function shelter(w: MeshWriter, { sx, sz, h, r }: RoofItem, k: RoofLook): void {
 }
 
 const THINGS = {
-  stairs: { width: [1.7, 2.3], depth: [2, 2.8], height: [2.2, 2.7], place: 'edge', front: 0.9, draw: (w, i, k) => stairHead(w, 0, 0, i.sx, i.sz, i.h, k.wall.mat, k.wall.color, k.paint, k.lamp) },
+  stairs: { width: [1.7, 2.3], depth: [2, 2.8], height: [2.2, 2.7], place: 'edge', front: 0.9, draw: (w, i, k) => stairHead(w, k.roof, 0, 0, i.sx, i.sz, i.h, k.wall.mat, k.wall.color, k.paint) },
   annex: { width: [2.6, 4.4], depth: [2.2, 3.4], height: [2.35, 2.9], place: 'edge', front: 0.8, draw: annex },
   storeys: { width: [2.6, 4], depth: [2.4, 3.4], height: [4.8, 5.6], place: 'edge', front: 0.8, draw: annex },
   shed: { width: [1.6, 3.2], depth: [1.5, 2.3], height: [1.95, 2.35], place: 'edge', front: 0.8, draw: (w, i, k) => shack(w, 0, 0, i.sx, i.sz, i.h, mixColor(k.paint, 0x7f7c72, 0.5), (n) => i.r(200 + n)) },

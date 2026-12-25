@@ -103,7 +103,7 @@ try {
       });
       const t0 = Date.now();
       await page.goto(`${url}?demo=${o.demo}${o.ui ? '' : '&noui'}`);
-      await page.waitForFunction('document.body.dataset.ready || document.body.dataset.error', undefined, { timeout: 240_000 });
+      await page.waitForFunction('document.body.dataset.ready || document.body.dataset.error', undefined, { timeout: 600_000 });
       console.log(`ready in ${Date.now() - t0} ms`);
       loaded = key;
     }

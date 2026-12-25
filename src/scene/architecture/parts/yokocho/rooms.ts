@@ -267,7 +267,7 @@ const band: Draw = (w, _c, o, lot) => {
 
 export const ROOMS: Record<Light, Draw> = {
   wide, lattice, small, veranda, vault, tall, strip, landing, band,
-  door: (w, _c, o, lot) => doorUnit(w, o, mixColor(lot.paint, 0x5a5248, 0.4), TUNGSTEN, o.z, o.reveal),
+  door: (w, c, o, lot) => doorUnit(w, c, o, mixColor(lot.paint, 0x5a5248, 0.4), o.r(90), o.z, o.reveal),
 };
 
 /** Reed blind let down over part of an opening. */
