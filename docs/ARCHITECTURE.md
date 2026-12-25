@@ -20,6 +20,8 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 - A *part* is one room: `cell * LEVELS + level`.
 - Randomness in geometry comes from `hash()` with stable salts, so an edit never reshuffles its neighbours.
 - Geometry goes through `MeshWriter`. `prop()` places a scanned model, `light()` records a lamp that lights surfaces directly, `emit()` adds light to the GI only.
+- Surfaces are named by what they are (`Mat` in `meshWriter.ts`); `materials/library.ts` says which scan stands behind each and how it takes tint, water and wear. Walls and slopes map from world position, so rooms join without seams. `decal()` and `groundDecal()` lay leaks, posters and road paint over anything already drawn.
+- Pictures reach the GPU through `TextureArray` (`engine/textures/`): small tier first, block-compressed by compute, the full tier later without a recompile.
 - Vents, doors, lamps, seats and other points of interest are recorded with `anchor()` and read back through `Architecture.anchors(...kinds)`.
 - Room geometry is cached: a style may look only at its context and at rooms within one level and one shared vertex.
 - Every material adds bounced light with `gi.irradiance()`. Transparent materials apply `fog.transparent()` themselves; opaque ones are fogged in post.
