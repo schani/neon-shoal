@@ -1,6 +1,6 @@
 import { StorageBufferAttribute } from 'three/webgpu';
 import { VOX_MIN } from '../gi/grid';
-import { CELL, CELL_COUNT, CELL_SLOTS, CELL_VOXELS, CELLS_X, CELLS_Y, CELLS_Z, COLUMN, COLUMN_BASE, COLUMNS, MAX_MOVING } from './lamps.wgsl';
+import { CELL, CELL_COUNT, CELL_SLOTS, CELL_VOXELS, CELLS_X, CELLS_Y, CELLS_Z, COLUMN, COLUMN_BASE, COLUMNS, INDOORS, MAX_MOVING } from './lamps.wgsl';
 import { type Light, peakIntensity } from './light';
 
 export type Point = readonly [number, number, number];
@@ -12,7 +12,7 @@ const BALL = (CELL * Math.sqrt(3)) / 2;
 const RUNS = 160;
 
 /**
- * Which lamps matter where: a world-space grid of 3 m cells, each with up to 31 lamps. World space, unlike view-space clusters,
+ * Which lamps matter where: a world-space grid of 3 m cells, each with the 23 lamps that matter most. World space, unlike view-space clusters,
  * serves every camera, the sea's mirror, the fog and the bounce tracer, and costs nothing while the city stands still.
  */
 export class LightGrid {
@@ -31,8 +31,9 @@ export class LightGrid {
 
   add(id: number): void {
     const from = this.origin(id);
-    this.each(this.lights[id]!, (cell, x, y, z) => {
-      if (this.sees(from, x * CELL_VOXELS, y * CELL_VOXELS, z * CELL_VOXELS)) this.insert(cell, id);
+    const light = this.lights[id]!;
+    this.each(light, (cell, x, y, z) => {
+      if (indoors(light, cell) || this.sees(from, x * CELL_VOXELS, y * CELL_VOXELS, z * CELL_VOXELS)) this.insert(cell, id);
     });
   }
 
@@ -58,7 +59,8 @@ export class LightGrid {
     moving.forEach((l, id) => {
       const lo = [l.x, l.z].map((v, i) => Math.max(0, Math.floor((v - l.range - VOX_MIN[i * 2]!) / COLUMN)));
       const hi = [l.x, l.z].map((v, i) => Math.min(COLUMNS - 1, Math.floor((v + l.range - VOX_MIN[i * 2]!) / COLUMN)));
-      for (let z = lo[1]!; z <= hi[1]!; z++) for (let x = lo[0]!; x <= hi[0]!; x++) array[COLUMN_BASE + (x + COLUMNS * z) * 2 + (id >> 5)]! |= (1 << (id & 31)) >>> 0;
+      for (let z = lo[1]!; z <= hi[1]!; z++)
+        for (let x = lo[0]!; x <= hi[0]!; x++) if (ahead(l, x, z)) array[COLUMN_BASE + (x + COLUMNS * z) * 2 + (id >> 5)]! |= (1 << (id & 31)) >>> 0;
     });
   }
 
@@ -110,7 +112,7 @@ export class LightGrid {
     this.crowded.delete(cell);
     const corner = place(cell).map((v) => v * CELL_VOXELS) as [number, number, number];
     this.lights.forEach((l, id) => {
-      if (l && id >= MAX_MOVING && reaches(l, x, y, z) && this.sees(this.origin(id), ...corner)) this.insert(cell, id);
+      if (l && id >= MAX_MOVING && reaches(l, x, y, z) && (indoors(l, cell) || this.sees(this.origin(id), ...corner))) this.insert(cell, id);
     });
   }
 
@@ -136,6 +138,25 @@ export class LightGrid {
 
 const place = (cell: number): Point => [cell % CELLS_X, Math.floor(cell / CELLS_X) % CELLS_Y, Math.floor(cell / (CELLS_X * CELLS_Y))];
 const centre = (cell: number): Point => place(cell).map((v, i) => VOX_MIN[i]! + (v + 0.5) * CELL) as [number, number, number];
+
+/** Whether a beam may cross a column, seen from above. */
+function ahead(l: Light, x: number, z: number): boolean {
+  const level = Math.hypot(l.dir[0], l.dir[2]);
+  // Steep beams spread to every side of the point below them.
+  if (l.kind !== 'spot' || Math.atan2(level, Math.abs(l.dir[1])) < l.angle + 0.1) return true;
+  const dx = VOX_MIN[0] + (x + 0.5) * COLUMN - l.x;
+  const dz = VOX_MIN[2] + (z + 0.5) * COLUMN - l.z;
+  const along = (dx * l.dir[0] + dz * l.dir[2]) / level;
+  const side = Math.sqrt(Math.max(0, dx * dx + dz * dz - along * along));
+  const spread = Math.min(1.5, Math.atan(Math.tan(Math.min(1.5, l.angle)) / level));
+  return side * Math.cos(spread) - along * Math.sin(spread) < COLUMN * Math.SQRT1_2;
+}
+
+/** Whether a cell touches the room a lamp hangs in. */
+const indoors = (l: Light, cell: number): boolean => {
+  const c = centre(cell);
+  return [l.x, l.y, l.z].reduce((sum, v, i) => sum + Math.max(0, Math.abs(v - c[i]!) - CELL / 2) ** 2, 0) < INDOORS ** 2;
+};
 
 /** Whether light may fall on the cell around a point: inside the range, and in front of or within the cone of one-sided lamps. */
 function reaches(l: Light, x: number, y: number, z: number): boolean {
