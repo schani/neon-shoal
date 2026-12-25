@@ -66,7 +66,8 @@ export function dress(crowd: Crowd, i: number, avatar: Avatar, look: Look, seed:
   const upper = linear(r.chance(0.2) ? r.pick(FADED) : r.pick(DARK));
   const lower = linear(r.pick(LEGS));
   const grey = r.range(0.75, 1.15);
-  crowd.paint(i, Paint.upper, uniform || keep < 0.25 ? [grey, grey, grey] : dye(upper, avatar.tones[0]!), 1);
+  const loud = Math.max(...avatar.tones[0]!) > 4 * Math.min(...avatar.tones[0]!);
+  crowd.paint(i, Paint.upper, uniform || (keep < 0.25 && !loud) ? [grey, grey, grey] : dye(upper, avatar.tones[0]!), 1);
   crowd.paint(i, Paint.lower, uniform || keep < 0.12 ? [grey, grey, grey] : dye(lower, avatar.tones[1]!), 1);
   const hair = linear(r.pick(HAIR));
   crowd.paint(i, Paint.hair, hair.map((v) => Math.min(3, v * 14)), avatar.role === 'elder' ? 0 : r.chance(0.6) ? 0.75 : 0);
