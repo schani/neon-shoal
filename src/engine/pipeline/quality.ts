@@ -27,6 +27,8 @@ export interface Level extends Features {
   scales: readonly number[];
   /** Index into `scales` to begin with. */
   start: number;
+  /** Finest texture levels left out; one takes three quarters of the memory along. */
+  coarser: number;
 }
 
 const lean: Features = { maxPixels: 2.1e6, occlusionSlices: 1, reflectionSteps: 0, bokehTaps: 0, streaks: false, shadowSize: 2048, shadowTaps: 4, lamps: 10, lampShadows: 10, lampTaps: 3 };
@@ -35,9 +37,9 @@ const full: Features = { maxPixels: 4.2e6, occlusionSlices: 2, reflectionSteps: 
 const lavish: Features = { maxPixels: 8.5e6, occlusionSlices: 3, reflectionSteps: 32, bokehTaps: 64, streaks: true, shadowSize: 4096, shadowTaps: 14, lamps: 23, lampShadows: 32, lampTaps: 10 };
 
 export const FEATURES: Record<Quality, Level> = {
-  performance: { ...modest, relief: [lean], budget: 13.2, scales: [0.5, 0.58, 0.67], start: 1 },
-  high: { ...full, relief: [modest, lean], budget: 13.2, scales: [0.6, 0.67, 0.75, 0.86, 1], start: 1 },
-  ultra: { ...lavish, relief: [full], budget: 28, scales: [0.75, 0.86, 1], start: 1 },
+  performance: { ...modest, shadowSize: 2048, relief: [lean], budget: 13.2, scales: [0.5, 0.58, 0.67], start: 1, coarser: 1 },
+  high: { ...full, relief: [modest, lean], budget: 13.2, scales: [0.6, 0.67, 0.75, 0.86, 1], start: 1, coarser: 0 },
+  ultra: { ...lavish, relief: [full], budget: 28, scales: [0.75, 0.86, 1], start: 1, coarser: 0 },
 };
 
 /**

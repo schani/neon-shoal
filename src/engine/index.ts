@@ -16,6 +16,7 @@ export * from './holo';
 export * from './actors';
 export * from './vehicles';
 export * from './materials/fieldLens';
+export { SUNK } from './materials/partAnim';
 export * from './materials/leaves';
 export * from './materials/signage/adverts';
 export * from './lights/light';

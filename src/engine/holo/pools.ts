@@ -1,7 +1,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicNodeMaterial, NoBlending, NodeMaterial, type Scene, type StorageTexture } from 'three/webgpu';
 import {
-  attribute, Break, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, Loop, mix, perspectiveDepthToViewZ, positionLocal, positionView, positionWorld,
-  reflect, screenCoordinate, screenUV, smoothstep, varying, vec2, vec3, vec4, viewportDepthTexture,
+  attribute, Break, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, Loop, mix, positionLocal, positionView, positionWorld,
+  reflect, screenCoordinate, screenUV, smoothstep, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import { VOXEL } from '../gi/grid';
@@ -9,7 +9,7 @@ import type { RadianceVolume } from '../gi/radianceVolume';
 import { linear } from '../geometry/meshWriter';
 import { G } from '../globals';
 import type { N } from '../nodes';
-import { pictureBehind } from '../pipeline/behind';
+import { behind, zBehind } from '../pipeline/behind';
 import { hash22, tile } from '../sky/noise';
 
 const F = Fn as N;
@@ -125,9 +125,6 @@ function waterMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): Nod
   // Refracts the picture of what is already drawn.
   m.transparent = true;
   m.blending = NoBlending;
-  const behind: N = pictureBehind;
-  const depth: N = viewportDepthTexture(screenUV);
-  const viewZ = (at: N): N => perspectiveDepthToViewZ(depth.sample(at).r, cameraNear, cameraFar);
   const own: N = attribute('own', 'vec4');
   m.colorNode = F(() => {
     const P: N = positionWorld.toVar();
@@ -139,12 +136,12 @@ function waterMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): Nod
     const ownZ: N = (positionView as N).z.toVar();
 
     // The floor, bent by the ripples and lost in the murk.
-    const thick: N = ownZ.sub(viewZ(screenUV)).max(0).toVar();
+    const thick: N = ownZ.sub(zBehind(screenUV)).max(0).toVar();
     const nudge: N = (cameraViewMatrix as N).mul(vec4(slope.x.negate(), 0, slope.y.negate(), 0)).xy.mul(thick.min(1.2)).mul(0.5).div(away.max(1));
     const bent: N = (screenUV as N).add(vec2(nudge.x, nudge.y.negate())).clamp(0.001, 0.999).toVar();
-    const bentZ: N = viewZ(bent).toVar();
+    const bentZ: N = zBehind(bent).toVar();
     const valid: N = bentZ.lessThan(ownZ.sub(0.01)).toVar();
-    const path: N = ownZ.sub(valid.select(bentZ, viewZ(screenUV))).max(0).mul(away.div(ownZ.negate().max(0.01))).min(20).toVar();
+    const path: N = ownZ.sub(valid.select(bentZ, zBehind(screenUV))).max(0).mul(away.div(ownZ.negate().max(0.01))).min(20).toVar();
     const seen: N = exp(path.negate().mul(mix(vec3(0.55, 0.28, 0.3), vec3(5, 3.6, 4.6), own.z))).toVar();
     const sky: N = gi.irradiance(P.add(vec3(0, 0.15, 0)), vec3(0, 1, 0)).toVar();
     const lamps = gi.lamps.shade({ position: P, normal: n, view: V, rough: mix(float(0.05), float(0.14), own.z), f0: vec3(0.02) });
@@ -153,7 +150,7 @@ function waterMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): Nod
     const floor: N = P.xz.sub(V.xz.mul(path)).toVar();
     const weave = (scale: number, drift: number): N => tile(noise, floor.mul(scale).add(G.time.mul(vec2(drift, drift * 0.7))), 0).r;
     const threads: N = exp(weave(0.31, 0.017).sub(weave(0.27, -0.013)).abs().mul(-22)).mul(1.5).sub(0.3).mul(own.z.oneMinus()).mul(smoothstep(0.05, 0.3, path));
-    const under: N = behind.sample(valid.select(bent, screenUV)).rgb.min(30).mul(seen).mul(threads.add(1)).toVar();
+    const under: N = behind.picture.sample(valid.select(bent, screenUV)).rgb.min(30).mul(seen).mul(threads.add(1)).toVar();
 
     // What stands around the pond, found on screen along the mirrored ray; the light volume knows the rest.
     const R: N = reflect(V.negate(), n).toVar();
@@ -175,20 +172,20 @@ function waterMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): Nod
       If(uv.x.lessThan(0).or(uv.x.greaterThan(1)).or(uv.y.lessThan(0)).or(uv.y.greaterThan(1)).or(z.greaterThan(-0.1)), () => {
         Break();
       });
-      const gap: N = viewZ(uv).sub(z).toVar();
+      const gap: N = zBehind(uv).sub(z).toVar();
       If(gap.greaterThan(0).and(gap.lessThan(t.sub(before).mul(1.5).add(0.25))), () => {
         const lo: N = before.toVar();
         const hi: N = t.toVar();
         for (let i = 0; i < 4; i++) {
           const mid: N = lo.add(hi).mul(0.5).toVar();
           const c = clip(mid);
-          const inside: N = viewZ(c.uv).sub(c.z).greaterThan(0).toVar();
+          const inside: N = zBehind(c.uv).sub(c.z).greaterThan(0).toVar();
           hi.assign(inside.select(mid, hi));
           lo.assign(inside.select(lo, mid));
         }
         const hit: N = clip(hi).uv.toVar();
         const rim: N = smoothstep(0, 0.06, hit.x.min(hit.x.oneMinus()).min(hit.y).min(hit.y.oneMinus()));
-        found.assign(vec4(behind.sample(hit).rgb.min(30), rim));
+        found.assign(vec4(behind.picture.sample(hit).rgb.min(30), rim));
         Break();
       });
       before.assign(t);

@@ -68,7 +68,8 @@ export const floor: Make = {
       const r = (i: number) => c.frnd(e, 900 + veil.index * 5 + i);
       const span = (f.p.w - 0.2) * Math.min(1, 0.35 + 0.95 * r(0));
       const a = r(1) < 0.5 ? 0.1 : f.p.w - 0.1 - span;
-      out.push({ what: 'veil', i: 10, x0: a, x1: a + span, y0: r(2) < 0.45 ? 1.15 : 0.05, y1: h - 0.04 });
+      // Each floor cut out of it what it needed.
+      out.push({ what: 'veil', i: 10, x0: a, x1: a + span, y0: [0.05, 1.15, 0.6, 1.75][(Math.floor(r(2) * 4) + c.level) % 4]!, y1: h - 0.04 });
     } else if (own(63) < 0.3 && f.p.w > 2.4) out.push({ what: 'cross', i: 10, x0: 0.15, x1: f.p.w - 0.15, y0: 0.05, y1: h - 0.32 });
     const kit = KIT[(Math.floor(f.col(66) * 7) + c.level * 3) % 7]!;
     const at = f.own(67) < 0.5 ? x0 + 0.2 : x1 - 0.2;
@@ -135,7 +136,9 @@ function before(w: MeshWriter, f: Bay, { what, x0, x1, y0, y1 }: Part): void {
     return;
   }
   const n = Math.max(1, Math.round((x1 - x0) / 1.1));
+  const gone = n > 2 ? Math.floor(own(92) * n * 1.4) : n;
   for (let i = 0; i < n; i++) {
+    if (i === gone) continue;
     const t = own(94 + i);
     if (t < 0.4) w.surface(k.patch, k.patchColor, { wear: 0.9, seed: t });
     else sheet(w, k);
@@ -324,7 +327,7 @@ function vessel(w: MeshWriter, k: Look, x: number, z: number, r: number, y0: num
 }
 
 /** Lying drum on saddles, axis along x. */
-function drum(w: MeshWriter, k: Look, x: number, y: number, z: number, r: number, half: number, seed: number): void {
+export function drum(w: MeshWriter, k: Look, x: number, y: number, z: number, r: number, half: number, seed: number): void {
   w.push().translate(x, y, z).rotate('z', -Math.PI / 2);
   pipe(w, seed);
   const body = half - 0.16;
