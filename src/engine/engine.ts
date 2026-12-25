@@ -16,7 +16,7 @@ import type { N } from './nodes';
 import { gauge } from './pipeline/gauge';
 import { Pipeline, type Quality } from './pipeline/pipeline';
 import { FEATURES } from './pipeline/quality';
-import { ambientOcclusion, hybridReflection } from './pipeline/screenLight';
+import { ambientOcclusion } from './pipeline/screenLight';
 import { Props } from './props/props';
 import { ask, patience, type Trouble } from './pulse';
 import { CityGeometry, FIRST_DECAL } from './scene-gpu/cityGeometry';
@@ -128,7 +128,7 @@ export class Engine {
     for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
     this.scene.add(this.sun, this.sun.target);
-    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.lights, quality);
+    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.gi, quality);
   }
 
   /** `tell` hears of trouble with the graphics chip, and null when it is over. Without a `quality` the GPU's speed decides. */
@@ -232,12 +232,10 @@ export class Engine {
     return this.pipeline.capture(width, height);
   }
 
-  /** Screen-space occlusion and reflections sharpen what the voxels provide, for every material that asks for light. */
+  /** Screen-space occlusion sharpens what the voxels provide, for every material that asks for light. */
   private refineLight(gi: RadianceVolume): void {
     const irradiance = gi.irradiance.bind(gi);
-    const reflection = gi.reflection.bind(gi);
     gi.irradiance = (pos, normal) => irradiance(pos, normal).mul(ambientOcclusion());
-    gi.reflection = (pos, dir, roughness) => hybridReflection(reflection(pos, dir, roughness), roughness);
   }
 
   frame(dt: number): void {
