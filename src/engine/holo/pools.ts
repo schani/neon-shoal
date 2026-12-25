@@ -19,7 +19,7 @@ export type Pool =
   /** Water of its own over whatever lies below it: patch seen whole from its middle, world xz corners counter-clockwise from above. */
   | { kind: 'water'; corners: ArrayLike<number>; y: number; /** 0 clear as a bath → 1 dark as a garden pond. */ murk: number; /** xz metres per second. */ flow?: readonly [number, number] }
   /** Sheet of falling water, corners given top edge first. */
-  | { kind: 'fall'; corners: ArrayLike<number>; ys: readonly number[] }
+  | { kind: 'fall'; corners: ArrayLike<number>; ys: readonly number[]; /** Off the roofs: runs while it rains. */ rain?: true }
   /** What a lamp under the sea lights up in the water around it. */
   | { kind: 'lamp'; x: number; z: number; depth: number; radius: number; color: number; power: number };
 
@@ -63,7 +63,7 @@ export class Pools {
       const n = p.corners.length / 2;
       const ring = Array.from({ length: n }, (_, i): Corner => ({
         at: [p.corners[i * 2]!, p.kind === 'fall' ? p.ys[i]! : p.y, p.corners[i * 2 + 1]!],
-        a: p.kind === 'fall' ? [i < 2 ? 1 : 0, i === 1 || i === 2 ? 1 : 0, 0, 0] : [p.flow?.[0] ?? 0, p.flow?.[1] ?? 0, p.murk, 0],
+        a: p.kind === 'fall' ? [i < 2 ? 1 : 0, i === 1 || i === 2 ? 1 : 0, Math.hypot(p.corners[2]! - p.corners[0]!, p.corners[3]! - p.corners[1]!), p.rain ? 1 : 0] : [p.flow?.[0] ?? 0, p.flow?.[1] ?? 0, p.murk, 0],
         b: [0, 0, 0],
       }));
       if (p.kind === 'fall') fall.push(ring);
@@ -232,7 +232,21 @@ function fallMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): Mesh
     const streak: N = tile(noise, vec2(across.mul(0.9), run), 0).r;
     const fray: N = tile(noise, vec2(across.mul(2.7), run.mul(1.9)), 0).b;
     const side: N = smoothstep(0, 0.12, own.y).mul(smoothstep(1, 0.88, own.y));
-    return smoothstep(0.36, 0.78, streak.mul(0.6).add(fray.mul(0.45))).mul(0.55).add(0.05).mul(side);
+    const sheet: N = smoothstep(0.36, 0.78, streak.mul(0.6).add(fray.mul(0.45))).mul(0.55).add(0.05).mul(side);
+    // Out of a pipe it falls as a cord, clear but for its edges, that necks, tears and ends in drops.
+    const x: N = own.y.sub(0.5).mul(own.z).toVar();
+    const down: N = p.y.add(G.time.mul(2.2)).toVar();
+    const thick: N = down.mul(37).sin().mul(0.004).add(down.mul(83).add(1).sin().mul(0.003)).add(0.011).mul(fallen.mul(0.45).oneMinus());
+    const off: N = x.sub(down.mul(19).sin().mul(0.005)).sub(down.mul(47).add(2).sin().mul(0.003)).abs().div(thick).toVar();
+    const torn: N = smoothstep(0, 0.12, tile(noise, vec2(0.37, down.mul(0.9)), 0).b.sub(fallen.mul(0.75)).sub(0.05));
+    const threads: N = smoothstep(1, 0.7, off).mul(smoothstep(0.3, 0.8, off).mul(0.5).add(0.12)).mul(torn).toVar();
+    for (const layer of [0, 1, 2]) {
+      const row: N = down.mul(13 + layer * 4).add(layer * 0.37).toVar();
+      const luck: N = hash22(vec2(row.floor().mod(997), layer * 17 + 3)).toVar();
+      const q: N = vec2(x.sub(luck.x.sub(0.5).mul(own.z).mul(fallen.mul(0.8))).div(0.0045), row.fract().sub(0.5).div(0.24)).length();
+      threads.assign(threads.max(smoothstep(1, 0.5, q).mul(0.55).mul(smoothstep(0, 0.2, fallen.sub(luck.y.mul(0.8))))));
+    }
+    return own.z.lessThan(0.3).select(threads, sheet).mul(mix(float(1), smoothstep(0.03, 0.4, G.rain), own.w));
   })();
   return m;
 }

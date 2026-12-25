@@ -103,6 +103,38 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
   });
 });
 
+it('keeps the elbows by the sides', () => {
+  /** How far an elbow lies outside its shoulder. */
+  const out = (rows: number[][], a: number, side: 'L' | 'R'): number => {
+    const x = (name: string): number => {
+      const b = bones.indexOf(`${side}_${name}`);
+      const at = avatars[a]!.bind[b]!;
+      return rows[b * 3]!.reduce((sum, m, k) => sum + m * (k < 3 ? at[k]! : 1), 0);
+    };
+    return (x('Forearm') - x('UpperArm')) * (side === 'L' ? 1 : -1);
+  };
+  for (const { brolly, coat, arms } of ways.filter(({ m }) => m.act === 'walk')) {
+    const wide = avatars.flatMap((avatar, a) => (a % 6 ? [] : [0, 0.3, 0.6, 0.9].flatMap((at) => {
+      const rows = posed({ avatar: a, seed: (at + a * 0.137) % 1, right: arms.right, left: arms.left, act: avatar.sex === 'm' ? 'walkM' : 'walkF', at, time: at * 40, open: brolly, coat: coat ? 1 : 0, speed: 1.2 });
+      return [out(rows, a, 'L'), out(rows, a, 'R')];
+    })));
+    expect(wide.reduce((s, v) => s + v, 0) / wide.length, `${arms.right} and ${arms.left}`).toBeLessThan(0.085);
+  }
+});
+
+it('swings the front of a raincoat without lifting it', () => {
+  const front = bones.indexOf('HemF') * 3;
+  avatars.forEach(({ sex }, a) => {
+    for (const breadth of [0.92, 1.08]) for (const at of [0, 0.125, 0.25, 0.5, 0.625, 0.75]) {
+      const rows = posed({ avatar: a, seed: 0.4, right: 0, left: 0, act: sex === 'm' ? 'fastM' : 'fastF', at, coat: 1, speed: 1.6, breadth });
+      // Its hem when it is short.
+      const [y, z] = [1, 2].map((r) => rows[front + r]!.reduce((sum, m, k) => sum + m * [0, 0.8, 0.15, 1][k]!, 0)) as [number, number];
+      expect(y, avatars[a]!.name).toBeLessThan(0.845);
+      expect(z, avatars[a]!.name).toBeGreaterThan(0.13);
+    }
+  });
+});
+
 it('wears no straps over a raincoat or a veil', () => {
   for (let i = 0; i < 6000; i++) {
     const look = castFor(avatars, 'walker', i / 6000, i % 2 === 0, (i * 0.618) % 1);
