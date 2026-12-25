@@ -1,4 +1,5 @@
 import { wgsl } from 'three/tsl';
+import { DUSK } from '../../globals';
 
 /** Hashes, box-filtered lines and the surface record shared by the surface shaders. */
 export const commonWgsl = wgsl(/* wgsl */ `
@@ -10,6 +11,8 @@ fn cLum(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
 fn cBar(x: f32, w: f32, px: f32) -> f32 { return clamp((w * 0.5 - abs(x)) / max(px, 1e-5) + 0.5, 0.0, 1.0) * min(1.0, w / max(px, 1e-5)); }
 /** Radiance that keeps its hue: the brightest channel leads, the others stay well below. */
 fn cGlow(tint: vec3f, power: f32) -> vec3f { let m = max(max(tint.r, tint.g), max(tint.b, 1e-3)); let c = tint / m; return mix(c, c * c, 0.35) * power / (1.0 + power * 0.045); }
+/** How brightly a lamp or sign burns at this hour. day: what is left while the photocells keep it off, or while the sun drowns it. */
+fn cBurn(night: f32, day: f32) -> f32 { return mix(day, mix(0.6, 1.0, night), smoothstep(${DUSK.map((v) => v.toFixed(2)).join(', ')}, night)); }
 /** Value noise with its slope in yz. */
 fn noiseSlope(p: vec2f) -> vec3f {
   let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f); let du = 6.0 * f * (1.0 - f);

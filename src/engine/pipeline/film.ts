@@ -146,7 +146,7 @@ export class Film {
     const apart: N = max(x.x, x.y, x.z).sub(min(x.x, x.y, x.z)).max(1e-3).toVar();
     const held: N = apart.min(PURE).add(exp(apart.sub(PURE).max(0).div(-RICH)).oneMinus().mul(RICH));
     x.assign(level.add(x.sub(level).mul(mix(float(1), held.div(apart), e.w))));
-    x.addAssign(d.w.mul(smoothstep(-1.5, -3.5, level)).mul(smoothstep(-7, -4, level)));
+    x.addAssign(d.w.mul(smoothstep(-1, -3.5, level)).mul(smoothstep(-7, -4, level)));
     x.assign(x.add(1).mul(a.w).sub(1));
 
     const over: N = x.sub(KNEE).max(0);

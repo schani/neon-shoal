@@ -101,7 +101,7 @@ fn holoGlow(N: vec3f, V: vec3f, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: 
   if (!front) { return vec3f(0); }
   // How far from the glass the eye looks past it, as a share of the halo.
   let side = cross(V, along); let across = length(side); let q = min(abs(dot(N, side)) / max(across, 1e-12), 1.0); let fall = 1.0 - q * q;
-  return cGlow(c, tint.a * tint.a * 32.0) * uv.x * smoothstep(0.3, 0.9, across / max(length(along), 1e-12)) * fall * fall / (1.0 + 24.0 * q * q) * (0.2 + 0.12 * max(sky.y, sky.z)) * mix(0.3, 1.0, sky.x) * signBeat(data.y, time);
+  return cGlow(c, tint.a * tint.a * 32.0) * uv.x * smoothstep(0.3, 0.9, across / max(length(along), 1e-12)) * fall * fall / (1.0 + 24.0 * q * q) * (0.2 + 0.12 * max(sky.y, sky.z)) * cBurn(sky.x, 0.01) * signBeat(data.y, time);
 }`,
   [commonWgsl, signWgsl],
 );

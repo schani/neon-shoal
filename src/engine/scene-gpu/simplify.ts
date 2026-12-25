@@ -33,9 +33,12 @@ export function simplify(c: Solid): (Uint32Array | null)[] {
   const { index, places, protect } = weld(c);
   const { of, long, wide, thick, area } = partsOf(c, index, places);
   const heights = heightsOf(c.position, index);
-  const normals = new Float32Array(c.vertices * 3);
+  const looks = new Float32Array(c.vertices * 4);
   const bytes = new Int8Array(c.normal.buffer, c.normal.byteOffset, c.vertices * 4);
-  for (let i = 0; i < c.vertices; i++) for (let k = 0; k < 3; k++) normals[i * 3 + k] = bytes[i * 4 + k]! / 127;
+  for (let i = 0; i < c.vertices; i++) {
+    for (let k = 0; k < 3; k++) looks[i * 4 + k] = bytes[i * 4 + k]! / 127;
+    looks[i * 4 + 3] = (c.tint[i]! >>> 24) / 255;
+  }
   const rims = new Float32Array(long.length);
   let last = c.index.length;
   return ERRORS.map((error) => {
@@ -54,9 +57,9 @@ export function simplify(c: Solid): (Uint32Array | null)[] {
       const list = Uint32Array.from(g);
       if (!g.length || k > HALVINGS) return list;
       const e = error / 2 ** k;
-      // Turning a face by a right angle costs as much as moving it by the error.
+      // Turning a face by a right angle costs as much as moving it by the error, and so does light painted onto it that is off by a twentieth.
       const weight = Math.min(1, 0.7 * e);
-      return MeshoptSimplifier.simplifyWithAttributes(list, c.position, 3, normals, 3, [weight, weight, weight], protect, 0, e, ['ErrorAbsolute', 'Prune', 'Permissive', 'Sparse'])[0];
+      return MeshoptSimplifier.simplifyWithAttributes(list, c.position, 3, looks, 4, [weight, weight, weight, 20 * e], protect, 0, e, ['ErrorAbsolute', 'Prune', 'Permissive', 'Sparse'])[0];
     });
     const count = lists.reduce((n, l) => n + l.length, 0);
     if (count > last * WORTH) return null;
