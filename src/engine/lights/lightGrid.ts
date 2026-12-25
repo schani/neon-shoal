@@ -70,6 +70,7 @@ export class LightGrid {
     buffer.clearUpdateRanges();
     const words = CELL_SLOTS / 2;
     const cells = [...this.dirty].sort((a, b) => a - b);
+    for (const c of cells) this.rank(c);
     const runs: [number, number][] = [];
     for (const c of cells) {
       const last = runs.at(-1);
@@ -113,6 +114,17 @@ export class LightGrid {
     this.lights.forEach((l, id) => {
       if (l && id >= MAX_MOVING && reaches(l, x, y, z) && this.sees(this.origin(id), ...corner)) this.insert(cell, id);
     });
+  }
+
+  /** Strongest lamps first, so that a shader may stop early. */
+  private rank(cell: number): void {
+    const { slots, lights } = this;
+    const at = cell * CELL_SLOTS + 1;
+    const n = slots[at - 1]!;
+    if (n < 2) return;
+    const ids = slots.slice(at, at + n);
+    const weights = new Map(Array.from(ids, (id) => [id, this.weight(cell, lights[id]!)]));
+    slots.set(ids.sort((a, b) => weights.get(b)! - weights.get(a)!), at);
   }
 
   private weight(cell: number, l: Light): number {

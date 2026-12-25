@@ -7,6 +7,8 @@ import { Break, cos, cross, dot, float, Fn, If, int, ivec2, Loop, luminance, max
 
 /** Rougher surfaces than this keep the voxel reflection. */
 const MAX_ROUGHNESS = 0.6;
+/** Samples of the final filter. */
+const TAPS = 12;
 /** The sea has its own planar mirror. */
 const SEA_TOP = 0.7;
 
@@ -175,21 +177,34 @@ export class ReflectionPass {
     })();
   }
 
+  /** Rough surfaces smear reflections along the plane of incidence: on wet streets, into long vertical streaks. */
   private filterNode(depth: N, normals: N): N {
     return Fn(() => {
       const pixel: N = ivec2(screenCoordinate.xy).toVar();
       const limit: N = ivec2(this.current.size(int(0))).sub(1).toVar();
       const at = (q: N): N => q.mul(2).min(ivec2(V.size).sub(1));
       const z: N = linearDepth(depth.load(at(pixel)).r).toVar();
+      const here: N = viewAt(vec2(at(pixel)).add(0.5).div(V.size), depth.load(at(pixel)).r).toVar();
       const g: N = normals.load(at(pixel)).toVar();
       const sum: N = this.current.load(pixel).toVar();
       const total: N = float(1).toVar();
-      const wide: N = smoothstep(0.02, 0.3, g.b).toVar();
-      for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 2], [-2, 2], [2, -2], [-2, -2]] as const) {
-        const q: N = pixel.add(ivec2(x, y)).clamp(ivec2(0), limit).toVar();
-        const near: N = linearDepth(depth.load(at(q)).r).sub(z).abs().div(z.mul(0.02).add(0.05)).oneMinus().max(0);
+      const wide: N = smoothstep(0.05, 0.4, g.b).toVar();
+      const n: N = V.view.mul(vec4(octDecode(g), 0)).xyz.toVar();
+      const along: N = normalize(n.xy.mul(vec2(1, -1)).add(vec2(0, 1e-4))).toVar();
+      const grazing: N = n.z.abs().max(0.12).toVar();
+      const long: N = V.size.y.mul(0.011).mul(wide).add(1).toVar();
+      const turn: N = noiseAt(pixel).x.sub(0.5).toVar();
+      for (let i = 0; i < TAPS; i++) {
+        const reach = (i + 1) / TAPS;
+        const side = i % 2 ? -1 : 1;
+        const across = Math.sin(i * 2.4) * reach;
+        const off: N = along.mul(long.mul(turn.mul(1 / TAPS).add(reach).mul(side))).add(vec2(along.y.negate(), along.x).mul(long.mul(grazing).mul(across)));
+        const q: N = pixel.add(ivec2(off.round())).clamp(ivec2(0), limit).toVar();
+        // On the same plane, however steeply it recedes.
+        const p: N = viewAt(vec2(at(q)).add(0.5).div(V.size), depth.load(at(q)).r).toVar();
+        const near: N = p.sub(here).dot(n).abs().div(z.mul(0.01).add(0.03)).oneMinus().max(0);
         const same: N = normals.load(at(q)).rg.sub(g.rg).abs().dot(vec2(12)).oneMinus().max(0);
-        const w: N = near.mul(same).mul(wide).toVar();
+        const w: N = near.mul(same).mul(wide.mul(1 - reach * reach * 0.6)).toVar();
         sum.addAssign(this.current.load(q).mul(w));
         total.addAssign(w);
       }
