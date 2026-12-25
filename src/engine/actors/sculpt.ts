@@ -15,12 +15,6 @@ export const Kind = {
   /** Opens with speech. */
   mouth: 5,
   metal: 6,
-  /** Blinking light. */
-  blink: 7,
-  /** Head lamp, white. */
-  lamp: 8,
-  /** Glazing with a lit cabin behind. */
-  cabin: 9,
 } as const;
 export type KindId = (typeof Kind)[keyof typeof Kind];
 
