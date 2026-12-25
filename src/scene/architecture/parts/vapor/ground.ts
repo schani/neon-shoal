@@ -21,7 +21,7 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
   }
 }
 
-export const quay = (w: MeshWriter, c: QuayCtx): void => standardQuay(w, c, { wall: 0x8d877c, coping: 0xa39b8d, light: 0xffc890 });
+export const quay = (w: MeshWriter, c: QuayCtx): void => standardQuay(w, c, { wall: 0x8d877c, coping: 0xa39b8d });
 
 /** Rendered soffit, rounded with the wall above, over the beams that carry it. */
 export function soffit(w: MeshWriter, c: UnderCtx): void {
