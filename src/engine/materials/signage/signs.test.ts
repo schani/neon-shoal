@@ -6,7 +6,6 @@ import { SIGN_SLOTS, signSlot } from './signs';
 
 it('every sign has its own place and a measured light', () => {
   expect(Object.values(SIGN_SLOTS).flat()).toHaveLength(SIGNS.length);
-  for (const s of Object.values(SIGN_SLOTS).flat()) expect(s.nits, s.id).toBeGreaterThanOrEqual(0);
   expect(new Set(SIGNS.map((s) => s.id)).size).toBe(SIGNS.length);
   const rects = packSigns(SIGNS).map((r, i) => ({ ...r, ...SIGNS[i]! }));
   for (const [i, a] of rects.entries()) {

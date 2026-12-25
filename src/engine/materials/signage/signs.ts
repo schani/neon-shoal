@@ -31,7 +31,7 @@ export const SIGN_SLOTS = Object.fromEntries(
       const { layer, x, y } = RECTS[i]!;
       const [color, luminance] = SIGN_LIGHT[s.id] ?? [0xffffff, 0];
       const [r, g, b] = linear(color);
-      const nits = luminance && luminance / (0.2126 * r + 0.7152 * g + 0.0722 * b);
+      const nits = luminance / (0.2126 * r + 0.7152 * g + 0.0722 * b);
       const u = (v: number) => layer * 2 + v / SIGN_SIZE;
       const v = (y: number) => 1 - y / SIGN_SIZE;
       return [{ id: s.id, kind: s.kind, tags: s.tags, uv: [u(x + MARGIN), v(y + s.h - MARGIN), u(x + s.w - MARGIN), v(y + MARGIN)], aspect: s.w / s.h, color, nits }];
