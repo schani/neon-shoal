@@ -112,7 +112,7 @@ export class Flybys {
     const away = rng.range(8, 16);
     const via = street.at(town, looker.x + looker.dx * away, looker.z + looker.dz * away);
     const middle = (s: number): [number, number] => [(street.sx[s * 4]! + street.sx[s * 4 + 2]!) / 2, (street.sz[s * 4]! + street.sz[s * 4 + 2]!) / 2];
-    const trail = via < 0 ? null : trailBy(street, via, (s) => !streets.seen(s) || !view.sees(middle(s)[0], DECK_Y + 4, middle(s)[1], 5) || this.top(...middle(s)) > DECK_Y, rng, 0, looker);
+    const trail = via < 0 ? null : trailBy(street, via, (s) => !streets.seen(s) || !view.sees(middle(s)[0], DECK_Y + 4, middle(s)[1], 5) || this.top(...middle(s)) > DECK_Y, rng, null, looker);
     if (!trail) return false;
     const y = DECK_Y + DRONE + rng.range(-0.3, 0.5);
     return this.send('courier', (s) => ({ ...trail.at(s), y: y + 0.12 * Math.sin(s * 0.4) }), trail.length, now ? trail.length * 0.35 : 0, rng.range(4, 5.5), 1.6, { paint: linear(rng.pick([0x9a978c, 0xa8690f, 0x3a4248, 0x7a2f22])), paint2: linear(0x202326), spin: 1 });

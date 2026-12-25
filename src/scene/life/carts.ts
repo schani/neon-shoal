@@ -17,8 +17,8 @@ export interface Cart {
 }
 
 /** People clear the way of a cart from this many metres off, and leave this much to its sides. */
-const MAKE_WAY = 6;
-const ELBOW = 0.55;
+const MAKE_WAY = 8;
+const ELBOW = 0.65;
 /** Metres that somebody at a place has to step aside for a cart to pass. */
 export function inWay({ x: cx, z: cz, dx, dz, half }: Cart, x: number, z: number): number {
   const [ox, oz] = [x - cx, z - cz];
@@ -33,9 +33,11 @@ export interface Streets {
   seen(s: number): boolean;
   /** Metres free before a cart, `reach` at most. */
   room(cart: Cart, reach: number): number;
+  /** How many people stay where they are about a place. */
+  still(x: number, z: number): number;
 }
 
-const MOST = 2;
+const MOST = 3;
 /** Seconds from one to the next. */
 const EVERY = [13, 22] as const;
 /** Metres per second in a crowded street, and from the camera beyond which one may appear and vanish. */
@@ -43,8 +45,8 @@ const PACE = 2.7;
 const FAR = 75;
 /** Metres in one frame that make a cut. */
 const LEAP = 8;
-/** Seconds after which somebody who will not move is squeezed past. */
-const PATIENCE = 3;
+/** Seconds until somebody who will not move is squeezed past. */
+const PATIENCE = 2;
 const LACQUERS = [0x8c2c24, 0xd6cbb0, 0x2f5a48, 0x2f4866, 0x17181a, 0xb07a1c].map(linear);
 const BOXES = [0x23605c, 0xb8881c, 0xa83c22, 0xc9c5b8].map(linear);
 
@@ -95,11 +97,11 @@ export class Carts {
       this.wait = 0;
     }
     this.wait -= dt;
-    if (this.wait <= 0 && this.list.length < MOST && tier > 0) this.wait = this.launch(street, visible, looker, cut) ? this.rng.range(...EVERY) : 0.5;
+    if (this.wait <= 0 && this.list.length < MOST && tier > 0) this.wait = this.launch(street, streets, visible, looker, cut) ? this.rng.range(...EVERY) : 0.5;
     for (const r of [...this.list]) this.ride(r, dt, looker, contact, streets);
   }
 
-  private launch(street: Pavement, visible: (s: number) => boolean, looker: { x: number; z: number; dx: number; dz: number } | null, now: boolean): boolean {
+  private launch(street: Pavement, streets: Streets, visible: (s: number) => boolean, looker: { x: number; z: number; dx: number; dz: number } | null, now: boolean): boolean {
     const { rng, engine } = this;
     const focus = G.focus.value as { x: number; z: number };
     const ahead = rng.range(7, 15);
@@ -110,7 +112,7 @@ export class Carts {
       if (d < best && visible(s)) [via, best] = [s, d];
     }
     if (via < 0) return false;
-    const trail = trailBy(street, via, (s) => !visible(s), rng, 0.45, looker);
+    const trail = trailBy(street, via, (s) => !visible(s), rng, { gap: 0.45, still: (x, z) => streets.still(x, z) }, looker);
     if (!trail) return false;
     const seed = rng.next();
     const craft = engine.fleet.add('scooter', { paint: rng.pick(LACQUERS), paint2: rng.pick(BOXES), seed, dirt: rng.range(0.45, 0.9), lamps: 0.4, gear: 1 });
@@ -136,7 +138,8 @@ export class Carts {
   private ride(r: Ride, dt: number, looker: { x: number; z: number } | null, contact: ContactShadows, streets: Streets): void {
     const { craft, trail, helm } = r;
     let free = streets.room(r, 5);
-    if (r.stuck > PATIENCE) free = Math.max(free, 1);
+    r.stuck = Math.max(0, r.stuck + (free < 1 ? dt : -dt * 0.5));
+    free = Math.max(free, Math.min(1, r.stuck / PATIENCE) * 1.7);
     for (const o of [...(looker ? [{ ...looker, half: 0.5 }] : []), ...this.list]) {
       if (o === r) continue;
       const [ox, oz] = [o.x - r.x, o.z - r.z];
@@ -147,7 +150,6 @@ export class Carts {
     const bend = wrap(trail.at(r.s + 1.6).yaw - here.yaw);
     const want = Math.min(r.cruise * (1 - 0.5 * Math.min(1, Math.abs(bend))), Math.max(0, free - 0.7) * 1.1);
     const pull = Math.max(-4, Math.min(1.3, (want - r.speed) * 4));
-    r.stuck = want < 0.3 ? r.stuck + dt : Math.max(0, r.stuck - dt * 0.5);
     r.speed = Math.max(0, r.speed + pull * dt);
     r.s += r.speed * dt;
     if (r.s >= trail.length) return this.drop(r);

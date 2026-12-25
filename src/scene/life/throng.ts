@@ -155,7 +155,7 @@ export class Throng {
   private readonly ground: Float32Array;
   private readonly feltX: Float32Array;
   private readonly feltZ: Float32Array;
-  private readonly head = new Int16Array(SIDE * SIDE);
+  private readonly head = new Int16Array(SIDE * SIDE).fill(-1);
   private readonly next: Int16Array;
   private readonly px: Float32Array;
   private readonly pz: Float32Array;
@@ -963,6 +963,18 @@ export class Throng {
           if (along > 0.3 && along < free + 0.8 && Math.abs(ox * dz - oz * dx) < half + 0.28) free = Math.max(0, along - 0.8);
         }
     return free;
+  }
+
+  /** How many stay where they are about a place. */
+  still(x: number, z: number): number {
+    const { head, next, px, pz, state, size } = this;
+    let n = 0;
+    const [a0, b0] = [Math.floor(x) + HALF, Math.floor(z) + HALF];
+    if (Math.min(a0, b0) < 1 || Math.max(a0, b0) > SIDE - 2) return 0;
+    for (let b = b0 - 1; b <= b0 + 1; b++)
+      for (let a = a0 - 1; a <= a0 + 1; a++)
+        for (let j = head[b * SIDE + a]!; j >= 0; j = next[j]!) if ((j >= size || state[j] === State.stand) && dist(px[j]! - x, pz[j]! - z) < 0.9) n++;
+    return n;
   }
 
   /** Just came into a cell: stay a while if there is a place, though never in front of the player. */

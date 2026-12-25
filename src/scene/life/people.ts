@@ -247,6 +247,10 @@ export class People implements Streets {
     return this.throng.room(cart, reach);
   }
 
+  still(x: number, z: number): number {
+    return this.throng.still(x, z);
+  }
+
   /** The crowd, for whoever wants to hear it. */
   get folk(): Folk {
     return this.audible;

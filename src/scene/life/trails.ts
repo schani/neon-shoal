@@ -9,6 +9,8 @@ const REACH = 90;
 /** Metres kept from a camera at eye level, and what passing nearer than twice that costs. */
 const BERTH = 1.1;
 const SHY = 14;
+/** What passing somebody who stays there costs, against a metre of the way. */
+const DETOUR = 4;
 
 /** A smooth way through the streets, evenly sampled. */
 export class Trail {
@@ -31,8 +33,14 @@ export class Trail {
   }
 }
 
-/** Out of sight, through street `via`, and out of sight again on another side, or null. `gap`: half the width needed; 0 to fly over what stands there. */
-export function trailBy(street: Pavement, via: number, hidden: (s: number) => boolean, rng: Rng, gap: number, eye: { x: number; z: number } | null): Trail | null {
+/** What is on the ground: half the width needed, and how many people stay where they are about a place. */
+export interface Footing {
+  gap: number;
+  still(x: number, z: number): number;
+}
+
+/** Out of sight, through street `via`, and out of sight again on another side, or null. Without `footing` it flies over what stands there. */
+export function trailBy(street: Pavement, via: number, hidden: (s: number) => boolean, rng: Rng, footing: Footing | null, eye: { x: number; z: number } | null): Trail | null {
   const { link, count } = street;
   const from = new Int32Array(count).fill(-1);
   const arm = new Int8Array(count).fill(-1);
@@ -58,11 +66,11 @@ export function trailBy(street: Pavement, via: number, hidden: (s: number) => bo
   const pick = (): number => out.splice(rng.int(out.length), 1)[0]!;
   const back = (s: number): number[] => (s === via ? [via] : [s, ...back(from[s]!)]);
   const [a, b] = [pick(), pick()];
-  return lay(street, [...back(a), ...back(b).reverse().slice(1)], gap, eye);
+  return lay(street, [...back(a), ...back(b).reverse().slice(1)], footing, eye);
 }
 
 /** The shortest clear way from street to street, its corners rounded; null if something blocks it. */
-function lay(street: Pavement, cells: readonly number[], gap: number, eye: { x: number; z: number } | null): Trail | null {
+function lay(street: Pavement, cells: readonly number[], footing: Footing | null, eye: { x: number; z: number } | null): Trail | null {
   const { link, sx, sz, dx, dz } = street;
   const middle = (s: number): readonly [number, number] => [0, 1].map((o) => [0, 1, 2, 3].reduce((m, k) => m + (o ? sz : sx)[s * 4 + k]!, 0) / 4) as [number, number];
   const gates = cells.slice(1).map((n, i) => {
@@ -75,7 +83,8 @@ function lay(street: Pavement, cells: readonly number[], gap: number, eye: { x: 
     let sum = l;
     for (let t = 0.4; t < l - 0.3; t += STEP) {
       const [x, z] = [ax + ((bx - ax) * t) / l, az + ((bz - az) * t) / l];
-      if (gap && !street.free(s, x, z, gap)) return Infinity;
+      if (footing && !street.free(s, x, z, footing.gap)) return Infinity;
+      if (footing) sum += footing.still(x, z) * DETOUR * STEP;
       const d = eye ? Math.hypot(x - eye.x, z - eye.z) : Infinity;
       if (d < BERTH) return Infinity;
       if (d < BERTH * 2) sum += SHY * (2 - d / BERTH) * STEP;
