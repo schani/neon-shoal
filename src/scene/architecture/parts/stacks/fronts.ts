@@ -1,29 +1,21 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { airCon, at, barsUp, batten, branch, clearSpan, doorUnit, eyebrow, face, FLUORESCENT, glazing, grille, type Hole, hood, laundry, louvre, mixColor, nook, shade, sheet, sill, standpipe } from '../common';
+import { airCon, at, barsUp, batten, branch, doorUnit, eyebrow, face, FLUORESCENT, glazing, grille, type Hole, hood, laundry, louvre, mixColor, nook, shade, sheet, sill, standpipe } from '../common';
 import { type Block, type Finish, frameColor, worn } from './building';
-import { type Bay, GALLERY, LOGGIA, SHAFT } from './plan';
+import { balconyReach, type Bay, GALLERY, LOGGIA, orielReach, outer, SHAFT } from './plan';
 import { panes, REVEAL, stowed, waking } from './tenant';
 
 const DUSTY = 0x8a867c;
 type Draw = (w: MeshWriter, c: WallCtx, b: Bay, f: Block) => void;
 
-/** How a balcony ended up. */
-const BALCONIES = ['glazed', 'glazed', 'tin', 'solid', 'rail', 'half', 'mesh'] as const;
-
 /** Cantilevered slab with an apron, open, caged or walled in by its tenant. */
 export const balcony: Draw = (w, c, b, f) => {
   const { r } = b;
-  const reach = 0.72 + 0.26 * f.rnd(50);
-  const [lo, hi] = clearSpan(c, reach, 0.16);
-  const [x0, x1] = [Math.max(lo, b.x0 + 0.02), Math.min(hi, b.x1 - 0.02)];
+  const reach = balconyReach(f);
+  const [x0, x1] = outer(c, b, reach, 0.02);
   const h = b.holes[0]!;
   const look = { frame: frameColor(r(22)), seed: waking(r(20)), wear: 0.5 + 0.4 * r(24) };
-  if (x1 - x0 < 1.3) {
-    glazing(w, h, -REVEAL + 0.04, look);
-    return;
-  }
-  const way = BALCONIES[Math.floor(r(19) * BALCONIES.length)]!;
+  const { way } = b;
   w.stream('core').surface(Mat.stainedConcrete, f.slab, { wear: 0.85 }).box(x0 - 0.03, -0.14, 0, x1 + 0.03, 0.02, reach + 0.03, 'k');
   const own = r(17);
   const finish: Finish = way === 'tin' || own > 0.8 ? { mat: r(18) < 0.5 ? Mat.corrugated : Mat.rustCorrugated, color: mixColor(f.paint, DUSTY, 0.4), wear: 0.8 } : own < 0.5 ? f.wall : f.patch;
@@ -85,16 +77,13 @@ export const balcony: Draw = (w, c, b, f) => {
 /** Bay window: a shaft of glass and tile, or a box of its own on each floor. */
 export const oriel: Draw = (w, c, b, f) => {
   const { r } = b;
-  const reach = 0.36 + 0.24 * f.rnd(51);
+  const reach = orielReach(f);
   const shaft = f.rnd(52) < 0.45;
-  const [lo, hi] = clearSpan(c, reach, 0.14);
-  const pad = shaft ? 0.05 : 0.14;
-  const [x0, x1] = [Math.max(lo, b.x0 + pad), Math.min(hi, b.x1 - pad)];
-  if (x1 - x0 < 0.9) return;
+  const [x0, x1] = outer(c, b, reach, shaft ? 0.05 : 0.14);
   const look = { frame: frameColor(f.rnd(53) < 0.6 ? f.rnd(54) : r(22)), seed: waking(r(20)), wear: 0.5 + 0.4 * r(24) };
   const [y0, y1] = [0.72 + 0.3 * f.rnd(55), 2.3 + 0.3 * f.rnd(56)];
-  const cased = b.alt === 'board' || b.alt === 'brick';
-  const skin: Finish = b.alt === 'wide' || cased ? f.patch : f.wall;
+  const cased = b.way === 'board' || b.way === 'brick';
+  const skin: Finish = b.way === 'wide' || cased ? f.patch : f.wall;
   w.stream('core').surface(skin.mat, skin.color, worn(skin));
   if (shaft) w.box(x0, 0, 0, x1, y0, reach, 'ktb').box(x0, y1, 0, x1, c.h, reach, 'ktb');
   else {
@@ -108,13 +97,13 @@ export const oriel: Draw = (w, c, b, f) => {
     }
   }
   if (cased) {
-    w.stream('core').surface(b.alt === 'brick' ? Mat.brick : Mat.corrugated, 0xa29c8e, { wear: 0.8 }).box(x0 + 0.01, y0, 0, x1 - 0.01, y1, reach - 0.02, 'ktb');
+    w.stream('core').surface(b.way === 'brick' ? Mat.brick : Mat.corrugated, 0xa29c8e, { wear: 0.8 }).box(x0 + 0.01, y0, 0, x1 - 0.01, y1, reach - 0.02, 'ktb');
     w.prop('vent_fan', (x0 + x1) / 2, y1 - 0.45, reach - 0.02, { seed: r(6), wear: 0.8 });
-  } else panes(w, x0, x1, y0, y1, reach, b.alt === 'film' ? { ...look, seed: look.seed * 0.5 } : look);
+  } else panes(w, x0, x1, y0, y1, reach, b.way === 'film' ? { ...look, seed: look.seed * 0.5 } : look);
   w.surface(Mat.concrete, f.slab, { wear: 0.8 }).box(x0 - 0.03, y0 - 0.05, 0, x1 + 0.03, y0, reach + 0.05, 'k');
-  if (b.alt === 'grille' || b.alt === 'cage') grille(w, { x0: x0 + 0.03, x1: x1 - 0.03, y0, y1 }, reach + 0.04, 0x67635a, r(34));
-  if (b.alt === 'hood') hood(w, x0 - 0.1, x1 + 0.1, y1 + 0.3, reach + 0.3, 0.2, Mat.rustCorrugated, 0xffffff);
-  if (b.alt === 'shelf') {
+  if (b.way === 'grille' || b.way === 'cage') grille(w, { x0: x0 + 0.03, x1: x1 - 0.03, y0, y1 }, reach + 0.04, 0x67635a, r(34));
+  if (b.way === 'hood') hood(w, x0 - 0.1, x1 + 0.1, y1 + 0.3, reach + 0.3, 0.2, Mat.rustCorrugated, 0xffffff);
+  if (b.way === 'shelf') {
     w.stream('detail').surface(Mat.galvanised, 0xffffff, { wear: 0.7 }).tube([[x0, y0 - 0.25, reach + 0.42], [x1, y0 - 0.25, reach + 0.42]], 0.011, 4);
     for (const x of [x0 + 0.05, x1 - 0.05]) w.tube([[x, y0 - 0.32, reach], [x, y0 - 0.25, reach + 0.42]], 0.011, 4);
     laundry(w, x0 + 0.1, x1 - 0.05, y0 - 0.26, reach + 0.4, (i) => r(80 + i), 0.8);
@@ -140,11 +129,11 @@ export const loggia: Draw = (w, c, b, f) => {
   const { r } = b;
   const h = b.holes[0]!;
   const look = { frame: frameColor(r(22)), seed: waking(r(20)), wear: 0.5 + 0.4 * r(24) };
-  if (r(19) < 0.32) {
+  if (b.way === 'closed' || b.way === 'part') {
     // Closed off flush with the front.
     const y = h.y0 > 0.5 ? h.y0 : 0.95;
     if (y > h.y0) w.stream('core').surface(r(18) < 0.5 ? Mat.corrugated : f.patch.mat, mixColor(f.paint, DUSTY, 0.5), { wear: 0.8 }).rect(h.x0, h.y0, h.x1, y, -0.08);
-    const cut = h.x0 + (h.x1 - h.x0) * (r(17) < 0.5 ? 1 : 0.55 + 0.2 * r(16));
+    const cut = h.x0 + (h.x1 - h.x0) * (b.way === 'closed' ? 1 : 0.55 + 0.2 * r(16));
     glazing(w, { x0: h.x0, x1: cut, y0: y, y1: h.y1 }, -0.1, look);
     if (cut < h.x1) w.surface(Mat.plywood, 0x8f8876, { wear: 0.8 }).rect(cut, y, h.x1, h.y1, -0.09);
     return;
@@ -157,11 +146,11 @@ export const loggia: Draw = (w, c, b, f) => {
   const [p, q] = door < (h.x0 + h.x1) / 2 ? [door + 0.95, h.x1 - 0.15] : [h.x0 + 0.15, door - 0.15];
   if (q - p > 0.45) glazing(w, { x0: p, x1: q, y0: 0.95, y1: 2.1 }, z + 0.03, look);
   guard(w, h, f, 0);
-  if (r(12) < 0.55) {
+  if (b.way === 'washing') {
     w.stream('detail').surface(Mat.galvanised, 0xffffff, { wear: 0.8 }).tube([[h.x0, 2.32, -0.3], [h.x1, 2.32, -0.3]], 0.012, 4);
     laundry(w, h.x0 + 0.12, h.x1 - 0.1, 2.31, -0.3, (i) => r(80 + i), 0.85);
   } else at(w, 0, 0, -0.75, 0, () => stowed(w, { ...h, y0: 0.02 }, 0.5, r));
-  if (b.alt === 'cage' || b.alt === 'grille') grille(w, { ...h, y0: Math.max(h.y0, 1.02) }, -0.05, 0x67635a, r(34));
+  if (b.way === 'barred') grille(w, { ...h, y0: Math.max(h.y0, 1.02) }, -0.05, 0x67635a, r(34));
   if (b.ac !== 'none') w.prop('ac_unit_rusty', r(11) < 0.5 ? h.x0 + 0.55 : h.x1 - 0.55, 0.9, z, { seed: r(53), wear: 0.7 });
 };
 
@@ -198,14 +187,13 @@ export const gallery: Draw = (w, c, b, f) => {
   }
   guard(w, h, f, 0);
   // Somebody's half of it has become a room.
-  const taken = r(7);
-  if (taken < 0.3 && width > 2.6) {
-    const [p, q] = taken < 0.15 ? [h.x0, h.x0 + width * 0.38] : [h.x1 - width * 0.38, h.x1];
+  if (b.way === 'taken left' || b.way === 'taken right') {
+    const [p, q] = b.way === 'taken left' ? [h.x0, h.x0 + width * 0.38] : [h.x1 - width * 0.38, h.x1];
     const y = Math.max(h.y0, 0.98);
     if (y > h.y0) w.stream('core').surface(Mat.plywood, 0x857f70, { wear: 0.9 }).rect(p, h.y0, q, y, -0.04);
     glazing(w, { x0: p, x1: q, y0: y, y1: h.y1 }, -0.05, { frame: frameColor(r(6)), seed: waking(r(5)), wear: 0.8 });
-  } else if (taken < 0.62) laundry(w, h.x0 + width * 0.2 * r(4), h.x1 - 0.2, h.y1 - 0.1, -0.14, (i) => r(80 + i), 0.5);
-  else if (taken < 0.7) {
+  } else if (b.way === 'washing') laundry(w, h.x0 + width * 0.2 * r(4), h.x1 - 0.2, h.y1 - 0.1, -0.14, (i) => r(80 + i), 0.5);
+  else if (b.way === 'sheeted') {
     w.stream('core').surface(Mat.tarp, [0x3d5468, 0x5b5a48, 0x6b4a3a][Math.floor(r(3) * 3)]!, { wear: 0.8 });
     const p = h.x0 + width * 0.5 * r(2);
     sheet(w, p, Math.max(h.y0 + 0.02, 0.9), p + 1.5, h.y1 - 0.03, -0.1, 0.06);
@@ -221,21 +209,24 @@ export const ribbon: Draw = (w, _c, b, f) => {
   const n = Math.max(2, Math.round(width / (0.85 + 0.4 * f.rnd(58))));
   const frame = frameColor(f.rnd(59));
   const z = -0.14;
+  const odd = Math.floor(r(19) * n);
+  const also = Math.floor(r(18) * n);
   for (let i = 0; i < n; i++) {
     const p: Hole = { x0: h.x0 + (width * i) / n, x1: h.x0 + (width * (i + 1)) / n, y0: h.y0, y1: h.y1 };
     // Neighbouring lights belong to one workshop.
     const shop = Math.floor(i / 2 + r(39));
-    const k = r(40 + i);
-    if (k < 0.58) glazing(w, p, z, { frame, seed: Math.max(0, waking(r(50 + shop)) - i * 0.002), wear: 0.6 + 0.3 * k, mat: r(60 + shop) < 0.25 ? Mat.glassFrosted : Mat.window });
-    else if (k < 0.68) w.stream('core').surface(r(55 + i) < 0.5 ? Mat.plywood : Mat.galvanised, 0x8f8a7c, { wear: 0.8 }).rect(p.x0, p.y0, p.x1, p.y1, z + 0.03);
-    else if (k < 0.78) {
+    const kind = i === odd || (i === also && b.way !== 'boarded') ? b.way : 'clear';
+    const film = b.way === 'filmed' || (b.way === 'split' && i < n / 2);
+    if (kind === 'clear' || film || kind === 'split') glazing(w, p, z, { frame, seed: Math.max(0, waking(r(50 + shop)) - i * 0.002), wear: 0.6 + 0.3 * r(60 + i), mat: film ? Mat.glassFrosted : Mat.window });
+    else if (kind === 'boarded') w.stream('core').surface(r(55 + i) < 0.5 ? Mat.plywood : Mat.galvanised, 0x8f8a7c, { wear: 0.8 }).rect(p.x0, p.y0, p.x1, p.y1, z + 0.03);
+    else if (kind === 'louvres') {
       w.stream('core').surface(Mat.galvanised, 0x8d8a80, { wear: 0.85 });
       for (let y = p.y0; y < p.y1 - 0.02; y += 0.13) w.quad([p.x0, y, z + 0.09], [p.x1, y, z + 0.09], [p.x1, y + 0.13, z], [p.x0, y + 0.13, z]);
     } else {
       const y = p.y1 - 0.55;
       glazing(w, { ...p, y1: y }, z, { frame, seed: Math.max(0, waking(r(50 + shop)) - i * 0.002), wear: 0.8 });
       w.stream('core').surface(Mat.plywood, 0x8a8576, { wear: 0.8 }).rect(p.x0, y, p.x1, p.y1, z + 0.02);
-      w.prop(k < 0.9 ? 'vent_fan' : 'vent_fan_box', (p.x0 + p.x1) / 2, y + 0.28, z + 0.02, { seed: k, wear: 0.9, scale: 0.92 });
+      w.prop(r(56 + i) < 0.6 ? 'vent_fan' : 'vent_fan_box', (p.x0 + p.x1) / 2, y + 0.28, z + 0.02, { seed: r(56 + i), wear: 0.9, scale: 0.92 });
     }
   }
   w.stream('detail').surface(Mat.chippedPaint, frame, { wear: 0.7 });
@@ -251,7 +242,7 @@ export const dock: Draw = (w, c, b, f) => {
   const { r } = b;
   const h = b.holes[0]!;
   const m = (h.x0 + h.x1) / 2;
-  const open = r(19) < 0.16;
+  const open = b.way === 'open';
   w.stream('core').surface(open ? Mat.darkMetal : Mat.chippedPaint, open ? 0x0f0f10 : mixColor(f.paint, 0x7a766c, 0.2 + 0.3 * r(18)), { wear: 0.85 }).rect(h.x0, h.y0, h.x1, h.y1, -REVEAL + 0.02);
   if (open) glazing(w, h, -REVEAL + 0.03, { frame: 0x3b3a38, seed: waking(r(20)), wear: 0.9, mat: Mat.window });
   w.stream('detail').surface(Mat.rust, 0xffffff, { wear: 0.8 });
@@ -280,11 +271,11 @@ export const slot: Draw = (w, c, b, f) => {
   w.push().translate(0, 0, z);
   branch(w, m + s * ((x1 - x0) / 2 - 0.12), 0.12, m - s * 0.1, 1.2, 0.032, 0x8d8a80);
   w.pop();
-  if (r(19) < 0.65) {
+  if (b.way === 'cooled') {
     w.prop(r(18) < 0.5 ? 'ac_unit' : 'ac_unit_rusty', m - s * 0.05, 0.6 + 0.2 * r(17), z, { seed: r(53), wear: 0.8, scale: Math.min(1, (x1 - x0) / 0.95) });
     w.decal('leak', x0 + 0.1, 0, x1 - 0.1, 0.5, z, { seed: r(16) });
   }
-  if (r(15) < 0.2) {
+  if (b.way === 'racks') {
     w.stream('detail').surface(Mat.galvanised, 0x9a968a, { wear: 0.8 });
     for (let i = 0; i < 4; i++) w.box(x0, 0.05, z + 0.25 + i * 0.16, x1, 0.075, z + 0.27 + i * 0.16, 'lr');
   }
@@ -314,17 +305,17 @@ export const stairwell: Draw = (w, c, b, f) => {
     w.box(h.x0, y - 0.03, -0.14, h.x1, y + 0.03, -0.04, 'klr');
   }
   for (const x of kind < 0.7 ? [h.x0 + 0.24, h.x1 - 0.24] : [(h.x0 + h.x1) / 2]) w.box(x - 0.025, h.y0, -0.13, x + 0.025, h.y1, -0.05, 'ktb');
-  batten(w, (h.x0 + h.x1) / 2, h.y1 - 0.04, -0.36, 0.6, { glow: 0.42, mode: b.r(19) < 0.12 ? 2 : 0, light: c.level < 10 });
+  batten(w, (h.x0 + h.x1) / 2, h.y1 - 0.04, -0.36, 0.6, { glow: 0.42, mode: b.way === 'faulty' ? 2 : 0, light: c.level < 10 });
 };
 
 export const terraceDoor: Draw = (w, _c, b, f) => doorUnit(w, b.holes[0]!, mixColor(f.paint, 0x6a6a64, 0.3), b.r(20) < 0.5 ? 0xffd2a0 : FLUORESCENT, 0, REVEAL);
 
 /** Tall light between two fins, with a panel below it. */
-export const fin: Draw = (w, c, b, f) => {
+export const fin: Draw = (w, _c, b, f) => {
   const { r } = b;
   const h = b.holes[0]!;
   const look = { frame: frameColor(f.rnd(59)), seed: waking(r(20)), wear: 0.5 + 0.4 * r(24) };
-  const odd = b.alt;
+  const odd = b.way;
   if (odd === 'board' || odd === 'brick') w.stream('core').surface(odd === 'brick' ? Mat.brick : Mat.plywood, 0xa79f90, { wear: 0.8 }).rect(h.x0, h.y0, h.x1, h.y1, -0.07);
   else if (odd === 'small' || odd === 'fan') {
     const y = h.y0 + (h.y1 - h.y0) * (odd === 'small' ? 0.45 : 0.65);
@@ -333,10 +324,9 @@ export const fin: Draw = (w, c, b, f) => {
     w.prop('vent_fan', (h.x0 + h.x1) / 2, y + 0.3, -REVEAL + 0.08, { seed: r(31), wear: 0.8, scale: Math.min(1, (h.x1 - h.x0) / 0.62) });
   } else glazing(w, h, -REVEAL + 0.05, { ...look, mat: odd === 'film' ? Mat.glassFrosted : Mat.window });
   w.stream('core').surface(Mat.metal, look.frame, { wear: 0.6 }).box(h.x0, h.y0 + (h.y1 - h.y0) * 0.66, -REVEAL + 0.05, h.x1, h.y0 + (h.y1 - h.y0) * 0.66 + 0.05, -REVEAL + 0.1, 'klr');
-  if (b.ac !== 'none' && h.y0 > 0.6 && h.x1 - h.x0 > 0.78 && r(4) < 0.7) airCon(w, (h.x0 + h.x1) / 2, h.y0 - 0.99, 0, r(53), false);
+  if (b.ac !== 'none') airCon(w, (h.x0 + h.x1) / 2, h.y0 - 0.99, 0, r(53), false);
   else if (odd === 'hood') hood(w, h.x0 - 0.02, h.x1 + 0.02, h.y1 + 0.16, 0.42, 0.16, Mat.corrugated, mixColor(f.paint, DUSTY, 0.4));
-  else if (odd === 'cage' || odd === 'grille') grille(w, h, -0.03, 0x67635a, r(34));
-  void c;
+  else if (odd === 'grille') grille(w, h, -0.03, 0x67635a, r(34));
 };
 
 /** Wall nobody touched for decades. */
@@ -345,8 +335,8 @@ export const blank: Draw = (w, c, b, f) => {
   const width = b.x1 - b.x0;
   if (c.rise > 1 || width < 0.6) return;
   const seed = r(20);
-  if (seed < 0.26) w.decal('patch', b.x0 + 0.1, 0.6, b.x0 + Math.min(1.6, width - 0.1), 1.7 + seed, 0, { seed, tint: f.patch.color });
-  else if (seed < 0.5) w.decal('crack', b.x0, 0.4, b.x1, 2.9, 0, { seed });
-  else if (seed < 0.62) w.prop('vent_grille', b.x0 + width * r(21), 2.5, 0, { seed, wear: 0.9 });
+  if (b.way === 'patched') w.decal('patch', b.x0 + 0.1, 0.6 + 0.6 * r(24), b.x0 + Math.min(1.6, width - 0.1), 1.7 + seed, 0, { seed, tint: f.patch.color });
+  else if (b.way === 'cracked') w.decal('crack', b.x0, 0.4, b.x1, 2.9, 0, { seed });
+  else if (b.way === 'vented') w.prop('vent_grille', b.x0 + 0.3 + (width - 0.6) * r(21), 0.5 + 2 * r(22), 0, { seed, wear: 0.9 });
   w.decal('leak', b.x0 + width * 0.6 * r(23), 0.1, b.x0 + width * (0.4 + 0.6 * r(23)), c.h - 0.18, 0, { seed: 1 - seed });
 };

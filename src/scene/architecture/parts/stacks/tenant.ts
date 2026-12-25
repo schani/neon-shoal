@@ -17,18 +17,17 @@ const pick = <T>(list: readonly T[], r: number): T => list[Math.floor(r * list.l
 export function home(w: MeshWriter, c: WallCtx, b: Bay, f: Block): void {
   const { r } = b;
   const seed = waking(r(20));
-  const near = c.opposite >= 4.5 && c.rise === 0;
   const reach = c.opposite >= 6 ? 0.4 + 0.22 * r(21) : 0.3;
   b.holes.forEach((h, i) => {
     const look = { frame: frameColor(r(22 + i)), seed: Math.max(0, seed - i * 0.01), wear: 0.45 + 0.5 * r(24) };
-    const alt = i ? 'none' : b.alt;
+    const way = i ? 'none' : b.way;
     const m = (h.x0 + h.x1) / 2;
-    if (alt === 'brick') {
+    if (way === 'brick') {
       w.stream('core').surface(r(25) < 0.6 ? Mat.brick : f.patch.mat, r(25) < 0.6 ? 0xc9beb2 : f.patch.color, { wear: 0.8 }).rect(h.x0, h.y0, h.x1, h.y1, -0.05);
       sill(w, h, 0, f.slab, r(26));
       return;
     }
-    if (alt === 'small') {
+    if (way === 'small') {
       // Filled in around whatever the bathroom or the machine behind it needed.
       const s = { x0: r(27) < 0.5 ? h.x0 + 0.08 : h.x1 - 0.5, x1: 0, y0: h.y1 - 0.62, y1: h.y1 - 0.1 };
       s.x1 = s.x0 + 0.42;
@@ -37,35 +36,34 @@ export function home(w: MeshWriter, c: WallCtx, b: Bay, f: Block): void {
       glazing(w, s, -0.14, { ...look, mat: Mat.glassFrosted });
       return;
     }
-    if (alt === 'board') {
+    if (way === 'board') {
       w.stream('core').surface(r(28) < 0.4 ? Mat.plywood : pick(SHEETS, r(29)), 0x9a9486, { wear: 0.85 }).rect(h.x0, h.y0, h.x1, h.y1, -0.06);
       if (r(30) < 0.5) w.prop('vent_fan', m, h.y1 - 0.36, -0.06, { seed: r(31), wear: 0.9 });
       sill(w, h, 0, f.slab, r(26));
       return;
     }
-    if (alt === 'fan') {
+    if (way === 'fan') {
       const y = h.y1 - 0.5;
       w.stream('core').surface(Mat.plywood, 0x8f8a7c, { wear: 0.8 }).rect(h.x0, y, h.x1, h.y1, -REVEAL + 0.07);
       w.prop('vent_fan_box', r(32) < 0.5 ? h.x0 + 0.32 : h.x1 - 0.32, y + 0.24, -REVEAL + 0.07, { seed: r(31), wear: 0.8 });
       w.decal('grime', h.x0 - 0.1, h.y1 - 0.25, h.x1 + 0.1, Math.min(c.h, h.y1 + 0.7), 0, { seed: r(31) });
       glazing(w, { ...h, y1: y }, -REVEAL + 0.04, look);
-    } else glazing(w, h, -REVEAL + 0.04, alt === 'film' ? { ...look, mat: Mat.glassFrosted } : look);
-    if (alt === 'wide' && h.x1 - h.x0 > 1.2) w.stream('core').surface(Mat.metal, look.frame, { wear: 0.6 }).box(m - 0.03, h.y0, -REVEAL + 0.04, m + 0.03, h.y1, -REVEAL + 0.075, 'ktb');
-    if (alt !== 'box') sill(w, h, 0, f.slab, r(26));
-    if (f.eyebrows && alt !== 'hood' && alt !== 'box') eyebrow(w, h.x0 - 0.2, h.x1 + 0.2, h.y1 + 0.12, 0.3, f.slab);
+    } else glazing(w, h, -REVEAL + 0.04, way === 'film' ? { ...look, mat: Mat.glassFrosted } : look);
+    if (way === 'wide' && h.x1 - h.x0 > 1.2) w.stream('core').surface(Mat.metal, look.frame, { wear: 0.6 }).box(m - 0.03, h.y0, -REVEAL + 0.04, m + 0.03, h.y1, -REVEAL + 0.075, 'ktb');
+    if (way !== 'box') sill(w, h, 0, f.slab, r(26));
+    if (f.eyebrows && way !== 'hood' && way !== 'box') eyebrow(w, h.x0 - 0.2, h.x1 + 0.2, h.y1 + 0.12, 0.3, f.slab);
     if (seed > 0.8 && !i && c.level < 8) w.emit(m, (h.y0 + h.y1) / 2, 0.5, 0xffb070, 0.8);
 
-    if (alt === 'grille') grille(w, h, 0.02, pick(STEEL, r(33)), r(34));
-    else if (alt === 'hood') hood(w, h.x0 - 0.14, h.x1 + 0.14, h.y1 + 0.24, 0.34 + 0.2 * r(35), 0.12 + 0.12 * r(36), pick(SHEETS, r(37)), r(38) < 0.3 ? mixColor(f.paint, 0x8a867c, 0.4) : 0x8f8a7e);
-    else if (alt === 'shelf' && near) shelf(w, h, r);
-    else if (alt === 'sheet' && near) {
+    if (way === 'grille') grille(w, h, 0.02, pick(STEEL, r(33)), r(34));
+    else if (way === 'hood') hood(w, h.x0 - 0.14, h.x1 + 0.14, h.y1 + 0.24, 0.34 + 0.2 * r(35), 0.12 + 0.12 * r(36), pick(SHEETS, r(37)), r(38) < 0.3 ? mixColor(f.paint, 0x8a867c, 0.4) : 0x8f8a7e);
+    else if (way === 'shelf') shelf(w, h, r);
+    else if (way === 'sheet') {
       w.stream('core').surface(Mat.tarp, pick(TARPS, r(39)), { wear: 0.8 });
       cloth(w, h.x0 - 0.1, h.x1 + 0.1, h.y1 + 0.1, (h.y1 - h.y0) * (0.55 + 0.4 * r(40)), 0.06, { folds: 2.5, depth: 0.035, lean: 0.1, seed: r(41) });
-    } else if ((alt === 'cage' || alt === 'box') && near) {
+    } else if (way === 'cage' || way === 'box') {
       const [lo, hi] = clearSpan(c, reach + 0.12, 0.1);
       const box = { x0: Math.max(lo, h.x0 - 0.12), x1: Math.min(hi, h.x1 + 0.12), y0: h.y0 - 0.14, y1: Math.min(2.86, h.y1 + (f.eyebrows ? 0.05 : 0.14)) };
-      if (box.x1 - box.x0 < 0.75) return;
-      if (alt === 'box') boxed(w, box, reach, f, r, look);
+      if (way === 'box') boxed(w, box, reach, f, r, look);
       else {
         cage(w, box, {
           reach,
@@ -78,7 +76,7 @@ export function home(w: MeshWriter, c: WallCtx, b: Bay, f: Block): void {
       }
     }
   });
-  if (b.holes.length) cooler(w, c, b, reach);
+  cooler(w, c, b);
 }
 
 /** Glazed box of sheet metal pushed out through a window: a kitchen gained. */
@@ -136,19 +134,19 @@ export function stowed(w: MeshWriter, h: Hole, reach: number, r: (k: number) => 
 }
 
 /** Air conditioner where there was room for it, and now and then a dish. */
-function cooler(w: MeshWriter, c: WallCtx, b: Bay, reach: number): void {
+function cooler(w: MeshWriter, c: WallCtx, b: Bay): void {
   const { r } = b;
   const h = b.holes.at(-1)!;
   const low = c.rise > 0 ? c.rise + 0.15 : 0.04;
   const m = (h.x0 + h.x1) / 2;
-  const out = b.alt === 'cage' || b.alt === 'box';
-  if (b.ac === 'below' && h.y0 - 1 - (out ? 0.16 : 0) > low - 0.12) airCon(w, m + (r(52) - 0.5) * 0.4, Math.max(low, h.y0 - (out ? 1.16 : 1)), 0, r(53));
+  const out = b.way === 'cage' || b.way === 'box';
+  if (b.ac === 'below') airCon(w, m + (r(52) - 0.5) * 0.4, Math.max(low, h.y0 - (out ? 1.16 : 1)), 0, r(53));
   else if (b.ac === 'side') {
     const right = b.x1 - h.x1 >= h.x0 - b.x0;
     const room = right ? b.x1 - h.x1 : h.x0 - b.x0;
-    if (room > 0.86) airCon(w, right ? h.x1 + room / 2 : h.x0 - room / 2, Math.max(low, 0.5 + r(54) * 1.1), 0, r(53));
-  } else if (b.ac === 'above' && c.h - h.y1 > 0.96 && b.alt !== 'hood') airCon(w, m, h.y1 + 0.02, 0, r(53), false);
-  else if (b.ac === 'in' && !out && b.alt !== 'shelf' && b.alt !== 'sheet' && h.y1 - h.y0 > 1) {
+    airCon(w, right ? h.x1 + room / 2 : h.x0 - room / 2, Math.max(low, 0.5 + r(54) * 1.1), 0, r(53));
+  } else if (b.ac === 'above') airCon(w, m, h.y1 + 0.02, 0, r(53), false);
+  else if (b.ac === 'in') {
     // Through the top light, on two bits of angle iron.
     w.stream('core').surface(Mat.plywood, 0x8a8576, { wear: 0.8 }).rect(h.x0, h.y1 - 0.62, h.x1, h.y1, -0.09);
     w.stream('detail').surface(Mat.galvanised, 0xb8b2a2, { wear: 0.8 }).box(m - 0.33, h.y1 - 0.54, -0.09, m + 0.33, h.y1 - 0.12, 0.3, 'k');
@@ -156,5 +154,4 @@ function cooler(w: MeshWriter, c: WallCtx, b: Bay, reach: number): void {
     w.decal('leak', m - 0.3, Math.max(0, h.y0 - 0.9), m + 0.3, h.y0 - 0.08, 0, { seed: r(53) });
   }
   if (r(55) < 0.06 && c.opposite > 7 && c.level > 2 && b.x1 - h.x1 > 0.3) dish(w, h.x1 + 0.2, h.y1 - 0.4, 0.05, 0.34, (r(56) - 0.5) * 1.2);
-  void reach;
 }

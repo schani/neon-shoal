@@ -58,7 +58,7 @@ const pick = <T>(list: readonly T[], r: number): T => list[Math.floor(r * list.l
 /** The house a storey belongs to. Tall ones were built upon, once or more. */
 export function blockOf(c: RoomCtx): Block {
   const b = c.building;
-  let structure = STRUCTURES[b.family(STRUCTURES.length)]!;
+  let structure: Structure = STRUCTURES[b.family(STRUCTURES.length)]!;
   let [era, from] = [0, b.from];
   let run = 5 + Math.floor(b.rnd(60) * 6);
   // What is left above has to be worth calling a house.
@@ -71,7 +71,7 @@ export function blockOf(c: RoomCtx): Block {
   const rnd = (salt: number) => b.rnd(1000 + era * 200 + salt);
   const base = shade(mixColor(c.swatch.wall, DUST, 0.36 + 0.2 * rnd(1)), (rnd(2) - 0.5) * 0.26);
   const wall = era ? pick(ADDED_WALLS, rnd(3)) : pick(WALLS[structure], rnd(3));
-  let patch = pick(PATCHES, rnd(4));
+  let patch: MatId = pick(PATCHES, rnd(4));
   if (patch === wall) patch = Mat.stucco;
   return {
     structure,

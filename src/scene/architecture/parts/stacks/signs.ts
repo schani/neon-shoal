@@ -1,7 +1,7 @@
 import type { MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { bladeSign, signStack } from '../common';
-import { signColor } from './family';
+import { signColor } from './building';
 
 /** Signs on brackets over the street, thickest between the second and the sixth floor, each at its own depth. */
 export function signs(w: MeshWriter, c: WallCtx): void {
