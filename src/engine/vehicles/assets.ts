@@ -1,6 +1,7 @@
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
-const ROOT = '/assets/vehicles/';
+/** The asset tools read this file without Vite. */
+const ROOT = `${import.meta.env?.BASE_URL}assets/vehicles/`;
 
 export const MODELS = ['sedan', 'taxi', 'police', 'van', 'bus', 'lifter', 'sampan', 'tug', 'waterTaxi', 'ferry', 'barge', 'courier', 'watcher', 'airship'] as const;
 export type Model = (typeof MODELS)[number];
