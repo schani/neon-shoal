@@ -410,6 +410,8 @@ function plate({ pos, uv }, tris) {
   return ([u, v]) => page(u).subarray((wrap(Math.round(v * N - 0.5)) * N + wrap(Math.round(u * N - 0.5))) * 3).subarray(0, 3);
 }
 const best = (list, cost) => list[list.map(cost).reduce((b, c, i, all) => (c < all[b] ? i : b), 0)];
+/** Metres a corner may move. */
+const ASTRAY = 0.02;
 /** Where to look inside a triangle. */
 const INSIDE = [[1, 1, 1], [8, 1, 1], [1, 8, 1], [1, 1, 8], [5, 5, 1], [1, 5, 5], [5, 1, 5]].map((w) => w.map((v) => v / (w[0] + w[1] + w[2])));
 
@@ -441,6 +443,13 @@ export function settle({ pos, nrm, uv: chart, part, kind, open, shows }, tris, c
   const list = Uint32Array.from(tris);
   const [kept] = MeshoptSimplifier.simplifyWithUpdate(list, at, 3, more, EACH, [bent, bent, bent, spread, spread, tint, tint, tint], null, Math.min(count * 3, list.length), 1, ['Permissive', 'Prune']);
   swell(1 / head);
+  // Round a hole a corner may fly off: then it goes back to where it was.
+  const home = new Map();
+  for (const v of new Set(list.subarray(0, kept))) {
+    const key = at.subarray(v * 3, v * 3 + 3).join();
+    if (!home.has(key)) home.set(key, Math.hypot(at[v * 3] - pos[v * 3], at[v * 3 + 1] - pos[v * 3 + 1], at[v * 3 + 2] - pos[v * 3 + 2]) > ASTRAY ? pos.slice(v * 3, v * 3 + 3) : null);
+    if (home.get(key)) at.set(home.get(key), v * 3);
+  }
   const made = new Map();
   const [from, kinds] = [[], []];
   const [p, m, u] = [[], [], []];

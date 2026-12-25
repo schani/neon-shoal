@@ -13,7 +13,7 @@ import { cross, random, settle, unit } from './shell.mjs';
 export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20, cap: 21, rib: 22, news: 23 };
 export const PARTS = ['body', 'head', 'extra'];
 /** Triangles per level, solid and cut-out hair, and how much normals, charts and colours count (see settle). */
-const LEVELS = [[1e9, 1e9], [3000, 260, [0.15, 0.4, 0.2]], [1600, 150, [0.1, 0.2, 0.15]], [800, 90, [0.05, 0.1, 0.1]], [400, 50, [0.05, 0.1, 0.1]], [190, 0, [0.03, 0.05, 0.05]]];
+const LEVELS = [[1e9, 1e9], [3000, 600, [0.15, 0.4, 0.2]], [1600, 280, [0.1, 0.2, 0.15]], [800, 90, [0.05, 0.1, 0.1]], [400, 50, [0.05, 0.1, 0.1]], [190, 0, [0.03, 0.05, 0.05]]];
 /** How many times more detail heads get than the rest, per level. */
 const HEADS = [1, 1.7, 1.9, 1.6, 1.4, 1.4];
 
@@ -281,9 +281,10 @@ function simplify(tris, target, pos, nrm, uv) {
   if (from.length / 3 <= target) return from;
   const attr = new Float32Array((pos.length / 3) * 5);
   for (let i = 0; i < pos.length / 3; i++) attr.set([nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
-  const [out] = MeshoptSimplifier.simplifyWithAttributes(from, pos, 3, attr, 5, [0.05, 0.05, 0.05, 0.02, 0.02], null, target * 3, 1, []);
+  const [out] = MeshoptSimplifier.simplifyWithAttributes(from, pos, 3, attr, 5, [0.05, 0.05, 0.05, 0.4, 0.4], null, target * 3, 1, []);
   const n = out.length / 3;
-  return n <= target * 1.4 && n >= target * 0.5 ? out : MeshoptSimplifier.simplifySloppy(from, pos, 3, null, target * 3, 1)[0];
+  // Close by, a lock must show the hairs of its own place in the picture.
+  return target > 100 || (n <= target * 1.4 && n >= target * 0.5) ? out : MeshoptSimplifier.simplifySloppy(from, pos, 3, null, target * 3, 1)[0];
 }
 
 const dist = (a, b) => {

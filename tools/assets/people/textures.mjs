@@ -314,7 +314,9 @@ function comb(px, w, h) {
     }
 }
 
-/** `mend`: see avatars.mjs. Returns the tones of skin and hair. */
+/** Black cloth is stored this light, and its shades closer together: dyed, 8 bits of the photograph would show as stains. */
+const DIM = 0.06;
+/** `mend`: see avatars.mjs. Returns the tones of cloth, skin and hair. */
 export function bakeTextures(body, out, mend) {
   const { tex } = body;
   const tones = mend === 'grey' ? body.tones.map((t) => t.map(() => luma(t))) : body.tones;
@@ -399,7 +401,9 @@ export function bakeTextures(body, out, mend) {
           for (let a = 0; a < 3; a++) px[k + a] = Math.round(px[k + a] * cloth + encode(t0[a]) * (1 - cloth));
           cloth = 1;
         } else if (r === Region.upper && cloth < 0.5) hush(px, k);
-        for (let a = 0; a < 3; a++) px[k + a] = encode(toLinear[px[k + a]] * deep[i]);
+        const own = luma([0, 1, 2].map((a) => toLinear[px[k + a]]));
+        const dim = luma(t0) < DIM && own ? cloth : 0;
+        for (let a = 0; a < 3; a++) px[k + a] = encode((toLinear[px[k + a]] * (1 - dim) + ((t0[a] / luma(t0)) * DIM * (own / luma(t0)) ** 0.65 || 0) * dim) * deep[i]);
       }
       // Never quite zero: some decoders drop the colour of clear pixels.
       px[k + 3] = Math.round(8 + (cloth || (hair ? hair[i] : 0)) * 247);
@@ -422,9 +426,9 @@ export function bakeTextures(body, out, mend) {
       comb(px, SIZE, SIZE);
       groomCards(px, SIZE, SIZE, body.tress);
     }
-    write(px, SIZE, SIZE, `${n}.extra`, [['', SIZE, 55], ['.s', SMALL, 55]]);
+    write(px, SIZE, SIZE, `${n}.extra`, [['', SIZE, 46], ['.s', SMALL, 50]]);
   }
-  return { skin: tone, tress: body.tress?.map((v) => +v.toFixed(4)) ?? null };
+  return { tones: tones.map((t) => t.map((v) => +(v * Math.max(1, DIM / luma(t))).toFixed(4))), skin: tone, tress: body.tress?.map((v) => +v.toFixed(4)) ?? null };
 }
 
 /** Cloth as scanned: slopes, and how light each thread is beside its neighbours. */

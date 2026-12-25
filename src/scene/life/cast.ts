@@ -33,7 +33,7 @@ type RGB = readonly [number, number, number];
 /** Cloth of a wet city: blacks, greys, navy, olive, brown, and a rare faded colour. */
 const DARK = [0x26282c, 0x34363b, 0x3d4045, 0x25304a, 0x2f3d58, 0x3b4230, 0x4a4d38, 0x4d3a2a, 0x45302a, 0x4b4e54, 0x2c3f40, 0x4e2c2c];
 const FADED = [0x6d7073, 0x7a7468, 0x7a5a42, 0x4f6684, 0x84483f, 0x66733f, 0x8a8478, 0x9a958c, 0x5b6f8c, 0x7f8a93, 0xa39a88, 0x6b5a6e, 0xb5afa2, 0xa9b1b5, 0xc4beb0, 0xd0cdc4, 0x8c9cac, 0x9c6d62, 0xbdb9ae];
-const LEGS = [0x232529, 0x2a2c31, 0x2e333d, 0x353a45, 0x3c3934, 0x43464c, 0x2d3a4b, 0x4a5a70, 0x57503f];
+const LEGS = [0x2f3237, 0x3a3d44, 0x4a4f58, 0x565c68, 0x5a554c, 0x63666c, 0x45566c, 0x5f7088, 0x77705f];
 /** Raincoats that are not clear: yellow, red, blue, green, smoke, frosted. */
 const PLASTIC = [0xb8964a, 0x94574c, 0x5c7891, 0x5f7f72, 0x2a2e34, 0xa9adab];
 /** Of builders. */
@@ -56,9 +56,9 @@ const COATS = [0x2f3136, 0x25304a, 0x8a6f4e, 0x4a4d38, 0x4b4e54, 0x5a2f2e, 0x8a8
 /** Clothes of a trade: nobody else wears them, nothing goes over them, and there are few in the street. */
 const TRADES = ['chef', 'builder', 'guard'];
 /** How common each kind of person is among those who walk; the others count 1. */
-const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.15, guard: 0.15, docker: 0.45, veiled: 0.25, suit: 0.7, hooded: 0.4, coat: 1.5, padded: 1, summer: 0.6 };
+const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.2, guard: 0.2, docker: 0.6, veiled: 0.35, suit: 0.8, hooded: 0.4, coat: 1.4, summer: 0.8 };
 /** In rain nobody goes out in a T-shirt who has a coat. */
-const WET = { summer: 0.12, teen: 0.3, coat: 2.2, padded: 1.5 };
+const WET = { summer: 0.25, teen: 0.5, coat: 1.6 };
 
 export type Part = 'walker' | 'cook' | 'vendor' | 'resident' | 'sailor' | 'guard';
 const PARTS: Readonly<Record<Exclude<Part, 'walker'>, Readonly<Record<string, number>>>> = {
@@ -184,7 +184,7 @@ export function coloursOf(avatar: Avatar, look: Look, seed: number, mark: number
   const trade = TRADES.includes(avatar.role);
   const suit = avatar.role === 'suit' ? linear(r.pick(SUITS)) : avatar.role === 'coat' ? linear(r.pick(COATS)) : avatar.role === 'builder' ? linear(r.pick(WORK)) : null;
   const upper = suit ?? linear(r.pick(r.chance(0.07) ? LOUD : r.chance(0.72) ? FADED : DARK));
-  const lower = (avatar.role !== 'coat' && suit) || linear(r.pick(r.chance(0.24) ? PALE : LEGS));
+  const lower = (avatar.role !== 'coat' && suit) || linear(r.pick(r.chance(0.3) ? PALE : LEGS));
   const grey = r.range(0.75, 1.15);
   const same = (k: number): RGB => lifted(avatar.tones[k]!.map((v) => v * grey) as unknown as RGB).map((v, a) => v / Math.max(1e-4, avatar.tones[k]![a]!)) as unknown as RGB;
   const garish = Math.max(...avatar.tones[0]!) > 4 * Math.min(...avatar.tones[0]!);

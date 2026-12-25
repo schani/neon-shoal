@@ -84,7 +84,8 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
       const who = c.seen(at);
       expect(who.length).toBeGreaterThan(25);
       expect(who.filter((i) => who.some((j) => j > i && face[i] === face[j])).length).toBe(0);
-      const near = who.filter((i) => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]) < OUTLINES);
+      const away = (i: number): number => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]);
+      const near = who.filter((i) => away(i) < OUTLINES);
       const alike = near.map((i) => near.filter((j) => shape[j] === shape[i]).length);
       const twins = who.filter((i) => who.some((j) => j !== i && body[i] === body[j] && akin(tone[i]!, tone[j]!) && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 3));
       return {
@@ -93,6 +94,7 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
         twins: twins.length / who.length,
         marks: who.filter((i) => mark[i] && who.some((j) => j > i && mark[j] === mark[i])).length,
         bags: who.filter((i) => bag[i] && who.some((j) => j > i && bag[j] === bag[i] && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 40)).length,
+        same: near.toSorted((i, j) => away(i) - away(j)).slice(0, 12).map((i) => w.gaits[i]!.avatar).filter((a, k, all) => all.indexOf(a) < k).length,
         trades: who.filter((i) => ['chef', 'builder', 'guard'].includes(avatars[w.gaits[i]!.avatar]!.role)).length,
       };
     });
@@ -106,6 +108,8 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     expect(middle('marks')).toBeLessThanOrEqual(4);
     // Bags of one kind and colour meet only when their owners walk that way.
     expect(middle('bags')).toBeLessThanOrEqual(3);
+    // Of the twelve nearest hardly two wear one and the same.
+    expect(middle('same')).toBeLessThanOrEqual(2);
     // Trades are rare.
     expect(middle('trades')).toBeLessThanOrEqual(3);
   });
@@ -166,6 +170,12 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     }
     expect(who.filter((i) => on.get(CAST + i)?.includes('cover')).length / who.length).toBeLessThan(1 / 40);
     expect(new Set(who.filter((i) => w.open[i]).map((i) => w.gaits[i]!.resting.right)).size).toBeGreaterThan(3);
+  });
+
+  it.runIf(rain)('wears something over the shirt', () => {
+    const who = [...w.seen.keys()].filter((i) => throng.present(i));
+    const thin = who.filter((i) => ['summer', 'teen'].includes(avatars[w.gaits[i]!.avatar]!.role) && !on.get(CAST + i)?.includes('raincoat'));
+    expect(thin.length / who.length).toBeLessThan(0.2);
   });
 
   it.runIf(!rain)('has neither hoods nor umbrellas up in dry weather', () => {

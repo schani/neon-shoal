@@ -17,7 +17,7 @@ import { BONES, MOVED, PARENT } from './rig.mjs';
 import { avif, bakeFabrics, bakeShared, bakeTextures } from './textures.mjs';
 import * as wardrobe from './wardrobe.mjs';
 
-/** Whom no raincoat goes over. */
+/** Whom no raincoat goes over; nor over anybody who comes later. */
 const COATLESS = ['veiled', 'coat', 'padded', 'builder', 'chef', 'guard'];
 const [raw, out, what, ...names] = process.argv.slice(2);
 /** Pieces that hang on anybody, by the name the game knows them by. */
@@ -75,7 +75,7 @@ if (what === 'motion') {
     const { mesh: m } = b;
     const hat = b.tex.capped || wardrobe.bushy(b);
     const loose = wardrobe.loose(b);
-    const coated = !hat && !loose && !COATLESS.includes(role);
+    const coated = avatars.length < SOON && !hat && !loose && !COATLESS.includes(role);
     const hidden = coated ? wardrobe.covered({ ...b, ...m }) : new Uint8Array(m.count);
     const flag = new Float32Array(m.count * 4);
     for (let i = 0; i < m.count; i++) flag.set([m.part[i] === 2 ? avatars.length : layer + m.part[i], m.region[i], Math.round(m.ao[i] * 255), hidden[i] + m.shell[i] * 4], i * 4);
