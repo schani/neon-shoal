@@ -43,7 +43,7 @@ function tracks(w: MeshWriter, c: DeckCtx, p: Paving): void {
 }
 
 export function quay(w: MeshWriter, c: QuayCtx): void {
-  standardQuay(w, c, { builds: ['steel', 'steel', 'cast'], wall: 0x6a645c, coping: 0x7a746a });
+  standardQuay(w, c, { builds: ['steel', 'cast', 'steel', 'brick'], wall: 0x6a645c, coping: 0x7a746a });
 }
 
 /** Trussed underside: deep edge trusses, a grated floor, pipes, one lamp. */
