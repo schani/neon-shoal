@@ -3,7 +3,7 @@ import type { Doing } from './acting';
 import { facing, type Spot, type SpotKind, type World } from './world';
 
 /** Something to do near one's own door, or in it. */
-export interface Pastime {
+interface Pastime {
   doing: Extract<Doing, 'sit' | 'browse' | 'smoke' | 'idle'>;
   node: NodeId;
   x: number;
