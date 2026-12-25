@@ -64,22 +64,25 @@ About thirty people with a trade, a voice and 1–4 conditions on a home (field 
 
 ## Look
 
-Cozy cyberpunk miniature. Rain-slick, warm windows, chunky readable shapes. Dense but legible, never grimdark.
+A film still from a near-future harbour city, photographed at night in the rain. Photoreal: scanned materials, scanned props, real people, motivated light. If a frame could pass for a game with stylised art, it is wrong.
 
-- **Value hierarchy.** Sky and sea are mid-dark blue-teal, never black. Haze behind the city keeps silhouettes readable. Windows sit mid-high, neon is the brightest thing in frame.
-- **Colour budget.** 70 % cool desaturated base, 20 % warm window light (2700 K), 10 % saturated neon. Neon keeps its hue in the core; it must not clip to white.
-- **Shape.** Bevelled edges that catch light, slightly oversized props (1.2×), no hairline detail that shimmers from the diorama view.
-- **Scale.** Doors 2.1 m, floors 3.4 m, people 1.7 m.
-- **Time.** Dusk (about 20:00) is the hero light. Dawn smog, hazy noon, toxic golden hour, violet dusk and deep neon night must all look composed.
+- **Light first.** Every light has a visible source: a tube, a lantern, a shop window, a street lamp, the glow of the city on cloud. Pools of light with darkness between them. Shadows from practical lamps. Subjects are often silhouettes against haze or a bright shopfront.
+- **Low key.** Most of the frame sits in the lower third of the range with detail still in the blacks. A few small areas are bright. Haze lifts the distance, never the foreground.
+- **Colour.** Real materials are grey, brown, black and off-white; paint is faded and dirty. Colour comes from light: each scene has one dominant cast and one accent (sodium against cyan, tungsten against teal, red against fog). Neon burns white-hot in the core and colours what surrounds it.
+- **Surfaces.** Real-world texture scale. Everything is weathered: rain streaks under ledges, grime at the base, rust at fixings, patched paint, wet ground with puddles in the low spots. Nothing is a flat colour; nothing is a clean pattern.
+- **Scale.** Doors 2.1 m, floors 3.4 m, people 1.7 m, bricks 0.2 m, corrugation 0.076 m. Props at true size.
+- **Detail.** Walls have depth: reveals, frames, sills, ledges, brackets, pipes, conduit, cable, air conditioners, vents, drips. Density gathers around doors, corners and service runs, and leaves plain wall between.
+- **Camera.** A large-format cinema camera: 28–50 mm, shallow focus when close, anamorphic flare and oval bokeh, halation, fine grain. 24 fps is not imitated; motion blur is subtle.
+- **Time.** Rainy night is the hero. Smog dawn, white overcast noon, amber dust at sunset and blue hour must each look graded by a colourist.
 
-| District | Silhouette | Light |
-| --- | --- | --- |
-| Stacks | Stepped concrete tenements, caged balconies, AC units, laundry, water tanks | Blade signs in every colour |
-| Yokocho | Timber frames, curved tile eaves, noren curtains, stacked lanes | Paper lanterns, warm spill |
-| Spire | Chamfered black glass, fins, skygardens, crown lines | Thin white and cyan LED edges, logo holograms |
-| Foundry | Tanks, pipes, trusses, chimneys, corrugated sheds | Sodium lamps, furnace glow, flare stacks |
-| Canopy | Glasshouses, domes, vines, timber lattices, moss roofs | Magenta grow-lamps, bioluminescence |
-| Vapor | Rounded deco corners, fins, porthole windows, rooftop pools, palms | Continuous pastel neon tubing |
+| District | Film reference | Built from | Light |
+| --- | --- | --- | --- |
+| Stacks | Kowloon walled city, Hong Kong estates | Stained cast concrete, mosaic tile, cages, AC units, pipes, laundry, shutters | Fluorescent white-green interiors, vertical signs, sodium street |
+| Yokocho | Omoide Yokocho in rain | Dark weathered timber, plaster, grey roof tiles, cables, crates, noren | Tungsten and red lanterns, steam lit from behind |
+| Spire | Blade Runner 2049 corporate blocks | Board-marked concrete, black glass, dark stone, steel fins | Cool white strips, one giant hologram, light shafts in haze |
+| Foundry | Refinery at night | Rusted corrugated steel, girders, ducts, tanks, grating, pipes | Sodium flood lamps, furnace orange, flare stacks |
+| Canopy | Overgrown conservatory, abandoned estate | Mossed concrete, rusted steel glasshouse frames, ferns, vines, wet leaves | Magenta grow-lamps through dirty glass, cool daylight |
+| Vapor | Faded Miami Beach and Macau casino back streets | Rounded faded stucco, terrazzo, chrome, glass block | Warm-white and pink tube light, pool caustics |
 
 ## Interface
 

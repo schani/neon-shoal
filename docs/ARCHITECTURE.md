@@ -1,6 +1,6 @@
 # Architecture
 
-TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. No assets: geometry, textures, signs and sound are generated.
+TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props and people are scans under `public/assets` (sources and licences in `public/assets/LICENSES.md`); buildings, signs and sound are generated.
 
 ## Layers
 
@@ -19,7 +19,7 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. No assets: geometr
 - Metres, y up, sea at y = 0, deck at 1.6, floors 3.4 high (`model/dims.ts`).
 - A *part* is one room: `cell * LEVELS + level`.
 - Randomness in geometry comes from `hash()` with stable salts, so an edit never reshuffles its neighbours.
-- Geometry goes through `MeshWriter`. Lights for GI are recorded with `emit()`.
+- Geometry goes through `MeshWriter`. `prop()` places a scanned model, `light()` records a lamp that lights surfaces directly, `emit()` adds light to the GI only.
 - Vents, doors, lamps, seats and other points of interest are recorded with `anchor()` and read back through `Architecture.anchors(...kinds)`.
 - Room geometry is cached: a style may look only at its context and at rooms within one level and one shared vertex.
 - Every material adds bounced light with `gi.irradiance()`. Transparent materials apply `fog.transparent()` themselves; opaque ones are fogged in post.
