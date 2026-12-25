@@ -206,6 +206,7 @@ export class Engine {
   /** The picture jumps: forget what the last frames looked like. */
   cut(): void {
     this.pipeline.cut();
+    this.fog.cut();
     this.jumped = true;
   }
 
@@ -252,7 +253,10 @@ export class Engine {
     G.frame.value++;
     G.lens.value = Math.min(1, Math.tan((this.camera.fov * Math.PI) / 360) / NORMAL_LENS);
     this.env.update(dt);
-    if (this.env.jumped) this.cut();
+    if (this.env.jumped) {
+      this.cut();
+      this.gi.renew();
+    }
     this.env.jumped = false;
     this.sun.position.copy(G.sunDir.value).multiplyScalar(350);
     this.fieldLens.update(dt);

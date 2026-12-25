@@ -13,6 +13,7 @@ import { LightTree, RANGE } from './lightTree';
 import { DYNAMIC_RANGE, MAX_DYNAMIC, ProbeField } from './probeField';
 import { openAir } from './skylight';
 import { SunMap } from './sunMap';
+import { TownLight } from './townLight';
 import { STEADY, VoxelField, type Voxels } from './voxelField';
 
 export { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
@@ -20,6 +21,9 @@ export { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
 /** Bricks relit per frame in the steady state, and at most after a large change. */
 const BUDGET = 60;
 const BURST = 480;
+/** The same for bricks of open air with nothing near. */
+const OPEN = BUDGET / 8;
+const OPEN_BURST = 160;
 /** Bricks per frame that re-gather all emitters, in the same two cases. */
 const GATHER = 64;
 const GATHER_BURST = 320;
@@ -47,6 +51,7 @@ export class RadianceVolume {
   readonly lamps: Lights;
   private readonly lights: LightTree;
   readonly probes: ProbeField;
+  readonly town = new TownLight();
   private readonly glow: GlowField;
   /** Occupied or lit bricks within one brick of each brick. */
   private readonly near = new Uint8Array(BRICK_COUNT);
@@ -94,6 +99,7 @@ export class RadianceVolume {
   commit(all: readonly Emitter[]): void {
     const own = sound(all, 'emitters of the city');
     const emitters = [...own, ...this.lamps.emitters()];
+    this.town.set(emitters);
     const { changed, walls } = this.field.commit(emitters);
     this.lamps.invalidate(boxes(walls));
     for (const b of changed) {
@@ -122,6 +128,12 @@ export class RadianceVolume {
     this.movers = sound(emitters, 'moving emitters');
   }
 
+  /** The time of day jumps: light everything anew with the next frame. */
+  renew(): void {
+    this.stale.fill(1);
+    this.fresh = Array.from(this.stale.keys());
+  }
+
   update(dt: number): void {
     this.clock += dt;
     this.senseMood(dt);
@@ -138,7 +150,7 @@ export class RadianceVolume {
     this.sweep(0, BURST, (b) => this.hot[b]! > 0);
     this.sweep(1, jobs.count + this.gathers, (b) => this.gather[b]! > 0 && this.near[b]! > 0);
     this.sweep(2, Math.max(jobs.count + BUDGET / 5, burst ? BURST : BUDGET), (b) => this.near[b]! > 0);
-    this.sweep(3, jobs.count + BUDGET / 8, (b) => this.near[b] === 0);
+    this.sweep(3, jobs.count + (burst ? OPEN_BURST : OPEN), (b) => this.near[b] === 0);
     const lit = jobs.count;
     this.placeMovers();
     const all = jobs.count;

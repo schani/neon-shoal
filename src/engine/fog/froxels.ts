@@ -16,9 +16,6 @@ const CELL_WIDTH = 0.008;
 const SHAFTS = 2.4;
 
 const BLUE_AIR: N = vec3(0.84, 1, 1.2);
-/** Light of all lamps of the town together, in the haze above its middle, and how far it reaches, in metres. */
-const TOWN_GLOW: N = vec3(0.022, 0.018, 0.016);
-const DOME = [130, 70, 130] as const;
 
 const u = (v: unknown): N => (uniform as N)(v);
 
@@ -41,6 +38,7 @@ export class Froxels {
   /** 1 while the previous frame is of use. */
   private readonly memory: N = u(0);
   private readonly shift: N = u(new Vector4());
+  private jumped = true;
   private readonly fresh = volume('fog.fresh');
   private readonly history = volume('fog.history');
   private readonly sum = volume('fog.sum');
@@ -54,6 +52,11 @@ export class Froxels {
     inject.dispatchSize = [W / 4, H / 4, D / 4];
     sum.dispatchSize = [W / 8, H / 8, 1];
     this.kernels = [inject, sum];
+  }
+
+  /** The picture jumps: forget the light of the last frames. */
+  cut(): void {
+    this.jumped = true;
   }
 
   update(camera: PerspectiveCamera): void {
@@ -74,7 +77,8 @@ export class Froxels {
     const ratio = Math.log(far / near);
     now.range.value.set(near, far, ratio, 1 / (near * Math.exp(ratio / D)));
     const moved = last.pos.value.distanceTo(now.pos.value);
-    this.memory.value = moved > 12 || last.ahead.value.dot(now.ahead.value) < 0.9 ? 0 : 1;
+    this.memory.value = this.jumped || moved > 12 || last.ahead.value.dot(now.ahead.value) < 0.9 ? 0 : 1;
+    this.jumped = false;
     const f = G.frame.value % 1024;
     this.shift.value.set((f * 0.7549) % 1, (f * 0.5698) % 1, (f * 0.6180339) % 1, 0);
     this.gi.renderer.compute(this.kernels);
@@ -145,9 +149,9 @@ export class Froxels {
       const shine: N = SKY.glow.mul(ray.dot(SKY.sunPos).max(0).pow(3).mul(0.5)).mul(SKY.dust);
       const hue: N = mix(vec3(1), mix(vec3(0.8, 0.96, 1.12), vec3(1.18, 1, 0.8), smoothstep(0.35, 0.65, big)), SKY.dust);
       // The far side of town fades: into blue air by day, at night into what its own lamps light up.
-      const thin: N = SKY.aerial.mul(smoothstep(-40, 80, behind)).toConst();
-      const dome: N = pos.div(vec3(...DOME)).toConst();
-      const distant: N = mix(G.fogColor.mul(BLUE_AIR), air.add(TOWN_GLOW.mul(exp(dome.dot(dome).negate()))), G.night);
+      const town: N = gi.town.at(pos).toConst();
+      const thin: N = SKY.aerial.add(SKY.murk.mul(town.a)).mul(smoothstep(-40, 80, behind)).toConst();
+      const distant: N = mix(G.fogColor.mul(BLUE_AIR), air.add(town.rgb), G.night);
       const out: N = vec4(air.add(beam).add(shine).mul(airTint).mul(hue).add(lamps.mul(mix(vec3(1), vec3(1.12, 0.92, 0.5), SKY.dust)).mul(SKY.dust.mul(G.night.mul(G.night)).mul(1.5).add(1)).mul(dawn.mul(-0.7).add(1))).mul(sigma).add(distant.mul(thin)), sigma.add(thin));
       const past = before(seen);
       textureStore(this.fresh, uvec3(id), finite(mix(out, past.old, past.known.select(float(0.88), float(0)))));
