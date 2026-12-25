@@ -3,6 +3,7 @@ import { attribute, cameraPosition, cameraViewMatrix, cos, float, Fn, Loop, mix,
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
+import { deferLamps } from '../pipeline/screenLight';
 import { tile } from '../sky/noise';
 
 const F = Fn as N;
@@ -122,14 +123,16 @@ export class Grass {
       return mix(hue.mul(0.35), hue.mul(1.5), up.pow(1.3)).mul(seed.mul(0.5).add(0.75));
     })().toVar();
     m.colorNode = albedo;
-    m.emissiveNode = F(() => {
+    m.emissiveNode = F((_: N, builder: N) => {
       const v: N = positionWorld.sub(cameraPosition).normalize();
       // Sun and lamps shine through the blades.
       const through: N = v.dot(G.sunDir).max(0).pow(4).mul(0.55).add(0.1).mul(up);
       const behind: N = gi.irradiance(positionWorld.add(vec3(0, 0.25, 0)), v).mul(0.45).mul(up);
       const ambient: N = gi.irradiance(positionWorld.add(vec3(0, 0.2, 0)), vec3(0, 1, 0)).mul(up.mul(0.7).add(0.3));
+      const light: N = ambient.add(behind).add(G.sunColor.mul(through).mul(0.35));
+      if (deferLamps(builder, { normal, albedo, metal: float(0), f0: vec3(0.04), ao: up.sqrt(), soft: float(0.7) })) return albedo.mul(light);
       const lamps = gi.lamps.shade({ position: positionWorld, normal, view: v.negate(), rough: float(0.55), f0: vec3(0.04), soft: float(0.7), open: up });
-      return albedo.mul(ambient.add(behind).add(lamps.diffuse).add(lamps.through).add(G.sunColor.mul(through).mul(0.35))).add(lamps.specular.mul(up));
+      return albedo.mul(light.add(lamps.diffuse).add(lamps.through)).add(lamps.specular.mul(up));
     })();
   }
 

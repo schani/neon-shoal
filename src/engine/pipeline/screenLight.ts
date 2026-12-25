@@ -1,9 +1,10 @@
 import { DataTexture, FloatType, RGBAFormat, type Texture } from 'three/webgpu';
+import { KIND } from '../lights/lamps.wgsl';
+import type { Body } from '../lights/lights';
 import type { N } from '../nodes';
-import { noiseAt } from './noise';
 import { input } from './screenPass';
 import { clipToUv, V } from './view';
-import { Break, context, float, floor, Fn, If, int, ivec2, Loop, mix, pow, positionWorld, property, screenCoordinate, smoothstep, vec2, vec4 } from './tsl';
+import { atan, context, cross, diffuseColor, float, floor, Fn, int, ivec2, mix, pow, positionWorld, property, smoothstep, vec2, vec3, vec4 } from './tsl';
 
 const blank = (r: number, g: number, b: number, a: number): Texture => {
   const t = new DataTexture(new Float32Array([r, g, b, a]), 1, 1, RGBAFormat, FloatType);
@@ -71,35 +72,28 @@ export const hybridReflection = (fallback: N, roughness: N): N =>
     return occluded.mul(ssr.a.oneMinus()).add(ssr.rgb);
   })();
 
-/** Noise that turns the lamps' shadow filter; steady where nothing averages it out. */
-export const lampNoise: () => N = () => Fn((_: N, builder: N) => (builder.context.screenLight === true ? noiseAt(screenCoordinate.xy).xy : vec2(0.5)))();
-
-const MARCH = 6;
 /**
- * Short march through last frame's depth towards the strongest lamp without a shadow map, so small things still touch the
- * ground. `key`: direction, `share`: how much of the light is this lamp's. Returns what is left of all light.
+ * What the lamps need to know about an opaque surface; they light it once everything is drawn (see `LampPass`). Zero stays dark.
+ * paint: √albedo. matter: metal and F0 of anything else · ambient occlusion · what it is (a quarter for each `KIND`) and how soft, or how much
+ * skin or hair · how much the reflections leave of the lamps' mirror images; for hair the turn of its strands in `lampFrame`. Alpha is the cover of a decal.
  */
-export const lampContact = (normal: N, key: N, share: N): N =>
-  Fn((_: N, builder: N) => {
-    const left: N = float(1).toVar();
-    if (!active(builder)) return left;
-    If(share.greaterThan(0.12), () => {
-      const size: N = vec2(screenInputs.occlusion.size(int(0))).toVar();
-      const away: N = V.prevViewProj.mul(vec4(positionWorld, 1)).w.toVar();
-      const span: N = away.mul(0.02).clamp(0.16, 0.5).toVar();
-      const start: N = positionWorld.add(normal.mul(away.mul(0.0015).add(0.012))).toVar();
-      const slide: N = noiseAt(screenCoordinate.xy).z.toVar();
-      Loop(MARCH, ({ i }: N) => {
-        const t: N = float(i).add(slide).add(0.15).div(MARCH).toVar();
-        const clip: N = V.prevViewProj.mul(vec4(start.add(key.mul(span).mul(t)), 1)).toVar();
-        const p: N = clipToUv(clip).toVar();
-        const behind: N = clip.w.sub(screenInputs.occlusion.load(ivec2(p.mul(size).clamp(vec2(0), size.sub(1)))).b).toVar();
-        const hit: N = behind.greaterThan(clip.w.mul(0.0025).add(0.01)).and(behind.lessThan(span.mul(0.6))).and(p.greaterThan(0).all()).and(p.lessThan(1).all());
-        If(hit, () => {
-          left.assign(share.mul(t.mul(t).oneMinus()).oneMinus());
-          Break();
-        });
-      });
-    });
-    return left;
-  })();
+export const lampPaint: N = property('vec4', 'lampPaint');
+export const lampMatter: N = property('vec4', 'lampMatter');
+
+/** Leaves the lamps of a surface to `LampPass`. False where there is no such pass, and the material has to do it. */
+export function deferLamps(builder: N, s: { normal: N; albedo: N; metal: N; f0: N; ao: N; soft: N; mirror?: N }, body?: Body): boolean {
+  if (!active(builder)) return false;
+  const cover: N = diffuseColor.a;
+  lampPaint.assign(vec4(s.albedo.clamp(0, 1).sqrt(), cover));
+  const code: N = s.metal.greaterThan(0.004).select(s.metal.mul(0.5).add(0.5), s.f0.x.max(s.f0.y).max(s.f0.z).div(0.32).clamp(0, 0.5));
+  const mirror: N = s.mirror ?? float(1);
+  if (body) {
+    const level: N = vec3(s.normal.z.add(1e-4), 0, s.normal.x.negate()).normalize().toVar();
+    const hair: N = body.strand.greaterThan(body.flesh.x.mul(0.5));
+    const skin: N = body.flesh.x.greaterThan(0.01);
+    const kind = (k: number, share: N): N => share.clamp(0, 1).mul(0.92).add(k + 0.04).div(4);
+    const turn: N = atan(body.along.dot(cross(level, s.normal)), body.along.dot(level)).div(2 * Math.PI).fract();
+    lampMatter.assign(vec4(code, s.ao, hair.select(kind(KIND.hair, body.strand), skin.select(kind(KIND.skin, body.flesh.x), kind(KIND.cloth, s.soft))), hair.select(turn, mirror)));
+  } else lampMatter.assign(vec4(code, s.ao, s.soft.clamp(0, 1).mul(0.92).add(0.04).div(4), builder.material.depthWrite === false ? cover : mirror));
+  return true;
+}
