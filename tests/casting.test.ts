@@ -1,0 +1,139 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { type Avatar, CAST, type Clip, type Crowd, G, Hold, type Piece, type View } from '../src/engine';
+import { Walkers } from '../src/engine/actors/people/walkers';
+import { createGrid, DECK_Y, demoTown, Town } from '../src/model';
+import { Ground } from '../src/scene/architecture/streetPlan';
+import { Pavement } from '../src/scene/life/pavement';
+import { Sight } from '../src/scene/life/sight';
+import { Throng } from '../src/scene/life/throng';
+import { Wardrobe } from '../src/scene/life/wardrobe';
+import { World } from '../src/scene/life/world';
+
+/** Eye, heading: one street in each of the six districts. */
+const VIEWS: Record<string, readonly [number, number, number]> = {
+  stacks: [-54.2, -9.4, -2.214], yokocho: [7.4, -48.2, -2.214], spire: [49, -17, 2.498],
+  foundry: [29, 53, 0.928], canopy: [-12.2, 64.6, 5.64], vapor: [-33.4, 6.2, 2.498],
+};
+/** How far one can tell people apart. */
+const FAR = 40;
+/** And their outlines. */
+const OUTLINES = 30;
+const PEOPLE = 3300;
+
+const { avatars } = JSON.parse(readFileSync('public/assets/people/cast.json', 'utf8')) as { avatars: Avatar[] };
+const { clips } = JSON.parse(readFileSync('public/assets/people/acts.json', 'utf8')) as { clips: Clip[] };
+
+/** The crowd as drawn, on paper. */
+function city(rain: number) {
+  G.rain.value = rain;
+  const grid = createGrid();
+  const town = new Town(grid);
+  town.load(demoTown(grid, 'metropolis'));
+  const world = new World(town, new Ground(town, () => false));
+  world.rebuild([], undefined);
+  const street = new Pavement(world, []);
+  const sight = new Sight(town);
+  sight.rebuild(street);
+  const walkers = new Walkers();
+  const on = new Map<number, readonly Piece[]>();
+  const colours = new Map<number, string>();
+  const crowd = { avatars, clips, walkers, wear: (i: number, _: number, pieces: readonly Piece[]) => on.set(i, pieces), paint: (i: number, part: number, rgb: readonly number[]) => part === 0 && colours.set(i, rgb.join()) };
+  const wardrobe = new Wardrobe(crowd as unknown as Crowd);
+  const throng = (wardrobe.throng = new Throng(walkers, sight, wardrobe, 1));
+  throng.rebuild(world, street, PEOPLE, true);
+  let time = 0;
+  const run = (seconds: number, [x, z, yaw]: readonly [number, number, number]): void => {
+    G.rain.value = rain;
+    const eye = { x, y: DECK_Y + 1.7, z };
+    const [dx, dz] = [-Math.sin(yaw), -Math.cos(yaw)];
+    const view = { sees: (px: number, _: number, pz: number, r: number) => (px - x) * dx + (pz - z) * dz > -r } as unknown as View;
+    for (const end = time + seconds; time < end; time += 1 / 30) {
+      sight.update(eye as never);
+      throng.update(1 / 30, time, eye, { ...eye, y: DECK_Y, dx, dz }, view, PEOPLE, rain, { count: 0, x: new Float32Array(1), z: new Float32Array(1) });
+      wardrobe.update(eye);
+    }
+  };
+  /** Who is before the camera. */
+  const seen = ([x, z, yaw]: readonly [number, number, number]): number[] =>
+    [...walkers.seen.keys()].filter((i) => {
+      const [ox, oz] = [walkers.x[i]! - x, walkers.z[i]! - z];
+      const along = -ox * Math.sin(yaw) - oz * Math.cos(yaw);
+      return walkers.seen[i] === 2 && Math.hypot(ox, oz) < FAR && along > 0.6 * Math.hypot(ox, oz);
+    });
+  return { walkers, throng, on, colours, run, seen };
+}
+
+describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (_, rain) => {
+  const c = city(rain);
+  const { walkers: w, throng, on } = c;
+  const views = Object.entries(VIEWS);
+
+  it.each(views)('%s: nobody meets their double, and few are dressed alike', (_, at) => {
+    c.run(12, at);
+    const { face, shape } = throng.alike;
+    const who = c.seen(at);
+    expect(who.length).toBeGreaterThan(25);
+    const doubles = who.filter((i) => who.some((j) => j > i && face[i] === face[j]));
+    expect(doubles.length).toBe(0);
+    // A third may slip in, seldom.
+    const near = who.filter((i) => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]) < OUTLINES);
+    const alike = near.map((i) => near.filter((j) => shape[j] === shape[i]).length);
+    expect(Math.max(...alike)).toBeLessThanOrEqual(3);
+    expect(alike.filter((n) => n > 2).length / near.length).toBeLessThan(0.05);
+    // What catches the eye is there once.
+    const { mark } = throng.alike;
+    expect(who.filter((i) => mark[i] && who.some((j) => j > i && mark[j] === mark[i])).length).toBeLessThanOrEqual(1);
+    // Trades are rare.
+    expect(who.filter((i) => ['chef', 'builder', 'guard'].includes(avatars[w.gaits[i]!.avatar]!.role)).length).toBeLessThanOrEqual(3);
+  });
+
+  it.each(views)('%s: most walk, and whoever stands has something to do', (_, at) => {
+    c.run(5, at);
+    const who = c.seen(at);
+    expect(who.filter((i) => w.still[i]! > 0.5).length / who.length).toBeLessThan(0.45);
+    const idle = who.filter((i) => w.still[i]! > 0.9 && w.gaits[i]!.resting.right === Hold.free && w.gaits[i]!.resting.left === Hold.free);
+    expect(idle.length).toBeLessThanOrEqual(2);
+  });
+
+  it.each(views)('%s: leaves the camera room', (_, at) => {
+    c.run(3, at);
+    const near = c.seen(at).map((i) => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]));
+    expect(Math.min(...near)).toBeGreaterThan(1.3);
+    expect(near.filter((d) => d < 2).length).toBeLessThanOrEqual(1);
+    expect(near.filter((d) => d < 3.5).length).toBeLessThanOrEqual(4);
+  });
+
+  it('looks up, down and about', () => {
+    const who = [...w.seen.keys()].filter((i) => w.seen[i] === 2);
+    const share = (is: (i: number) => boolean): number => who.filter(is).length / who.length;
+    expect(share((i) => w.nod[i]! > 0.08)).toBeGreaterThan(0.06);
+    expect(share((i) => w.nod[i]! < -0.12)).toBeGreaterThan(0.2);
+    expect(share((i) => Math.abs(w.glance[i]!) > 0.35)).toBeGreaterThan(0.15);
+  });
+
+  it.runIf(!rain)('has neither hoods nor umbrellas up in dry weather', () => {
+    const who = [...w.seen.keys()].filter((i) => throng.present(i));
+    expect(who.filter((i) => w.open[i] || avatars[w.gaits[i]!.avatar]!.role === 'hooded' || on.get(CAST + i)?.some((p) => p === 'hood' || p === 'clearHood')).length).toBe(0);
+  });
+
+  it('has few doubles within 25 m anywhere', () => {
+    const { face } = throng.alike;
+    const all = [...w.seen.keys()].filter((i) => throng.present(i));
+    const near = all.filter((i) => all.some((j) => j !== i && face[j] === face[i] && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 25));
+    expect(near.length / all.length).toBeLessThan(0.01);
+  });
+
+  it('differs in height, build and gait', () => {
+    const who = [...w.seen.keys()].filter((i) => throng.present(i));
+    const spread = (of: (i: number) => number): number => {
+      const v = who.map(of).sort((a, b) => a - b);
+      return v[Math.floor(v.length * 0.95)]! - v[Math.floor(v.length * 0.05)]!;
+    };
+    expect(spread((i) => avatars[w.gaits[i]!.avatar]!.height * w.gaits[i]!.size)).toBeGreaterThan(0.2);
+    expect(spread((i) => w.gaits[i]!.breadth)).toBeGreaterThan(0.06);
+    expect(spread((i) => throng.pace[i]!)).toBeGreaterThan(0.4);
+    expect(new Set(who.map((i) => w.gaits[i]!.walk)).size).toBeGreaterThan(12);
+    if (rain) expect(who.filter((i) => on.get(CAST + i)?.includes('umbrella')).length / who.length).toBeLessThan(0.6);
+  });
+});

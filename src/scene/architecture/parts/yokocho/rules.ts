@@ -1,12 +1,10 @@
-import type { WallCtx } from '../../context';
-import { type EventRule, type FeatureRule, outline, plan, type Rules, type Slice, type ZoneRule } from '../../plan';
-import type { Choices, Piece } from '../common/variety';
-import { tiered } from '../common/tiers';
-import { type Kind, type Lot, lotOf } from './house';
+import type { EventRule, FeatureRule, Rules, ZoneRule } from '../../plan';
+import type { Choices } from '../common/variety';
+import type { House } from './house';
 
-export type Light = 'wide' | 'lattice' | 'small' | 'vault' | 'tall' | 'strip' | 'band' | 'veranda' | 'landing' | 'door';
+export type Light = 'wide' | 'lattice' | 'small' | 'vault' | 'tall' | 'strip' | 'band' | 'veranda' | 'landing' | 'door' | 'glass' | 'slot' | 'louvre' | 'deck';
 
-const OPENINGS: Rules<Light>['openings'] = {
+export const OPENINGS: Rules<Light>['openings'] = {
   wide: { width: [1.15, 2.1], sill: [0.58, 0.96], head: [1.85, 2.35], reveal: [0.07, 0.12], least: 0.95, instead: 'small' },
   lattice: { width: [0.95, 1.9], sill: [0.6, 1.05], head: [1.9, 2.42], reveal: [0.07, 0.11], least: 0.85, instead: 'small' },
   small: { width: [0.48, 0.98], sill: [0.98, 1.5], head: [1.68, 2.25], reveal: [0.07, 0.11], least: 0.42 },
@@ -16,25 +14,33 @@ const OPENINGS: Rules<Light>['openings'] = {
   band: { width: 'bay', sill: [1.15, 1.6], head: [2.15, 2.62], reveal: [0.08, 0.12], least: 1.2, instead: 'small' },
   veranda: { width: 'bay', sill: [0.06, 0.06], head: [2.28, 2.68], reveal: [0.08, 0.14], least: 1.8, instead: 'wide' },
   landing: { width: [1.02, 1.5], sill: [0.02, 0.02], head: [2.36, 2.76], reveal: [0.1, 0.16], least: 1, instead: 'small', use: 'common' },
+  glass: { width: 'bay', sill: [0.24, 0.8], head: [2.5, 2.8], reveal: [0.1, 0.18], least: 1.3, instead: 'small', use: 'work' },
+  slot: { width: [0.5, 0.8], sill: [0.3, 0.7], head: [2.7, 3], reveal: [0.1, 0.18], least: 0.45, use: 'common' },
+  louvre: { width: 'bay', sill: [0.3, 0.7], head: [2.5, 2.9], reveal: [0.14, 0.2], least: 1.1, instead: 'small', use: 'work' },
+  deck: { width: 'bay', sill: [0.03, 0.03], head: [2.5, 2.75], reveal: [0.08, 0.14], least: 1.8, instead: 'strip', use: 'work' },
   door: { width: [0.82, 0.9], sill: [0.02, 0.02], head: [2.02, 2.08], reveal: [0.1, 0.12] },
 };
 
 const ROOMS = ['wide', 'lattice', 'small', 'tall'] as const;
-const EVENTS: readonly EventRule<Light>[] = [
-  { what: 'planked', as: 'alter', weight: 1.2, on: [...ROOMS, 'strip'], by: { gone: 5, family: 0.4 } },
+export const EVENTS: readonly EventRule<Light>[] = [
+  { what: 'planked', as: 'alter', weight: 1.2, on: [...ROOMS, 'strip', 'glass'], by: { gone: 5, family: 0.4 } },
   { what: 'sheeted', as: 'alter', weight: 0.8, on: ['wide', 'small', 'vault'], by: { gone: 4 }, leaves: { mark: 'rust', width: [0.2, 0.5], length: [0.6, 1.8] } },
   { what: 'enlarged', as: 'alter', weight: 2, on: ['small', 'lattice', 'tall'], grow: { sides: [0.05, 0.4], sill: [-0.3, 0.05], head: [0, 0.16] } },
-  { what: 'reduced', as: 'alter', weight: 1.8, on: ['wide', 'lattice', 'tall', 'strip', 'band'], grow: { sides: [-0.35, 0], sill: [0, 0.4], head: [-0.15, 0] } },
+  { what: 'reduced', as: 'alter', weight: 1.8, on: ['wide', 'lattice', 'tall', 'strip', 'band', 'louvre'], grow: { sides: [-0.35, 0], sill: [0, 0.4], head: [-0.15, 0] } },
   { what: 'moved', as: 'alter', weight: 2, on: ['wide', 'lattice', 'small', 'vault', 'tall'], grow: { sides: [-0.35, 0.35], sill: [-0.22, 0.28], head: [-0.12, 0.2] } },
-  { what: 'film', as: 'alter', weight: 1.4, on: [...ROOMS, 'strip'], by: { bed: 1.6, bath: 2 } },
-  { what: 'fan', as: 'alter', weight: 1.1, on: ['small', 'strip', 'tall'], by: { kitchen: 5, trade: 2, gone: 0 }, leaves: { mark: 'grime', width: [0.5, 1], length: [0.6, 1.8] } },
+  { what: 'film', as: 'alter', weight: 1.4, on: [...ROOMS, 'strip', 'glass'], by: { bed: 1.6, bath: 2 } },
+  { what: 'fan', as: 'alter', weight: 1.1, on: ['small', 'strip', 'tall', 'glass'], by: { kitchen: 5, trade: 2, gone: 0 }, leaves: { mark: 'grime', width: [0.5, 1], length: [0.6, 1.8] } },
   { what: 'shuttered', as: 'alter', weight: 2, on: ['wide', 'lattice'], by: { gone: 2 } },
   { what: 'painted', as: 'alter', weight: 1, on: [...ROOMS, 'vault'], by: { trade: 2, gone: 0 } },
   { what: 'glazed', as: 'alter', weight: 3, on: ['veranda'] },
   { what: 'blinds', as: 'alter', weight: 2.4, on: ['veranda'], by: { gone: 0.3 } },
   { what: 'part', as: 'alter', weight: 2, on: ['veranda'] },
-  { what: 'posters', as: 'alter', weight: 1.8, on: ['strip'], by: { trade: 2 } },
-  { what: 'split', as: 'alter', weight: 1.6, on: ['strip', 'band'] },
+  { what: 'posters', as: 'alter', weight: 1.8, on: ['strip', 'glass'], by: { trade: 2 } },
+  { what: 'split', as: 'alter', weight: 1.6, on: ['strip', 'band', 'glass', 'louvre'] },
+  { what: 'walled', as: 'alter', weight: 2, on: ['deck', 'glass', 'louvre'], grow: { sides: [-1.1, 0], sill: [0, 0], head: [-0.2, 0] } },
+  { what: 'glassed', as: 'alter', weight: 2, on: ['deck'] },
+  { what: 'rolled', as: 'alter', weight: 2, on: ['deck'], by: { gone: 0.4 } },
+  { what: 'shut', as: 'alter', weight: 1.2, on: ['deck', 'glass'], by: { gone: 5 } },
   { what: 'dark', as: 'alter', weight: 1.2, on: ['landing'], by: { gone: 3 } },
   { what: 'caged', as: 'alter', weight: 1.6, on: ['landing'] },
   { what: 'crates', as: 'alter', weight: 1.4, on: ['landing'] },
@@ -50,8 +56,9 @@ const EVENTS: readonly EventRule<Light>[] = [
   { what: 'awning', as: 'add', weight: 1.5, on: ['tall', 'strip', 'wide'], by: { trade: 3, gone: 0 }, reach: 0.85 },
   { what: 'pots', as: 'add', weight: 1.4, on: ['wide', 'tall', 'small'], by: { old: 2, gone: 0 }, reach: 0.3 },
   { what: 'washing', as: 'add', weight: 4, on: ['veranda'], by: { family: 1.8, gone: 0 } },
-  { what: 'cooler', as: 'add', weight: 2, on: ['wide', 'lattice', 'small', 'tall', 'strip', 'band', 'vault'], by: { bed: 1.6, gone: 0 }, size: [0.92, 0.82], places: ['below', 'side', 'above'], leaves: { mark: 'leak', width: [0.3, 0.7], length: [0.8, 3] } },
-  { what: 'lamp', as: 'add', weight: 1.4, on: [...ROOMS, 'strip', 'landing', 'band'], by: { trade: 3, gone: 0, old: 0.5 }, reach: 0.6, size: [0.5, 1], places: ['side'] },
+  { what: 'cooler', as: 'add', weight: 2, on: ['wide', 'lattice', 'small', 'tall', 'strip', 'band', 'vault', 'glass', 'slot', 'louvre'], by: { bed: 1.6, gone: 0 }, size: [0.92, 0.82], places: ['below', 'side', 'above'], leaves: { mark: 'leak', width: [0.3, 0.7], length: [0.8, 3] } },
+  { what: 'lamp', as: 'add', weight: 1.4, on: [...ROOMS, 'strip', 'landing', 'band', 'glass', 'slot', 'deck'], by: { trade: 3, gone: 0, old: 0.5 }, reach: 0.6, size: [0.5, 1], places: ['side'] },
+  { what: 'vent', as: 'add', weight: 1.2, on: ['small', 'wide', 'strip', 'tall', 'glass', 'louvre'], by: { kitchen: 3, trade: 2, gone: 0.4 }, size: [0.5, 0.5], places: ['above', 'side'], leaves: { mark: 'grime', width: [0.3, 0.7], length: [0.6, 2.6] } },
   { what: 'meters', as: 'add', weight: 0.3, on: [...ROOMS, 'strip', 'landing'], size: [1.04, 0.8], places: ['side', 'below'], leaves: { mark: 'rust', width: [0.2, 0.6], length: [0.5, 1.6] } },
 ];
 
@@ -83,7 +90,7 @@ const pieces = (box: number, parcel: number): readonly FeatureRule<Light>[] => [
   { what: 'eave', chance: 0.35 + parcel * 0.5, width: [1.8, 6], storeys: [1, 1], share: 0.45 },
 ];
 
-const family = (middle: Choices<ZoneRule<Light>>, features: readonly FeatureRule<Light>[], more: Partial<Rules<Light>> = {}): Rules<Light> => ({
+export const family = (middle: Choices<ZoneRule<Light>>, features: readonly FeatureRule<Light>[], more: Partial<Rules<Light>> = {}): Rules<Light> => ({
   zones: { middle, top: TOPS, side: SIDES, rear: BACKS },
   openings: OPENINGS,
   door: 'door',
@@ -95,7 +102,7 @@ const family = (middle: Choices<ZoneRule<Light>>, features: readonly FeatureRule
   ...more,
 });
 
-const RULES: Record<Kind, Rules<Light>> = {
+export const HOUSE_RULES: Record<House, Rules<Light>> = {
   /** A room to a parcel. */
   row: family(
     [
@@ -170,11 +177,3 @@ const RULES: Record<Kind, Rules<Light>> = {
     pieces(0.95, 0.6),
   ),
 };
-
-export function storey(c: WallCtx, lot: Lot): Slice<Light> {
-  const s = plan(tiered(c, lot), RULES[lot.kind]);
-  // Meters stay within reach of whoever reads them.
-  if (c.level > 3) for (const o of s.openings) o.acts = o.acts.filter((a) => a.what !== 'meters');
-  return s;
-}
-export const layout = (c: WallCtx): readonly Piece[] => outline(storey(c, lotOf(c)));

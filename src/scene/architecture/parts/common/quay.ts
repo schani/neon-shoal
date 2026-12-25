@@ -249,29 +249,25 @@ const timber: Wall = (w, c, _, x0, x1) => {
 
 const WALLS: Record<Build, Wall> = { cast, granite, brick, steel, timber };
 
-/** Weed and barnacles between the tides, ragged at the top. */
+/** Weed between the tides, ragged at the top. */
 function tide(w: MeshWriter, c: QuayCtx, depth: (x: number) => number): void {
   const { w: l } = c;
   const n = Math.max(6, Math.round(l / 0.24));
   const k = c.wall.edge;
-  const strip = (out: number, low: (i: number) => number, high: (i: number) => number) => {
-    const row = Array.from({ length: n + 1 }, (_, i) => {
-      const x = (l * i) / n;
-      const z = depth(x) + out;
-      return [w.vertex(x, low(i), z, 0, 0, 1, x, low(i)), w.vertex(x, high(i), z - out * 0.8, 0, 0.1, 1, x, high(i))] as const;
-    });
-    for (let i = 0; i < n; i++) {
-      w.tri(row[i]![0], row[i + 1]![0], row[i + 1]![1]);
-      w.tri(row[i]![0], row[i + 1]![1], row[i]![1]);
-    }
-  };
   w.stream('core').surface(Mat.moss, 0x2a3122, { wear: 1 });
-  strip(0.02, () => LOW, (i) => SEA + 0.24 + 0.07 * c.frnd(k, 400 + i));
-  w.surface(Mat.gravel, 0x77746a, { wear: 1 });
-  strip(0.03, (i) => SEA - 0.2 - 0.1 * c.frnd(k, 460 + i), (i) => SEA + 0.04 + 0.1 * c.frnd(k, 490 + i));
+  const row = Array.from({ length: n + 1 }, (_, i) => {
+    const x = (l * i) / n;
+    const z = depth(x) + 0.02;
+    const top = SEA + 0.14 + 0.2 * c.frnd(k, 400 + i);
+    return [w.vertex(x, LOW, z, 0, 0, 1, x, LOW), w.vertex(x, top, z - 0.016, 0, 0.1, 1, x, top)] as const;
+  });
+  for (let i = 0; i < n; i++) {
+    w.tri(row[i]![0], row[i + 1]![0], row[i + 1]![1]);
+    w.tri(row[i]![0], row[i + 1]![1], row[i]![1]);
+  }
   for (let i = 0; i < Math.round(l / 2); i++) {
     const x = 1 + i * 2 + (c.frnd(k, 520 + i) - 0.5) * 0.8;
-    if (x < l - 0.9) w.decal('moss', x - 0.9, SEA - 0.1, x + 0.9, SEA + 0.7 + c.frnd(k, 530 + i) * 0.4, depth(x) + 0.004, { seed: c.frnd(k, 540 + i) });
+    if (x < l - 0.9) w.decal('moss', x - 0.9, SEA - 0.1, x + 0.9, SEA + 0.7 + c.frnd(k, 530 + i) * 0.4, depth(x) + 0.004, { seed: c.frnd(k, 540 + i), tint: 0x747c5c });
   }
 }
 

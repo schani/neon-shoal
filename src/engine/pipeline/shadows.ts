@@ -1,5 +1,5 @@
 import {
-  type Camera, type Color, DepthTexture, type DirectionalLight, FloatType, LessEqualCompare, LinearFilter, MathUtils, Matrix4, type Mesh, NearestFilter, OrthographicCamera, RenderTarget, type Scene, Vector3, Vector4, WebGPUCoordinateSystem, type WebGPURenderer,
+  type Camera, type Color, DepthTexture, type DirectionalLight, FloatType, LessEqualCompare, LinearFilter, MathUtils, Matrix4, type Mesh, NearestFilter, OrthographicCamera, RenderTarget, type Scene, UnsignedShortType, Vector3, Vector4, WebGPUCoordinateSystem, type WebGPURenderer,
 } from 'three/webgpu';
 import { G } from '../globals';
 import type { N } from '../nodes';
@@ -29,8 +29,9 @@ class Cascade {
   half = 0;
   dirty = true;
 
-  constructor(name: string, size: number) {
-    this.map = new DepthTexture(size, size, FloatType);
+  /** 16 bits are steps of a centimetre, too coarse only for what is `fine`. */
+  constructor(name: string, size: number, fine = false) {
+    this.map = new DepthTexture(size, size, fine ? FloatType : UnsignedShortType);
     this.map.name = name;
     this.map.compareFunction = LessEqualCompare;
     this.map.minFilter = this.map.magFilter = LinearFilter;
@@ -90,7 +91,7 @@ export class CityShadows {
   private readonly wide = new Cascade('Shadow city', 4096);
   private readonly tight = new Cascade('Shadow focus', 2048);
   private readonly movers = MOVERS.map((_, i) => {
-    const c = new Cascade(`Shadow movers ${i}`, 2048);
+    const c = new Cascade(`Shadow movers ${i}`, 2048, true);
     // Read texel by texel: materials have no sampler to spare.
     c.map.compareFunction = null;
     c.map.minFilter = c.map.magFilter = NearestFilter;
@@ -117,7 +118,7 @@ export class CityShadows {
 
   setQuality(size: number, taps: number): void {
     this.wide.resize(size);
-    this.tight.resize(size / 2);
+    for (const c of [this.tight, ...this.movers]) c.resize(size / 2);
     this.taps.value = taps;
   }
 

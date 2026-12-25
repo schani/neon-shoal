@@ -1,14 +1,15 @@
 import { CustomBlending, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type StorageTexture } from 'three/webgpu';
-import { cameraFar, cameraNear, cameraPosition, float, Fn, fwidth, mix, normalWorld, positionLocal, positionView, positionWorld, sin, smoothstep, vec2, vec3, viewportLinearDepth } from 'three/tsl';
+import { cameraPosition, float, Fn, fwidth, mix, normalWorld, positionLocal, positionView, positionWorld, sin, smoothstep, vec2, vec3 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
 import type { N } from '../nodes';
+import { zBehind } from '../pipeline/behind';
 import { hash21, tile } from '../sky/noise';
 
 const F = Fn as N;
 
 /** Metres of clear air behind this fragment, up to the nearest opaque surface. */
-export const airBehind = (): N => (viewportLinearDepth as N).mul((cameraFar as N).sub(cameraNear)).add(cameraNear).add(positionView.z);
+export const airBehind = (): N => (positionView as N).z.sub(zBehind());
 
 /** 0 where a transparent surface meets something solid → 1 at `range` metres in front of it. The mirror image skips it. */
 export const depthFade = (range: number | N): N => (cameraPosition as N).y.lessThan(0).select(float(1), smoothstep(0, range, airBehind()));
@@ -98,8 +99,7 @@ export function projection(fog: Fog, noise: StorageTexture, o: ProjectionOptions
 }
 
 /**
- * Lay down the depth of a projection before its light, so that only its near side shows and the lens focuses on it. The first
- * transparent object that asks for the depth behind it copies it, and this is one, so `depthFade` still sees the city.
+ * Lay down the depth of a projection before its light, so that only its near side shows and the lens focuses on it.
  * `only`: the part that hides what is behind it.
  */
 export function solidify(mesh: Mesh, only?: N): void {

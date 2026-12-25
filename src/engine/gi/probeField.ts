@@ -1,7 +1,9 @@
-import { HalfFloatType, Storage3DTexture, StorageBufferAttribute, Vector4 } from 'three/webgpu';
+import { HalfFloatType, Storage3DTexture, StorageBufferAttribute, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { Break, cos, cross, float, Fn, hash, If, int, ivec3, localId, Loop, mix, sin, storage, texture3D, texture3DLoad, textureStore, uint, uniform, uniformArray, uvec3, vec3, vec4 } from 'three/tsl';
 import type { Emitter } from '../geometry/meshWriter';
 import { G } from '../globals';
+import { lend } from '../lend';
+import { gpuDevice } from '../materials/bake';
 import { finite, type N } from '../nodes';
 import { PROBE, PROBE_COUNT, PROBES_X, PROBES_Y, PROBES_Z, VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
 import { brickIndex, type Jobs, kernel } from './jobs';
@@ -33,7 +35,7 @@ export class ProbeField {
   private readonly haze = new Storage3DTexture(PROBES_X, PROBES_Y, PROBES_Z);
   /** Direct light of lamps / π on each voxel of a wall, refreshed along with the glow. Spares the rays a walk through all lamps. */
   readonly lampLight = new Storage3DTexture(VOX_X, VOX_Y, VOX_Z);
-  private readonly state = new StorageBufferAttribute(PROBE_COUNT * STRIDE, 4);
+  private readonly state: StorageBufferAttribute;
   private readonly movers = Array.from({ length: MAX_DYNAMIC * 2 }, () => new Vector4());
   private readonly moverNode: N = uniformArray(this.movers, 'vec4');
   private readonly moverCount: N = uniform(0, 'int');
@@ -41,11 +43,14 @@ export class ProbeField {
   readonly resolve: N;
 
   constructor(
+    renderer: WebGPURenderer,
     private readonly field: VoxelField,
     private readonly sun: SunMap,
     lights: LightTree,
     jobs: Jobs,
   ) {
+    const { STORAGE, COPY_SRC, COPY_DST } = GPUBufferUsage;
+    this.state = lend(renderer, new StorageBufferAttribute(1, 4), gpuDevice(renderer).createBuffer({ label: 'Probes', size: PROBE_COUNT * STRIDE * 16, usage: STORAGE | COPY_SRC | COPY_DST }));
     for (const t of [this.atlas, this.haze, this.lampLight]) t.type = HalfFloatType;
     this.atlas.name = 'gi.probes';
     this.haze.name = 'gi.haze';

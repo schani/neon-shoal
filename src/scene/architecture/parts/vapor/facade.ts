@@ -2,7 +2,7 @@ import { Mat, type MeshWriter, SCREEN_PROGRAMMES, screenLight, screenSeed } from
 import { hash, levelBase, levelTop } from '../../../../model';
 import type { WallCtx } from '../../context';
 import { type Act, cageOver, coolerAt, grilleOver, hoodOver, litness, painted, stain } from '../../plan';
-import { barsUp, buildingOf, cableRun, cloth, damaged, downlight, extra, face, fireEscape, FLUORESCENT, HALOGEN, holedWall, laundry, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks } from '../common';
+import { barsUp, buildingOf, cableRun, cloth, damaged, doorLight, extra, face, fireEscape, HALOGEN, holedWall, laundry, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks } from '../common';
 import { steelLetters } from './letters';
 import { body, chrome, isVapor, lit, type Look, panel, roundOf, steel, stone, trim } from './look';
 import { has, line, ring, tubeOf, tubes, upright } from './neon';
@@ -242,12 +242,9 @@ export function leaf(w: MeshWriter, k: Look, x0: number, x1: number, y1: number,
   w.decal('hands', x0 + 0.1, 0.75, x1 - 0.05, 1.45, z + 0.047, { seed }).decal('grime', x0 + 0.05, 0, x1 - 0.05, 0.5, z + 0.047, { seed, opacity: 0.8 });
 }
 
-/** Bulkhead lamp over a door, and the place people come out. */
+/** Lamp over a door, and the place people come out. */
 export function doorLamp(w: MeshWriter, c: WallCtx, x: number, y: number, seed: number): void {
-  w.stream('detail').surface(Mat.darkMetal, 0x3a3c3b, { wear: 0.8 }).box(x - 0.11, y - 0.05, 0, x + 0.11, y + 0.06, 0.06, 'k');
-  const cold = seed < 0.4;
-  lit(w, cold ? FLUORESCENT : HALOGEN, 0.42).box(x - 0.085, y - 0.035, 0.06, x + 0.085, y + 0.045, 0.12, 'k');
-  downlight(w, x, y, 0.16, cold ? FLUORESCENT : HALOGEN, c.level === 1 ? 140 : 60, 1.25, { shadow: 0.5 });
+  doorLight(w, c, x, y, 0, seed, c.level === 1 ? 140 : 60);
   w.anchor('door', x, 0, 0.7);
 }
 
@@ -292,7 +289,7 @@ export function storey(w: MeshWriter, c: WallCtx, p: Path): void {
   s.balconies.forEach((o, i) => balcony(w, c, k, p, o, at(20 + i)));
   s.bows.forEach((o, i) => bow(w, c, k, o, at(30 + i)));
   for (const f of s.features) feature(w, c, k, f);
-  for (const o of s.scraps) scrap(w, k, o, at(40)(1));
+  for (const o of s.scraps) scrap(w, k, o, at(40)(1), s.brow?.y ?? h);
   for (const o of units) for (const v of o.acts) act(w, c, k, o, v);
   for (const m of s.marks) stain(w, m);
   weather(w, c, k, units, a, b, 0, s.brow ? s.brow.y : h);
@@ -589,7 +586,7 @@ function ledWall(w: MeshWriter, k: Look, o: Rung): void {
 }
 
 /** What was hung on a blank stretch, or put right on it. */
-function scrap(w: MeshWriter, k: Look, { kind, x, y }: Scrap, s: number): void {
+function scrap(w: MeshWriter, k: Look, { kind, x, y }: Scrap, s: number, high: number): void {
   switch (kind) {
     case 'grille':
       w.prop('vent_grille', x, y + 0.6, 0, { seed: s, wear: 0.9 }).decal('leak', x - 0.3, y - 0.9, x + 0.3, y + 0.5, 0.001, { seed: s });
@@ -608,9 +605,12 @@ function scrap(w: MeshWriter, k: Look, { kind, x, y }: Scrap, s: number): void {
       w.pop();
       break;
     }
-    case 'mended':
-      damaged(w, x, y + 0.2, 0.5 + 1.1 * ((s * 7) % 1), 0.4 + 1.4 * ((s * 13) % 1), s, k.body, k.wall);
+    case 'mended': {
+      const tall = 0.6 + 1.4 * ((s * 13) % 1);
+      const wide = 0.5 + 1.2 * ((s * 7) % 1);
+      damaged(w, y > 1.4 ? { x, y: high - 0.2 * tall, wide, tall, top: high } : { x, y: 0.15 * tall, wide, tall, foot: 0 }, s, k.body, k.wall);
       break;
+    }
     case 'bricks': {
       const [a, b, t] = [0.34 + 0.22 * s, y - 0.1, y + 0.9 + 0.5 * s];
       w.stream('detail').surface(s < 0.5 ? Mat.brick : Mat.concrete, s < 0.5 ? 0x94705f : 0x9a958a, { wear: 0.9 }).rect(x - a, b, x + a, t, 0.006);

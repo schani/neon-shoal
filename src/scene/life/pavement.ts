@@ -9,7 +9,7 @@ export interface Solid {
 }
 
 /** What somebody who stands does there. */
-export const Pose = { wait: 0, phone: 1, talk: 2, queue: 3, watch: 4, lean: 5 } as const;
+export const Pose = { wait: 0, phone: 1, talk: 2, queue: 3, watch: 4, lean: 5, eat: 6, work: 7 } as const;
 
 /** Places to walk to that people know. */
 export const GOALS = 8;
@@ -42,8 +42,8 @@ export class Pavement {
   readonly far: Int16Array;
   /** What stands in each cell. */
   readonly solids: Solid[][];
-  /** Places to stand, by cell. `next` is the place in front in a queue, or -1. */
-  readonly posts: { x: number; z: number; yaw: number; pose: number; cell: number; next: number }[] = [];
+  /** Places to stand, by cell. `next` is the place in front in a queue, or -1; `mates` are the places of a ring of friends, this one among them. */
+  readonly posts: { x: number; z: number; yaw: number; pose: number; cell: number; next: number; mates: readonly number[] }[] = [];
   readonly postsAt: number[][];
 
   constructor(world: World, solids: readonly Solid[]) {
@@ -147,7 +147,7 @@ export class Pavement {
   private place(world: World): void {
     const add = (cell: number, x: number, z: number, yaw: number, pose: number, next = -1): number => {
       this.postsAt[cell]!.push(this.posts.length);
-      return this.posts.push({ x, z, yaw, pose, cell, next }) - 1;
+      return this.posts.push({ x, z, yaw, pose, cell, next, mates: [] }) - 1;
     };
     const open = (s: number, x: number, z: number): boolean => this.free(s, x, z, 0.28) && this.postsAt[s]!.every((p) => Math.hypot(this.posts[p]!.x - x, this.posts[p]!.z - z) > 0.6);
     for (let s = 0; s < this.count; s++) {
@@ -155,6 +155,8 @@ export class Pavement {
       const r = new Rng(node * 7919 + 3);
       const busy = Math.min(1, world.heat[node]! / 6);
       const doors = world.doorsAt.get(node) ?? [];
+      const c = world.center(node);
+      const food = world.spots.some((o) => o.kind === 'stall' && Math.hypot(o.x - c.x, o.z - c.z) < 7);
 
       // Queues first: from the customer's place at a stall along its front.
       for (const spot of world.spotsAt.get(node) ?? []) {
@@ -187,7 +189,8 @@ export class Pavement {
           if (!open(s, x, z) || doors.some((d) => Math.hypot(d.x - x, d.z - z) < 1)) continue;
           // Backs to the wall, or faces to the water.
           const out = wall ? Math.atan2(-this.nx[e]!, -this.nz[e]!) : Math.atan2(this.nx[e]!, this.nz[e]!);
-          add(s, x, z, leans ? out : out + r.range(-0.6, 0.6), leans ? Pose.lean : wall ? (r.chance(0.4) ? Pose.phone : Pose.wait) : Pose.watch);
+          const at = food && r.chance(0.5) ? Pose.eat : r.chance(0.08) ? Pose.work : r.chance(0.3) ? Pose.phone : Pose.wait;
+          add(s, x, z, leans ? out : out + r.range(-0.6, 0.6), leans ? Pose.lean : wall ? at : Pose.watch);
         }
       }
 
@@ -206,11 +209,13 @@ export class Pavement {
         const n = 2 + r.int(3);
         const turn = r.range(0, 6.28);
         const reach = 0.4 + n * 0.07;
+        const mates: number[] = [];
         for (let j = 0; j < n; j++) {
           const a = turn + (j / n) * Math.PI * 2 + r.range(-0.2, 0.2);
           const [px, pz] = [x + Math.sin(a) * reach, z + Math.cos(a) * reach];
-          if (open(s, px, pz)) add(s, px, pz, a + Math.PI, Pose.talk);
+          if (open(s, px, pz)) mates.push(add(s, px, pz, a + Math.PI + r.range(-0.3, 0.3), Pose.talk));
         }
+        for (const p of mates) this.posts[p]!.mates = mates;
       }
     }
   }
