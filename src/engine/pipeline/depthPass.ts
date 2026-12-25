@@ -1,4 +1,4 @@
-import { type Camera, NoBlending, NodeMaterial, type Object3D, type RenderTarget, type Scene, type WebGPURenderer } from 'three/webgpu';
+import { type Camera, NoBlending, NodeMaterial, type Object3D, type RenderTarget, type Scene, type TextureDataType, type WebGPURenderer } from 'three/webgpu';
 import { revealed } from './screenPass';
 import { vec4 } from './tsl';
 
@@ -8,18 +8,25 @@ export const castsMoving = (o: Object3D): boolean => o.castShadow && o.userData.
 
 /** Draws shadow casters into a depth-only target. */
 export class DepthPass {
-  private readonly material = new NodeMaterial();
+  private readonly materials = new Map<TextureDataType, NodeMaterial>();
 
   constructor(
     private readonly renderer: WebGPURenderer,
     private readonly scene: Scene,
-  ) {
-    const m = this.material;
-    m.name = 'Shadow casters';
-    m.colorNode = vec4(0, 0, 0, 1);
-    m.blending = NoBlending;
-    m.fog = false;
-    (m as unknown as { isShadowPassMaterial: boolean }).isShadowPassMaterial = true;
+  ) {}
+
+  /** One per depth format: three.js keeps a single pipeline per object and material, and would compile it anew for each format in turn. */
+  private material(type: TextureDataType): NodeMaterial {
+    let m = this.materials.get(type);
+    if (!m) {
+      this.materials.set(type, (m = new NodeMaterial()));
+      m.name = 'Shadow casters';
+      m.colorNode = vec4(0, 0, 0, 1);
+      m.blending = NoBlending;
+      m.fog = false;
+      (m as unknown as { isShadowPassMaterial: boolean }).isShadowPassMaterial = true;
+    }
+    return m;
   }
 
   /** `keep` draws over what the target holds. */
@@ -43,7 +50,7 @@ export class DepthPass {
     const { renderer, scene } = this;
     const background = scene.backgroundNode;
     scene.backgroundNode = null;
-    scene.overrideMaterial = this.material;
+    scene.overrideMaterial = this.material(target.depthTexture!.type);
     scene.userData.movers = movers;
     renderer.setRenderTarget(target, layer);
     renderer.setRenderObjectFunction((object: Object3D, ...rest: unknown[]) => {

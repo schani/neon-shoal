@@ -2,7 +2,7 @@
 /**
  * Where a frame's time goes. Fixed cameras and paths through a city in the rain at night.
  *   node tools/bench.mjs [--demo metropolis] [--quality high] [--size 2560x1440] [--scale 0 (the level's first)] [--root other/worktree]
- *   --views aerial300,street,… | none   --paths orbit,zoom,walk   --live orbit,walk   --edits 60   --frames 40   --memory   --json out.json
+ *   --views aerial300,street,… | none   --paths orbit,zoom,walk,day   --live orbit,walk   --edits 60   --frames 40   --memory   --json out.json
  *   --ab "js A;;js B"   measure every view with both, alternating, and print the difference
  *   --hour 21 --weather storm --passes 14 --eval "js run once at the start"
  * GPU times are passes by timestamp, each charged from the end of the one before, as if nobody else used the GPU: less the time

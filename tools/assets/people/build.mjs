@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MeshoptEncoder } from 'meshoptimizer/encoder';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
-import { AVATARS } from './avatars.mjs';
+import { AVATARS, SOON } from './avatars.mjs';
 import { beastTextures, bird, cat, dog } from './beasts.mjs';
 import { bakeBody, girth, Region, spans } from './bodies.mjs';
 import { bakeClip, CLIPS, REACH } from './clips.mjs';
@@ -17,10 +17,12 @@ import { BONES, MOVED, PARENT } from './rig.mjs';
 import { avif, bakeFabrics, bakeShared, bakeTextures } from './textures.mjs';
 import * as wardrobe from './wardrobe.mjs';
 
+/** Whom no raincoat goes over; nor over anybody who comes later. */
+const COATLESS = ['veiled', 'coat', 'padded', 'builder', 'chef', 'guard'];
 const [raw, out, what, ...names] = process.argv.slice(2);
 /** Pieces that hang on anybody, by the name the game knows them by. */
 const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'purse', 'holdall', 'net', 'buns'];
-mkdirSync(out, { recursive: true });
+mkdirSync(join(out, 'cast'), { recursive: true });
 /** Readers never see half a file. */
 const save = (name, data) => {
   const at = join(out, name);
@@ -56,7 +58,9 @@ if (what === 'motion') {
   const avatars = [];
   const WIDTHS = { pos: 3, nrm: 3, uv: 2, bone: 4, weight: 4, flag: 4 };
   /** Triangle ranges per level. Belongings are made in four, bodies in six. */
+  const NONE = Array(6).fill([0, 0]);
   const wear = (p) => {
+    if (!p) return NONE;
     const { order, lists } = optimize(p.count, p.lods);
     const base = vertices.add(pick(p, order, WIDTHS));
     const ranges = lists.map((l) => indices.add(l, base));
@@ -69,39 +73,43 @@ if (what === 'motion') {
     const b = await bakeBody(join(raw, 'av', name), name);
     const layer = avatars.length * 2;
     const { mesh: m } = b;
-    const hidden = wardrobe.covered({ ...b, ...m });
+    const hat = b.hatted || wardrobe.bushy(b);
+    const loose = wardrobe.loose(b);
+    const coated = avatars.length < SOON && !hat && !loose && !COATLESS.includes(role);
+    const hidden = coated ? wardrobe.covered({ ...b, ...m }) : new Uint8Array(m.count);
     const flag = new Float32Array(m.count * 4);
     for (let i = 0; i < m.count; i++) flag.set([m.part[i] === 2 ? avatars.length : layer + m.part[i], m.region[i], Math.round(m.ao[i] * 255), hidden[i] + m.shell[i] * 4], i * 4);
     const { order, lists } = optimize(m.count, [...b.lods.flat(), ...b.lods.map(([, hair]) => wardrobe.under({ ...b, ...m }, hair))]);
     const base = vertices.add(pick({ ...m, flag }, order, WIDTHS));
     const lods = b.lods.map((_, l) => ({ solid: indices.add(lists[l * 2], base), hair: indices.add(lists[l * 2 + 1], base) }));
     const under = b.lods.map((_, l) => indices.add(lists[b.lods.length * 2 + l], base));
-    // How far down their own jacket reaches.
-    let hem = b.height;
-    for (let i = 0; i < m.count; i++) if (m.region[i] === Region.upper && m.part[i] === 0 && Math.abs(m.pos[i * 3]) < 0.28) hem = Math.min(hem, m.pos[i * 3 + 1]);
-    const hat = b.tex.hat || wardrobe.bushy(b);
-    const raincoat = wardrobe.raincoat(b, plain);
-    const loose = wardrobe.loose(b);
+    // How far down their own jacket reaches, but for a patch below it.
+    const jacket = [];
+    for (let i = 0; i < m.count; i++) if (m.region[i] === Region.upper && m.part[i] === 0 && Math.abs(m.pos[i * 3]) < 0.28) jacket.push(m.pos[i * 3 + 1]);
+    const hem = jacket.sort((p, q) => p - q)[Math.floor(jacket.length / 100)] ?? b.height;
+    let knees = 0;
+    for (let i = 0; i < m.count; i++) if (m.part[i] === 0 && m.region[i] !== Region.skin && Math.abs(m.pos[i * 3]) < 0.05 && Math.abs(m.pos[i * 3 + 1] - 0.47) < 0.17 && Math.abs(m.nrm[i * 3 + 2]) > 0.8) knees++;
+    const raincoat = coated ? wardrobe.raincoat(b, plain) : null;
     const worn = { raincoat, mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) };
-    avatars.push({ name, sex, role, hem: +hem.toFixed(2), hat, loose, cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, girth: girth(b, raincoat), bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries(worn).map(([k, p]) => [k, wear(p)])) });
+    avatars.push({ name, sex, role, hem: +hem.toFixed(2), hat, loose, skirt: knees > 9, bald: b.bald, cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, girth: girth(b, raincoat), bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries(worn).map(([k, p]) => [k, wear(p)])) });
     console.log(name, order.length, lods.map((l) => l.solid[1] / 3).join(' '));
   }
   const gear = Object.fromEntries(GEAR.map((k) => [k, wear({ ...wardrobe[k](), layer: plain })]));
-  // Simpler bodies come first: the game begins with them.
+  // Simpler bodies of some come first: the game begins with them.
   const FIRST = 3;
-  const { corners, count } = ahead(vertices, indices, new Set([...avatars.flatMap((a) => [...a.lods.flatMap((l, i) => (i < FIRST ? [] : [l.solid, l.hair])), ...a.under.slice(FIRST), ...Object.values(a.wear).flatMap((l) => l.slice(FIRST))]), ...Object.values(gear).flatMap((l) => l.slice(FIRST))]));
+  const { corners, count } = ahead(vertices, indices, new Set([...avatars.slice(0, SOON).flatMap((a) => [...a.lods.flatMap((l, i) => (i < FIRST ? [] : [l.solid, l.hair])), ...a.under.slice(FIRST), ...Object.values(a.wear).flatMap((l) => l.slice(FIRST))]), ...Object.values(gear).flatMap((l) => l.slice(FIRST))]));
   const files = { soon: bundle({ ...vertices.streams(0, corners), index: indices.stream(0, count) }), later: bundle({ ...vertices.streams(corners, vertices.count), index: indices.stream(count) }) };
-  for (const [name, { data }] of Object.entries(files)) save(`crowd.${name}.bin`, data);
-  save('crowd.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, first: FIRST, streams: { soon: files.soon.table, later: files.later.table }, avatars, gear }));
+  for (const [name, { data }] of Object.entries(files)) save(`cast/crowd.${name}.bin`, data);
+  save('cast/crowd.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, soon: SOON, first: FIRST, streams: { soon: files.soon.table, later: files.later.table }, avatars, gear }));
 } else if (what === 'textures') {
   // Which cloth everybody has on, how many metres of it a picture shows, and the skin's own colour go with the bodies.
-  for (const [i, [name, , , , cloth, plain]] of AVATARS.entries()) {
+  for (const [i, [name, , , , cloth, mend]] of AVATARS.entries()) {
     if (names.length && !names.includes(name)) continue;
     const b = await bakeBody(join(raw, 'av', name), name);
-    const looks = { skin: bakeTextures(b, out, plain), cloth, span: spans(b) };
-    const info = JSON.parse(readFileSync(join(out, 'crowd.json')));
+    const looks = { ...bakeTextures(b, join(out, 'cast'), mend), cloth, span: spans(b) };
+    const info = JSON.parse(readFileSync(join(out, 'cast/crowd.json')));
     Object.assign(info.avatars[i], looks);
-    save('crowd.json', JSON.stringify(info));
+    save('cast/crowd.json', JSON.stringify(info));
     console.log(name, JSON.stringify(looks));
   }
 } else if (what === 'shared') {

@@ -80,6 +80,12 @@
     orbit: (t) => place({ orbit: `${t * Math.PI * 2},0.45,${220 - 60 * Math.sin(t * Math.PI)}` }, t > 0),
     zoom: (t) => place({ orbit: `0.9,${0.5 - 0.35 * smooth(t)},${300 * (12 / 300) ** smooth(t)},${-40 * smooth(t)},${6 - 2 * smooth(t)},${-4 * smooth(t)}` }, t > 0),
     walk: (t, seconds) => run(t * seconds),
+    /** A street from four in the morning for a day and a night, dry, and for another two under clouds. */
+    day: (t) => {
+      if (!t) place(VIEWS.street);
+      game.setHour((4 + t * 48) % 24);
+      game.setWeather(t < 0.5 ? 'clear' : 'storm');
+    },
   };
 
   /** `moving`: without a cut, as the player moves. */
