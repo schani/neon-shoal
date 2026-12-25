@@ -1,7 +1,8 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
-import { frames, type Front, glazing, modules, roofDoor } from './shaft';
+import { wallRnd } from './design';
 import { dark, metal, plane } from './look';
+import { type Bay, frames, type Front, glazing, modules, roofDoor } from './shaft';
 import { louvres } from './solids';
 
 /**
@@ -11,12 +12,16 @@ import { louvres } from './solids';
  */
 export type Fill = 'glass' | 'room' | 'frost' | 'open' | 'swap' | 'panel' | 'louvre' | 'unit' | 'solid' | 'door';
 
-/** Every wall changes at least one opening per storey, and never the same way as the storey below. */
-const TURN_KEPT: readonly Fill[] = ['room', 'frost', 'louvre', 'open', 'swap', 'frost', 'panel'];
+/** The one opening per storey that is sure to have changed: no way comes back within seven floors. */
+const TURN_KEPT: readonly Fill[] = ['room', 'frost', 'louvre', 'open', 'swap', 'glass', 'panel'];
 const TURN_LET: readonly Fill[] = ['unit', 'room', 'panel', 'swap', 'louvre', 'frost', 'open'];
 type Odds = readonly (readonly [Fill, number])[];
-const KEPT: Odds = [['glass', 0.62], ['room', 0.13], ['frost', 0.1], ['open', 0.07], ['swap', 0.04], ['louvre', 0.04]];
+const KEPT: Odds = [['glass', 0.6], ['room', 0.14], ['frost', 0.1], ['open', 0.07], ['swap', 0.05], ['louvre', 0.04]];
 const LET: Odds = [['glass', 0.4], ['room', 0.16], ['frost', 0.1], ['open', 0.08], ['swap', 0.09], ['panel', 0.07], ['louvre', 0.04], ['unit', 0.06]];
+/** Flats: curtains, not blinds. */
+const HOMES: Odds = [['room', 0.52], ['glass', 0.14], ['frost', 0.1], ['swap', 0.08], ['open', 0.06], ['panel', 0.05], ['unit', 0.05]];
+/** Nobody was meant to look at the back. */
+const REAR: Odds = [['solid', 0.36], ['glass', 0.24], ['room', 0.12], ['frost', 0.1], ['panel', 0.07], ['louvre', 0.05], ['unit', 0.06]];
 
 function pick(odds: Odds, r: number): Fill {
   for (const [kind, p] of odds) if ((r -= p) < 0) return kind;
@@ -26,16 +31,18 @@ function pick(odds: Odds, r: number): Fill {
 function drawn(f: Front, level: number, n: number): Fill[] {
   const { c, d } = f;
   const { edge } = c.wall;
-  const kept = d.care > 0.5;
-  const base = Math.floor(c.frnd(edge, 700) * 49);
-  const out = Array.from({ length: n }, (_, i) => pick(kept ? KEPT : LET, hash(c.cell * 4 + edge, level, i, 701)));
+  const kept = d.care > 0.45;
+  const odds = d.b.aspects[edge] === 'rear' ? REAR : d.scheme === 'terrace' ? HOMES : kept ? KEPT : LET;
+  const base = Math.floor(wallRnd(c.cell, edge, 1) * 49);
+  const out = Array.from({ length: n }, (_, i) => pick(odds, wallRnd(c.cell, edge, 2 + i, level)));
   // Slides along the wall by a third of it, so that no column of odd bays forms.
   out[(base + level * Math.max(1, Math.round(n * 0.38))) % n] = (kept ? TURN_KEPT : TURN_LET)[(base + level * 3) % 7]!;
   return out;
 }
 
-/** Fillings of the n openings of this wall, from left to right. */
+/** Fillings of the n openings of this wall, from left to right; never those of the storey below. */
 export function fills(f: Front, n: number): Fill[] {
+  if (n < 1) return [];
   const { level, door } = f.c;
   const out = drawn(f, level, n);
   if (drawn(f, level - 1, n).join() === out.join()) out[0] = out[0] === 'frost' ? 'swap' : 'frost';
@@ -43,30 +50,40 @@ export function fills(f: Front, n: number): Fill[] {
   return out;
 }
 
-const RHYTHMS: readonly (readonly number[])[] = [[1], [1.4, 0.68], [1.85]];
+/** The same openings side by side between given lines. */
+export const row = (f: Front, at: readonly number[], y0: number, y1: number): Bay[] =>
+  fills(f, at.length - 1).map((what, i) => ({ what, i, x0: at[i]!, x1: at[i + 1]!, y0: what === 'door' ? 0 : y0, y1 }));
 
-/** Bay lines from x0 to x1: even, wide and narrow in turn, or broad. */
-export function lines(x0: number, x1: number, size: number, rhythm: number): number[] {
-  const beat = RHYTHMS[rhythm]!;
+/** Bay lines of a row. */
+export const cuts = (bays: readonly Bay[]): number[] => bays.slice(1).map((b) => b.x0);
+
+/** Bay lines between two points, no two bays quite of one width. Rhythms: even, wide and narrow in turn, broad. */
+export function lines(f: Front, [x0, x1]: readonly [number, number], size: number, rhythm: number): number[] {
+  if (x1 - x0 < 0.4) return [x0];
+  const { c, s } = f;
+  const beat = rhythm === 1 ? [1.2 + 0.5 * s.v[0]!, 0.55 + 0.3 * s.v[0]!] : [rhythm ? 1.6 + 0.5 * s.v[0]! : 0.9 + 0.25 * s.v[0]!];
   const at = [0];
-  while (at[at.length - 1]! < (x1 - x0) / size - 0.5 || at.length < 2) at.push(at[at.length - 1]! + beat[(at.length - 1) % beat.length]!);
+  while (at[at.length - 1]! < (x1 - x0) / size - 0.5 || at.length < 2) {
+    const i = at.length - 1;
+    at.push(at[i]! + beat[i % beat.length]! * (0.86 + 0.28 * wallRnd(c.cell, c.wall.edge, 70 + i, s.zone)));
+  }
   const k = (x1 - x0) / at[at.length - 1]!;
   return at.map((q) => x0 + q * k);
 }
 
-/** Draw what stands in an opening at depth z. The glass starts at y0; a door reaches down to the floor. */
-export function infill(w: MeshWriter, f: Front, kind: Fill, x0: number, y0: number, x1: number, y1: number, z: number, i = 0): void {
+/** Draw what stands in an opening at depth z. */
+export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay, z: number): void {
   const { c, k } = f;
   const seed = hash(c.cell * 4 + c.wall.edge, c.level, i, 702);
   const n = modules(x0, x1, 1.5);
   const m = (x0 + x1) / 2;
-  switch (kind) {
+  switch (what) {
     case 'door':
       roofDoor(w, f, x0, x1, z + 0.12, y1);
       return;
     case 'room':
     case 'frost':
-      w.surface(kind === 'room' ? Mat.window : Mat.glassFrosted, seed < 0.4 ? k.metal : 0x8b8f90, { seed, wear: 0.4 + 0.4 * seed }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
+      w.surface(what === 'room' ? Mat.window : Mat.glassFrosted, seed < 0.4 ? k.metal : 0x8b8f90, { seed, wear: 0.4 + 0.4 * seed }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
       frames(w, k, x0, y0, x1, y1, z, 1);
       return;
     case 'swap':
@@ -78,7 +95,7 @@ export function infill(w: MeshWriter, f: Front, kind: Fill, x0: number, y0: numb
       return;
     case 'panel':
     case 'louvre': {
-      const solid = kind === 'panel';
+      const solid = what === 'panel';
       if (solid) w.surface(Mat.metal, seed < 0.5 ? 0x7d8182 : 0x6a675f, { wear: 0.6 + 0.3 * seed }).rect(x0, y0, x1, y1, z + 0.02);
       else dark(w).rect(x0, y0, x1, y1, z);
       metal(w, k);
@@ -96,7 +113,7 @@ export function infill(w: MeshWriter, f: Front, kind: Fill, x0: number, y0: numb
       w.surface(Mat.metal, 0x8a8c88, { wear: 0.8 }).rect(x0, y0, x1, mid, z + 0.03);
       metal(w, k).box(x0, mid, z, x1, mid + 0.06, z + 0.08, 'klr');
       if (x1 - x0 > 0.9 && y1 - y0 > 1.5) w.prop(seed < 0.5 ? 'ac_unit' : 'ac_unit_rusty', m, y0 + 0.5, z + 0.03, { seed, wear: 0.7 });
-      infill(w, f, seed < 0.6 ? 'room' : 'glass', x0, mid + 0.06, x1, y1, z, i + 31);
+      infill(w, f, { what: seed < 0.6 ? 'room' : 'glass', i: i + 31, x0, y0: mid + 0.06, x1, y1 }, z);
       return;
     }
     case 'solid':
@@ -104,7 +121,7 @@ export function infill(w: MeshWriter, f: Front, kind: Fill, x0: number, y0: numb
       return;
   }
   glazing(w, f, x0, y0, x1, y1, z, n, 0.64);
-  if (kind === 'open' && y1 - y0 > 1.3) {
+  if (what === 'open' && y1 - y0 > 1.3) {
     const s = (x1 - x0) / n;
     const a = x0 + s * Math.floor(seed * n) + 0.03;
     const [lo, hi, out] = [y1 - 0.6, y1 - 0.07, 0.2];

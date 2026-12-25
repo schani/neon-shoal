@@ -1,38 +1,47 @@
 import type { MeshWriter } from '../../../../engine';
-import { addition, additionAt } from './additions';
-import { bandWall, blankWall, crateWall, finWall, terraceWall } from './concrete';
+import type { Piece } from '../common/variety';
+import { addition, runs } from './additions';
+import { base } from './base';
+import { bands, blank, crate, fins, terrace } from './concrete';
+import { cap, closed, cradle, crown } from './crown';
 import type { Scheme } from './design';
-import { fills } from './fills';
-import { stairCore } from './floors';
-import { type Front, lintels, modules } from './shaft';
-import { braceWall, capsuleWall, glassWall } from './steel';
+import { core, plant, sky } from './floors';
+import { type Bay, type Family, type Front, lintels } from './shaft';
+import { brace, capsule, glass } from './steel';
 
-/** Each family's ordinary floor, and how far its front stands out: later additions are fixed there. */
-const WALLS: Record<Scheme, readonly [draw: (w: MeshWriter, f: Front) => void, face: number]> = {
-  glass: [glassWall, 0.1],
-  crate: [crateWall, 0.29],
-  fins: [finWall, 0.36],
-  brace: [braceWall, 0.33],
-  blank: [blankWall, 0.01],
-  terrace: [terraceWall, 0.04],
-  capsule: [capsuleWall, 0],
-  bands: [bandWall, 0.3],
-};
+const FAMILIES: Record<Scheme, Family> = { glass, crate, fins, brace, blank, terrace, capsule, bands };
 
-export function shaft(w: MeshWriter, f: Front): void {
-  const [draw, face] = WALLS[f.d.scheme];
-  if (f.core) stairCore(w, f);
-  else {
-    draw(w, f);
-    if (f.t.zone === 'shaft') lintels(w, f);
-    if (f.d.scheme !== 'terrace') addition(w, f, face);
-  }
+/** The make of this storey of this wall, unless there is no room for it. */
+function make(f: Front): Family {
+  const { zone } = f.t;
+  if (zone === 'pavilion' || zone === 'lobby' || zone === 'gallery') return base;
+  if (f.core) return core;
+  if (zone === 'plant') return plant;
+  if (zone === 'sky' || zone === 'loft') return sky;
+  if (zone === 'crown' && closed(f)) return crown;
+  return FAMILIES[f.d.scheme];
 }
 
-/** What a passer-by would note down about this storey: zone, rhythm, what fills the openings, what was added. */
-export function signature(f: Front): string {
-  const { t, d, s, c, core } = f;
-  if (core) return `core ${t.zone} ${c.level % 2}`;
-  const n = modules(0, f.p.w, 1.5 * d.bay);
-  return [d.scheme, t.zone, s.rhythm, s.at === 0 ? 'foot' : s.at === s.of - 1 ? 'head' : '', c.level % 2, fills(f, n).join('.'), additionAt(c, t, d)].join(' ');
+/** All that will be built: openings, and what was added over them. */
+export interface Elevation {
+  family: Family;
+  bays: readonly Bay[];
+  added: readonly Piece[];
+}
+
+export function elevation(f: Front): Elevation {
+  let family = make(f);
+  let bays = family.plan(f);
+  if (!bays.length) bays = (family = blank).plan(f);
+  return { family, bays, added: family.face === undefined ? [] : runs(f) };
+}
+
+export function storey(w: MeshWriter, f: Front): void {
+  const { family, bays, added } = elevation(f);
+  const { zone, above } = f.t;
+  family.draw(w, f, bays);
+  if (zone === 'shaft' && family !== core) lintels(w, f);
+  for (const o of added) addition(w, f, o, family.face!);
+  if (zone === 'crown' || (zone === 'pavilion' && above === 0 && !f.c.town.has(f.c.cell, f.c.level + 1))) cap(w, f);
+  cradle(w, f);
 }

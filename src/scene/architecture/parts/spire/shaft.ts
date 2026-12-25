@@ -1,10 +1,11 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { Town } from '../../../../model';
 import type { WallCtx } from '../../context';
+import type { Piece } from '../common/variety';
 import type { Design, Storey } from './design';
 import { isCore, type Tower, tower } from './form';
-import { body, COOL, type Look, metal, officeSeed, plane } from './look';
-import type { End, Panel } from './outline';
+import { body, COOL, type Look, lookFor, metal, officeSeed, plane } from './look';
+import { type End, type Panel, panelAt } from './outline';
 import { belt, pier, type PierOptions, pierced, pierWidth } from './solids';
 
 /** One storey of one wall with everything its parts need to line up with the ones around it. */
@@ -26,6 +27,19 @@ export interface Front {
   endR: boolean;
 }
 
+/** An opening of a wall or a thing built onto it, counted from the left. */
+export interface Bay extends Piece {
+  i: number;
+}
+
+/** One make of storey: which openings a wall has, and the wall built round exactly these. */
+export interface Family {
+  plan(f: Front): Bay[];
+  draw(w: MeshWriter, f: Front, bays: readonly Bay[]): void;
+  /** How far the wall stands out: later additions are fixed there. None where nothing can be. */
+  face?: number;
+}
+
 /** Which wall carries on round the end of this one. */
 function wallBeyond(town: Town, cell: number, edge: number, other: number, right: boolean): number {
   const { quads } = town.grid;
@@ -34,12 +48,14 @@ function wallBeyond(town: Town, cell: number, edge: number, other: number, right
   return -1;
 }
 
-export function front(c: WallCtx, t: Tower, k: Look, p: Panel): Front {
+export function front(c: WallCtx): Front {
   const { town, cell, level } = c;
   const { edge } = c.wall;
   const next = town.neighbor(cell, edge);
+  const t = tower(town, cell, level);
   const d = t.design!;
-  const core = isCore(town, cell, t, edge);
+  const p = panelAt(town, cell, level, edge);
+  const core = isCore(cell, t, edge);
   const same = (l: number) => {
     if (!town.has(cell, l) || town.has(next, l)) return false;
     const o = tower(town, cell, l);
@@ -47,16 +63,16 @@ export function front(c: WallCtx, t: Tower, k: Look, p: Panel): Front {
   };
   const breaks = (e: End, right: boolean) => {
     const o = tower(town, e.cell, level);
-    return o.zone !== t.zone || o.design !== d || isCore(town, e.cell, o, wallBeyond(town, cell, edge, e.cell, right)) !== core;
+    return o.zone !== t.zone || o.design !== d || isCore(e.cell, o, wallBeyond(town, cell, edge, e.cell, right)) !== core;
   };
-  return { c, t, d, s: d.storeys[level]!, k, p, h: c.h, core, up: t.above > 0 && same(level + 1), down: t.under > 0 && same(level - 1), endL: breaks(p.left, false), endR: breaks(p.right, true) };
+  return { c, t, d, s: d.storeys[t.under]!, k: lookFor(d, cell, level), p, h: c.h, core, up: t.above > 0 && same(level + 1), down: t.under > 0 && same(level - 1), endL: breaks(p.left, false), endR: breaks(p.right, true) };
 }
 
 /** Modules of about `size` metres between two points. */
 export const modules = (a: number, b: number, size: number): number => Math.max(1, Math.round((b - a) / size));
 
 /** One floor in five or so works through the night. */
-export const awake = (f: Front): boolean => f.d.shine.floors && officeSeed(f.d, f.c.level >> 1) < 0.2;
+export const awake = (f: Front): boolean => f.d.shine.floors && officeSeed(f.d, f.c.level >> 1) < 0.22;
 
 /** Curtain wall with offices behind. Whole 1.5 m modules are stretched to fit, so its mullions fall behind the ribs. */
 export function glazing(w: MeshWriter, f: Front, x0: number, y0: number, x1: number, y1: number, z: number, n = modules(x0, x1, 1.5), low = 0.62, color = f.k.glass): void {
@@ -81,14 +97,20 @@ export function frames(w: MeshWriter, k: Look, x0: number, y0: number, x1: numbe
   w.stream('core');
 }
 
-/** Solid ends of a wall and the span left between them. */
+/** What is left of a wall between its solid ends when it is recessed `deep` behind them. */
+export const between = ({ p }: Front, deep: number, least?: number): readonly [x0: number, x1: number] => {
+  const [l, r] = [pierWidth(p.left, deep, least), pierWidth(p.right, deep, least)];
+  return p.w - l - r > 0.4 ? [l, p.w - r] : [p.w / 2, p.w / 2];
+};
+
+/** The solid ends of a wall. */
 export function piers(w: MeshWriter, f: Front, z: number, deep: number, least?: number): readonly [x0: number, x1: number] {
   const { p, h } = f;
+  const [x0, x1] = between(f, deep, least);
   const o = (shut: boolean): PierOptions => ({ y0: 0, y1: h, z, deep, shut });
-  const [l, r] = [pierWidth(p.left, deep, least), pierWidth(p.right, deep, least)];
-  pier(w, p, false, l, o(f.endL));
-  pier(w, p, true, r, o(f.endR));
-  return [l, p.w - r];
+  pier(w, p, false, x0, o(f.endL));
+  pier(w, p, true, p.w - x1, o(f.endR));
+  return [x0, x1];
 }
 
 /** Service door onto a roof or terrace, in place of the glass of one bay. */

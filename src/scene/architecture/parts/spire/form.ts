@@ -1,5 +1,4 @@
 import { hash, roomStyle, type Town } from '../../../../model';
-import type { WallCtx } from '../../context';
 import { type Design, designOf } from './design';
 
 const SPIRE = 2;
@@ -32,38 +31,23 @@ export const isSpire = (town: Town, cell: number, level: number): boolean => {
   return level > 0 && r !== 0 && roomStyle(r) === SPIRE;
 };
 
-/** Tall towers stand on a two-storey base, are parted by machine floors and sky lobbies, and step in or jut out near the top. */
+/** Tall towers stand on a two-storey base, are parted by machine floors and sky lobbies, and end in a cap. */
 export function tower(town: Town, cell: number, level: number): Tower {
   if (!isSpire(town, cell, level)) return NONE;
-  let above = 0;
-  while (isSpire(town, cell, level + above + 1)) above++;
-  let under = 0;
-  while (isSpire(town, cell, level - under - 1)) under++;
-  const floors = above + under + 1;
-  const grounded = level - under === 1 && town.has(cell, 0);
-  const loaded = town.has(cell, level + above + 1);
   const design = designOf(town, cell, level);
+  const { from, to } = design.b;
+  const [above, under, floors] = [to - level, level - from, to - from + 1];
+  const grounded = from === 1 && town.has(cell, 0);
+  const loaded = town.has(cell, to + 1);
+  const { floor, inset } = design.storeys[under]!;
   let zone: Zone = 'shaft';
   if (floors === 1) zone = 'pavilion';
   else if (above === 0 && !loaded) zone = 'crown';
   else if (grounded && under === 0) zone = 'lobby';
   else if (grounded && under === 1 && floors >= 5) zone = 'gallery';
-  else if (floors >= 6) {
-    const { floor } = design.storeys[level]!;
-    // A lobby needs both of its storeys between the base and the crown.
-    if (floor === 'plant' && under >= 3 && above >= 2) zone = 'plant';
-    else if (floor === 'sky' && under >= 3 && above >= 3) zone = 'sky';
-    else if (floor === 'loft' && under >= 4 && above >= 2) zone = 'loft';
-  }
-
-  let inset = 0;
-  if (!loaded && floors >= 6) {
-    if (design.jut) inset = above < design.jut ? -0.27 : 0;
-    else for (const s of design.steps) if (above < s && floors > s * 1.7 + 3) inset += 0.6;
-  }
-  // A room of another style on top expects the plain outline.
-  const cut = loaded && above === 0 ? 0 : design.cut;
-  return { zone, above, under, floors, inset, cut, design };
+  else if (above > (floor === 'sky' ? 1 : 0)) zone = floor;
+  // Whatever stands on top expects the plain outline.
+  return { zone, above, under, floors, inset: loaded ? 0 : inset, cut: loaded && above === 0 ? 0 : design.cut, design };
 }
 
 /** Digest of all neighbouring towers that shape this room, for the geometry cache. */
@@ -74,23 +58,23 @@ export function towerKey(town: Town, cell: number, level: number): number {
     for (const c of vertCells[quads[cell * 4 + k]!]!)
       for (let l = level - 1; l <= level + 1; l++) {
         const t = tower(town, c, l);
-        h = Math.imul(h ^ (ZONES.indexOf(t.zone) + (Math.round(t.inset * 20) + 8) * 8 + Math.round(t.cut * 20) * 1024 + (hasCore(t) ? 1 << 20 : 0)), 0x01000193);
+        if (t.design) h = Math.imul(h ^ (t.design.b.id + t.design.b.from * 5 + t.design.b.to * 131), 0x5bd1e995);
+        h = Math.imul(h ^ (ZONES.indexOf(t.zone) + (Math.round(t.inset * 20) + 8) * 8 + Math.round(t.cut * 20) * 1024), 0x01000193);
       }
   return h;
 }
 
-/** Tall enough for a stair core worth showing. */
-export const hasCore = (t: Tower): boolean => t.floors >= 5;
-
-/** Is this wall the back of a stair core? One edge of about half the cells of a tall building, the same on every floor. */
-export function isCore(town: Town, cell: number, t: Tower, edge: number): boolean {
-  if (!hasCore(t) || t.zone === 'lobby' || t.zone === 'gallery' || t.zone === 'pavilion' || hash(cell, 403) > 0.45) return false;
-  return Math.floor(hash(cell, 404) * 4) === edge;
+/** Is this wall the back of a stair core? One edge of about half the cells of a tall building, a flank rather than a front, the same on every floor. */
+export function isCore(cell: number, t: Tower, edge: number): boolean {
+  if (t.floors < 5 || t.zone === 'lobby' || t.zone === 'gallery' || t.zone === 'pavilion' || hash(cell, 403) > 0.5) return false;
+  const { aspects } = t.design!.b;
+  const wish = (k: number) => hash(cell, k, 404) + (aspects[k] === 'front' ? 0 : 0.7);
+  return [0, 1, 2, 3].every((k) => k === edge || wish(k) < wish(edge));
 }
 
 /** Edge of this cell with the entrance hall, −1 for none. The upper half of a hall two storeys high asks the same question. */
 export function entrance(town: Town, cell: number, tall: boolean): number {
-  if (hash(cell, 401) > 0.62) return -1;
+  if (hash(cell, 401) > 0.72) return -1;
   let best = -1;
   let most = -1;
   for (let k = 0; k < 4; k++) {
@@ -101,6 +85,3 @@ export function entrance(town: Town, cell: number, tall: boolean): number {
   }
   return best;
 }
-
-/** Same design, same owner: the wall round the corner carries on. */
-export const sameTower = (c: Pick<WallCtx, 'town' | 'cell' | 'level'>, cell: number): boolean => c.town.get(cell, c.level) === c.town.get(c.cell, c.level);
