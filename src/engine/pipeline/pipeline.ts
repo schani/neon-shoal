@@ -57,20 +57,22 @@ const STILL = { least: 40, most: 160, seconds: 7 } as const;
 /** Scene → HDR → screen. Owns every full-screen pass, the shadow maps and the frame budget. */
 export class Pipeline {
   readonly lens = defaultLens();
-  /** GPU milliseconds of recent frames. */
+  /** GPU milliseconds of recent frames, and of the last one known. */
   gpuMs = 0;
+  lastMs = 0;
   private readonly frame: Frame;
   /** Kept between captures: building its passes takes longer than the picture. */
   private still: Frame | null = null;
   private readonly ctx: FrameContext;
   private readonly shadows: CityShadows;
   private readonly film = new Film();
-  private readonly exposure = new Exposure(NO_OCCLUSION);
+  private readonly exposure: Exposure;
   private readonly autofocus = new Autofocus();
   private readonly clock: FrameClock;
   private timing = false;
   private governor: Governor;
   private pinned = 0;
+  private shown = false;
   private width = 1;
   private height = 1;
   private capturing = false;
@@ -85,6 +87,7 @@ export class Pipeline {
     private level: Quality,
   ) {
     this.governor = new Governor(FEATURES[level]);
+    this.exposure = new Exposure(NO_OCCLUSION, gi);
     this.ctx = { renderer, scene, fog, gi, exposure: this.exposure, film: this.film, autofocus: this.autofocus.inverse };
     this.shadows = new CityShadows(renderer, scene, sun);
     this.frame = new Frame(this.ctx);
@@ -110,6 +113,12 @@ export class Pipeline {
     this.applyFeatures();
   }
 
+  /** Nobody plays, as behind the title: spend the whole frame on the picture. */
+  set showing(on: boolean) {
+    this.shown = on;
+    this.governor.showing = on;
+  }
+
   /** The next frame has nothing to do with the last one: forget history, expose and focus at once. */
   cut(): void {
     this.frame.reset();
@@ -124,7 +133,7 @@ export class Pipeline {
   setQuality(q: Quality): void {
     if (q === this.level) return;
     this.level = q;
-    this.governor = new Governor(FEATURES[q]);
+    this.govern();
     this.applyFeatures();
   }
 
@@ -134,8 +143,9 @@ export class Pipeline {
   }
 
   resize(width: number, height: number, dpr: number): void {
-    this.width = Math.max(1, Math.floor(width * dpr));
-    this.height = Math.max(1, Math.floor(height * dpr));
+    const [w, h] = [Math.max(1, Math.floor(width * dpr)), Math.max(1, Math.floor(height * dpr))];
+    if (w * h !== this.width * this.height) this.govern(w * h);
+    [this.width, this.height] = [w, h];
     this.frame.resize(this.width, this.height, this.scale);
   }
 
@@ -156,6 +166,7 @@ export class Pipeline {
     void this.clock.end().then((ms) => {
       if (!ms) return;
       this.gpuMs += (ms - this.gpuMs) * 0.1;
+      this.lastMs = ms;
       if (!this.pinned && !this.capturing && this.governor.update(ms, dt)) this.applyFeatures();
     });
   }
@@ -244,6 +255,11 @@ export class Pipeline {
     target.dispose();
   }
 
+  private govern(pixels = this.width * this.height): void {
+    this.governor = new Governor(FEATURES[this.level], pixels);
+    this.governor.showing = this.shown;
+  }
+
   private get features(): Features {
     return FEATURES[this.quality].relief[this.governor.relief - 1] ?? FEATURES[this.quality];
   }
@@ -273,7 +289,7 @@ export class Pipeline {
     const { lens } = this;
     this.film.update(this.renderer, lens.grade, dt);
     // From above, streets are small and roofs are dark: open up a little.
-    this.exposure.setBias(lens.exposure + this.film.key + ABOVE * (1 - G.street.value) * G.night.value);
+    this.exposure.setBias(lens.exposure, this.film.key + ABOVE * (1 - G.street.value) * G.night.value);
     this.exposure.setBalance(this.film.balance);
     optics.glare.value = lens.glare;
     optics.streak.value = this.features.streaks ? 1 : 0;

@@ -39,4 +39,25 @@ describe('Governor', () => {
     play(g, 2, 8, 30);
     expect(play(g, 5, 30, 2).changes).toBeGreaterThan(0);
   });
+
+  it('starts a small window at a finer scale', () => {
+    const { high, performance } = FEATURES;
+    expect(new Governor(high).scale).toBe(0.67);
+    expect(new Governor(high, 2560 * 1440).scale).toBe(0.67);
+    expect(new Governor(high, 1920 * 1080).scale).toBe(0.86);
+    expect(new Governor(high, 1600 * 900).scale).toBe(1);
+    expect(new Governor(performance, high.maxPixels).scale).toBe(performance.scales[performance.start]);
+  });
+
+  it('spends more of the frame while nobody plays, and takes it back', () => {
+    const g = new Governor(FEATURES.high);
+    play(g, 3, 11.5, 40);
+    const playing = g.scale;
+    g.showing = true;
+    const { ms } = play(g, 3, 11.5, 40);
+    expect(g.scale).toBeGreaterThan(playing);
+    expect(ms).toBeLessThan(16.6);
+    g.showing = false;
+    expect(play(g, 3, 11.5, 40).ms).toBeLessThan(14.3);
+  });
 });

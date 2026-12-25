@@ -76,7 +76,7 @@ describe('pictures of people near by', () => {
   });
   beforeEach(() => {
     vi.useFakeTimers();
-    PictureQueue.of(device).show();
+    PictureQueue.of(device).hidden = false;
     gone = () => false;
   });
   afterEach(() => void vi.useRealTimers());

@@ -26,52 +26,32 @@ p('ac_unit_rusty', 'wall', 'service', 'Same, stained and rusting', AC, { parts: 
 p('ac_condenser', 'floor', 'service', 'Rooftop condenser block, fan on top', 'code', { tris: 8000 });
 const DR = 'modular_airduct_circular_01';
 p('duct_round_straight', 'run', 'duct', 'Spiral duct, 0.37 m wide', DR, { parts: /circular_triple/, turn: [-90, 0, 0], tex: 1024 });
-p('duct_round_short', 'run', 'duct', 'Short length of spiral duct', DR, { parts: /circular_single/, turn: [-90, 0, 0], tex: 1024 });
 p('duct_round_elbow', 'run', 'duct', 'Quarter bend of spiral duct', DR, { mirror: [0, -1, 1], bend: [0.37, 0.37], parts: /circular_bend_half/, tex: 1024 });
-p('duct_round_brace', 'wall', 'duct', 'Bracket holding a round duct to a wall', DR, { parts: /circular_brace$/, turn: [90, 0, 0], tex: 1024 });
 p('vent_fan', 'wall', 'duct', 'Round extractor fan in a square flange', DR, { parts: /circular_fan/, tex: 1024 });
 p('vent_fan_box', 'wall', 'duct', 'Rectangular extractor fan', DR, { parts: /rectangular_vent_fan/, tex: 1024 });
 const DQ = 'modular_airduct_rectangular_01';
 p('duct_rect_straight', 'run', 'duct', 'Rectangular sheet-metal duct with flanges', DQ, { parts: /tripple/, turn: [-90, 0, 0], tex: 1024, tris: 2500 });
-p('duct_rect_short', 'run', 'duct', 'Short rectangular duct', DQ, { parts: /single_01/, turn: [-90, 0, 0], tex: 1024, tris: 2500 });
 p('duct_rect_elbow', 'run', 'duct', 'Quarter bend across the wide side', DQ, { bend: [0.66, 0.51], parts: /corner_02/, tex: 1024, tris: 2500 });
 p('vent_grille', 'wall', 'duct', 'Louvred air grille', DQ, { parts: /vent_02/, tex: 1024, tris: 540 });
 const PI = 'modular_pipes';
 p('pipe_straight', 'run', 'pipe', 'Painted steel pipe, 0.10 m', PI, { parts: /^modular_pipe_200cm_metal|^pipe_200cm_metal/, tex: 1024, paint: 1 });
 p('pipe_elbow', 'run', 'pipe', 'Quarter bend, 0.10 m', PI, { bend: [0.1, 0.1], parts: /pipe_turn_long_metal/, tex: 1024, paint: 1 });
-p('pipe_valve', 'run', 'pipe', 'Hand-wheel valve in a 0.10 m pipe', PI, { parts: /valve_large_metal/, tex: 1024, paint: 1 });
-p('pipe_bracket', 'wall', 'pipe', 'Clamp for a 0.10 m pipe', PI, { parts: /pipe_support_metal/, turn: [0, 180, 0], tex: 1024, paint: 1 });
 p('pipe_thin_straight', 'run', 'pipe', 'Steel pipe, 0.06 m', PI, { parts: /thin_200cm_metal/, turn: [0, 0, 90], tex: 1024, paint: 1 });
 p('pipe_thin_elbow', 'run', 'pipe', 'Quarter bend, 0.06 m', PI, { bend: [0.06, 0.06], parts: /thin_turn_short_metal/, tex: 1024, paint: 1 });
-p('pipe_thin_valve', 'run', 'pipe', 'Tap in a 0.06 m pipe', PI, { parts: /thin_valve_1_metal/, tex: 1024, paint: 1 });
 p('pipe_pvc_straight', 'run', 'pipe', 'Grey PVC waste pipe, 0.10 m', PI, { parts: /pipe_200cm_pvc/, tex: 1024, paint: 1 });
 p('pipe_pvc_elbow', 'run', 'pipe', 'Quarter bend of PVC pipe', PI, { bend: [0.1, 0.1], parts: /pipe_turn_long_pvc/, tex: 1024, paint: 1 });
 const PF = 'modular_industrial_pipes_01';
 p('pipe_flange_straight', 'run', 'pipe', 'Cast flanged pipe, 0.21 m', PF, { parts: /pipe02/, tex: 1024, paint: 1 });
-p('pipe_flange_short', 'run', 'pipe', 'Short cast flanged pipe', PF, { parts: /pipe01/, tex: 1024, paint: 1 });
 p('pipe_flange_elbow', 'run', 'pipe', 'Flanged quarter bend', PF, { bend: [0.208, 0.206], parts: /pipe04/, tex: 1024, paint: 1 });
-p('pipe_flange_cross', 'run', 'pipe', 'Flanged junction', PF, { parts: /pipe07/, tex: 1024, paint: 1 });
-p('pipe_flange_valve', 'run', 'pipe', 'Flanged gate valve with red wheel', PF, { parts: /pipe08/, tex: 1024, paint: 1 });
 const CB = 'modular_electric_cables';
 p('conduit_straight', 'run', 'cable', 'Surface conduit with clips', CB, { parts: /straight_long/, tex: 1024, tris: 1000 });
 p('conduit_elbow', 'run', 'cable', 'Bend of surface conduit', CB, { bend: [0.012, 0.012], parts: /cable_turn_long/, tex: 1024, tris: 600 });
-p('junction_box', 'wall', 'cable', 'Four-way conduit junction box', CB, { parts: /box_4way/, tex: 1024, tris: 1800 });
 p('switch_box', 'wall', 'cable', 'Isolator switch with lever', CB, { parts: /cable_switch$/, tex: 1024, tris: 3300 });
-p('socket_box', 'wall', 'cable', 'Outdoor sockets under a flap', CB, { parts: /plug_covered_2/, tex: 1024, tris: 1600 });
 p('meter_electric', 'wall', 'service', 'Electricity meter behind glass', 'code');
 p('meter_row', 'wall', 'service', 'Board with six electricity meters and conduit', 'code', { tris: 8000 });
 p('electric_box', 'wall', 'service', 'Breaker panel, door open', 'power_box_01', { tris: 7000 });
 p('electric_cabinet', 'floor', 'service', 'Blue power cabinet', 'utility_box_01', { tex: 1024, paint: 1 });
 p('electric_cabinet_wide', 'floor', 'service', 'Green double power cabinet', 'utility_box_02', { tex: 1024, paint: 1 });
-const EP = 'modular_electricity_poles';
-p('electricity_pole', 'floor', 'cable', 'Timber pole with cross-arms, insulators and transformer', EP, { parts: /preset_01/, tris: 14000, tex: 1024, origin: [-2.5, 0, 0] });
-p('transformer', 'wall', 'service', 'Pole transformer drum', EP, { parts: /(poles_|^)transformer_01$/, turn: [0, 90, 0], tex: 1024 });
-p('cable_arm', 'wall', 'cable', 'Cross-arm with three insulators', EP, { parts: /(poles_|^)connection_large_02$/, tex: 1024 });
-const GU = 'modular_metal_gutter';
-p('gutter', 'run', 'pipe', 'Zinc eaves gutter, open side towards +z', GU, { parts: /gutter_gutter$|^modular_metal_gutter$/, turn: [0, 0, 90], tris: 740 });
-p('downpipe', 'run', 'pipe', 'Zinc downpipe, 0.15 m', GU, { parts: /gutter_section/, tris: 900 });
-p('downpipe_head', 'wall', 'pipe', 'Rainwater hopper', GU, { parts: /gutter_funnel/, tris: 1800 });
-p('downpipe_shoe', 'wall', 'pipe', 'Outlet at the foot of a downpipe', GU, { parts: /gutter_outlet/, tris: 1400 });
 p('water_tank', 'floor', 'service', 'Stainless rooftop water tank on legs', 'code', { tris: 8000 });
 p('water_tank_wood', 'floor', 'service', 'Timber stave water tower with conical cap', 'code', { tris: 12000 });
 p('satellite_dish', 'wall', 'service', 'Satellite dish on a wall arm', 'code');
@@ -79,22 +59,10 @@ p('antenna_tv', 'floor', 'service', 'Yagi television aerial on a mast', 'code');
 p('hose_coil', 'wall', 'service', 'Garden hose on a bracket', 'garden_hose_wall_mounted_01', { turn: [0, 0, 0] });
 
 // ---- openings, stairs, fences ------------------------------------------------------------------------------------
-p('shutter_door', 'wall', 'opening', 'Roller shutter, door width', 'rollershutter_door', { parts: /door$/, tex: 1024, tris: 552, paint: 1 });
-p('shutter_door_graffiti', 'wall', 'opening', 'Same, sprayed', 'rollershutter_door', { parts: /graffiti/, tex: 1024, tris: 552 });
-p('shutter_wide', 'wall', 'opening', 'Roller shutter, shop width', 'rollershutter_window_01', { parts: /01$/, tex: 1024, tris: 552, paint: 1 });
-p('shutter_wide_graffiti', 'wall', 'opening', 'Same, sprayed', 'rollershutter_window_01', { parts: /graffiti/, tex: 1024, tris: 552 });
-p('shutter_window', 'wall', 'opening', 'Narrow roller shutter', 'rollershutter_window_03', { parts: /03$/, tex: 1024, tris: 560, paint: 1 });
-p('shutter_window_graffiti', 'wall', 'opening', 'Same, sprayed', 'rollershutter_window_03', { parts: /graffiti/, tex: 1024, tris: 560 });
 const FE = 'modular_fire_escape';
 p('fire_escape_landing', 'wall', 'stairs', 'Balcony of a fire escape with railing; y is its floor', FE, { parts: /railing_middle|platform_middle/, move: [[/railing/, [0, -1, 0]]], scale: 0.85, tex: 1024, origin: [0, 4.12, -0.77] });
 p('fire_escape_stairs', 'wall', 'stairs', 'Flight joining two landings one floor (3.4 m) apart; y is the lower floor', FE, { parts: /stairs/, scale: 0.85, tex: 1024, origin: [0, -0.9, -0.77] });
-p('fire_escape_ladder', 'wall', 'stairs', 'Drop ladder', FE, { parts: /ladder/, scale: 0.85, tex: 1024 });
-p('ladder', 'floor', 'stairs', 'Aluminium ladder, upright', 'ladder_sectioned_01', { tris: 5000 });
 p('step_ladder', 'floor', 'stairs', 'Paint-spattered wooden steps', 'wooden_ladder', {});
-const CF = 'modular_chainlink_fence';
-p('fence_chainlink', 'floor', 'fence', 'Chain-link panel; repeat every 1.9 m', CF, { parts: /fence_double/, tex: 1024, tris: 1600 });
-p('fence_gate', 'floor', 'fence', 'Chain-link gate in its frame', CF, { parts: /door_gate|door_latch|door_frame/, tex: 1024, tris: 5000 });
-p('fence_post', 'floor', 'fence', 'Fence post with barbed-wire arm', CF, { parts: /chainlink_fence_post$/, tex: 1024, tris: 1100 });
 
 // ---- lamps: the bulb glows when a glow is given --------------------------------------------------------------------
 p('wall_lamp_bulkhead', 'wall', 'lamp', 'Caged oval bulkhead', 'industrial_wall_lamp', { tris: 4000 });
@@ -106,16 +74,11 @@ p('flood_light_floor', 'floor', 'lamp', 'Halogen work light', 'flood_lights', { 
 p('flood_light_stand', 'floor', 'lamp', 'Two work lights on a yellow tripod', 'flood_lights', { parts: /standing_double_a/, tris: 7000 });
 p('security_light', 'wall', 'lamp', 'Mercury yard light with ribbed skirt', 'security_light', { tris: 4500 });
 p('street_lamp_tall', 'floor', 'lamp', 'Cast-iron street lamp', 'street_lamp_01', { tex: 1024, tris: 8000 });
-p('street_lamp_wall', 'wall', 'lamp', 'Cast-iron lantern on a wall bracket', 'street_lamp_02', { tex: 1024, tris: 7000 });
-p('street_lamp_modern', 'floor', 'lamp', 'Steel mast with a flat sodium head, 6.2 m', 'code');
 p('hanging_lamp_industrial', 'ceiling', 'lamp', 'Enamel bay lamp on a chain', 'hanging_industrial_lamp', { tris: 6000 });
-p('hanging_lamp_caged', 'ceiling', 'lamp', 'Caged twin tube on chains', 'caged_hanging_light', { tris: 8000 });
-p('hanging_lamp_globe', 'ceiling', 'lamp', 'Opal globe on a rod', 'modern_ceiling_lamp_01', { tris: 3000 });
 p('tube_light', 'ceiling', 'lamp', 'Fluorescent batten, 0.9 m', 'mounted_fluorescent_lights', { parts: /lights_c$/, tris: 2000 });
 p('bulb_bare', 'ceiling', 'lamp', 'Bare bulb in its socket', 'code');
 p('lantern_wood', 'floor', 'lamp', 'Wooden candle lantern', 'wooden_lantern_01', { tris: 4000 });
 p('lantern_oil', 'floor', 'lamp', 'Brass hurricane lamp', 'Lantern_01', { tris: 6000 });
-p('lantern_palace', 'ceiling', 'lamp', 'Six-sided timber lantern with tassels', 'chinese_chandelier', { tex: 1024, tris: 7000 });
 p('lantern_paper', 'ceiling', 'lamp', 'Ribbed paper lantern; tint colours the paper', 'code');
 p('lantern_paper_long', 'ceiling', 'lamp', 'Tall ribbed paper lantern; tint colours the paper', 'code');
 
@@ -128,7 +91,6 @@ p('payphone', 'wall', 'street', 'Korean card payphone', 'korean_public_payphone_
 p('vending_machine', 'floor', 'street', 'Drinks machine with a lit front', 'code');
 p('scooter', 'floor', 'street', 'Delivery scooter with a rear box', 'code', { tris: 22000, last: 240 });
 p('bicycle', 'floor', 'street', 'City bicycle with basket', 'code', { tris: 10500 });
-p('covered_car', 'floor', 'street', 'Car under a tarpaulin', 'covered_car', { tex: 1024, tris: 9000 });
 p('manhole_cover', 'floor', 'street', 'Cast-iron cover in its frame', 'water_manhole_cover', { tris: 2500, last: 24 });
 p('traffic_cone', 'floor', 'street', 'Dirty road cone', 'code');
 p('barrier_concrete', 'floor', 'street', 'Concrete block barrier', 'concrete_road_barrier_02', { tex: 1024, tris: 6000 });
@@ -176,8 +138,6 @@ p('compressor', 'floor', 'workshop', 'Old wheeled air compressor', 'old_military
 p('welding_cart', 'floor', 'workshop', 'Oxygen and acetylene cart', 'portable_welding_cart', { tris: 9000 });
 p('rack_metal', 'floor', 'workshop', 'Worn steel rack', 'worn_metal_rack', {});
 p('shelves_steel', 'floor', 'workshop', 'Wide shop shelving with drawers', 'steel_frame_shelves_03', {});
-p('crane_overhead', 'ceiling', 'workshop', 'Bridge crane, 12.2 m span; the rails are at the top', 'overhead_crane', { parts: /crane$/, tris: 15000, tex: 1024 });
-p('crane_winch', 'ceiling', 'workshop', 'Winch, chains and hook of the bridge crane', 'overhead_crane', { parts: /winch/, tris: 14000, tex: 1024 });
 
 // ---- seats and tables --------------------------------------------------------------------------------------------
 p('stool_bar', 'floor', 'seat', 'Bar stool, leather top on a steel frame', 'metal_stool_01', { tris: 5000 });
@@ -229,9 +189,6 @@ p('laptop', 'floor', 'goods', 'Thick old laptop, open', 'classic_laptop', { ...S
 p('film_camera', 'floor', 'goods', 'Hand-held Super 8 camera', 'vintage_video_camera', { ...SMALL, bake: 1, drop: /glass/ });
 p('radio_transceiver', 'floor', 'goods', 'Amateur radio set', 'vintage_radio_transceiver', { ...SMALL, tris: 3000, bake: 1, parts: /transceiver$|_dial$/ });
 p('alarm_clock', 'floor', 'goods', 'Clockwork alarm clock with bells', 'alarm_clock_01', { ...SMALL, bake: 1, drop: /glass/i });
-p('circuit_board', 'floor', 'goods', 'Computer mainboard, lying', 'circuit_board', { ...SMALL, scale: 0.6 });
-p('screwdrivers', 'floor', 'goods', 'Two screwdrivers, lying', 'screwdrivers_02', SMALL);
-p('spray_cans', 'floor', 'goods', 'Two spray paint cans', 'spray_paint_bottles', SMALL);
 p('thermos', 'floor', 'kitchen', 'Plastic vacuum flask', 'plastic_thermos', SMALL);
 p('kettle_electric', 'floor', 'kitchen', 'Old electric kettle', 'vintage_electric_kettle', { ...SMALL, scale: 0.8, drop: /glass/ });
 p('tea_set', 'floor', 'kitchen', 'Teapot and two cups', 'tea_set_01', { ...SMALL, tris: 1600, parts: /teapot|cup_small/, move: [[/cup_small_01/, [-0.355, 0, -0.03]], [/cup_small_02/, [-0.5, 0, 0.07]]] });
@@ -269,7 +226,6 @@ p('weeds', 'floor', 'plant', 'Low weeds for cracks and gutters', 'weed_plant_02'
 p('grass_clump', 'floor', 'plant', 'Short grass tuft, 0.3 m', 'grass_medium_01', { parts: /large_a/, tris: 2600, leaf: /./ });
 p('grass_tall', 'floor', 'plant', 'Tall grass tuft', 'grass_medium_02', { parts: /_e/, scale: 1.4, tris: 1600, leaf: /./ });
 p('ivy_hanging', 'wall', 'plant', 'Ivy trailing 1.8 m down from the origin', 'code', { tris: 8200 });
-p('ivy_wall', 'wall', 'plant', 'Ivy spread flat on a wall, 1.6 × 2 m', 'code', { tris: 10000 });
 p('tree_broad', 'floor', 'tree', 'Spreading tree, 5 m', 'island_tree_01', { tex: 1024, leaf: /leaves/, tree: 1 });
 p('tree_gnarled', 'floor', 'tree', 'Leaning gnarled tree, 3.4 m', 'island_tree_02', { tex: 1024, leaf: /leaves/, tree: 1 });
 p('tree_slender', 'floor', 'tree', 'Slender street tree, 4.5 m', 'tree_small_02', { tex: 1024, leaf: /leaves/, tree: 1 });
@@ -282,12 +238,8 @@ const RM = 'rock_moss_set_02';
 p('rock_mossy_a', 'floor', 'rock', 'Mossy rock, 2 m', RM, { parts: /rock11/, tris: 4000, tex: 1024 });
 p('rock_mossy_b', 'floor', 'rock', 'Mossy slab, 1.6 m', RM, { parts: /rock12/, tris: 4000, tex: 1024 });
 p('rock_mossy_c', 'floor', 'rock', 'Mossy stone, 1.2 m', RM, { parts: /rock08/, tris: 3000, tex: 1024 });
-p('rock_coast', 'floor', 'rock', 'Barnacled shore rock, 4 m', 'coast_rocks_05', { tris: 14000, tex: 1024 });
-p('rock_ledge', 'floor', 'rock', 'Length of rocky shoreline, 10 m', 'coast_land_rocks_02', { tris: 15000, tex: 1024, turn: [0, 90, 0] });
 p('roots', 'floor', 'plant', 'Exposed roots on earth, 2.3 m', 'root_cluster_02', { parts: /_a/, tris: 9000, tex: 1024 });
 p('rubble', 'floor', 'rock', 'Heap of broken concrete with rebar, 1.6 m', 'code', { tris: 7500 });
-p('driftwood', 'floor', 'coast', 'Bleached forked trunk, 4 m', 'dead_tree_trunk_02', { tris: 7000, tex: 1024 });
-p('branch', 'floor', 'coast', 'Dry branch, 1.3 m', 'dry_branches_medium_01', { parts: /_a/, tris: 2500 });
 
 // ---- harbour -----------------------------------------------------------------------------------------------------
 const PR = 'modular_wooden_pier';
@@ -295,7 +247,6 @@ p('pier_section', 'floor', 'harbour', 'Jetty section, 2.5 × 3.4 m; y = 0 is the
 p('pier_section_worn', 'floor', 'harbour', 'Jetty section with missing planks', PR, { parts: /section_04/, origin: [null, 2.67, null], tex: 1024, tris: 9000 });
 p('pier_gantry', 'floor', 'harbour', 'Tall end frame of a jetty; y = 0 is the walking surface', PR, { parts: /section_05/, origin: [null, 2.67, null], tex: 1024, tris: 7000 });
 p('buoy', 'floor', 'harbour', 'Red lattice buoy; y = 0 is the waterline', 'ocean_buoy', { origin: [null, -0.1, null], tex: 1024, tris: 7000 });
-p('sea_marker', 'floor', 'harbour', 'Lateral marker, 6.8 m; y = 0 is the waterline', 'lateral_sea_marker', { origin: [null, -0.6, null], tex: 1024, tris: 7000 });
 p('lifebuoy', 'wall', 'harbour', 'Lifebuoy with rope', 'lifebuoy', { tris: 5000 });
 p('rope_coil', 'floor', 'harbour', 'Coil of mooring rope', 'code');
 p('boat', 'floor', 'harbour', 'Clinker rowing boat, 4 m; y = 0 is the waterline', 'code', { tris: 8600 });

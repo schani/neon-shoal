@@ -1,10 +1,11 @@
 import { Triangle, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Hold, type Piece } from '../src/engine';
-import { castFor, carriesBrolly, coatOf, outfit } from '../src/scene/life/cast';
+import { castFor, carriesBrolly, outfit } from '../src/scene/life/cast';
 import { AMBLING, type Burden, fitting, hands, MANNERS, PUSHING, STROLLING } from '../src/scene/life/manners';
 // @ts-expect-error plain JavaScript
 import { Bvh } from '../tools/assets/people/bvh.mjs';
+import { position } from './bodies';
 import { boneOf, clips, corner, info, piece, posed, skinned, triangles } from './posed';
 
 const { avatars, bones } = info;
@@ -16,18 +17,18 @@ const THING: Partial<Record<number, Piece>> = {
   [Hold.bar]: 'cart', [Hold.broom]: 'broom', [Hold.page]: 'news', [Hold.camera]: 'camera',
 };
 const HANGING: readonly Piece[] = ['bag', 'box', 'tote', 'sack', 'purse', 'holdall', 'net'];
-/** Every way to stand and walk, with and without a bag, straps, an umbrella and a coat, with its hood up in the rain. */
+/** Every way to stand and walk, with and without a bag, straps, an umbrella and a raincoat. */
 const some = [false, true];
 const every = [...Object.values(MANNERS).flat(), ...STROLLING.map(([, m]) => m), AMBLING, PUSHING].flatMap((m) =>
-  some.flatMap((hanging) => some.flatMap((brolly) => (['', 'coat', 'hood'] as const).flatMap((over) => (over ? [0] : [0, Hold.strap, Hold.sling]).flatMap((straps) => {
-    const burden: Burden = { hanging, straps, coat: !!over, hooded: over === 'hood' };
-    return fitting([m], burden, brolly).length ? [{ m, brolly, over, arms: hands(m, burden, brolly, 0) }] : [];
+  some.flatMap((hanging) => some.flatMap((brolly) => some.flatMap((coat) => (coat ? [0] : [0, Hold.strap, Hold.sling]).flatMap((straps) => {
+    const burden: Burden = { hanging, straps, coat, hooded: coat };
+    return fitting([m], burden, brolly).length ? [{ m, brolly, coat, arms: hands(m, burden, brolly, 0) }] : [];
   })))),
 );
 
 const ways = [...new Map(every.map((w) => [JSON.stringify(w), w])).values()];
 
-const place = new Float32Array(info.streams.position!.count * 3);
+const place = new Float32Array((position.length / 4) * 3);
 /** Carries vertices to where the bones are; returns the triangles. */
 const put = (rows: number[][], tris: Uint32Array): Uint32Array => {
   for (const v of new Set(tris)) place.set(skinned(rows, v), v * 3);
@@ -50,21 +51,21 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
   const solid = avatar.lods[0]!.solid;
   const fine = triangles(solid);
   const trunk = only(triangles(avatar.lods[2]!.solid), (b) => !arm.test(b));
-  const cover = { coat: only(piece(avatar, 'coat', 3), (b) => !arm.test(b)), hood: only(piece(avatar, 'hood', 3), (b) => !arm.test(b)) };
+  const cover = only(piece(avatar, 'raincoat', 3), (b) => !arm.test(b));
   const hand = { right: only(fine, (b) => /^R_(Hand|Finger)/.test(b)), left: only(fine, (b) => /^L_(Hand|Finger)/.test(b)) };
   const head = [...new Set([...only(fine, (b) => b === 'Head'), ...triangles(avatar.lods[0]!.hair)])].filter((v) => corner(v)[1] > avatar.bind[bones.indexOf('Head')]![1]!);
   const clip = (act: string): string => [act + (avatar.sex === 'm' ? 'M' : 'F'), act, 'idleM'].find((n) => clips.some((c) => c.name === n))!;
 
   it('has hands, and they hold on', () => {
-    ways.forEach(({ m, brolly, over, arms }, k) => {
-      if ((k + a) % 12 || (avatar.role === 'hooded' && arms.right === Hold.ear)) return;
+    ways.forEach(({ m, brolly, coat, arms }, k) => {
+      if ((k + a) % 12 || (['hooded', 'veiled'].includes(avatar.role) && arms.right === Hold.ear)) return;
       const seed = ((k * 7 + a * 3) % 29) / 29;
-      const rows = posed({ avatar: a, seed, right: arms.right, left: arms.left, act: clip(m.act), at: seed, time: seed * 50, open: brolly, coat: over ? 1 : 0, speed: m.act === 'walk' ? 1.2 : 0 });
-      const cloth = new Bvh(place, over ? [...put(rows, trunk), ...put(rows, cover[over])] : put(rows, trunk));
+      const rows = posed({ avatar: a, seed, right: arms.right, left: arms.left, act: clip(m.act), at: seed, time: seed * 50, open: brolly, coat: coat ? 1 : 0, speed: m.act === 'walk' ? 1.2 : 0 });
+      const cloth = new Bvh(place, coat ? [...put(rows, trunk), ...put(rows, cover)] : put(rows, trunk));
       for (const side of ['right', 'left'] as const) {
         const does = arms[side];
         if (!does || does === Hold.clip) continue;
-        const name = `${Object.keys(Hold).find((h) => Hold[h as keyof typeof Hold] === does)} ${side}, ${m.act}, ${over || 'no coat'}, seed ${seed.toFixed(3)}`;
+        const name = `${Object.keys(Hold).find((h) => Hold[h as keyof typeof Hold] === does)} ${side}, ${m.act}, ${coat ? 'raincoat' : 'dry'}, seed ${seed.toFixed(3)}`;
         const skin = [...new Set(put(rows, hand[side]))].filter((_, i) => i % 3 === 0).map(at);
         // Fingers may lie against the body; only a pocket or the other arm swallows a hand.
         const hidden = skin.filter((v) => { const l = Math.hypot(v[0]!, v[2]!); return [[v[0]! / l, 0, v[2]! / l], [Math.sign(v[0]!), 0, 0], [0, 0.6, 0.8]].every((d) => cloth.cast(v, d, 0.4, true).length); }).length / skin.length;
@@ -102,12 +103,12 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
   });
 });
 
-it('wears no straps over a coat or a veil', () => {
+it('wears no straps over a raincoat or a veil', () => {
   for (let i = 0; i < 6000; i++) {
     const look = castFor(avatars, 'walker', i / 6000, i % 2 === 0, (i * 0.618) % 1);
     for (const rainy of [false, true]) {
       const on = outfit(look, rainy);
-      if (coatOf(on) || avatars[look.avatar]!.role === 'veiled') expect(on.filter((p) => p === 'straps' || p === 'sling'), `${avatars[look.avatar]!.name} in ${on.join()}`).toEqual([]);
+      if (on.includes('raincoat') || avatars[look.avatar]!.role === 'veiled') expect(on.filter((p) => p === 'straps' || p === 'sling'), `${avatars[look.avatar]!.name} in ${on.join()}`).toEqual([]);
       if (rainy && carriesBrolly(look)) expect(on).toContain('umbrella');
     }
   }

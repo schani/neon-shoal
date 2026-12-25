@@ -10,7 +10,7 @@ import { PictureQueue } from '../../textures/pictureQueue';
 import { TextureArray } from '../../textures/textureArray';
 import type { ContactShadows } from '../contact';
 import type { View } from '../view';
-import { type Avatar, type Clip, FITTED, GEAR, type Levels, loadPeople, type PeopleAssets, picture } from './assets';
+import { type Avatar, type BodyData, type Clip, FITTED, GEAR, type Levels, loadPeople, type PeopleAssets, picture } from './assets';
 import { FarCrowd, Guise, Tint } from './far';
 import { ClosePictures, SHARED_AT } from './close';
 import { DETAILED } from './lighting';
@@ -54,16 +54,16 @@ const HEAD = 0.6;
 /** List entries per mesh: body, hair and what they wear, once for the picture and once for shadows. */
 const PARTS = 20;
 
-/** Something worn or carried. The clear ones are see-through twins. */
-export type Piece = (typeof FITTED)[number] | (typeof GEAR)[number] | 'clearHood' | 'clearCanopy';
-const CLEAR = new Set<Piece>(['clearHood', 'clearCanopy']);
+/** Something worn or carried. */
+export type Piece = (typeof FITTED)[number] | (typeof GEAR)[number] | 'clearCanopy';
+const CLEAR = new Set<Piece>(['raincoat', 'clearCanopy']);
 /** Those that differ from body to body. */
-const FIT = new Set<Piece>([...FITTED, 'clearHood']);
+const FIT = new Set<Piece>(FITTED);
 
 /** Too small to matter from the fourth mesh on. */
 const SMALL = new Set<Piece>(['mask', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera']);
-/** So thin that nothing is left of them in simpler meshes. */
-const FINE = new Set<Piece>([...SMALL, 'sling']);
+/** So thin or so full of detail that little is left of them in simpler meshes. */
+const FINE = new Set<Piece>([...SMALL, 'sling', 'pack', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans']);
 /** Things too small to throw a shadow of their own, and sheets, whose shadows would fall on themselves. */
 const SHADELESS = new Set<Piece>([...SMALL, 'cap', 'beanie', 'sling', 'straps', 'news', 'cover']);
 /** Hair stays under these. */
@@ -202,6 +202,8 @@ export class Crowd {
   private near = new Float32Array();
   /** How much taller than `LEVELS` somebody has to be for a detailed body. */
   private strain = 1;
+  /** The finest mesh there is so far. */
+  private finest = 0;
   /** One of `NEARBY`. */
   private nearby: number = NEARBY[0];
   private readonly stamp = stampNode();
@@ -252,23 +254,21 @@ export class Crowd {
   /** Who somebody is, and what they have on besides their own clothes; at most eight pieces. */
   wear(person: number, avatar: number, pieces: readonly Piece[]): void {
     const { ranges } = this;
-    const coated = pieces.includes('coat') || pieces.includes('hood');
-    const parts: Part[] = [{ layer: 'solid', bucket: ranges.solid.of(coated ? `coated${avatar}` : `${avatar}`), small: false, coarse: false, shade: true }];
-    // No hair under a hood.
-    if (!pieces.includes('hood')) parts.push({ layer: 'cards', bucket: ranges.cards.of(pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`), small: false, coarse: false, shade: true });
+    const parts: Part[] = [{ layer: 'solid', bucket: ranges.solid.of(`${avatar}`), small: false, coarse: false, shade: true }];
+    parts.push({ layer: 'cards', bucket: ranges.cards.of(pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`), small: false, coarse: false, shade: true });
     for (const p of pieces) {
       const layer = CLEAR.has(p) ? 'vinyl' : 'solid';
       parts.push({ layer, bucket: ranges[layer].of(FIT.has(p) ? `${p}${avatar}` : p), small: SMALL.has(p), coarse: !FINE.has(p), shade: !SHADELESS.has(p) });
     }
-    const guise = pieces.includes('umbrella') ? Guise.umbrella : pieces.includes('hood') ? Guise.coat : Guise.plain;
-    const tint = (coated ? Tint.coated : 0) + (pieces.includes('clearCanopy') ? Tint.clear : 0);
+    const guise = pieces.includes('umbrella') ? Guise.umbrella : Guise.plain;
+    const tint = (pieces.includes('raincoat') ? Tint.coated : 0) + (pieces.includes('clearCanopy') ? Tint.clear : 0);
     const unveiled = pieces.includes('clearCanopy') ? parts.filter((p) => p.bucket !== (p.layer === 'vinyl' ? ranges.vinyl.of('clearCanopy') : ranges.solid.of('umbrella'))) : parts;
     this.outfits[person] = { avatar, parts, unveiled, guise, tint };
   }
 
   private build(assets: PeopleAssets): { dressed: Promise<void> } {
     const { renderer, scene, gi, fog } = this;
-    const { avatars, clips, gear, scale, vertices: v } = assets;
+    const { avatars, clips, gear, scale, size } = assets;
     const n = avatars.length;
     const close = (this.close = new ClosePictures(renderer, avatars));
     const color = new TextureArray(renderer, { label: 'people colour', kind: 'color', size: 512, layers: n * 2, counted: true });
@@ -287,12 +287,16 @@ export class Crowd {
 
     const g = new BufferGeometry();
     const { VERTEX, INDEX, COPY_DST } = GPUBufferUsage;
-    const upload = (data: Int16Array | Int8Array | Uint16Array | Uint32Array, usage: number): GPUBuffer => {
-      const b = gpuDevice(renderer).createBuffer({ label: 'People', size: data.byteLength, usage: usage | COPY_DST });
-      gpuDevice(renderer).queue.writeBuffer(b, 0, data as Uint32Array<ArrayBuffer>);
-      return b;
+    const device = gpuDevice(renderer);
+    const make = (count: number, stride: number, usage: number): GPUBuffer => device.createBuffer({ label: 'People', size: count * stride, usage: usage | COPY_DST });
+    const mesh: BodyMesh = { streams: [8, 4, 4, 12].map((stride) => make(size.corners, stride, VERTEX)), index: make(size.indices, 4, INDEX) };
+    const fill = ({ streams, index }: BodyData, end: boolean): void => {
+      [...streams, index].forEach((d, i) => {
+        const b = mesh.streams[i] ?? mesh.index;
+        device.queue.writeBuffer(b, end ? b.size - d.byteLength : 0, d as Uint32Array<ArrayBuffer>);
+      });
     };
-    const mesh: BodyMesh = { streams: [v.position, v.normal, v.uv, v.rig].map((d) => upload(d, VERTEX)), index: upload(assets.index, INDEX) };
+    fill(assets.mesh, false);
     const stream = (name: string, a: BufferAttribute, i: number) => g.setAttribute(name, lend(renderer, a, mesh.streams[i]!));
     stream('position', new BufferAttribute(new Int16Array(4), 4, true), 0);
     stream('normal', new BufferAttribute(new Int8Array(4), 4, true), 1);
@@ -302,11 +306,9 @@ export class Crowd {
     const ranges: Record<Layer, Ranges> = { solid: new Ranges(), cards: new Ranges(), vinyl: new Ranges() };
     avatars.forEach((a, i) => {
       ranges.solid.put(`${i}`, a.lods.map((l) => l.solid));
-      ranges.solid.put(`coated${i}`, a.lods.map((l) => [l.solid[0], l.coated]));
       ranges.cards.put(`${i}`, a.lods.map((l) => l.hair));
       ranges.cards.put(`under${i}`, a.under);
-      for (const f of FITTED) ranges.solid.put(`${f}${i}`, a.wear[f]);
-      ranges.vinyl.put(`clearHood${i}`, a.wear.hood);
+      for (const f of FITTED) ranges[CLEAR.has(f) ? 'vinyl' : 'solid'].put(`${f}${i}`, a.wear[f]);
     });
     for (const k of GEAR) ranges.solid.put(k, gear[k]);
     ranges.vinyl.put('clearCanopy', gear.canopy);
@@ -344,7 +346,12 @@ export class Crowd {
       this.far = far;
       this.avatars = avatars;
       this.clips = clips;
+      this.finest = assets.first;
       this.poser = poser;
+      void PictureQueue.of(gpuDevice(renderer)).shown.then(assets.finer).then((d) => {
+        fill(d, true);
+        this.finest = 0;
+      });
       this.near = new Float32Array(n);
       PictureQueue.of(gpuDevice(renderer)).each(() => {
         avatars.forEach(({ span }, i) => {
@@ -409,15 +416,15 @@ export class Crowd {
     }
     const who = person | (slot << 12);
     if (seen && !(aside < TOUCH && eye.y > y - 0.3 && eye.y < y + 2.3)) {
-      if (tall > LEVELS[0]!) this.heroes.push({ who, tall, parts: aside < VEIL ? unveiled : parts });
-      else this.dress(who, aside < VEIL ? unveiled : parts, levelOf(tall / strain));
+      if (tall > LEVELS[0]! && !this.finest) this.heroes.push({ who, tall, parts: aside < VEIL ? unveiled : parts });
+      else this.dress(who, aside < VEIL ? unveiled : parts, Math.max(levelOf(tall / strain), this.finest));
     }
     if (seen) {
       this.close.see(avatar, d);
       this.near[avatar] = Math.max(this.near[avatar]!, tall / TALL);
     }
     if (near) {
-      const level = d < 2 ? 1 : d < DETAILED ? 2 : d < UNSEEN ? 4 : LAST;
+      const level = Math.max(d < 2 ? 1 : d < DETAILED ? 2 : d < UNSEEN ? 4 : LAST, this.finest);
       for (const p of parts) if (p.layer === 'solid' && p.shade) this.batches.shadow.add(p.bucket + level, who);
       if (d < DETAILED) for (const p of parts) if (p.layer === 'cards') this.batches.locks.add(p.bucket + level, who);
       if (d < NEARBY[0]) for (const { mesh } of d < DETAILED ? [this.batches.shadow, this.batches.locks] : [this.batches.shadow]) this.gi.lamps.shadows.stir(mesh, x, y + 1, z, 1.2);
