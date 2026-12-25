@@ -1,5 +1,6 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { Mat } from '../../geometry/meshWriter';
+import { LOOKS_PARAM } from '../library';
 import { screenWgsl } from '../signage/screenWgsl';
 import { signWgsl } from '../signage/signWgsl';
 import { windowWgsl } from '../windows/windowWgsl';
@@ -54,7 +55,7 @@ fn ${name}(P: vec3f, N: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: ve
 export const citySurface = wgslFn(
   evaluate(
     'citySurface',
-    `${SCANS}, ${ART}`,
+    `${SCANS}, ${LOOKS_PARAM}, ${ART}`,
     /* wgsl */ `switch (f.id) {
     case ${Mat.glass}: { o = curtainWall(f, e, rooms, samp, panes, samp); }
     case ${Mat.window}: { o = windowPane(f, e, rooms, samp, panes, samp); }
@@ -66,7 +67,7 @@ export const citySurface = wgslFn(
     case ${Mat.sign}: { o = signFace(f, e, signs, samp, relief, samp); }
     case ${Mat.neon}: { o = neonTube(f, e); }
     case ${Mat.screen}: { o = ledScreen(f, e, film, samp); }
-    default: { o = textured(anchored(f), e, ${SCAN_ARGS}); }
+    default: { o = textured(anchored(f), e, looks, ${SCAN_ARGS}); }
   }`,
   ),
   [commonWgsl, anchorWgsl, texturedWgsl, windowWgsl, signWgsl, screenWgsl],
@@ -74,7 +75,7 @@ export const citySurface = wgslFn(
 
 /** Leaf cards; anything else on them is an ordinary surface. */
 export const foliageSurface = wgslFn(
-  evaluate('foliageSurface', `${SCANS}, ${LEAVES}, relief: texture_2d_array<f32>`, `if (f.id == ${Mat.leaf}) { o = leafFace(f, e, leaves, leavesS, relief); } else { o = textured(anchored(f), e, ${SCAN_ARGS}); }`),
+  evaluate('foliageSurface', `${SCANS}, ${LOOKS_PARAM}, ${LEAVES}, relief: texture_2d_array<f32>`, `if (f.id == ${Mat.leaf}) { o = leafFace(f, e, leaves, leavesS, relief); } else { o = textured(anchored(f), e, looks, ${SCAN_ARGS}); }`),
   [commonWgsl, anchorWgsl, texturedWgsl, leafWgsl],
 );
 
