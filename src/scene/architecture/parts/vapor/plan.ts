@@ -141,6 +141,9 @@ function claimed(o: Opening<Built>, w: number): Opening<Built> | null {
 }
 
 const STATES: readonly Bow['state'][] = ['glass', 'walled', 'shaded', 'blocks', 'lifted', 'boarded', 'frosted'];
+/** What a house without glass block has in its place. */
+const INSTEAD: readonly Fill[] = ['bath', 'louvre', 'bricked', 'sash'];
+const PLAIN_STATES = STATES.filter((s) => s !== 'blocks');
 const USES: Choices<Balcony['use']> = [['open', 3], ['plants', 2], ['glazed', 1.8], ['laundry', 1.8], ['boxed', 1.1]];
 const MENDS: Choices<NonNullable<Unit['mended']>['with'] | null> = [[null, 3], ['boards', 1.4], ['bricks', 1.2], ['vent', 0.8], ['render', 0.8]];
 const SCRAPS: Choices<Scrap['kind']> = [['mended', 2.6], ['grille', 1.4], ['bricks', 1.6], ['box', 1], ['vent', 1.2], ['plaque', 0.7]];
@@ -181,9 +184,15 @@ export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
   });
   if (sign) out.features.push(sign);
   const solid: Rect[] = [...(sign ? [{ ...sign, y0: 0, y1: h }] : []), ...things.filter((f) => f.rule.clears)];
-  for (const f of things) element(out, c, s, f, curved && f.x0 < a + 0.4);
+  for (const f of things) element(out, c, k, s, f, curved && f.x0 < a + 0.4);
   windows(out, c, s, solid, { a, b, arc }, curved);
-  settle(out, a, b, 0.55, level + Math.floor(k.rnd(131) * 5), (i, n) => hash(c.cell * 4 + e, level, 3600 + i * 8 + n, 61));
+  if (!k.blocks)
+    out.units.forEach((o, i) => {
+      if (o.fill !== 'blocks') return;
+      o.fill = INSTEAD[Math.floor(hash(c.cell * 4 + e, level, 3580 + i, 61) * INSTEAD.length)]!;
+      o.deep = DEEP[o.fill];
+    });
+  settle(out, a, b, 0.55, level + Math.floor(k.rnd(131) * 5), Math.floor(k.rnd(132) * 4), (i, n) => hash(c.cell * 4 + e, level, 3600 + i * 8 + n, 61));
   gather(out);
   const [only] = out.units;
   if (only && out.units.length === 1 && !only.up && !only.down && only.u0 >= a && !out.bows.length && !out.balconies.some((o) => o.along || o.u1 - o.u0 > 3.4)) {
@@ -201,7 +210,7 @@ export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
 }
 
 /** What the features of the façade put on this storey. */
-function element(p: Storey, c: WallCtx, s: Slice<Built>, f: Tall<Built>, corner: boolean): void {
+function element(p: Storey, c: WallCtx, k: Look, s: Slice<Built>, f: Tall<Built>, corner: boolean): void {
   const { level, h } = c;
   const { x0, x1 } = f;
   const [up, down] = [level < f.to, level > f.from];
@@ -211,12 +220,17 @@ function element(p: Storey, c: WallCtx, s: Slice<Built>, f: Tall<Built>, corner:
     case 'slit':
     case 'shaft': {
       const t = f.r(101);
-      const fill: Fill = f.what === 'slot' ? 'slot' : f.what === 'slit' ? (t < 0.7 ? 'blocks' : 'slot') : t < 0.4 ? 'blocks' : t < 0.7 ? 'screen' : 'slot';
+      if (f.what === 'shaft') p.features.push({ kind: 'stairs', x0, x1, from: f.from, to: f.to });
+      if (f.what !== 'slot' && !k.blocks && t < 0.45) {
+        // A window to every landing.
+        const y0 = 0.35 + 0.9 * own(5);
+        return void p.units.push(unit(weave<Fill>([['sash', 2], ['bath', 2], ['louvre', 1]], 1, level, (_, l) => own(7, l))[0]!, x0, x1, y0, Math.min(h - 0.35, y0 + 0.8 + 1.1 * own(6))));
+      }
+      const fill: Fill = f.what === 'slot' ? 'slot' : k.blocks && t < 0.6 ? 'blocks' : f.what === 'shaft' && t < 0.75 ? 'screen' : 'slot';
       const [y0, y1] = [f.y0, up ? h : Math.min(f.y1, h - 0.35)];
       const by = climb(MENDS, level, (l) => own(1, l));
       const m = y0 + (y1 - y0) * 0.6 * own(2);
       p.units.push(unit(fill, x0, x1, y0, y1, { up, down, ...(by && { mended: { with: by, y0: m, y1: Math.min(y1, m + 0.4 + 1.6 * own(3)) } }) }));
-      if (f.what === 'shaft') p.features.push({ kind: 'stairs', x0, x1, from: f.from, to: f.to });
       return;
     }
     case 'deck': {
@@ -233,7 +247,7 @@ function element(p: Storey, c: WallCtx, s: Slice<Built>, f: Tall<Built>, corner:
         round: Math.min(wide / 2 - 0.1, reach * (0.6 + 0.35 * f.r(104))), panes: Math.max(1, Math.round(wide / (0.7 + 0.8 * own(8)))),
         sill: 0.4 + 0.3 * f.r(105) + 0.55 * own(5), head: 1.95 + 0.35 * f.r(106) + 0.5 * own(6), 
         // Every storey of a bay another one, until all have had their turn.
-        state: STATES[(Math.floor(f.r(110) * 7) + level * (1 + Math.floor(f.r(111) * 6))) % 7]!,
+        state: k.blocks ? STATES[(Math.floor(f.r(110) * 7) + level * (1 + Math.floor(f.r(111) * 6))) % 7]! : PLAIN_STATES[(Math.floor(f.r(110) * 6) + level * (f.r(111) < 0.5 ? 1 : 5)) % 6]!,
       });
       p.units.push(unit('doors', x0 + 0.3, x1 - 0.3, 0.05, 2.2));
       return;
@@ -281,14 +295,16 @@ function gather(p: Storey): void {
   });
 }
 
-/** Sills and heads of the windows on a narrow wall, one storey after another. */
+/** Sills and heads of the windows on a narrow wall. */
 const BANDS = [[0.4, 2.1], [1.55, 2.8], [0.95, 1.95], [0.6, 2.7], [1.3, 2.35]] as const;
+/** How far along the wall they move from one storey to the next. */
+const DRIFTS = [0.618, 0.414, 0.268, 0.732] as const;
 
 /**
  * Flats that had their windows made another size and height: `share` of them. On a narrow wall, where they stand one above the other,
- * all of them; `turn` counts its storeys.
+ * all of them; `turn` counts its storeys, and `way`, 0 to 3, is the order this wall has them in.
  */
-function settle(p: Storey, a: number, b: number, share: number, turn: number, r: (i: number, n: number) => number): void {
+function settle(p: Storey, a: number, b: number, share: number, turn: number, way: number, r: (i: number, n: number) => number): void {
   const narrow = b - a < 6;
   p.units.forEach((o, i) => {
     const row = o.by?.kind === 'pane' || o.by?.kind === 'glass';
@@ -296,8 +312,8 @@ function settle(p: Storey, a: number, b: number, share: number, turn: number, r:
     const [lo, hi] = [Math.max(a, (p.units[i - 1]?.u1 ?? a) + 0.15), Math.min(b, (p.units[i + 1]?.u0 ?? b) - 0.15)];
     if (p.bows.some((t) => t.x0 < o.u1 && t.x1 > o.u0) || p.balconies.some((t) => t.u0 < hi && t.u1 > lo)) return;
     const wide = Math.min(hi - lo, Math.max(0.5, (o.u1 - o.u0) * (0.6 + 0.9 * r(i, 0))));
-    const band = narrow && !row ? BANDS[(turn + i * 2) % 5]! : null;
-    const u0 = band ? lo + (hi - wide - lo) * ((turn * 0.618 + r(i, 1) * 0.3) % 1) : Math.max(lo, Math.min(hi - wide, o.u0 + (r(i, 1) - 0.5) * 0.7));
+    const band = narrow && !row ? BANDS[(turn * (way + 1) + i * 2) % 5]! : null;
+    const u0 = band ? lo + (hi - wide - lo) * ((turn * DRIFTS[way]! + r(i, 1) * 0.3) % 1) : Math.max(lo, Math.min(hi - wide, o.u0 + (r(i, 1) - 0.5) * 0.7));
     const y0 = band ? band[0] + 0.2 * (r(i, 2) - 0.5) : Math.max(0.35, Math.min(1.7, o.y0 + (r(i, 2) - 0.5) * 0.8));
     const y1 = band ? band[1] - 0.2 * r(i, 3) : Math.max(y0 + 0.55, Math.min(2.8, o.y1 + (r(i, 3) - 0.5) * 0.5));
     Object.assign(o, { u0, u1: u0 + wide, y0, y1, by: { ...o.by, x0: u0, x1: u0 + wide, y0, y1 }, acts: o.acts.filter((v) => !v.at) });
