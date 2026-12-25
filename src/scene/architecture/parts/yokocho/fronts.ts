@@ -172,6 +172,14 @@ export const curtain: Draw = (w, c, o, lot) => {
     const u = (x: number) => (i + (x - at(i)) / (at(i + 1) - at(i))) * 1.5;
     if ((i < p || i >= q) && b - a > 0.02) w.rect(a, sill, b, o.y1, z, [u(a), 0.64, u(b), 3.39]);
   }
+  // Broken panes were never ordered again: sheet metal, film, or a panel up to the counter behind it.
+  for (let i = 0; i < n; i++) {
+    const [a, b, patch] = [Math.max(o.x0, at(i)), Math.min(o.x1, at(i + 1)), o.r(60 + i)];
+    if (patch > 0.42 || (i >= p && i < q) || b - a < 0.02) continue;
+    const y = patch < 0.14 ? o.y1 : lerp([sill, o.y1], 0.25 + 0.5 * o.r(76 + i));
+    if (patch < 0.3) w.surface(Mat.chippedPaint, mixColor(shade(faceOf(c, lot).color, 0.3 * (o.r(92 + i) - 0.5)), lot.paint, 0.5 * o.r(108 + i)), { wear: 0.6 }).rect(a, sill, b, y, z + 0.006);
+    else glazing(w, { x0: a, x1: b, y0: y, y1: o.y1 }, z + 0.006, { frame: 0x6a6c6a, seed: litness(o), mat: Mat.glassFrosted });
+  }
   for (let i = p; i < q; i++) {
     const [a, b] = [Math.max(o.x0, at(i)), Math.min(o.x1, at(i + 1))];
     if (b - a > 0.02) glazing(w, { x0: a, x1: b, y0: sill, y1: o.y1 }, z, did(o, 'dyed') ? { frame: filmOf(some!, lot), seed: Math.max(0.8, litness(o)), mat: Mat.glassDyed } : { frame: 0x6a6c6a, seed: litness(o), mat: did(o, 'film') ? Mat.glassFrosted : Mat.window });

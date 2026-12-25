@@ -154,7 +154,7 @@ function reduce(mesh, goal, most, level) {
 }
 
 /** For things a few pixels large: the goal counts, and of what meets it the closest to the shape. */
-function coarsest({ v, index }, goal) {
+export function coarsest({ v, index }, goal) {
   const column = (from, n) => Float32Array.from({ length: (v.length / 10) * n }, (_, i) => v[Math.floor(i / n) * 10 + from + (i % n)]);
   const pos = column(0, 3);
   const flags = [[], ['Prune'], ['Permissive'], ['Permissive', 'Prune']];
@@ -248,7 +248,7 @@ export function levels(mesh, triangles, { foliage = false, last = 110 } = {}) {
   return out;
 }
 
-function compact({ v, index, error }) {
+export function compact({ v, index, error }) {
   const ix = Uint32Array.from(index);
   const [remap, unique] = enc.reorderMesh(ix, true, false);
   const w = new Float32Array(unique * 10);
