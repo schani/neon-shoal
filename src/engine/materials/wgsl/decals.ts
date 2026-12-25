@@ -1,12 +1,14 @@
 import { wgsl } from 'three/tsl';
 import { DECALS } from '../../geometry/meshWriter';
-import { MARK_SETS } from '../markSets';
+import { MARK_SETS, MARK_SHEETS } from '../markSets';
+import { PRINT_SHEETS } from '../prints';
 import { commonWgsl } from './common';
 import { waterWgsl } from './water';
 
 const is = (...kinds: (typeof DECALS)[number][]): string => kinds.map((k) => DECALS.indexOf(k)).join(', ');
 
 const SHEETS = DECALS.map((kind, i) => {
+  if (kind === 'print') return `case ${i}: { return vec4f(${MARK_SHEETS}.0, ${PRINT_SHEETS}.0, 1.0, 0.0); }`;
   const { first, sheets, side, across } = MARK_SETS[kind === 'crossing' ? 'line' : kind];
   return `case ${i}: { return vec4f(${first}.0, ${sheets}.0, ${side}.0, ${across.toFixed(1)}); }`;
 }).join('\n    ');
@@ -28,7 +30,9 @@ fn decalFace(f: Frag, e: Env, samp: sampler, marks: texture_2d_array<f32>, noise
   let sheet = sheetOf(f.id); let pick = cHash2(vec2f(f.seed * 911.7, 3.1)) * vec2f(sheet.y, sheet.z * sheet.z); var layer = i32(sheet.x + floor(pick.x)); let lying = f.N.y > 0.7;
   let size = max(f.scale, vec2f(1e-3)); var q = f.uv; var dx = f.dx; var dy = f.dy; var side = 1.0;
   var o: Surf; o.normal = f.N; o.rough = 0.82; o.f0 = vec3f(0.04); o.ao = 1.0; o.metal = 0.0; o.glow = vec3f(0); var fade = 1.0;
-  if (sheet.w > 0.0) {
+  if (f.id == ${is('print')}) {
+    layer = i32(sheet.x + round(f.seed * 255.0));
+  } else if (sheet.w > 0.0) {
     // Repeats sideways, at its own scale.
     let k = vec2f(size.x / sheet.w, select(1.0, size.y / sheet.w, f.id == ${is('line')} || f.id == ${is('crossing')})); q = q * k + vec2f(f.seed * 7.3, 0.0); dx *= k; dy *= k;
     let edge = min(f.uv.x, 1.0 - f.uv.x) * size.x;
@@ -56,6 +60,7 @@ fn decalFace(f: Frag, e: Env, samp: sampler, marks: texture_2d_array<f32>, noise
     case ${is('oil')}: { o.rough = 0.3; o.f0 = mix(vec3f(0.04), oilFilm(big.r + a * 0.5, max(dot(f.N, f.V), 0.0)) * 0.12, e.wet * smoothstep(0.2, 0.6, a) * 0.7); }
     case ${is('poster', 'flyers')}: { o.rough = 0.72; o.albedo *= 1.0 - 0.45 * e.wet * (0.4 + 0.6 * big.g); }
     case ${is('stickers')}: { o.rough = 0.35; }
+    case ${is('print')}: { o.rough = 0.6; }
     case ${is('tag')}: { o.rough = 0.45; }
     case ${is('puddle')}: {
       a = smoothstep(0.42, 0.62, a + (e.wet - 0.75) * 0.8) * step(0.02, e.wet); o.albedo = vec3f(0.012); o.rough = 0.03; o.f0 = vec3f(0.022);

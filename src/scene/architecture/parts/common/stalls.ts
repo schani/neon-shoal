@@ -1,18 +1,17 @@
-import { Mat, type MeshWriter, type PropName } from '../../../../engine';
+import { Mat, type MeshWriter, PRINTS } from '../../../../engine';
+import { bookRow, faceOut, from, LARGE, openBox, PAPERBACKS, type Pick, pile, recordBox, spineBox } from './books';
 import { blocked, queue } from './gather';
-import { stockedShelves } from './interior';
 import { FLUORESCENT, HALOGEN, nits, TUNGSTEN } from './lamps';
 import { parasol as parasolOver } from './parasol';
 import { lantern, wallSign } from './signage';
 import { perDistrict, spread } from './spread';
 import { crateStack, noren } from './street';
+import { CARTONS, catchBox, dish, packedShelf, phones, price, radio, SPARES, SUNDRIES, TEA, tin, tray } from './wares';
 
 const PARTY = [0xffb45a, 0xff7a4a, 0xffd9a0, 0xffe0b8, 0xf26a3a] as const;
 const CLOTH = [0x8a3a34, 0x35566a, 0x8a7440, 0x5b5f63, 0x3f5a4a, 0xa89a80] as const;
 /** Vapor has kept its beach colours. */
 const BEACH = [0xb98a84, 0x7fa9a6, 0xc2b49a, 0x8f8aa0, 0xa9b59a, 0xb8a7a0] as const;
-
-type Pick = (k: number) => number;
 
 /** Who sells what from under which roof: indices into the tables below, and the colour of the cloth. */
 export interface Pitch {
@@ -38,10 +37,15 @@ export const STALL = { wide: 2.9, deep: 1.78 } as const;
 export function stall(w: MeshWriter, pitch: Pitch, seed: number): void {
   const pick: Pick = (k) => (seed * (7.3 + k * 3.7) + k * 0.31) % 1;
   const frame = FRAMES[pitch.frame]!;
-  const { hw, top, deep } = frame.draw(w, pitch.cloth, pick);
-  w.push();
-  TRADES[pitch.trade]!(w, top, deep, pick, hw / 1.35);
-  w.pop();
+  const { hw, top, deep, shelves = [] } = frame.draw(w, pitch.cloth, pick);
+  const trade = TRADES[pitch.trade]!;
+  trade(w, top, deep, pick, hw / 1.35);
+  for (const [i, y] of shelves.entries()) {
+    const room = (shelves[i + 1] ?? y + 0.42) - y - 0.03;
+    const shuffled: Pick = (k) => pick(k + i * 97);
+    if (trade === books) bookRow(w, -hw, hw, y, room, SHELF, shuffled);
+    else packedShelf(w, -hw, hw, y, room, SHELF, 0.24, shuffled, trade === tea ? TEA : trade === gadgets ? [...SPARES, ...CARTONS] : SUNDRIES);
+  }
   blocked(w, -hw, 0.1, hw, deep);
   w.anchor('stall', 0, 0, 0.42);
   for (const x of [-0.7, 0.05, 0.75]) w.anchor('counter', x * (hw / 1.35), 0, deep + 0.15 + pick(90 + x) * 0.25);
@@ -54,7 +58,11 @@ interface Counter {
   hw: number;
   top: number;
   deep: number;
+  /** Heights of the boards behind the seller. */
+  shelves?: readonly number[];
 }
+/** Front edge of those boards. */
+const SHELF = 0.31;
 interface Frame {
   trades: readonly Trade[];
   draw(w: MeshWriter, cloth: number, pick: Pick): Counter;
@@ -63,11 +71,20 @@ interface Frame {
 /** Boards on trestles, a cloth down to the ground in front. */
 function trestle(w: MeshWriter, hw: number, top: number, deep: number, cloth: number, seed: number): void {
   w.stream('detail').surface(Mat.fabric, cloth, { wear: 0.8 });
-  const folds = 14;
-  const hem = (i: number) => deep - 0.09 + Math.sin(i * 2.3 + seed * 6) * 0.025;
-  for (let i = 0; i < folds; i++) {
-    const [a, b] = [-hw + (2 * hw * i) / folds, -hw + (2 * hw * (i + 1)) / folds];
-    w.quad([a, 0.14, hem(i)], [b, 0.14, hem(i + 1)], [b, top - 0.02, deep - 0.1], [a, top - 0.02, deep - 0.1]);
+  const folds = 44;
+  let last: readonly [number, number] | undefined;
+  for (let i = 0; i <= folds; i++) {
+    const x = -hw + (2 * hw * i) / folds;
+    const [p, q] = [x * 15 + seed * 6, x * 23.5 + seed * 17];
+    const [out, slope] = [0.016 * Math.sin(p) + 0.011 * Math.sin(q), 0.24 * Math.cos(p) + 0.26 * Math.cos(q)];
+    const l = Math.hypot(slope, 1);
+    const low = 0.12 + 0.012 * Math.sin(x * 5 + seed * 9);
+    const next = [w.vertex(x, low, deep - 0.075 + out, -slope / l, 0, 1 / l, x, low), w.vertex(x, top - 0.02, deep - 0.085 + out * 0.15, (-slope / l) * 0.2, 0.1, 1, x, top)] as const;
+    if (last) {
+      w.tri(last[0], next[0], next[1]);
+      w.tri(last[0], next[1], last[1]);
+    }
+    last = next;
   }
   w.surface(Mat.plywood, 0x9a8466, { wear: 0.8 }).box(-hw, top - 0.03, deep - 0.75, hw, top, deep - 0.08, '');
   w.surface(Mat.galvanised, 0x8b9092, { wear: 0.8 });
@@ -144,7 +161,7 @@ const leanTo: Frame = {
     const [hw, deep, back, front] = [1.4, 1.4, 3.02, HEAD + 0.12 + pick(21) * 0.12];
     w.stream('detail').surface(Mat.timber, 0x8f7f55, { wear: 0.8 });
     const poles = [-hw + pick(22) * 0.2, hw - pick(23) * 0.2] as const;
-    for (const [i, x] of poles.entries()) w.tube([[x + (pick(24 + i) - 0.5) * 0.3, 0, 1.72], [x, front + 0.12, 1.66]], 0.026, 6);
+    for (const [i, x] of poles.entries()) w.tube([[x + (pick(24 + i) - 0.5) * 0.08, 0, 1.68], [x, front + 0.12, 1.66]], 0.026, 6);
     for (const x of [-hw, hw]) w.tube([[x, 0, -0.1], [x, back + 0.1, -0.2]], 0.026, 6);
     const [n, m] = [10, 6];
     const at = (i: number, j: number) => {
@@ -166,7 +183,7 @@ const leanTo: Frame = {
         w.tri(id[j + 1]![i]!, id[j]![i + 1]!, id[j]![i]!);
       }
     w.stream('detail').surface(Mat.fabric, 0xa8a090, { wear: 0.6 });
-    for (const [i, x] of poles.entries()) w.tube([at(i ? n : 0, m), [x, front + 0.08, 1.67], [x + (i ? 0.25 : -0.25), 0.03, 1.74]], 0.007, 4);
+    for (const [i, x] of poles.entries()) w.tube([at(i ? n : 0, m), [x, front + 0.08, 1.67]], 0.007, 4).tube([[x + 0.03, front + 0.1, 1.68], [x + 0.034, front - 0.32, 1.69]], 0.006, 4);
     const top = 0.7;
     // Doors and boards laid over crates.
     w.surface(Mat.paintedWood, 0x6a7a72, { wear: 1 }).box(-hw + 0.1, top - 0.045, deep - 0.8, hw - 0.1, top, deep - 0.05, '');
@@ -236,7 +253,8 @@ const handcart: Frame = {
   },
 };
 
-/** Tin booth with its front let up on a stay, goods to the ceiling. */
+const BOARDS = [1.15, 1.5, 1.85] as const;
+/** Tin booth with its front let up on stays, goods to the ceiling. */
 const kiosk: Frame = {
   get trades() {
     return [gadgets, tea, produce, books];
@@ -250,8 +268,9 @@ const kiosk: Frame = {
     w.stream('detail').surface(Mat.plywood, 0x9a8466, { wear: 0.8 }).box(-hw, top - 0.03, deep - 0.55, hw, top, deep + 0.12, '');
     w.push().translate(0, high - 0.02, deep + 0.02).rotate('x', -1.4).surface(skin, cloth, { wear: 0.9 }).box(-hw + 0.02, -1, -0.02, hw - 0.02, 0, 0.015, '').pop();
     w.surface(Mat.galvanised, 0x8b9092);
-    for (const x of [-hw + 0.1, hw - 0.1]) w.tube([[x, top + 0.35, deep], [x, high - 0.15, deep + 0.85]], 0.011, 5);
-    stockedShelves(w, -hw + 0.06, hw - 0.06, [1.15, 1.5, 1.85], 0.05, 0.26, (i) => pick(i + 80), [0x8a3a30, 0x3f5a6a, 0xa08a4a, 0x55604a, 0xb8b0a0, 0x6a4a5a]);
+    for (const x of [-hw + 0.1, hw - 0.1]) w.tube([[x, high - 0.5, deep], [x, high - 0.11, deep + 0.46]], 0.009, 5);
+    w.surface(Mat.timber, 0x4a3a2c, { wear: 0.6 });
+    for (const y of BOARDS) w.box(-hw + 0.04, y - 0.025, 0.04, hw - 0.04, y, SHELF, 'klr');
     w.stream('core').surface(Mat.neon, FLUORESCENT, { glow: 0.55 }).tube([[-0.6, high - 0.08, 0.75], [0.6, high - 0.08, 0.75]], 0.016, 6);
     w.light('tube', 0, high - 0.12, 0.8, { color: FLUORESCENT, power: nits(0.55) * 3, along: [1, 0, 0], w: 1.2, h: 0.06, shadow: 0.8, mode: pick(21) < 0.12 ? 2 : 1 });
     wallSign(w, 'wide', pick(6), 0, high + 0.06, 0.44, 2, PARTY[Math.floor(pick(2) * 5)]!, 0.36, deep + 0.08);
@@ -263,7 +282,7 @@ const kiosk: Frame = {
       if (e > 0) w.stream('detail').surface(Mat.metal, 0x8f9694, { wear: 0.8 }).box(0.22, 1.2, 0, 0.5, 1.62, 0.14, 'k').surface(Mat.galvanised, 0x7d8180, { wear: 0.9 }).tube([[0.36, 1.62, 0.05], [0.36, high - 0.06, 0.05]], 0.016, 5).stream('core');
       w.pop();
     }
-    return { hw: hw - 0.1, top, deep: deep + 0.14 };
+    return { hw: hw - 0.1, top, deep: deep + 0.14, shelves: BOARDS };
   },
 };
 
@@ -299,16 +318,20 @@ const produce: Trade = (w, top, deep, pick, u) => {
     const x = (-1.08 + i * 0.54) * u;
     w.push().translate(x, top + 0.06, deep - 0.36).rotate('x', 0.26);
     w.prop(i % 2 ? 'crate_plastic_yellow' : 'basket', 0, -0.06, 0, { scale: i % 2 ? 0.95 : 1.25, seed: pick(i + 10), wear: 0.7 });
-    w.prop(goods[Math.floor(pick(i + 20) * 5)]!, 0, i % 2 ? 0.14 : 0.03, 0, { seed: pick(i + 30) });
+    w.prop(goods[Math.floor(pick(i + 20) * 5)]!, 0, i % 2 ? 0.12 : 0.02, 0, { seed: pick(i + 30), scale: 1.27 });
     w.pop();
   }
   w.prop('crate_plastic_red', -0.9 * u, 0, deep + 0.12, { yaw: 0.1, seed: pick(12) }).prop('crate_plastic_yellow', 0.2, 0, deep + 0.14, { yaw: -0.05, seed: pick(13) });
-  w.prop(goods[Math.floor(pick(14) * 5)]!, 0.2, 0.2, deep + 0.14, { seed: pick(14) });
+  w.prop(goods[Math.floor(pick(14) * 5)]!, 0.2, 0.14, deep + 0.14, { seed: pick(14), scale: 1.3 });
+  for (const [i, x] of [-0.8, 0.02, 0.62].entries()) price(w, x * u, top + 0.02, deep - 0.3, pick(40 + i), 0.17);
 };
 
 const noodles: Trade = (w, top, deep, pick, u) => {
-  w.stream('detail').prop('wok_burner', -0.85 * u, 0.12, deep - 0.42, { seed: pick(10), wear: 0.8 });
-  w.prop('steamer', -0.2, top, deep - 0.42, { yaw: pick(11) * 6, seed: pick(11) }).prop('steamer', 0.2, top, deep - 0.46, { yaw: pick(12) * 6, seed: pick(12), scale: 0.85 });
+  // Let into a cart, standing on the ground behind a table.
+  w.stream('detail').prop('wok_burner', -0.85 * u, top > 0.9 ? top - 0.62 : 0.12, deep - 0.42, { seed: pick(10), wear: 0.8 });
+  w.prop('steamer', -0.26 * u, top, deep - 0.42, { yaw: pick(11) * 6, seed: pick(11) });
+  if (pick(20) < 0.5) w.prop('steamer', 0.2 * u, top, deep - 0.46, { yaw: pick(12) * 6, seed: pick(12), scale: 0.85 });
+  else dish(w, 0.17 * u, top, deep - 0.16, 0.42, pick(21));
   w.prop('pot_brass', 0.55 * u, top, deep - 0.44, { seed: pick(13), wear: 0.7 });
   for (let i = 0; i < 4; i++) w.prop('bowl_noodle', (0.85 + (i % 2) * 0.2) * u, top + (i > 1 ? 0.045 : 0), deep - 0.3, { seed: pick(14 + i) });
   w.prop('bottle_dark', 1.2 * u, top, deep - 0.6, { seed: pick(18) }).prop('bottle_green', 1.1 * u, top, deep - 0.62, { seed: pick(19) });
@@ -317,35 +340,122 @@ const noodles: Trade = (w, top, deep, pick, u) => {
 };
 
 const fish: Trade = (w, top, deep, pick, u) => {
-  w.stream('detail');
+  const first = pick(9);
   for (let i = 0; i < 4; i++) {
-    const x = (-0.98 + i * 0.65) * u;
-    w.push().translate(x, top + 0.04, deep - 0.38).rotate('x', 0.2);
-    // Crushed ice in open boxes.
-    w.surface(Mat.plastic, 0xe4e8e8, { wear: 0.5 }).box(-0.3 * u, 0, -0.2, 0.3 * u, 0.12, 0.2, 'bt');
-    w.surface(Mat.gravel, 0xd4e0e4, { wear: 0 }).quad([-0.29 * u, 0.1, 0.19], [0.29 * u, 0.1, 0.19], [0.29 * u, 0.1, -0.19], [-0.29 * u, 0.1, -0.19]);
-    for (let j = 0; j < 4; j++) {
-      const q = pick(i * 4 + j + 10);
-      w.push().translate((-0.21 + j * 0.14) * u, 0.13, (q - 0.5) * 0.05).rotate('y', (q - 0.5) * 0.3);
-      w.surface(Mat.steel, i % 2 ? 0xb8908a : 0x9aa6ae, { wear: 0.4 }).tube([[0, 0, -0.16], [0, 0.008, -0.09], [0, 0.01, 0.02], [0, 0.004, 0.1]], 0.034, 7).tube([[0, 0.004, 0.1], [0, 0, 0.16]], 0.014, 5);
-      w.pop();
-    }
+    w.push().translate((-0.98 + i * 0.65) * u, top + 0.03, deep - 0.16).rotate('x', 0.16);
+    catchBox(w, 0, 0, 0, 0.62 * u, 0.44, first + i * 0.255);
+    if (pick(i + 50) < 0.7) price(w, (pick(i + 54) - 0.5) * 0.3, 0.06, -0.03, pick(i + 58), 0.09);
     w.pop();
   }
+  w.stream('detail');
   for (let i = 0; i < 2; i++) w.prop('styrofoam_box', -0.7 + i * 0.8, 0, deep + 0.16, { yaw: (pick(30 + i) - 0.5) * 0.3, seed: pick(30 + i), wear: 0.6 });
 };
 
+/** Part of a display: `wide` metres of counter from x, its front edge at z. */
+interface Display {
+  wide: number;
+  lay(w: MeshWriter, x: number, y: number, z: number, pick: Pick): void;
+}
+/** Fills the counter with displays, each of them once. */
+function displays(w: MeshWriter, all: readonly Display[], top: number, deep: number, pick: Pick, u: number): void {
+  const end = 1.32 * u;
+  const order = all.map((d, i) => ({ ...d, turn: pick(100 + i) })).sort((a, b) => a.turn - b.turn);
+  let [taken, n] = [0, 0];
+  while (n < order.length && taken + order[n]!.wide <= 2 * end) taken += order[n++]!.wide;
+  const gap = (2 * end - taken) / n;
+  let x = -end + gap / 2;
+  for (const [i, d] of order.slice(0, n).entries()) {
+    d.lay(w, x, top, deep - 0.11, (k) => pick(k + 110 + i * 31));
+    x += d.wide + gap;
+  }
+}
+
+/** What grows in one of the larger clay pots, and its size. */
+const POTTED = [['fern', 0.74], ['calathea', 0.62], ['anthurium_small', 0.6]] as const;
+const PLANTS: readonly Display[] = [
+  {
+    wide: 0.66,
+    lay(w, x, y, z, pick) {
+      w.stream('detail').surface(Mat.plywood, 0x8f7a5a, { wear: 0.8 }).box(x, y, z - 0.46, x + 0.66, y + 0.11, z - 0.23, 'bk');
+      for (let i = 0; i < 7; i++) {
+        const [q, back] = [pick(i), i > 3];
+        w.prop('potted_plant_small', x + 0.09 + (back ? i - 3.7 : i) * 0.16, y + (back ? 0.11 : 0), z - (back ? 0.34 : 0.12) - q * 0.03, { yaw: q * 6, seed: q, scale: 0.72 + ((q * 7) % 1) * 0.36 });
+      }
+    },
+  },
+  {
+    // Seedlings by the tray.
+    wide: 0.42,
+    lay(w, x, y, z, pick) {
+      for (let i = 0; i < 2; i++) {
+        const back = z - 0.03 - i * 0.29;
+        w.stream('detail').surface(Mat.plastic, 0x1f2224, { wear: 0.6 });
+        openBox(w, x + 0.01, y, back, 0.4, 0.27, 0.06, 0.006);
+        w.surface(Mat.soil, 0x4a3a2c).box(x + 0.016, y, back - 0.264, x + 0.404, y + 0.045, back - 0.006, 'bklrf');
+        for (let k = 0; k < 2; k++) w.prop(i ? 'grass_clump' : 'weeds', x + 0.12 + k * 0.18, y + 0.045, back - 0.135, { yaw: pick(k + i * 2) * 6, seed: pick(k + i * 2), scale: i ? 0.55 : 0.5 });
+      }
+      price(w, x + 0.3, y + 0.05, z - 0.02, pick(9), 0.08);
+    },
+  },
+  ...POTTED.map(
+    ([plant, scale]): Display => ({
+      wide: 0.44,
+      lay(w, x, y, z, pick) {
+        const pot = 0.8 + pick(0) * 0.2;
+        w.stream('detail').prop('plant_pot', x + 0.22, y, z - 0.24, { yaw: pick(1) * 6, seed: pick(1), scale: pot }).prop(plant, x + 0.22, y + 0.17 * pot, z - 0.24, { yaw: pick(2) * 6, seed: pick(2), scale });
+        if (pick(3) < 0.6) price(w, x + 0.24, y + 0.02, z - 0.06, pick(4));
+      },
+    }),
+  ),
+];
+/** Pots on the counter, the bigger ones on the ground in front. */
 const plants: Trade = (w, top, deep, pick, u) => {
-  w.stream('detail');
-  for (let i = 0; i < 5; i++) w.prop(i % 3 === 1 ? 'fern' : 'potted_plant_small', (-1.05 + i * 0.52) * u, top, deep - 0.38 + (pick(i + 10) - 0.5) * 0.14, { yaw: pick(i + 10) * 6, scale: i % 3 === 1 ? 0.6 : 1.1, seed: pick(i + 10) });
-  for (let i = 0; i < 3; i++) w.prop((['potted_plant_broad', 'anthurium_small', 'pachira_small', 'potted_plant_tall'] as const)[(i + Math.floor(pick(24) * 4)) % 4]!, (-0.9 + i * 0.85) * u, 0, deep + 0.2, { yaw: pick(i + 20) * 6, scale: 0.8, seed: pick(i + 20) });
+  displays(w, PLANTS, top, deep, pick, u);
+  const first = Math.floor(pick(24) * 4);
+  for (let i = 0; i < 3; i++) w.stream('detail').prop((['potted_plant_broad', 'planter_box', 'pachira_small', 'potted_plant_tall'] as const)[(i + first) % 4]!, (-0.9 + i * 0.85) * u, 0, deep + 0.2, { yaw: (first + i) % 4 === 1 ? (pick(i + 20) - 0.5) * 0.2 : pick(i + 20) * 6, scale: 0.8, seed: pick(i + 20) });
 };
 
+const GADGETS: readonly Display[] = [
+  { wide: 0.48, lay: (w, x, y, z, pick) => void w.stream('detail').prop('tv_crt', x + 0.24, y, z - 0.24, { yaw: (pick(0) - 0.5) * 0.5, glow: 0.7, mode: 2, seed: pick(1) }).light('point', x + 0.24, y + 0.25, z + 0.1, { color: 0x9fc4ff, power: 14, w: 0.3, mode: 2 }) },
+  { wide: 0.5, lay: (w, x, y, z, pick) => phones(w, x + 0.25, y, z, pick, 0, [0x2a2c34, 0x5a1c22, 0x1f3a34][Math.floor(pick(12) * 3)]!) },
+  {
+    wide: 0.44,
+    lay(w, x, y, z, pick) {
+      for (let i = 0; i < 2; i++) {
+        if (i) w.stream('detail').surface(Mat.plywood, 0x8f7a5a, { wear: 0.8 }).box(x + 0.01, y, z - 0.62, x + 0.43, y + 0.09, z - 0.32, 'bk');
+        tray(w, x + 0.22, y + (i ? 0.092 : 0.002), z - 0.01 - i * 0.31, pick(i), [0x2f5a7a, 0x8a3a2c, 0x3a3c40, 0x6a6f58][Math.floor(pick(i + 4) * 4)]!);
+      }
+      // Cable by the metre.
+      const r = 0.07 + pick(6) * 0.02;
+      for (let i = 0; i < 3; i++) w.surface(Mat.rubber, [0x17181a, 0xb8541c, 0xc8c4b8][Math.floor(pick(7) * 3)]!).tube(Array.from({ length: 13 }, (_, k) => [x + 0.13 + Math.cos(k * 0.5236) * (r - i * 0.006), y + 0.148 + i * 0.009, z - 0.46 + Math.sin(k * 0.5236) * r] as const), 0.0055, 4);
+      price(w, x + 0.34, y + 0.06, z - 0.02, pick(8));
+    },
+  },
+  {
+    wide: 0.46,
+    lay(w, x, y, z, pick) {
+      const p = from(CARTONS.slice(0, 4), pick(3));
+      const half = p.size[0]! / 2;
+      w.stream('detail').surface(Mat.plastic, p.color, { wear: 0.3 }).box(x + 0.23 - half, y, z - 0.6, x + 0.23 + half, y + p.size[1]!, z - 0.36, 'bk').print(p, x + 0.23 - half, y, x + 0.23 + half, y + p.size[1]!, z - 0.36);
+      radio(w, x + 0.23, y + p.size[1]!, z - 0.4, pick(0), (pick(1) - 0.5) * 0.3);
+      radio(w, x + 0.21, y, z - 0.12, pick(0) + 0.5, (pick(2) - 0.5) * 0.4);
+    },
+  },
+  { wide: 0.62, lay: (w, x, y, z, pick) => void (w.stream('detail').prop(pick(0) < 0.5 ? 'microwave' : 'tv_wood', x + 0.31, y, z - 0.3, { yaw: (pick(1) - 0.5) * 0.4, seed: pick(2), wear: 0.7 }), price(w, x + 0.3, y, z - 0.03, pick(3))) },
+  {
+    wide: 0.5,
+    lay(w, x, y, z, pick) {
+      packedShelf(w, x, x + 0.5, y, 0.17, z - 0.06, 0.2, pick, SPARES);
+      w.stream('detail').surface(Mat.plywood, 0x8f7a5a, { wear: 0.8 }).box(x, y, z - 0.6, x + 0.5, y + 0.15, z - 0.3, 'bk');
+      packedShelf(w, x, x + 0.5, y + 0.15, 0.26, z - 0.32, 0.24, (k) => pick(k + 40), [...SPARES, ...CARTONS]);
+    },
+  },
+];
+/** Second-hand electronics and parts to repair them with. */
 const gadgets: Trade = (w, top, deep, pick, u) => {
-  w.stream('detail').prop('tv_crt', -0.95 * u, top, deep - 0.42, { yaw: 0.2, glow: 0.7, mode: 2, seed: pick(10) }).prop('tv_crt', -0.45 * u, top, deep - 0.45, { yaw: -0.1, seed: pick(11), wear: 0.8 });
-  w.prop('tv_wood', 0.15 * u, top, deep - 0.42, { yaw: 0.08, glow: 0.7, mode: 1, seed: pick(12) }).prop('microwave', 0.85 * u, top, deep - 0.42, { yaw: -0.15, seed: pick(13), wear: 0.7 });
-  w.prop('cans', 0.86 * u, top + 0.29, deep - 0.4, { seed: pick(14) }).prop('container_plastic', -0.6, 0, deep + 0.2, { yaw: 1.5, seed: pick(15) }).prop('cardboard_box', 0.4, 0, deep + 0.18, { yaw: 0.3, seed: pick(16), wear: 0.8 });
-  w.light('point', -0.7, top + 0.25, deep, { color: 0x9fc4ff, power: 14, w: 0.3, mode: 2 });
+  displays(w, GADGETS, top, deep, pick, u);
+  if (top < 0.3) return;
+  w.stream('detail').prop('container_plastic', -0.6, 0, deep + 0.2, { yaw: 1.5, seed: pick(15) }).prop('cardboard_box', 0.4, 0, deep + 0.18, { yaw: 0.3, seed: pick(16), wear: 0.8 });
 };
 
 /** Charcoal in a steel trough, skewers across it. */
@@ -354,50 +464,115 @@ const skewers: Trade = (w, top, deep, pick, u) => {
   w.stream('detail').surface(Mat.darkMetal, 0x2a2826, { wear: 0.9 }).box(a, top, z - 0.13, b, top + 0.16, z + 0.13, 'tb');
   w.stream('core').surface(Mat.neon, 0xff5a1c, { glow: 0.2 }).quad([a + 0.02, top + 0.1, z + 0.12], [b - 0.02, top + 0.1, z + 0.12], [b - 0.02, top + 0.1, z - 0.12], [a + 0.02, top + 0.1, z - 0.12]);
   w.stream('detail');
-  const n = Math.round((b - a) / 0.075);
+  const n = Math.round((b - a) / 0.09);
   for (let i = 0; i < n; i++) {
     const [x, q] = [a + 0.05 + ((b - a - 0.1) * i) / (n - 1), pick(10 + i)];
     if (q < 0.15) continue;
-    w.surface(Mat.timber, 0xb09a70).tube([[x, top + 0.17, z - 0.16], [x, top + 0.175, z + 0.24]], 0.004, 3);
-    w.surface(Mat.leather, q < 0.6 ? 0x7a3f24 : 0x9a6a30, { wear: 0.3 }).tube([[x, top + 0.18, z - 0.12], [x, top + 0.18, z + 0.08]], 0.02, 5);
+    w.push().translate(x, top + 0.178, z + 0.24).rotate('y', (q - 0.5) * 0.12).rotate('x', -Math.PI / 2);
+    w.surface(Mat.timber, 0xb09a70).tube([[0, 0, 0], [0, 0.4, 0]], 0.0035, 3);
+    // Three or four pieces with the stick showing between them.
+    const pieces = q < 0.55 ? 4 : 3;
+    const long = 0.23 / pieces;
+    w.surface(Mat.leather, [0x6a3018, 0x8f5a26, 0x7a3f1c][i % 3]!, { wear: 0.4 });
+    w.lathe(0, 0, Array.from({ length: pieces }, (_, k) => {
+      const [y, r] = [0.13 + k * long, 0.015 + ((q * (13 + k * 7)) % 1) * 0.009];
+      return [[0.004, y], [r, y + long * 0.22], [r * 0.92, y + long * 0.75], [0.004, y + long * 0.97]] as const;
+    }).flat(), 6);
+    w.pop();
   }
-  w.prop('plate', 0.5 * u, top, z, { seed: pick(30) }).prop('plate', 0.5 * u, top + 0.02, z, { seed: pick(31) }).prop('bottle_dark', 0.78 * u, top, z - 0.1, { seed: pick(32) }).prop('bottle_green', 0.88 * u, top, z - 0.05, { seed: pick(33) }).prop('pot_enamel', 0.95 * u, top, z + 0.12, { yaw: pick(34) * 6, seed: pick(34) });
+  for (let i = 0; i < 2; i++) dish(w, 0.62 * u, top + i * 0.075, z + 0.25 - i * 0.31, 0.44, pick(30) + i * 0.38);
+  w.stream('detail').surface(Mat.steel, 0xb8bcbe, { wear: 0.6 }).box(0.62 * u - 0.22, top, z - 0.36, 0.62 * u + 0.22, top + 0.074, z - 0.07, 'bk');
+  w.prop('bottle_dark', 0.96 * u, top, z - 0.1, { seed: pick(32) }).prop('bottle_green', 1.02 * u, top, z - 0.02, { seed: pick(33) });
   w.anchor('smoke', (a + b) / 2, top + 0.3, z, 0.7, 0xd8c8b8);
   w.light('point', (a + b) / 2, top + 0.35, z + 0.1, { color: 0xff7a34, power: 34, w: 0.7, mode: 2 });
 };
 
-/** Kettles, cups and jars. */
-const tea: Trade = (w, top, deep, pick, u) => {
-  const z = deep - 0.4;
-  w.stream('detail').prop('pot_brass', -0.9 * u, top, z, { yaw: pick(10) * 6, seed: pick(10), scale: 1.15, wear: 0.6 }).prop('teapot', -0.5 * u, top, z + 0.05, { yaw: pick(11) * 6, seed: pick(11), scale: 1.2 }).prop('teapot', -0.24 * u, top, z - 0.1, { yaw: pick(12) * 6, seed: pick(12) });
-  for (let i = 0; i < 6; i++) w.prop('teacup', (0.02 + (i % 3) * 0.15) * u, top, z + 0.16 - Math.floor(i / 3) * 0.16, { yaw: pick(13 + i) * 6, seed: pick(13 + i) });
-  for (let i = 0; i < 4; i++) {
-    const x = (0.62 + i * 0.17) * u;
-    const h = 0.2 + pick(20 + i) * 0.1;
-    w.surface(Mat.glassFrosted, [0x9a7a40, 0x6a7a4a, 0x8a4a30, 0xa89a70][i]!, { wear: 0.3 }).cylinder(x, top, z - 0.05, top + h, 0.065, 0.065, 9, 'none');
-    w.surface(Mat.metal, 0x8a7a50).cylinder(x, top + h, z - 0.05, top + h + 0.03, 0.068, 0.068, 9, 'top');
-  }
-  w.anchor('steam', -0.5 * u, top + 0.18, z + 0.08, 0.28, 0xf4ece0);
-};
+const TEAS: readonly Display[] = [
+  {
+    wide: 0.72,
+    lay(w, x, y, z, pick) {
+      w.stream('detail').prop('pot_brass', x + 0.17, y, z - 0.34, { yaw: pick(0) * 6, seed: pick(0), scale: 1.15, wear: 0.6 }).prop('teapot', x + 0.5, y, z - 0.42, { yaw: pick(1) * 6, seed: pick(1), scale: 1.2 });
+      for (let i = 0; i < 5; i++) w.prop('teacup', x + 0.36 + (i % 3) * 0.13, y, z - 0.1 - Math.floor(i / 3) * 0.13, { yaw: pick(2 + i) * 6, seed: pick(2 + i) });
+      w.anchor('steam', x + 0.17, y + 0.36, z - 0.34, 0.28, 0xf4ece0);
+      price(w, x + 0.14, y, z - 0.04, pick(9));
+    },
+  },
+  {
+    wide: 0.62,
+    lay(w, x, y, z, pick) {
+      for (let j = 0; j < 2; j++) {
+        if (j) w.stream('detail').surface(Mat.timber, 0x6a4a34, { wear: 0.6 }).box(x, y, z - 0.44, x + 0.62, y + 0.1, z - 0.24, 'bk');
+        for (let i = 0; i < 5; i++) {
+          const q = pick(i + j * 5);
+          tin(w, from(TEA, q * 5.3), x + 0.07 + i * 0.12, y + j * 0.1, z - 0.1 - j * 0.23, 0.045 + q * 0.01, 0.13 + ((q * 7) % 1) * 0.07);
+        }
+      }
+    },
+  },
+  {
+    wide: 0.5,
+    lay(w, x, y, z, pick) {
+      for (let j = 0; j < 3; j++) {
+        if (j) w.stream('detail').surface(Mat.timber, 0x6a4a34, { wear: 0.6 }).box(x, y, z - 0.1 - j * 0.14, x + 0.5, y + j * 0.1, z - j * 0.14 + 0.02, 'bk');
+        packedShelf(w, x, x + 0.5, y + j * 0.1, 0.15, z - 0.02 - j * 0.14, 0.11, (k) => pick(k + j * 20), TEA);
+      }
+      price(w, x + 0.4, y, z + 0.005, pick(5));
+    },
+  },
+  { wide: 0.4, lay: (w, x, y, z, pick) => void w.stream('detail').prop('basket', x + 0.2, y, z - 0.2, { seed: pick(0) }).prop('teapot', x + 0.13, y + 0.05, z - 0.2, { yaw: pick(1) * 6, seed: pick(1), scale: 0.9 }).prop('steamer', x + 0.2, y, z - 0.46, { seed: pick(2), scale: 0.8 }) },
+];
+/** Tea by the cup, by the tin and by the box. */
+const tea: Trade = (w, top, deep, pick, u) => displays(w, TEAS, top, deep, pick, u);
 
-/** Paperbacks and magazines, spines up, in boxes. */
+const BOOKS: readonly Display[] = [
+  {
+    wide: 0.54,
+    lay(w, x, y, z, pick) {
+      spineBox(w, x, y, z, 0.52, pick, 0);
+      w.stream('detail').surface(Mat.plywood, 0x7a6448, { wear: 0.8 }).box(x, y, z - 0.5, x + 0.52, y + 0.09, z - 0.24, 'bk');
+      spineBox(w, x + 0.01, y + 0.09, z - 0.25, 0.5, pick, 14, 0x6f5a40);
+      price(w, x + 0.12 + pick(28) * 0.3, y + 0.05, z + 0.004, pick(29));
+    },
+  },
+  {
+    wide: 0.62,
+    lay(w, x, y, z, pick) {
+      for (let i = 0; i < 6; i++) pile(w, x + 0.12 + (i % 3) * 0.2, y, z - 0.01 - Math.floor(i / 3) * 0.26, (i > 2 ? 0.16 : 0.06) + pick(i) * 0.1, pick(i + 8), i > 2 ? undefined : PAPERBACKS);
+    },
+  },
+  {
+    // Magazines on a sloping rack.
+    wide: 0.68,
+    lay(w, x, y, z, pick) {
+      w.stream('detail').surface(Mat.plywood, 0x7a6448, { wear: 0.8 }).box(x, y, z - 0.44, x + 0.68, y + 0.13, z - 0.2, 'bk');
+      for (let i = 0; i < 6; i++) faceOut(w, from(PRINTS.magazines, pick(0) + i * 0.29), x + 0.115 + (i % 3) * 0.225, y + (i > 2 ? 0.13 : 0), z - (i > 2 ? 0.24 : 0.03), 0.42, 0.006 + pick(i + 4) * 0.02);
+    },
+  },
+  {
+    wide: 0.4,
+    lay(w, x, y, z, pick) {
+      recordBox(w, x + 0.02, y, z - 0.06, pick(0), 0x8a6a48);
+    },
+  },
+  {
+    // The better ones: covers in front of a row between two bricks.
+    wide: 0.66,
+    lay(w, x, y, z, pick) {
+      w.stream('detail').surface(Mat.brick, 0xffffff, { wear: 0.6 }).box(x, y, z - 0.42, x + 0.065, y + 0.2, z - 0.3, 'b').box(x + 0.595, y, z - 0.42, x + 0.66, y + 0.2, z - 0.3, 'b');
+      bookRow(w, x + 0.068, x + 0.592, y, 0.34, z - 0.27, pick, LARGE);
+      for (let i = 0; i < 4; i++) faceOut(w, from(PRINTS.covers, pick(50) + i * 0.37), x + 0.1 + i * 0.155, y, z - 0.09 - pick(51 + i) * 0.02, 0.5, 0.016);
+      price(w, x + 0.33, y, z - 0.01, pick(56));
+    },
+  },
+];
+/** Second-hand paperbacks, magazines and records. */
 const books: Trade = (w, top, deep, pick, u) => {
-  const covers = [0x8a3a30, 0x35566a, 0xa89a60, 0x4a5a48, 0xb8b0a0, 0x5a4060, 0xa86a30] as const;
-  w.stream('detail');
-  let q = 0;
-  for (let j = 0; j < 4; j++) {
-    const x0 = (-1.15 + j * 0.6) * u;
-    const [z0, long] = [deep - 0.62, 0.48 * u];
-    w.surface(Mat.plywood, 0x9a8260, { wear: 0.8 });
-    w.box(x0, top, z0, x0 + long, top + 0.1, z0 + 0.012, 'b').box(x0, top, z0 + 0.4, x0 + long, top + 0.1, z0 + 0.412, 'b').box(x0, top, z0, x0 + 0.012, top + 0.1, z0 + 0.4, 'b').box(x0 + long - 0.012, top, z0, x0 + long, top + 0.1, z0 + 0.4, 'b');
-    for (let z = z0 + 0.02; z < z0 + 0.36; q++) {
-      const r = pick(10 + q);
-      const t = 0.022 + r * 0.03;
-      w.surface(Mat.plaster, covers[Math.floor(((r * 7.3) % 1) * 7)]!, { wear: 0.5 }).box(x0 + 0.03, top + 0.004, z, x0 + long - 0.03 - ((r * 3) % 1) * 0.08, top + 0.15 + ((r * 5) % 1) * 0.05, z + t - 0.003, 'b');
-      z += t;
-    }
+  displays(w, BOOKS, top, deep, pick, u);
+  if (top < 0.3) return;
+  for (const [i, x] of [-0.62, 0.55].entries()) {
+    w.stream('detail').prop('crate_plastic_red', x, 0, deep + 0.2, { yaw: Math.PI / 2, seed: pick(70 + i), wear: 0.8 });
+    recordBox(w, x - 0.175, 0.26, deep + 0.38, pick(72 + i), 0x6f5a40);
   }
-  for (let i = 0; i < 3; i++) w.prop('cardboard_box' satisfies PropName, (-0.8 + i * 0.75) * u, 0, deep + 0.16, { yaw: Math.PI / 2 + (pick(70 + i) - 0.5) * 0.3, seed: pick(70 + i), wear: 0.8, scale: 0.85 });
 };
 
 const TRADES: readonly Trade[] = [produce, noodles, fish, plants, gadgets, skewers, tea, books];

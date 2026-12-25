@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Quaternion } from 'three/webgpu';
 import type { Wall } from '../../model';
+import type { Print } from '../materials/prints';
 import { type Light, type LightKind, peakIntensity, usefulRange } from '../lights/light';
 import type { PropName, PropRef } from '../props/catalog';
 import { kit, type RunKit } from '../props/runs';
@@ -192,6 +193,8 @@ export const DECALS = [
   'moss',
   /** Water standing where the ground sags, 0.5–4 m; dries with the weather. */
   'puddle',
+  /** Printed goods: use `print()`. */
+  'print',
 ] as const;
 export type DecalKind = (typeof DECALS)[number];
 
@@ -215,6 +218,8 @@ type V3 = readonly [number, number, number];
 type Row3 = [number, number, number, number, number, number, number, number, number, number, number, number];
 /** Height of a decal above its surface, metres; the material adds depth bias for the distance. */
 const DECAL_LIFT = 0.004;
+/** The same for goods a few centimetres wide. */
+const PRINT_LIFT = 0.0012;
 const basis = new Matrix4();
 const turn = new Quaternion();
 /** Narrow wooden faces are single timbers, not boarding. */
@@ -537,6 +542,11 @@ export class MeshWriter {
   decal(kind: DecalKind, x0: number, y0: number, x1: number, y1: number, z = 0, options?: DecalOptions): this {
     const f = z + DECAL_LIFT;
     return this.marked(kind, options, () => this.quad([x0, y0, f], [x1, y0, f], [x1, y1, f], [x0, y1, f], [0, 0, 1, 1]));
+  }
+
+  /** Printed matter of PRINTS on the wall plane at depth z, over the thing it is printed on. Tint fades it. */
+  print({ sheet, uv: [u0, v0, u1, v1] }: Pick<Print, 'sheet' | 'uv'>, x0: number, y0: number, x1: number, y1: number, z = 0, tint = 0xffffff): this {
+    return this.marked('print', { tint, seed: sheet / 255 }, () => this.rect(x0, y0, x1, y1, z + PRINT_LIFT, [u0!, v0!, u1!, v1!]));
   }
 
   /** Mark the ground at height y. The picture stands upright seen from +z. */

@@ -3,6 +3,7 @@ import { DECALS, type MatId, Mat } from '../geometry/meshWriter';
 import { type Tiers, TextureArray } from '../textures/textureArray';
 import { bakeMips, createBaked, gpuDevice, MIP_WGSL, pipelines } from './bake';
 import { MARK_SETS, MARK_SHEETS } from './markSets';
+import { PRINT_SHEETS } from './prints';
 import { SURFACE_SETS, type SurfaceSet, type SurfaceSetName } from './surfaceSets';
 import { NOISE_BAKE_WGSL } from './wgsl/noise';
 
@@ -159,9 +160,10 @@ export class SurfaceLibrary {
       });
     });
     this.maps = this.scans.flat().map((array) => array.map);
-    this.sheets = new TextureArray(renderer, { label: 'marks', kind: 'color', size: 1024, layers: MARK_SHEETS, flipY: true, bare: true, counted: true });
+    this.sheets = new TextureArray(renderer, { label: 'marks', kind: 'color', size: 1024, layers: MARK_SHEETS + PRINT_SHEETS, flipY: true, bare: true, counted: true });
     this.marks = this.sheets.map;
     for (let i = 0; i < MARK_SHEETS; i++) this.sheets.load(i, files(`mark.${i}`)).catch(missing);
+    for (let i = 0; i < PRINT_SHEETS; i++) this.sheets.load(MARK_SHEETS + i, { small: `/assets/street/print.${i}.s.webp`, full: `/assets/street/print.${i}.webp` }).catch(missing);
     const device = gpuDevice(renderer);
     const noise = createBaked(device, 'surface noise', 1024, 1024);
     noise.map.minFilter = noise.map.magFilter = NearestFilter;
@@ -183,6 +185,10 @@ export class SurfaceLibrary {
     this.see('rust', most, 1.3);
     this.see('asphalt', most, 0.37);
     DECALS.forEach((kind, i) => {
+      if (kind === 'print') {
+        for (let s = 0; s < PRINT_SHEETS; s++) this.sheets.see(MARK_SHEETS + s, marks[i]!);
+        return;
+      }
       const { first, sheets, side, across } = MARK_SETS[kind === 'crossing' ? 'line' : kind];
       for (let s = 0; s < sheets; s++) this.sheets.see(first + s, marks[i]! * side * (across || MARK));
     });
