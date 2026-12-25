@@ -471,7 +471,7 @@ export function bed(w: MeshWriter, x: number, y: number, z: number, long: number
     for (const p of ends) w.box(p - 0.015, y + tall - 0.1, m - 0.015, p + 0.015, top + 0.06, m + 0.015, 'b');
     w.surface(Mat.galvanised, 0x8a877c, { wear: 0.9 }).box(x, top + 0.02, m - 0.06, x + long, top + 0.06, m + 0.06, '');
     w.surface(Mat.neon, GROW, { glow: 0.52 }).tube([[ends[0] + 0.05, top, m], [ends[1] - 0.05, top, m]], 0.016, 5);
-    tubeLight(w, [ends[0] + 0.05, top - 0.02, m], [ends[1] - 0.05, top - 0.02, m], GROW, 0.52, 0.04);
+    tubeLight(w, [ends[0] + 0.05, top - 0.02, m], [ends[1] - 0.05, top - 0.02, m], GROW, 0.52, 0.024, { range: 4 });
   }
   const planks = seed % 0.4 < 0.22;
   w.stream('detail').surface(planks ? Mat.planks : Mat.rust, planks ? 0x7a6f60 : 0x76594a, { wear: 0.95 });

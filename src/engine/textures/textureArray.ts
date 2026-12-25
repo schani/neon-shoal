@@ -17,16 +17,17 @@
  * `texture_2d_array<f32>` and its `sampler` parameter. The sampler repeats, trilinear, anisotropic. A shader has only 16
  * samplers, so give one array its own and mark the others `bare: true`: pass those once, and sample them with the first one's.
  *
- * `load()` resolves when the first tier is in; `full` follows by itself once every `small` in the game is in. Lower
- * `priority` numbers go first. `small` may be any size (256 or 512 is typical), it is enlarged to fill the layer.
+ * `load()` resolves when the picture can be seen; `full` follows when it is needed (pictureQueue.ts). `small` may be any size (256 or 512 is typical), it is enlarged to fill the layer.
  * `full` should have the array's size. `planes: n` means that the picture holds n greyscale channels side by side
  * (width = n × height), which keeps normals and masks clear of chroma subsampling: `cwebp` them like any photograph.
  */
 import { ExternalTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RepeatWrapping, type WebGPURenderer } from 'three/webgpu';
 import { gpuDevice } from '../materials/bake';
-import { arrayFormat, BlockEncoder, layerBytes, type TextureKind } from './blockEncoder';
+import { arrayFormat, layerBytes, type TextureKind } from './blockEncoder';
+import { type Picture, PictureQueue, type Tiers } from './pictureQueue';
 
 export type { TextureKind } from './blockEncoder';
+export type { Tiers } from './pictureQueue';
 
 export interface TextureArrayOptions {
   label: string;
@@ -46,13 +47,8 @@ export interface TextureArrayOptions {
   glow?: boolean;
   /** Shaders pick its levels by number, so `setTextureDetail` leaves it alone. */
   fixed?: boolean;
-}
-
-export interface Tiers {
-  small?: string;
-  full: string;
-  /** Where these pictures differ from the array's. */
-  planes?: number;
+  /** `see` tells how large each layer is on the screen. Without, all of them end up at full size. */
+  counted?: boolean;
 }
 
 export class TextureArray {
@@ -60,15 +56,16 @@ export class TextureArray {
   private gpu: GPUTexture;
   /** Larger, and takes the place of `gpu` once it holds as much. */
   private next: GPUTexture | null = null;
-  private readonly sources: Tiers[] = [];
-  private readonly loader: Loader;
+  private readonly pictures: Picture[] = [];
+  private readonly queue: PictureQueue;
   private readonly size: number;
+  private readonly counted: boolean;
   private readonly create: (size: number) => GPUTexture;
   private readonly options: Required<Pick<TextureArrayOptions, 'kind' | 'planes' | 'flipY' | 'cutout' | 'glow'>>;
 
   constructor(
     private readonly renderer: WebGPURenderer,
-    { label, kind, size, layers, planes = 1, anisotropy = 8, flipY = false, cutout = false, bare = false, glow = false, fixed = false }: TextureArrayOptions,
+    { label, kind, size, layers, planes = 1, anisotropy = 8, flipY = false, cutout = false, bare = false, glow = false, fixed = false, counted = false }: TextureArrayOptions,
   ) {
     const device = gpuDevice(renderer);
     this.create = (across) =>
@@ -81,9 +78,10 @@ export class TextureArray {
       });
     this.size = size;
     this.options = { kind, planes, flipY, cutout, glow };
-    this.loader = Loader.of(device);
-    if (!fixed) this.loader.arrays.add(this);
-    this.gpu = this.create(fixed ? size : size >> this.loader.skip);
+    this.counted = counted;
+    this.queue = PictureQueue.of(device);
+    if (!fixed) this.queue.arrays.add(this);
+    this.gpu = this.create(fixed ? size : size >> this.queue.skip);
     this.map = new ExternalTexture(this.gpu as never);
     Object.assign(this.map, { isArrayTexture: true, name: label });
     // three.js leaves out the sampler of a texture without filtering.
@@ -98,13 +96,35 @@ export class TextureArray {
     return layerBytes(gpuDevice(this.renderer), this.options.kind, this.gpu.width) * this.gpu.depthOrArrayLayers;
   }
 
-  /** Resolves when the layer can be seen, at its first tier. */
-  load(layer: number, source: string | Tiers, priority = 0): Promise<void> {
-    const { small, full } = (this.sources[layer] = typeof source === 'string' ? { full: source } : source);
-    if (!small) return this.fetch(layer, full, priority);
-    const first = this.fetch(layer, small, priority);
-    void this.fetch(layer, full, LATER + priority).catch((e: unknown) => console.warn(e));
-    return first;
+  /** Resolves when the layer can be seen. `need`: pixels its width covers on the screen, if known. */
+  load(layer: number, source: string | Tiers, need?: number): Promise<void> {
+    const tiers = typeof source === 'string' ? { full: source } : source;
+    const options = { ...this.options, planes: tiers.planes ?? this.options.planes };
+    const old = this.pictures[layer];
+    if (old) this.queue.drop(old);
+    const p: Picture = {
+      tiers,
+      counted: this.counted,
+      need,
+      held: 0,
+      due: false,
+      busy: false,
+      waiters: [],
+      planes: options.planes,
+      width: () => (this.next ?? this.gpu).width,
+      write: async (image, encoder) => {
+        let pixels = 0;
+        for (const target of [this.gpu, this.next]) if (target) pixels += await encoder.write(target, layer, options.kind, image, options);
+        return pixels;
+      },
+    };
+    return this.queue.add((this.pictures[layer] = p));
+  }
+
+  /** The layer's picture is this many pixels wide on the screen. The largest number counts until the next look. */
+  see(layer: number, need: number): void {
+    const p = this.pictures[layer];
+    if (p) p.need = Math.max(p.need ?? 0, need);
   }
 
   /** Leave out the finest `skip` levels. Fewer are gone at once, more are there when their pictures are. */
@@ -126,22 +146,13 @@ export class TextureArray {
       return this.replace(made);
     }
     this.next = made;
-    void Promise.allSettled(this.sources.map((s, layer) => this.fetch(layer, s.full, LATER))).then(() =>
-      this.loader.inTurn(async () => {
+    void Promise.allSettled(this.pictures.map((p) => this.queue.add(p, true))).then(() =>
+      this.queue.inTurn(async () => {
         if (this.next !== made) return;
         this.next = null;
         this.replace(made);
       }),
     );
-  }
-
-  private fetch(layer: number, url: string, order: number): Promise<void> {
-    const { kind } = this.options;
-    const planes = this.sources[layer]!.planes ?? this.options.planes;
-    const write = async (picture: ImageBitmap, encoder: BlockEncoder) => {
-      for (const target of [this.gpu, this.next]) if (target) await encoder.write(target, layer, kind, picture, { ...this.options, planes });
-    };
-    return this.loader.add({ url, order, write, width: () => (this.next ?? this.gpu).width * planes });
   }
 
   private replace(gpu: GPUTexture): void {
@@ -154,13 +165,9 @@ export class TextureArray {
     old.destroy();
   }
 
-  /** Pictures for any array are still on their way, second tiers included. */
-  get loading(): boolean {
-    return this.loader.loading;
-  }
-
   dispose(): void {
-    this.loader.arrays.delete(this);
+    this.queue.arrays.delete(this);
+    for (const p of this.pictures) if (p) this.queue.drop(p);
     this.next?.destroy();
     this.gpu.destroy();
     this.map.dispose();
@@ -169,142 +176,8 @@ export class TextureArray {
 
 /** Leave out the finest `skip` levels of every array there is and will be. Each takes three quarters of the memory along. */
 export function setTextureDetail(device: GPUDevice, skip: number): void {
-  const loader = Loader.of(device);
-  if (loader.skip === skip) return;
-  loader.skip = skip;
-  for (const array of loader.arrays) void loader.inTurn(() => array.fit(loader.skip));
+  const queue = PictureQueue.of(device);
+  if (queue.skip === skip) return;
+  queue.skip = skip;
+  for (const array of queue.arrays) void queue.inTurn(() => array.fit(queue.skip));
 }
-
-/** Order offset of second tiers. */
-const LATER = 1e6;
-const PARALLEL = 6;
-/** Source pixels handed to the GPU per frame. */
-const PER_FRAME = 2048 * 2048;
-
-interface Job {
-  url: string;
-  order: number;
-  /** Largest useful picture width. */
-  width(): number;
-  write(picture: ImageBitmap, encoder: BlockEncoder): Promise<void>;
-}
-interface Waiting extends Job {
-  done(): void;
-  fail(e: unknown): void;
-}
-
-/** One queue per device: several downloads at once, one upload at a time. */
-class Loader {
-  private static readonly all = new WeakMap<GPUDevice, Loader>();
-  static of(device: GPUDevice): Loader {
-    let l = this.all.get(device);
-    if (!l) this.all.set(device, (l = new Loader(device)));
-    return l;
-  }
-
-  readonly arrays = new Set<TextureArray>();
-  skip = 0;
-  private turn: Promise<void> = Promise.resolve();
-  private readonly encoder: BlockEncoder;
-  private readonly waiting: Waiting[] = [];
-  private readonly decoded: { job: Waiting; picture: ImageBitmap }[] = [];
-  private active = 0;
-  private uploading = false;
-  private first = 0;
-
-  private constructor(device: GPUDevice) {
-    this.encoder = new BlockEncoder(device);
-  }
-
-  get loading(): boolean {
-    return this.active > 0 || this.uploading || this.waiting.length > 0;
-  }
-
-  add(job: Job): Promise<void> {
-    return new Promise((done, fail) => {
-      const at = this.waiting.findIndex((w) => w.order > job.order);
-      this.waiting.splice(at < 0 ? this.waiting.length : at, 0, { ...job, done, fail });
-      if (job.order < LATER) this.first++;
-      this.fetchNext();
-    });
-  }
-
-  /** Whatever writes to or replaces textures does so one after the other. */
-  inTurn(work: () => Promise<void>): Promise<void> {
-    const done = this.turn.then(work);
-    this.turn = done.catch(() => {});
-    return done;
-  }
-
-  private fetchNext(): void {
-    while (this.active < PARALLEL && this.waiting.length) {
-      // Second tiers wait until every first tier has landed, and then come one or two at a time.
-      const late = this.waiting[0]!.order >= LATER;
-      if (late && (this.first > 0 || this.active + this.decoded.length >= 2)) return;
-      const job = this.waiting.shift()!;
-      this.active++;
-      void decode(job)
-        .then((picture) => this.decoded.push({ job, picture }), (e: unknown) => this.finish(job, () => job.fail(e)))
-        .then(() => {
-          this.active--;
-          void this.upload();
-          this.fetchNext();
-        });
-    }
-  }
-
-  private async upload(): Promise<void> {
-    if (this.uploading) return;
-    this.uploading = true;
-    let spent = 0;
-    for (let next = this.decoded.shift(); next; next = this.decoded.shift()) {
-      const { job, picture } = next;
-      const cost = picture.width * picture.height;
-      if (spent && spent + cost > PER_FRAME) {
-        await nextFrame();
-        spent = 0;
-      }
-      spent += cost;
-      try {
-        await this.inTurn(() => job.write(picture, this.encoder));
-        this.finish(job, job.done);
-      } catch (e) {
-        this.finish(job, () => job.fail(e));
-      }
-      picture.close();
-      if (job.order >= LATER) await nextFrame();
-    }
-    this.uploading = false;
-    if (!this.waiting.length && !this.active) this.encoder.release();
-    this.fetchNext();
-  }
-
-  private finish(job: Waiting, settle: () => void): void {
-    if (job.order < LATER) this.first--;
-    settle();
-  }
-}
-
-async function decode({ url, width }: Job): Promise<ImageBitmap> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  const options: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
-  const picture = await createImageBitmap(await response.blob(), options).catch(() => {
-    throw new Error(`${url}: not a picture`);
-  });
-  const most = width();
-  if (picture.width <= most) return picture;
-  const fitted = await createImageBitmap(picture, { ...options, resizeWidth: most, resizeHeight: Math.round((picture.height * most) / picture.width), resizeQuality: 'high' });
-  picture.close();
-  return fitted;
-}
-
-/** The next frame, or soon when the page is hidden. */
-const nextFrame = (): Promise<void> =>
-  new Promise((next) => {
-    const t = setTimeout(next, 100);
-    requestAnimationFrame(() => {
-      clearTimeout(t);
-      next();
-    });
-  });

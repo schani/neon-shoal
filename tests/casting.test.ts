@@ -4,6 +4,7 @@ import { type Avatar, CAST, type Clip, type Crowd, G, Hold, type Piece, type Vie
 import { Walkers } from '../src/engine/actors/people/walkers';
 import { createGrid, DECK_Y, demoTown, Town } from '../src/model';
 import { Ground } from '../src/scene/architecture/streetPlan';
+import { castFor, coloursOf, outfit } from '../src/scene/life/cast';
 import { akin } from '../src/scene/life/lookalikes';
 import { Pavement } from '../src/scene/life/pavement';
 import { Sight } from '../src/scene/life/sight';
@@ -158,6 +159,27 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     const all = [...w.seen.keys()].filter((i) => throng.present(i));
     const near = all.filter((i) => all.some((j) => j !== i && face[j] === face[i] && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 25));
     expect(near.length / all.length).toBeLessThan(0.01);
+  });
+
+  it('wears worn cloth: little of it colourful, and that not bright', () => {
+    const srgb = (v: number): number => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+    const cloth = [...Array(3000)].flatMap((_, i) => {
+      const look = castFor(avatars, 'walker', (i * 0.754877) % 1, !!rain, (i * 0.56984) % 1);
+      const { tones } = avatars[look.avatar]!;
+      const c = coloursOf(avatars[look.avatar]!, look, (i * 0.618034) % 1, null);
+      const [from, grey] = [tones[0]!, tones[0]![0] * 0.2126 + tones[0]![1] * 0.7152 + tones[0]![2] * 0.0722];
+      const rgb = (outfit(look, !!rain).some((p) => p === 'coat' || p === 'hood' || p === 'clearHood') ? c.coat.rgb : c.upper.rgb.map((v, k) => v * (c.upper.w > 1 ? grey : from[k]!))).map(srgb);
+      const value = Math.max(...rgb);
+      return [{ value, colour: 1 - Math.min(...rgb) / value }];
+    });
+    const bright = cloth.filter((c) => c.colour > 0.5 && c.value > 0.35);
+    expect(bright.length / cloth.length).toBeLessThan(1 / 12);
+    for (const { value, colour } of bright) {
+      expect(colour).toBeLessThan(0.62);
+      expect(value).toBeLessThan(0.76);
+    }
+    // Enough of it is pale to be seen at night.
+    expect(cloth.filter((c) => c.value > 0.55).length / cloth.length).toBeGreaterThan(0.25);
   });
 
   it('is mostly bareheaded', () => {

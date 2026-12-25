@@ -180,12 +180,15 @@ export function cascade(w: MeshWriter, x0: number, x1: number, y: number, z: num
 const lit = (color: number, by: number): number => [16, 8, 0].reduce((c, s) => c | (Math.max(0, Math.min(255, Math.round(((color >> s) & 255) * by))) << s), 0);
 
 type Vec = readonly [number, number, number];
-/** Leaf card in front of a wall, `s` across and turned by `a`, lying on a slope of (gx, gy) metres outwards per metre along x and y. */
+/** Leaf card in front of a wall, |s| across, mirrored where s < 0 and turned by `a`, lying on a slope of (gx, gy) metres outwards per metre along x and y. */
 function coatCard(w: MeshWriter, x: number, y: number, z: number, a: number, s: number, gx: number, gy: number, lift: number): void {
+  const flip = s < 0;
+  s = Math.abs(s);
   const [c, d] = [(Math.cos(a) * s) / 2, (Math.sin(a) * s) / 2];
-  const l = Math.hypot(gx, gy, 1);
-  const n: Vec = [-gx / l, (0.2 - gy) / l, 1 / l];
-  const put = (dx: number, dy: number, u: number, v: number) => w.vertex(x + dx, y + dy, Math.max(0.01, z + gx * dx + gy * dy + lift * (v - 0.5)), n[0] + dx * 0.5, n[1] + dy * 0.5, n[2], u, v);
+  // Leaves turn to the light, whatever the slope they grow on.
+  const l = Math.hypot(gx / 2, gy / 2, 1);
+  const n: Vec = [-gx / 2 / l, (0.2 - gy / 2) / l, 1 / l];
+  const put = (dx: number, dy: number, u: number, v: number) => w.vertex(x + dx, y + dy, Math.max(0.01, z + gx * dx + gy * dy + lift * (v - 0.5)), ...n, flip ? 1 - u : u, v);
   const k = put(d - c, -d - c, 0, 0);
   put(d + c, d - c, 1, 0);
   put(c - d, d + c, 1, 1);
@@ -209,18 +212,23 @@ export interface Coat {
 }
 
 const DRY = 0x7d6a44;
+const TURNED = 0x8f8a45;
+/** Leaves in a mass are darker than one alone: most of the light that gets in stays there. */
+const MASSED = 0.72;
+/** Turn of a card whose leaves hang, more or less. */
+const hang = (t: number): number => Math.PI + (t - 0.5) * 0.9;
 /** Metres between the plants of a coat. */
 const STEP = 0.4;
 /**
- * Creepers over the part of a wall, `wide` × `high`, that they cover: dark leaves on the wall, cushions of brighter ones up to half
- * a metre in front of them, shoots at the outline, ends hanging from the underside, and bare stems where a stretch has died.
+ * Creepers over the part of a wall, `wide` × `high`, that they cover: dark leaves on the wall, courses of brighter ones up to a third
+ * of a metre in front of them, tips down and each over the next, shoots at the outline, ends hanging from the underside, and bare stems where a stretch has died.
  * `hue` picks the species. 4 triangles a plant.
  */
 export function creeper(w: MeshWriter, wide: number, high: number, coat: Coat, seed: number, hue: number): void {
   const { cover, dead, swell, front, clear } = coat;
   const color = green(hue);
   const kind = r(hue, 82) < 0.55 ? LOBED : HEART;
-  const thick = (x: number, y: number): number => Math.min(1, cover(x, y) * 2) * (0.03 + 0.55 * swell(x, y) ** 1.5);
+  const thick = (x: number, y: number): number => Math.min(1, cover(x, y) * 2) * (0.03 + 0.26 * swell(x, y) ** 1.5);
   const [nx, ny] = [Math.max(1, Math.round(wide / STEP)), Math.max(1, Math.round(high / STEP))];
   w.stream('foliage');
   for (let j = 0; j < ny; j++)
@@ -247,14 +255,14 @@ export function creeper(w: MeshWriter, wide: number, high: number, coat: Coat, s
       const [gx, gy] = [(thick(x + 0.2, y) - t) / 0.2, (thick(x, y + 0.25) - t) / 0.25].map((g) => Math.max(-1.2, Math.min(1.2, g))) as [number, number];
       const fit = (s: number) => Math.min(s, 0.24 + room * 1.5);
       if (v > 0.2) {
-        leafSurface(w, 'cluster', species(CREEPER, q(5)), lit(color, 0.42 + 0.14 * q(4)));
-        coatCard(w, x + 0.15 * (q(6) - 0.5), y, z + 0.02, q(6) * 6.3, fit(0.8 + 0.3 * v), 0, 0, 0.04);
+        leafSurface(w, 'cluster', species(CREEPER, q(5)), lit(color, 0.3 + 0.08 * q(4)));
+        coatCard(w, x + 0.15 * (q(6) - 0.5), y, z + 0.02, hang(q(6)), (q(4) < 0.5 ? -1 : 1) * fit(0.85 + 0.3 * v), 0, 0, 0.04);
       }
-      // The top of a cushion is in the light, its underside in its own shadow.
-      const bright = Math.max(0.5, Math.min(1.25, 0.76 - 0.42 * gy + 0.8 * (t - 0.2))) * (0.8 + 0.4 * q(4));
-      const full = v > 0.22 && q(7) < 0.75;
-      leafSurface(w, full ? 'cluster' : 'blossom', full ? species(CREEPER, q(8)) : species(kind, q(8)), lit(color, bright));
-      coatCard(w, x, y, z + 0.03 + t, full ? q(6) * 6.3 : Math.PI + (q(6) - 0.5) * 1.4, fit(0.42 + 0.3 * q(5) + 0.12 * Math.min(1, v * 2)), gx, gy, 0.1 + 0.14 * q(3));
+      // The top of a swelling is in the light, its underside in its own shadow; here and there a shoot has turned.
+      const bright = MASSED * Math.max(0.6, Math.min(1.1, 0.9 - 0.3 * gy + 0.6 * (t - 0.12)));
+      const full = v > 0.12 && q(7) < 0.88;
+      leafSurface(w, full ? 'cluster' : 'blossom', full ? species(CREEPER, q(8)) : species(kind, q(8)), !full && q(4) < 0.3 ? TURNED : lit(color, bright));
+      coatCard(w, x, y, z + 0.03 + t + 0.05 * q(4), hang(q(6)), (q(5) * 9.7 % 1 < 0.5 ? -1 : 1) * fit(0.6 + 0.35 * q(5) + 0.12 * Math.min(1, v * 2)), gx, gy, 0.03 + 0.06 * q(3));
       if (v > 0.05 && y > 0.5 && cover(x, y - 0.55) <= 0.02 && q(7) < 0.8) {
         // It hangs free where it has nothing left to hold on to.
         const long = 0.5 + 0.9 * q(3) * q(3);

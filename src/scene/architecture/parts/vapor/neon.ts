@@ -34,7 +34,7 @@ const holder = (w: MeshWriter): MeshWriter => w.surface(Mat.darkMetal, 0x4a4845,
 
 /** Its light on the wall, from a little further out than the glass, or it would only graze it. */
 function spill(w: MeshWriter, a: V3, b: V3, t: Tube, s: State, by = 1): void {
-  tubeLight(w, a, b, t.color, GLOW, 0.11 * by, { mode: s === 'faulty' ? 2 : 1 });
+  tubeLight(w, a, b, t.color, GLOW, 0.02 * by, { mode: s === 'faulty' ? 2 : 1 });
 }
 const off = (p: Path, u: number, y: number, z: number): V3 => {
   const q = cut(p, u, u + 1e-3);
@@ -91,7 +91,7 @@ export function ring(w: MeshWriter, x: number, y: number, r: number, t: Tube): v
   glass(w, t, s).tube(Array.from({ length: n + 1 }, (_, i) => [x + Math.cos((i / n) * 6.1 - 1.48) * r, y + Math.sin((i / n) * 6.1 - 1.48) * r, t.z] as const), RADIUS, 5);
   holder(w);
   for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1]] as const) w.box(x + dx * r - 0.018, y + dy * r - 0.018, 0, x + dx * r + 0.018, y + dy * r + 0.018, t.z, 'k');
-  if (s !== 'dead') w.light('point', x, y, t.z + 0.22, { color: t.color, power: 62, w: r, mode: s === 'faulty' ? 2 : 1 });
+  if (s !== 'dead') w.light('point', x, y, t.z + 0.22, { color: t.color, power: 22, w: r, mode: s === 'faulty' ? 2 : 1 });
 }
 
 /** Transformer and its feed to a tube at (y, z). */
