@@ -2,7 +2,6 @@ import { Mat, type MeshWriter, signSlot } from '../../../../engine';
 import type { StyleId, Swatch } from '../../../../model';
 import { CORNERS, stack } from './clutter';
 import { at } from './frames';
-import { sheet } from './shapes';
 
 /*
  * Set dressing. Everything stands at (x, y, z) with its back towards -z, so against a wall z = 0 works.
@@ -33,22 +32,19 @@ export function bollard(w: MeshWriter, x: number, y: number, z: number): void {
   w.stream('detail').prop('bollard', x, y, z, { seed: (x * 0.31) % 1, tint: 0x6a6d6e, wear: 0.9 });
 }
 
-/** Dark cloth with an emblem, hung in a doorway. */
-export function noren(w: MeshWriter, x0: number, x1: number, y: number, drop: number, z: number, color: number, emblem: number, seed: number): void {
+/** Split door curtain with the name of the house. */
+export function noren(w: MeshWriter, x0: number, x1: number, y: number, drop: number, z: number, seed: number): void {
   w.stream('detail').surface(Mat.wood, 0x33261d).box(x0 - 0.1, y - 0.03, z - 0.03, x1 + 0.1, y + 0.03, z + 0.03, '');
   const n = Math.max(2, Math.round((x1 - x0) / 0.5));
-  const slot = signSlot('icon', seed);
+  const [u0, v0, u1, v1] = signSlot('noren', seed).uv;
+  w.surface(Mat.sign, 0xffffff, { seed });
   for (let i = 0; i < n; i++) {
     const a = x0 + ((x1 - x0) * i) / n + 0.02;
     const b = x0 + ((x1 - x0) * (i + 1)) / n - 0.02;
     const swing = 0.03 + ((seed * 13 + i * 0.41) % 1) * 0.08;
-    w.surface(Mat.fabric, color, { wear: 0.3 });
-    sheet(w, a, y - drop, b, y, z, swing);
-    w.surface(Mat.sign, emblem, { glow: 0.12, seed });
-    const m = (a + b) / 2;
-    const r = Math.min((b - a) * 0.36, drop * 0.3);
-    const zz = z + swing * 0.55 + 0.015;
-    w.rect(m - r, y - drop * 0.55 - r, m + r, y - drop * 0.55 + r, zz, [...slot.uv]);
+    const [ua, ub] = [u0 + ((u1 - u0) * i) / n, u0 + ((u1 - u0) * (i + 1)) / n];
+    w.quad([a, y - drop, z + swing], [b, y - drop, z + swing], [b, y, z], [a, y, z], [ua, v0, ub, v1]);
+    w.quad([b, y - drop, z + swing - 0.004], [a, y - drop, z + swing - 0.004], [a, y, z - 0.004], [b, y, z - 0.004], [ub, v0, ua, v1]);
   }
 }
 
