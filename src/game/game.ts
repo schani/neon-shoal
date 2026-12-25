@@ -31,11 +31,13 @@ import { hourName, HOURS_PER_SECOND, WeatherDrift } from './clock';
 import { Coach, type Lesson } from './coach';
 import { CODEX } from './codex';
 import { Foresight, type Trial } from './foresight';
+import { Focus } from './focus';
 import { framing, glimpse, portrait } from './framing';
 import { Gestures } from './input/gestures';
 import { Keys } from './input/keys';
 import { Pad } from './input/pad';
 import { Pointer, type PointerMode, stickAxes } from './input/pointer';
+import { lane } from './lane';
 import { type CitySave, citySave, Store } from './store';
 import { Stroll } from './stroll';
 import { vantage } from './vantage';
@@ -54,6 +56,12 @@ const DRIFT = { title: 0.01, opening: 0.012 };
 const REST = 0.45;
 /** Hour of the first evening. */
 const FIRST_HOUR = 20.15;
+/** Seconds that the outline of a street to be laid stays on each platform. */
+const STRIDE = 0.45;
+/** Platforms of that street. */
+const STREET = 5;
+/** Platforms in one stroke that make a street. */
+const PACES = 3;
 /** Pixels around the first platform and house that count as pointing at them. */
 const MAGNET = 90;
 /** Frames the screen stays black over a new city, so that its people are in place. */
@@ -92,8 +100,11 @@ export class Game implements GameApi {
   private hinted: Formation | null = null;
   /** How people would take the edit under the pointer. */
   private people: Hint['people'] = [];
-  /** Where the pointer was last frame, and for how long. */
-  private resting = { x: -1, y: -1, t: 0 };
+  private readonly focus = new Focus();
+  /** The view is being moved with keys or sticks. */
+  private turning = false;
+  /** Platforms that would make a first street. */
+  private lane: readonly number[] = [];
   /** The camera is still ours to move. */
   private framed = false;
   private readonly found: Set<FormationKind>;
@@ -378,7 +389,7 @@ export class Game implements GameApi {
       stick: this.pointer.stick,
       hint: mode === 'build' ? this.describeHint() : null,
       probe: mode === 'build' ? this.readProbe(dt) : null,
-      lesson: mode === 'build' && this.teachable ? this.coach.current : null,
+      lesson: mode === 'build' && this.teachable && !this.focus.admiring ? this.coach.current : null,
     });
     this.statsIn -= dt;
     if (this.statsIn <= 0) {
@@ -471,7 +482,7 @@ export class Game implements GameApi {
 
   /** Where the pointer means to build. The first room is hard to miss. */
   private aimAt(x: number, y: number): ReturnType<CityScene['ray']> {
-    const first = this.invitation();
+    const first = this.view.lesson === 'street' ? null : this.invitation();
     if (first) {
       const { centers } = this.town.grid;
       const [cx, cz] = [centers[first.cell * 2]!, centers[first.cell * 2 + 1]!];
@@ -518,6 +529,7 @@ export class Game implements GameApi {
 
   private wheel(amount: number, x: number, y: number, shift: boolean): void {
     const { mode, photo, hue } = this.view;
+    this.turning = true;
     if (mode === 'photo') {
       this.turned += amount;
       if (Math.abs(this.turned) < 0.12) return;
@@ -566,6 +578,7 @@ export class Game implements GameApi {
     const forward = keys.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']) - pad.ly;
     const shift = keys.has('ShiftLeft', 'ShiftRight');
     const invert = this.view.settings.invertY ? -1 : 1;
+    this.turning ||= !!(right || forward || keys.has('KeyQ', 'KeyE') || pad.rx || pad.ry || pad.lt || pad.rt);
     if (mode === 'build') {
       scene.orbit.drive(right, forward, keys.axis(['KeyE'], ['KeyQ']), dt);
       if (pad.rx || pad.ry) scene.orbit.rotate(pad.rx * 420 * dt, -pad.ry * 300 * dt * -invert);
@@ -616,13 +629,15 @@ export class Game implements GameApi {
 
   /** Follow the pointer once per frame: extend a stroke, move the ghost, look for formations. */
   private aim(dt: number): void {
-    const { cursor, builder, scene } = this;
+    const { cursor, builder, scene, focus } = this;
     const steering = this.gestures.steering;
     this.pointer.cursor(steering ? 'grabbing' : 'crosshair');
+    focus.update(dt, cursor, this.turning);
+    this.turning = false;
     if (!cursor || steering || scene.travelling || this.blackout?.then) {
       this.target = 'none';
       this.foresee(dt, null);
-      scene.setGhost(cursor || steering || this.blackout?.then ? null : this.invitation());
+      scene.setGhost(cursor || steering || this.blackout?.then || focus.admiring ? null : this.invitation());
       return;
     }
     this.prime();
@@ -634,8 +649,9 @@ export class Game implements GameApi {
     }
     this.target = builder.aim(ray);
     const t = this.target;
-    if (typeof t === 'string') {
-      scene.setGhost(null);
+    const seeking = focus.seeking && !this.view.uiHidden;
+    if (typeof t === 'string' || !seeking) {
+      scene.setGhost(seeking || focus.admiring ? null : this.invitation());
       this.foresee(dt, null);
       return;
     }
@@ -651,11 +667,22 @@ export class Game implements GameApi {
     orbit.flyTo(x, y, z, distance, orbit.yaw, pitch);
   }
 
-  /** The sea asks for a platform, and the platform for a house. */
+  /** Place of a platform on the screen, from -1 to 1 each way; null outside the view or under the panels. */
+  private sight(cell: number): { x: number; y: number } | null {
+    const { centers } = this.town.grid;
+    const p = this.scene.project(centers[cell * 2]!, levelTop(0), centers[cell * 2 + 1]!);
+    return p && Math.abs(p.x) < 0.85 && Math.abs(p.y) < 0.6 ? p : null;
+  }
+
+  /** The sea asks for a platform, the platform for a house, and once the house stands a street runs out over the sea. */
   private invitation(): GhostState | null {
     const { town, builder } = this;
     const { lesson } = this.view;
-    const at = lesson === 'platform' && !town.roomCount() ? { cell: town.grid.cellAt(0, 0), level: 0 } : lesson === 'room' && town.top(builder.plot) === 0 ? { cell: builder.plot, level: 1 } : null;
+    if (this.view.uiHidden) return null;
+    if (lesson === 'street' && !this.lane.length) this.lane = lane(town, STREET, (cell) => this.sight(cell));
+    const next = lesson === 'street' ? this.lane[Math.floor(this.coach.shown / STRIDE)] : undefined;
+    const at =
+      lesson === 'platform' && !town.roomCount() ? { cell: town.grid.cellAt(0, 0), level: 0 } : lesson === 'room' && town.top(builder.plot) === 0 ? { cell: builder.plot, level: 1 } : next !== undefined ? { cell: next, level: 0 } : null;
     return at && { ...at, mode: 'add', color: roomSwatch(packRoom(this.view.style, this.view.hue)).neon, calling: true };
   }
 
@@ -688,7 +715,7 @@ export class Game implements GameApi {
 
   private describeHint(): GameView['hint'] {
     const { hinted: f, target: t, people } = this;
-    if ((!f && !people.length) || typeof t === 'string') return null;
+    if ((!f && !people.length) || typeof t === 'string' || !this.focus.seeking) return null;
     const { centers } = this.town.grid;
     const p = this.scene.project(centers[t.cell * 2]!, levelTop(t.level) + 1, centers[t.cell * 2 + 1]!);
     if (!p) return null;
@@ -702,17 +729,11 @@ export class Game implements GameApi {
 
   /** The room the pointer rests on; at once while a lens is up. */
   private readProbe(dt: number): Probe | null {
-    const { cursor, resting: at } = this;
-    if (!cursor || this.gestures.steering || this.builder.stroking || this.scene.travelling || (this.view.device !== 'mouse' && !this.view.lens)) {
-      at.t = 0;
-      return null;
-    }
-    const moved = Math.hypot(cursor.x - at.x, cursor.y - at.y) > 3;
-    if (moved) Object.assign(at, cursor, { t: 0 });
-    at.t += dt;
-    if (this.framed && at.t >= REST && at.t - dt < REST) this.keepFramed();
+    const { cursor, focus } = this;
+    if (!cursor || this.gestures.steering || this.builder.stroking || this.scene.travelling || (this.view.device !== 'mouse' && !this.view.lens)) return null;
+    if (this.framed && focus.rest >= REST && focus.rest - dt < REST) this.keepFramed();
     if (!this.view.lens) {
-      if (at.t < REST) return null;
+      if (focus.rest < REST || focus.admiring) return null;
       if (this.view.probe) return this.view.probe;
     }
     const r = this.rayAt(cursor.x, cursor.y);
@@ -733,7 +754,8 @@ export class Game implements GameApi {
     const { formations } = this.scene;
     this.foresight.reset();
     this.people = [];
-    this.resting.t = 0;
+    this.focus.built();
+    this.lane = [];
     this.book.observe(formations, () => this.scene.fields, edits);
     if (!this.quiet) {
       if (!this.retracing) {
@@ -741,7 +763,7 @@ export class Game implements GameApi {
           if (!e.to) this.learned('remove');
           else if (e.level) this.learned(e.level > 1 ? 'higher' : 'room');
         }
-        if (edits.some((e) => e.to && !e.level) && !this.learned('platform')) this.learned('street');
+        if (edits.some((e) => e.to && !e.level) && !this.learned('platform') && this.builder.laid >= PACES) this.learned('street');
       }
       this.scene.orbit.drift = 0;
     }
@@ -781,7 +803,7 @@ export class Game implements GameApi {
     if (!this.demo) this.store.keepFound(this.found);
     const { scene } = this;
     const f = scene.formations.find((f) => f.kind === kind);
-    if (f) scene.trace(f);
+    if (f && !this.view.uiHidden) scene.trace(f);
     scene.hitStop(0.16);
     scene.shake(0.45);
     scene.sound.cue('discover');
@@ -805,11 +827,11 @@ export class Game implements GameApi {
       const at = book.spot(e.id);
       if (e.type === 'moveIn') {
         scene.sound.cue('moveIn');
-        if (at) scene.ping(at.cell, at.level, resident.color);
+        if (at && !this.view.uiHidden) scene.ping(at.cell, at.level, resident.color);
         this.emit({ type: 'moveIn', resident });
       } else if (e.type === 'restless') {
         scene.sound.cue('restless');
-        if (at) scene.ping(at.cell, at.level, resident.color);
+        if (at && !this.view.uiHidden) scene.ping(at.cell, at.level, resident.color);
         this.emit({ type: 'restless', resident });
       } else this.emit({ type: 'notice', text: `${resident.name} is content again` });
     }
@@ -951,6 +973,7 @@ export class Game implements GameApi {
   photoMode(): void {
     if (this.view.mode === 'photo' || this.view.mode === 'title') return;
     this.leaveMode();
+    this.setLens(null);
     this.scene.go('free');
     const { focus, fov } = this.scene.free;
     this.scene.sound.cue('open');

@@ -463,7 +463,54 @@ it('does not speak of roofs while there is only sea', () => {
   expect(game.view.lesson).toBeNull();
   tower(town, middle, 0);
   run(3);
-  expect(game.view.lesson).toBe('higher');
+  expect(game.view.lesson).toBe('street');
+});
+
+it('takes no single platform for a street', () => {
+  const { game, scene, canvas, run, disk: d } = playing();
+  let x = 0;
+  scene.ray = () => ({ ox: x, oy: 200, oz: 0, dx: 0, dy: -1, dz: 0 });
+  const mouse = (type: string, at: number) => {
+    x = at;
+    fire(type, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 400 + at, clientY: 300, target: canvas, preventDefault: () => {} });
+    run(0.1);
+  };
+  for (const at of [0, 30]) for (const type of ['pointermove', 'pointerdown', 'pointerup']) mouse(type, at);
+  expect(game.view.rooms).toBe(2);
+  expect(stored(d, 'lessons')).toEqual(['platform']);
+  mouse('pointermove', -10);
+  mouse('pointerdown', -10);
+  for (let at = -12; at >= -40; at -= 2) mouse('pointermove', at);
+  mouse('pointerup', -40);
+  expect(stored(d, 'lessons')).toEqual(['platform', 'street']);
+});
+
+it('draws nothing over the town while the interface is hidden or a room is new', () => {
+  const { game, scene, canvas, run } = playing();
+  const ghosts: unknown[] = [];
+  Object.assign(scene, { setGhost: (g: unknown) => void ghosts.push(g) });
+  let x = 0;
+  scene.ray = () => ({ ox: x, oy: 200, oz: 0, dx: 0, dy: -1, dz: 0 });
+  const mouse = (type: string, at: number) => {
+    x = at;
+    fire(type, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 400 + at * 4, clientY: 300, target: canvas, preventDefault: () => {} });
+  };
+  const drawn = (seconds: number) => {
+    ghosts.length = 0;
+    run(seconds);
+    return ghosts.some(Boolean);
+  };
+  mouse('pointermove', 0);
+  expect(drawn(0.2)).toBe(true);
+  mouse('pointerdown', 0);
+  mouse('pointerup', 0);
+  expect(drawn(2.3)).toBe(false);
+  expect(game.view.lesson).toBeNull();
+  mouse('pointermove', 20);
+  expect(drawn(0.2)).toBe(true);
+  game.toggleUi();
+  mouse('pointermove', 30);
+  expect(drawn(0.2)).toBe(false);
 });
 
 it('drops a photo that is ready after its mode has ended', async () => {
