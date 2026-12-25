@@ -117,20 +117,24 @@ function slow(px, size, weight) {
   };
 }
 
-/** How close texels are to where head and body meet, 0..1. */
-function seam(body, part) {
+/** Where head and body meet: how close texels are to it, 0..1, and the average colour along it. */
+function seam(body, part, px, size) {
   const key = (i) => [0, 1, 2].map((a) => Math.round(body.pos[i * 3 + a] * 1000)).join();
   const other = new Set();
   for (let i = 0; i < body.count; i++) if (body.part[i] === 1 - part && body.region[i] === Region.skin) other.add(key(i));
   const cells = 128;
   const g = new Float32Array(cells * cells);
+  const sum = [0, 0, 0, 0];
   for (let i = 0; i < body.count; i++) {
     if (body.part[i] !== part || body.region[i] !== Region.skin || !other.has(key(i))) continue;
     const [u, v] = [body.uv[i * 2] * cells, body.uv[i * 2 + 1] * cells];
-    for (let y = Math.max(0, Math.floor(v - 16)); y < Math.min(cells, v + 16); y++)
-      for (let x = Math.max(0, Math.floor(u - 16)); x < Math.min(cells, u + 16); x++) g[y * cells + x] = Math.max(g[y * cells + x], smooth(14, 3, Math.hypot(x + 0.5 - u, y + 0.5 - v)));
+    for (let y = Math.max(0, Math.floor(v - 20)); y < Math.min(cells, v + 20); y++)
+      for (let x = Math.max(0, Math.floor(u - 20)); x < Math.min(cells, u + 20); x++) g[y * cells + x] = Math.max(g[y * cells + x], smooth(20, 1, Math.hypot(x + 0.5 - u, y + 0.5 - v)));
+    const k = (Math.min(size - 1, Math.floor((v / cells) * size)) * size + Math.min(size - 1, Math.floor((u / cells) * size))) * 4;
+    for (let a = 0; a < 3; a++) sum[a] += toLinear[px[k + a]];
+    sum[3]++;
   }
-  return (u, v) => g[Math.floor(v * cells) * cells + Math.floor(u * cells)];
+  return { near: (u, v) => g[Math.floor(v * cells) * cells + Math.floor(u * cells)], mean: sum.map((v) => v / Math.max(1, sum[3])) };
 }
 
 /** How deep in a crease every texel lies, from the slopes around it at several widths: 1 on the flat. */
@@ -241,7 +245,7 @@ export function bakeTextures(body, out, plain) {
     const deep = cavity(normal, size);
     const flesh = (i) => (map[i] === Region.skin || map[i] === Region.scalp ? 1 - (hair ? hair[i] : 0) : 0);
     const local = slow(px, size, flesh);
-    const joint = seam(body, part);
+    const joint = seam(body, part, px, size);
     // The tone of the face counts for hands, arms and neck.
     const sum = [0, 0, 0, 0];
     if (part === 1) for (let i = 0; i < body.count; i++) if (body.part[i] === 1 && body.region[i] === Region.skin) {
@@ -265,11 +269,11 @@ export function bakeTextures(body, out, plain) {
       const w = flesh(i);
       if (w > 0.02 && local(i % size, Math.floor(i / size), m)) {
         const own = luma(m) / m[3];
+        const bright = part === 0 ? (face / mean) * (own / mean) ** -0.75 : (own / face) ** -0.35;
         // Any head goes with any body: both have the same tone where they meet.
-        const j = joint((i % size) / size, Math.floor(i / size) / size);
-        const bright = part === 0 ? (face / mean) * (own / mean) ** (-0.75 - 0.25 * j) : (own / face) ** (-0.35 - 0.65 * j);
+        const j = joint.near((i % size) / size, Math.floor(i / size) / size);
         for (let a = 0; a < 3; a++) {
-          const gain = ((to[a] * own * m[3]) / m[a]) ** (0.8 + 0.2 * j) * bright;
+          const gain = (((to[a] * own * m[3]) / m[a]) ** 0.8 * bright) ** (1 - j) * (tone[a] / joint.mean[a]) ** j;
           px[k + a] = encode(toLinear[px[k + a]] * (1 + (gain - 1) * w) * (0.55 + 0.45 * deep[i]));
         }
       } else if (part === 0 && (r === Region.upper || r === Region.lower || r === Region.shoe)) {
