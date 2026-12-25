@@ -5,14 +5,15 @@ import { G } from '../globals';
 import type { N } from '../nodes';
 import { GlowField } from './glowField';
 import { sound } from '../lights/light';
+import type { Box } from '../lights/lightGrid';
 import { Lights } from '../lights/lights';
-import { aroundBrick, BRICK, BRICK_COUNT, brickOf, BRICKS_X, BRICKS_Y, VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
+import { aroundBrick, BRICK, BRICK_COUNT, brickOf, VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
 import { Jobs } from './jobs';
 import { LightTree, RANGE } from './lightTree';
 import { DYNAMIC_RANGE, MAX_DYNAMIC, ProbeField } from './probeField';
 import { openAir } from './skylight';
 import { SunMap } from './sunMap';
-import { STEADY, VoxelField } from './voxelField';
+import { STEADY, VoxelField, type Voxels } from './voxelField';
 
 export { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
 
@@ -93,8 +94,8 @@ export class RadianceVolume {
   commit(all: readonly Emitter[]): void {
     const own = sound(all, 'emitters of the city');
     const emitters = [...own, ...this.lamps.emitters()];
-    const { changed, solids } = this.field.commit(emitters);
-    this.lamps.invalidate(boxes(solids));
+    const { changed, walls } = this.field.commit(emitters);
+    this.lamps.invalidate(boxes(walls));
     for (const b of changed) {
       const full = this.field.solid[b]! | this.field.lit[b]!;
       if (full !== this.full[b]) aroundBrick(b, 1, (n) => (this.near[n] = this.near[n]! + (full ? 1 : -1)));
@@ -260,13 +261,12 @@ export class RadianceVolume {
   }
 }
 
-/** World bounds of bricks, or of the whole grid when there are many. */
-function boxes(bricks: readonly number[]): [number, number, number, number, number, number][] {
-  const size = BRICK * VOXEL;
-  if (bricks.length > MANY) return [[...VOX_MIN, VOX_MIN[0] + VOX_X * VOXEL, VOX_MIN[1] + VOX_Y * VOXEL, VOX_MIN[2] + VOX_Z * VOXEL]];
-  return bricks.map((b) => {
-    const [x, y, z] = [VOX_MIN[0] + (b % BRICKS_X) * size, VOX_MIN[1] + (Math.floor(b / BRICKS_X) % BRICKS_Y) * size, VOX_MIN[2] + Math.floor(b / (BRICKS_X * BRICKS_Y)) * size];
-    return [x, y, z, x + size, y + size, z + size];
+/** Boxes of voxels in world metres, or the whole grid when there are many. */
+function boxes(walls: readonly Voxels[]): Box[] {
+  const all: Voxels = [0, 0, 0, VOX_X - 1, VOX_Y - 1, VOX_Z - 1];
+  return (walls.length > MANY ? [all] : walls).map(([x0, y0, z0, x1, y1, z1]) => {
+    const at = (v: number, axis: 0 | 1 | 2) => VOX_MIN[axis] + v * VOXEL;
+    return [at(x0, 0), at(y0, 1), at(z0, 2), at(x1 + 1, 0), at(y1 + 1, 1), at(z1 + 1, 2)];
   });
 }
 
