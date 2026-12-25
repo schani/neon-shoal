@@ -1,5 +1,5 @@
 /** Runs in the game's page: builds a line-up of one district, points the camera at one façade after another and straightens the pictures. */
-import { DECK, EDGE, INSET, lineup } from './lineup.mjs';
+import { DECK, EDGE, INSET, lineup, pictures, stand } from './lineup.mjs';
 import { judge, STOREY } from './measure.mjs';
 
 /** Pixels per metre of a straightened façade. */
@@ -48,12 +48,7 @@ export async function light({ game, engine, scene }, hour) {
 export async function raise(ns, style) {
   const { rooms, facades } = lineup(ns.grid, style);
   [fronts, strips, photos] = [facades, [], []];
-  views = [];
-  fronts.forEach((f, i) => {
-    const last = views.at(-1);
-    if (last && fronts[last[0]].kind === f.kind && last.length < 3) last.push(i);
-    else views.push([i]);
-  });
+  views = pictures(fronts);
   ns.town.load(rooms);
   await light(ns, HOUR);
   await frames(24);
@@ -63,15 +58,9 @@ export async function raise(ns, style) {
 /** Look at a few fronts from across the harbour, `turn` radians from square. */
 export async function face({ scene, game }, view, turn = 0) {
   if (game.view.mode === 'walk') game.build();
-  const some = views[view].map((i) => fronts[i]);
-  const all = some.flatMap((f) => f.walls.flatMap((v) => v.ends));
-  const [x, z] = [0, 1].map((k) => all.reduce((s, p) => s + p[k], 0) / all.length);
-  const n = some.flatMap((f) => f.walls).map((v) => v.normal).reduce((a, b) => [a[0] + b[0], a[1] + b[1]]);
-  const wide = Math.max(...all.map((p) => Math.hypot(p[0] - x, p[1] - z))) * 2 + 4;
-  const tall = Math.max(...some.map((f) => f.to)) * STOREY + 7;
-  const half = Math.tan((17 * Math.PI) / 180);
-  Object.assign(scene.orbit, { yaw: Math.atan2(n[0], n[1]) + turn, pitch: turn ? 0.16 : 0.03, distance: Math.max(tall / 2 / half, (wide / 2 / half) * (innerHeight / innerWidth)) });
-  scene.orbit.target.set(x, DECK + tall / 2 - 3, z);
+  const { x, y, z, yaw, distance } = stand(views[view].map((i) => fronts[i]), innerHeight / innerWidth);
+  Object.assign(scene.orbit, { yaw: yaw + turn, pitch: turn ? 0.16 : 0.03, distance });
+  scene.orbit.target.set(x, y, z);
   scene.orbit.snap();
   // Enough for the picture to settle.
   await frames(9);

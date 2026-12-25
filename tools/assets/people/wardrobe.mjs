@@ -406,7 +406,8 @@ export function under(body, tris) {
 function shell(body, gap, line) {
   const tris = [];
   const [, y0, z0] = joint(body, 'Head');
-  const back = z0 - 0.112;
+  const nose = Math.max(...body.bvh.cast([0, joint(body, 'LEye')[1], z0], [0, 0, 1], 0.4).map((h) => h[0]));
+  const back = z0 + nose - 0.235;
   for (const [list, hair] of [[body.tris, false], [body.cards, true]])
     for (let i = 0; i < list.length; i += 3) {
       const t = [list[i], list[i + 1], list[i + 2]];
@@ -949,6 +950,67 @@ export const cover = () => made(only('head', Region.paper, (r) => {
 }, 0, 1, 2));
 /** An open newspaper between both hands. */
 export const news = () => made(only('front', Region.paper, (r) => leaf(r, (x, y, z) => [x, y + 0.07, z], [0.58, 0.4], (u, v) => 0.09 * Math.abs(u) ** 0.8 * 2 - 0.05 + 0.012 * Math.sin(v * 7 + u * 5), 12), 0, 1, 2));
+/** A full carrier bag that hangs from its two loops. */
+export function bag() {
+  const p = piece(0);
+  const [w, h, d] = [0.135, 0.3, 0.075];
+  // Slack at the top, heavy at the bottom.
+  const at = (a, t) => {
+    const square = (v) => Math.sign(v) * Math.abs(v) ** 0.55;
+    const full = 0.82 + 0.3 * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.62) + 0.035 * Math.sin(a * 5 + t * 7);
+    return [square(Math.sin(a)) * d * full * (0.35 + 0.65 * Math.min(1, t * 2.2)), -0.15 - h * t, square(Math.cos(a)) * w * full];
+  };
+  for (const [lods, n, rings] of [[[0], 20, 8], [[1], 12, 5], [[2], 8, 2], [[3], 5, 1]]) {
+    const r = rigid(p, SOCKET.bag, Region.bag, 1);
+    const ring = Array.from({ length: rings + 1 }, (_, j) => Array.from({ length: n + 1 }, (_, i) => {
+      const [a, t] = [(i / n) * Math.PI * 2, j / rings];
+      const nrm = unit(cross(add(at(a, t + 1e-3), at(a, t - 1e-3), -1), add(at(a + 1e-3, t), at(a - 1e-3, t), -1)));
+      return r.at(at(a, t), nrm, [i / n, t * 0.3 + 0.1]);
+    }));
+    for (let j = 0; j < rings; j++) for (let i = 0; i < n; i++) r.face(ring[j][i], ring[j + 1][i], ring[j + 1][i + 1], ring[j][i + 1]);
+    r.face(...ring[rings].slice(0, n).map((v, i) => r.at(at((i / n) * Math.PI * 2, 1), [0, -1, 0], [i / n, 0.42])).reverse());
+    r.into(...lods);
+  }
+  const loops = rigid(p, SOCKET.bag, Region.bag);
+  for (const s of [1, -1]) tube(loops, [[s * 0.03, -0.17, 0.075], [s * 0.016, -0.08, 0.045], [0, -0.004, 0.022], [0, 0.002, 0], [0, -0.004, -0.022], [s * 0.016, -0.08, -0.045], [s * 0.03, -0.17, -0.075]], [0.005, 0.0045, 0.004, 0.004, 0.004, 0.0045, 0.005], 5, false);
+  loops.into(0, 1, 2);
+  return p;
+}
+/** A briefcase or a tool case. */
+export function box() {
+  const p = piece(0);
+  const shell = rigid(p, SOCKET.bag, Region.gear);
+  block(shell, [0, -0.22, 0], [0.1, 0.29, 0.42], 0.018, 3);
+  tube(shell, [[0, -0.075, 0.075], [0, -0.012, 0.055], [0, -0.004, 0], [0, -0.012, -0.055], [0, -0.075, -0.075]], [0.007, 0.0075, 0.009, 0.0075, 0.007], 6);
+  shell.into(0, 1);
+  const far = rigid(p, SOCKET.bag, Region.gear);
+  block(far, [0, -0.215, 0], [0.095, 0.3, 0.41], 0.012, 1);
+  far.into(2, 3);
+  return p;
+}
+/** A paper cup with a lid; the hand's thumb side is up. */
+export function cup() {
+  const p = piece(0);
+  const wall = rigid(p, SOCKET.right, Region.paper);
+  tube(wall, [[0, 0.012, -0.05], [0, 0.012, 0.05]], [0.027, 0.036], 14);
+  const lid = rigid(p, SOCKET.right, Region.steel);
+  tube(lid, [[0, 0.012, 0.048], [0, 0.012, 0.055], [0, 0.012, 0.063]], [0.038, 0.038, 0.032], 14);
+  wall.into(0, 1);
+  lid.into(0, 1);
+  return p;
+}
+/** A cigarette between two fingers. */
+export function smoke() {
+  const p = piece(0);
+  const at = (y) => [0.045, y, 0.018];
+  const paper = rigid(p, SOCKET.right, Region.paper);
+  tube(paper, [at(0.012), at(-0.056)], [0.004, 0.004], 6);
+  paper.into(0, 1);
+  const ember = rigid(p, SOCKET.right, Region.ember);
+  tube(ember, [at(-0.056), at(-0.061), at(-0.064)], [0.0043, 0.0043, 0.002], 6);
+  ember.into(0, 1, 2);
+  return p;
+}
 
 /** Cups on the ears and a band over the hair. */
 export function phones(body, layer) {

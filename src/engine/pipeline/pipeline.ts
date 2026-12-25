@@ -151,7 +151,7 @@ export class Pipeline {
     if (this.capturing) return;
     const { camera, features } = this;
     this.develop(dt);
-    this.shadows.update(dt, camera.position);
+    this.shadows.update(dt, camera);
     if (this.frame.light(camera, features.reflectionSteps > 0 && this.reflective(camera))) {
       this.exposure.jump();
       this.autofocus.jump();
