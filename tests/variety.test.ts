@@ -103,7 +103,7 @@ function facades(style: number): Map<string, WallCtx[]> {
     seen.get(key)!.push(c);
   });
   const none = () => {};
-  const engine = { anim: { pop: none }, geometry: { set: none }, props: { set: none }, lights: { set: none }, scene: { add: none }, city: {}, invalidateShadows: none };
+  const engine = { anim: { pop: none }, props: { set: none }, lights: { set: none }, scene: { add: none }, city: {}, invalidateShadows: none };
   const city = new Architecture(engine as never, town);
   city.invalidate(edits);
   city.flush();
