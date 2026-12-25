@@ -148,7 +148,7 @@ export class Water {
       const daylight: N = G.sunColor.mul(sunUp).mul(cloudy).mul(1 / Math.PI).toVar();
       const clear: N = smoothstep(15, 0, d.add(tile(noise, P.xz.div(83)).r.sub(0.5).mul(5))).toVar();
       const crest: N = surface.z.max(0).mul(0.3).add(dot(slope, V.xz).mul(-1.4)).clamp(-0.3, 1);
-      const body: N = daylight.add(mix(skyFill, neon, 0.7)).mul(mix(vec3(0.0075, 0.0118, 0.0112), vec3(0.0135, 0.0148, 0.0108), clear)).mul(tile(noise, P.xz.div(47).add(0.6)).g.add(0.5)).mul(crest.add(1)).toVar();
+      const body: N = daylight.add(mix(skyFill, neon, 0.7)).mul(mix(vec3(0.0075, 0.0118, 0.0112), vec3(0.0138, 0.0142, 0.0112), clear)).mul(tile(noise, P.xz.div(47).add(0.6)).g.add(0.5)).mul(crest.add(1)).toVar();
 
       // Look through the surface at whatever was drawn below it.
       const ownZ: N = positionView.z.toVar();
@@ -169,7 +169,7 @@ export class Water {
       const path: N = ratio.sub(1).mul(away).min(400).toVar();
       const bed: N = cameraPosition.sub(toEye.mul(ratio)).toVar();
       const drop: N = bed.y.negate().max(0).toVar();
-      const murk: N = mix(vec3(0.165, 0.12, 0.18), vec3(0.46, 0.42, 0.52), clear);
+      const murk: N = mix(vec3(0.165, 0.12, 0.18), vec3(0.46, 0.455, 0.52), clear);
       // Daylight is dimmed on the way down as well; the lamps of the old town are not.
       const seen: N = exp(murk.mul(path.add(drop.mul(G.night.mul(-0.9).add(1.4)))).negate()).toVar();
 
