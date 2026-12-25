@@ -1,11 +1,12 @@
-import { Mat, type MeshWriter, PRINTS } from '../../../../engine';
+import { type LeafKind, leafSeed, Mat, type MeshWriter, PRINTS } from '../../../../engine';
 import { from, openBox, type Pick, type Printed } from './books';
 
 const flat = -Math.PI / 2;
 type Kind = readonly Printed[];
 const packsOf = (...kinds: string[]): Kind => PRINTS.packs.filter((p) => kinds.includes(p.kind!));
 export const [TEA, SPARES, CARTONS, SUNDRIES] = [packsOf('tea'), packsOf('spare', 'tape'), packsOf('carton', 'gear'), packsOf('tea', 'sundry', 'spare')];
-const [PHONES, TRAYS, CATCH, DISHES, PRICES] = ['phone', 'tray', 'catch', 'dish', 'price'].map((kind) => packsOf(kind)) as [Kind, Kind, Kind, Kind, Kind];
+const [PHONES, TRAYS, CATCH, DISHES] = ['phone', 'tray', 'catch', 'dish'].map((kind) => packsOf(kind)) as [Kind, Kind, Kind, Kind];
+const PRICES = { any: packsOf('price'), book: packsOf('price', 'price-book', 'price-used'), used: packsOf('price', 'price-used'), food: packsOf('price', 'price-food') };
 
 /** Boxes in shop order on a shelf from x0 to x1, a few of each kind side by side and on top of each other. `room`: height above it. */
 export function packedShelf(w: MeshWriter, x0: number, x1: number, y: number, room: number, z: number, deep: number, pick: Pick, packs: readonly Printed[]): void {
@@ -72,8 +73,8 @@ export function tray(w: MeshWriter, x: number, y: number, z: number, r: number, 
 }
 
 /** Card with a price on a wire, or leaning on the goods. */
-export function price(w: MeshWriter, x: number, y: number, z: number, r: number, stick = 0): void {
-  const p = from(PRICES, r);
+export function price(w: MeshWriter, x: number, y: number, z: number, r: number, on: keyof typeof PRICES = 'any', stick = 0): void {
+  const p = from(PRICES[on], r);
   const [a, h] = [p.size[0]! / 2, p.size[1]!];
   w.stream('detail');
   if (stick) w.surface(Mat.steel, 0xa8acae).tube([[x, y, z - 0.004], [x, y + stick + 0.03, z - 0.004]], 0.002, 3);
@@ -113,10 +114,10 @@ export function catchBox(w: MeshWriter, x: number, y: number, z: number, wide: n
   w.pop();
 }
 
-/** Steel tray of cooked food, its middle at x and its near edge at z. */
+/** Tin tray of cooked food tipped towards the customer, its middle at x and its near edge at z. */
 export function dish(w: MeshWriter, x: number, y: number, z: number, wide: number, r: number): void {
   const deep = wide / 1.5;
-  w.stream('detail').push().translate(x, y, z).surface(Mat.steel, 0xc8ccce, { wear: 0.5 });
+  w.stream('detail').push().translate(x, y, z).rotate('x', 0.18).surface(Mat.metal, 0xa9adae, { wear: 0.6 });
   openBox(w, -wide / 2, 0, 0, wide, deep, 0.045, 0.004);
   w.translate(0, 0, -0.004);
   heap(w, from(DISHES, r), wide - 0.008, deep - 0.008, 0.026, 0.026, r);
@@ -129,4 +130,17 @@ export function clayPot(w: MeshWriter, x: number, y: number, z: number, size: nu
   w.stream('detail').surface(Mat.concrete, color, { wear: 0.6 }).lathe(x, z, [[r * 0.66, y], [r * 0.9, y + h * 0.78], [r, y + h * 0.78], [r, y + h], [r * 0.9, y + h], [r * 0.88, y + h * 0.88]], 14);
   w.surface(Mat.soil, 0x4a3a2c).cylinder(x, y + h * 0.88 - 0.01, z, y + h * 0.88, r * 0.88, r * 0.88, 10, 'top');
   return y + h * 0.88;
+}
+
+/** Leaves or flowers on three cards crossing over x, z; `size` metres high. */
+export function sprig(w: MeshWriter, kind: LeafKind, x: number, y: number, z: number, r: number, size: number, color: number): void {
+  w.stream('foliage').surface(Mat.leaf, color, { seed: leafSeed(kind, r) });
+  for (let k = 0; k < 3; k++) {
+    const [dx, dz] = [Math.cos(r * 6 + k * 1.05) * size * 0.5, Math.sin(r * 6 + k * 1.05) * size * 0.5];
+    const at = (e: number, up: number) => w.vertex(x + dx * e, y + up * size, z + dz * e, e * dx * 0.8, 0.85, e * dz * 0.8, (e + 1) / 2, up);
+    const [a, b, c, d] = [at(-1, 0), at(1, 0), at(1, 1), at(-1, 1)];
+    w.tri(a, b, c);
+    w.tri(a, c, d);
+  }
+  w.stream('detail');
 }

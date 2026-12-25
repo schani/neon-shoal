@@ -119,13 +119,11 @@ const map = () => {
   for (let j = 0; j < 7; j++) for (let i = 0; i < 6; i++) blocks += `<polygon points="${shrink([at[j][i], at[j][i + 1], at[j + 1][i + 1], at[j + 1][i]])}" fill="${i === 2 + (j > 3) ? '#2f7fae' : r.of(['#33424e', '#33424e', '#47586a', '#5c7a5a'])}" fill-opacity="${i === 2 + (j > 3) ? 0.7 : 0.82}"/>`;
   return svg(290, 360, `${blocks}<path d="M-5 206C70 190 90 236 150 214S250 150 300 168" fill="none" stroke="#d8561c" stroke-width="5"/><circle cx="186" cy="118" r="10" fill="#e02a1c"/><circle cx="186" cy="118" r="17" fill="none" stroke="#e02a1c" stroke-width="3"/>`) + `<div style="position:absolute;left:0;top:0;width:290px;height:22px;background:#e8eef2e6"></div>` + t('現在地 YOU ARE HERE', 24, 4, 14, '#c0201c', B) + t('海へ TO THE SEA →', -10, 336, 14, '#1c262e', B);
 };
-/** Lettering without a ground of its own, for lit signs. */
-const ink = (box, size, body) => ({ kind: 'word', box, size, color: 0, body });
-export const words = [
-  ink([0, 490, 420, 150], [0.84, 0.3], t('TAXI', 14, 14, 122, '#141517', f('Saira') + 'font-weight:700;letter-spacing:.02em') + v('タクシー', -14, 12, 30, '#141517', B)),
-  ink([0, 664, 512, 84], [0.92, 0.151], t('警備', 8, 10, 60, '#141517', B) + t('SECURITY', 146, 6, 70, '#141517', f('Barlow Condensed') + 'font-weight:700;letter-spacing:.05em')),
-  ink([640, 664, 290, 360], [0.5, 0.62], map()),
-  ink([0, 760, 300, 110], [0.42, 0.154], `<div style="position:absolute;left:6px;top:8px;width:92px;height:92px;border-radius:50%;border:7px solid #f0f4f6"></div>` + t('i', 42, 14, 82, '#f0f4f6', f('Saira') + 'font-weight:700') + t('案内', 118, 16, 80, '#f0f4f6', B)),
+/** For the information pillars, without a ground of their own: they are lit from behind. */
+const guide = (box, size, body) => ({ kind: 'guide', box, size, color: 0, body });
+export const guides = [
+  guide([640, 664, 290, 360], [0.5, 0.62], map()),
+  guide([0, 760, 300, 110], [0.42, 0.154], `<div style="position:absolute;left:6px;top:8px;width:92px;height:92px;border-radius:50%;border:7px solid #f0f4f6"></div>` + t('i', 42, 14, 82, '#f0f4f6', f('Saira') + 'font-weight:700') + t('案内', 118, 16, 80, '#f0f4f6', B)),
 ];
 
 /** The catch as it lies in its boxes, and what comes off the grill. */
@@ -136,10 +134,11 @@ export const wet = [['bream', 'filter:saturate(.5)'], ['squid'], ['sole'], ['pra
 export const dishes = ['skewers', 'takoyaki', 'squid', 'chicken', 'brochettes', 'shells'].map((name, i) => ({ kind: 'dish', box: six(i), size: [0.48, 0.32], color: hex('#6a4428'), body: pic(`food.${name}`) }));
 
 /** Cards on sticks and strings, by many hands. */
+/** `kind` says where they may stand: anywhere, with books, second-hand goods or food. */
 const PRICES = [['一冊', '100円'], ['3 for', '500'], ['均一', '300円'], ['세 개', '5,000원'], ['特價', '$20'], ['本日', '780円'], ['CASH', 'ONLY'], ['中古', '1,980円'], ['한 접시', '4,000원'], ['新鮮', '$38'], ['全品', '半額'], ['AS IS', '$5']];
 export const prices = PRICES.map(([a, b], i) => {
   const [bg, ink] = [['#f2ead2', '#b8281c'], ['#ffd83a', '#1c1a18'], ['#f4f0e4', '#1c1a18'], ['#c9a878', '#2a1c10'], ['#e8542a', '#fff4dc'], ['#f4f0e4', '#1f4f8a']][i % 6];
   const hand = /[\uac00-\ud7a3]/.test(a) ? f('Do Hyeon') : f(i % 2 ? 'Yuji Boku' : 'M PLUS Rounded 1c') + B;
-  return pack('price', [640 + (i % 4) * 96, 768 + Math.floor(i / 4) * 85, 96, 85], [0.11, 0.0975], bg, t(a, 8, 9, 26, ink, hand) + t(b, 8, 42, b.length > 5 ? 20 : b.length > 3 ? 26 : 31, ['#1c1a18', '#b8281c', '#b8281c', '#b8281c', '#fff4dc', '#b8281c'][i % 6], hand));
+  return pack({ 0: 'price-book', 3: 'price-food', 7: 'price-used', 8: 'price-food', 9: 'price-food', 11: 'price-used' }[i] ?? 'price', [640 + (i % 4) * 96, 768 + Math.floor(i / 4) * 85, 96, 85], [0.11, 0.0975], bg, t(a, 8, 9, 26, ink, hand) + t(b, 8, 42, b.length > 5 ? 20 : b.length > 3 ? 26 : 31, ['#1c1a18', '#b8281c', '#b8281c', '#b8281c', '#fff4dc', '#b8281c'][i % 6], hand));
 });
 export const trays = [0, 1, 2, 3].map((i) => ({ kind: 'tray', box: [(i % 2) * 512, Math.floor(i / 2) * 384, 512, 384], size: [0.4, 0.3], color: hex('#2c2e30'), body: `<div class="p" style="background-image:url(pic:tray.${i}.png);filter:brightness(1.15)"></div>` }));

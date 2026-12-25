@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * node print.mjs <fonts> <pictures> [sheet...]   Printed goods of the market stalls: spines, covers, record sleeves, packaging, trays, seafood, cooked food, price cards and the lettering of small signs.
+ * node print.mjs <fonts> <pictures> [sheet...]   Printed goods of the market stalls: spines, covers, record sleeves, packaging, trays, seafood, cooked food, price cards and the map of the information pillars.
  * Writes public/assets/street/print.<n>.webp, and src/engine/materials/prints.ts with the place and size of every piece.
  * <fonts>: the OFL families of tools/assets/windows; <pictures>: photographs named in art.mjs, and the trays of trays.mjs.
  */
@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
-import { covers, dishes, dry, magazines, packs, prices, sleeves, trays, wet, words } from './art.mjs';
+import { covers, dishes, dry, guides, magazines, packs, prices, sleeves, trays, wet } from './art.mjs';
 import { spineRow } from './spines.mjs';
 
 const N = 1024;
@@ -65,7 +65,7 @@ const lay = (name, items, cols, w, h) => {
 lay('covers', covers, 4, 256, 341);
 lay('magazines', magazines, 4, 256, 341);
 lay('sleeves', sleeves, 4, 256, 256);
-for (const items of [[...packs, ...words], [...trays, ...dry, ...prices], wet, dishes]) {
+for (const items of [[...packs, ...guides], [...trays, ...dry, ...prices], wet, dishes]) {
   sheets.push(items.map(({ box, body }) => at(...box, body)).join(''));
   for (const { box: [x, y, w, h], size, color, kind } of items) table.packs.push({ kind, sheet: sheets.length - 1, size, color, uv: uv(x + 1, y + 1, w - 2, h - 2) });
 }

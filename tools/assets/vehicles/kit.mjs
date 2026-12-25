@@ -38,9 +38,9 @@ export class Craft {
     return this;
   }
 
-  /** Ready-made triangles; `both` adds the mirror image. */
-  form(coat, mesh, { last = 1, tone, both = false } = {}) {
-    for (const m of both ? [mesh, flip(mesh)] : [mesh]) this.pieces.push({ coat, last, tone, mesh: m });
+  /** Ready-made triangles; `both` adds the mirror image, `gear` is drawn up in flight. */
+  form(coat, mesh, { last = 1, tone, both = false, gear = false } = {}) {
+    for (const m of both ? [mesh, flip(mesh)] : [mesh]) this.pieces.push({ coat, last, tone, gear, mesh: m });
     return this;
   }
 
@@ -92,7 +92,7 @@ export class Craft {
     return this;
   }
 
-  /** One mesh per level: position, normal, uv, wear [openness, edge, hollow, tone], material. */
+  /** One mesh per level: position, normal, uv, wear [openness, edge, hollow, tone], material, gear. */
   async build() {
     const [w, t, l] = this.size;
     const bounds = [-w / 2 - 0.2, -this.deep, -l / 2 - 0.3, w / 2 + 0.2, t + 0.3, l / 2 + 0.3];
@@ -158,7 +158,9 @@ export class Craft {
       merge(
         jobs.flatMap((j, k) => {
           const m = done[k];
-          return j.level === level && m.index.length ? [{ ...m, material: new Uint8Array(m.position.length / 3).fill(Coat[pieces[j.i].coat]) }] : [];
+          const { coat, gear } = pieces[j.i];
+          const each = (v) => new Uint8Array(m.position.length / 3).fill(v);
+          return j.level === level && m.index.length ? [{ ...m, material: each(Coat[coat]), gear: each(gear ? 1 : 0) }] : [];
         }),
       ),
     );

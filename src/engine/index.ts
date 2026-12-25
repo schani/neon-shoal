@@ -20,6 +20,7 @@ export { SUNK } from './materials/partAnim';
 export * from './materials/leaves';
 export * from './materials/signage/adverts';
 export { PRINT_ACROSS, PRINTS, type Print, type PrintRow } from './materials/prints';
+export * from './materials/signage/films';
 export * from './lights/light';
 export * from './lights/lights';
 export * from './props/catalog';

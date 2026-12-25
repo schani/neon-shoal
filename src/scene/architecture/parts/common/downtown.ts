@@ -1,7 +1,8 @@
-import { Mat, type MeshWriter, PRINTS, type PropName } from '../../../../engine';
+import { Mat, type MeshWriter, type Print, PRINTS, type PropName } from '../../../../engine';
 import type { Cluster } from './clutter';
 import { facing, queue } from './gather';
 import { face, LED, NEUTRAL, nits, tubeLight, TUNGSTEN } from './lamps';
+import { printLine } from './letters';
 
 type Rnd = (i: number) => number;
 type V3 = readonly [number, number, number];
@@ -10,14 +11,8 @@ const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length 
 
 const STONES = [0x4a4c4e, 0x6f6c66, 0x2f3234, 0x86827a] as const;
 const DARK = 0x24272a;
-/** Taxi, security, map and information. */
-const WORDS = PRINTS.packs.filter((p) => p.kind === 'word');
-
-/** Lettering of a sign, as wide as asked, its middle at x and its foot at y. */
-function lettered(w: MeshWriter, which: number, x: number, y: number, wide: number, z: number): void {
-  const p = WORDS[which]!;
-  w.print(p, x - wide / 2, y, x + wide / 2, y + (wide * p.size[1]!) / p.size[0]!, z);
-}
+/** The town as a map, and the mark of an information point. */
+const [MAP, INFO] = PRINTS.packs.filter((p) => p.kind === 'guide') as [Print, Print];
 
 /** Light hidden under an edge from x0 to x1; it shows on the paving. */
 function underglow(w: MeshWriter, x0: number, x1: number, y: number, z: number, color = NEUTRAL): void {
@@ -144,8 +139,8 @@ export const guardPost: Cluster = {
     for (const x of [x0, x1 - 0.05]) for (const z of [z0, z1 - 0.05]) w.box(x, 0.98, z, x + 0.05, h - 0.3, z + 0.05, 'tb');
     // Roof with a deep fascia, the name of the trade in it.
     w.bevelBox(x0 - 0.12, h - 0.3, z0, x1 + 0.12, h, z1 + 0.14, 0.02);
-    w.surface(Mat.neon, color, { glow: 0.5 }).rect(x0 - 0.04, h - 0.24, x1 + 0.04, h - 0.06, z1 + 0.144);
-    lettered(w, 1, (x0 + x1) / 2, h - 0.228, 0.96, z1 + 0.144);
+    w.surface(Mat.neon, color, { glow: 0.5 });
+    printLine(w, 'SECURITY', (x0 + x1) / 2, h - 0.215, 0.13, z1 + 0.144, 'plain', 0.08);
     w.quad([x0 + 0.1, h - 0.303, z0 + 0.12], [x1 - 0.1, h - 0.303, z0 + 0.12], [x1 - 0.1, h - 0.303, z1 - 0.1], [x0 + 0.1, h - 0.303, z1 - 0.1]);
     w.stream('holo').surface(Mat.glass, 0x10161a, { glow: 0 }).rect(x0 + 0.05, 0.98, x1 - 0.05, h - 0.3, z1 - 0.03).stream('detail');
     w.surface(Mat.metal, 0x8d9194).box(x0 + 0.05, 0.9, z1 - 0.5, x1 - 0.05, 0.93, z1 - 0.05, 'lrf');
@@ -168,8 +163,8 @@ function taxiSign(w: MeshWriter, x: number, z: number, r: Rnd): void {
   w.push().translate(x, 0, z);
   w.stream('core').surface(Mat.metal, DARK, { wear: 0.4 }).box(-0.05, 0, -0.05, 0.05, 2.3, 0.05, 'tb').box(-0.52, 2.3, -0.11, 0.52, 2.68, 0.11, '');
   for (const e of [0, Math.PI]) {
-    w.push().rotate('y', e).surface(Mat.neon, amber, { glow: 0.42 }).rect(-0.49, 2.33, 0.49, 2.65, 0.113);
-    lettered(w, 0, 0, 2.34, 0.84, 0.113);
+    w.push().rotate('y', e).surface(Mat.neon, amber, { glow: 0.42 }).rect(-0.49, 2.33, 0.49, 2.65, 0.113).surface(Mat.plastic, 0x17181a);
+    printLine(w, 'TAXI', 0, 2.38, 0.22, 0.116, 'plain', 0.1);
     face(w, -0.49, 2.33, 0.49, 2.65, 0.14, amber, 0.42, 0.7, { range: 9 });
     w.pop();
   }
@@ -247,8 +242,7 @@ export function pylon(w: MeshWriter, r: Rnd): void {
   w.stream('core').surface(Mat.metal, pick([DARK, 0x4c5358, 0x1f3040], r(1)), { wear: 0.35 }).bevelBox(-wide, 0, -0.07, wide, h, 0.07, 0.012);
   for (const e of [0, Math.PI]) {
     w.push().rotate('y', e).surface(Mat.neon, r(2) < 0.6 ? 0xdfe9ff : 0xfff1de, { glow: 0.2 }).rect(-wide + 0.05, 1, wide - 0.05, h - 0.32, 0.073);
-    lettered(w, 2, 0, 1, 0.5, 0.073);
-    lettered(w, 3, -0.04, h - 0.22, 0.4, 0.071);
+    w.print(MAP, -0.25, 1, 0.25, 1.62, 0.073).print(INFO, -0.24, h - 0.22, 0.16, h - 0.073, 0.071);
     w.pop();
   }
   w.light('rect', 0, 1.35, 0.12, { color: 0xdfe9ff, power: nits(0.2) * 0.8, w: 0.5, h: 0.7, range: 5, mode: 0 }).anchor('counter', 0, 0, 0.55);

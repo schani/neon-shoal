@@ -85,5 +85,6 @@ export async function unpack(zipped: Blob): Promise<Shape> {
 export const TIERS = ['far', 'near'] as const;
 export const loadModel = async (name: Model, tier: (typeof TIERS)[number]): Promise<Shape> => unpack(await (await get(`${name}.${tier}.craft`)).blob());
 
-/** Plates, liveries, signs and warning labels. */
+/** Plates, liveries, signs and warning labels; where dirt gathers on what flies (grime.ts). */
 export const ART = { small: `${ROOT}art.s.webp`, full: `${ROOT}art.webp` };
+export const GRIME = { small: `${ROOT}grime.s.webp`, full: `${ROOT}grime.webp` };
