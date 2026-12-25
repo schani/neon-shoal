@@ -70,6 +70,11 @@ export function plan<K extends string>(c: WallCtx, rules: Rules<K>): Slice<K> {
     else if (f.z) kept = shift(rules, kept, f, facade.other(row, f, u));
   }
   if (c.door) doorway(c, rules, kept, features, u);
+  // Whatever was meant for this wall found no room: something else, now left, now right. One storey in four may stay like that.
+  if (!kept.length && !features.length && !c.rise && (c.level + c.cell) % 4) {
+    const x0 = c.level % 2 ? 0 : c.w * 0.4;
+    kept = [facade.other(row, { x0, x1: x0 + c.w * 0.6, y0: 0, y1: c.h }, u) ?? []].flat();
+  }
   kept.sort((a, b) => a.x0 - b.x0 || a.y0 - b.y0);
   hang(c, rules, kept, features);
   const slice: Slice<K> = { c, rules, zone: row.zone, rule: row.rule, bays: around(c, row, u), openings: kept, features, marks: [], u, width: facade.run.width };
@@ -174,7 +179,7 @@ function trim<K extends string>(rules: Rules<K>, o: Opening<K>, by: readonly Rec
 /** Move what lies in front of a feature that stands out or lies back into its plane, and the rest out of its way. */
 function shift<K extends string>(rules: Rules<K>, openings: readonly Opening<K>[], f: Feature<K>, spare: Opening<K> | null): Opening<K>[] {
   const least = (o: Opening<K>) => Math.min(rules.openings[o.kind].least ?? 0.45, o.x1 - o.x0);
-  const [a, b] = [f.on.l ? 0 : f.x0 + 0.1, f.on.r ? f.x1 : f.x1 - 0.1];
+  const [a, b] = [f.x0 + 0.1, f.x1 - 0.1];
   const inside = (o: Rect) => o.x0 >= a - 0.01 && o.x1 <= b + 0.01;
   let any = openings.some((o) => !o.z && overlaps(o, f) && inside(o));
   const into = (o: Opening<K>): Opening<K>[] => {

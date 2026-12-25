@@ -15,6 +15,8 @@ const CELL_WIDTH = 0.008;
 /** How much brighter sun and moon shafts are than physics allows. */
 const SHAFTS = 2.4;
 
+const BLUE_AIR: N = vec3(0.84, 1, 1.2);
+
 const u = (v: unknown): N => (uniform as N)(v);
 
 /** The camera a froxel grid belongs to. */
@@ -130,7 +132,9 @@ export class Froxels {
       const ray: N = away.normalize().toConst();
       const beam: N = G.sunColor.mul(gi.sunVisibility(pos)).mul(phase(ray.dot(G.sunDir)).mul(SHAFTS)).mul(SKY.cover.mul(-0.9).add(1));
       const lamps: N = gi.lamps.air(pos, ray, away.length().mul(CELL_WIDTH).max(0.3));
-      const out: N = vec4(light.rgb.add(beam).add(lamps).mul(airTint).mul(sigma), sigma);
+      // By day blue air gathers behind the subject, never in front of it.
+      const blue: N = SKY.aerial.mul(smoothstep(0.75, 1.5, away.length().div(G.focus.distance(this.now.pos).max(40)))).toConst();
+      const out: N = vec4(light.rgb.add(beam).add(lamps).mul(airTint).mul(sigma).add(G.fogColor.mul(BLUE_AIR).mul(blue)), sigma.add(blue));
       const past = before(seen);
       textureStore(this.fresh, uvec3(id), finite(mix(out, past.old, past.known.select(float(0.88), float(0)))));
     })()
