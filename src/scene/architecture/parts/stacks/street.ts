@@ -1,4 +1,4 @@
-import { Mat, type MeshWriter } from '../../../../engine';
+import { Mat, type MeshWriter, type SignTag } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import {
   airCon,
@@ -122,13 +122,24 @@ function piers(w: MeshWriter, c: WallCtx, fronts: readonly Front[], f: Family): 
   }
 }
 
+const TAGS: Record<Trade, readonly SignTag[]> = {
+  stairs: ['way'],
+  noodles: ['food'],
+  grocer: ['shop', 'food'],
+  workshop: ['repair'],
+  window: ['shop', 'health', 'repair', 'play'],
+  half: ['food', 'shop'],
+  shut: ['shop', 'repair', 'health', 'food', 'stay'],
+  plant: ['notice'],
+};
+
 /** Name boards over a shop: old ones stay up behind the new. */
 function boards(w: MeshWriter, c: WallCtx, h: Front, r: (k: number) => number, narrow: boolean): void {
   const m = (h.x0 + h.x1) / 2;
   const width = h.x1 - h.x0;
   const open = h.trade !== 'shut';
   const color = signColor(c, r(20));
-  if (r(21) < (open ? 0.92 : 0.6)) wallSign(w, 'wide', r(22), m + (r(23) - 0.5) * 0.3, HEAD + 0.08, 0.5, width * (0.75 + 0.25 * r(24)), color, open && r(25) < 0.85 ? 0.42 : 0, 0.05);
+  if (r(21) < (open ? 0.92 : 0.6)) wallSign(w, 'wide', r(22), m + (r(23) - 0.5) * 0.3, HEAD + 0.08, 0.5, width * (0.75 + 0.25 * r(24)), color, open && r(25) < 0.85 ? 0.42 : 0, 0.05, { tags: TAGS[h.trade] });
   if (narrow || !open) return;
   if (r(26) < 0.42) canvasAwning(w, h.x0 - 0.12, h.x1 + 0.12, HEAD + 0.06, 0.8, 0.2, mixColor([0x3f5f58, 0x6b3d33, 0x5a5648, 0x37495e][Math.floor(r(27) * 4)]!, 0x7a766c, 0.25), 0.9);
 }
@@ -164,7 +175,7 @@ const SHOPS: Record<Trade, Shop> = {
     const hinge = s ? h.x0 + 0.03 : h.x1 - 0.03;
     for (let i = 0; i < 8; i++) w.box(hinge - 0.009, 0.05, 0.02 + i * 0.115, hinge + 0.009, 2.2, 0.038 + i * 0.115, 'tb');
     for (const y of [0.05, 0.9, 2.2]) w.box(hinge - 0.014, y, -0.02, hinge + 0.014, y + 0.03, 0.86, 'b');
-    wallSign(w, 'label', r(5), m, 2.42, 0.22, 0.7, 0xf2e6c4, r(6) < 0.5 ? 0.3 : 0, 0.03);
+    wallSign(w, 'label', r(5), m, 2.42, 0.22, 0.7, 0xf2e6c4, r(6) < 0.5 ? 0.3 : 0, 0.03, { tags: ['way', 'notice'] });
     w.anchor('door', m, 0, 0.8);
   },
 
