@@ -22,7 +22,7 @@ export function stringLights(s: Stage, a: V3, b: V3, sag: number, colors: readon
     w.stream('core').surface(Mat.neon, color, { glow: 0.34 });
     ball(w, x, y - bulb * 1.15, z, bulb, 5);
     if (i % 3 === 1) {
-      w.emit(x, y - 0.2, z, color, 1.5);
+      w.light('point', x, y - bulb, z, { color, power: 22, w: bulb * 2 });
       s.glow(x, y - bulb, z, color, 0.75, 0.55, 'lantern', (i * 0.37) % 1);
     }
   }
@@ -43,8 +43,8 @@ export function growLamp(s: Stage, x: number, y: number, z: number, radius: numb
     // Rotor pods keep it aloft.
     const [px, pz] = [x + Math.cos(a) * (radius + 0.28), z + Math.sin(a) * (radius + 0.28)];
     w.cylinder(px, y + 0.06, pz, y + 0.15, 0.2, 0.2, 8, 'both');
-    w.emit(x + Math.cos(a) * radius * 0.7, y - 0.35, z + Math.sin(a) * radius * 0.7, color, 5);
   }
+  w.light('spot', x, y - 0.1, z, { color, power: 420, angle: 1.15, w: radius * 1.4, shadow: 0.9 });
   s.glow(x, y - 0.1, z, color, radius * 1.7, 0.32);
 }
 
@@ -54,7 +54,7 @@ export function pathLight(s: Stage, x: number, y: number, z: number, color = WAR
   w.stream('detail').surface(Mat.darkMetal, 0x2a2e30).cylinder(x, y, z, y + 0.5, 0.045, 0.045, 5, 'none');
   w.cylinder(x, y + 0.62, z, y + 0.7, 0.17, 0.05, 7, 'both');
   w.stream('core').surface(Mat.neon, color, { glow: 0.36 }).cylinder(x, y + 0.5, z, y + 0.62, 0.08, 0.08, 7, 'none');
-  w.emit(x, y + 0.6, z, color, 1.6);
+  w.light('point', x, y + 0.56, z, { color, power: 14, w: 0.16 });
   s.glow(x, y + 0.56, z, color, 0.55, 0.5);
 }
 

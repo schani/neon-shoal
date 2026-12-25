@@ -3,6 +3,7 @@ import { cameraPosition, exp2, float, Fn, If, mix, normalView, positionViewDirec
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
+import { lampContact, lampNoise } from '../pipeline/screenLight';
 
 /** Per-pixel surface properties, as shader variables. World-space normal. */
 export interface SurfaceVars {
@@ -24,7 +25,7 @@ const envBrdf = /*@__PURE__*/ Fn(([rough, nv]: N[]): N => {
   return vec2(a.mul(-1.04).add(r.z), a.mul(1.04).add(w)).max(0);
 });
 
-/** GGX sun light plus voxel GI: diffuse bounce, glossy reflections, occlusion that knows about small crevices. */
+/** Sun, lamps and voxel GI: GGX highlights, diffuse bounce, glossy reflections, occlusion that knows about small crevices. */
 export class CityLighting extends LightingModel {
   constructor(
     private readonly s: SurfaceVars,
@@ -84,6 +85,10 @@ export class CityLighting extends LightingModel {
     const gain: N = base.mul(2.7552).add(0.6903);
     const open: N = ao.mul(lift).add(drop).mul(ao).add(gain).mul(ao).max(ao);
     const bolt: N = vec3(0.72, 0.84, 1).mul(G.flash).mul(n.dot(vec3(0.35, 0.86, 0.36)).mul(0.5).add(0.5)).mul(2.5);
+    const lamps = this.gi.lamps.shade({ position: positionWorld, normal: n, view: v, rough: s.rough, f0: s.f0, soft: s.soft, open: ao.mul(ao), mirror: smoothstep(0.06, 0.24, s.rough), noise: lampNoise() });
+    const touch: N = lampContact(lamps.key, lamps.share);
+    reflectedLight!.directDiffuse.addAssign(lamps.diffuse.mul(touch).add(s.albedo.sqrt().mul(lamps.through)).mul(base).mul(s.f0.oneMinus()));
+    reflectedLight!.directSpecular.addAssign(lamps.specular.mul(touch));
     reflectedLight!.indirectDiffuse.addAssign(bounced.add(bolt).mul(base).mul(open).mul(spec.oneMinus().clamp()));
     reflectedLight!.indirectSpecular.addAssign(glossy.add(bolt.mul(sharp).mul(0.3)).mul(spec).mul(specAo));
   }

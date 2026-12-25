@@ -1,5 +1,5 @@
 import {
-  BlendMode, DepthTexture, HalfFloatType, MaterialBlending, type MRTNode, NearestFilter, type PerspectiveCamera, RenderTarget, type Scene, type Texture, UnsignedByteType, type WebGPURenderer,
+  BlendMode, DepthTexture, HalfFloatType, MaterialBlending, type MRTNode, NearestFilter, PerspectiveCamera, RenderTarget, Scene, type Texture, UnsignedByteType, type WebGPURenderer,
 } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
 import type { N } from '../nodes';
@@ -43,6 +43,9 @@ export interface Optics {
 
 /** Fog in front of the sky is evaluated at this distance. */
 const SKY_DISTANCE = 420;
+
+const NOTHING = new Scene();
+const ANYWHERE = new PerspectiveCamera();
 
 const context = screenLightContext();
 /** Shared by all frames, so a still reuses the live picture's pipelines. */
@@ -129,7 +132,12 @@ export class Frame {
       this.scene.setSize(w, h);
       this.fogged.setSize(w, h);
       this.air.setSize(w, h);
-      for (const t of [this.scene, this.fogged, this.air]) this.ctx.renderer.initRenderTarget(t);
+      const { renderer } = this.ctx;
+      for (const t of [this.scene, this.fogged, this.air]) renderer.initRenderTarget(t);
+      // three.js clears the depth of a new target on its first use, which would be after the opaque pass filled it.
+      renderer.setRenderTarget(this.air);
+      renderer.render(NOTHING, ANYWHERE);
+      renderer.setRenderTarget(null);
       this.occlusion.resize(w, h);
       this.reflections.resize(w, h);
       this.blur.resize(w, h);

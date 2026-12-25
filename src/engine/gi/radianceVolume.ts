@@ -4,7 +4,8 @@ import type { Emitter } from '../geometry/meshWriter';
 import { G } from '../globals';
 import type { N } from '../nodes';
 import { GlowField } from './glowField';
-import { aroundBrick, BRICK, BRICK_COUNT, brickOf, VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
+import { Lights } from '../lights/lights';
+import { aroundBrick, BRICK, BRICK_COUNT, brickOf, BRICKS_X, BRICKS_Y, VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
 import { Jobs } from './jobs';
 import { LightTree, RANGE } from './lightTree';
 import { DYNAMIC_RANGE, MAX_DYNAMIC, ProbeField } from './probeField';
@@ -40,6 +41,8 @@ export class RadianceVolume {
   private readonly field: VoxelField;
   private readonly sun: SunMap;
   private readonly jobs = new Jobs();
+  /** Lamps that light surfaces directly. Their bounce and far reach are part of this volume. */
+  readonly lamps: Lights;
   private readonly lights: LightTree;
   private readonly probes: ProbeField;
   private readonly glow: GlowField;
@@ -68,9 +71,10 @@ export class RadianceVolume {
   constructor(readonly renderer: WebGPURenderer) {
     this.field = new VoxelField(renderer);
     this.sun = new SunMap(this.field);
+    this.lamps = new Lights(renderer, this.field);
     this.lights = new LightTree(this.field, this.jobs);
     this.probes = new ProbeField(this.field, this.sun, this.lights, this.jobs);
-    this.glow = new GlowField(this.field, this.probes, this.jobs);
+    this.glow = new GlowField(this.field, this.probes, this.lamps, this.jobs);
     for (let b = 0; b < BRICK_COUNT; b++) this.fresh.push(b);
   }
 
@@ -84,9 +88,11 @@ export class RadianceVolume {
     this.field.touch(x0, y0, z0, x1, y1, z1);
   }
 
-  /** Upload touched voxels and replace all emitters. */
-  commit(emitters: readonly Emitter[]): void {
-    const changed = this.field.commit(emitters);
+  /** Upload touched voxels and replace all emitters. Lamps join in by themselves. */
+  commit(own: readonly Emitter[]): void {
+    const emitters = [...own, ...this.lamps.emitters()];
+    const { changed, solids } = this.field.commit(emitters);
+    this.lamps.invalidate(boxes(solids));
     for (const b of changed) {
       const full = this.field.solid[b]! | this.field.lit[b]!;
       if (full !== this.full[b]) aroundBrick(b, 1, (n) => (this.near[n] = this.near[n]! + (full ? 1 : -1)));
@@ -105,7 +111,7 @@ export class RadianceVolume {
         want(b, 1, 4);
       }
     this.fresh = [...new Set([...this.fresh, ...changed])];
-    this.flickers = emitters.filter((e) => e.mode === 2);
+    this.flickers = own.filter((e) => e.mode === 2);
   }
 
   /** Lights that move every frame (vehicles, drones, lightning). At most 64 are used. */
@@ -250,6 +256,16 @@ export class RadianceVolume {
       }
     this.moverBricks = now;
   }
+}
+
+/** World bounds of bricks, or of the whole grid when there are many. */
+function boxes(bricks: readonly number[]): [number, number, number, number, number, number][] {
+  const size = BRICK * VOXEL;
+  if (bricks.length > MANY) return [[...VOX_MIN, VOX_MIN[0] + VOX_X * VOXEL, VOX_MIN[1] + VOX_Y * VOXEL, VOX_MIN[2] + VOX_Z * VOXEL]];
+  return bricks.map((b) => {
+    const [x, y, z] = [VOX_MIN[0] + (b % BRICKS_X) * size, VOX_MIN[1] + (Math.floor(b / BRICKS_X) % BRICKS_Y) * size, VOX_MIN[2] + Math.floor(b / (BRICKS_X * BRICKS_Y)) * size];
+    return [x, y, z, x + size, y + size, z + size];
+  });
 }
 
 const lum = (c: { r: number; g: number; b: number }): number => c.r * 0.3 + c.g * 0.6 + c.b * 0.1;
