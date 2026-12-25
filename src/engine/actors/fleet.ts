@@ -61,6 +61,8 @@ export class Fleet {
     this.mesh = Object.assign(new Mesh(geometry, m), { count: 0 });
     this.mesh.name = name;
     this.mesh.frustumCulled = false;
+    this.mesh.castShadow = true;
+    this.mesh.userData.dynamic = true;
     this.mesh.visible = false;
     if (reflect) this.mesh.layers.enable(LAYER_REFLECT);
     scene.add(this.mesh);
