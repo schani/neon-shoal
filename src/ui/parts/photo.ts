@@ -30,11 +30,11 @@ const FILM: Record<string, readonly [string, string, string]> = {
   neutral: ['#1b2438', '#c0705c', '#f4dcae'],
   'Teal rain': ['#0c2c36', '#3f9c9a', '#f2c795'],
   'Kodak night': ['#20182a', '#d9803f', '#ffe2a0'],
-  Vapor: ['#2c1a4c', '#e56bb0', '#bff0ff'],
+  'Blue hour': ['#10182c', '#56709a', '#d9dff0'],
   Bleach: ['#23282b', '#8f938c', '#f3efe2'],
   Sodium: ['#26170c', '#d1852c', '#ffdf98'],
   Mono: ['#17181b', '#7f8286', '#eceae4'],
-  Dream: ['#3a3158', '#d49bb8', '#ffeedd'],
+  Fog: ['#3b4146', '#8d9496', '#d6d8d4'],
 };
 
 export function mountPhoto(ui: Ui): void {
@@ -82,6 +82,8 @@ export function mountPhoto(ui: Ui): void {
   const flash = h('div.flash', { 'aria-hidden': 'true' });
 
   const camera = h('section.camera.plate.dock', { 'aria-label': 'Camera' }, back, h('div.camera-mid', {}, dials, strips), shutter);
+  // A click with the mouse leaves Enter to the shutter.
+  camera.addEventListener('click', (e) => e.detail > 0 && (document.activeElement as HTMLElement | null)?.blur());
   ui.root.append(matte, finder, flash, camera);
   onlyIn(ui, camera, 'photo');
   onlyIn(ui, finder, 'photo');

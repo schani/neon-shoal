@@ -37,6 +37,7 @@ async function boot(): Promise<void> {
   if (!params.has('noui')) mountUi(uiRoot, game);
   await milestone(0.7);
   await engine.warmup((p) => void milestone(0.7 + 0.25 * p));
+  game.rehearse();
 
   let last = performance.now();
   let frames = 0;

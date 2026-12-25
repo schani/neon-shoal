@@ -64,8 +64,8 @@ class Fixture implements GameApi {
     wishes: PEOPLE.filter((r) => r.state === 'wishing'),
     residents: PEOPLE,
     codex: FORMATION_KINDS.map((kind): CodexEntry => ({ kind, name: NAMES[kind][0], hint: NAMES[kind][1], text: NAMES[kind][2], found: FOUND.has(kind), count: kind === 'pier' ? 0 : FOUND.has(kind) ? NAMES[kind][0].length % 4 + 1 : 0 })),
-    settings: { quality: 'auto', master: 0.8, music: 0.6, effects: 0.8, ambience: 0.7, wishes: true, shake: 0.5, invertY: false, sensitivity: 0.5, reducedMotion: false },
-    photo: { aperture: 2.8, focus: 60, exposure: 0, lens: 35, scope: false, roll: 0, grade: 'neutral', grades: ['neutral', 'Teal rain', 'Kodak night', 'Vapor', 'Bleach', 'Sodium', 'Mono', 'Dream'] },
+    settings: { quality: 'high', master: 0.8, music: 0.6, effects: 0.8, ambience: 0.7, wishes: true, shake: 0.5, invertY: false, sensitivity: 0.5, reducedMotion: false },
+    photo: { aperture: 2.8, focus: 60, exposure: 0, lens: 35, scope: false, roll: 0, grade: 'neutral', grades: ['neutral', 'Teal rain', 'Kodak night', 'Blue hour', 'Sodium', 'Bleach', 'Fog', 'Mono'] },
     saves: [
       { id: 'a', name: 'Lantern bay', rooms: 412, savedAt: Date.now() - 86_400_000, thumb: THUMB },
       { id: 'b', name: 'Test of many towers', rooms: 1893, savedAt: Date.now() - 400_000_000, thumb: null },

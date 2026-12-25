@@ -60,6 +60,8 @@ export class Engine {
   readonly water: Water;
   readonly weather: WeatherFx;
   readonly pipeline: Pipeline;
+  /** Assets the first frame waits for. */
+  readonly loading: Promise<unknown>[] = [];
   readonly stats: EngineStats = { fps: 0, cpuMs: 0, gpuMs: 0, triangles: 0, drawCalls: 0 };
 
   private constructor(
@@ -113,6 +115,11 @@ export class Engine {
     this.pipeline.invalidateShadows();
   }
 
+  /** The picture jumps: forget what the last frames looked like. */
+  cut(): void {
+    this.pipeline.cut();
+  }
+
   /** Compile every shader up front, so neither the first frame nor the first room stalls. Progress runs 0..1. */
   async warmup(onProgress: (progress: number) => void = () => {}): Promise<void> {
     const w = new MeshWriter();
@@ -126,10 +133,16 @@ export class Engine {
       return mesh;
     });
     this.scene.add(...samples);
+    await Promise.all(this.loading);
     await this.pipeline.compile((done, total) => onProgress(done / total));
     await this.texturesReady;
     this.scene.remove(...samples);
     for (const m of samples) m.geometry.dispose();
+  }
+
+  /** A still is being exposed and the live view holds. */
+  get busy(): boolean {
+    return this.pipeline.busy;
   }
 
   /** One converged still as PNG at any size. The live view holds meanwhile. */
@@ -146,13 +159,15 @@ export class Engine {
   }
 
   frame(dt: number): void {
-    if (this.pipeline.busy) return;
+    if (this.busy) return;
     const t0 = performance.now();
     this.pipeline.beginTiming();
     G.time.value += dt;
     G.dt.value = dt;
     G.frame.value++;
     this.env.update(dt);
+    if (this.env.jumped) this.cut();
+    this.env.jumped = false;
     this.sun.position.copy(G.sunDir.value).multiplyScalar(350);
     this.fieldLens.update(dt);
     this.gi.update(dt);

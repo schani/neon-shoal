@@ -119,11 +119,11 @@ function settings(ui: Ui, page: HTMLElement): void {
   const { game, store } = ui;
 
   const quality = h('div.seg', { role: 'radiogroup', 'aria-label': 'Picture quality' });
-  for (const q of ['auto', 'low', 'medium', 'high', 'ultra'] satisfies QualityId[]) {
+  for (const [q, name] of Object.entries({ performance: 'Fast', high: 'High', ultra: 'Ultra' } satisfies Record<QualityId, string>) as [QualityId, string][]) {
     const b = h('button', { type: 'button', role: 'radio', onclick: () => {
       game.uiSound('select');
       game.setSettings({ quality: q });
-    } }, q[0]!.toUpperCase() + q.slice(1));
+    } }, name);
     store.watch((v) => v.settings.quality === q, (on) => attr(b, 'aria-checked', String(on)));
     quality.append(b);
   }

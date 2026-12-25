@@ -1,15 +1,15 @@
 import { wgslFn } from 'three/tsl';
 import { Mat } from '../../geometry/meshWriter';
+import { windowWgsl } from '../windows/windowWgsl';
 import { commonWgsl } from './common';
 import { decalWgsl } from './decals';
 import { leafWgsl } from './leaf';
 import { lightsWgsl } from './lights';
-import { roomsWgsl } from './rooms';
 import { texturedWgsl } from './textured';
 
 const TEXTURED = 'surf: texture_2d_array<f32>, surfS: sampler, tone: texture_2d_array<f32>, toneS: sampler';
 const LEAVES = 'leaves: texture_2d_array<f32>, leavesS: sampler';
-const ART = 'signs: texture_2d<f32>, signsS: sampler, rooms: texture_2d<f32>, roomsS: sampler';
+const ART = 'signs: texture_2d<f32>, signsS: sampler, rooms: texture_2d_array<f32>, roomsS: sampler, panes: texture_2d_array<f32>, panesS: sampler';
 
 /** Packs a surface into four columns: albedo + metal, normal + roughness, glow + occlusion, F0 + softness. */
 const evaluate = (name: string, textures: string, body: string) => /* wgsl */ `
@@ -37,15 +37,19 @@ export const citySurface = wgslFn(
     'citySurface',
     `${TEXTURED}, ${ART}`,
     /* wgsl */ `switch (f.id) {
-    case ${Mat.glass}: { o = curtainWall(f, e, rooms, roomsS); }
-    case ${Mat.window}: { o = windowPane(f, e, rooms, roomsS); }
+    case ${Mat.glass}: { o = curtainWall(f, e, rooms, roomsS, panes, panesS); }
+    case ${Mat.window}: { o = windowPane(f, e, rooms, roomsS, panes, panesS); }
+    case ${Mat.shopWindow}: { o = shopWindow(f, e, rooms, roomsS, panes, panesS); }
+    case ${Mat.glassFrosted}: { o = frostedPane(f, e, rooms, roomsS, panes, panesS); }
+    case ${Mat.glassBlock}: { o = glassBlock(f, e, rooms, roomsS, panes, panesS); }
+    case ${Mat.glasshouse}: { o = glasshouse(f, e, panes, panesS); }
     case ${Mat.sign}: { o = signFace(f, e, signs, signsS); }
     case ${Mat.neon}: { o = neonTube(f, e); }
     case ${Mat.screen}: { o = ledScreen(f, e, signs, signsS); }
     default: { o = textured(f, e, surf, surfS, tone, toneS); }
   }`,
   ),
-  [commonWgsl, texturedWgsl, roomsWgsl, lightsWgsl],
+  [commonWgsl, texturedWgsl, windowWgsl, lightsWgsl],
 );
 
 /** Leaf cards; anything else on them is an ordinary surface. */

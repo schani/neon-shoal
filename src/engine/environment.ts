@@ -87,6 +87,8 @@ const aim = (out: Vector3, el: number, az: number) => out.set(Math.sin(az) * Mat
 export class Environment {
   hour = 21;
   weather: Weather = 'drizzle';
+  /** Every lag was skipped since this was last cleared. */
+  jumped = false;
   /** Called when lightning strikes: where, how strong (0..1). Thunder is up to the listener. */
   onLightning: ((x: number, y: number, z: number, strength: number) => void) | null = null;
   private shown = 21;
@@ -110,6 +112,7 @@ export class Environment {
 
   /** Skip every lag, e.g. after loading. */
   settle(): void {
+    this.jumped = true;
     this.update(1e3);
   }
 

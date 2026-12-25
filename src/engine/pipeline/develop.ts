@@ -1,67 +1,58 @@
 import type { PerspectiveCamera, RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
 import type { N } from '../nodes';
-import type { BloomPass } from './bloom';
+import type { DepthOfFieldPass } from './depthOfField';
 import { dropletOffset } from './droplets';
 import type { Exposure } from './exposure';
-import type { GradeUniforms } from './grades';
-import { dirt, noiseAt } from './noise';
+import type { Film } from './film';
+import type { GlarePass } from './glare';
+import type { LocalExposure } from './localExposure';
+import type { MotionBlurPass } from './motionBlur';
+import { grain, noiseAt, noiseFrame } from './noise';
 import { input, ScreenPass, tap } from './screenPass';
-import { clipToUv, V, worldAt } from './view';
-import { float, Fn, If, ivec2, log2, Loop, luminance, max, min, mix, pow, screenCoordinate, smoothstep, uniform, uv, vec2, vec3, vec4 } from './tsl';
+import { V } from './view';
+import { float, Fn, fract, If, luminance, max, min, mix, pow, screenCoordinate, smoothstep, uniform, uv, vec2, vec3, vec4 } from './tsl';
 
-/** Lens and film strengths as uniforms, shared by every developed image. */
-export const film = {
-  bloom: uniform(0.5) as N,
+/** Lens and film strengths as uniforms, shared by every developed image. 1 is the look of the film. */
+export const optics = {
+  glare: uniform(1) as N,
   streak: uniform(1) as N,
-  vignette: uniform(0.4) as N,
-  grain: uniform(0.3) as N,
-  aberration: uniform(0.2) as N,
-  motionBlur: uniform(0) as N,
+  halation: uniform(1) as N,
+  vignette: uniform(1) as N,
+  grain: uniform(1) as N,
+  aberration: uniform(1) as N,
   droplets: uniform(0) as N,
   sharpen: uniform(0.5) as N,
 };
 
-/** Filmic curve on one value: toe, near-linear middle through 0.18, long shoulder reaching 1 at `WHITE`. */
-const curve = (x: N): N => {
-  const p: N = pow(x.max(0), CONTRAST).toVar();
-  return p.div(pow(p, SHOULDER).mul(B).add(C)).min(1);
-};
-const CONTRAST = 1.18;
-const SHOULDER = 0.96;
-const WHITE = 14;
-const MID_IN = 0.18;
-const MID_OUT = 0.185;
-const wa = WHITE ** (CONTRAST * SHOULDER);
-const ma = MID_IN ** (CONTRAST * SHOULDER);
-const B = (MID_IN ** CONTRAST * -1 + WHITE ** CONTRAST * MID_OUT) / ((wa - ma) * MID_OUT);
-const C = (wa * MID_IN ** CONTRAST - WHITE ** CONTRAST * ma * MID_OUT) / ((wa - ma) * MID_OUT);
+/** Share of the light a clean cinema lens scatters. */
+const SCATTER = 0.055;
+/** What film base sends back is red-orange: blue and green are absorbed on the way. */
+const BASE_GLOW = [1, 0.27, 0.05] as const;
+const STREAK = [0.5, 0.78, 1.2] as const;
+/** Grains across the frame height. */
+const GRAINS = 1000;
 
-/** Tone mapping that compresses along the hue: neon stays coloured in its core and drifts to white only when very hot. */
-const toneMap = (c: N, bleach: N): N => {
-  const peak: N = max(c.r, c.g, c.b, 1e-5).toVar();
-  const shown: N = curve(peak).toVar();
-  const hue: N = c.div(peak).mul(shown).toVar();
-  const hot: N = log2(peak).sub(0.5).div(5.5).clamp(0, 1).mul(bleach);
-  return mix(mix(hue, vec3(shown), hot), vec3(curve(c.r), curve(c.g), curve(c.b)), 0.22);
-};
+export interface Developing {
+  dof: DepthOfFieldPass;
+  blur: MotionBlurPass;
+  glare: GlarePass;
+  local: LocalExposure;
+  exposure: Exposure;
+  film: Film;
+}
 
-const encodeSrgb = (c: N): N => c.lessThanEqual(0.0031308).select(c.mul(12.92), pow(c.max(1e-6), vec3(1 / 2.4)).mul(1.055).sub(0.055));
-
-/** Turns the resolved HDR image into the picture: optics, exposure, grade, tone curve and film. */
+/** Turns the resolved HDR image into the picture: lens, exposure, film. */
 export class DevelopPass {
-  private readonly sharp: N;
-  private readonly blurred: N;
+  private readonly source: N;
   private readonly pass: ScreenPass;
 
-  constructor(sharp: Texture, blurred: Texture, depth: N, bloom: BloomPass, exposure: Exposure, grade: GradeUniforms) {
-    this.sharp = input(sharp);
-    this.blurred = input(blurred);
-    this.pass = new ScreenPass('Develop', this.node(depth, bloom, exposure, grade));
+  constructor(source: Texture, stages: Developing) {
+    this.source = input(source);
+    this.pass = new ScreenPass('Develop', this.node(stages));
   }
 
-  render(renderer: WebGPURenderer, camera: PerspectiveCamera, target: RenderTarget | null, sharp: Texture, blurred: Texture): void {
-    this.sharp.value = sharp;
-    this.blurred.value = blurred;
+  render(renderer: WebGPURenderer, camera: PerspectiveCamera, target: RenderTarget | null, source: Texture): void {
+    this.source.value = source;
     this.pass.render(renderer, target, camera);
   }
 
@@ -73,93 +64,65 @@ export class DevelopPass {
     this.pass.dispose();
   }
 
-  private node(depth: N, bloom: BloomPass, exposure: Exposure, grade: GradeUniforms): N {
-    const glow: N = input(bloom.texture);
-    const streak: N = input(bloom.streakTexture);
-    const ambient: N = input(bloom.ambient);
+  private node({ dof, blur, glare, local, exposure, film }: Developing): N {
+    const wide: N = input(glare.texture);
+    const streak: N = input(glare.streakTexture);
+    const half: N = input(glare.half);
     return Fn(() => {
       const at: N = uv().toVar();
-      const aspect: N = V.outSize.x.div(V.outSize.y);
+      const aspect: N = V.outSize.x.div(V.outSize.y).toVar();
       const water: N = float(0).toVar();
-      If(film.droplets.greaterThan(0.001), () => {
-        const d: N = dropletOffset(at, aspect, film.droplets).toVar();
+      If(optics.droplets.greaterThan(0.001), () => {
+        const d: N = dropletOffset(at, aspect, optics.droplets).toVar();
         at.assign(at.sub(d.xy).clamp(0.001, 0.999));
         water.assign(d.z);
       });
+      const off: N = at.sub(0.5).toVar();
+      const field: N = off.mul(vec2(aspect, 1)).length().div(vec2(aspect, 1).length().mul(0.5)).toVar();
 
       const px: N = V.outSize.reciprocal().toVar();
-      const centre: N = tap(this.sharp, at).rgb.toVar();
-      const c: N = centre.toVar();
-      const moved: N = float(0).toVar();
-      If(film.motionBlur.greaterThan(0.01), () => {
-        const d: N = depth.load(ivec2(at.mul(V.size)).clamp(ivec2(0), ivec2(V.size).sub(1))).r;
-        const world: N = vec4(worldAt(at, d), 1).toVar();
-        const v: N = clipToUv(V.cleanViewProj.mul(world)).sub(clipToUv(V.prevViewProj.mul(world))).mul(film.motionBlur).toVar();
-        const speed: N = v.mul(V.outSize).length().toVar();
-        v.mulAssign(min(float(1), V.outSize.y.mul(0.05).div(speed.max(1e-3))));
-        moved.assign(smoothstep(1, 4, speed));
-        If(moved.greaterThan(0), () => {
-          const spread: N = noiseAt(screenCoordinate.xy).z.toVar();
-          const sum: N = vec3(0).toVar();
-          Loop(8, ({ i }: N) => {
-            sum.addAssign(tap(this.sharp, at.add(v.mul(float(i).add(spread).div(8).sub(0.5)))).rgb);
-          });
-          c.assign(mix(centre, sum.div(8), moved));
-        });
-      });
+      const centre: N = tap(this.source, at).toVar();
+      const c: N = this.crisp(centre.rgb, at, px).toVar();
+      const split: N = off.mul(field.mul(field)).mul(optics.aberration).mul(0.0011).toVar();
+      c.r.addAssign(tap(this.source, at.sub(split)).r.sub(centre.r));
+      c.b.addAssign(tap(this.source, at.add(split)).b.sub(centre.b));
+      c.assign(dof.compose(vec4(c.max(0), centre.a), at));
+      c.assign(blur.smear(at, c, (q) => dof.compose(tap(this.source, q), q)));
 
-      const n: N = tap(this.sharp, at.sub(vec2(0, px.y))).rgb.toVar();
-      const s: N = tap(this.sharp, at.add(vec2(0, px.y))).rgb.toVar();
-      const w: N = tap(this.sharp, at.sub(vec2(px.x, 0))).rgb.toVar();
-      const e: N = tap(this.sharp, at.add(vec2(px.x, 0))).rgb.toVar();
-      const low: N = min(n, s, w, e, centre).toVar();
-      const high: N = max(n, s, w, e, centre).toVar();
-      const crisp: N = centre.add(centre.sub(n.add(s).add(w).add(e).mul(0.25)).mul(film.sharpen)).clamp(low.mul(0.9), high.mul(1.06));
-      c.assign(mix(crisp, c, moved));
+      const around: N = tap(half, at).toVar();
+      c.assign(mix(c, around.rgb, smoothstep(0.45, 1.15, field).mul(0.5).max(water.mul(0.6))));
 
-      const off: N = at.sub(0.5).toVar();
-      const r2: N = off.mul(vec2(aspect, 1)).dot(off.mul(vec2(aspect, 1))).toVar();
-      const split: N = off.mul(r2).mul(film.aberration).mul(0.006).toVar();
-      c.r.addAssign(tap(this.sharp, at.sub(split)).r.sub(centre.r));
-      c.b.addAssign(tap(this.sharp, at.add(split)).b.sub(centre.b));
-      c.assign(c.max(0));
+      const stray: N = tap(wide, at).toVar();
+      c.assign(mix(c, stray.rgb, optics.glare.mul(film.glow).mul(SCATTER).mul(water.mul(3).add(1)).min(0.5)));
 
-      const soft: N = tap(this.blurred, at).toVar();
-      c.assign(mix(c, soft.rgb, soft.a));
-
-      const wide: N = tap(glow, at).rgb.toVar();
-      const share: N = film.bloom.mul(grade.glow).mul(0.27).clamp(0, 0.6).toVar();
-      const specks: N = tap(dirt, at.mul(vec2(aspect, 1)).mul(0.8)).r;
-      c.assign(mix(c, wide, share.mul(water.mul(0.8).add(1)).min(0.7)));
-      c.addAssign(wide.mul(specks).mul(film.bloom).mul(0.1));
-      c.addAssign(tap(streak, at).rgb.mul(vec3(0.75, 0.9, 1.15)).mul(film.bloom).mul(film.streak).mul(0.2));
-
-      const surround: N = luminance(tap(ambient, at).rgb).mul(exposure.value).max(1e-3).toVar();
-      const local: N = pow(surround.div(0.16), -0.13).clamp(0.75, 1.3);
-      c.mulAssign(exposure.value.mul(local));
-
-      const shade: N = r2.mul(film.vignette.mul(grade.vignette)).mul(1.1).add(1);
+      c.mulAssign(exposure.value.mul(local.factor(c, at, exposure)));
+      c.addAssign(vec3(...BASE_GLOW).mul(stray.a).mul(optics.halation).mul(film.halation).mul(0.02));
+      c.addAssign(tap(streak, at).rgb.mul(vec3(...STREAK)).mul(exposure.value).mul(optics.streak).mul(optics.glare).mul(0.035));
+      const shade: N = field.mul(field).mul(optics.vignette).mul(film.vignette).mul(0.2).add(1);
       c.divAssign(shade.mul(shade));
 
-      c.mulAssign(grade.balance.mul(grade.gain));
-      const lum: N = luminance(c).max(1e-5).toVar();
-      c.mulAssign(pow(lum.div(MID_IN), grade.contrast.sub(1)).min(4));
-      const tone: N = smoothstep(-5, 2.5, log2(lum.div(MID_IN)));
-      c.mulAssign(mix(grade.shadows, grade.highlights, tone));
-      const grey: N = c.dot(grade.weights).toVar();
-      const chroma: N = max(c.r, c.g, c.b).sub(min(c.r, c.g, c.b)).div(max(c.r, c.g, c.b).max(1e-5));
-      c.assign(mix(vec3(grey), c, grade.saturation.add(grade.vibrance.mul(chroma.oneMinus()))).max(0));
-
-      const shown: N = toneMap(c, grade.bleach).toVar();
-      shown.assign(shown.mul(grade.lift.oneMinus()).add(grade.lift).clamp(0, 1));
-      const code: N = encodeSrgb(shown).toVar();
-
-      const grit: N = noiseAt(screenCoordinate.xy).toVar();
+      const code: N = film.develop(c).toVar();
       const level: N = luminance(code).toVar();
-      const grainy: N = level.mul(level.oneMinus()).mul(3).add(0.12).mul(film.grain).mul(grade.grain).mul(0.055);
-      code.addAssign(mix(vec3(grit.x), grit.xyz, 0.25).sub(0.5).mul(grainy));
-      code.addAssign(grit.yzw.sub(0.5).div(255));
+      const shake: N = fract(vec2(0.7548777, 0.5698403).mul(noiseFrame));
+      const grit: N = tap(grain, at.mul(vec2(aspect, 1)).mul(GRAINS / 256).add(shake)).rgb.sub(0.5);
+      const visible: N = pow(level.add(0.012), 0.55).mul(level.oneMinus().max(0)).mul(optics.grain).mul(film.grain).mul(0.115);
+      code.addAssign(grit.mul(visible));
+      code.addAssign(noiseAt(screenCoordinate.xy).xyz.sub(0.5).div(255));
       return vec4(code.clamp(0, 1), 1);
     })();
+  }
+
+  /** Contrast-adaptive sharpening: strong in soft texture, none at edges that are already hard. */
+  private crisp(centre: N, at: N, px: N): N {
+    const near = (x: number, y: number): N => tap(this.source, at.add(vec2(x, y).mul(px))).rgb.toVar();
+    const n: N = near(0, -1);
+    const s: N = near(0, 1);
+    const w: N = near(-1, 0);
+    const e: N = near(1, 0);
+    const low: N = min(n, s, w, e, centre).toVar();
+    const high: N = max(n, s, w, e, centre).toVar();
+    const even: N = low.div(high.max(1e-6)).clamp(0, 1).toVar();
+    const amount: N = max(even.x, even.y, even.z).sqrt().mul(optics.sharpen).mul(-0.2).toVar();
+    return n.add(s).add(w).add(e).mul(amount).add(centre).div(amount.mul(4).add(1)).clamp(low, high);
   }
 }

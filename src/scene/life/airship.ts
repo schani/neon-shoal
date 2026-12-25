@@ -7,15 +7,15 @@ const BODY = linear(0xcfd3d6);
 const FINS = linear(0xb8324a);
 const GLOW = linear(0x46e8ff);
 
-/** The advertising blimp: one slow lap around the skyline every few minutes. */
+/** The advertising blimp: far out over the water, one lap in a quarter of an hour. */
 export class Airship {
   private readonly hull: Fleet;
   private readonly screen: AdScreen;
   private readonly m = new Matrix4();
   private angle = 0.6;
   private presence = 0;
-  private readonly radius = new Spring(70);
-  private readonly height = new Spring(60);
+  private readonly radius = new Spring(170);
+  private readonly height = new Spring(80);
   private readonly climb = new Spring();
 
   constructor(
@@ -31,9 +31,9 @@ export class Airship {
     this.presence = Math.max(0, Math.min(1, this.presence + (tier >= 3 ? dt : -dt) * 0.12));
     this.hull.begin();
     if (this.presence > 0) {
-      const r = this.radius.update(Math.max(34, chart.radius * 0.72), dt, 0.3);
-      const over = this.height.update(Math.max(34, Math.min(74, chart.height * 0.72 + 14)), dt, 0.3);
-      this.angle += (dt * 2.6) / r;
+      const r = this.radius.update(Math.max(150, chart.radius * 2.1), dt, 0.3);
+      const over = this.height.update(Math.max(60, chart.height * 0.9 + 24), dt, 0.3);
+      this.angle += (dt * 1.6) / r;
       const x = chart.cx + Math.cos(this.angle) * r;
       const z = chart.cz + Math.sin(this.angle) * r;
       // Rises over anything tall in its way, long before reaching it.

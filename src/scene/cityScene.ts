@@ -1,4 +1,4 @@
-import { Vector3 } from 'three/webgpu';
+import { type EventDispatcher, Vector3 } from 'three/webgpu';
 import { type Engine, type EngineStats, G, GRADES, type LensRamp, type Quality, type Weather } from '../engine';
 import {
   computeFields,
@@ -137,6 +137,8 @@ export class CityScene {
     this.hour = this.hourShown = engine.env.hour;
     this.cutsSeen = this.orbit.cuts;
     town.onChange((e) => this.onEdits(e));
+    // The renderer holds on to buffers of anything it has drawn until it hears otherwise.
+    engine.scene.addEventListener('childremoved', ({ child }) => child.traverse((o) => (o as EventDispatcher<{ dispose: object }>).dispatchEvent({ type: 'dispose' })));
   }
 
   private onEdits(edits: readonly Edit[]): void {
@@ -211,7 +213,13 @@ export class CityScene {
     this.cameraMode = mode;
     this.cutsSeen = this.rig.cuts;
     if (seconds && !this.stillCamera) this.director.transition(seconds);
-    else this.director.cut();
+    else this.cut();
+  }
+
+  /** The next picture has nothing to do with the last. */
+  private cut(): void {
+    this.director.cut();
+    this.engine.cut();
   }
 
   /** The camera is on its way between two rigs. */
@@ -313,9 +321,7 @@ export class CityScene {
 
   /** Attention ping on a room, e.g. where a wish is almost met. */
   ping(cell: number, level: number, color: number): void {
-    if (cell < 0) return;
-    if (level >= 0) this.engine.fieldLens.ping(cell * LEVELS + level, color);
-    if (this.cameraMode === 'orbit') this.pings.add(cell, level, color);
+    if (cell >= 0 && this.cameraMode === 'orbit') this.pings.add(cell, level, color);
   }
 
   /** Clock time, 0..24. Eases there the short way round, or jumps. */
@@ -428,18 +434,19 @@ export class CityScene {
     }
     if (this.rig.cuts !== this.cutsSeen) {
       this.cutsSeen = this.rig.cuts;
-      director.cut();
+      this.cut();
     }
     director.update(dt, this.rig.pose);
 
     const { pose } = director;
     const { lens } = this.engine.pipeline;
     const black = Math.max(this.fade, this.cameraMode === 'walk' ? walk.fade : 0);
-    lens.focus = pose.focus;
-    lens.aperture = pose.blur > 0.02 ? 5 / pose.blur : 0;
+    // On foot the focus puller follows whoever is in front of us.
+    lens.focus = this.cameraMode === 'walk' ? 0 : pose.focus;
+    lens.aperture = this.cameraMode === 'walk' ? 2.8 : pose.blur > 0.02 ? 5 / pose.blur : 0;
     lens.exposure = 0;
     const onFoot = G.street.value * (this.photo ? 0 : 1);
-    lens.motionBlur = this.stillCamera ? 0 : 0.3 * onFoot;
+    lens.motionBlur = this.stillCamera ? 0 : 0.4 * onFoot;
     const up = new Vector3(0, 0, -1).applyQuaternion(pose.rotation).y;
     const low = this.photo ? 0 : Math.max(onFoot, clamp01(1 - (pose.position.y - 3) / 12));
     lens.droplets = G.rain.value * low * clamp01(0.25 + up * 1.5) * 0.7;
