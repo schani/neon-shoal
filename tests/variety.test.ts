@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createGrid, type Edit, hash, packRoom, STYLES, Town } from '../src/model';
 import { Architecture } from '../src/scene/architecture/architecture';
 import type { WallCtx } from '../src/scene/architecture/context';
+import { type Landmark, landmarkAt } from '../src/scene/architecture/parts/common/landmarks';
 import { buildingOf, climb, leadOf, signature, spanOf, weave, zoneOf } from '../src/scene/architecture/parts/common/variety';
 import { STYLE_BUILDERS } from '../src/scene/architecture/styles';
 
@@ -90,6 +91,28 @@ it('choices never repeat the storey below or the opening beside them', () => {
       expect(climb(choices, l + 1, (k) => hash(seed, k))).not.toBe(climb(choices, l, (k) => hash(seed, k)));
     }
   }
+});
+
+describe('landmarks', () => {
+  const metres = (a: number, b: number) => Math.hypot(grid.centers[a * 2]! - grid.centers[b * 2]!, grid.centers[a * 2 + 1]! - grid.centers[b * 2 + 1]!);
+  const parts: Landmark[] = [{ name: 'emblem', kinds: 1 }, { name: 'logo', kinds: 10, lots: true }, { name: 'scrap', kinds: 24, apart: 60, clear: 8, slots: 2 }];
+
+  it.each(parts)('$name: no design twice within its distance', (part) => {
+    const { kinds, apart = 150, clear = 0, slots = 1, lots } = part;
+    const at = Array.from({ length: grid.cellCount * slots }, (_, i) => ({ cell: Math.floor(i / slots), kind: landmarkAt(grid, Math.floor(i / slots), part, i % slots) })).filter(({ cell, kind }) => kind >= 0 && (!lots || leadOf(grid, cell) === cell));
+    expect(new Set(at.map((p) => p.kind)).size).toBe(kinds);
+    expect(at.length).toBeGreaterThanOrEqual(kinds * 2);
+    at.forEach((p, i) => {
+      for (const q of at.slice(i + 1)) if (p.cell !== q.cell || p.kind === q.kind) expect(metres(p.cell, q.cell), `cells ${p.cell} and ${q.cell}`).toBeGreaterThanOrEqual(p.kind === q.kind ? apart : clear);
+    });
+  });
+
+  it('lets a building share one, and leaves no place without where all need one', () => {
+    for (let c = 0; c < grid.cellCount; c++) {
+      expect(landmarkAt(grid, c, parts[1]!)).toBe(landmarkAt(grid, leadOf(grid, c), parts[1]!));
+      expect(landmarkAt(grid, c, { name: 'lamp', kinds: 12, apart: 40, always: true })).toBeGreaterThanOrEqual(0);
+    }
+  });
 });
 
 /** Every wall of a cluster of towers, by cell and edge, from the bottom up. */
