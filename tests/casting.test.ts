@@ -49,15 +49,15 @@ function city(rain: number) {
   const throng = (wardrobe.throng = new Throng(walkers, sight, wardrobe, 1, () => (ticks += 0.004)));
   throng.rebuild(world, street, PEOPLE, true);
   let time = 0;
-  const run = (seconds: number, [x, z, yaw]: readonly [number, number, number]): void => {
-    G.rain.value = rain;
+  const run = (seconds: number, [x, z, yaw]: readonly [number, number, number], falls = rain): void => {
+    G.rain.value = falls;
     const eye = { x, y: DECK_Y + 1.7, z };
     const [dx, dz] = [-Math.sin(yaw), -Math.cos(yaw)];
     const view = { sees: (px: number, _: number, pz: number, r: number) => (px - x) * dx + (pz - z) * dz > -r } as unknown as View;
     for (const end = time + seconds; time < end; time += 1 / 30) {
       sight.update(eye as never);
       throng.update(1 / 30, time, eye, { ...eye, y: DECK_Y, dx, dz }, view, PEOPLE, rain, { count: 0, x: new Float32Array(1), z: new Float32Array(1) });
-      wardrobe.update(eye);
+      wardrobe.update(eye, 1 / 30);
     }
   };
   /** Who is before the camera. */
@@ -242,5 +242,15 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     expect(spread((i) => throng.pace[i]!)).toBeGreaterThan(0.4);
     expect(new Set(who.map((i) => w.gaits[i]!.walk)).size).toBeGreaterThan(12);
     if (rain) expect(who.filter((i) => on.get(CAST + i)?.includes('umbrella')).length / who.length).toBeLessThan(0.6);
+  });
+
+  it.runIf(rain)('takes raincoats off and closes umbrellas once the rain stops, before the camera too', () => {
+    const at = VIEWS.yokocho!;
+    c.run(4, at);
+    const out = (): number[] => c.seen(at).filter((i) => w.open[i] || on.get(CAST + i)?.includes('raincoat'));
+    expect(out().length).toBeGreaterThan(10);
+    for (let falls = 1; falls > 0; falls -= 0.05) c.run(1 / 30, at, falls);
+    c.run(12, at, 0);
+    expect(out()).toEqual([]);
   });
 });
