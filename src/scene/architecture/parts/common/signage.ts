@@ -175,6 +175,20 @@ export function bladeSign(w: MeshWriter, seed: number, x: number, y: number, hei
   return z1;
 }
 
+/** Sign standing off a corner of the house and facing where the corner points, so that both sides read it; `turn` is that direction from the wall's normal. */
+export function cornerSign(w: MeshWriter, seed: number, x: number, y: number, height: number, turn: number, maxWidth: number, color: number, glow = FULL, wish: SignWish = {}): void {
+  const slot = newSign(w, 'tall', { color, ...wish });
+  const width = Math.min(maxWidth, height * slot.aspect);
+  const h = width / slot.aspect;
+  const off = 0.3;
+  w.push().translate(x, y + (height - h) / 2, 0).rotate('y', turn);
+  w.stream('core').surface(Mat.metal, 0x4a4d4c, { wear: 0.4 + 0.5 * ((seed * 7.7) % 1) });
+  for (const t of [0.14, 0.86]) w.box(-0.03, h * t - 0.03, -0.1, 0.03, h * t + 0.03, off, 'kf');
+  w.surface(Mat.metal, 0x2c2f32, { wear: 0.6 }).box(-width / 2 - 0.02, -0.02, off - 0.03, width / 2 + 0.02, h + 0.02, off, 'f');
+  signBody(w, slot, 0, 0, width, { z: off, seed, glow, lamps: false });
+  w.pop();
+}
+
 /** Blades one above another on a corner, as dense as in Mong Kok or Kabukicho, from y0 up to y1. */
 export function signStack(w: MeshWriter, seed: number, x: number, y0: number, y1: number, maxReach: number, color: number, z = 0): void {
   const rnd = (i: number) => (Math.sin(seed * 917.3 + i * 78.233) * 43758.5453) % 1;

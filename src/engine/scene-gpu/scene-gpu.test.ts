@@ -125,3 +125,39 @@ test.each(['alone', 'hanging from an awning'])('a sheet drawn from both sides ke
     expect(surface(shown)).toBeCloseTo(surface(c.index), 2);
   }
 });
+
+test('a flat wall keeps the light painted onto it at every level, and an even one costs nothing', async () => {
+  await ready;
+  const cells = 24;
+  const wall = (glow: (x: number, y: number) => number) => {
+    const w = new MeshWriter().stream('core').frame(0, 0, 0);
+    for (let j = 0; j <= cells; j++) for (let i = 0; i <= cells; i++) w.surface(Mat.concrete, 0x808080, { glow: glow(i / cells, j / cells) }).vertex((i / cells) * 3, (j / cells) * 3, 0, 0, 0, 1, i, j);
+    for (let j = 0; j < cells; j++)
+      for (let i = 0; i < cells; i++) {
+        const a = j * (cells + 1) + i;
+        w.tri(a, a + 1, a + cells + 2);
+        w.tri(a, a + cells + 2, a + cells + 1);
+      }
+    return w.finish().chunks.core!;
+  };
+  const c = wall((x, y) => Math.exp(-((x - 0.5) ** 2 + (y - 0.5) ** 2) * 18));
+  const light = (i: number): number => (c.tint[i]! >>> 24) / 255;
+  let shown: ArrayLike<number> = c.index;
+  for (const level of simplify(c)) {
+    shown = level ?? shown;
+    let off = 0;
+    for (let v = 0; v < c.vertices; v++) {
+      const [x, y] = [c.position[v * 3]!, c.position[v * 3 + 1]!];
+      for (let t = 0; t < shown.length; t += 3) {
+        const [a, b, d] = [shown[t]!, shown[t + 1]!, shown[t + 2]!];
+        const side = (p: number, q: number): number => (c.position[q * 3]! - c.position[p * 3]!) * (y - c.position[p * 3 + 1]!) - (c.position[q * 3 + 1]! - c.position[p * 3 + 1]!) * (x - c.position[p * 3]!);
+        const [u, s, r] = [side(b, d), side(d, a), side(a, b)];
+        if (Math.min(u, s, r) < -1e-6) continue;
+        off = Math.max(off, Math.abs((u * light(a) + s * light(b) + r * light(d)) / (u + s + r) - light(v)));
+        break;
+      }
+    }
+    expect(off).toBeLessThan(0.2);
+  }
+  expect(simplify(wall(() => 0.5))[0]!.length).toBe(6);
+});
