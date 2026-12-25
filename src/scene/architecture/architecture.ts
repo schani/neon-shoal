@@ -242,7 +242,7 @@ export class Architecture {
     w.signs.names.clear();
     for (const found of walls(town, cell, level)) {
       // The drawn signs belong on the first wall of the two lowest storeys.
-      w.signs.next = turn + TURNS * (first && level > 0 && level < 3 ? level - 1 : 2 + ((level * 7 + found.edge * 4) % (STEPS - 2)));
+      w.signs.next = turn + TURNS * (first && level > 0 && level < 3 ? level - 1 : 2 + ((level * 7 + found.edge * 8) % (STEPS - 2)));
       first = false;
       const wall = this.placed(found, ctx.foot);
       const lk = (wall.edge + 1) % 4;

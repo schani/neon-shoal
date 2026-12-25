@@ -34,12 +34,12 @@ fn setSign(f: Frag, e: Env, page: i32, at: vec2f, letters: texture_2d_array<f32>
     // Boxes of sheet metal with a lit face, standing off the board and lighting it.
     let deep = min(0.05, em * 0.12); let slide = -vec2f(dot(f.V, f.T), dot(f.V, f.B)) / max(dot(f.V, f.N), 0.3) * deep / scale; let boxes = select(vec2f(8.0), vec2f(4.0, 16.0), page == ${PAGES.indexOf('print')}); let low = floor(at * boxes) / boxes + 0.003; let high = low + 1.0 / boxes - 0.006; var behind = d; var wall = 0.0;
     if (px < 0.02) { behind = (textureSampleLevel(letters, lettersS, clamp(at + slide, low, high), layer, 0.0).x - 0.5) * unit; let half_ = (textureSampleLevel(letters, lettersS, clamp(at + slide * 0.5, low, high), layer, 0.0).x - 0.5) * unit; wall = clamp(0.5 + max(half_, behind) / px, 0.0, 1.0) * (1.0 - cover); }
-    let halo = exp(min(behind, 0.0) / (0.045 * em + 0.012)) * smoothstep(0.0, 0.2, raw); let rim = smoothstep(0.0, 0.05 * em, d); o.glow = ink * (cover * 1.7 * (0.7 + 0.3 * rim) + (1.0 - cover) * (1.0 - wall) * halo * 0.09 + wall * 0.05) * power;
+    let halo = exp(min(behind, 0.0) / (0.045 * em + 0.012)) * smoothstep(0.0, 0.25, raw); let rim = smoothstep(0.0, 0.05 * em, d); o.glow = ink * (cover * 1.7 * (0.7 + 0.3 * rim) + (1.0 - cover) * (1.0 - wall) * halo * 0.055 + wall * 0.05) * power;
     o.albedo = mix(mix(board * (1.0 - 0.5 * grime), vec3f(0.09), wall), ink * 0.5 + 0.1, cover); o.rough = mix(0.45, 0.25, cover);
   } else if (kind == 2) {
     // Bent glass round the painted letter.
     let gauge = clamp(em * 0.045, 0.004, 0.013); let line = abs(d - gauge * 0.6); let tube = cBar(line, gauge, px); let gas = ink / max(max(ink.r, ink.g), max(ink.b, 1e-3)); let core = smoothstep(gauge * 0.55, 0.0, line) * smoothstep(gauge * 1.5, gauge * 0.4, px);
-    o.glow = (mix(gas * gas, vec3f(1.0), 0.65 * core) * tube * 7.0 + gas * gas * 0.2 * exp(-line / (0.05 * em + 0.01))) * power; o.albedo = mix(mix(board * (1.0 - 0.4 * grime), ink * 0.3, cover), vec3f(0.3), tube * step(f.glow, 0.004)); o.rough = mix(0.5, 0.12, tube);
+    o.glow = (mix(gas * gas, vec3f(1.0), 0.65 * core) * tube * 7.0 + gas * gas * 0.2 * exp(-line / (0.05 * em + 0.01)) * smoothstep(0.0, 0.25, raw)) * power; o.albedo = mix(mix(board * (1.0 - 0.4 * grime), ink * 0.3, cover), vec3f(0.3), tube * step(f.glow, 0.004)); o.rough = mix(0.5, 0.12, tube);
   } else {
     // Enamel that chips from its edges and fades, or dye in cloth.
     let woven = f32(bits >= 128); let chip = (1.0 - woven) * smoothstep(0.62, 0.72, noiseSlope(side * 17.0 + f.part * 53.0).x * 0.55 + patchy * 0.5 * f.wear + 0.1 * exp(-abs(d) / 0.02)); let old = cover * (1.0 - chip * 0.85); let faded = mix(board, vec3f(cLum(board)) * vec3f(1.05, 1.0, 0.9), 0.35 * f.wear);

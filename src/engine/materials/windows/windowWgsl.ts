@@ -155,11 +155,11 @@ fn windowPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, pa
 
   let always = step(0.004, f.glow); var on = max(always, smoothstep(0.0, 0.004, e.lit - (1.0 - f.seed)));
   on *= mix(1.0, 0.3 + 0.7 * step(0.35, cH1(floor(e.time * 4.0) + f.seed * 77.0)) * step(0.25, cH1(floor(e.time * 1.3) + f.seed * 13.0)), f.restless);
-  var power = mix(0.3, 2.3, pow(fract(h.y * 5.7 + g.x), 1.6)) * (1.0 + 2.0 * f.glow) * mix(0.6, 1.0, e.night); var lamp = lampTint(select(home.x, fract(h.w * 3.1 + g.z), g.y > 0.7));
+  var power = mix(0.3, 2.3, pow(fract(h.y * 5.7 + g.x), 1.6)) * (1.0 + 2.0 * f.glow) * mix(0.4, 1.0, e.night); var lamp = lampTint(select(home.x, fract(h.w * 3.1 + g.z), g.y > 0.7));
   let trade = home.y > 0.78; var r = pickRoom(select(0, ${HOMES}, trade), select(${HOMES}, ${WORKS}, trade), h); let sill = select(0.85, aboveFloor(f.P.y - dot(vec2f(w.p.y, 0.0), vec2f(f.B.y, 0.0))), abs(f.N.y) < 0.3);
   // Television: the only light in the room, low down and restless.
   let tv = step(0.86, fract(g.w * 9.7)); let beat = e.time * 2.2 + h.x * 90.0; let cut = 0.3 + 0.7 * mix(cH1(floor(beat)), cH1(floor(beat) + 1.0), smoothstep(0.75, 1.0, fract(beat))) + 0.08 * sin(e.time * 23.0);
-  if (tv > 0.0) { lamp = mix(vec3f(0.3, 0.5, 1.0), vec3f(0.62, 0.6, 1.0), cH1(floor(beat * 0.5))); power = cut * (0.6 + 0.8 * h.y); r.lamp.y = 0.8; r.kind = -1.0; }
+  if (tv > 0.0) { lamp = mix(vec3f(0.3, 0.5, 1.0), vec3f(0.62, 0.6, 1.0), cH1(floor(beat * 0.5))); power = cut * (0.6 + 0.8 * h.y) * mix(0.15, 1.0, e.night); r.lamp.y = 0.8; r.kind = -1.0; }
   r.size.y = max(r.size.y, 2.6); let bottom = clamp(sill, 0.02, max(r.size.y - size.y - 0.08, 0.02)); r.size.y = max(r.size.y, bottom + size.y + 0.05); r.size.x = max(r.size.x, size.x + 0.4);
   let into = d + vec3f(film.slope * 0.9, 0.0); let o = vec3f(p.x + (r.size.x - size.x) * h.z, p.y + bottom, 0.0);
   // Breath and cooking on cold glass.
@@ -261,14 +261,14 @@ fn frostedPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, p
   // Rain has washed the soot down in runs; some of it is wired against burglars.
   let runs = noiseSlope(vec2f(p.x * 17.0, p.y * 0.9) + h.xy * 30.0).x; let soot = clamp((0.25 + 0.9 * f.wear) * (runs * 1.5 - 0.35) * (0.5 + 0.7 * (1.0 - p.y / size.y)), 0.0, 0.7); let wired = step(0.55, h.z); let mesh = abs(fract(p / 0.021) - 0.5) * 0.021;
   let wire = wired * mix(0.09, max(cBar(mesh.x, 0.0005, w.px), cBar(mesh.y, 0.0005, w.px)), smoothstep(0.012, 0.005, w.px)); c *= (1.0 - 0.6 * soot) * (1.0 - 0.7 * wire);
-  var front = vec3f(0.036, 0.042, 0.039) * (0.5 + noiseSlope(p * vec2f(1.9, 1.3) + h.xy * 30.0).x) + dayLit(seen) * 0.2 + vec3f(0.085, 0.075, 0.06) * soot + 0.05 * wire; let blur = max(log2(max(w.px * 1024.0 / 3.8, 1e-3)), 0.0);
+  var front = vec3f(0.022, 0.026, 0.024) * (0.75 + 0.5 * noiseSlope(p * vec2f(1.9, 1.3) + h.xy * 30.0).x) + dayLit(seen) * 0.16 + vec3f(0.05, 0.044, 0.035) * soot + 0.04 * wire; let blur = max(log2(max(w.px * 1024.0 / 3.8, 1e-3)), 0.0);
   let who = paneCard(panes, panesS, ${paneLayer('people')}, vec2f(4, 2), floor(g.x * 7.99), vec2f((p.x - size.x * (0.35 + 0.3 * h.z)) / 0.95 + 0.5, (p.y + 0.9) / 1.9), blur + 4.0) * step(0.72, g.y); c *= 1.0 - 0.8 * who.a; front = mix(front, who.rgb * 0.3 + 0.02, 0.5 * who.a);
   let wide = min(0.9, size.x); let thing = paneCard(panes, panesS, select(${paneLayer('sill')}, ${paneLayer('plants')}, h.x > 0.6), vec2f(2, 2), floor(fract(g.x * 13.7) * 4.0), vec2f((p.x - (size.x - wide) * g.z) / wide, p.y / wide + 0.05) + dimple.yz * 0.03, max(log2(max(w.px * 512.0 / wide, 1e-3)), 0.0) + 3.2) * step(0.3, fract(g.z * 5.1));
   c *= 1.0 - 0.8 * thing.a; front = front * (1.0 - 0.8 * thing.a) + thing.rgb * 0.45; front *= 0.4 + 0.6 * smoothstep(0.0, 0.4, size.y - p.y); let damp = exp(-p.y / 0.12) * noiseSlope(vec2f(p.x * 9.0, p.y * 3.0) + h.xy * 30.0).x; c *= 1.0 - 0.45 * damp;
-  let light = lampTint(select(fract(h.w * 3.1 + g.z), cHash(vec2f(f.part * 913.0, 3.0)), g.y < 0.5)) * mix(0.3, 1.6, h.y * h.y) * on * (1.0 + 2.0 * f.glow) * mix(0.6, 1.0, e.night);
+  let light = lampTint(select(fract(h.w * 3.1 + g.z), cHash(vec2f(f.part * 913.0, 3.0)), g.y < 0.5)) * mix(0.3, 1.6, h.y * h.y) * on * (1.0 + 2.0 * f.glow) * mix(0.25, 1.0, e.night);
   var s = glaze(f, c * light, front, vec3f(0.3) * light, film, bars, f.tint * 0.5 + 0.006, p, vec2f(floor(p.x / size.x * across), f.seed * 255.0), size, 0.5); let glass = 1.0 - bars.cover; s.normal = normalize(s.normal + (f.T * dimple.y + f.B * dimple.z) * 0.1 * glass);
   // What a rough face throws back is scattered, and dulled by the soot.
-  s.f0 *= mix(1.0, 0.5 - 0.4 * soot, glass); s.rough = mix(max(s.rough, mix(0.36, 0.2, nearby)), s.rough, max(film.water, bars.cover)); return s;
+  s.f0 *= mix(1.0, 0.7 - 0.5 * soot, glass); s.rough = mix(max(s.rough, mix(0.36, 0.2, nearby)), s.rough, max(film.water, bars.cover)); return s;
 }
 
 /** Glass block, uv in metres: 19 cm blocks that each show a small bent picture of the light behind. */
