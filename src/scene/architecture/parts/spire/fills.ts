@@ -24,13 +24,28 @@ function parted({ c, s, late }: Front, { o, x0, x1 }: Bay): Bay[] {
   return Array.from({ length: n }, (_, i) => ({ what: i === odd ? all[(now + 2 + (c.level % 3)) % all.length]! : (all[now] ?? 'loggia'), i, x0: at(i), x1: at(i + 1), y0: 0, y1: 0 }));
 }
 
+/** What a wide opening shares its width with. */
+const SHARED = ['room', 'louvre', 'panes', 'blocks', 'glass'] as const;
+
+/** Nothing on a tower is wider than two people can lift: a wide opening comes in two parts. */
+function halved({ c }: Front, b: Bay): Bay[] {
+  if (!b.o || b.x1 - b.x0 < 2.6 || b.what === 'door' || b.what === 'stair') return [b];
+  const long = b.o.on.u || b.o.on.d;
+  const r = (i: number) => (long ? b.o!.r(104 + i) : hash(c.cell * 4 + c.wall.edge, c.level, b.i, 711 + i));
+  const m = b.x0 + (b.x1 - b.x0) * (r(0) < 0.5 ? 0.3 + 0.3 * r(0) : 0.55 + 0.15 * r(0));
+  const all: readonly string[] = SHARED.filter((k) => k !== b.what);
+  const other = all[Math.floor(r(1) * all.length)]!;
+  const [p, q] = r(2) < 0.5 ? [b.what, other] : [other, b.what];
+  return [{ ...b, what: p, x1: m }, { ...b, what: q, x0: m }];
+}
+
 /** The plan's units between x0 and x1; where it leaves the wall bare, somebody has cut a window since. */
 export function units(f: Front, x0: number, x1: number, usual: Fill, least: number): Bay[] {
   const { c, drafted } = f;
   const out: Bay[] = shown({ ...drafted, openings: drafted.openings.filter((o) => !o.z) }, x0, x1, least, (o) => fillOf(o, usual), LATER);
   const [lone] = out;
   if (out.length === 1 && lone!.what !== 'door' && lone!.x1 - lone!.x0 > (lone!.o?.kind === 'stack' ? 0.6 * (x1 - x0) : 3)) return parted(f, lone!);
-  if (out.length || x1 - x0 < least + 0.3) return out;
+  if (out.length || x1 - x0 < least + 0.3) return out.flatMap((b) => halved(f, b)).map((b, i) => ({ ...b, i }));
   const r = (i: number) => hash(c.cell * 4 + c.wall.edge, c.level, i, 703);
   const wide = Math.max(least, Math.min(x1 - x0 - 0.2, 1 + 0.8 * r(0)));
   const a = x0 + 0.1 + (x1 - x0 - 0.2 - wide) * r(1);

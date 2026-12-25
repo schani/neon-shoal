@@ -48,7 +48,8 @@
       scene.orbit.snap();
     } else if (v.face) {
       const [x, z] = n(v.face);
-      const feet = [...(scene.life.treads?.() ?? [])].filter((p) => p.y > 1.2 && p.y < 2.4).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0] ?? { x, y: 1.6, z };
+      const t = scene.life.treads;
+      const feet = Array.from({ length: t.length / 3 }, (_, i) => ({ x: t[i * 3], y: t[i * 3 + 1] + 1.6, z: t[i * 3 + 2] })).filter((p) => p.y > 1.2 && p.y < 2.4).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0] ?? { x, y: 1.6, z };
       place({ walk: `${feet.x + 0.7},${feet.y},${feet.z + 0.7},${Math.PI / 4},0` });
     }
   }
@@ -196,6 +197,7 @@
     place,
     PATHS,
     collect,
+    counts,
     summary,
     views: Object.keys(VIEWS),
     async view(name, frames) {

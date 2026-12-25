@@ -1,7 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
+import { shade } from '../common';
 import { clad } from './clad';
+import { wallRnd } from './design';
 import { type Tower, tower } from './form';
 import { beacon, body, COOL, dark, lit, metal, white } from './look';
 import { mark } from './mark';
@@ -37,29 +39,46 @@ function crownWall(w: MeshWriter, f: Front, [field]: readonly Bay[]): void {
   const { t, d, k, h, p, c } = f;
   const top = h + screenHeight(c, c.cell, t) - 0.2;
   const color = d.b.rnd(78) < 0.45 ? AMBER : COOL;
-  const glow = (v: number) => 0.045 + 0.3 * Math.exp(-v * 3.4);
+  // A bare wall needs less than ribs and louvres that stand before it.
+  const strength = d.crown === 'wall' ? 0.4 : 1;
+  const glow = (v: number) => strength * (0.045 + 0.3 * Math.exp(-v * 3.4));
   const deep = crownDeep(f);
   body(w, k);
   const [x0, x1] = piers(w, f, 0.3, deep, 0.3);
   const [wide, y1] = [x1 - x0, field!.y1];
   const on = d.gesture === 'crown';
-  if (on) washed(w, Mat.plaster, color, Math.max(2, Math.round(wide / 0.8)), 6, (u, v) => [x0 + wide * u, y1 * v, -deep], [0, 0, 1], (u, v) => glow((y1 * v) / top) * (0.8 + 0.2 * Math.cos(u * Math.round(wide / 1.6) * Math.PI * 2)), [wide, y1]);
+  if (on) washed(w, Mat.plaster, shade(color, -0.45), Math.max(2, Math.round(wide / 0.8)), 6, (u, v) => [x0 + wide * u, y1 * v, -deep], [0, 0, 1], (u, v) => glow((y1 * v) / top) * (0.8 + 0.2 * Math.cos(u * Math.round(wide / 1.6) * Math.PI * 2)), [wide, y1]);
   else if (d.crown === 'wall') clad(w, f, [x0, 0, x1, y1], -deep, c.rnd(790));
   else dark(w).rect(x0, 0, x1, y1, -deep);
+  if (on && d.crown === 'wall') {
+    // Joints of the panels the light falls on.
+    dark(w);
+    for (const v of [0.34, 0.7]) w.rect(x0, y1 * v, x1, y1 * v + 0.03, -deep + 0.02);
+    const n = modules(x0, x1, 1.3);
+    for (let i = 1; i < n; i++) w.rect(x0 + (wide * i) / n - 0.015, 0.36, x0 + (wide * i) / n + 0.015, y1, -deep + 0.02);
+  }
+  // Set out by eye: no two fields between the uprights are equally wide.
+  const upright = (n: number, i: number, half: number) => {
+    const [r, s] = [wallRnd(c.cell, c.wall.edge, 680 + i), wallRnd(c.cell, c.wall.edge, 700 + i)];
+    const x = x0 + (wide * (i + 0.7 * (r - 0.5))) / n;
+    return [x - half * (0.6 + s), x + half * (0.6 + s)] as const;
+  };
   if (d.crown === 'louvre') {
     metal(w, k);
-    const n = modules(x0, x1, 2);
+    const n = modules(x0, x1, 1.1 + 0.8 * d.b.rnd(161));
     louvres(w, x0, x1, 0.4, y1, 0.12, 0.34);
-    for (let i = 1; i < n; i++) w.box(x0 + (wide * i) / n - 0.05, 0.3, -deep, x0 + (wide * i) / n + 0.05, y1, 0.16, 'ktb');
+    body(w, k);
+    const half = 0.05 + 0.12 * d.b.rnd(162);
+    for (let i = 1; i < n; i++) rib(w, ...upright(n, i, half), 0.3, y1, -deep, 0.2, 0.02);
   } else if (d.crown === 'ribs') {
     body(w, k);
     const n = modules(x0, x1, 1.05);
-    for (let i = 1; i < n; i++) rib(w, x0 + (wide * i) / n - 0.09, x0 + (wide * i) / n + 0.09, 0.2, y1, -deep, 0.3, 0.025);
+    for (let i = 1; i < n; i++) rib(w, ...upright(n, i, 0.09), 0.2, y1, -deep, 0.3, 0.025);
   }
   // Trough that hides the lamps.
   body(w, k);
   course(w, p, 0, 0.36, -deep, 0.44, { left: f.endL, right: f.endR });
-  if (on && c.opposite > 9 && c.wall.edge % 2 === 0) w.light('rect', p.w / 2, 0.5, 0.5, { color, power: 160, w: wide * 0.8, h: 0.3, dir: [0, 0.8, -0.6], shadow: 0.5 });
+  if (on && c.opposite > 9 && c.wall.edge % 2 === 0) w.light('rect', p.w / 2, 0.5, 0.5, { color, power: 160 * strength, w: wide * 0.8, h: 0.3, dir: [0, 0.8, -0.6], shadow: 0.5 });
 }
 
 /** Fronts that carry the owner's mark, one to a side: on every building where it is lit, on few where it is bare metal. */

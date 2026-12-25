@@ -55,7 +55,7 @@ export function groundFloor(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
     });
   const curved = arc < a - 0.5;
   const blocks = (u0: number, u1: number, y0: number, y1: number, seed: number) =>
-    hole(u0, u1, y0, y1, 0.14, (q) => {
+    !k.blocks ? small(u0, u1, y0, y1, seed, true) : hole(u0, u1, y0, y1, 0.14, (q) => {
       w.stream('core').surface(Mat.glassBlock, 0xffc890, { seed, wear: 0.6 });
       sweep(w, q, [y0, -0.08, y1, -0.08]);
     });

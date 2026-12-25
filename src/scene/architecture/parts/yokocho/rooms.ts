@@ -206,7 +206,7 @@ const strip: Draw = (w, c, o, lot) => {
   const span = whole.x1 - whole.x0;
   // Every other bar in a tower has put in sashes of its own.
   const n = Math.max(o.kind === 'stage' ? 1 : 2, Math.round(span / (lot.tower && o.tenant.r(25) < 0.7 ? 0.6 + 1.9 * o.tenant.r(26) : 0.65 + 0.6 * lot.rnd(70))));
-  const joint = joints(whole, n, lot.tower && o.tenant.r(28) < 0.7 ? 2 * o.tenant.r(29) : 0, (i) => o.tenant.r(40 + i));
+  const joint = joints(whole, n, lot.tower && o.tenant.r(28) < 0.85 ? 0.8 + 3 * o.tenant.r(29) : 0, (i) => o.tenant.r(40 + i));
   const { frame, seed, wear } = lookOf(o, lot);
   const [dyed, tolet] = [did(o, 'dyed'), did(o, 'tolet')];
   const shop = lot.tower && o.y0 < 0.7 && o.tenant.r(27) < 0.5;
@@ -226,6 +226,10 @@ const strip: Draw = (w, c, o, lot) => {
   for (let i = 1; i < n; i++) {
     const x = joint[i]!;
     if (x > o.x0 + 0.02 && x < o.x1 - 0.02) w.box(x - 0.025, o.y0, z - o.reveal, x + 0.025, o.y1, z - o.reveal + 0.07, 'ktb');
+  }
+  if (lot.tower && o.tenant.r(38) < 0.5) {
+    const y = lerp([o.y0, o.y1], o.tenant.r(39) < 0.6 ? 0.7 + 0.12 * o.tenant.r(37) : 0.25 + 0.15 * o.tenant.r(37));
+    w.box(o.x0, y - 0.025, z - o.reveal, o.x1, y + 0.025, z - o.reveal + 0.06, 'klr');
   }
   lettered(w, c, o, z - o.reveal + 0.02);
   if (dyed) w.emit((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, z + 0.4, filmOf(dyed, lot), 1.2);

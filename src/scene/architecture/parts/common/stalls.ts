@@ -272,7 +272,7 @@ const kiosk: Frame = {
     w.surface(Mat.timber, 0x4a3a2c, { wear: 0.6 });
     for (const y of BOARDS) w.box(-hw + 0.04, y - 0.025, 0.04, hw - 0.04, y, SHELF, 'klr');
     w.stream('core').surface(Mat.neon, FLUORESCENT, { glow: 0.55 }).tube([[-0.6, high - 0.08, 0.75], [0.6, high - 0.08, 0.75]], 0.016, 6);
-    w.light('tube', 0, high - 0.12, 0.8, { color: FLUORESCENT, power: nits(0.55) * 3, along: [1, 0, 0], w: 1.2, h: 0.06, shadow: 0.8, mode: pick(21) < 0.12 ? 2 : 1 });
+    w.light('tube', 0, high - 0.12, 0.8, { color: FLUORESCENT, power: nits(0.55) * 3, along: [1, 0, 0], w: 1.2, h: 0.06, shadow: 0.8, mode: pick(21) < 0.12 ? 4 : 1 });
     wallSign(w, 'wide', pick(6), 0, high + 0.06, 0.44, 2, PARTY[Math.floor(pick(2) * 5)]!, 0.36, deep + 0.08);
     w.decal('stickers', -hw + 0.1, 0.3, -hw + 0.7, 0.8, deep + 0.002, { seed: pick(22) });
     // Its sides have been a notice board for years; the meter hangs on one of them.

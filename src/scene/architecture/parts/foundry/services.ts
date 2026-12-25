@@ -55,12 +55,12 @@ function pipeRack(w: MeshWriter, c: WallCtx, p: Panel, k: Look, y: number): void
   RACK.forEach((q, i) => {
     const seed = (c.level * 0.37 + i * 0.29) % 1;
     w.stream(i ? 'detail' : 'core');
-    pipe(w, seed).tube([...finish(c, p, false, y + q.y, q.z, q.r).reverse(), ...finish(c, p, true, y + q.y, q.z, q.r)], q.r, i ? 5 : 8);
+    pipe(w, seed).tube([...finish(c, p, false, y + q.y, q.z, q.r).reverse(), ...finish(c, p, true, y + q.y, q.z, q.r)], q.r, i ? 5 : 7);
     w.stream('detail');
     flange(w, p.w * (0.25 + 0.5 * ((seed * 5) % 1)), y + q.y, q.z, q.r);
   });
   steel(w, k);
-  const n = Math.max(2, Math.round(p.w / 2.1));
+  const n = Math.max(2, Math.round(p.w / 2.5));
   for (let i = 0; i < n; i++) {
     const x = (p.w * (i + 0.5)) / n;
     w.box(x - 0.035, y - 0.07, 0, x + 0.035, y, 0.62, '').box(x - 0.035, y, 0.02, x + 0.035, y + 0.78, 0.06).box(x - 0.03, y + 0.36, 0.05, x + 0.03, y + 0.385, 0.46, '');
@@ -95,7 +95,7 @@ export function fixtures(f: Bay): Part[] {
   });
   const add = (what: string, x0: number, x1: number, y0: number, y1: number) => out.push({ what, i: -1, x0, x1, y0, y1 });
   const free = !out.some((q) => q.what === 'duct' || q.what === 'cabin') && !drafted.features.some((q) => q.z > 0);
-  const walk = !f.street && walkLevel(shop, c.level) && !c.wall.walkOut && c.opposite > 4 && p.w > 2;
+  const walk = !f.street && walkLevel(shop, c.level) && c.above > 0 && !c.wall.walkOut && c.opposite > 4 && p.w > 2;
   if (free && walk) add('walkway', 0, p.w, -0.1, 1.1);
   else if (c.rise === 0 && !c.door && free && pipeLevel(shop, c.level) && c.opposite >= 4 && p.w >= 1.6) add('rack', 0, p.w, 2.2, 3.1);
   if (c.under > 1 && c.above > 0 && own(92) < 0.1 && c.opposite > 7 && c.rise === 0 && !c.door && free && !out.length && !pipeLevel(shop, c.level) && p.w > 3) add('hoist', p.w / 2 - 0.2, p.w / 2 + 0.2, h - 0.62, h);
@@ -188,8 +188,8 @@ function risers(w: MeshWriter, f: Bay, x: number, { from, to, r: own }: Feature<
 /** Wide sheet-metal duct with a collar at every joint: a blower at its foot, a cowl over the roof. */
 function duct(w: MeshWriter, c: WallCtx, k: Look, x: number, { to }: Feature<Kind>): void {
   const { h } = c;
-  const r = 0.4;
-  const z = r + 0.18;
+  const r = 0.34;
+  const z = r + 0.1;
   const first = c.under === 0;
   const y0 = first ? 1.15 : 0;
   const ends = c.level === to && c.above > 0;
@@ -202,13 +202,13 @@ function duct(w: MeshWriter, c: WallCtx, k: Look, x: number, { to }: Feature<Kin
   for (const y of [y0 + 0.5, h - 0.7]) w.box(x - r - 0.05, y, 0, x + r + 0.05, y + 0.07, z, 'k');
   if (first) {
     // Blower on its stand: a flat drum against the wall, the motor beside it.
-    w.push().translate(x, y0, 0.12).rotate('x', Math.PI / 2);
-    steel(w, k).cylinder(0, 0, 0, z + 0.2, r + 0.2, r + 0.2, 18, 'both').cylinder(0, z + 0.2, 0, z + 0.32, r * 0.62, r * 0.5, 14, 'none');
-    dark(w).cylinder(0, z + 0.24, 0, z + 0.25, r * 0.56, r * 0.56, 14, 'top');
+    w.push().translate(x, y0, 0.06).rotate('x', Math.PI / 2);
+    steel(w, k).cylinder(0, 0, 0, z + 0.14, r + 0.2, r + 0.2, 18, 'both').cylinder(0, z + 0.14, 0, z + 0.24, r * 0.62, r * 0.5, 14, 'none');
+    dark(w).cylinder(0, z + 0.17, 0, z + 0.18, r * 0.56, r * 0.56, 14, 'top');
     w.pop();
     steel(w, k);
     for (const s of [-0.42, 0.34]) w.box(x + s, 0, 0.16, x + s + 0.08, y0 - 0.3, 0.24, 'b').box(x + s, 0, z + 0.14, x + s + 0.08, y0 - 0.3, z + 0.22, 'b').box(x + s, 0.3, 0.24, x + s + 0.08, 0.38, z + 0.14, 'kf');
-    w.push().translate(x, y0 - 0.02, z + 0.32);
+    w.push().translate(x, y0 - 0.02, z + 0.25);
     w.stream('detail');
     for (let i = 0; i < 3; i++) w.rotate('z', Math.PI / 3).box(-r * 0.55, -0.008, 0, r * 0.55, 0.008, 0.014, 'k');
     w.stream('core').pop();

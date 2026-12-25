@@ -1,4 +1,4 @@
-import { Color, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, type Scene, type StorageTexture } from 'three/webgpu';
+import { Color, CustomBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, type Scene, type StorageTexture } from 'three/webgpu';
 import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, mix, smoothstep, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
@@ -67,7 +67,6 @@ export class Bursts {
     g.setAttribute('uv', quad.getAttribute('uv'));
     const make = (name: string) => {
       const a = new InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
-      a.setUsage(DynamicDrawUsage);
       g.setAttribute(name, a);
       return a;
     };

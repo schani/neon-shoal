@@ -16,7 +16,7 @@ export interface Look {
   wears: readonly Piece[];
   /** Added when it rains. A hood takes the place of an open coat and of a hat. */
   rain: readonly Piece[];
-  /** Length of the coat, 0 to 2, whether it is quilted (1) or has a belt (2), and how it is made (see coatCut). */
+  /** Length of the coat, 0 to 2, whether it has a belt, and how it is made (see coatCut). */
   long: number;
   form: number;
   cut: number;
@@ -86,9 +86,9 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   // Jackets, car coats, long ones.
   const long = r.pick([0, 0, 1, 1, 2]);
   const length = [r.range(0.3, 0.42), r.range(0.5, 0.72), r.range(0.86, 0.98)][long]!;
-  const [quilt, belt] = [long < 2 && r.chance(0.22), long > 0 && r.chance(0.35)];
-  const form = (quilt ? 1 : 0) + (belt ? 2 : 0);
-  const cut = coatCut(length, { quilt, belt, tape: !belt && r.chance(0.2), piping: r.chance(0.16) });
+  const belt = long > 0 && r.chance(0.35);
+  const form = belt ? 1 : 0;
+  const cut = coatCut(length, { belt, tape: !belt && r.chance(0.2), piping: r.chance(0.16) });
   let hanging = false;
   if (free && !trade) {
     const courier = part === 'walker' && r.chance(0.025);
@@ -115,8 +115,8 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   if (part !== 'resident' && role !== 'chef' && r.chance(free ? 0.1 : 0.3)) wears.push('mask');
   const shelter = r.next();
   if (part === 'sailor') rain.push('hood');
-  else if (part === 'resident' || (free && !trade && !wears.includes('crate') && !wears.includes('guitar') && shelter < 0.5)) rain.push('umbrella', r.chance(0.34) ? 'clearCanopy' : 'canopy');
-  else if (free && !trade && role !== 'veiled' && shelter < 0.8 && !wears.some((w) => w === 'crate' || w === 'pack' || w === 'sling' || w === 'guitar')) rain.push(sex === 'm' && !hat && !wears.includes('coat') && r.chance(0.5) ? 'clearHood' : 'hood');
+  else if (part === 'resident' || (free && !trade && !wears.includes('crate') && !wears.includes('guitar') && shelter < 0.54)) rain.push('umbrella', r.chance(0.34) ? 'clearCanopy' : 'canopy');
+  else if (free && !trade && role !== 'veiled' && shelter < 0.8 && !wears.some((w) => w === 'crate' || w === 'pack' || w === 'sling' || w === 'guitar')) rain.push(sex === 'm' && !hat && !wears.includes('coat') && r.chance(0.65) ? 'clearHood' : 'hood');
   else if (free && !trade && !hanging && !wears.includes('cap') && shelter > 0.965) rain.push('cover');
   const wide = (r.next() + r.next() - 1) * 0.085;
   return {
@@ -126,7 +126,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
     breadth: 1 + wide - (role === 'teen' ? 0.05 : 0),
     stoop: old ? r.range(0.25, 1) : r.chance(0.08) ? r.range(0.1, 0.35) : 0,
     wears, rain, long, form, cut,
-    burden: { hanging, straps: wears.includes('straps') ? Hold.strap : wears.includes('sling') ? Hold.sling : 0 },
+    burden: { hanging, straps: wears.includes('straps') ? Hold.strap : wears.includes('sling') ? Hold.sling : 0, coat: coatOf([...wears, ...rain]) > 0 },
   };
 }
 const HANGING = new Set<Piece>(['bag', 'box', 'tote', 'sack']);

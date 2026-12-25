@@ -10,7 +10,7 @@ import type { N } from '../nodes';
 import { gatherLamps, shineLamps } from './deferred.wgsl';
 import { airLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
 import { LampShadows } from './lampShadows';
-import { type Light, LIFT, NIT, sound } from './light';
+import { boost, type Light, LIFT, NIT, sound } from './light';
 import { type Box, LightGrid, type Point } from './lightGrid';
 import { Veils } from './veils';
 
@@ -64,6 +64,8 @@ export interface Gathered {
   fill: N;
   flow: N;
   picks: N;
+  /** Reflections on the same grid, see `ReflectionPass`. */
+  mirrors: N;
 }
 
 /** Every direct light of the city, on the GPU. */
@@ -132,7 +134,7 @@ export class Lights {
     for (const [id, w] of this.waking) {
       const l = this.lights[id];
       const power = l ? wakeAt(G.time.value - w.since, w.seed) : 1;
-      if (l && power !== w.now) for (const [i, v] of [l.r, l.g, l.b].entries()) this.write(id, 4 + i, v * NIT * LIFT * power);
+      if (l && power !== w.now) for (const [i, v] of [l.r, l.g, l.b].entries()) this.write(id, 4 + i, v * NIT * LIFT * boost(l) * power);
       w.now = power;
       if (power === 1) this.waking.delete(id);
     }
@@ -155,8 +157,8 @@ export class Lights {
     const out: Emitter[] = [];
     for (const l of this.lights) {
       if (!l) continue;
-      const k = NIT * LIFT * mean(l);
-      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode === 3 ? 1 : l.mode, reach: l.range });
+      const k = NIT * LIFT * boost(l) * mean(l);
+      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode > 2 ? 1 : (l.mode as 0 | 1 | 2), reach: l.range });
     }
     return out;
   }
@@ -208,11 +210,11 @@ export class Lights {
     );
   }
 
-  /** Shader: light of the gathered lamps from a pixel of the full picture towards the eye. */
+  /** Shader: light of the gathered lamps from a pixel of the full picture towards the eye, see `shineLamps`. */
   shine(at: { pixel: N; shift: N; depth: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; surface: N }, g: Gathered): N {
     return (shineLamps as N)(
       at.pixel, at.shift, at.depth, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, ...lobe(at.rough, at.normal, at.view), clock, at.noise,
-      g.fill, g.flow, g.picks, at.surface, this.lamps,
+      g.fill, g.flow, g.picks, g.mirrors, at.surface, this.lamps,
     );
   }
 
@@ -262,10 +264,12 @@ export class Lights {
     const o = id * 24;
     const kind = KIND[l.kind];
     const area = kind > 1;
-    const k = NIT * LIFT;
+    const more = boost(l);
+    const k = NIT * LIFT * more;
     this.data.set([l.x, l.y, l.z, l.range, l.r * k, l.g * k, l.b * k, kind, ...l.dir, Math.cos(l.angle), ...l.along, l.w / 2, l.h / 2, l.mode, l.x * 1.3 + l.z, -1], o);
     if (!area) this.data[o + 16] = l.core ?? 0;
-    if (id < MAX_MOVING) this.data.set([l.x, l.y, l.z, 0], o + 20);
+    this.data[o + 23] = more;
+    if (id < MAX_MOVING) this.data.set([l.x, l.y, l.z], o + 20);
     else this.data.set(this.clearing(l), o + 20);
   }
 
