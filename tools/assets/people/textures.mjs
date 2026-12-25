@@ -229,6 +229,35 @@ function hairOf(px, size, body, map) {
   return near;
 }
 
+/** Stray bright and coloured pixels along cut-out hair take the colour of the strands around them. */
+function comb(px, w, h) {
+  const light = (i) => Math.max(px[i], px[i + 1], px[i + 2]);
+  let [sum, n] = [0, 0];
+  for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 200) [sum, n] = [sum + light(i), n + 1];
+  const usual = sum / Math.max(1, n);
+  const stray = (i) => px[i + 3] < 110 || light(i) > Math.max(60, usual * 1.6) || (light(i) > 60 && Math.min(px[i], px[i + 1], px[i + 2]) < light(i) * 0.25);
+  const from = Buffer.from(px);
+  const bad = Uint8Array.from({ length: w * h }, (_, k) => (stray(k * 4) ? 1 : 0));
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = y * w + x;
+      if (!bad[k] || !px[k * 4 + 3]) continue;
+      for (let r = 3; r < 30; r *= 2) {
+        const s = [0, 0, 0, 0];
+        for (let b = Math.max(0, y - r); b <= Math.min(h - 1, y + r); b++)
+          for (let a = Math.max(0, x - r); a <= Math.min(w - 1, x + r); a++) {
+            const j = b * w + a;
+            if (bad[j]) continue;
+            for (let c = 0; c < 3; c++) s[c] += from[j * 4 + c];
+            s[3]++;
+          }
+        if (!s[3]) continue;
+        for (let c = 0; c < 3; c++) px[k * 4 + c] = s[c] / s[3];
+        break;
+      }
+    }
+}
+
 /** `plain` paints out what is printed on the chest. Returns the tone of the skin. */
 export function bakeTextures(body, out, plain) {
   const { tex, tones } = body;
@@ -310,13 +339,14 @@ export function bakeTextures(body, out, plain) {
     write(px, size, size, name, [['.l', LARGE, quality], ['', SIZE, 62], ['.s', SMALL, 60]]);
   };
   const n = body.name;
-  for (const [t, part, name, quality] of [[tex.head, 1, 'head', 50], [tex.body, 0, 'body', 42]]) {
+  for (const [t, part, name, quality] of [[tex.head, 1, 'head', 42], [tex.body, 0, 'body', 34]]) {
     colour(t, part, pixels(t.normal, size).data, `${n}.${name}`, quality);
     relief(t, `${n}.${name}.n`, 47);
   }
   if (tex.extra.color) {
     const px = Buffer.from(pixels(tex.extra.color, SIZE).data);
     if (tex.hat) for (let i = 3; i < px.length; i += 4) px[i] = 255;
+    else comb(px, SIZE, SIZE);
     write(px, SIZE, SIZE, `${n}.extra`, [['', SIZE, 55], ['.s', SMALL, 55]]);
   }
   return tone;
