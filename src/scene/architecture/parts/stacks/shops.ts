@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { airCon, at, batten, doorUnit, downlight, face, FLUORESCENT, glazing, type Hole, holedWall, hood, mixColor, nook, roller, roomBehind, shade, steps, stockedShelves, TUNGSTEN, wallSign } from '../common';
+import { airCon, at, batten, doorLight, doorUnit, downlight, face, FLUORESCENT, glazing, type Hole, holedWall, hood, mixColor, nook, roller, roomBehind, shade, steps, stockedShelves, TUNGSTEN, wallSign } from '../common';
 import type { Block } from './building';
 
 export type Trade = 'stairs' | 'noodles' | 'grocer' | 'workshop' | 'window' | 'half' | 'shut' | 'plant' | 'lattice' | 'hatch' | 'parlour';
@@ -194,10 +194,9 @@ export const SHOPS: Record<Trade, Shop> = {
     nook(w, { ...h, y0: y, y1: top, z0: -0.06, depth: deep, wall: Mat.whiteTile, wallColor: 0xb3ad98, floor: Mat.steel, floorColor: 0x9a9c98 });
     w.surface(Mat.steel, 0xffffff, { wear: 0.7 }).box(h.x0 - 0.04, y - 0.04, -0.06, h.x1 + 0.04, y + 0.02, 0.3, 'k');
     stockedShelves(w, h.x0 + 0.1, h.x1 - 0.1, [1.6], -0.06 - deep, 0.22, (i) => r(100 + i), TINS);
-    // What there is, on strips of paper: over the shelf, along the lintel, on the riser.
+    // What there is, on strips of paper over the shelf and on the riser.
     for (let i = 0, x = h.x0 + 0.12; x < h.x1 - 0.2; i++, x += 0.16 + 0.1 * r(130 + i)) {
       if (r(140 + i) < 0.7) w.decal('poster', x, 1.98, x + 0.13, 2.3, -0.06 - deep, { seed: r(150 + i), tint: r(160 + i) < 0.25 ? 0xc8643c : 0xd6ceb8 });
-      if (r(170 + i) < 0.45) w.decal('poster', x, top - 0.27 - 0.1 * r(180 + i), x + 0.11, top + 0.02, -0.055, { seed: r(190 + i), tint: r(200 + i) < 0.3 ? 0xc89a40 : 0xd8ccaa });
     }
     if (r(12) < 0.6) w.decal('flyers', m - 0.45, 0.2, m + 0.4, 0.85, -0.06, { seed: r(13) });
     // Glass case on one end of the board, pots on the other.
@@ -216,7 +215,7 @@ export const SHOPS: Record<Trade, Shop> = {
   },
 
   /** Tiled front that gives nothing away: a door, a lamp, one high window. */
-  parlour(w, _c, h, f, r) {
+  parlour(w, c, h, f, r) {
     const width = h.x1 - h.x0;
     const left = r(1) < 0.5;
     const door: Hole = { x0: left ? h.x0 + 0.2 : h.x1 - 1.1, x1: left ? h.x0 + 1.1 : h.x1 - 0.2, y0: 0.02, y1: 2.12 };
@@ -229,8 +228,7 @@ export const SHOPS: Record<Trade, Shop> = {
     glazing(w, { x0: door.x0 + 0.2, x1: door.x1 - 0.2, y0: 1.3, y1: 1.9 }, -0.18, { frame: 0x3b3a38, seed: 0.9, glow: 0.05, mat: Mat.glassFrosted, wear: 0.5 });
     if (b - a > 0.6) glazing(w, high, -0.17, { frame: 0x3b3a38, seed: r(3), glow: r(3) < 0.5 ? 0.06 : 0, mat: Mat.glassFrosted, wear: 0.7 });
     const m = (door.x0 + door.x1) / 2;
-    w.prop('wall_lamp_bulkhead', m, 2.24, -0.05, { glow: 1 });
-    downlight(w, m, 2.2, 0.12, r(4) < 0.5 ? 0xff9a5a : TUNGSTEN, 70, 1.2, { shadow: 0.5, range: 5 });
+    doorLight(w, c, m, 2.36, -0.05, r(4), 70);
     if (width > 2 && r(5) < 0.6) w.prop(r(6) < 0.5 ? 'potted_plant_tall' : 'potted_plant_broad', (a + b) / 2, 0, 0.35, { seed: r(7), yaw: r(8) * 6 });
     w.anchor('door', m, 0, 0.8);
   },
@@ -239,7 +237,7 @@ export const SHOPS: Record<Trade, Shop> = {
   plant(w, c, h, f, r) {
     const m = (h.x0 + h.x1) / 2;
     const split = h.x0 + 0.95;
-    doorUnit(w, { ...h, x0: h.x0, x1: split - 0.05 }, mixColor(f.paint, 0x70706a, 0.3), r(1) < 0.5 ? FLUORESCENT : 0xffb46b, 0, 0.3);
+    doorUnit(w, c, { ...h, x0: h.x0, x1: split - 0.05 }, mixColor(f.paint, 0x70706a, 0.3), r(1), 0, 0.3);
     w.stream('core').surface(Mat.galvanised, 0x8d8a80, { wear: 0.9 });
     for (let y = 0.12; y < h.y1 - 0.05; y += 0.105) w.quad([split, y, -0.14], [h.x1, y, -0.14], [h.x1, y + 0.1, -0.24], [split, y + 0.1, -0.24]);
     w.surface(Mat.darkMetal, 0x0c0d0d).rect(split, 0, h.x1, h.y1, -0.3).box(split - 0.05, 0, -0.3, split, h.y1, -0.05, 'ktb');

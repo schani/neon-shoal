@@ -7,7 +7,7 @@ import {
   cableRun,
   type Choices,
   choose,
-  downlight,
+  doorLight,
   face,
   flagBanner,
   FLUORESCENT,
@@ -22,6 +22,7 @@ import {
   roller,
   roomBehind,
   shade,
+  sheltered,
   showsRoom,
   signBody,
   newSign,
@@ -34,7 +35,8 @@ import {
   wire,
 } from '../common';
 import { type Cover, noren, pent } from './eaves';
-import { casing, type House, houses, type Lot, lotOf, REVEAL, shell, timbers } from './house';
+import { lanternRow } from './hung';
+import { casing, houses, type Lot, lotOf, type Parcel, REVEAL, shell, timbers } from './house';
 
 type Trade = 'counter' | 'sliding' | 'bar' | 'shut' | 'back' | 'stairs' | 'kiosk' | 'glass';
 const TRADES: Choices<Trade> = [['sliding', 3], ['bar', 2.8], ['shut', 1.7], ['back', 1.2], ['stairs', 1.6], ['kiosk', 1.2], ['glass', 1.4]];
@@ -46,7 +48,7 @@ const RED = 0xd2452a;
 const DYES = [0x2f3d55, 0x6b2f28, 0xa39a86, 0x4a4238, 0x3f5148, 0x7a5a34] as const;
 
 interface Front {
-  h: House;
+  h: Parcel;
   trade: Trade;
   holes: Hole[];
 }
@@ -86,7 +88,7 @@ export function street(w: MeshWriter, c: WallCtx): void {
   let last: Cover | null = null;
   for (const f of fronts) {
     FRONTS[f.trade](w, c, f, timber, lot.paint);
-    last = canopy(w, c, f, timber, narrow, last);
+    last = canopy(w, c, f, lot, narrow, last);
   }
   const y = 2.86;
   if (c.crnd(41) < 0.85) cableRun(w, [[-c.ml * 0.07, y, 0.07], [c.w * (0.3 + 0.4 * c.frnd(e, 42)), y - 0.06, 0.07], [c.w + c.mr * 0.07, y, 0.07]], 4, c.crnd(43));
@@ -94,7 +96,7 @@ export function street(w: MeshWriter, c: WallCtx): void {
 }
 
 /** The openings a trade needs in this house. */
-function plan(h: House, trade: Trade): Front {
+function plan(h: Parcel, trade: Trade): Front {
   const [a, b] = [h.x0 + 0.14, h.x1 - 0.14];
   const width = b - a;
   const flip = h.r(21) < 0.5;
@@ -215,8 +217,7 @@ const FRONTS: Record<Trade, Draw> = {
     }
     // Lamp over the door, name beside it.
     if (h.s(34) < 0.8) {
-      w.prop('wall_lamp_shade', m, HEAD + 0.3, Math.max(0, h.z), { glow: 1, seed: r(34) });
-      downlight(w, m, HEAD + 0.18, Math.max(0, h.z) + 0.2, r(35) < 0.75 ? TUNGSTEN : 0xff6a4a, 70, 1.15, { shadow: 0.4, range: 5 });
+      doorLight(w, c, m, HEAD + 0.3, Math.max(0, h.z), r(34), 70);
     }
     w.anchor('door', m, 0, 0.7);
     menu(w, h, o, r);
@@ -325,7 +326,7 @@ const GOODS = [0xb0443a, 0xd0c8b0, 0x3f5a7a, 0x8a7a3c, 0x4a6a50, 0xe0d8c8] as co
 const BOTTLES = [0x3a2a1c, 0x24402e, 0x8a8f86, 0x5a3a1e, 0x2c3a44, 0xb0a680, 0x6a2a22] as const;
 
 /** What is on tonight: a lit case, a flag at the kerb, or bills pasted over bills. */
-function menu(w: MeshWriter, h: House, o: Hole, r: (k: number) => number): void {
+function menu(w: MeshWriter, h: Parcel, o: Hole, r: (k: number) => number): void {
   const right = h.x1 - o.x1 > o.x0 - h.x0;
   const [a, b] = right ? [o.x1 + 0.1, h.x1 - 0.1] : [h.x0 + 0.1, o.x0 - 0.1];
   if (b - a < 0.45) return;
@@ -335,7 +336,7 @@ function menu(w: MeshWriter, h: House, o: Hole, r: (k: number) => number): void 
 }
 
 /** Crates, gas, bicycles, plants in fish boxes: everything that does not fit indoors, clear of the door. */
-function clutter(w: MeshWriter, c: WallCtx, h: House, door: Hole | null): void {
+function clutter(w: MeshWriter, c: WallCtx, h: Parcel, door: Hole | null): void {
   if (c.opposite < 2.5) return;
   const right = !door || h.x1 - door.x1 > door.x0 - h.x0;
   const [a, b] = door ? (right ? [door.x1 + 0.08, h.x1 - 0.05] : [h.x0 + 0.05, door.x0 - 0.08]) : [h.x0 + 0.1, h.x1 - 0.1];
@@ -361,8 +362,9 @@ function clutter(w: MeshWriter, c: WallCtx, h: House, door: Hole | null): void {
 }
 
 /** The front's own little roof, its lanterns, its name. */
-function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, timber: number, narrow: boolean, last: Cover | null): Cover | null {
+function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, lot: Lot, narrow: boolean, last: Cover | null): Cover | null {
   const r = h.r;
+  const { timber } = lot;
   const z = Math.max(0, h.z);
   const awake = trade === 'counter' || trade === 'sliding' || trade === 'stairs';
   const m = (h.x0 + h.x1) / 2;
@@ -373,8 +375,10 @@ function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, timber: n
   const y = Math.max(HEAD + 0.5, (holes[0]?.y1 ?? 0) + 0.36, 2.56 + drop) + r(81) * 0.12;
   const [a, b] = [h.x0 + 0.05 + 0.15 * r(90), h.x1 - 0.05 - 0.15 * r(91)];
   if (cover) pent(w, a, b, y, reach, drop, cover, cover === 'tiles' ? 0x6a6e72 : cover === 'tin' ? (r(83) < 0.5 ? 0xffffff : 0x6f7a74) : mixColor(DYES[Math.floor(r(84) * DYES.length)]!, 0x807868, 0.25), timber, r(83), z);
+  if (cover) sheltered(w, a, b);
   const under = cover ? y - drop - 0.1 : HEAD + 0.35;
-  if (awake && !narrow) {
+  if (cover && !narrow && trade !== 'shut' && r(109) < 0.42) lanternRow(w, a + 0.08, b - 0.08, y - drop + 0.02, z + reach + 0.06, (k) => r(200 + k), lot, true);
+  else if (awake && !narrow) {
     const n = 1 + Math.floor(r(85) * 2.4);
     const color = r(86) < 0.62 ? RED : 0xffcf94;
     for (let i = 0; i < n; i++) {

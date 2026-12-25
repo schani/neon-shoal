@@ -6,7 +6,7 @@ import type { Chart } from './routes';
 export class Airship {
   private craft: Vehicle | null = null;
   private angle = 0.6;
-  private readonly radius = new Spring(170);
+  private readonly radius = new Spring(320);
   private readonly height = new Spring(80);
   private readonly climb = new Spring();
 
@@ -26,7 +26,12 @@ export class Airship {
       this.craft = null;
       return;
     }
-    const r = this.radius.update(Math.max(150, chart.radius * 2.1), dt, 0.3);
+    // Passes behind the camera, never between it and the town.
+    const { x: ex, z: ez } = engine.camera.position;
+    const eye = Math.hypot(ex - chart.cx, ez - chart.cz);
+    const near = Math.cos(Math.atan2(ez - chart.cz, ex - chart.cx) - this.angle) > 0.6;
+    const lap = Math.max(150, chart.radius * 2.1);
+    const r = this.radius.update(near && eye > lap * 0.5 ? Math.max(lap, eye + 90) : lap, dt, 0.3);
     const over = this.height.update(Math.max(60, chart.height * 0.9 + 24), dt, 0.3);
     this.angle += (dt * 1.6) / r;
     const x = chart.cx + Math.cos(this.angle) * r;

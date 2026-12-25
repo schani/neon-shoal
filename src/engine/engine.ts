@@ -15,6 +15,7 @@ import type { N } from './nodes';
 import { Pipeline, type Quality } from './pipeline/pipeline';
 import { ambientOcclusion, hybridReflection } from './pipeline/screenLight';
 import { Props } from './props/props';
+import { ask, patience, type Trouble } from './pulse';
 import { CityGeometry } from './scene-gpu/cityGeometry';
 import { Views } from './scene-gpu/views';
 import { Sky } from './sky/sky';
@@ -47,6 +48,8 @@ const WANTED_LIMITS = [
 
 /** Part ids beyond the town's own, for animated geometry that is not a room. The first one is the room count. */
 export const SPARE_PARTS = 8192;
+/** Seconds the slowest chip may take over a few shaders. */
+const COMPILE = 120;
 
 /** Facade over the GPU and audio. The scene layer talks to this and nothing below it. */
 export class Engine {
@@ -76,6 +79,9 @@ export class Engine {
   /** Assets the first frame waits for. */
   readonly loading: Promise<unknown>[] = [];
   readonly stats: EngineStats = { fps: 0, cpuMs: 0, gpuMs: 0, triangles: 0, drawCalls: 0 };
+
+  private frames = 0;
+  private silent = (_: boolean): void => {};
 
   private constructor(
     readonly renderer: WebGPURenderer,
@@ -109,16 +115,37 @@ export class Engine {
     this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.lights);
   }
 
-  static async create(canvas: HTMLCanvasElement, partCount: number): Promise<Engine> {
-    const { limits } = (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })) ?? {};
-    const requiredLimits = Object.fromEntries(WANTED_LIMITS.flatMap(([k, v]) => (limits ? [[k, Math.min(v, limits[k])]] : [])));
+  /** `tell` hears of trouble with the graphics chip, and null when it is over. */
+  static async create(canvas: HTMLCanvasElement, partCount: number, tell: (trouble: Trouble | null) => void): Promise<Engine> {
+    const silent = (on: boolean) => tell(on ? 'gpu-silent' : null);
+    const adapter = navigator.gpu && (await ask(navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }), silent));
+    if (!adapter) throw new Error('no-webgpu' satisfies Trouble);
+    const requiredLimits = Object.fromEntries(WANTED_LIMITS.map(([k, v]) => [k, Math.min(v, adapter.limits[k])]));
     const renderer = new WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', requiredLimits });
-    await renderer.init();
-    if (!(renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) throw new Error('no-webgpu');
+    await ask(renderer.init(), silent);
+    const { device } = renderer.backend as unknown as { device?: GPUDevice };
+    // Without a device three falls back to WebGL.
+    if (!device) throw new Error('gpu-silent' satisfies Trouble);
+    const lost = renderer.onDeviceLost.bind(renderer);
+    renderer.onDeviceLost = (info) => {
+      lost(info);
+      tell('gpu-lost');
+    };
     renderer.toneMapping = NoToneMapping;
     renderer.outputColorSpace = LinearSRGBColorSpace;
     renderer.shadowMap.enabled = true;
-    return new Engine(renderer, partCount);
+    const engine = new Engine(renderer, partCount);
+    engine.silent = silent;
+    void engine.attend(device);
+    return engine;
+  }
+
+  /** Until the first frames are out, make sure that the chip still answers. */
+  private async attend(device: GPUDevice): Promise<void> {
+    while (this.frames < 3) {
+      await ask(device.queue.onSubmittedWorkDone(), this.silent);
+      await new Promise((next) => setTimeout(next, 1000));
+    }
   }
 
   setQuality(q: Quality): void {
@@ -153,7 +180,11 @@ export class Engine {
   /** Compile every shader up front, so neither the first frame nor the first room stalls. Progress runs 0..1. */
   async warmup(onProgress: (progress: number) => void = () => {}): Promise<void> {
     await Promise.all(this.loading);
-    await this.pipeline.compile((done, total) => onProgress(done / total));
+    const { heard, stop } = patience(COMPILE, this.silent);
+    await this.pipeline.compile((done, total) => {
+      heard();
+      onProgress(done / total);
+    }).finally(stop);
     await this.texturesReady;
   }
 
@@ -196,6 +227,7 @@ export class Engine {
     this.weather.update(dt, this.camera);
     this.fleet.update(this.camera, this.renderer.domElement.height);
     this.pipeline.render(dt);
+    this.frames++;
     this.pipeline.endTiming(dt);
     const s = this.stats;
     s.cpuMs += (performance.now() - t0 - s.cpuMs) * 0.1;

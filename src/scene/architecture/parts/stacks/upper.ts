@@ -1,10 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { build, cageOver, coolerAt, type Feature, grilleOver, hoodOver, painted, pierced, type Rect, riser, type Slice } from '../../plan';
-import { airCon, arrises, band, barsUp, branch, buildingSign, cableRun, choose, type Choices, cloth, dish, flue, mixColor, overhead, shade, signFace, standpipe } from '../common';
+import { airCon, arrises, band, barsUp, branch, cableRun, choose, type Choices, cloth, dish, escape, escapes, fadedAd, flue, mixColor, overhead, shade, standpipe } from '../common';
 import { ledge } from '../common/ledges';
 import { type Block, blockOf, type Finish, standing, worn } from './building';
-import { escape, escapes } from './escape';
 import { balcony, dock, fin, gallery, loggia, oriel, ribbon, stairwell, terraceDoor } from './fronts';
 import { boxed, DUST, type Home, home, pick, poles, sheet, SHEETS, shelf, through } from './homes';
 import { awning, line, plate, rack, racked, tube, unit } from './hung';
@@ -63,10 +62,10 @@ export function upper(w: MeshWriter, c: WallCtx): void {
       shaft: (g) => shaft(w, c, g, f, tone),
       well: (g) => well(w, g, f, tone),
       box: (g) => hung(w, g),
-      escape: (g) => void (escapes(c, g) && escape(w, c, g, f)),
+      escape: (g) => void (escapes(c, g) && escape(w, c, g, f.paint)),
       rack: (g) => void (racked(c, g) && rack(w, c, g, f)),
       awning: (g) => awning(w, c, g, f),
-      mural: (g) => mural(w, c, g),
+      mural: (g) => fadedAd(w, c, g),
       render: (g) => {
         set(g.r(100) < 0.7 ? f.patch : { ...f.wall, color: shade(f.wall.color, (g.r(101) - 0.5) * 0.4) });
         pierced(w, g, flat(s), 0.003);
@@ -214,15 +213,6 @@ function hung(w: MeshWriter, { x0, x1, y0, y1, z, on, r }: Part): void {
     const x = x0 + 0.08 + ((x1 - x0 - 0.16) * i) / (n - 1);
     w.box(x - 0.035, y0 - 0.1, 0, x + 0.035, y0, z - 0.04, 'kt').tube([[x, y0 - z, 0.02], [x, y0 - 0.06, z - 0.12]], 0.022, 4);
   }
-}
-
-/** Advertisement on a bare wall, several floors tall, that outlived its trade. */
-function mural(w: MeshWriter, c: WallCtx, { whole, x0, x1, y0, y1, r }: Part): void {
-  const slot = buildingSign(c, 'tall', r(101), { kinds: ['painted'] });
-  const { aspect } = slot;
-  const height = Math.min(whole.y1 - whole.y0 - 0.5, (whole.x1 - whole.x0 - 0.2) / aspect);
-  const [l, b] = [(whole.x0 + whole.x1 - height * aspect) / 2, whole.y0 + 0.2 + (whole.y1 - whole.y0 - height - 0.3) * r(100)];
-  signFace(w.stream('core'), slot, (s, t) => [l + height * aspect * s, b + height * t, 0.006], { glow: 0, wear: 0.9 }, [(x0 - l) / (height * aspect), (y0 - b) / height, (x1 - l) / (height * aspect), (y1 - b) / height]);
 }
 
 /** Pipes in the corners, cables, ducts and lines over the street. */

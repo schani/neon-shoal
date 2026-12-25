@@ -193,6 +193,32 @@ export function signStack(w: MeshWriter, seed: number, x: number, y0: number, y1
   }
 }
 
+/** Everybody in the house in one case standing out at x, a panel to a name; some are vacant. Returns its height. */
+export function signCase(w: MeshWriter, seed: number, x: number, y: number, floors: number, reach: number, z = 0, wish: SignWish = {}): number {
+  const [z0, z1, t] = [z + 0.2, z + reach, 0.12];
+  const each = (z1 - z0) / 4 + 0.02;
+  const top = y + floors * each;
+  const steel = seed < 0.5 ? 0x9a9a94 : 0x26292c;
+  w.stream('core').surface(Mat.metal, steel, { wear: 0.5 }).box(x - t, y - 0.03, z0 - 0.03, x + t, top + 0.03, z1 + 0.03, '');
+  for (const by of [y + 0.2, top - 0.2]) w.box(x - 0.03, by - 0.03, 0, x + 0.03, by + 0.03, z0, 'kf');
+  let lit = 0;
+  let brightest: SignSlot | null = null;
+  for (let i = 0; i < floors; i++) {
+    const slot = signSlot('wide', (seed + i * 0.6180339887498949) % 1, wish);
+    const vacant = (seed * 37.7 + i * 0.7548776662466927) % 1 < 0.16;
+    const [a, b] = [y + i * each + 0.012, y + (i + 1) * each - 0.012];
+    if (vacant) w.surface(Mat.plastic, 0xb8b5aa, { wear: 0.8 });
+    else w.surface(Mat.sign, 0xffffff, { glow: FULL, seed: (seed + i * 0.37) % 1 });
+    w.quad([x - t - 0.006, a, z0], [x - t - 0.006, a, z1], [x - t - 0.006, b, z1], [x - t - 0.006, b, z0], vacant ? undefined : slot.uv);
+    w.quad([x + t + 0.006, a, z1], [x + t + 0.006, a, z0], [x + t + 0.006, b, z0], [x + t + 0.006, b, z1], vacant ? undefined : slot.uv);
+    if (vacant) continue;
+    lit += slot.nits / floors;
+    if (!brightest || slot.nits > brightest.nits) brightest = slot;
+  }
+  if (brightest) for (const e of [-1, 1]) signGlow(w, { ...brightest, nits: lit }, x + e * (t + 0.03), (y + top) / 2, (z0 + z1) / 2, z1 - z0, top - y, FULL, [e, 0, 0]);
+  return top - y;
+}
+
 /** Menu or bill in a lit case on the wall, bottom centre at (x, y). */
 export function posterCase(w: MeshWriter, seed: number, x: number, y: number, height: number, z = 0, wish: SignWish = {}): void {
   const slot = signSlot('poster', seed, wish);
