@@ -117,14 +117,12 @@ export class MotionBlurPass {
     private readonly dof: DepthOfFieldPass,
   ) {
     this.source = input(source);
-    this.open = new Computed('Motion open', (here) => this.expose(here), { nearest: true });
-    this.smeared = new Computed('Motion smear', (here, pixel) => this.gather(here, pixel));
+    this.open = new Computed('Motion open', (here) => this.expose(here), { over: dof.spent[0] });
+    this.smeared = new Computed('Motion smear', (here, pixel) => this.gather(here, pixel), { over: dof.spent[1] });
   }
 
-  /** Internal size, then that of the output. */
-  resize(width: number, height: number, outWidth: number, outHeight: number): void {
-    this.open.resize(width, height);
-    this.smeared.resize(Math.max(2, outWidth >> 1), Math.max(2, outHeight >> 1));
+  resize(width: number, height: number): void {
+    for (const s of this.steps) s.resize(Math.max(2, width >> 1), Math.max(2, height >> 1));
   }
 
   /** Smear `image` next. Returns whether the shutter is open long enough. */
@@ -191,6 +189,7 @@ export class MotionBlurPass {
   }
 
   private at(at: N): N {
-    return texture(this.open.texture).load(ivec2(floor(at.mul(V.size)).clamp(vec2(0), V.size.sub(1)))).xyz;
+    const open: N = texture(this.open.texture);
+    return open.load(ivec2(floor(at.mul(vec2(open.size(int(0))))))).xyz;
   }
 }

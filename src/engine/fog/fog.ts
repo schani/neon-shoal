@@ -38,6 +38,11 @@ export class Fog {
     return color.mul(air.a).add(air.rgb);
   }
 
+  /** Light that this air adds (rgb), and the share it keeps (a). */
+  before(worldPos: N): N {
+    return this.between(worldPos, vec3(0));
+  }
+
   /** The same air for transparent materials to apply to their own colour. Falls back to plain height fog in the sea's mirror. */
   transparent(color: N, worldPos: N): N {
     const eye: N = cameraPosition;

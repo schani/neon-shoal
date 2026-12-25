@@ -2,7 +2,8 @@ import type { ExternalTexture } from 'three/webgpu';
 import { createBaked, pipelines } from '../bake';
 import { bend, NEON_DRAWINGS, NEON_SHEET } from './figures';
 
-const SIZE = 512;
+/** Texels across a drawing. It hangs high: from the closest one can stand, more would not show. */
+export const NEON_TEXELS = 384;
 /** Distance over which the stored value falls to 1/e, as a share of the square. */
 export const NEON_FALL = 0.03;
 
@@ -11,7 +12,7 @@ const code = /* wgsl */ `
 @group(0) @binding(1) var<storage, read> spans: array<vec2u>;
 @group(0) @binding(2) var sheet: texture_storage_2d_array<rgba8unorm, write>;
 @compute @workgroup_size(8, 8) fn draw(@builtin(global_invocation_id) id: vec3u) {
-  let p = (vec2f(id.xy) + 0.5) / ${SIZE}.0; var v = vec4f(0);
+  let p = (vec2f(id.xy) + 0.5) / ${NEON_TEXELS}.0; var v = vec4f(0);
   for (var c = 0u; c < 4u; c++) {
     let span = spans[id.z * 4u + c]; var best = 1e3;
     for (var i = span.x; i < span.y; i++) {
@@ -26,7 +27,7 @@ const code = /* wgsl */ `
 /** How far the closest tube of each group is, for all drawings. */
 export function neonField(device: GPUDevice): { map: ExternalTexture; ready: Promise<void> } {
   const { places, layers } = NEON_SHEET;
-  const { gpu, map } = createBaked(device, 'neon figures', SIZE, SIZE, layers, true, false);
+  const { gpu, map } = createBaked(device, 'neon figures', NEON_TEXELS, NEON_TEXELS, layers, true, false);
   const lines: number[] = [];
   const spans = new Uint32Array(layers * 8);
   NEON_DRAWINGS.forEach(({ kind, groups }, i) => {
@@ -49,7 +50,7 @@ export function neonField(device: GPUDevice): { map: ExternalTexture; ready: Pro
     const pass = encoder.beginComputePass();
     pass.setPipeline(draw!);
     pass.setBindGroup(0, device.createBindGroup({ layout: draw!.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: drawn } }, { binding: 1, resource: { buffer: where } }, { binding: 2, resource: gpu.createView({ dimension: '2d-array', mipLevelCount: 1 }) }] }));
-    pass.dispatchWorkgroups(SIZE / 8, SIZE / 8, layers);
+    pass.dispatchWorkgroups(NEON_TEXELS / 8, NEON_TEXELS / 8, layers);
     pass.end();
     device.queue.submit([encoder.finish()]);
     drawn.destroy();

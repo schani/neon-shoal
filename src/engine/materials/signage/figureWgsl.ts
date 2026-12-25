@@ -1,6 +1,6 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { commonWgsl } from '../wgsl/common';
-import { NEON_FALL } from './figureField';
+import { NEON_FALL, NEON_TEXELS } from './figureField';
 import { BAND_STEPS, GLASS, NEON_DRAWINGS, NEON_HOOP, NEON_SHEET, ROD_STEP, STAND } from './figures';
 import { signWgsl } from './signWgsl';
 
@@ -45,7 +45,7 @@ fn neonArt(N: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: vec2f, dx: v
   } else {
     let info = NEON_LAYERS[art]; let layer = info & 255u; let steps = (info >> 8u) & 15u; let band = (info & 4096u) != 0u;
     let half_ = more / ${2 * BAND_STEPS}.0; let shift = select(vec2f(0), vec2f(half_, 0.0), band);
-    let e = 1.0 / 512.0; let at = uv + shift; let here = neonField(at, layer, sheet, sheetS);
+    let e = 1.0 / ${NEON_TEXELS}.0; let at = uv + shift; let here = neonField(at, layer, sheet, sheetS);
     gx = neonField(at + vec2f(e, 0.0), layer, sheet, sheetS) - here; gy = neonField(at + vec2f(0.0, e), layer, sheet, sheetS) - here;
     d = here; wall = max(neonField(behind + shift, layer, sheet, sheetS), vec4f(select(0.0, abs(behind.x) - half_, band)));
     step_ = u32(floor(time / (0.45 + 0.6 * own) + own * 9.0)) % max(steps, 1u);

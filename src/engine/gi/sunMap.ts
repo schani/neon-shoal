@@ -22,6 +22,7 @@ export class SunMap {
     this.depth.type = FloatType;
     this.depth.format = RedFormat;
     this.depth.minFilter = this.depth.magFilter = NearestFilter;
+    this.depth.generateMipmaps = false;
     this.depth.name = 'gi.sunMap';
     this.kernel = Fn(() => {
       const px: N = uvec2(instanceIndex.mod(SIZE), instanceIndex.div(SIZE)).toConst();

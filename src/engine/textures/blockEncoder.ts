@@ -59,21 +59,22 @@ struct Job { planes: f32, flip: f32, cutout: f32, glow: f32 }
 
 const ENCODE_WGSL = /* wgsl */ `
 ${COMMON}
-/** row: the first one of blocks. */
+/** size: width | height << 16. row: the first one of blocks. */
 struct Level { size: u32, offset: u32, stride: u32, row: u32 }
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var<storage, read_write> out: array<u32>;
 @group(0) @binding(2) var<uniform> level: Level;
 @group(0) @binding(3) var smooth_: sampler;
 
+fn extent() -> vec2u { return vec2u(level.size & 0xffffu, level.size >> 16u); }
 fn texel(p: vec2u) -> vec4f {
-  let c = clamp(textureLoad(src, min(p, vec2u(level.size - 1u)), 0), vec4f(0), vec4f(1));
+  let c = clamp(textureLoad(src, min(p, extent() - 1u), 0), vec4f(0), vec4f(1));
   if (KIND == 0u) { return vec4f(toSrgb(c.rgb), c.a); }
   return c;
 }
 /** Where a corner of a texel lies in a picture that is smaller than the level. */
 fn between(p: vec2f) -> vec4f {
-  let c = clamp(textureSampleLevel(src, smooth_, p / f32(level.size), 0.0), vec4f(0), vec4f(1));
+  let c = clamp(textureSampleLevel(src, smooth_, p / vec2f(extent()), 0.0), vec4f(0), vec4f(1));
   if (KIND == 0u) { return vec4f(toSrgb(c.rgb), c.a); }
   return c;
 }
@@ -202,10 +203,10 @@ fn store(id: vec2u) {
 @compute @workgroup_size(8, 8) fn encode(@builtin(global_invocation_id) g: vec3u) {
   let id = g.xy + vec2u(0u, level.row);
   if (PLAIN) {
-    if (any(id >= vec2u(level.size))) { return; }
+    if (any(id >= extent())) { return; }
     out[level.offset + id.y * level.stride + id.x] = pack4x8unorm(texel(id)); return;
   }
-  if (any(id >= vec2u((level.size + 3u) / 4u))) { return; }
+  if (any(id >= (extent() + 3u) / 4u)) { return; }
   for (var y = 0u; y < 4u; y++) { for (var x = 0u; x < 4u; x++) { px[y * 4u + x] = texel(id * 4u + vec2u(x, y)); } }
   if (KIND <= 1u) { bc7(); } else { bc4(0); if (KIND == 2u) { bc4(1); } }
   store(id);
@@ -215,10 +216,10 @@ fn store(id: vec2u) {
 @compute @workgroup_size(8, 8) fn stretch(@builtin(global_invocation_id) g: vec3u) {
   let id = g.xy + vec2u(0u, level.row);
   if (PLAIN) {
-    if (any(id >= vec2u(level.size))) { return; }
+    if (any(id >= extent())) { return; }
     out[level.offset + id.y * level.stride + id.x] = pack4x8unorm(between(vec2f(id) + 0.5)); return;
   }
-  if (any(id >= vec2u(level.size / 4u))) { return; }
+  if (any(id >= extent() / 4u)) { return; }
   let o = vec2f(id * 4u) + 0.5; let a = between(o); let b = between(o + vec2f(3, 0)); let c = between(o + vec2f(0, 3)); let d = between(o + 3.0);
   for (var i = 0u; i < 16u; i++) { let t = vec2f(vec2u(i & 3u, i >> 2u)) / 3.0; px[i] = mix(mix(a, b, t.x), mix(c, d, t.x), t.y); }
   if (KIND <= 1u) { ramp(); } else { bc4(0); if (KIND == 2u) { bc4(1); } }
@@ -324,7 +325,7 @@ export class BlockEncoder {
     new Float32Array(table.buffer).set([planes, flipY ? 1 : 0, cutout ? 1 : 0, glow ? 1 : 0]);
     jobs.forEach(({ level, from }, i) => {
       const { w, at, stride } = levels[level]!;
-      table.set([w, at, stride, from], ((i + 1) * slot) / 4);
+      table.set([w | (w << 16), at, stride, from], ((i + 1) * slot) / 4);
     });
     const uniforms = device.createBuffer({ size: table.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(uniforms, 0, table);
@@ -360,6 +361,43 @@ export class BlockEncoder {
     device.queue.submit([encoder.finish()]);
     src.destroy();
     uniforms.destroy();
+  }
+
+  /** A compressed copy of a finished picture, with its layers and mips; where the GPU has no such formats, the picture itself. */
+  async pack(from: GPUTexture, kind: 'mask' | 'normal' | 'gray'): Promise<GPUTexture> {
+    const { device } = this;
+    if (!canCompress(device)) return from;
+    const { encode } = await this.prepare(kind);
+    const { label, width, height, depthOrArrayLayers: layers, mipLevelCount } = from;
+    const to = device.createTexture({ label, size: [width, height, layers], format: arrayFormat(device, kind), mipLevelCount, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    const words = FORMATS[kind].bytes / 4;
+    let size = 0;
+    const levels = Array.from({ length: mipLevelCount }, (_, i) => {
+      const [w, h] = [Math.max(1, width >> i), Math.max(1, height >> i)];
+      const [x, y] = [Math.ceil(w / 4), Math.ceil(h / 4)];
+      const stride = Math.ceil((x * words) / 64) * 64;
+      const at = size;
+      size += stride * y;
+      const level = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(level, 0, new Uint32Array([w | (h << 16), at, stride, 0]));
+      return { x, y, at, stride, level };
+    });
+    const blocks = device.createBuffer({ size: size * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const encoder = device.createCommandEncoder({ label: `${label}, compressed` });
+    for (let layer = 0; layer < layers; layer++) {
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(encode);
+      levels.forEach(({ x, y, level }, i) => {
+        const view = from.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: i, mipLevelCount: 1 });
+        pass.setBindGroup(0, device.createBindGroup({ layout: encode.getBindGroupLayout(0), entries: [view, { buffer: blocks }, { buffer: level }].map((resource, binding) => ({ binding, resource })) }));
+        pass.dispatchWorkgroups(Math.ceil(x / 8), Math.ceil(y / 8));
+      });
+      pass.end();
+      levels.forEach(({ x, y, at, stride }, i) => encoder.copyBufferToTexture({ buffer: blocks, offset: at * 4, bytesPerRow: stride * 4, rowsPerImage: y }, { texture: to, mipLevel: i, origin: [0, 0, layer] }, [x * 4, y * 4, 1]));
+    }
+    device.queue.submit([encoder.finish()]);
+    for (const b of [blocks, ...levels.map((l) => l.level)]) b.destroy();
+    return to;
   }
 
   /** Give the working memory back until the next picture. */

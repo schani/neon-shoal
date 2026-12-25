@@ -1,4 +1,5 @@
-import type { PerspectiveCamera } from 'three/webgpu';
+import type { ExternalTexture, PerspectiveCamera, WebGPURenderer } from 'three/webgpu';
+import { swap } from '../materials/bake';
 import { BlockEncoder, type Turn } from './blockEncoder';
 import type { PictureAnswer, PictureAsk } from './decode.worker';
 import { Sight } from './sight';
@@ -168,6 +169,13 @@ export class PictureQueue {
       () => {},
     );
     return done;
+  }
+
+  /** Compress a picture made on the GPU. The original is gone afterwards. */
+  async pack(renderer: WebGPURenderer, map: ExternalTexture, kind: 'mask' | 'normal' | 'gray'): Promise<void> {
+    const from = map.sourceTexture as unknown as GPUTexture;
+    const to = await this.inTurn(() => this.encoder.pack(from, kind));
+    if (to !== from) swap(renderer, map, to);
   }
 
   private worst(): number {
