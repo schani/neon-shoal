@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { RoofCtx } from '../../context';
-import { centreFrame, cloth, floorDecal, FLUORESCENT, laundry, mixColor, parapet, shack, shade, SODIUM, stairHead, wire } from '../common';
+import { centreFrame, cloth, FLUORESCENT, laundry, mixColor, parapet, shack, shade, SODIUM, stairHead, wire } from '../common';
 import { family, slabColor } from './family';
 
 /** Another street on top: stair heads, tin shacks, tanks, a wood of aerials, washing. */
@@ -13,7 +13,7 @@ export function stacksRoof(w: MeshWriter, c: RoofCtx): void {
   const { hx, hz } = centreFrame(w, c.foot, c.y, Math.floor(r(0) * 4));
   const [ax, az] = [hx - 0.35, hz - 0.35];
   if (ax < 1.2 || az < 1.2) return;
-  floorDecal(w, 'patch', -ax + r(1) * ax, -az + r(2) * az, 1.5, 1.1, 0, { seed: r(3), tint: 0x3a3a3c });
+  w.groundDecal('patch', -ax + r(1) * ax, -az + r(2) * az, -ax + r(1) * ax + 1.5, -az + r(2) * az + 1.1, 0, { seed: r(3), tint: 0x3a3a3c });
 
   const plan = r(4);
   if (plan < 0.3) {

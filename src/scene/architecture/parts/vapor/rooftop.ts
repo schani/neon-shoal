@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoofCtx, RoomCtx } from '../../context';
-import { antenna, at, centreFrame, dish, edgeIn, edgeOut, openEdge, shade, shrunk, TUNGSTEN, ventPipe } from '../common';
+import { at, centreFrame, dish, edgeIn, edgeOut, openEdge, shade, shrunk, TUNGSTEN, ventPipe } from '../common';
 import { palm } from '../canopy/plants';
 import { steelLetters, wordWidth } from './letters';
 import { body, chrome, isVapor, lit, type Look, lookFor, steel, trim } from './look';
@@ -114,7 +114,7 @@ function plant(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number): void
   for (let i = 0; i < n; i++) w.prop('ac_condenser', hx - 0.5, 0.06, -hz + 0.6 + i * 1.05, { yaw: -Math.PI / 2, seed: c.rnd(8 + i), wear: 0.8 });
   w.run('pipe', [[hx - 0.8, 0.18, -hz + 0.2], [hx - 0.8, 0.18, hz - 0.2]], { seed: s, wear: 0.8 });
   if (c.rnd(12) < 0.6) ventPipe(w, 0.2, hz - 0.5, 0.9, 0.12, c.rnd(13) < 0.4, 0x8c8980);
-  if (c.rnd(14) < 0.4) antenna(w, -hx + 0.3, hz - 0.3, 2.6, c.rnd(15));
+  if (c.rnd(14) < 0.4) w.prop('antenna_tv', -hx + 0.3, 0, hz - 0.3, { yaw: c.rnd(15) * 6, wear: 0.7 });
   if (c.rnd(16) < 0.4) dish(w, -0.4, 0.5, hz - 0.2, 0.42, c.rnd(17) * 2 - 1);
 }
 
