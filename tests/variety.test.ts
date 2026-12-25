@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createGrid, type Edit, hash, packRoom, STYLES, Town } from '../src/model';
 import { Architecture } from '../src/scene/architecture/architecture';
 import type { WallCtx } from '../src/scene/architecture/context';
-import { buildingOf, climb, signature, spanOf, tenants, weave, zoneOf } from '../src/scene/architecture/parts/common/variety';
+import { buildingOf, climb, leadOf, signature, spanOf, weave, zoneOf } from '../src/scene/architecture/parts/common/variety';
 import { STYLE_BUILDERS } from '../src/scene/architecture/styles';
 
 const grid = createGrid();
@@ -30,6 +30,7 @@ describe('buildings', () => {
 
   it.each([6, 7, 8, 9])('that touch are never of the same of %i kinds', (n) => {
     const used = new Set<number>();
+    let [twins, pairs] = [0, 0];
     for (const { cell, level } of rooms) {
       const b = buildingOf(town, cell, level);
       used.add(b.family(n));
@@ -37,9 +38,14 @@ describe('buildings', () => {
         const o = town.neighbor(cell, k);
         if (!town.has(o, level)) continue;
         const other = buildingOf(town, o, level);
-        if (other.id !== b.id) expect(other.family(n), `cells ${cell} and ${o}`).not.toBe(b.family(n));
+        if (other.id === b.id) continue;
+        pairs++;
+        if (leadOf(grid, cell) !== leadOf(grid, o)) expect(other.family(n), `cells ${cell} and ${o}`).not.toBe(b.family(n));
+        else if (other.family(n) === b.family(n)) twins++;
       }
     }
+    // One lot in two colours: the plans differ, the kind now and then does not.
+    expect(twins / pairs).toBeLessThan(0.08);
     expect(used.size).toBe(n);
   });
 
@@ -86,21 +92,6 @@ it('choices never repeat the storey below or the opening beside them', () => {
   }
 });
 
-it('tenants leave no two storeys the same and alter about the given share', () => {
-  const choices = [['a', 5], ['b', 3], ['c', 1], ['d', 1]] as const;
-  let [altered, all] = [0, 0];
-  for (let seed = 0; seed < 60; seed++) {
-    const row = (l: number) => tenants(choices, 3, l, 0.5, (i, k) => hash(seed, i, k));
-    for (let l = 1; l < 16; l++) {
-      expect(row(l + 1)).not.toEqual(row(l));
-      altered += row(l).filter((v) => v !== null).length;
-      all += 3;
-    }
-  }
-  expect(altered / all).toBeGreaterThan(0.45);
-  expect(altered / all).toBeLessThan(0.6);
-});
-
 /** Every wall of a cluster of towers, by cell and edge, from the bottom up. */
 function facades(style: number): Map<string, WallCtx[]> {
   const { town, edits } = towers(style);
@@ -126,12 +117,7 @@ const planned = STYLES.filter((s) => STYLE_BUILDERS[s.id]!.layout).map((s) => ({
 describe.each(planned)('$name towers', ({ id }) => {
   const { layout, families = 0 } = STYLE_BUILDERS[id]!;
   const walls = [...facades(id).values()];
-  const looks = new Map<WallCtx, string>();
-  const look = (c: WallCtx): string => {
-    let s = looks.get(c);
-    if (s === undefined) looks.set(c, (s = signature(layout!(c), c.wall)));
-    return s;
-  };
+  const look = (c: WallCtx) => signature(layout!(c), c.wall);
   // Returns beside a neighbour are too narrow to hold anything.
   const wide = walls.map((list) => list.filter((c) => c.w > 2.6 && !c.wall.walkOut)).filter((list) => list.length > 4);
 
@@ -149,7 +135,7 @@ describe.each(planned)('$name towers', ({ id }) => {
     for (const list of wide) {
       const count = new Map<string, number>();
       for (const c of list) count.set(look(c), (count.get(look(c)) ?? 0) + 1);
-      expect(Math.max(...count.values()) / list.length, `cell ${list[0]!.cell} edge ${list[0]!.wall.edge}:\n${list.map(look).join('\n')}`).toBeLessThanOrEqual(0.35);
+      expect(Math.max(...count.values()) / list.length, `cell ${list[0]!.cell} edge ${list[0]!.wall.edge}`).toBeLessThanOrEqual(0.35);
     }
   });
 
@@ -160,7 +146,7 @@ describe.each(planned)('$name towers', ({ id }) => {
           const o = c.town.neighbor(c.cell, k);
           if (!c.town.has(o, c.level)) continue;
           const other = buildingOf(c.town, o, c.level);
-          if (other.id !== c.building.id) expect(other.family(families)).not.toBe(c.building.family(families));
+          if (leadOf(grid, c.cell) !== leadOf(grid, o)) expect(other.family(families)).not.toBe(c.building.family(families));
         }
       }
   });

@@ -36,7 +36,7 @@ const ribbon = (a: N, b: N, width: N, pixel: N, t: N, s: N): { clip: N; thin: N 
   const at: N = mix(pa, pb, t).toVar();
   const side: N = pb.sub(pa).cross(at).normalize();
   const px: N = at.z.negate().max(0.1).mul(pixel).toVar();
-  const w: N = max(width, px.mul(2.2)).toVar();
+  const w: N = max(width, px.mul(2.6)).toVar();
   return { clip: cameraProjectionMatrix.mul(vec4(at.add(side.mul(w.mul(s))), 1)), thin: width.div(w) };
 };
 

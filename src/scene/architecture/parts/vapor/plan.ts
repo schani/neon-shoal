@@ -1,6 +1,6 @@
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
-import { type Aspect, type Building, type Choices, choose, clearSpan, climb, type Extra, MURAL, type Piece, spanOf, tenants, weave, type Zone, zoneOf } from '../common';
+import { type Aspect, type Building, type Choices, choose, clearSpan, climb, type Extra, leadOf, MURAL, type Piece, spanOf, tenants, weave, type Zone, zoneOf } from '../common';
 import { type Look, lookFor } from './look';
 
 /** What stands in an opening. `slot`: glass running on into other storeys. `screen`: pierced block. `loggia`: a room open to the air. */
@@ -392,7 +392,7 @@ function features(s: Site, aspect: Aspect): Feature[] {
   const { building: b, wall } = s.c;
   const e = wall.edge;
   const tall = b.to - b.from + 1;
-  const main = aspect === 'front' && b.aspects.indexOf('front') === e && s.c.cell === b.home;
+  const main = aspect === 'front' && b.aspects.indexOf('front') === e && s.c.cell === leadOf(s.c.town.grid, s.c.cell);
   if (main && lined(b, s.k) && s.c.opposite > 6) {
     const [near, far] = [Math.max(s.near, s.a), Math.min(s.far, s.b)];
     const wide = Math.min(far - near, 2.4 + 2.2 * b.rnd(745));

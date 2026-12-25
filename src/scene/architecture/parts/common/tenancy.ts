@@ -4,6 +4,7 @@ import { mixColor } from './colors';
 import type { Hole } from './facade';
 import { cage, grille, hood } from './openings';
 import { airCon } from './services';
+import { type Choices, choose } from './variety';
 
 /** What a tenant adds to a window without touching the wall. */
 export type Extra = 'cage' | 'awning' | 'ac' | 'laundry' | 'dish' | 'grille' | 'blind' | 'paint';
@@ -59,4 +60,22 @@ export function extra(w: MeshWriter, kind: Extra, o: Hole, { paint, deep, r }: E
       w.stream('detail').surface(Mat.peelingPlaster, mixColor(paint, 0xb0ab9c, 0.35), { wear: 0.9 }).rect(a, l, o.x0, u, z).rect(o.x1, l, b, u, z).rect(o.x0, l, o.x1, o.y0 - 0.08, z).rect(o.x0, o.y1, o.x1, u, z);
     }
   }
+}
+
+/**
+ * What tenants did to the openings of a storey: null where all is as built, else one of `choices`, never that of the
+ * opening below or beside. `share` of them are altered, and at least one wherever the storey below is untouched.
+ */
+export function tenants<T>(choices: Choices<T>, count: number, level: number, share: number, roll: (i: number, level: number) => number): (T | null)[] {
+  let row: (T | null)[] = [];
+  for (let l = 1; l <= level; l++) {
+    const below = row;
+    row = [];
+    for (let i = 0; i < count; i++) row.push(roll(i, l) < share ? choose(choices, (roll(i, l) / share + roll(i, l + 57)) % 1, below[i], row[i - 1]) : null);
+    if (count && !below.some((v) => v !== null) && !row.some((v) => v !== null)) {
+      const i = Math.floor(roll(count, l) * count);
+      row[i] = choose(choices, roll(i, l + 57));
+    }
+  }
+  return row;
 }

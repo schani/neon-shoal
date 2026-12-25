@@ -1,5 +1,6 @@
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
+import { leadOf } from '../common';
 import type { Look } from './look';
 
 /** How far growth has got at a point of the outside wall, in world coordinates: 0 at its outline and below, 1 where it is thickest. */
@@ -25,13 +26,14 @@ const LEVEL = 3.4;
 export function rootsOf(c: WallCtx, k: Look): Root[] {
   const { building: b, town, level, wall } = c;
   const { quads, verts } = town.grid;
+  const home = leadOf(town.grid, c.cell);
   const ground = wall.y0 - (level - b.from) * LEVEL;
   const top = wall.y0 + (b.to - level + 1) * LEVEL;
   const roofed = c.above > b.to - level;
   const out: Root[] = [];
   for (let i = 0; i < 4; i++) {
-    const v = quads[b.home * 4 + i]!;
-    const next = quads[b.home * 4 + ((i + 1) % 4)]!;
+    const v = quads[home * 4 + i]!;
+    const next = quads[home * 4 + ((i + 1) % 4)]!;
     const t = 0.35 * hash(b.id, i, 71) * (hash(b.id, i, 72) < 0.5 ? 0 : 1);
     const [x, z] = [verts[v * 2]! + (verts[next * 2]! - verts[v * 2]!) * t, verts[v * 2 + 1]! + (verts[next * 2 + 1]! - verts[v * 2 + 1]!) * t];
     const r = (n: number) => hash(b.id, i, n, 73);

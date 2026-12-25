@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { RoofCtx, RoomCtx } from '../../context';
-import { centreFrame, edgeOut, laundry, parapet, shack, shade, shrunk, ventPipe } from '../common';
+import { centreFrame, edgeOut, laundry, leadOf, parapet, shack, shade, shrunk, ventPipe } from '../common';
 import { bed } from './facade';
 import { glazing } from './glass';
 import { concrete, drumTint, GROW, type Look, lookFor, PLAIN, rust } from './look';
@@ -12,7 +12,7 @@ type Use = (typeof USES)[number];
 /** What a roof is for. The cells of one building differ. */
 function roofUse(c: RoomCtx): Use {
   const { building: b } = c;
-  const other = c.cell === b.home ? 0 : 1 + Math.floor(c.crnd(47) * (USES.length - 1));
+  const other = c.cell === leadOf(c.town.grid, c.cell) ? 0 : 1 + Math.floor(c.crnd(47) * (USES.length - 1));
   return USES[(b.family(USES.length) + other) % USES.length]!;
 }
 

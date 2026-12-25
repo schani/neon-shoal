@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoofCtx, RoomCtx } from '../../context';
-import { at, buildingOf, centreFrame, dish, edgeIn, edgeOut, mixColor, openEdge, shade, shrunk, TUNGSTEN, ventPipe } from '../common';
+import { at, buildingOf, centreFrame, dish, edgeIn, edgeOut, leadOf, mixColor, openEdge, shade, shrunk, TUNGSTEN, ventPipe } from '../common';
 import { palm } from '../canopy/plants';
 import { steelLetters, wordWidth } from './letters';
 import { body, chrome, isVapor, lit, type Look, lookFor, panel, steel, trim } from './look';
@@ -15,7 +15,7 @@ type Use = (typeof USES)[number] | 'pool';
 function roofUse(c: RoomCtx, k: Look): Use {
   const { building: b } = c;
   if (k.rnd(80) < 0.24 && b.to > 1) return 'pool';
-  const other = c.cell === b.home ? 0 : 1 + Math.floor(c.crnd(47) * (USES.length - 1));
+  const other = c.cell === leadOf(c.town.grid, c.cell) ? 0 : 1 + Math.floor(c.crnd(47) * (USES.length - 1));
   return USES[(b.family(USES.length + 3) + other) % USES.length]!;
 }
 

@@ -9,12 +9,10 @@ import { type Grid, hash, type Town, type Wall } from '../../../../model';
 /** Rooms of one colour in one cell, storey upon storey, together with a neighbour or two that went up with them. */
 export interface Building {
   id: number;
-  /** Cell it started from; another cell of the building shares two of its corners. */
-  home: number;
   /** Lowest and highest of its storeys in this cell. */
   from: number;
   to: number;
-  /** Which of `n` ≥ 6 kinds it is. Buildings that touch are of different kinds. */
+  /** Which of `n` ≥ 6 kinds it is. Buildings that touch are of different kinds, but for some that share a lot in two colours. */
   family(n: number): number;
   /** Stable 0..1 values. */
   rnd(salt: number): number;
@@ -58,39 +56,49 @@ function lotsOf(grid: Grid): Lots {
     if (lead[c]! >= 0) continue;
     lead[c] = c;
     const t = hash(c, 812);
-    let more = t < 0.3 ? 0 : t < 0.68 ? 1 : 2;
-    for (let i = 0, k = Math.floor(hash(c, 813) * 4); i < 4 && more; i++) {
-      const n = neighbors[c * 4 + ((k + i) % 4)]!;
-      if (n < 0 || lead[n]! >= 0) continue;
-      lead[n] = c;
-      more--;
+    let more = t < 0.2 ? 0 : t < 0.6 ? 1 : 2;
+    const free = [0, 1, 2, 3].filter((k) => neighbors[c * 4 + k]! >= 0 && lead[neighbors[c * 4 + k]!]! < 0);
+    // A house grows sideways, along the straightest street it finds.
+    const best = (k: number) => straightness(grid, c, k) + 0.35 * hash(c, k, 813);
+    let k: number | undefined = free.sort((a, b) => best(b) - best(a))[0];
+    while (k !== undefined && more--) {
+      lead[neighbors[c * 4 + k]!] = c;
+      const across: number = (k + 2) % 4;
+      k = free.includes(across) ? across : undefined;
     }
   }
   known.set(grid, (lots = { lead, kinds: new Map() }));
   return lots;
 }
 
-/** A kind for every cell, such that neither touching cells nor touching lots share one. */
+/** 0..1: how well the walls of the cell beyond edge k run on from those of this one. */
+function straightness(grid: Grid, cell: number, k: number): number {
+  const { neighbors, neighborEdges } = grid;
+  const [n, e] = [neighbors[cell * 4 + k]!, neighborEdges[cell * 4 + k]!];
+  const along = (a: number, b: number): number => {
+    const [p, q] = [outward(grid, cell, a), outward(grid, n, b)];
+    return p[0] * q[0] + p[1] * q[1] > 0.955 ? 0.5 : 0;
+  };
+  return along((k + 3) % 4, (e + 1) % 4) + along((k + 1) % 4, (e + 3) % 4);
+}
+
+/** Two kinds for every lot, held by its lead, such that no two lots that touch share one. */
 function kindsOf(grid: Grid, n: number): Uint8Array {
   const lots = lotsOf(grid);
   const done = lots.kinds.get(n);
   if (done) return done;
   const { cellCount, neighbors, quads, vertCells } = grid;
-  // Cells across an edge must differ, cells across a corner should.
-  const must = Array.from({ length: cellCount }, () => new Set<number>());
-  const link = (a: number, b: number) => {
-    if (a !== b) must[a]!.add(b), must[b]!.add(a);
+  // Lots with a wall in common must differ, those that meet at a corner should.
+  const [must, near] = [0, 1].map(() => Array.from({ length: cellCount }, () => new Set<number>())) as [Set<number>[], Set<number>[]];
+  const link = (sets: Set<number>[], a: number, b: number) => {
+    if (a !== b) sets[a]!.add(b), sets[b]!.add(a);
   };
   for (let c = 0; c < cellCount; c++)
     for (let k = 0; k < 4; k++) {
       const o = neighbors[c * 4 + k]!;
-      if (o < 0) continue;
-      const [l, m] = [lots.lead[c]!, lots.lead[o]!];
-      link(c, o);
-      link(l, o);
-      link(l, m);
+      if (o >= 0) link(must, lots.lead[c]!, lots.lead[o]!);
+      for (const v of vertCells[quads[c * 4 + k]!]!) link(near, lots.lead[c]!, lots.lead[v]!);
     }
-  const near = must.map((s, c) => [0, 1, 2, 3].flatMap((k) => vertCells[quads[c * 4 + k]!]!).filter((o) => o !== c && !s.has(o)));
   const kinds = new Uint8Array(cellCount).fill(255);
   const cost = new Float32Array(n);
   const settle = (c: number, round: number): boolean => {
@@ -102,19 +110,30 @@ function kindsOf(grid: Grid, n: number): Uint8Array {
     kinds[c] = best;
     return cost[best]! < 40;
   };
-  for (let c = 0; c < cellCount; c++) settle(c, 0);
+  const leads = lots.lead.filter((l, c) => l === c);
+  for (const c of leads) settle(c, 0);
   for (let round = 1, wrong = true; wrong && round < 40; round++) {
     wrong = false;
-    for (let c = 0; c < cellCount; c++) {
+    for (const c of leads) {
       if (![...must[c]!].some((o) => kinds[o] === kinds[c])) continue;
       // Unsettle the quarrel's surroundings now and then, or it may never end.
       if (!settle(c, round)) for (const o of must[c]!) if (kinds[o] === kinds[c] && hash(o, round, 815) < 0.7) settle(o, round);
       wrong = true;
     }
   }
-  lots.kinds.set(n, kinds);
-  return kinds;
+  // Where a kind is left over, every other colour of a lot takes that one: a lot in two colours is two buildings.
+  const both = new Uint8Array(cellCount * 2);
+  for (const c of leads) both[c * 2] = both[c * 2 + 1] = kinds[c]!;
+  for (const c of leads) {
+    const free = Array.from({ length: n }, (_, i) => i).filter((i) => i !== kinds[c] && ![...must[c]!].some((o) => both[o * 2] === i || both[o * 2 + 1] === i));
+    if (free.length) both[c * 2 + 1] = free[Math.floor(hash(c, n, 816) * free.length)]!;
+  }
+  lots.kinds.set(n, both);
+  return both;
 }
+
+/** Cell whose building a cell joins when it has the same colour: itself, or a neighbour. Never changes. */
+export const leadOf = (grid: Grid, cell: number): number => lotsOf(grid).lead[cell]!;
 
 /** The first room of this colour under a room, without a gap or another colour between. */
 function footOf(town: Town, cell: number, level: number): number {
@@ -130,10 +149,10 @@ export function buildingOf(town: Town, cell: number, level: number): Building {
   const from = footOf(town, cell, level);
   let to = level;
   while (level > 0 && town.get(cell, to + 1) === room) to++;
-  const lead = lotsOf(grid).lead[cell]!;
-  const home = town.get(lead, from) === room ? lead : cell;
+  // Whether or not the lead stands yet, so that a house next door changes nothing here.
+  const home = leadOf(grid, cell);
   const rnd = (salt: number): number => hash(home, room, salt, 88);
-  return { id: home * 64 + room, home, from, to, family: (n) => kindsOf(grid, n)[home]!, rnd, aspects: aspectsOf(grid, cell, home, rnd) };
+  return { id: home * 64 + room, from, to, family: (n) => kindsOf(grid, n)[home * 2 + (room & 1)]!, rnd, aspects: aspectsOf(grid, cell, home, rnd) };
 }
 
 /** Outward direction of a cell's edge, xz. */
@@ -157,15 +176,15 @@ function aspectsOf(grid: Grid, cell: number, home: number, rnd: (salt: number) =
   }) as [Aspect, Aspect, Aspect, Aspect];
 }
 
-/** The zone a storey lies in: a base, runs of 1 to 6 storeys, a top. */
-export function zoneOf(b: Building, level: number): Zone {
+/** The zone a storey lies in: a base, runs of 1 to 6 storeys, a top. Building higher moves the top and nothing else. */
+export function zoneOf(b: Pick<Building, 'from' | 'to' | 'rnd'>, level: number): Zone {
   const tall = b.to - b.from + 1;
-  const foot = b.from + (tall > 5 && b.rnd(20) < 0.35 ? 1 : 0);
-  const crown = tall < 3 ? b.to + 1 : b.to - (tall > 6 ? Math.floor(b.rnd(21) * 2.6) : 0);
-  if (level <= foot) return { kind: 'base', index: 0, from: b.from, to: foot };
+  const foot = b.from + (b.rnd(20) < 0.35 ? 1 : 0);
+  const crown = tall < 3 ? b.to + 1 : b.to - (tall > 4 && b.rnd(21) < 0.4 ? 1 : 0);
   if (level >= crown) return { kind: 'top', index: 9, from: crown, to: b.to };
+  if (level <= foot) return { kind: 'base', index: 0, from: b.from, to: Math.min(foot, crown - 1) };
   for (let index = 1, from = foot + 1; ; index++) {
-    const to = from + Math.floor(b.rnd(21 + index) * Math.min(6, Math.max(2, tall * 0.45)));
+    const to = from + Math.floor(b.rnd(60 + index) ** 1.4 * 6);
     if (level <= to) return { kind: 'middle', index, from, to: Math.min(to, crown - 1) };
     from = to + 1;
   }
@@ -220,24 +239,6 @@ export function weave<T>(choices: Choices<T>, count: number, level: number, roll
     const below = row;
     row = [];
     for (let i = 0; i < count; i++) row.push(choose(choices, roll(i, l), below[i], row[i - 1]));
-  }
-  return row;
-}
-
-/**
- * What tenants did to the openings of a storey: null where all is as built, else one of `choices`, never that of the
- * opening below or beside. `share` of them are altered, and at least one wherever the storey below is untouched.
- */
-export function tenants<T>(choices: Choices<T>, count: number, level: number, share: number, roll: (i: number, level: number) => number): (T | null)[] {
-  let row: (T | null)[] = [];
-  for (let l = 1; l <= level; l++) {
-    const below = row;
-    row = [];
-    for (let i = 0; i < count; i++) row.push(roll(i, l) < share ? choose(choices, (roll(i, l) / share + roll(i, l + 57)) % 1, below[i], row[i - 1]) : null);
-    if (count && !below.some((v) => v !== null) && !row.some((v) => v !== null)) {
-      const i = Math.floor(roll(count, l) * count);
-      row[i] = choose(choices, roll(i, l + 57));
-    }
   }
   return row;
 }
