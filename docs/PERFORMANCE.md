@@ -10,38 +10,49 @@ Targets on an M2 Max, 'metropolis' (2 000 rooms) in the rain at night with full 
 
 CPU ≤ 4 ms a frame, one-room edit ≤ 8 ms, no frame over 25 ms, first picture ≤ 25 MB and 5 s with a warm cache.
 
-Shares of the 14 ms: opaque 4.5, light and air 3.2, transparent 1.4, lens and glare 1.1, lamp shadows 0.9, sea mirror 0.7, everything else 2.2.
+Shares of the 14 ms: opaque 4.5, light and air 2.8, transparent 1.4, lens and glare 0.9, lamp shadows 0.6, sea mirror 0.8, everything else 3.0.
 
 ## Measuring
 
 - `node tools/budget.mjs` fails when a part of the frame takes more than its share, or triangles, draws, bytes sent or memory held pass their limits. With `--base other/worktree` it also fails when a part got slower. Run it before pushing anything that draws.
 - `node tools/bench.mjs` (options in its header) drives fixed cameras and paths, and prints GPU time per pass, CPU time per system, triangles, draws, uploads and pipelines compiled on the way. `--ab "js;;js"` toggles something and compares in the same run.
+- `node tools/sharp.mjs` tells how long after navigation the first street is sharp, and how many megabytes came before the first picture.
 
 The GPU is usually shared. After every frame the bench times 20 G multiply-adds, 3 ms on an M2 Max nobody else uses, once as compute and once as a render pass, and a chain of passes that draw nothing. Others make work take longer (`×`) and every render pass wait for its turn (`wait`); both are taken out of all GPU times. Without that, short passes seem to cost a millisecond each. Absolute times are still rough: compare within one run; triangles, draws and bytes do not depend on the machine.
 
 ## Where the time goes
 
-Milliseconds on the GPU, 'metropolis' at 21 h in a storm, M2 Max with nobody else on its GPU, 25 December, commit 901a5fc, load average 20–35:
+Milliseconds on the GPU, 'metropolis' at 21 h in a storm, M2 Max with nobody else on its GPU, 25 December, commit 1b86722, load average 62–80. High at scale 0.67 of 1440p, Performance at 0.67 of 1080p, where a window that small starts:
 
-| | High, 1440p: street | 46 m | 130 m | 190 m | Performance, 1080p: street | 46 m | 130 m | 190 m |
+| | High: street | 46 m | 130 m | 190 m | Performance: street | 46 m | 130 m | 190 m |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Opaque | 2.70 | 2.78 | 5.45 | 5.50 | 1.59 | 1.72 | 3.33 | 3.61 |
-| Occlusion, reflections, lamps | 1.84 | 1.34 | 1.51 | 1.00 | 0.67 | 0.53 | 0.57 | 0.34 |
-| Transparent, mostly the sea | 0.69 | 1.20 | 1.47 | 2.62 | 0.71 | 0.95 | 0.87 | 1.26 |
-| Bounced light | 1.37 | 1.42 | 1.43 | 1.54 | 1.03 | 1.06 | 1.03 | 0.93 |
-| Sea mirror | 0.45 | 0.51 | 0.88 | 1.08 | 0.37 | 0.33 | 0.69 | 0.92 |
-| Upscaling | 0.80 | 0.83 | 0.88 | 1.00 | 0.44 | 0.46 | 0.44 | 0.45 |
-| Air | 1.00 | 0.84 | 0.86 | 0.70 | 0.46 | 0.37 | 0.35 | 0.29 |
-| Lens, glare, exposure | 1.02 | 0.64 | 0.63 | 0.73 | 0.61 | 0.61 | 0.40 | 0.48 |
-| Develop | 0.65 | 0.52 | 0.61 | 0.62 | 0.39 | 0.36 | 0.29 | 0.29 |
-| Shadows of sun and lamps | 0.49 | 0.52 | 0.46 | 0.50 | 0.36 | 0.41 | 0.26 | 0.28 |
-| Fog | 0.46 | 0.33 | 0.43 | 0.50 | 0.41 | 0.32 | 0.39 | 0.38 |
-| Everything else | 0.53 | 0.54 | 0.57 | 0.38 | 0.48 | 0.53 | 0.26 | 0.25 |
-| **All** | **12.0** | **11.5** | **15.2** | **16.2** | **7.5** | **7.6** | **8.9** | **9.5** |
+| Opaque | 2.86 | 2.80 | 4.84 | 4.49 | 1.95 | 1.91 | 3.67 | 3.89 |
+| Occlusion, reflections, lamps | 1.64 | 1.28 | 1.09 | 0.53 | 0.86 | 0.71 | 0.60 | 0.31 |
+| Transparent, mostly the sea | 0.78 | 0.89 | 0.88 | 1.60 | 0.71 | 0.75 | 0.62 | 1.00 |
+| Clouds | 1.14 | 0.71 | 0.35 | 0.63 | 0.10 | 0.22 | 0.05 | 0.20 |
+| Bounced light | 0.19 | 0.24 | 0.06 | 0.18 | 0.23 | 0.24 | 0.19 | 0.18 |
+| Sea mirror | 0.45 | 0.59 | 0.81 | 0.98 | 0.43 | 0.49 | 0.76 | 0.90 |
+| Upscaling | 1.04 | 1.04 | 1.04 | 1.09 | 0.60 | 0.59 | 0.59 | 0.60 |
+| Air | 0.96 | 0.84 | 0.81 | 0.61 | 0.52 | 0.47 | 0.45 | 0.35 |
+| Lens, glare, exposure | 0.86 | 0.50 | 0.50 | 0.51 | 0.58 | 0.36 | 0.35 | 0.36 |
+| Develop | 0.66 | 0.53 | 0.55 | 0.54 | 0.39 | 0.26 | 0.29 | 0.28 |
+| Fog | 0.42 | 0.42 | 0.38 | 0.42 | 0.51 | 0.39 | 0.46 | 0.43 |
+| Everything else | 0.38 | 0.44 | 0.49 | 0.26 | 0.42 | 0.40 | 0.25 | 0.24 |
+| **All** | **11.4** | **10.3** | **11.8** | **11.9** | **7.3** | **6.8** | **8.3** | **8.7** |
+
+Clouds take 2 ms (Performance 0.6) in every other frame for two of about 2.6 seconds: 0.8 (0.25) on average, which 40 frames catch more or less of. Whoever walks or turns pays for motion blur: Develop then takes 1.8 to 3.5 ms at High.
 
 From afar most of the opaque pass is geometry: 1 ms for a million triangles, whatever the resolution.
 
 What a smaller town does not make cheaper: fog, upscaling, lens and film (by pixels), lamp shadow maps (by lamps near the camera), the sea and its mirror (by what the camera sees of it), and about 45 passes that three.js has to set up.
+
+Of four walks of 60 seconds at High, three had 0, 1 and 2 frames over 25 ms. The fourth had 42 within four seconds, where the repeat had none; presumably something else held the GPU.
+
+CPU: 4.8 to 5.8 ms a frame at High on that busy machine, where 4 are the aim. three.js takes 2.3 to 2.9 (1 400 to 1 900 draws in about 45 passes), 445 people 1.2 to 2.0, everything else about 1, no part of it more than 0.2. Going on would mean fewer objects in the scene, or people in a worker.
+
+The title does not hold full resolution at 1440p: its passes take 9.5 ms at scale 0.67, 12.4 at 0.85 and 14.5 at 1, and live frames 1 to 3 more.
+
+First street, 1440p High: page ready after 5.0 to 6.1 s and 26 MB, everything within 15 m sharp after 10.7 to 12.7 s.
 
 ## Rules that keep it fast
 
@@ -53,6 +64,7 @@ What a smaller town does not make cheaper: fog, upscaling, lens and film (by pix
 - `Math.hypot` takes ten times as long as a square root; not in anything done per person and frame.
 - Texture arrays follow the quality level (`textures/textureArray.ts`), so shaders ask for `textureDimensions` instead of knowing sizes. New arrays are `counted` and told by `see` how near they are.
 - Work caused by an edit asks `engine.spare` for time, which shares 2.5 ms a frame among all; what cannot wait, such as undoing a whole town, happens behind the curtain.
+- What the first frame does not show is fetched after it: wait for `PictureQueue.shown`.
 - Unpacking and converting files happens in workers, and pictures take only the GPU time that a frame leaves free (`textures/pictureQueue.ts`).
 - A dispatch takes as long as its longest thread: a few long rays cost as much as many. Bounced light therefore does four frames' work in one (`gi/radianceVolume.ts`).
 - Shadow maps are redrawn when something still changes. Whoever calls `invalidateShadows` without need pays a millisecond a frame.
