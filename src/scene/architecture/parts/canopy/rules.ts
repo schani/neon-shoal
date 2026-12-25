@@ -267,6 +267,8 @@ export function siteOf(c: WallCtx, gangway = false): Site {
     }
     s.openings.sort((a, b) => a.x0 - b.x0);
   }
+  // Growers keep late hours.
+  for (const o of s.openings) o.tenant = { ...o.tenant, lit: 0.5 + 0.5 * o.tenant.lit };
   const walks = s.features.filter((f) => f.what === 'gallery');
   const under = s.features.filter((f) => reachOf(f) > 0);
   s.openings = s.openings.flatMap((o): Hole[] => {

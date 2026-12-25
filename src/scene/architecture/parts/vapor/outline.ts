@@ -278,6 +278,15 @@ export function plate(w: MeshWriter, q: Path, y: number, up: boolean, d = 0): vo
   });
 }
 
+/** Close the flat side of what was swept along a `nose`: the same (height, depth) pairs. */
+export function flatBack(w: MeshWriter, q: Path, profile: readonly number[]): void {
+  const [a, b] = [q.x[0]!, q.x[q.x.length - 1]!];
+  for (let f = 0; f + 3 < profile.length; f += 2) {
+    const [y0, d0, y1, d1] = [profile[f]!, profile[f + 1]!, profile[f + 2]!, profile[f + 3]!];
+    if (y1 > y0) w.quad([b + d0, y0, 0], [a - d0, y0, 0], [a - d1, y1, 0], [b + d1, y1, 0]);
+  }
+}
+
 /** Put the writer in the edge's frame at height y. */
 export const enter = (w: MeshWriter, p: Path, y: number): MeshWriter => w.frame(p.lx, y, p.lz, p.rx, p.rz);
 

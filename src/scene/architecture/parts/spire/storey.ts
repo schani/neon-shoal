@@ -7,6 +7,8 @@ import { cap, closed, cradle, crown } from './crown';
 import type { Scheme } from './design';
 import { film, showing } from './film';
 import { core, plant, sky } from './floors';
+import { plane } from './look';
+import { sweep } from './outline';
 import { type Bay, type Family, type Front, lintels } from './shaft';
 import { brace, capsule, glass } from './steel';
 
@@ -42,6 +44,7 @@ export function storey(w: MeshWriter, f: Front): void {
   const { family, bays, added } = elevation(f);
   const { zone, above } = f.t;
   family.draw(w, f, bays);
+  if (!f.down && family.deep) sweep(plane(w, f.k), f.p, [[0.006, 0], [0.006, -family.deep]]);
   if (zone === 'shaft' && family !== core && family !== film) lintels(w, f);
   for (const o of added) addition(w, f, o, family.face!);
   if (zone === 'crown' || (zone === 'pavilion' && above === 0 && !f.c.town.has(f.c.cell, f.c.level + 1))) cap(w, f);

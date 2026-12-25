@@ -41,7 +41,7 @@ function plantFloor(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   const [lo, hi] = [kind === 2 ? 0.35 : 0.42, h - 0.42];
   const wide = x1 - x0;
   // Work lights stand behind the machines: bright by the lamps, gone between them.
-  if (d.shine.plant && d.b.rnd(610 + f.t.under) < 0.6) {
+  if (d.b.rnd(610 + f.t.under) < (d.gesture === 'plant' ? 0.9 : 0.08)) {
     const color = d.b.rnd(640 + f.t.under) < 0.5 ? AMBER : COOL;
     const m = Math.max(2, Math.round(wide / 2.1));
     washed(w, Mat.plaster, color, m * 3, 4, (u, v) => [x0 + wide * u, lo + (hi - lo) * v, -deep], [0, 0, 1], (u, v) => (0.09 + 0.24 * Math.max(0, Math.sin(u * m * Math.PI)) ** 2) * (1 - 0.55 * v), [wide, hi - lo]);
@@ -120,7 +120,7 @@ function skyLobby(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   const m = Math.max(2, Math.round(wide / 1.3));
   washed(w, Mat.plaster, color, m * 2, 6, (u, v) => [x0 + wide * u, top * v, -deep], [0, 0, 1], (u, v) => {
     const q = (top * v - y0) / full;
-    return (0.06 + 0.2 * q ** 2) * (0.72 + 0.28 * Math.cos(u * m * Math.PI * 2));
+    return (0.12 + 0.28 * q ** 2) * (0.72 + 0.28 * Math.cos(u * m * Math.PI * 2));
   }, [wide, top]);
   // Uprights of the wall's panelling cut the light.
   dark(w);
@@ -156,6 +156,9 @@ function skyLobby(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   if (wide > 2.4) w.prop('bench_street', x0 + wide * (0.3 + 0.4 * c.crnd(603)), 0.3, -deep + 0.45, { wear: 0.4 });
 }
 
+/** Its stair is lit all night. */
+const manned = ({ d }: Front): boolean => d.gesture === 'stairs' || d.b.rnd(102) < 0.25;
+
 /** Stair core: blank panels and one glazed slot with the flights standing dark against their light. */
 export const core: Family = {
   plan(f) {
@@ -164,7 +167,7 @@ export const core: Family = {
     const q = hash(c.cell, 1, 604);
     const m = p.w * (q < 0.5 ? 0.27 + 0.2 * q : 0.53 + 0.2 * q);
     // A batten on every landing; one is dead, one flickers.
-    const what = f.d.shine.core && hash(c.cell, c.level, 605) >= 0.14 ? 'stairs' : 'dark stairs';
+    const what = manned(f) && hash(c.cell, c.level, 605) >= 0.14 ? 'stairs' : 'dark stairs';
     const slot = { what, i: 0, x0: m - wide / 2, x1: m + wide / 2, y0: 0, y1: h };
     const [l, r] = [p.left.cut + 0.3, p.w - p.right.cut - 0.3];
     const beside = slot.x0 - l > r - slot.x1 ? fitting(f, l, slot.x0 - 0.2, 1) : fitting(f, slot.x1 + 0.2, r, 1);
@@ -197,7 +200,7 @@ function stairCore(w: MeshWriter, f: Front, [slot, ...rest]: readonly Bay[]): vo
   cheek(w, b, 0, h, -deep, 0, -1);
   const on = slot!.what === 'stairs';
   const color = r(4) < 0.4 ? 0xe2f2d8 : r(4) < 0.7 ? COOL : WARM;
-  const power = on ? 0.2 : d.shine.core ? 0.05 : 0;
+  const power = on ? (d.gesture === 'stairs' ? 0.26 : 0.17) : manned(f) ? 0.05 : 0;
   if (power) washed(w, Mat.plaster, color, 3, 6, (u, v) => [a + wide * u, h * v, -deep], [0, 0, 1], (u, v) => power * (0.45 + 0.75 * Math.exp(-((v - 0.86) ** 2) * 14) + 0.3 * Math.exp(-((v - 0.38) ** 2) * 20)) * (1 - 0.25 * Math.abs(u - 0.5)), [wide, h]);
   else w.surface(Mat.plaster, 0x4a4c4c, { wear: 0.7 }).rect(a, 0, b, h, -deep);
   // Two flights and the landing between them.

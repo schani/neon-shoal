@@ -167,9 +167,10 @@ export class Facade<K extends string> {
     return row;
   }
 
-  /** Flats of one to three bays; now and then somebody has taken in the next one. */
+  /** Flats of one to three bays; now and then somebody has taken in the next one. Those awake are spread over the wall. */
   private tenants(level: number, zone: Zone, bays: number): Tenant[] {
     const out: Tenant[] = [];
+    const awake = this.zoneRnd(0, 330);
     let left = 0;
     for (let i = 0; i < bays; i++) {
       if (left-- > 0) {
@@ -180,7 +181,7 @@ export class Facade<K extends string> {
       left = Math.floor((odd ? this.rnd(level, i, 11) : this.zoneRnd(zone.index, 400 + i)) * 3);
       const id = hash(this.house.id, this.run.id, level * 64 + i, 53) * 0xffffffff;
       const r: Rnd = (salt) => hash(id, salt, 54);
-      out.push({ id, kind: choose(HABITS, r(0)), neglect: r(1), lit: r(2), taste: r(3), r });
+      out.push({ id, kind: choose(HABITS, r(0)), neglect: r(1), lit: (awake + level * 0.7549 + i * 0.5698 + 0.2 * r(2)) % 1, taste: r(3), r });
     }
     return out;
   }
@@ -221,26 +222,31 @@ export class Facade<K extends string> {
 
   /** Sixty years of tenants. Nobody did what the one below or next door had done, and few storeys were left alone. */
   private live(row: Row<K>, below: Row<K> | null): void {
-    const { events, altered = 0.5 } = this.rules;
+    const { events, altered = 0.5, added } = this.rules;
     const { level, openings } = row;
     const share = 1 - Math.sqrt(1 - altered);
+    const [over, beside] = added ?? [share * 1.1, 0];
     const under = openings.map((o) => below?.openings.filter((b) => b.x0 < o.x1 && b.x1 > o.x0).flatMap((b) => b.acts.map((a) => a.what)) ?? []);
-    const doing = (o: Opening<K>, i: number, as: EventRule<K>['as'], salt: number, quiet = false): boolean => {
-      const list = events.filter((e) => e.as === as && (!e.on || e.on.includes(o.kind)) && !(quiet && e.reach));
+    const alter = (e: EventRule<K>) => e.as === 'alter';
+    const doing = (o: Opening<K>, i: number, some: (e: EventRule<K>) => boolean, salt: number, quiet = false): void => {
+      const list = events.filter((e) => some(e) && (!e.on || e.on.includes(o.kind)) && !(quiet && e.reach));
       const weight = (e: EventRule<K>) => e.weight * (e.by?.[o.use] ?? 1) * (e.by?.[o.tenant.kind] ?? 1);
-      const beside = openings[i - 1]?.acts.map((a) => a.what) ?? [];
-      const choices = list.filter((e) => weight(e) > 0 && !under[i]!.includes(e.what) && !beside.includes(e.what)).map((e) => [e, weight(e)] as const);
-      if (!choices.length) return false;
+      const left = openings[i - 1]?.acts.map((a) => a.what) ?? [];
+      // Machines do stand in rows.
+      const again = (e: EventRule<K>) => !(added && e.size) && (under[i]!.includes(e.what) || left.includes(e.what));
+      const choices = list.filter((e) => weight(e) > 0 && !again(e)).map((e) => [e, weight(e)] as const);
+      if (!choices.length) return;
       const e = choose(choices, o.r(salt));
       const r: Rnd = (k) => o.r(100 + salt * 40 + k);
       o.acts.push({ what: e.what, at: null, reach: e.reach ?? 0, r });
       if (e.grow) this.resize(row, i, e.grow, r);
       if (e.becomes) o.kind = e.becomes;
-      return true;
     };
     openings.forEach((o, i) => {
-      if (o.r(0) < share * (o.tenant.kind === 'gone' ? 1.5 : 1)) doing(o, i, 'alter', 1);
-      if (o.r(2) < share * (o.tenant.kind === 'gone' ? 0.4 : 1.1)) doing(o, i, 'add', 3);
+      const gone = o.tenant.kind === 'gone';
+      if (o.r(0) < share * (gone ? 1.5 : 1)) doing(o, i, alter, 1);
+      if (o.r(2) < over * (gone ? 0.36 : 1)) doing(o, i, (e) => e.as === 'add' && !(added && e.size), 3);
+      if (o.r(45) < beside) doing(o, i, (e) => e.as === 'add' && !!e.size, 46);
     });
     const hidden = this.features(level, TOP).filter((f) => f.rule.clears || f.rule.push || f.rule.opening);
     for (const s of this.run.walls) {
@@ -258,7 +264,7 @@ export class Facade<K extends string> {
       for (let k = 0; k < own.length * 2 && (!altered() || look(own) === last); k++) {
         const o = own[(first + k) % own.length]!;
         o.acts = o.acts.filter((a) => this.event(a)?.as !== 'alter');
-        doing(o, openings.indexOf(o), 'alter', 4 + k, true);
+        doing(o, openings.indexOf(o), alter, 4 + k, true);
       }
     }
   }
