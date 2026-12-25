@@ -50,21 +50,34 @@ export function shrink({ data, width, height, scale }, to) {
 
 /**
  * What is left of a strip once light, paint and floor lines are taken away: openings, balconies and things hung on the wall, as
- * departures from their surroundings. The floor lines go because real buildings share them.
+ * departures from their surroundings, up to 1 being the usual contrast thereabouts, so that shade does not count as calm.
+ * The floor lines go because real buildings share them.
  */
 export function prepare(strip, scale = 8) {
   const s = shrink(strip, scale);
   const { width: w, height: h } = s;
   const log = Float32Array.from(s.data, (v) => Math.log(Math.max(0, v) + 0.02));
-  const around = blur(log, w, h, 1.3 * s.scale);
-  const d = blur(log.map((v, i) => v - around[i]), w, h, 0.06 * s.scale);
+  const around = blur(log, w, h, 2 * s.scale);
+  const d = blur(log.map((v, i) => v - around[i]), w, h, 0.15 * s.scale);
   for (let y = 0; y < h; y++) {
     let mean = 0;
     for (let x = 0; x < w; x++) mean += d[y * w + x] / w;
     for (let x = 0; x < w; x++) d[y * w + x] -= mean;
   }
+  // What runs up past a whole storey: piers, risers, streaks of dirt. Its own shape repeats nothing.
+  const half = Math.round((STOREY * s.scale) / 2);
+  for (let x = 0; x < w; x++) {
+    const sum = new Float64Array(h + 1);
+    for (let y = 0; y < h; y++) sum[y + 1] = sum[y] + d[y * w + x];
+    for (let y = 0; y < h; y++) {
+      const a = Math.max(0, Math.min(y - half, h - 2 * half));
+      const b = Math.min(h, a + 2 * half);
+      d[y * w + x] -= (sum[b] - sum[a]) / (b - a);
+    }
+  }
+  const power = blur(d.map((v) => v * v), w, h, 2.5 * s.scale);
   // A few glaring or black spots must not decide everything.
-  for (let i = 0; i < d.length; i++) d[i] = Math.tanh(d[i] / 0.8) * 0.8;
+  for (let i = 0; i < d.length; i++) d[i] = Math.tanh(d[i] / Math.sqrt(power[i] + FLOOR * FLOOR) / 2) * 2;
   return { data: d, width: w, height: h, scale: s.scale };
 }
 
@@ -85,7 +98,7 @@ function alike(a, ax, ay, b, bx, by, w, h) {
   }
   const n = w * h;
   const [va, vb] = [aa / n - (sa / n) ** 2, bb / n - (sb / n) ** 2];
-  return (ab / n - (sa / n) * (sb / n)) / (Math.sqrt(Math.max(0, va * vb)) + (FLOOR * FLOOR) / 4);
+  return (ab / n - (sa / n) * (sb / n)) / (Math.sqrt(Math.max(0, va * vb)) + 0.08);
 }
 
 /** Likeness of `a` and `b` moved by dx, dy pixels, where they overlap. 0 where that is less than `least` of the smaller one. */
@@ -127,18 +140,18 @@ export function each(a, b) {
 }
 
 /**
- * Pieces a storey tall and a window wide that turn up again elsewhere: the share of them with a near double, and the two that are
+ * Pieces a storey tall and a room wide that turn up again elsewhere: the share of them with a near double, and the two that are
  * most alike. This is what somebody spots who looks for five seconds.
  */
 export function doubles(p, others = [], limit = 0.8) {
   const s = shrink(p, 5);
-  const [w, h] = [Math.round(2.4 * s.scale), Math.round(2.9 * s.scale)];
+  const [w, h] = [Math.min(s.width, Math.round(4.2 * s.scale)), Math.round(2.9 * s.scale)];
   const floor = STOREY * s.scale;
   const all = [s, ...others.map((o) => shrink(o, 5))];
   let [pieces, twins] = [0, 0];
   let top = null;
   for (let n = 0; (n + 1) * floor <= s.height; n++)
-    for (let x = 0; x + w <= s.width; x += Math.round(w / 2)) {
+    for (let x = 0; x + w <= s.width; x += Math.round(w / 3)) {
       const y = Math.round(s.height - (n + 1) * floor);
       if (alike(s, x, y, s, x, y, w, h) < 0.75) continue;
       pieces++;

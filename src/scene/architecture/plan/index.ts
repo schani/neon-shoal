@@ -40,6 +40,8 @@
  *
  *    Whole storeys stand out or lie back through the style's `massing()`, which `massOf` answers from a few rules.
  *
+ *    `roofscape` composes what stands on the roof, `furnishRoof` draws it.
+ *
  * 3. Give every kind of opening at least two events with `as: 'alter'` and no `reach`: they are what tells two storeys apart.
  *    Return `outline(plan(c, TENEMENT))` from the style's `layout()`; tests/variety.test.ts then looks after repetition.
  */
@@ -47,6 +49,7 @@ export { build, type Dress, jambs, pierced, stain } from './build';
 export { lerp, overlaps } from './facade';
 export { massOf, type MassingRule } from './massing';
 export type * from './rules';
+export { furnishRoof, type RoofItem, type RoofLook, type RoofRules, roofscape, type RoofThing } from './roofscape';
 export { type Run, runOf } from './run';
 export { outline, plan, type Slice } from './slice';
 export * from './elements';
