@@ -122,7 +122,9 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
   alb *= mix(vec3f(1), pow(clamp(alb, vec3f(0.0), vec3f(1.0)), vec3f(0.35)) * 0.86, soak);
   var film = wet * mix(0.72, 0.62, k.porous); var level_ = 0.0;
   if (up > 0.75 && k.soft == 0.0) {
-    let basin = textureSampleGrad(noise, samp, f.P.xz / 9.7 + 0.21, f.px.xz / 9.7, f.py.xz / 9.7); let sag = (basin.r - 0.5) * 1.15 + (big.r - 0.5) * 0.8 + (basin.a - 0.5) * 0.12;
+    let basin = textureSampleGrad(noise, samp, f.P.xz / 9.7 + 0.21, f.px.xz / 9.7, f.py.xz / 9.7); let drift = (basin.r - 0.5) * 1.15 + (big.r - 0.5) * 0.8 + (basin.a - 0.5) * 0.12;
+    // Modelled ground says through its seed where water gathers: gutters and hollows.
+    let sag = select(drift, drift * 0.55 + f.seed * 1.1 - 0.62, f.seed > 0.0);
     level_ = smoothstep(0.0, 0.16, mix(-0.75, 0.42, wet) + sag - (height - 0.5) * 0.45) * smoothstep(0.75, 0.95, up) * step(0.02, wet);
     // Even without a puddle, water stands between the grains.
     film = max(film, wet * smoothstep(0.62, 0.3, height) * 0.9);
@@ -142,7 +144,7 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
 
   var o: Surf;
   let nz = sqrt(max(0.05, 1.0 - dot(n, n))); let r2 = rough * rough;
-  o.normal = normalize(f.T * n.x + f.B * n.y + f.N * nz);
+  o.normal = normalize(f.T * n.x + f.B * n.y + mix(f.N, vec3f(0.0, 1.0, 0.0), level_) * nz);
   o.albedo = clamp(alb, vec3f(0.0), vec3f(0.85)); o.metal = metal; o.rough = clamp(sqrt(sqrt(r2 * r2 + lost * keep * (1.0 - level_))), 0.02, 1.0);
   o.ao = clamp(ao, 0.0, 1.0); o.f0 = mix(f0, o.albedo, metal); o.soft = k.soft; o.glow = vec3f(0);
   // Painted lamps, shades and lanterns: any plain surface may shine.

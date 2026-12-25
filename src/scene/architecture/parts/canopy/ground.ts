@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { DeckCtx, QuayCtx, RoomCtx, UnderCtx } from '../../context';
-import { bulb, cable, centreFrame, downlight, edgeIn, edgeOut } from '../common';
+import { bulb, cable, centreFrame, downlight, edgeIn, edgeOut, streetDeck } from '../common';
 import { mix } from '../vapor/outline';
 import { festoon } from './timber';
 import { growLight, STEEL, timber } from './facade';
@@ -13,19 +13,8 @@ const mossy = (c: RoomCtx): boolean => hash(Math.round(c.cx / 11), Math.round(c.
 
 export function deck(w: MeshWriter, c: DeckCtx): void {
   const { foot, edges } = c;
-  const wood = mix(0x9a7c5a, 0x6a6a60, 0.35);
+  streetDeck(w, c);
   const moss = mossy(c);
-  w.surface(moss ? Mat.soil : Mat.wood, moss ? 0x829a54 : wood, { wear: 0.8 }).slab(foot, DECK);
-  if (moss) {
-    // Stepping boards across the middle.
-    const { hx } = centreFrame(w, foot, DECK);
-    w.stream('detail').surface(Mat.wood, wood, { wear: 0.7 });
-    for (let i = 0; i < 6; i++) {
-      const x = -hx + (2 * hx * (i + 0.5)) / 6;
-      const o = (c.rnd(20 + i) - 0.5) * 0.3;
-      w.box(x - 0.32, 0, -0.62 + o, x + 0.32, 0.07, 0.62 + o, 'b');
-    }
-  }
   const shade = c.covered && c.headroom < 8;
   for (let k = 0; k < 4; k++) {
     if (edges[k] === 'joined') continue;

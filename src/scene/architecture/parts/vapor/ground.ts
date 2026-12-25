@@ -1,7 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import { hash } from '../../../../model';
-import type { DeckCtx, QuayCtx, RoomCtx, UnderCtx } from '../../context';
-import { bulb, edgeOut, tubeLight } from '../common';
+import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
+import { bulb, edgeOut, streetDeck, tubeLight } from '../common';
 import { bush, flower } from '../canopy/plants';
 import { isVapor, ROUND } from './facade';
 import { band, capEnd, edgePath, enter, mix, nextAlong, patch, roundedFoot, sweep } from './outline';
@@ -10,39 +9,10 @@ import { palmTub } from './rooftop';
 
 const QUAY_ROUND = 1.3;
 
-/** Which neighbourhoods get the chequered floor. */
-const chequered = (c: RoomCtx): boolean => hash(Math.round(c.cx / 15), Math.round(c.cz / 15), 91) < 0.6;
-
 export function deck(w: MeshWriter, c: DeckCtx): void {
   const { swatch, foot, edges } = c;
   const y = 1.6;
-  const plan = roundedFoot(c, QUAY_ROUND);
-  const pale = mix(swatch.trim, 0xe8dcd0, 0.5);
-  w.surface(Mat.tile, pale, { wear: 0.35 }).slab(plan, y);
-  const checks = chequered(c);
-  if (checks) {
-    const dark = mix(swatch.neon, 0x584858, 0.5);
-    w.surface(Mat.tile, dark, { wear: 0.35 });
-    const at = (u: number, v: number, i: number) => {
-      const a = foot[i]! * (1 - u) + foot[2 + i]! * u;
-      const b = foot[6 + i]! * (1 - u) + foot[4 + i]! * u;
-      return a * (1 - v) + b * v;
-    };
-    const n = 6;
-    w.push().frame(0, 0, 0);
-    for (let i = 0; i < n; i++)
-      for (let j = i % 2; j < n; j += 2) {
-        if ((i === 0 || i === n - 1) && (j === 0 || j === n - 1)) continue;
-        const p = [i / n, j / n, (i + 1) / n, (j + 1) / n] as const;
-        const k = w.vertex(at(p[0], p[1], 0), y + 0.015, at(p[0], p[1], 1), 0, 1, 0, 0, 0);
-        w.vertex(at(p[0], p[3], 0), y + 0.015, at(p[0], p[3], 1), 0, 1, 0, 0, 1);
-        w.vertex(at(p[2], p[3], 0), y + 0.015, at(p[2], p[3], 1), 0, 1, 0, 1, 1);
-        w.vertex(at(p[2], p[1], 0), y + 0.015, at(p[2], p[1], 1), 0, 1, 0, 1, 0);
-        w.tri(k, k + 1, k + 2);
-        w.tri(k, k + 2, k + 3);
-      }
-    w.pop();
-  }
+  streetDeck(w, c);
   if (c.reserved) return;
   // Corners between two closed or two sea-side edges are out of everyone's way.
   for (let k = 0; k < 4; k++) {

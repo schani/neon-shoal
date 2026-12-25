@@ -1,6 +1,6 @@
 import { Mat } from '../../../engine';
 import type { StyleBuilder } from '../context';
-import { cable, ceilingLamp, centreFrame, shade, standardDeck, standardQuay, underside } from '../parts/common';
+import { cable, ceilingLamp, centreFrame, shade, streetDeck, standardQuay, underside } from '../parts/common';
 import { stacksRoof } from '../parts/stacks/roof';
 import { stacksWall } from '../parts/stacks/wall';
 
@@ -15,6 +15,6 @@ export const stacks: StyleBuilder = {
     w.stream('detail').surface(Mat.plastic, 0x15181a);
     cable(w, [-hx, -0.35, hz * 0.5], [hx, -0.35, hz * 0.3], 0.35, 0.035);
   },
-  deck: (w, c) => standardDeck(w, c),
+  deck: (w, c) => void streetDeck(w, c),
   quay: (w, c) => standardQuay(w, c),
 };

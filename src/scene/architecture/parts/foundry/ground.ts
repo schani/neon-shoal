@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
-import { barrel, cable, centreFrame, downlight, edgeIn, edgeOut, standardDeck, standardQuay } from '../common';
+import { cable, centreFrame, downlight, edgeIn, edgeOut, streetDeck, standardQuay } from '../common';
 import { arc } from '../spire/outline';
 import { clearOver, crane, facing } from './crane';
 import { hazard, SODIUM, steel } from './look';
@@ -9,16 +9,13 @@ import { isTank, tankRadius } from './tank';
 
 /** Oily yard: safety lines along the halls, containers and now and then a crane at the water. */
 export function deck(w: MeshWriter, c: DeckCtx): void {
-  standardDeck(w, c, { ground: Mat.asphalt, color: 0x4f4c48, kerb: 0x7a746a, light: SODIUM, lamp: SODIUM, railing: 0xb08a2c, leaf: 0x7a7a3c });
+  streetDeck(w, c);
   if (c.reserved) return;
   const berth = [0, 1, 2, 3].find((k) => c.edges[k] === 'open' && c.frnd(k, 101) < 0.07 && clearOver(c, k));
   for (let k = 0; k < 4; k++) {
     if (c.edges[k] === 'joined' || k === berth) continue;
     const l = edgeIn(w, c.foot, k, DECK_Y);
-    if (c.edges[k] === 'abuts') {
-      w.stream('detail').surface(Mat.plastic, 0xd8b02c, { wear: 0.85 }).quad([0, 0.015, 1.12], [l, 0.015, 1.12], [l, 0.015, 1], [0, 0.015, 1]);
-      if (c.frnd(k, 100) < 0.25) for (let i = 0; i < 3; i++) barrel(w, l * 0.25 + i * 0.7, 0, 0.12, [0x3f6f78, 0x9a4a32, 0xb8962e][i]!);
-    } else if (c.frnd(k, 101) < 0.2 && c.headroom > 4) container(w, l / 2, 1.05, c.frnd(k, 102));
+    if (c.edges[k] === 'open' && c.frnd(k, 101) < 0.2 && c.headroom > 4) container(w, l / 2, 1.05, c.frnd(k, 102));
   }
   if (berth === undefined || c.headroom < 9) return;
   const l = facing(w, c, berth, DECK_Y);

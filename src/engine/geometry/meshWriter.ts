@@ -516,10 +516,15 @@ export class MeshWriter {
   }
 
   /** Mark the wall plane at depth z, over whatever is drawn there. The current stream and surface stay as they are. */
-  decal(kind: DecalKind, x0: number, y0: number, x1: number, y1: number, z = 0, { tint = 0xffffff, seed = 0.5, opacity = 1 }: DecalOptions = {}): this {
+  decal(kind: DecalKind, x0: number, y0: number, x1: number, y1: number, z = 0, opt: DecalOptions = {}): this {
+    return this.marked(kind, opt, () => this.rect(x0, y0, x1, y1, z + DECAL_LIFT, [0, 0, 1, 1]));
+  }
+
+  /** Whatever `draw` adds is a mark: on curved or uneven ground, lay it a few millimetres above, with uv 0..1 across the mark. */
+  marked(kind: DecalKind, { tint = 0xffffff, seed = 0.5, opacity = 1 }: DecalOptions, draw: () => void): this {
     const { buf, tint: color, data } = this;
     this.stream('decal').surface(DECALS.indexOf(kind) as MatId, tint, { seed, glow: opacity });
-    this.rect(x0, y0, x1, y1, z + DECAL_LIFT, [0, 0, 1, 1]);
+    draw();
     this.buf = buf;
     this.tint = color;
     this.data = data;

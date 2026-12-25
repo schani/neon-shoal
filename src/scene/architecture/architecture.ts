@@ -272,7 +272,8 @@ export class Architecture {
     } else if (!STYLE_BUILDERS[roomStyle(town.get(cell, level + 1))]!.seals) {
       w.stream('core').surface(level === 0 ? Mat.paving : Mat.concrete, level === 0 ? 0x5b6066 : ctx.swatch.trim);
       style.ledge?.(w, ctx);
-      this.ledge(ctx.foot, footprint(town, cell, level + 1), y);
+      // Below the pavement that the street outside lays up to the wall.
+      this.ledge(ctx.foot, footprint(town, cell, level + 1), level === 0 ? y - 0.02 : y);
     }
 
     if (level > 0 && !town.has(cell, level - 1)) {
