@@ -52,7 +52,7 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
   let texels = select(1024.0, 2048.0, k.layer < ${LOW_LAYER}); let sharp = 0.75;
   var q = f.uv / k.size; let gx = f.dx / k.size * sharp; let gy = f.dy / k.size * sharp;
   // Shifted copies of the scan side by side hide its repeat. Patterned scans shift by whole cells.
-  let vast = textureSampleLevel(noise, samp, w / (max(k.size.x, k.size.y) * 7.3) + 0.11, 4.0); let slow = vast.r * 9.0; let pick = floor(slow); let seam = select(slow - pick, round(slow - pick), f.dist > 60.0);
+  let vast = textureSampleLevel(noise, samp, w / (max(k.size.x, k.size.y) * 7.3) + 0.11, 5.5); let slow = vast.r * 9.0; let pick = floor(slow); let seam = select(slow - pick, round(slow - pick), f.dist > 60.0);
   var s0 = cHash2(vec2f(pick, 3.7)); var s1 = cHash2(vec2f(pick + 1.0, 3.7));
   s0 = select(select(floor(s0 * k.grid) / max(k.grid, vec2f(1)), vec2f(0), k.grid == vec2f(0)), s0, k.grid < vec2f(0)); s1 = select(select(floor(s1 * k.grid) / max(k.grid, vec2f(1)), vec2f(0), k.grid == vec2f(0)), s1, k.grid < vec2f(0));
 
