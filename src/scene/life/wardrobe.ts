@@ -68,7 +68,10 @@ export class Wardrobe implements Tailor {
   /** Rain at the last look. */
   private fell = G.rain.value;
 
-  constructor(private readonly crowd: Crowd) {}
+  constructor(
+    private readonly crowd: Crowd,
+    private readonly clock = (): number => performance.now(),
+  ) {}
 
   meet(i: number, who: number, quarter: number): number {
     const strangers = this.strangers[raining() ? 1 : 0];
@@ -144,14 +147,14 @@ export class Wardrobe implements Tailor {
       else if (!open) quick -= this.suit(i, false);
       else if (this.rng.chance(dt)) w.open[i] = 0.99;
     }
-    const until = performance.now() + BRIEF;
+    const until = this.clock() + BRIEF;
     if (this.known !== this.crowd.known) {
       this.stale = this.known && w.high;
       this.known = this.crowd.known;
       for (const s of this.strangers) s.length = 0;
     }
-    while (this.stale && performance.now() < until) if (this.throng.present(--this.stale) && w.seen[this.stale]! < 2) this.throng.replace(this.stale);
-    for (let k = 0; k < PER_FRAME && w.high && performance.now() < until; k++) {
+    while (this.stale && this.clock() < until) if (this.throng.present(--this.stale) && w.seen[this.stale]! < 2) this.throng.replace(this.stale);
+    for (let k = 0; k < PER_FRAME && w.high && this.clock() < until; k++) {
       const i = (this.turn = (this.turn + 1) % w.high);
       if (!near(i)) this.suit(i, w.seen[i]! < 2);
     }
@@ -165,11 +168,13 @@ export class Wardrobe implements Tailor {
   private suit(i: number, alone: boolean): number {
     const p = this.people[i];
     const rain = raining();
-    if (!p || p.rainy === rain || !this.throng.present(i)) return 0;
-    if (!rain && this.crowd.avatars[p.look.avatar]!.role === 'hooded') {
-      if (alone) this.throng.replace(i);
-      return +alone;
+    if (!p || !this.throng.present(i)) return 0;
+    // Hoods that are part of the body go with their owner.
+    if (alone && !rain && this.crowd.avatars[p.look.avatar]!.role === 'hooded') {
+      this.throng.replace(i);
+      return 1;
     }
+    if (p.rainy === rain) return 0;
     p.rainy = rain;
     this.remember(i, p);
     this.clothe(i, p);

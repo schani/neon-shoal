@@ -12,6 +12,7 @@ import {
   type Light,
   MeshWriter,
   type Pool,
+  portions,
   type PropRef,
   SPARE_PARTS,
   SUNK,
@@ -36,7 +37,7 @@ interface Piece {
   key: number;
   bucket: string;
   /** Its geometry in the engine. */
-  unit: number;
+  units: readonly number[];
   props: PropRef[];
   lights: Light[];
   emitters: Emitter[];
@@ -89,7 +90,7 @@ export class FormationView {
   private readonly pieces = new Map<string, Piece>();
   private readonly drafts = new Map<string, Draft>();
   private readonly leaving: Leaving[] = [];
-  /** Pieces drawn so far. */
+  /** Units of geometry drawn so far. */
   private drawn = 0;
   private readonly used = new Uint8Array(Math.floor(SPARE_PARTS / BLOCK));
 
@@ -316,8 +317,11 @@ export class FormationView {
     // Without free ids the piece still stands, it just does not pop.
     for (const c of Object.values(chunks)) for (let i = 0; i < c.part.length; i++) c.part[i] = blocks ? c.part[i]! + parts : parts;
     for (const p of [...props, ...lights]) p.part = blocks ? p.part + parts : parts;
-    const unit = this.town.rooms.length + this.drawn++;
-    this.engine.geometry.set(unit, chunks);
+    const units = portions(chunks).map((portion) => {
+      const unit = this.town.rooms.length + this.drawn++;
+      this.engine.geometry.set(unit, portion);
+      return unit;
+    });
     if (blocks) s.beats.forEach((b, i) => {
       // A garden that merely grew keeps still, except for what stands on new ground.
       const old = quiet || (parent && (parent.formation.id === f.id || parent.formation.cells.includes(this.town.grid.cellAt(b.x, b.z))));
@@ -333,7 +337,7 @@ export class FormationView {
       formation: f,
       key,
       bucket: `${Math.round(f.x / BUCKET)},${Math.round(f.z / BUCKET)}`,
-      unit,
+      units,
       props,
       lights,
       emitters,
@@ -369,7 +373,7 @@ export class FormationView {
   }
 
   private drop(piece: Piece): void {
-    this.engine.geometry.set(piece.unit, null);
+    for (const unit of piece.units) this.engine.geometry.set(unit, null);
     for (const l of piece.lives) l.dispose();
     piece.lawn?.dispose();
     piece.lawn?.mesh.removeFromParent();

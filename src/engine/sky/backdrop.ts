@@ -108,7 +108,8 @@ const skyline = (noise: StorageTexture, dir: N, row: Row, salt: number, sky: N):
   const annex: N = block(float(width * 0.51), height.min(row.high * 0.4).mul(q.mul(0.4).add(0.25)));
   const mask: N = tower.max(annex).toVar();
   const mast: N = smoothstep(px, 0, at.abs().sub(0.8)).mul(smoothstep(px, px.negate(), y.sub(height.mul(1.22)))).mul(shy.greaterThan(0.85).select(float(0.7), float(0)));
-  const cover: N = mask.max(mast).mul(smoothstep(-8, 2, y)).toVar();
+  // From high up the ground between the rows would show, so their feet are lost in the haze.
+  const cover: N = mask.max(mast).mul(smoothstep(-8, smoothstep(50, 150, cameraPosition.y).mul(150).add(2), y)).toVar();
 
   // Offices light a floor from here to there, flats a window at a time, stairs one column all the way up.
   const pitch: N = vec2(5.6, 4.3);
@@ -208,9 +209,10 @@ export class Backdrop {
         color.addAssign(glow);
         color.addAssign(adverts(noise, dir).mul(smoothstep(-0.05, 0, dir.y)));
         If(dir.y.lessThan(0.3), () => {
-          // Haze in front of a tower has the colour of the sky around it, without the shapes of the clouds it hides.
-          const far: N = clouds.sample(dir, 5).toVar();
-          const mist: N = base.mul(far.a.min(1).oneMinus()).add(far.rgb).add(glow).toVar();
+          // Haze in front of a tower has the colour of the sky low over the water, whatever clouds stand behind it.
+          const low: N = vec3(dir.x, 0.09, dir.z).normalize().toVar();
+          const far: N = clouds.sample(low, 6).toVar();
+          const mist: N = skyRadiance(low).mul(far.a.min(1).oneMinus()).add(far.rgb).add(glow).toVar();
           [...ROWS].reverse().forEach((row, i) => {
             const s: N = skyline(noise, dir, row, i * 211, mist).toVar();
             color.assign(color.mul(s.a.oneMinus()).add(s.rgb));

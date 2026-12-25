@@ -60,7 +60,8 @@ export class Cats {
     const { town, nav } = world;
     for (let i = cats.length - 1; i >= 0; i--) {
       const c = cats[i]!;
-      if (nav.region[c.node]! < 0 || (!c.perched && groundAt(town, c.x, c.z, c.y) === null)) cats.splice(i, 1);
+      const held = c.perched ? world.perches.some((p) => Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) < 0.05) : groundAt(town, c.x, c.z, c.y) !== null;
+      if (nav.region[c.node]! < 0 || !held) cats.splice(i, 1);
     }
     const goal = world.rooms < 12 ? 0 : Math.min(CATS_MAX, Math.round((3 + nav.nodes.length * 0.075) * (0.6 + 0.12 * tier)));
     cats.length = Math.min(cats.length, goal);

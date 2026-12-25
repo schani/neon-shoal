@@ -22,6 +22,8 @@ const FUZZ = [[0.003, 0.0065], [0.003, 0.0065], [0.005]];
 /** Single hairs that stand off the head, per level, and the number of their shell. */
 const WISPS = [70, 70, 30];
 const WISP = 3;
+/** Who has the lashes of a doll, and nothing else that is cut out. */
+const DOLL = 'Female_Adult_10';
 
 const files = (dir, tag) => {
   const f = readdirSync(dir).find((n) => n.includes(tag) && !n.includes('glasses') && n.endsWith('.png'));
@@ -38,6 +40,7 @@ export async function bakeBody(dir, name) {
   await MeshoptSimplifier.ready;
   const { root, bones } = loadFbx(join(dir, `${name}.fbx`));
   const tex = texturesOf(dir);
+  if (name === DOLL) tex.extra.color = null;
   const at = new THREE.Vector3();
   const nv = new THREE.Vector3();
   const sum = new THREE.Vector3();
@@ -59,7 +62,7 @@ export async function bakeBody(dir, name) {
     const groups = g.groups.length ? g.groups : [{ start: 0, count: position.count, materialIndex: 0 }];
     for (const { start, count, materialIndex } of groups) {
       const mat = mats[materialIndex].name;
-      if (/pistol|gun|holster|glass|stetoskop/.test(mat) || (/helmet/.test(mat) && tex.hard !== 'helmet')) continue;
+      if (/pistol|gun|holster|glass|stetoskop/.test(mat) || (/helmet/.test(mat) && tex.hard !== 'helmet') || (/opacity/.test(mat) && (tex.hard || !tex.extra.color))) continue;
       const part = /head/.test(mat) ? 1 : /body/.test(mat) ? 0 : 2;
       const cut = part === 2 && !tex.hard;
       for (let i = start; i < start + count; i++) {
@@ -167,7 +170,7 @@ export async function bakeBody(dir, name) {
   });
   let top = 0;
   for (let i = 0; i < count; i++) top = Math.max(top, pos[i * 3 + 1]);
-  return { name, mesh: { ...mesh, count: mesh.part.length }, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, hair: region.hair, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex, bald: tex.hard !== 'helmet' && files(dir, '_helmet_color') !== null };
+  return { name, mesh: { ...mesh, count: mesh.part.length }, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, hair: region.hair, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex, hatted: tex.capped || region.hair.hats.length > 0, bald: tex.hard !== 'helmet' && files(dir, '_helmet_color') !== null };
 }
 
 /** Of a body at rest: half its width at the hips, at the waist, how far the chest lies before the neck, half the width at the hips in a raincoat, and how far the back lies behind the spine. */

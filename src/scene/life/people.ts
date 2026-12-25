@@ -8,13 +8,13 @@ import { carriesBrolly, castFor, caught, type Colours, coloursOf, dress, hangs, 
 import { pastimes, rail } from './leisure';
 import type { Actor } from './life';
 import type { Folk } from '../voices';
-import type { Point } from './motion';
+import { type Point, wrap } from './motion';
 import { Pavement } from './pavement';
 import { Sight } from './sight';
 import { type Looker, type Others, Throng } from './throng';
 import { Treads } from './treads';
 import { Wardrobe } from './wardrobe';
-import { damp, facing, type Spot, type World, wrapAngle } from './world';
+import { damp, facing, type Spot, type Step, type World } from './world';
 
 interface Person {
   look: Look;
@@ -51,8 +51,8 @@ interface Person {
   helm: Helm | null;
   /** On the way here by boat. */
   ride: Passage | null;
-  /** Points still to walk to, whatever else is going on; the last is their own door if they have `keys`. */
-  way: Point[];
+  /** Where they still have to walk, whatever else is going on; the last is their own door if they have `keys`. */
+  way: Step[];
   keys: boolean;
   /** Seconds they stay indoors. */
   inside: number;
@@ -174,11 +174,14 @@ export class People implements Streets {
     }
     const { world } = this;
     const { nav } = world;
+    const lost: Person[] = [];
+    const open = (n: NodeId) => n < 0 || nav.region[n]! >= 0;
     for (const p of this.people) {
-      if (p.helm) continue;
-      if (p.spot) p.spot = world.spots.find((s) => s.id === p.spot!.id) ?? null;
+      if (p.helm || p.inside > 0) continue;
+      const { spot } = p;
+      if (spot) p.spot = world.spots.find((s) => s.id === spot.id) ?? null;
       const stands = nav.region[p.node]! >= 0;
-      if (stands && (p.next < 0 || nav.region[p.next]! >= 0)) continue;
+      if (stands && open(p.next) && p.way.every((s) => open(s.node)) && (!spot || p.spot || stays(p))) continue;
       if (!stands) {
         const cell = nodeCell(p.node);
         const level = nodeLevel(p.node);
@@ -197,10 +200,14 @@ export class People implements Streets {
         const c = world.center(free);
         Object.assign(p, { node: free, x: (p.x + c.x * 2) / 3, z: (p.z + c.z * 2) / 3, y: c.y });
       }
-      this.stroll(p);
+      lost.push(p);
     }
     this.staff();
     this.settleActors();
+    for (const p of lost) {
+      if (p.actor) this.goHome(p);
+      else if (!stays(p)) this.stroll(p);
+    }
     if (fresh) {
       for (let k = this.goal(tier); k > 0 && this.spawn(true); k--);
       for (const s of world.spots) if (this.rng.next() < this.full()) this.seat(s);
@@ -424,7 +431,8 @@ export class People implements Streets {
     const i = this.people.indexOf(p);
     if (i < 0) return;
     this.release(p);
-    this.part(p);
+    // Whoever walks beside them notices.
+    p.doing = 'leave';
     const last = this.people.pop()!;
     if (last !== p) {
       this.people[i] = last;
@@ -437,11 +445,6 @@ export class People implements Streets {
     p.spot = null;
     if (p.mate) p.mate.mate = null;
     p.mate = null;
-  }
-
-  /** Those walking beside `p` go on alone. */
-  private part(p: Person): void {
-    for (const q of this.people) if (q.lead === p) q.lead = null;
   }
 
   /** Vendors and cooks belong to their stall, guards to their gate. */
@@ -481,6 +484,9 @@ export class People implements Streets {
     for (const a of wanted.values()) {
       const home = this.homeNode(a);
       if (home < 0) continue;
+      // There is always room for a resident.
+      const guest = this.people.length < CAST ? null : this.people.find((p) => !p.actor && !p.helm && !stays(p));
+      if (guest) this.remove(guest);
       let h = 7;
       for (let i = 0; i < a.id.length; i++) h = (h * 31 + a.id.charCodeAt(i)) | 0;
       const p = this.make(home, hash(h, 9), 'resident', a.body);
@@ -585,16 +591,16 @@ export class People implements Streets {
         return;
       }
     }
-    const friend = here?.find((o) => (o.doing === 'idle' || o.doing === 'phone') && !o.mate && o !== p);
-    if (friend && rng.chance(0.55)) {
-      const a = rng.range(0, 6.28);
+    const friend = here?.find((o) => (o.doing === 'idle' || o.doing === 'phone') && !o.mate && !o.lead && o !== p);
+    const beside = friend && rng.chance(0.55) ? this.beside(friend) : null;
+    if (friend && beside) {
       const t = 8 + rng.next() * 16;
       this.pause(p, 'talk', t);
       friend.doing = 'talk';
       friend.timer = t;
       p.mate = friend;
       friend.mate = p;
-      Object.assign(p, { tx: friend.x + Math.sin(a) * 0.95, tz: friend.z + Math.cos(a) * 0.95 });
+      Object.assign(p, beside);
       return;
     }
     const cell = nodeCell(p.node);
@@ -616,9 +622,12 @@ export class People implements Streets {
     if (door && rng.chance((raining ? 0.3 : 0.1) * slow)) {
       // Beside a doorway, back to the wall, out of the rain.
       const side = rng.chance(0.5) ? 1 : -1;
-      this.pause(p, rng.chance(0.5) ? 'phone' : 'idle', 10 + rng.next() * 30);
-      Object.assign(p, { tx: door.x + door.dx * 0.55 + door.dz * 1.05 * side, tz: door.z + door.dz * 0.55 - door.dx * 1.05 * side, face: facing(door.dx, door.dz) + side * 0.25 });
-      return;
+      const [tx, tz] = [door.x + door.dx * 0.55 + door.dz * 1.05 * side, door.z + door.dz * 0.55 - door.dx * 1.05 * side];
+      if (this.footing(tx, p.y, tz)) {
+        this.pause(p, rng.chance(0.5) ? 'phone' : 'idle', 10 + rng.next() * 30);
+        Object.assign(p, { tx, tz, face: facing(door.dx, door.dz) + side * 0.25 });
+        return;
+      }
     }
     if (rng.chance(0.05 * slow) && !raining) {
       this.pause(p, rng.chance(0.6) ? 'phone' : 'idle', 5 + rng.next() * 12);
@@ -627,6 +636,21 @@ export class People implements Streets {
       return;
     }
     this.stroll(p);
+  }
+
+  /** Neither in a wall nor in the water. */
+  private footing(x: number, y: number, z: number): boolean {
+    return this.world.nodeAt(x, y, z) >= 0 && !this.world.shore(x, y, z);
+  }
+
+  /** Where to stand and talk to somebody. */
+  private beside({ x, y, z }: Person): { tx: number; tz: number } | null {
+    for (let i = 0; i < 5; i++) {
+      const a = this.rng.range(0, 6.28);
+      const [tx, tz] = [x + Math.sin(a) * 0.95, z + Math.cos(a) * 0.95];
+      if (this.footing(tx, y, tz)) return { tx, tz };
+    }
+    return null;
   }
 
   update(dt: number, player: Point | null, tier: number, view: View, contact: ContactShadows, crew: readonly Helm[], carts: readonly Cart[]): void {
@@ -678,7 +702,10 @@ export class People implements Streets {
         [p.feltX, p.feltZ] = [p.x, p.z];
       }
       this.show(p, i, d, passed, rain);
-      if (p.presence <= 0 && (p.doing === 'leave' || p.y < -2)) this.remove(p);
+      if (p.presence > 0 || (p.doing !== 'leave' && p.y >= -2)) continue;
+      this.remove(p);
+      // Residents come back.
+      if (p.actor) this.settleActors();
     }
     this.draw(dt, player, tier, view, contact);
   }
@@ -720,7 +747,6 @@ export class People implements Streets {
   /** Head indoors through the nearest door, or slip away if there is none. */
   private retire(p: Person): void {
     const door = this.world.doorsAt.get(p.node)?.[0];
-    this.part(p);
     this.pause(p, 'leave', door ? 6 : 0);
     if (door) Object.assign(p, { tx: door.x - door.dx * 0.4, tz: door.z - door.dz * 0.4 });
   }
@@ -790,7 +816,7 @@ export class People implements Streets {
       if (p.actor?.happy && p.greeted > 0.2 && p.greeted < 2.6) p.body.waving = true;
       // A look in passing: short, and not again for a while.
       if (pd < 5.5) {
-        const off = wrapAngle(facing(px, pz) - p.yaw);
+        const off = wrap(facing(px, pz) - p.yaw);
         if (p.glance < -6 && Math.abs(off) < 1.3) p.glance = 0.8 + p.seed * 1.6;
         if ((p.glance > 0 || p.actor) && Math.abs(off) < 1.6) lookYaw = off;
       }
@@ -855,10 +881,10 @@ export class People implements Streets {
     // Jetties lie a little off deck height.
     p.y += ((p.spot?.kind === 'angler' ? p.spot.y : levelTop(nodeLevel(p.node))) - p.y) * damp(dt, 5);
 
-    const off = wrapAngle(heading - p.yaw);
+    const off = wrap(heading - p.yaw);
     const rate = Math.max(-4.2, Math.min(4.2, off * 5));
     p.turn += (rate - p.turn) * damp(dt, 9);
-    p.yaw = wrapAngle(p.yaw + p.turn * dt);
+    p.yaw = wrap(p.yaw + p.turn * dt);
     if (Math.abs(off) > 1) want *= Math.abs(off) > 2 ? 0.05 : 0.4;
     p.speed += (want - p.speed) * damp(dt, want > p.speed ? 3.5 : 7);
     if (p.speed < 0.01) p.speed = 0;
@@ -871,7 +897,8 @@ export class People implements Streets {
       p.x += (p.tx - p.x) * k;
       p.z += (p.tz - p.z) * k;
     }
-    const dry = this.world.shore(p.x, p.y, p.z);
+    // Some seats are in the water.
+    const dry = p.spot && left < 1 ? null : this.world.shore(p.x, p.y, p.z);
     if (dry) [p.x, p.z] = dry;
     if (p.doing !== 'walk' && settled) {
       p.timer -= dt;
@@ -884,7 +911,7 @@ export class People implements Streets {
 
     p.settled = settled;
     if (p.mate && settled) {
-      lookYaw = wrapAngle(facing(p.mate.x - p.x, p.mate.z - p.z) - p.yaw);
+      lookYaw = wrap(facing(p.mate.x - p.x, p.mate.z - p.z) - p.yaw);
       if (Math.sin(G.time.value * 0.45 + (p.seed + p.mate.seed) * 6) * (p.seed > p.mate.seed ? 1 : -1) < 0) p.body.talking = 0;
     }
     p.lookYaw += (Math.max(-1.1, Math.min(1.1, lookYaw)) - p.lookYaw) * damp(dt, 4);
@@ -896,36 +923,46 @@ export class People implements Streets {
     const { world, rng } = this;
     const stays = p.inside < 0;
     Object.assign(p, { inside: 0, keys: false });
+    // In at any door of the house, out at their own.
+    if (stays && p.home >= 0) Object.assign(p, this.door(p, p.home)[1] ?? world.center(p.home), { node: p.home });
     if (!p.actor || world.rooms > VILLAGE) return this.stroll(p);
     this.release(p);
+    const reach = world.nav.region[p.node] === world.nav.region[p.home];
     const all = pastimes(world, p.home).filter((o) => Math.hypot(o.x - p.x, o.z - p.z) > 1.5);
     const kinds = [...new Set(all.map((o) => o.doing))];
-    if (!kinds.length || (!stays && rng.chance(0.25))) {
-      const way = this.homeward(p, p.node);
-      if (!way.length) return this.stroll(p);
-      Object.assign(p, { way, node: p.home, doing: 'walk', settled: false });
-      return;
-    }
+    if (!kinds.length || !reach || (!stays && rng.chance(0.25))) return this.goHome(p);
     const kind = rng.pick(kinds);
     // Where the light is.
     const o = rng.pick(all.filter((q) => q.doing === kind).sort((a, b) => a.dark - b.dark).slice(0, 3));
     this.pause(p, kind, 30 + rng.next() * 40);
     if (o.spot) o.spot.taken = true;
-    Object.assign(p, { way: [...(stays ? this.door(p).slice(0, 1) : []), ...world.route(p.node, o.node)], node: o.node, tx: o.x, tz: o.z, face: o.face, spot: o.spot, settled: false });
+    Object.assign(p, { way: [...(stays ? this.door(p, p.home).slice(0, 1) : []), ...world.route(p.node, o.node)], tx: o.x, tz: o.z, face: o.face, spot: o.spot, settled: false });
   }
 
-  /** To the front of their own door and in. Empty where there is none. */
-  private door(p: Person): Point[] {
-    const doors = this.world.doorsAt.get(p.home) ?? [];
+  private goHome(p: Person): void {
+    this.release(p);
+    const way = this.homeward(p, p.node);
+    if (way.length) Object.assign(p, { way, next: -1, doing: 'walk', settled: false });
+    else this.stroll(p);
+  }
+
+  /** To the front of their door on a surface and in. Empty where there is none. */
+  private door(p: Person, node: NodeId): Step[] {
+    const doors = this.world.doorsAt.get(node) ?? [];
     const d = doors.find((d) => Math.floor(d.part / LEVELS) === p.actor?.cell) ?? doors[0];
-    return d ? [d, { x: d.x - d.dx * 0.7, y: d.y, z: d.z - d.dz * 0.7 }] : [];
+    return d ? [{ x: d.x, y: d.y, z: d.z, node }, { x: d.x - d.dx * 0.7, y: d.y, z: d.z - d.dz * 0.7, node: -1 }] : [];
   }
 
-  /** In at their own door; without one, home is a place outside. */
-  private homeward(p: Person, from: NodeId): Point[] {
-    const door = this.door(p);
+  /** In at their own door, or at another of the house where theirs is up on a roof; without one, home is a place outside. */
+  private homeward(p: Person, from: NodeId): Step[] {
+    const { world } = this;
+    const { region } = world.nav;
+    const near = (n: NodeId) => from < 0 || region[n] === region[from];
+    const other = () => world.doors.filter((d) => Math.floor(d.part / LEVELS) === p.actor?.cell).map((d) => world.nodeAt(d.x, d.y, d.z)).find(near) ?? -1;
+    const to = near(p.home) ? p.home : other();
+    const door = this.door(p, to);
     p.keys = door.length > 0;
-    return [...(from < 0 ? [] : this.world.route(from, p.home)), ...door];
+    return [...(from < 0 ? [] : world.route(from, to)), ...door];
   }
 
   /** Off the boat and home. */
@@ -936,7 +973,7 @@ export class People implements Streets {
     const { world } = this;
     const top = ashore.at(-1)!;
     const from = world.nodeAt(top.x, top.y, top.z);
-    Object.assign(p, { ride: null, helm: null, way: [...ashore, ...this.homeward(p, from)], node: p.home, doing: 'walk', settled: false });
+    Object.assign(p, { ride: null, helm: null, way: [...ashore.map((s) => ({ ...s, node: -1 })), ...this.homeward(p, from)], node: from < 0 ? p.home : from, doing: 'walk', settled: false });
   }
 
   /** One point after the other. */
@@ -944,9 +981,9 @@ export class People implements Streets {
     const to = p.way[0]!;
     const [dx, dz] = [to.x - p.x, to.z - p.z];
     const left = Math.hypot(dx, dz);
-    const off = wrapAngle(facing(dx, dz) - p.yaw);
+    const off = wrap(facing(dx, dz) - p.yaw);
     p.turn += (Math.max(-4, Math.min(4, off * 5)) - p.turn) * damp(dt, 9);
-    p.yaw = wrapAngle(p.yaw + p.turn * dt);
+    p.yaw = wrap(p.yaw + p.turn * dt);
     const climbing = Math.abs(to.y - p.y) > 0.1;
     const want = Math.abs(off) > 1 ? 0.15 : climbing ? 0.7 : p.pace;
     p.speed += (want - p.speed) * damp(dt, 4);
@@ -954,6 +991,7 @@ export class People implements Streets {
     if (left > 1e-3) Object.assign(p, { x: p.x + (dx / left) * go, z: p.z + (dz / left) * go, y: p.y + (to.y - p.y) * (go / left) });
     if (left - go > (p.way.length === 1 ? 0.1 : 0.25)) return;
     p.way.shift();
+    if (to.node >= 0) p.node = to.node;
     if (p.way.length) return;
     if (p.keys) Object.assign(p, { inside: 5 + p.seed * 8, speed: 0 });
     else if (p.doing === 'walk') this.stroll(p);
@@ -964,7 +1002,7 @@ export class People implements Streets {
     const { lead } = p;
     if (!lead || lead.doing === 'leave' || lead.doing === 'fall' || lead.spot || Math.abs(lead.y - p.y) > 1) {
       p.lead = null;
-      if (p.doing === 'walk') this.stroll(p);
+      this.stroll(p);
       return;
     }
     const side = lead.lane > 0 ? -0.72 : 0.72;

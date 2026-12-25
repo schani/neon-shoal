@@ -73,7 +73,7 @@ if (what === 'motion') {
     const b = await bakeBody(join(raw, 'av', name), name);
     const layer = avatars.length * 2;
     const { mesh: m } = b;
-    const hat = b.tex.capped || wardrobe.bushy(b);
+    const hat = b.hatted || wardrobe.bushy(b);
     const loose = wardrobe.loose(b);
     const coated = avatars.length < SOON && !hat && !loose && !COATLESS.includes(role);
     const hidden = coated ? wardrobe.covered({ ...b, ...m }) : new Uint8Array(m.count);

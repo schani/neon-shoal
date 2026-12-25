@@ -222,6 +222,7 @@ function volume(name: string): Storage3DTexture {
   t.name = name;
   t.type = HalfFloatType;
   t.minFilter = t.magFilter = LinearFilter;
+  t.generateMipmaps = false;
   t.wrapS = t.wrapT = t.wrapR = ClampToEdgeWrapping;
   return t;
 }

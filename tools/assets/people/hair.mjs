@@ -7,6 +7,8 @@ const BARE = new Set(['Business_Male_07', 'Business_Male_04', 'Construction_Male
 const THIN = new Set(['Male_Adult_14', 'Medical_Male_03', 'Male_Adult_13']);
 /** Hair with strands as light as skin is told by its hue. */
 const FAIR = new Set(['Business_Female_02', 'Female_Adult_14']);
+/** Whose hat is painted on the head. */
+const HATTED = new Set(['Security_Male_01', 'Police_Male_04', 'Male_Adult_17']);
 /** The hairline: height above the eyes, in metres, by degrees from the front to the nape. */
 const LINE = [[0, 0.068], [30, 0.064], [50, 0.05], [65, 0.028], [80, 0.018], [95, 0], [110, -0.02], [130, -0.05], [180, -0.068]];
 
@@ -35,10 +37,10 @@ export function hairOn(name, { pos, uv, count }, eyes, islands, pic) {
   const [face, ...rest] = [...islands].sort((a, b) => featured(b) - featured(a));
   const mouths = rest.filter((l) => Math.abs(middleOf(l, 0)) < 0.02 && Math.abs(middleOf(l, 1) - eye + 0.065) < 0.035 && middleOf(l, 2) > front - 0.09);
   const others = rest.filter((l) => !mouths.includes(l));
-  // Loose pieces: locks, buns and tails, or white hats.
+  // Loose pieces: locks, buns and tails, or hats.
   const hats = others.filter((l) => {
     const mean = middle(l.map((i) => sample(pic, uv[i * 2], uv[i * 2 + 1])));
-    return l.length > 20 && Math.min(...mean) > 0.3 && Math.max(...mean) < Math.min(...mean) * 1.25;
+    return l.length > 20 && (HATTED.has(name) ? middleOf(l, 1) > eye + 0.02 : Math.min(...mean) > 0.3 && Math.max(...mean) < Math.min(...mean) * 1.25);
   });
   for (const l of others) if (!hats.includes(l)) for (const i of l) above[i] = 9;
   const none = { above, hats, mouths, share: (_, h) => (h > 5 ? 1 : 0) };

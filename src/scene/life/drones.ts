@@ -1,6 +1,7 @@
 import { type Engine, G, linear, type Vehicle } from '../../engine';
 import { nodeCell, type NodeId, nodeLevel, Rng } from '../../model';
-import { attitude, smooth, Spring, wrap } from './motion';
+import { easeInOut } from '../rig/smooth';
+import { attitude, Spring, wrap } from './motion';
 import type { Chart } from './routes';
 import type { World } from './world';
 
@@ -92,10 +93,10 @@ export class Drones {
       }
       d.t += dt;
       const t = Math.min(1, d.t / d.time);
-      const go = smooth((t - 0.16) / 0.68);
+      const go = easeInOut((t - 0.16) / 0.68);
       const [x, z] = [d.from.x + (d.to.x - d.from.x) * go, d.from.z + (d.to.z - d.from.z) * go];
-      const climb = smooth(t / 0.3);
-      const sink = smooth((t - 0.72) / 0.28);
+      const climb = easeInOut(t / 0.3);
+      const sink = easeInOut((t - 0.72) / 0.28);
       const y = (d.from.y + (d.top - d.from.y) * climb) * (1 - sink) + d.to.y * sink + 1.6 + 0.1 * Math.sin(G.time.value * 2.3 + craft.seed * 30);
       if (d.t > d.time + 3 + craft.seed * 9) this.send(d);
 

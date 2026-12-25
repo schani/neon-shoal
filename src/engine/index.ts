@@ -2,6 +2,7 @@ export * from './audio/audio';
 export * from './engine';
 export * from './environment';
 export * from './geometry/meshWriter';
+export { portions } from './geometry/portions';
 export * from './gi/radianceVolume';
 export * from './globals';
 export * from './materials/signage/signs';

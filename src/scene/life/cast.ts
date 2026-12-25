@@ -177,7 +177,7 @@ export type Colours = Record<keyof typeof Paint, { rgb: RGB; w: number }>;
 /** Colour of a bag, or else of an umbrella, which is plain or printed. */
 export function gearOf({ wears, rain }: Look, r: Rng): Colours['gear'] {
   const has = (p: Piece): boolean => wears.includes(p);
-  const of = has('box') || has('purse') || (has('sling') && r.chance(0.35)) ? LEATHER : has('net') ? FRUIT : has('straps') || has('holdall') ? (r.chance(0.6) ? NYLON : DARK) : rain.includes('canopy') ? (r.chance(0.14) ? VIVID : BROLLY) : has('mask') ? MASK : r.chance(0.1) ? LOUD : r.chance(0.3) ? FADED : DARK;
+  const of = has('guitar') ? DARK : has('box') || has('purse') || (has('sling') && r.chance(0.35)) ? LEATHER : has('net') ? FRUIT : has('straps') || has('holdall') ? (r.chance(0.6) ? NYLON : DARK) : rain.includes('canopy') ? (r.chance(0.14) ? VIVID : BROLLY) : has('mask') ? MASK : r.chance(0.1) ? LOUD : r.chance(0.3) ? FADED : DARK;
   return { rgb: linear(r.pick(of)), w: r.chance(0.72) ? 0 : r.pick([1, 1, 1, 2, 3]) };
 }
 
