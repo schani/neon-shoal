@@ -28,6 +28,8 @@ export interface RoofFamily<K extends string> {
   /** Metres of roof along the longer side for each thing. */
   apart: number;
   uses: Choices<K>;
+  /** For the corners where none of them fits. */
+  small?: K;
 }
 
 /**
@@ -65,7 +67,7 @@ export function roofPlan<K extends string>(c: RoofCtx, family: RoofFamily<K>, hx
     x += lot;
     // Too large for its lot: something else the family keeps goes there.
     const narrow = (use: K) => lot < least[use][0] + 0.2 && least[use][0] <= 2 * hz;
-    const use = [o.use, ...family.uses.map(([k]) => k)].find((k) => least[k][narrow(k) ? 1 : 0] <= lot - 0.2 && least[k][narrow(k) ? 0 : 1] <= 2 * hz);
+    const use = [o.use, ...family.uses.map(([k]) => k), ...(family.small ? [family.small] : [])].find((k) => least[k][narrow(k) ? 1 : 0] <= lot - 0.2 && least[k][narrow(k) ? 0 : 1] <= 2 * hz);
     if (!use) return [];
     const [turned, [lx, lz]] = [narrow(use), least[use]];
     const [wide, deep] = turned ? [lz, lx] : [lx, lz];

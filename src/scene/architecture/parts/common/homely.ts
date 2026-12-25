@@ -41,5 +41,5 @@ export function stovepipe(w: MeshWriter, c: RoofCtx): void {
   w.frame(x, c.y, z).stream('detail').surface(Mat.rust, 0x5c4c42, { wear: 0.9 });
   w.cylinder(0, 0, 0, 1.75, 0.09, 0.09, 9, 'none').cylinder(0, 0.35, 0, 0.42, 0.13, 0.13, 9, 'both');
   w.cylinder(0, 1.86, 0, 1.98, 0.17, 0.03, 9, 'both').cylinder(0, 1.75, 0, 1.86, 0.02, 0.02, 5, 'none');
-  w.anchor('steam', 0, 1.95, 0, 0.9, 0xd8dcdc);
+  w.anchor('mist', 0, 1.95, 0, 0.8, 0xd8dcdc);
 }

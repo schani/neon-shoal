@@ -95,7 +95,7 @@ export function tankWall(w: MeshWriter, c: WallCtx): void {
     w.stream('core');
   }
   if (level === 1 && c.frnd(e, 88) < 0.5) flood(w, c.w * 0.4, h - 0.45, -0.1, 900, SODIUM, 0.4);
-  else if (c.frnd(e, 88) < 0.3) bulkhead(w, 0.5, 2.2, -0.08, c.frnd(e, 88) < 0.15 ? 60 : 0, c.frnd(e, 89) < 0.3 ? MERCURY : SODIUM);
+  else if (c.frnd(e, 88) < 0.55) bulkhead(w, 0.5, 2.2, -0.08, c.frnd(e, 88) < 0.35 ? 60 : 0, c.frnd(e, 89) < 0.3 ? MERCURY : SODIUM);
   if (level === 1 && e === 1) {
     w.push().translate(c.w * 0.6, 0, -0.8);
     pump(w, k, 0, 0, c.crnd(89));

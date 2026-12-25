@@ -37,8 +37,8 @@ export class Loft {
     for (let i = 0; i < rings; i++)
       for (let j = 0; j < segments; j++) {
         const a = base + i * row + j;
-        this.tri(a, a + row, a + 1);
-        this.tri(a + 1, a + row, a + row + 1);
+        this.tri(a, a + 1, a + row);
+        this.tri(a + 1, a + row + 1, a + row);
       }
     return this;
   }
@@ -57,11 +57,12 @@ export class Loft {
         }
       });
     const row = chord + 1;
+    const right = sections[n - 1]!.x > sections[0]!.x ? 1 : 0;
     for (let side = 0; side < 2; side++)
       for (let i = 0; i < n - 1; i++)
         for (let k = 0; k < chord; k++) {
           const a = base + side * n * row + i * row + k;
-          if (side) {
+          if (side !== right) {
             this.tri(a, a + row, a + 1);
             this.tri(a + 1, a + row, a + row + 1);
           } else {
