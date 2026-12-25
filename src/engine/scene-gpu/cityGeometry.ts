@@ -77,6 +77,8 @@ export class CityGeometry {
   readonly meshes: Mesh[];
   private readonly device: GPUDevice;
   private readonly units = new Map<number, Unit>();
+  /** Units that the GPU's largest buffers have no room for. */
+  private readonly left = new Set<number>();
   private readonly rows = new Heap();
   private readonly vertexHeap = new Heap();
   private readonly indexHeap = new Heap();
@@ -168,6 +170,7 @@ export class CityGeometry {
 
   /** Replace what a unit draws; null removes it. Takes the arrays over. Returns whether anything changed. */
   set(id: number, chunks: Chunks | null): boolean {
+    this.left.delete(id);
     const old = this.units.get(id);
     const parts = STREAMS.map((s) => chunks?.[s]);
     const empty = parts.every((c) => !c);
@@ -179,10 +182,15 @@ export class CityGeometry {
     if (old?.hash === hash) return false;
     if (old) this.remove(id, old);
 
+    const count = parts.reduce((n, c) => n + (c?.vertices ?? 0), 0);
+    const triangles = parts.map((c) => (c?.index.length ?? 0) / 3);
+    if (!this.fits(count, sum(triangles) * 3 + STREAMS.length, sum(triangles))) {
+      this.left.add(id);
+      return true;
+    }
     const { centre, radius } = boundsOf(chunks!);
     const row = this.rows.claim(1);
-    const vertices = claim(this.vertexHeap, parts.reduce((n, c) => n + (c?.vertices ?? 0), 0));
-    const triangles = parts.map((c) => (c?.index.length ?? 0) / 3);
+    const vertices = claim(this.vertexHeap, count);
     const slots = claim(this.slotHeap, triangles[STABLE]!);
     const bases: number[] = [];
     parts.reduce((v, c, i) => (bases[i] = v) + (c?.vertices ?? 0), vertices.start);
@@ -218,6 +226,21 @@ export class CityGeometry {
       });
     }
     return near;
+  }
+
+  /** Part of the city stays undrawn, because the GPU cannot hold more. */
+  get full(): boolean {
+    return this.left.size > 0;
+  }
+
+  /** Whether the GPU can hold this much more: `indices` stored, `triangles` drawn at the finest level. */
+  private fits(vertices: number, indices: number, triangles: number): boolean {
+    const drawn = sum(this.triangles) - this.triangles[STABLE]! + this.slotHeap.high;
+    return (
+      this.vertexBuffers.every((b, i) => (this.vertexHeap.high + vertices) * STRIDES[i]! <= b.limit) &&
+      (this.indexHeap.high + indices) * 2 <= this.shorts.limit &&
+      (drawn + triangles) * 12 <= this.drawn.limit
+    );
   }
 
   private remove(id: number, u: Unit): void {
@@ -276,6 +299,8 @@ export class CityGeometry {
     const unit = this.units.get(id);
     // A unit that changed and changed back has asked twice.
     if (unit?.hash !== hash || !unit.fine.length) return;
+    const indices = SOLID.flatMap((s) => levels[s] ?? []).reduce((n, c) => n + (c?.index.length ?? 0), 0);
+    if (!this.fits(0, indices, 0)) return;
     const rows: Uint32Array[] = [];
     let finest = 0;
     for (const s of SOLID) {
@@ -380,6 +405,7 @@ export class CityGeometry {
 /** Bytes per vertex and attribute. */
 const STRIDES = LAYOUT.map(([, type, items]) => type.BYTES_PER_ELEMENT * items);
 const NONE = new Uint32Array(0);
+const sum = (list: readonly number[]): number => list.reduce((a, b) => a + b, 0);
 const isSolid = (s: Stream): boolean => (SOLID as readonly Stream[]).includes(s);
 const claim = (heap: Heap, size: number): Range => ({ start: heap.claim(size), size });
 
