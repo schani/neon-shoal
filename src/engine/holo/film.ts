@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, type WebGPURenderer } from 'three/webgpu';
 import { TextureArray } from '../textures/textureArray';
 
-const ROOT = '/assets/windows/giant';
+const ROOT = `${import.meta.env.BASE_URL}assets/windows/giant`;
 
 /** Scale of the packed numbers. */
 interface Far {

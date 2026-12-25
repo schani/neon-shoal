@@ -246,8 +246,8 @@
     return out;
   };
 
-  /** What `KNOWN` takes a million times on an M2 Max with nobody else on its GPU: 20.4 G multiply-adds on 38 cores × 128 lanes × 1.398 GHz. */
-  const ALONE = 3;
+  /** Milliseconds that `KNOWN` takes a million times on an M2 Max with nobody else on its GPU, as compute and as pixels. */
+  const ALONE = { compute: 16.8, render: 10.8 };
   const KNOWN = `fn known(p: vec2f) -> vec4f {
       var a = vec4f(p.x, 1, 2, 3); var b = vec4f(0.3, p.y, 0.1, 0.7); var c = vec4f(p.x * 0.1); var d = c + 1;
       for (var i = 0; i < 1216; i++) { a = fma(a, b, c); b = fma(b, c, d); c = fma(c, d, a); d = fma(d, a, b); }
@@ -287,30 +287,42 @@
       ];
       known.compute = [compute, group(compute, 0, { buffer: device.createBuffer({ label: 'probe', size: 16, usage: GPUBufferUsage.STORAGE }) })];
     }
-    const { passes } = await run(() => {
-      const encoder = device.createCommandEncoder();
-      const pass = encoder.beginComputePass();
-      pass.setPipeline(known.compute[0]);
-      pass.setBindGroup(0, known.compute[1]);
-      pass.dispatchWorkgroups(1024, 16);
-      pass.end();
-      for (const [view, pipeline, group] of known) {
-        const link = encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }] });
-        link.setPipeline(pipeline);
-        link.setBindGroup(0, group);
-        link.draw(3);
-        link.end();
-      }
-      device.queue.submit([encoder.finish()]);
-    });
-    const wait = passes.slice(2).reduce((s, p) => s + p.ms, 0) / LINKS;
-    return { compute: passes[0].ms / ALONE, render: Math.max(1, (passes[1].ms - wait) / ALONE), wait, cpu: steps() / STEPS_ALONE };
+    const send = (record) =>
+      run(() => {
+        const encoder = device.createCommandEncoder();
+        record(encoder);
+        device.queue.submit([encoder.finish()]);
+      });
+    // One after the other: passes of both kinds run side by side.
+    const [work] = (
+      await send((encoder) => {
+        const pass = encoder.beginComputePass();
+        pass.setPipeline(known.compute[0]);
+        pass.setBindGroup(0, known.compute[1]);
+        pass.dispatchWorkgroups(1024, 16);
+        pass.end();
+      })
+    ).passes;
+    const [large, ...links] = (
+      await send((encoder) => {
+        for (const [view, pipeline, group] of known) {
+          const link = encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }] });
+          link.setPipeline(pipeline);
+          link.setBindGroup(0, group);
+          link.draw(3);
+          link.end();
+        }
+      })
+    ).passes;
+    const wait = links.reduce((s, p) => s + p.ms, 0) / LINKS;
+    return { compute: Math.max(1, work.ms / ALONE.compute), render: Math.max(1, (large.ms - wait) / ALONE.render), wait, cpu: steps() / STEPS_ALONE };
   };
 
   window.__probe = {
     frame: run,
     crowd,
     totals,
+    compiled,
     uploads,
     memory: (most = 25) => ({
       buffers: memory.buffers,

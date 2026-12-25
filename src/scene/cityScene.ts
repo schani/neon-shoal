@@ -86,7 +86,6 @@ export class CityScene {
   readonly freeInput = { right: 0, up: 0, forward: 0, fast: false };
   readonly grades = GRADES;
   formations: readonly Formation[] = [];
-  fields: Fields;
   /** 0..1 multipliers from the player's settings. */
   shakeScale = 0.5;
   /** Let a whole city rise in a wave when it is loaded. */
@@ -114,9 +113,15 @@ export class CityScene {
   private readonly site: Site;
   private readonly shoreline: Shoreline;
   private reservedKey = '';
+  /** The first picture has been shown. */
+  private warm = false;
   /** Edits of a city that is still being drawn. */
   private readonly arriving: Edit[] = [];
-  /** Frames until life hears of an edit: one later, to keep the edit's own frame short. */
+  /** Worked out when somebody asks. */
+  private known: Fields | null = null;
+  /** Cells redrawn since light and sound last heard. */
+  private news: Set<number> | null = null;
+  /** Frames until life hears of an edit: light and sound one later, life after them, to keep the edit's own frame short. */
   private unsettled = 0;
   private places: Record<'seat' | 'door', Place[]> = { seat: [], door: [] };
 
@@ -136,7 +141,6 @@ export class CityScene {
     this.director = new Director(engine.camera);
     this.life = new Life(engine, town, this.architecture.ground);
     this.sound = new Soundscape(engine, town);
-    this.fields = computeFields(town, []);
     this.hour = this.hourShown = engine.env.hour;
     this.cutsSeen = this.orbit.cuts;
     town.onChange((e) => this.onEdits(e));
@@ -147,7 +151,7 @@ export class CityScene {
   private onEdits(edits: readonly Edit[]): void {
     this.architecture.invalidate(edits);
     this.formations = findFormations(this.town);
-    this.fields = computeFields(this.town, this.formations);
+    this.known = null;
     const reserved = this.formationView.reserve(this.formations);
     const key = [...reserved].sort((a, b) => a - b).join();
     if (key !== this.reservedKey) {
@@ -160,8 +164,8 @@ export class CityScene {
       this.reservedKey = key;
     }
     this.engine.env.homely = homely(this.town.roomCount());
-    const swift = edits.length <= MANY || this.flourish;
-    const changed = this.architecture.flush(swift ? 0 : undefined);
+    const later = edits.length <= MANY || this.flourish || !this.warm;
+    const changed = this.architecture.flush(later ? 0 : undefined);
     this.formationView.rebuild(this.formations);
     if (changed) this.redrawn(changed);
     if (this.lensField) this.setLens(this.lensField);
@@ -171,13 +175,25 @@ export class CityScene {
     if (edits.length <= MANY) this.sound.onEdits(edits);
   }
 
-  /** Tell everyone who works from the architecture what has changed. */
+  get fields(): Fields {
+    return (this.known ??= computeFields(this.town, this.formations));
+  }
+
   private redrawn(changed: ReadonlySet<number>): void {
-    this.shoreline.update(changed);
+    this.news ??= new Set();
+    for (const c of changed) this.news.add(c);
+    this.unsettled ||= 3;
+  }
+
+  /** Tell everyone who works from the architecture what has changed. */
+  private report(): void {
+    const { news } = this;
+    if (!news) return;
+    this.news = null;
+    this.shoreline.update(news);
     const vents = [...this.architecture.anchors('steam', 'mist', 'smoke', 'flame', 'sparks', 'spores'), ...this.formationView.vents()];
     this.engine.weather.setVents(vents);
-    this.voxelizer.update(changed, [...this.architecture.emitters(), ...this.formationView.emitters()]);
-    this.unsettled ||= 2;
+    this.voxelizer.update(news, [...this.architecture.emitters(), ...this.formationView.emitters()]);
     this.sound.rebuild(this.formations, vents);
   }
 
@@ -414,9 +430,20 @@ export class CityScene {
   }
 
   /** Get everything the first picture needs. Progress runs 0..1. */
-  warmup(onProgress: (progress: number) => void): Promise<void> {
+  async warmup(onProgress: (progress: number) => void): Promise<void> {
     this.moveCamera(0);
-    return this.engine.warmup(onProgress);
+    await this.engine.warmup(this.build(), onProgress);
+    this.warm = true;
+  }
+
+  /** Draw the town in slices, so that everything else can load meanwhile. */
+  private async build(): Promise<void> {
+    while (this.architecture.behind) {
+      const changed = this.architecture.flush(LOADING);
+      if (changed) this.redrawn(changed);
+      await new Promise((next) => setTimeout(next));
+    }
+    this.report();
   }
 
   update(dt: number): void {
@@ -429,7 +456,10 @@ export class CityScene {
     this.slow = Math.max(0, this.slow - dt);
     const world = dt * (this.slow > 0 ? lerp(1, 0.04, clamp01(this.slow * 9)) : 1);
     if (this.formationView.update(world)) this.redrawn(new Set());
-    if (this.unsettled && --this.unsettled === 0) this.resettle();
+    if (this.unsettled && --this.unsettled === 0) {
+      this.resettle();
+      if (this.news) this.unsettled = 2;
+    } else if (this.unsettled === 1) this.report();
     else if (this.architecture.behind) {
       const changed = this.architecture.flush(this.arriving.length ? LOADING : CATCH_UP);
       if (changed) {

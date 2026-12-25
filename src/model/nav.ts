@@ -12,17 +12,6 @@ export const nodeLevel = (node: NodeId): number => node % LEVELS;
 /** The top of room (cell, level) can be stood on: it exists and has a storey of clear air above. */
 export const standable = (town: Town, cell: number, level: number): boolean => town.has(cell, level) && !town.has(cell, level + 1);
 
-/** Highest standable level whose surface is at or below y + reach, or -1 for open water. */
-export function floorBelow(town: Town, cell: number, y: number, reach = 0.6): number {
-  if (cell < 0) return -1;
-  for (let l = LEVELS - 1; l >= 0; l--) if (levelTop(l) <= y + reach && standable(town, cell, l)) return l;
-  return -1;
-}
-
-/** You can walk across edge `edge` at this level: both sides are floors at the same height with nothing between. */
-export const passable = (town: Town, cell: number, edge: number, level: number): boolean =>
-  standable(town, cell, level) && standable(town, town.neighbor(cell, edge), level);
-
 function insideQuad(f: ArrayLike<number>, x: number, z: number): boolean {
   for (let k = 0; k < 4; k++) {
     const j = ((k + 1) & 3) * 2;
@@ -173,47 +162,12 @@ export function doors(town: Town, cell: number): Door[] {
   return out.sort((a, b) => b.score - a.score);
 }
 
-export interface Lift {
-  from: Door;
-  /** Surface it arrives at. */
-  node: NodeId;
-  x: number;
-  y: number;
-  z: number;
-}
-
-/** The lift in a building column: from its street door to its roof, if both exist and nothing hangs loose between. */
-export function lift(town: Town, cell: number): Lift | null {
-  let top = 1;
-  if (!town.has(cell, 1) || !town.has(cell, 0)) return null;
-  while (town.has(cell, top + 1)) top++;
-  if (!standable(town, cell, top)) return null;
-  const from = doors(town, cell).find((d) => d.level === 1);
-  if (!from) return null;
-  return { from, node: nodeId(cell, top), x: town.grid.centers[cell * 2]!, y: levelTop(top), z: town.grid.centers[cell * 2 + 1]! };
-}
-
-/** Lift door within reach of a point on the street, or the lift down when standing on its roof. */
-export function liftNear(town: Town, x: number, y: number, z: number, reach = 1.8): { lift: Lift; up: boolean } | null {
-  const here = town.grid.cellAt(x, z);
-  if (here < 0) return null;
-  const roof = lift(town, here);
-  if (roof && Math.abs(roof.y - y) < 1 && Math.hypot(roof.x - x, roof.z - z) < reach) return { lift: roof, up: false };
-  for (let k = 0; k < 4; k++) {
-    const l = lift(town, town.neighbor(here, k));
-    if (l && Math.abs(l.from.y - y) < 1 && Math.hypot(l.from.x - x, l.from.z - z) < reach) return { lift: l, up: true };
-  }
-  return null;
-}
-
 /** The walkable surfaces of a town as a graph. Immutable; build a new one after an edit. */
 export interface Nav {
   /** Every walkable surface. */
   nodes: readonly NodeId[];
-  /** Per node id: walking region it belongs to, -1 when not walkable. Lifts do not join regions. */
+  /** Per node id: walking region it belongs to, -1 when not walkable. */
   region: Int32Array;
-  /** Surfaces per region. */
-  regionSize: readonly number[];
   /** Up to four level neighbours per node id, -1 where blocked; index node * 4 + edge. */
   links: Int32Array;
 }
@@ -233,11 +187,11 @@ export function buildNav(town: Town): Nav {
       if (c >= 0 && walkable[nodeId(c, level)]) links[i * 4 + k] = nodeId(c, level);
     }
   }
-  const regionSize: number[] = [];
+  let regions = 0;
   const queue: NodeId[] = [];
   for (const start of nodes) {
     if (region[start]! >= 0) continue;
-    const id = regionSize.length;
+    const id = regions++;
     region[start] = id;
     queue.length = 0;
     queue.push(start);
@@ -249,111 +203,8 @@ export function buildNav(town: Town): Nav {
           queue.push(m);
         }
       }
-    regionSize.push(queue.length);
   }
-  return { nodes, region, regionSize, links };
-}
-
-/** Steps from every reachable surface to the nearest target, walking only. Follow decreasing values. -1 = unreachable. */
-export function flowField(nav: Nav, targets: Iterable<NodeId>, maxSteps = 1e9): Int32Array {
-  const dist = new Int32Array(nav.region.length).fill(-1);
-  const queue: NodeId[] = [];
-  for (const t of targets)
-    if (nav.region[t]! >= 0 && dist[t]! < 0) {
-      dist[t] = 0;
-      queue.push(t);
-    }
-  for (let q = 0; q < queue.length; q++) {
-    const i = queue[q]!;
-    if (dist[i]! >= maxSteps) break;
-    for (let k = 0; k < 4; k++) {
-      const m = nav.links[i * 4 + k]!;
-      if (m >= 0 && dist[m]! < 0) {
-        dist[m] = dist[i]! + 1;
-        queue.push(m);
-      }
-    }
-  }
-  return dist;
-}
-
-/** Every lift of the town by both of its ends. */
-export function liftMap(town: Town): Map<NodeId, Lift[]> {
-  const out = new Map<NodeId, Lift[]>();
-  for (let c = 0; c < town.grid.cellCount; c++) {
-    const l = lift(town, c);
-    if (l) for (const end of [l.node, l.from.node]) out.set(end, [...(out.get(end) ?? []), l]);
-  }
-  return out;
-}
-
-/** Shortest walk between two surfaces including both ends, or null. Given `lifts`, buildings connect streets and roofs. */
-export function findPath(nav: Nav, from: NodeId, to: NodeId, lifts?: ReadonlyMap<NodeId, readonly Lift[]>): NodeId[] | null {
-  if (nav.region[from]! < 0 || nav.region[to]! < 0) return null;
-  if (!lifts && nav.region[from] !== nav.region[to]) return null;
-  const prev = new Map<NodeId, NodeId>([[from, from]]);
-  const queue = [from];
-  for (let q = 0; q < queue.length && !prev.has(to); q++) {
-    const i = queue[q]!;
-    const visit = (m: NodeId) => {
-      if (m < 0 || prev.has(m)) return;
-      prev.set(m, i);
-      queue.push(m);
-    };
-    for (let k = 0; k < 4; k++) visit(nav.links[i * 4 + k]!);
-    for (const l of lifts?.get(i) ?? []) visit(l.node === i ? l.from.node : l.node);
-  }
-  if (!prev.has(to)) return null;
-  const path = [to];
-  while (path[0] !== from) path.unshift(prev.get(path[0]!)!);
-  return path;
-}
-
-export interface SpawnPoint {
-  node: NodeId;
-  x: number;
-  y: number;
-  z: number;
-  /** Walk-camera yaw (0 looks along -z) down the longest open view. */
-  yaw: number;
-}
-
-/** Good places to arrive on foot, best first: streets that lead somewhere, with buildings around. Falls back to roofs. */
-export function spawnPoints(town: Town, nav: Nav = buildNav(town), limit = 12): SpawnPoint[] {
-  const { grid } = town;
-  const scored: { node: NodeId; score: number }[] = [];
-  const street = nav.nodes.some((i) => nodeLevel(i) === 0);
-  for (const node of nav.nodes) {
-    if (street && nodeLevel(node) !== 0) continue;
-    const cell = nodeCell(node);
-    let open = 0;
-    let built = 0;
-    for (let k = 0; k < 4; k++) {
-      if (nav.links[node * 4 + k]! >= 0) open++;
-      else if (town.has(town.neighbor(cell, k), nodeLevel(node) + 1)) built++;
-    }
-    const size = Math.min(40, nav.regionSize[nav.region[node]!]!);
-    const r = Math.hypot(grid.centers[cell * 2]!, grid.centers[cell * 2 + 1]!);
-    scored.push({ node, score: size * 0.1 + Math.min(open, 2) + built * 1.2 - r * 0.02 + hash(cell, 97) * 0.5 });
-  }
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, limit).map(({ node }) => {
-    const cell = nodeCell(node);
-    const x = grid.centers[cell * 2]!;
-    const z = grid.centers[cell * 2 + 1]!;
-    const y = levelTop(nodeLevel(node));
-    let yaw = 0;
-    let best = -1;
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      let d = 0;
-      while (d < 36 && !blocked(town, x - Math.sin(a) * (d + 1.5), z - Math.cos(a) * (d + 1.5), y)) d += 1.5;
-      // Prefer a street with an end over the empty horizon.
-      const score = d >= 36 ? 18 : d;
-      if (score > best) [best, yaw] = [score, a];
-    }
-    return { node, x, y, z, yaw };
-  });
+  return { nodes, region, links };
 }
 
 /** Unit normal pointing out of a cell across `edge`, with the edge's midpoint. */
