@@ -151,7 +151,7 @@ async function sheet(results, title) {
     const [x, y] = at[i];
     g.fillStyle = q.pass ? '#9fe0a0' : '#ff8d7a';
     g.fillText(`${q.name.replace(/^(.).* /, '$1')}  ${Math.max(q.storeys, q.bays).toFixed(2)}  ${Math.round(q.twins * 100)}%`, x, y + strips[i].height * k + 18);
-    if (!q.twin) return;
+    if (!q.twin?.a) return;
     const frame = (n, [u, v, w, h]) => g.strokeRect(at[n][0] + u * SCALE * k, at[n][1] + v * SCALE * k, w * SCALE * k, h * SCALE * k);
     g.lineWidth = i === worst ? 5 : 2;
     g.strokeStyle = i === worst ? '#ff3020' : '#ffd040';
