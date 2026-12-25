@@ -256,7 +256,7 @@ function sunkLampMaterial(fog: Fog, noise: StorageTexture): MeshBasicNodeMateria
     const ray: N = vec3(down.x.mul(0.75).add(sway.x), down.xz.mul(0.75).dot(down.xz.mul(0.75)).oneMinus().max(0.05).sqrt().negate(), down.z.mul(0.75).add(sway.y)).normalize().toVar();
     const to: N = lamp.xyz.sub(top).toVar();
     const along: N = to.dot(ray).max(0).toVar();
-    const miss: N = to.sub(ray.mul(along)).length().max(0.09).toVar();
+    const miss: N = to.sub(ray.mul(along)).length().max(0.34).toVar();
     // Closed form of the light gathered on a line past a point, dimmed by the silt on both legs.
     const glow: N = float(Math.PI / 2).add(along.div(miss).atan()).div(miss).mul(exp(along.add(miss).mul(-0.62))).toVar();
     const silt: N = tile(noise, ground.mul(0.05).add(sway.mul(0.1)).add(G.time.mul(0.003))).b.mul(0.9).add(0.5);

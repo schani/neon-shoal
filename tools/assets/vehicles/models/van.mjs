@@ -118,5 +118,7 @@ export function van(quick = 1) {
   c.decal(ART.plateD, [-0.44, 0.72, -3.6], [0, 0, 1], 0.44, 0.13);
   c.lamp('head', [0.6, 0.8, 2.94], [0.03, -0.12, 1], { both: true, r: 0.07 });
   c.lamp('tail', [0.9, 1.06, -3.03], [0, 0, -1], { both: true, r: 0.07 });
+  c.lamp('marker', [0.3, 2.36, 1.44], [0, 1, 0], { both: true, r: 0.05 });
+  c.room([-0.85, 0.6, 0.42], [0.85, 2.2, 2.3]);
   return c;
 }
