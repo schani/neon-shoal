@@ -189,7 +189,9 @@ export class TemporalPass {
       const now: N = mix(confident, spread, max(lost, torn)).toVar();
 
       const base: N = max(this.blend, speed.mul(0.006).min(0.12), reactive.mul(0.12)).toVar();
-      const weight: N = mix(base.mul(mix(cover.x.min(1), float(1), this.still)), float(1), lost).clamp(0, 1).toVar();
+      // Rain and spray stand in one place for a frame only: waiting for a better sample would break a streak into dots.
+      const trust: N = mix(cover.x.min(1), float(1), max(this.still, reactive.mul(2).min(1)));
+      const weight: N = mix(base.mul(trust), float(1), lost).clamp(0, 1).toVar();
       const rgb: N = expand(fromYCoCg(mix(clipped, now.xyz, weight)).max(0), k).div(gain);
       return vec4(finite(rgb), mix(old.a.clamp(lo.a, hi.a), now.a, weight));
     })();

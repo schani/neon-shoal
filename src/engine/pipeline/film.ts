@@ -89,6 +89,11 @@ export class Film {
     return this.look.key;
   }
 
+  /** Share of the light's colour to balance out. */
+  get balance(): number {
+    return this.look.balance;
+  }
+
   /** Ease towards the look for `film`; `dt` of a second or more arrives at once. */
   update(renderer: WebGPURenderer, film: string, dt: number): void {
     this.look = blend(this.look, currentLook(film), dt >= 1 ? 1 : 1 - Math.exp(-dt * 4));

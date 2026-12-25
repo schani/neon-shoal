@@ -23,7 +23,7 @@ export const pathDensity = (y0: N, y1: N, length: N): N => {
 };
 
 /** What the air makes of the light it scatters. */
-export const airTint: N = mix(vec3(1), vec3(1.5, 0.78, 0.36), SKY.dust);
+export const airTint: N = mix(vec3(1), vec3(1.12, 0.95, 0.72), SKY.dust);
 
 /** Henyey-Greenstein, mostly forward with a little back-scatter. `c`: cosine between view ray and light. */
 export const phase = (c: N): N => {

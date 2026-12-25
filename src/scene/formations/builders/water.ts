@@ -21,7 +21,7 @@ export const lagoon: Builder = (s) => {
     if (lamps.length >= want) break;
     if (lamps.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 7)) continue;
     lamps.push(p);
-    s.pools.push({ kind: 'lamp', x: p.x, z: p.z, depth: 1.7, radius: 7, color: SUNK, power: 0.7 });
+    s.pools.push({ kind: 'lamp', x: p.x, z: p.z, depth: 1.7, radius: 7, color: SUNK, power: 0.42 });
     w.frame(0, 0, 0).light('point', p.x, -1.3, p.z, { color: SUNK, power: 420, range: 9, w: 0.4 });
   }
   s.lives.push({ kind: 'koi', cells: f.cells, count: Math.min(34, 7 + f.cells.length * 3), size: [0.55, 0.95], y: [-0.34, -0.09] });

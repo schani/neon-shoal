@@ -381,7 +381,9 @@ fn airLamps(P: vec3f, ray: vec3f, size: f32, clock: vec3f, ${BUFFERS}, ${SHADOWS
     ${intensity}
     // Forward scattering: a lamp behind the air it lights glows more than one beside it.
     let cosine = dot(ray, v) / d; let lobe = 0.62 * (1.0 - 0.3364) / pow(1.3364 - 1.16 * cosine, 1.5) + 0.38;
-    sum += b.rgb * (gain * power * lobe / (d2 + size * size));
+    // Close to a panel the light stops growing.
+    let panel = select(0.0, 1.27 * h.w * g.x, b.w > 1.5 && b.w < 2.5);
+    sum += b.rgb * (gain * power * lobe / (d2 + size * size + panel));
   }
   return sum / (4.0 * LAMP_PI);
 }`,
