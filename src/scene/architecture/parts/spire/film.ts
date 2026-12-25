@@ -42,7 +42,7 @@ export const film: Family = {
     const [glow, total, v] = [0.42, (to - from + 1) * h - 1, (c.level - from) * h - 0.5];
     plane(w, k);
     const [a, b] = piers(w, f, 0, 0.06);
-    w.rect(a, 0, b, h, -0.06);
+    dark(w).rect(a, 0, b, h, -0.06);
     w.stream('core').surface(Mat.screen, 0xffffff, { glow, seed: screenSeed(programme, d.b.rnd(415)) }).rect(x0, y0, x1, y1, OUT, [u0, (v + y0) / total, u1, (v + y1) / total]);
     dark(w).box(x0 - 0.07, y0, OUT - 0.24, x0, y1, OUT + 0.03, 'tb').box(x1, y0, OUT - 0.24, x1 + 0.07, y1, OUT + 0.03, 'tb');
     w.quad([x1, y0, OUT - 0.2], [x0, y0, OUT - 0.2], [x0, y1, OUT - 0.2], [x1, y1, OUT - 0.2]);

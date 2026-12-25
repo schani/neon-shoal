@@ -1015,7 +1015,7 @@ export class Game implements GameApi {
     const far = glimpse(this.town, cell, level, orbit.yaw, distance * 2);
     // A home deep between others is seen from its lane rather than from the sky.
     const near = !f && far.pitch > 0.5 ? glimpse(this.town, cell, level, orbit.yaw, LANE) : far;
-    const close = near.pitch < far.pitch;
+    const close = near.clear && (!far.clear || near.pitch < far.pitch);
     const { yaw, pitch } = close ? near : far;
     orbit.flyTo(f?.x ?? grid.centers[cell * 2]!, y, f?.z ?? grid.centers[cell * 2 + 1]!, close ? LANE : distance, yaw, pitch, close ? 0 : 1);
     this.scene.ping(cell, level, color);

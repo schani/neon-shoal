@@ -71,10 +71,9 @@ function shrink(data, from, to) {
   return o;
 }
 
-function convert(l) {
-  const base = join(out, 't', l.key);
+/** What a layer is made of, size × size: colour (with opacity), normal, [occlusion, roughness, metal], metal, paint and lamp. */
+function read(l, size) {
   const { color, normal, arm, ao, rough, metal: shiny, alpha, emissive } = l.files;
-  const size = l.tex;
   const n = size * size;
   const flat = (r, g, b) => Buffer.from(Uint8Array.from({ length: n * 3 }, (_, i) => [r, g, b][i % 3]));
   const c = color ? Buffer.from(decode(color, size, size)) : flat(255, 255, 255);
@@ -115,10 +114,28 @@ function convert(l) {
     picture = Buffer.alloc(n * 4);
     for (let i = 0; i < n; i++) picture.set([c[i * 3], c[i * 3 + 1], c[i * 3 + 2], o[i]], i * 4);
   }
+  return { picture, nr, a, extra: Buffer.from(extra), metal: Buffer.from(metal) };
+}
+
+/** Four pictures of half the size in one, reading order. */
+function join4(quarters, half) {
+  const c = quarters.find(Boolean).length / (half * half);
+  const o = Buffer.alloc(half * half * 4 * c);
+  quarters.forEach((q, t) => {
+    for (let y = 0; y < half; y++) q.copy(o, ((y + (t >> 1) * half) * 2 + (t & 1)) * half * c, y * half * c, (y + 1) * half * c);
+  });
+  return o;
+}
+
+function convert(l) {
+  const base = join(out, 't', l.key);
+  const size = l.tex;
+  const quarters = l.tiles?.map((t) => read({ key: l.key, ...t }, size / 2));
+  const { picture, nr, a, extra, metal } = quarters ? Object.fromEntries(Object.keys(quarters[0]).map((k) => [k, join4(quarters.map((q) => q[k]), size / 2)])) : read(l, size);
   let bytes = 0;
   for (const [edge, tail, q] of [[size, '', [74, 68, 60]], [SMALL, '.s', [64, 64, 55]]]) {
     if (edge > size) continue;
-    const [p, m, g, x, mt] = [shrink(picture, size, edge), shrink(nr, size, edge), shrink(a, size, edge), shrink(Buffer.from(extra), size, edge), shrink(Buffer.from(metal), size, edge)];
+    const [p, m, g, x, mt] = [shrink(picture, size, edge), shrink(nr, size, edge), shrink(a, size, edge), shrink(extra, size, edge), shrink(metal, size, edge)];
     const planes = (count, at) => {
       const d = Buffer.alloc(edge * edge * count);
       for (let y = 0; y < edge; y++) for (let k = 0; k < count; k++) for (let i = 0; i < edge; i++) d[(y * count + k) * edge + i] = at(y * edge + i, k);
@@ -145,7 +162,7 @@ async function main() {
   const all = [...state.solid, ...state.cut];
   const save = () => writeFileSync(cache, JSON.stringify(state, null, 1));
   const kept = (l) => l.done === sign(l) && ['c', 'n', 'm'].every((k) => existsSync(join(out, 't', `${l.key}.${k}.webp`)) && existsSync(join(out, 't', `${l.key}.${k}.s.webp`)));
-  const sign = (l) => JSON.stringify([VERSION, l.tex, l.files, l.factor, l.paint ? 1 : 0, ...(l.key.startsWith('kit_') ? [l.rough, l.metal] : [])]);
+  const sign = (l) => JSON.stringify([VERSION, l.tex, l.files, l.factor, l.paint ? 1 : 0, ...(l.key.startsWith('kit_') ? [l.rough, l.metal] : []), ...(l.tiles ?? [])]);
   const queue = all.filter((l) => only.includes(l.key) || !kept(l));
   let total = 0;
   await Promise.all(
