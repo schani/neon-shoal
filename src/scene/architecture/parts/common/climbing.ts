@@ -1,6 +1,8 @@
-import { Mat, type MatId, type MeshWriter, SIGN_SLOTS } from '../../../../engine';
+import { Mat, type MatId, type MeshWriter, SIGN_SLOTS, type SignTag } from '../../../../engine';
 import { blotch } from './ageing';
 import { cloth } from './cloth';
+import { GLYPHS, paintedGlyph } from './glyphs';
+import { mixColor } from './colors';
 import { standpipe } from './services';
 
 /** The storey of something that stands on a wall over several of them. `r`: stable values for the whole, `s`: for this storey. */
@@ -55,9 +57,10 @@ const ADVERTS = SIGN_SLOTS.tall.filter((s) => s.kind === 'painted' || s.kind ===
 /** Width over height of the tall adverts. */
 export const MURAL = 0.25;
 
-/** Advert painted on a flank years ago, coming off with the render. `wall` is what shows underneath. */
-export function mural(w: MeshWriter, o: Rung, wall: number): void {
-  const slot = ADVERTS[Math.floor(o.r(4) * ADVERTS.length)]!;
+/** Advert painted on a flank years ago, coming off with the render. `wall` is what shows underneath, `tag` the trade. */
+export function mural(w: MeshWriter, o: Rung, wall: number, tag: SignTag): void {
+  const suited = ADVERTS.filter((s) => s.tags.includes(tag));
+  const slot = suited[Math.floor(o.r(4) * suited.length)]!;
   const [u0, v0, u1, v1] = slot.uv;
   const m = (o.x0 + o.x1) / 2;
   const wide = Math.min(o.x1 - o.x0, slot.aspect * o.count * o.h);
@@ -70,6 +73,16 @@ export function mural(w: MeshWriter, o: Rung, wall: number): void {
     if (i % 2) w.decal('leak', x, y, x + 0.5 + t, y + 0.8 + t, 0.009, { seed: t });
     else blotch(w.stream('detail').surface(Mat.peelingPlaster, wall, { wear: 1 }), x + 0.35, y + 0.4, 0.3 + 1.1 * t * o.s(13 + i), 0.4 + 1.6 * t * o.s(17 + i), t, 0.009);
   }
+}
+
+const PAINTS = [0x8a4a3c, 0x46606a, 0xc4b89c, 0x4f6350, 0x9a7a45, 0x3b3f44] as const;
+/** Large painted figures, one to a storey, read downwards: the number of a block, or the name of a house. */
+export function lettering(w: MeshWriter, o: Rung, word: string, wall: number): void {
+  const ch = word[o.count - 1 - o.index];
+  if (!ch || !GLYPHS[ch]) return;
+  const tall = Math.min(o.h - 0.7, ((o.x1 - o.x0) * 6) / 5.2) * (0.9 + 0.1 * o.r(30));
+  w.stream('core').surface(Mat.peelingPlaster, mixColor(PAINTS[Math.floor(o.r(31) * PAINTS.length)]!, wall, 0.25 + 0.4 * o.r(32)), { wear: 1 });
+  paintedGlyph(w, ch, (o.x0 + o.x1) / 2, (o.h - tall) * 0.5, tall, 0.1 + 0.1 * o.r(33));
 }
 
 const PIPES: readonly (readonly [MatId, number])[] = [[Mat.galvanised, 0x7b776c], [Mat.rust, 0x6d5748], [Mat.plastic, 0x8b887d], [Mat.chippedPaint, 0x6f7a72]];

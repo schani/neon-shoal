@@ -48,7 +48,7 @@ export interface Bow {
   down: boolean;
 }
 export interface Feature {
-  kind: 'stairs' | 'blade' | 'led' | 'escape' | 'scaffold' | 'mural' | 'riser';
+  kind: 'stairs' | 'blade' | 'led' | 'escape' | 'scaffold' | 'mural' | 'name' | 'riser';
   x0: number;
   x1: number;
   from: number;
@@ -372,7 +372,7 @@ const FRONTS = { ribbon, slots, pairs, decks, bows, blind, screens, cabins };
 
 const FEATURES: Record<Aspect, Choices<Exclude<Feature['kind'], 'blade' | 'led'> | null>> = {
   front: [[null, 5], ['stairs', 2.4], ['scaffold', 1]],
-  side: [[null, 1.6], ['mural', 3], ['escape', 2], ['stairs', 1.4], ['riser', 1.4], ['scaffold', 0.8]],
+  side: [[null, 3], ['mural', 1], ['name', 1.6], ['escape', 2], ['stairs', 1.4], ['riser', 1.4], ['scaffold', 0.8]],
   rear: [['riser', 3], ['escape', 3], ['stairs', 1.6], [null, 0.6]],
 };
 
@@ -380,6 +380,13 @@ const FEATURES: Record<Aspect, Choices<Exclude<Feature['kind'], 'blade' | 'led'>
 export const named = (b: Building, k: Look): boolean => b.to - b.from > 3 && !lined(b, k) && b.rnd(740) < (k.kind === 'blind' ? 0.95 : 0.3);
 /** Whether a casino has hung a wall of LEDs there instead. */
 export const lined = (b: Building, k: Look): boolean => k.kind === 'blind' && b.to - b.from > 2 && b.rnd(744) < 0.42;
+
+/** A letter a storey, high up. */
+const nameSpan = (b: Building, k: Look): { from: number; to: number } | null => {
+  const to = b.to - Math.floor(2 * b.rnd(749));
+  const from = to - k.name.length + 1;
+  return from > 2 ? { from, to } : null;
+};
 
 function features(s: Site, aspect: Aspect): Feature[] {
   const { building: b, wall } = s.c;
@@ -408,9 +415,9 @@ function features(s: Site, aspect: Aspect): Feature[] {
   }
   const kind = choose(FEATURES[aspect], s.f(30));
   if (!kind || s.b - s.a < 2.4 || tall < 3 || s.level < 2) return [];
-  const span = kind === 'escape' ? spanOf(b, s.level, 12 + e, 0.85, 3, 9) : kind === 'scaffold' ? spanOf(b, s.level, 16 + e, 0.35, 2, 4) : kind === 'mural' ? spanOf(b, s.level, 20 + e, 0.5, 3, 4) : { from: Math.max(2, b.from), to: b.to };
+  const span = kind === 'escape' ? spanOf(b, s.level, 12 + e, 0.85, 3, 9) : kind === 'scaffold' ? spanOf(b, s.level, 16 + e, 0.35, 2, 4) : kind === 'mural' ? spanOf(b, s.level, 20 + e, 0.4, 3, 4) : kind === 'name' ? nameSpan(b, s.k) : { from: Math.max(2, b.from), to: b.to };
   if (!span || span.from < 2) return [];
-  const wide = { escape: 4.1, scaffold: 0, mural: MURAL * (span.to - span.from + 1) * s.h, riser: 0.7, stairs: 0.9 + 0.8 * s.f(31) }[kind];
+  const wide = { escape: 4.1, scaffold: 0, mural: MURAL * (span.to - span.from + 1) * s.h, name: 1.4 + 0.7 * s.f(33), riser: 0.7, stairs: 0.9 + 0.8 * s.f(31) }[kind];
   const [n0, f0] = clearSpan(s.c, kind === 'escape' ? 1.2 : 0.4, 0.2);
   const [near, far] = [Math.max(n0, s.a - 0.15), Math.min(f0, s.b + 0.15)];
   if (kind === 'scaffold') return s.free && far - near > 3 ? [{ kind, x0: near, x1: far, ...span }] : [];
@@ -419,7 +426,7 @@ function features(s: Site, aspect: Aspect): Feature[] {
   return [{ kind, x0, x1: x0 + wide, from: span.from, to: span.to }];
 }
 
-const ACTS: Choices<Extra | 'box'> = [['ac', 3], ['awning', 3], ['blind', 2], ['cage', 1.8], ['grille', 1.6], ['laundry', 1.8], ['box', 1.6], ['paint', 1.8], ['dish', 1]];
+const ACTS: Choices<Extra | 'box'> = [['ac', 3], ['awning', 3], ['blind', 2], ['cage', 1.8], ['grille', 1.6], ['laundry', 1.8], ['box', 1.6], ['paint', 1.8], ['dish', 0.4]];
 
 /** Everything about one storey of one wall above the street. */
 export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
@@ -478,9 +485,9 @@ function settle(s: Site, p: Storey): void {
   if (c.rise > 0.1) p.units = p.units.flatMap((o) => (o.y0 > c.rise + 0.2 ? [o] : o.y1 - c.rise - 0.25 > 0.7 && o.fill !== 'round' && o.fill !== 'loggia' ? [{ ...o, y0: c.rise + 0.25, down: false }] : []));
   for (const f of p.features) {
     if (f.kind !== 'escape' && f.kind !== 'scaffold') cut(f.x0 - 0.15, f.x1 + 0.15);
-    if (f.kind !== 'mural') block(f.x0 - 0.1, f.x1 + 0.1);
+    if (f.kind !== 'name') block(f.x0 - 0.1, f.x1 + 0.1);
     if (f.kind === 'stairs') p.units.push({ ...unit(s.f(33) < 0.6 ? 'blocks' : s.f(33) < 0.8 ? 'screen' : 'slot', f.x0, f.x1, s.level === f.from ? 0.4 : 0, s.level === f.to ? s.h - 0.6 : s.h), up: s.level < f.to, down: s.level > f.from });
-    if (f.kind !== 'mural' && f.kind !== 'riser') p.brow = p.brow && { ...p.brow, parts: p.brow.parts.flatMap(([a, b]): [number, number][] => (b <= f.x0 || a >= f.x1 ? [[a, b]] : [[a, f.x0 - 0.1], [f.x1 + 0.1, b]])) };
+    if (f.kind !== 'name' && f.kind !== 'riser') p.brow = p.brow && { ...p.brow, parts: p.brow.parts.flatMap(([a, b]): [number, number][] => (b <= f.x0 || a >= f.x1 ? [[a, b]] : [[a, f.x0 - 0.1], [f.x1 + 0.1, b]])) };
   }
   if (c.door) {
     const m = s.w / 2;
@@ -557,6 +564,6 @@ export const pieces = (p: Storey, level: number): Piece[] => [
   ...p.fields.map((o) => ({ what: o.kind, x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1 })),
   ...p.scraps.map((o) => ({ what: o.kind, x0: o.x, x1: o.x, y0: o.y, y1: o.y })),
   // Every storey of a mural or a sign shows another part of it.
-  ...p.features.map((f) => ({ what: f.kind === 'mural' || f.kind === 'blade' || f.kind === 'led' ? `${f.kind} ${level - f.from}` : f.kind, x0: f.x0, x1: f.x1, y0: 0, y1: 0 })),
+  ...p.features.map((f) => ({ what: f.kind === 'mural' || f.kind === 'name' || f.kind === 'blade' || f.kind === 'led' ? `${f.kind} ${level - f.from}` : f.kind, x0: f.x0, x1: f.x1, y0: 0, y1: 0 })),
   ...(p.brow?.parts ?? []).map(([a, b]) => ({ what: 'brow', x0: Math.max(0, a), x1: Math.min(99, b), y0: p.brow!.y, y1: p.brow!.reach })),
 ];

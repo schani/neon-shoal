@@ -22,3 +22,4 @@ export * from './posts';
 export * from './climbing';
 export * from './tenancy';
 export * from './ageing';
+export * from './glyphs';

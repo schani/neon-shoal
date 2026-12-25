@@ -38,7 +38,7 @@ export interface Scrap {
 }
 /** Something that runs over several storeys. */
 export interface Feature {
-  kind: 'escape' | 'scaffold' | 'mural' | 'riser' | 'lift' | 'shaft';
+  kind: 'escape' | 'scaffold' | 'mural' | 'number' | 'riser' | 'lift' | 'shaft';
   x0: number;
   x1: number;
   from: number;
@@ -361,7 +361,7 @@ const FRONTS = { gallery, glass, grid, panels, loggia, ribbon, frame: skeleton, 
 
 const FEATURES: Record<Aspect, Choices<Feature['kind'] | null>> = {
   front: [[null, 5], ['escape', 1.2], ['scaffold', 2], ['riser', 1.4], ['lift', 0.7]],
-  side: [[null, 1.2], ['mural', 3], ['escape', 2], ['riser', 2], ['scaffold', 1.2], ['lift', 0.8]],
+  side: [[null, 2.4], ['mural', 1.1], ['number', 1.5], ['escape', 2], ['riser', 2], ['scaffold', 1.2], ['lift', 0.8]],
   rear: [['escape', 3], ['riser', 3], ['shaft', 3], ['lift', 1.2]],
 };
 
@@ -372,10 +372,10 @@ function features(s: Site, aspect: Aspect): Feature[] {
   if (!kind || s.w < 2.4) return [];
   const whole = { from: b.from, to: b.to };
   const span =
-    kind === 'escape' ? spanOf(b, s.level, 12 + wall.edge, 0.85, 3, 9) : kind === 'scaffold' ? spanOf(b, s.level, 16 + wall.edge, 0.35, 2, 4) : kind === 'mural' ? spanOf(b, s.level, 20 + wall.edge, 0.5, 3, 4) : whole;
+    kind === 'escape' ? spanOf(b, s.level, 12 + wall.edge, 0.85, 3, 9) : kind === 'scaffold' ? spanOf(b, s.level, 16 + wall.edge, 0.35, 2, 4) : kind === 'mural' ? spanOf(b, s.level, 20 + wall.edge, 0.4, 3, 4) : kind === 'number' ? spanOf(b, s.level, 24 + wall.edge, 0.3, 2, 3) : whole;
   if (!span || (span.from === 1 && kind !== 'riser' && kind !== 'lift')) return [];
   if (b.to - b.from < 3 && kind !== 'riser') return [];
-  const wide = { escape: 4.1, scaffold: s.w, mural: MURAL * (span.to - span.from + 1) * s.h, riser: 0.7, lift: 1.7, shaft: 0.9 + 0.6 * s.f(31) }[kind];
+  const wide = { escape: 4.1, scaffold: s.w, mural: MURAL * (span.to - span.from + 1) * s.h, number: 1.5 + 0.9 * s.f(33), riser: 0.7, lift: 1.7, shaft: 0.9 + 0.6 * s.f(31) }[kind];
   const [near, far] = clearSpan(s.c, kind === 'escape' ? 1.2 : kind === 'lift' ? 1.6 : 0.3, 0.2);
   if (kind === 'scaffold') return s.free && s.w > 3 ? [{ kind, x0: s.near, x1: s.far, ...span }] : [];
   if (far - near < wide + (kind === 'riser' || kind === 'shaft' ? 0.6 : 0)) return [];
@@ -385,7 +385,7 @@ function features(s: Site, aspect: Aspect): Feature[] {
   return [{ kind, x0, x1: x0 + wide, from: span.from, to: span.to }];
 }
 
-const ACTS: Choices<Act> = [['box', 4], ['cage', 2.4], ['awning', 2], ['ac', 2.6], ['laundry', 1.8], ['shelf', 2], ['paint', 1.8], ['dish', 1], ['grille', 1.6], ['blind', 2]];
+const ACTS: Choices<Act> = [['box', 4], ['cage', 2.4], ['awning', 2], ['ac', 2.6], ['laundry', 1.8], ['shelf', 2], ['paint', 1.8], ['dish', 0.4], ['grille', 1.6], ['blind', 2]];
 
 /** Everything about one storey of one wall. */
 export function planStorey(c: WallCtx): Storey {
@@ -461,7 +461,7 @@ function settle(s: Site, p: Storey): void {
   });
 }
 
-const SCRAPS: Choices<Scrap['kind'] | null> = [[null, 3], ['mended', 2.4], ['grille', 1.4], ['bricks', 1.6], ['box', 1], ['fan', 0.9], ['dish', 0.6]];
+const SCRAPS: Choices<Scrap['kind'] | null> = [[null, 3], ['mended', 2.4], ['grille', 1.4], ['bricks', 1.6], ['box', 1], ['fan', 0.9], ['dish', 0.2]];
 
 /** The widest stretch of wall with nothing on it, if there is any to speak of. */
 function mend(s: Site, p: Storey): void {
@@ -509,6 +509,6 @@ export const pieces = (p: Storey, level: number): Piece[] => [
   ...p.boxes.map((t) => ({ what: `box ${t.front}`, x0: t.x0, x1: t.x1, y0: t.y0, y1: t.y1 })),
   ...p.scraps.map((o) => ({ what: o.kind, x0: o.x, x1: o.x, y0: o.y, y1: o.y })),
   // Every storey of a mural shows another part of it.
-  ...p.features.map((f) => ({ what: f.kind === 'mural' ? `mural ${level - f.from}` : f.kind, x0: f.x0, x1: f.x1, y0: 0, y1: 0 })),
+  ...p.features.map((f) => ({ what: f.kind === 'mural' || f.kind === 'number' ? `${f.kind} ${level - f.from}` : f.kind, x0: f.x0, x1: f.x1, y0: 0, y1: 0 })),
   ...(p.dress ? [{ what: p.dress, x0: 0, x1: 1, y0: 0, y1: 0 }] : []),
 ];

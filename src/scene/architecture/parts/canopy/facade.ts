@@ -1,7 +1,7 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
-import { cableRun, damaged, downlight, fireEscape, FLUORESCENT, mural, riser, type Rung, scaffold, standpipe, streaks, TUNGSTEN } from '../common';
+import { cableRun, damaged, downlight, fireEscape, FLUORESCENT, lettering, mural, riser, type Rung, scaffold, standpipe, streaks, TUNGSTEN } from '../common';
 import { coverOf, type Root, rootsOf } from './cover';
 import { concrete, drumTint, type Look, roll, rust } from './look';
 import { balcony, fill, oriel, pierced, type Spot, trough } from './openings';
@@ -137,7 +137,7 @@ function scrap(w: MeshWriter, { k }: Storey, { kind, x, y }: Scrap, s: number): 
       w.prop('vent_fan', x, y + 0.5, 0, { seed: s, wear: 1 }).decal('grime', x - 0.4, y - 0.2, x + 0.4, y + 1, 0.001, { seed: s });
       break;
     case 'dish':
-      w.prop('satellite_dish', x, y + 0.4, 0, { seed: s, wear: 1 });
+      w.prop('satellite_dish', x, y + 0.4, 0, { yaw: s - 0.5, tint: 0x9a968c, seed: s, wear: 1, scale: 0.7 + 0.4 * ((s * 7) % 1) });
       break;
     case 'box':
       w.prop('electric_box', x, y, 0, { seed: s, wear: 1 });
@@ -174,7 +174,10 @@ function feature(w: MeshWriter, c: WallCtx, p: Storey, f: Feature): void {
       scaffold(w, rung);
       break;
     case 'mural':
-      mural(w, rung, k.infillColor);
+      mural(w, rung, k.infillColor, r(20) < 0.6 ? 'plant' : 'food');
+      break;
+    case 'number':
+      lettering(w, rung, String(Math.floor(r(21) * 10 ** rung.count)).padStart(rung.count, '0'), k.infillColor);
       break;
     case 'riser':
       riser(w, rung);
@@ -212,7 +215,7 @@ function growth(w: MeshWriter, c: WallCtx, p: Storey, roots: readonly Root[], gr
     return Math.max(slab && y > edge - 0.2 ? slab.out : 0, column?.out ?? 0);
   };
   const kept = p.openings.filter((o) => o.fill !== 'board' && o.fill !== 'brick' && o.fill !== 'sheet' && !(o.fill === 'dark' && k.grown > 0.5));
-  const clear = [...kept.map((o) => (o.fill === 'door' ? { ...o, x0: o.x0 - 0.3, x1: o.x1 + 0.3, y1: o.y1 + 0.4 } : o)), ...p.boxes, ...p.features.filter((f) => f.kind !== 'mural' && f.kind !== 'riser' && f.kind !== 'scaffold').map((f) => ({ x0: f.x0, x1: f.x1, y0: 0, y1: h }))];
+  const clear = [...kept.map((o) => (o.fill === 'door' ? { ...o, x0: o.x0 - 0.3, x1: o.x1 + 0.3, y1: o.y1 + 0.4 } : o)), ...p.boxes, ...p.features.filter((f) => f.kind !== 'mural' && f.kind !== 'number' && f.kind !== 'riser' && f.kind !== 'scaffold').map((f) => ({ x0: f.x0, x1: f.x1, y0: 0, y1: h }))];
   const taken = p.trays.filter((t) => t.use === 'glazed' || t.use === 'screen').map((t) => ({ x0: t.x0, x1: t.x1, y0: 0, y1: h }));
   creeper(w, c.w, h, grown, front, [...clear, ...taken], hash(c.cell * 4 + e, level, 69), hue);
   for (const o of roots) {
@@ -235,7 +238,7 @@ function growth(w: MeshWriter, c: WallCtx, p: Storey, roots: readonly Root[], gr
       const x = d.x0 + ((d.x1 - d.x0) * i) / n;
       const v = grown(x + 0.45, d.y);
       const s = roll(c, e, level, 90 + i);
-      if (v < 0.12 || s > v * 1.5 || p.features.some((f) => f.kind !== 'mural' && x < f.x1 && x + 0.9 > f.x0)) continue;
+      if (v < 0.12 || s > v * 1.5 || p.features.some((f) => f.kind !== 'mural' && f.kind !== 'number' && x < f.x1 && x + 0.9 > f.x0)) continue;
       vineCurtain(w, x, d.y, d.z + 0.01, (d.x1 - d.x0) / n, 0.4 + 1.8 * v * s, hue * 7 + s * 3);
     }
   }

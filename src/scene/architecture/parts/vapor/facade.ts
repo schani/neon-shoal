@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter, SCREEN_PROGRAMMES, screenLight, screenSeed } from '../../../../engine';
 import { hash, levelBase, levelTop } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
-import { barsUp, buildingOf, cableRun, cloth, damaged, downlight, extra, face, fireEscape, FLUORESCENT, HALOGEN, holedWall, laundry, mural, riser, type Rung, scaffold, shade, standpipe, streaks, tubeLight } from '../common';
+import { barsUp, buildingOf, cableRun, cloth, damaged, downlight, extra, face, fireEscape, FLUORESCENT, HALOGEN, holedWall, laundry, lettering, mural, riser, type Rung, scaffold, shade, standpipe, streaks, tubeLight } from '../common';
 import { steelLetters } from './letters';
 import { body, chrome, isVapor, lit, type Look, panel, roundOf, steel, stone, trim } from './look';
 import { bay, capEnd, cornerLid, cut, edgePath, nose, type Opening, openWall, part, type Path, plate, sheetAlong, stand, sweep } from './outline';
@@ -500,7 +500,9 @@ function feature(w: MeshWriter, c: WallCtx, k: Look, f: Feature): void {
     case 'scaffold':
       return scaffold(w, rung);
     case 'mural':
-      return mural(w, rung, k.wall);
+      return mural(w, rung, k.wall, rung.r(20) < 0.6 ? 'deco' : 'food');
+    case 'name':
+      return lettering(w, rung, k.name, k.wall);
     case 'riser':
       return riser(w, rung);
     case 'stairs':

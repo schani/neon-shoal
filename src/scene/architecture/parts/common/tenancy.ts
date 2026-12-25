@@ -43,7 +43,7 @@ export function extra(w: MeshWriter, kind: Extra, o: Hole, { paint, deep, r }: E
       laundry(w, o.x0 - 0.2 * r(1), o.x1 + 0.2 * r(2), o.y1 + 0.02, 0.35 + 0.25 * r(3), (i) => r(4 + (i % 20)), 0.6 + 0.3 * r(3));
       break;
     case 'dish':
-      w.prop('satellite_dish', o.x1 + 0.45, o.y1 - 0.2 - 0.3 * r(1), 0, { seed: r(2), wear: 1, scale: 0.8 + 0.3 * r(3) });
+      w.prop('satellite_dish', o.x1 + 0.45, o.y1 - 0.2 - 0.3 * r(1), 0, { yaw: r(4) - 0.5, tint: 0x9a968c, seed: r(2), wear: 1, scale: 0.6 + 0.45 * r(3) });
       break;
     case 'grille':
       grille(w, o, -Math.min(0.06, deep * 0.4), paint, r(1));
