@@ -234,7 +234,9 @@ export class PropLibrary {
     this.pictures.add(layer);
     const { maps: m, slice, key } = this.slices[layer]!;
     const file = (k: string) => ({ small: `${ROOT}/t/${key}.${k}.s.webp`, full: `${ROOT}/t/${key}.${k}.webp` });
-    await Promise.all([m.color.load(slice, file('c'), 20), m.normal.load(slice, file('n'), 21), m.mask.load(slice, file('m'), 20)]).catch((e: unknown) => console.warn(e));
+    // Leaves lose their shape in the small pictures, so theirs are replaced first.
+    const order = layer < this.cutLayers ? 20 : 10;
+    await Promise.all([m.color.load(slice, file('c'), order), m.normal.load(slice, file('n'), order + 1), m.mask.load(slice, file('m'), order)]).catch((e: unknown) => console.warn(e));
   }
 
   private fetch(url: string, late: boolean, done: (data: ArrayBuffer) => void | Promise<void>): void {
