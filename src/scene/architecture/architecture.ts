@@ -24,7 +24,8 @@ import type { Beside, EdgeKind, RoomCtx, StyleBuilder, WallCtx } from './context
 import { porch, quayLamp, stovepipe } from './parts/common/homely';
 import { buildingOf } from './parts/common/variety';
 import { runOf } from './plan/run';
-import { Ground } from './streetPlan';
+import { type Footing, overStreet } from './floor';
+import { Ground, isStreet } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
 
 /** Props and lamps are handed over in square groups of this many metres. */
@@ -45,6 +46,10 @@ type Edges = [EdgeKind, EdgeKind, EdgeKind, EdgeKind];
 interface Room extends Omit<Drawing, 'chunks'> {
   /** Hash of everything the geometry depends on. */
   key: number;
+  /** See `DeckCtx.standing`. */
+  footing: Footing;
+  /** Hash of that. */
+  feet: number;
 }
 
 /** Turns the town into geometry, one cached drawing per room. */
@@ -126,7 +131,13 @@ export class Architecture {
       for (let c = 0; c < town.grid.cellCount; c++) for (let l = 0; l <= Math.min(LOW, town.top(c)); l++) this.dirty.add(c * LEVELS + l);
     }
     const near = new Set<number>();
-    const redraw = (p: number, cells: Set<number>) => this.refresh(Math.floor(p / LEVELS), p % LEVELS) && cells.add(Math.floor(p / LEVELS));
+    const redraw = (p: number, cells: Set<number>): void => {
+      const cell = Math.floor(p / LEVELS);
+      // What stands on a street keeps clear of what its walls put there.
+      if (p % LEVELS === 0)
+        for (const q of this.fronts(cell)) if (this.urgent.delete(q) || this.dirty.delete(q)) redraw(q, cells);
+      if (this.refresh(cell, p % LEVELS)) cells.add(cell);
+    };
     for (const p of this.urgent) {
       this.dirty.delete(p);
       redraw(p, near);
@@ -187,8 +198,20 @@ export class Architecture {
     if (old?.key === key) return false;
     const { chunks, ...rest } = this.build(cell, level);
     this.engine.geometry.set(id, chunks);
-    this.rooms.set(id, { key, ...rest });
+    const footing = level === 1 ? overStreet(this.town, cell, { chunks, props: rest.props }) : [];
+    const feet = footing.reduce((h, v) => (Math.imul(h, 31) + Math.round(v * 20)) | 0, 0);
+    if (feet !== (old?.feet ?? 0)) for (let k = 0; k < 4; k++) if (isStreet(this.town, this.town.neighbor(cell, k))) this.dirty.add(this.town.neighbor(cell, k) * LEVELS);
+    this.rooms.set(id, { key, footing, feet, ...rest });
     return true;
+  }
+
+  /** Storeys at the height of a street that stand beside it. */
+  private fronts(cell: number): number[] {
+    return isStreet(this.town, cell) ? [0, 1, 2, 3].map((k) => this.town.neighbor(cell, k)).filter((n) => this.town.has(n, 1)).map((n) => n * LEVELS + 1) : [];
+  }
+
+  private standing(cell: number): Footing {
+    return this.fronts(cell).flatMap((p) => this.rooms.get(p)?.footing ?? []);
   }
 
   private keyOf(cell: number, level: number): number {
@@ -225,6 +248,7 @@ export class Architecture {
     const { id, from, to } = buildingOf(town, cell, level);
     for (const v of [id, from, to]) mix(v);
     if (level <= LOW) mix(this.homely * 3);
+    if (level === 0) for (const p of this.fronts(cell)) mix(this.rooms.get(p)?.feet ?? 0);
     mix(STYLE_BUILDERS[roomStyle(town.get(cell, level))]!.key?.(town, cell, level) ?? 0);
     return (a >>> 0) * 0x200000 + ((b >>> 0) & 0x1fffff);
   }
@@ -303,7 +327,7 @@ export class Architecture {
       w.stream('core').frame(ctx.cx, y, ctx.cz);
       w.signs.next = turn + TURNS * (2 + ((level * 7 + 5) % (STEPS - 2)));
       if (level === 0) {
-        const deck = { ...ctx, edges, covered, headroom, reserved };
+        const deck = { ...ctx, edges, covered, headroom, reserved, standing: this.standing(cell) };
         style.deck(w, deck);
         quayLamp(w, deck);
       } else {

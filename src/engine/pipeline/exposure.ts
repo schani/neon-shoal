@@ -111,7 +111,7 @@ export class Exposure {
       const bin: N = clamp(log2(l.max(1e-6)).sub(LOW).div(HIGH - LOW).mul(BINS), 0, BINS - 1);
       atomicAdd(this.bins.element(uint(bin)), uint(centre));
       const near: N = tap(this.image, at).a.toVar();
-      If(near.greaterThan(1 / SKY_FROM).and(log2(l.max(1e-6)).greaterThan(sun.sub(1.5))), () => {
+      If(G.night.lessThan(1).and(near.greaterThan(1 / SKY_FROM)).and(log2(l.max(1e-6)).greaterThan(sun.sub(1.5))), () => {
         const ray: N = worldAt(at, float(0.5)).sub(V.position).toVar();
         const along: N = ray.dot(V.invView.element(2).xyz).negate().toVar();
         // A little before the surface, in the open air.

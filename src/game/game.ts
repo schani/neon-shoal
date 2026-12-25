@@ -358,7 +358,7 @@ export class Game implements GameApi {
     const { mode } = this.view;
     if (mode === 'build') {
       this.aim(dt);
-      if (!this.blackout?.then && this.coach.update(dt)) this.store.keepLessons(this.coach.known);
+      if (this.teachable && !this.blackout?.then && this.coach.update(dt)) this.store.keepLessons(this.coach.known);
     }
     if (mode !== 'title' && this.view.settings.wishes) this.tellStory(dt);
     if (mode === 'walk') this.stroll.update(dt);
@@ -378,7 +378,7 @@ export class Game implements GameApi {
       stick: this.pointer.stick,
       hint: mode === 'build' ? this.describeHint() : null,
       probe: mode === 'build' ? this.readProbe(dt) : null,
-      lesson: mode === 'build' ? this.coach.current : null,
+      lesson: mode === 'build' && this.teachable ? this.coach.current : null,
     });
     this.statsIn -= dt;
     if (this.statsIn <= 0) {
@@ -657,6 +657,11 @@ export class Game implements GameApi {
     const { lesson } = this.view;
     const at = lesson === 'platform' && !town.roomCount() ? { cell: town.grid.cellAt(0, 0), level: 0 } : lesson === 'room' && town.top(builder.plot) === 0 ? { cell: builder.plot, level: 1 } : null;
     return at && { ...at, mode: 'add', color: roomSwatch(packRoom(this.view.style, this.view.hue)).neon, calling: true };
+  }
+
+  /** On an empty sea only the first platform can be taught. */
+  private get teachable(): boolean {
+    return this.view.rooms > 0 || !this.coach.known.includes('platform');
   }
 
   /** True when that was news. */

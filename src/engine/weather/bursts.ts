@@ -123,10 +123,12 @@ export class Bursts {
       const flat: N = soft(kind).select(turned, streak.mul(2.2));
       vAge.assign(age);
       const alive: N = t.greaterThanEqual(0).and(age.lessThan(1)).toVar();
-      const sky: N = gi.irradiance(p, vec3(0, 1, 0)).toVar();
-      vLight.assign(gi.inscatter(p).mul(1.6).add(sky.mul(0.55)).add(G.sunColor.mul(0.12)));
-      If(alive.and(kind.equal(4)), () => {
-        vLight.assign(gi.lamps.air(p, p.sub(cameraPosition).normalize(), float(0.4)).mul(3).add(sky.mul(0.35)).add(G.sunColor.mul(0.03)));
+      If(alive, () => {
+        const sky: N = gi.irradiance(p, vec3(0, 1, 0)).toVar();
+        vLight.assign(gi.inscatter(p).mul(1.6).add(sky.mul(0.55)).add(G.sunColor.mul(0.12)));
+        If(kind.equal(4), () => {
+          vLight.assign(gi.lamps.air(p, p.sub(cameraPosition).normalize(), float(0.4)).mul(3).add(sky.mul(0.35)).add(G.sunColor.mul(0.03)));
+        });
       });
       return alive.select(cameraProjectionMatrix.mul(vec4(centre.add(vec3(flat.mul(size), 0)), 1)), vec4(0, 0, -2, 1));
     })();
@@ -158,17 +160,18 @@ export class Bursts {
     scene.add(this.mesh);
   }
 
-  /** `yaw`: where a breath goes; everything else spreads to all sides. */
-  emit(kind: BurstKind, x: number, y: number, z: number, color: number, delay: number, yaw: number): void {
+  /** `yaw`: where a breath goes; everything else spreads to all sides. `share`: of the usual number of particles. */
+  emit(kind: BurstKind, x: number, y: number, z: number, color: number, delay: number, yaw: number, share: number): void {
     const r = RECIPES[kind];
+    const count = Math.max(1, Math.round(r.count * share));
     const breath = kind === 'smoke' ? BREATH : 0;
     tint.set(color);
     const now = G.time.value as number;
     const first = this.next;
-    for (let i = 0; i < r.count; i++) {
+    for (let i = 0; i < count; i++) {
       const at = this.next;
       this.next = (this.next + 1) % MAX;
-      const a = ((i + Math.random()) / r.count) * Math.PI * 2;
+      const a = ((i + Math.random()) / count) * Math.PI * 2;
       const ring = r.ring * (kind === 'dust' || kind === 'pour' ? 0.85 + Math.random() * 0.3 : Math.sqrt(Math.random()));
       const out = r.out * (0.35 + Math.random());
       const c = Math.cos(a);

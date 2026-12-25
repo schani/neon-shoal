@@ -2,25 +2,6 @@
 export const pawStrideOf = (v: number): number => Math.min(0.16 + 0.34 * v, 0.3 + 0.2 * v);
 
 export const PAW_BONES = 16;
-/** Bones of a cat at scale 1; a dog wears the same skeleton larger, with its own limbs and tail. */
-export const PAW = {
-  hips: 0,
-  chest: 1,
-  head: 2,
-  foreL: 3,
-  wristL: 4,
-  foreR: 5,
-  wristR: 6,
-  thighL: 7,
-  hockL: 8,
-  thighR: 9,
-  hockR: 10,
-  tail1: 11,
-  tail2: 12,
-  tail3: 13,
-  earL: 14,
-  earR: 15,
-} as const;
 
 /**
  * Channels, vec4 each:
@@ -156,7 +137,6 @@ fn nsPaw(phase: f32, stride: f32, stance: f32, lift: f32) -> vec2f {
 `;
 
 export const BIRD_BONES = 7;
-export const BIRD = { body: 0, head: 1, innerL: 2, outerL: 3, innerR: 4, outerR: 5, legs: 6 } as const;
 
 /**
  * Channels, vec4 each:

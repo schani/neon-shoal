@@ -1,8 +1,10 @@
-import type { Engine, Loose, Vec } from '../engine';
+import type { BurstKind, Engine, Loose, Vec } from '../engine';
 import { type Edit, FLOOR_H, footprint, type Grid, levelBase, levelTop, type Town } from '../model';
 
 /** Rooms of one stroke that get a scaffold of their own, and that leave rubble. */
 const DRESSED = 16;
+/** Platforms, or five times as many rooms, whose dust and water are complete. In larger strokes each has less. */
+const FULL = 5;
 /** Seconds after a room begins to rise when its scaffold comes away. */
 const STRIKE = 0.6;
 const TUBE = 0.045;
@@ -21,6 +23,8 @@ const between = (a: number, b: number): number => a + Math.random() * (b - a);
 export class Site {
   private clock = 0;
   private splashes: Splash[] = [];
+  /** Of its particles that every room of a stroke gets. */
+  private share = 1;
   private readonly grid: Grid;
 
   constructor(
@@ -33,6 +37,7 @@ export class Site {
   /** `delay` says how many seconds a room waits before it rises. */
   work(edits: readonly Edit[], delay: (e: Edit) => number): void {
     const loose: Loose[] = [];
+    this.share = Math.min(1, FULL / edits.reduce((n, e) => n + (e.level ? 0.2 : 1), 0));
     edits.forEach((e, i) => {
       const x = this.grid.centers[e.cell * 2]!;
       const z = this.grid.centers[e.cell * 2 + 1]!;
@@ -40,7 +45,7 @@ export class Site {
       if (!e.to) this.wreck(e, x, z, loose, i < DRESSED);
       else if (e.level === 0) this.surface(x, z, wait);
       else {
-        this.engine.weather.burst('dust', x, levelBase(e.level), z, 0, wait);
+        this.burst('dust', x, levelBase(e.level), z, 0, wait);
         if (i < DRESSED) this.strike(e, x, z, wait, loose);
       }
     });
@@ -57,13 +62,16 @@ export class Site {
     });
   }
 
+  private burst(kind: BurstKind, x: number, y: number, z: number, color: number, delay = 0): void {
+    this.engine.weather.burst(kind, x, y, z, color, delay, 0, this.share);
+  }
+
   /** A platform breaks through the sea, and the sea runs off it. */
   private surface(x: number, z: number, wait: number): void {
-    const { weather } = this.engine;
     this.splashes.push({ at: this.clock + wait, x, z, strength: 1.2 });
-    weather.burst('spray', x, 0.2, z, 0, wait + 0.1);
-    weather.burst('pour', x, levelTop(0) - 0.1, z, 0, wait + 0.3);
-    weather.burst('pour', x, levelTop(0) - 0.5, z, 0, wait + 0.45);
+    this.burst('spray', x, 0.2, z, 0, wait + 0.1);
+    this.burst('pour', x, levelTop(0) - 0.1, z, 0, wait + 0.3);
+    this.burst('pour', x, levelTop(0) - 0.5, z, 0, wait + 0.45);
     for (let k = 0; k < 6; k++) {
       const a = between(0, 6.28);
       this.splashes.push({ at: this.clock + wait + between(0.5, 1.4), x: x + Math.cos(a) * 3.6, z: z + Math.sin(a) * 3.6, strength: 0.25 });
@@ -97,21 +105,21 @@ export class Site {
     }
     for (const k of [0, 2]) {
       const [sx, sy, sz] = corner(k + Math.floor(between(0, 2)), y1);
-      this.engine.weather.burst('sparks', sx, sy, sz, SPARK, wait + STRIKE - 0.25 + k * 0.09);
+      this.burst('sparks', sx, sy, sz, SPARK, wait + STRIKE - 0.25 + k * 0.09);
     }
   }
 
   private wreck(e: Edit, x: number, z: number, out: Loose[], rubble: boolean): void {
-    const { weather, water } = this.engine;
+    const { water } = this.engine;
     const y0 = Math.max(0, levelBase(e.level));
-    weather.burst('dust', x, y0, z, 0);
+    this.burst('dust', x, y0, z, 0);
     if (e.level === 0) {
       water.splash(x, z, 1.4);
-      weather.burst('spray', x, 0.2, z, 0);
+      this.burst('spray', x, 0.2, z, 0);
     } else {
-      weather.burst('dust', x, y0 + 1.8, z, 0, 0.06);
-      weather.burst('sparks', x + between(-2, 2), y0 + 2.4, z + between(-2, 2), SPARK);
-      weather.burst('sparks', x + between(-2, 2), y0 + 1.2, z + between(-2, 2), SPARK, 0.12);
+      this.burst('dust', x, y0 + 1.8, z, 0, 0.06);
+      this.burst('sparks', x + between(-2, 2), y0 + 2.4, z + between(-2, 2), SPARK);
+      this.burst('sparks', x + between(-2, 2), y0 + 1.2, z + between(-2, 2), SPARK, 0.12);
     }
     if (!rubble) return;
     for (let i = 0; i < 26; i++) {

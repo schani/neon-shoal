@@ -79,12 +79,6 @@ export class TemporalPass {
     return [[this.pass, this.a]];
   }
 
-  dispose(): void {
-    this.pass.dispose();
-    this.a.dispose();
-    this.b.dispose();
-  }
-
   /** Lanczos in 13 taps: a slow camera resamples history dozens of times, and each time a narrower filter would take some detail. */
   private sampleHistory(at: N): N {
     const size: N = V.outSize;

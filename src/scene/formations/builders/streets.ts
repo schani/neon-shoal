@@ -1,6 +1,7 @@
 import { Mat, type PropName } from '../../../engine';
 import { DECK_Y, levelBase, levelTop, LEVELS, roomSwatch, TURNS, turnsOf } from '../../../model';
 import { cloth, laundry } from '../../architecture/parts/common/cloth';
+import { LACQUERS } from '../../architecture/parts/common/colors';
 import { edgeIn } from '../../architecture/parts/common/frames';
 import { bulb, downlight, FLUORESCENT, TUNGSTEN } from '../../architecture/parts/common/lamps';
 import { parasol } from '../../architecture/parts/common/parasol';
@@ -26,7 +27,7 @@ function paperLantern(s: Stage, x: number, y: number, z: number, tint: number, c
   bulb(s.w, x, y - (long ? 0.45 : 0.24), z, tint, candela, { w: 0.3 });
 }
 
-export const nightmarket: Builder = (s) => {
+export function* nightmarket(s: Stage): Generator<void> {
   const { w, formation: f } = s;
   const { grid } = s.town;
   const posts: { p: V3; n: [number, number] }[] = [];
@@ -52,6 +53,7 @@ export const nightmarket: Builder = (s) => {
       stall(s, s.rnd(c, k + 44), n++);
       w.pop();
       stain(w, 'grime', x, 0.9, 2.6, 1.6, 0.002, { seed: s.rnd(c, k + 46) });
+      yield;
     }
     for (let k = 0; k < 4; k++) {
       const free = !s.town.has(s.town.neighbor(c, k), 0);
@@ -96,6 +98,7 @@ export const nightmarket: Builder = (s) => {
       for (const [k, r] of [0.012, 0.018].entries()) w.cable([a[0], a[1] + 0.25 + k * 0.2, a[2]], [b[0], b[1] + 0.3 - k * 0.1, b[2]], 0.5 + d * 0.05 + k * 0.2, r, 4);
     }
     lines++;
+    yield;
   }
 
   // Shared tables where four cells meet, out of everyone's way.
@@ -107,6 +110,7 @@ export const nightmarket: Builder = (s) => {
     s.beat(0.35 + 0.05 * (v % 6), x, DECK_Y, z);
     w.frame(x, DECK_Y - 0.03, z, Math.cos(v), Math.sin(v));
     tables(s, s.rnd(v, 71));
+    yield;
   }
   w.frame(0, 0, 0);
 
@@ -121,10 +125,11 @@ export const nightmarket: Builder = (s) => {
     const [x, , z] = w.point(l * (q < 0.27 ? 0.07 : 0.93), 0, 0.5);
     if (stalls.some(([a, b]) => Math.hypot(a - x, b - z) < 2.6)) return;
     s.beat(0.3, x, DECK_Y, z);
-    w.prop(litter[i % litter.length]!, l * (q < 0.27 ? 0.07 : 0.93), 0, 0.45, { yaw: q * 9, seed: q, wear: 0.8 });
+    const name = litter[i % litter.length]!;
+    w.prop(name, l * (q < 0.27 ? 0.07 : 0.93), 0, 0.45, { yaw: q * 9, seed: q, tint: name === 'bicycle' || name === 'scooter' ? LACQUERS[Math.floor(q * 40) % 4]! : 0xffffff, wear: 0.8 });
   });
   w.frame(0, 0, 0);
-};
+}
 
 /** Two tables pushed together under a bulb on a pole, stools and what was eaten. */
 function tables(s: Stage, seed: number): void {
@@ -175,7 +180,7 @@ export const arch: Builder = (s) => {
     const l = edgeIn(w, corners(grid, c), k, DECK_Y);
     const seed = s.rnd(c, k + 3);
     s.beat(0.35, ...w.point(l / 2, 1, 0));
-    w.prop('meter_row', l * 0.24, 1.55, WALL, { wear: 0.8 }).prop('bicycle', l * 0.3, 0, WALL + 0.42, { yaw: Math.PI / 2 + 0.12, wear: 0.7 });
+    w.prop('meter_row', l * 0.24, 1.55, WALL, { wear: 0.8 }).prop('bicycle', l * 0.3, 0, WALL + 0.42, { yaw: Math.PI / 2 + 0.12, tint: LACQUERS[3], wear: 0.7 });
     w.prop('table_round', l * 0.68, 0, 0.5, { scale: 0.85, wear: 0.8 }).prop('bottle_dark', l * 0.68 + 0.1, 0.64, 0.45).prop('bowl_noodle', l * 0.68 - 0.15, 0.64, 0.55);
     for (const [dx, turn] of [[-0.68, Math.PI / 2], [0.68, -Math.PI / 2]] as const) {
       w.prop('crate_plastic_red', l * 0.68 + dx, 0, 0.5, { yaw: turn, wear: 0.8 }).prop('crate_plastic_yellow', l * 0.68 + dx, 0.26, 0.5, { yaw: turn + 0.1, wear: 0.7, scale: 0.8 });

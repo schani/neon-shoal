@@ -21,9 +21,10 @@ function city(name: 'title' | 'first'): { town: Town; world: World; street: Pave
   const street = new Pavement(world, []);
   for (const _ of street.furnish(world));
   const sight = new Sight(town);
+  sight.survey();
   sight.rebuild(street);
   const walkers = new Walkers();
-  const throng = new Throng(walkers, sight, { meet: () => {}, stay: () => {}, enrol: (i) => ((throng.pace[i] = 1.3), (throng.cadence[i] = 0.7)), pose: () => {}, change: () => {}, couple: () => false }, 1);
+  const throng = new Throng(walkers, sight, { meet: () => 255, stay: () => {}, enrol: (i) => ((throng.pace[i] = 1.3), (throng.cadence[i] = 0.7)), pose: () => {}, change: () => {}, couple: () => false }, 1);
   return { town, world, street, walkers, throng, sight };
 }
 
@@ -88,6 +89,7 @@ describe('crowd', () => {
     world.rebuild([], undefined);
     const next = new Pavement(world, []);
     for (const _ of next.furnish(world));
+    c.sight.survey();
     c.sight.rebuild(next);
     throng.rebuild(world, next, 120, false);
     run(1, 120);

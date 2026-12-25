@@ -28,14 +28,18 @@ export class Sight {
     this.tall = new Float32Array(this.side * this.side);
   }
 
-  /** The town changed. */
+  /** The streets changed. */
   rebuild(street: Pavement): void {
-    const { town, half, side, tall } = this;
-    const { quads, verts, cellCount } = town.grid;
     this.street = street;
     this.raw = new Uint8Array(street.count);
     this.seen = new Uint8Array(street.count).fill(1);
     this.from.x = 1e9;
+  }
+
+  /** The buildings changed. */
+  survey(): void {
+    const { town, half, side, tall } = this;
+    const { quads, verts, cellCount } = town.grid;
     tall.fill(0);
     for (let c = 0; c < cellCount; c++) {
       if (!town.has(c, 1)) continue;

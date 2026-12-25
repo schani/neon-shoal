@@ -100,9 +100,9 @@ export class Film {
     return this.look.balance;
   }
 
-  /** Ease towards the look for `film`; `dt` of a second or more arrives at once. */
+  /** Ease towards the look for `film`. */
   update(renderer: WebGPURenderer, film: string, dt: number): void {
-    this.look = blend(this.look, currentLook(film), dt >= 1 ? 1 : 1 - Math.exp(-dt * 4));
+    this.look = blend(this.look, currentLook(film), 1 - Math.exp(-dt * 4));
     const flat = flatten(this.look);
     this.values.forEach((v, i) => {
       const [x, y, z, w] = flat.slice(i * 4, i * 4 + 4) as [number, number, number, number];
@@ -127,10 +127,6 @@ export class Film {
 
   computes(): N[] {
     return [this.bake];
-  }
-
-  dispose(): void {
-    this.table.dispose();
   }
 
   private expose(light: N): N {

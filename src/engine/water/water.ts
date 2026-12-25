@@ -32,6 +32,7 @@ import { hash22, tile } from '../sky/noise';
 import { cityGlow } from '../sky/radiance';
 import type { Sky } from '../sky/sky';
 import { SKY } from '../sky/skyState';
+import { BowWaves, type Waterline } from './bowWaves';
 import { flotsam } from './flotsam';
 import { foamOn } from './foam';
 import { glitter } from './glints';
@@ -46,6 +47,8 @@ const F = Fn as N;
 const EDGE = 2380;
 /** How much air the frame puts in front of the sky, in metres. */
 const SKY_DISTANCE = 420;
+/** Share of light that may be lost. */
+const DARK = 5e-4;
 
 /** The sea: waves, mirror, shallows, foam, and what lies beneath. */
 export class Water {
@@ -55,6 +58,7 @@ export class Water {
   private readonly waves: Waves;
   private readonly ripples: Ripples;
   private readonly mirror: PlanarReflection;
+  private readonly bows: BowWaves;
   /** Radians from the top to the bottom of the view. */
   private readonly view: N = (uniform as N)(0.6);
 
@@ -93,6 +97,7 @@ export class Water {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -1000;
     scene.add(this.mesh);
+    this.bows = new BowWaves(scene, gi, sky, fog, camera, (xz) => this.waves.height(xz).add(this.ripples.sample(xz).x.mul(0.6)));
   }
 
   /** xy: slope with ripples and rain. z: crest fold. w: slope variance below pixel size. */
@@ -135,7 +140,10 @@ export class Water {
       const jitter: N = noiseAt(screenCoordinate.xy).toVar();
       // The city's light thins out long before the light volume ends, so its border never shows.
       const reached: N = smoothstep(140, 70, P.x.abs().max(P.z.abs()));
-      const neon: N = mix(skyIrradiance(vec3(0, 1, 0)), gi.irradiance(P.add(vec3(0, 0.4, 0)), vec3(0, 1, 0)), reached).toVar();
+      const neon: N = skyIrradiance(vec3(0, 1, 0)).toVar();
+      If(reached.greaterThan(0), () => {
+        neon.assign(mix(neon, gi.irradiance(P.add(vec3(0, 0.4, 0)), vec3(0, 1, 0)), reached));
+      });
       const sunUp: N = G.sunDir.y.max(0);
 
       // Murky harbour water returns one or two percent of the light that enters it, grey-green.
@@ -168,23 +176,28 @@ export class Water {
       // Daylight is dimmed on the way down as well; the lamps of the old town are not.
       const seen: N = exp(murk.mul(path.add(drop.mul(G.night.mul(-0.9).add(1.4)))).negate()).toVar();
 
-      // Light focused by the waves dances over the floor and the quay walls.
-      const at: N = bed.xz.add(bed.y.mul(0.35)).toVar();
-      const sway: N = vec2(tile(noise, at.div(39).add(G.time.mul(0.006))).r, tile(noise, at.div(43).sub(G.time.mul(0.005))).g).sub(0.5).mul(0.2);
-      const net: N = tile(noise, at.div(19).add(sway).add(slope.mul(0.05))).a.toVar();
-      const soft: N = tile(noise, at.mul(vec2(-1, 1)).div(33).sub(sway)).a;
-      const web: N = net.mul(net).mul(soft.mul(0.9).add(0.55)).add(soft.mul(0.22)).mul(exp(drop.mul(-0.24))).mul(smoothstep(0.1, 1, drop)).toVar();
-      const focused: N = daylight.mul(G.night.oneMinus().mul(0.9).add(0.1)).add(neon.mul(0.05)).mul(vec3(0.7, 1, 0.92)).mul(web).mul(smoothstep(0.45, 0.06, pixel).mul(0.75).add(0.25)).mul(smoothstep(0.1, 1.2, shore.distance(bed.xz)).mul(0.85).add(0.15));
+      const below: N = vec3(0).toVar();
+      const focused: N = vec3(0).toVar();
+      If(seen.x.max(seen.y).max(seen.z).greaterThan(DARK), () => {
+        // Light focused by the waves dances over the floor and the quay walls.
+        const at: N = bed.xz.add(bed.y.mul(0.35)).toVar();
+        const sway: N = vec2(tile(noise, at.div(39).add(G.time.mul(0.006))).r, tile(noise, at.div(43).sub(G.time.mul(0.005))).g).sub(0.5).mul(0.2);
+        const net: N = tile(noise, at.div(19).add(sway).add(slope.mul(0.05))).a.toVar();
+        const soft: N = tile(noise, at.mul(vec2(-1, 1)).div(33).sub(sway)).a;
+        const web: N = net.mul(net).mul(soft.mul(0.9).add(0.55)).add(soft.mul(0.22)).mul(exp(drop.mul(-0.24))).mul(smoothstep(0.1, 1, drop)).toVar();
+        focused.assign(daylight.mul(G.night.oneMinus().mul(0.9).add(0.1)).add(neon.mul(0.05)).mul(vec3(0.7, 1, 0.92)).mul(web).mul(smoothstep(0.45, 0.06, pixel).mul(0.75).add(0.25)).mul(smoothstep(0.1, 1.2, shore.distance(bed.xz)).mul(0.85).add(0.15)));
 
-      const below: N = behind.picture.sample(seenUv).rgb.min(24).toVar();
-      If(haziness.greaterThan(1e-4), () => {
-        const a: N = jitter.x.mul(Math.PI * 2).toVar();
-        for (let i = 0; i < 5; i++) {
-          const r = Math.sqrt((i + 0.6) / 5);
-          const to: N = vec2(a.add(i * 2.4).cos().mul(r), a.add(i * 2.4).sin().mul(r * 1.7)).mul(haziness);
-          below.addAssign(behind.picture.sample(seenUv.add(to).clamp(0.001, 0.999)).rgb.min(24));
-        }
-        below.divAssign(6);
+        below.assign(behind.picture.sample(seenUv).rgb.min(24));
+        // Less than a pixel shows nothing.
+        If(haziness.mul(screenSize.x).greaterThan(0.7), () => {
+          const a: N = jitter.x.mul(Math.PI * 2).toVar();
+          for (let i = 0; i < 5; i++) {
+            const r = Math.sqrt((i + 0.6) / 5);
+            const to: N = vec2(a.add(i * 2.4).cos().mul(r), a.add(i * 2.4).sin().mul(r * 1.7)).mul(haziness);
+            below.addAssign(behind.picture.sample(seenUv.add(to).clamp(0.001, 0.999)).rgb.min(24));
+          }
+          below.divAssign(6);
+        });
       });
       const alive: N = plankton(noise, P.xz, slope, surface.z, ripple.w, d, pixel).toVar();
       const under: N = below.add(focused.mul(0.3)).mul(seen).add(body.mul(seen.oneMinus())).add(alive).toVar();
@@ -228,13 +241,17 @@ export class Water {
 
       // A film of oil here and there by the quays, thin enough to split the light into colours.
       const slick: N = smoothstep(0.65, 0.78, tile(noise, P.xz.div(67).add(slope.mul(0.02)).add(SKY.drift.mul(0.0004))).g).mul(smoothstep(12, 2, d)).mul(smoothstep(0.05, 0.015, pixel)).mul(SKY.swell.mul(-2).add(1).max(0)).toVar();
-      const film: N = tile(noise, P.xz.div(23).add(slope.mul(0.05))).r.mul(3.2).add(0.6).mul(cosine.mul(0.5).add(0.7)).toVar();
-      mirrored.mulAssign(mix(vec3(1), vec3(film, film.mul(1.2), film.mul(1.45)).mul(Math.PI * 2).cos().mul(0.75).add(1.7), slick.mul(0.45)));
+      If(slick.greaterThan(0), () => {
+        const film: N = tile(noise, P.xz.div(23).add(slope.mul(0.05))).r.mul(3.2).add(0.6).mul(cosine.mul(0.5).add(0.7)).toVar();
+        mirrored.mulAssign(mix(vec3(1), vec3(film, film.mul(1.2), film.mul(1.45)).mul(Math.PI * 2).cos().mul(0.75).add(1.7), slick.mul(0.45)));
+      });
 
       const gap: N = path.mul(flat).add(drop.mul(0.4)).toVar();
       // Waves strike what faces the wind across open water.
-      const out: N = shore.outward(P.xz).toVar();
-      const hit: N = smoothstep(7, 15, shore.distance(P.xz.add(out.mul(18)), 1)).mul(dot(out, G.wind).div(G.wind.length().max(0.1)).mul(-0.5).add(0.6).clamp(0.1, 1)).mul(SKY.swell.mul(0.7).add(0.35)).toVar();
+      const hit = (): N => {
+        const out: N = shore.outward(P.xz).toVar();
+        return smoothstep(7, 15, shore.distance(P.xz.add(out.mul(18)), 1)).mul(dot(out, G.wind).div(G.wind.length().max(0.1)).mul(-0.5).add(0.6).clamp(0.1, 1)).mul(SKY.swell.mul(0.7).add(0.35));
+      };
       const foam: N = foamOn(noise, P.xz, slope, surface.z, ripple, ripples.wash(P.xz), d, gap, hit, pixel).toVar();
       const foamLight: N = daylight.add(mix(skyFill, neon, 0.7)).mul(dot(slope, V.xz).mul(-0.9).add(0.8).clamp(0.4, 1.2)).mul(SKY.swell.mul(0.5).add(0.5));
 
@@ -249,16 +266,21 @@ export class Water {
       const lamp: N = mix(SKY.sunPos, SKY.moonPos, moonlit).toVar();
       const bare: N = sky.clouds.sample(lamp, 3).a.min(1).oneMinus().pow(2).max(smoothstep(0.12, 0.4, lamp.y).mul(0.8)).toVar();
       const shine: N = G.sunColor.mul(cloudy).mul(bare.mul(0.95).add(0.05)).mul(smoothstep(-0.01, 0.05, lamp.y)).mul(G.night.mul(-0.85).add(1));
-      color.addAssign(glitter(P.xz, V, lamp, moonlit, slope, variance, pixel, shine).mul(city.a.oneMinus()).mul(foam.oneMinus()).mul(SKY.haze.mul(-0.6).add(1)));
+      color.addAssign(glitter(V, lamp, moonlit, slope, variance, shine).mul(city.a.oneMinus()).mul(foam.oneMinus()).mul(SKY.haze.mul(-0.6).add(1)));
       color.addAssign(vec3(0.55, 0.7, 1).mul(G.flash).mul(fresnel.mul(0.5).add(0.03)));
       // The far sea dissolves into the sky so its edge never shows.
       const level: N = vec3(V.x.negate(), 0, V.z.negate()).normalize().toVar();
-      const horizon: N = this.fog.transparent(sky.horizon(level), cameraPosition.add(level.mul(SKY_DISTANCE)));
       // Haze low over the bay holds the glow of the city behind it.
-      color.addAssign(cityGlow(noise, level, 0).mul(exp(away.sub(60).max(0).mul(G.fogDensity).mul(-0.8)).oneMinus()).mul(exp(V.y.mul(-11))));
+      const low: N = exp(away.sub(60).max(0).mul(G.fogDensity).mul(-0.8)).oneMinus().mul(exp(V.y.mul(-11))).toVar();
+      If(low.greaterThan(DARK), () => {
+        color.addAssign(cityGlow(noise, level, 0).mul(low));
+      });
       const through: N = below.mul(seen).mul(lid).toVar();
-      const fogged: N = through.add(color.sub(through).mul(air)).add(haze.mul(seen.mul(lid).oneMinus()));
-      return mix(fogged, horizon, smoothstep(700, 2100, away)).max(0);
+      const fogged: N = through.add(color.sub(through).mul(air)).add(haze.mul(seen.mul(lid).oneMinus())).toVar();
+      If(away.greaterThan(700), () => {
+        fogged.assign(mix(fogged, this.fog.transparent(sky.horizon(level), cameraPosition.add(level.mul(SKY_DISTANCE))), smoothstep(700, 2100, away)));
+      });
+      return fogged.max(0);
     })();
   }
 
@@ -273,9 +295,19 @@ export class Water {
     this.ripples.drop(x, z, strength, 1.4 + strength * 2.2);
   }
 
+  /** Foam round a hull under way, asked for every frame. `way`: metres it has run. `presence`: 0..1. */
+  plough(line: Waterline, x: number, y: number, z: number, yaw: number, speed: number, way: number, presence: number): void {
+    this.bows.add(line, x, y, z, yaw, speed, way, presence);
+  }
+
   /** Height of the swell, for things that float. */
   heightAt(x: number, z: number): number {
     return this.waves.heightAt(x, z);
+  }
+
+  /** Shaders of everything that the water mirrors. */
+  compile(): Promise<void> {
+    return this.mirror.compile(this.camera);
   }
 
   update(dt: number): void {
@@ -284,6 +316,7 @@ export class Water {
     this.waves.update(dt);
     this.ripples.update(dt);
     this.mirror.update(camera);
+    this.bows.update();
   }
 }
 

@@ -1,5 +1,5 @@
-import { CustomBlending, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type StorageTexture } from 'three/webgpu';
-import { cameraPosition, float, Fn, fwidth, mix, normalWorld, positionLocal, positionView, positionWorld, sin, smoothstep, vec2, vec3 } from 'three/tsl';
+import { CustomBlending, Mesh, MeshBasicNodeMaterial, type Object3D, OneFactor, OneMinusSrcAlphaFactor, type StorageTexture } from 'three/webgpu';
+import { cameraPosition, float, Fn, fwidth, mix, normalWorld, positionLocal, positionView, positionWorld, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
 import type { N } from '../nodes';
@@ -7,6 +7,9 @@ import { zBehind } from '../pipeline/behind';
 import { hash21, tile } from '../sky/noise';
 
 const F = Fn as N;
+
+/** A uniform that every object with the material has for itself, under `key` of its `userData`. */
+export const own = (key: string, first: unknown): N => (uniform as N)(first).onObjectUpdate(({ object }: { object: Object3D }) => object.userData[key]);
 
 /** Metres of clear air behind this fragment, up to the nearest opaque surface. */
 export const airBehind = (): N => (positionView as N).z.sub(zBehind());
@@ -32,7 +35,7 @@ export interface ProjectionOptions {
   /** Colour cast of the lamps that throw it. */
   tint: N;
   /** Height or length of the subject in metres. */
-  size: number;
+  size: N;
   /** World-space normal when the vertex stage moves the surface. */
   normal?: N;
   /** Object-space position after animation. */
@@ -55,8 +58,8 @@ export function projection(fog: Fog, noise: StorageTexture, o: ProjectionOptions
   m.blending = CustomBlending;
   m.blendSrc = OneFactor;
   m.blendDst = OneMinusSrcAlphaFactor;
-  const row = Math.max(0.012, o.size / 420);
-  const slab = o.size / 34;
+  const row: N = o.size.div(420).max(0.012);
+  const slab: N = o.size.div(34);
   /** Share of the light a row still gets: slabs lose their signal for a moment. */
   const signal = (y: N): N => {
     const k: N = y.div(slab).add(sin(G.time.mul(0.21)).mul(3)).floor();
@@ -65,7 +68,7 @@ export function projection(fog: Fog, noise: StorageTexture, o: ProjectionOptions
   };
   m.positionNode = F(() => {
     const p: N = (o.position ?? positionLocal).toVar();
-    const slip: N = signal(p.y).oneMinus().mul(o.size * 0.012);
+    const slip: N = signal(p.y).oneMinus().mul(o.size.mul(0.012));
     return p.add(vec3(slip, 0, slip.mul(0.4)));
   })();
   const there: N = depthFade(o.softness ?? 1.2).mul(o.presence ?? float(1)).toVar();
@@ -84,7 +87,7 @@ export function projection(fog: Fog, noise: StorageTexture, o: ProjectionOptions
     const near: N = smoothstep(0.6, 0.2, fwidth(y));
     const grain: N = hash21(vec2(p.x.add(p.z).div(row).floor(), y.floor().add(G.time.mul(11).floor().mul(17)))).sub(0.5).mul(near).mul(0.7).add(1);
     const density: N = tile(noise, p.xz.mul(vec2(0.031, 0.027)).add(p.y.mul(0.023)).add(G.time.mul(vec2(0.006, -0.009)))).r.mul(0.9).add(0.55);
-    const roll: N = smoothstep(0.82, 1, p.y.div(o.size * 1.7).sub(G.time.mul(0.06)).fract()).mul(-0.3).add(1);
+    const roll: N = smoothstep(0.82, 1, p.y.div(o.size.mul(1.7)).sub(G.time.mul(0.06)).fract()).mul(-0.3).add(1);
     const beat: N = hash21(vec2(G.time.mul(9).floor(), 3.7)).mul(0.07).add(0.93);
     const air: N = fog.transparent(vec3(1), p).sub(fog.transparent(vec3(0), p)).x.clamp(0, 1);
     return c.mul(raster).mul(grain).mul(density).mul(roll).mul(beat).mul(signal(p.y)).mul(air).mul(there).mul(holoLevel()).mul(o.gain ?? 1).clamp(0, 8);
@@ -95,22 +98,25 @@ export function projection(fog: Fog, noise: StorageTexture, o: ProjectionOptions
   return m;
 }
 
-/** Lay down the depth of a projection before its light, so that only its near side shows and the lens focuses on it. */
-export function solidify(mesh: Mesh): void {
-  const from = mesh.material as MeshBasicNodeMaterial;
+/** Lays down the depth of a projection before its light, so that only its near side shows and the lens focuses on it. */
+export function depthOf(from: MeshBasicNodeMaterial): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.transparent = true;
   m.colorWrite = false;
   m.side = from.side;
   m.positionNode = from.positionNode;
-  m.opacityNode = depthFade(1);
   m.polygonOffset = true;
   m.polygonOffsetFactor = m.polygonOffsetUnits = 1;
-  const twin = new Mesh(mesh.geometry, m);
+  return m;
+}
+
+/** Give a projection its depth. */
+export function solidify(mesh: Mesh, depth: MeshBasicNodeMaterial): void {
+  const twin = new Mesh(mesh.geometry, depth);
   twin.name = `${mesh.name}:depth`;
   mesh.renderOrder = 4;
   twin.renderOrder = 3;
   twin.frustumCulled = mesh.frustumCulled;
+  twin.userData = mesh.userData;
   mesh.add(twin);
-  from.addEventListener('dispose', () => m.dispose());
 }

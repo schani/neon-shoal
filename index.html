@@ -73,6 +73,7 @@
           if (!e) return;
           document.querySelector('#boot .fail').textContent = {
             'no-webgpu': 'This harbour runs on WebGPU, which your browser or graphics chip does not offer. Try a current Chrome, Edge or Safari.',
+            'gpu-weak': 'Your graphics chip is too old or too small to draw this harbour.',
             'gpu-silent': stuck,
             'gpu-lost': stuck,
           }[e] ?? 'The harbour could not open: ' + e;

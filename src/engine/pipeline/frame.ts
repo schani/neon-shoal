@@ -263,12 +263,6 @@ export class Frame {
     ];
   }
 
-  dispose(): void {
-    for (const p of [this.occlusion, this.lamps, this.airPass, this.temporal, this.reflections, this.dof, this.blur, this.glare, this.local, this.develop, this.scene, this.fogged, this.air]) p.dispose();
-    this.scene.depthTexture?.dispose();
-    this.depthBehind.dispose();
-  }
-
   /** Set the renderer up for opaque materials, which take occlusion and reflections from the previous frame. Returns the way back. */
   private opaque(): () => void {
     const { renderer } = this.ctx;

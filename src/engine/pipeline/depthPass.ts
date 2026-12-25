@@ -1,5 +1,5 @@
 import { type Camera, NoBlending, NodeMaterial, type Object3D, type RenderTarget, type Scene, type WebGPURenderer } from 'three/webgpu';
-import { compileWithDepth } from './screenPass';
+import { revealed } from './screenPass';
 import { vec4 } from './tsl';
 
 /** Anything that moves by itself says so with `userData.dynamic`; it would leave its shadow behind in a cached map. */
@@ -33,12 +33,9 @@ export class DepthPass {
     renderer.autoClear = autoClear;
   }
 
-  compile(target: RenderTarget, camera: Camera, casts: (o: Object3D) => boolean): Promise<void> {
-    return compileWithDepth(this.renderer, this.scene, camera, () => this.prepare(target, casts, 0));
-  }
-
-  dispose(): void {
-    this.material.dispose();
+  /** Draw all casters once for their shaders. `compileAsync` returns to the shared material when it has forgotten where the object's vertices go. */
+  rehearse(target: RenderTarget, camera: Camera): void {
+    revealed(this.scene, () => this.draw(target, camera, (o) => o.castShadow));
   }
 
   /** Set the renderer up for the casters alone. Returns the way back. */

@@ -1,6 +1,8 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { StyleId } from '../../../../model';
+import { type Footing, footingOf } from '../../floor';
 import type { Character } from './character';
+import { LACQUERS } from './colors';
 import { AQUA_TUBE, downlight, FLUORESCENT, HALOGEN, nits, ROSE, ROSE_TUBE, SODIUM } from './lamps';
 import { block } from './shapes';
 
@@ -386,8 +388,8 @@ export const LAMPS_IN: Record<StyleId, Record<Character, readonly number[]>> = {
 
 const BANDS = [0xb9a03a, 0xa8a59a, 0x8a3a30] as const;
 
-/** What the years have hung on a post or left at its foot. */
-export function dress(w: MeshWriter, post: LampPost, seed: number, tidy: boolean): void {
+/** What the years have hung on a post, or left at its foot if `put` finds room for it. */
+export function dress(w: MeshWriter, post: LampPost, seed: number, tidy: boolean, put: (f: Footing) => boolean): void {
   const r = (i: number) => (seed * (11.3 + i * 5.7) + i * 0.37) % 1;
   const g = post.girth;
   const half = Math.min(0.17, g * 0.95);
@@ -400,6 +402,9 @@ export function dress(w: MeshWriter, post: LampPost, seed: number, tidy: boolean
     }
   }
   const extra = r(5);
+  const leave = (draw: (w: MeshWriter) => void): void => {
+    if (put(footingOf(w, draw))) draw(w);
+  };
   w.stream('detail');
   if (extra < 0.16) {
     // No parking.
@@ -409,8 +414,8 @@ export function dress(w: MeshWriter, post: LampPost, seed: number, tidy: boolean
     w.surface(Mat.metal, 0x9c2f28, { wear: 0.7 }).push().translate(0, 0.016, 0).rotate('y', 0.785).box(-0.19, 0, -0.022, 0.19, 0.003, 0.022, 'b').pop();
     w.pop();
   } else if (extra < 0.3) w.prop('cctv_small', 0, 3.3, g, { yaw: (r(6) - 0.5) * 1.6, seed: r(6), wear: 0.7 });
-  else if (extra < 0.42 && !tidy) w.prop('trash_bag', 0.34, 0, -0.12, { yaw: r(6) * 6, seed: r(6), tint: r(6) < 0.4 ? 0x9fb4c0 : 0xffffff }).prop('trash_bag', 0.05, 0, -0.38, { yaw: r(7) * 6, scale: 0.8, seed: r(7) });
-  else if (extra < 0.54) w.prop('bicycle', 0.1, 0, -g - 0.24, { yaw: Math.PI / 2 + (r(6) - 0.5) * 0.3, seed: r(6), wear: 0.9, tint: pick([0xffffff, 0x9a5a4a, 0x55707f], r(7)) });
+  else if (extra < 0.42 && !tidy) leave((o) => o.prop('trash_bag', 0.34, 0, -0.12, { yaw: r(6) * 6, seed: r(6), tint: r(6) < 0.4 ? 0x9fb4c0 : 0xffffff }).prop('trash_bag', 0.05, 0, -0.38, { yaw: r(7) * 6, scale: 0.8, seed: r(7) }));
+  else if (extra < 0.54) leave((o) => o.prop('bicycle', 0.1, 0, -g - 0.24, { yaw: Math.PI / 2 + (r(6) - 0.5) * 0.3, seed: r(6), wear: 0.9, tint: pick(LACQUERS, r(7)) }));
   else if (extra < 0.64) {
     // Loudspeakers for typhoon warnings.
     for (const e of [-1, 1]) {

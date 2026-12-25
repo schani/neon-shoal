@@ -30,10 +30,6 @@ const BLOCK = 32;
 const CROWD = 6;
 /** Seconds after discovery when lamps, water and holograms come on. */
 const LIGHTS_ON = 0.7;
-/** Kinds with too much in them to draw within one frame. */
-const GRADUAL = new Set<FormationKind>(['courtyard', 'commons']);
-/** Milliseconds of a frame that go into drawing them. */
-const STINT = 1.5;
 
 interface Piece {
   formation: Formation;
@@ -82,7 +78,7 @@ interface Leaving {
   t: number;
 }
 
-const VENTS = new Set(['steam', 'mist', 'smoke', 'flame', 'sparks', 'spores']);
+const VENTS = new Set(['steam', 'mist', 'smoke', 'flame', 'sparks']);
 
 /** Builds what each formation earns: gardens, markets, beacons, holograms. */
 export class FormationView {
@@ -115,7 +111,7 @@ export class FormationView {
     return out;
   }
 
-  /** Bring the set-pieces in line with what was found. Only what changed is touched; large ones follow over the next frames. */
+  /** Bring the set-pieces in line with what was found. Only what changed is touched, and follows over the next frames unless a city was loaded. */
   rebuild(formations: readonly Formation[]): void {
     const sharing = new Map<number, Formation[]>();
     for (const f of formations)
@@ -138,7 +134,7 @@ export class FormationView {
       this.drafts.delete(f.id);
       if (old?.key === key) continue;
       const parent = old ?? gone.find((p) => p.formation.kind === f.kind && p.formation.cells.some((c) => f.cells.includes(c)));
-      if (GRADUAL.has(f.kind) && !quiet) {
+      if (!quiet) {
         this.drafts.set(f.id, { formation: f, key, parent, steps: this.draw(f, sharing, this.board) });
         continue;
       }
@@ -177,17 +173,22 @@ export class FormationView {
     this.engine.invalidateShadows();
   }
 
+  /** Something is on the drawing board. */
+  get drafting(): boolean {
+    return this.drafts.size > 0;
+  }
+
   /** Whether something on the board is to take the place of this piece. */
   private followed(p: Piece): boolean {
     return [...this.drafts.values()].some((d) => d.parent === p);
   }
 
-  /** Go on drawing for a moment. True when a piece was finished and put up. */
-  private advance(): boolean {
+  /** Go on drawing for `ms`. True when a piece was finished and put up. */
+  private advance(ms: number): boolean {
     const [draft] = this.drafts.values();
     if (!draft) return false;
     const { formation: f, key, parent, steps } = draft;
-    const end = performance.now() + STINT;
+    const end = performance.now() + ms;
     let step = steps.next();
     while (!step.done && performance.now() < end) step = steps.next();
     if (!step.done) return false;
@@ -214,7 +215,7 @@ export class FormationView {
     return [...this.pieces.values()].flatMap((p) => p.emitters);
   }
 
-  /** Steam, smoke and spores rising from set-pieces. */
+  /** Steam and smoke rising from set-pieces. */
   vents(): readonly Vent[] {
     return [...this.pieces.values()].flatMap((p) => p.vents);
   }
@@ -233,13 +234,14 @@ export class FormationView {
     }
   }
 
-  /** True when a set-piece was put up since the last rebuild, bringing steam, lamps and places of its own. */
+  /** True when the last set-piece on the board was put up, bringing steam, lamps and places of its own. */
   update(dt: number): boolean {
     const { camera } = this.engine;
     const { x, y, z } = camera.position;
     this.kit.grass.tread(0, x, y - 1.65, z, G.street.value > 0.5 || y < 4.5 ? 0.85 : 0);
-    const done = this.advance();
-    const bare = this.drafts.size || done ? null : [...this.pieces.values()].find((p) => p.sow);
+    let done = false;
+    if (this.drafting) this.engine.spare.run((ms) => (done = this.advance(ms)));
+    const bare = this.drafting || done ? null : [...this.pieces.values()].find((p) => p.sow);
     if (bare) this.plant(bare);
     let switched = false;
     for (const p of this.pieces.values()) {
@@ -263,7 +265,7 @@ export class FormationView {
       this.leaving.splice(i, 1);
     }
     this.koi.commit();
-    return done;
+    return done && !this.drafting;
   }
 
   private plant(p: Piece): void {

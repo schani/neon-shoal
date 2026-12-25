@@ -1,9 +1,11 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y, hash, type StyleId, WALL_INSET } from '../../../../model';
 import type { DeckCtx } from '../../context';
+import { area, type Footing, footingOf, moved } from '../../floor';
 import { AISLE, LANE, type Rim } from '../../streetPlan';
 import { type Character, characterAt, stretchAt } from './character';
 import { clustersOf } from './clutter';
+import { LACQUERS } from './colors';
 import { edgeIn } from './frames';
 import { blocked, facing, ring } from './gather';
 import { kerbItemsOf } from './kerbItems';
@@ -12,7 +14,7 @@ import type { Paving } from './paving';
 import { posts } from './posts';
 import { quayUse } from './quay';
 import { harbourLight, quayside } from './quayEdge';
-import { pitchesOf, STALL, stall } from './stalls';
+import { pitchesOf, type Side, STALL, stall } from './stalls';
 
 /** Districts with scooters at the kerb, and with street sweepers. */
 const PARKED = new Set<StyleId>([0, 1, 5]);
@@ -46,7 +48,7 @@ const POSTS = 0.3;
 /** Two things round one corner may reach out this far together. */
 const TURN = 2.6;
 
-/** Shares out the width of the street among its sides, so that a lane stays free. Distances count from the edge of the cell. */
+/** Shares out the street among its sides, so that a lane stays free and nothing stands in anything else. Distances count from the edge of the cell. */
 class Width {
   /** Free metres in front of each side. */
   private readonly free: number[];
@@ -86,8 +88,17 @@ class Width {
     return s.dx * (x - s.x) + s.dz * (z - s.z);
   }
 
-  /** Take room on side k, `reach` out from its line, between `x0` and `x1` along it. False if that would close the lane. */
-  take(k: number, reach: number, x0: number, x1: number): boolean {
+  /** What covers `f`, put at x along side k and z out from its line. */
+  on(k: number, f: Footing, x: number, z: number): Footing {
+    const s = this.lines[k]!;
+    return moved(f, s.x + s.dx * x - s.dz * z, s.z + s.dz * x + s.dx * z, s.dx, s.dz);
+  }
+
+  /**
+   * Take room on side k, `reach` out from its line, between `x0` and `x1` along it, for something that covers `f`. False if that
+   * would close the lane or if it cannot stand there.
+   */
+  take(k: number, reach: number, x0: number, x1: number, f: () => Footing): boolean {
     const { x, z, dx, dz } = this.lines[k]!;
     const o = (k + 2) & 3;
     const joined = this.c.edges[o] === 'joined';
@@ -95,7 +106,7 @@ class Width {
     if ([1, 3].some((e) => this.used[(k + e) & 3]! + reach > TURN)) return false;
     const ahead = [x0, (x0 + x1) / 2, x1].map((u) => this.p.plan.across(x + dx * u - dz * reach, z + dz * u + dx * reach, -dz, dx));
     if (Math.min(...ahead) < LANE + (joined ? 0 : this.used[o]!)) return false;
-    if (this.closes(k, reach, x0, x1)) return false;
+    if (this.closes(k, reach, x0, x1) || !this.p.floor.put(f())) return false;
     this.used[k] = Math.max(this.used[k]!, reach);
     return true;
   }
@@ -118,6 +129,7 @@ class Width {
 /** What stands on a street: rails and moorings at the water, lamps, and the things people leave there. */
 export function furnish(w: MeshWriter, c: DeckCtx, p: Paving): void {
   for (let k = 0; k < 4; k++) if (c.edges[k] === 'open') quayside(w, c, k);
+  for (const { kind, x, z, size } of w.anchors) if (kind === 'block') p.floor.add(area(x - size, z - size, x + size, z + size));
   posts(w, c, p);
   if (c.reserved) return;
   const character = characterAt(c.style, c.cx, c.cz);
@@ -135,22 +147,32 @@ export function furnish(w: MeshWriter, c: DeckCtx, p: Paving): void {
   litter(p, c, fill);
 }
 
+/** How far something moves off a wall whose pipes, signs or tubs are in its way. */
+const OFF = [0.1, 0.3];
+const spots = (xs: readonly number[], zs: readonly number[]): [number, number][] => zs.flatMap((z) => xs.map((x): [number, number] => [x, z]));
+
 /** A stall with its back to a wall or to the water. Returns the side it took. */
 function trade(w: MeshWriter, c: DeckCtx, width: Width, fill: Fill): number | null {
   if (c.crnd(240) > fill.stall || (c.covered && c.headroom < 3)) return null;
+  const sides = (c.crnd(244) < 0.5 ? [1, -1, 0] : [-1, 1, 0]).map((side) => {
+    const draw = (v: MeshWriter) => stall(v, pitchesOf(c.town.grid, c.style)[c.cell]!, c.crnd(243), side as Side);
+    let f: Footing | undefined;
+    return { draw, covers: () => (f ??= footingOf(w, draw)) };
+  });
+  // Streets are not straight: where there is no room at one end there may be at the other.
+  const ends = Array.from({ length: 33 }, (_, i) => i / 32).sort((a, b) => Math.abs(a - c.crnd(242)) - Math.abs(b - c.crnd(242)));
   for (let i = 0; i < 4; i++) {
     const k = (Math.floor(c.crnd(241) * 4) + i) & 3;
     if (c.edges[k] === 'joined' || (c.edges[k] === 'open' && quayUse(c, k) === 'steps')) continue;
     const l = edgeIn(w, c.foot, k, DECK_Y);
-    const back = c.edges[k] === 'open' ? 0.3 : -0.1;
-    const spare = l - STALL.wide - 0.4;
-    if (spare < 0) continue;
-    // Streets are not straight: where there is no room at one end there may be at the other.
-    const x = [c.crnd(242), 0.5, c.crnd(242) < 0.5 ? 1 : 0, c.crnd(242) < 0.5 ? 0 : 1].map((t) => l / 2 + (t - 0.5) * spare).find((at) => width.take(k, back + STALL.deep, at - STALL.wide / 2, at + STALL.wide / 2));
-    if (x === undefined) continue;
-    w.translate(x, 0, back);
-    stall(w, pitchesOf(c.town.grid, c.style)[c.cell]!, c.crnd(243));
-    return k;
+    if (l < STALL.wide + 0.4) continue;
+    const places = spots(ends.map((t) => t * l), c.edges[k] === 'open' ? [0.3] : [-0.1, 0, 0.1, 0.2, 0.3]);
+    for (const { draw, covers } of sides) {
+      const at = places.find(([x, z]) => width.take(k, z + STALL.deep, x - STALL.wide / 2, x + STALL.wide / 2, () => width.on(k, covers(), x, z)));
+      if (!at) continue;
+      draw(w.translate(at[0], 0, at[1]));
+      return k;
+    }
   }
   return null;
 }
@@ -167,28 +189,30 @@ function island(w: MeshWriter, c: DeckCtx, bound: readonly boolean[], width: Wid
   const kind = sells ? null : clustersOf(c.town.grid, c.style).place(c.town.grid.quads[c.cell * 4]!);
   // Hugging one corner, the same as whatever stands back to back with it, it leaves the way round open.
   const [u, v] = [k, (k + 1) & 3].map((i) => (bound[i] ? 0 : 1) + hash(c.town.grid.quads[c.cell * 4 + i]!, 7, 815)) as [number, number];
-  const spot = (wide: number, deep: number): number | null => {
+  /** Draw something with its middle at x = 0. */
+  const stand = (wide: number, deep: number, back: number, draw: (v: MeshWriter) => void): boolean => {
     const x = u < v ? 0.05 : l - wide - 0.05;
-    return l >= wide + LANE + (u < 1 && v < 1 ? 0.5 : 0) && width.take(k, 0.12 + deep, x, x + wide) ? x : null;
+    if (l < wide + LANE + (u < 1 && v < 1 ? 0.5 : 0) || !width.take(k, 0.12 + deep, x, x + wide, () => width.on(k, footingOf(w, draw), x + wide / 2, back))) return false;
+    draw(w.translate(x + wide / 2, 0, back));
+    return true;
   };
-  const { wide, deep } = kind ?? STALL;
-  const x = kind || sells ? spot(wide, deep) : null;
-  if (x === null) {
-    if (fill !== FILL.avenue) return;
-    const { half, draw } = kerbItemsOf(c.town.grid, c.style)(c.cell, 0);
-    const at = spot(half * 2, 0.5);
-    if (at === null) return;
-    w.translate(at + half, 0, 0.37);
-    blocked(w, -half, -0.22, half, 0.22);
-    return draw(w, (i) => c.crnd(1300 + i));
-  }
-  if (!kind) {
-    w.translate(x + wide / 2, 0, 0.12);
-    return stall(w, pitchesOf(c.town.grid, c.style)[c.cell]!, c.crnd(243));
-  }
-  w.translate(x, 0, 0.12);
-  blocked(w, 0, 0, kind.wide, kind.deep);
-  kind.draw(w, (i) => c.crnd(1300 + i));
+  const rnd = (i: number) => c.crnd(1300 + i);
+  if (sells && stand(STALL.wide, STALL.deep, 0.12, (v) => stall(v, pitchesOf(c.town.grid, c.style)[c.cell]!, c.crnd(243), 0))) return;
+  if (
+    kind &&
+    stand(kind.wide, kind.deep, 0.12, (v) => {
+      v.translate(-kind.wide / 2, 0, 0);
+      blocked(v, 0, 0, kind.wide, kind.deep);
+      kind.draw(v, rnd);
+    })
+  )
+    return;
+  if (fill !== FILL.avenue) return;
+  const { half, draw } = kerbItemsOf(c.town.grid, c.style)(c.cell, 0);
+  stand(half * 2, 0.5, 0.37, (v) => {
+    blocked(v, -half, -0.22, half, 0.22);
+    draw(v, rnd);
+  });
 }
 
 /** Dead corners between two houses fill up; along the rest of a wall people stand about. */
@@ -197,14 +221,16 @@ function atWall(w: MeshWriter, c: DeckCtx, k: number, width: Width, fill: Fill, 
   const { quads } = c.town.grid;
   const l = edgeIn(w, c.foot, k, DECK_Y);
   const kind = c.edges[(k + 3) & 3] === 'abuts' && c.frnd(k, 160) < fill.corner ? clustersOf(c.town.grid, c.style).corner(quads[c.cell * 4 + k]!) : null;
-  const stands = kind && l > kind.wide + 1.2 && width.take(k, kind.deep - 0.18, 0.05, kind.wide);
-  if (stands) {
-    w.push().translate(0.05, 0, -0.18);
+  const draw = (v: MeshWriter) => kind?.draw(v, (i) => c.frnd(k, 1000 + i));
+  let f: Footing | undefined;
+  const at = kind && spots([0.05, 0.4, 0.8].filter((x) => l > x + kind.wide + 1.15), [-0.18, ...OFF]).find(([x, z]) => width.take(k, z + kind.deep, x, x + kind.wide, () => width.on(k, (f ??= footingOf(w, draw)), x, z)));
+  if (at) {
+    w.push().translate(at[0], 0, at[1]);
     blocked(w, 0, 0, kind.wide, kind.deep);
-    kind.draw(w, (i) => c.frnd(k, 1000 + i));
+    draw(w);
     w.pop();
   }
-  const from = stands ? kind.wide + 0.5 : l * 0.3;
+  const from = at ? at[0] + kind.wide + 0.45 : l * 0.3;
   if (c.covered) for (const t of [0.1, 0.75]) w.anchor('shelter', from + (l - 0.9 - from) * t, 0, 0.1);
   else if (c.frnd(k, 162) < 0.4) w.anchor('lean', from + (l - 0.9 - from) * c.frnd(k, 163), 0, 0.02);
   else if (c.frnd(k, 162) < 0.52) facing(w, 'drop', from + (l - 0.9 - from) * c.frnd(k, 163), 0.45);
@@ -223,14 +249,15 @@ function place(w: MeshWriter, c: DeckCtx, k: number, width: Width, fill: Fill, s
   const l = edgeIn(w, c.foot, k, DECK_Y);
   const kind = c.frnd(k, 170) < fill.quay && quayUse(c, k) !== 'steps' ? clustersOf(c.town.grid, c.style).place(c.town.grid.quads[c.cell * 4 + k]!) : null;
   const x = kind ? l * 0.5 - kind.wide / 2 + (c.frnd(k, 172) - 0.5) * (l - kind.wide - 1.2) : 0;
-  if (!kind || l < kind.wide + 1.4 || !width.take(k, 0.85 + kind.deep, x, x + kind.wide)) {
+  const draw = (v: MeshWriter) => kind?.draw(v, (i) => c.frnd(k, 1300 + i));
+  if (!kind || l < kind.wide + 1.4 || !width.take(k, 0.85 + kind.deep, x, x + kind.wide, () => width.on(k, footingOf(w, draw), x, 0.85))) {
     for (let i = 0; i < 3; i++) if (c.frnd(k, 173 + i) < 0.7) facing(w, 'lean', l * (0.2 + i * 0.3 + c.frnd(k, 176 + i) * 0.1), 0.5);
     return;
   }
   // Someone sitting here looks across the lane or out to sea.
   w.translate(x, 0, 0.85);
   blocked(w, 0, 0, kind.wide, kind.deep);
-  kind.draw(w, (i) => c.frnd(k, 1300 + i));
+  draw(w);
 }
 
 /** Kinds of bollard, one to a stretch of street: height, radius, material, tint, and whether a band runs round it, or a lamp. */
@@ -243,6 +270,8 @@ const BOLLARD_KINDS = [
   [0.88, 0.06, Mat.metal, 0x24272a, 'lamp'],
   [0.6, 0.085, Mat.steel, 0xa9adb0, 'lamp'],
 ] as const;
+/** What one covers, with room for a leg beside it. */
+const BOLLARD = area(-0.3, -0.3, 0.3, 0.3);
 /** Those of districts with cars worth keeping off the pavement. */
 const BOLLARDS: Partial<Record<StyleId, readonly number[]>> = { 0: [0, 1, 2, 3, 4], 2: [5, 0, 6], 5: [0, 1, 2, 3, 4] };
 
@@ -261,15 +290,21 @@ function kerbside(w: MeshWriter, c: DeckCtx, p: Paving, width: Width, fill: Fill
     for (let j = 0; j < row; j++) {
       const t = c.crnd(j ? 260 + n : 182 + n);
       if (t >= fill.kerb || w.props.length >= FULL) continue;
-      const r = run[1 + Math.floor(((j + t / fill.kerb) / row) * (run.length - 2))]!;
-      const l = Math.hypot(r.ox, r.oz) || 1;
-      const [x, z] = [r.x - (r.ox / l) * 0.4, r.z - (r.oz / l) * 0.4];
       const { half, draw } = kerbItemsOf(c.town.grid, c.style)(c.cell, (n & 1) + j * 2);
-      const u = width.along(r.side, x, z);
-      if (width.take(r.side, width.depth(r.side, x, z) + 0.22, u - half, u + half)) {
+      const rnd = (i: number) => c.crnd(700 + (n + j * 4) * 50 + i);
+      let f: Footing | undefined;
+      const first = Math.floor(((j + t / fill.kerb) / row) * (run.length - 2));
+      // Where something is in its place it stands a little further on.
+      for (let i = 0; i < run.length - 2; i++) {
+        const r = run[1 + ((first + i) % (run.length - 2))]!;
+        const l = Math.hypot(r.ox, r.oz) || 1;
+        const [x, z] = [r.x - (r.ox / l) * 0.4, r.z - (r.oz / l) * 0.4];
+        const u = width.along(r.side, x, z);
+        if (!width.take(r.side, width.depth(r.side, x, z) + 0.22, u - half, u + half, () => moved((f ??= footingOf(w, (v) => draw(v, rnd))), x, z, r.oz / l, -r.ox / l))) continue;
         w.frame(x, DECK_Y + plan.walkway(x, z), z, r.oz / l, -r.ox / l);
         blocked(w, -half, -0.22, half, 0.22);
-        draw(w, (i) => c.crnd(700 + (n + j * 4) * 50 + i));
+        draw(w, rnd);
+        break;
       }
     }
     if (row > 1 && !round) bollards(w, c, p, run, 2);
@@ -278,11 +313,12 @@ function kerbside(w: MeshWriter, c: DeckCtx, p: Paving, width: Width, fill: Fill
       const r = run[Math.min(run.length - 1, Math.floor(run.length / 2) + i)]!;
       const [x, z] = [r.x + r.ox * 0.48, r.z + r.oz * 0.48];
       const u = width.along(r.side, x, z);
-      if (!width.take(r.side, width.depth(r.side, x, z) + 0.45, u - 0.9, u + 0.9)) continue;
       const l = Math.hypot(r.ox, r.oz);
+      const scooter = (v: MeshWriter) => v.prop('scooter', 0, 0, 0, { yaw: Math.PI / 2 + (c.crnd(190 + i) - 0.5) * 0.3, seed: c.crnd(192 + i), tint: LACQUERS[Math.floor(c.crnd(194) * 4 + i) % 4]!, wear: 0.7 });
+      if (!width.take(r.side, width.depth(r.side, x, z) + 0.45, u - 0.9, u + 0.9, () => moved(footingOf(w, scooter), x, z, r.oz / l, -r.ox / l))) continue;
       w.frame(x, DECK_Y + plan.lane(x, z).y, z, r.oz / l, -r.ox / l).stream('detail');
       blocked(w, -0.9, -0.3, 0.9, 0.3);
-      w.prop('scooter', 0, 0, 0, { yaw: Math.PI / 2 + (c.crnd(190 + i) - 0.5) * 0.3, seed: c.crnd(192 + i), tint: [0xffffff, 0x8a4038, 0x4d6a5a, 0x3f4f66, 0xa08a50][Math.floor(c.crnd(194) * 5 + i * 2) % 5]!, wear: 0.7 });
+      scooter(w);
     }
   });
 }
@@ -296,7 +332,7 @@ function bollards(w: MeshWriter, c: DeckCtx, p: Paving, points: readonly Rim[], 
     const s = c.crnd(220 + i);
     if (!i || s < 0.1) return;
     const [x, z] = [a.x - a.ox * 0.3, a.z - a.oz * 0.3];
-    if (w.anchors.some((b) => b.kind === 'block' && Math.hypot(b.x - x, b.z - z) < b.size + 0.3)) return;
+    if (!p.floor.put(moved(BOLLARD, x, z, 1, 0))) return;
     w.frame(x, DECK_Y + p.plan.walkway(x, z), z).rotate('z', s > 0.88 ? (s - 0.94) * 4 : 0).stream('detail').surface(mat, tint, { wear: 0.8 });
     w.anchor('block', 0, 0, 0, r).cylinder(0, 0, 0, h, r, r * 0.92, 9, 'none').cylinder(0, h, 0, h + r * 0.6, r * 0.92, r * 0.5, 9, 'top');
     if (band === 'lamp') {
@@ -314,7 +350,8 @@ function works(w: MeshWriter, c: DeckCtx, p: Paving, width: Width, fill: Fill): 
   if (!r) return null;
   const [x, z] = [r.x + r.ox * 0.6, r.z + r.oz * 0.6];
   const u = width.along(r.side, x, z);
-  if (!width.take(r.side, width.depth(r.side, x, z) + 0.75, u - 1.25, u + 1.25)) return null;
+  const l = Math.hypot(r.ox, r.oz);
+  if (!width.take(r.side, width.depth(r.side, x, z) + 0.75, u - 1.25, u + 1.25, () => moved(area(-1.25, -0.5, 1.25, 0.75), x, z, r.oz / l, -r.ox / l))) return null;
   roadworks(w, c, p, r, x, z);
   return r.side;
 }

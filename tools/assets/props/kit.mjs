@@ -15,6 +15,9 @@ export const PALETTE = {
 /** scan or art, colour factor, metres per picture. */
 const SURFACES = {
   paint: { scan: 'Plastic018B', gain: 3.3, rough: 0.8, tile: 0.9, paint: 1 },
+  /** Height above the ground by picture, see `lacquered` in vehicles.mjs. */
+  lacquer: { art: 'lacquer', arm: 'lacquer_arm', tile: 1.5, paint: 1, tex: 1024 },
+  carrier: { scan: 'Plastic018B', gain: [2.6, 0.2, 0.14], rough: 0.8, tile: 0.7 },
   orange: { scan: 'Plastic018B', gain: [4.3, 0.65, 0.09], tile: 0.7, paint: 1 },
   redPlastic: { scan: 'Plastic018B', gain: [3, 0.17, 0.12], rough: 0.8, tile: 0.7, paint: 1 },
   dark: { scan: 'Plastic018B', gain: 0.2, tile: 0.7 },

@@ -2,8 +2,6 @@ export const QUALITIES = ['performance', 'high', 'ultra'] as const;
 export type Quality = (typeof QUALITIES)[number];
 
 export interface Features {
-  /** Output pixels before the canvas itself is scaled down. */
-  maxPixels: number;
   occlusionSlices: number;
   /** Reflection march steps; 0 turns them off. */
   reflectionSteps: number;
@@ -20,6 +18,8 @@ export interface Features {
 
 /** A quality level: its features, what it gives up when even its lowest resolution is too slow, and its frame budget. */
 export interface Level extends Features {
+  /** Output pixels before the canvas itself is scaled down. */
+  maxPixels: number;
   relief: readonly Features[];
   /** GPU milliseconds per frame. */
   budget: number;
@@ -31,15 +31,15 @@ export interface Level extends Features {
   coarser: number;
 }
 
-const lean: Features = { maxPixels: 2.1e6, occlusionSlices: 1, reflectionSteps: 0, bokehTaps: 0, streaks: false, shadowSize: 2048, shadowTaps: 4, lamps: 10, lampShadows: 10, lampTaps: 3 };
-const modest: Features = { maxPixels: 3.7e6, occlusionSlices: 1, reflectionSteps: 12, bokehTaps: 24, streaks: true, shadowSize: 4096, shadowTaps: 6, lamps: 13, lampShadows: 16, lampTaps: 4 };
-const full: Features = { maxPixels: 4.2e6, occlusionSlices: 2, reflectionSteps: 20, bokehTaps: 40, streaks: true, shadowSize: 4096, shadowTaps: 8, lamps: 14, lampShadows: 24, lampTaps: 6 };
-const lavish: Features = { maxPixels: 8.5e6, occlusionSlices: 3, reflectionSteps: 32, bokehTaps: 64, streaks: true, shadowSize: 4096, shadowTaps: 14, lamps: 23, lampShadows: 32, lampTaps: 10 };
+const lean: Features = { occlusionSlices: 1, reflectionSteps: 0, bokehTaps: 0, streaks: false, shadowSize: 2048, shadowTaps: 4, lamps: 10, lampShadows: 10, lampTaps: 3 };
+const modest: Features = { occlusionSlices: 1, reflectionSteps: 12, bokehTaps: 24, streaks: true, shadowSize: 4096, shadowTaps: 6, lamps: 13, lampShadows: 16, lampTaps: 4 };
+const full: Features = { occlusionSlices: 2, reflectionSteps: 20, bokehTaps: 40, streaks: true, shadowSize: 4096, shadowTaps: 8, lamps: 14, lampShadows: 24, lampTaps: 6 };
+const lavish: Features = { occlusionSlices: 3, reflectionSteps: 32, bokehTaps: 64, streaks: true, shadowSize: 4096, shadowTaps: 14, lamps: 23, lampShadows: 32, lampTaps: 10 };
 
 export const FEATURES: Record<Quality, Level> = {
-  performance: { ...modest, shadowSize: 2048, relief: [lean], budget: 13.2, scales: [0.5, 0.58, 0.67], start: 1, coarser: 1 },
-  high: { ...full, relief: [modest, lean], budget: 13.2, scales: [0.6, 0.67, 0.75, 0.86, 1], start: 1, coarser: 0 },
-  ultra: { ...lavish, relief: [full], budget: 28, scales: [0.75, 0.86, 1], start: 1, coarser: 0 },
+  performance: { ...modest, maxPixels: 3.7e6, shadowSize: 2048, relief: [lean], budget: 13.2, scales: [0.5, 0.58, 0.67], start: 1, coarser: 1 },
+  high: { ...full, maxPixels: 4.2e6, relief: [modest, lean], budget: 13.2, scales: [0.6, 0.67, 0.75, 0.86, 1], start: 1, coarser: 0 },
+  ultra: { ...lavish, maxPixels: 8.5e6, relief: [full], budget: 28, scales: [0.75, 0.86, 1], start: 1, coarser: 0 },
 };
 
 /** While nobody plays, a frame may fill the time a 60 Hz screen leaves, and a hitch as resolution changes disturbs nobody. */
