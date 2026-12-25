@@ -84,7 +84,7 @@ export function roof(w: MeshWriter, c: RoofCtx): void {
 function edge(w: MeshWriter, c: RoofCtx, k: Look, i: number, free: boolean): void {
   const l = edgeOut(w, c.foot, i, c.y);
   if (!free) {
-    zinc(w).quad([0, 0.01, -0.16], [l, 0.01, -0.16], [l, 0.2, -0.01], [0, 0.2, -0.01]);
+    zinc(w).quad([l, 0.01, -0.16], [0, 0.01, -0.16], [0, 0.2, -0.01], [l, 0.2, -0.01]);
     return;
   }
   sheet(w, k);
@@ -237,7 +237,7 @@ function gantry(w: MeshWriter, k: Look, c: RoomCtx, x: number, z: number): void 
   const profile = [[-half, y0], [half, y0], [half, y1 - 0.5], [0, y1], [-half, y1 - 0.5]] as const;
   for (let i = 0; i < 5; i++) {
     const [a, b] = [profile[i]!, profile[(i + 1) % 5]!];
-    w.quad([x, a[1], a[0]], [-x, a[1], a[0]], [-x, b[1], b[0]], [x, b[1], b[0]]);
+    w.quad([-x, a[1], a[0]], [x, a[1], a[0]], [x, b[1], b[0]], [-x, b[1], b[0]]);
   }
   for (const s of [-1, 1]) {
     const at = (q: readonly [number, number]) => [x * s, q[1], q[0]] as const;

@@ -57,7 +57,8 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
       return;
     case 'room':
     case 'frost':
-      w.surface(what === 'room' ? Mat.window : Mat.glassFrosted, seed < 0.4 ? k.metal : 0x8b8f90, { seed: 1 - (1 - seed) ** 1.5, wear: 0.4 + 0.4 * seed }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
+      if (f.late && what === 'room') break;
+      w.surface(what === 'room' ? Mat.window : Mat.glassFrosted, seed < 0.4 ? k.metal : 0x8b8f90, { seed: 1 - (1 - seed) ** 1.5, glow: f.late ? 0.1 : 0, wear: 0.4 + 0.4 * seed }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
       frames(w, k, x0, y0, x1, y1, z, 1);
       return;
     case 'swap':
@@ -132,7 +133,7 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
       return;
     }
     case 'panes': {
-      w.surface(Mat.window, k.metal, { seed, wear: 0.7 }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
+      w.surface(Mat.window, k.metal, { seed, glow: f.late ? 0.1 : 0, wear: 0.7 }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
       w.stream('detail').surface(Mat.metal, seed < 0.5 ? 0x39433f : 0x5a3b30, { wear: 0.7 });
       const [u, v] = [modules(x0, x1, 0.55), modules(y0, y1, 0.7)];
       for (let j = 0; j <= u; j++) w.box(x0 + ((x1 - x0) * j) / u - 0.018, y0, z, x0 + ((x1 - x0) * j) / u + 0.018, y1, z + 0.05, 'ktb');

@@ -17,7 +17,7 @@ const capped = (f: Front): boolean => f.s.at === f.s.of - 1 || !f.up;
 const through = (f: Front): boolean => f.rhythm === 2 && f.s.of >= 3 && f.s.at % 2 === 1 && !f.c.door;
 
 /** Spandrel, and how far the ribs stand out: less towards the top of the tower. */
-const breast = (f: Front): number => 0.55 + 0.5 * f.s.v[1]!;
+const breast = (f: Front): number => 0.45 + 0.4 * f.s.v[1]! + 0.4 * f.d.b.rnd(1500 + f.c.level);
 const ribs = (f: Front): number => (0.22 + 0.34 * f.d.b.rnd(151)) * (1.15 - 0.45 * (f.t.under / f.t.floors));
 
 /** Giant ribs over a whole zone, tied by a deep beam at its head. Rhythms: even, wide and narrow, broad with two-storey glass. */
@@ -25,6 +25,7 @@ export const fins: Family = {
   plan: (f) => tiles(f, between(f, FIN_DEEP, 0.26), through(f) ? 0 : breast(f) + 0.1, capped(f) ? f.h - 0.62 : f.h),
   draw: finWall,
   face: 0.3,
+  deep: FIN_DEEP,
 };
 
 function finWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
@@ -64,7 +65,7 @@ function finWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
 }
 
 /** Lower and upper edge of a ribbon of windows; no floor is quite as open as the next. */
-const ribbon = (f: Front): readonly [number, number] => [[0.86, 1.2, 0.6][f.rhythm]! + 0.2 * f.s.v[1]! + 0.42 * f.d.b.rnd(1500 + f.c.level), [2.8, 2.66, 2.9][f.rhythm]! + 0.14 * f.s.v[2]! - 0.3 * f.d.b.rnd(1540 + f.c.level) ** 2];
+const ribbon = (f: Front): readonly [number, number] => [[0.86, 1.2, 0.6][f.rhythm]! + 0.2 * f.s.v[1]! + 0.6 * f.d.b.rnd(1500 + f.c.level), [2.8, 2.66, 2.9][f.rhythm]! + 0.14 * f.s.v[2]! - 0.45 * f.d.b.rnd(1540 + f.c.level) ** 2];
 
 const BAND_DEEP = 0.56;
 
@@ -130,7 +131,7 @@ function bandWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
 const CRATE_DEEP = 0.55;
 
 /** Measures of the boxes in a zone: front lip, splay at the sides, sill. */
-const mould = (f: Front) => ({ lip: 0.05 + 0.06 * f.s.v[1]!, splay: (f.rhythm === 1 ? 0.09 : 0.16) + 0.14 * f.s.v[2]!, sill: (f.rhythm === 1 ? 0.42 : 0.62) + 0.34 * f.s.v[3]! });
+const mould = (f: Front) => ({ lip: 0.05 + 0.06 * f.s.v[1]!, splay: (f.rhythm === 1 ? 0.09 : 0.16) + 0.14 * f.s.v[2]!, sill: (f.rhythm === 1 ? 0.42 : 0.62) + 0.2 * f.s.v[3]! + 0.36 * f.d.b.rnd(1500 + f.c.level) });
 
 /** Precast boxes, one per window. Rhythms: broad, slim, splayed to one side and back again on the next floor. */
 export const crate: Family = {
