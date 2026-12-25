@@ -706,7 +706,7 @@ export class People implements Streets {
     others.count = people.length;
     if (this.tick % 30 === 1) this.wanted = this.bustle(tier, throng.street);
     sight.update(eye);
-    this.wardrobe.update(eye);
+    this.wardrobe.update(eye, dt);
     throng.update(dt, G.time.value, eye, lookerOf(engine.camera, player), view, this.wanted, G.rain.value, others, this.carts);
     crowd.walk(G.time.value);
     const { walkers: w } = crowd;
@@ -983,7 +983,7 @@ export class People implements Streets {
     [puppet.speed, puppet.lookYaw, puppet.lookPitch, puppet.presence] = [p.speed, p.lookYaw, p.lookPitch, p.presence];
     const busy = p.doing === 'fall' || (p.settled && ['sit', 'ride', 'dangle', 'browse', 'serve', 'guard'].includes(p.doing));
     const brolly = rain && carriesBrolly(p.look) && (!busy || (p.doing === 'sit' && !!p.actor));
-    if (p.rainy !== rain && (p.presence < 0.5 || d > PRIVACY)) p.rainy = rain;
+    if (p.rainy !== rain && (p.presence < 0.5 || d > PRIVACY || (!rain && p.look.burden.coat))) p.rainy = rain;
     p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55, hunch: rain && caught(p.look) && !busy ? 1 : 0 });
     p.open += Math.max(-dt * 2.5, Math.min(dt * 2.5, (brolly && puppet.holding(Hold.umbrella) > 0.7 ? 1 : 0) - p.open));
     const wet = carriesBrolly(p.look) ? puppet.holding(Hold.umbrella) > 0.35 : p.rainy;
