@@ -158,7 +158,7 @@ export class Water {
       const side: N = vec2(V.z, V.x.negate()).div(flat);
       const shift: N = vec2(dot(bend, side), dot(bend, V.xz.div(flat)).mul(-1)).toVar();
       // Depth blurs: every ripple on the way bends the ray a little further.
-      const haziness: N = thick.sub(5).max(0).min(40).mul(0.016).div(away.max(4)).toVar();
+      const haziness: N = thick.sub(5).max(0).min(40).mul(0.011).div(away.max(4)).toVar();
       const bentUv: N = screenUV.add(shift).clamp(0.001, 0.999).toVar();
       const bentZ: N = zAt(bentUv).toVar();
       const valid: N = bentZ.lessThan(ownZ.sub(0.02));
@@ -168,7 +168,7 @@ export class Water {
       const path: N = ratio.sub(1).mul(away).min(400).toVar();
       const bed: N = cameraPosition.sub(toEye.mul(ratio)).toVar();
       const drop: N = bed.y.negate().max(0).toVar();
-      const murk: N = mix(vec3(0.3, 0.135, 0.15), vec3(0.34, 0.2, 0.23), clear);
+      const murk: N = mix(vec3(0.165, 0.12, 0.18), vec3(0.27, 0.18, 0.25), clear);
       const seen: N = exp(murk.mul(path.add(drop.mul(0.5))).negate()).toVar();
 
       // Light focused by the waves dances over the floor and the quay walls.

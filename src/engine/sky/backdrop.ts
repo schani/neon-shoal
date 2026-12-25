@@ -189,10 +189,17 @@ export class Backdrop {
         beyond.addAssign(stars(noise, dir, pixel).mul(SKY.stars).mul(air).mul(clear.pow(4)).mul(smoothstep(0.3, 0.02, G.rain)));
         const sunCos: N = dir.dot(SKY.sunPos).toVar();
         const sunArc: N = sunCos.clamp(-1, 1).oneMinus().mul(2).sqrt().toVar();
+        // Shafts through the gaps: how open the deck is on the way from here to the sun.
+        If(SKY.glow.r.greaterThan(0.03).and(sunArc.lessThan(1.3)).and(SKY.sunPos.y.greaterThan(-0.04)), () => {
+          let open: N = float(0);
+          for (let i = 1; i <= 6; i++) open = open.add(clouds.sample((mix as N)(dir, SKY.sunPos, float(i / 7)).normalize(), 2).a.min(1).oneMinus());
+          const shaft: N = open.div(6).pow(2).mul(exp(sunArc.mul(-2.4))).mul(smoothstep(1.3, 0.8, sunArc));
+          color.addAssign(SKY.glow.mul(shaft).mul(SKY.haze.mul(0.6).add(0.5)).mul(cloud.a.mul(-0.4).add(1)).mul(SKY.gloom.oneMinus()));
+        });
         const veil: N = clear.pow(3).mul(0.98).add(0.004);
         beyond.addAssign(SKY.sunDisc.mul(smoothstep(0.0125, 0.011, sunArc)).mul(veil).mul(SKY.haze.mul(-0.7).add(1)).mul(smoothstep(-0.012, 0.02, dir.y)));
         beyond.addAssign(moonDisc(noise, dir).mul(clear.mul(clear).mul(0.97).add(0.03)).mul(SKY.haze.mul(-0.6).add(1)).mul(smoothstep(-0.02, 0.08, dir.y)));
-        color.assign(base.mul(clear).add(beyond).add(cloud.rgb).add(vec3(0.62, 0.72, 1).mul(clouds.flash(dir).mul(cloud.a).add(exp(dir.sub(SKY.strike.normalize()).length().mul(-3.2)).mul(G.flash).mul(0.22)))));
+        color.addAssign(base.mul(clear).sub(base).add(beyond).add(cloud.rgb).add(vec3(0.62, 0.72, 1).mul(clouds.flash(dir).mul(cloud.a).add(exp(dir.sub(SKY.strike.normalize()).length().mul(-3.2)).mul(G.flash).mul(0.22)))));
         color.addAssign(cityGlow(noise, dir, 0));
         color.addAssign(adverts(noise, dir).mul(smoothstep(-0.05, 0, dir.y)));
         If(dir.y.lessThan(0.3), () => {
