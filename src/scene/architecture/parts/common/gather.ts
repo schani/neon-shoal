@@ -20,7 +20,20 @@ export function queue(w: MeshWriter, x: number, z: number, n: number, side: numb
   }
 }
 
-/** Somebody with their back to +z: over a railing, at a stove. */
-export function facing(w: MeshWriter, kind: 'lean' | 'stall', x: number, z: number): void {
+/** Somebody with their back to +z: over a railing, at a stove, watching a game, putting a box down. */
+export function facing(w: MeshWriter, kind: 'lean' | 'stall' | 'game' | 'drop', x: number, z: number): void {
   w.push().translate(x, 0, z).rotate('y', Math.PI).anchor(kind, 0, 0, 0).pop();
+}
+
+/** People standing round (x, z) in the open half of a circle, looking at each other. */
+export function ring(w: MeshWriter, kind: 'smokers', x: number, z: number, radius: number, n: number, seed: number): void {
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) / n - 0.5) * Math.PI * 0.9 + (seed - 0.5) * 0.5;
+    w.push().translate(x + Math.sin(a) * radius, 0, z + Math.cos(a) * radius).rotate('y', a + Math.PI).anchor(kind, 0, 0, 0).pop();
+  }
+}
+
+/** Dry places under an awning, clear of what is sold in the middle. */
+export function sheltered(w: MeshWriter, x0: number, x1: number): void {
+  for (const x of [x0 + 0.35, x1 - 0.35]) w.anchor('shelter', x, 0, 0.35);
 }

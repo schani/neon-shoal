@@ -1,11 +1,19 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash, type Town } from '../../../../model';
 import type { RoofCtx } from '../../context';
-import { bulb, centreFrame, edgeOut, laundry, lantern, mixColor, parapet, shack, shade, stairHead, TUNGSTEN, wire } from '../common';
-import { type Lot, lotOf } from './house';
+import { furnishRoof, type RoofRules, roofscape } from '../../plan';
+import { buildingOf, bulb, centreFrame, edgeOut, laundry, lantern, mixColor, openEdge, parapet, roofSign, shack, shade, stairHead, TUNGSTEN, wire } from '../common';
+import { crowned, type Lot, lotOf, TALL } from './house';
 
-/** One house in three never had a pitched roof, or lost it. */
-export const isFlat = (town: Town, cell: number, level: number): boolean => hash(cell, town.get(cell, level), 820) < 0.32;
+/** One house in three never had a pitched roof, or lost it; a tall one has it only over floors of timber. */
+export const isFlat = (town: Town, cell: number, level: number): boolean => (level < TALL ? hash(cell, town.get(cell, level), 820) < 0.32 : !crowned(buildingOf(town, cell, level)));
+
+/** What a landlord puts on a roof that nobody but the lift engineer visits. */
+const SUMMIT: RoofRules = {
+  main: ['tower', 'units', 'stairs', 'mast', 'tower', 'annex', 'units', 'shelter'],
+  rest: [['tank', 3], ['units', 3], ['extract', 2.4], ['stacks', 1.6], ['aerials', 1.4], ['washing', 0.6]],
+  share: [0.2, 0.6],
+};
 
 /** Flat roof between the pitched ones: a bar in the open, a shed, somebody's garden, tanks. */
 export function terrace(w: MeshWriter, c: RoofCtx): void {
@@ -14,12 +22,13 @@ export function terrace(w: MeshWriter, c: RoofCtx): void {
   w.surface(r(0) < 0.5 ? Mat.bitumen : Mat.galvanised, r(0) < 0.5 ? 0x84807a : 0x8b867a, { wear: 0.9 }).slab(c.foot, c.y);
   rim(w, c, lot);
   if (c.reserved || c.headroom < 5) return;
+  if (lot.tower) return summit(w, c, lot);
   const { hx, hz } = centreFrame(w, c.foot, c.y, Math.floor(r(1) * 4));
   const [ax, az] = [hx - 0.4, hz - 0.4];
   if (ax < 1.1 || az < 1.1) return;
   const use = r(2);
   if (use < 0.42) {
-    stairHead(w, -ax + 0.9, -az + 0.95, 1.6, 1.8, 2.25, lot.second.mat, lot.second.color, lot.paint, TUNGSTEN);
+    stairHead(w, c, -ax + 0.9, -az + 0.95, 1.6, 1.8, 2.25, lot.second.mat, lot.second.color, lot.paint);
     for (let i = 0, n = 1 + Math.floor(r(3) * 2.5); i < n; i++) {
       const [x, z] = [ax - 0.6 - 1.3 * (i % 2), az - 0.6 - 1.2 * Math.floor(i / 2)];
       w.prop(r(4) < 0.5 ? 'table_bistro' : 'barrel_steel', x, 0, z, { yaw: r(5 + i), wear: 0.8 }).prop('stool_plastic', x + 0.5, 0, z + 0.1, { yaw: i }).prop('stool_plastic', x - 0.4, 0, z - 0.3, { yaw: i + 1 });
@@ -50,6 +59,19 @@ export function terrace(w: MeshWriter, c: RoofCtx): void {
   }
 }
 
+/** Lift motor, tanks, the ducts of every kitchen below, and a sign that pays for them. */
+function summit(w: MeshWriter, c: RoofCtx, lot: Lot): void {
+  const r = (k: number) => c.crnd(840 + k);
+  const edge = openEdge(c, Math.max(0, c.building.aspects.indexOf('front')));
+  if (edge >= 0 && c.headroom > 12 && r(0) < 0.5) {
+    w.push();
+    roofSign(w, c.foot, edge, c.y, 1.4 + 0.8 * r(1), r(2), r(3) < 0.5 ? c.swatch.neon : c.swatch.neon2);
+    w.pop();
+  }
+  const { hx, hz } = centreFrame(w, c.foot, c.y, Math.floor(r(4) * 4));
+  if (hx > 1.5 && hz > 1.5) furnishRoof(w, roofscape(c, SUMMIT, hx - 0.25, hz - 0.25), { wall: lot.second, slab: 0x8a857a, paint: lot.paint, frame: 0x85877f, roof: c });
+}
+
 function washing(w: MeshWriter, ax: number, az: number, r: (k: number) => number): void {
   if (ax < 1.3) return;
   w.stream('detail').surface(Mat.timber, 0x8c7b52, { wear: 0.7 });
@@ -67,9 +89,9 @@ function washing(w: MeshWriter, ax: number, az: number, r: (k: number) => number
 
 /** Its edge: a wall under a course of tiles, a timber rail, or a front that pretends to be a storey higher. */
 function rim(w: MeshWriter, c: RoofCtx, lot: Lot): void {
-  const kind = lot.kind === 'front' ? 'false' : (['tiled', 'rail', 'coped'] as const)[Math.floor(c.building.rnd(75) * 3)]!;
+  const kind = lot.tower ? 'coped' : lot.kind === 'front' ? 'false' : (['tiled', 'rail', 'coped'] as const)[Math.floor(c.building.rnd(75) * 3)]!;
   const wall = lot.kind === 'tin' ? lot.second : lot.main;
-  const height = kind === 'rail' ? 0.2 : 0.5 + 0.35 * c.building.rnd(76);
+  const height = kind === 'rail' ? 0.2 : (lot.tower ? 0.6 : 0.5) + (lot.tower ? 0.8 : 0.35) * c.building.rnd(76);
   parapet(w, c, c.y, { height, thick: 0.14, mat: wall.mat, color: shade(wall.color, -0.06), cap: kind === 'tiled' ? 0x5c6064 : 0x8a857a });
   for (let k = 0; k < 4; k++) {
     if (c.edges[k] !== 'open') continue;

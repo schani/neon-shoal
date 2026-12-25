@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { type Choices, choose, downlight, face, HALOGEN, mixColor, paintedGlyph, shade, sheet, slats, TUNGSTEN, wallSign } from '../common';
+import { type Choices, choose, downlight, face, HALOGEN, mixColor, paintedGlyph, shade, sheet, sheltered, slats, TUNGSTEN, wallSign } from '../common';
 import { doorLamp, eyebrow, frame, free, leaf, weather } from './facade';
 import { steelLetters, wordWidth } from './letters';
 import { line, tubeOf } from './neon';
@@ -188,6 +188,7 @@ function hotel(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole, blo
   const [out, y0, y1] = [half + gap + wide + 0.15, head + 0.28, head + 0.52 + 0.2 * v(7)];
   const reach = 1.1 + 0.8 * v(8);
   canopy(w, c, k, m - out, m + out, reach, y0, y1, 0.25 + 0.65 * v(9), c.frnd(e, 41));
+  sheltered(w, m - out, m + out);
   const h = 0.32 + 0.14 * v(10);
   if (wordWidth(k.name, h) < out * 1.8) steelLetters(w, k.name, m, y1, reach - 0.2, h, { paint: k.steel, lamp: k.letters, seed: k.rnd(31), alive: 0.88 });
   threshold(w, m - half - 0.4, m + half + 0.4, 0.5 + 0.5 * v(11));
@@ -205,6 +206,7 @@ function cinema(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole): v
   threshold(w, m - half, m + half, 0.6);
   const [x0, x1, y0, y1, reach] = [m - half - 0.3 - 0.3 * v(3), m + half + 0.3 + 0.3 * v(4), 2.66, 3.18 + 0.2 * v(5), 1.3 + 0.7 * v(6)];
   canopy(w, c, k, x0, x1, reach, y0, y1, 0.15 + 0.6 * v(7), c.frnd(e, 42));
+  sheltered(w, x0, x1);
   const [bw, bh] = [x1 - x0 - 0.3 - 1.3 * v(7), y1 - y0 - 0.1];
   const y = (y0 + y1 - bh) / 2;
   lit(w.stream('core'), 0xffdcae, 0.36).rect(m - bw / 2, y, m + bw / 2, y + bh, reach + 0.03);
@@ -327,6 +329,7 @@ function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: n
   if (r(14) < 0.62) {
     const drop = 0.2 + 0.2 * r(21);
     awning(w, x0, x1, Math.max(high + 0.3, 2.6 + drop), 0.8 + 0.6 * r(20), drop, r(15) < 0.6 ? k.cloth : mixColor(k.cloth, 0x7a7468, 0.5));
+    sheltered(w, x0, x1);
   }
   else {
     eyebrow(w, k, cut2(x0, x1), high + 0.14, 0.45 + 0.35 * r(20));

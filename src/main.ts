@@ -13,6 +13,14 @@ const milestone = (done: number): Promise<void> => {
   return new Promise((next) => setTimeout(next));
 };
 
+/** Shown by index.html. A chip that went away does not come back. */
+const trouble = (what: string | null): void => {
+  const { dataset } = document.body;
+  if (dataset.error === 'gpu-lost') return;
+  if (what) dataset.error = what;
+  else delete dataset.error;
+};
+
 async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
   await milestone(0.1);
@@ -21,7 +29,7 @@ async function boot(): Promise<void> {
   await milestone(0.2);
   const demo = params.get('demo');
   const store = Store.browser();
-  const engine = await Engine.create(canvas, grid.cellCount * LEVELS, demo ? 'high' : store.quality());
+  const engine = await Engine.create(canvas, grid.cellCount * LEVELS, trouble, demo ? 'high' : store.quality());
   await milestone(0.5);
   const scene = new CityScene(engine, town);
   const game = new Game(scene, town, canvas, store);
@@ -56,5 +64,5 @@ async function boot(): Promise<void> {
 
 boot().catch((e: unknown) => {
   console.error(e);
-  document.body.dataset.error = e instanceof Error ? e.message : String(e);
+  trouble(e instanceof Error ? e.message : String(e));
 });
