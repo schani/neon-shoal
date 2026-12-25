@@ -230,7 +230,7 @@ export class Water {
       const mirrored: N = above.mul(city.a.oneMinus()).mul(fresnel).add(city.rgb.min(40).mul(fresnel.mul(G.night.mul(0.7).add(1.15)).add(G.night.mul(0.008).add(0.022)))).toVar();
 
       // A film of oil here and there by the quays, thin enough to split the light into colours.
-      const slick: N = smoothstep(0.65, 0.78, tile(noise, P.xz.div(67).add(slope.mul(0.02)).add(SKY.drift.mul(0.0004))).g).mul(smoothstep(34, 6, d)).mul(SKY.swell.mul(-2).add(1).max(0)).toVar();
+      const slick: N = smoothstep(0.65, 0.78, tile(noise, P.xz.div(67).add(slope.mul(0.02)).add(SKY.drift.mul(0.0004))).g).mul(smoothstep(12, 2, d)).mul(smoothstep(0.05, 0.015, pixel)).mul(SKY.swell.mul(-2).add(1).max(0)).toVar();
       const film: N = tile(noise, P.xz.div(23).add(slope.mul(0.05))).r.mul(3.2).add(0.6).mul(cosine.mul(0.5).add(0.7)).toVar();
       mirrored.mulAssign(mix(vec3(1), vec3(film, film.mul(1.2), film.mul(1.45)).mul(Math.PI * 2).cos().mul(0.75).add(1.7), slick.mul(0.45)));
 
@@ -244,10 +244,10 @@ export class Water {
       const waste: N = flotsam(noise, P.xz, slope, d, pixel).toVar();
       const lid: N = fresnel.oneMinus().mul(foam.mul(-0.8).add(1)).mul(waste.a.oneMinus()).toVar();
       const color: N = mix(mix(under.mul(fresnel.oneMinus()).add(mirrored), foamLight.mul(waste.rgb), waste.a), foamLight, foam.mul(0.8)).toVar();
-      // The disc as it stands in the sky, dimmed by the cloud in front of it.
+      // A high sun shines on the water as it does on the ground; a low one also has to show its disc between the clouds.
       const lamp: N = SKY.sunPos.y.greaterThan(-0.01).select(SKY.sunPos, SKY.moonPos).toVar();
-      const bare: N = sky.clouds.sample(lamp, 3).a.min(1).oneMinus().toVar();
-      const shine: N = G.sunColor.mul(cloudy).mul(bare.mul(bare).mul(0.95).add(0.05)).mul(smoothstep(-0.01, 0.05, lamp.y)).mul(G.night.mul(-0.85).add(1));
+      const bare: N = sky.clouds.sample(lamp, 3).a.min(1).oneMinus().pow(2).max(smoothstep(0.12, 0.4, lamp.y).mul(0.8)).toVar();
+      const shine: N = G.sunColor.mul(cloudy).mul(bare.mul(0.95).add(0.05)).mul(smoothstep(-0.01, 0.05, lamp.y)).mul(G.night.mul(-0.85).add(1));
       color.addAssign(glitter(P.xz, V, lamp, slope, variance, pixel, shine).mul(city.a.oneMinus()).mul(foam.oneMinus()).mul(SKY.haze.mul(-0.6).add(1)));
       color.addAssign(vec3(0.55, 0.7, 1).mul(G.flash).mul(fresnel.mul(0.5).add(0.03)));
       // The far sea dissolves into the sky so its edge never shows.
