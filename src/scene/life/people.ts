@@ -2,8 +2,10 @@ import { CAST, type ContactShadows, Crowd, type Engine, G, type Piece, type View
 import { DECK_Y, doors, hash, LEVELS, levelTop, nodeCell, nodeId, type NodeId, nodeLevel, Rng } from '../../model';
 import { type Doing, Performer } from './acting';
 import type { Helm } from './boats';
+import type { Passage } from './ferry';
 import { carriesBrolly, castFor, coatOf, dress, type Look, type Part } from './cast';
 import type { Actor } from './life';
+import type { Folk } from '../voices';
 import type { Point } from './motion';
 import { Pavement } from './pavement';
 import { Sight } from './sight';
@@ -43,6 +45,13 @@ interface Person {
   spot: Spot | null;
   /** Aboard a boat, for good. */
   helm: Helm | null;
+  /** On the way here by boat. */
+  ride: Passage | null;
+  /** Points still to walk to, whatever else is going on; the last is their own door if they have `keys`. */
+  way: Point[];
+  keys: boolean;
+  /** Seconds they stay indoors. */
+  inside: number;
   /** Whom they talk to. */
   mate: Person | null;
   /** Whom they walk beside. */
@@ -88,6 +97,8 @@ const SEATED = 0.75;
 
 /** People in the streets per room of the town. */
 const PER_ROOM = 1.9;
+/** In a smaller place there is nobody but its residents. */
+const HAMLET = 8;
 
 /** Pedestrians: a cast with something to do, and the crowd around them. Bodies are the engine's. */
 export class People {
@@ -95,6 +106,7 @@ export class People {
   private readonly sight: Sight;
   private readonly wardrobe: Wardrobe;
   private readonly throng: Throng;
+  private readonly audible: Folk;
   /** Where the cast is, for the crowd to walk around. */
   private readonly others: Others = { count: 0, x: new Float32Array(CAST), z: new Float32Array(CAST) };
   private readonly people: Person[] = [];
@@ -111,11 +123,14 @@ export class People {
   constructor(
     private readonly engine: Engine,
     private readonly world: World,
+    /** Sends a boat for somebody who will live near a place. */
+    private readonly ferry: (to: Point) => Passage | null,
   ) {
     this.crowd = new Crowd(engine.renderer, engine.scene, engine.gi, engine.fog);
     this.sight = new Sight(world.town);
     this.wardrobe = new Wardrobe(this.crowd);
     this.throng = this.wardrobe.throng = new Throng(this.crowd.walkers, this.sight, this.wardrobe, CAST);
+    this.audible = { walkers: this.crowd.walkers, present: (i) => this.throng.present(i) };
     engine.loading.push(this.crowd.ready);
   }
 
@@ -174,8 +189,14 @@ export class People {
 
   /** People the streets hold now. */
   private bustle(tier: number, street: Pavement | null): number {
+    if (this.world.rooms < HAMLET) return 0;
     const wish = street?.wish.reduce((a, b) => a + b, 0) ?? 0;
     return Math.min(WALKERS, Math.round(Math.min(wish, this.world.rooms * PER_ROOM) * TIER_SHARE[tier]! * hourShare(G.hour.value) * (1 - 0.2 * G.rain.value)));
+  }
+
+  /** The crowd, for whoever wants to hear it. */
+  get folk(): Folk {
+    return this.audible;
   }
 
   setActors(actors: readonly Actor[]): void {
@@ -201,14 +222,14 @@ export class People {
 
   private goal(tier: number): number {
     const street = this.world.streets.length;
-    if (!street) return 0;
+    if (!street || this.world.rooms < HAMLET) return 0;
     const base = Math.min(ROAM, street * 0.3 + this.world.rooms * 0.02) * TIER_SHARE[tier]!;
     return Math.round(base * hourShare(G.hour.value) * (1 - 0.3 * G.rain.value));
   }
 
   /** Share of the seats taken at this hour. */
   private full(): number {
-    return SEATED * hourShare(G.hour.value);
+    return this.world.rooms < HAMLET ? 0 : SEATED * hourShare(G.hour.value);
   }
 
   /** Somebody already sits here, if it is a free seat. */
@@ -251,6 +272,10 @@ export class People {
       timer: 0,
       spot: null,
       helm: null,
+      ride: null,
+      way: [],
+      keys: false,
+      inside: 0,
       mate: null,
       lead: null,
       presence: 0,
@@ -259,7 +284,7 @@ export class People {
       home: -1,
       greeted: 0,
       settled: false,
-      rainy: G.rain.value > 0.15,
+      rainy: G.rain.value > 0.1,
       open: 0,
       wearing: [],
       outfit: -1,
@@ -355,7 +380,7 @@ export class People {
   /** One for every manned boat. */
   private man(crew: readonly Helm[]): void {
     const free = new Set(crew);
-    for (const p of [...this.people]) if (p.helm && !free.delete(p.helm)) this.remove(p);
+    for (const p of [...this.people]) if (p.helm && !p.ride && !free.delete(p.helm)) this.remove(p);
     for (const helm of free) {
       if (this.people.length >= CAST) return;
       this.enter(Object.assign(this.make(0, this.rng.next(), 'sailor'), { helm, node: -1, doing: 'sit', settled: true, presence: 1 }));
@@ -380,9 +405,13 @@ export class People {
       let h = 7;
       for (let i = 0; i < a.id.length; i++) h = (h * 31 + a.id.charCodeAt(i)) | 0;
       const p = this.make(home, hash(h, 9), 'resident');
-      Object.assign(p, { actor: a, home, presence: 0 });
+      const c = this.world.center(home);
+      // One newcomer is an arrival; many are a town that was here before.
+      const ride = wanted.size === 1 && nodeLevel(home) === 0 ? this.ferry(c) : null;
+      Object.assign(p, { actor: a, home, presence: 0, ride, helm: ride?.seat ?? null });
       this.enter(p);
       this.stroll(p);
+      if (ride) Object.assign(p, { doing: 'idle', settled: true, yaw: ride.seat.yaw });
     }
   }
 
@@ -414,6 +443,7 @@ export class People {
     this.release(p);
     p.doing = 'walk';
     p.face = NaN;
+    p.way = [];
     let best = -1;
     let edge = -1;
     for (let k = 0; k < 4; k++) {
@@ -464,7 +494,7 @@ export class People {
     p.node = p.next;
     const here = this.onNode.get(p.node);
     const slow = p.actor ? 2.2 : 1;
-    const raining = G.rain.value > 0.2;
+    const raining = G.rain.value > 0.1;
     if (raining && p.flees && !p.actor && rng.chance(0.75)) return this.stroll(p);
 
     const spots = world.spotsAt.get(p.node);
@@ -557,7 +587,7 @@ export class People {
     const { spots } = this.world;
     const spot = this.tick % 3 || !spots.length ? null : this.rng.pick(spots);
     if (spot && this.rng.next() < this.full() && !view.sees(spot.x, spot.y + 1, spot.z, 2)) this.seat(spot);
-    const rain = G.rain.value > 0.2;
+    const rain = G.rain.value > 0.1;
     for (let i = people.length - 1; i >= 0; i--) {
       const p = people[i]!;
       // Whoever sits where nobody looks hardly needs moving.
@@ -605,6 +635,13 @@ export class People {
   private step(p: Person, dt: number, player: Point | null, rain: boolean): void {
     if (p.helm) {
       Object.assign(p, { x: p.helm.x, y: p.helm.y, z: p.helm.z, yaw: p.helm.yaw });
+      if (p.ride) this.disembark(p, dt);
+      return;
+    }
+    if (p.inside > 0) {
+      p.inside -= dt;
+      p.presence = Math.max(0, p.presence - dt * 3);
+      if (p.inside <= 0) this.stroll(p);
       return;
     }
     if (p.doing === 'fall') {
@@ -619,6 +656,7 @@ export class People {
       return;
     }
 
+    if (p.way.length) return this.follow(p, dt);
     if (p.lead) this.accompany(p);
     // Goal: where to, how fast, facing where.
     let dx = p.tx - p.x;
@@ -748,6 +786,40 @@ export class People {
     }
     p.lookYaw += (Math.max(-1.1, Math.min(1.1, lookYaw)) - p.lookYaw) * damp(dt, 4);
     p.lookPitch += (lookPitch - p.lookPitch) * damp(dt, 4);
+  }
+
+  /** Off the boat and home. */
+  private disembark(p: Person, dt: number): void {
+    p.presence = Math.min(1, p.presence + dt);
+    const { ashore } = p.ride!;
+    if (!ashore) return;
+    const { world } = this;
+    const top = ashore.at(-1)!;
+    const from = world.nodeAt(top.x, top.y, top.z);
+    const doors = (world.doorsAt.get(p.home) ?? []).filter((d) => Math.floor(d.part / LEVELS) === p.actor?.cell);
+    const door = doors[0] ?? world.doorsAt.get(p.home)?.[0];
+    const way = [...ashore, ...(from < 0 ? [] : world.route(from, p.home)), ...(door ? [door, { x: door.x - door.dx * 0.7, y: door.y, z: door.z - door.dz * 0.7 }] : [])];
+    Object.assign(p, { ride: null, helm: null, way, keys: !!door, node: p.home, doing: 'walk', settled: false });
+  }
+
+  /** One point after the other. */
+  private follow(p: Person, dt: number): void {
+    const to = p.way[0]!;
+    const [dx, dz] = [to.x - p.x, to.z - p.z];
+    const left = Math.hypot(dx, dz);
+    const off = wrapAngle(facing(dx, dz) - p.yaw);
+    p.turn += (Math.max(-4, Math.min(4, off * 5)) - p.turn) * damp(dt, 9);
+    p.yaw = wrapAngle(p.yaw + p.turn * dt);
+    const climbing = Math.abs(to.y - p.y) > 0.1;
+    const want = Math.abs(off) > 1 ? 0.15 : climbing ? 0.7 : p.pace;
+    p.speed += (want - p.speed) * damp(dt, 4);
+    const go = Math.min(left, p.speed * dt);
+    if (left > 1e-3) Object.assign(p, { x: p.x + (dx / left) * go, z: p.z + (dz / left) * go, y: p.y + (to.y - p.y) * (go / left) });
+    if (left - go > (p.way.length === 1 ? 0.1 : 0.25)) return;
+    p.way.shift();
+    if (p.way.length) return;
+    if (p.keys) Object.assign(p, { inside: 9 + p.seed * 12, speed: 0 });
+    else this.stroll(p);
   }
 
   /** Keep to the side of whoever they walk with. */

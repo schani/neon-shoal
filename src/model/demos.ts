@@ -3,6 +3,9 @@ import type { Grid } from './grid';
 import { hash } from './rng';
 import { packRoom, STYLE_COUNT } from './styles';
 
+/** Heading of the camera behind the title. */
+export const TITLE_YAW = 0.62;
+
 export type DemoName = keyof typeof builders;
 
 type Put = (cell: number, level: number, room: number) => void;
@@ -43,64 +46,46 @@ const builders = {
     put(g.neighbors[c * 4 + 1]!, 0, packRoom(0, 0));
   },
 
-  /** Behind the title: twin towers over a lantern market, a drowned park, a whale's lagoon and a lonely light. */
+  /** Behind the title: a street from the quay to a projection between two towers. */
   title: (g: Grid, put: Put) => {
-    const [cos, sin] = [Math.cos(0.62), Math.sin(0.62)];
+    const [cos, sin] = [Math.cos(TITLE_YAW), Math.sin(TITLE_YAW)];
     each(g, (c, x, z) => {
       // u runs right and v towards the title camera.
       const u = x * cos - z * sin;
       const v = x * sin + z * cos;
       const near = (a: number, b: number) => Math.hypot(u - a, v - b);
-      const hue = (salt: number) => Math.floor(hash(Math.round(x / 8), Math.round(z / 8), salt) * 8);
+      const hue = Math.floor(hash(Math.round(u / 9), Math.round(v / 9), 3) * 8);
+      const block = hash(Math.round(u / 11), Math.round(v / 11), 13);
       const jitter = hash(c, 21);
       const build = (style: number, h: number, floors: number) => column(put, c, packRoom(style, h), floors);
 
-      // The light at the edge of town.
-      if (near(-84, -8) < 5) return build(1, 5, near(-84, -8) < 3 ? 7 : 0);
-
-      // Lagoon with an island in it.
-      const lagoon = near(44, 16);
-      if (lagoon < 4.5) return build(4, 2, 0);
-      if (lagoon < 14) return;
-      if (lagoon < 27 && v > -2) {
-        const wall = lagoon > 18 && lagoon < 24;
-        return build(5, [0, 6, 1, 0, 2][Math.floor(jitter * 5)]!, wall ? 2 + Math.round(1.6 * Math.sin(u * 0.16) + jitter) : 0);
-      }
-
-      // Park in a ring of glasshouses.
-      const park = near(-34, 24);
-      if (park < 10) return build(4, 0, 0);
-      if (park < 17) return build(4, [0, 6, 2, 1][Math.floor(jitter * 4)]!, 2 + Math.round(jitter));
-
-      // Twin towers and the bridge between them.
-      if (near(16, -24) < 7) return build(2, 0, near(16, -24) < 4.5 ? 20 : 15);
-      if (near(-12, -28) < 6.5) return build(2, 6, 13);
-      if (Math.abs(v + 26) < 3.6 && u > -7 && u < 11) {
-        put(c, 0, packRoom(2, 1));
-        for (const l of [8, 9]) put(c, l, packRoom(2, 1));
+      const quay = 40 + 3 * Math.sin(u * 0.11) + 5 * Math.sin(u * 0.043 + 1);
+      const side = u - 5 * Math.sin(v * 0.055 + 0.6);
+      const shore = Math.hypot(u * 0.86, (v + 26) * 1.16) + 5 * Math.sin(Math.atan2(v + 26, u) * 5);
+      if (shore > 84 || v > quay) {
+        // Jetties either side of the street, and a light at the end of the longer one.
+        const left = Math.abs(u + 34) < 3 && v > 20 && v < quay + 26;
+        if (left || (Math.abs(u - 25) < 3 && v > 20 && v < quay + 13)) build(1, 0, left && v > quay + 19 ? 1 : 0);
         return;
       }
+      // A canal beside the shops on the right.
+      if (Math.abs(u - 41 - 4 * Math.sin(v * 0.06)) < 3.6 && v > -22) return;
 
-      const shore = 58 + 7 * Math.sin(Math.atan2(v, u) * 3 + 0.6) + 4 * Math.sin(Math.atan2(v, u) * 8);
-      const r = Math.hypot(u * 0.92, (v + 8) * 1.25);
-      // Two jetties.
-      if (r >= shore) {
-        if ((Math.abs(u + 6) < 2.8 && v > 0 && r < shore + 17) || (Math.abs(u - 22) < 2.8 && v > 0 && r < shore + 11)) put(c, 0, packRoom(1, 0));
-        return;
-      }
-      const market = Math.abs(v - 4 - 5 * Math.sin(u * 0.07));
-      const lane = Math.abs(((u * 0.9 + v * 0.35 + 400) % 23) - 11.5);
-      const style = v > 6 ? 1 : u < -18 ? 0 : u > 30 ? 3 : v > -12 ? (u < 4 ? 0 : 1) : 2;
-      put(c, 0, packRoom(style, hue(3)));
-      if (market < 3.6 || r > shore - 6) return;
-      if (lane < 2.8) {
-        if (jitter < 0.3 && v < 2) for (const l of [3, 4]) put(c, l, packRoom(style, hue(3)));
-        return;
-      }
-      const rise = Math.max(0, 1 - near(2, -24) / 52);
-      const block = hash(Math.round(u / 10), Math.round(v / 10), 13);
-      const tall = v > 6 ? 1 + block * 2.4 : 2 + rise * 7 + block * 4 * (0.4 + rise);
-      build(style, hue(style === 1 ? 5 : 3), Math.max(1, Math.round(tall + jitter * 0.8)));
+      const crown = near(0, -45);
+      const tall = [near(-27, -50), near(26, -56)];
+      const style = crown < 14 || tall.some((d) => d < 13) ? 2 : u < -30 ? (v > -10 ? 1 : 3) : side < 0 ? (v > 14 ? 1 : 0) : u > 44 ? (v > -6 ? 5 : 4) : v > 22 ? 1 : 0;
+      put(c, 0, packRoom(style, hue));
+      if (crown < 7) return build(2, 1, 10);
+      if (tall[0]! < 7.5) return build(2, 0, 18);
+      if (tall[1]! < 7) return build(2, 6, 21);
+      if (crown < 17) return;
+      const street = Math.abs(side) < 5.4;
+      const lane = Math.abs(v - 9 - 0.12 * u) < 3.4 || Math.abs(v + 24 + 0.1 * u) < 3.4 || Math.abs(Math.abs(u) - 30 + 0.1 * v) < 2.8;
+      if (street && Math.abs(v - 1) < 3.2) for (const l of [3, 4]) put(c, l, packRoom(0, hue));
+      if (street || lane || v > quay - 7.5 || shore > 77) return;
+      const back = Math.max(0, Math.min(1, (24 - v) / 60));
+      const floors = 2 + back * 7 + block * (1.4 + 4 * back) + jitter * 0.9;
+      build(style, hue, Math.max(2, Math.round(style === 1 ? Math.min(4, floors * 0.6) : floors)));
     });
   },
 

@@ -4,6 +4,7 @@ export * from './colors';
 export * from './deck';
 export * from './facade';
 export * from './frames';
+export * from './homely';
 export * from './interior';
 export * from './openings';
 export * from './quay';
