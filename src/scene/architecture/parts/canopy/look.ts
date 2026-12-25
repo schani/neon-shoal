@@ -37,7 +37,7 @@ export function lookFor(c: RoomCtx): Look {
     frame,
     frameColor,
     infill,
-    infillColor: shade(mixColor(c.swatch.wall, infill === Mat.peelingPlaster ? 0xb3ad9d : GREY, 0.62), -0.06 - 0.1 * rnd(3)),
+    infillColor: shade(mixColor(c.swatch.wall, infill === Mat.peelingPlaster ? 0xb3ad9d : GREY, 0.45), -0.02 - 0.1 * rnd(3)),
     rail: pick(RAILS, 4),
     paint: mixColor(c.swatch.wall, 0x6f7068, 0.45),
     grown: 0.35 + 0.65 * rnd(5),
