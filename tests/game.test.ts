@@ -31,7 +31,7 @@ describe('strokes', () => {
     expect(b.press(down(-30, 2))).toBeNull();
     b.drag(down(0, 3));
     b.drag(down(30, 1));
-    b.release();
+    expect(b.release()).toMatchObject({ x: 30, z: 1 });
     const n = town.roomCount();
     expect(n).toBeGreaterThan(8);
     for (let x = -30; x <= 30; x += 1.5) expect(town.has(grid.cellAt(x, x < 0 ? 2 + (x + 30) / 30 : 3 - (x * 2) / 30), 0)).toBe(true);

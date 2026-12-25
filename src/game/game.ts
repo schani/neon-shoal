@@ -23,6 +23,7 @@ import {
   STYLES,
   type StyleId,
   type Town,
+  WORLD_RADIUS,
 } from '../model';
 import type { CityScene, GhostState } from '../scene';
 import { type CodexEntry, type GameApi, type GameEvent, type GameView, type Hint, LENSES, type PhotoState, type Probe, SCOPE, type Settings, type Tool, type WeatherId } from './api';
@@ -52,6 +53,8 @@ const LEVEL_ENOUGH = 0.5;
 const DRIFT = { title: 0.01, opening: 0.012 };
 /** Seconds the pointer rests on a room before its name appears. */
 const REST = 0.45;
+/** Seconds the pointer rests before the camera comes down from building. */
+const GAZE = 7;
 /** Hour of the first evening. */
 const FIRST_HOUR = 20.15;
 /** Pixels around the first platform and house that count as pointing at them. */
@@ -319,7 +322,7 @@ export class Game implements GameApi {
     const { orbit } = this.scene;
     const { x, y, z, distance, pitch } = framing(this.town, this.aspect);
     orbit.target.set(x, y, z);
-    Object.assign(orbit, { yaw: HOME_YAW - 0.3, pitch: pitch * 0.8, distance: distance * 1.5, tele: 1, drift: 0 });
+    Object.assign(orbit, { yaw: HOME_YAW - 0.3, pitch: pitch * 0.8, distance: distance * 1.5, tele: 0, drift: 0 });
     orbit.snap();
     orbit.flyTo(x, y, z, distance, HOME_YAW, pitch);
   }
@@ -440,7 +443,7 @@ export class Game implements GameApi {
       hover: (x, y) => (this.cursor = { x, y }),
       press: (x, y) => this.press(at(x, y)),
       drag: (x, y) => (this.cursor = { x, y }),
-      release: () => this.builder.release(),
+      release: () => this.letGo(),
       cancel: () => this.retrace(() => this.builder.cancel()),
       secondary: (x, y) => {
         if (this.builder.remove(at(x, y))) this.felt('remove');
@@ -495,6 +498,12 @@ export class Game implements GameApi {
     this.emit({ type: 'notice', text: no === 'limit' ? 'That is as high as it goes' : 'The sea ends here' });
   }
 
+  /** A stroke ends. Once the player has the camera, it comes up for the next one. */
+  private letGo(): void {
+    const at = this.builder.release();
+    if (at && !this.framed) this.scene.orbit.rise(at);
+  }
+
   private prime(): void {
     this.builder.tool = this.view.tool;
     this.builder.room = packRoom(this.view.style, this.view.hue);
@@ -511,8 +520,8 @@ export class Game implements GameApi {
     const r = this.rayAt(x, y);
     const hit = pick(this.town, r.ox, r.oy, r.oz, r.dx, r.dy, r.dz);
     const t = r.dy < -0.02 ? -r.oy / r.dy : 0;
-    const at = hit ?? (t > 0 && t < 500 ? { x: r.ox + r.dx * t, y: 0, z: r.oz + r.dz * t } : undefined);
-    this.scene.orbit.zoom(amount, at);
+    const sea = { x: r.ox + r.dx * t, y: 0, z: r.oz + r.dz * t };
+    this.scene.orbit.zoom(amount, hit ?? (t > 0 && Math.hypot(sea.x, sea.z) < WORLD_RADIUS ? sea : undefined));
     this.framed = false;
   }
 
@@ -599,7 +608,7 @@ export class Game implements GameApi {
     if (this.view.device !== 'gamepad') return;
     this.cursor = { x: this.canvas.clientWidth / 2, y: this.canvas.clientHeight / 2 };
     if (pad.pressed('a')) this.press(this.rayAt(this.cursor.x, this.cursor.y));
-    if (pad.released('a')) this.builder.release();
+    if (pad.released('a')) this.letGo();
     if (pad.pressed('x') && this.builder.remove(this.rayAt(this.cursor.x, this.cursor.y))) this.felt('remove');
     if (pad.pressed('b')) this.undo();
     if (pad.pressed('y')) this.setTool(TOOLS[(TOOLS.indexOf(this.view.tool) + 1) % TOOLS.length]!);
@@ -711,6 +720,7 @@ export class Game implements GameApi {
     if (moved) Object.assign(at, cursor, { t: 0 });
     at.t += dt;
     if (this.framed && at.t >= REST && at.t - dt < REST) this.keepFramed();
+    if (at.t >= GAZE && at.t - dt < GAZE) this.scene.orbit.sink();
     if (!this.view.lens) {
       if (at.t < REST) return null;
       if (this.view.probe) return this.view.probe;
@@ -1014,7 +1024,7 @@ export class Game implements GameApi {
   showTown(): void {
     const { orbit } = this.scene;
     const { x, y, z, distance, pitch } = framing(this.town, this.aspect);
-    orbit.flyTo(x, y, z, distance, orbit.yaw, pitch, 1);
+    orbit.flyTo(x, y, z, distance, orbit.yaw, pitch, 0);
   }
 
   showResident(id: string): void {

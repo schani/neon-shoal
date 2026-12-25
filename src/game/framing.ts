@@ -1,4 +1,4 @@
-import { lowest } from '../scene/rig/orbitRig';
+import { lowest, restPitch } from '../scene/rig/orbitRig';
 import { CELL, edgeNormal, levelBase, levelTop, type Town } from '../model';
 
 /** A view for the orbit camera; `distance` as if through its usual lens. */
@@ -16,26 +16,36 @@ const BLOCK = 24;
 const TURNS = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.3, -2.3, 3.1];
 const PITCHES = [0.24, 0.36, 0.5, 0.65, 0.8, 0.95];
 
-function extent(town: Town): { x: number; z: number; reach: number; height: number } {
+/** Middle, size and height of nearly all rooms; a lone platform out at sea does not count. */
+function extent(town: Town): { x: number; z: number; reach: number; height: number; mean: number } {
   const { centers, cellCount } = town.grid;
   const built = Array.from({ length: cellCount }, (_, c) => c).filter((c) => town.top(c) >= 0);
-  const mean = (i: number) => built.reduce((sum, c) => sum + centers[c * 2 + i]!, 0) / (built.length || 1);
-  const [x, z] = [mean(0), mean(1)];
+  const rooms = built.reduce((sum, c) => sum + town.top(c) + 1, 0);
+  /** How far one has to go for this share of the rooms. */
+  const within = (share: number, far: (c: number) => number): number => {
+    let left = rooms * share;
+    const last = built.toSorted((a, b) => far(a) - far(b)).find((c) => (left -= town.top(c) + 1) <= 0);
+    return last === undefined ? 0 : far(last);
+  };
+  const [x, z] = [0, 1].map((i) => within(0.5, (c) => centers[c * 2 + i]!)) as [number, number];
   return {
     x,
     z,
-    reach: Math.max(8.5, ...built.map((c) => Math.hypot(centers[c * 2]! - x, centers[c * 2 + 1]! - z) + 3.5)),
+    reach: Math.max(8.5, within(0.85, (c) => Math.hypot(centers[c * 2]! - x, centers[c * 2 + 1]! - z)) + 3.5),
     height: Math.max(5, ...built.map((c) => levelTop(town.top(c)))),
+    mean: built.reduce((sum, c) => sum + levelTop(town.top(c)), 0) / (built.length || 1),
   };
 }
 
 /** How to film the town: a few houses whole, close and low; of anything larger than a block only a part. */
 export function framing(town: Town, aspect: number): Shot {
-  const { x, z, reach, height } = extent(town);
+  const { x, z, reach, height, mean } = extent(town);
   const narrow = Math.max(1, 1.5 / aspect);
   const beyond = Math.max(0, reach - BLOCK);
-  const whole = Math.max(Math.min(reach, BLOCK) * 2.45 * narrow, beyond ? 0 : height * 2);
-  return { x, y: Math.min(24, 1 + height * 0.42), z, distance: whole + beyond * 0.2, pitch: 0.13 + 0.17 * Math.min(1, (reach - 8.5) / 40) ** 0.7 };
+  const distance = Math.max(Math.min(reach, BLOCK) * 2.7 * narrow, beyond ? 0 : height * 2.2) + beyond * 0.2;
+  // Low over the water at first, over the roofs of a city.
+  const city = Math.min(1, beyond / 48);
+  return { x, y: height * 0.2 * (1 - city) + (10 + mean * 0.7) * city, z, distance, pitch: restPitch(distance) };
 }
 
 /** Metres from the left to the right of the town, seen from a heading. */
