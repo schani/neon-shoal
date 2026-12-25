@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Region } from './bodies.mjs';
 import { pixels, toLinear } from './pix.mjs';
 
-/** Pictures come in three sizes: everybody's first, everybody's, and those of whoever stands close. */
+/** Pictures come in three sizes: everybody's first, everybody's, and the colours of whoever stands close. */
 const SIZE = 1024;
 const SMALL = 256;
 const LARGE = 2048;
@@ -43,18 +43,19 @@ function chart(body, part, size) {
         if (e(p[0], p[1], x + 0.5, y + 0.5) * s >= -0.5 && e(p[1], p[2], x + 0.5, y + 0.5) * s >= -0.5 && e(p[2], p[0], x + 0.5, y + 0.5) * s >= -0.5) map[y * size + x] = r;
       }
   }
-  for (let pass = 0; pass < 24; pass++) {
-    const from = map.slice();
-    let open = false;
-    for (let y = 0; y < size; y++)
-      for (let x = 0; x < size; x++) {
-        const k = y * size + x;
-        if (from[k] !== 255) continue;
-        const n = [x > 0 ? from[k - 1] : 255, x < size - 1 ? from[k + 1] : 255, y > 0 ? from[k - size] : 255, y < size - 1 ? from[k + size] : 255].find((v) => v !== 255);
-        if (n !== undefined) map[k] = n;
-        else open = true;
+  let edge = [];
+  for (let k = 0; k < map.length; k++) if (map[k] !== 255) edge.push(k);
+  for (let pass = 0; pass < 48 && edge.length; pass++) {
+    const next = [];
+    for (const k of edge) {
+      const x = k % size;
+      for (const n of [x > 0 ? k - 1 : k, x < size - 1 ? k + 1 : k, k - size, k + size]) {
+        if (map[n] !== 255) continue;
+        map[n] = map[k];
+        next.push(n);
       }
-    if (!open) break;
+    }
+    edge = next;
   }
   return map;
 }
@@ -116,6 +117,22 @@ function slow(px, size, weight) {
   };
 }
 
+/** How close texels are to where head and body meet, 0..1. */
+function seam(body, part) {
+  const key = (i) => [0, 1, 2].map((a) => Math.round(body.pos[i * 3 + a] * 1000)).join();
+  const other = new Set();
+  for (let i = 0; i < body.count; i++) if (body.part[i] === 1 - part && body.region[i] === Region.skin) other.add(key(i));
+  const cells = 128;
+  const g = new Float32Array(cells * cells);
+  for (let i = 0; i < body.count; i++) {
+    if (body.part[i] !== part || body.region[i] !== Region.skin || !other.has(key(i))) continue;
+    const [u, v] = [body.uv[i * 2] * cells, body.uv[i * 2 + 1] * cells];
+    for (let y = Math.max(0, Math.floor(v - 16)); y < Math.min(cells, v + 16); y++)
+      for (let x = Math.max(0, Math.floor(u - 16)); x < Math.min(cells, u + 16); x++) g[y * cells + x] = Math.max(g[y * cells + x], smooth(14, 3, Math.hypot(x + 0.5 - u, y + 0.5 - v)));
+  }
+  return (u, v) => g[Math.floor(v * cells) * cells + Math.floor(u * cells)];
+}
+
 /** How deep in a crease every texel lies, from the slopes around it at several widths: 1 on the flat. */
 function cavity(normal, size) {
   let gx = new Float32Array(size * size);
@@ -128,13 +145,16 @@ function cavity(normal, size) {
   const deep = new Float32Array(size * size);
   let n = size;
   for (const w of [0.5, 0.8, 1.1, 1.3]) {
-    const at = (a, x, y) => a[Math.min(n - 1, Math.max(0, y)) * n + Math.min(n - 1, Math.max(0, x))];
-    const k = size / n;
-    for (let y = 0; y < size; y++)
-      for (let x = 0; x < size; x++) {
-        const [i, j] = [Math.floor(x / k), Math.floor(y / k)];
-        deep[y * size + x] += w * (at(gx, i + 1, j) - at(gx, i - 1, j) - at(gy, i, j + 1) + at(gy, i, j - 1));
+    const bend = new Float32Array(n * n);
+    for (let y = 0; y < n; y++) {
+      const [up, down] = [Math.max(0, y - 1) * n, Math.min(n - 1, y + 1) * n];
+      for (let x = 0; x < n; x++) {
+        const row = y * n;
+        bend[row + x] = w * (gx[row + Math.min(n - 1, x + 1)] - gx[row + Math.max(0, x - 1)] - gy[down + x] + gy[up + x]);
       }
+    }
+    const step = Math.log2(size / n);
+    for (let y = 0; y < size; y++) for (let x = 0, row = (y >> step) * n, at = y * size; x < size; x++) deep[at + x] += bend[row + (x >> step)];
     // Half the size for the next.
     const m = n / 2;
     [gx, gy] = [gx, gy].map((a) => Float32Array.from({ length: m * m }, (_, i) => {
@@ -198,18 +218,19 @@ export function bakeTextures(body, out, plain) {
   const write = (rgba, w, h, name, sizes, opts = {}) => {
     for (const [end, high, quality] of sizes) webp(rgba, w, h, join(out, `${name}${end}.webp`), { quality, scale: high / h, ...opts });
   };
-  const relief = (t, normal, name, quality) => {
-    const g = t.gloss ? pixels(t.gloss, size).data : null;
-    const flat = new Uint8Array(size * 3 * size);
-    for (let y = 0; y < size; y++)
-      for (let x = 0; x < size; x++) {
-        const k = (y * size + x) * 4;
-        const row = y * size * 3;
+  const relief = (t, name, quality) => {
+    const normal = pixels(t.normal, SIZE).data;
+    const g = t.gloss ? pixels(t.gloss, SIZE).data : null;
+    const flat = new Uint8Array(SIZE * 3 * SIZE);
+    for (let y = 0; y < SIZE; y++)
+      for (let x = 0; x < SIZE; x++) {
+        const k = (y * SIZE + x) * 4;
+        const row = y * SIZE * 3;
         flat[row + x] = normal[k];
-        flat[row + size + x] = normal[k + 1];
-        flat[row + size * 2 + x] = g ? Math.round(Math.sqrt((g[k] * 0.3 + g[k + 1] * 0.59 + g[k + 2] * 0.11) / 255) * 255) : 90;
+        flat[row + SIZE + x] = normal[k + 1];
+        flat[row + SIZE * 2 + x] = g ? Math.round(Math.sqrt((g[k] * 0.3 + g[k + 1] * 0.59 + g[k + 2] * 0.11) / 255) * 255) : 90;
       }
-    write(flat, size * 3, size, name, [['.l', LARGE, quality], ['', SIZE, 72], ['.s', SMALL, 68]], { gray: true });
+    write(flat, SIZE * 3, SIZE, name, [['', SIZE, quality], ['.s', SMALL, 68]], { gray: true });
   };
   let face = 0;
   let tone = null;
@@ -220,6 +241,7 @@ export function bakeTextures(body, out, plain) {
     const deep = cavity(normal, size);
     const flesh = (i) => (map[i] === Region.skin || map[i] === Region.scalp ? 1 - (hair ? hair[i] : 0) : 0);
     const local = slow(px, size, flesh);
+    const joint = seam(body, part);
     // The tone of the face counts for hands, arms and neck.
     const sum = [0, 0, 0, 0];
     if (part === 1) for (let i = 0; i < body.count; i++) if (body.part[i] === 1 && body.region[i] === Region.skin) {
@@ -234,6 +256,7 @@ export function bakeTextures(body, out, plain) {
     mean /= Math.max(1, texels);
     const [red, blue] = measured(face);
     tone ??= [red, 1, blue].map((v) => +((v * face) / luma([red, 1, blue])).toFixed(4));
+    const to = [red, 1, blue].map((v) => v / luma([red, 1, blue]));
     const m = [0, 0, 0, 0];
     for (let i = 0; i < size * size; i++) {
       const r = map[i];
@@ -242,10 +265,11 @@ export function bakeTextures(body, out, plain) {
       const w = flesh(i);
       if (w > 0.02 && local(i % size, Math.floor(i / size), m)) {
         const own = luma(m) / m[3];
-        const bright = part === 0 ? (face / mean) * (own / mean) ** -0.35 : (own / face) ** -0.35;
-        const to = [red, 1, blue].map((v) => (v * own * bright) / luma([red, 1, blue]));
+        // Any head goes with any body: both have the same tone where they meet.
+        const j = joint((i % size) / size, Math.floor(i / size) / size);
+        const bright = part === 0 ? (face / mean) * (own / mean) ** (-0.75 - 0.25 * j) : (own / face) ** (-0.35 - 0.65 * j);
         for (let a = 0; a < 3; a++) {
-          const gain = ((m[a] / m[3]) ** -0.8 * to[a] ** 0.8) * bright ** 0.2;
+          const gain = ((to[a] * own * m[3]) / m[a]) ** (0.8 + 0.2 * j) * bright;
           px[k + a] = encode(toLinear[px[k + a]] * (1 + (gain - 1) * w) * (0.55 + 0.45 * deep[i]));
         }
       } else if (part === 0 && (r === Region.upper || r === Region.lower || r === Region.shoe)) {
@@ -268,10 +292,9 @@ export function bakeTextures(body, out, plain) {
     write(px, size, size, name, [['.l', LARGE, quality], ['', SIZE, 80], ['.s', SMALL, 74]], { exact: true });
   };
   const n = body.name;
-  for (const [t, part, name, look, form] of [[tex.head, 1, 'head', 74, 56], [tex.body, 0, 'body', 60, 48]]) {
-    const normal = pixels(t.normal, size).data;
-    colour(t, part, normal, `${n}.${name}`, look);
-    relief(t, normal, `${n}.${name}.n`, form);
+  for (const [t, part, name, quality] of [[tex.head, 1, 'head', 58], [tex.body, 0, 'body', 45]]) {
+    colour(t, part, pixels(t.normal, size).data, `${n}.${name}`, quality);
+    relief(t, `${n}.${name}.n`, 50);
   }
   if (tex.extra.color) {
     const px = Buffer.from(pixels(tex.extra.color, SIZE).data);

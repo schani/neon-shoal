@@ -116,7 +116,7 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
  if (id.x >= F.count) { return; }
   let slot = who[id.x] & 0xffffu; fresh = (who[id.x] >> 31u) == 1u;
   let at = slot * ${CHANNELS}u;
-  let m0 = people[at]; let m1 = people[at + 1u]; let m2 = people[at + 2u]; let m3 = people[at + 3u]; let m4 = people[at + 4u]; let m5 = people[at + 5u];
+  let m0 = people[at]; let m1 = people[at + 1u]; let m2 = people[at + 2u]; let m3 = people[at + 3u]; let m4 = people[at + 4u]; let m5 = people[at + 5u]; let m6 = people[at + 6u];
   let size = m1.x; let seed = m1.z; let body = u32(m1.w) * F.bones * 3u; let t = F.time + seed * 97.0;
   let a = cut(m2.x, m2.y); let b = cut(m2.z, m2.w); let c = cut(m3.y, m3.z);
   let carries = m4.x > 7.5; let kind = m4.x - select(0.0, 8.0, carries);
@@ -163,7 +163,7 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
   let over = crown + vec3f(0.1 * own.z - 0.04 + 0.012 * noise(t * 0.8), 0.42, 0.05 + 0.09 * own.w + 0.012 * noise(t * 0.7 + 9.0)) - vec3f(gust.x, 0, gust.y) * 0.012;
   if (up > 0.001) {
     let grip = P[NECK] + vec3f(0.09 + 0.06 * own.x, -0.31 + 0.11 * own.y, 0.2 + 0.05 * own.z); let shaft = normalize(over - grip);
-    let from = P[ARM_L] + vec3f(0.06, -0.27, -0.02); let along = normalize(grip - from + vec3f(-0.1, 0.02, 0)); let x = normalize(along - shaft * dot(along, shaft)); let y = cross(-shaft, x);
+    let elbow = P[ARM_L] + vec3f(0.06, -0.27, -0.02); let along = normalize(grip - elbow + vec3f(-0.1, 0.02, 0)); let x = normalize(along - shaft * dot(along, shaft)); let y = cross(-shaft, x);
     hand(ARM_L, grip - x * 0.085 - y * 0.03, x, y, vec3f(0.35, -1, -0.25), up);
   }
   if (m3.w > 0.001 && kind > 4.5) {
@@ -171,7 +171,7 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
     for (var i = select(0, 1, kind == 7.0); i < 2; i++) {
       let s = select(-1.0, 1.0, i == 0); let arm = select(ARM_R, ARM_L, i == 0);
       if (kind == 6.0) { hand(arm, chest + vec3f(-0.09 * s, -0.27 + 0.045 * s, 0.185 + 0.018 * s), vec3f(-0.9 * s, 0.12 + 0.12 * s, -0.36), vec3f(-0.2 * s, -0.25, -1), vec3f(0.75 * s, -0.8, 0.05), m3.w); }
-      else { hand(arm, P[0] + vec3f(s * 0.188, 0.075, 0.065), vec3f(-0.5 * s, -0.82, 0.36), vec3f(-s, 0, -0.25), vec3f(0.5 * s, -0.1, -0.9), m3.w); }
+      else { hand(arm, P[0] + vec3f(s * 0.168, 0.05, 0.04), vec3f(-0.22 * s, -0.97, 0.06), vec3f(-s, 0, -0.1), vec3f(0.6 * s, -0.1, -0.8), m3.w); }
     }
   }
 
@@ -215,7 +215,7 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
   let sockets = first + F.bones * 3u;
   let palmR = P[HAND_R] + qrot(Q[HAND_R], vec3f(0.085, 0.03, 0.0)); let palmL = P[HAND_L] + qrot(Q[HAND_L], vec3f(0.085, 0.03, 0.0));
   let shaft = normalize(over - palmL); let round = own.x * TAU;
-  emit(sockets, frameOf(shaft, vec3f(sin(round), 0, cos(round))), palmL + shaft * 0.07, m0, size, vec3f(1));
+  emit(sockets, frameOf(shaft, vec3f(sin(round), 0, cos(round))), palmL + shaft * 0.07, m0, size, vec3f(0.86 + 0.32 * build.z, 1, 0.86 + 0.32 * build.z));
   emit(sockets + 3u, Q[HAND_R], palmR, m0, size, vec3f(1));
   emit(sockets + 6u, Q[HAND_L], palmL, m0, size, vec3f(1));
   let gaze = normalize(crown - vec3f(0, 0.08, 0) - palmR + vec3f(0, 0, 1e-3));

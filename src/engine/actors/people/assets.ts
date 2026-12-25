@@ -1,4 +1,5 @@
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import type { Fabric } from './material';
 
 const ROOT = '/assets/people/';
 
@@ -34,6 +35,9 @@ export interface Avatar {
   tones: readonly (readonly [number, number, number])[];
   /** The same of the skin. */
   skin: readonly [number, number, number];
+  /** What jacket, trousers and shoes are made of, and how many metres of it the width of the picture shows. */
+  cloth: readonly [Fabric, Fabric, Fabric];
+  span: readonly [number, number, number];
   /** Position and rotation of every bone at rest. */
   bind: readonly (readonly number[])[];
   lods: readonly { solid: Range; hair: Range }[];
@@ -120,4 +124,5 @@ export async function loadPeople(): Promise<PeopleAssets> {
   };
 }
 
-export const picture = (name: string): { small: string; full: string } => ({ small: `${ROOT}${name}.s.webp`, full: `${ROOT}${name}.webp` });
+/** `large` exists for colours of bodies and heads. */
+export const picture = (name: string): { small: string; full: string; large: string } => ({ small: `${ROOT}${name}.s.webp`, full: `${ROOT}${name}.webp`, large: `${ROOT}${name}.l.webp` });
