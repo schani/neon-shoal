@@ -1,5 +1,4 @@
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { download } from '../download';
 
 /** The asset tools read this file without Vite. */
 const ROOT = `${import.meta.env?.BASE_URL}assets/vehicles/`;
@@ -77,9 +76,38 @@ export async function unpack(zipped: Blob): Promise<Shape> {
   return { info, vertices: vertices.buffer, index: new Uint32Array(index.buffer) };
 }
 
+/** A shape as the shaders read it. */
+export interface Parts {
+  info: ModelInfo;
+  position: Float32Array;
+  normal: Int16Array;
+  facts: Uint32Array;
+  uv: Uint16Array;
+  index: Uint32Array;
+}
+
+export function spread({ info, vertices, index }: Shape): Parts {
+  const n = info.vertices;
+  const [short, bytes, uvs] = [new Int16Array(vertices), new Uint8Array(vertices), new Uint16Array(vertices)];
+  const share = (v: number, from: number, to: number) => Math.round((v / from) * to);
+  const position = new Float32Array(n * 3);
+  const normal = new Int16Array(n * 4);
+  const facts = new Uint32Array(n);
+  const uv = new Uint16Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const [s, b] = [i * (STRIDE / 2), i * STRIDE];
+    for (let c = 0; c < 3; c++) position[i * 3 + c] = short[s + c]! * info.step;
+    normal.set(unfold(short[s + 4]!, short[s + 5]!), i * 4);
+    facts[i] = (bytes[b + 6]! | (share(bytes[b + 12]!, 31, 127) << 5) | (share(bytes[b + 13]!, 31, 127) << 12) | (share(bytes[b + 14]!, 31, 63) << 19) | (bytes[b + 7]! << 25)) >>> 0;
+    uv[i * 2] = uvs[s + 8]!;
+    uv[i * 2 + 1] = uvs[s + 9]!;
+  }
+  return { info, position, normal, facts, uv, index };
+}
+
 /** The two coarse levels of a model, small and soon there, and the two fine ones. */
 export const TIERS = ['far', 'near'] as const;
-export const loadModel = async (name: Model, tier: (typeof TIERS)[number]): Promise<Shape> => unpack(await download(`${ROOT}${name}.${tier}.craft`, (r) => r.blob()));
+export const modelFile = (name: Model, tier: (typeof TIERS)[number]): string => `${ROOT}${name}.${tier}.craft`;
 
 /** Plates, liveries, signs and warning labels; where dirt gathers on what flies (grime.ts). */
 export const ART = { small: `${ROOT}art.s.webp`, full: `${ROOT}art.webp` };
