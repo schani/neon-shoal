@@ -54,7 +54,8 @@ export interface CityMaterials {
   ready: Promise<void>;
 }
 
-class SurfaceMaterial extends MeshStandardNodeMaterial {
+/** Lit by the city's own lighting from surface variables that `colorNode` fills. */
+export class SurfaceMaterial extends MeshStandardNodeMaterial {
   constructor(
     private readonly surface: SurfaceVars,
     private readonly gi: RadianceVolume,

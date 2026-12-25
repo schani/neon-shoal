@@ -179,8 +179,11 @@ const oct = ([x, y, z]) => {
 };
 
 /**
- * Pack { solid?: levels, cut?: levels } to one file. Vertex, 16 bytes: position u16×3 in the box, layer | kind << 10 | bend << 13,
+ * Pack { solid?: levels, cut?: levels }. Vertex, 16 bytes: position u16×3 in the box, layer | kind << 10 | bend << 13,
  * octahedral normal s16×2, uv u16×2 in the uv range. Indices u16, counted from each level's first vertex.
+ * `coarse` holds what comes first: every level but the finest, or all of a stream that has only one. `fine` holds the rest.
+ * Within a file: solid before cut, coarser after finer; vertices, then indices, meshopt-encoded.
+ * info: box [lo, size], uv [lo, span], radius, and per stream [vertices, indices, error, vertex bytes, index bytes] by level.
  */
 export function pack(streams) {
   const all = Object.values(streams).flat();
@@ -201,22 +204,18 @@ export function pack(streams) {
     }
   const size = lo.map((c, k) => Math.max(1e-4, hi[k] - c));
   const span = t0.map((c, k) => Math.max(1e-4, t1[k] - c));
-  const center = lo.map((c, k) => (c + hi[k]) / 2);
+  const center = lo.map((c, k) => c + size[k] / 2);
   let radius = 0;
-  const files = [];
-  const meshes = {};
-  for (const [stream, list] of Object.entries(streams)) {
-    const vertices = list.reduce((s, l) => s + l.v.length / 10, 0);
-    const indices = list.reduce((s, l) => s + l.index.length, 0);
-    const vb = new DataView(new ArrayBuffer(vertices * 16));
-    const ib = new Uint16Array(indices);
-    const lods = [];
-    let [a, b] = [0, 0];
-    for (const { v, index, error } of list) {
+  const files = { coarse: [], fine: [] };
+  const info = {};
+  for (const stream of ['solid', 'cut']) {
+    if (!streams[stream]?.length) continue;
+    info[stream] = streams[stream].map(({ v, index, error }, level, list) => {
       const n = v.length / 10;
       if (n > 65535) throw new Error('level too large');
+      const vb = new DataView(new ArrayBuffer(n * 16));
       for (let i = 0; i < n; i++) {
-        const o = (a + i) * 16;
+        const o = i * 16;
         const p = v.subarray(i * 10, i * 10 + 10);
         radius = Math.max(radius, Math.hypot(p[0] - center[0], p[1] - center[1], p[2] - center[2]));
         for (let k = 0; k < 3; k++) vb.setUint16(o + k * 2, Math.round(((p[k] - lo[k]) / size[k]) * 65535), true);
@@ -224,16 +223,12 @@ export function pack(streams) {
         oct([p[3], p[4], p[5]]).forEach((c, k) => vb.setInt16(o + 8 + k * 2, Math.round(c * 32767), true));
         for (let k = 0; k < 2; k++) vb.setUint16(o + 12 + k * 2, Math.round(((p[6 + k] - t0[k]) / span[k]) * 65535), true);
       }
-      ib.set(index, b);
-      lods.push({ vertex: a, first: b, count: index.length, error: +error.toPrecision(3) });
-      a += n;
-      b += index.length;
-    }
-    const vz = enc.encodeVertexBuffer(new Uint8Array(vb.buffer), vertices, 16);
-    const iz = enc.encodeIndexBuffer(new Uint8Array(ib.buffer), indices, 2);
-    meshes[stream] = { vertices, indices, bytes: [vz.length, iz.length], lods };
-    files.push(vz, iz);
+      const vz = n ? enc.encodeVertexBuffer(new Uint8Array(vb.buffer), n, 16) : new Uint8Array(0);
+      const iz = n ? enc.encodeIndexBuffer(new Uint8Array(Uint16Array.from(index).buffer), index.length, 2) : new Uint8Array(0);
+      files[level === 0 && list.length > 1 ? 'fine' : 'coarse'].push(vz, iz);
+      return [n, index.length, +error.toPrecision(3), vz.length, iz.length];
+    });
   }
   const r = (l) => l.map((c) => +c.toFixed(5));
-  return { data: Buffer.concat(files), info: { box: r([...lo, ...size]), uv: r([...t0, ...span]), radius: +radius.toFixed(4), meshes } };
+  return { coarse: Buffer.concat(files.coarse), fine: Buffer.concat(files.fine), info: { box: r([...lo, ...size]), uv: r([...t0, ...span]), radius: +radius.toFixed(4), ...info } };
 }

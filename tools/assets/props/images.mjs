@@ -3,8 +3,10 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const run = (cmd, args, input) => {
-  const r = spawnSync(cmd, args, { input, maxBuffer: 1 << 29 });
+/** Pipes stall now and then on a busy machine, hence the second and third try. */
+const run = (cmd, args, input, tries = 3) => {
+  const r = spawnSync(cmd, args, { input, maxBuffer: 1 << 29, timeout: 45_000 });
+  if (r.error && tries > 1) return run(cmd, args, input, tries - 1);
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')}: ${r.stderr}`);
   return r.stdout;
 };
@@ -31,7 +33,7 @@ export function webp(file, data, w, h, quality) {
     for (let i = 0; i < w * h; i++) body.fill(data[i], i * 3, i * 3 + 3);
   }
   const head = n === 4 ? `P7\nWIDTH ${w}\nHEIGHT ${h}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n` : `P6\n${w} ${h}\n255\n`;
-  const out = run('cwebp', ['-quiet', '-q', String(quality), '-m', '6', '-sharp_yuv', '-exact', '-alpha_q', '60', '-o', '-', '--', '-'], Buffer.concat([Buffer.from(head), body]));
+  const out = run('cwebp', ['-quiet', '-q', String(quality), '-m', '5', '-sharp_yuv', '-exact', '-alpha_q', '60', '-o', '-', '--', '-'], Buffer.concat([Buffer.from(head), body]));
   writeFileSync(`${file}.tmp`, out);
   renameSync(`${file}.tmp`, file);
   return out.length;

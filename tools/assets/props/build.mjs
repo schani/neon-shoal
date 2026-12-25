@@ -1,11 +1,12 @@
 /**
  * node build.mjs <raw models> [names...]   Geometry of the prop library.
- * Writes public/assets/props/m/<name>.bin, library.json, and <raw>/../layers.json, the work list of textures.mjs.
+ * Writes public/assets/props/m/<name>.<hash>.bin (coarse levels) and .fine.bin, and <raw>/../layers.json, the work list of textures.mjs.
  */
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isCut, KIND, levels, pack, weld } from './lods.mjs';
-import { material } from './materials.mjs';
+import { HALF, material } from './materials.mjs';
 import { build as buildCode } from './models.mjs';
 import { place } from './place.mjs';
 import { LIST } from './recipe.mjs';
@@ -25,7 +26,7 @@ function layerOf(m, e) {
   let at = list.findIndex((l) => l.key === m.key);
   if (at < 0) at = list.push({ key: m.key }) - 1;
   const l = list[at];
-  Object.assign(l, { files: { ...m.files }, factor: m.factor, metal: m.metal, rough: m.rough, tex: Math.max(l.tex ?? 0, e.tex ?? 512), paint: l.paint || e.paint || 0, lamp: m.lamp ?? l.lamp, leaf: m.kind === KIND.leaf });
+  Object.assign(l, { files: { ...m.files }, factor: m.factor, metal: m.metal, rough: m.rough, tex: HALF.has(m.key) ? 512 : Math.max(l.tex ?? 0, e.tex ?? 512), paint: l.paint || e.paint || 0, lamp: m.lamp ?? l.lamp, leaf: m.kind === KIND.leaf });
   return at;
 }
 
@@ -68,11 +69,13 @@ for (const n of Object.keys(state.models)) if (!LIST.some((e) => e.name === n)) 
 write(cache, JSON.stringify(state, null, 1));
 
 function save(e, streams, t0) {
-  const { data, info } = pack(streams);
-  write(join(out, 'm', `${e.name}.bin`), data);
-  state.models[e.name] = info;
-  const tris = Object.entries(info.meshes).map(([k, m]) => `${k} ${m.lods.map((l) => `${l.count / 3}@${(l.error * 1000).toFixed(1)}`).join(' ')}`);
-  console.log(e.name.padEnd(24), `${(data.length / 1024).toFixed(0)}K`.padStart(6), tris.join(' | '), `${((performance.now() - t0) / 1000).toFixed(1)}s`);
+  const { coarse, fine, info } = pack(streams);
+  const hash = createHash('md5').update(coarse).update(fine).digest('hex').slice(0, 6);
+  write(join(out, 'm', `${e.name}.${hash}.bin`), coarse);
+  if (fine.length) write(join(out, 'm', `${e.name}.${hash}.fine.bin`), fine);
+  state.models[e.name] = { hash, ...info };
+  const tris = ['solid', 'cut'].filter((k) => info[k]).map((k) => `${k} ${info[k].map((l) => `${l[1] / 3}@${(l[2] * 1000).toFixed(1)}`).join(' ')}`);
+  console.log(e.name.padEnd(24), `${(coarse.length / 1024).toFixed(0)}+${(fine.length / 1024).toFixed(0)}K`.padStart(8), tris.join(' | '), `${((performance.now() - t0) / 1000).toFixed(1)}s`);
 }
 
 /** Wind: 0 at the root, 1 at the outermost leaves. */

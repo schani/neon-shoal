@@ -35,6 +35,14 @@ const COLOR = { exterior_aircon_unit_02: 'textures/exterior_aircon_unit_01_diff_
 const SOLID = /wine_bottles_01_glass|modern_ceiling_lamp_01_glass|hanging_industrial_lamp_glass$/;
 const BULB = /_bulb$|_globe$|fluorescent_lights_glass$|security_light_glass$|wall_lamp_glass$/;
 
+/** Layers that make do with 512 px although their model has larger ones. */
+export const HALF = new Set([
+  'potted_plant_01_pot', 'searsia_lucida', 'island_tree_01_branches', 'island_tree_02_branches', 'tree_small_02_branch', 'modular_electric_cables', 'modular_street_seating_armrests',
+  'modular_street_seating_supports', 'modular_street_seating_timber', 'CoffeeCart_01_props', 'flat_CoffeeCart_01_mugs', 'potted_plant_02_pot', 'modular_pipes_pvc', 'old_military_compressor', 'street_lamp_02',
+  'pachira_aquatica_01_bark', 'root_cluster_02', 'overhead_crane_trim', 'lateral_sea_marker', 'chinese_chandelier', 'sofa_03', 'sofa_03_cut', 'utility_box_02', 'rock_moss_set_02', 'namaqualand_boulder_03',
+  'modular_airduct_rectangular_01_parts02', 'concrete_road_barrier_02', 'exterior_aircon_unit_rusted_01_cut', 'island_tree_01', 'island_tree_02',
+]);
+
 /** Default light of lamps: linear colour × nits / 100 at glow 1. */
 const warm = [1, 0.62, 0.3];
 const cool = [0.82, 0.95, 1];

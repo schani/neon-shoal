@@ -2,19 +2,20 @@
  * node textures.mjs <raw models> [layer keys...]   Pictures of the prop library, after build.mjs.
  * Per layer, full and small (256 px): <key>.c colour (opacity in alpha for cut-outs), .n normal xy as two grey planes,
  * .m four grey planes: occlusion, roughness, metal (light let through for leaves), and paint below half / lamp above half.
- * Writes public/assets/props/t/ and library.json. Pictures that exist are kept unless named.
+ * Writes public/assets/props/t/ and src/engine/props/library.json, and drops model files that are no longer listed.
+ * Pictures are drawn again when their size or their sources change, or when named.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import { decode, webp } from './images.mjs';
 import { LIST } from './recipe.mjs';
 
-const [, , raw, ...only] = process.argv;
 const out = resolve(import.meta.dirname, '../../../public/assets/props');
-mkdirSync(join(out, 't'), { recursive: true });
-const cache = join(raw, '../layers.json');
-const state = JSON.parse(readFileSync(cache, 'utf8'));
 const SMALL = 256;
+const WORKERS = 6;
+/** Raise to redraw every picture. */
+const VERSION = 2;
 const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 
 function oklab(r, g, b) {
@@ -70,71 +71,109 @@ function shrink(data, from, to) {
   return o;
 }
 
-let total = 0;
-for (const [stream, list] of [['solid', state.solid], ['cut', state.cut]])
-  for (const l of list) {
-    const base = join(out, 't', l.key);
-    const done = existsSync(`${base}.m.webp`) && existsSync(`${base}.m.s.webp`) && l.done;
-    if (done && !only.includes(l.key)) continue;
-    const { color, normal, arm, alpha, emissive } = l.files;
-    const size = l.tex;
-    const n = size * size;
-    const flat = (r, g, b) => Buffer.from(Uint8Array.from({ length: n * 3 }, (_, i) => [r, g, b][i % 3]));
-    const c = color ? Buffer.from(decode(color, size, size)) : flat(255, 255, 255);
-    const f = l.factor ?? [1, 1, 1, 1];
-    if (f[0] < 0.999 || f[1] < 0.999 || f[2] < 0.999)
-      for (let i = 0; i < c.length; i++) c[i] = Math.round(255 * Math.min(1, (linear(c[i] / 255) * f[i % 3]) ** (1 / 2.2)));
-    const nr = normal ? decode(normal, size, size) : flat(128, 128, 255);
-    const a = arm ? Buffer.from(decode(arm, size, size)) : flat(255, Math.round((l.rough ?? 0.5) * 255), Math.round((l.metal ?? 0) * 255));
-    const metal = new Uint8Array(n);
-    for (let i = 0; i < n; i++) metal[i] = a[i * 3 + 2] * (l.metal ?? 1);
-    // Leaves carry the light they let through in place of metal.
-    if (l.leaf && !/_cards$/.test(l.key)) metal.fill(Math.round((l.through ?? 0.6) * 255));
-    const extra = new Uint8Array(n);
-    if (l.paint) {
-      const p = paint(c, metal, n);
-      l.ref = p.ref;
-      for (let i = 0; i < n; i++) extra[i] = p.mask[i] * 0.45;
-    }
-    if (emissive) {
-      const e = decode(emissive, size, size);
-      let top = 1;
-      for (let i = 0; i < n; i++) top = Math.max(top, e[i * 3], e[i * 3 + 1], e[i * 3 + 2]);
-      for (let i = 0; i < n; i++) {
-        const v = linear(Math.max(e[i * 3], e[i * 3 + 1], e[i * 3 + 2]) / top) ** 0.5;
-        if (v > 0.08) extra[i] = 140 + v * 115;
-      }
-    }
-    let picture = c;
-    if (alpha) {
-      const o = decode(alpha, size, size, 1);
-      picture = Buffer.alloc(n * 4);
-      for (let i = 0; i < n; i++) picture.set([c[i * 3], c[i * 3 + 1], c[i * 3 + 2], o[i]], i * 4);
-    }
-    let bytes = 0;
-    for (const [edge, tail, q] of [[size, '', [80, 82, 74]], [SMALL, '.s', [72, 74, 66]]]) {
-      if (edge > size) continue;
-      const [p, m, g, x, mt] = [shrink(picture, size, edge), shrink(nr, size, edge), shrink(a, size, edge), shrink(Buffer.from(extra), size, edge), shrink(Buffer.from(metal), size, edge)];
-      const planes = (count, at) => {
-        const d = Buffer.alloc(edge * edge * count);
-        for (let y = 0; y < edge; y++) for (let k = 0; k < count; k++) for (let i = 0; i < edge; i++) d[(y * count + k) * edge + i] = at(y * edge + i, k);
-        return d;
-      };
-      bytes += webp(`${base}.c${tail}.webp`, p, edge, edge, q[0]);
-      bytes += webp(`${base}.n${tail}.webp`, planes(2, (i, k) => m[i * 3 + k]), edge * 2, edge, q[1]);
-      bytes += webp(`${base}.m${tail}.webp`, planes(4, (i, k) => (k < 2 ? g[i * 3 + k] : k === 2 ? mt[i] : x[i])), edge * 4, edge, q[2]);
-    }
-    l.done = true;
-    total += bytes;
-    console.log(stream.padEnd(6), l.key.padEnd(44), size, `${Math.round(bytes / 1024)}K`, l.ref ? `paint ${l.ref}` : '');
-    writeFileSync(cache, JSON.stringify(state, null, 1));
+function convert(l) {
+  const base = join(out, 't', l.key);
+  const { color, normal, arm, alpha, emissive } = l.files;
+  const size = l.tex;
+  const n = size * size;
+  const flat = (r, g, b) => Buffer.from(Uint8Array.from({ length: n * 3 }, (_, i) => [r, g, b][i % 3]));
+  const c = color ? Buffer.from(decode(color, size, size)) : flat(255, 255, 255);
+  const f = l.factor ?? [1, 1, 1, 1];
+  if (f[0] < 0.999 || f[1] < 0.999 || f[2] < 0.999)
+    for (let i = 0; i < c.length; i++) c[i] = Math.round(255 * Math.min(1, (linear(c[i] / 255) * f[i % 3]) ** (1 / 2.2)));
+  const nr = normal ? decode(normal, size, size) : flat(128, 128, 255);
+  const a = arm ? Buffer.from(decode(arm, size, size)) : flat(255, Math.round((l.rough ?? 0.5) * 255), Math.round((l.metal ?? 0) * 255));
+  // Some scans come without occlusion and leave its channel black.
+  let brightest = 0;
+  for (let i = 0; i < n; i++) brightest = Math.max(brightest, a[i * 3]);
+  if (brightest < 40) for (let i = 0; i < n; i++) a[i * 3] = 255;
+  const metal = new Uint8Array(n);
+  for (let i = 0; i < n; i++) metal[i] = a[i * 3 + 2] * (l.metal ?? 1);
+  // Leaves carry the light they let through in place of metal.
+  if (l.leaf && !/_cards$/.test(l.key)) metal.fill(Math.round((l.through ?? 0.6) * 255));
+  const extra = new Uint8Array(n);
+  if (l.paint) {
+    const p = paint(c, metal, n);
+    l.ref = p.ref;
+    for (let i = 0; i < n; i++) extra[i] = p.mask[i] * 0.45;
   }
+  if (emissive) {
+    const e = decode(emissive, size, size);
+    let top = 1;
+    for (let i = 0; i < n; i++) top = Math.max(top, e[i * 3], e[i * 3 + 1], e[i * 3 + 2]);
+    for (let i = 0; i < n; i++) {
+      const v = linear(Math.max(e[i * 3], e[i * 3 + 1], e[i * 3 + 2]) / top) ** 0.5;
+      if (v > 0.08) extra[i] = 140 + v * 115;
+    }
+  }
+  let picture = c;
+  if (alpha) {
+    const o = decode(alpha, size, size, 1);
+    picture = Buffer.alloc(n * 4);
+    for (let i = 0; i < n; i++) picture.set([c[i * 3], c[i * 3 + 1], c[i * 3 + 2], o[i]], i * 4);
+  }
+  let bytes = 0;
+  for (const [edge, tail, q] of [[size, '', [75, 77, 68]], [SMALL, '.s', [66, 70, 60]]]) {
+    if (edge > size) continue;
+    const [p, m, g, x, mt] = [shrink(picture, size, edge), shrink(nr, size, edge), shrink(a, size, edge), shrink(Buffer.from(extra), size, edge), shrink(Buffer.from(metal), size, edge)];
+    const planes = (count, at) => {
+      const d = Buffer.alloc(edge * edge * count);
+      for (let y = 0; y < edge; y++) for (let k = 0; k < count; k++) for (let i = 0; i < edge; i++) d[(y * count + k) * edge + i] = at(y * edge + i, k);
+      return d;
+    };
+    bytes += webp(`${base}.c${tail}.webp`, p, edge, edge, q[0]);
+    bytes += webp(`${base}.n${tail}.webp`, planes(2, (i, k) => m[i * 3 + k]), edge * 2, edge, q[1]);
+    bytes += webp(`${base}.m${tail}.webp`, planes(4, (i, k) => (k < 2 ? g[i * 3 + k] : k === 2 ? mt[i] : x[i])), edge * 4, edge, q[2]);
+  }
+  return { key: l.key, ref: l.ref, bytes };
+}
 
-const layer = (l) => ({ key: l.key, size: l.tex, ...(l.ref && { paint: l.ref }), ...(l.lamp && { lamp: l.lamp.map((c) => +c.toFixed(3)) }) });
-const models = Object.fromEntries(LIST.filter((e) => state.models[e.name]).map((e) => [e.name, state.models[e.name]]));
-writeFileSync(join(out, 'library.json.tmp'), JSON.stringify({ solid: state.solid.map(layer), cut: state.cut.map(layer), models }));
-renameSync(join(out, 'library.json.tmp'), join(out, 'library.json'));
-const size = (l) => ['c', 'n', 'm'].reduce((s, k) => s + ['', '.s'].reduce((q, t) => q + (existsSync(join(out, 't', `${l.key}.${k}${t}.webp`)) ? statSync(join(out, 't', `${l.key}.${k}${t}.webp`)).size : 0), 0), 0);
-const all = [...state.solid, ...state.cut].reduce((s, l) => s + size(l), 0);
-const mesh = Object.keys(models).reduce((s, k) => s + statSync(join(out, 'm', `${k}.bin`)).size, 0);
-console.log(`${Object.keys(models).length} models ${(mesh / 1e6).toFixed(1)} MB, ${state.solid.length} + ${state.cut.length} layers ${(all / 1e6).toFixed(1)} MB (${(total / 1e6).toFixed(1)} new)`);
+if (!isMainThread) {
+  parentPort.on('message', (l) => parentPort.postMessage(convert(l)));
+} else {
+  await main();
+}
+
+async function main() {
+  const [, , raw, ...only] = process.argv;
+  mkdirSync(join(out, 't'), { recursive: true });
+  const cache = join(raw, '../layers.json');
+  const state = JSON.parse(readFileSync(cache, 'utf8'));
+  const all = [...state.solid, ...state.cut];
+  const save = () => writeFileSync(cache, JSON.stringify(state, null, 1));
+  const kept = (l) => l.done === sign(l) && ['c', 'n', 'm'].every((k) => existsSync(join(out, 't', `${l.key}.${k}.webp`)) && existsSync(join(out, 't', `${l.key}.${k}.s.webp`)));
+  const sign = (l) => JSON.stringify([VERSION, l.tex, l.files, l.factor, l.paint ? 1 : 0]);
+  const queue = all.filter((l) => only.includes(l.key) || !kept(l));
+  let total = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(WORKERS, queue.length) }, () => new Promise((done, fail) => {
+      const w = new Worker(import.meta.filename);
+      const next = () => {
+        const l = queue.shift();
+        if (l) w.postMessage(l);
+        else void w.terminate().then(done);
+      };
+      w.on('error', fail);
+      w.on('message', ({ key, ref, bytes }) => {
+        const l = all.find((e) => e.key === key);
+        Object.assign(l, { done: sign(l), ...(ref && { ref }) });
+        total += bytes;
+        console.log(key.padEnd(44), l.tex, `${Math.round(bytes / 1024)}K`, ref ? `paint ${ref}` : '');
+        save();
+        next();
+      });
+      next();
+    })),
+  );
+
+  const layer = (l) => ({ key: l.key, size: l.tex, ...(l.ref && { paint: l.ref }), ...(l.lamp && { lamp: l.lamp.map((c) => +c.toFixed(3)) }) });
+  const models = Object.fromEntries(LIST.filter((e) => state.models[e.name]).map((e) => [e.name, state.models[e.name]]));
+  const rows = (o) => Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(',\n');
+  writeFileSync(join(import.meta.dirname, '../../../src/engine/props/library.json'), `{"solid":${JSON.stringify(state.solid.map(layer))},\n"cut":${JSON.stringify(state.cut.map(layer))},\n"models":{\n${rows(models)}\n}}\n`);
+  const size = (l) => ['c', 'n', 'm'].reduce((s, k) => s + ['', '.s'].reduce((q, t) => q + (existsSync(join(out, 't', `${l.key}.${k}${t}.webp`)) ? statSync(join(out, 't', `${l.key}.${k}${t}.webp`)).size : 0), 0), 0);
+  const pictures = all.reduce((s, l) => s + size(l), 0);
+  const used = Object.entries(models).flatMap(([n, m]) => [`${n}.${m.hash}.bin`, `${n}.${m.hash}.fine.bin`]);
+  for (const f of readdirSync(join(out, 'm'))) if (!used.includes(f)) rmSync(join(out, 'm', f));
+  const mesh = used.reduce((s, f) => s + (existsSync(join(out, 'm', f)) ? statSync(join(out, 'm', f)).size : 0), 0);
+  console.log(`${Object.keys(models).length} models ${(mesh / 1e6).toFixed(1)} MB, ${state.solid.length} + ${state.cut.length} layers ${(pictures / 1e6).toFixed(1)} MB (${(total / 1e6).toFixed(1)} new)`);
+}

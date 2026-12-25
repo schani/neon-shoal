@@ -63,13 +63,13 @@ export class FieldLens {
   }
 
   /** Per-vertex state of the part: value, restless. */
-  state(): N {
+  state(part: N = attribute('part', 'uint')): N {
     const buf: N = storage(this.attr, 'vec2').toReadOnly();
-    return varying(buf.element(attribute('part', 'uint')));
+    return varying(buf.element(part));
   }
 
   /** Recolour a surface in place. */
-  apply(state: N, albedo: N, glow: N, normal: N): void {
+  apply(state: N, albedo: N, glow: N, normal: N, part: N = attribute('part', 'uint')): void {
     If(this.on.greaterThan(0.001), () => {
       // The overlay washes outwards from where the camera looks.
       const reach: N = positionWorld.sub(this.origin).length().mul(0.006);
@@ -85,7 +85,7 @@ export class FieldLens {
       glow.assign(mix(glow, glow.dot(vec3(...LUMA)).mul(c).mul(0.12).add(lamp), k));
     });
     for (const p of this.pings) {
-      If(attribute('part', 'uint').equal(p.part), () => {
+      If(part.equal(p.part), () => {
         const t: N = G.time.sub(p.start);
         const beat: N = sin(t.mul(7)).mul(0.5).add(0.5).mul(exp(t.mul(-0.9))).mul(t.lessThan(6).select(float(1), float(0)));
         glow.addAssign(p.color.mul(beat).mul(normal.y.abs().mul(0.4).add(0.8)).mul(1.6));
