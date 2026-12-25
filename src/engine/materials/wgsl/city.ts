@@ -8,6 +8,7 @@ import { lightsWgsl } from './lights';
 import { SCAN_ARGS, SCANS, texturedWgsl } from './textured';
 
 const LEAVES = 'leaves: texture_2d_array<f32>, leavesS: sampler';
+const LEAF_MASK = 'leafM: texture_2d_array<f32>';
 const ART = 'signs: texture_2d<f32>, signsS: sampler, rooms: texture_2d_array<f32>, roomsS: sampler, panes: texture_2d_array<f32>, panesS: sampler';
 
 /**
@@ -72,7 +73,7 @@ export const citySurface = wgslFn(
 
 /** Leaf cards; anything else on them is an ordinary surface. */
 export const foliageSurface = wgslFn(
-  evaluate('foliageSurface', `${SCANS}, ${LEAVES}`, `if (f.id == ${Mat.leaf}) { o = leafFace(f, e, leaves, leavesS); } else { o = textured(anchored(f), e, ${SCAN_ARGS}); }`),
+  evaluate('foliageSurface', `${SCANS}, ${LEAVES}, ${LEAF_MASK}`, `if (f.id == ${Mat.leaf}) { o = leafFace(f, e, leaves, leavesS, leafM); } else { o = textured(anchored(f), e, ${SCAN_ARGS}); }`),
   [commonWgsl, anchorWgsl, texturedWgsl, leafWgsl],
 );
 
