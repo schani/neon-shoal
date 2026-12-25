@@ -139,6 +139,8 @@ export function quayside(w: MeshWriter, c: DeckCtx, k: number): void {
     railing(w, c, k, 0.1, gap, y);
     railing(w, c, k, gap + 1.1, l - 0.1, y);
     w.push().translate(gap + 0.55, 0, 0).rotate('y', Math.PI).anchor('landing', 0, 0, 0).pop();
+    // For the ferry, or whoever rows across.
+    for (const e of [-1, 1]) w.push().translate(gap + 0.55 + e * 0.95, 0, 0.6 + 0.3 * c.frnd(k, 139 + e)).rotate('y', Math.PI + e * 0.35).anchor('stop', 0, 0, 0).pop();
     if (c.frnd(k, 135) < 0.7) landing(w, gap - 0.35, (i) => c.frnd(k, 136 + i));
   } else if (use === 'mooring' || use === 'tyres' || use === 'piles') {
     berth(w, c, k, l, y);

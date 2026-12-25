@@ -1,5 +1,8 @@
-import { Mat, type MatId, type MeshWriter } from '../../../../engine';
-import { downlight, face } from './lamps';
+import { Mat, type MatId, type MeshWriter, signSlot } from '../../../../engine';
+import type { Feature } from '../../plan';
+import type { WallCtx } from '../../context';
+import { doorLight } from './doorLights';
+import { face } from './lamps';
 import { block, raised, sheet } from './shapes';
 
 export interface Hole {
@@ -42,17 +45,15 @@ export function pane(w: MeshWriter, h: Hole, z: number, seed: number, power = 0.
   else if (power > 0 && seed > 0.4) w.emit((h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, z + 0.45, 0xffb070, power);
 }
 
-/** Door leaf for a hole reaching the ground, with a lamp above and an anchor for people. */
-export function doorUnit(w: MeshWriter, h: Hole, color: number, lamp: number, z = 0, deep = 0.18): void {
+/** Door leaf for a hole reaching the ground, with a lamp above and an anchor for people; r tells its lamp from the next. */
+export function doorUnit(w: MeshWriter, c: WallCtx, h: Hole, color: number, r: number, z = 0, deep = 0.18): void {
   const back = z - deep;
   w.stream('core').surface(Mat.panel, color, { wear: 0.6 }).rect(h.x0, h.y0, h.x1, h.y1, back);
   w.stream('detail').surface(Mat.metal, 0xb8bcc0);
   w.box(h.x1 - 0.2, h.y0 + 0.95, back, h.x1 - 0.14, h.y0 + 1.25, back + 0.07);
   w.surface(Mat.darkMetal, 0x2a2d30).rect(h.x0 + 0.08, h.y0 + 0.08, h.x1 - 0.08, h.y0 + 0.4, back + 0.01);
   const x = (h.x0 + h.x1) / 2;
-  w.surface(Mat.darkMetal, 0x24272a).box(x - 0.22, h.y1 + 0.1, z, x + 0.22, h.y1 + 0.2, z + 0.2);
-  w.surface(Mat.neon, lamp, { glow: 0.42 }).box(x - 0.18, h.y1 + 0.05, z + 0.03, x + 0.18, h.y1 + 0.1, z + 0.16);
-  downlight(w, x, h.y1 + 0.02, z + 0.16, lamp, 90, 1.15, { shadow: 0.5 });
+  doorLight(w, c, x, Math.min(h.y1 + 0.26, c.h - 0.3), z, r, 90);
   w.anchor('door', x, h.y0, z + 0.7);
 }
 
@@ -125,4 +126,16 @@ export function tray(w: MeshWriter, x0: number, x1: number, y: number, reach: nu
   w.surface(mat, color, { wear: 0.6 });
   block(w, x0, y, z + reach - 0.08, x1, y + height, z + reach, 0.02);
   w.box(x0, y, z, x0 + 0.07, y + height, z + reach - 0.08, 'kfb').box(x1 - 0.07, y, z, x1, y + height, z + reach - 0.08, 'kfb');
+}
+
+/** Advertisement on a bare wall, several floors tall, that outlived its trade. */
+export function fadedAd(w: MeshWriter, { whole, x0, x1, y0, y1, r }: Feature): void {
+  const { uv, aspect } = signSlot('tall', r(101), { kinds: ['painted'] });
+  const height = Math.min(whole.y1 - whole.y0 - 0.5, (whole.x1 - whole.x0 - 0.2) / aspect);
+  const [l, b] = [(whole.x0 + whole.x1 - height * aspect) / 2, whole.y0 + 0.2 + (whole.y1 - whole.y0 - height - 0.3) * r(100)];
+  const cut = { x0: Math.max(x0, l), x1: Math.min(x1, l + height * aspect), y0: Math.max(y0, b), y1: Math.min(y1, b + height) };
+  if (cut.x1 - cut.x0 < 0.05 || cut.y1 - cut.y0 < 0.05) return;
+  const u = (x: number) => uv[0] + ((uv[2] - uv[0]) * (x - l)) / (height * aspect);
+  const v = (y: number) => uv[1] + ((uv[3] - uv[1]) * (y - b)) / height;
+  w.stream('core').surface(Mat.sign, 0xffffff, { glow: 0, seed: 0.4, wear: 0.9 }).rect(cut.x0, cut.y0, cut.x1, cut.y1, 0.006, [u(cut.x0), v(cut.y0), u(cut.x1), v(cut.y1)]);
 }

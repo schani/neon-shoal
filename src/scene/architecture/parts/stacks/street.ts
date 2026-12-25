@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter, type SignTag } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { arrises, band, batten, cableRun, canvasAwning, type Choices, choose, FLUORESCENT, glazing, type Hole, holedWall, hood, mixColor, type Piece, roomBehind, shade, showsRoom, signSeed, slope, standpipe, swanNeck, wallSign } from '../common';
+import { arrises, band, batten, cableRun, canvasAwning, type Choices, choose, FLUORESCENT, glazing, type Hole, holedWall, hood, mixColor, type Piece, roomBehind, shade, sheltered, showsRoom, signSeed, slope, standpipe, swanNeck, wallSign } from '../common';
 import { type Block, blockOf, signColor, worn } from './building';
 import { type Front, SHOPS, type Trade } from './shops';
 
@@ -174,6 +174,7 @@ function over(w: MeshWriter, c: WallCtx, { block: f, head, fronts }: Frontage): 
       const drop = 0.07 + 0.11 * own(h, 32);
       if (h.trade !== 'hatch' && k < 0.55) canvasAwning(w, h.x0 - 0.1, h.x1 + 0.1, Math.max(top + 0.06 + 0.1 * own(h, 30), 2.57 + drop), 0.65 + 0.5 * own(h, 31), drop, color, 0.9);
       else if (h.trade !== 'hatch' && k < 0.75) hood(w, h.x0 - 0.05, h.x1 + 0.05, top + 0.2, 0.7, 0.24, Mat.corrugated, color);
+      if (h.trade !== 'hatch' && k < 0.75) sheltered(w, h.x0, h.x1);
       board(h, top + 0.3, 0.05, 0.46);
     }
   } else if (head === 'lintel') {
