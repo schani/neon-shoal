@@ -2,11 +2,10 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { balcony as slabbed, did, lerp, litness, stowed } from '../../plan';
 import { airCon, at, barsUp, batten, clearSpan, doorUnit, eyebrow, face, FLUORESCENT, glazing, grille, type Hole, hood, laundry, mixColor, nook, roomBehind, shade, sheet, sill } from '../common';
-import { type Block, type Finish, worn } from './building';
-import { awake, boards, DUST, type Home, lookOf, panes, pick, shadedTube, SHEETS, STEEL, tubeAt } from './homes';
+import { type Block, type Finish, WASHES, worn } from './building';
+import { awake, boards, DUST, type Home, lookOf, ownPaint, panes, pick, shadedTube, SHEETS, STEEL, TARPS, tubeAt } from './homes';
 
 type Draw = (w: MeshWriter, c: WallCtx, o: Home, f: Block) => void;
-const TARPS = [0x3d5468, 0x5b5a48, 0x6b4a3a] as const;
 
 /** Cantilevered slab with a guard, open, caged or walled in by its tenant. */
 export const balcony: Draw = (w, c, o, f) => {
@@ -28,7 +27,7 @@ export const balcony: Draw = (w, c, o, f) => {
   w.push().translate(0, 0, o.z);
   w.stream('core').surface(Mat.stainedConcrete, f.slab, { wear: 0.85 }).box(x0 - 0.03, -0.11 - 0.06 * r(4), 0, x1 + 0.03, 0.02, reach + 0.03, 'k');
   const own = r(5);
-  const finish: Finish = tin || own > 0.8 ? { mat: pick(SHEETS, r(6)), color: mixColor(f.paint, DUST, 0.3 + 0.3 * r(7)), wear: 0.8 } : own < 0.5 ? f.wall : f.patch;
+  const finish: Finish = tin || own > 0.8 ? { mat: pick(SHEETS, r(6)), color: mixColor(ownPaint(f, r), DUST, 0.1 + 0.4 * r(7)), wear: 0.8 } : own < 0.4 ? f.wall : own < 0.6 ? f.patch : { mat: pick([Mat.plaster, Mat.mosaic, Mat.peelingPlaster], r(39)), color: pick(WASHES, r(40)), wear: 0.7 };
   const skin = () => w.stream('core').surface(finish.mat, finish.color, { wear: finish.wear + 0.1 });
   const rail = 0.84 + 0.24 * r(8);
   const wall = 0.09;
@@ -155,7 +154,7 @@ function infill(w: MeshWriter, o: Home, f: Block, x0: number, x1: number, r: (k:
   const y = o.y0 > 0.5 ? o.y0 : 0.85 + 0.25 * r(0);
   const z = o.z - 0.05 - 0.06 * r(1);
   const low = r(2) < 0.5 ? boards(r(3)) : f.patch;
-  if (y > o.y0) w.stream('core').surface(low.mat, mixColor(f.paint, DUST, 0.35 + 0.3 * r(4)), { wear: 0.8 }).rect(x0, o.y0, x1, y, z);
+  if (y > o.y0) w.stream('core').surface(low.mat, mixColor(ownPaint(f, r), DUST, 0.15 + 0.35 * r(4)), { wear: 0.8 }).rect(x0, o.y0, x1, y, z);
   const n = Math.max(1, Math.round((x1 - x0) / (0.7 + 0.8 * r(5))));
   for (let i = 0; i < n; i++) {
     const h = { x0: x0 + ((x1 - x0) * i) / n, x1: x0 + ((x1 - x0) * (i + 1)) / n, y0: y, y1: o.y1 };
@@ -226,7 +225,7 @@ export const gallery: Draw = (w, c, o, f) => {
     const left = t(0) < 0.5;
     const size = 0.76 + 0.12 * t(1);
     const door = left ? x + 0.1 + 0.2 * t(2) : x + span - size - 0.1 - 0.2 * t(2);
-    const color = t(3) < 0.4 ? f.paint : pick([0x5b4a3c, 0x7a7a72, 0x49606a, 0x6e3e34, 0x586048], t(4));
+    const color = t(3) < 0.4 ? f.paint : pick([0x6b4a34, 0x7a7a72, 0x3f6f8c, 0x8a3f2e, 0x4f7a5a, 0xa8823c], t(4));
     w.stream('core').surface(t(5) < 0.5 ? Mat.paintedWood : Mat.chippedPaint, color, { wear: 0.7 }).rect(door, 0.03, door + size, 2.1, z + 0.02);
     const [p, q] = left ? [door + size + 0.15, x + span - 0.12] : [x + 0.12, door - 0.15];
     const h = { x0: p, x1: Math.min(q, p + 0.9 + 1 * t(6)), y0: 0.95 + 0.25 * t(7), y1: 2 + 0.2 * t(8) };

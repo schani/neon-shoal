@@ -26,7 +26,7 @@ export const view = (mesh, camera, top, end) => render(mesh, look, camera, top, 
 
 async function main() {
   const [name, out = `/tmp/${name}.jpg`, quick = '2', only] = process.argv.slice(2);
-  const file = { sedan: 'car', taxi: 'car', police: 'car', courier: 'drone', watcher: 'drone' }[name] ?? name;
+  const file = { sedan: 'car', taxi: 'car', police: 'car', shuttle: 'bus', tram: 'bus', courier: 'drone', watcher: 'drone' }[name] ?? name;
   const t0 = performance.now();
   const craft = (await import(`./models/${file}.mjs`))[name](Number(quick));
   console.log(`${((performance.now() - t0) / 1000).toFixed(1)} s, shaped`);

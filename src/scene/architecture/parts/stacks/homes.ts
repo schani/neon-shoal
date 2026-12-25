@@ -2,15 +2,19 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, closed, did, frameOf, litness, lerp, type Opening, pierced, type Rect, window as glass } from '../../plan';
 import { at, batten, cloth, eyebrow, face, FLUORESCENT, FRAMES, glazing, holedWall, laundry, mixColor, sill, TUNGSTEN } from '../common';
-import { type Block, worn } from './building';
+import { type Block, PAINTS, worn } from './building';
 import type { Kind } from './rules';
 
 export type Home = Opening<Kind>;
 export const DUST = 0x8a867c;
 export const SHEETS = [Mat.rustCorrugated, Mat.galvanised, Mat.corrugated] as const;
 export const STEEL = [0x6f6a5e, 0x59615c, 0x7f7a6c, 0x4d4f4e, 0x5d5148] as const;
-const TARPS = [0x3d5468, 0x5b5a48, 0x6b4a3a, 0x3f5f58, 0x5a4a58] as const;
+/** Tarpaulin and awning canvas, some summers old. */
+export const TARPS = [0x2f5f94, 0x6f6a4c, 0xa04a34, 0x2f7a68, 0x7a4a62, 0xb88a3c, 0x4f86a0, 0x5f7a48] as const;
 export const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
+
+/** Paint of the house, or what a tenant had left over. */
+export const ownPaint = (f: Block, r: (k: number) => number): number => (r(60) < 0.35 ? f.paint : pick(PAINTS, r(61)));
 
 /** How the glass of an opening looks tonight. */
 export const lookOf = (o: Home, f: Block) => ({ frame: frameOf(o, pick(FRAMES, f.rnd(53))), seed: litness(o), wear: 0.35 + 0.6 * o.tenant.neglect });
@@ -91,7 +95,7 @@ export function boxed(w: MeshWriter, c: WallCtx, o: Home, a: Act, f: Block): voi
   const y = h.y0 + 0.3 + 0.36 * a.r(25);
   const mat = pick(SHEETS, a.r(26));
   w.push().translate(0, 0, o.z);
-  w.stream('core').surface(mat, mat === Mat.corrugated ? mixColor(f.paint, DUST, 0.3 + 0.4 * a.r(27)) : 0xa7a294, { wear: 0.85 });
+  w.stream('core').surface(mat, mat === Mat.corrugated ? mixColor(ownPaint(f, a.r), DUST, 0.1 + 0.4 * a.r(27)) : 0xa7a294, { wear: 0.85 });
   w.box(h.x0, h.y0, 0, h.x1, y, reach, 'kt').box(h.x0, h.y1 - 0.12, 0, h.x1, h.y1, reach, 'ktb');
   const [p, q] = [h.x0 - 0.06, h.x1 + 0.06];
   w.quad([p, h.y1, reach + 0.1], [q, h.y1, reach + 0.1], [q, h.y1 + 0.14, 0], [p, h.y1 + 0.14, 0]).rect(p, h.y1 - 0.02, q, h.y1, reach + 0.1);

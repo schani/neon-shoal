@@ -3,7 +3,7 @@ import { doorLight, face as shining, tubeLight } from '../common';
 import { clad } from './clad';
 import { cones, kit, lineColor, seam } from './gear';
 import { cast, dark, lit, metal, stone } from './look';
-import { mark, word } from './mark';
+import { word } from './mark';
 import type { Front } from './shaft';
 import { boss, cheek, louvres, shelf, washed } from './solids';
 
@@ -70,7 +70,6 @@ export function nameWall(w: MeshWriter, f: Front, x0: number, x1: number, y1: nu
   for (let i = 1; i < slabs; i++) w.rect(x0 + (wide * i) / slabs - 0.006, 0, x0 + (wide * i) / slabs + 0.006, y1, z + 0.003);
   w.rect(x0, 1.2, x1, 1.212, z + 0.003).stream('core');
   word(w, f, (x0 + x1) / 2, foot, tall, wide * 0.72, z + 0.055);
-  if (wide > 2.6 && foot > 1.9 && r(3) < 0.6) mark(w, f, (x0 + x1) / 2, foot - 1.15, 0.8, z, false);
   shining(w, x0 + wide * 0.2, foot, x1 - wide * 0.2, foot + tall, z + 0.12, color, 0.06, 1, { shadow: 0.3 });
 }
 
