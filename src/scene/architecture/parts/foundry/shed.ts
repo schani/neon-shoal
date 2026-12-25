@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { band, bulb, doorUnit, face, type Hole, holedWall, louvre, shutter, streetClutter, windowUnit } from '../common';
-import { beam } from '../spire/facade';
+import { beam } from '../spire/solids';
 import { type Panel, rail, sweep } from '../spire/outline';
 import { catwalkLevel, gauge, hazard, isFoundry, MOLTEN, notice, numeral, sheet, SODIUM, sodiumLamp, steel } from './look';
 import { pipeRack, riserMain } from './pipes';

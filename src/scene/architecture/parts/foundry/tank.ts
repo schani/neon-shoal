@@ -2,7 +2,7 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoomCtx, RoofCtx, WallCtx } from '../../context';
 import { gauge, hazard, isFoundry, MOLTEN, notice, numeral, pipe, SODIUM, sodiumLamp, steel, valve } from './look';
-import { beam } from '../spire/facade';
+import { beam } from '../spire/solids';
 import { arc } from '../spire/outline';
 import { bulb } from '../common';
 
