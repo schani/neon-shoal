@@ -2,7 +2,7 @@ import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, type P
 import { exp, float, Fn, fract, If, int, ivec3, localId, log, Loop, mix, Return, smoothstep, texture3D, textureStore, uniform, uvec3, vec2, vec3, vec4, workgroupId } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
-import type { N } from '../nodes';
+import { finite, type N } from '../nodes';
 import { SKY } from '../sky/skyState';
 import { airTint, baseDensity, phase } from './air';
 
@@ -132,7 +132,7 @@ export class Froxels {
       const lamps: N = gi.lamps.air(pos, ray, away.length().mul(CELL_WIDTH).max(0.3));
       const out: N = vec4(light.rgb.add(beam).add(lamps).mul(airTint).mul(sigma), sigma);
       const past = before(seen);
-      textureStore(this.fresh, uvec3(id), mix(out, past.old, past.known.select(float(0.88), float(0))));
+      textureStore(this.fresh, uvec3(id), finite(mix(out, past.old, past.known.select(float(0.88), float(0)))));
     })()
       .computeKernel([4, 4, 4])
       .setName('fog.inject');

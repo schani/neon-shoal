@@ -8,7 +8,7 @@ import { G } from '../globals';
 import type { N } from '../nodes';
 import { airLamps, bodyLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
 import { LampShadows } from './lampShadows';
-import { type Light, LIFT, NIT } from './light';
+import { type Light, LIFT, NIT, sound } from './light';
 import { LightGrid } from './lightGrid';
 import { Veils } from './veils';
 
@@ -96,7 +96,8 @@ export class Lights {
   }
 
   /** Replace the lights of one group (a city chunk or a set-piece). Empty removes it. Lights keep their identity between calls. */
-  set(group: string, lights: readonly Light[]): void {
+  set(group: string, all: readonly Light[]): void {
+    const lights = sound(all, group);
     const next = new Set(lights);
     for (const l of this.groups.get(group) ?? []) if (!next.has(l)) this.drop(l);
     for (const l of next) if (!this.ids.has(l)) this.take(l);
@@ -126,7 +127,7 @@ export class Lights {
   }
 
   update(dt: number, camera: PerspectiveCamera): void {
-    const moving = [...this.floating, ...this.dynamic].slice(0, MAX_MOVING);
+    const moving = sound([...this.floating, ...this.dynamic], 'moving').slice(0, MAX_MOVING);
     moving.forEach((l, id) => this.pack(id, l));
     if (moving.length) this.touch(0, moving.length * LAMP_STRIDE * 4);
     this.grid.move(moving);

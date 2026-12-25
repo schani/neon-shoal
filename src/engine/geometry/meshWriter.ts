@@ -758,6 +758,8 @@ export class MeshWriter {
     const [r, g, b] = linear(opt.color);
     const area = kind === 'rect' || kind === 'tube';
     const { power, angle = 0.9, w = area ? 1 : 0.15, h = kind === 'tube' ? 0.03 : 1, mode = 1, shadow = kind === 'spot' ? 0.5 : 0 } = opt;
+    // A wall too narrow for its sign or window.
+    if (area && !(w > 0 && h > 0)) return this;
     const range = opt.range ?? usefulRange(peakIntensity({ kind, r: r * power, g: g * power, b: b * power, w, h }));
     const dir = this.axis(opt.dir ?? (kind === 'rect' ? [0, 0, 1] : [0, -1, 0]));
     const along = this.axis(opt.along ?? [1, 0, 0]);

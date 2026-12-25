@@ -4,6 +4,7 @@ import type { Emitter } from '../geometry/meshWriter';
 import { G } from '../globals';
 import type { N } from '../nodes';
 import { GlowField } from './glowField';
+import { sound } from '../lights/light';
 import { Lights } from '../lights/lights';
 import { aroundBrick, BRICK, BRICK_COUNT, brickOf, BRICKS_X, BRICKS_Y, VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
 import { Jobs } from './jobs';
@@ -89,7 +90,8 @@ export class RadianceVolume {
   }
 
   /** Upload touched voxels and replace all emitters. Lamps join in by themselves. */
-  commit(own: readonly Emitter[]): void {
+  commit(all: readonly Emitter[]): void {
+    const own = sound(all, 'emitters of the city');
     const emitters = [...own, ...this.lamps.emitters()];
     const { changed, solids } = this.field.commit(emitters);
     this.lamps.invalidate(boxes(solids));
@@ -116,7 +118,7 @@ export class RadianceVolume {
 
   /** Lights that move every frame (vehicles, drones, lightning). At most 64 are used. */
   setDynamicEmitters(emitters: readonly Emitter[]): void {
-    this.movers = emitters;
+    this.movers = sound(emitters, 'moving emitters');
   }
 
   update(dt: number): void {

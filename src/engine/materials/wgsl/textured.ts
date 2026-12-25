@@ -106,19 +106,22 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
   // Water: soaked pores, a film over the grain, puddles in the lows, rivulets on tight walls.
   let sky = select(clamp(0.5 + 0.35 * streak + 0.3 * e.rain, 0.0, 1.0), 1.0, up > 0.6) * smoothstep(-0.5, 0.1, up) * mix(select(0.0, 0.4, up > 0.75), 1.0, f.open); let wet = e.wet * sky; let soak = wet * k.porous; var f0 = mix(vec3f(0.04), alb, metal);
   alb *= mix(vec3f(1), pow(clamp(alb, vec3f(0.0), vec3f(1.0)), vec3f(0.16)) * 0.9, soak);
-  var film = select(wet * mix(0.72, 0.62, k.porous), 1.0 - exp(-wet * 4.0), up > 0.75); var level_ = 0.0;
+  var film = select(wet * mix(0.72, 0.62, k.porous), 1.0 - exp(-wet * 4.0), up > 0.75); var level_ = 0.0; var shore = 0.0;
   if (up > 0.75 && k.soft == 0.0) {
     let basin = textureSampleGrad(noise, samp, f.P.xz / 9.7 + 0.21, f.px.xz / 9.7, f.py.xz / 9.7); let drift = (basin.r - 0.5) * 1.15 + (big.r - 0.5) * 0.8 + (basin.a - 0.5) * 0.12;
     // Modelled ground says through its seed where water gathers: gutters and hollows.
     let sag = select(drift, drift * 0.55 + f.seed * 1.1 - 0.62, f.seed > 0.0);
-    level_ = smoothstep(0.0, 0.16, mix(-0.75, 0.42, wet) + sag - (height - 0.5) * 0.45) * smoothstep(0.75, 0.95, up) * step(0.02, wet);
+    let depth = mix(-0.75, 0.42, wet) + sag - (height - 0.5) * 0.3; let flat_ = smoothstep(0.75, 0.95, up) * step(0.02, wet);
+    level_ = smoothstep(0.0, 0.24, depth) * flat_;
+    // Around a puddle the ground is soaked and gleams before it drowns.
+    shore = smoothstep(-0.3, 0.1, depth) * flat_; film = max(film, shore); alb *= 1.0 - 0.25 * shore * k.porous;
   }
   // Even without a puddle, water stands between the grains and only their tips break it.
-  let tips = smoothstep(0.35, 0.8, height); rough = mix(rough, mix(0.13, 0.2 + 0.12 * tips, k.porous) + (mid.a - 0.5) * 0.08, film); n *= 1.0 - film * 0.5; let keep = (1.0 - film * 0.75) * (1.0 - film * 0.75);
+  let tips = smoothstep(0.35, 0.8, height) * (1.0 - shore * 0.8); rough = mix(rough, mix(0.13, 0.2 + 0.12 * tips, k.porous) + (mid.a - 0.5) * 0.08, film); n *= 1.0 - film * 0.5 - shore * 0.3; let keep = (1.0 - film * 0.75) * (1.0 - film * 0.75);
   if (level_ > 0.0) {
     var ripple = puddleSlope(f.P.xz, f.dist, e.time, e.rain);
     ripple = vec2f(dot(vec3f(ripple.x, 0.0, ripple.y), f.T), dot(vec3f(ripple.x, 0.0, ripple.y), f.B));
-    n = mix(n, ripple, level_); alb *= 1.0 - 0.5 * level_ * k.porous; rough = mix(rough, 0.025, level_); metal *= 1.0 - level_; ao = mix(ao, f.ao, level_);
+    n = mix(n, ripple, level_); alb *= 1.0 - 0.35 * level_ * k.porous; rough = mix(rough, 0.025, level_); metal *= 1.0 - level_; ao = mix(ao, f.ao, level_);
     if (f.id == ${Mat.asphalt} || f.id == ${Mat.crackedAsphalt}) { let oil = smoothstep(0.7, 0.85, big.b + (mid.a - 0.5) * 0.2) * level_; f0 = mix(f0, oilFilm(big.r + mid.a * 0.35, nv) * 0.09, oil * 0.6); }
   } else if (k.porous < 0.3 && abs(up) < 0.5 && wet > 0.05 && k.soft == 0.0 && f.dist < 20.0) {
     // Trickles that wander down with a heavy head and a thinning tail, and the beads they leave between them.
