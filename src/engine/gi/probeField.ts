@@ -1,15 +1,15 @@
 import { HalfFloatType, Storage3DTexture, StorageBufferAttribute, Vector4 } from 'three/webgpu';
-import { Break, cos, cross, float, Fn, hash, If, int, ivec3, localId, Loop, mix, sin, storage, texture3D, textureStore, uint, uniform, uniformArray, uvec3, vec3, vec4 } from 'three/tsl';
+import { Break, cos, cross, float, Fn, hash, If, int, ivec3, localId, Loop, mix, sin, storage, texture3D, texture3DLoad, textureStore, uint, uniform, uniformArray, uvec3, vec3, vec4 } from 'three/tsl';
 import type { Emitter } from '../geometry/meshWriter';
 import { G } from '../globals';
 import type { N } from '../nodes';
 import { PROBE, PROBE_COUNT, PROBES_X, PROBES_Y, PROBES_Z, VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
 import { brickIndex, type Jobs, kernel } from './jobs';
-import { dimmed, EMIT, type LightTree } from './lightTree';
+import { dimmed, type LightTree } from './lightTree';
 import { shIrradiance } from './sh';
 import { openAir, skyIrradiance, skyRadiance } from './skylight';
 import type { SunMap } from './sunMap';
-import { punch, type VoxelField } from './voxelField';
+import { EMIT, type VoxelField } from './voxelField';
 
 const RAYS = 16;
 /** vec4 per probe: bounced SH × 3, emitted SH × 3 at full night, then (age, usable, openness, share of emission that ignores the hour). */
@@ -18,7 +18,7 @@ export const MAX_DYNAMIC = 64;
 /** Metres beyond which moving lights have no effect. */
 export const DYNAMIC_RANGE = 11;
 /** How much more the air shows neon than physics allows. */
-const HAZE_NEON = 1.5;
+const HAZE_NEON = 1;
 
 /**
  * Irradiance volume. Emitters reach probes through the light tree, noise-free; bounces, sun-lit walls and
@@ -29,6 +29,8 @@ export class ProbeField {
   private readonly atlas = new Storage3DTexture(PROBES_X * 3, PROBES_Y, PROBES_Z);
   /** Light for the air: mean radiance, and openness to the sky in alpha. */
   private readonly haze = new Storage3DTexture(PROBES_X, PROBES_Y, PROBES_Z);
+  /** Direct light of lamps / π on each voxel of a wall, refreshed along with the glow. Spares the rays a walk through all lamps. */
+  readonly lampLight = new Storage3DTexture(VOX_X, VOX_Y, VOX_Z);
   private readonly state = new StorageBufferAttribute(PROBE_COUNT * STRIDE, 4);
   private readonly movers = Array.from({ length: MAX_DYNAMIC * 2 }, () => new Vector4());
   private readonly moverNode: N = uniformArray(this.movers, 'vec4');
@@ -42,9 +44,10 @@ export class ProbeField {
     lights: LightTree,
     jobs: Jobs,
   ) {
-    for (const t of [this.atlas, this.haze]) t.type = HalfFloatType;
+    for (const t of [this.atlas, this.haze, this.lampLight]) t.type = HalfFloatType;
     this.atlas.name = 'gi.probes';
     this.haze.name = 'gi.haze';
+    this.lampLight.name = 'gi.lamps';
     this.trace = this.buildTrace(lights, jobs);
     this.resolve = this.buildResolve(jobs);
   }
@@ -54,7 +57,7 @@ export class ProbeField {
     for (let i = 0; i < n; i++) {
       const e = emitters[i]!;
       this.movers[i * 2]!.set((e.x - VOX_MIN[0]) / VOXEL, (e.y - VOX_MIN[1]) / VOXEL, (e.z - VOX_MIN[2]) / VOXEL, e.mode === 1 ? 0 : 1);
-      this.movers[i * 2 + 1]!.set(e.r, e.g, e.b, 0).multiplyScalar(punch(e));
+      this.movers[i * 2 + 1]!.set(e.r, e.g, e.b, 0);
     }
     this.moverCount.value = n;
   }
@@ -115,7 +118,7 @@ export class ProbeField {
                 const edge: N = hit.sub(vec3(cell).add(0.5)).abs().toConst();
                 const n: N = edge.x.greaterThan(edge.y).and(edge.x.greaterThan(edge.z)).select(vec3(1, 0, 0), edge.y.greaterThan(edge.z).select(vec3(0, 1, 0), vec3(0, 0, 1))).mul(dir.sign().negate()).toConst();
                 const world: N = hit.mul(VOXEL).add(vec3(...VOX_MIN)).toConst();
-                light.assign(s.rgb.mul(this.irradiance(world, n).add(this.sunlight(world.add(n.mul(VOXEL * 0.8)), n))));
+                light.assign(s.rgb.mul(this.irradiance(world, n).add(this.sunlight(world.add(n.mul(VOXEL * 0.8)), n)).add(texture3DLoad(this.lampLight, cell).rgb)));
                 Break();
               });
             });
