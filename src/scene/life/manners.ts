@@ -91,7 +91,7 @@ export interface Burden {
   hanging: boolean;
   /** How a hand holds on to the straps they wear, or 0. */
   straps: number;
-  /** Whether they have a raincoat, and something over their ears, if only for the rain. */
+  /** Whether they have a raincoat or a skirt, and something over their ears, if only for the rain. */
   coat: boolean;
   hooded: boolean;
 }
