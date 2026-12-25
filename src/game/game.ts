@@ -228,8 +228,8 @@ export class Game implements GameApi {
     const wide = this.aspect > 1.2;
     const [u, v] = [wide ? -13.5 : 0, -33];
     const [cos, sin] = [Math.cos(TITLE_YAW), Math.sin(TITLE_YAW)];
-    orbit.target.set(u * cos + v * sin, wide ? 35 : 28, v * cos - u * sin);
-    Object.assign(orbit, { yaw: TITLE_YAW, pitch: 0.01, distance: wide ? 66 : 95, tele: 1, drift: this.view.settings.reducedMotion ? 0 : DRIFT.title });
+    orbit.target.set(u * cos + v * sin, 38, v * cos - u * sin);
+    Object.assign(orbit, { yaw: TITLE_YAW, pitch: 0.01, distance: wide ? 95 : 135, tele: 1, drift: this.view.settings.reducedMotion ? 0 : DRIFT.title });
     orbit.snap();
     this.openSky(20.2, 'drizzle');
   }

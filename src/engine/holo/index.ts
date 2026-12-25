@@ -1,8 +1,8 @@
-import type { Mesh, StorageTexture, Vector3, WebGPURenderer } from 'three/webgpu';
+import type { StorageTexture, Vector3, WebGPURenderer } from 'three/webgpu';
 import type { Engine } from '../engine';
 import type { Fog } from '../fog/fog';
 import { Beam } from './beam';
-import { Figure } from './figure';
+import { Figure, type FigureSpec } from './figure';
 import { GlowPoints } from './glow';
 import { Grass, GrassPatch } from './grass';
 import { KoiSwarm } from './koi';
@@ -41,8 +41,8 @@ export class HoloKit {
     return new Whale(this.fog, this.noise, length, hue);
   }
 
-  figure(height: number, hue: number, ready: (mesh: Mesh) => void): Figure {
-    return new Figure(this.renderer, this.fog, this.noise, height, hue, ready);
+  figure(spec: FigureSpec): Figure {
+    return new Figure(this.renderer, this.fog, this.noise, spec);
   }
 
   beam(length: number, color: number): Beam {
