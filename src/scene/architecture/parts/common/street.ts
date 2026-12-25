@@ -1,7 +1,5 @@
 import { Mat, type MeshWriter, signSlot } from '../../../../engine';
-import type { StyleId, Swatch } from '../../../../model';
-import { CORNERS, stack } from './clutter';
-import { at } from './frames';
+import { stack } from './clutter';
 
 /*
  * Set dressing. Everything stands at (x, y, z) with its back towards -z, so against a wall z = 0 works.
@@ -45,30 +43,5 @@ export function noren(w: MeshWriter, x0: number, x1: number, y: number, drop: nu
     const [ua, ub] = [u0 + ((u1 - u0) * i) / n, u0 + ((u1 - u0) * (i + 1)) / n];
     w.quad([a, y - drop, z + swing], [b, y - drop, z + swing], [b, y, z], [a, y, z], [ua, v0, ub, v1]);
     w.quad([b, y - drop, z + swing - 0.004], [a, y - drop, z + swing - 0.004], [a, y, z - 0.004], [b, y, z - 0.004], [ub, v0, ua, v1]);
-  }
-}
-
-export interface ClutterLook {
-  swatch: Swatch;
-  rnd: (i: number) => number;
-  style?: StyleId;
-}
-
-/** Fill free stretches [x0, x1] at the foot of a wall with things people leave there. Nothing reaches further than 1.1 m. */
-export function streetClutter(w: MeshWriter, spans: readonly (readonly [number, number])[], { rnd, style = 0 }: ClutterLook, density = 0.7): void {
-  const kinds = CORNERS[style].filter((k) => k.deep <= 1.1);
-  let i = 0;
-  for (const [a, b] of spans) {
-    let x = a + 0.1;
-    while (x < b - 1.2) {
-      const salt = 100 + i++ * 60;
-      const kind = kinds[Math.floor(rnd(salt) * kinds.length)];
-      if (!kind || rnd(salt + 1) > density || x + kind.wide > b) {
-        x += 0.9;
-        continue;
-      }
-      at(w, x, 0, 0, 0, () => kind.draw(w, (k) => rnd(salt + 2 + k)));
-      x += kind.wide + 0.5;
-    }
   }
 }

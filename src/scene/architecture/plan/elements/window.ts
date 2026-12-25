@@ -31,11 +31,8 @@ export interface WindowLook {
 }
 
 const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
-/** Raised a little, so that more than half of the homes are dark. */
-const waking = (r: number): number => r * r * 0.25 + r * 0.75;
-
-/** What the lamp behind an opening does. */
-export const litness = (o: Opening): number => (o.tenant.kind === 'gone' ? 0.02 + 0.1 * o.r(30) : waking(Math.max(0, Math.min(1, o.tenant.lit * 0.75 + o.r(30) * 0.25))));
+/** What the lamp behind an opening does. A household is up or asleep, but for one room in five. */
+export const litness = (o: Opening): number => (o.tenant.kind === 'gone' ? 0.02 + 0.1 * o.r(30) : o.r(38) < 0.2 ? o.r(30) : Math.max(0, Math.min(1, o.tenant.lit + 0.08 * (o.r(30) - 0.5))));
 
 /** Frame as this tenant has it: a third of them were replaced, in whatever was sold that year. */
 export const frameOf = (o: Opening, usual: number): number => {

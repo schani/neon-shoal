@@ -255,7 +255,7 @@
 }
 
 [data-state='waiting'] .portrait {
-  filter: brightness(0) invert(0.32);
+  filter: grayscale(1) brightness(0.3) blur(2px);
 }
 
 [data-state='waiting'] strong {

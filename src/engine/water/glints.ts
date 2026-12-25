@@ -14,7 +14,8 @@ export const glitter: N = F(([xz, view, lamp, slope, variance, pixel, light]: N[
   const half: N = view.add(lamp).normalize().toVar();
   // Slope a facet needs to throw the light at us, relative to the wave it sits on.
   const miss: N = half.xz.negate().div(half.y.max(0.05)).sub(slope).toVar();
-  const axis: N = variance.mul(0.5).max(0.0004).toVar();
+  // The breeze always leaves capillary ripples, which carry the path out towards the horizon.
+  const axis: N = variance.mul(0.5).add(0.003).toVar();
   const crowd = (s: N): N => exp(miss.dot(miss).div(s.mul(-2))).div(s.mul(Math.PI * 2));
   const fresnel: N = float(1).sub(view.dot(half).clamp(0, 1)).pow(5).mul(0.98).add(0.02);
   const mirror: N = fresnel.div(view.y.max(0.12).mul(4).mul(half.y.max(0.2).pow(4))).toVar();

@@ -171,7 +171,8 @@ function over(w: MeshWriter, c: WallCtx, { block: f, head, fronts }: Frontage): 
       if (tone === last) tone = (tone + 2) % tones.length;
       last = tone;
       const color = mixColor(tones[tone]!, 0x7a766c, 0.2);
-      if (h.trade !== 'hatch' && k < 0.55) canvasAwning(w, h.x0 - 0.1, h.x1 + 0.1, top + 0.06 + 0.1 * own(h, 30), 0.65 + 0.5 * own(h, 31), 0.12 + 0.2 * own(h, 32), color, 0.9);
+      const drop = 0.07 + 0.11 * own(h, 32);
+      if (h.trade !== 'hatch' && k < 0.55) canvasAwning(w, h.x0 - 0.1, h.x1 + 0.1, Math.max(top + 0.06 + 0.1 * own(h, 30), 2.57 + drop), 0.65 + 0.5 * own(h, 31), drop, color, 0.9);
       else if (h.trade !== 'hatch' && k < 0.75) hood(w, h.x0 - 0.05, h.x1 + 0.05, top + 0.2, 0.7, 0.24, Mat.corrugated, color);
       board(h, top + 0.3, 0.05, 0.46);
     }

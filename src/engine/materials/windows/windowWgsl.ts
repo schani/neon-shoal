@@ -132,7 +132,7 @@ fn windowPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, pa
   let always = step(0.004, f.glow); var on = max(always, smoothstep(0.0, 0.004, e.lit - (1.0 - f.seed)));
   on *= mix(1.0, 0.3 + 0.7 * step(0.35, cH1(floor(e.time * 4.0) + f.seed * 77.0)) * step(0.25, cH1(floor(e.time * 1.3) + f.seed * 13.0)), f.restless);
   // A few rooms are bright, most are lit by one lamp in a corner or the next room.
-  var power = mix(0.12, 1.5, pow(fract(h.y * 5.7 + g.x), 2.6)) * (1.0 + 2.0 * f.glow) * mix(0.6, 1.0, e.night); var lamp = lampTint(fract(h.w * 3.1 + g.z));
+  var power = mix(0.4, 1.9, pow(fract(h.y * 5.7 + g.x), 1.8)) * (1.0 + 2.0 * f.glow) * mix(0.6, 1.0, e.night); var lamp = lampTint(fract(h.w * 3.1 + g.z));
   let tv = step(0.9, fract(g.w * 9.7)) * on; let beat = e.time * 2.2 + h.x * 90.0; let cut = 0.35 + 0.65 * mix(cH1(floor(beat)), cH1(floor(beat) + 1.0), smoothstep(0.75, 1.0, fract(beat))) + 0.08 * sin(e.time * 23.0);
   lamp = mix(lamp, mix(vec3f(0.35, 0.55, 1.0), vec3f(0.6, 0.62, 1.0), cH1(floor(beat * 0.5))), tv * 0.85); power *= mix(1.0, cut * 0.9, tv);
 
@@ -273,7 +273,10 @@ fn curtainWall(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, p
     } else {
       // Recessed fittings in rows, and their sheen on the floor.
       let grid = abs(fract(q.xz / vec2f(1.8, 2.4) + vec2f(0.5, 0.3)) - 0.5) * vec2f(1.8, 2.4); let dead = step(cHash(floor(q.xz / vec2f(1.8, 2.4) + vec2f(0.5, 0.3)) + story), 0.93); let a = max(far, 0.004); let lampFace = smoothstep(a, -a, grid.x - 0.15) * smoothstep(a, -a, grid.y - 0.6) * min(1.0, 0.3 / a) * dead;
-      if (up) { let seam = max(cBar((fract(q.x / 0.6 + 0.5) - 0.5) * 0.6, 0.015, far), cBar((fract(q.z / 0.6 + 0.5) - 0.5) * 0.6, 0.015, far)); c = vec3f(0.16) * (1.0 - 0.4 * seam) + 9.0 * lampFace; } else { c = vec3f(0.035, 0.036, 0.04) + 0.12 * lampFace; }
+      if (up) { let seam = max(cBar((fract(q.x / 0.6 + 0.5) - 0.5) * 0.6, 0.015, far), cBar((fract(q.z / 0.6 + 0.5) - 0.5) * 0.6, 0.015, far)); c = vec3f(0.16) * (1.0 - 0.4 * seam) + 9.0 * lampFace; } else {
+        // Desks in rows on grey carpet: what a lit floor shows to anyone above it.
+        let island = q.xz / vec2f(3.6, 2.4); let at = abs(fract(island) - 0.5); let desk = step(at.x, 0.36) * step(at.y, 0.3) * step(0.12, cHash(floor(island) + story)); c = mix(vec3f(0.07, 0.072, 0.08), vec3f(0.3, 0.28, 0.25), desk) + 0.12 * lampFace;
+      }
     }
     let blind = step(0.7, b.z) * step(1.0 - 0.8 * cH1(module_ * 3.1 + story), (y - 0.62) / 2.78); let slat = fract(y / 0.05); c = mix(c, vec3f(0.2) * mix(0.8, 0.5 + 0.6 * slat, smoothstep(0.03, 0.008, px)), blind * 0.9); front = vec3f(0.012) + blind * 0.05;
   }

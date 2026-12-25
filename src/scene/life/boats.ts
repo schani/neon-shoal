@@ -156,7 +156,7 @@ export class Boats {
     this.moving.splice(0, this.moving.length, ...next);
   }
 
-  /** Tie boats up along piers, then along quays with room. Same spot, same boat. */
+  /** Tie boats up along piers, then along quays with room; low ones at the first quays. Same spot, same boat. */
   private moor(tier: number, places: readonly Anchor[], berths: readonly StreetAnchor[]): void {
     const { town } = this;
     const { quads, verts, neighbors, cellCount } = town.grid;
@@ -183,7 +183,7 @@ export class Boats {
     const before = new Map(this.moored.map((b) => [b.s, b]));
     const next: Boat[] = [];
     for (const s of spots.slice(0, MOORED)) {
-      const b = before.get(s.id) ?? this.make(hash(s.id, 8) < 0.72 ? 'sampan' : 'waterTaxi', hash(s.id, 4), null);
+      const b = before.get(s.id) ?? this.make(s.id < 0 || hash(s.id, 8) < 0.72 ? 'sampan' : 'waterTaxi', hash(s.id, 4), null);
       if (!b) break;
       before.delete(s.id);
       // Somebody left a lamp burning on every other one.

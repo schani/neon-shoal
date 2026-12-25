@@ -106,39 +106,55 @@
       cpu.clear();
       const f = await probe.frame(step);
       f.systems = Object.fromEntries(cpu);
+      f.crowd = await probe.crowd();
       out.push(f);
     }
     return out;
   };
 
-  /** Sum equal passes within a frame, then take each one's lower quartile over all frames, where other users of the GPU disturb least. */
-  const byPass = (frames) => {
+  /** Mean without the tenth at either end. */
+  const mean = (a) => {
+    const cut = Math.floor(a.length / 10);
+    const kept = sorted(a).slice(cut, a.length - cut);
+    return kept.reduce((s, v) => s + v, 0) / kept.length;
+  };
+  /**
+   * Equal passes of a frame together, as if nobody else used the GPU: what is left without the waiting, over how many times
+   * longer work takes. Of passes shorter than the waiting nothing would be left: there the luckiest tenth had no company.
+   */
+  const byPass = (frames, crowd) => {
     const all = new Map();
     frames.forEach((f, i) => {
       for (const p of f.passes) {
-        const e = all.get(p.name) ?? all.set(p.name, { ms: new Float64Array(frames.length), times: 0, draws: 0 }).get(p.name);
+        const e = all.get(p.name) ?? all.set(p.name, { ms: new Float64Array(frames.length), each: [], kind: p.kind }).get(p.name);
         e.ms[i] += p.ms ?? 0;
-        e.times++;
-        e.draws += p.draws;
+        e.each.push(p.ms ?? 0);
       }
     });
     return [...all]
-      .map(([name, e]) => ({ name, ms: at(e.ms, 0.25), mean: e.ms.reduce((s, v) => s + v, 0) / frames.length, times: e.times / frames.length, draws: e.draws / frames.length }))
-      .sort((a, b) => b.mean - a.mean);
+      .map(([name, e]) => {
+        const times = e.each.length / frames.length;
+        return { name, times, ms: Math.max((mean(e.ms) - (e.kind === 'render' ? times * crowd.wait : 0)) / crowd[e.kind], at(e.each, 0.1) * times) };
+      })
+      .sort((a, b) => b.ms - a.ms);
   };
   const systems = (frames) => {
     const names = new Set(frames.flatMap((f) => Object.keys(f.systems)));
     return Object.fromEntries([...names].map((k) => [k, at(frames.map((f) => f.systems[k] ?? 0), 0.5)]).sort((a, b) => b[1] - a[1]));
   };
-  const summary = (frames) => ({
-    gpu: spread(frames.map((f) => f.gpu)),
-    gpuLow: at(frames.map((f) => f.gpu), 0.1),
-    cpu: spread(frames.map((f) => f.cpu)),
-    systems: systems(frames),
-    uploaded: at(frames.map((f) => f.uploaded), 0.5),
-    pipelines: frames.flatMap((f) => f.pipelines),
-    passes: byPass(frames),
-  });
+  const summary = (frames) => {
+    const crowd = Object.fromEntries(['compute', 'render', 'wait'].map((k) => [k, mean(frames.map((f) => f.crowd[k]))]));
+    const passes = byPass(frames, crowd);
+    return {
+      crowd,
+      gpu: passes.reduce((s, p) => s + p.ms, 0),
+      cpu: spread(frames.map((f) => f.cpu)),
+      systems: systems(frames),
+      uploaded: at(frames.map((f) => f.uploaded), 0.5),
+      pipelines: frames.flatMap((f) => f.pipelines),
+      passes,
+    };
+  };
   const counts = async () => {
     // Two frames, because the sea is mirrored every other one.
     const passes = [...(await probe.frame(step, { count: true })).passes, ...(await probe.frame(step, { count: true })).passes];
