@@ -2,7 +2,7 @@ import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { hash, type Town } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
 import { massOf, type MassingRule } from '../../plan';
-import { type Building, type Choices, choose, type Hole, holedWall, mixColor, shade, type Tier, tierOf } from '../common';
+import { apart, type Building, type Choices, choose, type Hole, holedWall, mixColor, shade, type Tier, tierOf } from '../common';
 
 export interface Skin {
   mat: MatId;
@@ -120,11 +120,12 @@ export function lotOf(c: RoomCtx): Lot {
   const tower = (TOWERS as readonly Kind[]).includes(kind);
   const base = PALETTES[era ? Math.floor(rnd(1) * PALETTES.length) : c.hue]!;
   const own = WALLS[kind];
-  const main = own ? pick(own, rnd(2)) : base.main;
+  const draw = (k: number) => (era ? rnd(k) : apart(c.town.grid, c.cell, k));
+  const main = own ? pick(own, draw(2)) : base.main;
   return {
     ...base,
     ...house,
-    ...(tower ? { second: pick(FLANKS, rnd(6)) } : {}),
+    ...(tower ? { second: pick(FLANKS, draw(6)) } : {}),
     main: own && kind !== 'tin' ? { ...main, color: mixColor(main.color, base.main.color === 0xffffff ? 0x8a8278 : base.main.color, 0.12 + 0.2 * rnd(3)) } : main,
     timber: shade(base.timber, (rnd(4) - 0.5) * 0.2),
     framed: kind === 'row' || kind === 'inn' || kind === 'lattice' || kind === 'boxes',

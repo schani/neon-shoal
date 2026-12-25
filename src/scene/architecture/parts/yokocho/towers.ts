@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, did, type EventRule, type Feature, type FeatureRule, lerp, litness, type Rules, type Slice, type ZoneRule } from '../../plan';
-import { barsUp, batten, bulb, type Choices, FLUORESCENT, glazing, mixColor, nook, roomBehind, shade, signSeed, signStack, TUNGSTEN, wallSign } from '../common';
+import { barsUp, batten, bulb, type Choices, FLUORESCENT, glazing, mixColor, nook, roomBehind, shade, signCase, signSeed, signStack, TUNGSTEN, wallSign } from '../common';
 import { ledge } from '../common/ledges';
 import { type Lot, pick, type Tower } from './house';
 import type { Room } from './rooms';
@@ -34,7 +34,7 @@ const HUNG: readonly FeatureRule<Light>[] = [
 ];
 const HOMELY = ['futon', 'tin', 'pots', 'blind', 'rail', 'painted', 'meters'];
 /** Nobody airs a bed above a bar. */
-const TENANTS: readonly EventRule<Light>[] = EVENTS.filter((e) => !HOMELY.includes(e.what));
+const TENANTS: readonly EventRule<Light>[] = EVENTS.filter((e) => !HOMELY.includes(e.what)).map((e) => (e.what === 'lamp' ? { ...e, weight: 0.7 } : e));
 
 const tower = (middle: Choices<ZoneRule<Light>>, features: readonly FeatureRule<Light>[] = [], more: Partial<Rules<Light>> = {}): Rules<Light> =>
   family(middle, [...features, ...HUNG], { zones: { middle, top: CROWNS, side: FLANKS, rear: BACKS }, events: TENANTS, steady: 0.86, altered: 0.42, added: [0.4, 0.62], ...more });
@@ -186,7 +186,11 @@ export function directory(w: MeshWriter, c: WallCtx, lot: Lot): void {
   const left = c.wall.left !== 'concave' && (c.wall.right === 'concave' || lot.rnd(24) < 0.5);
   if (!left && c.wall.right === 'concave') return;
   const floors = Math.min(lot.to - c.level + 1, 3);
-  signStack(w, signSeed(c, e * 31 + c.level), left ? 0.2 : c.w - 0.2, 0.25, floors * c.h - 0.5, Math.min(1.35, c.opposite * 0.22), c.swatch.neon, 0.05);
+  const [seed, x, reach] = [signSeed(c, e * 31 + c.level), left ? 0.2 : c.w - 0.2, Math.min(1.35, c.opposite * 0.22)];
+  const top = floors * c.h - 0.5;
+  // One case for the whole house, or a blade from each tenant, or both.
+  const tall = c.frnd(e, 560 + c.level) < 0.5 ? signCase(w, seed, x, 0.3, Math.min(Math.floor((top - 0.3) / 0.36), 5 + Math.floor(6 * lot.rnd(26))), reach * (0.85 + 0.3 * lot.rnd(27)), 0.05, { tags: ['food', 'drink', 'play', 'health', 'stay'] }) + 0.3 : 0;
+  if (top - tall > 1.2) signStack(w, (seed + 0.31) % 1, x, 0.25 + tall, top, reach, c.swatch.neon, 0.05);
 }
 
 /** Edges of the slabs, where this builder let them show. */

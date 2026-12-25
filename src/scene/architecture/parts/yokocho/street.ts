@@ -33,6 +33,7 @@ import {
   wire,
 } from '../common';
 import { type Cover, noren, pent } from './eaves';
+import { lanternRow } from './hung';
 import { casing, houses, type Lot, lotOf, type Parcel, REVEAL, shell, timbers } from './house';
 
 type Trade = 'counter' | 'sliding' | 'bar' | 'shut' | 'back' | 'stairs' | 'kiosk' | 'glass';
@@ -85,7 +86,7 @@ export function street(w: MeshWriter, c: WallCtx): void {
   let last: Cover | null = null;
   for (const f of fronts) {
     FRONTS[f.trade](w, c, f, timber, lot.paint);
-    last = canopy(w, c, f, timber, narrow, last);
+    last = canopy(w, c, f, lot, narrow, last);
   }
   const y = 2.86;
   if (c.crnd(41) < 0.85) cableRun(w, [[-c.ml * 0.07, y, 0.07], [c.w * (0.3 + 0.4 * c.frnd(e, 42)), y - 0.06, 0.07], [c.w + c.mr * 0.07, y, 0.07]], 4, c.crnd(43));
@@ -359,8 +360,9 @@ function clutter(w: MeshWriter, c: WallCtx, h: Parcel, door: Hole | null): void 
 }
 
 /** The front's own little roof, its lanterns, its name. */
-function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, timber: number, narrow: boolean, last: Cover | null): Cover | null {
+function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, lot: Lot, narrow: boolean, last: Cover | null): Cover | null {
   const r = h.r;
+  const { timber } = lot;
   const z = Math.max(0, h.z);
   const awake = trade === 'counter' || trade === 'sliding' || trade === 'stairs';
   const m = (h.x0 + h.x1) / 2;
@@ -372,7 +374,8 @@ function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, timber: n
   const [a, b] = [h.x0 + 0.05 + 0.15 * r(90), h.x1 - 0.05 - 0.15 * r(91)];
   if (cover) pent(w, a, b, y, reach, drop, cover, cover === 'tiles' ? 0x6a6e72 : cover === 'tin' ? (r(83) < 0.5 ? 0xffffff : 0x6f7a74) : mixColor(DYES[Math.floor(r(84) * DYES.length)]!, 0x807868, 0.25), timber, r(83), z);
   const under = cover ? y - drop - 0.1 : HEAD + 0.35;
-  if (awake && !narrow) {
+  if (cover && !narrow && trade !== 'shut' && r(109) < 0.42) lanternRow(w, a + 0.08, b - 0.08, y - drop + 0.02, z + reach + 0.06, (k) => r(200 + k), lot, true);
+  else if (awake && !narrow) {
     const n = 1 + Math.floor(r(85) * 2.4);
     const color = r(86) < 0.62 ? RED : 0xffcf94;
     for (let i = 0; i < n; i++) {
