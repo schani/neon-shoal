@@ -4,6 +4,7 @@ import { LAYER_REFLECT } from '../layers';
 import { gpuDevice } from '../materials/bake';
 import type { FieldLens } from '../materials/fieldLens';
 import type { PartAnim } from '../materials/partAnim';
+import type { DepthGrid } from '../scene-gpu/depthGrid';
 import type { SceneView, Views } from '../scene-gpu/views';
 import { PictureQueue } from '../textures/pictureQueue';
 import type { Roofs } from '../weather/roofs';
@@ -33,6 +34,7 @@ export class Props {
     private readonly renderer: WebGPURenderer,
     scene: Scene,
     views: Views,
+    depths: DepthGrid,
     gi: RadianceVolume,
     anim: PartAnim,
     lens: FieldLens,
@@ -40,7 +42,7 @@ export class Props {
   ) {
     this.library = new PropLibrary(renderer);
     this.library.onLoad = () => this.onChange();
-    this.cull = new PropCull(this.library, this.instances);
+    this.cull = new PropCull(this.library, this.instances, depths);
     this.meshes = STREAMS.map((stream) => {
       const g = new BufferGeometry();
       g.setAttribute('packed', this.library.vertices[stream]);

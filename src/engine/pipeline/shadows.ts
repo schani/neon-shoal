@@ -11,6 +11,8 @@ import { bool, cos, float, Fn, If, int, ivec2, Loop, max, normalWorld, positionW
 const DEPTH = 700;
 /** Half the width of the maps of whatever moves, drawn every frame: people one could touch, and the street around them. */
 const MOVERS = [7, 26] as const;
+/** A moon behind clouds. */
+const FAINT = 0.06;
 /** The sun shines through this much of an ear or a sleeve. */
 const THIN = 0.012;
 /** Materials whose far side the light may reach. */
@@ -101,6 +103,8 @@ export class CityShadows {
   private readonly taps: N = uniform(8);
   /** Tangent of the light's angular radius, exaggerated for softness. */
   private readonly softness: N = uniform(0);
+  /** 1 when lamps outshine the light by far, so that nobody sees how soft its shadows are. */
+  private readonly faint: N = uniform(0);
   private clock = 0;
   private readonly refresh: { at: number; cascade: Cascade }[] = [];
   private readonly bounds = { center: new Vector3(0, 20, 0), half: 40 };
@@ -149,6 +153,7 @@ export class CityShadows {
     if (this.wide.dir.angleTo(dir) > 0.004) this.wide.dirty = true;
 
     this.softness.value = MathUtils.lerp(0.009, 0.022, G.night.value);
+    this.faint.value = Math.max(...(G.sunColor.value as Color).toArray()) < FAINT ? 1 : 0;
     const reach = Math.min(60, Math.max(22, eye.distanceTo(focus) * G.lens.value * 0.55));
     const useful = reach < this.bounds.half * 0.7;
     const drift = this.tight.center.distanceTo(focus);
@@ -236,14 +241,18 @@ export class CityShadows {
           return p.xy.add(vec2(cos(a), sin(a)).mul(r).div(size));
         };
         const load = (q: N): N => map.load(ivec2(q.clamp(0, 0.9999).mul(size))).r;
-        Loop(6, ({ i }: N) => {
-          const z: N = load(at(i, 6, search)).toVar();
-          const d: N = p.z.sub(z).mul(DEPTH).toVar();
-          const blocks: N = step(texel.mul(1.5).add(close ? 0.002 : 0.03), d);
-          gap.addAssign(d.mul(blocks));
-          found.addAssign(blocks);
-        });
         const lit: N = float(1).toVar();
+        If(this.faint.greaterThan(0.5), () => {
+          lit.assign(step(p.z.sub(texel.mul(slope.add(1)).mul(2).add(close ? 0.002 : 0.01).div(DEPTH)), load(at(0, 1, 3))));
+        }).Else(() => {
+          Loop(6, ({ i }: N) => {
+            const z: N = load(at(i, 6, search)).toVar();
+            const d: N = p.z.sub(z).mul(DEPTH).toVar();
+            const blocks: N = step(texel.mul(1.5).add(close ? 0.002 : 0.03), d);
+            gap.addAssign(d.mul(blocks));
+            found.addAssign(blocks);
+          });
+        });
         If(found.greaterThan(0), () => {
           const penumbra: N = gap.div(found).mul(this.softness).div(texel).clamp(1.1, 24).toVar();
           const bias: N = penumbra.mul(texel).mul(slope.mul(0.9).add(0.15)).add(close ? 0.002 : 0.01).div(DEPTH);
@@ -266,7 +275,9 @@ export class CityShadows {
       const lit: N = float(1).toVar();
       If(rounded(builder) ? bool(true) : facing.greaterThan(0), () => {
         const q: N = this.tight.coord(world).toVar();
-        const inTight: N = this.tight.info.z.greaterThan(0.5).and(q.xy.sub(0.5).abs().lessThan(0.47).all());
+        // Maps give way to the next wider one dot by dot.
+        const rim: N = float(0.49).sub(noise.y.mul(0.05)).toVar();
+        const inTight: N = this.tight.info.z.greaterThan(0.5).and(q.xy.sub(0.5).abs().lessThan(rim).all());
         If(inTight, () => {
           lit.assign(filtered(this.tight, world, slope, noise));
         }).Else(() => {
@@ -279,7 +290,7 @@ export class CityShadows {
           // Locks of hair are too thin to shade each other with an edge.
           const lift: N | undefined = builder.material?.userData.lift;
           const above: N = lift ? world.add(G.sunDir.mul(lift)).toVar() : world;
-          const inside = (c: Cascade): N => c.coord(above).xy.sub(0.5).abs().lessThan(0.48).all();
+          const inside = (c: Cascade): N => c.coord(above).xy.sub(0.5).abs().lessThan(rim).all();
           If(inside(near), () => {
             lit.mulAssign(filtered(near, above, slope, noise, true));
           }).ElseIf(inside(far), () => {

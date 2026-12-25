@@ -51,6 +51,7 @@ const SKY_DISTANCE = 420;
 export class Water {
   readonly shore: Shore;
   readonly mesh: Mesh;
+  readonly seabed: Seabed;
   private readonly waves: Waves;
   private readonly ripples: Ripples;
   private readonly mirror: PlanarReflection;
@@ -69,7 +70,7 @@ export class Water {
     this.shore = new Shore(renderer);
     this.ripples = new Ripples(renderer, this.shore);
     this.mirror = new PlanarReflection(renderer, scene, this.shore);
-    new Seabed(scene, sky.noise, this.shore);
+    this.seabed = new Seabed(scene, sky.noise, this.shore);
 
     const m = new NodeMaterial();
     m.name = 'sea';

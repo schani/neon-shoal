@@ -1,13 +1,14 @@
 import { CLUSTER, CLUSTER_WORDS, FINE, FREE } from './clusters';
+import { HIDDEN_WGSL } from './hidden.wgsl';
 
 /** Clusters listed per row of the copying dispatch. */
 export const ROW = 256;
 /** Bytes of the View uniform. */
-export const VIEW_BYTES = 144;
+export const VIEW_BYTES = 224;
 /** Words per indirect draw; the arguments of the copying dispatch and the number of clusters follow the draws. */
 export const ARGS = 5;
 
-/** Picks the clusters of one view: level of detail by unit, then frustum, size and facing by cluster. `draws` is the number of streams, `stable` the one drawn in a fixed order. */
+/** Picks the clusters of one view: level of detail by unit, then frustum, size, facing and last frame's depth by cluster. `draws` is the number of streams, `stable` the one drawn in a fixed order. */
 export const pickShader = (draws: number, stable: number): string => /* wgsl */ `
 struct View {
   planes: array<vec4f, 6>,
@@ -19,12 +20,15 @@ struct View {
   clusters: u32,
   tolerance: f32,
   least: f32,
+  lens: vec3f,
+  was: mat4x4f,
 }
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<storage, read> units: array<vec4f>;
 @group(0) @binding(2) var<storage, read> clusters: array<u32>;
 @group(0) @binding(3) var<storage, read_write> args: array<atomic<u32>>;
 @group(0) @binding(4) var<storage, read_write> picked: array<vec2u>;
+@group(0) @binding(5) var<storage, read> depths: array<f32>;
 
 const DISPATCH = ${draws * ARGS}u;
 
@@ -59,6 +63,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
       if (cone.w < 1.0 && dot(ray, cone.xyz) >= cone.w * away + radius) { return; }
     }
   }
+  if (isHidden(view.was, view.lens, centre, radius, &depths)) { return; }
 
   let triangles = ((head >> 24u) & 63u) + 1u;
   var slot = clusters[at + 6u] * 3u;
@@ -69,6 +74,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 }
 
 fn unpack2x16i(v: u32) -> vec2i { return vec2i(i32(v << 16u) >> 16u, i32(v) >> 16u); }
+${HIDDEN_WGSL}
 `;
 
 /** Copies the indices of picked clusters to where each stream's draw reads them. */
