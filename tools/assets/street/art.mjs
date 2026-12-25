@@ -100,13 +100,32 @@ export const packs = [
   pack('sundry', [840, 310, 184, 110], [0.13, 0.08], '#8fb0a8', t('石鹸', 12, 12, 46, '#1f4a44', M) + t('海の泡', 114, 24, 19, '#1f4a44', M) + t('SAVON DE MARÉE', 14, 80, 14, '#1f4a44', B)),
   pack('gear', [0, 370, 200, 110], [0.24, 0.13], '#33404a', t('KEYS 61', 12, 12, 30, '#fff', f('Barlow Condensed') + 'font-weight:700') + svg(200, 110, Array.from({ length: 42 }, (_, i) => `<rect x="${12 + (i % 14) * 12.6}" y="${52 + Math.floor(i / 14) * 15}" width="10.6" height="12.5" rx="2" fill="${i % 9 === 4 ? '#e87a1c' : '#cfd4d0'}"/>`).join(''))),
   pack('gear', [200, 370, 200, 110], [0.22, 0.12], '#efe9da', t('GAME', 12, 10, 32, '#4a3f86', f('Righteous')) + t('CARTRIDGE 32-in-1', 12, 46, 14, '#1c1a18', B) + svg(200, 110, '<g><rect x="118" y="14" width="66" height="78" rx="5" fill="#4a3f86"/><rect x="126" y="22" width="50" height="40" fill="#ffd83a"/><path d="M134 54l10-16 9 10 8-16 10 22z" fill="#d8381c"/></g>') + line(3, 14, 72, 84, '#1c1a18')),
-  // The dial of a radio, a screen gone dark, a phone waking up and the back of a circuit board.
-  pack('dial', [0, 480, 320, 180], [0.3, 0.17], '#3a2c20', `<div class="p" style="inset:8px;background:repeating-linear-gradient(90deg,#1a1410 0 3px,#4a3a2a 3px 6px);right:130px"></div><div style="position:absolute;right:10px;top:10px;width:112px;height:60px;background:#f0dca8"></div>` + t('55 70 90 120 160', -16, 18, 13, '#7a1f1a', B) + t('東京 上海 釜山 香港', -16, 42, 11, '#1c1a18', B) + svg(320, 180, '<path d="M262 12v56" stroke="#d8281c" stroke-width="2"/><g><circle cx="226" cy="124" r="26" fill="#c8b890"/><circle cx="286" cy="124" r="26" fill="#c8b890"/><circle cx="226" cy="124" r="18" fill="#8a7a5a"/><circle cx="286" cy="124" r="18" fill="#8a7a5a"/></g>')),
-  pack('dial', [320, 480, 320, 180], [0.36, 0.2], '#8f9496', svg(320, 180, '<g fill="#2a2c2e"><circle cx="66" cy="112" r="50"/><circle cx="254" cy="112" r="50"/></g><g fill="none" stroke="#5a5e60" stroke-width="3"><circle cx="66" cy="112" r="38"/><circle cx="254" cy="112" r="38"/><circle cx="66" cy="112" r="24"/><circle cx="254" cy="112" r="24"/></g><rect x="124" y="70" width="72" height="50" fill="#1a1c1e"/><rect x="130" y="76" width="60" height="30" fill="#7a5a3a"/><g fill="#2a2c2e">' + Array.from({ length: 6 }, (_, i) => `<rect x="${122 + i * 13}" y="130" width="10" height="16"/>`).join('') + '</g><rect x="14" y="14" width="292" height="34" fill="#c8ccce"/><g fill="#2a2c2e">' + Array.from({ length: 24 }, (_, i) => `<rect x="${150 + i * 6}" y="20" width="1.5" height="10"/>`).join('') + '</g>') + t('MONSOON', 22, 22, 18, '#2a2c2e', f('Audiowide'))),
+  // Telephones: waking up, cracked, unlocked, and one with keys.
   pack('phone', [640, 480, 96, 180], [0.074, 0.15], '#0c0d10', `<div class="p" style="inset:5px;border-radius:8px;background-image:linear-gradient(#0004,#0002),url(pic:bund.jpg)"></div>` + t('23:47', 20, 34, 23, '#fff', f('Barlow Condensed') + 'font-weight:500')),
   pack('phone', [736, 480, 96, 180], [0.074, 0.15], '#101114', `<div class="p" style="inset:5px;border-radius:8px;background:linear-gradient(140deg,#1c2026,#0a0b0d 60%)"></div>` + svg(96, 180, '<path d="M62 5L30 60l14 34-20 81M30 60L5 78" stroke="#8a9098" stroke-width=".8" fill="none"/>')),
   pack('phone', [832, 480, 96, 180], [0.074, 0.15], '#22242a', `<div class="p" style="inset:5px;border-radius:8px;background:#d8e4e0"></div>` + Array.from({ length: 12 }, (_, i) => `<div style="position:absolute;left:${15 + (i % 3) * 24}px;top:${40 + Math.floor(i / 3) * 26}px;width:18px;height:18px;border-radius:5px;background:hsl(${(i * 67) % 360} 55% 50%)"></div>`).join('')),
   pack('phone', [928, 480, 96, 180], [0.05, 0.12], '#c8c4b8', svg(96, 180, '<rect x="12" y="16" width="72" height="56" rx="4" fill="#5a6a4a"/><g fill="#4a4c50">' + Array.from({ length: 12 }, (_, i) => `<rect x="${14 + (i % 3) * 24}" y="${86 + Math.floor(i / 3) * 21}" width="19" height="14" rx="5"/>`).join('') + '</g>') + t('2 MISSED', 18, 34, 15, '#1c241a', f('DotGothic16'))),
+];
+
+/** Blocks of the quarter around the reader: corners of a bent grid, a canal through the middle. */
+const map = () => {
+  const r = random(77);
+  const at = Array.from({ length: 8 }, (_, j) => Array.from({ length: 7 }, (_, i) => [i * 48 + 4 + r.between(-9, 9) + j * 3 - 12, j * 44 + 26 + r.between(-8, 8)]));
+  const shrink = (q) => {
+    const c = [0, 1].map((k) => q.reduce((sum, p) => sum + p[k], 0) / 4);
+    return q.map((p) => p.map((x, k) => (c[k] + (x - c[k]) * 0.8).toFixed(1)).join(',')).join(' ');
+  };
+  let blocks = '';
+  for (let j = 0; j < 7; j++) for (let i = 0; i < 6; i++) blocks += `<polygon points="${shrink([at[j][i], at[j][i + 1], at[j + 1][i + 1], at[j + 1][i]])}" fill="${i === 2 + (j > 3) ? '#2f7fae' : r.of(['#33424e', '#33424e', '#47586a', '#5c7a5a'])}" fill-opacity="${i === 2 + (j > 3) ? 0.7 : 0.82}"/>`;
+  return svg(290, 360, `${blocks}<path d="M-5 206C70 190 90 236 150 214S250 150 300 168" fill="none" stroke="#d8561c" stroke-width="5"/><circle cx="186" cy="118" r="10" fill="#e02a1c"/><circle cx="186" cy="118" r="17" fill="none" stroke="#e02a1c" stroke-width="3"/>`) + `<div style="position:absolute;left:0;top:0;width:290px;height:22px;background:#e8eef2e6"></div>` + t('現在地 YOU ARE HERE', 24, 4, 14, '#c0201c', B) + t('海へ TO THE SEA →', -10, 336, 14, '#1c262e', B);
+};
+/** Lettering without a ground of its own, for lit signs. */
+const ink = (box, size, body) => ({ kind: 'word', box, size, color: 0, body });
+export const words = [
+  ink([0, 490, 420, 150], [0.84, 0.3], t('TAXI', 14, 14, 122, '#141517', f('Saira') + 'font-weight:700;letter-spacing:.02em') + v('タクシー', -14, 12, 30, '#141517', B)),
+  ink([0, 664, 512, 84], [0.92, 0.151], t('警備', 8, 10, 60, '#141517', B) + t('SECURITY', 146, 6, 70, '#141517', f('Barlow Condensed') + 'font-weight:700;letter-spacing:.05em')),
+  ink([640, 664, 290, 360], [0.5, 0.62], map()),
+  ink([0, 760, 300, 110], [0.42, 0.154], `<div style="position:absolute;left:6px;top:8px;width:92px;height:92px;border-radius:50%;border:7px solid #f0f4f6"></div>` + t('i', 42, 14, 82, '#f0f4f6', f('Saira') + 'font-weight:700') + t('案内', 118, 16, 80, '#f0f4f6', B)),
 ];
 
 /** The catch as it lies in its boxes, and what comes off the grill. */
@@ -121,6 +140,6 @@ const PRICES = [['一冊', '100円'], ['3 for', '500'], ['均一', '300円'], ['
 export const prices = PRICES.map(([a, b], i) => {
   const [bg, ink] = [['#f2ead2', '#b8281c'], ['#ffd83a', '#1c1a18'], ['#f4f0e4', '#1c1a18'], ['#c9a878', '#2a1c10'], ['#e8542a', '#fff4dc'], ['#f4f0e4', '#1f4f8a']][i % 6];
   const hand = /[\uac00-\ud7a3]/.test(a) ? f('Do Hyeon') : f(i % 2 ? 'Yuji Boku' : 'M PLUS Rounded 1c') + B;
-  return pack('price', [640 + (i % 4) * 96, 768 + Math.floor(i / 4) * 85, 96, 85], [0.11, 0.0975], bg, t(a, 8, 9, 26, ink, hand) + t(b, 8, 42, b.length > 5 ? 23 : 31, ['#1c1a18', '#b8281c', '#b8281c', '#b8281c', '#fff4dc', '#b8281c'][i % 6], hand));
+  return pack('price', [640 + (i % 4) * 96, 768 + Math.floor(i / 4) * 85, 96, 85], [0.11, 0.0975], bg, t(a, 8, 9, 26, ink, hand) + t(b, 8, 42, b.length > 5 ? 20 : b.length > 3 ? 26 : 31, ['#1c1a18', '#b8281c', '#b8281c', '#b8281c', '#fff4dc', '#b8281c'][i % 6], hand));
 });
 export const trays = [0, 1, 2, 3].map((i) => ({ kind: 'tray', box: [(i % 2) * 512, Math.floor(i / 2) * 384, 512, 384], size: [0.4, 0.3], color: hex('#2c2e30'), body: `<div class="p" style="background-image:url(pic:tray.${i}.png);filter:brightness(1.15)"></div>` }));

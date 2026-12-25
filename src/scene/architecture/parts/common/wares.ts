@@ -5,7 +5,7 @@ const flat = -Math.PI / 2;
 type Kind = readonly Printed[];
 const packsOf = (...kinds: string[]): Kind => PRINTS.packs.filter((p) => kinds.includes(p.kind!));
 export const [TEA, SPARES, CARTONS, SUNDRIES] = [packsOf('tea'), packsOf('spare', 'tape'), packsOf('carton', 'gear'), packsOf('tea', 'sundry', 'spare')];
-const [DIALS, PHONES, TRAYS, CATCH, DISHES, PRICES] = ['dial', 'phone', 'tray', 'catch', 'dish', 'price'].map((kind) => packsOf(kind)) as [Kind, Kind, Kind, Kind, Kind, Kind];
+const [PHONES, TRAYS, CATCH, DISHES, PRICES] = ['phone', 'tray', 'catch', 'dish', 'price'].map((kind) => packsOf(kind)) as [Kind, Kind, Kind, Kind, Kind];
 
 /** Boxes in shop order on a shelf from x0 to x1, a few of each kind side by side and on top of each other. `room`: height above it. */
 export function packedShelf(w: MeshWriter, x0: number, x1: number, y: number, room: number, z: number, deep: number, pick: Pick, packs: readonly Printed[]): void {
@@ -46,20 +46,6 @@ export function tin(w: MeshWriter, print: Printed, x: number, y: number, z: numb
       w.quad([a[0], y + high * 0.05, a[1]], [b[0], y + high * 0.05, b[1]], [b[0], y + high * 0.8, b[1]], [a[0], y + high * 0.8, a[1]], [a[2], v0, b[2], v1]);
     }
   });
-}
-
-/** Radio or tape machine: x is its middle, z its front. */
-export function radio(w: MeshWriter, x: number, y: number, z: number, r: number, yaw: number): void {
-  const print = from(DIALS, r);
-  const [wide, high] = print.size as [number, number];
-  const deep = high * 0.5;
-  w.stream('detail').push().translate(x, y, z).rotate('y', yaw);
-  w.surface(Mat.plastic, print.color, { wear: 0.5 }).bevelBox(-wide / 2, 0.006, -deep, wide / 2, high, 0, 0.006);
-  w.print(print, -wide / 2 + 0.005, 0.011, wide / 2 - 0.005, high - 0.005, 0.0005);
-  const s = wide * 0.44;
-  w.surface(Mat.plastic, 0x2a2c2e, { wear: 0.4 }).tube([[-s, high - 0.02, -deep / 2], [-s, high + 0.035, -deep / 2], [s, high + 0.035, -deep / 2], [s, high - 0.02, -deep / 2]], 0.007, 6);
-  w.surface(Mat.chrome, 0xd0d4d8).tube([[s * 0.9, high, -deep * 0.8], [s * (r < 0.5 ? 1.5 : 0.4), high + 0.34, -deep * 0.85]], 0.0025, 4);
-  w.pop();
 }
 
 /** Telephones in two rows on a cloth. */
@@ -135,4 +121,12 @@ export function dish(w: MeshWriter, x: number, y: number, z: number, wide: numbe
   w.translate(0, 0, -0.004);
   heap(w, from(DISHES, r), wide - 0.008, deep - 0.008, 0.026, 0.026, r);
   w.pop();
+}
+
+/** Clay pot with soil in it; `size` is its width at the rim, metres. Returns the height of the soil. */
+export function clayPot(w: MeshWriter, x: number, y: number, z: number, size: number, color: number): number {
+  const [r, h] = [size / 2, size * 0.86];
+  w.stream('detail').surface(Mat.concrete, color, { wear: 0.6 }).lathe(x, z, [[r * 0.66, y], [r * 0.9, y + h * 0.78], [r, y + h * 0.78], [r, y + h], [r * 0.9, y + h], [r * 0.88, y + h * 0.88]], 14);
+  w.surface(Mat.soil, 0x4a3a2c).cylinder(x, y + h * 0.88 - 0.01, z, y + h * 0.88, r * 0.88, r * 0.88, 10, 'top');
+  return y + h * 0.88;
 }
