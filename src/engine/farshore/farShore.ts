@@ -1,5 +1,6 @@
 import { type Box3, DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, type PerspectiveCamera, RedFormat, type Scene, Vector3 } from 'three/webgpu';
 import { uniform } from 'three/tsl';
+import type { Fog } from '../fog/fog';
 import { LAYER_REFLECT } from '../layers';
 import type { N } from '../nodes';
 import type { Sky } from '../sky/sky';
@@ -16,7 +17,7 @@ export class FarShore {
   /** xy: from the middle of the bay towards the eye. z: metres to the eye. */
   private readonly away: N = (uniform as N)(new Vector3(0, 1, 0));
 
-  constructor(scene: Scene, sky: Sky) {
+  constructor(scene: Scene, sky: Sky, fog: Fog) {
     const kit = farShore();
     this.heights = kit.heights;
     const map = new DataTexture(kit.heights, TEXELS, TEXELS, RedFormat);
@@ -25,7 +26,7 @@ export class FarShore {
     map.minFilter = LinearMipmapLinearFilter;
     map.generateMipmaps = true;
     map.needsUpdate = true;
-    const material = facadeMaterial(sky.noise, sky.clouds, map, namesTexture(), this.away);
+    const material = facadeMaterial(sky.noise, sky.clouds, fog, map, namesTexture(), this.away);
     this.boxes = kit.geometries().map((g) => {
       g.computeBoundingBox();
       g.computeBoundingSphere();
