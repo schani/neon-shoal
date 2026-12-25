@@ -1,6 +1,6 @@
 import { StorageBufferAttribute } from 'three/webgpu';
 import { float, Fn, If, ivec3, localId, Loop, mix, storage, texture3DLoad, vec2, vec3, vec4 } from 'three/tsl';
-import { G } from '../globals';
+import { DUSK, G } from '../globals';
 import type { N } from '../nodes';
 import { PROBE_COUNT, VOXEL } from './grid';
 import { brickIndex, type Jobs, kernel } from './jobs';
@@ -17,7 +17,10 @@ const TOTAL = FIRST[3] + PROBE_COUNT / 512;
 type Level = 0 | 1 | 2 | 3;
 
 /** Emitter strength at the current time of day, given the share that ignores it. */
-export const dimmed = (fixed: N): N => mix(mix(float(0.05), float(1), G.night), float(1), fixed);
+export const dimmed = (fixed: N): N => {
+  const on: N = (G.night as N).smoothstep(...DUSK);
+  return mix((G.night as N).mul(on), mix(float(0.25), float(1), on), fixed);
+};
 
 /**
  * All emitters as a tree of clusters. A point sums near clusters finely and far ones coarsely, each with

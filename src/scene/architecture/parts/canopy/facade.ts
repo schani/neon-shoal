@@ -2,7 +2,7 @@ import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
 import { type Act, build, cageOver, coolerAt, did, grilleOver, hoodOver, painted } from '../../plan';
-import { buildingSign, cableRun, damaged, downlight, extra, festoon, fireEscape, FLUORESCENT, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks, tubeLight, TUNGSTEN, weave, woundOn } from '../common';
+import { buildingSign, cableRun, damaged, doorLight, downlight, extra, festoon, fireEscape, FLUORESCENT, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks, tubeLight, TUNGSTEN, weave, woundOn } from '../common';
 import { coatOf, type Root, rootsOf } from './cover';
 import { glazing } from './glass';
 import { concrete, DARK, drumTint, GROW, type Look, lookFor, roll, rust } from './look';
@@ -85,7 +85,10 @@ export function storey(w: MeshWriter, c: WallCtx, gangway: boolean): void {
   frame(w, j);
   wear(w, j);
   growth(w, j, roots);
-  if (c.level === 1) foot(w, j);
+  if (c.level === 1) {
+    foot(w, j);
+    pathLight(w, j);
+  }
   strung(w, j);
   if (c.above === 0 && c.opposite >= 3 && c.opposite < 14) overhead(w, c, 0x8a877c);
   signs(w, c, k, s);
@@ -422,6 +425,13 @@ function strung(w: MeshWriter, { c, k, s }: Job): void {
     if (f(14 + i) < 0.4) festoon(w, ends[0], ends[1], 0.3 + 0.4 * f(10 + i), f(12 + i));
     else garland(w, ends[0], ends[1], 0.2 + 0.5 * f(10 + i), f(12 + i), 0.4 + 0.6 * k.grown);
   }
+}
+
+/** Where no door has a lamp, one hangs out of the leaves over the path. */
+function pathLight(w: MeshWriter, { c, s: { openings } }: Job): void {
+  if (c.opposite < 2.5 || c.rise > 0.3 || openings.some((o) => o.kind === 'door')) return;
+  const [a, b] = between(c, openings.filter((o) => o.y1 > 2.2)).reduce((p, q) => (q[1] - q[0] > p[1] - p[0] ? q : p), [0, 0]);
+  if (b - a > 0.6) doorLight(w, c, (a + b) / 2, 2.6, 0.12, c.frnd(c.wall.edge, 90), 240, 1);
 }
 
 /** Beds of old planks and sheet steel along the wall, water butts, weeds where the wall meets the ground. */
