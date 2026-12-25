@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter, signSlot } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
-import { tuft, wallSign } from '../common';
+import { downlight, face, LED, tubeLight, tuft, wallSign } from '../common';
 import { eachMullion, type Facade, glazing, modules, shaft, trim } from './facade';
 import { tower } from './form';
 import { dark, frame, led, stone } from './look';
@@ -40,7 +40,7 @@ export function lobby(w: MeshWriter, f: Facade): void {
   frame(w, k);
   eachMullion(f, null, (x) => w.box(x - 0.05, 0.2, 0, x + 0.05, c.h, 0.16, 'ktb'));
   if (t.inset > 0.3) cornerColumn(w, f, 0.36, c.h);
-  w.emit(c.w / 2, 1.8, 0.6, WARM, 3.2);
+  face(w, x0, 0.3, x1, 2.7, 0.2, WARM, 0.22, 0.6, { shadow: 0.6 });
   if (doorAt < 0) return;
   const x = x0 + step * (doorAt + 0.5);
   portal(w, f, x, Math.min(step, 1.9) / 2);
@@ -59,7 +59,7 @@ function portal(w: MeshWriter, f: Facade, x: number, half: number): void {
   dark(w).box(x - 0.03, 0, 0.12, x + 0.03, 2.4, 0.17, 'kb');
   frame(w, k).box(x - half - 0.2, 2.42, 0, x + half + 0.2, 2.62, reach);
   led(w, k.neon, 0.4).box(x - half - 0.12, 2.38, reach - 0.12, x + half + 0.12, 2.43, reach - 0.04, 't');
-  w.emit(x, 2.2, reach + 0.1, k.neon, 2.6);
+  downlight(w, x, 2.36, reach - 0.1, LED, 420, 1.15, { w: 0.5, shadow: 1 });
   // A clean mat and two clipped bushes say somebody is paid to look after this.
   w.stream('detail').surface(Mat.fabric, 0x23262b);
   w.quad([x - half + 0.15, 0.02, 1.2], [x + half - 0.15, 0.02, 1.2], [x + half - 0.15, 0.02, 0.2], [x - half + 0.15, 0.02, 0.2]);
@@ -107,7 +107,7 @@ export function sky(w: MeshWriter, f: Facade): void {
     own(upper, () => {
       led(w, k.neon, 0.4);
       sweep(w, upper, [[c.h - 0.05, -0.3], [c.h - 0.05, -0.12]]);
-      w.emit(upper.w / 2, c.h - 0.3, -0.1, k.neon, 3.4);
+      tubeLight(w, [0, c.h - 0.06, -0.2], [upper.w, c.h - 0.06, -0.2], k.neon, 0.4, 0.12);
     });
   }
   if (town.has(next, level - 1)) return;
@@ -164,7 +164,7 @@ export function crown(w: MeshWriter, f: Facade): void {
     led(w, k.neon, 0.42);
     trim(w, f, [[y - 0.05, 0.35], [y + 0.05, 0.35]]);
     trim(w, f, [[y - 0.17, -0.02], [y - 0.17, 0.12]]);
-    w.emit(c.w / 2, y, 0.7, k.neon, 3.5);
+    tubeLight(w, [0, y, 0.4], [c.w, y, 0.4], k.neon, 0.42, 0.1);
     if (t.floors >= 14) {
       frame(w, k);
       const m = h + rise * 0.5;
@@ -186,7 +186,7 @@ function logo(w: MeshWriter, f: Facade, x: number, y: number, size: number): voi
   const slot = signSlot('icon', c.crnd(9));
   dark(w).box(x - size / 2 - 0.1, y - 0.1, 0, x + size / 2 + 0.1, y + size + 0.1, 0.36);
   w.surface(Mat.sign, k.neon, { glow: 0.5, seed: c.crnd(9) }).rect(x - size / 2, y, x + size / 2, y + size, 0.37, [...slot.uv]);
-  w.emit(x, y + size / 2, 0.9, k.neon, 6);
+  face(w, x - size / 2, y, x + size / 2, y + size, 0.4, k.neon, 0.5, 0.35);
 }
 
 function parapet(w: MeshWriter, f: Facade): void {
@@ -218,7 +218,7 @@ export function pavilion(w: MeshWriter, f: Facade): void {
   trim(w, f, [[h - 0.32, 0], [h - 0.2, out], [h - 0.06, out], [h + 0.02, out - 0.1], [h + 0.02, -0.2]]);
   led(w, k.neon, 0.38);
   trim(w, f, [[h - 0.3, out * 0.45], [h - 0.255, out * 0.45 + 0.12]]);
-  w.emit(c.w / 2, h - 0.7, 0.6, k.neon, 2.4);
+  tubeLight(w, [0, h - 0.27, out * 0.45 + 0.1], [c.w, h - 0.27, out * 0.45 + 0.1], k.neon, 0.38, 0.1);
   w.emit(c.w / 2, 1.5, 0.6, WHITE, 2.6);
   if (c.door) {
     const n = modules(x0, x1);
@@ -243,5 +243,5 @@ export function cradle(w: MeshWriter, f: Facade): void {
   w.surface(Mat.metal, k.stone).box(x - 1.1, 0.95, z + 0.26, x + 1.1, 1.02, z + 0.32, '').box(x - 1.1, 0.95, z - 0.32, x + 1.1, 1.02, z - 0.26, '');
   for (const s of [-1.07, 0, 1.07]) w.box(x + s - 0.03, 0.3, z + 0.27, x + s + 0.03, 0.96, z + 0.32, 'tb');
   w.surface(Mat.neon, WHITE, { glow: 0.45 }).box(x - 0.5, 1.04, z - 0.32, x + 0.5, 1.1, z - 0.24, '');
-  w.emit(x, 1.1, z - 0.1, WHITE, 2.4);
+  tubeLight(w, [x - 0.5, 1.12, z - 0.28], [x + 0.5, 1.12, z - 0.28], WHITE, 0.45, 0.08);
 }

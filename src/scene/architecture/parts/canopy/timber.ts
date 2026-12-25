@@ -1,5 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { Hole } from '../common';
+import { bulb } from '../common';
 
 type P = readonly [number, number, number];
 
@@ -43,5 +44,5 @@ export function festoon(w: MeshWriter, a: P, b: P, sag: number, color = 0xffc070
     w.cylinder(x, y - 0.17, z, y - 0.03, 0.075, 0.045, 5, 'none');
   }
   const [x, y, z] = at(0.5);
-  w.emit(x, y - 0.1, z, color, 0.5 * bulbs);
+  bulb(w, x, y - 0.1, z, color, 16 * bulbs, { w: 0.8 });
 }

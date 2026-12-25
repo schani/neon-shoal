@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
-import { barrel, cable, centreFrame, edgeIn, edgeOut, standardDeck, standardQuay } from '../common';
+import { barrel, cable, centreFrame, downlight, edgeIn, edgeOut, standardDeck, standardQuay } from '../common';
 import { arc } from '../spire/outline';
 import { clearOver, crane, facing } from './crane';
 import { hazard, SODIUM, steel } from './look';
@@ -50,7 +50,7 @@ export function under(w: MeshWriter, c: UnderCtx): void {
     arc(w, Math.PI * 2, 0, [[-d, 0.42], [-0.05, r]], 14);
     steel(w, s).cylinder(0, -d - 0.35, 0, -d, 0.36, 0.42, 10, 'both');
     w.surface(Mat.neon, SODIUM, { glow: 0.45 }).cylinder(0, -d - 0.12, 0, -d - 0.02, 0.45, 0.45, 10, 'none');
-    w.emit(0, -d - 0.8, 0, SODIUM, 5);
+    downlight(w, 0, -d - 0.4, 0, SODIUM, 600, 1.1, { w: 0.8, shadow: 0.9 });
     return;
   }
   // Bottom chord and struts on every edge, doubled between joined rooms.
@@ -74,7 +74,7 @@ export function under(w: MeshWriter, c: UnderCtx): void {
   steel(w.stream('core'), s).box(-hx, -0.3, -0.09, hx, 0, 0.09, 'lrt').box(-hx, -0.36, -0.2, hx, -0.3, 0.2, 'lr');
   w.surface(Mat.darkMetal, 0x24272a).cylinder(0, -0.75, 0, -0.36, 0.42, 0.12, 9, 'none');
   w.surface(Mat.neon, SODIUM, { glow: 0.5 }).cylinder(0, -0.76, 0, -0.7, 0.34, 0.34, 9, 'both');
-  w.emit(0, -1.2, 0, SODIUM, 7);
+  downlight(w, 0, -0.77, 0, SODIUM, 900, 1.05, { w: 0.6, shadow: 1 });
   w.stream('detail').surface(Mat.darkMetal, 0x2c2f31, { wear: 0.8 });
   const hang = Math.min(c.gap - 2.4, 1.2 + c.crnd(103) * 2.4);
   if (hang > 0.6) {
