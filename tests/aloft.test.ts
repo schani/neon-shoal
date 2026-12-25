@@ -63,6 +63,18 @@ describe('above the streets', () => {
     expect(close.length).toBeLessThan(all.length * 0.02);
   });
 
+  it('rain sends some of them in, and nobody opens an umbrella indoors', () => {
+    const dry = taken().length;
+    G.rain.value = 1;
+    sim.run(20, () => {}, 0.1);
+    const rows = [...aloft.at.keys()].filter((r) => aloft.at[r]! >= 0);
+    const open = (kind: string) => rows.filter((r) => aloft.places[aloft.at[r]!]!.kind === kind && w.open[aloft.first + r]! > 0.5).length;
+    expect(rows.length).toBeLessThan(dry);
+    expect(open('roof')).toBeGreaterThan(5);
+    expect(open('window')).toBe(0);
+    G.rain.value = 0;
+  });
+
   it('before the camera they come up the stairs and out of the door', () => {
     const was = new Map<number, [number, number, number]>();
     let came = -1;

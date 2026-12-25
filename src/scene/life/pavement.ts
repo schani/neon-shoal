@@ -9,7 +9,7 @@ export interface Solid {
 }
 
 /** What somebody who stands does there. */
-export const Pose = { wait: 0, phone: 1, talk: 2, queue: 3, watch: 4, lean: 5, eat: 6, work: 7 } as const;
+export const Pose = { wait: 0, phone: 1, talk: 2, queue: 3, watch: 4, lean: 5, eat: 6, work: 7, sill: 8 } as const;
 
 /** Places to walk to that people know. */
 export const GOALS = 8;
