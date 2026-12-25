@@ -1,24 +1,10 @@
-import { type Camera, Mesh, Sphere, Vector3 } from 'three/webgpu';
-import {
-  type Anchor,
-  type AnchorKind,
-  castsShadow,
-  type Drawing,
-  type Emitter,
-  type Engine,
-  LAYER_REFLECT,
-  Mat,
-  mergeChunks,
-  MeshWriter,
-  STREAMS,
-} from '../../engine';
+import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, Mat, MeshWriter } from '../../engine';
 import {
   type CornerKind,
   cornerInset,
   type Edit,
   footprint,
   hash,
-  KEEL_Y,
   LEVELS,
   levelBase,
   levelTop,
@@ -34,26 +20,24 @@ import { buildingOf } from './parts/common/variety';
 import { Ground } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
 
+/** Props and lamps are handed over in square groups of this many metres. */
 const CHUNK_SIZE = 36;
 const CHUNKS_PER_ROW = 9;
-/** Detail chunks beyond this are skipped: their props are a few pixels tall. */
-const DETAIL_RANGE = 230;
 /** Steps of `opposite`; coarse so that distant edits rarely touch a room. */
 const OPPOSITE = [40, 24, 16, 12, 9, 7.5, 6, 4.5, 3];
 const RAY_STEP = 1.5;
 
 type Edges = [EdgeKind, EdgeKind, EdgeKind, EdgeKind];
 
-interface Room extends Drawing {
+interface Room extends Omit<Drawing, 'chunks'> {
   /** Hash of everything the geometry depends on. */
   key: number;
 }
 
-/** Turns the town into meshes: one cached geometry per room, merged into spatial chunks. */
+/** Turns the town into geometry, one cached drawing per room. */
 export class Architecture {
   private readonly rooms = new Map<number, Room>();
   private readonly writer = new MeshWriter();
-  private readonly meshes = new Map<string, Mesh>();
   private readonly chunkCells: number[][] = Array.from({ length: CHUNKS_PER_ROW ** 2 }, () => []);
   /** Per cell: itself and every cell sharing a vertex. */
   private readonly rings: number[][];
@@ -101,7 +85,7 @@ export class Architecture {
     for (const c of cells) for (const n of this.rings[c]!) this.dirtyCells.add(n);
   }
 
-  /** Rebuild whatever changed and merge its chunks. Returns the cells that changed. */
+  /** Rebuild whatever changed. Returns the cells that changed. */
   flush(): ReadonlySet<number> {
     const changed = new Set<number>();
     for (const c of this.dirtyCells) for (let l = 0; l < LEVELS; l++) if (this.refresh(c, l)) changed.add(c);
@@ -110,7 +94,7 @@ export class Architecture {
     this.dirtyRooms.clear();
     if (!changed.size) return changed;
     this.ground.reset();
-    for (const id of new Set([...changed].map((c) => this.chunkOf(c)))) this.mergeChunk(id);
+    for (const id of new Set([...changed].map((c) => this.chunkOf(c)))) this.group(id);
     this.engine.invalidateShadows();
     return changed;
   }
@@ -129,23 +113,19 @@ export class Architecture {
     return out;
   }
 
-  /** Per frame: skip small props that are too far away to read. */
-  update(camera: Camera): void {
-    for (const m of this.meshes.values()) {
-      if (m.name !== 'city:detail') continue;
-      const s = m.geometry.boundingSphere!;
-      m.visible = camera.position.distanceTo(s.center) - s.radius < DETAIL_RANGE;
-    }
-  }
-
   /** Bring one room's geometry up to date. True if anything changed. */
   private refresh(cell: number, level: number): boolean {
     const id = cell * LEVELS + level;
     const old = this.rooms.get(id);
-    if (!this.town.has(cell, level)) return this.rooms.delete(id);
+    if (!this.town.has(cell, level)) {
+      this.engine.geometry.set(id, null);
+      return this.rooms.delete(id);
+    }
     const key = this.keyOf(cell, level);
     if (old?.key === key) return false;
-    this.rooms.set(id, { key, ...this.build(cell, level) });
+    const { chunks, ...rest } = this.build(cell, level);
+    this.engine.geometry.set(id, chunks);
+    this.rooms.set(id, { key, ...rest });
     return true;
   }
 
@@ -191,51 +171,16 @@ export class Architecture {
     return j * CHUNKS_PER_ROW + i;
   }
 
-  private mergeChunk(id: number): void {
+  /** Hand over the props and lamps of one square. */
+  private group(id: number): void {
     const rooms: Room[] = [];
-    const lo = new Vector3(Infinity, KEEL_Y, Infinity);
-    const hi = new Vector3(-Infinity, 0, -Infinity);
-    const { centers } = this.town.grid;
-    for (const c of this.chunkCells[id]!) {
-      const top = this.town.top(c);
-      if (top < 0) continue;
-      for (let l = 0; l <= top; l++) {
+    for (const c of this.chunkCells[id]!)
+      for (let l = 0; l < LEVELS; l++) {
         const r = this.rooms.get(c * LEVELS + l);
         if (r) rooms.push(r);
       }
-      const x = centers[c * 2]!;
-      const z = centers[c * 2 + 1]!;
-      // Room for eaves, signs and masts beyond the cell itself.
-      lo.min(new Vector3(x - 8, KEEL_Y, z - 8));
-      hi.max(new Vector3(x + 8, levelTop(top) + 12, z + 8));
-    }
     this.engine.props.set(`city:${id}`, rooms.flatMap((r) => r.props));
     this.engine.lights.set(`city:${id}`, rooms.flatMap((r) => r.lights));
-    const sphere = new Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2);
-    for (const s of STREAMS) {
-      const key = `${id}:${s}`;
-      const parts = rooms.flatMap((r) => r.chunks[s] ?? []);
-      let mesh = this.meshes.get(key);
-      if (!parts.length) {
-        mesh?.geometry.dispose();
-        mesh?.removeFromParent();
-        this.meshes.delete(key);
-        continue;
-      }
-      const geometry = mergeChunks(parts, mesh?.geometry);
-      geometry.boundingSphere = sphere;
-      if (!mesh) {
-        mesh = new Mesh(geometry, this.engine.city[s]);
-        mesh.name = `city:${s}`;
-        mesh.renderOrder = s === 'decal' ? 1 : 0;
-        mesh.castShadow = castsShadow(s);
-        mesh.receiveShadow = s !== 'holo';
-        if (s !== 'detail') mesh.layers.enable(LAYER_REFLECT);
-        this.engine.scene.add(mesh);
-        this.meshes.set(key, mesh);
-      }
-      mesh.geometry = geometry;
-    }
   }
 
   private build(cell: number, level: number): Drawing {
