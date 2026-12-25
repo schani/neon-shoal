@@ -41,9 +41,10 @@ export function people(c, places, { stand = false, capped = false, hand = stand 
     : [-1, 1].flatMap((s) => [limb([0.09 * s, 0.02, 0], [0.11 * s, 0.06, 0.42], 0.085, 0.065), limb([0.11 * s, 0.06, 0.42], [0.11 * s, -0.36, 0.46], 0.06, 0.045), box(0.09, 0.07, 0.24, 0.03).at(0.11 * s, -0.4, 0.52)]);
   const lift = stand ? 0.925 : 0;
   const copies = places.map(([x, y, z, yaw = 0]) => [x, y + lift, z, yaw]);
+  const tone = (_x, _y, _z, i) => (Math.abs(Math.sin(places[i][0] * 12.9 + places[i][2] * 7.3 + i)) * 43.7) % 1;
   const h = Math.max(0.45, 0.008 / (c.h / c.quick));
-  c.solid('cloth', join([...upper(hand), ...legs], 0.05), { h: h * 1.4, last, copies, tone: (x, _y, z) => (Math.abs(Math.sin(x * 12.9 + z * 7.3)) * 43.7) % 1 });
-  c.solid('skin', head(hand), { h, last, copies });
+  c.solid('cloth', join([...upper(hand), ...legs], 0.05), { h: h * 1.4, last, copies, tone });
+  c.solid('skin', head(hand), { h, last, copies, tone });
   c.solid('cloth', capped ? cap : hair, { h, last, copies, tone: () => (capped ? 0.5 : 0) });
 }
 

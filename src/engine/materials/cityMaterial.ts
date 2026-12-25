@@ -51,6 +51,8 @@ export interface CityMaterials {
   streams: Record<Stream, NodeMaterial>;
   /** The scans, for other materials to share. */
   surfaces: SurfaceLibrary;
+  /** Pictures of the LED walls, by `SHOTS`. */
+  film: SignTextures['film'];
   /** Resolves when textures and signs are drawn. */
   ready: Promise<void>;
 }
@@ -160,6 +162,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
 
   return {
     surfaces,
+    film: signs.film,
     streams: { core: solid('core'), detail: solid('detail'), foliage: solid('foliage'), decal: solid('decal'), holo: holo() },
     ready: Promise.all([surfaces.ready, signs.ready, windows.ready, leaves.ready]).then(() => {}),
   };

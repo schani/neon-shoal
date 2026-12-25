@@ -106,16 +106,57 @@ await MeshoptSimplifier.ready;
 /** Fewer triangles: at most `error` metres off, with a normal that is wrong by 1 counting as `bend` metres. No error: as it is. */
 export function thin(m, error, bend) {
   if (!m.index.length || !error) return m;
-  const size = m.wear ? 4 : 3;
+  const size = m.wear ? 6 : 3;
   const n = m.position.length / 3;
   const attr = new Float32Array(n * size);
   for (let i = 0; i < n; i++) {
     attr.set(m.normal.subarray(i * 3, i * 3 + 3), i * size);
-    if (size > 3) attr[i * 4 + 3] = m.wear[i * 4];
+    if (size > 3) attr.set(m.wear.subarray(i * 4, i * 4 + 3), i * size + 3);
   }
-  const weights = [bend, bend, bend, bend * 0.35].slice(0, size);
+  const weights = [bend, bend, bend, bend * 0.35, bend * 0.2, bend * 0.35].slice(0, size);
   const [index] = MeshoptSimplifier.simplifyWithAttributes(m.index, m.position, 3, attr, size, weights, null, 0, error, ['ErrorAbsolute', 'Prune']);
   return compact({ ...m, index });
+}
+
+/**
+ * Splits long edges `reach` metres from the end with more wear on it, so that the dirt of a panel gap is not smeared over
+ * the whole panel. New vertices come after the old ones and still need their wear.
+ */
+export function refine(m, reach) {
+  const count = m.position.length / 3;
+  const worn = (i) => 1 - m.wear[i * 4] + m.wear[i * 4 + 1] + m.wear[i * 4 + 2];
+  const [position, normal, uv, index] = [[...m.position], [...m.normal], [...m.uv], []];
+  const cut = new Map();
+  /** The vertex an edge is split at, or -1. */
+  const split = (a, b) => {
+    const key = Math.min(a, b) * count + Math.max(a, b);
+    if (cut.has(key)) return cut.get(key);
+    let at = -1;
+    const [from, to] = worn(a) > worn(b) ? [a, b] : [b, a];
+    const l = Math.hypot(...[0, 1, 2].map((c) => m.position[a * 3 + c] - m.position[b * 3 + c]));
+    if (l > reach * 2 && worn(from) - worn(to) > 0.12) {
+      at = position.length / 3;
+      for (const [list, size] of [[position, 3], [normal, 3], [uv, 2]]) for (let c = 0; c < size; c++) list.push(list[from * size + c] + ((list[to * size + c] - list[from * size + c]) * reach) / l);
+    }
+    cut.set(key, at);
+    return at;
+  };
+  for (let i = 0; i < m.index.length; i += 3) {
+    const v = [m.index[i], m.index[i + 1], m.index[i + 2]];
+    const s = [split(v[0], v[1]), split(v[1], v[2]), split(v[2], v[0])];
+    const n = s.filter((e) => e >= 0).length;
+    if (!n) index.push(...v);
+    else if (n === 3) index.push(v[0], s[0], s[2], s[0], v[1], s[1], s[2], s[1], v[2], s[0], s[1], s[2]);
+    else {
+      // Turned so that the first edge is split and, of two, the second as well.
+      const k = n === 1 ? s.findIndex((e) => e >= 0) : (s.findIndex((e) => e < 0) + 1) % 3;
+      const [a, b, c] = [v[k], v[(k + 1) % 3], v[(k + 2) % 3]];
+      const [p, q] = [s[k], s[(k + 1) % 3]];
+      if (n === 1) index.push(a, p, c, p, b, c);
+      else index.push(p, b, q, a, p, q, a, q, c);
+    }
+  }
+  return { ...m, position: Float32Array.from(position), normal: Float32Array.from(normal), uv: Float32Array.from(uv), index: Uint32Array.from(index) };
 }
 
 export function merge(meshes) {

@@ -27,7 +27,7 @@ const COLD: RGB = [0.82, 0.93, 1];
 const RED: RGB = [1, 0.02, 0.01];
 
 const THROWS: Record<LampKind, Throw> = {
-  head: { color: WHITE, candela: 5200, side: 2.5, angle: 0.36, range: 48, far: 140, pair: true },
+  head: { color: WHITE, candela: 3400, side: 2.5, angle: 0.4, range: 48, far: 140, pair: true },
   tail: { color: RED, candela: 9, side: 1, range: 4.5, far: 60, pair: true },
   lift: { color: [1, 1, 1], candela: 150, side: 0, angle: 1.15, range: 11, far: 90, bounce: 0.5 },
   jet: { color: [1, 1, 1], candela: 60, side: 2, range: 6, far: 70, pair: true },
@@ -89,7 +89,7 @@ const tint = (v: Vehicle, kind: LampKind, lamp: Lamp, left: boolean): RGB => {
   return lamp.colour ?? THROWS[kind].color;
 };
 
-const place = ({ elements: e }: Matrix4, [x, y, z]: RGB, w: 0 | 1): [number, number, number] => [0, 1, 2].map((r) => e[r]! * x + e[4 + r]! * y + e[8 + r]! * z + e[12 + r]! * w) as [number, number, number];
+export const place = ({ elements: e }: Matrix4, [x, y, z]: RGB, w: 0 | 1): [number, number, number] => [0, 1, 2].map((r) => e[r]! * x + e[4 + r]! * y + e[8 + r]! * z + e[12 + r]! * w) as [number, number, number];
 
 /** Pairs of a kind that count as one light. */
 export function paired(lamps: readonly Lamp[]): { lamp: Lamp; count: number }[] {
@@ -125,7 +125,7 @@ export function throwLight(v: Vehicle, lamps: readonly { lamp: Lamp; count: numb
     const screen = lamp.kind === 'screen';
     const k = (screen ? SCREEN : t.candela * count) * power;
     lights.push({
-      kind: screen ? 'rect' : t.angle ? 'spot' : 'point', x: x + dir[0] * 0.12, y: y + dir[1] * 0.12, z: z + dir[2] * 0.12, dir, along: place(v.matrix, screen ? [0, 0, 1] : [1, 0, 0], 0), r: r * k, g: g * k, b: b * k, range: t.range, angle: t.angle ?? Math.PI,
+      kind: screen ? 'rect' : t.angle ? 'spot' : 'point', x: x + dir[0] * 0.12, y: y + dir[1] * 0.12, z: z + dir[2] * 0.12, dir, along: place(v.matrix, screen ? [0, 0, 1] : [1, 0, 0], 0), r: r * k, g: g * k, b: b * k, range: t.range, angle: t.angle ?? Math.PI, core: 1,
       w: screen ? lamp.wide! : lamp.r * 2, h: lamp.r * 2, mode: 0, shadow: 0, part: 0,
     });
     if (!t.bounce) continue;

@@ -1,7 +1,7 @@
 /** Collects the pieces of a vehicle and turns them into levels of detail. */
 import { Coat } from '../../../src/engine/vehicles/coats.ts';
 import { card, flip, move, spin } from './forms.mjs';
-import { merge, Mill, thin } from './mesh.mjs';
+import { merge, Mill, refine, thin } from './mesh.mjs';
 import { parallel } from './pool.mjs';
 import { join } from './sdf.mjs';
 
@@ -28,7 +28,7 @@ export class Craft {
   }
 
   /**
-   * A solid of one material. `last`: coarsest level that shows it. `tone(x, y, z)`: 0..1, sets neighbouring panels apart.
+   * A solid of one material. `last`: coarsest level that shows it. `tone(x, y, z, copy)`: 0..1, sets neighbouring panels apart.
    * `h`: grid cell, in units of the craft's own. `copies`: places [x, y, z, yaw] of repeated things, which cast no wear on
    * the rest.
    */
@@ -107,6 +107,9 @@ export class Craft {
     }
     const scale = hypot(...this.size) / 5.5;
     const found = this.pieces.map((p) => (p.solid ? meshes[cut.indexOf(p)] : p.mesh));
+    found.forEach((m, i) => {
+      if (!m.position.every(Number.isFinite)) throw new Error(`${this.name}: a piece of ${this.pieces[i].coat} (${i}) is not anywhere`);
+    });
     // Drafts are too coarse for the thinnest pieces.
     const pieces = this.pieces.filter((p, i) => {
       if (found[i].index.length) return true;
@@ -119,16 +122,25 @@ export class Craft {
       const { copies } = pieces[i];
       return copies ? merge(copies.map(([x, y, z, yaw = 0]) => move(spin({ position: m.position, normal: m.normal, index: m.index }, 'y', yaw), x, y, z))) : m;
     }).map((m) => ({ position: m.position, normal: m.normal, index: m.index, uv: m.uv ?? new Float32Array((m.position.length / 3) * 2) }));
-    mill.wear(cut.length, fine).forEach((worn, i) => {
-      const { tone } = pieces[i];
-      const p = fine[i].position;
-      fine[i].wear = new Float32Array((worn.length / 3) * 4);
-      for (let k = 0; k < worn.length / 3; k++) fine[i].wear.set([worn[k * 3], worn[k * 3 + 1], worn[k * 3 + 2], tone ? tone(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]) : 0.5], k * 4);
-    });
+    const wear = () =>
+      mill.wear(cut.length, fine).forEach((worn, i) => {
+        const { tone, copies } = pieces[i];
+        const p = fine[i].position;
+        const each = p.length / 3 / (copies?.length ?? 1);
+        fine[i].wear = new Float32Array((worn.length / 3) * 4);
+        for (let k = 0; k < worn.length / 3; k++) fine[i].wear.set([worn[k * 3], worn[k * 3 + 1], worn[k * 3 + 2], tone ? tone(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], Math.floor(k / each)) : 0.5], k * 4);
+      });
+    wear();
+    for (const reach of [0.02, 0.05]) {
+      pieces.forEach((p, i) => {
+        if (p.solid && !p.copies) fine[i] = refine(fine[i], reach * max(1, scale * 0.6) * this.quick);
+      });
+      wear();
+    }
     mill.close();
     const jobs = LEVELS.flatMap((error, level) => {
       const e = error * (scale > 1 ? scale ** 0.6 : scale) * (level ? 1 : this.quick);
-      return pieces.flatMap((p, i) => (p.last < level ? [] : [{ level, i, args: [fine[i], !p.solid && level < 2 ? 0 : e, [0.02, 0.05, 0.1, 0.16][level]] }]));
+      return pieces.flatMap((p, i) => (p.last < level ? [] : [{ level, i, args: [fine[i], !p.solid && level < 2 ? 0 : e, [0.03, 0.1, 0.16, 0.2][level]] }]));
     });
     const done = await parallel(MESH, 'thin', jobs.map((j) => j.args));
     return LEVELS.map((_, level) =>

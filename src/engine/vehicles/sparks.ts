@@ -46,7 +46,6 @@ export class Sparks {
     this.mesh = new Mesh(this.geometry, m);
     this.mesh.name = 'vehicle sparks';
     this.mesh.frustumCulled = false;
-    this.mesh.visible = false;
     this.mesh.layers.enable(LAYER_REFLECT);
   }
 

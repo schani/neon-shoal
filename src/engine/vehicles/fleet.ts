@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Frustum, InstancedBufferAttribute, Matrix4, Mesh, type NodeMaterial, type PerspectiveCamera, type Scene, Sphere, StorageBufferAttribute } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, type ExternalTexture, Frustum, InstancedBufferAttribute, Matrix4, Mesh, type NodeMaterial, type PerspectiveCamera, type Scene, Sphere, StorageBufferAttribute } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
 import type { Emitter } from '../geometry/meshWriter';
 import type { RadianceVolume } from '../gi/radianceVolume';
@@ -8,7 +8,8 @@ import type { Light } from '../lights/light';
 import type { SurfaceLibrary } from '../materials/library';
 import { TextureArray } from '../textures/textureArray';
 import { ART, type Lamp, loadFleet, loadModel, type Model, type ModelInfo, MODELS } from './assets';
-import { beaconAt, paired, seenFrom, strobesAt, throwLight } from './lamps';
+import { Exhaust, SHIMMER } from './exhaust';
+import { beaconAt, paired, place, seenFrom, strobesAt, throwLight } from './lamps';
 import { bodyMaterial, glassMaterial, Row, ROWS } from './material';
 import { Sparks } from './sparks';
 
@@ -71,19 +72,23 @@ export class Fleet {
   private readonly projection = new Matrix4();
   private readonly ball = new Sphere();
   private readonly sparks: Sparks;
+  private readonly exhaust = new Exhaust();
+  private readonly specks: readonly Mesh[];
 
   constructor(
     private readonly scene: Scene,
     gi: RadianceVolume,
     fog: Fog,
     surfaces: SurfaceLibrary,
+    film: ExternalTexture,
   ) {
     const art = new TextureArray(gi.renderer, { label: 'vehicle art', kind: 'color', size: 2048, layers: 1, flipY: true, bare: true });
-    const inputs = { gi, fog, surfaces, art, table: this.table };
+    const inputs = { gi, fog, surfaces, art, film, table: this.table };
     this.body = bodyMaterial(inputs);
     this.glass = glassMaterial(inputs);
     this.sparks = new Sparks(fog);
-    scene.add(this.sparks.mesh);
+    scene.add(this.sparks.mesh, this.exhaust.mesh);
+    this.specks = this.makeSpecks();
     void this.load(art).catch((e: unknown) => console.warn(e));
   }
 
@@ -132,6 +137,7 @@ export class Fleet {
   /** Hand this frame's places to the GPU. `height` is that of the picture in pixels. */
   update(camera: PerspectiveCamera, height: number): void {
     const { data, frustum } = this;
+    for (const m of this.specks) m.visible = false;
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     const eye = camera.position;
@@ -141,6 +147,7 @@ export class Fleet {
     const time = G.time.value;
     const seen = { x: 0, y: 0, z: 0, r: 0, g: 0, b: 0 };
     this.sparks.begin(fine / TOLERANCE);
+    this.exhaust.begin();
     this.vehicles.forEach((v, slot) => {
       if (!v) return;
       const e = v.matrix.elements;
@@ -162,6 +169,7 @@ export class Fleet {
       this.ball.radius = kind.radius * (away < 60 ? 3 : 1.5);
       if (!frustum.intersectsSphere(this.ball)) return;
       if (away > 12) for (const l of kind.info.lamps) if (seenFrom(v, l, [eye.x, eye.y, eye.z], time, seen)) this.sparks.add(seen, l.r);
+      if (away < SHIMMER) for (const l of kind.info.lamps) if (l.kind === 'lift' || l.kind === 'jet') this.exhaust.add(place(v.matrix, l.at, 1), place(v.matrix, l.dir, 0), l.r, v.thrust * v.presence);
       const grade = kind.radius > 2.75 ? (kind.radius / 2.75) ** 0.6 : kind.radius / 2.75;
       let level = 0;
       while (level < 3 && ERRORS[level + 1]! * grade < away * fine) level++;
@@ -173,6 +181,7 @@ export class Fleet {
     });
     this.table.needsUpdate = true;
     this.sparks.end();
+    this.exhaust.end();
     for (const { meshes } of this.kinds.values())
       for (const { body, glass, slots } of meshes) {
         const n = counts.get(body) ?? 0;
@@ -188,6 +197,29 @@ export class Fleet {
       const info = this.info[model];
       if (info) this.take(model, info, await loadModel(model, info));
     }
+  }
+
+  private mesh(attributes: Record<string, BufferAttribute>, index: BufferAttribute, [first, count]: readonly [number, number], material: NodeMaterial, name: string): Mesh {
+    const g = new BufferGeometry();
+    for (const [k, a] of Object.entries(attributes)) g.setAttribute(k, a);
+    g.setIndex(index);
+    g.setDrawRange(first, count);
+    const out = Object.assign(new Mesh(g, material), { count: 0 });
+    out.name = name;
+    out.frustumCulled = false;
+    out.visible = false;
+    out.layers.enable(LAYER_REFLECT);
+    this.scene.add(out);
+    return out;
+  }
+
+  /** A speck in each material, there while shaders are compiled, so that the first car to appear stalls nothing. */
+  private makeSpecks(): Mesh[] {
+    const attributes = {
+      position: new BufferAttribute(new Float32Array(9), 3), normal: new BufferAttribute(new Int16Array(12), 4, true), facts: new BufferAttribute(new Uint32Array(3), 1), uv: new BufferAttribute(new Uint16Array(6), 2, true),
+      who: new InstancedBufferAttribute(new Uint32Array(1), 1),
+    };
+    return [this.body, this.glass].map((m, i) => Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { count: 1, visible: true, castShadow: !i }));
   }
 
   private take(model: Model, info: ModelInfo, { vertices, index }: { vertices: ArrayBuffer; index: Uint32Array }): void {
@@ -213,24 +245,11 @@ export class Fleet {
     const meshes = info.levels.map(({ solid, glass }, level) => {
       const who = new Uint32Array(COPIES);
       const slots = new InstancedBufferAttribute(who, 1);
-      const mesh = ([first, count]: readonly [number, number], material: NodeMaterial, name: string): Mesh => {
-        const g = new BufferGeometry();
-        for (const [k, a] of Object.entries(shared)) g.setAttribute(k, a);
-        g.setAttribute('who', slots);
-        g.setIndex(triangles);
-        g.setDrawRange(first, count);
-        const out = Object.assign(new Mesh(g, material), { count: 0 });
-        out.name = `${name}:${model}:${level}`;
-        out.frustumCulled = false;
-        out.visible = false;
-        out.layers.enable(LAYER_REFLECT);
-        this.scene.add(out);
-        return out;
-      };
-      const body = mesh(solid, this.body, 'vehicle');
+      const attributes = { ...shared, who: slots };
+      const body = this.mesh(attributes, triangles, solid, this.body, `vehicle:${model}:${level}`);
       body.castShadow = true;
       body.userData.dynamic = true;
-      return { body, glass: glass[1] ? mesh(glass, this.glass, 'vehicle glass') : null, who, slots };
+      return { body, glass: glass[1] ? this.mesh(attributes, triangles, glass, this.glass, `vehicle glass:${model}:${level}`) : null, who, slots };
     });
     this.kinds.set(model, { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), meshes });
   }

@@ -1,4 +1,4 @@
-import { CustomBlending, FrontSide, MeshBasicNodeMaterial, type NodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type StorageBufferAttribute } from 'three/webgpu';
+import { CustomBlending, type ExternalTexture, FrontSide, MeshBasicNodeMaterial, type NodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type StorageBufferAttribute } from 'three/webgpu';
 import {
   attribute, bool, cameraPosition, cameraViewMatrix, cameraWorldMatrix, float, Fn, interleavedGradientNoise, normalGeometry, normalLocal, positionGeometry, positionPrevious, positionView, positionWorld, property, screenCoordinate,
   storage, texture, uv, vec3, vec4,
@@ -22,6 +22,8 @@ export interface VehicleInputs {
   fog: Fog;
   surfaces: SurfaceLibrary;
   art: TextureArray;
+  /** Pictures for the airship's screens. */
+  film: ExternalTexture;
   /** `ROWS` rows per vehicle. */
   table: StorageBufferAttribute;
 }
@@ -73,7 +75,7 @@ const grain = (): N => (interleavedGradientNoise as N)((screenCoordinate as N).x
 const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
 
 /** Everything of a vehicle but its windows. */
-export function bodyMaterial({ gi, surfaces, art, table }: VehicleInputs): NodeMaterial {
+export function bodyMaterial({ gi, surfaces, art, film, table }: VehicleInputs): NodeMaterial {
   const craft = new Craft(table);
   const s = surfaceVars();
   const glow: N = property('vec3', 'vGlow');
@@ -95,7 +97,7 @@ export function bodyMaterial({ gi, surfaces, art, table }: VehicleInputs): NodeM
     const inward = (v: N): N => rows[0].mul(v.x).add(rows[1].mul(v.y)).add(rows[2].mul(v.z));
     const r: N = (vehicleSurface as N)(
       positionWorld, away.div(dist.max(1e-4)), dist, craft.place, craft.facing.normalize(), inward(turn((positionView as N).dFdx())), inward(turn((positionView as N).dFdy())), uv(), (uv() as N).dFdx(), (uv() as N).dFdy(), craft.coat, craft.worn,
-      craft.row(Row.paint).xyz, craft.row(Row.paint2).xyz, craft.row(Row.glow).xyz, craft.row(Row.state), craft.row(Row.beat), craft.row(Row.lamps), ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, craft.row(Row.paint2).w, grain(), ...scans, texture(art.map as N),
+      craft.row(Row.paint).xyz, craft.row(Row.paint2).xyz, craft.row(Row.glow).xyz, craft.row(Row.state), craft.row(Row.beat), craft.row(Row.lamps), ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, craft.row(Row.paint2).w, grain(), ...scans, texture(art.map as N), texture(film as N),
     ).toVar();
     const [a, b, c, d] = [0, 1, 2, 3].map((i) => r.element(i).toVar()) as [N, N, N, N];
     s.albedo.assign(a.xyz);
@@ -127,16 +129,19 @@ export function glassMaterial({ gi, fog, surfaces, table }: VehicleInputs): Node
     const view: N = away.div(dist.max(1e-4)).toVar();
     const rows = [0, 1, 2].map((i) => craft.row(i).xyz.toVar());
     const inward = (v: N): N => rows[0].mul(v.x).add(rows[1].mul(v.y)).add(rows[2].mul(v.z));
-    const r: N = (vehicleGlass as N)(dist, craft.place, craft.facing.normalize(), inward(turn((positionView as N).dFdx())), inward(turn((positionView as N).dFdy())), craft.worn, craft.row(Row.state), ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, texture(noise), texture(first)).toVar();
+    const r: N = (vehicleGlass as N)(dist, craft.place, craft.facing.normalize(), inward(turn((positionView as N).dFdx())), inward(turn((positionView as N).dFdy())), craft.worn, craft.row(Row.state), craft.row(Row.lamps).z, ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, texture(noise), texture(first)).toVar();
     const [a, b] = [0, 1].map((i) => r.element(i).toVar()) as [N, N];
     const n: N = a.xyz;
     const nv: N = n.dot(view).clamp(0.02, 1).toVar();
     const f: N = nv.oneMinus().pow(5).mul(0.94).add(0.06).toVar();
     const lamps = gi.lamps.shade({ position: positionWorld, normal: n, view, rough: a.w, f0: vec3(0.05) });
     const mirror: N = gi.reflection((positionWorld as N).add(n.mul(0.12)), view.negate().reflect(n).normalize(), a.w);
-    const film: N = vec3(0.075, 0.068, 0.058).mul(gi.irradiance(positionWorld, n).add(lamps.diffuse)).mul(b.y);
+    const around: N = gi.irradiance(positionWorld, n).add(lamps.diffuse).toVar();
+    // Misted panes glow with the light behind them.
+    const inside: N = craft.row(Row.state).x.lessThan(0.55).select(vec3(1, 0.74, 0.44), vec3(0.82, 1, 0.9)).mul(craft.row(Row.lamps).z).mul(0.16);
+    const film: N = vec3(0.075, 0.068, 0.058).mul(around).mul(b.y).add(inside.add(around.mul(0.12)).mul(b.z));
     const there: N = craft.row(Row.paint).w;
-    cover.assign(f.oneMinus().mul(b.x.oneMinus()).mul(b.y.oneMinus()).oneMinus().mul(there));
+    cover.assign(f.oneMinus().mul(b.x.oneMinus()).mul(b.y.oneMinus()).mul(b.z.oneMinus()).oneMinus().mul(there));
     const c: N = mirror.mul(f).add(lamps.specular).add(film).mul(there);
     return fog.transparent(c, positionWorld).sub(fog.transparent(vec3(0), positionWorld).mul(cover.oneMinus())).clamp(0, 60);
   })();

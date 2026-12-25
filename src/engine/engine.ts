@@ -80,10 +80,10 @@ export class Engine {
     this.anim = new PartAnim(partCount + SPARE_PARTS);
     this.fieldLens = new FieldLens(partCount + SPARE_PARTS);
     const roofs = new Roofs();
-    const { streams, ready, surfaces } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
+    const { streams, ready, surfaces, film } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
     this.city = streams;
     this.texturesReady = ready;
-    this.fleet = new Fleet(this.scene, this.gi, this.fog, surfaces);
+    this.fleet = new Fleet(this.scene, this.gi, this.fog, surfaces, film);
     this.props = new Props(renderer, this.scene, this.gi, this.anim, this.fieldLens, roofs);
     this.props.onChange = () => this.invalidateShadows();
     this.sky = new Sky(renderer, this.scene);
