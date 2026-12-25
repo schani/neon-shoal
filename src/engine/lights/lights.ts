@@ -77,6 +77,8 @@ export interface Gathered {
 export class Lights {
   /** Lights that move: headlights, drones. Set anew each frame; at most 64, nearest first. */
   dynamic: readonly Light[] = [];
+  /** Lamps that show somebody where to build. In no still. */
+  readonly guides = new Set<Light>();
   /** Lights of floating projections. They come before the others and may be moved in place. */
   readonly floating = new Set<Light>();
   readonly shadows: LampShadows;
@@ -180,7 +182,7 @@ export class Lights {
   }
 
   update(dt: number, camera: PerspectiveCamera): void {
-    const moving = sound([...this.floating, ...this.dynamic], 'moving').slice(0, MAX_MOVING);
+    const moving = sound([...this.guides, ...this.floating, ...this.dynamic], 'moving').slice(0, MAX_MOVING);
     moving.forEach((l, id) => {
       this.pack(id, l);
       this.veils.add(id);

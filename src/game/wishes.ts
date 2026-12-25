@@ -65,6 +65,8 @@ export class WishBook {
   private news = false;
   private revision = 0;
   private readonly distances = new Map<FormationKind, Float32Array>();
+  /** Platforms of the longest street beside each cell. */
+  private streets: Uint16Array | null = null;
   /** Company around every cell, for one need of one person. */
   private readonly company = new Map<Need, Float32Array>();
   /** Rooms people could live in, refreshed with the town. */
@@ -99,6 +101,7 @@ export class WishBook {
     this.revision++;
     this.distances.clear();
     this.company.clear();
+    this.streets = null;
     this.rooms = [];
     const { rooms } = this.town;
     for (let i = 0; i < rooms.length; i++) if (rooms[i] && i % LEVELS) this.rooms.push(i);
@@ -276,6 +279,8 @@ export class WishBook {
       }
       case 'roof':
         return level === LEVELS - 1 || !this.town.rooms[part + 1] ? 1 : 0.5;
+      case 'street':
+        return Math.min(1, (this.streets ??= streets(this.town))[cell]! / need.min);
       case 'folk': {
         const n = this.around(need, asking)[cell]!;
         if (need.min !== undefined && n < need.min) return (n / need.min) * 0.97;
@@ -483,4 +488,30 @@ export class WishBook {
     const tier = this.describeTier();
     if (JSON.stringify(tier) !== JSON.stringify(this.tierView)) this.tierView = tier;
   }
+}
+
+/** How many open platforms, all in one piece, begin at the foot of each cell's walls. */
+function streets(town: Town): Uint16Array {
+  const { cellCount } = town.grid;
+  const out = new Uint16Array(cellCount);
+  const seen = new Uint8Array(cellCount);
+  const open = (c: number): boolean => c >= 0 && town.has(c, 0) && !town.has(c, 1);
+  for (let start = 0; start < cellCount; start++) {
+    if (seen[start] || !open(start)) continue;
+    const piece = [start];
+    seen[start] = 1;
+    for (const c of piece)
+      for (let k = 0; k < 4; k++) {
+        const n = town.neighbor(c, k);
+        if (!open(n) || seen[n]) continue;
+        seen[n] = 1;
+        piece.push(n);
+      }
+    for (const c of piece)
+      for (let k = 0; k < 4; k++) {
+        const n = town.neighbor(c, k);
+        if (n >= 0) out[n] = Math.max(out[n]!, piece.length);
+      }
+  }
+  return out;
 }
