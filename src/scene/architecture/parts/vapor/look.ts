@@ -41,7 +41,7 @@ const STONES: readonly (readonly [MatId, number])[] = [
   [Mat.polishedStone, 0x2a2b2d],
 ];
 const STEELS = [0x3e4a45, 0x9c958a, 0x4f4138, 0x35424a, 0x7f7a70] as const;
-const WARM = 0xffc488;
+const WARM = 0xffd8ac;
 const PINK = 0xff8f8a;
 const NAMES = ['LIDO', 'MIRAMAR', 'ROYAL', 'CORAL', 'PALACE', 'OCEANA', 'CELESTE', 'TROPIC', 'LUXOR', 'AVALON', 'REX', 'CARLTON'] as const;
 
@@ -57,7 +57,7 @@ export function lookFor(c: RoomCtx): Look {
     // Towers go up in ribs; bands of windows are for low blocks.
     scheme: scheme === 'ribbon' && c.above + c.under > 4 ? 'fins' : scheme,
     body,
-    wall: shade(mixColor(c.swatch.wall, DUST, 0.48 + 0.2 * rnd(5)), 0.06 - 0.12 * rnd(6)),
+    wall: shade(mixColor(c.swatch.wall, DUST, 0.52 + 0.2 * rnd(5)), 0.2 - 0.14 * rnd(6)),
     trim: mixColor(0xcfc5b3, c.swatch.wall, 0.1),
     stone,
     stoneColor,

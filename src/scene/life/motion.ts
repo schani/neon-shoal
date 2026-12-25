@@ -1,5 +1,4 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
-import type { Light } from '../../engine';
 
 export interface Point {
   x: number;
@@ -60,11 +59,4 @@ export function hermite(a: Point, va: Point, b: Point, vb: Point, t: number, out
   out.y = a.y * h0 + va.y * h1 + b.y * h2 + vb.y * h3;
   out.z = a.z * h0 + va.z * h1 + b.z * h2 + vb.z * h3;
   return out;
-}
-
-/** Headlight or searchlight of something that moves. Linear colour, peak candela, half-angle in radians, range in metres. */
-export function beam(x: number, y: number, z: number, yaw: number, pitch: number, [r, g, b]: readonly [number, number, number], candela: number, angle: number, range: number): Light {
-  const level = Math.cos(pitch);
-  const dir = [Math.sin(yaw) * level, Math.sin(pitch), Math.cos(yaw) * level] as const;
-  return { kind: 'spot', x, y, z, dir, along: [1, 0, 0], r: r * candela, g: g * candela, b: b * candela, range, angle, core: 0.7, w: 0.3, h: 0.3, mode: 0, shadow: 0, part: 0 };
 }
