@@ -34,6 +34,8 @@ export class PlanarReflection {
     private readonly renderer: WebGPURenderer,
     private readonly scene: Scene,
     private readonly shore: Shore,
+    /** Where else something stands that the sea mirrors. */
+    private readonly beyond: readonly Box3[],
   ) {
     this.eye.layers.set(LAYER_REFLECT);
     this.target.texture.name = 'output';
@@ -81,12 +83,16 @@ export class PlanarReflection {
   }
 
   private landVisible(camera: Camera): boolean {
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, matrix2.copy(camera.matrixWorld).invert()), this.renderer.coordinateSystem);
     const b = this.shore.bounds;
-    if (!b.share) return false;
     box.min.set(b.x - b.hx, -CEILING, b.z - b.hz);
     box.max.set(b.x + b.hx, 0, b.z + b.hz);
-    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, matrix2.copy(camera.matrixWorld).invert()), this.renderer.coordinateSystem);
-    return frustum.intersectsBox(box);
+    if (b.share && frustum.intersectsBox(box)) return true;
+    return this.beyond.some(({ min, max }) => {
+      box.min.set(min.x, -max.y, min.z);
+      box.max.set(max.x, 0, max.z);
+      return frustum.intersectsBox(box);
+    });
   }
 
   private aim(camera: PerspectiveCamera): void {
