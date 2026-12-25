@@ -68,10 +68,14 @@ export async function faces(): Promise<Still[]> {
   game.begin();
   game.photoMode();
   game.setPhoto({ lens: 85, aperture: 4, focus: 1.85 });
+  // New wishes would send the sitter away.
+  game.placeActors = () => {};
   for (const { id, name, color, body } of CAST) {
     people.setActors([{ id, name, cell: grid.cellAt(0, 0), level: 1, color, body, happy: true }]);
     const who = people.people.find((p: any) => p.actor?.id === id);
     const { puppet } = who.body;
+    Object.assign(who.look, { rain: [], wears: who.look.wears.filter((w: string) => w !== 'box' && w !== 'bag') });
+    who.outfit = -1;
     // The first frame of a clip looks ahead.
     const pose = () => {
       puppet.a.frame = puppet.b.frame = 0;
@@ -85,6 +89,7 @@ export async function faces(): Promise<Still[]> {
     scene.free.start({ position: new Vector3(0, eyes + 0.02, 1.9), rotation: new Quaternion().setFromEuler(new Euler(-0.03, 0, 0)), fov: scene.free.fov, near: 0.1, focus: 1.85, blur: 0 });
     // The finest model and pictures of a head arrive once somebody looks closely.
     await frames(110, pose);
+    if (!people.people.includes(who) || Math.hypot(who.x, who.z) > 0.2) throw new Error(`${id} has left: ${[who.x, who.z, who.doing, who.presence]}`);
     out.push([id, await print(await scene.capture(384, 384, 17), [56, 24, 272, 272], 144)]);
   }
   for (const l of lamps) engine.lights.floating.delete(l);
