@@ -1,9 +1,9 @@
 /** Orthographic software renderer that turns pieces of a scan into cards: colour, opacity, normal, occlusion. */
 import { decode } from './images.mjs';
 
-const TEX = 1024;
+export const TEX = 1024;
 const pictures = new Map();
-const picture = (file, channels) => {
+export const picture = (file, channels) => {
   if (!file) return null;
   const key = `${file}|${channels}`;
   if (!pictures.has(key)) pictures.set(key, decode(file, TEX, TEX, channels));
@@ -12,6 +12,48 @@ const picture = (file, channels) => {
 const wrap = (t) => t - Math.floor(t);
 /** Factor on the stored colour, which is not linear, where only `ao` of the sky reaches. */
 export const dim = (ao) => 0.6 + 0.4 * ao;
+
+/** Direction towards the viewer. */
+export const facing = ({ right, up }) => [right[1] * up[2] - right[2] * up[1], right[2] * up[0] - right[0] * up[2], right[0] * up[1] - right[1] * up[0]];
+
+/**
+ * Walk the pixels of W × H that triangles cover nearer than `depth`, which larger numbers are. `hit` gets the pixel, its depth, the
+ * three corners, their weights and the triangle's first index, and returns whether it counts.
+ */
+export function trace({ position: p, index, pick }, { center, right, up, half }, W, H, depth, hit) {
+  const dir = facing({ right, up });
+  const n = p.length / 3;
+  const [X, Y, Z] = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = [p[i * 3] - center[0], p[i * 3 + 1] - center[1], p[i * 3 + 2] - center[2]];
+    X[i] = ((x * right[0] + y * right[1] + z * right[2]) / half[0] + 1) * 0.5 * W;
+    Y[i] = (1 - (x * up[0] + y * up[1] + z * up[2]) / half[1]) * 0.5 * H;
+    Z[i] = x * dir[0] + y * dir[1] + z * dir[2];
+  }
+  const count = pick ? pick.length : index.length / 3;
+  for (let e = 0; e < count; e++) {
+    const t = pick ? pick[e] : e * 3;
+    const [i, j, k] = [index[t], index[t + 1], index[t + 2]];
+    const area = (X[j] - X[i]) * (Y[k] - Y[i]) - (X[k] - X[i]) * (Y[j] - Y[i]);
+    if (area < 1e-9 && area > -1e-9) continue;
+    const xa = Math.max(0, Math.floor(Math.min(X[i], X[j], X[k])));
+    const xb = Math.min(W - 1, Math.ceil(Math.max(X[i], X[j], X[k])));
+    const ya = Math.max(0, Math.floor(Math.min(Y[i], Y[j], Y[k])));
+    const yb = Math.min(H - 1, Math.ceil(Math.max(Y[i], Y[j], Y[k])));
+    for (let y = ya; y <= yb; y++)
+      for (let x = xa; x <= xb; x++) {
+        const px = x + 0.5 - X[i];
+        const py = y + 0.5 - Y[i];
+        const b = (px * (Y[k] - Y[i]) - (X[k] - X[i]) * py) / area;
+        const d = ((X[j] - X[i]) * py - px * (Y[j] - Y[i])) / area;
+        const a = 1 - b - d;
+        if (a < 0 || b < 0 || d < 0) continue;
+        const z = a * Z[i] + b * Z[j] + d * Z[k];
+        const at = y * W + x;
+        if (z > depth[at] && hit(at, z, [i, j, k], [a, b, d], t)) depth[at] = z;
+      }
+  }
+}
 
 /** A square canvas of several tiles. */
 export class Sheet {
@@ -36,62 +78,31 @@ export class Sheet {
     const nrm = new Float32Array(W * H * 2);
     const lit = new Float32Array(W * H);
     const pass = new Float32Array(W * H);
-    const dir = [right[1] * up[2] - right[2] * up[1], right[2] * up[0] - right[0] * up[2], right[0] * up[1] - right[1] * up[0]];
+    const dir = facing({ right, up });
     let [near, far] = [-Infinity, Infinity];
     for (const s of parts) {
-      const { position: p, normal: nr, uv: tex, index, ao, pick } = s;
+      const { normal: nr, uv: tex, ao } = s;
       const col = picture(s.material.files.color, 3);
       const alp = picture(s.material.files.alpha, 1);
-      const n = p.length / 3;
-      const [X, Y, Z] = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
-      for (let i = 0; i < n; i++) {
-        const [x, y, z] = [p[i * 3] - center[0], p[i * 3 + 1] - center[1], p[i * 3 + 2] - center[2]];
-        X[i] = ((x * right[0] + y * right[1] + z * right[2]) / half[0] + 1) * 0.5 * W;
-        Y[i] = (1 - (x * up[0] + y * up[1] + z * up[2]) / half[1]) * 0.5 * H;
-        Z[i] = x * dir[0] + y * dir[1] + z * dir[2];
-      }
-      const count = pick ? pick.length : index.length / 3;
-      for (let e = 0; e < count; e++) {
-        const t = pick ? pick[e] : e * 3;
-        const i = index[t];
-        const j = index[t + 1];
-        const k = index[t + 2];
-        const area = (X[j] - X[i]) * (Y[k] - Y[i]) - (X[k] - X[i]) * (Y[j] - Y[i]);
-        if (area < 1e-9 && area > -1e-9) continue;
-        const xa = Math.max(0, Math.floor(Math.min(X[i], X[j], X[k])));
-        const xb = Math.min(W - 1, Math.ceil(Math.max(X[i], X[j], X[k])));
-        const ya = Math.max(0, Math.floor(Math.min(Y[i], Y[j], Y[k])));
-        const yb = Math.min(H - 1, Math.ceil(Math.max(Y[i], Y[j], Y[k])));
-        for (let y = ya; y <= yb; y++)
-          for (let x = xa; x <= xb; x++) {
-            const px = x + 0.5 - X[i];
-            const py = y + 0.5 - Y[i];
-            const b = (px * (Y[k] - Y[i]) - (X[k] - X[i]) * py) / area;
-            const d = ((X[j] - X[i]) * py - px * (Y[j] - Y[i])) / area;
-            const a = 1 - b - d;
-            if (a < 0 || b < 0 || d < 0) continue;
-            const z = a * Z[i] + b * Z[j] + d * Z[k];
-            const at = y * W + x;
-            if (z <= depth[at]) continue;
-            const u = wrap(a * tex[i * 2] + b * tex[j * 2] + d * tex[k * 2]);
-            const v = wrap(a * tex[i * 2 + 1] + b * tex[j * 2 + 1] + d * tex[k * 2 + 1]);
-            const q = Math.min(TEX - 1, Math.floor(v * TEX)) * TEX + Math.min(TEX - 1, Math.floor(u * TEX));
-            if (alp && alp[q] < 110) continue;
-            depth[at] = z;
-            near = Math.max(near, z);
-            far = Math.min(far, z);
-            const light = ao ? a * ao[i] + b * ao[j] + d * ao[k] : 1;
-            for (let c = 0; c < 3; c++) rgb[at * 3 + c] = col[q * 3 + c] * dim(light);
-            const nx = a * nr[i * 3] + b * nr[j * 3] + d * nr[k * 3];
-            const ny = a * nr[i * 3 + 1] + b * nr[j * 3 + 1] + d * nr[k * 3 + 1];
-            const nz = a * nr[i * 3 + 2] + b * nr[j * 3 + 2] + d * nr[k * 3 + 2];
-            const f = (nx * dir[0] + ny * dir[1] + nz * dir[2] < 0 ? -1 : 1) / (Math.hypot(nx, ny, nz) || 1);
-            nrm[at * 2] = (nx * right[0] + ny * right[1] + nz * right[2]) * f;
-            nrm[at * 2 + 1] = (nx * up[0] + ny * up[1] + nz * up[2]) * f;
-            lit[at] = light;
-            pass[at] = s.through ?? translucency;
-          }
-      }
+      trace(s, { center, right, up, half }, W, H, depth, (at, z, [i, j, k], [a, b, d]) => {
+        const u = wrap(a * tex[i * 2] + b * tex[j * 2] + d * tex[k * 2]);
+        const v = wrap(a * tex[i * 2 + 1] + b * tex[j * 2 + 1] + d * tex[k * 2 + 1]);
+        const q = Math.min(TEX - 1, Math.floor(v * TEX)) * TEX + Math.min(TEX - 1, Math.floor(u * TEX));
+        if (alp && alp[q] < 110) return false;
+        near = Math.max(near, z);
+        far = Math.min(far, z);
+        const light = ao ? a * ao[i] + b * ao[j] + d * ao[k] : 1;
+        for (let c = 0; c < 3; c++) rgb[at * 3 + c] = col[q * 3 + c] * dim(light);
+        const nx = a * nr[i * 3] + b * nr[j * 3] + d * nr[k * 3];
+        const ny = a * nr[i * 3 + 1] + b * nr[j * 3 + 1] + d * nr[k * 3 + 1];
+        const nz = a * nr[i * 3 + 2] + b * nr[j * 3 + 2] + d * nr[k * 3 + 2];
+        const f = (nx * dir[0] + ny * dir[1] + nz * dir[2] < 0 ? -1 : 1) / (Math.hypot(nx, ny, nz) || 1);
+        nrm[at * 2] = (nx * right[0] + ny * right[1] + nz * right[2]) * f;
+        nrm[at * 2 + 1] = (nx * up[0] + ny * up[1] + nz * up[2]) * f;
+        lit[at] = light;
+        pass[at] = s.through ?? translucency;
+        return true;
+      });
     }
     const span = Math.max(1e-4, near - far);
     for (let y = 0; y < h; y++)

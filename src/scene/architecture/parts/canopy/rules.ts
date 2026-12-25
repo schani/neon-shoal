@@ -14,12 +14,12 @@ type R = Rules<Fill>;
 type Z = readonly [ZoneRule<Fill>, number];
 
 const OPENINGS: Readonly<Record<Fill, OpeningRule>> = {
-  window: { width: [0.85, 1.6], sill: [0.75, 1.1], head: [2.05, 2.55], reveal: [0.14, 0.26] },
-  pair: { width: [0.6, 0.95], count: [2, 3], gap: [0.1, 0.32], sill: [0.75, 1.15], head: [2, 2.5], reveal: [0.14, 0.24], least: 0.42 },
-  bath: { width: [0.4, 0.65], sill: [1.3, 1.6], head: [1.95, 2.35], reveal: [0.1, 0.2], least: 0.35, use: 'bath' },
-  wide: { width: [1.9, 2.9], sill: [0.65, 1], head: [2.1, 2.6], reveal: [0.14, 0.24], least: 1.4, instead: 'window' },
+  window: { width: [0.8, 1.7], sill: [0.5, 1.3], head: [2, 2.75], reveal: [0.14, 0.26] },
+  pair: { width: [0.6, 0.95], count: [2, 3], gap: [0.1, 0.32], sill: [0.55, 1.3], head: [1.95, 2.7], reveal: [0.14, 0.24], least: 0.42 },
+  bath: { width: [0.4, 0.65], sill: [1.15, 1.6], head: [1.95, 2.6], reveal: [0.1, 0.2], least: 0.35, use: 'bath' },
+  wide: { width: [1.9, 2.9], sill: [0.45, 1.15], head: [2.05, 2.75], reveal: [0.14, 0.24], least: 1.4, instead: 'window' },
   cell: { width: 'bay', sill: [0.14, 0.9], head: [2.65, 2.9], reveal: [0.2, 0.32] },
-  band: { width: 'bay', sill: [0.75, 1.15], head: [1.95, 2.6], reveal: [0.14, 0.2] },
+  band: { width: 'bay', sill: [0.55, 1.3], head: [1.95, 2.75], reveal: [0.14, 0.2] },
   bay: { width: 'bay', sill: [0.03, 0.05], head: [2.8, 3], reveal: [0.25, 0.5] },
   glass: { width: [1.5, 3.2], sill: [0.35, 0.65], head: [2.55, 2.95], reveal: [0.1, 0.18], least: 0.9 },
   house: { width: 'bay', sill: [0.1, 0.1], head: [3, 3], reveal: [0.1, 0.13], use: 'work' },
