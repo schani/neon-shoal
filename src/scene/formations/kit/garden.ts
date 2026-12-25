@@ -1,5 +1,6 @@
 import { Mat, type MatId, type PropName } from '../../../engine';
 import { DECK_Y } from '../../../model';
+import { smooth } from '../../rig/smooth';
 import type { Region } from '../region';
 import type { Stage } from '../stage';
 import { flagstone, type V3 } from './shapes';
@@ -27,10 +28,6 @@ const off = (s: Stretch, x: number, z: number): number => {
   const [px, pz] = [x - s.ax, z - s.az];
   const t = Math.max(0, Math.min(1, (px * s.dx + pz * s.dz) / s.square));
   return Math.sqrt((px - s.dx * t) ** 2 + (pz - s.dz * t) ** 2) - s.half;
-};
-const smooth = (a: number, b: number, x: number): number => {
-  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
 };
 /** Gentle swell, −1..1. */
 const swell = (x: number, z: number): number => Math.sin(x * 0.9 + 1.3 * Math.sin(z * 0.5)) * 0.5 + Math.sin(z * 1.1 + 1.7 * Math.sin(x * 0.4 + 2)) * 0.5;

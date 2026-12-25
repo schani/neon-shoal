@@ -171,7 +171,7 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Volumetric Clouds<br>Cloud Shadows | yes | [clouds.ts](../src/engine/sky/clouds.ts) |  |
 | Sky Dome<br>Star Field / Night Sky<br>Moonlight | yes | [backdrop.ts](../src/engine/sky/backdrop.ts), [environment.ts](../src/engine/environment.ts) |  |
 | Weather System | yes | [environment.ts](../src/engine/environment.ts), [weather.ts](../src/engine/weather/weather.ts) |  |
-| Rain / Snow Particles | yes | [rain.ts](../src/engine/weather/rain.ts) | Rain only |
+| Rain / Snow Particles | yes | [rain.ts](../src/engine/weather/rain.ts), [splashes.ts](../src/engine/weather/splashes.ts), [brollyWater.ts](../src/engine/actors/people/brollyWater.ts) | Rain only; it bursts on the ground and drips from edges and umbrellas |
 | Wind System | yes | [environment.ts](../src/engine/environment.ts) | One wind for plants, rain, smoke, cloth |
 | Dust / Haze | yes | [air.ts](../src/engine/fog/air.ts), [bursts.ts](../src/engine/weather/bursts.ts) |  |
 | Heat Shimmer | yes | [exhaust.ts](../src/engine/vehicles/exhaust.ts) | Bends the picture behind engines |

@@ -67,7 +67,7 @@ const stubScene = (town: Town, settleAfter: number) => {
     /** Every cast handed to the streets. */
     casts: [] as { id: string; cell: number; level: number }[][],
     turns: 0,
-    orbit: { target, yaw: 0, pitch: 0.5, distance: 60, tele: 1, drift: 0, snap: nothing, flyTo: nothing, release: nothing, rotate: () => void scene.turns++, pan: nothing, zoom: nothing, drive: nothing },
+    orbit: { target, yaw: 0, pitch: 0.5, distance: 60, tele: 1, drift: 0, snap: nothing, flyTo: nothing, release: nothing, rotate: () => void scene.turns++, pan: nothing, zoom: nothing, drive: nothing, rise: nothing, sink: nothing },
     walk: { yaw: 0, sensitivity: 1, sitting: false, riding: false, position: { x: 0, y: 1.6, z: 0 }, body: { swimming: false }, place: nothing, look: nothing },
     free: { focus: 10, fov: 40, look: nothing },
     walkInput: {},

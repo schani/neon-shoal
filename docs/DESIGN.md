@@ -19,7 +19,7 @@ The problem players get better at is **predicting what a shape will turn into, a
 | Uncertainty | 16 formations to discover; hints nudge, never give the recipe |
 | Core loop | Guess → place → see what forms → revise |
 | Something pushes back | Fields: glow and hush, height and view, density and green fight over the same cells |
-| Feedback | A lit scaffold shows the verb, the rise and a note confirm it, lenses show what changed, condition bars show if it helped |
+| Feedback | A thin outline shows the verb, the rise and a note confirm it, lenses show what changed, condition bars show if it helped |
 | Escalation | Wishes gain conditions; earlier residents' homes constrain later ones |
 | Pacing | New tier → spectacle → breather with easy wishes → harder mix |
 | Loops of loops | Shapes make formations → formations make fields → fields house residents → residents raise the tier → the tier brings new life |
@@ -28,6 +28,10 @@ The problem players get better at is **predicting what a shape will turn into, a
 ### The first minutes
 
 Blue hour, fine rain, the megacity across the bay, a low camera that sways slowly. The first click raises a quay with a lamp and a mooring and lets the drowned town show through the water, the second a house with a lit door, a sign and a smoking stovepipe; its resident comes by boat, under an umbrella, walks in, and spends the evening in sight: at the stall, on a chair, in the doorway, smoking by the water. A small town is *homely* (`model/size.ts`): most windows lit, a lamp on every corner, fading to the dark majority of a big city by 200 rooms. The camera stays as close as the town is small.
+
+The third lesson is the street: the coach asks for a drag over the water, an outline runs along the platforms it would lay (`game/lane.ts`), and Mirela's wish asks for the same. People, stalls and shop fronts need open deck, so a street pays back at once.
+
+Nothing covers a new room: outline, hint and lesson stay away for 2.5 s after a placement (`game/focus.ts`), wish cards fold to a portrait after 6 s, the room under the pointer is named above the palette. The outline is in no still (`engine.guides`).
 
 ### Formations
 

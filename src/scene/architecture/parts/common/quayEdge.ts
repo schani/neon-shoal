@@ -6,7 +6,8 @@ import { stack } from './clutter';
 import { shade } from './colors';
 import { edgeIn } from './frames';
 import { queue } from './gather';
-import { bulb, MERCURY } from './lamps';
+import { LAMP_POSTS, LAMPS_IN } from './lampPosts';
+import { bulb, MERCURY, SODIUM } from './lamps';
 import { quayUse, stepsAt } from './quay';
 import { block } from './shapes';
 
@@ -149,6 +150,15 @@ export function quayside(w: MeshWriter, c: DeckCtx, k: number): void {
     railing(w, c, k, 0.1, x - 0.4, y);
     railing(w, c, k, x + 0.4, l - 0.1, y);
   } else railing(w, c, k, 0.1, l - 0.1, y);
+  if (l > 3 && c.homely < 1 && c.frnd(k, 141) < 0.6) quayLamp(w, c, k, l * (use === 'steps' ? 0.18 : 0.5));
+}
+
+/** Lamps along the water, all of a kind for a stretch: without them whoever walks there is a black shape before the shop fronts. */
+function quayLamp(w: MeshWriter, c: DeckCtx, k: number, x: number): void {
+  const lamp = LAMP_POSTS[pick(LAMPS_IN[c.style].wide, stretchAt(c.cx, c.cz, 40, 9))]!;
+  w.push().translate(x, 0, 0.55).anchor('block', 0, 0, 0, 0.12);
+  lamp.draw(w, { seed: c.frnd(k, 142), state: c.frnd(k, 143) < 0.08 ? 'flicker' : 'lit', color: SODIUM });
+  w.pop();
 }
 
 /** Where the ferry calls: a post with its name, times behind glass, a lamp, and people waiting for the next one. */

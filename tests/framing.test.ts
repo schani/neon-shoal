@@ -29,6 +29,14 @@ describe('framing', () => {
     }
   });
 
+  it('stays with the houses when a platform is laid far out', () => {
+    const town = load('first');
+    const near = framing(town, 16 / 9);
+    town.apply([{ cell: grid.cellAt(-90, -60), level: 0, to: 1 }]);
+    const far = framing(town, 16 / 9);
+    expect(Math.hypot(far.x - near.x, far.z - near.z)).toBeLessThan(near.distance * 0.4);
+  });
+
   it('finds a side from which any house can be seen', () => {
     const town = load('metropolis');
     for (let cell = 0; cell < grid.cellCount; cell += 7) {

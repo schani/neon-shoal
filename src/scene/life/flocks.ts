@@ -185,8 +185,16 @@ export class Flocks {
     return from.length ? this.rng.pick(from) : -1;
   }
 
+  /** The town changed: building is loud, and what they sat on may be gone. */
+  rebuild(): void {
+    const { town, touched } = this.world;
+    for (const e of touched) this.startle(e.x, e.y, e.z, 26);
+    const lost = (f: Flock) => f.birds.some(({ site: { x, y, z } }) => (f.afloat ? town.top(town.grid.cellAt(x, z)) >= 0 : groundAt(town, x, z, y, 0.1) !== y));
+    for (const f of this.flocks) if (!f.flying && lost(f)) this.circle(f);
+  }
+
   /** Something loud happened here. */
-  startle(x: number, y: number, z: number, radius: number): void {
+  private startle(x: number, y: number, z: number, radius: number): void {
     for (const f of this.flocks) {
       if (f.flying) continue;
       if (!f.birds.some((b) => Math.hypot(b.x - x, b.y - y, b.z - z) < radius)) continue;

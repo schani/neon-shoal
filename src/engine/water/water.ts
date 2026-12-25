@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Mesh, NodeMaterial, NoBlending, type PerspectiveCamera, type Scene } from 'three/webgpu';
+import { type Box3, BufferAttribute, BufferGeometry, Mesh, NodeMaterial, NoBlending, type PerspectiveCamera, type Scene } from 'three/webgpu';
 import {
   cameraPosition,
   cameraViewMatrix,
@@ -70,12 +70,13 @@ export class Water {
     private readonly sky: Sky,
     private readonly camera: PerspectiveCamera,
     private readonly fog: Fog,
+    beyond: readonly Box3[],
   ) {
     const { renderer } = gi;
     this.waves = new Waves(renderer, sky.noise);
     this.shore = new Shore(renderer);
     this.ripples = new Ripples(renderer, this.shore);
-    this.mirror = new PlanarReflection(renderer, scene, this.shore);
+    this.mirror = new PlanarReflection(renderer, scene, this.shore, beyond);
     this.streaks = new Streaks(gi.lamps, this.shore, camera);
     this.seabed = new Seabed(scene, sky.noise, this.shore);
 

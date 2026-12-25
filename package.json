@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "check": "tsc --noEmit",
     "test": "vitest run",
+    "test:long": "LONG=1 vitest run crowd held --testTimeout=600000 --hookTimeout=600000",
     "shot": "node tools/shot.mjs"
   },
   "dependencies": {

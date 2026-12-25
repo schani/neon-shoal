@@ -38,9 +38,9 @@ export class Craft {
     return this;
   }
 
-  /** Ready-made triangles; `both` adds the mirror image, `gear` is drawn up in flight. */
-  form(coat, mesh, { last = 1, tone, both = false, gear = false } = {}) {
-    for (const m of both ? [mesh, flip(mesh)] : [mesh]) this.pieces.push({ coat, last, tone, gear, mesh: m });
+  /** Ready-made triangles; `both` adds the mirror image, `gear` is drawn up in flight, levels before `whole` keep every corner. */
+  form(coat, mesh, { last = 1, tone, both = false, gear = false, whole = 2 } = {}) {
+    for (const m of both ? [mesh, flip(mesh)] : [mesh]) this.pieces.push({ coat, last, tone, gear, whole, mesh: m });
     return this;
   }
 
@@ -151,7 +151,7 @@ export class Craft {
     mill.close();
     const jobs = LEVELS.flatMap((error, level) => {
       const e = error * (scale > 1 ? scale ** 0.6 : scale) * (level ? 1 : this.quick);
-      return pieces.flatMap((p, i) => (p.last < level ? [] : [{ level, i, args: [fine[i], !p.solid && level < 2 ? 0 : level === 2 ? e * (p.blunt ?? 1) : e, [0.03, 0.1, 0.16, 0.2][level]] }]));
+      return pieces.flatMap((p, i) => (p.last < level ? [] : [{ level, i, args: [fine[i], !p.solid && level < (p.whole ?? 2) ? 0 : level === 2 ? e * (p.blunt ?? 1) : e, [0.03, 0.1, 0.16, 0.2][level]] }]));
     });
     const done = await parallel(MESH, 'thin', jobs.map((j) => j.args));
     return LEVELS.map((_, level) =>
