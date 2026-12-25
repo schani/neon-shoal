@@ -1,0 +1,143 @@
+import { StorageBufferAttribute } from 'three/webgpu';
+import { VOX_MIN } from '../gi/grid';
+import { CELL, CELL_COUNT, CELL_SLOTS, CELLS_X, CELLS_Y, CELLS_Z, COLUMN, COLUMN_BASE, COLUMNS } from './lamps.wgsl';
+import { type Light, peakIntensity } from './light';
+
+const SIZE = [CELLS_X, CELLS_Y, CELLS_Z] as const;
+/** Radius of a cell's bounding sphere. */
+const BALL = (CELL * Math.sqrt(3)) / 2;
+/** Dirty runs beyond this many are uploaded in one piece. */
+const RUNS = 160;
+
+/**
+ * Which lamps matter where: a world-space grid of 3 m cells, each with up to 31 lamps. World space, unlike view-space clusters,
+ * serves every camera, the sea's mirror, the fog and the bounce tracer, and costs nothing while the city stands still.
+ */
+export class LightGrid {
+  readonly buffer = new StorageBufferAttribute(new Uint32Array(COLUMN_BASE + COLUMNS * COLUMNS * 2), 1);
+  private readonly slots = new Uint16Array(this.buffer.array.buffer, 0, CELL_COUNT * CELL_SLOTS);
+  private readonly dirty = new Set<number>();
+  /** Cells that had to turn a lamp away. */
+  private readonly crowded = new Set<number>();
+
+  constructor(private readonly lights: readonly (Light | null)[]) {}
+
+  add(id: number): void {
+    this.each(this.lights[id]!, (cell) => this.insert(cell, id));
+  }
+
+  remove(id: number, light: Light): void {
+    this.each(light, (cell) => {
+      const { slots } = this;
+      const at = cell * CELL_SLOTS;
+      const n = slots[at]!;
+      for (let i = 1; i <= n; i++)
+        if (slots[at + i] === id) {
+          slots[at + i] = slots[at + n]!;
+          slots[at] = n - 1;
+          this.dirty.add(cell);
+          break;
+        }
+    });
+  }
+
+  /** Mark where moving lights reach this frame; ids count from 0. */
+  move(moving: readonly Light[]): void {
+    const { array } = this.buffer;
+    (array as Uint32Array).fill(0, COLUMN_BASE);
+    moving.forEach((l, id) => {
+      const lo = [l.x, l.z].map((v, i) => Math.max(0, Math.floor((v - l.range - VOX_MIN[i * 2]!) / COLUMN)));
+      const hi = [l.x, l.z].map((v, i) => Math.min(COLUMNS - 1, Math.floor((v + l.range - VOX_MIN[i * 2]!) / COLUMN)));
+      for (let z = lo[1]!; z <= hi[1]!; z++) for (let x = lo[0]!; x <= hi[0]!; x++) array[COLUMN_BASE + (x + COLUMNS * z) * 2 + (id >> 5)]! |= (1 << (id & 31)) >>> 0;
+    });
+  }
+
+  /** Queue the upload of whatever changed. */
+  flush(): void {
+    for (const cell of this.crowded) if (this.slots[cell * CELL_SLOTS]! < CELL_SLOTS - 1) this.refill(cell);
+    const { buffer } = this;
+    buffer.clearUpdateRanges();
+    const words = CELL_SLOTS / 2;
+    const cells = [...this.dirty].sort((a, b) => a - b);
+    const runs: [number, number][] = [];
+    for (const c of cells) {
+      const last = runs.at(-1);
+      if (last && c - last[1] <= 4) last[1] = c;
+      else runs.push([c, c]);
+    }
+    if (runs.length > RUNS) buffer.addUpdateRange(cells[0]! * words, (cells.at(-1)! - cells[0]! + 1) * words);
+    else for (const [a, b] of runs) buffer.addUpdateRange(a * words, (b - a + 1) * words);
+    buffer.addUpdateRange(COLUMN_BASE, COLUMNS * COLUMNS * 2);
+    buffer.needsUpdate = true;
+    this.dirty.clear();
+  }
+
+  private insert(cell: number, id: number): void {
+    const { slots, lights } = this;
+    const at = cell * CELL_SLOTS;
+    const n = slots[at]!;
+    this.dirty.add(cell);
+    if (n < CELL_SLOTS - 1) {
+      slots[at + n + 1] = id;
+      slots[at] = n + 1;
+      return;
+    }
+    // Full: the faintest lamp gives way.
+    this.crowded.add(cell);
+    let least = this.weight(cell, lights[id]!);
+    let worst = 0;
+    for (let i = 1; i <= n; i++) {
+      const w = this.weight(cell, lights[slots[at + i]!]!);
+      if (w < least) [least, worst] = [w, i];
+    }
+    if (worst) slots[at + worst] = id;
+  }
+
+  /** A lamp has left a crowded cell: see who else was waiting. */
+  private refill(cell: number): void {
+    const [x, y, z] = centre(cell);
+    this.slots[cell * CELL_SLOTS] = 0;
+    this.crowded.delete(cell);
+    this.lights.forEach((l, id) => {
+      if (l && reaches(l, x, y, z)) this.insert(cell, id);
+    });
+  }
+
+  private weight(cell: number, l: Light): number {
+    const [x, y, z] = centre(cell);
+    const d2 = (l.x - x) ** 2 + (l.y - y) ** 2 + (l.z - z) ** 2;
+    return (peakIntensity(l) * Math.max(0, 1 - d2 / (l.range + BALL) ** 2)) / (d2 + 1);
+  }
+
+  /** Every cell the light may touch. */
+  private each(l: Light, fn: (cell: number) => void): void {
+    const p = [l.x, l.y, l.z];
+    const lo = p.map((v, i) => Math.max(0, Math.floor((v - l.range - VOX_MIN[i]!) / CELL)));
+    const hi = p.map((v, i) => Math.min(SIZE[i]! - 1, Math.floor((v + l.range - VOX_MIN[i]!) / CELL)));
+    for (let z = lo[2]!; z <= hi[2]!; z++)
+      for (let y = lo[1]!; y <= hi[1]!; y++)
+        for (let x = lo[0]!; x <= hi[0]!; x++) {
+          const at = (v: number, i: number) => VOX_MIN[i]! + (v + 0.5) * CELL;
+          if (reaches(l, at(x, 0), at(y, 1), at(z, 2))) fn(x + CELLS_X * (y + CELLS_Y * z));
+        }
+  }
+}
+
+const centre = (cell: number): [number, number, number] => [
+  VOX_MIN[0] + ((cell % CELLS_X) + 0.5) * CELL,
+  VOX_MIN[1] + ((Math.floor(cell / CELLS_X) % CELLS_Y) + 0.5) * CELL,
+  VOX_MIN[2] + (Math.floor(cell / (CELLS_X * CELLS_Y)) + 0.5) * CELL,
+];
+
+/** Whether light may fall on the cell around a point: inside the range, and in front of or within the cone of one-sided lamps. */
+function reaches(l: Light, x: number, y: number, z: number): boolean {
+  const [dx, dy, dz] = [x - l.x, y - l.y, z - l.z];
+  const d2 = dx * dx + dy * dy + dz * dz;
+  if (d2 > (l.range + BALL) ** 2) return false;
+  if (l.kind === 'point' || l.kind === 'tube') return true;
+  const along = dx * l.dir[0] + dy * l.dir[1] + dz * l.dir[2];
+  if (l.kind === 'rect') return along > -BALL;
+  // Sphere against cone.
+  const side = Math.sqrt(Math.max(0, d2 - along * along));
+  return side * Math.cos(l.angle) - along * Math.sin(l.angle) < BALL;
+}

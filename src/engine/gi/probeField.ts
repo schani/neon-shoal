@@ -5,11 +5,12 @@ import { G } from '../globals';
 import type { N } from '../nodes';
 import { PROBE, PROBE_COUNT, PROBES_X, PROBES_Y, PROBES_Z, VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from './grid';
 import { brickIndex, type Jobs, kernel } from './jobs';
-import { dimmed, EMIT, type LightTree } from './lightTree';
+import type { Lights } from '../lights/lights';
+import { dimmed, type LightTree } from './lightTree';
 import { shIrradiance } from './sh';
 import { openAir, skyIrradiance, skyRadiance } from './skylight';
 import type { SunMap } from './sunMap';
-import { punch, type VoxelField } from './voxelField';
+import { EMIT, punch, type VoxelField } from './voxelField';
 
 const RAYS = 16;
 /** vec4 per probe: bounced SH × 3, emitted SH × 3 at full night, then (age, usable, openness, share of emission that ignores the hour). */
@@ -40,6 +41,7 @@ export class ProbeField {
     private readonly field: VoxelField,
     private readonly sun: SunMap,
     lights: LightTree,
+    private readonly lamps: Lights,
     jobs: Jobs,
   ) {
     for (const t of [this.atlas, this.haze]) t.type = HalfFloatType;
@@ -115,7 +117,7 @@ export class ProbeField {
                 const edge: N = hit.sub(vec3(cell).add(0.5)).abs().toConst();
                 const n: N = edge.x.greaterThan(edge.y).and(edge.x.greaterThan(edge.z)).select(vec3(1, 0, 0), edge.y.greaterThan(edge.z).select(vec3(0, 1, 0), vec3(0, 0, 1))).mul(dir.sign().negate()).toConst();
                 const world: N = hit.mul(VOXEL).add(vec3(...VOX_MIN)).toConst();
-                light.assign(s.rgb.mul(this.irradiance(world, n).add(this.sunlight(world.add(n.mul(VOXEL * 0.8)), n))));
+                light.assign(s.rgb.mul(this.irradiance(world, n).add(this.sunlight(world.add(n.mul(VOXEL * 0.8)), n)).add(this.lamps.bounce(world.add(n.mul(0.3)), n))));
                 Break();
               });
             });

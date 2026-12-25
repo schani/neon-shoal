@@ -1,17 +1,17 @@
 import { StorageBufferAttribute } from 'three/webgpu';
-import { float, Fn, If, ivec3, localId, Loop, mix, storage, texture3DLoad, vec3, vec4 } from 'three/tsl';
+import { float, Fn, If, ivec3, localId, Loop, mix, storage, texture3DLoad, vec2, vec3, vec4 } from 'three/tsl';
 import { G } from '../globals';
 import type { N } from '../nodes';
 import { PROBE_COUNT, VOXEL } from './grid';
 import { brickIndex, type Jobs, kernel } from './jobs';
-import type { VoxelField } from './voxelField';
+import { EMIT, shares, type VoxelField } from './voxelField';
 
-/** Radiant intensity of an emitter of power 1. */
-export const EMIT = 1.25;
 /** Metres beyond which emitters fade out. */
 export const RANGE = 52;
 /** Emitters are treated as spheres of this radius, squared: probes cannot resolve anything smaller. */
 const SOFT = 2;
+/** Typical range of a lamp, squared: closer than this surfaces take its light directly. */
+const NEAR = 13 * 13;
 
 /** Clusters 3, 6, 12 and 24 m wide. First index of each level. */
 const FIRST = [0, PROBE_COUNT, PROBE_COUNT + PROBE_COUNT / 8, PROBE_COUNT + PROBE_COUNT / 8 + PROBE_COUNT / 64] as const;
@@ -26,7 +26,7 @@ export const dimmed = (fixed: N): N => mix(mix(float(0.05), float(1), G.night), 
  * one shadow ray, so thousands of lights cost a fixed amount and add no noise.
  */
 export class LightTree {
-  /** Two vec4 per cluster: colour at full night with the fixed share, then the centre in voxel units. */
+  /** Two vec4 per cluster: colour at full night with the fixed share, then the centre in voxel units with the lamps' share. */
   private readonly attr = new StorageBufferAttribute(TOTAL * 2, 4);
   /** Rebuild the clusters of the first jobs in the list, fine to coarse. */
   readonly kernels: readonly N[];
@@ -44,20 +44,20 @@ export class LightTree {
           const cell: N = (level === 3 ? at.shiftRight(ivec3(1)) : at.mul(width).add(ivec3(localId))).toConst();
           const color: N = vec3(0).toVar();
           const where: N = vec4(0).toVar();
-          const fixed: N = float(0).toVar();
+          const part: N = vec2(0).toVar();
           (Loop as N)(2, 2, 2, ({ i, j, k }: N) => {
             const child: N = cell.mul(2).add(ivec3(i, j, k)).toConst();
             const e: N = (level === 0 ? texture3DLoad(this.field.emission, child) : out.element(slot((level - 1) as Level, child))).toConst();
             const w: N = e.r.add(e.g).add(e.b).toConst();
-            const centre: N = level === 0 ? vec3(child).add(0.5) : out.element(slot((level - 1) as Level, child).add(1)).xyz;
+            const below: N = (level === 0 ? vec4(vec3(child).add(0.5), 0) : out.element(slot((level - 1) as Level, child).add(1))).toConst();
             color.addAssign(e.rgb);
-            where.addAssign(vec4(centre, 1).mul(w));
-            fixed.addAssign(e.a.mul(w));
+            where.addAssign(vec4(below.xyz, 1).mul(w));
+            part.addAssign((level === 0 ? shares(e.a) : vec2(e.a, below.w)).mul(w));
           });
           const total: N = where.w.max(1e-6).toConst();
           const idx: N = slot(level, cell).toConst();
-          out.element(idx).assign(vec4(color, fixed.div(total)));
-          out.element(idx.add(1)).assign(vec4(where.xyz.div(total), 0));
+          out.element(idx).assign(vec4(color, part.x.div(total)));
+          out.element(idx.add(1)).assign(vec4(where.xyz.div(total), part.y.div(total)));
         }),
         [width, width, width],
         `gi.lights${level}`,
@@ -85,11 +85,13 @@ export class LightTree {
           const idx: N = slot(level, c).toConst();
           const e: N = tree.element(idx).toConst();
           If(e.r.add(e.g).add(e.b).greaterThan(0), () => {
-            const at: N = tree.element(idx.add(1)).xyz.toConst();
+            const place: N = tree.element(idx.add(1)).toConst();
+            const at: N = place.xyz;
             const v: N = at.sub(pos).mul(VOXEL).toConst();
             const d2: N = v.dot(v).toConst();
             const fade: N = float(1).sub(d2.div(RANGE * RANGE)).max(0);
-            const power: N = fade.mul(fade).mul(EMIT / (4 * Math.PI)).div(d2.add(SOFT)).toConst();
+            const direct: N = d2.div(NEAR).mul(d2.div(NEAR)).oneMinus().max(0);
+            const power: N = place.w.mul(direct).mul(direct).oneMinus().mul(fade).mul(fade).mul(EMIT / (4 * Math.PI)).div(d2.add(SOFT)).toConst();
             If(e.r.max(e.g).max(e.b).mul(power).greaterThan(1e-4), () => {
               const light: N = e.rgb.mul(power).mul(this.field.visibility(pos, at)).toConst();
               const dir: N = vec4(v.div(d2.add(SOFT * 0.5).sqrt()), 1).toConst();

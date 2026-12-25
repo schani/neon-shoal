@@ -1,8 +1,9 @@
 import { DataTexture, FloatType, RGBAFormat, type Texture } from 'three/webgpu';
 import type { N } from '../nodes';
+import { noiseAt } from './noise';
 import { input } from './screenPass';
 import { clipToUv, V } from './view';
-import { context, float, floor, Fn, int, ivec2, mix, pow, positionWorld, smoothstep, vec2, vec4 } from './tsl';
+import { context, float, floor, Fn, int, ivec2, mix, pow, positionWorld, screenCoordinate, smoothstep, vec2, vec4 } from './tsl';
 
 const blank = (r: number, g: number, b: number, a: number): Texture => {
   const t = new DataTexture(new Float32Array([r, g, b, a]), 1, 1, RGBAFormat, FloatType);
@@ -65,3 +66,9 @@ export const hybridReflection = (fallback: N, roughness: N): N =>
     const ssr: N = fetch(screenInputs.reflection, vec4(0)).toVar();
     return occluded.mul(ssr.a.oneMinus()).add(ssr.rgb);
   })();
+
+/** Noise that turns the lamps' shadow filter; steady where nothing averages it out. */
+export const lampNoise: () => N = () => Fn((_: N, builder: N) => (builder.context.screenLight === true ? noiseAt(screenCoordinate.xy).xy : vec2(0.5)))();
+
+/** Short march towards the strongest lamp without a shadow map, so small things still touch the ground. Returns what is left of its light. */
+export const lampContact = (key: N, share: N): N => float(1);

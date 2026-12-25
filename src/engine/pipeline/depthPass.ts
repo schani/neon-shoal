@@ -1,0 +1,60 @@
+import { type Camera, NoBlending, NodeMaterial, type Object3D, type RenderTarget, type Scene, type WebGPURenderer } from 'three/webgpu';
+import { compileWithDepth } from './screenPass';
+import { vec4 } from './tsl';
+
+/** Anything that moves by itself says so with `userData.dynamic`; it would leave its shadow behind in a cached map. */
+export const castsStill = (o: Object3D): boolean => o.castShadow && !o.userData.dynamic;
+export const castsMoving = (o: Object3D): boolean => o.castShadow && o.userData.dynamic === true;
+
+/** Draws shadow casters into a depth-only target. */
+export class DepthPass {
+  private readonly material = new NodeMaterial();
+
+  constructor(
+    private readonly renderer: WebGPURenderer,
+    private readonly scene: Scene,
+  ) {
+    const m = this.material;
+    m.name = 'Shadow casters';
+    m.colorNode = vec4(0, 0, 0, 1);
+    m.blending = NoBlending;
+    m.fog = false;
+    (m as unknown as { isShadowPassMaterial: boolean }).isShadowPassMaterial = true;
+  }
+
+  /** `keep` draws over what the target holds. */
+  draw(target: RenderTarget, camera: Camera, casts: (o: Object3D) => boolean, layer = 0, keep = false): void {
+    const { renderer } = this;
+    const { autoClear } = renderer;
+    renderer.autoClear = !keep;
+    this.within(target, casts, layer, () => renderer.render(this.scene, camera));
+    renderer.autoClear = autoClear;
+  }
+
+  compile(target: RenderTarget, camera: Camera, casts: (o: Object3D) => boolean): Promise<unknown> {
+    return this.within(target, casts, 0, () => compileWithDepth(this.renderer, this.scene, camera));
+  }
+
+  dispose(): void {
+    this.material.dispose();
+  }
+
+  private within<T>(target: RenderTarget, casts: (o: Object3D) => boolean, layer: number, fn: () => T): T {
+    const { renderer, scene } = this;
+    const background = scene.backgroundNode;
+    scene.backgroundNode = null;
+    scene.overrideMaterial = this.material;
+    renderer.setRenderTarget(target, layer);
+    renderer.setRenderObjectFunction((object: Object3D, ...rest: unknown[]) => {
+      if (casts(object)) (renderer.renderObject as (...a: unknown[]) => void)(object, ...rest);
+    });
+    try {
+      return fn();
+    } finally {
+      renderer.setRenderObjectFunction(null as never);
+      renderer.setRenderTarget(null);
+      scene.overrideMaterial = null;
+      scene.backgroundNode = background;
+    }
+  }
+}

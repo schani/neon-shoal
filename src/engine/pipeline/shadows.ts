@@ -1,17 +1,14 @@
 import {
-  DepthTexture, type DirectionalLight, FloatType, LessEqualCompare, LinearFilter, Matrix4, type Mesh, NoBlending, NodeMaterial, type Object3D, OrthographicCamera, RenderTarget, type Scene, Vector3, Vector4,
-  WebGPUCoordinateSystem, type WebGPURenderer,
+  DepthTexture, type DirectionalLight, FloatType, LessEqualCompare, LinearFilter, Matrix4, type Mesh, OrthographicCamera, RenderTarget, type Scene, Vector3, Vector4, WebGPUCoordinateSystem, type WebGPURenderer,
 } from 'three/webgpu';
 import { G } from '../globals';
 import type { N } from '../nodes';
+import { castsStill, DepthPass } from './depthPass';
 import { noiseAt } from './noise';
 import { contactShadow } from './screenLight';
-import { compileWithDepth } from './screenPass';
 import { cos, float, Fn, If, int, ivec2, Loop, max, normalWorld, positionWorld, screenCoordinate, sin, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
 
 const DEPTH = 700;
-/** Static casters only: anything flagged `userData.dynamic` would leave its shadow behind in the cache. */
-const casts = (o: Object3D): boolean => o.castShadow && !o.userData.dynamic;
 
 /** One cached orthographic shadow map. */
 class Cascade {
@@ -86,7 +83,7 @@ class Cascade {
 export class CityShadows {
   private readonly wide = new Cascade('Shadow city', 4096);
   private readonly tight = new Cascade('Shadow focus', 2048);
-  private readonly material = new NodeMaterial();
+  private readonly pass: DepthPass;
   private readonly taps: N = uniform(8);
   /** Tangent of the light's angular radius, exaggerated for softness. */
   private readonly softness: N = uniform(0.022);
@@ -96,16 +93,11 @@ export class CityShadows {
   private boundsDirty = true;
 
   constructor(
-    private readonly renderer: WebGPURenderer,
+    renderer: WebGPURenderer,
     private readonly scene: Scene,
     light: DirectionalLight,
   ) {
-    const m = this.material;
-    m.name = 'City shadow';
-    m.colorNode = vec4(0, 0, 0, 1);
-    m.blending = NoBlending;
-    m.fog = false;
-    (m as unknown as { isShadowPassMaterial: boolean }).isShadowPassMaterial = true;
+    this.pass = new DepthPass(renderer, scene);
     light.castShadow = true;
     (light.shadow as unknown as { shadowNode: N }).shadowNode = this.node();
   }
@@ -153,13 +145,13 @@ export class CityShadows {
 
   /** Pipelines used by the shadow pass. */
   async compile(): Promise<void> {
-    await this.pass(this.wide, () => compileWithDepth(this.renderer, this.scene, this.wide.camera));
+    await this.pass.compile(this.wide.target, this.wide.camera, castsStill);
   }
 
   dispose(): void {
     this.wide.dispose();
     this.tight.dispose();
-    this.material.dispose();
+    this.pass.dispose();
   }
 
   private measure(): void {
@@ -168,7 +160,7 @@ export class CityShadows {
     const hi = new Vector3(-Infinity, -Infinity, -Infinity);
     this.scene.traverse((o) => {
       const mesh = o as Mesh;
-      if (!mesh.isMesh || !casts(o)) return;
+      if (!mesh.isMesh || !castsStill(o)) return;
       if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
       const b = mesh.geometry.boundingBox!;
       if (b.isEmpty()) return;
@@ -190,27 +182,7 @@ export class CityShadows {
   private draw(c: Cascade, center: Vector3, half: number, dir: Vector3): void {
     c.aim(center, half, dir);
     c.dirty = false;
-    void this.pass(c, () => this.renderer.render(this.scene, c.camera));
-  }
-
-  /** Run `fn` with the renderer set up for a depth-only pass over the static casters. */
-  private pass<T>(c: Cascade, fn: () => T): T {
-    const { renderer, scene } = this;
-    const background = scene.backgroundNode;
-    scene.backgroundNode = null;
-    scene.overrideMaterial = this.material;
-    renderer.setRenderTarget(c.target);
-    renderer.setRenderObjectFunction((object: Object3D, ...rest: unknown[]) => {
-      if (casts(object)) (renderer.renderObject as (...a: unknown[]) => void)(object, ...rest);
-    });
-    try {
-      return fn();
-    } finally {
-      renderer.setRenderObjectFunction(null as never);
-      renderer.setRenderTarget(null);
-      scene.overrideMaterial = null;
-      scene.backgroundNode = background;
-    }
+    this.pass.draw(c.target, c.camera, castsStill);
   }
 
   private node(): N {

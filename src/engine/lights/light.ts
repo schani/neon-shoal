@@ -26,7 +26,7 @@ export interface Light {
   range: number;
   /** Outer half-angle of a spot, radians. */
   angle: number;
-  /** Rect width or tube length, metres. */
+  /** Rect width, tube length, or diameter of the bulb or shade of a point or spot. Metres. */
   w: number;
   /** Rect height or tube diameter, metres. */
   h: number;
@@ -36,3 +36,9 @@ export interface Light {
   shadow: number;
   part: number;
 }
+
+/** Highest intensity a lamp has in any direction, candela. */
+export const peakIntensity = (l: Pick<Light, 'kind' | 'r' | 'g' | 'b' | 'w' | 'h'>): number => Math.max(l.r, l.g, l.b) * (l.kind === 'rect' || l.kind === 'tube' ? l.w * l.h : 1);
+
+/** Metres at which a lamp of this peak intensity is down to about 1.2 lux and may end. */
+export const usefulRange = (candela: number): number => Math.min(26, Math.max(2.5, Math.sqrt(candela / 1.2)));
