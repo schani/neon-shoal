@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { bladeSign, face, signSeed, signStack } from '../common';
-import { signColor } from './building';
+import { signColor, standing } from './building';
 
 /** Signs on brackets over the street, thickest between the second and the sixth floor, each at its own depth. */
 export function signs(w: MeshWriter, c: WallCtx): void {
@@ -36,7 +36,10 @@ export function filmed(c: WallCtx): number {
   if ((half !== 0 && half !== 1) || c.frnd(e, 341) > 0.3 || !c.grounded || c.w < 4) return -1;
   const other = c.level + 1 - 2 * half;
   const { from, to } = c.building;
-  return other >= from && other <= to && !c.town.has(c.wall.outCell, other) ? half : -1;
+  // Of one width as well: the walls around the corner must not step between the two.
+  const even = [1, 3].every((k) => standing(c.town, c.building, c.cell, (e + k) % 4, c.level) === standing(c.town, c.building, c.cell, (e + k) % 4, other));
+  const flush = half ? c.flush.down : c.flush.up;
+  return flush && even && other >= from && other <= to && !c.town.has(c.wall.outCell, other) ? half : -1;
 }
 
 /** One storey of that LED wall. */

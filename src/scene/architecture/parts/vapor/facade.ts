@@ -1,7 +1,8 @@
 import { Mat, type MeshWriter, SCREEN_PROGRAMMES, screenLight, screenSeed } from '../../../../engine';
 import { hash, levelBase, levelTop } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
-import { barsUp, buildingOf, cableRun, cloth, damaged, downlight, extra, face, fireEscape, FLUORESCENT, HALOGEN, holedWall, laundry, lettering, mural, riser, type Rung, scaffold, shade, standpipe, streaks, tubeLight } from '../common';
+import { type Act, cageOver, coolerAt, grilleOver, hoodOver, painted, stain } from '../../plan';
+import { barsUp, buildingOf, cableRun, cloth, damaged, downlight, extra, face, fireEscape, FLUORESCENT, HALOGEN, holedWall, laundry, lettering, mixColor, mural, riser, type Rung, scaffold, shade, standpipe, streaks, tubeLight } from '../common';
 import { steelLetters } from './letters';
 import { body, chrome, isVapor, lit, type Look, panel, roundOf, steel, stone, trim } from './look';
 import { bay, capEnd, cornerLid, cut, edgePath, nose, type Opening, openWall, part, type Path, plate, sheetAlong, stand, sweep } from './outline';
@@ -291,7 +292,8 @@ export function storey(w: MeshWriter, c: WallCtx, p: Path): void {
   s.bows.forEach((o, i) => bow(w, c, k, o, at(30 + i)));
   for (const f of s.features) feature(w, c, k, f);
   for (const o of s.scraps) scrap(w, k, o, at(40)(1));
-  units.forEach((o, i) => o.act && act(w, k, o, at(i)));
+  for (const o of units) for (const v of o.acts) act(w, c, k, o, v);
+  for (const m of s.marks) stain(w, m);
   weather(w, c, k, units, a, b, 0, s.brow ? s.brow.y : h);
   if (s.aspect === 'front' && k.light !== 'none' && !lined(c.building, k)) {
     const brow = s.brow?.parts.some(([x0, x1]) => x0 <= a && x1 >= b) ? s.brow.y : 0;
@@ -325,15 +327,34 @@ function field(w: MeshWriter, k: Look, { x0, x1, y0, y1, kind }: Storey['fields'
   }
 }
 
-function act(w: MeshWriter, k: Look, o: Unit, r: Rnd): void {
-  const hole = { x0: o.u0, x1: o.u1, y0: o.y0, y1: o.y1 };
-  const paint = ([k.cloth, k.steel, 0x7a6b58, 0x6f7d78] as const)[Math.floor(r(50) * 4)]!;
-  if (o.act !== 'box') return extra(w, o.act!, hole, { paint, deep: o.deep, r: (n) => r(60 + n) });
-  // Two pots on a bracket, or a long one.
-  const [x, y] = [(o.u0 + o.u1) / 2, o.y0 - 0.1];
-  steel(w.stream('detail'), k).box(o.u0, y - 0.03, 0, o.u1, y, 0.3, 'k');
-  if (r(51) < 0.5) w.prop('planter_box_long', x, y, 0.16, { scale: Math.min(1, (o.u1 - o.u0) / 1.1), seed: r(52), wear: 0.9 });
-  else for (const s of [-0.25, 0.3]) w.prop(r(53) < 0.5 ? 'potted_plant_broad' : 'potted_plant_tall', x + s, y, 0.15, { yaw: r(54) * 6 + s, seed: r(55) + s, scale: 0.55 });
+/** What a tenant put up at an opening. */
+function act(w: MeshWriter, c: WallCtx, k: Look, u: Unit, a: Act): void {
+  if (!u.by) return;
+  const o = { ...u.by, x0: u.u0, x1: u.u1, y0: u.y0, y1: u.y1, reveal: u.deep };
+  const paint = ([k.cloth, k.steel, 0x7a6b58, 0x6f7d78] as const)[Math.floor(a.r(60) * 4)]!;
+  switch (a.what) {
+    case 'cooler':
+      return coolerAt(w, o, a);
+    case 'cage':
+      return cageOver(w, c, o, a, paint);
+    case 'hood':
+      return hoodOver(w, o, a, paint);
+    case 'grille':
+      return grilleOver(w, o, a);
+    case 'paint':
+      return painted(w, c, o, a, { mat: a.r(61) < 0.5 ? Mat.plaster : Mat.peelingPlaster, color: mixColor(paint, k.wall, 0.5), wear: 0.85 });
+    case 'awning':
+    case 'laundry':
+    case 'blind':
+      return extra(w, a.what, o, { paint, deep: o.reveal, r: (n) => a.r(70 + n) });
+    case 'box': {
+      // Two pots on a bracket, or a long one.
+      const [x, y] = [(o.x0 + o.x1) / 2, o.y0 - 0.1];
+      steel(w.stream('detail'), k).box(o.x0, y - 0.03, 0, o.x1, y, 0.3, 'k');
+      if (a.r(62) < 0.5) w.prop('planter_box_long', x, y, 0.16, { scale: Math.min(1, (o.x1 - o.x0) / 1.1), seed: a.r(63), wear: 0.9 });
+      else for (const s of [-0.25, 0.3]) w.prop(a.r(64) < 0.5 ? 'potted_plant_broad' : 'potted_plant_tall', x + s, y, 0.15, { yaw: a.r(65) * 6 + s, seed: a.r(66) + s, scale: 0.55 });
+    }
+  }
 }
 
 /** Balcony with rounded corners, or a deck along the whole wall; some have been closed in. */

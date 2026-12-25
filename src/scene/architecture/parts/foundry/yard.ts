@@ -97,7 +97,8 @@ function furnace(w: MeshWriter, f: Bay, x0: number, x1: number): Opening {
     const x = a + 0.4 + (b - a - 0.8) * col(66 + i);
     if (Math.abs(x - mx) > 0.45) w.box(x - 0.24, 0.015, front - 0.75 - 0.5 * col(70 + i), x + 0.24, 0.45 + 0.4 * col(73 + i), front - 0.4 - 0.3 * col(70 + i), 'b');
   }
-  w.light('rect', mx, open * 0.5, 0.1, { color: FIRE, power: 850, w: half * 1.5, h: open * 0.85, mode: 2, shadow: 1 });
+  // What gets out under the shutter falls on the pavement.
+  w.light('spot', mx, open - 0.15, -0.1, { color: FIRE, power: 800, angle: 1.05, w: 0.5, dir: [0, -1, 0.9], mode: 2, shadow: 1 });
   w.anchor('sparks', mx, 0.7, front + 0.1, 1, 0xffa040).anchor('door', m, 0, 0.7);
   w.decal('grime', o[0], o[3] + 0.42, o[2], c.h - 0.35, 0.013, { tint: 0x14100e });
   if (col(76) < 0.5) bulkhead(w, o[2] + 0.45, 2.35, 0.02, 60, MERCURY);

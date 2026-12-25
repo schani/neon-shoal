@@ -22,8 +22,8 @@ export const pathDensity = (y0: N, y1: N, length: N): N => {
   return G.fogDensity.mul(length).mul(layer(LOW).mul(LOW_SHARE).add(layer(TALL).mul(LOW_SHARE.oneMinus())));
 };
 
-/** What the air makes of the light it scatters. */
-export const airTint: N = mix(vec3(1), vec3(1.12, 0.95, 0.72), SKY.dust);
+/** What the air makes of the light it scatters. At night it takes the colour of the lamps. */
+export const airTint: N = mix(vec3(1), vec3(1.12, 0.95, 0.72), SKY.dust.mul(G.night.oneMinus()));
 
 /** Henyey-Greenstein, mostly forward with a little back-scatter. `c`: cosine between view ray and light. */
 export const phase = (c: N): N => {

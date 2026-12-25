@@ -38,7 +38,7 @@ export function groundFloor(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   const m = c.w / 2;
   const { a, b, arc } = free(c, p);
   const holes: Hole[] = [];
-  const hole = (u0: number, u1: number, y0: number, y1: number, deep: number, fill: (q: Path) => void) => holes.push({ u0, u1, y0, y1, deep, fill, unit: { fill: 'sash', u0, u1, y0, y1, deep, brow: 0, act: null } });
+  const hole = (u0: number, u1: number, y0: number, y1: number, deep: number, fill: (q: Path) => void) => holes.push({ u0, u1, y0, y1, deep, fill, unit: { fill: 'sash', u0, u1, y0, y1, deep, brow: 0, acts: [] } });
   const r = (i: number) => c.rnd(500 + e * 50 + i);
 
   const small = (u0: number, u1: number, y0: number, y1: number, seed: number, frosted = false) =>

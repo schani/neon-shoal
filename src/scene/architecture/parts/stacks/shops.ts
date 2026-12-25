@@ -109,7 +109,7 @@ export const SHOPS: Record<Trade, Shop> = {
     const width = h.x1 - h.x0;
     const door = r(1) < 0.5 ? h.x0 : h.x1 - 0.85;
     const [a, b] = width < 1.9 ? [h.x0, h.x1] : door === h.x0 ? [h.x0 + 0.88, h.x1] : [h.x0, h.x1 - 0.88];
-    const lit = c.frnd(c.wall.edge, 460) < 0.7;
+    const lit = c.frnd(c.wall.edge, 460) < 0.7 + c.homely;
     const frame = [0x6d706c, 0x3b3a38, 0x4a5a50][Math.floor(r(3) * 3)]!;
     w.stream('core').surface(Mat.mosaic, mixColor(f.paint, 0x7a766a, 0.3), { wear: 0.85 }).box(a, 0, -0.3, b, 0.42, -0.1, 'klrb');
     glazing(w, { x0: a, x1: b, y0: 0.42, y1: h.y1 }, -0.24, { frame, seed: r(4), glow: lit ? 0.12 : 0, mat: Mat.shopWindow, wear: 0.7 });

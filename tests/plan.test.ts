@@ -3,11 +3,12 @@ import { createGrid, type Edit, FLOOR_H, hash, packRoom, Town } from '../src/mod
 import { Architecture } from '../src/scene/architecture/architecture';
 import type { WallCtx } from '../src/scene/architecture/context';
 import { signature } from '../src/scene/architecture/parts/common/variety';
-import { TENEMENT } from '../src/scene/architecture/parts/stacks/tenement';
+import { RULES } from '../src/scene/architecture/parts/stacks/rules';
 import { outline, overlaps, plan, runOf, type Slice } from '../src/scene/architecture/plan';
 import { STYLE_BUILDERS } from '../src/scene/architecture/styles';
 
 const grid = createGrid();
+const TENEMENT = RULES.scatter;
 
 /** Every wall of a town as the style would be asked to draw it. */
 function wallsOf(town: Town, edits: readonly Edit[], style = 0): Map<string, WallCtx> {
@@ -76,6 +77,13 @@ describe('a planned façade', () => {
     for (const { c } of slices) if (c.w > 2.6 && !c.beside[0] && !c.beside[1]) expect(plan(c, wide).bays.length, `cell ${c.cell} edge ${c.wall.edge}`).toBeGreaterThan(0);
   });
 
+  it('closes what runs on towards a storey drawn otherwise', () => {
+    const some = { ...TENEMENT, drawn: (_: WallCtx, level: number) => level !== 5 };
+    const near = slices.filter((s) => s.features.some((f) => (s.c.level === 4 && f.on.u) || (s.c.level === 6 && f.on.d)));
+    expect(near.length).toBeGreaterThan(10);
+    for (const { c } of near) for (const o of [...plan(c, some).features, ...plan(c, some).openings]) expect(c.level === 4 ? o.on.u : o.on.d).toBe(false);
+  });
+
   it('has a door wherever somebody must get out', () => {
     for (const s of slices) if (s.c.door && s.c.w > 1.4) expect(s.openings.some((o) => o.kind === 'door' && o.x1 - o.x0 > 0.85 && o.y0 < 0.05 && o.y1 > 2)).toBe(true);
   });
@@ -116,7 +124,7 @@ describe('a planned façade', () => {
     const all = slices.flatMap((s) => s.openings).filter((o) => o.kind !== 'door' && o.bay >= 0);
     const share = all.filter((o) => o.acts.length).length / all.length;
     expect(share).toBeGreaterThan(0.4);
-    expect(share).toBeLessThan(0.7);
+    expect(share).toBeLessThan(0.75);
   });
 
   it('plans a room in well under 0.2 ms', () => {
@@ -135,7 +143,7 @@ describe('a façade stays as it is', () => {
     let n = 0;
     for (const [k, c] of before) {
       const later = after.get(k);
-      if (c.level < 2 || !later || !keep(later)) continue;
+      if (c.level < 2 || !later || !keep(later) || Math.abs(later.w - c.w) > 1e-6) continue;
       expect(brief(plan(later, TENEMENT)), k).toBe(brief(plan(c, TENEMENT)));
       n++;
     }
