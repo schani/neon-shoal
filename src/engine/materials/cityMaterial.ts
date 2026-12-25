@@ -49,14 +49,19 @@ const litShare = (hour: number, homely: number): number => {
   return 1 - dark ** (1 + 4 * homely);
 };
 
+/** Everything with a photographed room or pane behind it. */
+const GLAZING = [Mat.glass, Mat.window, Mat.shopWindow, Mat.glassFrosted, Mat.glassBlock, Mat.glasshouse];
+
 export interface CityMaterials {
   streams: Record<Stream, NodeMaterial>;
   /** The scans, for other materials to share. */
   surfaces: SurfaceLibrary;
   /** Pictures of the LED walls, by `SHOTS`. */
   film: SignTextures['film'];
-  /** Resolves when textures and signs are drawn. */
+  /** Resolves when textures made on the GPU are there. */
   ready: Promise<void>;
+  /** Pixels that a metre covers on the screen at the closest spot of each surface id, and of each kind of mark. */
+  see(surfaces: Float32Array, marks: Float32Array): void;
 }
 
 /** One material per MeshWriter stream. All surfaces of the city share them. */
@@ -170,6 +175,12 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
     surfaces,
     film: signs.film,
     streams: { core: solid('core'), detail: solid('detail'), foliage: solid('foliage'), decal: solid('decal'), holo: holo() },
-    ready: Promise.all([surfaces.ready, signs.ready, windows.ready, leaves.ready]).then(() => {}),
+    ready: surfaces.ready,
+    see: (near, marks) => {
+      surfaces.seeAll(near, marks);
+      signs.see(near[Mat.sign]!, near[Mat.screen]!);
+      windows.see(Math.max(...GLAZING.map((id) => near[id]!)));
+      leaves.see(near[Mat.leaf]!);
+    },
   };
 }

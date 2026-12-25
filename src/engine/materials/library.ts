@@ -1,8 +1,8 @@
 import { type ExternalTexture, NearestFilter, type WebGPURenderer } from 'three/webgpu';
-import { type MatId, Mat } from '../geometry/meshWriter';
+import { DECALS, type MatId, Mat } from '../geometry/meshWriter';
 import { type Tiers, TextureArray } from '../textures/textureArray';
 import { bakeMips, createBaked, gpuDevice, MIP_WGSL, pipelines } from './bake';
-import { MARK_SHEETS } from './markSets';
+import { MARK_SETS, MARK_SHEETS } from './markSets';
 import { SURFACE_SETS, type SurfaceSet, type SurfaceSetName } from './surfaceSets';
 import { NOISE_BAKE_WGSL } from './wgsl/noise';
 
@@ -86,6 +86,9 @@ const LOOKS: Partial<Record<MatId, Look>> = {
   [Mat.ceiling]: { set: 'ceiling', wash: 0.5, porous: 0.8 },
 };
 
+/** Metres that a mark is wide. */
+const MARK = 1.5;
+
 const names = Object.keys(SURFACE_SETS) as SurfaceSetName[];
 const HI = names.filter((n) => SURFACE_SETS[n].hi);
 const LO = names.filter((n) => !SURFACE_SETS[n].hi);
@@ -126,12 +129,15 @@ export class SurfaceLibrary {
   /** Sheets of decal art, colour and opacity, and noise. Both are sampled with the scans' sampler. */
   readonly marks: ExternalTexture;
   readonly noise: ExternalTexture;
-  /** Resolves when every surface can be seen, at its first tier. */
+  /** Resolves when the noise is drawn. */
   readonly ready: Promise<void>;
+  /** Colour, normal and masks of both sizes. */
+  private readonly scans: readonly (readonly TextureArray[])[];
+  private readonly sheets: TextureArray;
 
   constructor(renderer: WebGPURenderer) {
-    const jobs: Promise<unknown>[] = [];
-    this.maps = [HI, LO].flatMap((sets, tier) => {
+    const missing = (e: unknown) => console.warn(e);
+    this.scans = [HI, LO].map((sets, tier) => {
       const size = tier ? 1024 : 2048;
       return (['c', 'n', 'm'] as const).map((map, i) => {
         const array = new TextureArray(renderer, {
@@ -142,20 +148,40 @@ export class SurfaceLibrary {
           planes: map === 'c' ? 1 : map === 'n' ? 2 : 4,
           flipY: true,
           bare: tier + i > 0,
+          counted: true,
         });
-        sets.forEach((name, layer) => jobs.push(array.load(layer, files(`${name}.${map}`), tier * 100 + layer)));
-        return array.map;
+        sets.forEach((name, layer) => array.load(layer, files(`${name}.${map}`)).catch(missing));
+        return array;
       });
     });
-    const marks = new TextureArray(renderer, { label: 'marks', kind: 'color', size: 1024, layers: MARK_SHEETS, flipY: true, bare: true });
-    this.marks = marks.map;
-    for (let i = 0; i < MARK_SHEETS; i++) jobs.push(marks.load(i, files(`mark.${i}`), 200 + i));
+    this.maps = this.scans.flat().map((array) => array.map);
+    this.sheets = new TextureArray(renderer, { label: 'marks', kind: 'color', size: 1024, layers: MARK_SHEETS, flipY: true, bare: true, counted: true });
+    this.marks = this.sheets.map;
+    for (let i = 0; i < MARK_SHEETS; i++) this.sheets.load(i, files(`mark.${i}`)).catch(missing);
     const device = gpuDevice(renderer);
     const noise = createBaked(device, 'surface noise', 1024, 1024);
     noise.map.minFilter = noise.map.magFilter = NearestFilter;
     this.noise = noise.map;
-    jobs.push(bakeNoise(device, noise.gpu));
-    this.ready = Promise.all(jobs).then(() => {});
+    this.ready = bakeNoise(device, noise.gpu);
+  }
+
+  /** A scan is on something of which a metre covers `scale` pixels on the screen. `size`: metres per tile, where it differs from the scan's own. */
+  see(set: SurfaceSetName, scale: number, size: number = SURFACE_SETS[set].size[0]): void {
+    const at = layerOf(set);
+    for (const array of this.scans[at < LOW_LAYER ? 0 : 1]!) array.see(at % LOW_LAYER, scale * size);
+  }
+
+  /** The same for the city, by surface id, and for marks by kind. */
+  seeAll(surfaces: Float32Array, marks: Float32Array): void {
+    for (const [id, { set, size }] of Object.entries(LOOKS)) this.see(set, surfaces[Number(id)]!, size);
+    // Laid over all others: rust where paint has gone, and fine grain close by (wgsl/textured.ts).
+    const most = surfaces.reduce((a, b) => Math.max(a, b), 0);
+    this.see('rust', most, 1.3);
+    this.see('asphalt', most, 0.37);
+    DECALS.forEach((kind, i) => {
+      const { first, sheets, side, across } = MARK_SETS[kind === 'crossing' ? 'line' : kind];
+      for (let s = 0; s < sheets; s++) this.sheets.see(first + s, marks[i]! * side * (across || MARK));
+    });
   }
 }
 

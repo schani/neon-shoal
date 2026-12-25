@@ -403,6 +403,12 @@ export class CityScene {
     return blob;
   }
 
+  /** Get everything the first picture needs. Progress runs 0..1. */
+  warmup(onProgress: (progress: number) => void): Promise<void> {
+    this.moveCamera(0);
+    return this.engine.warmup(onProgress);
+  }
+
   update(dt: number): void {
     // Everybody holds still for the photograph.
     if (this.engine.busy) return;

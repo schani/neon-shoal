@@ -4,6 +4,8 @@ import type { Fog } from '../../fog/fog';
 import type { RadianceVolume } from '../../gi/radianceVolume';
 import { G } from '../../globals';
 import { LAYER_CASTER } from '../../layers';
+import { gpuDevice } from '../../materials/bake';
+import { PictureQueue } from '../../textures/pictureQueue';
 import { TextureArray } from '../../textures/textureArray';
 import type { ContactShadows } from '../contact';
 import type { View } from '../view';
@@ -35,6 +37,9 @@ const NEARBY = [15, 28] as const;
 const DETAILED = 6;
 /** Nobody is drawn closer to the lens than this. */
 const TOUCH = 0.55;
+/** Metres that the picture of a head is wide, and that of a cloth's threads. */
+const HEAD = 0.6;
+const THREADS = 0.4;
 /** List entries per mesh: body, hair and what they wear, once for the picture and once for shadows. */
 const PARTS = 14;
 
@@ -158,6 +163,8 @@ export class Crowd {
   private ranges!: Record<Layer, Ranges>;
   private readonly batches = {} as Record<Layer | 'shadow' | 'locks', Batch>;
   private close!: ClosePictures;
+  /** Pixels that a metre of the closest person with each body covers on the screen, since the last look. */
+  private near = new Float32Array();
   /** One of `NEARBY`. */
   private nearby: number = NEARBY[0];
   private readonly stamp = stampNode();
@@ -220,17 +227,17 @@ export class Crowd {
     const { renderer, scene, gi, fog } = this;
     const { avatars, vertices: v } = assets;
     const n = avatars.length;
-    const color = new TextureArray(renderer, { label: 'people colour', kind: 'color', size: 1024, layers: n * 2 });
-    const relief = new TextureArray(renderer, { label: 'people relief', kind: 'mask', size: 1024, layers: n * 2 + SHARED.length, planes: 3 });
-    const extra = new TextureArray(renderer, { label: 'people hair', kind: 'color', size: 1024, layers: n, cutout: true });
+    const color = new TextureArray(renderer, { label: 'people colour', kind: 'color', size: 1024, layers: n * 2, counted: true });
+    const relief = new TextureArray(renderer, { label: 'people relief', kind: 'mask', size: 1024, layers: n * 2 + SHARED.length, planes: 3, counted: true });
+    const extra = new TextureArray(renderer, { label: 'people hair', kind: 'color', size: 1024, layers: n, cutout: true, counted: true });
     const pictures = [
-      ...SHARED.map((name, i) => relief.load(n * 2 + i, picture(`${name}.n`), 23)),
+      ...SHARED.map((name, i) => relief.load(n * 2 + i, picture(`${name}.n`))),
       ...avatars.flatMap(({ name, hat, lods }, i) => [
-        color.load(i * 2, picture(`${name}.body`), 20),
-        relief.load(i * 2, picture(`${name}.body.n`), 22),
-        color.load(i * 2 + 1, picture(`${name}.head`), 20),
-        relief.load(i * 2 + 1, picture(`${name}.head.n`), 22),
-        ...(lods[0]!.hair[1] || hat ? [extra.load(i, picture(`${name}.extra`), 21)] : []),
+        color.load(i * 2, picture(`${name}.body`)),
+        relief.load(i * 2, picture(`${name}.body.n`)),
+        color.load(i * 2 + 1, picture(`${name}.head`)),
+        relief.load(i * 2 + 1, picture(`${name}.head.n`)),
+        ...(lods[0]!.hair[1] || hat ? [extra.load(i, picture(`${name}.extra`))] : []),
       ]),
     ];
 
@@ -285,6 +292,20 @@ export class Crowd {
     this.avatars = avatars;
     this.clips = assets.clips;
     this.poser = poser;
+    this.near = new Float32Array(n);
+    PictureQueue.of(gpuDevice(renderer)).each(() => {
+      avatars.forEach(({ span }, i) => {
+        const near = this.near[i]!;
+        for (const t of [color, relief]) {
+          t.see(i * 2, near * Math.max(...span));
+          t.see(i * 2 + 1, near * HEAD);
+        }
+        extra.see(i, near * HEAD);
+      });
+      const most = Math.max(...this.near);
+      SHARED.forEach((_, i) => relief.see(n * 2 + i, most * THREADS));
+      this.near.fill(0);
+    });
   }
 
   begin(camera: PerspectiveCamera, view: View, contact: ContactShadows): void {
@@ -335,7 +356,10 @@ export class Crowd {
       if (tall > LEVELS[0]!) this.heroes.push({ who, tall });
       else this.dress(who, parts, tall > LEVELS[1]! ? 1 : tall > LEVELS[2]! ? 2 : 3);
     }
-    if (seen) this.close.see(avatar, d);
+    if (seen) {
+      this.close.see(avatar, d);
+      this.near[avatar] = Math.max(this.near[avatar]!, tall / TALL);
+    }
     if (near) {
       const level = d < DETAILED ? 1 : d < NEARBY[0] ? 2 : 3;
       for (const p of parts) if (p.layer === 'solid' && !p.small) this.batches.shadow.add(p.bucket + level, who);

@@ -8,8 +8,6 @@ import { type Avatar, picture } from './assets';
 const HELD = 8;
 /** Metres within which the usual pictures look soft. */
 const REACH = 3.5;
-/** After everything the game loads at the start. */
-const PRIORITY = 1e6;
 
 /** The largest pictures, 5 MB per avatar on the GPU, for whoever stands close. */
 export class ClosePictures {
@@ -56,7 +54,7 @@ export class ClosePictures {
     used[at] = this.frame;
     this.busy = true;
     const { name } = this.avatars[next]!;
-    Promise.all(['body', 'head'].map((part, i) => this.color.load(at * 2 + i, picture(`${name}.${part}`).large, PRIORITY)))
+    Promise.all(['body', 'head'].map((part, i) => this.color.load(at * 2 + i, picture(`${name}.${part}`).large)))
       .then(() => (place[next] = at), (e: unknown) => console.warn(e))
       .finally(() => (this.busy = false));
   }

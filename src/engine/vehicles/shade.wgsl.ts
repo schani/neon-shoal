@@ -70,6 +70,9 @@ const MATTER: Record<CoatName, Matter> = {
   screen: { ...DARK, rough: [0.3, 0.25] },
 };
 
+/** Every scan on a vehicle and the metres it is wide there. */
+export const COAT_SCANS: readonly (readonly [set: SurfaceSetName, size: number])[] = [...Object.values(MATTER).map((m) => [m.set, m.size ?? SURFACE_SETS[m.set].size[0]] as const), ['rust', 0.9], ['plaster', 0.19]];
+
 const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v));
 const v3 = (a: readonly number[]): string => `vec3f(${a.map(f).join(', ')})`;
 const rustLayer = layerOf('rust');

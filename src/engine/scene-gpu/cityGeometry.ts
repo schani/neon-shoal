@@ -3,6 +3,7 @@ import { castsShadow, type MeshChunk, type Stream, STREAMS } from '../geometry/m
 import { LAYER_REFLECT } from '../layers';
 import { lend } from '../lend';
 import { gpuDevice } from '../materials/bake';
+import type { Sight } from '../textures/sight';
 import { ALL_LEVELS, boundsOf, type Clusters, cluster, CLUSTER_WORDS, ERRORS, FREE, place, type Point, TOLERANCE } from './clusters';
 import { GrowBuffer } from './growBuffer';
 import { Heap } from './heap';
@@ -34,6 +35,8 @@ const KINDS: Record<ViewKind, { streams: number; oneSided: number; tolerance: nu
 const STABLE = STREAMS.indexOf('decal');
 /** Simplified in the background; the others look the same at every level. */
 const SOLID = ['core', 'detail'] as const;
+/** Where decal kinds start among surface ids. */
+export const FIRST_DECAL = 128;
 /** Level errors of a unit that waits for its levels. */
 const NEVER = [1e9, 1e9, 1e9, 1e9];
 
@@ -58,6 +61,8 @@ interface Unit {
   slots: Range;
   /** Triangles per stream at the finest level. */
   triangles: number[];
+  /** Surface ids on it, and decal kinds from `FIRST_DECAL` on. */
+  mats: Uint8Array;
 }
 
 /**
@@ -75,6 +80,7 @@ export class CityGeometry {
   private readonly clusterHeap = new Heap();
   private readonly slotHeap = new Heap();
   private readonly spheres: number[] = [];
+  private readonly near = new Float32Array(256);
   private readonly vertexBuffers: GrowBuffer[];
   private readonly shorts: GrowBuffer;
   private readonly clusters: GrowBuffer;
@@ -173,7 +179,7 @@ export class CityGeometry {
     parts.reduce((v, c, i) => (bases[i] = v) + (c?.vertices ?? 0), vertices.start);
     LAYOUT.forEach(([name], a) => parts.forEach((c, i) => c && this.vertexBuffers[a]!.write(bases[i]! * STRIDES[a]!, c[name])));
 
-    const unit: Unit = { row, hash, vertices, bases, indices: [], clusters: [], fine: NONE, slots, triangles };
+    const unit: Unit = { row, hash, vertices, bases, indices: [], clusters: [], fine: NONE, slots, triangles, mats: matsOf(parts) };
     const rows = STREAMS.map((s, i) => {
       const c = parts[i];
       if (!c) return NONE;
@@ -190,6 +196,17 @@ export class CityGeometry {
     this.stale = true;
     this.refine(id, hash, centre, chunks!);
     return true;
+  }
+
+  /** Pixels that a metre covers on the screen at the closest unit with each surface id or decal kind (from `FIRST_DECAL` on). */
+  measure(sight: Sight): Float32Array {
+    const { near, spheres } = this;
+    near.fill(0);
+    for (const { row, mats } of this.units.values()) {
+      const size = sight.scale(spheres[row * 4]!, spheres[row * 4 + 1]!, spheres[row * 4 + 2]!, spheres[row * 4 + 3]!);
+      for (const m of mats) near[m] = Math.max(near[m]!, size);
+    }
+    return near;
   }
 
   private remove(id: number, u: Unit): void {
@@ -349,6 +366,12 @@ const STRIDES = LAYOUT.map(([, type, items]) => type.BYTES_PER_ELEMENT * items);
 const NONE = new Uint32Array(0);
 const isSolid = (s: Stream): boolean => (SOLID as readonly Stream[]).includes(s);
 const claim = (heap: Heap, size: number): Range => ({ start: heap.claim(size), size });
+
+function matsOf(parts: readonly (MeshChunk | undefined)[]): Uint8Array {
+  const seen = new Uint8Array(256);
+  parts.forEach((c, i) => c?.data.forEach((word) => (seen[(word & 255) + (i === STABLE ? FIRST_DECAL : 0)] = 1)));
+  return Uint8Array.from(seen.keys()).filter((m) => seen[m]);
+}
 
 /** Rows with their levels filled in, as a copy. */
 const levelled = (rows: Uint32Array, levels: number): Uint32Array => rows.map((v, i) => (i % CLUSTER_WORDS ? v : (v | (levels << 16)) >>> 0));

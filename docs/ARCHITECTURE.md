@@ -24,7 +24,8 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 - Streets come from `StreetPlan`: lanes, kerbs and pavements follow from the cells sharing a corner. Lanes lie below the deck, so anything that walks adds `Architecture.ground.relief()`. On ground, a surface's `seed` is standing water.
 - Panes are one quad each. `Mat.window`, `shopWindow` and `glassFrosted` take uv 0..1, `glass`, `glassBlock` and `glasshouse` uv in metres; `seed` decides when it is lit, `glow` > 0 keeps it on.
 - `signSlot(shape, seed, wish)` picks a sign; `wallSign`, `bladeSign`, `signStack`, `roofSign`, `screen` (`parts/common`) build its box, brackets, cable and light. To add one: name it in `signage/signList.ts`, draw it in `tools/assets/windows/signs/designs.js`, run `signs.mjs`.
-- Pictures reach the GPU through `TextureArray` (`engine/textures/`): small tier first, block-compressed by compute, the full tier later without a recompile.
+- Pictures reach the GPU through `TextureArray` (`engine/textures/`): block-compressed by compute, at the small tier or the full one, without a recompile.
+- `PictureQueue` decides which: several times a second whoever owns pictures tells it how many pixels each covers on the screen (`each`, `see`). Most blurred first, within a time budget per frame; what nobody sees stays small. New pictures that follow the camera need `counted: true` and a `see`.
 - Vents, doors, lamps, seats and other points of interest are recorded with `anchor()` and read back through `Architecture.anchors(...kinds)`.
 - Room geometry is cached: a style may look only at its context and at rooms within one level and one shared vertex.
 - Transparent materials apply `fog.transparent()` themselves; opaque ones are fogged in post.
