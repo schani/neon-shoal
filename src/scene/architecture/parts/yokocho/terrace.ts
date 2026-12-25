@@ -2,7 +2,7 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import { hash, type Town } from '../../../../model';
 import type { RoofCtx } from '../../context';
 import { furnishRoof, type RoofRules, roofscape } from '../../plan';
-import { buildingOf, bulb, centreFrame, edgeOut, FLUORESCENT, laundry, lantern, mixColor, openEdge, parapet, roofSign, shack, shade, stairHead, TUNGSTEN, wire } from '../common';
+import { buildingOf, bulb, centreFrame, edgeOut, laundry, lantern, mixColor, openEdge, parapet, roofSign, shack, shade, stairHead, TUNGSTEN, wire } from '../common';
 import { crowned, type Lot, lotOf, TALL } from './house';
 
 /** One house in three never had a pitched roof, or lost it; a tall one has it only over floors of timber. */
@@ -28,7 +28,7 @@ export function terrace(w: MeshWriter, c: RoofCtx): void {
   if (ax < 1.1 || az < 1.1) return;
   const use = r(2);
   if (use < 0.42) {
-    stairHead(w, -ax + 0.9, -az + 0.95, 1.6, 1.8, 2.25, lot.second.mat, lot.second.color, lot.paint, TUNGSTEN);
+    stairHead(w, c, -ax + 0.9, -az + 0.95, 1.6, 1.8, 2.25, lot.second.mat, lot.second.color, lot.paint);
     for (let i = 0, n = 1 + Math.floor(r(3) * 2.5); i < n; i++) {
       const [x, z] = [ax - 0.6 - 1.3 * (i % 2), az - 0.6 - 1.2 * Math.floor(i / 2)];
       w.prop(r(4) < 0.5 ? 'table_bistro' : 'barrel_steel', x, 0, z, { yaw: r(5 + i), wear: 0.8 }).prop('stool_plastic', x + 0.5, 0, z + 0.1, { yaw: i }).prop('stool_plastic', x - 0.4, 0, z - 0.3, { yaw: i + 1 });
@@ -69,7 +69,7 @@ function summit(w: MeshWriter, c: RoofCtx, lot: Lot): void {
     w.pop();
   }
   const { hx, hz } = centreFrame(w, c.foot, c.y, Math.floor(r(4) * 4));
-  if (hx > 1.5 && hz > 1.5) furnishRoof(w, roofscape(c, SUMMIT, hx - 0.25, hz - 0.25), { wall: lot.second, slab: 0x8a857a, paint: lot.paint, frame: 0x85877f, lamp: FLUORESCENT });
+  if (hx > 1.5 && hz > 1.5) furnishRoof(w, roofscape(c, SUMMIT, hx - 0.25, hz - 0.25), { wall: lot.second, slab: 0x8a857a, paint: lot.paint, frame: 0x85877f, roof: c });
 }
 
 function washing(w: MeshWriter, ax: number, az: number, r: (k: number) => number): void {
