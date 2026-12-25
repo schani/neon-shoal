@@ -69,6 +69,7 @@ export function lifter(quick = 1) {
   c.form('iron', tube([[-0.45, 3.8, 2.7], [-0.45, 4.35, 2.66]], 0.022, 6), { last: 2 });
   c.solid('beacon', rod('y', 0.06, 0.1, 0.02).at(-0.45, 4.38, 2.66), { h: 0.7, last: 3 });
   c.lamp('beacon', [-0.45, 4.42, 2.66], [0, 1, 0], { r: 0.05 });
+  c.room([-0.9, 2.05, 2.5], [0.9, 3.7, 4.5]);
   const flood = (x, y, z, d) => {
     c.form('trim', move(aim(lathe([[0, -0.12], [0.07, -0.11], [0.1, 0.0], [0.1, 0.04], [0.088, 0.04], [0.082, 0.0], [0, -0.02]], 20), d), x, y, z), { both: true, last: 1 });
     c.form('head', move(aim(lathe([[0.084, 0.012], [0, 0.03]], 18), d), x, y, z), { both: true, last: 3 });

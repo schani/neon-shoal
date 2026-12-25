@@ -3,8 +3,9 @@ import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
 import { type Choices, choose, clearSpan, type Hole, mixColor, type Piece, roomBehind, spanOf, weave, type Zone, zoneOf } from '../common';
 import { type Block, blockOf, type Finish } from './building';
+import { filmed } from './signs';
 
-export type Use = 'window' | 'pair' | 'bath' | 'stair' | 'blank' | 'door' | 'fin' | 'balcony' | 'oriel' | 'loggia' | 'slot' | 'ribbon' | 'gallery' | 'dock';
+export type Use = 'window' | 'pair' | 'bath' | 'stair' | 'blank' | 'door' | 'fin' | 'balcony' | 'oriel' | 'loggia' | 'slot' | 'ribbon' | 'gallery' | 'dock' | 'screen';
 /** What tenants make of a window. */
 const WINDOWS = [['none', 9], ['wide', 1.6], ['small', 1.1], ['brick', 0.6], ['board', 1], ['cage', 3.4], ['grille', 1.7], ['hood', 1.8], ['box', 1.4], ['shelf', 1.3], ['fan', 0.9], ['film', 1], ['sheet', 0.5], ['poles', 1.4]] as const;
 /** Openings that reach through the floor into the next storey stay as they were built. */
@@ -26,6 +27,7 @@ const WAYS = {
   ribbon: [['clear', 3], ['boarded', 1.6], ['fans', 1.8], ['louvres', 1.2], ['filmed', 1.2], ['split', 1.6]],
   gallery: [['open', 2.4], ['washing', 2], ['taken left', 1.2], ['taken right', 1.2], ['sheeted', 0.8]],
   dock: [['shut', 3], ['open', 1], ['chained', 1.6]],
+  screen: [['lower half', 1], ['upper half', 1]],
 } as const satisfies Record<Use, Choices<string>>;
 export type Way = (typeof WAYS)[Use][number][0];
 /** Where the air conditioner went. */
@@ -174,7 +176,7 @@ const LAYOUTS: Record<Block['structure'] | 'back', (d: Draft) => Row> = {
 /** Fronts for the last storeys, whatever is below them. */
 const CROWNS: Choices<'own' | 'loggias' | 'strip' | 'flat'> = [['own', 4], ['loggias', 2.4], ['strip', 1.6], ['flat', 1.4]];
 
-const LEAST: Record<Use, number> = { window: 0.92, pair: 1.5, bath: 0.62, stair: 0.85, blank: 0, door: 1.05, fin: 0.7, balcony: 1.55, oriel: 1.35, loggia: 1.5, slot: 0.8, ribbon: 1.7, gallery: 2.3, dock: 1.9 };
+const LEAST: Record<Use, number> = { window: 0.92, pair: 1.5, bath: 0.62, stair: 0.85, blank: 0, door: 1.05, fin: 0.7, balcony: 1.55, oriel: 1.35, loggia: 1.5, slot: 0.8, ribbon: 1.7, gallery: 2.3, dock: 1.9, screen: 0 };
 const COOLERS: Choices<Cooler> = [['none', 4], ['below', 2.4], ['side', 1.6], ['in', 1.2], ['above', 0.8]];
 const CROWDED: Choices<Cooler> = [['none', 0.6], ['below', 3], ['side', 2.4], ['in', 1.6], ['above', 1.4]];
 /** What there is more of where machines and washing gather. */
@@ -249,6 +251,11 @@ export function storeyOf(outside: WallCtx): Storey {
   const p = (k: number) => block.rnd(400 + turn * 40 + k);
   const crown = zone.kind === 'top' && aspect !== 'rear' ? choose(CROWNS, p(39)) : 'own';
   const regions = massing(c, block, !flat);
+  const half = filmed(c);
+  if (half >= 0 && ![...regions, ...massing({ ...c, level: c.level + 1 - 2 * half }, block, !flat)].some((g) => g.out)) {
+    const bay: Bay = { use: 'screen', x0: 0, x1: c.w, holes: [], way: half ? 'upper half' : 'lower half', ac: 'none', own: null, up: false, down: false, r: () => 0 };
+    return { c, z, block, zone, regions: [{ kind: 'wall', x0: 0, x1: c.w, out: 0, first: false, last: false, skin: null, bays: [bay] }], edge: 'none' };
+  }
   // Some rows of windows run through two or three storeys.
   const tall = c.rise === 0 && !c.door && ['ribbon', 'fins', 'scatter', 'party'].includes(block.structure) ? spanOf(c.building, c.level, 132 + e, 0.3, 2, 3) : null;
   const through = tall && tall.from >= block.from && tall.to <= block.to ? tall : null;

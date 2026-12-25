@@ -14,7 +14,7 @@ const BOOK = {
   call: { m: ['callM'], f: ['callF'] },
   sit: { m: ['sitM', 'sitM2'], f: ['sitF'] },
   table: { m: ['tableM'], f: ['tableF'] },
-  work: { m: ['workM'], f: ['workF'] },
+  work: { m: ['workM'], f: ['workM'] },
   brolly: { m: ['brollyM'], f: ['brollyF'] },
   wave: { m: ['waveM'], f: ['waveF'] },
   crouch: { m: ['crouchM'], f: ['crouchM'] },

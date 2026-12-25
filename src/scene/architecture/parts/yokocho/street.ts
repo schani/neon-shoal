@@ -1,4 +1,4 @@
-import { Mat, type MeshWriter, type SignTag } from '../../../../engine';
+import { Mat, type MeshWriter, signSlot, type SignTag } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import {
   at,
@@ -23,6 +23,7 @@ import {
   roomBehind,
   shade,
   showsRoom,
+  signBody,
   signSeed,
   standpipe,
   steps,
@@ -397,18 +398,20 @@ function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, timber: n
     wallSign(w, 'wide', signSeed(c, 30 + c.wall.edge * 7 + Math.floor(h.x0)), x, y + 0.1, 0.4 + 0.12 * r(102), room * (0.65 + 0.35 * r(103)), color, trade !== 'shut' && h.s(80) < 0.6 ? 0.36 : 0, z + 0.05, { tags: TAGS[trade], color: undefined });
   }
   if (awake && !narrow && holes[0] && r(105) > 0.86) flagBanner(w, r(106), holes[0].x1 + 0.1, 0, 0.55, 1.5, { tags: ['food', 'drink'] });
-  if (awake && !narrow && holes[0] && r(105) < 0.45) standSign(w, r(106) < 0.5 ? holes[0].x0 - 0.02 : holes[0].x1 + 0.02, 0.75, (r(107) - 0.5) * 0.9, r(108), r(109) < 0.7 ? 0xffe2b8 : c.swatch.neon);
+  if (awake && !narrow && holes[0] && r(105) < 0.45) standSign(w, r(106) < 0.5 ? holes[0].x0 - 0.02 : holes[0].x1 + 0.02, 0.75, (r(107) - 0.5) * 0.9, signSeed(c, 60 + c.wall.edge * 7 + Math.floor(h.x0)), 0.68 + 0.5 * r(108));
   return cover;
 }
 
 /** Lit box on castors at the kerb, its cable trailing indoors. */
-function standSign(w: MeshWriter, x: number, z: number, turn: number, seed: number, color: number): void {
+function standSign(w: MeshWriter, x: number, z: number, turn: number, seed: number, height: number): void {
+  const slot = signSlot('tall', seed, { tags: ['food', 'drink', 'play'], kinds: ['lightbox', 'channel', 'painted'] });
+  const width = Math.min(0.46, height * slot.aspect);
   at(w, x, 0, z, turn, () => {
-    w.stream('core').surface(Mat.metal, 0x2c2a28, { wear: 0.8 }).box(-0.2, 0.06, -0.085, 0.2, 0.13, 0.085, 'b');
+    w.stream('core').surface(Mat.metal, 0x2c2a28, { wear: 0.8 }).box(-width / 2 - 0.03, 0.06, -0.085, width / 2 + 0.03, 0.13, 0.085, 'b');
     w.push().translate(0, 0.16, 0);
     for (const s of [0, Math.PI]) {
       w.rotate('y', s);
-      wallSign(w, 'tall', seed, 0, 0, 1, 0.36, color, 0.34, -0.1, { tags: ['food', 'drink'], kinds: ['lightbox'] });
+      signBody(w, slot, 0, 0, width, { z: -0.1, seed, glow: 0.34, lamps: false });
     }
     w.pop();
   });

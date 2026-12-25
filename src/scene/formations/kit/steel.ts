@@ -99,7 +99,7 @@ export function obstructionLight(s: Stage, x: number, y: number, z: number, blin
   w.stream('core').surface(Mat.neon, OBSTRUCTION, { glow: blink ? 0.28 : 0.45 });
   lathe(w, x, y + 0.1, z, [[0.055, 0], [0.065, 0.05], [0.06, 0.13], [0.03, 0.17], [0.004, 0.18]], 10);
   w.light('point', x, y + 0.2, z, { color: OBSTRUCTION, power: 50, w: 0.14 });
-  s.glow(x, y + 0.2, z, OBSTRUCTION, size, blink ? 2.2 : 0.7, blink ? 'strobe' : 'lamp');
+  s.glow(x, y + 0.2, z, OBSTRUCTION, size * 0.6, blink ? 2.2 : 0.7, blink ? 'strobe' : 'lamp');
 }
 
 /** Tall white panel aerials on a pole, one per side of a triangle. */

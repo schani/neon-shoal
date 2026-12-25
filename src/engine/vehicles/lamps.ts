@@ -27,14 +27,14 @@ const COLD: RGB = [0.82, 0.93, 1];
 const RED: RGB = [1, 0.02, 0.01];
 
 const THROWS: Record<LampKind, Throw> = {
-  head: { color: WHITE, candela: 2800, side: 2.5, angle: 0.4, range: 48, far: 140, pair: true },
-  tail: { color: RED, candela: 9, side: 1, range: 4.5, far: 60, pair: true },
-  lift: { color: [1, 1, 1], candela: 150, side: 0, angle: 1.15, range: 11, far: 90, bounce: 0.5 },
-  jet: { color: [1, 1, 1], candela: 60, side: 2, range: 6, far: 70, pair: true },
-  sign: { color: [1, 0.72, 0.4], candela: 26, side: 4, range: 4, far: 45 },
+  head: { color: WHITE, candela: 2800, side: 45, angle: 0.4, range: 48, far: 240, pair: true },
+  tail: { color: RED, candela: 9, side: 26, range: 4.5, far: 60, pair: true },
+  lift: { color: [1, 1, 1], candela: 150, side: 18, angle: 1.15, range: 11, far: 160, bounce: 0.5 },
+  jet: { color: [1, 1, 1], candela: 60, side: 22, range: 6, far: 70, pair: true },
+  sign: { color: [1, 0.72, 0.4], candela: 26, side: 9, range: 4, far: 45 },
   strobe: { color: [1, 1, 1], candela: 520, side: 60, range: 22, far: 160, bounce: 1 },
   search: { color: COLD, candela: 14000, side: 3, angle: 0.13, range: 60, far: 160 },
-  beacon: { color: [1, 0.36, 0.04], candela: 70, side: 14, range: 9, far: 120 },
+  beacon: { color: [1, 0.36, 0.04], candela: 70, side: 130, range: 9, far: 120 },
   work: { color: WHITE, candela: 1500, side: 4, angle: 0.75, range: 18, far: 110, bounce: 1, pair: true },
   cabin: { color: [1, 0.78, 0.5], candela: 70, side: 0, angle: 1.35, range: 6, far: 75, bounce: 1 },
   lantern: { color: [1, 0.55, 0.22], candela: 34, side: 5, range: 7, far: 80, bounce: 1 },
@@ -44,6 +44,7 @@ const THROWS: Record<LampKind, Throw> = {
   deck: { color: WHITE, candela: 620, side: 4, angle: 1.1, range: 14, far: 110, bounce: 1 },
   stern: { color: [1, 0.93, 0.82], candela: 20, side: 5, range: 6, far: 45 },
   beam: { color: COLD, candela: 60000, side: 6, angle: 0.055, range: 130, far: 400 },
+  marker: { color: [1, 0.36, 0.04], candela: 0, side: 12, range: 1, far: 0 },
   screen: { color: [0.95, 0.62, 0.5], candela: 0, side: 0, range: 95, far: 400, bounce: 1 },
 };
 /** Mean brightness of the airship's screens, nits. */
@@ -146,8 +147,8 @@ export function seenFrom(v: Vehicle, lamp: Lamp, eye: RGB, time: number, out: { 
   const l = Math.hypot(...d) || 1;
   const dir = place(v.matrix, lamp.dir, 0);
   const facing = (d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2]) / l;
-  // Lamps set into the body are hidden from behind.
-  const shown = t.angle || lamp.kind === 'tail' || lamp.kind === 'jet' ? Math.max(0, Math.min(1, facing * 4)) : 1;
+  // Lamps set into the body are hidden from behind; the glow under a craft spreads round it.
+  const shown = lamp.kind !== 'lift' && (t.angle || lamp.kind === 'tail' || lamp.kind === 'jet') ? Math.max(0, Math.min(1, facing * 4)) : 1;
   const k = (t.side + (t.angle ? 0.05 * t.candela * Math.max(0, facing) ** (4 / (t.angle * t.angle)) : 0)) * power * shown;
   if (k < 0.02) return false;
   const [r, g, b] = tint(v, lamp.kind, lamp, left);

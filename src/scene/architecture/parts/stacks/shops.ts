@@ -194,13 +194,20 @@ export const SHOPS: Record<Trade, Shop> = {
     nook(w, { ...h, y0: y, y1: top, z0: -0.06, depth: deep, wall: Mat.whiteTile, wallColor: 0xb3ad98, floor: Mat.steel, floorColor: 0x9a9c98 });
     w.surface(Mat.steel, 0xffffff, { wear: 0.7 }).box(h.x0 - 0.04, y - 0.04, -0.06, h.x1 + 0.04, y + 0.02, 0.3, 'k');
     stockedShelves(w, h.x0 + 0.1, h.x1 - 0.1, [1.6], -0.06 - deep, 0.22, (i) => r(100 + i), TINS);
+    // What there is, on strips of paper: over the shelf, along the lintel, on the riser.
+    for (let i = 0, x = h.x0 + 0.12; x < h.x1 - 0.2; i++, x += 0.16 + 0.1 * r(130 + i)) {
+      if (r(140 + i) < 0.7) w.decal('poster', x, 1.98, x + 0.13, 2.3, -0.06 - deep, { seed: r(150 + i), tint: r(160 + i) < 0.25 ? 0xc8643c : 0xd6ceb8 });
+      if (r(170 + i) < 0.45) w.decal('poster', x, top - 0.27 - 0.1 * r(180 + i), x + 0.11, top + 0.02, -0.055, { seed: r(190 + i), tint: r(200 + i) < 0.3 ? 0xc89a40 : 0xd8ccaa });
+    }
+    if (r(12) < 0.6) w.decal('flyers', m - 0.45, 0.2, m + 0.4, 0.85, -0.06, { seed: r(13) });
     // Glass case on one end of the board, pots on the other.
     const flip = r(2) < 0.5;
     const [a, b] = flip ? [h.x0 + 0.05, h.x0 + 0.65] : [h.x1 - 0.65, h.x1 - 0.05];
     glazing(w, { x0: a, x1: b, y0: y + 0.02, y1: y + 0.44 }, 0.2, { frame: 0x9a9c98, seed: r(3), glow: 0.03, mat: Mat.glassFrosted, wear: 0.6 });
     w.stream('detail').surface(Mat.steel, 0xffffff, { wear: 0.6 }).box(a, y + 0.44, -0.06, b, y + 0.47, 0.22, '');
     const p = flip ? b + 0.25 : h.x0 + 0.3;
-    w.prop('steamer', p, y + 0.02, -0.02, { yaw: r(4) }).prop(r(5) < 0.5 ? 'pot_enamel' : 'pot_brass', p + 0.4, y + 0.02, -0.1);
+    w.prop('steamer', p, y + 0.02, -0.02, { yaw: r(4) }).prop(r(5) < 0.5 ? 'pot_enamel' : 'pot_brass', p + 0.4, y + 0.02, -0.1).prop('wok_burner', m, y - 0.75, -0.06 - deep / 2, { seed: r(14) });
+    w.prop('bowl_noodle', p + 0.75, y + 0.02, 0.12, { yaw: r(4) * 6 }).prop('teacup', p + 0.92, y + 0.02, 0.16);
     batten(w, m, top - 0.01, -0.3, Math.min(1.15, h.x1 - h.x0 - 0.3), { glow: 0.5, color: r(6) < 0.4 ? 0xffe0b0 : FLUORESCENT });
     if (h.way === 'flap') hood(w, h.x0 - 0.05, h.x1 + 0.05, h.y1 + 0.02, 0.85, 0.05, Mat.corrugated, mixColor(f.paint, 0x8a867c, 0.4));
     if (r(7) < 0.6) w.prop('stool_plastic', m - 0.5, 0, 0.75, { yaw: r(8) * 3, tint: 0x9a5a48 }).prop('stool_plastic', m + 0.25, 0, 0.7, { yaw: r(9) * 3, tint: 0x9a5a48 });

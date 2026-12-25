@@ -4,11 +4,12 @@ import { airCon, arrises, band, barsUp, branch, cableRun, flue, holedWall, overh
 import { type Block, worn } from './building';
 import { balcony, blank, dock, fin, gallery, loggia, oriel, ribbon, slot, stairwell, terraceDoor } from './fronts';
 import { type Bay, type Region, shiftOf, storeyOf, type Storey, type Use } from './plan';
-import { signs } from './signs';
+import { ledWall, signs } from './signs';
 import { home, REVEAL } from './tenant';
 
 const DRAW: Record<Use, (w: MeshWriter, c: WallCtx, b: Bay, f: Block) => void> = {
   window: home, pair: home, bath: home, stair: stairwell, blank, door: terraceDoor, fin, balcony, oriel, loggia, slot, ribbon, gallery, dock,
+  screen: (w, c, b) => ledWall(w, c, b.way === 'upper half' ? 1 : 0),
 };
 
 /** Any storey above the shops. */
@@ -191,7 +192,7 @@ function runs(w: MeshWriter, c: WallCtx, { block: f, regions }: Storey): void {
     cableRun(w, [[-c.ml * z, y, z], [mid, y - 0.03, z], [c.w + c.mr * z, y, z]], 1 + Math.floor(c.rnd(68) * 4), c.rnd(69));
   }
   const mural = f.structure === 'party' && c.building.aspects[e] !== 'rear' && c.level === f.from + 1 + Math.floor(site(66) * 3);
-  if (mural) painted(w, c, f, bays);
+  if (mural && bays[0]?.use !== 'screen') painted(w, c, f, bays);
   const end = regions.at(-1)!.bays.at(-1);
   if (site(73) < 0.12 && c.wall.right !== 'concave' && c.opposite > 4.5 && end?.use === 'blank' && end.x1 - end.x0 > 0.7) flue(w, c.w - 0.42, 0.3, 0, c.above ? c.h : c.h + 1.2, 0.4, c.above ? 'through' : 'cowl');
   if (c.opposite <= 9 && c.level < 6) overhead(w, c, f.paint);
