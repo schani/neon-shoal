@@ -1,5 +1,5 @@
 import { AdditiveBlending, DoubleSide, Mesh, NodeMaterial, type PerspectiveCamera, PlaneGeometry, type Scene, type StorageTexture, Vector3 } from 'three/webgpu';
-import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, instanceIndex, max, mix, screenSize, smoothstep, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, instanceIndex, max, mix, screenSize, smoothstep, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
@@ -76,7 +76,13 @@ export class Rain {
   private light(p: N, lamps = true): N {
     const toEye: N = cameraPosition.sub(p).normalize();
     const back: N = toEye.dot(G.sunDir).negate().max(0).pow(6).mul(0.5).add(0.05);
-    const glow: N = lamps ? this.gi.lamps.air(p, toEye.negate(), float(0.4)).mul(5) : vec3(0);
+    const glow: N = vec3(0).toVar();
+    if (lamps) {
+      const gap: N = cameraPosition.distance(p);
+      If(gap.lessThan(15), () => {
+        glow.assign(this.gi.lamps.air(p, toEye.negate(), float(0.4)).mul(smoothstep(15, 10, gap)).mul(5));
+      });
+    }
     return this.gi.inscatter(p).mul(2.6).add(glow).add(G.skyHorizon.mul(0.4)).add(G.sunColor.mul(back).mul(0.3)).add(vec3(0.6, 0.7, 1).mul(G.flash).mul(0.6));
   }
 

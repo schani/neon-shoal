@@ -1,6 +1,6 @@
 import { StorageBufferAttribute } from 'three/webgpu';
 import { VOX_MIN } from '../gi/grid';
-import { CELL, CELL_COUNT, CELL_SLOTS, CELL_VOXELS, CELLS_X, CELLS_Y, CELLS_Z, COLUMN, COLUMN_BASE, COLUMNS, MAX_MOVING } from './lamps.wgsl';
+import { CELL, CELL_COUNT, CELL_SLOTS, CELL_VOXELS, CELLS_X, CELLS_Y, CELLS_Z, COLUMN, COLUMN_BASE, COLUMNS, INDOORS, MAX_MOVING } from './lamps.wgsl';
 import { type Light, peakIntensity } from './light';
 
 export type Point = readonly [number, number, number];
@@ -31,8 +31,9 @@ export class LightGrid {
 
   add(id: number): void {
     const from = this.origin(id);
-    this.each(this.lights[id]!, (cell, x, y, z) => {
-      if (this.sees(from, x * CELL_VOXELS, y * CELL_VOXELS, z * CELL_VOXELS)) this.insert(cell, id);
+    const light = this.lights[id]!;
+    this.each(light, (cell, x, y, z) => {
+      if (indoors(light, cell) || this.sees(from, x * CELL_VOXELS, y * CELL_VOXELS, z * CELL_VOXELS)) this.insert(cell, id);
     });
   }
 
@@ -70,6 +71,7 @@ export class LightGrid {
     buffer.clearUpdateRanges();
     const words = CELL_SLOTS / 2;
     const cells = [...this.dirty].sort((a, b) => a - b);
+    for (const c of cells) this.rank(c);
     const runs: [number, number][] = [];
     for (const c of cells) {
       const last = runs.at(-1);
@@ -111,8 +113,19 @@ export class LightGrid {
     this.crowded.delete(cell);
     const corner = place(cell).map((v) => v * CELL_VOXELS) as [number, number, number];
     this.lights.forEach((l, id) => {
-      if (l && id >= MAX_MOVING && reaches(l, x, y, z) && this.sees(this.origin(id), ...corner)) this.insert(cell, id);
+      if (l && id >= MAX_MOVING && reaches(l, x, y, z) && (indoors(l, cell) || this.sees(this.origin(id), ...corner))) this.insert(cell, id);
     });
+  }
+
+  /** Strongest lamps first, so that a shader may stop early. */
+  private rank(cell: number): void {
+    const { slots, lights } = this;
+    const at = cell * CELL_SLOTS + 1;
+    const n = slots[at - 1]!;
+    if (n < 2) return;
+    const ids = slots.slice(at, at + n);
+    const weights = new Map(Array.from(ids, (id) => [id, this.weight(cell, lights[id]!)]));
+    slots.set(ids.sort((a, b) => weights.get(b)! - weights.get(a)!), at);
   }
 
   private weight(cell: number, l: Light): number {
@@ -150,6 +163,12 @@ function ahead(l: Light, x: number, z: number): boolean {
   const spread = Math.min(1.5, Math.atan(Math.tan(Math.min(1.5, l.angle)) / level));
   return side * Math.cos(spread) - along * Math.sin(spread) < COLUMN * Math.SQRT1_2;
 }
+
+/** Whether a cell touches the room a lamp hangs in. */
+const indoors = (l: Light, cell: number): boolean => {
+  const c = centre(cell);
+  return [l.x, l.y, l.z].reduce((sum, v, i) => sum + Math.max(0, Math.abs(v - c[i]!) - CELL / 2) ** 2, 0) < INDOORS ** 2;
+};
 
 /** Whether light may fall on the cell around a point: inside the range, and in front of or within the cone of one-sided lamps. */
 function reaches(l: Light, x: number, y: number, z: number): boolean {

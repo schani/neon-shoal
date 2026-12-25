@@ -1,19 +1,28 @@
 import { Mat } from '../../../engine';
 import type { StyleBuilder } from '../context';
-import { cable, ceilingLamp, centreFrame, shade, streetDeck, standardQuay, underside } from '../parts/common';
+import { batten, centreFrame, standardQuay, streetDeck, underside, wire } from '../parts/common';
+import { slabColor } from '../parts/stacks/family';
 import { stacksRoof } from '../parts/stacks/roof';
-import { stacksWall } from '../parts/stacks/wall';
+import { plinth, street } from '../parts/stacks/street';
+import { scaffold, upper } from '../parts/stacks/upper';
 
-/** Tenement concrete: caged balconies, drip-stained AC units, a sign for every trade. */
+/** Tenements after sixty years of tenants: cages, walled-in balconies, pipes, a sign for every trade. */
 export const stacks: StyleBuilder = {
-  wall: stacksWall,
+  wall(w, c) {
+    if (c.level > 1) upper(w, c);
+    else if (c.door) street(w, c);
+    else plinth(w, c);
+    if (c.level > 1 && c.grounded && c.above + c.under > 2 && c.crnd(30) < 0.045 && c.opposite >= 6 && c.rise === 0) scaffold(w, c);
+  },
   roof: stacksRoof,
   under(w, c) {
-    underside(w, c, { mat: Mat.concrete, color: shade(c.swatch.trim, 0.05), beam: c.swatch.trim, light: 0xdff4ff });
+    const slab = slabColor(c);
+    underside(w, c, { mat: Mat.stainedConcrete, color: slab, beam: slab, light: 0xe6ffe0 });
     const { hx, hz } = centreFrame(w, c.foot, c.y);
-    ceilingLamp(w, 0, -0.34, 0, Math.min(1.6, hx), c.crnd(800) < 0.5 ? 0xdff4ff : 0xffc890, c.below === 'sea' ? 2.5 : 6);
-    w.stream('detail').surface(Mat.plastic, 0x15181a);
-    cable(w, [-hx, -0.35, hz * 0.5], [hx, -0.35, hz * 0.3], 0.35, 0.035);
+    batten(w, 0, -0.32, 0, 1.2, { glow: 0.55 });
+    w.anchor('lamp', 0, -0.4, 0, 1, 0xe6ffe0);
+    w.stream('detail').surface(Mat.rubber, 0x15181a);
+    for (let i = 0; i < 3; i++) wire(w, [-hx, -0.35, hz * (0.5 - i * 0.05)], [hx, -0.36, hz * (0.3 + i * 0.1)], 0.1 + i * 0.1, 0.012);
   },
   deck: (w, c) => void streetDeck(w, c),
   quay: (w, c) => standardQuay(w, c),

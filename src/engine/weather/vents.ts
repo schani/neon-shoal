@@ -1,5 +1,5 @@
 import { Color, CustomBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, type Scene, type StorageTexture } from 'three/webgpu';
-import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, exp, float, Fn, mix, smoothstep, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, exp, float, Fn, If, mix, smoothstep, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import { depthFade } from '../holo/hologram';
@@ -76,7 +76,10 @@ export class Vents {
       vClose.assign(smoothstep(0.4, 2.5, far).mul(smoothstep(0.0012, 0.004, w.div(far.max(0.1)))).mul(exp(far.mul(G.fogDensity).mul(-0.7))));
       // Lit corner by corner, so a puff beside a lamp is bright on one side.
       const corner: N = p.add(cameraWorldMatrix.mul(vec4(q, 0, 0)).xyz.mul(0.7)).toVar();
-      const lamps: N = gi.lamps.air(corner, corner.sub(cameraPosition).normalize(), float(0.5).add(w.mul(0.3)));
+      const lamps: N = vec3(0).toVar();
+      If(far.lessThan(48).and(far.greaterThan(0.4)).and(kind.lessThan(1.5)), () => {
+        lamps.assign(gi.lamps.air(corner, corner.sub(cameraPosition).normalize(), float(0.5).add(w.mul(0.3))).mul(smoothstep(48, 34, far)));
+      });
       vLight.assign(gi.inscatter(corner).mul(1.8).add(lamps.mul(4.5)).add(G.skyHorizon.mul(0.5)).add(gi.irradiance(p, vec3(0, 1, 0)).mul(0.4)).add(G.sunColor.mul(0.16)).add(vec3(0.6, 0.7, 1).mul(G.flash).mul(0.5)));
       return cameraProjectionMatrix.mul(vec4(view.add(vec3(q, 0)), 1));
     })();
