@@ -2,7 +2,7 @@
 export const pawStrideOf = (v: number): number => Math.min(0.16 + 0.34 * v, 0.3 + 0.2 * v);
 
 export const PAW_BONES = 16;
-/** Rest joints for a cat at scale 1; the dog wears the same skeleton larger. */
+/** Bones of a cat at scale 1; a dog wears the same skeleton larger, with its own limbs and tail. */
 export const PAW = {
   hips: 0,
   chest: 1,
@@ -31,6 +31,7 @@ export const PAW_POSE = /* wgsl */ `
 fn nsBeast(m0: vec4f, m1: vec4f, m2: vec4f, m3: vec4f, m4: vec4f, time: f32) -> f32 {
   let ph = m1.x;
   let size = m2.z * m2.w;
+  let dog = step(1.7, m2.z);
   let v = m1.y / max(m2.z, 0.01);
   let seed = m1.w;
   let t = time + seed * 83.0;
@@ -88,9 +89,12 @@ fn nsBeast(m0: vec4f, m1: vec4f, m2: vec4f, m3: vec4f, m4: vec4f, time: f32) -> 
     off = mix(off, select(0.0, 0.42, front) + select(0.0, 0.1, left), run);
     let g = nsPaw(ph + off, stride, stance, 0.035 + 0.045 * trot);
     let low = 0.014;
-    var joint = select(hip + hipR * vec3f(side * 0.045, -0.012, -0.045), chest + chestR * vec3f(side * 0.045, -0.022, 0.095), front);
-    let ground = select(-0.15, 0.115, front);
-    var paw = vec3f(side * mix(0.05, 0.036, trot), low + g.y * walk, ground + g.x * walk);
+    // At rest: shoulder or hip, elbow or knee, paw.
+    let r0 = select(mix(vec3f(0.036, 0.205, -0.122), vec3f(0.0245, 0.2253, -0.097), dog), mix(vec3f(0.037, 0.205, 0.095), vec3f(0.0283, 0.1987, 0.1494), dog), front) * vec3f(side, 1.0, 1.0);
+    let r1 = select(mix(vec3f(0.042, 0.108, -0.105), vec3f(0.0371, 0.1228, -0.0882), dog), mix(vec3f(0.0425, 0.1, 0.1), vec3f(0.0367, 0.1215, 0.1169), dog), front) * vec3f(side, 1.0, 1.0);
+    let r2 = select(mix(vec3f(0.044, low, -0.14), vec3f(0.036, low, -0.15), dog), mix(vec3f(0.0435, low, 0.11), vec3f(0.045, low, 0.114), dog), front) * vec3f(side, 1.0, 1.0);
+    let joint = select(hip + hipR * (r0 - vec3f(0.0, 0.225, -0.09)), chest + chestR * (r0 - vec3f(0.0, 0.225, 0.01)), front);
+    var paw = vec3f(r2.x * mix(1.0, 0.8, trot), low + g.y * walk, r2.z + g.x * walk);
     if (front) {
       paw = mix(paw, vec3f(side * 0.036, low, joint.z + 0.012), sit);
       paw = mix(paw, vec3f(side * 0.045, low, 0.30), reach);
@@ -102,29 +106,34 @@ fn nsBeast(m0: vec4f, m1: vec4f, m2: vec4f, m3: vec4f, m4: vec4f, time: f32) -> 
       paw = mix(paw, joint + hipR * vec3f(0.0, -0.13, -0.13), air);
     }
     let pole = vec3f(0.0, 0.0, select(1.0, -1.0, front));
-    let l = nsReach(joint, paw, pole, select(0.115, 0.105, front), select(0.108, 0.10, front));
+    let l1 = distance(r0, r1);
+    let l2 = distance(r1, r2);
+    let still = nsReach(r0, r2, pole, l1, l2);
+    let l = nsReach(joint, paw, pole, l1, l2);
     let b = 3 + i * 2;
-    let rest = vec3f(side * 0.045, select(0.213, 0.203, front), select(-0.135, 0.105, front));
     let slim = mat3x3f(tuck, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, tuck);
-    nsPut(b, l.upper * slim, joint, rest);
-    nsPut(b + 1, l.lower * slim, l.knee, vec3f(rest.x, rest.y - select(0.115, 0.105, front), rest.z));
+    nsPut(b, l.upper * slim * transpose(still.upper), joint, r0);
+    nsPut(b + 1, l.lower * slim * transpose(still.lower), l.knee, still.knee);
   }
 
   // Tail: three links, each later than the one before.
   let beat = t * mix(1.3, 17.0, wag);
   let wide = mix(0.35, 0.65, wag) * (1.0 - 0.85 * lie) + 0.1 * walk;
-  let lift1 = mix(0.35 + 0.35 * walk, -0.72, sit) + 0.9 * reach + 0.5 * wag - 0.35 * run;
+  let lift1 = mix(0.35 + 0.35 * walk, -0.72, sit) + 0.9 * reach + 0.5 * wag - 0.35 * run - dog * (1.25 * (1.0 - sit) - 0.35 * walk);
   let side = sign(seed - 0.5);
   let wrapT = max(sit * (1.0 - wag), lie);
   let t1 = nsRy(-0.6 * wide * sin(beat) * (1.0 - wrapT) + side * wrapT * 0.7 + bend) * nsRx(mix(lift1, -0.05, wrapT));
   let t2 = t1 * nsRy(-wide * sin(beat - 0.7) * (1.0 - wrapT) + side * wrapT * 1.1) * nsRx(mix(0.35 + 0.2 * nsNoise(t * 0.6), 0.0, wrapT));
-  let t3 = t2 * nsRy(-wide * sin(beat - 1.5) * (1.0 - wrapT) + side * wrapT * (1.0 + 0.25 * sin(t * 1.7))) * nsRx(mix(-0.75 + 0.3 * nsNoise(t * 0.8 + 3.0), 0.15 * max(sin(t * 0.9), 0.0), wrapT));
-  let tail = hip + hipR * vec3f(0.0, 0.022, -0.10);
-  let p2 = tail + t1 * vec3f(0.0, 0.0, -0.095);
-  let p3 = p2 + t2 * vec3f(0.0, 0.0, -0.095);
-  nsPut(11, t1, tail, vec3f(0.0, 0.247, -0.19));
-  nsPut(12, t2, p2, vec3f(0.0, 0.247, -0.285));
-  nsPut(13, t3, p3, vec3f(0.0, 0.247, -0.38));
+  let t3 = t2 * nsRy(-wide * sin(beat - 1.5) * (1.0 - wrapT) + side * wrapT * (1.0 + 0.25 * sin(t * 1.7))) * nsRx(mix(mix(-0.75, 0.3, dog) + 0.3 * nsNoise(t * 0.8 + 3.0), 0.15 * max(sin(t * 0.9), 0.0), wrapT));
+  let seat = mix(vec3f(0.0, 0.022, -0.10), vec3f(0.0, -0.0014, -0.041), dog);
+  let link = vec3f(0.0, 0.0, mix(-0.095, -0.062, dog));
+  let tail = hip + hipR * seat;
+  let p2 = tail + t1 * link;
+  let p3 = p2 + t2 * link;
+  let root = vec3f(0.0, 0.225, -0.09) + seat;
+  nsPut(11, t1, tail, root);
+  nsPut(12, t2, p2, root + link);
+  nsPut(13, t3, p3, root + 2.0 * link);
 
   // Ears swivel now and then, and fold back at speed.
   for (var i = 0; i < 2; i++) {

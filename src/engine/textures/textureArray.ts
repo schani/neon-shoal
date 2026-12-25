@@ -42,6 +42,8 @@ export interface TextureArrayOptions {
   bare?: boolean;
   /** Alpha is a cut-out: mips keep its coverage and take their colour from opaque texels. */
   cutout?: boolean;
+  /** Alpha is the square root of the colour's emission; mips keep the light. */
+  glow?: boolean;
 }
 
 export interface Tiers {
@@ -55,9 +57,9 @@ export class TextureArray {
   readonly bytes: number;
   private readonly gpu: GPUTexture;
   private readonly loader: Loader;
-  private readonly options: Required<Pick<TextureArrayOptions, 'kind' | 'planes' | 'flipY' | 'cutout'>>;
+  private readonly options: Required<Pick<TextureArrayOptions, 'kind' | 'planes' | 'flipY' | 'cutout' | 'glow'>>;
 
-  constructor(renderer: WebGPURenderer, { label, kind, size, layers, planes = 1, anisotropy = 8, flipY = false, cutout = false, bare = false }: TextureArrayOptions) {
+  constructor(renderer: WebGPURenderer, { label, kind, size, layers, planes = 1, anisotropy = 8, flipY = false, cutout = false, bare = false, glow = false }: TextureArrayOptions) {
     const device = gpuDevice(renderer);
     this.gpu = device.createTexture({
       label,
@@ -67,7 +69,7 @@ export class TextureArray {
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
     this.bytes = layerBytes(device, kind, size) * layers;
-    this.options = { kind, planes, flipY, cutout };
+    this.options = { kind, planes, flipY, cutout, glow };
     this.loader = Loader.of(device);
     this.map = new ExternalTexture(this.gpu as never);
     Object.assign(this.map, { isArrayTexture: true, name: label });
@@ -195,7 +197,9 @@ async function decode({ url, width }: Job): Promise<ImageBitmap> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   const options: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
-  const picture = await createImageBitmap(await response.blob(), options);
+  const picture = await createImageBitmap(await response.blob(), options).catch(() => {
+    throw new Error(`${url}: not a picture`);
+  });
   if (picture.width <= width) return picture;
   const fitted = await createImageBitmap(picture, { ...options, resizeWidth: width, resizeHeight: Math.round((picture.height * width) / picture.width), resizeQuality: 'high' });
   picture.close();

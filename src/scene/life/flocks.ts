@@ -88,7 +88,7 @@ export class Flocks {
           fold: 0,
           peck: 0,
           seed: rng.next(),
-          size: gull ? rng.range(1.9, 2.25) : rng.range(1.2, 1.4),
+          size: gull ? rng.range(1.55, 1.75) : rng.range(1.0, 1.12),
           site: { x: 0, y: 0, z: 0 },
           presence: 0,
         });
@@ -103,12 +103,12 @@ export class Flocks {
   private dress(i: number, gull: boolean, seed: number): void {
     const { rig } = this.bodies;
     this.bodies.gull[i] = gull ? 1 : 0;
-    const pick = seed * 5;
-    rig.paint(i, Plume.body, linear(gull ? 0xf2f0ea : pick < 1 ? 0xcfc8bc : pick < 2 ? 0x6e5a50 : 0x7d8792));
-    rig.paint(i, Plume.wing, linear(gull ? 0xaeb6bd : pick < 1 ? 0xe2dccf : pick < 2 ? 0x8a7466 : 0x98a2ad));
-    rig.paint(i, Plume.tip, linear(gull ? 0x1d2024 : 0x3b4149));
-    rig.paint(i, Plume.beak, linear(gull ? 0xf0a63a : 0xd07a6a));
-    rig.paint(i, Plume.neck, linear(seed > 0.5 ? 0x3f7f6a : 0x6a4f86));
+    const dark = !gull && seed < 0.4;
+    rig.paint(i, Plume.body, linear(gull ? 0xa8a59d : dark ? 0x2f3338 : 0x4e545b));
+    rig.paint(i, Plume.wing, linear(gull ? 0x7f868c : dark ? 0x35393f : 0x5e646c));
+    rig.paint(i, Plume.tip, linear(gull ? 0x1c1d20 : 0x24272c));
+    rig.paint(i, Plume.beak, linear(gull ? 0xa8782c : 0x7a4a42));
+    rig.paint(i, Plume.neck, linear(gull ? 0xacaaa3 : 0x3a3346));
   }
 
   /** Take to the air around something worth circling. */

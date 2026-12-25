@@ -29,16 +29,16 @@ interface Cat extends Point {
   presence: number;
 }
 
-const COATS: readonly { base: number; light: number; mark: number }[] = [
-  { base: 0x1b1a1d, light: 0x1f1e22, mark: 0x141316 },
-  { base: 0xc9742c, light: 0xf0dcc0, mark: 0x97481a },
-  { base: 0x74767c, light: 0xb9babd, mark: 0x4b4d54 },
-  { base: 0xe9e2d4, light: 0xf4efe6, mark: 0xb8672f },
-  { base: 0x8a7458, light: 0xd8c8ac, mark: 0x4d3d2c },
-  { base: 0x2a2a30, light: 0xece6da, mark: 0x26262b },
+/** `striped` and `pale` 0..1: how strong the stripes are, how white the bib and paws. */
+const COATS: readonly { base: number; light: number; mark: number; striped: number; pale: number }[] = [
+  { base: 0x1d1b1b, light: 0x6b645c, mark: 0x100f0f, striped: 0, pale: 0 },
+  { base: 0x5c4e3e, light: 0xa39682, mark: 0x2c241c, striped: 0.65, pale: 0.35 },
+  { base: 0x565452, light: 0x9a948b, mark: 0x2a2928, striped: 0.6, pale: 0.2 },
+  { base: 0x201e1f, light: 0xc9c1b4, mark: 0x121111, striped: 0, pale: 1 },
+  { base: 0x8a5a34, light: 0xc4ae90, mark: 0x5b341b, striped: 0.6, pale: 0.6 },
+  { base: 0x57534f, light: 0x8d877f, mark: 0x3d3a37, striped: 0.2, pale: 0 },
 ];
-const EYES = [0xc8e04a, 0xf0b030, 0x5fd0a0, 0x6fb8ff];
-const COLLARS = [0xff4fa0, 0x35e6ff, 0x8dff5a, 0xffb347, 0xb98aff];
+const EYES = [0xa8a038, 0xb07a24, 0x7d9a58, 0x93a03c];
 export const CATS_MAX = 44;
 
 /** Street cats: they sleep on kerbs and roofs, sit and stare, stretch, wander, and decide for themselves about people. */
@@ -124,14 +124,10 @@ export class Cats {
   private dress(i: number, c: Cat): void {
     const { rig } = this.beasts;
     const coat = COATS[Math.floor(hash(Math.floor(c.seed * 1e6), 1) * COATS.length)]!;
-    rig.paint(i, Fur.base, linear(coat.base));
-    rig.paint(i, Fur.light, linear(coat.light));
+    rig.paint(i, Fur.base, linear(coat.base), coat.striped);
+    rig.paint(i, Fur.light, linear(coat.light), coat.pale);
     rig.paint(i, Fur.mark, linear(coat.mark));
-    rig.paint(i, Fur.nose, linear(0xb8746c));
-    const eye = linear(EYES[Math.floor(hash(Math.floor(c.seed * 1e6), 2) * EYES.length)]!);
-    rig.paint(i, Fur.eye, [eye[0] * 0.55, eye[1] * 0.55, eye[2] * 0.55]);
-    const collar = linear(COLLARS[Math.floor(hash(Math.floor(c.seed * 1e6), 3) * COLLARS.length)]!);
-    rig.paint(i, Fur.collar, collar);
+    rig.paint(i, Fur.eye, linear(EYES[Math.floor(hash(Math.floor(c.seed * 1e6), 2) * EYES.length)]!));
   }
 
   private wander(c: Cat): void {

@@ -350,6 +350,7 @@ export class StreetPlan {
         const a = this.bound[k] ? from(k, dx, dz, l / 2, k, 0) : free(px, pz, 0);
         const b = this.bound[j] ? from(j, -dx, -dz, l / 2, k, 1) : free(qx, qz, 1);
         loop.push(a);
+        if (this.crowded(k)) loop.push({ ...a, side: -1, sx: px, sz: pz });
         // Where two kinds of paving meet, one has crumbled over the other.
         const ragged = this.differs(k);
         const n = ragged ? 12 : 5;
@@ -359,6 +360,7 @@ export class StreetPlan {
           const bite = ragged ? (hash(Math.min(from_, to), Math.max(from_, to), flip ? n - i : i, 814) - 0.5) * 0.7 * Math.min(1, i / 3, (n - i) / 3) * (flip ? -1 : 1) : 0;
           loop.push(free(a.gx + ((b.gx - a.gx) * i) / n - dz * bite, a.gz + ((b.gz - a.gz) * i) / n + dx * bite, i / n));
         }
+        if (this.crowded(j)) loop.push({ ...b, side: -1, sx: qx, sz: qz });
         loop.push(b);
         // Round a building's corner that only touches this cell.
         if (this.bound[j] && this.sides[j] === 'joined') {
@@ -383,16 +385,21 @@ export class StreetPlan {
         const r = from(c, mx / n, mz / n, 4, k);
         // Mitred: one metre out from both walls.
         const s = 1 / Math.max(0.35, Math.abs((mx / n) * bz - (mz / n) * bx));
-        return kerb(r.x, r.z, k, 0, (mx / n) * s, (mz / n) * s, r.sx, r.sz);
+        return kerb(r.x, r.z, k, 0, (mx / n) * s, (mz / n) * s, ...this.foot(c, k));
       };
       const [cx, cz] = p(k);
       const start = before ? from(k, ...(way(k, k + 3).slice(0, 2) as [number, number]), 3, k) : inner(k);
       const end = after ? from(j, ...(way(j, j + 1).slice(0, 2) as [number, number]), 3, k) : inner(j);
-      if (!before) loop.push(start);
+      if (!before) {
+        // The pavement turns between the feet of two buildings.
+        const last = (k + 3) & 3;
+        const [sx, sz] = this.foot(k, last);
+        loop.push({ ...start, side: last, sx, sz }, start);
+      }
       const u0 = (start.x - cx) * dx + (start.z - cz) * dz;
       const u1 = (end.x - cx) * dx + (end.z - cz) * dz;
       const n = Math.max(1, Math.round((u1 - u0) / 1.6));
-      const [fa, fb] = [feet[k]!, feet[j]!];
+      const [fa, fb] = [this.foot(k, k), this.foot(j, k)];
       for (let i = 1; i <= n; i++) {
         const u = u0 + ((u1 - u0) * (i - 0.5)) / n;
         const [x, z] = [cx + dx * u, cz + dz * u];
@@ -424,14 +431,20 @@ export class StreetPlan {
     return out;
   }
 
-  /** World xz of the wall's foot behind corner k, or the corner itself at the sea. */
-  private foot(k: number): [number, number] {
+  /** Several buildings meet at corner k, so the pavement has to reach the corner itself. */
+  private crowded(k: number): boolean {
+    const { quads, vertCells } = this.town.grid;
+    return vertCells[quads[this.cell * 4 + k]!]!.filter((c) => this.town.has(c, 1)).length > 1;
+  }
+
+  /** World xz of the wall's foot behind corner k, or the corner itself at the sea. `side` tells which one where two meet. */
+  private foot(k: number, side = -1): [number, number] {
     const { town, cell } = this;
     const { quads, vertCells, verts, neighbors } = town.grid;
     const v = quads[cell * 4 + k]!;
     const at: [number, number] = [verts[v * 2]!, verts[v * 2 + 1]!];
-    if (!this.bound[k]) return at;
-    const beside = [neighbors[cell * 4 + k]!, neighbors[cell * 4 + ((k + 3) & 3)]!];
+    if (!this.bound[k] || this.sides[side] === 'sea') return at;
+    const beside = side < 0 ? [neighbors[cell * 4 + k]!, neighbors[cell * 4 + ((k + 3) & 3)]!] : [neighbors[cell * 4 + side]!];
     const b = beside.find((n) => n >= 0 && town.has(n, 1)) ?? (beside.some((n) => !town.has(n, 0)) ? undefined : vertCells[v]!.find((n) => town.has(n, 1)));
     if (b === undefined) return at;
     const i = [0, 1, 2, 3].find((q) => quads[b * 4 + q] === v)!;

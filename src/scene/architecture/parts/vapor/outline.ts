@@ -191,7 +191,8 @@ export function openWall(w: MeshWriter, p: Path, h: number, openings: readonly O
     const d = -o.deep;
     wall(q, 0, o.y0);
     wall(q, o.y1, h);
-    if (o.y0 > 1e-3) sweep(w, q, [o.y0, 0, o.y0, d]);
+    // Sill, or the threshold of a door.
+    sweep(w, q, [Math.max(0.015, o.y0), 0, Math.max(0.015, o.y0), d]);
     if (o.y1 < h - 1e-3) sweep(w, q, [o.y1, d, o.y1, 0]);
     const n = q.x.length - 1;
     const point = (k: number, y: number, z: number): [number, number, number] => [q.x[k]! + q.mx[k]! * z, y, q.z[k]! + q.mz[k]! * z];
@@ -324,24 +325,6 @@ export function roundedFoot(c: RoomCtx, round: number): number[] {
     else out.push(c.foot[k * 2]!, c.foot[k * 2 + 1]!);
   }
   return out;
-}
-
-/** The outline of `level` carries on past corner k of edge `edge` onto this cell (the room's own cell at an own corner). */
-export function nextAlong(c: RoomCtx, edge: number, right: boolean): number {
-  const { town, level } = c;
-  const { quads } = town.grid;
-  const v = quads[c.cell * 4 + (right ? edge : (edge + 1) % 4)]!;
-  let cell = c.cell;
-  let e = right ? (edge + 3) % 4 : (edge + 1) % 4;
-  for (let guard = 0; guard < 12; guard++) {
-    const n = town.neighbor(cell, e);
-    if (!town.has(n, level)) break;
-    cell = n;
-    let k = 0;
-    while (k < 3 && quads[n * 4 + k] !== v) k++;
-    e = right ? (k + 3) % 4 : k;
-  }
-  return cell;
 }
 
 export interface Patch {

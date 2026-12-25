@@ -1,48 +1,186 @@
-import { Mat, type MeshWriter, type SignShape, signSlot } from '../../../../engine';
+import { Mat, type MeshWriter, SIGN_SLOTS, type SignShape, type SignSlot, type SignWish, signSlot } from '../../../../engine';
 import { bulb, face, nits, tubeLight } from './lamps';
-import { raised } from './shapes';
+import { cable } from './shapes';
 
-/** Board lying on a wall, centred at x, bottom at y. Returns its width. */
-export function wallSign(w: MeshWriter, shape: SignShape, seed: number, x: number, y: number, height: number, maxWidth: number, color: number, glow = 0.42, z = 0.02): number {
-  const slot = signSlot(shape, seed);
-  const width = Math.min(maxWidth, height * slot.aspect);
+/** The emission of a sign face follows glow squared; slots are measured at this value. */
+const FULL = 0.42;
+const lampLit = (slot: SignSlot): boolean => slot.kind === 'painted' || slot.kind === 'banner';
+
+export interface SignMount {
+  /** Wall plane the sign is fixed to. */
+  z?: number;
+  seed?: number;
+  glow?: number;
+  /** Lamps over painted signs. */
+  lamps?: boolean;
+}
+
+/** Light a sign throws along +z of the frame, from its middle. */
+export function signGlow(w: MeshWriter, slot: SignSlot, x: number, y: number, z: number, width: number, height: number, glow = FULL, dir?: readonly [number, number, number]): void {
+  const power = slot.nits * (glow / FULL) ** 2;
+  if (power < 4) return;
+  const area = width * height;
+  w.light('rect', x, y, z, { color: slot.color, power, dir, along: dir ? [dir[2], 0, -dir[0]] : undefined, w: width, h: height, range: Math.min(14, 2 + Math.sqrt((power * area) / 1.5)) });
+}
+
+/** Swan-neck lamp reaching over a board; y is its fixing, the shade hangs at `out` before the wall. */
+export function swanNeck(w: MeshWriter, x: number, y: number, z: number, out = 0.55, color = 0xffc98a): void {
+  w.stream('detail').surface(Mat.darkMetal, 0x23272a, { wear: 0.5 });
+  w.cylinder(x, y - 0.05, z + 0.02, y + 0.05, 0.05, 0.05, 6, 'none');
+  w.tube([[x, y, z], [x, y + 0.16, z + out * 0.3], [x, y + 0.2, z + out * 0.75], [x, y + 0.1, z + out]], 0.013, 5);
+  w.cylinder(x, y - 0.02, z + out, y + 0.1, 0.12, 0.035, 9, 'none');
+  w.surface(Mat.neon, color, { glow: 0.5 }).cylinder(x, y - 0.02, z + out, y + 0.03, 0.045, 0.03, 6, 'both');
+  w.light('spot', x, y - 0.03, z + out, { color, power: 90, dir: [0, -1, -0.55], angle: 1.05, range: 4, shadow: 0.1 });
+}
+
+/** The body of a sign for its kind and its face, on the wall plane at z; bottom centre at (x, y). Returns the depth of the face. */
+export function signBody(w: MeshWriter, slot: SignSlot, x: number, y: number, width: number, { z = 0, seed = 0.5, glow = FULL, lamps = true }: SignMount = {}): number {
   const h = width / slot.aspect;
-  w.stream('core').surface(Mat.darkMetal, 0x1c1f22);
-  raised(w, x - width / 2 - 0.05, y - 0.05, x + width / 2 + 0.05, y + h + 0.05, z, z + 0.14, 0.03);
-  w.surface(Mat.sign, color, { glow, seed }).rect(x - width / 2, y, x + width / 2, y + h, z + 0.15, [...slot.uv]);
-  if (glow > 0) face(w, x - width / 2, y, x + width / 2, y + h, z + 0.2, color, glow, 0.4);
+  const [x0, x1, y1] = [x - width / 2, x + width / 2, y + h];
+  const deep = { lightbox: 0.17, channel: 0.09, neon: 0.07, painted: 0.035, banner: 0.02, matrix: 0.14, paper: 0.02 }[slot.kind];
+  const face = z + deep;
+  w.stream('core');
+  if (slot.kind === 'banner') {
+    w.surface(Mat.sign, 0xffffff, { glow, seed }).rect(x0, y, x1, y1, face, slot.uv);
+    w.stream('detail').surface(Mat.fabric, 0xc8c2b2);
+    for (const [px, py, s, t] of [[x0, y, -1, -1], [x1, y, 1, -1], [x0, y1, -1, 1], [x1, y1, 1, 1]] as const) w.tube([[px, py, face], [px + s * 0.1, py + t * 0.09, z]], 0.006, 3);
+    return face;
+  }
+  const lip = slot.kind === 'lightbox' ? 0.022 : slot.kind === 'matrix' ? 0.03 : 0.012;
+  const [paint, rough] = slot.kind === 'lightbox' ? [seed < 0.5 ? 0xb9b6ac : 0x3a3d40, 0.65] : slot.kind === 'painted' ? [0x5a554c, 0.8] : [0x24272a, 0.5];
+  w.surface(Mat.metal, paint, { wear: rough }).box(x0 - lip, y - lip, z, x1 + lip, y1 + lip, face, 'kf');
+  // Retaining lip round the face.
+  const rim = face + 0.008;
+  w.box(x0 - lip, y - lip, face, x1 + lip, y, rim, 'k').box(x0 - lip, y1, face, x1 + lip, y1 + lip, rim, 'k').box(x0 - lip, y, face, x0, y1, rim, 'ktb').box(x1, y, face, x1 + lip, y1, rim, 'ktb');
+  w.surface(Mat.sign, 0xffffff, { glow, seed }).rect(x0, y, x1, y1, face, slot.uv);
+  signGlow(w, slot, x, y + h / 2, face + 0.02, width, h, glow);
+  w.stream('detail');
+  if (slot.kind === 'neon') {
+    // Transformer and its high-tension leads.
+    const s = seed < 0.5 ? -1 : 1;
+    const tx = x + s * (width / 2 - 0.16);
+    w.surface(Mat.galvanised, 0xffffff, { wear: 0.7 }).box(tx - 0.11, y - 0.2, z, tx + 0.11, y - 0.05, z + 0.09, 'k');
+    w.surface(Mat.rubber, 0x101112);
+    w.tube([[tx - 0.05, y - 0.07, z + 0.05], [tx - 0.09, y - 0.03, z + 0.09], [tx - 0.06, y + 0.02, z + 0.06]], 0.006, 3).tube([[tx + 0.04, y - 0.07, z + 0.05], [tx + 0.07, y - 0.02, z + 0.1], [tx + 0.05, y + 0.02, z + 0.06]], 0.006, 3);
+  } else if (slot.kind === 'matrix') {
+    w.surface(Mat.darkMetal, 0x16181a).box(x0 - lip, y1 + lip, face, x1 + lip, y1 + lip + 0.012, face + 0.12, '');
+  } else if (lampLit(slot) && lamps && width > 0.9 && glow > 0) {
+    const n = width > 2 ? 2 : 1;
+    for (let i = 0; i < n; i++) swanNeck(w, x + width * ((i + 0.5) / n - 0.5), y1 + 0.12, z, 0.42 + h * 0.2);
+  }
+  if (slot.kind === 'lightbox' && seed > 0.25) cable(w.surface(Mat.rubber, 0x141516), [x1 - 0.1, y1 + lip, z + 0.05], [x1 + 0.05, y1 + 0.35, z], -0.04, 0.008, 3);
+  return face;
+}
+
+/** Board on a wall, centred at x, bottom at y; `color` is the light it should throw. Returns its width. */
+export function wallSign(w: MeshWriter, shape: SignShape, seed: number, x: number, y: number, height: number, maxWidth: number, color: number, glow = FULL, z = 0.02, wish: SignWish = {}): number {
+  const slot = signSlot(shape, seed, { color, ...wish });
+  const width = Math.min(maxWidth, height * slot.aspect);
+  signBody(w, slot, x, y, width, { z, seed, glow });
   return width;
 }
 
 /** Double-sided sign standing out from the wall at x, bottom at y, clear of anything closer than z. Returns its reach. */
-export function bladeSign(w: MeshWriter, seed: number, x: number, y: number, height: number, maxReach: number, color: number, glow = 0.42, z = 0): number {
-  const slot = signSlot('tall', seed);
+export function bladeSign(w: MeshWriter, seed: number, x: number, y: number, height: number, maxReach: number, color: number, glow = FULL, z = 0, wish: SignWish = {}): number {
+  const slot = signSlot('tall', seed, { color, ...wish });
   const width = Math.min(maxReach - 0.3, height * slot.aspect);
   const h = width / slot.aspect;
   y += (height - h) / 2;
   const z0 = z + 0.28;
-  const t = 0.1;
-  w.stream('core').surface(Mat.darkMetal, 0x1c1f22);
-  w.box(x - t, y - 0.06, z0 - 0.06, x + t, y + h + 0.06, z0 + width + 0.06, '');
-  for (const by of [y + h * 0.15, y + h * 0.85]) w.box(x - 0.04, by - 0.04, 0, x + 0.04, by + 0.04, z0 - 0.06, 'kf');
-  w.surface(Mat.sign, color, { glow, seed });
+  const z1 = z0 + width;
+  const t = slot.kind === 'lightbox' ? 0.13 : slot.kind === 'matrix' ? 0.12 : 0.07;
+  const rust = 0.4 + 0.5 * ((seed * 7.7) % 1);
+  // Square tubes with wall plates, and stays for the tall ones.
+  w.stream('core').surface(Mat.metal, 0x4a4d4c, { wear: rust });
+  for (const by of [y + h * 0.12, y + h * 0.88]) {
+    w.box(x - 0.025, by - 0.025, 0, x + 0.025, by + 0.025, z0, 'kf');
+    w.box(x - 0.09, by - 0.09, 0, x + 0.09, by + 0.09, 0.015, 'k');
+  }
+  const lip = 0.02;
+  w.surface(Mat.metal, seed < 0.5 ? 0xa9a79c : 0x2c2f32, { wear: rust });
+  w.box(x - t, y - lip, z0 - lip, x + t, y, z1 + lip, '').box(x - t, y + h, z0 - lip, x + t, y + h + lip, z1 + lip, '');
+  w.box(x - t, y, z0 - lip, x + t, y + h, z0, 'tb').box(x - t, y, z1, x + t, y + h, z1 + lip, 'tb');
+  w.surface(Mat.sign, 0xffffff, { glow, seed });
+  const s = t - 0.01;
+  w.quad([x - s, y, z0], [x - s, y, z1], [x - s, y + h, z1], [x - s, y + h, z0], slot.uv);
+  w.quad([x + s, y, z1], [x + s, y, z0], [x + s, y + h, z0], [x + s, y + h, z1], slot.uv);
+  w.stream('detail').surface(Mat.rubber, 0x121314);
+  cable(w, [x, y + h * 0.88, 0.02], [x, y + h + lip, z0 + width * 0.3], 0.12, 0.009, 4);
+  if (h > 2) {
+    w.surface(Mat.galvanised, 0xffffff);
+    for (const e of [-0.55, 0.55]) w.tube([[x + e, y + h + 0.5, 0], [x, y + h, z1 - 0.1]], 0.006, 3);
+  }
+  for (const e of [-1, 1]) signGlow(w, slot, x + e * (t + 0.02), y + h / 2, (z0 + z1) / 2, width, h, glow, [e, 0, 0]);
+  return z1;
+}
+
+/** Blades one above another on a corner, as dense as in Mong Kok or Kabukicho, from y0 up to y1. */
+export function signStack(w: MeshWriter, seed: number, x: number, y0: number, y1: number, maxReach: number, color: number, z = 0): void {
+  const rnd = (i: number) => (Math.sin(seed * 917.3 + i * 78.233) * 43758.5453) % 1;
+  for (let i = 0, y = y0; y1 - y > 0.8 && i < 24; i++) {
+    const r = Math.abs(rnd(i));
+    const h = Math.min(y1 - y, 0.9 + Math.abs(rnd(i + 40)) ** 1.6 * 4);
+    if (r < 0.3) {
+      const slot = signSlot('icon', Math.abs(rnd(i + 80)), { color });
+      const size = Math.min(h, maxReach - 0.35, 0.9);
+      w.push().translate(x, y, 0.28 + size / 2 + z).rotate('y', -Math.PI / 2);
+      signBody(w, slot, 0, 0, size, { z: 0, seed: r * 3, lamps: false });
+      w.rotate('y', Math.PI);
+      signBody(w, slot, 0, 0, size, { z: 0, seed: r * 3, lamps: false });
+      w.pop();
+      w.stream('detail').surface(Mat.metal, 0x3c3f40, { wear: 0.8 }).box(x - 0.02, y + size * 0.5, 0, x + 0.02, y + size * 0.5 + 0.04, 0.28 + z, 'kf');
+      y += size + 0.12;
+    } else {
+      bladeSign(w, Math.abs(rnd(i + 120)), x, y, h, maxReach * (0.65 + 0.35 * r), color, FULL, z);
+      y += h + 0.1;
+    }
+  }
+}
+
+/** Menu or bill in a lit case on the wall, bottom centre at (x, y). */
+export function posterCase(w: MeshWriter, seed: number, x: number, y: number, height: number, z = 0, wish: SignWish = {}): void {
+  const slot = signSlot('poster', seed, wish);
+  signBody(w, slot, x, y, height * slot.aspect, { z, seed, glow: 0.3 });
+}
+
+/** Cloth banner on a pole with a cross-bar, standing at (x, y, z) and facing local ±z. */
+export function flagBanner(w: MeshWriter, seed: number, x: number, y: number, z: number, height = 1.8, wish: SignWish = {}): void {
+  const slot = signSlot('flag', seed, wish);
+  const width = height * slot.aspect;
+  w.stream('detail').surface(Mat.plastic, 0xd8d6cc).cylinder(x, y + 0.1, z, y + height + 0.62, 0.012, 0.01, 5, 'top').box(x, y + height + 0.52, z - 0.006, x + width, y + height + 0.535, z + 0.006, '');
+  w.surface(Mat.concrete, 0x8a8a84).cylinder(x, y, z, y + 0.12, 0.17, 0.15, 10, 'top');
+  const sway = 0.05 + 0.1 * seed;
   const [u0, v0, u1, v1] = slot.uv;
-  const s = t + 0.01;
-  w.quad([x - s, y, z0], [x - s, y, z0 + width], [x - s, y + h, z0 + width], [x - s, y + h, z0], [u0, v0, u1, v1]);
-  w.quad([x + s, y, z0 + width], [x + s, y, z0], [x + s, y + h, z0], [x + s, y + h, z0 + width], [u0, v0, u1, v1]);
-  if (glow > 0) for (const e of [-1, 1]) w.light('rect', x + e * 0.15, y + h / 2, z0 + width / 2, { color, power: nits(glow) * 0.4, dir: [e, 0, 0], along: [0, 0, 1], w: width, h });
-  return z0 + width;
+  w.surface(Mat.sign, 0xffffff, { seed });
+  const rows = 4;
+  for (let i = 0; i < rows; i++) {
+    const at = (t: number): [number, number] => [y + 0.52 + height * t, z + sway * (1 - t) ** 2];
+    const [ya, za] = at(i / rows);
+    const [yb, zb] = at((i + 1) / rows);
+    const [va, vb] = [v0 + ((v1 - v0) * i) / rows, v0 + ((v1 - v0) * (i + 1)) / rows];
+    w.quad([x + 0.012, ya, za], [x + width, ya, za], [x + width, yb, zb], [x + 0.012, yb, zb], [u0, va, u1, vb]);
+    w.quad([x + width, ya, za - 0.003], [x + 0.012, ya, za - 0.003], [x + 0.012, yb, zb - 0.003], [x + width, yb, zb - 0.003], [u1, va, u0, vb]);
+  }
 }
 
 const distance = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
 
 /** Exposed neon tube along a local path, standing off its support. */
-export function neonTube(w: MeshWriter, path: readonly (readonly [number, number, number])[], color: number, power = 1.5, r = 0.035, glow = 0.55): void {
-  w.stream('core').surface(Mat.neon, color, { glow }).tube(path, r, 4);
+export function neonTube(w: MeshWriter, path: readonly (readonly [number, number, number])[], color: number, power = 1.5, r = 0.012, glow = 0.85): void {
+  w.stream('core').surface(Mat.neon, color, { glow }).tube(path, r, 6);
+  const a = path[0]!;
+  const b = path[path.length - 1]!;
+  // Electrodes painted black.
+  w.stream('detail').surface(Mat.rubber, 0x0c0c0d);
+  for (const [p, q] of [[a, path[1]!], [b, path[path.length - 2]!]] as const) {
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1;
+    const k = Math.min(0.5, 0.06 / l);
+    w.tube([p, [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]], r * 1.25, 6);
+  }
   if (power <= 0) return;
   // The bends of a drawn figure count as one bar through its ends.
   const straight = path.length > 6 ? [path[0]!, path[Math.floor(path.length / 2)]!] : path;
-  for (let i = 0; i + 1 < straight.length; i++) if (distance(straight[i]!, straight[i + 1]!) > 0.4) tubeLight(w, straight[i]!, straight[i + 1]!, color, glow, r * 2);
+  for (let i = 0; i + 1 < straight.length; i++) if (distance(straight[i]!, straight[i + 1]!) > 0.25) tubeLight(w, straight[i]!, straight[i + 1]!, color, glow, r * 2);
 }
 
 /** Flat LED strip on the wall plane. */
@@ -54,18 +192,47 @@ export function strip(w: MeshWriter, x0: number, y0: number, x1: number, y1: num
   else tubeLight(w, [m, y0, z + 0.05], [m, y1, z + 0.05], color, glow, x1 - x0);
 }
 
-/** Flush LED advert with a bezel. */
+/** LED wall in its steel frame. */
 export function screen(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, z: number, seed: number, color: number, glow = 0.4): void {
-  w.stream('core').surface(Mat.darkMetal, 0x15181b);
-  raised(w, x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, z, z + 0.2, 0.05);
-  w.surface(Mat.screen, color, { glow, seed }).rect(x0, y0, x1, y1, z + 0.21, [0, 0, 1, 1]);
-  face(w, x0, y0, x1, y1, z + 0.25, color, glow, 0.35, { shadow: 0.4 });
+  const deep = 0.22;
+  w.stream('core').surface(Mat.darkMetal, 0x121416).box(x0 - 0.05, y0 - 0.05, z, x1 + 0.05, y1 + 0.05, z + deep, 'k');
+  w.surface(Mat.screen, color, { glow, seed }).rect(x0, y0, x1, y1, z + deep + 0.004, [0, 0, 1, 1]);
+  w.stream('detail').surface(Mat.darkMetal, 0x1c1f22).box(x0 - 0.05, y1 + 0.05, z, x1 + 0.05, y1 + 0.07, z + deep + 0.16, '');
+  face(w, x0, y0, x1, y1, z + deep + 0.02, color, glow, 0.25, { shadow: 0.4 });
 }
 
-/** Paper lantern of height h hanging from (x, y, z). */
-export function lantern(w: MeshWriter, x: number, y: number, z: number, r: number, h: number, color: number, power = 1.5, glow = 0.3): void {
-  const long = h > r * 2.9;
-  const seed = Math.abs(x * 0.731 + y * 0.317 + z * 0.553) % 1;
-  w.stream('detail').prop(long ? 'lantern_paper_long' : 'lantern_paper', x, y, z, { tint: color, glow: glow * 3, scale: h / (long ? 0.8 : 0.42), seed, yaw: seed * 6, wear: 0.4 + seed * 0.5 });
-  if (power > 0) bulb(w, x, y - h * 0.55, z, color, 24, { w: r * 2, shadow: 0.15 });
+/** Half-widths of a paper lantern against its height. */
+const BARREL = [[0, 0.58], [0.08, 0.78], [0.25, 0.95], [0.5, 1], [0.75, 0.95], [0.92, 0.78], [1, 0.58]] as const;
+
+/** Paper lantern hanging from (x, y, z), lettered or plain. */
+export function lantern(w: MeshWriter, x: number, y: number, z: number, r: number, h: number, color: number, power = 1.5, glow = 0.36): void {
+  const slot = signSlot('lantern', Math.abs(Math.sin((x + z * 3.1) * 12.9)) % 1, { color });
+  const y1 = y - 0.12;
+  const y0 = y1 - h;
+  const seg = 12;
+  const [u0, v0, u1, v1] = slot.uv;
+  w.stream('core').surface(Mat.sign, 0xffffff, { glow, seed: (Math.abs(x * 0.37 + z * 0.71) % 1) * 0.85 });
+  const first = w.count;
+  const turn = x * 7 + z * 5;
+  for (const [t, k] of BARREL)
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2 + turn;
+      const lean = (t - 0.5) * 1.3;
+      const l = Math.hypot(1, lean);
+      w.vertex(x + Math.cos(a) * r * k, y0 + h * t, z - Math.sin(a) * r * k, Math.cos(a) / l, lean / l, -Math.sin(a) / l, u0 + ((u1 - u0) * i) / seg, v0 + (v1 - v0) * t);
+    }
+  for (let j = 0; j < BARREL.length - 1; j++)
+    for (let i = 0; i < seg; i++) {
+      const a = first + j * (seg + 1) + i;
+      const b = a + seg + 1;
+      w.tri(a, a + 1, b + 1);
+      w.tri(a, b + 1, b);
+    }
+  w.stream('detail').surface(Mat.darkMetal, 0x141110);
+  w.cylinder(x, y1 - 0.01, z, y1 + 0.035, r * 0.6, r * 0.6, 8, 'both').cylinder(x, y0 - 0.03, z, y0 + 0.01, r * 0.6, r * 0.6, 8, 'both').tube([[x, y1, z], [x, y, z]], 0.006, 3);
+  if (power <= 0) return;
+  bulb(w, x, y0 + h / 2, z, slot.color, nits(glow) * Math.PI * r * h * 0.6, { w: r * 2, shadow: 0.15 });
 }
+
+/** Every sign of a shape that suits these trades. */
+export const signsFor = (shape: SignShape, tags: readonly SignSlot['tags'][number][]): readonly SignSlot[] => SIGN_SLOTS[shape].filter((s) => s.tags.some((t) => tags.includes(t)));

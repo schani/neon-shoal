@@ -32,7 +32,7 @@ const ROWS: readonly Row[] = [
   ['glass', D, 0x6d7278, Mat.concrete, 0x6f7274, D, 0x5c6066, 0x1b242c, 0x565c62],
   ['crate', Mat.concrete, 0xb0aca2, Mat.concrete, 0xaaa69d, Mat.castConcrete, 0x9c9890, 0x2a3238, 0x6a6c6c],
   ['fins', Mat.castConcrete, 0x8f8889, Mat.castConcrete, 0x8a8384, D, 0x6e6668, 0x2a2630, 0x4d4a4e],
-  ['fins', Mat.chippedPaint, 0x4d4030, Mat.stainedConcrete, 0x8d8272, D, 0x6b5f50, 0x2c261c, 0x5d4d36],
+  ['fins', Mat.metal, 0x54483a, Mat.stainedConcrete, 0x8d8272, D, 0x6b5f50, 0x2c261c, 0x5d4d36],
   ['blank', Mat.stainedConcrete, 0x907f78, Mat.castConcrete, 0x8d7b74, Mat.castConcrete, 0x7d6d68, 0x2a2022, 0x4c4442],
   ['bands', Mat.stainedConcrete, 0x8b8f86, Mat.stainedConcrete, 0x868a82, Mat.castConcrete, 0x7a7e78, 0x222a26, 0x4a504c],
   ['crate', Mat.castConcrete, 0x7a7a82, Mat.stainedConcrete, 0x74747c, D, 0x62626c, 0x23222c, 0x4a4a54],
