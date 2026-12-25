@@ -1,5 +1,5 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import { type End, type Panel, rail, skin, sweep, type SweepOptions } from '../spire/outline';
+import { type Panel, rail, skin, sweep, type SweepOptions } from '../spire/outline';
 import { cheek } from '../spire/solids';
 import { dark, grating, lit, type Look, railing, SODIUM, steel, zinc } from './look';
 

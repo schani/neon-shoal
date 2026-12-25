@@ -182,7 +182,7 @@ const dock: Fill = (w, f, x0, x1, y1, z, upper) => {
   const face = z + 0.45;
   const e = c.wall.edge;
   if (upper) {
-    screen(w, f, x0, x1, y1, face);
+    screen(w, f, x0, x1, y1, face, upper);
     return;
   }
   const half = Math.min(1.6, (x1 - x0) / 2 - 0.25);
@@ -213,7 +213,7 @@ const service: Fill = (w, f, x0, x1, y1, z, upper) => {
   const e = c.wall.edge;
   const face = z + 0.4;
   if (upper) {
-    screen(w, f, x0, x1, y1, face);
+    screen(w, f, x0, x1, y1, face, upper);
     return;
   }
   const wide = x1 - x0;
@@ -261,14 +261,24 @@ const glass: Fill = (w, f, x0, x1, y1, z, upper) => {
   bar(w, x0, x1, 0.02, 0.42, z, z + 0.14, 0.02);
 };
 
-const blank: Fill = (w, f, x0, x1, y1, z) => screen(w, f, x0, x1, y1, z + 0.4);
+const blank: Fill = (w, f, x0, x1, y1, z, upper) => screen(w, f, x0, x1, y1, z + 0.4, upper);
 
 /** Closed bay of the base: concrete lifts with their joints. */
-function screen(w: MeshWriter, f: Front, x0: number, x1: number, y1: number, z: number): void {
+function screen(w: MeshWriter, f: Front, x0: number, x1: number, y1: number, z: number, upper: boolean): void {
   const { c, k } = f;
-  w.surface(k.plane, k.planeColor, { wear: 0.7 }).rect(x0, 0.03, x1, y1, z);
-  dark(w).rect(x0, 0, x1, 0.03, z - 0.01);
   const s = c.frnd(c.wall.edge, 425);
+  w.surface(k.plane, k.planeColor, { wear: 0.7 });
+  const lifts = Math.max(2, Math.round(y1 / 1.2));
+  for (let i = 0; i < lifts; i++) w.rect(x0, (y1 * i) / lifts + 0.025, x1, (y1 * (i + 1)) / lifts, z);
+  dark(w).rect(x0, 0, x1, y1, z - 0.02);
+  if (s > 0.55) {
+    // Rainwater pipe with its brackets and shoe.
+    const x = s > 0.78 ? x0 + 0.22 : x1 - 0.22;
+    w.stream('detail').surface(Mat.metal, 0x565a5c, { wear: 0.8 });
+    w.tube(upper ? [[x, 0, z + 0.11], [x, y1, z + 0.11]] : [[x + 0.02, 0.1, z + 0.24], [x, 0.24, z + 0.11], [x, y1, z + 0.11]], 0.055, 8);
+    for (let i = 0; i < lifts; i++) w.box(x - 0.08, (y1 * (i + 0.5)) / lifts, z, x + 0.08, (y1 * (i + 0.5)) / lifts + 0.05, z + 0.175);
+    w.stream('core');
+  }
   w.decal('leak', x0 + 0.1, y1 * 0.25, x1 - 0.1, y1, z, { seed: s, opacity: 0.8 });
   if (s < 0.4 && x1 - x0 > 1.8) {
     const m = (x0 + x1) / 2;
