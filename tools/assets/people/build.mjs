@@ -12,7 +12,8 @@ import { bakeBody } from './bodies.mjs';
 import { bakeClip, CLIPS, REACH } from './clips.mjs';
 import { bundle, Indices, optimize, pick, POSITION_SCALE, Vertices } from './pack.mjs';
 import { BONES, MOVED, PARENT } from './rig.mjs';
-import { bakeTextures } from './textures.mjs';
+import { bakeCloth, bakeTextures } from './textures.mjs';
+import { canopy, coat, covered, crate, mask, pack, phone, phones, straps, umbrella } from './wardrobe.mjs';
 
 const [raw, out, what, ...names] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
@@ -44,24 +45,36 @@ if (what === 'motion') {
   const vertices = new Vertices();
   const indices = new Indices();
   const avatars = [];
+  const WIDTHS = { pos: 3, nrm: 3, uv: 2, bone: 4, weight: 4, flag: 4 };
+  /** Triangle ranges per level. */
+  const wear = (p) => {
+    const { order, lists } = optimize(p.count, p.lods);
+    const base = vertices.add(pick(p, order, WIDTHS));
+    return lists.map((l) => indices.add(l, base));
+  };
+  // Cloth without a photograph shares the layer after the last body.
+  const plain = AVATARS.length * 2;
   for (const [name, , sex, role] of AVATARS) {
     const b = await bakeBody(join(raw, 'av', name), name);
     const layer = avatars.length * 2;
+    const hidden = covered(b);
     const flag = new Float32Array(b.count * 4);
-    for (let i = 0; i < b.count; i++) flag.set([b.part[i] === 2 ? avatars.length : layer + b.part[i], b.region[i], Math.round(b.ao[i] * 255), 0], i * 4);
+    for (let i = 0; i < b.count; i++) flag.set([b.part[i] === 2 ? avatars.length : layer + b.part[i], b.region[i], Math.round(b.ao[i] * 255), hidden[i]], i * 4);
     const { order, lists } = optimize(b.count, b.lods.flat());
-    const base = vertices.add(pick({ ...b, flag }, order, { pos: 3, nrm: 3, uv: 2, bone: 4, weight: 4, flag: 4 }));
+    const base = vertices.add(pick({ ...b, flag }, order, WIDTHS));
     const lods = b.lods.map((_, l) => ({ solid: indices.add(lists[l * 2], base), hair: indices.add(lists[l * 2 + 1], base) }));
-    avatars.push({ name, sex, role, hat: b.tex.hat, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, bind: b.bind, lods });
+    avatars.push({ name, sex, role, hat: b.tex.hat, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, bind: b.bind, lods, wear: { hood: wear(coat(b, plain, true)), coat: wear(coat(b, plain, false)), mask: wear(mask(b, plain)), straps: wear(straps(b, plain)), phones: wear(phones(b, plain)) } });
     console.log(name, order.length, lods.map((l) => l.solid[1] / 3).join(' '));
   }
+  const gear = Object.fromEntries(Object.entries({ umbrella, canopy, phone, pack, crate }).map(([k, make]) => [k, wear({ ...make(), layer: plain })]));
   const { table, data } = bundle({ ...vertices.streams(), index: indices.stream() });
   save('bodies.bin', data);
-  save('people.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, streams: table, avatars }));
+  save('people.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, streams: table, avatars, gear }));
 } else if (what === 'textures') {
-  for (const [name] of AVATARS) {
+  for (const [name, , , , plain] of AVATARS) {
     if (names.length && !names.includes(name)) continue;
     const b = await bakeBody(join(raw, 'av', name), name);
-    console.log(name, (bakeTextures(b, out) / 1e6).toFixed(2), 'MB');
+    console.log(name, (bakeTextures(b, out, plain) / 1e6).toFixed(2), 'MB');
   }
+  bakeCloth(out);
 }

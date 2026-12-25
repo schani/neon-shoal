@@ -62,7 +62,18 @@ export const smooth = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
-export function bakeTextures(body, out) {
+/** Prints and loud pieces under a jacket: greyer and darker. */
+function hush(px, k) {
+  const c = [toLinear[px[k]], toLinear[px[k + 1]], toLinear[px[k + 2]]];
+  const l = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+  const loud = Math.max(...c) - Math.min(...c);
+  const down = Math.min(1, (0.4 - loud) / Math.max(l, 1e-4));
+  for (let a = 0; a < 3; a++) px[k + a] = encode(Math.max(0, (l + (c[a] - l) * 0.4) * Math.max(0.3, down)));
+}
+const encode = (v) => Math.round(255 * Math.min(1, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
+
+/** `plain` paints out what is printed on the chest. */
+export function bakeTextures(body, out, plain) {
   const { tex, tones } = body;
   let bytes = 0;
   const sized = (rgba, w, h, name, quality, opts = {}) => {
@@ -97,6 +108,10 @@ export function bakeTextures(body, out) {
         const sm = m[0] + m[1] + m[2] + 0.004;
         const hue = Math.hypot(c[0] / sc - m[0] / sm, c[1] / sc - m[1] / sm, c[2] / sc - m[2] / sm) * Math.min(1, sc / 0.05);
         cloth = smooth(0.2, 0.08, hue) * smooth(2.1, 1.3, Math.abs(Math.log(sc / sm)));
+        if (plain && r === Region.upper) {
+          for (let a = 0; a < 3; a++) px[i * 4 + a] = Math.round(px[i * 4 + a] * cloth + encode(m[a]) * (1 - cloth));
+          cloth = 1;
+        } else if (r === Region.upper && cloth < 0.5) hush(px, i * 4);
       }
       // Never quite zero: some decoders drop the colour of clear pixels.
       px[i * 4 + 3] = part === 1 && r === Region.scalp ? 255 : Math.round(8 + cloth * 247);
@@ -115,4 +130,44 @@ export function bakeTextures(body, out) {
     sized(px, SIZE, SIZE, `${n}.extra`, 74, { exact: true });
   }
   return bytes;
+}
+
+/** A square of heavy cloth that repeats: long folds with small creases between them, as slopes and a gloss that thins in the hollows. */
+export function bakeCloth(out) {
+  const hash = (x, y, s) => {
+    const h = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453;
+    return h - Math.floor(h);
+  };
+  const noise = (x, y, px, py, s) => {
+    const [i, j] = [Math.floor(x), Math.floor(y)];
+    const [u, v] = [smooth(0, 1, x - i), smooth(0, 1, y - j)];
+    const at = (a, b) => hash((((i + a) % px) + px) % px, (((j + b) % py) + py) % py, s);
+    return (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v;
+  };
+  // Creases run along slanted lines that bend and fade out.
+  const CREASES = [[3, 0, 1, 1.1], [4, 1, 0.75, 1.2], [5, -1, 0.6, 1.2], [3, 3, 0.4, 1.5], [-4, 3, 0.38, 1.5], [7, 2, 0.3, 1.6], [6, -5, 0.2, 1.8], [9, 7, 0.13, 2], [-11, 6, 0.12, 2]];
+  const height = new Float32Array(SIZE * SIZE);
+  for (let y = 0; y < SIZE; y++)
+    for (let x = 0; x < SIZE; x++) {
+      const [u, v] = [x / SIZE, y / SIZE];
+      let h = noise(u * 256, v * 256, 256, 256, 8) * 0.01;
+      CREASES.forEach(([a, b, w, bend], i) => {
+        const n = Math.max(2, Math.round(Math.hypot(a, b) * 0.6));
+        const phase = a * u + b * v + (noise(u * n, v * n, n, n, 10 + i) + noise(u * n * 2, v * n * 2, n * 2, n * 2, 30 + i) * 0.4 - 0.7) * bend;
+        const here = smooth(0.3, 0.75, noise(u * n + 0.5, v * n, n, n, 50 + i));
+        h += w * here * (Math.exp(-((Math.abs(Math.sin(phase * Math.PI)) / 0.42) ** 2)) - 0.3 * Math.exp(-((Math.abs(Math.cos(phase * Math.PI)) / 0.3) ** 2)));
+      });
+      height[y * SIZE + x] = h;
+    }
+  const at = (x, y) => height[((y + SIZE) % SIZE) * SIZE + ((x + SIZE) % SIZE)];
+  const flat = new Uint8Array(SIZE * 3 * SIZE);
+  const byte = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+  for (let y = 0; y < SIZE; y++)
+    for (let x = 0; x < SIZE; x++) {
+      const row = y * SIZE * 3 + x;
+      flat[row] = byte(0.5 - (at(x + 2, y) - at(x - 2, y)) * 4);
+      flat[row + SIZE] = byte(0.5 + (at(x, y + 2) - at(x, y - 2)) * 4);
+      flat[row + SIZE * 2] = byte(0.4 + at(x, y) * 0.3);
+    }
+  for (const [name, quality, scale] of [['cloth.n', 72, 1], ['cloth.n.s', 66, SMALL / SIZE]]) webp(flat, SIZE * 3, SIZE, join(out, `${name}.webp`), { quality, scale, gray: true });
 }
