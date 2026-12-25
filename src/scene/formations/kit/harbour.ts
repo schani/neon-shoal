@@ -7,6 +7,17 @@ export function rope(s: Stage, a: V3, b: V3, sag: number, r = 0.014): void {
   s.w.stream('detail').surface(Mat.fabric, 0x8f8468, { wear: 0.8 }).cable(a, b, sag, r, 5);
 }
 
+/** Netting over n × rows knots: threads run down slantwise from every second knot of the first row, `odd` or even, and turn back at the sides. */
+function threads(s: Stage, at: (i: number, j: number) => V3, n: number, rows: number, odd: 0 | 1): void {
+  for (let i = odd; i <= n; i += 2) for (const way of [-1, 1]) {
+    if (i + way < 0 || i + way > n) continue;
+    s.w.tube(Array.from({ length: rows + 1 }, (_, j) => {
+      const k = (((i + way * j) % (2 * n)) + 2 * n) % (2 * n);
+      return at(k > n ? 2 * n - k : k, j);
+    }), 0.0035, 3);
+  }
+}
+
 /** Fishing net hung between a and b, gathered in swags, with cork floats along the head line. */
 export function net(s: Stage, a: V3, b: V3, drop: number, seed: number, tint = 0x4c5a50): void {
   const { w } = s;
@@ -23,12 +34,7 @@ export function net(s: Stage, a: V3, b: V3, drop: number, seed: number, tint = 0
     return [p[0] + out[0] * fold, p[1] - d - 0.1 * (1 - swag) * (1 - v), p[2] + out[2] * fold];
   };
   w.stream('detail').surface(Mat.fabric, tint, { wear: 0.7 });
-  // Diagonal strands: each row steps half a mesh aside.
-  for (let j = 0; j < rows; j++)
-    for (let i = (j % 2); i <= n; i += 2) {
-      if (i > 0) bar(w, at(i, j), at(i - 1, j + 1), 0.006);
-      if (i < n) bar(w, at(i, j), at(i + 1, j + 1), 0.006);
-    }
+  threads(s, at, n, rows, 0);
   w.tube(Array.from({ length: n / 2 + 1 | 0 }, (_, i) => at(Math.min(n, i * 2), 0)), 0.012, 5);
   w.surface(Mat.plastic, 0xa0603c, { wear: 0.8 });
   for (let i = 1; i < n; i += 3) {
@@ -56,10 +62,8 @@ export function crabPot(s: Stage, x: number, y: number, z: number, turn: number,
   }
   for (const i of [-1, 0, 1]) for (const e of [-1, 1]) bar(w, [i * a, 0, e * b], [i * a, h, e * b], 0.016);
   w.surface(Mat.fabric, seed > 0.5 ? 0x3f5a52 : 0x5a5038, { wear: 0.7 });
-  const weave = (o: V3, u: V3, v: V3, nu: number, nv: number) => {
-    const p = (i: number, j: number): V3 => [o[0] + (u[0] * i) / nu + (v[0] * j) / nv, o[1] + (u[1] * i) / nu + (v[1] * j) / nv, o[2] + (u[2] * i) / nu + (v[2] * j) / nv];
-    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) (i + j) % 2 ? bar(w, p(i, j), p(i + 1, j + 1), 0.006) : bar(w, p(i + 1, j), p(i, j + 1), 0.006);
-  };
+  const weave = (o: V3, u: V3, v: V3, nu: number, nv: number) =>
+    threads(s, (i, j) => [o[0] + (u[0] * i) / nu + (v[0] * j) / nv, o[1] + (u[1] * i) / nu + (v[1] * j) / nv, o[2] + (u[2] * i) / nu + (v[2] * j) / nv], nu, nv, 1);
   for (const e of [-1, 1]) {
     weave([-a, 0, e * b], [a * 2, 0, 0], [0, h, 0], 8, 4);
     weave([e * a, 0, -b], [0, 0, b * 2], [0, h, 0], 6, 4);
