@@ -10,15 +10,14 @@ export interface Manner {
   holds: Piece | null;
 }
 
-const { free, pocket, crossed, phone, ear, smoke, cup, bowl, sticks, page, camera, strap, hip, behind, rail, load, broom } = Hold;
+const { free, pocket, crossed, phone, ear, smoke, cup, bowl, sticks, page, camera, strap, behind, rail, load, broom } = Hold;
 const does = (act: Act, right: number, left: number, holds: Piece | null = null): Manner => ({ act, right, left, holds });
 
 export const plain = does('idle', free, free);
-/** Never two empty hands that hang, and seldom a hand on the hip. */
+/** Never two empty hands that hang. */
 const M = {
   pockets: does('idle', pocket, pocket),
   crossed: does('idle', crossed, crossed),
-  hips: does('idle', hip, hip),
   pocket: does('idle', pocket, free),
   behind: does('idle', behind, behind),
   strap: does('idle', strap, pocket),
@@ -51,7 +50,7 @@ const M = {
 
 /** What people do at each kind of place; those named twice are more common. Neighbours take turns down the list. */
 export const MANNERS: Record<number, readonly Manner[]> = {
-  [Pose.wait]: [M.pockets, M.smokes, M.texts, M.crossed, M.drinks, M.pocket, M.calls, M.reads, M.strap, M.behind, M.types, M.hips, M.smokes, M.squats, M.thinks, M.films],
+  [Pose.wait]: [M.pockets, M.smokes, M.texts, M.crossed, M.drinks, M.pocket, M.calls, M.reads, M.strap, M.behind, M.types, M.smokes, M.squats, M.thinks, M.films],
   [Pose.phone]: [M.texts, M.calls, M.types, M.texts, M.rings, M.types, M.texts],
   [Pose.talk]: [M.listens, M.sips, M.nods, M.laughs, M.puffs, M.stands, M.shares, M.waits, M.listens, M.chuckles],
   [Pose.queue]: [M.texts, M.pockets, M.crossed, M.types, M.strap, M.pocket, M.behind, M.calls, M.pockets],

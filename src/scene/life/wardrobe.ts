@@ -14,8 +14,9 @@ const BRIEF = 0.3;
 const JUMP = 0.08;
 /** Nobody changes clothes closer to the camera than this. */
 const PRIVACY = 22;
-/** Nor puts away a raincoat closer than this. */
-const CLOSE = 8;
+/** Umbrellas are closed or opened once in so many looks, and at this pace a second. */
+const REMEMBER = 0.3;
+const CLICK = 2.5;
 /** Strangers there are: by whether they wear a hat (see castFor), and of each of these. */
 const HABITS = 48;
 const EACH = 96;
@@ -59,6 +60,7 @@ export class Wardrobe implements Tailor {
   /** How people stand, by post. */
   private readonly stances = new Map<number, Manner>();
   private turn = 0;
+  private readonly rng = new Rng(41);
   /** Rain at the last look. */
   private fell = G.rain.value;
 
@@ -123,15 +125,21 @@ export class Wardrobe implements Tailor {
     this.clothe(i, p);
   }
 
-  /** People dress for the weather a few at a time and out of sight, and all at once when it jumps. When it is dry raincoats go sooner than umbrellas. */
-  update(eye: { x: number; z: number }): void {
+  /** People dress for the weather a few at a time and out of sight, and all at once when it jumps. When it is dry raincoats are off at once, and umbrellas closed. */
+  update(eye: { x: number; z: number }, dt: number): void {
     const { walkers: w } = this.crowd;
     if (Math.abs(G.rain.value - this.fell) > JUMP) this.change();
     this.fell = G.rain.value;
+    const rain = raining();
+    for (let i = 0; i < w.high; i++) if (w.open[i]! > 0 && w.open[i]! < 1) w.open[i] = Math.max(0, Math.min(1, w.open[i]! + (rain ? dt : -dt) * CLICK));
     const until = performance.now() + BRIEF;
     for (let k = 0; k < PER_FRAME && w.high && performance.now() < until; k++) {
       const i = (this.turn = (this.turn + 1) % w.high);
-      if (w.seen[i]! < 2 || Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) > (!raining() && this.people[i]?.look.burden.hooded ? CLOSE : PRIVACY)) this.suit(i, w.seen[i]! < 2);
+      const p = this.people[i];
+      if (w.seen[i]! < 2 || Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) > PRIVACY) this.suit(i, w.seen[i]! < 2);
+      else if (!p?.rainy) continue;
+      else if (!rain && !w.open[i]) this.suit(i, false);
+      else if (carriesBrolly(p.look) && w.open[i] === (rain ? 0 : 1) && this.rng.chance(REMEMBER)) w.open[i] = rain ? 0.01 : 0.99;
     }
   }
 

@@ -2,7 +2,7 @@ import { Triangle, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Hold, type Piece } from '../src/engine';
 import { castFor, carriesBrolly, outfit } from '../src/scene/life/cast';
-import { AMBLING, type Burden, fitting, hands, HELD_UP, MANNERS, PUSHING, STROLLING } from '../src/scene/life/manners';
+import { AMBLING, type Burden, fitting, hands, MANNERS, PUSHING, STROLLING } from '../src/scene/life/manners';
 // @ts-expect-error plain JavaScript
 import { Bvh } from '../tools/assets/people/bvh.mjs';
 import { position } from './bodies';
@@ -120,8 +120,6 @@ it('keeps the elbows by the sides', () => {
     })));
     expect(wide.reduce((s, v) => s + v, 0) / wide.length, `${arms.right} and ${arms.left}`).toBeLessThan(0.085);
   }
-  // Nobody is held up with their hands on their hips.
-  expect(HELD_UP.filter((m) => m.right === Hold.hip || m.left === Hold.hip)).toEqual([]);
 });
 
 it('swings the front of a raincoat without lifting it', () => {
