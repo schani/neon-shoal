@@ -20,6 +20,9 @@ export interface Lamp {
   colour?: Vec;
 }
 
+/** Where whoever steers a sampan sits, in its own frame: feet on the boards, the stern deck `seat` higher. */
+export const HELM = { y: 0.135, z: -2.82, seat: 0.47 } as const;
+
 /** First index and index count. */
 export type Range = readonly [number, number];
 

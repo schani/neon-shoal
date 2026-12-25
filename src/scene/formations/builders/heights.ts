@@ -12,7 +12,10 @@ import type { Builder, Stage } from '../stage';
 
 const BEACON = 0xff2a20;
 const LAMP_ROOM = 4.4;
-const PROGRAMMES = ['eye', 'koi', 'text', 'polygons', 'sunset', 'cat'] as const;
+/** Towers of this height may carry a giant projection, in this light. */
+const GIANT_LEVEL = 11;
+const GIANT = 0xc88ad8;
+const PROGRAMMES = ['profile', 'jellyfish', 'silk', 'whisky', 'gaze', 'koi'] as const;
 
 export const crown: Builder = (s) => {
   const { w, formation: f } = s;
@@ -26,7 +29,6 @@ export const crown: Builder = (s) => {
   if (lamp) spot = { ...spot, x: lamp.x, z: lamp.z };
   const base = lamp ? y + LAMP_ROOM : y;
   const high = Math.min(17, 9 + f.level * 0.35) * (lamp ? 0.6 : 1);
-  const swatch = roomSwatch(s.town.get(f.cells[0]!, f.level));
   w.frame(spot.x, base, spot.z);
 
   s.beat(0.1, spot.x, base, spot.z);
@@ -93,10 +95,32 @@ export const crown: Builder = (s) => {
     strobe(l * 0.06, 1.32, 0, 1.7);
   }
   w.frame(0, 0, 0);
-  const haloY = base + high * 0.6;
-  s.lives.push({ kind: 'halo', x: spot.x, y: haloY, z: spot.z, radius: Math.min(6.5, 4.2 + f.cells.length * 0.35), hue: swatch.neon, hue2: swatch.neon2 });
-  for (let i = 0; i < 4; i++) w.emit(spot.x + Math.cos(i * 1.57) * 4.5, haloY - 0.5, spot.z + Math.sin(i * 1.57) * 4.5, swatch.neon, 5);
+  if (f.level >= GIANT_LEVEL && s.rnd(f.cells[0]!, 90) < 0.6) giant(s, spot.x, y, spot.z);
 };
+
+/** A filmed person over the roofs, turned to where the view is widest. */
+function giant(s: Stage, x: number, y: number, z: number): void {
+  const { w, formation: f } = s;
+  const { grid } = s.town;
+  const roofs = (a: number) =>
+    [8, 16, 26, 40, 60].reduce((sum, d) => {
+      const c = grid.cellAt(x + Math.sin(a) * d, z + Math.cos(a) * d);
+      return sum + Math.max(0, c >= 0 ? s.town.top(c) : 0) / Math.sqrt(d);
+    }, 0);
+  const yaw = Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2).reduce((a, b) => (roofs(b) < roofs(a) ? b : a));
+  const height = Math.min(26, 13 + f.level * 0.6);
+  const [px, pz] = [x + Math.sin(yaw) * 2.6, z + Math.cos(yaw) * 2.6];
+  s.lives.push({ kind: 'figure', x: px, y, z: pz, yaw, height, hue: GIANT });
+  w.light('point', px + Math.sin(yaw) * 2, y + height * 0.55, pz + Math.cos(yaw) * 2, { color: GIANT, power: height * height * 5, w: height * 0.25, range: height * 1.5 });
+  // The lamps that throw it, in a row at its feet.
+  for (const a of [-0.9, 0, 0.9]) {
+    w.push().translate(px + Math.sin(yaw + a) * 1.5, y, pz + Math.cos(yaw + a) * 1.5).rotate('y', yaw + a + Math.PI);
+    w.stream('detail').surface(Mat.darkMetal, 0x24282b, { wear: 0.6 }).box(-0.26, 0, -0.2, 0.26, 0.1, 0.2, 'b').box(-0.21, 0.1, -0.16, 0.21, 0.44, 0.2, '');
+    w.stream('core').surface(Mat.neon, GIANT, { glow: 0.7 }).rect(-0.15, 0.16, 0.15, 0.38, 0.206);
+    w.light('spot', 0, 0.3, 0.25, { color: GIANT, power: 1400, dir: [0, 1, 0.16], angle: 0.2, range: height, w: 0.3 });
+    w.pop();
+  }
+}
 
 export const relay: Builder = (s) => {
   const { w, formation: f } = s;
@@ -324,8 +348,6 @@ export const monolith: Builder = (s) => {
   }
   w.surface(Mat.neon, swatch.neon2, { glow: 0.5 });
   for (const x of [x0 - 0.13, x1 + 0.1]) w.box(x, foot - 0.13, z, x + 0.03, y1 + 0.13, z + 0.04, 'k');
-  // Two giants swim out of the picture and round the building.
-  s.lives.push({ kind: 'orbiters', x: f.x, z: f.z, radius: f.radius + 2.6, y: [Math.max(7, foot), Math.max(10, y1)], count: 2, size: Math.min(8.5, 3.5 + f.level * 0.4) });
   w.frame(0, 0, 0);
 };
 

@@ -1,10 +1,10 @@
 export * from './contact';
-export { Crowd, CROWD_MAX } from './people/crowd';
+export { Crowd, CROWD_MAX, type Piece } from './people/crowd';
 export { Puppet } from './people/puppet';
 export { Take } from './people/poser';
 export { Paint } from './people/material';
 export type { Avatar, Clip } from './people/assets';
 export * from './view';
-export { Fur, Plume } from './animalMeshes';
+export { Fur, Plume } from './pelt';
 export { pawStrideOf } from './animalPoses';
 export * from './critters';

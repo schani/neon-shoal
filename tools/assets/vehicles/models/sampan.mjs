@@ -1,9 +1,9 @@
-/** Harbour sampan, seven and a half metres: planks, a canvas roof on hoops, a long-tailed motor, somebody at the tiller. */
+/** Harbour sampan, seven and a half metres: planks, a canvas roof on hoops, a long-tailed motor, a stern deck to steer from. */
 import { ART } from '../art.mjs';
 import { lathe, move, spin, tube } from '../forms.mjs';
 import { Craft } from '../kit.mjs';
 import { merge } from '../mesh.mjs';
-import { fender, lantern, people } from '../parts.mjs';
+import { fender, lantern } from '../parts.mjs';
 import { ahead, ball, behind, below, box, field, join, plane, rod } from '../sdf.mjs';
 import { hull } from './hull.mjs';
 
@@ -21,7 +21,7 @@ export function sampan(quick = 1) {
   const strakes = [0.14, 0.28, 0.42, 0.56].map((d) => lines.under(d));
   const open = lines.body.grow(-0.05).add(lines.skin.grow(-0.05).and(ahead(-3.35)).and(behind(3.4)).and(lines.under(0.1).not())).cut(below(0.1));
   c.solid('wood', lines.body.score(strakes, 0.004, 0.01, 0.002).cut(open, 0.006), { tone: (x, y, z) => 0.35 + (Math.floor((y - lines.sheer(z)) / 0.14 + 40) % 3) * 0.14 });
-  c.solid('wood', join([lines.belt(-0.03, 0.05, 0.03, 0.012), box(1.4, 0.05, 0.62, 0.01).at(0, 0.66, 3.0).and(lines.skin.grow(-0.01)), box(1.6, 0.05, 0.9, 0.01).at(0, 0.66, -3.0).and(lines.skin.grow(-0.01))]), { tone: () => 0.6 });
+  c.solid('wood', join([lines.belt(-0.03, 0.05, 0.03, 0.012), box(1.4, 0.05, 0.62, 0.01).at(0, 0.66, 3.0).and(lines.skin.grow(-0.01)), box(1.6, 0.05, 0.9, 0.01).at(0, 0.58, -3.0).and(lines.skin.grow(-0.01))]), { tone: () => 0.6 });
   // Bottom boards and thwarts.
   const boards = join([-0.66, -0.4, -0.14, 0.12, 0.38, 0.64].map((x) => box(0.24, 0.03, 5.6, 0.006).at(x, 0.12, -0.1))).and(lines.skin.grow(-0.03));
   c.solid('wood', join([boards, ...[1.55, -2.5].map((z) => box(1.9, 0.04, 0.26, 0.008).at(0, 0.36, z).and(lines.skin.grow(-0.02)))]), { last: 2, tone: (x) => 0.3 + ((Math.floor(x / 0.26 + 20) * 7) % 5) * 0.12 });
@@ -57,12 +57,11 @@ export function sampan(quick = 1) {
     c.form('rope', tube([[x, 0.42, z], [s * lines.plan(z) * 1.0, lines.sheer(z) + 0.03, z + 0.04]], 0.01, 4), { last: 0 });
   }
 
-  // Long-tailed motor and its keeper.
+  // Long-tailed motor.
   c.solid('iron', join([box(0.3, 0.3, 0.42, 0.04).at(-0.05, 1.02, -3.42), rod('z', 0.09, 0.16, 0.02).at(-0.05, 1.08, -3.16), rod('y', 0.05, 0.4, 0.01).at(-0.05, 0.82, -3.4), box(0.2, 0.08, 0.2, 0.02).at(-0.05, 1.2, -3.44)], 0.015).score([plane(0, 1, 0, 1.06)], 0.004, 0.01), { last: 1 });
   c.form('steel', tube([[-0.05, 1.0, -3.6], [-0.05, 0.4, -4.3], [-0.05, -0.25, -5.0]], 0.024, 7), { last: 1 });
   c.form('steel', tube([[0.1, 1.14, -3.4], [0.3, 1.24, -2.95], [0.34, 1.26, -2.75]], 0.014, 6), { last: 0 });
   c.form('rust', tube([[-0.2, 1.05, -3.5], [-0.3, 1.1, -3.5], [-0.32, 1.45, -3.55]], 0.028, 7), { last: 1 });
-  people(c, [[0.42, 0.69, -2.85, -10]], { stand: true, capped: true, hand: [0.2, 0.32, 0.22], last: 2 });
 
   lantern(c, 0.05, 1.42, 0.6, { r: 0.075, kind: 'lantern' });
   lantern(c, 0, 1.36, -1.6, { r: 0.06, kind: 'lantern' });

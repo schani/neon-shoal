@@ -1,7 +1,8 @@
 /**
  * Photographs scanned models (Poly Haven, CC0) and people (Microsoft Rocketbox, MIT) as cut-out cards that stand behind panes.
- *   node tools/assets/windows/studio.mjs <models folder> <rocketbox folder with av/ and anim/>
+ *   node tools/assets/windows/studio.mjs <models folder> <rocketbox folder with av/ and anim/> [folder for faces]
  * Soft even light, so that the room behind and the street in front can do the rest. Four cards (or eight people) to a picture.
+ * With a third folder it only takes portraits there, backlit, for adverts.mjs.
  */
 import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -9,7 +10,7 @@ import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { shrink, writeWebp } from './image.mjs';
 
-const [models, rocketbox] = process.argv.slice(2).map((p) => resolve(p));
+const [models, rocketbox, portraits] = process.argv.slice(2).map((p) => resolve(p));
 const root = resolve(import.meta.dirname, '../../..');
 const out = join(root, 'public/assets/windows/panes');
 
@@ -34,6 +35,16 @@ const CARDS = {
     [1.2, ['vintage_suitcase', -0.2, 0, 0.2, 1], ['tea_set_01', 0.3, 0, 0, 1.2]],
   ],
 };
+/** What presses against greenhouse glass: 2.4 m of leaves that repeat sideways, back to front, without a pot in sight. */
+const THICKET = 2.4;
+const LEAVES = ['fern_02', 'pachira_aquatica_01', 'calathea_orbifolia_01', 'anthurium_botany_01', 'fern_02'];
+const thicket = () => {
+  const r = (i, k) => (((Math.sin(i * 127.1 + k * 311.7) * 43758.5453) % 1) + 1) % 1;
+  return Array.from({ length: 46 }, (_, i) => {
+    const deep = i / 46;
+    return [LEAVES[Math.floor(r(i, 1) * LEAVES.length)], (r(i, 2) - 0.5) * THICKET, -1.6 + deep * 1.6, r(i, 3) * 6.3, 0.9 + r(i, 4) * 0.7, -0.75 + r(i, 5) * (2.5 - deep * 1.1)];
+  });
+};
 /** Avatar, animation, seconds into it, turn. */
 const PEOPLE = {
   people: [
@@ -46,6 +57,12 @@ const PEOPLE = {
     ['Female_Adult_09', 'f_gestic_talk_neutral_01', 1.4, 5.5],
     ['Male_Adult_09', 'm_idle_look_around_01', 2, 0.1],
   ],
+};
+/** Backlit heads: avatar, animation, seconds, turn, metres across, height of the frame's middle against the head, rim and fill colours. */
+const FACES = {
+  profile: ['Female_Adult_07', 'f_idle_waiting_01', 2, 1.5, 0.44, -0.01, 0xff5a5a, 0x3a78ff],
+  gaze: ['Business_Female_01', 'f_idle_waiting_01', 2, 0.75, 0.4, 0.0, 0x58d0ff, 0x6a3aff],
+  smoke: ['Male_Adult_10', 'm_idle_neutral_01', 1, -1.35, 0.46, -0.01, 0xffa050, 0x7a2a3a],
 };
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.gltf': 'model/gltf+json', '.jpg': 'image/jpeg', '.png': 'image/png' };
@@ -96,10 +113,22 @@ async function page() {
     c.drawImage(renderer.domElement, 0, 0, w, h);
     return Array.from(c.getImageData(0, 0, w, h).data);
   };
+  /** The colour maps are JPEG, so leaves have their outline in a picture beside them. */
+  const load = async (name) => {
+    const { scene } = await new GLTFLoader().loadAsync('/models/' + name + '/' + name + '.gltf');
+    const cut = [];
+    scene.traverse((o) => o.isMesh && o.material.alphaTest && /leaves$|_\d+$/.test(o.material.name) && cut.push(o.material));
+    for (const m of new Set(cut)) {
+      m.alphaMap = await new THREE.TextureLoader().loadAsync('/models/' + name + '/textures/' + m.name + '_alpha_1k.png');
+      m.alphaMap.flipY = false;
+      m.alphaMap.anisotropy = 8;
+    }
+    return scene;
+  };
   window.card = async ([wide, ...things], size) => {
     const scene = light();
     for (const [name, x, z, turn, scale, y = 0] of things) {
-      const { scene: m } = await new GLTFLoader().loadAsync('/models/' + name + '/' + name + '.gltf');
+      const m = await load(name);
       m.updateMatrixWorld(true);
       const b = new THREE.Box3().setFromObject(m);
       const g = new THREE.Group();
@@ -116,7 +145,26 @@ async function page() {
     scene.position.x = -(all.min.x + all.max.x) / 2;
     return shoot(scene, side, side, size, size);
   };
-  window.person = async ([name, clip, at, turn], prefix, w, h) => {
+  window.thicket = async (things, wide, size) => {
+    const scene = light();
+    const models = {};
+    for (const [name, x, z, turn, scale, y] of things) {
+      models[name] ??= await load(name);
+      const b = new THREE.Box3().setFromObject(models[name]);
+      for (const lap of [-wide, 0, wide]) {
+        const m = models[name].clone();
+        m.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
+        const g = new THREE.Group();
+        g.add(m);
+        g.rotation.y = turn;
+        g.scale.setScalar((scale * 0.8) / (b.max.y - b.min.y));
+        g.position.set(x + lap, y, z);
+        scene.add(g);
+      }
+    }
+    return shoot(scene, wide, wide, size, size);
+  };
+  const pose = async ([name, clip, at, turn], prefix, roughness) => {
     const manager = new THREE.LoadingManager();
     manager.setURLModifier((u) => (/\.(tga|png)$/i.test(u) ? 'data:,' : u));
     const m = await new FBXLoader(manager).loadAsync('/rocketbox/av/' + name + '/' + name + '.fbx');
@@ -135,7 +183,7 @@ async function page() {
       if (!o.isMesh) return;
       o.material = [o.material].flat().map((k) => {
         const part = ['opacity', 'head', 'body'].find((p) => k.name.toLowerCase().includes(p)) ?? 'body';
-        return new THREE.MeshStandardMaterial({ map: skins[part], roughness: 0.9, transparent: part === 'opacity', side: THREE.DoubleSide });
+        return new THREE.MeshStandardMaterial({ map: skins[part], roughness, transparent: part === 'opacity', side: THREE.DoubleSide });
       });
     });
     const g = new THREE.Group();
@@ -149,9 +197,42 @@ async function page() {
     const k = s.y > 10 ? 0.01 : 1;
     g.scale.setScalar(k);
     g.position.set((-(b.min.x + b.max.x) / 2) * k, -b.min.y * k, 0);
+    return { g, m };
+  };
+  window.person = async (who, prefix, w, h) => {
     const scene = light();
-    scene.add(g);
+    scene.add((await pose(who, prefix, 0.9)).g);
     return shoot(scene, 0.95, 1.9, w, h);
+  };
+  window.face = async ([, , , , across, lift, rim, key], who, prefix, size) => {
+    const { g, m } = await pose(who, prefix, 0.62);
+    const scene = new THREE.Scene();
+    scene.add(g);
+    g.updateMatrixWorld(true);
+    let head;
+    m.traverse((o) => { if (/head$/i.test(o.name) && o.isBone) head ??= o; });
+    const at = head.getWorldPosition(new THREE.Vector3());
+    at.y += 0.07 + lift;
+    const lamp = (color, power, x, y, z) => {
+      const l = new THREE.DirectionalLight(color, power);
+      l.position.set(at.x + x, at.y + y, at.z + z);
+      l.target.position.copy(at);
+      scene.add(l, l.target);
+    };
+    lamp(rim, 14, -2, 0.5, -2.2);
+    lamp(rim, 10, 2, 0.4, -2.6);
+    lamp(key, 0.7, 1.4, 0.2, 0.9);
+    const cam = new THREE.PerspectiveCamera(2 * Math.atan(across / 2 / 2.4) * (180 / Math.PI), 1, 0.1, 10);
+    cam.position.set(at.x, at.y, at.z + 2.4);
+    cam.lookAt(at);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.setSize(size * 2, size * 2, false);
+    renderer.setClearColor(0, 0);
+    renderer.render(scene, cam);
+    const c = new OffscreenCanvas(size, size).getContext('2d');
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(renderer.domElement, 0, 0, size, size);
+    return Array.from(c.getImageData(0, 0, size, size).data);
   };
   document.body.dataset.ready = '1';
 }
@@ -173,12 +254,14 @@ try {
     const s = shrink(N, N, sheet, 2);
     writeWebp(join(out, `${name}.s.webp`), s.w, s.h, s.pixels, { q: 70, alphaQ: 60 });
   };
-  for (const [name, cards] of Object.entries(CARDS)) {
+  if (portraits) for (const [name, f] of Object.entries(FACES)) writeWebp(join(resolve(portraits), `${name}.webp`), N, N, Buffer.from(await tab.evaluate(([f, skins]) => window.face(f, f, skins, 1024), [f, skinsOf(f[0])])), { q: 92 });
+  for (const [name, cards] of portraits ? [] : Object.entries(CARDS)) {
     const sheet = Buffer.alloc(N * N * 4);
     for (const [i, c] of cards.entries()) paste(sheet, await tab.evaluate((c) => window.card(c, 512), c), (i % 2) * 512, Math.floor(i / 2) * 512, 512, 512);
     finish(name, sheet);
   }
-  for (const [name, people] of Object.entries(PEOPLE)) {
+  if (!portraits) finish('thicket', Buffer.from(await tab.evaluate(([t, wide, n]) => window.thicket(t, wide, n), [thicket(), THICKET, N])));
+  for (const [name, people] of portraits ? [] : Object.entries(PEOPLE)) {
     const sheet = Buffer.alloc(N * N * 4);
     for (const [i, p] of people.entries()) paste(sheet, await tab.evaluate(([p, skins]) => window.person(p, skins, 256, 512), [p, skinsOf(p[0])]), (i % 4) * 256, Math.floor(i / 4) * 512, 256, 512);
     finish(name, sheet);

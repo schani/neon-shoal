@@ -58,7 +58,7 @@ export class Engine {
   readonly texturesReady: Promise<void>;
   readonly sky: Sky;
   readonly lights: Lights;
-  readonly props = new Props();
+  readonly props: Props;
   /** Cars, boats, drones and the airship. */
   readonly fleet: Fleet;
   readonly water: Water;
@@ -84,6 +84,8 @@ export class Engine {
     this.city = streams;
     this.texturesReady = ready;
     this.fleet = new Fleet(this.scene, this.gi, this.fog, surfaces);
+    this.props = new Props(renderer, this.scene, this.gi, this.anim, this.fieldLens, roofs);
+    this.props.onChange = () => this.invalidateShadows();
     this.sky = new Sky(renderer, this.scene);
     this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog);
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);

@@ -1,7 +1,8 @@
-import { type ContactShadows, Crowd, CROWD_MAX, type Engine, G, type View } from '../../engine';
+import { type ContactShadows, Crowd, CROWD_MAX, type Engine, G, type Piece, type View } from '../../engine';
 import { doors, hash, LEVELS, levelTop, nodeCell, nodeId, type NodeId, nodeLevel, Rng } from '../../model';
 import { type Doing, Performer } from './acting';
-import { castFor, dress, type Look, type Part } from './cast';
+import type { Helm } from './boats';
+import { carriesBrolly, castFor, coatOf, dress, type Look, type Part } from './cast';
 import type { Actor } from './life';
 import { damp, facing, type Spot, type World, wrapAngle } from './world';
 
@@ -35,6 +36,8 @@ interface Person {
   doing: Doing;
   timer: number;
   spot: Spot | null;
+  /** Aboard a boat, for good. */
+  helm: Helm | null;
   /** Whom they talk to. */
   mate: Person | null;
   /** Whom they walk beside. */
@@ -47,6 +50,13 @@ interface Person {
   greeted: number;
   /** Arrived where they meant to stand or sit. */
   settled: boolean;
+  /** Dressed for rain. */
+  rainy: boolean;
+  /** How far the umbrella is up. */
+  open: number;
+  wearing: readonly Piece[];
+  /** Which of the rain things and the phone `wearing` includes; -1 to dress anew. */
+  outfit: number;
 }
 
 /** Share of the evening crowd still out, by hour. */
@@ -63,6 +73,8 @@ function hourShare(h: number): number {
 const TIER_SHARE = [0.35, 0.6, 0.8, 1, 1.15];
 /** People keep this far from the walking player. */
 const CLEAR = 1.25;
+/** Nobody changes clothes closer to the camera than this. */
+const PRIVACY = 22;
 
 /** Pedestrians: where they are, what they are up to. Bodies are the engine's. */
 export class People {
@@ -80,7 +92,7 @@ export class People {
     private readonly engine: Engine,
     private readonly world: World,
   ) {
-    this.crowd = new Crowd(engine.renderer, engine.scene, engine.gi);
+    this.crowd = new Crowd(engine.renderer, engine.scene, engine.gi, engine.fog);
     engine.loading.push(this.crowd.ready);
   }
 
@@ -92,6 +104,7 @@ export class People {
     const { world } = this;
     const { nav } = world;
     for (const p of this.people) {
+      if (p.helm) continue;
       if (p.spot) p.spot = world.spots.find((s) => s.id === p.spot!.id) ?? null;
       const stands = nav.region[p.node]! >= 0;
       if (stands && (p.next < 0 || nav.region[p.next]! >= 0)) continue;
@@ -164,7 +177,7 @@ export class People {
       body,
       seed: own,
       pace: body.pace('walk') * r.range(0.94, 1.1),
-      flees: !look.brolly && r.chance(0.4),
+      flees: !look.rain.length && r.chance(0.65),
       lane: (r.chance(0.5) ? 1 : -1) * r.range(0.45, 1),
       node,
       next: -1,
@@ -182,6 +195,7 @@ export class People {
       doing: 'walk',
       timer: 0,
       spot: null,
+      helm: null,
       mate: null,
       lead: null,
       presence: 0,
@@ -190,11 +204,16 @@ export class People {
       home: -1,
       greeted: 0,
       settled: false,
+      rainy: G.rain.value > 0.15,
+      open: 0,
+      wearing: [],
+      outfit: -1,
     };
   }
 
   private dress(i: number, p: Person): void {
-    dress(this.crowd, i, this.crowd.avatars[p.look.avatar]!, p.seed, p.actor?.color ?? null);
+    dress(this.crowd, i, this.crowd.avatars[p.look.avatar]!, p.look, p.seed, p.actor?.color ?? null);
+    this.crowd.wear(i, p.wearing);
   }
 
   private spawn(instant: boolean, at?: NodeId): boolean {
@@ -273,10 +292,19 @@ export class People {
       const p = this.make(s.node, seed, s.kind === 'counter' || seed < 0.4 ? 'cook' : 'vendor');
       s.taken = true;
       Object.assign(p, { x: s.x, y: s.y, z: s.z, tx: s.x, tz: s.z, yaw: s.yaw, face: s.yaw, doing: 'serve', spot: s, timer: 1e9, presence: 1 });
-      p.look.brolly = false;
       this.enter(p);
     }
     for (const p of [...this.people]) if (p.doing === 'serve' && !p.spot) this.remove(p);
+  }
+
+  /** One for every manned boat. */
+  private man(crew: readonly Helm[]): void {
+    const free = new Set(crew);
+    for (const p of [...this.people]) if (p.helm && !free.delete(p.helm)) this.remove(p);
+    for (const helm of free) {
+      if (this.people.length >= CROWD_MAX) return;
+      this.enter(Object.assign(this.make(0, this.rng.next(), 'sailor'), { helm, node: -1, doing: 'sit', settled: true, presence: 1 }));
+    }
   }
 
   private settleActors(): void {
@@ -444,13 +472,14 @@ export class People {
     this.stroll(p);
   }
 
-  update(dt: number, player: { x: number; y: number; z: number } | null, tier: number, view: View, contact: ContactShadows): void {
+  update(dt: number, player: { x: number; y: number; z: number } | null, tier: number, view: View, contact: ContactShadows, crew: readonly Helm[]): void {
     const { people } = this;
     if (!this.crowd.loaded) return;
     if (this.waiting) {
       this.waiting = false;
       this.rebuild(tier, true);
     }
+    this.man(crew);
     this.tick++;
     this.onNode.clear();
     for (const p of people) {
@@ -470,7 +499,7 @@ export class People {
     for (let i = people.length - 1; i >= 0; i--) {
       const p = people[i]!;
       this.step(p, dt, player, rain);
-      this.show(p, dt, rain);
+      this.show(p, i, dt, rain);
       if (p.presence <= 0 && (p.doing === 'leave' || p.y < -2)) this.remove(p);
     }
     for (let i = 0; i < people.length; i++) people[i]!.body.puppet.write(this.crowd.motion, i);
@@ -486,6 +515,10 @@ export class People {
   }
 
   private step(p: Person, dt: number, player: { x: number; y: number; z: number } | null, rain: boolean): void {
+    if (p.helm) {
+      Object.assign(p, { x: p.helm.x, y: p.helm.y, z: p.helm.z, yaw: p.helm.yaw });
+      return;
+    }
     if (p.doing === 'fall') {
       p.fallSpeed += 12 * dt;
       p.y -= p.fallSpeed * dt;
@@ -645,13 +678,25 @@ export class People {
   }
 
   /** Hand this frame's state to the body. */
-  private show(p: Person, dt: number, rain: boolean): void {
+  private show(p: Person, i: number, dt: number, rain: boolean): void {
     const { puppet } = p.body;
     // Seats stand at their own height.
     const y = p.y + (p.settled && p.spot?.seat ? 0 : this.world.ground.relief(p.x, p.y, p.z));
     Object.assign(puppet, { x: p.x, y, z: p.z, yaw: p.yaw, turn: p.turn, speed: p.speed, lookYaw: p.lookYaw, lookPitch: p.lookPitch, presence: p.presence });
     const busy = p.doing === 'sit' || p.doing === 'dangle' || p.doing === 'eat' || p.doing === 'serve' || p.doing === 'fall';
-    p.body.act({ doing: p.doing, settled: p.settled, brolly: rain && p.look.brolly && !busy, seat: p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55 });
+    const brolly = rain && carriesBrolly(p.look) && !busy;
+    p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55 });
+    p.open += Math.max(-dt * 2.5, Math.min(dt * 2.5, (brolly && puppet.holding > 0.7 ? 1 : 0) - p.open));
+    const eye = this.engine.camera.position;
+    if (p.rainy !== rain && (p.presence < 0.5 || Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) > PRIVACY)) p.rainy = rain;
+    const sheltered = carriesBrolly(p.look) ? puppet.holding > 0.35 : p.rainy;
+    const outfit = (sheltered ? 1 : 0) + (puppet.screen > 0 ? 2 : 0);
+    if (outfit !== p.outfit) {
+      p.outfit = outfit;
+      p.wearing = [...p.look.wears, ...(sheltered ? p.look.rain : []), ...(puppet.screen > 0 ? (['phone'] as const) : [])];
+      this.crowd.wear(i, p.wearing);
+    }
+    Object.assign(puppet, { coat: coatOf(p.wearing), open: p.open, soaked: p.open > 0.5 ? 0.35 : 1 });
     puppet.advance(dt);
   }
 }

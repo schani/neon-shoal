@@ -1,13 +1,13 @@
 // One avatar: FBX to a welded, classified, occluded mesh in metres with four levels of detail, plus its bind pose.
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { Bvh, occlusion } from './bvh.mjs';
 import { pixels, sample } from './pix.mjs';
 import { BONES, FACE, HEM, INDEX, keeper, loadFbx, THREE } from './rig.mjs';
 
-/** What a vertex is made of. */
-export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8 };
+/** What a vertex is made of; the last six belong to wardrobe.mjs. */
+export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14 };
 export const PARTS = ['body', 'head', 'extra'];
 /** Triangles per level, solid and cut-out hair. */
 const LEVELS = [[1e9, 1e9], [3000, 260], [900, 90], [260, 0]];
@@ -96,7 +96,10 @@ export async function bakeBody(dir, name) {
 
   const region = classify({ pos, uv, V, tris, tex, count });
   const bvh = new Bvh(pos, tris[0]);
-  const ao = occlusion(bvh, pos, nrm);
+  // Slow to find, so kept beside the original.
+  const kept = join(dir, 'openness.f32');
+  if (!existsSync(kept) || readFileSync(kept).length !== count * 4) writeFileSync(kept, occlusion(bvh, pos, nrm));
+  const ao = new Float32Array(Uint8Array.from(readFileSync(kept)).buffer);
 
   const lods = LEVELS.map(([solid, hair]) => [simplify(tris[0], solid, pos, nrm, uv), simplify(tris[1], hair, pos, nrm, uv)]);
 
@@ -122,7 +125,7 @@ export async function bakeBody(dir, name) {
   });
   let top = 0;
   for (let i = 0; i < count; i++) top = Math.max(top, pos[i * 3 + 1]);
-  return { name, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], tex };
+  return { name, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex };
 }
 
 function simplify(tris, target, pos, nrm, uv) {
@@ -154,10 +157,11 @@ function classify({ pos, uv, V, tris, tex, count }) {
   const headBone = INDEX.get('Head');
   let low = Infinity;
   let high = -Infinity;
-  for (let i = 0; i < count; i++) if (V.bone[i * 4] === headBone && V.part[i] === 1) [low, high] = [Math.min(low, pos[i * 3 + 1]), Math.max(high, pos[i * 3 + 1])];
+  let front = -Infinity;
+  for (let i = 0; i < count; i++) if (V.bone[i * 4] === headBone && V.part[i] === 1) [low, high, front] = [Math.min(low, pos[i * 3 + 1]), Math.max(high, pos[i * 3 + 1]), Math.max(front, pos[i * 3 + 2])];
   for (let i = 0; i < count; i++) {
     const h = (pos[i * 3 + 1] - low) / (high - low);
-    if (V.part[i] !== 1 || h < 0.3 || h > 0.55 || pos[i * 3 + 2] < 0.05 || Math.abs(pos[i * 3]) < 0.025) continue;
+    if (V.part[i] !== 1 || h < 0.3 || h > 0.55 || pos[i * 3 + 2] < front - 0.08 || Math.abs(pos[i * 3]) < 0.025) continue;
     const c = sample(pic[1], uv[i * 2], uv[i * 2 + 1]);
     for (let k = 0; k < 3; k++) cheek[k] += c[k];
     cheek[3]++;
@@ -198,13 +202,15 @@ function classify({ pos, uv, V, tris, tex, count }) {
       r = eye > 0.9 && ids.length < 400 ? Region.eye : jaw > 0.98 && ids.length < 400 ? Region.mouth : Region.skin;
     } else {
       let skinny = 0;
+      const mean = [0, 0, 0];
+      for (const i of ids) sample(pic[0], uv[i * 2], uv[i * 2 + 1]).slice(0, 3).forEach((c, k) => (mean[k] += c / ids.length));
       for (let i = 0; i < t.length; i += 3) {
         const u = (uv[t[i] * 2] + uv[t[i + 1] * 2] + uv[t[i + 2] * 2]) / 3;
         const v = (uv[t[i] * 2 + 1] + uv[t[i + 1] * 2 + 1] + uv[t[i + 2] * 2 + 1]) / 3;
         if (dist(sample(pic[0], u, v), skin) < SKINNY) skinny++;
       }
       const share = (re) => ids.filter((i) => re.test(main[i])).length / ids.length;
-      if ((skinny * 3) / t.length > 0.6) r = Region.skin;
+      if ((skinny * 3) / t.length > 0.6 || (share(/Hand|Finger/) > 0.4 && dist(mean, skin) < 0.13)) r = Region.skin;
       else if (share(/Foot|Toe/) > 0.45) r = Region.shoe;
       else if (share(/Thigh|Calf|Foot|Toe/) > 0.5) r = Region.lower;
     }

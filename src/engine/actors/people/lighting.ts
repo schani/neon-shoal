@@ -1,10 +1,16 @@
-import { float, mix, normalView, positionViewDirection, positionWorld, vec3, cameraPosition, cameraViewMatrix, vec4 } from 'three/tsl';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { cameraPosition, cameraViewMatrix, float, metalness, mix, normalView, positionViewDirection, positionWorld, property, roughness, vec3, vec4 } from 'three/tsl';
 import type { RadianceVolume } from '../../gi/radianceVolume';
 import type { Body } from '../../lights/lights';
 import { CityLighting, type SurfaceVars } from '../../materials/cityLighting';
 import type { N } from '../../nodes';
 
 export type BodyVars = Omit<Body, 'tint'>;
+
+export const surfaceVars = (): SurfaceVars => ({
+  albedo: property('vec3', 'pAlbedo'), metal: property('float', 'pMetal'), normal: property('vec3', 'pNormal'), rough: property('float', 'pRough'), ao: property('float', 'pAo'), f0: property('vec3', 'pF0'), soft: property('float', 'pSoft'),
+});
+export const bodyVars = (): BodyVars => ({ flesh: property('vec3', 'pFlesh'), strand: property('float', 'pStrand'), along: property('vec3', 'pAlong') });
 
 /** City light on skin, cloth and hair. */
 export class PeopleLighting extends CityLighting {
@@ -61,7 +67,29 @@ export class PeopleLighting extends CityLighting {
     // Light from behind frays the outline of hair, cloth and ears.
     const edge: N = s.normal.dot(view).clamp().oneMinus().pow(4);
     const behind: N = field.irradiance((positionWorld as N).sub(view.mul(0.7)), view.negate());
-    const fuzz: N = s.soft.mul(0.35).add(body.strand.mul(0.5)).add(body.flesh.x.mul(0.25));
+    const fuzz: N = s.soft.mul(0.35).add(body.strand.mul(0.25)).add(body.flesh.x.mul(0.25));
     reflectedLight!.indirectDiffuse.addAssign(behind.mul(edge).mul(fuzz).mul(s.albedo.mul(0.8).add(0.03)).mul(s.ao));
+  }
+}
+
+/** A living thing's material: `colorNode` fills the variables, everything else reads them. */
+export class BodyMaterial extends MeshStandardNodeMaterial {
+  constructor(
+    readonly s: SurfaceVars,
+    readonly body: BodyVars,
+    private readonly gi: RadianceVolume,
+  ) {
+    super();
+    this.userData.moves = true;
+    this.normalNode = (cameraViewMatrix as N).mul(vec4(s.normal, 0)).xyz.normalize();
+  }
+
+  override setupLightingModel(): never {
+    return new PeopleLighting(this.s, this.body, this.gi) as never;
+  }
+
+  override setupVariants(): void {
+    (metalness as N).assign(this.s.metal);
+    (roughness as N).assign(this.s.rough);
   }
 }

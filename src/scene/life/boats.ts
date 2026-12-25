@@ -1,10 +1,17 @@
-import { type Engine, G, linear, type Model, type Vehicle } from '../../engine';
+import { Vector3 } from 'three/webgpu';
+import { type Engine, G, HELM, linear, type Model, type Vehicle } from '../../engine';
 import { hash, Rng, type Town } from '../../model';
 import type { Anchor } from '../formations/anchors';
 import { attitude, type Point, Spring, wrap } from './motion';
 import { type Chart, loop, type Route } from './routes';
 
 type Hull = Extract<Model, 'sampan' | 'tug' | 'waterTaxi' | 'ferry' | 'barge'>;
+
+/** Where somebody sits aboard, feet at `y`. */
+export interface Helm extends Point {
+  yaw: number;
+  seat: number;
+}
 
 interface Boat {
   craft: Vehicle;
@@ -27,6 +34,8 @@ interface Boat {
   turn: number;
   /** Seconds of dawdling left. */
   linger: number;
+  /** Set when somebody is aboard. */
+  helm: Helm | null;
 }
 
 /** Metres; `room` is open water needed, in texels of the chart; `quick` how fast the hull follows the sea. */
@@ -50,6 +59,9 @@ export class Boats {
   private planning: Generator<void, void> | null = null;
   private readonly p: Point = { x: 0, y: 0, z: 0 };
   private readonly q: Point = { x: 0, y: 0, z: 0 };
+  private readonly spot = new Vector3();
+  /** Seats of everybody afloat. */
+  readonly crew: Helm[] = [];
 
   constructor(
     private readonly engine: Engine,
@@ -64,8 +76,10 @@ export class Boats {
       paint: linear(hull === 'ferry' ? 0x1f3a30 : hull === 'waterTaxi' ? 0x5a1f18 : paint), paint2: linear(hull === 'sampan' ? r.pick(CANVAS) : paint2), glow: [0.03, 3, 1.3], seed: r.next(), dirt: r.range(0.55, 1), thrust: 1,
       cabin: hull === 'ferry' ? 1 : hull === 'sampan' ? 0 : 0.7,
     });
+    const manned = hull === 'sampan' && (route !== null || hash(Math.floor(seed * 1e6), 21) < 0.3);
     return craft && {
       craft, hull, route, s: 0, speed: 0, cruise: HULLS[hull].cruise * r.range(0.9, 1.1), x: 0, z: 0, yaw: 0, dx: 0, dz: 0, heave: new Spring(), pitch: new Spring(), roll: new Spring(), wake: 0, turn: 0, linger: 0,
+      helm: manned ? { x: 0, y: -9, z: 0, yaw: 0, seat: HELM.seat } : null,
     };
   }
 
@@ -151,6 +165,7 @@ export class Boats {
     if (this.planning?.next().done) this.planning = null;
     const { water } = this.engine;
     for (const b of this.moving) this.sail(b, dt);
+    this.crew.length = 0;
     for (const list of [this.moving, this.moored])
       for (const b of list) {
         const { half, beam, quick } = HULLS[b.hull];
@@ -165,6 +180,10 @@ export class Boats {
         // Tied up, it sways on its lines.
         const sway = b.route ? 0 : Math.sin(G.time.value * 0.45 + b.craft.seed * 30) * 0.12;
         attitude(b.craft.matrix, b.x + c * sway, y, b.z - s * sway, b.yaw + sway * 0.18, pitch, roll);
+        if (b.helm) {
+          const { x, y: at, z } = this.spot.set(0, HELM.y, HELM.z).applyMatrix4(b.craft.matrix);
+          this.crew.push(Object.assign(b.helm, { x, y: at, z, yaw: b.yaw + sway * 0.18 }));
+        }
       }
   }
 
