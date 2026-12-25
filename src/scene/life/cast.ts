@@ -1,4 +1,4 @@
-import { type Avatar, type Crowd, linear, Paint } from '../../engine';
+import { type Avatar, type Crowd, linear, Paint, type Piece } from '../../engine';
 import { Rng } from '../../model';
 
 /** What somebody looks like; decided once from their seed. */
@@ -6,35 +6,60 @@ export interface Look {
   avatar: number;
   size: number;
   girth: number;
-  /** Carries an umbrella, opened when it rains. */
-  brolly: boolean;
+  /** Worn in any weather. */
+  wears: readonly Piece[];
+  /** Added when it rains: a raincoat, or an umbrella. */
+  rain: readonly Piece[];
 }
+
+export const carriesBrolly = (l: Look): boolean => l.rain.includes('umbrella');
+/** 1 for a coat that hides what is under it, 0.5 for a clear one. */
+export const coatOf = (on: readonly Piece[]): number => (on.includes('coat') || on.includes('hood') ? 1 : on.includes('clearHood') ? 0.5 : 0);
 
 type RGB = readonly [number, number, number];
 
 /** Cloth of a wet city: blacks, greys, navy, olive, brown, and a rare faded colour. */
-const DARK = [0x17191d, 0x1d2025, 0x24262a, 0x2c2f33, 0x1b2230, 0x222b3a, 0x2a2c25, 0x33342a, 0x35291f, 0x2e2420, 0x3a3d42, 0x202a2c];
-const FADED = [0x5b5e61, 0x6a6458, 0x4e3a2c, 0x3d4a57, 0x5a2f2b, 0x455040, 0x7a7467];
-const LEGS = [0x15171a, 0x1c1e22, 0x20242c, 0x262a33, 0x2d2a26, 0x33363b, 0x1f2a38];
+const DARK = [0x26282c, 0x2c2f34, 0x34363b, 0x3d4045, 0x283142, 0x313c4e, 0x3a3d33, 0x45463a, 0x47392d, 0x3f332d, 0x4b4e54, 0x2f3b3e];
+const FADED = [0x6d7073, 0x7a7468, 0x5e493a, 0x4c5b69, 0x66403a, 0x55614f, 0x8a8478];
+const LEGS = [0x232529, 0x2a2c31, 0x2e333d, 0x353a45, 0x3c3934, 0x43464c, 0x2d3a4b];
+/** Raincoats: rubber and vinyl, mostly dark. */
+const RUBBER = [0x1a1c1f, 0x20252a, 0x282d32, 0x2c312c, 0x24303c, 0x3c221e, 0x5c4a1e, 0x454b50, 0x1d2c2a];
+const WOOL = [0x222428, 0x2a2b2f, 0x32302e, 0x3e362e, 0x2b323d, 0x4a453d, 0x363b3f];
+const BROLLY = [0x050506, 0x07080a, 0x0a0c10, 0x0c0a0a, 0x0a1016, 0x1c0a0a, 0x141210];
 const HAIR = [0x0d0b0a, 0x120e0c, 0x1a1310, 0x2a1d15, 0x3a2a1e, 0x4a4643];
 
 const byRole = (avatars: readonly Avatar[], roles: readonly string[]): number[] => avatars.flatMap((a, i) => (roles.includes(a.role) ? [i] : []));
 
-export type Part = 'walker' | 'cook' | 'vendor' | 'resident';
+export type Part = 'walker' | 'cook' | 'vendor' | 'resident' | 'sailor';
 
 export function castFor(avatars: readonly Avatar[], part: Part, seed: number): Look {
   const r = new Rng(Math.floor(seed * 1e9) + 11);
   const pool =
-    part === 'cook' ? byRole(avatars, ['chef', 'casual', 'elder']) : part === 'vendor' ? byRole(avatars, ['casual', 'elder', 'docker', 'hooded']) : avatars.map((_, i) => i).filter((i) => !['chef', 'builder', 'guard'].includes(avatars[i]!.role) || r.chance(0.35));
+    part === 'cook' ? byRole(avatars, ['chef', 'casual', 'elder']) : part === 'vendor' || part === 'sailor' ? byRole(avatars, ['casual', 'elder', 'docker', 'hooded']) : avatars.map((_, i) => i).filter((i) => !['chef', 'builder', 'guard'].includes(avatars[i]!.role) || r.chance(0.35));
   const avatar = r.pick(pool);
-  return { avatar, size: r.range(0.955, 1.045), girth: r.range(-0.002, 0.011), brolly: !['builder', 'guard', 'chef', 'hooded'].includes(avatars[avatar]!.role) && r.chance(0.6) };
+  const { role, hat } = avatars[avatar]!;
+  const free = part === 'walker' || part === 'resident';
+  const wears: Piece[] = [];
+  const rain: Piece[] = [];
+  const bare = free && !['builder', 'guard', 'chef'].includes(role);
+  const courier = bare && part === 'walker' && r.chance(0.04);
+  const shelter = r.next();
+  if (courier) wears.push('crate', 'straps');
+  else if (bare && role !== 'hooded' && r.chance(0.26)) wears.push('coat');
+  else if (bare && role !== 'suit' && r.chance(0.16)) wears.push('pack', 'straps');
+  if (role !== 'chef' && r.chance(free ? 0.12 : 0.3)) wears.push('mask');
+  if (bare && !hat && role !== 'hooded' && r.chance(0.09)) wears.push('phones');
+  if (part === 'sailor') rain.push('hood');
+  else if (bare && !courier && shelter < 0.56) rain.push('umbrella', r.chance(0.42) ? 'clearCanopy' : 'canopy');
+  else if (bare && shelter < 0.86 && !wears.some((w) => w === 'coat' || w === 'crate' || w === 'pack' || w === 'phones')) rain.push(r.chance(0.28) ? 'clearHood' : 'hood');
+  return { avatar, size: r.range(0.955, 1.045), girth: r.range(-0.002, 0.011), wears, rain };
 }
 
 /** Colour as a multiple of the one photographed, kept within what the photograph can carry. */
 const dye = (to: RGB, from: RGB): RGB => to.map((v, k) => Math.min(6, v / Math.max(0.004, from[k]!))) as unknown as RGB;
 
 /** Send somebody's colours to the engine. `mark` is a resident's own colour. */
-export function dress(crowd: Crowd, i: number, avatar: Avatar, seed: number, mark: number | null): void {
+export function dress(crowd: Crowd, i: number, avatar: Avatar, look: Look, seed: number, mark: number | null): void {
   const r = new Rng(Math.floor(seed * 1e9) + 77);
   const keep = r.next();
   const uniform = ['chef', 'builder', 'guard'].includes(avatar.role);
@@ -45,8 +70,11 @@ export function dress(crowd: Crowd, i: number, avatar: Avatar, seed: number, mar
   crowd.paint(i, Paint.lower, uniform || keep < 0.12 ? [grey, grey, grey] : dye(lower, avatar.tones[1]!), 1);
   const hair = linear(r.pick(HAIR));
   crowd.paint(i, Paint.hair, hair.map((v) => Math.min(3, v * 14)), avatar.role === 'elder' ? 0 : r.chance(0.6) ? 0.75 : 0);
-  crowd.paint(i, Paint.coat, linear(r.pick(DARK)), 1);
-  crowd.paint(i, Paint.accent, mark === null ? [0, 0, 0] : linear(mark), mark === null ? 0 : 1);
+  const rubber = !look.wears.includes('coat') || r.chance(0.3);
+  crowd.paint(i, Paint.coat, linear(r.pick(rubber ? RUBBER : WOOL)), rubber ? r.range(0.75, 1) : r.range(0, 0.25));
+  crowd.paint(i, Paint.gear, linear(look.rain.includes('canopy') ? r.pick(BROLLY) : look.wears.includes('mask') ? r.pick([0x0b0c0e, 0x15171a, 0x1c2024, 0x6f7679, 0x4a555c]) : r.pick(DARK)));
+  // A thin line of light on a few of them.
+  crowd.paint(i, Paint.accent, linear(mark ?? r.pick([0x9fd8ff, 0xff7a3d, 0xffd9a0, 0x7dffcf])), mark !== null || r.chance(0.3) ? 0.015 : 0);
   const tan = r.range(0.72, 1.02);
   crowd.paint(i, Paint.skin, [tan, tan * r.range(0.96, 1.02), tan * r.range(0.93, 1.02)]);
 }
