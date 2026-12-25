@@ -1,4 +1,4 @@
-import { type Engine, type HoloKit, type Light, linear, type WhalePose } from '../../engine';
+import { type Engine, G, type HoloKit, type Light, linear, type WhalePose } from '../../engine';
 import { hash, type Town } from '../../model';
 import type { LiveSpec } from './stage';
 
@@ -19,25 +19,8 @@ export function createLive(spec: LiveSpec, engine: Engine, kit: HoloKit, town: T
       return new WhaleSwim(spec, engine, kit);
     case 'koi':
       return koi.add(new School(spec, town));
-    case 'figure': {
-      const figure = kit.figure(spec.height, spec.hue, (mesh) => {
-        mesh.position.set(spec.x, spec.y, spec.z);
-        mesh.rotation.y = spec.yaw;
-        if (!gone) engine.scene.add(mesh);
-      });
-      let gone = false;
-      return {
-        update: (dt, presence) => {
-          figure.presence.value = ease(presence);
-          figure.update(dt);
-        },
-        dispose: () => {
-          gone = true;
-          figure.mesh?.removeFromParent();
-          figure.dispose();
-        },
-      };
-    }
+    case 'figure':
+      return new Performance(spec, engine, kit);
     case 'beam': {
       const beams = [0, 1].map((i) => {
         const b = kit.beam(spec.length * (i ? 0.7 : 1), spec.color);
@@ -64,6 +47,44 @@ export function createLive(spec: LiveSpec, engine: Engine, kit: HoloKit, town: T
         },
       };
     }
+  }
+}
+
+/** A giant over the roofs, whose light moves with them. */
+class Performance implements Live {
+  private readonly figure;
+  private readonly lamps: Light[];
+
+  constructor(
+    private readonly spec: LiveSpec & { kind: 'figure' },
+    private readonly engine: Engine,
+    kit: HoloKit,
+  ) {
+    const figure = (this.figure = kit.figure(spec));
+    figure.root.position.set(spec.x, spec.y, spec.z);
+    figure.root.rotation.y = spec.yaw;
+    engine.scene.add(figure.root, figure.air);
+    this.lamps = [0.3, 0.45].map((w) => ({ kind: 'point', x: spec.x, y: spec.y, z: spec.z, dir: [0, -1, 0], along: [1, 0, 0], r: 0, g: 0, b: 0, range: spec.height * 1.5, angle: 1, w: spec.height * w, h: 1, mode: 1, shadow: 0, part: 0 }));
+    for (const l of this.lamps) engine.lights.floating.add(l);
+  }
+
+  update(_dt: number, presence: number): void {
+    const { figure, spec } = this;
+    figure.update(G.time.value, ease(presence));
+    const power = figure.brightness * spec.height ** 2;
+    this.lamps.forEach((l, i) => {
+      const p = i ? figure.hem : figure.chest;
+      const gain = i ? 6 : 9;
+      const [r, g, b] = linear(spec.hue);
+      Object.assign(l, { x: p.x, y: p.y, z: p.z, r: r * power * gain, g: g * power * gain, b: b * power * gain });
+    });
+  }
+
+  dispose(): void {
+    for (const l of this.lamps) this.engine.lights.floating.delete(l);
+    this.figure.root.removeFromParent();
+    this.figure.air.removeFromParent();
+    this.figure.dispose();
   }
 }
 

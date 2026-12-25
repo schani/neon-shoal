@@ -47,6 +47,11 @@ export function buildingSign({ town: { grid }, cell }: Pick<RoomCtx, 'town' | 'c
   return signOf(shape, turnsOf(grid)[leadOf(grid, cell)]! + TURNS * (2 + Math.floor(roll * (STEPS - 2))), wish);
 }
 
+/** Entry `k` in the directory of a building. A name that comes round again, after 16 entries, has another dress. */
+export function listedSign({ town: { grid }, cell }: Pick<RoomCtx, 'town' | 'cell'>, shape: SetShape, k: number): SignSlot {
+  return signOf(shape, turnsOf(grid)[cell]! + TURNS * (2 + k));
+}
+
 type Corner = readonly [x: number, y: number, z: number];
 /** What a sign shows. `at` places the face: s to the right and t up, both 0..1. `cut` leaves only this part of it. */
 export function signFace(w: MeshWriter, slot: SignSlot, at: (s: number, t: number) => Corner, { glow = FULL, seed = 0.5, wear = 0.4 }: { glow?: number; seed?: number; wear?: number } = {}, cut: SignSlot['uv'] = [0, 0, 1, 1]): void {

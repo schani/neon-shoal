@@ -1,7 +1,7 @@
 import { filmAt, Mat, type MeshWriter, screenLight, screenSeed, signSlot } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Feature, lerp, type Rect, type Slice } from '../../plan';
-import { bladeSign, fadedAd, leadOf, mixColor, newSign, nits, signCase, signFace, signGlow, signSeed, signStack, swanNeck, wallSign } from '../common';
+import { bladeSign, fadedAd, leadOf, listedSign, mixColor, nits, signCase, signFace, signGlow, signSeed, signStack, swanNeck, wallSign } from '../common';
 import { drumAt } from './drum';
 import { joints } from './fronts';
 import { type Lot, pick } from './house';
@@ -61,12 +61,12 @@ function column(w: MeshWriter, c: WallCtx, lot: Lot, x: number, reach: number, s
   const tall = v(3) < 0.5;
   // Whoever pays more has the larger panel.
   const f = (k: number) => lot.rnd(500 + c.level * 16 + k);
-  const n = tall ? 1 : 3 + Math.floor(3 * f(15));
+  const n = tall ? 1 : 2 + Math.floor(3 * f(15));
   const edges = joints({ x0: a, x1: b }, n, 1.6, f);
   for (let i = 0; i < n; i++) {
-    const vacant = f(8 + i) < 0.12;
+    const vacant = f(8 + i) < 0.16;
     const [lo, hi] = [edges[i]! + 0.025, edges[i + 1]! - 0.025];
-    const slot = vacant ? null : newSign(w, tall ? 'tall' : hi - lo > 0.8 * (z1 - z0) ? 'icon' : 'wide', { tags: NIGHT });
+    const slot = vacant ? null : listedSign(c, tall ? 'tall' : 'wide', (c.level - 2) * 4 + i);
     w.surface(Mat.plastic, slot ? (slot.board ?? 0x1b1d20) : 0xb8b5aa, { wear: 0.6 }).box(x - t + 0.012, lo - 0.02, z0, x + t - 0.012, hi + 0.02, z1, 'tbkf');
     if (!slot) continue;
     // Letters keep their shape.
