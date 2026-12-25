@@ -93,4 +93,4 @@ export class Wardrobe implements Tailor {
   }
 }
 
-const raining = (): boolean => G.rain.value > 0.2;
+const raining = (): boolean => G.rain.value > 0.1;

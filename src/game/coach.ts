@@ -1,8 +1,8 @@
 /** What the hands have to learn, in the order it is of use. */
-export const LESSONS = ['room', 'higher', 'street', 'look', 'remove'] as const;
+export const LESSONS = ['platform', 'room', 'higher', 'street', 'look', 'remove'] as const;
 export type Lesson = (typeof LESSONS)[number];
 
-/** A lesson nobody follows goes away by itself; only the first click is worth waiting for. */
+/** A lesson nobody follows goes away by itself; only the first two clicks are worth waiting for. */
 const PATIENCE = 14;
 const PAUSE = 2.5;
 
@@ -40,7 +40,7 @@ export class Coach {
     if (!this.on) return false;
     if (this.current) {
       this.shown += dt;
-      if (this.current === 'room' || this.shown < PATIENCE) return false;
+      if (this.current === 'platform' || this.current === 'room' || this.shown < PATIENCE) return false;
       return this.did(this.current);
     }
     this.wait -= dt;
