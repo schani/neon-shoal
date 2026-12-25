@@ -88,7 +88,7 @@ export class Figure {
     }
   }
 
-  private material(o: { position: N; normal: N; tall: N; light: (facing: N) => N; veil: N; solid?: N; double?: boolean }): MeshBasicNodeMaterial {
+  private material(o: { position: N; normal: N; tall: N; light: (facing: N) => N; veil: (facing: N) => N; solid?: N; double?: boolean }): MeshBasicNodeMaterial {
     const m = new MeshBasicNodeMaterial();
     m.transparent = true;
     m.depthWrite = false;
@@ -99,11 +99,9 @@ export class Figure {
     if (o.solid) m.maskNode = o.solid;
     m.positionNode = o.position;
     const there: N = depthFade(1.6).mul(this.presence).mul(smoothstep(-0.02, 0.09, o.tall)).toVar();
+    const facing: N = o.normal.normalize().dot((cameraPosition as N).sub(positionWorld).normalize()).abs().clamp(0, 1).toVar();
     const picture: N = F(() => {
       const p: N = positionWorld;
-      const toEye: N = (cameraPosition as N).sub(p).normalize();
-      const n: N = o.normal.normalize();
-      const facing: N = n.dot(toEye).abs().clamp(0, 1).toVar();
       const c: N = o.light(facing).toVar();
       // Haze drifts through the light; the lamps are never quite steady.
       const haze: N = tile(this.noise, p.xz.mul(vec2(0.031, 0.027)).add(p.y.mul(0.023)).add(G.time.mul(vec2(0.006, -0.009)))).r.mul(0.7).add(0.65);
@@ -112,7 +110,7 @@ export class Figure {
       const clear: N = this.fog.transparent(vec3(1), p).sub(this.fog.transparent(vec3(0), p)).x.clamp(0, 1);
       return c.mul(haze).mul(lost.oneMinus()).mul(clear).mul(there).clamp(0, 9);
     })().toVar();
-    m.opacityNode = there.mul(o.veil);
+    m.opacityNode = there.mul(o.veil(facing));
     m.colorNode = picture;
     return m;
   }
@@ -156,7 +154,7 @@ export class Figure {
       normal,
       tall: varying(position.y),
       solid: photo.a.greaterThan(0.45),
-      veil: shell.lessThan(1.5).select(float(0.42), float(0)),
+      veil: (facing) => shell.lessThan(1.5).select(smoothstep(0, 0.35, facing).mul(0.42), float(0)),
       light: (facing) => {
         const seen: N = photo.rgb.toVar();
         const level: N = seen.dot(vec3(0.2126, 0.7152, 0.0722)).pow(0.8).max(0.04).toVar();
@@ -166,8 +164,8 @@ export class Figure {
         const worn: N = uv().x.greaterThan(0.5).select(smoothstep(0.22, 0.12, seen.dot(vec3(0.2126, 0.7152, 0.0722))), float(0)).toVar();
         const crease: N = level.mul(5).add(0.55).clamp(0.7, 1.5);
         const silk: N = this.silk(facing, float(0)).mul(crease).toVar();
-        const picture: N = mix(tint.mul(level).mul(1.9), seen.mul(1.5), 0.35).mul(facing.mul(0.75).add(0.35));
-        const rim: N = mix(tint, vec3(0.7, 0.85, 1.2), 0.4).mul(facing.oneMinus().pow(3)).mul(2.6);
+        const picture: N = mix(tint.mul(level).mul(1.9), seen.mul(1.5), 0.35).mul(facing.mul(0.75).add(0.35)).mul(smoothstep(0, 0.35, facing));
+        const rim: N = mix(tint, vec3(0.7, 0.85, 1.2), 0.4).mul(facing.oneMinus().pow(2.4)).mul(smoothstep(0, 0.4, facing)).mul(3.4);
         return shell.lessThan(0.5).select(mix(within, silk.mul(1.7), worn), shell.lessThan(1.5).select(mix(picture, silk.mul(0.8), worn), rim));
       },
     });
@@ -196,12 +194,12 @@ export class Figure {
     return m;
   }
 
-  /** Light in thin cloth: brightest where it is seen along the cloth. `down` 0 at the waist, 1 at the hem. */
+  /** Light in thin cloth: brightest where it is seen almost along the cloth. `down` 0 at the waist, 1 at the hem. */
   private silk(facing: N, down: N): N {
     const colour: N = mix(this.tint, vec3(0.2, 0.4, 1), down.mul(0.75)).toVar();
     const lamp: N = mix(vec3(1, 0.75, 0.85), colour, 0.65).mul(facing.pow(3)).mul(down.oneMinus().pow(1.5)).mul(0.3);
     const hem: N = smoothstep(0.955, 0.985, down).mul(0.9);
-    return colour.mul(float(0.1).div(facing.max(0.14)).add(hem)).add(lamp);
+    return colour.mul(smoothstep(0, 0.12, facing).mul(0.1).div(facing.max(0.14)).add(hem)).add(lamp);
   }
 
   /** A dress of light, of which both sides show. */
@@ -221,7 +219,7 @@ export class Figure {
       position,
       normal: varying((modelWorldMatrix as N).mul(vec4(normalLocal, 0)).xyz),
       tall: varying(position.y),
-      veil: down.mul(-0.22).add(0.42),
+      veil: () => down.mul(-0.22).add(0.42),
       double: true,
       light: (facing) => this.silk(facing, down),
     });
