@@ -54,9 +54,9 @@ export function vantage(town: Town, formations: readonly Formation[], x: number,
     decks.push({ cell: c, score: charm[c]! * (planted.has(c) ? 0.4 : 1) + room * 0.7 - away / 12 });
   }
   decks.sort((a, b) => b.score - a.score);
-  let best: Spot | null = null;
-  let top = -Infinity;
-  for (const d of decks.slice(0, 40)) {
+  // Cheap questions first; only the most promising views are looked at closely.
+  const views: { at: Point; yaw: number; reach: number; score: number }[] = [];
+  for (const d of decks.slice(0, 24)) {
     const cx = grid.centers[d.cell * 2]!;
     const cz = grid.centers[d.cell * 2 + 1]!;
     const near = stalls.filter((s) => Math.hypot(s.x - cx, s.z - cz) < 12);
@@ -66,12 +66,17 @@ export function vantage(town: Town, formations: readonly Formation[], x: number,
       const yaw = (i / YAWS) * Math.PI * 2;
       const at = planted.has(d.cell) ? backUp(town, middle.x, y, middle.z, yaw) : middle;
       const side = Math.min(reach[(i + 1) % YAWS]!, reach[(i + YAWS - 1) % YAWS]!);
-      const score = d.score + openness(reach[i]!, side) + outlook(town, formations, at, y, yaw, reach[i]!) - railing(town, at, y, yaw) - crowding(near, at, yaw);
-      if (score > top) {
-        top = score;
-        best = { ...at, y, yaw };
-      }
+      views.push({ at, yaw, reach: reach[i]!, score: d.score + openness(reach[i]!, side) - railing(town, at, y, yaw) - crowding(near, at, yaw) });
     }
+  }
+  views.sort((a, b) => b.score - a.score);
+  let best: Spot | null = null;
+  let top = -Infinity;
+  for (const v of views.slice(0, 48)) {
+    const score = v.score + outlook(town, formations, v.at, y, v.yaw, v.reach);
+    if (score <= top) continue;
+    top = score;
+    best = { ...v.at, y, yaw: v.yaw };
   }
   return best;
 }

@@ -183,6 +183,6 @@ export class WalkRig {
     pose.position.set(body.x + cos * sway, this.eye.value + lift + this.dip.step(dt), body.z - sin * sway);
     pose.rotation.setFromEuler(new Euler(pitch, yaw, roll + sway * 0.12, 'YXZ'));
     pose.focus = 14;
-    pose.stop = 1.5;
+    pose.blur = 0.9;
   }
 }
