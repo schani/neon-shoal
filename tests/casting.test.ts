@@ -110,7 +110,7 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
 
   it.each(views)('%s: leaves the camera room', (_, at) => {
     const close = [...Array(9)].map(() => {
-      c.run(1, at);
+      c.run(3, at);
       const near = c.seen(at).map((i) => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]));
       expect(Math.min(...near)).toBeGreaterThan(1.3);
       expect(near.filter((d) => d < 2).length).toBeLessThanOrEqual(1);
