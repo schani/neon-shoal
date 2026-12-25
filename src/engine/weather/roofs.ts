@@ -1,5 +1,5 @@
 import { DataTexture, NearestFilter, RedFormat, UnsignedByteType } from 'three/webgpu';
-import { float, texture, uniform } from 'three/tsl';
+import { float, texture, uniform, vec2 } from 'three/tsl';
 import type { N } from '../nodes';
 import { MAP_SPAN, mapUv } from '../water/shore';
 
@@ -26,5 +26,12 @@ export class Roofs {
   at(xz: N): N {
     const b: N = (texture(this.map, mapUv(xz)) as N).level(0).r;
     return b.greaterThan(0.5 / 255).and(xz.abs().x.max(xz.abs().y).lessThan(MAP_SPAN / 2)).select(b.mul(this.step).add(this.base), float(0));
+  }
+
+  /** 1 where rain reaches a surface, 0 under a roof. */
+  open(at: N, normal: N): N {
+    const ahead: N = at.xz.add(normal.xz.mul(0.45)).toVar();
+    const free = (x: number, z: number): N => this.at(ahead.add(vec2(x, z))).lessThan(at.y.add(0.7)).select(float(0.25), float(0));
+    return free(0.3, 0.1).add(free(-0.1, 0.3)).add(free(-0.3, -0.1)).add(free(0.1, -0.3));
   }
 }

@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoofCtx, RoomCtx } from '../../context';
-import { at, bench, centreFrame, edgeOut, waterTank } from '../common';
+import { at, bench, bulb, centreFrame, edgeOut, tubeLight, waterTank } from '../common';
 import { band, mix, patch, type Patch } from '../vapor/outline';
 import { growLight, hasFig, isCanopy, paneTint, STEEL, timber } from './facade';
 import { BLOOMS, bush, crown, fern, flower, grassTuft, green, hedgeRow, leafCard, leafSurface, mushroomPatch, smallTree, trunk, vineCurtain } from './plants';
@@ -143,7 +143,7 @@ function growRoom(w: MeshWriter, c: RoofCtx, q: readonly number[], glow: number)
     w.stream('core').surface(Mat.neon, glow, { glow: 0.44 }).box(-a, 1.86, z - 0.07, a, 1.96, z + 0.07, '');
   }
   if (seed < 0.4) smallTree(w, 0, 0, 0, seed, 0.75);
-  w.emit(0, 1.5, 0, glow, 7);
+  bulb(w, 0, 1.75, 0, glow, 420, { w: 1 });
 }
 
 /** Ribbed dome over a garden, for a roof that stands alone. */
@@ -193,7 +193,7 @@ function dome(w: MeshWriter, c: RoofCtx): void {
     else fern(w, Math.cos(a) * d, 0.3, Math.sin(a) * d, c.rnd(83 + i), 1);
   }
   w.stream('core').surface(Mat.neon, glow, { glow: 0.42 }).cylinder(0, lift + r * 0.98, 0, lift + r * 1.03, 0.34, 0.34, 8, 'both');
-  w.emit(0, 1.8, 0, glow, 7);
+  bulb(w, 0, 1.8, 0, glow, 420, { w: 0.7 });
 }
 
 /** Raised lawn that flows across joined roofs, with whatever wants to live on it. */
@@ -241,7 +241,8 @@ function meadow(w: MeshWriter, c: RoofCtx): void {
 function glowJar(w: MeshWriter, x: number, y: number, z: number, color: number): void {
   w.stream('detail').surface(Mat.neon, color, { glow: 0.3 }).cylinder(x, y + 0.08, z, y + 0.36, 0.13, 0.13, 7, 'none');
   w.surface(Mat.wood, 0x6a5038).cylinder(x, y, z, y + 0.08, 0.16, 0.16, 7, 'none').cylinder(x, y + 0.36, z, y + 0.44, 0.17, 0.12, 7, 'top');
-  w.emit(x, y + 0.6, z, color, 3.5).anchor('lamp', x, y + 0.3, z, 0.5, color);
+  bulb(w, x, y + 0.24, z, color, 60, { w: 0.26 });
+  w.anchor('lamp', x, y + 0.3, z, 0.5, color);
 }
 
 function beehives(w: MeshWriter, c: RoofCtx, hx: number, hz: number): void {
@@ -283,7 +284,7 @@ function farm(w: MeshWriter, c: RoofCtx): void {
     const z = ((rows - 1) / 2) * 1.45;
     w.stream('detail').surface(Mat.metal, STEEL).box(-a, 0.3, z - 0.03, -a + 0.06, 1.75, z + 0.03, 'b').box(a - 0.06, 0.3, z - 0.03, a, 1.75, z + 0.03, 'b').box(-a, 1.7, z - 0.04, a, 1.78, z + 0.04, '');
     w.surface(Mat.neon, growLight(c), { glow: 0.42 }).box(-a + 0.1, 1.62, z - 0.05, a - 0.1, 1.7, z + 0.05, 't');
-    w.emit(0, 1.4, z, growLight(c), 3.5);
+    tubeLight(w, [-a + 0.1, 1.62, z], [a - 0.1, 1.62, z], growLight(c), 0.42, 0.1);
   } else glowJar(w, a - 0.2, 0.32, ((rows - 1) / 2) * 1.45, 0xffc070);
 }
 
@@ -312,7 +313,8 @@ function turbine(w: MeshWriter, c: RoofCtx): void {
     for (const k of [1, 5]) w.tube([[0, inner[k]![1], 0], inner[k]!], 0.035, 3);
   }
   w.surface(Mat.neon, c.swatch.neon, { glow: 0.4 }).cylinder(0, h, 0, h + 0.2, 0.1, 0.05, 6, 'top');
-  w.emit(0, h, 0, c.swatch.neon, 2.5).anchor('perch', 0, h + 0.2, 0);
+  bulb(w, 0, h + 0.1, 0, c.swatch.neon, 70);
+  w.anchor('perch', 0, h + 0.2, 0);
   for (let i = 0; i < 6; i++) {
     const a = i * 1.05 + c.rnd(190);
     const d = 1.5 + 0.5 * c.rnd(191 + i);
@@ -348,6 +350,6 @@ function bigTree(w: MeshWriter, c: RoofCtx): void {
     w.surface(Mat.wood, 0x3a3026).box(x - 0.02, y, z - 0.02, x + 0.02, ty + 0.7 * s, z + 0.02, 'tb');
     w.surface(Mat.neon, glow, { glow: 0.3 }).cylinder(x, y - 0.26, z, y, 0.13, 0.09, 6, 'both');
   }
-  w.emit(0, 1.7, 0, glow, 4);
+  bulb(w, 0, 1.7, 0, glow, 160, { w: 1.2 });
   for (let i = 0; i < 4; i++) fern(w, Math.cos(i * 1.6 + 1) * 1.2, 0.2, Math.sin(i * 1.6 + 1) * 1.2, c.rnd(210 + i), 1.1);
 }

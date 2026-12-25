@@ -14,14 +14,15 @@
  * Without BC support the same data lands in RGBA8.
  *
  * In TSL: `texture(albedo.map, uv).depth(layer)`. In wgslFn: pass `texture(albedo.map)` twice, for a
- * `texture_2d_array<f32>` and its `sampler` parameter. The sampler repeats, trilinear, anisotropic.
+ * `texture_2d_array<f32>` and its `sampler` parameter. The sampler repeats, trilinear, anisotropic. A shader has only 16
+ * samplers, so give one array its own and mark the others `bare: true`: pass those once, and sample them with the first one's.
  *
  * `load()` resolves when the first tier is in; `full` follows by itself once every `small` in the game is in. Lower
  * `priority` numbers go first. `small` may be any size (256 or 512 is typical), it is enlarged to fill the layer.
  * `full` should have the array's size. `planes: n` means that the picture holds n greyscale channels side by side
  * (width = n × height), which keeps normals and masks clear of chroma subsampling: `cwebp` them like any photograph.
  */
-import { ExternalTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, type WebGPURenderer } from 'three/webgpu';
+import { ExternalTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RepeatWrapping, type WebGPURenderer } from 'three/webgpu';
 import { gpuDevice } from '../materials/bake';
 import { arrayFormat, BlockEncoder, layerBytes, type TextureKind } from './blockEncoder';
 
@@ -37,6 +38,8 @@ export interface TextureArrayOptions {
   anisotropy?: number;
   /** v = 0 at the bottom of the picture. */
   flipY?: boolean;
+  /** Bind no sampler for this array; the shader uses another one's. */
+  bare?: boolean;
   /** Alpha is a cut-out: mips keep its coverage and take their colour from opaque texels. */
   cutout?: boolean;
 }
@@ -54,7 +57,7 @@ export class TextureArray {
   private readonly loader: Loader;
   private readonly options: Required<Pick<TextureArrayOptions, 'kind' | 'planes' | 'flipY' | 'cutout'>>;
 
-  constructor(renderer: WebGPURenderer, { label, kind, size, layers, planes = 1, anisotropy = 8, flipY = false, cutout = false }: TextureArrayOptions) {
+  constructor(renderer: WebGPURenderer, { label, kind, size, layers, planes = 1, anisotropy = 8, flipY = false, cutout = false, bare = false }: TextureArrayOptions) {
     const device = gpuDevice(renderer);
     this.gpu = device.createTexture({
       label,
@@ -68,8 +71,9 @@ export class TextureArray {
     this.loader = Loader.of(device);
     this.map = new ExternalTexture(this.gpu as never);
     Object.assign(this.map, { isArrayTexture: true, name: label });
-    this.map.minFilter = LinearMipmapLinearFilter;
-    this.map.magFilter = LinearFilter;
+    // three.js leaves out the sampler of a texture without filtering.
+    this.map.minFilter = bare ? NearestFilter : LinearMipmapLinearFilter;
+    this.map.magFilter = bare ? NearestFilter : LinearFilter;
     this.map.wrapS = this.map.wrapT = RepeatWrapping;
     this.map.anisotropy = anisotropy;
   }

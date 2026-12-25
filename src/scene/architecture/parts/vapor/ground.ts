@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { DeckCtx, QuayCtx, RoomCtx, UnderCtx } from '../../context';
-import { edgeOut } from '../common';
+import { bulb, edgeOut, tubeLight } from '../common';
 import { bush, flower } from '../canopy/plants';
 import { isVapor, ROUND } from './facade';
 import { band, capEnd, edgePath, enter, mix, nextAlong, patch, roundedFoot, sweep } from './outline';
@@ -106,7 +106,7 @@ export function quay(w: MeshWriter, c: QuayCtx): void {
   for (const end of [0, 1] as const) if (!isVapor(c, nextAlong(c, c.wall.edge, end === 1), 0)) capEnd(w, p, cap, end);
   w.surface(Mat.neon, swatch.neon, { glow: 0.36 });
   sweep(w, p, [h - 0.5, 0.05, h - 0.475, 0.14, h - 0.385, 0.14, h - 0.36, 0.05]);
-  w.emit((p.x0 + p.x1) / 2, h - 0.6, 0.7, swatch.neon, 3);
+  tubeLight(w, [p.x0, h - 0.43, 0.15], [p.x1, h - 0.43, 0.15], swatch.neon, 0.36, 0.1);
   if (c.rnd(60 + c.wall.edge) < 0.3) {
     const m = (p.x0 + p.x1) / 2;
     w.stream('detail').surface(Mat.metal, 0xe8ecec, { wear: 0.5 });
@@ -138,7 +138,7 @@ export function soffit(w: MeshWriter, c: UnderCtx): void {
   w.surface(Mat.neon, swatch.neon2, { glow: 0.34 });
   band(w, e.q, g.q, c.y - 0.03, false);
   w.frame(c.cx, c.y, c.cz);
-  w.emit(0, -1, 0, swatch.neon, 5);
+  bulb(w, 0, -0.4, 0, swatch.neon, 220, { w: 1 });
   for (let k = 0; k < 4; k++) {
     const n = town.neighbor(c.cell, k);
     if (!town.has(n, level) || !town.has(n, level - 1)) continue;
