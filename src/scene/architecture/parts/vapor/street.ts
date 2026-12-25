@@ -224,7 +224,7 @@ function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: n
     w.stream('core').surface(Mat.shopWindow, k.steel, { seed, wear: 0.7 });
     sheetAlong(w, q, 0.48, 2.45, -0.14);
     frame(w, k, q, 0.48, 2.45, -0.14, 0.06);
-    if (open) face(w, from, 0.6, end, 2.4, 0.03, 0xffd0a0, 0.17, 0.5, { shadow: 0.5 });
+    if (open && end > from) face(w, from, 0.6, end, 2.4, 0.03, 0xffd0a0, 0.17, 0.5, { shadow: 0.5 });
   });
   hole(m - 0.5, m + 0.5, 0, 2.2, 0.2, () => {
     w.stream('core').surface(Mat.shopWindow, k.steel, { seed: seed * 0.98, wear: 0.8 }).rect(m - 0.5, 0.04, m + 0.5, 2.2, -0.18, [0, 0, 1, 1]);
