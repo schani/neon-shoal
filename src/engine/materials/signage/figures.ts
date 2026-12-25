@@ -92,6 +92,8 @@ const APART = 100;
 const SIGN = 1.2;
 /** Signs remembered: more than hang in view of one another. */
 const KNOWN = 90;
+/** All signs are taken down: another town is built. */
+export const forgetNeon = (): void => void showing.splice(0);
 
 /**
  * Drawing for the sign at x, z out of `choice`, best first by `suits`: never one that hangs less than 100 m away. A place keeps its own.

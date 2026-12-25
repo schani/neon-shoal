@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
-import { NEON_FIGURES, NEON_WORDS, neonAt } from '../src/engine';
+import { forgetNeon, NEON_FIGURES, NEON_WORDS, neonAt } from '../src/engine';
 
 it('hangs no neon drawing twice within 100 m, and leaves what hangs', () => {
   const choice = [...NEON_FIGURES, ...NEON_WORDS];
   const spots = Array.from({ length: 60 }, (_, i) => [(i % 10) * 25, Math.floor(i / 10) * 25] as const);
   const hang = () => spots.map(([x, z]) => neonAt(x, z, choice, () => 1));
+  forgetNeon();
   const names = hang();
   expect(names.filter(Boolean).length).toBeGreaterThan(50);
   names.forEach((a, i) =>
