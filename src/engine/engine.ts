@@ -259,11 +259,12 @@ export class Engine {
     }
     this.env.jumped = false;
     this.sun.position.copy(G.sunDir.value).multiplyScalar(350);
+    // Before the light, which looks at the clouds.
+    this.sky.update(dt);
     this.fieldLens.update(dt);
     this.lights.update(dt, this.camera);
     this.gi.update(dt);
     this.fog.update(dt, this.camera);
-    this.sky.update(dt);
     this.water.update(dt);
     this.weather.update(dt, this.camera);
     this.fleet.update(this.camera, this.renderer.domElement.height);

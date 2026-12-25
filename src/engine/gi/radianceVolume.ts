@@ -131,6 +131,8 @@ export class RadianceVolume {
   /** The time of day jumps: light everything anew with the next frame. */
   renew(): void {
     this.stale.fill(1);
+    // Even a hundredth of noon would outshine the night.
+    this.lastRun.fill(-1e3);
     this.fresh = Array.from(this.stale.keys());
   }
 

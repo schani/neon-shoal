@@ -170,7 +170,7 @@ export class Environment {
     G.fogDensity.value = m.fog * G.lens.value * MathUtils.lerp((1 - 0.65 * (1 - night)) * MathUtils.lerp(0.4, 1, G.street.value), 1, thick);
     const clean = (1 - m.haze) ** 3;
     SKY.aerial.value = 0.003 * (1 - night * night) * clean;
-    SKY.murk.value = MathUtils.lerp(0.008 * clean, 0.012 * (1 - thick), night * night);
+    SKY.murk.value = MathUtils.lerp(0.008 * clean, 0.026 * (1 - thick), night * night);
     dust.copy(DUST_DUSK).lerp(DUST_NIGHT, Math.max(G.street.value, MathUtils.smoothstep(night, 0.7, 0.95))).lerp(DUST_DAY, 1 - night).multiplyScalar(mean);
     horizon.lerp(dust, thick * 0.85);
     zenith.lerp(dust.multiply(ASH), thick * 0.8);
