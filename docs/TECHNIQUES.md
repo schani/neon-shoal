@@ -260,8 +260,8 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Procedural Animation | yes | [animalPoses.ts](../src/engine/actors/animalPoses.ts), [poser.ts](../src/engine/actors/people/poser.ts) | Cats, dog, birds; breathing, glances |
 | Additive Animation | yes | [poser.ts](../src/engine/actors/people/poser.ts) | Lean, stoop, glance over any clip |
 | Ragdoll<br>Physical Animation | no |  | Nobody is knocked about |
-| Cloth Simulation | no | [poser.ts](../src/engine/actors/people/poser.ts) | Hems follow thighs and wind by formula |
-| Hair / Groom | partly | [material.ts](../src/engine/actors/people/material.ts) | Hair cards with anisotropic shine |
+| Cloth Simulation | partly | [drape.mjs](../tools/assets/people/drape.mjs), [poser.ts](../src/engine/actors/people/poser.ts) | Folds of coats simulated once; hems follow thighs and wind by formula |
+| Hair / Groom | partly | [hair.mjs](../tools/assets/people/hair.mjs), [material.ts](../src/engine/actors/people/material.ts) | Cards and shells of strands with anisotropic shine |
 | Strand Hair | no |  | Too costly for a crowd |
 | Facial Animation | yes | [poser.ts](../src/engine/actors/people/poser.ts) | Blinks, jaw, eye darts |
 | Blend Shapes / Morph Targets | no |  | Bones move the face |
