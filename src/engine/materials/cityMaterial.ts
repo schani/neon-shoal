@@ -1,4 +1,4 @@
-import { AdditiveBlending, CustomBlending, DoubleSide, MeshBasicNodeMaterial, MeshStandardNodeMaterial, type NodeMaterial } from 'three/webgpu';
+import { AdditiveBlending, CustomBlending, DoubleSide, MeshBasicNodeMaterial, type NodeMaterial } from 'three/webgpu';
 import {
   attribute,
   bool,
@@ -9,13 +9,11 @@ import {
   float,
   Fn,
   interleavedGradientNoise,
-  metalness,
   normalWorldGeometry,
   positionLocal,
   positionView,
   positionWorld,
   property,
-  roughness,
   screenCoordinate,
   sin,
   texture,
@@ -32,10 +30,10 @@ import { G } from '../globals';
 import type { N } from '../nodes';
 import type { Roofs } from '../weather/roofs';
 import { ArtAtlases } from './atlases';
-import { CityLighting, type SurfaceVars } from './cityLighting';
 import type { FieldLens } from './fieldLens';
 import { LeafTextures } from './leaves';
 import { SurfaceLibrary } from './library';
+import { SurfaceMaterial, surfaceVars } from './lit';
 import type { PartAnim } from './partAnim';
 import { WindowTextures } from './windows/windowTextures';
 import { citySurface, decalSurface, foliageMask, foliageSurface, holoGlow } from './wgsl/city';
@@ -53,24 +51,6 @@ export interface CityMaterials {
   streams: Record<Stream, NodeMaterial>;
   /** Resolves when textures and signs are drawn. */
   ready: Promise<void>;
-}
-
-class SurfaceMaterial extends MeshStandardNodeMaterial {
-  constructor(
-    private readonly surface: SurfaceVars,
-    private readonly gi: RadianceVolume,
-  ) {
-    super();
-  }
-
-  override setupLightingModel(): never {
-    return new CityLighting(this.surface, this.gi) as never;
-  }
-
-  override setupVariants(): void {
-    (metalness as N).assign(this.surface.metal);
-    (roughness as N).assign(this.surface.rough);
-  }
 }
 
 /** One material per MeshWriter stream. All surfaces of the city share them. */
@@ -99,15 +79,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const solid = (stream: 'core' | 'detail' | 'foliage' | 'decal'): NodeMaterial => {
     const foliage = stream === 'foliage';
     const decal = stream === 'decal';
-    const s: SurfaceVars = {
-      albedo: property('vec3', 'sAlbedo'),
-      metal: property('float', 'sMetal'),
-      normal: property('vec3', 'sNormal'),
-      rough: property('float', 'sRough'),
-      ao: property('float', 'sAo'),
-      f0: property('vec3', 'sF0'),
-      soft: property('float', 'sSoft'),
-    };
+    const s = surfaceVars();
     const glow: N = property('vec3', 'sGlow');
     const m = new SurfaceMaterial(s, gi);
     const state = lens.state();
