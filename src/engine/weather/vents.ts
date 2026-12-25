@@ -137,16 +137,17 @@ export class Vents {
     for (const v of vents) total += PUFFS[v.kind];
     const share = Math.min(1, MAX / Math.max(1, total));
     let n = 0;
-    vents.forEach((v, i) => {
+    for (const v of vents) {
+      const own = Math.sin(v.x * 12.9898 + v.y * 4.1414 + v.z * 78.233) * 43758.5453;
       tint.set(v.color);
       const puffs = Math.max(1, Math.floor(PUFFS[v.kind] * share));
       for (let k = 0; k < puffs && n < MAX; k++, n++) {
         this.place.setXYZW(n, v.x, v.y, v.z, v.size);
         // Even spacing in time within a source, unrelated clocks between sources.
-        const seed = ((k / puffs) * (1 / 13.7) + ((i * 0.61803) % 1) * 0.9) % 0.98;
+        const seed = ((k / puffs) * (1 / 13.7) + (own - Math.floor(own)) * 0.9) % 0.98;
         this.look.setXYZW(n, tint.r, tint.g, tint.b, ID[v.kind] + seed);
       }
-    });
+    }
     this.geometry.instanceCount = n;
     this.mesh.visible = n > 0;
     this.place.needsUpdate = this.look.needsUpdate = true;

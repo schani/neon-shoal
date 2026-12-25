@@ -222,6 +222,8 @@ type Row3 = [number, number, number, number, number, number, number, number, num
 const DECAL_LIFT = 0.004;
 /** The same for goods a few centimetres wide. */
 const PRINT_LIFT = 0.0012;
+/** Square metres that nobody sees. */
+const SLIVER = 1e-9;
 const basis = new Matrix4();
 const turn = new Quaternion();
 /** Narrow wooden faces are single timbers, not boarding. */
@@ -511,7 +513,13 @@ export class MeshWriter {
     let nx = e1[1] * e2[2] - e1[2] * e2[1];
     let ny = e1[2] * e2[0] - e1[0] * e2[2];
     let nz = e1[0] * e2[1] - e1[1] * e2[0];
-    const l = Math.hypot(nx, ny, nz) || 1;
+    let l = Math.hypot(nx, ny, nz);
+    if (l < SLIVER) {
+      // Two corners in one place leave a triangle, whose plane shows at the corner across.
+      [nx, ny, nz] = cross([d[0] - c[0], d[1] - c[1], d[2] - c[2]], [b[0] - c[0], b[1] - c[1], b[2] - c[2]]);
+      l = Math.hypot(nx, ny, nz);
+      if (l < SLIVER) return this;
+    }
     nx /= l;
     ny /= l;
     nz /= l;

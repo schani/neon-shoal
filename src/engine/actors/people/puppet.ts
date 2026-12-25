@@ -88,7 +88,7 @@ export class Puppet {
     // Gaits meet in step.
     const inStep = from.speed > 0 && to.speed > 0;
     this.b = { clip, frame: inStep ? (this.b.frame / from.count) * to.count : (this.seed * 541) % to.count };
-    this.mix = this.mix > 0.5 ? 0 : 1 - this.mix;
+    this.mix = 0;
   }
 
   /** What the hands do from now on (see Hold), and the clip for those that follow one. */

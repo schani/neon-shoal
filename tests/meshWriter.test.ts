@@ -28,3 +28,15 @@ it('closes rounded shapes and turns their faces outwards', () => {
   // Ends and back stay open: a moulding is laid against a wall.
   expect(volume((w) => w.trim(0, 2, [[0, 0], [0.1, 0], [0.1, 0.2], [0, 0.2]]))).toBeGreaterThan(0);
 });
+
+it('gives every corner of a quad its normal, also where two corners meet', () => {
+  const [a, b, c, d] = [[0, 0, 0], [1, 0, 0], [1, 0, -1], [0, 0, -1]] as [number, number, number][];
+  const up = 127 << 8;
+  const normals = (...corners: [number, number, number][]) => {
+    const w = new MeshWriter();
+    w.quad(...(corners as [typeof a, typeof a, typeof a, typeof a]));
+    return [...(w.finish().chunks.core?.normal ?? [])].map((n) => n & 0xffffff);
+  };
+  for (const corners of [[a, b, c, d], [a, a, c, d], [a, b, b, d], [a, b, c, c], [a, b, c, a]]) expect(normals(...(corners as typeof a[]))).toEqual([up, up, up, up]);
+  expect(normals(a, b, a, b)).toEqual([]);
+});

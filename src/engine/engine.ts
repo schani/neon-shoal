@@ -243,10 +243,11 @@ export class Engine {
   private async compile(onProgress: (progress: number) => void): Promise<void> {
     await Promise.all(this.meshes);
     const { heard, stop } = patience(COMPILE, this.silent);
-    await this.pipeline.compile((done, total) => {
+    const frames = this.pipeline.compile((done, total) => {
       heard();
       onProgress(done / total);
-    }).finally(stop);
+    });
+    await Promise.all([frames, this.water.compile()]).finally(stop);
   }
 
   /** A still is being exposed and the live view holds. */

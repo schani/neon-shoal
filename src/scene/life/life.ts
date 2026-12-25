@@ -1,4 +1,4 @@
-import { ContactShadows, type Emitter, type Engine, type Light, View } from '../../engine';
+import { CAST, ContactShadows, type Emitter, type Engine, type Light, View, WALKERS } from '../../engine';
 import type { Formation, Town } from '../../model';
 import type { Ground } from '../architecture/streetPlan';
 import type { Folk } from '../voices';
@@ -57,7 +57,7 @@ export class Life {
     ground: Ground,
   ) {
     this.world = new World(town, ground);
-    this.contact = new ContactShadows(engine.scene, 1536);
+    this.contact = new ContactShadows(engine.scene, CAST + WALKERS + 512);
     this.people = new People(engine, this.world, (to) => this.boats.bring(this.world.landings, to));
     this.chart = new Chart(town);
     this.traffic = new Traffic(engine, this.chart);

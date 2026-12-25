@@ -278,6 +278,10 @@ export class Water {
     return this.waves.heightAt(x, z);
   }
 
+  compile(): Promise<void> {
+    return this.mirror.compile();
+  }
+
   update(dt: number): void {
     const { camera } = this;
     this.view.value = 2 * Math.tan((camera.fov * Math.PI) / 360);
