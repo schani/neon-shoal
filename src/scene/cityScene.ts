@@ -229,6 +229,11 @@ export class CityScene {
     return !this.arriving.length && !this.unsettled;
   }
 
+  /** Some of the town is not drawn, because the graphics chip cannot hold more. */
+  get full(): boolean {
+    return this.engine.geometry.full;
+  }
+
   get mode(): CameraMode {
     return this.cameraMode;
   }

@@ -6,6 +6,8 @@ export class GrowBuffer {
   buffer: GPUBuffer;
   /** Called when `buffer` was replaced. */
   onGrow: () => void = () => {};
+  /** Bytes this GPU can bind at once. */
+  readonly limit: number;
   private readonly batch = new Uint8Array(BATCH);
   private from = 0;
   private filled = 0;
@@ -16,6 +18,9 @@ export class GrowBuffer {
     private readonly usage: GPUBufferUsageFlags,
     size: number,
   ) {
+    const { maxBufferSize, maxStorageBufferBindingSize } = device.limits;
+    const most = usage & GPUBufferUsage.STORAGE ? Math.min(maxBufferSize, maxStorageBufferBindingSize) : maxBufferSize;
+    this.limit = most - (most % 256);
     this.buffer = this.create(size);
   }
 
@@ -42,7 +47,7 @@ export class GrowBuffer {
   reserve(size: number): void {
     const old = this.buffer;
     if (size <= old.size) return;
-    this.buffer = this.create(Math.max(size, old.size * 1.2));
+    this.buffer = this.create(Math.max(size, Math.min(this.limit, old.size * 1.2)));
     const encoder = this.device.createCommandEncoder({ label: `${this.label} grows` });
     encoder.copyBufferToBuffer(old, 0, this.buffer, 0, old.size);
     this.device.queue.submit([encoder.finish()]);
