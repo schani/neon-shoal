@@ -74,16 +74,6 @@ export interface Place {
   cell: number;
 }
 
-/** What the inhabitants may tell about themselves. */
-interface Company {
-  /** Feet and paws on the ground. */
-  treads?(): readonly unknown[];
-}
-interface Treadable {
-  /** Grass bends where someone walks. */
-  tread?(treads: readonly unknown[]): void;
-}
-
 /** The town made visible and audible. The game layer talks only to this. */
 export class CityScene {
   readonly orbit: OrbitRig;
@@ -438,9 +428,9 @@ export class CityScene {
     }
     const { walk } = this;
     const visitor = this.cameraMode === 'walk' ? { x: walk.position.x, y: walk.position.y, z: walk.position.z, yaw: walk.yaw, sitting: walk.sitting } : null;
-    const life = this.life as Life & Company;
+    const { life } = this;
     life.update(world, visitor);
-    (this.formationView as FormationView & Treadable).tread?.(life.treads?.() ?? []);
+    this.formationView.tread(life.treads);
     this.ghost.update(dt);
     this.pings.update(dt);
     this.site.update(world);
