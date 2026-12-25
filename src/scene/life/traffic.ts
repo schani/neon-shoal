@@ -102,7 +102,7 @@ export class Traffic {
 
   private *plan(tier: number): Generator<void, void> {
     const { chart } = this;
-    const count = [0, 0, 1, 2, 3][tier]!;
+    const count = [0, 1, 1, 2, 3][tier]!;
     const next: Lane[] = [];
     const rng = new Rng(17);
     const tall = Math.max(16, chart.height);
@@ -192,7 +192,7 @@ export class Traffic {
     if (this.planning?.next().done) this.planning = null;
     const { cars, lanes, rng, engine } = this;
     const share = G.hour.value > 1.5 && G.hour.value < 5.5 ? 0.5 : 1;
-    const goal = Math.min(MAX - 3, Math.round(lanes.length * [0, 0, 3, 4, 5][tier]! * share));
+    const goal = Math.min(MAX - 3, Math.round(lanes.length * [0, 1, 3, 4, 5][tier]! * share));
     const pads = this.pads.slice(0, 3);
     if (lanes.length) {
       if (cars.length < goal + pads.length && rng.chance(dt * 1.5)) this.add(rng.int(lanes.length), null);
