@@ -126,13 +126,14 @@ export async function bakeBody(dir, name) {
   const lods = LEVELS.map(([solid, hair, weights]) => {
     const cards = simplify(tris[1], hair, pos, nrm, uv);
     if (!weights) return [Uint32Array.from(tris[0]), cards];
-    const s = settle({ pos, nrm, uv, part: V.part }, tris[0], solid, weights, 1.4);
+    const s = settle({ pos, nrm, uv, part: V.part, kind: region.of }, tris[0], solid, weights, 1.4);
     const base = mesh.part.length;
     for (const k of ['pos', 'nrm', 'uv']) for (const v of s[k]) mesh[k].push(v);
     for (const v of s.from) {
       for (const k of ['bone', 'weight']) mesh[k].push(...V[k].slice(v * 4, v * 4 + 4));
-      for (const [k, from] of [['part', V.part], ['region', region.of], ['ao', ao]]) mesh[k].push(from[v]);
+      for (const [k, from] of [['part', V.part], ['ao', ao]]) mesh[k].push(from[v]);
     }
+    mesh.region.push(...s.kind);
     return [Uint32Array.from(s.tris, (v) => v + base), cards];
   });
   mesh.shell = new Array(mesh.part.length).fill(0);

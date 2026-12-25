@@ -192,7 +192,7 @@ export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
       o.fill = INSTEAD[Math.floor(hash(c.cell * 4 + e, level, 3580 + i, 61) * INSTEAD.length)]!;
       o.deep = DEEP[o.fill];
     });
-  settle(out, a, b, 0.55, level + Math.floor(k.rnd(131) * 5), Math.floor(k.rnd(132) * 4), (i, n) => hash(c.cell * 4 + e, level, 3600 + i * 8 + n, 61));
+  settle(out, a, b, 0.75, level + Math.floor(k.rnd(131) * 7), c.building.family(6), (i, n) => hash(c.cell * 4 + e, level, 3600 + i * 8 + n, 61));
   gather(out);
   const [only] = out.units;
   if (only && out.units.length === 1 && !only.up && !only.down && only.u0 >= a && !out.bows.length && !out.balconies.some((o) => o.along || o.u1 - o.u0 > 3.4)) {
@@ -222,9 +222,13 @@ function element(p: Storey, c: WallCtx, k: Look, s: Slice<Built>, f: Tall<Built>
       const t = f.r(101);
       if (f.what === 'shaft') p.features.push({ kind: 'stairs', x0, x1, from: f.from, to: f.to });
       if (f.what !== 'slot' && !k.blocks && t < 0.45) {
-        // A window to every landing.
-        const y0 = 0.35 + 0.9 * own(5);
-        return void p.units.push(unit(weave<Fill>([['sash', 2], ['bath', 2], ['louvre', 1]], 1, level, (_, l) => own(7, l))[0]!, x0, x1, y0, Math.min(h - 0.35, y0 + 0.8 + 1.1 * own(6))));
+        // A window to most landings, to one side or the other as the flights turn.
+        const what = weave<Fill | null>([['sash', 2], ['bath', 2], ['louvre', 1], ['bricked', 0.7], [null, 1.2]], 1, level, (_, l) => own(7, l))[0]!;
+        if (!what) return;
+        const wide = Math.min(x1 - x0, 0.5 + 0.5 * f.r(112) + 0.5 * own(8));
+        const at = (x1 - x0 - wide) * (level % 2 ? 0.3 * own(9) : 1 - 0.3 * own(9));
+        const y0 = 0.35 + 1.1 * own(5);
+        return void p.units.push(unit(what, x0 + at, x0 + at + wide, y0, Math.min(h - 0.35, y0 + 0.7 + 1.3 * own(6))));
       }
       const fill: Fill = f.what === 'slot' ? 'slot' : k.blocks && t < 0.6 ? 'blocks' : f.what === 'shaft' && t < 0.75 ? 'screen' : 'slot';
       const [y0, y1] = [f.y0, up ? h : Math.min(f.y1, h - 0.35)];
@@ -296,23 +300,26 @@ function gather(p: Storey): void {
 }
 
 /** Sills and heads of the windows on a narrow wall. */
-const BANDS = [[0.4, 2.1], [1.55, 2.8], [0.95, 1.95], [0.6, 2.7], [1.3, 2.35]] as const;
+const BANDS = [[0.4, 2.1], [1.6, 2.8], [0.95, 1.9], [0.5, 2.75], [1.25, 2.3], [0.35, 1.45], [1, 2.65]] as const;
 /** How far along the wall they move from one storey to the next. */
-const DRIFTS = [0.618, 0.414, 0.268, 0.732] as const;
+const DRIFTS = [0.618, 0.414, 0.268, 0.732, 0.54, 0.35] as const;
 
 /**
  * Flats that had their windows made another size and height: `share` of them. On a narrow wall, where they stand one above the other,
- * all of them; `turn` counts its storeys, and `way`, 0 to 3, is the order this wall has them in.
+ * all of them; `turn` counts its storeys, and `way`, 0 to 5, is the order this house has them in: no two orders have two storeys running in common.
  */
 function settle(p: Storey, a: number, b: number, share: number, turn: number, way: number, r: (i: number, n: number) => number): void {
   const narrow = b - a < 6;
+  const inRow = (o: Unit): boolean => o.by?.kind === 'pane' || o.by?.kind === 'glass';
+  // Of a band of glass, somebody has walled up and plastered over a part.
+  if (p.units.filter(inRow).length > 1) p.units = p.units.filter((o, i) => !inRow(o) || r(i, 5) > 0.24);
   p.units.forEach((o, i) => {
-    const row = o.by?.kind === 'pane' || o.by?.kind === 'glass';
+    const row = inRow(o);
     if (((!narrow || row) && r(i, 4) >= share) || !o.by || o.up || o.down || o.u0 < a || !['sash', 'bath', 'blocks', 'bricked', 'boarded', 'louvre', 'sheet', 'screen'].includes(o.fill)) return;
     const [lo, hi] = [Math.max(a, (p.units[i - 1]?.u1 ?? a) + 0.15), Math.min(b, (p.units[i + 1]?.u0 ?? b) - 0.15)];
     if (p.bows.some((t) => t.x0 < o.u1 && t.x1 > o.u0) || p.balconies.some((t) => t.u0 < hi && t.u1 > lo)) return;
     const wide = Math.min(hi - lo, Math.max(0.5, (o.u1 - o.u0) * (0.6 + 0.9 * r(i, 0))));
-    const band = narrow && !row ? BANDS[(turn * (way + 1) + i * 2) % 5]! : null;
+    const band = narrow && !row ? BANDS[(turn * (way + 1) + i * 2) % 7]! : null;
     const u0 = band ? lo + (hi - wide - lo) * ((turn * DRIFTS[way]! + r(i, 1) * 0.3) % 1) : Math.max(lo, Math.min(hi - wide, o.u0 + (r(i, 1) - 0.5) * 0.7));
     const y0 = band ? band[0] + 0.2 * (r(i, 2) - 0.5) : Math.max(0.35, Math.min(1.7, o.y0 + (r(i, 2) - 0.5) * 0.8));
     const y1 = band ? band[1] - 0.2 * r(i, 3) : Math.max(y0 + 0.55, Math.min(2.8, o.y1 + (r(i, 3) - 0.5) * 0.5));
@@ -476,17 +483,21 @@ function signOf(c: WallCtx, k: Look, a: number, b: number): Feature | null {
   return from > 2 && far - near > wide + 0.7 && level >= from && level <= to ? { kind: 'name', x0, x1: x0 + wide, from, to } : null;
 }
 
-/** Something on the widest stretch of bare wall. */
+/** What eighty years left on stretches of bare wall, the wider the likelier. A storey without windows always has something. */
 function mend(p: Storey, c: WallCtx, a: number, b: number, r: (n: number) => number): void {
   const taken = [...p.units.map((o) => [o.u0, o.u1]), ...p.bows.map((o) => [o.x0, o.x1]), ...p.fields.filter((o) => o.kind !== 'strip').map((o) => [o.x0, o.x1]), ...p.features.map((f) => [f.x0, f.x1]), [b, b]].sort((x, y) => x[0]! - y[0]!);
-  let [x, from, wide] = [a, 0, 0];
+  const bare: [number, number][] = [];
+  let x = a;
   for (const [u, v] of taken) {
-    if (u! - x > wide) [from, wide] = [x, u! - x];
+    if (u! - x > 0.8) bare.push([x, u! - x]);
     x = Math.max(x, v!);
   }
-  if (wide < 0.8) return;
-  const kind = climb(SCRAPS, c.level, (l) => hash(c.cell * 4 + c.wall.edge, l, 3700, 61));
-  if (!p.units.length || r(119) < 0.16 + 0.04 * wide) p.scraps.push({ kind, x: from + 0.4 + (wide - 0.8) * r(120), y: 0.8 + 1.2 * r(121) });
+  const kinds = weave(SCRAPS, bare.length, c.level, (i, l) => hash(c.cell * 4 + c.wall.edge, l, 3700 + i, 61));
+  const blind = p.units.every((o) => o.fill === 'bricked');
+  bare.forEach(([from, wide], i) => {
+    if (!blind && r(140 + i * 3) > 0.12 + 0.14 * wide) return;
+    p.scraps.push({ kind: kinds[i]!, x: from + 0.4 + (wide - 0.8) * r(141 + i * 3), y: 0.5 + 1.5 * r(142 + i * 3) });
+  });
 }
 
 export const pieces = (p: Storey, level: number): Piece[] => [

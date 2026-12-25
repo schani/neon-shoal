@@ -1,10 +1,9 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { DECK_Y, hash, type StyleId } from '../../../../model';
 import type { DeckCtx } from '../../context';
-import { type Rim, swell } from '../../streetPlan';
+import { swell } from '../../streetPlan';
 import { stretchAt } from './character';
 import { shade } from './colors';
-import { edgeIn } from './frames';
 import { Paving, type PavingLook, type Skin } from './paving';
 import { furnish } from './furniture';
 
@@ -255,9 +254,3 @@ export function across(p: Paving, x: number, z: number, turn: number): number {
   while (r < 4 && !p.plan.paved(x + dx * (r + 0.6), z + dz * (r + 0.6)) && !p.plan.paved(x - dx * (r + 0.6), z - dz * (r + 0.6))) r += 0.2;
   return r * 2;
 }
-
-/** Points of the kerb line beside one wall or quay, with the frame set along it: x from corner to corner, z inwards. */
-export const kerbOf = (p: Paving, side: number): Rim[] => p.plan.rim().filter((r) => r.kerb && r.side === side);
-
-/** Frame on one side of the deck, z inwards. Returns its length. */
-export const sideFrame = (w: MeshWriter, c: DeckCtx, k: number): number => edgeIn(w, c.foot, k, DECK_Y);

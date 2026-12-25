@@ -1,5 +1,6 @@
 import { exp2, float, Fn, If, max, mix, vec2, vec3 } from 'three/tsl';
 import { G } from '../globals';
+import { FLAKES } from '../lights/light';
 import type { N } from '../nodes';
 import type { RadianceVolume } from './radianceVolume';
 
@@ -17,6 +18,8 @@ export interface Shaded {
   near: N;
   /** How far light from behind frays the outline: hair and wool. */
   fuzz?: N;
+  /** Clear coat, see `SurfaceVars`. */
+  coat?: N;
 }
 
 /** How much of what mirrors at this roughness is a picture of its own rather than plain bounced light. */
@@ -57,7 +60,13 @@ export function ambient(gi: RadianceVolume, s: Shaded, mirror: (bounced: N) => N
   const open: N = ao.mul(lift).add(drop).mul(ao).add(gain).mul(ao).max(ao);
   const bolt: N = vec3(0.72, 0.84, 1).mul(G.flash).mul(n.dot(vec3(0.35, 0.86, 0.36)).mul(0.5).add(0.5)).mul(2.5);
   const out: N = bounced.add(bolt).mul(base).mul(open).mul(spec.oneMinus().clamp()).add(glossy.add(bolt.mul(sharp).mul(0.3)).mul(spec).mul(specAo)).toVar();
-  const { fuzz } = s;
+  const { fuzz, coat } = s;
+  if (coat) {
+    If(coat.greaterThan(0.004), () => {
+      const broad: N = gi.probes.irradiance(s.position, v.negate().reflect(n)).sub(bounced);
+      out.addAssign(broad.mul(base).mul(coat.mul(FLAKES)).mul(open).mul(spec.oneMinus().clamp()));
+    });
+  }
   if (fuzz) {
     If(fuzz.greaterThan(0.004), () => {
       const behind: N = gi.probes.irradiance(s.position.sub(v.mul(0.7)), v.negate());

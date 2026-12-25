@@ -49,7 +49,7 @@ const GUARDING: readonly Manner[] = [Hold.behind, Hold.hip, Hold.behind, Hold.cr
 const WAVING: Manner = { ...plain, act: 'wave' };
 const DOING: Partial<Record<Doing, readonly Manner[]>> = {
   browse: MANNERS[Pose.queue]!, talk: MANNERS[Pose.talk]!, phone: MANNERS[Pose.phone]!, serve: SERVING, guard: GUARDING, dangle: SEATED,
-  smoke: MANNERS[Pose.wait]!.filter((m) => m.holds === 'smoke'), fish: [{ ...plain, act: 'crouch' }],
+  smoke: MANNERS[Pose.wait]!.filter((m) => m.holds === 'smoke'), fish: [{ ...plain, act: 'crouch' }, { ...plain, right: Hold.pocket, left: Hold.hip }],
 };
 
 /** Chooses clips and hands for what somebody is up to. */
@@ -65,6 +65,8 @@ export class Performer {
   private readonly stroll: Manner;
   private readonly burden: Burden;
   private drawn = 0;
+  /** Whether they sit, their bag put down. */
+  sits = false;
 
   constructor(clips: readonly Clip[], look: Look, body: Avatar, private readonly seed: number) {
     this.clip = Object.fromEntries((Object.keys(BOOK) as Act[]).map((a) => [a, clipFor(clips, body, a, seed)])) as Record<Act, number>;
@@ -83,7 +85,7 @@ export class Performer {
   /** Something else every half a minute. */
   private choose(s: { doing: Doing; brolly: boolean; counter: boolean }): Manner {
     const list = s.doing === 'sit' ? (s.counter ? DINING : SEATED) : (DOING[s.doing] ?? MANNERS[Pose.wait]!);
-    const fits = fitting(list, this.burden, s.brolly);
+    const fits = fitting(list, s.doing === 'sit' || s.doing === 'dangle' ? { ...this.burden, hanging: false } : this.burden, s.brolly);
     return fits[Math.floor(G.time.value / 27 + this.seed * 91) % (fits.length || 1)] ?? plain;
   }
 
@@ -102,12 +104,13 @@ export class Performer {
       else m = { ...m, left: Hold.free };
     }
     if (act === 'jog') m = plain;
-    const arms = hands(m, this.burden, s.brolly, c.talk);
+    this.sits = act === 'sit' || act === 'table';
+    const arms = hands(m, this.sits ? { ...this.burden, hanging: false } : this.burden, s.brolly, c.talk);
     p.play(c[act]);
     p.hold(arms.right, arms.left, arms.clip);
     this.holds = arms.right === m.right ? m.holds : null;
     p.screen = this.holds === 'phone' ? (arms.right === Hold.ear ? 0.1 : 1) : 0;
-    p.seated = act === 'sit' || act === 'table' ? 1 : 0;
+    p.seated = this.sits ? 1 : 0;
     p.hunch = s.hunch * (1 - p.seated);
     p.y += p.seated * (s.seat - CHAIR * p.size);
     p.talk = this.talking;

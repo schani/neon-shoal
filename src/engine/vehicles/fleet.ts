@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, type ExternalTexture, Frustum, InstancedBufferAttribute, Matrix4, Mesh, type NodeMaterial, type PerspectiveCamera, type Scene, Sphere, StorageBufferAttribute } from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import type { Emitter } from '../geometry/meshWriter';
 import type { RadianceVolume } from '../gi/radianceVolume';
@@ -8,11 +9,13 @@ import { handOver } from '../lend';
 import type { Light } from '../lights/light';
 import { gpuDevice } from '../materials/bake';
 import type { SurfaceLibrary } from '../materials/library';
+import type { N } from '../nodes';
 import { PictureQueue } from '../textures/pictureQueue';
 import type { Sight } from '../textures/sight';
 import { TextureArray } from '../textures/textureArray';
-import { ART, type Lamp, loadModel, type Model, type ModelInfo, MODELS, type Shape, STRIDE, TIERS, unfold } from './assets';
+import { ART, GRIME, type Lamp, loadModel, type Model, type ModelInfo, MODELS, type Shape, STRIDE, TIERS, unfold } from './assets';
 import { Exhaust, SHIMMER } from './exhaust';
+import { GRIMY } from './grime';
 import { beaconAt, paired, place, seenFrom, strobesAt, throwLight } from './lamps';
 import { bodyMaterial, glassMaterial, Row, ROWS } from './material';
 import { COAT_SCANS } from './shade.wgsl';
@@ -41,6 +44,8 @@ export interface Vehicle {
   thrust: number;
   cabin: number;
   spin: number;
+  /** Wheels: 0 folded into their fairings, 1 down. */
+  gear: number;
   /** Police: strobes and searchlight. */
   alarm: number;
 }
@@ -60,7 +65,7 @@ const MOST = 72;
 const COPIES = 40;
 const AFLOAT: ReadonlySet<Model> = new Set(['sampan', 'tug', 'waterTaxi', 'ferry', 'barge']);
 /** Pixels of screen height a level's largest error may cover. */
-const TOLERANCE = 1.1;
+const TOLERANCE = 0.6;
 /** Metres within which a pair of lamps is two lights. */
 const APART = 16;
 const NOWHERE = [[1, 1, 1], [0, 0, 0]] as const;
@@ -79,8 +84,9 @@ export class Fleet {
   private readonly projection = new Matrix4();
   private readonly ball = new Sphere();
   private readonly sparks: Sparks;
-  private readonly exhaust = new Exhaust();
+  private readonly exhaust: Exhaust;
   private readonly specks: readonly Mesh[];
+  private readonly later: N = uniform(0);
 
   constructor(
     private readonly scene: Scene,
@@ -89,11 +95,12 @@ export class Fleet {
     private readonly surfaces: SurfaceLibrary,
     film: ExternalTexture,
   ) {
-    const art = new TextureArray(gi.renderer, { label: 'vehicle art', kind: 'color', size: 2048, layers: 1, flipY: true, bare: true });
-    const inputs = { gi, fog, surfaces, art, film, table: this.table };
+    const art = new TextureArray(gi.renderer, { label: 'vehicle art', kind: 'color', size: 2048, layers: 2, flipY: true, bare: true });
+    const inputs = { gi, fog, surfaces, art, film, table: this.table, later: this.later };
     this.body = bodyMaterial(inputs);
     this.glass = glassMaterial(inputs);
-    this.sparks = new Sparks(fog);
+    this.sparks = new Sparks(fog, this.later);
+    this.exhaust = new Exhaust(fog, this.later);
     scene.add(this.sparks.mesh, this.exhaust.mesh);
     this.specks = this.makeSpecks();
     void this.load(art);
@@ -117,7 +124,7 @@ export class Fleet {
     const slot = this.vehicles.indexOf(null);
     if (slot < 0) return null;
     const v: Vehicle = {
-      model, matrix: new Matrix4(), paint: [0.2, 0.2, 0.2], paint2: [0.05, 0.05, 0.05], glow: [1, 0.6, 0.3], seed: 0.5, dirt: 0.6, presence: 0, lamps: 1, brake: 0, signal: 0, thrust: 0, cabin: 0, spin: 0, alarm: 0,
+      model, matrix: new Matrix4(), paint: [0.2, 0.2, 0.2], paint2: [0.05, 0.05, 0.05], glow: [1, 0.6, 0.3], seed: 0.5, dirt: 0.6, presence: 0, lamps: 1, brake: 0, signal: 0, thrust: 0, cabin: 0, spin: 0, gear: 0, alarm: 0,
       ...look,
     };
     this.vehicles[slot] = v;
@@ -155,9 +162,15 @@ export class Fleet {
     }
   }
 
+  /** For a still: everything `frames` further along its way, until the next update. */
+  drift(frames: number): void {
+    this.later.value = frames;
+  }
+
   /** Hand this frame's places to the GPU. `height` is that of the picture in pixels. */
   update(camera: PerspectiveCamera, height: number): void {
     const { data, frustum } = this;
+    this.later.value = 0;
     for (const m of this.specks) m.visible = false;
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
@@ -181,18 +194,19 @@ export class Fleet {
           data[i] = now;
         }
       this.fresh[slot] = 0;
-      data.set([...v.paint, v.presence, ...v.paint2, 1, ...v.glow, 0, v.seed, v.dirt, v.brake, v.signal, beaconAt(time, v.seed) * v.lamps, ...strobesAt(time, v.seed).map((s) => s * v.alarm), v.spin, v.lamps, v.thrust, v.cabin, AFLOAT.has(v.model) ? 1 : 0], o + Row.paint * 4);
+      data.set([...v.paint, v.presence, ...v.paint2, 1, ...v.glow, v.gear, v.seed, v.dirt, v.brake, v.signal, beaconAt(time, v.seed) * v.lamps, ...strobesAt(time, v.seed).map((s) => s * v.alarm), v.spin, v.lamps, v.thrust, v.cabin, AFLOAT.has(v.model) ? 1 : 0], o + Row.paint * 4);
       const kind = this.kinds.get(v.model);
       const [low, high] = kind?.info.room ?? NOWHERE;
-      data.set([...low, 0, ...high, 0], o + Row.low * 4);
+      data.set([...low, 0, ...high, 0, ...(kind?.info.size ?? NOWHERE[0]), GRIMY.indexOf(v.model)], o + Row.low * 4);
       if (!kind || v.presence <= 0.002) return;
       this.ball.center.set(e[12]!, e[13]!, e[14]!);
       const away = Math.max(0.5, this.ball.center.distanceTo(eye) - kind.radius * 0.6);
       // Out of the picture it still throws shadows and stands in the water's mirror.
       this.ball.radius = kind.radius * (away < 60 ? 3 : 1.5);
       if (!frustum.intersectsSphere(this.ball)) return;
-      if (away > 12) for (const l of kind.info.lamps) if (seenFrom(v, l, [eye.x, eye.y, eye.z], time, seen)) this.sparks.add(seen, l.r);
-      if (away < SHIMMER) for (const l of kind.info.lamps) if (l.kind === 'lift' || l.kind === 'jet') this.exhaust.add(place(v.matrix, l.at, 1), place(v.matrix, l.dir, 0), l.r, v.thrust * v.presence);
+      const way = [3, 7, 11].map((i) => data[o + i]! - data[o + Row.before * 4 + i]!) as [number, number, number];
+      if (away > 12) for (const l of kind.info.lamps) if (seenFrom(v, l, [eye.x, eye.y, eye.z], time, seen)) this.sparks.add(seen, l.r, way);
+      if (away < SHIMMER) for (const l of kind.info.lamps) if (l.kind === 'lift' || l.kind === 'jet') this.exhaust.add(place(v.matrix, l.at, 1), place(v.matrix, l.dir, 0), l.r, v.thrust * v.presence, v.glow, way);
       const grade = kind.radius > 2.75 ? (kind.radius / 2.75) ** 0.6 : kind.radius / 2.75;
       let level = 0;
       while (level < 3 && ERRORS[level + 1]! * grade < away * fine) level++;
@@ -215,7 +229,7 @@ export class Fleet {
   }
 
   private async load(art: TextureArray): Promise<void> {
-    void art.load(0, ART).catch((e: unknown) => console.warn(e));
+    [ART, GRIME].forEach((page, i) => void art.load(i, page).catch((e: unknown) => console.warn(e)));
     for (const tier of TIERS)
       for (const model of MODELS) await loadModel(model, tier).then((shape) => this.take(model, shape)).catch((e: unknown) => console.warn(`vehicle ${model}.${tier} is missing:`, e));
   }

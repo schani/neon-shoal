@@ -1,10 +1,10 @@
-/** Refrigerated delivery van, six metres, with lift pods along its sills and two thrusters low at the back. */
+/** Refrigerated delivery van, six metres, on four lift jets under its sills, with two thrusters low at the back. */
 import { ART } from '../art.mjs';
 import { move, spin, tube } from '../forms.mjs';
 import { Craft } from '../kit.mjs';
 import { merge } from '../mesh.mjs';
 import { jet, people, seat, wheel } from '../parts.mjs';
-import { above, ahead, behind, below, box, curve, field, join, limb, plane, prism, ring, rod, sheet, slab, within } from '../sdf.mjs';
+import { above, ahead, behind, box, curve, field, join, limb, plane, prism, ring, rod, sheet, slab, within } from '../sdf.mjs';
 
 export function van(quick = 1) {
   const c = new Craft('van', [2.5, 2.75, 6.2], { h: 0.006, quick });
@@ -23,29 +23,31 @@ export function van(quick = 1) {
   const hatch = prism('z', [[-0.78, 1.5], [-0.12, 1.5], [-0.12, 2.0], [-0.74, 2.0]], 0.05).mirror().and(behind(-2.7));
   const openings = join([doorPane, shield, hatch]);
   const axles = [1.98, -1.9];
-  const wells = join(axles.map((z) => rod('x', 0.42, 0.62, 0.02).at(0.86, 0.36, z).mirror()));
-  const flares = join(axles.map((z) => ring('x', 0.435, 0.03).at(0, 0.36, z).and(side.grow(0.03)).cut(side.grow(-0.05)).and(above(0.27))));
+  // Fairings closed over the wheels, which come out through a slot below; between them the lift jets, each in a notch of the sill.
+  const pods = join(axles.map((z) => prism('x', [[z - 0.62, 0.46], [z - 0.48, 0.17], [z + 0.44, 0.17], [z + 0.58, 0.28], [z + 0.64, 0.46]], 0.08).and(side.grow(0.026), 0.03).cut(within(0.5))));
+  const covers = join(axles.map((z) => prism('x', [[z - 0.42, 0.05], [z - 0.42, 0.52], [z - 0.26, 0.76], [z + 0.26, 0.76], [z + 0.42, 0.52], [z + 0.42, 0.05]], 0.1))).cut(within(0.5));
+  const wells = join(axles.map((z) => box(0.22, 0.6, 0.58, 0.03).at(0.78, 0.41, z))).mirror();
+  const lifts = [[0.76, 1.03], [0.76, -0.98]];
+  const nooks = join(lifts.map(([, z]) => prism('x', [[z - 0.29, 0.1], [z - 0.24, 0.45], [z + 0.36, 0.45], [z + 0.29, 0.1]], 0.05))).cut(within(0.5));
 
   const slide = prism('x', [[-1.02, 0.42], [-1.02, 2.18], [0.52, 2.18], [0.52, 0.42]], 0.05).cut(within(0.6));
   const back = [box(0.0001, 9, 9).grow(0.0001), prism('z', [[-0.9, 0.5], [0.9, 0.5], [0.8, 2.22], [-0.8, 2.22]], 0.06).and(behind(-2.5))];
   const bonnet = prism('y', [[-0.8, 2.36], [0.8, 2.36], [0.74, 2.9], [-0.74, 2.9]], 0.05).and(above(0.8));
-  const seams = [prism('x', door, 0.05).cut(within(0.6)), slide, back[1], back[0].and(behind(-2.8)), bonnet, plane(0, 0, 1, 0.45).and(above(0.42))];
+  const seams = [covers, prism('x', door, 0.05).cut(within(0.6)), slide, back[1], back[0].and(behind(-2.8)), bonnet, plane(0, 0, 1, 0.45).and(above(0.42))];
   const gutters = join([-2.55, -2.1, -1.65, -1.2, -0.75, -0.3, 0.15].map((z) => box(3, 0.9, 0.05, 0.02).at(0, 1.72, z).and(side.grow(0.004)).cut(side.grow(-0.008)).cut(within(0.6))));
   const track = box(3, 0.035, 2.2, 0.01).at(0, 1.3, -1.75).cut(within(0.6)).and(side.grow(0.01)).cut(side.grow(-0.014));
 
   const face = box(1.62, 0.2, 0.3, 0.03).at(0, 0.8, 3.0);
   const mouth = box(1.1, 0.15, 0.4, 0.03).at(0, 0.47, 2.98);
-  const lifts = [[0.52, 1.05], [0.52, -0.05], [0.52, -1.02]];
-  const vents = join(lifts.map(([x, z]) => box(0.56, 0.24, 0.84, 0.06).at(x, 0.3, z).mirror()));
-  let body = shell.score(seams, 0.005, 0.016, 0.003).fuse(0.014, flares).cut(track).cut(gutters, 0.004);
-  body = body.cut(inside).cut(openings, 0.006).cut(wells, 0.008).cut(join([face, mouth, vents]), 0.008);
+  let body = shell.fuse(0.022, pods).score(seams, 0.005, 0.016, 0.003).cut(track).cut(gutters, 0.004);
+  body = body.cut(inside).cut(openings, 0.006).cut(join([wells, nooks]), 0.008).cut(join([face, mouth]), 0.008);
   const doorShape = prism('x', door, 0.05);
   c.solid('paint', body, { tone: (x, y, z) => (Math.abs(x) > 0.6 && doorShape.f(0, y, z) < 0 ? 0.62 : slide.f(1, y, z) < 0 ? (x > 0 ? 0.4 : 0.52) : z < -2.85 ? (x > 0 ? 0.6 : 0.42) : 0.5) });
   c.solid('glass', shell.grow(-0.008).shell(0.022).and(openings.grow(0.012)), { h: 1.5, last: 3 });
   c.solid('trim', sheet(openings, 0.013).and(shell.grow(0.007).shell(0.022), 0.002), { h: 0.9, last: 1 });
 
   // Cladding, bumpers, kick plates.
-  const belt = side.grow(0.014).shell(0.03).and(prism('x', [[-1.42, 0.3], [1.5, 0.3], [1.46, 0.5], [-1.38, 0.5]], 0.03), 0.006).cut(within(0.6));
+  const belt = side.grow(0.014).shell(0.03).and(prism('x', [[-0.72, 0.2], [0.68, 0.2], [0.66, 0.46], [-0.66, 0.46]], 0.03), 0.006).cut(within(0.6));
   const strip = side.grow(0.012).shell(0.022).and(box(3, 0.06, 5.3, 0.02).at(0, 0.98, -0.2), 0.004).cut(within(0.6));
   const bumper = bow.grow(0.07).shell(0.09).and(box(1.9, 0.19, 1, 0.04).at(0, 0.49, 2.8), 0.02).and(side.grow(0.03), 0.04).cut(mouth, 0.01);
   const step = box(1.86, 0.1, 0.32, 0.02).at(0, 0.42, -3.04);
@@ -68,11 +70,12 @@ export function van(quick = 1) {
   c.solid('void', box(1.08, 0.14, 0.03).at(0, 0.47, 2.8), { last: 1 });
   c.solid('iron', box(1.1, 0.012, 0.03, 0.003).repeat('y', 0.034, 4).at(0, 0.47, 2.9), { h: 0.7, last: 0 });
 
-  // Lift units and thrusters.
-  c.solid('iron', join(lifts.map(([x, z]) => sheet(box(0.54, 0.3, 0.82, 0.05), 0.014).and(below(0.1)).at(x, 0.3, z).mirror())), { last: 1 });
-  c.solid('steel', join(lifts.map(([x, z]) => box(0.52, 0.085, 0.01, 0.002).turn('x', 24).repeat('z', 0.075, 10).at(x, 0.32, z).mirror())), { h: 0.7, last: 1 });
-  c.solid('glow', join(lifts.map(([x, z]) => box(0.5, 0.03, 0.76).at(x, 0.4, z).mirror())), { last: 3 });
-  c.lamp('lift', [0, 0.24, 0], [0, -1, 0], { r: 0.5 });
+  // Lift jets, turned a little aft, each on a trunnion between two arms, and thrusters.
+  for (const [x, z] of lifts) {
+    jet(c, x, 0.07, z - 0.07, 0.205, 0.45, { down: 20 });
+    c.solid('steel', join([rod('x', 0.06, 0.52, 0.01).at(x - 0.02, 0.28, z + 0.02), ...[-0.235, 0.235].map((d) => limb([x - 0.02 + d, 0.28, z + 0.02], [x - 0.02 + d, 0.5, z + 0.15], 0.028, 0.038)), limb([x + 0.13, 0.24, z - 0.19], [x + 0.08, 0.5, z - 0.21], 0.015)]).mirror(), { h: 0.7, last: 2 });
+  }
+  c.solid('void', sheet(nooks, 0.012).and(side.grow(-0.02)).and(above(0.3)).cut(within(0.48)), { last: 2 });
   const nacelle = slab('z', [[-0.17, -0.17], [0.17, -0.17], [0.17, 0.13], [0.09, 0.2], [-0.17, 0.2]], 1.15, 0.05, 0.03).at(0.72, 0.5, -2.62).mirror();
   c.solid('paint2', nacelle.cut(rod('z', 0.125, 0.6).at(0.72, 0.5, -3.2).mirror(), 0.006), { last: 2 });
   jet(c, 0.72, 0.5, -3.22, 0.13, 0.4);
@@ -95,9 +98,12 @@ export function van(quick = 1) {
   c.form('trim', tube([[-0.5, 2.36, 0.4], [-0.62, 2.33, 0.1], [-0.7, 2.31, -0.8], [-0.66, 2.3, -2.6]], 0.018, 6), { last: 0 });
   c.form('iron', tube([[0.6, 2.3, 1.2], [0.62, 2.95, 0.95]], [0.007, 0.002], 6), { last: 0 });
 
-  for (const z of axles) wheel(c, 0.875, 0.36, z, 0.36, 0.235);
-  c.solid('void', sheet(wells, 0.02).and(side.grow(-0.02)).cut(within(0.5)).add(box(1.1, 0.2, 0.1, 0.03).at(0, 0.36, axles[0]), box(1.1, 0.2, 0.1, 0.03).at(0, 0.36, axles[1])), { h: 1.5, last: 2 });
-  c.solid('iron', join([box(0.1, 0.1, 5.2, 0.012).at(0.85, 0.28, -0.1).mirror(), box(1.5, 0.06, 0.12, 0.012).at(0, 0.27, 0.5), box(1.5, 0.06, 0.12, 0.012).at(0, 0.27, -0.55), rod('z', 0.05, 2.6, 0.01).at(0.1, 0.25, -0.8), box(0.3, 0.12, 0.8, 0.03).at(-0.02, 0.26, -2.0)]), { last: 1 });
+  for (const z of axles) wheel(c, 0.78, 0.24, z, 0.24, 0.15);
+  c.solid('void', sheet(wells, 0.012).and(above(0.19)), { h: 1.5, last: 2 });
+  // Navigation lights on the front fairings.
+  c.solid('strobe', box(0.03, 0.032, 0.12, 0.01).at(plan(2.45) + lean(0.36) + 0.024, 0.36, 2.45).mirror(), { h: 0.7, tone: () => 1 });
+  c.lamp('marker', [0.95, 0.36, 2.45], [1, 0, 0.3], { r: 0.02, colour: [1, 0.02, 0.01] }).lamp('marker', [-0.95, 0.36, 2.45], [-1, 0, 0.3], { r: 0.02, colour: [0.02, 1, 0.3] });
+  c.solid('iron', join([box(0.1, 0.1, 5.2, 0.012).at(0.44, 0.27, -0.1).mirror(), box(1.5, 0.06, 0.12, 0.012).at(0, 0.27, 0.5), box(1.5, 0.06, 0.12, 0.012).at(0, 0.27, -0.55), rod('z', 0.05, 2.6, 0.01).at(0.1, 0.25, -0.8), box(0.3, 0.12, 0.8, 0.03).at(-0.02, 0.26, -2.0)]), { last: 1 });
 
   // Cab.
   c.solid('cloth', join([seat(0.52).at(-0.45, 0.98, 1.0), seat(0.9).at(0.38, 0.98, 1.0), box(1.7, 0.03, 1.8).at(0, 0.64, 1.3), box(1.7, 0.3, 0.5, 0.1).at(0, 1.2, 2.05), box(1.7, 1.6, 0.03).at(0, 1.5, 0.47)]), { h: 1.8, last: 1 });

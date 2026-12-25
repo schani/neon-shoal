@@ -1,11 +1,10 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
-import { face, glyphWidth as wide, GLYPHS } from '../common';
-import { lit } from './look';
+import { letterEdges, letterFace, letterRim, lineWidth, mixColor, setLine, tubeLight } from '../common';
 
-const GAP = 1.7;
+const AIR = 0.08;
 /** Width of a word whose letters are `height` tall. */
-export const wordWidth = (word: string, height: number): number => ([...word].reduce((a, ch) => a + (ch === ' ' ? 1.6 : wide(ch)) + GAP, -GAP) * height) / 6;
+export const wordWidth = (word: string, height: number): number => lineWidth(word, height, 'deco', AIR);
 
 export interface LetterLook {
   paint: number;
@@ -13,39 +12,37 @@ export interface LetterLook {
   seed: number;
   /** Share of letters whose tube still burns. */
   alive?: number;
-  /** Read from top to bottom. */
-  upright?: boolean;
 }
 
-/** Sheet-steel channel letters with a glass tube in each, centred on x with their feet at y. */
-export function steelLetters(w: MeshWriter, word: string, x: number, y: number, z: number, height: number, { paint, lamp, seed, alive = 0.85, upright = false }: LetterLook): void {
-  const u = height / 6;
-  const t = height * 0.085;
+/** Open letters of sheet steel, a glass tube bent along the inside of each, centred on x with their feet at y. */
+export function steelLetters(w: MeshWriter, word: string, x: number, y: number, z: number, height: number, { paint, lamp, seed, alive = 0.85 }: LetterLook): void {
   const deep = Math.max(0.05, height * 0.13);
-  let cx = x - wordWidth(word, height) / 2;
-  let cy = y + (upright ? (word.length - 1) * height * 1.22 : 0);
+  const bore = Math.max(0.006, height * 0.014);
   let burning = 0;
   w.stream('detail');
-  [...word].forEach((ch, i) => {
-    if (upright) cx = x - (wide(ch) * u) / 2;
+  setLine(word, x, height, 'deco', AIR, (ch, left, i) => {
     const on = hash(Math.round(seed * 4096), i, 77) < alive;
     if (on) burning++;
-    for (const s of GLYPHS[ch]!) {
-      w.surface(Mat.chippedPaint, paint, { wear: 0.85 });
-      for (let j = 0; j + 3 < s.length; j += 2) {
-        const [ax, ay, bx, by] = [cx + s[j]! * u, cy + s[j + 1]! * u, cx + s[j + 2]! * u, cy + s[j + 3]! * u];
-        const l = Math.hypot(bx - ax, by - ay);
-        w.push().translate(ax, ay, z).rotate('z', Math.atan2(by - ay, bx - ax)).box(-t, -t, 0, l + t, t, deep, '').pop();
-      }
-      if (on) lit(w, lamp, 0.5);
-      else w.surface(Mat.plastic, 0x8d8a84, { wear: 0.6 });
-      const path = [];
-      for (let j = 0; j < s.length; j += 2) path.push([cx + s[j]! * u, cy + s[j + 1]! * u, z + deep + 0.02] as const);
-      w.tube(path, Math.max(0.011, height * 0.022), 4);
+    w.surface(Mat.chippedPaint, paint, { wear: 0.85 });
+    letterRim(w, 'deco', ch, left, y, height, z, z + deep, true);
+    w.surface(Mat.chippedPaint, mixColor(paint, 0xd8d2c4, 0.5), { wear: 0.8 });
+    letterFace(w, 'deco', ch, left, y, height, z + 0.008);
+    if (on) w.surface(Mat.neon, lamp, { glow: 0.6 });
+    else w.surface(Mat.plastic, 0x8d8a84, { wear: 0.6 });
+    for (const line of letterEdges('deco', ch, left, y, height, height * 0.06)) {
+      const front = z + deep * 0.72;
+      const glass = line.map(([px, py]) => [px, py, front] as const);
+      // From one electrode round to the other, beside it.
+      const [a, b] = [line[0]!, line[1]!];
+      const gap = Math.min(0.4, (0.02 * height) / Math.hypot(b[0] - a[0], b[1] - a[1]));
+      const start = [a[0] + (b[0] - a[0]) * gap, a[1] + (b[1] - a[1]) * gap] as const;
+      w.tube([[...start, z], [...start, front], ...glass.slice(1), glass[0]!, [a[0], a[1], z]], bore, 5);
     }
-    if (upright) cy -= height * 1.22;
-    else cx += (wide(ch) + GAP) * u;
   });
-  const [hw, hh] = upright ? [height * 0.35, (word.length * height * 1.22) / 2] : [wordWidth(word, height) / 2, height / 2];
-  if (burning) face(w, x - hw, y, x + hw, y + hh * 2, z + deep + 0.06, lamp, 0.5, (0.1 * burning) / word.length);
+  if (!burning) return;
+  const half = wordWidth(word, height) / 2;
+  const share = burning / word.length;
+  // It lights the letters' own insides, and the wall.
+  tubeLight(w, [x - half, y + height / 2, z + deep + 0.1], [x + half, y + height / 2, z + deep + 0.1], lamp, 0.5, 0.12 * height * share);
+  if (half > height * 0.5) w.stream('holo').surface(Mat.neon, lamp, { glow: 0.3 * Math.sqrt(share) }).halo([[x - half + height * 0.4, y + height / 2, z + deep], [x + half - height * 0.4, y + height / 2, z + deep]], height * 1.3).stream('detail');
 }
