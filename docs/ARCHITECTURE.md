@@ -34,7 +34,7 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 - Transparent materials apply `fog.transparent()` themselves; opaque ones are fogged in post.
 - Anything that moves by itself writes motion vectors: `material.userData.moves = true`, and `positionPrevious` assigned in its `positionNode` (`engine/pipeline/motion.ts`). The opaque pass outputs them as `motion`: xy = uv now − uv one frame ago, z = view depth one frame ago, w = 1 for movers.
 - Meshes on `LAYER_REFLECT` also appear in the sea's planar reflection.
-- The other side of the bay is `engine/farshore`: districts laid out in `layout.ts` from a few plain bodies, storeys and lights drawn by one shader, 340–960 m out. Ships at anchor start at 205 m. Whatever stands between the town and a camera further out sinks.
+- The other side of the bay is `engine/farshore`: districts laid out in `layout.ts` from a few plain bodies, 450–960 m out, ships (`ships.ts`) at anchor from 320 m, storeys, steel and lights drawn by one shader (`facade.ts`). `Kit` also notes a map of heights for the sun, one of lamplight, and one of distances by which the sea aims its reflections. Whatever stands between the town and a camera further out sinks.
 
 ## Props
 
