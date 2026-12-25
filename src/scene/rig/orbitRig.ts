@@ -187,7 +187,7 @@ export class OrbitRig {
     pose.rotation.setFromRotationMatrix(this.look.lookAt(pose.position, target, UP));
     pose.fov = FOV;
     pose.focus = pose.position.distanceTo(target);
-    pose.stop = 2.8;
+    pose.blur = 1 - smooth(45, 190, n.distance.value);
   }
 
   private current(): View {
