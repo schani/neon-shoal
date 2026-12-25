@@ -153,6 +153,14 @@ export class Gestures {
     this.kind = this.fingers.size ? 'spent' : 'idle';
   }
 
+  /** Let go of everything. What was built stays. */
+  reset(): void {
+    if (this.kind === 'stroke') this.sink.release();
+    if (this.steering) this.sink.settle();
+    this.fingers.clear();
+    this.kind = 'idle';
+  }
+
   /** Long presses need a clock. */
   update(dt: number): void {
     if (this.kind !== 'maybeStroke') return;
