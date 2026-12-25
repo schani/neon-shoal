@@ -59,7 +59,7 @@ const HEART = [cut(SHRUB, 480, [283, 172], [278, 8], 65), cut(SHRUB, 480, [175, 
 const YELLOW = [cut(SHRUB, 480, [78, 420], [68, 283], 56)];
 const LOBED = [cut(NETTLE, 644, [318, 545], [307, 400], 70), cut(NETTLE, 644, [148, 238], [18, 262], 60), cut(NETTLE, 644, [118, 98], [12, 98], 62), cut(NETTLE, 644, [132, 408], [14, 408], 54), cut(NETTLE, 644, [516, 545], [622, 552], 58)];
 const HAND = [cut(PACHIRA, 480, [128, 228], [128, 18], 112), cut(PACHIRA, 480, [332, 222], [332, 18], 102), cut(PACHIRA, 480, [128, 470], [128, 216], 112), cut(PACHIRA, 480, [332, 432], [332, 212], 102)];
-const BROAD = [cut(ANTHURIUM, 480, [58, 426], [348, 420], 58), cut(ANTHURIUM, 480, [345, 262], [40, 306], 58), cut(ANTHURIUM, 480, [436, 462], [398, 202], 46)];
+const BROAD = [cut(ANTHURIUM, 480, [58, 426], [348, 420], 88), cut(ANTHURIUM, 480, [345, 262], [40, 306], 58), cut(ANTHURIUM, 480, [436, 462], [398, 202], 46)];
 const FROND = [cut(FERN, 480, [68, 440], [87, 50], 34), cut(FERN, 480, [190, 362], [182, 10], 32), cut(FERN, 480, [368, 410], [376, 48], 34)];
 const STRAP = [cut(BLADE, 644, [38, 586], [52, 58], 24), cut(BLADE, 644, [107, 586], [108, 36], 14), cut(BLADE, 644, [230, 580], [224, 58], 14), cut(BLADE, 644, [476, 586], [498, 70], 20)];
 const STEM = cut(SHRUB, 480, [300, 470], [470, 470], 5);
@@ -80,7 +80,7 @@ class Bed {
   rnd = (a = 0, b = 1) => a + (b - a) * ((this.seed = (this.seed * 48271) % 2147483647) / 2147483647);
   pick = (list) => list[Math.floor(this.rnd() * list.length)];
   part(files, blossom) {
-    const k = `${files.color}|${blossom}`;
+    const k = `${files.color}|${files.alpha}|${blossom}`;
     if (!this.parts.has(k)) this.parts.set(k, { files, blossom, position: [], normal: [], uv: [], index: [] });
     return this.parts.get(k);
   }
@@ -225,7 +225,7 @@ const CARDS = [
   },
   (b) => b.leaf(FROND[0], [0.5, 0, 0], [0, 1, 0], [0, 0, 1], 1, { droop: 0, wide: 1.9, fold: 0.3 }),
   palm,
-  (b) => b.leaf(BROAD[0], [0.5, 0, 0], [0, 1, 0], [0, 0, 1], 1, { droop: 0, wide: 1.9, fold: 0.35 }),
+  (b) => b.leaf(BROAD[0], [0.5, 0, 0], [0, 1, 0], [0, 0, 1], 1, { droop: 0, wide: 1.25, fold: 0.35 }),
   (b) => creeper(b, HEART, 9, 0.105, { gap: 0.36, old: 0.03 }),
   (b) => creeper(b, LOBED, 10, 0.1, { gap: 0.33, old: 0.03 }),
   (b) => creeper(b, HEART, 9, 0.095, { gap: 0.36, blossom: 0.75, old: 0 }),

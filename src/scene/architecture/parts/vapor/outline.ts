@@ -192,7 +192,7 @@ export function openWall(w: MeshWriter, p: Path, h: number, openings: readonly O
     wall(q, 0, o.y0);
     wall(q, o.y1, h);
     if (o.y0 > 1e-3) sweep(w, q, [o.y0, 0, o.y0, d]);
-    sweep(w, q, [o.y1, d, o.y1, 0]);
+    if (o.y1 < h - 1e-3) sweep(w, q, [o.y1, d, o.y1, 0]);
     const n = q.x.length - 1;
     const point = (k: number, y: number, z: number): [number, number, number] => [q.x[k]! + q.mx[k]! * z, y, q.z[k]! + q.mz[k]! * z];
     w.quad(point(0, o.y0, 0), point(0, o.y0, d), point(0, o.y1, d), point(0, o.y1, 0));
@@ -219,6 +219,48 @@ export function sheetAlong(w: MeshWriter, p: Path, y0: number, y1: number, d: nu
     }
     i = m;
   }
+}
+
+/** Frame at distance u along the path: local z points away from the wall, which stands at z = 0. */
+export function stand(w: MeshWriter, p: Path, u: number, draw: () => void): void {
+  let i = 0;
+  while (i < p.u.length - 2 && p.u[i + 1]! < u) i++;
+  const t = Math.max(0, Math.min(1, (u - p.u[i]!) / Math.max(1e-6, p.u[i + 1]! - p.u[i]!)));
+  const lerp = (a: number[]) => a[i]! + (a[i + 1]! - a[i]!) * t;
+  w.push().translate(lerp(p.x), 0, lerp(p.z)).rotate('y', Math.atan2(lerp(p.nx), lerp(p.nz)));
+  draw();
+  w.pop();
+}
+
+/** Plan of something standing out of a wall between x0 and x1 with rounded outer corners: out along its left side, across and back. */
+export function nose(x0: number, x1: number, reach: number, r: number, seg = 5): Path {
+  const q: Path = { x: [], z: [], mx: [], mz: [], nx: [], nz: [], u: [], first: 0, x0: 0, x1: 0, lx: 0, lz: 0, rx: 1, rz: 0, width: x1 - x0 };
+  const add = (x: number, z: number, nx: number, nz: number) => {
+    const n = q.x.length;
+    q.u.push(n ? q.u[n - 1]! + Math.hypot(x - q.x[n - 1]!, z - q.z[n - 1]!) : 0);
+    for (const [a, v] of [[q.x, x], [q.z, z], [q.nx, nx], [q.nz, nz], [q.mx, nx], [q.mz, nz]] as const) a.push(v);
+  };
+  add(x0, 0, -1, 0);
+  for (const s of [-1, 1])
+    for (let i = 0; i <= seg; i++) {
+      const a = ((s < 0 ? i : seg - i) / seg) * (Math.PI / 2);
+      const [nx, nz] = [s * Math.cos(a), Math.sin(a)];
+      add((s < 0 ? x0 + r : x1 - r) + nx * r, reach - r + nz * r, nx, nz);
+    }
+  add(x1, 0, 1, 0);
+  return q;
+}
+
+/** Fill a plan made by `nose`, moved outwards by d. */
+export function plate(w: MeshWriter, q: Path, y: number, up: boolean, d = 0): void {
+  const first = w.count;
+  q.x.forEach((x, i) => {
+    const [px, pz] = [x + q.mx[i]! * d, q.z[i]! + q.mz[i]! * d];
+    w.vertex(px, y, pz, 0, up ? 1 : -1, 0, px, pz);
+    if (i < 2) return;
+    if (up) w.tri(first, first + i - 1, first + i);
+    else w.tri(first, first + i, first + i - 1);
+  });
 }
 
 /** Put the writer in the edge's frame at height y. */

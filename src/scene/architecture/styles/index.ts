@@ -1,5 +1,5 @@
 import type { StyleBuilder } from '../context';
-import { canopy } from './canopy';
+import { plain as canopy } from './plain';
 import { foundry } from './foundry';
 import { spire } from './spire';
 import { stacks } from './stacks';
