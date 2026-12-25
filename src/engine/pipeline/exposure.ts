@@ -19,7 +19,7 @@ const BALANCE = [20, 12] as const;
 const DAY_KEY = -0.3;
 const NIGHT_KEY = -1.85;
 /** Luminance, as log2, that the eye is adapted to by day and by night. The meter only corrects part of the way from there. */
-const DAY_LIGHT = -1.5;
+const DAY_LIGHT = 0.5;
 const NIGHT_LIGHT = -5;
 const TRUST = 0.88;
 /** The brightest two percent may sit this many stops above middle grey before they start to hold the exposure down. */
