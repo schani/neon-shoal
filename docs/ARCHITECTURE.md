@@ -47,6 +47,8 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 Units and typical values are in `engine/lights/light.ts`: scene-linear 1 = 100 nits, lamps in candela or nits.
 
 - **Direct**: `w.light()` or `engine.lights.set(group, lights)`. Lamps that move go to `engine.lights.dynamic` every frame (64 at most, nearest first), or once to `engine.lights.floating` if they last. A world grid of 3 m cells lists the lamps that reach each cell; walls in between are looked up in *veils*, distance maps traced through the voxel city. The most important lamps near the camera also get shadow maps.
+- **Where lamps are added**: opaque materials leave them to `pipeline/lampPass.ts`: `deferLamps()` writes `paint` and `matter`, a half-resolution pass gathers irradiance, its direction and the three strongest highlights, and the full picture takes from it with its own normal. Transparent things and the mirror pass call `lamps.shade()`, which knows a few lamps only.
+- **Moving shadows**: whatever moves and casts says so each frame with `lights.shadows.stir(mesh, x, y, z, radius)`. Two lamps a frame are redrawn, those with something in their light and most important first.
 - **Bounce**: `gi.irradiance()`. Lamps feed it by themselves; what a lamp sends beyond its `range` arrives this way. `w.emit()` is for glow without a lamp.
 - **Air**: froxels scatter the same lamps with the same shadows.
 - **Materials**: `lit(gi, { albedo, rough, … })` gives sun, lamps, bounce and reflections; a `SurfaceMaterial` with `surfaceVars()` does so for custom shaders. Skin, cloth and hair pass a `Body` (`flesh`, `strand`, `along`) to `CityLighting`. Particles and other things without a surface use `gi.lamps.air(position, ray, size)`.

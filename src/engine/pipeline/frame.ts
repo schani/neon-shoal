@@ -2,6 +2,7 @@ import {
   BlendMode, DepthTexture, HalfFloatType, LinearFilter, MaterialBlending, type MRTNode, NearestFilter, PerspectiveCamera, RenderTarget, Scene, type Texture, UnsignedByteType, type WebGPURenderer,
 } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
+import type { Lights } from '../lights/lights';
 import type { N } from '../nodes';
 import { behind } from './behind';
 import { DepthOfFieldPass } from './depthOfField';
@@ -9,6 +10,7 @@ import { DevelopPass } from './develop';
 import type { Exposure } from './exposure';
 import type { Film } from './film';
 import { GlarePass } from './glare';
+import { LampPass } from './lampPass';
 import { LocalExposure } from './localExposure';
 import { motionOutput } from './motion';
 import { MotionBlurPass } from './motionBlur';
@@ -16,7 +18,7 @@ import { noiseFrame } from './noise';
 import { OcclusionPass } from './occlusion';
 import type { Features } from './quality';
 import { ReflectionPass } from './reflections';
-import { NO_OCCLUSION, NO_REFLECTION, screenInputs, screenLightContext } from './screenLight';
+import { lampMatter, lampPaint, NO_OCCLUSION, NO_REFLECTION, screenInputs, screenLightContext } from './screenLight';
 import { colorTarget, compileWithDepth, input, ScreenPass } from './screenPass';
 import { TemporalPass } from './temporal';
 import { octEncode, V, ViewTracker, worldAt } from './view';
@@ -26,6 +28,7 @@ export interface FrameContext {
   renderer: WebGPURenderer;
   scene: Scene;
   fog: Fog;
+  lamps: Lights;
   exposure: Exposure;
   film: Film;
   /** 1 / distance the focus puller holds. */
@@ -50,15 +53,16 @@ const ANYWHERE = new PerspectiveCamera();
 
 const context = screenLightContext();
 /** Shared by all frames, so a still reuses the live picture's pipelines. */
-const SURFACE: MRTNode = mrt({ output, surface: Fn(() => vec4(octEncode(normalWorld.normalize()), float(roughness).clamp(0, 1), output.a))(), motion: motionOutput }).setBlendMode('surface', new BlendMode(MaterialBlending));
+const SURFACE: MRTNode = mrt({ output, surface: Fn(() => vec4(octEncode(normalWorld.normalize()), float(roughness).clamp(0, 1), output.a))(), motion: motionOutput, paint: lampPaint, matter: lampMatter });
+for (const name of ['surface', 'paint', 'matter']) SURFACE.setBlendMode(name, new BlendMode(MaterialBlending));
 /** One output, but its own: otherwise three.js would take this pass and the sea's mirror for the same one and rebuild pipelines whenever they alternate. */
 const BLENDED: MRTNode = mrt({ output });
 
 /**
  * Every pass needed to turn the scene into one developed image at one output size:
  *
- * opaque (colour, normal + roughness, motion of movers (see motion.ts), depth) → occlusion → air → transparent → temporal upscale → reflections →
- * depth of field → motion tiles → glare → local exposure → metering → develop.
+ * opaque (colour, normal + roughness, motion of movers (see motion.ts), paint and matter for the lamps, depth) → occlusion → lamps → air →
+ * transparent → temporal upscale → reflections → depth of field → motion tiles → glare → local exposure → metering → develop.
  *
  * Occlusion and reflections feed the next frame's materials, so the city is drawn once per frame.
  */
@@ -70,6 +74,7 @@ export class Frame {
   private readonly airPass: ScreenPass;
   private readonly depthBehind = new DepthTexture(1, 1);
   private readonly occlusion: OcclusionPass;
+  private readonly lamps: LampPass;
   private readonly temporal: TemporalPass;
   private readonly reflections: ReflectionPass;
   private readonly dof: DepthOfFieldPass;
@@ -87,7 +92,7 @@ export class Frame {
   constructor(private readonly ctx: FrameContext) {
     const depthTexture = new DepthTexture(1, 1);
     depthTexture.name = 'Scene depth';
-    this.scene = new RenderTarget(1, 1, { count: 3, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture });
+    this.scene = new RenderTarget(1, 1, { count: 5, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture });
     const picture = this.scene.textures[0]!;
     picture.name = 'output';
     picture.minFilter = picture.magFilter = LinearFilter;
@@ -98,6 +103,10 @@ export class Frame {
     surface.internalFormat = 'rgb10a2unorm' as never;
     const motions = this.scene.textures[2]!;
     motions.name = 'motion';
+    const [paint, matter] = this.scene.textures.slice(3) as [Texture, Texture];
+    paint.name = 'paint';
+    matter.name = 'matter';
+    paint.type = matter.type = UnsignedByteType;
     this.air = new RenderTarget(1, 1, { type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture });
     this.air.texture = this.fogged.texture;
 
@@ -105,8 +114,9 @@ export class Frame {
     const normals: N = input(surface);
     const motion: N = input(motions);
     const color: N = input(picture);
-    this.airPass = new ScreenPass('Air', this.airNode(color, depth, ctx.fog));
     this.occlusion = new OcclusionPass(depth, normals);
+    this.lamps = new LampPass({ depth, surface: normals, paint: input(paint), matter: input(matter) }, input(this.occlusion.target.texture), ctx.lamps);
+    this.airPass = new ScreenPass('Air', this.airNode(color, depth, ctx.fog));
     this.blur = new MotionBlurPass(depth, motion);
     this.temporal = new TemporalPass(input(this.air.texture), depth, motion, input(this.blur.reach), ctx.exposure);
     this.reflections = new ReflectionPass(this.temporal.texture, depth, normals);
@@ -146,6 +156,7 @@ export class Frame {
       renderer.render(NOTHING, ANYWHERE);
       renderer.setRenderTarget(null);
       this.occlusion.resize(w, h);
+      this.lamps.resize(w, h);
       this.reflections.resize(w, h);
       this.blur.resize(w, h);
       this.occluded = this.reflecting = false;
@@ -208,6 +219,7 @@ export class Frame {
     restore();
     this.occlusion.render(renderer, camera);
     this.occluded = true;
+    this.lamps.render(renderer, camera);
     this.airPass.render(renderer, this.fogged, camera);
     this.leaveBehind();
     restore = this.transparent();
@@ -236,7 +248,7 @@ export class Frame {
   /** One step per pipeline to compile: the scene's materials, then every full-screen pass. */
   compileSteps(camera: PerspectiveCamera, target: RenderTarget | null): (() => Promise<unknown>)[] {
     const { renderer, scene } = this.ctx;
-    const passes = [...this.occlusion.passes(), [this.airPass, this.fogged] as const, ...this.temporal.passes(), ...this.reflections.passes(), ...this.dof.passes(), ...this.blur.passes(), ...this.glare.passes(), ...this.local.passes(), ...this.develop.passes(target)];
+    const passes = [...this.occlusion.passes(), ...this.lamps.passes(), [this.airPass, this.fogged] as const, ...this.temporal.passes(), ...this.reflections.passes(), ...this.dof.passes(), ...this.blur.passes(), ...this.glare.passes(), ...this.local.passes(), ...this.develop.passes(target)];
     return [
       () => compileWithDepth(renderer, scene, camera, () => this.opaque()),
       () => compileWithDepth(renderer, scene, camera, () => this.transparent()),
@@ -245,7 +257,7 @@ export class Frame {
   }
 
   dispose(): void {
-    for (const p of [this.occlusion, this.airPass, this.temporal, this.reflections, this.dof, this.blur, this.glare, this.local, this.develop, this.scene, this.fogged, this.air]) p.dispose();
+    for (const p of [this.occlusion, this.lamps, this.airPass, this.temporal, this.reflections, this.dof, this.blur, this.glare, this.local, this.develop, this.scene, this.fogged, this.air]) p.dispose();
     this.scene.depthTexture?.dispose();
     this.depthBehind.dispose();
   }
@@ -290,7 +302,7 @@ export class Frame {
     };
   }
 
-  /** Fog over opaque pixels. Alpha restarts at 0, so afterwards it holds how much transparent matter covers a pixel. */
+  /** Lamps on opaque pixels and fog over them. Alpha restarts at 0, so afterwards it holds how much transparent matter covers a pixel. */
   private airNode(color: N, depth: N, fog: Fog): N {
     return Fn(() => {
       const pixel: N = ivec2(screenCoordinate.xy).toVar();
@@ -300,7 +312,7 @@ export class Frame {
         const ray: N = world.sub(V.position).normalize();
         world.assign(V.position.add(ray.mul(SKY_DISTANCE)));
       });
-      const c: N = color.load(pixel).rgb.toVar();
+      const c: N = color.load(pixel).rgb.add(this.lamps.shine(pixel, d, world)).toVar();
       return vec4(fog.opaque(c, world).max(0), 0);
     })();
   }

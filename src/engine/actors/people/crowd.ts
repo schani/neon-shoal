@@ -385,6 +385,7 @@ export class Crowd {
       const level = d < DETAILED ? 2 : d < UNSEEN ? 3 : d < NEARBY[0] ? 4 : LAST;
       for (const p of parts) if (p.layer === 'solid' && p.shade >= 0) this.batches.shadow.add(p.bucket + Math.max(p.shade, level), who);
       if (d < DETAILED) for (const p of parts) if (p.layer === 'cards') this.batches.locks.add(p.bucket + level, who);
+      if (d < NEARBY[0]) for (const { mesh } of d < DETAILED ? [this.batches.shadow, this.batches.locks] : [this.batches.shadow]) this.gi.lamps.shadows.stir(mesh, x, y + 1, z, 1.2);
     }
     return slot;
   }

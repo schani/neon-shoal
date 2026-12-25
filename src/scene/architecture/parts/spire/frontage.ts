@@ -1,9 +1,10 @@
 import { leafSeed, Mat, type MeshWriter, screenLight, type ScreenProgramme, screenSeed, signSlot } from '../../../../engine';
 import { doorLight, face as shining, tubeLight } from '../common';
+import { clad } from './clad';
 import { cast, COOL, dark, lit, metal, stone } from './look';
 import { mark, word } from './mark';
 import type { Front } from './shaft';
-import { boss, cheek, louvres, pour, shelf, washed } from './solids';
+import { boss, cheek, louvres, shelf, washed } from './solids';
 
 /** Colour of the light lines a building was fitted with. */
 export const lineColor = (f: Front): number => (f.d.b.rnd(149) < 0.7 ? COOL : 0xffdcae);
@@ -15,15 +16,15 @@ function seam(w: MeshWriter, f: Front, x: number, y0: number, y1: number, z: num
   tubeLight(w, [x, y0 + 0.1, z + 0.09], [x, y1 - 0.1, z + 0.09], lineColor(f), 0.3, 0.05, { range: 7 });
 }
 
-/** Closed bay of the base: concrete cast in panels, their tie holes, what drains and serves the building, a louvre. */
+/** Closed bay of the base: its panels, the tie holes of concrete, what drains and serves the building, a louvre. */
 export function screen(w: MeshWriter, f: Front, x0: number, x1: number, y1: number, z: number, upper: boolean): void {
   const { c, k } = f;
   const s = c.frnd(c.wall.edge, 425);
   const wide = x1 - x0;
-  pour(w, k.plane, k.planeColor, [x0, 0, x1, y1], z, c.rnd(425));
+  clad(w, f, [x0, 0, x1, y1], z, c.rnd(425));
   const [n, m] = [Math.max(1, Math.round(wide / 1.8)), Math.max(1, Math.round(y1 / 1.13))];
   dark(w.stream('detail'));
-  for (let i = 0; i < n; i++)
+  for (let i = 0; i < n && k.skin === 'cast'; i++)
     for (let j = 0; j < m; j++)
       for (const u of [0.22, 0.78]) {
         const [x, y] = [x0 + (wide * (i + u)) / n, (y1 * (j + 0.5)) / m];
