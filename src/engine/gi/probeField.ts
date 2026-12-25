@@ -54,7 +54,7 @@ export class ProbeField {
   ) {
     const { STORAGE, COPY_SRC, COPY_DST } = GPUBufferUsage;
     this.state = lend(renderer, new StorageBufferAttribute(1, 4), gpuDevice(renderer).createBuffer({ label: 'Probes', size: PROBE_COUNT * STRIDE * 16, usage: STORAGE | COPY_SRC | COPY_DST }));
-    for (const t of [this.atlas, this.haze, this.lampLight]) t.type = HalfFloatType;
+    for (const t of [this.atlas, this.haze, this.lampLight]) Object.assign(t, { type: HalfFloatType, generateMipmaps: false });
     this.atlas.name = 'gi.probes';
     this.haze.name = 'gi.haze';
     this.lampLight.name = 'gi.lamps';

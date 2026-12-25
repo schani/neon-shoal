@@ -43,8 +43,9 @@ export const LEVELS = 4;
 export const MODEL_STRIDE = 5;
 /** Levels from this one on, and always the last, come in the first file (see pack in tools/assets/props/lods.mjs). */
 const EARLY = 2;
-/** The second file is fetched when a model is this much smaller on the screen than where its levels are needed; the loading screen waits for no more than what is. */
+/** The second file is fetched when a model is this large on the screen, in times of where its levels are needed; the loading screen waits only for what is larger by far. */
 const SOON = 0.6;
+const LARGE = 1.5;
 const PARALLEL = 6;
 
 export const NAMES = Object.keys(CATALOG) as PropName[];
@@ -98,7 +99,7 @@ export class PropLibrary {
    * pixels per metre below which each level will do; first draw and levels by stream.
    */
   readonly models: StorageBufferAttribute;
-  /** Per layer: slice | large << 8, paint as rgb10 of square roots, lamp as two halves + one. Solid layers first, then cut ones. */
+  /** Per layer: slice | large << 8 once it has one, paint as rgb10 of square roots, lamp as two halves + one. Solid layers first, then cut ones. */
   readonly layers: StorageBufferAttribute;
   /** Index of the first cut layer. */
   readonly cutLayers = LIBRARY.solid.length;
@@ -113,6 +114,8 @@ export class PropLibrary {
   private readonly table = new Float32Array(NAMES.length * MODEL_STRIDE * 4);
   private readonly slots = new Map<number, Slot[]>();
   private readonly slices: { maps: Maps; slice: number; key: string }[] = [];
+  /** How many layers of each kind of array are taken. */
+  private readonly taken = new Map<Maps, number>();
   private readonly wanted = new Set<number>();
   private readonly pictures = new Map<number, Promise<unknown>>();
   /** Where each layer is to be seen. */
@@ -169,18 +172,16 @@ export class PropLibrary {
       return { large: maps(renderer, label, 1024, large, { cutout }), small: maps(renderer, `${label} small`, 512, of.length - large, { cutout, bare: true }) };
     };
     this.maps = { solid: sizes('Prop', solid, false), cut: sizes('Prop cut-out', cut, true) };
-    const next = { solid: { large: 0, small: 0 }, cut: { large: 0, small: 0 } };
     const all = [...solid, ...cut];
     const layers = new Uint32Array(all.length * 4);
     all.forEach((l, i) => {
       const stream = i < solid.length ? 'solid' : 'cut';
       const size = l.size > 512 ? 'large' : 'small';
-      const slice = next[stream][size]++;
-      this.slices.push({ maps: this.maps[stream][size], slice, key: l.key });
+      this.slices.push({ maps: this.maps[stream][size], slice: 0, key: l.key });
       const [r = 1, g = 1, b = 1] = (l.paint ?? []).map((c) => Math.sqrt(c));
       const [x = 0, y = 0, z = 0] = l.lamp ?? [];
       const byte = (c: number) => Math.round(Math.min(1, c) * 1023);
-      layers.set([slice | (size === 'large' ? 256 : 0), byte(r) | (byte(g) << 10) | (byte(b) << 20), half(x) | (half(y) << 16), half(z)], i * 4);
+      layers.set([size === 'large' ? 256 : 0, byte(r) | (byte(g) << 10) | (byte(b) << 20), half(x) | (half(y) << 16), half(z)], i * 4);
     });
     this.layers = new StorageBufferAttribute(layers, 4);
   }
@@ -240,7 +241,7 @@ export class PropLibrary {
   private refine(): void {
     const { finer, near } = this;
     const { hidden } = PictureQueue.of(this.device);
-    const want = [...finer].filter(([id, f]) => near[id]! > f.from * (hidden ? 1 : SOON));
+    const want = [...finer].filter(([id, f]) => near[id]! > f.from * (hidden ? LARGE : SOON));
     if (!want.length && finer.size && !this.pending && !hidden) want.push([...finer].reduce((a, b) => (near[b[0]]! > near[a[0]]! ? b : a)));
     for (const [id, f] of want) {
       finer.delete(id);
@@ -285,7 +286,13 @@ export class PropLibrary {
   private paint(layer: number): Promise<unknown> {
     let shown = this.pictures.get(layer);
     if (!shown) {
-      const { maps: m, slice, key } = this.slices[layer]!;
+      const place = this.slices[layer]!;
+      const { maps: m, key } = place;
+      const slice = (place.slice = this.taken.get(m) ?? 0);
+      this.taken.set(m, slice + 1);
+      this.layers.array[layer * 4]! |= slice;
+      this.layers.addUpdateRange(layer * 4, 1);
+      this.layers.needsUpdate = true;
       const load = (t: TextureArray, k: string) => t.load(slice, { small: `${ROOT}/t/${key}.${k}.s.avif`, full: `${ROOT}/t/${key}.${k}.avif` }, this.pixels(layer));
       shown = Promise.all([load(m.color, 'c'), load(m.normal, 'n'), load(m.mask, 'm')]).catch((e: unknown) => console.warn(e));
       this.pictures.set(layer, shown);
@@ -367,8 +374,8 @@ function widthOf({ box, uv }: Model, vertices: Uint32Array, index: Uint16Array, 
 function maps(renderer: WebGPURenderer, label: string, size: number, count: number, { cutout = false, bare = false } = {}): Maps {
   const layers = Math.max(1, count);
   return {
-    color: new TextureArray(renderer, { label: `${label} colour`, kind: 'color', size, layers, cutout, bare, counted: true }),
-    normal: new TextureArray(renderer, { label: `${label} normal`, kind: 'normal', size, layers, planes: 2, bare: true, counted: true }),
-    mask: new TextureArray(renderer, { label: `${label} mask`, kind: 'mask', size: size / 2, layers, planes: 4, bare: true, counted: true }),
+    color: new TextureArray(renderer, { label: `${label} colour`, kind: 'color', size, layers, cutout, bare, counted: true, grows: true }),
+    normal: new TextureArray(renderer, { label: `${label} normal`, kind: 'normal', size, layers, planes: 2, bare: true, counted: true, grows: true }),
+    mask: new TextureArray(renderer, { label: `${label} mask`, kind: 'mask', size: size / 2, layers, planes: 4, bare: true, counted: true, grows: true }),
   };
 }

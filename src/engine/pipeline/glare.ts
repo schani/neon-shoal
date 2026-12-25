@@ -40,7 +40,7 @@ export class GlarePass {
   constructor(sharp: Texture, dof: DepthOfFieldPass, exposure: Exposure) {
     this.sharp = input(sharp);
     const of = (s: Computed): N => texture(s.texture);
-    for (let i = 0; i < LEVELS; i++) this.down.push(new Computed(`Glare down ${i}`, (here) => (i ? this.shrink(of(this.down[i - 1]!), here) : this.first(dof, exposure, here))));
+    for (let i = 0; i < LEVELS; i++) this.down.push(new Computed(`Glare down ${i}`, (here) => (i ? this.shrink(of(this.down[i - 1]!), here) : this.first(dof, exposure, here)), i ? {} : { over: dof.spent[0] }));
     for (let i = LEVELS - 2; i >= 0; i--) this.up[i] = new Computed(`Glare up ${i}`, (here) => this.grow(of(this.up[i + 1] ?? this.down[i + 1]!), of(this.down[i]!), HALO[i]!, here));
     for (let i = 0; i < 3; i++) this.streaks.push(new Computed(`Streak ${i}`, (here) => this.streak(of(this.streaks[i - 1] ?? this.down[1]!), i, exposure, here)));
     this.ghost = new Computed('Lens ghosts', (here) => this.bounce(of(this.down[3]!), exposure, here));
