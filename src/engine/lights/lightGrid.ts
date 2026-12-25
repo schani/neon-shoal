@@ -89,6 +89,8 @@ export class LightGrid {
     const { slots, lights } = this;
     const at = cell * CELL_SLOTS;
     const n = slots[at]!;
+    // A lamp still waiting for its veil may have come in with a refill.
+    if (slots.subarray(at + 1, at + 1 + n).includes(id)) return;
     this.dirty.add(cell);
     if (n < CELL_SLOTS - 1) {
       slots[at + n + 1] = id;

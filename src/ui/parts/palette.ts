@@ -1,15 +1,16 @@
 import type { Tool } from '../../game';
-import { STYLES } from '../../model';
+import { STYLES, type Swatch } from '../../model';
 import { DISTRICT_JA, TOOL_JA } from '../art/captions';
-import { districtMarkup, swatchVars } from '../art/districts';
 import { hoverSound, iconKey, onlyIn, type Ui } from '../core/context';
-import { attr, fragment, h, ja, roving } from '../core/dom';
+import { attr, fragment, h, hex, ja, roving } from '../core/dom';
 
 const TOOLS: readonly { id: Tool; name: string; key: string; text: string }[] = [
   { id: 'build', name: 'Build', key: 'B', text: 'Click water or a wall to add a room' },
   { id: 'erase', name: 'Erase', key: 'X', text: 'Take rooms away. Right click does too' },
   { id: 'paint', name: 'Paint', key: 'C', text: 'Change district and colour of what stands' },
 ];
+
+const swatchVars = (s: Swatch): string => `--w:${hex(s.wall)};--t:${hex(s.trim)};--n:${hex(s.neon)};--m:${hex(s.neon2)}`;
 
 /** The bottom sign: tools, then the district line with its six stops, then the colours of the chosen district. */
 export function mountPalette(ui: Ui): void {
@@ -25,15 +26,13 @@ export function mountPalette(ui: Ui): void {
 
   const line = h('div.districts', { role: 'radiogroup', 'aria-label': 'District' });
   for (const s of STYLES) {
-    const art = h('span.thumb', { html: districtMarkup(s.key) });
     const b = h('button.stop-key', { type: 'button', role: 'radio', 'aria-label': `${s.name}. ${s.blurb}`, 'aria-keyshortcuts': s.id + 1, style: `--c:var(--line-${s.key})`, onclick: () => {
       game.uiSound('select');
       game.setStyle(s.id);
-    } }, art, h('span.leg', {}, h('i')), h('span.stop-name', {}, s.name, ja(DISTRICT_JA[s.key])));
+    } }, h('img.thumb', { src: `/assets/ui/districts/${s.key}.webp`, alt: '', width: 168, height: 140 }), h('span.leg', {}, h('i')), h('span.stop-name', {}, s.name, ja(DISTRICT_JA[s.key])));
     hoverSound(ui, b);
     ui.tips.attach(b, () => ({ title: s.name, ja: DISTRICT_JA[s.key], key: String(s.id + 1), text: s.blurb }));
     store.watch((v) => v.style === s.id, (on) => attr(b, 'aria-checked', String(on)));
-    store.watch((v) => v.hue, (hue) => attr(art, 'style', swatchVars(s.hues[hue]!)));
     line.append(b);
   }
 

@@ -29,7 +29,7 @@ export function quayLamp(w: MeshWriter, c: DeckCtx): void {
   if (k === undefined) return;
   edgeIn(w, c.foot, k, DECK_Y);
   w.translate(0.55, 0, 0.55).rotate('y', Math.PI / 4);
-  shadeLamp(w, c.crnd(863));
+  shadeLamp(w, c.crnd(863), 1800);
 }
 
 /** Stove on a low roof: somebody is cooking. */

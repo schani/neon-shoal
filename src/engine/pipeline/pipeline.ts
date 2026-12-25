@@ -239,7 +239,7 @@ export class Pipeline {
 
   /** From far away reflections cover too few pixels to pay for the trace. */
   private reflective(camera: PerspectiveCamera): boolean {
-    return G.street.value > 0.05 || camera.position.distanceTo(G.focus.value as Vector3) < 190;
+    return G.street.value > 0.05 || camera.position.distanceTo(G.focus.value as Vector3) * G.lens.value < 190;
   }
 
   private optics(): Optics {

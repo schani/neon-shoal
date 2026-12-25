@@ -3,7 +3,7 @@ import { DECK_Y } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
 import { insetBy, standardQuay, streetDeck, underside } from '../common';
 import { lookFor, trim } from './look';
-import { ROUND, roundedFoot } from './outline';
+import { roundedFoot } from './outline';
 import { palmTub } from './rooftop';
 
 /** Terrazzo pavements round a worn carriageway, palms in tubs where nobody walks. */
@@ -26,6 +26,6 @@ export const quay = (w: MeshWriter, c: QuayCtx): void => standardQuay(w, c, { wa
 /** Rendered soffit, rounded with the wall above, over the beams that carry it. */
 export function soffit(w: MeshWriter, c: UnderCtx): void {
   const k = lookFor(c);
-  trim(w.stream('core'), k).slab(roundedFoot(c, ROUND), c.y + 0.005, false);
+  trim(w.stream('core'), k).slab(roundedFoot(c, k.round), c.y + 0.005, false);
   underside(w, { ...c, foot: insetBy(c.foot, (k) => (c.edges[k] === 'open' ? 0.55 : 0)) }, { mat: Mat.plaster, color: k.trim, beam: k.trim, light: 0xffc890 });
 }

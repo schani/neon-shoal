@@ -1,13 +1,18 @@
 import type { PerspectiveCamera, RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
+import { G } from '../globals';
 import type { N } from '../nodes';
 import type { Exposure } from './exposure';
 import { GREY } from './film';
 import { colorTarget, ScreenPass, tap } from './screenPass';
-import { exp2, float, Fn, int, log2, luminance, sqrt, texture, uv, vec2, vec4 } from './tsl';
+import { exp2, float, Fn, int, log2, luminance, mix, sqrt, texture, uv, vec2, vec4 } from './tsl';
 
 /** Contrast between large areas above and below the comfortable range; detail inside them is untouched. */
 const HIGHLIGHTS = 0.62;
+/** By day sun and shade stay apart. */
+const DAY_HIGHLIGHTS = 0.88;
 const SHADOWS = 0.82;
+/** On foot, eyes rest in the dark for longer. */
+const STREET_SHADOWS = 0.5;
 /** That range, in stops around middle grey. */
 const FLOOR = -3.6;
 const CEILING = 0.6;
@@ -54,8 +59,8 @@ export class LocalExposure {
     const line: N = tap(texture(this.guide.texture), at).xy.toVar();
     const area: N = line.x.mul(logLight(c)).add(line.y).add(log2(exposure.value.div(GREY))).toVar();
     const soft = (x: N): N => x.add(sqrt(x.mul(x).add(0.6))).mul(0.5);
-    const burn: N = soft(area.sub(CEILING)).mul(HIGHLIGHTS - 1);
-    const dodge: N = soft(float(FLOOR).sub(area)).min(3).mul(1 - SHADOWS);
+    const burn: N = soft(area.sub(CEILING)).mul(mix(float(DAY_HIGHLIGHTS - 1), float(HIGHLIGHTS - 1), G.night));
+    const dodge: N = soft(float(FLOOR).sub(area)).min(3).mul(mix(float(1 - SHADOWS), float(1 - STREET_SHADOWS), G.street));
     return exp2(burn.add(dodge));
   }
 
