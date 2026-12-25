@@ -1,8 +1,9 @@
 export * from './contact';
-export * from './crowd';
-export { type Outfit, OUTFITS, Wear } from './humanMeshes';
-export { strideOf } from './poses';
-export { PALETTE } from './rigPool';
+export { Crowd, CROWD_MAX } from './people/crowd';
+export { Puppet } from './people/puppet';
+export { Take } from './people/poser';
+export { Paint } from './people/material';
+export type { Avatar, Clip } from './people/assets';
 export * from './fleet';
 export * from './vehicleMeshes';
 export * from './adScreen';

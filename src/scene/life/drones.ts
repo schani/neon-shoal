@@ -5,7 +5,7 @@ import { attitude, smooth, Spring, wrap } from './motion';
 import type { Chart } from './routes';
 import type { World } from './world';
 
-const MAX = 28;
+const MAX = 8;
 
 interface Drone {
   key: number;
@@ -78,7 +78,7 @@ export class Drones {
 
   update(dt: number, tier: number, emitters: Emitter[]): void {
     const { drones, rng } = this;
-    const goal = this.roofs.length < 3 ? 0 : Math.min(MAX, Math.round([0, 4, 9, 18, 24][tier]! * Math.min(1, this.roofs.length / 30 + 0.2) * (1 - 0.5 * G.rain.value)));
+    const goal = this.roofs.length < 3 ? 0 : Math.min(MAX, Math.round([0, 2, 3, 6, 8][tier]! * Math.min(1, this.roofs.length / 30 + 0.2) * (1 - 0.5 * G.rain.value)));
     if (drones.length < goal && rng.chance(0.1)) {
       const c = this.pickRoof();
       if (c) {

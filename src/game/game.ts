@@ -45,6 +45,12 @@ const TOOLS: readonly Tool[] = ['build', 'erase', 'paint'];
 const HOME_VIEW = { x: 0, y: 5, z: 0, yaw: 0.7, pitch: 0.46 };
 /** Seconds the pointer rests on a room before its name appears. */
 const REST = 0.45;
+/** Hour of the first evening: light enough to see the bare platform by. */
+const FIRST_HOUR = 18.8;
+/** Pixels around the first room's outline that count as pointing at it. */
+const MAGNET = 90;
+/** Frames the screen stays black over a new city, so that its people are in place. */
+const SETTLE = 6;
 
 /** Vertical degrees of a lens on a frame 24 mm tall. */
 export const angle = (mm: number): number => (Math.atan(12 / mm) * 360) / Math.PI;
@@ -78,6 +84,8 @@ export class Game implements GameApi {
   private people: Hint['people'] = [];
   /** Where the pointer was last frame, and for how long. */
   private resting = { x: -1, y: -1, t: 0 };
+  /** The camera is still ours to move. */
+  private framed = false;
   private readonly found: Set<FormationKind>;
   private known = new Set<string>();
   private readonly discoveries: FormationKind[] = [];
@@ -87,7 +95,7 @@ export class Game implements GameApi {
   private statsIn = 0;
   /** Loading a city: nothing in it counts as news. */
   private quiet = false;
-  private blackout: { t: number; then: (() => void) | null } | null = null;
+  private blackout: { t: number; frames: number; then: (() => void) | null } | null = null;
   /** Opened by name for a look; never saved, never discovered. */
   private demo = false;
   private resume: { yaw: number; pitch: number; distance: number } | null = null;
@@ -173,6 +181,25 @@ export class Game implements GameApi {
     return true;
   }
 
+  /** Build and take back a few rooms while nobody is looking, so that the player's first ones are as quick as the rest. */
+  rehearse(): void {
+    const { town } = this;
+    const cell = this.town.grid.cellAt(0, 0);
+    this.quiet = true;
+    for (let i = 0; i < 4; i++) {
+      const level = town.top(cell) + 1;
+      if (level === 0 || level >= LEVELS) break;
+      const at = { cell, level, to: packRoom((i % STYLE_COUNT) as StyleId, i) };
+      this.foresight.update(0, at, this.scene.formations);
+      const trial = this.foresight.update(1, at, this.scene.formations);
+      const tried = this.foresight.update(1, at, this.scene.formations) ?? trial;
+      if (tried?.fields) this.book.foresee(tried.town, tried.formations, tried.fields);
+      town.apply([at]);
+      town.undo();
+    }
+    this.quiet = false;
+  }
+
   /** The showcase city behind the title. */
   openTitle(): void {
     this.replaceTown(demoTown(this.town.grid, 'title'));
@@ -209,9 +236,10 @@ export class Game implements GameApi {
     rooms[grid.cellAt(0, 0) * LEVELS] = packRoom(this.view.style, this.view.hue);
     this.replaceTown(rooms, true);
     this.book.load(null);
-    this.openSky(20, 'drizzle');
+    this.openSky(FIRST_HOUR, 'drizzle');
     this.adoptTier();
     this.arrive(30, 0.36);
+    this.framed = true;
     this.coach.start();
   }
 
@@ -283,7 +311,7 @@ export class Game implements GameApi {
     if (this.blackout && !this.blackout.then) then();
     else {
       this.blackout?.then?.();
-      this.blackout = { t: 0, then };
+      this.blackout = { t: 0, frames: 0, then };
     }
   }
 
@@ -339,6 +367,7 @@ export class Game implements GameApi {
       then();
       return;
     }
+    if (b.frames++ < SETTLE) b.t = 0;
     this.scene.fade = Math.max(0, 1 - b.t / 0.7);
     if (b.t >= 0.7) this.blackout = null;
   }
@@ -372,7 +401,7 @@ export class Game implements GameApi {
     const { orbit } = this.scene;
     const at = (x: number, y: number) => {
       this.cursor = { x, y };
-      return this.rayAt(x, y);
+      return this.aimAt(x, y);
     };
     return {
       hover: (x, y) => (this.cursor = { x, y }),
@@ -391,9 +420,13 @@ export class Game implements GameApi {
       },
       orbit: (dx, dy) => {
         orbit.rotate(dx, this.view.settings.invertY ? -dy : dy);
+        this.framed = false;
         this.learned('look');
       },
-      pan: (dx, dy) => orbit.pan(dx, dy),
+      pan: (dx, dy) => {
+        orbit.pan(dx, dy);
+        this.framed = false;
+      },
       zoom: (amount, x, y) => this.zoomAt(amount, x, y),
       settle: () => orbit.release(),
     };
@@ -401,6 +434,18 @@ export class Game implements GameApi {
 
   private rayAt(x: number, y: number): ReturnType<CityScene['ray']> {
     return this.scene.ray((x / this.canvas.clientWidth) * 2 - 1, 1 - (y / this.canvas.clientHeight) * 2);
+  }
+
+  /** Where the pointer means to build. The first room is hard to miss. */
+  private aimAt(x: number, y: number): ReturnType<CityScene['ray']> {
+    const first = this.invitation();
+    if (first) {
+      const { centers } = this.town.grid;
+      const [cx, cz] = [centers[first.cell * 2]!, centers[first.cell * 2 + 1]!];
+      const p = this.scene.project(cx, levelTop(0) + 1.4, cz);
+      if (p && Math.hypot(((p.x + 1) / 2) * this.canvas.clientWidth - x, ((1 - p.y) / 2) * this.canvas.clientHeight - y) < MAGNET) return { ox: cx, oy: 200, oz: cz, dx: 0, dy: -1, dz: 0 };
+    }
+    return this.rayAt(x, y);
   }
 
   private press(ray: ReturnType<CityScene['ray']>): void {
@@ -435,6 +480,7 @@ export class Game implements GameApi {
     const t = r.dy < -0.02 ? -r.oy / r.dy : 0;
     const at = hit ?? (t > 0 && t < 500 ? { x: r.ox + r.dx * t, y: 0, z: r.oz + r.dz * t } : undefined);
     this.scene.orbit.zoom(amount, at);
+    this.framed = false;
   }
 
   private wheel(amount: number, x: number, y: number, shift: boolean): void {
@@ -547,7 +593,7 @@ export class Game implements GameApi {
       return;
     }
     this.prime();
-    const ray = this.rayAt(cursor.x, cursor.y);
+    const ray = this.aimAt(cursor.x, cursor.y);
     if (builder.stroking) {
       const before = this.town.roomCount();
       builder.drag(ray);
@@ -562,6 +608,15 @@ export class Game implements GameApi {
     }
     scene.setGhost({ ...t, color: roomSwatch(builder.room).neon });
     this.foresee(dt, builder.stroking || t.mode === 'paint' ? null : { cell: t.cell, level: t.level, to: t.mode === 'add' ? builder.room : 0 });
+  }
+
+  /** Until the player takes the camera, it steps back as the first city grows. */
+  private keepFramed(): void {
+    const { orbit } = this.scene;
+    const { x, y, z, distance } = this.extent();
+    const far = Math.min(90, distance * 0.72);
+    if (far < orbit.distance * 1.12) return;
+    orbit.flyTo(x, y, z, far);
   }
 
   /** Before the first room, the platform itself asks for one. */
@@ -615,13 +670,14 @@ export class Game implements GameApi {
     const moved = Math.hypot(cursor.x - at.x, cursor.y - at.y) > 3;
     if (moved) Object.assign(at, cursor, { t: 0 });
     at.t += dt;
+    if (this.framed && at.t >= REST && at.t - dt < REST) this.keepFramed();
     if (!this.view.lens) {
       if (at.t < REST) return null;
       if (this.view.probe) return this.view.probe;
     }
     const r = this.rayAt(cursor.x, cursor.y);
     const hit = pick(this.town, r.ox, r.oy, r.oz, r.dx, r.dy, r.dz);
-    if (!hit || hit.level < 0) return null;
+    if (!hit || hit.level < (this.view.lens ? 0 : 1)) return null;
     const part = hit.cell * LEVELS + hit.level;
     const fields = Object.fromEntries(FIELD_KINDS.map((k) => [k, this.scene.fields[k][part]!])) as Record<FieldKind, number>;
     const f = this.scene.formations.find((f) => f.cells.includes(hit.cell));

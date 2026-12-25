@@ -27,19 +27,22 @@ export class DepthPass {
     const { renderer } = this;
     const { autoClear } = renderer;
     renderer.autoClear = !keep;
-    this.within(target, casts, layer, () => renderer.render(this.scene, camera));
+    const restore = this.prepare(target, casts, layer);
+    renderer.render(this.scene, camera);
+    restore();
     renderer.autoClear = autoClear;
   }
 
-  compile(target: RenderTarget, camera: Camera, casts: (o: Object3D) => boolean): Promise<unknown> {
-    return this.within(target, casts, 0, () => compileWithDepth(this.renderer, this.scene, camera));
+  compile(target: RenderTarget, camera: Camera, casts: (o: Object3D) => boolean): Promise<void> {
+    return compileWithDepth(this.renderer, this.scene, camera, () => this.prepare(target, casts, 0));
   }
 
   dispose(): void {
     this.material.dispose();
   }
 
-  private within<T>(target: RenderTarget, casts: (o: Object3D) => boolean, layer: number, fn: () => T): T {
+  /** Set the renderer up for the casters alone. Returns the way back. */
+  private prepare(target: RenderTarget, casts: (o: Object3D) => boolean, layer: number): () => void {
     const { renderer, scene } = this;
     const background = scene.backgroundNode;
     scene.backgroundNode = null;
@@ -48,13 +51,11 @@ export class DepthPass {
     renderer.setRenderObjectFunction((object: Object3D, ...rest: unknown[]) => {
       if (casts(object)) (renderer.renderObject as (...a: unknown[]) => void)(object, ...rest);
     });
-    try {
-      return fn();
-    } finally {
+    return () => {
       renderer.setRenderObjectFunction(null as never);
       renderer.setRenderTarget(null);
       scene.overrideMaterial = null;
       scene.backgroundNode = background;
-    }
+    };
   }
 }

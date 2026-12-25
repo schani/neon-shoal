@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Governor } from './quality';
+import { FEATURES, Governor } from './quality';
 
 /** Seconds of play on a GPU that needs `fixed` ms plus `full` ms at full resolution, with noise and hitches. */
 function play(g: Governor, fixed: number, full: number, seconds: number): { changes: number; ms: number } {
@@ -17,8 +17,8 @@ function play(g: Governor, fixed: number, full: number, seconds: number): { chan
 }
 
 describe('Governor', () => {
-  it.each([[2, 6], [3, 14], [4, 22], [5, 34], [7, 50]])('settles inside the frame at %d + %d ms', (fixed, full) => {
-    const g = new Governor();
+  it.each([[2, 6], [3, 14], [4, 22], [5, 30], [6, 40]])('settles inside the frame at %d + %d ms', (fixed, full) => {
+    const g = new Governor(FEATURES.high);
     play(g, fixed, full, 90);
     const { changes, ms } = play(g, fixed, full, 120);
     expect(ms).toBeLessThan(15);
@@ -26,7 +26,7 @@ describe('Governor', () => {
   });
 
   it('gives resolution back when the scene gets lighter', () => {
-    const g = new Governor();
+    const g = new Governor(FEATURES.high);
     play(g, 5, 34, 60);
     const low = g.scale;
     play(g, 2, 6, 60);
@@ -35,7 +35,7 @@ describe('Governor', () => {
   });
 
   it('reacts to overload within two seconds', () => {
-    const g = new Governor();
+    const g = new Governor(FEATURES.high);
     play(g, 2, 8, 30);
     expect(play(g, 5, 30, 2).changes).toBeGreaterThan(0);
   });

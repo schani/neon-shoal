@@ -574,7 +574,7 @@ describe('extras', () => {
         const next = grid.neighbors[cell * 4 + rnd(4)]!;
         cell = next < 0 || rnd(25) === 0 ? middle : next;
         const top = rnd(3) === 0 ? 1 + rnd(3 + (i % 5) * 3) : 0;
-        for (let level = 0; level <= top; level++) if (!town.has(cell, level)) town.apply([{ cell, level, to: 1 }]);
+        for (let level = 0; level <= top; level++) town.rooms[cell * LEVELS + level] = 1;
       }
       const spot = vantage(town, findFormations(town), 0, 0)!;
       const eye = spot.y + 1.68;
