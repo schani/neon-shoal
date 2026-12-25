@@ -105,14 +105,14 @@ export class FarCrowd {
     scene: Scene,
     gi: RadianceVolume,
     paint: StorageInstancedBufferAttribute,
-    private readonly assets: Pick<PeopleAssets, 'avatars' | 'clips' | 'gear' | 'scale'>,
+    private readonly assets: Pick<PeopleAssets, 'avatars' | 'soon' | 'clips' | 'gear' | 'scale'>,
     capacity: number,
   ) {
     const device = gpuDevice(renderer);
-    const { avatars } = assets;
+    const { avatars, soon } = assets;
     const tall = (a: number): number => avatars[a]!.height;
     this.models = ['m', 'f'].flatMap((sex) => {
-      const all = avatars.flatMap((a, i) => (a.sex === sex && !a.hat ? [i] : [])).sort((a, b) => tall(a) - tall(b));
+      const all = avatars.flatMap((a, i) => (a.sex === sex && !a.hat && i < soon ? [i] : [])).sort((a, b) => tall(a) - tall(b));
       const n = Math.min(MODELS, all.length);
       return Array.from({ length: n }, (_, k) => all[Math.floor(((k + 0.5) / n) * all.length)]!);
     });
@@ -318,7 +318,7 @@ export class FarCrowd {
       const albedo: N = mix(dyed(Paint.upper, 0), colour(Paint.coat).rgb, look.bitAnd(Tint.coated).equal(Tint.coated).select(colour(Paint.coat).w, float(0))).mul(share.x).toVar();
       albedo.addAssign(dyed(Paint.lower, 1).mul(share.y));
       albedo.addAssign(tone(2).mul(colour(Paint.skin).rgb).mul(share.z));
-      albedo.addAssign(mix(vec3(1), colour(Paint.hair).rgb, colour(Paint.hair).w).mul(share.w).mul(0.25));
+      albedo.addAssign(colour(Paint.hair).w.greaterThan(0).select(colour(Paint.hair).rgb, vec3(1)).mul(share.w).mul(0.25));
       const gear: N = carried.mul(carried).mul(4).min(1).toVar();
       albedo.addAssign(look.bitAnd(Tint.clear).equal(Tint.clear).select(vec3(0.16, 0.17, 0.18), colour(Paint.gear).rgb.mul(1.4)).mul(gear));
       const damp: N = (G.wet as N).mul(smoothstep(0.3, 0.9, n.y.mul(0.5).add(0.5)));

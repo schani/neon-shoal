@@ -268,7 +268,7 @@ function terrace(w: MeshWriter, k: Look, hx: number, hz: number, r: Rnd): void {
 }
 
 /** Slatted steel lounger, 1.8 m long, head towards -z. */
-export function lounger(w: MeshWriter, x: number, y: number, z: number, flat: boolean): void {
+function lounger(w: MeshWriter, x: number, y: number, z: number, flat: boolean): void {
   w.push().translate(x, y, z);
   w.stream('detail').surface(Mat.fabric, 0xa39b8b, { wear: 0.8 });
   w.box(-0.29, 0.3, -0.35, 0.29, 0.325, 0.95, '');

@@ -54,6 +54,26 @@ function headroom(pitch: number, distance: number, tele: number): number {
   return clamp(pitch - Math.atan(HORIZON * tall), 0, most) * (1 - smooth(0.3, 0.62, pitch));
 }
 
+/** Of a view at its own pitch, without a zoom lens: metres from the target to the eye, and the direction and size of the picture. */
+function rest(distance: number): { up: number; back: number; down: number; tall: number } {
+  const mm = focal(distance, 0);
+  const pitch = restPitch(distance);
+  const away = (distance * mm) / NORMAL;
+  return { up: Math.sin(pitch) * away, back: Math.cos(pitch) * away, down: pitch - headroom(pitch, distance, 0), tall: half(mm) };
+}
+
+/** Height of the target at which water so many metres in front of it shows at `at`, from -1 below to 1 above. */
+export function footing(distance: number, nearer: number, at: number): number {
+  const { up, back, down, tall } = rest(distance);
+  return Math.tan(down - Math.atan(at * tall)) * (back - nearer) - up;
+}
+
+/** Where a point straight above the target shows, from -1 below to 1 above. */
+export function shown(distance: number, above: number): number {
+  const { up, back, down, tall } = rest(distance);
+  return Math.tan(down - Math.atan2(up - above, back)) / tall;
+}
+
 interface View {
   x: number;
   y: number;
@@ -170,7 +190,7 @@ export class OrbitRig {
     const s = this.distance / before;
     if (at) {
       const { target } = this;
-      target.set(lerp(at.x, target.x, s), clamp(lerp(at.y, target.y, s), 1.6, 85), lerp(at.z, target.z, s));
+      target.set(lerp(at.x, target.x, s), clamp(lerp(at.y, target.y, s), Math.min(1.6, target.y), 85), lerp(at.z, target.z, s));
     }
     if (amount < 0) this.target.y = lerp(this.target.y, 6, smooth(80, 320, this.distance) * 0.2);
     this.bound();
@@ -208,7 +228,7 @@ export class OrbitRig {
     const turn = headroom(from.pitch, from.distance, from.tele) - from.pitch - headroom(pitch, to.distance, to.tele) + pitch;
     const eye = this.eye(from, new Vector3()).sub(at).applyAxisAngle(new Vector3(Math.cos(from.yaw), 0, -Math.sin(from.yaw)), -turn).add(at);
     const { x, y, z } = eye.sub(this.eye({ ...to, x: 0, y: 0, z: 0 }, new Vector3()));
-    this.flyTo(x, clamp(y, 1.6, 85), z, to.distance, to.yaw, pitch, to.tele);
+    this.flyTo(x, clamp(y, Math.min(1.6, from.y), 85), z, to.distance, to.yaw, pitch, to.tele);
     this.own = own;
   }
 

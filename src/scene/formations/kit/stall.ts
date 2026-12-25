@@ -183,8 +183,8 @@ function fishBody(s: Stage, x: number, y: number, z: number, long: number, turn:
     for (let i = 0; i < seg; i++) {
       const p = first + j * (seg + 1) + i;
       const q = p + seg + 1;
-      w.tri(p, p + 1, q + 1);
-      w.tri(p, q + 1, q);
+      w.tri(p, q + 1, p + 1);
+      w.tri(p, q, q + 1);
     }
   w.pop();
 }

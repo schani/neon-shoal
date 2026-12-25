@@ -1,8 +1,16 @@
-import { filmAt, Mat, type MeshWriter, screenLight, screenSeed, type SignWish } from '../../../../engine';
+import { Mat, type MeshWriter, screenLight, screenSeed, type SignWish } from '../../../../engine';
+import type { Town } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
-import { bladeSign, cornerSign, face, type Landmark, landmarkAt, signSeed, signStack } from '../common';
+import { bladeSign, cornerSign, face, type Landmark, landmarkAt, platformsBy, signSeed, signStack } from '../common';
 import { signColor, standing } from './building';
 
+/** Storeys that hang them out. */
+const HUNG = [2, 4, 6, 8];
+/** For `StyleBuilder.key`: which walls there have a street in front, and on the top storey which have open water. */
+export function signKey(town: Town, cell: number, level: number): number {
+  const water = town.has(cell, level + 1) ? 0 : [0, 1, 2, 3].reduce((h, k) => h * 2 + (town.top(town.neighbor(cell, k)) < 0 ? 1 : 0), 0);
+  return water * 16 + (HUNG.includes(level) ? platformsBy(town, cell) : 0);
+}
 const SEAWARD: Landmark = { name: 'stacks seaward', kinds: 6, apart: 40, always: true };
 /** The edge over open water where the top storey of a house in a small town has its name, on the corner or on the roof: guests come by boat. */
 export function seaward(c: RoomCtx): { edge: number; onRoof: boolean } | null {
@@ -39,7 +47,7 @@ export function signs(w: MeshWriter, c: WallCtx): void {
   if (c.opposite < 4.5 || c.rise > 0 || !c.grounded || !c.town.has(c.wall.outCell, 0)) return;
   const left = c.wall.left !== 'concave' && (c.wall.right === 'concave' || c.frnd(e, 300) < 0.5);
   if (!left && c.wall.right === 'concave') return;
-  const slot = [2, 4, 6, 8].indexOf(c.level);
+  const slot = HUNG.indexOf(c.level);
   if (slot < 0) return;
   const reach = Math.min(1.9, c.opposite * 0.24);
   // Whatever its colour, as long as it is not that of the corner before.
@@ -73,7 +81,7 @@ export function filmed(c: WallCtx): number {
 /** One storey of that LED wall. */
 export function ledWall(w: MeshWriter, c: WallCtx, half: number): void {
   const e = c.wall.edge;
-  const film = filmAt(c.cx, c.cz);
+  const film = c.film(e);
   const glow = 0.4;
   const z = 0.32;
   const [x0, x1] = [0.4, c.w - 0.4];

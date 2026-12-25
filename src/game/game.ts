@@ -332,7 +332,7 @@ export class Game implements GameApi {
   /** Start wide and settle in. */
   private arrive(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = framing(this.town, this.aspect);
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, HOME_YAW);
     orbit.target.set(x, y, z);
     Object.assign(orbit, { yaw: HOME_YAW - 0.3, pitch: pitch * 0.8, distance: distance * 1.5, tele: 0, drift: 0 });
     orbit.snap();
@@ -687,9 +687,9 @@ export class Game implements GameApi {
   /** Until the player takes the camera, it steps back as the first town grows. */
   private keepFramed(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = framing(this.town, this.aspect);
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, orbit.yaw);
     const aside = Math.hypot(x - orbit.target.x, z - orbit.target.z);
-    if (distance < orbit.distance * 1.08 && aside < orbit.distance * 0.1) return;
+    if (distance < orbit.distance * 1.03 && aside < orbit.distance * 0.06) return;
     orbit.flyTo(x, y, z, Math.max(distance, orbit.distance), orbit.yaw, pitch);
   }
 
@@ -1068,7 +1068,7 @@ export class Game implements GameApi {
 
   showTown(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = framing(this.town, this.aspect);
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, orbit.yaw);
     orbit.flyTo(x, y, z, distance, orbit.yaw, pitch, 0);
   }
 

@@ -4,6 +4,7 @@ import { batten, centreFrame, spanOf, standardQuay, streetDeck, underside, wire 
 import { blockOf, standing, STRUCTURES, worn } from '../parts/stacks/building';
 import { stacksRoof } from '../parts/stacks/roof';
 import { layout } from '../parts/stacks/rules';
+import { signKey } from '../parts/stacks/signs';
 import { plinth, street, streetLayout } from '../parts/stacks/street';
 import { scaffold, upper } from '../parts/stacks/upper';
 
@@ -19,6 +20,8 @@ export const stacks: StyleBuilder = {
     if (repairs && spanOf(c.building, c.level, 92, 0.5, 3, 6)) scaffold(w, c);
   },
   massing: standing,
+  // Signs hang where there is a street below, however high.
+  key: signKey,
   flank(w, c) {
     const { wall } = blockOf(c);
     w.surface(wall.mat, wall.color, worn(wall));
