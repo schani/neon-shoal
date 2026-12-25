@@ -411,20 +411,23 @@ export const terrace: Builder = (s) => {
   s.pools.push({ kind: 'water', corners: [...at(-bx, bz), ...at(bx, bz), ...at(bx, -bz), ...at(-bx, -bz)], y: y + 0.06 + 0.5, murk: 0.05, flow: [0.03, 0.02] });
   w.light('point', -bx * 0.6, 0.2, -bz * 0.6, { color: TUNGSTEN, power: 60, w: 0.2, range: 5 });
   w.light('point', bx * 0.6, 0.2, bz * 0.2, { color: TUNGSTEN, power: 60, w: 0.2, range: 5 });
-  for (const [dx, dz, size] of [[-0.6, -0.3, 1.5], [0.7, 0.2, 1.3], [0, -0.5, 1.1]] as const) w.anchor('steam', dx * bx, 0.62, dz * bz, size, 0xeef2f2);
+  for (const [dx, dz, size] of [[-0.65, -0.35, 0.9], [0.7, 0.3, 0.8], [0.05, -0.6, 0.7], [-0.1, 0.45, 0.85], [0.6, -0.5, 0.65]] as const) w.anchor('steam', dx * bx, 0.62, dz * bz, size, 0xeef2f2);
   // Feet in the water, sitting on the coping.
   for (const [dx, dz] of [[-1, 0.35], [1, -0.3], [-0.4, 1]] as const) s.spot('seat', dx * (bx + 0.1), rim + 0.055, dz * (bz + 0.1), 0.6, Math.atan2(-Math.trunc(dx), -Math.trunc(dz)));
   // Mossy stones at one end, hot water falling from between them.
   const g = -bz - 0.42;
   w.prop('rock_mossy_a', -bx * 0.55, -0.2, g - 0.1, { scale: 0.75, yaw: 0.4 }).prop('rock_mossy_b', bx * 0.35, -0.1, g, { scale: 0.8, yaw: 2 }).prop('rock_mossy_c', bx * 0.95, -0.05, g + 0.1, { scale: 0.8, yaw: 4 });
   w.stream('detail').surface(Mat.wood, 0x8f8a58, { wear: 0.5 }).tube([[0.02, 0.98, g - 0.15], [0.02, 0.86, -bz + 0.2]], 0.045, 8);
-  s.pools.push({ kind: 'fall', corners: [...at(-0.025, -bz + 0.21), ...at(0.065, -bz + 0.21), ...at(0.085, -bz + 0.3), ...at(-0.045, -bz + 0.3)], ys: [y + 0.9, y + 0.9, y + 0.56, y + 0.56] });
+  s.pools.push({ kind: 'fall', corners: [...at(0, -bz + 0.21), ...at(0.04, -bz + 0.21), ...at(0.05, -bz + 0.3), ...at(-0.01, -bz + 0.3)], ys: [y + 0.9, y + 0.9, y + 0.56, y + 0.56] });
+  s.spot('pool', 0, 0, 0, (Math.hypot(bx, bz) - 0.05) / 1.22);
   // Where they undressed and washed.
   w.prop('stool_wood', bx + 0.75, 0, 0.35, { yaw: 0.5 }).prop('bucket', bx + 0.7, 0, -0.35, { scale: 0.75, yaw: 2 }).prop('basket', -bx - 0.8, 0, 0.5, { yaw: 0.3, scale: 1.2 }).prop('bucket', -bx * 0.3, rim + 0.055, bz + 0.12, { scale: 0.5 });
   w.stream('detail').surface(Mat.fabric, 0xd9d2c4, { wear: 0.3 });
   for (const [x, yy, z] of [[bx + 0.75, 0.44, 0.35], [-bx - 0.8, 0.1, 0.5]] as const) w.bevelBox(x - 0.16, yy, z - 0.12, x + 0.16, yy + 0.07, z + 0.12, 0.025);
   w.prop('lantern_wood', bx + 0.12, rim + 0.055, bz + 0.1, { glow: 1, scale: 0.8 });
-  bulb(w, bx + 0.12, rim + 0.3, bz + 0.1, TUNGSTEN, 45, { mode: 2, w: 0.14 });
+  w.stream('core').surface(Mat.neon, TUNGSTEN, { glow: 0.5 });
+  lathe(w, bx + 0.12, rim + 0.16, bz + 0.1, [[0.012, 0], [0.018, 0.02], [0.009, 0.05], [0.001, 0.075]], 6);
+  bulb(w, bx + 0.12, rim + 0.22, bz + 0.1, TUNGSTEN, 34, { mode: 2, w: 0.04 });
 
   // Reed screens and planting along the walls.
   s.beat(0.35, f.x, y, f.z);

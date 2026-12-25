@@ -88,6 +88,8 @@ export class PropLibrary {
   readonly maps: { large: Maps; small: Maps; cut: Maps };
   /** Called whenever another level of some model can be drawn. */
   onLoad: () => void = () => {};
+  /** Files asked for and not yet in. */
+  pending = 0;
 
   private readonly table = new Float32Array(NAMES.length * MODEL_STRIDE * 4);
   private readonly slots = new Map<number, Slot[]>();
@@ -96,7 +98,6 @@ export class PropLibrary {
   private readonly pictures = new Set<number>();
   private readonly queue: { url: string; late: boolean; done(data: ArrayBuffer): void }[] = [];
   private active = 0;
-  private pending = 0;
   private settled: (() => void)[] = [];
 
   constructor(renderer: WebGPURenderer) {
