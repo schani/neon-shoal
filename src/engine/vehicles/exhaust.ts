@@ -10,7 +10,7 @@ const MOST = 96;
 /** Metres from the camera within which jets show their flame and the air behind them bends the picture. */
 export const SHIMMER = 170;
 /** Metres by which hot air shifts what is behind it. */
-const BEND = 0.045;
+const BEND = 0.03;
 /** Wider openings are ducts that blow cold air. */
 const NOZZLE = 0.3;
 
@@ -20,19 +20,21 @@ export class Exhaust {
   private readonly at = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
   private readonly along = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
   private readonly tone = new InstancedBufferAttribute(new Float32Array(MOST * 3), 3);
+  private readonly drift = new InstancedBufferAttribute(new Float32Array(MOST * 3), 3);
   private readonly geometry = new InstancedBufferGeometry();
   private count = 0;
 
-  constructor(fog: Fog) {
+  constructor(fog: Fog, later: N) {
     const quad = new PlaneGeometry(2, 1);
     this.geometry.setIndex(quad.getIndex());
     this.geometry.setAttribute('position', quad.getAttribute('position') as BufferAttribute);
     this.geometry.setAttribute('at', this.at);
     this.geometry.setAttribute('along', this.along);
     this.geometry.setAttribute('tone', this.tone);
+    this.geometry.setAttribute('drift', this.drift);
     this.geometry.instanceCount = 0;
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
-    const at: N = attribute('at', 'vec4');
+    const at: N = (attribute('at', 'vec4') as N).add(vec4((attribute('drift', 'vec3') as N).mul(later), 0));
     const along: N = attribute('along', 'vec4');
     const r: N = varying(at.w);
     const eye: N = (cameraPosition as N).sub(at.xyz);
@@ -91,18 +93,19 @@ export class Exhaust {
     this.count = 0;
   }
 
-  /** `r` is the radius of the nozzle, `heat` 0..1, `tone` the colour it burns in. */
-  add(at: readonly [number, number, number], dir: readonly [number, number, number], r: number, heat: number, tone: readonly [number, number, number]): void {
+  /** `r` is the radius of the nozzle, `heat` 0..1, `tone` the colour it burns in, `drift` its way since the last frame. */
+  add(at: readonly [number, number, number], dir: readonly [number, number, number], r: number, heat: number, tone: readonly [number, number, number], drift: readonly [number, number, number]): void {
     if (this.count >= MOST || heat < 0.05) return;
     this.at.set([...at, r], this.count * 4);
     this.along.set([...dir, heat], this.count * 4);
     this.tone.set(tone, this.count * 3);
+    this.drift.set(drift, this.count * 3);
     this.count++;
   }
 
   end(): void {
     this.geometry.instanceCount = this.count;
     this.mesh.visible = this.count > 0;
-    if (this.count) this.at.needsUpdate = this.along.needsUpdate = this.tone.needsUpdate = true;
+    if (this.count) this.at.needsUpdate = this.along.needsUpdate = this.tone.needsUpdate = this.drift.needsUpdate = true;
   }
 }

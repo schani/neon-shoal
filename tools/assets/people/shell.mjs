@@ -318,12 +318,78 @@ export function normalsOf(pos, tris) {
   return n;
 }
 
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const unit = (a) => a.map((v) => v / (Math.hypot(...a) || 1));
+
+/** The part of the picture around any point of a surface: its place there, how far the picture runs per metre, and what is shown. */
+function atlas({ pos, uv, kind }, tris) {
+  const spots = [];
+  for (let i = 0; i < tris.length; i += 3) {
+    const t = [tris[i], tris[i + 1], tris[i + 2]];
+    const p = t.map((v) => [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]]);
+    const [e, f] = [sub(p[1], p[0]), sub(p[2], p[0])];
+    const face = unit(cross(e, f));
+    const pace = Math.max(...[[0, 1], [1, 2], [2, 0]].map(([a, b]) => Math.hypot(uv[t[a] * 2] - uv[t[b] * 2], uv[t[a] * 2 + 1] - uv[t[b] * 2 + 1]) / Math.max(Math.hypot(...sub(p[a], p[b])), 1e-3)));
+    for (const w of [[1 / 3, 1 / 3, 1 / 3], [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6]]) {
+      const mean = (at, k, size) => w[0] * at[t[0] * size + k] + w[1] * at[t[1] * size + k] + w[2] * at[t[2] * size + k];
+      spots.push(mean(pos, 0, 3), mean(pos, 1, 3), mean(pos, 2, 3), ...face, mean(uv, 0, 2), mean(uv, 1, 2), pace, kind ? kind[t[0]] : 0);
+    }
+  }
+  const all = Float32Array.from(spots);
+  return (p, face) => {
+    let [best, at] = [Infinity, 0];
+    for (let i = 0; i < all.length; i += 10) {
+      // What lies beneath or behind faces elsewhere.
+      const d = (all[i] - p[0]) ** 2 + (all[i + 1] - p[1]) ** 2 + (all[i + 2] - p[2]) ** 2 + 4e-4 * (1 - (all[i + 3] * face[0] + all[i + 4] * face[1] + all[i + 5] * face[2]));
+      if (d < best) [best, at] = [d, i];
+    }
+    return all.subarray(at + 6, at + 10);
+  };
+}
+
+/** Which point of the surface every spot of the pictures shows, if any. */
+function plate({ pos, uv }, tris) {
+  const N = 512;
+  const pages = new Map();
+  const page = (u) => {
+    const k = Math.floor(u / 8 + 0.5);
+    if (!pages.has(k)) pages.set(k, new Float32Array(N * N * 3).fill(NaN));
+    return pages.get(k);
+  };
+  const wrap = (i) => ((i % N) + N) % N;
+  for (let i = 0; i < tris.length; i += 3) {
+    const t = [tris[i], tris[i + 1], tris[i + 2]];
+    const to = page(uv[t[0] * 2]);
+    const [[ax, ay], [bx, by], [cx, cy]] = t.map((v) => [uv[v * 2] * N - 0.5, uv[v * 2 + 1] * N - 0.5]);
+    const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+    if (!area) continue;
+    for (let y = Math.floor(Math.min(ay, by, cy)); y <= Math.max(ay, by, cy) + 1; y++) {
+      for (let x = Math.floor(Math.min(ax, bx, cx)); x <= Math.max(ax, bx, cx) + 1; x++) {
+        const v = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / area;
+        const w = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / area;
+        if (Math.min(v, w, 1 - v - w) < -0.05) continue;
+        for (let k = 0; k < 3; k++) to[(wrap(y) * N + wrap(x)) * 3 + k] = (1 - v - w) * pos[t[0] * 3 + k] + v * pos[t[1] * 3 + k] + w * pos[t[2] * 3 + k];
+      }
+    }
+  }
+  return ([u, v]) => page(u).subarray((wrap(Math.round(v * N - 0.5)) * N + wrap(Math.round(u * N - 0.5))) * 3).subarray(0, 3);
+}
+/** Where to look inside a triangle. */
+const INSIDE = [[1, 1, 1], [8, 1, 1], [1, 8, 1], [1, 1, 8], [5, 5, 1], [1, 5, 5], [5, 1, 5]].map((w) => w.map((v) => v / (w[0] + w[1] + w[2])));
+
 /**
  * The mesh with `count` triangles, its corners moved to where the outline changes least. `weights`: what normals and charts count beside
- * positions; `head`: heads get so many times more detail. Returns triangles, the old number of every corner, and what is new about them.
+ * positions; `head`: heads get so many times more detail. `kind`: what a triangle shows, the same at
+ * all its corners. Returns triangles, the old number of every corner, and what is new about them.
  */
-export function settle({ pos, nrm, uv, part }, tris, count, [bent, chart], head = 1) {
+export function settle({ pos, nrm, uv: chart, part, kind }, tris, count, [bent, spread], head = 1) {
   const n = pos.length / 3;
+  // Every picture has its own place on the chart.
+  const page = (v) => (part ? part[v] * 8 : 0);
+  const uv = Float32Array.from(chart, (c, i) => (i % 2 ? c : c + page(i / 2)));
+  const [around, used] = [atlas({ pos, uv, kind }, tris), [...new Set(tris)]];
+  const shown = part && plate({ pos, uv }, tris);
   // Corners in one place must agree to the last bit.
   const at = Float32Array.from(pos, (v) => Math.round(v * 2e4) / 2e4);
   let top = 0;
@@ -336,39 +402,56 @@ export function settle({ pos, nrm, uv, part }, tris, count, [bent, chart], head 
   const more = new Float32Array(n * 5);
   for (let i = 0; i < n; i++) more.set([nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
   const list = Uint32Array.from(tris);
-  const [kept] = MeshoptSimplifier.simplifyWithUpdate(list, at, 3, more, 5, [bent, bent, bent, chart, chart], null, Math.min(count * 3, list.length), 1, ['Permissive', 'Prune']);
+  const [kept] = MeshoptSimplifier.simplifyWithUpdate(list, at, 3, more, 5, [bent, bent, bent, spread, spread], null, Math.min(count * 3, list.length), 1, ['Permissive', 'Prune']);
   swell(1 / head);
   const made = new Map();
-  const from = [];
+  const [from, kinds] = [[], []];
   const [p, m, u] = [[], [], []];
-  const corner = (v, like) => {
-    const key = `${v},${like}`;
+  const corner = (v, like, is, [x, y]) => {
+    const key = `${v},${like},${is},${x},${y}`;
     if (!made.has(key)) {
       made.set(key, from.push(like) - 1);
+      kinds.push(is);
       p.push(at[v * 3], at[v * 3 + 1], at[v * 3 + 2]);
       m.push(more[v * 5], more[v * 5 + 1], more[v * 5 + 2]);
-      u.push(...(like === v ? [more[v * 5 + 3], more[v * 5 + 4]] : [uv[like * 2], uv[like * 2 + 1]]));
+      u.push(x - page(like), y);
     }
     return made.get(key);
   };
   const out = [];
   for (let i = 0; i < kept; i += 3) {
     const t = [list[i], list[i + 1], list[i + 2]];
-    // Where two pictures meet, a triangle belongs to one of them.
-    const whose = part && (part[t[0]] === part[t[1]] || part[t[0]] === part[t[2]] ? part[t[0]] : part[t[1]]);
-    for (const v of t) {
+    const p = t.map((v) => [at[v * 3], at[v * 3 + 1], at[v * 3 + 2]]);
+    const mid = [0, 1, 2].map((k) => (p[0][k] + p[1][k] + p[2][k]) / 3);
+    const [x, y, pace, is] = around(mid, unit(cross(sub(p[1], p[0]), sub(p[2], p[0]))));
+    // Across a seam of the picture a triangle lies on one side of it, and so must its corners.
+    const reach = (q) => Math.hypot(...sub(q, mid)) * pace * 2 + 0.02;
+    const likes = t.map((v, k) => {
       let like = v;
-      if (part && part[v] !== whose) {
+      if (Math.hypot(more[v * 5 + 3] - x, more[v * 5 + 4] - y) > reach(p[k])) {
         let best = Infinity;
-        for (let j = 0; j < n; j++) {
-          const d = part[j] === whose ? (pos[j * 3] - pos[v * 3]) ** 2 + (pos[j * 3 + 1] - pos[v * 3 + 1]) ** 2 + (pos[j * 3 + 2] - pos[v * 3 + 2]) ** 2 : Infinity;
+        for (const j of used) {
+          const q = [pos[j * 3], pos[j * 3 + 1], pos[j * 3 + 2]];
+          const d = Math.hypot(...sub(q, p[k])) + Math.max(Math.hypot(uv[j * 2] - x, uv[j * 2 + 1] - y) - reach(q), 0);
           if (d < best) [best, like] = [d, j];
         }
       }
-      out.push(corner(v, like));
-    }
+      return like;
+    });
+    const spots = likes.map((l, k) => (l === t[k] ? [more[l * 5 + 3], more[l * 5 + 4]] : [uv[l * 2], uv[l * 2 + 1]]));
+    // Between the islands of a picture there is nothing to show: such a triangle takes a smaller piece around its middle.
+    const wide = Math.max(...p.map((q) => Math.hypot(...sub(q, mid))));
+    const fits = (at) =>
+      INSIDE.every((w) => {
+        const mean = (of, k) => w[0] * of[0][k] + w[1] * of[1][k] + w[2] * of[2][k];
+        const there = shown([mean(at, 0), mean(at, 1)]);
+        return Math.hypot(there[0] - mean(p, 0), there[1] - mean(p, 1), there[2] - mean(p, 2)) < 0.015 + wide * 0.6;
+      });
+    const piece = (s) => spots.map(([u, v]) => [x + (u - x) * s, y + (v - y) * s]);
+    const patch = shown && !fits(spots) ? piece([0.7, 0.45, 0.25, 0.1].find((s) => fits(piece(s))) ?? 0.02) : spots;
+    t.forEach((v, k) => out.push(corner(v, likes[k], is, patch[k])));
   }
-  return { tris: out, from, pos: p, nrm: m, uv: u };
+  return { tris: out, from, kind: kinds, pos: p, nrm: m, uv: u };
 }
 
 /** The mesh at several triangle counts. */

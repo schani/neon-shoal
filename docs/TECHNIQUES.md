@@ -223,7 +223,7 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Local Exposure | yes | [localExposure.ts](../src/engine/pipeline/localExposure.ts) |  |
 | Bloom<br>Lens Flare<br>Anamorphic Flare | yes | [glare.ts](../src/engine/pipeline/glare.ts), [develop.ts](../src/engine/pipeline/develop.ts) |  |
 | Depth of Field (DoF)<br>Bokeh | yes | [depthOfField.ts](../src/engine/pipeline/depthOfField.ts), [autofocus.ts](../src/engine/pipeline/autofocus.ts) |  |
-| Motion Blur<br>Per-Object Motion Blur | yes | [motionBlur.ts](../src/engine/pipeline/motionBlur.ts), [motion.ts](../src/engine/pipeline/motion.ts) |  |
+| Motion Blur<br>Per-Object Motion Blur | yes | [motionBlur.ts](../src/engine/pipeline/motionBlur.ts), [motion.ts](../src/engine/pipeline/motion.ts) | Stills: only vehicles, many exposures |
 | Chromatic Aberration<br>Vignette<br>Film Grain<br>Lens Distortion<br>Sharpening | yes | [develop.ts](../src/engine/pipeline/develop.ts) |  |
 | Physical Camera (Aperture, Shutter, ISO) | partly | [depthOfField.ts](../src/engine/pipeline/depthOfField.ts), [motionBlur.ts](../src/engine/pipeline/motionBlur.ts) | T-stop and shutter share; no ISO |
 | Cine Camera<br>Focal Length / Sensor Size | yes | [depthOfField.ts](../src/engine/pipeline/depthOfField.ts), [orbitRig.ts](../src/scene/rig/orbitRig.ts), [photo.ts](../src/ui/parts/photo.ts) | Prime lenses, anamorphic frame |
@@ -260,8 +260,8 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Procedural Animation | yes | [animalPoses.ts](../src/engine/actors/animalPoses.ts), [poser.ts](../src/engine/actors/people/poser.ts) | Cats, dog, birds; breathing, glances |
 | Additive Animation | yes | [poser.ts](../src/engine/actors/people/poser.ts) | Lean, stoop, glance over any clip |
 | Ragdoll<br>Physical Animation | no |  | Nobody is knocked about |
-| Cloth Simulation | no | [poser.ts](../src/engine/actors/people/poser.ts) | Hems follow thighs and wind by formula |
-| Hair / Groom | partly | [material.ts](../src/engine/actors/people/material.ts) | Hair cards with anisotropic shine |
+| Cloth Simulation | partly | [drape.mjs](../tools/assets/people/drape.mjs), [poser.ts](../src/engine/actors/people/poser.ts) | Folds of coats simulated once; hems follow thighs and wind by formula |
+| Hair / Groom | partly | [hair.mjs](../tools/assets/people/hair.mjs), [material.ts](../src/engine/actors/people/material.ts) | Cards and shells of strands with anisotropic shine |
 | Strand Hair | no |  | Too costly for a crowd |
 | Facial Animation | yes | [poser.ts](../src/engine/actors/people/poser.ts) | Blinks, jaw, eye darts |
 | Blend Shapes / Morph Targets | no |  | Bones move the face |
