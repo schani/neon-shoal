@@ -25,16 +25,16 @@ export interface Block {
   slab: number;
   /** Paint on doors, cages and shutters. */
   paint: number;
-  /** How far it stands out over what is below. */
+  /** How far it stands out over what is below, or steps back behind it. */
   jut: number;
-  /** Concrete slab edges show between the storeys. */
-  slabs: boolean;
   eyebrows: boolean;
   /** Stable 0..1 values. */
   rnd(salt: number): number;
 }
 
 const DUST = 0x8a867c;
+/** Limewash and emulsion of whoever built on top. */
+const WASHES = [0xa99f86, 0x8a9f95, 0xa58a7e, 0x93a0a8, 0xb09f74, 0x9c9c94, 0x7f8f9c, 0xa67f72] as const;
 const PAINTS = [0x4f6a66, 0x5a4636, 0x3f5f55, 0x6b4234, 0x5d4448, 0x46525e, 0x6a5a34, 0x3c3a38] as const;
 
 /** What each kind was finished in. */
@@ -69,7 +69,7 @@ export function blockOf(c: RoomCtx): Block {
     structure = choose(ADDED, b.rnd(62 + era * 3), structure);
   }
   const rnd = (salt: number) => b.rnd(1000 + era * 200 + salt);
-  const base = shade(mixColor(c.swatch.wall, DUST, 0.36 + 0.2 * rnd(1)), (rnd(2) - 0.5) * 0.26);
+  const base = shade(mixColor(era ? pick(WASHES, rnd(12)) : c.swatch.wall, DUST, 0.18 + 0.28 * rnd(1)), (rnd(2) - 0.5) * 0.36);
   const wall = era ? pick(ADDED_WALLS, rnd(3)) : pick(WALLS[structure], rnd(3));
   let patch: MatId = pick(PATCHES, rnd(4));
   if (patch === wall) patch = Mat.stucco;
@@ -82,8 +82,7 @@ export function blockOf(c: RoomCtx): Block {
     patch: { mat: patch, color: mixColor(shade(base, 0.12), 0x9a958a, 0.5), wear: 0.8 },
     slab: mixColor(c.swatch.trim, DUST, 0.35 + 0.3 * rnd(6)),
     paint: PAINTS[Math.floor(rnd(7) * PAINTS.length)]!,
-    jut: era && rnd(8) < 0.5 ? 0.16 + 0.2 * rnd(9) : 0,
-    slabs: rnd(10) < 0.55,
+    jut: !era ? 0 : rnd(8) < 0.42 ? 0.16 + 0.28 * rnd(9) : rnd(8) < 0.66 ? -0.6 - 0.5 * rnd(9) : 0,
     eyebrows: rnd(11) < 0.45,
     rnd,
   };

@@ -1,20 +1,22 @@
 import { Mat } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
-import { type Choices, choose, clearSpan, type Hole, mixColor, type Piece, roomBehind, weave, type Zone, zoneOf } from '../common';
+import { type Choices, choose, clearSpan, type Hole, mixColor, type Piece, roomBehind, spanOf, weave, type Zone, zoneOf } from '../common';
 import { type Block, blockOf, type Finish } from './building';
 
 export type Use = 'window' | 'pair' | 'bath' | 'stair' | 'blank' | 'door' | 'fin' | 'balcony' | 'oriel' | 'loggia' | 'slot' | 'ribbon' | 'gallery' | 'dock';
 /** What tenants make of a window. */
-const WINDOWS = [['none', 9], ['wide', 1.6], ['small', 1.1], ['brick', 0.6], ['board', 1], ['cage', 3.4], ['grille', 1.7], ['hood', 1.8], ['box', 1.4], ['shelf', 1.3], ['fan', 0.9], ['film', 1], ['sheet', 0.5]] as const;
+const WINDOWS = [['none', 9], ['wide', 1.6], ['small', 1.1], ['brick', 0.6], ['board', 1], ['cage', 3.4], ['grille', 1.7], ['hood', 1.8], ['box', 1.4], ['shelf', 1.3], ['fan', 0.9], ['film', 1], ['sheet', 0.5], ['poles', 1.4]] as const;
+/** Openings that reach through the floor into the next storey stay as they were built. */
+const THROUGH: Choices<Way> = [['none', 3], ['film', 1]];
 /** How everything ends up after sixty years. */
 const WAYS = {
   window: WINDOWS,
   /** Nothing that has to hang out over the street. */
-  pair: WINDOWS.filter(([v]) => !['wide', 'cage', 'box', 'shelf', 'sheet'].includes(v)),
+  pair: WINDOWS.filter(([v]) => !['wide', 'cage', 'box', 'shelf', 'sheet', 'poles'].includes(v)),
   bath: [['none', 4], ['film', 3], ['board', 0.7], ['brick', 0.7], ['grille', 1.4], ['hood', 0.9]],
   stair: [['lit', 9], ['faulty', 1]],
-  blank: [['stained', 3], ['patched', 2], ['cracked', 1.5], ['vented', 1.2]],
+  blank: [['stained', 3], ['patched', 1.2], ['cracked', 1.5], ['vented', 1.4], ['machines', 1.5]],
   door: [['door', 1]],
   fin: [['none', 5], ['film', 1.2], ['board', 0.9], ['brick', 0.6], ['small', 1], ['fan', 1], ['hood', 1], ['grille', 1]],
   balcony: [['glazed', 3], ['tin', 1.6], ['solid', 1.5], ['rail', 1.4], ['half', 1.8], ['mesh', 1.3]],
@@ -39,16 +41,41 @@ export interface Bay {
   ac: Cooler;
   /** Paint or render of the tenant's own. */
   own: Finish | null;
+  /** The opening goes on in the storey above or below. */
+  up: boolean;
+  down: boolean;
   /** Stable 0..1 values for this bay of this storey. */
   r(salt: number): number;
 }
 
+/**
+ * Part of a wall with a depth and a rhythm of its own over several storeys: a room hung on the outside, a light well,
+ * a strip for pipes and machines, or the wall between those.
+ */
+export interface Region {
+  kind: 'wall' | 'box' | 'well' | 'shaft';
+  x0: number;
+  x1: number;
+  /** In front of the wall, or behind it. */
+  out: number;
+  /** Lowest and highest storey of it. */
+  first: boolean;
+  last: boolean;
+  /** Its own, if it is not the house's. */
+  skin: Finish | null;
+  bays: Bay[];
+}
+/** How the edge of a floor shows. */
+export type Edge = 'none' | 'line' | 'lip' | 'deep';
+
 export interface Storey {
+  /** The wall it is laid out on, `z` in front of that of the room or behind it. */
+  c: WallCtx;
+  z: number;
   block: Block;
   zone: Zone;
-  bays: Bay[];
-  /** Things may stand out into the street. */
-  free: boolean;
+  regions: Region[];
+  edge: Edge;
 }
 
 type Row = [use: Use, width: number][];
@@ -148,53 +175,128 @@ const LAYOUTS: Record<Block['structure'] | 'back', (d: Draft) => Row> = {
 const CROWNS: Choices<'own' | 'loggias' | 'strip' | 'flat'> = [['own', 4], ['loggias', 2.4], ['strip', 1.6], ['flat', 1.4]];
 
 const LEAST: Record<Use, number> = { window: 0.92, pair: 1.5, bath: 0.62, stair: 0.85, blank: 0, door: 1.05, fin: 0.7, balcony: 1.55, oriel: 1.35, loggia: 1.5, slot: 0.8, ribbon: 1.7, gallery: 2.3, dock: 1.9 };
-const COOLERS: Choices<Cooler> = [['none', 5], ['below', 2.4], ['side', 1.6], ['in', 1.2], ['above', 0.8]];
+const COOLERS: Choices<Cooler> = [['none', 4], ['below', 2.4], ['side', 1.6], ['in', 1.2], ['above', 0.8]];
+const CROWDED: Choices<Cooler> = [['none', 0.6], ['below', 3], ['side', 2.4], ['in', 1.6], ['above', 1.4]];
+/** What there is more of where machines and washing gather. */
+const BUSY = new Set<Way>(['cage', 'box', 'shelf', 'poles', 'machines', 'washing', 'cooled', 'fans']);
 /** Colours tenants paint their own piece of the street front. */
 const OWN = [[Mat.plaster, 0xa9a08c], [Mat.whiteTile, 0xb1ab9a], [Mat.peelingPlaster, 0x7f938c], [Mat.plaster, 0x8c7a6b], [Mat.mosaic, 0x7d8a86], [Mat.paintedBrick, 0x96897c], [Mat.stucco, 0x6e7a80]] as const;
 
+const EDGES: Choices<Edge> = [['none', 4], ['line', 1.6], ['lip', 1.4], ['deep', 0.7]];
+const SKINS = [Mat.corrugated, Mat.rustCorrugated, Mat.galvanised, Mat.plaster, Mat.whiteTile, Mat.boxProfile] as const;
+
+/** Cuts a wall into regions. Each keeps its place for as many storeys as it lasts. */
+function massing(c: WallCtx, f: Block, free: boolean): Region[] {
+  const e = c.wall.edge;
+  const site = c.cell * 4 + e;
+  const side = (kind: string): number => (kind === 'straight' ? 0.14 : 0.26);
+  const [a, z] = [side(c.wall.left), c.w - side(c.wall.right)];
+  const marks: Region[] = [];
+  const add = (kind: Region['kind'], salt: number, share: number, least: number, most: number, wide: number, out: (r: number) => number) => {
+    const s = spanOf(c.building, c.level, salt + e, share, least, most);
+    if (!s) return;
+    const r = (k: number) => hash(site, s.from, k, salt);
+    const [reach, width] = [out(r(0)), wide * (0.8 + 0.6 * r(1))];
+    const [lo, hi] = reach > 0 ? clearSpan(c, reach, 0.3) : [a + 0.1, z - 0.1];
+    if (hi - lo < width + 0.7) return;
+    // Against one end more often than in the middle.
+    const u = r(2) < 0.35 ? 0 : r(2) < 0.7 ? 1 : r(3);
+    const x0 = lo + (hi - lo - width) * u;
+    if (marks.some((m) => m.x0 < x0 + width + 0.3 && m.x1 > x0 - 0.3)) return;
+    if (reach < 0 && roomBehind(c, { x0, x1: x0 + width, y0: 0, y1: 1 }, -reach) < -reach) return;
+    const mat = SKINS[Math.floor(r(4) * SKINS.length)]!;
+    const skin: Finish = kind === 'box' ? { mat, color: mixColor(f.paint, 0x9a958a, 0.45 + 0.4 * r(5)), wear: 0.8 } : f.patch;
+    marks.push({ kind, x0, x1: x0 + width, out: reach, first: c.level === s.from || c.level === 2, last: c.level === s.to, skin, bays: [] });
+  };
+  if (c.rise === 0 && !c.door && c.w > 3.6) {
+    const rear = c.building.aspects[e] !== 'front';
+    if (c.opposite >= 3) add('shaft', 120, rear ? 0.75 : 0.45, 4, 12, 0.85, () => 0);
+    if (free && hash(site, 118) < 0.6) add('box', 124, 0.42, 2, 5, 2, (r) => 0.45 + 0.5 * r);
+    else if (c.opposite >= 3) add('well', 128, 0.5, 2, 7, 1.5, (r) => -0.6 - 0.5 * r);
+  }
+  marks.sort((p, q) => p.x0 - q.x0);
+  const out: Region[] = [];
+  let x = a;
+  const wall = (x1: number) => x1 - x > 0.02 && out.push({ kind: 'wall', x0: x, x1, out: 0, first: false, last: false, skin: null, bays: [] });
+  for (const m of marks) {
+    wall(m.x0);
+    out.push(m);
+    x = m.x1;
+  }
+  wall(z);
+  return out;
+}
+
+/** How far the ends of a wall move when it stands `z` out of its house, or behind it. */
+export function shiftOf(c: WallCtx, z: number): readonly [number, number] {
+  // Inner corners run on into the house next door when it stands out.
+  const side = (kind: string, m: number) => (kind !== 'concave' ? m : z > 0 ? 0.3 : 0) * z;
+  return [side(c.wall.left, c.ml), side(c.wall.right, c.mr)];
+}
+
 /** One storey of one wall, before anything is drawn. */
-export function storeyOf(c: WallCtx): Storey {
-  const block = blockOf(c);
+export function storeyOf(outside: WallCtx): Storey {
+  const block = blockOf(outside);
+  const z = block.jut < 0 || (outside.rise === 0 && outside.opposite >= 4.5) ? block.jut : 0;
+  const [l, r] = shiftOf(outside, z);
+  const c = z ? { ...outside, w: outside.w + l + r } : outside;
   const zone = zoneOf(c.building, c.level);
   const e = c.wall.edge;
   const site = c.cell * 4 + e;
   const aspect = c.building.aspects[e]!;
   const flat = c.rise > 0 || c.opposite < 4.5;
-  const free = !flat;
-  const side = (kind: string): number => (kind === 'straight' ? 0.14 : 0.26);
-  const [a, z] = [side(c.wall.left), c.w - side(c.wall.right)];
-  const width = Math.max(0.1, z - a);
   const turn = zone.index * 7 + block.era * 3;
-  const d: Draft = { width, level: c.level, p: (k) => block.rnd(400 + turn * 40 + k), b: block.rnd, l: (k) => hash(site, c.level, Math.floor(k), 211) };
+  const p = (k: number) => block.rnd(400 + turn * 40 + k);
+  const crown = zone.kind === 'top' && aspect !== 'rear' ? choose(CROWNS, p(39)) : 'own';
+  const regions = massing(c, block, !flat);
+  // Some rows of windows run through two or three storeys.
+  const tall = c.rise === 0 && !c.door && ['ribbon', 'fins', 'scatter', 'party'].includes(block.structure) ? spanOf(c.building, c.level, 132 + e, 0.3, 2, 3) : null;
+  const through = tall && tall.from >= block.from && tall.to <= block.to ? tall : null;
+  const story = through?.from ?? c.level;
+  // Machines gather around one line of the wall.
+  const [heart, busy] = [c.w * hash(site, 119), spanOf(c.building, c.level, 136 + e, 0.7, 2, 8) !== null];
+  const quiet = aspect === 'front' ? 0.1 : 0.2;
 
-  const crown = zone.kind === 'top' && aspect !== 'rear' ? choose(CROWNS, d.p(39)) : 'own';
-  const row =
-    crown === 'loggias' ? fill(count(width, 2.4), () => ['loggia', 1] as [Use, number])
-    : crown === 'strip' ? ([['ribbon', 1]] as Row)
-    : crown === 'flat' ? plain(d, width)
-    : LAYOUTS[aspect === 'rear' && block.structure !== 'gallery' ? 'back' : block.structure](d);
-
-  const scale = width / row.reduce((s, b) => s + b[1], 0);
-  let x = a;
-  const doorAt = c.door ? Math.floor(c.frnd(e, 6) * row.length) : -1;
-  // Neither the flat below nor the one next door did the same.
-  const woven = <T>(choices: Choices<T>, salt: number, i: number): T => weave(choices, i + 1, c.level - c.building.from + 1, (k, l) => hash(site, c.building.from + l, k, salt))[i]!;
-  const quiet = aspect === 'front' ? 0 : 0.3;
-  const bays = row.map(([use, share], i): Bay => {
-    const [x0, x1] = [x, (x += share * scale)];
-    const r = (k: number) => hash(site, c.level * 64 + i, k, 214);
-    const bay: Bay = { use: i === doorAt ? 'door' : use, x0, x1, holes: [], way: 'none', ac: c.opposite > 3 && r(2) >= quiet ? woven(COOLERS, 213, i) : 'none', own: null, r };
-    settle(bay, c, block, flat, aspect === 'side');
-    bay.way = woven((flat && bay.use === 'window' ? WAYS.pair : WAYS[bay.use]) as Choices<Way>, 212, i);
-    cut(bay, c, block);
-    cool(bay, c, flat);
-    if (r(3) < 0.17 && ['window', 'pair', 'bath', 'blank'].includes(bay.use)) {
-      const [mat, color] = OWN[Math.floor(r(4) * OWN.length)]!;
-      bay.own = { mat, color: mixColor(color, block.wall.color, 0.3), wear: 0.6 + 0.3 * r(5) };
-    }
-    return bay;
+  regions.forEach((g, n) => {
+    const width = g.x1 - g.x0;
+    const d: Draft = { width, level: story, p: (k) => block.rnd(400 + turn * 40 + n * 57 + k), b: block.rnd, l: (k) => hash(site, story * 4 + n, Math.floor(k), 211) };
+    const row: Row =
+      g.kind === 'shaft' ? [['blank', 1]]
+      : g.kind === 'box' ? (width > 2.2 && d.p(1) < 0.4 ? plain(d, width) : [[d.l(1) < 0.55 ? 'ribbon' : d.l(1) < 0.85 ? 'window' : 'pair', 1]])
+      : g.kind === 'well' ? fill(count(width, 1.1), (i) => [d.l(3 + i) < 0.7 ? 'bath' : 'window', 1])
+      : crown === 'loggias' ? fill(count(width, 2.4), () => ['loggia', 1])
+      : crown === 'strip' ? [['ribbon', 1]]
+      : crown === 'flat' ? plain(d, width)
+      : LAYOUTS[aspect === 'rear' && block.structure !== 'gallery' ? 'back' : block.structure](d);
+    const scale = width / row.reduce((s, b) => s + b[1], 0);
+    const doorAt = c.door && n === 0 ? Math.floor(c.frnd(e, 6) * row.length) : -1;
+    // Neither the flat below nor the one next door did the same.
+    const woven = <T>(choices: Choices<T>, salt: number, i: number): T => weave(choices, i + 1, c.level - c.building.from + 1, (k, l) => hash(site, (c.building.from + l) * 4 + n, k, salt))[i]!;
+    let x = g.x0;
+    g.bays = row.map(([use, share], i): Bay => {
+      const [x0, x1] = [x, (x += share * scale)];
+      const r = (k: number) => hash(site, (c.level * 4 + n) * 16 + i, k, 214);
+      const bay: Bay = { use: i === doorAt ? 'door' : use, x0, x1, holes: [], way: 'none', ac: 'none', own: null, up: false, down: false, r };
+      const near = busy && Math.abs((x0 + x1) / 2 - heart) < 1.4;
+      settle(bay, c, block, flat || g.kind !== 'wall', aspect === 'side', g.kind);
+      if (through && g.kind === 'wall' && (bay.use === 'window' || bay.use === 'ribbon' || bay.use === 'fin')) {
+        bay.way = choose(bay.use === 'ribbon' ? [['clear', 2], ['filmed', 1], ['split', 1]] : THROUGH, hash(site, story, i, 215));
+        [bay.up, bay.down] = [c.level < through.to, c.level > through.from];
+      } else {
+        const ways: Choices<Way> = WAYS[(flat || g.out < 0) && bay.use === 'window' ? 'pair' : bay.use];
+        bay.way = woven(near ? ways.map(([v, k]) => [v, BUSY.has(v) ? k * 3 : k] as const) : ways, 212, i);
+        if (c.opposite > 3 && r(2) >= quiet) bay.ac = woven(near ? CROWDED : COOLERS, 213, i);
+      }
+      cut(bay, c, block, site, story, i);
+      cool(bay, c, flat || g.out < 0);
+      if (g.kind === 'wall' && !through && r(3) < 0.17 && ['window', 'pair', 'bath', 'blank'].includes(bay.use)) {
+        const [mat, color] = OWN[Math.floor(r(4) * OWN.length)]!;
+        bay.own = { mat, color: mixColor(color, block.wall.color, 0.3), wear: 0.6 + 0.3 * r(5) };
+      }
+      return bay;
+    });
   });
-  return { block, zone, bays, free };
+  return { c, z, block, zone, regions, edge: through && c.level < through.to ? 'none' : choose(EDGES, p(38)) };
 }
 
 /** Whether a room can lie behind an opening here without breaking through the next wall. */
@@ -215,8 +317,9 @@ const clear = (c: WallCtx, b: Bay, reach: number, pad: number): number => {
 };
 
 /** Give way to what stands outside. */
-function settle(b: Bay, c: WallCtx, f: Block, flat: boolean, side: boolean): void {
+function settle(b: Bay, c: WallCtx, f: Block, flat: boolean, side: boolean, kind: Region['kind']): void {
   const width = b.x1 - b.x0;
+  if (kind !== 'wall' && !['window', 'pair', 'bath', 'blank', 'ribbon'].includes(b.use)) b.use = 'window';
   if (side && (b.use === 'balcony' || b.use === 'oriel') && b.r(6) < 0.7) b.use = 'window';
   if (b.use === 'balcony' && (flat || c.opposite < 6 || c.door || clear(c, b, balconyReach(f), 0.02) < 1.4)) b.use = 'window';
   if (b.use === 'oriel' && (flat || c.door || clear(c, b, orielReach(f), 0.14) < 0.9)) b.use = 'window';
@@ -228,13 +331,14 @@ function settle(b: Bay, c: WallCtx, f: Block, flat: boolean, side: boolean): voi
 }
 
 /** Cut the openings, above anything that leans against this wall. */
-function cut(b: Bay, c: WallCtx, f: Block): void {
+function cut(b: Bay, c: WallCtx, f: Block, site: number, story: number, i: number): void {
   const width = b.x1 - b.x0;
   const low = c.rise > 0 ? c.rise + 0.25 : 0;
   const m = (b.x0 + b.x1) / 2;
   const y = (v: number) => Math.max(v, low);
   const hole = (x0: number, x1: number, y0: number, y1: number) => void b.holes.push({ x0, x1, y0, y1 });
-  const [tall, wide, u] = [f.rnd(40), f.rnd(41), b.r(7)];
+  const r = (k: number) => hash(site, story * 16 + i, k, 216);
+  const [tall, wide, u] = [f.rnd(40), f.rnd(41), r(7)];
   switch (b.use) {
     case 'window':
     case 'balcony': {
@@ -246,8 +350,8 @@ function cut(b: Bay, c: WallCtx, f: Block): void {
         y0 -= 0.16;
       }
       // Rooms moved since: so did a window in five.
-      const lift = b.r(8) < 0.2 ? (b.r(9) - 0.5) * 0.5 : 0;
-      const slide = (width / 2 - half - 0.1) * (b.r(10) < 0.3 ? (b.r(11) - 0.5) * 1.6 : (f.rnd(43) - 0.5) * 0.8);
+      const lift = r(8) < 0.2 ? (r(9) - 0.5) * 0.5 : 0;
+      const slide = (width / 2 - half - 0.1) * (r(10) < 0.3 ? (r(11) - 0.5) * 1.6 : (f.rnd(43) - 0.5) * 0.8);
       y0 = y(y0 + Math.max(-0.2, lift));
       const reach = clearSpan(c, 0.7, 0.1);
       if ((b.way === 'cage' || b.way === 'box') && Math.min(reach[1], m + slide + half) - Math.max(reach[0], m + slide - half) < 0.6) b.way = 'grille';
@@ -264,7 +368,7 @@ function cut(b: Bay, c: WallCtx, f: Block): void {
     }
     case 'bath': {
       const y0 = y(1.35 + 0.3 * u);
-      const slide = (width / 2 - 0.36) * (b.r(10) - 0.5);
+      const slide = (width / 2 - 0.36) * (r(10) - 0.5);
       hole(m + slide - 0.2 - 0.09 * wide, m + slide + 0.2 + 0.09 * wide, y0, y0 + 0.45 + 0.35 * tall);
       break;
     }
@@ -291,6 +395,10 @@ function cut(b: Bay, c: WallCtx, f: Block): void {
     case 'gallery':
       hole(b.x0 + 0.1, b.x1 - 0.1, f.rnd(46) < 0.55 ? 1 : 0.1, 2.62 + 0.14 * wide);
       break;
+  }  // Through the floor.
+  for (const h of b.holes) {
+    if (b.up) h.y1 = c.h;
+    if (b.down) h.y0 = 0;
   }
 }
 
@@ -307,19 +415,20 @@ function cool(b: Bay, c: WallCtx, flat: boolean): void {
     above: c.h - h.y1 > 0.96 && b.way !== 'hood',
     in: !flat && h.y1 - h.y0 > 1 && h.x1 - h.x0 > 0.7 && ['none', 'wide', 'film', 'grille'].includes(b.way),
   };
-  if (['window', 'pair', 'bath'].includes(b.use) && !fits[b.ac]) b.ac = below ? 'below' : 'none';
+  if (['window', 'pair', 'bath'].includes(b.use) && !fits[b.ac]) b.ac = below ? 'below' : fits.in ? 'in' : 'none';
   else if (b.use === 'fin' && (h.y0 < 0.92 || h.x1 - h.x0 < 0.78)) b.ac = 'none';
 }
 
 /** The storey in outline, for comparing one with another. */
 export function layout(c: WallCtx): readonly Piece[] {
-  const { block, bays } = storeyOf(c);
-  return bays.flatMap((b) => {
+  const { c: { h: height }, z, block, regions } = storeyOf(c);
+  const parts = regions.filter((g) => g.kind !== 'wall').map((g): Piece => ({ what: g.kind, x0: g.x0, x1: g.x1, y0: 0, y1: height }));
+  return regions.flatMap((g) => g.bays).flatMap((b) => {
     const h = b.holes[0] ?? { y0: 0, y1: 0 };
-    const all: Piece[] = [{ what: `${block.structure} ${b.use} ${b.way}`, x0: b.x0, x1: b.x1, y0: h.y0, y1: h.y1 }];
+    const all: Piece[] = [{ what: `${block.structure} ${z.toFixed(1)} ${b.use} ${b.way}`, x0: b.x0, x1: b.x1, y0: h.y0, y1: h.y1 }];
     for (const o of b.holes) all.push({ what: 'opening', ...o });
     if (b.ac !== 'none') all.push({ what: `ac ${b.ac}`, x0: b.x0, x1: b.x1, y0: 0, y1: 0 });
     if (b.own) all.push({ what: `paint ${b.own.mat} ${b.own.color}`, x0: b.x0, x1: b.x1, y0: 0, y1: 0 });
     return all;
-  });
+  }).concat(parts);
 }

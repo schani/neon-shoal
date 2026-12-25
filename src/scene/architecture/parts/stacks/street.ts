@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter, type SignTag } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { arrises, band, batten, cableRun, canvasAwning, type Choices, choose, FLUORESCENT, glazing, type Hole, holedWall, hood, mixColor, type Piece, roomBehind, shade, showsRoom, slope, standpipe, swanNeck, wallSign } from '../common';
+import { arrises, band, batten, cableRun, canvasAwning, type Choices, choose, FLUORESCENT, glazing, type Hole, holedWall, hood, mixColor, type Piece, roomBehind, shade, showsRoom, signSeed, slope, standpipe, swanNeck, wallSign } from '../common';
 import { type Block, blockOf, signColor, worn } from './building';
 import { type Front, SHOPS, type Trade } from './shops';
 
@@ -129,7 +129,7 @@ function over(w: MeshWriter, c: WallCtx, { block: f, head, fronts }: Frontage): 
     const open = h.trade !== 'shut';
     if (own(h, 21) > (open ? 0.92 : 0.6)) return;
     const width = h.x1 - h.x0;
-    wallSign(w, 'wide', own(h, 22), (h.x0 + h.x1) / 2 + (own(h, 23) - 0.5) * 0.3, y, height * (0.85 + 0.25 * own(h, 28)), width * (0.75 + 0.25 * own(h, 24)), signColor(c, own(h, 20)), open && own(h, 25) < 0.85 ? 0.42 : 0, z, { tags: TAGS[h.trade] });
+    wallSign(w, 'wide', signSeed(c, 30 + e * 7 + fronts.indexOf(h)), (h.x0 + h.x1) / 2 + (own(h, 23) - 0.5) * 0.3, y, height * (0.85 + 0.25 * own(h, 28)), width * (0.75 + 0.25 * own(h, 24)), signColor(c, own(h, 20)), open && own(h, 25) < 0.85 ? 0.42 : 0, z, { tags: TAGS[h.trade], color: undefined });
   };
   const lamp = (y: number, z: number) => {
     const lit = c.frnd(e, 402);

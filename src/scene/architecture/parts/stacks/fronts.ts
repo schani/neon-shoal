@@ -231,8 +231,8 @@ export const ribbon: Draw = (w, _c, b, f) => {
   }
   w.stream('detail').surface(Mat.chippedPaint, frame, { wear: 0.7 });
   for (let i = 1; i < n; i++) w.box(h.x0 + (width * i) / n - 0.03, h.y0, z, h.x0 + (width * i) / n + 0.03, h.y1, z + 0.07, 'ktb');
-  sill(w, h, 0, f.slab, r(26));
-  if (f.eyebrows) eyebrow(w, h.x0 - 0.05, h.x1 + 0.05, h.y1 + 0.08, 0.36, f.slab);
+  if (!b.down) sill(w, h, 0, f.slab, r(26));
+  if (f.eyebrows && !b.up) eyebrow(w, h.x0 - 0.05, h.x1 + 0.05, h.y1 + 0.08, 0.36, f.slab);
   if (b.ac !== 'none') for (let i = 0, x = h.x0 + 0.5 + r(30) * 0.6; x < h.x1 - 0.4 && i < 3; i++, x += 0.95 + r(31 + i) * 1.4) airCon(w, x, h.y0 - 1 > 0.02 ? h.y0 - 1 : 0.02, 0, r(34 + i));
   else if (r(37) < 0.3) louvre(w, h.x1 - 0.8, 0.25, h.x1 - 0.2, 0.65);
 };
@@ -243,7 +243,7 @@ export const dock: Draw = (w, c, b, f) => {
   const h = b.holes[0]!;
   const m = (h.x0 + h.x1) / 2;
   const open = b.way === 'open';
-  w.stream('core').surface(open ? Mat.darkMetal : Mat.chippedPaint, open ? 0x0f0f10 : mixColor(f.paint, 0x7a766c, 0.2 + 0.3 * r(18)), { wear: 0.85 }).rect(h.x0, h.y0, h.x1, h.y1, -REVEAL + 0.02);
+  w.stream('core').surface(open ? Mat.darkMetal : [Mat.chippedPaint, Mat.metal, Mat.corrugated][Math.floor(r(14) * 3)]!, open ? 0x0f0f10 : mixColor(f.paint, 0x7a766c, 0.2 + 0.3 * r(18)), { wear: 0.85 }).rect(h.x0, h.y0, h.x1, h.y1, -REVEAL + 0.02);
   if (open) glazing(w, h, -REVEAL + 0.03, { frame: 0x3b3a38, seed: waking(r(20)), wear: 0.9, mat: Mat.window });
   w.stream('detail').surface(Mat.rust, 0xffffff, { wear: 0.8 });
   if (!open) for (const x of [h.x0 + 0.05, m - 0.02, h.x1 - 0.09]) w.box(x, h.y0, -REVEAL + 0.02, x + 0.04, h.y1, -REVEAL + 0.055, 'ktb');
@@ -335,8 +335,15 @@ export const blank: Draw = (w, c, b, f) => {
   const width = b.x1 - b.x0;
   if (c.rise > 1 || width < 0.6) return;
   const seed = r(20);
-  if (b.way === 'patched') w.decal('patch', b.x0 + 0.1, 0.6 + 0.6 * r(24), b.x0 + Math.min(1.6, width - 0.1), 1.7 + seed, 0, { seed, tint: f.patch.color });
+  if (b.way === 'patched') {
+    // An opening somebody closed.
+    const [x, y] = [b.x0 + 0.08 + r(24) * width * 0.3, 0.4 + 0.9 * r(29)];
+    w.stream('core').surface(seed < 0.4 ? Mat.brick : f.patch.mat, seed < 0.4 ? 0xb8aca0 : mixColor(f.patch.color, f.wall.color, 0.4 * r(30)), { wear: 0.9 }).rect(x, y, x + Math.min(width - 0.16, 0.6 + 0.9 * r(31)) - (x - b.x0 - 0.08), y + 0.8 + 0.9 * seed, 0.006);
+  }
   else if (b.way === 'cracked') w.decal('crack', b.x0, 0.4, b.x1, 2.9, 0, { seed });
-  else if (b.way === 'vented') w.prop('vent_grille', b.x0 + 0.3 + (width - 0.6) * r(21), 0.5 + 2 * r(22), 0, { seed, wear: 0.9 });
+  else if (b.way === 'machines' && c.opposite > 3 && width > 0.95) {
+    // Two or three over one another, on whatever brackets were left.
+    for (let i = 0, y = 0.1 + 0.3 * r(25); y < c.h - 0.9; i++, y += 0.98 + 0.3 * r(28 + i)) airCon(w, b.x0 + 0.48 + (width - 0.96) * r(32 + i), y, 0, r(36 + i), i === 0);
+  } else if (b.way === 'vented') w.prop('vent_grille', b.x0 + 0.3 + (width - 0.6) * r(21), 0.5 + 2 * r(22), 0, { seed, wear: 0.9 });
   w.decal('leak', b.x0 + width * 0.6 * r(23), 0.1, b.x0 + width * (0.4 + 0.6 * r(23)), c.h - 0.18, 0, { seed: 1 - seed });
 };

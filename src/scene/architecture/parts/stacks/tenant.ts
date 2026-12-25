@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { airCon, cage, clearSpan, cloth, dish, eyebrow, glazing, grille, type Hole, holedWall, hood, laundry, mixColor, sill } from '../common';
+import { airCon, at, cage, clearSpan, cloth, dish, eyebrow, glazing, grille, type Hole, holedWall, hood, laundry, mixColor, sill } from '../common';
 import { type Block, frameColor, worn } from './building';
 import type { Bay } from './plan';
 
@@ -50,13 +50,14 @@ export function home(w: MeshWriter, c: WallCtx, b: Bay, f: Block): void {
       glazing(w, { ...h, y1: y }, -REVEAL + 0.04, look);
     } else glazing(w, h, -REVEAL + 0.04, way === 'film' ? { ...look, mat: Mat.glassFrosted } : look);
     if (way === 'wide' && h.x1 - h.x0 > 1.2) w.stream('core').surface(Mat.metal, look.frame, { wear: 0.6 }).box(m - 0.03, h.y0, -REVEAL + 0.04, m + 0.03, h.y1, -REVEAL + 0.075, 'ktb');
-    if (way !== 'box') sill(w, h, 0, f.slab, r(26));
-    if (f.eyebrows && way !== 'hood' && way !== 'box') eyebrow(w, h.x0 - 0.2, h.x1 + 0.2, h.y1 + 0.12, 0.3, f.slab);
+    if (way !== 'box' && !b.down) sill(w, h, 0, f.slab, r(26));
+    if (f.eyebrows && way !== 'hood' && way !== 'box' && !b.up) eyebrow(w, h.x0 - 0.2, h.x1 + 0.2, h.y1 + 0.12, 0.3, f.slab);
     if (seed > 0.8 && !i && c.level < 8) w.emit(m, (h.y0 + h.y1) / 2, 0.5, 0xffb070, 0.8);
 
     if (way === 'grille') grille(w, h, 0.02, pick(STEEL, r(33)), r(34));
     else if (way === 'hood') hood(w, h.x0 - 0.14, h.x1 + 0.14, h.y1 + 0.24, 0.34 + 0.2 * r(35), 0.12 + 0.12 * r(36), pick(SHEETS, r(37)), r(38) < 0.3 ? mixColor(f.paint, 0x8a867c, 0.4) : 0x8f8a7e);
     else if (way === 'shelf') shelf(w, h, r);
+    else if (way === 'poles') poles(w, h, r);
     else if (way === 'sheet') {
       w.stream('core').surface(Mat.tarp, pick(TARPS, r(39)), { wear: 0.8 });
       cloth(w, h.x0 - 0.1, h.x1 + 0.1, h.y1 + 0.1, (h.y1 - h.y0) * (0.55 + 0.4 * r(40)), 0.06, { folds: 2.5, depth: 0.035, lean: 0.1, seed: r(41) });
@@ -98,6 +99,17 @@ export function panes(w: MeshWriter, x0: number, x1: number, y0: number, y1: num
   glazing(w, { x0, x1, y0, y1 }, reach - 0.01, look);
   w.quad([x0 + 0.01, y0, 0], [x0 + 0.01, y0, reach - 0.01], [x0 + 0.01, y1, reach - 0.01], [x0 + 0.01, y1, 0], [0, 0, 1, 1]);
   w.quad([x1 - 0.01, y0, reach - 0.01], [x1 - 0.01, y0, 0], [x1 - 0.01, y1, 0], [x1 - 0.01, y1, reach - 0.01], [0, 0, 1, 1]);
+}
+
+/** Bamboo stuck straight out over the street with a week's washing on it. */
+function poles(w: MeshWriter, h: Hole, r: (k: number) => number): void {
+  const y = h.y0 + 0.25 + 0.4 * r(57);
+  for (let i = 0, n = r(58) < 0.6 ? 2 : 1; i < n; i++) {
+    const [x, long] = [h.x0 + 0.12 + (i * (h.x1 - h.x0 - 0.24)) / Math.max(1, n - 1), 1.3 + 0.7 * r(59 + i)];
+    w.stream('detail').surface(Mat.timber, 0x9a8656, { wear: 0.6 }).tube([[x, y - 0.06, -0.1], [x, y + 0.12, long]], 0.017, 5);
+    w.surface(Mat.rust, 0xffffff).box(x - 0.03, y - 0.09, 0, x + 0.03, y - 0.03, 0.12, 'k');
+    at(w, x, y + 0.02, 0, -Math.PI / 2, () => laundry(w, 0.3, long - 0.05, 0.02, 0, (k) => r(80 + i * 30 + k), 0.85));
+  }
 }
 
 /** Angle-iron shelf below a window with whatever does not mind the rain. */

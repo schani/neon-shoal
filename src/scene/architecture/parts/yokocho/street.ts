@@ -5,6 +5,8 @@ import {
   barsUp,
   batten,
   cableRun,
+  type Choices,
+  choose,
   downlight,
   face,
   flagBanner,
@@ -15,21 +17,26 @@ import {
   lantern,
   mixColor,
   nook,
+  type Piece,
   posterCase,
   roller,
   roomBehind,
   shade,
   showsRoom,
+  signSeed,
   standpipe,
+  steps,
   stockedShelves,
   TUNGSTEN,
   wallSign,
   wire,
 } from '../common';
 import { type Cover, noren, pent } from './eaves';
-import { casing, family, type House, houses, REVEAL, shell, timberOf, timbers } from './house';
+import { casing, type House, houses, type Lot, lotOf, REVEAL, shell, timbers } from './house';
 
-type Trade = 'counter' | 'sliding' | 'bar' | 'shut' | 'back';
+type Trade = 'counter' | 'sliding' | 'bar' | 'shut' | 'back' | 'stairs' | 'kiosk' | 'glass';
+const TRADES: Choices<Trade> = [['sliding', 3], ['bar', 2.8], ['shut', 1.7], ['back', 1.2], ['stairs', 1.6], ['kiosk', 1.2], ['glass', 1.4]];
+const PASSAGE: Choices<Trade> = [['back', 3], ['bar', 1.6], ['shut', 1.4]];
 const HEAD = 2.06;
 const PAPER = 0xffc27a;
 const RED = 0xd2452a;
@@ -42,51 +49,75 @@ interface Front {
   holes: Hole[];
 }
 
+function frontsOf(c: WallCtx, lot: Lot): Front[] {
+  const e = c.wall.edge;
+  const list = houses(c, lot);
+  const narrow = c.opposite < 3.5;
+  const open = showsRoom(c) ? Math.floor(c.frnd(e, 40) * list.length) : -1;
+  let last: Trade | null = null;
+  return list.map((h, i): Front => {
+    const width = h.x1 - h.x0 - 0.28;
+    const stairs = width > 1.1 && roomBehind(c, h.x0 < 0.5 ? { x0: h.x0 + 0.14, x1: h.x0 + 1, y0: 0, y1: 1 } : { x0: h.x1 - 1, x1: h.x1 - 0.14, y0: 0, y1: 1 }, 1.3) > 1.2;
+    const trade: Trade = width < 0.9 ? 'back' : i === open && width > 1.7 ? 'counter' : choose(narrow ? PASSAGE : TRADES, h.r(20), last, stairs ? null : 'stairs', width < 1.5 ? 'glass' : null);
+    last = trade;
+    return plan(h, trade);
+  });
+}
+
+/** The lane in outline. */
+export function laneLayout(c: WallCtx): readonly Piece[] {
+  if (!c.door) return [{ what: 'footing', x0: 0, x1: c.w, y0: 0, y1: c.h }];
+  return frontsOf(c, lotOf(c)).flatMap(({ h, trade, holes }) => [{ what: `${trade} ${h.skin.mat}`, x0: h.x0, x1: h.x1, y0: 0, y1: c.h }, ...holes.map((o) => ({ what: 'opening', ...o }))]);
+}
+
 /** Street level: a bar, a counter, a pair of sliding doors, a shutter, each under a roof of its own. */
 export function street(w: MeshWriter, c: WallCtx): void {
   const e = c.wall.edge;
-  const timber = timberOf(c);
-  const list = houses(c);
+  const lot = lotOf(c);
+  const { timber } = lot;
   const narrow = c.opposite < 3.5;
-  const open = showsRoom(c) ? Math.floor(c.frnd(e, 40) * list.length) : -1;
-  const fronts = list.map((h, i) => plan(c, h, i === open, narrow));
+  const fronts = frontsOf(c, lot);
   for (const f of fronts) shell(w, c, f.h, f.holes, timber);
-  timbers(w, c, list, timber);
+  timbers(w, c, fronts.map((f) => f.h), lot);
   // Doorsteps, under the walls that stand back.
   w.surface(Mat.stonePaving, 0x8a857a, { wear: 0.9 }).box(0, -0.1, -0.3, c.w, 0.012, 0.025, 'kblr');
+  let last: Cover | null = null;
   for (const f of fronts) {
-    FRONTS[f.trade](w, c, f, timber);
-    canopy(w, c, f, timber, narrow);
+    FRONTS[f.trade](w, c, f, timber, lot.paint);
+    last = canopy(w, c, f, timber, narrow, last);
   }
   const y = 2.86;
   if (c.crnd(41) < 0.85) cableRun(w, [[-c.ml * 0.07, y, 0.07], [c.w * (0.3 + 0.4 * c.frnd(e, 42)), y - 0.06, 0.07], [c.w + c.mr * 0.07, y, 0.07]], 4, c.crnd(43));
   if (c.wall.right !== 'convex') standpipe(w, c.w - 0.08, 0.08, 0, c.h, 0.035, 0x7d7a70);
 }
 
-function plan(c: WallCtx, h: House, open: boolean, narrow: boolean): Front {
+/** The openings a trade needs in this house. */
+function plan(h: House, trade: Trade): Front {
   const [a, b] = [h.x0 + 0.14, h.x1 - 0.14];
   const width = b - a;
-  const r = h.r(20);
   const flip = h.r(21) < 0.5;
-  const left = (n: number): Hole => ({ x0: flip ? b - n : a, x1: flip ? b : a + n, y0: 0, y1: HEAD });
-  if (width < 0.9) return { h, trade: 'back', holes: [] };
-  if (open && width > 1.7) return { h, trade: 'counter', holes: [{ x0: a, x1: b, y0: 0, y1: HEAD + 0.2 }] };
-  const trade: Trade = narrow ? (r < 0.3 ? 'bar' : 'back') : r < 0.36 ? 'sliding' : r < 0.66 ? 'bar' : r < 0.84 ? 'shut' : 'back';
-  if (trade === 'sliding') return { h, trade, holes: [left(Math.min(width, 2.5))] };
-  if (trade === 'shut') return { h, trade, holes: [left(Math.min(width, 2.6))] };
-  const door = left(0.78);
+  const top = HEAD - 0.06 + 0.2 * h.r(22);
+  const left = (n: number, y1 = top): Hole => ({ x0: flip ? b - n : a, x1: flip ? b : a + n, y0: 0, y1 });
+  if (width < 0.9) return { h, trade, holes: [] };
+  if (trade === 'counter') return { h, trade, holes: [{ x0: a, x1: b, y0: 0, y1: top + 0.16 }] };
+  if (trade === 'sliding') return { h, trade, holes: [left(Math.min(width, 1.6 + 1 * h.r(23)))] };
+  if (trade === 'shut') return { h, trade, holes: [left(Math.min(width, 1.7 + 0.9 * h.r(23)))] };
+  if (trade === 'stairs') return { h, trade, holes: [h.x0 < 0.5 ? { x0: a, x1: a + 0.86, y0: 0, y1: top } : { x0: b - 0.86, x1: b, y0: 0, y1: top }] };
+  if (trade === 'kiosk') return { h, trade, holes: [{ x0: a + 0.1, x1: b - 0.1, y0: 0.86, y1: top - 0.04 }] };
+  const door = left(0.72 + 0.12 * h.r(24));
   const from = flip ? a + 0.1 : door.x1 + 0.35;
   const to = flip ? door.x0 - 0.35 : b - 0.1;
-  const size = trade === 'bar' ? 0.42 : 0.62;
+  if (trade === 'glass') return { h, trade, holes: to - from > 0.6 ? [door, { x0: from - 0.2, x1: to + 0.05, y0: 0.4 + 0.3 * h.r(25), y1: top }] : [door] };
+  const size = trade === 'bar' ? 0.34 + 0.2 * h.r(26) : 0.62;
   const m = (from + to) / 2;
   const small: Hole[] = to - from > size + 0.1 ? [{ x0: m - size / 2, x1: m + size / 2, y0: trade === 'bar' ? 1.32 : 1.55, y1: trade === 'bar' ? 1.86 : 1.95 }] : [];
   return { h, trade, holes: [door, ...small] };
 }
 
 /** What the name over the door is about. */
-const TAGS: Record<Trade, readonly SignTag[]> = { counter: ['food'], sliding: ['food', 'drink'], bar: ['drink', 'play'], shut: ['shop', 'repair', 'food'], back: ['notice'] };
+const TAGS: Record<Trade, readonly SignTag[]> = { counter: ['food'], sliding: ['food', 'drink'], bar: ['drink', 'play'], shut: ['shop', 'repair', 'food'], back: ['notice'], stairs: ['drink', 'way'], kiosk: ['shop'], glass: ['drink', 'shop', 'play'] };
 
-type Draw = (w: MeshWriter, c: WallCtx, f: Front, timber: number) => void;
+type Draw = (w: MeshWriter, c: WallCtx, f: Front, timber: number, paint: number) => void;
 
 const FRONTS: Record<Trade, Draw> = {
   /** Seven stools, one cook: open to the lane, bottles to the ceiling, smoke out through the wall. */
@@ -163,10 +194,10 @@ const FRONTS: Record<Trade, Draw> = {
   },
 
   /** A door, a bell, a window the size of a face. */
-  bar(w, c, { h, holes }, timber) {
+  bar(w, c, { h, holes }, timber, tone) {
     const r = h.r;
     const [o, eye] = holes as [Hole, Hole | undefined];
-    const paint = mixColor(family(c).paint, 0x3a332c, r(30) * 0.5);
+    const paint = mixColor(tone, 0x3a332c, r(30) * 0.5);
     const z = h.z - REVEAL;
     casing(w, o, h.z, timber);
     w.stream('core').surface(r(31) < 0.6 ? Mat.paintedWood : Mat.chippedPaint, paint, { wear: 0.6 }).rect(o.x0, 0, o.x1, o.y1, z);
@@ -211,6 +242,64 @@ const FRONTS: Record<Trade, Draw> = {
     clutter(w, c, h, null);
   },
 
+  /** Stairs as steep as a ladder to the bars above, a lit name for each of them. */
+  stairs(w, c, { h, holes }, timber) {
+    const r = h.r;
+    const o = holes[0]!;
+    const z0 = h.z - REVEAL;
+    const deep = roomBehind(c, o, 1.7);
+    const m = (o.x0 + o.x1) / 2;
+    casing(w, o, h.z, timber, 0.06);
+    nook(w, { ...o, y1: 2.6, z0, depth: deep, wall: r(30) < 0.5 ? Mat.planks : Mat.plaster, wallColor: r(30) < 0.5 ? 0x9a7f64 : 0x8a4a40, floor: Mat.concreteFloor, floorColor: 0x4a443c, ceiling: 0x5c4e3c });
+    w.stream('core').surface(Mat.timber, 0x8a6f52, { wear: 0.8 });
+    steps(w, o.x0, o.x1, 0, z0 - 0.12, 8, 0.2, (deep - 0.15) / 8);
+    const color = r(31) < 0.6 ? TUNGSTEN : 0xff7a5a;
+    w.prop('bulb_bare', m, 2.6, z0 - 0.5, { glow: 1 }).light('point', m, 2.1, z0 - 0.5, { color, power: 60, w: 0.1, shadow: 0.5, range: 5 });
+    // The names beside the door, one box over another.
+    const right = h.x1 - o.x1 > o.x0 - h.x0;
+    const room = right ? h.x1 - o.x1 : o.x0 - h.x0;
+    if (room > 0.62) for (let i = 0, n = 2 + Math.floor(r(32) * 3); i < n; i++) wallSign(w, 'wide', signSeed(c, 60 + c.wall.edge * 7 + i), right ? o.x1 + 0.1 + (room - 0.15) / 2 : o.x0 - 0.1 - (room - 0.15) / 2, 1.95 - i * 0.34, 0.28, Math.min(0.95, room - 0.2), r(40 + i) < 0.5 ? 0xffd9a8 : r(40 + i) < 0.75 ? c.swatch.neon : c.swatch.neon2, r(44 + i) < 0.75 ? 0.36 : 0, h.z + 0.04, { tags: ['drink', 'play', 'food'], color: undefined });
+    w.anchor('door', m, 0, 0.7);
+  },
+
+  /** Cigarettes and batteries, sold over a sill. */
+  kiosk(w, c, { h, holes }, timber, tone) {
+    const r = h.r;
+    const o = holes[0]!;
+    const z0 = h.z - REVEAL;
+    const deep = roomBehind(c, o, 0.8);
+    const m = (o.x0 + o.x1) / 2;
+    w.stream('core').surface(Mat.mosaic, mixColor(tone, 0x8f8a7c, 0.4), { wear: 0.8 }).box(o.x0 - 0.08, 0, h.z, o.x1 + 0.08, o.y0 - 0.05, h.z + 0.04, 'kb');
+    nook(w, { ...o, z0, depth: deep, wall: Mat.plaster, wallColor: 0x9a917c, floor: Mat.steel, floorColor: 0x8a8c88 });
+    casing(w, o, h.z, timber, 0.06);
+    stockedShelves(w, o.x0 + 0.05, o.x1 - 0.05, [1.2, 1.5, 1.8], z0 - deep, 0.18, (i) => r(100 + i), GOODS);
+    w.stream('core').surface(Mat.timber, 0xa08460, { wear: 0.6 }).box(o.x0 - 0.05, o.y0 - 0.05, z0, o.x1 + 0.05, o.y0, h.z + 0.2, 'k');
+    const p = r(31) < 0.5 ? o.x0 : m;
+    glazing(w, { x0: p, x1: p + (o.x1 - o.x0) / 2, y0: o.y0, y1: o.y1 }, z0 + 0.02, { frame: timber, seed: r(32), glow: 0.02, wear: 0.6, mat: Mat.shopWindow });
+    batten(w, m, o.y1 - 0.01, z0 - 0.3, Math.min(0.9, o.x1 - o.x0 - 0.2), { glow: 0.46, color: r(33) < 0.5 ? FLUORESCENT : 0xffe0b0 });
+    if (c.opposite > 3) w.prop('payphone', r(31) < 0.5 ? h.x1 - 0.22 : h.x0 + 0.22, 1.15, Math.max(0, h.z), { seed: r(34) });
+    w.anchor('counter', m, 0, 0.8).anchor('door', m, 0, 0.85);
+  },
+
+  /** Taken over last year: one sheet of glass, a painted door. */
+  glass(w, c, { h, holes }, timber, tone) {
+    const r = h.r;
+    const [o, win] = holes as [Hole, Hole | undefined];
+    const z = h.z - REVEAL;
+    const lit = h.s(30) < 0.8;
+    casing(w, o, h.z, timber, 0.05);
+    w.stream('core').surface(Mat.paintedWood, mixColor(tone, [0x2f4a52, 0x7a5a2c, 0x5a2f34][Math.floor(r(30) * 3)]!, 0.6), { wear: 0.4 }).rect(o.x0, 0, o.x1, o.y1, z);
+    glazing(w, { x0: o.x0 + 0.12, x1: o.x1 - 0.12, y0: 0.9, y1: o.y1 - 0.14 }, z + 0.01, { frame: 0x2c2a28, seed: r(31), glow: lit ? 0.09 : 0, mat: Mat.shopWindow });
+    if (win) {
+      casing(w, win, h.z, 0x35312c, 0.05);
+      glazing(w, win, z, { frame: 0x2c2a28, seed: r(32), glow: lit ? 0.12 : 0, mat: Mat.shopWindow, wear: 0.4 });
+      if (lit) face(w, win.x0, win.y0, win.x1, win.y1, h.z + 0.02, r(33) < 0.7 ? 0xffc890 : 0xff8a70, 0.2, 0.55, { shadow: 0.6, range: 7 });
+      w.prop('planter_box', (win.x0 + win.x1) / 2, 0, Math.max(0, h.z) + 0.24, { wear: 0.6 }).prop('fern', (win.x0 + win.x1) / 2, 0.3, Math.max(0, h.z) + 0.24, { yaw: r(34) * 6, scale: 0.8 });
+    }
+    w.anchor('door', (o.x0 + o.x1) / 2, 0, 0.75);
+    if (lit && win) w.anchor('counter', (win.x0 + win.x1) / 2, 0, 0.9);
+  },
+
   /** Kitchen side: meters, gas, a fan that has seen everything. */
   back(w, c, { h, holes }, timber) {
     const r = h.r;
@@ -230,6 +319,7 @@ const FRONTS: Record<Trade, Draw> = {
   },
 };
 
+const GOODS = [0xb0443a, 0xd0c8b0, 0x3f5a7a, 0x8a7a3c, 0x4a6a50, 0xe0d8c8] as const;
 const BOTTLES = [0x3a2a1c, 0x24402e, 0x8a8f86, 0x5a3a1e, 0x2c3a44, 0xb0a680, 0x6a2a22] as const;
 
 /** What is on tonight: a lit case, a flag at the kerb, or bills pasted over bills. */
@@ -269,17 +359,16 @@ function clutter(w: MeshWriter, c: WallCtx, h: House, door: Hole | null): void {
 }
 
 /** The front's own little roof, its lanterns, its name. */
-function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, timber: number, narrow: boolean): void {
+function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, timber: number, narrow: boolean, last: Cover | null): Cover | null {
   const r = h.r;
   const z = Math.max(0, h.z);
-  const awake = trade === 'counter' || trade === 'sliding';
+  const awake = trade === 'counter' || trade === 'sliding' || trade === 'stairs';
   const m = (h.x0 + h.x1) / 2;
-  const q = r(80);
-  const cover: Cover | null = trade === 'back' || q > 0.92 ? null : q < 0.4 ? 'tiles' : q < 0.7 ? 'tin' : 'canvas';
-  const y = 2.62 + r(81) * 0.16;
-  const reach = Math.min(narrow ? 0.4 : 1, cover === 'canvas' ? 0.8 : 0.6 + 0.2 * r(82));
-  const drop = cover === 'tiles' ? 0.24 : 0.2;
-  const [a, b] = [h.x0 + 0.05, h.x1 - 0.05];
+  const cover = trade === 'back' ? null : choose([['tiles', 3], ['tin', 2.6], ['canvas', 2.2], [null, 1.6]] as Choices<Cover | null>, r(80), last);
+  const y = Math.max(HEAD + 0.5, (holes[0]?.y1 ?? 0) + 0.36) + r(81) * 0.2;
+  const reach = Math.min(narrow ? 0.4 : 1, cover === 'canvas' ? 0.8 : 0.5 + 0.4 * r(82));
+  const drop = 0.14 + 0.12 * r(89);
+  const [a, b] = [h.x0 + 0.05 + 0.15 * r(90), h.x1 - 0.05 - 0.15 * r(91)];
   if (cover) pent(w, a, b, y, reach, drop, cover, cover === 'tiles' ? 0x6a6e72 : cover === 'tin' ? (r(83) < 0.5 ? 0xffffff : 0x6f7a74) : mixColor(DYES[Math.floor(r(84) * DYES.length)]!, 0x807868, 0.25), timber, r(83), z);
   const under = cover ? y - drop - 0.1 : HEAD + 0.35;
   if (awake && !narrow) {
@@ -305,10 +394,11 @@ function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, timber: n
     const room = h.x1 - h.x0 - (duct ? 0.75 : 0.3);
     const x = duct ? m - side * 0.25 : m + (r(101) - 0.5) * 0.3;
     const color = r(104) < 0.6 ? 0xffd9a8 : r(104) < 0.8 ? c.swatch.neon : c.swatch.neon2;
-    wallSign(w, 'wide', r(100), x, y + 0.1, 0.4 + 0.12 * r(102), room * (0.65 + 0.35 * r(103)), color, trade !== 'shut' && h.s(80) < 0.6 ? 0.36 : 0, z + 0.05, { tags: TAGS[trade] });
+    wallSign(w, 'wide', signSeed(c, 30 + c.wall.edge * 7 + Math.floor(h.x0)), x, y + 0.1, 0.4 + 0.12 * r(102), room * (0.65 + 0.35 * r(103)), color, trade !== 'shut' && h.s(80) < 0.6 ? 0.36 : 0, z + 0.05, { tags: TAGS[trade], color: undefined });
   }
   if (awake && !narrow && holes[0] && r(105) > 0.86) flagBanner(w, r(106), holes[0].x1 + 0.1, 0, 0.55, 1.5, { tags: ['food', 'drink'] });
   if (awake && !narrow && holes[0] && r(105) < 0.45) standSign(w, r(106) < 0.5 ? holes[0].x0 - 0.02 : holes[0].x1 + 0.02, 0.75, (r(107) - 0.5) * 0.9, r(108), r(109) < 0.7 ? 0xffe2b8 : c.swatch.neon);
+  return cover;
 }
 
 /** Lit box on castors at the kerb, its cable trailing indoors. */
@@ -328,8 +418,9 @@ function standSign(w: MeshWriter, x: number, z: number, turn: number, seed: numb
 
 /** Street-level wall over water or behind something: boards on a mossy footing. */
 export function footing(w: MeshWriter, c: WallCtx): void {
-  const timber = timberOf(c);
-  const list = houses(c);
+  const lot = lotOf(c);
+  const { timber } = lot;
+  const list = houses(c, lot);
   for (const h of list) {
     const m = (h.x0 + h.x1) / 2;
     const win: Hole = { x0: m - 0.4, x1: m + 0.4, y0: 1.5, y1: 2.05 };
@@ -342,6 +433,6 @@ export function footing(w: MeshWriter, c: WallCtx): void {
     w.stream('core').surface(Mat.mossConcrete, 0x8a877c, { wear: 0.9 }).box(h.x0, 0, h.z, h.x1, 0.42, 0.03, 'klrb');
     w.decal('leak', h.x0 + 0.3, 0.3, h.x1 - 0.3, 2.9, h.z, { seed: h.s(12) });
   }
-  timbers(w, c, list, timber);
+  timbers(w, c, list, lot);
   if (c.frnd(c.wall.edge, 30) < 0.3) batten(w, c.w / 2, 2.6, 0.12, 0.6, { glow: 0.4, color: FLUORESCENT });
 }
