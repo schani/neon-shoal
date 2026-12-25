@@ -12,12 +12,14 @@ export const CHANNELS = 8;
  * from the rim of the umbrella, the ground underfoot, a stick through both hands, what both hands hold in front, a bowl on the left palm.
  */
 export const SOCKETS = 13;
+/** Bone of the left eye; the right one looks the same way. */
+export const EYE = 43;
 export const Socket = { umbrella: 0, right: 1, left: 2, phone: 3, head: 4, back: 5, bag: 6, drip: 7, drop: 8, ground: 9, tool: 10, front: 11, bowl: 12 } as const;
 
 /** What a hand does instead of following the body's clip: `clip` follows a second one, the others reach for a place and close round something. */
 export const Hold = {
   free: 0, clip: 1, pocket: 2, crossed: 3, handle: 4, umbrella: 5, phone: 6, ear: 7, smoke: 8, cup: 9, bowl: 10, sticks: 11, load: 12, bar: 13, broom: 14,
-  cover: 15, page: 16, camera: 17, strap: 18, behind: 19, rail: 20, collar: 21, sling: 22, lead: 23, led: 24,
+  cover: 15, page: 16, camera: 17, strap: 18, behind: 19, rail: 20, collar: 21, sling: 22, lead: 23, led: 24, bars: 25,
 } as const;
 /** Two holds in one number, as the shader reads them. */
 export const holds = (right: number, left: number): number => right + left * 32;
@@ -45,7 +47,7 @@ struct Frame { count: u32, bones: u32, moved: u32, frames: u32, time: f32, reach
 
 const PELVIS = 0; const SPINE2 = 3; const NECK = 4; const HEAD = 5;
 const ARM_L = 7u; const HAND_L = 9; const ARM_R = 11u; const HAND_R = 13; const THIGH_L = 14; const THIGH_R = 18; const FINGERS_L = 22u; const FINGERS_R = 32u;
-const JAW = 42; const EYE_L = 43; const LID_L = 45; const HEM = 47;
+const JAW = 42; const EYE_L = ${EYE}; const LID_L = 45; const HEM = 47;
 const TAU = 6.2831853;
 
 fn qmul(a: vec4f, b: vec4f) -> vec4f { return vec4f(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }
@@ -66,11 +68,11 @@ fn joint(c: Cut, bone: u32) -> vec4f { return qmix(load(bone + 1u, c.a), load(bo
 fn root(c: Cut) -> vec3f { return mix(load(0u, c.a).xyz, load(0u, c.b).xyz, c.t) * F.reach; }
 
 const POCKET = 2; const CROSSED = 3; const HANDLE = 4; const UMBRELLA = 5; const PHONE = 6; const EAR = 7; const SMOKE = 8; const CUP = 9; const BOWL = 10; const STICKS = 11; const LOAD = 12; const BAR = 13; const BROOM = 14;
-const COVER = 15; const PAGE = 16; const CAMERA = 17; const STRAP = 18; const BEHIND = 19; const RAIL = 20; const COLLAR = 21; const SLING = 22; const LEAD = 23; const LED = 24;
+const COVER = 15; const PAGE = 16; const CAMERA = 17; const STRAP = 18; const BEHIND = 19; const RAIL = 20; const COLLAR = 21; const SLING = 22; const LEAD = 23; const LED = 24; const BARS = 25;
 /** How far each hold closes the fingers, how far it bends the back, and how far it bows the head. */
-const CLOSED = array<f32, 25>(0.0, 0.0, 0.2, 0.42, 1.05, 1.1, 0.5, 0.5, 0.3, 0.62, 0.35, 0.7, 0.25, 1.0, 1.1, 0.05, 0.8, 0.6, 1.0, 0.5, 0.25, 0.9, 1.0, 0.8, 0.8);
-const BENT = array<f32, 25>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.1, 0.08, -0.05, 0.2, 0.26, 0.06, 0.02, 0.04, 0.0, 0.0, 0.5, 0.1, 0.0, 0.0, 0.0);
-const BOWED = array<f32, 25>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.34, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0, 0.3, 0.1, 0.22, 0.0, 0.0, 0.0, 0.0, 0.12, 0.0, 0.0, 0.0);
+const CLOSED = array<f32, 26>(0.0, 0.0, 0.2, 0.42, 1.05, 1.1, 0.5, 0.5, 0.3, 0.62, 0.35, 0.7, 0.25, 1.0, 1.1, 0.05, 0.8, 0.6, 1.0, 0.5, 0.25, 0.9, 1.0, 0.8, 0.8, 1.05);
+const BENT = array<f32, 26>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.1, 0.08, -0.05, 0.2, 0.26, 0.06, 0.02, 0.04, 0.0, 0.0, 0.5, 0.1, 0.0, 0.0, 0.0, 0.24);
+const BOWED = array<f32, 26>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.34, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0, 0.3, 0.1, 0.22, 0.0, 0.0, 0.0, 0.0, 0.12, 0.0, 0.0, 0.0, 0.0);
 
 var<private> Q: array<vec4f, 64>;
 var<private> P: array<vec3f, 64>;
@@ -182,6 +184,8 @@ fn hold(arm: u32, s: f32, kind: i32, w: f32) {
     case BEHIND: { hand(arm, P[0] + vec3f(s * 0.07, 0.02 + 0.03 * s, -0.19), vec3f(-0.85 * s, -0.5, -0.05), vec3f(0, 0.1, -1), vec3f(0.9 * s, 0.1, -0.7), w); }
     case RAIL: { palm(arm, vec3f(s * (0.1 + 0.06 * own.x), 1.07, 0.4 + 0.03 * s), vec3f(-0.8 * s, 0, 0.6), vec3f(0, -1, 0), vec3f(s, -0.4, -0.2), w); }
     case COLLAR: { palm(arm, upon(vec3f(0.02 * s, -0.12, chested + 0.01)), vec3f(-0.6 * s, 0.75, -0.1), vec3f(0, 0.1, -1), vec3f(0.3 * s, -1, 0.1), w); }
+    // The grips of a handlebar, from its saddle.
+    case BARS: { grip(arm, s, P[0] + vec3f(0.29 * s, 0.13, 0.49), vec3f(-s, 0.05, 0.1), vec3f(0, -0.35, 0.95), vec3f(0.7 * s, -1, -0.3), w); }
     // Hand in hand, the other half a step behind or ahead.
     case LEAD: { palm(arm, vec3f(0.3 * s, 0.8, -0.09), vec3f(0.25 * s, -1, -0.1), vec3f(0, 0, -1), vec3f(0.3 * s, 0, -1), w); }
     case LED: { palm(arm, vec3f(0.28 * s, 0.8, 0.09), vec3f(0.25 * s, -1, 0.1), vec3f(0, 0, 1), vec3f(0.3 * s, 0, -1), w); }

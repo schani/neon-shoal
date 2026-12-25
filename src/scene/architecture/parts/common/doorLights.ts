@@ -199,6 +199,6 @@ export function doorLight(w: MeshWriter, c: Pick<RoomCtx, 'town' | 'style' | 'ce
   const { colors, draw } = LIGHTS[kinds[(doorLightsOf(c.town.grid, c.style)[c.cell]! + c.level - 1 + nth) % kinds.length]!] as DoorLight;
   const s = (r * 7.31 + 0.17) % 1;
   w.push().translate(x, y, z);
-  draw(w, { seed: r, state: s < 0.15 ? 'dead' : s < 0.26 ? 'flicker' : 'lit', color: colors[Math.floor(((r * 3.7) % 1) * colors.length)]!, candela });
+  draw(w, { seed: r, state: s < (c.level === 1 ? 0.05 : 0.15) ? 'dead' : s < 0.26 ? 'flicker' : 'lit', color: colors[Math.floor(((r * 3.7) % 1) * colors.length)]!, candela });
   w.pop();
 }

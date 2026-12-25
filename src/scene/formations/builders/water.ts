@@ -1,13 +1,14 @@
 import { Mat, type PropName } from '../../../engine';
 import { DECK_Y, levelBase, levelTop } from '../../../model';
 import { edgeIn, edgeOut } from '../../architecture/parts/common/frames';
-import { bulb, downlight, SODIUM, TUNGSTEN } from '../../architecture/parts/common/lamps';
+import { bulb, downlight, SODIUM } from '../../architecture/parts/common/lamps';
 import { bareBulb, projector } from '../kit/cabin';
 import { bankLamp } from '../kit/lamps';
 import { crabPot, float, lilies, net, rod, rope } from '../kit/harbour';
-import { bar, mix3, type V3 } from '../kit/shapes';
+import { bar } from '../kit/shapes';
 import { corners, Region } from '../region';
 import type { Builder, Stage } from '../stage';
+import { perch } from './perch';
 
 /** Mercury light through silt. */
 const SUNK = 0x9cb89e;
@@ -228,7 +229,7 @@ export const stilt: Builder = (s) => {
     for (const [i, k] of free.entries()) {
       const l = edgeOut(w, foot, k, y);
       s.beat(0.25 + i * 0.12, ...w.point(l / 2, 0, 0));
-      if (k === ((held + 2) & 3)) perch(s, l, s.rnd(c, 20));
+      if (k === ((held + 2) & 3)) perch(s, c, l);
       else if (f.level < 5) {
         const seed = s.rnd(c, k + 30);
         w.stream('detail').surface(Mat.timber, 0x6b5f4e, { wear: 0.9 });
@@ -256,58 +257,3 @@ export const stilt: Builder = (s) => {
   }
   w.frame(0, 0, 0);
 };
-
-/** Plank balcony over the sea with a hammock, a paper lantern and washing-up. */
-function perch(s: Stage, l: number, seed: number): void {
-  const { w } = s;
-  const deep = 1.35;
-  w.stream('core').surface(Mat.timber, 0x7d715f, { wear: 0.8 });
-  for (let i = 0, n = Math.round(deep / 0.15); i < n; i++) w.box(0.15 + 0.05 * ((i * 7) % 3), -0.1, (i * deep) / n + 0.008, l - 0.15 - 0.04 * ((i * 5) % 3), -0.06, ((i + 1) * deep) / n - 0.004, '');
-  for (const x of [0.4, l / 2, l - 0.4]) {
-    bar(w, [x, -0.16, -0.2], [x, -0.16, deep], 0.09, 0.12);
-    bar(w, [x, -1.25, 0.02], [x, -0.2, deep - 0.15], 0.075);
-  }
-  for (const x of [0.35, l - 0.35]) bar(w, [x, -0.2, deep - 0.1], [x, 2.05, deep - 0.1], 0.09);
-  bar(w, [0.35, 2.0, deep - 0.1], [l - 0.35, 2.0, deep - 0.1], 0.07);
-  for (const h of [0.45, 0.9]) bar(w, [0.35, h, deep - 0.1], [l * 0.3, h, deep - 0.1], 0.045);
-  hammock(s, [0.42, 1.5, deep - 0.35], [l - 0.42, 1.5, deep - 0.35], seed);
-  w.prop('lantern_paper_long', 0.62, 1.96, deep - 0.1, { tint: 0xd8a05c, glow: 1, wear: 0.7 });
-  bulb(w, 0.62, 1.55, deep - 0.05, TUNGSTEN, 90, { w: 0.3, shadow: 0.5 });
-  w.prop('teapot', l * 0.7, -0.06, 0.3, { yaw: 1 }).prop('teacup', l * 0.7 + 0.25, -0.06, 0.42).prop('potted_plant_broad', l - 0.6, -0.06, 0.4, { scale: 0.7, yaw: 2 });
-  s.spot('seat', l / 2, 0.55, deep - 0.35, 0.6);
-}
-
-/** Cotton hammock between two hooks, with a blanket left in it. */
-function hammock(s: Stage, a: V3, b: V3, seed: number): void {
-  const { w } = s;
-  const on = (t: number): V3 => {
-    const p = mix3(a, b, t);
-    return [p[0], p[1] - 0.72 * 4 * t * (1 - t), p[2]];
-  };
-  const [n, m] = [14, 8];
-  w.stream('foliage').surface(Mat.fabric, 0x9a8a70, { wear: 0.7 });
-  let prev: number[] | null = null;
-  for (let i = 0; i <= n; i++) {
-    const t = 0.16 + (0.68 * i) / n;
-    const [x, y, z] = on(t);
-    const wide = 0.1 + 0.42 * Math.sin(Math.PI * (i / n)) ** 0.7;
-    const row = Array.from({ length: m + 1 }, (_, j) => {
-      const k = (j / m) * 2 - 1;
-      const pleat = Math.sin(j * 2.6 + seed * 9) * 0.03 * (1 - Math.sin(Math.PI * (i / n)) * 0.7);
-      return w.vertex(x, y + k * k * wide * 0.62 + pleat, z + k * wide * 0.8, 0, 0.8, -k * 0.6, x, k * wide);
-    });
-    if (prev) for (let j = 0; j < m; j++) {
-      w.tri(prev[j]!, row[j + 1]!, row[j]!);
-      w.tri(prev[j]!, prev[j + 1]!, row[j + 1]!);
-    }
-    prev = row;
-  }
-  w.stream('detail').surface(Mat.fabric, 0x8f8468);
-  for (const [hook, t] of [[a, 0.16], [b, 0.84]] as const) {
-    const [x, y, z] = on(t);
-    for (let j = 0; j <= 4; j++) {
-      const k = j / 2 - 1;
-      w.tube([hook, [x, y + k * k * 0.07, z + k * 0.09]], 0.005, 3);
-    }
-  }
-}
