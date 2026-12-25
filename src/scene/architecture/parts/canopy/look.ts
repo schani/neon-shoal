@@ -53,3 +53,7 @@ export const rust = (w: MeshWriter): MeshWriter => w.surface(Mat.rust, 0x7a5a45,
 export const GROW = 0xffb3ec;
 export const PLAIN = 0xffeed8;
 export const DARK = 0x3c443c;
+
+const DRUMS = [0x5e6f78, 0x857e6e, 0x596356, 0x6b5a4e] as const;
+/** What the sun left of a plastic drum's colour. */
+export const drumTint = (seed: number): number => DRUMS[Math.floor(seed * 37) % DRUMS.length]!;

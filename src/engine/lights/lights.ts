@@ -119,14 +119,17 @@ export class Lights {
     for (const l of this.lights) {
       if (!l) continue;
       const k = NIT * LIFT * mean(l);
-      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode, reach: l.range });
+      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode === 3 ? 1 : l.mode, reach: l.range });
     }
     return out;
   }
 
   update(dt: number, camera: PerspectiveCamera): void {
     const moving = [...this.floating, ...this.dynamic].slice(0, MAX_MOVING);
-    moving.forEach((l, id) => this.pack(id, l));
+    moving.forEach((l, id) => {
+      this.pack(id, l);
+      this.veils.add(id);
+    });
     if (moving.length) this.touch(0, moving.length * LAMP_STRIDE * 4);
     this.grid.move(moving);
     this.shadows.update(dt, camera, this.lights);
