@@ -1,7 +1,7 @@
 import { filmAt, Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
 import { hash, levelBase, levelTop } from '../../../../model';
 import type { WallCtx } from '../../context';
-import { type Act, cageOver, coolerAt, grilleOver, hoodOver, painted, stain } from '../../plan';
+import { type Act, cageOver, coolerAt, grilleOver, hoodOver, litness, painted, stain } from '../../plan';
 import { barsUp, buildingOf, buildingSign, cableRun, cloth, damaged, downlight, extra, face, fireEscape, FLUORESCENT, HALOGEN, holedWall, laundry, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks } from '../common';
 import { steelLetters } from './letters';
 import { body, chrome, isVapor, lit, type Look, panel, roundOf, steel, stone, trim } from './look';
@@ -34,8 +34,7 @@ export function frame(w: MeshWriter, k: Look, q: Path, y0: number, y1: number, d
 }
 
 /** Steel window: panes side by side, now and then a leaf standing open. */
-function sash(w: MeshWriter, k: Look, q: Path, y0: number, y1: number, d: number, r: Rnd): void {
-  const seed = r(1);
+function sash(w: MeshWriter, k: Look, q: Path, y0: number, y1: number, d: number, r: Rnd, seed: number): void {
   w.stream('core').surface(Mat.window, k.steel, { seed, wear: 0.85 });
   sheetAlong(w, q, y0, y1, d);
   frame(w, k, q, y0, y1, d);
@@ -102,7 +101,7 @@ function fill(w: MeshWriter, c: WallCtx, k: Look, q: Path, o: Unit, r: Rnd): voi
       loggia(w, k, o, r);
       break;
     default:
-      sash(w, k, q, y0, y1, d, r);
+      sash(w, k, q, y0, y1, d, r, o.by ? 0.22 + 0.78 * litness(o.by) : r(1));
   }
   if (o.mended) {
     const { with: by, y0: l, y1: u } = o.mended;
@@ -152,7 +151,7 @@ function screen(w: MeshWriter, k: Look, { u0, u1, y0, y1, deep }: Unit, r: Rnd):
 function slot(w: MeshWriter, k: Look, q: Path, o: Unit, r: Rnd): void {
   const d = -o.deep;
   const [low, high] = [o.down ? 0.32 + 0.3 * k.rnd(63) : o.y0, o.up ? o.y1 - 0.3 : o.y1];
-  sash(w, k, q, low, high, d, r);
+  sash(w, k, q, low, high, d, r, r(1));
   if (o.down || o.up) panel(w.stream('core'), k);
   if (o.down) sweep(w, q, [o.y0, d + 0.05, low, d + 0.05, low, d]);
   if (o.up) sweep(w, q, [high, d, high, d + 0.05, o.y1, d + 0.05]);

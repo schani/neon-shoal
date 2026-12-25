@@ -94,7 +94,8 @@ export class DepthOfFieldPass {
   /** The image through the lens: `sharp` is the resolved colour with inverse depth in alpha. */
   compose(sharp: N, at: N): N {
     const soft: N = tap(texture(this.target.texture), at).toVar();
-    const lens: N = max(soft.a, smoothstep(0.3, 0.9, this.radius(sharp.a).abs())).mul(step(1e-6, this.gain));
+    // Where the foreground spills over, the blurred image already holds both, in their shares.
+    const lens: N = max(soft.a.mul(6).min(1), smoothstep(0.3, 0.9, this.radius(sharp.a).abs())).mul(step(1e-6, this.gain));
     return mix(sharp.rgb, soft.rgb, lens);
   }
 
@@ -163,7 +164,10 @@ export class DepthOfFieldPass {
         const turn: N = fract(cell.x.mul(5).add(cell.y.mul(7)).add(cell.x.mul(cell.y).mul(3)).add(0.5).div(16)).toVar();
         const barrel: N = here.sub(0.5).mul(2 * CAT_EYE).mul(vec2(V.outSize.x.div(V.outSize.y).mul(0.6), 1)).toVar();
         const count: N = float(this.taps).toVar();
-        const behind: N = vec4(centre.rgb, 1).div(own.mul(own).max(0.25)).toVar();
+        const nearness = (r: N): N => smoothstep(0.3, 1.3, r.negate());
+        // Behind a blurred edge the picture is unknown: its surroundings fill in.
+        const hidden: N = nearness(centre.a).toVar();
+        const behind: N = vec4(centre.rgb, 1).mul(hidden.oneMinus().max(1e-3)).div(own.mul(own).max(0.25)).toVar();
         const front: N = vec4(0).toVar();
         Loop({ start: int(0), end: int(this.taps), type: 'int', condition: '<' }, ({ i }: N) => {
           const share: N = sqrt(float(i).add(turn).div(count)).toVar();
@@ -175,8 +179,9 @@ export class DepthOfFieldPass {
           const spread: N = s.a.abs().max(0.5).toVar();
           const energy: N = spread.mul(spread).reciprocal();
           const size: N = s.a.greaterThan(centre.a).select(min(spread, own.mul(1.5)), spread);
-          behind.addAssign(vec4(s.rgb, 1).mul(energy).mul(size.sub(r).add(0.5).clamp(0, 1)).mul(cut));
-          front.addAssign(vec4(s.rgb, 1).mul(energy).mul(spread.sub(r).add(0.5).clamp(0, 1)).mul(cut).mul(smoothstep(0.3, 1.3, s.a.negate())));
+          const near: N = nearness(s.a).toVar();
+          behind.addAssign(vec4(s.rgb, 1).mul(max(energy.mul(size.sub(r).add(0.5).clamp(0, 1)), hidden)).mul(cut).mul(near.oneMinus()));
+          front.addAssign(vec4(s.rgb, 1).mul(energy).mul(spread.sub(r).add(0.5).clamp(0, 1)).mul(cut).mul(near));
         });
         const cover: N = front.a.mul(reach.mul(reach)).div(count).mul(1.15).clamp(0, 1).toVar();
         result.assign(vec4(mix(behind.rgb.div(behind.a.max(1e-5)), front.rgb.div(front.a.max(1e-5)), cover), cover));

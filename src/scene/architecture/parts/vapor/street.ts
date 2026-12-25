@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { type Choices, choose, downlight, face, HALOGEN, mixColor, newSign, shade, sheet, signFace, slats, TUNGSTEN, wallSign } from '../common';
+import { type Choices, choose, downlight, face, HALOGEN, mixColor, paintedGlyph, shade, sheet, slats, TUNGSTEN, wallSign } from '../common';
 import { doorLamp, eyebrow, frame, free, leaf, weather } from './facade';
 import { steelLetters, wordWidth } from './letters';
 import { line, tubeOf } from './neon';
@@ -8,22 +8,28 @@ import { body, chrome, lit, type Look, steel, stone, trim } from './look';
 import { cut, nose, type Opening, openWall, type Path, plate, sheetAlong, stand, sweep } from './outline';
 import type { Unit } from './plan';
 
-type Front = 'hotel' | 'cinema' | 'shop' | 'shut' | 'flats' | 'back';
+type Front = 'hotel' | 'cinema' | 'parlour' | 'shop' | 'shut' | 'flats' | 'back';
 
 /** Height of the stone at the foot of the wall. */
 const plinthOf = (k: Look): number => 0.35 + 0.45 * k.rnd(100);
+/** What is on, in the letters the house still has. */
+const FILMS = ['THE LAST TYPHOON', 'MOON OVER MACAU', 'LADY IN TRANSIT', 'THE IRON TIDE', 'SLEEPER TO CANTON', 'SALT AND SILVER', 'HOTEL ORIENT', 'NO PORT IN A STORM', 'THE OTHER SISTER', 'A ROOM TO LET'] as const;
+const TIMES = ['TODAY 7 10  9 45', 'LAST DAYS', 'MATINEE 2 15', 'COOL AIR INSIDE', 'ALL SEATS 12', '5 30  8 00  11 15'] as const;
 
-const TRADES: Choices<Front> = [['shop', 4], ['flats', 2.2], ['shut', 1.8], ['hotel', 1.6], ['cinema', 1.4]];
+const TRADES: Choices<Front> = [['shop', 3.6], ['flats', 1.8], ['parlour', 1.8], ['shut', 1.4], ['hotel', 1.6], ['cinema', 1.4]];
 /** What trades behind this wall. Houses next to each other start the list in different places. */
 function kindOf(c: WallCtx, k: Look): Front {
   if (!c.door) return 'back';
   const t = (c.building.family(8) / 8 + c.frnd(c.wall.edge, 40) * 0.7) % 1;
   const kind = choose(TRADES, k.kind === 'blind' && c.w > 5 ? 0.9 : t);
   if ((kind === 'cinema' || kind === 'hotel') && (c.w < 5.2 || c.opposite < 5)) return c.w > 3.4 ? 'shop' : 'flats';
-  if (kind === 'shop' && c.w < 3.4) return 'flats';
+  if ((kind === 'shop' || kind === 'parlour') && c.w < 3.4) return 'flats';
   if (kind === 'shut' && c.w < 3.2) return 'flats';
   return kind;
 }
+
+/** Light of the machines. */
+const PARLOUR = [0xffb05a, 0xff7a9a, 0xffd9a0, 0xb48aff] as const;
 
 interface Hole extends Opening {
   unit: Unit;
@@ -56,12 +62,17 @@ export function groundFloor(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
 
   if (kind === 'hotel') hotel(w, c, k, m, hole, blocks);
   else if (kind === 'cinema') cinema(w, c, k, m, hole);
+  else if (kind === 'parlour') parlour(w, c, k, a, b, r, hole);
   else if (kind === 'shop') shop(w, c, k, a, b, r, hole);
   else if (kind === 'shut') shut(w, c, k, m, r, hole);
   else if (kind === 'flats') {
     door(w, c, k, m, r(1), hole);
-    if (m - 0.95 - a > 0.8) small(Math.max(a, m - 2), m - 0.95, 1.15, 2.35, r(2));
-    if (b - m - 0.95 > 0.8) small(m + 0.95, Math.min(b, m + 2), 1.15, 2.35, r(3), r(3) < 0.4);
+    // The hall is lit all night, seen through a strip of glass block.
+    const [side, wide] = [r(5) < 0.5 ? -1 : 1, 0.28 + 0.3 * r(6)];
+    const hall = r(4) < 0.6 && (side < 0 ? m - 0.7 - wide > a : m + 0.7 + wide < b);
+    if (hall) blocks(m + side * 0.7 - (side < 0 ? wide : 0), m + side * 0.7 + (side < 0 ? 0 : wide), 0.3 + 0.5 * r(7), 2.15, 0.95);
+    if (m - 0.95 - a > 0.8 && !(hall && side < 0)) small(Math.max(a, m - 2), m - 0.95, 1.15, 2.35, r(2));
+    if (b - m - 0.95 > 0.8 && !(hall && side > 0)) small(m + 0.95, Math.min(b, m + 2), 1.15, 2.35, r(3), r(3) < 0.4);
   } else if (b - a > 1.6 && c.opposite > 3) {
     const n = b - a > 4.4 ? 2 : 1;
     for (let i = 0; i < n; i++) {
@@ -194,16 +205,30 @@ function cinema(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole): v
   threshold(w, m - half, m + half, 0.6);
   const [x0, x1, y0, y1, reach] = [m - half - 0.3 - 0.3 * v(3), m + half + 0.3 + 0.3 * v(4), 2.66, 3.18 + 0.2 * v(5), 1.3 + 0.7 * v(6)];
   canopy(w, c, k, x0, x1, reach, y0, y1, 0.15 + 0.6 * v(7), c.frnd(e, 42));
-  const board = newSign(w, 'wide', { kinds: ['lightbox'] });
-  const bw = Math.min(x1 - x0 - 0.2 - 1.3 * v(7), (y1 - y0 - 0.12) * board.aspect);
-  const bh = bw / board.aspect;
+  const [bw, bh] = [x1 - x0 - 0.3 - 1.3 * v(7), y1 - y0 - 0.1];
   const y = (y0 + y1 - bh) / 2;
-  signFace(w.stream('core'), board, (s, t) => [m + bw * (s - 0.5), y + bh * t, reach + 0.03], { glow: 0.3, seed: c.frnd(e, 46) });
+  lit(w.stream('core'), 0xffe6c4, 0.24).rect(m - bw / 2, y, m + bw / 2, y + bh, reach + 0.03);
+  const film = Math.floor(v(9) * FILMS.length);
+  w.stream('detail').surface(Mat.plastic, 0x1d1a1a, { wear: 0.5 });
+  lettering(w, FILMS[(film + e) % FILMS.length]!, m, y + bh * 0.52, reach + 0.036, bh * 0.38, bw - 0.16, (i) => c.frnd(e, 520 + i));
+  lettering(w, TIMES[Math.floor(c.frnd(e, 45) * TIMES.length)]!, m, y + bh * 0.1, reach + 0.036, bh * 0.3, bw - 0.16, (i) => c.frnd(e, 550 + i));
   chrome(w.stream('detail'));
   for (const yy of [y - 0.04, y + bh]) w.box(m - bw / 2 - 0.04, yy, reach, m + bw / 2 + 0.04, yy + 0.04, reach + 0.05, 'k');
   face(w, m - bw / 2, y, m + bw / 2, y + bh, reach + 0.1, 0xfff0d8, 0.3, 0.6);
   for (const s of [-1, 1]) if (c.frnd(e, 49 + s) < 0.8) poster(w, m + s * (half + 0.4) - 0.28, m + s * (half + 0.4) + 0.28, 0.85 + 0.2 * v(8), 1.8 + 0.2 * v(8), c.frnd(e, 47 + s));
   w.anchor('door', m, 0, 0.9);
+}
+
+/** A line of loose letters on a lit board, none of them quite straight, one or two lost. */
+function lettering(w: MeshWriter, text: string, m: number, y: number, z: number, high: number, room: number, r: (i: number) => number): void {
+  const full = wordWidth(text, high);
+  const tall = high * Math.min(1, room / full);
+  let x = m - wordWidth(text, tall) / 2;
+  [...text].forEach((ch, i) => {
+    const wide = wordWidth(ch, tall);
+    if (ch !== ' ' && r(i) > 0.05) paintedGlyph(w, ch, x + wide / 2, y + 0.012 * (r(i) - 0.5), tall, 0.15, z);
+    x += wide + (1.7 * tall) / 6;
+  });
 }
 
 /** Terrazzo laid in front of an entrance, edged in brass. */
@@ -220,6 +245,57 @@ function poster(w: MeshWriter, x0: number, x1: number, y0: number, y1: number, s
   w.surface(Mat.plywood, 0x6b5a44).rect(x0, y0, x1, y1, 0.012);
   w.decal('poster', x0 + 0.02, y0 + 0.02, x1 - 0.02, y1 - 0.02, 0.014, { seed });
   lit(w, 0xffe2bc, 0.4).quad([x0, y1 - 0.002, 0.07], [x0, y1 - 0.002, 0.03], [x1, y1 - 0.002, 0.03], [x1, y1 - 0.002, 0.07]);
+}
+
+/** Row of slot machines with their backs to the hall. */
+function machines(w: MeshWriter, c: WallCtx, x0: number, x1: number, z: number, r: (i: number) => number): void {
+  const n = Math.floor((x1 - x0) / 0.62);
+  const gap = Math.floor(r(24) * n);
+  for (let i = 0; i < n; i++) {
+    if (i === gap) continue;
+    const x = x0 + ((x1 - x0) * (i + 0.5)) / n;
+    const s = c.rnd(660 + i);
+    const color = PARLOUR[Math.floor(s * 7) % PARLOUR.length]!;
+    w.stream('detail').surface(Mat.panel, [0x5c2a30, 0x2f3a4a, 0x4a4438, 0x3a2c44][Math.floor(s * 13) % 4]!, { wear: 0.6 });
+    w.box(x - 0.24, 0, z, x + 0.24, 0.78, z + 0.42, 'kb').box(x - 0.24, 0.78, z, x + 0.24, 1.6, z + 0.2, 'kb');
+    w.surface(Mat.screen, 0xffffff, { seed: s, glow: 0.35 }).rect(x - 0.19, 0.86, x + 0.19, 1.26, z + 0.205, [0, 0, 1, 1]);
+    lit(w, color, 0.42).rect(x - 0.2, 1.34, x + 0.2, 1.54, z + 0.205);
+    chrome(w).box(x - 0.2, 0.79, z + 0.2, x + 0.2, 0.83, z + 0.4, 'kb');
+    if (c.rnd(670 + i) < 0.6) w.prop('stool_metal', x, 0, z + 0.7, { yaw: s * 6, seed: s, wear: 0.8 });
+  }
+}
+
+/** Slot machines and pinball behind folding doors that never close, bulbs around the opening. */
+function parlour(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): void {
+  const m = c.w / 2;
+  const half = Math.min(1.1 + 1.1 * r(11), m - a, b - m);
+  const [high, deep] = [2.35 + 0.2 * r(12), 0.8 + 0.2 * r(13)];
+  const color = PARLOUR[Math.floor(r(14) * PARLOUR.length)]!;
+  hole(m - half, m + half, 0, high, deep, () => {
+    w.stream('core').surface(Mat.shopWindow, k.steel, { seed: 0.9 + 0.1 * r(15), wear: 0.4, glow: 0.2 }).rect(m - half, 0.04, m + half, high, 0.02 - deep, [0, 0, 1, 1]);
+    chrome(w.stream('detail')).box(m - half, high - 0.07, -deep, m + half, high, 0.03, 'kt');
+    lit(w, color, 0.5).box(m - half + 0.2, high - 0.1, -deep * 0.6, m + half - 0.2, high - 0.07, -deep * 0.6 + 0.05, 't');
+    machines(w, c, m - half + 0.25, m + half - 0.25, 0.03 - deep, r);
+    // Leaves folded back to both sides.
+    for (const s of [-1, 1]) for (let i = 0; i < 2; i++) {
+      const x = m + s * (half - 0.05 - 0.09 * i);
+      w.box(x - 0.02, 0.02, 0.05 - deep, x + 0.02, high - 0.07, 0.02, 'kb');
+    }
+  });
+  const n = Math.round((2 * half) / 0.26);
+  w.stream('detail');
+  for (let i = -2; i <= n + 2; i++) {
+    const [x, y] = i < 0 ? [m - half - 0.1, high + 0.1 + i * 0.26] : i > n ? [m + half + 0.1, high + 0.1 - (i - n) * 0.26] : [m - half + (2 * half * i) / n, high + 0.1];
+    if (c.rnd(640 + i) < 0.18) w.surface(Mat.plastic, 0x8f8a80, { wear: 0.4 });
+    else lit(w, i % 2 ? TUNGSTEN : color, 0.6);
+    w.box(x - 0.028, y - 0.028, 0, x + 0.028, y + 0.028, 0.06, 'k');
+  }
+  face(w, m - half, 0.4, m + half, high, 0.1, color, 0.55, 0.8, { shadow: 0.5 });
+  wallSign(w, 'wide', r(16), m, high + 0.3, 0.4 + 0.12 * r(17), half * 2, color, 0.3);
+  threshold(w, m - half, m + half, 0.4 + 0.3 * r(18));
+  w.anchor('door', m, 0, 0.9);
+  if (half > 1.3) w.anchor('counter', m - half * 0.6, 0.9, 0.4);
+  if (b - m - half > 0.95) poster(w, m + half + 0.3, m + half + 0.85, 1, 1.85, r(19));
 }
 
 /** Shop: plate glass over a low stall riser, a door beside it, a tired awning. */
@@ -293,7 +369,7 @@ function shut(w: MeshWriter, c: WallCtx, k: Look, m: number, r: (i: number) => n
   w.anchor('door', m, 0, 0.8);
   eyebrow(w, k, cut2(m - half - 0.15, m + half + 0.15), 2.68, 0.5);
   wallSign(w, 'wide', r(26), m, 2.9, 0.36, half * 2, 0x9a958c, 0.02);
-  if (r(27) < 0.4) doorLamp(w, c, m + half + 0.25, 2.4, r(28));
+  if (r(27) < 0.75) doorLamp(w, c, m + half + 0.25, 2.4, r(28));
 }
 
 /** Electricity meters, their conduits, and whatever leans against a side wall. */

@@ -235,7 +235,7 @@ function noodleBar(s: Stage, h: number, seed: number): void {
   w.prop('pot_brass', hx - 0.35, 0.88, 0.3, { scale: 1.3, wear: 0.7 }).prop('pot_brass', hx + 0.2, 0.88, 0.3, { scale: 1.15, wear: 0.8, yaw: 2 });
   for (let i = 0; i < 2; i++) w.prop('steamer', h * 0.35, 0.88 + i * 0.4, 0.29, { yaw: i });
   w.prop('teapot', h * 0.62, 0.88, 0.3).prop('microwave', h - 0.45, 0.88, 0.28, { wear: 0.6, glow: 1 }).prop('gas_bottle', h - 0.3, 0, 0.75, { wear: 0.8 });
-  w.anchor('steam', hx - 0.35, 1.3, 0.35, 0.8, 0xf6eee2).anchor('steam', h * 0.35, 1.75, 0.35, 0.55, 0xf6eee2);
+  w.anchor('steam', hx - 0.35, 1.3, 0.35, 0.38, 0xf6eee2).anchor('steam', h * 0.35, 1.75, 0.35, 0.3, 0xf6eee2);
   w.prop('tube_light', h * 0.4, 1.58, 0.24, { glow: 1 });
   w.light('tube', h * 0.4, 1.55, 0.26, { color: 0xffe9c4, power: 2600, w: 0.86, h: 0.04 });
   downlight(w, hx, 2.0, 0.42, TUNGSTEN, 420, 1.2, { w: 0.3, shadow: 0.8 });

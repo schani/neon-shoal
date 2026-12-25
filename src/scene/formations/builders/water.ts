@@ -3,26 +3,37 @@ import { DECK_Y, levelBase, levelTop } from '../../../model';
 import { edgeIn, edgeOut } from '../../architecture/parts/common/frames';
 import { bulb, downlight, SODIUM, TUNGSTEN } from '../../architecture/parts/common/lamps';
 import { bareBulb, projector } from '../kit/cabin';
+import { bankLamp } from '../kit/lamps';
 import { crabPot, float, lilies, net, rod, rope } from '../kit/harbour';
 import { bar, mix3, type V3 } from '../kit/shapes';
-import { corners, openPoints, Region } from '../region';
+import { corners, Region } from '../region';
 import type { Builder, Stage } from '../stage';
 
-const SUNK = 0xa6d8b4;
+/** Mercury light through silt. */
+const SUNK = 0x9cb89e;
 
 export const lagoon: Builder = (s) => {
   const { w, formation: f } = s;
   const { grid } = s.town;
   const region = new Region(grid, f.cells);
-  // Lamps stand on the bottom and light the water from below.
-  const lamps: { x: number; z: number }[] = [];
+  const span = ([c, k]: readonly [number, number]): number => {
+    const p = corners(grid, c);
+    const j = (k + 1) & 3;
+    return Math.hypot(p[j * 2]! - p[k * 2]!, p[j * 2 + 1]! - p[k * 2 + 1]!);
+  };
+  const quays = region.rim.filter(([c, k]) => s.town.has(s.town.neighbor(c, k), 0)).sort((a, b) => span(b) - span(a));
+  // Lamps at the foot of the quay graze its stones; the silt takes the rest.
+  const lamps: (readonly [number, number])[] = [];
   const want = Math.max(1, Math.round(f.cells.length / 3));
-  for (const p of openPoints(region)) {
+  // The boat lies over the foot of the longest one.
+  for (const [c, k] of [...quays.slice(1), ...quays.slice(0, 1)]) {
     if (lamps.length >= want) break;
-    if (lamps.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 7)) continue;
-    lamps.push(p);
-    s.pools.push({ kind: 'lamp', x: p.x, z: p.z, depth: 1.7, radius: 7, color: SUNK, power: 0.42 });
-    w.frame(0, 0, 0).light('point', p.x, -1.3, p.z, { color: SUNK, power: 420, range: 9, w: 0.4 });
+    const x = edgeIn(w, corners(grid, c), k, 0) * 0.3;
+    const [px, , pz] = w.point(x, 0, 0.55);
+    if (lamps.some((o) => Math.hypot(o[0] - px, o[1] - pz) < 7)) continue;
+    lamps.push([px, pz]);
+    s.pools.push({ kind: 'lamp', x: px, z: pz, depth: 1.9, radius: 4.5, color: SUNK, power: 0.22 });
+    w.light('spot', x, -1.9, 0.55, { color: SUNK, power: 170, dir: [0, 1, -0.18], angle: 0.8, core: 0, range: 6, w: 0.4 });
   }
   s.lives.push({ kind: 'koi', cells: f.cells, count: Math.min(34, 7 + f.cells.length * 3), size: [0.55, 0.95], y: [-0.34, -0.09] });
 
@@ -40,12 +51,6 @@ export const lagoon: Builder = (s) => {
   }
 
   // A rowing boat lies at the longest quay, a lantern on its thwart.
-  const span = ([c, k]: readonly [number, number]): number => {
-    const p = corners(grid, c);
-    const j = (k + 1) & 3;
-    return Math.hypot(p[j * 2]! - p[k * 2]!, p[j * 2 + 1]! - p[k * 2 + 1]!);
-  };
-  const quays = region.rim.filter(([c, k]) => s.town.has(s.town.neighbor(c, k), 0)).sort((a, b) => span(b) - span(a));
   const berth = quays[0];
   if (!berth) return;
   const l = edgeIn(w, corners(grid, berth[0]), berth[1], 0);
@@ -70,7 +75,10 @@ export const lagoon: Builder = (s) => {
     w.prop('tyre', 0, 0, 0, { yaw: i * 2, wear: 0.9 }).pop();
     rope(s, [l * t, 1.2, 0.09], [l * t, DECK_Y + 0.02, 0.03], 0);
   }
-  w.frame(0, 0, 0);
+  // A lamp clamped to the wall leans over the water where the koi gather.
+  w.push().translate(l * 0.12, 0.5, 0.05);
+  bankLamp(s, 1.75, 0.85, 320);
+  w.pop().frame(0, 0, 0);
 };
 
 export const orbital: Builder = (s) => {

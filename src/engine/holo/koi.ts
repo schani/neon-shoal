@@ -94,12 +94,12 @@ export class KoiSwarm {
       const flank: N = round.sub(1).abs().toVar();
       const cloud = (k: number): N => tile(noise, vec2(skin.z.mul(0.16).add(seed.mul(7.7 + k)), round.mul(0.09).add(seed.mul(3.1 + k * 1.7))), 1);
       const scales: N = cos(skin.z.mul(230)).mul(cos(round.mul(88))).mul(0.12).add(0.94);
-      // Most are old bronze carp; one in four is a faded red and white, one in eight ink on white.
+      // Half are a faded red and white, one in five ink on white, the rest old bronze carp.
       const bronze: N = mix(vec3(0.028, 0.022, 0.012), vec3(0.105, 0.078, 0.038), smoothstep(0.95, 0.3, flank));
       const white: N = vec3(0.42, 0.37, 0.3);
       const red: N = mix(white, vec3(0.34, 0.062, 0.018), smoothstep(0.5, 0.56, cloud(0).r.add(smoothstep(0.1, 0.8, flank).mul(0.09))));
       const ink: N = mix(white, vec3(0.018, 0.017, 0.018), smoothstep(0.47, 0.52, cloud(1).b));
-      const coat: N = seed.greaterThan(0.875).select(ink, seed.greaterThan(0.6).select(red, bronze)).toVar();
+      const coat: N = seed.greaterThan(0.8).select(ink, seed.greaterThan(0.3).select(red, bronze)).toVar();
       const web: N = sin(round.mul(38)).mul(0.12).add(0.75);
       return mix(coat.mul(scales), coat.mul(web).mul(0.8), isFin);
     })();

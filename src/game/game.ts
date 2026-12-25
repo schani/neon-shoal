@@ -209,7 +209,7 @@ export class Game implements GameApi {
     const { orbit } = this.scene;
     // The city stands right of the lettering, or above it on a tall screen.
     const aside = this.scene.engine.camera.aspect > 1.2 ? -15 : 0;
-    orbit.target.set(aside * Math.cos(TITLE_YAW), aside ? 17 : 9, -aside * Math.sin(TITLE_YAW));
+    orbit.target.set(aside * Math.cos(TITLE_YAW), aside ? 21 : 9, -aside * Math.sin(TITLE_YAW));
     Object.assign(orbit, { yaw: TITLE_YAW, pitch: 0.045, distance: aside ? 90 : 125, drift: this.view.settings.reducedMotion ? 0 : DRIFT.title });
     orbit.snap();
     this.openSky(20.2, 'drizzle');
@@ -951,6 +951,13 @@ export class Game implements GameApi {
     this.emit({ type: 'photo', url: URL.createObjectURL(blob), name: `neon-shoal-${time}-${Date.now().toString(36)}.png` });
   }
 
+  showTown(): void {
+    const { orbit } = this.scene;
+    const { x, y, z, distance, pitch } = this.framing();
+    // From above, roofs come nearer.
+    orbit.flyTo(x, y, z, distance * (1 + 0.5 * Math.max(0, orbit.pitch - pitch)), orbit.yaw, Math.max(pitch, orbit.pitch));
+  }
+
   showResident(id: string): void {
     const at = this.book.spot(id);
     const who = this.book.character(id);
@@ -1018,8 +1025,7 @@ export class Game implements GameApi {
     this.overwrite(rooms);
     if (this.view.mode !== 'title') {
       if (this.view.mode !== 'build') this.build();
-      const { x, y, z, distance } = this.framing();
-      this.scene.orbit.flyTo(x, y, z, distance);
+      this.showTown();
     }
     return true;
   }

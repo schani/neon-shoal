@@ -9,6 +9,7 @@ export function bindShortcuts(ui: Ui): void {
     KeyB: () => game.setTool('build'),
     KeyX: () => game.setTool('erase'),
     KeyC: () => game.setTool('paint'),
+    KeyF: () => game.showTown(),
     KeyV: () => game.visit(),
     KeyP: () => game.photoMode(),
     KeyG: () => panels.toggle('guide'),

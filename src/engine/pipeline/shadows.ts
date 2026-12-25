@@ -1,14 +1,20 @@
 import {
-  DepthTexture, type DirectionalLight, FloatType, LessEqualCompare, LinearFilter, MathUtils, Matrix4, type Mesh, OrthographicCamera, RenderTarget, type Scene, Vector3, Vector4, WebGPUCoordinateSystem, type WebGPURenderer,
+  type Camera, type Color, DepthTexture, type DirectionalLight, FloatType, LessEqualCompare, LinearFilter, MathUtils, Matrix4, type Mesh, NearestFilter, OrthographicCamera, RenderTarget, type Scene, Vector3, Vector4, WebGPUCoordinateSystem, type WebGPURenderer,
 } from 'three/webgpu';
 import { G } from '../globals';
 import type { N } from '../nodes';
-import { castsStill, DepthPass } from './depthPass';
+import { castsMoving, castsStill, DepthPass } from './depthPass';
 import { noiseAt } from './noise';
 import { contactShadow } from './screenLight';
-import { cos, float, Fn, If, int, ivec2, Loop, max, normalWorld, positionWorld, screenCoordinate, sin, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
+import { bool, cos, float, Fn, If, int, ivec2, Loop, max, normalWorld, positionWorld, screenCoordinate, sin, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
 
 const DEPTH = 700;
+/** Half the width of the maps of whatever moves, drawn every frame: people one could touch, and the street around them. */
+const MOVERS = [7, 26] as const;
+/** The sun shines through this much of an ear or a sleeve. */
+const THIN = 0.012;
+/** Materials whose far side the light may reach. */
+const rounded = (builder: N): boolean => builder.material?.userData.rounded === true;
 
 /** One cached orthographic shadow map. */
 class Cascade {
@@ -83,6 +89,13 @@ class Cascade {
 export class CityShadows {
   private readonly wide = new Cascade('Shadow city', 4096);
   private readonly tight = new Cascade('Shadow focus', 2048);
+  private readonly movers = MOVERS.map((_, i) => {
+    const c = new Cascade(`Shadow movers ${i}`, 2048);
+    // Read texel by texel: materials have no sampler to spare.
+    c.map.compareFunction = null;
+    c.map.minFilter = c.map.magFilter = NearestFilter;
+    return c;
+  });
   private readonly pass: DepthPass;
   private readonly taps: N = uniform(8);
   /** Tangent of the light's angular radius, exaggerated for softness. */
@@ -119,7 +132,9 @@ export class CityShadows {
   }
 
   /** Render whatever is stale: at most one cascade per frame unless nothing valid exists yet. */
-  update(dt: number, eye: Vector3): void {
+  update(dt: number, camera: Camera): void {
+    const eye = camera.position;
+    this.follow(camera);
     this.clock += dt;
     if (this.boundsDirty) this.measure();
     const dir = G.sunDir.value as Vector3;
@@ -144,14 +159,27 @@ export class CityShadows {
     else if (this.wide.dirty) this.draw(this.wide, this.bounds.center, this.bounds.half, dir);
   }
 
+  /** Shadows of whatever moves near the camera, while the sun is up. */
+  private follow(camera: Camera): void {
+    const { r, g, b } = G.sunColor.value as Color;
+    const shown = Math.max(r, g, b) > 0.05 && camera.position.distanceTo(G.focus.value as Vector3) < MOVERS[1] * 2;
+    const ahead = camera.getWorldDirection(new Vector3()).setY(0).normalize();
+    this.movers.forEach((c, i) => {
+      c.info.value.z = 0;
+      if (shown) this.draw(c, ahead.clone().multiplyScalar(MOVERS[i]! * 0.8).add(camera.position), MOVERS[i]!, G.sunDir.value as Vector3, castsMoving);
+    });
+  }
+
   /** Pipelines used by the shadow pass. */
   async compile(): Promise<void> {
     await this.pass.compile(this.wide.target, this.wide.camera, castsStill);
+    await this.pass.compile(this.movers[0]!.target, this.movers[0]!.camera, castsMoving);
   }
 
   dispose(): void {
     this.wide.dispose();
     this.tight.dispose();
+    for (const c of this.movers) c.dispose();
     this.pass.dispose();
   }
 
@@ -180,19 +208,23 @@ export class CityShadows {
     }
   }
 
-  private draw(c: Cascade, center: Vector3, half: number, dir: Vector3): void {
+  private draw(c: Cascade, center: Vector3, half: number, dir: Vector3, casts = castsStill): void {
     c.aim(center, half, dir);
     c.dirty = false;
-    this.pass.draw(c.target, c.camera, castsStill);
+    this.pass.draw(c.target, c.camera, casts);
   }
 
   private node(): N {
-    const filtered = (c: Cascade, world: N, slope: N, noise: N): N => {
+    /** `close`: for a map of things that touch what they shade. */
+    const filtered = (c: Cascade, world: N, slope: N, noise: N, close = false): N => {
       const map: N = texture(c.map);
-      return Fn(() => {
+      return Fn((_: N, builder: N) => {
         const texel: N = c.info.x;
         const size: N = c.info.y;
-        const p: N = c.coord(world.add(normalWorld.mul(texel.mul(slope.mul(1.6).add(0.7)).add(0.012)))).toVar();
+        // The far side of something round lies in its own shadow, unless it is thin.
+        const back: N = rounded(builder) ? normalWorld.dot(G.sunDir).lessThan(0) : bool(false);
+        const p: N = c.coord(world.add(normalWorld.mul(texel.mul(slope.mul(1.6).add(0.7)).add(close ? 0.003 : 0.012)).mul(back.select(float(-1), float(1))))).toVar();
+        if (close) p.z.subAssign(back.select(float(THIN / DEPTH), float(0)));
         const spin: N = noise.x.mul(Math.PI * 2).toVar();
         const search: N = this.softness.mul(9).div(texel).clamp(2, 24).toVar();
         const gap: N = float(0).toVar();
@@ -202,33 +234,36 @@ export class CityShadows {
           const a: N = float(i).mul(2.39996323).add(spin);
           return p.xy.add(vec2(cos(a), sin(a)).mul(r).div(size));
         };
+        const load = (q: N): N => map.load(ivec2(q.clamp(0, 0.9999).mul(size))).r;
         Loop(6, ({ i }: N) => {
-          const z: N = map.load(ivec2(at(i, 6, search).clamp(0, 0.9999).mul(size))).r.toVar();
+          const z: N = load(at(i, 6, search)).toVar();
           const d: N = p.z.sub(z).mul(DEPTH).toVar();
-          const blocks: N = step(texel.mul(1.5).add(0.03), d);
+          const blocks: N = step(texel.mul(1.5).add(close ? 0.002 : 0.03), d);
           gap.addAssign(d.mul(blocks));
           found.addAssign(blocks);
         });
         const lit: N = float(1).toVar();
         If(found.greaterThan(0), () => {
           const penumbra: N = gap.div(found).mul(this.softness).div(texel).clamp(1.1, 24).toVar();
-          const bias: N = penumbra.mul(texel).mul(slope.mul(0.9).add(0.15)).add(0.01).div(DEPTH);
+          const bias: N = penumbra.mul(texel).mul(slope.mul(0.9).add(0.15)).add(close ? 0.002 : 0.01).div(DEPTH);
           const sum: N = float(0).toVar();
           Loop({ start: int(0), end: int(this.taps), type: 'int', condition: '<' }, ({ i }: N) => {
-            sum.addAssign(map.sample(at(i, this.taps, penumbra)).compare(p.z.sub(bias)));
+            const q: N = at(i, this.taps, penumbra);
+            sum.addAssign(close ? step(p.z.sub(bias), load(q)) : map.sample(q).compare(p.z.sub(bias)));
           });
           lit.assign(sum.div(this.taps));
         });
         return lit;
       })();
     };
-    return Fn(() => {
+    const [near, far] = this.movers as [Cascade, Cascade];
+    return Fn((_: N, builder: N) => {
       const world: N = positionWorld.toVar();
       const facing: N = normalWorld.dot(G.sunDir).toVar();
-      const slope: N = sqrt(facing.mul(facing).oneMinus().max(0)).div(max(facing, 0.12)).min(3).toVar();
+      const slope: N = sqrt(facing.mul(facing).oneMinus().max(0)).div(max(facing.abs(), 0.12)).min(3).toVar();
       const noise: N = noiseAt(screenCoordinate.xy).toVar();
       const lit: N = float(1).toVar();
-      If(facing.greaterThan(0), () => {
+      If(rounded(builder) ? bool(true) : facing.greaterThan(0), () => {
         const q: N = this.tight.coord(world).toVar();
         const inTight: N = this.tight.info.z.greaterThan(0.5).and(q.xy.sub(0.5).abs().lessThan(0.47).all());
         If(inTight, () => {
@@ -237,6 +272,14 @@ export class CityShadows {
           const w: N = this.wide.coord(world).toVar();
           If(this.wide.info.z.greaterThan(0.5).and(w.xy.sub(0.5).abs().lessThan(0.495).all()).and(w.z.lessThan(1)), () => {
             lit.assign(filtered(this.wide, world, slope, noise));
+          });
+        });
+        If(lit.greaterThan(0.01).and(near.info.z.greaterThan(0.5)), () => {
+          const inside = (c: Cascade): N => c.coord(world).xy.sub(0.5).abs().lessThan(0.48).all();
+          If(inside(near), () => {
+            lit.mulAssign(filtered(near, world, slope, noise, true));
+          }).ElseIf(inside(far), () => {
+            lit.mulAssign(filtered(far, world, slope, noise, true));
           });
         });
         lit.mulAssign(contactShadow());

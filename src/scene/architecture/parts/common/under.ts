@@ -40,7 +40,7 @@ export function underside(w: MeshWriter, c: UnderCtx, look: UnderLook): void {
     if (c.edges[k] === 'open') {
       // Edge beam with a groove that sheds the rain.
       const l = edgeOut(w, c.foot, k, c.y);
-      w.stream('core').surface(beam, look.beam, { wear: 0.9 }).box(0.05, -0.34, -0.36, l - 0.05, 0, -0.08, 't');
+      w.stream('core').surface(beam, look.beam, { wear: 0.9 }).box(0.05, wooden ? -0.34 : -0.46, -0.36, l - 0.05, 0, -0.08, 't');
       continue;
     }
     if (c.edges[k] !== 'abuts') continue;
@@ -51,10 +51,45 @@ export function underside(w: MeshWriter, c: UnderCtx, look: UnderLook): void {
     for (const x of [l * 0.22, l * 0.78]) bracket(w, x, reach, wooden);
   }
 
+  if (c.below === 'deck' && c.gap < 8) posts(w, c, look, beam, wooden);
   if (c.below === 'sea') {
     if (held < 2 && c.gap < 9) stilts(w, c, look, beam);
     nets(w, c);
   }
+}
+
+/** A stall along a house and the way past it. */
+const PASSAGE = 5.3;
+/** Posts down to the street under corners that no wall carries, one for all the hanging rooms around each. */
+function posts(w: MeshWriter, c: UnderCtx, look: UnderLook, mat: MatId, wooden: boolean): void {
+  const { grid } = c.town;
+  const hangs = (n: number) => c.town.has(n, c.level) && !c.town.has(n, c.level - 1);
+  const p = pushed(c, -0.05);
+  const foot = c.y - c.gap;
+  w.push();
+  for (let k = 0; k < 4; k++) {
+    if (c.edges[k] === 'abuts' || c.edges[(k + 3) % 4] === 'abuts') continue;
+    const ring = grid.vertCells[grid.quads[c.cell * 4 + k]!]!;
+    if (ring.some((n) => (hangs(n) ? n < c.cell : c.town.has(n, c.level - 1)))) continue;
+    const [x, z] = [p[k * 2]!, p[k * 2 + 1]!];
+    const tight = [0, 1, 2, 3].some((e) => {
+      const [i, j] = [e * 2, ((e + 1) % 4) * 2];
+      const [dx, dz] = [c.foot[j]! - c.foot[i]!, c.foot[j + 1]! - c.foot[i + 1]!];
+      return c.town.has(c.town.neighbor(c.cell, e), 1) && Math.abs((x - c.foot[i]!) * dz - (z - c.foot[i + 1]!) * dx) / Math.hypot(dx, dz) < PASSAGE;
+    });
+    if (tight) continue;
+    const l = Math.hypot(c.cx - x, c.cz - z) || 1;
+    w.frame(x, foot, z, (c.cz - z) / l, (x - c.cx) / l);
+    const t = wooden ? 0.1 : 0.15;
+    w.stream('core').surface(mat, look.beam, { wear: 1 }).box(-t, 0, -t, t, c.gap - 0.2, t, 'tb');
+    w.surface(Mat.stonePaving, 0x7b776d, { wear: 1 }).box(-t - 0.07, 0, -t - 0.07, t + 0.07, 0.34, t + 0.07, 'b');
+    // Struts from two of its sides to the beams.
+    w.surface(mat, look.beam, { wear: 1 });
+    for (const s of [-1, 1]) w.push().translate(0, c.gap - 1.25, 0).rotate('y', (s * Math.PI) / 4).rotate('x', 0.72).box(-t * 0.6, 0, -t * 0.6, t * 0.6, 1.35, t * 0.6, 'tb').pop();
+    if (c.crnd(70 + k) < 0.6) w.decal('flyers', -t + 0.01, 0.9, t - 0.01, 1.5, t + 0.002, { seed: c.crnd(74 + k) });
+    w.anchor('block', 0, 0, 0, 0.12);
+  }
+  w.pop();
 }
 
 /** Cast haunch, or a timber strut on a corbel; the wall is at z = −0.35. */
