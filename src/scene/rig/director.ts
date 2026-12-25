@@ -58,6 +58,7 @@ export class Director {
       );
       pose.rotation.slerpQuaternions(from.rotation, goal.rotation, k);
       pose.fov = lerp(from.fov, goal.fov, k);
+      pose.near = lerp(from.near, goal.near, k);
       pose.focus = lerp(from.focus, goal.focus, k);
       pose.blur = lerp(from.blur, goal.blur, k);
     } else copyPose(pose, goal);
@@ -70,8 +71,9 @@ export class Director {
     if (power > 0) camera.quaternion.multiply(this.twist.set(n(1) * power * 0.016, n(2) * power * 0.016, n(3) * power * 0.02, 1).normalize());
     const reach = Math.min(3, pose.focus / 60);
     camera.position.copy(pose.position).add(this.offset.set(0, this.bump.step(dt) * reach, 0));
-    if (camera.fov !== pose.fov) {
+    if (camera.fov !== pose.fov || camera.near !== pose.near) {
       camera.fov = pose.fov;
+      camera.near = pose.near;
       camera.updateProjectionMatrix();
     }
     camera.updateMatrixWorld();
