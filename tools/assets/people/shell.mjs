@@ -111,9 +111,9 @@ export function grid({ H, LO, N, FAR }) {
     return d;
   }
 
-  /** Cloth hangs: below `from` it falls straight, widening by `flare` per metre. */
-  function drape(d, from, flare) {
-    for (let y = Math.floor((from - LO[1]) / H); y >= 0; y--) for (let z = 0; z < NZ; z++) for (let x = 0; x < NX; x++) d[at(x, y, z)] = Math.min(d[at(x, y, z)], d[at(x, y + 1, z)] - flare * H);
+  /** Cloth hangs: below `from`, and down to `to`, it falls straight, widening by `flare` per metre. */
+  function drape(d, from, flare, to = LO[1]) {
+    for (let y = Math.floor((from - LO[1]) / H); y >= (to - LO[1]) / H; y--) for (let z = 0; z < NZ; z++) for (let x = 0; x < NX; x++) d[at(x, y, z)] = Math.min(d[at(x, y, z)], d[at(x, y + 1, z)] - flare * H);
   }
 
   function alter(d, f) {

@@ -1,0 +1,216 @@
+import { type NodeId, nodeCell, Rng, type Town, WALL_INSET } from '../../model';
+import type { World } from './world';
+
+/** Something in the way: a stall, a scooter, a planter. */
+export interface Solid {
+  x: number;
+  z: number;
+  r: number;
+}
+
+/** What somebody who stands does there. */
+export const Pose = { wait: 0, phone: 1, talk: 2, queue: 3, watch: 4 } as const;
+
+/** Places to walk to that people know. */
+export const GOALS = 8;
+/** Room a person takes when a street is packed, square metres. */
+const PACKED = 1.5;
+
+/** The street decks as a crowd sees them: flat tables over the open cells, rebuilt with the town. */
+export class Pavement {
+  /** Open cells. */
+  readonly count: number;
+  readonly nodes: Int32Array;
+  /** Number of a cell, or -1. */
+  readonly of: Int32Array;
+  /** Per cell and side: the cell behind it or -1; its start, its direction times length; outward normal and offset of its line. */
+  readonly link: Int32Array;
+  readonly sx: Float32Array;
+  readonly sz: Float32Array;
+  readonly dx: Float32Array;
+  readonly dz: Float32Array;
+  readonly nx: Float32Array;
+  readonly nz: Float32Array;
+  readonly off: Float32Array;
+  readonly length: Float32Array;
+  /** Metres that people keep from a side: a wall stands inside its cell. */
+  readonly keep: Float32Array;
+  /** How many fit, and how many there should be at the busiest hour. */
+  readonly room: Float32Array;
+  readonly wish: Float32Array;
+  /** Steps to each goal, GOALS per cell; -1 out of reach. */
+  readonly far: Int16Array;
+  /** What stands in each cell. */
+  readonly solids: Solid[][];
+  /** Places to stand, by cell. `next` is the place in front in a queue, or -1. */
+  readonly posts: { x: number; z: number; yaw: number; pose: number; cell: number; next: number }[] = [];
+  readonly postsAt: number[][];
+
+  constructor(world: World, solids: readonly Solid[]) {
+    const { town, nav, streets } = world;
+    const { quads, verts, cellCount } = town.grid;
+    const n = (this.count = streets.length);
+    this.nodes = Int32Array.from(streets);
+    this.of = new Int32Array(cellCount).fill(-1);
+    streets.forEach((node, s) => (this.of[nodeCell(node)] = s));
+    this.link = new Int32Array(n * 4).fill(-1);
+    [this.sx, this.sz, this.dx, this.dz, this.nx, this.nz, this.off, this.length, this.keep] = Array.from({ length: 9 }, () => new Float32Array(n * 4)) as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array];
+    this.room = new Float32Array(n);
+    this.wish = new Float32Array(n);
+    this.solids = Array.from({ length: n }, () => []);
+    this.postsAt = Array.from({ length: n }, () => []);
+    streets.forEach((node, s) => {
+      const c = nodeCell(node);
+      let area = 0;
+      for (let k = 0; k < 4; k++) {
+        const e = s * 4 + k;
+        const a = quads[c * 4 + k]! * 2;
+        const b = quads[c * 4 + ((k + 1) & 3)]! * 2;
+        const [ax, az, ex, ez] = [verts[a]!, verts[a + 1]!, verts[b]! - verts[a]!, verts[b + 1]! - verts[a + 1]!];
+        const l = Math.hypot(ex, ez) || 1;
+        const next = nav.links[node * 4 + k]!;
+        this.link[e] = next < 0 ? -1 : this.of[nodeCell(next)]!;
+        this.sx[e] = ax;
+        this.sz[e] = az;
+        this.dx[e] = ex;
+        this.dz[e] = ez;
+        this.nx[e] = ez / l;
+        this.nz[e] = -ex / l;
+        this.off[e] = (ax * ez - az * ex) / l;
+        this.length[e] = l;
+        this.keep[e] = next >= 0 ? 0 : town.has(town.neighbor(c, k), 1) ? WALL_INSET + 0.02 : 0.45;
+        area += ax * verts[b + 1]! - verts[b]! * az;
+      }
+      this.room[s] = Math.abs(area) / 2 / PACKED;
+      this.wish[s] = (Math.abs(area) / 2) * density(world.heat[node]!);
+    });
+    for (const o of solids) {
+      const s = this.at(town, o.x, o.z);
+      if (s < 0) continue;
+      this.solids[s]!.push(o);
+      // Those near an edge are in the way next door too.
+      for (let k = 0; k < 4; k++) if (this.link[s * 4 + k]! >= 0 && this.beyond(s * 4 + k, o.x, o.z) > -o.r - 0.3) this.solids[this.link[s * 4 + k]!]!.push(o);
+    }
+    this.far = this.goals(world.heat);
+    this.place(world);
+  }
+
+  at(town: Town, x: number, z: number): number {
+    const c = town.grid.cellAt(x, z);
+    return c < 0 ? -1 : this.of[c]!;
+  }
+
+  /** Metres past a side. */
+  beyond(e: number, x: number, z: number): number {
+    return x * this.nx[e]! + z * this.nz[e]! - this.off[e]!;
+  }
+
+  /** Inside the cell, clear of walls and of what stands there. */
+  free(s: number, x: number, z: number, gap: number): boolean {
+    for (let e = s * 4; e < s * 4 + 4; e++) if (this.beyond(e, x, z) > (this.link[e]! < 0 ? -this.keep[e]! - gap : -0.05)) return false;
+    return this.solids[s]!.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + gap);
+  }
+
+  /** Bright places far from each other, and the way there from everywhere. */
+  private goals(heat: Float32Array): Int16Array {
+    const { count: n, nodes } = this;
+    const out = new Int16Array(n * GOALS).fill(-1);
+    if (!n) return out;
+    const gap = new Float32Array(n).fill(40);
+    for (let g = 0; g < GOALS; g++) {
+      let best = 0;
+      let score = -1;
+      for (let s = 0; s < n; s++) {
+        const v = (1 + Math.min(12, heat[nodes[s]!]!)) * gap[s]!;
+        if (v > score) [best, score] = [s, v];
+      }
+      const queue = [best];
+      out[best * GOALS + g] = 0;
+      for (let q = 0; q < queue.length; q++) {
+        const s = queue[q]!;
+        const d = out[s * GOALS + g]!;
+        gap[s] = Math.min(gap[s]!, d);
+        for (let k = 0; k < 4; k++) {
+          const m = this.link[s * 4 + k]!;
+          if (m < 0 || out[m * GOALS + g]! >= 0) continue;
+          out[m * GOALS + g] = d + 1;
+          queue.push(m);
+        }
+      }
+    }
+    return out;
+  }
+
+  private place(world: World): void {
+    const add = (cell: number, x: number, z: number, yaw: number, pose: number, next = -1): number => {
+      this.postsAt[cell]!.push(this.posts.length);
+      return this.posts.push({ x, z, yaw, pose, cell, next }) - 1;
+    };
+    const open = (s: number, x: number, z: number): boolean => this.free(s, x, z, 0.28) && this.postsAt[s]!.every((p) => Math.hypot(this.posts[p]!.x - x, this.posts[p]!.z - z) > 0.6);
+    for (let s = 0; s < this.count; s++) {
+      const node: NodeId = this.nodes[s]!;
+      const r = new Rng(node * 7919 + 3);
+      const busy = Math.min(1, world.heat[node]! / 6);
+      const doors = world.doorsAt.get(node) ?? [];
+
+      // Queues first: from the customer's place at a stall along its front.
+      for (const spot of world.spotsAt.get(node) ?? []) {
+        if (spot.kind !== 'browse' || !r.chance(0.35 + busy * 0.4)) continue;
+        const side = r.chance(0.5) ? 1 : -1;
+        const [ax, az] = [Math.cos(spot.yaw) * side, -Math.sin(spot.yaw) * side];
+        let ahead = -1;
+        const length = 2 + r.int(5);
+        for (let i = 1; i <= length; i++) {
+          const x = spot.x - Math.sin(spot.yaw) * 0.45 + ax * 0.72 * i + r.range(-0.08, 0.08);
+          const z = spot.z - Math.cos(spot.yaw) * 0.45 + az * 0.72 * i + r.range(-0.08, 0.08);
+          const cell = this.at(world.town, x, z);
+          if (cell < 0 || !open(cell, x, z)) break;
+          ahead = add(cell, x, z, Math.atan2(-ax, -az) + r.range(-0.25, 0.25), Pose.queue, ahead);
+        }
+      }
+
+      for (let k = 0; k < 4; k++) {
+        const e = s * 4 + k;
+        if (this.link[e]! >= 0) continue;
+        const wall = this.keep[e]! < 0.44;
+        const slots = Math.floor(this.length[e]! / 1.3);
+        for (let i = 0; i < slots; i++) {
+          if (!r.chance(wall ? 0.22 + busy * 0.4 : 0.35)) continue;
+          const t = (i + r.range(0.3, 0.7)) / slots;
+          const inset = this.keep[e]! + (wall ? r.range(0.32, 0.5) : 0.25);
+          const x = this.sx[e]! + this.dx[e]! * t - this.nx[e]! * inset;
+          const z = this.sz[e]! + this.dz[e]! * t - this.nz[e]! * inset;
+          if (!open(s, x, z) || doors.some((d) => Math.hypot(d.x - x, d.z - z) < 1)) continue;
+          // Backs to the wall, or faces to the water.
+          const out = wall ? Math.atan2(-this.nx[e]!, -this.nz[e]!) : Math.atan2(this.nx[e]!, this.nz[e]!);
+          add(s, x, z, out + r.range(-0.6, 0.6), wall ? (r.chance(0.5) ? Pose.phone : Pose.wait) : Pose.watch);
+        }
+      }
+
+      // Rings of friends off the middle, where there is width.
+      const rings = Math.round(r.range(0, 0.8) + busy * 1.2);
+      for (let i = 0; i < rings; i++) {
+        const [u, v] = [r.range(0.22, 0.78), r.range(0.22, 0.78)];
+        const c = nodeCell(node);
+        const { quads, verts } = world.town.grid;
+        const at = (o: number): number => {
+          const q = (j: number): number => verts[quads[c * 4 + j]! * 2 + o]!;
+          return (q(0) * (1 - u) + q(1) * u) * (1 - v) + (q(3) * (1 - u) + q(2) * u) * v;
+        };
+        const [x, z] = [at(0), at(1)];
+        if (!this.free(s, x, z, 0.8)) continue;
+        const n = 2 + r.int(3);
+        const turn = r.range(0, 6.28);
+        const reach = 0.4 + n * 0.07;
+        for (let j = 0; j < n; j++) {
+          const a = turn + (j / n) * Math.PI * 2 + r.range(-0.2, 0.2);
+          const [px, pz] = [x + Math.sin(a) * reach, z + Math.cos(a) * reach];
+          if (open(s, px, pz)) add(s, px, pz, a + Math.PI, Pose.talk);
+        }
+      }
+    }
+  }
+}
+
+/** People per square metre at the busiest hour, by how much a place attracts. */
+const density = (heat: number): number => 0.07 + 0.36 * Math.min(1, heat / 7) ** 0.8;

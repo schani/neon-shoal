@@ -21,6 +21,13 @@ const BOOK = {
 } as const;
 export type Act = keyof typeof BOOK;
 
+/** The clip somebody uses for an act, always the same one. */
+export function clipFor(clips: readonly Clip[], body: Avatar, act: Act, seed: number): number {
+  const names = BOOK[act][body.sex];
+  const name = names[Math.floor(((seed * 7.31 + act.length * 0.37) % 1) * names.length)]!;
+  return Math.max(0, clips.findIndex((c) => c.name === name));
+}
+
 /** Height of the chair the seated clips were recorded on. */
 const CHAIR = 0.46;
 
@@ -32,12 +39,7 @@ export class Performer {
   private readonly clip: Record<Act, number>;
 
   constructor(clips: readonly Clip[], avatar: number, body: Avatar, size: number, private readonly seed: number) {
-    const find = (act: Act): number => {
-      const names = BOOK[act][body.sex];
-      const name = names[Math.floor(((seed * 7.31 + act.length * 0.37) % 1) * names.length)]!;
-      return Math.max(0, clips.findIndex((c) => c.name === name));
-    };
-    this.clip = Object.fromEntries((Object.keys(BOOK) as Act[]).map((a) => [a, find(a)])) as Record<Act, number>;
+    this.clip = Object.fromEntries((Object.keys(BOOK) as Act[]).map((a) => [a, clipFor(clips, body, a, seed)])) as Record<Act, number>;
     this.puppet = new Puppet(clips, avatar, body, size, seed, this.clip.idle);
   }
 
