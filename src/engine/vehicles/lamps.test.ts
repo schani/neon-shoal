@@ -5,7 +5,7 @@ import type { Lamp } from './assets';
 import type { Vehicle } from './fleet';
 import { paired, seenFrom, strobesAt, throwLight } from './lamps';
 
-const car: Vehicle = { model: 'police', matrix: new Matrix4().makeRotationY(Math.PI / 2).setPosition(10, 5, 0), paint: [0, 0, 0], paint2: [0, 0, 0], glow: [0.4, 0.6, 1], seed: 0, dirt: 0, presence: 1, lamps: 1, brake: 0, signal: 0, thrust: 0, cabin: 0, spin: 0, alarm: 1 };
+const car: Vehicle = { model: 'police', matrix: new Matrix4().makeRotationY(Math.PI / 2).setPosition(10, 5, 0), paint: [0, 0, 0], paint2: [0, 0, 0], glow: [0.4, 0.6, 1], seed: 0, dirt: 0, presence: 1, lamps: 1, brake: 0, signal: 0, thrust: 0, cabin: 0, spin: 0, gear: 0, alarm: 1 };
 const lamps: Lamp[] = [
   { kind: 'head', at: [0.7, 0.6, 2.4], dir: [0, 0, 1], r: 0.1 },
   { kind: 'head', at: [-0.7, 0.6, 2.4], dir: [0, 0, 1], r: 0.1 },

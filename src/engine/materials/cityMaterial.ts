@@ -8,6 +8,7 @@ import {
   faceDirection,
   float,
   Fn,
+  frontFacing,
   interleavedGradientNoise,
   normalWorldGeometry,
   positionLocal,
@@ -152,22 +153,14 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const holo = (): NodeMaterial => {
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
     m.colorNode = Fn(() => {
-      const { dist, view } = pixel();
+      const { view } = pixel();
       const n: N = (normalWorldGeometry as N).mul(faceDirection).toVar();
       const mirrored: N = gi.reflection(positionWorld, view.negate().reflect(n), float(0.08));
-      const c: N = (holoGlow as N)(positionWorld, n, view, dist, tint, data, sky, G.time, mirrored).toVar();
+      const c: N = (holoGlow as N)(positionWorld, n, view, uv(), tint, data, sky, G.time, frontFacing, mirrored).toVar();
       // Added light only fades with distance; the haze itself is already behind it.
       return c.mul(fog.transparent(vec3(1), positionWorld).sub(fog.transparent(vec3(0), positionWorld)).clamp());
     })();
-    m.positionNode = Fn(() => {
-      const isGlass: N = data.x.mul(255).round().equal(Mat.glass);
-      const slice: N = positionLocal.y.mul(5).floor();
-      const tick: N = G.time.mul(7).floor();
-      const jump: N = sin(tick.mul(12.9).add(slice.mul(78.2)).add(data.y.mul(40))).mul(43758.5).fract();
-      const burst: N = sin(tick.mul(3.7).add(data.y.mul(91))).mul(9713.1).fract().greaterThan(0.94);
-      const off: N = jump.sub(0.5).mul(0.35).mul(burst.and(isGlass.not()).select(float(1), float(0)));
-      return anim.position().add(vec3(off, 0, off.mul(0.6)));
-    })();
+    m.positionNode = anim.position();
     return m;
   };
 

@@ -1,7 +1,8 @@
-/** Picture files in and out through ffmpeg and cwebp, as plain byte arrays. */
+/** Picture files in and out through ffmpeg, cwebp and avifenc, as plain byte arrays. */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 
 /** Pipes stall now and then on a busy machine, hence the second and third try. */
 const run = (cmd, args, input, tries = 3) => {
@@ -37,4 +38,16 @@ export function webp(file, data, w, h, quality) {
   writeFileSync(`${file}.tmp`, out);
   renameSync(`${file}.tmp`, file);
   return out.length;
+}
+
+/** Write rgb, rgba or grey bytes as AVIF, grey ones without colour planes. */
+export function avif(file, data, w, h, quality) {
+  mkdirSync(dirname(file), { recursive: true });
+  const dir = mkdtempSync(join(tmpdir(), 'props-'));
+  const from = join(dir, 'a.png');
+  png(from, data, w, h);
+  run('avifenc', ['-s', '5', '-j', '2', '-q', String(quality), '--qalpha', '60', '-y', data.length === w * h ? '400' : '420', from, `${file}.tmp`]);
+  rmSync(dir, { recursive: true });
+  renameSync(`${file}.tmp`, file);
+  return statSync(file).size;
 }
