@@ -34,6 +34,8 @@ export interface FigureSpec {
 /** A performer as tall as a house, filmed in slow motion and thrown over the roofs by projectors. Feet at the origin of `root`. */
 export class Figure {
   readonly root = new Group();
+  /** Resolves when its meshes are in place, or nobody can say what they look like. */
+  readonly built: Promise<void>;
   /** Where the chest and the skirt are in the world. */
   readonly chest = new Vector3();
   readonly hem = new Vector3();
@@ -53,10 +55,10 @@ export class Figure {
     this.tint = u(new Color(spec.hue));
     this.root.name = 'holo:figure';
     this.root.scale.setScalar(spec.height);
-    this.root.visible = false;
     this.shafts = new Shafts(noise, spec, this.presence);
+    this.root.visible = this.shafts.root.visible = false;
     film ??= loadFilm(renderer);
-    film.then((f) => {
+    this.built = film.then((f) => {
       if (this.gone) return;
       this.film = f;
       this.build(f);
@@ -191,7 +193,6 @@ export class Figure {
     m.side = side;
     m.positionNode = position;
     if (solid) m.maskNode = solid;
-    m.opacityNode = depthFade(1);
     m.polygonOffset = true;
     m.polygonOffsetFactor = m.polygonOffsetUnits = 1;
     return m;

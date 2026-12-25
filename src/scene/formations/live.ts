@@ -36,7 +36,7 @@ export function createLive(spec: LiveSpec, engine: Engine, kit: HoloKit, town: T
           beams.forEach((b, i) => {
             b.mesh.rotation.y = angle + i * Math.PI;
             b.mesh.rotation.x = 0.045;
-            b.power.value = ease(presence) * (i ? 0.55 : 1);
+            b.power = ease(presence) * (i ? 0.55 : 1);
           });
         },
         dispose: () => {
@@ -146,7 +146,6 @@ class WhaleSwim implements Live {
   dispose(): void {
     this.engine.lights.floating.delete(this.lamp);
     this.whale.mesh.removeFromParent();
-    this.whale.dispose();
   }
 }
 

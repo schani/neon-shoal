@@ -55,6 +55,11 @@ const WANTED_LIMITS = [
   ['maxStorageBufferBindingSize', Infinity],
   ['maxBufferSize', Infinity],
 ] as const;
+/** What the main pass takes, where WebGPU promises less. */
+const LEAST_LIMITS = [
+  ['maxSampledTexturesPerShaderStage', 20],
+  ['maxColorAttachmentBytesPerSample', 40],
+] as const;
 
 /** Part ids beyond the town's own, for animated geometry that is not a room. The first one is the room count. */
 export const SPARE_PARTS = 8192;
@@ -146,6 +151,7 @@ export class Engine {
     const silent = (on: boolean) => tell(on ? 'gpu-silent' : null);
     const adapter = navigator.gpu && (await ask(navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }), silent));
     if (!adapter) throw new Error('no-webgpu' satisfies Trouble);
+    if (LEAST_LIMITS.some(([k, least]) => adapter.limits[k] < least)) throw new Error('gpu-weak' satisfies Trouble);
     const requiredLimits = Object.fromEntries(WANTED_LIMITS.map(([k, v]) => [k, Math.min(v, adapter.limits[k])]));
     const renderer = new WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', requiredLimits });
     await ask(renderer.init(), silent);
@@ -285,7 +291,7 @@ export class Engine {
     this.env.jumped = false;
     this.sun.position.copy(G.sunDir.value).multiplyScalar(350);
     // Before the light, which looks at the clouds.
-    this.sky.update(dt);
+    this.sky.update();
     this.fieldLens.update(dt);
     this.lights.update(dt, this.camera);
     this.spare.run((ms) => this.lights.settle(ms), this.lights.rush);

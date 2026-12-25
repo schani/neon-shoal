@@ -27,10 +27,6 @@ export class OcclusionPass {
     return [this.raw, this.target];
   }
 
-  dispose(): void {
-    for (const s of this.steps) s.dispose();
-  }
-
   private trace(pixel: N, depth: N, normals: N): N {
     const STEPS = 4;
     const full: N = pixel.mul(2).min(ivec2(V.size).sub(1)).toVar();

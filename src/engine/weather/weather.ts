@@ -9,7 +9,7 @@ import type { Roofs } from './roofs';
 import { Vents } from './vents';
 
 export interface Vent {
-  kind: 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks' | 'spores';
+  kind: 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks';
   x: number;
   y: number;
   z: number;
@@ -55,9 +55,9 @@ export class WeatherFx {
     this.rain.shower(n % SHOWERS);
   }
 
-  /** Particle burst at a world position, `delay` seconds from now. Smoke is breathed out towards `yaw`. */
-  burst(kind: BurstKind, x: number, y: number, z: number, color: number, delay = 0, yaw = 0): void {
-    this.bursts.emit(kind, x, y, z, color, delay, yaw);
+  /** Particle burst at a world position, `delay` seconds from now. Smoke is breathed out towards `yaw`. Of many at once each takes a `share`. */
+  burst(kind: BurstKind, x: number, y: number, z: number, color: number, delay = 0, yaw = 0, share = 1): void {
+    this.bursts.emit(kind, x, y, z, color, delay, yaw, share);
   }
 
   /** Tubes and rubble coming down. */

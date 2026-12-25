@@ -1,4 +1,4 @@
-import { Box3, type Camera, Color, Frustum, HalfFloatType, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, RenderTarget, RendererUtils, type Scene, Vector2, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
+import { Box3, type Camera, Color, Frustum, HalfFloatType, Lighting, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, RenderTarget, RendererUtils, type Scene, Vector2, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { mrt, output, texture, uniform, vec2, vec4 } from 'three/tsl';
 import { G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
@@ -27,6 +27,8 @@ export class PlanarReflection {
    * evict each other's shaders on every draw. An output layout of its own keeps the mirror apart.
    */
   private readonly layout = mrt({ output });
+  /** The mirror has no sun. In the scene's own list of lights three.js would mix that up with the other passes while it compiles. */
+  private readonly lighting = new Lighting();
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -66,11 +68,16 @@ export class PlanarReflection {
   /** Set the renderer up. Returns the way back. */
   private prepare(): () => void {
     const { renderer } = this;
+    const { lighting } = renderer;
+    renderer.lighting = this.lighting;
     this.state = RendererUtils.resetRendererState(renderer, this.state);
     renderer.setClearColor(black, 0);
     renderer.setRenderTarget(this.target);
     renderer.setMRT(this.layout);
-    return () => RendererUtils.restoreRendererState(renderer, this.state);
+    return () => {
+      RendererUtils.restoreRendererState(renderer, this.state);
+      renderer.lighting = lighting;
+    };
   }
 
   private landVisible(camera: Camera): boolean {

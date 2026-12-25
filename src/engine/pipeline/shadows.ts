@@ -84,11 +84,6 @@ class Cascade {
     const p: N = this.matrix.mul(vec4(world, 1));
     return vec3(p.xy.mul(vec2(0.5, -0.5)).add(0.5), p.z);
   }
-
-  dispose(): void {
-    this.target.dispose();
-    this.map.dispose();
-  }
 }
 
 /**
@@ -188,13 +183,6 @@ export class CityShadows {
     this.wide.dirty = true;
   }
 
-  dispose(): void {
-    this.wide.dispose();
-    this.tight.dispose();
-    for (const c of this.movers) c.dispose();
-    this.pass.dispose();
-  }
-
   private measure(): void {
     this.boundsDirty = false;
     const lo = new Vector3(Infinity, Infinity, Infinity);
@@ -211,13 +199,9 @@ export class CityShadows {
     });
     if (lo.x === Infinity) return;
     const radius = lo.distanceTo(hi) / 2;
-    const half = Math.max(24, Math.ceil(radius / 8) * 8);
-    const center = lo.add(hi).multiplyScalar(0.5);
-    if (half !== this.bounds.half || center.distanceTo(this.bounds.center) > 4) {
-      this.bounds.half = half + 4;
-      this.bounds.center.copy(center);
-      this.wide.dirty = true;
-    }
+    this.bounds.half = Math.max(24, Math.ceil(radius / 8) * 8) + 4;
+    this.bounds.center.copy(lo.add(hi).multiplyScalar(0.5));
+    this.wide.dirty = true;
   }
 
   private draw(c: Cascade, center: Vector3, half: number, dir: Vector3, casts = castsStill): void {

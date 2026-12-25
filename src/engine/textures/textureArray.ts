@@ -23,7 +23,7 @@
  */
 import { ExternalTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RepeatWrapping, type WebGPURenderer } from 'three/webgpu';
 import { gpuDevice } from '../materials/bake';
-import { arrayFormat, layerBytes, type TextureKind } from './blockEncoder';
+import { arrayFormat, type TextureKind } from './blockEncoder';
 import { type Picture, PictureQueue, type Tiers } from './pictureQueue';
 
 export type { TextureKind } from './blockEncoder';
@@ -89,11 +89,6 @@ export class TextureArray {
     this.map.magFilter = bare ? NearestFilter : LinearFilter;
     this.map.wrapS = this.map.wrapT = RepeatWrapping;
     this.map.anisotropy = anisotropy;
-  }
-
-  /** GPU memory, bytes. */
-  get bytes(): number {
-    return layerBytes(gpuDevice(this.renderer), this.options.kind, this.gpu.width) * this.gpu.depthOrArrayLayers;
   }
 
   /** Resolves when the layer can be seen. `need`: pixels its width covers on the screen, if known. */

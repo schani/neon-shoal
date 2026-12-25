@@ -185,11 +185,6 @@ export class PropLibrary {
     this.layers = new StorageBufferAttribute(layers, 4);
   }
 
-  /** GPU memory of the pictures, bytes. */
-  get bytes(): number {
-    return Object.values(this.maps).flatMap(({ large, small }) => [large, small]).flatMap((m) => [m.color, m.normal, m.mask]).reduce((s, t) => s + t.bytes, 0);
-  }
-
   /** Models or pictures that show are still on their way. */
   get loading(): boolean {
     return this.pending > 0 || PictureQueue.of(this.device).loading;

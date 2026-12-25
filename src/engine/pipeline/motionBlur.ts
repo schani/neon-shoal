@@ -52,10 +52,6 @@ export class MotionBlurPass {
     renderer.compute(this.steps.map((s) => s.step));
   }
 
-  dispose(): void {
-    for (const s of this.steps) s.dispose();
-  }
-
   /** `scene(uv)` smeared along its motion, or `still` where nothing moves. */
   smear(at: N, still: N, scene: (at: N) => N): N {
     return Fn(() => {

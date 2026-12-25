@@ -9,6 +9,7 @@ export * from './nodes';
 export * from './pipeline/pipeline';
 export type { Waterline } from './water/bowWaves';
 export * from './weather/weather';
+export type { BurstKind } from './weather/bursts';
 export type { Loose, Vec } from './weather/debris';
 export * from './fog/fog';
 export * from './layers';

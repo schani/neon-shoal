@@ -1,5 +1,5 @@
-/** Why there is no picture: no WebGPU here, a chip that does not answer, or one that went away. */
-export type Trouble = 'no-webgpu' | 'gpu-silent' | 'gpu-lost';
+/** Why there is no picture: no WebGPU here, a chip that can do too little, one that does not answer, or one that went away. */
+export type Trouble = 'no-webgpu' | 'gpu-weak' | 'gpu-silent' | 'gpu-lost';
 
 /** Seconds after which a chip that owes an answer counts as stuck. */
 const ANSWER = 45;

@@ -20,6 +20,7 @@ function lightMaterial(name: string): NodeMaterial {
   m.fog = false;
   m.blending = AdditiveBlending;
   m.side = DoubleSide;
+  m.forceSinglePass = true;
   return m;
 }
 

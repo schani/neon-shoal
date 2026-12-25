@@ -1,4 +1,4 @@
-import { type PerspectiveCamera, StorageBufferAttribute, type Texture, type WebGPURenderer } from 'three/webgpu';
+import { type PerspectiveCamera, StorageBufferAttribute, type Texture, type Vector3, type WebGPURenderer } from 'three/webgpu';
 import { cameraPosition, float, storage, texture, uint, uniform, vec2, vec3 } from 'three/tsl';
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import type { Emitter } from '../geometry/meshWriter';
@@ -24,6 +24,12 @@ const OVERHANG = 6;
 /** Milliseconds per frame for finding the cells of lamps with more than so many on their way. */
 const RUSH = 24;
 const MANY = 600;
+/** A town with more lamps than there is room for ranks them by distance, in rings of so many metres, */
+const RING = 4;
+const RINGS = 256;
+/** every so many frames, and then lets so many change places. */
+const TERM = 8;
+const SWAPS = 32;
 const ltc = RectAreaLightTexturesLib.init() as unknown as { LTC_HALF_1: Texture; LTC_HALF_2: Texture };
 
 /** What a surface tells the lamps about itself. World space; `view` points at the eye. */
@@ -83,6 +89,9 @@ export class Lights {
   /** By id. The first ids are kept for lights that move. */
   private readonly lights: (Light | null)[] = Array.from({ length: MAX_MOVING }, () => null);
   private readonly free: number[] = [];
+  /** Lamps that there is no room for. */
+  private readonly waiting = new Set<Light>();
+  private frame = 0;
   /** Lamps whose cells are out of date, with the boxes in which buildings changed. */
   private readonly unplaced = new Map<number, Box[]>();
   /** Those of them whose veils are ready. */
@@ -111,6 +120,7 @@ export class Lights {
   set(group: string, all: readonly Light[]): void {
     const lights = sound(all, group);
     const next = new Set(lights);
+    for (const l of this.groups.get(group) ?? []) this.waiting.delete(l);
     const gone = new Set((this.groups.get(group) ?? []).filter((l) => !next.has(l) && this.ids.has(l)));
     const fresh = [...next].filter((l) => !this.ids.has(l));
     const same = heirs(gone, fresh);
@@ -161,7 +171,7 @@ export class Lights {
   /** What the lamps add to the bounced light, as emitters for the voxel city. */
   emitters(): Emitter[] {
     const out: Emitter[] = [];
-    for (const l of this.lights) {
+    for (const l of [...this.lights, ...this.waiting]) {
       if (!l) continue;
       const k = NIT * LIFT * boost(l) * mean(l);
       out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode > 2 ? 1 : (l.mode as 0 | 1 | 2), reach: l.range });
@@ -177,6 +187,7 @@ export class Lights {
     });
     if (moving.length) this.touch(0, moving.length * LAMP_STRIDE * 4);
     this.grid.move(moving);
+    if (this.waiting.size && this.frame++ % TERM === 0) this.rank(camera.position);
     this.flicker();
     this.shadows.update(dt, camera, this.lights);
     this.grid.flush();
@@ -243,9 +254,36 @@ export class Lights {
     return airLamps(position, ray, size, vec3(clock, this.most.min(lamps)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
   }
 
+  /** Give the room to the lamps nearest to the eye. */
+  private rank({ x, y, z }: Vector3): void {
+    const ring = (l: Light) => Math.min(RINGS - 1, Math.floor(Math.sqrt((l.x - x) ** 2 + (l.y - y) ** 2 + (l.z - z) ** 2) / RING));
+    const lit = new Uint32Array(RINGS);
+    const dark = new Uint32Array(RINGS);
+    for (const l of this.ids.keys()) lit[ring(l)]!++;
+    for (const l of this.waiting) dark[ring(l)]!++;
+    // Rings that there is room for, and those of them whose turn it is.
+    let full = 0;
+    for (let n = MAX_LIGHTS - MAX_MOVING; full < RINGS; full++) if ((n -= lit[full]! + dark[full]!) < 0) break;
+    let turn = 0;
+    for (let n = 0; turn < full && n < SWAPS; turn++) n += dark[turn]!;
+    const next = pick(this.waiting, SWAPS, (l) => ring(l) < turn);
+    const short = next.length - this.free.length - (MAX_LIGHTS - this.lights.length);
+    let last = RINGS;
+    for (let n = 0; last > full && n < short; ) n += lit[--last]!;
+    for (const l of pick(this.ids.keys(), short, (l) => ring(l) >= last)) {
+      this.drop(l);
+      this.waiting.add(l);
+    }
+    for (const l of next) this.take(l);
+  }
+
   private take(l: Light): void {
     const id = this.free.pop() ?? this.lights.length;
-    if (id >= MAX_LIGHTS) return;
+    if (id >= MAX_LIGHTS) {
+      this.waiting.add(l);
+      return;
+    }
+    this.waiting.delete(l);
     this.lights[id] = l;
     this.waking.delete(id);
     this.ids.set(l, id);
@@ -337,6 +375,13 @@ const lobe = (rough: N, normal: N, view: N): [N, N] => {
   const at: N = (vec2 as N)(rough, normal.dot(view).clamp(0, 1).oneMinus().sqrt()).mul(63 / 64).add(0.5 / 64).toVar();
   return [(texture as N)(ltc.LTC_HALF_1, at).level(0), (texture as N)(ltc.LTC_HALF_2, at).level(0)];
 };
+/** The first `most` that fit. */
+function pick(from: Iterable<Light>, most: number, fits: (l: Light) => boolean): Light[] {
+  const out: Light[] = [];
+  if (most > 0) for (const l of from) if (fits(l) && out.push(l) >= most) break;
+  return out;
+}
+
 const gap = (v: number, lo: number, hi: number): number => Math.max(0, lo - v, v - hi);
 
 /** Average over all directions of a lamp's intensity, as a share of its colour. */
