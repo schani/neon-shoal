@@ -65,11 +65,12 @@ export class Performer {
     else if (s.doing === 'phone') act = this.seed > 0.3 ? 'text' : 'call';
     else act = this.talking > 0.5 ? 'talk' : s.doing === 'talk' ? 'listen' : 'idle';
     if (s.brolly) {
-      taken = Take.right;
-      if (act === 'text' || act === 'drink') act = 'idle';
+      taken = Take.left;
+      if (act === 'drink') act = 'idle';
     } else if (s.doing === 'phone' && moving) [taken, arms] = [Take.arms, 'text'];
     p.play(c[act]);
-    p.hold(taken || Take.right, c[arms], taken ? 1 : 0);
+    p.screen = act === 'text' || (taken && arms === 'text') ? 1 : act === 'call' ? 0.1 : 0;
+    p.hold(taken || Take.left, c[arms], taken ? 1 : 0);
     p.seated = act === 'sit' || act === 'table' ? 1 : 0;
     p.y += p.seated * (s.seat - CHAIR * p.size);
     p.talk = this.talking;

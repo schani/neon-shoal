@@ -1,39 +1,27 @@
-import { type Camera, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, type MeshStandardNodeMaterial, PlaneGeometry, type Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { attribute, cameraPosition, cameraViewMatrix, cos, float, Fn, fract, instanceIndex, max, mix, positionGeometry, positionWorld, sin, smoothstep, uniform, uv, vec3 } from 'three/tsl';
+import { type Camera, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry, type Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { attribute, cameraPosition, cameraViewMatrix, cos, float, Fn, fract, instanceIndex, mix, positionGeometry, positionWorld, sin, smoothstep, uniform, uv, vec3 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
-import { birdGeometry, CAT_EYE, catGeometry, dogGeometry, Fur } from './animalMeshes';
 import { BIRD_BONES, BIRD_POSE, PAW_BONES, PAW_POSE } from './animalPoses';
+import { loadBeasts } from './beastAssets';
 import type { ContactShadows } from './contact';
 import type { View } from './fleet';
+import { peltMaterial, peltTextures } from './pelt';
 import { Costume, RigPool } from './rigPool';
-import { Kind } from './sculpt';
-import { actorMaterial, blink } from './surface';
 
 /** Motion channels of a cat or dog; see PAW_POSE. */
 export const Paw = { place: 0, gait: 1, look: 2, pose: 3, mood: 4 } as const;
 /** Motion channels of a bird; see BIRD_POSE. */
 export const Wing = { place: 0, beat: 1, tilt: 2 } as const;
 
-const worn = (gi: RadianceVolume, rig: RigPool, seed: N, power?: N): MeshStandardNodeMaterial => {
-  const surf: N = attribute('surf', 'uvec4');
-  return actorMaterial(gi, {
-    tint: rig.tint().rgb.toVarying('actorTint'),
-    kind: surf.x.toFloat().toVarying('actorKind'),
-    ao: surf.y.toFloat().div(255).toVarying('actorAo'),
-    seed: seed.toVarying('actorSeed'),
-    ...(power ? { power: power.toVarying('actorPower') } : {}),
-  }) as MeshStandardNodeMaterial;
-};
-
 /** Cats and the dog. Actor `dog` is the last one of the pool. */
 export class Beasts {
   readonly rig: RigPool;
   readonly dog: number;
-  private readonly cats: Costume;
-  private readonly hound: Costume;
+  private cats: Costume | null = null;
+  private hound: Costume | null = null;
   private readonly drops: Mesh;
   private readonly from: N = uniform(new Vector3());
   private readonly force: N = uniform(0);
@@ -41,30 +29,12 @@ export class Beasts {
   constructor(renderer: WebGPURenderer, scene: Scene, gi: RadianceVolume, fog: Fog, cats: number) {
     this.dog = cats;
     this.rig = new RigPool(renderer, cats + 1, 5, PAW_BONES, PAW_POSE);
-    const seed: N = this.rig.channel(Paw.gait).w;
-    const lie: N = this.rig.channel(Paw.pose).y;
-    const surf: N = attribute('surf', 'uvec4');
-    const slot: N = (attribute('rig', 'uvec4') as N).w;
-    const awake: N = smoothstep(0.7, 0.3, lie);
-    const cat = worn(gi, this.rig, seed);
-    const lids = (p: N): N =>
-      Fn(() => {
-        const shut: N = max(blink(seed), awake.oneMinus()).mul(0.94);
-        return slot.equal(Fur.eye).select(vec3(p.x, p.y.sub(CAT_EYE.y).mul(shut.oneMinus()).add(CAT_EYE.y), p.z.sub(shut.mul(0.003))), p);
-      })();
-    cat.positionNode = this.rig.skin(lids);
-    this.cats = new Costume(scene, catGeometry(), cat, cats, 'beasts:cat');
-
-    const dog = worn(gi, this.rig, seed);
-    const happy: N = this.rig.channel(Paw.mood).x;
-    const eyes = (p: N): N =>
-      Fn(() => {
-        // Lit eyes squash into a smile when it is pleased.
-        const h: N = blink(seed).oneMinus().mul(mix(float(1), float(0.62), happy)).max(0.08);
-        return slot.equal(Fur.eye).and((surf.x as N).equal(Kind.glow)).select(vec3(p.x, p.y.sub(0.314).mul(h).add(0.314).add(happy.mul(0.003)), p.z), p);
-      })();
-    dog.positionNode = this.rig.skin(eyes);
-    this.hound = new Costume(scene, dogGeometry(), dog, 1, 'beasts:dog');
+    void Promise.all([loadBeasts(), peltTextures(renderer)]).then(([{ scale, shapes }, textures]) => {
+      const seed: N = this.rig.channel(Paw.gait).w;
+      const asleep: N = smoothstep(0.3, 0.7, this.rig.channel(Paw.pose).y);
+      this.cats = new Costume(scene, shapes.cat, peltMaterial(gi, this.rig, scale, textures, 'cat', seed, asleep), cats, 'beasts:cat');
+      this.hound = new Costume(scene, shapes.dog, peltMaterial(gi, this.rig, scale, textures, 'dog', seed), 1, 'beasts:dog');
+    });
     this.drops = this.droplets(gi, fog);
     scene.add(this.drops);
   }
@@ -106,24 +76,27 @@ export class Beasts {
   }
 
   update(cats: number, dogOut: boolean, camera: Camera, view: View, contact: ContactShadows): void {
+    const { cats: herd, hound } = this;
+    if (!herd || !hound) return;
     this.rig.update(this.dog + 1);
     const m = this.rig.motion;
     const eye = camera.position;
-    this.cats.begin();
-    this.hound.begin();
+    const lens = camera.projectionMatrix.elements[5]! / 2;
+    herd.begin();
+    hound.begin();
     const show = (i: number, into: Costume, reach: number) => {
       const k = i * 20;
       const size = m[k + 10]! * m[k + 11]!;
       if (size < 0.05 || !view.sees(m[k]!, m[k + 1]! + 0.2, m[k + 2]!, 0.8)) return;
       const d = Math.hypot(m[k]! - eye.x, m[k + 1]! - eye.y, m[k + 2]! - eye.z);
       if (d > reach) return;
-      into.add(i);
+      into.add(i, (lens * size * 0.35) / Math.max(d, 0.1));
       if (d < 70) contact.add(m[k]!, m[k + 1]!, m[k + 2]!, m[k + 3]!, 0.13 * size, 0.3 * size, 0.6 * (1 - m[k + 17]!));
     };
-    for (let i = 0; i < cats; i++) show(i, this.cats, 110);
-    if (dogOut) show(this.dog, this.hound, 200);
-    this.cats.end();
-    this.hound.end();
+    for (let i = 0; i < cats; i++) show(i, herd, 110);
+    if (dogOut) show(this.dog, hound, 200);
+    herd.end();
+    hound.end();
   }
 }
 
@@ -131,33 +104,37 @@ export class Beasts {
 export class Birds {
   readonly rig: RigPool;
   readonly gull: Uint8Array;
-  private readonly gulls: Costume;
-  private readonly pigeons: Costume;
+  private gulls: Costume | null = null;
+  private pigeons: Costume | null = null;
 
   constructor(renderer: WebGPURenderer, scene: Scene, gi: RadianceVolume, readonly capacity: number) {
     this.rig = new RigPool(renderer, capacity, 3, BIRD_BONES, BIRD_POSE);
     this.gull = new Uint8Array(capacity);
-    const m = worn(gi, this.rig, this.rig.channel(Wing.beat).w);
-    m.positionNode = this.rig.skin();
-    this.gulls = new Costume(scene, birdGeometry(true), m, capacity, 'birds:gull');
-    this.pigeons = new Costume(scene, birdGeometry(false), m, capacity, 'birds:pigeon');
+    void Promise.all([loadBeasts(), peltTextures(renderer)]).then(([{ scale, shapes }, textures]) => {
+      const seed: N = this.rig.channel(Wing.beat).w;
+      this.gulls = new Costume(scene, shapes.gull, peltMaterial(gi, this.rig, scale, textures, 'gull', seed), capacity, 'birds:gull');
+      this.pigeons = new Costume(scene, shapes.pigeon, peltMaterial(gi, this.rig, scale, textures, 'pigeon', seed), capacity, 'birds:pigeon');
+    });
   }
 
   update(count: number, camera: Camera, view: View, contact: ContactShadows): void {
+    const { gulls, pigeons } = this;
+    if (!gulls || !pigeons) return;
     this.rig.update(count);
     const m = this.rig.motion;
     const eye = camera.position;
-    this.gulls.begin();
-    this.pigeons.begin();
+    const lens = camera.projectionMatrix.elements[5]! / 2;
+    gulls.begin();
+    pigeons.begin();
     for (let i = 0; i < count; i++) {
       const k = i * 12;
       if (m[k + 10]! < 0.05 || !view.sees(m[k]!, m[k + 1]!, m[k + 2]!, 1)) continue;
-      (this.gull[i] ? this.gulls : this.pigeons).add(i);
+      (this.gull[i] ? gulls : pigeons).add(i, (lens * m[k + 10]! * 0.3) / Math.max(0.1, Math.hypot(m[k]! - eye.x, m[k + 1]! - eye.y, m[k + 2]! - eye.z)));
       // Only on something solid: afloat there is nothing to darken.
       if (m[k + 6]! > 0.6 && m[k + 1]! > 1 && Math.abs(m[k]! - eye.x) + Math.abs(m[k + 2]! - eye.z) < 60) contact.add(m[k]!, m[k + 1]!, m[k + 2]!, m[k + 3]!, 0.08 * m[k + 10]!, 0.15 * m[k + 10]!, 0.55);
     }
-    this.gulls.end();
-    this.pigeons.end();
+    gulls.end();
+    pigeons.end();
   }
 }
 
