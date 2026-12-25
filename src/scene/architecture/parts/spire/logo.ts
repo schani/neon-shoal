@@ -202,7 +202,7 @@ const BUILDS: readonly Build[] = [
     const reach = Math.min(at.wide / 2, s * 1.4);
     washed(w, Mat.plaster, shade(oneOf(COLORS, r(40))[1], -0.3), 14, 10, (u, v) => [at.x + (u * 2 - 1) * reach, m + (v * 2 - 1) * s * 1.16, at.z + 0.02], [0, 0, 1], (u, v) => {
       const d = Math.hypot((u * 2 - 1) * reach, (v * 2 - 1) * s * 1.16) / s;
-      return at.on ? 0.44 * Math.exp(-Math.max(0, d - 0.7) * 3.2) * Math.max(0, Math.min(1, (1.45 - d) / 0.6)) : 0;
+      return at.on ? 0.34 * Math.exp(-Math.max(0, d - 0.7) * 3.2) * Math.max(0, Math.min(1, (1.45 - d) / 0.6)) : 0;
     }, [reach * 2, s * 2.3]);
     dark(w);
     for (const p of emblem) {
