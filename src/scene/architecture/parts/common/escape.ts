@@ -11,22 +11,25 @@ const DEEP = 0.94;
 const LANDING = 0.62;
 const RAIL = 1.02;
 
-/** A house has one fire escape at most, on the wall of its first cell that faces nearest to where its owner wanted it. */
-function chosen({ town, cell, wall, building }: WallCtx, { rule: { on } }: Feature): boolean {
+/** What climbs a wall, and the least room it needs. */
+const CLIMBS: Readonly<Record<string, number>> = { escape: 2.3, spiral: 1.85 };
+
+/** A house has one stair outside at most, on the wall of its first cell that faces nearest to where its owner wanted it. */
+export function climbed({ town, cell, wall, building }: WallCtx, on: Feature['rule']['on'], lead: number): boolean {
   const turn = building.rnd(95) * 2 * Math.PI;
   const toward = (k: number) => {
     const [x, z] = outward(town.grid, cell, k);
     return on && !on.includes(building.aspects[k as 0 | 1 | 2 | 3]) ? -2 : x * Math.cos(turn) + z * Math.sin(turn);
   };
-  return leadOf(town.grid, cell) === cell && [0, 1, 2, 3].every((k) => toward(k) <= toward(wall.edge));
+  return lead === cell && [0, 1, 2, 3].every((k) => toward(k) <= toward(wall.edge));
 }
 
-/** Whether a fire escape passes this wall. */
-export const escapes = (c: WallCtx, g: Feature): boolean => g.what === 'escape' && !g.on.l && !g.on.r && g.x1 - g.x0 > 2.3 && c.opposite > 4 && c.rise === 0 && !c.wall.walkOut && chosen(c, g);
+/** Whether an outside stair passes this wall. `lead` is the first cell of the house. */
+const escapes = (c: WallCtx, g: Feature, lead: number): boolean => !g.on.l && !g.on.r && g.x1 - g.x0 > CLIMBS[g.what]! && c.opposite > 4 && c.rise === 0 && !c.wall.walkOut && climbed(c, g.rule.on, lead);
 
-/** Strike the fire escapes that found no place on this wall. */
-export function oneEscape<K extends string>(c: WallCtx, s: Slice<K>): void {
-  s.features = s.features.filter((g) => g.what !== 'escape' || escapes(c, g));
+/** Strike the outside stairs that found no place on this wall. */
+export function oneEscape<K extends string>(c: WallCtx, s: Slice<K>, lead = leadOf(c.town.grid, c.cell)): void {
+  s.features = s.features.filter((g) => !(g.what in CLIMBS) || escapes(c, g, lead));
 }
 
 /** Take down what hangs on the wall where something this deep stands before it. */

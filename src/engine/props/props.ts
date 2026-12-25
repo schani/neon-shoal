@@ -1,9 +1,11 @@
 import { Box3, BufferGeometry, InstancedBufferAttribute, type Material, Mesh, type Scene, Sphere, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { LAYER_REFLECT } from '../layers';
+import { gpuDevice } from '../materials/bake';
 import type { FieldLens } from '../materials/fieldLens';
 import type { PartAnim } from '../materials/partAnim';
 import type { SceneView, Views } from '../scene-gpu/views';
+import { PictureQueue } from '../textures/pictureQueue';
 import type { Roofs } from '../weather/roofs';
 import type { PropRef } from './catalog';
 import { PropCull } from './cull';
@@ -58,6 +60,10 @@ export class Props {
       return mesh;
     });
     views.each((v) => this.prepare(v));
+    PictureQueue.of(gpuDevice(renderer)).each((sight) => {
+      this.instances.measure(sight, this.library.reach, this.library.near);
+      this.library.look();
+    });
   }
 
   /** Placed props. */

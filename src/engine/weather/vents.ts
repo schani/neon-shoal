@@ -67,15 +67,19 @@ export class Vents {
       const rise: N = pick(age.mul(3.8).sub(a2.mul(0.8)), age.mul(8.5).sub(a2.mul(1.5)), age.mul(0.9), age.mul(4.2), age.sub(0.5).mul(2.6).add(turn.sin()));
       const wander: N = pick(age.mul(0.6), age.mul(1.1), 0.1, age.mul(0.9).add(0.1), 2.2);
       const swing: N = G.time.mul(pick(0.5, 0.3, 2, 3, 0.35)).add(turn.mul(3));
+      // One draught bends the whole column of a source.
+      const bend: N = place.x.mul(3).add(place.z.mul(5)).add(G.time.mul(0.8)).sub(age.mul(5));
       const p: N = place.xyz.add(vec3(turn.cos().mul(wander).add(swing.sin().mul(wander).mul(0.3)), rise, turn.sin().mul(wander).add(swing.cos().mul(wander).mul(0.3))).mul(size)).toVar();
+      p.xz.addAssign(vec2(bend.sin(), bend.mul(0.7).cos()).mul(is(0).select(age.mul(0.5), float(0))).mul(size));
       p.xz.addAssign(G.wind.mul(pick(a2.mul(thin.mul(1.6).add(0.75)), a2.mul(4.2).add(age.mul(0.6)), 0, age.mul(0.6), 0)));
-      const w: N = pick(age.pow(0.85).mul(1.7).add(0.14), age.sqrt().mul(2.8).add(0.5), age.mul(-0.35).add(0.95), 0.055, seed.mul(0.05).add(0.05)).mul(size).toVar();
-      const tall: N = is(2).select(age.mul(0.5).add(1.5), is(3).select(float(2.2), float(1)));
-      const c: N = uv().sub(0.5).toVar();
-      const spin: N = turn.add(age.mul(0.9)).mul(is(2).or(is(3)).select(float(0), float(1))).toVar();
-      const q: N = vec2(c.x.mul(spin.cos()).sub(c.y.mul(spin.sin())), c.x.mul(spin.sin()).add(c.y.mul(spin.cos())).mul(tall)).mul(w);
       const view: N = cameraViewMatrix.mul(vec4(p, 1)).xyz.toVar();
       const far: N = view.z.negate().toVar();
+      // An ember is a centimetre across, but never less than a pixel.
+      const w: N = pick(age.pow(0.85).mul(1.6).add(0.26), age.sqrt().mul(2.8).add(0.5), age.mul(-0.35).add(0.95), far.mul(0.0012).max(0.011), seed.mul(0.05).add(0.05)).mul(is(3).select(float(1), size)).toVar();
+      const tall: N = is(2).select(age.mul(0.5).add(1.5), is(3).select(float(1.9), is(0).select(mix(float(1.7), float(1), smoothstep(0, 0.4, age)), float(1))));
+      const c: N = uv().sub(0.5).toVar();
+      const spin: N = turn.add(age.mul(0.9)).mul(is(2).or(is(3)).select(float(0), is(0).select(smoothstep(0.05, 0.5, age), float(1)))).toVar();
+      const q: N = vec2(c.x.mul(spin.cos()).sub(c.y.mul(spin.sin())), c.x.mul(spin.sin()).add(c.y.mul(spin.cos())).mul(tall)).mul(w);
       vAge.assign(age);
       vWide.assign(w);
       vClose.assign(smoothstep(0.4, 2.5, far).mul(smoothstep(0.003, 0.01, size.div(far.max(0.1)))).mul(exp(far.mul(G.fogDensity).mul(-0.7))));
@@ -99,7 +103,7 @@ export class Vents {
       const body: N = smoothstep(0, 0.95, thick).mul(smoothstep(1, 0.35, r)).toVar();
       const shade: N = mix(float(1.3), float(0.6), body);
       // Dense at the spout; the same water fills more and more air, and dry air by day takes it sooner.
-      const steam: N = body.mul(smoothstep(0, 0.04, age)).mul(age.oneMinus().pow(mix(float(3), float(1.4), G.night))).div(age.mul(7).add(1)).mul(G.night.mul(0.34).add(0.2)).mul(mix(float(1), smoothstep(0.42, 0.72, curl.r).mul(0.9), vThin));
+      const steam: N = body.pow(1.5).mul(smoothstep(0, 0.12, age)).mul(age.oneMinus().pow(mix(float(3), float(1.4), G.night))).div(age.mul(7).add(1)).mul(G.night.mul(0.33).add(0.08)).mul(smoothstep(0.2, 0.55, curl.r).mul(0.6).add(0.4)).mul(mix(float(1), smoothstep(0.42, 0.72, curl.r).mul(0.9), vThin));
       const smoke: N = body.mul(smoothstep(0, 0.08, age)).mul(age.oneMinus()).mul(0.62);
 
       const lick: N = tile(noise, vec2(uv().x.mul(0.09).add(vSeed.mul(5)), uv().y.mul(0.1).sub(G.time.mul(0.16)))).r.sub(0.5);

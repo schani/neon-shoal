@@ -39,7 +39,7 @@ export function peltTextures(renderer: WebGPURenderer): Promise<PeltTextures> {
     const layers = PICTURES.length;
     const color = new TextureArray(renderer, { label: 'animal colour', kind: 'color', size: 1024, layers });
     const relief = new TextureArray(renderer, { label: 'animal relief', kind: 'mask', size: 1024, layers, planes: 3 });
-    pictures = Promise.all(PICTURES.flatMap((n, i) => [color.load(i, picture(n), 24), relief.load(i, picture(`${n}.n`), 24)])).then(() => ({ color, relief }));
+    pictures = Promise.all(PICTURES.flatMap((n, i) => [color.load(i, picture(n)), relief.load(i, picture(`${n}.n`))])).then(() => ({ color, relief }));
   }
   return pictures;
 }

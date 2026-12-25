@@ -5,12 +5,16 @@ import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
 import type { Light } from '../lights/light';
+import { gpuDevice } from '../materials/bake';
 import type { SurfaceLibrary } from '../materials/library';
+import { PictureQueue } from '../textures/pictureQueue';
+import type { Sight } from '../textures/sight';
 import { TextureArray } from '../textures/textureArray';
 import { ART, type Lamp, loadModel, type Model, type ModelInfo, MODELS, type Shape, STRIDE, TIERS, unfold } from './assets';
 import { Exhaust, SHIMMER } from './exhaust';
 import { beaconAt, paired, place, seenFrom, strobesAt, throwLight } from './lamps';
 import { bodyMaterial, glassMaterial, Row, ROWS } from './material';
+import { COAT_SCANS } from './shade.wgsl';
 import { Sparks } from './sparks';
 
 type RGB = readonly [number, number, number];
@@ -81,7 +85,7 @@ export class Fleet {
     private readonly scene: Scene,
     private readonly gi: RadianceVolume,
     fog: Fog,
-    surfaces: SurfaceLibrary,
+    private readonly surfaces: SurfaceLibrary,
     film: ExternalTexture,
   ) {
     const art = new TextureArray(gi.renderer, { label: 'vehicle art', kind: 'color', size: 2048, layers: 1, flipY: true, bare: true });
@@ -92,6 +96,19 @@ export class Fleet {
     scene.add(this.sparks.mesh, this.exhaust.mesh);
     this.specks = this.makeSpecks();
     void this.load(art);
+    PictureQueue.of(gpuDevice(gi.renderer)).each((sight) => this.measure(sight));
+  }
+
+  /** Tell the scans on vehicles how large they are on the screen. */
+  private measure(sight: Sight): void {
+    let near = 0;
+    for (const v of this.vehicles) {
+      const kind = v && v.presence > 0 && this.kinds.get(v.model);
+      if (!kind) continue;
+      const e = v.matrix.elements;
+      near = Math.max(near, sight.scale(e[12]!, e[13]!, e[14]!, kind.radius));
+    }
+    for (const [set, size] of COAT_SCANS) this.surfaces.see(set, near, size);
   }
 
   /** Put a machine into the city. Returns null when the streets are full. */
@@ -197,7 +214,7 @@ export class Fleet {
   }
 
   private async load(art: TextureArray): Promise<void> {
-    void art.load(0, ART, 150).catch((e: unknown) => console.warn(e));
+    void art.load(0, ART).catch((e: unknown) => console.warn(e));
     for (const tier of TIERS)
       for (const model of MODELS) await loadModel(model, tier).then((shape) => this.take(model, shape)).catch((e: unknown) => console.warn(`vehicle ${model}.${tier} is missing:`, e));
   }

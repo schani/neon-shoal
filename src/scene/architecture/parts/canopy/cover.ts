@@ -103,7 +103,7 @@ export function coatOf(roots: readonly Root[], at: (x: number) => readonly [numb
     },
     swell: (x, y) => {
       const [px, pz] = at(x);
-      return 0.72 * noise(px * 0.62, (base + y) * 0.85, pz * 0.62, s + 2) + 0.28 * noise(px * 1.7, (base + y) * 1.9, pz * 1.7, s + 3);
+      return 0.84 * noise(px * 0.62, (base + y) * 0.85, pz * 0.62, s + 2) + 0.16 * noise(px * 1.7, (base + y) * 1.9, pz * 1.7, s + 3);
     },
   };
 }

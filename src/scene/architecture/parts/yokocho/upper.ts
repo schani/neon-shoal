@@ -4,13 +4,17 @@ import { type Act, build, coolerAt, type Feature, type Opening, painted, pierced
 import { bladeSign, cableRun, escape, fadedAd, flue, mixColor, overhead, shade, signSeed, standpipe } from '../common';
 import { clearRuns, ledge } from '../common/ledges';
 import { pent } from './eaves';
-import { faceOf, LATER, type Lot, lotOf, pick, type Skin } from './house';
+import { CLADDING } from './claddings';
+import { drum } from './drum';
+import { faceOf, LATER, type Lot, lotOf, pick, type Skin, slopeOf, stepAt } from './house';
 import { lamp, lanterns, meters } from './hung';
 import { HUNG, type Room, ROOMS } from './rooms';
 import { storey } from './plans';
 import type { Light } from './rules';
-import { board, directory, slabs } from './towers';
+import { battery, bill, board, signs } from './signs';
+import { spiral } from './stairs';
 
+type V3 = readonly [number, number, number];
 type Storey = Slice<Light>;
 type Part = Feature<Light>;
 const TILES = [0x6a6e72, 0x5a5650, 0x6e5a50] as const;
@@ -18,6 +22,30 @@ const TILES = [0x6a6e72, 0x5a5650, 0x6e5a50] as const;
 /** Any storey above the lane: rooms over the shop, and what later owners piled on top of them. */
 export function upper(w: MeshWriter, c: WallCtx): void {
   const lot = lotOf(c);
+  const by = slopeOf(c, lot);
+  if (!by) return flat(w, c, lot);
+  w.push().translate(0, 0, by).rotate('x', -Math.atan(by / c.h));
+  flat(w, c, lot);
+  const { mat, color, wear } = tinted(faceOf(c, lot), lot.rnd(5));
+  w.stream('core').surface(mat, color, { wear }).rect(0, c.h, c.w, Math.hypot(c.h, by), 0);
+  w.pop();
+  // Its ends: a hip where the wall round the corner leans too, or a cheek in line with that wall.
+  for (const side of [0, 1] as const) {
+    const kind = side ? c.wall.right : c.wall.left;
+    if (kind === 'concave' || c.beside[side]) continue;
+    const turn = 2 * Math.atan(side ? c.mr : c.ml);
+    const hip = kind === 'convex' && c.building.aspects[((c.wall.edge + (side ? 3 : 1)) % 4) as 0 | 1 | 2 | 3] === 'front';
+    const more = kind === 'convex' ? ((hip ? by : 0) - by * Math.cos(turn)) / Math.sin(turn) : 0;
+    const [x, foot] = side ? [c.w, c.w + more] : [0, -more];
+    const three = (p: V3, q: V3, r: V3) => (side ? w.quad(p, q, r, r) : w.quad(q, p, r, r));
+    // Overlaps the wall by a finger, or daylight shows in the joint.
+    const lap = x + (side ? -0.03 : 0.03);
+    if (Math.abs(more) > 0.01) three([lap, 0, by], [foot, 0, by], [x, c.h, 0]), three([lap, 0, by], [x, c.h, 0], [lap, c.h, 0]);
+    if (!hip) three([foot, 0, by], [x, 0, 0], [x, c.h, 0]);
+  }
+}
+
+function flat(w: MeshWriter, c: WallCtx, lot: Lot): void {
   const s = storey(c, lot);
   const set = (k: Skin) => w.stream('core').surface(k.mat, k.color, { wear: k.wear });
   /** What an overlay must leave open. */
@@ -30,6 +58,7 @@ export function upper(w: MeshWriter, c: WallCtx): void {
       wide: fill('wide'), lattice: fill('lattice'), small: fill('small'), vault: fill('vault'), tall: fill('tall'),
       strip: fill('strip'), band: fill('band'), veranda: fill('veranda'), landing: fill('landing'), door: fill('door'),
       glass: fill('glass'), slot: fill('slot'), louvre: fill('louvre'), deck: fill('deck'),
+      stage: fill('stage'), curtain: fill('curtain'), arch: fill('arch'), cage: fill('cage'), shaft: fill('shaft'),
     },
     acts: {
       ...Object.fromEntries(Object.entries(HUNG).map(([what, draw]) => [what, (a: Act, o: Opening) => draw(w, o as Room, a, lot)])),
@@ -45,7 +74,10 @@ export function upper(w: MeshWriter, c: WallCtx): void {
       box: (g) => jutting(w, g, lot),
       eave: (g) => eave(w, c, g, lot),
       lanterns: (g) => lanterns(w, c, g, lot),
-      escape: (g) => escape(w, c, g, lot.paint),
+      escape: (g) => escape(w, c, g, lot.tower?.steel ?? lot.paint),
+      spiral: (g) => spiral(w, c, g, lot),
+      bill: (g) => bill(w, c, g, lot),
+      battery: (g) => battery(w, c, g),
       board: (g) => board(w, c, g, lot),
       mural: (g) => fadedAd(w, c, g),
       parcel(g) {
@@ -53,6 +85,16 @@ export function upper(w: MeshWriter, c: WallCtx): void {
         pierced(w, g, holes, 0.008);
         w.stream('detail').surface(Mat.wood, lot.timber, { wear: 0.85 });
         for (const [x, on] of [[g.x0, g.on.l], [g.x1, g.on.r]] as const) if (!on) for (const [a, b] of upright(s, x - 0.03, x + 0.03)) w.box(x - 0.03, a, 0, x + 0.03, b, 0.026, 'ktb');
+      },
+      mantle(g) {
+        // Half the height of a house in new tin: the storm took what was there.
+        set(tinted(pick(CLADDING, g.r(100)), g.r(101)));
+        pierced(w, g, holes, 0.03);
+        const [t, tone] = [0.05, mixColor(lot.tower?.steel ?? lot.paint, 0x8a8a84, 0.4)];
+        w.surface(Mat.metal, tone, { wear: 0.6 });
+        if (!g.on.d) w.box(g.x0, g.y0 - t, 0, g.x1, g.y0, 0.06, 'k');
+        if (!g.on.u) w.box(g.x0, g.y1, 0, g.x1, g.y1 + t, 0.06, 'k');
+        for (const [x, on] of [[g.x0, g.on.l], [g.x1, g.on.r]] as const) if (!on) for (const [a, b] of upright(s, x - 0.04, x + 0.04)) w.box(x - 0.04, Math.max(a, g.y0), 0, x + 0.04, Math.min(b, g.y1), 0.045, 'ktb');
       },
       sheet(g) {
         const rusty = g.r(100) < 0.5;
@@ -65,7 +107,9 @@ export function upper(w: MeshWriter, c: WallCtx): void {
   });
   if (lot.tower) {
     slabs(w, s, lot);
-    directory(w, c, lot);
+    signs(w, s, lot);
+    drum(w, c, lot);
+    terraceRail(w, c, lot);
   } else {
     if (lot.framed) timbers(w, s, lot);
     else ledges(w, s, lot);
@@ -138,6 +182,32 @@ function ledges(w: MeshWriter, s: Storey, lot: Lot): void {
     if (c.level === lot.to) ledge(w, s, c.h - 0.3 - 0.2 * v(0), c.h, 0.09 + 0.07 * v(1), 0.04);
     if (c.level === lot.from) w.surface(Mat.grimyTile, 0x5c5e60, { wear: 0.8 }), ledge(w, s, 0, 0.4 + 0.45 * v(2), 0.03, 0.01);
   } else if (lot.kind === 'block' && v(0) < 0.75) w.surface(Mat.stainedConcrete, 0x8f8b82, { wear: 0.85 }), ledge(w, s, c.h - 0.12 - 0.2 * v(1), c.h, 0.03 + 0.12 * v(2) ** 2, 0.015);
+}
+
+/** Edges of the slabs, where this builder let them show. */
+function slabs(w: MeshWriter, s: Storey, lot: Lot): void {
+  const v = (k: number) => lot.rnd(110 + k);
+  const deep = lot.kind === 'decks' || lot.kind === 'pods';
+  if (!deep && !((lot.kind === 'flights' || lot.kind === 'shafts' || lot.kind === 'spirals') && v(0) < 0.6)) return;
+  w.stream('core').surface(Mat.stainedConcrete, mixColor(0x8f8b82, lot.main.color, 0.3 * v(3)), { wear: 0.85 });
+  ledge(w, s, s.c.h - 0.1 - 0.2 * v(1), s.c.h, deep ? 0.1 + 0.2 * v(2) : 0.03 + 0.06 * v(2), 0.015);
+}
+
+/** Where the next floor lies back, its tenant got a terrace. */
+function terraceRail(w: MeshWriter, c: WallCtx, lot: Lot): void {
+  const by = c.level < lot.to && c.building.aspects[c.wall.edge] === 'front' && !slopeOf({ ...c, level: c.level + 1, offset: -1, flush: { up: false, down: false } }, lot) ? stepAt(c.town.grid, c.building, c.cell, c.level + 1) : 0;
+  if (!by || c.flush.up) return;
+  const v = (k: number) => lot.rnd(240 + k);
+  const [y, high] = [c.h, 0.95 + 0.2 * v(0)];
+  if (v(1) < 0.4) {
+    const { mat, color, wear } = faceOf(c, lot);
+    w.stream('core').surface(mat, color, { wear }).box(0, y, -0.12, c.w, y + high, 0, 'b');
+    w.surface(Mat.concrete, 0x9a958a, { wear: 0.8 }).box(0, y + high, -0.15, c.w, y + high + 0.06, 0.03, '');
+    return;
+  }
+  w.stream('detail').surface(Mat.chippedPaint, lot.tower!.steel, { wear: 0.6 });
+  for (const k of v(2) < 0.5 ? [high, high * 0.5] : [high, high * 0.72, high * 0.45, high * 0.2]) w.tube([[0, y + k, -0.05], [c.w, y + k, -0.05]], 0.02, 5);
+  for (let i = 0, n = Math.max(2, Math.round(c.w / (0.9 + 0.7 * v(3)))); i <= n; i++) w.tube([[(c.w * i) / n, y, -0.05], [(c.w * i) / n, y + high, -0.05]], 0.02, 5);
 }
 
 /** Corner boards of a room pushed out over the lane, the beams that carry it, the tin on its top. */

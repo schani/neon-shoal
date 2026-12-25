@@ -10,15 +10,15 @@ type R = Rules<Built>;
 type Z = readonly [ZoneRule<Built>, number];
 
 const OPENINGS: Readonly<Record<Built, OpeningRule>> = {
-  sash: { width: [0.85, 1.75], sill: [0.35, 1.2], head: [2, 2.75], reveal: [0.2, 0.2] },
-  twin: { width: [1.6, 2.5], sill: [0.45, 1.2], head: [2, 2.7], reveal: [0.2, 0.2], least: 1.2, instead: 'sash' },
-  wide: { width: [2, 3.3], sill: [0.45, 1.3], head: [1.95, 2.7], reveal: [0.2, 0.2], least: 1.3, instead: 'sash' },
+  sash: { width: [0.8, 2], sill: [0.2, 1.35], head: [1.9, 2.95], reveal: [0.2, 0.2] },
+  twin: { width: [1.6, 2.7], sill: [0.3, 1.35], head: [1.9, 2.9], reveal: [0.2, 0.2], least: 1.2, instead: 'sash' },
+  wide: { width: [2, 3.3], sill: [0.3, 1.4], head: [1.95, 2.9], reveal: [0.2, 0.2], least: 1.3, instead: 'sash' },
   slim: { width: [0.45, 0.8], sill: [0.2, 1], head: [2.1, 2.9], reveal: [0.2, 0.2], least: 0.4 },
   high: { width: [1, 2.6], sill: [1.65, 2.05], head: [2.5, 2.95], reveal: [0.2, 0.2], least: 0.8 },
   tall: { width: [0.8, 1.5], sill: [0.12, 0.3], head: [2.6, 2.95], reveal: [0.2, 0.2], least: 0.7 },
   pane: { width: 'bay', sill: [0.65, 1.15], head: [1.85, 2.65], reveal: [0.2, 0.2] },
   glass: { width: 'bay', sill: [0.35, 0.5], head: [2.45, 2.6], reveal: [0.2, 0.2] },
-  bath: { width: [0.42, 0.75], sill: [1.1, 1.7], head: [2, 2.6], reveal: [0.2, 0.2], least: 0.36, use: 'bath' },
+  bath: { width: [0.42, 0.8], sill: [0.9, 1.9], head: [1.9, 2.8], reveal: [0.2, 0.2], least: 0.36, use: 'bath' },
   round: { width: [0.52, 0.84], sill: [0.9, 1.7], head: [2.4, 2.4], reveal: [0.2, 0.2], least: 0.45 },
   french: { width: [0.9, 1.5], sill: [0.04, 0.04], head: [2.1, 2.45], reveal: [0.2, 0.2], reach: [0.4, 0.8], instead: 'sash' },
   cabin: { width: [1.7, 2.5], sill: [0.04, 0.04], head: [2.1, 2.35], reveal: [0.2, 0.2], reach: [0.85, 1.25], instead: 'wide', least: 1.3 },
