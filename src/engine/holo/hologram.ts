@@ -82,7 +82,7 @@ export function projection(fog: Fog, noise: StorageTexture, o: ProjectionOptions
     const c: N = mix(o.tint.mul(level).mul(1.4), seen, smoothstep(0, 0.6, level).mul(0.45).add(0.4)).toVar();
     c.addAssign(o.tint.mul(facing.oneMinus().pow(3).mul(0.22).add(0.035)));
     const y: N = p.y.div(row).sub(G.time.mul(1.7)).toVar();
-    const raster: N = vec3(lines(y, 0.8), lines(y.add(0.31), 0.8), lines(y.add(0.62), 0.8)).mul(1.1).add(0.45);
+    const raster: N = vec3(lines(y, 0.8), lines(y.add(0.31), 0.8), lines(y.add(0.62), 0.8)).mul(1.1).add(0.45).mul(lines(y.div(7), 0.9).mul(0.36).add(0.82));
     const near: N = smoothstep(0.6, 0.2, fwidth(y));
     const grain: N = hash21(vec2(p.x.add(p.z).div(row).floor(), y.floor().add(G.time.mul(11).floor().mul(17)))).sub(0.5).mul(near).mul(0.7).add(1);
     const density: N = tile(noise, p.xz.mul(vec2(0.031, 0.027)).add(p.y.mul(0.023)).add(G.time.mul(vec2(0.006, -0.009)))).r.mul(0.9).add(0.55);
@@ -100,15 +100,16 @@ export function projection(fog: Fog, noise: StorageTexture, o: ProjectionOptions
 /**
  * Lay down the depth of a projection before its light, so that only its near side shows and the lens focuses on it. The first
  * transparent object that asks for the depth behind it copies it, and this is one, so `depthFade` still sees the city.
+ * `only`: the part that hides what is behind it.
  */
-export function solidify(mesh: Mesh): void {
+export function solidify(mesh: Mesh, only?: N): void {
   const from = mesh.material as MeshBasicNodeMaterial;
   const m = new MeshBasicNodeMaterial();
   m.transparent = true;
   m.colorWrite = false;
   m.side = from.side;
   m.positionNode = from.positionNode;
-  m.maskNode = from.maskNode;
+  m.maskNode = only ?? from.maskNode;
   m.opacityNode = depthFade(1);
   m.polygonOffset = true;
   m.polygonOffsetFactor = m.polygonOffsetUnits = 1;
