@@ -35,10 +35,21 @@ interface Arc {
   n: number[];
 }
 
+/** A house is round where its two fronts meet, or at an end of the only one; never on all sides. */
+function turnsAt({ building: { aspects, rnd } }: RoomCtx, k: number): 'fronts' | 'end' | null {
+  const front = (e: number) => aspects[e % 4] === 'front';
+  const [before, after] = [front(k + 3), front(k)];
+  if (before && after) return 'fronts';
+  if (before === after || [0, 1, 2, 3].some((e) => front(e) && front(e + 1))) return null;
+  return rnd(751) < 0.3 || after === rnd(750) < 0.5 ? 'end' : null;
+}
+
 /** Rounded own corner k (both walls belong to this room), or null when the outline carries on into a neighbour. */
 export function arcAt(c: RoomCtx, k: number, t: number): Arc | null {
   const { town, cell, level, foot } = c;
   if (t <= 0 || town.has(town.neighbor(cell, k), level) || town.has(town.neighbor(cell, (k + 3) % 4), level)) return null;
+  const where = turnsAt(c, k);
+  if (!where) return null;
   const a = (k + 1) % 4;
   const b = (k + 3) % 4;
   const px = foot[k * 2]!;
@@ -56,7 +67,8 @@ export function arcAt(c: RoomCtx, k: number, t: number): Arc | null {
   const cos = Math.max(-1, Math.min(1, ax * bx + az * bz));
   const turn = Math.PI - Math.acos(cos);
   if (turn < 0.5) return null;
-  t = Math.min(t, la * 0.4, lb * 0.4);
+  const most = where === 'fronts' ? 0.54 : 0.42;
+  t = Math.min(t, la * most, lb * most);
   const r = t / Math.tan(turn / 2);
   const n1x = az;
   const n1z = -ax;

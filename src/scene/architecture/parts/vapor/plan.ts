@@ -167,7 +167,8 @@ export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
   if (k.rnd(54) < 0.35 && zone.kind === 'middle') out.lines = [0.16, 0.3, 0.44].slice(k.rnd(55) < 0.5 ? 0 : 2).map((y) => ({ y, tall: 0.05, out: 0.03 }));
   if (level === zone.to && level < building.to && k.rnd(52) < 0.6) out.lines.push({ y: h - 0.24, tall: 0.24, out: 0.12 + 0.14 * k.rnd(53) });
   if (b - a < 1.3) {
-    if (curved && !c.door) out.units = turret(c, k, zone.index, arc, b);
+    const from = curved ? arc : a;
+    if (b - from > 0.6 && !c.door) out.units = turret(c, k, zone.index, from, b);
     return out;
   }
   const sign = signOf(c, k, a, b);
@@ -299,7 +300,7 @@ function windows(p: Storey, c: WallCtx, s: Slice<Built>, solid: readonly Rect[],
   const { k } = p;
   const own = s.openings.flatMap((o) => (o.bay < 0 && o.kind !== 'door' ? [] : (claimed(o, c.w) ?? [])));
   const brow = k.kind === 'pairs' || k.rnd(56) < 0.35 ? 0.28 + 0.25 * k.rnd(22) : 0;
-  if (curved && !own.some((o) => (o.kind === 'pane' || o.kind === 'glass') && o.x0 < a + 0.3)) p.units.push(...rounded(c, k, s.zone.index, arc, a - 0.15));
+  if (curved && !own.some((o) => (o.kind === 'pane' || o.kind === 'glass') && o.x0 < a + 0.3)) p.units.push(...rounded(c, k, s.zone.index, arc, a - 0.15, b - a < 1.8));
   let edge = a;
   for (const o of own) {
     const pane = o.kind === 'pane' || o.kind === 'glass';
@@ -373,16 +374,16 @@ function put(p: Storey, c: WallCtx, k: Look, o: Opening<Built>, brow: number): v
   }
 }
 
-/** Windows on the curve itself: the same all the way up a stretch of storeys, but for what became of each. */
-function rounded(c: WallCtx, k: Look, zone: number, from: number, to: number): Unit[] {
+/** Windows on the curve itself: the same all the way up a stretch of storeys, but for what became of each. `most`: it is most of the wall. */
+function rounded(c: WallCtx, k: Look, zone: number, from: number, to: number, most: boolean): Unit[] {
   const v = (n: number) => hash(c.building.id, zone, c.wall.edge, 460 + n);
   const t = (n: number) => hash(c.cell * 4 + c.wall.edge, c.level, 3960 + n, 61);
   const room = to - from;
-  if (room < 0.9 || v(0) < (k.kind === 'blind' ? 0.7 : 0.16)) return [];
+  if (room < 0.9 || (!most && v(0) < (k.kind === 'blind' ? 0.7 : 0.16))) return [];
   const whole = v(1) < 0.4;
   // Now and then somebody had it their own way.
-  if (t(26) < 0.16) return [];
-  const odd = t(20) < 0.5;
+  if (!most && t(26) < 0.16) return [];
+  const odd = t(20) < (most ? 0.8 : 0.5);
   const n = whole ? Math.max(1, Math.round(room / (0.9 + 0.7 * (odd ? t(21) : v(2))))) : room > 2 && (odd ? t(21) : v(2)) < 0.5 ? 2 : 1;
   const wide = whole ? room / n : Math.min(room / n - 0.2, 0.7 + 0.8 * (odd ? t(22) : v(3)));
   const [low, high] = [0.4 + 0.6 * (odd ? t(23) : v(4)) + 0.3 * (c.level % 2), 2 + 0.7 * (odd ? t(25) : v(5))];
