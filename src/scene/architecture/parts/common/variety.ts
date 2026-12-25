@@ -1,4 +1,4 @@
-import { type Grid, hash, type Town, type Wall } from '../../../../model';
+import { type Grid, hash, roomStyle, type StyleId, type Town, type Wall } from '../../../../model';
 
 /**
  * What keeps buildings from looking stamped: who belongs to which building, what kind it is, how it divides from
@@ -20,6 +20,12 @@ export interface Building {
   aspects: readonly [Aspect, Aspect, Aspect, Aspect];
 }
 export type Aspect = 'front' | 'side' | 'rear';
+
+/** Tells whether a storey belongs to a district. */
+export const inDistrict = (style: StyleId) => (town: Town, cell: number, level: number): boolean => {
+  const r = town.get(cell, level);
+  return level > 0 && r !== 0 && roomStyle(r) === style;
+};
 
 /** Part of a building's height with a rhythm of its own. */
 export interface Zone {
@@ -160,7 +166,7 @@ export function buildingOf(town: Town, cell: number, level: number): Building {
   // Whether or not the lead stands yet, so that a house next door changes nothing here.
   const home = leadOf(grid, cell);
   const rnd = (salt: number): number => hash(home, room, salt, 88);
-  return { id: home * 64 + room, from, to, family: (n) => kindsOf(grid, n)[home * 2 + (room & 1)]!, rnd, aspects: aspectsOf(grid, cell, home, rnd) };
+  return { id: home * 64 + room, from, to, family: (n) => kindsOf(grid, n)[home * 2 + (room & 1)]!, rnd, aspects: aspectsOf(grid, cell, rnd) };
 }
 
 /** Outward direction of a cell's edge, xz. */
@@ -171,8 +177,9 @@ export function outward({ quads, verts }: Grid, cell: number, edge: number): [nu
   return [dz / l, -dx / l];
 }
 
-function aspectsOf(grid: Grid, cell: number, home: number, rnd: (salt: number) => number): Building['aspects'] {
-  const [fx, fz] = outward(grid, home, Math.floor(rnd(1) * 4));
+/** `Building.aspects` of a cell, by the `rnd` of its building. */
+export function aspectsOf(grid: Grid, cell: number, rnd: Building['rnd']): Building['aspects'] {
+  const [fx, fz] = outward(grid, leadOf(grid, cell), Math.floor(rnd(1) * 4));
   // Corner houses have two fronts, some houses in a row have a second one at the back.
   const second = rnd(2) < 0.5 ? 1 : -1;
   return [0, 1, 2, 3].map((k): Aspect => {

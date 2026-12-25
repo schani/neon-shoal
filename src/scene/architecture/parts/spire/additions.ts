@@ -19,7 +19,7 @@ export function runs(f: Front): Piece[] {
   if (b.rnd(130) < 0.16 && b.rnd(131 + edge) < 0.5 && c.opposite > 4 && t.above > 0 && t.under > 1 && spanOf(b, c.level, 13, 0.4, 3, 5))
     return [{ what: 'scaffold', x0: 0, x1: p.w, y0: 0, y1: h }];
   if (t.floors < 3 || p.w < 3.2) return [];
-  const share = b.aspects[edge] === 'front' ? 0.18 : d.care > 0.5 ? 0.3 : 0.5;
+  const share = t.aspects[edge] === 'front' ? 0.18 : d.care > 0.5 ? 0.3 : 0.5;
   return [0, 1].flatMap((side) => {
     const salt = 2000 + (c.cell * 4 + edge) * 2 + side;
     const s = spanOf(b, c.level, salt, share, 2, 6);

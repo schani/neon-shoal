@@ -18,7 +18,7 @@ export function spread(points: ArrayLike<number>, allowed: (i: number) => readon
   const order = Array.from({ length: n }, (_, i) => [hash(i, salt, 840), i] as const).sort((a, b) => a[0] - b[0]);
   const options: (readonly number[])[] = [];
   // Squared distance from the point at hand to the nearest of each kind.
-  const near = new Float64Array(64);
+  const near = new Float64Array(256);
   // The later rounds let early choices give way to what has come up around them.
   for (let round = 0; round < 3; round++)
     for (const [, i] of order) {

@@ -26,7 +26,7 @@ export function stacksRoof(w: MeshWriter, c: RoofCtx): void {
     const edge = [0, 1, 2, 3].map((k) => (k + Math.floor(r(71) * 4)) % 4).find((k) => c.edges[k] === 'open');
     if (edge !== undefined) {
       w.push();
-      roofSign(w, c.foot, edge, c.y, 1.3 + r(72) * 0.7, r(73), r(74) < 0.5 ? c.swatch.neon : c.swatch.neon2);
+      roofSign(w, c, edge, c.y, 1.3 + r(72) * 0.7, r(73), r(74) < 0.5 ? c.swatch.neon : c.swatch.neon2);
       w.pop();
     }
   }

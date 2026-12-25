@@ -1,4 +1,4 @@
-import { filmAt, leafSeed, Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
+import { leafSeed, Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
 import { doorLight, face as shining, tubeLight } from '../common';
 import { clad } from './clad';
 import { cones, kit, lineColor, seam } from './gear';
@@ -96,8 +96,7 @@ export function tallScreen(w: MeshWriter, f: Front, x0: number, x1: number, y1: 
   const [m, half] = [(x0 + x1) / 2, Math.min((x1 - x0) / 2 - 0.3, 0.8 + 0.8 * r(0))];
   const [lo, hi] = [0.55, total - 0.5];
   const [a, b] = [Math.max(0, lo - from), Math.min(y1, hi - from)];
-  const [x, , y] = w.point(m, 0, 0);
-  const programme = filmAt(x, y);
+  const programme = c.film(c.wall.edge);
   const deep = 0.22;
   stone(w, k);
   w.rect(x0, 0, m - half, y1, z).rect(m + half, 0, x1, y1, z);

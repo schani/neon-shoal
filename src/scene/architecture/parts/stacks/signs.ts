@@ -1,4 +1,4 @@
-import { filmAt, Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
+import { Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { bladeSign, face, signSeed, signStack } from '../common';
 import { signColor, standing } from './building';
@@ -43,7 +43,7 @@ export function filmed(c: WallCtx): number {
 /** One storey of that LED wall. */
 export function ledWall(w: MeshWriter, c: WallCtx, half: number): void {
   const e = c.wall.edge;
-  const film = filmAt(c.cx, c.cz);
+  const film = c.film(e);
   const glow = 0.4;
   const z = 0.32;
   const [x0, x1] = [0.4, c.w - 0.4];

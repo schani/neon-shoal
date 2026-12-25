@@ -19,6 +19,8 @@ export const stacks: StyleBuilder = {
     if (repairs && spanOf(c.building, c.level, 92, 0.5, 3, 6)) scaffold(w, c);
   },
   massing: standing,
+  // Signs hang where there is a street below, however high.
+  key: (town, cell) => [0, 1, 2, 3].reduce((a, k) => a * 2 + (town.has(town.neighbor(cell, k), 0) ? 1 : 0), 0),
   flank(w, c) {
     const { wall } = blockOf(c);
     w.surface(wall.mat, wall.color, worn(wall));

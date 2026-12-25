@@ -1,12 +1,7 @@
-import { hash, roomHue, roomStyle, type Town } from '../../../../model';
-import { type Building, buildingOf, zoneOf } from '../common/variety';
+import { hash, roomHue, type Town } from '../../../../model';
+import { type Building, buildingOf, inDistrict, zoneOf } from '../common/variety';
 
-const FOUNDRY = 3;
-
-export const isFoundry = (town: Town, cell: number, level: number): boolean => {
-  const r = town.get(cell, level);
-  return level > 0 && r !== 0 && roomStyle(r) === FOUNDRY;
-};
+export const isFoundry = inDistrict(3);
 
 /**
  * mill: corrugated iron in a steel frame. box: profiled sheet, few openings. brick: tall windows between pilasters.

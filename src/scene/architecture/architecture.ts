@@ -1,4 +1,4 @@
-import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, forgetNeon, Mat, MeshWriter, STEPS } from '../../engine';
+import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, Mat, MeshWriter, STEPS } from '../../engine';
 import {
   type CornerKind,
   cornerInset,
@@ -22,11 +22,12 @@ import {
 } from '../../model';
 import type { Beside, EdgeKind, RoomCtx, StyleBuilder, WallCtx } from './context';
 import { porch, quayLamp, stovepipe } from './parts/common/homely';
-import { buildingOf } from './parts/common/variety';
+import { buildingOf, leadOf } from './parts/common/variety';
 import { runOf } from './plan/run';
 import { type Footing, overStreet } from './floor';
 import { Ground, isStreet } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
+import { FILMS, NEONS, neonSuits, Uniques } from './uniques';
 
 /** Props and lamps are handed over in square groups of this many metres. */
 const CHUNK_SIZE = 36;
@@ -66,10 +67,14 @@ export class Architecture {
   private readonly dirty = new Set<number>();
   /** Cells redrawn since `flush` last returned any. */
   private readonly changed = new Set<number>();
+  /** A room could not be drawn, and it was said. */
+  private failed = false;
   /** `RoomCtx.homely` of the rooms as drawn. */
   private homely = 1;
   /** Wall offsets asked for since the last edit. */
   private readonly offsets = new Map<number, number>();
+  private readonly neon = new Uniques(NEONS);
+  private readonly films = new Uniques(FILMS, true);
   /** Decks (level 0) and roofs claimed by formations, as cell * LEVELS + level. */
   reserved: ReadonlySet<number> = new Set();
   /** Height of the streets and what stands on them, for everyone who walks there. */
@@ -94,7 +99,6 @@ export class Architecture {
   invalidate(edits: readonly Edit[]): void {
     const { centers, cellCount } = this.town.grid;
     if (edits.length > MANY) {
-      forgetNeon();
       for (let p = 0; p < cellCount * LEVELS; p++) this.dirty.add(p);
       return;
     }
@@ -136,19 +140,27 @@ export class Architecture {
       // What stands on a street keeps clear of what its walls put there.
       if (p % LEVELS === 0)
         for (const q of this.fronts(cell)) if (this.urgent.delete(q) || this.dirty.delete(q)) redraw(q, cells);
-      if (this.refresh(cell, p % LEVELS)) cells.add(cell);
+      try {
+        if (this.refresh(cell, p % LEVELS)) cells.add(cell);
+      } catch (error) {
+        if (!this.failed) console.error(`Room ${cell}/${p % LEVELS} cannot be drawn`, error);
+        this.failed = true;
+      }
     };
     for (const p of this.urgent) {
+      this.urgent.delete(p);
       this.dirty.delete(p);
       redraw(p, near);
     }
-    this.urgent.clear();
     const end = performance.now() + budget;
-    for (const p of this.dirty) {
-      if (performance.now() >= end) break;
-      this.dirty.delete(p);
-      redraw(p, this.changed);
-    }
+    do {
+      for (const p of this.dirty) {
+        if (performance.now() >= end) break;
+        this.dirty.delete(p);
+        redraw(p, this.changed);
+      }
+      if (!this.behind) for (const p of [...this.neon.settle(), ...this.films.settle()]) this.dirty.add(p);
+    } while (this.behind && performance.now() < end);
     if (this.behind) {
       this.handOver(near);
       for (const c of near) this.changed.add(c);
@@ -191,11 +203,13 @@ export class Architecture {
     const id = cell * LEVELS + level;
     const old = this.rooms.get(id);
     if (!this.town.has(cell, level)) {
+      this.release(id);
       this.engine.geometry.set(id, null);
       return this.rooms.delete(id);
     }
     const key = this.keyOf(cell, level);
     if (old?.key === key) return false;
+    this.release(id);
     const { chunks, ...rest } = this.build(cell, level);
     this.engine.geometry.set(id, chunks);
     const footing = level === 1 ? overStreet(this.town, cell, { chunks, props: rest.props }) : [];
@@ -203,6 +217,11 @@ export class Architecture {
     if (feet !== (old?.feet ?? 0)) for (let k = 0; k < 4; k++) if (isStreet(this.town, this.town.neighbor(cell, k))) this.dirty.add(this.town.neighbor(cell, k) * LEVELS);
     this.rooms.set(id, { key, footing, feet, ...rest });
     return true;
+  }
+
+  private release(id: number): void {
+    this.neon.clear(id);
+    this.films.clear(id);
   }
 
   /** Storeys at the height of a street that stand beside it. */
@@ -248,6 +267,7 @@ export class Architecture {
     const { id, from, to } = buildingOf(town, cell, level);
     for (const v of [id, from, to]) mix(v);
     if (level <= LOW) mix(this.homely * 3);
+    for (const u of [this.neon, this.films]) mix(u.key(cell * LEVELS + level));
     if (level === 0) for (const p of this.fronts(cell)) mix(this.rooms.get(p)?.feet ?? 0);
     mix(STYLE_BUILDERS[roomStyle(town.get(cell, level))]!.key?.(town, cell, level) ?? 0);
     return (a >>> 0) * 0x200000 + ((b >>> 0) & 0x1fffff);
@@ -399,6 +419,7 @@ export class Architecture {
   private roomCtx(cell: number, level: number): RoomCtx {
     const { town } = this;
     const room = town.get(cell, level);
+    const [id, home] = [cell * LEVELS + level, leadOf(town.grid, cell)];
     const foot = this.outline(cell, level);
     const out = new Float32Array(8);
     const corners: CornerKind[] = [];
@@ -433,6 +454,8 @@ export class Architecture {
       under,
       grounded: level - under <= 1 && town.has(cell, 0),
       homely: this.homely,
+      neon: (edge, field) => this.neon.ask(id, edge, { site: id * 4 + edge, x: field.x, z: field.z, suits: (name) => neonSuits(field, name) }),
+      film: (edge) => this.films.ask(id, edge, { site: home, x: town.grid.centers[home * 2]!, z: town.grid.centers[home * 2 + 1]!, suits: () => 0 }) ?? FILMS[0]!,
     };
   }
 

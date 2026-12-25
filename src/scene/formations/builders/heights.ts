@@ -1,7 +1,8 @@
-import { filmAt, Mat, screenLight, screenSeed } from '../../../engine';
+import { Mat, screenLight, screenSeed } from '../../../engine';
 import { FLOOR_H, levelBase, levelTop } from '../../../model';
 import { edgeOut } from '../../architecture/parts/common/frames';
 import { downlight, HALOGEN, LED, nits, SODIUM } from '../../architecture/parts/common/lamps';
+import { FILMS } from '../../architecture/uniques';
 import { cabin, floodlight, poleProjector, projector } from '../kit/cabin';
 import { bar, lathe, stain, type V3 } from '../kit/shapes';
 import { drum, gallery, latticeMast, OBSTRUCTION, obstructionLight, panels, stay } from '../kit/steel';
@@ -444,7 +445,7 @@ export const monolith: Builder = (s) => {
   const tall = (y1 - foot) / rows;
   for (let i = 0; i < rows; i++) {
     const y = foot + i * tall;
-    const film = filmAt(s.town.grid.centers[c * 2]! + i * 14, s.town.grid.centers[c * 2 + 1]!);
+    const film = FILMS[(Math.floor(s.rnd(c, 73) * FILMS.length) + i * 17) % FILMS.length]!;
     w.stream('core').surface(Mat.screen, 0xffffff, { glow: 0.4, seed: screenSeed(film, s.rnd(c, i + 72)) }).rect(x0, y + 0.03, x1, y + tall - 0.03, z + 0.02, [0, 0, 1, 1]);
     w.light('rect', l / 2, y + tall * 0.5, z + 0.1, { color: screenLight(film), power: nits(0.4) * 0.45, w: wide, h: tall - 0.06, shadow: 0.6 });
   }

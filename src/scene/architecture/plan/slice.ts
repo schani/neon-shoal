@@ -1,6 +1,6 @@
 import type { Town } from '../../../model';
 import type { WallCtx } from '../context';
-import { type Piece, zoneOf } from '../parts/common/variety';
+import { aspectsOf, type Piece, zoneOf } from '../parts/common/variety';
 import { clearSpan } from '../parts/common/shapes';
 import { Facade, lerp, overlaps, type Row } from './facade';
 import type { Act, Feature, Mark, Opening, Place, Range, Rect, Rules, Zone, ZoneRule } from './rules';
@@ -39,7 +39,8 @@ function facadeOf<K extends string>(c: WallCtx, rules: Rules<K>): Facade<K> {
   if (!f) {
     if (all.size > MANY) all.clear();
     const { id, from, rnd } = b;
-    all.set(key, (f = new Facade<string>(rules as unknown as Rules, run, { id, from, rnd }, b.aspects[c.wall.edge]!)));
+    const [first] = run.walls;
+    all.set(key, (f = new Facade<string>(rules as unknown as Rules, run, { id, from, rnd }, aspectsOf(c.town.grid, first!.cell, rnd)[first!.edge]!)));
   }
   return f as unknown as Facade<K>;
 }

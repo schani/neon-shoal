@@ -1,8 +1,6 @@
-import { hash, roomHue, roomStyle, type Town } from '../../../../model';
-import { type Building, buildingOf } from '../common/variety';
+import { hash, roomHue, type Town } from '../../../../model';
+import { type Building, buildingOf, inDistrict } from '../common/variety';
 import { type Design, designFor } from './design';
-
-const SPIRE = 2;
 
 /**
  * What a floor is for. pavilion: a building of one storey. lobby, gallery: lower and upper half of the base. plant: louvred
@@ -29,10 +27,7 @@ export interface Tower {
 
 const NONE: Tower = { zone: 'shaft', above: 0, under: 0, floors: 0, inset: 0, cut: 0, aspects: ['side', 'side', 'side', 'side'], design: null };
 
-export const isSpire = (town: Town, cell: number, level: number): boolean => {
-  const r = town.get(cell, level);
-  return level > 0 && r !== 0 && roomStyle(r) === SPIRE;
-};
+export const isSpire = inDistrict(2);
 
 /** Tall towers stand on a two-storey base, are parted by machine floors and sky lobbies, and end in a cap. */
 export function tower(town: Town, cell: number, level: number): Tower {
@@ -45,7 +40,7 @@ export function tower(town: Town, cell: number, level: number): Tower {
   const loaded = town.has(cell, to + 1);
   const { floor, inset } = design.storeys[under]!;
   let zone: Zone = 'shaft';
-  if (floors === 1) zone = 'pavilion';
+  if (floors === 1 && from === 1) zone = 'pavilion';
   else if (above === 0 && !loaded) zone = 'crown';
   else if (grounded && under === 0) zone = 'lobby';
   else if (grounded && under === 1 && floors >= 5) zone = 'gallery';

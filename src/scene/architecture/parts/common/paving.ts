@@ -95,8 +95,8 @@ export class Paving {
   }
 
   private up(a: number, b: number, c: number, d?: number): void {
-    this.w.tri(a, c, b);
-    if (d !== undefined) this.w.tri(a, d, c);
+    this.w.facing(a, c, b);
+    if (d !== undefined) this.w.facing(a, d, c);
   }
 
   /** Vertex on the lane, wet where water gathers. */
