@@ -357,7 +357,7 @@ export class Crowd {
     }
     if (seen) this.close.see(avatar, d);
     if (near) {
-      const level = d < DETAILED ? 2 : d < NEARBY[0] ? 3 : 4;
+      const level = d < DETAILED ? 2 : d < NEARBY[0] ? 4 : LAST;
       for (const p of parts) if (p.layer === 'solid' && p.casts) this.batches.shadow.add(p.bucket + level, who);
       if (d < DETAILED) for (const p of parts) if (p.layer === 'cards') this.batches.locks.add(p.bucket + level, who);
     }
