@@ -1,9 +1,9 @@
-import { Mat, type MeshWriter, SIGN_ART, SIGN_SLOTS, type SignSlot } from '../../../../engine';
+import { Mat, type MeshWriter, type SignSlot, signSlot } from '../../../../engine';
+import { signBody, signGlow } from '../common';
 import { mix } from './outline';
 
-/** Shop names set in script and disco lettering suit the period. */
-const DECO = SIGN_ART.filter((a) => a.shape === 'wide').flatMap((a, i) => (['script', 'disco', 'tilt', 'bungee'].includes(a.font) ? [SIGN_SLOTS.wide[i]!] : []));
-export const decoSign = (seed: number): SignSlot => DECO[Math.floor(seed * DECO.length) % DECO.length]!;
+/** Shop names in script and fifties lettering suit the period. */
+export const decoSign = (seed: number): SignSlot => signSlot('wide', seed, { tags: ['deco'] });
 
 /** Beach furniture. All in the writer's current frame, standing on (x, y, z). */
 
@@ -83,12 +83,13 @@ export function roofSign(w: MeshWriter, x: number, y: number, z: number, wide: n
     if (s) w.push().translate(x + s * wide, y, z - 1.1).rotate('x', 0.62).box(-0.04, 0, -0.04, 0.04, 1.75, 0.04, 'tb').pop();
   }
   w.box(x0, y0 + tall / 2 - 0.04, z - 0.16, x1, y0 + tall / 2 + 0.04, z - 0.06, 'f');
-  w.stream('core').surface(Mat.sign, color, { glow: 0.42, seed }).rect(x0, y0, x1, y1, z, [...slot.uv]);
+  signBody(w, slot, x, y0, wide, { z: z - 0.06, seed });
+  w.stream('core');
   w.surface(Mat.panel, mix(color, 0xf4f0f4, 0.6), { wear: 0.4 }).quad([x1, y0, z - 0.06], [x0, y0, z - 0.06], [x0, y1, z - 0.06], [x1, y1, z - 0.06]);
   w.surface(Mat.neon, color, { glow: 0.36 });
   w.box(x0 - 0.05, y1, z - 0.08, x1 + 0.05, y1 + 0.06, z + 0.02, '').box(x0 - 0.05, y0 - 0.06, z - 0.08, x1 + 0.05, y0, z + 0.02, '');
   w.box(x0 - 0.05, y0, z - 0.08, x0, y1, z + 0.02, 'tb').box(x1, y0, z - 0.08, x1 + 0.05, y1, z + 0.02, 'tb');
-  w.emit(x, y0 + tall / 2, z + 0.6, color, 6).emit(x, y0, z - 0.6, color, 2);
+  w.emit(x, y0, z - 0.6, color, 2);
 }
 
 /** Roadside pylon: a white fin, lettering, and an arrow that says you have arrived. Faces local ±z. */
@@ -101,14 +102,14 @@ export function pylon(w: MeshWriter, x: number, y: number, z: number, seed: numb
   const wide = 2.7;
   const tall = wide / slot.aspect;
   w.surface(Mat.darkMetal, 0x332c3c).box(-0.4, 2.95, -0.1, -0.4 + wide + 0.1, 3.05 + tall, 0.1, '');
-  w.surface(Mat.sign, neon, { glow: 0.42, seed });
-  w.rect(-0.35, 3, -0.35 + wide, 3 + tall, 0.115, [...slot.uv]);
-  w.push().rotate('y', Math.PI).rect(0.35 - wide, 3, 0.35, 3 + tall, 0.115, [...slot.uv]).pop();
+  w.surface(Mat.sign, 0xffffff, { glow: 0.42, seed });
+  w.rect(-0.35, 3, -0.35 + wide, 3 + tall, 0.115, slot.uv);
+  w.push().rotate('y', Math.PI).rect(0.35 - wide, 3, 0.35, 3 + tall, 0.115, slot.uv).pop();
+  for (const side of [1, -1]) signGlow(w, slot, wide / 2 - 0.35, 3 + tall / 2, side * 0.13, wide, tall, 0.42, [0, 0, side]);
   w.surface(Mat.neon, neon2, { glow: 0.4 });
   w.tube([[-0.55, 4.72, 0], [0.4, 4.95, 0], [1.5, 4.7, 0], [2.6, 4.2, 0], [2.6, 3.1, 0], [1.9, 2.6, 0], [0.7, 2.5, 0]], 0.05, 5);
   w.tube([[1.0, 2.74, 0], [0.66, 2.5, 0], [1.02, 2.24, 0]], 0.05, 5);
   w.box(-0.58, 0.4, 0.14, -0.52, 4.5, 0.2, 'k').box(-0.58, 0.4, -0.2, -0.52, 4.5, -0.14, '');
-  w.emit(0.7, 3.4, 0.7, neon, 3.5).emit(0.7, 3.4, -0.7, neon2, 3.5);
   w.pop();
 }
 

@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter, signSlot } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
-import { tuft, wallSign } from '../common';
+import { signBody, tuft, wallSign } from '../common';
 import { eachMullion, type Facade, glazing, modules, shaft, trim } from './facade';
 import { tower } from './form';
 import { dark, frame, led, stone } from './look';
@@ -183,10 +183,8 @@ function signEdge(f: Facade): boolean {
 /** Company mark: back plate, glowing sign, halo on the glass. */
 function logo(w: MeshWriter, f: Facade, x: number, y: number, size: number): void {
   const { c, k } = f;
-  const slot = signSlot('icon', c.crnd(9));
   dark(w).box(x - size / 2 - 0.1, y - 0.1, 0, x + size / 2 + 0.1, y + size + 0.1, 0.36);
-  w.surface(Mat.sign, k.neon, { glow: 0.5, seed: c.crnd(9) }).rect(x - size / 2, y, x + size / 2, y + size, 0.37, [...slot.uv]);
-  w.emit(x, y + size / 2, 0.9, k.neon, 6);
+  signBody(w, signSlot('icon', c.crnd(9), { color: k.neon, kinds: ['neon', 'channel'] }), x, y, size, { z: 0.36, seed: c.crnd(9) });
 }
 
 function parapet(w: MeshWriter, f: Facade): void {

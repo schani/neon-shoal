@@ -97,7 +97,7 @@ export function yokochoWall(w: MeshWriter, c0: WallCtx): void {
       if (!balcony && c.rnd(i + e * 7 + 90) < 0.3) windowBox(w, hole, c, seed);
     } else if (t === 'entry') {
       windowUnit(w, hole, seed, { frame: timber, cols: 2, rows: 4, deep: 0.14, power: 1.6, glow: 0.2 });
-      noren(w, hole.x0 + 0.05, hole.x1 - 0.05, 2.12, 0.72, 0.08, mixColor(swatch.neon, 0x20243a, 0.55), 0xfff0d8, seed);
+      noren(w, hole.x0 + 0.05, hole.x1 - 0.05, 2.12, 0.72, 0.08, seed);
       w.anchor('door', (hole.x0 + hole.x1) / 2, 0, 0.7);
     } else counterBar(w, c, hole, timber, seed);
   });
@@ -194,7 +194,7 @@ function counterBar(w: MeshWriter, c: WallCtx, h: Hole, timber: number, seed: nu
   w.surface(Mat.wood, shade(c.swatch.wall, 0.22), { wear: 0.35 }).box(h.x0 - 0.1, 0.84, 0, h.x1 + 0.1, 0.94, 0.48);
   w.surface(Mat.wood, timber).box(h.x0, 0.24, 0, h.x1, 0.84, 0.12, 'kb');
   const m = (h.x0 + h.x1) / 2;
-  noren(w, h.x0, h.x1, 2.2, 0.42, 0.1, mixColor(c.swatch.neon2, 0x5a1a14, 0.45), 0xffe8c8, seed);
+  noren(w, h.x0, h.x1, 2.2, 0.42, 0.1, seed);
   for (const x of [m - 0.38, m + 0.38]) stool(w, x, 0, 0.78, 0xa8402e);
   w.stream('detail').surface(Mat.plastic, 0xe8e0d0);
   w.cylinder(m - 0.3, 0.94, 0.25, 1.03, 0.07, 0.1, 6, 'top').cylinder(m + 0.35, 0.94, 0.2, 1.14, 0.045, 0.04, 5, 'top');

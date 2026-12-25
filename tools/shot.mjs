@@ -84,6 +84,8 @@ try {
     if (key !== loaded) {
       await page?.context().close();
       page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: Number(o.dpr) })).newPage();
+      // Pointer lock would capture the real cursor, even from a headless browser.
+      await page.addInitScript(() => (Element.prototype.requestPointerLock = () => Promise.reject(new DOMException('Not for scripts', 'NotAllowedError'))));
       const seen = new Set();
       page.on('console', (m) => {
         const t = m.text();

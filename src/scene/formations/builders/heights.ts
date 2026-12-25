@@ -11,7 +11,7 @@ import type { Builder, Stage } from '../stage';
 
 const BEACON = 0xff2a20;
 const LAMP_ROOM = 4.4;
-const PROGRAMMES = ['eye', 'koi', 'text', 'polygons', 'sunset', 'cat'] as const;
+const PROGRAMMES = ['profile', 'jellyfish', 'silk', 'whisky', 'gaze', 'koi'] as const;
 
 export const crown: Builder = (s) => {
   const { w, formation: f } = s;

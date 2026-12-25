@@ -19,6 +19,7 @@ import {
   shade,
   sheet,
   shutter,
+  signBody,
   streetClutter,
   strip,
   tray,
@@ -243,19 +244,16 @@ function alley(w: MeshWriter, c: WallCtx): void {
 function hangingSign(w: MeshWriter, c: WallCtx, x: number, far: number): void {
   const e = c.wall.edge;
   const seed = c.frnd(e, 320 + c.level);
-  const slot = signSlot('wide', seed);
+  const slot = signSlot('wide', seed, { color: signColor(c, c.frnd(e, 330 + c.level)), kinds: ['lightbox', 'neon', 'channel'] });
   const width = Math.min(3, far - 2);
   const h = width / slot.aspect;
   const y = 2;
   w.stream('detail').surface(Mat.plastic, 0x15181a);
   for (const dy of [0.25, h + 0.35]) w.tube([[x, y - h + dy, 0], [x, y - h + dy, far]], 0.03, 3);
   w.push().translate(x, y - h, far / 2).rotate('y', -Math.PI / 2);
-  w.stream('core').surface(Mat.darkMetal, 0x1c1f22).box(-width / 2 - 0.06, -0.06, -0.08, width / 2 + 0.06, h + 0.06, 0.08, '');
-  const color = signColor(c, c.frnd(e, 330 + c.level));
-  w.surface(Mat.sign, color, { glow: 0.42, seed }).rect(-width / 2, 0, width / 2, h, 0.09, [...slot.uv]);
-  w.emit(0, h / 2, 0.7, color, 2.5);
-  w.rotate('y', Math.PI).rect(-width / 2, 0, width / 2, h, 0.09, [...slot.uv]);
-  w.emit(0, h / 2, 0.7, color, 2.5);
+  signBody(w, slot, 0, 0, width, { seed, lamps: false });
+  w.rotate('y', Math.PI);
+  signBody(w, slot, 0, 0, width, { seed, lamps: false });
   w.pop();
 }
 
@@ -312,8 +310,7 @@ function street(w: MeshWriter, c: WallCtx): void {
       if (bay > 1.9) spans.push([m + 0.65, m + bay / 2 - 0.1]);
     } else {
       shutter(w, h, [0x7c8a8c, 0x8a5a48, 0x5d7a70][Math.floor(seed * 3)]!, 0, 0, 0.22);
-      const tag = signSlot('icon', seed);
-      w.stream('detail').surface(Mat.sign, neon, { glow: 0.1, seed }).rect(m - 0.6, 0.5, m + 0.6, 1.7, -0.16, [...tag.uv]);
+      w.decal('tag', m - 0.7, 0.5, m + 0.7, 1.6, -0.17, { tint: neon, seed });
       spans.push([h.x0, h.x1]);
     }
   });

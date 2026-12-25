@@ -1,15 +1,16 @@
 import { wgslFn } from 'three/tsl';
 import { Mat } from '../../geometry/meshWriter';
+import { screenWgsl } from '../signage/screenWgsl';
+import { signWgsl } from '../signage/signWgsl';
 import { windowWgsl } from '../windows/windowWgsl';
 import { commonWgsl } from './common';
 import { decalWgsl } from './decals';
 import { leafWgsl } from './leaf';
-import { lightsWgsl } from './lights';
 import { texturedWgsl } from './textured';
 
 const TEXTURED = 'surf: texture_2d_array<f32>, surfS: sampler, tone: texture_2d_array<f32>, toneS: sampler';
 const LEAVES = 'leaves: texture_2d_array<f32>, leavesS: sampler';
-const ART = 'signs: texture_2d<f32>, signsS: sampler, rooms: texture_2d_array<f32>, roomsS: sampler, panes: texture_2d_array<f32>, panesS: sampler';
+const ART = 'signs: texture_2d_array<f32>, signsS: sampler, relief: texture_2d_array<f32>, reliefS: sampler, film: texture_2d_array<f32>, filmS: sampler, rooms: texture_2d_array<f32>, roomsS: sampler, panes: texture_2d_array<f32>, panesS: sampler';
 
 /** Packs a surface into four columns: albedo + metal, normal + roughness, glow + occlusion, F0 + softness. */
 const evaluate = (name: string, textures: string, body: string) => /* wgsl */ `
@@ -43,13 +44,13 @@ export const citySurface = wgslFn(
     case ${Mat.glassFrosted}: { o = frostedPane(f, e, rooms, roomsS, panes, panesS); }
     case ${Mat.glassBlock}: { o = glassBlock(f, e, rooms, roomsS, panes, panesS); }
     case ${Mat.glasshouse}: { o = glasshouse(f, e, panes, panesS); }
-    case ${Mat.sign}: { o = signFace(f, e, signs, signsS); }
+    case ${Mat.sign}: { o = signFace(f, e, signs, signsS, relief, reliefS); }
     case ${Mat.neon}: { o = neonTube(f, e); }
-    case ${Mat.screen}: { o = ledScreen(f, e, signs, signsS); }
+    case ${Mat.screen}: { o = ledScreen(f, e, film, filmS); }
     default: { o = textured(f, e, surf, surfS, tone, toneS); }
   }`,
   ),
-  [commonWgsl, texturedWgsl, windowWgsl, lightsWgsl],
+  [commonWgsl, texturedWgsl, windowWgsl, signWgsl, screenWgsl],
 );
 
 /** Leaf cards; anything else on them is an ordinary surface. */
@@ -70,21 +71,16 @@ fn foliageMask(uv: vec2f, dx: vec2f, dy: vec2f, data: vec4f, dither: f32, ${LEAV
   [leafWgsl],
 );
 
-/** Light added by a hologram, premultiplied. */
+/** Light added by clear panes and projections, premultiplied. */
 export const holoGlow = wgslFn(
   /* wgsl */ `
-fn holoGlow(P: vec3f, N: vec3f, V: vec3f, dist: f32, uv: vec2f, dx: vec2f, dy: vec2f, scale: vec2f, tint: vec4f, data: vec4f, sky: vec4f, time: f32, reflected: vec3f, signs: texture_2d<f32>, signsS: sampler) -> vec3f {
+fn holoGlow(P: vec3f, N: vec3f, V: vec3f, dist: f32, tint: vec4f, data: vec4f, sky: vec4f, time: f32, reflected: vec3f) -> vec3f {
   let id = i32(round(data.x * 255.0)); let seed = data.y; let c = pow(max(tint.rgb, vec3f(0)), vec3f(2.2)); let nv = abs(dot(N, V)); let night = mix(0.5, 1.0, sky.x);
   if (id == ${Mat.glass}) { return reflected * (0.05 + 0.95 * pow(1.0 - nv, 5.0)) + c * (0.05 + tint.a) * (0.6 + 0.4 * (1.0 - nv)); }
   let beat = 1.0 - 0.75 * step(0.965, cH1(floor(time * 9.0) + seed * 71.0)); let far = smoothstep(20.0, 90.0, dist);
   let lines = mix(0.62 + 0.38 * smoothstep(0.25, 0.6, abs(fract(P.y * 14.0 - time * 1.1) - 0.5) * 2.0), 0.85, far); let sweep = 1.0 + 0.9 * smoothstep(0.93, 1.0, fract(P.y * 0.16 - time * 0.22 + seed));
   let k = cGlow(c, (0.12 + tint.a * tint.a * 32.0) * 0.5) * beat * night;
-  if (id == ${Mat.sign}) { let s = textureSampleGrad(signs, signsS, uv, dx, dy); return k * lines * sweep * ((s.r + s.g) * 1.3 + s.b * 0.35 + s.a * 0.22); }
-  if (id == ${Mat.screen}) {
-    let asp = scale.x / max(scale.y, 1e-3); let slot = seed * 9.999; let edge = smoothstep(0.0, 0.08, min(min(uv.x, 1.0 - uv.x) * asp, min(uv.y, 1.0 - uv.y)));
-    return max(programme(i32(slot), (uv * 2.0 - 1.0) * vec2f(asp, 1.0), asp, c / max(max(c.r, c.g), max(c.b, 1e-3)), companion(c, fract(slot)), fract(slot), Env(sky.x, sky.y, sky.z, sky.w, time, 0.0), max(length(dx), length(dy)) * 2.0, signs, signsS), vec3f(0)) * lines * sweep * beat * night * edge * (0.12 + tint.a * tint.a * 32.0) * 0.3;
-  }
   return k * lines * sweep * (0.22 + 1.5 * pow(1.0 - nv, 2.5));
 }`,
-  [commonWgsl, lightsWgsl],
+  [commonWgsl],
 );

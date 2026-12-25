@@ -64,8 +64,8 @@ export function numeral(w: MeshWriter, text: string, x: number, y: number, size:
 export function notice(w: MeshWriter, x: number, y: number, z: number, seed: number, color = 0xffd23c): void {
   const slot = signSlot('label', seed);
   const h = 0.42;
-  const half = (h * Math.min(2.4, slot.aspect)) / 2;
-  w.stream('detail').surface(Mat.sign, color, { glow: 0.14, seed }).rect(x - half, y, x + half, y + h, z, [...slot.uv]);
+  const half = (h * slot.aspect) / 2;
+  w.stream('detail').surface(Mat.sign, 0xffffff, { glow: 0.3, seed }).rect(x - half, y, x + half, y + h, z, slot.uv);
 }
 
 /** Dial on a stub, glowing faintly. */

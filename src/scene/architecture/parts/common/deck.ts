@@ -75,9 +75,9 @@ export function standardDeck(w: MeshWriter, c: DeckCtx, custom: Partial<DeckLook
       w.surface(Mat.concrete, 0xc9c6ba, { wear: 0.9 });
       for (let i = -2; i <= 2; i++) w.quad([i * 0.62 - 0.16, 0.022, 1.2], [i * 0.62 + 0.16, 0.022, 1.2], [i * 0.62 + 0.16, 0.022, -1.2], [i * 0.62 - 0.16, 0.022, -1.2]);
     } else {
-      const slot = signSlot('label', c.crnd(48));
+      const slot = signSlot('label', c.crnd(48), { kinds: ['painted'] });
       const half = 0.55 * slot.aspect;
-      w.surface(Mat.sign, 0xd8d2bc, { glow: 0.06 }).quad([-half, 0.022, 0.55], [half, 0.022, 0.55], [half, 0.022, -0.55], [-half, 0.022, -0.55], [...slot.uv]);
+      w.surface(Mat.sign, 0xffffff).quad([-half, 0.022, 0.55], [half, 0.022, 0.55], [half, 0.022, -0.55], [-half, 0.022, -0.55], slot.uv);
     }
   } else if (marks < 0.5) {
     const x = c.cx + (c.crnd(44) - 0.5) * 2.4;

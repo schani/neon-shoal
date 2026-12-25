@@ -327,7 +327,7 @@ function noodleBar(s: Stage, h: number, seed: number, neon: number): void {
   for (const x of [-h, h]) w.box(x - 0.05, 0, front - 0.14, x + 0.05, 2.5, front - 0.04, 'b');
   w.box(-h - 0.05, 2.4, front - 0.14, h + 0.05, 2.52, front - 0.04, '');
   awning(w, -h - 0.15, h + 0.15, 2.75, front + 0.45, 0x8a2a20, 0.3, 0.02);
-  noren(w, -h + 0.08, h - 0.08, 2.4, 0.52, front - 0.02, 0x1f2f4a, 0xf4ead0, seed);
+  noren(w, -h + 0.08, h - 0.08, 2.4, 0.52, front - 0.02, seed);
   for (let i = 0; i < 4; i++) {
     const x = -h + 0.3 + (i * (2 * h - 0.6)) / 3;
     lantern(w, x, 2.42, front + 0.4, 0.16, 0.36, 0xff4a2a, 2.2);

@@ -1,7 +1,7 @@
-import { Mat, type MeshWriter, SIGN_ART, SIGN_SLOTS } from '../../../../engine';
+import { Mat, type MeshWriter } from '../../../../engine';
 import { levelBase } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
-import { band, barrel, type Hole, holedWall, pane } from '../common';
+import { band, barrel, type Hole, holedWall, pane, signBody, signsFor } from '../common';
 import { mix } from '../vapor/outline';
 import { boards, festoon } from './timber';
 import { bonsai, bush, fern, flower, frond, green, GREENS, hedgeRow, ivyPatch, leafSurface, pot, smallTree, vineCurtain } from './plants';
@@ -238,7 +238,7 @@ export function gardenDoor(w: MeshWriter, c: WallCtx, h: Hole, color: number): v
   w.emit(m, 1.9, 0.6, 0xffc88a, 2);
   if (c.wall.walkOut) w.anchor('door', m, 0, 0.3);
   if (c.level === 1) {
-    if (c.crnd(54) < 0.45) nurserySign(w, m, 2.7, 0.7, c.frnd(e, 10), c.swatch.neon);
+    if (c.crnd(54) < 0.45) nurserySign(w, m, 2.7, 0.7, c.frnd(e, 10));
     pot(w, h.x0 - 0.42, 0, 0.42, 1);
     bush(w, h.x0 - 0.42, 0.36, 0.42, c.rnd(53 + e), 0.72);
     if (c.frnd(e, 9) < 0.4) bonsai(w, h.x1 + 0.45, 0.0, 0.4, c.rnd(54 + e), 1.2);
@@ -246,19 +246,16 @@ export function gardenDoor(w: MeshWriter, c: WallCtx, h: Hole, color: number): v
 }
 
 /** Signs of people who sell plants. */
-const NURSERY = (['wide', 'icon'] as const).flatMap((shape) =>
-  SIGN_ART.filter((s) => s.shape === shape).flatMap((s, i) => (s.icon === 'plant' || s.icon === 'mushroom' ? [SIGN_SLOTS[shape][i]!] : [])),
-);
+const NURSERY = (['wide', 'icon'] as const).flatMap((shape) => signsFor(shape, ['plant', 'mushroom']));
 
 /** Lit board on the front edge of a door hood, bottom centre at (x, y, z). */
-function nurserySign(w: MeshWriter, x: number, y: number, z: number, seed: number, color: number): void {
+function nurserySign(w: MeshWriter, x: number, y: number, z: number, seed: number): void {
   const slot = NURSERY[Math.floor(seed * NURSERY.length)]!;
   const tall = slot.aspect > 2 ? 0.62 : 0.85;
   const half = (tall * slot.aspect) / 2;
   w.stream('core').surface(Mat.wood, TIMBER, { wear: 0.5 });
   w.box(x - half - 0.08, y - 0.08, z, x + half + 0.08, y + tall + 0.08, z + 0.1, '');
-  w.surface(Mat.sign, color, { glow: 0.42, seed }).rect(x - half, y, x + half, y + tall, z + 0.115, [...slot.uv]);
-  w.emit(x, y + tall / 2, z + 0.6, color, 3);
+  signBody(w, slot, x, y, half * 2, { z: z + 0.05, seed });
 }
 
 /** Timber balcony on struts with a rope rail, a tree in a tub and a lantern. */

@@ -39,6 +39,8 @@ export interface TextureArrayOptions {
   flipY?: boolean;
   /** Alpha is a cut-out: mips keep its coverage and take their colour from opaque texels. */
   cutout?: boolean;
+  /** Alpha is the square root of the colour's emission; mips keep the light. */
+  glow?: boolean;
 }
 
 export interface Tiers {
@@ -52,9 +54,9 @@ export class TextureArray {
   readonly bytes: number;
   private readonly gpu: GPUTexture;
   private readonly loader: Loader;
-  private readonly options: Required<Pick<TextureArrayOptions, 'kind' | 'planes' | 'flipY' | 'cutout'>>;
+  private readonly options: Required<Pick<TextureArrayOptions, 'kind' | 'planes' | 'flipY' | 'cutout' | 'glow'>>;
 
-  constructor(renderer: WebGPURenderer, { label, kind, size, layers, planes = 1, anisotropy = 8, flipY = false, cutout = false }: TextureArrayOptions) {
+  constructor(renderer: WebGPURenderer, { label, kind, size, layers, planes = 1, anisotropy = 8, flipY = false, cutout = false, glow = false }: TextureArrayOptions) {
     const device = gpuDevice(renderer);
     this.gpu = device.createTexture({
       label,
@@ -64,7 +66,7 @@ export class TextureArray {
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
     this.bytes = layerBytes(device, kind, size) * layers;
-    this.options = { kind, planes, flipY, cutout };
+    this.options = { kind, planes, flipY, cutout, glow };
     this.loader = Loader.of(device);
     this.map = new ExternalTexture(this.gpu as never);
     Object.assign(this.map, { isArrayTexture: true, name: label });

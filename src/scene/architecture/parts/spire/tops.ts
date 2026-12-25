@@ -5,7 +5,7 @@ import { antenna, centreFrame, hvac, tuft } from '../common';
 import { lookFor } from './facade';
 import { tower } from './form';
 import { dark, frame, led, type Look, stone } from './look';
-import { arc, plan } from './outline';
+import { plan } from './outline';
 
 const BEACON = 0xff2a2a;
 
@@ -63,36 +63,6 @@ function pinnacle(w: MeshWriter, c: RoofCtx, k: Look, poly: readonly number[], f
   led(w, k.neon, 0.42).cylinder(0, y + l * 0.55 - 0.1, 0, y + l * 0.55 + 0.06, 0.19, 0.19, 8, 'top');
   led(w, BEACON, 0.6).cylinder(0, y + l, 0, y + l + 0.22, 0.09, 0.09, 6, 'top');
   w.emit(0, y + l + 0.3, 0, BEACON, 2.5, 2);
-  if (floors >= 11) hologram(w, c, k, y + l * 0.3, floors >= 14 ? 1.7 : 1.2);
-}
-
-/** The company's emblem as a projection round the needle: a globe with an orbit, a gem or a nest of rings. */
-function hologram(w: MeshWriter, c: RoofCtx, k: Look, y: number, r: number): void {
-  const full = Math.PI * 2;
-  const shape = Math.floor(c.crnd(9) * 3);
-  const hoop = (q: number, tilt: number, half: number) => {
-    w.push().rotate('x', tilt).rotate('z', tilt * 0.6);
-    arc(w, full, 0, [[-half, q], [half, q]], 24);
-    w.pop();
-  };
-  w.stream('holo').surface(Mat.neon, k.neon, { glow: 0.4, seed: c.crnd(9) }).push().translate(0, y, 0);
-  if (shape === 0) {
-    arc(w, full, 0, Array.from({ length: 9 }, (_, i) => [-Math.cos((i / 8) * Math.PI) * r, Math.sin((i / 8) * Math.PI) * r] as const), 16);
-    w.surface(Mat.neon, k.neon2, { glow: 0.5 });
-    hoop(r * 1.5, 0.35, 0.07);
-  } else if (shape === 1) {
-    arc(w, full, 0, [[-r * 1.4, 0], [0, r]], 6);
-    arc(w, full, 0, [[0, r], [r * 1.4, 0]], 6);
-    w.surface(Mat.neon, k.neon2, { glow: 0.5 });
-    arc(w, full, 0, [[-r * 0.7, 0], [0, r * 0.5]], 6);
-    arc(w, full, 0, [[0, r * 0.5], [r * 0.7, 0]], 6);
-  } else {
-    hoop(r * 1.45, 0.5, 0.16);
-    hoop(r * 1.1, -0.7, 0.14);
-    w.surface(Mat.neon, k.neon2, { glow: 0.5 });
-    hoop(r * 0.75, 1.3, 0.12);
-  }
-  w.pop().stream('core').emit(0, y, 0, k.neon, 5);
 }
 
 function helipad(w: MeshWriter, c: RoofCtx, k: Look): void {

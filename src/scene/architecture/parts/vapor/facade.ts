@@ -2,6 +2,7 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import { levelBase, levelTop } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
 import { bush, vineCurtain } from '../canopy/plants';
+import { signBody } from '../common';
 import { cafeTable, decoSign } from './props';
 import { capEnd, cornerLid, mix, nextAlong, type Path, sweep } from './outline';
 
@@ -229,9 +230,8 @@ export function diner(w: MeshWriter, c: WallCtx, x0: number, x1: number): void {
   const slot = decoSign(c.rnd(90 + e));
   const sw = Math.min(3.6, x1 - x0 - 0.2, 0.85 * slot.aspect);
   const sh = sw / slot.aspect;
-  w.stream('core').surface(Mat.darkMetal, 0x3a3442).box(m - sw / 2 - 0.08, 2.84, 0, m + sw / 2 + 0.08, 2.92 + sh, 0.6);
-  w.surface(Mat.sign, swatch.neon2, { glow: 0.42, seed: c.rnd(91 + e) }).rect(m - sw / 2, 2.88, m + sw / 2, 2.88 + sh, 0.62, [...slot.uv]);
-  w.emit(m, 3.1, 1.3, swatch.neon2, 5);
+  w.stream('core').surface(Mat.darkMetal, 0x3a3442).box(m - sw / 2 - 0.08, 2.84, 0, m + sw / 2 + 0.08, 2.92 + sh, 0.55);
+  signBody(w, slot, m, 2.88, sw, { z: 0.55, seed: c.rnd(91 + e) });
 }
 
 /** Dark arcade front with two cabinets' worth of moving light. */
