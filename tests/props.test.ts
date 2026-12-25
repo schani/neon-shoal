@@ -29,7 +29,7 @@ describe('prop library', () => {
       const finer = [m.solid, m.cut].some((l) => (l?.length ?? 0) > 1);
       total += size(`m/${name}.${m.hash}.bin`) + (finer ? size(`m/${name}.${m.hash}.fine.bin`) : 0);
     }
-    for (const l of [...library.solid, ...library.cut]) for (const k of ['c', 'n', 'm']) for (const s of ['', '.s']) total += size(`t/${l.key}.${k}${s}.webp`);
+    for (const l of [...library.solid, ...library.cut]) for (const k of ['c', 'n', 'm']) for (const s of ['', '.s']) total += size(`t/${l.key}.${k}${s}.avif`);
     expect(total).toBeLessThan(60e6);
   });
 });

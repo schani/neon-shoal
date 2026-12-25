@@ -19,6 +19,22 @@ const UP = new Vector3(0, 1, 0);
 /** Pace of the swing, radians per second. */
 const SWAY = 0.07;
 
+/** Height at which the camera clears the sea and the buildings around (x, z). */
+export function lowest(town: Town, x: number, z: number): number {
+  const { grid } = town;
+  let floor = 1.7;
+  const c = grid.cellAt(x, z);
+  if (c < 0) return floor;
+  for (let k = 0; k < 4; k++)
+    for (const n of grid.vertCells[grid.quads[c * 4 + k]!]!) {
+      const top = town.top(n);
+      if (top < 0) continue;
+      const d = Math.hypot(grid.centers[n * 2]! - x, grid.centers[n * 2 + 1]! - z);
+      floor = Math.max(floor, lerp(1.7, levelTop(top) + 2.6, smooth(CELL * 1.8, CELL * 0.85, d)));
+    }
+  return floor;
+}
+
 interface View {
   x: number;
   y: number;
@@ -222,19 +238,7 @@ export class OrbitRig {
 
   /** How far the camera must rise to clear the sea and the buildings around it. */
   private liftFor(p: Vector3): number {
-    const { grid } = this.town;
-    let floor = 1.7;
-    const c = grid.cellAt(p.x, p.z);
-    if (c >= 0) {
-      for (let k = 0; k < 4; k++)
-        for (const n of grid.vertCells[grid.quads[c * 4 + k]!]!) {
-          const top = this.town.top(n);
-          if (top < 0) continue;
-          const d = Math.hypot(grid.centers[n * 2]! - p.x, grid.centers[n * 2 + 1]! - p.z);
-          floor = Math.max(floor, lerp(1.7, levelTop(top) + 2.6, smooth(CELL * 1.8, CELL * 0.85, d)));
-        }
-    }
-    return Math.max(0, floor - p.y);
+    return Math.max(0, lowest(this.town, p.x, p.z) - p.y);
   }
 
   private fly(dt: number): void {

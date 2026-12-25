@@ -25,6 +25,7 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 - Panes are one quad each. `Mat.window`, `shopWindow` and `glassFrosted` take uv 0..1, `glass`, `glassBlock` and `glasshouse` uv in metres; `seed` decides when it is lit, `glow` > 0 keeps it on.
 - `newSign(w, shape, wish)` gives a sign whose name no other house within 80 m has: every cell has a number of its own there (`turnsOf`), and `signOf` turns numbers into names set from single letters (`signage/typeset.ts`). To add names or trades: `signage/letters.ts`, then run `letters.mjs`.
 - `signSlot(shape, seed, wish)` picks a drawn label, poster or lantern. To draw one: name it in `signage/signList.ts`, draw it in `tools/assets/windows/signs/designs.js`, run `signs.mjs`.
+- Goods on stalls and shelves: `parts/common/books.ts` and `wares.ts` on top of `w.print(PRINTS…)`. To add one: draw it in `tools/assets/street/art.mjs`, run `print.mjs`; it writes the sheets and `materials/prints.ts`.
 - `wallSign`, `bladeSign`, `signStack`, `roofSign`, `screen` (`parts/common`) build box, brackets, cable and light.
 - Pictures reach the GPU through `TextureArray` (`engine/textures/`): block-compressed by compute, at the small tier or the full one, without a recompile.
 - `PictureQueue` decides which: several times a second whoever owns pictures tells it how many pixels each covers on the screen (`each`, `see`). Most blurred first, within a time budget per frame; what nobody sees stays small. New pictures that follow the camera need `counted: true` and a `see`.
@@ -53,7 +54,7 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 
 ## Light
 
-Units and typical values are in `engine/lights/light.ts`: scene-linear 1 = 100 nits, lamps in candela or nits.
+Units and typical values are in `engine/lights/light.ts`: scene-linear 1 = 100 nits, lamps in candela or nits. As on a film set lamps light the street harder than their faces suggest: `LIFT` for all, `boost()` once more for whatever glows below 14 m. Bounce loses it again with height, so roofs stay dark.
 
 - **Direct**: `w.light()` or `engine.lights.set(group, lights)`. Lamps that move go to `engine.lights.dynamic` every frame (64 at most, nearest first), or once to `engine.lights.floating` if they last. A world grid of 3 m cells lists the lamps that reach each cell; walls in between are looked up in *veils*, distance maps traced through the voxel city. The most important lamps near the camera also get shadow maps.
 - **Where lamps and bounce are added**: opaque materials leave them to `pipeline/lampPass.ts`: `defer()` writes `paint` and `matter`, a half-resolution pass gathers irradiance, its direction and the three strongest highlights, and the full picture takes from it with its own normal. Bounce, reflections and occlusion join there too (`gi/ambient.ts`). Transparent things and the mirror pass call `lamps.shade()`, which knows a few lamps only.

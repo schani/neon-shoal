@@ -107,7 +107,7 @@ export class DevelopPass {
       const stray: N = tap(wide, at).toVar();
       c.assign(mix(c, stray.rgb, optics.glare.mul(film.glow).mul(SCATTER).mul(water.mul(3).add(1)).min(0.5)));
 
-      c.mulAssign(exposure.value.mul(local.factor(c, at, exposure)).mul(exposure.balance));
+      c.mulAssign(exposure.value.mul(local.factor(c, at, exposure)).mul(exposure.anchor(luminance(c))).mul(exposure.balance));
       c.addAssign(vec3(...BASE_GLOW).mul(stray.a).mul(optics.halation).mul(film.halation).mul(0.02));
       c.addAssign(tap(streak, at).rgb.mul(vec3(...STREAK)).mul(exposure.value).mul(exposure.balance).mul(optics.streak).mul(optics.glare).mul(0.035));
       for (const [place, strength, tone] of GHOSTS) {

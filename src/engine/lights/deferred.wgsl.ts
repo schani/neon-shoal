@@ -1,6 +1,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { bodyWgsl } from './body.wgsl';
 import { BUFFERS, head, INDOORS, KIND, lampsWgsl, OIL, SHADOWS } from './lamps.wgsl';
+import { FLAKE_ROUGH, FLAKES } from './light';
 
 /** Rougher surfaces than this show one highlight for all lamps together. */
 const SMOOTH = 0.6;
@@ -8,7 +9,7 @@ const SMOOTH = 0.6;
 /**
  * Lamps at one point of the picture. Columns:
  * diffuse irradiance / π, the strongest unmapped lamp's share of it · its flow: the sum of all directions it comes from, by luminance ·
- * the three lamps with the strongest highlights, as id + how much of them arrives (-1 none) · direction to that strongest lamp.
+ * the three lamps with the strongest highlights, as id + how much of them arrives (-1 none), of which people show all and walls two · direction to that strongest lamp.
  * `back`: colour of light that passes through the surface.
  */
 export const gatherLamps = wgslFn(
@@ -44,7 +45,7 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, back: vec3
     }
     let bright = dot(b.rgb, L) * gain; var shine = 0.0;
     if (hair) { shine = bright * full; } else if ((body || fine < ${(SMOOTH + 0.02).toFixed(2)}) && nl > -size / d && lampCatches(s, v / d, size / d)) { let k = lampLobe(s, v, d, size); shine = bright * full * (k.x + 25.0 * k.y); }
-    if (bright * (here + through + select(0.0, 0.3 * full, body)) < 0.02 * total && shine <= best.z) { continue; }
+    if (bright * (here + through + select(0.0, 0.3 * full, body)) < 0.02 * total && shine <= select(best.y, best.z, body)) { continue; }
     let e = (*lamps)[at + 5u];
     var lit = 1.0; var mapped = 0.0;
     if (slot >= 0) {
@@ -126,7 +127,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
   if (blunt < 1.0) {
     let flat = V - N * dot(V, N); let fl = length(flat); s.T = select(lampBasis(N)[0], flat / max(fl, 1e-5), fl > 1e-3); s.B = -cross(N, s.T);
     let three = textureLoad(picks, chosen, 0).xyz; var sharp = vec3f(0);
-    for (var i = 0u; i < 3u; i++) {
+    for (var i = 0u; i < select(2u, 3u, body); i++) {
       if (three[i] < 0.0) { break; }
       let l = lampPick(lamps, three[i], P, clock); var k = vec2f(0);
       if (body) { if (skin) { k = lampSheen(s, l.v, l.d, l.size); } else { k = lampLobe(s, l.v, l.d, l.size); } k *= l.fall * lampMicro(s, dot(N, l.v) / l.d); }
@@ -155,7 +156,14 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
     let behind = 0.4 + 2.6 * pow(clamp(-dot(V, to), 0.0, 1.0), 2.0); let down = max(bodyDown(soft), max(hair * 0.4, select(0.0, 0.12, skin)));
     spec += hue * (paint * 0.5 + 0.03) * (edge * behind * clamp((nr + 0.5) / 1.5, 0.0, 1.0) * down * pure * seem);
   }
-  return mat4x4f(vec4f(diffuse * albedo * (1.0 - metal) * (1.0 - f0) + spec * mirror, near), seen, vec4f(0), vec4f(0));
+  spec *= mirror;
+  var pigment = albedo * (1.0 - metal);
+  // Flakes under a clear coat: one broad highlight for all lamps together.
+  if (matter.z < 0.002) {
+    pigment *= ${1 - FLAKES}; var flakes = s; flakes.rough = ${FLAKE_ROUGH};
+    if (nl > 0.0) { spec += hue * albedo * ((1.0 - metal) * ${FLAKES} * lampLobe(flakes, D / strong, 1.0, 0.25).x * strong * LAMP_PI * micro * lampTrue(1.0, flakes.rough)); }
+  }
+  return mat4x4f(vec4f(diffuse * pigment * (1.0 - f0) + spec, near), seen, vec4f(0), vec4f(0));
 }`,
   [lampsWgsl, bodyWgsl, halfWgsl],
 );

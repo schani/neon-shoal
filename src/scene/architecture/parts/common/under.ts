@@ -2,7 +2,6 @@ import { type MatId, Mat, type MeshWriter } from '../../../../engine';
 import type { UnderCtx } from '../../context';
 import { centreFrame, edgeIn, edgeOut, pushed } from './frames';
 import { batten } from './interior';
-import { downlight } from './lamps';
 import { block } from './shapes';
 
 export interface UnderLook {
@@ -175,12 +174,4 @@ function stilts(w: MeshWriter, c: UnderCtx, look: UnderLook, mat: MatId): void {
     else w.tube([[ax, y - 1.5, az], [(ax + bx) / 2, y + 0.3, (az + bz) / 2], [bx, y - 1.5, bz]], 0.07, 6).tube([[ax, 0.9, az], [bx, 0.9, bz]], 0.07, 6);
   }
   w.pop();
-}
-
-/** Flat lamp under a ceiling, at the frame's origin. */
-export function ceilingLamp(w: MeshWriter, x: number, y: number, z: number, length: number, color: number, power = 5): void {
-  w.stream('detail').surface(Mat.darkMetal, 0x2a2e31).box(x - length / 2 - 0.05, y - 0.1, z - 0.13, x + length / 2 + 0.05, y, z + 0.13, 't');
-  w.stream('core').surface(Mat.neon, color, { glow: 0.5 }).box(x - length / 2, y - 0.15, z - 0.08, x + length / 2, y - 0.09, z + 0.08, 't');
-  downlight(w, x, y - 0.16, z, color, power * 90, 1.25, { w: length * 0.5, shadow: 0.9 });
-  w.anchor('lamp', x, y - 0.15, z, 1, color);
 }

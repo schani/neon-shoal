@@ -10,6 +10,7 @@ export const MIP_WGSL = /* wgsl */ `
   textureStore(dst, id.xy, s);
 }
 `;
+export const HALF_FLOAT_MIP_WGSL = MIP_WGSL.replace('rgba8unorm', 'rgba16float');
 
 export const gpuDevice = (renderer: WebGPURenderer): GPUDevice => (renderer.backend as unknown as { device: GPUDevice }).device;
 
@@ -34,24 +35,30 @@ export function createBaked(device: GPUDevice, label: string, width: number, hei
 const layerView = (t: GPUTexture, layer: number, level: number) =>
   t.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: level, mipLevelCount: 1 });
 
-/** Fill the mip chain of every layer with a compute pipeline that reads one level and writes the next. */
-export function bakeMips(device: GPUDevice, pass: GPUComputePassEncoder, pipeline: GPUComputePipeline, t: GPUTexture): void {
-  pass.setPipeline(pipeline);
+/** Prepares to fill the mip chain of every layer, as often as needed, with a compute pipeline that reads one level and writes the next. */
+export function mipFiller(device: GPUDevice, pipeline: GPUComputePipeline, t: GPUTexture): (pass: GPUComputePassEncoder) => void {
+  const steps: [GPUBindGroup, number, number][] = [];
   for (let layer = 0; layer < t.depthOrArrayLayers; layer++)
     for (let level = 1; level < t.mipLevelCount; level++) {
-      pass.setBindGroup(
-        0,
-        device.createBindGroup({
-          layout: pipeline.getBindGroupLayout(0),
-          entries: [
-            { binding: 0, resource: layerView(t, layer, level - 1) },
-            { binding: 1, resource: layerView(t, layer, level) },
-          ],
-        }),
-      );
-      pass.dispatchWorkgroups(Math.ceil(Math.max(1, t.width >> level) / 8), Math.ceil(Math.max(1, t.height >> level) / 8));
+      const group = device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: layerView(t, layer, level - 1) },
+          { binding: 1, resource: layerView(t, layer, level) },
+        ],
+      });
+      steps.push([group, Math.ceil(Math.max(1, t.width >> level) / 8), Math.ceil(Math.max(1, t.height >> level) / 8)]);
     }
+  return (pass) => {
+    pass.setPipeline(pipeline);
+    for (const [group, x, y] of steps) {
+      pass.setBindGroup(0, group);
+      pass.dispatchWorkgroups(x, y);
+    }
+  };
 }
+
+export const bakeMips = (device: GPUDevice, pass: GPUComputePassEncoder, pipeline: GPUComputePipeline, t: GPUTexture): void => mipFiller(device, pipeline, t)(pass);
 
 /** Compile entry points of one shader without blocking the main thread. */
 export function pipelines(device: GPUDevice, code: string, entries: readonly string[], constants: Record<string, number> = {}): Promise<GPUComputePipeline[]> {

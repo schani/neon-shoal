@@ -12,12 +12,14 @@ const HIGH = 11;
 const SIZE = 48;
 
 /** Print stock: density of the deepest black, slope and position of the curve, in stops of exposure. */
-const BLACK = 3;
-const SLOPE = 0.66;
-const CENTRE = -1.55;
+const BLACK = 3.4;
+const SLOPE = 0.57;
+const CENTRE = -1.76;
 /** The negative holds highlights: above `KNEE` stops it compresses towards `KNEE + LATITUDE`. */
-const KNEE = 1.8;
-const LATITUDE = 4.6;
+const KNEE = 2.4;
+const LATITUDE = 3.5;
+/** Stops above middle grey that leave the paper blank: lamps, neon and glints of the sun. */
+const WHITE = 3.65;
 
 /** Channels up to `PURE` stops apart print as they are; `PURE + RICH` is as far as they get. */
 const PURE = 1.1;
@@ -147,12 +149,12 @@ export class Film {
     const apart: N = max(x.x, x.y, x.z).sub(min(x.x, x.y, x.z)).max(1e-3).toVar();
     const held: N = apart.min(PURE).add(exp(apart.sub(PURE).max(0).div(-RICH)).oneMinus().mul(RICH));
     x.assign(level.add(x.sub(level).mul(mix(float(1), held.div(apart), e.w))));
-    x.addAssign(d.w.mul(smoothstep(-1.5, -5, level)));
+    x.addAssign(d.w.mul(smoothstep(-1.5, -3.5, level)).mul(smoothstep(-7, -4, level)));
     x.assign(x.add(1).mul(a.w).sub(1));
 
     const over: N = x.sub(KNEE).max(0);
     x.assign(x.min(KNEE).add(exp(over.div(-LATITUDE)).oneMinus().mul(LATITUDE)));
-    const density: N = float(BLACK).div(exp(x.sub(CENTRE).mul(SLOPE)).add(1)).sub(BLACK / (Math.exp((KNEE + LATITUDE - CENTRE) * SLOPE) + 1)).max(0).toVar();
+    const density: N = float(BLACK).div(exp(x.sub(CENTRE).mul(SLOPE)).add(1)).sub(BLACK / (Math.exp((WHITE - CENTRE) * SLOPE) + 1)).max(0).toVar();
     const shown: N = pow(vec3(10), byRows(DYES, density).negate()).toVar();
     return encodeSrgb(shown.mul(g.xyz.oneMinus()).add(g.xyz).clamp(0, 1));
   }

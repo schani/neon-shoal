@@ -369,7 +369,7 @@ export class Poser {
     this.frame = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.frame, 0, new Uint32Array([0, this.boneCount, assets.moved, assets.frames]));
     device.queue.writeBuffer(this.frame, 20, new Float32Array([assets.reach]));
-    this.bind = device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ label: 'pose', code: POSE_WGSL }), entryPoint: 'pose' } }).then((pipeline) => {
+    this.bind = device.createComputePipelineAsync({ label: 'people.pose', layout: 'auto', compute: { module: device.createShaderModule({ label: 'pose', code: POSE_WGSL }), entryPoint: 'pose' } }).then((pipeline) => {
       const entries = [this.frame, ...buffers, own(renderer, this.people), own(renderer, this.bones), this.list].map((buffer, binding) => ({ binding, resource: { buffer } }));
       this.run = { pipeline, group: device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries }) };
     });

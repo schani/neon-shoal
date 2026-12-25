@@ -3,7 +3,7 @@ export const FREQS = 64;
 /** Seconds after which the sea repeats. Every wave runs a whole number of cycles in it. */
 export const LOOP = 1200;
 /** Mean direction of travel in radians, along the prevailing wind. */
-const HEADING = 0.35;
+export const HEADING = 0.35;
 
 export interface Band {
   /** Metres covered by one patch. */
