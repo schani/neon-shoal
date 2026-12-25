@@ -120,7 +120,8 @@ export class Carts {
     for (let s = 0; s < street.count; s++) if (visible(s)) near.push([Math.hypot(street.sx[s * 4]! + street.sx[s * 4 + 2]! - 2 * at.x, street.sz[s * 4]! + street.sz[s * 4 + 2]! - 2 * at.z), s]);
     near.sort((a, b) => a[0] - b[0]);
     let trail: Trail | null = null;
-    for (const [, via] of near.slice(0, TRIES)) if ((trail = trailBy(street, via, (s) => !visible(s), rng, { gap: 0.45, still: (x, z) => streets.still(x, z) }, looker))) break;
+    for (const [, via] of near.slice(0, TRIES)) if ((trail = trailBy(street, via, (s) => !visible(s), rng, { gap: 0.45, still: (x, z) => streets.still(x, z) }, looker)) && !this.meets(trail)) break;
+      else trail = null;
     if (!trail) return false;
     const seed = rng.next();
     const craft = engine.fleet.add('scooter', { paint: rng.pick(LACQUERS), paint2: rng.pick(BOXES), seed, dirt: rng.range(0.45, 0.9), lamps: 0.8, gear: 1 });
@@ -136,6 +137,13 @@ export class Carts {
     craft.presence = 1;
     this.list.push(r);
     return true;
+  }
+
+  /** Comes towards somebody, or across their way: nobody would give way there. */
+  private meets(trail: Trail): boolean {
+    const along = (t: Trail, from: number) => Array.from({ length: Math.ceil((t.length - from) / 0.8) }, (_, k) => t.at(from + k * 0.8));
+    const points = along(trail, 0);
+    return this.list.some((r) => along(r.trail, r.s).some((a) => points.some((b) => Math.hypot(a.x - b.x, a.z - b.z) < 1 && Math.cos(a.yaw - b.yaw) < 0.5)));
   }
 
   private drop(r: Ride): void {
