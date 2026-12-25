@@ -22,7 +22,7 @@
  * (width = n × height), which keeps normals and masks clear of chroma subsampling: encode them like any photograph.
  */
 import { ExternalTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RepeatWrapping, type WebGPURenderer } from 'three/webgpu';
-import { gpuDevice } from '../materials/bake';
+import { gpuDevice, swap } from '../materials/bake';
 import { arrayFormat, type TextureKind } from './blockEncoder';
 import { type Picture, PictureQueue, type Tiers } from './pictureQueue';
 
@@ -47,6 +47,8 @@ export interface TextureArrayOptions {
   glow?: boolean;
   /** Shaders pick its levels by number, so `setTextureDetail` leaves it alone. */
   fixed?: boolean;
+  /** Layers are filled from the first on, and there are no more of them than that takes. */
+  grows?: boolean;
   /** `see` tells how large each layer is on the screen. Without, all of them end up at full size. */
   counted?: boolean;
 }
@@ -61,17 +63,23 @@ export class TextureArray {
   private readonly size: number;
   private readonly counted: boolean;
   private readonly create: (size: number) => GPUTexture;
+  /** There are, or will be in turn. */
+  private layers: number;
+  private readonly most: number;
+  private fits = 0;
   private readonly options: Required<Pick<TextureArrayOptions, 'kind' | 'planes' | 'flipY' | 'cutout' | 'glow'>>;
 
   constructor(
     private readonly renderer: WebGPURenderer,
-    { label, kind, size, layers, planes = 1, anisotropy = 8, flipY = false, cutout = false, bare = false, glow = false, fixed = false, counted = false }: TextureArrayOptions,
+    { label, kind, size, layers, planes = 1, anisotropy = 8, flipY = false, cutout = false, bare = false, glow = false, fixed = false, counted = false, grows = false }: TextureArrayOptions,
   ) {
     const device = gpuDevice(renderer);
+    this.most = layers;
+    this.layers = grows ? 1 : layers;
     this.create = (across) =>
       device.createTexture({
         label,
-        size: [across, across, layers],
+        size: [across, across, this.layers],
         format: arrayFormat(device, kind),
         mipLevelCount: Math.floor(Math.log2(across)) + 1,
         usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC,
@@ -95,6 +103,7 @@ export class TextureArray {
   load(layer: number, source: string | Tiers, need?: number): Promise<void> {
     const tiers = typeof source === 'string' ? { full: source } : source;
     const options = { ...this.options, planes: tiers.planes ?? this.options.planes };
+    if (layer >= this.layers) this.grow(layer + 1);
     const old = this.pictures[layer];
     if (old) this.queue.drop(old);
     const p: Picture = {
@@ -123,39 +132,57 @@ export class TextureArray {
   /** Leave out the finest `skip` levels. Fewer are gone at once, more are there when their pictures are. */
   async fit(skip: number): Promise<void> {
     const size = this.size >> skip;
+    const turn = ++this.fits;
     this.next?.destroy();
     this.next = null;
     if (size === this.gpu.width) return;
     const made = this.create(size);
     if (size < this.gpu.width) {
-      const device = gpuDevice(this.renderer);
-      const encoder = device.createCommandEncoder();
-      const dropped = this.gpu.mipLevelCount - made.mipLevelCount;
-      for (let m = 0; m < made.mipLevelCount; m++) {
-        const across = Math.max(made.format.startsWith('bc') ? 4 : 1, size >> m);
-        encoder.copyTextureToTexture({ texture: this.gpu, mipLevel: m + dropped }, { texture: made, mipLevel: m }, [across, across, made.depthOrArrayLayers]);
-      }
-      device.queue.submit([encoder.finish()]);
+      this.copy(this.gpu, made);
       return this.replace(made);
     }
     this.next = made;
     void Promise.allSettled(this.pictures.map((p) => this.queue.add(p, true))).then(() =>
       this.queue.inTurn(async () => {
-        if (this.next !== made) return;
+        if (this.fits !== turn) return;
+        const full = this.next!;
         this.next = null;
-        this.replace(made);
+        this.replace(full);
       }),
     );
   }
 
+  /** Make room for this many layers, and a few more, for all of them are copied. */
+  private grow(count: number): void {
+    this.layers = Math.min(this.most, count + (this.most >> 4));
+    void this.queue.inTurn(async () => {
+      if (this.gpu.depthOrArrayLayers >= this.layers) return;
+      const { gpu, next } = this;
+      if (next) {
+        this.copy(next, (this.next = this.create(next.width)));
+        next.destroy();
+      }
+      const made = this.create(gpu.width);
+      this.copy(gpu, made);
+      this.replace(made);
+    });
+  }
+
+  /** All layers of `from`, as far down as `to` goes. */
+  private copy(from: GPUTexture, to: GPUTexture): void {
+    const device = gpuDevice(this.renderer);
+    const encoder = device.createCommandEncoder();
+    const dropped = from.mipLevelCount - to.mipLevelCount;
+    for (let m = 0; m < to.mipLevelCount; m++) {
+      const across = Math.max(to.format.startsWith('bc') ? 4 : 1, to.width >> m);
+      encoder.copyTextureToTexture({ texture: from, mipLevel: m + dropped }, { texture: to, mipLevel: m }, [across, across, from.depthOrArrayLayers]);
+    }
+    device.queue.submit([encoder.finish()]);
+  }
+
   private replace(gpu: GPUTexture): void {
-    const old = this.gpu;
     this.gpu = gpu;
-    // three.js keeps the views of a texture until it forgets the texture.
-    (this.renderer.backend as unknown as { destroyTexture(t: ExternalTexture): void }).destroyTexture(this.map);
-    this.map.sourceTexture = gpu as never;
-    this.map.needsUpdate = true;
-    old.destroy();
+    swap(this.renderer, this.map, gpu);
   }
 }
 
