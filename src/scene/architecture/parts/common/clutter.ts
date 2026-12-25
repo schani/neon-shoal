@@ -713,7 +713,7 @@ const wok: Cluster = {
     w.prop('bulb_bare', 0.72, 2.1, 0.72, { glow: 1 });
     w.light('point', 0.72, 1.6, 0.72, { color: TUNGSTEN, power: 95, w: 0.08, shadow: 0.7, range: 9 });
     w.light('point', 0.4, 0.75, 0.5, { color: 0xff7a34, power: 18, w: 0.3, mode: 2 });
-    w.anchor('steam', 0.4, 0.95, 0.45, 0.7, 0xf4e6d8).anchor('steam', 1, 1.35, 0.4, 0.45, 0xf4e6d8);
+    w.anchor('steam', 0.4, 0.82, 0.45, 0.65, 0xf4e6d8).anchor('steam', 1, 1.24, 0.4, 0.4, 0xf4e6d8);
     facing(w, 'stall', 0.65, 1.05);
     queue(w, 1.2, 1.75, 2, -1);
   },

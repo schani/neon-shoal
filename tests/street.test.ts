@@ -6,7 +6,7 @@ import { clustersOf } from '../src/scene/architecture/parts/common/clutter';
 import { doorLightsOf } from '../src/scene/architecture/parts/common/doorLights';
 import { lampsOf } from '../src/scene/architecture/parts/common/posts';
 import { pitchesOf } from '../src/scene/architecture/parts/common/stalls';
-import { isStreet } from '../src/scene/architecture/streetPlan';
+import { AISLE, isStreet } from '../src/scene/architecture/streetPlan';
 
 const grid = createGrid();
 const { verts, quads } = grid;
@@ -143,6 +143,46 @@ describe('a furnished town', () => {
     };
     // What a coarse look finds is looked at again closely.
     expect(streets.filter((c) => shut(c, 0.3, 33).length).flatMap((c) => shut(c, 0.1, 97))).toEqual([]);
+  }, SLOW);
+
+  it('keeps the middle of every street clear, up to the height of a head', () => {
+    const FLAT = new Set(['manhole_cover', 'weeds', 'cardboard_flat', 'leaves']);
+    /** What is in the way of somebody, by the cell it is in: x, z, radius, what. */
+    const things = new Map<number, [number, number, number, string][]>();
+    const put = (x: number, z: number, r: number, what: string) => {
+      const c = grid.cellAt(x, z);
+      if (isStreet(town, c)) things.set(c, [...(things.get(c) ?? []), [x, z, r, what]]);
+    };
+    for (const b of city.anchors('block')) if (Math.abs(b.y - DECK_Y) < 0.5) put(b.x, b.z, b.size, 'block');
+    for (const p of props) if (p.y < DECK_Y + 2 && !FLAT.has(p.name)) put(p.x, p.z, 0.1, p.name);
+    for (const [id, chunks] of drawn)
+      for (const { position, data, index } of Object.values(chunks ?? {}).filter((m) => m !== undefined))
+        for (let i = 0; i < index.length; i++) {
+          // Leaves give way.
+          if ((data[index[i]!]! & 255) === Mat.leaf) continue;
+          const [a, b] = [index[i]! * 3, index[i % 3 === 2 ? i - 2 : i + 1]! * 3];
+          const n = Math.ceil(Math.hypot(position[a]! - position[b]!, position[a + 1]! - position[b + 1]!, position[a + 2]! - position[b + 2]!) / 0.4);
+          for (let j = 0; j < n; j++) {
+            const [x, y, z] = [0, 1, 2].map((k) => position[a + k]! + ((position[b + k]! - position[a + k]!) * j) / n) as [number, number, number];
+            if (y > DECK_Y + 0.3 && y < DECK_Y + 2.1) put(x, z, 0, `${Object.keys(Mat)[data[index[i]!]! & 255]} of level ${id % LEVELS}`);
+          }
+        }
+    const found = streets.flatMap((c) => {
+      const mid = (k: number) => [0, 1].map((i) => (verts[quads[c * 4 + k]! * 2 + i]! + verts[quads[c * 4 + ((k + 1) & 3)]! * 2 + i]!) / 2) as [number, number];
+      const joined = [0, 1, 2, 3].filter((k) => isStreet(town, town.neighbor(c, k)));
+      const lines = joined.map((k) => [mid(k), joined.includes(k ^ 2) ? mid(k ^ 2) : ([0, 1].map((i) => (mid(k)[i]! + mid(k ^ 2)[i]!) / 2) as [number, number])] as const);
+      const inWay = lines.map(([[ax, az], [bx, bz]]) =>
+        (things.get(c) ?? []).filter(([x, z, r]) => {
+          const [dx, dz] = [bx - ax, bz - az];
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+          return Math.hypot(x - ax - dx * t, z - az - dz * t) < AISLE - 0.03 + r;
+        }).map(([x, z, , what]) => `${what} at ${x.toFixed(1)},${z.toFixed(1)}`),
+      );
+      // On a square one of the two ways across is enough.
+      if (joined.length === 4) return inWay[0]!.length && inWay[1]!.length ? [...new Set(inWay[0])].slice(0, 2) : [];
+      return [...new Set(inWay.flat())].slice(0, 2);
+    });
+    expect(found).toEqual([]);
   }, SLOW);
 
   it('gives a crowd places to gather', () => {

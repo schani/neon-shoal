@@ -161,7 +161,7 @@ const FRONTS: Record<Trade, Draw> = {
     }
     if (r(36) < 0.45) batten(w, m, 2.4, back + 0.45, 0.6, { glow: 0.42 });
     if (r(37) < 0.55) noren(w, o.x0 + 0.05, o.x1 - 0.05, HEAD + 0.12, 0.34, h.z + 0.05, DYES[Math.floor(r(38) * DYES.length)]!, r(39));
-    w.anchor('door', door ? o.x0 + 0.3 : o.x1 - 0.3, 0, 0.8).anchor('counter', (a + b) / 2, 0, 0.85).anchor('seat', a + 0.28, 0.46, 0.45).anchor('steam', g, 2.25, 0.05, 0.35, 0xffe2c4);
+    w.anchor('door', door ? o.x0 + 0.3 : o.x1 - 0.3, 0, 0.8).anchor('counter', (a + b) / 2, 0, 0.85).anchor('seat', a + 0.28, 0.46, 0.45).anchor('steam', a + 0.75, 1.3, z0 - 0.3, 0.32, 0xffe2c4);
   },
 
   /** Lattice doors with frosted glass, a curtain when the pots are on. */
@@ -316,7 +316,7 @@ const FRONTS: Record<Trade, Draw> = {
     if (win) glazing(w, win, h.z - REVEAL, { frame: 0x7d827f, seed: h.s(30), mat: Mat.glassFrosted, wear: 0.9 });
     const m = win ? (win.x0 + win.x1) / 2 : (h.x0 + h.x1) / 2;
     if (h.x1 - h.x0 > 1.4) w.prop('meter_electric', m + 0.1, 1.2, z).prop('meter_electric', m - 0.16, 1.2, z, { seed: r(31) }).prop('switch_box', m + 0.42, 1.1, z);
-    if (win && r(32) < 0.7) w.prop('vent_fan_box', win.x0 - 0.02, 2.3, z, { wear: 1 }).decal('grime', win.x0 - 0.35, 1.7, win.x0 + 0.3, 2.6, h.z, { seed: r(33) }).anchor('steam', win.x0, 2.3, z + 0.25, 0.3, 0xe8e2d8);
+    if (win && r(32) < 0.7) w.prop('vent_fan_box', win.x0 - 0.02, 2.3, z, { wear: 1 }).decal('grime', win.x0 - 0.35, 1.7, win.x0 + 0.3, 2.6, h.z, { seed: r(33) }).anchor('steam', win.x0, 2.3, z + 0.14, 0.3, 0xe8e2d8);
     clutter(w, c, h, o ?? null);
   },
 };

@@ -106,7 +106,7 @@ function furnace(w: MeshWriter, f: Bay, o: Part): void {
   dark(w);
   for (const s of [-0.85, -0.42, 0.36, 0.79]) w.box(mx + s, 0.015, z, mx + s + 0.06, 1.75, z + 0.05, 'kb');
   w.box(mx - 0.4, 1.15, z, mx + 0.4, 1.24, z + 0.09, 'k').box(mx - 0.4, 0.5, z, mx + 0.4, 0.58, z + 0.14, 'k');
-  washed(w, Mat.plastic, 0xff8430, 4, 4, (u, v) => [mx - 0.34 + 0.68 * u, 0.58 + 0.57 * v, z + 0.01], [0, 0, 1], (u, v) => 0.66 - 0.5 * Math.hypot(u - 0.5, (v - 0.35) * 0.8), [1, 1]);
+  washed(w, Mat.plastic, 0xff6a1c, 9, 7, (u, v) => [mx - 0.34 + 0.68 * u, 0.58 + 0.57 * v, z + 0.01], [0, 0, 1], (u, v) => Math.max(0.03, 0.34 - 0.5 * Math.hypot(u - 0.5, v - 0.2)) * (0.6 + 0.4 * Math.sin(u * 29 + v * 11) * Math.sin(v * 23 - u * 7)), [1, 1]);
   // Moulds and a trough, black against it.
   dark(w).box(mx - 0.16, 0.36, z + 0.05, mx + 0.16, 0.5, front - 0.5, 'k');
   for (let i = 0; i < 3; i++) {

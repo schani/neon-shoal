@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import { DECK_Y, type StyleId, WALL_INSET } from '../../../../model';
+import { DECK_Y, hash, type StyleId, WALL_INSET } from '../../../../model';
 import type { DeckCtx } from '../../context';
-import { LANE, type Rim } from '../../streetPlan';
+import { AISLE, LANE, type Rim } from '../../streetPlan';
 import { type Character, characterAt, stretchAt } from './character';
 import { clustersOf } from './clutter';
 import { edgeIn } from './frames';
@@ -50,6 +50,7 @@ class Width {
   private readonly free: number[];
   private readonly used = [0, 0, 0, 0];
   private readonly lines: { x: number; z: number; dx: number; dz: number }[];
+  private readonly aisles;
 
   constructor(private readonly c: DeckCtx, private readonly p: Paving) {
     this.lines = [0, 1, 2, 3].map((k) => {
@@ -57,6 +58,7 @@ class Width {
       const l = Math.hypot(bx - x, bz - z) || 1;
       return { x, z, dx: (bx - x) / l, dz: (bz - z) / l };
     });
+    this.aisles = p.plan.aisles();
     const lamps = [0, 1, 2, 3].flatMap((k) => p.plan.post(k) ?? []);
     this.free = [0, 1, 2, 3].map((k) => {
       const corners = [2, 3].map((i) => (k + i) & 3).filter((j) => p.plan.bound[j]).map((j) => this.depth(k, c.foot[j * 2]!, c.foot[j * 2 + 1]!) + (p.plan.wall(j) ? WALL_INSET : 0));
@@ -91,8 +93,23 @@ class Width {
     if ([1, 3].some((e) => this.used[(k + e) & 3]! + reach > TURN)) return false;
     const ahead = [x0, (x0 + x1) / 2, x1].map((u) => this.p.plan.across(x + dx * u - dz * reach, z + dz * u + dx * reach, -dz, dx));
     if (Math.min(...ahead) < LANE + (joined ? 0 : this.used[o]!)) return false;
+    if (this.closes(k, reach, x0, x1)) return false;
     this.used[k] = Math.max(this.used[k]!, reach);
     return true;
+  }
+
+  /** Whether that would stand in the middle of the way. Of the two ways over a square the one along side k is enough. */
+  private closes(k: number, reach: number, x0: number, x1: number): boolean {
+    const square = this.c.edges.every((e) => e === 'joined');
+    return this.aisles.some((a) => {
+      if (square && (a.side & 1) === (k & 1)) return false;
+      const [u0, d0, u1, d1] = [this.along(k, a.x0, a.z0), this.depth(k, a.x0, a.z0), this.along(k, a.x1, a.z1), this.depth(k, a.x1, a.z1)];
+      for (let t = 0; t <= 1; t += 1 / 16) {
+        const [u, d] = [u0 + (u1 - u0) * t, d0 + (d1 - d0) * t];
+        if (Math.hypot(Math.max(x0 - u, 0, u - x1), Math.max(0, d - reach)) < AISLE) return true;
+      }
+      return false;
+    });
   }
 }
 
@@ -109,7 +126,7 @@ export function furnish(w: MeshWriter, c: DeckCtx, p: Paving): void {
     if (c.edges[k] === 'open') place(w, c, k, width, fill, k === sold);
     else if (c.edges[k] === 'abuts') atWall(w, c, k, width, fill, k === sold);
   }
-  if (c.edges.every((e) => e === 'joined')) island(w, c, fill);
+  if (c.edges.every((e) => e === 'joined')) island(w, c, p.plan.bound, width, fill);
   harbourLight(w, c);
   kerbside(w, c, p, width, fill, taken);
   litter(p, c, fill);
@@ -122,10 +139,12 @@ function trade(w: MeshWriter, c: DeckCtx, width: Width, fill: Fill): number | nu
     const k = (Math.floor(c.crnd(241) * 4) + i) & 3;
     if (c.edges[k] === 'joined' || (c.edges[k] === 'open' && quayUse(c, k) === 'steps')) continue;
     const l = edgeIn(w, c.foot, k, DECK_Y);
-    // Room to reach the doors behind it.
-    const back = c.edges[k] === 'open' ? 0.5 : 0.6;
-    const x = l / 2 + (c.crnd(242) - 0.5) * (l - STALL.wide - 1.2);
-    if (l < STALL.wide + 1.2 || !width.take(k, back + STALL.deep, x - STALL.wide / 2, x + STALL.wide / 2)) continue;
+    const back = c.edges[k] === 'open' ? 0.3 : -0.1;
+    const spare = l - STALL.wide - 0.4;
+    if (spare < 0) continue;
+    // Streets are not straight: where there is no room at one end there may be at the other.
+    const x = [c.crnd(242), 0.5, c.crnd(242) < 0.5 ? 1 : 0, c.crnd(242) < 0.5 ? 0 : 1].map((t) => l / 2 + (t - 0.5) * spare).find((at) => width.take(k, back + STALL.deep, at - STALL.wide / 2, at + STALL.wide / 2));
+    if (x === undefined) continue;
     w.translate(x, 0, back);
     stall(w, pitchesOf(c.town.grid, c.style)[c.cell]!, c.crnd(243));
     return k;
@@ -134,14 +153,25 @@ function trade(w: MeshWriter, c: DeckCtx, width: Width, fill: Fill): number | nu
 }
 
 /** Out on a square: a stall, or something to sit on. */
-function island(w: MeshWriter, c: DeckCtx, fill: Fill): void {
-  if (c.crnd(250) > 0.25 + fill.stall * 0.7 || (c.covered && c.headroom < 3)) return;
-  const turn = Math.floor(c.crnd(251) * 4) * (Math.PI / 2) + (c.crnd(252) - 0.5) * 0.3;
-  w.frame(c.cx, DECK_Y, c.cz, Math.cos(turn), Math.sin(turn));
-  if (c.crnd(253) < fill.stall) return stall(w, pitchesOf(c.town.grid, c.style)[c.cell]!, c.crnd(243));
-  const kind = clustersOf(c.town.grid, c.style).place(c.town.grid.quads[c.cell * 4]!);
-  if (!kind) return;
-  w.translate(-kind.wide / 2, 0, -kind.deep / 2);
+function island(w: MeshWriter, c: DeckCtx, bound: readonly boolean[], width: Width, fill: Fill): void {
+  if (c.crnd(250) > 0.25 + fill.stall * 0.7 || c.covered) return;
+  // Rows run the same way over the whole square, with an aisle in front of each.
+  const row = stretchAt(c.cx, c.cz, 40, 12) * Math.PI;
+  const turned = (k: number) => Math.abs(Math.cos(row) * (c.foot[((k + 1) & 3) * 2]! - c.foot[k * 2]!) + Math.sin(row) * (c.foot[((k + 1) & 3) * 2 + 1]! - c.foot[k * 2 + 1]!));
+  const k = (turned(0) > turned(1) ? 0 : 1) + (c.crnd(251) < 0.5 ? 2 : 0);
+  const l = edgeIn(w, c.foot, k, DECK_Y);
+  const sells = c.crnd(253) < fill.stall;
+  const kind = sells ? null : clustersOf(c.town.grid, c.style).place(c.town.grid.quads[c.cell * 4]!);
+  const { wide, deep } = kind ?? STALL;
+  // Hugging one corner, the same as whatever stands back to back with it, it leaves the way round open.
+  const [u, v] = [k, (k + 1) & 3].map((i) => (bound[i] ? 0 : 1) + hash(c.town.grid.quads[c.cell * 4 + i]!, 7, 815)) as [number, number];
+  const x = u < v ? 0.05 : l - wide - 0.05;
+  if ((!sells && !kind) || l < wide + LANE + (u < 1 && v < 1 ? 0.5 : 0) || !width.take(k, 0.12 + deep, x, x + wide)) return;
+  if (!kind) {
+    w.translate(x + wide / 2, 0, 0.12);
+    return stall(w, pitchesOf(c.town.grid, c.style)[c.cell]!, c.crnd(243));
+  }
+  w.translate(x, 0, 0.12);
   blocked(w, 0, 0, kind.wide, kind.deep);
   kind.draw(w, (i) => c.crnd(1300 + i));
 }
