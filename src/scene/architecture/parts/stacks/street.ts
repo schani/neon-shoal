@@ -163,14 +163,14 @@ function over(w: MeshWriter, c: WallCtx, { block: f, head, fronts }: Frontage): 
     for (const h of shops) if (h.trade !== 'shut') board(h, top + 0.2, reach - 0.06, 0.46);
   } else if (head === 'canvas') {
     // Everyone brought an awning of their own.
-    const tones = [0x3f5f58, 0x6b3d33, 0x5a5648, 0x37495e, 0x7a6a3c, 0x574052];
+    const tones = [0x2f7462, 0xa0442f, 0x6f6a4c, 0x2f5a8a, 0xb08434, 0x7a4560];
     let last = -1;
     for (const h of shops) {
       const k = own(h, 26);
       let tone = Math.floor(own(h, 27) * tones.length);
       if (tone === last) tone = (tone + 2) % tones.length;
       last = tone;
-      const color = mixColor(tones[tone]!, 0x7a766c, 0.2);
+      const color = mixColor(tones[tone]!, 0x7a766c, 0.12);
       const drop = 0.07 + 0.11 * own(h, 32);
       if (h.trade !== 'hatch' && k < 0.55) canvasAwning(w, h.x0 - 0.1, h.x1 + 0.1, Math.max(top + 0.06 + 0.1 * own(h, 30), 2.57 + drop), 0.65 + 0.5 * own(h, 31), drop, color, 0.9);
       else if (h.trade !== 'hatch' && k < 0.75) hood(w, h.x0 - 0.05, h.x1 + 0.05, top + 0.2, 0.7, 0.24, Mat.corrugated, color);

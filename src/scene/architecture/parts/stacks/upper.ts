@@ -5,7 +5,7 @@ import { airCon, arrises, band, barsUp, branch, cableRun, choose, type Choices, 
 import { ledge } from '../common/ledges';
 import { type Block, blockOf, type Finish, standing, worn } from './building';
 import { balcony, dock, fin, gallery, loggia, oriel, ribbon, stairwell, terraceDoor } from './fronts';
-import { boxed, DUST, type Home, home, pick, poles, sheet, SHEETS, shelf, through } from './homes';
+import { boxed, DUST, type Home, home, ownPaint, pick, poles, sheet, SHEETS, shelf, through } from './homes';
 import { awning, line, plate, rack, racked, tube, unit } from './hung';
 import { type Kind, storey } from './rules';
 import { filmed, ledWall, signs } from './signs';
@@ -14,7 +14,7 @@ type Storey = Slice<Kind>;
 type Part = Feature<Kind>;
 const PIPES = [0x8d8a80, 0x6b6f6a, 0x7a6a58] as const;
 /** What tenants paint their own piece of the front. */
-const OWN = [[Mat.plaster, 0xa9a08c], [Mat.whiteTile, 0xb1ab9a], [Mat.peelingPlaster, 0x7f938c], [Mat.plaster, 0x8c7a6b], [Mat.mosaic, 0x7d8a86], [Mat.stucco, 0x6e7a80], [Mat.plaster, 0xa58f6a], [Mat.peelingPlaster, 0x7d6a72]] as const;
+const OWN = [[Mat.plaster, 0xc4a878], [Mat.whiteTile, 0xb9bfae], [Mat.peelingPlaster, 0x6f9f90], [Mat.plaster, 0xac6a50], [Mat.mosaic, 0x5f8f92], [Mat.stucco, 0x6480a0], [Mat.plaster, 0xc49c48], [Mat.peelingPlaster, 0xb07a80], [Mat.glazedMosaic, 0x3f7a68], [Mat.tile, 0xa8644c]] as const;
 const SKINS = [Mat.corrugated, Mat.rustCorrugated, Mat.galvanised, Mat.plaster, Mat.whiteTile, Mat.boxProfile] as const;
 
 /** Any storey above the shops. */
@@ -43,10 +43,10 @@ export function upper(w: MeshWriter, c: WallCtx): void {
         const [mat, color] = pick(OWN, a.r(100));
         painted(w, c, o, a, { mat, color: mixColor(color, f.wall.color, 0.15 + 0.4 * a.r(101)), wear: 0.5 + 0.4 * a.r(102) });
       },
-      cage: (a, o) => cageOver(w, c, o, a, f.paint),
+      cage: (a, o) => cageOver(w, c, o, a, ownPaint(f, a.r)),
       boxed: (a, o) => boxed(w, c, o as Home, a, f),
       grille: (a, o) => grilleOver(w, { ...o, z: o.z + o.reach }, a),
-      hood: (a, o) => hoodOver(w, { ...o, z: o.z + o.reach, y1: o.y1 + (o.reach ? 0.1 : 0) }, a, f.paint),
+      hood: (a, o) => hoodOver(w, { ...o, z: o.z + o.reach, y1: o.y1 + (o.reach ? 0.1 : 0) }, a, ownPaint(f, a.r)),
       shelf: (a, o) => shelf(w, o as Home, a),
       poles: (a, o) => poles(w, { ...(o as Home), z: o.z + o.reach }, a),
       sheet: (a, o) => sheet(w, o as Home, a),
@@ -85,7 +85,7 @@ function skinOf(g: Part, f: Block): Finish {
   if (g.what === 'well') return { ...f.patch, wear: 0.9 };
   if (g.what === 'tower') return g.r(100) < 0.5 ? f.wall : f.patch;
   const mat = pick(SKINS, g.r(100));
-  return { mat, color: mixColor(f.paint, 0x9a958a, 0.35 + 0.55 * g.r(101)), wear: 0.8 };
+  return { mat, color: mixColor(ownPaint(f, g.r), 0x9a958a, 0.15 + 0.5 * g.r(101)), wear: 0.8 };
 }
 
 const EDGES: Choices<'none' | 'line' | 'lip' | 'deep'> = [['none', 5], ['line', 1.4], ['lip', 1.2], ['deep', 0.6]];
@@ -108,7 +108,7 @@ function structure(w: MeshWriter, s: Storey, f: Block): void {
       const r = c.frnd(c.wall.edge, 170 + c.level * 8 + Math.round(b.x0));
       const field = { x0: Math.max(0, b.x0 - 0.03), x1: Math.min(c.w, b.x1 + 0.03), y0: 0, y1: hidden ? c.h : c.h - deep };
       if (r > 0.5 || field.x1 - field.x0 < 0.4 || !free((b.x0 + b.x1) / 2)) continue;
-      set(r < 0.3 ? f.patch : { ...pickOwn(r / 0.5), wear: 0.8 });
+      set(r < 0.3 ? f.patch : { ...pickOwn((r - 0.3) / 0.2), wear: 0.8 });
       pierced(w, field, flat(s), 0.004);
     }
     set(slab);
