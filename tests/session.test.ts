@@ -485,6 +485,22 @@ it('takes no single platform for a street', () => {
   expect(stored(d, 'lessons')).toEqual(['platform', 'street']);
 });
 
+it('builds nothing more under a button held down while the camera flies', () => {
+  const { game, scene, canvas, run } = playing();
+  let x = 0;
+  scene.ray = () => ({ ox: x, oy: 200, oz: 0, dx: 0, dy: -1, dz: 0 });
+  const mouse = (type: string, at: number) => pointer(type, 1, at, 300, { pointerType: 'mouse', target: canvas });
+  mouse('pointermove', 400);
+  run(0.1);
+  mouse('pointerdown', 400);
+  for (; x < 30; x += 3) run(0.05);
+  expect(game.view.rooms).toBe(1);
+  mouse('pointermove', 410);
+  run(0.05);
+  expect(game.view.rooms).toBeGreaterThan(1);
+  mouse('pointerup', 410);
+});
+
 it('draws nothing over the town while the interface is hidden or a room is new', () => {
   const { game, scene, canvas, run } = playing();
   const ghosts: unknown[] = [];

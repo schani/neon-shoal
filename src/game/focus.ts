@@ -36,6 +36,11 @@ export class Focus {
     this.from = this.at;
   }
 
+  /** The player moved the pointer or the view this very frame. Views also move by themselves. */
+  get moving(): boolean {
+    return this.rest === 0;
+  }
+
   /** Nothing may cover the last room. */
   get admiring(): boolean {
     return this.admire > 0;

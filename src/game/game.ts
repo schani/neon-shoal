@@ -642,7 +642,7 @@ export class Game implements GameApi {
     }
     this.prime();
     const ray = this.aimAt(cursor.x, cursor.y);
-    if (builder.stroking) {
+    if (builder.stroking && focus.moving) {
       const before = this.town.roomCount();
       builder.drag(ray);
       if (this.town.roomCount() !== before) this.felt(this.view.tool === 'erase' ? 'remove' : 'add');
@@ -916,6 +916,7 @@ export class Game implements GameApi {
     change();
     this.quiet = this.scene.flourish = false;
     this.changed(true);
+    if (this.town.roomCount()) this.coach.did('platform');
   }
 
   setHour(hour: number): void {
