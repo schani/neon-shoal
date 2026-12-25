@@ -28,8 +28,8 @@ export interface Look {
   wear: number;
   /** Tangent length of its rounded corners; 0 leaves them sharp. */
   round: number;
-  /** The one line of light this owner pays for. */
-  light: 'none' | 'cove' | 'tube';
+  /** The one line of light this owner pays for: under an eyebrow, along the wall, up beside the windows, below the coping. */
+  light: 'none' | 'cove' | 'tube' | 'upright' | 'crown';
   lamp: number;
   name: string;
   /** Stable 0..1 per building. */
@@ -63,7 +63,7 @@ export function lookFor(c: RoomCtx): Look {
   const pick = <T>(a: readonly T[], salt: number): T => a[Math.floor(rnd(salt) * a.length)]!;
   const [stone, stoneColor] = pick(STONES, 2);
   const lamp = rnd(4);
-  const wall = shade(mixColor(c.swatch.wall, DUST, 0.42 + 0.34 * rnd(5)), 0.2 - 0.26 * rnd(6));
+  const wall = shade(mixColor(c.swatch.wall, DUST, 0.22 + 0.36 * rnd(5)), 0.3 - 0.24 * rnd(6));
   return {
     kind: KINDS[b.family(KINDS.length)]!,
     body: pick(BODIES, 1),
@@ -77,7 +77,7 @@ export function lookFor(c: RoomCtx): Look {
     cloth: mixColor(c.swatch.wall, rnd(15) < 0.5 ? 0x6e5a4c : 0x5a6a66, 0.55),
     wear: 0.45 + 0.5 * rnd(7),
     round: roundOf(b),
-    light: lamp < 0.42 ? 'cove' : lamp < 0.72 ? 'tube' : 'none',
+    light: lamp < 0.22 ? 'cove' : lamp < 0.34 ? 'tube' : lamp < 0.52 ? 'upright' : lamp < 0.62 ? 'crown' : 'none',
     lamp: rnd(8) < 0.5 ? WARM : PINK,
     name: pick(NAMES, 9),
     rnd,

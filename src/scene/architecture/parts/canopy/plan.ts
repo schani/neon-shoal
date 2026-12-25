@@ -437,7 +437,7 @@ function settle(s: Site, p: Storey): void {
   }
   if (c.level > 1 && (c.wall.walkOut || c.rise > 0.3)) p.fins = null;
   for (const f of p.features) if (f.kind !== 'escape' && f.kind !== 'scaffold') cut(f.x0 - 0.12, f.x1 + 0.12), (p.columns = p.columns.filter((o) => o.x1 < f.x0 || o.x0 > f.x1));
-  for (const f of p.features) if (f.kind !== 'mural' && f.kind !== 'shaft') p.trays = p.trays.filter((t) => t.x1 < f.x0 || t.x0 > f.x1), (p.boxes = p.boxes.filter((t) => t.x1 < f.x0 || t.x0 > f.x1));
+  for (const f of p.features) if (f.kind !== 'shaft') p.trays = p.trays.filter((t) => t.x1 < f.x0 || t.x0 > f.x1), (p.boxes = p.boxes.filter((t) => t.x1 < f.x0 || t.x0 > f.x1));
   if (p.features.some((f) => f.kind === 'lift' || f.kind === 'escape')) p.fins = null;
   for (const f of p.features) if (f.kind === 'shaft') p.openings.push({ ...opening(f.x0, f.x1, s.level === f.from ? 0.9 : 0, s.level === f.to ? s.h - 0.7 : s.h, s.f(33) < 0.5 ? 'block' : 'louvre', 0.16), up: s.level < f.to, down: s.level > f.from });
   if (c.door) {

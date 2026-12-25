@@ -17,6 +17,8 @@ export interface Unit {
   act: Extra | 'box' | null;
   up?: boolean;
   down?: boolean;
+  /** Part of a shaft closed with something else. */
+  mended?: { with: 'boards' | 'bricks' | 'vent' | 'render'; y0: number; y1: number };
 }
 export type Front = 'solid' | 'pipe' | 'glass' | 'bars';
 export interface Balcony {
@@ -40,11 +42,13 @@ export interface Bow {
   panes: number;
   sill: number;
   head: number;
+  /** What the tenants did to it. */
+  state: 'glass' | 'boarded' | 'blocks' | 'frosted' | 'shaded' | 'lifted';
   up: boolean;
   down: boolean;
 }
 export interface Feature {
-  kind: 'stairs' | 'blade' | 'escape' | 'scaffold' | 'mural' | 'riser';
+  kind: 'stairs' | 'blade' | 'led' | 'escape' | 'scaffold' | 'mural' | 'riser';
   x0: number;
   x1: number;
   from: number;
@@ -121,7 +125,7 @@ function bays(s: Site, target: number, salt: number, from = s.a, to = s.b): Bay[
 
 const unit = (fill: Fill, u0: number, u1: number, y0: number, y1: number, brow = 0): Unit => ({
   fill, u0, u1, y0, y1, brow, act: null,
-  deep: { sash: 0.2, slot: 0.24, round: 0.2, bath: 0.2, blocks: 0.12, bricked: 0.06, boarded: 0.14, louvre: 0.16, screen: 0.1, sheet: 0.2, doors: 0.2, door: 0.2, loggia: 1.1 }[fill],
+  deep: { sash: 0.2, slot: 0.24, round: 0.2, bath: 0.2, blocks: 0.12, bricked: 0.06, boarded: 0.14, louvre: 0.16, screen: 0.26, sheet: 0.2, doors: 0.2, door: 0.2, loggia: 1.1 }[fill],
 });
 
 const REPAIRS: Choices<Fill> = [['boarded', 1.4], ['bricked', 2], ['louvre', 1.6], ['blocks', 1.6], ['bath', 1.6], ['sheet', 0.8]];
@@ -225,6 +229,7 @@ function decks(s: Site): Draft {
   return { units, balconies, lines: [{ y: s.h - 0.2, tall: 0.12, out: 0.05 }] };
 }
 
+const STATES: Choices<Bow['state']> = [['glass', 3], ['boarded', 1], ['blocks', 1], ['frosted', 1], ['shaded', 1.6], ['lifted', 1.6]];
 /** Rounded bays standing on one another for some storeys, the wall beside them nearly bare. */
 function bows(s: Site): Draft {
   const units: Unit[] = [];
@@ -238,7 +243,7 @@ function bows(s: Site): Draft {
     const span = spanOf(s.c.building, s.level, 60 + i, 0.72, 2, 6);
     if (span && s.free && wide > 1.5) {
       const [up, down] = [s.level < span.to, s.level > span.from];
-      list.push({ x0: x, x1: x + wide, reach, round: Math.min(wide / 2 - 0.1, reach * (0.6 + 0.35 * s.q(25))), panes: 1 + Math.round(wide / 1.1), sill: 0.65 + 0.3 * s.v(13) + 0.12 * s.r(50 + i), head: 2.25 + 0.4 * s.v(14) + 0.1 * s.r(52 + i), up, down });
+      list.push({ x0: x, x1: x + wide, reach, round: Math.min(wide / 2 - 0.1, reach * (0.6 + 0.35 * s.q(25))), panes: 1 + Math.round(wide / 1.1), sill: 0.65 + 0.3 * s.v(13) + 0.12 * s.r(50 + i), head: 2.25 + 0.4 * s.v(14) + 0.1 * s.r(52 + i), state: weave(STATES, n, s.level, s.chain(25))[i]!, up, down });
       units.push(unit('doors', x + 0.3, x + wide - 0.3, 0.05, 2.2));
     } else {
       const fill = altered(s, n, 0.5, 11)[i]!;
@@ -338,8 +343,8 @@ function plain(s: Site, rear: boolean): Draft {
   const fills = weave<Fill | null>([['sash', rear ? 4 : 3.4], ['bath', rear ? 3 : 2], [null, rear ? 1.6 : 3], ['round', 0.8], ['louvre', 1], ['bricked', 1], ['blocks', rear ? 1.4 : 0.5], ['boarded', 0.7]], n, s.level, s.chain(19));
   const units = fills.flatMap((fill, i): Unit[] => {
     if (!fill) return [];
-    const half = fill === 'sash' || fill === 'bricked' || fill === 'boarded' ? 0.42 + 0.3 * s.f(4 + i) : 0.28 + 0.1 * s.f(4 + i);
-    const m = s.a + half + (room - 2 * half) * ((i + 0.15 + 0.7 * s.f(10 + i)) / n);
+    const half = fill === 'sash' || fill === 'bricked' || fill === 'boarded' ? 0.36 + 0.24 * s.f(4 + i) + 0.16 * s.r(130 + i) : 0.24 + 0.1 * s.f(4 + i) + 0.08 * s.r(130 + i);
+    const m = s.a + half + (room - 2 * half) * ((i + 0.12 + 0.6 * s.f(10 + i) + 0.16 * s.r(134 + i)) / n);
     if (fill === 'round') return [unit('round', m - 0.33, m + 0.33, 1.35, 2.01)];
     const y = half < 0.4 ? 1.35 : 0.9;
     return [unit(fill, m - half, m + half, y, half < 0.4 ? 2.15 : 2.3, s.f(13) < 0.3 && !rear ? 0.3 : 0)];
@@ -355,22 +360,43 @@ function penthouse(s: Site): Draft {
   return { units: list.map(([a, b], i) => unit(fills[i]!, a + 0.04, b - 0.04, 0.4, 2.55)), brow: { y: 2.72, reach: 0.7 + 0.4 * s.q(27), parts: [[-9, 99]] } };
 }
 
+/** A wall that is little more than the curve at its corner. */
+function turret(s: Site): Draft {
+  const list = bays(s, 0.9 + 0.9 * s.v(21), 22, s.arc, s.b);
+  const fills = weave<Fill | null>([['sash', 4], ['blocks', 1.6], ['bath', 1.2], [null, 1.6], ['bricked', 1], ['louvre', 0.8]], list.length, s.level, s.chain(24));
+  const [low, high] = [0.6 + 0.6 * s.v(23), 2 + 0.6 * s.v(24)];
+  return { units: list.flatMap(([a, b], i) => (fills[i] ? [unit(fills[i]!, a + 0.08, b - 0.08, low, high)] : [])) };
+}
+
 const FRONTS = { ribbon, slots, pairs, decks, bows, blind, screens, cabins };
 
-const FEATURES: Record<Aspect, Choices<Exclude<Feature['kind'], 'blade'> | null>> = {
+const FEATURES: Record<Aspect, Choices<Exclude<Feature['kind'], 'blade' | 'led'> | null>> = {
   front: [[null, 5], ['stairs', 2.4], ['scaffold', 1]],
   side: [[null, 1.6], ['mural', 3], ['escape', 2], ['stairs', 1.4], ['riser', 1.4], ['scaffold', 0.8]],
   rear: [['riser', 3], ['escape', 3], ['stairs', 1.6], [null, 0.6]],
 };
 
 /** Whether the name of the house runs down its front. */
-export const named = (b: Building, k: Look): boolean => b.to - b.from > 3 && b.rnd(740) < (k.kind === 'blind' ? 0.95 : 0.3);
+export const named = (b: Building, k: Look): boolean => b.to - b.from > 3 && !lined(b, k) && b.rnd(740) < (k.kind === 'blind' ? 0.95 : 0.3);
+/** Whether a casino has hung a wall of LEDs there instead. */
+export const lined = (b: Building, k: Look): boolean => k.kind === 'blind' && b.to - b.from > 2 && b.rnd(744) < 0.42;
 
 function features(s: Site, aspect: Aspect): Feature[] {
   const { building: b, wall } = s.c;
   const e = wall.edge;
   const tall = b.to - b.from + 1;
-  if (aspect === 'front' && b.aspects.indexOf('front') === e && s.c.cell === b.home && named(b, s.k)) {
+  const main = aspect === 'front' && b.aspects.indexOf('front') === e && s.c.cell === b.home;
+  if (main && lined(b, s.k) && s.c.opposite > 6) {
+    const [near, far] = [Math.max(s.near, s.a), Math.min(s.far, s.b)];
+    const wide = Math.min(far - near, 2.4 + 2.2 * b.rnd(745));
+    const from = 2 + Math.floor(b.rnd(746) * Math.max(1, Math.min(4, b.to - b.from - 2)));
+    const to = Math.min(b.to, from + 1 + Math.floor(3 * b.rnd(747)));
+    if (wide > 2 && s.level >= from && s.level <= to) {
+      const x0 = near + (far - near - wide) * b.rnd(748);
+      return [{ kind: 'led', x0, x1: x0 + wide, from, to }];
+    }
+  }
+  if (main && named(b, s.k)) {
     // The name of the house, read from top to bottom.
     const wide = 0.95;
     const [near, far] = [Math.max(s.near, s.a), Math.min(s.far, s.b)];
@@ -415,7 +441,7 @@ export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
   const aspect = building.aspects[e]!;
   const tall = building.to - building.from + 1;
   const added = z.kind === 'top' && level > 2 && tall > 2 && k.rnd(50) < 0.45;
-  const draft: Draft = b - a < 0.9 ? { units: [] } : aspect === 'front' && w > 2.6 && c.opposite > 3 ? (added ? penthouse : FRONTS[k.kind])(s) : plain(s, aspect === 'rear');
+  const draft: Draft = b - a < 1.3 ? (arc < a - 0.4 ? turret(s) : { units: [] }) : aspect === 'front' && w > 2.6 && c.opposite > 3 ? (added ? penthouse : FRONTS[k.kind])(s) : plain(s, aspect === 'rear');
   const out: Storey = {
     k, zone: z, aspect,
     skin: added || (z.kind === 'middle' && z.index % 2 === 0 && k.rnd(51) < 0.5) ? 'panel' : 'body',
@@ -478,8 +504,15 @@ function settle(s: Site, p: Storey): void {
   });
 }
 
+const MENDS: Choices<NonNullable<Unit['mended']>['with'] | null> = [[null, 3], ['boards', 1.4], ['bricks', 1.2], ['vent', 0.8], ['render', 0.8]];
 function inhabit(s: Site, p: Storey): void {
-  const acts = tenants(ACTS, p.units.length, s.level, 0.46, s.chain(22));
+  for (const o of p.units) {
+    if (!o.up && !o.down) continue;
+    const by = climb(MENDS, s.level, (l) => s.chain(26)(0, l));
+    const y0 = o.y0 + (o.y1 - o.y0) * 0.6 * s.r(140);
+    if (by) o.mended = { with: by, y0, y1: Math.min(o.y1, y0 + 0.4 + 1.6 * s.r(141)) };
+  }
+  const acts = tenants(ACTS, p.units.length, s.level, p.units.length < 2 ? 0.75 : 0.46, s.chain(22));
   p.units.forEach((o, i) => {
     const act = acts[i]!;
     const [wide, tall] = [o.u1 - o.u0, o.y1 - o.y0];
@@ -513,17 +546,17 @@ function mend(s: Site, p: Storey): void {
     x = Math.max(x, b!);
   }
   if (wide < 1) return;
-  const kind = climb(p.units.length ? SCRAPS : SCRAPS.slice(1), s.level, (l) => s.chain(23)(0, l));
+  const kind = climb(p.units.filter((o) => !o.up && !o.down).length > 1 ? SCRAPS : SCRAPS.slice(1), s.level, (l) => s.chain(23)(0, l));
   if (kind) p.scraps.push({ kind, x: from + 0.45 + (wide - 0.9) * s.r(120), y: 0.8 + 1.2 * s.r(121) });
 }
 
 export const pieces = (p: Storey, level: number): Piece[] => [
-  ...p.units.map((o) => ({ what: `${o.fill} ${o.act ?? ''}`, x0: o.u0, x1: o.u1, y0: o.y0, y1: o.y1 })),
+  ...p.units.map((o) => ({ what: `${o.fill} ${o.act ?? o.mended?.with ?? ''}`, x0: o.u0, x1: o.u1, y0: o.y0, y1: o.y1 })),
   ...p.balconies.map((o) => ({ what: `balcony ${o.use}`, x0: Math.max(0, o.u0), x1: Math.min(99, o.u1), y0: 0, y1: o.reach })),
-  ...p.bows.map((o) => ({ what: 'bow', x0: o.x0, x1: o.x1, y0: o.sill, y1: o.head })),
+  ...p.bows.map((o) => ({ what: `bow ${o.state}`, x0: o.x0, x1: o.x1, y0: o.sill, y1: o.head })),
   ...p.fields.map((o) => ({ what: o.kind, x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1 })),
   ...p.scraps.map((o) => ({ what: o.kind, x0: o.x, x1: o.x, y0: o.y, y1: o.y })),
   // Every storey of a mural or a sign shows another part of it.
-  ...p.features.map((f) => ({ what: f.kind === 'mural' || f.kind === 'blade' ? `${f.kind} ${level - f.from}` : f.kind, x0: f.x0, x1: f.x1, y0: 0, y1: 0 })),
+  ...p.features.map((f) => ({ what: f.kind === 'mural' || f.kind === 'blade' || f.kind === 'led' ? `${f.kind} ${level - f.from}` : f.kind, x0: f.x0, x1: f.x1, y0: 0, y1: 0 })),
   ...(p.brow?.parts ?? []).map(([a, b]) => ({ what: 'brow', x0: Math.max(0, a), x1: Math.min(99, b), y0: p.brow!.y, y1: p.brow!.reach })),
 ];

@@ -1,11 +1,11 @@
-import { Mat, type MeshWriter } from '../../../../engine';
+import { Mat, type MeshWriter, SCREEN_PROGRAMMES, screenLight, screenSeed } from '../../../../engine';
 import { hash, levelBase, levelTop } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
-import { barsUp, buildingOf, cableRun, cloth, downlight, extra, fireEscape, FLUORESCENT, HALOGEN, holedWall, laundry, mural, riser, type Rung, scaffold, shade, standpipe, tubeLight } from '../common';
+import { barsUp, buildingOf, cableRun, cloth, damaged, downlight, extra, face, fireEscape, FLUORESCENT, HALOGEN, holedWall, laundry, mural, riser, type Rung, scaffold, shade, standpipe, streaks, tubeLight } from '../common';
 import { steelLetters } from './letters';
 import { body, chrome, isVapor, lit, type Look, panel, roundOf, steel, stone, trim } from './look';
 import { bay, capEnd, cornerLid, cut, edgePath, nose, type Opening, openWall, part, type Path, plate, sheetAlong, stand, sweep } from './outline';
-import { type Balcony, type Bow, type Feature, planStorey, type Scrap, type Span, type Storey, type Unit } from './plan';
+import { type Balcony, type Bow, type Feature, lined, planStorey, type Scrap, type Span, type Storey, type Unit } from './plan';
 
 /** Felt on ledges, like that of the roofs beside them. */
 export const FLASHING = 0x56534e;
@@ -101,6 +101,13 @@ function fill(w: MeshWriter, c: WallCtx, k: Look, q: Path, o: Unit, r: Rnd): voi
     default:
       sash(w, k, q, y0, y1, d, r);
   }
+  if (o.mended) {
+    const { with: by, y0: l, y1: u } = o.mended;
+    const z = o.fill === 'screen' ? 0.17 - o.deep : 0.05 - o.deep;
+    w.stream('core');
+    if (by === 'vent') louvre(w, k, q, l, u, z - 0.03, r);
+    else w.surface(by === 'boards' ? Mat.plywood : by === 'bricks' ? Mat.brick : Mat.concrete, by === 'boards' ? 0x8b7a60 : by === 'bricks' ? 0x8d6a58 : 0x9a958a, { wear: 0.9 }).rect(u0, l, u1, u, z);
+  }
   if (y0 > 0.3 && !o.down && o.fill !== 'round') sill(w, k, q, y0);
 }
 
@@ -117,23 +124,25 @@ function louvre(w: MeshWriter, k: Look, q: Path, y0: number, y1: number, d: numb
 
 /** Pierced concrete blocks in running bond before a dark landing. */
 function screen(w: MeshWriter, k: Look, { u0, u1, y0, y1, deep }: Unit, r: Rnd): void {
-  w.stream('core').surface(Mat.rubber, r(1) < 0.25 ? 0x4a3c2a : 0x121110, { wear: 1 }).rect(u0, y0, u1, y1, -deep - 0.16);
+  w.stream('core').surface(Mat.rubber, r(1) < 0.25 ? 0x4a3c2a : 0x121110, { wear: 1 }).rect(u0, y0, u1, y1, -deep);
+  // Air behind the blocks.
+  const d = deep - 0.16;
   const size = 0.24 + 0.12 * k.rnd(60);
   const rows = Math.max(1, Math.round((y1 - y0) / size));
   const cols = Math.max(2, Math.round((u1 - u0) / (size * (k.rnd(61) < 0.5 ? 1 : 1.5))));
   const [h, s, t] = [(y1 - y0) / rows, (u1 - u0) / cols, 0.024];
   trim(w.stream('detail'), k);
-  for (let j = 0; j <= rows; j++) w.box(u0, y0 + j * h - t, -deep - 0.05, u1, y0 + j * h + t, 0.01 - deep, 'klr');
+  for (let j = 0; j <= rows; j++) w.box(u0, y0 + j * h - t, -d - 0.05, u1, y0 + j * h + t, 0.01 - d, 'klr');
   const bond = k.rnd(62) < 0.6 ? 0.5 : 0;
   for (let j = 0; j < rows; j++) {
     for (let i = bond && j % 2 ? 0 : 1; i < cols; i++) {
       const x = u0 + (i + (j % 2 ? bond : 0)) * s;
-      if (x < u1 - 0.05) w.box(x - t, y0 + j * h + t, -deep - 0.05, x + t, y0 + (j + 1) * h - t, -deep, 'ktb');
+      if (x < u1 - 0.05) w.box(x - t, y0 + j * h + t, -d - 0.05, x + t, y0 + (j + 1) * h - t, -d, 'ktb');
     }
   }
   w.stream('core');
   // Where some have fallen out, somebody put a board.
-  if (r(2) < 0.3) w.surface(Mat.plywood, 0x8b7a60, { wear: 1 }).rect(u0 + s * Math.floor(r(3) * (cols - 1)), y0 + h * Math.floor(r(4) * (rows - 1)), u0 + s * Math.floor(r(3) * (cols - 1)) + s, y0 + h * Math.floor(r(4) * (rows - 1)) + 2 * h, 0.014 - deep);
+  if (r(2) < 0.3) w.surface(Mat.plywood, 0x8b7a60, { wear: 1 }).rect(u0 + s * Math.floor(r(3) * (cols - 1)), y0 + h * Math.floor(r(4) * (rows - 1)), u0 + s * Math.floor(r(3) * (cols - 1)) + s, y0 + h * Math.floor(r(4) * (rows - 1)) + 2 * h, 0.014 - d);
 }
 
 /** One storey of glass that runs through several: panes, and a panel before every floor. */
@@ -250,17 +259,10 @@ export function weather(w: MeshWriter, c: WallCtx, k: Look, units: readonly Unit
     if (s < 0.75) w.decal('leak', o.u0 - 0.15, Math.max(y0, o.y0 - 0.5 - s * 1.2), o.u0 + 0.35, o.y0 - 0.07, 0, { seed: s, opacity: 0.55 + 0.4 * s });
     if (s > 0.35) w.decal('leak', o.u1 - 0.4, Math.max(y0, o.y0 - 1.6 + s), o.u1 + 0.2, o.y0 - 0.07, 0, { seed: 1 - s, opacity: 0.9 - 0.4 * s });
   }
-  for (let i = 0; i < 4; i++) {
-    const s = c.rnd(340 + e * 40 + i);
-    const t = c.rnd(344 + e * 40 + i);
-    const x = a + (b - a) * ((i + s) / 4);
-    const wide = 0.35 + t * 0.7;
-    const tall = 0.8 + s * 1.4;
-    if (x + wide > b || !clear(x, x + wide, y1 - tall, y1)) continue;
-    if (t < 0.5) w.decal('leak', x, y1 - tall, x + wide, y1, 0, { seed: s, opacity: 0.5 + 0.5 * k.wear });
-    else if (t < 0.62) w.decal('crack', x, y1 - tall, x + wide, y1, 0, { seed: s });
-    else if (t < 0.72) w.decal('patch', x, y1 - tall * 0.7, x + wide * 1.3, y1 - 0.2, 0, { seed: s, tint: 0xffffff });
-  }
+  if (y0 < 0.1) streaks(w, c, 2 + Math.round(3 * k.wear), y1);
+  const s = c.rnd(340 + e * 40);
+  const x = a + (b - a - 1) * s;
+  if (s < 0.4 && b - a > 1.4 && clear(x, x + 1, y1 - 1.6, y1)) w.decal('crack', x, y1 - 1.6, x + 1, y1, 0, { seed: s });
 }
 
 /** Wall and windows of an upper storey, and what has become of them. */
@@ -291,7 +293,11 @@ export function storey(w: MeshWriter, c: WallCtx, p: Path): void {
   for (const o of s.scraps) scrap(w, k, o, at(40)(1));
   units.forEach((o, i) => o.act && act(w, k, o, at(i)));
   weather(w, c, k, units, a, b, 0, s.brow ? s.brow.y : h);
-  if (c.level === lightLevel(c, k)) glow(w, k, p, a, b, s.brow?.parts.some(([x0, x1]) => x0 <= a && x1 >= b) ? s.brow.y : 0);
+  if (s.aspect === 'front' && k.light !== 'none' && !lined(c.building, k)) {
+    const brow = s.brow?.parts.some(([x0, x1]) => x0 <= a && x1 >= b) ? s.brow.y : 0;
+    if (k.light === 'upright') upright(w, c, k, s, a, b);
+    else if (c.level === lightLevel(c, k) && (brow || k.light !== 'cove')) glow(w, k, p, a, b, k.light === 'cove' ? brow : 0);
+  }
   if (c.grounded && c.frnd(e, 16) < 0.5 && units.every((o) => o.u1 < b - 0.16) && s.balconies.every((o) => o.u1 < b - 0.2) && s.bows.every((o) => o.x1 < b - 0.2)) standpipe(w, b - 0.07, 0.1, 0, h, 0.045, shade(k.wall, -0.15), Mat.chippedPaint);
   if (at(41)(1) < 0.3) cableRun(w, [[a, 0.3, 0.03], [a + (b - a) * at(41)(2), 0.22, 0.03], [b, 0.34, 0.03]], 2, at(41)(3));
 }
@@ -446,11 +452,22 @@ function bow(w: MeshWriter, c: WallCtx, k: Look, o: Bow, r: Rnd): void {
   // Glass: one pane for each corner, the rest across the front.
   const seams = [0, 1, 5, ...Array.from({ length: o.panes - 1 }, (_, i) => 6 + i), n - 5, n - 1, n].filter((v, i, all) => all.indexOf(v) === i).sort((a, b) => a - b);
   const odd = Math.floor(r(1) * (seams.length + 3));
+  const sill = o.state === 'lifted' ? o.sill + 0.3 + 0.35 * r(9) : o.sill;
+  if (sill > o.sill) {
+    // The lower panes gave way to panels.
+    w.stream('core').surface(r(10) < 0.5 ? Mat.chippedPaint : Mat.plywood, r(10) < 0.5 ? shade(k.steel, 0.15) : 0x8b7a60, { wear: 0.9 });
+    sheetAlongMetres(w, q, o.sill, sill, -0.04);
+  }
   for (let i = 0; i + 1 < seams.length; i++) {
     const g = part(q, seams[i]!, seams[i + 1]!);
-    if (i === odd) w.stream('core').surface(r(2) < 0.5 ? Mat.plywood : Mat.glassFrosted, r(2) < 0.5 ? 0x8b7a60 : k.steel, { seed: r(3), wear: 0.9 });
-    else w.stream('core').surface(Mat.window, k.steel, { seed: r(4 + (i % 3)), wear: 0.85 });
-    sheetAlong(w, g, o.sill, o.head, -0.07);
+    const [mat, tint] = i === odd || (o.state === 'boarded' && r(20 + i) < 0.6) ? ([Mat.plywood, 0x8b7a60] as const) : o.state === 'blocks' ? ([Mat.glassBlock, 0xffd2a0] as const) : ([o.state === 'frosted' ? Mat.glassFrosted : Mat.window, k.steel] as const);
+    w.stream('core').surface(mat, tint, { seed: r(4 + (i % 3)), wear: 0.85 });
+    (mat === Mat.window || mat === Mat.glassFrosted ? sheetAlong : sheetAlongMetres)(w, g, sill, o.head, -0.07);
+    if (o.state === 'shaded' && i !== odd && r(30 + i) < 0.75) {
+      // Bamboo blinds hung outside, let down as far as each needs.
+      w.surface(Mat.tarp, shade(k.cloth, -0.1), { wear: 0.9 });
+      sheetAlongMetres(w, g, o.head - (o.head - sill) * (0.3 + 0.6 * r(40 + i)), o.head, -0.015);
+    }
     steel(w.stream('detail'), k);
     stand(w, g, g.u[0]!, () => w.box(-0.03, o.sill, -0.09, 0.03, o.head, -0.01, 'ktb'));
   }
@@ -492,6 +509,8 @@ function feature(w: MeshWriter, c: WallCtx, k: Look, f: Feature): void {
       return;
     case 'blade':
       return blade(w, c, k, f);
+    case 'led':
+      return ledWall(w, k, rung);
   }
 }
 
@@ -517,6 +536,22 @@ function blade(w: MeshWriter, c: WallCtx, k: Look, f: Feature): void {
   }
 }
 
+const FILMS = SCREEN_PROGRAMMES;
+/** One storey of a wall of LEDs: the film runs over all of them. */
+function ledWall(w: MeshWriter, k: Look, o: Rung): void {
+  const film = FILMS[Math.floor(k.rnd(70) * FILMS.length)]!;
+  const [y0, y1] = [o.index ? 0 : 0.4, o.index === o.count - 1 ? o.h - 0.5 : o.h];
+  const tall = o.count * o.h - 0.9;
+  const v = (y: number) => (o.index * o.h + y - 0.4) / tall;
+  const deep = 0.24;
+  w.stream('core').surface(Mat.darkMetal, 0x15171a, { wear: 0.6 }).box(o.x0 - 0.06, y0 - (o.index ? 0 : 0.06), 0, o.x1 + 0.06, y1 + (o.index === o.count - 1 ? 0.06 : 0), deep, o.index ? (o.index === o.count - 1 ? 'kb' : 'ktb') : 'kt');
+  w.surface(Mat.screen, 0xffffff, { glow: 0.3, seed: screenSeed(film, k.rnd(71)) }).rect(o.x0, y0, o.x1, y1, deep + 0.004, [0, v(y0), 1, v(y1)]);
+  face(w, o.x0, y0, o.x1, y1, deep + 0.03, screenLight(film), 0.3, 0.25, { shadow: 0.4 });
+  // Cabinet seams, and a maintenance walk under the lowest row.
+  w.stream('detail').surface(Mat.darkMetal, 0x0c0d0f, { wear: 0.5 }).box(o.x0 - 0.06, y1 - 0.012, deep, o.x1 + 0.06, y1 + 0.012, deep + 0.012, 'k');
+  if (!o.index) w.surface(Mat.galvanised, 0x8f8c84, { wear: 0.9 }).box(o.x0 - 0.1, 0.1, 0, o.x1 + 0.1, 0.14, 0.62, 'k').tube([[o.x0 - 0.08, 0.14, 0.6], [o.x0 - 0.08, 1.0, 0.6], [o.x1 + 0.08, 1.0, 0.6], [o.x1 + 0.08, 0.14, 0.6]], 0.016, 5);
+}
+
 /** What was hung on a blank stretch, or put right on it. */
 function scrap(w: MeshWriter, k: Look, { kind, x, y }: Scrap, s: number): void {
   switch (kind) {
@@ -538,7 +573,7 @@ function scrap(w: MeshWriter, k: Look, { kind, x, y }: Scrap, s: number): void {
       break;
     }
     case 'mended':
-      w.decal('patch', x - 0.45 - 0.5 * s, y - 0.7, x + 0.45 + 0.5 * s, y + 0.5 + s * 0.6, 0.001, { seed: s, tint: shade(k.wall, s < 0.5 ? 0.12 : -0.14) }).decal('crack', x - 0.8, y - 0.4, x + 0.7, y + 1.2, 0.002, { seed: s });
+      damaged(w, x, y + 0.2, 0.5 + 1.1 * ((s * 7) % 1), 0.4 + 1.4 * ((s * 13) % 1), s, k.body, k.wall);
       break;
     case 'bricks': {
       const [a, b, t] = [0.34 + 0.22 * s, y - 0.1, y + 0.9 + 0.5 * s];
@@ -552,16 +587,18 @@ function scrap(w: MeshWriter, k: Look, { kind, x, y }: Scrap, s: number): void {
 /** The storey that wears the building's one line of light: just over the street, or its top; the same for all its walls. */
 const lightLevel = (c: RoomCtx, k: Look): number => {
   const top = c.level + c.above;
-  return k.light === 'none' ? -1 : k.rnd(22) < 0.65 ? Math.min(top, k.rnd(22) < 0.4 ? 2 : 3) : top;
+  return k.light === 'crown' ? top : k.light === 'tube' ? Math.min(top, 2 + Math.floor(k.rnd(22) * 3)) : 2 + Math.floor((top - 1) * k.rnd(22));
 };
 
-/** A tube under the eyebrow, or one along the wall top on its holders. Some lengths have burnt out. */
+/** Tubes along part of the wall, on holders or under the eyebrow. Some lengths have burnt out. */
 function glow(w: MeshWriter, k: Look, p: Path, a: number, b: number, brow: number): void {
-  const cove = k.light === 'cove' && brow > 0;
-  const [y, z] = cove ? [brow - 0.035, 0.09] : [3.02, 0.1];
-  const from = p.first ? p.u[0]! + 0.05 : 0.2;
-  const to = Math.min(p.x1, b + 0.2);
-  const n = Math.max(1, Math.round((to - from) / 1.35));
+  const cove = brow > 0;
+  const [y, z] = cove ? [brow - 0.035, 0.09] : [k.light === 'crown' ? 3.2 : 2.7 + 0.4 * k.rnd(23), 0.1];
+  const [first, last] = [p.first ? p.u[0]! + 0.05 : 0.2, Math.min(p.x1, b + 0.2)];
+  // It never went all the way.
+  const from = cove || k.rnd(24) < 0.5 ? first : first + (last - first) * 0.5 * k.rnd(25);
+  const to = cove || k.rnd(24) >= 0.5 ? last : last - (last - first) * 0.5 * k.rnd(25);
+  const n = Math.max(1, Math.round((to - from) / (1 + 0.7 * k.rnd(26))));
   let start = -1;
   for (let i = 0; i <= n; i++) {
     const on = i < n && k.rnd(400 + Math.round((p.lx + p.lz) * 3) + i) > (cove ? 0.12 : 0.24);
@@ -581,12 +618,34 @@ function glow(w: MeshWriter, k: Look, p: Path, a: number, b: number, brow: numbe
       start = -1;
     }
   }
-  if (b - a < 1.5) return;
-  // Transformer and its feed.
-  const x = b - 0.25;
-  const yy = cove ? brow + 0.2 : 2.62;
-  w.surface(Mat.galvanised, 0x9c998f, { wear: 0.9 }).box(x - 0.15, yy, 0, x + 0.15, yy + 0.24, 0.13, 'k');
-  w.surface(Mat.rubber, 0x1c1d1e).tube([[x - 0.1, yy + (cove ? 0 : 0.24), 0.06], [x - 0.12, (yy + y) / 2, 0.03], [x - 0.12, y, z - 0.02]], 0.008, 4);
+  if (b - a > 1.5) transformer(w, Math.min(to, b) - 0.25, cove ? brow + 0.2 : y - 0.42, y, z);
+}
+
+/** Transformer and its feed to a tube at (y, z). */
+function transformer(w: MeshWriter, x: number, y0: number, y: number, z: number): void {
+  w.stream('detail').surface(Mat.galvanised, 0x9c998f, { wear: 0.9 }).box(x - 0.15, y0, 0, x + 0.15, y0 + 0.24, 0.13, 'k');
+  w.surface(Mat.rubber, 0x1c1d1e).tube([[x - 0.1, y > y0 ? y0 + 0.24 : y0, 0.06], [x - 0.12, (y0 + y) / 2, 0.03], [x - 0.12, y, z - 0.02]], 0.008, 4);
+}
+
+/** Tubes one above the other beside the windows, through several storeys. */
+function upright(w: MeshWriter, c: WallCtx, k: Look, s: Storey, a: number, b: number): void {
+  const { building: v, h, level } = c;
+  const from = 2 + Math.floor(3 * k.rnd(27));
+  const to = Math.min(v.to, from + 1 + Math.floor(5 * k.rnd(28)));
+  const x = k.rnd(29) < 0.5 ? a + 0.02 : b - 0.06;
+  if (level < from || level > to || s.balconies.some((o) => o.along || (o.u0 < x + 0.2 && o.u1 > x - 0.2)) || s.features.some((f) => f.x0 < x + 0.2 && f.x1 > x - 0.2)) return;
+  const n = 2;
+  for (let i = 0; i < n; i++) {
+    const [y0, y1] = [(h * i) / n + 0.04, (h * (i + 1)) / n - 0.04];
+    const on = k.rnd(420 + level * n + i) > 0.2;
+    if (on) lit(w.stream('detail'), k.lamp, 0.56);
+    else w.stream('detail').surface(Mat.plastic, 0x9a958c, { wear: 0.7 });
+    w.tube([[x, y0, 0.1], [x, y1, 0.1]], 0.014, 5);
+    w.surface(Mat.darkMetal, 0x4a4845, { wear: 0.8 });
+    for (const y of [y0 + 0.02, y1 - 0.05]) w.box(x - 0.022, y, 0, x + 0.022, y + 0.03, 0.112, 'k');
+    if (on) tubeLight(w, [x, y0, 0.13], [x, y1, 0.13], k.lamp, 0.56, 0.04);
+  }
+  if (level === from) transformer(w, x + (x < c.w / 2 ? 0.35 : -0.15), 0.1, 0.5, 0.1);
 }
 
 /** Where the corners of two storeys differ, close what is left between them. */

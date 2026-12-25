@@ -14,6 +14,7 @@ export interface Spot {
   r(n: number): number;
 }
 
+const same = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
 /** Wall from (x0, y0) to (x1, y1) with openings of different depths, which may lie above one another. In the current surface. */
 export function pierced(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, openings: readonly Opening[]): void {
   const cuts = [x0, x1, ...openings.flatMap((o) => [o.x0, o.x1])].sort((a, b) => a - b).filter((x, i, all) => !i || x - all[i - 1]! > 1e-3);
@@ -22,7 +23,7 @@ export function pierced(w: MeshWriter, x0: number, y0: number, x1: number, y1: n
     const a = cuts[i]!;
     const list = over(a, cuts[i + 1]!);
     let j = i + 1;
-    while (j + 1 < cuts.length && over(cuts[j]!, cuts[j + 1]!).every((o, k, all) => o === list[k] && all.length === list.length) && (list.length || !over(cuts[j]!, cuts[j + 1]!).length)) j++;
+    while (j + 1 < cuts.length && same(list, over(cuts[j]!, cuts[j + 1]!))) j++;
     const b = cuts[j]!;
     let y = y0;
     for (const o of list) {

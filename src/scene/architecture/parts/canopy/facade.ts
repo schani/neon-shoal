@@ -1,7 +1,7 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
-import { cableRun, downlight, fireEscape, FLUORESCENT, mural, riser, type Rung, scaffold, shade, standpipe, TUNGSTEN } from '../common';
+import { cableRun, damaged, downlight, fireEscape, FLUORESCENT, mural, riser, type Rung, scaffold, standpipe, streaks, TUNGSTEN } from '../common';
 import { coverOf, type Root, rootsOf } from './cover';
 import { concrete, drumTint, type Look, roll, rust } from './look';
 import { balcony, fill, oriel, pierced, type Spot, trough } from './openings';
@@ -111,24 +111,18 @@ function dress(w: MeshWriter, c: WallCtx, p: Storey, s: Spot): void {
   }
 }
 
-/** Water has run down the same way for years: long streaks through the storeys, others from every ledge. */
+/** Water has run down the same way for years: long streaks through the storeys, others from the ledges. */
 function stains(w: MeshWriter, c: WallCtx, p: Storey): void {
-  const { building: b, level, h } = c;
+  const { level, h } = c;
   const e = c.wall.edge;
   const out = p.slab?.out ?? 0;
-  for (let i = 0; i < 2; i++) {
-    const x = 0.2 + (c.w - 1.4) * c.frnd(e, 62 + i);
-    // From the roof down, or from a pipe that burst somewhere.
-    const from = i ? b.from + Math.floor((b.to - b.from + 1) * c.frnd(e, 64)) : b.to;
-    const fade = 1 - (from - level) / (3 + 7 * c.frnd(e, 66 + i));
-    if (level <= from && fade > 0) w.decal('leak', x, 0, x + 0.7 + 0.5 * c.frnd(e, 68), h + 0.15, 0.003, { seed: roll(c, e, level, 71 + i), opacity: 0.35 + 0.65 * fade });
-  }
+  streaks(w, c, 4);
   if (!out) return;
-  const n = Math.ceil(c.w / 2.6);
+  const n = Math.ceil(c.w / 3.2);
   for (let i = 0; i < n; i++) {
     const s = roll(c, e, level, 74 + i);
     const x = (c.w - 0.9) * ((i + s) / n);
-    if (s < 0.7) w.decal('leak', x, h - 1.1 - s * 1.4, x + 0.3 + s * 0.6, h - (p.slab?.tall ?? 0), 0.002, { seed: s, opacity: 0.85 });
+    if (s < 0.45) w.decal('leak', x, h - 1.1 - s * 1.4, x + 0.3 + s * 0.6, h - (p.slab?.tall ?? 0), 0.002, { seed: s, opacity: 0.85 });
     if (s > 0.4) w.decal(s > 0.75 ? 'rust' : 'leak', x + 0.2, h - (p.slab?.tall ?? 0), x + 0.8, h, out + 0.002, { seed: 1 - s, opacity: 0.8 });
   }
 }
@@ -150,7 +144,7 @@ function scrap(w: MeshWriter, { k }: Storey, { kind, x, y }: Scrap, s: number): 
       cableRun(w, [[x, y + 0.25, 0.03], [x + (s - 0.5) * 0.6, 3.1, 0.03]], 2, s);
       break;
     case 'mended':
-      w.decal('patch', x - 0.5 - 0.5 * s, y - 0.8, x + 0.5 + 0.5 * s, y + 0.5 + s * 0.6, 0.001, { seed: s, tint: shade(k.infillColor, s < 0.5 ? 0.12 : -0.14) }).decal('crack', x - 0.8, y - 0.4, x + 0.7, y + 1, 0.002, { seed: s });
+      damaged(w, x, y + 0.2, 0.5 + 1.3 * ((s * 7) % 1), 0.4 + 1.5 * ((s * 13) % 1), s, k.infill, k.infillColor);
       break;
     case 'bricks': {
       // An opening somebody closed.

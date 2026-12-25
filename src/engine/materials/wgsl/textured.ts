@@ -90,7 +90,9 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
   alb = mix(alb, grime + dust * 0.25, recess * (0.25 + 0.5 * f.wear) * (1.0 - metal * 0.6));
   if (!lying) {
     let ledge = fract((f.P.y - 1.6) / 3.4); let long = vec2f(4.1, 15.0); let runs = textureSampleGrad(noise, samp, w / long, wx / long, wy / long).g;
-    let under = pow(ledge, 2.2) * smoothstep(1.0, 0.95, ledge); streak = smoothstep(0.35, 0.95, runs * 0.75 + under * 0.45 + (big.r - 0.5) * 0.3) * (0.15 + 0.85 * under) * (0.2 + f.wear);
+    // Only some ledges leak, and those not over their whole length.
+    let leaky = 0.8 * smoothstep(0.5, 0.72, textureSampleGrad(noise, samp, vec2f(w.x / 23.0, floor((f.P.y - 1.6) / 3.4) * 0.37), vec2f(wx.x / 23.0, 0.0), vec2f(wy.x / 23.0, 0.0)).b);
+    let under = pow(ledge, 2.2) * smoothstep(1.0, 0.95, ledge) * leaky; streak = smoothstep(0.35, 0.95, runs * 0.75 + under * 0.45 + (big.r - 0.5) * 0.3) * (0.15 + 0.85 * under) * (0.2 + f.wear);
     let foot = smoothstep(1.5, 0.0, f.P.y - 1.6 + (mid.b - 0.5) * 0.9) * step(1.55, f.P.y) * (0.25 + 0.6 * f.wear); let dirt = clamp(streak * 0.75 + foot * 0.6, 0.0, 0.88);
     alb = mix(alb, alb * vec3f(0.34, 0.31, 0.27) + grime * 0.25, dirt); rough = mix(rough, 0.82, dirt * 0.5);
     // Weed and slime at the tide line.

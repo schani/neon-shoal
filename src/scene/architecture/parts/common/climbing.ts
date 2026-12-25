@@ -1,6 +1,6 @@
 import { Mat, type MatId, type MeshWriter, SIGN_SLOTS } from '../../../../engine';
+import { blotch } from './ageing';
 import { cloth } from './cloth';
-import { shade } from './colors';
 import { standpipe } from './services';
 
 /** The storey of something that stands on a wall over several of them. `r`: stable values for the whole, `s`: for this storey. */
@@ -67,7 +67,8 @@ export function mural(w: MeshWriter, o: Rung, wall: number): void {
     const t = o.s(5 + i);
     if (t > 0.75) continue;
     const [x, y] = [m - wide / 2 + (wide - 0.7) * t * 1.33, o.h * o.s(9 + i) * 0.7];
-    w.decal(i % 2 ? 'leak' : 'patch', x, y, x + 0.5 + t, y + 0.8 + t, 0.009, { seed: t, tint: i % 2 ? 0xffffff : shade(wall, -0.08) });
+    if (i % 2) w.decal('leak', x, y, x + 0.5 + t, y + 0.8 + t, 0.009, { seed: t });
+    else blotch(w.stream('detail').surface(Mat.peelingPlaster, wall, { wear: 1 }), x + 0.35, y + 0.4, 0.3 + 1.1 * t * o.s(13 + i), 0.4 + 1.6 * t * o.s(17 + i), t, 0.009);
   }
 }
 
