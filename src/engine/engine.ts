@@ -102,15 +102,15 @@ export class Engine {
     this.lights = this.gi.lamps;
     this.lights.shadows.bind(this.scene);
     this.refineLight(this.gi);
-    this.fog = new Fog(this.gi);
+    const views = new Views(renderer, this.scene);
+    const depths = new DepthGrid(renderer, views);
+    this.fog = new Fog(this.gi, depths.hid.bind(depths));
     this.anim = new PartAnim(partCount + SPARE_PARTS);
     this.fieldLens = new FieldLens(partCount + SPARE_PARTS);
     const roofs = new Roofs();
     const { streams, ready, see, surfaces, film } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
     this.city = streams;
     this.loading.push(ready);
-    const views = new Views(renderer, this.scene);
-    const depths = new DepthGrid(renderer, views);
     this.geometry = new CityGeometry(renderer, this.scene, streams, views, depths);
     this.pictures = PictureQueue.of(gpuDevice(renderer));
     this.pictures.each((sight) => {
@@ -231,7 +231,10 @@ export class Engine {
 
   /** One converged still as PNG at any size. The live view holds meanwhile. */
   capture(width: number, height: number): Promise<Blob> {
-    return this.pipeline.capture(width, height, (n) => this.weather.shower(n));
+    return this.pipeline.capture(width, height, (n, frames) => {
+      this.weather.shower(n);
+      this.fleet.drift(frames);
+    });
   }
 
   /** Screen-space occlusion sharpens what the voxels provide, for every material that asks for light. */

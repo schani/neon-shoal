@@ -9,6 +9,8 @@ Keys of a set:
   metal    'map' to keep the scan's metalness
   neutral  0..1, pull the colour cast of the scan towards grey
   flatten  0..1, take out light and dark patches that would give the repeat away
+  calm     0..1, the same for patches of roughness
+  patch    how wide such patches are, as a share of the tile; 0.11
   gain     multiplies the colour
   grid     cells per tile (u, v) that a shifted copy must respect; −1 or omitted where any offset will do
   relief   depth of the height map in metres
@@ -34,7 +36,7 @@ SETS = {
     'corrugated': dict(src='corrugated_iron_03', m=(4.6, 3.2), hi=1, paint=dict(ref='mode', soft=0.16), flatten=0.6, relief=0.018, grid=(61, -1)),
     'rustCorrugated': dict(src='rusty_corrugated_iron', m=(4.6, 3.2), hi=1, neutral=0.25, flatten=0.5, relief=0.018, grid=(61, -1)),
     'chippedPaint': dict(src='rusty_metal_04', m=(2.0, 2.0), hi=1, paint=dict(light=(0.29, 0.4)), flatten=0.4, relief=0.002),
-    'metal': dict(src='blue_metal_plate', m=(2.5, 2.5), hi=1, paint=dict(ref='mode', soft=0.2), flatten=0.6, relief=0.002),
+    'metal': dict(src='blue_metal_plate', m=(2.5, 2.5), hi=1, paint=dict(ref='mode', soft=0.2), flatten=1, calm=1, patch=0.02, relief=0.002, grid=(0, -1)),
     # The rest: 1K.
     'peelingPlaster': dict(src='white_rough_plaster', m=(1.5, 1.5), paint=dict(light=(0.58, 0.7)), flatten=0.4, relief=0.006, ao='height'),
     'stucco': dict(src='white_stucco_02', m=(1.8, 1.8), flatten=0.6, relief=0.006),

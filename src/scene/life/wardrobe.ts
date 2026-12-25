@@ -1,22 +1,29 @@
 import { cadenceOf, CAST, type Crowd, G, Hold, paceOf } from '../../engine';
 import { Rng } from '../../model';
 import { type Act, clipFor, strolling } from './acting';
-import { carriesBrolly, castFor, caught, coatOf, type Colours, coloursOf, dress, keysOf, type Look, outfit } from './cast';
+import { carriesBrolly, castFor, caught, coatOf, type Colours, coloursOf, dress, exchanged, gearOf, keysOf, lightened, type Look, outfit } from './cast';
+import type { Keys } from './lookalikes';
 import { fitting, hands, type Manner, MANNERS, PUSHING } from './manners';
 import { Pose } from './pavement';
 import type { Tailor, Throng } from './throng';
 
-/** Clothes that change with the weather are looked at this many people a frame. */
+/** Clothes that change with the weather are looked at this many people a frame, for so many milliseconds at most. */
 const PER_FRAME = 90;
+const BRIEF = 0.3;
 /** Nobody changes clothes closer to the camera than this. */
 const PRIVACY = 22;
-const GOLDEN = 0.6180339887;
+/** Strangers there are: by whether they wear a hat or a coat (see castFor), and of each of these. */
+const HABITS = 48;
+const EACH = 96;
 /** Nobody stands like somebody else closer than this, in metres. */
 const APART = 6;
 /** Share of people who push a cart. */
 const CARTS = 0.012;
+/** Colours and kinds tried for a bag before it is left at home. */
+const SHOPS = 10;
 
-interface Person {
+/** Somebody who may step out. */
+interface Stranger {
   look: Look;
   seed: number;
   colours: Colours;
@@ -24,6 +31,10 @@ interface Person {
   flees: boolean;
   /** What their hands do while they walk. */
   stroll: Manner;
+  keys: Keys;
+}
+
+interface Person extends Omit<Stranger, 'keys'> {
   rainy: boolean;
   /** Where they stand, or -1, and at which post. */
   pose: number;
@@ -36,6 +47,9 @@ interface Person {
 export class Wardrobe implements Tailor {
   throng!: Throng;
   private readonly people: Person[] = [];
+  /** Those who are out in dry weather and in rain, made when first met, and who was met last. */
+  private readonly strangers: [Stranger[], Stranger[]] = [[], []];
+  private guest!: Stranger;
   /** How people stand, by post. */
   private readonly stances = new Map<number, Manner>();
   private turn = 0;
@@ -43,11 +57,33 @@ export class Wardrobe implements Tailor {
   constructor(private readonly crowd: Crowd) {}
 
   meet(i: number, who: number): void {
-    this.remember(i, (this.people[i] = this.create(who, i)));
+    const k = (i % HABITS) * EACH + (who % EACH);
+    this.guest = this.strangers[raining() ? 1 : 0][k] ??= this.create(k);
+    this.throng.alike.know(i, this.guest.keys);
   }
 
-  enrol(i: number): void {
-    const p = this.people[i]!;
+  stay(i: number): void {
+    this.remember(i, this.people[i]!);
+  }
+
+  enrol(i: number, x: number, z: number): void {
+    const { keys: _, ...guest } = this.guest;
+    const p = (this.people[i] = { ...guest, rainy: raining(), pose: -1, turn: 0, takes: null });
+    const { alike } = this.throng;
+    // The same bag is not seen twice: they have it in another colour, or another, or none, unless they would look like others without it.
+    for (let k = 0; k < SHOPS && alike.sameBags(i, x, z); k++) {
+      const r = new Rng(Math.floor(p.seed * 1e9) + k);
+      if (k > 1) p.look = exchanged(p.look, r);
+      p.colours = { ...p.colours, gear: gearOf(p.look, r) };
+      this.remember(i, p);
+    }
+    if (alike.sameBags(i, x, z)) {
+      const clash = (): number => alike.clash(i, x, z, this.crowd.walkers.seen) + 4 * alike.sameBags(i, x, z);
+      const [ill, look] = [clash(), lightened(p.look)];
+      this.remember(i, { ...p, look });
+      if (clash() > ill) this.remember(i, p);
+      else p.look = look;
+    }
     dress(this.crowd, CAST + i, p.colours);
     this.clothe(i, p);
   }
@@ -76,7 +112,8 @@ export class Wardrobe implements Tailor {
   /** Umbrellas go up and hoods come off, a few at a time and out of sight. */
   update(eye: { x: number; z: number }): void {
     const { walkers: w } = this.crowd;
-    for (let k = 0; k < PER_FRAME && w.high; k++) {
+    const until = performance.now() + BRIEF;
+    for (let k = 0; k < PER_FRAME && w.high && performance.now() < until; k++) {
       const i = (this.turn = (this.turn + 1) % w.high);
       if (w.seen[i]! < 2 || Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) > PRIVACY) this.suit(i, w.seen[i]! < 2);
     }
@@ -100,12 +137,13 @@ export class Wardrobe implements Tailor {
     this.clothe(i, p);
   }
 
-  private create(who: number, i: number): Person {
+  private create(k: number): Stranger {
     const { avatars } = this.crowd;
-    const r = new Rng(who * 2654435 + 17);
-    const [seed, look] = [r.next(), castFor(avatars, 'walker', r.next(), raining(), (i * GOLDEN) % 1)];
+    const r = new Rng(k * 2654435 + 17);
+    const [seed, look] = [r.next(), castFor(avatars, 'walker', r.next(), raining(), (Math.floor(k / EACH) + 0.5) / HABITS)];
     const pushes = !look.wears.length && look.stoop < 0.5 && r.chance(CARTS * 3);
-    return { look, seed, colours: coloursOf(avatars[look.avatar]!, look, seed, null), flees: caught(look) && r.chance(0.65), stroll: pushes ? PUSHING : strolling(look, seed), rainy: raining(), pose: -1, turn: 0, takes: null };
+    const colours = coloursOf(avatars[look.avatar]!, look, seed, null);
+    return { look, seed, colours, flees: caught(look) && r.chance(0.65), stroll: pushes ? PUSHING : strolling(look, seed), keys: keysOf(avatars[look.avatar]!, look, colours, raining()) };
   }
 
   private remember(i: number, { look, colours, rainy }: Person): void {

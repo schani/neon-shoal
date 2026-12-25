@@ -47,7 +47,7 @@ export function stall(s: Stage, seed: number, index: number): void {
     w.pop();
   }
   w.stream('detail').surface(Mat.fabric, 0x8f866f, { wear: 0.6 });
-  for (const [i, x] of [-HALF, HALF].entries()) w.tube([[x, front + 0.04, DEEP + 0.02], [x + (i ? 0.45 : -0.45), 0.02, DEEP + 0.62]], 0.006, 3);
+  for (const [i, x] of [-HALF, HALF].entries()) w.tube([[x, front + 0.04, DEEP + 0.02], [x + (i ? 0.06 : -0.06), 0.02, DEEP + 0.16]], 0.006, 3);
 
   trade(s, pick);
 

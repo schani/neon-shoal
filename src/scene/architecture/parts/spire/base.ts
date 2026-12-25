@@ -3,8 +3,11 @@ import { tubeLight } from '../common';
 import { choose } from '../common/variety';
 import { type Scheme, wallRnd } from './design';
 import { entrance } from './form';
-import { doorLamp, lineColor, nameWall, screen, seat, SEATS, tallScreen } from './frontage';
+import { doorLamp, nameWall, screen, seat, SEATS, tallScreen } from './frontage';
+import { dress, lineColor } from './gear';
+import { desk, lifts } from './lobby';
 import { body, cast, COOL, dark, lit, metal, stone } from './look';
+import { exhibit } from './showcase';
 import { type Bay, between, type Family, type Front, glazing, modules } from './shaft';
 import { bar, belt, boss, cheek, course, louvres, pier, pierced, rib, roomDepth, shelf, washed } from './solids';
 
@@ -21,12 +24,17 @@ const FULL: readonly Kind[] = ['hall', 'foyer', 'glass', 'show'];
 /** What the upper half of a base two storeys high shows above anything but a hall. */
 const UPPER = ['screen', 'band', 'slots'] as const;
 
+/** A street runs along this wall. */
+function onStreet({ c }: Front): boolean {
+  const out = c.town.neighbor(c.cell, c.wall.edge);
+  return c.town.has(out, 0) && !c.town.has(out, 1);
+}
+
 function kindOf(f: Front): Kind {
   const { c, t } = f;
   const e = c.wall.edge;
   if (entrance(c.town, c.cell, t.floors >= 5) === e) return 'hall';
-  const out = c.town.neighbor(c.cell, e);
-  const street = c.town.has(out, 0) && !c.town.has(out, 1);
+  const street = onStreet(f);
   const r = c.frnd(e, 419);
   if (street && c.w > 3.6 && r < 0.16) return r < 0.08 ? 'dock' : 'ramp';
   const kind = choose(street ? FRONTS : KINDS, c.frnd(e, 420));
@@ -95,6 +103,7 @@ function baseWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
     w.surface(Mat.stonePaving, 0x5c6064, { wear: 0.5 });
     shelf(w, x0, x1, 0.02, -deep, out, true);
     w.rect(x0, -0.06, x1, 0.02, out);
+    if (onStreet(f)) dress(w, f, x0, x1, tall ? h : h - beam(f), out, kindOf(f) === 'hall');
   }
   const y = h - beam(f);
   if (top) {
@@ -115,9 +124,9 @@ function pillar(w: MeshWriter, f: Front, { what, x0, x1, y1 }: Bay, upper: boole
   const [m, r, z] = [(x0 + x1) / 2, (x1 - x0) / 2, -0.3];
   const { k } = f;
   if (what === 'round') {
-    stone(w, k).cylinder(m, 0, z, y1, r, r, 18, 'none');
-    if (!upper) w.surface(Mat.polishedStone, 0x2c2f32, { wear: 0.6 }).cylinder(m, 0, z, 0.22, r + 0.05, r + 0.05, 18, 'top');
-    if (top) body(w, k).cylinder(m, y1 - 0.12, z, y1, r, r * 1.7, 18, 'none');
+    stone(w, k).cylinder(m, 0, z, y1, r, r, 12, 'none');
+    if (!upper) w.surface(Mat.polishedStone, 0x2c2f32, { wear: 0.6 }).cylinder(m, 0, z, 0.22, r + 0.05, r + 0.05, 12, 'top');
+    if (top) body(w, k).cylinder(m, y1 - 0.12, z, y1, r, r * 1.7, 12, 'none');
   } else if (what === 'steel') {
     metal(w, k).box(m - r, 0, z + r - 0.035, m + r, y1, z + r, 'tb').box(m - r, 0, z - r, m + r, y1, z - r + 0.035, 'tb').box(m - 0.02, 0, z - r, m + 0.02, y1, z + r, 'tbfk');
     if (!upper) w.surface(Mat.steel, 0x6a6e70, { wear: 0.7 }).box(m - r - 0.08, 0.02, z - r - 0.08, m + r + 0.08, 0.06, z + r + 0.08, 'b');
@@ -154,6 +163,8 @@ function canopy(w: MeshWriter, f: Front, { x0, x1, y0, y1 }: Bay, z0: number): v
     body(w, k);
     w.quad([x0, y0 - 0.12, z0], [x1, y0 - 0.12, z0], [x1, y0 + 0.02, z1], [x0, y0 + 0.02, z1]);
     w.box(x0, y0 + 0.02, z0, x1, y1 + 0.2, z1, 'kb');
+    // Drip groove behind the nose.
+    shelf(dark(w), x0 + 0.06, x1 - 0.06, y0 + 0.002, z1 - 0.12, z1 - 0.08, false);
   } else {
     w.stream('holo').surface(Mat.glass, 0x18201f, { glow: 0 }).quad([x0, y0 + 0.16, z1], [x1, y0 + 0.16, z1], [x1, y0 + 0.24, z0], [x0, y0 + 0.24, z0]).stream('core');
     metal(w, k);
@@ -161,10 +172,12 @@ function canopy(w: MeshWriter, f: Front, { x0, x1, y0, y1 }: Bay, z0: number): v
     for (let i = 0; i <= n; i++) w.box(x0 + (wide * i) / n - 0.02, y0, z0, x0 + (wide * i) / n + 0.02, y0 + 0.15, z1 + 0.05, 'k');
   }
   const n = modules(x0, x1, 0.85);
+  // The underside of the hood rises towards the street.
+  const under = kind === 1 ? y0 - 0.13 + (0.14 * (z1 * 0.45 - z0)) / (z1 - z0) : y0;
   lit(w, d.b.rnd(148) < 0.6 ? 0xffdcae : COOL, 0.7);
   for (let i = 0; i < n; i++) {
     const x = x0 + (wide * (i + 0.5)) / n;
-    if (c.crnd(460 + i) > 0.12) shelf(w, x - 0.045, x + 0.045, y0 - 0.006, z1 * 0.45 - 0.045, z1 * 0.45 + 0.045, false);
+    if (c.crnd(460 + i) > 0.12) shelf(w, x - 0.045, x + 0.045, under - 0.006, z1 * 0.45 - 0.045, z1 * 0.45 + 0.045, false);
   }
   w.light('spot', (x0 + x1) / 2, y0 - 0.05, z1 * 0.45, { color: d.b.rnd(148) < 0.6 ? 0xffdcae : COOL, power: 620, angle: 1.1, w: 0.5, shadow: 0.8, dir: [0, -1, 0.1] });
 }
@@ -174,9 +187,7 @@ type Build = (w: MeshWriter, f: Front, x0: number, x1: number, y1: number, z: nu
 /** Lamps let into the underside of the beam: a line along the wall, or a row of small ones. */
 function soffit(w: MeshWriter, f: Front, x0: number, x1: number, y: number, deep: number, upper: boolean): void {
   const { c } = f;
-  const out = c.town.neighbor(c.cell, c.wall.edge);
-  const street = c.town.has(out, 0) && !c.town.has(out, 1);
-  if (!street || c.frnd(c.wall.edge, 421) > 0.92) return;
+  if (!onStreet(f) || c.frnd(c.wall.edge, 421) > 0.92) return;
   if (f.d.b.rnd(150) < 0.55) {
     const [color, z] = [lineColor(f), 0.62 - deep];
     lit(w, color, 0.62);
@@ -210,7 +221,7 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
   const color = c.crnd(432) < 0.6 ? 0xffc98e : 0xe4ebf2;
   const power = grazed ? 0.15 : 0.17;
   // How much of the bright wall a point sees, by its distance from it.
-  const spill = (d: number) => power * 0.62 * Math.sqrt(1 - d / Math.hypot(d, 1.7));
+  const spill = (d: number) => power * 0.8 * Math.sqrt(1 - d / Math.hypot(d, 1.7));
   const from = (x: number, zz: number) => spill(side === 0 ? zz - back : side === 1 ? x - x0 : x1 - x);
   const at = (y: number) => (y - y0) / full;
   const [v0, v1] = [at(0), at(y1)];
@@ -219,7 +230,7 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
     const m = Math.max(2, Math.round(length / 1.1));
     if (on && grazed) {
       // Lamps in the slot throw scallops that melt together further down.
-      washed(w0, Mat.plaster, color, m * 4, tall ? 7 : 9, a, n, (u, v) => {
+      washed(w0, Mat.plaster, color, m * 3, tall ? 6 : 8, a, n, (u, v) => {
         const d = 1 - (v0 + (v1 - v0) * v);
         const scallop = 1 - (0.5 - 0.5 * Math.cos(u * m * Math.PI * 2 + Math.PI)) * 0.55 * Math.exp(-d * 5);
         return (0.07 + 0.26 * Math.exp(-d * full * 0.5)) * scallop;
@@ -244,10 +255,14 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
     lit(w, color, 0.62);
     for (const u of [0.2, 0.5, 0.8]) shelf(w, x0 + wide * u - 0.04, x0 + wide * u + 0.04, y1 - 0.012, z - depth * 0.4 - 0.04, z - depth * 0.4 + 0.04, false);
   }
+  // Steel doors against the bright wall, or in its light.
+  const lift = side === 0 ? 0.12 : from(m, back);
   if (!upper && !doors) {
     // The way to the lifts: a row of gates, some of them open.
     const dz = back + depth * 0.42;
     const n = Math.max(2, Math.round((wide - 0.6) / 0.85));
+    lifts(w, f, x0 + 0.2, x1 - 0.2, back, lift);
+    if (c.crnd(451) < 0.6) w.anchor('guard', x0 + wide * (0.2 + 0.6 * seed), 0, z - 0.5);
     for (let i = 0; i <= n; i++) {
       const x = x0 + 0.3 + ((wide - 0.6) * i) / n;
       w.surface(Mat.steel, 0x7c8286, { wear: 0.2 }).box(x - 0.08, 0.02, dz - 0.5, x + 0.08, 0.96, dz + 0.5, 'bk');
@@ -256,15 +271,13 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
       if (i < n) w.stream('holo').surface(Mat.glass, 0x1a2224, { glow: 0 }).rect(x + 0.08, 0.2, x + 0.08 + ((wide - 0.6) / n - 0.16) * (open ? 0.25 : 1), 1.15, dz).stream('core');
     }
   } else if (!upper) {
-    // Desk, seen against the light.
     const dx = m + (seed * 7 % 1 - 0.5) * (wide - 2.4) * 0.6;
     const dz = back + Math.min(1.15, depth * 0.45);
-    w.surface(Mat.polishedStone, 0x2a2c2e, { wear: 0.2 }).box(dx - 0.95, 0.02, dz - 0.3, dx + 0.95, 1.08, dz + 0.3, 'b');
-    w.surface(Mat.steel, 0x9aa0a4, { wear: 0.2 }).box(dx - 1, 1.08, dz - 0.35, dx + 1, 1.12, dz + 0.35, '');
-    // The guard behind it, or a doorman on the steps.
-    const post = c.crnd(451);
-    if (post < 0.5 && dz - 0.75 > back) w.anchor('stall', dx, 0.02, dz - 0.6);
-    else if (post < 0.85) w.anchor('stall', m + (post < 0.67 ? -1.15 : 1.15), 0.02, Math.min(-0.15, z + 0.7));
+    desk(w, f, dx, dz, back, side === 0);
+    const behind = dz - 0.3 - back;
+    if (behind > 0.42) w.anchor('guard', dx + 0.3 * (seed - 0.5), 0, back + behind / 2);
+    lifts(w, f, x0 + 0.1, dx - 1.05, back, lift, 2);
+    lifts(w, f, dx + 1.05, x1 - 0.1, back, lift, 2);
     if (depth > 2.2) {
       // Security gates.
       const gx = dx < m ? dx + 1.7 : dx - 1.7;
@@ -296,7 +309,9 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
     w.stream('detail').surface(Mat.steel, 0xb8bcc0, { wear: 0.2 });
     for (const s of [-0.1, 0.1]) w.box(dm + s - 0.012, 0.85, z + 0.07, dm + s + 0.012, 1.55, z + 0.095, 'b');
     w.stream('core').anchor('door', dm, 0, 0.7);
-    if (wide > 3.6) stele(w, f, dm + (c.crnd(434) < 0.5 ? -1 : 1) * Math.min(wide / 2 - 0.35, 1.3 + 0.5 * c.crnd(435)), z + 0.42);
+    const beside = c.crnd(434) < 0.5 ? -1 : 1;
+    if (wide > 3.6) stele(w, f, dm + beside * Math.min(wide / 2 - 0.35, 1.3 + 0.5 * c.crnd(435)), z + 0.42);
+    if (c.crnd(451) < 0.5) w.anchor('guard', dm - beside * Math.min(wide / 2 - 0.3, 1.1 + 0.3 * c.crnd(435)), 0, 0.22);
   }
   w.stream('holo').surface(Mat.glass, 0x0c1012, { glow: 0 }).rect(x0, 0, x1, y1, z + 0.01).stream('core');
   if (upper) return;
@@ -448,7 +463,7 @@ const ramp: Build = (w, f, x0, x1, y1, z) => {
   w.anchor('door', m, 0, 0.7);
 };
 
-/** Showcases let into the stone: a steel frame, a lamp behind its head, mostly nothing on show. */
+/** Showcases let into the stone: a steel frame, a lamp behind its head. */
 const vitrine: Build = (w, f, x0, x1, y1, z) => {
   const { c, k } = f;
   const e = c.wall.edge;
@@ -466,12 +481,13 @@ const vitrine: Build = (w, f, x0, x1, y1, z) => {
     }
     pierced(w, a, 0, b, y1, [l, lo, r, hi], face, 0.42);
     const mood = c.frnd(e, 470 + i);
-    if (mood < 0.3) w.surface(Mat.shutter, 0x6d7274, { wear: 0.6, seed: mood }).rect(l, lo, r, hi, face - 0.1);
+    if (mood < 0.22) w.surface(Mat.shutter, 0x6d7274, { wear: 0.6, seed: mood }).rect(l, lo, r, hi, face - 0.1);
     else {
       const [color, on] = [mood < 0.65 ? 0xffd9a8 : COOL, mood < 0.86 ? 1 : 0.08];
       washed(w, Mat.plaster, color, 2, 5, (u, v) => [l + (r - l) * u, lo + (hi - lo) * v, face - 0.42], [0, 0, 1], (_, v) => on * (0.04 + 0.2 * v * v), [r - l, hi - lo]);
-      if (mood > 0.5) w.surface(Mat.polishedStone, 0x2a2c2e, { wear: 0.2 }).box((l + r) / 2 - 0.16, lo, face - 0.38, (l + r) / 2 + 0.16, lo + 0.5, face - 0.12, 'kb');
+      exhibit(w, l, r, lo, hi, face - 0.42, c.frnd(e, 490 + i));
       w.stream('holo').surface(Mat.glass, 0x0c1012, { glow: 0 }).rect(l, lo, r, hi, face - 0.06).stream('core');
+      if (on === 1) w.light('spot', (l + r) / 2, hi - 0.04, face - 0.1, { color, power: 60, angle: 0.8, w: 0.2, range: 3, dir: [0, -1, -0.15] });
       if (on === 1 && i === n >> 1) w.light('rect', (l + r) / 2, (lo + hi) / 2, face + 0.05, { color, power: 36, w: r - l, h: hi - lo, shadow: 0.6 });
     }
     metal(w, k).box(l - 0.03, hi, face - 0.02, r + 0.03, hi + 0.05, face + 0.05, 'k').box(l - 0.03, lo - 0.05, face - 0.02, r + 0.03, lo, face + 0.06, 'k');

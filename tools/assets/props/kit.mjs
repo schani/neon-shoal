@@ -45,7 +45,8 @@ const SURFACES = {
 };
 export const SCANS = Object.values(SURFACES).flatMap((s) => s.scan ?? []);
 
-function surface(raw, name) {
+/** Material of one of these surfaces, as `material` gives for a scan. */
+export function surface(raw, name) {
   const s = SURFACES[name];
   const at = (dir, names) => Object.fromEntries(Object.entries(names).map(([k, f]) => [k, join(raw, '..', dir, f)]).filter(([, f]) => existsSync(f)));
   const scan = s.scan && at(`kit/${s.scan}`, Object.fromEntries(['color', 'normal', 'arm', 'rough', 'metal', 'ao', 'alpha'].map((k) => [k, `${k}.jpg`])));
@@ -60,6 +61,9 @@ function surface(raw, name) {
   };
 }
 
+/** Where the picture of the palette shows a colour. */
+export const middle = (cell) => [((cell % 8) + 0.5) / 8, (Math.floor(cell / 8) + 0.5) / 8];
+
 /** Parts for build.mjs from a list of [surface or '#palette colour', shape, crease in degrees]. */
 export const dress = (raw, list) =>
   list.map(([name, shape, crease]) => {
@@ -67,6 +71,6 @@ export const dress = (raw, list) =>
     if (name[0] === '#' && cell < 0) throw new Error(`no colour ${name}`);
     const s = cell < 0 ? name : 'palette';
     const part = finish(shape, SURFACES[s].tile ?? 1, crease);
-    if (cell >= 0) for (let k = 0; k < part.uv.length; k += 2) part.uv.set([((cell % 8) + 0.5) / 8, (Math.floor(cell / 8) + 0.5) / 8], k);
+    if (cell >= 0) for (let k = 0; k < part.uv.length; k += 2) part.uv.set(middle(cell), k);
     return { ...part, ...(shape.bend && { bend: Float32Array.from(part.index, (_, k) => shape.bend(part.position[k * 3], part.position[k * 3 + 1], part.position[k * 3 + 2])) }), material: surface(raw, s) };
   });

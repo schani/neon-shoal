@@ -58,7 +58,7 @@ function fill(w: MeshWriter, c: WallCtx, k: Look, q: Path, o: Unit, r: Rnd): voi
   w.stream('core');
   switch (o.fill) {
     case 'bricked':
-      w.surface(r(1) < 0.5 ? Mat.brick : r(1) < 0.75 ? Mat.concrete : k.body, r(1) < 0.5 ? 0x8d6a58 : r(1) < 0.75 ? 0x8d8a82 : shade(k.wall, 0.1), { wear: 0.8 });
+      w.surface(r(1) < 0.5 ? Mat.brick : r(1) < 0.75 ? Mat.concrete : k.body, r(1) < 0.5 ? 0x8d6a58 : r(1) < 0.75 ? 0x8d8a82 : shade(k.wall, r(9) < 0.4 ? 0.14 : -0.3), { wear: 0.8 });
       sheetAlongMetres(w, q, y0, y1, d);
       break;
     case 'boarded':
@@ -289,7 +289,7 @@ export function storey(w: MeshWriter, c: WallCtx, p: Path): void {
   s.balconies.forEach((o, i) => balcony(w, c, k, p, o, at(20 + i)));
   s.bows.forEach((o, i) => bow(w, c, k, o, at(30 + i)));
   for (const f of s.features) feature(w, c, k, f);
-  for (const o of s.scraps) scrap(w, k, o, at(40)(1), s.brow?.y ?? h);
+  s.scraps.forEach((o, i) => scrap(w, k, o, at(40 + i)(1), s.brow?.y ?? h));
   for (const o of units) for (const v of o.acts) act(w, c, k, o, v);
   for (const m of s.marks) stain(w, m);
   weather(w, c, k, units, a, b, 0, s.brow ? s.brow.y : h);

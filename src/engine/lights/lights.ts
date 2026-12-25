@@ -187,8 +187,8 @@ export class Lights {
   }
 
   /** A lamp more or less is not seen from afar. */
-  private count(position: N, most: N): N {
-    return most.mul(float(FULL).div(position.distance(cameraPosition)).clamp(0.4, 1));
+  private count(away: N, most: N): N {
+    return most.mul(float(FULL).div(away).clamp(0.4, 1));
   }
 
   /** Shader: everything lamps do to a surface, on the spot. */
@@ -196,16 +196,16 @@ export class Lights {
     const rough: N = float(s.rough).toVar();
     const m: N = (surfaceLamps as N)(
       s.position, s.normal, s.view, rough, s.f0, (float as N)(s.soft ?? 0), (float as N)(s.open ?? 1).mul(2).sub(1), (float as N)(s.mirror ?? 1),
-      ...lobe(rough, s.normal, s.view), vec3(clock, this.count(s.position, this.most.min(FEW))), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map),
+      ...lobe(rough, s.normal, s.view), vec3(clock, this.count(s.position.distance(cameraPosition), this.most.min(FEW))), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map),
     ).toVar();
     const column = (i: number): N => m.element(uint(i));
     return { diffuse: column(0), specular: column(1), through: column(2) };
   }
 
-  /** Shader: the lamps at one point of the picture, see `gatherLamps`. */
-  gather(s: { position: N; normal: N; view: N; rough: N; matter: N; noise: N }, back: N): N {
+  /** Shader: the lamps at one point of the picture, `away` metres from the eye, see `gatherLamps`. */
+  gather(s: { position: N; away: N; normal: N; view: N; rough: N; matter: N; gloss: N; noise: N }, back: N): N {
     return (gatherLamps as N)(
-      s.position, s.normal, s.view, s.rough, s.matter, back, vec3(clock, this.count(s.position, this.most).add(s.noise.x)), s.noise, this.taps,
+      s.position, s.normal, s.view, s.rough, s.matter, s.gloss, back, vec3(clock, this.count(s.away, this.most).add(s.noise.x)), s.noise, this.taps,
       this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map),
     );
   }
@@ -213,7 +213,7 @@ export class Lights {
   /** Shader: light of the gathered lamps from a pixel of the full picture towards the eye, see `shineLamps`. */
   shine(at: { pixel: N; shift: N; depth: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; surface: N }, g: Gathered): N {
     return (shineLamps as N)(
-      at.pixel, at.shift, at.depth, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, ...lobe(at.rough, at.normal, at.view), clock, at.noise,
+      at.pixel, at.shift, at.depth, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, clock, at.noise,
       g.fill, g.flow, g.picks, g.mirrors, at.surface, this.lamps,
     );
   }
@@ -223,9 +223,9 @@ export class Lights {
     return bounceLamps(position, normal, vec3(clock, 99), this.lamps, this.cells, texture(this.veils.atlas));
   }
 
-  /** Shader: light a grain of air at `position` sends along `ray` back to the eye, averaged over `size` metres. */
-  air(position: N, ray: N, size: N): N {
-    return airLamps(position, ray, size, vec3(clock, this.most.min(8)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
+  /** Shader: light a grain of air at `position` sends along `ray` back to the eye, averaged over `size` metres, from the strongest lamps there. */
+  air(position: N, ray: N, size: N, lamps = 8): N {
+    return airLamps(position, ray, size, vec3(clock, this.most.min(lamps)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
   }
 
   private take(l: Light): void {

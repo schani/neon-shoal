@@ -5,20 +5,23 @@ import { FLAKE_ROUGH, FLAKES } from './light';
 
 /** Rougher surfaces than this show one highlight for all lamps together. */
 const SMOOTH = 0.6;
+/** Share of the light so far below which the shadow of a lamp has a hard edge. */
+const FAINT = 0.1;
 
 /**
  * Lamps at one point of the picture. Columns:
  * diffuse irradiance / π, the strongest unmapped lamp's share of it · its flow: the sum of all directions it comes from, by luminance ·
- * the three lamps with the strongest highlights, as id + how much of them arrives (-1 none) · direction to that strongest lamp.
- * `back`: colour of light that passes through the surface.
+ * the three lamps with the strongest highlights, as id + how much of them arrives (-1 none), of which people show all and walls two · direction to that strongest lamp.
+ * `back`: colour of light that passes through the surface. `gloss`: its F0 over the light it scatters; highlights that make no difference beside that are left out.
  */
 export const gatherLamps = wgslFn(
   /* wgsl */ `
-fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, back: vec3f, clock: vec3f, noise: vec2f, taps: u32, ${BUFFERS}, ${SHADOWS}) -> mat4x4f {
+fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, gloss: f32, back: vec3f, clock: vec3f, noise: vec2f, taps: u32, ${BUFFERS}, ${SHADOWS}) -> mat4x4f {
   const L = vec3f(0.3, 0.6, 0.1);
   var s: LampSurface; s.N = N; s.V = V; let kind = lampKind(matter); let body = kind.x > 0u; let hair = kind.x == ${KIND.hair}u;
   // The edge of the light on a body is drawn with the flow. Only an umbrella or a bag is thin enough to let light through.
   let soft = select(lampSoft(kind), 0.0, body); s.soft = select(soft, kind.y * smoothstep(0.5, 0.8, kind.y), kind.x == ${KIND.cloth}u); let fine = rough * select(1.0, ${OIL}, kind.x == ${KIND.skin}u); s.rough = max(fine, 0.12);
+  let least = select(0.02 / gloss, 0.0, hair);
   var hue = vec3f(0); var total = 0.0; var flow = vec3f(0); var key = vec4f(0); var picks = vec3f(-1); var best = vec3f(0);
   var list = lampList(cells, P, clock.z); let n = lampTotal(list);
   for (var i = 0u; i < n; i++) {
@@ -45,12 +48,13 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, back: vec3
     }
     let bright = dot(b.rgb, L) * gain; var shine = 0.0;
     if (hair) { shine = bright * full; } else if ((body || fine < ${(SMOOTH + 0.02).toFixed(2)}) && nl > -size / d && lampCatches(s, v / d, size / d)) { let k = lampLobe(s, v, d, size); shine = bright * full * (k.x + 25.0 * k.y); }
-    if (bright * (here + through + select(0.0, 0.3 * full, body)) < 0.02 * total && shine <= best.z) { continue; }
+    if (bright * (here + through + select(0.0, 0.3 * full, body)) < 0.02 * total && shine <= max(select(best.y, best.z, body), (gloss * best.x + total) * least)) { continue; }
     let e = (*lamps)[at + 5u];
     var lit = 1.0; var mapped = 0.0;
     if (slot >= 0) {
-      let m = lampShadow(map, mapS, lamps, u32(slot), P, N, nl, clamp(size * 2.0, 0.12, 0.9), noise, taps);
-      lit = m.x; mapped = fade * m.y;
+      // One lamp among many needs no soft edge.
+      if (bright * here < ${FAINT} * total && shine <= best.x) { let m = lampSeen(map, mapS, lamps, u32(slot), P + N * 0.04); lit = max(m, 0.0); mapped = select(0.0, fade, m >= 0.0); }
+      else { let m = lampShadow(map, mapS, lamps, u32(slot), P, N, nl, clamp(size * 2.0, 0.12, 0.9), noise, taps); lit = m.x; mapped = fade * m.y; }
     }
     if (mapped < 1.0) { lit = mix(max(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), 1.0 - smoothstep(${(INDOORS - 0.6).toFixed(1)}, ${INDOORS.toFixed(1)}, d)), lit, mapped); }
     if (lit <= 0.0) { continue; }
@@ -63,6 +67,7 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, back: vec3
     else if (shine > best.y) { best = vec3f(best.x, shine, best.y); picks = vec3f(picks.x, pick, picks.y); }
     else if (shine > best.z) { best.z = shine; picks.z = pick; }
   }
+  let small = (gloss * best.x + total) * least; picks = select(picks, vec3f(-1), best <= vec3f(small));
   // Never quite dark, so that a bump turned towards the lamps still knows their colour.
   let fill = hue * (max(total, length(flow) * 0.01) / max(dot(hue, L), 1e-6));
   return mat4x4f(vec4f(fill, key.w / max(total, 1e-6)), vec4f(flow, 0), vec4f(picks, 0), vec4f(key.xyz, 0));
@@ -94,7 +99,7 @@ fn halfTexel(i: u32, pixel: vec2i, shift: vec2i, z: f32, N: vec3f, depths: textu
  */
 export const shineLamps = wgslFn(
   /* wgsl */ `
-fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, rough: f32, paint: vec3f, tilt: f32, matter: vec4f, ltc: vec4f, lobe: vec4f, clock: vec2f, noise: f32,
+fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, rough: f32, paint: vec3f, tilt: f32, matter: vec4f, clock: vec2f, noise: f32,
   fill: texture_2d<f32>, flow: texture_2d<f32>, picks: texture_2d<f32>, mirrors: texture_2d<f32>, surface: texture_2d<f32>, lamps: ptr<storage, array<vec4f>, read>) -> mat4x4f {
   const L = vec3f(0.3, 0.6, 0.1);
   let metal = max(matter.x * 2.0 - 1.0, 0.0); let albedo = paint * paint; let f0 = mix(vec3f(select(matter.x * 0.32, 0.04, metal > 0.0)), albedo, metal);
@@ -117,33 +122,31 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
     let reach = bodyReach(select(vec3f(0), vec3f(1, 0.36, 0.2) * kind.y, skin), soft + hair * 0.5);
     diffuse = hue * ((pure * bodyEdge(nr, reach) + max(nl - pure * max(nr, 0.0), 0.0)) * clamp(abs(nr) + reach.x + open, 0.0, 1.0));
   }
-  var s: LampSurface; s.N = N; s.V = V; s.rough = rough; s.soft = 0.0; s.micro = open; s.ltc = ltc; s.lobe = vec2f(lobe.x - lobe.y, lobe.y); s.analytic = 1.0;
+  var s: LampSurface; s.N = N; s.V = V; s.rough = rough; s.soft = 0.0; s.micro = open; s.analytic = 1.0;
   // The edge of a sleeve shines most in the lamps behind it, which the sum of all directions hides.
   let blunt = select(select(smoothstep(${(SMOOTH - 0.15).toFixed(2)}, ${SMOOTH.toFixed(2)}, rough), 0.0, body), 1.0, hair > 0.0); let seem = lampTrue(1.0, max(rough, hair)); var spec = vec3f(0);
   if (blunt > 0.0 && nl > 0.0) {
     let k = lampLobe(s, D / strong, 1.0, 0.25);
     spec = hue * (f0 * k.x + k.y) * (strong * LAMP_PI * micro * blunt * seem);
   }
-  if (blunt < 1.0) {
-    let flat = V - N * dot(V, N); let fl = length(flat); s.T = select(lampBasis(N)[0], flat / max(fl, 1e-5), fl > 1e-3); s.B = -cross(N, s.T);
+  // What is seen on screen has the lamps in it.
+  let mirror = select(1.0 - seen.a * (1.0 - smoothstep(0.4, 0.52, rough)), 1.0, hair > 0.0);
+  if (blunt < 1.0 && mirror > 0.004) {
     let three = textureLoad(picks, chosen, 0).xyz; var sharp = vec3f(0);
-    for (var i = 0u; i < 3u; i++) {
+    for (var i = 0u; i < select(2u, 3u, body); i++) {
       if (three[i] < 0.0) { break; }
       let l = lampPick(lamps, three[i], P, clock); var k = vec2f(0);
       if (body) { if (skin) { k = lampSheen(s, l.v, l.d, l.size); } else { k = lampLobe(s, l.v, l.d, l.size); } k *= l.fall * lampMicro(s, dot(N, l.v) / l.d); }
-      else if (l.kind > 2.5) { k = lampTube(s, l.v, l.d, l.along, l.half.x, l.half.y).spec; }
-      else if (l.kind > 1.5) { k = lampRect(s, l.v, l.d, l.dir, l.along, l.half).spec; }
+      else if (l.kind > 1.5) { k = lampPanel(s, l.v, l.dir, l.along, l.half, l.kind > 2.5) * max(lampMicro(s, max(dot(N, l.v) / l.d, 0.0)), 0.3); }
       else { k = lampPoint(s, l.v, l.d, l.half.x).spec; }
       sharp += l.color * lampTrue(l.more, rough) * (f0 * k.x + k.y);
     }
     spec += sharp * (1.0 - blunt);
   }
-  // What is seen on screen has the lamps in it.
-  var mirror = 1.0 - seen.a * (1.0 - smoothstep(0.4, 0.52, rough));
   if (body) {
     let to = R / pure; let edge = pow(1.0 - clamp(dot(N, V), 1e-3, 1.0), 2.5);
     if (hair > 0.0) {
-      let turn = matter.w * 2.0 * LAMP_PI; let lift = tilt * 2.0 - 1.0; mirror = 1.0;
+      let turn = matter.w * 2.0 * LAMP_PI; let lift = tilt * 2.0 - 1.0;
       let along = lampFrame(N) * vec3f(vec2f(cos(turn), sin(turn)) * sqrt(max(1.0 - lift * lift, 0.0)), lift); let three = textureLoad(picks, chosen, 0).xyz; var locks = vec3f(0);
       for (var i = 0u; i < 3u; i++) {
         if (three[i] < 0.0) { break; }

@@ -1,4 +1,4 @@
-import { Mat, type MeshWriter, type PropName } from '../../../../engine';
+import { Mat, type MeshWriter, type Print, PRINTS, type PropName } from '../../../../engine';
 import type { Cluster } from './clutter';
 import { facing, queue } from './gather';
 import { face, LED, NEUTRAL, nits, tubeLight, TUNGSTEN } from './lamps';
@@ -11,6 +11,8 @@ const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length 
 
 const STONES = [0x4a4c4e, 0x6f6c66, 0x2f3234, 0x86827a] as const;
 const DARK = 0x24272a;
+/** The town as a map, and the mark of an information point. */
+const [MAP, INFO] = PRINTS.packs.filter((p) => p.kind === 'guide') as [Print, Print];
 
 /** Light hidden under an edge from x0 to x1; it shows on the paving. */
 function underglow(w: MeshWriter, x0: number, x1: number, y: number, z: number, color = NEUTRAL): void {
@@ -239,17 +241,11 @@ export function pylon(w: MeshWriter, r: Rnd): void {
   const [wide, h] = [0.3, 1.95 + r(0) * 0.3];
   w.stream('core').surface(Mat.metal, pick([DARK, 0x4c5358, 0x1f3040], r(1)), { wear: 0.35 }).bevelBox(-wide, 0, -0.07, wide, h, 0.07, 0.012);
   for (const e of [0, Math.PI]) {
-    w.push().rotate('y', e).surface(Mat.neon, r(2) < 0.6 ? 0xdfe9ff : 0xfff1de, { glow: 0.2 }).rect(-wide + 0.05, 1, wide - 0.05, h - 0.32, 0.073);
-    w.surface(Mat.plastic, 0x29323a);
-    // Streets, and where you are.
-    for (let i = 0; i < 4; i++) w.box(-wide + 0.07, 1.08 + i * 0.17 + r(3 + i) * 0.05, 0.073, wide - 0.07 - r(4 + i) * 0.2, 1.095 + i * 0.17 + r(3 + i) * 0.05, 0.076, 'klrtb');
-    for (let i = 0; i < 3; i++) w.box(-wide + 0.12 + i * 0.15 + r(8 + i) * 0.04, 1.04, 0.074, -wide + 0.135 + i * 0.15 + r(8 + i) * 0.04, h - 0.36, 0.077, 'klrtb');
-    w.surface(Mat.neon, 0xff5038, { glow: 0.45 }).box(-0.02 + r(12) * 0.1, 1.3, 0.074, 0.02 + r(12) * 0.1, 1.34, 0.079, 'k');
-    w.surface(Mat.neon, 0xffffff, { glow: 0.4 });
-    printLine(w, String(1 + Math.floor(r(13) * 28)), 0, h - 0.25, 0.17, 0.074);
+    w.push().rotate('y', e).surface(Mat.neon, r(2) < 0.6 ? 0xdfe9ff : 0xfff1de, { glow: 0.14 }).rect(-wide + 0.05, 1, wide - 0.05, h - 0.32, 0.073);
+    w.print(MAP, -0.25, 1, 0.25, 1.62, 0.073).print(INFO, -0.24, h - 0.22, 0.16, h - 0.073, 0.071);
     w.pop();
   }
-  w.light('rect', 0, 1.35, 0.12, { color: 0xdfe9ff, power: nits(0.2) * 0.8, w: 0.5, h: 0.7, range: 5, mode: 0 }).anchor('counter', 0, 0, 0.55);
+  w.light('rect', 0, 1.35, 0.12, { color: 0xdfe9ff, power: nits(0.14) * 0.8, w: 0.5, h: 0.7, range: 5, mode: 0 }).anchor('counter', 0, 0, 0.55);
 }
 
 /** Round stone bowl on a ring of light, clipped green in it. */

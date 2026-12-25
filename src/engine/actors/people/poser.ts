@@ -3,7 +3,7 @@ import { uniform } from 'three/tsl';
 import { G } from '../../globals';
 import { gpuDevice } from '../../materials/bake';
 import type { N } from '../../nodes';
-import type { PeopleAssets } from './assets';
+import type { Avatar, PeopleAssets, Range } from './assets';
 
 /** vec4 channels per person, see POSE_WGSL. */
 export const CHANNELS = 8;
@@ -24,14 +24,15 @@ export const holds = (right: number, left: number): number => right + left * 32;
 
 /** How far above the grip of an umbrella its rim is; see tools/assets/people/wardrobe.mjs. */
 const RIM = 0.61;
+const NECK = 4;
 
-const POSE_WGSL = /* wgsl */ `
+export const POSE_WGSL = /* wgsl */ `
 struct Frame { count: u32, bones: u32, moved: u32, frames: u32, time: f32, reach: f32, windX: f32, windZ: f32, now: u32, before: u32 }
 @group(0) @binding(0) var<uniform> F: Frame;
 @group(0) @binding(1) var<storage, read> motion: array<vec2u>;
 /** first frame, frames, leg length of the recorded body, spare */
 @group(0) @binding(2) var<storage, read> clips: array<vec4f>;
-/** Per avatar and bone: offset from the parent, joint at rest, rotation at rest. */
+/** Per avatar and bone: offset from the parent and its number, joint at rest and, for the first few, a measure of the body (see restOf), rotation at rest. */
 @group(0) @binding(3) var<storage, read> rest: array<vec4f>;
 /**
  * 0 x y z yaw · 1 size, girth, seed, avatar · 2 clip A, frame, clip B, frame · 3 share of B, clip C, frame, share of what the right hand does
@@ -68,7 +69,7 @@ fn root(c: Cut) -> vec3f { return mix(load(0u, c.a).xyz, load(0u, c.b).xyz, c.t)
 const POCKET = 2; const CROSSED = 3; const HANDLE = 4; const UMBRELLA = 5; const PHONE = 6; const EAR = 7; const SMOKE = 8; const CUP = 9; const BOWL = 10; const STICKS = 11; const LOAD = 12; const BAR = 13; const BROOM = 14;
 const COVER = 15; const PAGE = 16; const CAMERA = 17; const STRAP = 18; const HIP = 19; const BEHIND = 20; const RAIL = 21; const COLLAR = 22; const SLING = 23; const LEAD = 24; const LED = 25;
 /** How far each hold closes the fingers, how far it bends the back, and how far it bows the head. */
-const CLOSED = array<f32, 26>(0.0, 0.0, 0.2, 0.42, 1.05, 1.1, 0.5, 0.5, 0.3, 0.62, 0.35, 0.7, 0.25, 1.0, 1.1, 0.05, 0.8, 0.6, 1.0, 0.35, 0.5, 0.25, 0.9, 1.0, 0.8, 0.8);
+const CLOSED = array<f32, 26>(0.0, 0.0, 0.2, 0.42, 1.05, 1.1, 0.5, 0.5, 0.3, 0.62, 0.35, 0.7, 0.25, 1.0, 1.1, 0.05, 0.8, 0.6, 1.0, 0.15, 0.5, 0.25, 0.9, 1.0, 0.8, 0.8);
 const BENT = array<f32, 26>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.1, 0.08, -0.05, 0.2, 0.26, 0.06, 0.02, 0.04, 0.0, 0.0, 0.0, 0.5, 0.1, 0.0, 0.0, 0.0);
 const BOWED = array<f32, 26>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.34, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0, 0.3, 0.1, 0.22, 0.0, 0.0, 0.0, 0.0, 0.0, 0.12, 0.0, 0.0, 0.0);
 
@@ -79,6 +80,10 @@ var<private> fresh: bool;
 fn slung() -> f32 { return step(0.74, own.w); }
 /** Turn of the chest and of the head from their rest; the crown, the mouth, between the eyes; where both hands hold something, and the top of the umbrella. */
 var<private> chest: vec4f; var<private> face: vec4f; var<private> crown: vec3f; var<private> mouth: vec3f; var<private> eyes: vec3f; var<private> front: vec3f; var<private> over: vec3f;
+/** How far out the clothes lie at the hips, at the waist and, from the neck, on the chest. */
+var<private> hipped: f32; var<private> waisted: f32; var<private> chested: f32;
+/** Both hands do the same. */
+var<private> joined: bool;
 /** Two sets of four random numbers for a person, and their own clock. */
 var<private> own: vec4f; var<private> build: vec4f; var<private> clock: f32;
 
@@ -139,13 +144,17 @@ fn once(period: f32, rise: f32, until: f32) -> f32 { let f = fract(clock / perio
 fn hold(arm: u32, s: f32, kind: i32, w: f32) {
   let shoulder = P[arm];
   switch (kind) {
-    case POCKET: { hand(arm, P[0] + vec3f(s * 0.168, 0.05, 0.04), vec3f(-0.22 * s, -0.97, 0.06), vec3f(-s, 0, -0.1), vec3f(0.6 * s, -0.1, -0.8), w); }
+    // In up to the knuckles.
+    case POCKET: { hand(arm, P[0] + vec3f(s * (hipped + 0.034), 0.112, 0.03), vec3f(-0.4 * s, -0.9, 0.12), vec3f(-s, 0, -0.1), vec3f(0.6 * s, -0.1, -0.8), w); }
+    // The arm swings as before, past the hip.
+    case HANDLE: { let at = P[arm + 2u]; hand(arm, vec3f(P[0].x + s * max(s * (at.x - P[0].x), hipped + 0.065), at.yz), vec3f(0.08 * s, -1, 0.1), vec3f(-s, 0, 0.15), vec3f(0.4 * s, 0, -1), w); }
     case UMBRELLA: {
-      let at = P[NECK] + vec3f(s * (0.19 + 0.05 * own.x), -0.29 + 0.11 * own.y - 0.05 * slung(), 0.18 + 0.05 * own.z);
+      let at = P[NECK] + vec3f(s * (0.23 + 0.04 * own.x), -0.29 + 0.11 * own.y - 0.05 * slung(), 0.18 + 0.05 * own.z);
       grip(arm, s, at, over - at, at - shoulder + vec3f(-0.16 * s, 0.29, 0.02), vec3f(0.35 * s, -1, -0.25), w);
     }
-    case PHONE: { palm(arm, upon(vec3f(s * (0.035 + 0.05 * own.x), -0.2 - 0.09 * own.y, 0.27)), vec3f(-0.5 * s, 0.8, 0.22), vec3f(-0.1 * s, 0.35, -0.9), vec3f(0.45 * s, -1, -0.1), w); }
-    case EAR: { palm(arm, P[HEAD] + qrot(face, vec3f(0.098 * s, 0.05, 0.035)), qrot(face, vec3f(-0.05 * s, 0.9, -0.38)), qrot(face, vec3f(-s, 0, 0.15)), vec3f(0.4 * s, -0.5, 0.75), w); }
+    // Past the knees of somebody who squats.
+    case PHONE: { palm(arm, upon(vec3f(s * (0.036 + select(0.05, 0.0, joined) * own.x), -0.17 - 0.08 * own.y, 0.31) + (1.0 - smoothstep(0.4, 0.8, P[0].y)) * vec3f(0, 0.02, 0.06)), vec3f(-0.5 * s, 0.72, 0.42), vec3f(-0.15 * s, 0.5, -0.85), vec3f(0.45 * s, -1, -0.1), w); }
+    case EAR: { palm(arm, P[HEAD] + qrot(face, vec3f(0.098 * s, 0.035, 0.045)), qrot(face, vec3f(-0.05 * s, 0.86, -0.5)), qrot(face, vec3f(-s, 0, 0.15)), vec3f(0.75 * s, -1, 0.1), w); }
     case SMOKE: {
       let k = once(11.0, 0.07, 0.2); let low = select(shoulder + vec3f(0.07 * s, -0.47, 0.1), upon(vec3f(0.24 * s, -0.17, 0.2)), own.y > 0.45);
       let x = normalize(mix(vec3f(-0.25 * s, select(-0.9, 1.1, own.y > 0.45), 0.6), vec3f(-0.62 * s, 0.74, -0.05), k)); let y = mix(vec3f(-s, 0.05, 0.15), vec3f(0, 0.1, -1), k);
@@ -167,14 +176,14 @@ fn hold(arm: u32, s: f32, kind: i32, w: f32) {
       if (s > 0.0) { grip(arm, s, low, stick, vec3f(-0.8, 0, 0.6), vec3f(0.7, -0.5, -0.4), w); } else { grip(arm, s, low + stick * min(distance(high, low), 0.5), stick, vec3f(0.8, 0, 0.6), vec3f(-0.8, -0.7, -0.2), w); }
     }
     case COVER: { palm(arm, P[HEAD] + qrot(level(), vec3f(0.13 * s, 0.235, 0.07)), vec3f(-0.35 * s, -0.05, 0.9), vec3f(-0.5 * s, 0.85, 0), vec3f(s, -0.35, 0.25), w); }
-    case PAGE: { palm(arm, front + vec3f(0.275 * s, 0.02, -0.01), vec3f(-0.35 * s, 0.6, 0.55), vec3f(-s, 0, 0.2), vec3f(0.6 * s, -1, -0.1), w); }
+    case PAGE: { palm(arm, front + qrot(turn(vec3f(1, 0, 0), -0.4), vec3f(0.27 * s, 0.02, 0.04)), vec3f(-0.35 * s, 0.6, 0.55), vec3f(-s, 0, 0.2), vec3f(0.6 * s, -1, -0.1), w); }
     case CAMERA: { palm(arm, eyes + qrot(face, vec3f(0.066 * s, -0.02, 0.1)), vec3f(-0.3 * s, 0.75, 0.45), vec3f(-0.95 * s, 0, -0.2), vec3f(0.6 * s, -1, 0), w); }
-    case STRAP: { palm(arm, upon(vec3f(0.135 * s, -0.19, 0.15)), vec3f(-0.4 * s, 0.9, 0.05), vec3f(0, 0.05, -1), vec3f(0.6 * s, -1, -0.15), w); }
-    case SLING: { palm(arm, upon(vec3f(0.02, -0.2, 0.155)), vec3f(-0.75 * s, 0.6, 0.05), vec3f(0, 0.05, -1), vec3f(0.6 * s, -1, -0.15), w); }
-    case HIP: { hand(arm, P[0] + vec3f(s * 0.2, 0.1, 0.0), vec3f(-0.25 * s, -0.5, 0.8), vec3f(-0.9 * s, 0, -0.2), vec3f(s, 0.1, -0.5), w); }
+    case STRAP: { palm(arm, upon(vec3f(0.135 * s, -0.19, chested + 0.01)), vec3f(-0.4 * s, 0.9, 0.05), vec3f(0, 0.05, -1), vec3f(0.6 * s, -1, -0.15), w); }
+    case SLING: { palm(arm, upon(vec3f(0.02, -0.2, chested + 0.03)), vec3f(-0.75 * s, 0.6, 0.05), vec3f(0, 0.05, -1), vec3f(0.6 * s, -1, -0.15), w); }
+    case HIP: { hand(arm, P[0] + vec3f(s * (max(waisted, hipped) + 0.03), 0.13, -0.03), vec3f(-0.13 * s, -0.3, 0.92), vec3f(-0.9 * s, 0, -0.2), vec3f(s, 0.1, -0.5), w); }
     case BEHIND: { hand(arm, P[0] + vec3f(s * 0.07, 0.02 + 0.03 * s, -0.19), vec3f(-0.85 * s, -0.5, -0.05), vec3f(0, 0.1, -1), vec3f(0.9 * s, 0.1, -0.7), w); }
     case RAIL: { palm(arm, vec3f(s * (0.1 + 0.06 * own.x), 1.07, 0.4 + 0.03 * s), vec3f(-0.8 * s, 0, 0.6), vec3f(0, -1, 0), vec3f(s, -0.4, -0.2), w); }
-    case COLLAR: { palm(arm, upon(vec3f(0.02 * s, -0.12, 0.155)), vec3f(-0.6 * s, 0.75, -0.1), vec3f(0, 0.1, -1), vec3f(0.5 * s, -1, 0.1), w); }
+    case COLLAR: { palm(arm, upon(vec3f(0.02 * s, -0.12, chested + 0.01)), vec3f(-0.6 * s, 0.75, -0.1), vec3f(0, 0.1, -1), vec3f(0.5 * s, -1, 0.1), w); }
     // Hand in hand, the other half a step behind or ahead.
     case LEAD: { palm(arm, vec3f(0.3 * s, 0.8, -0.09), vec3f(0.25 * s, -1, -0.1), vec3f(0, 0, -1), vec3f(0.3 * s, 0, -1), w); }
     case LED: { palm(arm, vec3f(0.28 * s, 0.8, 0.09), vec3f(0.25 * s, -1, 0.1), vec3f(0, 0, 1), vec3f(0.3 * s, 0, -1), w); }
@@ -201,6 +210,9 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
   let wide = m7.y; let stout = smoothstep(0.004, 0.018, m1.y);
   let bend = 0.34 * m7.x + 0.2 * m7.z + BENT[right] * m3.w + BENT[left] * m7.w * step(BENT[right], 0.0); let bow = max(BOWED[right] * m3.w, BOWED[left] * m7.w) + 0.16 * m7.z;
 
+  // A coat adds to it.
+  let coated = step(0.25, m5.z); let broad = wide + 0.1 * stout; joined = right == left;
+  hipped = mix(rest[body + 1u].w, rest[body + 10u].w, coated) * broad; waisted = (rest[body + 4u].w + 0.02 * coated) * broad; chested = (rest[body + 7u].w + 0.016 * coated) * mix(1.0, wide, 0.7) + 0.2 * stout * rest[body + 7u].w;
   // The pelvis rides as high as this body's legs carry it.
   let leg = length(rest[body + 45u].xyz) + length(rest[body + 48u].xyz);
   P[0] = mix(root(a) * (leg / clips[u32(m2.x)].z), root(b) * (leg / clips[u32(m2.z)].z), m3.x);
@@ -229,10 +241,10 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
     if (i >= 1u && i <= 3u) { Q[i] = normalize(qmul(turn(vec3f(1, 0, 0), bend / 3.0), Q[i])); }
     // Shoulders go up in the rain.
     if (i == 6u || i == 10u) { Q[i] = normalize(qmul(turn(vec3f(0, 0, 1), select(-0.2, 0.2, i == 6u) * m7.z), Q[i])); }
-    // The glance is shared out from the chest to the head.
+    // The glance is shared out from the chest to the head; who has a phone at the ear hardly turns.
     if (i == 3u || i == 4u || i == 5u) {
       let k = select(select(0.55, 0.3, i == 4u), 0.15, i == 3u);
-      let look = qmul(turn(vec3f(0, 1, 0), m4.y * k), turn(vec3f(1, 0, 0), (bow - m4.z) * k - select(0.4, 0.0, i == 3u) * bend)); Q[i] = normalize(qmul(look, Q[i]));
+      let look = qmul(turn(vec3f(0, 1, 0), m4.y * k * select(1.0, 0.3, right == EAR || left == EAR)), turn(vec3f(1, 0, 0), (bow - m4.z) * k - select(0.4, 0.0, i == 3u) * bend)); Q[i] = normalize(qmul(look, Q[i]));
     }
   }
 
@@ -247,13 +259,13 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
   eyes = P[HEAD] + qrot(face, ((rest[body + u32(EYE_L) * 3u + 1u].xyz + rest[body + u32(EYE_L + 1) * 3u + 1u].xyz) * 0.5 - rest[body + HEAD * 3u + 1u].xyz) * skull); mouth = eyes + qrot(face, vec3f(0, -0.068, 0.016));
   // An umbrella is held upright over the head, its shaft beside the ear, or rests on the shoulder; and a little into the wind.
   let gust = vec2f(F.windX * cos(m0.w) - F.windZ * sin(m0.w), F.windX * sin(m0.w) + F.windZ * cos(m0.w));
-  over = crown + vec3f((0.1 + 0.05 * own.z + 0.07 * slung()) * select(1.0, -1.0, right == UMBRELLA) + 0.012 * noise(t * 0.8), 0.42 - 0.04 * slung(), mix(0.05 + 0.12 * own.w, -0.2, slung()) + 0.012 * noise(t * 0.7 + 9.0)) - vec3f(gust.x, 0, gust.y) * 0.012;
+  over = crown + vec3f((0.195 + 0.05 * own.z) * select(1.0, -1.0, right == UMBRELLA) + 0.012 * noise(t * 0.8), 0.42 - 0.04 * slung(), mix(0.05 + 0.12 * own.w, -0.2, slung()) + 0.012 * noise(t * 0.7 + 9.0)) - vec3f(gust.x, 0, gust.y) * 0.012;
   front = P[0] + vec3f(0, 0.15 + 0.05 * own.x, 0.31); if (right == PAGE) { front = upon(vec3f(0, -0.2, 0.35)); } if (right == CAMERA) { front = eyes + qrot(face, vec3f(0, 0, 0.1)); }
   if (right == CROSSED) {
     // One hand lies under the other arm, the other on top of it.
     let s = select(-1.0, 1.0, own.y > 0.5); let under = select(ARM_R, ARM_L, s > 0.0); let top = select(ARM_L, ARM_R, s > 0.0);
-    palm(under, upon(vec3f(-0.13 * s, -0.27, 0.13)), vec3f(-0.95 * s, 0.05, -0.25), vec3f(0, 0.1, -1), vec3f(0.7 * s, -1, 0.1), m3.w);
-    palm(top, mix(P[under], P[under + 1u], 0.58) + qrot(chest, vec3f(0.015 * s, 0.01, 0.06)), vec3f(0.55 * s, 0.75, -0.4), vec3f(0.5 * s, 0, -0.85), vec3f(-0.7 * s, -1, 0.15), m3.w);
+    palm(under, upon(vec3f(-0.13 * s, -0.27, chested)), vec3f(-0.95 * s, 0.05, -0.25), vec3f(0, 0.1, -1), vec3f(s, -1, 0.35), m3.w);
+    palm(top, mix(P[under], P[under + 1u], 0.58) + qrot(chest, vec3f(0.015 * s, 0.01, 0.06)), vec3f(0.55 * s, 0.75, -0.4), vec3f(0.5 * s, 0, -0.85), vec3f(-s, -1, 0.4), m3.w);
   } else {
     if (left > 1 && m7.w > 0.001) { hold(ARM_L, 1.0, left, m7.w); }
     if (right > 1 && m3.w > 0.001) { hold(ARM_R, -1.0, right, m3.w); }
@@ -306,11 +318,13 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
   emit(sockets, canopy, hub, m0, size, vec3f(spread, 1, spread));
   emit(sockets + 3u, Q[HAND_R], palmR, m0, size, vec3f(1));
   emit(sockets + 6u, Q[HAND_L], palmL, m0, size, vec3f(1));
-  let hand_p = select(palmR, palmL, left == PHONE || left == EAR); let gaze = normalize(crown - vec3f(0, 0.08, 0) - hand_p + vec3f(0, 0, 1e-3));
-  if (right == EAR || left == EAR) { emit(sockets + 9u, qmul(face, frameOf(normalize(vec3f(0, 0.95, -0.3)), vec3f(select(1.0, -1.0, left == EAR), 0, 0))), hand_p, m0, size, vec3f(1)); }
-  else { emit(sockets + 9u, frameOf(normalize(cross(gaze, normalize(cross(vec3f(0, 1, 0), gaze)))), gaze), hand_p + gaze * 0.015, m0, size, vec3f(1)); }
+  // The screen leans back less than it would to face the eyes.
+  let hand_p = select(select(palmR, palmL, left == PHONE || left == EAR), (palmR + palmL) * 0.5, joined); let gaze = normalize((crown - vec3f(0, 0.08, 0) - hand_p) * vec3f(1, 0.45, 1) + vec3f(0, 0, 1e-3)); let tall = normalize(cross(gaze, normalize(cross(vec3f(0, 1, 0), gaze))));
+  if (right == EAR || left == EAR) { emit(sockets + 9u, qmul(face, frameOf(normalize(vec3f(0, 0.9, -0.42)), vec3f(select(1.0, -1.0, left == EAR), 0, 0))), hand_p, m0, size, vec3f(1)); }
+  else { emit(sockets + 9u, frameOf(tall, gaze), hand_p + gaze * 0.015 + tall * select(0.0, 0.03, joined), m0, size, vec3f(1)); }
   emit(sockets + 12u, level(), P[HEAD], m0, size, skull);
-  emit(sockets + 15u, chest, P[SPINE2] - qrot(chest, vec3f(0, 0, 0.1 * (wide - 1.0))), m0, size, vec3f(1));
+  // What is worn on the back is made to begin 11 cm behind the spine; it sinks in a little.
+  emit(sockets + 15u, chest, P[SPINE2] + qrot(chest, vec3f(0, 0, 0.125 - rest[body + 13u].w * mix(1.0, wide, 0.7))), m0, size, vec3f(1));
   let hung = select(vec4f(palmR, P[ARM_R].z), vec4f(palmL, P[ARM_L].z), left == HANDLE && right != HANDLE); let lag = clamp((hung.z - hung.w) * 0.7, -0.35, 0.35) + 0.03 * noise(t * 0.9);
   emit(sockets + 18u, qmul(turn(vec3f(0, 1, 0), 0.25 * (own.w - 0.5)), turn(vec3f(1, 0, 0), lag)), hung.xyz, m0, size, vec3f(1));
   // Drops let go of the rim now here, now there, and stay behind.
@@ -369,7 +383,7 @@ export class Poser {
     this.frame = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.frame, 0, new Uint32Array([0, this.boneCount, assets.moved, assets.frames]));
     device.queue.writeBuffer(this.frame, 20, new Float32Array([assets.reach]));
-    this.bind = device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ label: 'pose', code: POSE_WGSL }), entryPoint: 'pose' } }).then((pipeline) => {
+    this.bind = device.createComputePipelineAsync({ label: 'people.pose', layout: 'auto', compute: { module: device.createShaderModule({ label: 'pose', code: POSE_WGSL }), entryPoint: 'pose' } }).then((pipeline) => {
       const entries = [this.frame, ...buffers, own(renderer, this.people), own(renderer, this.bones), this.list].map((buffer, binding) => ({ binding, resource: { buffer } }));
       this.run = { pipeline, group: device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries }) };
     });
@@ -405,10 +419,32 @@ export class Poser {
   }
 }
 
+/** Of a body at rest: half its width at the hips, at the waist, how far the chest lies before the neck, half the width at the hips in a coat, and how far the back lies behind the spine. */
+function measures({ index, scale, vertices: { position, rig } }: PeopleAssets, { bind, lods, wear }: Avatar): number[] {
+  const [pelvis, spine, neck] = [bind[0]!, bind[NECK - 1]!, bind[NECK]!];
+  const most = ([first, count]: Range, axis: number, from: number, to: number, narrow: number): number => {
+    let out = -1;
+    for (let i = first; i < first + count; i++) {
+      const v = index[i]!;
+      const b = rig[v * 3]! & 255;
+      const y = (position[v * 4 + 1]! / 32767) * scale + 1;
+      const x = Math.abs(position[v * 4]! / 32767) * scale;
+      if (y > from && y < to && x < narrow && (b < 5 || (b > 13 && b < 22))) out = Math.max(out, axis ? axis * (position[v * 4 + 2]! / 32767) * scale : x);
+    }
+    return out;
+  };
+  const [plain, coat] = [lods[1]!.solid, wear.coat[1]!];
+  const [low, high] = [pelvis[1]! - 0.06, pelvis[1]! + 0.1];
+  return [most(plain, 0, low, high, 1), most(plain, 0, high - 0.03, high + 0.09, 1), most(plain, 1, neck[1]! - 0.27, neck[1]! - 0.13, 0.18) - neck[2]!, most(coat, 0, low, high, 1), most(plain, -1, spine[1]! - 0.17, spine[1]! + 0.03, 0.1) + spine[2]!];
+}
+
 /** Skeletons at rest, as the shader reads them. */
-function restOf({ avatars, parents }: PeopleAssets): Float32Array {
+export function restOf(assets: PeopleAssets): Float32Array {
+  const { avatars, parents } = assets;
   const out = new Float32Array(avatars.length * parents.length * 12);
-  avatars.forEach(({ bind }, a) =>
+  avatars.forEach((avatar, a) => {
+    const { bind } = avatar;
+    const measured = measures(assets, avatar);
     bind.forEach((b, i) => {
       const k = (a * parents.length + i) * 12;
       const up = parents[i]!;
@@ -419,8 +455,8 @@ function restOf({ avatars, parents }: PeopleAssets): Float32Array {
         const [tx, ty, tz] = [2 * (-qy * z + qz * y), 2 * (-qz * x + qx * z), 2 * (-qx * y + qy * x)];
         out.set([x + qw * tx - qy * tz + qz * ty, y + qw * ty - qz * tx + qx * tz, z + qw * tz - qx * ty + qy * tx, up], k);
       }
-      out.set([b[0]!, b[1]!, b[2]!, 0, b[3]!, b[4]!, b[5]!, b[6]!], k + 4);
-    }),
-  );
+      out.set([b[0]!, b[1]!, b[2]!, measured[i] ?? 0, b[3]!, b[4]!, b[5]!, b[6]!], k + 4);
+    });
+  });
   return out;
 }
