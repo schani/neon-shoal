@@ -159,7 +159,6 @@ export const pier: Builder = (s) => {
   const c = f.cells[0]!;
   const foot = corners(grid, c);
   const land = [0, 1, 2, 3].find((k) => s.town.has(grid.neighbors[c * 4 + k]!, 0)) ?? 0;
-  const swatch = roomSwatch(s.town.get(c, 0));
   const out = (land + 2) & 3;
 
   // Planked jetty from the seaward side.
@@ -221,8 +220,8 @@ export const pier: Builder = (s) => {
     if (k === land) continue;
     const e = edgeIn(w, foot, k, DECK_Y);
     if (k !== out) {
-      bollard(w, e * 0.25, 0, 0.4, 0x3c4246, swatch.neon);
-      bollard(w, e * 0.75, 0, 0.4, 0x3c4246, swatch.neon);
+      bollard(w, e * 0.25, 0, 0.4);
+      bollard(w, e * 0.75, 0, 0.4);
     }
     if (k === ((land + 1) & 3)) {
       crateStack(w, e * 0.5, 0, 0.55, (i) => s.rnd(c, i + 200));

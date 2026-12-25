@@ -69,9 +69,10 @@ function repairs(p: Paving, c: DeckCtx, look: PavingLook): void {
   if (c.crnd(94) < 0.4) p.mark('oil', c.cx + (c.crnd(95) - 0.5) * 2.5, c.cz + (c.crnd(96) - 0.5) * 2.5, 0.9, 0.7, c.crnd(97) * 6.3, { seed: c.crnd(98), opacity: 0.8 });
 }
 
-const bend = (a: Spot, m: Spot, b: Spot): Spot[] =>
-  Array.from({ length: 7 }, (_, i) => {
-    const t = i / 6;
+/** Curve from a to b, pulled towards m. */
+export const bend = (a: Spot, m: Spot, b: Spot, parts = 6): Spot[] =>
+  Array.from({ length: parts + 1 }, (_, i) => {
+    const t = i / parts;
     const [p, q, r] = [(1 - t) * (1 - t), 2 * t * (1 - t), t * t];
     return [a[0] * p + m[0] * q + b[0] * r, a[1] * p + m[1] * q + b[1] * r] as const;
   });

@@ -63,7 +63,7 @@ export function litter(w: MeshWriter, x: number, z: number, r: number, seed: num
 
 /** Harbour wall with whatever hangs from its coping. */
 export function quay(w: MeshWriter, c: QuayCtx): void {
-  standardQuay(w, c, { wall: 0x75776b, coping: 0x85867a, light: 0xffe0c0 });
+  standardQuay(w, c, { builds: ['cast', 'timber'], wall: 0x75776b, coping: 0x85867a });
   const e = c.wall.edge;
   if (c.frnd(e, 51) < 0.6) vineCurtain(w, c.w * 0.5 * c.frnd(e, 52), c.h - 0.05, 0.14, c.w * 0.45, 2.2, c.frnd(e, 53), green(c.crnd(7)));
 }

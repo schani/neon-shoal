@@ -355,7 +355,7 @@ function furnishPath(s: Stage, region: Region, path: readonly Circle[], pond: { 
     const l = Math.hypot(faceX - x, faceZ - z) || 1;
     const [fx, fz] = [(faceX - x) / l, (faceZ - z) / l];
     w.frame(x, GROUND, z, fz, -fx);
-    bench(w, 0, 0, -0.3, 0x7a5236);
+    bench(w, 0, 0, -0.3);
     for (const side of [-0.42, 0.42]) s.spot('seat', side, 0.45, 0.02);
     pathLight(s, 1.15, 0, -0.2);
     w.frame(0, 0, 0);
