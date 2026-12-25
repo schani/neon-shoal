@@ -48,8 +48,8 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 - `scene/life/people.ts` plays the cast: vendors, residents, sailors, whoever sits. `scene/life/throng.ts` steers thousands of walkers over the squares of `pavement.ts`. `cast.ts` decides what somebody looks like and has on, `wardrobe.ts` and `lookalikes.ts` that neighbours differ.
 - `engine/actors/people/crowd.ts` draws both. Up to 1024 bodies are posed on the GPU (`poser.ts`: clips, blends, reach of hands and feet) and drawn in six levels from one set of buffers; everybody smaller is a picture taken at start (`far.ts`). In a throng simpler bodies begin nearer, which keeps the triangles within `BUDGET`.
 - Shadows come from the simplest body, within `DETAILED` metres from a finer one.
-- `material.ts` is skin, cloth, hair, coats and belongings in one shader; `close.ts` streams the finest pictures of whoever stands near.
-- Built by `tools/assets/people/`: `fetch`, then `build` with `motion`, `bodies`, `textures`, `shared`, `beasts`. `textures` adds to what `bodies` wrote.
+- `material.ts` is skin, cloth, hair, coats and belongings in one shader; hair on the skull has shells of strands around it (`strays`); `close.ts` streams the finest pictures of whoever stands near.
+- Built by `tools/assets/people/`: `fetch`, then `build` with `motion`, `bodies`, `textures`, `shared`, `beasts`. `textures` adds to what `bodies` wrote. `shell.mjs` settles every level on the outline of the finest, `hair.mjs` finds hair, hats and mouths in the photographs of heads, `drape.mjs` simulates the cloth whose folds coats wear.
 
 ## Light
 

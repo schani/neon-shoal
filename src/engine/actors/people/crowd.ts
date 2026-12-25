@@ -272,12 +272,12 @@ export class Crowd {
     const extra = new TextureArray(renderer, { label: 'people hair', kind: 'color', size: 512, layers: n, cutout: true, counted: true });
     const pictures = [
       ...close.shared(),
-      ...avatars.flatMap(({ name, hat, lods }, i) => [
+      ...avatars.flatMap(({ name, cards }, i) => [
         color.load(i * 2, picture(`${name}.body`)),
         relief.load(i * 2, picture(`${name}.body.n`)),
         color.load(i * 2 + 1, picture(`${name}.head`)),
         relief.load(i * 2 + 1, picture(`${name}.head.n`)),
-        ...(lods[0]!.hair[1] || hat ? [extra.load(i, picture(`${name}.extra`))] : []),
+        ...(cards ? [extra.load(i, picture(`${name}.extra`))] : []),
       ]),
     ];
 
@@ -411,7 +411,7 @@ export class Crowd {
       this.near[avatar] = Math.max(this.near[avatar]!, tall / TALL);
     }
     if (near) {
-      const level = d < DETAILED ? 2 : d < UNSEEN ? 4 : LAST;
+      const level = d < 2 ? 1 : d < DETAILED ? 2 : d < UNSEEN ? 4 : LAST;
       for (const p of parts) if (p.layer === 'solid' && p.shade) this.batches.shadow.add(p.bucket + level, who);
       if (d < DETAILED) for (const p of parts) if (p.layer === 'cards') this.batches.locks.add(p.bucket + level, who);
       if (d < NEARBY[0]) for (const { mesh } of d < DETAILED ? [this.batches.shadow, this.batches.locks] : [this.batches.shadow]) this.gi.lamps.shadows.stir(mesh, x, y + 1, z, 1.2);
