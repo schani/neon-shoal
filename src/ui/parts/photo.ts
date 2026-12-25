@@ -91,7 +91,7 @@ export function mountPhoto(ui: Ui): void {
     if (e.type === 'photo') print(ui, e.url, e.name);
   });
   store.watch((v) => v.mode, (m) => {
-    if (m !== 'photo') ui.root.querySelector('.print-veil')?.remove();
+    if (m !== 'photo') putAway(ui);
   });
 }
 
@@ -139,14 +139,22 @@ function ruler(ui: Ui, d: DialSpec): HTMLElement {
   return h('label.ruler', {}, h('span', {}, d.name), out, input);
 }
 
+/** Clears the print from the screen and its picture from memory. */
+function putAway(ui: Ui): void {
+  const veil = ui.root.querySelector('.print-veil');
+  if (!veil) return;
+  URL.revokeObjectURL(veil.querySelector('img')!.src);
+  veil.remove();
+}
+
 /** The developed print: caption to write on, and a way to keep it. */
 function print(ui: Ui, url: string, name: string): void {
-  ui.root.querySelector('.print-veil')?.remove();
+  putAway(ui);
   const before = document.activeElement as HTMLElement | null;
   const veil = h('div.print-veil', { role: 'dialog', 'aria-label': 'Your photo', onclick: (e: MouseEvent) => e.target === veil && close() });
   const close = () => {
     ui.game.uiSound('close');
-    veil.remove();
+    putAway(ui);
     before?.focus({ preventScroll: true });
   };
   const day = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });

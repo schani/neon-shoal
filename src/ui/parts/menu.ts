@@ -49,7 +49,7 @@ function cities(ui: Ui, page: HTMLElement): void {
   const keep = h('button.btn', { type: 'submit' }, icon('save'), 'Save');
   const save = h('form.save-row', { onsubmit: async (e: Event) => {
     e.preventDefault();
-    await game.save(name.value.trim() || `City of ${store.view.rooms} rooms`);
+    await game.save(name.value);
     name.value = '';
     game.uiSound('select');
   } }, name, keep);
