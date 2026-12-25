@@ -48,9 +48,9 @@ export function ambient(gi: RadianceVolume, s: Shaded, mirror: (bounced: N) => N
   // Single-scatter lobe plus the energy it loses to repeated bounces.
   const loss: N = s.f0.mul(lab.x.add(lab.y).clamp(0.2, 1).reciprocal().sub(1)).add(1);
   const spec: N = s.f0.mul(lab.x).add(lab.y).mul(loss).toVar();
-  // Bounced light is linear in the normal, so both sides together are one short normal.
+  // Bounced light is linear in the normal, so both sides together are one short normal. Leaves lie in what the probes take for the wall, so they ask in front of it.
   const past: N = (s.thin ?? float(0)).mul(0.7).toVar();
-  const bounced: N = gi.probes.irradiance(s.position, n.mul(past.oneMinus().div(past.add(1)))).mul(past.add(1)).toVar();
+  const bounced: N = gi.probes.irradiance(s.position.add(v.mul(past.mul(1.4))), n.mul(past.oneMinus().div(past.add(1)))).mul(past.add(1)).toVar();
   const glossy: N = bounced.toVar();
   const sharp: N = sharpness(s.rough).toVar();
   If(sharp.greaterThan(0.01).and(max(spec.x, spec.y, spec.z).greaterThan(0.012)), () => {

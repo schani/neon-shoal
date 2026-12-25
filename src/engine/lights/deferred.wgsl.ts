@@ -18,6 +18,12 @@ const ROUND = 0.3;
 /** Radius of an eyeball in metres, and how bright the light in it is over the light on the face. */
 const EYEBALL = 0.012;
 const CATCH = 4;
+/** Radius of that light, seen from the middle of the ball: a twelfth of the iris' width. */
+const POINT = 0.085;
+/** Pixels as wide as this on the eyeball, in radians, show no light in it, and all of it: faces 40 and 75 pixels high. */
+const FAR_EYES = '0.46, 0.25';
+/** How much of the lamplight gets past brows and lids. */
+const SHADED = 0.55;
 
 /**
  * Lamps at one point of the picture. Columns:
@@ -116,6 +122,8 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, P: vec3f, N: vec3f
   const L = vec3f(0.3, 0.6, 0.1);
   let metal = max(matter.x * 2.0 - 1.0, 0.0); let albedo = paint * paint; let f0 = mix(vec3f(select(matter.x * 0.32, 0.04, metal > 0.0)), albedo, metal);
   let kind = lampKind(matter.z); let skin = kind.x == ${KIND.skin}u; let hair = select(0.0, kind.y, kind.x == ${KIND.hair}u); let soft = lampSoft(kind); let body = kind.x > 0u;
+  // Skin without any flesh is an eye.
+  let eye = skin && kind.y < 0.1;
   // rest: light that is not in the flow, because lamps on all sides cancel out there or the surface is lit past its edge.
   var sum = vec4f(0); var way = vec4f(0); var seen = vec4f(0); var rest = 0.0; var chosen = vec2i(0);
   for (var i = 0u; i < 4u; i++) {
@@ -144,7 +152,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, P: vec3f, N: vec3f
   }
   // What is seen on screen has the lamps in it.
   let mirror = select(1.0 - seen.a * (1.0 - smoothstep(0.4, 0.52, rough)), 1.0, hair > 0.0);
-  if (blunt < 1.0 && mirror > 0.004) {
+  if (blunt < 1.0 && mirror > 0.004 && !eye) {
     let three = textureLoad(picks, chosen, 0).xyz; var sharp = vec3f(0);
     for (var i = 0u; i < select(2u, 3u, body); i++) {
       if (three[i] < 0.0) { break; }
@@ -169,14 +177,15 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, P: vec3f, N: vec3f
       spec = spec * (1.0 - hair) + locks * (clamp(open * 0.5 + 0.5, 0.0, 1.0) * hair * more);
     }
     // Down and stray fibres stand out against a lamp behind them.
-    let behind = 0.4 + 2.6 * pow(clamp(-dot(V, to), 0.0, 1.0), 2.0); let down = max(bodyDown(soft), max(hair * 0.4, select(0.0, 0.12, skin)));
+    let behind = 0.4 + 2.6 * pow(clamp(-dot(V, to), 0.0, 1.0), 2.0); let down = max(bodyDown(soft), max(hair * 0.4, select(0.0, 0.12, skin && !eye)));
     spec += hue * (paint * 0.5 + 0.03) * (edge * behind * clamp((nr + 0.5) / 1.5, 0.0, 1.0) * down * pure * seem);
-    // Skin without any flesh is an eye. Its cornea, a smaller ball in front, mirrors the lamp; on set that is placed so that it shows below the lid.
-    if (skin && kind.y < 0.1) {
+    // The lids shade the ball. Its cornea, a smaller one in front, mirrors the lamp as a point; on set that is placed so that it shows below the lid.
+    if (eye) {
+      diffuse *= ${SHADED} * matter.y;
       let up = matter.w * 2.0 - 1.0; let round = tilt * 2.0 * LAMP_PI; let level = sqrt(max(1.0 - up * up, 0.0)); let gaze = vec3f(sin(round) * level, up, cos(round) * level);
       let bright = normalize(normalize(key + V) + 0.7 * gaze); var aside = bright - gaze * dot(bright, gaze); aside *= min(1.0, 0.36 / max(length(aside), 1e-4)); aside.y = min(aside.y, 0.22);
-      let off = acos(clamp(dot(N, normalize(gaze + aside)), -1.0, 1.0)); let least = 1.2 * z * grain / ${EYEBALL};
-      spec += hue * (${CATCH.toFixed(1)} * pure * smoothstep(1.0, 0.6, off / clamp(least, 0.12, 0.5)));
+      let off = acos(clamp(dot(N, normalize(gaze + aside)), -1.0, 1.0)); let coarse = z * grain / ${EYEBALL};
+      spec += hue * (${CATCH.toFixed(1)} * pure * smoothstep(1.0, 0.6, off / max(${POINT}, 0.7 * coarse)) * smoothstep(${FAR_EYES}, coarse));
     }
   }
   spec *= mirror;
