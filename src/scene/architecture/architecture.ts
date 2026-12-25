@@ -2,6 +2,7 @@ import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, 
 import {
   type CornerKind,
   cornerInset,
+  edgeNormal,
   type Edit,
   footprint,
   hash,
@@ -12,11 +13,13 @@ import {
   roomStyle,
   roomSwatch,
   type Town,
+  type Wall,
   WALL_INSET,
   walls,
 } from '../../model';
-import type { EdgeKind, RoomCtx, WallCtx } from './context';
+import type { Beside, EdgeKind, RoomCtx, StyleBuilder, WallCtx } from './context';
 import { buildingOf } from './parts/common/variety';
+import { runOf } from './plan/run';
 import { Ground } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
 
@@ -45,6 +48,8 @@ export class Architecture {
   private readonly rays: (Int16Array | undefined)[];
   private readonly dirtyCells = new Set<number>();
   private readonly dirtyRooms = new Set<number>();
+  /** Wall offsets asked for since the last edit. */
+  private readonly offsets = new Map<number, number>();
   /** Decks (level 0) and roofs claimed by formations, as cell * LEVELS + level. */
   reserved: ReadonlySet<number> = new Set();
   /** Height of the streets, for everyone who walks on them. */
@@ -88,6 +93,7 @@ export class Architecture {
   /** Rebuild whatever changed. Returns the cells that changed. */
   flush(): ReadonlySet<number> {
     const changed = new Set<number>();
+    this.offsets.clear();
     for (const c of this.dirtyCells) for (let l = 0; l < LEVELS; l++) if (this.refresh(c, l)) changed.add(c);
     for (const p of this.dirtyRooms) if (this.refresh(Math.floor(p / LEVELS), p % LEVELS)) changed.add(Math.floor(p / LEVELS));
     this.dirtyCells.clear();
@@ -156,7 +162,10 @@ export class Architecture {
       mix(town.below(n, level) + 2);
       mix(town.top(n) > level ? 1 : 0);
       mix(this.opposite(cell, k, level) * 2);
+      for (const b of this.beside(cell, k, level)) mix(b ? b.opposite * 4096 + b.from * 64 + b.to * 2 + (b.walkOut ? 1 : 0) : 0), b && mix(b.offset * 512);
+      for (const side of [0, 1] as const) mix(this.further(cell, k, level, side) * 512);
     }
+    for (let k = 0; k < 4; k++) for (let l = Math.max(1, level - 1); l <= level + 1; l++) mix(this.offset(cell, k, l) * 512);
     const { id, from, to } = buildingOf(town, cell, level);
     for (const v of [id, from, to]) mix(v);
     mix(STYLE_BUILDERS[roomStyle(town.get(cell, level))]!.key?.(town, cell, level) ?? 0);
@@ -190,10 +199,12 @@ export class Architecture {
     const style = STYLE_BUILDERS[ctx.style]!;
     const open = !town.has(cell, level + 1);
 
-    for (const wall of walls(town, cell, level)) {
+    for (const found of walls(town, cell, level)) {
+      const wall = this.placed(found, ctx.foot);
       const lk = (wall.edge + 1) % 4;
       const rk = wall.edge;
       const side = (k: number) => ctx.out[k * 2]! * wall.rx + ctx.out[k * 2 + 1]! * wall.rz;
+      const offset = this.offset(cell, wall.edge, level);
       const landing = wall.walkOut ? (level > 1 && !this.reserved.has(wall.outCell * LEVELS + level - 1) && this.pitchOf(wall.outCell, level - 1)) || 0 : 0;
       const wc: WallCtx = {
         ...ctx,
@@ -201,6 +212,9 @@ export class Architecture {
         w: wall.width,
         h: wall.y1 - wall.y0,
         opposite: this.opposite(cell, wall.edge, level),
+        offset,
+        flush: { down: this.offset(cell, wall.edge, level - 1) === offset, up: this.offset(cell, wall.edge, level + 1) === offset },
+        beside: this.beside(cell, wall.edge, level),
         ml: -side(lk),
         mr: side(rk),
         door: wall.walkOut && landing === 0,
@@ -211,6 +225,7 @@ export class Architecture {
       w.stream('core').wallFrame(wall);
       if (level === 0) style.quay(w, { ...wc, openDeck: open });
       else style.wall(w, wc);
+      if (level) this.flanks(style, wc);
     }
 
     const y = levelTop(level);
@@ -228,7 +243,7 @@ export class Architecture {
       w.stream('core').surface(level === 0 ? Mat.paving : Mat.concrete, level === 0 ? 0x5b6066 : ctx.swatch.trim);
       style.ledge?.(w, ctx);
       // Below the pavement that the street outside lays up to the wall.
-      this.ledge(ctx.foot, footprint(town, cell, level + 1), (k) => (level ? y : y - (town.has(town.neighbor(cell, k), 0) ? 0.09 : 0.02)));
+      this.ledge(ctx.foot, this.outline(cell, level + 1), (k) => (level ? y : y - (town.has(town.neighbor(cell, k), 0) ? 0.09 : 0.02)));
     }
 
     if (level > 0 && !town.has(cell, level - 1)) {
@@ -288,7 +303,7 @@ export class Architecture {
   private roomCtx(cell: number, level: number): RoomCtx {
     const { town } = this;
     const room = town.get(cell, level);
-    const foot = footprint(town, cell, level);
+    const foot = this.outline(cell, level);
     const out = new Float32Array(8);
     const corners: CornerKind[] = [];
     for (let k = 0; k < 4; k++) {
@@ -322,6 +337,98 @@ export class Architecture {
       under,
       grounded: level - under <= 1 && town.has(cell, 0),
     };
+  }
+
+  /** How far a wall stands out of its lot: as its building was designed, unless something is in the way. */
+  private offset(cell: number, edge: number, level: number): number {
+    const { town } = this;
+    if (level < 2 || !town.has(cell, level)) return 0;
+    const style = STYLE_BUILDERS[roomStyle(town.get(cell, level))]!;
+    if (!style.massing) return 0;
+    const id = (cell * 4 + edge) * LEVELS + level;
+    const done = this.offsets.get(id);
+    if (done !== undefined) return done;
+    const out = town.neighbor(cell, edge);
+    const held = town.below(out, level) === level - 1 || town.has(out, level) || this.reserved.has(cell * LEVELS + level) || [edge, (edge + 1) % 4].some((k) => cornerInset(town, cell, level, k, 1).kind === 'concave');
+    const d = held ? 0 : style.massing(town, buildingOf(town, cell, level), cell, edge, level);
+    this.offsets.set(id, d);
+    return d;
+  }
+
+  /** A room's outline, its walls standing where they were designed to. */
+  private outline(cell: number, level: number): Float32Array {
+    const { town } = this;
+    const foot = footprint(town, cell, level);
+    const d = [0, 1, 2, 3].map((k) => this.offset(cell, k, level));
+    if (d.every((v) => !v)) return foot;
+    for (let k = 0; k < 4; k++) {
+      const [a, b] = [d[(k + 3) % 4]!, d[k]!];
+      if (!a && !b) continue;
+      if (!town.has(town.neighbor(cell, k), level) && !town.has(town.neighbor(cell, (k + 3) % 4), level)) {
+        // A corner of our own: where the two walls meet.
+        const [p, q] = [edgeNormal(town.grid, cell, (k + 3) % 4), edgeNormal(town.grid, cell, k)];
+        const det = p.x * q.z - p.z * q.x;
+        foot[k * 2]! += (a * q.z - b * p.z) / det;
+        foot[k * 2 + 1]! += (b * p.x - a * q.x) / det;
+      } else {
+        const o = cornerInset(town, cell, level, k, 1);
+        foot[k * 2]! -= o.x * (a || b);
+        foot[k * 2 + 1]! -= o.z * (a || b);
+      }
+    }
+    return foot;
+  }
+
+  private placed(wall: Wall, foot: Float32Array): Wall {
+    const { edge, rx, rz } = wall;
+    const [l, r] = [((edge + 1) % 4) * 2, edge * 2];
+    const [lx, lz] = [foot[l]!, foot[l + 1]!];
+    return { ...wall, lx, lz, width: (foot[r]! - lx) * rx + (foot[r + 1]! - lz) * rz };
+  }
+
+  /** How much further out a wall stands than the next one beyond its left (0) or right (1) end. Never below 0. */
+  private further(cell: number, edge: number, level: number, side: 0 | 1): number {
+    const own = this.offset(cell, edge, level);
+    const { town } = this;
+    const { quads } = town.grid;
+    const v = quads[cell * 4 + ((edge + 1 - side) % 4)]!;
+    let c = cell;
+    let e = (edge + (side ? 3 : 1)) % 4;
+    // Around the corner to the next wall that is open to the air; at a corner of our own the two walls simply meet.
+    if (!town.has(town.neighbor(c, e), level)) return 0;
+    for (let i = 0; i < 8 && town.has(town.neighbor(c, e), level); i++) {
+      c = town.neighbor(c, e);
+      const k = [0, 1, 2, 3].find((j) => quads[c * 4 + j] === v)!;
+      e = side ? (k + 3) % 4 : k;
+    }
+    return Math.max(0, own - this.offset(c, e, level));
+  }
+
+  /** Close the ends of a wall that stands further out than the ones beside it. */
+  private flanks(style: StyleBuilder, c: WallCtx): void {
+    const [l, r] = [0, 1].map((side) => this.further(c.cell, c.wall.edge, c.level, side as 0 | 1)) as [number, number];
+    if (!l && !r) return;
+    const w = this.writer.stream('core').surface(Mat.concrete, c.swatch.wall);
+    style.flank?.(w, c);
+    if (l) w.quad([c.ml * l, 0, -l], [0, 0, 0], [0, c.h, 0], [c.ml * l, c.h, -l]);
+    if (r) w.quad([c.w, 0, 0], [c.w - c.mr * r, 0, -r], [c.w - c.mr * r, c.h, -r], [c.w, c.h, 0]);
+  }
+
+  /** What continues the wall on edge k to the left and right. */
+  private beside(cell: number, k: number, level: number): readonly [Beside | null, Beside | null] {
+    const { town } = this;
+    if (level === 0) return [null, null];
+    const { walls } = runOf(town.grid, cell, k);
+    const i = walls.findIndex((s) => s.cell === cell && s.edge === k);
+    const at = (j: number): Beside | null => {
+      const s = walls[j];
+      if (!s || town.get(s.cell, level) !== town.get(cell, level)) return null;
+      const out = town.neighbor(s.cell, s.edge);
+      if (town.has(out, level)) return null;
+      const { from, to } = buildingOf(town, s.cell, level);
+      return { opposite: this.opposite(s.cell, s.edge, level), walkOut: town.below(out, level) === level - 1, offset: this.offset(s.cell, s.edge, level), from, to };
+    };
+    return [at(i - 1), at(i + 1)];
   }
 
   /** Free distance in front of a wall until another room at this level blocks the view. */
