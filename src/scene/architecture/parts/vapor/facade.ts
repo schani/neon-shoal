@@ -1,35 +1,27 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import { levelBase, levelTop } from '../../../../model';
+import { hash, levelBase, levelTop } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
-import { downlight, FLUORESCENT, HALOGEN, shade, tubeLight } from '../common';
-import { body, chrome, isVapor, lit, type Look, steel, trim } from './look';
-import { capEnd, cornerLid, cut, nose, type Opening, openWall, type Path, plate, ROUND, sheetAlong, stand, sweep } from './outline';
+import { barsUp, buildingOf, cableRun, cloth, downlight, extra, fireEscape, FLUORESCENT, HALOGEN, holedWall, laundry, mural, riser, type Rung, scaffold, shade, standpipe, tubeLight } from '../common';
+import { steelLetters } from './letters';
+import { body, chrome, isVapor, lit, type Look, panel, roundOf, steel, stone, trim } from './look';
+import { bay, capEnd, cornerLid, cut, edgePath, nose, type Opening, openWall, part, type Path, plate, sheetAlong, stand, sweep } from './outline';
+import { type Balcony, type Bow, type Feature, planStorey, type Scrap, type Span, type Storey, type Unit } from './plan';
 
-type Kind = 'sash' | 'round' | 'bath' | 'blocks' | 'bricked' | 'boarded' | 'doors' | 'door';
-export interface Unit {
-  kind: Kind;
-  u0: number;
-  u1: number;
-  y0: number;
-  y1: number;
-  seed: number;
-  /** Wears its own eyebrow. */
-  brow?: boolean;
-}
-
-const DEEP = 0.2;
-const SILL = 0.95;
-const HEAD = 2.4;
-export const BROW = 2.52;
 /** Felt on ledges, like that of the roofs beside them. */
 export const FLASHING = 0x56534e;
-const REACH = 0.46;
+
+/** Outline of a wall with the corners of its house. */
+export const pathOf = (c: WallCtx): Path => edgePath(c, c.wall.edge, roundOf(c.building));
 
 /** Free stretch of the wall: where the straight run starts and ends, and where the curve begins if there is one. */
-export function free(c: WallCtx, p: Path): { a: number; b: number; arc: number } {
+export function free(c: WallCtx, p: Path): Span {
   const curved = p.first > 0;
   return { a: curved ? p.x0 : 0.35, b: p.x1 < c.w - 1e-3 ? p.x1 - 0.12 : c.w - 0.35, arc: curved ? p.u[0]! + 0.16 : 0.35 };
 }
+
+export const planOf = (c: WallCtx): Storey => planStorey(c, free(c, pathOf(c)));
+
+type Rnd = (n: number) => number;
 
 /** Steel frame round a pane: rails swept along the wall, a stile at each end. */
 export function frame(w: MeshWriter, k: Look, q: Path, y0: number, y1: number, d: number, t = 0.045): void {
@@ -39,53 +31,151 @@ export function frame(w: MeshWriter, k: Look, q: Path, y0: number, y1: number, d
   for (const u of [q.u[0]! + t / 2, q.u[q.u.length - 1]! - t / 2]) stand(w, q, u, () => w.box(-t / 2, y0 + t, d, t / 2, y1 - t, d + t, 'ktb'));
 }
 
-function sash(w: MeshWriter, k: Look, q: Path, y0: number, y1: number, seed: number): void {
+/** Steel window: panes side by side, now and then a leaf standing open. */
+function sash(w: MeshWriter, k: Look, q: Path, y0: number, y1: number, d: number, r: Rnd): void {
+  const seed = r(1);
   w.stream('core').surface(Mat.window, k.steel, { seed, wear: 0.85 });
-  sheetAlong(w, q, y0, y1, 0.02 - DEEP);
-  frame(w, k, q, y0, y1, 0.02 - DEEP);
-  if (seed > 0.7) stand(w, q, (q.u[0]! + q.u[q.u.length - 1]!) / 2, () => w.emit(0, (y0 + y1) / 2, 0.4, 0xffb070, 0.7));
+  sheetAlong(w, q, y0, y1, d);
+  frame(w, k, q, y0, y1, d);
+  const [u0, u1] = [q.u[0]!, q.u[q.u.length - 1]!];
+  if (r(2) < 0.22 && q.first === 0 && u1 - u0 > 0.8) {
+    // Hinged at its side, pushed out.
+    const wide = Math.min(0.62, (u1 - u0) / 2);
+    const left = r(3) < 0.5;
+    w.push().translate(left ? u0 + 0.03 : u1 - 0.03, 0, d + 0.06).rotate('y', (left ? -1 : 1) * (0.5 + 0.9 * r(4)));
+    const [a, b] = left ? [0, wide] : [-wide, 0];
+    steel(w.stream('detail'), k).box(a, y0 + 0.03, 0, b, y0 + 0.07, 0.03, '').box(a, y1 - 0.07, 0, b, y1 - 0.03, 0.03, '').box(a, y0 + 0.07, 0, a + 0.035, y1 - 0.07, 0.03, 'tb').box(b - 0.035, y0 + 0.07, 0, b, y1 - 0.07, 0.03, 'tb');
+    w.surface(Mat.glass, 0x59686a, { wear: 0.8 }).rect(a + 0.035, y0 + 0.07, b - 0.035, y1 - 0.07, 0.016).quad([b - 0.035, y0 + 0.07, 0.012], [a + 0.035, y0 + 0.07, 0.012], [a + 0.035, y1 - 0.07, 0.012], [b - 0.035, y1 - 0.07, 0.012]);
+    w.pop();
+  }
+  if (seed > 0.7) stand(w, q, (u0 + u1) / 2, () => w.emit(0, (y0 + y1) / 2, 0.4, 0xffb070, 0.7));
 }
 
-function fill(w: MeshWriter, c: WallCtx, k: Look, q: Path, o: Unit): void {
-  const { u0, u1, y0, y1, seed } = o;
-  const back = -DEEP;
+function fill(w: MeshWriter, c: WallCtx, k: Look, q: Path, o: Unit, r: Rnd): void {
+  const { u0, u1, y0, y1 } = o;
+  const d = -o.deep;
   w.stream('core');
-  switch (o.kind) {
+  switch (o.fill) {
     case 'bricked':
-      w.surface(seed < 0.5 ? Mat.brick : Mat.concrete, seed < 0.5 ? 0x8d6a58 : 0x8d8a82, { wear: 0.8 });
-      sheetAlongMetres(w, q, y0, y1, -0.07);
+      w.surface(r(1) < 0.5 ? Mat.brick : r(1) < 0.75 ? Mat.concrete : k.body, r(1) < 0.5 ? 0x8d6a58 : r(1) < 0.75 ? 0x8d8a82 : shade(k.wall, 0.1), { wear: 0.8 });
+      sheetAlongMetres(w, q, y0, y1, d);
       break;
     case 'boarded':
-      w.surface(Mat.plywood, 0x8b7a60, { wear: 0.9 });
-      sheetAlongMetres(w, q, y0, y1, -0.12);
+      w.surface(r(2) < 0.7 ? Mat.plywood : Mat.planks, 0x8b7a60, { wear: 0.9 });
+      sheetAlongMetres(w, q, y0, y1, d);
+      if (r(3) < 0.4 && u1 - u0 > 0.9) w.decal('tag', u0 + 0.05, y0 + 0.1, u1 - 0.05, y0 + 0.9, d + 0.004, { seed: r(4) });
+      break;
+    case 'sheet':
+      w.surface(Mat.window, k.steel, { seed: 0.05, wear: 1 });
+      sheetAlong(w, q, y0, y1, d);
+      if (o.u0 >= 0.3) cloth(w.surface(Mat.tarp, k.cloth, { wear: 0.9 }), u0 - 0.06, u1 + 0.06, y1 + 0.08, (y1 - y0) * (0.7 + 0.5 * r(5)), 0.03, { folds: 3, depth: 0.05, seed: r(6) });
       break;
     case 'blocks':
-      w.surface(Mat.glassBlock, 0xffd2a0, { seed, wear: 0.7 });
-      sheetAlongMetres(w, q, y0, y1, -0.09);
+      w.surface(Mat.glassBlock, r(7) < 0.7 ? 0xffd2a0 : 0xd7e4d6, { seed: o.up || o.down ? 0.97 : r(8), wear: 0.7 });
+      sheetAlongMetres(w, q, y0, y1, d + 0.02);
       break;
     case 'bath':
-      w.surface(Mat.glassFrosted, k.steel, { seed, wear: 0.8 });
-      sheetAlong(w, q, y0, y1, 0.02 - DEEP);
-      frame(w, k, q, y0, y1, 0.02 - DEEP);
+      w.surface(Mat.glassFrosted, k.steel, { seed: r(1), wear: 0.8 });
+      sheetAlong(w, q, y0, y1, d);
+      frame(w, k, q, y0, y1, d);
+      break;
+    case 'louvre':
+      louvre(w, k, q, y0, y1, d, r);
+      break;
+    case 'screen':
+      screen(w, k, o, r);
+      break;
+    case 'slot':
+      slot(w, k, q, o, r);
       break;
     case 'round':
-      porthole(w, k, (u0 + u1) / 2, (y0 + y1) / 2, (u1 - u0) / 2, seed);
+      porthole(w, k, (u0 + u1) / 2, (y0 + y1) / 2, (u1 - u0) / 2, r(1));
       break;
     case 'door':
-      leaf(w, k, u0, u1, y1, back, seed);
+      leaf(w, k, u0, u1, y1, d, r(1));
+      if (c.door) doorLamp(w, c, (u0 + u1) / 2, y1 + 0.32, r(1));
+      break;
+    case 'loggia':
+      loggia(w, k, o, r);
       break;
     default:
-      sash(w, k, q, y0, y1, seed);
+      sash(w, k, q, y0, y1, d, r);
   }
-  if (o.kind === 'door') doorLamp(w, c, (u0 + u1) / 2, y1 + 0.32, seed);
-  else if (o.kind !== 'doors' && o.kind !== 'round') sill(w, k, q, y0);
+  if (y0 > 0.3 && !o.down && o.fill !== 'round') sill(w, k, q, y0);
+}
+
+/** Bent slats in a steel frame. */
+function louvre(w: MeshWriter, k: Look, q: Path, y0: number, y1: number, d: number, r: Rnd): void {
+  w.stream('core').surface(Mat.rubber, 0x0d0e0f, { wear: 1 });
+  sheetAlongMetres(w, q, y0, y1, d);
+  w.surface(r(1) < 0.5 ? Mat.galvanised : Mat.chippedPaint, r(1) < 0.5 ? 0x9a978d : k.steel, { wear: 0.9 });
+  const n = Math.max(3, Math.round((y1 - y0) / (0.1 + 0.08 * r(2))));
+  const h = (y1 - y0) / n;
+  for (let i = 0; i < n; i++) if ((r(3) * 97 + i * 0.377) % 1 > 0.06) sweep(w, q, [y0 + i * h, d + 0.1, y0 + (i + 0.95) * h, d + 0.02]);
+  frame(w, k, q, y0, y1, d, 0.05);
+}
+
+/** Pierced concrete blocks in running bond before a dark landing. */
+function screen(w: MeshWriter, k: Look, { u0, u1, y0, y1, deep }: Unit, r: Rnd): void {
+  w.stream('core').surface(Mat.rubber, r(1) < 0.25 ? 0x4a3c2a : 0x121110, { wear: 1 }).rect(u0, y0, u1, y1, -deep - 0.16);
+  const size = 0.24 + 0.12 * k.rnd(60);
+  const rows = Math.max(1, Math.round((y1 - y0) / size));
+  const cols = Math.max(2, Math.round((u1 - u0) / (size * (k.rnd(61) < 0.5 ? 1 : 1.5))));
+  const [h, s, t] = [(y1 - y0) / rows, (u1 - u0) / cols, 0.024];
+  trim(w.stream('detail'), k);
+  for (let j = 0; j <= rows; j++) w.box(u0, y0 + j * h - t, -deep - 0.05, u1, y0 + j * h + t, 0.01 - deep, 'klr');
+  const bond = k.rnd(62) < 0.6 ? 0.5 : 0;
+  for (let j = 0; j < rows; j++) {
+    for (let i = bond && j % 2 ? 0 : 1; i < cols; i++) {
+      const x = u0 + (i + (j % 2 ? bond : 0)) * s;
+      if (x < u1 - 0.05) w.box(x - t, y0 + j * h + t, -deep - 0.05, x + t, y0 + (j + 1) * h - t, -deep, 'ktb');
+    }
+  }
+  w.stream('core');
+  // Where some have fallen out, somebody put a board.
+  if (r(2) < 0.3) w.surface(Mat.plywood, 0x8b7a60, { wear: 1 }).rect(u0 + s * Math.floor(r(3) * (cols - 1)), y0 + h * Math.floor(r(4) * (rows - 1)), u0 + s * Math.floor(r(3) * (cols - 1)) + s, y0 + h * Math.floor(r(4) * (rows - 1)) + 2 * h, 0.014 - deep);
+}
+
+/** One storey of glass that runs through several: panes, and a panel before every floor. */
+function slot(w: MeshWriter, k: Look, q: Path, o: Unit, r: Rnd): void {
+  const d = -o.deep;
+  const [low, high] = [o.down ? 0.32 + 0.3 * k.rnd(63) : o.y0, o.up ? o.y1 - 0.3 : o.y1];
+  sash(w, k, q, low, high, d, r);
+  if (o.down || o.up) panel(w.stream('core'), k);
+  if (o.down) sweep(w, q, [o.y0, d + 0.05, low, d + 0.05, low, d]);
+  if (o.up) sweep(w, q, [high, d, high, d + 0.05, o.y1, d + 0.05]);
+}
+
+/** Room open to the air behind a rail. */
+function loggia(w: MeshWriter, k: Look, o: Unit, r: Rnd): void {
+  const { u0, u1, y0, y1 } = o;
+  const z = -o.deep;
+  const left = r(1) < 0.5;
+  const door = left ? [u0 + 0.18, u0 + 1] : [u1 - 1, u1 - 0.18];
+  const pane = left ? [u0 + 1.2, u1 - 0.2] : [u0 + 0.2, u1 - 1.2];
+  const holes = [{ x0: door[0]!, x1: door[1]!, y0: y0 + 0.02, y1: Math.min(y1 - 0.1, 2.15) }];
+  if (pane[1]! - pane[0]! > 0.5) holes.push({ x0: pane[0]!, x1: pane[1]!, y0: 0.9, y1: Math.min(y1 - 0.1, 2.15) });
+  panel(w.stream('core'), k);
+  holedWall(w, u0, y0, u1, y1, holes, 0.1, z);
+  holes.forEach((h, i) => w.surface(i ? Mat.window : Mat.chippedPaint, i ? k.steel : k.cloth, { seed: r(2), wear: 0.9 }).rect(h.x0, h.y0, h.x1, h.y1, z - 0.1, [0, 0, 1, 1]));
+  if (r(3) < 0.5) trim(w, k).box(u0, y0, -0.16, u1, 0.9, -0.05, 'lrb');
+  else {
+    steel(w.stream('detail'), k).box(u0, 0.94, -0.1, u1, 0.98, -0.05, 'lr');
+    barsUp(w, u0 + 0.08, u1 - 0.08, y0, 0.94, -0.075, 0.11 + 0.04 * r(4), 0.014);
+  }
+  const t = r(5);
+  if (t < 0.4) w.prop((['pachira', 'shrub', 'fern_large'] as const)[Math.floor(t * 7.4)]!, u0 + (u1 - u0) * (0.2 + 0.6 * r(6)), y0, -0.5, { yaw: t * 30, scale: 0.8, seed: t });
+  else if (t < 0.7) laundry(w, u0 + 0.12, u1 - 0.12, 2.2, -0.3, (i) => r(10 + (i % 20)), 0.7);
+  if (r(7) < 0.2) {
+    lit(w.stream('detail'), HALOGEN, 0.42).cylinder((u0 + u1) / 2, y1 - 0.1, -0.5, y1 - 0.02, 0.09, 0.09, 9, 'both');
+    w.light('point', (u0 + u1) / 2, y1 - 0.2, -0.5, { color: HALOGEN, power: 34, w: 0.15 });
+  }
 }
 
 const sheetAlongMetres = (w: MeshWriter, q: Path, y0: number, y1: number, d: number) => sweep(w, q, [y0, d, y1, d]);
 
 /** Cast sill with a drip. */
 function sill(w: MeshWriter, k: Look, q: Path, y: number): void {
-  if (y < 0.1) return;
   const profile = [y - 0.07, 0, y - 0.08, 0.075, y - 0.012, 0.075, y + 0.004, -0.02];
   trim(w.stream('detail'), k);
   sweep(w, q, profile);
@@ -173,133 +263,290 @@ export function weather(w: MeshWriter, c: WallCtx, k: Look, units: readonly Unit
   }
 }
 
-/** Something wrong with one window in ten. */
-function troubled(o: Unit, s: number): Unit {
-  return s < 0.03 ? { ...o, kind: 'bricked' } : s < 0.065 ? { ...o, kind: 'boarded' } : o;
-}
-
-/** Windows of an upper storey for this building's scheme, clear of anything below `low`. */
-function windows(c: WallCtx, k: Look, p: Path, low: number): Unit[] {
+/** Wall and windows of an upper storey, and what has become of them. */
+export function storey(w: MeshWriter, c: WallCtx, p: Path): void {
+  const { h } = c;
   const e = c.wall.edge;
   const { a, b, arc } = free(c, p);
-  const out: Unit[] = [];
-  const add = (u0: number, u1: number, y0: number, y1: number, kind: Kind, brow = false) => {
-    const y = Math.max(y0, low);
-    if (y1 - y < 0.6 && kind !== 'round') return;
-    const i = Math.round(u0 * 8);
-    const o: Unit = { kind, u0, u1, y0: y, y1, brow, seed: c.rnd(100 + e * 60 + i) };
-    out.push(kind === 'sash' ? troubled(o, c.rnd(101 + e * 60 + i)) : o);
-  };
-  const row = (from: number, to: number, wide: number, pier: number, draw: (u0: number, u1: number, i: number) => void) => {
-    const n = Math.max(1, Math.floor((to - from + pier) / (wide + pier)));
-    const each = (to - from - pier * (n - 1)) / n;
-    for (let i = 0; i < n; i++) draw(from + i * (each + pier), from + i * (each + pier) + each, i);
-  };
-  const curved = arc < a - 0.5;
+  const s = planStorey(c, { a, b, arc });
+  const { k, units } = s;
+  const at = (i: number): Rnd => (n) => hash(c.cell * 4 + e, c.level * 64 + i, n, 67);
+  (s.skin === 'panel' ? panel : body)(w.stream('core'), k);
+  openWall(w, p, h, units.map((o, i): Opening => ({ ...o, fill: (q) => fill(w, c, k, q, o, at(i)) })));
 
-  // Close to the wall opposite nobody pays for windows: a bathroom, a landing.
-  if (c.opposite < 4 && !curved) {
-    const x = a + 0.3 + (b - a - 1.2) * c.frnd(e, 11);
-    if (b - a > 1.4) add(x, x + 0.55, 1.45, 2.25, 'bath');
-    return out;
+  for (const o of units) if (o.brow && !(units.some((v) => v.brow && o.u0 - v.u1 > 0 && o.u0 - v.u1 < 0.25))) {
+    // A pair shares one.
+    const pair = units.find((v) => v.brow && v.u0 - o.u1 > 0 && v.u0 - o.u1 < 0.25) ?? o;
+    eyebrow(w, k, cut(p, Math.max(p.x0, o.u0 - 0.2), Math.min(p.x1, pair.u1 + 0.2)), Math.max(o.y1, pair.y1) + 0.1, o.brow);
   }
-  if (k.scheme === 'ribbon') {
-    if (curved) add(arc, a + 0.45, SILL, HEAD, 'sash');
-    const from = curved ? a + 0.8 : a;
-    if (b - from > 0.8) row(from, b, 1.75, 0.34, (u0, u1) => add(u0, u1, SILL, HEAD, 'sash'));
-  } else if (k.scheme === 'pairs') {
-    if (curved) add(arc + 0.7, a - 0.35, 0.55, 2.75, 'blocks');
-    if (b - a < 1.6) add((a + b) / 2 - 0.36, (a + b) / 2 + 0.36, 1.35, 2.07, 'round');
-    else
-      row(a, b, 2.25, 0.5, (u0, u1) => {
-        const m = (u0 + u1) / 2;
-        const half = Math.min(1.12, (u1 - u0) / 2);
-        add(m - half, m - 0.1, SILL - 0.1, HEAD, 'sash', true);
-        add(m + 0.1, m + half, SILL - 0.1, HEAD, 'sash', true);
-      });
-  } else if (k.scheme === 'fins') {
-    if (curved) row(arc + 0.1, a, 0.6, 0.3, (u0, u1) => add(u0, u1, 0.6, 2.75, 'sash'));
-    row(curved ? a + 0.35 : a, b, 0.75, 0.55, (u0, u1) => {
-      const m = (u0 + u1) / 2;
-      add(m - 0.4, m + 0.4, 0.6, 2.75, 'sash');
-    });
-  } else {
-    const n = b - a > 4 ? 2 : 1;
-    for (let i = 0; i < n; i++) {
-      const x = a + ((b - a) * (i + 0.25 + 0.5 * c.frnd(e, 12 + i))) / n;
-      const r = c.frnd(e, 14 + i);
-      if (r < 0.55) add(Math.max(a, x - 0.6), Math.min(b, x + 0.6), SILL, HEAD, 'sash', true);
-      else if (r < 0.8) add(x - 0.35, x + 0.35, 1.4, 2.1, 'round');
-      else add(x - 0.3, x + 0.3, 1.45, 2.25, 'bath');
-    }
-  }
-  return out;
+  const [first, last] = [p.u[0]!, p.u[p.u.length - 1]!];
+  if (s.brow) for (const [x0, x1] of s.brow.parts) if (Math.min(x1, last) - Math.max(x0, first) > 0.4) eyebrow(w, k, cut(p, Math.max(x0, first), Math.min(x1, last)), s.brow.y, s.brow.reach);
+  trim(w.stream('core'), k);
+  for (const { y, tall, out } of s.lines) moulding(w, p, y, tall, out);
+  for (const r of s.ribs) w.box(r.x - r.half, 0, 0, r.x + r.half, h, r.out, 'ktb');
+  for (const f of s.fields) field(w, k, f);
+  s.balconies.forEach((o, i) => balcony(w, c, k, p, o, at(20 + i)));
+  s.bows.forEach((o, i) => bow(w, c, k, o, at(30 + i)));
+  for (const f of s.features) feature(w, c, k, f);
+  for (const o of s.scraps) scrap(w, k, o, at(40)(1));
+  units.forEach((o, i) => o.act && act(w, k, o, at(i)));
+  weather(w, c, k, units, a, b, 0, s.brow ? s.brow.y : h);
+  if (c.level === lightLevel(c, k)) glow(w, k, p, a, b, s.brow?.parts.some(([x0, x1]) => x0 <= a && x1 >= b) ? s.brow.y : 0);
+  if (c.grounded && c.frnd(e, 16) < 0.5 && units.every((o) => o.u1 < b - 0.16) && s.balconies.every((o) => o.u1 < b - 0.2) && s.bows.every((o) => o.x1 < b - 0.2)) standpipe(w, b - 0.07, 0.1, 0, h, 0.045, shade(k.wall, -0.15), Mat.chippedPaint);
+  if (at(41)(1) < 0.3) cableRun(w, [[a, 0.3, 0.03], [a + (b - a) * at(41)(2), 0.22, 0.03], [b, 0.34, 0.03]], 2, at(41)(3));
 }
 
-/** Glass-block stair well: one bay of a tall building, from the ground to the roof. */
-export const stairs = (c: WallCtx, k: Look): boolean => c.grounded && c.above + c.under >= 2 && c.w > 4.4 && k.rnd(20) < 0.6 && Math.floor(c.crnd(21) * 4) === c.wall.edge;
-const WELL = 0.55;
+/** Raised course with a slope on top, closed at its ends. */
+function moulding(w: MeshWriter, p: Path, y: number, tall: number, out: number): void {
+  const profile = [y, 0, y, out, y + tall, out, y + tall + out * 0.3, 0];
+  sweep(w, p, profile);
+  for (const end of [0, 1] as const) capEnd(w, p, profile, end);
+}
 
-/** Wall and windows of an upper storey. */
-export function storey(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
-  const { h, w: width } = c;
-  const e = c.wall.edge;
-  const m = width / 2;
-  const low = c.rise > 0.1 ? c.rise + 0.25 : 0;
-  const well = !c.door && stairs(c, k);
-  const { a, b } = free(c, p);
-  const loggia = !well && !c.door && c.opposite > 6 && !c.wall.walkOut && width > 4.2 && c.frnd(e, 15) < (k.scheme === 'calm' ? 0.25 : 0.42);
-  let units = windows(c, k, p, low);
-  const clear = (x0: number, x1: number) => {
-    units = units.flatMap((o) => {
-      if (o.u1 <= x0 || o.u0 >= x1) return [o];
-      const left = { ...o, u1: Math.min(o.u1, x0) };
-      const right = { ...o, u0: Math.max(o.u0, x1) };
-      return o.kind === 'round' ? [] : [left, right].filter((r) => r.u1 - r.u0 > 0.55);
-    });
+/** Fluted render, or tiles in a frame. */
+function field(w: MeshWriter, k: Look, { x0, x1, y0, y1, kind }: Storey['fields'][number]): void {
+  if (kind === 'tiles') {
+    w.stream('core').surface(Mat.mosaic, shade(k.second, -0.1), { wear: 0.7 }).rect(x0, y0, x1, y1, 0.012);
+    trim(w.stream('detail'), k).box(x0, y0 - 0.05, 0, x1, y0, 0.05, 'k').box(x0, y1, 0, x1, y1 + 0.05, 0.05, 'k');
+    return;
+  }
+  const n = Math.round((x1 - x0) / (0.16 + 0.12 * k.rnd(64)));
+  const s = (x1 - x0) / n;
+  trim(w.stream('detail'), k);
+  for (let i = 0; i < n; i++) {
+    const x = x0 + i * s;
+    w.quad([x + s * 0.12, y0, 0.002], [x + s * 0.5, y0, 0.05], [x + s * 0.5, y1, 0.05], [x + s * 0.12, y1, 0.002]).quad([x + s * 0.5, y0, 0.05], [x + s * 0.88, y0, 0.002], [x + s * 0.88, y1, 0.002], [x + s * 0.5, y1, 0.05]);
+  }
+}
+
+function act(w: MeshWriter, k: Look, o: Unit, r: Rnd): void {
+  const hole = { x0: o.u0, x1: o.u1, y0: o.y0, y1: o.y1 };
+  const paint = ([k.cloth, k.steel, 0x7a6b58, 0x6f7d78] as const)[Math.floor(r(50) * 4)]!;
+  if (o.act !== 'box') return extra(w, o.act!, hole, { paint, deep: o.deep, r: (n) => r(60 + n) });
+  // Two pots on a bracket, or a long one.
+  const [x, y] = [(o.u0 + o.u1) / 2, o.y0 - 0.1];
+  steel(w.stream('detail'), k).box(o.u0, y - 0.03, 0, o.u1, y, 0.3, 'k');
+  if (r(51) < 0.5) w.prop('planter_box_long', x, y, 0.16, { scale: Math.min(1, (o.u1 - o.u0) / 1.1), seed: r(52), wear: 0.9 });
+  else for (const s of [-0.25, 0.3]) w.prop(r(53) < 0.5 ? 'potted_plant_broad' : 'potted_plant_tall', x + s, y, 0.15, { yaw: r(54) * 6 + s, seed: r(55) + s, scale: 0.55 });
+}
+
+/** Balcony with rounded corners, or a deck along the whole wall; some have been closed in. */
+function balcony(w: MeshWriter, c: WallCtx, k: Look, p: Path, o: Balcony, r: Rnd): void {
+  const u0 = Math.max(o.u0, p.u[0]!);
+  const { u1, reach } = o;
+  const q = o.along ? along(p, u0, u1, reach) : nose(u0, u1, reach, Math.min(o.round, reach - 0.05, (u1 - u0) / 2 - 0.05));
+  const shut = o.use === 'glazed' || o.use === 'boxed';
+  const rail = shut ? 'solid' : o.front;
+  const wall = { solid: 0.86 + 0.1 * k.rnd(65), pipe: 0.3 + 0.2 * k.rnd(65), glass: 0.12, bars: 0.06 }[rail];
+  const n = q.x.length;
+  const ring = (d: number, y: number) => q.x.map((x, i) => [x + q.mx[i]! * d, y, q.z[i]! + q.mz[i]! * d] as const);
+  (k.rnd(66) < 0.6 ? body : panel)(w.stream('core'), k);
+  sweep(w, q, [-0.02, 0, wall, 0]);
+  trim(w, k);
+  sweep(w, q, [-0.17, -0.02, -0.17, 0.03, -0.02, 0.03, -0.02, 0]);
+  sweep(w, q, [wall, 0, wall, 0.02, wall + 0.05, 0.02, wall + 0.05, -0.12, wall, -0.12, wall, -0.1, 0, -0.1]);
+  floor(w, p, q, o, -0.17, false);
+  w.surface(Mat.concreteFloor, 0x8f877b, { wear: 0.8 });
+  floor(w, p, q, o, 0.012, true);
+  w.stream('detail');
+  if (shut) {
+    const glass = o.use === 'glazed';
+    const top = c.h - 0.3;
+    if (glass) w.stream('core').surface(Mat.window, k.steel, { seed: r(1), wear: 0.9 });
+    else w.stream('core').surface(r(2) < 0.5 ? Mat.corrugated : Mat.plywood, r(2) < 0.5 ? k.cloth : 0x8b7a60, { wear: 0.95 });
+    for (let i = 0; i + 1 < n; i++) {
+      const [a, b] = [ring(-0.06, wall + 0.05)[i]!, ring(-0.06, wall + 0.05)[i + 1]!];
+      const parts = glass ? Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 1.1)) : 1;
+      for (let j = 0; j < parts; j++) {
+        const at = (t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t];
+        const [[x0, z0], [x1, z1]] = [at(j / parts), at((j + 1) / parts)];
+        if (glass) w.quad([x0, wall + 0.05, z0], [x1, wall + 0.05, z1], [x1, top, z1], [x0, top, z0], [0, 0, 1, 1]);
+        else w.quad([x0, wall + 0.05, z0], [x1, wall + 0.05, z1], [x1, top, z1], [x0, top, z0]);
+      }
+    }
+    trim(w.stream('core'), k);
+    sweep(w, q, [top, -0.12, top, 0.06, top + 0.07, 0.06, top + 0.09, -0.12]);
+    floor(w, p, q, o, top + 0.09, true);
+  } else if (rail === 'pipe') {
+    chrome(w);
+    for (const y of [wall + (0.98 - wall) * 0.5, 0.98]) w.tube(ring(-0.05, y), y > 0.9 ? 0.024 : 0.016, 6);
+  } else if (rail === 'bars') {
+    steel(w, k).tube(ring(-0.05, 1), 0.02, 5);
+    for (let i = 0; i + 1 < n; i++) {
+      const [a, b] = [ring(-0.05, 0)[i]!, ring(-0.05, 0)[i + 1]!];
+      const m = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.13));
+      for (let j = 0; j < m; j++) w.box(a[0] + ((b[0] - a[0]) * j) / m - 0.007, wall, a[2] + ((b[2] - a[2]) * j) / m - 0.007, a[0] + ((b[0] - a[0]) * j) / m + 0.007, 1, a[2] + ((b[2] - a[2]) * j) / m + 0.007, 'tb');
+    }
+  } else if (rail === 'glass') {
+    w.stream('core').surface(Mat.glassFrosted, 0x9fb0ac, { seed: 0.1, wear: 0.8 });
+    sweep(w, q, [wall + 0.05, -0.04, 0.96, -0.04]);
+    sweep(w, q, [0.96, -0.055, wall + 0.05, -0.055]);
+    chrome(w.stream('detail')).tube(ring(-0.05, 0.98), 0.022, 6);
+  }
+  if (!shut && rail !== 'solid') for (let i = 1; i < n - 1; i += i === 1 || i === n - 3 ? 1 : 5) w.cylinder(ring(-0.05, 0)[i]![0], wall, ring(-0.05, 0)[i]![2], 0.98, 0.014, 0.014, 5, 'none');
+  // Streaks from the slab, and what is kept on it.
+  const m = (Math.max(u0, p.x0) + u1) / 2;
+  const half = u1 - m;
+  w.push().translate(0, 0, reach);
+  w.decal('leak', m - half * 0.7, -0.17, m - half * 0.7 + 0.6, 0.4, 0.034, { seed: r(3), opacity: 0.8 }).decal('rust', m + half * 0.3 * r(4), -0.17, m + half * 0.3 * r(4) + 0.4, 0.3, 0.034, { seed: r(5), opacity: 0.6 });
+  w.pop();
+  if (shut) return;
+  if (o.use === 'laundry') laundry(w, m - half + 0.25, m + half - 0.25, 2.15 + 0.15 * r(6), reach * 0.6, (i) => r(10 + (i % 20)), 0.75);
+  const things = half > 1.6 ? 3 : 2;
+  for (let i = 0; i < things; i++) {
+    const t = r(30 + i);
+    const x = m - half + 0.4 + ((2 * half - 0.8) * (i + r(34 + i))) / things;
+    if (o.use === 'plants' || t < 0.3) w.prop((['pachira', 'shrub_tall', 'shrub', 'fern_large', 'potted_plant_tall'] as const)[Math.floor(t * 47) % 5]!, x, 0.02, reach * 0.5, { yaw: t * 40, scale: 0.65 + 0.3 * t, seed: t });
+    else if (t > 0.72) w.prop(t > 0.86 ? 'chair_plastic' : 'chair_bistro', x, 0.02, reach * 0.45, { yaw: t * 9 - 3, seed: t, wear: 0.8 });
+  }
+  if (half > 2.4) {
+    // Party wall between two flats.
+    trim(w.stream('core'), k).box(m + r(40) - 0.55, 0.01, 0, m + r(40) - 0.49, 1.9, reach - 0.12, 'kb');
+  }
+}
+
+/** Outline of a deck that follows the wall at `reach`, closed at its ends. */
+function along(p: Path, u0: number, u1: number, reach: number): Path {
+  const s = cut(p, u0, u1);
+  const n = s.x.length - 1;
+  const q: Path = { ...s, x: [], z: [], mx: [], mz: [], nx: [], nz: [], u: [], first: 0 };
+  const put = (x: number, z: number, nx: number, nz: number, mx = nx, mz = nz) => {
+    const i = q.x.length;
+    q.u.push(i ? q.u[i - 1]! + Math.hypot(x - q.x[i - 1]!, z - q.z[i - 1]!) : 0);
+    for (const [list, v] of [[q.x, x], [q.z, z], [q.nx, nx], [q.nz, nz], [q.mx, mx], [q.mz, mz]] as const) list.push(v);
   };
-  if (well) {
-    clear(m - WELL - 0.5, m + WELL + 0.5);
-    units.push({ kind: 'blocks', u0: m - WELL, u1: m + WELL, y0: 0.24, y1: h, seed: 0.97 });
+  // Sides at right angles to the wall's ends.
+  put(s.x[0]!, s.z[0]!, -s.nz[0]!, s.nx[0]!);
+  for (let i = 0; i <= n; i++) {
+    const [x, z] = [s.x[i]! + s.mx[i]! * reach, s.z[i]! + s.mz[i]! * reach];
+    if (!i) put(x, z, -s.nz[0]!, s.nx[0]!, s.mx[0]! - s.nz[0]!, s.mz[0]! + s.nx[0]!);
+    put(x, z, s.nx[i]!, s.nz[i]!, i ? (i < n ? s.mx[i]! : s.mx[n]! + s.nz[n]!) : s.mx[0]! - s.nz[0]!, i ? (i < n ? s.mz[i]! : s.mz[n]! - s.nx[n]!) : s.mz[0]! + s.nx[0]!);
+    if (i === n) put(x, z, s.nz[n]!, -s.nx[n]!, s.mx[n]! + s.nz[n]!, s.mz[n]! - s.nx[n]!);
   }
-  if (c.door) {
-    clear(m - 0.75, m + 0.75);
-    units.push({ kind: 'door', u0: m - 0.48, u1: m + 0.48, y0: 0, y1: 2.12, seed: c.rnd(5 + e) });
-  } else if (loggia) {
-    clear(m - 1.25, m + 1.25);
-    units.push({ kind: 'doors', u0: m - 1, u1: m + 1, y0: 0.03, y1: 2.3, seed: c.rnd(6 + e) });
+  put(s.x[n]!, s.z[n]!, s.nz[n]!, -s.nx[n]!);
+  return q;
+}
+
+/** Top or underside of a balcony. */
+function floor(w: MeshWriter, p: Path, q: Path, o: Balcony, y: number, up: boolean): void {
+  if (!o.along) return plate(w, q, y, up, up ? -0.05 : 0);
+  const s = cut(p, Math.max(o.u0, p.u[0]!), o.u1);
+  sweep(w, s, up ? [y, o.reach - 0.03, y, 0] : [y, 0, y, o.reach]);
+}
+
+/** Storey of a rounded bay: a band of glass all round it. */
+function bow(w: MeshWriter, c: WallCtx, k: Look, o: Bow, r: Rnd): void {
+  const q = bay(o.x0, o.x1, o.reach, o.round, o.panes);
+  const n = q.x.length - 1;
+  const top = o.up ? c.h : o.head + 0.42;
+  const low = o.down ? 0 : -0.12;
+  (k.rnd(66) < 0.6 ? body : panel)(w.stream('core'), k);
+  sweep(w, q, [low, 0, o.sill, 0, o.sill, -0.08]);
+  sweep(w, q, [o.head, -0.08, o.head, 0, top, 0]);
+  // Glass: one pane for each corner, the rest across the front.
+  const seams = [0, 1, 5, ...Array.from({ length: o.panes - 1 }, (_, i) => 6 + i), n - 5, n - 1, n].filter((v, i, all) => all.indexOf(v) === i).sort((a, b) => a - b);
+  const odd = Math.floor(r(1) * (seams.length + 3));
+  for (let i = 0; i + 1 < seams.length; i++) {
+    const g = part(q, seams[i]!, seams[i + 1]!);
+    if (i === odd) w.stream('core').surface(r(2) < 0.5 ? Mat.plywood : Mat.glassFrosted, r(2) < 0.5 ? 0x8b7a60 : k.steel, { seed: r(3), wear: 0.9 });
+    else w.stream('core').surface(Mat.window, k.steel, { seed: r(4 + (i % 3)), wear: 0.85 });
+    sheetAlong(w, g, o.sill, o.head, -0.07);
+    steel(w.stream('detail'), k);
+    stand(w, g, g.u[0]!, () => w.box(-0.03, o.sill, -0.09, 0.03, o.head, -0.01, 'ktb'));
   }
+  steel(w, k);
+  for (const y of [o.sill, o.head - 0.05]) sweep(w, q, [y, -0.03, y + 0.05, -0.03, y + 0.05, -0.08]);
+  trim(w.stream('core'), k);
+  sweep(w, q, [o.sill - 0.09, 0, o.sill - 0.09, 0.05, o.sill - 0.01, 0.05, o.sill, 0]);
+  if (!o.down) {
+    plate(w, q, low, false);
+    sweep(w, q, [low, 0, low, 0.03, low + 0.14, 0.03, low + 0.15, 0]);
+  }
+  if (!o.up) {
+    sweep(w, q, [top, 0, top, 0.07, top + 0.1, 0.07, top + 0.12, 0]);
+    w.surface(Mat.bitumen, FLASHING, { wear: 0.9 });
+    plate(w, q, top + 0.11, true);
+  }
+  w.push().translate(0, 0, o.reach);
+  w.decal('leak', o.x0 + o.round, low, o.x0 + o.round + 0.6, o.sill - 0.1, 0.003, { seed: r(8), opacity: 0.8 });
+  w.pop();
+}
 
-  body(w.stream('core'), k);
-  openWall(w, p, h, units.map((o): Opening => ({ ...o, deep: DEEP, fill: (q) => fill(w, c, k, q, o) })));
+/** The part of something tall that crosses this storey. */
+function feature(w: MeshWriter, c: WallCtx, k: Look, f: Feature): void {
+  const { h, level } = c;
+  const e = c.wall.edge;
+  const rung: Rung = { x0: f.x0, x1: f.x1, h, index: level - f.from, count: f.to - f.from + 1, r: (n) => hash(c.cell * 4 + e, f.from, n, 68), s: (n) => hash(c.cell * 4 + e, level, n, 69) };
+  switch (f.kind) {
+    case 'escape':
+      return fireEscape(w, rung);
+    case 'scaffold':
+      return scaffold(w, rung);
+    case 'mural':
+      return mural(w, rung, k.wall);
+    case 'riser':
+      return riser(w, rung);
+    case 'stairs':
+      trim(w.stream('core'), k);
+      if (rung.r(1) < 0.6) for (const x of [f.x0 - 0.1, f.x1 + 0.1]) w.box(x - 0.06, 0, 0, x + 0.06, h, 0.14 + 0.3 * rung.r(2), 'ktb');
+      return;
+    case 'blade':
+      return blade(w, c, k, f);
+  }
+}
 
-  const long = k.scheme === 'ribbon' && units.some((o) => o.kind === 'sash');
-  if (long) eyebrow(w, k, p, BROW, REACH);
-  else {
-    for (const [i, o] of units.entries()) {
-      if (!o.brow) continue;
-      const pair = units[i + 1]?.brow && units[i + 1]!.u0 - o.u1 < 0.3;
-      if (units[i - 1]?.brow && o.u0 - units[i - 1]!.u1 < 0.3) continue;
-      eyebrow(w, k, cut(p, Math.max(p.x0, o.u0 - 0.22), Math.min(p.x1, (pair ? units[i + 1]! : o).u1 + 0.22)), BROW, 0.4);
+/** Fin that carries the name of the house from top to bottom, past the roof if nothing stands on it. */
+function blade(w: MeshWriter, c: WallCtx, k: Look, f: Feature): void {
+  const { h, level } = c;
+  const out = 0.3;
+  const m = (f.x0 + f.x1) / 2;
+  const over = level === f.to && c.above === 0 ? 1.2 + 0.6 * k.rnd(67) : 0;
+  (k.rnd(68) < 0.5 ? stone : panel)(w.stream('core'), k);
+  w.box(f.x0, 0, over ? -0.3 : 0, f.x1, h + over, out, level === f.from ? 'k' : 'kb');
+  if (over) w.quad([f.x1, h, -0.3], [f.x0, h, -0.3], [f.x0, h + over, -0.3], [f.x1, h + over, -0.3]);
+  chrome(w.stream('detail'));
+  for (const x of [f.x0, f.x1 - 0.04]) w.box(x, 0, out, x + 0.04, h + over, out + 0.025, 'ktb');
+  const word = k.name;
+  const tall = (f.to - f.from + 1) * h + 1.2;
+  const pitch = Math.min(1.3, (tall - 0.9) / word.length);
+  const size = Math.min(0.8, pitch * 0.72);
+  for (let i = 0; i < word.length; i++) {
+    const y = (f.to - level + 1) * h + 0.75 - (i + 1) * pitch;
+    const mine = y + size / 2 >= 0 && (y + size / 2 < h || (level === f.to && over > 0));
+    if (mine) steelLetters(w, word[i]!, m, y, out, size, { paint: k.steel, lamp: k.lamp, seed: k.rnd(69) + i * 0.013, alive: 0.8 });
+  }
+}
+
+/** What was hung on a blank stretch, or put right on it. */
+function scrap(w: MeshWriter, k: Look, { kind, x, y }: Scrap, s: number): void {
+  switch (kind) {
+    case 'grille':
+      w.prop('vent_grille', x, y + 0.6, 0, { seed: s, wear: 0.9 }).decal('leak', x - 0.3, y - 0.9, x + 0.3, y + 0.5, 0.001, { seed: s });
+      break;
+    case 'vent':
+      w.prop('vent_fan_box', x, y + 0.7, 0, { seed: s, wear: 0.9 }).decal('grime', x - 0.4, y, x + 0.4, y + 1.2, 0.001, { seed: s });
+      break;
+    case 'box':
+      w.prop('electric_box', x, y, 0, { seed: s, wear: 1 });
+      cableRun(w, [[x, y + 0.25, 0.03], [x + (s - 0.5) * 0.6, 3.1, 0.03]], 2, s);
+      break;
+    case 'plaque': {
+      // Cast rosette of three rings, the fashion of 1938.
+      trim(w.stream('detail'), k).push().translate(x, y + 0.8, 0).rotate('x', Math.PI / 2);
+      for (const [r, z] of [[0.42, 0.02], [0.3, 0.045], [0.16, 0.07]] as const) w.cylinder(0, 0, 0, z, r, r * 0.97, 18, 'top');
+      w.pop();
+      break;
+    }
+    case 'mended':
+      w.decal('patch', x - 0.45 - 0.5 * s, y - 0.7, x + 0.45 + 0.5 * s, y + 0.5 + s * 0.6, 0.001, { seed: s, tint: shade(k.wall, s < 0.5 ? 0.12 : -0.14) }).decal('crack', x - 0.8, y - 0.4, x + 0.7, y + 1.2, 0.002, { seed: s });
+      break;
+    case 'bricks': {
+      const [a, b, t] = [0.34 + 0.22 * s, y - 0.1, y + 0.9 + 0.5 * s];
+      w.stream('detail').surface(s < 0.5 ? Mat.brick : Mat.concrete, s < 0.5 ? 0x94705f : 0x9a958a, { wear: 0.9 }).rect(x - a, b, x + a, t, 0.006);
+      trim(w, k).box(x - a - 0.08, b - 0.07, 0, x + a + 0.08, b, 0.06, 'k');
+      w.decal('leak', x - a, b - 0.9, x, b, 0.002, { seed: s });
     }
   }
-  if (k.scheme === 'fins') {
-    const slots = units.filter((o) => o.kind === 'sash' && o.u0 >= p.x0).sort((x, y) => x.u0 - y.u0);
-    trim(w.stream('core'), k);
-    for (let i = 0; i + 1 < slots.length; i++) {
-      const [l, r] = [slots[i]!.u1, slots[i + 1]!.u0];
-      if (r - l < 0.8) w.box((l + r) / 2 - 0.06, 0, 0, (l + r) / 2 + 0.06, h, 0.3, 'ktb');
-    }
-  }
-  if (well) {
-    trim(w.stream('core'), k);
-    for (const s of [-1, 1]) w.box(m + s * (WELL + 0.14) - 0.07, 0, 0, m + s * (WELL + 0.14) + 0.07, h, 0.42, 'ktb');
-    w.box(m - WELL, 0, -0.08, m + WELL, 0.24, 0.05, 'klr');
-  }
-  if (loggia) balcony(w, c, k, m);
-  weather(w, c, k, units, a, b, long ? BROW + 0.14 : 0, h);
-  if (c.level === lightLevel(c, k)) glow(w, k, p, a, b, long || k.scheme === 'pairs');
-  services(w, c, k, units, a, b);
 }
 
 /** The storey that wears the building's one line of light: just over the street, or its top; the same for all its walls. */
@@ -309,9 +556,9 @@ const lightLevel = (c: RoomCtx, k: Look): number => {
 };
 
 /** A tube under the eyebrow, or one along the wall top on its holders. Some lengths have burnt out. */
-function glow(w: MeshWriter, k: Look, p: Path, a: number, b: number, eaves: boolean): void {
-  const cove = k.light === 'cove' && eaves;
-  const [y, z] = cove ? [BROW - 0.035, 0.09] : [3.02, 0.1];
+function glow(w: MeshWriter, k: Look, p: Path, a: number, b: number, brow: number): void {
+  const cove = k.light === 'cove' && brow > 0;
+  const [y, z] = cove ? [brow - 0.035, 0.09] : [3.02, 0.1];
   const from = p.first ? p.u[0]! + 0.05 : 0.2;
   const to = Math.min(p.x1, b + 0.2);
   const n = Math.max(1, Math.round((to - from) / 1.35));
@@ -337,74 +584,18 @@ function glow(w: MeshWriter, k: Look, p: Path, a: number, b: number, eaves: bool
   if (b - a < 1.5) return;
   // Transformer and its feed.
   const x = b - 0.25;
-  const yy = cove ? BROW + 0.2 : 2.62;
+  const yy = cove ? brow + 0.2 : 2.62;
   w.surface(Mat.galvanised, 0x9c998f, { wear: 0.9 }).box(x - 0.15, yy, 0, x + 0.15, yy + 0.24, 0.13, 'k');
   w.surface(Mat.rubber, 0x1c1d1e).tube([[x - 0.1, yy + (cove ? 0 : 0.24), 0.06], [x - 0.12, (yy + y) / 2, 0.03], [x - 0.12, y, z - 0.02]], 0.008, 4);
 }
 
-/** Curved concrete balcony with a pipe rail. */
-function balcony(w: MeshWriter, c: WallCtx, k: Look, m: number): void {
-  const e = c.wall.edge;
-  const half = Math.min(1.75, c.w / 2 - 0.4);
-  const reach = 1.12;
-  const q = nose(m - half, m + half, reach, 0.6);
-  body(w.stream('core'), k);
-  sweep(w, q, [-0.02, 0, 0.42, 0]);
-  trim(w, k);
-  sweep(w, q, [-0.17, -0.02, -0.17, 0.03, -0.02, 0.03, -0.02, 0]);
-  sweep(w, q, [0.42, 0, 0.42, 0.02, 0.47, 0.02, 0.47, -0.12, 0.42, -0.12, 0.42, -0.1, 0, -0.1]);
-  plate(w, q, -0.17, false);
-  w.surface(Mat.concreteFloor, 0x8f877b, { wear: 0.8 });
-  plate(w, q, 0.012, true, -0.05);
-  chrome(w.stream('detail'));
-  for (const y of [0.7, 0.98]) w.tube(q.x.map((x, i) => [x - q.mx[i]! * 0.05, y, q.z[i]! - q.mz[i]! * 0.05] as const), y > 0.9 ? 0.024 : 0.016, 6);
-  for (let i = 1; i < q.x.length - 1; i += i === 1 || i === q.x.length - 3 ? 1 : 5) w.cylinder(q.x[i]! - q.mx[i]! * 0.05, 0.47, q.z[i]! - q.mz[i]! * 0.05, 0.98, 0.014, 0.014, 5, 'none');
-  w.surface(Mat.rust, 0x8a5a3c, { wear: 0.9 }).cylinder(m + half - 0.3, -0.24, reach - 0.35, -0.16, 0.025, 0.025, 6, 'both');
-  w.push().translate(0, 0, reach);
-  w.decal('leak', m - half + 0.7, -0.17, m - half + 1.3, 0.4, 0.004, { seed: c.rnd(31 + e), opacity: 0.8 }).decal('rust', m + 0.2, -0.17, m + 0.6, 0.4, 0.004, { seed: c.rnd(32 + e), opacity: 0.6 });
-  w.pop();
-  const s = c.rnd(33 + e);
-  if (s < 0.7) w.prop((['pachira', 'shrub_tall', 'shrub', 'fern_large'] as const)[Math.floor(s * 5.7)]!, m - half + 0.45, 0.02, 0.5, { yaw: s * 40, scale: 0.8, seed: s });
-  if (s > 0.45) w.prop('chair_plastic', m + half - 0.6, 0.02, 0.45, { yaw: s * 9 - 3, seed: s });
-}
-
-/** Rainwater pipe, air conditioners and cables, in the same place on every floor. */
-function services(w: MeshWriter, c: WallCtx, k: Look, units: readonly Unit[], a: number, b: number): void {
-  const e = c.wall.edge;
-  const free_ = (x0: number, x1: number, y0: number, y1: number) => units.every((o) => o.u1 + 0.1 < x0 || o.u0 - 0.1 > x1 || o.y1 + 0.1 < y0 || o.y0 - 0.1 > y1);
-  if (c.grounded && c.frnd(e, 16) < 0.5 && k.scheme !== 'ribbon') {
-    const x = b - 0.08;
-    if (free_(x - 0.05, x + 0.05, 0, c.h)) {
-      w.stream('detail').surface(Mat.chippedPaint, shade(k.wall, -0.15), { wear: 0.9 }).cylinder(x, 0, 0.08, c.h, 0.045, 0.045, 7, 'none');
-      for (const y of [0.4, 2.1]) w.cylinder(x, y, 0.08, y + 0.1, 0.056, 0.056, 7, 'none').box(x - 0.07, y + 0.02, 0, x + 0.07, y + 0.05, 0.06, 'k');
-      w.decal('rust', x - 0.2, 0.3, x + 0.2, 1.9, 0, { seed: c.rnd(40 + e), opacity: 0.6 });
-    }
-  }
-  for (const o of units) {
-    const s = c.rnd(200 + e * 30 + Math.round(o.u0 * 7));
-    if (o.kind !== 'sash' || o.y0 < 0.8 || o.u0 < a || s > 0.24) continue;
-    const x = s < 0.12 ? o.u0 + 0.45 : o.u1 - 0.45;
-    w.prop(s < 0.1 ? 'ac_unit_rusty' : 'ac_unit', x, o.y0 - 0.3, 0, { seed: s * 4, wear: 0.8 });
-  }
-  if (c.frnd(e, 17) < 0.35) {
-    const y = 0.35;
-    w.stream('detail').surface(Mat.rubber, 0x25272a);
-    for (const d of [0, 0.03]) {
-      const path: [number, number, number][] = [];
-      for (let i = 0; i <= 8; i++) path.push([a + ((b - a) * i) / 8, y + d - 0.05 * Math.sin((i % 4) * 0.785), 0.02]);
-      w.tube(path, 0.009, 3);
-    }
-  }
-}
-
-/** Where only one of two storeys is rounded, close the corner between them. */
+/** Where the corners of two storeys differ, close what is left between them. */
 export function cornerLids(w: MeshWriter, c: WallCtx, k: Look): void {
   const { town, cell, level } = c;
   const j = c.leftCorner;
-  const rounded = (l: number) => isVapor(c, cell, l) && !town.has(town.neighbor(cell, j), l) && !town.has(town.neighbor(cell, (j + 3) % 4), l);
+  const round = (l: number) => (isVapor(c, cell, l) && !town.has(town.neighbor(cell, j), l) && !town.has(town.neighbor(cell, (j + 3) % 4), l) ? roundOf(buildingOf(town, cell, l)) : 0);
   w.stream('core').surface(Mat.bitumen, FLASHING);
-  if (town.has(cell, level - 1) && (level === 1 || !rounded(level - 1))) cornerLid(w, c, j, ROUND, levelBase(level), true);
+  if (town.has(cell, level - 1) && (level === 1 || round(level - 1) < k.round)) cornerLid(w, c, j, k.round, levelBase(level), true);
   trim(w, k);
-  if (town.has(cell, level + 1) && !rounded(level + 1)) cornerLid(w, c, j, ROUND, levelTop(level), false);
+  if (town.has(cell, level + 1) && round(level + 1) < k.round) cornerLid(w, c, j, k.round, levelTop(level), false);
 }
-

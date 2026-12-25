@@ -9,6 +9,8 @@ import { type Grid, hash, type Town, type Wall } from '../../../../model';
 /** Rooms of one colour in one cell, storey upon storey, together with a neighbour or two that went up with them. */
 export interface Building {
   id: number;
+  /** Cell it started from; another cell of the building shares two of its corners. */
+  home: number;
   /** Lowest and highest of its storeys in this cell. */
   from: number;
   to: number;
@@ -131,7 +133,7 @@ export function buildingOf(town: Town, cell: number, level: number): Building {
   const lead = lotsOf(grid).lead[cell]!;
   const home = town.get(lead, from) === room ? lead : cell;
   const rnd = (salt: number): number => hash(home, room, salt, 88);
-  return { id: home * 64 + room, from, to, family: (n) => kindsOf(grid, n)[home]!, rnd, aspects: aspectsOf(grid, cell, home, rnd) };
+  return { id: home * 64 + room, home, from, to, family: (n) => kindsOf(grid, n)[home]!, rnd, aspects: aspectsOf(grid, cell, home, rnd) };
 }
 
 /** Outward direction of a cell's edge, xz. */
@@ -218,6 +220,24 @@ export function weave<T>(choices: Choices<T>, count: number, level: number, roll
     const below = row;
     row = [];
     for (let i = 0; i < count; i++) row.push(choose(choices, roll(i, l), below[i], row[i - 1]));
+  }
+  return row;
+}
+
+/**
+ * What tenants did to the openings of a storey: null where all is as built, else one of `choices`, never that of the
+ * opening below or beside. `share` of them are altered, and at least one wherever the storey below is untouched.
+ */
+export function tenants<T>(choices: Choices<T>, count: number, level: number, share: number, roll: (i: number, level: number) => number): (T | null)[] {
+  let row: (T | null)[] = [];
+  for (let l = 1; l <= level; l++) {
+    const below = row;
+    row = [];
+    for (let i = 0; i < count; i++) row.push(roll(i, l) < share ? choose(choices, (roll(i, l) / share + roll(i, l + 57)) % 1, below[i], row[i - 1]) : null);
+    if (count && !below.some((v) => v !== null) && !row.some((v) => v !== null)) {
+      const i = Math.floor(roll(count, l) * count);
+      row[i] = choose(choices, roll(i, l + 57));
+    }
   }
   return row;
 }

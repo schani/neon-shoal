@@ -192,24 +192,41 @@ export function ivyPatch(w: MeshWriter, x0: number, y0: number, x1: number, y1: 
 }
 
 /**
- * Climbers over the whole of a wall, cut back round the openings in `clear` and bare in places. `hue` picks the species,
- * so that storeys above one another match. 2 triangles a patch, about 5 patches a square metre.
+ * Creepers over the part of a wall, `wide` × `high`, where `cover` is above 0: single shoots at the outline, a thick coat
+ * well inside it. They keep `front` metres off the wall and are cut back round `clear`. `hue` picks the species. 2 triangles a patch.
  */
-export function climbers(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, z: number, seed: number, hue: number, clear: readonly { x0: number; x1: number; y0: number; y1: number }[]): void {
+export function creeper(w: MeshWriter, wide: number, high: number, cover: (x: number, y: number) => number, front: (x: number, y: number) => number, clear: readonly { x0: number; x1: number; y0: number; y1: number }[], seed: number, hue: number): void {
   w.stream('foliage');
   const color = green(hue);
-  const n = Math.round((x1 - x0) * (y1 - y0) * 6.5);
+  const kind = r(hue, 82) < 0.55 ? LOBED : HEART;
+  const n = Math.round(wide * high * 6.5);
   for (let i = 0; i < n; i++) {
-    const [px, py] = [x0 + (x1 - x0) * r(seed, i * 6), y0 + (y1 - y0) * r(seed, i * 6 + 1)];
-    let s = 0.5 + 0.45 * r(seed, i * 6 + 2);
+    const [x, y] = [wide * r(seed, i * 6), high * r(seed, i * 6 + 1)];
+    const v = cover(x, y);
+    if (v <= 0.02 || r(seed, i * 6 + 5) > 0.2 + 1.5 * v) continue;
+    let s = 0.34 + 0.3 * r(seed, i * 6 + 2) + 0.38 * Math.min(1, v * 1.5);
     // Small shoots next to openings.
-    for (const o of clear) s = Math.min(s, 0.2 + 1.6 * Math.max(o.x0 - px, px - o.x1, o.y0 - py, py - o.y1));
+    for (const o of clear) s = Math.min(s, 0.2 + 1.6 * Math.max(o.x0 - x, x - o.x1, o.y0 - y, y - o.y1) + 0.12 * v);
     if (s < 0.26) continue;
-    if (Math.sin(px * 1.9 + hue * 9) * Math.sin(py * 1.4 + seed * 5) < -0.55) continue;
-    leafSurface(w, 'blossom', species(r(hue, 82) < 0.55 ? LOBED : HEART, r(seed, i * 6 + 3)), color);
-    ivyCard(w, px, py, z + 0.03 * (i % 5), 0.06 + 0.1 * r(seed, i * 6 + 4), Math.PI + (r(seed, i * 6 + 5) - 0.5) * 1.5, s);
+    leafSurface(w, 'blossom', species(kind, r(seed, i * 6 + 3)), color);
+    ivyCard(w, x, y, front(x, y) + 0.025 + 0.03 * (i % 5) * Math.min(1, 0.4 + v), 0.06 + 0.1 * r(seed, i * 6 + 4), Math.PI + (r(seed, i * 6 + 5) - 0.5) * 1.5, s);
   }
   w.stream('detail');
+}
+
+/** Woody stem up a wall `high` metres tall. `at` gives its place along the wall and its radius at a height, or null above its end. */
+export function stem(w: MeshWriter, at: (y: number) => readonly [number, number] | null, high: number, front: (x: number, y: number) => number): void {
+  const pts: [number, number, number][] = [];
+  let [r0, r1] = [0, 0];
+  for (let i = 0; i <= 5; i++) {
+    const y = (high * i) / 5;
+    const p = at(y);
+    if (!p) break;
+    pts.push([p[0], y, front(p[0], y)]);
+    if (!i) r0 = p[1];
+    r1 = p[1];
+  }
+  if (pts.length > 1) limb(w.stream('detail').surface(Mat.bark, BARK, { wear: 0.7 }), pts, r0, r1, 5);
 }
 
 /** Weeds and creepers lying over the ground of x0..x1, z0..z1 in drifts. 2 triangles a patch, 2 patches a square metre. */

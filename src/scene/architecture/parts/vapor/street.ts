@@ -1,10 +1,11 @@
 import { Mat, type MeshWriter, SIGN_SLOTS } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { downlight, face, HALOGEN, mixColor, shade, sheet, slats, TUNGSTEN, wallSign } from '../common';
-import { doorLamp, eyebrow, frame, free, leaf, type Unit, weather } from './facade';
+import { doorLamp, eyebrow, frame, free, leaf, weather } from './facade';
 import { steelLetters, wordWidth } from './letters';
 import { body, chrome, lit, type Look, steel, stone, trim } from './look';
 import { cut, nose, type Opening, openWall, type Path, plate, sheetAlong, stand, sweep } from './outline';
+import type { Unit } from './plan';
 
 type Front = 'hotel' | 'cinema' | 'shop' | 'shut' | 'flats' | 'back';
 
@@ -32,7 +33,7 @@ export function groundFloor(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   const m = c.w / 2;
   const { a, b, arc } = free(c, p);
   const holes: Hole[] = [];
-  const hole = (u0: number, u1: number, y0: number, y1: number, deep: number, fill: (q: Path) => void) => holes.push({ u0, u1, y0, y1, deep, fill, unit: { kind: 'sash', u0, u1, y0, y1, seed: 0 } });
+  const hole = (u0: number, u1: number, y0: number, y1: number, deep: number, fill: (q: Path) => void) => holes.push({ u0, u1, y0, y1, deep, fill, unit: { fill: 'sash', u0, u1, y0, y1, deep, brow: 0, act: null } });
   const r = (i: number) => c.rnd(500 + e * 50 + i);
 
   const small = (u0: number, u1: number, y0: number, y1: number, seed: number, frosted = false) =>

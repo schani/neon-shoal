@@ -1,47 +1,87 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import { hash } from '../../../../model';
 import type { RoofCtx, RoomCtx } from '../../context';
-import { centreFrame, edgeOut, parapet, shack, shrunk, ventPipe } from '../common';
+import { centreFrame, edgeOut, laundry, parapet, shack, shade, shrunk, ventPipe } from '../common';
 import { bed } from './facade';
 import { glazing } from './glass';
 import { concrete, drumTint, GROW, type Look, lookFor, PLAIN, rust } from './look';
 import { fern, hedgeRow, overgrow, tree, vineCurtain } from './plants';
 
-type Use = 'glass' | 'grove' | 'beds' | 'plant';
-const PARAPET = 0.85;
+const USES = ['glass', 'grove', 'beds', 'plant', 'pergola', 'frames'] as const;
+type Use = (typeof USES)[number];
 
-/** What a roof is for, by neighbourhood. */
+/** What a roof is for. The cells of one building differ. */
 function roofUse(c: RoomCtx): Use {
-  const t = hash(Math.round(c.cx / 12), Math.round(c.cz / 12), c.level, 47);
-  return t < 0.3 ? 'glass' : t < 0.62 ? 'grove' : t < 0.86 ? 'beds' : 'plant';
+  const { building: b } = c;
+  const other = c.cell === b.home ? 0 : 1 + Math.floor(c.crnd(47) * (USES.length - 1));
+  return USES[(b.family(USES.length) + other) % USES.length]!;
+}
+
+/** How its edge is made: a wall, a kerb with a railing, or boards on posts. */
+interface Edge {
+  height: number;
+  rail: 'none' | 'pipe' | 'mesh' | 'boards';
+}
+function edgeFor(k: Look): Edge {
+  const t = k.rnd(150);
+  return t < 0.45 ? { height: 0.55 + 0.6 * k.rnd(151), rail: 'none' } : { height: 0.18 + 0.2 * k.rnd(151), rail: t < 0.68 ? 'pipe' : t < 0.86 ? 'mesh' : 'boards' };
 }
 
 export function rooftop(w: MeshWriter, c: RoofCtx): void {
   const k = lookFor(c);
   const use = roofUse(c);
-  w.stream('core').surface(use === 'plant' ? Mat.bitumen : Mat.mossConcrete, use === 'plant' ? 0x54534b : 0x62665a, { wear: 1 }).slab(c.foot, c.y);
-  parapet(w, c, c.y, { height: PARAPET, thick: 0.18, mat: k.frame, color: k.frameColor, cap: 0x7c7b70 });
-  for (let e = 0; e < 4; e++) overhang(w, c, k, e);
+  const edge = edgeFor(k);
+  w.stream('core').surface(use === 'plant' ? Mat.bitumen : k.rnd(152) < 0.5 ? Mat.mossConcrete : Mat.stainedConcrete, use === 'plant' ? 0x54534b : 0x62665a, { wear: 1 }).slab(c.foot, c.y);
+  parapet(w, c, c.y, { height: edge.height, thick: 0.14 + 0.1 * k.rnd(153), mat: k.frame, color: k.frameColor, cap: k.rnd(154) < 0.75 ? 0x7c7b70 : undefined });
+  for (let e = 0; e < 4; e++) {
+    if (c.edges[e] !== 'open') continue;
+    if (edge.rail !== 'none') fence(w, c, k, e, edge);
+    overhang(w, c, k, e, edge.height);
+  }
   if (c.reserved || c.headroom < 4.5) return;
   let margin = 0.4;
   if (use !== 'glass')
     for (let e = 0; e < 4; e++) {
-      if (c.edges[e] !== 'open' || c.frnd(e, 36) > 0.35 + 0.6 * k.grown) continue;
+      if (c.edges[e] !== 'open' || c.frnd(e, 36) > 0.1 + 0.6 * k.grown) continue;
       hedge(w, c, k, e);
       margin = 0.95;
     }
   const { hx, hz } = centreFrame(w, shrunk(c.foot, margin), c.y, 0);
   const [m, n, turn] = hx >= hz ? [hx, hz, 0] : [hz, hx, Math.PI / 2];
-  w.rotate('y', turn);
+  w.rotate('y', turn + (c.crnd(46) < 0.5 ? Math.PI : 0));
   for (let i = 0; i < 3; i++) {
     const s = c.rnd(30 + i);
     w.groundDecal(i ? 'moss' : 'puddle', -m + s * m, -n + s * n * 0.6, -m + s * m + 1.4 + s, -n + s * n * 0.6 + 1.2 + s, 0.01, { seed: s });
   }
-  if (use !== 'plant') overgrow(w, -m, -n, m, n, 0, c.rnd(34));
+  if (use !== 'plant' && k.grown > 0.3) overgrow(w, -m, -n, m, n, 0, c.rnd(34));
   if (use === 'glass' && n > 1.35) glasshouse(w, c, k, m, n);
   else if (use === 'grove') grove(w, c, k, m, n);
   else if (use === 'plant') plant(w, c, k, m, n);
+  else if (use === 'pergola') pergola(w, c, k, m, n);
+  else if (use === 'frames') coldFrames(w, c, k, m, n);
   else beds(w, c, k, m, n);
+}
+
+/** Railing on a low kerb. */
+function fence(w: MeshWriter, c: RoofCtx, k: Look, e: number, { height, rail }: Edge): void {
+  const l = edgeOut(w, c.foot, e, c.y);
+  const [x0, x1, y, top] = [0.08, l - 0.08, height, 1.02 + 0.2 * k.rnd(155)];
+  if (x1 - x0 < 0.6) return;
+  const z = -0.1;
+  const n = Math.max(1, Math.round((x1 - x0) / (1.1 + 0.6 * k.rnd(156))));
+  rust(w.stream('detail'));
+  for (let i = 0; i <= n; i++) {
+    const x = x0 + ((x1 - x0) * i) / n;
+    w.box(x - 0.022, y, z - 0.022, x + 0.022, top, z + 0.022, 'b');
+  }
+  if (rail === 'pipe') for (const t of [0.5, 1]) w.tube([[x0, y + (top - y) * t, z], [x1, y + (top - y) * t, z]], 0.02, 5);
+  else if (rail === 'mesh') w.surface(Mat.grate, 0x4b4740, { wear: 0.9 }).box(x0, y + 0.08, z - 0.008, x1, top - 0.06, z + 0.008, '');
+  else {
+    for (let i = 0; i < n; i++) {
+      const s = c.rnd(120 + e * 12 + i);
+      if (s < 0.12) continue;
+      w.surface(s < 0.6 ? Mat.planks : Mat.rustCorrugated, s < 0.6 ? 0x7b7060 : 0xffffff, { wear: 1 }).box(x0 + ((x1 - x0) * i) / n, y + 0.05, z + 0.022, x0 + ((x1 - x0) * (i + 1)) / n, top - 0.1 + 0.25 * s, z + 0.045, '');
+    }
+  }
 }
 
 /** Trough of soil behind the parapet with shrubs grown taller than it. */
@@ -65,28 +105,27 @@ function hedge(w: MeshWriter, c: RoofCtx, k: Look, e: number): void {
 }
 
 /** What spills over the parapet, and the hoppers that drain the roof through it. */
-function overhang(w: MeshWriter, c: RoofCtx, k: Look, e: number): void {
-  if (c.edges[e] !== 'open') return;
+function overhang(w: MeshWriter, c: RoofCtx, k: Look, e: number, high: number): void {
   const l = edgeOut(w, c.foot, e, c.y);
   const s = c.frnd(e, 31);
-  if (s < 0.35 + 0.6 * k.grown) {
+  if (s < 0.1 + 0.75 * k.grown) {
     const wide = l * (0.35 + 0.6 * c.frnd(e, 32));
     const x = (l - wide) * c.frnd(e, 33);
-    vineCurtain(w, x, PARAPET + 0.08, 0.1, wide, 1.3 + 2 * k.grown, s);
-    hedgeRow(w, x, x + wide, PARAPET - 0.12, -0.32, s, 1.1);
+    vineCurtain(w, x, high + 0.08, 0.1, wide, 0.6 + 2.6 * k.grown * c.frnd(e, 38), s);
+    hedgeRow(w, x, x + wide, high - 0.12, -0.32, s, 0.7 + 0.5 * k.grown);
   }
   concrete(w.stream('core'), k);
   for (let i = 0; i < 2; i++) {
     const t = c.frnd(e, 34 + i);
-    w.decal(t < 0.6 ? 'leak' : 'moss', (l - 0.8) * ((i + t) / 2), 0, (l - 0.8) * ((i + t) / 2) + 0.8, PARAPET, 0.002, { seed: t });
+    w.decal(t < 0.6 ? 'leak' : 'moss', (l - 0.8) * ((i + t) / 2), 0, (l - 0.8) * ((i + t) / 2) + 0.8, high, 0.002, { seed: t });
   }
 }
 
 /** Gabled greenhouse with a lantern along its ridge. Ridge along x. */
 function glasshouse(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number): void {
-  const [a, b] = [hx - 0.25, hz - 0.3];
-  const [base, eave] = [0.42, 1.95];
-  const pitch = 0.72;
+  const [a, b] = [hx * (0.72 + 0.22 * c.crnd(38)), Math.min(hz - 0.3, 1.2 + 1.3 * c.crnd(39))];
+  const [base, eave] = [0.2 + 0.4 * c.crnd(42), 1.8 + 0.7 * c.crnd(43)];
+  const pitch = 0.45 + 0.45 * c.crnd(44);
   const up = Math.hypot(b, b * pitch);
   const lean = Math.atan2(b, b * pitch);
   const s = c.crnd(35);
@@ -183,6 +222,61 @@ function hoops(w: MeshWriter, x: number, z: number, long: number, deep: number, 
     const [[y0, z0], [y1, z1]] = [arc(i - 1), arc(i)];
     w.quad([x1, y0 + 0.01, z0], [x, y0 + 0.01, z0], [x, y1 + 0.01, z1], [x1, y1 + 0.01, z1]).quad([x, y0, z0], [x1, y0, z0], [x1, y1, z1], [x, y1, z1]);
   }
+}
+
+/** Beams on posts with everything that climbs, a bench in the shade under them. */
+function pergola(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number): void {
+  const s = c.rnd(130);
+  const [a, b, y] = [hx * (0.55 + 0.4 * c.crnd(131)), hz * (0.6 + 0.3 * c.crnd(132)), 2.2 + 0.4 * c.crnd(133)];
+  const steel = c.crnd(134) < 0.5;
+  w.stream('detail').surface(steel ? Mat.rust : Mat.timber, steel ? 0x7a5a45 : 0x6f6455, { wear: 1 });
+  const t = steel ? 0.03 : 0.055;
+  const n = Math.max(1, Math.round((2 * a) / 2.1));
+  for (let i = 0; i <= n; i++) for (const z of [-b, b]) w.box(-a + (2 * a * i) / n - t, 0, z - t, -a + (2 * a * i) / n + t, y, z + t, 'tb');
+  for (const z of [-b, b]) w.box(-a - 0.25, y, z - t, a + 0.25, y + 0.12, z + t, '');
+  const m = Math.round((2 * a) / 0.55);
+  for (let i = 0; i <= m; i++) if (c.rnd(140 + i) > 0.1) w.box(-a + (2 * a * i) / m - 0.025, y + 0.12, -b - 0.3, -a + (2 * a * i) / m + 0.025, y + 0.2, b + 0.3, '');
+  overgrow(w, -a - 0.2, -b - 0.3, a + 0.2, b + 0.3, y + 0.2, s);
+  overgrow(w, -a, -b, a * (0.2 + 0.8 * k.grown), b, y + 0.28, s + 0.31);
+  for (const z of [-1, 1]) {
+    w.push().rotate('y', z < 0 ? Math.PI : 0);
+    vineCurtain(w, -a * c.rnd(135 + z), y + 0.16, b + 0.12, a * (0.5 + 0.7 * k.grown), 0.5 + 1.3 * k.grown, s + z);
+    w.pop();
+  }
+  w.prop('bench_street', 0, 0, -b * 0.4, { seed: s, wear: 1, scale: 0.8 });
+  w.prop(s < 0.5 ? 'chair_bistro' : 'chair_plastic', a * 0.55, 0, b * 0.2, { yaw: 3 + s * 2, seed: s, wear: 0.9 });
+  hedgeRow(w, -a, a, 0, -b - 0.15, s, 1);
+  if (s < 0.4) {
+    w.stream('detail').surface(Mat.neon, PLAIN, { glow: 0.42 }).cylinder(0, y - 0.22, 0, y - 0.1, 0.05, 0.05, 7, 'both');
+    w.light('point', 0, y - 0.3, 0, { color: PLAIN, power: 45, w: 0.1 });
+  }
+}
+
+/** Low glass boxes on the floor for seedlings, a potting bench, washing between two posts. */
+function coldFrames(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number): void {
+  const n = 2 + Math.floor(c.crnd(160) * 3);
+  let x = -hx + 0.1;
+  for (let i = 0; i < n; i++) {
+    const s = c.rnd(161 + i);
+    const [wide, deep] = [1 + 0.9 * s, 0.9 + 0.5 * c.rnd(166 + i)];
+    if (x + wide > hx) break;
+    const z = -hz + 0.1 + (2 * hz - deep - 0.2) * c.rnd(171 + i) * 0.6;
+    const [low, high] = [0.25, 0.5];
+    w.stream('detail').surface(Mat.planks, shade(0x7a6f60, s - 0.5), { wear: 1 }).box(x, 0, z, x + wide, low, z + deep, 'tb');
+    w.quad([x, low, z + deep], [x, low, z], [x, high, z], [x, high, z]).quad([x + wide, low, z], [x + wide, low, z + deep], [x + wide, high, z], [x + wide, high, z]).quad([x + wide, low, z], [x, low, z], [x, high, z], [x + wide, high, z]);
+    w.push().translate(x, low, z + deep).rotate('x', -Math.atan2(deep, high - low));
+    w.stream('core').surface(Mat.glasshouse, 0x3c443c, { seed: s, wear: 0.9 }).rect(0, 0, wide, Math.hypot(deep, high - low), 0.01, [0, 0, wide, 1.15]);
+    rust(w.stream('detail'));
+    for (let j = 0; j <= 2; j++) w.box((wide * j) / 2 - 0.02, 0, 0.01, (wide * j) / 2 + 0.02, Math.hypot(deep, high - low), 0.05, 'k');
+    w.pop();
+    x += wide + 0.25 + 0.4 * s;
+  }
+  const s = c.rnd(176);
+  if (s < 0.6) laundry(w, -hx * 0.8, hx * 0.8, 2.05, hz - 0.35, (i) => c.rnd(180 + (i % 30)), 0.8);
+  rust(w.stream('detail'));
+  if (s < 0.6) for (const q of [-hx * 0.8, hx * 0.8]) w.box(q - 0.025, 0, hz - 0.375, q + 0.025, 2.1, hz - 0.325, 'b');
+  if (k.grown > 0.4) hedgeRow(w, -hx, hx * 0.6, 0, hz - 0.05, s, 0.9);
+  w.prop('bucket', hx - 0.4, 0, -hz + 0.4, { yaw: s * 6 }).prop('chair_plastic', hx - 0.5, 0, 0, { yaw: 4 + s, seed: s, wear: 0.9 });
 }
 
 /** Tanks, pumps and a shed: the works behind the gardens. */

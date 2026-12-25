@@ -19,3 +19,5 @@ export * from './lamps';
 export * from './paving';
 export * from './furniture';
 export * from './posts';
+export * from './climbing';
+export * from './tenancy';
