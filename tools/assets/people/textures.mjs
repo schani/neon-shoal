@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Region } from './bodies.mjs';
+import { DRAPE, drape } from './drape.mjs';
 import { pixels, toLinear } from './pix.mjs';
 
 /** Pictures come in three sizes: everybody's first, everybody's, and the colours of whoever stands close. */
@@ -59,6 +60,30 @@ function chart(body, part, size) {
     edge = next;
   }
   return map;
+}
+
+/** A value of the vertices of a part, for every texel, reaching a little beyond the edges. */
+function field(body, part, size, values) {
+  const out = new Float32Array(size * size).fill(NaN);
+  const { tris, uv } = body;
+  for (let i = 0; i < tris.length; i += 3) {
+    const t = [tris[i], tris[i + 1], tris[i + 2]];
+    if (body.part[t[0]] !== part) continue;
+    const [a, b, c] = t.map((v) => [uv[v * 2] * size, uv[v * 2 + 1] * size]);
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (Math.abs(area) < 1e-9) continue;
+    for (let y = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])) - 1); y <= Math.min(size - 1, Math.max(a[1], b[1], c[1]) + 1); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])) - 1); x <= Math.min(size - 1, Math.max(a[0], b[0], c[0]) + 1); x++) {
+        const [px, py] = [x + 0.5, y + 0.5];
+        const v = ((px - a[0]) * (c[1] - a[1]) - (py - a[1]) * (c[0] - a[0])) / area;
+        const w = ((b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0])) / area;
+        const off = 1.5 / Math.sqrt(Math.abs(area));
+        if (v < -off || w < -off || v + w > 1 + off) continue;
+        const strict = v >= 0 && w >= 0 && v + w <= 1;
+        if (strict || Number.isNaN(out[y * size + x])) out[y * size + x] = values[t[0]] * (1 - v - w) + values[t[1]] * v + values[t[2]] * w;
+      }
+  }
+  return out;
 }
 
 export const smooth = (a, b, x) => {
@@ -180,53 +205,19 @@ function cavity(normal, size) {
   return deep.map((d) => Math.min(1.12, Math.max(0.35, 1 + d * 0.4)));
 }
 
-/** Share of hair in every texel of a head: how far its colour lies from the skin's towards the hair's, on and around the scalp. */
-function hairOf(px, size, body, map) {
-  const sets = [Region.skin, Region.scalp].map((r) => {
-    const list = [];
-    for (let i = 0; i < body.count; i++) {
-      if (body.part[i] !== 1 || body.region[i] !== r) continue;
-      const k = (Math.min(size - 1, Math.floor(body.uv[i * 2 + 1] * size)) * size + Math.min(size - 1, Math.floor(body.uv[i * 2] * size))) * 4;
-      list.push([0, 1, 2].map((a) => Math.log(toLinear[px[k + a]] + 0.004)));
-    }
-    return list;
-  });
-  const near = new Float32Array(size * size);
-  if (sets[1].length < 20) return near;
-  const mid = sets.map((l) => [0, 1, 2].map((a) => l.map((c) => c[a]).sort((x, y) => x - y)[Math.floor(l.length / 2)]));
-  const spread = [0, 1, 2].map((a) => sets.reduce((s, l, i) => s + l.reduce((t, c) => t + (c[a] - mid[i][a]) ** 2, 0) / l.length, 0.01));
-  const axis = [0, 1, 2].map((a) => (mid[1][a] - mid[0][a]) / spread[a]);
-  const reach = axis.reduce((s, v, a) => s + v * (mid[1][a] - mid[0][a]), 0);
+/** Share of hair in every texel of a head. */
+export function hairOf(px, size, body) {
+  const { hair } = body;
+  const above = field(body, 1, size / 4, hair.above);
   // Lids are as dark as hair.
   const eyes = [];
   for (let i = 0; i < body.count; i++) if (body.region[i] === Region.eye) eyes.push([body.pos[i * 3], body.pos[i * 3 + 1], body.pos[i * 3 + 2]]);
   const lids = around(body, 1, (i) => (body.region[i] === Region.skin || body.region[i] === Region.scalp) && eyes.some((e) => Math.hypot(e[0] - body.pos[i * 3], e[1] - body.pos[i * 3 + 1], e[2] - body.pos[i * 3 + 2]) < 0.008), 4);
-  // The scalp, widened by a few hairs' length.
-  const cell = 16;
-  const n = size / cell;
-  let wide = Float32Array.from({ length: n * n }, (_, i) => (map[(Math.floor(i / n) * cell + 8) * size + (i % n) * cell + 8] === Region.scalp ? 1 : 0));
-  for (let pass = 0; pass < 4; pass++) {
-    const from = wide.slice();
-    wide = wide.map((v, i) => Math.max(v, 0.8 * Math.max(from[i - 1] ?? 0, from[i + 1] ?? 0, from[i - n] ?? 0, from[i + n] ?? 0)));
-  }
-  for (let i = 0; i < size * size; i++) {
+  return Float32Array.from({ length: size * size }, (_, i) => {
     const [x, y] = [i % size, Math.floor(i / size)];
-    const [u, v] = [Math.min(n - 1.001, Math.max(0, x / cell - 0.5)), Math.min(n - 1.001, Math.max(0, y / cell - 0.5))];
-    const [a, b] = [Math.floor(u), Math.floor(v)];
-    const w = (wide[b * n + a] * (1 - u + a) + wide[b * n + a + 1] * (u - a)) * (1 - v + b) + (wide[(b + 1) * n + a] * (1 - u + a) + wide[(b + 1) * n + a + 1] * (u - a)) * (v - b);
-    if (w < 0.42) continue;
-    let t = 0;
-    let least = 1;
-    for (let k = 0; k < 3; k++) {
-      const off = Math.log(toLinear[px[i * 4 + k]] + 0.004) - mid[0][k];
-      t += (axis[k] * off) / reach;
-      // Red ears are dark in blue and green alone.
-      const gap = mid[1][k] - mid[0][k];
-      if (Math.abs(gap) > 0.7) least = Math.min(least, (off / gap) * 1.3);
-    }
-    near[i] = smooth(0.28, 0.72, Math.min(t, least)) * smooth(0.42, 0.62, w) * (1 - lids(x / size, y / size));
-  }
-  return near;
+    const h = above[(y >> 2) * (size / 4) + (x >> 2)];
+    return h > -0.12 ? hair.share([0, 1, 2].map((a) => toLinear[px[i * 4 + a]]), h) * (h > 5 ? 1 : 1 - lids(x / size, y / size)) : 0;
+  });
 }
 
 /** Stray bright and coloured pixels along cut-out hair take the colour of the strands around them. */
@@ -284,7 +275,7 @@ export function bakeTextures(body, out, plain) {
   const colour = (t, part, normal, name, quality) => {
     const px = Buffer.from(pixels(t.color, size).data);
     const map = chart(body, part, size);
-    const hair = part === 1 ? hairOf(px, size, body, map) : null;
+    const hair = part === 1 ? hairOf(px, size, body) : null;
     const deep = cavity(normal, size);
     const flesh = (i) => (map[i] === Region.skin || map[i] === Region.scalp ? 1 - (hair ? hair[i] : 0) : 0);
     const local = slow(px, size, flesh);
@@ -304,6 +295,9 @@ export function bakeTextures(body, out, plain) {
     const [red, blue] = measured(face);
     tone ??= [red, 1, blue].map((v) => +((v * face) / luma([red, 1, blue])).toFixed(4));
     const to = [red, 1, blue].map((v) => v / luma([red, 1, blue]));
+    // A veil is cut from the same cloth as the dress.
+    const veil = [0, 0, 0, 0];
+    if (part === 1) for (let i = 0; i < size * size; i += 7) if (map[i] === Region.upper) for (let a = 0; a < 4; a++) veil[a] += a < 3 ? toLinear[px[i * 4 + a]] : 1;
     const m = [0, 0, 0, 0];
     for (let i = 0; i < size * size; i++) {
       const r = map[i];
@@ -319,6 +313,9 @@ export function bakeTextures(body, out, plain) {
           const gain = ((to[a] * own * m[3]) / m[a]) ** (0.8 + 0.2 * j) * bright ** (1 - j) * (face / joint.light) ** j;
           px[k + a] = encode(toLinear[px[k + a]] * (1 + (gain - 1) * w) * (0.55 + 0.45 * deep[i]));
         }
+      } else if (part === 1 && r === Region.upper) {
+        for (let a = 0; a < 3; a++) px[k + a] = encode((toLinear[px[k + a]] * veil[3] * tones[0][a] * deep[i]) / veil[a]);
+        cloth = 1;
       } else if (part === 0 && (r === Region.upper || r === Region.lower || r === Region.shoe)) {
         const t0 = tones[r - 1];
         const c = [toLinear[px[k]], toLinear[px[k + 1]], toLinear[px[k + 2]]];
@@ -334,7 +331,7 @@ export function bakeTextures(body, out, plain) {
         for (let a = 0; a < 3; a++) px[k + a] = encode(toLinear[px[k + a]] * deep[i]);
       }
       // Never quite zero: some decoders drop the colour of clear pixels.
-      px[k + 3] = Math.round(8 + (hair ? hair[i] : cloth) * 247);
+      px[k + 3] = Math.round(8 + (cloth || (hair ? hair[i] : 0)) * 247);
     }
     write(px, size, size, name, [['.l', LARGE, quality], ['', SIZE, 62], ['.s', SMALL, 60]]);
   };
@@ -380,7 +377,7 @@ export function bakeFabrics(raw, out) {
   }
 }
 
-/** Squares that repeat and that everybody shares: folds of heavy cloth, pores of skin. */
+/** Squares that repeat and that everybody shares: creases, folds of heavy cloth, pores of skin. */
 export function bakeShared(out) {
   const hash = (x, y, s) => {
     const h = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453;
@@ -420,6 +417,16 @@ export function bakeShared(out) {
       const here = smooth(0.3, 0.75, noise(u * n + 0.5, v * n, n, n, 50 + i));
       h += w * here * (Math.exp(-((Math.abs(Math.sin(phase * Math.PI)) / 0.42) ** 2)) - 0.3 * Math.exp(-((Math.abs(Math.cos(phase * Math.PI)) / 0.3) ** 2)));
     });
+    return h;
+  });
+
+  const sheet = drape();
+  const cubic = (t) => [((1 - t) ** 3) / 6, (3 * t ** 3 - 6 * t * t + 4) / 6, (-3 * t ** 3 + 3 * t * t + 3 * t + 1) / 6, t ** 3 / 6];
+  save('drape', 0.4, (h) => h / 9, (u, v) => {
+    const [x, y] = [u * DRAPE, v * DRAPE];
+    const [a, b] = [cubic(x % 1), cubic(y % 1)];
+    let h = 0;
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) h += b[j] * a[i] * sheet[wrap(Math.floor(y) + j - 1, DRAPE) * DRAPE + wrap(Math.floor(x) + i - 1, DRAPE)];
     return h;
   });
 
