@@ -16,7 +16,7 @@ const WIDTH = 0.62;
 /** Closer than this they push apart. */
 const TOUCH = 0.5;
 /** People keep this far from the walking player, and make way from further off. */
-const CLEAR = 1.3;
+const CLEAR = 1.6;
 const YIELD = 5;
 /** What the player looks along is kept open this far, this wide to each side. */
 const AISLE = 5;
@@ -95,6 +95,8 @@ export class Throng {
   /** People that all streets together ask for. */
   private total = 1;
   private frame = 0;
+  /** Where the player was. */
+  private readonly was = { x: Infinity, z: Infinity };
 
   constructor(
     private readonly walkers: Walkers,
@@ -348,6 +350,8 @@ export class Throng {
     const frame = ++this.frame;
     const { seen } = this.sight;
     for (let s = 0; s < street.count; s++) inView[s] = seen[s] && view.sees((street.sx[s * 4] + street.sx[s * 4 + 2]) / 2, DECK_Y + 1, (street.sz[s * 4] + street.sz[s * 4 + 2]) / 2, 6) ? 1 : 0;
+    if (player && Math.hypot(player.x - this.was.x, player.z - this.was.z) > 3) this.part(player);
+    Object.assign(this.was, player ? { x: player.x, z: player.z } : { x: Infinity, z: Infinity });
     if (frame & 1) this.map(others);
     this.balance(goal, eye);
     const turn = damp(dt, 7);
@@ -374,6 +378,26 @@ export class Throng {
       const v = w.speed[i];
       w.step[i] = (w.step[i] + v * this.cadence[i] * h) % 1;
       w.still[i] += ((v < 0.22 ? 1 : 0) - w.still[i]) * (shown ? settle : 1);
+    }
+  }
+
+  /** The player appears in the middle of the street: nobody stands where they do. */
+  private part(player: Point): void {
+    const { walkers: w, state, street, world } = this;
+    for (let i = 0; i < w.high; i++) {
+      const [ox, oz] = [w.x[i]! - player.x, w.z[i]! - player.z];
+      const d = Math.hypot(ox, oz) + 1e-3;
+      if (!state[i] || d > CLEAR) continue;
+      const [x, z] = [player.x + (ox / d) * (CLEAR + 0.4), player.z + (oz / d) * (CLEAR + 0.4)];
+      const s = street!.at(world!.town, x, z);
+      if (s < 0 || !street!.free(s, x, z, 0.2)) {
+        this.remove(i);
+        continue;
+      }
+      this.cell[i] = s;
+      this.stroll(i);
+      w.x[i] = x;
+      w.z[i] = z;
     }
   }
 
@@ -575,6 +599,10 @@ export class Throng {
       const round = (oz * ux - ox * uz > 0 ? 1 : -1) * Math.min(1, deep * 3) * want * 0.7;
       gx += (ox * deep * 4 + oz * round) / d;
       gz += (oz * deep * 4 - ox * round) / d;
+      if (deep > 0.3) {
+        x += (ox / d) * (deep - 0.3);
+        z += (oz / d) * (deep - 0.3);
+      }
     }
     if (state[i] !== State.leave)
       for (let e = s * 4; e < s * 4 + 4; e++) {
@@ -638,6 +666,9 @@ export class Throng {
       this.take(i, at.next);
       return;
     }
+    // Settle on the mark: some have a wall behind them.
+    w.x[i] += (at.x - w.x[i]!) * damp(dt, 2);
+    w.z[i] += (at.z - w.z[i]!) * damp(dt, 2);
     const turn = time * 0.45 + i * 1.7;
     w.talk[i] = at.pose === Pose.talk && Math.sin(turn) > 0.1 ? 1 : 0;
     let glance = at.pose === Pose.phone ? 0 : Math.sin(turn * 0.63) * Math.sin(turn * 0.29 + 1) * 0.5;

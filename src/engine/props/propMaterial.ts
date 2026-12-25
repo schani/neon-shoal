@@ -1,21 +1,27 @@
 import { DoubleSide, type NodeMaterial } from 'three/webgpu';
 import {
-  attribute, bitcast, bool, cameraPosition, cameraViewMatrix, cameraWorldMatrix, float, Fn, instanceIndex, interleavedGradientNoise, positionView, positionWorld, property, screenCoordinate, sin,
-  storage, texture, unpackHalf2x16, unpackSnorm2x16, unpackUnorm2x16, varying, varyingProperty, vec2, vec3, vec4,
+  atan, attribute, bitcast, bool, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, cross, float, Fn, If, instanceIndex, interleavedGradientNoise, positionView, positionWorld, property, screenCoordinate, sin,
+  storage, texture, unpackHalf2x16, unpackSnorm2x16, unpackUnorm2x16, uvec4, varying, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { FieldLens } from '../materials/fieldLens';
 import { SurfaceMaterial, surfaceVars } from '../materials/lit';
 import type { PartAnim } from '../materials/partAnim';
-import { cutProp, propMask, solidProp } from '../materials/wgsl/prop';
+import { cutProp, propMask, propView, solidProp } from '../materials/wgsl/prop';
 import type { N } from '../nodes';
 import type { Roofs } from '../weather/roofs';
 import { type PropCull, turn } from './cull';
 import { type Instances, STRIDE } from './instances';
 import { type Maps, MODEL_STRIDE, type PropLibrary, type PropStream } from './library';
 
+/** Kinds of vertices the shader treats apart (see KIND in tools/assets/props/lods.mjs). */
 const LEAF = 2;
+const CROWN = 6;
+const VIEW = 7;
+/** Sides and heights a far tree is pictured from. */
+const TURNS = 12;
+const HEIGHTS = 5;
 
 /** One material per stream. The vertex shader finds its instance through the list the cull pass wrote. */
 export function propMaterial(stream: PropStream, library: PropLibrary, instances: Instances, cull: PropCull, gi: RadianceVolume, anim: PartAnim, lens: FieldLens, roofs: Roofs): NodeMaterial {
@@ -30,7 +36,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
 
   const vNormal: N = varyingProperty('vec3', 'vPropNormal');
   const vUv: N = varyingProperty('vec2', 'vPropUv');
-  /** Instance, layer and part; paint and lamp of the layer (see propSurface). */
+  /** Instance, layer and part; paint and lamp of the layer, daylight or side of a far tree (see wgsl/prop.ts). */
   const vA: N = varyingProperty('uvec4', 'vPropA');
   const vB: N = varyingProperty('uvec4', 'vPropB');
 
@@ -57,6 +63,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
     const kind: N = info.shiftRight(10).bitAnd(7).toVar();
     const unit: N = vec3((unpackUnorm2x16 as N)(packed.x), yInfo.bitAnd(0xffff).toFloat().div(65535));
     const local: N = lo.add(size.mul(unit)).mul(vec3(1, half.x, 1)).toVar();
+    const day: N = float(255).toUint().toVar();
 
     const o: N = (unpackSnorm2x16 as N)(packed.z).toVar();
     const z: N = float(1).sub(o.x.abs()).sub(o.y.abs()).toVar();
@@ -65,11 +72,36 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
     vNormal.assign(turn(q, n.normalize()));
     vUv.assign(range.xy.add(range.zw.mul((unpackUnorm2x16 as N)(packed.w))));
 
-    const layer: N = layers.element(info.bitAnd(1023).add(cut ? library.cutLayers : 0)).toVar();
-    vA.assign((vec4 as N)(c.x, c.y.bitAnd(0xffffff).bitOr(e.shiftRight(24).shiftLeft(24)), layer.x.bitOr(kind.shiftLeft(11)), c.w).toUVec4());
-    vB.assign((vec4 as N)(layer.y, layer.z, layer.w.bitOr(c.z.bitAnd(0xffff0000)), 0).toUVec4());
-
     const world: N = place.xyz.add(turn(q, local.mul(place.w))).toVar();
+    if (cut) {
+      If(kind.equal(CROWN), () => {
+        day.assign(packed.z.bitAnd(15).bitOr(packed.z.shiftRight(12).bitAnd(240)));
+      });
+      If(kind.equal(VIEW), () => {
+        // A card around the model's middle that faces the viewer.
+        const mid: N = lo.add(size.mul(0.5)).mul(vec3(1, half.x, 1)).toVar();
+        const at: N = place.xyz.add(turn(q, mid.mul(place.w))).toVar();
+        const flat: N = (cameraProjectionMatrix as N).element(3).w.greaterThan(0.5);
+        const eye: N = flat.select((cameraWorldMatrix as N).element(2).xyz, (cameraPosition as N).sub(at)).normalize().toVar();
+        const l: N = turn(vec4(q.xyz.negate(), q.w), eye).toVar();
+        const a: N = (atan as N)(l.x, l.z).toVar();
+        const right: N = vec3(a.cos(), 0, a.sin().negate()).toVar();
+        const off: N = local.sub(mid).mul(8).toVar();
+        world.assign(at.add(turn(q, right.mul(off.x).add((cross as N)(l, right).mul(off.y))).mul(place.w)));
+        vNormal.assign(eye);
+        const side: N = a.div(Math.PI * 2).add(1).fract().mul(TURNS).toVar();
+        const height: N = l.y.clamp().asin().div(Math.PI / 2).mul(HEIGHTS - 1).toVar();
+        const below: N = height.floor().min(HEIGHTS - 2).toVar();
+        const share = (v: N, at: number): N => v.mul(255).toUint().shiftLeft(at);
+        day.assign(side.toUint().min(TURNS - 1).bitOr(below.toUint().shiftLeft(4)).bitOr(share(side.fract(), 8)).bitOr(share(height.sub(below), 16)).bitOr(0x80000000));
+      });
+      kind.assign(kind.greaterThanEqual(CROWN).select(LEAF, kind));
+    }
+
+    const layer: N = layers.element(info.bitAnd(1023).add(cut ? library.cutLayers : 0)).toVar();
+    vA.assign(uvec4(c.x, c.y.bitAnd(0xffffff).bitOr(e.shiftRight(24).shiftLeft(24)), layer.x.bitOr(kind.shiftLeft(11)), c.w));
+    vB.assign(uvec4(layer.y, layer.z, layer.w.bitOr(c.z.bitAnd(0xffff0000)), day));
+
     if (cut) {
       // Leaves sway with the plant and flutter on their own; height sets the reach of both.
       const bend: N = info.shiftRight(13).toFloat().div(7).mul(kind.equal(LEAF).select(float(1), float(0))).toVar();
@@ -83,6 +115,10 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
     return anim.position(c.w, world);
   })();
 
+  const noise: N = (interleavedGradientNoise as N)((screenCoordinate as N).xy.add((G.frame as N).toFloat().mod(64).mul(5.588238)));
+  const seen = (dither: N): N => (cut ? (propView as N)(vUv, vB.w, dither) : vUv);
+  // A far tree's picture is all fine leaves, which the smaller mips would smear; TAA settles them.
+  const [ux, uy] = [vUv.dFdx(), vUv.dFdy()].map((d: N) => (cut ? d.mul(vB.w.greaterThan(255).select(float(0.5), float(1))) : d)) as [N, N];
   const awake: N = varying(anim.wake(part, part.toFloat().mul(0.6180339887).fract()));
   const state = lens.state(part);
   const maps = (l: Maps): N[] => [l.color, l.normal, l.mask].map((t) => texture(t.map));
@@ -95,7 +131,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
     const px: N = turnBack((positionView as N).dFdx()).toVar();
     const py: N = turnBack((positionView as N).dFdy()).toVar();
     const args = [
-      positionWorld, vNormal, away.div(dist.max(1e-4)), dist, px, py, vUv, vUv.dFdx(), vUv.dFdy(), vNormal.dFdx(), vNormal.dFdy(), vA, vB, state.y,
+      positionWorld, vNormal, away.div(dist.max(1e-4)), dist, px, py, seen(noise), ux, uy, vNormal.dFdx(), vNormal.dFdy(), vA, vB, state.y,
       vec4(G.night, G.wet, G.rain, 0), vec2(G.time, G.flash), roofs.open(positionWorld, vNormal),
     ];
     const o: N = ((cut ? cutProp : solidProp) as N)(...args, ...pictures).toVar();
@@ -114,9 +150,8 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
   m.normalNode = (cameraViewMatrix as N).mul(vec4(s.normal, 0)).xyz.normalize();
   m.emissiveNode = glow;
   if (cut) {
-    const noise: N = (interleavedGradientNoise as N)((screenCoordinate as N).xy.add((G.frame as N).toFloat().mod(64).mul(5.588238)));
     const color = library.maps.cut.color.map;
-    const mask = (dither: N, fade: N): N => bool((propMask as N)(vUv, vUv.dFdx(), vUv.dFdy(), vA, dither, fade, texture(color), texture(color)));
+    const mask = (dither: N, fade: N): N => bool((propMask as N)(seen(dither), ux, uy, vA, dither, fade, texture(color), texture(color)));
     m.maskNode = mask(noise, vA.y.shiftRight(24));
     m.maskShadowNode = mask(float(0.5), vA.y.mul(0));
   }

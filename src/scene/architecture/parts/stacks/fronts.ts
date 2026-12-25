@@ -3,7 +3,7 @@ import type { WallCtx } from '../../context';
 import { balcony as slabbed, did, lerp, litness, stowed } from '../../plan';
 import { airCon, at, barsUp, batten, clearSpan, doorUnit, eyebrow, face, FLUORESCENT, glazing, grille, type Hole, hood, laundry, mixColor, nook, roomBehind, shade, sheet, sill } from '../common';
 import { type Block, type Finish, worn } from './building';
-import { boards, DUST, type Home, lookOf, panes, pick, SHEETS, STEEL } from './homes';
+import { awake, boards, DUST, type Home, lookOf, panes, pick, SHEETS, STEEL, tubeAt } from './homes';
 
 type Draw = (w: MeshWriter, c: WallCtx, o: Home, f: Block) => void;
 const TARPS = [0x3d5468, 0x5b5a48, 0x6b4a3a] as const;
@@ -84,6 +84,7 @@ export const balcony: Draw = (w, c, o, f) => {
       w.stream('detail').surface(Mat.galvanised, 0xffffff, { wear: 0.8 }).tube([[s.x0 + 0.03, 2.3, reach * 0.6], [s.x1 - 0.03, 2.3, reach * 0.6]], 0.012, 4);
       laundry(w, s.x0 + 0.12, s.x1 - 0.1, 2.29, reach * 0.6, (i) => wash.r(20 + i), 0.55 + 0.4 * wash.r(100));
     } else stowed(w, s, reach, (k) => r(110 + k));
+    if (awake(o) && r(37) < 0.7) tubeAt(w, c, lerp([s.x0, s.x1], 0.5), 2.62, 0.07, 0.6, r(38));
   }
   if (r(29) < 0.3) airCon(w, lerp([x0 + 0.48, x1 - 0.48], r(30)), 0.02 + 0.12 * r(31), reach, r(32));
   else if (!bars) w.decal('leak', x0 + r(33) * (x1 - x0 - 0.7), 0.05, x0 + 0.7 + r(33) * (x1 - x0 - 0.7), rail - 0.02, reach, { seed: r(34) });
@@ -186,6 +187,7 @@ export const loggia: Draw = (w, c, o, f) => {
     if (taken.r(101) < 0.5) infill(w, o, f, o.x0, m, (k) => taken.r(102 + k));
     else infill(w, o, f, m, o.x1, (k) => taken.r(102 + k));
   }
+  if (awake(o)) tubeAt(w, c, lerp([o.x0, o.x1], 0.35 + 0.3 * r(13)), o.y1 - 0.01, back + 0.3, 0.6, r(14));
   guard(w, o, f, o.z, r(8));
   aired(w, o, r);
   if (r(9) < 0.4) w.prop('ac_unit_rusty', r(10) < 0.5 ? o.x0 + 0.5 : o.x1 - 0.5, 0.9 + 0.2 * r(11), back, { seed: r(12), wear: 0.7 });

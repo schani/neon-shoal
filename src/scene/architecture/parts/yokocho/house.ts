@@ -2,7 +2,7 @@ import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { hash, type Town } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
 import { massOf, type MassingRule } from '../../plan';
-import { type Building, type Choices, type Hole, holedWall, mixColor, shade, type Tier, tierOf } from '../common';
+import { apart, type Building, type Choices, choose, type Hole, holedWall, mixColor, shade, type Tier, tierOf } from '../common';
 
 export interface Skin {
   mat: MatId;
@@ -15,7 +15,17 @@ export interface Skin {
  * front, a block of tiny bars, a tin shed, a town house behind lattices, boxes pushed out over the lane.
  */
 export const KINDS = ['row', 'inn', 'store', 'front', 'block', 'tin', 'lattice', 'boxes'] as const;
-export type Kind = (typeof KINDS)[number];
+/**
+ * What stands on a lot too narrow for it, once timber will not carry: concrete with a bar on each floor. Landings on the
+ * street, a name across every floor, rows of sashes, iron shutters, flights of steel, louvres, metal rooms hung on a frame,
+ * floors open to the air.
+ */
+export const TOWERS = ['stairs', 'boards', 'sashes', 'vaults', 'flights', 'louvres', 'pods', 'decks'] as const;
+export type House = (typeof KINDS)[number];
+export type Tower = (typeof TOWERS)[number];
+export type Kind = House | Tower;
+/** The storey from which a house is one of those. */
+export const TALL = 5;
 
 /** A house, or what was later put on top of it. */
 export interface Lot extends Tier<Kind> {
@@ -27,10 +37,13 @@ export interface Lot extends Tier<Kind> {
   paint: number;
   /** Posts and beams show. */
   framed: boolean;
+  tower: boolean;
+  /** What doors, casings and lattices are made of. */
+  joinery: MatId;
 }
 
 /** What one owner built between two posts. A front is shared by a few of them, none wider than a lorry. */
-export interface House {
+export interface Parcel {
   x0: number;
   x1: number;
   skin: Skin;
@@ -70,28 +83,59 @@ const WALLS: Partial<Record<Kind, readonly Skin[]>> = {
   block: [skin(Mat.tile, 0x8a7a6a), skin(Mat.castConcrete, 0x96928a, 0.85), skin(Mat.mosaic, 0x6f7a7c), skin(Mat.stainedConcrete, 0xa09a90, 0.9)],
   tin: LATER,
   lattice: [skin(Mat.timberWall, 0x7a6450), skin(Mat.wood, 0x5c4a40, 0.8), skin(Mat.plaster, 0x9c8a62, 0.85)],
+  stairs: [skin(Mat.tile, 0x8a6a56), skin(Mat.castConcrete, 0x96928a, 0.85), skin(Mat.mosaic, 0x5f6c72), skin(Mat.stainedConcrete, 0xa09a90, 0.9)],
+  boards: [skin(Mat.panel, 0x8f8f88), skin(Mat.tile, 0xb0a78f), skin(Mat.castConcrete, 0x8d8a84, 0.8)],
+  sashes: [skin(Mat.mosaic, 0x7a4c3c), skin(Mat.tile, 0x54585a), skin(Mat.mosaic, 0xa9a290), skin(Mat.stucco, 0x9a8f7c, 0.85)],
+  vaults: [skin(Mat.brick, 0xd0b8a8, 0.8), skin(Mat.stucco, 0x6e6a64, 0.85), skin(Mat.tile, 0x6e3f36)],
+  flights: [skin(Mat.castConcrete, 0x8f8c86, 0.85), skin(Mat.stainedConcrete, 0x9a948a, 0.85), skin(Mat.paintedBrick, 0x8d8474, 0.8)],
+  louvres: [skin(Mat.castConcrete, 0x7c7c78, 0.75), skin(Mat.mosaic, 0x4c4e50), skin(Mat.tile, 0x9c7a5c)],
+  pods: [skin(Mat.stainedConcrete, 0x8f8b84, 0.85), skin(Mat.castConcrete, 0x9a958a, 0.8)],
+  decks: [skin(Mat.castConcrete, 0xa09c94, 0.85), skin(Mat.stucco, 0xaaa08c, 0.85), skin(Mat.tile, 0x66706a)],
 };
+/** Render and board on the walls nobody was meant to see. */
+const FLANKS: readonly Skin[] = [
+  skin(Mat.stainedConcrete, 0xa09a8e, 0.85), skin(Mat.stucco, 0xb5a58a, 0.9), skin(Mat.boxProfile, 0x8f918c, 0.42), skin(Mat.peelingPlaster, 0xb4a78e, 0.8), skin(Mat.stucco, 0x8a6f5e, 0.9),
+  skin(Mat.paintedBrick, 0xa79c88, 0.8), skin(Mat.castConcrete, 0xa39d92, 0.85), skin(Mat.stucco, 0x7f8a78, 0.9), skin(Mat.peelingPlaster, 0xa88674, 0.85),
+];
 /** What gets put on top of a house. */
 const ADDED: Choices<Kind> = [['tin', 3], ['boxes', 2.4], ['row', 2], ['inn', 1.4], ['lattice', 1.2], ['block', 1], ['front', 0.7]];
 
-const pick = <T>(list: readonly T[], r: number): T => list[Math.floor(r * list.length)]!;
-const tier = (b: Building, level: number): Tier<Kind> => tierOf(b, level, KINDS[b.family(KINDS.length)]!, ADDED, (kind, _, r) => (kind === 'block' ? 3 + Math.floor(r * 4) : 2 + Math.floor(r * 3)));
+const TIMBER: Choices<Kind> = [['row', 3], ['boxes', 2], ['inn', 2], ['tin', 1.6], ['lattice', 1.4]];
+
+export const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
+/** Whether the last two floors of a tall house are of timber, under a roof of tiles. */
+export const crowned = (b: Pick<Building, 'rnd'>): boolean => b.rnd(90) < 0.34;
+
+function tier(b: Building, level: number): Tier<Kind> {
+  if (b.to < TALL) return tierOf<Kind>(b, level, KINDS[b.family(KINDS.length)]!, ADDED, (kind, _, r) => (kind === 'block' ? 3 : 2 + Math.floor(r * 3)));
+  const below = b.to - b.from - 1;
+  if (crowned(b) && below < 1) return tierOf<Kind>(b, level, choose(TIMBER, b.rnd(62)), TIMBER, () => 2);
+  return tierOf<Kind>(b, level, TOWERS[b.family(TOWERS.length)]!, TIMBER, (_, era) => (era ? 2 : crowned(b) ? below : below + 2));
+}
 
 /** The house a storey belongs to. */
 export function lotOf(c: RoomCtx): Lot {
   const house = tier(c.building, c.level);
   const { kind, era, rnd } = house;
+  const tower = (TOWERS as readonly Kind[]).includes(kind);
   const base = PALETTES[era ? Math.floor(rnd(1) * PALETTES.length) : c.hue]!;
   const own = WALLS[kind];
-  const main = own ? pick(own, rnd(2)) : base.main;
+  const draw = (k: number) => (era ? rnd(k) : apart(c.town.grid, c.cell, k));
+  const main = own ? pick(own, draw(2)) : base.main;
   return {
     ...base,
     ...house,
+    ...(tower ? { second: pick(FLANKS, draw(6)) } : {}),
     main: own && kind !== 'tin' ? { ...main, color: mixColor(main.color, base.main.color === 0xffffff ? 0x8a8278 : base.main.color, 0.12 + 0.2 * rnd(3)) } : main,
     timber: shade(base.timber, (rnd(4) - 0.5) * 0.2),
     framed: kind === 'row' || kind === 'inn' || kind === 'lattice' || kind === 'boxes',
+    tower,
+    joinery: tower ? Mat.chippedPaint : Mat.wood,
   };
 }
+
+/** Tiles were paid for where they are seen; the rest of a tower is whatever keeps the rain out. */
+export const faceOf = (c: WallCtx, lot: Lot): Skin => (lot.tower && c.building.aspects[c.wall.edge] !== 'front' ? lot.second : lot.main);
 
 /** Upper floors carried out over the lane on their beams. */
 const MASS: readonly MassingRule[] = [
@@ -114,21 +158,22 @@ export const REVEAL = 0.1;
 const RECESS = -0.09;
 
 /** Who owns which stretch of this wall down in the lane, where every house is let door by door. */
-export function houses(c: WallCtx, lot: Lot): House[] {
+export function houses(c: WallCtx, lot: Lot): Parcel[] {
   const e = c.wall.edge;
   const n = Math.max(1, Math.round(c.w / (2.6 * (0.92 + 0.3 * c.frnd(e, 1)))));
   const share = Array.from({ length: n }, (_, i) => 0.75 + 0.5 * c.frnd(e, 2 + i));
   const total = share.reduce((a, b) => a + b, 0);
   const motley = lot.kind === 'row' || lot.kind === 'boxes' || lot.kind === 'tin';
   let x = 0;
-  return share.map((part, i): House => {
+  const main = faceOf(c, lot);
+  return share.map((part, i): Parcel => {
     const r = (k: number) => hash(c.cell * 4 + e, i * 16 + lot.era, 700 + k);
     const s = (k: number) => hash(c.cell * 4 + e, i * 16 + c.level, 900 + k);
     const x0 = x;
     x += (c.w * part) / total;
     const q = r(0);
     const own = lot.kind === 'tin' ? 0.25 : lot.era === 0 ? 0.6 : 0.4;
-    const base = !motley || q < own ? lot.main : q < own + 0.24 ? lot.second : LATER[Math.floor(r(1) * LATER.length)]!;
+    const base = !motley || q < own ? main : q < own + 0.24 ? lot.second : LATER[Math.floor(r(1) * LATER.length)]!;
     const tone = motley ? r(4) : lot.rnd(5);
     return {
       x0,
@@ -142,13 +187,13 @@ export function houses(c: WallCtx, lot: Lot): House[] {
 }
 
 /** Wall of one house with its openings. */
-export function shell(w: MeshWriter, c: WallCtx, { x0, x1, z, skin: k }: House, holes: readonly Hole[]): void {
+export function shell(w: MeshWriter, c: WallCtx, { x0, x1, z, skin: k }: Parcel, holes: readonly Hole[]): void {
   w.stream('core').surface(k.mat, k.color, { wear: k.wear });
   holedWall(w, x0, 0, x1, c.h, holes, REVEAL, z);
 }
 
 /** Posts between the houses and the beams on which the storeys sit. */
-export function timbers(w: MeshWriter, c: WallCtx, list: readonly House[], { timber, framed }: Lot): void {
+export function timbers(w: MeshWriter, c: WallCtx, list: readonly Parcel[], { timber, framed }: Lot): void {
   if (!framed) return;
   w.stream('core').surface(Mat.wood, timber, { wear: 0.8 });
   const z1 = 0.022;
@@ -165,8 +210,8 @@ export function timbers(w: MeshWriter, c: WallCtx, list: readonly House[], { tim
 }
 
 /** Frame of planed boards around an opening, standing a little proud of the wall. */
-export function casing(w: MeshWriter, h: Hole, z: number, color: number, t = 0.055, out = 0.03): void {
-  w.stream('core').surface(Mat.wood, color, { wear: 0.7 });
+export function casing(w: MeshWriter, h: Hole, z: number, color: number, t = 0.055, out = 0.03, mat: MatId = Mat.wood): void {
+  w.stream('core').surface(mat, color, { wear: 0.7 });
   w.box(h.x0 - t, h.y0, z - 0.02, h.x0, h.y1 + t, z + out, 'kb').box(h.x1, h.y0, z - 0.02, h.x1 + t, h.y1 + t, z + out, 'kb');
   w.box(h.x0, h.y1, z - 0.02, h.x1, h.y1 + t, z + out, 'klr');
   if (h.y0 > 0.1) w.box(h.x0 - t - 0.03, h.y0 - t, z - 0.02, h.x1 + t + 0.03, h.y0, z + out + 0.03, 'k');

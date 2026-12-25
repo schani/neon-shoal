@@ -137,7 +137,7 @@ try {
       const late = performance.now() + 90_000;
       for (let n = 0; n < frames && performance.now() < late; ) {
         await new Promise(requestAnimationFrame);
-        if (!window.__ns.engine.busy && !window.__ns.engine.props.library.pending) n++;
+        if (!window.__ns.engine.busy && !window.__ns.engine.props.library.loading) n++;
       }
     }, Number(o.wait) * 60);
     if (o.perf) {

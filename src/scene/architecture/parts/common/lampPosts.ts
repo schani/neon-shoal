@@ -39,7 +39,7 @@ export function lens(w: MeshWriter, { state, color }: LampLook, glow: number): v
 }
 
 function shine(w: MeshWriter, { state, color }: LampLook, x: number, y: number, z: number, candela: number, angle: number, wide: number, range = 15): void {
-  if (state === 'dead') return;
+  if (state === 'dead' || candela <= 0) return;
   downlight(w, x, y, z, color, candela, angle, { w: wide, shadow: 1, range, mode: state === 'flicker' ? 2 : 1 });
   w.anchor('lamp', x, y, z, 1, color);
 }

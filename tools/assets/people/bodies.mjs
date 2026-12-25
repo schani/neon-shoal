@@ -7,7 +7,7 @@ import { pixels, sample } from './pix.mjs';
 import { BONES, FACE, HEM, INDEX, keeper, loadFbx, THREE } from './rig.mjs';
 
 /** What a vertex is made of; the last six belong to wardrobe.mjs. */
-export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14 };
+export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18 };
 export const PARTS = ['body', 'head', 'extra'];
 /** Triangles per level, solid and cut-out hair. */
 const LEVELS = [[1e9, 1e9], [3000, 260], [900, 90], [260, 0]];
@@ -140,6 +140,21 @@ export async function bakeBody(dir, name) {
   let top = 0;
   for (let i = 0; i < count; i++) top = Math.max(top, pos[i * 3 + 1]);
   return { name, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex };
+}
+
+/** Metres that the whole picture stands for on jacket, trousers and shoes. */
+export function spans({ tris, pos, uv, region, part }) {
+  const sums = [0, 1, 2].map(() => [0, 0]);
+  for (let i = 0; i < tris.length; i += 3) {
+    const r = region[tris[i]] - Region.upper;
+    if (part[tris[i]] !== 0 || r < 0 || r > 2) continue;
+    const [a, b, c] = [0, 1, 2].map((k) => tris[i + k]);
+    const e = (p, q) => [0, 1, 2].map((k) => pos[q * 3 + k] - pos[p * 3 + k]);
+    const [u, v] = [e(a, b), e(a, c)];
+    sums[r][0] += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+    sums[r][1] += Math.abs((uv[b * 2] - uv[a * 2]) * (uv[c * 2 + 1] - uv[a * 2 + 1]) - (uv[c * 2] - uv[a * 2]) * (uv[b * 2 + 1] - uv[a * 2 + 1]));
+  }
+  return sums.map(([area, flat]) => +Math.sqrt(area / Math.max(flat, 1e-6)).toFixed(2));
 }
 
 function simplify(tris, target, pos, nrm, uv) {

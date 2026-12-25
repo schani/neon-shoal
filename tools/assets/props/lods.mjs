@@ -1,7 +1,8 @@
 /** Levels of detail, quantisation and packing of one model. */
 import { MeshoptEncoder as enc, MeshoptSimplifier as sim } from 'meshoptimizer';
 
-export const KIND = { solid: 0, glass: 1, leaf: 2, bulb: 3, wire: 4, screen: 5 };
+/** crown: a leaf that carries its light; view: the turning card of a far tree. */
+export const KIND = { solid: 0, glass: 1, leaf: 2, bulb: 3, wire: 4, screen: 5, crown: 6, view: 7 };
 /** Glass, leaves and wire meshes need a cut-out pipeline; the rest is solid. */
 export const isCut = (kind) => kind === KIND.glass || kind === KIND.leaf || kind === KIND.wire;
 
@@ -231,8 +232,14 @@ export function pack(streams) {
         const p = v.subarray(i * 10, i * 10 + 10);
         radius = Math.max(radius, Math.hypot(p[0] - center[0], p[1] - center[1], p[2] - center[2]));
         for (let k = 0; k < 3; k++) vb.setUint16(o + k * 2, Math.round(((p[k] - lo[k]) / size[k]) * 65535), true);
-        vb.setUint16(o + 6, p[8] | (Math.round(Math.min(1, p[9]) * 7) << 13), true);
-        oct([p[3], p[4], p[5]]).forEach((c, k) => vb.setInt16(o + 8 + k * 2, Math.round(c * 32767), true));
+        // Leaves of a crown have light 0..255 in front of the point of their bend; it goes to the low bits of the normal.
+        const crown = p[8] >> 10 === KIND.crown;
+        const bend = crown ? p[9] % 1 : Math.min(1, p[9]);
+        vb.setUint16(o + 6, p[8] | (Math.round(bend * 7) << 13), true);
+        oct([p[3], p[4], p[5]]).forEach((c, k) => {
+          const n = Math.round(c * 32767);
+          vb.setInt16(o + 8 + k * 2, crown ? (n & ~15) | ((Math.floor(p[9]) >> (k * 4)) & 15) : n, true);
+        });
         for (let k = 0; k < 2; k++) vb.setUint16(o + 12 + k * 2, Math.round(((p[6 + k] - t0[k]) / span[k]) * 65535), true);
       }
       const vz = n ? enc.encodeVertexBuffer(new Uint8Array(vb.buffer), n, 16) : new Uint8Array(0);

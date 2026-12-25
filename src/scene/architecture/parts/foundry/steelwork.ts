@@ -1,7 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
+import { tubeLight } from '../common';
 import { type Panel, rail, skin, sweep, type SweepOptions } from '../spire/outline';
 import { cheek } from '../spire/solids';
-import { dark, grating, lit, type Look, railing, SODIUM, steel, zinc } from './look';
+import { dark, grating, lit, type Look, MERCURY, railing, SODIUM, steel, zinc } from './look';
+import type { Shop } from './works';
 
 type V3 = readonly [number, number, number];
 
@@ -79,7 +81,7 @@ export function walkway(w: MeshWriter, p: Panel, k: Look, y: number, z0: number,
   w.stream('detail');
   guard(w, p, y, z1 - 0.03, ends);
   steel(w, k);
-  const n = Math.max(2, Math.round(p.w / 1.6));
+  const n = Math.max(2, Math.round(p.w / 2.2));
   for (let i = 0; i < n; i++) {
     const x = (p.w * (i + 0.5)) / n;
     strut(w, [x, y - 0.75, 0], [x, y - 0.06, z1 - 0.1], 0.03);
@@ -105,7 +107,7 @@ export function ladder(w: MeshWriter, x: number, y0: number, y1: number, z: numb
   for (let y = y0 + 0.5; y < y1; y += 1.7) for (const s of [-0.21, 0.21]) w.box(x + s - 0.015, y, 0, x + s + 0.015, y + 0.03, z, 'kf');
   if (caged) {
     const hoop = [[-0.3, 0], [-0.34, 0.3], [-0.18, 0.62], [0.18, 0.62], [0.34, 0.3], [0.3, 0]] as const;
-    for (let y = y0 + 0.3; y < y1; y += 0.85) w.tube(hoop.map(([hx, hz]) => [x + hx, y, z + hz] as const), 0.012, 3);
+    for (let y = y0 + 0.3; y < y1; y += 1.1) w.tube(hoop.map(([hx, hz]) => [x + hx, y, z + hz] as const), 0.012, 3);
     for (const [hx, hz] of hoop.slice(1, 5)) w.box(x + hx - 0.012, y0, z + hz - 0.006, x + hx + 0.012, y1, z + hz + 0.006, 'tb');
   }
   w.stream('core');
@@ -119,6 +121,28 @@ export function bulkhead(w: MeshWriter, x: number, y: number, z: number, candela
     w.light('point', x, y, z + 0.2, { color, power: candela, w: 0.12 });
     w.anchor('lamp', x, y, z + 0.1, 1, color);
   }
+}
+
+/** The lamps a firm fixed to its walls: bulbs in wire guards, enamel domes on swan necks, or tubes in a steel tray. */
+export function wallLamp(w: MeshWriter, { b }: Shop, x: number, y: number, z: number, candela: number): void {
+  const kind = Math.floor(b.rnd(360) * 3);
+  const color = b.rnd(361) < 0.55 ? SODIUM : b.rnd(361) < 0.8 ? MERCURY : 0xc4ffd8;
+  if (kind === 0) {
+    bulkhead(w, x, y, z, candela, color);
+    return;
+  }
+  if (kind === 1) {
+    w.stream('detail');
+    zinc(w).tube([[x, y + 0.12, z], [x, y + 0.36, z + 0.12], [x, y + 0.38, z + 0.32], [x, y + 0.22, z + 0.42]], 0.016, 4);
+    w.stream('core').surface(Mat.chippedPaint, 0x3c4a44, { wear: 0.7 }).cylinder(x, y + 0.06, z + 0.42, y + 0.22, 0.2, 0.05, 10, 'none');
+    lit(w, color, 0.6).cylinder(x, y + 0.05, z + 0.42, y + 0.09, 0.07, 0.07, 6, 'both');
+    if (candela > 0) w.light('spot', x, y + 0.04, z + 0.42, { color, power: candela * 3, angle: 1.15, core: 0.3, w: 0.2, shadow: 0.4, range: 9 });
+  } else {
+    dark(w).box(x - 0.62, y + 0.03, z, x + 0.62, y + 0.12, z + 0.13, 'k');
+    lit(w, color, 0.55).box(x - 0.58, y - 0.005, z + 0.045, x + 0.58, y + 0.03, z + 0.08, 't');
+    if (candela > 0) tubeLight(w, [x - 0.55, y - 0.02, z + 0.1], [x + 0.55, y - 0.02, z + 0.1], color, 0.3, 0.04, { range: 7 });
+  }
+  if (candela > 0) w.anchor('lamp', x, y, z + 0.15, 1, color);
 }
 
 /** Flood lamp on a bracket, tilted down and out; `aim` leans it further out. */

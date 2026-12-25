@@ -20,6 +20,9 @@ const CUE_MS = 1300;
 /** People who hold their card open until they are housed. */
 const NEWCOMERS = 1;
 
+/** Folds the card that opened last, so that two never fill the edge. */
+let fold = (): void => {};
+
 /** Ticket stubs along the left edge: one per wish, then a curled one for everybody whose home stopped working. */
 export function mountWishes(ui: Ui): void {
   const { store, game } = ui;
@@ -100,10 +103,13 @@ function ticket(ui: Ui, first: Resident): Ticket {
     el.classList.toggle('open', on || held);
     attr(stub, 'aria-expanded', String(on || held));
   };
-  const peek = newcomer ? 0 : window.setTimeout(() => {
+  const shut = () => {
     held = false;
     expand(el.matches(':hover') || el.contains(document.activeElement));
-  }, PEEK_MS);
+  };
+  fold();
+  fold = newcomer ? () => {} : shut;
+  const peek = newcomer ? 0 : window.setTimeout(shut, PEEK_MS);
   el.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && expand(true));
   el.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !el.contains(document.activeElement) && expand(false));
   el.addEventListener('focusin', () => expand(true));

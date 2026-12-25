@@ -102,22 +102,24 @@ interface Parts {
   area: Float32Array;
 }
 
-/** Triangles that hang together. */
+/** Triangles that hang together. What is drawn from both sides, like the flap of an awning, is a part of its own. */
 function partsOf(c: Solid, index: Uint32Array, places: Uint32Array): Parts {
-  const up = Uint32Array.from(places);
+  const flat = sheets(c.position, index, places);
+  const node = (i: number): number => places[index[i]!]! * 2 + flat[Math.floor(i / 3)]!;
+  const up = Uint32Array.from({ length: c.vertices * 2 }, (_, i) => i);
   const find = (i: number): number => {
     while (up[i] !== i) i = up[i] = up[up[i]!]!;
     return i;
   };
   for (let i = 0; i < index.length; i += 3) {
-    const a = find(places[index[i]!]!);
-    up[find(places[index[i + 1]!]!)] = a;
-    up[find(places[index[i + 2]!]!)] = a;
+    const a = find(node(i));
+    up[find(node(i + 1))] = a;
+    up[find(node(i + 2))] = a;
   }
   const of = new Uint32Array(index.length / 3);
   const ids = new Map<number, number>();
   for (let t = 0; t < of.length; t++) {
-    const root = find(places[index[t * 3]!]!);
+    const root = find(node(t * 3));
     if (!ids.has(root)) ids.set(root, ids.size);
     of[t] = ids.get(root)!;
   }
@@ -160,6 +162,32 @@ function partsOf(c: Solid, index: Uint32Array, places: Uint32Array): Parts {
     thick: each((i) => (Math.hypot(facing[i * 3]!, facing[i * 3 + 1]!, facing[i * 3 + 2]!) > 0.02 * area[i]! ? OPEN : (2 * Math.abs(volume[i]!)) / (area[i]! + 1e-9))),
     area,
   };
+}
+
+/** 1 for triangles that meet another one back to back along an edge. */
+function sheets(p: Float32Array, index: Uint32Array, places: Uint32Array): Uint8Array {
+  const out = new Uint8Array(index.length / 3);
+  const normals = new Float32Array(index.length);
+  const edges = new Map<number, number[]>();
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, d] = [index[i]! * 3, index[i + 1]! * 3, index[i + 2]! * 3];
+    const [ux, uy, uz] = [p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!];
+    const [vx, vy, vz] = [p[d]! - p[a]!, p[d + 1]! - p[a + 1]!, p[d + 2]! - p[a + 2]!];
+    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const long = Math.hypot(...n) + 1e-12;
+    for (let k = 0; k < 3; k++) normals[i + k] = n[k]! / long;
+    for (let k = 0; k < 3; k++) {
+      const [from, to] = [places[index[i + k]!]!, places[index[i + ((k + 1) % 3)]!]!];
+      const key = Math.min(from, to) * places.length + Math.max(from, to);
+      const others = edges.get(key);
+      if (!others) edges.set(key, [i]);
+      else {
+        for (const o of others) if (normals[i]! * normals[o]! + normals[i + 1]! * normals[o + 1]! + normals[i + 2]! * normals[o + 2]! < -0.98) out[i / 3] = out[o / 3] = 1;
+        others.push(i);
+      }
+    }
+  }
+  return out;
 }
 
 /** Per triangle: its smallest height, and its area. */

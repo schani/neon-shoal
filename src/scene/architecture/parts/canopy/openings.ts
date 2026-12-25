@@ -41,8 +41,12 @@ export const stateOf = (o: Hole): State => {
   return BUILT[o.kind];
 };
 
+/** The racks are worked in shifts: more people are up at night than elsewhere. */
+const onShift = (o: Hole): Hole => ({ ...o, tenant: { ...o.tenant, lit: 0.2 + 0.8 * o.tenant.lit } });
+
 /** What closes an opening. The writer's frame lies in the plane of the wall around it. */
-export function fill(w: MeshWriter, o: Hole, s: Spot): void {
+export function fill(w: MeshWriter, opening: Hole, s: Spot): void {
+  const o = onShift(opening);
   const { c, k, r } = s;
   const z = -o.reveal;
   const tall = o.y1 - o.y0;

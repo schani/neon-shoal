@@ -1,15 +1,21 @@
 import { Mat, type MeshWriter, signSlot } from '../../../../engine';
-import { doorLight } from '../common/doorLights';
+import { tubeLight } from '../common';
 import { choose } from '../common/variety';
 import type { Scheme } from './design';
 import { entrance } from './form';
+import { doorLamp, lineColor, nameWall, screen, seat, SEATS, tallScreen } from './frontage';
 import { body, cast, COOL, dark, lit, metal, stone } from './look';
 import { type Bay, between, type Family, type Front, glazing, modules } from './shaft';
 import { bar, belt, boss, cheek, course, louvres, pier, pierced, rib, roomDepth, shelf, washed } from './solids';
 
-/** hall: entrance. dock: loading bay. ramp: down to the cars. vitrine: framed showcases. service: steel door, louvre, cabinets. */
-type Kind = 'hall' | 'dock' | 'ramp' | 'service' | 'vitrine' | 'glass' | 'blank';
-const KINDS: readonly (readonly [Kind, number])[] = [['service', 0.2], ['vitrine', 0.2], ['glass', 0.36], ['blank', 0.24]];
+/**
+ * hall: entrance. foyer: more of it, without doors. dock: loading bay. ramp: down to the cars. vitrine: framed showcases.
+ * service: steel door, louvre, cabinets. name: the owner in steel letters. show: tall screen.
+ */
+type Kind = 'hall' | 'foyer' | 'dock' | 'ramp' | 'service' | 'vitrine' | 'glass' | 'blank' | 'name' | 'show';
+const KINDS: readonly (readonly [Kind, number])[] = [['foyer', 0.24], ['service', 0.16], ['vitrine', 0.14], ['glass', 0.1], ['blank', 0.12], ['name', 0.14], ['show', 0.1]];
+/** Kinds that go on through the upper half of a base two storeys high. */
+const FULL: readonly Kind[] = ['hall', 'foyer', 'glass', 'show'];
 /** What the upper half of a base two storeys high shows above anything but a hall. */
 const UPPER = ['screen', 'band', 'slots'] as const;
 
@@ -21,7 +27,8 @@ function kindOf(f: Front): Kind {
   const street = c.town.has(out, 0) && !c.town.has(out, 1);
   const r = c.frnd(e, 419);
   if (street && c.w > 3.6 && r < 0.26) return r < 0.13 ? 'dock' : 'ramp';
-  return choose(KINDS, c.frnd(e, 420));
+  const kind = choose(KINDS, c.frnd(e, 420));
+  return kind === 'show' && c.opposite < 5 ? 'name' : kind;
 }
 
 const isTall = (f: Front): boolean => f.t.floors >= 5;
@@ -46,15 +53,18 @@ export const base: Family = {
     const kind = kindOf(f);
     const top = upper || !isTall(f);
     const y1 = top ? h - beam(f) : h;
-    const what = upper && kind !== 'hall' && kind !== 'glass' ? UPPER[Math.floor(c.frnd(c.wall.edge, 426) * 3)]! : kind;
+    const what = upper && !FULL.includes(kind) ? UPPER[Math.floor(c.frnd(c.wall.edge, 426) * 3)]! : kind;
     const out: Bay[] = [{ what, i: 0, x0, x1, y0: 0, y1 }];
     if (kind !== 'dock' && kind !== 'ramp' && x1 - x0 > 3.2) {
       const n = modules(x0, x1, 2.1 + 1.6 * f.d.b.rnd(143));
       const r = 0.12 + 0.12 * f.d.b.rnd(144);
-      for (let i = 1; i < n; i++) {
-        const x = x0 + ((x1 - x0) * i) / n;
-        out.push({ what: PILLARS[f.d.scheme], i, x0: x - r, x1: x + r, y0: 0, y1 });
-      }
+      const X = (i: number) => x0 + ((x1 - x0) * i) / n;
+      for (let i = 1; i < n; i++) out.push({ what: PILLARS[f.d.scheme], i, x0: X(i) - r, x1: X(i) + r, y0: 0, y1 });
+      if (!upper && kind !== 'hall' && kind !== 'service')
+        for (let i = 0; i < n; i++) {
+          const seat = SEATS[Math.floor(c.frnd(c.wall.edge, 510 + i) * 5)];
+          if (seat) out.push({ what: seat, i: -1, x0: X(i) + r * 1.6 + 0.12, x1: X(i + 1) - r * 1.6 - 0.12, y0: 0, y1: 0.5 });
+        }
     }
     if (kind === 'hall' && !upper && c.opposite > 5) {
       const [m, half] = [(x0 + x1) / 2, Math.min((x1 - x0) / 2 - 0.05, 1.3 + 0.9 * f.d.b.rnd(145))];
@@ -93,6 +103,7 @@ function baseWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   for (const b of bays) {
     if (b.i > 0) pillar(w, f, b, upper, top);
     else if (b.what === 'canopy') canopy(w, f, b, -deep);
+    else if (b.i < 0) seat(w, f, b.what, b.x0, b.x1, -0.26);
     else BUILD[b.what as keyof typeof BUILD](w, f, b.x0, b.x1, b.y1, -deep, upper);
   }
 }
@@ -158,12 +169,19 @@ function canopy(w: MeshWriter, f: Front, { x0, x1, y0, y1 }: Bay, z0: number): v
 
 type Build = (w: MeshWriter, f: Front, x0: number, x1: number, y1: number, z: number, upper: boolean) => void;
 
-/** Row of small lamps let into the underside of the beam. */
+/** Lamps let into the underside of the beam: a line along the wall, or a row of small ones. */
 function soffit(w: MeshWriter, f: Front, x0: number, x1: number, y: number, deep: number, upper: boolean): void {
   const { c } = f;
   const out = c.town.neighbor(c.cell, c.wall.edge);
   const street = c.town.has(out, 0) && !c.town.has(out, 1);
   if (!street || c.frnd(c.wall.edge, 421) > 0.75) return;
+  if (f.d.b.rnd(150) < 0.55) {
+    const [color, z] = [lineColor(f), 0.62 - deep];
+    lit(w, color, 0.62);
+    shelf(w, x0 + 0.05, x1 - 0.05, y - 0.012, z - 0.02, z + 0.02, false);
+    tubeLight(w, [x0 + 0.1, y - 0.06, z], [x1 - 0.1, y - 0.06, z], color, upper ? 0.5 : 0.35, 0.05, { shadow: 0.5, range: upper ? 11 : 7 });
+    return;
+  }
   const n = modules(x0, x1, 1.1);
   const z = -deep * 0.45;
   for (let i = 0; i < n; i++) {
@@ -174,8 +192,8 @@ function soffit(w: MeshWriter, f: Front, x0: number, x1: number, y: number, deep
   w.light('spot', (x0 + x1) / 2, y - 0.05, z, { color: COOL, power: upper ? 1900 : 700, angle: 0.95, w: 0.4, shadow: 0.8, dir: [0, -1, 0.12] });
 }
 
-/** Entrance hall: a deep room behind tall glass, lit by one wall. Its light is painted onto the room, and thrown out by one lamp. */
-const hall: Build = (w, f, x0, x1, y1, z, upper) => {
+/** A deep room behind tall glass, lit by one wall. Its light is painted onto the room, and thrown out by one lamp. */
+const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
   const { c, t, k, h } = f;
   const tall = t.floors >= 5;
   const seed = c.crnd(430);
@@ -224,7 +242,18 @@ const hall: Build = (w, f, x0, x1, y1, z, upper) => {
     lit(w, color, 0.62);
     for (const u of [0.2, 0.5, 0.8]) shelf(w, x0 + wide * u - 0.04, x0 + wide * u + 0.04, y1 - 0.012, z - depth * 0.4 - 0.04, z - depth * 0.4 + 0.04, false);
   }
-  if (!upper) {
+  if (!upper && !doors) {
+    // The way to the lifts: a row of gates, some of them open.
+    const dz = back + depth * 0.42;
+    const n = Math.max(2, Math.round((wide - 0.6) / 0.85));
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + 0.3 + ((wide - 0.6) * i) / n;
+      w.surface(Mat.steel, 0x7c8286, { wear: 0.2 }).box(x - 0.08, 0.02, dz - 0.5, x + 0.08, 0.96, dz + 0.5, 'bk');
+      const open = c.crnd(450 + i) < 0.7;
+      lit(w, open ? 0x7dffc0 : 0xff4a38, 0.5).rect(x - 0.05, 0.78, x + 0.05, 0.84, dz + 0.503);
+      if (i < n) w.stream('holo').surface(Mat.glass, 0x1a2224, { glow: 0 }).rect(x + 0.08, 0.2, x + 0.08 + ((wide - 0.6) / n - 0.16) * (open ? 0.25 : 1), 1.15, dz).stream('core');
+    }
+  } else if (!upper) {
     // Desk, seen against the light.
     const dx = m + (seed * 7 % 1 - 0.5) * (wide - 2.4) * 0.6;
     const dz = back + Math.min(1.15, depth * 0.45);
@@ -239,7 +268,7 @@ const hall: Build = (w, f, x0, x1, y1, z, upper) => {
   }
   // Glass front: uprights, a transom, two leaves with bar handles.
   const n = modules(x0, x1, 1.5);
-  const door = n >> 1;
+  const door = doors ? n >> 1 : n;
   const X = (i: number) => x0 + (wide * i) / n;
   metal(w, k);
   for (let i = 0; i <= n; i++) {
@@ -252,6 +281,8 @@ const hall: Build = (w, f, x0, x1, y1, z, upper) => {
     bar(w, x0, x1, 2.4, 2.48, z - 0.04, z + 0.06, 0.01);
     shelf(w, x0, x1, 2.4, z - 0.04, z + 0.06, false);
     bar(w, x0, X(door), 0.02, 0.14, z - 0.04, z + 0.06, 0.01);
+  }
+  if (!upper && doors) {
     bar(w, X(door + 1), x1, 0.02, 0.14, z - 0.04, z + 0.06, 0.01);
     const dm = (X(door) + X(door + 1)) / 2;
     w.box(dm - 0.02, 0.02, z - 0.02, dm + 0.02, 2.4, z + 0.04, '');
@@ -343,7 +374,7 @@ const service: Build = (w, f, x0, x1, y1, z) => {
   w.surface(Mat.steel, 0x8a8f92, { wear: 0.5 }).rect(d - 0.4, 0.05, d + 0.4, 0.35, face - 0.194);
   w.stream('detail').box(d + (left ? 0.3 : -0.36), 0.98, face - 0.2, d + (left ? 0.36 : -0.3), 1.1, face - 0.13).stream('core');
   w.decal('hands', d - 0.48, 0.7, d + 0.48, 1.5, face - 0.2);
-  doorLight(w, c, d, 2.45, face, c.rnd(8), 85);
+  doorLamp(w, f, d, face);
   if (wide > 2.8) {
     const [a, b] = left ? [d + 0.9, Math.min(x1 - 0.2, d + 2.5)] : [Math.max(x0 + 0.2, d - 2.5), d - 0.9];
     metal(w, f.k);
@@ -461,29 +492,8 @@ const slots: Build = (w, f, x0, x1, y1, z) => {
   shelf(w, x0, x1, 0.3, z, face - 0.02, true);
 };
 
-const BUILD: Record<Kind | (typeof UPPER)[number], Build> = { hall, dock, ramp, service, vitrine, glass, blank, screen: blank, band, slots };
+const name: Build = (w, f, x0, x1, y1, z, upper) => (x1 - x0 > 1.6 ? nameWall(w, f, x0, x1, y1, z + 0.4) : blank(w, f, x0, x1, y1, z, upper));
 
-/** Closed bay of the base: concrete lifts with their joints. */
-function screen(w: MeshWriter, f: Front, x0: number, x1: number, y1: number, z: number, upper: boolean): void {
-  const { c, k } = f;
-  const s = c.frnd(c.wall.edge, 425);
-  w.surface(k.plane, k.planeColor, { wear: 0.7 });
-  const lifts = Math.max(2, Math.round(y1 / 1.2));
-  for (let i = 0; i < lifts; i++) w.rect(x0, (y1 * i) / lifts + 0.025, x1, (y1 * (i + 1)) / lifts, z);
-  dark(w).rect(x0, 0, x1, y1, z - 0.02);
-  if (s > 0.55) {
-    // Rainwater pipe with its brackets and shoe.
-    const x = s > 0.78 ? x0 + 0.22 : x1 - 0.22;
-    w.stream('detail').surface(Mat.metal, 0x565a5c, { wear: 0.8 });
-    w.tube(upper ? [[x, 0, z + 0.11], [x, y1, z + 0.11]] : [[x + 0.02, 0.1, z + 0.24], [x, 0.24, z + 0.11], [x, y1, z + 0.11]], 0.055, 8);
-    for (let i = 0; i < lifts; i++) w.box(x - 0.08, (y1 * (i + 0.5)) / lifts, z, x + 0.08, (y1 * (i + 0.5)) / lifts + 0.05, z + 0.175);
-    w.stream('core');
-  }
-  w.decal('leak', x0 + 0.1, y1 * 0.25, x1 - 0.1, y1, z, { seed: s, opacity: 0.8 });
-  if (s < 0.4 && x1 - x0 > 1.8) {
-    const m = (x0 + x1) / 2;
-    metal(w, k);
-    louvres(w, m - 0.7, m + 0.7, y1 - 1.3, y1 - 0.4, z + 0.12, 0.13);
-    w.box(m - 0.78, y1 - 1.38, z, m - 0.7, y1 - 0.32, z + 0.13).box(m + 0.7, y1 - 1.38, z, m + 0.78, y1 - 0.32, z + 0.13).box(m - 0.7, y1 - 0.4, z, m + 0.7, y1 - 0.32, z + 0.13);
-  }
-}
+const show: Build = (w, f, x0, x1, y1, z, upper) => tallScreen(w, f, x0, x1, y1, z + 0.4, upper ? f.h : 0, (isTall(f) ? f.h * 2 : f.h) - beam(f));
+
+const BUILD: Record<Kind | (typeof UPPER)[number], Build> = { hall: lobby(true), foyer: lobby(false), dock, ramp, service, vitrine, glass, blank, name, show, screen: blank, band, slots };

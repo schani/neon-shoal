@@ -14,12 +14,14 @@ interface DoorLight {
 }
 
 const mode = (l: Look): 1 | 2 => (l.state === 'flicker' ? 2 : 1);
+/** Whether it throws light; high up a lamp only glows. */
+const shines = (l: Look): boolean => l.state !== 'dead' && l.candela > 0;
 
 function down(w: MeshWriter, l: Look, y: number, z: number, angle = 1.2): void {
-  if (l.state !== 'dead') downlight(w, 0, y, z, l.color, l.candela, angle, { shadow: 0.5, range: 7, mode: mode(l) });
+  if (shines(l)) downlight(w, 0, y, z, l.color, l.candela, angle, { shadow: 0.5, range: 7, mode: mode(l) });
 }
 function round(w: MeshWriter, l: Look, y: number, z: number, share = 0.6): void {
-  if (l.state !== 'dead') w.light('point', 0, y, z, { color: l.color, power: l.candela * share, w: 0.18, shadow: 0.5, range: 7, mode: mode(l) });
+  if (shines(l)) w.light('point', 0, y, z, { color: l.color, power: l.candela * share, w: 0.18, shadow: 0.5, range: 7, mode: mode(l) });
 }
 
 const scanned = (name: PropName, color: number, y: number, z: number, scale = 1): DoorLight => ({
@@ -47,7 +49,7 @@ const LIGHTS = {
     draw(w, l) {
       w.prop('flood_light_wall', 0, 0, 0, { glow: l.state === 'dead' ? 0 : 1, mode: mode(l), seed: l.seed, wear: 0.9 });
       w.stream('detail').surface(Mat.rubber, 0x17191a).tube([[0.05, 0.02, 0.05], [0.16, 0.1, 0.03], [0.3, 0.02, 0.012], [0.46, 0.13, 0.012]], 0.007, 4);
-      if (l.state !== 'dead') downlight(w, 0, 0, 0.3, l.color, l.candela * 1.6, 1, { dir: [0, -0.85, 0.5], shadow: 0.6, range: 8, mode: mode(l) });
+      if (shines(l)) downlight(w, 0, 0, 0.3, l.color, l.candela * 1.6, 1, { dir: [0, -0.85, 0.5], shadow: 0.6, range: 8, mode: mode(l) });
     },
   },
   /** Bare bulb hung from a bent pipe. */
@@ -89,7 +91,7 @@ const LIGHTS = {
         lens(w, y > 0 ? { ...l, state: 'dead' } : l, 0.55);
         w.tube([[-half + 0.03, y, 0.07], [half - 0.03, y, 0.07]], 0.013, 6);
       }
-      if (l.state !== 'dead') tubeLight(w, [-half, 0, 0.12], [half, 0, 0.12], l.color, 0.55, 0.04 * (l.candela / 60), { shadow: 0.5, range: 7, mode: mode(l) });
+      if (shines(l)) tubeLight(w, [-half, 0, 0.12], [half, 0, 0.12], l.color, 0.55, 0.04 * (l.candela / 60), { shadow: 0.5, range: 7, mode: mode(l) });
     },
   },
   globe: {
@@ -139,7 +141,7 @@ const LIGHTS = {
       w.stream('detail').surface(Mat.steel, l.seed < 0.5 ? 0x54595c : 0x9da2a5, { wear: 0.4 }).box(-half, 0, 0, half, 0.03, 0.24, '').box(-half, -0.03, 0.22, half, 0, 0.24, 't');
       lens(w, l, 0.6);
       w.box(-half + 0.04, -0.012, 0.03, half - 0.04, 0, 0.06, 'kt');
-      if (l.state !== 'dead') tubeLight(w, [-half, -0.03, 0.07], [half, -0.03, 0.07], l.color, 0.6, 0.03 * (l.candela / 60), { shadow: 0.5, range: 7, mode: mode(l) });
+      if (shines(l)) tubeLight(w, [-half, -0.03, 0.07], [half, -0.03, 0.07], l.color, 0.6, 0.03 * (l.candela / 60), { shadow: 0.5, range: 7, mode: mode(l) });
     },
   },
   /** Neon hoop round a chromed dish. */
@@ -164,7 +166,7 @@ const LIGHTS = {
       w.surface(Mat.plastic, 0x17181a, { wear: 0.4 });
       const n = 1 + Math.floor(l.seed * 98);
       for (const [i, d] of [...String(n)].entries()) digit(w, Number(d), (i - (String(n).length - 1) / 2) * 0.12, z + 0.002);
-      if (l.state !== 'dead') w.light('rect', 0, 0, z + 0.03, { color: l.color, power: nits(0.3) * (l.candela / 60), w: 2 * a, h: 2 * b, range: 6, mode: mode(l) });
+      if (shines(l)) w.light('rect', 0, 0, z + 0.03, { color: l.color, power: nits(0.3) * (l.candela / 60), w: 2 * a, h: 2 * b, range: 6, mode: mode(l) });
     },
   },
 } as const satisfies Record<string, DoorLight>;

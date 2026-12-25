@@ -3,8 +3,9 @@ import type { WallCtx } from '../../context';
 import { type Act, did, lerp, litness, type Opening } from '../../plan';
 import { barsUp, batten, canvasAwning, cloth, doorUnit, glazing, type Hole, laundry, mixColor, nook, roomBehind, shade, signSeed, TUNGSTEN, wallSign } from '../common';
 import { pent } from './eaves';
-import { casing, type Lot } from './house';
+import { casing, type Lot, pick } from './house';
 import type { Light } from './rules';
+import { closed, deck, louvre, slot } from './towers';
 
 export type Room = Opening<Light>;
 type Draw = (w: MeshWriter, c: WallCtx, o: Room, lot: Lot) => void;
@@ -12,7 +13,6 @@ type Draw = (w: MeshWriter, c: WallCtx, o: Room, lot: Lot) => void;
 const REED = 0x8c7d56;
 const BEDDING = [0xb8b2a2, 0x8a5a50, 0x6a7a88, 0xa8956a, 0x7a8a72] as const;
 const STEEL = [0x85877f, 0x6f6a5e, 0x9a968c, 0x5f6a64] as const;
-export const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
 
 const FRAMES = [0x85877f, 0x3b3a38, 0x5f6a64, 0x8a7a62] as const;
 /** Sashes as the house came with them; a third of the tenants have bought others since. */
@@ -31,7 +31,7 @@ function planked(w: MeshWriter, o: Room, lot: Lot): boolean {
   }
   if (!a) return false;
   const deep = o.z - o.reveal + 0.05;
-  casing(w, o, o.z, frameOf(o, lot), 0.05);
+  casing(w, o, o.z, frameOf(o, lot), 0.05, undefined, lot.joinery);
   if (a.r(100) < 0.25) w.surface(Mat.plywood, shade(0x9a8c74, -0.3 * a.r(101)), { wear: 0.9 }).rect(o.x0, o.y0, o.x1, o.y1, deep);
   else if (a.r(100) < 0.4) w.surface(Mat.boxProfile, 0x3a3b3c, { wear: 0.9 }).rect(o.x0, o.y0, o.x1, o.y1, deep);
   else {
@@ -59,7 +59,7 @@ const wide: Draw = (w, c, o, lot) => {
   const { frame, seed } = lookOf(o, lot);
   const span = o.x1 - o.x0;
   const deep = o.z - o.reveal + 0.02;
-  casing(w, o, o.z, frame, lot.framed ? 0.055 : 0.035);
+  casing(w, o, o.z, frame, lot.framed ? 0.055 : 0.035, undefined, lot.joinery);
   glazed(w, o, lot, deep);
   if (seed > 0.72 && c.level < 6) w.emit((o.x0 + o.x1) / 2, o.y0 + 0.5, o.z + 0.45, 0xffb878, 0.7);
   const shut = did(o, 'shuttered');
@@ -86,7 +86,7 @@ const wide: Draw = (w, c, o, lot) => {
 const lattice: Draw = (w, _c, o, lot) => {
   if (planked(w, o, lot)) return;
   const { frame } = lookOf(o, lot);
-  casing(w, o, o.z, frame);
+  casing(w, o, o.z, frame, undefined, undefined, lot.joinery);
   glazed(w, o, lot, o.z - o.reveal + 0.02);
   const half = did(o, 'half') ?? did(o, 'shuttered');
   const top = half ? lerp([o.y0, o.y1], 0.4 + 0.35 * half.r(100)) : o.y1;
@@ -98,7 +98,7 @@ const lattice: Draw = (w, _c, o, lot) => {
 const small: Draw = (w, c, o, lot) => {
   if (planked(w, o, lot)) return;
   const { frame, seed } = lookOf(o, lot);
-  casing(w, o, o.z, frame, 0.03 + 0.03 * o.tenant.r(21));
+  casing(w, o, o.z, frame, 0.03 + 0.03 * o.tenant.r(21), undefined, lot.joinery);
   glazed(w, o, lot, o.z - o.reveal + 0.02);
   if (seed > 0.78 && c.level < 6) w.emit((o.x0 + o.x1) / 2, o.y0 + 0.3, o.z + 0.4, 0xffb878, 0.5);
 };
@@ -198,6 +198,8 @@ const tall: Draw = (w, _c, o, lot) => {
 /** Steel windows of a bar that would rather not be looked into. */
 const strip: Draw = (w, _c, o, lot) => {
   if (planked(w, o, lot)) return;
+  const shut = did(o, 'shut');
+  if (shut) return closed(w, o, shut, lot);
   const { whole, r, z } = o;
   const span = whole.x1 - whole.x0;
   const n = Math.max(2, Math.round(span / (0.65 + 0.6 * lot.rnd(70))));
@@ -266,7 +268,8 @@ const band: Draw = (w, _c, o, lot) => {
 };
 
 export const ROOMS: Record<Light, Draw> = {
-  wide, lattice, small, veranda, vault, tall, strip, landing, band,
+  wide, lattice, small, veranda, vault, tall, strip, landing, band, slot, louvre, deck,
+  glass: strip,
   door: (w, c, o, lot) => doorUnit(w, c, o, mixColor(lot.paint, 0x5a5248, 0.4), o.r(90), o.z, o.reveal),
 };
 

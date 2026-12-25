@@ -406,7 +406,7 @@ export class CityScene {
     this.moveCamera(dt);
     this.slow = Math.max(0, this.slow - dt);
     const world = dt * (this.slow > 0 ? lerp(1, 0.04, clamp01(this.slow * 9)) : 1);
-    this.formationView.update(world);
+    if (this.formationView.update(world)) this.redrawn(new Set());
     if (this.unsettled && --this.unsettled === 0) this.resettle();
     else if (this.architecture.behind) {
       this.architecture.catchUp(CATCH_UP);
