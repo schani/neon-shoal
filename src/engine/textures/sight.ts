@@ -21,15 +21,21 @@ export class Sight {
 
   /** Pixels that a metre covers at the closest point of a ball; fewer when the ball is out of the picture. */
   scale(x: number, y: number, z: number, radius: number): number {
-    const { eye, zoom } = this;
-    const away = Math.hypot(x - eye.x, y - eye.y, z - eye.z) - radius;
-    let size = zoom / Math.max(CLOSEST, away);
-    for (const { normal: n, constant } of this.frustum.planes) {
-      if (n.x * x + n.y * y + n.z * z + constant > -radius) continue;
-      size *= UNSEEN;
-      break;
-    }
-    return size;
+    const { eye, frustum } = this;
+    const seen = frustum.planes.every(({ normal: n, constant }) => n.x * x + n.y * y + n.z * z + constant > -radius);
+    return this.size(Math.hypot(x - eye.x, y - eye.y, z - eye.z) - radius, seen);
+  }
+
+  /** The same for a box: its lowest and highest corner, from `at` on. */
+  box(corners: Float32Array, at: number): number {
+    const { eye, frustum } = this;
+    const c = (k: number): number => corners[at + k]!;
+    const seen = frustum.planes.every(({ normal: n, constant }) => n.x * c(n.x > 0 ? 3 : 0) + n.y * c(n.y > 0 ? 4 : 1) + n.z * c(n.z > 0 ? 5 : 2) + constant > 0);
+    return this.size(Math.hypot(Math.max(c(0) - eye.x, 0, eye.x - c(3)), Math.max(c(1) - eye.y, 0, eye.y - c(4)), Math.max(c(2) - eye.z, 0, eye.z - c(5))), seen);
+  }
+
+  private size(away: number, seen: boolean): number {
+    return (this.zoom / Math.max(CLOSEST, away)) * (seen ? 1 : UNSEEN);
   }
 }
 

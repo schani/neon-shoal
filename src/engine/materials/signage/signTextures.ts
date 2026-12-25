@@ -24,13 +24,13 @@ export class SignTextures {
     this.art = art.map;
     this.relief = relief.map;
     this.arrays = [art, relief, film];
-    const load = (t: TextureArray, file: string, layer: number, planes?: number) =>
-      void t.load(layer, { small: `/assets/windows/${file}.s.webp`, full: `/assets/windows/${file}.webp`, planes }).catch((e: unknown) => console.warn(e));
+    const load = (t: TextureArray, file: string, layer: number, across?: number, planes?: number) =>
+      void t.load(layer, { small: `/assets/windows/${file}.s.webp`, across, full: `/assets/windows/${file}.webp`, planes }).catch((e: unknown) => console.warn(e));
     for (let i = 0; i < SIGN_LAYERS; i++) {
-      load(art, `signs/${i}`, i);
+      load(art, `signs/${i}`, i, 512);
       load(relief, `relief/${i}`, i);
     }
-    PAGES.forEach((page, i) => load(relief, `letters/${page}`, SIGN_LAYERS + i, 1));
+    PAGES.forEach((page, i) => load(relief, `letters/${page}`, SIGN_LAYERS + i, 512, 1));
     for (let i = 0; i < ADVERT_LAYERS; i++) load(film, `adverts/${i}`, i);
   }
 

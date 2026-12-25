@@ -16,6 +16,12 @@ describe('sight', () => {
   it('puts what is out of the picture behind what is in it', () => {
     expect(sight.scale(0, 0, 11, 1)).toBeLessThan(sight.scale(0, 0, -11, 1));
   });
+
+  it('measures boxes to their closest point', () => {
+    const box = (...corners: number[]) => sight.box(Float32Array.from(corners), 0);
+    expect(box(-1, -1, -30, 1, 1, -10)).toBeCloseTo(sight.scale(0, 0, -11, 1));
+    expect(box(-1, -1, 10, 1, 1, 30)).toBeCloseTo(sight.scale(0, 0, 11, 1));
+  });
 });
 
 describe('picture queue', () => {
@@ -52,7 +58,11 @@ describe('picture queue', () => {
     expect(written).toContain('far.256');
     expect(queue.loading).toBe(false);
 
-    // What is seen comes ahead of its time, the rest does not.
+    // Behind the loading screen that will do. Then what is seen comes ahead of its time, the rest does not.
+    expect(written).not.toContain('far.1024');
+    queue.hidden = false;
+    queue.each(() => (far.need = 100));
+    queue.look(camera, 1440, true);
     await vi.waitFor(() => expect(written).toContain('far.1024'));
     expect(written).not.toContain('unseen.1024');
 

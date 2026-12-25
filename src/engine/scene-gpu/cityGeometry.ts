@@ -63,6 +63,8 @@ interface Unit {
   triangles: number[];
   /** Surface ids on it, and decal kinds from `FIRST_DECAL` on. */
   mats: Uint8Array;
+  /** Lowest and highest corner of each of them. */
+  boxes: Float32Array;
 }
 
 /**
@@ -179,7 +181,7 @@ export class CityGeometry {
     parts.reduce((v, c, i) => (bases[i] = v) + (c?.vertices ?? 0), vertices.start);
     LAYOUT.forEach(([name], a) => parts.forEach((c, i) => c && this.vertexBuffers[a]!.write(bases[i]! * STRIDES[a]!, c[name])));
 
-    const unit: Unit = { row, hash, vertices, bases, indices: [], clusters: [], fine: NONE, slots, triangles, mats: matsOf(parts) };
+    const unit: Unit = { row, hash, vertices, bases, indices: [], clusters: [], fine: NONE, slots, triangles, ...matsOf(parts) };
     const rows = STREAMS.map((s, i) => {
       const c = parts[i];
       if (!c) return NONE;
@@ -198,13 +200,15 @@ export class CityGeometry {
     return true;
   }
 
-  /** Pixels that a metre covers on the screen at the closest unit with each surface id or decal kind (from `FIRST_DECAL` on). */
+  /** Pixels that a metre covers on the screen at the closest spot of each surface id or decal kind (from `FIRST_DECAL` on). */
   measure(sight: Sight): Float32Array {
     const { near, spheres } = this;
     near.fill(0);
-    for (const { row, mats } of this.units.values()) {
-      const size = sight.scale(spheres[row * 4]!, spheres[row * 4 + 1]!, spheres[row * 4 + 2]!, spheres[row * 4 + 3]!);
-      for (const m of mats) near[m] = Math.max(near[m]!, size);
+    for (const { row, mats, boxes } of this.units.values()) {
+      const most = sight.scale(spheres[row * 4]!, spheres[row * 4 + 1]!, spheres[row * 4 + 2]!, spheres[row * 4 + 3]!);
+      mats.forEach((m, i) => {
+        if (near[m]! < most) near[m] = Math.max(near[m]!, sight.box(boxes, i * 6));
+      });
     }
     return near;
   }
@@ -367,10 +371,26 @@ const NONE = new Uint32Array(0);
 const isSolid = (s: Stream): boolean => (SOLID as readonly Stream[]).includes(s);
 const claim = (heap: Heap, size: number): Range => ({ start: heap.claim(size), size });
 
-function matsOf(parts: readonly (MeshChunk | undefined)[]): Uint8Array {
-  const seen = new Uint8Array(256);
-  parts.forEach((c, i) => c?.data.forEach((word) => (seen[(word & 255) + (i === STABLE ? FIRST_DECAL : 0)] = 1)));
-  return Uint8Array.from(seen.keys()).filter((m) => seen[m]);
+function matsOf(parts: readonly (MeshChunk | undefined)[]): Pick<Unit, 'mats' | 'boxes'> {
+  const places = new Int16Array(256).fill(-1);
+  const mats: number[] = [];
+  const boxes: number[] = [];
+  parts.forEach((c, i) =>
+    c?.data.forEach((word, v) => {
+      const m = (word & 255) + (i === STABLE ? FIRST_DECAL : 0);
+      if (places[m]! < 0) {
+        places[m] = mats.push(m) - 1;
+        boxes.push(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity);
+      }
+      const at = places[m]! * 6;
+      for (let k = 0; k < 3; k++) {
+        const p = c.position[v * 3 + k]!;
+        if (p < boxes[at + k]!) boxes[at + k] = p;
+        if (p > boxes[at + k + 3]!) boxes[at + k + 3] = p;
+      }
+    }),
+  );
+  return { mats: Uint8Array.from(mats), boxes: Float32Array.from(boxes) };
 }
 
 /** Rows with their levels filled in, as a copy. */

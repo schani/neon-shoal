@@ -150,7 +150,7 @@ export class SurfaceLibrary {
           bare: tier + i > 0,
           counted: true,
         });
-        sets.forEach((name, layer) => array.load(layer, files(`${name}.${map}`)).catch(missing));
+        sets.forEach((name, layer) => array.load(layer, files(`${name}.${map}`, map === 'm' ? 256 : 512)).catch(missing));
         return array;
       });
     });
@@ -185,7 +185,7 @@ export class SurfaceLibrary {
   }
 }
 
-const files = (name: string): Tiers => ({ small: `${URL_BASE}${name}.s.webp`, full: `${URL_BASE}${name}.webp` });
+const files = (name: string, across?: number): Tiers => ({ small: `${URL_BASE}${name}.s.webp`, across, full: `${URL_BASE}${name}.webp` });
 
 async function bakeNoise(device: GPUDevice, target: GPUTexture): Promise<void> {
   const [[noise], [mip]] = await Promise.all([pipelines(device, NOISE_BAKE_WGSL, ['noise']), pipelines(device, MIP_WGSL, ['averageMip'])]);

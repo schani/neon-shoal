@@ -5,6 +5,8 @@ import type { TextureArray } from './textureArray';
 
 export interface Tiers {
   small?: string;
+  /** Pixels that a channel of the small one is wide, if not 256. */
+  across?: number;
   full: string;
   /** Where these pictures differ from the array's. */
   planes?: number;
@@ -38,12 +40,15 @@ const LOOK = 150;
 const HIDDEN = 2;
 const HURRY = 0.45;
 const CALM = 0.15;
-/** Milliseconds of a frame that count. */
-const LONGEST = 50;
+/** The same for this many milliseconds after the view has jumped. */
+const RUSH = 1;
+const CUT = 1000;
+/** Milliseconds between two batches that count. */
+const LONGEST = 100;
 /** Pictures downloaded and decoded ahead, in either case. */
 const AHEAD = Math.min(12, Math.max(4, navigator.hardwareConcurrency));
 const FEW = 3;
-/** Small tiers have at least this many pixels. */
+/** Usual width of small tiers. */
 const SMALL = 256;
 /** Urgency of a picture that is not there at all. */
 const MISSING = 1e6;
@@ -78,6 +83,7 @@ export class PictureQueue {
   private active = 0;
   private uploading = false;
   private looked = -Infinity;
+  private jumped = -Infinity;
   /** Milliseconds of work that may be done, and since when they are counted. */
   private credit = 0;
   private paid = 0;
@@ -98,6 +104,7 @@ export class PictureQueue {
     const now = performance.now();
     if (!jump && now - this.looked < LOOK) return;
     this.looked = now;
+    if (jump) this.jumped = now;
     this.sight.aim(camera, height);
     for (const p of this.pictures) if (p.counted) p.need = 0;
     for (const see of this.users) see(this.sight);
@@ -151,7 +158,8 @@ export class PictureQueue {
     let most = 0;
     for (const p of this.pictures) {
       const u = p.busy ? 0 : urgency(p);
-      if (u > most) [best, most] = [p, u];
+      // The loading screen does not wait for what is sharp enough.
+      if (u > most && !(this.hidden && p.held && u <= 1)) [best, most] = [p, u];
     }
     return this.active + this.decoded.length < (most > 1 ? AHEAD : FEW) ? best : undefined;
   }
@@ -160,8 +168,8 @@ export class PictureQueue {
     for (let p = this.next(); p; p = this.next()) {
       p.busy = true;
       this.active++;
-      const { small, full } = p.tiers;
-      const url = small && !p.held && (p.need ?? 0) <= SMALL ? small : full;
+      const { small, across = SMALL, full } = p.tiers;
+      const url = small && !p.held && (p.need ?? 0) <= across ? small : full;
       void decode(url, () => p.width() * p.planes)
         .then(
           ({ image, whole }) => this.decoded.push({ p, image, last: url === full && whole }),
@@ -181,7 +189,7 @@ export class PictureQueue {
     let before: Promise<void> = Promise.resolve();
     while (this.decoded.length) {
       const start = performance.now();
-      const share = this.hidden ? HIDDEN : this.loading ? HURRY : CALM;
+      const share = this.hidden ? HIDDEN : !this.loading ? CALM : start - this.jumped < CUT ? RUSH : HURRY;
       this.credit = Math.min(0, this.credit) + share * Math.min(LONGEST, start - this.paid);
       this.paid = start;
       let pixels = 0;
