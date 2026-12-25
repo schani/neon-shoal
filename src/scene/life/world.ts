@@ -142,6 +142,11 @@ export class World {
     return this.nav.region[node]! >= 0 ? node : -1;
   }
 
+  /** Height of the paving of a street above its deck. */
+  rise(node: NodeId, x: number, z: number): number {
+    return this.ground.rise(nodeCell(node), x, z);
+  }
+
   center(node: NodeId): { x: number; y: number; z: number } {
     const c = nodeCell(node);
     const { centers } = this.town.grid;

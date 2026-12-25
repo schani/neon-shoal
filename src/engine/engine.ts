@@ -1,5 +1,6 @@
 import { Color, DirectionalLight, DoubleSide, LinearSRGBColorSpace, Mesh, type NodeMaterial, NoToneMapping, PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
+import type { CrowdStats } from './actors/people/crowd';
 import { AudioEngine } from './audio/audio';
 import { Environment } from './environment';
 import { Fog } from './fog/fog';
@@ -26,6 +27,7 @@ export interface EngineStats {
   gpuMs: number;
   triangles: number;
   drawCalls: number;
+  crowd?: CrowdStats;
 }
 
 /** Colour and strength a full flash adds to the key light. */

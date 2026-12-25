@@ -471,7 +471,11 @@ export class Ground {
   relief(x: number, y: number, z: number): number {
     if (Math.abs(y - DECK_Y) > 0.3) return 0;
     const cell = this.town.grid.cellAt(x, z);
-    if (!isStreet(this.town, cell)) return 0;
+    return isStreet(this.town, cell) ? this.rise(cell, x, z) : 0;
+  }
+
+  /** The same for a point of a street cell. */
+  rise(cell: number, x: number, z: number): number {
     let plan = this.plans.get(cell);
     if (!plan) this.plans.set(cell, (plan = new StreetPlan(this.town, this.reserved, cell)));
     return plan.height(x, z);

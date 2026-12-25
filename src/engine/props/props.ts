@@ -1,4 +1,4 @@
-import { Box3, BufferGeometry, type Camera, InstancedBufferAttribute, type Material, Mesh, Object3D, type RenderTarget, type Scene, Sphere, Vector2, type WebGPURenderer } from 'three/webgpu';
+import { Box3, BufferGeometry, type Camera, InstancedBufferAttribute, type Material, Mesh, Object3D, type RenderTarget, type Scene, Sphere, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { LAYER_REFLECT } from '../layers';
 import type { FieldLens } from '../materials/fieldLens';
@@ -70,6 +70,25 @@ export class Props {
     for (const r of refs) this.library.want(MODEL_ID[r.name]);
   }
 
+  /** Circles that cover everything of some height standing on a floor at height y. */
+  footprints(y: number): { x: number; z: number; r: number }[] {
+    const out: { x: number; z: number; r: number }[] = [];
+    this.instances.each((name, at, q, scale) => {
+      const box = this.library.boxOf(name);
+      if (!box || at.y < y - 0.1 || at.y > y + 0.35 || box[4]! * scale < 0.3) return;
+      const [w, d] = [box[3]! * scale, box[5]! * scale];
+      const r = Math.max(0.1, Math.min(w, d) / 2);
+      const long = Math.max(w, d) / 2 - r;
+      const n = Math.ceil(long / Math.max(0.35, r));
+      for (let i = -n; i <= n; i++) {
+        const t = n ? (long * i) / n : 0;
+        spot.set((box[0]! + box[3]! / 2) * scale + (w > d ? t : 0), 0, (box[2]! + box[5]! / 2) * scale + (w > d ? 0 : t)).applyQuaternion(q);
+        out.push({ x: at.x + spot.x, z: at.z + spot.z, r });
+      }
+    });
+    return out;
+  }
+
   /** Runs before every render of the scene, whoever asks for it. */
   private prepare(scene: Scene, camera: Camera, target: RenderTarget | null): void {
     const { renderer } = this;
@@ -91,6 +110,7 @@ export class Props {
 }
 
 const size = new Vector2();
+const spot = new Vector3();
 const mirror = new Object3D();
 mirror.layers.set(LAYER_REFLECT);
 const MIRROR = mirror.layers.mask;
