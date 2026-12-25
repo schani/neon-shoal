@@ -4,6 +4,7 @@ import { towerKey } from '../parts/spire/form';
 import { deck, quay } from '../parts/spire/ground';
 import { body, dark } from '../parts/spire/look';
 import { beginRoom, lintel, seam } from '../parts/spire/outline';
+import { entire } from '../parts/spire/planned';
 import { roof, under } from '../parts/spire/roof';
 import { front } from '../parts/spire/shaft';
 import { elevation, storey } from '../parts/spire/storey';
@@ -16,8 +17,7 @@ export const spire: StyleBuilder = {
   layout(c) {
     beginRoom(c.foot);
     const { bays, added } = elevation(front(c));
-    // One thing over several storeys is not a repetition: each shows another part of it.
-    return [...bays.map((q) => (q.o?.on.u || q.o?.on.d ? { ...q, y0: q.o.whole.y0, y1: q.o.whole.y1 } : q)), ...added];
+    return [...bays.map(entire), ...added];
   },
   wall(w, c) {
     beginRoom(c.foot);

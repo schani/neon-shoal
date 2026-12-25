@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import { wallRnd } from './design';
-import { cuts, infill, shown, tiles } from './fills';
+import { cuts, infill, tiles, units } from './fills';
 import { body, cast, dark, metal, plane } from './look';
 import { sweep } from './outline';
 import { type Bay, between, type Family, type Front, piers } from './shaft';
@@ -23,8 +23,14 @@ const glassWall = (w: MeshWriter, f: Front, bays: readonly Bay[]): void => {
   const foot = s.at === 0 && f.down ? 0.24 : 0;
   const sill = curb(f);
   const fin = 0.08 + 0.42 * s.v[2]!;
-  // Spandrel of the same black glass, then the panes.
-  w.surface(Mat.polishedStone, k.glass, { wear: 0.15 }).rect(x0, foot, x1, sill, -deep);
+  // Spandrels of black glass, of pressed metal or of enamel in the owner's colour, then the panes.
+  const make = Math.floor(f.d.b.rnd(153) * 3);
+  at.concat(x1).forEach((x, i) => {
+    const seed = hash(f.c.cell * 4 + f.c.wall.edge, f.c.level, i, 746);
+    if (make === 0) w.surface(Mat.polishedStone, k.glass, { wear: 0.15 });
+    else cast(w, Mat.metal, make === 1 ? k.metal : k.color, seed, 0.22);
+    w.rect(i ? at[i - 1]! : x0, foot, x, sill, -deep);
+  });
   for (const b of bays) infill(w, f, b, -deep);
   if (foot) {
     // Shadow gap where the rhythm changes.
@@ -147,7 +153,7 @@ export const capsule: Family = {
     const { s, c, h } = f;
     const [x0, x1] = between(f, PLUG_DEEP, 0.2);
     const lean = f.rhythm === 1 ? (c.level % 2 ? 0.07 : -0.07) : 0;
-    return shown(f, x0 + 0.1, x1 - 0.1, 'glass', 1).map((b, i) => ({ ...b, i, x0: b.x0 + lean, x1: b.x1 + lean, y0: b.what === 'door' ? 0 : 0.2 + 0.2 * s.v[2]!, y1: h - 0.24 - 0.16 * s.v[3]! }));
+    return units(f, x0 + 0.1, x1 - 0.1, 'glass', 1).map((b, i) => ({ ...b, i, x0: b.x0 + lean, x1: b.x1 + lean, y0: b.what === 'door' ? 0 : 0.2 + 0.2 * s.v[2]!, y1: h - 0.24 - 0.16 * s.v[3]! }));
   },
   draw: capsuleWall,
   face: 0,
@@ -161,7 +167,7 @@ function capsuleWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   plane(w, k).rect(x0, 0, x1, h, -deep);
   for (const b of bays) {
     if (b.what === 'door') infill(w, f, b, -deep);
-    else if (b.what === 'louvre' || b.what === 'panel' || b.what === 'loggia') socket(w, f, b.x0, b.x1, -deep, wallRnd(c.cell, c.wall.edge, 41 + b.i, c.level));
+    else if (b.what === 'louvre' || b.what === 'panel' || b.what === 'loggia' || b.what === 'stair') socket(w, f, b.x0, b.x1, -deep, wallRnd(c.cell, c.wall.edge, 41 + b.i, c.level));
     else cabin(w, f, b, -deep);
   }
   // Service risers in the gaps.
@@ -174,7 +180,7 @@ function capsuleWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
 }
 
 /** How a cabin's owner wanted to look out. */
-const VIEWS = { glass: 'round', open: 'pair', room: 'round', frost: 'wide', swap: 'wide', unit: 'pair', solid: 'none' } as const;
+const VIEWS = { glass: 'round', open: 'pair', room: 'round', frost: 'wide', swap: 'wide', unit: 'pair', shutter: 'none', blocks: 'pair', panes: 'wide', solid: 'none' } as const;
 
 function cabin(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay, z0: number): void {
   const { k, c } = f;

@@ -4,17 +4,19 @@ import type { Scheme } from './design';
 
 /**
  * What the front of a tower is divided into. pane: one unit of its window system. slot: glass over many storeys. punch: window cast
- * into a wall. stack: one column of units that became something else on several floors. blind: units closed with panels.
+ * into a wall. stack: one column of units that became something else on several floors. void: units left out for a terrace. blind:
+ * units closed with panels.
  */
-export type Kind = 'pane' | 'slot' | 'punch' | 'stack' | 'blind' | 'door';
+export type Kind = 'pane' | 'slot' | 'punch' | 'stack' | 'void' | 'blind' | 'door';
 
 /**
  * What sixty years of tenants have put into an opening. glass: as built. room: let on its own, with curtains. frost: film on
  * the panes. open: a light tilted out. swap: panes replaced with what was in stock. panel: sheet metal with a grille.
  * louvre: a plant room. unit: half a panel and a cooler. solid: concrete. loggia: panes taken out, the room given to the wind.
- * shutter: rolled part of the way down. blocks: glass bricks. panes: a steel window of many lights.
+ * stair: lit all night behind frosted panes. shutter: rolled part of the way down. blocks: glass bricks. panes: a steel window of
+ * many lights.
  */
-export type Fill = 'glass' | 'room' | 'frost' | 'open' | 'swap' | 'panel' | 'louvre' | 'unit' | 'solid' | 'loggia' | 'shutter' | 'blocks' | 'panes' | 'blind' | 'door';
+export type Fill = 'glass' | 'room' | 'frost' | 'open' | 'swap' | 'panel' | 'louvre' | 'unit' | 'solid' | 'loggia' | 'stair' | 'shutter' | 'blocks' | 'panes' | 'blind' | 'door';
 
 const GLAZED: readonly Kind[] = ['pane', 'punch'];
 const EVENTS: readonly EventRule<Kind>[] = [
@@ -36,10 +38,12 @@ const RECUT: readonly EventRule<Kind>[] = [
 const FILLS = new Set(EVENTS.map((e) => e.what));
 
 /** What one column of openings has become over several floors: a shaft, a stack of loggias, wash rooms. */
-const STACKS = [['loggia', 0.36], ['solid', 0.24], ['louvre', 0.16], ['frost', 0.14], ['unit', 0.1]] as const;
+const STACKS = [['loggia', 0.3], ['stair', 0.26], ['solid', 0.16], ['louvre', 0.12], ['frost', 0.08], ['unit', 0.08]] as const;
 
 export function fillOf(o: Opening<Kind>, usual: Fill): Fill {
   if (o.kind === 'door' || o.kind === 'blind') return o.kind;
+  if (o.kind === 'void') return 'loggia';
+  if (o.kind === 'slot') return o.r(102) < 0.6 ? 'stair' : usual;
   if (o.kind === 'stack') return choose(STACKS, o.r(101), usual === 'room' && 'loggia');
   const now = o.acts.find((a) => FILLS.has(a.what))?.what as Fill | undefined;
   return now === usual ? 'glass' : (now ?? usual);
@@ -51,6 +55,7 @@ const OPENINGS: Record<Kind, OpeningRule> = {
   slot: { width: [0.6, 1.4], sill: [0.02, 0.02], head: [3, 3], reveal: [0.3, 0.5], use: 'common' },
   punch: { width: [0.6, 1.5], sill: [0.55, 1.25], head: [2.1, 2.7], reveal: [0.28, 0.46], least: 0.4 },
   stack: { width: 'bay', sill: [0.02, 0.02], head: [3, 3], reveal: [0.4, 0.4] },
+  void: { width: 'bay', sill: [0.02, 0.02], head: [3, 3], reveal: [0.4, 0.4] },
   blind: { width: 'bay', sill: [0.02, 0.02], head: [3, 3], reveal: [0.1, 0.1] },
   door: { width: [1.2, 1.35], sill: [0.02, 0.02], head: [2.5, 2.6], reveal: [0.12, 0.12] },
 };
@@ -75,7 +80,8 @@ function ways(three: readonly [Zone, Zone, Zone]): Rules<Kind>['zones'] {
 /** Curtain wall: units side by side with nothing but a mullion between them. */
 const units = (bay: Range, uneven: number, bare = 0.25, across = false): Zone => ({ bay, uneven, pier: [0.06, 0.06], order: 'columns', odd: 0.02, fill: [['pane', 6], [null, bare]], ...(across && { across: true as const }) });
 
-const STACK: FeatureRule<Kind> = { what: 'stack', chance: 0.6, bays: [1, 1], storeys: [2, 6], share: 0.4, opening: 'stack', clears: true };
+const STACK: FeatureRule<Kind> = { what: 'stack', chance: 0.7, bays: [1, 1], storeys: [2, 7], share: 0.45, opening: 'stack', clears: true };
+const VOID: FeatureRule<Kind> = { what: 'void', chance: 0.55, bays: [2, 4], storeys: [1, 2], share: 0.22, opening: 'void', clears: true };
 const BLIND: FeatureRule<Kind> = { what: 'blind', chance: 0.5, bays: [1, 3], storeys: [1, 3], share: 0.3, opening: 'blind', clears: true };
 
 const rules = (three: readonly [Zone, Zone, Zone], features: readonly FeatureRule<Kind>[], altered = 0.42, least = 0.3): Rules<Kind> => ({
@@ -92,10 +98,10 @@ const cast = (bay: Range, uneven: number, bare: number, order: Zone['order']): Z
 
 /** How each family divides its fronts. The three ways of a family are the rhythms its drawing knows. */
 export const RULES: Record<Scheme, Rules<Kind>> = {
-  glass: rules([units([1.1, 1.8], 0.15, 0.2, true), units([1.3, 2], 0.2), units([0.9, 2], 0.9)], [STACK, BLIND], 0.4),
-  crate: rules([units([1.6, 2.3], 0.3), units([1.05, 1.5], 0.25), units([1.4, 2], 0.3)], [STACK, BLIND], 0.4, 0.9),
-  fins: rules([units([1.15, 1.75], 0.15), units([1, 2], 1), units([1.9, 2.9], 0.3)], [STACK, BLIND], 0.4),
-  brace: rules([units([1.1, 1.7], 0.15), units([1, 2], 0.9), units([1.3, 2], 0.25)], [STACK, { ...BLIND, chance: 0.35 }], 0.5),
+  glass: rules([units([1.1, 1.8], 0.15, 0.2, true), units([1.3, 2], 0.2), units([0.9, 2], 0.9)], [VOID, STACK, BLIND], 0.5),
+  crate: rules([units([1.6, 2.3], 0.3), units([1.05, 1.5], 0.25), units([1.4, 2], 0.3)], [STACK, BLIND], 0.5, 0.9),
+  fins: rules([units([1.15, 1.75], 0.15), units([1, 2], 1), units([1.9, 2.9], 0.3)], [VOID, STACK, BLIND], 0.5),
+  brace: rules([units([1.1, 1.7], 0.15), units([1, 2], 0.9), units([1.3, 2], 0.25)], [VOID, STACK, { ...BLIND, chance: 0.35 }], 0.5),
   blank: {
     ...rules([cast([2.6, 4.2], 0.8, 2.2, 'columns'), cast([1.4, 2.4], 0.9, 1.6, 'free'), cast([1.8, 3], 0.6, 1.4, 'rows')], [
       { what: 'slot', chance: 0.6, width: [0.6, 1.4], storeys: [3, 9], opening: 'slot', clears: true },
@@ -110,5 +116,5 @@ export const RULES: Record<Scheme, Rules<Kind>> = {
     { ...units([1.9, 2.6], 0.4, 1), pier: [0.14, 0.4], order: 'free' },
     { ...units([2.5, 3.1], 0.3, 0.5), pier: [0.14, 0.3] },
   ], [{ ...STACK, chance: 0.4 }], 0.55, 1),
-  bands: rules([units([1.1, 2], 0.8, 0.2, true), units([1.4, 2], 0.2, 0.2, true), units([1.3, 2], 0.3, 0.2, true)], [STACK, { ...BLIND, chance: 0.75, share: 0.4 }], 0.4),
+  bands: rules([units([1.1, 2], 0.8, 0.2, true), units([1.4, 2], 0.2, 0.2, true), units([1.3, 2], 0.3, 0.2, true)], [{ ...VOID, chance: 0.4 }, STACK, { ...BLIND, chance: 0.75, share: 0.4 }], 0.5),
 };

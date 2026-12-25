@@ -2,7 +2,7 @@ import { Mat, type MeshWriter, signSlot } from '../../../../engine';
 import { choose } from '../common/variety';
 import type { Scheme } from './design';
 import { entrance } from './form';
-import { body, COOL, dark, lit, metal, stone } from './look';
+import { body, cast, COOL, dark, lit, metal, stone } from './look';
 import { type Bay, between, type Family, type Front, glazing, modules } from './shaft';
 import { bar, belt, boss, cheek, course, louvres, pier, pierced, rib, roomDepth, shelf, washed } from './solids';
 
@@ -128,8 +128,11 @@ function canopy(w: MeshWriter, f: Front, { x0, x1, y0, y1 }: Bay, z0: number): v
   const z1 = Math.min(c.opposite * 0.2, 0.9 + 0.7 * d.b.rnd(147));
   const wide = x1 - x0;
   if (kind === 0) {
-    metal(w, k).box(x0, y0, z0, x1, y0 + 0.1, z1, 'k');
-    w.box(x0, y0 + 0.1, z1 - 0.05, x1, y1, z1, 'b');
+    metal(w, k).box(x0, y0, z0, x1, y0 + 0.1, z1, 'kb').box(x0, y0 + 0.1, z1 - 0.05, x1, y1, z1, 'b');
+    // Lined with metal pans, a shadow gap round each.
+    const pans = modules(x0, x1, 0.85);
+    shelf(dark(w), x0, x1, y0, z0, z1, false);
+    for (let i = 0; i < pans; i++) shelf(cast(w, Mat.steel, 0x8b8f90, c.crnd(480 + i), 0.12), x0 + (wide * i) / pans + 0.015, x0 + (wide * (i + 1)) / pans - 0.015, y0 - 0.004, z0 + 0.05, z1 - 0.04, false);
     w.stream('detail').surface(Mat.steel, 0x9aa0a4, { wear: 0.4 });
     for (const x of [x0 + 0.3, x1 - 0.3]) w.tube([[x, y0 + 0.1, z1 - 0.25], [x, y0 + 0.95, 0.06]], 0.018, 6);
     w.stream('core');

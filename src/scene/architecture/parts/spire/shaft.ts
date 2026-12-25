@@ -1,13 +1,12 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { Town } from '../../../../model';
 import type { WallCtx } from '../../context';
-import type { Feature, Opening, Slice } from '../../plan';
-import type { Piece } from '../common/variety';
+import type { Slice } from '../../plan';
 import { type Design, filmOf, type Storey } from './design';
 import { isCore, type Tower, tower } from './form';
-import { body, COOL, type Look, lookFor, metal, officeSeed, plane } from './look';
-import { type End, type Panel, panelAt, rail } from './outline';
-import { planned } from './planned';
+import { body, COOL, dark, type Look, lookFor, metal, officeSeed, plane } from './look';
+import { type End, type Panel, panelAt, rail, skin } from './outline';
+import { type Planned, planned } from './planned';
 import { type Kind, rhythmOf, RULES } from './rules';
 import { belt, pier, type PierOptions, pierced, pierWidth } from './solids';
 
@@ -38,12 +37,7 @@ export interface Front {
 }
 
 /** An opening of a wall or a thing built onto it, counted from the left. */
-export interface Bay extends Piece {
-  i: number;
-  /** Where it comes straight from the façade plan: the opening, or the part of the wall that stands out or lies back. */
-  o?: Opening<Kind>;
-  part?: Feature<Kind>;
-}
+export type Bay = Planned<Kind>;
 
 /** One make of storey: which openings a wall has, and the wall built round exactly these. */
 export interface Family {
@@ -74,15 +68,19 @@ export function front(c: WallCtx): Front {
     const o = tower(town, cell, l);
     return o.floors > 0 && o.inset === t.inset;
   };
+  const shows = (at: number, wall: number, l: number) => {
+    const film = filmOf(d, at, wall);
+    return !!film && l >= film.from && l <= film.to;
+  };
+  const flows = (l: number) => t.zone === 'shaft' && same(l) && tower(town, cell, l).zone === 'shaft' && !shows(cell, edge, l);
   const breaks = (e: End, right: boolean) => {
     const o = tower(town, e.cell, level);
     if (o.zone !== t.zone || o.design !== d) return true;
     const beyond = wallBeyond(town, cell, edge, e.cell, right);
-    const film = filmOf(d, e.cell, beyond);
-    return isCore(e.cell, o, beyond) !== core || (!!film && level >= film.from && level <= film.to);
+    return isCore(e.cell, o, beyond) !== core || shows(e.cell, beyond, level);
   };
   const [endL, endR] = [breaks(p.left, false), breaks(p.right, true)];
-  const drafted = planned(c, p, RULES[d.scheme]);
+  const drafted = planned(c, p, RULES[d.scheme], flows(level + 1), flows(level - 1));
   const runs = (e: End, end: boolean) => !end && !!drafted.rule.across && e.kind === 'straight' && !e.cut;
   return {
     c, t, d, s: d.storeys[t.under]!, k: lookFor(d, cell, level), p, h: c.h, core, up: t.above > 0 && same(level + 1), down: t.under > 0 && same(level - 1), endL, endR,
@@ -133,6 +131,13 @@ export function piers(w: MeshWriter, f: Front, z: number, deep: number, least?: 
   const o = (shut: boolean): PierOptions => ({ y0: 0, y1: h, z, deep, shut });
   if (!f.openL) pier(w, p, false, x0, o(f.endL));
   if (!f.openR) pier(w, p, true, p.w - x1, o(f.endR));
+  if (f.up) {
+    // Joint between two lifts.
+    dark(w.stream('detail'));
+    if (!f.openL) skin(w, p, h - 0.026, h, z + 0.003, { to: x0 });
+    if (!f.openR) skin(w, p, h - 0.026, h, z + 0.003, { from: x1 });
+    w.stream('core');
+  }
   return [x0, x1];
 }
 

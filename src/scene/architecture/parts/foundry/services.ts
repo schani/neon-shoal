@@ -1,9 +1,10 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { spanOf } from '../common/variety';
+import type { Feature } from '../../plan';
 import { type End, type Panel, rail } from '../spire/outline';
 import type { Bay, Part } from './halls';
 import { BEACON, dark, lit, type Look, MERCURY, pipe, pipeLevel, sheet, SODIUM, steel, walkLevel, zinc } from './look';
+import type { Kind } from './rules';
 import { bulkhead, cathead, flood, ladder, rainPipe, strut, walkway } from './steelwork';
 import { isFoundry, shopOf } from './works';
 
@@ -69,54 +70,37 @@ function pipeRack(w: MeshWriter, c: WallCtx, p: Panel, k: Look, y: number): void
   w.stream('core');
 }
 
-/** What climbs a wall over many floors: the main duct from its blower to the roof, or pipes from one floor to another. */
-export function climber(f: Bay): { what: 'duct' | 'risers'; first: boolean; last: boolean } | null {
-  const { c, p, shop } = f;
-  const { b } = shop;
-  if (p.w < 3.4 || c.opposite < 6 || c.rise > 0) return null;
-  const tall = c.grounded && c.above + c.under >= 2;
-  if (tall && f.col(17) < (shop.works === 'mill' || shop.works === 'brick' ? 0.2 : 0.08)) return { what: 'duct', first: c.under === 0, last: c.above === 0 };
-  const s = spanOf(b, c.level, 3000 + c.cell * 4 + c.wall.edge, b.aspects[c.wall.edge] === 'front' ? 0.16 : 0.34, 2, 7);
-  return s && { what: 'risers', first: c.level === s.from && c.under > 0, last: c.level === s.to };
-}
-const nearSide = (f: Bay): boolean => f.col(140) < 0.5;
-
-/** Stretch of the wall that no duct or riser climbs. */
-export function clear(f: Bay): readonly [x0: number, x1: number] {
-  const big = climber(f);
-  const near = nearSide(f);
-  return [big && near ? 1.45 : 0.32, big && !near ? f.p.w - 1.45 : f.p.w - 0.32];
+export const CLIMBS = ['duct', 'risers', 'ladder', 'rain'];
+/** Longest stretch of a wall that nothing climbs. */
+export function clear({ p, drafted }: Bay): readonly [x0: number, x1: number] {
+  const taken = drafted.features.filter((q) => CLIMBS.includes(q.what)).sort((a, b) => a.x0 - b.x0);
+  let best: readonly [number, number] = [0.32, 0.32];
+  let from = 0.32;
+  for (const q of [...taken, { x0: p.w - 0.22, x1: p.w }]) {
+    if (q.x0 - 0.1 - from > best[1] - best[0]) best = [from, q.x0 - 0.1];
+    from = Math.max(from, q.x1 + 0.1);
+  }
+  return best;
 }
 
-/** Control cabin hung on one wall of a building, on one floor. */
-export function cabin(f: Bay): Part | null {
-  const { c, p, shop } = f;
-  const { b } = shop;
-  if (b.rnd(320) > 0.6 || Math.floor(b.rnd(321) * 4) !== c.wall.edge || c.door || c.opposite < 6 || p.w < 3.2 || f.street || climber(f) || b.to - b.from < 3) return null;
-  if (c.level !== b.from + 1 + Math.floor(b.rnd(322) * (b.to - b.from - 1))) return null;
-  const wide = Math.min(p.w - 0.8, 1.7 + 1.3 * b.rnd(323));
-  const x = 0.4 + (p.w - 0.8 - wide) * b.rnd(324);
-  return { what: 'cabin', i: -1, x0: x, x1: x + wide, y0: 0.35, y1: 2.5 + 0.4 * b.rnd(325) };
-}
-
-/** All that is fixed to a wall besides its openings. */
+/** All that is fixed to a wall besides its openings: what the façade plan runs up it, and what runs round the building. */
 export function fixtures(f: Bay): Part[] {
-  const { c, p, h, col, own, shop } = f;
-  const out: Part[] = [];
+  const { c, p, h, col, own, shop, drafted } = f;
+  const out = drafted.features.flatMap((part): Part[] => {
+    // Drawn whole by the wall its middle lies on.
+    const m = (part.whole.x0 + part.whole.x1) / 2;
+    if (m < 0 || m >= p.w) return [];
+    const room = part.what === 'cabin' ? c.opposite >= 6 && c.rise === 0 && !f.street && !c.door : part.what === 'duct' ? c.opposite >= 6 : true;
+    return room && (part.what === 'cabin' || CLIMBS.includes(part.what)) ? [{ what: part.what, i: -1, part, x0: part.whole.x0, x1: part.whole.x1, y0: part.y0, y1: part.y1 }] : [];
+  });
   const add = (what: string, x0: number, x1: number, y0: number, y1: number) => out.push({ what, i: -1, x0, x1, y0, y1 });
-  const big = climber(f);
-  const near = nearSide(f);
-  if (big?.what === 'duct') add('duct', near ? 0.35 : p.w - 1.35, near ? 1.35 : p.w - 0.35, 0, h);
-  if (big?.what === 'risers') add('risers', near ? 0.35 : p.w - 1.3, near ? 1.2 : p.w - 0.4, 0, h);
-  const box = cabin(f);
-  if (box) out.push(box);
-  if (c.rise === 0 && !c.door && !big && !box && pipeLevel(shop, c.level) && c.opposite >= 4 && p.w >= 1.6) add('rack', 0, p.w, 2.2, 3.1);
-  if (!f.street && walkLevel(shop, c.level) && !c.wall.walkOut && c.opposite > 4 && p.w > 2) add('walkway', 0, p.w, -0.1, 1.1);
-  if (c.above + c.under >= 2 && col(35) < 0.2 && c.opposite > 4 && !c.wall.walkOut && !big && p.w > 3) add('ladder', 0.38, 0.86, 0, h);
-  if (!big && p.w > 3 && col(91) < 0.42 && p.right.kind !== 'concave') add('rain', p.w - 0.38, p.w - 0.22, 0, h);
-  if (c.under > 1 && c.above > 0 && own(92) < 0.1 && c.opposite > 7 && c.rise === 0 && !c.door && !big && !box && !pipeLevel(shop, c.level) && p.w > 3) add('hoist', p.w / 2 - 0.2, p.w / 2 + 0.2, h - 0.62, h);
+  const free = !out.some((q) => q.what === 'duct' || q.what === 'cabin') && !drafted.features.some((q) => q.z > 0);
+  const walk = !f.street && walkLevel(shop, c.level) && !c.wall.walkOut && c.opposite > 4 && p.w > 2;
+  if (free && walk) add('walkway', 0, p.w, -0.1, 1.1);
+  else if (c.rise === 0 && !c.door && free && pipeLevel(shop, c.level) && c.opposite >= 4 && p.w >= 1.6) add('rack', 0, p.w, 2.2, 3.1);
+  if (c.under > 1 && c.above > 0 && own(92) < 0.1 && c.opposite > 7 && c.rise === 0 && !c.door && free && !out.length && !pipeLevel(shop, c.level) && p.w > 3) add('hoist', p.w / 2 - 0.2, p.w / 2 + 0.2, h - 0.62, h);
   if (!f.street && p.w > 2 && c.opposite >= 4) {
-    if (walkLevel(shop, c.level) && !c.wall.walkOut && col(43) < 0.45) add('lamp', p.w * 0.72 - 0.1, p.w * 0.72 + 0.1, 2, 2.3);
+    if (walk && col(43) < 0.45) add('lamp', p.w * 0.72 - 0.1, p.w * 0.72 + 0.1, 2, 2.3);
     else if (c.level === 3 && col(44) < 0.3 && c.grounded) add('flood', p.w * 0.3 - 0.2, p.w * 0.3 + 0.2, 0.5, 0.8);
   }
   return out;
@@ -126,8 +110,11 @@ export function fixture(w: MeshWriter, f: Bay, o: Part): void {
   const { c, p, k, h, col, shop } = f;
   const framed = shop.works !== 'box' && shop.works !== 'silo';
   const m = (o.x0 + o.x1) / 2;
-  if (o.what === 'duct') duct(w, c, k, m);
-  else if (o.what === 'risers') risers(w, f, o.x0);
+  // Before round cells it stands off the wall.
+  const off = shop.works === 'silo' && CLIMBS.includes(o.what);
+  if (off) w.push().translate(0, 0, 0.32);
+  if (o.what === 'duct') duct(w, c, k, m, o.part!);
+  else if (o.what === 'risers') risers(w, f, o.x0, o.part!);
   else if (o.what === 'cabin') hang(w, f, o);
   else if (o.what === 'rack') pipeRack(w, c, p, k, 2.3);
   else if (o.what === 'walkway') {
@@ -137,6 +124,7 @@ export function fixture(w: MeshWriter, f: Bay, o: Part): void {
   else if (o.what === 'hoist') cathead(w, k, m, h - 0.62, 1.9, 2 + 4 * col(93));
   else if (o.what === 'lamp') bulkhead(w, m, 2.15, 0.2, 80);
   else if (o.what === 'flood') flood(w, m, 0.6, 0.18, 1300, col(45) < 0.12 ? MERCURY : SODIUM, 0.35);
+  if (off) w.pop();
 }
 
 /** Sheet-metal box on struts: windows on three sides, a man on nights. */
@@ -164,19 +152,18 @@ function hang(w: MeshWriter, f: Bay, { x0, x1, y0, y1 }: Part): void {
 }
 
 /** Pipes climbing side by side from one floor to another: out of the wall at the foot, into it or over the roof at the head. */
-function risers(w: MeshWriter, f: Bay, x: number): void {
+function risers(w: MeshWriter, f: Bay, x: number, { from, to, r: own }: Feature<Kind>): void {
   const { c, k } = f;
   const { h } = c;
-  const e = c.wall.edge;
-  const { first, last } = climber(f)!;
+  const [first, last] = [c.level === from && c.under > 0, c.level === to];
   const roof = last && c.above === 0;
-  const n = 2 + Math.floor(f.col(141) * 3);
+  const n = 2 + Math.floor(own(110) * 3);
   let at = x;
   for (let i = 0; i < n; i++) {
-    const r = 0.035 + 0.11 * c.frnd(e, 130 + i) ** 1.5;
+    const r = 0.035 + 0.11 * own(111 + i) ** 1.5;
     at += r;
     const z = 0.08 + r;
-    pipe(w, c.frnd(e, 135 + i));
+    pipe(w, own(116 + i));
     const foot: V3[] = first ? [[at, 0.5 + i * 0.16, -0.05], [at, 0.5 + i * 0.16, z - 0.06], [at, 0.58 + i * 0.16, z]] : [[at, 0, z]];
     const top = 2.5 - i * 0.16;
     const head: V3[] = roof ? [[at, h + 0.5 + i * 0.12, z], [at, h + 0.62 + i * 0.12, z - 0.12], [at, h + 0.62 + i * 0.12, -0.7]] : last ? [[at, top - 0.08, z], [at, top, z - 0.06], [at, top, -0.05]] : [[at, h, z]];
@@ -195,14 +182,17 @@ function risers(w: MeshWriter, f: Bay, x: number): void {
 }
 
 /** Wide sheet-metal duct with a collar at every joint: a blower at its foot, a cowl over the roof. */
-function duct(w: MeshWriter, c: WallCtx, k: Look, x: number): void {
+function duct(w: MeshWriter, c: WallCtx, k: Look, x: number, { to }: Feature<Kind>): void {
   const { h } = c;
   const r = 0.4;
   const z = r + 0.18;
   const first = c.under === 0;
   const y0 = first ? 1.15 : 0;
-  const top = c.above === 0 ? h + 2.4 + c.crnd(48) * 1.4 : h;
+  const ends = c.level === to && c.above > 0;
+  const top = c.above === 0 ? h + 2.4 + c.crnd(48) * 1.4 : ends ? h - 0.9 : h;
   zinc(w, 0.9).cylinder(x, y0, z, top, r, r, 14, 'none');
+  // It turns into the wall where its floor of machines is.
+  if (ends) w.tube([[x, top - 0.05, z], [x, top + 0.18, z - 0.06], [x, top + 0.3, z - 0.24], [x, top + 0.32, -0.1]], r, 12);
   for (let y = y0 + 0.4; y < top; y += 1.6) w.cylinder(x, y, z, y + 0.05, r + 0.035, r + 0.035, 14, 'both');
   steel(w, k);
   for (const y of [y0 + 0.5, h - 0.7]) w.box(x - r - 0.05, y, 0, x + r + 0.05, y + 0.07, z, 'k');

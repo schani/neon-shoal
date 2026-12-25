@@ -1,6 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import { cast, COOL, dark, lit, metal, plane } from './look';
+import { shown, turn } from './planned';
 import { type Fill, fillOf } from './rules';
 import { type Bay, frames, type Front, glazing, modules, roofDoor } from './shaft';
 import { cheek, louvres, roomDepth, shelf } from './solids';
@@ -8,24 +9,14 @@ import { cheek, louvres, roomDepth, shelf } from './solids';
 /** What the plan knows nothing of, in the order it turns up from floor to floor. */
 const LATER = ['shutter', 'blocks', 'panes'] as const;
 
-/** The plan's openings that show between x0 and x1. Where all that sets this storey apart lies beyond, something happened here as well. */
-export function shown({ c, drafted }: Front, x0: number, x1: number, usual: Fill, least: number): Bay[] {
-  const out = drafted.openings.flatMap((o): Bay[] => {
-    const [a, b] = [Math.max(o.x0, x0), Math.min(o.x1, x1)];
-    return o.z || b - a < (o.on.l || o.on.r ? 0.04 : least) ? [] : [{ what: fillOf(o, usual), i: 0, o, x0: a, x1: b, y0: 0, y1: 0 }];
-  });
+/** The plan's units between x0 and x1; where it leaves the wall bare, somebody has cut a window since. */
+export function units({ c, drafted }: Front, x0: number, x1: number, usual: Fill, least: number): Bay[] {
+  const out: Bay[] = shown({ ...drafted, openings: drafted.openings.filter((o) => !o.z) }, x0, x1, least, (o) => fillOf(o, usual), LATER);
+  if (out.length || x1 - x0 < least + 0.3) return out;
   const r = (i: number) => hash(c.cell * 4 + c.wall.edge, c.level, i, 703);
-  const later = LATER[(c.level + Math.floor(hash(c.cell, c.wall.edge, 704) * 3)) % 3]!;
-  if (!out.length && x1 - x0 > least + 0.3) {
-    const wide = Math.max(least, Math.min(x1 - x0 - 0.2, 1 + 0.8 * r(0)));
-    const a = x0 + 0.1 + (x1 - x0 - 0.2 - wide) * r(1);
-    return [{ what: later, i: 0, x0: a, x1: a + wide, y0: 0, y1: 0 }];
-  }
-  if (out.every(({ what, o }) => what === usual && !o!.on.u && !o!.on.d)) {
-    const at = out.reduce((p, q) => (q.x1 - q.x0 > (p.x1 - p.x0) * (0.6 + r(3)) ? q : p), out[0]!);
-    if (at) at.what = later;
-  }
-  return out;
+  const wide = Math.max(least, Math.min(x1 - x0 - 0.2, 1 + 0.8 * r(0)));
+  const a = x0 + 0.1 + (x1 - x0 - 0.2 - wide) * r(1);
+  return [{ what: turn(c, LATER), i: 0, x0: a, x1: a + wide, y0: 0, y1: 0 }];
 }
 
 /**
@@ -36,7 +27,7 @@ export function tiles(f: Front, [x0, x1]: readonly [number, number], y0: number,
   if (x1 - x0 < 0.4) return [];
   const out: Bay[] = [];
   const add = (b: Omit<Bay, 'i' | 'y0' | 'y1'>) => out.push({ ...b, i: out.length, y0: b.what === 'door' ? 0 : y0, y1 });
-  const list = shown(f, x0, x1, usual, 0.25);
+  const list = units(f, x0, x1, usual, 0.25);
   let at = x0;
   list.forEach((b, i) => {
     const next = list[i + 1]?.x0;
@@ -65,7 +56,7 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
       return;
     case 'room':
     case 'frost':
-      w.surface(what === 'room' ? Mat.window : Mat.glassFrosted, seed < 0.4 ? k.metal : 0x8b8f90, { seed, wear: 0.4 + 0.4 * seed }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
+      w.surface(what === 'room' ? Mat.window : Mat.glassFrosted, seed < 0.4 ? k.metal : 0x8b8f90, { seed: 1 - (1 - seed) ** 1.5, wear: 0.4 + 0.4 * seed }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
       frames(w, k, x0, y0, x1, y1, z, 1);
       return;
     case 'swap':
@@ -110,6 +101,15 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
       for (let y = Math.max(y0 + 0.12, 0.62); y < 1.12; y += 0.16) w.box(x0, y, z - 0.09, x1, y + 0.028, z - 0.062, 'lr');
       w.stream('core');
       if (seed > 0.72) lit(w, seed < 0.86 ? 0xffd2a0 : COOL, 0.6).cylinder(m, y1 - 0.06, (z + back) / 2, y1, 0.11, 0.11, 10, 'both');
+      return;
+    }
+    case 'stair': {
+      // Flights show against the light: one up, one back.
+      const color = f.d.b.rnd(155) < 0.6 ? COOL : 0xffc98a;
+      w.surface(Mat.glassFrosted, color, { seed: f.d.b.rnd(156), glow: 0.1 + 0.1 * f.d.b.rnd(157), wear: 0.3 }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
+      const y = (y0 + y1) / 2;
+      dark(w).quad([x0, y - 0.1, z + 0.012], [x1, y1 - 0.12, z + 0.012], [x1, y1 + 0.02, z + 0.012], [x0, y + 0.04, z + 0.012]);
+      frames(w, k, x0, y0, x1, y1, z, modules(x0, x1, 0.9));
       return;
     }
     case 'shutter': {

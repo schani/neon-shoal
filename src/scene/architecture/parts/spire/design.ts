@@ -29,8 +29,6 @@ export interface Storey {
 export interface Design {
   b: Building;
   scheme: Scheme;
-  /** Width of its window module against the normal one. */
-  bay: number;
   /** 1 well kept, 0 let floor by floor to whoever pays. */
   care: number;
   /** From the lowest floor up. */
@@ -79,11 +77,10 @@ function conceive(b: Building, hue: number): Design {
   return {
     b,
     scheme,
-    bay: 0.84 + 0.4 * b.rnd(103),
     care: b.rnd(104),
     storeys: storeys(b),
     cut: CUT[scheme][Math.floor(b.rnd(105) * 3)]!,
-    shine: { plant: x < 0.5, core: y < 0.5, crown: x >= 0.64, floors: y >= 0.35 },
+    shine: { plant: x < 0.6, core: y < 0.6, crown: x >= 0.5, floors: y >= 0.3 },
     crown: (['wall', 'ribs', 'frame', 'louvre'] as const)[Math.floor(b.rnd(106) * 4)]!,
     hue,
     tone: 0.76 + 0.44 * b.rnd(107),

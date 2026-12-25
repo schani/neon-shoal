@@ -1,39 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import type { Piece } from '../common/variety';
+import type { Rect } from '../../plan';
 import { bar, louvres, shelf } from '../spire/solids';
 import type { Bay, Part } from './halls';
 import { dark, MERCURY, steel, zinc } from './look';
 import { bulkhead } from './steelwork';
-
-export type Opening = Piece;
-
-/**
- * What became of an opening. sash: glazed bars, dirt. night: the shift behind it is on. louvre, fan: air. sheet: closed with
- * what was lying about. blocked: bricked up. hatch: steel leaves, goods go in and out. none: never cut, or closed without a trace.
- */
-type Kind = 'sash' | 'night' | 'louvre' | 'fan' | 'sheet' | 'blocked' | 'hatch' | 'none';
-/** One opening of every storey takes its turn: nothing comes back within seven floors. */
-const TURN: readonly Kind[] = ['louvre', 'sash', 'hatch', 'blocked', 'night', 'fan', 'sheet'];
-const ODDS: readonly (readonly [Kind, number])[] = [['sash', 0.42], ['none', 0.16], ['sheet', 0.12], ['night', 0.1], ['louvre', 0.08], ['blocked', 0.07], ['fan', 0.05]];
-
-function drawn(f: Bay, level: number, n: number): Kind[] {
-  const { c } = f;
-  const e = c.wall.edge;
-  const base = Math.floor(c.frnd(e, 220) * 49);
-  const out = Array.from({ length: n }, (_, i): Kind => {
-    let t = c.frnd(e, 221 + i + 40 * level);
-    return ODDS.find(([, p]) => (t -= p) < 0)?.[0] ?? 'sash';
-  });
-  out[(base + level * Math.max(1, Math.round(n * 0.38))) % n] = TURN[(base + level * 3) % 7]!;
-  return out;
-}
-
-/** What the n openings of this wall are now, never all as on the storey below. */
-export function kinds(f: Bay, n: number): Kind[] {
-  const out = drawn(f, f.c.level, n);
-  if (drawn(f, f.c.level - 1, n).join() === out.join()) out[0] = out[0] === 'sheet' ? 'louvre' : 'sheet';
-  return out;
-}
 
 /** Fill an opening at depth z and dress its edges. */
 export function opening(w: MeshWriter, f: Bay, o: Part, z: number, brick: boolean): void {
@@ -99,11 +69,32 @@ export function fill(w: MeshWriter, f: Bay, o: Part, z: number): void {
       w.box(a, y0 + 0.12, z + 0.04, b, y0 + 0.2, z + 0.07, 'k').box(a, y1 - 0.2, z + 0.04, b, y1 - 0.12, z + 0.07, 'k');
     }
     dark(w).box(m - 0.03, (y0 + y1) / 2 - 0.2, z + 0.05, m + 0.03, (y0 + y1) / 2 + 0.2, z + 0.09, 'k');
+  } else if (what === 'slats') {
+    dark(w).rect(x0, y0, x1, y1, z);
+    const n = Math.max(3, Math.round((y1 - y0) / 0.24));
+    for (let j = 0; j < n; j++) {
+      const [y, t] = [y0 + ((y1 - y0) * j) / n, own(237 + j)];
+      if (t < 0.12) continue;
+      w.surface(Mat.planks, t < 0.5 ? 0x7a6a54 : 0x5c5244, { wear: 0.9, seed: t }).quad([x0, y + 0.03 * t, z + 0.05], [x1, y + 0.03 * (1 - t), z + 0.05], [x1, y + 0.17, z + 0.05], [x0, y + 0.18, z + 0.05]);
+    }
+  } else if (what === 'tarp') {
+    dark(w).rect(x0, y0, x1, y1, z);
+    w.surface(Mat.tarp, own(238 + i) < 0.5 ? 0x4c5c50 : 0x54606c, { wear: 0.9, seed: own(239 + i) });
+    // It hangs from its upper edge and bellies out over the sill.
+    const foot = y0 - 0.12 + 0.5 * own(240 + i);
+    w.quad([x0 - 0.06, y1 - 0.35, z + 0.2], [x1 + 0.06, y1 - 0.35, z + 0.2], [x1 + 0.06, y1 + 0.06, -z * 0.1 + 0.02], [x0 - 0.06, y1 + 0.06, -z * 0.1 + 0.02]);
+    w.quad([x0 - 0.02, foot + 0.1, z + 0.17], [x1 + 0.04, foot, z + 0.2], [x1 + 0.06, y1 - 0.35, z + 0.2], [x0 - 0.06, y1 - 0.35, z + 0.2]);
+  } else if (what === 'mesh') {
+    w.surface(Mat.glassFrosted, 0x3a3c3a, { seed: own(237), wear: 0.95 }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
+    w.surface(Mat.grate, 0x7c8080, { wear: 0.9 }).rect(x0, y0, x1, y1, z + 0.09);
+    zinc(w, 0.9);
+    for (const x of [x0, m, x1]) w.box(x - 0.025, y0, z + 0.07, x + 0.025, y1, z + 0.11, 'ktb');
+    w.box(x0, y1 - 0.05, z + 0.07, x1, y1, z + 0.11, 'klr').box(x0, y0, z + 0.07, x1, y0 + 0.05, z + 0.11, 'klr');
   } else sash(w, f, o, z, c.rnd(3 + i + c.wall.edge * 4), what === 'night' ? 0.1 + 0.05 * own(236 + i) : 0);
 }
 
 /** Steel sash: frame, glazing bars, dirty glass, panes that were boarded up. */
-function sash(w: MeshWriter, f: Bay, { x0, y0, x1, y1 }: Opening, z: number, seed: number, glow: number): void {
+function sash(w: MeshWriter, f: Bay, { x0, y0, x1, y1 }: Rect, z: number, seed: number, glow: number): void {
   const { own } = f;
   const cols = Math.max(2, Math.round((x1 - x0) / 0.62));
   const rows = Math.max(1, Math.round((y1 - y0) / 0.62));

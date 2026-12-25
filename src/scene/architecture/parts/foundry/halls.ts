@@ -1,13 +1,14 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import type { Piece } from '../common/variety';
+import { jambs, pierced, type Slice, stain } from '../../plan';
 import { type Panel, panelAt, sweep } from '../spire/outline';
-import { bar, cheek, pierced } from '../spire/solids';
+import { type Planned, planned, rect, shown } from '../spire/planned';
+import { bar, cheek } from '../spire/solids';
 import { fit, FITTING } from './fittings';
 import { dark, type Look, lookOf, sheet, steel, zinc } from './look';
-import { kinds, opening, type Opening } from './openings';
-import { brace, flashing, girder, gusset, halfColumn } from './steelwork';
-import { clear } from './services';
+import { opening } from './openings';
+import { fillOf, type Kind, LATER, RULES } from './rules';
+import { brace, flashing, girder, gusset, halfColumn, strut } from './steelwork';
 import { openStorey, type Shop, shopOf, type Storey, storeyOf } from './works';
 import { gate, planGate } from './yard';
 
@@ -26,12 +27,12 @@ export interface Bay {
   left: boolean;
   right: boolean;
   street: boolean;
+  /** The building's façade plan where it passes this wall. */
+  drafted: Slice<Kind>;
 }
 
-/** Something on a wall, counted from the left; −1 for what is no opening, FITTING and up for small things on it. */
-export interface Part extends Piece {
-  i: number;
-}
+/** −1 for what is no opening, FITTING and up for small things on a wall. */
+export type Part = Planned<Kind>;
 
 /** One make of storey: what a wall has, and the wall built round exactly that. */
 export interface Make {
@@ -45,60 +46,43 @@ export function bay(c: WallCtx): Bay {
   const shop = shopOf(town, cell, level);
   const p = panelAt(town, cell, level, e);
   const breaks = (o: number) => town.get(o, level) !== town.get(cell, level) || shopOf(town, o, level).b.id !== shop.b.id || openStorey(town, o, level) !== openStorey(town, cell, level);
-  return { c, p, shop, s: storeyOf(town, cell, level), k: lookOf(shop, level), h: c.h, col: (s) => c.frnd(e, s), own: (s) => c.frnd(e, s + 1000 * level), left: breaks(p.left.cell), right: breaks(p.right.cell), street: level === 1 && c.grounded };
+  const street = level === 1 && c.grounded;
+  const flows = (l: number) => !street && l >= shop.b.from && l <= shop.b.to && !(l === 1 && c.grounded) && !openStorey(town, cell, l) && !town.has(town.neighbor(cell, e), l);
+  return {
+    c, p, shop, s: storeyOf(town, cell, level), k: lookOf(shop, level), h: c.h, col: (s) => c.frnd(e, s), own: (s) => c.frnd(e, s + 1000 * level), left: breaks(p.left.cell), right: breaks(p.right.cell), street,
+    drafted: planned(c, p, RULES[shop.works], flows(level + 1), flows(level - 1)),
+  };
 }
 
 const isBrick = ({ s, shop }: Bay): boolean => s.clad === 'brick' || (shop.works === 'brick' && s.clad === 'own');
 const inFrame = ({ s, shop }: Bay): boolean => !isBrick({ s, shop } as Bay) && (shop.works !== 'box' || s.clad !== 'own');
 
+/** What the plan puts on a closed wall: parts that stand out or lie back, openings, and what was hung beside them. */
+export function drafts({ drafted, p }: Bay): Part[] {
+  const parts = drafted.features.filter((q) => q.z).map((part): Part => ({ what: part.what, i: -1, part, ...rect(part) }));
+  const holes: Part[] = shown(drafted, 0.1, p.w - 0.1, 0.45, fillOf, LATER);
+  const hung = holes.flatMap(({ o }) => o!.acts.flatMap((a): Part[] => {
+    if (!a.at) return [];
+    const { x0, x1, y0, y1 } = a.at;
+    return [{ what: a.what, i: FITTING, ...(a.what === 'stage' ? { x0: x0 - 0.15, x1: x1 + 0.15, y0: y0 - 0.1, y1: y0 + 1 } : { x0, x1, y0, y1 }) }];
+  }));
+  return [...parts, ...holes.map((q) => (q.what === 'door' ? { ...q, y0: 0 } : q)), ...hung];
+}
+
 /** Closed wall of sheets or bricks. */
 export const hall: Make = {
-  plan(f) {
-    if (f.street) return planGate(f);
-    const { c, p, s, h, shop } = f;
-    const [x0, x1] = clear(f);
-    const wide = x1 - x0;
-    if (c.door) {
-      const m = x0 + wide * (0.3 + 0.4 * f.col(41));
-      return [{ what: 'door', i: 0, x0: m - 0.46, x1: m + 0.46, y0: 0, y1: 2.08 }];
-    }
-    const low = Math.max(0.75 + 0.5 * s.v[0]!, c.rise + 0.3);
-    const top = h - 0.45 - 0.25 * s.v[1]!;
-    if (wide < 0.7 || top - low < 0.55) return [];
-    const side = shop.b.aspects[c.wall.edge] === 'front' ? 0 : 0.3;
-    const make = isBrick(f) ? 'tall' : s.v[2]! + side < (shop.works === 'box' ? 0.24 : 0.36) ? 'pair' : s.v[2]! + side < 0.6 ? 'ribbon' : s.v[2]! + side < 0.82 ? 'long' : 'none';
-    const row = (n: number, share: number, y0: number, y1: number): Part[] => {
-      const slot = wide / n;
-      return kinds(f, n).map((what, i) => {
-        const half = (slot * share * (0.88 + 0.24 * f.col(210 + i + 10 * s.zone))) / 2;
-        const m = x0 + slot * (i + 0.5);
-        return { what, i, x0: m - half, x1: m + half, y0, y1 };
-      }).filter((o) => o.what !== 'none');
-    };
-    if (make === 'tall') {
-      // Windows of one storey, or of two under one lintel.
-      const [n, two] = [Math.max(1, Math.round(wide / (1.5 + 1.2 * s.v[3]!))), s.v[4]! < 0.45 && s.of > 1];
-      const upper = two && s.at % 2 === 1;
-      const lower = two && !upper && s.at < s.of - 1;
-      return row(n, 0.56 + 0.2 * s.v[5]!, upper ? 0 : low, lower ? h : top);
-    }
-    if (make === 'ribbon') return row(Math.max(1, Math.round(wide / 2.4)), 0.97, Math.max(low, top - 0.5 - 0.6 * s.v[3]!), top);
-    if (make === 'pair') return row(p.w > 4.4 && s.v[3]! < 0.6 ? 2 : 1, 0.4 + 0.45 * s.v[4]!, low, top);
-    if (make === 'long') {
-      // One opening that moves along the wall from floor to floor.
-      const what = kinds(f, 1)[0]!;
-      const own = Math.min(wide, 0.9 + 1.7 * f.own(212));
-      const a = x0 + (wide - own) * f.own(213);
-      return what === 'none' ? [] : [{ what, i: 0, x0: a, x1: a + own, y0: low, y1: top - 0.4 * f.own(214) }];
-    }
-    return [];
-  },
+  plan: (f) => (f.street ? planGate(f) : drafts(f)),
   draw(w, f, parts) {
-    const holes = parts.filter((o) => o.i < FITTING);
+    const holes = parts.filter((o) => o.i >= 0 && o.i < FITTING);
+    const brick = isBrick(f);
+    const deep = brick ? 0.24 : 0.12;
+    const flush = holes.filter((q) => !q.o?.z);
+    const moved = parts.filter((q) => q.part);
     if (f.street) for (const o of holes) gate(w, f, o);
-    else for (const o of holes) opening(w, f, o, isBrick(f) ? -0.24 : -0.12, isBrick(f));
-    cladding(w, f, holes);
-    if (isBrick(f)) pilasters(w, f);
+    else for (const o of flush) opening(w, f, o, -deep, brick);
+    cladding(w, f, [...flush, ...moved], deep);
+    for (const q of moved) shifted(w, f, q, holes.filter(({ o }) => o?.z === q.part!.z), () => (brick ? w.surface(Mat.brick, f.k.brick, { wear: 0.8 }) : sheet(w, f.k)), brick);
+    if (brick) pilasters(w, f);
     else if (inFrame(f)) frame(w, f);
     else {
       flashing(w, f.p, f.h - 0.12, f.h, 0.012, { left: f.left, right: f.right });
@@ -109,28 +93,55 @@ export const hall: Make = {
   },
 };
 
+/** Part of a wall that stands out on struts under a sheet-metal lid, or lies back. */
+export function shifted(w: MeshWriter, f: Bay, q: Part, holes: readonly Part[], skin: () => MeshWriter, brick: boolean): void {
+  const { x0, y0, x1, y1 } = q;
+  const { z, on } = q.part!;
+  const deep = brick ? 0.24 : 0.12;
+  skin();
+  w.push().translate(0, 0, z);
+  pierced(w, q, holes);
+  for (const o of holes) jambs(w, o, 0, -deep, o.o!.on);
+  for (const o of holes) opening(w, f, o, -deep, brick);
+  w.pop();
+  skin();
+  if (z < 0) {
+    jambs(w, q, 0, z, on);
+    steel(w, f.k);
+    if (!on.u) w.box(x0 - 0.1, y1, 0, x1 + 0.1, y1 + 0.2, 0.05, 'k');
+    if (!on.d) w.box(x0 - 0.05, y0 - 0.12, 0, x1 + 0.05, y0, 0.05, 'k');
+    return;
+  }
+  if (!on.l) cheek(w, x0, y0, y1, 0, z, -1);
+  if (!on.r) cheek(w, x1, y0, y1, 0, z, 1);
+  steel(w, f.k);
+  for (const [x, shut] of [[x0, on.l], [x1, on.r]] as const) if (!shut) w.box(x - 0.04, y0, z - 0.07, x + 0.04, y1, z + 0.025, 'tbk');
+  if (!on.d) {
+    w.box(x0 - 0.04, y0 - 0.14, 0, x1 + 0.04, y0, z + 0.03, 'k');
+    for (const x of [x0 + 0.1, x1 - 0.1]) strut(w, [x, y0 - 0.14 - z * 1.1, 0], [x, y0 - 0.2, z - 0.05], 0.045);
+  }
+  if (on.u) return;
+  zinc(w, 0.9);
+  const [a, b, lip] = [x0 - 0.1, x1 + 0.1, z + 0.12];
+  w.quad([a, y1, lip], [b, y1, lip], [b, y1 + 0.3, 0], [a, y1 + 0.3, 0]).rect(a, y1 - 0.05, b, y1, lip);
+  w.quad([b, y1 - 0.05, lip], [a, y1 - 0.05, lip], [a, y1 - 0.05, 0], [b, y1 - 0.05, 0]);
+  w.quad([a, y1 - 0.05, 0], [a, y1 - 0.05, lip], [a, y1, lip], [a, y1 + 0.3, 0]).quad([b, y1 - 0.05, lip], [b, y1 - 0.05, 0], [b, y1 + 0.3, 0], [b, y1, lip]);
+}
+
 /** The wall round its openings, sheets lapped at mid-height, on a brick plinth at street level. */
-function cladding(w: MeshWriter, f: Bay, holes: readonly Opening[]): void {
-  const { p, k, h, own, s } = f;
+function cladding(w: MeshWriter, f: Bay, holes: readonly Part[], deep: number): void {
+  const { p, k, h, s, drafted } = f;
   const brick = isBrick(f);
   const base = f.street && !brick ? 0.7 + 0.7 * f.shop.b.rnd(310) : 0;
-  const deep = brick ? 0.3 : 0.16;
-  const sorted = [...holes].sort((a, b) => a.x0 - b.x0);
-  const wall = (a: number, b: number) => {
-    let x = 0;
-    sorted.forEach((o, i) => {
-      const next = i < sorted.length - 1 ? (o.x1 + sorted[i + 1]!.x0) / 2 : p.w;
-      if (o.y0 < b && o.y1 > a) pierced(w, x, a, next, b, [o.x0, Math.max(a, o.y0), o.x1, Math.min(b, o.y1)], 0, deep);
-      else w.rect(x, a, next, b, 0);
-      x = next;
-    });
-    if (!sorted.length) w.rect(0, a, p.w, b, 0);
+  const wall = (y0: number, y1: number) => {
+    pierced(w, { x0: 0, x1: p.w, y0, y1 }, holes);
+    for (const q of holes) if (!q.part && q.y0 < y1 && q.y1 > y0) jambs(w, { ...rect(q), y0: Math.max(y0, q.y0), y1: Math.min(y1, q.y1) }, 0, -deep - 0.04, { l: false, r: false, ...q.o?.on, u: !!q.o?.on.u || q.y1 > y1, d: !!q.o?.on.d || q.y0 < y0 });
   };
   if (base) {
     w.surface(Mat.brick, k.brick, { wear: 0.8 });
     wall(0, base);
     w.surface(Mat.concrete, 0x6a6864, { wear: 0.8 });
-    const hole = sorted.find((o) => o.y0 < base);
+    const hole = holes.find((o) => o.y0 < base);
     for (const [a, b] of hole ? [[0, hole.x0], [hole.x1, p.w]] : [[0, p.w]]) if (b! - a! > 0.05) bar(w, a!, b!, base - 0.02, base + 0.06, 0, 0.05, 0.01);
   }
   if (brick) w.surface(Mat.brick, k.brick, { wear: 0.8 });
@@ -138,19 +149,19 @@ function cladding(w: MeshWriter, f: Bay, holes: readonly Opening[]): void {
   else if (s.clad === 'sheet') w.surface(Mat.corrugated, k.color, { wear: 0.85 });
   else sheet(w, k);
   wall(base, h);
+  if (f.street) return;
+  for (const m of drafted.marks) stain(w, { ...m, z: m.z + 0.012 });
   if (brick) return;
-  // Overlap of the sheets, and sheets that were replaced.
+  // Overlap of the sheets, and what a year's repair replaced, whatever floor it was on.
   const lap = 1.45 + 0.4 * f.shop.b.rnd(311);
   if (!holes.some((o) => o.y0 < lap)) flashing(w, p, lap, lap + 0.06, 0.002, { left: f.left, right: f.right });
-  const n = Math.floor(own(150) * (f.shop.care > 0.5 ? 1.8 : 3.2));
-  for (let i = 0; i < n; i++) {
-    const wide = 0.76 + (own(151 + i) < 0.4 ? 0.76 : 0);
-    const a = 0.25 + (p.w - wide - 0.5) * own(155 + i);
-    const [b0, b1] = own(158 + i) < 0.5 ? [Math.max(base + 0.06, 0.02), lap - 0.02] : [lap + 0.08, h - 0.14];
-    if (a < 0.1 || holes.some((o) => a < o.x1 + 0.1 && a + wide > o.x0 - 0.1 && b0 < o.y1 && b1 > o.y0)) continue;
-    w.surface(own(162 + i) < 0.5 ? k.patch : Mat.corrugated, own(162 + i) < 0.5 ? k.patchColor : 0x8a8c8a, { wear: 0.9, seed: own(160 + i) }).rect(a, b0, a + wide, b1, 0.012);
-    cheek(w, a, b0, b1, 0, 0.012, -1);
-    cheek(w, a + wide, b0, b1, 0, 0.012, 1);
+  for (const q of drafted.features) {
+    if (q.what !== 'sheets') continue;
+    const t = q.r(110);
+    w.surface(t < 0.45 ? k.patch : t < 0.8 ? Mat.corrugated : Mat.boxProfile, t < 0.45 ? k.patchColor : t < 0.8 ? 0x8a8c8a : k.color, { wear: 0.5 + 0.5 * q.r(111), seed: q.r(112) });
+    pierced(w, q, holes.map((o) => ({ x0: o.x0 - 0.06, x1: o.x1 + 0.06, y0: o.y0 - 0.06, y1: o.y1 + 0.08 })), 0.016);
+    if (!q.on.l) cheek(w, q.x0, q.y0, q.y1, 0, 0.016, -1);
+    if (!q.on.r) cheek(w, q.x1, q.y0, q.y1, 0, 0.016, 1);
   }
 }
 

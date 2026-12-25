@@ -6,6 +6,7 @@ import { wallRnd } from './design';
 import { cuts, infill, tiles } from './fills';
 import { body, cast, COOL, dark, lit, metal, plane } from './look';
 import { type End, sweep } from './outline';
+import { rect } from './planned';
 import { fillOf, type Kind } from './rules';
 import { type Bay, between, type Family, type Front, frames, modules, piers } from './shaft';
 import { bar, belt, boss, cheek, course, pour, rib, shelf } from './solids';
@@ -242,6 +243,7 @@ function terraceWall(w: MeshWriter, f: Front, all: readonly Bay[]): void {
   if (!edgeOf) belt(w, p, 0, 0.2, -0.1, 0.02, { left: f.endL, right: f.endR });
   else if (reach > 0.2) sweep(w, p, [[-0.2, -0.02], [-0.2, reach - 0.12 - cove], [-0.2 + cove * 0.3, reach - cove * 0.4], [-0.2 + cove, reach], ...rim, [0.08, reach - 0.18], [0.03, reach - 0.24], [0.03, 0]], o);
   else sweep(w, p, [[0, -0.12], [0, reach], ...rim, [0.03, reach - 0.18]], o);
+  if (edgeOf) edging(w, f, a, b, reach > 0.2 ? cove - 0.19 : 0.02, top - 0.06, reach);
   w.surface(Mat.paving, 0x6a6a66, { wear: 0.8 });
   shelf(w, x0, x1, 0.03, -deep, reach > 0.2 ? 0 : reach - 0.18, true);
   plane(w, k);
@@ -278,6 +280,22 @@ function terraceWall(w: MeshWriter, f: Front, all: readonly Bay[]): void {
     lit(w, r(3) < 0.6 ? 0xffd2a0 : COOL, r(4) < 0.5 ? 0.6 : 0).cylinder(x, h - 0.27, -deep + 0.4, h - 0.2, 0.1, 0.1, 10, 'both');
   }
   if (edgeOf && r(5) < 0.5) w.decal('leak', a + (b - a) * r(6) * 0.7, 0.04, a + (b - a) * r(6) * 0.7 + 0.8, top - 0.03, reach, { seed: r(7), opacity: 0.9 });
+}
+
+/** Joints between the castings of a balcony's edge, spouts that drain it, and what ran down below them. */
+function edging(w: MeshWriter, f: Front, a: number, b: number, y0: number, y1: number, z: number): void {
+  const r = (i: number) => hash(f.c.cell * 4 + f.c.wall.edge, f.c.level, i, 762);
+  w.stream('detail');
+  dark(w);
+  const n = modules(a, b, 1.3 + 0.9 * f.s.v[0]!);
+  for (let i = 1; i < n; i++) w.rect(a + ((b - a) * i) / n - 0.012, y0, a + ((b - a) * i) / n + 0.012, y1, z + 0.003);
+  for (let i = 0; i < Math.min(2, n); i++) {
+    if (r(i) < 0.3 || b - a < 1) continue;
+    const x = a + 0.3 + (b - a - 0.6) * ((i + r(2 + i)) / 2);
+    w.surface(Mat.metal, 0x6f7476, { wear: 0.8 }).tube([[x, y0 + 0.22, z - 0.03], [x, y0 + 0.2, z + 0.17]], 0.035, 6);
+    w.decal('leak', x - 0.22, y0, x + 0.22, y0 + 0.24, z, { seed: r(4 + i), opacity: 0.9 });
+  }
+  w.stream('core');
 }
 
 /** Steel tube on short posts above the edge of a balcony. */
@@ -329,8 +347,6 @@ export const blank: Family = {
   draw: blankWall,
   face: 0.01,
 };
-
-const rect = ({ x0, y0, x1, y1 }: Rect): Rect => ({ x0, y0, x1, y1 });
 
 /** The wall between its corners. */
 const field = ({ p }: Front): readonly [number, number] => {
