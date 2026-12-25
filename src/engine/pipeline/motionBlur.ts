@@ -1,9 +1,10 @@
-import type { PerspectiveCamera, RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
+import type { Texture, WebGPURenderer } from 'three/webgpu';
 import type { N } from '../nodes';
+import { Computed } from './computed';
 import { noiseAt } from './noise';
-import { colorTarget, ScreenPass, tap } from './screenPass';
+import { tap } from './screenPass';
 import { clipToUv, linearDepth, V, worldAt } from './view';
-import { float, floor, Fn, If, int, ivec2, Loop, max, min, mix, screenCoordinate, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from './tsl';
+import { float, floor, Fn, If, int, ivec2, Loop, max, min, mix, screenCoordinate, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
 
 /** Longest smear as a share of the frame height. */
 const LONGEST = 0.045;
@@ -11,10 +12,8 @@ const TAPS = 9;
 
 /** Shutter blur along the motion of the camera and of whatever moves by itself. */
 export class MotionBlurPass {
-  private readonly tiles = colorTarget('Motion tiles', { nearest: true });
-  private readonly around = colorTarget('Motion reach', { nearest: true });
-  private readonly tile: ScreenPass;
-  private readonly dilate: ScreenPass;
+  private readonly tiles: Computed;
+  private readonly around: Computed;
   /** Share of the frame interval the shutter stays open. */
   readonly shutter: N = uniform(0);
 
@@ -22,12 +21,12 @@ export class MotionBlurPass {
     private readonly depth: N,
     private readonly motion: N,
   ) {
-    this.tile = new ScreenPass('Motion tiles', this.tileNode());
-    this.dilate = new ScreenPass('Motion reach', this.dilateNode());
+    this.tiles = new Computed('Motion tiles', (here) => this.tile(here), { nearest: true });
+    this.around = new Computed('Motion reach', (here) => this.dilate(here), { nearest: true });
   }
 
   resize(width: number, height: number): void {
-    for (const t of [this.tiles, this.around]) t.setSize(Math.max(2, Math.ceil(width / 16)), Math.max(2, Math.ceil(height / 16)));
+    for (const s of this.steps) s.resize(Math.max(2, Math.ceil(width / 16)), Math.max(2, Math.ceil(height / 16)));
   }
 
   /** Fastest motion around each tile: uv per frame, then output pixels. */
@@ -35,20 +34,16 @@ export class MotionBlurPass {
     return this.around.texture;
   }
 
-  render(renderer: WebGPURenderer, camera: PerspectiveCamera): void {
-    this.tile.render(renderer, this.tiles, camera);
-    this.dilate.render(renderer, this.around, camera);
+  get steps(): Computed[] {
+    return [this.tiles, this.around];
   }
 
-  passes(): [ScreenPass, RenderTarget][] {
-    return [[this.tile, this.tiles], [this.dilate, this.around]];
+  render(renderer: WebGPURenderer): void {
+    renderer.compute(this.steps.map((s) => s.step));
   }
 
   dispose(): void {
-    for (const [p, t] of this.passes()) {
-      p.dispose();
-      t.dispose();
-    }
+    for (const s of this.steps) s.dispose();
   }
 
   /** `scene(uv)` smeared along its motion, or `still` where nothing moves. */
@@ -89,39 +84,33 @@ export class MotionBlurPass {
     return vec3(m.w.greaterThan(0.5).select(m.xy, camera), linearDepth(d));
   }
 
-  private tileNode(): N {
-    return Fn(() => {
-      const here: N = uv().toVar();
-      const px: N = vec2(1).div(V.size).toVar();
-      const best: N = vec3(0).toVar();
-      for (let y = -1.5; y <= 1.5; y++) {
-        for (let x = -1.5; x <= 1.5; x++) {
-          const v: N = this.at(here.add(vec2(x * 4, y * 4).mul(px)).clamp(0, 0.9999)).xy.toVar();
-          const size: N = v.mul(V.outSize).length().toVar();
-          If(size.greaterThan(best.z), () => {
-            best.assign(vec3(v, size));
-          });
-        }
+  private tile(here: N): N {
+    const px: N = vec2(1).div(V.size).toVar();
+    const best: N = vec3(0).toVar();
+    for (let y = -1.5; y <= 1.5; y++) {
+      for (let x = -1.5; x <= 1.5; x++) {
+        const v: N = this.at(here.add(vec2(x * 4, y * 4).mul(px)).clamp(0, 0.9999)).xy.toVar();
+        const size: N = v.mul(V.outSize).length().toVar();
+        If(size.greaterThan(best.z), () => {
+          best.assign(vec3(v, size));
+        });
       }
-      return vec4(best, 1);
-    })();
+    }
+    return vec4(best, 1);
   }
 
-  private dilateNode(): N {
+  private dilate(here: N): N {
     const tiles: N = texture(this.tiles.texture);
-    return Fn(() => {
-      const here: N = uv().toVar();
-      const px: N = vec2(1).div(vec2(tiles.size(int(0)))).toVar();
-      const best: N = vec3(0).toVar();
-      for (let y = -2; y <= 2; y++) {
-        for (let x = -2; x <= 2; x++) {
-          const v: N = tap(tiles, here.add(vec2(x, y).mul(px))).xyz.toVar();
-          If(v.z.greaterThan(best.z), () => {
-            best.assign(v);
-          });
-        }
+    const px: N = vec2(1).div(vec2(tiles.size(int(0)))).toVar();
+    const best: N = vec3(0).toVar();
+    for (let y = -2; y <= 2; y++) {
+      for (let x = -2; x <= 2; x++) {
+        const v: N = tap(tiles, here.add(vec2(x, y).mul(px))).xyz.toVar();
+        If(v.z.greaterThan(best.z), () => {
+          best.assign(v);
+        });
       }
-      return vec4(best, 1);
-    })();
+    }
+    return vec4(best, 1);
   }
 }

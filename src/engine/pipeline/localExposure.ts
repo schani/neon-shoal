@@ -1,10 +1,11 @@
-import type { PerspectiveCamera, RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
+import type { Texture } from 'three/webgpu';
 import { G } from '../globals';
 import type { N } from '../nodes';
+import { Computed } from './computed';
 import type { Exposure } from './exposure';
 import { GREY } from './film';
-import { colorTarget, ScreenPass, tap } from './screenPass';
-import { exp2, float, Fn, int, log2, luminance, mix, sqrt, texture, uv, vec2, vec4 } from './tsl';
+import { tap } from './screenPass';
+import { exp2, float, int, log2, luminance, mix, sqrt, texture, vec2, vec4 } from './tsl';
 
 /** Contrast between large areas above and below the comfortable range; detail inside them is untouched. */
 const HIGHLIGHTS = 0.62;
@@ -27,32 +28,28 @@ const logLight = (c: N): N => log2(luminance(c).max(1e-6));
  * brought closer together, so a shop interior and the street beside it both hold.
  */
 export class LocalExposure {
-  private readonly moments = colorTarget('Local exposure moments');
-  private readonly guide = colorTarget('Local exposure');
-  private readonly measure: ScreenPass;
-  private readonly fit: ScreenPass;
+  private readonly moments: Computed;
+  private readonly guide: Computed;
 
   /** `source` is a small copy of the frame. */
   constructor(source: Texture) {
-    const moments: N = texture(this.moments.texture);
-    this.measure = new ScreenPass('Local exposure moments', this.blur(texture(source), (c) => {
+    this.moments = new Computed('Local exposure moments', this.blur(texture(source), (c) => {
       const l: N = logLight(c.rgb).toVar();
       return vec4(l, l.mul(l), 0, 0);
     }));
-    this.fit = new ScreenPass('Local exposure', this.blur(moments, (m) => {
+    this.guide = new Computed('Local exposure', this.blur(texture(this.moments.texture), (m) => {
       const spread: N = m.y.sub(m.x.mul(m.x)).max(0).toVar();
       const a: N = spread.div(spread.add(DETAIL * DETAIL)).toVar();
       return vec4(a, m.x.mul(a.oneMinus()), 0, 0);
     }));
   }
 
-  render(renderer: WebGPURenderer, camera: PerspectiveCamera): void {
-    this.measure.render(renderer, this.moments, camera);
-    this.fit.render(renderer, this.guide, camera);
+  get steps(): Computed[] {
+    return [this.moments, this.guide];
   }
 
   resize(width: number, height: number): void {
-    for (const t of [this.moments, this.guide]) t.setSize(Math.max(2, width >> 4), Math.max(2, height >> 4));
+    for (const s of this.steps) s.resize(Math.max(2, width >> 4), Math.max(2, height >> 4));
   }
 
   /** Multiplier for unexposed scene colour `c` at `at`. */
@@ -65,21 +62,13 @@ export class LocalExposure {
     return exp2(burn.add(dodge));
   }
 
-  passes(): [ScreenPass, RenderTarget][] {
-    return [[this.measure, this.moments], [this.fit, this.guide]];
-  }
-
   dispose(): void {
-    for (const [p, t] of this.passes()) {
-      p.dispose();
-      t.dispose();
-    }
+    for (const s of this.steps) s.dispose();
   }
 
   /** Gaussian over 25 taps of `of(texel)`, two texels apart. */
-  private blur(source: N, of: (c: N) => N): N {
-    return Fn(() => {
-      const here: N = uv().toVar();
+  private blur(source: N, of: (c: N) => N): (here: N) => N {
+    return (here) => {
       const px: N = vec2(1).div(vec2(source.size(int(0)))).toVar();
       const sum: N = vec4(0).toVar();
       let total = 0;
@@ -91,6 +80,6 @@ export class LocalExposure {
         }
       }
       return sum.div(total);
-    })();
+    };
   }
 }
