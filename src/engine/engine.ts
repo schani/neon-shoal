@@ -45,12 +45,14 @@ const NORMAL_LENS = Math.tan((35 * Math.PI) / 360);
 /** Colour and strength a full flash adds to the key light. */
 const LIGHTNING = new Color(0.62, 0.78, 1).multiplyScalar(5);
 
-/** Bindings the city material needs beyond WebGPU's defaults, where the GPU has them. */
+/** What the city needs beyond WebGPU's defaults, where the GPU has it. */
 const WANTED_LIMITS = [
   ['maxSampledTexturesPerShaderStage', 32],
   ['maxSamplersPerShaderStage', 16],
   ['maxStorageBuffersPerShaderStage', 10],
   ['maxColorAttachmentBytesPerSample', 64],
+  ['maxStorageBufferBindingSize', Infinity],
+  ['maxBufferSize', Infinity],
 ] as const;
 
 /** Part ids beyond the town's own, for animated geometry that is not a room. The first one is the room count. */

@@ -107,6 +107,8 @@ export class Game implements GameApi {
   private edited = false;
   /** The last autosave found no room. */
   private full = false;
+  /** The city has outgrown the graphics chip. */
+  private outgrown = false;
   private statsIn = 0;
   /** Loading a city: nothing in it counts as news. */
   private quiet = false;
@@ -360,6 +362,10 @@ export class Game implements GameApi {
     if (mode !== 'title' && this.view.settings.wishes) this.tellStory(dt);
     if (mode === 'walk') this.stroll.update(dt);
     this.announce(dt);
+    if (this.scene.full !== this.outgrown) {
+      this.outgrown = this.scene.full;
+      if (this.outgrown) this.emit({ type: 'notice', text: 'Your graphics chip cannot hold a bigger city' });
+    }
 
     this.saveIn -= dt;
     if (this.saveIn <= 0) this.autosave();
