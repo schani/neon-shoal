@@ -37,7 +37,7 @@ export const SURFACE_SETS = {
   corrugated: { hi: true, size: [4.6, 3.2], grid: [61, -1], relief: 0.018, painted: true, metal: false, mean: [0.4999, 0.4999, 0.4999], rough: 0.756, spread: 0.3529, blend: 4 },
   rustCorrugated: { hi: true, size: [4.6, 3.2], grid: [61, -1], relief: 0.018, painted: false, metal: false, mean: [0.0721, 0.0213, 0.0148], rough: 0.935, spread: 0.326, blend: 4 },
   chippedPaint: { hi: true, size: [2, 2], grid: [-1, -1], relief: 0.002, painted: true, metal: false, mean: [0.0606, 0.0209, 0.0087], rough: 0.703, spread: 0.0283, blend: 2 },
-  metal: { hi: true, size: [2.5, 2.5], grid: [-1, -1], relief: 0.002, painted: true, metal: false, mean: [0.4999, 0.4999, 0.4999], rough: 0.284, spread: 0.0011, blend: 4 },
+  metal: { hi: true, size: [2.5, 2.5], grid: [0, -1], relief: 0.002, painted: true, metal: false, mean: [0.5, 0.5, 0.5], rough: 0.284, spread: 0.0011, blend: 4 },
   peelingPlaster: { hi: false, size: [1.5, 1.5], grid: [-1, -1], relief: 0.006, painted: true, metal: false, mean: [0.2189, 0.2005, 0.1545], rough: 0.522, spread: 0.037, blend: 3 },
   stucco: { hi: false, size: [1.8, 1.8], grid: [-1, -1], relief: 0.006, painted: false, metal: false, mean: [0.4298, 0.4284, 0.4128], rough: 0.889, spread: 0.1029, blend: 2 },
   paintedBrick: { hi: false, size: [1.8, 1.8], grid: [7, 11], relief: 0.02, painted: true, metal: false, mean: [0.0323, 0.0342, 0.0257], rough: 0.935, spread: 0.1895, blend: 3 },

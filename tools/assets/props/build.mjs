@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { FAR } from './far.mjs';
 import { isCut, KIND, levels, pack, weld } from './lods.mjs';
 import { HALF, material } from './materials.mjs';
 import { build as buildCode } from './models.mjs';
@@ -43,18 +44,17 @@ for (const e of LIST) {
     continue;
   }
   let parts;
+  let g;
   if (e.source === 'code') parts = buildCode(raw, e.name);
   else {
-    const g = place(raw, e);
+    g = place(raw, e);
     if (e.heap) parts = heap(g, e);
     else parts = g.parts;
     parts = parts.map((s) => ({ ...s, material: material(raw, e.source, g.materials[s.material], e.leaf) }));
   }
   const streams = { solid: [], cut: [] };
-  for (const s of parts) {
-    const m = s.material;
-    streams[isCut(m.kind) ? 'cut' : 'solid'].push({ ...s, layer: layerOf(m, e), kind: m.kind, bend: s.bend ?? (m.kind === KIND.leaf ? bend(s, parts) : undefined) });
-  }
+  const layered = (s) => ({ ...s, layer: layerOf(s.material, e), kind: s.material.kind });
+  for (const s of parts) streams[isCut(s.material.kind) ? 'cut' : 'solid'].push({ ...layered(s), bend: s.bend ?? (s.material.kind === KIND.leaf ? bend(s, parts) : undefined) });
   const budget = e.tris ?? 6000;
   const total = parts.reduce((s, q) => s + q.index.length / 3, 0);
   const packed = {};
@@ -62,6 +62,12 @@ for (const e of LIST) {
     if (!list.length) continue;
     const share = list.reduce((s, q) => s + q.index.length / 3, 0) / total;
     packed[k] = levels(weld(list), Math.max(60, Math.round(budget * share)), { foliage: k === 'cut' && list.some((q) => q.kind === KIND.leaf), last: e.last ?? (e.source.startsWith('modular') ? 90 : 110) });
+  }
+  const far = (FAR[e.name]?.(raw, e, g) ?? []).map(({ error, parts }) => ({ ...weld(parts.map(layered)), error }));
+  if (far.length) {
+    packed.solid.splice(-far.length, far.length, ...far);
+    // Its wire guards are drawn on the boxes.
+    if (packed.cut) packed.cut = packed.solid.map((l, i) => (far.includes(l) ? { v: new Float32Array(0), index: new Uint32Array(0), error: l.error } : packed.cut[Math.min(i, packed.cut.length - 1)]));
   }
   save(e, packed, t0);
 }

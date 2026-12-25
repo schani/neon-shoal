@@ -56,8 +56,11 @@ def prepare(job):
         normal = np.stack([-normal[..., 1], normal[..., 0]], axis=2)
 
     level = lum(color)
-    even = blur(np.log(level + 0.004), size / 9)
+    patch = size * spec.get('patch', 0.11)
+    even = blur(np.log(level + 0.004), patch)
     color *= np.exp((even.mean() - even) * spec.get('flatten', 0))[..., None]
+    even = blur(rough, patch)
+    rough = rough + (even.mean() - even) * spec.get('calm', 0)
     mean = color.mean(axis=(0, 1))
     color *= (1 + (lum(mean) / np.maximum(mean, 1e-4) - 1) * spec.get('neutral', 0)) * spec.get('gain', 1)
 
