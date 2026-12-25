@@ -3,7 +3,7 @@ import type { WallCtx } from '../../context';
 import { type Choices, choose, downlight, face, HALOGEN, letterFace, lineWidth, mixColor, setLine, shade, sheet, sheltered, slats, TUNGSTEN, wallSign } from '../common';
 import { doorLamp, eyebrow, frame, free, leaf, weather } from './facade';
 import { steelLetters, wordWidth } from './letters';
-import { hasWaves, line, tubeOf, waves } from './neon';
+import { hasWaves, line, tubeOf, waves, wrap } from './neon';
 import { body, chrome, lit, type Look, steel, stone, trim } from './look';
 import { cut, nose, type Opening, openWall, type Path, plate, sheetAlong, stand, sweep } from './outline';
 import type { Unit } from './plan';
@@ -61,8 +61,8 @@ export function groundFloor(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
     });
 
   let named: Named = [b, b];
-  if (kind === 'hotel') hotel(w, c, k, m, hole, blocks);
-  else if (kind === 'cinema') cinema(w, c, k, m, hole);
+  if (kind === 'hotel') named = hotel(w, c, k, m, hole, blocks);
+  else if (kind === 'cinema') named = cinema(w, c, k, m, hole);
   else if (kind === 'parlour') named = parlour(w, c, k, a, b, r, hole);
   else if (kind === 'shop') named = shop(w, c, k, a, b, r, hole);
   else if (kind === 'shut') named = shut(w, c, k, m, r, hole);
@@ -93,7 +93,7 @@ export function groundFloor(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   if (kind !== 'back' && kind !== 'flats' && k.tubes !== 'none' && c.frnd(e, 52) < 0.65) {
     for (const [from, to] of [[a + 0.1, Math.min(b, named[0]) - 0.1], [named[1] + 0.1, b - 0.1]] as const) {
       if (hasWaves(k) && to - from > 1.5) waves(w, p, from, to, c.h - 0.22, k, c.frnd(e, 53));
-      else line(w, p, from, to, c.h - 0.14, tubeOf(k, c.frnd(e, 53), 0.12), 1.3);
+      else if (to - from > 0.9) line(w, p, from, to, c.h - 0.14, tubeOf(k, c.frnd(e, 53), 0.12), 1.3);
     }
   }
   const units = holes.map((o) => o.unit);
@@ -184,7 +184,7 @@ function canopy(w: MeshWriter, c: WallCtx, k: Look, x0: number, x1: number, reac
 }
 
 /** Double doors between lit glass-block panels, terrazzo threshold, canopy with the name on it. */
-function hotel(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole, blocks: (u0: number, u1: number, y0: number, y1: number, seed: number) => void): void {
+function hotel(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole, blocks: (u0: number, u1: number, y0: number, y1: number, seed: number) => void): Named {
   const e = c.wall.edge;
   const v = (n: number) => k.rnd(110 + n);
   const [half, head] = [0.75 + 0.35 * v(0), 2.3 + 0.25 * v(1)];
@@ -194,6 +194,7 @@ function hotel(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole, blo
   const [out, y0, y1] = [half + gap + wide + 0.15, head + 0.28, head + 0.52 + 0.2 * v(7)];
   const reach = 1.1 + 0.8 * v(8);
   canopy(w, c, k, m - out, m + out, reach, y0, y1, 0.25 + 0.65 * v(9), c.frnd(e, 41));
+  if (v(12) < 0.6) wrap(w, m - out, m + out, reach, 0.25 + 0.65 * v(9), 0, y0, y1, k, c.frnd(e, 54));
   sheltered(w, m - out, m + out);
   const h = 0.32 + 0.14 * v(10);
   if (wordWidth(k.name, h) < out * 1.8) steelLetters(w, k.name, m, y1, reach - 0.2, h, { paint: k.steel, lamp: k.letters, seed: k.rnd(31), alive: 0.88 });
@@ -201,10 +202,11 @@ function hotel(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole, blo
   w.anchor('door', m, 0, 0.9);
   for (const s of [-1, 1]) if (c.frnd(e, 42 + s) < 0.7) w.prop(c.frnd(e, 48 + s) < 0.5 ? 'pachira_tall' : 'pachira', m + s * (out + 0.2), 0, 0.45, { yaw: s * 2, seed: c.frnd(e, 43) });
   if (c.w / 2 > out + 0.95) poster(w, m + out + 0.3, m + out + 0.85, 1, 1.9, c.frnd(e, 44));
+  return [m - out, m + out];
 }
 
 /** Marquee with a letterboard and a field of bulbs, doors, a poster case on each side. */
-function cinema(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole): void {
+function cinema(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole): Named {
   const e = c.wall.edge;
   const v = (n: number) => k.rnd(110 + n);
   const half = Math.min(1.4 + 0.5 * v(0), c.w / 2 - 0.95);
@@ -215,6 +217,7 @@ function cinema(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole): v
   sheltered(w, x0, x1);
   const [bw, bh] = [x1 - x0 - 0.3 - 1.3 * v(7), y1 - y0 - 0.1];
   const y = (y0 + y1 - bh) / 2;
+  wrap(w, x0, x1, reach, 0.15 + 0.6 * v(7), bw, y0, y1, k, c.frnd(e, 54));
   lit(w.stream('core'), 0xffdcae, 0.36).rect(m - bw / 2, y, m + bw / 2, y + bh, reach + 0.03);
   const film = Math.floor(v(9) * FILMS.length);
   w.stream('detail');
@@ -225,6 +228,7 @@ function cinema(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole): v
   face(w, m - bw / 2, y, m + bw / 2, y + bh, reach + 0.1, 0xffdcae, 0.32, 0.6);
   for (const s of [-1, 1]) if (c.frnd(e, 49 + s) < 0.8) poster(w, m + s * (half + 0.4) - 0.28, m + s * (half + 0.4) + 0.28, 0.85 + 0.2 * v(8), 1.8 + 0.2 * v(8), c.frnd(e, 47 + s));
   w.anchor('door', m, 0, 0.9);
+  return [x0, x1];
 }
 
 /** A line of loose letters on a lit board: black print on clear cards that stand in a rail, none of them quite straight, one or two lost. */
@@ -278,7 +282,7 @@ function machines(w: MeshWriter, c: WallCtx, x0: number, x1: number, z: number, 
   }
 }
 
-/** Where a name hangs over an entrance, from and to. */
+/** Where a name or a canopy hangs over an entrance, from and to. */
 type Named = readonly [number, number];
 const nameBoard = (w: MeshWriter, seed: number, x: number, y: number, high: number, most: number, color: number, glow: number): Named => {
   const half = wallSign(w, 'wide', seed, x, y, high, most, color, glow) / 2;
@@ -313,9 +317,9 @@ function parlour(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i
   face(w, m - half, 0.4, m + half, high, 0.1, color, 0.4, 0.6, { shadow: 0.5 });
   threshold(w, m - half, m + half, 0.4 + 0.3 * r(18));
   w.anchor('door', m, 0, 0.9);
-  return nameBoard(w, r(16), m, high + 0.3, 0.4 + 0.12 * r(17), half * 2, color, 0.3);
   if (half > 1.3) w.anchor('counter', m - half * 0.6, 0.9, 0.4);
   if (b - m - half > 0.95) poster(w, m + half + 0.3, m + half + 0.85, 1, 1.85, r(19));
+  return nameBoard(w, r(16), m, high + 0.3, 0.4 + 0.12 * r(17), half * 2, color, 0.3);
 }
 
 /** Shop: plate glass over a low stall riser, a door beside it, a tired awning. */

@@ -3,7 +3,7 @@ import { hash } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
 import { AQUA_TUBE, type Gas, glassTube, jumper, type Perch, ROSE_TUBE, transformer, tubeLight } from '../common';
 import { type Look, trim, type Tubes } from './look';
-import { cut, type Path, stand } from './outline';
+import { cut, nose, type Path, stand } from './outline';
 import { lined, type Storey } from './plan';
 
 type V3 = readonly [number, number, number];
@@ -88,6 +88,18 @@ export function waves(w: MeshWriter, p: Path, from: number, to: number, y: numbe
   stand(w, p, to - 0.17, () => transformer(w, 0, y - 0.12, [-0.31, y - 0.055 + swing * Math.sin(((end - 0.03 - from) / SWELL) * Math.PI * 2), 0]));
 }
 
+/** Tubes round a canopy from the wall to its letterboard, `board` wide, on both sides. */
+export function wrap(w: MeshWriter, x0: number, x1: number, reach: number, r: number, board: number, y0: number, y1: number, k: Look, seed: number): void {
+  const q = nose(x0, x1, reach, r, 16);
+  const end = q.u[q.u.length - 1]!;
+  const till = (end - board) / 2 - 0.1;
+  const t: Tube = { ...tubeOf(k, seed, 0.06), burn: 0.94, pitch: 3 };
+  const lines = y1 - y0 > 0.4 ? [0.27, 0.7] : [0.27];
+  for (const [from, to] of board ? [[0.08, till], [end - till, end - 0.08]] as const : [[0.08, end - 0.08]] as const)
+    for (const [i, v] of lines.entries()) line(w, q, from, to, y0 + (y1 - y0) * v, i ? { ...t, color: k.letters === k.lamp ? partner(k.lamp) : k.letters } : t, 0);
+  for (const x of [x0 - 0.25, x1 + 0.25]) spill(w, [x, y0 + (y1 - y0) * lines[0]!, 0.15], [x, y0 + (y1 - y0) * lines[0]!, Math.max(0.6, reach - r)], t, 'on', 1.3);
+}
+
 /** Tubes one above the other, from y0 to y1. */
 export function upright(w: MeshWriter, x: number, y0: number, y1: number, t: Tube, salt: number, shine = 1): void {
   const n = Math.max(1, Math.round((y1 - y0) / (t.pitch + 0.4)));
@@ -113,7 +125,7 @@ export function ring(w: MeshWriter, x: number, y: number, r: number, t: Tube): v
 }
 
 /** Whether the owner took waves instead of straight lines. */
-export const hasWaves = (k: Look): boolean => k.rnd(35) < 0.45;
+export const hasWaves = (k: Look): boolean => k.rnd(35) < 0.6;
 /** What goes with a colour of gas: cold with warm. */
 const partner = (color: number): number => ((color >> 16) > (color & 255) ? AQUA_TUBE : ROSE_TUBE);
 
@@ -131,7 +143,7 @@ export function tubes(w: MeshWriter, c: WallCtx, k: Look, p: Path, s: Storey, a:
   const own = (n: number) => hash(c.building.id, c.cell * 4 + e, n, 80);
   const [first, last] = [p.first ? p.u[0]! + 0.05 : 0.05, Math.min(p.x1, c.w - 0.05)];
   const open = s.balconies.every((o) => !o.along);
-  if (c.level === 1 && s.aspect === 'front' && k.tubes !== 'none' && hasWaves(k)) {
+  if (c.level === 1 && s.aspect === 'front' && hasWaves(k)) {
     // Between the shops and the first windows.
     let from = first;
     const taken = [...s.balconies, ...s.units.filter((o) => o.y0 < 0.72), ...[...s.bows, ...s.features].map((o) => ({ u0: o.x0, u1: o.x1 })), { u0: last + 0.12, u1: last }].sort((u, v) => u.u0 - v.u0);
@@ -153,8 +165,7 @@ export function tubes(w: MeshWriter, c: WallCtx, k: Look, p: Path, s: Storey, a:
     for (const [x0, x1] of [...tall, [stop, stop] as const]) {
       const till = Math.min(stop, x0 - 0.12);
       if (hasWaves(k) && till - from > 1.2) waves(w, p, from, till, Math.max(3, low + 0.16), k, own(2));
-      else
-      for (let i = 0; i < n && low + i * 0.13 < 3.2; i++) line(w, p, from, Math.min(stop, x0 - 0.12), low + i * 0.13, tubeOf(k, own(10 + i)), i === 0 ? 1.6 : 0);
+      else for (let i = 0; i < n && low + i * 0.13 < 3.2; i++) line(w, p, from, till, low + i * 0.13, tubeOf(k, own(10 + i)), i === 0 ? 1.6 : 0);
       from = Math.max(from, x1 + 0.12);
     }
     if (!hasWaves(k) && b - a > 1.5) transformer(w, Math.min(stop, b) - 0.4, low - 0.5, [Math.min(stop, b) - 0.15, low, 0]);
