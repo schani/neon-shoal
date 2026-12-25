@@ -192,7 +192,7 @@ export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
       o.fill = INSTEAD[Math.floor(hash(c.cell * 4 + e, level, 3580 + i, 61) * INSTEAD.length)]!;
       o.deep = DEEP[o.fill];
     });
-  settle(out, a, b, 0.55, level + Math.floor(k.rnd(131) * 5), Math.floor(k.rnd(132) * 4), (i, n) => hash(c.cell * 4 + e, level, 3600 + i * 8 + n, 61));
+  settle(out, a, b, 0.75, level + Math.floor(k.rnd(131) * 7), c.building.family(6), (i, n) => hash(c.cell * 4 + e, level, 3600 + i * 8 + n, 61));
   gather(out);
   const [only] = out.units;
   if (only && out.units.length === 1 && !only.up && !only.down && only.u0 >= a && !out.bows.length && !out.balconies.some((o) => o.along || o.u1 - o.u0 > 3.4)) {
@@ -296,13 +296,13 @@ function gather(p: Storey): void {
 }
 
 /** Sills and heads of the windows on a narrow wall. */
-const BANDS = [[0.4, 2.1], [1.55, 2.8], [0.95, 1.95], [0.6, 2.7], [1.3, 2.35]] as const;
+const BANDS = [[0.4, 2.1], [1.6, 2.8], [0.95, 1.9], [0.5, 2.75], [1.25, 2.3], [0.35, 1.45], [1, 2.65]] as const;
 /** How far along the wall they move from one storey to the next. */
-const DRIFTS = [0.618, 0.414, 0.268, 0.732] as const;
+const DRIFTS = [0.618, 0.414, 0.268, 0.732, 0.54, 0.35] as const;
 
 /**
  * Flats that had their windows made another size and height: `share` of them. On a narrow wall, where they stand one above the other,
- * all of them; `turn` counts its storeys, and `way`, 0 to 3, is the order this wall has them in.
+ * all of them; `turn` counts its storeys, and `way`, 0 to 5, is the order this house has them in: no two orders have two storeys running in common.
  */
 function settle(p: Storey, a: number, b: number, share: number, turn: number, way: number, r: (i: number, n: number) => number): void {
   const narrow = b - a < 6;
@@ -312,7 +312,7 @@ function settle(p: Storey, a: number, b: number, share: number, turn: number, wa
     const [lo, hi] = [Math.max(a, (p.units[i - 1]?.u1 ?? a) + 0.15), Math.min(b, (p.units[i + 1]?.u0 ?? b) - 0.15)];
     if (p.bows.some((t) => t.x0 < o.u1 && t.x1 > o.u0) || p.balconies.some((t) => t.u0 < hi && t.u1 > lo)) return;
     const wide = Math.min(hi - lo, Math.max(0.5, (o.u1 - o.u0) * (0.6 + 0.9 * r(i, 0))));
-    const band = narrow && !row ? BANDS[(turn * (way + 1) + i * 2) % 5]! : null;
+    const band = narrow && !row ? BANDS[(turn * (way + 1) + i * 2) % 7]! : null;
     const u0 = band ? lo + (hi - wide - lo) * ((turn * DRIFTS[way]! + r(i, 1) * 0.3) % 1) : Math.max(lo, Math.min(hi - wide, o.u0 + (r(i, 1) - 0.5) * 0.7));
     const y0 = band ? band[0] + 0.2 * (r(i, 2) - 0.5) : Math.max(0.35, Math.min(1.7, o.y0 + (r(i, 2) - 0.5) * 0.8));
     const y1 = band ? band[1] - 0.2 * r(i, 3) : Math.max(y0 + 0.55, Math.min(2.8, o.y1 + (r(i, 3) - 0.5) * 0.5));
