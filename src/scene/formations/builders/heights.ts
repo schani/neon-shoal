@@ -1,4 +1,4 @@
-import { Mat, type MeshWriter, screenSeed } from '../../../engine';
+import { Mat, screenSeed } from '../../../engine';
 import { FLOOR_H, levelBase, levelTop, roomSwatch } from '../../../model';
 import { edgeOut } from '../../architecture/parts/common/frames';
 import { batten } from '../../architecture/parts/common/interior';
@@ -277,11 +277,8 @@ export const skyport: Builder = (s) => {
     s.beat(0.45 + i * 0.12, px, y, pz);
     // x runs across the way to the pad, z points at it.
     w.frame(px, y, pz, -Math.sin(b.a), Math.cos(b.a));
-    if (i === 0 && b.d > r + 1.9) {
-      w.push().rotate('y', Math.PI / 2);
-      flyer(s, roomSwatch(s.town.get(b.c, f.level)));
-      w.pop();
-    } else if (i === 1) windsock(s);
+    if (i === 0 && b.d > r + 1.9) s.spot('stand', 0, 0, 0, 2.4, Math.PI / 2);
+    else if (i === 1) windsock(s);
     else crateStack(w, 0, 0, 0, (j) => s.rnd(b.c, j + 60));
   }
   w.frame(0, 0, 0);
@@ -304,56 +301,6 @@ function windsock(s: Stage): void {
     }
   }
   s.glow(0, 3.2, 0, 0xff5a1e, 0.8, 0.8);
-}
-
-/** Small four-pod flyer on its skids, nose towards +x, 3.4 m long. */
-function flyer(s: Stage, swatch: { neon: number; wall: number }): void {
-  const { w } = s;
-  const hull = [
-    [-1.7, 0.62, 0.34, 0.2], [-1.2, 0.66, 0.62, 0.36], [-0.3, 0.7, 0.78, 0.46], [0.6, 0.66, 0.72, 0.42], [1.3, 0.56, 0.5, 0.28], [1.7, 0.5, 0.2, 0.1],
-  ] as const;
-  w.stream('core').surface(Mat.panel, 0xe8e4da, { wear: 0.3 });
-  loft(w, hull);
-  w.surface(Mat.glass, 0x1a2a34).push().translate(0.35, 0.3, 0);
-  loft(w, [[-0.85, 0.72, 0.4, 0.1], [-0.4, 0.8, 0.52, 0.34], [0.25, 0.76, 0.5, 0.34], [0.85, 0.52, 0.34, 0.1]]);
-  w.pop();
-  w.surface(Mat.darkMetal, 0x22272a);
-  for (const x of [-1.05, 0.95])
-    for (const z of [-1.05, 1.05]) {
-      rod(w, [x * 0.8, 0.7, z * 0.4], [x, 0.78, z], 0.07, 5);
-      w.cylinder(x, 0.66, z, 0.88, 0.42, 0.46, 12, 'none').cylinder(x, 0.74, z, 0.78, 0.4, 0.4, 12, 'both');
-    }
-  for (const z of [-0.55, 0.55]) {
-    w.tube([[-0.95, 0.06, z], [0.95, 0.06, z], [1.15, 0.16, z]], 0.045, 5);
-    for (const x of [-0.6, 0.6]) rod(w, [x, 0.06, z], [x * 0.9, 0.4, z * 0.7], 0.035, 4);
-  }
-  w.surface(Mat.neon, swatch.neon, { glow: 0.45 });
-  for (const z of [-1, 1]) w.tube([[-1.35, 0.66, z * 0.57], [-0.3, 0.7, z * 0.79], [0.6, 0.66, z * 0.73], [1.3, 0.56, z * 0.51]], 0.022, 4);
-  w.surface(Mat.neon, 0xff3020, { glow: 0.35 }).box(-1.74, 0.58, -0.24, -1.69, 0.68, 0.24, '');
-  w.emit(-1.9, 0.6, 0, 0xff3020, 0.8).emit(0, 0.4, 1.1, swatch.neon, 1.2).emit(0, 0.4, -1.1, swatch.neon, 1.2);
-}
-
-/** Skin over oval sections given as x, centre y, half width, half height. */
-function loft(w: MeshWriter, sections: readonly (readonly [number, number, number, number])[]): void {
-  const seg = 10;
-  const first = w.count;
-  sections.forEach(([x, y, hz, hy], i) => {
-    const [a, b] = [sections[Math.max(0, i - 1)]!, sections[Math.min(sections.length - 1, i + 1)]!];
-    const slope = -(b[2] - a[2]) / (b[0] - a[0]);
-    for (let k = 0; k <= seg; k++) {
-      const t = (k / seg) * 6.28319;
-      const [c, d] = [Math.cos(t), Math.sin(t)];
-      const l = Math.hypot(1, slope);
-      w.vertex(x, y + c * hy, d * hz, slope / l, c / l, d / l, x, (k / seg) * 3);
-    }
-  });
-  for (let i = 0; i < sections.length - 1; i++)
-    for (let k = 0; k < seg; k++) {
-      const a = first + i * (seg + 1) + k;
-      const b = a + seg + 1;
-      w.tri(a, a + 1, b + 1);
-      w.tri(a, b + 1, b);
-    }
 }
 
 export const monolith: Builder = (s) => {

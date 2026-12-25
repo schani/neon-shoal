@@ -19,35 +19,28 @@ export interface ActorSurface {
   power?: N;
 }
 
-/** Shared shading for people, animals and vehicles: city light, wet sheen, soft rim, and the parts that glow. */
+/** Shared shading for people and animals: city light, wet sheen, soft rim, and the parts that glow. */
 export function actorMaterial(gi: RadianceVolume, s: ActorSurface): Material {
   const is = (k: number): N => s.kind.sub(k).abs().lessThan(0.5);
   const view: N = (cameraPosition as N).sub(positionWorld).normalize();
-  const facing: N = (normalWorld as N).dot(view).clamp(0, 1);
-  const glowing: N = is(Kind.glow).or(is(Kind.blink)).or(is(Kind.lamp));
   const albedo: N = Fn(() => {
     const c: N = s.tint.mul(s.ao).toVar();
     c.assign(is(Kind.eye).select(vec3(0.012, 0.01, 0.012), c));
     c.assign(is(Kind.mouth).select(vec3(0.12, 0.02, 0.02), c));
-    c.assign(is(Kind.cabin).select(vec3(0.01, 0.014, 0.018), c));
-    return glowing.select(c.mul(0.25), c);
+    return is(Kind.glow).select(c.mul(0.25), c);
   })();
   const dim: N = s.power ?? float(1);
   const power: N = mix(float(0.9), float(5), G.night).mul(dim);
   const extra: N = Fn(() => {
     const e: N = vec3(0).toVar();
     e.addAssign(is(Kind.glow).select(s.tint.mul(power), vec3(0)));
-    e.addAssign(is(Kind.blink).select(s.tint.mul(power).mul(2).mul(step(0.62, fract((G.time as N).mul(0.8).add(s.seed)))), vec3(0)));
-    e.addAssign(is(Kind.lamp).select(vec3(1, 0.93, 0.8).mul(mix(float(2), float(14), G.night)).mul(dim), vec3(0)));
-    // Lit interior seen through tinted glass, stronger face-on.
-    e.addAssign(is(Kind.cabin).select(s.tint.mul(facing.mul(0.8).add(0.1)).mul(mix(float(0.15), float(0.9), G.night)).mul(dim), vec3(0)));
     // Catchlight that makes a bead read as an eye.
     const spark: N = smoothstep(0.86, 0.93, (normalWorld as N).dot(view.add(vec3(0.25, 0.75, 0)).normalize()));
     e.addAssign(is(Kind.eye).select(vec3(0.9).mul(spark), vec3(0)));
     return e;
   })();
   const soaked: N = max((normalWorld as N).y, 0).mul(G.wet);
-  const rough: N = is(Kind.eye).or(is(Kind.cabin)).select(float(0.06), is(Kind.gloss).select(float(0.24), is(Kind.metal).select(float(0.32), mix(float(0.82), float(0.38), soaked))));
+  const rough: N = is(Kind.eye).select(float(0.06), is(Kind.gloss).select(float(0.24), is(Kind.metal).select(float(0.32), mix(float(0.82), float(0.38), soaked))));
   const m = lit(gi, { albedo, rough, metal: is(Kind.metal).select(float(0.85), float(0)), ao: s.ao, soft: is(Kind.skin).or(is(Kind.cloth)).select(float(0.35), float(0)), glow: extra });
   m.userData.moves = true;
   return m;

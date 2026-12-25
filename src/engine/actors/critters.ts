@@ -7,9 +7,9 @@ import type { N } from '../nodes';
 import { BIRD_BONES, BIRD_POSE, PAW_BONES, PAW_POSE } from './animalPoses';
 import { loadBeasts } from './beastAssets';
 import type { ContactShadows } from './contact';
-import type { View } from './fleet';
 import { peltMaterial, peltTextures } from './pelt';
 import { Costume, RigPool } from './rigPool';
+import type { View } from './view';
 
 /** Motion channels of a cat or dog; see PAW_POSE. */
 export const Paw = { place: 0, gait: 1, look: 2, pose: 3, mood: 4 } as const;
