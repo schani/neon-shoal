@@ -171,9 +171,11 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, P: vec3f, N: vec3f
     // Down and stray fibres stand out against a lamp behind them.
     let behind = 0.4 + 2.6 * pow(clamp(-dot(V, to), 0.0, 1.0), 2.0); let down = max(bodyDown(soft), max(hair * 0.4, select(0.0, 0.12, skin)));
     spec += hue * (paint * 0.5 + 0.03) * (edge * behind * clamp((nr + 0.5) / 1.5, 0.0, 1.0) * down * pure * seem);
-    // Skin without any flesh is an eye. Its cornea stands out of the ball towards whoever it looks at, so lamps at the side show in it too.
+    // Skin without any flesh is an eye. Its cornea, a smaller ball in front, mirrors the lamp; on set that is placed so that it shows below the lid.
     if (skin && kind.y < 0.1) {
-      let off = acos(clamp(dot(N, normalize(normalize(key + V) + 0.7 * V)), -1.0, 1.0)); let least = 1.2 * z * grain / ${EYEBALL};
+      let up = matter.w * 2.0 - 1.0; let round = tilt * 2.0 * LAMP_PI; let level = sqrt(max(1.0 - up * up, 0.0)); let gaze = vec3f(sin(round) * level, up, cos(round) * level);
+      let bright = normalize(normalize(key + V) + 0.7 * gaze); var aside = bright - gaze * dot(bright, gaze); aside *= min(1.0, 0.36 / max(length(aside), 1e-4)); aside.y = min(aside.y, 0.22);
+      let off = acos(clamp(dot(N, normalize(gaze + aside)), -1.0, 1.0)); let least = 1.2 * z * grain / ${EYEBALL};
       spec += hue * (${CATCH.toFixed(1)} * pure * smoothstep(1.0, 0.6, off / clamp(least, 0.12, 0.5)));
     }
   }

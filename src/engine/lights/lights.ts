@@ -53,7 +53,7 @@ export interface Body {
   flesh: N;
   /** 1 where the surface is hair: highlights stretch across the strands. */
   strand: N;
-  /** World direction of the hairs. */
+  /** World direction of the hairs, or of what an eye looks at. */
   along: N;
 }
 
