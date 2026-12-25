@@ -27,13 +27,13 @@ export class GrassPatch {
   private readonly geometry = new InstancedBufferGeometry();
   private readonly total: number;
 
-  /** `tufts`: x, y, z, height in metres; `looks`: yaw, dryness 0..1, seed, flower colour (0 none, else 1 + index). */
+  /** `tufts`: x, y, z, height in metres; `looks`: yaw, dryness 0..1, seed. */
   constructor(material: MeshStandardNodeMaterial, tufts: Float32Array, looks: Float32Array, centre: Vector3, radius: number) {
     const t = tuft();
     this.geometry.setAttribute('position', t.position);
     this.geometry.setIndex(t.index);
     this.geometry.setAttribute('place', new InstancedBufferAttribute(tufts, 4));
-    this.geometry.setAttribute('look', new InstancedBufferAttribute(looks, 4));
+    this.geometry.setAttribute('look', new InstancedBufferAttribute(looks, 3));
     this.geometry.boundingSphere = new Sphere(centre, radius);
     this.total = tufts.length / 4;
     this.geometry.instanceCount = this.total;
@@ -67,13 +67,12 @@ export class Grass {
     m.roughness = 0.72;
     const feet: N = (uniformArray as N)(this.feet, 'vec4');
     const place: N = attribute('place', 'vec4');
-    const look: N = attribute('look', 'vec4');
+    const look: N = attribute('look', 'vec3');
     const shape: N = attribute('position', 'vec3');
     const up: N = varying(shape.y);
     const side: N = varying(shape.x);
     const seed: N = varying(look.z);
     const dry: N = varying(look.y);
-    const petal: N = varying(look.w);
     const lean = F(() => {
       const b: N = shape.z;
       const r1: N = b.mul(0.618).add(look.z.mul(17)).fract();
@@ -102,7 +101,7 @@ export class Grass {
       const h: N = tall.mul(crush);
       const arc: N = bow.mul(t.mul(t)).mul(h);
       const drop: N = bow.dot(bow).mul(t.mul(t)).mul(0.42).min(0.8);
-      const width: N = float(0.0125).add(r1.mul(0.006)).mul(dist.mul(0.085).add(1).min(9)).mul(place.w.mul(0.9).add(0.6));
+      const width: N = float(0.0042).add(r1.mul(0.0035)).mul(dist.mul(0.16).add(1).min(22)).mul(place.w.mul(0.9).add(0.6));
       return root.add(across.mul(shape.x).mul(width)).add(arc).add(vec3(0, h.mul(t).mul(drop.oneMinus()), 0));
     });
     m.positionNode = lean();
@@ -118,14 +117,9 @@ export class Grass {
     m.normalNode = (cameraViewMatrix as N).transformDirection(normal);
     const albedo: N = F(() => {
       const drift: N = tile(noise, positionWorld.xz.mul(0.045)).g;
-      const lush: N = mix(vec3(0.07, 0.27, 0.06), vec3(0.19, 0.42, 0.075), smoothstep(0.35, 0.65, drift));
-      const hue: N = mix(lush, vec3(0.38, 0.4, 0.12), dry.mul(0.6));
-      const root: N = hue.mul(0.4);
-      const tip: N = hue.mul(1.55).add(vec3(0.03, 0.035, 0));
-      const base: N = mix(root, tip, up.pow(1.3)).mul(seed.mul(0.35).add(0.82));
-      const palette: N = mix(vec3(0.95, 0.42, 0.62), vec3(0.95, 0.75, 0.3), petal.sub(1).clamp(0, 1));
-      const bloom: N = mix(palette, vec3(0.62, 0.55, 0.98), petal.sub(2).clamp(0, 1));
-      return petal.greaterThan(0.5).select(mix(base, bloom, smoothstep(0.7, 0.84, up)), base);
+      const lush: N = mix(vec3(0.026, 0.047, 0.013), vec3(0.058, 0.076, 0.022), smoothstep(0.35, 0.65, drift));
+      const hue: N = mix(lush, vec3(0.16, 0.125, 0.058), dry.mul(0.75));
+      return mix(hue.mul(0.35), hue.mul(1.5), up.pow(1.3)).mul(seed.mul(0.5).add(0.75));
     })().toVar();
     m.colorNode = albedo;
     m.emissiveNode = F(() => {
@@ -135,9 +129,7 @@ export class Grass {
       const behind: N = gi.irradiance(positionWorld.add(vec3(0, 0.25, 0)), v).mul(0.45).mul(up);
       const ambient: N = gi.irradiance(positionWorld.add(vec3(0, 0.2, 0)), vec3(0, 1, 0)).mul(up.mul(0.7).add(0.3));
       const lamps = gi.lamps.shade({ position: positionWorld, normal, view: v.negate(), rough: float(0.55), f0: vec3(0.04), soft: float(0.7), open: up });
-      // Under coloured lamps the lawn keeps a breath of its own green.
-      const own: N = vec3(0.02, 0.085, 0.05).mul(up.mul(up)).mul(seed.mul(0.6).add(0.5)).mul(G.night);
-      return albedo.mul(ambient.add(behind).add(lamps.diffuse).add(lamps.through).add(G.sunColor.mul(through).mul(0.35))).mul(vec3(1.02, 1.05, 0.85)).add(own.mul(0.6)).add(lamps.specular.mul(up));
+      return albedo.mul(ambient.add(behind).add(lamps.diffuse).add(lamps.through).add(G.sunColor.mul(through).mul(0.35))).add(lamps.specular.mul(up));
     })();
   }
 

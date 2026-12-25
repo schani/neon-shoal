@@ -220,7 +220,7 @@ function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: n
   const seed = open ? 0.75 + 0.25 * r(13) : 0.1;
   const end = Math.min(b, g1);
   const from = Math.max(a, g0);
-  hole(from, end, 0.48, 2.45, 0.16, (q) => {
+  if (end - from > 0.3) hole(from, end, 0.48, 2.45, 0.16, (q) => {
     w.stream('core').surface(Mat.shopWindow, k.steel, { seed, wear: 0.7 });
     sheetAlong(w, q, 0.48, 2.45, -0.14);
     frame(w, k, q, 0.48, 2.45, -0.14, 0.06);
