@@ -4,6 +4,7 @@
  *   source   Poly Haven id, or 'code' for models built in models.mjs
  *   parts    regular expression over the glTF node names; default all
  *   drop     regular expression over material names to leave out
+ *   move     [expression over node names, x y z] for parts that the scan sets apart
  *   turn     Euler degrees applied before the origin is set: [x, y, z]
  *   scale    factor on the real size
  *   bend     for elbows: width and depth of the straight piece, in place of turn and origin
@@ -83,7 +84,7 @@ p('shutter_wide_graffiti', 'wall', 'opening', 'Same, sprayed', 'rollershutter_wi
 p('shutter_window', 'wall', 'opening', 'Narrow roller shutter', 'rollershutter_window_03', { parts: /03$/, tex: 1024, tris: 560, paint: 1 });
 p('shutter_window_graffiti', 'wall', 'opening', 'Same, sprayed', 'rollershutter_window_03', { parts: /graffiti/, tex: 1024, tris: 560 });
 const FE = 'modular_fire_escape';
-p('fire_escape_landing', 'wall', 'stairs', 'Balcony of a fire escape with railing; y is its floor', FE, { parts: /railing_middle|platform_middle/, scale: 0.85, tex: 1024, origin: [0, 4.12, -0.77] });
+p('fire_escape_landing', 'wall', 'stairs', 'Balcony of a fire escape with railing; y is its floor', FE, { parts: /railing_middle|platform_middle/, move: [/railing/, [0, -1, 0]], scale: 0.85, tex: 1024, origin: [0, 4.12, -0.77] });
 p('fire_escape_stairs', 'wall', 'stairs', 'Flight joining two landings one floor (3.4 m) apart; y is the lower floor', FE, { parts: /stairs/, scale: 0.85, tex: 1024, origin: [0, -0.9, -0.77] });
 p('fire_escape_ladder', 'wall', 'stairs', 'Drop ladder', FE, { parts: /ladder/, scale: 0.85, tex: 1024 });
 p('ladder', 'floor', 'stairs', 'Aluminium ladder, upright', 'ladder_sectioned_01', { tris: 5000 });

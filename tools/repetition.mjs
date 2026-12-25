@@ -50,7 +50,7 @@ await server.listen();
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal'] });
 let failed = false;
 try {
-  const page = await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: 2200, height: 1000 } })).newPage();
   // Pointer lock would capture the real cursor, even from a headless browser.
   await page.addInitScript(() => (Element.prototype.requestPointerLock = () => Promise.reject(new DOMException('Not for scripts', 'NotAllowedError'))));
   page.on('pageerror', (e) => console.log('[pageerror]', e.message));
@@ -61,8 +61,8 @@ try {
   const shot = async () => (await page.screenshot({ timeout: 120_000 })).toString('base64');
   for (const name of wanted) {
     const t0 = Date.now();
-    const count = await page.evaluate((style) => window.meter.raise(window.__ns, style), DISTRICTS.indexOf(name));
-    for (let i = 0; i < count; i++) {
+    const views = await page.evaluate((style) => window.meter.raise(window.__ns, style), DISTRICTS.indexOf(name));
+    for (let i = 0; i < views.all; i++) {
       await page.evaluate((i) => window.meter.face(window.__ns, i), i);
       const png = await shot();
       await page.evaluate(([i, png]) => window.meter.straighten(window.__ns, i, png), [i, png]);
@@ -77,11 +77,11 @@ try {
     if (!sheets) continue;
     for (const [hour, light] of [[12, 'noon'], [22, 'night']])
       for (const turn of [0, 0.72]) {
-        const towers = await page.evaluate((hour) => window.meter.light(window.__ns, hour), hour);
-        for (let i = 0; i < towers; i++) {
+        await page.evaluate((hour) => window.meter.light(window.__ns, hour), hour);
+        for (let i = 0; i < views.towers; i++) {
           await page.evaluate(([i, turn]) => window.meter.face(window.__ns, i, turn), [i, turn]);
           const png = await shot();
-          await page.evaluate(([i, png, label]) => window.meter.crop(window.__ns, i, png, label), [i, png, `${light} ${turn}`]);
+          await page.evaluate(([png, row]) => window.meter.keep(png, row), [png, `${light} ${turn}`]);
         }
       }
     writeFileSync(join(out, `${name}-sheet.png`), Buffer.from(await page.evaluate(() => window.meter.contacts()), 'base64'));
