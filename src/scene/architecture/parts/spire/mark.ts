@@ -1,5 +1,7 @@
-import type { MeshWriter } from '../../../../engine';
+import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
+import { GLYPHS, glyphWidth } from '../common/glyphs';
+import type { Building } from '../common/variety';
 import { COOL, dark, lit, metal } from './look';
 import type { Front } from './shaft';
 
@@ -95,4 +97,34 @@ export function mark(w: MeshWriter, { d: { b }, k }: Front, x: number, y: number
       const [a, q] = [face[i]!, face[(i + 1) % 4]!];
       w.quad(at(a, z + 0.08), at(q, z + 0.08), at(q, front), at(a, front));
     }
+}
+
+const HEADS = ['VAL', 'ORI', 'TEN', 'NOR', 'CEL', 'HAD', 'ARC', 'MER', 'SOL', 'LUM', 'DYN', 'OCT', 'CYR', 'HEL', 'NAC', 'TOR', 'SYN', 'ALT', 'ERE', 'DEL', 'UNI', 'STR'];
+const TAILS = ['ON', 'IA', 'EX', 'ENT', 'IS', 'UM', 'ACE', 'OR', 'ADA', 'ICOR', 'YS', 'ANT', 'ARIS', 'OX', 'IDE', 'EON'];
+
+/** What the owner of a building trades as. */
+export const nameOf = (b: Building): string => HEADS[Math.floor(b.rnd(155) * HEADS.length)]! + TAILS[Math.floor(b.rnd(156) * TAILS.length)]!;
+
+/** The owner's name in steel letters `tall` metres high, centred on x with their feet at y and at most `most` wide, their faces at depth z. */
+export function word(w: MeshWriter, { d: { b } }: Front, x: number, y: number, tall: number, most: number, z: number): void {
+  const name = [...nameOf(b)];
+  const gap = 1.7 + 2.5 * b.rnd(157);
+  const length = name.reduce((sum, ch) => sum + glyphWidth(ch) + gap, -gap);
+  const u = Math.min(tall / 6, most / length);
+  const t = u * (0.36 + 0.3 * b.rnd(158));
+  let left = x - (length * u) / 2;
+  w.surface(Mat.steel, 0xb4b8ba, { wear: 0.3 });
+  for (const ch of name) {
+    for (const s of GLYPHS[ch]!)
+      for (let i = 0; i + 3 < s.length; i += 2) {
+        const [ax, ay, bx, by] = [left + s[i]! * u, y + s[i + 1]! * u, left + s[i + 2]! * u, y + s[i + 3]! * u];
+        const l = Math.hypot(bx - ax, by - ay);
+        const [dx, dy] = [((bx - ax) / l) * t, ((by - ay) / l) * t];
+        const [p, q, r, o] = [[ax - dx + dy, ay - dy - dx], [bx + dx + dy, by + dy - dx], [bx + dx - dy, by + dy + dx], [ax - dx - dy, ay - dy + dx]] as const;
+        const back = z - 0.035;
+        w.quad([...p, z], [...q, z], [...r, z], [...o, z]);
+        w.quad([...p, back], [...q, back], [...q, z], [...p, z]).quad([...r, back], [...o, back], [...o, z], [...r, z]);
+      }
+    left += (glyphWidth(ch) + gap) * u;
+  }
 }

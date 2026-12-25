@@ -300,10 +300,10 @@ function cyclone(w: MeshWriter, k: Look, c: RoomCtx, x: number, z: number): void
   for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) column(w, x + sx * 0.62, z + sz * 0.62, 0, 2.5, 0.06);
   w.push().translate(x, 0, z);
   w.surface(Mat.chippedPaint, 0x7b7f7a, { wear: 0.85 });
-  arc(w, Math.PI * 2, 0, [[0.7, 0.14], [2.3, r], [3.9, r], [3.98, r * 0.5], [3.98, 0.3], [4.6, 0.3]], 16);
-  zinc(w).cylinder(0, 4.6, 0, 4.62, 0.3, 0.3, 14, 'top').cylinder(0, 4.8, 0, 5.05, 0.5, 0.05, 14, 'both');
-  for (const y of [2.32, 3.8]) w.cylinder(0, y, 0, y + 0.06, r + 0.04, r + 0.04, 16, 'both');
-  w.tube([[0.3, 3.5, r - 0.25], [1.4, 3.5, r - 0.25], [1.75, 3.2, r - 0.25], [1.75, 0, r - 0.25]], 0.26, 10);
+  arc(w, Math.PI * 2, 0, [[0.7, 0.14], [2.3, r], [3.9, r], [3.98, r * 0.5], [3.98, 0.3], [4.6, 0.3]], 12);
+  zinc(w).cylinder(0, 4.6, 0, 4.62, 0.3, 0.3, 10, 'top').cylinder(0, 4.8, 0, 5.05, 0.5, 0.05, 10, 'both');
+  for (const y of [2.32, 3.8]) w.cylinder(0, y, 0, y + 0.06, r + 0.04, r + 0.04, 12, 'both');
+  w.tube([[0.3, 3.5, r - 0.25], [1.4, 3.5, r - 0.25], [1.75, 3.2, r - 0.25], [1.75, 0, r - 0.25]], 0.26, 8);
   w.pop();
   if (c.crnd(113) < 0.35) w.anchor('steam', x, 5, z, 0.8, 0xd8d4cc);
 }

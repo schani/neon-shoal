@@ -599,6 +599,10 @@ export class Throng {
       const round = (oz * ux - ox * uz > 0 ? 1 : -1) * Math.min(1, deep * 3) * want * 0.7;
       gx += (ox * deep * 4 + oz * round) / d;
       gz += (oz * deep * 4 - ox * round) / d;
+      if (deep > 0.3) {
+        x += (ox / d) * (deep - 0.3);
+        z += (oz / d) * (deep - 0.3);
+      }
     }
     if (state[i] !== State.leave)
       for (let e = s * 4; e < s * 4 + 4; e++) {
