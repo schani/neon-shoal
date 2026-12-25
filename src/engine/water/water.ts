@@ -36,6 +36,7 @@ import { hash22, tile } from '../sky/noise';
 import { cityGlow } from '../sky/radiance';
 import type { Sky } from '../sky/sky';
 import { SKY } from '../sky/skyState';
+import { flotsam } from './flotsam';
 import { foamOn } from './foam';
 import { glitter } from './glints';
 import { plankton } from './plankton';
@@ -147,7 +148,7 @@ export class Water {
       const daylight: N = G.sunColor.mul(sunUp).mul(cloudy).mul(1 / Math.PI).toVar();
       const clear: N = smoothstep(15, 0, d.add(tile(noise, P.xz.div(83)).r.sub(0.5).mul(5))).toVar();
       const crest: N = surface.z.max(0).mul(0.3).add(dot(slope, V.xz).mul(-1.4)).clamp(-0.3, 1);
-      const body: N = daylight.add(mix(skyFill, neon, 0.7)).mul(mix(vec3(0.0085, 0.0165, 0.0145), vec3(0.017, 0.031, 0.025), clear.mul(G.night.mul(-0.6).add(1)))).mul(crest.add(1)).toVar();
+      const body: N = daylight.add(mix(skyFill, neon, 0.7)).mul(mix(vec3(0.0075, 0.0118, 0.0112), vec3(0.0092, 0.0112, 0.0085), clear)).mul(crest.add(1)).toVar();
 
       // Look through the surface at whatever was drawn below it.
       const ownZ: N = positionView.z.toVar();
@@ -168,7 +169,7 @@ export class Water {
       const path: N = ratio.sub(1).mul(away).min(400).toVar();
       const bed: N = cameraPosition.sub(toEye.mul(ratio)).toVar();
       const drop: N = bed.y.negate().max(0).toVar();
-      const murk: N = mix(vec3(0.165, 0.12, 0.18), vec3(0.27, 0.18, 0.25), clear);
+      const murk: N = mix(vec3(0.165, 0.12, 0.18), vec3(0.42, 0.37, 0.48), clear);
       const seen: N = exp(murk.mul(path.add(drop.mul(0.5))).negate()).toVar();
 
       // Light focused by the waves dances over the floor and the quay walls.
@@ -201,7 +202,8 @@ export class Water {
       const lean: N = V.xz.div(flat).mul(spread.mul(smoothstep(0.5, 0.05, V.y)).mul(0.9));
       const R: N = reflect(V.negate(), vec3(lean.x.sub(slope.x), 1, lean.y.sub(slope.y)).normalize()).toVar();
       R.y.assign(R.y.abs().max(0.015));
-      const skyLevel: N = spread.mul(26).add(1).log2().add(2.6).clamp(0, 6);
+      // Seen from above, a wave mirrors a wide patch of sky.
+      const skyLevel: N = spread.mul(26).add(1).log2().add(smoothstep(0.06, 0.4, V.y).mul(2.2)).add(2.6).clamp(0, 6.5);
       // The lights across the bay lie on the water in columns when seen from low down; from above the crests would chop them into dashes.
       const above: N = sky.reflection(R.normalize(), skyLevel, smoothstep(0.17, 0.04, V.y)).toVar();
       const city: N = vec4(0).toVar();
@@ -237,8 +239,9 @@ export class Water {
       // The picture below already carries the air in front of it; everything the surface adds still needs its share.
       const haze: N = this.fog.transparent(vec3(0), P).toVar();
       const air: N = this.fog.transparent(vec3(1), P).sub(haze).toVar();
-      const lid: N = fresnel.oneMinus().mul(foam.mul(-0.8).add(1)).toVar();
-      const color: N = mix(under.mul(fresnel.oneMinus()).add(mirrored), foamLight, foam.mul(0.8)).toVar();
+      const waste: N = flotsam(noise, P.xz, slope, d, pixel).toVar();
+      const lid: N = fresnel.oneMinus().mul(foam.mul(-0.8).add(1)).mul(waste.a.oneMinus()).toVar();
+      const color: N = mix(mix(under.mul(fresnel.oneMinus()).add(mirrored), foamLight.mul(waste.rgb), waste.a), foamLight, foam.mul(0.8)).toVar();
       // The disc as it stands in the sky, dimmed by the cloud in front of it.
       const lamp: N = SKY.sunPos.y.greaterThan(-0.01).select(SKY.sunPos, SKY.moonPos).toVar();
       const bare: N = sky.clouds.sample(lamp, 3).a.min(1).oneMinus().toVar();
