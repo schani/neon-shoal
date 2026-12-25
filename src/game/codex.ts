@@ -22,7 +22,7 @@ export const CODEX: Record<FormationKind, Lore> = {
   lagoon: {
     name: 'Lagoon',
     hint: 'The sea behaves differently when it can’t find the way out.',
-    text: 'Cut off from the open water, the pool went still and began to glow. The koi are holograms. The lotus is not.',
+    text: 'Cut off from the open water, the pool went still. Somebody sank a few lamps in it, and the carp have opinions about that.',
   },
   arch: {
     name: 'Lantern Arch',
@@ -42,7 +42,7 @@ export const CODEX: Record<FormationKind, Lore> = {
   crown: {
     name: 'Crown',
     hint: 'One tower, unmistakably above its neighbours.',
-    text: 'The tallest thing around, and it knows. Mast, strobes and a halo that ships steer by.',
+    text: 'The tallest thing around, and it knows. A mast, its stays and the red lights that pilots steer by.',
   },
   relay: {
     name: 'Relay',

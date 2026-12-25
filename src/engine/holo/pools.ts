@@ -14,7 +14,7 @@ const F = Fn as N;
 const MARCH = 22;
 
 export type Pool =
-  /** Water of its own over whatever lies below it: convex patch, world xz corners in the winding of a grid cell. */
+  /** Water of its own over whatever lies below it: patch seen whole from its middle, world xz corners in the winding of a grid cell. */
   | { kind: 'water'; corners: ArrayLike<number>; y: number; /** 0 clear as a bath → 1 dark as a garden pond. */ murk: number; /** xz metres per second. */ flow?: readonly [number, number] }
   /** Sheet of falling water, corners given top edge first. */
   | { kind: 'fall'; corners: ArrayLike<number>; ys: readonly number[] }
@@ -60,7 +60,12 @@ export class Pools {
         a: p.kind === 'fall' ? [i < 2 ? 1 : 0, i === 1 || i === 2 ? 1 : 0, 0, 0] : [p.flow?.[0] ?? 0, p.flow?.[1] ?? 0, p.murk, 0],
         b: [0, 0, 0],
       }));
-      (p.kind === 'fall' ? fall : water).push(ring);
+      if (p.kind === 'fall') fall.push(ring);
+      else {
+        // Fanned from the middle, so that a bank may bend in a little.
+        const mean = (i: number): number => ring.reduce((sum, c) => sum + c.at[i]!, 0) / n;
+        water.push([{ ...ring[0]!, at: [mean(0), p.y, mean(2)] }, ...ring, ring[0]!]);
+      }
     }
     fill(this.water, water);
     fill(this.fall, fall);

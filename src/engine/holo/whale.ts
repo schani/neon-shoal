@@ -141,7 +141,7 @@ export class Whale {
       presence: this.presence.mul(smoothstep(0, 0.15, this.presence.mul(1.2).sub(skin.z))),
       softness: 2.5,
     };
-    this.mesh = new Mesh(geometry(), hologram(fog, noise, { ...look, position: F(() => bend(0).p)(), gain: 1.1 }));
+    this.mesh = new Mesh(geometry(), hologram(fog, noise, { ...look, position: F(() => bend(0).p)(), gain: 0.24 }));
     const aura = new Mesh(geometry(), hologram(fog, noise, { ...look, position: F(() => bend(0.035).p)(), aura: true }));
     aura.name = 'holo:aura';
     this.mesh.name = 'holo:whale';

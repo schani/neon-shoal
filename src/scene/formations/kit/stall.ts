@@ -95,8 +95,8 @@ function kitchen(s: Stage, pick: Pick): void {
   w.prop('bottle_dark', 0.52, TOP + 0.012, DEEP - 0.55).prop('bottle_green', 0.5, TOP + 0.012, DEEP - 0.42);
   w.anchor('steam', -0.55, TOP + 0.85, DEEP - 0.36, 0.7, 0xf4ece0).anchor('steam', -0.1, TOP + 0.4, DEEP - 0.4, 0.5, 0xf4ece0).anchor('smoke', HALF - 0.38, 1.05, DEEP - 0.42, 0.45, 0xd8ccbc);
   w.light('point', HALF - 0.38, 0.62, DEEP - 0.25, { color: 0x6a9cff, power: 14, w: 0.3, mode: 2, range: 2.5 });
-  bareBulb(w, -0.45, 2.42, 0.42, 0.52, 260);
-  bareBulb(w, 0.75, 2.34, 0.55, 0.42, 130);
+  bareBulb(w, -0.4, 2.36, DEEP - 0.5, 0.42, 300);
+  bareBulb(w, 0.8, 2.3, DEEP - 0.35, 0.36, 170);
   // Low table and stools out on the pavement.
   w.prop('table_round', -0.55, 0, DEEP + 1.35, { scale: 0.86, wear: 0.8 }).prop('bowl_noodle', -0.62, 0.645, DEEP + 1.28).prop('bottle_dark', -0.42, 0.645, DEEP + 1.45, { scale: 0.8 });
   for (const [x, z, turn] of [[-1.15, 1.35, Math.PI / 2], [-0.55, 1.98, Math.PI]] as const) {
@@ -124,8 +124,8 @@ function produce(s: Stage, pick: Pick): void {
       if (row) w.prop('crate_plastic_red', x, 0, DEEP + 0.22, { yaw: Math.PI / 2, wear: 0.8, scale: 0.9 });
     }
   w.prop('basket', 0.05, TOP + 0.33, DEEP - 0.62, { yaw: 0.4 });
-  bareBulb(w, -0.72, 2.36, DEEP - 0.35, 0.62, 170);
-  bareBulb(w, 0.7, 2.36, DEEP - 0.4, 0.5, 170);
+  bareBulb(w, -0.72, 2.32, DEEP - 0.2, 0.5, 260);
+  bareBulb(w, 0.7, 2.32, DEEP - 0.25, 0.4, 260);
   buyers(s, [[-0.65, 0.95], [0.6, 1.05]]);
 }
 
@@ -153,7 +153,8 @@ function fish(s: Stage, pick: Pick): void {
       w.tri(q, q + n + 2, q + n + 1);
     }
     // Fish side by side, heads to the street.
-    for (let k = 0; k < 5; k++) fishBody(s, -0.22 + k * 0.11 + (pick(k + i * 5) - 0.5) * 0.02, 0.205, 0, 0.3 + 0.05 * pick(k + 60), (pick(k + i * 7) - 0.5) * 0.3, pick(i + 70) > 0.5 ? 0xb0654c : 0x7d8c92);
+    const lie = (pick(i + 75) - 0.5) * 2.2;
+    for (let k = 0; k < 4; k++) fishBody(s, -0.18 + k * 0.12 + (pick(k + i * 5) - 0.5) * 0.04, 0.2 + 0.012 * (k % 2), (pick(k + i * 3) - 0.5) * 0.06, 0.27 + 0.07 * pick(k + 60), lie + (pick(k + i * 7) - 0.5) * 0.5, pick(i + 70) > 0.6 ? 0xb88674 : 0xa9b2b2);
     w.pop();
   }
   w.prop('bucket', HALF - 0.3, 0, DEEP + 0.3, { yaw: 1 }).prop('styrofoam_box', -HALF + 0.3, 0, DEEP + 0.32, { yaw: 0.2 }).prop('styrofoam_box', -HALF + 0.34, 0.32, DEEP + 0.3, { yaw: 0.35 });
@@ -203,7 +204,7 @@ function tea(s: Stage, pick: Pick): void {
   w.prop('teapot', -0.7, TOP + 0.004, DEEP - 0.35, { scale: 1.3, yaw: 0.6 }).prop('pot_brass', 0.55, TOP + 0.004, DEEP - 0.45).prop('cash_register', 0.98, TOP + 0.004, DEEP - 0.4, { scale: 0.62, wear: 0.6 });
   for (let i = 0; i < 6; i++) w.prop('teacup', -0.4 + (i % 3) * 0.13, TOP + 0.004, DEEP - 0.42 + Math.floor(i / 3) * 0.15, { yaw: i });
   w.anchor('steam', 0.55, TOP + 0.35, DEEP - 0.45, 0.35, 0xf4ece0);
-  bareBulb(w, 0.1, 2.36, 0.62, 0.45, 240);
+  bareBulb(w, 0.1, 2.34, DEEP - 0.4, 0.4, 290);
   for (const x of [-0.75, 0.05]) {
     w.prop('stool_plastic', x, 0, DEEP + 0.42, { wear: 0.7, tint: 0x8a9a8c });
     s.spot('seat', x, 0.45, DEEP + 0.42, 0.35, Math.PI);

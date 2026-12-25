@@ -6,6 +6,7 @@ import { bulb, downlight, FLUORESCENT, TUNGSTEN } from '../../architecture/parts
 import { floorDecal } from '../../architecture/parts/common/rooftop';
 import { cableRun } from '../../architecture/parts/common/services';
 import { bladeSign } from '../../architecture/parts/common/signage';
+import { StreetPlan } from '../../architecture/streetPlan';
 import { bareBulb } from '../kit/cabin';
 import { bulbString } from '../kit/lamps';
 import { bar, type V3 } from '../kit/shapes';
@@ -50,8 +51,6 @@ export const nightmarket: Builder = (s) => {
       w.push().translate(x, 0, 0.28);
       stall(s, s.rnd(c, k + 44), n++);
       w.pop();
-      // Water runs off the canvas and stands before the counter.
-      floorDecal(w, 'puddle', x + 0.2, 2.35, 3, 1.3, 0.004, { seed: s.rnd(c, k + 45) });
       floorDecal(w, 'grime', x, 0.9, 2.6, 1.6, 0.002, { seed: s.rnd(c, k + 46) });
     }
     for (let k = 0; k < 4; k++) {
@@ -99,6 +98,18 @@ export const nightmarket: Builder = (s) => {
     lines++;
   }
 
+  // Shared tables where four cells meet, out of everyone's way.
+  const inside = new Set(f.cells);
+  const middles = new Set(f.cells.flatMap((c) => [0, 1, 2, 3].map((k) => grid.quads[c * 4 + k]!)).filter((v) => grid.vertCells[v]!.length > 2 && grid.vertCells[v]!.every((c) => inside.has(c))));
+  for (const v of middles) {
+    const [x, z] = [grid.verts[v * 2]!, grid.verts[v * 2 + 1]!];
+    if (stalls.some(([a, b]) => Math.hypot(a - x, b - z) < 3.4) || s.rnd(v, 70) < 0.12) continue;
+    s.beat(0.35 + 0.05 * (v % 6), x, DECK_Y, z);
+    w.frame(x, DECK_Y - 0.03, z, Math.cos(v), Math.sin(v));
+    tables(s, s.rnd(v, 71));
+  }
+  w.frame(0, 0, 0);
+
   // What a market leaves in its lanes.
   const litter: readonly PropName[] = ['bicycle', 'hand_truck', 'crate_plastic_yellow', 'trash_can', 'scooter', 'cardboard_flat', 'wet_floor_sign', 'umbrella'];
   f.cells.forEach((c, i) => {
@@ -114,6 +125,31 @@ export const nightmarket: Builder = (s) => {
   });
   w.frame(0, 0, 0);
 };
+
+/** Two tables pushed together under a bulb on a pole, stools and what was eaten. */
+function tables(s: Stage, seed: number): void {
+  const { w } = s;
+  const pick = (k: number): number => (seed * (7.7 + k * 1.9) + k * 0.413) % 1;
+  for (const [i, x] of [-0.52, 0.5].entries()) {
+    w.prop('table_round', x, 0, (pick(i) - 0.5) * 0.3, { scale: 0.9, wear: 0.8, seed: pick(i + 2), yaw: pick(i + 4) * 6 });
+    for (let j = 0; j < 4; j++) {
+      const a = (i ? -0.9 : 2.2) + j * 0.9 - 0.4;
+      const [px, pz] = [x + Math.cos(a) * 0.24, (pick(i) - 0.5) * 0.3 + Math.sin(a) * 0.24];
+      if (pick(j + i * 4 + 10) < 0.75) w.prop(j === 1 ? 'bottle_green' : j === 2 ? 'teacup' : 'bowl_noodle', px, 0.675, pz, { yaw: j });
+    }
+  }
+  const seats = [[-1.3, 0.1, Math.PI / 2], [-0.55, 0.92, Math.PI], [0.55, 0.95, Math.PI], [1.3, -0.1, -Math.PI / 2], [0.5, -0.95, 0], [-0.5, -0.92, 0]] as const;
+  seats.forEach(([x, z, turn], i) => {
+    if (pick(i + 30) < 0.2) return;
+    w.prop(i % 3 ? 'stool_plastic' : 'crate_plastic_red', x, 0, z, { tint: i % 3 ? [0xa8685a, 0x6f8a98, 0x8a9a8c][Math.floor(pick(40) * 3)]! : 0xffffff, wear: 0.8, yaw: turn + (pick(i + 50) - 0.5) * 0.5 });
+    s.spot('seat', x, i % 3 ? 0.45 : 0.3, z, 0.4, turn);
+  });
+  // The pole stands in a tin of cement.
+  w.stream('detail').surface(Mat.rust, 0xffffff, { wear: 0.8 }).cylinder(0, -0.02, 0.62, 0.3, 0.17, 0.17, 12, 'top');
+  w.surface(Mat.galvanised, 0x9a968c, { wear: 0.8 }).tube([[0, 0, 0.62], [0, 2.35, 0.62], [0, 2.42, 0.5], [0, 2.4, 0.15]], 0.019, 7);
+  bareBulb(w, 0, 2.4, 0.16, 0.34, 170);
+  if (seed > 0.5) w.prop('parasol', 0.05, 0, 0.3, { tint: 0xb8b0a0, wear: 0.9, seed });
+}
 
 export const arch: Builder = (s) => {
   const { w, formation: f } = s;
@@ -332,7 +368,9 @@ function drain(s: Stage, x: number, seed: number): void {
   w.stream('detail').surface(Mat.rust, 0xffffff, { wear: 0.9 }).tube([[x, 4.6, WALL + 0.12], [x, 0.62, WALL + 0.12], [x, 0.46, WALL + 0.17], [x, 0.4, WALL + 0.36]], 0.07, 9);
   for (const y of [1.2, 2.7, 4.2]) w.box(x - 0.09, y, WALL, x + 0.09, y + 0.05, WALL + 0.2, 'k');
   w.decal('rust', x - 0.2, 0, x + 0.25, 1.6, WALL + 0.012, { seed }).decal('moss', x - 0.6, 0, x + 0.5, 0.8, WALL + 0.012, { seed });
-  floorDecal(w, 'puddle', x, 0.5, 2.6, 2, 0.004, { seed });
+  const [gx, , gz] = w.point(x, 0, 0.6);
+  const low = new StreetPlan(s.town, () => false, s.town.grid.cellAt(gx, gz)).height(gx, gz);
+  floorDecal(w, 'puddle', x, 0.5, 2.2, 1.4, low + 0.012, { seed });
   const at = (dx: number, dz: number): [number, number] => {
     const [px, , pz] = w.point(x + dx, 0, WALL + dz);
     return [px, pz];
@@ -343,7 +381,8 @@ function drain(s: Stage, x: number, seed: number): void {
 /** Subway grating that breathes steam into the sign light, a work lamp under it. */
 function grating(s: Stage, x: number, z: number, seed: number): void {
   const { w } = s;
-  w.push().translate(x, 0.012, z).rotate('y', (seed - 0.5) * 0.3);
+  const [gx, , gz] = w.point(x, 0, z);
+  w.push().translate(x, new StreetPlan(s.town, () => false, s.town.grid.cellAt(gx, gz)).height(gx, gz) + 0.012, z).rotate('y', (seed - 0.5) * 0.3);
   w.stream('core').surface(Mat.darkMetal, 0x2a2a28, { wear: 0.9 }).box(-0.95, 0, -0.42, 0.95, 0.006, 0.42, 'b');
   w.stream('detail').surface(Mat.galvanised, 0x7d7a72, { wear: 0.9 });
   for (const e of [-0.42, 0.4]) w.box(-0.97, 0, e, 0.97, 0.028, e + 0.03, 'b');

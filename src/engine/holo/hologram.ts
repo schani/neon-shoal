@@ -65,7 +65,7 @@ export function hologram(fog: Fog, noise: StorageTexture, o: HologramOptions): M
     // Lost data: whole blocks of the picture dim, a few go out.
     const cell: N = o.skin.mul(vec2(26, 9)).floor();
     const tick: N = G.time.mul(1.6).add(hash21(cell).mul(9)).floor();
-    const lost: N = smoothstep(0.86, 0.98, hash21(cell.add(tick.mod(61).mul(3.7)))).mul(0.8).oneMinus();
+    const lost: N = smoothstep(0.88, 1, hash21(cell.add(tick.mod(61).mul(3.7)))).mul(0.55).oneMinus();
     const gone: N = band(p.y).greaterThan(0.93).select(float(0.35), float(1));
     const roll: N = smoothstep(0.12, 0, p.y.mul(0.06).sub(G.time.mul(0.11)).fract()).mul(0.45).add(1);
     const thick: N = through.pow(1.35).toVar();

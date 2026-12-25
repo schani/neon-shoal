@@ -5,6 +5,7 @@ import { bulb, downlight, SODIUM, TUNGSTEN } from '../../architecture/parts/comm
 import { floorDecal } from '../../architecture/parts/common/rooftop';
 import { block } from '../../architecture/parts/common/shapes';
 import { bank, Beds, curve, Ground, type Pond, POND_LEVEL, type Track } from '../kit/garden';
+import { lilies } from '../kit/harbour';
 import { paperWall, stoneLantern } from '../kit/lamps';
 import { flagstone, lathe } from '../kit/shapes';
 import { corners, openPoints, Region } from '../region';
@@ -74,6 +75,8 @@ function pondWater(s: Stage, region: Region, p: Pond, fish: number, size: readon
   });
   s.pools.push({ kind: 'water', corners: rim.flat(), y, murk: 0.85 });
   s.lives.push({ kind: 'koi', cells: region.cells, round: { x: p.x, z: p.z, r: p.r * 0.8 }, count: fish, size, y: [y - 0.15, y - 0.08] });
+  const a = p.seed * 6.28;
+  if (p.r > 1.6) lilies(s, p.x + Math.cos(a) * p.r * 0.45, y + 0.012, p.z + Math.sin(a) * p.r * 0.45, p.seed, p.r * 0.32);
   s.w.frame(p.x, y, p.z);
   s.spot('pool', 0, 0, 0, p.r);
 }
@@ -221,7 +224,7 @@ export const courtyard: Builder = (s) => {
 
   s.beat(0.65, f.x, DECK_Y, f.z);
   if (pond) beds.shore(pond, ['grass_tall', 'fern', 'anthurium_small']);
-  beds.plant(1, ['shrub', 'pachira', 'fern_large', 'shrub_dry', 'fern_large'], ['fern_large', 'fern', 'anthurium', 'fern', 'calathea'], ['grass_clump', 'fern', 'weeds', 'grass_clump']);
+  beds.plant(1.5, ['shrub', 'pachira', 'fern_large', 'shrub_dry', 'fern_large'], ['fern_large', 'fern', 'anthurium', 'fern', 'calathea'], ['grass_clump', 'fern', 'weeds', 'grass_clump']);
   w.frame(0, 0, 0);
 };
 
@@ -330,7 +333,7 @@ export const commons: Builder = (s) => {
   // Old trees stand at the edges and where cells meet, a crown's width apart.
   const trees: { x: number; z: number; r: number }[] = [];
   for (const p of openPoints(region).sort((a, b) => Math.abs(a.clear - 3.2) - Math.abs(b.clear - 3.2) || a.x - b.x)) {
-    if (trees.length >= 2 + region.area / 70) break;
+    if (trees.length >= 2 + region.area / 120) break;
     if (p.clear < WALK + 1 || !beds.free(p.x, p.z, 0.5, 0.5)) continue;
     const q = s.rnd(p.cell, Math.round(p.x * 7) + 11);
     const big = p.clear > 2.8;

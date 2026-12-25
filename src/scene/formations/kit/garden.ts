@@ -2,7 +2,7 @@ import { Mat, type MatId, type PropName } from '../../../engine';
 import { DECK_Y } from '../../../model';
 import type { Region } from '../region';
 import type { Stage } from '../stage';
-import { flagstone } from './shapes';
+import { flagstone, type V3 } from './shapes';
 
 /** Metres between terrain vertices, about. */
 const GRAIN = 0.38;
@@ -71,7 +71,7 @@ export class Ground {
     const back = smooth(0, 0.55, edge) * smooth(3.1, 0.7, edge);
     let h = 0.05 + 0.07 * smooth(0, 0.5, edge) + (0.55 + 0.45 * swell(x, z)) * this.mound * back + 0.025 * swell(x * 2.3, z * 2.1);
     const off = this.offPond(x, z);
-    if (off < 1.6) h = off > 0 ? h + (POND_LEVEL + 0.06 - Math.min(h, POND_LEVEL)) * smooth(1.6, 0.12, off) : POND_LEVEL + 0.06 - 0.33 * smooth(0.06, -0.75, off);
+    if (off < 1.6) h = off > 0 ? h + (POND_LEVEL + 0.06 - Math.min(h, POND_LEVEL)) * smooth(1.6, 0.12, off) : POND_LEVEL + 0.05 - 0.32 * smooth(0.08, -0.5, off);
     return 0.035 + (h - 0.035) * smooth(-0.12, 0.55, this.offPath(x, z));
   }
 
@@ -85,26 +85,61 @@ export class Ground {
       const span = Math.max(Math.hypot(p(1, 0) - p(0, 0), p(1, 1) - p(0, 1)), Math.hypot(p(3, 0) - p(0, 0), p(3, 1) - p(0, 1)));
       const n = Math.max(4, Math.min(22, Math.round(span / GRAIN)));
       const at = (u: number, v: number, i: number) => (p(0, i) * (1 - u) + p(1, i) * u) * (1 - v) + (p(3, i) * (1 - u) + p(2, i) * u) * v;
-      const first = w.stream('core').count;
       const e = 0.12;
-      for (let j = 0; j <= n; j++)
-        for (let i = 0; i <= n; i++) {
-          const [x, z] = [at(i / n, j / n, 0), at(i / n, j / n, 1)];
-          const y = this.height(c, x, z);
-          const [nx, nz] = [(y - this.height(c, x + e, z)) / e, (y - this.height(c, x, z + e)) / e];
-          const l = Math.hypot(nx, 1, nz);
-          const wet = this.pond && y < POND_LEVEL - 0.03 && this.offPond(x, z) < 0.1;
-          w.surface(wet ? bed.mat : mat, wet ? bed.tint : tint, { wear: 0.5 });
-          w.vertex(x, DECK_Y + y, z, nx / l, 1 / l, nz / l, x, z);
-        }
+      w.stream('core').surface(mat, tint, { wear: 0.5 });
+      const ground = Array.from({ length: (n + 1) ** 2 }, (_, q) => {
+        const [u, v] = [(q % (n + 1)) / n, Math.floor(q / (n + 1)) / n];
+        const [x, z] = [at(u, v, 0), at(u, v, 1)];
+        const y = this.height(c, x, z);
+        const [nx, nz] = [(y - this.height(c, x + e, z)) / e, (y - this.height(c, x, z + e)) / e];
+        const l = Math.hypot(nx, 1, nz);
+        // The bank is drawn on its own and finer.
+        return w.vertex(x, DECK_Y + y - 0.2 * smooth(0.72, 0.4, this.offPond(x, z)), z, nx / l, 1 / l, nz / l, x, z);
+      });
       for (let j = 0; j < n; j++)
         for (let i = 0; i < n; i++) {
-          const a = first + j * (n + 1) + i;
+          const a = j * (n + 1) + i;
           const b = a + n + 1;
-          w.tri(a, b + 1, a + 1);
-          w.tri(a, b, b + 1);
+          w.tri(ground[a]!, ground[b + 1]!, ground[a + 1]!);
+          w.tri(ground[a]!, ground[b]!, ground[b + 1]!);
         }
     }
+    if (this.pond) this.drawBank(s, this.pond, mat, tint, bed);
+  }
+
+  /** Bank and bed of the pond in rings round its middle, turf down to the water and mud below. */
+  private drawBank({ w }: Stage, p: Pond, mat: MatId, tint: number, bed: { mat: MatId; tint: number }): void {
+    const { grid } = this.region;
+    const seg = Math.round(18 + p.r * 9);
+    const rows = [0.78, 0.55, 0.34, 0.18, 0.08, 0, -0.05, -0.05, -0.16, -0.34, -0.6, -0.95, -p.r * 1.2];
+    const at = (d: number, a: number): V3 => {
+      const r = Math.max(0.05, bank(p, a) + d);
+      const [x, z] = [p.x + Math.cos(a) * r, p.z + Math.sin(a) * r];
+      const cell = grid.cellAt(x, z);
+      const h = this.region.set.has(cell) ? this.height(cell, x, z) : 0;
+      return [x, DECK_Y + h - (d > 0.7 ? 0.06 : 0) + 0.018 * swell(x * 5, z * 5) * smooth(0.6, 0.2, d) * smooth(-0.4, 0, d), z];
+    };
+    let prev = -1;
+    rows.forEach((d, j) => {
+      w.stream('core').surface(j > 6 ? bed.mat : mat, j > 6 ? bed.tint : tint, { wear: 0.6 });
+      const first = w.count;
+      for (let i = 0; i <= seg; i++) {
+        const a = (i / seg) * Math.PI * 2;
+        const v = at(d, a);
+        const [out, on] = [at(d + 0.12, a), at(d, a + 0.06)];
+        const [ux, uy, uz] = [out[0] - v[0], out[1] - v[1], out[2] - v[2]];
+        const [vx, vy, vz] = [on[0] - v[0], on[1] - v[1], on[2] - v[2]];
+        const n = [vy * uz - vz * uy, vz * ux - vx * uz, vx * uy - vy * ux];
+        const l = (Math.hypot(n[0]!, n[1]!, n[2]!) || 1) * Math.sign(n[1]! || 1);
+        w.vertex(...v, n[0]! / l, n[1]! / l, n[2]! / l, v[0], v[2]);
+      }
+      if (prev >= 0 && j !== 7)
+        for (let i = 0; i < seg; i++) {
+          w.tri(prev + i, first + i, first + i + 1);
+          w.tri(prev + i, first + i + 1, prev + i + 1);
+        }
+      prev = first;
+    });
   }
 
   /** Low row of set stones that holds the earth back from the paving. */
@@ -187,10 +222,11 @@ export class Beds {
     readonly ground: Ground,
   ) {}
 
-  free(x: number, z: number, r: number, path = 0.1): boolean {
+  /** `snug` below 1 lets leaves reach into what already stands there. */
+  free(x: number, z: number, r: number, path = 0.1, snug = 1): boolean {
     const { region, walk } = this.ground;
     const cell = region.grid.cellAt(x, z);
-    return region.set.has(cell) && region.clearance(cell, x, z) > walk + Math.min(0.3, r * 0.5) && this.ground.offPath(x, z) > path && this.ground.offPond(x, z) > -0.05 && this.taken.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + r);
+    return region.set.has(cell) && region.clearance(cell, x, z) > walk + Math.min(0.3, r * 0.5) && this.ground.offPath(x, z) > path && this.ground.offPond(x, z) > -0.05 && this.taken.every((t) => Math.hypot(t.x - x, t.z - z) > (t.r + r) * snug);
   }
 
   /** World height of the ground. */
@@ -227,7 +263,7 @@ export class Beds {
           const list = [back, front, cover][row]!;
           if (row === 2 && v > 0.62) continue;
           const r = [0.36, 0.24, 0.16][row]!;
-          if (!this.free(x, z, r, [0.7, 0.32, 0.08][row]!)) continue;
+          if (!this.free(x, z, r, [0.55, 0.25, 0.08][row]!, 0.62)) continue;
           this.put(drift(list, x, z, q), x, z, { scale: 0.75 + 0.5 * v, seed: q, r });
         }
       });
@@ -247,20 +283,20 @@ export class Beds {
   shore(pond: Pond, reeds: readonly PropName[]): void {
     const { s } = this;
     const { w } = s;
-    const n = Math.round(pond.r * 6.5);
+    const n = Math.round(pond.r * 11);
     for (let i = 0; i < n; i++) {
       const q = s.rnd(i * 7, Math.round(pond.seed * 999) + 3);
       const v = s.rnd(i * 7 + 1, Math.round(pond.seed * 999) + 3);
       const a = ((i + q * 0.7) / n) * Math.PI * 2;
-      const r = bank(pond, a) + 0.05 + 0.16 * v;
+      const r = bank(pond, a) + (q < 0.62 ? 0.02 : -0.12) + 0.2 * v;
       const [x, z] = [pond.x + Math.cos(a) * r, pond.z + Math.sin(a) * r];
-      if (this.taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + 0.1)) continue;
+      if (this.ground.offPath(x, z) < 0.15 || this.taken.some((t) => Math.hypot(t.x - x, t.z - z) < (t.r + 0.1) * 0.8)) continue;
       if (q < 0.3) this.put(q < 0.1 ? 'rock_mossy_b' : 'rock_mossy_c', x, z, { scale: 0.4 + 0.35 * v, sink: 0.2, seed: v, r: 0.42 });
       else if (q < 0.62) {
         w.frame(0, 0, 0).stream('core').surface(Mat.rock, 0x8a8a84, { wear: 0.8 });
-        flagstone(w, x, this.y(x, z) - 0.06, z, 0.2 + 0.18 * v, 0.13, q);
+        flagstone(w, x, this.y(x, z) - 0.1, z, 0.2 + 0.18 * v, 0.14, q);
         this.take(x, z, 0.16);
-      } else if (q < 0.9) this.put(reeds[Math.floor(v * reeds.length)]!, x, z, { scale: 0.7 + 0.5 * v, seed: q, r: 0.16 });
+      } else this.put(reeds[Math.floor(v * reeds.length)]!, x, z, { scale: 0.85 + 0.6 * v, seed: q, r: 0.12 });
     }
   }
 }
