@@ -127,14 +127,20 @@ export class Froxels {
       const sea: N = gi.ground(pos.xz).oneMinus();
       const low: N = exp(y.div(-5)).mul(sea.mul(1.1).add(light.a.oneMinus().mul(0.7)).add(0.15));
       const canyon: N = light.a.oneMinus().mul(exp(y.div(-30))).mul(0.35);
-      const sigma: N = baseDensity(y).mul(patches.mul(1.1).add(0.45)).add(G.fogDensity.mul(low.add(canyon)).mul(patches.mul(1.5).add(0.25))).toConst();
       const away: N = pos.sub(this.now.pos).toConst();
+      const behind: N = away.length().div(G.focus.distance(this.now.pos).max(40)).toConst();
+      // Seen from above, air gathers behind the subject and leaves the foreground clear.
+      const veil: N = mix(smoothstep(0.35, 1.3, behind).mul(1.6), float(1), G.street);
+      const sigma: N = baseDensity(y).mul(patches.mul(1.1).add(0.45)).add(G.fogDensity.mul(low.add(canyon)).mul(patches.mul(1.5).add(0.25))).mul(veil).toConst();
       const ray: N = away.normalize().toConst();
       const beam: N = G.sunColor.mul(gi.sunVisibility(pos)).mul(phase(ray.dot(G.sunDir)).mul(SHAFTS)).mul(SKY.cover.mul(-0.9).add(1));
       const lamps: N = gi.lamps.air(pos, ray, away.length().mul(CELL_WIDTH).max(0.3));
+      // Dust glows towards a low sun and around lamps, and drifts between ochre and ash.
+      const shine: N = SKY.glow.mul(ray.dot(SKY.sunPos).max(0).pow(3).mul(0.5)).mul(SKY.dust);
+      const hue: N = mix(vec3(1), mix(vec3(0.8, 0.96, 1.12), vec3(1.18, 1, 0.8), smoothstep(0.35, 0.65, big)), SKY.dust);
       // By day blue air gathers behind the subject, never in front of it.
-      const blue: N = SKY.aerial.mul(smoothstep(0.75, 1.5, away.length().div(G.focus.distance(this.now.pos).max(40)))).toConst();
-      const out: N = vec4(light.rgb.add(beam).add(lamps).mul(airTint).mul(sigma).add(G.fogColor.mul(BLUE_AIR).mul(blue)), sigma.add(blue));
+      const blue: N = SKY.aerial.mul(smoothstep(0.75, 1.5, behind)).toConst();
+      const out: N = vec4(light.rgb.add(beam).add(shine).mul(airTint).mul(hue).add(lamps.mul(SKY.dust.mul(1.5).add(1))).mul(sigma).add(G.fogColor.mul(BLUE_AIR).mul(blue)), sigma.add(blue));
       const past = before(seen);
       textureStore(this.fresh, uvec3(id), finite(mix(out, past.old, past.known.select(float(0.88), float(0)))));
     })()

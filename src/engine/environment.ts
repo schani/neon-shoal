@@ -168,10 +168,10 @@ export class Environment {
     const thick = (SKY.dust.value = MathUtils.smoothstep(m.haze, 0.62, 1));
     // What gives a street at night its depth is a veil over a city in daylight or seen from above. Dust may hide it.
     G.fogDensity.value = m.fog * G.lens.value * MathUtils.lerp((1 - 0.65 * (1 - night)) * MathUtils.lerp(0.4, 1, G.street.value), 1, thick);
-    SKY.aerial.value = 0.0026 * (1 - night) * (1 - m.haze) ** 3;
+    SKY.aerial.value = 0.003 * (1 - night * night) * (1 - m.haze) ** 3;
     dust.copy(DUST_DUSK).lerp(DUST_NIGHT, Math.max(G.street.value, MathUtils.smoothstep(night, 0.7, 0.95))).lerp(DUST_DAY, 1 - night).multiplyScalar(mean);
     horizon.lerp(dust, thick * 0.85);
-    zenith.lerp(dust.multiplyScalar(0.7), thick * 0.8);
+    zenith.lerp(dust.multiply(ASH), thick * 0.8);
 
     const day = MathUtils.clamp((h - 5.6) / (20.15 - 5.6), -0.3, 1.3);
     const sunEl = day < 0 || day > 1 ? -0.9 * (day < 0 ? -day : day - 1) : 0.84 * Math.sin(day * Math.PI) ** 0.8;
@@ -231,4 +231,6 @@ const dust = new Color();
 const DUST_DAY = new Color(1.75, 1.2, 0.72);
 const DUST_DUSK = new Color(8.5, 3, 0.62);
 const DUST_NIGHT = new Color(3.4, 2.1, 1.35);
+/** Dust overhead, away from the lights below it. */
+const ASH = new Color(0.4, 0.62, 1);
 const CITY_HAZE = new Color(0.05, 0.036, 0.029);
