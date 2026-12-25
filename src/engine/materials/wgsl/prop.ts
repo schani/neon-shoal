@@ -9,6 +9,7 @@ const read = (n: string): string => `c = textureSampleGrad(c${n}, samp, uv, laye
  * A scanned model: its own pictures, repainted, soiled and wetted like the city around it.
  * a: model | mode << 10 | seed << 14 | wear << 22, tint, layer | large << 8 | kind << 11, part.
  * b: paint colour as rgb10 of square roots, lamp red and green, lamp blue and glow as halves.
+ * b.w: share of daylight 0..255; more on a far tree's card (see propView), whose pictures hold it.
  * Kinds: 0 solid, 1 glass, 2 leaf, 3 bulb, 4 wire, 5 lit picture. Returns the same four columns as the city's surfaces.
  */
 const surface = (name: string, sizes: readonly string[]): string => /* wgsl */ `
@@ -41,6 +42,7 @@ fn ${name}(P: vec3f, N0: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: v
   }
   alb *= 0.92 + 0.16 * cH1(seed * 13.7 + 0.3);
   if (leaf) { let h = cHash2(vec2f(seed * 255.0, f32(a.z & 255u))); alb *= mix(vec3f(1), vec3f(1.25, 1.02, 0.6), (h.x - 0.3) * 0.5) * (0.85 + 0.3 * h.y); }
+  let day = select(f32(b.w & 255u) / 255.0, 1.0, b.w > 255u); ao *= day; alb *= pow(0.6 + 0.4 * day, 2.2);
 
   // Dirt: in crevices, in blotches, from the ground up.
   let g = P * 1.7 + seed * 31.0; let blotch = cNoise(g) * 0.6 + cNoise(g * 3.7) * 0.4;
@@ -87,6 +89,18 @@ const includes = [commonWgsl, waterWgsl, noiseWgsl];
 
 export const solidProp = wgslFn(surface('solidProp', ['A', 'B']), includes);
 export const cutProp = wgslFn(surface('cutProp', ['A']), includes);
+
+/**
+ * Picture coordinates of a far tree's turning card, which shows the scan from 12 sides at 5 heights, 8 tiles to a row
+ * (tools/assets/props/trees.mjs). \`view\`: 1 << 31 | side | height << 4 | share of the next side << 8 | of the next height << 16.
+ */
+export const propView = wgslFn(/* wgsl */ `
+fn propView(uv: vec2f, view: u32, dither: f32) -> vec2f {
+  if (view < 0x80000000u) { return uv; }
+  let share = smoothstep(vec2f(0.4), vec2f(0.6), vec2f(f32((view >> 8u) & 255u), f32((view >> 16u) & 255u)) / 255.0);
+  let side = ((view & 15u) + select(0u, 1u, fract(dither * 5.3 + 0.17) < share.x)) % 12u; let height = ((view >> 4u) & 7u) + select(0u, 1u, fract(dither * 11.7 + 0.31) < share.y);
+  let tile = height * 12u + side; return uv + vec2f(f32(tile % 8u), f32(tile / 8u)) / 8.0;
+}`);
 
 /** Whether a pixel of a cut-out belongs to it. \`dither\` is 0..1 noise; the top byte of \`fade\` dissolves one level into the next. */
 export const propMask = wgslFn(/* wgsl */ `

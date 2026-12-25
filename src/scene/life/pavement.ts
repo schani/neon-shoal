@@ -87,9 +87,12 @@ export class Pavement {
     for (const o of solids) {
       const s = this.at(town, o.x, o.z);
       if (s < 0) continue;
-      this.solids[s]!.push(o);
-      // Those near an edge are in the way next door too.
-      for (let k = 0; k < 4; k++) if (this.link[s * 4 + k]! >= 0 && this.beyond(s * 4 + k, o.x, o.z) > -o.r - 0.3) this.solids[this.link[s * 4 + k]!]!.push(o);
+      // Those near an edge are in the way next door too, a pond even round the corner.
+      const reach = new Set([s]);
+      for (const m of reach) {
+        this.solids[m]!.push(o);
+        for (let k = 0; k < 4; k++) if (this.link[m * 4 + k]! >= 0 && this.beyond(m * 4 + k, o.x, o.z) > -o.r - 0.3) reach.add(this.link[m * 4 + k]!);
+      }
     }
     this.far = this.goals(world.heat);
     this.place(world);
