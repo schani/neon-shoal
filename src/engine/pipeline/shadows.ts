@@ -6,11 +6,15 @@ import type { N } from '../nodes';
 import { castsMoving, castsStill, DepthPass } from './depthPass';
 import { noiseAt } from './noise';
 import { contactShadow } from './screenLight';
+import { V } from './view';
 import { bool, cos, float, Fn, If, int, ivec2, Loop, max, normalWorld, positionWorld, property, screenCoordinate, sin, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
 
 const DEPTH = 700;
 /** Half the width of the maps of whatever moves, drawn every frame: people one could touch, and the street around them. */
 const MOVERS = [7, 26] as const;
+/** Shadows on bodies are at least this soft, in metres, and those of whatever moves in pixels. */
+const SOFT_BODY = 0.012;
+const SOFT_PIXELS = 1.6;
 /** A moon behind clouds. */
 const FAINT = 0.06;
 /** The sun shines through this much of an ear or a sleeve. */
@@ -233,8 +237,9 @@ export class CityShadows {
         const back: N = rounded(builder) ? normalWorld.dot(G.sunDir).lessThan(0) : bool(false);
         const p: N = c.coord(world.add(normalWorld.mul(texel.mul(slope.mul(1.6).add(0.7)).add(close ? 0.003 : 0.012)).mul(back.select(float(-1), float(1))))).toVar();
         if (close) p.z.subAssign(back.select(float(THIN / DEPTH), float(0)));
+        const least: N = close ? max(float(1.1), V.position.distance(world).mul(2 * SOFT_PIXELS).div(V.proj.element(1).y.mul(V.size.y)).max(rounded(builder) ? SOFT_BODY : 0).div(texel)).toVar() : float(1.1);
         const spin: N = noise.x.mul(Math.PI * 2).toVar();
-        const search: N = this.softness.mul(9).div(texel).clamp(2, 24).toVar();
+        const search: N = this.softness.mul(9).div(texel).clamp(least.max(2), 24).toVar();
         const gap: N = float(0).toVar();
         const found: N = float(0).toVar();
         const at = (i: N, n: number | N, radius: N): N => {
@@ -256,7 +261,7 @@ export class CityShadows {
           });
         });
         If(found.greaterThan(0), () => {
-          const penumbra: N = gap.div(found).mul(this.softness).div(texel).clamp(1.1, 24).toVar();
+          const penumbra: N = gap.div(found).mul(this.softness).div(texel).clamp(least, 24).toVar();
           const bias: N = penumbra.mul(texel).mul(slope.mul(0.9).add(0.15)).add(close ? 0.002 : 0.01).div(DEPTH);
           const sum: N = float(0).toVar();
           Loop({ start: int(0), end: int(this.taps), type: 'int', condition: '<' }, ({ i }: N) => {

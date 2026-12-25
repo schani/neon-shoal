@@ -4,7 +4,7 @@ import type { N } from '../nodes';
 import type { Exposure } from './exposure';
 import { GREY } from './film';
 import { colorTarget, ScreenPass, tap } from './screenPass';
-import { exp2, float, Fn, int, log2, luminance, mix, sqrt, texture, uv, vec2, vec4 } from './tsl';
+import { exp2, float, Fn, int, log2, luminance, mix, smoothstep, sqrt, texture, uv, vec2, vec4 } from './tsl';
 
 /** Contrast between large areas above and below the comfortable range; detail inside them is untouched. */
 const HIGHLIGHTS = 0.62;
@@ -17,6 +17,9 @@ const NIGHT_SHADOWS = 0.5;
 const FLOOR = -3.6;
 const DAY_FLOOR = -2.6;
 const CEILING = 0.6;
+/** Lamps, neon and glints shine through: stops above middle grey, and above what is around, where burning gives way and where hardly any is left. */
+const SHINING = [1.5, 3.5] as const;
+const APART = [1, 2.5] as const;
 /** Variations smaller than about this many stops count as detail. */
 const DETAIL = 1.1;
 
@@ -42,7 +45,7 @@ export class LocalExposure {
     this.fit = new ScreenPass('Local exposure', this.blur(moments, (m) => {
       const spread: N = m.y.sub(m.x.mul(m.x)).max(0).toVar();
       const a: N = spread.div(spread.add(DETAIL * DETAIL)).toVar();
-      return vec4(a, m.x.mul(a.oneMinus()), 0, 0);
+      return vec4(a, m.x.mul(a.oneMinus()), m.x, 0);
     }));
   }
 
@@ -57,10 +60,12 @@ export class LocalExposure {
 
   /** Multiplier for unexposed scene colour `c` at `at`. */
   factor(c: N, at: N, exposure: Exposure): N {
-    const line: N = tap(texture(this.guide.texture), at).xy.toVar();
-    const area: N = line.x.mul(logLight(c)).add(line.y).add(log2(exposure.value.div(GREY))).toVar();
+    const line: N = tap(texture(this.guide.texture), at).xyz.toVar();
+    const own: N = logLight(c).toVar();
+    const gain: N = log2(exposure.value.div(GREY)).toVar();
+    const area: N = line.x.mul(own).add(line.y).add(gain).toVar();
     const soft = (x: N): N => x.add(sqrt(x.mul(x).add(0.6))).mul(0.5);
-    const burn: N = soft(area.sub(CEILING)).mul(mix(float(DAY_HIGHLIGHTS - 1), float(HIGHLIGHTS - 1), G.night));
+    const burn: N = soft(area.sub(CEILING)).mul(mix(float(DAY_HIGHLIGHTS - 1), float(HIGHLIGHTS - 1), G.night)).mul(smoothstep(...SHINING, own.add(gain)).mul(smoothstep(...APART, own.sub(line.z))).mul(0.85).oneMinus());
     const dodge: N = soft(mix(float(DAY_FLOOR), float(FLOOR), G.night).sub(area)).min(3).mul(mix(float(1 - SHADOWS), float(1 - NIGHT_SHADOWS), G.street.max(G.night)));
     return exp2(burn.add(dodge));
   }
