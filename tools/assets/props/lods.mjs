@@ -1,7 +1,7 @@
 /** Levels of detail, quantisation and packing of one model. */
 import { MeshoptEncoder as enc, MeshoptSimplifier as sim } from 'meshoptimizer';
 
-export const KIND = { solid: 0, glass: 1, leaf: 2, bulb: 3, wire: 4 };
+export const KIND = { solid: 0, glass: 1, leaf: 2, bulb: 3, wire: 4, screen: 5 };
 /** Glass, leaves and wire meshes need a cut-out pipeline; the rest is solid. */
 export const isCut = (kind) => kind === KIND.glass || kind === KIND.leaf || kind === KIND.wire;
 

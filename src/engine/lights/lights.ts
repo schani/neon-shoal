@@ -119,7 +119,7 @@ export class Lights {
     for (const l of this.lights) {
       if (!l) continue;
       const k = NIT * LIFT * mean(l);
-      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode, reach: l.range });
+      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode === 3 ? 1 : l.mode, reach: l.range });
     }
     return out;
   }

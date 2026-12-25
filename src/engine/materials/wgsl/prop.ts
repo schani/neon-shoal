@@ -9,7 +9,7 @@ const read = (n: string): string => `c = textureSampleGrad(c${n}, samp, uv, laye
  * A scanned model: its own pictures, repainted, soiled and wetted like the city around it.
  * a: model | mode << 10 | seed << 14 | wear << 22, tint, layer | large << 8 | kind << 11, part.
  * b: paint colour as rgb10 of square roots, lamp red and green, lamp blue and glow as halves.
- * Kinds: 0 solid, 1 glass, 2 leaf, 3 bulb, 4 wire. Returns the same four columns as the city's surfaces.
+ * Kinds: 0 solid, 1 glass, 2 leaf, 3 bulb, 4 wire, 5 lit picture. Returns the same four columns as the city's surfaces.
  */
 const surface = (name: string, sizes: readonly string[]): string => /* wgsl */ `
 fn ${name}(P: vec3f, N0: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: vec2f, nx: vec3f, ny: vec3f, a: vec4u, b: vec4u, restless: f32, sky: vec4f, clock: vec2f, open: f32, samp: sampler, ${sizes.map(set).join(', ')}) -> mat4x4f {
@@ -67,7 +67,7 @@ fn ${name}(P: vec3f, N0: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: v
   rough = sqrt(min(1.0, rough * rough + min(0.25, 0.5 * (dot(nx, nx) + dot(ny, ny)))));
 
   let lit = clamp((m.a - 0.549) / 0.451, 0.0, 1.0); var light = vec3f(0);
-  if (kind == 3u) { light = shine * (0.45 + 0.55 * nv); alb = mix(alb, vec3f(0.6), 0.5); } else { light = shine * lit * lit; }
+  if (kind == 3u) { light = shine * (0.45 + 0.55 * nv); alb = mix(alb, vec3f(0.6), 0.5); } else if (kind == 5u) { light = cGlow(lamp, power * on) * c.rgb * lit * lit; } else { light = shine * lit * lit; }
   alb = clamp(alb, vec3f(0.0), vec3f(0.9)); rough = clamp(rough, 0.04, 1.0);
   return mat4x4f(vec4f(alb, metal), vec4f(normal, rough), vec4f(light, clamp(ao, 0.0, 1.0)), vec4f(mix(vec3f(0.04), alb, metal), soft));
 }`;

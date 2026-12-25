@@ -38,8 +38,8 @@ export interface Light {
   w: number;
   /** Rect height or tube diameter, metres. */
   h: number;
-  /** 0 always on; 1 follows night; 2 flickers. */
-  mode: 0 | 1 | 2;
+  /** 0 always on; 1 follows night; 2 flickers; 3 follows night, under moving water. */
+  mode: 0 | 1 | 2 | 3;
   /** 0 never casts shadows → 1 first in line for a shadow map. */
   shadow: number;
   part: number;
