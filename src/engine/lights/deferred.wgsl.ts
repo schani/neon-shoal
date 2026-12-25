@@ -39,7 +39,7 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, back: vec3
       } else {
         let ex = h.xyz * h.w; let ey = cross(c.xyz, h.xyz) * g.x;
         let n0 = normalize(q - ex - ey); let n1 = normalize(q + ex - ey); let n2 = normalize(q + ex + ey); let n3 = normalize(q - ex + ey);
-        let f = lampEdge(n0, n1) + lampEdge(n1, n2) + lampEdge(n2, n3) + lampEdge(n3, n0);
+        let f = lampEdge(n1, n0) + lampEdge(n2, n1) + lampEdge(n3, n2) + lampEdge(n0, n3);
         full = length(f); l = f / max(full, 1e-5); here = max((full * full + dot(f, N)) / (full + 1.0), 0.0);
       }
     }
