@@ -1,4 +1,6 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
+import type { WallCtx } from '../../context';
+import type { Hole } from './facade';
 import { FLUORESCENT, nits } from './lamps';
 
 /** A modelled room behind an opening: open to the front at depth z0. */
@@ -65,4 +67,17 @@ export function stockedShelves(w: MeshWriter, x0: number, x1: number, ys: readon
       x += width + (rnd(k + 360) < 0.12 ? 0.12 : 0.008);
     }
   }
+}
+
+/** One wall of a room may open into a modelled shop: the other sides end at their glass or shutter. */
+export function showsRoom(c: WallCtx): boolean {
+  const sides = [0, 1, 2, 3].filter((k) => !c.town.has(c.town.neighbor(c.cell, k), c.level));
+  return sides[Math.floor(c.crnd(406) * sides.length)] === c.wall.edge;
+}
+
+/** How deep a shop can be before it breaks through the wall around a sharp corner. */
+export function roomBehind(c: WallCtx, h: Hole, want: number): number {
+  const cot = (m: number) => (m > 1 ? (m * m - 1) / (2 * m) : 0);
+  const [l, r] = [c.wall.left === 'convex' ? cot(c.ml) : 0, c.wall.right === 'convex' ? cot(c.mr) : 0];
+  return Math.min(want, l > 0 ? (h.x0 - 0.12) / l - 0.3 : want, r > 0 ? (c.w - h.x1 - 0.12) / r - 0.3 : want);
 }

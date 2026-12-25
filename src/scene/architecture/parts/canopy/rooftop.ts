@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoofCtx, RoomCtx } from '../../context';
-import { centreFrame, edgeOut, floorDecal, parapet, shack, shrunk, ventPipe } from '../common';
+import { centreFrame, edgeOut, parapet, shack, shrunk, ventPipe } from '../common';
 import { bed } from './facade';
 import { glazing } from './glass';
 import { concrete, GROW, type Look, lookFor, PLAIN, rust } from './look';
@@ -35,7 +35,7 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
   w.rotate('y', turn);
   for (let i = 0; i < 3; i++) {
     const s = c.rnd(30 + i);
-    floorDecal(w, i ? 'moss' : 'puddle', -m + s * m, -n + s * n * 0.6, 1.4 + s, 1.2 + s, 0.01, { seed: s });
+    w.groundDecal(i ? 'moss' : 'puddle', -m + s * m, -n + s * n * 0.6, -m + s * m + 1.4 + s, -n + s * n * 0.6 + 1.2 + s, 0.01, { seed: s });
   }
   if (use === 'glass' && n > 1.35) glasshouse(w, c, k, m, n);
   else if (use === 'grove') grove(w, c, k, m, n);

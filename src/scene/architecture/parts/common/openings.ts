@@ -104,3 +104,13 @@ export function cage(w: MeshWriter, h: Hole, { reach, color, roof, apron, gap = 
   }
   w.decal('rust', x0 - 0.1, y0 - 1.1, x0 + 0.12, y0, 0, { seed: x0 % 1 }).decal('rust', x1 - 0.12, y0 - 0.8, x1 + 0.1, y0, 0, { seed: x1 % 1 });
 }
+
+/** Roller shutter in its guides, `gap` metres off the ground. */
+export function roller(w: MeshWriter, h: Hole, gap: number, color: number, seed: number): void {
+  const z = -0.2;
+  w.stream('core').surface(Mat.shutter, color, { wear: 0.55 + seed * 0.35 }).rect(h.x0, gap, h.x1, h.y1 - 0.24, z);
+  w.surface(Mat.galvanised, 0x9a968a, { wear: 0.85 }).box(h.x0, h.y1 - 0.26, z - 0.02, h.x1, h.y1, -0.02, 'klrt');
+  for (const x of [h.x0, h.x1 - 0.07]) w.box(x, 0, z - 0.02, x + 0.07, h.y1 - 0.26, z + 0.05, 'ktb');
+  w.box(h.x0 + 0.07, gap, z - 0.02, h.x1 - 0.07, gap + 0.07, z + 0.03, 'klr');
+  if (gap > 0.3) w.surface(Mat.shutter, color, { wear: 0.8 }).quad([h.x1, gap, z - 0.012], [h.x0, gap, z - 0.012], [h.x0, h.y1 - 0.24, z - 0.012], [h.x1, h.y1 - 0.24, z - 0.012]);
+}
