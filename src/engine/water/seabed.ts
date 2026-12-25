@@ -1,20 +1,28 @@
-import { BoxGeometry, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertNodeMaterial, Object3D, PlaneGeometry, type Scene, type StorageTexture } from 'three/webgpu';
-import { attribute, cameraViewMatrix, float, Fn, mix, normalWorld, positionLocal, positionWorld, smoothstep, uv, vec2, vec3 } from 'three/tsl';
+import { InstancedMesh, Mesh, MeshLambertNodeMaterial, PlaneGeometry, type Scene, type StorageTexture } from 'three/webgpu';
+import { attribute, cameraViewMatrix, exp, float, Fn, mix, normalGeometry, normalWorld, positionLocal, positionWorld, smoothstep, uv, vec2, vec3 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
 import { hash21, tile } from '../sky/noise';
+import { AXIS, drownedCity, GROUND, STREET } from './drownedCity';
 import type { Shore } from './shore';
 
 const F = Fn as N;
-const RADIUS = 150;
+const RADIUS = 170;
 
-/** Depth of the sea floor (negative metres): a skirt of rubble around quays, falling to the drowned streets. */
+/** Depth of the sea floor (negative metres): a skirt of sand around quays, falling to the drowned streets. */
 const floorY = (noise: StorageTexture, shore: Shore, xz: N): N => {
-  const d: N = shore.distance(xz, 3).max(0);
-  const lumps: N = tile(noise, xz.div(74), 2).r.sub(0.5).mul(5).add(tile(noise, xz.div(23), 1).g.sub(0.5).mul(1.6));
-  return mix(float(-2.7), float(-13.5), smoothstep(1, 30, d)).add(lumps.mul(smoothstep(0, 9, d).mul(0.75).add(0.25)));
+  const d: N = shore.distance(xz, 3).max(0).toVar();
+  const lumps: N = tile(noise, xz.div(74), 2).r.sub(0.5).mul(3.4).add(tile(noise, xz.div(23), 1).g.sub(0.5).mul(1.1));
+  const skirt: N = mix(float(-2.7), float(-6.5), smoothstep(1, 15, d));
+  return mix(skirt, float(GROUND), smoothstep(11, 40, d)).add(lumps.mul(smoothstep(0, 9, d).mul(0.75).add(0.25)));
 };
+
+/** World position in the grid of the old streets. */
+const streetGrid = (xz: N): N => vec2(xz.x.mul(AXIS.c).add(xz.y.mul(AXIS.s)), xz.y.mul(AXIS.c).sub(xz.x.mul(AXIS.s)));
+
+/** Which neighbourhoods of the old town still have power, 0..1. */
+const powered = (noise: StorageTexture, xz: N): N => smoothstep(0.5, 0.6, tile(noise, xz.div(310).add(0.13), 0).g);
 
 /** Sea floor and the city that stood here before, seen through the water. */
 export class Seabed {
@@ -26,7 +34,7 @@ export class Seabed {
     const m = new MeshLambertNodeMaterial();
     m.positionNode = F(() => {
       const p: N = positionLocal;
-      return vec3(p.x, floorY(noise, shore, p.xz).sub(smoothstep(RADIUS * 0.86, RADIUS, p.xz.length()).mul(14)), p.z);
+      return vec3(p.x, floorY(noise, shore, p.xz).sub(smoothstep(RADIUS * 0.8, RADIUS, p.xz.length()).mul(20)), p.z);
     })();
     const e = 1.5;
     m.normalNode = cameraViewMatrix.transformDirection(
@@ -36,25 +44,35 @@ export class Seabed {
         return vec3(h.sub(floorY(noise, shore, p.add(vec2(e, 0)))), e, h.sub(floorY(noise, shore, p.add(vec2(0, e))))).normalize();
       })(),
     );
+    /** x: carriageway. y: lane marks. zw: along-street coordinate and offset from the kerb, for the lamps. */
+    const roads: N = F(() => {
+      const q: N = streetGrid(positionWorld.xz).toVar();
+      const c: N = q.add(STREET / 2).mod(STREET).sub(STREET / 2).abs().toVar();
+      const side: N = c.x.lessThan(c.y);
+      const off: N = side.select(c.x, c.y).toVar();
+      const along: N = side.select(q.y, q.x).toVar();
+      const dash: N = smoothstep(0.35, 0.15, off).mul(smoothstep(0.3, 0.2, along.div(6).fract().sub(0.5).abs()));
+      return vec3(smoothstep(4.6, 3.8, off), dash, 0).add(vec3(0, 0, smoothstep(1, 0, vec2(off.sub(4.6), along.div(15).fract().sub(0.5).mul(15)).length().div(3.2)).pow(2)));
+    })().toVar();
+    const deep: N = smoothstep(-10, -19, positionWorld.y);
     const albedo: N = F(() => {
       const p: N = positionWorld.xz;
-      const sand: N = mix(vec3(0.05, 0.13, 0.12), vec3(0.13, 0.24, 0.2), tile(noise, p.div(31)).r);
-      const grain: N = tile(noise, p.div(11)).g.mul(0.9).add(0.55);
-      const weed: N = smoothstep(0.46, 0.66, tile(noise, p.div(58).add(0.2)).g.add(tile(noise, p.div(7)).r.sub(0.5).mul(0.3)));
-      // Streets of the old town show as straight, paler bands with worn lane marks.
-      const q: N = vec2(p.x.mul(0.94).add(p.y.mul(0.34)), p.y.mul(0.94).sub(p.x.mul(0.34))).toVar();
-      const lane = (a: N, b: N) => {
-        const c: N = a.add(11).mod(34).sub(17).abs();
-        return smoothstep(3.4, 2.9, c).mul(0.5).add(smoothstep(0.22, 0.1, c).mul(smoothstep(0.5, 0.45, b.div(3).fract())).mul(0.9));
-      };
-      const deep: N = smoothstep(-6, -10, positionWorld.y);
-      const street: N = lane(q.x, q.y).max(lane(q.y, q.x)).mul(deep).mul(tile(noise, p.div(17)).r.add(0.35).clamp(0, 1));
-      return mix(sand.mul(grain), vec3(0.015, 0.075, 0.05), weed.mul(0.8)).mul(street.mul(0.9).add(1)).mul(deep.mul(-0.25).add(1));
+      const sand: N = mix(vec3(0.075, 0.085, 0.07), vec3(0.15, 0.155, 0.12), tile(noise, p.div(31)).r);
+      const weed: N = smoothstep(0.5, 0.62, tile(noise, p.div(47).add(0.2)).g.add(tile(noise, p.div(6)).r.sub(0.5).mul(0.35))).mul(smoothstep(0.7, 5, shore.distance(p, 1)));
+      const bare: N = mix(sand, vec3(0.022, 0.045, 0.028), weed.mul(0.75)).toVar();
+      const silt: N = tile(noise, p.div(19)).r.add(0.25).clamp(0, 1);
+      const paved: N = mix(vec3(0.05, 0.075, 0.08), vec3(0.3, 0.32, 0.28), roads.y).toVar();
+      return mix(bare, mix(vec3(0.1, 0.125, 0.115), paved, roads.x.mul(silt).add(roads.y.mul(0.5)).min(1)), deep);
+    })().toVar();
+    const lamps: N = F(() => {
+      const q: N = streetGrid(positionWorld.xz);
+      const post: N = hash21(q.div(15).round().add(77)).toVar();
+      const on: N = post.greaterThan(0.32).select(float(1), float(0)).mul(smoothstep(-0.92, -0.8, G.time.mul(post.mul(0.5).add(0.2)).add(post.mul(70)).sin()));
+      return vec3(4.2, 0.95, 0.4).mul(roads.z).mul(on).mul(powered(noise, positionWorld.xz)).mul(deep).mul(smoothstep(0.35, 0.9, G.night)).mul(1.5);
     })();
     m.colorNode = albedo;
-    m.emissiveNode = gi.irradiance(positionWorld, vec3(0, 1, 0)).mul(albedo);
-    const g = new PlaneGeometry(RADIUS * 2, RADIUS * 2, 150, 150).rotateX(-Math.PI / 2);
-    const mesh = new Mesh(g, m);
+    m.emissiveNode = gi.irradiance(positionWorld, vec3(0, 1, 0)).mul(albedo).add(lamps);
+    const mesh = new Mesh(new PlaneGeometry(RADIUS * 2, RADIUS * 2, 170, 170).rotateX(-Math.PI / 2), m);
     mesh.name = 'seabed';
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
@@ -62,98 +80,51 @@ export class Seabed {
   }
 
   private ruins(gi: RadianceVolume, noise: StorageTexture): InstancedMesh {
-    const spots = layout();
+    const { geometry, matrices, count } = drownedCity();
     const m = new MeshLambertNodeMaterial();
-    const seed: N = attribute('seed', 'vec3');
+    /** xyz: size in metres. w: 0 building, 1 roadway, 2 plain. */
+    const size: N = attribute('size', 'vec4');
+    const seed: N = attribute('seed', 'vec2');
+    const top: N = normalGeometry.y.max(0);
+    const face: N = uv().mul(vec2(normalGeometry.x.abs().greaterThan(0.5).select(size.z, size.x), size.y));
     const albedo: N = F(() => {
       const p: N = positionWorld;
-      const crust: N = tile(noise, p.xz.add(p.y).div(9)).b;
-      const base: N = mix(vec3(0.17, 0.2, 0.19), vec3(0.26, 0.22, 0.2), seed.x);
-      return mix(base, vec3(0.05, 0.15, 0.1), smoothstep(0.42, 0.7, crust).mul(normalWorld.y.mul(0.35).add(0.6))).mul(crust.mul(0.6).add(0.6));
+      const crust: N = tile(noise, p.xz.add(p.y).div(13)).b;
+      const base: N = mix(vec3(0.2, 0.235, 0.23), vec3(0.3, 0.27, 0.23), seed.x).toVar();
+      const roof: N = uv().sub(0.5).abs().mul(size.xz).toVar();
+      const parapet: N = smoothstep(0.75, 0.55, size.xz.mul(0.5).sub(roof).x.min(size.xz.mul(0.5).sub(roof).y));
+      const lane: N = smoothstep(0.24, 0.12, roof.x).mul(smoothstep(0.28, 0.2, uv().y.mul(size.z).div(6).fract().sub(0.5).abs()));
+      const deck: N = size.w.greaterThan(0.5).select(lane.mul(0.8).add(parapet.mul(0.4)).add(0.45), parapet.mul(1.1).add(0.6));
+      return mix(base.mul(mix(float(0.75), deck, top)), vec3(0.05, 0.14, 0.09), smoothstep(0.5, 0.75, crust).mul(0.6));
     })();
     const glow: N = F(() => {
-      const size: N = vec2(seed.z.mul(3).add(4).floor(), 4);
-      const cell: N = uv().mul(size);
+      // Rows of windows; only some floors of some buildings still have power.
+      const cell: N = face.div(vec2(1.7, 2.9)).toVar();
       const f: N = cell.fract().sub(0.5).abs();
-      const pane: N = smoothstep(0.3, 0.16, f.x).mul(smoothstep(0.32, 0.18, f.y));
-      const r: N = hash21(cell.floor().add(seed.xy.mul(911))).toVar();
-      // Something down there still has power, now and then.
-      const beat: N = G.time.mul(r.mul(0.35).add(0.1)).add(r.mul(80)).sin();
-      const buzz: N = G.time.mul(23).add(r.mul(60)).sin().mul(G.time.mul(7.3).sin()).greaterThan(0.2).select(float(1), float(0.45));
-      const on: N = r.greaterThan(0.93).select(smoothstep(-0.2, 0.3, beat).mul(buzz), float(0));
-      const side: N = smoothstep(0.5, 0.2, normalWorld.y.abs());
-      const hue: N = mix(vec3(1, 0.55, 0.22), vec3(0.2, 1, 0.85), r.mul(37).fract().greaterThan(0.6).select(float(1), float(0)));
-      const tube: N = seed.y.greaterThan(1.5).select(buzz.mul(smoothstep(-0.9, -0.7, beat)), float(0));
-      return hue.mul(pane.mul(on).mul(side).mul(1.5)).mul(G.night.mul(0.8).add(0.2)).add(seed.x.greaterThan(0.5).select(vec3(1, 0.1, 0.45), vec3(0.08, 0.85, 1)).mul(tube).mul(G.night.mul(1.8).add(0.1)));
+      const pane: N = smoothstep(0.36, 0.26, f.x).mul(smoothstep(0.3, 0.2, f.y));
+      const r: N = hash21(cell.floor().add(seed.mul(911)).add(normalGeometry.xz.mul(31))).toVar();
+      const storey: N = hash21(vec2(cell.y.floor(), seed.y.mul(733)));
+      const alive: N = powered(noise, positionWorld.xz).mul(0.55).add(0.05);
+      const lit: N = r.lessThan(storey.mul(0.7).add(0.1)).and(seed.y.lessThan(alive)).select(float(1), float(0));
+      const beat: N = smoothstep(-0.97, -0.9, G.time.mul(r.mul(0.6).add(0.15)).add(r.mul(80)).sin());
+      const rooms: N = mix(vec3(4.2, 0.85, 0.3), vec3(1.6, 0.8, 0.9), r.mul(37).fract().greaterThan(0.75).select(float(1), float(0))).mul(pane.mul(lit).mul(beat)).mul(size.w.lessThan(0.5).select(top.oneMinus(), float(0)));
+      // Driverless cars never noticed the flood.
+      const at: N = seed.x.add(uv().y.oneMinus()).mul(9).toVar();
+      const car = (speed: number, side: number, salt: number): N => {
+        const lap: N = at.div(46).sub(G.time.mul(speed)).add(salt).toVar();
+        const gone: N = hash21(vec2(lap.floor(), salt * 19)).greaterThan(0.45).select(float(1), float(0));
+        return exp(lap.fract().sub(0.5).mul(46 / 1.3).pow(2).negate()).mul(smoothstep(1.3, 0, uv().x.sub(0.5).mul(size.x).sub(side).abs())).mul(gone);
+      };
+      const cars: N = vec3(3, 0.95, 0.6).mul(car(0.05, 1.7, 0.2)).add(vec3(5, 0.3, 0.3).mul(car(-0.042, -1.7, 0.7))).mul(size.w.sub(1).abs().lessThan(0.5).select(top, float(0)));
+      return rooms.mul(1.5).add(cars.mul(2.2)).mul(smoothstep(0.35, 0.9, G.night));
     })();
     m.colorNode = albedo;
     m.emissiveNode = gi.irradiance(positionWorld, normalWorld).mul(albedo).add(glow);
-    const g = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    const seeds = new Float32Array(spots.length * 3);
-    g.setAttribute('seed', new InstancedBufferAttribute(seeds, 3));
-    const mesh = new InstancedMesh(g, m, spots.length);
-    spots.forEach((s, i) => {
-      dummy.position.set(s.x, s.y, s.z);
-      dummy.rotation.set(s.tilt, s.yaw, s.lean, 'YXZ');
-      dummy.scale.set(s.w, s.h, s.d);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      seeds.set([s.r, s.glow ? 2 : s.s, s.t], i * 3);
-    });
+    const mesh = new InstancedMesh(geometry, m, count);
+    mesh.instanceMatrix.array.set(matrices);
     mesh.name = 'ruins';
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     return mesh;
   }
 }
-
-interface Block {
-  x: number;
-  y: number;
-  z: number;
-  w: number;
-  h: number;
-  d: number;
-  yaw: number;
-  tilt: number;
-  lean: number;
-  r: number;
-  s: number;
-  t: number;
-  glow?: boolean;
-}
-
-/** Blocks between the old streets, denser towards the centre, some toppled, with roof clutter and dead signs. */
-function layout(): Block[] {
-  const out: Block[] = [];
-  let state = 4711;
-  const rnd = () => (state = (state * 16807) % 2147483647) / 2147483647;
-  const [c, s] = [0.94, 0.34];
-  for (let i = -4; i <= 4; i++)
-    for (let j = -4; j <= 4; j++)
-      for (let k = 0; k < 4; k++) {
-        const u = i * 34 + 23 + (k % 2 ? 6.3 : -6.3) + (rnd() - 0.5) * 2;
-        const v = j * 34 + 23 + (k > 1 ? 6.3 : -6.3) + (rnd() - 0.5) * 2;
-        const x = u * c - v * s;
-        const z = u * s + v * c;
-        const r = Math.hypot(x, z);
-        if (r > 128 || rnd() > 1.15 - r / 150) continue;
-        const w = 7.5 + rnd() * 4;
-        const d = 7.5 + rnd() * 4;
-        const h = 2.5 + rnd() ** 2 * 7.5 * (1.15 - r / 160);
-        const wreck = rnd() < 0.14;
-        const yaw = -Math.atan2(s, c) + (rnd() - 0.5) * 0.08;
-        const tilt = wreck ? (rnd() - 0.5) * 0.5 : (rnd() - 0.5) * 0.04;
-        const lean = wreck ? (rnd() - 0.5) * 0.5 : (rnd() - 0.5) * 0.04;
-        const seed = { r: rnd(), s: rnd(), t: rnd() };
-        const base = { x, y: -15.5, z, yaw, tilt, lean, ...seed };
-        const tall = h + 2.5;
-        out.push({ ...base, w, h: tall, d });
-        out.push({ ...base, y: base.y + tall * 0.995, w: w * 0.45, h: 0.9 + rnd() * 1.4, d: d * 0.5, x: x + (rnd() - 0.5) * 2.5, z: z + (rnd() - 0.5) * 2.5 });
-        if (rnd() < 0.5) out.push({ ...base, y: base.y + tall, w: 0.16, h: 2.4 + rnd() * 3, d: 0.16, x: x + (rnd() - 0.5) * 5, z: z + (rnd() - 0.5) * 5, lean: lean + (rnd() - 0.5) * 0.6 });
-        if (rnd() < 0.2) out.push({ ...base, y: base.y + tall * 0.55, x: x + c * w * 0.56, z: z + s * w * 0.56, w: 0.3, h: 3.4, d: 1.1, lean: lean + (rnd() - 0.5) * 0.7, glow: true });
-      }
-  return out;
-}
-
-const dummy = new Object3D();

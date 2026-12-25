@@ -1,5 +1,5 @@
-import { LinearMipmapLinearFilter, RepeatWrapping, StorageTexture, type WebGPURenderer } from 'three/webgpu';
-import { dot, float, Fn, instanceIndex, Loop, mix, smoothstep, texture, textureStore, uint, uvec2, vec2, vec3, vec4 } from 'three/tsl';
+import { LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Storage3DTexture, StorageTexture, type WebGPURenderer } from 'three/webgpu';
+import { dot, float, Fn, instanceIndex, Loop, mix, smoothstep, texture, texture3D, textureStore, uint, uvec2, uvec3, vec2, vec3, vec4 } from 'three/tsl';
 import type { N } from '../nodes';
 
 const F = Fn as N;
@@ -107,3 +107,49 @@ export function createNoise(renderer: WebGPURenderer): StorageTexture {
 
 /** Sample a tiling noise at a position in tiles. */
 export const tile = (tex: StorageTexture, uv: N, level?: number | N): N => (level === undefined ? texture(tex, uv) : (texture(tex, uv) as N).level(level));
+
+const cells3: N = F(([p, period]: N[]) => {
+  const i: N = p.floor().toVar();
+  const f: N = p.fract().toVar();
+  const best: N = float(9).toVar();
+  Loop(27, ({ i: k }: { i: N }) => {
+    const o: N = vec3(float(k.mod(3)), float(k.div(3).mod(3)), float(k.div(9))).sub(1).toVar();
+    const d: N = o.add(hash33(i.add(o).mod(period).add(period.mul(7)))).sub(f).toVar();
+    best.assign(best.min(d.dot(d)));
+  });
+  return best.sqrt().oneMinus().max(0);
+}).setLayout({ name: 'tileCells3', type: 'float', inputs: [{ name: 'p', type: 'vec3' }, { name: 'period', type: 'float' }] });
+
+const value3: N = F(([p, period]: N[]) => {
+  const i: N = p.floor().toVar();
+  const f: N = p.fract().toVar();
+  const w: N = f.mul(f).mul(f).mul(f.mul(f.mul(6).sub(15)).add(10)).toVar();
+  const g = (x: number, y: number, z: number): N => hash33(i.add(vec3(x, y, z)).mod(period).add(period.mul(3))).mul(2).sub(1).dot(f.sub(vec3(x, y, z)));
+  const at = (z: number): N => mix(mix(g(0, 0, z), g(1, 0, z), w.x), mix(g(0, 1, z), g(1, 1, z), w.x), w.y);
+  return mix(at(0), at(1), w.z);
+}).setLayout({ name: 'tileGradient3', type: 'float', inputs: [{ name: 'p', type: 'vec3' }, { name: 'period', type: 'float' }] });
+
+const DEEP = 96;
+
+/** Tiling volume for clouds. r: billows with wispy edges (gradient noise swollen by cells). g: fine cells for eroding edges. */
+export function createCloudNoise(renderer: WebGPURenderer): Storage3DTexture {
+  const tex = new Storage3DTexture(DEEP, DEEP, DEEP);
+  tex.wrapS = tex.wrapT = tex.wrapR = RepeatWrapping;
+  tex.minFilter = tex.magFilter = LinearFilter;
+  const bake: N = F(() => {
+    const id: N = uvec3(instanceIndex.mod(uint(DEEP)), instanceIndex.div(uint(DEEP)).mod(uint(DEEP)), instanceIndex.div(uint(DEEP * DEEP)));
+    const p: N = vec3(id).add(0.5).div(DEEP).toVar();
+    const cells = (n: number): N => cells3(p.mul(n), float(n));
+    let soft: N = float(0);
+    for (let o = 0; o < 5; o++) soft = soft.add(value3(p.mul(4 * 2 ** o), float(4 * 2 ** o)).mul(0.55 ** o));
+    const puffs: N = cells(4).mul(0.625).add(cells(8).mul(0.25)).add(cells(16).mul(0.125)).toVar();
+    const swollen: N = soft.mul(0.6).add(0.5).clamp(0, 1).mul(puffs.mul(0.6).oneMinus()).add(puffs.mul(0.6));
+    const fine: N = cells(12).mul(0.6).add(cells(24).mul(0.27)).add(cells(40).mul(0.13));
+    textureStore(tex, id, vec4(swollen, fine, 0, 1)).toWriteOnly();
+  })().compute(DEEP ** 3);
+  renderer.compute(bake);
+  return tex;
+}
+
+/** Sample a tiling volume at a position in tiles. */
+export const block = (tex: Storage3DTexture, p: N): N => texture3D(tex, p, 0);
