@@ -71,7 +71,7 @@ export function paperWall(s: Stage, x0: number, x1: number, high: number, z = 0)
   w.stream('core');
   const paper = (y: number): void => {
     const t = (y - low) / (high - low);
-    w.surface(Mat.fabric, 0xf0dcb8, { glow: 0.21 - 0.12 * t ** 0.7 });
+    w.surface(Mat.fabric, 0xf2cd94, { glow: 0.33 - 0.17 * t ** 0.7 });
   };
   for (const side of [1, -1]) {
     const first = w.count;
@@ -110,5 +110,5 @@ export function paperWall(s: Stage, x0: number, x1: number, high: number, z = 0)
   w.quad([x0 - 0.2, high + 0.09, z + 0.26], [x1 + 0.2, high + 0.09, z + 0.26], [x1 + 0.2, high + 0.24, z], [x0 - 0.2, high + 0.24, z]);
   w.quad([x1 + 0.2, high + 0.09, z - 0.26], [x0 - 0.2, high + 0.09, z - 0.26], [x0 - 0.2, high + 0.24, z], [x1 + 0.2, high + 0.24, z]);
   w.surface(Mat.wood, 0x33271e, { wear: 0.6 }).box(x0 - 0.2, high + 0.055, z - 0.26, x1 + 0.2, high + 0.09, z + 0.26, 't');
-  for (const side of [1, -1]) w.light('rect', (x0 + x1) / 2, (low + high) / 2 - 0.15, z + side * 0.06, { color: 0xffc98a, power: 120, dir: [0, 0, side], w: x1 - x0, h: high - low, shadow: 0.6 });
+  for (const side of [1, -1]) w.light('rect', (x0 + x1) / 2, (low + high) / 2 - 0.15, z + side * 0.06, { color: 0xffb870, power: 230, dir: [0, 0, side], w: x1 - x0, h: high - low, shadow: 0.6 });
 }
