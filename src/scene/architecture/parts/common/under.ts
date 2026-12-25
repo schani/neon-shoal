@@ -8,6 +8,8 @@ export interface UnderLook {
   color: number;
   beam: number;
   light: number;
+  /** Struts; beams' own material by default. */
+  strut?: readonly [mat: MatId, color: number];
 }
 
 /** Underside of a hanging room: soffit, joists, struts to whatever stands beside it, stilts into shallow water. */
@@ -22,7 +24,7 @@ export function underside(w: MeshWriter, c: UnderCtx, look: UnderLook): void {
     if (c.edges[k] !== 'abuts') continue;
     held++;
     const l = edgeIn(w, c.foot, k, c.y);
-    w.stream('core').surface(look.mat, look.beam);
+    w.stream('core').surface(...(look.strut ?? ([look.mat, look.beam] as const)));
     const reach = Math.min(1.9, c.gap * 0.55);
     for (const x of [l * 0.22, l * 0.78]) w.tube([[x, -0.1, reach], [x, -reach * 0.95, -0.4]], 0.11, 4);
   }

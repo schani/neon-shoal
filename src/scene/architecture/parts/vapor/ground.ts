@@ -27,5 +27,5 @@ export const quay = (w: MeshWriter, c: QuayCtx): void => standardQuay(w, c, { wa
 export function soffit(w: MeshWriter, c: UnderCtx): void {
   const k = lookFor(c);
   trim(w.stream('core'), k).slab(roundedFoot(c, ROUND), c.y, false);
-  underside(w, { ...c, foot: shrunk(c.foot, 0.4) }, { mat: Mat.plaster, color: k.trim, beam: k.trim, light: 0xffc890 });
+  underside(w, { ...c, foot: shrunk(c.foot, 0.4) }, { mat: Mat.plaster, color: k.trim, beam: k.trim, light: 0xffc890, strut: [Mat.rust, 0x5b4a40] });
 }

@@ -25,7 +25,13 @@ const flat = (name, v) => {
 const [WHITE, BLACK] = [flat('white', 255), flat('black', 0)];
 
 const scan = (id, alpha = `${id}_Alpha.png`, color = `${id}_diff_2k.jpg`) => ({ color: join(PH, id, 'textures', color), alpha: join(PH, id, 'textures', alpha) });
-const SHRUB = scan('shrub_01');
+/** The shrub was scanned against the light: bring its leaves down to those of the others. */
+const shaded = ({ color, alpha }) => {
+  const f = join(tmp, 'shaded.png');
+  spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', color, '-vf', 'eq=saturation=0.8,colorchannelmixer=rr=0.52:gg=0.6:bb=0.72', f]);
+  return { color: f, alpha };
+};
+const SHRUB = shaded(scan('shrub_01'));
 const NETTLE = scan('nettle_plant');
 const PACHIRA = scan('pachira_aquatica_01', 'pachira_aquatica_01_leaves_alpha.png', 'pachira_aquatica_01_leaves_diff_2k.jpg');
 const ANTHURIUM = scan('anthurium_botany_01');

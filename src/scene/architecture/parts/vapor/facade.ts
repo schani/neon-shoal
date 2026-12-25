@@ -167,7 +167,7 @@ export function weather(w: MeshWriter, c: WallCtx, k: Look, units: readonly Unit
     if (x + wide > b || !clear(x, x + wide, y1 - tall, y1)) continue;
     if (t < 0.5) w.decal('leak', x, y1 - tall, x + wide, y1, 0, { seed: s, opacity: 0.5 + 0.5 * k.wear });
     else if (t < 0.62) w.decal('crack', x, y1 - tall, x + wide, y1, 0, { seed: s });
-    else if (t < 0.72) w.decal('patch', x, y1 - tall * 0.7, x + wide * 1.3, y1 - 0.2, 0, { seed: s, tint: shade(k.wall, t < 0.67 ? -0.12 : 0.1) });
+    else if (t < 0.72) w.decal('patch', x, y1 - tall * 0.7, x + wide * 1.3, y1 - 0.2, 0, { seed: s, tint: shade(k.wall, t < 0.67 ? 0.02 : 0.16), opacity: 0.8 });
   }
 }
 

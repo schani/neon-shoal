@@ -191,7 +191,8 @@ export function openWall(w: MeshWriter, p: Path, h: number, openings: readonly O
     const d = -o.deep;
     wall(q, 0, o.y0);
     wall(q, o.y1, h);
-    if (o.y0 > 1e-3) sweep(w, q, [o.y0, 0, o.y0, d]);
+    // Sill, or the threshold of a door.
+    sweep(w, q, [Math.max(0.015, o.y0), 0, Math.max(0.015, o.y0), d]);
     if (o.y1 < h - 1e-3) sweep(w, q, [o.y1, d, o.y1, 0]);
     const n = q.x.length - 1;
     const point = (k: number, y: number, z: number): [number, number, number] => [q.x[k]! + q.mx[k]! * z, y, q.z[k]! + q.mz[k]! * z];

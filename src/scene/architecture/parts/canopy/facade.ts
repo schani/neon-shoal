@@ -3,7 +3,7 @@ import type { WallCtx } from '../../context';
 import { barsUp, band, cableRun, clearSpan, downlight, FLUORESCENT, type Hole, holedWall, laundry, mixColor, shade, sill, slats, standpipe, TUNGSTEN } from '../common';
 import { glazing } from './glass';
 import { concrete, GROW, infill, type Look, PLAIN, rust } from './look';
-import { bush, fern, green, hedgeRow, ivyPatch, vineCurtain } from './plants';
+import { bush, climbers, fern, green, hedgeRow, ivyPatch, vineCurtain } from './plants';
 
 type Kind = 'grow' | 'balcony' | 'glazed' | 'window' | 'blind' | 'shutter' | 'door';
 interface Bay {
@@ -26,12 +26,15 @@ const wet = (c: WallCtx, x: number): number => {
   return Math.max(0, 1 - from / (2.2 + 3 * c.frnd(e, 2)));
 };
 
+/** Strung with cables for climbers from the pavement to the roof. */
+const trellised = (c: WallCtx, k: Look): boolean => c.grounded && c.w > 2.6 && c.frnd(c.wall.edge, 8) < 0.55 * k.grown;
+
 function bays(c: WallCtx, k: Look): Bay[] {
   const e = c.wall.edge;
   const n = Math.max(1, Math.round(c.w / 3.1));
   const step = c.w / n;
   const out: Bay[] = [];
-  const open = c.opposite > 5 && !c.wall.walkOut && c.level > 1;
+  const open = c.opposite > 5 && !c.wall.walkOut && c.level > 1 && !trellised(c, k);
   const middle = Math.floor(n / 2);
   const [near, far] = clearSpan(c, REACH);
   for (let i = 0; i < n; i++) {
@@ -74,11 +77,14 @@ export function storey(w: MeshWriter, c: WallCtx, k: Look): void {
   });
   infill(w.stream('core'), k);
   holedWall(w, 0, 0, c.w, h, holes, 0.22);
+  concrete(w, k);
+  for (const o of holes) if (o.y0 === 0) w.quad([o.x0, 0.015, 0], [o.x1, 0.015, 0], [o.x1, 0.015, -0.22], [o.x0, 0.015, -0.22]);
   frame(w, c, k, list);
   for (const b of list) {
     const hole = holes.find((o) => o.x0 >= b.x0 - 0.01 && o.x1 <= b.x1 + 0.01);
     fillBay(w, c, k, b, hole);
   }
+  if (trellised(c, k)) trellis(w, c, k, holes);
   growth(w, c, k, list);
   const drain = c.frnd(e, 1) < 0.5 ? 0.12 : c.w - 0.12;
   if (c.grounded && c.w > 2.6) {
@@ -269,6 +275,22 @@ function door(w: MeshWriter, c: WallCtx, k: Look, o: Hole, r: (n: number) => num
   w.anchor('door', x, 0, 0.7);
 }
 
+/** Steel cables on stand-offs and what has climbed them. */
+function trellis(w: MeshWriter, c: WallCtx, k: Look, holes: readonly Hole[]): void {
+  const e = c.wall.edge;
+  const z = LEDGE + 0.07;
+  const top = c.h * (c.above ? 1 : 0.86);
+  const n = Math.round(c.w / 0.62);
+  w.stream('detail').surface(Mat.galvanised, 0x85847b, { wear: 0.9 });
+  for (let i = 0; i <= n; i++) {
+    const x = 0.25 + ((c.w - 0.5) * i) / n;
+    w.tube([[x, 0, z], [x, top, z]], 0.006, 3);
+    if (i % 2 === 0) w.tube([[x, c.h - SLAB / 2, LEDGE], [x, c.h - SLAB / 2, z + 0.01]], 0.012, 4);
+  }
+  const low = c.level === 1 ? 0.1 : -0.3;
+  climbers(w, 0.1, low, c.w - 0.1, top + 0.1, z - 0.04, c.rnd(66 + e), c.frnd(e, 9), holes.map((o) => (o.y0 < 0.1 ? { ...o, y1: o.y1 + 0.5 } : o)));
+}
+
 /** Irrigation line, creepers down the drain, curtains from the slab, and beds at the foot of the wall. */
 function growth(w: MeshWriter, c: WallCtx, k: Look, list: readonly Bay[]): void {
   const e = c.wall.edge;
@@ -283,10 +305,10 @@ function growth(w: MeshWriter, c: WallCtx, k: Look, list: readonly Bay[]): void 
     const damp = Math.max(wet(c, (b.x0 + b.x1) / 2), 0.25 * k.grown);
     const s = c.rnd(60 + e * 9 + b.i);
     const over = b.kind === 'door' ? 0.35 : b.kind === 'balcony' ? 0.9 : b.kind === 'glazed' ? 0 : 1.9;
-    if (over && s < damp * (0.5 + 0.7 * k.grown)) vineCurtain(w, b.x0 + (b.x1 - b.x0) * 0.35 * s, h - 0.05, LEDGE + 0.01, (b.x1 - b.x0) * (0.5 + 0.4 * damp), 0.5 + over * (0.4 + 0.6 * damp), s * 7, hue);
-    if (b.kind === 'blind' && s < 0.35 + damp) ivyPatch(w, b.x0 - 0.3, 0, b.x1 + 0.3, h - SLAB, 0.01, s * 5, Math.round(10 + 26 * damp * k.grown), hue);
+    if (over && !trellised(c, k) && s < 0.12 + damp * (0.55 + 0.75 * k.grown)) vineCurtain(w, b.x0 + (b.x1 - b.x0) * 0.35 * s, h - 0.05, LEDGE + 0.01, (b.x1 - b.x0) * (0.55 + 0.45 * damp), 0.6 + over * (0.45 + 0.6 * damp), s * 7, hue);
+    if (b.kind === 'blind' && s < 0.35 + damp) ivyPatch(w, b.x0 - 0.3, 0, b.x1 + 0.3, h - SLAB, 0.01, s * 5, Math.round(16 + 34 * damp * k.grown), hue);
   }
-  if (c.grounded && wet(c, c.frnd(e, 1) < 0.5 ? 0 : c.w) * k.grown > 0.4) {
+  if (c.grounded && !trellised(c, k) && wet(c, c.frnd(e, 1) < 0.5 ? 0 : c.w) * k.grown > 0.4) {
     const x = c.frnd(e, 1) < 0.5 ? 0.15 : c.w - 0.15;
     ivyPatch(w, x - 0.45, 0, x + 0.45, h, PROUD + 0.03, c.rnd(70 + e), 16, hue);
   }
