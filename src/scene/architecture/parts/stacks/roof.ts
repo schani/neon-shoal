@@ -11,8 +11,9 @@ const rimOf = (c: RoofCtx): (typeof RIMS)[number] => RIMS[c.building.family(RIMS
 /** What stands on it. */
 const ROOF: RoofRules = {
   main: ['annex', 'tower', 'garden', 'storeys', 'shed', 'stairs', 'mast', 'units'],
-  rest: [['aerials', 3], ['tank', 2.4], ['washing', 2.4], ['garden', 1.8], ['stacks', 1.8], ['shelter', 1.6], ['shed', 1.4], ['extract', 1.2], ['units', 1.2], ['glasshouse', 0.7]],
+  rest: [['aerials', 3], ['tank', 2.4], ['washing', 2.4], ['garden', 1.8], ['stacks', 1.8], ['shelter', 1.6], ['shed', 1.4], ['extract', 1.2], ['units', 1.2]],
   share: [0.2, 0.8],
+  glasshouses: true,
 };
 
 /** Another street on top: stair heads, tin shacks, tanks, a wood of aerials, washing. */

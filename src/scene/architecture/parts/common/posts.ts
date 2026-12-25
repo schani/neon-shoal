@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y, FLOOR_H, hash, type StyleId } from '../../../../model';
 import type { DeckCtx } from '../../context';
-import { type Footing, footingOf, moved } from '../../floor';
+import { footingOf } from '../../floor';
 import { overhung, type Post, postMayStand } from '../../streetPlan';
 import { characterAt, lamplightAt } from './character';
 import { dress, LAMP_POSTS, LAMPS_IN, type LampState } from './lampPosts';
@@ -59,9 +59,9 @@ export function posts(w: MeshWriter, c: DeckCtx, p: Paving): void {
         const draw = (o: MeshWriter) => lamp.draw(o, { seed, state, color: quay ? SODIUM : lamplightAt(c.style, grid.verts[v * 2]!, grid.verts[v * 2 + 1]!) });
         draw(w);
         w.pop();
-        const here = (f: Footing) => moved(f, post.x, post.z, post.oz, -post.ox);
-        dress(w, lamp, seed, TIDY.has(c.style), (f) => p.floor.put(here(f)));
-        p.floor.add(here(footingOf(w, draw)));
+        const at = { x: post.x, z: post.z, dx: post.oz, dz: -post.ox };
+        dress(w, lamp, seed, TIDY.has(c.style), (f) => p.floor.put(f, at));
+        p.floor.add(footingOf(w, draw), at);
       }
       if (wired && hook) return hook;
     }

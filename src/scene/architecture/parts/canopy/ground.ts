@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
-import { area, moved } from '../../floor';
+import { area } from '../../floor';
 import { bend, edgeOut, FLUORESCENT, gate, type Paving, shade, standardQuay, streetDeck, underside } from '../common';
 import { concrete, lookFor } from './look';
 import { fern, grassTuft, green, HAND, hedgeRow, leafSurface, tree, vineCurtain } from './plants';
@@ -20,7 +20,7 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
     const [x, z] = [c.foot[i * 2]! + (gx / l) * 1.35, c.foot[i * 2 + 1]! + (gz / l) * 1.35];
     w.frame(x, DECK_Y, z, gz / l, -gx / l);
     const s = c.rnd(70 + i);
-    const free = () => p.floor.put(moved(area(-PIT, -PIT, PIT, PIT), x, z, gz / l, -gx / l));
+    const free = () => p.floor.put(area(-PIT, -PIT, PIT, PIT), { x, z, dx: gz / l, dz: -gx / l });
     if (l > 3.1 && !c.covered && c.headroom > 6 && s < 0.72 && free()) treePit(w, c, s, Math.min(8.5, c.headroom * 0.75));
     else {
       fern(w, 0, 0, 0, s, 1.3);

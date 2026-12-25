@@ -4,6 +4,8 @@ import { mixColor, shade } from '../parts/common/colors';
 import { laundry } from '../parts/common/cloth';
 import { holedWall } from '../parts/common/facade';
 import { at } from '../parts/common/frames';
+import { landmarkAt } from '../parts/common/landmarks';
+import { LEAN_TO, leanTo } from '../parts/common/leanTos';
 import { glazing } from '../parts/common/openings';
 import { dish, hvac, shack, stairHead, ventPipe } from '../parts/common/rooftop';
 import { flue, wire } from '../parts/common/services';
@@ -52,6 +54,8 @@ export interface RoofRules {
   rest: Choices<RoofThing>;
   /** Share of the roof that is taken in the end, from bare to crowded. */
   share: Range;
+  /** Whether people put up glasshouses, one of them wherever `LEAN_TO` deals a design. */
+  glasshouses?: true;
 }
 
 /** Rooms put up on the roof: rendered block or sheet iron, windows wherever there was one to be had. */
@@ -145,21 +149,6 @@ function mast(w: MeshWriter, { h, r }: RoofItem): void {
   w.stream('core').surface(Mat.neon, 0xff3626, { glow: 0.7 }).box(-0.05, h, -0.05, 0.05, h + 0.13, 0.05, 'b');
 }
 
-/** Lean-to of old window frames full of plants. */
-function glasshouse(w: MeshWriter, { sx, sz, h, r }: RoofItem, k: RoofLook): void {
-  const [x, z, back] = [sx / 2, sz / 2, h + 0.5 + 0.3 * r(1)];
-  w.stream('core').surface(k.wall.mat, k.wall.color, { wear: 0.9 }).box(-x, 0, -z, x, 0.35, z, 'b');
-  w.surface(Mat.glasshouse, 0xffe0b0, { seed: r(2) * 0.6 });
-  w.rect(-x, 0.35, x, h, z).quad([x, 0.35, z], [x, 0.35, -z], [x, back, -z], [x, h, z]).quad([-x, 0.35, -z], [-x, 0.35, z], [-x, h, z], [-x, back, -z]).quad([x, 0.35, -z], [-x, 0.35, -z], [-x, back, -z], [x, back, -z]);
-  w.quad([-x, h, z], [x, h, z], [x, back, -z], [-x, back, -z]);
-  w.stream('detail').surface(Mat.paintedWood, k.frame, { wear: 0.9 });
-  const n = Math.max(2, Math.round(sx / 0.8));
-  for (let i = 0; i <= n; i++) {
-    const m = -x + (sx * i) / n;
-    w.box(m - 0.025, 0.35, z, m + 0.025, h, z + 0.03, 'ktb').tube([[m, h, z], [m, back, -z]], 0.025, 4);
-  }
-}
-
 /** Boxes, tubs and buckets of vegetables, a chair to look at them. */
 function garden(w: MeshWriter, { sx, sz, r }: RoofItem): void {
   const plants = ['shrub', 'fern_large', 'calathea', 'grass_tall', 'pachira', 'potted_plant_tall', 'potted_plant_broad', 'shrub_dry'] as const;
@@ -234,7 +223,7 @@ const THINGS = {
   shed: { width: [1.6, 3.2], depth: [1.5, 2.3], height: [1.95, 2.35], place: 'edge', front: 0.8, draw: (w, i, k) => shack(w, 0, 0, i.sx, i.sz, i.h, mixColor(k.paint, 0x7f7c72, 0.5), (n) => i.r(200 + n)) },
   tower: { width: [1.3, 1.8], depth: [1.3, 1.8], height: [1.6, 4.2], place: 'corner', draw: tower },
   tank: { width: [1.2, 1.4], depth: [1.2, 1.4], height: [2, 2.4], place: 'corner', draw: (w, i) => void w.prop('water_tank', 0, 0, 0, { scale: i.sx / 1.41, seed: i.r(1), wear: 0.7, yaw: i.r(2) * 6 }) },
-  glasshouse: { width: [2, 3.6], depth: [1.4, 2.2], height: [1.7, 2.1], place: 'edge', front: 0.7, draw: glasshouse },
+  glasshouse: { width: [2, 3.6], depth: [1.4, 2.2], height: [1.7, 2.1], place: 'edge', front: 0.7, draw: (w, i, k) => leanTo(w, k, landmarkAt(k.roof.town.grid, k.roof.cell, LEAN_TO), i.sx, i.sz, i.h, i.r) },
   garden: { width: [1.6, 3.4], depth: [0.8, 1.3], height: [0.4, 1.4], place: 'edge', draw: garden },
   washing: { width: [2, 3.6], depth: [0.7, 1.5], height: [1.9, 2], place: 'middle', draw: washing },
   aerials: { width: [1, 2.4], depth: [0.7, 0.9], height: [2.4, 4], place: 'edge', draw: aerials },
@@ -254,7 +243,7 @@ const GAP = 0.25;
  * What has gathered on a roof whose half sizes are hx, hz. One part of a building has its stairs, the others have not; what the roof
  * is mostly about differs from those of the buildings around it.
  */
-export function roofscape(c: RoofCtx, { main, rest, share }: RoofRules, hx: number, hz: number): RoofItem[] {
+export function roofscape(c: RoofCtx, { main, rest, share, glasshouses }: RoofRules, hx: number, hz: number): RoofItem[] {
   const { town, cell, level, building } = c;
   const lead = leadOf(town.grid, cell);
   const shared = lead !== cell && town.get(lead, level) === town.get(cell, level) && !town.has(lead, level + 1);
@@ -294,6 +283,7 @@ export function roofscape(c: RoofCtx, { main, rest, share }: RoofRules, hx: numb
     }
     return false;
   };
+  if (glasshouses && landmarkAt(town.grid, cell, LEAN_TO) >= 0) put('glasshouse', 9);
   const place = shared ? 1 + (cell % 2) : 0;
   const first = main[(building.family(Math.max(6, main.length)) + place * 2) % main.length]!;
   if (first) put(first, 0);
