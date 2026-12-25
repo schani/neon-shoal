@@ -323,7 +323,7 @@ export interface LightOptions {
   core?: number;
   w?: number;
   h?: number;
-  mode?: 0 | 1 | 2;
+  mode?: Light['mode'];
   shadow?: number;
 }
 
