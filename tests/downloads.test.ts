@@ -9,13 +9,12 @@ import type { PictureAnswer, PictureAsk } from '../src/engine/textures/decode.wo
 import { PictureQueue } from '../src/engine/textures/pictureQueue';
 import { setTextureDetail } from '../src/engine/textures/textureArray';
 
-const written = vi.spyOn(BlockEncoder.prototype, 'write').mockResolvedValue();
+// Not a mock of the module: without isolation another file may have loaded it before.
+vi.spyOn(BlockEncoder.prototype, 'write').mockResolvedValue();
+
 const warned = vi.spyOn(console, 'warn');
 beforeEach(() => void warned.mockReset());
-afterAll(() => {
-  written.mockRestore();
-  vi.unstubAllGlobals();
-});
+afterAll(() => void vi.unstubAllGlobals());
 
 describe('a download', () => {
   beforeEach(() => void vi.useFakeTimers());

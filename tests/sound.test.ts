@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 import { RECIPES } from '../src/engine/audio/bake/recipes';
 import type { Bank } from '../src/engine/audio/bank';
 import { Mixer } from '../src/engine/audio/mixer';
@@ -54,8 +54,10 @@ class Part {
 }
 class Gain extends Part {}
 class Source extends Part {}
-for (const name of ['BiquadFilter', 'Convolver', 'DynamicsCompressor', 'WaveShaper', 'StereoPanner', 'Delay', 'Oscillator', 'Panner']) Object.assign(globalThis, { [`${name}Node`]: Part });
-Object.assign(globalThis, { GainNode: Gain, AudioBufferSourceNode: Source });
+for (const name of ['BiquadFilter', 'Convolver', 'DynamicsCompressor', 'WaveShaper', 'StereoPanner', 'Delay', 'Oscillator', 'Panner']) vi.stubGlobal(`${name}Node`, Part);
+vi.stubGlobal('GainNode', Gain);
+vi.stubGlobal('AudioBufferSourceNode', Source);
+afterAll(() => void vi.unstubAllGlobals());
 
 const destination = new Part(null);
 const listener = Object.fromEntries(['positionX', 'positionY', 'positionZ', 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ'].map((k) => [k, new Param(0)]));
