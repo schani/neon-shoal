@@ -99,8 +99,9 @@ export class Water {
     return F(() => {
       const xz: N = positionWorld.xz.toVar();
       const away: N = positionWorld.sub(cameraPosition).length().toVar();
-      const footprint: N = away.mul(this.view).div(screenSize.y).div(positionWorld.sub(cameraPosition).y.abs().div(away).max(0.05)).toVar();
-      const w: N = this.waves.surface(xz, footprint).toVar();
+      const pixel: N = away.mul(this.view).div(screenSize.y).toVar();
+      const footprint: N = pixel.div(positionWorld.sub(cameraPosition).y.abs().div(away).max(0.05)).toVar();
+      const w: N = this.waves.surface(xz, pixel, footprint, this.ripples.wash(xz)).toVar();
       const calm: N = smoothstep(-1, 14, this.shore.distance(xz, 2)).mul(0.45).add(0.55);
       const slope: N = w.xy.mul(calm).add(this.ripples.sample(xz).yz.mul(0.85)).toVar();
       const variance: N = w.w.mul(calm).toVar();
@@ -196,10 +197,12 @@ export class Water {
       const lean: N = V.xz.div(flat).mul(spread.mul(smoothstep(0.5, 0.05, V.y)).mul(0.9));
       const R: N = reflect(V.negate(), vec3(lean.x.sub(slope.x), 1, lean.y.sub(slope.y)).normalize()).toVar();
       R.y.assign(R.y.abs().max(0.015));
-      // Seen from above, a wave mirrors a wide patch of sky.
-      const skyLevel: N = spread.mul(26).add(1).log2().add(smoothstep(0.06, 0.4, V.y).mul(2.2)).add(2.6).clamp(0, 6.5);
+      // Seen from above, a wave mirrors a wide patch of sky, and rain roughens it further.
+      const skyLevel: N = spread.mul(26).add(1).log2().add(smoothstep(0.06, 0.4, V.y).mul(1.2)).add(G.rain.mul(1.5)).add(2.6).clamp(0, 6.5);
       // The lights across the bay lie on the water in columns when seen from low down; from above the crests would chop them into dashes.
       const above: N = sky.reflection(R.normalize(), skyLevel, smoothstep(0.17, 0.04, V.y)).toVar();
+      // While the sun is up the lens wears a polariser: it takes part of the sky off the water and leaves the sun's sparkle.
+      above.mulAssign(smoothstep(0.03, 0.2, V.y).mul(smoothstep(-0.01, 0.05, SKY.sunPos.y)).mul(-0.55).add(1));
       const city: N = vec4(0).toVar();
       If(mirror.active.greaterThan(0.5), () => {
         const throwTo: N = d.max(0).mul(1.25).add(5).toVar();
@@ -231,7 +234,7 @@ export class Water {
       // Waves strike what faces the wind across open water.
       const out: N = shore.outward(P.xz).toVar();
       const hit: N = smoothstep(7, 15, shore.distance(P.xz.add(out.mul(18)), 1)).mul(dot(out, G.wind).div(G.wind.length().max(0.1)).mul(-0.5).add(0.6).clamp(0.1, 1)).mul(SKY.swell.mul(0.7).add(0.35)).toVar();
-      const foam: N = foamOn(noise, P.xz, slope, surface.z, ripple, d, gap, hit, pixel).toVar();
+      const foam: N = foamOn(noise, P.xz, slope, surface.z, ripple, ripples.wash(P.xz), d, gap, hit, pixel).toVar();
       const foamLight: N = daylight.add(mix(skyFill, neon, 0.7)).mul(dot(slope, V.xz).mul(-0.9).add(0.8).clamp(0.4, 1.2)).mul(SKY.swell.mul(0.5).add(0.5));
 
       // The picture below already carries the air in front of it; everything the surface adds still needs its share.
