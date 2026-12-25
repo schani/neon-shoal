@@ -67,7 +67,7 @@ export class PeopleLighting extends CityLighting {
     // Light from behind frays the outline of hair, cloth and ears.
     const edge: N = s.normal.dot(view).clamp().oneMinus().pow(4);
     const behind: N = field.irradiance((positionWorld as N).sub(view.mul(0.7)), view.negate());
-    const fuzz: N = s.soft.mul(0.35).add(body.strand.mul(0.5)).add(body.flesh.x.mul(0.25));
+    const fuzz: N = s.soft.mul(0.35).add(body.strand.mul(0.25)).add(body.flesh.x.mul(0.25));
     reflectedLight!.indirectDiffuse.addAssign(behind.mul(edge).mul(fuzz).mul(s.albedo.mul(0.8).add(0.03)).mul(s.ao));
   }
 }

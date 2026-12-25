@@ -47,7 +47,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number): L
   if (courier) wears.push('crate', 'straps');
   else if (bare && role !== 'hooded' && r.chance(0.26)) wears.push('coat');
   else if (bare && role !== 'suit' && r.chance(0.16)) wears.push('pack', 'straps');
-  if (role !== 'chef' && r.chance(free ? 0.16 : 0.4)) wears.push('mask');
+  if (role !== 'chef' && r.chance(free ? 0.12 : 0.3)) wears.push('mask');
   if (bare && !hat && role !== 'hooded' && r.chance(0.09)) wears.push('phones');
   if (part === 'sailor') rain.push('hood');
   else if (bare && !courier && shelter < 0.56) rain.push('umbrella', r.chance(0.42) ? 'clearCanopy' : 'canopy');
@@ -72,7 +72,7 @@ export function dress(crowd: Crowd, i: number, avatar: Avatar, look: Look, seed:
   crowd.paint(i, Paint.hair, hair.map((v) => Math.min(3, v * 14)), avatar.role === 'elder' ? 0 : r.chance(0.6) ? 0.75 : 0);
   const rubber = !look.wears.includes('coat') || r.chance(0.3);
   crowd.paint(i, Paint.coat, linear(r.pick(rubber ? RUBBER : WOOL)), rubber ? r.range(0.75, 1) : r.range(0, 0.25));
-  crowd.paint(i, Paint.gear, linear(look.rain.includes('canopy') ? r.pick(BROLLY) : look.wears.includes('mask') ? r.pick([0x0b0c0e, 0x15171a, 0x8f9496, 0x5d6a72]) : r.pick(DARK)));
+  crowd.paint(i, Paint.gear, linear(look.rain.includes('canopy') ? r.pick(BROLLY) : look.wears.includes('mask') ? r.pick([0x0b0c0e, 0x15171a, 0x1c2024, 0x6f7679, 0x4a555c]) : r.pick(DARK)));
   // A thin line of light on a few of them.
   crowd.paint(i, Paint.accent, linear(mark ?? r.pick([0x9fd8ff, 0xff7a3d, 0xffd9a0, 0x7dffcf])), mark !== null || r.chance(0.3) ? 0.015 : 0);
   const tan = r.range(0.72, 1.02);

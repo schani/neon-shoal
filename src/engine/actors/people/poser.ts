@@ -105,9 +105,9 @@ fn frameOf(up: vec3f, front: vec3f) -> vec4f {
   for (var i = JAW; i < HEM; i++) {
     let r = rest[body + u32(i) * 3u + 1u].xyz; let rq = rest[body + u32(i) * 3u + 2u]; let head = rest[body + HEAD * 3u + 1u].xyz;
     var own = vec4f(0, 0, 0, 1); var p = r;
-    if (i == JAW) { own = turn(vec3f(1, 0, 0), 0.02 + 0.16 * chat); }
+    if (i == JAW) { own = turn(vec3f(1, 0, 0), 0.004 + 0.16 * chat); }
     else if (i < LID_L) { own = qmul(turn(vec3f(0, 1, 0), clamp(m4.y * 0.5, -0.4, 0.4) + 0.12 * noise(floor(t * 1.3) * 7.7)), turn(vec3f(1, 0, 0), 0.05 * noise(floor(t * 1.3) * 3.1) - m4.z * 0.3)); }
-    else { let eye = rest[body + u32(i - 2) * 3u + 1u].xyz; own = turn(vec3f(1, 0, 0), 0.62 * blink); p = eye + qrot(own, r - eye); }
+    else { let eye = rest[body + u32(i - 2) * 3u + 1u].xyz; own = turn(vec3f(1, 0, 0), 0.62 * max(blink, 0.12 + 0.14 * fract(seed * 7.3))); p = eye + qrot(own, r - eye); }
     Q[i] = qmul(carried, qmul(own, rq)); P[i] = P[HEAD] + qrot(carried, p - head);
   }
 
