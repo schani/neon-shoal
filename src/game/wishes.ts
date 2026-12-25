@@ -491,26 +491,27 @@ export class WishBook {
 }
 
 /** How many open platforms, all in one piece, begin at the foot of each cell's walls. */
-function streets(town: Town): Uint16Array {
-  const { cellCount } = town.grid;
+function streets({ grid, rooms }: Town): Uint16Array {
+  const { cellCount, neighbors } = grid;
   const out = new Uint16Array(cellCount);
-  const seen = new Uint8Array(cellCount);
-  const open = (c: number): boolean => c >= 0 && town.has(c, 0) && !town.has(c, 1);
+  const left = Uint8Array.from(out, (_, c) => Number(rooms[c * LEVELS]! > 0 && !rooms[c * LEVELS + 1]));
+  const piece = new Int32Array(cellCount);
   for (let start = 0; start < cellCount; start++) {
-    if (seen[start] || !open(start)) continue;
-    const piece = [start];
-    seen[start] = 1;
-    for (const c of piece)
+    if (!left[start]) continue;
+    let size = 1;
+    piece[0] = start;
+    left[start] = 0;
+    for (let i = 0; i < size; i++)
       for (let k = 0; k < 4; k++) {
-        const n = town.neighbor(c, k);
-        if (!open(n) || seen[n]) continue;
-        seen[n] = 1;
-        piece.push(n);
+        const n = neighbors[piece[i]! * 4 + k]!;
+        if (n < 0 || !left[n]) continue;
+        left[n] = 0;
+        piece[size++] = n;
       }
-    for (const c of piece)
+    for (let i = 0; i < size; i++)
       for (let k = 0; k < 4; k++) {
-        const n = town.neighbor(c, k);
-        if (n >= 0) out[n] = Math.max(out[n]!, piece.length);
+        const n = neighbors[piece[i]! * 4 + k]!;
+        if (n >= 0 && out[n]! < size) out[n] = size;
       }
   }
   return out;
