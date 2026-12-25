@@ -179,7 +179,7 @@ function trim<K extends string>(rules: Rules<K>, o: Opening<K>, by: readonly Rec
 /** Move what lies in front of a feature that stands out or lies back into its plane, and the rest out of its way. */
 function shift<K extends string>(rules: Rules<K>, openings: readonly Opening<K>[], f: Feature<K>, spare: Opening<K> | null): Opening<K>[] {
   const least = (o: Opening<K>) => Math.min(rules.openings[o.kind].least ?? 0.45, o.x1 - o.x0);
-  const [a, b] = [f.on.l ? 0 : f.x0 + 0.1, f.on.r ? f.x1 : f.x1 - 0.1];
+  const [a, b] = [f.x0 + 0.1, f.x1 - 0.1];
   const inside = (o: Rect) => o.x0 >= a - 0.01 && o.x1 <= b + 0.01;
   let any = openings.some((o) => !o.z && overlaps(o, f) && inside(o));
   const into = (o: Opening<K>): Opening<K>[] => {

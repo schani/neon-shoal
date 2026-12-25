@@ -1,8 +1,9 @@
 import type { WallCtx } from '../../context';
-import { type EventRule, type FeatureRule, type OpeningRule, outline, plan, type Rules, type Slice, type ZoneRule } from '../../plan';
+import { type EventRule, type FeatureRule, type OpeningRule, outline, overlaps, plan, type Rules, type Slice, type ZoneRule } from '../../plan';
 import type { Choices, Piece } from '../common/variety';
 import { tiered } from '../common/tiers';
 import { type Block, blockOf, type Structure } from './building';
+import { escapes } from './escape';
 import { filmed } from './signs';
 
 export type Kind = 'window' | 'wide' | 'pair' | 'bath' | 'tall' | 'balcony' | 'oriel' | 'loggia' | 'gallery' | 'ribbon' | 'dock' | 'fin' | 'stair' | 'door';
@@ -84,6 +85,8 @@ const TOPS: Choices<ZoneRule<Kind>> = [
 const HUNG: readonly FeatureRule<Kind>[] = [
   { what: 'shaft', chance: 0.4, on: ['front'], width: [0.75, 1.15], storeys: [4, 12], share: 0.6, clears: true },
   { what: 'shaft', chance: 0.75, on: ['side', 'rear'], width: [0.8, 1.2], storeys: [4, 14], share: 0.7, clears: true },
+  { what: 'escape', chance: 0.36, on: ['side', 'rear'], width: [2.5, 3.3], storeys: [4, 14], share: 0.7 },
+  { what: 'escape', chance: 0.16, on: ['front'], width: [2.5, 3.3], storeys: [3, 8] },
   { what: 'box', chance: 0.42, on: ['front', 'rear'], width: [1.5, 3], storeys: [2, 5], share: 0.35, push: [0.4, 0.95], inset: [0.1, 0.9] },
   { what: 'well', chance: 0.34, width: [1.2, 2.2], storeys: [2, 7], share: 0.4, push: [-1, -0.5], inset: [0.02, 0.25] },
   { what: 'tall', chance: 0.3, bays: [1, 1], storeys: [2, 3], share: 0.3, opening: 'tall' },
@@ -194,7 +197,18 @@ export const RULES: Record<Structure, Rules<Kind>> = {
   ),
 };
 
-export const storey = (c: WallCtx, f: Block): Slice<Kind> => plan(tiered(c, f), RULES[f.kind]);
+export function storey(c: WallCtx, f: Block): Slice<Kind> {
+  const s = plan(tiered(c, f), RULES[f.kind]);
+  // Nothing else hangs where the fire escape does.
+  for (const g of s.features)
+    if (escapes(c, g))
+      for (const o of s.openings)
+        if (overlaps(o, g)) {
+          o.acts = o.acts.filter((a) => !a.reach && !a.at);
+          if (o.reach) Object.assign(o, { kind: 'window', reach: 0, y0: Math.max(o.y0, 0.8) });
+        }
+  return s;
+}
 
 /** What a storey is built of. */
 export function layout(c: WallCtx): readonly Piece[] {

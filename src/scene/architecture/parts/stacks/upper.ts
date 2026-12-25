@@ -4,6 +4,7 @@ import { build, cageOver, coolerAt, type Feature, grilleOver, hoodOver, painted,
 import { airCon, arrises, band, barsUp, branch, cableRun, choose, type Choices, dish, flue, mixColor, overhead, shade, standpipe } from '../common';
 import { ledge } from '../common/ledges';
 import { type Block, blockOf, type Finish, standing, worn } from './building';
+import { escape, escapes } from './escape';
 import { balcony, dock, fin, gallery, loggia, oriel, ribbon, stairwell, terraceDoor } from './fronts';
 import { boxed, DUST, type Home, home, pick, poles, sheet, SHEETS, shelf, through } from './homes';
 import { type Kind, storey } from './rules';
@@ -57,6 +58,7 @@ export function upper(w: MeshWriter, c: WallCtx): void {
       shaft: (g) => shaft(w, c, g, f, tone),
       well: (g) => well(w, g, f, tone),
       box: (g) => hung(w, g),
+      escape: (g) => void (escapes(c, g) && escape(w, c, g, f)),
       mural: (g) => mural(w, c, g),
       render: (g) => {
         set(g.r(100) < 0.7 ? f.patch : { ...f.wall, color: shade(f.wall.color, (g.r(101) - 0.5) * 0.4) });
