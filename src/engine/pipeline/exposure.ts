@@ -1,4 +1,4 @@
-import type { Texture, WebGPURenderer } from 'three/webgpu';
+import type { Texture } from 'three/webgpu';
 import { G } from '../globals';
 import type { N } from '../nodes';
 import { GREY } from './film';
@@ -17,18 +17,23 @@ const BALANCE = [20, 12] as const;
 
 /** Where the average of the image should land, in stops from middle grey. Night is printed as night. */
 const DAY_KEY = -0.3;
-const NIGHT_KEY = -1.85;
+const NIGHT_KEY = -1.6;
 /** Luminance, as log2, that the eye is adapted to by day and by night. The meter only corrects part of the way from there. */
 const DAY_LIGHT = 0.2;
 const NIGHT_LIGHT = -5;
 const TRUST = 0.88;
 /** By day it is set for the sun, so lanes and rooms stay in the shade. */
 const DAY_TRUST = 0.75;
-/** Scenes with few lamps, by metered log2 luminance: the lens opens this many stops, so their shadows still read. */
-const FEW_LAMPS = [-3.8, -5.2] as const;
+/** Scenes with few lamps, by log2 luminance of the brightest two percent: the lens opens this many stops, so their shadows still read. */
+const FEW_LAMPS = [-3.5, -5.5] as const;
 const OPEN_UP = 1.1;
 /** The brightest two percent may sit this many stops above middle grey before they start to hold the exposure down. */
 const HEADROOM = 5;
+/** The darkest share of the frame that is printed black, how much of its light goes, and the range in stops from middle grey where it may. */
+const DARKEST = 0.01;
+const DAY_ANCHOR = 0.5;
+const NIGHT_ANCHOR = 0.7;
+const ANCHORED = [-5.5, -3.8, -2.2] as const;
 
 /**
  * Auto-exposure from a log-luminance histogram, kept entirely on the GPU.
@@ -36,13 +41,14 @@ const HEADROOM = 5;
  */
 export class Exposure {
   private readonly bins: N = instancedArray(BINS, 'uint').toAtomic();
-  /** x: exposure multiplier, y: metered average, z: 1 once started, w: highlights. Then stops of white balance. */
+  /** x: exposure multiplier, y: metered average, z: 1 once started, w: highlights. Then stops of white balance, w: the darkest part of the frame. */
   private readonly state: N = instancedArray(2, 'vec4');
   private readonly read: N = storage(this.state.value, 'vec4', 2).toReadOnly();
   private readonly source: N;
   private readonly dt: N = uniform(1 / 60);
   private readonly bias: N = uniform(0);
   private readonly snap: N = uniform(1);
+  private jumping = true;
   private readonly correct: N = uniform(0);
   private readonly clear: N;
   private readonly count: N;
@@ -51,6 +57,16 @@ export class Exposure {
   readonly value: N = this.read.element(0).x.mul(exp2(this.bias));
   /** White balance: leaves some of the prevailing colour of the light, as an eye or a colourist would. */
   readonly balance: N = exp2(this.read.element(1).xyz);
+
+  /** What is left of `level`, a scene luminance, once the black of the print sits on the darkest part of the frame. */
+  anchor(level: N): N {
+    const gain: N = log2(this.value.div(GREY)).toVar();
+    const dark: N = this.read.element(1).w.add(gain).toVar();
+    const share: N = smoothstep(ANCHORED[0], ANCHORED[1], dark).mul(mix(float(DAY_ANCHOR), float(NIGHT_ANCHOR), G.night));
+    const s: N = exp2(dark.min(ANCHORED[2]).sub(log2(level.max(1e-6)).add(gain))).mul(share).min(8).toVar();
+    // 1 - s, without ever reaching zero.
+    return exp(s.mul(s.mul(s.div(3).add(0.5)).add(1)).negate());
+  }
 
   constructor(source: Texture) {
     this.source = input(source);
@@ -81,6 +97,7 @@ export class Exposure {
       const sum: N = float(0).toVar();
       const used: N = float(0).toVar();
       const bright: N = float(LOW).toVar();
+      const dark: N = float(LOW).toVar();
       Loop(BINS, ({ i }: N) => {
         const n: N = float(atomicLoad(this.bins.element(i))).toVar();
         const drop: N = n.min(skip).toVar();
@@ -90,11 +107,12 @@ export class Exposure {
         sum.addAssign(take.mul(ev(i)));
         used.addAssign(take);
         below.addAssign(n);
+        dark.assign(below.lessThan(total.mul(DARKEST)).select(ev(i.add(1)), dark));
         bright.assign(below.lessThan(total.mul(0.98)).select(ev(i), bright));
       });
       const average: N = sum.div(used.max(1)).toVar();
       const usual: N = mix(float(DAY_LIGHT), float(NIGHT_LIGHT), G.night);
-      const wanted: N = mix(float(DAY_KEY), float(NIGHT_KEY), G.night).sub(mix(usual, average, mix(float(DAY_TRUST), float(TRUST), G.night))).add(smoothstep(...FEW_LAMPS, average).mul(G.night).mul(OPEN_UP)).toVar();
+      const wanted: N = mix(float(DAY_KEY), float(NIGHT_KEY), G.night).sub(mix(usual, average, mix(float(DAY_TRUST), float(TRUST), G.night))).add(smoothstep(...FEW_LAMPS, bright).mul(G.night).mul(OPEN_UP)).toVar();
       const glaring: N = bright.add(wanted).sub(HEADROOM).max(0);
       const target: N = wanted.sub(glaring.min(4).mul(0.3)).clamp(-9, 7).add(Math.log2(GREY)).toVar();
       const s: N = this.state.element(0);
@@ -123,18 +141,19 @@ export class Exposure {
       // Brightness stays where the meter put it.
       const level: N = shift.x.mul(0.2126).add(shift.y.mul(0.0722));
       const b: N = this.state.element(1);
-      b.assign(vec4(mix(b.xyz, vec3(shift.x, 0, shift.y).sub(level), exp(this.dt.mul(-0.7)).oneMinus().max(jump)), 0));
+      b.assign(mix(b, vec4(vec3(shift.x, 0, shift.y).sub(level), dark), exp(this.dt.mul(-0.7)).oneMinus().max(jump)));
     })()
       .compute(1)
       .setName('Exposure adapt');
   }
 
-  /** `source` is a small, blurred copy of the frame. */
-  update(renderer: WebGPURenderer, source: Texture, dt: number): void {
+  /** Compute steps of one frame. `source` is a small, blurred copy of it. */
+  steps(source: Texture, dt: number): N[] {
     this.source.value = source;
     this.dt.value = dt;
-    renderer.compute([this.clear, this.count, this.adapt] as never);
-    this.snap.value = 0;
+    this.snap.value = this.jumping ? 1 : 0;
+    this.jumping = false;
+    return this.computes();
   }
 
   /** Stops on top of the metered exposure. */
@@ -149,7 +168,7 @@ export class Exposure {
 
   /** Adapt instantly on the next frame. */
   jump(): void {
-    this.snap.value = 1;
+    this.jumping = true;
   }
 
   computes(): N[] {

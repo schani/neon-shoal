@@ -9,6 +9,8 @@ import type { Shore } from './shore';
 
 const F = Fn as N;
 const RADIUS = 170;
+/** Metres that put the tallest ruin under the sand. */
+const BURIED = 24;
 
 /** Depth of the sea floor (negative metres): a skirt of sand around quays, falling to the drowned streets. */
 const floorY = (noise: StorageTexture, shore: Shore, xz: N): N => {
@@ -26,12 +28,20 @@ const powered = (noise: StorageTexture, xz: N): N => smoothstep(0.5, 0.6, tile(n
 
 /** Sea floor and the city that stood here before, seen through the water. */
 export class Seabed {
+  private readonly old: InstancedMesh;
+
   constructor(scene: Scene, noise: StorageTexture, shore: Shore) {
-    for (const mesh of [this.floor(noise, shore), this.ruins(noise)]) {
+    this.old = this.ruins(noise);
+    for (const mesh of [this.floor(noise, shore), this.old]) {
       // After the city, which hides most of it.
       mesh.renderOrder = 500;
       scene.add(mesh);
     }
+  }
+
+  /** 0..1: how far the old town stands out of the silt. */
+  bare(share: number): void {
+    this.old.position.y = (share - 1) * BURIED;
   }
 
   private floor(noise: StorageTexture, shore: Shore): Mesh {
@@ -99,7 +109,7 @@ export class Seabed {
       const roof: N = uv().sub(0.5).abs().mul(size.xz).toVar();
       const parapet: N = smoothstep(0.75, 0.55, size.xz.mul(0.5).sub(roof).x.min(size.xz.mul(0.5).sub(roof).y));
       const lane: N = smoothstep(0.24, 0.12, roof.x).mul(smoothstep(0.28, 0.2, uv().y.mul(size.z).div(6).fract().sub(0.5).abs()));
-      const deck: N = size.w.greaterThan(0.5).select(lane.mul(0.8).add(parapet.mul(0.4)).add(0.45), parapet.mul(1.1).add(0.6));
+      const deck: N = size.w.greaterThan(0.5).select(lane.mul(0.8).add(parapet.mul(0.4)).add(0.45), parapet.mul(tile(noise, p.xz.div(9)).r).mul(0.35).add(0.6));
       return mix(base.mul(mix(float(0.75), deck, top)), vec3(0.05, 0.14, 0.09), smoothstep(0.5, 0.75, crust).mul(0.6));
     })();
     const glow: N = F(() => {

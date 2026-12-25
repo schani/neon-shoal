@@ -318,6 +318,59 @@ export function normalsOf(pos, tris) {
   return n;
 }
 
+/**
+ * The mesh with `count` triangles, its corners moved to where the outline changes least. `weights`: what normals and charts count beside
+ * positions; `head`: heads get so many times more detail. Returns triangles, the old number of every corner, and what is new about them.
+ */
+export function settle({ pos, nrm, uv, part }, tris, count, [bent, chart], head = 1) {
+  const n = pos.length / 3;
+  // Corners in one place must agree to the last bit.
+  const at = Float32Array.from(pos, (v) => Math.round(v * 2e4) / 2e4);
+  let top = 0;
+  for (let i = 0; i < n; i++) top = Math.max(top, at[i * 3 + 1]);
+  const neck = top - 0.27;
+  const swell = (by) => {
+    for (let i = 0; i < n; i++) if (at[i * 3 + 1] > neck) [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]] = [at[i * 3] * by, neck + (at[i * 3 + 1] - neck) * by, at[i * 3 + 2] * by];
+  };
+  swell(head);
+  const more = new Float32Array(n * 5);
+  for (let i = 0; i < n; i++) more.set([nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
+  const list = Uint32Array.from(tris);
+  const [kept] = MeshoptSimplifier.simplifyWithUpdate(list, at, 3, more, 5, [bent, bent, bent, chart, chart], null, Math.min(count * 3, list.length), 1, ['Permissive', 'Prune']);
+  swell(1 / head);
+  const made = new Map();
+  const from = [];
+  const [p, m, u] = [[], [], []];
+  const corner = (v, like) => {
+    const key = `${v},${like}`;
+    if (!made.has(key)) {
+      made.set(key, from.push(like) - 1);
+      p.push(at[v * 3], at[v * 3 + 1], at[v * 3 + 2]);
+      m.push(more[v * 5], more[v * 5 + 1], more[v * 5 + 2]);
+      u.push(...(like === v ? [more[v * 5 + 3], more[v * 5 + 4]] : [uv[like * 2], uv[like * 2 + 1]]));
+    }
+    return made.get(key);
+  };
+  const out = [];
+  for (let i = 0; i < kept; i += 3) {
+    const t = [list[i], list[i + 1], list[i + 2]];
+    // Where two pictures meet, a triangle belongs to one of them.
+    const whose = part && (part[t[0]] === part[t[1]] || part[t[0]] === part[t[2]] ? part[t[0]] : part[t[1]]);
+    for (const v of t) {
+      let like = v;
+      if (part && part[v] !== whose) {
+        let best = Infinity;
+        for (let j = 0; j < n; j++) {
+          const d = part[j] === whose ? (pos[j * 3] - pos[v * 3]) ** 2 + (pos[j * 3 + 1] - pos[v * 3 + 1]) ** 2 + (pos[j * 3 + 2] - pos[v * 3 + 2]) ** 2 : Infinity;
+          if (d < best) [best, like] = [d, j];
+        }
+      }
+      out.push(corner(v, like));
+    }
+  }
+  return { tris: out, from, pos: p, nrm: m, uv: u };
+}
+
 /** The mesh at several triangle counts. */
 export function levels(pos, nrm, tris, counts) {
   const all = Uint32Array.from(tris);

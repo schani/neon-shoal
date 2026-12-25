@@ -5,9 +5,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { bake } from './bake.mjs';
 import { FAR } from './far.mjs';
 import { isCut, KIND, levels, pack, weld } from './lods.mjs';
-import { HALF, material } from './materials.mjs';
+import { HALF, material, quarter } from './materials.mjs';
 import { build as buildCode } from './models.mjs';
 import { place } from './place.mjs';
 import { LIST } from './recipe.mjs';
@@ -27,6 +28,11 @@ function layerOf(m, e) {
   let at = list.findIndex((l) => l.key === m.key);
   if (at < 0) at = list.push({ key: m.key }) - 1;
   const l = list[at];
+  if (m.tile !== undefined) {
+    (l.tiles ??= [])[m.tile] = { files: { ...m.files }, factor: m.factor, metal: m.metal, rough: m.rough };
+    l.tex = 512;
+    return at;
+  }
   Object.assign(l, { files: { ...m.files }, factor: m.factor, metal: m.metal, rough: m.rough, tex: m.tex ?? (HALF.has(m.key) ? 512 : Math.max(l.tex ?? 0, e.tex ?? 512)), paint: m.paint ?? (l.paint || e.paint || 0), lamp: m.lamp ?? l.lamp, leaf: m.kind === KIND.leaf });
   return at;
 }
@@ -50,7 +56,15 @@ for (const e of LIST) {
     g = place(raw, e);
     if (e.heap) parts = heap(g, e);
     else parts = g.parts;
-    parts = parts.map((s) => ({ ...s, material: material(raw, e.source, g.materials[s.material], e.leaf) }));
+    parts = parts.map((s) => {
+      const m = material(raw, e.source, g.materials[s.material], e.leaf);
+      return { ...s, material: m, uv: m.tile === undefined || e.bake ? s.uv : quarter(s.uv, m.tile) };
+    });
+  }
+  if (e.bake) {
+    const { material: m, dress } = bake(raw, e, parts);
+    save(e, { solid: dress(layerOf(m, e)) }, t0);
+    continue;
   }
   const streams = { solid: [], cut: [] };
   const layered = (s) => ({ ...s, layer: layerOf(s.material, e), kind: s.material.kind });
