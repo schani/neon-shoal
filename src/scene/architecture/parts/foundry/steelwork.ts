@@ -133,9 +133,6 @@ export function flood(w: MeshWriter, x: number, y: number, z: number, candela: n
   w.anchor('lamp', x, y, z + 0.5, 1, color);
 }
 
-/** Does the wall round this corner belong to the same district? Then rails and pipes run on into it. */
-export const runsOn = (on: boolean, e: End): boolean => on && Math.abs(e.half) < 1;
-
 /** Sheet-metal flashing: covers joints and edges. */
 export function flashing(w: MeshWriter, p: Panel, y0: number, y1: number, z: number, o: SweepOptions = {}): void {
   zinc(w);

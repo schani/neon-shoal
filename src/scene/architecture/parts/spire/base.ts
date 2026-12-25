@@ -39,6 +39,7 @@ export function base(w: MeshWriter, f: Front): void {
     belt(w, p, 0, 0.42, out, out + 0.05, { right: f.endR, left: true, from: x1, under: false });
     w.surface(Mat.stonePaving, 0x5c6064, { wear: 0.5 });
     shelf(w, x0, x1, 0.02, -deep, out, true);
+    w.rect(x0, -0.06, x1, 0.02, out);
   }
   if (top) {
     // Transfer beam: the tower above rests on it.
@@ -102,10 +103,11 @@ const hall: Fill = (w, f, x0, x1, y1, z, upper) => {
     } else if (on) {
       for (let i = 0; i < m; i++) {
         const tone = 0.7 + 0.3 * c.crnd(440 + i);
-        washed(w0, Mat.plastic, color, 1, 4, (u, v) => a((i + 0.02 + u * 0.96) / m, v), n, (_, v) => power * tone * (1.15 - 0.4 * (v0 + (v1 - v0) * v)), [length / m, y1]);
+        washed(w0, Mat.plastic, color, 1, 4, (u, v) => a((i + 0.02 + u * 0.96) / m, v), n, (_, v) => power * tone * (0.62 + 0.75 * (1 - v0 - (v1 - v0) * v) ** 2), [length / m, y1]);
       }
       const behind = (u: number, v: number) => { const q = a(u, v); return [q[0] - n[0] * 0.02, q[1], q[2] - n[2] * 0.02] as const; };
       dark(w0).quad(behind(0, 0), behind(1, 0), behind(1, 1), behind(0, 1));
+      if (c.crnd(433) < 0.6) slats(w0, a, n, length, y1);
     } else washed(w0, Mat.marble, 0x55585c, 4, 2, a, n, (u, v) => { const q = a(u, v); return from(q[0], q[2]) * fall(v); }, [length, y1]);
   };
   shiny(w, side === 0, (u, v) => [x0 + wide * u, y1 * v, back], [0, 0, 1], wide);
@@ -114,6 +116,10 @@ const hall: Fill = (w, f, x0, x1, y1, z, upper) => {
   if (!upper) washed(w, Mat.polishedStone, 0x6c7074, 4, 4, (u, v) => [x0 + wide * u, 0.02, z - depth * v], [0, 1, 0], (u, v) => from(x0 + wide * u, z - depth * v) * 0.9, [wide, depth]);
   if (upper || !tall) washed(w, Mat.ceiling, 0x4a4d50, 4, 4, (u, v) => [x0 + wide * u, y1, back + depth * v], [0, -1, 0], (u, v) => from(x0 + wide * u, back + depth * v) * 0.7, [wide, depth]);
   const m = (x0 + x1) / 2;
+  if (upper || !tall) {
+    lit(w, color, 0.62);
+    for (const u of [0.2, 0.5, 0.8]) shelf(w, x0 + wide * u - 0.04, x0 + wide * u + 0.04, y1 - 0.012, z - depth * 0.4 - 0.04, z - depth * 0.4 + 0.04, false);
+  }
   if (!upper) {
     // Desk, seen against the light.
     const dx = m + (seed * 7 % 1 - 0.5) * (wide - 2.4) * 0.6;
@@ -154,6 +160,21 @@ const hall: Fill = (w, f, x0, x1, y1, z, upper) => {
   const [cy, tallness] = [full / 2, full * 0.9];
   w.light('rect', m, cy, z + 0.12, { color, power: 5200 * power * power, w: wide * 0.9, h: tallness, shadow: 0.7 });
 };
+
+/** Thin uprights standing off a wall of light, `a(u, v)` its points and n its normal. */
+function slats(w: MeshWriter, a: (u: number, v: number) => readonly [number, number, number], n: readonly [number, number, number], length: number, h: number): void {
+  const count = Math.round(length / 0.34);
+  const [p, q] = [a(0, 0), a(1, 0)];
+  const [tx, tz] = [((q[0] - p[0]) / length) * 0.022, ((q[2] - p[2]) / length) * 0.022];
+  w.surface(Mat.darkMetal, 0x3a3026, { wear: 0.2 });
+  for (let i = 0; i < count; i++) {
+    const [x, , z] = a((i + 0.5) / count, 0);
+    const at = (side: number, out: number, y: number) => [x + tx * side + n[0] * out, y, z + tz * side + n[2] * out] as const;
+    w.quad(at(-1, 0.16, 0), at(1, 0.16, 0), at(1, 0.16, h), at(-1, 0.16, h));
+    w.quad(at(-1, 0.03, 0), at(-1, 0.16, 0), at(-1, 0.16, h), at(-1, 0.03, h));
+    w.quad(at(1, 0.16, 0), at(1, 0.03, 0), at(1, 0.03, h), at(1, 0.16, h));
+  }
+}
 
 /** Loading bay: roller door in a steel frame, buffers, scraped concrete. */
 const dock: Fill = (w, f, x0, x1, y1, z, upper) => {
