@@ -16,6 +16,8 @@ export class Town {
   private readonly listeners = new Set<TownListener>();
   private readonly undoStack: Edit[][] = [];
   private readonly redoStack: Edit[][] = [];
+  /** Steps that could be redone before the last one was made. */
+  private forgone: Edit[][] = [];
 
   constructor(readonly grid: Grid) {
     this.rooms = new Uint8Array(grid.cellCount * LEVELS);
@@ -66,8 +68,10 @@ export class Town {
     if (edits.length) {
       const last = this.undoStack.at(-1);
       if (join && last) last.push(...edits);
-      else this.undoStack.push([...edits]);
-      this.redoStack.length = 0;
+      else {
+        this.undoStack.push([...edits]);
+        this.forgone = this.redoStack.splice(0);
+      }
       this.emit(edits);
     }
     return edits;
@@ -92,7 +96,15 @@ export class Town {
     const edits = this.undoStack.pop();
     if (!edits) return [];
     this.redoStack.push(edits);
-    return this.replay(edits.toReversed().map((e) => ({ ...e, from: e.to, to: e.from })));
+    return this.replay(backwards(edits));
+  }
+
+  /** Take back the step just made as if it had never been: what could be redone before it can be redone again. */
+  withdraw(): void {
+    const edits = this.undoStack.pop();
+    if (!edits) return;
+    this.redoStack.push(...this.forgone);
+    this.replay(backwards(edits));
   }
 
   redo(): readonly Edit[] {
@@ -113,6 +125,7 @@ export class Town {
     }
     this.undoStack.length = 0;
     this.redoStack.length = 0;
+    this.forgone = [];
     if (edits.length) this.emit(edits);
   }
 
@@ -122,6 +135,7 @@ export class Town {
   }
 
   private replay(edits: readonly Edit[]): readonly Edit[] {
+    this.forgone = [];
     for (const e of edits) this.rooms[e.cell * LEVELS + e.level] = e.to;
     this.emit(edits);
     return edits;
@@ -131,3 +145,5 @@ export class Town {
     for (const fn of this.listeners) fn(edits);
   }
 }
+
+const backwards = (edits: readonly Edit[]): Edit[] => edits.toReversed().map((e) => ({ ...e, from: e.to, to: e.from }));

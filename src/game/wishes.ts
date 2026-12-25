@@ -147,7 +147,7 @@ export class WishBook {
 
   /** Everyone with a roof over their head, for the street life. */
   settled(): { who: Character; home: number; happy: boolean }[] {
-    return this.members.filter((m) => m.home >= 0).map((m) => ({ who: m.who, home: m.home, happy: m.state === 'home' }));
+    return this.members.filter((m) => m.home >= 0 && this.town.rooms[m.home]).map((m) => ({ who: m.who, home: m.home, happy: m.state === 'home' }));
   }
 
   /** Send a card to the back of the queue. */
@@ -187,7 +187,7 @@ export class WishBook {
     for (const [id, home] of Object.entries(state?.homes ?? {})) {
       const m = take(id);
       if (!m) continue;
-      m.home = typeof home === 'number' ? home : -1;
+      m.home = Number.isInteger(home) && home >= 0 && home < this.town.rooms.length ? home : NOWHERE;
       this.enter(m, 'home');
     }
     for (const id of Array.isArray(state?.wishing) ? state.wishing.slice(0, CARDS) : []) {

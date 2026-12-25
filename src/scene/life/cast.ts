@@ -108,8 +108,8 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
     } else {
       const back = coated ? 1 : r.next();
       if (back < 0.18) wears.push(r.pick(role === 'teen' ? SCHOOL : PACKS), 'straps');
-      else if (back < 0.29) wears.push('sling');
-      else if (back < 0.305) wears.push('guitar', 'straps');
+      else if (back < 0.25) wears.push('sling');
+      else if (back < 0.265) wears.push('guitar', 'straps');
       if (!wears.includes('guitar') && !wears.includes('rucksack') && r.chance(0.27)) wears.push(r.pick(sex === 'f' ? HERS : HIS));
     }
     hanging = wears.some((w) => HANGING.has(w));
@@ -143,6 +143,8 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
 const HANGING = new Set<Piece>(['bag', 'box', 'tote', 'sack', 'purse', 'holdall', 'net']);
 const HIS: readonly Piece[] = ['bag', 'bag', 'tote', 'sack', 'box', 'holdall', 'net'];
 const HERS: readonly Piece[] = ['bag', 'tote', 'tote', 'sack', 'purse', 'purse', 'holdall', 'net'];
+const ANYBODYS: readonly Piece[] = ['bag', 'tote', 'sack', 'holdall', 'net'];
+const LIGHT: readonly Piece[] = ['pack', 'daypack', 'gymsack', 'slab'];
 const PACKS: readonly Piece[] = ['pack', 'daypack', 'gymsack', 'slab', 'rucksack', 'plans'];
 const SCHOOL: readonly Piece[] = ['daypack', 'pack', 'gymsack'];
 
@@ -160,7 +162,7 @@ export type Colours = Record<keyof typeof Paint, { rgb: RGB; w: number }>;
 /** Colour of a bag, or else of an umbrella, which is plain or printed. */
 export function gearOf({ wears, rain }: Look, r: Rng): Colours['gear'] {
   const has = (p: Piece): boolean => wears.includes(p);
-  const of = has('box') || has('purse') || (has('sling') && r.chance(0.7)) ? LEATHER : has('net') ? FRUIT : has('straps') || has('holdall') ? (r.chance(0.55) ? NYLON : r.chance(0.5) ? DARK : FADED) : rain.includes('canopy') ? (r.chance(0.14) ? VIVID : BROLLY) : has('mask') ? MASK : r.chance(0.1) ? LOUD : r.chance(0.3) ? FADED : DARK;
+  const of = has('box') || has('purse') || (has('sling') && r.chance(0.35)) ? LEATHER : has('net') ? FRUIT : has('straps') || has('holdall') ? (r.chance(0.55) ? NYLON : r.chance(0.5) ? DARK : FADED) : rain.includes('canopy') ? (r.chance(0.14) ? VIVID : BROLLY) : has('mask') ? MASK : r.chance(0.1) ? LOUD : r.chance(0.3) ? FADED : DARK;
   return { rgb: linear(r.pick(of)), w: r.chance(0.72) ? 0 : r.pick([1, 1, 1, 2, 3]) };
 }
 
@@ -208,6 +210,8 @@ const RARE: readonly Piece[] = ['crate', 'guitar', 'cover'];
 const BAGS = [...BACKS, ...HANGING];
 /** Whether it hangs from a hand. */
 export const hangs = (p: Piece): boolean => HANGING.has(p);
+/** Somebody with another bag, carried in the same way. */
+export const exchanged = (l: Look, r: Rng): Look => ({ ...l, wears: l.wears.map((p) => (HANGING.has(p) ? r.pick(ANYBODYS) : PACKS.includes(p) ? r.pick(LIGHT) : p)) });
 /** Somebody without their bag. */
 export const lightened = (l: Look): Look => ({ ...l, wears: l.wears.filter((p) => p !== 'straps' && !BAGS.includes(p)), burden: { ...l.burden, hanging: false, straps: 0 } });
 export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): Keys {

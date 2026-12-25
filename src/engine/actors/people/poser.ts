@@ -154,7 +154,7 @@ fn hold(arm: u32, s: f32, kind: i32, w: f32) {
     }
     // Past the knees of somebody who squats.
     case PHONE: { palm(arm, upon(vec3f(s * (0.036 + select(0.05, 0.0, joined) * own.x), -0.17 - 0.08 * own.y, 0.31) + (1.0 - smoothstep(0.4, 0.8, P[0].y)) * vec3f(0, 0.02, 0.06)), vec3f(-0.5 * s, 0.72, 0.42), vec3f(-0.15 * s, 0.5, -0.85), vec3f(0.45 * s, -1, -0.1), w); }
-    case EAR: { palm(arm, P[HEAD] + qrot(face, vec3f(0.098 * s, 0.05, 0.035)), qrot(face, vec3f(-0.05 * s, 0.9, -0.38)), qrot(face, vec3f(-s, 0, 0.15)), vec3f(0.4 * s, -0.5, 0.75), w); }
+    case EAR: { palm(arm, P[HEAD] + qrot(face, vec3f(0.098 * s, 0.035, 0.045)), qrot(face, vec3f(-0.05 * s, 0.86, -0.5)), qrot(face, vec3f(-s, 0, 0.15)), vec3f(0.75 * s, -1, 0.1), w); }
     case SMOKE: {
       let k = once(11.0, 0.07, 0.2); let low = select(shoulder + vec3f(0.07 * s, -0.47, 0.1), upon(vec3f(0.24 * s, -0.17, 0.2)), own.y > 0.45);
       let x = normalize(mix(vec3f(-0.25 * s, select(-0.9, 1.1, own.y > 0.45), 0.6), vec3f(-0.62 * s, 0.74, -0.05), k)); let y = mix(vec3f(-s, 0.05, 0.15), vec3f(0, 0.1, -1), k);
@@ -241,10 +241,10 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
     if (i >= 1u && i <= 3u) { Q[i] = normalize(qmul(turn(vec3f(1, 0, 0), bend / 3.0), Q[i])); }
     // Shoulders go up in the rain.
     if (i == 6u || i == 10u) { Q[i] = normalize(qmul(turn(vec3f(0, 0, 1), select(-0.2, 0.2, i == 6u) * m7.z), Q[i])); }
-    // The glance is shared out from the chest to the head.
+    // The glance is shared out from the chest to the head; who has a phone at the ear hardly turns.
     if (i == 3u || i == 4u || i == 5u) {
       let k = select(select(0.55, 0.3, i == 4u), 0.15, i == 3u);
-      let look = qmul(turn(vec3f(0, 1, 0), m4.y * k), turn(vec3f(1, 0, 0), (bow - m4.z) * k - select(0.4, 0.0, i == 3u) * bend)); Q[i] = normalize(qmul(look, Q[i]));
+      let look = qmul(turn(vec3f(0, 1, 0), m4.y * k * select(1.0, 0.3, right == EAR || left == EAR)), turn(vec3f(1, 0, 0), (bow - m4.z) * k - select(0.4, 0.0, i == 3u) * bend)); Q[i] = normalize(qmul(look, Q[i]));
     }
   }
 
@@ -320,7 +320,7 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
   emit(sockets + 6u, Q[HAND_L], palmL, m0, size, vec3f(1));
   // The screen leans back less than it would to face the eyes.
   let hand_p = select(select(palmR, palmL, left == PHONE || left == EAR), (palmR + palmL) * 0.5, joined); let gaze = normalize((crown - vec3f(0, 0.08, 0) - hand_p) * vec3f(1, 0.45, 1) + vec3f(0, 0, 1e-3)); let tall = normalize(cross(gaze, normalize(cross(vec3f(0, 1, 0), gaze))));
-  if (right == EAR || left == EAR) { emit(sockets + 9u, qmul(face, frameOf(normalize(vec3f(0, 0.95, -0.3)), vec3f(select(1.0, -1.0, left == EAR), 0, 0))), hand_p, m0, size, vec3f(1)); }
+  if (right == EAR || left == EAR) { emit(sockets + 9u, qmul(face, frameOf(normalize(vec3f(0, 0.9, -0.42)), vec3f(select(1.0, -1.0, left == EAR), 0, 0))), hand_p, m0, size, vec3f(1)); }
   else { emit(sockets + 9u, frameOf(tall, gaze), hand_p + gaze * 0.015 + tall * select(0.0, 0.03, joined), m0, size, vec3f(1)); }
   emit(sockets + 12u, level(), P[HEAD], m0, size, skull);
   // What is worn on the back is made to begin 11 cm behind the spine; it sinks in a little.
