@@ -6,7 +6,7 @@
 /** Contrast (standard deviation of log luminance) below which there is nothing to repeat: concrete, noise, stains. */
 const FLOOR = 0.2;
 /** Highest likeness that passes. `twins` is the share of pieces with a near double. */
-export const LIMITS = { storeys: 0.45, bays: 0.45, beside: 0.45, others: 0.45, twins: 0.12 };
+export const LIMITS = { storeys: 0.4, bays: 0.4, beside: 0.45, others: 0.4, twins: 0.1 };
 /** Square metres that have to agree in two of many façades before it counts in full: small pieces are alike by chance. */
 const FAIR = 80;
 /** Storey height, metres. */
