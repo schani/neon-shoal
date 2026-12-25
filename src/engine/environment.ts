@@ -87,6 +87,8 @@ const aim = (out: Vector3, el: number, az: number) => out.set(Math.sin(az) * Mat
 export class Environment {
   hour = 21;
   weather: Weather = 'drizzle';
+  /** 0 city → 1 hamlet. */
+  homely = 0;
   /** Every lag was skipped since this was last cleared. */
   jumped = false;
   /** Called when lightning strikes: where, how strong (0..1). Thunder is up to the listener. */
@@ -106,6 +108,7 @@ export class Environment {
     const h = ((this.shown % 24) + 24) % 24;
     this.blendMood(dt);
     this.light(h);
+    G.homely.value += (this.homely - G.homely.value) * (1 - Math.exp(-dt * 0.8));
     this.wind(dt);
     this.lightning(dt, settle);
   }

@@ -1,5 +1,5 @@
-import { AdditiveBlending, BoxGeometry, Color, DynamicDrawUsage, InstancedMesh, Matrix4, Mesh, MeshBasicNodeMaterial, Vector3 } from 'three/webgpu';
-import type { Engine } from '../engine';
+import { AdditiveBlending, Color, CylinderGeometry, DynamicDrawUsage, IcosahedronGeometry, InstancedMesh, type Material, Matrix4, MeshBasicNodeMaterial, Vector3 } from 'three/webgpu';
+import { type Engine, type Light, steel } from '../engine';
 import { footprint, type Formation, KEEL_Y, levelBase, levelTop, type Town } from '../model';
 import { clamp01, easeInOut } from './rig/smooth';
 
@@ -21,10 +21,11 @@ const B = new Vector3();
 const UP = new Vector3(0, 1, 0);
 const SIDE = new Vector3(1, 0, 0);
 
-/** Glowing beams between points, a constant few pixels thick at any distance. Bright in the open, faint through walls. */
+/** Scaffold tubes between points, never thinner than the eye can follow. They show faintly through walls. */
 class Struts {
   private readonly front: InstancedMesh;
   private readonly behind: InstancedMesh;
+  private readonly glow;
   private readonly matrix = new Matrix4();
   private count = 0;
 
@@ -32,39 +33,39 @@ class Struts {
     private readonly engine: Engine,
     private readonly capacity: number,
   ) {
-    const make = (depthTest: boolean) => {
-      const m = new MeshBasicNodeMaterial({ transparent: true, depthTest, depthWrite: false, blending: AdditiveBlending });
-      const mesh = new InstancedMesh(new BoxGeometry(), m, capacity);
+    const { material, glow } = steel(engine.gi);
+    this.glow = glow;
+    const make = (m: Material) => {
+      const mesh = new InstancedMesh(new CylinderGeometry(0.5, 0.5, 1, 8), m, capacity);
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.frustumCulled = false;
-      mesh.renderOrder = 50;
       mesh.visible = false;
       engine.scene.add(mesh);
       return mesh;
     };
-    this.front = make(true);
-    this.behind = make(false);
+    this.front = make(material);
+    this.behind = make(new MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: AdditiveBlending }));
+    this.behind.renderOrder = 50;
   }
 
   begin(): void {
     this.count = 0;
   }
 
-  /** `weight` 1 is about three pixels at 1080p. */
+  /** `weight` 1 is a tube of ten centimetres, or about two pixels at 1080p. */
   add(ax: number, ay: number, az: number, bx: number, by: number, bz: number, weight = 1): void {
     if (this.count >= this.capacity) return;
     A.set(ax, ay, az);
     B.set(bx, by, bz);
-    X.subVectors(B, A);
-    const len = X.length();
+    Y.subVectors(B, A);
+    const len = Y.length();
     if (len < 1e-3) return;
-    X.divideScalar(len);
-    Y.crossVectors(X, Math.abs(X.y) > 0.9 ? SIDE : UP).normalize();
+    Y.divideScalar(len);
+    X.crossVectors(Y, Math.abs(Y.y) > 0.9 ? SIDE : UP).normalize();
     Z.crossVectors(X, Y);
     A.add(B).multiplyScalar(0.5);
-    const cam = this.engine.camera;
-    const w = Math.max(0.05, A.distanceTo(cam.position) * Math.tan((cam.fov * Math.PI) / 360) * 0.0088) * weight;
-    this.matrix.makeBasis(X.multiplyScalar(len + w), Y.multiplyScalar(w), Z.multiplyScalar(w)).setPosition(A);
+    const w = Math.max(0.1, pixel(this.engine, A) * 2) * weight;
+    this.matrix.makeBasis(X.multiplyScalar(w), Y.multiplyScalar(len + w * 1.5), Z.multiplyScalar(w)).setPosition(A);
     this.front.setMatrixAt(this.count, this.matrix);
     this.behind.setMatrixAt(this.count, this.matrix);
     this.count++;
@@ -78,25 +79,72 @@ class Struts {
   }
 
   end(color: Color, strength: number): void {
-    for (const [mesh, k] of [[this.front, 2.6], [this.behind, 0.5]] as const) {
+    for (const mesh of [this.front, this.behind]) {
       mesh.visible = this.count > 0 && strength > 0.01;
       mesh.count = this.count;
       mesh.instanceMatrix.needsUpdate = true;
-      (mesh.material as MeshBasicNodeMaterial).color.copy(color).multiplyScalar(k * strength);
     }
+    this.glow.value.copy(color).multiplyScalar(0.5 * strength);
+    (this.behind.material as MeshBasicNodeMaterial).color.copy(color).multiplyScalar(0.12 * strength);
   }
 }
 
-const RED = new Color(0xff1428);
-const WHITE = new Color(0xffffff);
-const HINT = new Color(0xffe2a0);
-const TRACE_SECONDS = 1.3;
+/** Metres that one pixel of a 1080p frame covers at a point. */
+const pixel = ({ camera }: Engine, at: Vector3): number => (at.distanceTo(camera.position) * Math.tan((camera.fov * Math.PI) / 360)) / 540;
 
-/** Blueprint of the room under the cursor. It slides between cells and shows at a glance what a click will do. */
+/** Bare bulbs on a cable. */
+class Bulbs {
+  private readonly mesh: InstancedMesh;
+  private readonly matrix = new Matrix4();
+  private count = 0;
+
+  constructor(
+    private readonly engine: Engine,
+    private readonly capacity: number,
+  ) {
+    this.mesh = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshBasicNodeMaterial(), capacity);
+    this.mesh.setColorAt(0, LAMP);
+    for (const a of [this.mesh.instanceMatrix, this.mesh.instanceColor!]) a.setUsage(DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    engine.scene.add(this.mesh);
+  }
+
+  begin(): void {
+    this.count = 0;
+  }
+
+  add(x: number, y: number, z: number, color: Color, power: number): void {
+    if (this.count >= this.capacity) return;
+    A.set(x, y, z);
+    const r = Math.max(0.07, pixel(this.engine, A) * 1.7);
+    this.mesh.setMatrixAt(this.count, this.matrix.makeScale(r, r, r).setPosition(A));
+    this.mesh.setColorAt(this.count++, mixed.copy(color).multiplyScalar(0.05 + power * 9));
+  }
+
+  end(): void {
+    this.mesh.visible = this.count > 0;
+    this.mesh.count = this.count;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor!.needsUpdate = true;
+  }
+}
+
+const mixed = new Color();
+/** Hazard lamps say "this goes". */
+const HAZARD = new Color(0xff3208);
+const LAMP = new Color(0xffb46a);
+const TRACE_SECONDS = 2.2;
+/** Metres between the bulbs strung around a formation. */
+const BULB_STEP = 1.5;
+/** Candela of the lamp in the frame. */
+const POWER = 420;
+
+/** Scaffold of the room under the cursor, with a lamp in it. It slides between cells and shows at a glance what a click will do. */
 export class Ghost {
   private readonly struts: Struts;
-  private readonly hint: Struts;
-  private readonly fill: Mesh<BoxGeometry, MeshBasicNodeMaterial>;
+  private readonly bulbs: Bulbs;
+  private readonly lamp: Light = { kind: 'point', x: 0, y: 0, z: 0, dir: [0, -1, 0], along: [1, 0, 0], r: 0, g: 0, b: 0, range: 16, angle: 1, w: 0.3, h: 0.3, mode: 0, shadow: 0, part: 0 };
   private state: GhostState | null = null;
   private hinted: Formation | null = null;
   private found: { formation: Formation; left: number } | null = null;
@@ -112,16 +160,11 @@ export class Ghost {
   private denied = 0;
 
   constructor(
-    engine: Engine,
+    private readonly engine: Engine,
     private readonly town: Town,
   ) {
     this.struts = new Struts(engine, 40);
-    this.hint = new Struts(engine, 256);
-    this.fill = new Mesh(new BoxGeometry(), new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending }));
-    this.fill.frustumCulled = false;
-    this.fill.renderOrder = 49;
-    this.fill.visible = false;
-    engine.scene.add(this.fill);
+    this.bulbs = new Bulbs(engine, 600);
   }
 
   set(g: GhostState | null): void {
@@ -186,93 +229,72 @@ export class Ghost {
       this.now[i] = this.goal[i]! + (x + v * dt) * e;
       this.speed[i] = (this.speed[i]! - w * v * dt) * e;
     }
+    this.bulbs.begin();
     this.draw(dt);
-    this.drawHint(dt);
+    this.string(dt);
+    this.bulbs.end();
   }
 
   private draw(dt: number): void {
-    const { struts, state, now, time } = this;
+    const { struts, bulbs, state, now, time, lamp } = this;
     struts.begin();
     if (this.show < 0.02) {
       struts.end(this.color, 0);
-      this.fill.visible = false;
+      this.engine.lights.floating.delete(lamp);
       return;
     }
     const mode = state?.mode ?? 'add';
     const shake = this.denied > 0 ? Math.sin(time * 70) * this.denied * 0.9 : 0;
     const p = new Float32Array(8);
     for (let i = 0; i < 8; i++) p[i] = now[i]! + (i % 2 ? 0 : shake);
-    const swell = state?.calling ? 0.5 + 0.5 * Math.sin(time * 3.2) : 0;
-    const y0 = now[8]! + swell * 0.12;
-    const y1 = now[9]! + swell * 0.4;
-    const thin = mode === 'paint' ? 0.7 : 1;
-    struts.loop(p, y0, thin);
-    struts.loop(p, y1, thin);
-    for (let k = 0; k < 4; k++) struts.add(p[k * 2]!, y0, p[k * 2 + 1]!, p[k * 2]!, y1, p[k * 2 + 1]!, thin);
-    if (mode === 'remove') {
-      struts.add(p[0]!, y1, p[1]!, p[4]!, y1, p[5]!, 0.8);
-      struts.add(p[2]!, y1, p[3]!, p[6]!, y1, p[7]!, 0.8);
-      for (let k = 0; k < 4; k++) {
-        const j = (k + 1) % 4;
-        struts.add(p[k * 2]!, y0, p[k * 2 + 1]!, p[j * 2]!, y1, p[j * 2 + 1]!, 0.45);
-        struts.add(p[k * 2]!, y1, p[k * 2 + 1]!, p[j * 2]!, y0, p[j * 2 + 1]!, 0.45);
-      }
-    } else if (mode === 'paint') {
-      for (const o of [0, 0.5]) {
-        const t = (time * 0.7 + o) % 1;
-        struts.loop(p, y0 + (y1 - y0) * easeInOut(t), 1.5 * Math.sin(Math.PI * t));
-      }
-    } else {
-      // A plus on the footprint: this is where it lands.
-      const mid = (a: number, b: number) => (p[a]! + p[b]!) / 2;
-      const [ax, az, bx, bz] = [mid(0, 2), mid(1, 3), mid(4, 6), mid(5, 7)];
-      const [cx, cz, dx, dz] = [mid(2, 4), mid(3, 5), mid(6, 0), mid(7, 1)];
-      const s = 0.3 + Math.sin(time * 4) * 0.03;
-      const inner = (a: number, b: number, k: number) => a + (b - a) * k;
-      struts.add(inner(ax, bx, s), y0, inner(az, bz, s), inner(ax, bx, 1 - s), y0, inner(az, bz, 1 - s), 0.9);
-      struts.add(inner(cx, dx, s), y0, inner(cz, dz, s), inner(cx, dx, 1 - s), y0, inner(cz, dz, 1 - s), 0.9);
+    const swell = state?.calling ? 0.5 + 0.5 * Math.sin(time * 2.6) : 0;
+    const y0 = now[8]!;
+    const y1 = now[9]!;
+    struts.loop(p, y0);
+    struts.loop(p, y1);
+    for (let k = 0; k < 4; k++) {
+      const j = (k + 1) % 4;
+      struts.add(p[k * 2]!, y0, p[k * 2 + 1]!, p[k * 2]!, y1, p[k * 2 + 1]!);
+      if (mode !== 'paint') struts.add(p[k * 2]!, k % 2 ? y0 : y1, p[k * 2 + 1]!, p[j * 2]!, k % 2 ? y1 : y0, p[j * 2 + 1]!, 0.6);
+      if (mode === 'remove') struts.add(p[k * 2]!, k % 2 ? y1 : y0, p[k * 2 + 1]!, p[j * 2]!, k % 2 ? y0 : y1, p[j * 2 + 1]!, 0.6);
     }
-    // Red alone means "takes away": a new room is drawn in near-white, only tinted by its neon.
-    if (state) this.tint.set(state.color).lerp(WHITE, mode === 'add' ? 0.6 : 0);
-    this.color.lerp(this.denied > 0 || mode === 'remove' ? RED : this.tint, 1 - Math.exp(-dt * 20));
-    const pulse = state?.calling ? 0.55 + 0.75 * swell : 0.88 + 0.12 * Math.sin(time * 5);
-    struts.end(this.color, this.show * pulse);
-    this.box(p, y0, y1);
-    this.fill.material.color.copy(this.color).multiplyScalar(0.09 * this.show);
-    this.fill.visible = true;
+    const takes = this.denied > 0 || mode === 'remove';
+    if (state) this.tint.set(state.color);
+    this.color.lerp(takes ? HAZARD : this.tint, 1 - Math.exp(-dt * 20));
+    // The painter's lamp travels up and down; hazard lamps turn; a frame that calls breathes.
+    const sweep = easeInOut(0.5 + 0.5 * Math.sin(time * 3.4));
+    const power = this.show * (takes ? 0.35 + 0.65 * Math.max(0, Math.sin(time * 9)) : state?.calling ? 0.45 + 0.55 * swell : 1);
+    const height = mode === 'paint' ? y0 + (y1 - y0) * sweep : y1 - 0.35;
+    if (mode === 'paint') struts.loop(p, height, 1.3);
+    const own = takes || mode === 'paint';
+    let [x, z] = [0, 0];
+    for (let k = 0; k < 4; k++) {
+      x += p[k * 2]! / 4;
+      z += p[k * 2 + 1]! / 4;
+      bulbs.add(p[k * 2]!, mode === 'paint' ? height : y1 + 0.12, p[k * 2 + 1]!, own ? this.color : LAMP, power);
+    }
+    struts.end(this.color, this.show * (state?.calling ? 0.5 + 0.5 * swell : 0.8));
+    [lamp.x, lamp.y, lamp.z] = [x, height, z];
+    mixed.copy(LAMP).lerp(this.color, own ? 1 : 0.55).multiplyScalar(POWER * power);
+    [lamp.r, lamp.g, lamp.b] = [mixed.r, mixed.g, mixed.b];
+    this.engine.lights.floating.add(lamp);
   }
 
-  /** Bend the unit box to the footprint. */
-  private box(p: Float32Array, y0: number, y1: number): void {
-    const pos = this.fill.geometry.attributes.position!;
-    const unit = (this.fill.userData.unit ??= Float32Array.from(pos.array)) as Float32Array;
-    for (let i = 0; i < pos.count; i++) {
-      const u = unit[i * 3]! > 0;
-      const v = unit[i * 3 + 2]! > 0;
-      const k = u ? (v ? 2 : 1) : v ? 3 : 0;
-      pos.setXYZ(i, p[k * 2]!, unit[i * 3 + 1]! > 0 ? y1 : y0, p[k * 2 + 1]!);
-    }
-    pos.needsUpdate = true;
-  }
-
-  private drawHint(dt: number): void {
-    const { hint, hinted, found } = this;
+  /** Bulbs around a formation: lit one after another when it is found, dim and breathing while it is only possible. */
+  private string(dt: number): void {
+    const { found, hinted } = this;
     if (hinted) this.hintShow = clamp01(this.hintShow + dt * 3);
-    hint.begin();
     if (found) {
-      this.outline(found.formation);
-      const t = found.left / TRACE_SECONDS;
-      hint.end(HINT, Math.min(1, t * 2.5) * 1.1);
+      const age = TRACE_SECONDS - found.left;
+      this.outline(found.formation, (t) => clamp01((age - t * 0.7) * 12) * clamp01(found.left * 2.5));
       found.left -= dt;
       if (found.left <= 0) this.found = null;
-      return;
-    }
-    if (hinted && this.hintShow > 0) this.outline(hinted);
-    hint.end(HINT, this.hintShow * (0.45 + 0.25 * Math.sin(this.time * 6)));
+    } else if (hinted) this.outline(hinted, (t) => this.hintShow * (0.16 + 0.12 * Math.sin(this.time * 4 - t * 12)));
   }
 
-  private outline(f: Formation): void {
-    const y = (f.level < 0 ? 0 : levelTop(f.level)) + 0.12;
+  /** `power` of a bulb by its place on the way around, 0..1. */
+  private outline(f: Formation, power: (t: number) => number): void {
+    const y = (f.level < 0 ? 0 : levelTop(f.level)) + 0.35;
     const { grid } = this.town;
     const inside = new Set(f.cells);
     for (const c of f.cells.slice(0, 60)) {
@@ -280,7 +302,12 @@ export class Ghost {
         if (inside.has(this.town.neighbor(c, k))) continue;
         const a = grid.quads[c * 4 + k]! * 2;
         const b = grid.quads[c * 4 + ((k + 1) % 4)]! * 2;
-        this.hint.add(grid.verts[a]!, y, grid.verts[a + 1]!, grid.verts[b]!, y, grid.verts[b + 1]!, 0.7);
+        const [ax, az, bx, bz] = [grid.verts[a]!, grid.verts[a + 1]!, grid.verts[b]!, grid.verts[b + 1]!];
+        const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / BULB_STEP));
+        for (let i = 0; i < n; i++) {
+          const [x, z] = [ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n];
+          this.bulbs.add(x, y - Math.sin((i / n) * Math.PI) * 0.15, z, LAMP, power(Math.atan2(z - f.z, x - f.x) / (Math.PI * 2) + 0.5));
+        }
       }
     }
   }

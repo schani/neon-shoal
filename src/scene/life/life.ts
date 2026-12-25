@@ -56,7 +56,7 @@ export class Life {
   ) {
     this.world = new World(town, ground);
     this.contact = new ContactShadows(engine.scene, 512);
-    this.people = new People(engine, this.world);
+    this.people = new People(engine, this.world, (to) => this.boats.bring(this.world.landings, to));
     this.chart = new Chart(town);
     this.traffic = new Traffic(engine, this.chart);
     this.parked = new Parked(engine);
@@ -146,7 +146,7 @@ export class Life {
       this.chart.update();
       this.traffic.replan(bustle, this.world.places);
       this.parked.replan(this.world.places);
-      this.boats.replan(bustle, this.world.places);
+      this.boats.replan(bustle, this.world.places, this.world.berths);
       this.animals.replan(bustle);
     }
     lights.length = beams.length = 0;

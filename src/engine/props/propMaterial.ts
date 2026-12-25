@@ -1,7 +1,7 @@
 import { DoubleSide, type NodeMaterial } from 'three/webgpu';
 import {
   attribute, bitcast, bool, cameraPosition, cameraViewMatrix, cameraWorldMatrix, float, Fn, instanceIndex, interleavedGradientNoise, positionView, positionWorld, property, screenCoordinate, sin,
-  storage, texture, unpackHalf2x16, unpackSnorm2x16, unpackUnorm2x16, varyingProperty, vec2, vec3, vec4,
+  storage, texture, unpackHalf2x16, unpackSnorm2x16, unpackUnorm2x16, varying, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
@@ -83,6 +83,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
     return anim.position(c.w, world);
   })();
 
+  const awake: N = varying(anim.wake(part, part.toFloat().mul(0.6180339887).fract()));
   const state = lens.state(part);
   const maps = (l: Maps): N[] => [l.color, l.normal, l.mask].map((t) => texture(t.map));
   const { large, small, cut: cards } = library.maps;
@@ -103,7 +104,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
     s.metal.assign(a.w);
     s.normal.assign(b.xyz);
     s.rough.assign(b.w);
-    glow.assign(c.xyz);
+    glow.assign(c.xyz.mul(awake));
     s.ao.assign(c.w);
     s.f0.assign(d.xyz);
     s.soft.assign(d.w);

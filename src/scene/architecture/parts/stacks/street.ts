@@ -63,7 +63,7 @@ export function street(w: MeshWriter, c: WallCtx): void {
   });
   if (!narrow) {
     const lit = c.frnd(e, 402);
-    if (lit < 0.6) batten(w, c.w * (0.25 + 0.5 * c.frnd(e, 403)), c.h - 0.2, reach * 0.62, 1.2, { glow: 0.46, mode: lit < 0.08 ? 2 : 1, color: lit < 0.35 ? FLUORESCENT : 0xfff0d6 });
+    if (lit < 0.6 + 0.4 * c.homely) batten(w, c.w * (0.25 + 0.5 * c.frnd(e, 403)), c.h - 0.2, reach * 0.62, 1.2, { glow: 0.46, mode: lit < 0.08 ? 2 : 1, color: lit < 0.35 ? FLUORESCENT : 0xfff0d6 });
     w.decal('leak', c.w * 0.2, c.h - 0.2, c.w * 0.7, c.h - 0.02, reach, { seed: lit });
   }
   if (c.crnd(65) < 0.8) cableRun(w, [[-c.ml * 0.09, c.h - 0.3, 0.09], [c.w * 0.45, c.h - 0.34, 0.09], [c.w + c.mr * 0.09, c.h - 0.3, 0.09]], 3, c.crnd(68));
@@ -83,7 +83,7 @@ function trades(c: WallCtx): Front[] {
   const n = Math.max(1, Math.round(span / 2.7));
   const pier = 0.3;
   const width = (span - pier * (n - 1)) / n;
-  const open = showsRoom(c) && c.frnd(e, 405) < (narrow ? 0.4 : 0.75) ? Math.floor(c.frnd(e, 407) * n) : -1;
+  const open = showsRoom(c) && c.frnd(e, 405) < (narrow ? 0.4 : 0.75) + c.homely ? Math.floor(c.frnd(e, 407) * n) : -1;
   const out: Front[] = [];
   let x = a;
   if (stairs && left) {
@@ -92,7 +92,7 @@ function trades(c: WallCtx): Front[] {
   }
   for (let i = 0; i < n; i++) {
     const r = c.frnd(e, 410 + i);
-    const trade: Trade = i === open && width > 1.7 ? (r < 0.5 ? 'noodles' : r < 0.78 ? 'grocer' : 'workshop') : narrow ? (r < 0.5 ? 'plant' : 'shut') : r < 0.34 ? 'window' : r < 0.5 ? 'half' : r < 0.88 ? 'shut' : 'plant';
+    const trade: Trade = i === open && width > 1.7 ? (r < 0.5 ? 'noodles' : r < 0.78 ? 'grocer' : 'workshop') : narrow ? (r < 0.5 ? 'plant' : 'shut') : r < 0.34 + 0.4 * c.homely ? 'window' : r < 0.5 ? 'half' : r < 0.88 ? 'shut' : 'plant';
     out.push({ x0: x, x1: x + width, y0: 0, y1: trade === 'plant' ? 2.3 : HEAD, trade });
     x += width + pier;
   }
@@ -242,7 +242,7 @@ const SHOPS: Record<Trade, Shop> = {
     const width = h.x1 - h.x0;
     const door = r(1) < 0.5 ? h.x0 : h.x1 - 0.85;
     const [a, b] = width < 1.9 ? [h.x0, h.x1] : door === h.x0 ? [h.x0 + 0.88, h.x1] : [h.x0, h.x1 - 0.88];
-    const lit = c.frnd(c.wall.edge, 460) < 0.7;
+    const lit = c.frnd(c.wall.edge, 460) < 0.7 + c.homely;
     const frame = [0x6d706c, 0x3b3a38, 0x4a5a50][Math.floor(r(3) * 3)]!;
     w.stream('core').surface(Mat.mosaic, mixColor(f.paint, 0x7a766a, 0.3), { wear: 0.85 }).box(a, 0, -0.3, b, 0.42, -0.1, 'klrb');
     glazing(w, { x0: a, x1: b, y0: 0.42, y1: h.y1 }, -0.24, { frame, seed: r(4), glow: lit ? 0.12 : 0, mat: Mat.shopWindow, wear: 0.7 });

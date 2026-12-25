@@ -32,8 +32,8 @@ export class OrbitRig {
   yaw = 0.7;
   pitch = 0.55;
   distance = 90;
-  /** Turns slowly by itself, for the title screen. */
-  drift = false;
+  /** Turns by itself, radians per second. */
+  drift = 0;
   readonly pose: Pose = createPose();
   /** Bumped by snap(), so a transition in progress can be cut. */
   cuts = 0;
@@ -157,8 +157,8 @@ export class OrbitRig {
       this.coast(dt);
       if (this.drift) {
         this.driftTime += dt;
-        this.yaw += 0.045 * smooth(0, 4, this.driftTime) * dt;
-        this.pitch += Math.cos(this.driftTime * 0.13) * 0.006 * dt;
+        this.yaw += this.drift * smooth(0, 4, this.driftTime) * dt;
+        this.pitch += Math.cos(this.driftTime * 0.13) * this.drift * 0.13 * dt;
       } else this.driftTime = 0;
     }
     const n = this.now;
