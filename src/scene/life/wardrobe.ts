@@ -14,8 +14,10 @@ const BRIEF = 0.3;
 const JUMP = 0.08;
 /** Nobody changes clothes closer to the camera than this. */
 const PRIVACY = 22;
-/** Nor puts away a raincoat closer than this. */
-const CLOSE = 8;
+/** Raincoats and closed umbrellas put away close by, a frame. */
+const QUICK = 3;
+/** How fast umbrellas open and close, a second. */
+const CLICK = 2.5;
 /** Strangers there are: by whether they wear a hat (see castFor), and of each of these. */
 const HABITS = 48;
 const EACH = 96;
@@ -59,6 +61,7 @@ export class Wardrobe implements Tailor {
   /** How people stand, by post. */
   private readonly stances = new Map<number, Manner>();
   private turn = 0;
+  private readonly rng = new Rng(41);
   /** Rain at the last look. */
   private fell = G.rain.value;
 
@@ -123,15 +126,25 @@ export class Wardrobe implements Tailor {
     this.clothe(i, p);
   }
 
-  /** People dress for the weather a few at a time and out of sight, and all at once when it jumps. When it is dry raincoats go sooner than umbrellas. */
-  update(eye: { x: number; z: number }): void {
+  /** People dress for the weather a few at a time and out of sight, and all at once when it jumps. When it is dry raincoats are off at once, and umbrellas closed one by one. */
+  update(eye: { x: number; z: number }, dt: number): void {
     const { walkers: w } = this.crowd;
     if (Math.abs(G.rain.value - this.fell) > JUMP) this.change();
     this.fell = G.rain.value;
+    const rain = raining();
+    const near = (i: number): boolean => w.seen[i]! > 1 && Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) < PRIVACY;
+    let quick = QUICK;
+    for (let i = 0; i < w.high; i++) {
+      const open = w.open[i]!;
+      if (open > 0 && open < 1) w.open[i] = Math.max(0, Math.min(1, open + (rain ? dt : -dt) * CLICK));
+      else if (rain || !quick || !this.people[i]?.rainy || !near(i)) continue;
+      else if (!open) quick -= this.suit(i, false);
+      else if (this.rng.chance(dt)) w.open[i] = 0.99;
+    }
     const until = performance.now() + BRIEF;
     for (let k = 0; k < PER_FRAME && w.high && performance.now() < until; k++) {
       const i = (this.turn = (this.turn + 1) % w.high);
-      if (w.seen[i]! < 2 || Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) > (!raining() && this.people[i]?.look.burden.hooded ? CLOSE : PRIVACY)) this.suit(i, w.seen[i]! < 2);
+      if (!near(i)) this.suit(i, w.seen[i]! < 2);
     }
   }
 
@@ -139,18 +152,19 @@ export class Wardrobe implements Tailor {
     for (let i = 0; i < this.crowd.walkers.high; i++) this.suit(i, true);
   }
 
-  /** Dresses somebody for the weather. `alone`: nobody would notice if it were somebody else. */
-  private suit(i: number, alone: boolean): void {
+  /** Dresses somebody for the weather. `alone`: nobody would notice if it were somebody else. Returns how many did change. */
+  private suit(i: number, alone: boolean): number {
     const p = this.people[i];
     const rain = raining();
-    if (!p || p.rainy === rain || !this.throng.present(i)) return;
+    if (!p || p.rainy === rain || !this.throng.present(i)) return 0;
     if (!rain && this.crowd.avatars[p.look.avatar]!.role === 'hooded') {
       if (alone) this.throng.replace(i);
-      return;
+      return +alone;
     }
     p.rainy = rain;
     this.remember(i, p);
     this.clothe(i, p);
+    return 1;
   }
 
   private create(k: number): Stranger {
@@ -220,8 +234,8 @@ export class Wardrobe implements Tailor {
     const covers = rainy && look.rain.includes('cover');
     const arms = (m: Manner): Gait['moving'] => {
       const a = hands(m, look.burden, brolly, speech);
-      // A newspaper overhead; otherwise the collar is held shut.
-      return covers ? { ...a, right: Hold.cover } : wet && m === going && !m.holds ? { ...a, right: Hold.collar, left: a.left || Hold.pocket } : a;
+      // A newspaper overhead; otherwise hands go into pockets, or one holds the collar shut.
+      return covers ? { ...a, right: Hold.cover } : wet && m === going && !m.holds ? { ...a, right: (seed * 57) % 1 < 0.25 ? Hold.collar : a.right || Hold.pocket, left: a.left || Hold.pocket } : a;
     };
     const going = fits(p.takes ?? p.stroll);
     const held = pose < 0 ? going : manner;
