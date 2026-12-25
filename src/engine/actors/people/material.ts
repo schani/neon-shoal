@@ -1,7 +1,7 @@
 import { MeshStandardNodeMaterial, type StorageInstancedBufferAttribute } from 'three/webgpu';
 import {
   attribute, bool, cameraPosition, cameraViewMatrix, cameraWorldMatrix, faceDirection, float, Fn, instanceIndex, interleavedGradientNoise, metalness, mix, normalGeometry, normalLocal, normalWorldGeometry, positionGeometry,
-  positionPrevious, positionView, positionWorld, property, roughness, screenCoordinate, sin, smoothstep, storage, texture, uint, uniform, unpackUnorm4x8, uv, vec3, vec4,
+  positionPrevious, positionView, positionWorld, property, roughness, screenCoordinate, sin, smoothstep, storage, texture, uint, uniform, unpackUnorm4x8, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { RadianceVolume } from '../../gi/radianceVolume';
 import { G } from '../../globals';
@@ -30,7 +30,7 @@ export interface PeopleBuffers {
   stamp: N;
 }
 
-const read = (a: StorageInstancedBufferAttribute, type = 'vec4'): N => (storage(a, type) as N).toReadOnly();
+const read = (a: StorageInstancedBufferAttribute, type = 'vec4'): N => (storage(a, type as 'vec4') as N).toReadOnly();
 
 /** Vertex side: who is drawn, and their skin in the world. */
 export class Wearer {
@@ -49,22 +49,28 @@ export class Wearer {
     this.paints = read(b.paint);
   }
 
-  channel(c: number): N {
-    return this.people.element(this.who.mul(CHANNELS).add(c));
+  channel(c: number, who: N = this.who): N {
+    return this.people.element(who.mul(CHANNELS).add(c));
   }
 
-  paint(p: number): N {
-    return this.paints.element(this.who.mul(PAINTS).add(p));
+  paint(p: number, who: N = this.who): N {
+    return this.paints.element(who.mul(PAINTS).add(p));
   }
 
-  /** Texture layer, region, openness, cover. */
-  readonly flag = (byte: number): N => this.rig.z.shiftRight(byte * 8).bitAnd(255);
+  /** Texture layer, region, openness, cover: a byte each. */
+  get flags(): N {
+    return this.rig.z;
+  }
+
+  flag(byte: number): N {
+    return this.rig.z.shiftRight(byte * 8).bitAnd(255);
+  }
 
   /** Skinned position; sets the normal and last frame's position. */
   position(): N {
     return Fn(() => {
       const bone: N = this.rig.x;
-      const w: N = unpackUnorm4x8(this.rig.y).toVar();
+      const w: N = (unpackUnorm4x8(this.rig.y) as N).toVar();
       const first: N = this.who.mul(this.b.poser.rows).toVar();
       const at = [0, 1, 2, 3].map((k) => first.add(bone.shiftRight(k * 8).bitAnd(255).mul(3)).toVar());
       const blend = (from: N, r: number): N => at.map((a, k) => from.element(a.add(r)).mul(w.element(k))).reduce((s, v) => s.add(v));
@@ -123,13 +129,15 @@ export function personMaterial(gi: RadianceVolume, b: PeopleBuffers, tex: People
   const m = new PersonMaterial(s, body, gi);
   m.positionNode = wearer.position();
 
-  const layer: N = wearer.flag(0).toVarying('vLayer');
-  const region: N = wearer.flag(1).toVarying('vRegion');
-  const open: N = wearer.flag(2).toFloat().div(255).toVarying('vOpen');
-  const scalp: N = wearer.flag(1).equal(Region.scalp).select(float(1), float(0)).toVarying('vScalp');
-  const paint = Object.fromEntries(Object.entries(Paint).map(([k, i]) => [k, wearer.paint(i).toVarying(`vPaint_${k}`)])) as Record<keyof typeof Paint, N>;
-  const seed: N = wearer.channel(1).z.toVarying('vSeed');
-  const soaked: N = wearer.channel(6).y.toVarying('vSoaked');
+  // Pixels look their person up themselves: varyings are scarce.
+  const flags: N = wearer.flags.toVarying('vFlags');
+  const layer: N = flags.bitAnd(255);
+  const region: N = flags.shiftRight(8).bitAnd(255);
+  const shade: N = vec2(wearer.flag(2).toFloat().div(255), wearer.flag(1).equal(Region.scalp).select(float(1), float(0))).toVarying('vShade');
+  const who: N = wearer.who.toVarying('vWho');
+  const paint = Object.fromEntries(Object.entries(Paint).map(([k, i]) => [k, wearer.paint(i, who)])) as Record<keyof typeof Paint, N>;
+  const seed: N = wearer.channel(1, who).z;
+  const soaked: N = wearer.channel(6, who).y;
   const is = (r: number): N => region.equal(uint(r));
   const map = (t: TextureArray): N => texture(t.map, uv()).depth(layer);
   const picture: N = hair ? map(tex.extra) : null;
@@ -146,7 +154,7 @@ export function personMaterial(gi: RadianceVolume, b: PeopleBuffers, tex: People
     const n: N = (hair ? (normalWorldGeometry as N).mul(faceDirection) : normalWorldGeometry).toVar();
     const view: N = (cameraPosition as N).sub(positionWorld).normalize().toVar();
     const wet: N = (G.wet as N).mul(soaked).toVar();
-    s.ao.assign(open);
+    s.ao.assign(shade.x);
     s.metal.assign(0);
     s.f0.assign(vec3(0.04));
     s.soft.assign(0.35);
@@ -179,8 +187,10 @@ export function personMaterial(gi: RadianceVolume, b: PeopleBuffers, tex: People
       return vec4(s.albedo, 1);
     }
 
-    const c: N = map(tex.color).toVar();
-    const r: N = map(tex.relief).xyz.toVar();
+    const hat: N = is(Region.hard);
+    // Hats lie where others keep their hair.
+    const c: N = hat.select(map(tex.extra), map(tex.color)).toVar();
+    const r: N = hat.select(vec3(0.5, 0.5, 0.45), map(tex.relief).xyz).toVar();
     const slope: N = r.xy.mul(2).sub(1).toVar();
     n.assign(n.add(across.mul(slope.x)).sub(down.mul(slope.y)).normalize());
     const gloss: N = r.z.mul(r.z).toVar();
@@ -192,7 +202,7 @@ export function personMaterial(gi: RadianceVolume, b: PeopleBuffers, tex: People
     const flesh: N = is(Region.skin).or(is(Region.scalp));
 
     // Dyed cloth keeps the folds and weave of the photograph.
-    const dye: N = upper.select(paint.upper, paint.lower);
+    const dye: N = upper.select(paint.upper, shoe.select(vec4(vec3(0.6), 1), paint.lower)).toVar();
     const dyed: N = c.rgb.mul(dye.rgb);
     const cap: N = luma(dyed).max(1e-4);
     c.rgb.assign(mix(c.rgb, dyed.mul(cap.min(0.55).div(cap)), dye.w.mul(c.a).mul(cloth.select(float(1), float(0)))));
@@ -209,7 +219,7 @@ export function personMaterial(gi: RadianceVolume, b: PeopleBuffers, tex: People
 
     // Skin: oil on the raised parts, and rain on top of it.
     const skinRough: N = mix(float(0.56), float(0.36), gloss.mul(5).clamp()).sub(damp.mul(0.14));
-    const hairy: N = scalp.mul(flesh.select(float(1), float(0))).toVar();
+    const hairy: N = shade.y.mul(flesh.select(float(1), float(0))).toVar();
     rough.assign(flesh.select(mix(skinRough, float(0.46), hairy), rough));
     albedo.assign(flesh.select(albedo.mul(mix(mix(vec3(1), paint.hair.rgb, paint.hair.w), paint.skin.rgb, hairy.oneMinus())), albedo));
     body.flesh.assign(flesh.select(vec3(1, 0.36, 0.2).mul(hairy.oneMinus()), vec3(0)));

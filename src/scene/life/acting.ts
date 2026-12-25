@@ -1,0 +1,77 @@
+import { type Avatar, type Clip, Puppet, Take } from '../../engine';
+
+export type Doing = 'walk' | 'idle' | 'sit' | 'dangle' | 'eat' | 'talk' | 'phone' | 'serve' | 'fish' | 'leave' | 'fall';
+
+/** Clips by sex; several mean one is picked for life. */
+const BOOK = {
+  walk: { m: ['walkM', 'walkM2', 'strollM', 'coolM', 'slowM', 'walkM'], f: ['walkF', 'walkF2', 'strollF', 'sureF', 'slowF', 'walkF'] },
+  brisk: { m: ['fastM', 'walkM2'], f: ['fastF', 'walkF'] },
+  jog: { m: ['jogM'], f: ['jogF'] },
+  idle: { m: ['idleM', 'idleM2', 'waitM'], f: ['idleF', 'idleF2', 'waitF'] },
+  talk: { m: ['talkM', 'talkM2'], f: ['talkF', 'talkF2'] },
+  listen: { m: ['listenM'], f: ['listenF'] },
+  text: { m: ['textM'], f: ['textF'] },
+  call: { m: ['callM'], f: ['callF'] },
+  sit: { m: ['sitM', 'sitM2'], f: ['sitF'] },
+  table: { m: ['tableM'], f: ['tableF'] },
+  drink: { m: ['drinkM'], f: ['drinkF'] },
+  work: { m: ['workM'], f: ['workF'] },
+  brolly: { m: ['brollyM'], f: ['brollyF'] },
+  wave: { m: ['waveM'], f: ['waveF'] },
+  crouch: { m: ['crouchM'], f: ['crouchM'] },
+} as const;
+export type Act = keyof typeof BOOK;
+
+/** Height of the chair the seated clips were recorded on. */
+const CHAIR = 0.46;
+
+/** Chooses clips for what somebody is up to. */
+export class Performer {
+  readonly puppet: Puppet;
+  talking = 0;
+  waving = false;
+  private readonly clip: Record<Act, number>;
+
+  constructor(clips: readonly Clip[], avatar: number, body: Avatar, size: number, private readonly seed: number) {
+    const find = (act: Act): number => {
+      const names = BOOK[act][body.sex];
+      const name = names[Math.floor(((seed * 7.31 + act.length * 0.37) % 1) * names.length)]!;
+      return Math.max(0, clips.findIndex((c) => c.name === name));
+    };
+    this.clip = Object.fromEntries((Object.keys(BOOK) as Act[]).map((a) => [a, find(a)])) as Record<Act, number>;
+    this.puppet = new Puppet(clips, avatar, body, size, seed, this.clip.idle);
+  }
+
+  /** Comfortable speed of a gait on these legs. */
+  pace(act: 'walk' | 'brisk' | 'jog'): number {
+    return this.puppet.paceOf(this.clip[act]);
+  }
+
+  act(s: { doing: Doing; settled: boolean; brolly: boolean; seat: number; counter: boolean }): void {
+    const { puppet: p, clip: c } = this;
+    const moving = p.speed > 0.12 && !(s.settled && s.doing !== 'walk');
+    let act: Act;
+    let taken = 0;
+    let arms: Act = 'brolly';
+    if (s.doing === 'fall') act = 'jog';
+    else if (moving) act = p.speed > this.pace('brisk') * 1.25 ? 'jog' : p.speed > this.pace('walk') * 1.22 ? 'brisk' : 'walk';
+    else if (this.waving) act = 'wave';
+    else if (!s.settled) act = 'idle';
+    else if (s.doing === 'sit') act = s.counter ? 'table' : 'sit';
+    else if (s.doing === 'dangle') act = 'sit';
+    else if (s.doing === 'serve') act = this.talking > 0.5 ? 'talk' : 'work';
+    else if (s.doing === 'fish') act = this.seed > 0.5 ? 'crouch' : 'idle';
+    else if (s.doing === 'eat') act = 'drink';
+    else if (s.doing === 'phone') act = this.seed > 0.3 ? 'text' : 'call';
+    else act = this.talking > 0.5 ? 'talk' : s.doing === 'talk' ? 'listen' : 'idle';
+    if (s.brolly) {
+      taken = Take.right;
+      if (act === 'text' || act === 'drink') act = 'idle';
+    } else if (s.doing === 'phone' && moving) [taken, arms] = [Take.arms, 'text'];
+    p.play(c[act]);
+    p.hold(taken || Take.right, c[arms], taken ? 1 : 0);
+    p.seated = act === 'sit' || act === 'table' ? 1 : 0;
+    p.y += p.seated * (s.seat - CHAIR * p.size);
+    p.talk = this.talking;
+  }
+}
