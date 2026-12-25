@@ -36,6 +36,7 @@ export class Seabed {
 
   private floor(noise: StorageTexture, shore: Shore): Mesh {
     const m = new MeshLambertNodeMaterial();
+    m.name = 'seabed';
     m.positionNode = F(() => {
       const p: N = positionLocal;
       return vec3(p.x, floorY(noise, shore, p.xz).sub(smoothstep(RADIUS * 0.8, RADIUS, p.xz.length()).mul(20)), p.z);
@@ -85,6 +86,7 @@ export class Seabed {
   private ruins(noise: StorageTexture): InstancedMesh {
     const { geometry, matrices, count } = drownedCity();
     const m = new MeshLambertNodeMaterial();
+    m.name = 'seabed';
     /** xyz: size in metres. w: 0 building, 1 roadway, 2 plain. */
     const size: N = attribute('size', 'vec4');
     const seed: N = attribute('seed', 'vec2');
