@@ -1,9 +1,9 @@
 /** What the hands have to learn, in the order it is of use. */
-export const LESSONS = ['platform', 'room', 'higher', 'street', 'look', 'remove'] as const;
+export const LESSONS = ['platform', 'room', 'street', 'higher', 'look', 'remove'] as const;
 export type Lesson = (typeof LESSONS)[number];
 
-/** A lesson nobody follows goes away by itself; only the first two clicks are worth waiting for. */
-const PATIENCE = 14;
+/** Seconds after which a lesson nobody follows goes away; only the first two clicks are worth waiting for. */
+const PATIENCE: Record<Lesson, number> = { platform: Infinity, room: Infinity, street: 40, higher: 14, look: 14, remove: 14 };
 const PAUSE = 2.5;
 
 /** Shows one control at a time, when it is needed, and never one the player has already used. */
@@ -11,7 +11,8 @@ export class Coach {
   current: Lesson | null = null;
   private readonly left: Set<Lesson>;
   private wait = 0;
-  private shown = 0;
+  /** Seconds that `current` has been up. */
+  shown = 0;
   private on = false;
 
   constructor(known: Iterable<Lesson>) {
@@ -40,7 +41,7 @@ export class Coach {
     if (!this.on) return false;
     if (this.current) {
       this.shown += dt;
-      if (this.current === 'platform' || this.current === 'room' || this.shown < PATIENCE) return false;
+      if (this.shown < PATIENCE[this.current]) return false;
       return this.did(this.current);
     }
     this.wait -= dt;
