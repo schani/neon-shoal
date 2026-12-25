@@ -12,6 +12,9 @@ export const CELL_COUNT = CELLS_X * CELLS_Y * CELLS_Z;
 /** u16 per cell: how many lights, then their ids. */
 export const CELL_SLOTS = 24;
 
+/** Metres around a lamp that count as the room it hangs in: the voxel city knows houses only as solid blocks. */
+export const INDOORS = 3;
+
 export const MAX_LIGHTS = 8192;
 /** The first ids belong to lights that move. */
 export const MAX_MOVING = 64;
@@ -313,7 +316,7 @@ fn ${name}(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, micro
       let m = lampShadow(map, mapS, lamps, u32(slot), P, N, nl, clamp(size * 2.0, 0.12, 0.9), noise, taps);
       lit = m.x; mapped = fade * m.y;
     }
-    if (mapped < 1.0) { lit = mix(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), lit, mapped); }
+    if (mapped < 1.0) { lit = mix(max(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), 1.0 - smoothstep(${(INDOORS - 0.6).toFixed(1)}, ${INDOORS.toFixed(1)}, d)), lit, mapped); }
     gain *= lit;
     if (gain <= 0.0) { continue; }
     ${body ? shadeBody : shadeWall}
