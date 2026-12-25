@@ -80,7 +80,7 @@ export const AMBLING = does('walk', behind, behind);
 export const PUSHING = does('walk', Hold.bar, Hold.bar, 'cart');
 
 /** Whether both hands are in it. */
-const both = (m: Manner): boolean => [crossed, page, camera, rail, load, broom, sticks, behind].some((h) => h === m.right);
+const both = (m: Manner): boolean => [crossed, page, camera, rail, load, broom, sticks, behind].some((h) => h === m.right) || (m.right === phone && m.left === phone);
 
 /** What people have to their name besides their clothes: something hanging from a hand, straps to hold on to. */
 export interface Burden {

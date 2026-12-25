@@ -16,7 +16,7 @@ import {
   type Ray,
   type Town,
 } from '../model';
-import { Architecture } from './architecture/architecture';
+import { Architecture, MANY } from './architecture/architecture';
 import { landingStage } from './architecture/parts/common';
 import { FormationView } from './formations/formationView';
 import { Ghost, type GhostState, Pings } from './ghost';
@@ -59,8 +59,10 @@ const RAMPS: Record<FieldKind, LensRamp> = {
 /** How well a room meets one condition: dark, warm, pale gold. */
 const WEIGHT: LensRamp = [0x12121a, 0x7a4526, 0xffe9b0];
 
-/** Milliseconds per frame for rooms that only need touching up. */
+/** Milliseconds per frame for rooms further from an edit. */
 const CATCH_UP = 3;
+/** The same while a whole city is on its way. */
+const LOADING = 24;
 
 /** Somewhere to sit or a way in. Yaw 0 looks along -z. */
 export interface Place {
@@ -119,6 +121,8 @@ export class CityScene {
   private readonly site: Site;
   private readonly shoreline: Shoreline;
   private reservedKey = '';
+  /** Edits of a city that is still being drawn. */
+  private readonly arriving: Edit[] = [];
   /** Frames until life hears of an edit: one later, to keep the edit's own frame short. */
   private unsettled = 0;
   private places: Record<'seat' | 'door', Place[]> = { seat: [], door: [] };
@@ -159,17 +163,19 @@ export class CityScene {
       for (const p of reserved) if (!before.has(p)) moved.add(Math.floor(p / LEVELS));
       for (const p of before) if (!reserved.has(p)) moved.add(Math.floor(p / LEVELS));
       this.architecture.reserved = reserved;
-      this.architecture.invalidateCells(moved);
+      if (edits.length <= MANY) this.architecture.invalidateCells(moved);
       this.reservedKey = key;
     }
     this.engine.env.homely = homely(this.town.roomCount());
-    const changed = this.architecture.flush();
+    const swift = edits.length <= MANY || this.flourish;
+    const changed = this.architecture.flush(swift ? 0 : undefined);
     this.formationView.rebuild(this.formations);
-    this.redrawn(changed);
+    if (changed) this.redrawn(changed);
     if (this.lensField) this.setLens(this.lensField);
     this.ghost.refresh();
-    this.stagger(edits);
-    if (edits.length < 200) this.sound.onEdits(edits);
+    if (edits.length > MANY && this.flourish) this.arrive(edits);
+    else this.stagger(edits, this.flourish);
+    if (edits.length <= MANY) this.sound.onEdits(edits);
   }
 
   /** Tell everyone who works from the architecture what has changed. */
@@ -192,15 +198,26 @@ export class CityScene {
     });
   }
 
+  /** A whole city stays below ground until all of it is drawn. */
+  private arrive(edits: readonly Edit[]): void {
+    this.arriving.push(...edits);
+    for (const { cell, level, to } of edits) if (to) this.engine.raise(cell * LEVELS + level, levelBase(level), levelTop(level) - levelBase(level), 1e6);
+  }
+
   /** Rooms placed together rise one after the other, outwards from the first and from the ground up. */
-  private stagger(edits: readonly Edit[]): void {
-    if (!edits.length || (edits.length >= 400 && !this.flourish)) return;
+  private stagger(edits: readonly Edit[], whole = false): void {
+    if (!edits.length || (edits.length >= 400 && !whole)) return;
     const { centers } = this.town.grid;
-    const [x0, z0] = this.flourish ? [0, 0] : [centers[edits[0]!.cell * 2]!, centers[edits[0]!.cell * 2 + 1]!];
-    const spread = this.flourish ? 0.014 : 0.009;
+    const [x0, z0] = whole ? [0, 0] : [centers[edits[0]!.cell * 2]!, centers[edits[0]!.cell * 2 + 1]!];
+    const spread = whole ? 0.014 : 0.009;
     const delay = (e: Edit) => Math.min(1.8, Math.hypot(centers[e.cell * 2]! - x0, centers[e.cell * 2 + 1]! - z0) * spread + (edits.length > 1 ? e.level * 0.035 : 0));
     for (const e of edits) if (e.to) this.engine.raise(e.cell * LEVELS + e.level, levelBase(e.level), levelTop(e.level) - levelBase(e.level), delay(e));
-    if (edits.length < 200) this.site.work(edits, delay);
+    if (edits.length <= MANY) this.site.work(edits, delay);
+  }
+
+  /** All of the town can be seen. */
+  get settled(): boolean {
+    return !this.arriving.length && !this.unsettled;
   }
 
   get mode(): CameraMode {
@@ -413,8 +430,11 @@ export class CityScene {
     if (this.formationView.update(world)) this.redrawn(new Set());
     if (this.unsettled && --this.unsettled === 0) this.resettle();
     else if (this.architecture.behind) {
-      this.architecture.catchUp(CATCH_UP);
-      if (!this.architecture.behind) this.redrawn(new Set());
+      const changed = this.architecture.flush(this.arriving.length ? LOADING : CATCH_UP);
+      if (changed) {
+        this.redrawn(changed);
+        this.stagger(this.arriving.splice(0), true);
+      }
     }
     const { walk } = this;
     const visitor = this.cameraMode === 'walk' ? { x: walk.position.x, y: walk.position.y, z: walk.position.z, yaw: walk.yaw, sitting: walk.sitting } : null;

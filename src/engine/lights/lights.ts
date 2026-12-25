@@ -11,7 +11,7 @@ import { gatherLamps, shineLamps } from './deferred.wgsl';
 import { airLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
 import { LampShadows } from './lampShadows';
 import { type Light, LIFT, NIT, sound } from './light';
-import { LightGrid } from './lightGrid';
+import { type Box, LightGrid, type Point } from './lightGrid';
 import { Veils } from './veils';
 
 const KIND = { point: 0, spot: 1, rect: 2, tube: 3 } as const;
@@ -19,6 +19,12 @@ const KIND = { point: 0, spot: 1, rect: 2, tube: 3 } as const;
 const FULL = 28;
 /** Lamps for what is not lit from the gathered picture. */
 const FEW = 5;
+/** Metres by which signs, awnings and pipes stand out from the walls. */
+const OVERHANG = 6;
+/** Milliseconds per frame for finding the cells of lamps, and with more than so many lamps on their way. */
+const STEADY = 3;
+const RUSH = 24;
+const MANY = 600;
 const ltc = RectAreaLightTexturesLib.init() as unknown as { LTC_HALF_1: Texture; LTC_HALF_2: Texture };
 
 /** What a surface tells the lamps about itself. World space; `view` points at the eye. */
@@ -76,6 +82,10 @@ export class Lights {
   /** By id. The first ids are kept for lights that move. */
   private readonly lights: (Light | null)[] = Array.from({ length: MAX_MOVING }, () => null);
   private readonly free: number[] = [];
+  /** Lamps whose cells are out of date, with the boxes in which buildings changed. */
+  private readonly unplaced = new Map<number, Box[]>();
+  /** Those of them whose veils are ready. */
+  private readonly traced = new Set<number>();
   /** Parts just built, with the time they began to rise, and the lamps on them that are not yet burning steadily. */
   private readonly rising = new Map<number, number>();
   private readonly waking = new Map<number, { since: number; seed: number; now: number }>();
@@ -90,11 +100,7 @@ export class Lights {
     private readonly renderer: WebGPURenderer,
     private readonly field: VoxelField,
   ) {
-    this.grid = new LightGrid(
-      this.lights,
-      (from, x, y, z) => field.sees(from, x, y, z),
-      (id) => [this.data[id * 24 + 20]!, this.data[id * 24 + 21]!, this.data[id * 24 + 22]!],
-    );
+    this.grid = new LightGrid((from, x, y, z) => field.sees(from, x, y, z));
     this.cells = (storage(this.grid.buffer, 'uint') as N).toReadOnly();
     this.veils = new Veils(this.buffer, field);
     this.shadows = new LampShadows(renderer, this.buffer, (id, value) => this.write(id, 19, value));
@@ -133,13 +139,15 @@ export class Lights {
   }
 
   /** Buildings changed in these boxes (world metres, min and max corners): veils and shadows nearby are stale. */
-  invalidate(boxes: readonly (readonly [number, number, number, number, number, number])[]): void {
+  invalidate(boxes: readonly Box[]): void {
     if (!boxes.length) return;
-    const near = (l: Light) => boxes.some((b) => gap(l.x, b[0], b[3]) ** 2 + gap(l.y, b[1], b[4]) ** 2 + gap(l.z, b[2], b[5]) ** 2 < (l.range + 2) ** 2);
+    const near = (l: Light, b: Box, more: number) => gap(l.x, b[0], b[3]) ** 2 + gap(l.y, b[1], b[4]) ** 2 + gap(l.z, b[2], b[5]) ** 2 < (l.range + more) ** 2;
     this.lights.forEach((l, id) => {
-      if (l && id >= MAX_MOVING && near(l)) this.aim(id, l);
+      if (!l || id < MAX_MOVING) return;
+      const by = boxes.filter((b) => near(l, b, 2));
+      if (by.length) this.aim(id, l, by);
     });
-    this.shadows.invalidate(near, this.lights);
+    this.shadows.invalidate((l) => boxes.some((b) => near(l, b, OVERHANG)), this.lights);
   }
 
   /** What the lamps add to the bounced light, as emitters for the voxel city. */
@@ -165,12 +173,14 @@ export class Lights {
     this.shadows.update(dt, camera, this.lights);
     this.grid.flush();
     // The veil tracer reads the lamps, so it goes last and its results are published with the next frame.
-    for (const id of this.veils.update(this.renderer)) {
+    for (const id of this.veils.update(this.renderer)) this.traced.add(id);
+    const end = performance.now() + (this.traced.size > MANY ? RUSH : STEADY);
+    for (const id of this.traced) {
+      this.traced.delete(id);
       const l = this.lights[id];
-      if (!l) continue;
-      if (this.data[id * 24 + 23]) this.grid.remove(id, l);
-      this.data[id * 24 + 23] = 1;
-      this.grid.add(id);
+      if (l) this.grid.place(id, l, this.data.slice(id * 24 + 20, id * 24 + 23) as unknown as Point, this.unplaced.get(id) ?? []);
+      this.unplaced.delete(id);
+      if (performance.now() > end) break;
     }
   }
 
@@ -223,7 +233,6 @@ export class Lights {
     this.waking.delete(id);
     this.ids.set(l, id);
     this.pack(id, l);
-    this.data[id * 24 + 23] = 0;
     this.touch(id * 24, 24);
     this.veils.add(id);
   }
@@ -234,15 +243,18 @@ export class Lights {
     this.ids.delete(l);
     this.lights[id] = null;
     this.free.push(id);
-    this.grid.remove(id, l);
+    this.grid.remove(id);
+    this.unplaced.delete(id);
+    this.traced.delete(id);
     this.veils.drop(id);
     this.shadows.release(id);
   }
 
   /** The city around a lamp changed: choose the origin of its veil again and trace it. */
-  private aim(id: number, l: Light): void {
+  private aim(id: number, l: Light, changed: readonly Box[]): void {
     this.data.set(this.clearing(l), id * 24 + 20);
     this.touch(id * 24 + 20, 3);
+    this.unplaced.set(id, [...(this.unplaced.get(id) ?? []), ...changed]);
     this.veils.add(id);
   }
 

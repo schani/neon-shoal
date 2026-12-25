@@ -357,10 +357,10 @@ export class Crowd {
     }
     if (seen) this.close.see(avatar, d);
     if (near) {
-        const level = d < DETAILED ? 2 : d < NEARBY[0] ? 3 : 4;
-        for (const p of parts) if (p.layer === 'solid' && p.casts) this.batches.shadow.add(p.bucket + level, who);
-        if (d < DETAILED) for (const p of parts) if (p.layer === 'cards') this.batches.locks.add(p.bucket + level, who);
-        if (d < NEARBY[0]) for (const { mesh } of d < DETAILED ? [this.batches.shadow, this.batches.locks] : [this.batches.shadow]) this.gi.lamps.shadows.stir(mesh, x, y + 1, z, 1.2);
+      const level = d < DETAILED ? 2 : d < NEARBY[0] ? 4 : LAST;
+      for (const p of parts) if (p.layer === 'solid' && p.casts) this.batches.shadow.add(p.bucket + level, who);
+      if (d < DETAILED) for (const p of parts) if (p.layer === 'cards') this.batches.locks.add(p.bucket + level, who);
+      if (d < NEARBY[0]) for (const { mesh } of d < DETAILED ? [this.batches.shadow, this.batches.locks] : [this.batches.shadow]) this.gi.lamps.shadows.stir(mesh, x, y + 1, z, 1.2);
     }
     return slot;
   }
