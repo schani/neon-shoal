@@ -4,7 +4,7 @@ interface Kit {
   straight: PropName;
   /** Length of the straight piece. */
   length: number;
-  elbow?: PropName;
+  elbow: PropName;
   /** From the corner of the path back to the elbow's entry, and on to its exit. */
   reach: readonly [number, number];
 }
@@ -18,8 +18,6 @@ export const KITS = {
   duct_round: { straight: 'duct_round_straight', length: 1.42, elbow: 'duct_round_elbow', reach: [0.237, 0.237] },
   duct_rect: { straight: 'duct_rect_straight', length: 1.8, elbow: 'duct_rect_elbow', reach: [0.5, 0.5] },
   conduit: { straight: 'conduit_straight', length: 0.61, elbow: 'conduit_elbow', reach: [0.207, 0.2] },
-  downpipe: { straight: 'downpipe', length: 1, reach: [0, 0] },
-  gutter: { straight: 'gutter', length: 1.51, reach: [0, 0] },
 } as const satisfies Record<string, Kit>;
 
 export type RunKit = keyof typeof KITS;

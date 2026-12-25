@@ -39,7 +39,6 @@ const SURFACES = {
   screen: { art: 'vending', emissive: 'vending_glow', roughness: 0.3, lamp: 'kit_vending', kind: KIND.screen, tex: 1024 },
   dial: { art: 'meter', roughness: 0.5, tex: 256 },
   palette: { art: 'palette', arm: 'palette_arm', tex: 256 },
-  sodium: { lamp: 'kit_lamp_sodium', kind: KIND.bulb, roughness: 0.2, tex: 256 },
   bulb: { lamp: 'kit_lamp_warm', kind: KIND.bulb, roughness: 0.1, tex: 256 },
   /** Lamp of a vehicle: keeps its colour whatever the paint. */
   beam: { art: 'white', emissive: 'white', roughness: 0.1, lamp: 'kit_lamp_warm', kind: KIND.screen, tex: 256 },

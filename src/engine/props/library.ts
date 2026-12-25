@@ -43,7 +43,7 @@ export const LEVELS = 4;
 export const MODEL_STRIDE = 5;
 /** Levels from this one on, and always the last, come in the first file (see pack in tools/assets/props/lods.mjs). */
 const EARLY = 2;
-/** The second file is fetched when a model is this much smaller on the screen than where its levels are needed. */
+/** The second file is fetched when a model is this much smaller on the screen than where its levels are needed; the loading screen waits for no more than what is. */
 const SOON = 0.6;
 const PARALLEL = 6;
 
@@ -233,14 +233,15 @@ export class PropLibrary {
     });
     if (!fine.length) return;
     const fetch = () => void load(`${file}.fine.bin`, fine, 0, shown).catch((e: unknown) => console.warn(e));
-    this.finer.set(id, { fetch, from: SOON * this.table[id * MODEL_STRIDE * 4 + 12 + Math.max(...STREAMS.map(late))]! });
+    this.finer.set(id, { fetch, from: this.table[id * MODEL_STRIDE * 4 + 12 + Math.max(...STREAMS.map(late))]! });
   }
 
   /** Fetch the fine levels that are needed soon and, when nothing else is on its way, the next that might be. */
   private refine(): void {
     const { finer, near } = this;
-    const want = [...finer].filter(([id, f]) => near[id]! > f.from);
-    if (!want.length && finer.size && !this.pending && !PictureQueue.of(this.device).hidden) want.push([...finer].reduce((a, b) => (near[b[0]]! > near[a[0]]! ? b : a)));
+    const { hidden } = PictureQueue.of(this.device);
+    const want = [...finer].filter(([id, f]) => near[id]! > f.from * (hidden ? 1 : SOON));
+    if (!want.length && finer.size && !this.pending && !hidden) want.push([...finer].reduce((a, b) => (near[b[0]]! > near[a[0]]! ? b : a)));
     for (const [id, f] of want) {
       finer.delete(id);
       f.fetch();

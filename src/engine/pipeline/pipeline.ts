@@ -57,8 +57,9 @@ const STILL = { least: 40, most: 160, seconds: 7 } as const;
 /** Scene → HDR → screen. Owns every full-screen pass, the shadow maps and the frame budget. */
 export class Pipeline {
   readonly lens = defaultLens();
-  /** GPU milliseconds of recent frames. */
+  /** GPU milliseconds of recent frames, and of the last one known. */
   gpuMs = 0;
+  lastMs = 0;
   private readonly frame: Frame;
   /** Kept between captures: building its passes takes longer than the picture. */
   private still: Frame | null = null;
@@ -165,6 +166,7 @@ export class Pipeline {
     void this.clock.end().then((ms) => {
       if (!ms) return;
       this.gpuMs += (ms - this.gpuMs) * 0.1;
+      this.lastMs = ms;
       if (!this.pinned && !this.capturing && this.governor.update(ms, dt)) this.applyFeatures();
     });
   }

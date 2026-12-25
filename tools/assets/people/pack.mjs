@@ -37,13 +37,14 @@ export class Vertices {
     this.count += count;
     return first;
   }
-  /** One compressed stream per attribute group. */
-  streams() {
+  /** One compressed stream per attribute group, of some of the vertices. */
+  streams(from, to) {
     const all = Buffer.concat(this.chunks);
+    const count = to - from;
     const cut = (at, size) => {
-      const out = new Uint8Array(this.count * size);
-      for (let i = 0; i < this.count; i++) out.set(all.subarray(i * 28 + at, i * 28 + at + size), i * size);
-      return { count: this.count, size, data: MeshoptEncoder.encodeVertexBuffer(out, this.count, size) };
+      const out = new Uint8Array(count * size);
+      for (let i = 0; i < count; i++) out.set(all.subarray((from + i) * 28 + at, (from + i) * 28 + at + size), i * size);
+      return { count, size, data: MeshoptEncoder.encodeVertexBuffer(out, count, size) };
     };
     return { position: cut(0, 8), normal: cut(8, 4), uv: cut(12, 4), bone: cut(16, 4), weight: cut(20, 4), flag: cut(24, 4) };
   }
@@ -67,24 +68,44 @@ export function packBeast({ count, pos, nrm, uv, rig, part, ao }, scale) {
 export class Indices {
   constructor() {
     this.parts = [];
+    this.ranges = [];
     this.count = 0;
   }
   /** Returns [first index, index count]. */
   add(list, base) {
     const at = [this.count, list.length];
     this.parts.push(Uint32Array.from(list, (v) => v + base));
+    this.ranges.push(at);
     this.count += list.length;
     return at;
   }
-  stream() {
+  stream(from = 0, to = this.count) {
     const all = new Uint32Array(this.count);
     let at = 0;
     for (const p of this.parts) {
       all.set(p, at);
       at += p.length;
     }
-    return { count: this.count, size: 4, data: MeshoptEncoder.encodeIndexBuffer(new Uint8Array(all.buffer), this.count, 4) };
+    return { count: to - from, size: 4, data: MeshoptEncoder.encodeIndexBuffer(new Uint8Array(all.slice(from, to).buffer), to - from, 4) };
   }
+}
+
+/** Puts triangles of the ranges `soon`, and their corners, before all others, so that they can be sent on their own. Ranges change in place. Returns how many vertices and indices come first. */
+export function ahead(vertices, indices, soon) {
+  const order = [true, false].flatMap((first) => indices.ranges.flatMap((r, i) => (soon.has(r) === first ? [i] : [])));
+  const used = new Uint8Array(vertices.count);
+  indices.ranges.forEach((r, i) => soon.has(r) && indices.parts[i].forEach((v) => (used[v] = 1)));
+  const all = Buffer.concat(vertices.chunks);
+  const moved = Buffer.alloc(all.length);
+  const to = new Uint32Array(vertices.count);
+  let n = 0;
+  for (const first of [1, 0]) for (let v = 0; v < vertices.count; v++) if (used[v] === first) all.copy(moved, (to[v] = n++) * 28, v * 28, v * 28 + 28);
+  vertices.chunks = [moved];
+  indices.parts = order.map((i) => indices.parts[i].map((v) => to[v]));
+  indices.ranges = order.map((i) => indices.ranges[i]);
+  let at = 0;
+  for (const r of indices.ranges) [r[0], at] = [at, at + r[1]];
+  return { corners: used.reduce((a, b) => a + b, 0), count: indices.ranges.reduce((a, r) => a + (soon.has(r) ? r[1] : 0), 0) };
 }
 
 /** Concatenates streams; the table says where each one lies. */

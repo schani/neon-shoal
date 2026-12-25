@@ -47,15 +47,12 @@ const CALM = 1;
 /** Where frames take longer than `LATE`, this share of them goes to what is blurred. */
 const SLOW = 0.15;
 const LATE = 18;
-/** The same for this many milliseconds after the view has jumped. */
-const RUSH = 6;
-const CUT = 2000;
+/** Milliseconds until the chip is through with a batch, above which it is behind and gets hardly any more. */
+const BEHIND = 30;
 /** Batches the chip may have on its hands. */
 const BATCHES = 3;
-/** A blurred picture first gets this many times the pixels that the screen shows of it, and the rest when none is. */
-const ENOUGH = 1.2;
 /** GPU milliseconds per pixel written on an M2 Max; a slower chip is found out behind the loading screen, by batches this large. */
-const PACE = 3e-6;
+const PACE = 1.4e-6;
 const TELLING = 4e6;
 /** Pictures downloaded and decoded ahead: small ones behind the loading screen, and others in either case. */
 const MANY = 64;
@@ -105,12 +102,13 @@ export class PictureQueue {
   private active = 0;
   private uploading = false;
   private looked = -Infinity;
-  private jumped = -Infinity;
   /** GPU milliseconds that may still be spent in this frame, and what has been written since the last. */
   private credit = 0;
   private pixels = 0;
   private readonly batches: Promise<void>[] = [];
   private pace = 0;
+  /** Milliseconds that the last batch took, whatever came before it included. */
+  private lag = 0;
   private readonly decoder = new Decoder();
 
   private constructor(private readonly device: GPUDevice) {
@@ -134,7 +132,6 @@ export class PictureQueue {
     const now = performance.now();
     if (!jump && now - this.looked < LOOK) return;
     this.looked = now;
-    if (jump) this.jumped = now;
     this.sight.aim(camera, height);
     for (const p of this.pictures) if (p.counted) p.need = 0;
     for (const see of this.users) see(this.sight);
@@ -224,7 +221,8 @@ export class PictureQueue {
       this.pump();
       const wide = image.width / p.planes;
       let most = wide;
-      if (p.need && this.loading) while (most / 2 >= Math.max(SMALL, p.need * ENOUGH)) most /= 2;
+      // While anything is blurred, what the screen shows of it will do.
+      if (p.need && this.loading) while (most / 2 >= Math.max(SMALL, p.need)) most /= 2;
       // Its layer may have been given to another picture meanwhile.
       await this.inTurn(async () => (this.pictures.has(p) ? p.write(image, this.encoder, this.spend, most) : undefined)).then(
         () => {
@@ -254,7 +252,8 @@ export class PictureQueue {
       const { hidden, pixels, batches } = this;
       const start = performance.now();
       const done = this.device.queue.onSubmittedWorkDone().then(() => {
-        const pace = (performance.now() - start) / pixels;
+        this.lag = performance.now() - start;
+        const pace = this.lag / pixels;
         if (hidden && pixels > TELLING) this.pace = Math.min(this.pace || Infinity, Math.max(PACE, pace));
       });
       this.pixels = 0;
@@ -268,9 +267,8 @@ export class PictureQueue {
   private share(): number {
     if (this.hidden) return HIDDEN;
     const { frames, loading } = this;
-    if (loading && performance.now() - this.jumped < CUT) return RUSH;
     if (loading && frames > LATE) return SLOW * frames;
-    return Math.max(LEAST, Math.min(loading ? HURRY : CALM, SWIFT - frames));
+    return this.lag > BEHIND ? LEAST : Math.max(LEAST, Math.min(loading ? HURRY : CALM, SWIFT - frames));
   }
 
   private fail(p: Picture, e: unknown): void {
