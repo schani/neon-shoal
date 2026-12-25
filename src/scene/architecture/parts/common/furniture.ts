@@ -22,6 +22,7 @@ export function furnish(w: MeshWriter, c: DeckCtx, p: Paving): void {
   if (c.reserved) return;
   corners(w, c);
   for (let k = 0; k < 4; k++) if (c.edges[k] === 'open') place(w, c, k);
+  harbourLight(w, c);
   kerbside(w, c, p);
   litter(p, c);
 }
@@ -37,6 +38,19 @@ function corners(w: MeshWriter, c: DeckCtx): void {
     w.translate(0.05, 0, -0.18);
     kind.draw(w, (i) => c.frnd(k, 1000 + i));
   }
+}
+
+/** Mast on a corner of the quay with a red or green lamp for the boats. */
+function harbourLight(w: MeshWriter, c: DeckCtx): void {
+  const k = [0, 1, 2, 3].find((i) => c.edges[i] === 'open' && c.edges[(i + 3) & 3] === 'open');
+  if (k === undefined || c.frnd(k, 175) > 0.3) return;
+  const color = c.frnd(k, 176) < 0.6 ? 0xff2416 : 0x28ff7a;
+  edgeIn(w, c.foot, k, DECK_Y);
+  const [x, z] = [0.55, 0.55];
+  w.stream('detail').surface(Mat.metal, color === 0x28ff7a ? 0x2f5a45 : 0x7a2f26, { wear: 1 });
+  w.cylinder(x, 0, z, 0.35, 0.16, 0.14, 10, 'top').cylinder(x, 0.35, z, 2.9, 0.05, 0.045, 8, 'none').cylinder(x, 2.9, z, 2.95, 0.12, 0.12, 10, 'both').cylinder(x, 3.17, z, 3.25, 0.12, 0.03, 10, 'both');
+  w.stream('core').surface(Mat.neon, color, { glow: 0.45 }).cylinder(x, 2.95, z, 3.17, 0.08, 0.08, 9, 'none');
+  w.light('point', x, 3.06, z, { color, power: 14, w: 0.2 });
 }
 
 /** Benches, carts and tables along the water, clear of the railing. */
