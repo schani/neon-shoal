@@ -126,7 +126,10 @@ export class Lights {
 
   update(dt: number, camera: PerspectiveCamera): void {
     const moving = [...this.floating, ...this.dynamic].slice(0, MAX_MOVING);
-    moving.forEach((l, id) => this.pack(id, l));
+    moving.forEach((l, id) => {
+      this.pack(id, l);
+      this.veils.add(id);
+    });
     if (moving.length) this.touch(0, moving.length * LAMP_STRIDE * 4);
     this.grid.move(moving);
     this.shadows.update(dt, camera, this.lights);

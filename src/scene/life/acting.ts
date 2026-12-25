@@ -1,4 +1,4 @@
-import { type Avatar, type Clip, Puppet, Take } from '../../engine';
+import { type Avatar, type Clip, G, Puppet, Take } from '../../engine';
 
 export type Doing = 'walk' | 'idle' | 'sit' | 'dangle' | 'browse' | 'talk' | 'phone' | 'serve' | 'fish' | 'leave' | 'fall';
 
@@ -58,7 +58,7 @@ export class Performer {
     else if (!s.settled) act = 'idle';
     else if (s.doing === 'sit') act = s.counter ? 'table' : 'sit';
     else if (s.doing === 'dangle') act = 'sit';
-    else if (s.doing === 'serve') act = this.talking > 0.5 ? 'talk' : 'work';
+    else if (s.doing === 'serve') act = this.talking > 0.5 ? 'talk' : Math.sin(G.time.value * 0.33 + this.seed * 40) > 0.25 ? 'work' : 'idle';
     else if (s.doing === 'fish') act = this.seed > 0.5 ? 'crouch' : 'idle';
     else if (s.doing === 'phone') act = this.seed > 0.3 ? 'text' : 'call';
     else act = this.talking > 0.5 ? 'talk' : s.doing === 'talk' ? 'listen' : 'idle';
