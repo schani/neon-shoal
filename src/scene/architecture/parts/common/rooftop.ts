@@ -4,7 +4,8 @@ import { edgeOut } from './frames';
 import { shade } from './colors';
 import { holedWall } from './facade';
 import { block } from './shapes';
-import { downlight, face } from './lamps';
+import { downlight } from './lamps';
+import { signBody } from './signage';
 
 /** Water tank on legs, centred at the frame origin. */
 export function waterTank(w: MeshWriter, x: number, z: number, r: number, h: number, color: number, legs = 1): void {
@@ -58,7 +59,7 @@ export function ventPipe(w: MeshWriter, x: number, z: number, h: number, r: numb
 /** Neon sign on a scaffold above an open roof edge, readable from the street and the air. */
 export function roofSign(w: MeshWriter, foot: ArrayLike<number>, k: number, y: number, height: number, seed: number, color: number): void {
   const l = edgeOut(w, foot, k, y);
-  const slot = signSlot('wide', seed);
+  const slot = signSlot('wide', seed, { color, kinds: ['neon', 'channel', 'lightbox'] });
   const width = Math.min(l - 0.9, height * slot.aspect);
   const h = width / slot.aspect;
   const x0 = (l - width) / 2;
@@ -73,9 +74,9 @@ export function roofSign(w: MeshWriter, foot: ArrayLike<number>, k: number, y: n
     w.quad([x + 0.04, 0, z - 1.05], [x - 0.04, 0, z - 1.05], [x - 0.04, y0 + h * 0.75, z - 0.14], [x + 0.04, y0 + h * 0.75, z - 0.14]);
   }
   w.box(x0 - 0.12, y0 - 0.1, z - 0.04, x0 + width + 0.12, y0, z + 0.06, '').box(x0 - 0.12, y0 + h, z - 0.04, x0 + width + 0.12, y0 + h + 0.1, z + 0.06, '');
-  w.surface(Mat.sign, color, { glow: 0.46, seed }).rect(x0, y0, x0 + width, y0 + h, z + 0.05, [...slot.uv]);
+  signBody(w, slot, l / 2, y0, width, { z: z - 0.03, seed });
+  w.stream('core');
   w.surface(Mat.darkMetal, 0x202326).quad([x0 + width, y0, z - 0.03], [x0, y0, z - 0.03], [x0, y0 + h, z - 0.03], [x0 + width, y0 + h, z - 0.03]);
-  face(w, x0, y0, x0 + width, y0 + h, z + 0.1, color, 0.46, 0.4);
 }
 
 /** One-room shack of sheet iron, plywood and salvaged windows, centred at (x, z); the door faces local +z. */

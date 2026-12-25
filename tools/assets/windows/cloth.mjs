@@ -156,7 +156,7 @@ save('curtain', curtain(29, 15, 0.024, 0.95, 4.5, 0.22));
     let wiped = 0;
     for (const [cx, cy, r, w] of wipes) {
       const d = Math.hypot(((u - cx + 1.5) % 1) - 0.5, v - cy) - r;
-      wiped = Math.max(wiped, Math.exp(-((d / w) ** 2)) * (0.6 + 0.4 * Math.sin(d * 900)));
+      wiped = Math.max(wiped, Math.exp(-((d / w) ** 2)) * (0.75 + 0.25 * Math.sin(d * 170 + 5 * soft(u, v))));
     }
     const streak = step(0.5, 0.95, hair(u, v)) * mid(u, v);
     const d = (0.2 + 0.5 * soft(u, v) * mid(u, v) + 0.35 * streak + 0.18 * fine(u, v)) * (1 - 0.65 * wiped);

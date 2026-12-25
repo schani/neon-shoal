@@ -7,7 +7,7 @@ export type Station = readonly [t: number, width: number, up: number, down: numb
 export class Loft {
   private readonly position: number[] = [];
   private readonly normal: number[] = [];
-  /** x: 0 body, 1 left-right fin, 2 tail fin, 3 bone, 4 eye. y: 0..1 out along a fin. z: angle around the body / π. */
+  /** x: 0 body, 1 left-right fin, 2 tail fin. y: 0..1 out along a fin. z: angle around the body / π. */
   private readonly aux: number[] = [];
   private readonly index: number[] = [];
 
@@ -22,7 +22,7 @@ export class Loft {
     this.index.push(a, b, c);
   }
 
-  body(stations: readonly Station[], rings: number, segments: number, kind = 0): this {
+  body(stations: readonly Station[], rings: number, segments: number): this {
     const base = this.position.length / 3;
     for (let i = 0; i <= rings; i++) {
       const [t, w, up, down] = sample(stations, i / rings);
@@ -30,7 +30,7 @@ export class Loft {
         const a = (j / segments) * Math.PI * 2;
         const s = Math.sin(a);
         const c = Math.cos(a);
-        this.vertex(s * w, c > 0 ? c * up : c * down, t, kind, 0, a / Math.PI);
+        this.vertex(s * w, c > 0 ? c * up : c * down, t, 0, 0, a / Math.PI);
       }
     }
     const row = segments + 1;
@@ -87,7 +87,7 @@ export class Loft {
 }
 
 /** Catmull-Rom through the stations. */
-export function sample(st: readonly Station[], u: number): Station {
+function sample(st: readonly Station[], u: number): Station {
   const t = st[0]![0] + (st[st.length - 1]![0] - st[0]![0]) * u;
   let i = 0;
   while (i < st.length - 2 && st[i + 1]![0] < t) i++;

@@ -66,5 +66,5 @@ export function hermite(a: Point, va: Point, b: Point, vb: Point, t: number, out
 export function beam(x: number, y: number, z: number, yaw: number, pitch: number, [r, g, b]: readonly [number, number, number], candela: number, angle: number, range: number): Light {
   const level = Math.cos(pitch);
   const dir = [Math.sin(yaw) * level, Math.sin(pitch), Math.cos(yaw) * level] as const;
-  return { kind: 'spot', x, y, z, dir, along: [1, 0, 0], r: r * candela, g: g * candela, b: b * candela, range, angle, w: 0.3, h: 0.3, mode: 0, shadow: 0, part: 0 };
+  return { kind: 'spot', x, y, z, dir, along: [1, 0, 0], r: r * candela, g: g * candela, b: b * candela, range, angle, core: 0.7, w: 0.3, h: 0.3, mode: 0, shadow: 0, part: 0 };
 }

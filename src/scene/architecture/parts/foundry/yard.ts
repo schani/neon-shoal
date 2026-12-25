@@ -1,5 +1,5 @@
 import { Mat, type MatId, type MeshWriter, signSlot } from '../../../../engine';
-import { bar, cheek, louvres, roomDepth, washed } from '../spire/solids';
+import { bar, cheek, louvres, roomDepth, shelf, washed } from '../spire/solids';
 import type { Bay, Opening } from './halls';
 import { clear } from './halls';
 import { dark, FIRE, MERCURY, SODIUM, steel, zinc } from './look';
@@ -34,6 +34,9 @@ function gateFrame(w: MeshWriter, f: Bay, o: Opening): void {
   steel(w, f.k, 0.95);
   for (const x of [o[0], o[2]]) w.box(x - 0.09, 0, -0.28, x + 0.09, o[3] + 0.09, 0.06, 'b');
   w.box(o[0] + 0.09, o[3] - 0.02, -0.28, o[2] - 0.09, o[3] + 0.09, 0.06, 'lr');
+  w.surface(Mat.diamondPlate, 0x5c5a56, { wear: 0.9 });
+  shelf(w, o[0], o[2], 0.012, -0.3, 0.05, true);
+  w.rect(o[0], -0.06, o[2], 0.012, 0.05);
   // Housing of the shutter.
   zinc(w, 0.9);
   bar(w, o[0] - 0.12, o[2] + 0.12, o[3] + 0.09, o[3] + 0.42, 0, 0.36, 0.05);
