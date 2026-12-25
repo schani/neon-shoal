@@ -73,22 +73,25 @@ function shrink(data, from, to) {
 
 function convert(l) {
   const base = join(out, 't', l.key);
-  const { color, normal, arm, alpha, emissive } = l.files;
+  const { color, normal, arm, ao, rough, metal: shiny, alpha, emissive } = l.files;
   const size = l.tex;
   const n = size * size;
   const flat = (r, g, b) => Buffer.from(Uint8Array.from({ length: n * 3 }, (_, i) => [r, g, b][i % 3]));
   const c = color ? Buffer.from(decode(color, size, size)) : flat(255, 255, 255);
   const f = l.factor ?? [1, 1, 1, 1];
-  if (f[0] < 0.999 || f[1] < 0.999 || f[2] < 0.999)
+  if (f.slice(0, 3).some((v) => Math.abs(v - 1) > 0.001))
     for (let i = 0; i < c.length; i++) c[i] = Math.round(255 * Math.min(1, (linear(c[i] / 255) * f[i % 3]) ** (1 / 2.2)));
   const nr = normal ? decode(normal, size, size) : flat(128, 128, 255);
   const a = arm ? Buffer.from(decode(arm, size, size)) : flat(255, Math.round((l.rough ?? 0.5) * 255), Math.round((l.metal ?? 0) * 255));
+  if (!arm)
+    for (const [k, file, gain] of [[0, ao, 1], [1, rough, l.rough], [2, shiny, 1]])
+      if (file) decode(file, size, size, 1).forEach((v, i) => (a[i * 3 + k] = Math.min(255, v * gain)));
   // Some scans come without occlusion and leave its channel black.
   let brightest = 0;
   for (let i = 0; i < n; i++) brightest = Math.max(brightest, a[i * 3]);
   if (brightest < 40) for (let i = 0; i < n; i++) a[i * 3] = 255;
   const metal = new Uint8Array(n);
-  for (let i = 0; i < n; i++) metal[i] = a[i * 3 + 2] * (l.metal ?? 1);
+  for (let i = 0; i < n; i++) metal[i] = a[i * 3 + 2] * (arm ? (l.metal ?? 1) : 1);
   // Leaves carry the light they let through in place of metal.
   if (l.leaf && !/_cards$/.test(l.key)) metal.fill(Math.round((l.through ?? 0.6) * 255));
   const extra = new Uint8Array(n);
@@ -142,7 +145,7 @@ async function main() {
   const all = [...state.solid, ...state.cut];
   const save = () => writeFileSync(cache, JSON.stringify(state, null, 1));
   const kept = (l) => l.done === sign(l) && ['c', 'n', 'm'].every((k) => existsSync(join(out, 't', `${l.key}.${k}.webp`)) && existsSync(join(out, 't', `${l.key}.${k}.s.webp`)));
-  const sign = (l) => JSON.stringify([VERSION, l.tex, l.files, l.factor, l.paint ? 1 : 0]);
+  const sign = (l) => JSON.stringify([VERSION, l.tex, l.files, l.factor, l.paint ? 1 : 0, ...(l.key.startsWith('kit_') ? [l.rough, l.metal] : [])]);
   const queue = all.filter((l) => only.includes(l.key) || !kept(l));
   let total = 0;
   await Promise.all(

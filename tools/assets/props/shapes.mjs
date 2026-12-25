@@ -1,5 +1,5 @@
-/** Solid shapes for the models that no scan covers. Metres; every function returns { p, n?, t, i }: positions, uvs in metres, triangles. */
-const { cos, sin, PI, hypot, max, min, abs, sqrt } = Math;
+/** Solid shapes for the models that no scan covers. Metres; every function returns { p, t, i }: positions, uvs in metres, triangles. */
+const { cos, sin, tan, PI, hypot, max, min, abs } = Math;
 export const TAU = PI * 2;
 export const rad = (d) => (d * PI) / 180;
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -36,8 +36,7 @@ const map = (s, f) => {
 export const move = (s, x, y, z) => map(s, (a, b, c) => [a + x, b + y, c + z]);
 export const scale = (s, x, y = x, z = x) => {
   const o = map(s, (a, b, c) => [a * x, b * y, c * z]);
-  if (x * y * z < 0) for (let k = 0; k < o.i.length; k += 3) o === s || ([o.i[k + 1], o.i[k + 2]] = [s.i[k + 2], s.i[k + 1]]);
-  return o;
+  return x * y * z < 0 ? { ...o, i: s.i.map((_, k) => s.i[k - (k % 3) + [0, 2, 1][k % 3]]) } : o;
 };
 /** Rotate by degrees about x, then y, then z. */
 export const spin = (s, x, y = 0, z = 0) => {
@@ -51,7 +50,7 @@ export const spin = (s, x, y = 0, z = 0) => {
 export const warp = map;
 export const around = (n, make) => join(Array.from({ length: n }, (_, k) => spin(make(k), 0, (k * 360) / n, 0)));
 
-/** Grid of (nu + 1) × (nv + 1) points; \`at(u, v)\` with both 0..1 returns [x, y, z, s, t]. Faces look along du × dv. */
+/** Grid of (nu + 1) × (nv + 1) points; `at(u, v)` with both 0..1 returns [x, y, z, s, t]. Faces look along du × dv. */
 export function grid(nu, nv, at) {
   const o = { p: [], t: [], i: [] };
   for (let j = 0; j <= nv; j++)
@@ -88,44 +87,62 @@ export const rod = (r, y0, y1, seg = 16, bevel = min(r * 0.25, 0.01)) =>
 export const cup = (r0, r1, h, wall, seg = 28) =>
   lathe([[0, 0], [r0 - wall, 0], [r0, wall], [r1, h - wall * 0.5], [r1 - wall * 0.5, h], [r1 - wall, h - wall * 0.5], [r0 - wall, wall * 1.5], [0, wall * 1.5]], seg);
 
-/** Box between two corners with rounded edges, \`round\` metres in \`seg\` steps. */
-export function box(x0, y0, z0, x1, y1, z1, round = 0.004, seg = 2) {
+/** Box between two corners with rounded edges, `round` metres in `seg` steps. */
+export function box(x0, y0, z0, x1, y1, z1, round = 0.004, seg = 1) {
   const c = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
   const h = [abs(x1 - x0) / 2, abs(y1 - y0) / 2, abs(z1 - z0) / 2];
   const r = min(round, ...h.map((v) => v * 0.999));
-  const steps = [-1, ...Array.from({ length: seg }, (_, k) => -1 + ((k + 1) * 1) / seg).map((v) => [v]).flat()];
-  // Every face is a grid whose outer cells curve round the edge.
-  const line = (half) => {
-    const inner = half - r;
-    const a = Array.from({ length: seg + 1 }, (_, k) => (k / seg) * (PI / 4));
-    const arc = a.map((q) => [inner + r * sin(q), cos(q)]);
-    return [...arc.map(([v]) => -v).reverse(), ...arc.map(([v]) => v)];
-  };
-  void steps;
-  const faces = [];
-  for (let axis = 0; axis < 3; axis++)
-    for (const side of [-1, 1]) {
-      const [a, b] = [(axis + 1) % 3, (axis + 2) % 3];
-      const [ua, ub] = [line(h[a]), line(h[b])];
-      const n = ua.length - 1;
-      faces.push(
-        grid(n, n, (u, v) => {
-          const i = Math.round((side > 0 ? u : 1 - u) * n);
-          const j = Math.round(v * n);
+  // Each face is one flat cell framed by cells that curve half way round the edges: [side, slope].
+  const line = Array.from({ length: seg * 2 + 2 }, (_, k) => (k <= seg ? [-1, -tan(((seg - k) / seg) * (PI / 4))] : [1, tan(((k - seg - 1) / seg) * (PI / 4))]));
+  const n = line.length - 1;
+  return join(
+    [0, 1, 2].flatMap((axis) =>
+      [-1, 1].map((side) => {
+        const [a, b] = [(axis + 1) % 3, (axis + 2) % 3];
+        return grid(n, n, (u, v) => {
+          const [sa, ta] = line[Math.round((side > 0 ? u : 1 - u) * n)];
+          const [sb, tb] = line[Math.round(v * n)];
+          const l = r / hypot(1, ta, tb);
           const q = [0, 0, 0];
-          const da = max(0, abs(ua[i]) - (h[a] - r));
-          const db = max(0, abs(ub[j]) - (h[b] - r));
-          q[a] = ua[i];
-          q[b] = ub[j];
-          q[axis] = side * (h[axis] - r + sqrt(max(0, r * r - da * da - db * db)));
-          const flat = [q[0] + c[0], q[1] + c[1], q[2] + c[2]];
+          q[a] = c[a] + sa * (h[a] - r) + ta * l;
+          q[b] = c[b] + sb * (h[b] - r) + tb * l;
+          q[axis] = c[axis] + side * (h[axis] - r + l);
           // Pictures stand upright on the sides and lie along x on top.
-          const s = axis === 1 ? flat[0] : axis === 0 ? -side * flat[2] : side * flat[0];
-          return [...flat, s, axis === 1 ? flat[2] : -flat[1]];
-        }),
-      );
-    }
-  return join(faces);
+          return [...q, axis === 0 ? -side * q[2] : axis === 1 ? q[0] : side * q[0], axis === 1 ? q[2] : -q[1]];
+        });
+      }),
+    ),
+  );
+}
+
+/** Body skinned over cross-sections [x, y, z, width, height, squareness (2 = ellipse), pitch in degrees]; 0 looks along +z, -90 up. */
+export function loft(sections, seg = 20, steps = 4) {
+  const rows = curve(sections, steps);
+  let run = 0;
+  const along = rows.map((q, k) => (run += k ? hypot(q[0] - rows[k - 1][0], q[1] - rows[k - 1][1], q[2] - rows[k - 1][2]) : 0));
+  const at = (k, u) => {
+    const [x, y, z, w, h, e, pitch] = rows[k];
+    const [c, s] = [cos(u * TAU), sin(u * TAU)];
+    const bend = (v) => Math.sign(v) * abs(v) ** (2 / e);
+    const [px, py] = [(bend(c) * w) / 2, (bend(s) * h) / 2];
+    return [x + px, y + py * cos(rad(pitch)), z + py * sin(rad(pitch))];
+  };
+  const body = grid(seg, rows.length - 1, (u, v) => {
+    const k = Math.round(v * (rows.length - 1));
+    return [...at(k, u), u * (rows[k][3] + rows[k][4]) * 1.6, along[k]];
+  });
+  return join(body, fan(at, rows[0], 0, seg, true), fan(at, rows.at(-1), rows.length - 1, seg, false));
+}
+function fan(at, mid, k, seg, flip) {
+  const o = { p: [mid[0], mid[1], mid[2]], t: [0, 0], i: [] };
+  for (let j = 0; j < seg; j++) {
+    const q = at(k, j / seg);
+    o.p.push(...q);
+    o.t.push(q[0] - mid[0], q[1] - mid[1] + q[2] - mid[2]);
+    const n = ((j + 1) % seg) + 1;
+    o.i.push(0, flip ? n : j + 1, flip ? j + 1 : n);
+  }
+  return o;
 }
 
 /** Pipe along a path, optionally with a radius per point; ends are closed. */
@@ -144,7 +161,7 @@ export function tube(path, radius, seg = 10, { closed = false, cap = true } = {}
   const body = grid(seg, rows, (u, v) => {
     const k = Math.round(v * rows);
     const [a, b] = frames[k % n];
-    const w = -u * TAU;
+    const w = u * TAU;
     const q = path[k % n];
     const [x, y] = [cos(w) * r(k % n), sin(w) * r(k % n)];
     return [q[0] + a[0] * x + b[0] * y, q[1] + a[1] * x + b[1] * y, q[2] + a[2] * x + b[2] * y, u * TAU * r(k % n), k === n ? run + hypot(...sub(path[0], path[n - 1])) : along[k]];
@@ -162,7 +179,7 @@ export function tube(path, radius, seg = 10, { closed = false, cap = true } = {}
   };
   return join(body, end(0, true), end(n - 1, false));
 }
-/** Smooth curve through points, \`n\` steps between two. */
+/** Smooth curve through points, `n` steps between two. */
 export function curve(points, n = 6, closed = false) {
   const out = [];
   const m = points.length;
@@ -177,7 +194,7 @@ export function curve(points, n = 6, closed = false) {
   return out;
 }
 export const ring = (r, tr, seg = 28, sides = 8) => tube(Array.from({ length: seg }, (_, k) => [cos((k / seg) * TAU) * r, 0, sin((k / seg) * TAU) * r]), tr, sides, { closed: true });
-/** Flat outline [x, y] (counter-clockwise, star-shaped about its middle) with thickness along z, edges rounded by \`round\`. */
+/** Flat outline [x, y] (counter-clockwise, star-shaped about its middle) with thickness along z, edges rounded by `round`. */
 export function plate(outline, depth, round = 0.003) {
   const n = outline.length;
   const mid = [0, 1].map((k) => outline.reduce((s, q) => s + q[k], 0) / n);
@@ -213,7 +230,7 @@ export function plate(outline, depth, round = 0.003) {
   return o;
 }
 
-/** Normals weighted by area, shared across edges softer than \`crease\` degrees; uv divided by the tile size. */
+/** Normals weighted by area, shared across edges softer than `crease` degrees; uv divided by the tile size. */
 export function finish(s, tile = 1, crease = 42) {
   const count = s.i.length;
   const face = [];
