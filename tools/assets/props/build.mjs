@@ -26,7 +26,7 @@ function layerOf(m, e) {
   let at = list.findIndex((l) => l.key === m.key);
   if (at < 0) at = list.push({ key: m.key }) - 1;
   const l = list[at];
-  Object.assign(l, { files: { ...m.files }, factor: m.factor, metal: m.metal, rough: m.rough, tex: HALF.has(m.key) ? 512 : Math.max(l.tex ?? 0, e.tex ?? 512), paint: l.paint || e.paint || 0, lamp: m.lamp ?? l.lamp, leaf: m.kind === KIND.leaf });
+  Object.assign(l, { files: { ...m.files }, factor: m.factor, metal: m.metal, rough: m.rough, tex: m.tex ?? (HALF.has(m.key) ? 512 : Math.max(l.tex ?? 0, e.tex ?? 512)), paint: m.paint ?? (l.paint || e.paint || 0), lamp: m.lamp ?? l.lamp, leaf: m.kind === KIND.leaf });
   return at;
 }
 
@@ -43,7 +43,7 @@ for (const e of LIST) {
     continue;
   }
   let parts;
-  if (e.source === 'code') parts = buildCode(e.name);
+  if (e.source === 'code') parts = buildCode(raw, e.name);
   else {
     const g = place(raw, e);
     if (e.heap) parts = heap(g, e);
@@ -53,7 +53,7 @@ for (const e of LIST) {
   const streams = { solid: [], cut: [] };
   for (const s of parts) {
     const m = s.material;
-    streams[isCut(m.kind) ? 'cut' : 'solid'].push({ ...s, layer: layerOf(m, e), kind: m.kind, bend: m.kind === KIND.leaf ? bend(s, parts) : undefined });
+    streams[isCut(m.kind) ? 'cut' : 'solid'].push({ ...s, layer: layerOf(m, e), kind: m.kind, bend: s.bend ?? (m.kind === KIND.leaf ? bend(s, parts) : undefined) });
   }
   const budget = e.tris ?? 6000;
   const total = parts.reduce((s, q) => s + q.index.length / 3, 0);

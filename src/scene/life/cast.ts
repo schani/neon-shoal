@@ -75,6 +75,9 @@ export function dress(crowd: Crowd, i: number, avatar: Avatar, look: Look, seed:
   crowd.paint(i, Paint.gear, linear(look.rain.includes('canopy') ? r.pick(BROLLY) : look.wears.includes('mask') ? r.pick([0x0b0c0e, 0x15171a, 0x1c2024, 0x6f7679, 0x4a555c]) : r.pick(DARK)));
   // A thin line of light on a few of them.
   crowd.paint(i, Paint.accent, linear(mark ?? r.pick([0x9fd8ff, 0xff7a3d, 0xffd9a0, 0x7dffcf])), mark !== null || r.chance(0.3) ? 0.015 : 0);
+  // The photographs are too red: real skin reflects about 1.7 times as much red as green, and 2.5 times as much as blue.
+  const [red, green, blue] = avatar.skin;
+  const even = (ratio: number, real: number): number => Math.min(1.5, Math.max(1, ratio / real));
   const tan = r.range(0.72, 1.02);
-  crowd.paint(i, Paint.skin, [tan, tan * r.range(0.96, 1.02), tan * r.range(0.93, 1.02)]);
+  crowd.paint(i, Paint.skin, [tan, tan * even(red / green, 1.7) * r.range(0.96, 1.02), tan * even(red / blue, 2.5) * r.range(0.93, 1.02)]);
 }

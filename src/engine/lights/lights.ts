@@ -1,5 +1,5 @@
 import { type PerspectiveCamera, StorageBufferAttribute, type Texture, type WebGPURenderer } from 'three/webgpu';
-import { float, storage, texture, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, float, storage, texture, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import type { Emitter } from '../geometry/meshWriter';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
@@ -8,11 +8,13 @@ import { G } from '../globals';
 import type { N } from '../nodes';
 import { airLamps, bodyLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
 import { LampShadows } from './lampShadows';
-import { type Light, LIFT, NIT } from './light';
+import { type Light, LIFT, NIT, sound } from './light';
 import { LightGrid } from './lightGrid';
 import { Veils } from './veils';
 
 const KIND = { point: 0, spot: 1, rect: 2, tube: 3 } as const;
+/** Metres within which a surface looks at every lamp it may. */
+const FULL = 28;
 const ltc = RectAreaLightTexturesLib.init() as unknown as { LTC_HALF_1: Texture; LTC_HALF_2: Texture };
 
 /** What a surface tells the lamps about itself. World space; `view` points at the eye. */
@@ -67,7 +69,6 @@ export class Lights {
   readonly most: N = uniform(18);
   /** Samples of the shadow filter. */
   readonly taps: N = uniform(6, 'uint');
-  private readonly clock: N = vec3(clock, this.most);
   private readonly groups = new Map<string, readonly Light[]>();
   private readonly ids = new Map<Light, number>();
   /** By id. The first ids are kept for lights that move. */
@@ -95,7 +96,8 @@ export class Lights {
   }
 
   /** Replace the lights of one group (a city chunk or a set-piece). Empty removes it. Lights keep their identity between calls. */
-  set(group: string, lights: readonly Light[]): void {
+  set(group: string, all: readonly Light[]): void {
+    const lights = sound(all, group);
     const next = new Set(lights);
     for (const l of this.groups.get(group) ?? []) if (!next.has(l)) this.drop(l);
     for (const l of next) if (!this.ids.has(l)) this.take(l);
@@ -119,14 +121,17 @@ export class Lights {
     for (const l of this.lights) {
       if (!l) continue;
       const k = NIT * LIFT * mean(l);
-      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode, reach: l.range });
+      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode === 3 ? 1 : l.mode, reach: l.range });
     }
     return out;
   }
 
   update(dt: number, camera: PerspectiveCamera): void {
-    const moving = [...this.floating, ...this.dynamic].slice(0, MAX_MOVING);
-    moving.forEach((l, id) => this.pack(id, l));
+    const moving = sound([...this.floating, ...this.dynamic], 'moving').slice(0, MAX_MOVING);
+    moving.forEach((l, id) => {
+      this.pack(id, l);
+      this.veils.add(id);
+    });
     if (moving.length) this.touch(0, moving.length * LAMP_STRIDE * 4);
     this.grid.move(moving);
     this.shadows.update(dt, camera, this.lights);
@@ -148,10 +153,13 @@ export class Lights {
     const at: N = (vec2 as N)(rough, nv.oneMinus().sqrt()).mul(63 / 64).add(0.5 / 64).toVar();
     const shadow: N = texture(this.shadows.map);
     const { body } = s;
+    const noise: N = s.noise ?? vec2(0.5);
+    // A lamp more or less is not seen from afar.
+    const most: N = this.most.mul(float(FULL).div(s.position.distance(cameraPosition)).clamp(0.4, 1)).add(noise.x);
     const own = body ? [body.flesh, vec4(body.along, body.strand), body.tint] : [];
     const m: N = ((body ? bodyLamps : surfaceLamps) as N)(
       s.position, s.normal, s.view, rough, s.f0, (float as N)(s.soft ?? 0), (float as N)(s.open ?? 1).mul(2).sub(1), (float as N)(s.mirror ?? 1),
-      (texture as N)(ltc.LTC_HALF_1, at).level(0), (texture as N)(ltc.LTC_HALF_2, at).level(0), this.clock, s.noise ?? vec2(0.5), this.taps, ...own, this.lamps, this.cells, texture(this.veils.atlas), shadow, texture(this.shadows.map),
+      (texture as N)(ltc.LTC_HALF_1, at).level(0), (texture as N)(ltc.LTC_HALF_2, at).level(0), vec3(clock, most), noise, this.taps, ...own, this.lamps, this.cells, texture(this.veils.atlas), shadow, texture(this.shadows.map),
     ).toVar();
     const column = (i: number): N => m.element(uint(i));
     return { diffuse: column(0).xyz, share: column(0).w, specular: column(1).xyz, through: column(2).xyz, key: column(3).xyz };

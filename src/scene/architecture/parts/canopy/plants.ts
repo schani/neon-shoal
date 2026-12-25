@@ -129,8 +129,8 @@ export function flower(w: MeshWriter, x: number, y: number, z: number, seed: num
 }
 
 /**
- * Creepers hanging across x..x+width from a line at y, in front of the plane z. Strands differ in length up to `drop`
- * and overlap in two layers. About 8 triangles per 0.5 m.
+ * Creepers hanging across x..x+width from a line at y, in front of the plane z. Strands differ in length up to `drop`;
+ * long ones are several cards, each behind the tips of the one above. About 10 triangles per 0.5 m.
  */
 export function vineCurtain(w: MeshWriter, x: number, y: number, z: number, width: number, drop: number, seed: number, color = green(seed), kind: number = r(seed, 95) < 0.6 ? HEART : LOBED): void {
   w.stream('foliage');
@@ -140,20 +140,22 @@ export function vineCurtain(w: MeshWriter, x: number, y: number, z: number, widt
     const wave = 0.55 + 0.45 * Math.sin(seed * 9 + i * 1.1);
     const len = Math.max(0.35, drop * wave * (0.45 + 0.55 * r(seed, i * 3)));
     if (r(seed, i * 3 + 1) < 0.14) continue;
-    leafSurface(w, 'blossom', species(kind, r(seed, i * 3 + 2)), color);
     const cx = x + s * (i + 0.5) + (r(seed, i * 3 + 5) - 0.5) * 0.12;
     const half = Math.min(0.42, 0.2 + len * 0.16);
     const out = 0.04 + 0.14 * r(seed, i * 3 + 7);
-    const n0 = len > 1.4 ? 2 : 1;
-    for (let p = 0; p < n0; p++) {
-      const [y0, y1] = [y - (len * p) / n0, y - (len * (p + 1)) / n0];
-      const [z0, z1] = [z + (p ? out : 0.01), z + out * (p + 1 === n0 ? 0.6 : 1)];
-      // The card covers the strand once over its whole length.
-      const [v0, v1] = [p / n0, (p + 1) / n0];
-      const k = w.vertex(cx + half, y0, z0, 0.35, 0.4, 0.85, 0, v0);
-      w.vertex(cx - half, y0, z0, -0.35, 0.4, 0.85, 1, v0);
-      w.vertex(cx - half, y1, z1, -0.35, 0.1, 0.94, 1, v1);
-      w.vertex(cx + half, y1, z1, 0.35, 0.1, 0.94, 0, v1);
+    const long = Math.min(len, half * 2.4);
+    const cards = 1 + Math.ceil((len - long) / (long * 0.6));
+    for (let p = 0; p < cards; p++) {
+      leafSurface(w, 'blossom', species(kind, r(seed, i * 3 + 2 + p * 31)), color);
+      const y0 = p && ((len - long) * p) / (cards - 1);
+      const bow = (d: number): number => z + 0.01 + out * (d / len) * (1.6 - d / len) - 0.012 * p;
+      const [z0, z1] = [bow(y0), bow(y0 + long)];
+      const [px, side] = [cx + (p && (r(seed, i * 3 + p * 17) - 0.5) * 0.2), p & 1 ? -1 : 1];
+      const lean = (r(seed, i * 3 + p * 13 + 8) - 0.5) * 0.7;
+      const k = w.vertex(px + half, y - y0, z0, 0.35 + lean, 0.4, 0.85, 0.5 - side / 2, 0);
+      w.vertex(px - half, y - y0, z0, -0.35 + lean, 0.4, 0.85, 0.5 + side / 2, 0);
+      w.vertex(px - half, y - y0 - long, z1, -0.35 + lean, 0.1, 0.94, 0.5 + side / 2, 1);
+      w.vertex(px + half, y - y0 - long, z1, 0.35 + lean, 0.1, 0.94, 0.5 - side / 2, 1);
       w.tri(k, k + 1, k + 2);
       w.tri(k, k + 2, k + 3);
     }
@@ -196,14 +198,32 @@ export function ivyPatch(w: MeshWriter, x0: number, y0: number, x1: number, y1: 
 export function climbers(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, z: number, seed: number, hue: number, clear: readonly { x0: number; x1: number; y0: number; y1: number }[]): void {
   w.stream('foliage');
   const color = green(hue);
-  const n = Math.round((x1 - x0) * (y1 - y0) * 5.5);
+  const n = Math.round((x1 - x0) * (y1 - y0) * 6.5);
   for (let i = 0; i < n; i++) {
     const [px, py] = [x0 + (x1 - x0) * r(seed, i * 6), y0 + (y1 - y0) * r(seed, i * 6 + 1)];
-    const s = 0.5 + 0.45 * r(seed, i * 6 + 2);
-    if (clear.some((o) => px > o.x0 - s * 0.2 && px < o.x1 + s * 0.2 && py > o.y0 - s * 0.15 && py < o.y1 + s * 0.35)) continue;
+    let s = 0.5 + 0.45 * r(seed, i * 6 + 2);
+    // Small shoots next to openings.
+    for (const o of clear) s = Math.min(s, 0.2 + 1.6 * Math.max(o.x0 - px, px - o.x1, o.y0 - py, py - o.y1));
+    if (s < 0.26) continue;
     if (Math.sin(px * 1.9 + hue * 9) * Math.sin(py * 1.4 + seed * 5) < -0.55) continue;
     leafSurface(w, 'blossom', species(r(hue, 82) < 0.55 ? LOBED : HEART, r(seed, i * 6 + 3)), color);
     ivyCard(w, px, py, z + 0.03 * (i % 5), 0.06 + 0.1 * r(seed, i * 6 + 4), Math.PI + (r(seed, i * 6 + 5) - 0.5) * 1.5, s);
+  }
+  w.stream('detail');
+}
+
+/** Weeds and creepers lying over the ground of x0..x1, z0..z1 in drifts. 2 triangles a patch, 2 patches a square metre. */
+export function overgrow(w: MeshWriter, x0: number, z0: number, x1: number, z1: number, y: number, seed: number): void {
+  w.stream('foliage');
+  const color = green(seed);
+  const n = Math.round((x1 - x0) * (z1 - z0) * 2);
+  for (let i = 0; i < n; i++) {
+    const [x, z] = [x0 + (x1 - x0) * r(seed, i * 5), z0 + (z1 - z0) * r(seed, i * 5 + 1)];
+    if (Math.sin(x * 1.3 + seed * 9) * Math.sin(z * 1.5 + seed * 5) < -0.15) continue;
+    leafSurface(w, 'cluster', species(i & 1 ? CREEPER : BUSH, r(seed, i * 5 + 2)), color);
+    const s = 0.7 + 0.5 * r(seed, i * 5 + 3);
+    const a = r(seed, i * 5 + 4) * 6.3;
+    leafCard(w, x - Math.sin(a) * s * 0.5, y + 0.03 + 0.015 * (i % 4), z - Math.cos(a) * s * 0.5, a, 1.4, s, s);
   }
   w.stream('detail');
 }

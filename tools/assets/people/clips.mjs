@@ -40,17 +40,13 @@ export const CLIPS = [
   ['sitM2', 'm_sit_chair_idle_relaxed_01', IDLE, 1, 11],
   ['tableM', 'm_sit_table_idle_neutral_01', IDLE, 1, 12],
   ['tableF', 'f_sit_table_idle_neutral_01', IDLE, 1, 12],
-  ['drinkM', 'm_drink_idle', IDLE, 4, 11],
-  ['drinkF', 'f_drink_idle', IDLE, 4, 11],
   ['workM', 'm_work_mid', IDLE],
   ['workF', 'f_work_table', IDLE, 1, 12],
   ['brollyM', 'm_umbrella_idle_01', IDLE, 6, 8],
   ['brollyF', 'f_umbrella_idle_01', IDLE, 6, 8],
   ['waveM', 'm_wave_01', IDLE],
   ['waveF', 'f_wave_01', IDLE],
-  ['bagF', 'f_hold_bag_idle_01', IDLE, 1, 9],
   ['crouchM', 'm_crouch_idle', IDLE],
-  ['leanF', 'f_social loafing_left', IDLE, 10, 14],
 ];
 
 /** Seconds over which a clip that does not end where it began is led back. */

@@ -56,7 +56,7 @@ fn decalFace(f: Frag, e: Env, samp: sampler, marks: texture_2d_array<f32>, noise
     case ${is('stickers')}: { o.rough = 0.35; }
     case ${is('tag')}: { o.rough = 0.45; }
     case ${is('puddle')}: {
-      a = smoothstep(0.5, 0.56, a + (e.wet - 0.75) * 0.8) * step(0.02, e.wet); o.albedo = vec3f(0.012); o.rough = 0.03; o.f0 = vec3f(0.022);
+      a = smoothstep(0.42, 0.62, a + (e.wet - 0.75) * 0.8) * step(0.02, e.wet); o.albedo = vec3f(0.012); o.rough = 0.03; o.f0 = vec3f(0.022);
       let s = puddleSlope(f.P.xz, f.dist, e.time, e.rain); o.normal = normalize(f.N + vec3f(s.x, 0.0, s.y));
     }
     default: {}
