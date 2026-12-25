@@ -110,11 +110,16 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     expect(who.filter((i) => w.still[i]! > 0.5).length / who.length).toBeLessThan(0.45);
     const idle = who.filter((i) => w.still[i]! > 0.9 && w.gaits[i]!.resting.right === Hold.free && w.gaits[i]!.resting.left === Hold.free);
     expect(idle.length / who.length).toBeLessThan(0.04);
+    // Whoever stands near another stands differently.
+    const stands = who.filter((i) => w.still[i]! > 0.9);
+    const arms = (i: number): string => `${w.gaits[i]!.resting.right} ${w.gaits[i]!.resting.left}`;
+    const echoes = stands.filter((i) => stands.some((j) => j !== i && arms(i) === arms(j) && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 6));
+    expect(echoes.length).toBeLessThanOrEqual(Math.max(4, stands.length * 0.3));
   });
 
   it.each(views)('%s: leaves the camera room', (_, at) => {
     const close = [...Array(9)].map(() => {
-      c.run(1, at);
+      c.run(3, at);
       const near = c.seen(at).map((i) => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]));
       expect(Math.min(...near)).toBeGreaterThan(1.3);
       expect(near.filter((d) => d < 2).length).toBeLessThanOrEqual(1);
