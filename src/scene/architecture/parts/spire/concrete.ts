@@ -288,7 +288,7 @@ export const blank: Family = {
       const a = x0 + 0.15 + (room - 0.3 - wide) * (c.level % 2 ? 0.1 + 0.25 * r(61) : 0.9 - 0.25 * r(61));
       const kind = fills(f, 1)[0]!;
       out.push({ what: 'oriel', i: -1, x0: a, x1: a + wide, y0: 0.34, y1: h - 0.38 });
-      out.push({ what: kind === 'unit' || kind === 'louvre' ? 'room' : kind, i: 5, x0: a + 0.13, x1: a + wide - 0.13, y0: 0.89, y1: h - 0.51 });
+      out.push({ what: kind === 'unit' ? 'room' : kind === 'louvre' ? 'frost' : kind, i: 5, x0: a + 0.13, x1: a + wide - 0.13, y0: 0.89, y1: h - 0.51 });
     } else {
       // Rooms of every size behind the wall, so windows of every size in it.
       const kinds = fills(f, 4);

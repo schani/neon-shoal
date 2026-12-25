@@ -1,5 +1,5 @@
 import { hash, roomHue, type Town } from '../../../../model';
-import { type Building, buildingOf, zoneOf } from '../common/variety';
+import { type Building, buildingOf, choose, zoneOf } from '../common/variety';
 
 /**
  * How a building stands up. glass: black curtain wall between stone piers. crate: splayed precast window boxes. fins: giant
@@ -85,7 +85,7 @@ function conceive(b: Building, hue: number): Design {
     care: b.rnd(104),
     storeys: storeys(b),
     cut: CUT[scheme][Math.floor(b.rnd(105) * 3)]!,
-    shine: { plant: x < 0.6, core: y < 0.6, crown: x >= 0.45, floors: y >= 0.35 },
+    shine: { plant: x < 0.5, core: y < 0.5, crown: x >= 0.64, floors: y >= 0.35 },
     crown: (['wall', 'ribs', 'frame', 'louvre'] as const)[Math.floor(b.rnd(106) * 4)]!,
     hue,
     tone: 0.76 + 0.44 * b.rnd(107),
@@ -93,27 +93,37 @@ function conceive(b: Building, hue: number): Design {
   };
 }
 
-/** A zone may open with a machine floor or a lobby two storeys high, step in or jut out, and has a rhythm of its own. */
+/** How the outline goes up. straight: one shaft. step: set back once. steps: set back again and again. jut: broader at the top. */
+const MASSES = [['straight', 0.38], ['step', 0.27], ['steps', 0.17], ['jut', 0.18]] as const;
+
+/** Every zone has a rhythm of its own; one may open with a machine floor, one in a few towers with a lobby two storeys high. */
 function storeys(b: Building): Storey[] {
   const out: Storey[] = [];
   const tall = b.to - b.from + 1 >= TALL;
+  const mass = choose(MASSES, b.rnd(111));
+  // Which of the zones after the base sets back, and which one opens to the air.
+  const [stepAt, skyAt] = [1 + Math.floor(b.rnd(112) * 3), b.rnd(113) < 0.34 ? 1 + Math.floor(b.rnd(114) * 3) : -1];
   let rhythm = Math.floor(b.rnd(110) * 3);
   let inset = 0;
   let zone = -1;
+  let count = -1;
   let special: Floor = 'shaft';
   let v: number[] = [];
   for (let level = b.from; level <= b.to; level++) {
     const z = zoneOf(b, level);
     if (z.index !== zone) {
       zone = z.index;
+      count++;
       const r = (i: number) => b.rnd(120 + zone * 4 + i);
       v = [0, 1, 2, 3, 4].map((i) => b.rnd(200 + zone * 8 + i));
       if (zone) rhythm = (rhythm + 1 + Math.floor(r(0) * 2)) % 3;
       const long = z.to - z.from + 1;
-      special = !tall || zone === 0 || level - b.from < 3 || special !== 'shaft' ? 'shaft' : r(1) < 0.36 ? 'plant' : r(1) < 0.72 && long > 2 && z.kind === 'middle' ? 'sky' : 'shaft';
+      const free: boolean = tall && zone > 0 && level - b.from > 2 && special === 'shaft';
+      special = !free ? 'shaft' : count === skyAt && long > 2 && z.kind === 'middle' ? 'sky' : r(1) < 0.36 ? 'plant' : 'shaft';
       if (tall && zone > 1) {
-        if (inset <= 0 && z.kind === 'top' && r(2) < 0.3) inset = -0.27;
-        else if (inset < 1 && r(2) < 0.62) inset = Math.max(0, inset) + 0.55;
+        const by = 0.3 + 0.55 * r(2);
+        if (mass === 'jut' && z.kind === 'top') inset = -0.27;
+        else if ((mass === 'step' && count >= stepAt && !inset) || mass === 'steps') inset = Math.min(0.95, inset + by);
       }
     }
     const at = level - z.from;

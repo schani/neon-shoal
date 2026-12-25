@@ -5,6 +5,7 @@ import { base } from './base';
 import { bands, blank, crate, fins, terrace } from './concrete';
 import { cap, closed, cradle, crown } from './crown';
 import type { Scheme } from './design';
+import { film, showing } from './film';
 import { core, plant, sky } from './floors';
 import { type Bay, type Family, type Front, lintels } from './shaft';
 import { brace, capsule, glass } from './steel';
@@ -15,6 +16,7 @@ const FAMILIES: Record<Scheme, Family> = { glass, crate, fins, brace, blank, ter
 function make(f: Front): Family {
   const { zone } = f.t;
   if (zone === 'pavilion' || zone === 'lobby' || zone === 'gallery') return base;
+  if (showing(f)) return film;
   if (f.core) return core;
   if (zone === 'plant') return plant;
   if (zone === 'sky' || zone === 'loft') return sky;
@@ -40,7 +42,7 @@ export function storey(w: MeshWriter, f: Front): void {
   const { family, bays, added } = elevation(f);
   const { zone, above } = f.t;
   family.draw(w, f, bays);
-  if (zone === 'shaft' && family !== core) lintels(w, f);
+  if (zone === 'shaft' && family !== core && family !== film) lintels(w, f);
   for (const o of added) addition(w, f, o, family.face!);
   if (zone === 'crown' || (zone === 'pavilion' && above === 0 && !f.c.town.has(f.c.cell, f.c.level + 1))) cap(w, f);
   cradle(w, f);
