@@ -34,13 +34,18 @@ export class GlowPoints {
     this.mesh = new Mesh(new InstancedBufferGeometry(), this.material());
     this.mesh.name = 'holo:glow';
     this.mesh.frustumCulled = false;
-    this.mesh.visible = false;
     this.mesh.layers.enable(LAYER_REFLECT);
+    // Something to compile the shaders for.
+    this.fill([{ x: 0, y: 0, z: 0, size: 0, color: [0, 0, 0], mode: 'lamp', phase: 0 }]);
+    this.mesh.visible = false;
   }
 
   set(points: readonly GlowPoint[]): void {
     this.mesh.visible = points.length > 0;
-    if (!points.length) return;
+    if (points.length) this.fill(points);
+  }
+
+  private fill(points: readonly GlowPoint[]): void {
     const place = new Float32Array(points.length * 4);
     const tone = new Float32Array(points.length * 4);
     const cycle = new Float32Array(points.length);

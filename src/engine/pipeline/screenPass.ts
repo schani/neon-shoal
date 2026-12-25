@@ -20,22 +20,30 @@ export function colorTarget(name: string, { type = HalfFloatType, format, neares
   return t;
 }
 
-/**
- * `renderer.compileAsync` for a render target with depth: it assumes the canvas' depth setting, and ours has none.
- * `prepare` sets the renderer up and returns the way back. Takes in what is hidden, which may appear at any time.
- */
-export function compileWithDepth(renderer: WebGPURenderer, scene: Scene, camera: Camera, prepare: () => () => void): Promise<void> {
+/** Do `work` with everything in sight, also what is hidden now and may appear at any time. */
+export function revealed<T>(scene: Scene, work: () => T): T {
   const hidden: Object3D[] = [];
   scene.traverse((o) => void (o.visible || hidden.push(o)));
   for (const o of hidden) o.visible = true;
-  const restore = prepare();
-  renderer.depth = true;
-  // It notes how things are at once, and compiles later.
-  const done = renderer.compileAsync(scene, camera);
-  renderer.depth = false;
-  restore();
+  const done = work();
   for (const o of hidden) o.visible = false;
   return done;
+}
+
+/**
+ * `renderer.compileAsync` for a render target with depth: it assumes the canvas' depth setting, and ours has none.
+ * `prepare` sets the renderer up and returns the way back.
+ */
+export function compileWithDepth(renderer: WebGPURenderer, scene: Scene, camera: Camera, prepare: () => () => void): Promise<void> {
+  return revealed(scene, () => {
+    const restore = prepare();
+    renderer.depth = true;
+    // It notes how things are at once, and compiles later.
+    const done = renderer.compileAsync(scene, camera);
+    renderer.depth = false;
+    restore();
+    return done;
+  });
 }
 
 /** Texture node whose `.value` can be swapped between frames. */
@@ -74,9 +82,5 @@ export class ScreenPass {
     const done = renderer.compileAsync(this.quad, camera);
     renderer.setRenderTarget(null);
     await done;
-  }
-
-  dispose(): void {
-    (this.quad.material as NodeMaterial).dispose();
   }
 }

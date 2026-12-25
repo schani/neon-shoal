@@ -185,11 +185,6 @@ export class PropLibrary {
     this.layers = new StorageBufferAttribute(layers, 4);
   }
 
-  /** GPU memory of the pictures, bytes. */
-  get bytes(): number {
-    return Object.values(this.maps).flatMap(({ large, small }) => [large, small]).flatMap((m) => [m.color, m.normal, m.mask]).reduce((s, t) => s + t.bytes, 0);
-  }
-
   /** Models or pictures that show are still on their way. */
   get loading(): boolean {
     return this.pending > 0 || PictureQueue.of(this.device).loading;
@@ -219,7 +214,6 @@ export class PropLibrary {
       this.table[id * MODEL_STRIDE * 4 + 7] = level;
       this.models.addUpdateRange(id * MODEL_STRIDE * 4, MODEL_STRIDE * 4);
       this.models.needsUpdate = true;
-      this.onLoad();
     };
     /** Bring in some levels; those from `first` on can be drawn then. Fine ones come `after` the others. */
     const load = async (url: string, levels: readonly Slot[], first: number, after?: Promise<void>): Promise<void> => {
@@ -232,7 +226,7 @@ export class PropLibrary {
       }
     };
     const shown = load(`${file}.bin`, slots.filter((s) => !fine.includes(s)), Math.max(...STREAMS.map(late)));
-    shown.catch((e: unknown) => {
+    shown.then(() => this.onLoad(), (e: unknown) => {
       console.warn(e);
       this.finer.delete(id);
       this.wanted.delete(id);

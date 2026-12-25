@@ -103,8 +103,10 @@ export class LampShadows {
     this.pass = new DepthPass(this.renderer, scene);
   }
 
-  async compile(): Promise<void> {
-    await this.pass?.compile(this.target, this.slots[0]!.camera, (o) => o.castShadow);
+  /** Have the shaders ready. */
+  rehearse(): void {
+    this.pass?.rehearse(this.target, this.slots[0]!.camera);
+    this.refresh();
   }
 
   /** Geometry changed inside a sphere: redraw what sees it. */
@@ -120,6 +122,11 @@ export class LampShadows {
   /** Things that cast shadows changed anywhere. */
   refresh(): void {
     for (const s of this.slots) s.dirty = s.id >= 0;
+  }
+
+  /** What stands around this lamp was made anew. */
+  redraw(id: number): void {
+    for (const s of this.slots) if (s.id === id) s.dirty = true;
   }
 
   /** A lamp is gone, or another one took its id. */

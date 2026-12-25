@@ -40,7 +40,7 @@ const PLASTIC = [0xb8964a, 0x94574c, 0x5c7891, 0x5f7f72, 0x2a2e34, 0xa9adab];
 const WORK = [0x34435a, 0x9c5a3c, 0x5d6358, 0xa38c45, 0x3a3d42, 0x8d9296];
 /** One in twelve stands out. */
 const LOUD = [0x8c423b, 0xa98a4c, 0xa86444, 0x3f557f, 0x66484f, 0x5d7048, 0xa0514a];
-const SUITS = [0x1c1e23, 0x23262c, 0x222a3a, 0x2c3444, 0x3a3d42, 0x4b4f55, 0x37302a, 0x62605a];
+const SUITS = [0x1c1e23, 0x23262c, 0x222a3a, 0x2c3444, 0x3a3d42, 0x4b4f55, 0x37302a, 0x62605a, 0x8d939b, 0x9a958b, 0xa39e93];
 const LEATHER = [0x0f0e0e, 0x1f1712, 0x2b1d14, 0x161a20, 0x4a3420, 0x33363b, 0x5a2a26, 0x6e5840, 0x2f3b2f];
 /** Bags for school and sport, and what the greengrocer has. */
 const NYLON = [0x2d4468, 0x6e2f2c, 0x4f5f35, 0x7a6432, 0x2f5a5a, 0x5a4a66, 0x8a4f35, 0x59626b];
@@ -54,7 +54,7 @@ const HAIR = [0x0d0b0a, 0x120e0c, 0x1a1310, 0x2a1d15, 0x3a2a1e, 0x4a4643];
 /** Clothes of a trade: nobody else wears them, nothing goes over them, and there are few in the street. */
 const TRADES = ['chef', 'builder', 'guard'];
 /** How common each kind of person is among those who walk; the others count 1. */
-const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.03, guard: 0.02, docker: 0.3, veiled: 0.35, suit: 0.4, hooded: 0.4 };
+const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.2, guard: 0.2, docker: 0.6, veiled: 0.35, suit: 0.8, hooded: 0.4 };
 
 export type Part = 'walker' | 'cook' | 'vendor' | 'resident' | 'sailor' | 'guard';
 const PARTS: Readonly<Record<Exclude<Part, 'walker'>, Readonly<Record<string, number>>>> = {
@@ -64,6 +64,21 @@ const PARTS: Readonly<Record<Exclude<Part, 'walker'>, Readonly<Record<string, nu
   resident: { ...COMMON, builder: 0, guard: 0 },
   guard: { ...COMMON, guard: 1e6 },
 };
+
+/** Among the towers: those from the offices, couriers and guards. Round the furnaces: those who work there. Elsewhere anybody but these two trades, and few in suits outside the bars. */
+const [BARS, TOWERS, FURNACES] = [1 << 1, 1 << 2, 1 << 3];
+const OFFICE: readonly Piece[] = ['crate', 'box', 'slab'];
+const YARD: readonly Piece[] = ['cap', 'beanie', 'plans'];
+/** Where somebody belongs, a bit for each style of houses. `carries`: a load; `roll`: some go everywhere. */
+export function homesOf({ role, name }: Avatar, { wears }: Look, carries: boolean, roll: number): number {
+  const towers = carries || roll < 0.15 || role === 'suit' || (role !== 'teen' && role !== 'elder' && (name.startsWith('Business') || wears.some((p) => OFFICE.includes(p))));
+  const furnaces = carries || role === 'docker' || role === 'hooded' || (role !== 'suit' && (roll > 0.85 || wears.some((p) => YARD.includes(p))));
+  if (role === 'guard') return TOWERS;
+  if (role === 'suit' && roll < 0.8) return TOWERS | BARS;
+  if (wears.includes('crate') && roll < 0.6) return TOWERS;
+  if (role === 'builder' || (role === 'docker' && roll > 0.5)) return FURNACES;
+  return ~(TOWERS | FURNACES) | (towers ? TOWERS : 0) | (furnaces ? FURNACES : 0);
+}
 
 /** `habit`: picks the hat, so that whoever is taken for not looking like others is not taken for a hat. `body`: the name of the one body somebody has. In dry weather nobody has their hood up. */
 export function castFor(avatars: readonly Avatar[], part: Part, seed: number, rainy: boolean, habit: number, body?: string): Look {
@@ -82,7 +97,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   const rain: Piece[] = [];
   let hanging = false;
   if (free && !trade) {
-    const courier = part === 'walker' && role !== 'veiled' && r.chance(0.025);
+    const courier = part === 'walker' && role !== 'veiled' && r.chance(0.05);
     // Straps and slings are not cut for a veil.
     const veiled = role === 'veiled';
     if (courier) wears.push('crate', 'straps');
@@ -160,7 +175,7 @@ export function coloursOf(avatar: Avatar, look: Look, seed: number, mark: number
   const keep = r.next();
   const trade = TRADES.includes(avatar.role);
   const suit = avatar.role === 'suit' ? linear(r.pick(SUITS)) : avatar.role === 'builder' ? linear(r.pick(WORK)) : null;
-  const upper = suit ?? linear(r.pick(r.chance(0.07) ? LOUD : r.chance(0.65) ? FADED : DARK));
+  const upper = suit ?? linear(r.pick(r.chance(0.07) ? LOUD : r.chance(0.72) ? FADED : DARK));
   const lower = suit ?? linear(r.pick(r.chance(0.24) ? PALE : LEGS));
   const grey = r.range(0.75, 1.15);
   const same: RGB = [grey, grey, grey];
@@ -207,7 +222,7 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
   const top = coated && c.coat.w > 0.2 ? shade({ rgb: c.coat.rgb }) : shade(c.upper, avatar.tones[0]!);
   const back = 1 + BACKS.findIndex((p) => on.includes(p));
   const head = 1 + HEADS.findIndex((p) => on.includes(p));
-  const garment = coated ? 90 + Math.floor(look.length * 4) : avatar.role === 'suit' ? (avatar.sex === 'm' ? 58 : 59) : 100 + look.avatar * 4 + (top % 4);
+  const garment = coated ? 90 + Math.floor(look.length * 4) : avatar.role === 'suit' ? (avatar.sex === 'm' ? 50 : 54) + (top % 4) : 100 + look.avatar * 16 + (top % 4 < 2 ? top % 4 : top);
   // Something seldom seen, a uniform, a sweatshirt with its hood up, or a raincoat in a loud colour.
   const rare = 1 + RARE.findIndex((p) => on.includes(p));
   const garish = (rgb: RGB): boolean => Math.max(...rgb) > Math.max(0.1, 2.5 * Math.min(...rgb));
@@ -216,11 +231,12 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
   return {
     mark: rare || (TRADES.includes(avatar.role) ? 10 + look.avatar : avatar.role === 'hooded' && !coated ? 9 : loud),
     body: 1 + look.avatar,
-    bag: bag < 0 ? 0 : 1 + bag * 16 + shade({ rgb: c.gear.rgb }),
+    // A mat rolled up under a pack is remembered whatever its colour.
+    bag: bag < 0 ? 0 : 1 + bag * 16 + (BAGS[bag] === 'rucksack' ? 0 : shade({ rgb: c.gear.rgb })),
     tone: top,
     coat: coated ? 1 + top : 0,
     face: 1 + (((look.avatar * 4 + (coated ? 1 + Math.floor(look.length * 3) : 0)) * 16 + top) * 4 + (head === 1 || head === 2 ? head : 0)) * 4 + (shade(c.lower, avatar.tones[1]!) % 4),
-    // Everyday clothes are told apart by light and dark too.
+    // Everyday clothes are told apart by light and dark too, and light ones by their hue.
     shape: 1 + garment * 128 + back * 8 + head,
   };
 }

@@ -4,7 +4,7 @@ import { type Avatar, CAST, type Clip, type Crowd, G, Hold, type Piece, type Vie
 import { Walkers } from '../src/engine/actors/people/walkers';
 import { createGrid, DECK_Y, demoTown, Town } from '../src/model';
 import { Ground } from '../src/scene/architecture/streetPlan';
-import { castFor, coloursOf, outfit } from '../src/scene/life/cast';
+import { castFor, coloursOf, homesOf, type Look, outfit } from '../src/scene/life/cast';
 import { akin } from '../src/scene/life/lookalikes';
 import { Pavement } from '../src/scene/life/pavement';
 import { Sight } from '../src/scene/life/sight';
@@ -37,6 +37,7 @@ function city(rain: number) {
   const street = new Pavement(world, []);
   for (const _ of street.furnish(world));
   const sight = new Sight(town);
+  sight.survey();
   sight.rebuild(street);
   const walkers = new Walkers();
   const on = new Map<number, readonly Piece[]>();
@@ -122,6 +123,22 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     expect(echoes.length).toBeLessThanOrEqual(Math.max(4, stands.length * 0.4));
   });
 
+  it('sends guards and most suits to the towers, and builders to the furnaces', () => {
+    const [towers, furnaces] = [2, 3];
+    const crowd = (name: string): number[] => {
+      const [x, z] = VIEWS[name]!;
+      c.run(10, VIEWS[name]!);
+      return [...w.seen.keys()].filter((i) => throng.present(i) && Math.hypot(w.x[i]! - x, w.z[i]! - z) < 50);
+    };
+    const share = (who: number[], roles: string[]): number => who.filter((i) => roles.includes(avatars[w.gaits[i]!.avatar]!.role)).length / who.length;
+    const homes = (role: string): number[] => Array.from({ length: 50 }, (_, k) => homesOf(avatars.find((a) => a.role === role)!, { wears: [] as readonly Piece[] } as Look, false, k / 50));
+    expect(homes('guard').every((h) => h === 1 << towers)).toBe(true);
+    expect(homes('builder').every((h) => h === 1 << furnaces)).toBe(true);
+    expect(homes('suit').every((h) => (h >> towers) & 1)).toBe(true);
+    expect(homes('casual').every((h) => h & 1)).toBe(true);
+    expect(share(crowd('spire'), ['suit', 'guard'])).toBeGreaterThan(share(crowd('foundry'), ['suit', 'guard']));
+  });
+
   it.each(views)('%s: leaves the camera room', (_, at) => {
     const close = [...Array(9)].map(() => {
       c.run(3, at);
@@ -164,8 +181,8 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
       return [w.x[i]! + x * Math.cos(w.yaw[i]!) + z * Math.sin(w.yaw[i]!), w.z[i]! - x * Math.sin(w.yaw[i]!) + z * Math.cos(w.yaw[i]!)];
     };
     const has = (kind: number): number[] => [...Array(w.high).keys()].filter((i) => throng.present(i) && w.seen[i] && Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]) < 40 && w.clasp[i]! > 0.5 && w.still[i]! < 0.5 && [w.gaits[i]!.moving.left, w.gaits[i]!.moving.right].includes(kind));
-    const gaps = [...Array(8)].flatMap(() => {
-      c.run(4, at);
+    const gaps = [...Array(16)].flatMap(() => {
+      c.run(2, at);
       const leaders = has(Hold.lead).map((i) => hand(i, Hold.lead));
       return has(Hold.led).map((i) => Math.min(...leaders.map(([x, z]) => Math.hypot(hand(i, Hold.led)[0] - x, hand(i, Hold.led)[1] - z))));
     }).sort((a, b) => a - b);

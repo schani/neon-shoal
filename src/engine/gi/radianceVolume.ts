@@ -24,6 +24,8 @@ const BURST = 480;
 /** The same for bricks of open air with nothing near. */
 const OPEN = BUDGET / 8;
 const OPEN_BURST = 160;
+/** Frames whose budget is spent at once in the steady state: many bricks take the GPU hardly longer than few, it waits for the longest ray. */
+const ROUND = 4;
 /** Bricks per frame that re-gather all emitters, in the same two cases. */
 const GATHER = 64;
 const GATHER_BURST = 320;
@@ -151,8 +153,12 @@ export class RadianceVolume {
     for (const b of fresh) this.enqueue(b);
     this.sweep(0, BURST, (b) => this.hot[b]! > 0);
     this.sweep(1, jobs.count + this.gathers, (b) => this.gather[b]! > 0 && this.near[b]! > 0);
-    this.sweep(2, Math.max(jobs.count + BUDGET / 5, burst ? BURST : BUDGET), (b) => this.near[b]! > 0);
-    this.sweep(3, jobs.count + (burst ? OPEN_BURST : OPEN), (b) => this.near[b] === 0);
+    // The sea mirrors the city in even frames.
+    if (burst || G.frame.value % ROUND === 1) {
+      const frames = burst ? 1 : ROUND;
+      this.sweep(2, Math.max(jobs.count + (BUDGET * frames) / 5, burst ? BURST : BUDGET * frames), (b) => this.near[b]! > 0);
+      this.sweep(3, jobs.count + (burst ? OPEN_BURST : OPEN * frames), (b) => this.near[b] === 0);
+    }
     const lit = jobs.count;
     this.placeMovers();
     const all = jobs.count;
@@ -168,7 +174,7 @@ export class RadianceVolume {
     run(this.probes.trace, lit);
     run(this.probes.resolve, all);
     for (const k of this.glow.kernels) run(k.node, lit, k.groups);
-    this.renderer.compute(list);
+    if (list.length) this.renderer.compute(list);
   }
 
   /** Diffuse irradiance / π arriving at a surface: multiply by albedo. Includes sky light and occlusion. */

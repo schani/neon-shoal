@@ -8,6 +8,7 @@ export * from './materials/signage/signs';
 export * from './nodes';
 export * from './pipeline/pipeline';
 export * from './weather/weather';
+export type { BurstKind } from './weather/bursts';
 export type { Loose, Vec } from './weather/debris';
 export * from './fog/fog';
 export * from './layers';

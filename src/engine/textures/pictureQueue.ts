@@ -37,13 +37,16 @@ export interface Picture {
 
 /** Milliseconds between two looks at what the screen shows. */
 const LOOK = 150;
-/** GPU milliseconds a frame may spend here: behind the loading screen, at least and at most while something on the screen is blurred, and otherwise. */
+/** GPU milliseconds that a frame may take in all. */
+const SWIFT = 15;
+/** Those it may spend here: behind the loading screen, at least, at most while something on the screen is blurred, and otherwise. */
 const HIDDEN = 40;
-const HURRY = [1.5, 5] as const;
+const LEAST = 0.4;
+const HURRY = 5;
 const CALM = 1;
-/** While something is blurred, at least this share of the time where frames take long, up to so many milliseconds. */
+/** Where frames take longer than `LATE`, this share of them goes to what is blurred. */
 const SLOW = 0.15;
-const LONGEST = 100;
+const LATE = 18;
 /** The same for this many milliseconds after the view has jumped. */
 const RUSH = 6;
 const CUT = 2000;
@@ -90,8 +93,8 @@ export class PictureQueue {
   /** Resolves when somebody is. */
   readonly shown: Promise<void>;
   private reveal!: () => void;
-  /** GPU milliseconds that frames leave unused. */
-  spare = 0;
+  /** GPU milliseconds that frames take of late. */
+  frames = 0;
   private readonly sight = new Sight();
   private readonly users: ((sight: Sight) => void)[] = [];
   private readonly encoder: BlockEncoder;
@@ -257,16 +260,17 @@ export class PictureQueue {
       this.pixels = 0;
       await Promise.all([nextFrame(), batches.length < BATCHES ? null : batches.shift()]);
       batches.push(done);
-      this.credit = Math.min(0, this.credit) + this.share(Math.min(LONGEST, performance.now() - start));
+      this.credit = Math.min(0, this.credit) + this.share();
     }
   }
 
-  /** GPU milliseconds for one frame, `passed` milliseconds after the last. */
-  private share(passed: number): number {
+  /** GPU milliseconds for one frame. More than it leaves unused would pile up, frame by frame. */
+  private share(): number {
     if (this.hidden) return HIDDEN;
-    if (!this.loading) return CALM;
-    if (performance.now() - this.jumped < CUT) return RUSH;
-    return Math.max(SLOW * passed, Math.min(HURRY[1], Math.max(HURRY[0], this.spare)));
+    const { frames, loading } = this;
+    if (loading && performance.now() - this.jumped < CUT) return RUSH;
+    if (loading && frames > LATE) return SLOW * frames;
+    return Math.max(LEAST, Math.min(loading ? HURRY : CALM, SWIFT - frames));
   }
 
   private fail(p: Picture, e: unknown): void {

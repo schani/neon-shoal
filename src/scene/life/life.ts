@@ -1,4 +1,4 @@
-import { ContactShadows, type Emitter, type Engine, type Light, View } from '../../engine';
+import { CAST, ContactShadows, type Emitter, type Engine, type Light, View, WALKERS } from '../../engine';
 import type { Formation, Town } from '../../model';
 import type { Ground } from '../architecture/streetPlan';
 import type { Folk } from '../voices';
@@ -57,7 +57,7 @@ export class Life {
     ground: Ground,
   ) {
     this.world = new World(town, ground);
-    this.contact = new ContactShadows(engine.scene, 1536);
+    this.contact = new ContactShadows(engine.scene, CAST + WALKERS + 512);
     this.people = new People(engine, this.world, (to) => this.boats.bring(this.world.landings, to));
     this.chart = new Chart(town);
     this.traffic = new Traffic(engine, this.chart);
@@ -88,7 +88,9 @@ export class Life {
     this.world.rebuild(formations, around);
     yield;
     yield* this.people.rebuild(this.bustle, swapped);
+    yield;
     this.drones.replan();
+    yield;
     this.animals.rebuild(this.bustle);
     this.settle = swapped ? 0 : 0.7;
     this.routed = -1;
@@ -153,7 +155,10 @@ export class Life {
     // Paused: everything stays where it was drawn.
     if (dt < 1e-4) return;
     const { bustle, lights, beams, view, contact, engine } = this;
-    if (this.news?.next().done) this.news = null;
+    engine.spare.run((ms) => {
+      const end = performance.now() + ms;
+      while (this.news && performance.now() < end) if (this.news.next().done) this.news = null;
+    });
     this.settle -= dt;
     if (this.settle <= 0 && this.routed !== bustle) {
       this.routed = bustle;

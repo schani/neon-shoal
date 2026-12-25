@@ -60,8 +60,10 @@ export const MANNERS: Record<number, readonly Manner[]> = {
   [Pose.eat]: [M.eats, M.drinks, M.eats, M.smokes, M.eats],
   [Pose.work]: [M.sweeps, M.lifts, M.hauls, M.sweeps, M.brings],
 };
+/** What those who walk with empty hands do when held up. */
+export const HELD_UP: readonly Manner[] = [M.pockets, M.cocked, M.hips, M.behind, M.strap];
 /** Hands of those who sit: on a bench, and at a counter. */
-export const SEATED: readonly Manner[] = [does('sit', free, free), does('sit', phone, free, 'phone'), does('sit', free, free), does('sit', smoke, free, 'smoke'), does('sit', cup, free, 'cup'), does('sit', phone, phone, 'phone'), does('sit', page, page, 'news'), does('sit', sticks, bowl, 'bowl')];
+export const SEATED: readonly Manner[] = [does('sit', free, free), does('sit', phone, free, 'phone'), does('sit', crossed, crossed), does('sit', smoke, free, 'smoke'), does('sit', cup, free, 'cup'), does('sit', phone, phone, 'phone'), does('sit', page, page, 'news'), does('sit', sticks, bowl, 'bowl')];
 export const DINING: readonly Manner[] = [does('table', sticks, bowl, 'bowl'), does('table', free, free), does('table', sticks, bowl, 'bowl'), does('table', cup, free, 'cup'), does('table', phone, free, 'phone')];
 /** What keeps those who walk busy, by how common it is. */
 export const STROLLING: readonly (readonly [number, Manner])[] = [
