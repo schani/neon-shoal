@@ -1,5 +1,5 @@
 /**
- * node art.mjs <raw models> <fonts>   Pictures that no scan covers, for models.mjs: drinks machine, lantern paper, meter dial, rope.
+ * node art.mjs <raw models> <fonts>   Pictures that no scan covers, for models.mjs: drinks machine, lantern paper, meter dial, lacquer, rope.
  * Colour and emissive pictures go to <raw>/../gen/kit/. Fonts are OFL: Dela Gothic One, Yuji Boku, Barlow Condensed.
  */
 import { mkdirSync } from 'node:fs';
@@ -93,6 +93,52 @@ await shoot('meter', 512, meter);
 await shoot('white', 256, [at(0, 0, 256, 256, 'background:#fff')]);
 await shoot('palette', 256, cells(([hex]) => hex));
 await shoot('palette_arm', 256, cells(([, rough, metal]) => `rgb(255,${rough * 255},${metal * 255})`));
+
+// ---- lacquer of a two-wheeler, 1.5 m from the ground up, with a number plate and a sticker along the top ---------------------
+/** Runs in the page. `arm`: occlusion, roughness and metal instead of colour. */
+const drawLacquer = (arm) => {
+  const n = 1024;
+  const g = Object.assign(document.body.appendChild(document.createElement('canvas')), { width: n, height: n }).getContext('2d');
+  const hash = (x, y) => ((Math.sin((((x % 64) + 64) % 64) * 127.1 + y * 311.7) * 43758.5453) % 1 + 1) % 1;
+  const noise = (x, y) => {
+    const [i, j] = [Math.floor(x), Math.floor(y)];
+    const [u, v] = [x - i, y - j].map((t) => t * t * (3 - 2 * t));
+    return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
+  };
+  const step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const all = g.createImageData(n, n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const [x, y] = [i / 2, j / 2];
+      const high = (1 - j / n) * 1.5;
+      const cloud = noise(x / 16, y / 16) * 0.6 + noise(x / 4, y / 4) * 0.4;
+      const run = noise(x / 2, y / 32);
+      const splash = step(0.8, 0.9, noise(x / 2, y / 2 + 90)) * step(0.75, 0.3, high);
+      const dirt = Math.min(1, step(0.55, 0.2, high + (cloud - 0.5) * 0.35) * (0.45 + 0.55 * cloud) + splash * 0.6 + step(0.72, 1, run) * step(1, 0.5, high) * 0.25);
+      const scratch = step(0.972, 0.99, noise(x / 32 + y / 9, y / 1.4 + x / 40));
+      const c = arm ? [255, 255 * (0.13 + 0.08 * cloud + 0.62 * dirt + 0.2 * scratch), 0] : [0, 1, 2].map((k) => [238, 238, 236][k] * (1 - dirt) + [92, 78, 62][k] * dirt - scratch * 45);
+      all.data.set([...c, 255], (j * n + i) * 4);
+    }
+  g.putImageData(all, 0, 0);
+  g.scale(2, 2);
+  const text = (font, color, words, x, y) => { g.font = font; g.fillStyle = arm ? 'transparent' : color; g.fillText(words, x, y); };
+  const board = (color, x, y, w, h) => { g.fillStyle = arm ? 'rgb(255,110,0)' : color; g.fillRect(x, y, w, h); };
+  g.textAlign = 'center';
+  board('#e3b51c', 0, 0, 196, 112);
+  text('26px Dela', '#1c2c5a', '潮見市 88', 98, 34);
+  text('64px Barlow', '#1c2c5a', '44 · 71', 98, 96);
+  board('#17508f', 208, 4, 296, 108);
+  text('50px Dela', '#f3ead2', '速達', 356, 56);
+  text('38px Barlow', '#f3ead2', 'NIGHT EXPRESS', 356, 98);
+};
+for (const arm of [false, true]) {
+  await page.setViewportSize({ width: 1024, height: 1024 });
+  await page.setContent(`<style>${css}</style><span style="font-family:Dela">潮</span><span style="font-family:Barlow">4</span>`);
+  await page.evaluate(() => Promise.all(['26px Dela', '64px Barlow'].map((f) => document.fonts.load(f, '潮4'))));
+  await page.evaluate(() => document.body.replaceChildren());
+  await page.evaluate(drawLacquer, arm);
+  await page.screenshot({ path: join(out, `lacquer${arm ? '_arm' : ''}.png`) });
+}
 await browser.close();
 
 // ---- rope: three strands laid round each other; one turn of the lay per picture ----------------------------------------------

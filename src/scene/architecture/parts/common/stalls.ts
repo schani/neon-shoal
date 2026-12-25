@@ -33,11 +33,11 @@ export const pitchesOf = perDistrict((grid, style) => {
 /** Room a stall needs, metres. */
 export const STALL = { wide: 2.9, deep: 1.78 } as const;
 
-/** Market stall open to +z, its back at z = 0 and its middle at x = 0, with a trader, customers and people waiting. */
-export function stall(w: MeshWriter, pitch: Pitch, seed: number): void {
+/** Market stall open to +z, its back at z = 0 and its middle at x = 0, with a trader, customers and people waiting. Its crates stand on `side`, or nowhere if that is 0. */
+export function stall(w: MeshWriter, pitch: Pitch, seed: number, side: Side): void {
   const pick: Pick = (k) => (seed * (7.3 + k * 3.7) + k * 0.31) % 1;
   const frame = FRAMES[pitch.frame]!;
-  const { hw, top, deep, shelves = [] } = frame.draw(w, pitch.cloth, pick);
+  const { hw, top, deep, shelves = [] } = frame.draw(w, pitch.cloth, pick, side);
   const trade = TRADES[pitch.trade]!;
   trade(w, top, deep, pick, hw / 1.35);
   for (const [i, y] of shelves.entries()) {
@@ -49,9 +49,15 @@ export function stall(w: MeshWriter, pitch: Pitch, seed: number): void {
   blocked(w, -hw, 0.1, hw, deep);
   w.anchor('stall', 0, 0, 0.42);
   for (const x of [-0.7, 0.05, 0.75]) w.anchor('counter', x * (hw / 1.35), 0, deep + 0.15 + pick(90 + x) * 0.25);
-  const side = pick(94) < 0.5 ? -1 : 1;
-  queue(w, side * (hw + 0.35), deep + 0.45, 2 + Math.floor(pick(95) * 3), side);
+  const end = pick(94) < 0.5 ? -1 : 1;
+  queue(w, end * (hw + 0.35), deep + 0.45, 2 + Math.floor(pick(95) * 3), end);
 }
+
+export type Side = -1 | 0 | 1;
+/** Crates at one end of a stall. */
+const crates = (w: MeshWriter, side: Side, hw: number, pick: Pick): void => {
+  if (side) crateStack(w, side * (hw + 0.74) - 0.34, 0, 0.3, (i) => pick(i + 40));
+};
 
 /** Half the width of the counter, its height, and how far out it reaches. */
 interface Counter {
@@ -65,7 +71,7 @@ interface Counter {
 const SHELF = 0.31;
 interface Frame {
   trades: readonly Trade[];
-  draw(w: MeshWriter, cloth: number, pick: Pick): Counter;
+  draw(w: MeshWriter, cloth: number, pick: Pick, side: Side): Counter;
 }
 
 /** Boards on trestles, a cloth down to the ground in front. */
@@ -110,7 +116,7 @@ const canvas: Frame = {
   get trades() {
     return [produce, noodles, fish, plants, gadgets, tea];
   },
-  draw(w, cloth, pick) {
+  draw(w, cloth, pick, side) {
     const [hw, deep, high] = [1.15 + pick(20) * 0.3, 1.34, HEAD + 0.24 + pick(21) * 0.16];
     const top = 0.86;
     w.stream('detail').surface(Mat.galvanised, 0x8b9092, { wear: 0.8 });
@@ -124,7 +130,7 @@ const canvas: Frame = {
     trestle(w, hw, top, deep, cloth, pick(24));
     if (pick(5) > 0.5) wallSign(w, 'wide', pick(6), 0, high + 0.12, 0.42, 1.7, PARTY[Math.floor(pick(2) * 5)]!, 0.36, deep + 0.44);
     if (pick(3) < 0.6) lantern(w, pick(7) > 0.5 ? hw + 0.05 : -hw - 0.05, high - 0.02, deep + 0.42, 0.15, 0.38, 0xe04a2c, 1.8);
-    if (pick(8) > 0.4) crateStack(w, hw + 0.4, 0, 0.25, (i) => pick(i + 40));
+    if (pick(8) > 0.4) crates(w, side, hw, pick);
     w.stream('detail').prop('gas_bottle', -hw + 0.2, 0, 0.3, { seed: pick(9), wear: 0.8, scale: 1.2 }).prop('stool_plastic', 0.75, 0, 0.35, { tint: 0x5078a0, seed: pick(10) });
     return { hw, top, deep };
   },
@@ -198,7 +204,7 @@ const parasol: Frame = {
   get trades() {
     return [plants, books, tea, gadgets, produce];
   },
-  draw(w, cloth, pick) {
+  draw(w, cloth, pick, side) {
     const [hw, deep, top] = [1.05, 1.35, 0.8];
     parasolOver(w, 0.1, 0.75, pick(20), cloth, pick(21) < 0.5 ? 0xb8b0a0 : cloth);
     trestle(w, hw, top, deep, cloth, pick(24));
@@ -206,7 +212,7 @@ const parasol: Frame = {
     // Clamp lamp on the shaft.
     w.prop('flood_light_wall', 0.1, 1.72, 0.82, { glow: 1, seed: pick(23) });
     w.light('spot', 0.1, 1.68, 1.05, { color: HALOGEN, power: 420, angle: 1.25, w: 0.3, shadow: 1, dir: [0, -0.85, 0.5] });
-    crateStack(w, -hw - 0.75, 0, 0.35, (i) => pick(i + 40));
+    crates(w, side, hw, pick);
     return { hw, top, deep };
   },
 };
@@ -291,7 +297,7 @@ const sheet: Frame = {
   get trades() {
     return [books, gadgets, plants];
   },
-  draw(w, cloth, pick) {
+  draw(w, cloth, pick, side) {
     const [hw, deep] = [1.25, 1.35];
     w.stream('detail').surface(Mat.tarp, cloth, { wear: 0.8 });
     const n = 8;
@@ -303,7 +309,7 @@ const sheet: Frame = {
     w.prop('stool_wood', 0.2, 0, 0.25, { yaw: pick(21) * 6, seed: pick(21) }).prop('umbrella', -hw + 0.1, 0, 0.3, { yaw: pick(22) * 6, seed: pick(22), tint: [0x7a3a34, 0x33485a, 0xb8b0a0][Math.floor(pick(22) * 3)]! });
     w.prop('flood_light_stand', hw - 0.1, 0, 0.35, { yaw: -0.5, glow: 1, seed: pick(23), scale: 0.95 });
     w.light('spot', hw - 0.15, 1.6, 0.5, { color: HALOGEN, power: 420, angle: 1.1, w: 0.25, shadow: 1, dir: [-0.5, -0.75, 0.45] });
-    if (pick(24) < 0.6) crateStack(w, -hw - 0.7, 0, 0.3, (i) => pick(i + 40));
+    if (pick(24) < 0.6) crates(w, side, hw, pick);
     return { hw: hw - 0.08, top: 0.035, deep };
   },
 };
@@ -476,7 +482,7 @@ const GADGETS: readonly Display[] = [
   {
     wide: 0.46,
     lay(w, x, y, z, pick) {
-      w.stream('detail').prop('game_console', x + 0.2, y, z - 0.4, { yaw: (pick(1) - 0.5) * 0.5, seed: pick(1), wear: 0.6 }).prop('gamepad', x + 0.13, y, z - 0.13, { yaw: pick(2) - 0.5, scale: 0.75, seed: pick(2) });
+      w.stream('detail').prop('game_console', x + 0.2, y, z - 0.4, { yaw: (pick(1) - 0.5) * 0.5, seed: pick(1), wear: 0.6 }).prop('gamepad', x + 0.2, y, z - 0.2, { yaw: pick(2) - 0.5, seed: pick(2) });
       w.prop('multimeter', x + 0.36, y, z - 0.15, { yaw: pick(3) - 0.5, scale: 0.8, seed: pick(3), wear: 0.6 });
     },
   },
@@ -533,7 +539,7 @@ const TEAS: readonly Display[] = [
   {
     wide: 0.72,
     lay(w, x, y, z, pick) {
-      w.stream('detail').prop('pot_brass', x + 0.17, y, z - 0.34, { yaw: pick(0) * 6, seed: pick(0), wear: 0.6 }).prop('teapot', x + 0.5, y, z - 0.42, { yaw: pick(1) * 6, seed: pick(1), scale: 1.2 });
+      w.stream('detail').prop('pot_brass', x + 0.17, y, z - 0.34, { yaw: pick(0) * 6, seed: pick(0), wear: 0.6 }).prop('teapot', x + 0.5, y, z - 0.42, { yaw: pick(1) * 6, seed: pick(1) });
       for (let i = 0; i < 5; i++) w.prop('teacup', x + 0.36 + (i % 3) * 0.13, y, z - 0.1 - Math.floor(i / 3) * 0.13, { yaw: pick(2 + i) * 6, seed: pick(2 + i) });
       w.anchor('steam', x + 0.17, y + 0.36, z - 0.34, 0.28, 0xf4ece0);
       price(w, x + 0.14, y, z - 0.04, pick(9));
@@ -562,7 +568,7 @@ const TEAS: readonly Display[] = [
     },
   },
   { wide: 0.42, lay: (w, x, y, z, pick) => void w.stream('detail').prop('basket_round', x + 0.2, y, z - 0.16, { yaw: pick(0) - 0.5, seed: pick(0) }).prop('thermos', x + 0.12, y, z - 0.42, { yaw: pick(1) - 0.5, seed: pick(1) }).prop('jug', x + 0.3, y, z - 0.44, { yaw: pick(2) * 6, seed: pick(2) }) },
-  { wide: 0.9, lay: (w, x, y, z, pick) => void (w.stream('detail').prop('tea_set', x + 0.45, y, z - 0.2, { seed: pick(0) }).prop('kettle_electric', x + 0.25, y, z - 0.5, { yaw: pick(1) - 0.5, seed: pick(1), wear: 0.6 }), price(w, x + 0.6, y, z - 0.44, pick(2))) },
+  { wide: 0.56, lay: (w, x, y, z, pick) => void (w.stream('detail').prop('tea_set', x + 0.22, y, z - 0.17, { seed: pick(0) }).prop('kettle_electric', x + 0.25, y, z - 0.5, { yaw: pick(1) - 0.5, seed: pick(1), wear: 0.6 }), price(w, x + 0.48, y, z - 0.44, pick(2))) },
 ];
 /** Tea by the cup, by the tin and by the box. */
 const tea: Trade = (w, top, deep, pick, u) => displays(w, TEAS, top, deep, pick, u);

@@ -1,6 +1,7 @@
 import { Mat, type PropName } from '../../../engine';
 import { DECK_Y, levelBase, levelTop, LEVELS, roomSwatch, TURNS, turnsOf } from '../../../model';
 import { cloth, laundry } from '../../architecture/parts/common/cloth';
+import { LACQUERS } from '../../architecture/parts/common/colors';
 import { edgeIn } from '../../architecture/parts/common/frames';
 import { bulb, downlight, FLUORESCENT, TUNGSTEN } from '../../architecture/parts/common/lamps';
 import { parasol } from '../../architecture/parts/common/parasol';
@@ -124,7 +125,8 @@ export function* nightmarket(s: Stage): Generator<void> {
     const [x, , z] = w.point(l * (q < 0.27 ? 0.07 : 0.93), 0, 0.5);
     if (stalls.some(([a, b]) => Math.hypot(a - x, b - z) < 2.6)) return;
     s.beat(0.3, x, DECK_Y, z);
-    w.prop(litter[i % litter.length]!, l * (q < 0.27 ? 0.07 : 0.93), 0, 0.45, { yaw: q * 9, seed: q, wear: 0.8 });
+    const name = litter[i % litter.length]!;
+    w.prop(name, l * (q < 0.27 ? 0.07 : 0.93), 0, 0.45, { yaw: q * 9, seed: q, tint: name === 'bicycle' || name === 'scooter' ? LACQUERS[Math.floor(q * 40) % 4]! : 0xffffff, wear: 0.8 });
   });
   w.frame(0, 0, 0);
 }
@@ -178,7 +180,7 @@ export const arch: Builder = (s) => {
     const l = edgeIn(w, corners(grid, c), k, DECK_Y);
     const seed = s.rnd(c, k + 3);
     s.beat(0.35, ...w.point(l / 2, 1, 0));
-    w.prop('meter_row', l * 0.24, 1.55, WALL, { wear: 0.8 }).prop('bicycle', l * 0.3, 0, WALL + 0.42, { yaw: Math.PI / 2 + 0.12, wear: 0.7 });
+    w.prop('meter_row', l * 0.24, 1.55, WALL, { wear: 0.8 }).prop('bicycle', l * 0.3, 0, WALL + 0.42, { yaw: Math.PI / 2 + 0.12, tint: LACQUERS[3], wear: 0.7 });
     w.prop('table_round', l * 0.68, 0, 0.5, { scale: 0.85, wear: 0.8 }).prop('bottle_dark', l * 0.68 + 0.1, 0.64, 0.45).prop('bowl_noodle', l * 0.68 - 0.15, 0.64, 0.55);
     for (const [dx, turn] of [[-0.68, Math.PI / 2], [0.68, -Math.PI / 2]] as const) {
       w.prop('crate_plastic_red', l * 0.68 + dx, 0, 0.5, { yaw: turn, wear: 0.8 }).prop('crate_plastic_yellow', l * 0.68 + dx, 0.26, 0.5, { yaw: turn + 0.1, wear: 0.7, scale: 0.8 });

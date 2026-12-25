@@ -1,6 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
+import { area, moved } from '../../floor';
 import { bend, edgeOut, FLUORESCENT, gate, type Paving, shade, standardQuay, streetDeck, underside } from '../common';
 import { concrete, lookFor } from './look';
 import { fern, grassTuft, green, HAND, hedgeRow, leafSurface, tree, vineCurtain } from './plants';
@@ -17,10 +18,10 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
     const [gx, gz] = [c.cx - c.foot[i * 2]!, c.cz - c.foot[i * 2 + 1]!];
     const l = Math.hypot(gx, gz) || 1;
     const [x, z] = [c.foot[i * 2]! + (gx / l) * 1.35, c.foot[i * 2 + 1]! + (gz / l) * 1.35];
-    const free = w.anchors.every((q) => q.kind !== 'block' || Math.hypot(q.x - x, q.z - z) > q.size + 0.8);
     w.frame(x, DECK_Y, z, gz / l, -gx / l);
     const s = c.rnd(70 + i);
-    if (free && l > 3.1 && !c.covered && c.headroom > 6 && s < 0.72) treePit(w, c, s, Math.min(8.5, c.headroom * 0.75));
+    const free = () => p.floor.put(moved(area(-PIT, -PIT, PIT, PIT), x, z, gz / l, -gx / l));
+    if (l > 3.1 && !c.covered && c.headroom > 6 && s < 0.72 && free()) treePit(w, c, s, Math.min(8.5, c.headroom * 0.75));
     else {
       fern(w, 0, 0, 0, s, 1.3);
       fern(w, 0.6, 0, 0.3, s + 0.2, 0.9);
@@ -68,11 +69,13 @@ function overgrown(w: MeshWriter, c: DeckCtx, p: Paving): void {
   w.frame(0, 0, 0);
 }
 
+/** Half the width of the square round a tree. */
+const PIT = 0.72;
 /** Tree in a square of cast kerbs, roots over the edge, ferns below. */
 function treePit(w: MeshWriter, c: DeckCtx, s: number, tall: number): void {
   const k = lookFor(c);
   concrete(w.stream('detail'), k);
-  const a = 0.72;
+  const a = PIT;
   const [t, h] = [0.13, 0.26];
   w.anchor('block', 0, 0, 0, 0.9).box(-a, 0, -a, a, h, -a + t, 'b').box(-a, 0, a - t, a, h, a, 'b').box(-a, 0, -a + t, -a + t, h, a - t, 'bkf').box(a - t, 0, -a + t, a, h, a - t, 'bkf');
   w.surface(Mat.soil, 0x453a2e).quad([-a, h - 0.05, a], [a, h - 0.05, a], [a, h - 0.05, -a], [-a, h - 0.05, -a]);

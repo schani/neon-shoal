@@ -1,5 +1,6 @@
 import { Mat, type PropName } from '../../../engine';
 import { DECK_Y, levelTop } from '../../../model';
+import { LACQUERS } from '../../architecture/parts/common/colors';
 import { centreFrame, edgeIn } from '../../architecture/parts/common/frames';
 import { bulb, downlight, TUNGSTEN } from '../../architecture/parts/common/lamps';
 import { block } from '../../architecture/parts/common/shapes';
@@ -342,7 +343,7 @@ export function* commons(s: Stage): Generator<void> {
     s.beat(0.4, x, DECK_Y, z);
     w.frame(x, beds.y(x, z) - 0.02, z, Math.cos(face), -Math.sin(face)).prop('bench_street', 0, 0, 0, { seed: s.rnd(benches, 9), wear: 0.7 });
     for (const e of [-0.72, 0, 0.72]) s.spot('seat', e, 0.45, 0.05);
-    if (benches === 0) w.prop('bicycle', 1.75, 0.02, 0.1, { yaw: 1.9, wear: 0.6 });
+    if (benches === 0) w.prop('bicycle', 1.75, 0.02, 0.1, { yaw: 1.9, tint: LACQUERS[2], wear: 0.6 });
     if (benches === 1) w.prop('umbrella', -1.4, 0.05, 0.35, { yaw: 0.6 });
     if (benches === 2) w.prop('statue_cat', 0.95, 0.46, 0, { yaw: -0.4 });
     beds.take(x, z, 1.3);
