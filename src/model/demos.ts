@@ -33,6 +33,9 @@ const row = (g: Grid, cell: number, edge: number, n: number): number[] => {
   return out;
 };
 
+/** Floors of the corporate centre of the metropolis by blocks of 14 m: a few towers, each of its own height. */
+const TOWERS: Record<string, number> = { '0,1': 19, '0,-1': 12, '1,-1': 12, '-1,0': 11, '0,2': 11, '1,0': 9, '-1,1': 5 };
+
 const builders = {
   /** Nothing but sea. */
   empty: () => {},
@@ -114,14 +117,16 @@ const builders = {
       if (r > edge) return;
       const canal = Math.abs(x * 0.45 - z * 0.9 + 14 * Math.sin(x * 0.045));
       if (canal < 7) return;
-      const style = Math.floor(((a + Math.PI) / (2 * Math.PI)) * 5.999 + (r < 30 ? 2 : 0)) % STYLE_COUNT;
+      const central = r < 26;
+      const style = central ? 2 : Math.floor(((a + Math.PI) / (2 * Math.PI)) * 5.999 + (r < 30 ? 2 : 0)) % STYLE_COUNT;
       const block = hash(Math.round(x / 14), Math.round(z / 14), 9);
       const hue = Math.floor(hash(Math.round(x / 9), Math.round(z / 9), 3) * 8);
       put(c, 0, packRoom(style, hue));
       const street = Math.abs(((x * 0.8 + z * 0.6 + 400) % 26) - 13) < 3.4 || Math.abs(((z * 0.8 - x * 0.6 + 400) % 34) - 17) < 3.2;
       if (canal < 12 || r > edge - 7) return;
       const core = Math.max(0, 1 - r / 85);
-      const floors = Math.max(1, Math.round((0.25 + block * block) * (3 + 19 * core * core) + hash(c, 2) * 1.6));
+      const tower = TOWERS[`${Math.round(x / 14)},${Math.round(z / 14)}`] ?? 4;
+      const floors = central ? tower - Math.floor(hash(c, 2) * 3.5) : Math.max(1, Math.round((0.25 + block * block) * (3 + 19 * core * core) + hash(c, 2) * 1.6));
       if (street) {
         if (hash(c, 8) < 0.1) for (let l = 3; l < 5; l++) put(c, l, packRoom(style, hue));
         return;
