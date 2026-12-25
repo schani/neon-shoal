@@ -2,13 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Settings } from '../src/game/api';
 import { Builder } from '../src/game/builder';
 import { hourName, WeatherDrift } from '../src/game/clock';
+import { Coach } from '../src/game/coach';
 import { foresee } from '../src/game/foresight';
 import { type GestureSink, Gestures, type Sample } from '../src/game/input/gestures';
 import { CAST, type Character } from '../src/game/residents';
 import { citySave, DEFAULT_SETTINGS, Store } from '../src/game/store';
-import { vantage } from '../src/game/vantage';
+import { sight, vantage } from '../src/game/vantage';
 import { WishBook, type WishEvent } from '../src/game/wishes';
-import { blocked, computeFields, createGrid, DECK_Y, demoTown, FIELD_KINDS, type Fields, type Formation, FORMATION_KINDS, findFormations, LEVELS, levelTop, packRoom, type Ray, STYLES, Town } from '../src/model';
+import { blocked, computeFields, createGrid, DECK_Y, decodeTown, demoTown, FIELD_KINDS, type Fields, type Formation, FORMATION_KINDS, findFormations, LEVELS, levelTop, packRoom, type Ray, STYLES, Town } from '../src/model';
 import { WalkBody, type WalkInput } from '../src/scene/rig/walkBody';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -18,6 +19,9 @@ const middle = grid.cellAt(0, 0);
 const at = (cell: number) => ({ x: grid.centers[cell * 2]!, z: grid.centers[cell * 2 + 1]! });
 const down = (x: number, z: number): Ray => ({ ox: x, oy: 200, oz: z, dx: 0, dy: -1, dz: 0 });
 const noFields = (): Fields => Object.fromEntries(FIELD_KINDS.map((k) => [k, new Float32Array(grid.cellCount * LEVELS)])) as Fields;
+
+/** A city of 620 rooms in which all residents found a home. */
+const FULL_HOUSE = 'NS1.BwEBAgABAQABBAEADQMQAAMDEAAFAxIAAQQSAAECKgABAioACwUfAAYGKAABAy8AAQEvAAEGKAARBR8AAQEZAAEBGQABBR8ATQMQAAQEEgABBBIAAgcUAAEEAgABAhUEKAABAhUCAgABAwEAAgQSAAEBEQABBxQAFQQpAAEDAAEpAAMBEQABAREAAQUSAAEFEgARBAIAAQMvAAIEAgANAy8AAQEvAAEBLwABBgwAEgEpAAEGDAABBgwAFQEBACUCIQABAiEAAQIhAG0CHQADAhUABQkKAAEJCgABBikAAQYpAC8HBQAqBBIAAQQSAAEEEgABAxEAKgUpAAEFKQBPAwgBEgABBiEAGgYMAAEFCQABBgwAAQYMABEDLwABBgwAAQcJAAIBEQABAREAAQcUAAEHFAAJAiEAAwIhAA0FHwACBR8AAQEZACQCIQAtASkAAQEpAAEFKQABBgwACQEBAAEFEgIFAAEHBQABAQEBIQBFASkAAQIqCygAAQIqAAECKgAmBSkAPwMAAQIAAwQBAEACIQAFBwUAAgIhABYBLwABBigAAQEvAAEBLwABBSkAAQUfAAEFHwAqASkAAQQJAAEECQABASkAIQcSAAIFEgABBRIAFQIdBCgAAQIdAAEBGQABAh0EKABHBxQGEwYGAAEHFAAdBAkAAwEJAgABCQAZBCkAAQMAASkAWgQBAC0GEgABBRIAAQIqAAECKgASBCkAAQQpAEIJCgABCQoAHwMvAAEDLwABAS8AAQYoAAEFIQABBigAAQIdAAECHQALAh0EKAABAREAAQIdABQBAQABBwUAAQQSAAIEEgAXBwUAAQcFAAEBEQABBRIAAQUSABECIQABAiEAAwIhAAEHFAANAiEAMTU';
 
 describe('strokes', () => {
   it('lays a street without gaps and undoes it in one step', () => {
@@ -186,7 +190,8 @@ describe('wishes', () => {
     expect(book.spot('a')).toEqual({ cell: middle, level: 2 });
     town.apply([{ cell: middle, level: 3, to: 1 }]);
     look();
-    expect(run(book, 1)).toContainEqual({ type: 'moveIn', id: 'a', again: false });
+    expect(run(book, 1)).toEqual([]);
+    expect(run(book, 3)).toContainEqual({ type: 'moveIn', id: 'a', again: false });
     expect(book.spot('a')).toEqual({ cell: middle, level: 3 });
 
     town.undo();
@@ -215,6 +220,70 @@ describe('wishes', () => {
     expect(run(book, 2).map((e) => e.type)).toContain('moveIn');
   });
 
+  it('frets when a save has lost the home', () => {
+    const town = new Town(grid);
+    const book = new WishBook(town, [cast[0]!]);
+    book.load({ tier: 0, homes: { a: -1 }, queue: [], wishing: [] });
+    book.observe([], noFields(), []);
+    expect(run(book, 2)).toContainEqual({ type: 'restless', id: 'a' });
+    tower(town, middle, 3);
+    book.observe([], noFields(), []);
+    expect(run(book, 6)).toContainEqual({ type: 'moveIn', id: 'a', again: true });
+  });
+
+  it('minds the neighbours, and only the others', () => {
+    const town = new Town(grid);
+    const [hermit, host]: Character[] = [
+      { ...CAST[0]!, id: 'hermit', wave: 0, needs: [{ kind: 'folk', max: 0, within: 14, text: '' }, { kind: 'roof', text: '' }] },
+      { ...CAST[0]!, id: 'host', wave: 0, needs: [{ kind: 'folk', min: 1, within: 14, text: '' }] },
+    ];
+    const book = new WishBook(town, [hermit!, host!]);
+    book.load(null);
+    tower(town, middle, 2);
+    book.observe([], noFields(), []);
+    const events = run(book, 14).map((e) => `${e.type} ${'id' in e ? e.id : ''}`);
+    expect(events.slice(0, 3)).toEqual(['moveIn hermit', 'moveIn host', 'restless hermit']);
+    expect(book.spot('hermit')).toEqual({ cell: middle, level: 2 });
+  });
+
+  it('knows who an edit would please or upset, and where one condition is met', () => {
+    const town = new Town(grid);
+    const book = new WishBook(town, cast);
+    book.load(null);
+    tower(town, middle, 3);
+    const look = () => book.observe(findFormations(town), noFields(), []);
+    look();
+    run(book, 8);
+    expect(book.settled().map((s) => s.who.id)).toEqual(['a']);
+    const survey = book.survey('a', 0)!;
+    expect([1, 2, 3].map((l) => survey.values[middle * LEVELS + l]! >= 1)).toEqual([false, false, true]);
+    const trial = new Town(grid);
+    tower(trial, middle, 2);
+    expect(book.foresee(trial, [], noFields())).toEqual([{ id: 'a', happy: false }]);
+    expect(book.foresee(town, findFormations(town), noFields())).toEqual([]);
+  });
+
+  it('asks for things that pull apart from the second wave on, yet one city suits nearly everyone', () => {
+    const range = (c: Character, field: string) => c.needs.flatMap((n) => (n.kind === 'field' && n.field === field ? [n] : []));
+    for (const wave of [1, 2, 3] as const) {
+      const here = CAST.filter((c) => c.wave <= wave);
+      const loud = here.filter((c) => range(c, 'glow').some((n) => (n.min ?? 0) >= 4));
+      const dark = here.filter((c) => range(c, 'glow').some((n) => (n.max ?? 10) <= 2));
+      expect(loud.length * dark.length, `wave ${wave}`).toBeGreaterThan(0);
+      expect(here.some((c) => c.needs.some((n) => (n.kind === 'folk' && n.max === 0) || n.kind === 'person'))).toBe(true);
+    }
+    expect(CAST.every((c) => c.needs.length <= 4)).toBe(true);
+    const town = new Town(grid);
+    town.load(decodeTown(FULL_HOUSE, grid.cellCount)!);
+    const book = new WishBook(town);
+    book.load(null);
+    const f = findFormations(town);
+    book.observe(f, computeFields(town, f), []);
+    for (let t = 0; t < 400; t += 0.1) book.update(0.1, 1e3);
+    expect(book.tier.index).toBe(4);
+    expect(book.tier.content).toBeGreaterThanOrEqual(28);
+  });
+
   it('never keeps more than three cards, and skipping cycles', () => {
     const town = new Town(grid);
     const book = new WishBook(town);
@@ -238,7 +307,7 @@ describe('wishes', () => {
     book.observe([], noFields(), []);
     const events = run(book, 30);
     expect(events.filter((e) => e.type === 'tier')).toHaveLength(1);
-    expect(book.tier).toMatchObject({ index: 1, name: 'Shoal', content: 4, next: 8 });
+    expect(book.tier).toMatchObject({ index: 1, name: 'Shoal', content: 4, next: 8, nextRooms: 80 });
     const saved = JSON.parse(JSON.stringify(book.save()));
     town.load(new Uint8Array(town.rooms.length));
     book.observe([], noFields(), []);
@@ -274,15 +343,15 @@ describe('wishes', () => {
     look();
     town.apply([0, 1].map((level) => ({ cell: middle, level, to: 1 })));
     look();
-    expect(run(book, 3).map((e) => 'id' in e && e.id)).toContain('ottoline');
+    expect(run(book, 6).map((e) => 'id' in e && e.id)).toContain('ottoline');
     town.apply([2, 3].map((level) => ({ cell: middle, level, to: 1 })));
     look();
-    expect(run(book, 4).map((e) => 'id' in e && e.id)).toContain('bexley');
+    expect(run(book, 6).map((e) => 'id' in e && e.id)).toContain('bexley');
     const ring = new Set([0, 1, 2, 3].flatMap((k) => [...grid.vertCells[grid.quads[middle * 4 + k]!]!]));
     town.apply([...ring].flatMap((cell) => [0, 1, 2].map((level) => ({ cell, level, to: cell === middle && level ? 0 : 1 }))));
     town.apply([{ cell: middle, level: 3, to: 0 }]);
     look();
-    expect(run(book, 6).map((e) => 'id' in e && e.id)).toContain('idris');
+    expect(run(book, 8).map((e) => 'id' in e && e.id)).toContain('idris');
   });
 });
 
@@ -470,8 +539,8 @@ describe('extras', () => {
     const ring = [0, 1, 2, 3].map((k) => grid.neighbors[middle * 4 + k]!);
     town.apply([{ cell: middle, level: 0, to: 1 }, ...ring.map((cell) => ({ cell, level: 0, to: 1 })), ...ring.slice(1).map((cell) => ({ cell, level: 1, to: 1 }))]);
     const now = findFormations(town);
-    expect(foresee(town, new Town(grid), { cell: ring[0]!, level: 1, to: 1 }, now)?.kind).toBe('courtyard');
-    expect(foresee(town, new Town(grid), { cell: ring[1]!, level: 2, to: 1 }, now)).toBeNull();
+    expect(foresee(town, new Town(grid), { cell: ring[0]!, level: 1, to: 1 }, now).fresh?.kind).toBe('courtyard');
+    expect(foresee(town, new Town(grid), { cell: ring[1]!, level: 2, to: 1 }, now).fresh).toBeNull();
   });
 
   it('names every hour and keeps the weather moving', () => {
@@ -493,5 +562,39 @@ describe('extras', () => {
     const spot = vantage(town, findFormations(town), 0, 0)!;
     const c = grid.cellAt(spot.x, spot.z);
     expect(town.has(c, 0) && !town.has(c, 1)).toBe(true);
+  });
+
+  it('opens the walk on a clear street with sky over it, in thirty cities', () => {
+    let seed = 5;
+    const rnd = (n: number) => Math.floor(((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32) * n);
+    for (let i = 0; i < 30; i++) {
+      const town = new Town(grid);
+      let cell = middle;
+      for (let n = 0; n < 60 + i * 12; n++) {
+        const next = grid.neighbors[cell * 4 + rnd(4)]!;
+        cell = next < 0 || rnd(25) === 0 ? middle : next;
+        const top = rnd(3) === 0 ? 1 + rnd(3 + (i % 5) * 3) : 0;
+        for (let level = 0; level <= top; level++) if (!town.has(cell, level)) town.apply([{ cell, level, to: 1 }]);
+      }
+      const spot = vantage(town, findFormations(town), 0, 0)!;
+      const eye = spot.y + 1.68;
+      expect(blocked(town, spot.x, spot.z, spot.y), `city ${i}`).toBe(false);
+      expect(sight(town, spot.x, eye, spot.z, spot.yaw, 0), `city ${i}`).toBeGreaterThanOrEqual(12);
+      expect([-0.3, 0, 0.3].some((t) => sight(town, spot.x, eye, spot.z, spot.yaw + t, 0.33) >= 60), `sky in city ${i}`).toBe(true);
+    }
+  });
+
+  it('teaches one control at a time, and none twice', () => {
+    const c = new Coach(['look']);
+    c.start();
+    for (let t = 0; t < 60; t++) c.update(1);
+    expect(c.current).toBe('room');
+    expect(c.did('higher')).toBe(true);
+    c.did('room');
+    expect(c.current).toBeNull();
+    for (let t = 0; t < 4; t++) c.update(1);
+    expect(c.current).toBe('street');
+    for (let t = 0; t < 60; t++) c.update(1);
+    expect(c.known).toEqual(['room', 'higher', 'street', 'look', 'remove']);
   });
 });

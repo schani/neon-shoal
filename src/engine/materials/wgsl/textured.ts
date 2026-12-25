@@ -40,7 +40,20 @@ const LOOKS: Record<number, Look> = {
   [Mat.rock]: { porous: 0.7, under: [0.09, 0.085, 0.08] },
   [Mat.bark]: { porous: 0.8, under: [0.09, 0.065, 0.045] },
 };
-const layerOf = (mat: number): number => (mat === Mat.hazard ? 16 : mat === Mat.rock ? 17 : mat === Mat.bark ? BARK_LAYER : mat);
+/** Closest baked pattern of each scanned id. */
+const ALIKE: Record<number, number> = {
+  [Mat.timber]: Mat.wood, [Mat.castConcrete]: Mat.panel, [Mat.stainedConcrete]: Mat.concrete, [Mat.mossConcrete]: Mat.concrete, [Mat.plaster]: Mat.stucco, [Mat.peelingPlaster]: Mat.stucco,
+  [Mat.brick]: Mat.paving, [Mat.paintedBrick]: Mat.paving, [Mat.mosaic]: Mat.tile, [Mat.whiteTile]: Mat.tile, [Mat.grimyTile]: Mat.tile, [Mat.rustCorrugated]: Mat.corrugated, [Mat.boxProfile]: Mat.corrugated,
+  [Mat.container]: Mat.corrugated, [Mat.shutter]: Mat.corrugated, [Mat.chippedPaint]: Mat.metal, [Mat.galvanised]: Mat.metal, [Mat.diamondPlate]: Mat.darkMetal, [Mat.planks]: Mat.wood, [Mat.paintedWood]: Mat.wood,
+  [Mat.timberWall]: Mat.wood, [Mat.plywood]: Mat.wood, [Mat.clayTile]: Mat.roofTile, [Mat.bitumen]: Mat.asphalt, [Mat.crackedAsphalt]: Mat.asphalt, [Mat.stonePaving]: Mat.paving, [Mat.cobble]: Mat.paving,
+  [Mat.terrazzo]: Mat.concrete, [Mat.polishedStone]: Mat.plastic, [Mat.marble]: Mat.plastic, [Mat.moss]: Mat.soil, [Mat.tarp]: Mat.fabric, [Mat.leather]: Mat.plastic, [Mat.rubber]: Mat.plastic, [Mat.gravel]: Mat.soil,
+  [Mat.steel]: Mat.metal, [Mat.chrome]: Mat.metal, [Mat.concreteFloor]: Mat.concrete, [Mat.ceiling]: Mat.panel,
+};
+for (const [id, like] of Object.entries(ALIKE)) LOOKS[Number(id)] = LOOKS[like]!;
+const layerOf = (id: number): number => {
+  const mat = ALIKE[id] ?? id;
+  return mat === Mat.hazard ? 16 : mat === Mat.rock ? 17 : mat === Mat.bark ? BARK_LAYER : mat;
+};
 const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v));
 const cases = Object.entries(LOOKS)
   .map(([id, l]) => {

@@ -23,6 +23,7 @@ export interface ActorSurface {
 export function actorMaterial(gi: RadianceVolume, s: ActorSurface): Material {
   const is = (k: number): N => s.kind.sub(k).abs().lessThan(0.5);
   const m = new MeshStandardNodeMaterial();
+  m.userData.moves = true;
   const view: N = (cameraPosition as N).sub(positionWorld).normalize();
   const facing: N = (normalWorld as N).dot(view).clamp(0, 1);
   const glowing: N = is(Kind.glow).or(is(Kind.blink)).or(is(Kind.lamp));

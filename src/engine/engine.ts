@@ -3,7 +3,7 @@ import { uniform } from 'three/tsl';
 import { AudioEngine } from './audio/audio';
 import { Environment } from './environment';
 import { Fog } from './fog/fog';
-import { Mat, mergeChunks, MeshWriter, type Stream, STREAMS } from './geometry/meshWriter';
+import { castsShadow, Mat, mergeChunks, MeshWriter, type Stream, STREAMS } from './geometry/meshWriter';
 import { RadianceVolume } from './gi/radianceVolume';
 import { G } from './globals';
 import { Lights } from './lights/lights';
@@ -28,6 +28,13 @@ export interface EngineStats {
 
 /** Colour and strength a full flash adds to the key light. */
 const LIGHTNING = new Color(0.62, 0.78, 1).multiplyScalar(5);
+
+/** Bindings the city material needs beyond WebGPU's defaults, where the GPU has them. */
+const WANTED_LIMITS = [
+  ['maxSampledTexturesPerShaderStage', 32],
+  ['maxSamplersPerShaderStage', 16],
+  ['maxStorageBuffersPerShaderStage', 10],
+] as const;
 
 /** Part ids beyond the town's own, for animated geometry that is not a room. The first one is the room count. */
 export const SPARE_PARTS = 8192;
@@ -77,7 +84,9 @@ export class Engine {
   }
 
   static async create(canvas: HTMLCanvasElement, partCount: number): Promise<Engine> {
-    const renderer = new WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
+    const { limits } = (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })) ?? {};
+    const requiredLimits = Object.fromEntries(WANTED_LIMITS.flatMap(([k, v]) => (limits ? [[k, Math.min(v, limits[k])]] : [])));
+    const renderer = new WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', requiredLimits });
     await renderer.init();
     if (!(renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) throw new Error('no-webgpu');
     renderer.toneMapping = NoToneMapping;
@@ -112,7 +121,8 @@ export class Engine {
     const samples = STREAMS.map((s) => {
       const mesh = new Mesh(mergeChunks([chunks[s]!]), this.city[s]);
       mesh.frustumCulled = false;
-      mesh.castShadow = mesh.receiveShadow = s !== 'holo';
+      mesh.castShadow = castsShadow(s);
+      mesh.receiveShadow = s !== 'holo';
       return mesh;
     });
     this.scene.add(...samples);

@@ -6,7 +6,7 @@ const T: Record<string, N> = TSL as N;
 /** TSL without its generated types, which reject many valid graphs. */
 export const {
   abs, acos, atomicAdd, atomicLoad, atomicStore, cameraPosition, clamp, context, cos, cross, dot, exp, exp2, float, floor, Fn, fract, globalId, If, instancedArray, instanceIndex, int, ivec2,
-  length, log2, Loop, luminance, mat3, max, min, mix, mrt, normalize, normalWorld, output, positionGeometry, positionWorld, pow, property, reflect, roughness, screenCoordinate,
+  length, log2, Loop, luminance, mat3, max, min, mix, modelWorldMatrix, mrt, normalize, normalWorld, output, positionGeometry, positionLocal, positionPrevious, positionWorld, pow, property, reflect, roughness, screenCoordinate,
   sin, sqrt, step, storage, texture, uint, uniform, uv, uvec2, vec2, vec3, vec4, Break, Discard, Return,
 } = T;
 

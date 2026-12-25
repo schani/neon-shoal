@@ -9,6 +9,8 @@ export interface GhostState {
   mode: 'add' | 'remove' | 'paint';
   /** Neon colour of the active swatch. */
   color: number;
+  /** Breathes to be noticed, while nobody is pointing. */
+  calling?: boolean;
 }
 
 const X = new Vector3();
@@ -88,6 +90,7 @@ class Struts {
 const RED = new Color(0xff1428);
 const WHITE = new Color(0xffffff);
 const HINT = new Color(0xffe2a0);
+const TRACE_SECONDS = 1.3;
 
 /** Blueprint of the room under the cursor. It slides between cells and shows at a glance what a click will do. */
 export class Ghost {
@@ -96,6 +99,7 @@ export class Ghost {
   private readonly fill: Mesh<BoxGeometry, MeshBasicNodeMaterial>;
   private state: GhostState | null = null;
   private hinted: Formation | null = null;
+  private found: { formation: Formation; left: number } | null = null;
   /** Four xz corners, then bottom and top. */
   private readonly now = new Float32Array(10);
   private readonly goal = new Float32Array(10);
@@ -122,7 +126,7 @@ export class Ghost {
 
   set(g: GhostState | null): void {
     const s = this.state;
-    if (g && s && g.cell === s.cell && g.level === s.level && g.mode === s.mode && g.color === s.color) return;
+    if (g && s && g.cell === s.cell && g.level === s.level && g.mode === s.mode && g.color === s.color && g.calling === s.calling) return;
     this.state = g;
     if (g) this.aim();
   }
@@ -131,6 +135,11 @@ export class Ghost {
   suggest(f: Formation | null): void {
     this.hinted = f;
     this.hintShow = 0;
+  }
+
+  /** Trace a formation that has just come into being. */
+  trace(formation: Formation): void {
+    this.found = { formation, left: TRACE_SECONDS };
   }
 
   /** Shudder: nothing fits here. */
@@ -193,8 +202,9 @@ export class Ghost {
     const shake = this.denied > 0 ? Math.sin(time * 70) * this.denied * 0.9 : 0;
     const p = new Float32Array(8);
     for (let i = 0; i < 8; i++) p[i] = now[i]! + (i % 2 ? 0 : shake);
-    const y0 = now[8]!;
-    const y1 = now[9]!;
+    const swell = state?.calling ? 0.5 + 0.5 * Math.sin(time * 3.2) : 0;
+    const y0 = now[8]! + swell * 0.12;
+    const y1 = now[9]! + swell * 0.4;
     const thin = mode === 'paint' ? 0.7 : 1;
     struts.loop(p, y0, thin);
     struts.loop(p, y1, thin);
@@ -225,7 +235,7 @@ export class Ghost {
     // Red alone means "takes away": a new room is drawn in near-white, only tinted by its neon.
     if (state) this.tint.set(state.color).lerp(WHITE, mode === 'add' ? 0.6 : 0);
     this.color.lerp(this.denied > 0 || mode === 'remove' ? RED : this.tint, 1 - Math.exp(-dt * 20));
-    const pulse = 0.88 + 0.12 * Math.sin(time * 5);
+    const pulse = state?.calling ? 0.55 + 0.75 * swell : 0.88 + 0.12 * Math.sin(time * 5);
     struts.end(this.color, this.show * pulse);
     this.box(p, y0, y1);
     this.fill.material.color.copy(this.color).multiplyScalar(0.09 * this.show);
@@ -246,23 +256,33 @@ export class Ghost {
   }
 
   private drawHint(dt: number): void {
-    const { hint, hinted } = this;
+    const { hint, hinted, found } = this;
     if (hinted) this.hintShow = clamp01(this.hintShow + dt * 3);
     hint.begin();
-    if (hinted && this.hintShow > 0) {
-      const y = (hinted.level < 0 ? 0 : levelTop(hinted.level)) + 0.12;
-      const { grid } = this.town;
-      const inside = new Set(hinted.cells);
-      for (const c of hinted.cells.slice(0, 60)) {
-        for (let k = 0; k < 4; k++) {
-          if (inside.has(this.town.neighbor(c, k))) continue;
-          const a = grid.quads[c * 4 + k]! * 2;
-          const b = grid.quads[c * 4 + ((k + 1) % 4)]! * 2;
-          hint.add(grid.verts[a]!, y, grid.verts[a + 1]!, grid.verts[b]!, y, grid.verts[b + 1]!, 0.7);
-        }
+    if (found) {
+      this.outline(found.formation);
+      const t = found.left / TRACE_SECONDS;
+      hint.end(HINT, Math.min(1, t * 2.5) * 1.1);
+      found.left -= dt;
+      if (found.left <= 0) this.found = null;
+      return;
+    }
+    if (hinted && this.hintShow > 0) this.outline(hinted);
+    hint.end(HINT, this.hintShow * (0.45 + 0.25 * Math.sin(this.time * 6)));
+  }
+
+  private outline(f: Formation): void {
+    const y = (f.level < 0 ? 0 : levelTop(f.level)) + 0.12;
+    const { grid } = this.town;
+    const inside = new Set(f.cells);
+    for (const c of f.cells.slice(0, 60)) {
+      for (let k = 0; k < 4; k++) {
+        if (inside.has(this.town.neighbor(c, k))) continue;
+        const a = grid.quads[c * 4 + k]! * 2;
+        const b = grid.quads[c * 4 + ((k + 1) % 4)]! * 2;
+        this.hint.add(grid.verts[a]!, y, grid.verts[a + 1]!, grid.verts[b]!, y, grid.verts[b + 1]!, 0.7);
       }
     }
-    hint.end(HINT, this.hintShow * (0.45 + 0.25 * Math.sin(this.time * 6)));
   }
 }
 
@@ -276,9 +296,9 @@ interface Ping {
   age: number;
 }
 
-const PING_SECONDS = 2.6;
+const PING_SECONDS = 1.4;
 
-/** Rings and a beam that call attention to a room. */
+/** Two rings around a room somebody asked about. */
 export class Pings {
   private readonly slots: { struts: Struts; ping: Ping | null }[];
 
@@ -312,8 +332,8 @@ export class Pings {
       if (p.age >= PING_SECONDS) s.ping = null;
       else {
         const grown = new Float32Array(8);
-        for (let ring = 0; ring < 3; ring++) {
-          const t = clamp01((p.age - ring * 0.45) / 1.1);
+        for (let ring = 0; ring < 2; ring++) {
+          const t = clamp01((p.age - ring * 0.35) / 1);
           if (t <= 0 || t >= 1) continue;
           const k = 1 + easeInOut(t) * 1.1;
           for (let i = 0; i < 8; i++) {
@@ -322,8 +342,6 @@ export class Pings {
           }
           s.struts.loop(grown, p.y0 + (p.y1 - p.y0) * (0.5 + 0.5 * t), 1.3 * (1 - t));
         }
-        const beam = clamp01(p.age * 4) * clamp01((PING_SECONDS - p.age) * 1.2);
-        s.struts.add(p.x, p.y1, p.z, p.x, p.y1 + 15 * easeInOut(p.age * 1.6), p.z, 0.8 * beam);
       }
       s.struts.end(p.color, s.ping ? 1 : 0);
     }
