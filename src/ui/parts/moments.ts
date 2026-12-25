@@ -3,7 +3,7 @@ import { FORMATION_KINDS } from '../../model';
 import { TIERS } from '../../game/api';
 import { FORMATION_JA, JA } from '../art/captions';
 import { accentOf, diagramMarkup } from '../art/diagrams';
-import { portraitMarkup } from '../art/portraits';
+import { portrait } from '../art/portraits';
 import type { Ui } from '../core/context';
 import { h, hex, ja } from '../core/dom';
 
@@ -140,7 +140,7 @@ function moment(ui: Ui, e: GameEvent): Moment | null {
         hold: 2600 + (home ? thanks : complaint).length * 28,
         key: `${e.type}${id}`,
         spoken: `${name} ${home ? 'moved in' : 'is restless'}. ${home ? thanks : complaint}`,
-        build: () => h('div.word.plate', { style: `--c:${hex(color)}` }, h('span', { html: portraitMarkup(id, color) }), h('p', {}, h('strong', {}, `${name} ${home ? 'moved in' : 'is restless'}`), h('span', {}, home ? thanks : complaint))),
+        build: () => h('div.word.plate', { style: `--c:${hex(color)}` }, portrait(id), h('p', {}, h('strong', {}, `${name} ${home ? 'moved in' : 'is restless'}`), h('span', {}, home ? thanks : complaint))),
       };
     }
     case 'notice':
