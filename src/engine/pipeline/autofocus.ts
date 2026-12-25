@@ -22,6 +22,7 @@ export class Autofocus {
   private readonly state: N = instancedArray(1, 'vec2');
   private readonly dt: N = uniform(1 / 60);
   private readonly snap: N = uniform(1);
+  private jumping = true;
   private pull: N;
   /** 1 / focus distance in metres. */
   readonly inverse: N = storage(this.state.value, 'vec2', 1).toReadOnly().element(0).x;
@@ -68,10 +69,12 @@ export class Autofocus {
       .setName('Autofocus');
   }
 
-  update(renderer: WebGPURenderer, dt: number): void {
+  /** Compute steps of one frame. */
+  steps(dt: number): N[] {
     this.dt.value = dt;
-    renderer.compute(this.pull);
-    this.snap.value = 0;
+    this.snap.value = this.jumping ? 1 : 0;
+    this.jumping = false;
+    return this.computes();
   }
 
   /** 1 / focus distance, read back. */
@@ -81,7 +84,7 @@ export class Autofocus {
 
   /** Focus at once on the next frame. */
   jump(): void {
-    this.snap.value = 1;
+    this.jumping = true;
   }
 
   computes(): N[] {

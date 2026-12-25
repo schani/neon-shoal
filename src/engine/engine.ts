@@ -231,7 +231,7 @@ export class Engine {
 
   /** One converged still as PNG at any size. The live view holds meanwhile. */
   capture(width: number, height: number): Promise<Blob> {
-    return this.pipeline.capture(width, height);
+    return this.pipeline.capture(width, height, (n) => this.weather.shower(n));
   }
 
   /** Screen-space occlusion sharpens what the voxels provide, for every material that asks for light. */

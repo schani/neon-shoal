@@ -87,11 +87,13 @@ export interface Burden {
   hanging: boolean;
   /** How a hand holds on to the straps they wear, or 0. */
   straps: number;
+  /** A coat over their clothes, in which nobody squats. */
+  coat: boolean;
 }
 
 /** Those of a list that somebody can do with what they carry and with an umbrella up. */
-export function fitting(list: readonly Manner[], { hanging, straps }: Burden, brolly: boolean): Manner[] {
-  return list.filter((m) => !((hanging || brolly) && both(m)) && !(m.right === strap && !straps) && !(m.act === 'think' && (hanging || brolly)) && !(hanging && brolly && m.right !== pocket && m.right !== hip));
+export function fitting(list: readonly Manner[], { hanging, straps, coat }: Burden, brolly: boolean): Manner[] {
+  return list.filter((m) => !(coat && m.act === 'crouch') && !((hanging || brolly) && both(m)) && !(m.right === strap && !straps) && !(m.act === 'think' && (hanging || brolly)) && !(hanging && brolly && m.right !== pocket && m.right !== hip));
 }
 
 /** The hands, with the umbrella or the bag in the left; the bag moves over when both are out. */

@@ -1,8 +1,9 @@
-import type { PerspectiveCamera, RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
+import type { Texture } from 'three/webgpu';
 import type { N } from '../nodes';
-import { colorTarget, input, ScreenPass, tap } from './screenPass';
+import { Computed } from './computed';
+import { input, tap } from './screenPass';
 import { V } from './view';
-import { cos, float, floor, Fn, fract, If, int, Loop, max, min, mix, screenCoordinate, sin, smoothstep, sqrt, step, texture, uniform, uv, vec2, vec3, vec4 } from './tsl';
+import { cos, float, fract, If, int, Loop, max, min, mix, sin, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
 
 /** Large-format sensor, 24 mm tall. The vertical field of view fixes the focal length. */
 export const SENSOR_HEIGHT = 0.024;
@@ -21,18 +22,13 @@ const GOLDEN = 2.39996323;
  */
 export class DepthOfFieldPass {
   /** rgb: blurred image. a: cover of the blurred foreground. */
-  readonly target = colorTarget('Depth of field');
-  private readonly half = colorTarget('Depth of field half');
-  private readonly blurred = colorTarget('Depth of field gather');
+  readonly target: Computed;
+  private readonly half: Computed;
+  private readonly blurred: Computed;
   /** Widest foreground blur in each 8 × 8 tile, then around it, so the gather knows how far to look. */
-  private readonly tiles = colorTarget('Depth of field tiles', { nearest: true });
-  private readonly around = colorTarget('Depth of field reach');
+  private readonly tiles: Computed;
+  private readonly around: Computed;
   private readonly source: N;
-  private readonly prefilter: ScreenPass;
-  private readonly tile: ScreenPass;
-  private readonly dilate: ScreenPass;
-  private readonly gather: ScreenPass;
-  private readonly fill: ScreenPass;
   /** Blur radius in half-resolution pixels per unit of inverse depth. 0 switches the effect off. */
   private readonly gain: N = uniform(0);
   /** 1 / focus distance; below 0 the focus puller decides. */
@@ -47,17 +43,17 @@ export class DepthOfFieldPass {
     private readonly autofocus: N,
   ) {
     this.source = input(source);
-    this.prefilter = new ScreenPass('Depth of field prefilter', this.prefilterNode());
-    this.tile = new ScreenPass('Depth of field tiles', this.tileNode());
-    this.dilate = new ScreenPass('Depth of field reach', this.dilateNode());
-    this.gather = new ScreenPass('Depth of field gather', this.gatherNode());
-    this.fill = new ScreenPass('Depth of field fill', this.fillNode());
+    this.half = new Computed('Depth of field prefilter', (here) => this.prefilter(here));
+    this.tiles = new Computed('Depth of field tiles', (here) => this.tile(here), { nearest: true });
+    this.around = new Computed('Depth of field reach', (here) => this.dilate(here));
+    this.blurred = new Computed('Depth of field gather', (here, pixel) => this.gather(here, pixel));
+    this.target = new Computed('Depth of field fill', (here) => this.fill(here));
   }
 
   resize(width: number, height: number): void {
     this.height = height;
-    for (const t of [this.target, this.half, this.blurred]) t.setSize(Math.max(2, width >> 1), Math.max(2, height >> 1));
-    for (const t of [this.tiles, this.around]) t.setSize(Math.max(2, Math.ceil(width / 16)), Math.max(2, Math.ceil(height / 16)));
+    for (const s of [this.target, this.half, this.blurred]) s.resize(Math.max(2, width >> 1), Math.max(2, height >> 1));
+    for (const s of [this.tiles, this.around]) s.resize(Math.max(2, Math.ceil(width / 16)), Math.max(2, Math.ceil(height / 16)));
   }
 
   /**
@@ -75,20 +71,16 @@ export class DepthOfFieldPass {
     return visible;
   }
 
-  render(renderer: WebGPURenderer, camera: PerspectiveCamera, source: Texture): void {
+  watch(source: Texture): void {
     this.source.value = source;
-    for (const [pass, target] of this.passes()) pass.render(renderer, target, camera);
   }
 
-  passes(): [ScreenPass, RenderTarget][] {
-    return [[this.prefilter, this.half], [this.tile, this.tiles], [this.dilate, this.around], [this.gather, this.blurred], [this.fill, this.target]];
+  get steps(): Computed[] {
+    return [this.half, this.tiles, this.around, this.blurred, this.target];
   }
 
   dispose(): void {
-    for (const [p, t] of this.passes()) {
-      p.dispose();
-      t.dispose();
-    }
+    for (const s of this.steps) s.dispose();
   }
 
   /** The image through the lens: `sharp` is the resolved colour with inverse depth in alpha. */
@@ -105,99 +97,84 @@ export class DepthOfFieldPass {
     return focus.sub(inverseDepth).mul(this.gain).clamp(this.limit.negate(), this.limit);
   }
 
-  private prefilterNode(): N {
-    return Fn(() => {
-      const here: N = uv().toVar();
-      const px: N = vec2(1).div(vec2(this.source.size(int(0)))).mul(0.5).toVar();
-      const taps = ([[-1, -1], [1, -1], [-1, 1], [1, 1]] as const).map(([x, y]): N => tap(this.source, here.add(vec2(x, y).mul(px))).toVar());
-      const r: N = this.radius(max(taps[0], taps[1], taps[2], taps[3]).a).toVar();
-      const sum: N = vec3(0).toVar();
-      const total: N = float(0).toVar();
-      for (const t of taps) {
-        const w: N = this.radius(t.a).sub(r).abs().add(1).reciprocal().toVar();
-        sum.addAssign(t.rgb.mul(w));
-        total.addAssign(w);
-      }
-      return vec4(sum.div(total), r);
-    })();
+  private prefilter(here: N): N {
+    const px: N = vec2(1).div(vec2(this.source.size(int(0)))).mul(0.5).toVar();
+    const taps = ([[-1, -1], [1, -1], [-1, 1], [1, 1]] as const).map(([x, y]): N => tap(this.source, here.add(vec2(x, y).mul(px))).toVar());
+    const r: N = this.radius(max(taps[0], taps[1], taps[2], taps[3]).a).toVar();
+    const sum: N = vec3(0).toVar();
+    const total: N = float(0).toVar();
+    for (const t of taps) {
+      const w: N = this.radius(t.a).sub(r).abs().add(1).reciprocal().toVar();
+      sum.addAssign(t.rgb.mul(w));
+      total.addAssign(w);
+    }
+    return vec4(sum.div(total), r);
   }
 
-  private tileNode(): N {
+  private tile(here: N): N {
     const half: N = texture(this.half.texture);
-    return Fn(() => {
-      const here: N = uv().toVar();
-      const px: N = vec2(1).div(vec2(half.size(int(0)))).toVar();
-      const widest: N = float(0).toVar();
-      for (let y = -1.5; y <= 1.5; y++) for (let x = -1.5; x <= 1.5; x++) widest.assign(max(widest, tap(half, here.add(vec2(x * 2, y * 2).mul(px))).a.negate()));
-      return vec4(widest, 0, 0, 1);
-    })();
+    const px: N = vec2(1).div(vec2(half.size(int(0)))).toVar();
+    const widest: N = float(0).toVar();
+    for (let y = -1.5; y <= 1.5; y++) for (let x = -1.5; x <= 1.5; x++) widest.assign(max(widest, tap(half, here.add(vec2(x * 2, y * 2).mul(px))).a.negate()));
+    return vec4(widest, 0, 0, 1);
   }
 
-  private dilateNode(): N {
+  private dilate(here: N): N {
     const tiles: N = texture(this.tiles.texture);
-    return Fn(() => {
-      const here: N = uv().toVar();
-      const px: N = vec2(1).div(vec2(tiles.size(int(0)))).toVar();
-      const widest: N = float(0).toVar();
-      for (let y = -3; y <= 3; y++) {
-        for (let x = -3; x <= 3; x++) {
-          const r: N = tap(tiles, here.add(vec2(x, y).mul(px))).r.toVar();
-          widest.assign(max(widest, r.mul(step(Math.max(0, Math.hypot(x, y) - 1.5) * 8, r.mul(OVAL[1])))));
-        }
+    const px: N = vec2(1).div(vec2(tiles.size(int(0)))).toVar();
+    const widest: N = float(0).toVar();
+    for (let y = -3; y <= 3; y++) {
+      for (let x = -3; x <= 3; x++) {
+        const r: N = tap(tiles, here.add(vec2(x, y).mul(px))).r.toVar();
+        widest.assign(max(widest, r.mul(step(Math.max(0, Math.hypot(x, y) - 1.5) * 8, r.mul(OVAL[1])))));
       }
-      return vec4(widest, 0, 0, 1);
-    })();
+    }
+    return vec4(widest, 0, 0, 1);
   }
 
-  private gatherNode(): N {
+  private gather(here: N, pixel: N): N {
     const half: N = texture(this.half.texture);
     const around: N = texture(this.around.texture);
-    return Fn(() => {
-      const here: N = uv().toVar();
-      const px: N = vec2(1).div(vec2(half.size(int(0)))).toVar();
-      const centre: N = tap(half, here).toVar();
-      const own: N = centre.a.abs().toVar();
-      const reach: N = max(own, tap(around, here).r).toVar();
-      const result: N = vec4(centre.rgb, 0).toVar();
-      If(reach.greaterThan(0.3), () => {
-        const cell: N = floor(screenCoordinate.xy).mod(4).toVar();
-        const turn: N = fract(cell.x.mul(5).add(cell.y.mul(7)).add(cell.x.mul(cell.y).mul(3)).add(0.5).div(16)).toVar();
-        const barrel: N = here.sub(0.5).mul(2 * CAT_EYE).mul(vec2(V.outSize.x.div(V.outSize.y).mul(0.6), 1)).toVar();
-        const count: N = float(this.taps).toVar();
-        const nearness = (r: N): N => smoothstep(0.3, 1.3, r.negate());
-        // Behind a blurred edge the picture is unknown: its surroundings fill in.
-        const hidden: N = nearness(centre.a).toVar();
-        const behind: N = vec4(centre.rgb, 1).mul(hidden.oneMinus().max(1e-3)).div(own.mul(own).max(0.25)).toVar();
-        const front: N = vec4(0).toVar();
-        Loop({ start: int(0), end: int(this.taps), type: 'int', condition: '<' }, ({ i }: N) => {
-          const share: N = sqrt(float(i).add(turn).div(count)).toVar();
-          const a: N = float(i).add(turn).mul(GOLDEN).toVar();
-          const o: N = vec2(cos(a), sin(a)).mul(share).toVar();
-          const cut: N = o.add(barrel).length().oneMinus().mul(reach).add(0.5).clamp(0, 1).toVar();
-          const r: N = share.mul(reach).toVar();
-          const s: N = tap(half, here.add(o.mul(vec2(...OVAL)).mul(reach).mul(px))).toVar();
-          const spread: N = s.a.abs().max(0.5).toVar();
-          const energy: N = spread.mul(spread).reciprocal();
-          const size: N = s.a.greaterThan(centre.a).select(min(spread, own.mul(1.5)), spread);
-          const near: N = nearness(s.a).toVar();
-          behind.addAssign(vec4(s.rgb, 1).mul(max(energy.mul(size.sub(r).add(0.5).clamp(0, 1)), hidden)).mul(cut).mul(near.oneMinus()));
-          front.addAssign(vec4(s.rgb, 1).mul(energy).mul(spread.sub(r).add(0.5).clamp(0, 1)).mul(cut).mul(near));
-        });
-        const cover: N = front.a.mul(reach.mul(reach)).div(count).mul(1.15).clamp(0, 1).toVar();
-        result.assign(vec4(mix(behind.rgb.div(behind.a.max(1e-5)), front.rgb.div(front.a.max(1e-5)), cover), cover));
+    const px: N = vec2(1).div(vec2(half.size(int(0)))).toVar();
+    const centre: N = tap(half, here).toVar();
+    const own: N = centre.a.abs().toVar();
+    const reach: N = max(own, tap(around, here).r).toVar();
+    const result: N = vec4(centre.rgb, 0).toVar();
+    If(reach.greaterThan(0.3), () => {
+      const cell: N = vec2(pixel).mod(4).toVar();
+      const turn: N = fract(cell.x.mul(5).add(cell.y.mul(7)).add(cell.x.mul(cell.y).mul(3)).add(0.5).div(16)).toVar();
+      const barrel: N = here.sub(0.5).mul(2 * CAT_EYE).mul(vec2(V.outSize.x.div(V.outSize.y).mul(0.6), 1)).toVar();
+      const count: N = float(this.taps).toVar();
+      const nearness = (r: N): N => smoothstep(0.3, 1.3, r.negate());
+      // Behind a blurred edge the picture is unknown: its surroundings fill in.
+      const hidden: N = nearness(centre.a).toVar();
+      const behind: N = vec4(centre.rgb, 1).mul(hidden.oneMinus().max(1e-3)).div(own.mul(own).max(0.25)).toVar();
+      const front: N = vec4(0).toVar();
+      Loop({ start: int(0), end: int(this.taps), type: 'int', condition: '<' }, ({ i }: N) => {
+        const share: N = sqrt(float(i).add(turn).div(count)).toVar();
+        const a: N = float(i).add(turn).mul(GOLDEN).toVar();
+        const o: N = vec2(cos(a), sin(a)).mul(share).toVar();
+        const cut: N = o.add(barrel).length().oneMinus().mul(reach).add(0.5).clamp(0, 1).toVar();
+        const r: N = share.mul(reach).toVar();
+        const s: N = tap(half, here.add(o.mul(vec2(...OVAL)).mul(reach).mul(px))).toVar();
+        const spread: N = s.a.abs().max(0.5).toVar();
+        const energy: N = spread.mul(spread).reciprocal();
+        const size: N = s.a.greaterThan(centre.a).select(min(spread, own.mul(1.5)), spread);
+        const near: N = nearness(s.a).toVar();
+        behind.addAssign(vec4(s.rgb, 1).mul(max(energy.mul(size.sub(r).add(0.5).clamp(0, 1)), hidden)).mul(cut).mul(near.oneMinus()));
+        front.addAssign(vec4(s.rgb, 1).mul(energy).mul(spread.sub(r).add(0.5).clamp(0, 1)).mul(cut).mul(near));
       });
-      return result;
-    })();
+      const cover: N = front.a.mul(reach.mul(reach)).div(count).mul(1.15).clamp(0, 1).toVar();
+      result.assign(vec4(mix(behind.rgb.div(behind.a.max(1e-5)), front.rgb.div(front.a.max(1e-5)), cover), cover));
+    });
+    return result;
   }
 
-  private fillNode(): N {
+  private fill(here: N): N {
     const src: N = texture(this.blurred.texture);
-    return Fn(() => {
-      const here: N = uv().toVar();
-      const px: N = vec2(1).div(vec2(src.size(int(0)))).toVar();
-      // The gather's pattern repeats every 4 × 4 pixels, so this box cancels it.
-      const corner = (x: number, y: number): N => tap(src, here.add(vec2(x, y).mul(px)));
-      return corner(-0.5, -0.5).add(corner(1.5, -0.5)).add(corner(-0.5, 1.5)).add(corner(1.5, 1.5)).div(4);
-    })();
+    const px: N = vec2(1).div(vec2(src.size(int(0)))).toVar();
+    // The gather's pattern repeats every 4 × 4 pixels, so this box cancels it.
+    const corner = (x: number, y: number): N => tap(src, here.add(vec2(x, y).mul(px)));
+    return corner(-0.5, -0.5).add(corner(1.5, -0.5)).add(corner(-0.5, 1.5)).add(corner(1.5, 1.5)).div(4);
   }
 }

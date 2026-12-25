@@ -32,6 +32,12 @@ const LAMPS = 18;
 const FALL = 9;
 /** Seconds the shutter stays open. */
 const SHUTTER = 1 / 50;
+/** Moments of rain a still goes round, how many of them have any, and the seconds between them. */
+export const SHOWERS = 16;
+const SEEN = 4;
+const BETWEEN = 0.137;
+/** Strength below which there is no rain worth drawing. */
+const FAINT = 0.0166;
 const seedOf = (salt: number): N => hash33(vec3(float(instanceIndex.mod(4096)), float(instanceIndex.div(4096)).add(salt), salt * 1.7));
 
 /**
@@ -60,6 +66,8 @@ export class Rain {
   /** Distance fallen by a drop since the start. */
   private readonly fallen: N = u(new Vector3());
   private readonly ahead: N = u(new Vector3());
+  /** Seconds a still has moved the rain on. */
+  private later = 0;
   /** Half-size of the box of far streaks; moves in octaves so zooming does not stir the rain. */
   private readonly reach: N = u(64);
 
@@ -222,15 +230,31 @@ export class Rain {
     return m;
   }
 
-  update(dt: number, camera: PerspectiveCamera): void {
-    const rain = G.rain.value as number;
-    const wet = G.wet.value as number;
+  /**
+   * For a still, which goes round `SHOWERS` moments: rain at a few of them, `BETWEEN` seconds apart, and none at the others.
+   * Single drops are too quick to show at their full brightness.
+   */
+  shower(moment: number): void {
+    const later = Math.min(moment, SEEN - 1) * BETWEEN;
+    this.fall(later - this.later);
+    this.later = later;
+    for (const p of this.parts) p.mesh.visible = moment < SEEN && p.strength.value > FAINT;
+  }
+
+  private fall(dt: number): void {
     const fall = this.fallen.value as Vector3;
     fall.x += G.wind.value.x * 0.75 * dt;
     fall.y -= FALL * dt;
     fall.z += G.wind.value.y * 0.75 * dt;
     // The longest box is a few hundred metres; wrap well before precision suffers.
     if (fall.y < -60000) fall.y += 60000;
+  }
+
+  update(dt: number, camera: PerspectiveCamera): void {
+    const rain = G.rain.value as number;
+    const wet = G.wet.value as number;
+    this.fall(dt);
+    this.later = 0;
     this.view.value = 2 * Math.tan((camera.fov * Math.PI) / 360);
     const ahead = camera.getWorldDirection(this.ahead.value as Vector3);
     const hit = ahead.y < -0.05 ? camera.position.y / -ahead.y : 120;
@@ -238,9 +262,9 @@ export class Rain {
     const shares = [rain, rain, rain, Math.max(0, wet - 0.25)];
     this.parts.forEach((p, i) => {
       const k = shares[i]!;
-      p.mesh.visible = k > 0.01;
       p.mesh.count = Math.max(1, Math.floor(p.count * Math.min(1, k * 0.95 + 0.05)));
       p.strength.value = Math.min(1, k * 3) * (0.55 + 0.45 * k);
+      p.mesh.visible = p.strength.value > FAINT;
     });
   }
 }

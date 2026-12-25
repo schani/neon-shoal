@@ -14,12 +14,12 @@ export const NIT = 0.01;
  */
 export const LIFT = 6;
 
-/** Signs, windows and shop fronts light the street once more by this much, as if a soft box hung beside each: that is what gives faces a bright side. */
+/** Signs, shop fronts, lanterns and kitchens light the street once more by this much, as if a soft box hung beside each: that is what gives faces a bright side. */
 const SOFTBOX = 3;
 /** Metres above the water over which that fades: upper walls stay dark. */
 const [LOW, HIGH] = [6, 14];
 /** Extra strength of a lamp over what its face shows. */
-export const boost = ({ kind, y }: Light): number => (kind === 'rect' ? 1 + (SOFTBOX - 1) * Math.min(1, Math.max(0, (HIGH - y) / (HIGH - LOW))) : 1);
+export const boost = ({ kind, y }: Light): number => (kind !== 'spot' ? 1 + (SOFTBOX - 1) * Math.min(1, Math.max(0, (HIGH - y) / (HIGH - LOW))) : 1);
 
 export type LightKind = 'point' | 'spot' | 'rect' | 'tube';
 

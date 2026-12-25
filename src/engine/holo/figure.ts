@@ -98,7 +98,7 @@ export class Figure {
       const back: N = vec3(0.5, 0.66, 1).mul(filmLight(n, vec3(0.9, 0.3, -0.6)).pow(4)).mul(2.2);
       return photo.rgb.add(0.02).mul(key.add(back).add(0.04)).mul(smoothstep(0, 0.35, tall));
     })();
-    const m = projection(fog, noise, { picture, solid: photo.a.greaterThan(0.45), tint: (uniform as N)(new Color(hue)), size: height, normal, position, presence: this.presence.mul(smoothstep(-0.02, 0.12, tall)), softness: 2, gain: 1.2 });
+    const m = projection(fog, noise, { picture, solid: photo.a.greaterThan(0.45), tint: (uniform as N)(new Color(hue)), size: height, normal, position, presence: this.presence.mul(smoothstep(-0.02, 0.12, tall)), softness: 2, gain: 1.2, veil: 0.85 });
     const mesh = new Mesh(p.geometry, m);
     mesh.name = 'holo:figure';
     mesh.frustumCulled = false;

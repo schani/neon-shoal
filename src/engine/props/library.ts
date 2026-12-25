@@ -274,7 +274,7 @@ export class PropLibrary {
     let shown = this.pictures.get(layer);
     if (!shown) {
       const { maps: m, slice, key } = this.slices[layer]!;
-      const load = (t: TextureArray, k: string) => t.load(slice, { small: `${ROOT}/t/${key}.${k}.s.webp`, full: `${ROOT}/t/${key}.${k}.webp` }, this.pixels(layer));
+      const load = (t: TextureArray, k: string) => t.load(slice, { small: `${ROOT}/t/${key}.${k}.s.avif`, full: `${ROOT}/t/${key}.${k}.avif` }, this.pixels(layer));
       shown = Promise.all([load(m.color, 'c'), load(m.normal, 'n'), load(m.mask, 'm')]).catch((e: unknown) => console.warn(e));
       this.pictures.set(layer, shown);
     }

@@ -93,9 +93,11 @@ export const stone = (w: MeshWriter, k: Look): MeshWriter => w.surface(k.base, k
 export const metal = (w: MeshWriter, k: Look): MeshWriter => w.surface(Mat.darkMetal, k.metal, { wear: 0.3 });
 export const dark = (w: MeshWriter): MeshWriter => w.surface(Mat.darkMetal, 0x1d2023, { wear: 0.4 });
 const MADE: ReadonlySet<MatId> = new Set([Mat.metal, Mat.boxProfile, Mat.mosaic, Mat.whiteTile]);
+/** One factory panel in seven is a replacement from another batch. */
+const batch = (seed: number): number => ((seed * 7.7) % 1 < 0.14 ? (seed < 0.6 ? 0.78 : 1.12) : 1);
 /** A shade lighter or darker than the pour around it: panels, repairs, single castings. What comes out of a factory differs less and sheds the dirt. */
 export const cast = (w: MeshWriter, mat: MatId, color: number, seed: number, spread = MADE.has(mat) ? 0.08 : 0.16): MeshWriter =>
-  w.surface(mat, toned(color, 1 - spread / 2 + spread * seed), { wear: (0.4 + 0.4 * ((seed * 5.3) % 1)) * (MADE.has(mat) ? 0.3 : 1) });
+  w.surface(mat, toned(color, (1 - spread / 2 + spread * seed) * (MADE.has(mat) ? batch(seed) : 1)), { wear: (0.4 + 0.4 * ((seed * 5.3) % 1)) * (MADE.has(mat) ? 0.3 : 1) });
 /** Lamp or lit panel: 0.55 is a bare tube, 0.2 a wall one can look at. */
 export const lit = (w: MeshWriter, color: number, glow: number): MeshWriter => w.surface(Mat.plastic, color, { glow, wear: 0.1 });
 
