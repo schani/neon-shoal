@@ -5,7 +5,7 @@ import { lit } from './look';
 
 const GAP = 1.7;
 /** Width of a word whose letters are `height` tall. */
-export const wordWidth = (word: string, height: number): number => ([...word].reduce((a, ch) => a + wide(ch) + GAP, -GAP) * height) / 6;
+export const wordWidth = (word: string, height: number): number => ([...word].reduce((a, ch) => a + (ch === ' ' ? 1.6 : wide(ch)) + GAP, -GAP) * height) / 6;
 
 export interface LetterLook {
   paint: number;

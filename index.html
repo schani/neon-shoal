@@ -28,6 +28,8 @@
       [data-ready] #boot { opacity: 0; }
       [data-error] #boot .wait, [data-error] #sign .way { display: none; }
       [data-error] #boot .fail { display: block; }
+      [data-error] #boot, [data-error] #splash { opacity: 1; transition: none; }
+      [data-error] #ui { display: none; }
     </style>
   </head>
   <body>
@@ -61,12 +63,15 @@
     <script>
       (() => {
         const { body, documentElement: root } = document;
+        const stuck = 'Your graphics chip does not answer. Close other heavy programs and reload.';
         const say = () => {
           const e = body.dataset.error;
           if (!e) return;
-          document.querySelector('#boot .fail').textContent = e.includes('no-webgpu')
-            ? 'This harbour runs on WebGPU, which your browser does not offer. Try a current Chrome, Edge or Safari.'
-            : 'The harbour could not open: ' + e;
+          document.querySelector('#boot .fail').textContent = {
+            'no-webgpu': 'This harbour runs on WebGPU, which your browser or graphics chip does not offer. Try a current Chrome, Edge or Safari.',
+            'gpu-silent': stuck,
+            'gpu-lost': stuck,
+          }[e] ?? 'The harbour could not open: ' + e;
         };
         new MutationObserver(say).observe(body, { attributes: true, attributeFilter: ['data-error'] });
         if (!navigator.gpu && !location.search.includes('fixture')) body.dataset.error = 'no-webgpu';

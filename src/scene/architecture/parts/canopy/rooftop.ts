@@ -1,11 +1,12 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { FLOOR_H } from '../../../../model';
 import type { RoofCtx } from '../../context';
-import { alongEdges, centreFrame, dryingLines, edgeOut, leftovers, onPlot, parapet, type RoofFamily, roofPlan, shade, shed, shrunk, sitting, solarRow, strungLights, tank, TUNGSTEN } from '../common';
+import { alongEdges, centreFrame, dryingLines, edgeOut, insetBy, leftovers, onPlot, openEdge, rim, type RimLook, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, stairCore, strungLights, tank, TUNGSTEN } from '../common';
 import { coatOf, rootsOf } from './cover';
 import { bed } from './facade';
 import { glazing } from './glass';
 import { concrete, DARK, drumTint, GROW, type Kind, lampOf, type Look, lookFor, PLAIN, rust } from './look';
+import { crown, topOf } from './tops';
 import { bush, cascade, creeper, green, hedgeRow, overgrow, tree, vineCurtain } from './plants';
 
 type Rnd = (n: number) => number;
@@ -14,18 +15,18 @@ const pick = <T>(list: readonly T[], t: number): T => list[Math.floor(t * list.l
 type Use = 'house' | 'leanto' | 'skeleton' | 'tunnel' | 'shed' | 'tank' | 'beds' | 'tree' | 'pergola' | 'frames' | 'lines' | 'solar' | 'junk' | 'wild' | 'sit';
 const LEAST: Readonly<Record<Use, readonly [number, number]>> = {
   house: [2.6, 2.2], leanto: [2.2, 1.4], skeleton: [2.6, 2.2], tunnel: [2.8, 1.8], shed: [1.9, 1.7], tank: [1.3, 1.2], beds: [1.8, 1], tree: [1.5, 1.4],
-  pergola: [2.4, 1.6], frames: [1.3, 1], lines: [2.4, 1], solar: [2.2, 1.2], junk: [1.3, 1], wild: [1.2, 1.2], sit: [1.9, 1.8],
+  pergola: [2.4, 1.6], frames: [1.3, 1], lines: [2.4, 1], solar: [2.2, 1.2], junk: [0.8, 0.9], wild: [0.8, 0.9], sit: [1.9, 1.8],
 };
 /** What each kind of building keeps on its roof. */
 const FAMILIES: Readonly<Record<Kind, RoofFamily<Use>>> = {
-  gallery: { bare: 0.12, apart: 2.4, uses: [['beds', 3], ['lines', 3], ['sit', 2.4], ['leanto', 2], ['tank', 2], ['shed', 1.5], ['wild', 1]] },
-  glass: { bare: 0.05, apart: 2.7, uses: [['house', 5], ['leanto', 2.4], ['tunnel', 1.4], ['beds', 1.4], ['tank', 1]] },
-  grid: { bare: 0.2, apart: 2.9, uses: [['solar', 2], ['house', 2], ['tank', 2], ['wild', 2], ['skeleton', 1.4], ['shed', 1], ['tree', 2.4]] },
-  panels: { bare: 0.22, apart: 2.7, uses: [['shed', 2.4], ['tank', 2], ['lines', 1.4], ['sit', 1.4], ['solar', 1], ['leanto', 1.4]] },
-  loggia: { bare: 0.08, apart: 2.6, uses: [['tree', 4], ['pergola', 2.6], ['house', 1.6], ['beds', 2], ['wild', 1.4], ['sit', 1.4]] },
-  ribbon: { bare: 0.12, apart: 2.9, uses: [['tunnel', 4], ['frames', 2], ['house', 1.6], ['tank', 1.2], ['beds', 1]] },
-  frame: { bare: 0.15, apart: 2.4, uses: [['junk', 2.4], ['shed', 2], ['skeleton', 2], ['tunnel', 1.6], ['tree', 3], ['tank', 1]] },
-  boxes: { bare: 0.12, apart: 2.3, uses: [['shed', 3], ['lines', 2], ['sit', 2], ['frames', 1.4], ['tree', 1.8], ['house', 1.2]] },
+  gallery: { bare: 0.1, apart: 2.4, small: 'wild', uses: [['beds', 3], ['leanto', 3], ['lines', 2.4], ['sit', 2.4], ['tank', 2], ['shed', 1.5], ['wild', 1]] },
+  glass: { bare: 0.05, apart: 2.7, small: 'wild', uses: [['house', 5], ['leanto', 2.4], ['tunnel', 1.4], ['beds', 1.4], ['tank', 1]] },
+  grid: { bare: 0.14, apart: 2.8, small: 'wild', uses: [['house', 3], ['solar', 2], ['tank', 2], ['wild', 2], ['skeleton', 1.4], ['shed', 1], ['tree', 2.4]] },
+  panels: { bare: 0.16, apart: 2.6, small: 'junk', uses: [['tunnel', 2.4], ['shed', 2], ['tank', 1.6], ['sit', 1.6], ['lines', 1.4], ['solar', 1]] },
+  loggia: { bare: 0.08, apart: 2.6, small: 'wild', uses: [['tree', 4], ['pergola', 2.6], ['house', 1.6], ['beds', 2], ['wild', 1.4], ['sit', 1.4]] },
+  ribbon: { bare: 0.12, apart: 2.9, small: 'wild', uses: [['tunnel', 4], ['frames', 2], ['house', 1.6], ['tank', 1.2], ['beds', 1]] },
+  frame: { bare: 0.15, apart: 2.4, small: 'junk', uses: [['junk', 2.4], ['shed', 2], ['skeleton', 2], ['tunnel', 1.6], ['tree', 3], ['tank', 1]] },
+  boxes: { bare: 0.1, apart: 2.3, small: 'junk', uses: [['shed', 2.4], ['house', 2.4], ['lines', 2], ['sit', 2], ['tree', 1.8], ['frames', 1.2]] },
 };
 /** Low enough for a string of bulbs above. */
 const LOW: readonly Use[] = ['beds', 'lines', 'frames', 'junk', 'wild', 'sit', 'solar', 'pergola'];
@@ -35,10 +36,17 @@ const FLOORS: readonly (readonly [MatId, number])[] = [[Mat.mossConcrete, 0x6266
 interface Edge {
   height: number;
   rail: 'none' | 'pipe' | 'cables' | 'boards';
+  thick: number;
+  cap: RimLook['cap'];
 }
 function edgeFor(k: Look): Edge {
-  const t = k.rnd(150);
-  return t < 0.45 ? { height: 0.55 + 0.6 * k.rnd(151), rail: 'none' } : { height: 0.18 + 0.2 * k.rnd(151), rail: t < 0.68 ? 'pipe' : t < 0.86 ? 'cables' : 'boards' };
+  const [t, v, u] = [k.rnd(150), k.rnd(151), k.rnd(153)];
+  const color = shade(0x7c7b70, 0.2 * (u - 0.5));
+  // No more than a slab that stands out over the wall.
+  if (t < 0.24) return { height: 0.03 + 0.06 * v, rail: v < 0.5 ? 'none' : 'cables', thick: 0.3, cap: { color: k.frameColor, thick: 0.1 + 0.08 * u, lip: 0.22 + 0.3 * k.rnd(154) } };
+  const cap = k.rnd(154) < 0.6 ? { color, thick: 0.05 + 0.05 * u, lip: 0.02 + 0.05 * k.rnd(148) } : null;
+  if (t < 0.6) return { height: 0.35 + 0.85 * v, rail: 'none', thick: 0.09 + 0.12 * u, cap };
+  return { height: 0.12 + 0.22 * v, rail: t < 0.76 ? 'pipe' : t < 0.88 ? 'cables' : 'boards', thick: 0.12 + 0.08 * u, cap };
 }
 
 export function rooftop(w: MeshWriter, c: RoofCtx): void {
@@ -46,23 +54,33 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
   const edge = edgeFor(k);
   const [floor, tint] = FLOORS[Math.floor(k.rnd(152) * FLOORS.length)]!;
   w.stream('core').surface(floor, tint, { wear: 1 }).slab(c.foot, c.y);
-  parapet(w, c, c.y, { height: edge.height, thick: 0.14 + 0.1 * k.rnd(153), mat: k.frame, color: k.frameColor, cap: k.rnd(154) < 0.75 ? 0x7c7b70 : undefined });
+  const top = topOf(c, k);
+  const covered = top === 'flat' || top === 'stairs' ? [] : crown(w, c, k, top);
+  rim(w, c, { ...edge, mat: k.frame, color: k.frameColor, worn: edge.cap && edge.cap.lip > 0.2 ? 0.2 : 0.75 }, covered);
   for (let e = 0; e < 4; e++) {
-    if (c.edges[e] !== 'open') continue;
+    if (c.edges[e] !== 'open' || covered.includes(e)) continue;
     if (edge.rail !== 'none') fence(w, c, k, e, edge);
     overhang(w, c, k, e, edge.height);
   }
+  if (covered.length) return alongEdges(w, c, covered);
   if (c.reserved || c.headroom < 4.5) return;
   let margin = 0.45;
   const hedged: number[] = [];
+  const core = top === 'stairs' ? openEdge(c, Math.floor(4 * c.crnd(173))) : -1;
+  let deep = 0;
+  if (core >= 0) {
+    const l = Math.hypot(c.foot[core * 2]! - c.foot[((core + 1) % 4) * 2]!, c.foot[core * 2 + 1]! - c.foot[((core + 1) % 4) * 2 + 1]!);
+    deep = stairCore(w, c, core, (n) => c.crnd(260 + n), 0.35, l - 0.35, { mat: k.infill, color: k.infillColor, trim: shade(k.frameColor, -0.08), paint: k.paint });
+    hedged.push(core);
+  }
   for (let e = 0; e < 4; e++) {
-    if (c.edges[e] !== 'open' || c.frnd(e, 36) > 0.5 * k.grown) continue;
+    if (e === core || c.edges[e] !== 'open' || c.frnd(e, 36) > 0.5 * k.grown) continue;
     hedge(w, c, k, e);
     hedged.push(e);
     margin = 0.95;
   }
   alongEdges(w, c, hedged);
-  let { hx, hz } = centreFrame(w, shrunk(c.foot, margin), c.y, 0);
+  let { hx, hz } = centreFrame(w, insetBy(c.foot, (e) => (e === core ? deep + 0.3 : margin)), c.y, 0);
   if (hx < hz) {
     [hx, hz] = [hz, hx];
     w.rotate('y', Math.PI / 2);
@@ -72,7 +90,8 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
     const [x, z, d] = [-hx + (2 * hx - 1.4) * s, -hz + (2 * hz - 1) * c.rnd(34 + i), 0.7 + 1.5 * c.rnd(38 + i)];
     w.groundDecal(s < 0.4 ? 'moss' : s < 0.7 ? 'puddle' : 'grime', x, z, x + d, z + d * 0.8, 0.01, { seed: s });
   }
-  const plan = roofPlan(c, FAMILIES[k.kind], hx, hz, LEAST);
+  // Nothing tall under the beams of an unfinished storey.
+  const plan = roofPlan(c, FAMILIES[k.kind], hx, hz, LEAST).filter(({ use }) => top !== 'bare' || LOW.includes(use));
   if (plan.length && c.rnd(42) < 0.65 && hx > 1.6 && plan.every(({ use }) => LOW.includes(use))) strungLights(w, hx, hz, c.rnd, k.rnd(166) < 0.6 ? TUNGSTEN : k.rnd(166) < 0.8 ? 0xff9a6a : GROW);
   for (const { use, plot, r } of plan) {
     if (use === 'tank') tank(w, plot, r);

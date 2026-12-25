@@ -91,6 +91,11 @@ export class TextureArray {
     return first;
   }
 
+  /** Pictures for any array are still on their way, second tiers included. */
+  get loading(): boolean {
+    return this.loader.loading;
+  }
+
   dispose(): void {
     this.gpu.destroy();
     this.map.dispose();
@@ -133,6 +138,10 @@ class Loader {
 
   private constructor(device: GPUDevice) {
     this.encoder = new BlockEncoder(device);
+  }
+
+  get loading(): boolean {
+    return this.active > 0 || this.uploading || this.waiting.length > 0;
   }
 
   add(job: Job): Promise<void> {

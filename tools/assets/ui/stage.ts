@@ -82,7 +82,7 @@ export async function faces(): Promise<Still[]> {
       l.y = eyes + 0.35;
       engine.lights.floating.add(l);
     }
-    scene.free.start({ position: new Vector3(0, eyes + 0.02, 1.9), rotation: new Quaternion().setFromEuler(new Euler(-0.03, 0, 0)), fov: scene.free.fov, focus: 1.85 });
+    scene.free.start({ position: new Vector3(0, eyes + 0.02, 1.9), rotation: new Quaternion().setFromEuler(new Euler(-0.03, 0, 0)), fov: scene.free.fov, near: 0.1, focus: 1.85, blur: 0 });
     // The finest model and pictures of a head arrive once somebody looks closely.
     await frames(110, pose);
     out.push([id, await print(await scene.capture(384, 384, 17), [56, 24, 272, 272], 144)]);

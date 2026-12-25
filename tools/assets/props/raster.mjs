@@ -10,6 +10,8 @@ const picture = (file, channels) => {
   return pictures.get(key);
 };
 const wrap = (t) => t - Math.floor(t);
+/** Factor on the stored colour, which is not linear, where only `ao` of the sky reaches. */
+export const dim = (ao) => 0.6 + 0.4 * ao;
 
 /** A square canvas of several tiles. */
 export class Sheet {
@@ -23,7 +25,8 @@ export class Sheet {
 
   /**
    * Render triangles of `parts` (optionally only those in `pick`, a list of first-index offsets) into a tile.
-   * view: { center, right, up, half: [hx, hy] }. Supersampled 4×.
+   * view: { center, right, up, half: [hx, hy] }. Supersampled 4×. A part may carry `ao`, light per vertex that also
+   * darkens its colour, and `through`, its own translucency.
    */
   draw(parts, { center, right, up, half }, x0, y0, w, h, { rough = 0.55, translucency = 0.6 } = {}) {
     const S = 4;
@@ -31,52 +34,69 @@ export class Sheet {
     const depth = new Float32Array(W * H).fill(-Infinity);
     const rgb = new Uint8Array(W * H * 3);
     const nrm = new Float32Array(W * H * 2);
+    const lit = new Float32Array(W * H);
+    const pass = new Float32Array(W * H);
     const dir = [right[1] * up[2] - right[2] * up[1], right[2] * up[0] - right[0] * up[2], right[0] * up[1] - right[1] * up[0]];
-    const dot = (v, i, a) => v[i] * a[0] + v[i + 1] * a[1] + v[i + 2] * a[2];
-    const c = [center[0] * right[0] + center[1] * right[1] + center[2] * right[2], center[0] * up[0] + center[1] * up[1] + center[2] * up[2], center[0] * dir[0] + center[1] * dir[1] + center[2] * dir[2]];
     let [near, far] = [-Infinity, Infinity];
     for (const s of parts) {
-      const m = s.material;
-      const col = picture(m.files.color, 3);
-      const alp = picture(m.files.alpha, 1);
-      const list = s.pick ?? Array.from({ length: s.index.length / 3 }, (_, i) => i * 3);
-      for (const t of list) {
-        const ix = [s.index[t], s.index[t + 1], s.index[t + 2]];
-        const P = ix.map((i) => [((dot(s.position, i * 3, right) - c[0]) / half[0] + 1) * 0.5 * W, (1 - (dot(s.position, i * 3, up) - c[1]) / half[1]) * 0.5 * H, dot(s.position, i * 3, dir) - c[2]]);
-        const area = (P[1][0] - P[0][0]) * (P[2][1] - P[0][1]) - (P[2][0] - P[0][0]) * (P[1][1] - P[0][1]);
-        if (Math.abs(area) < 1e-9) continue;
-        const [xa, xb] = [Math.max(0, Math.floor(Math.min(P[0][0], P[1][0], P[2][0]))), Math.min(W - 1, Math.ceil(Math.max(P[0][0], P[1][0], P[2][0])))];
-        const [ya, yb] = [Math.max(0, Math.floor(Math.min(P[0][1], P[1][1], P[2][1]))), Math.min(H - 1, Math.ceil(Math.max(P[0][1], P[1][1], P[2][1])))];
+      const { position: p, normal: nr, uv: tex, index, ao, pick } = s;
+      const col = picture(s.material.files.color, 3);
+      const alp = picture(s.material.files.alpha, 1);
+      const n = p.length / 3;
+      const [X, Y, Z] = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
+      for (let i = 0; i < n; i++) {
+        const [x, y, z] = [p[i * 3] - center[0], p[i * 3 + 1] - center[1], p[i * 3 + 2] - center[2]];
+        X[i] = ((x * right[0] + y * right[1] + z * right[2]) / half[0] + 1) * 0.5 * W;
+        Y[i] = (1 - (x * up[0] + y * up[1] + z * up[2]) / half[1]) * 0.5 * H;
+        Z[i] = x * dir[0] + y * dir[1] + z * dir[2];
+      }
+      const count = pick ? pick.length : index.length / 3;
+      for (let e = 0; e < count; e++) {
+        const t = pick ? pick[e] : e * 3;
+        const i = index[t];
+        const j = index[t + 1];
+        const k = index[t + 2];
+        const area = (X[j] - X[i]) * (Y[k] - Y[i]) - (X[k] - X[i]) * (Y[j] - Y[i]);
+        if (area < 1e-9 && area > -1e-9) continue;
+        const xa = Math.max(0, Math.floor(Math.min(X[i], X[j], X[k])));
+        const xb = Math.min(W - 1, Math.ceil(Math.max(X[i], X[j], X[k])));
+        const ya = Math.max(0, Math.floor(Math.min(Y[i], Y[j], Y[k])));
+        const yb = Math.min(H - 1, Math.ceil(Math.max(Y[i], Y[j], Y[k])));
         for (let y = ya; y <= yb; y++)
           for (let x = xa; x <= xb; x++) {
-            const [px, py] = [x + 0.5, y + 0.5];
-            const b = ((px - P[0][0]) * (P[2][1] - P[0][1]) - (P[2][0] - P[0][0]) * (py - P[0][1])) / area;
-            const d = ((P[1][0] - P[0][0]) * (py - P[0][1]) - (px - P[0][0]) * (P[1][1] - P[0][1])) / area;
+            const px = x + 0.5 - X[i];
+            const py = y + 0.5 - Y[i];
+            const b = (px * (Y[k] - Y[i]) - (X[k] - X[i]) * py) / area;
+            const d = ((X[j] - X[i]) * py - px * (Y[j] - Y[i])) / area;
             const a = 1 - b - d;
             if (a < 0 || b < 0 || d < 0) continue;
-            const z = a * P[0][2] + b * P[1][2] + d * P[2][2];
+            const z = a * Z[i] + b * Z[j] + d * Z[k];
             const at = y * W + x;
             if (z <= depth[at]) continue;
-            const u = wrap(a * s.uv[ix[0] * 2] + b * s.uv[ix[1] * 2] + d * s.uv[ix[2] * 2]);
-            const v = wrap(a * s.uv[ix[0] * 2 + 1] + b * s.uv[ix[1] * 2 + 1] + d * s.uv[ix[2] * 2 + 1]);
+            const u = wrap(a * tex[i * 2] + b * tex[j * 2] + d * tex[k * 2]);
+            const v = wrap(a * tex[i * 2 + 1] + b * tex[j * 2 + 1] + d * tex[k * 2 + 1]);
             const q = Math.min(TEX - 1, Math.floor(v * TEX)) * TEX + Math.min(TEX - 1, Math.floor(u * TEX));
             if (alp && alp[q] < 110) continue;
             depth[at] = z;
             near = Math.max(near, z);
             far = Math.min(far, z);
-            for (let k = 0; k < 3; k++) rgb[at * 3 + k] = col[q * 3 + k];
-            const n = [0, 1, 2].map((k) => a * s.normal[ix[0] * 3 + k] + b * s.normal[ix[1] * 3 + k] + d * s.normal[ix[2] * 3 + k]);
-            const l = Math.hypot(...n) || 1;
-            const f = (n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2] < 0 ? -1 : 1) / l;
-            nrm[at * 2] = (n[0] * right[0] + n[1] * right[1] + n[2] * right[2]) * f;
-            nrm[at * 2 + 1] = (n[0] * up[0] + n[1] * up[1] + n[2] * up[2]) * f;
+            const light = ao ? a * ao[i] + b * ao[j] + d * ao[k] : 1;
+            for (let c = 0; c < 3; c++) rgb[at * 3 + c] = col[q * 3 + c] * dim(light);
+            const nx = a * nr[i * 3] + b * nr[j * 3] + d * nr[k * 3];
+            const ny = a * nr[i * 3 + 1] + b * nr[j * 3 + 1] + d * nr[k * 3 + 1];
+            const nz = a * nr[i * 3 + 2] + b * nr[j * 3 + 2] + d * nr[k * 3 + 2];
+            const f = (nx * dir[0] + ny * dir[1] + nz * dir[2] < 0 ? -1 : 1) / (Math.hypot(nx, ny, nz) || 1);
+            nrm[at * 2] = (nx * right[0] + ny * right[1] + nz * right[2]) * f;
+            nrm[at * 2 + 1] = (nx * up[0] + ny * up[1] + nz * up[2]) * f;
+            lit[at] = light;
+            pass[at] = s.through ?? translucency;
           }
       }
     }
     const span = Math.max(1e-4, near - far);
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
-        let [hit, nx, ny, ao] = [0, 0, 0, 0];
+        let [hit, nx, ny, ao, through] = [0, 0, 0, 0, 0];
         const sum = [0, 0, 0];
         for (let j = 0; j < S; j++)
           for (let i = 0; i < S; i++) {
@@ -86,7 +106,8 @@ export class Sheet {
             for (let k = 0; k < 3; k++) sum[k] += rgb[at * 3 + k];
             nx += nrm[at * 2];
             ny += nrm[at * 2 + 1];
-            ao += 0.45 + 0.55 * ((depth[at] - far) / span);
+            ao += (0.45 + 0.55 * ((depth[at] - far) / span)) * lit[at];
+            through += pass[at];
           }
         if (!hit) continue;
         const o = (y0 + y) * this.size + x0 + x;
@@ -97,8 +118,40 @@ export class Sheet {
         this.normal[o * 3 + 2] = 255;
         this.arm[o * 3] = Math.round((ao / hit) * 255);
         this.arm[o * 3 + 1] = Math.round(rough * 255);
-        this.arm[o * 3 + 2] = Math.round(translucency * 255);
+        this.arm[o * 3 + 2] = Math.round((through / hit) * 255);
       }
+  }
+
+  /**
+   * Bring out clumps `reach` pixels wide that lie in the light or in the shade, for pictures seen too small for real
+   * shadows between them: colour and occlusion follow the difference from their surroundings.
+   */
+  relief(reach, strength) {
+    const n = this.size;
+    // Mean occlusion of the opaque pixels within r.
+    const mean = (r) => {
+      const sum = new Float64Array((n + 1) * (n + 1) * 2);
+      for (let y = 0; y < n; y++)
+        for (let x = 0; x < n; x++)
+          for (let k = 0; k < 2; k++) {
+            const i = ((y + 1) * (n + 1) + x + 1) * 2 + k;
+            const o = y * n + x;
+            sum[i] = this.alpha[o] * (k ? 1 : this.arm[o * 3]) + sum[i - 2] + sum[i - 2 * (n + 1)] - sum[i - 2 * (n + 1) - 2];
+          }
+      return (x, y) => {
+        const [xa, xb, ya, yb] = [Math.max(0, x - r), Math.min(n, x + r + 1), Math.max(0, y - r), Math.min(n, y + r + 1)];
+        const [s, w] = [0, 1].map((k) => sum[(yb * (n + 1) + xb) * 2 + k] - sum[(yb * (n + 1) + xa) * 2 + k] - sum[(ya * (n + 1) + xb) * 2 + k] + sum[(ya * (n + 1) + xa) * 2 + k]);
+        return s / w;
+      };
+    };
+    const [near, wide] = [mean(Math.round(reach / 4)), mean(reach)];
+    const gain = new Float32Array(n * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (this.alpha[y * n + x]) gain[y * n + x] = Math.min(1.6, Math.max(0.5, (near(x, y) / wide(x, y)) ** strength));
+    for (let i = 0; i < n * n; i++) {
+      if (!gain[i]) continue;
+      for (let k = 0; k < 3; k++) this.color[i * 3 + k] = Math.min(255, this.color[i * 3 + k] * gain[i]);
+      this.arm[i * 3] = Math.min(255, this.arm[i * 3] * gain[i]);
+    }
   }
 
   /** Spread colour, normal and occlusion a few pixels past the opaque edge. */
