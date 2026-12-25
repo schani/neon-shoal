@@ -1,0 +1,88 @@
+/**
+ * node build.mjs <raw models> [names...]   Geometry of the prop library.
+ * Writes public/assets/props/m/<name>.bin, library.json, and <raw>/../layers.json, the work list of textures.mjs.
+ */
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { isCut, KIND, levels, pack, weld } from './lods.mjs';
+import { material } from './materials.mjs';
+import { build as buildCode } from './models.mjs';
+import { place } from './place.mjs';
+import { LIST } from './recipe.mjs';
+import { heap } from './heap.mjs';
+import { tree } from './trees.mjs';
+
+const [, , raw, ...only] = process.argv;
+const out = resolve(import.meta.dirname, '../../../public/assets/props');
+mkdirSync(join(out, 'm'), { recursive: true });
+const cache = join(raw, '../layers.json');
+const state = existsSync(cache) ? JSON.parse(readFileSync(cache, 'utf8')) : { solid: [], cut: [], models: {} };
+
+/** Layer index of a material in its texture array; indices never move once given, so models can be rebuilt one by one. */
+function layerOf(m, e) {
+  if (m.kind === KIND.glass) return 0;
+  const list = m.cut ? state.cut : state.solid;
+  let at = list.findIndex((l) => l.key === m.key);
+  if (at < 0) at = list.push({ key: m.key }) - 1;
+  const l = list[at];
+  Object.assign(l, { files: { ...m.files }, factor: m.factor, metal: m.metal, rough: m.rough, tex: Math.max(l.tex ?? 0, e.tex ?? 512), paint: l.paint || e.paint || 0, lamp: m.lamp ?? l.lamp, leaf: m.kind === KIND.leaf });
+  return at;
+}
+
+const write = (file, data) => {
+  writeFileSync(`${file}.tmp`, data);
+  renameSync(`${file}.tmp`, file);
+};
+
+for (const e of LIST) {
+  if (only.length && !only.includes(e.name)) continue;
+  const t0 = performance.now();
+  if (e.tree) {
+    save(e, tree(raw, e, layerOf), t0);
+    continue;
+  }
+  let parts;
+  if (e.source === 'code') parts = buildCode(e.name);
+  else {
+    const g = place(raw, e);
+    if (e.heap) parts = heap(g, e);
+    else parts = g.parts;
+    parts = parts.map((s) => ({ ...s, material: material(raw, e.source, g.materials[s.material], e.leaf) }));
+  }
+  const streams = { solid: [], cut: [] };
+  for (const s of parts) {
+    const m = s.material;
+    streams[isCut(m.kind) ? 'cut' : 'solid'].push({ ...s, layer: layerOf(m, e), kind: m.kind, bend: m.kind === KIND.leaf ? bend(s, parts) : undefined });
+  }
+  const budget = e.tris ?? 6000;
+  const total = parts.reduce((s, q) => s + q.index.length / 3, 0);
+  const packed = {};
+  for (const [k, list] of Object.entries(streams)) {
+    if (!list.length) continue;
+    const share = list.reduce((s, q) => s + q.index.length / 3, 0) / total;
+    packed[k] = levels(weld(list), Math.max(60, Math.round(budget * share)), { foliage: k === 'cut' && list.some((q) => q.kind === KIND.leaf), last: e.source.startsWith('modular') ? 90 : 140 });
+  }
+  save(e, packed, t0);
+}
+for (const n of Object.keys(state.models)) if (!LIST.some((e) => e.name === n)) delete state.models[n];
+write(cache, JSON.stringify(state, null, 1));
+
+function save(e, streams, t0) {
+  const { data, info } = pack(streams);
+  write(join(out, 'm', `${e.name}.bin`), data);
+  state.models[e.name] = info;
+  const tris = Object.entries(info.meshes).map(([k, m]) => `${k} ${m.lods.map((l) => `${l.count / 3}@${(l.error * 1000).toFixed(1)}`).join(' ')}`);
+  console.log(e.name.padEnd(24), `${(data.length / 1024).toFixed(0)}K`.padStart(6), tris.join(' | '), `${((performance.now() - t0) / 1000).toFixed(1)}s`);
+}
+
+/** Wind: 0 at the root, 1 at the outermost leaves. */
+function bend(s, parts) {
+  let [lo, hi] = [Infinity, -Infinity];
+  for (const q of parts)
+    for (let i = 1; i < q.position.length; i += 3) {
+      lo = Math.min(lo, q.position[i]);
+      hi = Math.max(hi, q.position[i]);
+    }
+  const h = Math.max(0.2, hi - lo);
+  return Float32Array.from({ length: s.position.length / 3 }, (_, i) => Math.min(1, Math.max(0, (s.position[i * 3 + 1] - lo) / h) * 0.7 + (Math.hypot(s.position[i * 3], s.position[i * 3 + 2]) / h) * 0.6));
+}
