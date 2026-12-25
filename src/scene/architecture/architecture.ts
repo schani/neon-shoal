@@ -29,8 +29,9 @@ import {
   WALL_INSET,
   walls,
 } from '../../model';
-import type { EdgeKind, RoomCtx, WallCtx } from './context';
+import type { Beside, EdgeKind, RoomCtx, WallCtx } from './context';
 import { buildingOf } from './parts/common/variety';
+import { runOf } from './plan/run';
 import { Ground } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
 
@@ -176,6 +177,7 @@ export class Architecture {
       mix(town.below(n, level) + 2);
       mix(town.top(n) > level ? 1 : 0);
       mix(this.opposite(cell, k, level) * 2);
+      for (const b of this.beside(cell, k, level)) mix(b ? b.opposite * 4096 + b.from * 64 + b.to * 2 + (b.walkOut ? 1 : 0) : 0);
     }
     const { id, from, to } = buildingOf(town, cell, level);
     for (const v of [id, from, to]) mix(v);
@@ -256,6 +258,7 @@ export class Architecture {
         w: wall.width,
         h: wall.y1 - wall.y0,
         opposite: this.opposite(cell, wall.edge, level),
+        beside: this.beside(cell, wall.edge, level),
         ml: -side(lk),
         mr: side(rk),
         door: wall.walkOut && landing === 0,
@@ -377,6 +380,23 @@ export class Architecture {
       under,
       grounded: level - under <= 1 && town.has(cell, 0),
     };
+  }
+
+  /** What continues the wall on edge k to the left and right. */
+  private beside(cell: number, k: number, level: number): readonly [Beside | null, Beside | null] {
+    const { town } = this;
+    if (level === 0) return [null, null];
+    const { walls } = runOf(town.grid, cell, k);
+    const i = walls.findIndex((s) => s.cell === cell && s.edge === k);
+    const at = (j: number): Beside | null => {
+      const s = walls[j];
+      if (!s || town.get(s.cell, level) !== town.get(cell, level)) return null;
+      const out = town.neighbor(s.cell, s.edge);
+      if (town.has(out, level)) return null;
+      const { from, to } = buildingOf(town, s.cell, level);
+      return { opposite: this.opposite(s.cell, s.edge, level), walkOut: town.below(out, level) === level - 1, from, to };
+    };
+    return [at(i - 1), at(i + 1)];
   }
 
   /** Free distance in front of a wall until another room at this level blocks the view. */

@@ -37,6 +37,15 @@ export interface RoomCtx {
   grounded: boolean;
 }
 
+/** The wall that continues another one in the next cell, of the same building. */
+export interface Beside {
+  opposite: number;
+  walkOut: boolean;
+  /** Lowest and highest storey of the building there. */
+  from: number;
+  to: number;
+}
+
 /** One exposed wall. The writer's frame is already set to it: x 0..w, y 0..h, z out. */
 export interface WallCtx extends RoomCtx {
   wall: Wall;
@@ -44,6 +53,8 @@ export interface WallCtx extends RoomCtx {
   h: number;
   /** Clear distance to the wall opposite at this level, in coarse steps up to 40 m. */
   opposite: number;
+  /** The same building going on beyond the left and right end, or null. */
+  beside: readonly [Beside | null, Beside | null];
   /** Mitre: at depth z the wall runs from x = -ml * z to x = w + mr * z. Positive at convex corners. */
   ml: number;
   mr: number;

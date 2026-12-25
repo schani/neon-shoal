@@ -114,6 +114,9 @@ function kindsOf(grid: Grid, n: number): Uint8Array {
   return kinds;
 }
 
+/** Cell whose building a cell joins when it has the same colour: itself, or a neighbour. Never changes. */
+export const leadOf = (grid: Grid, cell: number): number => lotsOf(grid).lead[cell]!;
+
 /** The first room of this colour under a room, without a gap or another colour between. */
 function footOf(town: Town, cell: number, level: number): number {
   const room = town.get(cell, level);
@@ -128,8 +131,8 @@ export function buildingOf(town: Town, cell: number, level: number): Building {
   const from = footOf(town, cell, level);
   let to = level;
   while (level > 0 && town.get(cell, to + 1) === room) to++;
-  const lead = lotsOf(grid).lead[cell]!;
-  const home = town.get(lead, from) === room ? lead : cell;
+  // Whether or not the lead stands yet, so that a house next door changes nothing here.
+  const home = leadOf(grid, cell);
   const rnd = (salt: number): number => hash(home, room, salt, 88);
   return { id: home * 64 + room, from, to, family: (n) => kindsOf(grid, n)[home]!, rnd, aspects: aspectsOf(grid, cell, home, rnd) };
 }
@@ -155,15 +158,15 @@ function aspectsOf(grid: Grid, cell: number, home: number, rnd: (salt: number) =
   }) as [Aspect, Aspect, Aspect, Aspect];
 }
 
-/** The zone a storey lies in: a base, runs of 1 to 6 storeys, a top. */
-export function zoneOf(b: Building, level: number): Zone {
+/** The zone a storey lies in: a base, runs of 1 to 6 storeys, a top. Building higher moves the top and nothing else. */
+export function zoneOf(b: Pick<Building, 'from' | 'to' | 'rnd'>, level: number): Zone {
   const tall = b.to - b.from + 1;
-  const foot = b.from + (tall > 5 && b.rnd(20) < 0.35 ? 1 : 0);
-  const crown = tall < 3 ? b.to + 1 : b.to - (tall > 6 ? Math.floor(b.rnd(21) * 2.6) : 0);
-  if (level <= foot) return { kind: 'base', index: 0, from: b.from, to: foot };
+  const foot = b.from + (b.rnd(20) < 0.35 ? 1 : 0);
+  const crown = tall < 3 ? b.to + 1 : b.to - (tall > 4 && b.rnd(21) < 0.4 ? 1 : 0);
   if (level >= crown) return { kind: 'top', index: 9, from: crown, to: b.to };
+  if (level <= foot) return { kind: 'base', index: 0, from: b.from, to: Math.min(foot, crown - 1) };
   for (let index = 1, from = foot + 1; ; index++) {
-    const to = from + Math.floor(b.rnd(21 + index) * Math.min(6, Math.max(2, tall * 0.45)));
+    const to = from + Math.floor(b.rnd(60 + index) ** 1.4 * 6);
     if (level <= to) return { kind: 'middle', index, from, to: Math.min(to, crown - 1) };
     from = to + 1;
   }
