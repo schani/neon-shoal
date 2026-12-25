@@ -4,7 +4,7 @@ import type { RoofCtx } from '../../context';
 import { alongEdges, centreFrame, dryingLines, edgeOut, insetBy, leftovers, onPlot, openEdge, rim, type RimLook, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, stairCore, strungLights, tank, TUNGSTEN } from '../common';
 import { coatOf, rootsOf } from './cover';
 import { bed } from './facade';
-import { glazing } from './glass';
+import { GLOW, glazing, within } from './glass';
 import { concrete, DARK, drumTint, GROW, type Kind, lampOf, type Look, lookFor, PLAIN, rust } from './look';
 import { crown, topOf } from './tops';
 import { bush, cascade, creeper, green, hedgeRow, overgrow, tree, vineCurtain } from './plants';
@@ -190,23 +190,24 @@ function glasshouse(w: MeshWriter, k: Look, hx: number, hz: number, r: Rnd): voi
   const vent = r(45) < 0.45;
   const pane = 0.45 + 0.4 * r(46);
   const q = (n: number) => (i: number) => r(200 + n * 60 + (i % 60));
-  const broken = 0.05 + 0.25 * r(47);
+  const broken = 0.03 + 0.45 * r(47) ** 2;
+  const sort = r(36);
   if (r(48) < 0.5) concrete(w.stream('core'), k);
   else w.stream('core').surface(Mat.brick, 0x8f7568, { wear: 0.9 });
   w.box(-a, 0, -b, a, base, b, 'bt');
   for (const side of [0, 1]) {
     w.push().rotate('y', side * Math.PI);
     w.push().translate(0, 0, b);
-    glazing(w, -a, base, a, eave, { lamp, rnd: q(side), broken, pane });
+    glazing(w, -a, base, a, eave, { lamp, rnd: q(side), broken, pane, sort });
     w.pop();
     // Slope, up to the lantern.
     w.push().translate(0, eave, b).rotate('x', -lean);
-    glazing(w, -a, 0, a, up - (vent ? 0.42 : 0), { lamp, rnd: q(2 + side), broken: broken * 1.3, shine: false, pane });
+    glazing(w, -a, 0, a, up - (vent ? 0.42 : 0), { lamp, rnd: q(2 + side), broken: broken * 1.3, shine: false, pane, sort });
     w.pop();
     // Gable end.
     w.push().translate(a, 0, 0).rotate('y', Math.PI / 2);
-    glazing(w, -b, base, b, eave, { lamp, rnd: q(4 + side), broken, shine: false, pane });
-    gable(w, b, eave, pitch);
+    glazing(w, -b, base, b, eave, { lamp, rnd: q(4 + side), broken, shine: false, pane, sort });
+    gable(w, b, eave, pitch, sort);
     w.pop().pop();
   }
   const top = eave + b * pitch;
@@ -217,14 +218,14 @@ function glasshouse(w: MeshWriter, k: Look, hx: number, hz: number, r: Rnd): voi
     for (const q of [-1, 1]) w.quad([-q * (a + 0.08), top, q * 0.46], [q * (a + 0.08), top, q * 0.46], [q * (a + 0.08), top + 0.2, 0], [-q * (a + 0.08), top + 0.2, 0]);
   } else rust(w.stream('detail')).box(-a - 0.03, top - 0.04, -0.05, a + 0.03, top + 0.05, 0.05, '');
   rust(w.stream('detail')).box(-a - 0.04, eave - 0.05, -b - 0.05, a + 0.04, eave + 0.04, b + 0.05, 'tb');
-  if (lamp !== null) w.light('point', 0, eave + 0.3, 0, { color: lamp, power: 520, w: 1.2 });
+  if (lamp !== null) within(w, eave + 0.3, lamp, 70);
   if (r(37) < 0.5) w.prop('barrel_plastic', a + 0.02, 0, b + 0.05, { yaw: s * 9, seed: s, tint: drumTint(s) });
   if (r(49) < 0.4) w.anchor('steam', 0, top + 0.3, 0, 0.8, 0xdfe6ea);
 }
 
 /** Glass triangle over a gable wall. */
-function gable(w: MeshWriter, b: number, y: number, pitch: number): void {
-  w.stream('core').surface(Mat.glasshouse, 0x3c443c, { wear: 1 });
+function gable(w: MeshWriter, b: number, y: number, pitch: number, sort: number): void {
+  w.stream('core').surface(Mat.glasshouse, DARK, { wear: 1, seed: sort });
   const i = w.vertex(-b, y, 0, 0, 0, 1, 0, 0);
   w.vertex(b, y, 0, 0, 0, 1, b * 2, 0);
   w.vertex(0, y + b * pitch, 0, 0, 0, 1, b, b * pitch);
@@ -241,7 +242,7 @@ function leanTo(w: MeshWriter, k: Look, a: number, hz: number, r: Rnd): void {
   const s = r(35);
   const lamp = s < 0.8 ? lampOf(k, r(34)) : null;
   const pane = 0.45 + 0.4 * r(46);
-  const look = { lamp, broken: 0.06 + 0.2 * r(47), pane };
+  const look = { lamp, broken: 0.04 + 0.4 * r(47) ** 2, pane, sort: r(36) };
   w.stream('core').surface(k.infill, k.infillColor, { wear: 0.9 }).box(-a, 0, -b - 0.15, a, back + 0.1, -b, 'b').box(-a, 0, -b, a, base, b, 'bkt');
   w.push().translate(0, 0, b);
   glazing(w, -a, base, a, eave, { ...look, rnd: (i) => r(200 + (i % 60)) });
@@ -252,7 +253,7 @@ function leanTo(w: MeshWriter, k: Look, a: number, hz: number, r: Rnd): void {
   for (const side of [-1, 1]) {
     w.push().translate(side * a, 0, 0).rotate('y', (side * Math.PI) / 2);
     glazing(w, -b, base, b, eave, { ...look, rnd: (i) => r(320 + (i % 60) + side), shine: false });
-    w.stream('core').surface(Mat.glasshouse, DARK, { wear: 1 });
+    w.stream('core').surface(Mat.glasshouse, DARK, { wear: 1, seed: look.sort });
     w.tri(w.vertex(-b, eave, 0, 0, 0, 1, 0, 0), w.vertex(b, eave, 0, 0, 0, 1, b * 2, 0), w.vertex(side > 0 ? b : -b, back, 0, 0, 0, 1, side > 0 ? b * 2 : 0, back - eave));
     w.pop();
   }
@@ -317,7 +318,7 @@ function tunnel(w: MeshWriter, k: Look, a: number, hz: number, r: Rnd): void {
       // Slack between the hoops, inside and out.
       for (const [u, v, f] of [[x0, m, 0], [m, x1, 1]] as const) {
         const [ya, za, yb, zb, yc, zc, yd, zd] = f ? [p0, q0, y0, z0, y1, z1, p1, q1] : [y0, z0, p0, q0, p1, q1, y1, z1];
-        if (lamp !== null) w.surface(Mat.glasshouse, lamp, { wear: 1, seed: s, glow: 0.9 });
+        if (lamp !== null) w.surface(Mat.glasshouse, lamp, { wear: 1, seed: 0.75 + 0.24 * r(36), glow: GLOW });
         w.quad([v, yb, zb], [u, ya, za], [u, yd, zd], [v, yc, zc], lamp === null ? undefined : [(2 * i + f + 1) * 0.62, j * 0.575, (2 * i + f) * 0.62, (j + 1) * 0.575]);
         if (lamp === null) w.quad([u, ya - 0.01, za], [v, yb - 0.01, zb], [v, yc - 0.01, zc], [u, yd - 0.01, zd]);
       }
@@ -325,7 +326,7 @@ function tunnel(w: MeshWriter, k: Look, a: number, hz: number, r: Rnd): void {
   }
   bed(w, -a + 0.1, 0, -b * 0.75, 2 * a - 0.3, b * 0.55, 0.3, r(43), k.grown, r(49) < 0.5);
   hedgeRow(w, -a + 0.1, a - 0.2, 0.05, b * 0.45, r(44), 1);
-  if (lamp !== null) w.light('point', 0, tall + 0.35, 0, { color: lamp, power: 380, w: 1.2 });
+  if (lamp !== null) within(w, tall + 0.35, lamp, 55);
 }
 
 /** Trees in a kerbed bed, or in what is left of a light well. */
@@ -343,7 +344,7 @@ function grove(w: MeshWriter, k: Look, hx: number, hz: number, r: Rnd, headroom:
     // A lamp among the ferns, turned up into the leaves.
     const [x, z, color] = [a * (r(46) - 0.5), (b - 0.3) * (r(47) < 0.5 ? -1 : 1), r(48) < 0.55 ? TUNGSTEN : lampOf(k, r(49))];
     w.surface(Mat.neon, color, { glow: 0.45 }).cylinder(x, high - 0.1, z, high + 0.12, 0.05, 0.05, 7, 'both');
-    w.light('point', x, high + 0.35, z, { color, power: 150, w: 0.1 });
+    w.light('point', x, high + 0.35, z, { color, power: 60, w: 0.1 });
   }
   if (r(44) < 0.35 && hz > b + 0.4) w.prop('bench_street', 0, 0, b + 0.35, { seed: s, wear: 1, scale: 0.8 });
 }
@@ -411,7 +412,7 @@ function pergola(w: MeshWriter, k: Look, a: number, b: number, r: Rnd): void {
   if (s > 0.55) {
     const color = pick([0xffd9a8, 0xff9a7a, 0xffb0e0] as const, r(31));
     for (let i = 0; i < 2; i++) w.prop(r(32) < 0.5 ? 'lantern_paper' : 'lantern_paper_long', a * (i - 0.5), y, b * (r(20 + i) - 0.5), { seed: r(22 + i), tint: color, glow: 1 });
-    w.light('point', 0, y - 0.4, 0, { color, power: 90, w: 0.4 });
+    w.light('point', 0, y - 0.4, 0, { color, power: 45, w: 0.4 });
   } else if (s < 0.35) {
     w.stream('detail').surface(Mat.neon, PLAIN, { glow: 0.42 }).cylinder(0, y - 0.22, 0, y - 0.1, 0.05, 0.05, 7, 'both');
     w.light('point', 0, y - 0.3, 0, { color: PLAIN, power: 45, w: 0.1 });
