@@ -140,7 +140,7 @@ function boards(w: MeshWriter, c: WallCtx, h: Front, r: (k: number) => number, n
   const color = signColor(c, r(20));
   if (r(21) < (open ? 0.92 : 0.6)) wallSign(w, 'wide', r(22), m + (r(23) - 0.5) * 0.3, HEAD + 0.08, 0.5, width * (0.75 + 0.25 * r(24)), color, open && r(25) < 0.85 ? 0.42 : 0, 0.05);
   if (narrow || !open) return;
-  if (r(26) < 0.42) canvasAwning(w, h.x0 - 0.12, h.x1 + 0.12, HEAD + 0.04, 0.85, 0.32, mixColor([0x3f5f58, 0x6b3d33, 0x5a5648, 0x37495e][Math.floor(r(27) * 4)]!, 0x7a766c, 0.25), 0.9);
+  if (r(26) < 0.42) canvasAwning(w, h.x0 - 0.12, h.x1 + 0.12, HEAD + 0.06, 0.8, 0.2, mixColor([0x3f5f58, 0x6b3d33, 0x5a5648, 0x37495e][Math.floor(r(27) * 4)]!, 0x7a766c, 0.25), 0.9);
 }
 
 type Shop = (w: MeshWriter, c: WallCtx, h: Front, f: Family, r: (k: number) => number) => void;
@@ -158,7 +158,7 @@ function roller(w: MeshWriter, h: Hole, gap: number, color: number, r: (k: numbe
 /** Night light from an open shop falling into the street. */
 const spill = (w: MeshWriter, h: Hole, color: number, glow: number, share: number): void => face(w, h.x0, Math.max(0.4, h.y0), h.x1, h.y1, 0.02, color, glow, share, { shadow: 0.7, range: 9 });
 
-const TINS = [0x8c3a2c, 0xb59a5a, 0x46604c, 0x9d978a, 0x35506a, 0xa8602f, 0xc4beb0] as const;
+const TINS = [0x6b3a30, 0x8f7f58, 0x4a574a, 0x8b867a, 0x3f4d5a, 0x7a5a42, 0x9d978a, 0x57504a] as const;
 
 const SHOPS: Record<Trade, Shop> = {
   /** Stairs to the flats: mailboxes, meters, a bare tube, a steel gate that never shuts. */
@@ -201,7 +201,7 @@ const SHOPS: Record<Trade, Shop> = {
     const [a, b] = door === h.x0 ? [h.x0 + 0.8, h.x1] : [h.x0, h.x1 - 0.8];
     w.stream('core').surface(Mat.mosaic, mixColor(f.paint, 0x7a766a, 0.3), { wear: 0.8 }).box(a, 0, -0.62, b, 0.92, -0.22, 'kb');
     w.surface(Mat.steel, 0xffffff, { wear: 0.6 }).box(a - 0.02, 0.92, -0.66, b, 0.97, 0.14, 'k');
-    glazing(w, { x0: a, x1: b, y0: 0.97, y1: 1.62 }, -0.6, { frame: 0x8a8d88, seed: r(8), glow: 0.1, mat: Mat.glassFrosted, wear: 0.8 });
+    glazing(w, { x0: a, x1: b, y0: 0.97, y1: 1.36 }, -0.6, { frame: 0x8a8d88, seed: r(8), glow: 0.015, mat: Mat.glassFrosted, wear: 0.8 });
     w.prop('wok_burner', a + 0.5, 0, -1.3, { seed: r(9) }).prop('steamer', a + 0.95, 0.97, -0.4, { yaw: r(10) }).prop('pot_brass', b - 0.3, 0.97, -0.42);
     for (let i = 0, x = a + 0.3; x < b - 0.1; i++, x += 0.52 + r(230 + i) * 0.1) {
       w.prop(r(11) < 0.5 ? 'stool_metal' : 'stool_plastic', x, 0, 0.5 + r(240 + i) * 0.12, { yaw: r(250 + i) * 6, tint: 0xb05a48 });

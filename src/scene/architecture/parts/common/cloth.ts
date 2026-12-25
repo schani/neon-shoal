@@ -96,8 +96,8 @@ export function canvasAwning(w: MeshWriter, x0: number, x1: number, y: number, r
     w.quad([x0, ya - 0.012, za], [x1, ya - 0.012, za], [x1, yb - 0.012, zb], [x0, yb - 0.012, zb]);
     w.quad([x0, y - drop - 0.06, za], [x0, y - drop - 0.06, zb], [x0, yb, zb], [x0, ya, za]).quad([x1, y - drop - 0.06, zb], [x1, y - drop - 0.06, za], [x1, ya, za], [x1, yb, zb]);
   }
-  cloth(w, x0, x1, y - drop, 0.2, 0.02 + reach, { folds: (x1 - x0) * 1.3, depth: 0.012, rows: 1 });
+  cloth(w, x0, x1, y - drop, 0.16, 0.02 + reach, { folds: (x1 - x0) * 1.3, depth: 0.012, rows: 1 });
   w.stream('detail').surface(Mat.galvanised, 0xffffff, { wear: 0.7 });
   w.tube([[x0 - 0.02, y - drop, 0.02 + reach], [x1 + 0.02, y - drop, 0.02 + reach]], 0.014, 5);
-  for (const x of [x0 + 0.04, x1 - 0.04]) w.tube([[x, y - drop - 0.32, 0], [x, y - drop, reach]], 0.012, 4);
+  for (const x of [x0 + 0.04, x1 - 0.04]) w.tube([[x, y - drop - 0.14, 0], [x, y - drop - 0.01, reach]], 0.012, 4);
 }
