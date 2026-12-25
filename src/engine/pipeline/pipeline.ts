@@ -81,7 +81,7 @@ export class Pipeline {
     private level: Quality,
   ) {
     this.governor = new Governor(FEATURES[level]);
-    this.ctx = { renderer, scene, fog, exposure: this.exposure, film: this.film, autofocus: this.autofocus.inverse };
+    this.ctx = { renderer, scene, fog, lamps, exposure: this.exposure, film: this.film, autofocus: this.autofocus.inverse };
     this.shadows = new CityShadows(renderer, scene, sun);
     this.frame = new Frame(this.ctx);
     this.autofocus.watch(this.frame.depthMap, this.frame.motionMap);

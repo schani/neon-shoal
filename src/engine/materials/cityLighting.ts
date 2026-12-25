@@ -4,7 +4,7 @@ import type { RadianceVolume } from '../gi/radianceVolume';
 import type { Body } from '../lights/lights';
 import { G } from '../globals';
 import type { N } from '../nodes';
-import { ambientOcclusion as screenOcclusion, lampContact, lampNoise, mirrored } from '../pipeline/screenLight';
+import { ambientOcclusion as screenOcclusion, deferLamps, mirrored } from '../pipeline/screenLight';
 
 /** Per-pixel surface properties, as shader variables. World-space normal. */
 export interface SurfaceVars {
@@ -32,7 +32,7 @@ export class CityLighting extends LightingModel {
     private readonly s: SurfaceVars,
     private readonly gi: RadianceVolume,
     /** For skin, cloth and hair. */
-    private readonly flesh?: Omit<Body, 'tint'>,
+    private readonly living?: Body,
   ) {
     super();
   }
@@ -90,10 +90,12 @@ export class CityLighting extends LightingModel {
     const gain: N = base.mul(2.7552).add(0.6903);
     const open: N = ao.mul(lift).add(drop).mul(ao).add(gain).mul(ao).max(ao);
     const bolt: N = vec3(0.72, 0.84, 1).mul(G.flash).mul(n.dot(vec3(0.35, 0.86, 0.36)).mul(0.5).add(0.5)).mul(2.5);
-    const lamps = this.gi.lamps.shade({ position: positionWorld, normal: n, view: v, rough: s.rough, f0: s.f0, soft: s.soft, open: s.ao.mul(s.ao).mul(near.sqrt()), mirror: mirrored.mul(sharp).oneMinus(), noise: lampNoise(), ...(this.flesh && { body: { ...this.flesh, tint: s.albedo } }) });
-    const touch: N = lampContact(n, lamps.key, lamps.share);
-    reflectedLight!.directDiffuse.addAssign(lamps.diffuse.mul(touch).add(s.albedo.sqrt().mul(lamps.through)).mul(base).mul(s.f0.oneMinus()));
-    reflectedLight!.directSpecular.addAssign(lamps.specular.mul(touch));
+    const mirror: N = mirrored.mul(sharp).oneMinus();
+    if (!deferLamps(builder, { ...s, mirror }, this.living)) {
+      const lamps = this.gi.lamps.shade({ position: positionWorld, normal: n, view: v, rough: s.rough, f0: s.f0, soft: s.soft, open: s.ao.mul(s.ao).mul(near.sqrt()), mirror });
+      reflectedLight!.directDiffuse.addAssign(lamps.diffuse.add(s.albedo.sqrt().mul(lamps.through)).mul(base).mul(s.f0.oneMinus()));
+      reflectedLight!.directSpecular.addAssign(lamps.specular);
+    }
     reflectedLight!.indirectDiffuse.addAssign(bounced.add(bolt).mul(base).mul(open).mul(spec.oneMinus().clamp()));
     reflectedLight!.indirectSpecular.addAssign(glossy.add(bolt.mul(sharp).mul(0.3)).mul(spec).mul(specAo));
   }

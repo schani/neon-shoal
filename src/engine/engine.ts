@@ -48,6 +48,7 @@ const WANTED_LIMITS = [
   ['maxSampledTexturesPerShaderStage', 32],
   ['maxSamplersPerShaderStage', 16],
   ['maxStorageBuffersPerShaderStage', 10],
+  ['maxColorAttachmentBytesPerSample', 64],
 ] as const;
 
 /** Part ids beyond the town's own, for animated geometry that is not a room. The first one is the room count. */

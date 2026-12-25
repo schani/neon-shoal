@@ -1,9 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import type { Town } from '../../../../model';
+import { hash, type Town } from '../../../../model';
 import type { WallCtx } from '../../context';
 import type { Slice } from '../../plan';
 import { doorLight } from '../common/doorLights';
-import { type Design, late, refit, screened, type Storey, wallRnd } from './design';
+import { type Design, refit, screened, type Shift, shiftOf, staffed, type Storey } from './design';
 import { isCore, type Tower, tower } from './form';
 import { body, dark, lit, type Look, lookFor, metal, officeSeed, plane, white } from './look';
 import { type End, type Panel, panelAt, rail, skin } from './outline';
@@ -22,7 +22,8 @@ export interface Front {
   h: number;
   /** The stairs run behind this wall. */
   core: boolean;
-  /** People still work behind it at night. */
+  shift: Shift;
+  /** The whole floor is at work at night, or being cleaned. */
   late: boolean;
   /** How far the sills of this storey have moved since it was built. */
   lift: number;
@@ -83,11 +84,11 @@ export function front(c: WallCtx): Front {
     return isCore(e.cell, o, beyond) !== core || screened(d, e.cell, o.aspects[beyond] ?? 'side', level);
   };
   const [endL, endR] = [breaks(p.left, false), breaks(p.right, true)];
-  const busy = late(d, level);
+  const shift = shiftOf(d, level);
   const drafted = planned(c, p, RULES[d.scheme], flows(level + 1), flows(level - 1));
   const runs = (e: End, end: boolean) => !end && !!drafted.rule.across && e.kind === 'straight' && !e.cut;
   return {
-    c, t, d, s: d.storeys[t.under]!, k: lookFor(d, cell, level), p, h: c.h, core, late: busy === 1 || (busy > 0 && wallRnd(cell, edge, 704, level) < 0.5), lift: refit(d, level), up: t.above > 0 && same(level + 1), down: t.under > 0 && same(level - 1), endL, endR,
+    c, t, d, s: d.storeys[t.under]!, k: lookFor(d, cell, level), p, h: c.h, core, shift, late: staffed(shift), lift: refit(d, level), up: t.above > 0 && same(level + 1), down: t.under > 0 && same(level - 1), endL, endR,
     drafted, rhythm: rhythmOf(drafted.rule), openL: runs(p.left, endL), openR: runs(p.right, endR),
   };
 }
@@ -95,12 +96,17 @@ export function front(c: WallCtx): Front {
 /** Modules of about `size` metres between two points. */
 export const modules = (a: number, b: number, size: number): number => Math.max(1, Math.round((b - a) / size));
 
+const LIT: Record<Shift, number> = { office: 0.94, cleaners: 0.72, desks: 0.56, works: 0.25, dark: 0.04 };
+/** Does a light burn behind opening i of this wall at night? */
+export const burns = ({ c, shift }: Front, i: number): boolean => hash(c.cell * 4 + c.wall.edge, c.level, i, 708) < LIT[shift];
+const POWER: Record<Shift, number> = { office: 1, cleaners: 0.05, desks: 0, works: 0, dark: 0 };
+
 /** Curtain wall with offices behind. Whole 1.5 m modules are stretched to fit, so its mullions fall behind the ribs. */
-export function glazing(w: MeshWriter, f: Front, x0: number, y0: number, x1: number, y1: number, z: number, n = modules(x0, x1, 1.5), low = 0.62, color = f.k.glass): void {
+export function glazing(w: MeshWriter, f: Front, x0: number, y0: number, x1: number, y1: number, z: number, n = modules(x0, x1, 1.5), low = 0.62, color = f.k.glass, on = true): void {
   const { c, k } = f;
   const u = Math.floor(c.frnd(c.wall.edge, 90) * 5) * 1.5 + Math.round(x0 / 1.5) * 1.5;
   const v = c.level * 3.4;
-  w.surface(Mat.glass, color, { seed: officeSeed(f.d), wear: 0.25, glow: f.late ? 1 : 0 }).rect(x0, y0, x1, y1, z, [u, v + low, u + n * 1.5, v + 3.39]);
+  w.surface(Mat.glass, color, { seed: officeSeed(f.d), wear: 0.25, glow: on ? POWER[f.shift] : 0 }).rect(x0, y0, x1, y1, z, [u, v + low, u + n * 1.5, v + 3.39]);
   frames(w, k, x0, y0, x1, y1, z, n);
 }
 
