@@ -192,11 +192,12 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
   const back = 1 + BACKS.findIndex((p) => on.includes(p));
   const head = 1 + HEADS.findIndex((p) => on.includes(p));
   const garment = coated ? (on.includes('clearHood') ? 90 : 60) + (look.long * 2 + (hood ? 1 : 0)) * 4 + (hood && look.long === 2 ? 0 : look.form) : avatar.role === 'suit' ? (avatar.sex === 'm' ? 58 : 59) : 100 + look.avatar * 3 + (top % 3);
-  // Something seldom seen, a sweatshirt with its hood up, or a loud colour overhead or all over.
+  // Something seldom seen, a sweatshirt with its hood up, or a loud colour overhead, all over or in hand.
   const rare = 1 + RARE.findIndex((p) => on.includes(p));
-  const loud = coated ? c.coat.rgb : on.includes('canopy') ? c.gear.rgb : null;
+  const garish = (rgb: RGB): boolean => Math.max(...rgb) > Math.max(0.1, 2.5 * Math.min(...rgb));
+  const loud = coated && garish(c.coat.rgb) ? 17 + shade(c.coat) : (on.includes('canopy') || on.some((p) => HANGING.has(p))) && garish(c.gear.rgb) ? 5 + shade({ rgb: c.gear.rgb }) : 0;
   return {
-    mark: rare || (avatar.role === 'hooded' && !coated ? 4 : loud && Math.max(...loud) > Math.max(0.1, 2.5 * Math.min(...loud)) ? 5 + shade({ rgb: loud }) + (coated ? 12 : 0) : 0),
+    mark: rare || (avatar.role === 'hooded' && !coated ? 4 : loud),
     body: 1 + look.avatar,
     tone: top,
     face: 1 + (((look.avatar * 4 + (coated ? 1 + look.long : 0)) * 16 + top) * 4 + (head === 1 || head === 2 ? head : 0)) * 3 + (shade(c.lower, avatar.tones[1]!) % 3),

@@ -50,9 +50,9 @@ export class WeatherFx {
     this.lightning.update();
   }
 
-  /** Particle burst at a world position, `delay` seconds from now. */
-  burst(kind: BurstKind, x: number, y: number, z: number, color: number, delay = 0): void {
-    this.bursts.emit(kind, x, y, z, color, delay);
+  /** Particle burst at a world position, `delay` seconds from now. Smoke is breathed out towards `yaw`. */
+  burst(kind: BurstKind, x: number, y: number, z: number, color: number, delay = 0, yaw = 0): void {
+    this.bursts.emit(kind, x, y, z, color, delay, yaw);
   }
 
   /** Tubes and rubble coming down. */

@@ -61,7 +61,7 @@ for (const e of LIST) {
   for (const [k, list] of Object.entries(streams)) {
     if (!list.length) continue;
     const share = list.reduce((s, q) => s + q.index.length / 3, 0) / total;
-    packed[k] = levels(weld(list), Math.max(60, Math.round(budget * share)), { foliage: k === 'cut' && list.some((q) => q.kind === KIND.leaf), last: e.source.startsWith('modular') ? 90 : 140 });
+    packed[k] = levels(weld(list), Math.max(60, Math.round(budget * share)), { foliage: k === 'cut' && list.some((q) => q.kind === KIND.leaf), last: e.last ?? (e.source.startsWith('modular') ? 90 : 110) });
   }
   save(e, packed, t0);
 }

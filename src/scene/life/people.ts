@@ -11,6 +11,7 @@ import type { Point } from './motion';
 import { Pavement } from './pavement';
 import { Sight } from './sight';
 import { type Looker, type Others, Throng } from './throng';
+import { Treads } from './treads';
 import { Wardrobe } from './wardrobe';
 import { damp, facing, type Spot, type World, wrapAngle } from './world';
 
@@ -121,6 +122,8 @@ export class People {
   private readonly wardrobe: Wardrobe;
   private readonly throng: Throng;
   private readonly audible: Folk;
+  /** Feet near the camera. */
+  readonly treads = new Treads();
   /** Where the cast is, for the crowd to walk around. */
   private readonly others: Others = { count: 0, x: new Float32Array(CAST), z: new Float32Array(CAST) };
   private readonly people: Person[] = [];
@@ -638,8 +641,9 @@ export class People {
   }
 
   private draw(dt: number, player: Point | null, tier: number, view: View, contact: ContactShadows): void {
-    const { people, crowd, others, sight, throng, engine } = this;
+    const { people, crowd, others, sight, throng, engine, treads } = this;
     const eye = engine.camera.position;
+    treads.clear();
     crowd.begin(engine.camera, view, contact);
     people.forEach((p, i) => {
       const onStreet = !p.helm && Math.abs(p.y - DECK_Y) < 1;
@@ -647,6 +651,7 @@ export class People {
       others.z[i] = p.z;
       if (p.presence < 0.02) return;
       const { puppet } = p.body;
+      if (!p.helm) treads.add(eye, puppet.x, puppet.y, puppet.z);
       const slot = crowd.show(i, puppet.x, puppet.y, puppet.z, puppet.yaw, puppet.speed, puppet.step, puppet.size);
       if (slot >= 0) puppet.write(crowd.motion, slot);
     });
@@ -661,6 +666,8 @@ export class People {
     const looker: Looker | null = at && { ...at, dx: -m[8]! / level, dz: -m[10]! / level };
     throng.update(dt, G.time.value, eye, looker, view, this.wanted, G.rain.value, others);
     crowd.walk(G.time.value);
+    const { walkers: w } = crowd;
+    for (let i = 0; i < w.high; i++) if (w.seen[i] === 2) treads.add(eye, w.x[i]!, w.y[i]!, w.z[i]!);
     crowd.end();
     engine.stats.crowd = crowd.stats;
   }
@@ -937,6 +944,9 @@ export class People {
     }
     Object.assign(puppet, { coat: coatOf(p.wearing), open: p.open, soaked: p.open > 0.5 ? 0.35 : 1 });
     puppet.advance(dt);
-    if (p.body.exhales) this.engine.weather.burst('smoke', p.x + Math.sin(p.yaw) * 0.22, y + 1.55 * p.look.size, p.z + Math.cos(p.yaw) * 0.22, 0);
+    if (p.body.exhales) {
+      const [to, tall] = [p.yaw + p.lookYaw, this.crowd.avatars[p.look.avatar]!.height * p.look.size];
+      this.engine.weather.burst('smoke', p.x + Math.sin(to) * 0.15, puppet.y + tall * (puppet.seated ? 0.69 : 0.905), p.z + Math.cos(to) * 0.15, 0, 0, to);
+    }
   }
 }

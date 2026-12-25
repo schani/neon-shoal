@@ -248,8 +248,8 @@ fn shopWindow(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, pa
   return glaze(f, c * light, front, mean * light * 1.5, film, bars, f.tint * 0.4 + 0.006, p, vec2f(floor(p.x / size.x * across), step(rail, p.y) + f.seed * 255.0), vec2f(size.x / across, size.y), 0.7);
 }
 
-/** Rolled or etched glass: the room as soft patches of light, and whatever stands close behind as a stain. */
-fn frostedPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, panes: texture_2d_array<f32>, panesS: sampler) -> Surf {
+/** Rolled or etched glass: the room as soft patches of light, and whatever stands close behind as a stain. Dyed film gives both its own colour. */
+fn frostedPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, panes: texture_2d_array<f32>, panesS: sampler, dyed: bool) -> Surf {
   let w = paneOf(f); let size = w.size; let h = w.h; let g = w.g; let across = max(1.0, round(size.x / 1.0)); let bars = glazingBars(w.p, size, across, 0.0, 0.05, 0.022, w.fw); let p = w.p; let close = w.px < 0.02;
   var film: Film; film.dust = 0.12 + 0.3 * f.wear; if (close) { film = paneFilm(panes, panesS, p + h.xy * 7.0, bars.edge, w.px, 0.3 + f.wear * (0.4 + g.w), e.wet, e.time); }
   let always = step(0.004, f.glow); let on = max(always, smoothstep(0.0, 0.004, e.lit - (1.0 - f.seed))); let slant = w.d.xy / max(w.d.z, 0.2);
@@ -265,8 +265,9 @@ fn frostedPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, p
   let who = paneCard(panes, panesS, ${paneLayer('people')}, vec2f(4, 2), floor(g.x * 7.99), vec2f((p.x - size.x * (0.35 + 0.3 * h.z)) / 0.95 + 0.5, (p.y + 0.9) / 1.9), blur + 4.0) * step(0.72, g.y); c *= 1.0 - 0.8 * who.a; front = mix(front, who.rgb * 0.3 + 0.02, 0.5 * who.a);
   let wide = min(0.9, size.x); let thing = paneCard(panes, panesS, select(${paneLayer('sill')}, ${paneLayer('plants')}, h.x > 0.6), vec2f(2, 2), floor(fract(g.x * 13.7) * 4.0), vec2f((p.x - (size.x - wide) * g.z) / wide, p.y / wide + 0.05) + dimple.yz * 0.03, max(log2(max(w.px * 512.0 / wide, 1e-3)), 0.0) + 3.2) * step(0.3, fract(g.z * 5.1));
   c *= 1.0 - 0.8 * thing.a; front = front * (1.0 - 0.8 * thing.a) + thing.rgb * 0.45; front *= 0.4 + 0.6 * smoothstep(0.0, 0.4, size.y - p.y); let damp = exp(-p.y / 0.12) * noiseSlope(vec2f(p.x * 9.0, p.y * 3.0) + h.xy * 30.0).x; c *= 1.0 - 0.45 * damp;
-  let light = lampTint(select(fract(h.w * 3.1 + g.z), cHash(vec2f(f.part * 913.0, 3.0)), g.y < 0.5)) * mix(0.3, 1.6, h.y * h.y) * on * (1.0 + 2.0 * f.glow) * mix(0.25, 1.0, e.night);
-  var s = glaze(f, c * light, front, vec3f(0.3) * light, film, bars, f.tint * 0.5 + 0.006, p, vec2f(floor(p.x / size.x * across), f.seed * 255.0), size, 0.5); let glass = 1.0 - bars.cover; s.normal = normalize(s.normal + (f.T * dimple.y + f.B * dimple.z) * 0.1 * glass);
+  if (dyed) { front = mix(vec3f(cLum(f.tint)), f.tint, 0.7) * (0.12 + 2.0 * front); }
+  let light = select(lampTint(select(fract(h.w * 3.1 + g.z), cHash(vec2f(f.part * 913.0, 3.0)), g.y < 0.5)) * mix(0.3, 1.6, h.y * h.y), f.tint / max(cLum(f.tint), 0.02) * mix(0.35, 0.9, h.y), dyed) * on * (1.0 + 2.0 * f.glow) * mix(0.25, 1.0, e.night);
+  var s = glaze(f, c * light, front, vec3f(0.3) * light, film, bars, select(f.tint * 0.5 + 0.006, vec3f(0.03), dyed), p, vec2f(floor(p.x / size.x * across), f.seed * 255.0), size, 0.5); let glass = 1.0 - bars.cover; s.normal = normalize(s.normal + (f.T * dimple.y + f.B * dimple.z) * 0.1 * glass);
   // What a rough face throws back is scattered, and dulled by the soot.
   s.f0 *= mix(1.0, 0.7 - 0.5 * soot, glass); s.rough = mix(max(s.rough, mix(0.36, 0.2, nearby)), s.rough, max(film.water, bars.cover)); return s;
 }

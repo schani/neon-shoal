@@ -153,19 +153,91 @@ function reduce(mesh, goal, most, level) {
   return best;
 }
 
+/** For things a few pixels large: the goal counts, and of what meets it the closest to the shape. */
+function coarsest({ v, index }, goal) {
+  const column = (from, n) => Float32Array.from({ length: (v.length / 10) * n }, (_, i) => v[Math.floor(i / n) * 10 + from + (i % n)]);
+  const pos = column(0, 3);
+  const flags = [[], ['Prune'], ['Permissive'], ['Permissive', 'Prune']];
+  const made = flags.map((f) => sim.simplifyWithAttributes(index, pos, 3, column(3, 5), 5, [0.2, 0.2, 0.2, 0.25, 0.25], null, goal * 3, 1, f)[0]).filter((ix) => ix.length <= goal * 3.6);
+  const spots = scatter(v, index, 600);
+  const all = [...made.map((ix) => ({ v, index: ix })), ...[1, 0.7].map((k) => faced(v, sim.simplifySloppy(index, pos, 3, null, Math.round(goal * k) * 3, 1)[0]))];
+  return all.filter((m) => m.index.length >= 12).map((m) => ({ ...m, error: stray(spots, m) })).sort((p, q) => p.error - q.error)[0];
+}
+
+/** Every triangle by itself. Where a corner's normal does not suit the face, it gets the face's. */
+function faced(v, ix) {
+  const out = [];
+  for (let i = 0; i < ix.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => v.subarray(ix[i + k] * 10, ix[i + k] * 10 + 10));
+    const n = cross(minus(b, a), minus(c, a));
+    const l = Math.hypot(...n) || 1;
+    for (const w of [a, b, c]) {
+      const own = (w[3] * n[0] + w[4] * n[1] + w[5] * n[2]) / l > 0.7;
+      out.push(...w.subarray(0, 3), ...(own ? w.subarray(3, 6) : n.map((x) => x / l)), ...w.subarray(6));
+    }
+  }
+  return { v: Float32Array.from(out), index: Uint32Array.from(ix.keys()) };
+}
+
+const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const corners = (v, ix, i) => [0, 1, 2].map((k) => v.subarray(ix[i + k] * 10, ix[i + k] * 10 + 3));
+
+/** Points spread evenly over a surface. */
+function scatter(v, ix, count) {
+  const step = area(v, ix) / count;
+  const out = [];
+  let due = step / 2;
+  for (let i = 0; i < ix.length; i += 3) {
+    const [a, b, c] = corners(v, ix, i);
+    for (due -= Math.hypot(...cross(minus(b, a), minus(c, a))) / 2; due < 0; due += step) {
+      const [s, t] = [(out.length * 0.7548776662) % 1, (out.length * 0.5698402909) % 1];
+      const [p, q] = s + t > 1 ? [1 - s, 1 - t] : [s, t];
+      out.push([0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * p + (c[k] - a[k]) * q));
+    }
+  }
+  return out;
+}
+
+/** How far most of these points are from a surface. */
+function stray(spots, { v, index }) {
+  const faces = Array.from({ length: index.length / 3 }, (_, i) => corners(v, index, i * 3));
+  const far = spots.map((p) => faces.reduce((least, f) => Math.min(least, away(p, f)), Infinity)).sort((x, y) => x - y);
+  return far[Math.floor(far.length * 0.95)];
+}
+
+/** Distance of a point from a triangle. */
+function away(p, [a, b, c]) {
+  const n = cross(minus(b, a), minus(c, a));
+  const l = Math.hypot(...n);
+  const sides = [[a, b], [b, c], [c, a]];
+  if (l > 1e-12 && sides.every(([q, r]) => dot(cross(minus(r, q), minus(p, q)), n) >= 0)) return Math.abs(dot(minus(p, a), n)) / l;
+  return Math.min(
+    ...sides.map(([q, r]) => {
+      const e = minus(r, q);
+      const t = Math.min(1, Math.max(0, dot(minus(p, q), e) / (dot(e, e) || 1)));
+      return Math.hypot(...minus(p, q.map((x, k) => x + e[k] * t)));
+    }),
+  );
+}
+
 /** Levels as separate meshes, finest first; `error` is the deviation in metres. */
-export function levels(mesh, triangles, { foliage = false, last = 140 } = {}) {
+export function levels(mesh, triangles, { foliage = false, last = 110 } = {}) {
   const count = mesh.index.length / 3;
   const first = count > triangles * 1.05 ? simplify(mesh, triangles) : { ...mesh, error: 0 };
   const out = [{ ...compact(first), error: 0 }];
   const n0 = out[0].index.length / 3;
-  const goals = [0.34, 0.1, 0.028].map((f, i) => Math.max(i === 2 ? 60 : 90, Math.round(n0 * f))).map((g, i) => (i === 2 ? Math.min(g, last) : g));
+  const goals = [0.34, 0.1, 0.028].map((f, i) => Math.max(i === 2 ? Math.min(60, last) : 90, Math.round(n0 * f))).map((g, i) => (i === 2 ? Math.min(g, last) : g));
   for (const [i, goal] of goals.entries()) {
     const have = out.at(-1).index.length / 3;
     if (goal > have * 0.75) continue;
     let next = null;
     if (foliage) next = thin(out[0], goal);
-    if (!next) next = reduce(foliage || mesh.index.length > 6e6 ? out[0] : first, goal, have * 0.75, i);
+    const from = foliage || mesh.index.length > 6e6 ? out[0] : first;
+    if (!next && (foliage || i < 2)) next = reduce(from, goal, have * 0.75, i);
+    if (!foliage && i && !(next?.index.length <= goal * 3.9)) next = coarsest(from, goal) ?? next;
+    if (!next) continue;
     if (foliage && next.index.length / 3 > goal * 1.6) {
       const more = simplify(next, goal, { coarse: true });
       next = { ...more, error: next.error + more.error };
