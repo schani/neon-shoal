@@ -586,6 +586,8 @@
 }
 
 .coach kbd {
+  flex: none;
+  width: auto;
   white-space: nowrap;
 }
 
