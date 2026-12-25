@@ -54,12 +54,12 @@ export interface Keys {
   shape: number;
   mark: number;
   body: number;
-  /** Of what they wear above: 0 dark to 2 light, and 3 for each hue. */
+  /** Of what they wear above: 0 dark to 3 light, and 4 for each hue. */
   tone: number;
 }
 
 /** Colours one takes for the same at a glance. */
-export const akin = (a: number, b: number): boolean => a === b || (a % 3 === 0 && b % 3 === 0) || (Math.floor(a / 3) === Math.floor(b / 3) && Math.abs(a - b) < 2);
+export const akin = (a: number, b: number): boolean => a === b || (a % 4 === 0 && b % 4 === 0) || (Math.floor(a / 4) === Math.floor(b / 4) && Math.abs(a - b) < 2);
 
 /** Who stands near whom, so that nobody meets their double. */
 export class Lookalikes {
