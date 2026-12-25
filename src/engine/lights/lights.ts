@@ -1,5 +1,5 @@
 import { type PerspectiveCamera, StorageBufferAttribute, type Texture, type WebGPURenderer } from 'three/webgpu';
-import { float, storage, texture, uint, uniform, vec2, vec4 } from 'three/tsl';
+import { float, storage, texture, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import type { Emitter } from '../geometry/meshWriter';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
@@ -61,8 +61,11 @@ export class Lights {
   /** Lights that move: headlights, drones. Set anew each frame; at most 64, nearest first. */
   dynamic: readonly Light[] = [];
   readonly shadows: LampShadows;
+  /** Lamps looked at per pixel, strongest first. */
+  readonly most: N = uniform(18);
   /** Samples of the shadow filter. */
   readonly taps: N = uniform(6, 'uint');
+  private readonly clock: N = vec3(clock, this.most);
   private readonly groups = new Map<string, readonly Light[]>();
   private readonly ids = new Map<Light, number>();
   /** By id. The first ids are kept for lights that move. */
@@ -146,7 +149,7 @@ export class Lights {
     const own = body ? [body.flesh, vec4(body.along, body.strand), body.tint] : [];
     const m: N = ((body ? bodyLamps : surfaceLamps) as N)(
       s.position, s.normal, s.view, rough, s.f0, (float as N)(s.soft ?? 0), (float as N)(s.open ?? 1).mul(2).sub(1), (float as N)(s.mirror ?? 1),
-      (texture as N)(ltc.LTC_HALF_1, at).level(0), (texture as N)(ltc.LTC_HALF_2, at).level(0), clock, s.noise ?? vec2(0.5), this.taps, ...own, this.lamps, this.cells, texture(this.veils.atlas), shadow, texture(this.shadows.map),
+      (texture as N)(ltc.LTC_HALF_1, at).level(0), (texture as N)(ltc.LTC_HALF_2, at).level(0), this.clock, s.noise ?? vec2(0.5), this.taps, ...own, this.lamps, this.cells, texture(this.veils.atlas), shadow, texture(this.shadows.map),
     ).toVar();
     const column = (i: number): N => m.element(uint(i));
     return { diffuse: column(0).xyz, share: column(0).w, specular: column(1).xyz, through: column(2).xyz, key: column(3).xyz };
@@ -154,12 +157,12 @@ export class Lights {
 
   /** Shader: diffuse light / π on a wall of the voxel city, for the bounce tracer. */
   bounce(position: N, normal: N): N {
-    return bounceLamps(position, normal, clock, this.lamps, this.cells, texture(this.veils.atlas));
+    return bounceLamps(position, normal, vec3(clock, 99), this.lamps, this.cells, texture(this.veils.atlas));
   }
 
   /** Shader: light a grain of air at `position` sends along `ray` back to the eye, averaged over `size` metres. */
   air(position: N, ray: N, size: N): N {
-    return airLamps(position, ray, size, clock, this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
+    return airLamps(position, ray, size, this.clock, this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
   }
 
   private take(l: Light): void {

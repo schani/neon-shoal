@@ -10,7 +10,10 @@ export const CELLS_Y = VOX_Y / CELL_VOXELS;
 export const CELLS_Z = VOX_Z / CELL_VOXELS;
 export const CELL_COUNT = CELLS_X * CELLS_Y * CELLS_Z;
 /** u16 per cell: how many lights, then their ids. */
-export const CELL_SLOTS = 32;
+export const CELL_SLOTS = 24;
+
+/** Metres around a lamp that count as the room it hangs in: the voxel city knows houses only as solid blocks. */
+export const INDOORS = 3;
 
 export const MAX_LIGHTS = 8192;
 /** The first ids belong to lights that move. */
@@ -51,13 +54,13 @@ fn lampCell(P: vec3f) -> u32 {
   let c = clamp(vec3i(floor((P - ${v3(VOX_MIN)}) / ${CELL.toFixed(2)})), vec3i(0), vec3i(${CELLS_X - 1}, ${CELLS_Y - 1}, ${CELLS_Z - 1}));
   return u32(c.x + ${CELLS_X} * (c.y + ${CELLS_Y} * c.z)) * ${CELL_SLOTS / 2}u;
 }
-/** First word of the cell, lights in it, and the moving lights of its column as bits. */
-fn lampList(cells: ptr<storage, array<u32>, read>, P: vec3f) -> vec4u {
+/** First word of the cell, how many of its lights to use (the strongest come first), and the moving lights of its column as bits. */
+fn lampList(cells: ptr<storage, array<u32>, read>, P: vec3f, most: f32) -> vec4u {
   let at = lampCell(P);
   let c = vec2i(floor((P.xz - ${v3(VOX_MIN)}.xz) / ${COLUMN.toFixed(1)}));
   if (any(c < vec2i(0)) || any(c >= vec2i(${COLUMNS})) || P.y > ${(VOX_MIN[1] + VOX_Y * VOXEL).toFixed(1)}) { return vec4u(at, 0u, 0u, 0u); }
   let m = ${COLUMN_BASE}u + u32(c.x + ${COLUMNS} * c.y) * 2u;
-  return vec4u(at, (*cells)[at] & 0xffffu, (*cells)[m], (*cells)[m + 1u]);
+  return vec4u(at, min((*cells)[at] & 0xffffu, u32(most)), (*cells)[m], (*cells)[m + 1u]);
 }
 fn lampTotal(list: vec4u) -> u32 { return list.y + countOneBits(list.z) + countOneBits(list.w); }
 fn lampAt(cells: ptr<storage, array<u32>, read>, list: ptr<function, vec4u>, i: u32) -> u32 {
@@ -259,8 +262,8 @@ fn lampBody(s: LampSurface, b: LampBody, f0: vec3f, v: vec3f, d: f32, kind: f32,
     o.spec += (vec3f(0.12 * pow(max(1.0 - t1 * t1, 0.0), 45.0)) + b.tint * 0.5 * pow(max(1.0 - t2 * t2, 0.0), 12.0)) * lit;
   }
   // Down and stray fibres stand out against a lamp behind them.
-  let edge = pow(1.0 - nv, 3.0); let behind = 0.3 + 1.7 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 2.0);
-  o.spec += (sqrt(b.tint) * 0.35 + 0.03) * (edge * behind * clamp((nl + 0.5) / 1.5, 0.0, 1.0) * max(soft, skin * 0.3) / LAMP_PI);
+  let edge = pow(1.0 - nv, 2.5); let behind = 0.4 + 2.6 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 2.0);
+  o.spec += (sqrt(b.tint) * 0.5 + 0.06) * (edge * behind * clamp((nl + 0.5) / 1.5, 0.0, 1.0) * max(max(soft, 0.5), skin * 0.3) / LAMP_PI);
   o.spec *= fall;
   return o;
 }
@@ -295,29 +298,32 @@ const shadeBody = /* wgsl */ `let t = lampBody(s, LampBody(flesh, along, tint), 
  */
 const surface = (name: string, body: boolean) => wgslFn(
   /* wgsl */ `
-fn ${name}(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, micro: f32, analytic: f32, ltc: vec4f, lobe: vec4f, clock: vec2f, noise: vec2f, taps: u32, ${body ? 'flesh: vec3f, along: vec4f, tint: vec3f, ' : ''}${BUFFERS}, ${SHADOWS}) -> mat4x4f {
+fn ${name}(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, micro: f32, analytic: f32, ltc: vec4f, lobe: vec4f, clock: vec3f, noise: vec2f, taps: u32, ${body ? 'flesh: vec3f, along: vec4f, tint: vec3f, ' : ''}${BUFFERS}, ${SHADOWS}) -> mat4x4f {
   var s: LampSurface; s.P = P; s.N = N; s.V = V; s.rough = rough; s.soft = soft; s.micro = micro; s.ltc = ltc; s.lobe = vec2f(lobe.x - lobe.y, lobe.y); s.analytic = analytic;
   let flat = V - N * dot(V, N); let fl = length(flat); s.T = select(lampBasis(N)[0], flat / max(fl, 1e-5), fl > 1e-3); s.B = -cross(N, s.T);
   var diffuse = vec3f(0); var spec = vec3f(0); var through = vec3f(0); var key = vec4f(0);
-  var list = lampList(cells, P); let n = lampTotal(list);
+  var list = lampList(cells, P, clock.z); let n = lampTotal(list);
   for (var i = 0u; i < n; i++) {
     ${head('a.w * a.w')}
     let nl = dot(N, v) / d; let size = select(h.w, max(h.w, g.x), b.w > 1.5);
     if (nl < -size / d && soft <= 0.0) { continue; }
+    // Lost beside what is already there, and not in the mirror either.
+    let most = max(b.r, max(b.g, b.b)) * gain * select(1.0, 4.0 * h.w * g.x, b.w > 1.5) * max(nl + size / d + soft, 0.0) / (d2 + 0.1);
+    if (most < 0.02 * dot(diffuse, vec3f(1.0)) && (analytic < 0.01 || rough > 0.45 || !lampCatches(s, v / d, size / d))) { continue; }
     let e = (*lamps)[at + 5u];
     var lit = 1.0; var mapped = 0.0;
     if (slot >= 0) {
       let m = lampShadow(map, mapS, lamps, u32(slot), P, N, nl, clamp(size * 2.0, 0.12, 0.9), noise, taps);
       lit = m.x; mapped = fade * m.y;
     }
-    if (mapped < 1.0) { lit = mix(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), lit, mapped); }
+    if (mapped < 1.0) { lit = mix(max(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), 1.0 - smoothstep(${(INDOORS - 0.6).toFixed(1)}, ${INDOORS.toFixed(1)}, d)), lit, mapped); }
     gain *= lit;
     if (gain <= 0.0) { continue; }
     ${body ? shadeBody : shadeWall}
     let w = dot(add, vec3f(0.3, 0.6, 0.1)) * (1.0 - mapped) * (1.0 - smoothstep(6.0, 9.0, d));
     if (w > key.w) { key = vec4f(v / d, w); }
   }
-  spec *= mix(${(1 / LIFT).toFixed(4)}, 1.0, smoothstep(0.25, 0.6, ${body ? 'max(rough, along.w)' : 'rough'}));
+  spec *= analytic * mix(${(1 / LIFT).toFixed(4)}, 1.0, smoothstep(0.25, 0.6, ${body ? 'max(rough, along.w)' : 'rough'}));
   return mat4x4f(vec4f(diffuse, key.w / max(dot(diffuse, vec3f(0.3, 0.6, 0.1)), 1e-6)), vec4f(spec, 0), vec4f(through, 0), vec4f(key.xyz, 0));
 }`,
   [lampsWgsl],
@@ -334,8 +340,8 @@ const intensity = /* wgsl */ `
 /** Diffuse irradiance / π at a wall of the voxel city, for bounced light. */
 export const bounceLamps = wgslFn(
   /* wgsl */ `
-fn bounceLamps(P: vec3f, N: vec3f, clock: vec2f, ${BUFFERS}) -> vec3f {
-  var sum = vec3f(0); var list = lampList(cells, P); let n = lampTotal(list);
+fn bounceLamps(P: vec3f, N: vec3f, clock: vec3f, ${BUFFERS}) -> vec3f {
+  var sum = vec3f(0); var list = lampList(cells, P, clock.z); let n = lampTotal(list);
   for (var i = 0u; i < n; i++) {
     ${head('a.w * a.w')}
     let nl = dot(N, v) / d; if (nl <= 0.0) { continue; }
@@ -352,8 +358,8 @@ fn bounceLamps(P: vec3f, N: vec3f, clock: vec2f, ${BUFFERS}) -> vec3f {
 /** Light scattered towards the eye by a grain of air around P. `ray`: from the eye. `size`: metres the result is averaged over. */
 export const airLamps = wgslFn(
   /* wgsl */ `
-fn airLamps(P: vec3f, ray: vec3f, size: f32, clock: vec2f, ${BUFFERS}, ${SHADOWS}) -> vec3f {
-  var sum = vec3f(0); var list = lampList(cells, P); let n = lampTotal(list);
+fn airLamps(P: vec3f, ray: vec3f, size: f32, clock: vec3f, ${BUFFERS}, ${SHADOWS}) -> vec3f {
+  var sum = vec3f(0); var list = lampList(cells, P, clock.z); let n = lampTotal(list);
   for (var i = 0u; i < n; i++) {
     ${head('a.w * a.w')}
     let e = (*lamps)[at + 5u]; var lit = -1.0;

@@ -44,7 +44,7 @@ export class RadianceVolume {
   /** Lamps that light surfaces directly. Their bounce and far reach are part of this volume. */
   readonly lamps: Lights;
   private readonly lights: LightTree;
-  private readonly probes: ProbeField;
+  readonly probes: ProbeField;
   private readonly glow: GlowField;
   /** Occupied or lit bricks within one brick of each brick. */
   private readonly near = new Uint8Array(BRICK_COUNT);

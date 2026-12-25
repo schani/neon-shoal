@@ -1,16 +1,64 @@
-import type { MeshStandardNodeMaterial } from 'three/webgpu';
-import { float, mix, normalWorld, positionWorld } from 'three/tsl';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { Fn, metalness, mix, normalWorld, property, roughness, vec3, vec4 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
-import { G } from '../globals';
 import type { N } from '../nodes';
+import { CityLighting, type SurfaceVars } from './cityLighting';
 
-/** Give any standard material the city's bounced light. `glow` is extra emission. */
-export function lit<M extends MeshStandardNodeMaterial>(m: M, gi: RadianceVolume, albedo: N, glow?: N): M {
-  const bounced: N = gi.irradiance(positionWorld, normalWorld).mul(albedo);
-  m.colorNode = albedo;
-  m.emissiveNode = glow ? bounced.add(glow) : bounced;
-  return m;
+/** Material under the light of the city. `colorNode` runs first and has to fill the surface. */
+export class SurfaceMaterial extends MeshStandardNodeMaterial {
+  constructor(
+    protected readonly surface: SurfaceVars,
+    protected readonly gi: RadianceVolume,
+  ) {
+    super();
+  }
+
+  override setupLightingModel(): never {
+    return new CityLighting(this.surface, this.gi) as never;
+  }
+
+  override setupVariants(): void {
+    (metalness as N).assign(this.surface.metal);
+    (roughness as N).assign(this.surface.rough);
+  }
 }
 
-/** 0 dry → 1 standing water, for upward-facing surfaces open to the sky. */
-export const wetness = (normal: N): N => mix(float(0), normal.y.max(0), G.wet);
+/** Shader variables a `colorNode` writes and the lighting reads. */
+export const surfaceVars = (): SurfaceVars => ({
+  albedo: property('vec3', 'sAlbedo'),
+  metal: property('float', 'sMetal'),
+  normal: property('vec3', 'sNormal'),
+  rough: property('float', 'sRough'),
+  ao: property('float', 'sAo'),
+  f0: property('vec3', 'sF0'),
+  soft: property('float', 'sSoft'),
+});
+
+export interface Finish {
+  /** Linear. The colour of the reflection where `metal` is 1. */
+  albedo: N;
+  rough: N;
+  metal?: N;
+  ao?: N;
+  /** Light wrapped around and let through. */
+  soft?: N;
+  glow?: N;
+}
+
+/** Material from plain nodes: sun, lamps, bounce and reflections as on any wall. */
+export function lit(gi: RadianceVolume, f: Finish): SurfaceMaterial {
+  const s = surfaceVars();
+  const m = new SurfaceMaterial(s, gi);
+  m.colorNode = Fn(() => {
+    s.albedo.assign(f.albedo);
+    s.rough.assign(f.rough);
+    s.metal.assign(f.metal ?? 0);
+    s.normal.assign((normalWorld as N).normalize());
+    s.ao.assign(f.ao ?? 1);
+    s.soft.assign(f.soft ?? 0);
+    s.f0.assign(mix(vec3(0.04), s.albedo, s.metal));
+    return vec4(s.albedo, 1);
+  })();
+  if (f.glow) m.emissiveNode = f.glow;
+  return m;
+}

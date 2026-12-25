@@ -134,9 +134,10 @@ export class Grass {
       const through: N = v.dot(G.sunDir).max(0).pow(4).mul(0.55).add(0.1).mul(up);
       const behind: N = gi.irradiance(positionWorld.add(vec3(0, 0.25, 0)), v).mul(0.45).mul(up);
       const ambient: N = gi.irradiance(positionWorld.add(vec3(0, 0.2, 0)), vec3(0, 1, 0)).mul(up.mul(0.7).add(0.3));
+      const lamps = gi.lamps.shade({ position: positionWorld, normal, view: v.negate(), rough: float(0.55), f0: vec3(0.04), soft: float(0.7), open: up });
       // Under coloured lamps the lawn keeps a breath of its own green.
       const own: N = vec3(0.02, 0.085, 0.05).mul(up.mul(up)).mul(seed.mul(0.6).add(0.5)).mul(G.night);
-      return albedo.mul(ambient.add(behind).add(G.sunColor.mul(through).mul(0.35))).mul(vec3(1.02, 1.05, 0.85)).add(own.mul(0.6));
+      return albedo.mul(ambient.add(behind).add(lamps.diffuse).add(lamps.through).add(G.sunColor.mul(through).mul(0.35))).mul(vec3(1.02, 1.05, 0.85)).add(own.mul(0.6)).add(lamps.specular.mul(up));
     })();
   }
 
