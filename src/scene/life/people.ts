@@ -381,6 +381,7 @@ export class People {
     p.next = nav.links[p.node * 4 + edge]!;
     p.tx = verts[a]! + (verts[b]! - verts[a]!) * t;
     p.tz = verts[a + 1]! + (verts[b + 1]! - verts[a + 1]!) * t;
+    [p.tx, p.tz] = this.world.shore(p.tx, levelTop(nodeLevel(p.node)), p.tz) ?? [p.tx, p.tz];
   }
 
   /** Rough distance between surfaces in cells. */
@@ -642,6 +643,8 @@ export class People {
       p.x += (p.tx - p.x) * k;
       p.z += (p.tz - p.z) * k;
     }
+    const dry = this.world.shore(p.x, p.y, p.z);
+    if (dry) [p.x, p.z] = dry;
     if (p.doing !== 'walk' && settled) {
       p.timer -= dt;
       if (p.timer <= 0) {

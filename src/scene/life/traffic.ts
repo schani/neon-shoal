@@ -141,7 +141,7 @@ export class Traffic {
     const type = TYPES.find((t) => (pick -= t.share) < 0) ?? TYPES[0]!;
     const [paint, paint2] = type.paint ?? rng.pick(PAINTS);
     const seed = rng.next();
-    const craft = engine.fleet.add(type.model, { paint: linear(paint), paint2: linear(paint2), glow: rng.pick(BURNS), seed: type.model === 'bus' ? 0.55 + seed * 0.45 : seed, dirt: rng.range(0.35, 0.95), cabin: type.model === 'bus' ? 1 : rng.range(0.1, 0.4) });
+    const craft = engine.fleet.add(type.model, { paint: linear(paint), paint2: linear(paint2), glow: rng.pick(BURNS), seed: type.model === 'bus' ? 0.55 + seed * 0.45 : seed, dirt: rng.range(0.35, 0.95), cabin: type.model === 'bus' ? 1 : rng.range(0.25, 0.6) });
     if (!craft) return;
     // Come in where nobody is looking: the furthest of a few places with room.
     let [s, best] = [0, -1];

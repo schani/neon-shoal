@@ -1,20 +1,21 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicNodeMaterial, NoBlending, NodeMaterial, type Scene, type StorageTexture } from 'three/webgpu';
 import {
   attribute, Break, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, Loop, mix, perspectiveDepthToViewZ, positionLocal, positionView, positionWorld,
-  reflect, screenCoordinate, screenUV, smoothstep, varying, vec2, vec3, vec4, viewportDepthTexture, viewportSharedTexture,
+  reflect, screenCoordinate, screenUV, smoothstep, varying, vec2, vec3, vec4, viewportDepthTexture,
 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { linear } from '../geometry/meshWriter';
 import { G } from '../globals';
 import type { N } from '../nodes';
+import { pictureBehind } from '../pipeline/behind';
 import { hash22, tile } from '../sky/noise';
 
 const F = Fn as N;
 const MARCH = 22;
 
 export type Pool =
-  /** Water of its own over whatever lies below it: patch seen whole from its middle, world xz corners in the winding of a grid cell. */
+  /** Water of its own over whatever lies below it: patch seen whole from its middle, world xz corners counter-clockwise from above. */
   | { kind: 'water'; corners: ArrayLike<number>; y: number; /** 0 clear as a bath → 1 dark as a garden pond. */ murk: number; /** xz metres per second. */ flow?: readonly [number, number] }
   /** Sheet of falling water, corners given top edge first. */
   | { kind: 'fall'; corners: ArrayLike<number>; ys: readonly number[] }
@@ -81,7 +82,7 @@ function fill(mesh: Mesh, patches: readonly Corner[][]): void {
   const index: number[] = [];
   let base = 0;
   for (const p of patches) {
-    for (let i = 1; i + 1 < p.length; i++) index.push(base, base + i + 1, base + i);
+    for (let i = 1; i + 1 < p.length; i++) index.push(base, base + i, base + i + 1);
     base += p.length;
   }
   const g = new BufferGeometry();
@@ -123,7 +124,7 @@ function waterMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): Nod
   // Refracts the picture of what is already drawn.
   m.transparent = true;
   m.blending = NoBlending;
-  const behind: N = viewportSharedTexture(screenUV);
+  const behind: N = pictureBehind;
   const depth: N = viewportDepthTexture(screenUV);
   const viewZ = (at: N): N => perspectiveDepthToViewZ(depth.sample(at).r, cameraNear, cameraFar);
   const own: N = attribute('own', 'vec4');
@@ -143,7 +144,7 @@ function waterMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): Nod
     const bentZ: N = viewZ(bent).toVar();
     const valid: N = bentZ.lessThan(ownZ.sub(0.01)).toVar();
     const path: N = ownZ.sub(valid.select(bentZ, viewZ(screenUV))).max(0).mul(away.div(ownZ.negate().max(0.01))).min(20).toVar();
-    const seen: N = exp(path.negate().mul(mix(vec3(0.55, 0.28, 0.3), vec3(9, 6.5, 8.4), own.z))).toVar();
+    const seen: N = exp(path.negate().mul(mix(vec3(0.55, 0.28, 0.3), vec3(5, 3.6, 4.6), own.z))).toVar();
     const sky: N = gi.irradiance(P.add(vec3(0, 0.15, 0)), vec3(0, 1, 0)).toVar();
     const lamps = gi.lamps.shade({ position: P, normal: n, view: V, rough: float(0.05), f0: vec3(0.02) });
     const body: N = sky.add(lamps.diffuse).mul(mix(vec3(0.02, 0.05, 0.05), vec3(0.0045, 0.006, 0.0035), own.z));
