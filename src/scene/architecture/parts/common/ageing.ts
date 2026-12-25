@@ -61,7 +61,7 @@ export function woundOn(width: number, top: number, grounded: boolean, taken: re
 
 /**
  * Where a wall of `skin` was damaged. Render has come away from the bricks: what is left bulges round the hole, breaks off in a
- * crumbling edge and lets the water in, which carries the dirt out below. Harder walls crack and blacken.
+ * crumbling edge and lets the water in, which carries the dirt out below. Harder walls crack and weep.
  */
 export function damaged(w: MeshWriter, { x, y, wide, tall, foot = 0, top = Infinity }: Wound, seed: number, skin: MatId, color: number): void {
   w.stream('detail');
@@ -69,7 +69,7 @@ export function damaged(w: MeshWriter, { x, y, wide, tall, foot = 0, top = Infin
   const [low, high] = [Math.max(foot, y - tall / 2), Math.min(top, y + tall / 2)];
   w.decal('leak', l - 0.1, Math.max(0, low - 0.9), r + 0.1, high, 0.003, { seed, opacity: 0.8 });
   if (!RENDERS.includes(skin)) {
-    w.decal('grime', l, low, r, high, 0.004, { seed }).decal('crack', l, low, r, high, 0.005, { seed });
+    w.decal('crack', l, low, r, high, 0.005, { seed });
     return;
   }
   const n = 34;

@@ -33,6 +33,7 @@ function city(rain: number) {
   const world = new World(town, new Ground(town, () => false));
   world.rebuild([], undefined);
   const street = new Pavement(world, []);
+  for (const _ of street.furnish(world));
   const sight = new Sight(town);
   sight.rebuild(street);
   const walkers = new Walkers();

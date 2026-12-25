@@ -20,10 +20,12 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 - A *part* is one room: `cell * LEVELS + level`.
 - Randomness in geometry comes from `hash()` with stable salts, so an edit never reshuffles its neighbours.
 - Geometry goes through `MeshWriter`. `prop()` places a scanned model, `light()` records a lamp that lights surfaces directly, `emit()` adds light to the GI only.
-- Surfaces are named by what they are (`Mat` in `meshWriter.ts`); `materials/library.ts` says which scan stands behind each and how it takes tint, water and wear. Walls and slopes map from world position, so rooms join without seams. `decal()` and `groundDecal()` lay leaks, posters and road paint over anything already drawn.
+- Surfaces are named by what they are (`Mat` in `meshWriter.ts`); `materials/library.ts` says which scan stands behind each and how it takes tint, water and wear. Walls and slopes map from world position, so rooms join without seams; wear follows storeys and sheet lengths, and starts where water stands. `decal()` and `groundDecal()` lay leaks, posters and road paint over anything already drawn.
 - Streets come from `StreetPlan`: lanes, kerbs and pavements follow from the cells sharing a corner. Lanes lie below the deck, so anything that walks adds `Architecture.ground.relief()`. Whatever stands there records `block` anchors, and `ground.aside()` and `clear()` lead walkers round them. On ground, a surface's `seed` is standing water.
 - Panes are one quad each. `Mat.window`, `shopWindow` and `glassFrosted` take uv 0..1, `glass`, `glassBlock` and `glasshouse` uv in metres; `seed` decides when it is lit, `glow` > 0 keeps it on.
-- `signSlot(shape, seed, wish)` picks a sign; `wallSign`, `bladeSign`, `signStack`, `roofSign`, `screen` (`parts/common`) build its box, brackets, cable and light. To add one: name it in `signage/signList.ts`, draw it in `tools/assets/windows/signs/designs.js`, run `signs.mjs`.
+- `newSign(w, shape, wish)` gives a sign whose name no other house within 80 m has: every cell has a number of its own there (`turnsOf`), and `signOf` turns numbers into names set from single letters (`signage/typeset.ts`). To add names or trades: `signage/letters.ts`, then run `letters.mjs`.
+- `signSlot(shape, seed, wish)` picks a drawn label, poster or lantern. To draw one: name it in `signage/signList.ts`, draw it in `tools/assets/windows/signs/designs.js`, run `signs.mjs`.
+- `wallSign`, `bladeSign`, `signStack`, `roofSign`, `screen` (`parts/common`) build box, brackets, cable and light.
 - Pictures reach the GPU through `TextureArray` (`engine/textures/`): small tier first, block-compressed by compute, the full tier later without a recompile.
 - Vents, doors, lamps, seats and other points of interest are recorded with `anchor()` and read back through `Architecture.anchors(...kinds)`.
 - Room geometry is cached: a style may look only at its context and at rooms within one level and one shared vertex.
