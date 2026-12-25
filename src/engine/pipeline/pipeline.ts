@@ -37,6 +37,9 @@ export interface Lens {
 
 const defaultLens = (): Lens => ({ focus: 0, aperture: 2, exposure: 0, glare: 1, vignette: 1, grain: 1, aberration: 1, motionBlur: 0.4, droplets: 0, grade: 'neutral' });
 
+/** Stops a night seen from orbit gets on top. */
+const ABOVE = 0.35;
+
 /** Samples in a still: as many as fit the time, within these bounds. */
 const STILL = { least: 40, most: 160, seconds: 7 } as const;
 
@@ -239,7 +242,8 @@ export class Pipeline {
   private develop(dt: number): void {
     const { lens } = this;
     this.film.update(this.renderer, lens.grade, dt);
-    this.exposure.setBias(lens.exposure + this.film.key);
+    // From above, streets are small and roofs are dark: open up a little.
+    this.exposure.setBias(lens.exposure + this.film.key + ABOVE * (1 - G.street.value) * G.night.value);
     optics.glare.value = lens.glare;
     optics.streak.value = this.features.streaks ? 1 : 0;
     optics.vignette.value = lens.vignette;
