@@ -1,9 +1,12 @@
 import type { Texture } from 'three/webgpu';
 import { G } from '../globals';
+import type { RadianceVolume } from '../gi/radianceVolume';
 import type { N } from '../nodes';
+import { SKY } from '../sky/skyState';
 import { GREY } from './film';
 import { input, tap } from './screenPass';
-import { atomicAdd, atomicLoad, atomicStore, clamp, exp, exp2, float, Fn, globalId, instancedArray, instanceIndex, log2, Loop, luminance, mix, smoothstep, storage, uint, uniform, vec2, vec3, vec4 } from './tsl';
+import { V, worldAt } from './view';
+import { atomicAdd, atomicLoad, atomicStore, clamp, exp, exp2, float, Fn, globalId, If, instancedArray, instanceIndex, log2, Loop, luminance, mix, smoothstep, storage, uint, uniform, vec2, vec3, vec4 } from './tsl';
 
 const BINS = 104;
 /** Metered range: log2 of scene luminance. */
@@ -32,6 +35,17 @@ const FEW_LAMPS = [-3.5, -5.5] as const;
 const OPEN_UP = 1.1;
 /** The brightest two percent may sit this many stops above middle grey before they start to hold the exposure down. */
 const HEADROOM = 5;
+/** Where a grey card facing the sun may print, in stops from middle grey: far away, and close, where faces have to keep their features. */
+const SUNLIT = [2.4, 1.75] as const;
+/** Those distances, in metres. */
+const FACES = [50, 15] as const;
+const CARD = 0.2;
+/** Share of the frame the sun has to light before it sets the exposure, and where it does so alone. */
+const SUNNY = [0.01, 0.05] as const;
+/** Cover of the sky from which there is no sun to speak of. */
+const CLOUDED = [0.3, 0.6] as const;
+/** Farther away than this many metres is sky. */
+const SKY_FROM = 400;
 /** The darkest share of the frame that is printed black, how much of its light goes, and the range in stops from middle grey where it may. */
 const DARKEST = 0.01;
 const DAY_ANCHOR = 0.5;
@@ -43,13 +57,16 @@ const ANCHORED = [-5.5, -3.8, -2.2] as const;
  * The darkest and brightest shares of the frame are ignored, so neither black water nor neon steers it.
  */
 export class Exposure {
-  private readonly bins: N = instancedArray(BINS, 'uint').toAtomic();
-  /** x: exposure multiplier, y: metered average, z: 1 once started, w: highlights. Then stops of white balance, w: the darkest part of the frame. */
-  private readonly state: N = instancedArray(2, 'vec4');
-  private readonly read: N = storage(this.state.value, 'vec4', 2).toReadOnly();
+  /** Two more than the histogram has: what the sun lights, and what of it is close. */
+  private readonly bins: N = instancedArray(BINS + 2, 'uint').toAtomic();
+  /** x: exposure multiplier, y: metered average, z: 1 once started, w: highlights. Then stops of white balance, w: the darkest part of the frame. Then x: `held`. */
+  private readonly state: N = instancedArray(3, 'vec4');
+  private readonly read: N = storage(this.state.value, 'vec4', 3).toReadOnly();
   private readonly source: N;
+  private readonly image: N;
   private readonly dt: N = uniform(1 / 60);
   private readonly bias: N = uniform(0);
+  private readonly key: N = uniform(0);
   private readonly snap: N = uniform(1);
   /** Frames for which it still follows at once. */
   private jumping = SETTLED;
@@ -58,13 +75,16 @@ export class Exposure {
   private readonly count: N;
   private readonly adapt: N;
   /** Multiplier for scene-linear colour. */
-  readonly value: N = this.read.element(0).x.mul(exp2(this.bias));
+  readonly value: N = this.read.element(0).x.mul(exp2(this.bias.add(this.key)));
   /** White balance: leaves some of the prevailing colour of the light, as an eye or a colourist would. */
   readonly balance: N = exp2(this.read.element(1).xyz);
 
+  /** Stops by which the sun holds the exposure down. The shade gets them back. */
+  readonly held: N = this.read.element(2).x;
+
   /** What is left of `level`, a scene luminance, once the black of the print sits on the darkest part of the frame. */
   anchor(level: N): N {
-    const gain: N = log2(this.value.div(GREY)).toVar();
+    const gain: N = log2(this.value.div(GREY)).add(this.held).toVar();
     const dark: N = this.read.element(1).w.add(gain).toVar();
     const share: N = smoothstep(ANCHORED[0], ANCHORED[1], dark).mul(mix(float(DAY_ANCHOR), float(NIGHT_ANCHOR), G.night));
     const s: N = exp2(dark.min(ANCHORED[2]).sub(log2(level.max(1e-6)).add(gain))).mul(share).min(8).toVar();
@@ -72,12 +92,16 @@ export class Exposure {
     return exp(s.mul(s.mul(s.div(3).add(0.5)).add(1)).negate());
   }
 
-  constructor(source: Texture) {
+  constructor(source: Texture, gi: RadianceVolume) {
     this.source = input(source);
+    // Inputs that start with the same texture would share one binding.
+    this.image = input(source.clone());
+    // Light the sun throws on a grey card, as log2.
+    const sun: N = log2(luminance(G.sunColor).mul(CARD / Math.PI).max(1e-6));
     this.clear = Fn(() => {
       atomicStore(this.bins.element(instanceIndex), uint(0));
     })()
-      .compute(BINS)
+      .compute(BINS + 2)
       .setName('Exposure clear');
     this.count = Fn(() => {
       const at: N = vec2(globalId.xy).add(0.5).div(vec2(GRID[0] * 8, GRID[1] * 8)).toVar();
@@ -86,6 +110,16 @@ export class Exposure {
       const centre: N = exp(off.dot(off).mul(-3)).mul(16);
       const bin: N = clamp(log2(l.max(1e-6)).sub(LOW).div(HIGH - LOW).mul(BINS), 0, BINS - 1);
       atomicAdd(this.bins.element(uint(bin)), uint(centre));
+      const near: N = tap(this.image, at).a.toVar();
+      If(near.greaterThan(1 / SKY_FROM).and(log2(l.max(1e-6)).greaterThan(sun.sub(1.5))), () => {
+        const ray: N = worldAt(at, float(0.5)).sub(V.position).toVar();
+        const along: N = ray.dot(V.invView.element(2).xyz).negate().toVar();
+        // A little before the surface, in the open air.
+        const pos: N = V.position.add(ray.mul(near.reciprocal().sub(0.5).max(0).div(along)));
+        const lit: N = centre.mul(gi.sunVisibility(pos)).toVar();
+        atomicAdd(this.bins.element(uint(BINS)), uint(lit));
+        atomicAdd(this.bins.element(uint(BINS + 1)), uint(lit.mul(smoothstep(...FACES, near.reciprocal()))));
+      });
     })()
       .compute([GRID[0], GRID[1], 1], [8, 8, 1])
       .setName('Exposure histogram');
@@ -118,17 +152,23 @@ export class Exposure {
       const usual: N = mix(float(DAY_LIGHT), float(NIGHT_LIGHT), G.night);
       const wanted: N = mix(float(DAY_KEY), float(NIGHT_KEY), G.night).sub(mix(usual, average, mix(float(DAY_TRUST), float(TRUST), G.night))).add(smoothstep(...FEW_LAMPS, bright).mul(G.night).mul(OPEN_UP)).toVar();
       const glaring: N = bright.add(wanted).sub(HEADROOM).max(0);
-      const target: N = wanted.sub(glaring.min(4).mul(0.3)).clamp(-9, 7).add(Math.log2(GREY)).toVar();
+      const lit: N = float(atomicLoad(this.bins.element(uint(BINS)))).toVar();
+      const close: N = float(atomicLoad(this.bins.element(uint(BINS + 1)))).div(lit.max(1));
+      const sunny: N = smoothstep(...SUNNY, lit.div(total.max(1))).mul(smoothstep(...CLOUDED, SKY.cover).oneMinus()).mul(G.night.oneMinus());
+      const held: N = sun.add(wanted).add(this.key).sub(mix(float(SUNLIT[0]), float(SUNLIT[1]), close)).clamp(0, 2).mul(sunny).toVar();
+      const target: N = wanted.sub(glaring.min(4).mul(0.3)).sub(held).clamp(-9, 7).add(Math.log2(GREY)).toVar();
       const s: N = this.state.element(0);
       const now: N = log2(s.x.max(1e-5)).toVar();
       const jump: N = this.snap.max(s.z.lessThan(0.5).select(float(1), float(0))).toVar();
       const k: N = exp(this.dt.mul(target.lessThan(now).select(float(2.4), float(0.9))).negate()).oneMinus();
       // A dead band keeps the picture from breathing.
-      const awake: N = smoothstep(0.04, 0.25, target.sub(now).abs());
-      s.x.assign(exp2(mix(now, target, k.mul(awake).max(jump))));
+      const follow = (from: N, to: N): N => mix(from, to, k.mul(smoothstep(0.04, 0.25, to.sub(from).abs())).max(jump));
+      s.x.assign(exp2(follow(now, target)));
       s.y.assign(average);
       s.z.assign(1);
       s.w.assign(bright);
+      const h: N = this.state.element(2);
+      h.x.assign(follow(h.x, held));
 
       // Colour of whatever is neither black nor shining, in stops against green.
       const tint: N = vec2(0).toVar();
@@ -151,18 +191,20 @@ export class Exposure {
       .setName('Exposure adapt');
   }
 
-  /** Compute steps of one frame. `source` is a small, blurred copy of it. */
-  steps(source: Texture, dt: number): N[] {
+  /** Compute steps of one frame. `source` is a small, blurred copy of `image`, whose alpha is inverse depth. */
+  steps(source: Texture, image: Texture, dt: number): N[] {
     this.source.value = source;
+    this.image.value = image;
     this.dt.value = dt;
     this.snap.value = this.jumping ? 1 : 0;
     this.jumping = Math.max(0, this.jumping - 1);
     return this.computes();
   }
 
-  /** Stops on top of the metered exposure. */
-  setBias(stops: number): void {
+  /** Stops on top of the metered exposure: the photographer's and the colourist's. */
+  setBias(stops: number, key: number): void {
     this.bias.value = stops;
+    this.key.value = key;
   }
 
   /** Share of the light's colour to take out, 0..1. */

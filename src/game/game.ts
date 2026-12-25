@@ -352,6 +352,7 @@ export class Game implements GameApi {
     this.steer(dt);
     this.runClock(dt);
     this.scene.drowned = this.view.mode !== 'title' && this.view.rooms > 0;
+    this.scene.showing = this.view.mode === 'title';
     this.scene.update(dt);
 
     const { mode } = this.view;

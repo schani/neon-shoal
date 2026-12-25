@@ -3,7 +3,7 @@ import type { N } from '../nodes';
 import type { Exposure } from './exposure';
 import { colorTarget, input, ScreenPass, tap } from './screenPass';
 import { clipToUv, linearDepth, V, worldAt } from './view';
-import { exp, float, floatBitsToUint, floor, Fn, If, ivec2, max, mix, smoothstep, sqrt, step, uint, uniform, uv, vec2, vec3, vec4 } from './tsl';
+import { exp, float, floatBitsToUint, floor, Fn, If, ivec2, max, mix, sin, smoothstep, sqrt, step, uint, uniform, uv, vec2, vec3, vec4 } from './tsl';
 
 /** Brightest scene value the image holds. */
 const PEAK = 2e4;
@@ -14,6 +14,13 @@ const expand = (c: N, k: N): N => c.div(max(c.r, c.g, c.b).mul(k).oneMinus().max
 
 const toYCoCg = (c: N): N => vec3(c.r.mul(0.25).add(c.g.mul(0.5)).add(c.b.mul(0.25)), c.r.mul(0.5).sub(c.b.mul(0.5)), c.g.mul(0.5).sub(c.r.mul(0.25)).sub(c.b.mul(0.25)));
 const fromYCoCg = (c: N): N => vec3(c.x.add(c.y).sub(c.z), c.x.add(c.z), c.x.sub(c.y).sub(c.z));
+
+const sinc = (x: N): N => sin(x).div(x);
+/** Lanczos over six pixels, at a distance of `x`. */
+const lanczos = (x: N): N => {
+  const a: N = x.abs().max(1e-3).mul(Math.PI).toVar();
+  return sinc(a).mul(sinc(a.div(3)));
+};
 
 /** Tests the bits, because shader compilers may assume that NaN does not happen. */
 const broken = (v: N): N => floatBitsToUint(v).bitAnd(0x7f800000).equal(uint(0x7f800000));
@@ -78,33 +85,27 @@ export class TemporalPass {
     this.b.dispose();
   }
 
-  /** Five-tap Catmull-Rom: keeps history sharp while it is resampled under motion. */
+  /** Lanczos in 13 taps: a slow camera resamples history dozens of times, and each time a narrower filter would take some detail. */
   private sampleHistory(at: N): N {
     const size: N = V.outSize;
     const p: N = at.mul(size).toVar();
     const c: N = floor(p.sub(0.5)).add(0.5).toVar();
     const f: N = p.sub(c).toVar();
-    const w0: N = f.mul(f.mul(f.mul(-0.5).add(1)).sub(0.5)).toVar();
-    const w1: N = f.mul(f).mul(f.mul(1.5).sub(2.5)).add(1).toVar();
-    const w2: N = f.mul(f.mul(f.mul(-1.5).add(2)).add(0.5)).toVar();
-    const w3: N = f.mul(f).mul(f.mul(0.5).sub(0.5)).toVar();
-    const w12: N = w1.add(w2).toVar();
-    const t0: N = c.sub(1).div(size).toVar();
-    const t3: N = c.add(2).div(size).toVar();
-    const t12: N = c.add(w2.div(w12)).div(size).toVar();
-    const parts: [N, N][] = [
-      [vec2(t12.x, t0.y), w12.x.mul(w0.y)],
-      [vec2(t0.x, t12.y), w0.x.mul(w12.y)],
-      [vec2(t12.x, t12.y), w12.x.mul(w12.y)],
-      [vec2(t3.x, t12.y), w3.x.mul(w12.y)],
-      [vec2(t12.x, t3.y), w12.x.mul(w3.y)],
-    ];
+    const [w0, w1, w2, w3, w4, w5] = [-2, -1, 0, 1, 2, 3].map((i) => lanczos(f.sub(i)).toVar()) as [N, N, N, N, N, N];
+    const middle: N = w2.add(w3).toVar();
+    // The two middle ones share a bilinear tap.
+    const line: [N, N][] = [[c.sub(2), w0], [c.sub(1), w1], [c.add(w3.div(middle)), middle], [c.add(2), w4], [c.add(3), w5]];
     const sum: N = vec4(0).toVar();
     const total: N = float(0).toVar();
-    for (const [q, w] of parts) {
-      sum.addAssign(tap(this.history, q).mul(w));
-      total.addAssign(w);
-    }
+    line.forEach(([y, wy], j) =>
+      line.forEach(([x, wx], i) => {
+        // Corners weigh next to nothing.
+        if (Math.abs(i - 2) + Math.abs(j - 2) > 2) return;
+        const w: N = wx.x.mul(wy.y).toVar();
+        sum.addAssign(tap(this.history, vec2(x.x, y.y).div(size)).mul(w));
+        total.addAssign(w);
+      }),
+    );
     return sum.div(total);
   }
 
