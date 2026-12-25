@@ -231,6 +231,7 @@ export class FarCrowd {
     const s = surfaceVars();
     const body = bodyVars();
     const m = new BodyMaterial(s, body, gi);
+    m.name = 'people:far';
     const rows: N = (storage(this.rows, 'vec4') as N).toReadOnly();
     const paints: N = (storage(paint, 'vec4') as N).toReadOnly();
     /** Colours as photographed: jacket, trousers, skin. */

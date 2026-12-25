@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, Mesh, type PerspectiveCamera, type Scene, StorageInstancedBufferAttribute, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, type Material, Mesh, type PerspectiveCamera, type Scene, StorageInstancedBufferAttribute, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Fog } from '../../fog/fog';
 import type { RadianceVolume } from '../../gi/radianceVolume';
 import { G } from '../../globals';
@@ -80,6 +80,7 @@ class Batch {
     this.geometry.setIndirect(source.indirect, []);
     this.mesh = Object.assign(new Mesh(this.geometry, material), { count: 1 });
     this.mesh.name = name;
+    (material as Material).name ||= name;
     this.mesh.frustumCulled = false;
     this.mesh.userData.dynamic = true;
     this.buckets = ranges.all.map(() => []);

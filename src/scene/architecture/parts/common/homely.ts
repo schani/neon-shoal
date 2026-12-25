@@ -29,12 +29,12 @@ export function quayLamp(w: MeshWriter, c: DeckCtx): void {
   if (k === undefined) return;
   edgeIn(w, c.foot, k, DECK_Y);
   w.translate(0.55, 0, 0.55).rotate('y', Math.PI / 4);
-  shadeLamp(w, c.crnd(863));
+  shadeLamp(w, c.crnd(863), 1800);
 }
 
-/** Stove on a low roof: somebody is cooking. */
+/** Stove on a low roof: somebody is cooking. Foundries have stacks of their own. */
 export function stovepipe(w: MeshWriter, c: RoofCtx): void {
-  if (c.reserved || c.headroom < 5 || !c.grounded || c.crnd(864) >= c.homely * 0.8) return;
+  if (c.style === 3 || c.reserved || c.headroom < 5 || !c.grounded || c.crnd(864) >= c.homely * 0.8) return;
   const k = Math.floor(c.crnd(865) * 4);
   const [x, z] = [c.cx + (c.foot[k * 2]! - c.cx) * 0.62, c.cz + (c.foot[k * 2 + 1]! - c.cz) * 0.62];
   w.frame(x, c.y, z).stream('detail').surface(Mat.rust, 0x5c4c42, { wear: 0.9 });

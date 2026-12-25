@@ -3,8 +3,8 @@ import { hash } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
 import { bend, centreFrame, edgeOut, gate, type Paving, standardQuay, streetDeck } from '../common';
 import { dark, grating, lit, type Look, lookAt, pipe, SODIUM, steel } from './look';
-import { isTank } from './plant';
 import { brace } from './steelwork';
+import { isTank } from './works';
 
 /** Works road: rails let into the concrete, steel plates over open trenches. */
 export function deck(w: MeshWriter, c: DeckCtx): void {
