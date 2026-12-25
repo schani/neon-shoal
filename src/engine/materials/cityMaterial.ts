@@ -30,11 +30,12 @@ import { Mat, type Stream } from '../geometry/meshWriter';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
+import type { Roofs } from '../weather/roofs';
 import { ArtAtlases } from './atlases';
-import { SurfaceTextures } from './bake';
 import { CityLighting, type SurfaceVars } from './cityLighting';
 import type { FieldLens } from './fieldLens';
 import { LeafTextures } from './leaves';
+import { SurfaceLibrary } from './library';
 import type { PartAnim } from './partAnim';
 import { WindowTextures } from './windows/windowTextures';
 import { citySurface, decalSurface, foliageMask, foliageSurface, holoGlow } from './wgsl/city';
@@ -73,9 +74,9 @@ class SurfaceMaterial extends MeshStandardNodeMaterial {
 }
 
 /** One material per MeshWriter stream. All surfaces of the city share them. */
-export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: FieldLens, fog: Fog): CityMaterials {
+export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: FieldLens, fog: Fog, roofs: Roofs): CityMaterials {
   const { renderer } = gi;
-  const surfaces = new SurfaceTextures(renderer);
+  const surfaces = new SurfaceLibrary(renderer);
   const art = new ArtAtlases(renderer);
   const windows = new WindowTextures(renderer);
   const leaves = new LeafTextures(renderer);
@@ -86,7 +87,8 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const data: N = attribute('data', 'vec4');
   const partHash: N = (attribute('part', 'uint') as N).toFloat().mul(0.6180339887).fract();
   const map = (t: N): N[] => [texture(t), texture(t)];
-  const textured = [...map(surfaces.surface), ...map(surfaces.tone)];
+  const [first, ...others] = [...surfaces.maps, surfaces.noise];
+  const scans = [...map(first), ...others.map((t) => texture(t as N))];
   const pixel = () => {
     const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
     const away: N = (cameraPosition as N).sub(positionWorld).toVar();
@@ -113,7 +115,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
     m.colorNode = Fn(() => {
       const { px, py, dx, dy, dist, view } = pixel();
       const n: N = foliage ? (normalWorldGeometry as N).mul(faceDirection) : normalWorldGeometry;
-      const args = [positionWorld, n, view, dist, px, py, uv(), dx, dy, tint, data, partHash, state.y, sky, vec2(G.time, G.flash), ...textured];
+      const args = [positionWorld, n, view, dist, px, py, uv(), dx, dy, tint, data, partHash, state.y, sky, vec2(G.time, G.flash), roofs.open(positionWorld, n), ...scans];
       const r: N = decal ? (decalSurface as N)(...args) : foliage ? (foliageSurface as N)(...args, ...map(leaves.map)) : (citySurface as N)(...args, ...map(art.signs), ...map(windows.rooms), ...map(windows.panes));
       const o: N = r.toVar();
       const [a, b, c, d] = [0, 1, 2, 3].map((i) => o.element(i).toVar()) as [N, N, N, N];
