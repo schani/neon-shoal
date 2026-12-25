@@ -97,8 +97,37 @@ export function projector(s: Stage, x: number, z: number, up: number, color: num
   }
   for (const dz of [-0.42, 0.42]) for (const y of [0.24, 0.96]) w.tube([[-0.44, y, dz], [0.44, y, dz]], 0.024, 8);
   w.stream('core').surface(Mat.diamondPlate, 0x8f8f8a, { wear: 0.8 }).box(-0.4, 0.985, -0.5, 0.4, 1.0, 0.5, '');
-  w.push().translate(0, 1.36, 0).rotate('x', -up);
-  w.surface(Mat.darkMetal, 0x4a4b49, { wear: 0.6 }).bevelBox(-0.31, -0.24, -0.5, 0.31, 0.24, 0.42, 0.04);
+  w.push().translate(0, 1.36, 0);
+  lampHouse(s, up, color, candela);
+  w.pop();
+  w.prop(seed > 0.5 ? 'crate_metal' : 'crate_wood', 0.95, 0, -0.1, { yaw: 1.4 + seed, wear: 0.8 }).prop('generator', -1.05, 0, -0.15, { yaw: 0.3 * seed, wear: 0.7 });
+  cableRun(w, [[-0.8, 0.12, -0.2], [-0.6, 0.02, -0.5], [-0.2, 0.02, -0.62], [0, 0.6, -0.55], [0, 1.2, -0.5]], 3, seed);
+  stain(w, 'grime', 0, 0, 2.4, 1.8, 0.004, { seed });
+  w.pop();
+}
+
+/** The same lamp house on a pole `high` metres over a roof that belongs to others. */
+export function poleProjector(s: Stage, high: number, up: number, color: number, candela: number): void {
+  const { w } = s;
+  w.stream('core').surface(Mat.galvanised, 0xa3a199, { wear: 0.8 }).cylinder(0, 0, 0, high - 0.3, 0.07, 0.06, 10, 'top');
+  w.stream('detail').cylinder(0, 0, 0, 0.03, 0.2, 0.2, 10, 'top');
+  for (let i = 0; i < 3; i++) {
+    const [c, d] = [Math.cos(i * 2.09 + 0.5), Math.sin(i * 2.09 + 0.5)];
+    bar(w, [c * 0.06, high * 0.5, d * 0.06], [c * 0.75, 0.02, d * 0.75], 0.03);
+  }
+  for (let y = 0.6; y < high - 0.6; y += 0.32) w.tube([[-0.16, y, 0], [0.16, y, 0]], 0.012, 6);
+  for (const e of [-0.34, 0.34]) bar(w, [0, high - 0.36, 0], [e, high, 0], 0.045);
+  cableRun(w, [[0.02, high - 0.1, -0.45], [0.05, high - 0.7, -0.2], [0.07, high * 0.4, -0.08], [0.08, 0.05, -0.1]], 2, high);
+  w.push().translate(0, high, 0);
+  lampHouse(s, up, color, candela);
+  w.pop();
+}
+
+/** Housing, lens and hood of a projector tilted `up` from local +z. */
+function lampHouse(s: Stage, up: number, color: number, candela: number): void {
+  const { w } = s;
+  w.push().rotate('x', -up);
+  w.stream('core').surface(Mat.darkMetal, 0x4a4b49, { wear: 0.6 }).bevelBox(-0.31, -0.24, -0.5, 0.31, 0.24, 0.42, 0.04);
   w.stream('detail').surface(Mat.steel, 0x9a988f, { wear: 0.7 });
   for (let i = 0; i < 9; i++) w.box(0.31, -0.16, -0.42 + i * 0.05, 0.322, 0.16, -0.4 + i * 0.05, 'l').box(-0.322, -0.16, -0.42 + i * 0.05, -0.31, 0.16, -0.4 + i * 0.05, 'r');
   w.push().translate(0.05, 0, 0.4).rotate('x', Math.PI / 2);
@@ -111,9 +140,5 @@ export function projector(s: Stage, x: number, z: number, up: number, color: num
   // Hood of folded sheet and a red light that says it is running.
   w.stream('core').surface(Mat.galvanised, 0x8b8880, { wear: 0.8 }).box(-0.38, 0.3, -0.56, 0.38, 0.315, 0.86, '');
   w.stream('detail').surface(Mat.neon, 0xff3a24, { glow: 0.35 }).box(0.2, 0.05, -0.505, 0.23, 0.08, -0.5, 'k');
-  w.pop();
-  w.prop(seed > 0.5 ? 'crate_metal' : 'crate_wood', 0.95, 0, -0.1, { yaw: 1.4 + seed, wear: 0.8 }).prop('generator', -1.05, 0, -0.15, { yaw: 0.3 * seed, wear: 0.7 });
-  cableRun(w, [[-0.8, 0.12, -0.2], [-0.6, 0.02, -0.5], [-0.2, 0.02, -0.62], [0, 0.6, -0.55], [0, 1.2, -0.5]], 3, seed);
-  stain(w, 'grime', 0, 0, 2.4, 1.8, 0.004, { seed });
   w.pop();
 }

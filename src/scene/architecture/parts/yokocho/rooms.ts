@@ -204,10 +204,12 @@ const strip: Draw = (w, c, o, lot) => {
   if (bare) return gutted(w, c, o, bare);
   const { whole, r, z } = o;
   const span = whole.x1 - whole.x0;
-  // Every other bar in a tower has put in sashes of its own.
-  const n = Math.max(o.kind === 'stage' ? 1 : 2, Math.round(span / (lot.tower && o.tenant.r(25) < 0.7 ? 0.6 + 1.9 * o.tenant.r(26) : 0.65 + 0.6 * lot.rnd(70))));
-  const joint = joints(whole, n, lot.tower && o.tenant.r(28) < 0.85 ? 0.8 + 3 * o.tenant.r(29) : 0, (i) => o.tenant.r(40 + i));
+  // Every other bar has put in sashes of its own.
+  const n = Math.max(o.kind === 'stage' ? 1 : 2, Math.round(span / (o.tenant.r(25) < (lot.tower ? 0.7 : 0.5) ? 0.6 + 1.9 * o.tenant.r(26) : 0.65 + 0.6 * lot.rnd(70))));
+  const joint = joints(whole, n, lot.tower ? 0.8 + 3 * o.tenant.r(29) : 1.6 * o.tenant.r(29), (i) => o.tenant.r(40 + i));
   const { frame, seed, wear } = lookOf(o, lot);
+  // Behind one long window in two lie two rooms.
+  const next = o.tenant.r(24) < 0.5 ? 1 + Math.floor((n - 1) * o.tenant.r(23)) : n;
   const [dyed, tolet] = [did(o, 'dyed'), did(o, 'tolet')];
   const shop = lot.tower && o.y0 < 0.7 && o.tenant.r(27) < 0.5;
   const [film, posters, split, fan] = [did(o, 'film'), did(o, 'posters'), did(o, 'split'), did(o, 'fan')];
@@ -219,7 +221,7 @@ const strip: Draw = (w, c, o, lot) => {
       w.stream('core').surface(Mat.plywood, 0x8f8a7c, { wear: 0.8 }).rect(q.x0, q.y0, q.x1, q.y1, z - o.reveal + 0.03);
       w.prop('vent_fan', (q.x0 + q.x1) / 2, lerp([q.y0, q.y1], 0.4 + 0.3 * fan.r(101)), z - o.reveal + 0.03, { seed: fan.r(102), wear: 0.9, scale: 0.8 });
     } else if (dyed) glazing(w, q, z - o.reveal, { frame: filmOf(dyed, lot), seed: Math.max(0.75, seed), wear, mat: Mat.glassDyed });
-    else glazing(w, q, z - o.reveal, { frame, seed: tolet ? 0 : Math.max(0, seed * (0.6 + 0.4 * r(130 + Math.floor(i / 2))) - i * 0.003), wear, mat: frosted ? Mat.glassFrosted : shop ? Mat.shopWindow : Mat.window });
+    else glazing(w, q, z - o.reveal, { frame, seed: tolet ? 0 : (i < next ? seed : o.r(139)) * (0.6 + 0.4 * r(130 + i)), wear, mat: frosted ? Mat.glassFrosted : shop ? Mat.shopWindow : Mat.window });
     if (posters && posters.r(110 + i) < 0.6 && q.x1 - q.x0 > 0.4) w.decal('poster', q.x0 + 0.05 + 0.1 * posters.r(120 + i), q.y0 + 0.1, q.x1 - 0.05 - 0.1 * posters.r(130 + i), q.y1 - 0.1 - 0.4 * posters.r(140 + i), z - o.reveal + 0.012, { seed: posters.r(150 + i) });
   }
   w.stream('detail').surface(Mat.chippedPaint, frame, { wear: 0.7 });

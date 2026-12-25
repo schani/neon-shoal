@@ -149,7 +149,7 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Weighted Normals<br>Smoothing Groups | yes | [shapes.mjs](../tools/assets/props/shapes.mjs) | Weighted by area, split by crease angle |
 | Silhouette Detail | yes | [massing.ts](../src/scene/architecture/plan/massing.ts), [roofscape.ts](../src/scene/architecture/plan/roofscape.ts) |  |
 | Kitbashing | yes | [kit.mjs](../tools/assets/props/kit.mjs), [kit.mjs](../tools/assets/vehicles/kit.mjs) |  |
-| Modular Assets | yes | [runs.ts](../src/engine/props/runs.ts), [catalog.ts](../src/engine/props/catalog.ts) | Pipes, ducts, conduits |
+| Modular Assets | yes | [runs.ts](../src/engine/props/runs.ts), [catalog.ts](../src/engine/props/catalog.ts), [stalls.ts](../src/scene/architecture/parts/common/stalls.ts) | Pipes, ducts, conduits; stalls from builds and trades |
 | Frustum Culling<br>Distance Culling | yes | [pick.wgsl.ts](../src/engine/scene-gpu/pick.wgsl.ts), [cull.ts](../src/engine/props/cull.ts) | Distance by size in pixels |
 | Occlusion Culling | yes | [depthGrid.ts](../src/engine/scene-gpu/depthGrid.ts) | Rooms and props behind last frame's picture |
 | Hi-Z Occlusion | partly | [depthGrid.ts](../src/engine/scene-gpu/depthGrid.ts) | One 64×36 grid of farthest depth, no pyramid |
@@ -189,7 +189,7 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Shoreline Waves | partly | [shore.ts](../src/engine/water/shore.ts), [foam.ts](../src/engine/water/foam.ts) | Calmer near quays, foam against them; nothing breaks |
 | Flow Maps | partly | [pools.ts](../src/engine/holo/pools.ts) | One flow direction per pool, no map |
 | Water Reflections | yes | [reflection.ts](../src/engine/water/reflection.ts) |  |
-| Wet Surfaces | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts) |  |
+| Wet Surfaces | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts), [paving.ts](../src/scene/architecture/parts/common/paving.ts) | Paving says where water stands |
 | Ripples | yes | [ripples.ts](../src/engine/water/ripples.ts) | Simulated; wakes and splashes |
 
 ## Foliage & Nature
@@ -204,7 +204,7 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Foliage Translucency<br>Leaf Backlighting | yes | [leaf.ts](../src/engine/materials/wgsl/leaf.ts), [prop.ts](../src/engine/materials/wgsl/prop.ts), [grass.ts](../src/engine/holo/grass.ts) |  |
 | Alpha-to-Coverage | no |  | No MSAA; dithering with TAA |
 | Dithered LOD Transition | yes | [cull.ts](../src/engine/props/cull.ts), [prop.ts](../src/engine/materials/wgsl/prop.ts) | Cut-out props; solid ones switch |
-| Procedural Scattering<br>Ground Cover<br>Rocks & Debris Scattering | yes | [garden.ts](../src/scene/formations/kit/garden.ts) | Drifts that keep clear of paths and water |
+| Procedural Scattering<br>Ground Cover<br>Rocks & Debris Scattering | yes | [garden.ts](../src/scene/formations/kit/garden.ts), [clutter.ts](../src/scene/architecture/parts/common/clutter.ts), [spread.ts](../src/scene/architecture/parts/common/spread.ts) | Drifts that keep clear of paths and water; groups on the pavement, no two alike nearby |
 | Biome Rules | partly | [styles](../src/scene/architecture/styles), [cover.ts](../src/scene/architecture/parts/canopy/cover.ts) | District styles decide the planting; no climate map |
 | Terrain Blending | partly | [garden.ts](../src/scene/formations/kit/garden.ts) | Paths sink into turf; materials meet at an edge |
 | Landscape Layers | partly | [garden.ts](../src/scene/formations/kit/garden.ts) | Turf, path, mud are separate meshes, no weights |

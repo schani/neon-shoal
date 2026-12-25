@@ -61,11 +61,11 @@ const CLEAR = new Set<Piece>(['clearHood', 'clearCanopy']);
 const FIT = new Set<Piece>([...FITTED, 'clearHood']);
 
 /** Too small to matter from the fourth mesh on. */
-const SMALL = new Set<Piece>(['mask', 'straps', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera']);
+const SMALL = new Set<Piece>(['mask', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera']);
 /** So thin that nothing is left of them in simpler meshes. */
 const FINE = new Set<Piece>([...SMALL, 'sling']);
 /** Things too small to throw a shadow of their own, and sheets, whose shadows would fall on themselves. */
-const SHADELESS = new Set<Piece>([...SMALL, 'cap', 'beanie', 'sling', 'news', 'cover']);
+const SHADELESS = new Set<Piece>([...SMALL, 'cap', 'beanie', 'sling', 'straps', 'news', 'cover']);
 /** Hair stays under these. */
 const HATS = new Set<Piece>(['cap', 'beanie']);
 
