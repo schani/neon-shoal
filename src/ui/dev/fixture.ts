@@ -73,7 +73,7 @@ class Fixture implements GameApi {
     probe: null,
     prompt: null,
     speech: null,
-    stats: { fps: 60, gpuMs: 9.4, cpuMs: 2.1, triangles: 3_400_000, drawCalls: 210 },
+    stats: { fps: 60, gpuMs: 9.4, triangles: 3_400_000 },
     uiHidden: false,
     device: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse',
     hint: null,

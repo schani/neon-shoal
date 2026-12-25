@@ -145,11 +145,18 @@ export function createGrid(rings = GRID_RINGS, seed = SEED): Grid {
     }
   }
 
+  // Every square knows the cells that reach into it. A point on an edge belongs to the first of them.
   const bucket = new Map<number, number[]>();
-  const bkey = (x: number, z: number) => (Math.floor(x / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512;
-  for (let c = 0; c < cellCount; c++) {
-    const k = bkey(centers[c * 2]!, centers[c * 2 + 1]!);
-    bucket.set(k, [...(bucket.get(k) ?? []), c]);
+  const square = (v: number) => Math.floor(v / CELL) + 512;
+  const place = (c: number) => square(centers[c * 2]!) * 1024 + square(centers[c * 2 + 1]!);
+  for (const c of Array.from({ length: cellCount }, (_, i) => i).sort((a, b) => place(a) - place(b))) {
+    const xs = [0, 1, 2, 3].map((k) => verts[q[c * 4 + k]! * 2]!);
+    const zs = [0, 1, 2, 3].map((k) => verts[q[c * 4 + k]! * 2 + 1]!);
+    for (let x = square(Math.min(...xs) - 0.01); x <= square(Math.max(...xs) + 0.01); x++)
+      for (let z = square(Math.min(...zs) - 0.01); z <= square(Math.max(...zs) + 0.01); z++) {
+        const k = x * 1024 + z;
+        bucket.set(k, [...(bucket.get(k) ?? []), c]);
+      }
   }
   const inside = (c: number, x: number, z: number) => {
     for (let k = 0; k < 4; k++) {
@@ -160,9 +167,7 @@ export function createGrid(rings = GRID_RINGS, seed = SEED): Grid {
     return true;
   };
   const cellAt = (x: number, z: number) => {
-    for (let i = -2; i <= 2; i++)
-      for (let j = -2; j <= 2; j++)
-        for (const c of bucket.get(bkey(x + i * CELL, z + j * CELL)) ?? []) if (inside(c, x, z)) return c;
+    for (const c of bucket.get(square(x) * 1024 + square(z)) ?? []) if (inside(c, x, z)) return c;
     return -1;
   };
 

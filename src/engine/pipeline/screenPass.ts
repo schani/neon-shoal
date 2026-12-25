@@ -1,4 +1,4 @@
-import { type Camera, HalfFloatType, LinearFilter, NearestFilter, NoBlending, NodeMaterial, QuadMesh, RenderTarget, type Scene, type Texture, type TextureDataType, type WebGPURenderer } from 'three/webgpu';
+import { type Camera, HalfFloatType, LinearFilter, NearestFilter, NoBlending, NodeMaterial, type Object3D, QuadMesh, RenderTarget, type Scene, type Texture, type TextureDataType, type WebGPURenderer } from 'three/webgpu';
 import type { N } from '../nodes';
 import { positionGeometry, texture, vec4 } from './tsl';
 
@@ -22,17 +22,20 @@ export function colorTarget(name: string, { type = HalfFloatType, format, neares
 
 /**
  * `renderer.compileAsync` for a render target with depth: it assumes the canvas' depth setting, and ours has none.
- * `prepare` sets the renderer up and returns the way back, which waits for the last pipeline.
+ * `prepare` sets the renderer up and returns the way back. Takes in what is hidden, which may appear at any time.
  */
-export async function compileWithDepth(renderer: WebGPURenderer, scene: Scene, camera: Camera, prepare: () => () => void): Promise<void> {
+export function compileWithDepth(renderer: WebGPURenderer, scene: Scene, camera: Camera, prepare: () => () => void): Promise<void> {
+  const hidden: Object3D[] = [];
+  scene.traverse((o) => void (o.visible || hidden.push(o)));
+  for (const o of hidden) o.visible = true;
   const restore = prepare();
   renderer.depth = true;
-  try {
-    await renderer.compileAsync(scene, camera);
-  } finally {
-    renderer.depth = false;
-    restore();
-  }
+  // It notes how things are at once, and compiles later.
+  const done = renderer.compileAsync(scene, camera);
+  renderer.depth = false;
+  restore();
+  for (const o of hidden) o.visible = false;
+  return done;
 }
 
 /** Texture node whose `.value` can be swapped between frames. */

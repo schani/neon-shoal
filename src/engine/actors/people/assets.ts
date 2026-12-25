@@ -1,7 +1,7 @@
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Fabric } from './material';
 
-const ROOT = '/assets/people/';
+const ROOT = `${import.meta.env.BASE_URL}assets/people/`;
 
 /** First index and index count. */
 export type Range = readonly [number, number];

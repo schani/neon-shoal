@@ -21,6 +21,7 @@ export class Animals {
     chart: Chart,
   ) {
     this.beasts = new Beasts(engine.renderer, engine.scene, engine.gi, engine.fog, CATS_MAX);
+    engine.await(this.beasts);
     this.moths = new Moths(engine.scene, engine.gi, engine.fog);
     this.cats = new Cats(this.beasts, world);
     this.dog = new Dog(this.beasts, world);

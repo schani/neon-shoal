@@ -154,7 +154,7 @@ export class Game implements GameApi {
       probe: null,
       prompt: null,
       speech: null,
-      stats: { fps: 0, gpuMs: 0, cpuMs: 0, triangles: 0, drawCalls: 0 },
+      stats: { fps: 0, gpuMs: 0, triangles: 0 },
       uiHidden: false,
       device: 'mouse',
       hint: null,
@@ -718,11 +718,11 @@ export class Game implements GameApi {
   }
 
   private townChanged(edits: readonly Edit[]): void {
-    const { formations, fields } = this.scene;
+    const { formations } = this.scene;
     this.foresight.reset();
     this.people = [];
     this.resting.t = 0;
-    this.book.observe(formations, fields, edits);
+    this.book.observe(formations, () => this.scene.fields, edits);
     if (!this.quiet) {
       if (!this.retracing) {
         for (const e of edits) {

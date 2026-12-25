@@ -34,7 +34,7 @@ interface Library {
 }
 
 const LIBRARY = data as unknown as Library;
-const ROOT = '/assets/props';
+const ROOT = `${import.meta.env.BASE_URL}assets/props`;
 export const STREAMS = ['solid', 'cut'] as const;
 export type PropStream = (typeof STREAMS)[number];
 export const LEVELS = 4;
@@ -42,6 +42,8 @@ export const LEVELS = 4;
 export const MODEL_STRIDE = 5;
 /** Levels from this one on, and always the last, come in the first file (see pack in tools/assets/props/lods.mjs). */
 const EARLY = 2;
+/** The second file is fetched when a model is this much smaller on the screen than where its levels are needed. */
+const SOON = 0.6;
 const PARALLEL = 6;
 
 export const NAMES = Object.keys(CATALOG) as PropName[];
@@ -104,6 +106,8 @@ export class PropLibrary {
   onLoad: () => void = () => {};
   /** Files asked for and not yet in. */
   private pending = 0;
+  /** Models without their fine levels so far, how to fetch those, and from how many pixels per metre on they are needed. */
+  private readonly finer = new Map<number, { fetch(): void; from: number }>();
 
   private readonly table = new Float32Array(NAMES.length * MODEL_STRIDE * 4);
   private readonly slots = new Map<number, Slot[]>();
@@ -221,19 +225,34 @@ export class PropLibrary {
     };
     let show = (): void => {};
     const shown = new Promise<void>((done) => (show = done));
-    this.pending += fine.length ? 2 : 1;
+    this.pending++;
     this.fetch(`${file}.bin`, id, false, async (bytes) => {
       await this.decode(id, bytes, slots.filter((s) => !fine.includes(s)));
       ready(Math.max(...STREAMS.map(late)));
       show();
       arrived();
     });
-    if (fine.length)
+    if (!fine.length) return;
+    const fetch = () => {
+      this.pending++;
       this.fetch(`${file}.fine.bin`, id, true, async (bytes) => {
         await Promise.all([this.decode(id, bytes, fine), shown]);
         ready(0);
         arrived();
       });
+    };
+    this.finer.set(id, { fetch, from: SOON * this.table[id * MODEL_STRIDE * 4 + 12 + Math.max(...STREAMS.map(late))]! });
+  }
+
+  /** Fetch the fine levels that are needed soon and, when nothing else is on its way, the next that might be. */
+  private refine(): void {
+    const { finer, near } = this;
+    const want = [...finer].filter(([id, f]) => near[id]! > f.from);
+    if (!want.length && finer.size && !this.pending && !PictureQueue.of(this.device).hidden) want.push([...finer].reduce((a, b) => (near[b[0]]! > near[a[0]]! ? b : a)));
+    for (const [id, f] of want) {
+      finer.delete(id);
+      f.fetch();
+    }
   }
 
   /** Unpack levels into the shared buffers. Resolves when their pictures are in. */
@@ -288,6 +307,7 @@ export class PropLibrary {
       const width = this.pixels(layer);
       for (const t of [m.color, m.normal, m.mask]) t.see(slice, width);
     }
+    this.refine();
   }
 
   /** Pixels that a layer's pictures are wide on the screen. */
