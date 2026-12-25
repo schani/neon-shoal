@@ -86,7 +86,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
     let g = textureLoad(surface, min(at * 2 + shift, edge), 0).xy * 2.0 - 1.0; let gz = 1.0 - abs(g.x) - abs(g.y); let t = max(-gz, 0.0); let m = normalize(vec3f(g - select(vec2f(-t), vec2f(t), g >= vec2f(0)), gz));
     let gap = (e.a - z) * slack; let side = mix(1.0 - f, f, vec2f(o)); let turn = max(dot(N, m), 0.0);
     let w = step(0.01, e.a) * (side.x * side.y + 0.003) * (turn * turn * turn * turn + 0.02) / (0.02 + gap * gap);
-    sum += vec4f(e.rgb, 1) * w; way += r * w; rest += (dot(e.rgb, L) - dot(r.xyz, m)) * w;
+    sum += vec4f(e.rgb, 1) * w; way += r * w; rest += (dot(e.rgb, L) - dot(r.xyz, m)) * turn * w;
     if (fract(noise + f32(i) * 0.618034) * sum.a <= w) { chosen = at; }
   }
   if (sum.a <= 0.0) { return vec3f(0); }

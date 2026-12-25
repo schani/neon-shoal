@@ -18,7 +18,7 @@ const KIND = { point: 0, spot: 1, rect: 2, tube: 3 } as const;
 /** Metres within which a surface looks at every lamp it may. */
 const FULL = 28;
 /** Lamps for what is not lit from the gathered picture. */
-const FEW = 8;
+const FEW = 5;
 const ltc = RectAreaLightTexturesLib.init() as unknown as { LTC_HALF_1: Texture; LTC_HALF_2: Texture };
 
 /** What a surface tells the lamps about itself. World space; `view` points at the eye. */
@@ -213,7 +213,7 @@ export class Lights {
 
   /** Shader: light a grain of air at `position` sends along `ray` back to the eye, averaged over `size` metres. */
   air(position: N, ray: N, size: N): N {
-    return airLamps(position, ray, size, vec3(clock, this.most.min(12)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
+    return airLamps(position, ray, size, vec3(clock, this.most.min(8)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
   }
 
   private take(l: Light): void {

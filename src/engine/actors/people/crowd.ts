@@ -29,6 +29,8 @@ const TALL = 1.75;
 const SPECK = 2.5;
 /** Metres around the camera within which people throw shadows, also from outside the picture. */
 const NEARBY = 15;
+/** Metres within which those shadows come from the finer of the two meshes. */
+const CLOSE = 6;
 /** Nobody is drawn closer to the lens than this. */
 const TOUCH = 0.55;
 /** List entries per mesh: body, hair and what they wear, once for the picture and once for shadows. */
@@ -317,7 +319,10 @@ export class Crowd {
       if (tall > LEVELS[0]!) this.heroes.push({ who, tall });
       else this.dress(who, parts, tall > LEVELS[1]! ? 1 : tall > LEVELS[2]! ? 2 : 3);
     }
-    if (near) for (const p of parts) if (p.layer === 'solid' && !p.small) this.batches.shadow.add(p.bucket + 2, who);
+    if (near) {
+      for (const p of parts) if (p.layer === 'solid' && !p.small) this.batches.shadow.add(p.bucket + (d < CLOSE ? 2 : 3), who);
+      this.gi.lamps.shadows.stir(this.batches.shadow.mesh, x, y + 1, z, 1.2);
+    }
     return slot;
   }
 
