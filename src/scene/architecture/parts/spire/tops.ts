@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoofCtx, UnderCtx } from '../../context';
-import { antenna, centreFrame, hvac, tuft } from '../common';
+import { antenna, bulb, centreFrame, downlight, hvac, LED, tuft } from '../common';
 import { lookFor } from './facade';
 import { tower } from './form';
 import { dark, frame, led, type Look, stone } from './look';
@@ -56,13 +56,14 @@ function pinnacle(w: MeshWriter, c: RoofCtx, k: Look, poly: readonly number[], f
   led(w, k.neon, 0.45);
   skirt(w, scaled(poly, cx, cz, 0.51), h + 0.06, scaled(poly, cx, cz, 0.51), h + 0.16);
   w.frame(cx, c.y, cz);
-  w.emit(0, h * 0.5, 0, 0xffe0b8, 5).emit(0, h + 0.5, 0, k.neon, 5);
+  w.emit(0, h * 0.5, 0, 0xffe0b8, 5);
+  bulb(w, 0, h + 0.5, 0, k.neon, 300, { w: 1.5 });
   const y = h + 1.6;
   const l = floors >= 14 ? 10 : 6.5;
   frame(w, k).cylinder(0, y, 0, y + l * 0.55, 0.2, 0.12, 8, 'none').cylinder(0, y + l * 0.55, 0, y + l, 0.09, 0.04, 6, 'none');
   led(w, k.neon, 0.42).cylinder(0, y + l * 0.55 - 0.1, 0, y + l * 0.55 + 0.06, 0.19, 0.19, 8, 'top');
   led(w, BEACON, 0.6).cylinder(0, y + l, 0, y + l + 0.22, 0.09, 0.09, 6, 'top');
-  w.emit(0, y + l + 0.3, 0, BEACON, 2.5, 2);
+  bulb(w, 0, y + l + 0.3, 0, BEACON, 90, { mode: 2 });
   if (floors >= 11) hologram(w, c, k, y + l * 0.3, floors >= 14 ? 1.7 : 1.2);
 }
 
@@ -92,7 +93,8 @@ function hologram(w: MeshWriter, c: RoofCtx, k: Look, y: number, r: number): voi
     w.surface(Mat.neon, k.neon2, { glow: 0.5 });
     hoop(r * 0.75, 1.3, 0.12);
   }
-  w.pop().stream('core').emit(0, y, 0, k.neon, 5);
+  w.pop().stream('core');
+  bulb(w, 0, y, 0, k.neon, 300, { w: 2 });
 }
 
 function helipad(w: MeshWriter, c: RoofCtx, k: Look): void {
@@ -118,7 +120,7 @@ function helipad(w: MeshWriter, c: RoofCtx, k: Look): void {
     const a = ((i + 0.5) / 4) * Math.PI * 2;
     led(w, i % 2 ? 0xffffff : 0x38ff9a, 0.5).cylinder(Math.cos(a) * (r + 0.02), 0.32, Math.sin(a) * (r + 0.02), 0.44, 0.09, 0.07, 6, 'top');
   }
-  w.emit(0, 0.8, 0, k.neon, 3);
+  bulb(w, 0, 0.9, 0, k.neon, 120, { w: 1.5 });
 }
 
 /** Lawn, clipped trees and a bench behind the parapet. */
@@ -173,5 +175,6 @@ export function under(w: MeshWriter, c: UnderCtx): void {
   frame(w, k);
   skirt(w, scaled(poly, cx, cz, 0.3), y - drop - 0.05, scaled(poly, cx, cz, 0.32), y - drop);
   w.slab(scaled(poly, cx, cz, 0.3), y - drop - 0.02, false);
-  w.frame(cx, y, cz).emit(0, -drop - 0.5, 0, 0xf2f7ff, 4).emit(0, -drop - 0.2, 0, k.neon, 2.5);
+  w.frame(cx, y, cz).emit(0, -drop - 0.2, 0, k.neon, 2.5);
+  downlight(w, 0, -drop - 0.06, 0, LED, 1400, 0.95, { w: 0.9, shadow: 1 });
 }

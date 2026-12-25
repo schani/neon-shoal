@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { band, doorUnit, type Hole, holedWall, louvre, shutter, streetClutter, windowUnit } from '../common';
+import { band, bulb, doorUnit, face, type Hole, holedWall, louvre, shutter, streetClutter, windowUnit } from '../common';
 import { beam } from '../spire/facade';
 import { type Panel, rail, sweep } from '../spire/outline';
 import { catwalkLevel, gauge, hazard, isFoundry, MOLTEN, notice, numeral, sheet, SODIUM, sodiumLamp, steel } from './look';
@@ -155,8 +155,8 @@ function furnace(w: MeshWriter, c: WallCtx, o: Hole): void {
   w.surface(Mat.rust, 0x4a3024, { wear: 0.8 });
   for (const s of [-1, 1]) w.box(m + s * 0.17 - 0.07, 0, -0.28, m + s * 0.17 + 0.07, 0.09, 1.42, 'kb');
   w.box(m - 0.24, 0, 1.35, m + 0.24, 0.09, 1.5, 'b');
-  w.emit(m, 1.3, 0.6, MOLTEN, 13, 2);
-  w.emit(m, 0.5, 1.6, MOLTEN, 5, 2);
+  bulb(w, m, 0.7, 0.35, MOLTEN, 1100, { w: 0.6, mode: 2, shadow: 1 });
+  w.emit(m, 0.5, 1.6, MOLTEN, 3, 2);
   w.anchor('sparks', m, 1.3, 0.1, 0.8, 0xffa040);
 }
 
@@ -167,7 +167,7 @@ function dock(w: MeshWriter, c: WallCtx, o: Hole): void {
   const open = c.frnd(e, 41) < 0.45 ? 0.35 + c.frnd(e, 42) * 0.4 : 0;
   if (open) {
     w.surface(Mat.window, 0xffffff, { seed: 0.93, glow: 0.12 }).rect(x0, 0, x1, y1, -0.21, [0, 0, 1, 1]);
-    w.emit((x0 + x1) / 2, 0.8, 0.6, SODIUM, 5);
+    face(w, x0 + 0.1, 0.05, x1 - 0.1, y1 * open, -0.15, SODIUM, 0.3, 0.8, { shadow: 0.8 });
   }
   shutter(w, o, c.swatch.trim, open, 0, 0.22);
   hazard(w);
@@ -189,7 +189,7 @@ function hoist(w: MeshWriter, c: WallCtx, x: number): void {
   if (c.under === 0) {
     hazard(w).box(a - 0.1, 0, 0, b + 0.1, 0.5, z + 0.12, 'kb');
     firebox(w, x, 0.65, z + 0.13);
-    w.emit(x, 0.9, z + 0.5, MOLTEN, 5, 2);
+    bulb(w, x, 0.9, z + 0.45, MOLTEN, 320, { w: 0.5, mode: 2, shadow: 0.7 });
     if (c.door) sodiumLamp(w, x, 3, 6, z);
   }
   if (c.above > 0) return;
@@ -198,7 +198,7 @@ function hoist(w: MeshWriter, c: WallCtx, x: number): void {
   steel(w, s).box(a - 0.35, top, -1.2, b + 0.35, top + 0.16, z + 0.35, '');
   w.box(a - 0.27, h + 0.7, -1.12, b + 0.27, h + 0.86, z + 0.27, 'tb');
   w.surface(Mat.window, 0x2c3032, { seed: 0.95, glow: 0.04 }).rect(a, h + 1.1, b, h + 2, z + 0.26, [0, 0, 1, 1]);
-  w.emit(x, h + 1.5, z + 0.7, SODIUM, 4);
+  face(w, a, h + 1.1, b, h + 2, z + 0.3, SODIUM, 0.25);
 }
 
 /** Stoking door: fire behind three slits. */
@@ -219,7 +219,7 @@ function flue(w: MeshWriter, c: WallCtx, x: number): void {
     w.surface(Mat.rust, 0x5a3626, { wear: 0.7 }).box(x - 0.95, 0, 0, x + 0.95, 1.25, z + 0.55, 'kb');
     w.quad([x - 0.95, 1.25, z + 0.55], [x + 0.95, 1.25, z + 0.55], [x + 0.5, 1.9, z + 0.1], [x - 0.5, 1.9, z + 0.1]);
     firebox(w, x, 0.4, z + 0.56);
-    w.emit(x, 0.7, z + 1, MOLTEN, 7, 2);
+    bulb(w, x, 0.75, z + 0.95, MOLTEN, 420, { w: 0.5, mode: 2, shadow: 0.8 });
   }
   if (c.above > 0) return;
   w.push().translate(x, h, z);
@@ -237,7 +237,7 @@ export function stack(w: MeshWriter, r: number, h: number, taper = 0.12): void {
   w.surface(Mat.darkMetal, 0x2b2826, { wear: 0.4 }).cylinder(0, h - 0.1, 0, h + 0.06, at(h) + 0.1, at(h) + 0.1, 12, 'none');
   w.cylinder(0, h * 0.42, 0, h * 0.42 + 0.1, at(h * 0.42) + 0.05, at(h * 0.42) + 0.05, 12, 'none');
   w.surface(Mat.neon, 0xff2a1a, { glow: 0.55 }).cylinder(at(h) + 0.1, h, 0, h + 0.18, 0.08, 0.06, 6, 'top');
-  w.emit(at(h) + 0.2, h + 0.2, 0, 0xff2a1a, 1.8, 2);
+  bulb(w, at(h) + 0.1, h + 0.25, 0, 0xff2a1a, 60, { mode: 2 });
   w.anchor('smoke', 0, h + 0.15, 0, 1.2, 0x8a8078);
 }
 

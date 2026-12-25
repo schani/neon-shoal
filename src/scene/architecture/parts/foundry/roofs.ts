@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoofCtx } from '../../context';
-import { centreFrame, crateStack, hvac, parapet, ventPipe } from '../common';
+import { bulb, centreFrame, crateStack, hvac, parapet, ventPipe } from '../common';
 import { plan, type Pt } from '../spire/outline';
 import { clearOver, crane, facing } from './crane';
 import { gauge, isFoundry, MOLTEN, pipe, sheet, SODIUM, steel } from './look';
@@ -101,7 +101,7 @@ function light(w: MeshWriter, c: RoofCtx, poly: readonly Pt[], u: number, before
   if (width > 0.9) {
     const [a, b] = [y0 + 0.14, y1 - 0.1];
     w.surface(Mat.window, 0x3a3f42, { seed: 0.7 + 0.3 * c.rnd(Math.round(u)), glow: 0.03 }).quad(P(0.12, a, 0.03), P(width - 0.12, a, 0.03), P(width - 0.12, b, 0.03), P(0.12, b, 0.03), [0, 0, 1, 1]);
-    w.emit(...P(width / 2, (a + b) / 2, 0.5), SODIUM, Math.min(4, width * 0.8));
+    w.light('rect', ...P(width / 2, (a + b) / 2, 0.06), { color: SODIUM, power: 110, dir: P(0, 0, 1), along: P(1, 0, 0), w: width - 0.24, h: b - a });
   }
   steel(w, c.swatch).quad(P(0, y1 - 0.08, 0.16), P(width, y1 - 0.08, 0.16), P(width, y1 + 0.02, 0.02), P(0, y1 + 0.02, 0.02));
   w.pop();
@@ -210,7 +210,7 @@ function boiler(w: MeshWriter, c: RoofCtx, x: number, z: number, r: number, half
   for (const s of [-half * 0.55, half * 0.55]) w.box(x - r * 0.8, 0, z + s - 0.12, x + r * 0.8, r * 0.7, z + s + 0.12, 'tb');
   const front = z + half + 0.23;
   w.surface(Mat.neon, MOLTEN, { glow: 0.26 }).rect(x - 0.2, r + 0.1, x + 0.2, r + 0.4, front);
-  w.emit(x, r + 0.3, front + 0.4, MOLTEN, 3.5, 2);
+  bulb(w, x, r + 0.25, front + 0.3, MOLTEN, 160, { w: 0.4, mode: 2 });
   gauge(w, x, r + 0.62, front + 0.02, 0.13);
 }
 

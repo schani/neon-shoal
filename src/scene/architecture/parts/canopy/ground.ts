@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { DeckCtx, QuayCtx, RoomCtx, UnderCtx } from '../../context';
-import { cable, centreFrame, edgeIn, edgeOut } from '../common';
+import { bulb, cable, centreFrame, downlight, edgeIn, edgeOut } from '../common';
 import { mix } from '../vapor/outline';
 import { festoon } from './timber';
 import { growLight, STEEL, timber } from './facade';
@@ -88,7 +88,8 @@ function lampPost(w: MeshWriter, color: number): void {
   w.stream('detail').surface(Mat.wood, 0x6e553e, { wear: 0.6 }).tube([[0, 0, -0.2], [0.05, 1.5, -0.25], [0, 2.5, -0.1], [0, 2.85, 0.5]], 0.07, 5);
   w.surface(Mat.wood, 0x3a3026).box(-0.02, 2.5, 0.48, 0.02, 2.85, 0.52, 'tb');
   w.surface(Mat.neon, color, { glow: 0.32 }).cylinder(0, 2.1, 0.5, 2.38, 0.19, 0.17, 7, 'both').cylinder(0, 2.38, 0.5, 2.52, 0.17, 0.05, 7, 'none');
-  w.emit(0, 2.2, 0.6, color, 4.5).anchor('lamp', 0, 2.2, 0.5, 1, color);
+  bulb(w, 0, 2.24, 0.5, color, 240, { w: 0.36, shadow: 1 });
+  w.anchor('lamp', 0, 2.2, 0.5, 1, color);
 }
 
 /** Posts and slack rope on the sea side, planted here and there. */
@@ -138,7 +139,7 @@ export function quay(w: MeshWriter, c: QuayCtx): void {
     const t = c.rnd(34 + e * 3 + i);
     mushroom(w, 0.4 + (c.w - 0.8) * t, h - 0.42, 0.38, t, 1.5, i % 2 ? 0x4affc8 : 0x5ab4ff, 0.26);
   }
-  w.emit(c.w * 0.5, h - 0.6, 0.9, 0x4adfd0, 2.2);
+  bulb(w, c.w * 0.5, h - 0.4, 0.7, 0x4adfd0, 70, { w: 0.5 });
 }
 
 /** Stilt roots arching from the bank into the water. */
@@ -181,7 +182,7 @@ export function underside(w: MeshWriter, c: UnderCtx): void {
     const drop = Math.min(1.1, c.gap * 0.25);
     w.stream('detail').surface(Mat.darkMetal, 0x2c2a26).box(-0.02, -drop, -0.02, 0.02, 0, 0.02, 'tb').cylinder(0, -drop, 0, -drop + 0.2, 0.34, 0.08, 8, 'none');
     w.surface(Mat.neon, glow, { glow: 0.36 }).cylinder(0, -drop - 0.16, 0, -drop, 0.14, 0.24, 7, 'both');
-    w.emit(0, -drop - 0.4, 0, glow, 5);
+    downlight(w, 0, -drop - 0.17, 0, glow, 420, 1.2, { w: 0.4, shadow: 0.9 });
   }
 }
 
@@ -203,5 +204,5 @@ function slungDeck(w: MeshWriter, c: UnderCtx, hx: number, hz: number, glow: num
   vineCurtain(w, -hx, y, hz + 0.02, 2 * hx, 1.1, c.rnd(27));
   w.stream('detail').surface(Mat.metal, STEEL).box(-0.02, -0.8, -0.02, 0.02, 0, 0.02, 'tb');
   w.surface(Mat.neon, glow, { glow: 0.34 }).cylinder(0, -1.12, 0, -0.8, 0.17, 0.13, 7, 'both');
-  w.emit(0, -1.2, 0, glow, 5);
+  bulb(w, 0, -0.96, 0, glow, 220, { w: 0.34, shadow: 0.6 });
 }

@@ -21,6 +21,6 @@ struct Env { night: f32, wet: f32, rain: f32, lit: f32, time: f32, flash: f32 }
 struct Frag {
   P: vec3f, V: vec3f, N: vec3f, T: vec3f, B: vec3f, px: vec3f, py: vec3f,
   uv: vec2f, dx: vec2f, dy: vec2f, /** metres per uv unit */ scale: vec2f,
-  dist: f32, tint: vec3f, glow: f32, id: i32, seed: f32, wear: f32, ao: f32, part: f32, restless: f32,
+  dist: f32, tint: vec3f, glow: f32, id: i32, seed: f32, wear: f32, ao: f32, part: f32, restless: f32, /** 1 where the normal turns across the face */ curved: f32, /** 1 under the sky, 0 under a roof */ open: f32,
 }
 `);
