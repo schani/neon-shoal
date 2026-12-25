@@ -43,9 +43,17 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 - Models load when first placed, the two coarsest levels and small pictures first.
 - Built by `tools/assets/props/`: `fetch`, `art`, `build`, `textures`, `catalog`, `licenses`, in that order. `recipe.mjs` is the list to edit; models without a scan are in `models.mjs` and `vehicles.mjs`.
 
+## People
+
+- `scene/life/people.ts` plays the cast: vendors, residents, sailors, whoever sits. `scene/life/throng.ts` steers thousands of walkers over the squares of `pavement.ts`. `cast.ts` decides what somebody looks like and has on, `wardrobe.ts` and `lookalikes.ts` that neighbours differ.
+- `engine/actors/people/crowd.ts` draws both. Up to 1024 bodies are posed on the GPU (`poser.ts`: clips, blends, reach of hands and feet) and drawn in six levels from one set of buffers; everybody smaller is a picture taken at start (`far.ts`). In a throng simpler bodies begin nearer, which keeps the triangles within `BUDGET`.
+- Shadows come from the simplest body, within `DETAILED` metres from a finer one.
+- `material.ts` is skin, cloth, hair, coats and belongings in one shader; `close.ts` streams the finest pictures of whoever stands near.
+- Built by `tools/assets/people/`: `fetch`, then `build` with `motion`, `bodies`, `textures`, `shared`, `beasts`. `textures` adds to what `bodies` wrote.
+
 ## Light
 
-Units and typical values are in `engine/lights/light.ts`: scene-linear 1 = 100 nits, lamps in candela or nits.
+Units and typical values are in `engine/lights/light.ts`: scene-linear 1 = 100 nits, lamps in candela or nits. As on a film set lamps light the street harder than their faces suggest: `LIFT` for all, `boost()` once more for whatever glows below 14 m. Bounce loses it again with height, so roofs stay dark.
 
 - **Direct**: `w.light()` or `engine.lights.set(group, lights)`. Lamps that move go to `engine.lights.dynamic` every frame (64 at most, nearest first), or once to `engine.lights.floating` if they last. A world grid of 3 m cells lists the lamps that reach each cell; walls in between are looked up in *veils*, distance maps traced through the voxel city. The most important lamps near the camera also get shadow maps.
 - **Where lamps and bounce are added**: opaque materials leave them to `pipeline/lampPass.ts`: `defer()` writes `paint` and `matter`, a half-resolution pass gathers irradiance, its direction and the three strongest highlights, and the full picture takes from it with its own normal. Bounce, reflections and occlusion join there too (`gi/ambient.ts`). Transparent things and the mirror pass call `lamps.shade()`, which knows a few lamps only.

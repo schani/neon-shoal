@@ -45,6 +45,25 @@ export const HALF = new Set([
   'dead_tree_trunk_02', 'quiver_tree_02', 'ocean_buoy', 'overhead_crane', 'modular_industrial_pipes_01_group01', 'modular_industrial_pipes_01_group02', 'modular_electric_cables_boxes', 'modular_chainlink_fence_posts', 'modular_electricity_poles_pieces', 'modular_airduct_rectangular_01_parts02', 'concrete_road_barrier_02', 'exterior_aircon_unit_rusted_01_cut', 'island_tree_01', 'island_tree_02',
 ]);
 
+/** Small things share a layer, a quarter each: reading order. */
+const SHEETS = {
+  goods_a: ['cassette_player_baked', 'retro_multimeter', 'gamepad', 'film_camera_baked'],
+  goods_b: ['alarm_clock_baked', 'screwdrivers_02', 'spray_paint_bottles', 'spray_paint_bottles_dirty'],
+  goods_c: ['game_console_baked', 'jug_01', 'plastic_thermos'],
+};
+
+/** Layer and quarter of a picture that shares one. */
+export const shared = (key) => {
+  const [sheet, tiles] = Object.entries(SHEETS).find(([, t]) => t.includes(key)) ?? [];
+  return sheet ? { key: sheet, tile: tiles.indexOf(key) } : {};
+};
+
+/** Texture coordinates within one quarter of a shared layer. */
+export function quarter(uv, tile) {
+  const low = [0, 1].map((k) => Math.floor(uv.reduce((least, v, i) => (i % 2 === k ? Math.min(least, v) : least), Infinity) + 0.01));
+  return uv.map((v, i) => (Math.min(0.998, Math.max(0.002, v - low[i % 2])) + (i % 2 ? tile >> 1 : tile & 1)) / 2);
+}
+
 /** Default light of lamps: linear colour × nits / 100 at glow 1. */
 const warm = [1, 0.62, 0.3];
 const cool = [0.82, 0.95, 1];
@@ -55,7 +74,7 @@ export const LAMP = {
   modern_ceiling_lamp_01: [warm, 12], mounted_fluorescent_lights: [cool, 60], ocean_buoy: [[1, 0.12, 0.05], 40], kit_lamp_sodium: [sodium, 90], kit_lamp_warm: [warm, 60], kit_paper: [[1, 0.55, 0.25], 7], kit_vending: [[0.9, 0.97, 1], 6],
 };
 
-/** → { key, kind, cut, files, factor, lamp } for one glTF material. */
+/** → { key, tile?, kind, cut, files, factor, lamp } for one glTF material. */
 export function material(raw, source, m, leaf) {
   if (BOTTLE[m.name]) return { key: `flat_${m.name}`, kind: KIND.solid, cut: false, files: {}, factor: BOTTLE[m.name], metal: 0, rough: 0.08, tex: 256 };
   const file = (u) => (u ? join(raw, source, u) : null);
@@ -71,5 +90,5 @@ export function material(raw, source, m, leaf) {
   const files = { color: file(COLOR[m.name] ?? m.color), normal: file(m.normal), arm: file(m.arm), emissive: file(m.emissive), alpha: alphaFile };
   const key = files.color ? files.color.split('/').at(-1).replace(/_(diff|color|col)?_?2k\.jpg$/, '') + (cut ? '_cut' : '') : `flat_${m.name}`;
   const lamp = LAMP[m.name] ?? LAMP[source];
-  return { key, kind, cut, files, factor: m.factor, metal: m.metal, rough: m.rough, lamp: lamp && lamp[0].map((c) => c * lamp[1]) };
+  return { key, ...shared(key), kind, cut, files, factor: m.factor, metal: m.metal, rough: m.rough, lamp: lamp && lamp[0].map((c) => c * lamp[1]) };
 }

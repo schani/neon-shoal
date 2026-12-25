@@ -50,6 +50,8 @@ export interface Look {
   /** Share of the tubes that still burn. */
   burn: number;
   name: string;
+  /** Whether there is glass block in it: in one house of eight. */
+  blocks: boolean;
   /** Stable 0..1 per building. */
   rnd(salt: number): number;
 }
@@ -103,6 +105,7 @@ export function lookFor(c: RoomCtx): Look {
     letters: rnd(17) < 0.5 ? lamp : choose(LAMPS, rnd(18), lamp),
     burn: 0.62 + 0.34 * rnd(19),
     name: pick(NAMES, 9),
+    blocks: rnd(20) < 0.12,
     rnd,
   };
 }
