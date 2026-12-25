@@ -1,11 +1,13 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { RoomCtx, RoofCtx, WallCtx } from '../../context';
+import { pierced } from '../../plan';
 import { edgeOut, shrunk } from '../common';
+import { buildingOf, zoneOf } from '../common/variety';
 import { arc } from '../spire/outline';
 import { louvres } from '../spire/solids';
 import type { Part } from './halls';
 import { BEACON, dark, FIRE, grating, lit, type Look, lookAt, MERCURY, pipe, railing, sheet, SODIUM, steel, zinc } from './look';
-import { pump } from './plant';
+import { drum, pump } from './plant';
 import { brace, bulkhead, column, flood, gusset, ladder } from './steelwork';
 import { isTank } from './works';
 
@@ -23,16 +25,49 @@ function tankRadius(c: RoomCtx): number {
   return r;
 }
 
+/**
+ * What stands in the frame, zone by zone. tower: one column. pair: two slim ones. drums: one lying on every floor. house: sheeted
+ * rooms for the men on shift. stairs: a way up between the lines.
+ */
+const VESSELS = ['tower', 'pair', 'drums', 'house', 'stairs'] as const;
+type Vessel = (typeof VESSELS)[number];
+
+function vesselAt({ town, cell }: RoomCtx, level: number): Vessel {
+  const b = buildingOf(town, cell, level);
+  const { kind, index } = zoneOf(b, level);
+  return b.to - b.from < 5 || kind === 'top' ? 'tower' : VESSELS[(Math.floor(b.rnd(371) * 5) + index * 2) % 5]!;
+}
+
 /** What stiffens a side of the frame, floor by floor: rods, one or two, knees, sheets against the wind, nothing where a door leads out. */
 const TIES = ['cross', 'panel', 'knees', 'rise', 'louvre', 'panel', 'bare'] as const;
 
 export function frame(c: WallCtx): readonly Part[] {
   const e = c.wall.edge;
   if (!isColumn(c)) return [{ what: 'shell', i: 0, x0: 0, x1: c.w, y0: 0, y1: c.h }];
-  const what = c.door ? 'bare' : TIES[(Math.floor(c.frnd(e, 86) * 7) + c.level * 3) % 7]!;
+  if (vesselAt(c, c.level) === 'house') {
+    const wide = c.door ? 0.95 : Math.min(c.w - 1, 0.7 + 1.3 * c.frnd(e, 960 + c.level));
+    const x = 0.4 + (c.w - 0.8 - wide) * c.frnd(e, 980 + c.level);
+    const [y0, y1] = c.door ? [0.04, 2.1] : [0.9 + 0.5 * c.frnd(e, 1000 + c.level), 2.1 + 0.5 * c.frnd(e, 1020 + c.level)];
+    return [{ what: c.door ? 'door' : 'pane', i: 0, x0: x, x1: x + wide, y0, y1 }];
+  }
+  const what = c.door ? 'bare' : TIES[(Math.floor(c.frnd(e, 86) * 7) + c.level * 3 + Math.floor(c.level / 7) * 2) % 7]!;
   const share = what === 'panel' || what === 'louvre' ? 0.45 + 0.55 * c.frnd(e, 860 + c.level) : 1;
   const a = 0.3 + (c.w - 0.6) * (1 - share) * c.frnd(e, 880 + c.level);
   return [{ what, i: 0, x0: a, x1: a + (c.w - 0.6) * share, y0: 0.08, y1: what === 'panel' ? 1.3 + 1.6 * c.frnd(e, 900 + c.level) : c.h - 0.34 }];
+}
+
+/** Sheeted side of the men's rooms, one window or door in it. */
+function room(w: MeshWriter, c: WallCtx, k: Look, o: Part): void {
+  const { x0, y0, x1, y1 } = o;
+  const [z, seed] = [-0.16, c.frnd(c.wall.edge, 1040 + c.level)];
+  sheet(w, { ...k, skin: c.rnd(870) < 0.5 ? Mat.corrugated : Mat.boxProfile });
+  pierced(w, { x0: 0.12, y0: 0.02, x1: c.w - 0.12, y1: c.h - 0.3 }, [o], z);
+  if (o.what === 'door') dark(w).rect(x0, y0, x1, y1, z - 0.05);
+  else w.surface(Mat.window, 0x5a5c58, { seed, glow: seed > 0.55 ? 0.45 : 0, wear: 0.8 }).rect(x0, y0, x1, y1, z - 0.05, [0, 0, 1, 1]);
+  steel(w.stream('detail'), k);
+  w.box(x0 - 0.05, y1, z, x1 + 0.05, y1 + 0.05, z + 0.12, 'k').box(x0 - 0.05, y0, z - 0.05, x0, y1, z + 0.03, 'k').box(x1, y0, z - 0.05, x1 + 0.05, y1, z + 0.03, 'k');
+  if (o.what === 'pane') w.box((x0 + x1) / 2 - 0.02, y0, z - 0.05, (x0 + x1) / 2 + 0.02, y1, z - 0.02, 'ktb').box(x0 - 0.05, y0 - 0.04, z, x1 + 0.05, y0, z + 0.06, 'k');
+  w.stream('core');
 }
 
 function tie(w: MeshWriter, c: WallCtx, k: Look, { what, x0, x1, y0, y1 }: Part): void {
@@ -83,8 +118,9 @@ export function tankWall(w: MeshWriter, c: WallCtx): void {
   }
   steel(w, k);
   w.box(0.05, h - 0.3, -0.34, c.w - 0.05, h, -0.08, 'lr');
-  for (const o of frame(c)) tie(w, c, k, o);
-  if (based) {
+  const house = vesselAt(c, level) === 'house';
+  for (const o of frame(c)) (house ? room : tie)(w, c, k, o);
+  if (based && !house) {
     w.stream('detail');
     railing(w);
     const z = -0.12;
@@ -96,7 +132,7 @@ export function tankWall(w: MeshWriter, c: WallCtx): void {
   }
   if (level === 1 && c.frnd(e, 88) < 0.5) flood(w, c.w * 0.4, h - 0.45, -0.1, 900, SODIUM, 0.4);
   else if (c.frnd(e, 88) < 0.55) bulkhead(w, 0.5, 2.2, -0.08, c.frnd(e, 88) < 0.35 ? 60 : 0, c.frnd(e, 89) < 0.3 ? MERCURY : SODIUM);
-  if (level === 1 && e === 1) {
+  if (level === 1 && e === 1 && !house) {
     w.push().translate(c.w * 0.6, 0, -0.8);
     pump(w, k, 0, 0, c.crnd(89));
     w.pop();
@@ -109,7 +145,7 @@ const shellRadius = (c: RoomCtx, level: number): number => {
   return level > 2 + Math.floor(c.crnd(81) * 3) ? r * 0.78 : r;
 };
 
-/** Frame posts, floor, the big column and its companions. World axes about the centre. */
+/** Frame posts, floor, what stands on it and the lines beside it. World axes about the centre. */
 function columnCore(w: MeshWriter, c: WallCtx, k: Look, foot: ArrayLike<number>, based: boolean): void {
   const { h, level } = c;
   const posts = shrunk(foot, 0.21);
@@ -120,13 +156,37 @@ function columnCore(w: MeshWriter, c: WallCtx, k: Look, foot: ArrayLike<number>,
     grating(w).slab(inner, h);
     w.slab(inner, h - 0.05, false);
   }
-  const r = shellRadius(c, level);
-  const at = based ? shellRadius(c, level - 1) : r;
+  const kind = vesselAt(c, level);
+  if (kind === 'house') return;
   const turn = c.crnd(82) * 6.283;
   const [x, z] = [Math.cos(turn) * 0.35, Math.sin(turn) * 0.35];
+  lines(w, c, x, z, turn + Math.PI, kind === 'tower' ? shellRadius(c, level) : 0);
+  const [foot0, head] = [!based || vesselAt(c, level - 1) !== kind, isTank(c.town, c.cell, level + 1) && vesselAt(c, level + 1) !== kind];
+  if (kind === 'drums') {
+    w.push().rotate('y', turn + (level % 2) * (Math.PI / 2));
+    drum(w, k, 0, 1.05 + 0.3 * c.rnd(84), 0, 0.42 + 0.16 * c.rnd(85), Math.min(1.7, tankRadius(c) - 0.5), c.crnd(83));
+    w.pop();
+    return;
+  }
+  if (kind === 'stairs') {
+    flights(w, k, h, Math.min(1.3, tankRadius(c) - 0.45), turn + level * Math.PI);
+    return;
+  }
+  if (kind === 'pair') {
+    const q = Math.min(0.62, tankRadius(c) * 0.3);
+    for (const s of [-1, 1]) {
+      w.push().translate(Math.cos(turn) * s * q * 1.3, 0, Math.sin(turn) * s * q * 1.3);
+      shell(w, k, q, h, foot0, head, c.crnd(83 + s), 12);
+      if (!foot0) hoop(steel(w, k), q, h * (0.25 + 0.5 * c.rnd(86 + s)));
+      w.pop();
+    }
+    return;
+  }
+  const r = shellRadius(c, level);
+  const at = based ? shellRadius(c, level - 1) : r;
   w.push().translate(x, 0, z);
-  pipe(w, c.crnd(83));
-  arc(w, Math.PI * 2, 0, at === r ? [[0, r], [h, r]] : [[0, at], [0.5, r], [h, r]], 18);
+  if (foot0 || head || at === r) shell(w, k, r, h, foot0 && based, head, c.crnd(83), 18);
+  else arc(pipe(w, c.crnd(83)), Math.PI * 2, 0, [[0, at], [0.5, r], [h, r]], 18);
   if (!based) {
     w.surface(Mat.concrete, 0x6a6862, { wear: 0.9 });
     arc(w, Math.PI * 2, 0, [[0, r + 0.18], [0.5, r + 0.18], [0.5, r]], 18);
@@ -138,16 +198,56 @@ function columnCore(w: MeshWriter, c: WallCtx, k: Look, foot: ArrayLike<number>,
   steel(w, k).cylinder(0, 0, 0, 0.16, 0.28, 0.28, 14, 'none').cylinder(0, 0.16, 0, 0.22, 0.35, 0.35, 14, 'both');
   w.pop();
   w.pop();
-  // Reboiler or receiver beside it, and lines that climb the whole tower.
-  const side = turn + Math.PI;
-  const s = r + 0.75;
+}
+
+/** Ring of steel round a vessel at height y. */
+const hoop = (w: MeshWriter, r: number, y: number): void => arc(w, Math.PI * 2, 0, [[y, r + 0.004], [y, r + 0.05], [y + 0.07, r + 0.05], [y + 0.07, r + 0.004]], 12);
+
+/** One storey of an upright vessel. foot: it stands on a skirt here. head: it ends here in a dome, its line goes on. */
+function shell(w: MeshWriter, k: Look, r: number, h: number, foot: boolean, head: boolean, seed: number, seg: number): void {
+  const full = Math.PI * 2;
+  if (foot) steel(w, k).cylinder(0, 0.02, 0, 0.5, r * 0.86, r * 0.86, seg, 'none');
+  pipe(w, seed);
+  const top = h - 0.75;
+  arc(w, full, 0, [...(foot ? [[0.42, r * 0.6], [0.56, r]] as const : [[0, r]] as const), ...(head ? [[top - r * 0.45, r], [top - r * 0.14, r * 0.7], [top, 0]] as const : [[h, r]] as const)], seg);
+  if (head) w.cylinder(0, top - 0.05, 0, h, 0.09, 0.09, 8, 'none');
+}
+
+/** Two flights of grating with a landing between them, `reach` to either side. */
+function flights(w: MeshWriter, k: Look, h: number, reach: number, turn: number): void {
+  w.push().rotate('y', turn);
+  const m = h / 2;
+  steel(w, k);
+  for (const [z, a, b, y] of [[0.42, -reach, reach, 0], [-0.42, reach, -reach, m]] as const) {
+    for (const s of [-0.36, 0.36]) {
+      const [l, q] = [a < b ? 0 : m, a < b ? m : 0];
+      w.quad([-reach, y + l - 0.1, z + s], [reach, y + q - 0.1, z + s], [reach, y + q + 0.12, z + s], [-reach, y + l + 0.12, z + s]);
+      w.quad([reach, y + q - 0.1, z + s], [-reach, y + l - 0.1, z + s], [-reach, y + l + 0.12, z + s], [reach, y + q + 0.12, z + s]);
+    }
+  }
+  const n = 9;
+  grating(w);
+  for (const [z, d, y] of [[0.42, 1, 0], [-0.42, -1, m]] as const)
+    for (let i = 0; i < n; i++) {
+      const [x, s] = [d * (-reach + (2 * reach * (i + 0.5)) / n), reach / n];
+      w.box(x - s, y + (m * (i + 0.5)) / n - 0.02, z - 0.35, x + s, y + (m * (i + 0.5)) / n + 0.01, z + 0.35, 'lr');
+    }
+  railing(w.stream('detail'));
+  for (const [z, d, y] of [[0.78, 1, 0], [-0.78, -1, m]] as const) w.tube([[-d * reach, y + 1, z], [d * reach, y + m + 1, z]], 0.022, 4);
+  w.stream('core').pop();
+}
+
+/** Lines that climb the whole tower beside its vessels. */
+function lines(w: MeshWriter, c: WallCtx, x: number, z: number, side: number, r: number): void {
+  const { h, level } = c;
+  const s = shellRadius(c, level) + 0.75;
   for (let i = 0; i < 3; i++) {
     const a = side + (i - 1) * 0.55;
     const pr = [0.15, 0.09, 0.06][i]!;
     pipe(w, c.crnd(84 + i)).cylinder(x + Math.cos(a) * s, 0, z + Math.sin(a) * s, h, pr, pr, 8, 'none');
     if ((level + i) % 3 === 0) w.cylinder(x + Math.cos(a) * s, 1.4, z + Math.sin(a) * s, 1.5, pr + 0.05, pr + 0.05, 9, 'both');
   }
-  if (level % 3 === 1) {
+  if (level % 3 === 1 && r) {
     pipe(w, c.crnd(87)).tube([[x + Math.cos(side) * s, 2.3, z + Math.sin(side) * s], [x + Math.cos(side) * r * 0.9, 2.3, z + Math.sin(side) * r * 0.9]], 0.1, 8);
   }
 }

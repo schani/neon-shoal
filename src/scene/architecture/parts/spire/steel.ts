@@ -10,7 +10,7 @@ import { bar, boss, course, rib, shelf } from './solids';
 
 const GLASS_DEEP = 0.2;
 /** Top of the spandrel, one of three in a zone: the floors behind were let to different people. */
-const curb = (f: Front): number => 0.36 + 0.34 * f.s.v[1]! + 0.34 * Math.floor(3 * f.d.b.rnd(1500 + f.c.level) ** 1.5);
+const curb = (f: Front): number => Math.max(0.32, 0.36 + 0.34 * f.s.v[1]! + 0.34 * Math.floor(3 * f.d.b.rnd(1500 + f.c.level) ** 1.5) + f.lift);
 /** Some curtain walls reach the corner, others hang between heavy piers. */
 const stout = (f: Front): number => 0.24 + 0.36 * f.d.b.rnd(130);
 
@@ -67,7 +67,7 @@ export const glass: Family = {
 };
 
 const BRACE_DEEP = 0.42;
-const parapet = (f: Front): number => 0.5 + 0.35 * f.s.v[1]! + 0.5 * f.d.b.rnd(1500 + f.c.level);
+const parapet = (f: Front): number => Math.max(0.3, 0.5 + 0.35 * f.s.v[1]! + 0.5 * f.d.b.rnd(1500 + f.c.level) + f.lift);
 
 /** Steel frame outside the glass, crossed over every two storeys. Rhythms: crosses, single diagonals, bare frame with sun blades. */
 export const brace: Family = {
@@ -192,7 +192,7 @@ function cabin(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay, z0: nu
   const { k, c } = f;
   const r = (j: number) => wallRnd(c.cell, c.wall.edge, 50 + i * 10 + j, c.level);
   const z1 = z0 + 0.5 + 0.13 * Math.floor(r(2) * 4);
-  const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2 + 0.1];
+  const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2 - 0.15 + 0.5 * r(1)];
   const color = COATS[Math.floor(r(3) ** 1.6 * COATS.length)]!;
   cast(w, Mat.metal, color, r(4), 0.2);
   boss(w, x0, y0, x1, y1, z0, z1, 0.09);

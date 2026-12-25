@@ -100,7 +100,11 @@ export function fixtures(f: Bay): Part[] {
   else if (c.rise === 0 && !c.door && free && pipeLevel(shop, c.level) && c.opposite >= 4 && p.w >= 1.6) add('rack', 0, p.w, 2.2, 3.1);
   if (c.under > 1 && c.above > 0 && own(92) < 0.1 && c.opposite > 7 && c.rise === 0 && !c.door && free && !out.length && !pipeLevel(shop, c.level) && p.w > 3) add('hoist', p.w / 2 - 0.2, p.w / 2 + 0.2, h - 0.62, h);
   if (!f.street && p.w > 2 && c.opposite >= 4) {
-    if (walk || (pipeLevel(shop, c.level) && col(43) < 0.5)) add('lamp', p.w * 0.72 - 0.1, p.w * 0.72 + 0.1, 2, 2.3);
+    if (walk || (pipeLevel(shop, c.level) && col(43) < 0.5)) {
+      const [a, b] = clear(f);
+      const x = a + (b - a) * 0.72;
+      if (b - a > 0.6) add('lamp', x - 0.1, x + 0.1, 2, 2.3);
+    }
     else if (c.level === 3 && col(44) < 0.45 && c.grounded) add('flood', p.w * 0.3 - 0.2, p.w * 0.3 + 0.2, 0.5, 0.8);
   }
   return out;
