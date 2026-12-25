@@ -100,7 +100,7 @@ export class People {
   private readonly people: Person[] = [];
   private readonly rng = new Rng(4711);
   private actors: readonly Actor[] = [];
-  /** Who is on each surface, refreshed every frame. */
+  /** Who is on each surface, refreshed every few frames. */
   private readonly onNode = new Map<NodeId, Person[]>();
   private tick = 0;
   /** Walkers that should be out. */
@@ -537,16 +537,17 @@ export class People {
     }
     this.man(crew);
     this.tick++;
-    this.onNode.clear();
-    let roaming = 0;
-    for (const p of people) {
-      if (!p.helm && !p.actor && p.doing !== 'serve' && p.doing !== 'sit') roaming++;
-      const list = this.onNode.get(p.node);
-      if (list) list.push(p);
-      else this.onNode.set(p.node, [p]);
+    if (this.tick % 4 === 0) {
+      this.onNode.clear();
+      for (const p of people) {
+        const list = this.onNode.get(p.node);
+        if (list) list.push(p);
+        else this.onNode.set(p.node, [p]);
+      }
     }
     if (this.tick % 12 === 0) {
       const goal = this.goal(tier);
+      const roaming = people.reduce((n, p) => n + (p.helm || p.actor || p.doing === 'serve' || p.doing === 'sit' ? 0 : 1), 0);
       if (roaming < goal) this.spawn(false);
       else if (roaming > goal + 6) {
         const p = people[this.rng.int(people.length)]!;
