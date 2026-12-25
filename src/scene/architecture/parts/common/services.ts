@@ -60,9 +60,9 @@ export function airCon(w: MeshWriter, x: number, y: number, z: number, seed: num
 }
 
 /** Sheet-metal duct with a swan neck or cowl; steams at its mouth. */
-export function flue(w: MeshWriter, x: number, z: number, y0: number, y1: number, size: number, top: 'through' | 'cowl', steam = true): void {
+export function flue(w: MeshWriter, x: number, z: number, y0: number, y1: number, size: number, top: 'through' | 'cowl', steam = true, paint?: number): void {
   const r = size / 2;
-  w.stream('core').surface(Mat.galvanised, 0xffffff, { wear: 0.6 });
+  w.stream('core').surface(paint === undefined ? Mat.galvanised : Mat.chippedPaint, paint ?? 0xffffff, { wear: 0.6 });
   w.box(x - r, y0, z - r, x + r, y1, z + r, 'tb');
   w.stream('detail');
   for (let y = y0 + 0.5; y < y1; y += 1.15) w.box(x - r - 0.02, y, z - r - 0.02, x + r + 0.02, y + 0.035, z + r + 0.02, '');
