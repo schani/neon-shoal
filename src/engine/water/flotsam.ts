@@ -9,22 +9,22 @@ const F = Fn as N;
 const CELL = 0.62;
 
 /**
- * What a harbour collects along its walls: brown scum drawn out into lines, and litter caught in it.
+ * What a harbour collects along its walls: thin brown scum in torn patches, and litter caught in it.
  * `shore`: metres to land. `pixel`: metres per pixel. rgb: albedo. a: cover.
  */
 export const flotsam = (noise: StorageTexture, xz: N, slope: N, shore: N, pixel: N): N =>
   F(() => {
-    const out: N = vec4(0.2, 0.18, 0.125, 0).toVar();
+    const out: N = vec4(0.11, 0.1, 0.066, 0).toVar();
     If(shore.lessThan(7).and(pixel.lessThan(0.6)), () => {
       const sway: N = vec2(G.time.mul(0.21).add(xz.y.mul(0.4)).sin(), G.time.mul(0.17).add(xz.x.mul(0.4)).cos()).mul(0.07).add(slope.mul(0.3));
       const p: N = xz.add(sway).toVar();
       // Eddies hold it in some corners and sweep others clean.
       const kept: N = smoothstep(0.42, 0.62, tile(noise, p.div(41)).r).toVar();
-      const wander: N = tile(noise, p.div(11)).g.toVar();
+      const drawn: N = tile(noise, p.div(9)).g.toVar();
       const grain: N = tile(noise, p.div(2.3)).b.toVar();
-      const line = (at: number, sweep: number, width: number): N => smoothstep(pixel.add(width), 0, shore.sub(wander.mul(sweep).add(at)).abs());
-      const scum: N = line(-0.6, 3.2, 0.34).add(line(0.4, 7, 0.16).mul(0.6)).mul(smoothstep(0.36, 0.62, grain)).add(smoothstep(0.9, 0, shore).mul(smoothstep(0.42, 0.7, grain)).mul(0.6)).mul(kept);
-      out.a.assign(scum.mul(0.8).min(0.7));
+      const fine: N = tile(noise, p.mul(vec2(-1, 1)).div(0.71)).b;
+      const scum: N = smoothstep(0.5, 0.95, drawn.mul(0.55).add(grain.mul(0.5)).add(fine.mul(0.25)).sub(shore.max(0).mul(0.09)));
+      out.a.assign(scum.mul(kept).mul(0.55));
 
       const g: N = p.div(CELL).toVar();
       const id: N = g.floor().toVar();

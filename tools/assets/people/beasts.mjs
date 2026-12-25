@@ -308,7 +308,7 @@ export function bird(gull) {
 }
 
 /** Pictures: the dog's coat, and a patch of its black saddle made to repeat, for the cats. */
-export function beastTextures(raw, out, webp) {
+export function beastTextures(raw, out, avif) {
   const px = (args, w, h) => execFileSync('ffmpeg', ['-loglevel', 'error', ...args, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${w}x${h}`, '-'], { maxBuffer: 1 << 28 });
   const SIZE = 1024;
   const coat = px(['-i', join(raw, 'shepherd_dog_color.png')], SIZE, SIZE);
@@ -340,8 +340,8 @@ export function beastTextures(raw, out, webp) {
     return flat;
   };
   const save = (name, data, w, opts) => {
-    webp(data, w, SIZE, join(out, `${name}.webp`), { quality: 78, ...opts });
-    webp(data, w, SIZE, join(out, `${name}.s.webp`), { quality: 70, scale: 0.25, ...opts });
+    avif(data, w, SIZE, join(out, name), { quality: 58, ...opts });
+    avif(data, w, SIZE, join(out, `${name}.s`), { quality: 55, scale: 0.25, ...opts });
   };
   const rgba = (f) => {
     const b = Buffer.alloc(SIZE * SIZE * 4, 255);
