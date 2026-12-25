@@ -59,7 +59,7 @@ export class Director {
       pose.rotation.slerpQuaternions(from.rotation, goal.rotation, k);
       pose.fov = lerp(from.fov, goal.fov, k);
       pose.focus = lerp(from.focus, goal.focus, k);
-      pose.stop = lerp(from.stop, goal.stop, k);
+      pose.blur = lerp(from.blur, goal.blur, k);
     } else copyPose(pose, goal);
 
     this.time += dt;

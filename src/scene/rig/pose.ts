@@ -8,16 +8,16 @@ export interface Pose {
   fov: number;
   /** What it looks at, in metres ahead. */
   focus: number;
-  /** T-stop. */
-  stop: number;
+  /** 0..1: how much depth of field the view wants. */
+  blur: number;
 }
 
-export const createPose = (): Pose => ({ position: new Vector3(), rotation: new Quaternion(), fov: 35, focus: 60, stop: 2.8 });
+export const createPose = (): Pose => ({ position: new Vector3(), rotation: new Quaternion(), fov: 35, focus: 60, blur: 0 });
 
 export const copyPose = (to: Pose, from: Pose): void => {
   to.position.copy(from.position);
   to.rotation.copy(from.rotation);
   to.fov = from.fov;
   to.focus = from.focus;
-  to.stop = from.stop;
+  to.blur = from.blur;
 };

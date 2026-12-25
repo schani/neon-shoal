@@ -1,6 +1,5 @@
 import type { ExternalTexture, WebGPURenderer } from 'three/webgpu';
-import { bakeMips, createBaked, gpuDevice, MIP_WGSL, pipelines } from './bake';
-import { drawInteriors, INTERIOR_SIZE } from './interiorArt';
+import { bakeMips, createBaked, gpuDevice, pipelines } from './bake';
 import { drawSignAtlas } from './signArt';
 import { loadSignFonts } from './signFonts';
 import { ATLAS_SIZE, SIGN_RECTS } from './signs';
@@ -9,30 +8,17 @@ import { SIGN_BAKE_WGSL, SIGN_MIP_WGSL } from './wgsl/signBake';
 const upload = (device: GPUDevice, source: OffscreenCanvas, texture: GPUTexture) =>
   device.queue.copyExternalImageToTexture({ source, flipY: true }, { texture, premultipliedAlpha: true }, [source.width, source.height]);
 
-/** Hand-drawn artwork: signs (tint tube, companion tube, lit panel, halo) and the insides of rooms. */
+/** Hand-drawn signs: tint tube, companion tube, lit panel, halo. */
 export class ArtAtlases {
   readonly signs: ExternalTexture;
-  readonly interiors: ExternalTexture;
   readonly ready: Promise<void>;
 
   constructor(renderer: WebGPURenderer) {
     const device = gpuDevice(renderer);
     const signs = createBaked(device, 'signs', ATLAS_SIZE, ATLAS_SIZE);
-    const interiors = createBaked(device, 'interiors', INTERIOR_SIZE, INTERIOR_SIZE);
     this.signs = signs.map;
-    this.interiors = interiors.map;
-    this.ready = Promise.all([bakeSigns(device, signs.gpu), bakeInteriors(device, interiors.gpu)]).then(() => {});
+    this.ready = bakeSigns(device, signs.gpu);
   }
-}
-
-async function bakeInteriors(device: GPUDevice, target: GPUTexture): Promise<void> {
-  const [mip] = await pipelines(device, MIP_WGSL, ['averageMip']);
-  upload(device, drawInteriors(), target);
-  const encoder = device.createCommandEncoder();
-  const pass = encoder.beginComputePass();
-  bakeMips(device, pass, mip!, target);
-  pass.end();
-  device.queue.submit([encoder.finish()]);
 }
 
 async function bakeSigns(device: GPUDevice, target: GPUTexture): Promise<void> {

@@ -37,10 +37,11 @@ import type { FieldLens } from './fieldLens';
 import { LeafTextures } from './leaves';
 import { SurfaceLibrary } from './library';
 import type { PartAnim } from './partAnim';
+import { WindowTextures } from './windows/windowTextures';
 import { citySurface, decalSurface, foliageMask, foliageSurface, holoGlow } from './wgsl/city';
 
 /** Hour → share of windows lit. */
-const WAKING: readonly (readonly [number, number])[] = [[0, 0.44], [1.5, 0.27], [3, 0.16], [5, 0.15], [6.5, 0.34], [8, 0.22], [10, 0.1], [13, 0.08], [16, 0.16], [17.5, 0.42], [19, 0.66], [21, 0.72], [22.5, 0.62], [24, 0.44]];
+const WAKING: readonly (readonly [number, number])[] = [[0, 0.24], [1.5, 0.15], [3, 0.09], [5, 0.09], [6.5, 0.22], [8, 0.16], [10, 0.08], [13, 0.07], [16, 0.12], [17.5, 0.28], [19, 0.42], [21, 0.44], [22.5, 0.36], [24, 0.24]];
 const litShare = (hour: number): number => {
   const i = Math.max(1, WAKING.findIndex(([h]) => h >= hour));
   const [h0, a] = WAKING[i - 1]!;
@@ -77,6 +78,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const { renderer } = gi;
   const surfaces = new SurfaceLibrary(renderer);
   const art = new ArtAtlases(renderer);
+  const windows = new WindowTextures(renderer);
   const leaves = new LeafTextures(renderer);
 
   const lit: N = (uniform(0) as N).onFrameUpdate(() => litShare(G.hour.value));
@@ -114,7 +116,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
       const { px, py, dx, dy, dist, view } = pixel();
       const n: N = foliage ? (normalWorldGeometry as N).mul(faceDirection) : normalWorldGeometry;
       const args = [positionWorld, n, view, dist, px, py, uv(), dx, dy, tint, data, partHash, state.y, sky, vec2(G.time, G.flash), roofs.open(positionWorld, n), ...scans];
-      const r: N = decal ? (decalSurface as N)(...args) : foliage ? (foliageSurface as N)(...args, ...map(leaves.map)) : (citySurface as N)(...args, ...map(art.signs), ...map(art.interiors));
+      const r: N = decal ? (decalSurface as N)(...args) : foliage ? (foliageSurface as N)(...args, ...map(leaves.map)) : (citySurface as N)(...args, ...map(art.signs), ...map(windows.rooms), ...map(windows.panes));
       const o: N = r.toVar();
       const [a, b, c, d] = [0, 1, 2, 3].map((i) => o.element(i).toVar()) as [N, N, N, N];
       s.albedo.assign(a.xyz);
@@ -186,6 +188,6 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
 
   return {
     streams: { core: solid('core'), detail: solid('detail'), foliage: solid('foliage'), decal: solid('decal'), holo: holo() },
-    ready: Promise.all([surfaces.ready, art.ready, leaves.ready]).then(() => {}),
+    ready: Promise.all([surfaces.ready, art.ready, windows.ready, leaves.ready]).then(() => {}),
   };
 }
