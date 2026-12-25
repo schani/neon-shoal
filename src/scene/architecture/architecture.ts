@@ -1,24 +1,11 @@
-import { type Camera, Mesh, Sphere, Vector3 } from 'three/webgpu';
-import {
-  type Anchor,
-  type AnchorKind,
-  castsShadow,
-  type Drawing,
-  type Emitter,
-  type Engine,
-  LAYER_REFLECT,
-  Mat,
-  mergeChunks,
-  MeshWriter,
-  STREAMS,
-} from '../../engine';
+import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, Mat, MeshWriter } from '../../engine';
 import {
   type CornerKind,
   cornerInset,
+  edgeNormal,
   type Edit,
   footprint,
   hash,
-  KEEL_Y,
   LEVELS,
   levelBase,
   levelTop,
@@ -26,34 +13,34 @@ import {
   roomStyle,
   roomSwatch,
   type Town,
+  type Wall,
   WALL_INSET,
   walls,
 } from '../../model';
-import type { EdgeKind, RoomCtx, WallCtx } from './context';
+import type { Beside, EdgeKind, RoomCtx, StyleBuilder, WallCtx } from './context';
 import { buildingOf } from './parts/common/variety';
+import { runOf } from './plan/run';
 import { Ground } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
 
+/** Props and lamps are handed over in square groups of this many metres. */
 const CHUNK_SIZE = 36;
 const CHUNKS_PER_ROW = 9;
-/** Detail chunks beyond this are skipped: their props are a few pixels tall. */
-const DETAIL_RANGE = 230;
 /** Steps of `opposite`; coarse so that distant edits rarely touch a room. */
 const OPPOSITE = [40, 24, 16, 12, 9, 7.5, 6, 4.5, 3];
 const RAY_STEP = 1.5;
 
 type Edges = [EdgeKind, EdgeKind, EdgeKind, EdgeKind];
 
-interface Room extends Drawing {
+interface Room extends Omit<Drawing, 'chunks'> {
   /** Hash of everything the geometry depends on. */
   key: number;
 }
 
-/** Turns the town into meshes: one cached geometry per room, merged into spatial chunks. */
+/** Turns the town into geometry, one cached drawing per room. */
 export class Architecture {
   private readonly rooms = new Map<number, Room>();
   private readonly writer = new MeshWriter();
-  private readonly meshes = new Map<string, Mesh>();
   private readonly chunkCells: number[][] = Array.from({ length: CHUNKS_PER_ROW ** 2 }, () => []);
   /** Per cell: itself and every cell sharing a vertex. */
   private readonly rings: number[][];
@@ -61,6 +48,8 @@ export class Architecture {
   private readonly rays: (Int16Array | undefined)[];
   private readonly dirtyCells = new Set<number>();
   private readonly dirtyRooms = new Set<number>();
+  /** Wall offsets asked for since the last edit. */
+  private readonly offsets = new Map<number, number>();
   /** Decks (level 0) and roofs claimed by formations, as cell * LEVELS + level. */
   reserved: ReadonlySet<number> = new Set();
   /** Height of the streets, for everyone who walks on them. */
@@ -101,16 +90,17 @@ export class Architecture {
     for (const c of cells) for (const n of this.rings[c]!) this.dirtyCells.add(n);
   }
 
-  /** Rebuild whatever changed and merge its chunks. Returns the cells that changed. */
+  /** Rebuild whatever changed. Returns the cells that changed. */
   flush(): ReadonlySet<number> {
     const changed = new Set<number>();
+    this.offsets.clear();
     for (const c of this.dirtyCells) for (let l = 0; l < LEVELS; l++) if (this.refresh(c, l)) changed.add(c);
     for (const p of this.dirtyRooms) if (this.refresh(Math.floor(p / LEVELS), p % LEVELS)) changed.add(Math.floor(p / LEVELS));
     this.dirtyCells.clear();
     this.dirtyRooms.clear();
     if (!changed.size) return changed;
     this.ground.reset();
-    for (const id of new Set([...changed].map((c) => this.chunkOf(c)))) this.mergeChunk(id);
+    for (const id of new Set([...changed].map((c) => this.chunkOf(c)))) this.group(id);
     this.engine.invalidateShadows();
     return changed;
   }
@@ -129,23 +119,19 @@ export class Architecture {
     return out;
   }
 
-  /** Per frame: skip small props that are too far away to read. */
-  update(camera: Camera): void {
-    for (const m of this.meshes.values()) {
-      if (m.name !== 'city:detail') continue;
-      const s = m.geometry.boundingSphere!;
-      m.visible = camera.position.distanceTo(s.center) - s.radius < DETAIL_RANGE;
-    }
-  }
-
   /** Bring one room's geometry up to date. True if anything changed. */
   private refresh(cell: number, level: number): boolean {
     const id = cell * LEVELS + level;
     const old = this.rooms.get(id);
-    if (!this.town.has(cell, level)) return this.rooms.delete(id);
+    if (!this.town.has(cell, level)) {
+      this.engine.geometry.set(id, null);
+      return this.rooms.delete(id);
+    }
     const key = this.keyOf(cell, level);
     if (old?.key === key) return false;
-    this.rooms.set(id, { key, ...this.build(cell, level) });
+    const { chunks, ...rest } = this.build(cell, level);
+    this.engine.geometry.set(id, chunks);
+    this.rooms.set(id, { key, ...rest });
     return true;
   }
 
@@ -176,7 +162,10 @@ export class Architecture {
       mix(town.below(n, level) + 2);
       mix(town.top(n) > level ? 1 : 0);
       mix(this.opposite(cell, k, level) * 2);
+      for (const b of this.beside(cell, k, level)) mix(b ? b.opposite * 4096 + b.from * 64 + b.to * 2 + (b.walkOut ? 1 : 0) : 0), b && mix(b.offset * 512);
+      for (const side of [0, 1] as const) mix(this.further(cell, k, level, side) * 512);
     }
+    for (let k = 0; k < 4; k++) for (let l = Math.max(1, level - 1); l <= level + 1; l++) mix(this.offset(cell, k, l) * 512);
     const { id, from, to } = buildingOf(town, cell, level);
     for (const v of [id, from, to]) mix(v);
     mix(STYLE_BUILDERS[roomStyle(town.get(cell, level))]!.key?.(town, cell, level) ?? 0);
@@ -191,51 +180,16 @@ export class Architecture {
     return j * CHUNKS_PER_ROW + i;
   }
 
-  private mergeChunk(id: number): void {
+  /** Hand over the props and lamps of one square. */
+  private group(id: number): void {
     const rooms: Room[] = [];
-    const lo = new Vector3(Infinity, KEEL_Y, Infinity);
-    const hi = new Vector3(-Infinity, 0, -Infinity);
-    const { centers } = this.town.grid;
-    for (const c of this.chunkCells[id]!) {
-      const top = this.town.top(c);
-      if (top < 0) continue;
-      for (let l = 0; l <= top; l++) {
+    for (const c of this.chunkCells[id]!)
+      for (let l = 0; l < LEVELS; l++) {
         const r = this.rooms.get(c * LEVELS + l);
         if (r) rooms.push(r);
       }
-      const x = centers[c * 2]!;
-      const z = centers[c * 2 + 1]!;
-      // Room for eaves, signs and masts beyond the cell itself.
-      lo.min(new Vector3(x - 8, KEEL_Y, z - 8));
-      hi.max(new Vector3(x + 8, levelTop(top) + 12, z + 8));
-    }
     this.engine.props.set(`city:${id}`, rooms.flatMap((r) => r.props));
     this.engine.lights.set(`city:${id}`, rooms.flatMap((r) => r.lights));
-    const sphere = new Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2);
-    for (const s of STREAMS) {
-      const key = `${id}:${s}`;
-      const parts = rooms.flatMap((r) => r.chunks[s] ?? []);
-      let mesh = this.meshes.get(key);
-      if (!parts.length) {
-        mesh?.geometry.dispose();
-        mesh?.removeFromParent();
-        this.meshes.delete(key);
-        continue;
-      }
-      const geometry = mergeChunks(parts, mesh?.geometry);
-      geometry.boundingSphere = sphere;
-      if (!mesh) {
-        mesh = new Mesh(geometry, this.engine.city[s]);
-        mesh.name = `city:${s}`;
-        mesh.renderOrder = s === 'decal' ? 1 : 0;
-        mesh.castShadow = castsShadow(s);
-        mesh.receiveShadow = s !== 'holo';
-        if (s !== 'detail') mesh.layers.enable(LAYER_REFLECT);
-        this.engine.scene.add(mesh);
-        this.meshes.set(key, mesh);
-      }
-      mesh.geometry = geometry;
-    }
   }
 
   private build(cell: number, level: number): Drawing {
@@ -245,10 +199,12 @@ export class Architecture {
     const style = STYLE_BUILDERS[ctx.style]!;
     const open = !town.has(cell, level + 1);
 
-    for (const wall of walls(town, cell, level)) {
+    for (const found of walls(town, cell, level)) {
+      const wall = this.placed(found, ctx.foot);
       const lk = (wall.edge + 1) % 4;
       const rk = wall.edge;
       const side = (k: number) => ctx.out[k * 2]! * wall.rx + ctx.out[k * 2 + 1]! * wall.rz;
+      const offset = this.offset(cell, wall.edge, level);
       const landing = wall.walkOut ? (level > 1 && !this.reserved.has(wall.outCell * LEVELS + level - 1) && this.pitchOf(wall.outCell, level - 1)) || 0 : 0;
       const wc: WallCtx = {
         ...ctx,
@@ -256,6 +212,9 @@ export class Architecture {
         w: wall.width,
         h: wall.y1 - wall.y0,
         opposite: this.opposite(cell, wall.edge, level),
+        offset,
+        flush: { down: this.offset(cell, wall.edge, level - 1) === offset, up: this.offset(cell, wall.edge, level + 1) === offset },
+        beside: this.beside(cell, wall.edge, level),
         ml: -side(lk),
         mr: side(rk),
         door: wall.walkOut && landing === 0,
@@ -266,6 +225,7 @@ export class Architecture {
       w.stream('core').wallFrame(wall);
       if (level === 0) style.quay(w, { ...wc, openDeck: open });
       else style.wall(w, wc);
+      if (level) this.flanks(style, wc);
     }
 
     const y = levelTop(level);
@@ -283,7 +243,7 @@ export class Architecture {
       w.stream('core').surface(level === 0 ? Mat.paving : Mat.concrete, level === 0 ? 0x5b6066 : ctx.swatch.trim);
       style.ledge?.(w, ctx);
       // Below the pavement that the street outside lays up to the wall.
-      this.ledge(ctx.foot, footprint(town, cell, level + 1), (k) => (level ? y : y - (town.has(town.neighbor(cell, k), 0) ? 0.09 : 0.02)));
+      this.ledge(ctx.foot, this.outline(cell, level + 1), (k) => (level ? y : y - (town.has(town.neighbor(cell, k), 0) ? 0.09 : 0.02)));
     }
 
     if (level > 0 && !town.has(cell, level - 1)) {
@@ -343,7 +303,7 @@ export class Architecture {
   private roomCtx(cell: number, level: number): RoomCtx {
     const { town } = this;
     const room = town.get(cell, level);
-    const foot = footprint(town, cell, level);
+    const foot = this.outline(cell, level);
     const out = new Float32Array(8);
     const corners: CornerKind[] = [];
     for (let k = 0; k < 4; k++) {
@@ -377,6 +337,98 @@ export class Architecture {
       under,
       grounded: level - under <= 1 && town.has(cell, 0),
     };
+  }
+
+  /** How far a wall stands out of its lot: as its building was designed, unless something is in the way. */
+  private offset(cell: number, edge: number, level: number): number {
+    const { town } = this;
+    if (level < 2 || !town.has(cell, level)) return 0;
+    const style = STYLE_BUILDERS[roomStyle(town.get(cell, level))]!;
+    if (!style.massing) return 0;
+    const id = (cell * 4 + edge) * LEVELS + level;
+    const done = this.offsets.get(id);
+    if (done !== undefined) return done;
+    const out = town.neighbor(cell, edge);
+    const held = town.below(out, level) === level - 1 || town.has(out, level) || this.reserved.has(cell * LEVELS + level) || [edge, (edge + 1) % 4].some((k) => cornerInset(town, cell, level, k, 1).kind === 'concave');
+    const d = held ? 0 : style.massing(town, buildingOf(town, cell, level), cell, edge, level);
+    this.offsets.set(id, d);
+    return d;
+  }
+
+  /** A room's outline, its walls standing where they were designed to. */
+  private outline(cell: number, level: number): Float32Array {
+    const { town } = this;
+    const foot = footprint(town, cell, level);
+    const d = [0, 1, 2, 3].map((k) => this.offset(cell, k, level));
+    if (d.every((v) => !v)) return foot;
+    for (let k = 0; k < 4; k++) {
+      const [a, b] = [d[(k + 3) % 4]!, d[k]!];
+      if (!a && !b) continue;
+      if (!town.has(town.neighbor(cell, k), level) && !town.has(town.neighbor(cell, (k + 3) % 4), level)) {
+        // A corner of our own: where the two walls meet.
+        const [p, q] = [edgeNormal(town.grid, cell, (k + 3) % 4), edgeNormal(town.grid, cell, k)];
+        const det = p.x * q.z - p.z * q.x;
+        foot[k * 2]! += (a * q.z - b * p.z) / det;
+        foot[k * 2 + 1]! += (b * p.x - a * q.x) / det;
+      } else {
+        const o = cornerInset(town, cell, level, k, 1);
+        foot[k * 2]! -= o.x * (a || b);
+        foot[k * 2 + 1]! -= o.z * (a || b);
+      }
+    }
+    return foot;
+  }
+
+  private placed(wall: Wall, foot: Float32Array): Wall {
+    const { edge, rx, rz } = wall;
+    const [l, r] = [((edge + 1) % 4) * 2, edge * 2];
+    const [lx, lz] = [foot[l]!, foot[l + 1]!];
+    return { ...wall, lx, lz, width: (foot[r]! - lx) * rx + (foot[r + 1]! - lz) * rz };
+  }
+
+  /** How much further out a wall stands than the next one beyond its left (0) or right (1) end. Never below 0. */
+  private further(cell: number, edge: number, level: number, side: 0 | 1): number {
+    const own = this.offset(cell, edge, level);
+    const { town } = this;
+    const { quads } = town.grid;
+    const v = quads[cell * 4 + ((edge + 1 - side) % 4)]!;
+    let c = cell;
+    let e = (edge + (side ? 3 : 1)) % 4;
+    // Around the corner to the next wall that is open to the air; at a corner of our own the two walls simply meet.
+    if (!town.has(town.neighbor(c, e), level)) return 0;
+    for (let i = 0; i < 8 && town.has(town.neighbor(c, e), level); i++) {
+      c = town.neighbor(c, e);
+      const k = [0, 1, 2, 3].find((j) => quads[c * 4 + j] === v)!;
+      e = side ? (k + 3) % 4 : k;
+    }
+    return Math.max(0, own - this.offset(c, e, level));
+  }
+
+  /** Close the ends of a wall that stands further out than the ones beside it. */
+  private flanks(style: StyleBuilder, c: WallCtx): void {
+    const [l, r] = [0, 1].map((side) => this.further(c.cell, c.wall.edge, c.level, side as 0 | 1)) as [number, number];
+    if (!l && !r) return;
+    const w = this.writer.stream('core').surface(Mat.concrete, c.swatch.wall);
+    style.flank?.(w, c);
+    if (l) w.quad([c.ml * l, 0, -l], [0, 0, 0], [0, c.h, 0], [c.ml * l, c.h, -l]);
+    if (r) w.quad([c.w, 0, 0], [c.w - c.mr * r, 0, -r], [c.w - c.mr * r, c.h, -r], [c.w, c.h, 0]);
+  }
+
+  /** What continues the wall on edge k to the left and right. */
+  private beside(cell: number, k: number, level: number): readonly [Beside | null, Beside | null] {
+    const { town } = this;
+    if (level === 0) return [null, null];
+    const { walls } = runOf(town.grid, cell, k);
+    const i = walls.findIndex((s) => s.cell === cell && s.edge === k);
+    const at = (j: number): Beside | null => {
+      const s = walls[j];
+      if (!s || town.get(s.cell, level) !== town.get(cell, level)) return null;
+      const out = town.neighbor(s.cell, s.edge);
+      if (town.has(out, level)) return null;
+      const { from, to } = buildingOf(town, s.cell, level);
+      return { opposite: this.opposite(s.cell, s.edge, level), walkOut: town.below(out, level) === level - 1, offset: this.offset(s.cell, s.edge, level), from, to };
+    };
+    return [at(i - 1), at(i + 1)];
   }
 
   /** Free distance in front of a wall until another room at this level blocks the view. */
