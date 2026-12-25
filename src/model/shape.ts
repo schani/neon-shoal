@@ -31,12 +31,10 @@ export interface Wall {
   outBelow: number;
   /** True when that surface is directly at this floor's base, i.e. you could step out of a door. */
   walkOut: boolean;
-  /** Something occupied in the outside cell at a higher level (we are under an overhang). */
-  covered: boolean;
 }
 
-/** Offset of a building corner towards its interior. Zero where the outline does not pass through the vertex. */
-export function cornerInset(town: Town, cell: number, level: number, k: number, inset: number): { x: number; z: number; kind: CornerKind } {
+/** Edges, as cell * 4 + edge, where the outline arrives at and leaves corner k, past the rooms it goes round. Null where they close the ring. */
+export function outlineAt(town: Town, cell: number, level: number, k: number, past?: (cell: number) => void): readonly [number, number] | null {
   const { quads, neighbors } = town.grid;
   const v = quads[cell * 4 + k]!;
   // Walk the fan of occupied cells around v, in both directions, to its two boundary edges.
@@ -49,9 +47,10 @@ export function cornerInset(town: Town, cell: number, level: number, k: number, 
     const kk = cornerOf(quads, n, v);
     c = n;
     e = (kk + 3) % 4;
-    if (c === cell) return { x: 0, z: 0, kind: 'straight' };
+    if (c === cell) return null;
+    past?.(c);
   }
-  const n0 = edgeNormal(town.grid, c, e);
+  const from = c * 4 + e;
   c = cell;
   e = k; // edge leaving corner k
   guard = 0;
@@ -60,8 +59,16 @@ export function cornerInset(town: Town, cell: number, level: number, k: number, 
     if (!town.has(n, level)) break;
     c = n;
     e = cornerOf(quads, n, v);
+    past?.(c);
   }
-  const n1 = edgeNormal(town.grid, c, e);
+  return [from, c * 4 + e];
+}
+
+/** Offset of a building corner towards its interior. Zero where the outline does not pass through the vertex. */
+export function cornerInset(town: Town, cell: number, level: number, k: number, inset: number): { x: number; z: number; kind: CornerKind } {
+  const at = outlineAt(town, cell, level, k);
+  if (!at) return { x: 0, z: 0, kind: 'straight' };
+  const [n0, n1] = at.map((e) => edgeNormal(town.grid, e >> 2, e & 3)) as [{ x: number; z: number }, { x: number; z: number }];
   const dot = n0.x * n1.x + n0.z * n1.z;
   const cross = n0.x * n1.z - n0.z * n1.x;
   const s = inset / Math.max(0.35, 1 + dot);
@@ -72,7 +79,8 @@ export function cornerInset(town: Town, cell: number, level: number, k: number, 
   };
 }
 
-function cornerOf(quads: Int32Array, cell: number, vert: number): number {
+/** Which corner of a cell a point of the grid is. */
+export function cornerOf(quads: Int32Array, cell: number, vert: number): number {
   for (let k = 0; k < 4; k++) if (quads[cell * 4 + k] === vert) return k;
   return -1;
 }
@@ -138,7 +146,6 @@ export function walls(town: Town, cell: number, level: number): Wall[] {
       outCell,
       outBelow,
       walkOut: level > 0 && outBelow === level - 1,
-      covered: outCell >= 0 && town.top(outCell) > level,
     });
   }
   return out;

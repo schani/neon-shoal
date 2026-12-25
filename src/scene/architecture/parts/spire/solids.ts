@@ -74,7 +74,7 @@ export function pier(w: MeshWriter, p: Panel, right: boolean, width: number, o: 
   }
 }
 
-export interface BeltOptions extends SweepOptions {
+interface BeltOptions extends SweepOptions {
   under?: boolean;
   over?: boolean;
   bevel?: number;

@@ -21,7 +21,7 @@ const LEVEL = 3.4;
 const cornersOf = ({ grid }: Town, cell: number): [number, number][] => [0, 1, 2, 3].map((i) => [grid.verts[grid.quads[cell * 4 + i]! * 2]!, grid.verts[grid.quads[cell * 4 + i]! * 2 + 1]!]);
 
 /** Houses that nobody has cut back for thirty years. */
-export const isLost = ({ building: b }: RoomCtx): boolean => b.to > 1 && b.rnd(144) < 0.13;
+const isLost = ({ building: b }: RoomCtx): boolean => b.to > 1 && b.rnd(144) < 0.13;
 
 /**
  * Creepers of a whole building. Some have none, most one great mass, a few two: up from the soil at a corner, down from the roof, or

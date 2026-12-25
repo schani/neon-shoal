@@ -225,7 +225,7 @@ function duct(w: MeshWriter, c: WallCtx, k: Look, x: number, { to }: Feature<Kin
   if (c.crnd(49) < 0.5) w.anchor('steam', x, top + 0.6, z, 1.1, 0xd0d4d2);
 }
 
-export interface StackLook {
+interface StackLook {
   /** Share of the radius lost towards the top. */
   taper?: number;
   brick?: boolean;

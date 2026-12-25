@@ -1,18 +1,21 @@
-import { filmAt, Mat, screenLight, screenSeed } from '../../../engine';
+import { Mat, screenLight, screenSeed } from '../../../engine';
 import { FLOOR_H, levelBase, levelTop } from '../../../model';
 import { edgeOut } from '../../architecture/parts/common/frames';
 import { downlight, HALOGEN, LED, nits, SODIUM } from '../../architecture/parts/common/lamps';
+import { FILMS } from '../../architecture/uniques';
 import { cabin, floodlight, poleProjector, projector } from '../kit/cabin';
 import { bar, lathe, stain, type V3 } from '../kit/shapes';
 import { drum, gallery, latticeMast, OBSTRUCTION, obstructionLight, panels, stay } from '../kit/steel';
 import { corners, openPoints, Region } from '../region';
-import { type Builder, type Stage, THROW } from '../stage';
+import type { Builder, Stage } from '../stage';
 
 /** Height of the lamp room's tower. */
 const BEACON_Y = 6.2;
 /** The light of a giant projection. */
 const GIANT = 0xd565c6;
 const GIANT_H = 30;
+/** Metres from there to the roofs that light it. */
+const THROW = 24;
 const CABINS = [0x7d8478, 0x8a7a62, 0x66737a, 0x8c8a80] as const;
 
 /** The tallest roof carries a broadcast mast; one in town, near enough to the streets, has a filmed giant to itself. */
@@ -112,9 +115,11 @@ function giant(s: Stage, x: number, y: number, z: number): void {
   // Projectors on poles, on roofs below that lie to different sides.
   const sites = Array.from({ length: grid.cellCount }, (_, c) => {
     const [cx, cz] = [grid.centers[c * 2]!, grid.centers[c * 2 + 1]!];
-    return { c, x: cx, z: cz, roof: levelTop(s.town.top(c)), far: Math.hypot(cx - x, cz - z), face: Math.atan2(x - cx, z - cz) };
+    return { c, x: cx, z: cz, far: Math.hypot(cx - x, cz - z), face: Math.atan2(x - cx, z - cz) };
   })
-    .filter((q) => s.town.top(q.c) >= 0 && q.far > 7 && q.far < THROW && q.roof < y - 3 && q.roof > y - 24)
+    .filter((q) => q.far > 7 && q.far < THROW && s.town.top(q.c) >= 0)
+    .map((q) => ({ ...q, roof: levelTop(s.town.top(q.c)) }))
+    .filter((q) => q.roof < y - 3 && q.roof > y - 24)
     .sort((a, b) => Math.abs(a.far - 13) - Math.abs(b.far - 13) + s.rnd(a.c, 90) * 5 - s.rnd(b.c, 90) * 5);
   const taken: number[] = [];
   for (const q of sites) {
@@ -444,7 +449,7 @@ export const monolith: Builder = (s) => {
   const tall = (y1 - foot) / rows;
   for (let i = 0; i < rows; i++) {
     const y = foot + i * tall;
-    const film = filmAt(s.town.grid.centers[c * 2]! + i * 14, s.town.grid.centers[c * 2 + 1]!);
+    const film = FILMS[(Math.floor(s.rnd(c, 73) * FILMS.length) + i * 17) % FILMS.length]!;
     w.stream('core').surface(Mat.screen, 0xffffff, { glow: 0.4, seed: screenSeed(film, s.rnd(c, i + 72)) }).rect(x0, y + 0.03, x1, y + tall - 0.03, z + 0.02, [0, 0, 1, 1]);
     w.light('rect', l / 2, y + tall * 0.5, z + 0.1, { color: screenLight(film), power: nits(0.4) * 0.45, w: wide, h: tall - 0.06, shadow: 0.6 });
   }

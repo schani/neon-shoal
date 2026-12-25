@@ -5,7 +5,7 @@ import { FLUORESCENT, nits } from './lamps';
 import { packedShelf, SUNDRIES } from './wares';
 
 /** A modelled room behind an opening: open to the front at depth z0. */
-export interface Nook {
+interface Nook {
   x0: number;
   x1: number;
   y0: number;
