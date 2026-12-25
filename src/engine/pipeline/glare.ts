@@ -27,9 +27,11 @@ export class GlarePass {
   private readonly down = Array.from({ length: LEVELS }, (_, i) => colorTarget(`Glare down ${i}`));
   private readonly up = Array.from({ length: LEVELS - 1 }, (_, i) => colorTarget(`Glare up ${i}`));
   private readonly streaks = [0, 1, 2].map((i) => colorTarget(`Streak ${i}`));
+  private readonly ghost = colorTarget('Lens ghosts');
   private readonly downPasses: ScreenPass[];
   private readonly upPasses: ScreenPass[];
   private readonly streakPasses: ScreenPass[];
+  private readonly ghostPass: ScreenPass;
   private readonly sharp: N;
   readonly streaksOn: N = uniform(1);
 
@@ -41,6 +43,7 @@ export class GlarePass {
       return new ScreenPass(`Glare up ${i}`, this.upNode(texture(smaller.texture), texture(this.down[i]!.texture), HALO[i]!));
     });
     this.streakPasses = this.streaks.map((_, i) => new ScreenPass(`Streak ${i}`, this.streakNode(texture(i ? this.streaks[i - 1]!.texture : this.down[1]!.texture), i, exposure)));
+    this.ghostPass = new ScreenPass('Lens ghosts', this.ghostNode(texture(this.down[3]!.texture), exposure));
   }
 
   /** Wide, normalised glare. a: exposed halation. */
@@ -49,6 +52,10 @@ export class GlarePass {
   }
   get streakTexture(): Texture {
     return this.streaks[2]!.texture;
+  }
+  /** Exposed light of the very brightest points, out of focus, as it bounces between lens elements. */
+  get ghostTexture(): Texture {
+    return this.ghost.texture;
   }
   /** Half-resolution copy of the frame. */
   get half(): Texture {
@@ -64,13 +71,16 @@ export class GlarePass {
     this.down.forEach((t, i) => t.setSize(...size(i)));
     this.up.forEach((t, i) => t.setSize(...size(i)));
     for (const t of this.streaks) t.setSize(size(3)[0], size(1)[1]);
+    this.ghost.setSize(...size(4));
   }
 
   render(renderer: WebGPURenderer, camera: PerspectiveCamera, sharp: Texture): void {
     this.sharp.value = sharp;
     this.downPasses.forEach((p, i) => p.render(renderer, this.down[i]!, camera));
     for (let i = LEVELS - 2; i >= 0; i--) this.upPasses[i]!.render(renderer, this.up[i]!, camera);
-    if (this.streaksOn.value) this.streakPasses.forEach((p, i) => p.render(renderer, this.streaks[i]!, camera));
+    if (!this.streaksOn.value) return;
+    this.streakPasses.forEach((p, i) => p.render(renderer, this.streaks[i]!, camera));
+    this.ghostPass.render(renderer, this.ghost, camera);
   }
 
   passes(): [ScreenPass, RenderTarget][] {
@@ -78,6 +88,7 @@ export class GlarePass {
       ...this.downPasses.map((p, i): [ScreenPass, RenderTarget] => [p, this.down[i]!]),
       ...this.upPasses.map((p, i): [ScreenPass, RenderTarget] => [p, this.up[i]!]),
       ...this.streakPasses.map((p, i): [ScreenPass, RenderTarget] => [p, this.streaks[i]!]),
+      [this.ghostPass, this.ghost],
     ];
   }
 
@@ -135,6 +146,24 @@ export class GlarePass {
         sum.addAssign(tap(smaller, here.add(vec2(x, y).mul(px))).mul(w));
       }
       return mix(tap(own, here), sum.div(16), vec4(vec3(SPREAD), halo));
+    })();
+  }
+
+  /** What is left of the brightest points, spread over a disc of the iris' shape. */
+  private ghostNode(source: N, exposure: Exposure): N {
+    return Fn(() => {
+      const here: N = uv().toVar();
+      const px: N = texelOf(source).toVar();
+      const sum: N = vec3(0).toVar();
+      for (let i = 0; i < 16; i++) {
+        const r = Math.sqrt((i + 0.5) / 16) * 5;
+        const a = i * 2.39996323;
+        const c: N = tap(source, here.add(vec2(Math.cos(a) * r * 0.8, Math.sin(a) * r * 1.25).mul(px))).rgb.mul(exposure.value).toVar();
+        const peak: N = max(c.r, c.g, c.b).toVar();
+        const over: N = peak.sub(FLARES * GREY * 0.25).max(0);
+        sum.addAssign(c.mul(over.div(over.mul(0.05).add(1)).div(peak.max(1e-3))));
+      }
+      return vec4(sum.div(16), 1);
     })();
   }
 
