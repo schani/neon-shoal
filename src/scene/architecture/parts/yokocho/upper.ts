@@ -159,7 +159,7 @@ function duct(w: MeshWriter, c: WallCtx, { x0, x1, y0, y1, on, r }: Part): void 
   const x = (x0 + x1) / 2;
   const [down, up] = [on.d && c.flush.down, on.u && c.flush.up];
   flue(w, x, 0.2, down ? 0 : y0 + 0.1, up ? c.h : y1 - 0.5, 0.2 + 0.1 * r(100), up ? 'through' : 'cowl');
-  if (!down) w.prop('vent_fan', x, y0 + 0.02, 0, { wear: 1, seed: r(101) }).decal('grime', x - 0.4, Math.max(0, y0 - 0.8), x + 0.4, y0 + 0.2, 0, { seed: r(102) });
+  if (!down) w.prop('vent_fan', x, y0 + 0.02, 0, { wear: 1, seed: r(101) }).decal('grime', x - 0.4, y0 + 0.2, x + 0.4, Math.min(c.h, y0 + 1.3), 0, { seed: r(102) });
 }
 
 /** A strip of roof between two storeys. */

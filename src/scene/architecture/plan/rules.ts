@@ -145,7 +145,7 @@ export interface EventRule<K extends string> {
   /** Size of something that needs a place of its own, and the places to try in turn. */
   size?: readonly [number, number];
   places?: readonly Place[];
-  /** Mark that grows below it, over the storeys underneath. Lengths in metres. */
+  /** Mark that grows below it, over the storeys underneath; soot rises above it. Lengths in metres. */
   leaves?: { mark: DecalKind; width: Range; length: Range };
 }
 

@@ -29,13 +29,13 @@ const RENDERS: readonly MatId[] = [Mat.plaster, Mat.peelingPlaster, Mat.stucco];
 const LOOSE = 0.026;
 /**
  * Where a wall of `skin` was damaged. Render has come away from the bricks: what is left bulges round the hole, breaks off in a
- * crumbling edge and lets the water in, which carries the dirt out below. Harder walls crack and blacken.
+ * crumbling edge and lets the water in, which carries the dirt out below. Harder walls crack and weep.
  */
 export function damaged(w: MeshWriter, x: number, y: number, wide: number, tall: number, seed: number, skin: MatId, color: number): void {
   w.stream('detail');
   const [l, r] = [x - wide / 2, x + wide / 2];
   if (!RENDERS.includes(skin)) {
-    w.decal('grime', l, y - tall / 2, r, y + tall / 2, 0.004, { seed }).decal('crack', l, y - tall / 2, r, y + tall / 2, 0.005, { seed });
+    w.decal('crack', l, y - tall / 2, r, y + tall / 2, 0.005, { seed }).decal('leak', x - wide * 0.2, Math.max(0, y - tall - 0.5), x + wide * 0.2, y, 0.004, { seed });
     return;
   }
   const n = 30;

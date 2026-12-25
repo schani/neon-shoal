@@ -272,31 +272,37 @@ function hang<K extends string>(c: WallCtx, rules: Rules<K>, openings: Opening<K
   }
 }
 
-/** What has run down this wall from here and from the storeys above. */
+/** What has run down this wall from here and from the storeys above, and the soot that rose from here and from below. */
 function marks<K extends string>(s: Slice<K>, facade: Facade<K>): Mark[] {
   const { c, rules } = s;
   const out: Mark[] = [];
   const above: WallCtx = { ...c, door: false, rise: 0 };
-  for (let up = 0; up <= Math.min(DRIPS, c.building.to - c.level); up++) {
+  for (let up = c.level > c.building.from ? -1 : 0; up <= Math.min(DRIPS, c.building.to - c.level); up++) {
     let list = s.openings;
     if (up) {
       const row = facade.row(c.level + up, c.building.to);
-      if (!row.openings.some((o) => o.x1 > s.u && o.x0 < s.u + c.w && o.acts.some((a) => (facade.event(a)?.leaves?.length[1] ?? 0) > (up - 1) * c.h + 1))) continue;
+      if (!row.openings.some((o) => o.x1 > s.u && o.x0 < s.u + c.w && o.acts.some((a) => (facade.event(a)?.leaves?.length[1] ?? 0) > (Math.abs(up) - 1) * c.h + 1))) continue;
       list = fit(above, facade, row, s.u);
       hang(above, rules, list, []);
     }
     for (const o of list)
       for (const a of o.acts) {
         const leaves = facade.event(a)?.leaves;
-        if (!leaves) continue;
+        const rises = leaves?.mark === 'grime';
+        if (!leaves || (rises ? up > 0 : up < 0)) continue;
         const from = a.at ?? o;
         const wide = lerp(leaves.width, a.r(10));
         const m = (from.x0 + from.x1) / 2 + (a.r(11) - 0.5) * (from.x1 - from.x0) * 0.6;
-        const top = from.y0 + up * c.h + 0.05;
-        const whole = { x0: m - wide / 2, x1: m + wide / 2, y0: top - lerp(leaves.length, a.r(12) * (0.5 + 0.5 * o.tenant.neglect)), y1: top };
+        const long = lerp(leaves.length, a.r(12) * (0.5 + 0.5 * o.tenant.neglect));
+        const y0 = up * c.h + (rises ? from.y1 - 0.05 : from.y0 + 0.05 - long);
+        const whole = { x0: m - wide / 2, x1: m + wide / 2, y0, y1: y0 + long };
         const at = { x0: Math.max(0.02, whole.x0), x1: Math.min(c.w - 0.02, whole.x1), y0: Math.max(0, whole.y0), y1: Math.min(c.h, whole.y1) };
-        // Water stops at the next lintel.
-        for (const v of s.openings) if (v.x0 < at.x1 && v.x1 > at.x0 && v.y0 < at.y1 && v.y1 > at.y0 && v !== o) at.y0 = Math.max(at.y0, v.y1);
+        // Water stops at the next lintel, soot at the next sill.
+        for (const v of s.openings) {
+          if (v.x0 >= at.x1 || v.x1 <= at.x0 || v.y0 >= at.y1 || v.y1 <= at.y0 || v === o) continue;
+          if (rises) at.y1 = Math.min(at.y1, v.y0);
+          else at.y0 = Math.max(at.y0, v.y1);
+        }
         if (at.y1 - at.y0 > 0.15 && at.x1 - at.x0 > 0.1) out.push({ kind: leaves.mark, at, whole, z: o.z, seed: a.r(13) });
       }
   }
