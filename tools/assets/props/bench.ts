@@ -34,6 +34,8 @@ export async function show(engine: Engine, { pick = '.', cols = 12, rows = 6, pa
   back.position.copy(world(-width * 0.7, -height * 0.7, -distance - ch));
   back.quaternion.copy(facing);
   back.frustumCulled = false;
+  back.name = 'bench';
+  engine.scene.getObjectByName('bench')?.removeFromParent();
   engine.scene.add(back);
 
   const refs: PropRef[] = [];

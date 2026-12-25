@@ -47,7 +47,7 @@ export const HALF = new Set([
 const warm = [1, 0.62, 0.3];
 const cool = [0.82, 0.95, 1];
 const sodium = [1, 0.46, 0.1];
-const LAMP = {
+export const LAMP = {
   industrial_wall_lamp: [warm, 22], industrial_wall_lamp_glass: [warm, 14], industrial_caged_sconce: [warm, 24], industrial_wall_sconce: [warm, 40], flood_lights: [[1, 0.93, 0.82], 70],
   security_light: [[0.7, 1, 0.85], 24], street_lamp_01: [warm, 60], street_lamp_02: [warm, 60], caged_hanging_light: [cool, 50], hanging_industrial_lamp: [[1, 0.8, 0.55], 45],
   modern_ceiling_lamp_01: [warm, 12], mounted_fluorescent_lights: [cool, 60], ocean_buoy: [[1, 0.12, 0.05], 40], kit_lamp_sodium: [sodium, 90], kit_lamp_warm: [warm, 60], kit_paper: [[1, 0.55, 0.25], 7], kit_vending: [[0.9, 0.97, 1], 6],
