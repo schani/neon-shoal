@@ -156,7 +156,7 @@ export const curtain: Draw = (w, c, o, lot) => {
   const span = o.whole.x1 - o.whole.x0;
   const lying = v(5) < 0.4;
   const n = Math.max(1, Math.round(span / (lying ? 1.5 + 1.3 * v(0) : 0.62 + 1.1 * v(0))));
-  const joint = joints(o.whole, n, v(8) < 0.3 ? 0 : 1.5 * v(9), (i) => v(10 + i));
+  const joint = joints(o.whole, n, 0.6 + 1.6 * v(9), (i) => v(10 + i));
   const at = (i: number) => joint[i]!;
   const z = o.z - o.reveal;
   const out = did(o, 'gutted') ?? did(o, 'shut');
@@ -265,7 +265,8 @@ export const shaft: Draw = (w, c, o, lot) => {
   // Two flights to a storey, one behind the other, and the landing between them.
   w.stream('core').surface(Mat.darkMetal, 0x0c0d0e);
   const flight = (xa: number, ya: number, xb: number, yb: number) => w.quad(xa < xb ? [xa, ya, z + 0.008] : [xb, yb, z + 0.008], xa < xb ? [xb, yb, z + 0.008] : [xa, ya, z + 0.008], xa < xb ? [xb, yb + 0.26, z + 0.008] : [xa, ya + 0.26, z + 0.008], xa < xb ? [xa, ya + 0.26, z + 0.008] : [xb, yb + 0.26, z + 0.008]);
-  if (o.on.u && !shy) flight(o.x0 + 0.1, 0.02, o.x1 - 0.1, c.h * 0.5 - 0.2), flight(o.x1 - 0.1, c.h * 0.5 - 0.16, o.x0 + 0.1, c.h - 0.28);
+  if (o.on.u && !shy && v(5) < 0.45) flight(o.x0 + 0.1, 0.02, o.x1 - 0.1, c.h * 0.5 - 0.2), flight(o.x1 - 0.1, c.h * 0.5 - 0.16, o.x0 + 0.1, c.h - 0.28);
+  else if (!shy) for (const y of [0.02, c.h * (0.42 + 0.16 * v(6))]) if (y > lo && y + 0.3 < hi) w.rect(o.x0, y, lerp([o.x0, o.x1], v(7) < 0.5 ? 1 : 0.45), y + 0.24, z + 0.008);
   w.surface(Mat.metal, lot.tower?.steel ?? lot.paint, { wear: 0.6 });
   if (block) for (const t of [0.5]) w.box(o.x0, c.h * t - 0.05, z, o.x1, c.h * t + 0.05, z + 0.05, 'klr');
   else {
