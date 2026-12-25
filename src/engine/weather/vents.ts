@@ -73,14 +73,14 @@ export class Vents {
       const view: N = cameraViewMatrix.mul(vec4(p, 1)).xyz.toVar();
       const far: N = view.z.negate().toVar();
       vAge.assign(age);
-      vClose.assign(smoothstep(0.4, 2.5, far).mul(smoothstep(0.0012, 0.004, w.div(far.max(0.1)))).mul(exp(far.mul(G.fogDensity).mul(-0.7))));
+      vClose.assign(smoothstep(0.4, 2.5, far).mul(smoothstep(0.003, 0.01, w.div(far.max(0.1)))).mul(exp(far.mul(G.fogDensity).mul(-0.7))));
       // Lit corner by corner, so a puff beside a lamp is bright on one side.
       const corner: N = p.add(cameraWorldMatrix.mul(vec4(q, 0, 0)).xyz.mul(0.7)).toVar();
       const lamps: N = vec3(0).toVar();
       If(far.lessThan(48).and(far.greaterThan(0.4)).and(kind.lessThan(1.5)), () => {
         lamps.assign(gi.lamps.air(corner, corner.sub(cameraPosition).normalize(), float(0.5).add(w.mul(0.3))).mul(smoothstep(48, 34, far)));
       });
-      vLight.assign(gi.inscatter(corner).mul(1.8).add(lamps.mul(4.5)).add(G.skyHorizon.mul(0.5)).add(gi.irradiance(p, vec3(0, 1, 0)).mul(0.4)).add(G.sunColor.mul(0.16)).add(vec3(0.6, 0.7, 1).mul(G.flash).mul(0.5)));
+      vLight.assign(gi.inscatter(corner).mul(1.8).add(lamps.mul(4.5)).add(G.skyHorizon.mul(0.2)).add(gi.irradiance(p, vec3(0, 1, 0)).mul(0.4)).add(G.sunColor.mul(0.16)).add(vec3(0.6, 0.7, 1).mul(G.flash).mul(0.5)));
       return cameraProjectionMatrix.mul(vec4(view.add(vec3(q, 0)), 1));
     })();
     m.colorNode = F(() => {
@@ -93,7 +93,7 @@ export class Vents {
       const thick: N = r.oneMinus().add(n.r.sub(0.5).mul(1.5)).add(curl.r.sub(0.5).mul(0.85)).add(curl.b.sub(0.5).mul(0.4)).toVar();
       const body: N = smoothstep(0, 0.95, thick).mul(smoothstep(1, 0.72, r)).toVar();
       const shade: N = mix(float(1.3), float(0.6), body);
-      const steam: N = body.mul(smoothstep(0, 0.12, age)).mul(age.oneMinus().pow(1.2)).mul(0.5);
+      const steam: N = body.mul(smoothstep(0, 0.12, age)).mul(age.oneMinus().pow(1.2)).mul(G.night.mul(0.24).add(0.26));
       const smoke: N = body.mul(smoothstep(0, 0.08, age)).mul(age.oneMinus()).mul(0.62);
 
       const lick: N = tile(noise, vec2(uv().x.mul(0.09).add(vSeed.mul(5)), uv().y.mul(0.1).sub(G.time.mul(0.16)))).r.sub(0.5);
