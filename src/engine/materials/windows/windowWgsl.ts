@@ -244,7 +244,7 @@ fn glasshouse(f: Frag, e: Env, panes: texture_2d_array<f32>, panesS: sampler) ->
   let wall = step(abs(f.N.y), 0.35); let rise = mix(1.7, aboveFloor(f.P.y), wall); let storey = floor((f.P.y - 1.6) / 3.4 + 1e-4); let mood = cHash2(vec2f(storey, floor(f.part * 977.0)));
   // Lamps hang a stride behind the glass, a few of them dead, and light the mist round them.
   let reach = vec2f(f.uv.x + mood.x * 2.6, rise) + slant * vec2f(1.1, 1.1 * wall); let lane = floor(reach.x / 2.6); let away = vec2f((fract(reach.x / 2.6) - 0.5) * 2.6, reach.y - 2.35); let spot = exp(-dot(away, away) * 1.7) * step(0.25, cHash(vec2f(lane, storey + 3.0)));
-  let mist = 0.35 + 0.65 * noiseSlope(f.uv * vec2f(0.9, 0.6) + mood * 20.0).x; let high = smoothstep(0.0, 2.6, rise); let glare = mix(f.tint, vec3f(1.0), 0.3 * spot) * (0.1 + 0.14 * high * high + 0.95 * spot) * mist; var c = glare; var front = vec3f(0.02);
+  let mist = 0.35 + 0.65 * noiseSlope(f.uv * vec2f(0.9, 0.6) + mood * 20.0).x; let high = smoothstep(0.0, 2.6, rise); let glare = mix(f.tint, vec3f(1.0), 0.3 * spot) * (0.1 + 0.14 * high * high + 0.95 * spot) * mist; var c = glare; var front = vec3f(0.02) + vec3f(0.15, 0.17, 0.145) * mist;
   // Beds of leaves one behind another in the lamp's mist, the first pressed against the glass.
   for (var i = 2; i >= 0; i--) {
     let z = f32(i); let deep = 0.04 + 0.55 * z; let x = f.uv.x + slant.x * deep + z * 0.9 + floor(f.part * 97.0) * 0.5 + storey * 1.37; let sway = noiseSlope(vec2f(x * 0.45, z * 7.0 + f.part * 91.0)).x;

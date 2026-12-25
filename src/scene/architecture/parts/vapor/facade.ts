@@ -1,9 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { levelBase, levelTop } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
-import { FLUORESCENT, downlight, shade, tubeLight, TUNGSTEN } from '../common';
+import { downlight, FLUORESCENT, HALOGEN, shade, tubeLight } from '../common';
 import { body, chrome, isVapor, lit, type Look, steel, trim } from './look';
-import { capEnd, cornerLid, cut, nextAlong, nose, type Opening, openWall, type Path, plate, ROUND, sheetAlong, stand, sweep } from './outline';
+import { capEnd, cornerLid, cut, nose, type Opening, openWall, type Path, plate, ROUND, sheetAlong, stand, sweep } from './outline';
 
 type Kind = 'sash' | 'round' | 'bath' | 'blocks' | 'bricked' | 'boarded' | 'doors' | 'door';
 export interface Unit {
@@ -21,6 +21,8 @@ const DEEP = 0.2;
 const SILL = 0.95;
 const HEAD = 2.4;
 export const BROW = 2.52;
+/** Felt on ledges, like that of the roofs beside them. */
+export const FLASHING = 0x56534e;
 const REACH = 0.46;
 
 /** Free stretch of the wall: where the straight run starts and ends, and where the curve begins if there is one. */
@@ -92,17 +94,17 @@ function sill(w: MeshWriter, k: Look, q: Path, y: number): void {
 }
 
 /** Concrete eyebrow with a drip along its lip. */
-export function eyebrow(w: MeshWriter, k: Look, q: Path, y: number, reach: number, ends: readonly [boolean, boolean] = [true, true]): void {
+export function eyebrow(w: MeshWriter, k: Look, q: Path, y: number, reach: number): void {
   const profile = [y, 0, y, reach - 0.07, y - 0.022, reach - 0.05, y - 0.022, reach - 0.012, y - 0.01, reach, y + 0.07, reach, y + 0.085, reach - 0.015, y + 0.14, 0];
   trim(w.stream('core'), k);
   sweep(w, q, profile);
-  if (ends[0]) capEnd(w, q, [y, 0, y, reach, y + 0.08, reach, y + 0.14, 0], 0);
-  if (ends[1]) capEnd(w, q, [y, 0, y, reach, y + 0.08, reach, y + 0.14, 0], 1);
+  for (const end of [0, 1] as const) capEnd(w, q, [y, 0, y, reach, y + 0.08, reach, y + 0.14, 0], end);
 }
 
 /** Round window of real glass in a cast ring; the wall has a square hole behind it. */
 function porthole(w: MeshWriter, k: Look, x: number, y: number, r: number, seed: number): void {
-  const n = 14;
+  // A multiple of eight, so that the corners of the square hole fall on points.
+  const n = 16;
   const point = (i: number, s: number, z: number): [number, number, number] => [x + Math.cos((i / n) * 6.2832) * r * s, y + Math.sin((i / n) * 6.2832) * r * s, z];
   body(w.stream('core'), k);
   // Wall between the square hole and the ring.
@@ -143,8 +145,8 @@ export function leaf(w: MeshWriter, k: Look, x0: number, x1: number, y1: number,
 export function doorLamp(w: MeshWriter, c: WallCtx, x: number, y: number, seed: number): void {
   w.stream('detail').surface(Mat.darkMetal, 0x3a3c3b, { wear: 0.8 }).box(x - 0.11, y - 0.05, 0, x + 0.11, y + 0.06, 0.06, 'k');
   const cold = seed < 0.4;
-  lit(w, cold ? FLUORESCENT : TUNGSTEN, 0.42).box(x - 0.085, y - 0.035, 0.06, x + 0.085, y + 0.045, 0.12, 'k');
-  downlight(w, x, y, 0.16, cold ? FLUORESCENT : TUNGSTEN, c.level === 1 ? 110 : 60, 1.25, { shadow: 0.5 });
+  lit(w, cold ? FLUORESCENT : HALOGEN, 0.42).box(x - 0.085, y - 0.035, 0.06, x + 0.085, y + 0.045, 0.12, 'k');
+  downlight(w, x, y, 0.16, cold ? FLUORESCENT : HALOGEN, c.level === 1 ? 140 : 60, 1.25, { shadow: 0.5 });
   w.anchor('door', x, 0, 0.7);
 }
 
@@ -167,7 +169,7 @@ export function weather(w: MeshWriter, c: WallCtx, k: Look, units: readonly Unit
     if (x + wide > b || !clear(x, x + wide, y1 - tall, y1)) continue;
     if (t < 0.5) w.decal('leak', x, y1 - tall, x + wide, y1, 0, { seed: s, opacity: 0.5 + 0.5 * k.wear });
     else if (t < 0.62) w.decal('crack', x, y1 - tall, x + wide, y1, 0, { seed: s });
-    else if (t < 0.72) w.decal('patch', x, y1 - tall * 0.7, x + wide * 1.3, y1 - 0.2, 0, { seed: s, tint: shade(k.wall, t < 0.67 ? -0.12 : 0.1) });
+    else if (t < 0.72) w.decal('patch', x, y1 - tall * 0.7, x + wide * 1.3, y1 - 0.2, 0, { seed: s, tint: 0xffffff });
   }
 }
 
@@ -244,7 +246,7 @@ export function storey(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   const e = c.wall.edge;
   const m = width / 2;
   const low = c.rise > 0.1 ? c.rise + 0.25 : 0;
-  const well = stairs(c, k);
+  const well = !c.door && stairs(c, k);
   const { a, b } = free(c, p);
   const loggia = !well && !c.door && c.opposite > 6 && !c.wall.walkOut && width > 4.2 && c.frnd(e, 15) < (k.scheme === 'calm' ? 0.25 : 0.42);
   let units = windows(c, k, p, low);
@@ -258,7 +260,7 @@ export function storey(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   };
   if (well) {
     clear(m - WELL - 0.5, m + WELL + 0.5);
-    units.push({ kind: 'blocks', u0: m - WELL, u1: m + WELL, y0: c.door ? 2.45 : 0.24, y1: h, seed: 0.97 });
+    units.push({ kind: 'blocks', u0: m - WELL, u1: m + WELL, y0: 0.24, y1: h, seed: 0.97 });
   }
   if (c.door) {
     clear(m - 0.75, m + 0.75);
@@ -272,7 +274,7 @@ export function storey(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   openWall(w, p, h, units.map((o): Opening => ({ ...o, deep: DEEP, fill: (q) => fill(w, c, k, q, o) })));
 
   const long = k.scheme === 'ribbon' && units.some((o) => o.kind === 'sash');
-  if (long) eyebrow(w, k, p, BROW, REACH, [!isVapor(c, nextAlong(c, e, false)), !isVapor(c, nextAlong(c, e, true))]);
+  if (long) eyebrow(w, k, p, BROW, REACH);
   else {
     for (const [i, o] of units.entries()) {
       if (!o.brow) continue;
@@ -291,8 +293,8 @@ export function storey(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   }
   if (well) {
     trim(w.stream('core'), k);
-    for (const s of [-1, 1]) w.box(m + s * (WELL + 0.14) - 0.07, c.door ? 2.3 : 0, 0, m + s * (WELL + 0.14) + 0.07, h, 0.42, 'ktb');
-    if (!c.door) w.box(m - WELL, 0, -0.08, m + WELL, 0.24, 0.05, 'klr');
+    for (const s of [-1, 1]) w.box(m + s * (WELL + 0.14) - 0.07, 0, 0, m + s * (WELL + 0.14) + 0.07, h, 0.42, 'ktb');
+    w.box(m - WELL, 0, -0.08, m + WELL, 0.24, 0.05, 'klr');
   }
   if (loggia) balcony(w, c, k, m);
   weather(w, c, k, units, a, b, long ? BROW + 0.14 : 0, h);
@@ -300,8 +302,11 @@ export function storey(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   services(w, c, k, units, a, b);
 }
 
-/** The storey that wears the building's one line of light: high enough to be seen, the same for all its walls. */
-const lightLevel = (c: RoomCtx, k: Look): number => (k.light === 'none' ? -1 : c.level + c.above > 3 && k.rnd(22) < 0.4 ? 3 : c.level + c.above);
+/** The storey that wears the building's one line of light: just over the street, or its top; the same for all its walls. */
+const lightLevel = (c: RoomCtx, k: Look): number => {
+  const top = c.level + c.above;
+  return k.light === 'none' ? -1 : k.rnd(22) < 0.65 ? Math.min(top, k.rnd(22) < 0.4 ? 2 : 3) : top;
+};
 
 /** A tube under the eyebrow, or one along the wall top on its holders. Some lengths have burnt out. */
 function glow(w: MeshWriter, k: Look, p: Path, a: number, b: number, eaves: boolean): void {
@@ -316,7 +321,7 @@ function glow(w: MeshWriter, k: Look, p: Path, a: number, b: number, eaves: bool
     const u = from + ((to - from) * i) / n;
     if (i < n) {
       const q = cut(p, u + 0.03, u + (to - from) / n - 0.03);
-      if (on) lit(w.stream('detail'), k.lamp, 0.46);
+      if (on) lit(w.stream('detail'), k.lamp, 0.56);
       else w.stream('detail').surface(Mat.plastic, 0x9a958c, { wear: 0.7 });
       const path = q.x.map((x, j) => [x + q.mx[j]! * z, y, q.z[j]! + q.mz[j]! * z] as const);
       w.tube(path, 0.014, 5);
@@ -325,7 +330,7 @@ function glow(w: MeshWriter, k: Look, p: Path, a: number, b: number, eaves: bool
     }
     if (on && u >= a - 1e-3 && start < 0) start = u;
     if (!on && start >= 0) {
-      if (u - start > 0.5) tubeLight(w, [start, y, z + 0.03], [Math.min(u, to), y, z + 0.03], k.lamp, 0.46, 0.03);
+      if (u - start > 0.5) tubeLight(w, [start, y, z + 0.03], [Math.min(u, to), y, z + 0.03], k.lamp, 0.56, 0.04);
       start = -1;
     }
   }
@@ -397,8 +402,9 @@ export function cornerLids(w: MeshWriter, c: WallCtx, k: Look): void {
   const { town, cell, level } = c;
   const j = c.leftCorner;
   const rounded = (l: number) => isVapor(c, cell, l) && !town.has(town.neighbor(cell, j), l) && !town.has(town.neighbor(cell, (j + 3) % 4), l);
-  trim(w.stream('core'), k);
+  w.stream('core').surface(Mat.bitumen, FLASHING);
   if (town.has(cell, level - 1) && (level === 1 || !rounded(level - 1))) cornerLid(w, c, j, ROUND, levelBase(level), true);
+  trim(w, k);
   if (town.has(cell, level + 1) && !rounded(level + 1)) cornerLid(w, c, j, ROUND, levelTop(level), false);
 }
 

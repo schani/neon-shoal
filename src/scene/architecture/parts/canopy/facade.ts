@@ -2,8 +2,8 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { barsUp, band, cableRun, clearSpan, downlight, FLUORESCENT, type Hole, holedWall, laundry, mixColor, shade, sill, slats, standpipe, TUNGSTEN } from '../common';
 import { glazing } from './glass';
-import { concrete, GROW, infill, type Look, PLAIN, rust } from './look';
-import { bush, fern, green, hedgeRow, ivyPatch, vineCurtain } from './plants';
+import { concrete, drumTint, GROW, infill, type Look, PLAIN, rust } from './look';
+import { bush, climbers, fern, green, hedgeRow, ivyPatch, vineCurtain } from './plants';
 
 type Kind = 'grow' | 'balcony' | 'glazed' | 'window' | 'blind' | 'shutter' | 'door';
 interface Bay {
@@ -26,11 +26,15 @@ const wet = (c: WallCtx, x: number): number => {
   return Math.max(0, 1 - from / (2.2 + 3 * c.frnd(e, 2)));
 };
 
+/** Strung with cables for climbers from the pavement to the roof. */
+const trellised = (c: WallCtx, k: Look): boolean => c.grounded && c.w > 2.6 && c.frnd(c.wall.edge, 8) < 0.55 * k.grown;
+
 function bays(c: WallCtx, k: Look): Bay[] {
   const e = c.wall.edge;
   const n = Math.max(1, Math.round(c.w / 3.1));
   const step = c.w / n;
   const out: Bay[] = [];
+  const strung = trellised(c, k);
   const open = c.opposite > 5 && !c.wall.walkOut && c.level > 1;
   const middle = Math.floor(n / 2);
   const [near, far] = clearSpan(c, REACH);
@@ -40,7 +44,7 @@ function bays(c: WallCtx, k: Look): Bay[] {
     let kind: Kind;
     if (c.door && i === middle) kind = 'door';
     else if (c.level === 1) kind = s < 0.34 ? 'grow' : s < 0.6 ? 'window' : s < 0.74 ? 'shutter' : 'blind';
-    else if (open && x0 > near - 0.15 && x1 < far + 0.15 && s < 0.36 + 0.2 * k.grown) kind = s < 0.13 ? 'glazed' : 'balcony';
+    else if (open && x0 > near - 0.15 && x1 < far + 0.15 && s < (strung ? 0.18 : 0.36 + 0.2 * k.grown)) kind = strung || s < 0.13 ? 'glazed' : 'balcony';
     else kind = s < 0.62 ? 'window' : s < 0.8 ? 'grow' : 'blind';
     if (c.rise > 0.3 && kind !== 'door') kind = 'blind';
     out.push({ kind, x0, x1, i });
@@ -74,11 +78,14 @@ export function storey(w: MeshWriter, c: WallCtx, k: Look): void {
   });
   infill(w.stream('core'), k);
   holedWall(w, 0, 0, c.w, h, holes, 0.22);
+  concrete(w, k);
+  for (const o of holes) if (o.y0 === 0) w.quad([o.x0, 0.015, 0], [o.x1, 0.015, 0], [o.x1, 0.015, -0.22], [o.x0, 0.015, -0.22]);
   frame(w, c, k, list);
   for (const b of list) {
     const hole = holes.find((o) => o.x0 >= b.x0 - 0.01 && o.x1 <= b.x1 + 0.01);
     fillBay(w, c, k, b, hole);
   }
+  if (trellised(c, k)) trellis(w, c, holes, list);
   growth(w, c, k, list);
   const drain = c.frnd(e, 1) < 0.5 ? 0.12 : c.w - 0.12;
   if (c.grounded && c.w > 2.6) {
@@ -119,7 +126,7 @@ function fillBay(w: MeshWriter, c: WallCtx, k: Look, b: Bay, o: Hole | undefined
   const e = c.wall.edge;
   const r = (n: number) => c.rnd(100 + e * 200 + b.i * 40 + n);
   const f = (n: number) => c.frnd(e, 100 + b.i * 20 + n);
-  const lamp = f(1) < 0.3 ? (f(2) < 0.75 ? GROW : PLAIN) : null;
+  const lamp = f(1) < (b.kind === 'glazed' ? 0.42 : 0.3) ? (f(2) < 0.75 ? GROW : PLAIN) : null;
   if (!o) {
     if (b.x1 - b.x0 > 1) {
       w.decal(r(1) < 0.5 ? 'crack' : 'patch', b.x0 + 0.1, 0.6 + r(2), b.x0 + 1.1, 1.8 + r(2), 0, { seed: r(3), tint: shade(k.infillColor, -0.1) });
@@ -138,7 +145,7 @@ function fillBay(w: MeshWriter, c: WallCtx, k: Look, b: Bay, o: Hole | undefined
       window_(w, c, k, o, r);
       break;
     case 'balcony':
-      balcony(w, c, k, b, o, r);
+      balcony(w, k, b, o, r);
       break;
     case 'glazed':
       winterGarden(w, c, k, b, o, lamp, r);
@@ -180,7 +187,7 @@ export function trough(w: MeshWriter, x0: number, x1: number, y: number, z: numb
 }
 
 /** Balcony of the old estate turned into a bed: soil bags, barrels, everything that wants light pushed to the front. */
-function balcony(w: MeshWriter, c: WallCtx, k: Look, b: Bay, o: Hole, r: (n: number) => number): void {
+function balcony(w: MeshWriter, k: Look, b: Bay, o: Hole, r: (n: number) => number): void {
   const [x0, x1] = [b.x0 + 0.02, b.x1 - 0.02];
   w.stream('core').surface(Mat.window, 0x6b675c, { seed: r(1), wear: 1 }).rect(o.x0, o.y0, o.x1, o.y1, -0.2, [0, 0, 1, 1]);
   concrete(w, k).box(x0, -0.17, 0, x1, 0.01, REACH, 'k');
@@ -217,7 +224,7 @@ function balcony(w: MeshWriter, c: WallCtx, k: Look, b: Bay, o: Hole, r: (n: num
   bush(w, px, 0.05, 0.45, r(6), 0.9 + 0.7 * r(7));
   fern(w, (px + qx) / 2, 0.35, 0.5, r(8), 1.1);
   w.prop(r(9) < 0.5 ? 'pachira' : 'shrub', px, 0.01, 0.5, { yaw: r(9) * 6, seed: r(6), scale: 0.9 });
-  if (r(14) < 0.45) w.prop('barrel_plastic', qx, 0.01, 0.35, { yaw: r(15) * 6, seed: r(16), wear: 0.9 });
+  if (r(14) < 0.45) w.prop('barrel_plastic', qx, 0.01, 0.35, { yaw: r(15) * 6, seed: r(16), tint: drumTint(r(16)), wear: 0.9 });
   else if (r(14) > 0.8) laundry(w, x0 + 0.2, x1 - 0.2, 2.25, 0.75, (i) => r(20 + (i % 16)), 0.6);
   const s = r(17);
   vineCurtain(w, x0 + (x1 - x0) * s * 0.4, kind === 'panel' ? top : -0.02, REACH + 0.03, (x1 - x0) * (0.35 + 0.4 * lush), 0.7 + 1.4 * lush * r(18), s);
@@ -269,6 +276,25 @@ function door(w: MeshWriter, c: WallCtx, k: Look, o: Hole, r: (n: number) => num
   w.anchor('door', x, 0, 0.7);
 }
 
+/** Steel cables on stand-offs and what has climbed them. */
+function trellis(w: MeshWriter, c: WallCtx, holes: readonly Hole[], list: readonly Bay[]): void {
+  const e = c.wall.edge;
+  const z = LEDGE + 0.07;
+  const top = c.h * (c.above ? 1 : 0.86);
+  const n = Math.round(c.w / 0.62);
+  w.stream('detail').surface(Mat.galvanised, 0x85847b, { wear: 0.9 });
+  for (let i = 0; i <= n; i++) {
+    const x = 0.25 + ((c.w - 0.5) * i) / n;
+    const over = holes.find((o) => o.y0 === 0 && x > o.x0 - 0.1 && x < o.x1 + 0.1);
+    w.tube([[x, over ? over.y1 + 0.7 : 0, z], [x, top, z]], 0.006, 3);
+    if (i % 2 === 0) w.tube([[x, c.h - SLAB / 2, LEDGE], [x, c.h - SLAB / 2, z + 0.01]], 0.012, 4);
+  }
+  const low = c.level === 1 ? 0.1 : -0.3;
+  const clear = holes.map((o) => (o.y0 < 0.1 ? { x0: o.x0 - 0.35, x1: o.x1 + 0.35, y0: 0, y1: o.y1 + 0.5 } : o));
+  for (const b of list) if (b.kind === 'glazed') clear.push({ x0: b.x0, x1: b.x1, y0: 0, y1: c.h - SLAB });
+  climbers(w, 0.1, low, c.w - 0.1, top + 0.1, z - 0.04, c.rnd(66 + e), c.frnd(e, 9), clear);
+}
+
 /** Irrigation line, creepers down the drain, curtains from the slab, and beds at the foot of the wall. */
 function growth(w: MeshWriter, c: WallCtx, k: Look, list: readonly Bay[]): void {
   const e = c.wall.edge;
@@ -283,10 +309,10 @@ function growth(w: MeshWriter, c: WallCtx, k: Look, list: readonly Bay[]): void 
     const damp = Math.max(wet(c, (b.x0 + b.x1) / 2), 0.25 * k.grown);
     const s = c.rnd(60 + e * 9 + b.i);
     const over = b.kind === 'door' ? 0.35 : b.kind === 'balcony' ? 0.9 : b.kind === 'glazed' ? 0 : 1.9;
-    if (over && s < damp * (0.5 + 0.7 * k.grown)) vineCurtain(w, b.x0 + (b.x1 - b.x0) * 0.35 * s, h - 0.05, LEDGE + 0.01, (b.x1 - b.x0) * (0.5 + 0.4 * damp), 0.5 + over * (0.4 + 0.6 * damp), s * 7, hue);
-    if (b.kind === 'blind' && s < 0.35 + damp) ivyPatch(w, b.x0 - 0.3, 0, b.x1 + 0.3, h - SLAB, 0.01, s * 5, Math.round(10 + 26 * damp * k.grown), hue);
+    if (over && !trellised(c, k) && s < 0.12 + damp * (0.55 + 0.75 * k.grown)) vineCurtain(w, b.x0 + (b.x1 - b.x0) * 0.35 * s, h - 0.05, LEDGE + 0.01, (b.x1 - b.x0) * (0.55 + 0.45 * damp), 0.6 + over * (0.45 + 0.6 * damp), s * 7, hue);
+    if (b.kind === 'blind' && s < 0.35 + damp) ivyPatch(w, b.x0 - 0.3, 0, b.x1 + 0.3, h - SLAB, 0.01, s * 5, Math.round(16 + 34 * damp * k.grown), hue);
   }
-  if (c.grounded && wet(c, c.frnd(e, 1) < 0.5 ? 0 : c.w) * k.grown > 0.4) {
+  if (c.grounded && !trellised(c, k) && wet(c, c.frnd(e, 1) < 0.5 ? 0 : c.w) * k.grown > 0.4) {
     const x = c.frnd(e, 1) < 0.5 ? 0.15 : c.w - 0.15;
     ivyPatch(w, x - 0.45, 0, x + 0.45, h, PROUD + 0.03, c.rnd(70 + e), 16, hue);
   }
@@ -311,7 +337,7 @@ function footBeds(w: MeshWriter, c: WallCtx, k: Look, list: readonly Bay[]): voi
       const x = b.x0 + (wide - long) * s;
       bed(w, x, 0, 0.14, long, 0.55, 0.42, s, k.grown);
     } else if (s < 0.82) {
-      w.prop('barrel_plastic', b.x0 + 0.4, 0, 0.42, { yaw: s * 9, seed: s, wear: 0.9 }).prop('barrel_rusty', b.x0 + 1.02, 0, 0.4, { yaw: s * 5, seed: s });
+      w.prop('barrel_plastic', b.x0 + 0.4, 0, 0.42, { yaw: s * 9, seed: s, tint: drumTint(s), wear: 0.9 }).prop('barrel_rusty', b.x0 + 1.02, 0, 0.4, { yaw: s * 5, seed: s });
       fern(w, b.x0 + 1.6, 0, 0.25, s * 3, 1);
     } else hedgeRow(w, b.x0, b.x1, 0, 0.16, s, 0.8);
   }

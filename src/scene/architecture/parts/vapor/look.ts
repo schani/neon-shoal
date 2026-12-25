@@ -30,7 +30,7 @@ export interface Look {
 }
 
 const BLOCK = 21;
-const DUST = 0xc6bbaa;
+const DUST = 0xd8cebd;
 const SCHEMES: readonly Scheme[] = ['ribbon', 'pairs', 'ribbon', 'fins', 'pairs', 'calm'];
 const BODIES: readonly MatId[] = [Mat.plaster, Mat.plaster, Mat.stucco, Mat.peelingPlaster, Mat.plaster];
 const STONES: readonly (readonly [MatId, number])[] = [
@@ -41,7 +41,7 @@ const STONES: readonly (readonly [MatId, number])[] = [
   [Mat.polishedStone, 0x2a2b2d],
 ];
 const STEELS = [0x3e4a45, 0x9c958a, 0x4f4138, 0x35424a, 0x7f7a70] as const;
-const WARM = 0xffc488;
+const WARM = 0xffd8ac;
 const PINK = 0xff8f8a;
 const NAMES = ['LIDO', 'MIRAMAR', 'ROYAL', 'CORAL', 'PALACE', 'OCEANA', 'CELESTE', 'TROPIC', 'LUXOR', 'AVALON', 'REX', 'CARLTON'] as const;
 
@@ -52,17 +52,19 @@ export function lookFor(c: RoomCtx): Look {
   const body = pick(BODIES, 1);
   const [stone, stoneColor] = pick(STONES, 2);
   const lamp = rnd(4);
+  const scheme = pick(SCHEMES, 0);
   return {
-    scheme: pick(SCHEMES, 0),
+    // Towers go up in ribs; bands of windows are for low blocks.
+    scheme: scheme === 'ribbon' && c.above + c.under > 4 ? 'fins' : scheme,
     body,
-    wall: shade(mixColor(c.swatch.wall, DUST, 0.3 + 0.25 * rnd(5)), 0.08 - 0.12 * rnd(6)),
-    trim: mixColor(0xc6bba8, c.swatch.wall, 0.1),
+    wall: shade(mixColor(c.swatch.wall, DUST, 0.52 + 0.2 * rnd(5)), 0.2 - 0.14 * rnd(6)),
+    trim: mixColor(0xcfc5b3, c.swatch.wall, 0.1),
     stone,
     stoneColor,
     steel: pick(STEELS, 3),
     wear: 0.55 + 0.35 * rnd(7),
-    light: lamp < 0.32 ? 'cove' : lamp < 0.55 ? 'tube' : 'none',
-    lamp: rnd(8) < 0.62 ? WARM : PINK,
+    light: lamp < 0.42 ? 'cove' : lamp < 0.72 ? 'tube' : 'none',
+    lamp: rnd(8) < 0.5 ? WARM : PINK,
     name: pick(NAMES, 9),
     rnd,
   };

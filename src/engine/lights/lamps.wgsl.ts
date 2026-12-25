@@ -72,9 +72,16 @@ fn lampAt(cells: ptr<storage, array<u32>, read>, list: ptr<function, vec4u>, i: 
 /** Switched by the hour, or faulty. */
 fn lampPower(mode: f32, seed: f32, night: f32, time: f32) -> f32 {
   if (mode < 0.5) { return 1.0; }
-  if (mode < 1.5) { return mix(0.03, 1.0, night); }
+  if (mode < 1.5 || mode > 2.5) { return mix(0.03, 1.0, night); }
   let dip = clamp(sin(time * 1.9 + seed) * sin(time * 3.7 + seed * 1.7) * 2.5 - 0.4, 0.0, 1.0);
   return 1.0 - dip * (0.7 + 0.3 * sin(time * 50.0 + seed));
+}
+/** Web of light that moving water throws from a lamp below it; \`v\` leads back to the lamp. */
+fn lampRipple(v: vec3f, time: f32) -> f32 {
+  let p = v.xz / (0.3 * length(v) + abs(v.y)) * 6.0; let t = time * 0.9; let q = p + vec2f(sin(p.y * 1.3 + t), sin(p.x * 1.1 - t * 0.8)) * 0.9;
+  let a = sin(q.x + 1.2 * sin(q.y * 0.9 - t * 0.7)) + sin(q.y * 1.15 + 1.1 * sin(q.x * 1.05 + t * 0.6));
+  let b = sin(q.x * 0.8 - q.y * 0.9 + 1.3 * sin(q.x * 0.6 + t * 0.5)) + sin(q.x * 0.7 + q.y + 1.2 * sin(q.y * 0.8 - t * 0.9));
+  let r = vec2f(1.0) - min(abs(vec2f(a, b)) * 0.75, vec2f(1)); return 0.45 + 1.5 * (r.x * r.x * r.x + r.y * r.y * r.y);
 }
 /** Inverse-square light ends smoothly at the lamp's range. */
 fn lampWindow(d2: f32, range: f32) -> f32 { let q = d2 / (range * range); let w = clamp(1.0 - q * q, 0.0, 1.0); return w * w; }
@@ -282,6 +289,7 @@ const head = (reach: string): string => /* wgsl */ `
     if (b.w > 0.5 && b.w < 1.5) { aim = lampCone(facing, c.w, g.x); } else if (b.w > 1.5 && b.w < 2.5) { aim = step(0.0, facing); }
     if (aim <= 0.0) { continue; }
     var gain = aim * lampPower(g.y, g.z, clock.x, clock.y) * lampWindow(d2, a.w); let h = (*lamps)[at + 3u];
+    if (g.y > 2.5) { gain *= lampRipple(v, clock.y); }
     let slot = i32(floor(g.w)); let fade = fract(g.w) * 1.002;`;
 
 const shadeWall = /* wgsl */ `var t: LampTerm;
