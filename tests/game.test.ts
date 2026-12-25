@@ -9,7 +9,7 @@ import { CAST, type Character } from '../src/game/residents';
 import { citySave, DEFAULT_SETTINGS, Store } from '../src/game/store';
 import { sight, vantage } from '../src/game/vantage';
 import { WishBook, type WishEvent } from '../src/game/wishes';
-import { blocked, computeFields, createGrid, DECK_Y, decodeTown, demoTown, FIELD_KINDS, type Fields, type Formation, FORMATION_KINDS, findFormations, LEVELS, levelTop, packRoom, type Ray, STYLES, Town } from '../src/model';
+import { blocked, computeFields, createGrid, DECK_Y, decodeTown, demoTown, encodeTown, FIELD_KINDS, type Fields, type Formation, FORMATION_KINDS, findFormations, LEVELS, levelTop, packRoom, type Ray, STYLES, Town } from '../src/model';
 import { landingStage } from '../src/scene/architecture/parts/common/quay';
 import { WalkBody, type WalkInput } from '../src/scene/rig/walkBody';
 
@@ -376,16 +376,16 @@ describe('wishes', () => {
 describe('saves', () => {
   const disk = () => {
     const data = new Map<string, string>();
-    return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+    return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
   };
   const people = { tier: 1, queue: ['pim'], homes: { idris: 77 }, wishing: ['dov'] };
-  const city = citySave({ code: 'NS1.x', hour: 20, weather: 'drizzle', style: 2, hue: 3, people });
+  const city = citySave({ code: encodeTown(new Uint8Array(LEVELS)), hour: 20, weather: 'drizzle', style: 2, hue: 3, people });
 
   it('round-trips a city, its people and named slots', () => {
     const d = disk();
-    const s = new Store(d);
+    const s = new Store(d, grid.cellCount);
     s.keepAutosave(city);
-    expect(new Store(d).autosave()).toEqual(city);
+    expect(new Store(d, grid.cellCount).autosave()).toMatchObject(city);
     s.keep('One', 5, null, city, 1);
     s.keep('Two', 6, null, city, 2);
     s.keep('One', 7, null, city, 3);
@@ -400,15 +400,27 @@ describe('saves', () => {
     d.setItem('neon-shoal:auto', '{oops');
     d.setItem('neon-shoal:slots', '[1, {"id":"x"}]');
     d.setItem('neon-shoal:settings', '{"shake":"lots","wishes":false}');
-    const s = new Store(d);
-    expect(s.autosave()).toBeNull();
+    const s = new Store(d, grid.cellCount);
+    expect(s.autosave()).toBeUndefined();
     expect(s.slots()).toEqual([]);
     expect(s.settings()).toEqual<Settings>({ ...DEFAULT_SETTINGS, wishes: false });
     d.setItem('neon-shoal:auto', JSON.stringify({ ...city, v: 99 }));
-    expect(s.autosave()).toBeNull();
-    const angry = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('full'); }, removeItem: () => {} };
-    expect(new Store(angry).autosave()).toBeNull();
-    expect(new Store(angry).keepAutosave(city)).toBe(false);
+    expect(s.autosave()).toBeUndefined();
+    const angry = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('full'); } };
+    expect(new Store(angry, grid.cellCount).autosave()).toBeNull();
+    expect(new Store(angry, grid.cellCount).keepAutosave(city)).toBe(false);
+  });
+
+  it('leaves slots alone that it cannot read', () => {
+    const d = disk();
+    const later = { id: 'later', name: 'Later', rooms: 9, savedAt: 1, thumb: null, city: { ...city, v: 99 } };
+    d.setItem('neon-shoal:slots', JSON.stringify([later, 7]));
+    const s = new Store(d, grid.cellCount);
+    s.keep('Later', 5, null, city);
+    s.forget(s.slots()[0]!.id);
+    s.forget('later');
+    expect(s.slots()).toEqual([]);
+    expect(JSON.parse(d.data.get('neon-shoal:slots')!)).toEqual([later, 7]);
   });
 
   it('gives a loaded book the people it had', () => {

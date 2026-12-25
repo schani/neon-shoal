@@ -27,7 +27,6 @@ import './styles/modes.css';
 export function mountUi(root: HTMLElement, game: GameApi): void {
   const live = h('div.live', { 'aria-live': 'polite' });
   const store = new Store(game);
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
   const ui: Ui = {
     root,
     game,
@@ -37,7 +36,7 @@ export function mountUi(root: HTMLElement, game: GameApi): void {
     say: (text) => {
       live.textContent = text;
     },
-    calm: () => store.view.settings.reducedMotion || still.matches,
+    calm: () => store.view.settings.reducedMotion,
     skipMoment: () => false,
     start: () => {},
     shoot: () => {},
@@ -64,7 +63,5 @@ export function mountUi(root: HTMLElement, game: GameApi): void {
     ui.panels.close(true);
     ui.tips.hide();
   });
-  const calm = () => attr(document.documentElement, 'data-calm', ui.calm());
-  store.watch((v) => v.settings.reducedMotion, calm);
-  still.addEventListener('change', calm);
+  store.watch(ui.calm, (on) => attr(document.documentElement, 'data-calm', on));
 }
