@@ -1,12 +1,13 @@
 import { Mat, type MeshWriter, signSlot } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { build, cageOver, coolerAt, type Feature, grilleOver, hoodOver, painted, pierced, type Rect, riser, type Slice } from '../../plan';
-import { airCon, arrises, band, barsUp, branch, cableRun, choose, type Choices, dish, flue, mixColor, overhead, shade, standpipe } from '../common';
+import { airCon, arrises, band, barsUp, branch, cableRun, choose, type Choices, cloth, dish, flue, mixColor, overhead, shade, standpipe } from '../common';
 import { ledge } from '../common/ledges';
 import { type Block, blockOf, type Finish, standing, worn } from './building';
 import { escape, escapes } from './escape';
 import { balcony, dock, fin, gallery, loggia, oriel, ribbon, stairwell, terraceDoor } from './fronts';
 import { boxed, DUST, type Home, home, pick, poles, sheet, SHEETS, shelf, through } from './homes';
+import { awning, line, plate, rack, racked, tube, unit } from './hung';
 import { type Kind, storey } from './rules';
 import { filmed, ledWall, signs } from './signs';
 
@@ -52,6 +53,10 @@ export function upper(w: MeshWriter, c: WallCtx): void {
       sheet: (a, o) => sheet(w, o as Home, a),
       dish: (a, o) => dish(w, (a.at!.x0 + a.at!.x1) / 2, (a.at!.y0 + a.at!.y1) / 2, o.z + 0.05, 0.24 + 0.14 * a.r(20), (a.r(21) - 0.5) * 1.4),
       cooler: (a, o) => coolerAt(w, o, a),
+      unit: (a, o) => unit(w, o as Home, a),
+      line: (a, o) => line(w, o as Home, a),
+      tube: (a, o) => tube(w, c, o as Home, a),
+      plate: (a, o) => plate(w, c, o as Home, a),
     },
     features: {
       riser: (g) => riser(w, c, g, s.openings, tone),
@@ -59,6 +64,8 @@ export function upper(w: MeshWriter, c: WallCtx): void {
       well: (g) => well(w, g, f, tone),
       box: (g) => hung(w, g),
       escape: (g) => void (escapes(c, g) && escape(w, c, g, f)),
+      rack: (g) => void (racked(c, g) && rack(w, c, g, f)),
+      awning: (g) => awning(w, c, g, f),
       mural: (g) => mural(w, c, g),
       render: (g) => {
         set(g.r(100) < 0.7 ? f.patch : { ...f.wall, color: shade(f.wall.color, (g.r(101) - 0.5) * 0.4) });
@@ -226,14 +233,14 @@ function runs(w: MeshWriter, c: WallCtx, f: Block, { openings }: Storey): void {
   const e = c.wall.edge;
   if (c.wall.left === 'concave') standpipe(w, 0.1, 0.105, 0, c.h, 0.055, pick(PIPES, f.rnd(71)));
   if (c.wall.right === 'concave') standpipe(w, c.w - 0.1, 0.095, 0, c.h, 0.05, pick(PIPES, f.rnd(72)));
-  if (c.crnd(65) < 0.62 && c.level < 9 && c.rnd(65) < 0.8) {
+  if (c.crnd(65) < 0.7 && c.rnd(65) < 0.7) {
     const y = c.h - 0.1 - 0.2 * c.rnd(66);
     const z = 0.1;
     const mid = c.w * (0.35 + 0.3 * c.rnd(67));
     cableRun(w, [[-c.ml * z, y, z], [mid, y - 0.03, z], [c.w + c.mr * z, y, z]], 1 + Math.floor(c.rnd(68) * 4), c.rnd(69));
   }
   if (c.frnd(e, 73) < 0.12 && c.wall.right !== 'concave' && c.opposite > 4.5 && !openings.some((o) => o.x1 > c.w - 0.7)) flue(w, c.w - 0.42, 0.3, 0, c.above ? c.h : c.h + 1.2, 0.4, c.above ? 'through' : 'cowl');
-  if (c.opposite <= 9 && c.level < 6) overhead(w, c, mixColor(f.paint, DUST, 0.1));
+  if (c.opposite <= 12 && c.level < 12) overhead(w, c, mixColor(f.paint, DUST, 0.1));
 }
 
 /** Bamboo and netting on a building under repair. No two lifts were tied alike, and the wind has had some of the net. */
@@ -256,12 +263,14 @@ export function scaffold(w: MeshWriter, c: WallCtx): void {
     w.tube([[p, 0.1, z + 0.08], [q, c.h, z + 0.08]], 0.03, 4);
   }
   if (r(27) < 0.7) w.surface(Mat.plywood, 0x8a7a5c, { wear: 0.9 }).box(a + (b - a) * 0.4 * r(28), lifts[0] + 0.03, z - 0.5, b - (b - a) * 0.4 * r(29), lifts[0] + 0.07, z - 0.04, '');
-  w.stream('core').surface(Mat.tarp, 0x2f4f42, { wear: 0.9 });
-  for (let i = 0; i < n; i++) {
-    if (r(30 + i) < 0.4) continue;
-    const [p, q] = [at(i), at(i + 1)];
-    const [y0, y1] = [r(40 + i) < 0.45 ? 0.4 + 1.4 * r(45 + i) : 0, r(50 + i) < 0.3 ? c.h - 0.3 - 1 * r(55 + i) : c.h];
-    const sag = 0.25 * (r(35 + i) - 0.3);
-    w.quad([p, y0, z + 0.09], [q, y0 + sag, z + 0.09], [q, y1, z + 0.09], [p, y1, z + 0.09]).quad([q, y0 + sag, z + 0.085], [p, y0, z + 0.085], [p, y1, z + 0.085], [q, y1, z + 0.085]);
+  // Net tied to the poles in lengths, sagging where the ties have gone.
+  w.stream('core').surface(Mat.tarp, mixColor(pick([0x4a7a5e, 0x466a86, 0x8a8468], c.building.rnd(330)), DUST, 0.1 + 0.3 * r(60)), { wear: 0.8 });
+  for (let i = 0; i < n; ) {
+    const long = Math.min(n - i, 1 + Math.floor(r(30 + i) * 4));
+    if (r(40 + i) < 0.7) {
+      const [low, high] = [r(45 + i) < 0.5 ? 0 : 0.3 + 1.2 * r(50 + i), r(55 + i) < 0.6 ? c.h : c.h - 0.2 - 1.1 * r(35 + i)];
+      cloth(w, at(i), at(i + long), high, high - low, z + 0.09, { folds: long * (0.5 + 0.5 * r(65 + i)), depth: 0.05 + 0.05 * r(70 + i), lean: 0.12 * (r(75 + i) - 0.4), seed: r(80 + i), taper: 0.94 + 0.08 * r(85 + i), rows: 3 });
+    }
+    i += long;
   }
 }

@@ -75,7 +75,8 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
   // Finish flaked off to steel and rust; rust weeps down from every chip.
   var gone = 0.0;
   if (k.rusts > 0.0) {
-    let order = mid.b * 0.62 + big.b * 0.25 + (1.0 - a.m.g) * 0.25 + abs(height - 0.5) * 0.12; let edge = 1.06 - f.wear * 0.46;
+    let chips = textureSampleGrad(noise, samp, w / 1.1 + 0.6, wx / 1.1, wy / 1.1);
+    let order = chips.b * 0.42 + mid.b * 0.3 + big.b * 0.15 + (1.0 - a.m.g) * 0.25 + abs(height - 0.5) * 0.12; let edge = 1.06 - f.wear * 0.46;
     gone = smoothstep(edge, edge + 0.04, order) * paint; let lifted = smoothstep(edge - 0.035, edge, order) * (1.0 - gone) * paint; let halo = smoothstep(edge - 0.22, edge, order) * paint;
     let runs = textureSampleGrad(noise, samp, vec2f(w.x / 2.7, w.y / 11.0), vec2f(wx.x / 2.7, wx.y / 11.0), vec2f(wy.x / 2.7, wy.y / 11.0)).g;
     alb = mix(alb, alb * vec3f(0.95, 0.62, 0.38) + vec3f(0.02, 0.006, 0.0), clamp(halo * 0.7 + smoothstep(0.62, 0.95, runs) * f.wear * 0.75 * smoothstep(0.35, 0.8, big.b), 0.0, 0.9));
