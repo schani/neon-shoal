@@ -1,6 +1,6 @@
 import { wgsl } from 'three/tsl';
 import { Mat } from '../../geometry/meshWriter';
-import { layerOf, LOOKS_WGSL, LOW_LAYER } from '../library';
+import { layerOf, LOOKS_PARAM, LOOKS_WGSL, LOW_LAYER } from '../library';
 import { commonWgsl } from './common';
 import { waterWgsl } from './water';
 
@@ -35,8 +35,8 @@ fn cloud(noise: texture_2d<f32>, samp: sampler, p: vec2f, foot: f32) -> vec4f { 
 /** Old paint: chalky, a little lighter and greyer where sun and rain got at it. */
 fn faded(tint: vec3f, age: f32) -> vec3f { let l = cLum(tint); return mix(tint, vec3f(l * 0.85 + 0.035), clamp(age, 0.0, 1.0) * 0.45); }
 
-fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
-  let k = lookOf(f.id); let up = f.N.y; let lying = abs(up) > 0.7; let nv = max(dot(f.N, f.V), 0.0);
+fn textured(f: Frag, e: Env, ${LOOKS_PARAM}, ${SCANS}) -> Surf {
+  let k = lookOf(f.id, looks); let up = f.N.y; let lying = abs(up) > 0.7; let nv = max(dot(f.N, f.V), 0.0);
   // Metres along the wall and up, or across the ground. Curved walls unroll along their own uv.
   let H = normalize(select(vec3f(f.N.z, 0.0, -f.N.x), vec3f(1, 0, 0), lying) + vec3f(1e-5, 0, 0)); let U = select(vec3f(0, 1, 0), vec3f(0, 0, 1), lying);
   var w = vec2f(dot(f.P, H), dot(f.P, U)); var wx = vec2f(dot(f.px, H), dot(f.px, U)); var wy = vec2f(dot(f.py, H), dot(f.py, U));
@@ -67,12 +67,12 @@ fn textured(f: Frag, e: Env, ${SCANS}) -> Surf {
     }
     q += dir * t;
   }
-  // Further off a pixel spans whole ribs and courses.
-  var a: Tap; let relief = smoothstep(90.0, 60.0, f.dist);
-  if (seam < 0.62) { a = tap(k.layer, q + s0, gx, gy, relief, ${SCAN_ARGS}); }
-  if (seam > 0.38) {
+  // Further off a pixel spans whole ribs and courses, and one scan ends where the next begins.
+  var a: Tap; let relief = smoothstep(90.0, 60.0, f.dist); let zone = 0.12 * relief;
+  if (seam <= 0.5 + zone) { a = tap(k.layer, q + s0, gx, gy, relief, ${SCAN_ARGS}); }
+  if (seam > 0.5 - zone) {
     let b = tap(k.layer, q + s1, gx, gy, relief, ${SCAN_ARGS});
-    if (seam >= 0.62) { a = b; } else { let t = clamp((seam - 0.5) * 8.0 + (b.m.a - a.m.a) * 1.6 + 0.5, 0.0, 1.0); a.c = mix(a.c, b.c, t); a.n = mix(a.n, b.n, t); a.m = mix(a.m, b.m, t); }
+    if (seam >= 0.5 + zone) { a = b; } else { let t = clamp((seam - 0.5) * 8.0 / relief + (b.m.a - a.m.a) * 1.6 + 0.5, 0.0, 1.0); a.c = mix(a.c, b.c, t); a.n = mix(a.n, b.n, t); a.m = mix(a.m, b.m, t); }
   }
   var height = a.m.a; var n = a.n; var rough = a.m.r * k.rough.x + k.rough.y; var ao = mix(1.0, a.m.g, 0.85) * f.ao; var paint = a.m.b * k.painted; var metal = select(0.0, a.m.b, k.metal > 0.5);
 

@@ -1,8 +1,7 @@
 import { Mat, type MeshWriter, signSlot } from '../../../../engine';
-import { tubeLight } from '../common';
-import { glyphWidth, paintedGlyph } from '../common/glyphs';
+import { newSign, signFace, tubeLight } from '../common';
 import { COOL, dark, lit, metal } from './look';
-import { letters, nameOf } from './mark';
+import { letters } from './mark';
 import { type Pt, rail } from './outline';
 import type { Front } from './shaft';
 import { boss, shelf } from './solids';
@@ -74,25 +73,21 @@ const GEAR = {
     shelf(lit(w, color, 0.62), x - 0.2, x + 0.2, 2.596, z + 0.12, z + 0.17, false);
     w.light('spot', x, 2.56, z + 0.17, { color, power: 150, angle: 0.95, w: 0.3, shadow: 0.5, dir: [0, -1, -0.12] });
   },
-  /** Who has offices upstairs. */
+  /** Plates of those who have offices upstairs. */
   tenants(w, f, x, _y1, z) {
     const { b } = f.d;
-    const rows = 5 + Math.floor(3 * b.rnd(165));
-    const [half, y1] = [0.3 + 0.08 * b.rnd(163), 2.1];
-    const y0 = y1 - 0.24 - rows * 0.14;
+    const [half, rows] = [0.3 + 0.08 * b.rnd(163), 4 + Math.floor(2 * b.rnd(165))];
+    const [y0, y1] = [2.06 - rows * 0.17, 2.18];
     metal(w, f.k).box(x - half, y0, z, x + half, y1, z + 0.06, 'k');
     lit(w, lineColor(f), 0.4).rect(x - half + 0.04, y1 - 0.06, x + half - 0.04, y1 - 0.035, z + 0.062);
     w.stream('detail');
     for (let i = 0; i < rows; i++) {
-      let at = x - half + 0.07;
       // Every sixth floor stands empty.
       if (b.rnd(166 + i) < 0.17) continue;
-      lit(w, lineColor(f), 0.13);
-      for (const ch of nameOf(b, i + 1)) {
-        const wide = glyphWidth(ch) * 0.011;
-        paintedGlyph(w, ch, at + wide / 2, y1 - 0.26 - i * 0.14, 0.066, 0.16, z + 0.063);
-        at += wide + 0.022;
-      }
+      const slot = newSign(w, 'wide', { kinds: ['painted', 'lightbox'] });
+      const wide = half * 2 - 0.08;
+      const high = Math.min(0.15, wide / slot.aspect);
+      signFace(w, slot, (s, t) => [x + (s - 0.5) * high * slot.aspect, y1 - 0.25 - i * 0.17 + t * high, z + 0.064], { glow: 0.13, seed: b.rnd(172 + i) });
     }
   },
   /** A bill in a lit case; some cases have nothing but an old one pasted over the glass. */

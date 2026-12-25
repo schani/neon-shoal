@@ -221,7 +221,7 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
   const color = c.crnd(432) < 0.6 ? 0xffc98e : 0xe4ebf2;
   const power = grazed ? 0.15 : 0.17;
   // How much of the bright wall a point sees, by its distance from it.
-  const spill = (d: number) => power * 0.62 * Math.sqrt(1 - d / Math.hypot(d, 1.7));
+  const spill = (d: number) => power * 0.8 * Math.sqrt(1 - d / Math.hypot(d, 1.7));
   const from = (x: number, zz: number) => spill(side === 0 ? zz - back : side === 1 ? x - x0 : x1 - x);
   const at = (y: number) => (y - y0) / full;
   const [v0, v1] = [at(0), at(y1)];
@@ -256,13 +256,13 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
     for (const u of [0.2, 0.5, 0.8]) shelf(w, x0 + wide * u - 0.04, x0 + wide * u + 0.04, y1 - 0.012, z - depth * 0.4 - 0.04, z - depth * 0.4 + 0.04, false);
   }
   // Steel doors against the bright wall, or in its light.
-  const lift = side === 0 ? 0.07 : from(m, back) * 0.7;
+  const lift = side === 0 ? 0.12 : from(m, back);
   if (!upper && !doors) {
     // The way to the lifts: a row of gates, some of them open.
     const dz = back + depth * 0.42;
     const n = Math.max(2, Math.round((wide - 0.6) / 0.85));
     lifts(w, f, x0 + 0.2, x1 - 0.2, back, lift);
-    if (c.crnd(451) < 0.4) w.anchor('guard', x0 + wide * (0.2 + 0.6 * seed), 0, 0.22);
+    if (c.crnd(451) < 0.6) w.anchor('guard', x0 + wide * (0.2 + 0.6 * seed), 0, z - 0.5);
     for (let i = 0; i <= n; i++) {
       const x = x0 + 0.3 + ((wide - 0.6) * i) / n;
       w.surface(Mat.steel, 0x7c8286, { wear: 0.2 }).box(x - 0.08, 0.02, dz - 0.5, x + 0.08, 0.96, dz + 0.5, 'bk');
@@ -274,6 +274,8 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
     const dx = m + (seed * 7 % 1 - 0.5) * (wide - 2.4) * 0.6;
     const dz = back + Math.min(1.15, depth * 0.45);
     desk(w, f, dx, dz, back, side === 0);
+    const behind = dz - 0.3 - back;
+    if (behind > 0.42) w.anchor('guard', dx + 0.3 * (seed - 0.5), 0, back + behind / 2);
     lifts(w, f, x0 + 0.1, dx - 1.05, back, lift, 2);
     lifts(w, f, dx + 1.05, x1 - 0.1, back, lift, 2);
     if (depth > 2.2) {
@@ -309,7 +311,7 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
     w.stream('core').anchor('door', dm, 0, 0.7);
     const beside = c.crnd(434) < 0.5 ? -1 : 1;
     if (wide > 3.6) stele(w, f, dm + beside * Math.min(wide / 2 - 0.35, 1.3 + 0.5 * c.crnd(435)), z + 0.42);
-    if (c.crnd(451) < 0.8) w.anchor('guard', dm - beside * Math.min(wide / 2 - 0.3, 1.1 + 0.3 * c.crnd(435)), 0, 0.22);
+    if (c.crnd(451) < 0.5) w.anchor('guard', dm - beside * Math.min(wide / 2 - 0.3, 1.1 + 0.3 * c.crnd(435)), 0, 0.22);
   }
   w.stream('holo').surface(Mat.glass, 0x0c1012, { glow: 0 }).rect(x0, 0, x1, y1, z + 0.01).stream('core');
   if (upper) return;

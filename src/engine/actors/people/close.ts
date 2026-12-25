@@ -97,10 +97,10 @@ export class ClosePictures {
         NEAR,
         14,
         (a, at) => {
-          const { name, hat, lods } = avatars[a]!;
+          const { name, cards } = avatars[a]!;
           return [
             ...['body', 'head'].flatMap((part, i) => [load(this.color, at * COLORS + i, picture(`${name}.${part}`).full), load(this.relief, at * RELIEFS + i, picture(`${name}.${part}.n`).full)]),
-            ...(lods[0]!.hair[1] || hat ? [load(this.color, at * COLORS + 2, picture(`${name}.extra`).full)] : []),
+            ...(cards ? [load(this.color, at * COLORS + 2, picture(`${name}.extra`).full)] : []),
           ];
         },
         (a, at) => (places[a]!.x = at),

@@ -14,6 +14,10 @@ export const NIT = 0.01;
  */
 export const LIFT = 6;
 
+/** Share of the light under a clear coat that flakes throw back as a broad highlight instead of scattering it, and how rough that is. */
+export const FLAKES = 0.4;
+export const FLAKE_ROUGH = 0.42;
+
 /** Signs, shop fronts, lanterns and kitchens light the street once more by this much, as if a soft box hung beside each: that is what gives faces a bright side. */
 const SOFTBOX = 3;
 /** Metres above the water over which that fades: upper walls stay dark. */

@@ -16,6 +16,8 @@ const COURANT = ((5.5 * STEP) / TEXEL) ** 2;
 export class Ripples {
   /** r: height. gb: slope. a: energy, for foam and plankton. */
   readonly map = new StorageTexture(SIZE, SIZE);
+  /** Water a hull or a splash has churned and flattened, 0..1; it heals within a minute. */
+  private readonly churned = new StorageTexture(SIZE, SIZE);
   private readonly drops = Array.from({ length: DROPS }, () => new Vector4(0, 0, 1, 0));
   private readonly queue: Vector4[] = [];
   private readonly steps: readonly N[];
@@ -29,8 +31,11 @@ export class Ripples {
   ) {
     this.map.type = HalfFloatType;
     this.map.minFilter = this.map.magFilter = LinearFilter;
+    this.churned.type = HalfFloatType;
+    this.churned.minFilter = this.churned.magFilter = LinearFilter;
     // x: height, y: velocity.
     const cells: N = instancedArray(SIZE * SIZE, 'vec2');
+    const track: N = instancedArray(SIZE * SIZE, 'float');
     const drops: N = (uniformArray as N)(this.drops, 'vec4');
     const here = (): N => ivec2(int(instanceIndex.mod(uint(SIZE))), int(instanceIndex.div(uint(SIZE))));
     const index = (p: N): N => uint(p.y).mul(uint(SIZE)).add(uint(p.x));
@@ -47,12 +52,17 @@ export class Ripples {
       for (const o of OFFSETS) sum = sum.add(height(p.add(o), c.x));
       const v: N = c.y.add(sum.sub(c.x.mul(4)).mul(COURANT)).mul(0.988).toVar();
       const w: N = vec2(p).add(0.5).mul(TEXEL).sub(MAP_SPAN / 2).toVar();
+      const stir: N = track.element(instanceIndex).mul(0.9994).toVar();
       Loop(DROPS, ({ i }: { i: N }) => {
         const d: N = drops.element(i).toVar();
         const r: N = w.sub(d.xy).length().div(d.z).toVar();
         // The ring holds what the dip gives up, or the harbour would fill.
-        v.addAssign(d.w.mul(r.mul(r).mul(-1).exp()).mul(r.mul(r).sub(1)));
+        const dip: N = d.w.mul(r.mul(r).mul(-1).exp()).toVar();
+        v.addAssign(dip.mul(r.mul(r).sub(1)));
+        // Flat in the middle, so the splashes behind a hull join into one track.
+        stir.assign(stir.max(d.w.mul(52).mul(r.pow(4).negate().exp())));
       });
+      track.element(instanceIndex).assign(stir.min(1));
       cells.element(instanceIndex).y.assign(v);
     })().compute(SIZE * SIZE);
     const move: N = F(() => {
@@ -65,6 +75,7 @@ export class Ripples {
       const [r, l, u, d] = OFFSETS.map((o) => height(p.add(o), c.x));
       const slope: N = vec2(r!.sub(l!), u!.sub(d!)).div(TEXEL * 2);
       textureStore(this.map, uvec2(p), vec4(c.x, slope, c.x.abs().mul(2).add(c.y.abs().mul(14)))).toWriteOnly();
+      textureStore(this.churned, uvec2(p), vec4(track.element(instanceIndex))).toWriteOnly();
     })().compute(SIZE * SIZE);
     this.steps = [push, move];
   }
@@ -75,7 +86,7 @@ export class Ripples {
 
   update(dt: number): void {
     // Nothing moves any more: leave the last, flat state.
-    if (!this.queue.length && (this.quietFor += dt) > 14) return;
+    if (!this.queue.length && (this.quietFor += dt) > 90) return;
     if (this.queue.length) this.quietFor = 0;
     this.owed = Math.min(this.owed + dt, STEP * 2);
     if (this.owed < STEP) return;
@@ -92,8 +103,17 @@ export class Ripples {
 
   /** (height, slope x, slope z, energy) at a world position, zero beyond the map. */
   sample(xz: N): N {
+    return this.read(this.map, xz);
+  }
+
+  /** How churned the water is, 0..1. */
+  wash(xz: N): N {
+    return this.read(this.churned, xz).r;
+  }
+
+  private read(map: StorageTexture, xz: N): N {
     const uv: N = mapUv(xz);
     const inside: N = uv.sub(0.5).abs().x.max(uv.sub(0.5).abs().y).lessThan(0.495);
-    return inside.select((texture(this.map, uv) as N).level(0), vec4(0));
+    return inside.select((texture(map, uv) as N).level(0), vec4(0));
   }
 }

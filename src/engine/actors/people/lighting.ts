@@ -40,7 +40,7 @@ fn sunSpecular(n: vec3f, v: vec3f, l: vec3f, albedo: vec3f, f0: vec3f, rough: f3
     shine += share * min(a * a / (3.14159 * d * d), 4000.0) * 0.5 / max(mix(2.0 * lit * nv, lit + nv, a), 1e-3);
   }
   var o = fresnel * (shine * lit * micro * (1.0 - hair));
-  if (hair > 0.0) { o += bodyHair(l, v, normalize(along), albedo, f0.y * 50.0, pow(1.0 - nv, 4.0)) * (clamp(nl * 0.6 + 0.4, 0.0, 1.0) * ao * ao * hair); }
+  if (hair > 0.0) { o += bodyHair(l, v, normalize(along), albedo, f0.y * 50.0, pow(1.0 - nv, 4.0)) * (clamp(nl * 0.6 + 0.4, 0.0, 1.0) * ao * ao * hair * 0.6); }
   return o;
 }`, [bodyWgsl]);
 

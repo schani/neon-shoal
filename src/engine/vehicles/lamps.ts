@@ -18,7 +18,7 @@ interface Throw {
   far: number;
   /** Share handed to the light volume as well. */
   bounce?: number;
-  /** Both of a pair as one light. */
+  /** All of a kind as one light. */
   pair?: boolean;
 }
 
@@ -29,7 +29,7 @@ const RED: RGB = [1, 0.02, 0.01];
 const THROWS: Record<LampKind, Throw> = {
   head: { color: WHITE, candela: 2800, side: 45, angle: 0.4, range: 48, far: 240, pair: true },
   tail: { color: RED, candela: 9, side: 26, range: 4.5, far: 60, pair: true },
-  lift: { color: [1, 1, 1], candela: 150, side: 18, angle: 1.15, range: 11, far: 160, bounce: 0.5 },
+  lift: { color: [1, 1, 1], candela: 70, side: 8, angle: 1.15, range: 11, far: 160, bounce: 0.5, pair: true },
   jet: { color: [1, 1, 1], candela: 60, side: 22, range: 6, far: 70, pair: true },
   sign: { color: [1, 0.72, 0.4], candela: 26, side: 9, range: 4, far: 45 },
   strobe: { color: [1, 1, 1], candela: 520, side: 60, range: 22, far: 160, bounce: 1 },
