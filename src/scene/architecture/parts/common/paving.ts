@@ -112,6 +112,18 @@ export class Paving {
     }
   }
 
+  /** Stones of about `step` metres along a line of kerb points, shorter round a bend. */
+  private stones(points: readonly Rim[], step: number, draw: (a: Rim, b: Rim, i: number) => void): void {
+    let i = 0;
+    points.slice(1).forEach((q, k) => {
+      const p = points[k]!;
+      const l = Math.hypot(q.x - p.x, q.z - p.z);
+      if (l < 0.01) return;
+      const n = Math.max(1, Math.round(l / step));
+      for (let j = 0; j < n; j++) draw(between(p, q, j / n), between(p, q, (j + 1) / n), i++);
+    });
+  }
+
   /** Walk along a line of kerb points in steps of about `step` metres. */
   along(points: readonly Rim[], step: number, draw: (a: Rim, b: Rim, i: number) => void): void {
     const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i]!.x, p.z - points[i]!.z));
@@ -144,7 +156,7 @@ export class Paving {
       const top = plan.walkway(r.x, r.z, 0.98) + lift;
       return [[-0.16, top, true], [-0.03, top, true], [0.002, top - 0.024, false], [0.014, plan.lane(r.x, r.z).y - 0.03, false]] as const;
     };
-    this.along(points, 1, (a, b, i) => {
+    this.stones(points, 1, (a, b, i) => {
       const s = c.crnd(300 + i + points[0]!.side * 20);
       this.paint([mat, shade(tint, (s - 0.5) * 0.16), wear]);
       const gap = 0.006 / Math.max(0.1, Math.hypot(b.x - a.x, b.z - a.z));
@@ -163,7 +175,7 @@ export class Paving {
     if (look.drain === 'gutter') {
       const row = points.map((r) => [0.01, wide].map((d) => this.wet(r.x + r.ox * d, r.z + r.oz * d, look.gutter)));
       for (let i = 0; i + 1 < row.length; i++) this.up(row[i]![0]!, row[i + 1]![0]!, row[i + 1]![1]!, row[i]![1]!);
-      this.along(points, 0.46, (a, b, i) => {
+      this.stones(points, 0.46, (a, b, i) => {
         if (i % 11 !== 4 + (c.cell % 4)) return;
         this.paint([Mat.darkMetal, 0x1c1e1f, 0.8]);
         this.band(a, b, (r) => [[0.02, y(r, 0) + 0.006, true], [0.29, y(r, wide) + 0.006, true]]);
@@ -172,7 +184,7 @@ export class Paving {
       });
       return;
     }
-    this.along(points, 0.5, (a, b, i) => {
+    this.stones(points, 0.5, (a, b, i) => {
       const s = c.crnd(500 + i + points[0]!.side * 30);
       const joint = 0.012;
       const flat = (skin: Skin, from: number, to: number, drop: number) => {

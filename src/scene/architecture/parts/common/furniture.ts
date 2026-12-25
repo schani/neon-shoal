@@ -92,7 +92,8 @@ function kerbside(w: MeshWriter, c: DeckCtx, p: Paving): void {
     for (let i = 0; i < n; i++) {
       const r = run[Math.min(run.length - 1, Math.floor(run.length / 2) + i)]!;
       const [x, z] = [r.x + r.ox * 0.48, r.z + r.oz * 0.48];
-      w.frame(x, DECK_Y + plan.lane(x, z).y, z, r.oz, -r.ox).stream('detail');
+      const l = Math.hypot(r.ox, r.oz);
+      w.frame(x, DECK_Y + plan.lane(x, z).y, z, r.oz / l, -r.ox / l).stream('detail');
       w.prop('scooter', 0, 0, 0, { yaw: Math.PI / 2 + (c.crnd(190 + i) - 0.5) * 0.3, seed: c.crnd(192 + i), tint: [0xffffff, 0x8a4038, 0x4d6a5a, 0x3f4f66][Math.floor(c.crnd(194 + i) * 4)]!, wear: 0.7 });
     }
   }
@@ -103,7 +104,7 @@ function roadworks(w: MeshWriter, c: DeckCtx, p: Paving, r: Rim): void {
   const [x, z] = [r.x + r.ox * 1.05, r.z + r.oz * 1.05];
   const turn = Math.atan2(-r.ox, r.oz);
   p.patch(x, z, 1.7, 0.75, turn, [Mat.soil, 0x2f2a24, 1], 0.009);
-  w.frame(x, DECK_Y + p.plan.lane(x, z).y, z, r.oz, -r.ox).stream('detail');
+  w.frame(x, DECK_Y + p.plan.lane(x, z).y, z, Math.cos(turn), Math.sin(turn)).stream('detail');
   const s = (i: number) => c.crnd(211 + i);
   for (const [i, e] of [-1.15, 1.15].entries()) w.prop('barrier_striped', e, 0, 0, { yaw: Math.PI / 2 + (s(i) - 0.5) * 0.3, scale: 0.8, seed: s(i), wear: 0.8 });
   for (let i = 0; i < 4; i++) w.prop('traffic_cone', -0.9 + i * 0.6 + (s(4 + i) - 0.5) * 0.2, 0, 0.62 + (s(8 + i) - 0.5) * 0.15, { yaw: s(4 + i) * 6, seed: s(4 + i), wear: 0.8 });

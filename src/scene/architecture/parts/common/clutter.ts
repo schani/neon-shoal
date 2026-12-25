@@ -1,4 +1,4 @@
-import { CATALOG, Mat, type MeshWriter, type PropName } from '../../../../engine';
+import { CATALOG, Mat, type MeshWriter, type PropName, screenSeed } from '../../../../engine';
 import type { StyleId } from '../../../../model';
 import { downlight, HALOGEN, TUNGSTEN } from './lamps';
 import { at } from './frames';
@@ -277,13 +277,14 @@ const booth: Cluster = {
     for (const y of [0, 0.85, h - 0.34]) for (const z of [z0 + 0.01, z1 - 0.04]) w.box(x0 + 0.05, y, z, x1 - 0.05, y + 0.05, z + 0.03, 'lr');
     for (const y of [0, 0.85, h - 0.34]) for (const x of [x0 + 0.01, x1 - 0.04]) w.box(x, y, z0 + 0.05, x + 0.03, y + 0.05, z1 - 0.05, 'fk');
     w.box(x0 - 0.03, h, z0 - 0.03, x1 + 0.03, h + 0.06, z1 + 0.03, '');
-    w.surface(Mat.glass, 0x8fa39c, { wear: 0.8 }).rect(x0 + 0.05, 0.05, x1 - 0.05, h - 0.34, z1 - 0.02);
-    w.surface(Mat.glassFrosted, 0x9fb0a8, { wear: 0.8 }).quad([x0 + 0.02, 0.05, z0 + 0.05], [x0 + 0.02, 0.05, z1 - 0.05], [x0 + 0.02, h - 0.34, z1 - 0.05], [x0 + 0.02, h - 0.34, z0 + 0.05]);
-    w.quad([x1 - 0.02, 0.05, z1 - 0.05], [x1 - 0.02, 0.05, z0 + 0.05], [x1 - 0.02, h - 0.34, z0 + 0.05], [x1 - 0.02, h - 0.34, z1 - 0.05]);
+    w.box(x0 + 0.05, 0.05, z0, x1 - 0.05, h - 0.34, z0 + 0.02, 'lrtb').quad([x0, 0.02, z1], [x1, 0.02, z1], [x1, 0.02, z0], [x0, 0.02, z0]);
+    // Frosted to waist height, broken out above.
+    w.surface(Mat.glassFrosted, 0x9fb0a8, { wear: 0.8 });
+    for (const x of [x0 + 0.015, x1 - 0.035]) w.box(x, 0.05, z0 + 0.05, x + 0.02, 0.85, z1 - 0.05, 'tbkf');
     w.stream('core').surface(Mat.neon, 0xe4fff0, { glow: 0.42 }).box(x0 + 0.02, h - 0.26, z0 + 0.02, x1 - 0.02, h - 0.04, z1 - 0.02, 'tb');
     w.stream('detail').prop('payphone', 0.57, 1.3, z0 + 0.06, { seed: r(0), wear: 0.8 });
     w.light('point', 0.57, h - 0.42, 0.5, { color: 0xe4fff0, power: 75, w: 0.6, mode: r(1) < 0.15 ? 2 : 0, shadow: 0.4 });
-    w.decal('stickers', x0 + 0.1, 1.1, x0 + 0.45, 1.5, z1 - 0.018, { seed: r(2) });
+    w.decal('stickers', x0 + 0.08, 1.35, x0 + 0.3, 1.75, z0 + 0.021, { seed: r(2) });
   },
 };
 
@@ -296,11 +297,11 @@ const shelter: Cluster = {
     w.stream('detail').surface(Mat.steel, 0x9da3a5, { wear: 0.7 });
     for (const x of [0.05, 1.7, l - 0.1]) w.box(x, 0, 0.06, x + 0.06, h, 0.14, 'tb').box(x, h - 0.12, 0.14, x + 0.06, h, 1.3, '');
     w.box(0, h, 0, l, h + 0.05, 1.35, '').box(0.1, 0.42, 0.2, l - 0.95, 0.47, 0.56, '').box(0.4, 0, 0.32, 0.46, 0.42, 0.4, 'tb').box(l - 1.3, 0, 0.32, l - 1.24, 0.42, 0.4, 'tb');
-    w.surface(Mat.glass, 0x93a6a4, { wear: 0.7 }).rect(0.11, 0.25, 1.7, h - 0.15, 0.1).rect(1.76, 0.25, l - 0.1, h - 0.15, 0.1);
+    w.surface(Mat.glassFrosted, 0x93a6a4, { wear: 0.7 }).box(0.11, 0.25, 0.09, 1.7, h - 0.15, 0.1, 'lrtb').box(1.76, 0.25, 0.09, l - 0.1, h - 0.15, 0.1, 'lrtb');
     w.decal('flyers', 0.4, 1.1, 1.2, 1.9, 0.102, { seed: r(0) });
     // Advertising panel, seen from both ends of the street.
     w.surface(Mat.steel, 0x3a3f42, { wear: 0.6 }).box(l - 0.12, 0.3, 0.2, l + 0.02, 2.15, 1.3, '');
-    const seed = r(1);
+    const seed = screenSeed(r(1) < 0.5 ? 'sunset' : 'ramen', r(2));
     w.stream('core').surface(Mat.screen, 0xffffff, { glow: 0.24, seed });
     w.quad([l + 0.025, 0.4, 1.22], [l + 0.025, 0.4, 0.28], [l + 0.025, 2.05, 0.28], [l + 0.025, 2.05, 1.22], [0, 0, 1, 1]);
     w.quad([l - 0.125, 0.4, 0.28], [l - 0.125, 0.4, 1.22], [l - 0.125, 2.05, 1.22], [l - 0.125, 2.05, 0.28], [0, 0, 1, 1]);
