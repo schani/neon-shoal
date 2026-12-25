@@ -193,7 +193,6 @@ export const commons: Builder = (s) => {
   const keep: Circle[] = [{ x: pond.x, z: pond.z, r: pondR + 0.42 }];
 
   basin(s, pond.x, pond.z, pondR, s.rnd(pond.cell, 3));
-  s.lives.push({ kind: 'koi', cells: region.cells, round: { x: pond.x, z: pond.z, r: pondR - 0.15 }, count: 5, size: [0.6, 0.85], y: [GROUND + 0.42, GROUND + 0.62] });
 
   // The path wanders from the two sides furthest apart, past the pond.
   const rim = region.rim.map(([c, k]) => ({ c, k, at: middle(region, c, k, WALK - 0.2) }));

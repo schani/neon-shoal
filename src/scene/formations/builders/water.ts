@@ -21,7 +21,8 @@ export const lagoon: Builder = (s) => {
     s.pools.push({ kind: 'lagoon', corners: corners(grid, c), y: 0.05, open, color: TEAL, glow: 1 });
     w.emit(grid.centers[c * 2]!, 0.9, grid.centers[c * 2 + 1]!, TEAL, 3.2);
   }
-  s.lives.push({ kind: 'koi', cells: f.cells, count: Math.min(26, 4 + f.cells.length * 2), size: [1.7, 2.7], y: [0.35, 0.75] });
+  // A few carp as long as boats, or one that fits a small basin.
+  s.lives.push({ kind: 'koi', cells: f.cells, count: Math.min(4, 1 + Math.floor(f.cells.length / 6)), size: [Math.min(3.4, 1.6 + f.cells.length * 0.2), Math.min(5.4, 2 + f.cells.length * 0.35)], y: [1.1, 2.3] });
 
   // Lotus gathers in the corners, out of the current.
   let n = 0;
@@ -132,8 +133,7 @@ export const orbital: Builder = (s) => {
   const tight = Math.max(0, Math.min(1, (13 - orbit) / 4));
   const height = Math.max(6.2, Math.min(26, (roofs / Math.max(1, shores)) * tight + 3.6));
   orbit = Math.max(10.5, orbit);
-  const hues = roomSwatch(s.town.get(f.cells[0]!, 0));
-  s.lives.push({ kind: 'whale', x: f.x, z: f.z, orbit, length: Math.min(20, orbit * 1.35), height, hue: 0x3ad8ff, hue2: hues.neon === 0x3affe0 ? 0xc46aff : 0xb05aff });
+  s.lives.push({ kind: 'whale', x: f.x, z: f.z, orbit, length: Math.min(26, orbit * 1.5), height, hue: 0x5aa8d8 });
   // Projectors on the quay throw the image.
   let i = 0;
   for (const c of f.cells)

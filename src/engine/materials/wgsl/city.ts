@@ -10,7 +10,7 @@ import { SCAN_ARGS, SCANS, texturedWgsl } from './textured';
 
 const LEAVES = 'leaves: texture_2d_array<f32>, leavesS: sampler';
 const LEAF_MASK = 'leafM: texture_2d_array<f32>';
-const ART = 'signs: texture_2d_array<f32>, signsS: sampler, relief: texture_2d_array<f32>, reliefS: sampler, film: texture_2d_array<f32>, filmS: sampler, rooms: texture_2d_array<f32>, roomsS: sampler, panes: texture_2d_array<f32>, panesS: sampler';
+const ART = 'signs: texture_2d_array<f32>, relief: texture_2d_array<f32>, film: texture_2d_array<f32>, rooms: texture_2d_array<f32>, panes: texture_2d_array<f32>';
 
 /**
  * Flat walls and roof slopes take their uv from the world, so that rooms join without a seam. The axes snap to the face's own
@@ -57,15 +57,15 @@ export const citySurface = wgslFn(
     'citySurface',
     `${SCANS}, ${ART}`,
     /* wgsl */ `switch (f.id) {
-    case ${Mat.glass}: { o = curtainWall(f, e, rooms, roomsS, panes, panesS); }
-    case ${Mat.window}: { o = windowPane(f, e, rooms, roomsS, panes, panesS); }
-    case ${Mat.shopWindow}: { o = shopWindow(f, e, rooms, roomsS, panes, panesS); }
-    case ${Mat.glassFrosted}: { o = frostedPane(f, e, rooms, roomsS, panes, panesS); }
-    case ${Mat.glassBlock}: { o = glassBlock(f, e, rooms, roomsS, panes, panesS); }
-    case ${Mat.glasshouse}: { o = glasshouse(f, e, panes, panesS); }
-    case ${Mat.sign}: { o = signFace(f, e, signs, signsS, relief, reliefS); }
+    case ${Mat.glass}: { o = curtainWall(f, e, rooms, samp, panes, samp); }
+    case ${Mat.window}: { o = windowPane(f, e, rooms, samp, panes, samp); }
+    case ${Mat.shopWindow}: { o = shopWindow(f, e, rooms, samp, panes, samp); }
+    case ${Mat.glassFrosted}: { o = frostedPane(f, e, rooms, samp, panes, samp); }
+    case ${Mat.glassBlock}: { o = glassBlock(f, e, rooms, samp, panes, samp); }
+    case ${Mat.glasshouse}: { o = glasshouse(f, e, panes, samp); }
+    case ${Mat.sign}: { o = signFace(f, e, signs, samp, relief, samp); }
     case ${Mat.neon}: { o = neonTube(f, e); }
-    case ${Mat.screen}: { o = ledScreen(f, e, film, filmS); }
+    case ${Mat.screen}: { o = ledScreen(f, e, film, samp); }
     default: { o = textured(anchored(f), e, ${SCAN_ARGS}); }
   }`,
   ),

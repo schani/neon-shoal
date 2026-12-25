@@ -17,8 +17,8 @@ export class WindowTextures {
   readonly ready: Promise<void>;
 
   constructor(renderer: WebGPURenderer) {
-    const rooms = new TextureArray(renderer, { label: 'rooms', kind: 'color', size: 1024, layers: ROOMS.length, anisotropy: 2 });
-    const panes = new TextureArray(renderer, { label: 'panes', kind: 'color', size: 1024, layers: PANES.length, anisotropy: 4 });
+    const rooms = new TextureArray(renderer, { label: 'rooms', kind: 'color', size: 1024, layers: ROOMS.length, bare: true });
+    const panes = new TextureArray(renderer, { label: 'panes', kind: 'color', size: 1024, layers: PANES.length, bare: true });
     this.rooms = rooms.map;
     this.panes = panes.map;
     const load = (t: TextureArray, layer: number, name: string) => t.load(layer, { small: `/assets/windows/${name}.s.webp`, full: `/assets/windows/${name}.webp` }, 20 + layer);

@@ -1,10 +1,10 @@
 import { InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type StorageTexture } from 'three/webgpu';
-import { attribute, cos, float, Fn, mix, normalLocal, positionLocal, sin, smoothstep, varying, vec2, vec3 } from 'three/tsl';
+import { attribute, cos, float, Fn, fwidth, mix, normalLocal, positionLocal, sin, smoothstep, step, varying, vec2, vec3 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import { LAYER_REFLECT } from '../layers';
 import type { N } from '../nodes';
 import { tile } from '../sky/noise';
-import { hologram, solidify } from './hologram';
+import { filmLight, lines, projection, solidify } from './hologram';
 import { Loft, type Station } from './loft';
 
 const F = Fn as N;
@@ -22,7 +22,7 @@ const BODY: readonly Station[] = [
 ];
 
 function geometry(): InstancedBufferGeometry {
-  const l = new Loft().body(BODY, 18, 12);
+  const l = new Loft().body(BODY, 40, 28);
   // Veil tail, dorsal sail, paired fins.
   l.blade(
     Array.from({ length: 7 }, (_, i) => {
@@ -43,7 +43,7 @@ function geometry(): InstancedBufferGeometry {
   return g;
 }
 
-/** All koi of the town in one draw call, bent by the vertex shader as they swim. */
+/** Projected carp, all in one draw call, bent by the vertex shader as they swim. */
 export class KoiSwarm {
   readonly mesh: Mesh;
   /** Per fish: x, y, z, yaw. */
@@ -87,25 +87,27 @@ export class KoiSwarm {
     };
     const seed: N = varying(swim.w);
     const skin: N = varying(vec3(attribute('position', 'vec3') as N));
-    const patch: N = F(() => {
-      const cloud: N = tile(noise, vec2(skin.z.mul(0.21).add(seed.mul(7.7)), aux.z.sub(1).abs().mul(0.12).add(seed.mul(3.1))), 1).r;
-      return smoothstep(0.47, 0.53, cloud.add(seed.mul(0.14).sub(0.07)));
+    const normal: N = varying(F(() => bend().n)());
+    const picture: N = F(() => {
+      const n: N = normal.normalize().toVar();
+      const isBody: N = aux.x.lessThan(0.5).select(float(1), float(0)).toVar();
+      const side: N = aux.z.sub(1).abs().toVar();
+      const warp: N = tile(noise, vec2(skin.z.mul(1.9), side.mul(1.3)).add(seed.mul(5))).r.sub(0.5).mul(0.05);
+      const cloud: N = tile(noise, vec2(skin.z.mul(0.21).add(seed.mul(7.7)).add(warp), side.mul(0.13).add(seed.mul(3.1)).add(warp)), 1).r;
+      const back: N = smoothstep(0.35, 0.75, side).mul(0.12);
+      const marked: N = smoothstep(0.5, 0.53, cloud.add(back).add(seed.mul(0.1)).sub(0.09)).mul(isBody).toVar();
+      const inked: N = smoothstep(0.62, 0.64, tile(noise, vec2(skin.z.mul(0.4), side.mul(0.2)).add(seed.mul(9.1)), 1).r).mul(step(0.6, seed)).mul(isBody);
+      const hide: N = mix(mix(vec3(0.72, 0.68, 0.62), vec3(0.78, 0.13, 0.025), marked), vec3(0.03), inked).toVar();
+      // Rows of scales, each a little brighter at its edge; fins are thin and rayed.
+      const row: N = skin.z.mul(58).toVar();
+      const scale: N = vec2(row.fract(), side.mul(17).add(row.floor().mul(0.5)).fract().sub(0.5)).toVar();
+      const net: N = smoothstep(0.35, 0.62, scale.sub(vec2(0.35, 0)).length()).mul(smoothstep(0.7, 0.3, fwidth(row))).mul(smoothstep(0.17, 0.24, skin.z)).mul(isBody);
+      hide.mulAssign(net.mul(-0.4).add(1));
+      hide.mulAssign(isBody.add(isBody.oneMinus().mul(lines(aux.z.mul(9), 0.9).mul(0.3).add(0.32))));
+      const sun: N = filmLight(n, vec3(0.2, 1, 0.3));
+      return hide.mul(vec3(1, 0.95, 0.86).mul(sun).mul(1.7).add(vec3(0.16, 0.3, 0.36).mul(0.8)));
     })();
-    const ink: N = seed.greaterThan(0.72).select(vec3(1, 0.72, 0.12), seed.greaterThan(0.3).select(vec3(1, 0.2, 0.06), vec3(1, 0.12, 0.42)));
-    const pale: N = mix(vec3(0.42, 0.95, 1), vec3(0.95, 0.86, 1), seed);
-    const isFin: N = aux.x.greaterThan(0.5);
-    const color: N = mix(pale.mul(0.45), ink.mul(1.3), patch);
-    const m = hologram(fog, noise, {
-      color,
-      rim: mix(pale, ink, patch.mul(0.65)),
-      detail: isFin.select(sin(aux.z.mul(38)).mul(0.12).add(0.16), smoothstep(0.55, 1, cos(skin.z.mul(120)).mul(cos(aux.z.mul(60)))).mul(0.4).add(0.1)),
-      normal: varying(F(() => bend().n)()),
-      position: F(() => bend().p)(),
-      fill: 0.17,
-      softness: 0.25,
-      gain: 1.7,
-      cover: 0.55,
-    });
+    const m = projection(fog, noise, { picture, tint: vec3(0.22, 0.62, 0.7), size: 3, normal, position: F(() => bend().p)(), softness: 0.5, gain: 1.4 });
     this.mesh = new Mesh(this.geometry, m);
     this.mesh.name = 'holo:koi';
     this.mesh.frustumCulled = false;

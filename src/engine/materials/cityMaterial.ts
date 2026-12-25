@@ -70,6 +70,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const [first, ...others] = [...surfaces.maps, surfaces.noise];
   const scans = [...map(first), ...others.map((t) => texture(t as N))];
   const marks = [...map(first), texture(surfaces.marks), texture(surfaces.noise)];
+  const art = [signs.art, signs.relief, signs.film, windows.rooms, windows.panes].map((t) => texture(t as N));
   const pixel = () => {
     const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
     const away: N = (cameraPosition as N).sub(positionWorld).toVar();
@@ -89,7 +90,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
       const { px, py, dx, dy, dist, view } = pixel();
       const n: N = foliage ? (normalWorldGeometry as N).mul(faceDirection) : normalWorldGeometry;
       const args = [positionWorld, n, view, dist, px, py, uv(), dx, dy, tint, data, partHash, state.y, sky, vec2(G.time, G.flash), roofs.open(positionWorld, n), ...(decal ? marks : scans)];
-      const r: N = decal ? (decalSurface as N)(...args) : foliage ? (foliageSurface as N)(...args, ...map(leaves.map), texture(leaves.mask)) : (citySurface as N)(...args, ...map(signs.art), ...map(signs.relief), ...map(signs.film), ...map(windows.rooms), ...map(windows.panes));
+      const r: N = decal ? (decalSurface as N)(...args) : foliage ? (foliageSurface as N)(...args, ...map(leaves.map), texture(leaves.mask)) : (citySurface as N)(...args, ...art);
       const o: N = r.toVar();
       const [a, b, c, d] = [0, 1, 2, 3].map((i) => o.element(i).toVar()) as [N, N, N, N];
       s.albedo.assign(a.xyz);

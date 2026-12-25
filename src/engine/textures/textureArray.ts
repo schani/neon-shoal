@@ -197,7 +197,9 @@ async function decode({ url, width }: Job): Promise<ImageBitmap> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   const options: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
-  const picture = await createImageBitmap(await response.blob(), options);
+  const picture = await createImageBitmap(await response.blob(), options).catch(() => {
+    throw new Error(`${url}: not a picture`);
+  });
   if (picture.width <= width) return picture;
   const fitted = await createImageBitmap(picture, { ...options, resizeWidth: width, resizeHeight: Math.round((picture.height * width) / picture.width), resizeQuality: 'high' });
   picture.close();
