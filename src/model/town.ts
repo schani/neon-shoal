@@ -80,6 +80,14 @@ export class Town {
     return this.redoStack.length > 0;
   }
 
+  /** Rooms that the next `undo` changes. */
+  get undoSize(): number {
+    return this.undoStack.at(-1)?.length ?? 0;
+  }
+  get redoSize(): number {
+    return this.redoStack.at(-1)?.length ?? 0;
+  }
+
   undo(): readonly Edit[] {
     const edits = this.undoStack.pop();
     if (!edits) return [];

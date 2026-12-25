@@ -17,7 +17,7 @@ export class WindowTextures {
   private readonly arrays: readonly TextureArray[];
 
   constructor(renderer: WebGPURenderer) {
-    const rooms = new TextureArray(renderer, { label: 'rooms', kind: 'color', size: 1024, layers: ROOMS.length, bare: true, counted: true, fixed: true });
+    const rooms = new TextureArray(renderer, { label: 'rooms', kind: 'color', size: 1024, layers: ROOMS.length, bare: true, counted: true });
     const panes = new TextureArray(renderer, { label: 'panes', kind: 'color', size: 1024, layers: PANES.length, bare: true, counted: true, fixed: true });
     this.arrays = [rooms, panes];
     this.rooms = rooms.map;
