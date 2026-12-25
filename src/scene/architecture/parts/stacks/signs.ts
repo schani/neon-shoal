@@ -1,4 +1,4 @@
-import { Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
+import { filmAt, Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { bladeSign, face, signSeed, signStack } from '../common';
 import { signColor, standing } from './building';
@@ -27,8 +27,6 @@ export function signs(w: MeshWriter, c: WallCtx): void {
   if (slot === 0 && c.frnd(e, 320) < 0.3) bladeSign(w, pick(4), c.w * (0.35 + 0.3 * c.frnd(e, 322)), 0.1, 1.7, 1.15, signColor(c, c.frnd(e, 323)), 0.4, 0.25, any);
 }
 
-const FILMS = ['gaze', 'whisky', 'silk', 'water', 'profile', 'orchid', 'smoke'] as const;
-
 /** Which half of a two-storey LED wall this storey carries, 0 below and 1 above, or -1: some fronts over a street are let to one advertiser. */
 export function filmed(c: WallCtx): number {
   const e = c.wall.edge;
@@ -45,7 +43,7 @@ export function filmed(c: WallCtx): number {
 /** One storey of that LED wall. */
 export function ledWall(w: MeshWriter, c: WallCtx, half: number): void {
   const e = c.wall.edge;
-  const film = FILMS[Math.floor(signSeed(c, 60 + e) * FILMS.length)]!;
+  const film = filmAt(c.cx, c.cz);
   const glow = 0.4;
   const z = 0.32;
   const [x0, x1] = [0.4, c.w - 0.4];

@@ -18,7 +18,9 @@ const OPEN = 0.012;
 /** Thin parts are simplified at the level's error halved up to this many times; still thinner ones stay as they are. */
 const HALVINGS = 4;
 /** Surfaces that shine: they stay, however small. */
-const LIT = new Set<number>([Mat.sign, Mat.neon, Mat.screen, Mat.window, Mat.shopWindow]);
+const LIT = new Set<number>([Mat.sign, Mat.neon, Mat.screen, Mat.window, Mat.shopWindow, Mat.glassFrosted]);
+/** Signs are set from single letters, side by side in one plane: nothing may merge them. */
+const isSign = (data: number): boolean => (data & 0xff) === Mat.sign;
 /** A level has to save this much to be worth its memory. */
 const WORTH = 0.88;
 /** Bits of a vertex that simplification may look at but not mix across. */
@@ -43,6 +45,7 @@ export function simplify(c: Solid): (Uint32Array | null)[] {
     const groups: number[][] = Array.from({ length: HALVINGS + 2 }, () => []);
     of.forEach((p, t) => {
       if (long[p]! < SMALL * pixel || wide[p]! < NARROW * pixel) return;
+      if (isSign(c.data[index[t * 3]!]!)) return void groups[HALVINGS + 1]!.push(index[t * 3]!, index[t * 3 + 1]!, index[t * 3 + 2]!);
       const halvings = Math.min(HALVINGS + 1, Math.max(0, Math.ceil(Math.log2(error / (GIVE * thick[p]! + 1e-9)))));
       if (halvings && heights[t * 2]! < RIM * pixel && rims[p]! < RIM_SHARE * area[p]!) return;
       groups[halvings]!.push(index[t * 3]!, index[t * 3 + 1]!, index[t * 3 + 2]!);
@@ -86,7 +89,7 @@ function weld(c: Solid): { index: Uint32Array; places: Uint32Array; protect: Uin
     k = (h ^ (h >>> 15)) & (size - 1);
     for (let j; (j = same[k]!) >= 0 && (places[j] !== place || c.normal[j] !== c.normal[i] || c.tint[j] !== c.tint[i] || c.data[j] !== c.data[i]); ) k = (k + 1) & (size - 1);
     if (same[k]! < 0) same[k] = i;
-    twin[i] = same[k]!;
+    twin[i] = isSign(c.data[i]!) ? i : same[k]!;
   }
   for (let i = 0; i < c.vertices; i++) protect[i] = protect[places[i]!]!;
   return { index: c.index.map((i) => twin[i]!), places, protect };

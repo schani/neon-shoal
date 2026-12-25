@@ -6,6 +6,8 @@ import type { TextureArray } from './textureArray';
 export interface Tiers {
   small?: string;
   full: string;
+  /** Where these pictures differ from the array's. */
+  planes?: number;
 }
 
 /** One layer of an array on its way to its full size. */

@@ -1,11 +1,10 @@
-import { Mat, screenLight, screenSeed } from '../../../../engine';
+import { filmAt, Mat, screenLight, screenSeed } from '../../../../engine';
 import { face } from '../common';
 import { screened } from './design';
 import { dark, metal, plane } from './look';
 import { rail, sweep } from './outline';
 import { type Family, type Front, modules, piers } from './shaft';
 
-const FILMS = ['gaze', 'profile', 'water', 'smoke', 'whisky', 'silk'] as const;
 const OUT = 0.5;
 
 /** Is this wall part of the advertiser's screen, and is there room to look at it? */
@@ -39,7 +38,7 @@ export const film: Family = {
     const { left, right, u0, u1 } = part(f);
     const line = rail(p, OUT);
     const [x0, x1] = [left ? line[0]!.x + 0.02 : o!.x0, right ? line[line.length - 1]!.x - 0.02 : o!.x1];
-    const programme = FILMS[Math.floor(d.b.rnd(414) * FILMS.length)]!;
+    const programme = filmAt(c.cx, c.cz);
     const [glow, total, v] = [0.42, (to - from + 1) * h - 1, (c.level - from) * h - 0.5];
     plane(w, k);
     const [a, b] = piers(w, f, 0, 0.06);

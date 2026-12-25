@@ -1,6 +1,7 @@
 import type { ExternalTexture, WebGPURenderer } from 'three/webgpu';
 import { TextureArray } from '../../textures/textureArray';
 import { ADVERT_LAYERS, ADVERT_SIZE } from './adverts';
+import { PAGES } from './letters';
 import { SIGN_SIZE } from './pack';
 import { SIGN_LAYERS } from './signs';
 
@@ -8,7 +9,7 @@ import { SIGN_LAYERS } from './signs';
 const SHEET = 8;
 const WALL = 6;
 
-/** Artwork of every sign with its light, the relief of letters, tubes and sheet metal, and the pictures of the LED walls. */
+/** Artwork of every sign with its light, the relief of letters, tubes and sheet metal with the alphabets behind it, and the pictures of the LED walls. */
 export class SignTextures {
   readonly art: ExternalTexture;
   readonly relief: ExternalTexture;
@@ -17,24 +18,27 @@ export class SignTextures {
 
   constructor(renderer: WebGPURenderer) {
     const art = new TextureArray(renderer, { label: 'signs', kind: 'color', size: SIGN_SIZE, layers: SIGN_LAYERS, flipY: true, glow: true, bare: true, counted: true });
-    const relief = new TextureArray(renderer, { label: 'sign relief', kind: 'mask', size: SIGN_SIZE / 2, layers: SIGN_LAYERS, flipY: true, planes: 4, bare: true, fixed: true, counted: true });
+    const relief = new TextureArray(renderer, { label: 'sign relief', kind: 'mask', size: SIGN_SIZE / 2, layers: SIGN_LAYERS + PAGES.length, flipY: true, planes: 4, bare: true, fixed: true, counted: true });
     const film = new TextureArray(renderer, { label: 'adverts', kind: 'color', size: ADVERT_SIZE, layers: ADVERT_LAYERS, bare: true, fixed: true, counted: true });
     this.film = film.map;
     this.art = art.map;
     this.relief = relief.map;
     this.arrays = [art, relief, film];
-    const load = (t: TextureArray, folder: string, layers: number) => {
-      for (let i = 0; i < layers; i++) t.load(i, { small: `/assets/windows/${folder}/${i}.s.webp`, full: `/assets/windows/${folder}/${i}.webp` }).catch((e: unknown) => console.warn(e));
-    };
-    load(art, 'signs', SIGN_LAYERS);
-    load(relief, 'relief', SIGN_LAYERS);
-    load(film, 'adverts', ADVERT_LAYERS);
+    const load = (t: TextureArray, file: string, layer: number, planes?: number) =>
+      void t.load(layer, { small: `/assets/windows/${file}.s.webp`, full: `/assets/windows/${file}.webp`, planes }).catch((e: unknown) => console.warn(e));
+    for (let i = 0; i < SIGN_LAYERS; i++) {
+      load(art, `signs/${i}`, i);
+      load(relief, `relief/${i}`, i);
+    }
+    PAGES.forEach((page, i) => load(relief, `letters/${page}`, SIGN_LAYERS + i, 1));
+    for (let i = 0; i < ADVERT_LAYERS; i++) load(film, `adverts/${i}`, i);
   }
 
   /** A metre of the closest sign and of the closest LED wall cover this many pixels on the screen. */
   see(sign: number, wall: number): void {
     const [art, relief, film] = this.arrays;
-    for (let i = 0; i < SIGN_LAYERS; i++) for (const t of [art!, relief!]) t.see(i, sign * SHEET);
+    for (let i = 0; i < SIGN_LAYERS; i++) art!.see(i, sign * SHEET);
+    for (let i = 0; i < SIGN_LAYERS + PAGES.length; i++) relief!.see(i, sign * SHEET);
     for (let i = 0; i < ADVERT_LAYERS; i++) film!.see(i, wall * WALL);
   }
 }

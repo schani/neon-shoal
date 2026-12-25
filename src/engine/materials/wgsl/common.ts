@@ -10,6 +10,12 @@ fn cLum(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
 fn cBar(x: f32, w: f32, px: f32) -> f32 { return clamp((w * 0.5 - abs(x)) / max(px, 1e-5) + 0.5, 0.0, 1.0) * min(1.0, w / max(px, 1e-5)); }
 /** Radiance that keeps its hue: the brightest channel leads, the others stay well below. */
 fn cGlow(tint: vec3f, power: f32) -> vec3f { let m = max(max(tint.r, tint.g), max(tint.b, 1e-3)); let c = tint / m; return mix(c, c * c, 0.35) * power / (1.0 + power * 0.045); }
+/** Value noise with its slope in yz. */
+fn noiseSlope(p: vec2f) -> vec3f {
+  let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f); let du = 6.0 * f * (1.0 - f);
+  let a = cHash(i); let b = cHash(i + vec2f(1, 0)); let c = cHash(i + vec2f(0, 1)); let d = cHash(i + 1.0); let k = a - b - c + d;
+  return vec3f(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2f(b - a, c - a) + k * u.yx));
+}
 struct Surf {
   albedo: vec3f, metal: f32,
   normal: vec3f, rough: f32,

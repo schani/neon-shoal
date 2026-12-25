@@ -366,7 +366,7 @@ export class Game implements GameApi {
       then();
       return;
     }
-    if (b.frames++ < SETTLE) b.t = 0;
+    if (!this.scene.settled || b.frames++ < SETTLE) b.t = 0;
     this.scene.fade = Math.max(0, 1 - b.t / 0.7);
     if (b.t >= 0.7) this.blackout = null;
   }
@@ -831,11 +831,14 @@ export class Game implements GameApi {
     this.overwrite(new Uint8Array(this.town.rooms.length));
   }
 
-  private overwrite(rooms: Uint8Array): void {
-    this.quiet = this.scene.flourish = true;
-    this.town.apply(Array.from(rooms, (to, i) => ({ cell: Math.floor(i / LEVELS), level: i % LEVELS, to })));
-    this.quiet = this.scene.flourish = false;
-    if (!this.demo) this.saveIn = AUTOSAVE_AFTER;
+  private overwrite(rooms: Uint8Array, then = () => {}): void {
+    this.curtain(() => {
+      this.quiet = this.scene.flourish = true;
+      this.town.apply(Array.from(rooms, (to, i) => ({ cell: Math.floor(i / LEVELS), level: i % LEVELS, to })));
+      this.quiet = this.scene.flourish = false;
+      if (!this.demo) this.saveIn = AUTOSAVE_AFTER;
+      then();
+    });
   }
 
   setHour(hour: number): void {
@@ -1022,11 +1025,11 @@ export class Game implements GameApi {
   importCode(code: string): boolean {
     const rooms = decodeTown(code, this.town.grid.cellCount);
     if (!rooms) return false;
-    this.overwrite(rooms);
-    if (this.view.mode !== 'title') {
+    this.overwrite(rooms, () => {
+      if (this.view.mode === 'title') return;
       if (this.view.mode !== 'build') this.build();
       this.showTown();
-    }
+    });
     return true;
   }
 

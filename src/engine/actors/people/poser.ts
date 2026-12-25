@@ -17,7 +17,7 @@ export const Socket = { umbrella: 0, right: 1, left: 2, phone: 3, head: 4, back:
 /** What a hand does instead of following the body's clip: `clip` follows a second one, the others reach for a place and close round something. */
 export const Hold = {
   free: 0, clip: 1, pocket: 2, crossed: 3, handle: 4, umbrella: 5, phone: 6, ear: 7, smoke: 8, cup: 9, bowl: 10, sticks: 11, load: 12, bar: 13, broom: 14,
-  cover: 15, page: 16, camera: 17, strap: 18, hip: 19, behind: 20, rail: 21, collar: 22, sling: 23,
+  cover: 15, page: 16, camera: 17, strap: 18, hip: 19, behind: 20, rail: 21, collar: 22, sling: 23, lead: 24, led: 25,
 } as const;
 /** Two holds in one number, as the shader reads them. */
 export const holds = (right: number, left: number): number => right + left * 32;
@@ -66,11 +66,11 @@ fn joint(c: Cut, bone: u32) -> vec4f { return qmix(load(bone + 1u, c.a), load(bo
 fn root(c: Cut) -> vec3f { return mix(load(0u, c.a).xyz, load(0u, c.b).xyz, c.t) * F.reach; }
 
 const POCKET = 2; const CROSSED = 3; const HANDLE = 4; const UMBRELLA = 5; const PHONE = 6; const EAR = 7; const SMOKE = 8; const CUP = 9; const BOWL = 10; const STICKS = 11; const LOAD = 12; const BAR = 13; const BROOM = 14;
-const COVER = 15; const PAGE = 16; const CAMERA = 17; const STRAP = 18; const HIP = 19; const BEHIND = 20; const RAIL = 21; const COLLAR = 22; const SLING = 23;
+const COVER = 15; const PAGE = 16; const CAMERA = 17; const STRAP = 18; const HIP = 19; const BEHIND = 20; const RAIL = 21; const COLLAR = 22; const SLING = 23; const LEAD = 24; const LED = 25;
 /** How far each hold closes the fingers, how far it bends the back, and how far it bows the head. */
-const CLOSED = array<f32, 24>(0.0, 0.0, 0.2, 0.42, 1.05, 1.1, 0.5, 0.5, 0.3, 0.62, 0.35, 0.7, 0.25, 1.0, 1.1, 0.05, 0.8, 0.6, 1.0, 0.35, 0.5, 0.25, 0.9, 1.0);
-const BENT = array<f32, 24>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.1, 0.08, -0.05, 0.2, 0.26, 0.06, 0.02, 0.04, 0.0, 0.0, 0.0, 0.5, 0.1, 0.0);
-const BOWED = array<f32, 24>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.34, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0, 0.3, 0.1, 0.22, 0.0, 0.0, 0.0, 0.0, 0.0, 0.12, 0.0);
+const CLOSED = array<f32, 26>(0.0, 0.0, 0.2, 0.42, 1.05, 1.1, 0.5, 0.5, 0.3, 0.62, 0.35, 0.7, 0.25, 1.0, 1.1, 0.05, 0.8, 0.6, 1.0, 0.35, 0.5, 0.25, 0.9, 1.0, 0.8, 0.8);
+const BENT = array<f32, 26>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.1, 0.08, -0.05, 0.2, 0.26, 0.06, 0.02, 0.04, 0.0, 0.0, 0.0, 0.5, 0.1, 0.0, 0.0, 0.0);
+const BOWED = array<f32, 26>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.34, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0, 0.3, 0.1, 0.22, 0.0, 0.0, 0.0, 0.0, 0.0, 0.12, 0.0, 0.0, 0.0);
 
 var<private> Q: array<vec4f, 64>;
 var<private> P: array<vec3f, 64>;
@@ -126,6 +126,8 @@ fn palm(arm: u32, at: vec3f, fingers: vec3f, side: vec3f, pole: vec3f, share: f3
 fn grip(arm: u32, s: f32, at: vec3f, axis: vec3f, towards: vec3f, pole: vec3f, share: f32) {
   let a = normalize(axis); let x = normalize(towards - a * dot(towards, a)); palm(arm, at, x, cross(-s * a, x), pole, share);
 }
+/** What is held over a head tips less than the head. */
+fn level() -> vec4f { return qmix(face, vec4f(0, 0, 0, 1), 0.7); }
 /** From the base of the neck, turned with the chest. */
 fn upon(v: vec3f) -> vec3f { return P[NECK] + qrot(chest, v); }
 /** 0, and 1 for a while once per period: up by 'rise', down at 'until', shares of the period. */
@@ -137,7 +139,7 @@ fn hold(arm: u32, s: f32, kind: i32, w: f32) {
   switch (kind) {
     case POCKET: { hand(arm, P[0] + vec3f(s * 0.168, 0.05, 0.04), vec3f(-0.22 * s, -0.97, 0.06), vec3f(-s, 0, -0.1), vec3f(0.6 * s, -0.1, -0.8), w); }
     case UMBRELLA: {
-      let at = P[NECK] + vec3f(s * (0.09 + 0.06 * own.x), -0.31 + 0.11 * own.y, 0.2 + 0.05 * own.z);
+      let at = P[NECK] + vec3f(s * (0.19 + 0.05 * own.x), -0.29 + 0.11 * own.y, 0.18 + 0.05 * own.z);
       grip(arm, s, at, over - at, at - shoulder + vec3f(-0.16 * s, 0.29, 0.02), vec3f(0.35 * s, -1, -0.25), w);
     }
     case PHONE: { palm(arm, upon(vec3f(s * (0.035 + 0.05 * own.x), -0.2 - 0.09 * own.y, 0.27)), vec3f(-0.5 * s, 0.8, 0.22), vec3f(-0.1 * s, 0.35, -0.9), vec3f(0.45 * s, -1, -0.1), w); }
@@ -162,7 +164,7 @@ fn hold(arm: u32, s: f32, kind: i32, w: f32) {
       let sweep = sin(clock * 3.6); let low = vec3f(0.13 + 0.1 * sweep, 0.84, 0.36); let high = upon(vec3f(-0.03 + 0.03 * sweep, -0.27, 0.2)); let stick = normalize(high - low);
       if (s > 0.0) { grip(arm, s, low, stick, vec3f(-0.8, 0, 0.6), vec3f(0.7, -0.5, -0.4), w); } else { grip(arm, s, low + stick * min(distance(high, low), 0.5), stick, vec3f(0.8, 0, 0.6), vec3f(-0.8, -0.7, -0.2), w); }
     }
-    case COVER: { palm(arm, P[HEAD] + qrot(face, vec3f(0.13 * s, 0.235, 0.07)), vec3f(-0.35 * s, -0.05, 0.9), vec3f(-0.5 * s, 0.85, 0), vec3f(s, -0.35, 0.25), w); }
+    case COVER: { palm(arm, P[HEAD] + qrot(level(), vec3f(0.13 * s, 0.235, 0.07)), vec3f(-0.35 * s, -0.05, 0.9), vec3f(-0.5 * s, 0.85, 0), vec3f(s, -0.35, 0.25), w); }
     case PAGE: { palm(arm, front + vec3f(0.275 * s, 0.02, -0.01), vec3f(-0.35 * s, 0.6, 0.55), vec3f(-s, 0, 0.2), vec3f(0.6 * s, -1, -0.1), w); }
     case CAMERA: { palm(arm, eyes + qrot(face, vec3f(0.066 * s, -0.02, 0.1)), vec3f(-0.3 * s, 0.75, 0.45), vec3f(-0.95 * s, 0, -0.2), vec3f(0.6 * s, -1, 0), w); }
     case STRAP: { palm(arm, upon(vec3f(0.135 * s, -0.19, 0.15)), vec3f(-0.4 * s, 0.9, 0.05), vec3f(0, 0.05, -1), vec3f(0.6 * s, -1, -0.15), w); }
@@ -171,6 +173,9 @@ fn hold(arm: u32, s: f32, kind: i32, w: f32) {
     case BEHIND: { hand(arm, P[0] + vec3f(s * 0.07, 0.02 + 0.03 * s, -0.19), vec3f(-0.85 * s, -0.5, -0.05), vec3f(0, 0.1, -1), vec3f(0.9 * s, 0.1, -0.7), w); }
     case RAIL: { palm(arm, vec3f(s * (0.1 + 0.06 * own.x), 1.07, 0.4 + 0.03 * s), vec3f(-0.8 * s, 0, 0.6), vec3f(0, -1, 0), vec3f(s, -0.4, -0.2), w); }
     case COLLAR: { palm(arm, upon(vec3f(0.02 * s, -0.12, 0.155)), vec3f(-0.6 * s, 0.75, -0.1), vec3f(0, 0.1, -1), vec3f(0.5 * s, -1, 0.1), w); }
+    // Hand in hand, the other half a step behind or ahead.
+    case LEAD: { palm(arm, vec3f(0.3 * s, 0.8, -0.09), vec3f(0.25 * s, -1, -0.1), vec3f(0, 0, -1), vec3f(0.3 * s, 0, -1), w); }
+    case LED: { palm(arm, vec3f(0.28 * s, 0.8, 0.09), vec3f(0.25 * s, -1, 0.1), vec3f(0, 0, 1), vec3f(0.3 * s, 0, -1), w); }
     default: {}
   }
 }
@@ -238,9 +243,9 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
   face = qmul(Q[HEAD], qinv(rest[body + HEAD * 3u + 2u])); chest = qmul(Q[SPINE2], qinv(rest[body + SPINE2 * 3u + 2u]));
   let skull = mix(vec3f(0.945, 0.955, 0.96), vec3f(1.055, 1.05, 1.045), build.xyz); crown = P[HEAD] + qrot(face, vec3f(0, 0.16, 0.03) * skull);
   eyes = P[HEAD] + qrot(face, ((rest[body + u32(EYE_L) * 3u + 1u].xyz + rest[body + u32(EYE_L + 1) * 3u + 1u].xyz) * 0.5 - rest[body + HEAD * 3u + 1u].xyz) * skull); mouth = eyes + qrot(face, vec3f(0, -0.068, 0.016));
-  // An umbrella is held upright over the head and a little into the wind.
+  // An umbrella is held upright over the head, its shaft beside the ear, and a little into the wind.
   let gust = vec2f(F.windX * cos(m0.w) - F.windZ * sin(m0.w), F.windX * sin(m0.w) + F.windZ * cos(m0.w));
-  over = crown + vec3f(0.1 * own.z - 0.04 + 0.012 * noise(t * 0.8), 0.42, 0.05 + 0.09 * own.w + 0.012 * noise(t * 0.7 + 9.0)) - vec3f(gust.x, 0, gust.y) * 0.012;
+  over = crown + vec3f((0.1 + 0.05 * own.z) * select(1.0, -1.0, right == UMBRELLA) + 0.012 * noise(t * 0.8), 0.42, 0.05 + 0.09 * own.w + 0.012 * noise(t * 0.7 + 9.0)) - vec3f(gust.x, 0, gust.y) * 0.012;
   front = P[0] + vec3f(0, 0.15 + 0.05 * own.x, 0.31); if (right == PAGE) { front = upon(vec3f(0, -0.2, 0.35)); } if (right == CAMERA) { front = eyes + qrot(face, vec3f(0, 0, 0.1)); }
   if (right == CROSSED) {
     // One hand lies under the other arm, the other on top of it.
@@ -302,7 +307,7 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
   let hand_p = select(palmR, palmL, left == PHONE || left == EAR); let gaze = normalize(crown - vec3f(0, 0.08, 0) - hand_p + vec3f(0, 0, 1e-3));
   if (right == EAR || left == EAR) { emit(sockets + 9u, qmul(face, frameOf(normalize(vec3f(0, 0.95, -0.3)), vec3f(select(1.0, -1.0, left == EAR), 0, 0))), hand_p, m0, size, vec3f(1)); }
   else { emit(sockets + 9u, frameOf(normalize(cross(gaze, normalize(cross(vec3f(0, 1, 0), gaze)))), gaze), hand_p + gaze * 0.015, m0, size, vec3f(1)); }
-  emit(sockets + 12u, face, P[HEAD], m0, size, skull);
+  emit(sockets + 12u, level(), P[HEAD], m0, size, skull);
   emit(sockets + 15u, chest, P[SPINE2] - qrot(chest, vec3f(0, 0, 0.1 * (wide - 1.0))), m0, size, vec3f(1));
   let hung = select(vec4f(palmR, P[ARM_R].z), vec4f(palmL, P[ARM_L].z), left == HANDLE && right != HANDLE); let lag = clamp((hung.z - hung.w) * 0.7, -0.35, 0.35) + 0.03 * noise(t * 0.9);
   emit(sockets + 18u, qmul(turn(vec3f(0, 1, 0), 0.25 * (own.w - 0.5)), turn(vec3f(1, 0, 0), lag)), hung.xyz, m0, size, vec3f(1));

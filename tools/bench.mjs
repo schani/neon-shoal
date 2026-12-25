@@ -32,7 +32,7 @@ const big = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1
 const mb = (v) => `${(v / 2 ** 20).toFixed(0)} MB`;
 const report = { options: o };
 const show = (title, r) => {
-  console.log(`\n== ${title}: GPU ${f(r.gpu)} ms (crowd: compute ×${r.crowd.compute.toFixed(1)}, render ×${r.crowd.render.toFixed(1)}, ${r.crowd.wait.toFixed(1)} ms wait a pass) | CPU p50 ${f(r.cpu.p50)} p95 ${f(r.cpu.p95)} max ${f(r.cpu.max)} ms${r.triangles ? ` | ${big(r.triangles)} triangles, ${Math.round(r.draws)} draws` : ''} | ${(r.uploaded / 1024).toFixed(0)} KB up${r.pipelines.length ? ` | COMPILED: ${r.pipelines.join(', ')}` : ''}`);
+  console.log(`\n== ${title}: GPU ${f(r.gpu)} ms (crowd: compute ×${r.crowd.compute.toFixed(1)}, render ×${r.crowd.render.toFixed(1)}, ${r.crowd.wait.toFixed(1)} ms wait a pass) | CPU (crowd ×${r.crowd.cpu.toFixed(1)}) p50 ${f(r.cpu.p50)} p95 ${f(r.cpu.p95)} max ${f(r.cpu.max)} ms${r.triangles ? ` | ${big(r.triangles)} triangles, ${Math.round(r.draws)} draws` : ''} | ${(r.uploaded / 1024).toFixed(0)} KB up${r.pipelines.length ? ` | COMPILED: ${r.pipelines.join(', ')}` : ''}`);
   const counted = new Map((r.triangles ? r.counted ?? [] : []).map((p) => [p.name, p]));
   for (const p of r.passes.slice(0, Number(o.passes))) console.log(`   ${f(p.ms)} ms  ×${p.times.toFixed(1).padEnd(5)} ${p.name.slice(0, 70).padEnd(70)} ${counted.has(p.name) ? `${big(counted.get(p.name).triangles)} tri ${Math.round(counted.get(p.name).draws)} draws` : ''}`);
   console.log('   cpu:', Object.entries(r.systems).filter(([, v]) => v > 0.05).slice(0, 14).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '));

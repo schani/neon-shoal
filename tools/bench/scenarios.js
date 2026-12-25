@@ -10,7 +10,9 @@
   const VIEWS = {
     aerial300: { orbit: '0.9,0.5,300' },
     aerial190: { orbit: '0.9,0.42,190' },
+    aerial130: { orbit: '0.9,0.42,130' },
     orbit60: { orbit: '2.2,0.35,60,10,10,-10' },
+    orbit46: { orbit: '0.9,0.42,46' },
     roof: { orbit: '-0.6,0.16,26,4,30,4' },
     street: { walk: '-54.2,1.7,-9.4,-2.214,0.05' },
     lane: { walk: '7.4,1.7,-48.2,-2.214,0.05' },
@@ -143,7 +145,7 @@
     return Object.fromEntries([...names].map((k) => [k, at(frames.map((f) => f.systems[k] ?? 0), 0.5)]).sort((a, b) => b[1] - a[1]));
   };
   const summary = (frames) => {
-    const crowd = Object.fromEntries(['compute', 'render', 'wait'].map((k) => [k, mean(frames.map((f) => f.crowd[k]))]));
+    const crowd = Object.fromEntries(['compute', 'render', 'wait', 'cpu'].map((k) => [k, mean(frames.map((f) => f.crowd[k]))]));
     const passes = byPass(frames, crowd);
     return {
       crowd,

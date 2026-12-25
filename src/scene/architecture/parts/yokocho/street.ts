@@ -1,4 +1,4 @@
-import { Mat, type MeshWriter, signSlot, type SignTag } from '../../../../engine';
+import { Mat, type MeshWriter, type SignTag } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import {
   at,
@@ -25,6 +25,7 @@ import {
   sheltered,
   showsRoom,
   signBody,
+  newSign,
   signSeed,
   standpipe,
   steps,
@@ -316,7 +317,7 @@ const FRONTS: Record<Trade, Draw> = {
     if (win) glazing(w, win, h.z - REVEAL, { frame: 0x7d827f, seed: h.s(30), mat: Mat.glassFrosted, wear: 0.9 });
     const m = win ? (win.x0 + win.x1) / 2 : (h.x0 + h.x1) / 2;
     if (h.x1 - h.x0 > 1.4) w.prop('meter_electric', m + 0.1, 1.2, z).prop('meter_electric', m - 0.16, 1.2, z, { seed: r(31) }).prop('switch_box', m + 0.42, 1.1, z);
-    if (win && r(32) < 0.7) w.prop('vent_fan_box', win.x0 - 0.02, 2.3, z, { wear: 1 }).decal('grime', win.x0 - 0.35, 1.7, win.x0 + 0.3, 2.6, h.z, { seed: r(33) }).anchor('steam', win.x0, 2.3, z + 0.25, 0.3, 0xe8e2d8);
+    if (win && r(32) < 0.7) w.prop('vent_fan_box', win.x0 - 0.02, 2.3, z, { wear: 1 }).decal('grime', win.x0 - 0.35, 2.4, win.x0 + 0.3, 3.2, h.z, { seed: r(33) }).anchor('steam', win.x0, 2.3, z + 0.25, 0.3, 0xe8e2d8);
     clutter(w, c, h, o ?? null);
   },
 };
@@ -409,7 +410,7 @@ function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, lot: Lot,
 
 /** Lit box on castors at the kerb, its cable trailing indoors. */
 function standSign(w: MeshWriter, x: number, z: number, turn: number, seed: number, height: number): void {
-  const slot = signSlot('tall', seed, { tags: ['food', 'drink', 'play'], kinds: ['lightbox', 'channel', 'painted'] });
+  const slot = newSign(w, 'tall', { tags: ['food', 'drink', 'play'], kinds: ['lightbox', 'channel', 'painted'] });
   const width = Math.min(0.46, height * slot.aspect);
   at(w, x, 0, z, turn, () => {
     w.stream('core').surface(Mat.metal, 0x2c2a28, { wear: 0.8 }).box(-width / 2 - 0.03, 0.06, -0.085, width / 2 + 0.03, 0.13, 0.085, 'b');

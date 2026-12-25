@@ -26,7 +26,7 @@ export class Beasts {
   private readonly from: N = uniform(new Vector3());
   private readonly force: N = uniform(0);
 
-  constructor(renderer: WebGPURenderer, scene: Scene, gi: RadianceVolume, fog: Fog, cats: number) {
+  constructor(renderer: WebGPURenderer, scene: Scene, private readonly gi: RadianceVolume, fog: Fog, cats: number) {
     this.dog = cats;
     this.rig = new RigPool(renderer, cats + 1, 5, PAW_BONES, PAW_POSE);
     void Promise.all([loadBeasts(), peltTextures(renderer)]).then(([{ scale, shapes }, textures]) => {
@@ -90,7 +90,8 @@ export class Beasts {
       if (size < 0.05 || !view.sees(m[k]!, m[k + 1]! + 0.2, m[k + 2]!, 0.8)) return;
       const d = Math.hypot(m[k]! - eye.x, m[k + 1]! - eye.y, m[k + 2]! - eye.z);
       if (d > reach) return;
-      into.add(i, (lens * size * 0.35) / Math.max(d, 0.1));
+      const mesh = into.add(i, (lens * size * 0.35) / Math.max(d, 0.1));
+      if (d < 15) this.gi.lamps.shadows.stir(mesh, m[k]!, m[k + 1]!, m[k + 2]!, 0.5);
       if (d < 70) contact.add(m[k]!, m[k + 1]!, m[k + 2]!, m[k + 3]!, 0.13 * size, 0.3 * size, 0.6 * (1 - m[k + 17]!));
     };
     for (let i = 0; i < cats; i++) show(i, herd, 110);

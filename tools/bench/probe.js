@@ -261,8 +261,16 @@
     @fragment fn nothing(@builtin(position) p: vec4f) -> @location(0) vec4f { return textureLoad(t, vec2i(0), 0); }`;
   const LINKS = 8;
   let known = null;
+  /** The same for one of the CPU's fast cores: a million steps of four cycles, each needing the one before, at 3.6 GHz. */
+  const STEPS_ALONE = 1.1;
+  const steps = () => {
+    const start = performance.now();
+    let x = 1;
+    for (let i = 0; i < 1e6; i++) x = (Math.imul(x, 48271) + i) | 0;
+    return x === 0 ? 0 : performance.now() - start;
+  };
   /**
-   * What the others on the GPU do to us just now. `compute`, `render`: how many times longer than alone work of known size
+   * What the others on the machine do to us just now. `compute`, `render`, `cpu`: how many times longer than alone work of known size
    * takes. `wait`: milliseconds a render pass waits for its turn, whatever it draws, from a chain of passes that draw nothing.
    */
   const crowd = async () => {
@@ -296,7 +304,7 @@
       device.queue.submit([encoder.finish()]);
     });
     const wait = passes.slice(2).reduce((s, p) => s + p.ms, 0) / LINKS;
-    return { compute: passes[0].ms / ALONE, render: Math.max(1, (passes[1].ms - wait) / ALONE), wait };
+    return { compute: passes[0].ms / ALONE, render: Math.max(1, (passes[1].ms - wait) / ALONE), wait, cpu: steps() / STEPS_ALONE };
   };
 
   window.__probe = {

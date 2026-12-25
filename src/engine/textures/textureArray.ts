@@ -98,22 +98,23 @@ export class TextureArray {
 
   /** Resolves when the layer can be seen. `need`: pixels its width covers on the screen, if known. */
   load(layer: number, source: string | Tiers, need?: number): Promise<void> {
-    const { planes } = this.options;
+    const tiers = typeof source === 'string' ? { full: source } : source;
+    const options = { ...this.options, planes: tiers.planes ?? this.options.planes };
     const old = this.pictures[layer];
     if (old) this.queue.drop(old);
     const p: Picture = {
-      tiers: typeof source === 'string' ? { full: source } : source,
+      tiers,
       counted: this.counted,
       need,
       held: 0,
       due: false,
       busy: false,
       waiters: [],
-      planes,
+      planes: options.planes,
       width: () => (this.next ?? this.gpu).width,
       write: async (image, encoder) => {
         let pixels = 0;
-        for (const target of [this.gpu, this.next]) if (target) pixels += await encoder.write(target, layer, this.options.kind, image, this.options);
+        for (const target of [this.gpu, this.next]) if (target) pixels += await encoder.write(target, layer, options.kind, image, options);
         return pixels;
       },
     };
