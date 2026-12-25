@@ -106,8 +106,8 @@ export function tankWall(w: MeshWriter, c: WallCtx): void {
   if (e === 0) {
     w.push().frame(c.cx, c.wall.y0, c.cz);
     const local = c.foot.map((v, i) => v - (i % 2 ? c.cz : c.cx));
-    if (!based) w.surface(Mat.concrete, 0x6c6a64, { wear: 0.9 }).slab(local, 0.02);
-    if (!isTank(town, cell, level + 1) && town.has(cell, level + 1)) dark(w).slab(local, h - 0.01, false);
+    if (!based) w.surface(Mat.concrete, 0x6c6a64, { wear: 0.9 }).slab(c.foot, c.wall.y0 + 0.02);
+    if (!isTank(town, cell, level + 1) && town.has(cell, level + 1)) dark(w).slab(c.foot, c.wall.y0 + h - 0.01, false);
     if (isColumn(c)) columnCore(w, c, k, local, based);
     else storage(w, c, k, based);
     w.pop();
@@ -151,10 +151,10 @@ function columnCore(w: MeshWriter, c: WallCtx, k: Look, foot: ArrayLike<number>,
   const posts = shrunk(foot, 0.21);
   steel(w, k);
   for (let i = 0; i < 4; i++) column(w, posts[i * 2]!, posts[i * 2 + 1]!, 0, h);
-  const inner = shrunk(foot, 0.3);
   if (c.above > 0) {
-    grating(w).slab(inner, h);
-    w.slab(inner, h - 0.05, false);
+    const inner = shrunk(c.foot, 0.3);
+    grating(w).slab(inner, c.wall.y0 + h);
+    w.slab(inner, c.wall.y0 + h - 0.05, false);
   }
   const kind = vesselAt(c, level);
   if (kind === 'house') return;
@@ -309,7 +309,6 @@ function stair(w: MeshWriter, r: number, h: number, start: number): void {
 /** Head of a lone vessel. Frame: world axes at the middle of the roof. */
 export function tankTop(w: MeshWriter, c: RoofCtx): void {
   const full = Math.PI * 2;
-  const local = c.foot.map((v, i) => v - (i % 2 ? c.cz : c.cx));
   if (!isColumn(c)) {
     const r = tankRadius(c) - 0.72;
     w.surface(Mat.chippedPaint, storageColor(c), { wear: 0.85 });
@@ -329,8 +328,8 @@ export function tankTop(w: MeshWriter, c: RoofCtx): void {
     w.stream('core');
     return;
   }
-  grating(w).slab(local, 0.02);
-  dark(w).slab(local, -0.3, false);
+  grating(w).slab(c.foot, c.y + 0.02);
+  dark(w).slab(c.foot, c.y - 0.3, false);
   if (c.reserved) return;
   for (let e = 0; e < 4; e++) {
     const l = edgeOut(w, c.foot, e, c.y);

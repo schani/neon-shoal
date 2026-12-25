@@ -51,7 +51,8 @@ export const glitter: N = F(([xz, view, lamp, moonlit, slope, variance, pixel, l
     const beat: N = clock.fract().mul(Math.PI).sin().pow(2);
     // Together the flashes of a cell send as much light as its facets would.
     const chance: N = mean.mul(weight).mul(cell.div(unit).pow(2)).mul(grazing).div(flash.mul(0.5)).min(0.6);
-    flashes.addAssign(disc.mul(beat).mul(s.y.lessThan(chance).select(float(1), float(0))));
+    // The hash comes in steps this wide; its zeros must not flash where no facet would.
+    flashes.addAssign(disc.mul(beat).mul(s.y.add(5e-4).lessThan(chance).select(float(1), float(0))));
   }
   return light.mul(flashes.min(1).mul(flash).add(mean.mul(0.05).min(0.05))).min(200);
 });
