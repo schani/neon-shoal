@@ -136,7 +136,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, P: vec3f, N: vec3f, V: vec3f, 
       spec = spec * (1.0 - hair) + locks * (clamp(open * 0.5 + 0.5, 0.0, 1.0) * hair);
     }
     // Down and stray fibres stand out against a lamp behind them.
-    let behind = 0.4 + 2.6 * pow(clamp(-dot(V, to), 0.0, 1.0), 2.0); let down = max(max(soft - 0.1, 0.0), max(hair * 0.4, select(0.0, 0.12, skin)));
+    let behind = 0.4 + 2.6 * pow(clamp(-dot(V, to), 0.0, 1.0), 2.0); let down = max(bodyDown(soft), max(hair * 0.4, select(0.0, 0.12, skin)));
     spec += hue * (paint * 0.5 + 0.03) * (edge * behind * clamp((nr + 0.5) / 1.5, 0.0, 1.0) * down * pure);
   }
   spec *= mirror * mix(${(1 / LIFT).toFixed(4)}, 1.0, smoothstep(0.25, 0.6, max(rough, hair)));

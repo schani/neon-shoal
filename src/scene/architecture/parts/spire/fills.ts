@@ -8,10 +8,27 @@ import { cheek, louvres, roomDepth, shelf } from './solids';
 
 /** What the plan knows nothing of, in the order it turns up from floor to floor. */
 const LATER = ['shutter', 'blocks', 'panes'] as const;
+/** One opening as wide as its wall says nothing of it: every floor went its own way. */
+const LONE = ['room', 'loggia', 'shutter', 'frost', 'unit', 'blocks', 'louvre'] as const;
+/** The same where people are still at work. */
+const LONE_LATE = ['glass', 'swap', 'open', 'panes'] as const;
+
+/** Such a wall divided anew in every zone. On each floor one part differs from the rest. */
+function parted({ c, s, late }: Front, { o, x0, x1 }: Bay): Bay[] {
+  const n = modules(x0, x1, 1.4 + 1.2 * s.v[0]!);
+  const at = (i: number) => x0 + ((x1 - x0) * (i + (i % n ? 0.5 * (s.v[4]! - 0.5) : 0))) / n;
+  const all: readonly string[] = late ? LONE_LATE : LONE;
+  const now = o!.kind === 'void' ? all.indexOf('loggia') : all.indexOf(turn(c, all));
+  const odd = Math.floor(hash(c.cell * 4 + c.wall.edge, c.level, 707) * n);
+  return Array.from({ length: n }, (_, i) => ({ what: i === odd ? all[(now + 2 + (c.level % 3)) % all.length]! : (all[now] ?? 'loggia'), i, x0: at(i), x1: at(i + 1), y0: 0, y1: 0 }));
+}
 
 /** The plan's units between x0 and x1; where it leaves the wall bare, somebody has cut a window since. */
-export function units({ c, drafted }: Front, x0: number, x1: number, usual: Fill, least: number): Bay[] {
+export function units(f: Front, x0: number, x1: number, usual: Fill, least: number): Bay[] {
+  const { c, drafted } = f;
   const out: Bay[] = shown({ ...drafted, openings: drafted.openings.filter((o) => !o.z) }, x0, x1, least, (o) => fillOf(o, usual), LATER);
+  const [lone] = out;
+  if (out.length === 1 && lone!.what !== 'door' && lone!.x1 - lone!.x0 > (lone!.o?.kind === 'stack' ? 0.6 * (x1 - x0) : 3)) return parted(f, lone!);
   if (out.length || x1 - x0 < least + 0.3) return out;
   const r = (i: number) => hash(c.cell * 4 + c.wall.edge, c.level, i, 703);
   const wide = Math.max(least, Math.min(x1 - x0 - 0.2, 1 + 0.8 * r(0)));
@@ -99,9 +116,28 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
       shelf(w, x0, x1, y1, back, z, false);
       shelf(w, x0, x1, y0, back, z, true);
       infill(w, f, { what: seed < 0.6 ? 'room' : 'glass', i: i + 17, x0, y0, x1, y1 }, back);
-      w.stream('detail').surface(Mat.steel, 0x8f9496, { wear: 0.6 });
-      for (let y = Math.max(y0 + 0.12, 0.62); y < 1.12; y += 0.16) w.box(x0, y, z - 0.09, x1, y + 0.028, z - 0.062, 'lr');
-      w.stream('core');
+      const guard = (seed * 7.3) % 1;
+      const top = Math.max(y0 + 0.5, 1.08);
+      if (guard < 0.35) {
+        w.stream('detail').surface(Mat.steel, 0x8f9496, { wear: 0.6 });
+        for (let y = Math.max(y0 + 0.12, 0.62); y < 1.12; y += 0.16) w.box(x0, y, z - 0.09, x1, y + 0.028, z - 0.062, 'lr');
+        w.stream('core');
+      } else if (guard < 0.6) {
+        cast(w, k.body, k.color, seed).box(x0, y0, z - 0.14, x1, top - 0.1 + 0.2 * seed, z - 0.03, 'lrb');
+      } else if (guard < 0.78) {
+        w.surface(Mat.glassFrosted, 0x76827f, { seed, wear: 0.5 }).rect(x0 + 0.03, y0 + 0.08, x1 - 0.03, top, z - 0.07);
+        metal(w, k).box(x0, top, z - 0.1, x1, top + 0.04, z - 0.04, 'klr');
+      } else {
+        // Glazed in by whoever has it now.
+        const part = modules(x0, x1, 0.8);
+        cast(w, Mat.metal, k.metal, seed, 0.4).box(x0, y0, z - 0.12, x1, top, z - 0.06, 'klrb');
+        for (let j = 0; j < part; j++) {
+          const [a, b, q] = [x0 + ((x1 - x0) * j) / part, x0 + ((x1 - x0) * (j + 1)) / part, (seed * (11 + j * 5)) % 1];
+          if (q < 0.75) w.surface(q < 0.4 ? Mat.window : Mat.glassFrosted, 0x5a6060, { seed: q, wear: 0.6 }).rect(a, top, b, y1, z - 0.09, [0, 0, 1, 1]);
+        }
+        frames(w, k, x0, top, x1, y1, z - 0.09, part);
+        return;
+      }
       if (seed < 0.28) {
         // A roller blind, never quite level.
         const foot = y1 - (y1 - y0) * (0.25 + 1.2 * seed);

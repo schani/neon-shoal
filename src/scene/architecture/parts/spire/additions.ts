@@ -1,9 +1,10 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
+import { doorLight } from '../common/doorLights';
 import { type Piece, spanOf } from '../common/variety';
 import { wallRnd } from './design';
 import { infill } from './fills';
-import { cast, COOL, dark, metal } from './look';
+import { cast, dark, metal } from './look';
 import { type Bay, type Front, modules } from './shaft';
 import { boss, louvres } from './solids';
 
@@ -97,8 +98,7 @@ export function fit(w: MeshWriter, f: Front, o: Bay, z: number): void {
   else if (what === 'vent') w.prop(seed < 0.5 ? 'vent_fan' : 'vent_grille', m, (y0 + y1) / 2, z, { wear: 0.7, seed });
   else if (what === 'patch') boss(cast(w, Mat.concrete, 0x9a9a94, seed, 0.3), x0, y0, x1, y1, z - 0.02, z + 0.025, 0.012);
   else if (what === 'lamp') {
-    w.prop('wall_lamp_bulkhead', m, (y0 + y1) / 2, z, { glow: seed < 0.6 ? 0.8 : 0, seed });
-    if (seed < 0.3) w.light('point', m, (y0 + y1) / 2, z + 0.25, { color: COOL, power: 40 });
+    doorLight(w, f.c, m, (y0 + y1) / 2, z, seed, 40, 3);
   } else if (what === 'hatch') {
     boss(w.surface(Mat.metal, 0x6c7072, { wear: 0.8 }), x0, y0, x1, y1, z - 0.02, z + 0.05, 0.015);
     w.stream('detail').surface(Mat.steel, 0x9aa0a4, { wear: 0.5 }).box(x1 - 0.12, (y0 + y1) / 2 - 0.09, z + 0.05, x1 - 0.08, (y0 + y1) / 2 + 0.09, z + 0.08, 'k').stream('core');

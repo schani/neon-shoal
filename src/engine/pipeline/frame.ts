@@ -1,9 +1,10 @@
 import {
-  BlendMode, DepthTexture, HalfFloatType, MaterialBlending, type MRTNode, NearestFilter, PerspectiveCamera, RenderTarget, Scene, type Texture, UnsignedByteType, type WebGPURenderer,
+  BlendMode, DepthTexture, HalfFloatType, LinearFilter, MaterialBlending, type MRTNode, NearestFilter, PerspectiveCamera, RenderTarget, Scene, type Texture, UnsignedByteType, type WebGPURenderer,
 } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
 import type { Lights } from '../lights/lights';
 import type { N } from '../nodes';
+import { behind } from './behind';
 import { DepthOfFieldPass } from './depthOfField';
 import { DevelopPass } from './develop';
 import type { Exposure } from './exposure';
@@ -71,6 +72,7 @@ export class Frame {
   private readonly fogged = colorTarget('output', { nearest: true });
   private readonly air: RenderTarget;
   private readonly airPass: ScreenPass;
+  private readonly depthBehind = new DepthTexture(1, 1);
   private readonly occlusion: OcclusionPass;
   private readonly lamps: LampPass;
   private readonly temporal: TemporalPass;
@@ -91,7 +93,10 @@ export class Frame {
     const depthTexture = new DepthTexture(1, 1);
     depthTexture.name = 'Scene depth';
     this.scene = new RenderTarget(1, 1, { count: 5, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture });
-    this.scene.textures[0]!.name = 'output';
+    const picture = this.scene.textures[0]!;
+    picture.name = 'output';
+    picture.minFilter = picture.magFilter = LinearFilter;
+    this.depthBehind.name = 'Depth behind';
     const surface = this.scene.textures[1]!;
     surface.name = 'surface';
     surface.type = UnsignedByteType;
@@ -108,7 +113,7 @@ export class Frame {
     const depth: N = input(depthTexture);
     const normals: N = input(surface);
     const motion: N = input(motions);
-    const color: N = input(this.scene.textures[0]!);
+    const color: N = input(picture);
     this.occlusion = new OcclusionPass(depth, normals);
     this.lamps = new LampPass({ depth, surface: normals, paint: input(paint), matter: input(matter) }, input(this.occlusion.target.texture), ctx.lamps);
     this.airPass = new ScreenPass('Air', this.airNode(color, depth, ctx.fog));
@@ -142,6 +147,8 @@ export class Frame {
       this.scene.setSize(w, h);
       this.fogged.setSize(w, h);
       this.air.setSize(w, h);
+      Object.assign(this.depthBehind.image, { width: w, height: h });
+      this.depthBehind.needsUpdate = true;
       const { renderer } = this.ctx;
       for (const t of [this.scene, this.fogged, this.air]) renderer.initRenderTarget(t);
       // three.js clears the depth of a new target on its first use, which would be after the opaque pass filled it.
@@ -214,6 +221,7 @@ export class Frame {
     this.occluded = true;
     this.lamps.render(renderer, camera);
     this.airPass.render(renderer, this.fogged, camera);
+    this.leaveBehind();
     restore = this.transparent();
     renderer.render(scene, camera);
     restore();
@@ -251,6 +259,7 @@ export class Frame {
   dispose(): void {
     for (const p of [this.occlusion, this.lamps, this.airPass, this.temporal, this.reflections, this.dof, this.blur, this.glare, this.local, this.develop, this.scene, this.fogged, this.air]) p.dispose();
     this.scene.depthTexture?.dispose();
+    this.depthBehind.dispose();
   }
 
   /** Set the renderer up for opaque materials, which take occlusion and reflections from the previous frame. Returns the way back. */
@@ -267,6 +276,16 @@ export class Frame {
       renderer.setMRT(null);
       renderer.setRenderTarget(null);
     };
+  }
+
+  /** Give transparent materials the picture and the depth so far. The picture without fog has served, so its texture is free. */
+  private leaveBehind(): void {
+    const { renderer } = this.ctx;
+    const picture = this.scene.textures[0]!;
+    renderer.copyTextureToTexture(this.fogged.texture, picture);
+    renderer.copyTextureToTexture(this.scene.depthTexture!, this.depthBehind);
+    behind.picture.value = picture;
+    behind.depth.value = this.depthBehind;
   }
 
   private transparent(): () => void {

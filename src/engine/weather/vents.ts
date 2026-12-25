@@ -11,7 +11,7 @@ const F = Fn as N;
 const MAX = 9000;
 
 /** Puffs per source, by kind. */
-const PUFFS: Record<Vent['kind'], number> = { steam: 9, mist: 5, smoke: 11, flame: 4, sparks: 9, spores: 10 };
+const PUFFS: Record<Vent['kind'], number> = { steam: 14, mist: 6, smoke: 11, flame: 4, sparks: 9, spores: 10 };
 const ID: Record<Vent['kind'], number> = { steam: 0, smoke: 1, flame: 2, sparks: 3, spores: 4, mist: 5 };
 
 /** Steam, smoke, fire, embers and spores from fixed places. Every puff loops on its own clock in the vertex shader. */
@@ -52,6 +52,7 @@ export class Vents {
     const vLight: N = varying(vec3(0));
     const vTint: N = varying(look.xyz);
     const vClose: N = varying(float(0));
+    const vWide: N = varying(float(0));
     m.vertexNode = F(() => {
       const kind: N = look.w.floor().mul(thin.oneMinus()).toVar();
       const seed: N = look.w.fract().toVar();
@@ -68,7 +69,7 @@ export class Vents {
       const swing: N = G.time.mul(pick(0.5, 0.3, 2, 3, 0.35)).add(turn.mul(3));
       const p: N = place.xyz.add(vec3(turn.cos().mul(wander).add(swing.sin().mul(wander).mul(0.3)), rise, turn.sin().mul(wander).add(swing.cos().mul(wander).mul(0.3))).mul(size)).toVar();
       p.xz.addAssign(G.wind.mul(pick(a2.mul(thin.mul(1.6).add(0.75)), a2.mul(4.2).add(age.mul(0.6)), 0, age.mul(0.6), 0)));
-      const w: N = pick(age.sqrt().mul(1.75).add(0.3), age.sqrt().mul(2.8).add(0.5), age.mul(-0.35).add(0.95), 0.055, seed.mul(0.05).add(0.05)).mul(size).toVar();
+      const w: N = pick(age.pow(0.85).mul(1.7).add(0.14), age.sqrt().mul(2.8).add(0.5), age.mul(-0.35).add(0.95), 0.055, seed.mul(0.05).add(0.05)).mul(size).toVar();
       const tall: N = is(2).select(age.mul(0.5).add(1.5), is(3).select(float(2.2), float(1)));
       const c: N = uv().sub(0.5).toVar();
       const spin: N = turn.add(age.mul(0.9)).mul(is(2).or(is(3)).select(float(0), float(1))).toVar();
@@ -76,7 +77,8 @@ export class Vents {
       const view: N = cameraViewMatrix.mul(vec4(p, 1)).xyz.toVar();
       const far: N = view.z.negate().toVar();
       vAge.assign(age);
-      vClose.assign(smoothstep(0.4, 2.5, far).mul(smoothstep(0.003, 0.01, w.div(far.max(0.1)))).mul(exp(far.mul(G.fogDensity).mul(-0.7))));
+      vWide.assign(w);
+      vClose.assign(smoothstep(0.4, 2.5, far).mul(smoothstep(0.003, 0.01, size.div(far.max(0.1)))).mul(exp(far.mul(G.fogDensity).mul(-0.7))));
       // Lit corner by corner, so a puff beside a lamp is bright on one side.
       const corner: N = p.add(cameraWorldMatrix.mul(vec4(q, 0, 0)).xyz.mul(0.7)).toVar();
       const lamps: N = vec3(0).toVar();
@@ -96,7 +98,8 @@ export class Vents {
       const thick: N = r.oneMinus().add(n.r.sub(0.5).mul(1.5)).add(curl.r.sub(0.5).mul(0.85)).add(curl.b.sub(0.5).mul(0.4)).toVar();
       const body: N = smoothstep(0, 0.95, thick).mul(smoothstep(1, 0.35, r)).toVar();
       const shade: N = mix(float(1.3), float(0.6), body);
-      const steam: N = body.mul(smoothstep(0, 0.32, age)).mul(age.oneMinus().pow(1.2)).mul(G.night.mul(0.24).add(0.26)).mul(mix(float(1), smoothstep(0.42, 0.72, curl.r).mul(0.6), vThin));
+      // Dense at the spout; the same water fills more and more air, and dry air by day takes it sooner.
+      const steam: N = body.mul(smoothstep(0, 0.04, age)).mul(age.oneMinus().pow(mix(float(3), float(1.4), G.night))).div(age.mul(7).add(1)).mul(G.night.mul(0.34).add(0.2)).mul(mix(float(1), smoothstep(0.42, 0.72, curl.r).mul(0.9), vThin));
       const smoke: N = body.mul(smoothstep(0, 0.08, age)).mul(age.oneMinus()).mul(0.62);
 
       const lick: N = tile(noise, vec2(uv().x.mul(0.09).add(vSeed.mul(5)), uv().y.mul(0.1).sub(G.time.mul(0.16)))).r.sub(0.5);
@@ -113,7 +116,7 @@ export class Vents {
         vec4(vLight.mul(mix(vec3(0.9), vTint, 0.35)).mul(shade).mul(steam), steam),
         is(1).select(vec4(vLight.mul(vec3(0.075, 0.07, 0.08)).mul(shade).mul(smoke), smoke), is(2).select(vec4(fire, tongue.mul(0.25)), is(3).select(vec4(ember, 0), vec4(spore, 0)))),
       );
-      return out.mul(vClose).mul(is(0).or(is(1)).select(depthFade(0.7), float(1)));
+      return out.mul(vClose).mul(is(0).or(is(1)).select(depthFade(vWide.mul(0.45).min(0.7)), float(1)));
     })();
     this.mesh = new Mesh(g, m);
     this.mesh.name = 'vents';

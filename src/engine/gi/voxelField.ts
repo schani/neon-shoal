@@ -65,7 +65,6 @@ export class VoxelField {
     this.lastKeys.set(this.keys);
     this.upload(this.surface, solids, 4, this.bytes, (b, at, row) => this.packSurface(b, at, row));
     this.upload(this.emission, lights, 8, this.halves, (b, at, row) => this.packEmission(emitters, b, at, row));
-    if (solids.length) this.occupied.needsUpdate = true;
     return { changed: [...new Set([...solids, ...lights])], solids };
   }
 
@@ -126,8 +125,11 @@ export class VoxelField {
         for (let k = 0; k < BRICK * 4; k++) this.bytes[d + k] = this.voxels[s + k]!;
         for (let k = 3; k < BRICK * 4; k += 4) any |= this.voxels[s + k]!;
       }
-    this.solid[b] = any ? 1 : 0;
-    this.occupied.array[b] = any ? 1 : 0;
+    const solid = any ? 1 : 0;
+    if (this.solid[b] === solid) return;
+    this.solid[b] = this.occupied.array[b] = solid;
+    this.occupied.addUpdateRange(b, 1);
+    this.occupied.needsUpdate = true;
   }
 
   private packEmission(emitters: readonly Emitter[], b: number, at: number, row: number): void {
