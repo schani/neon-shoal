@@ -186,7 +186,10 @@ export class Backdrop {
         const clear: N = cloud.a.oneMinus().toVar();
         const air: N = smoothstep(0, 0.22, dir.y).mul(SKY.haze.mul(-0.6).add(1));
         const beyond: N = megastructure(dir, pixel).mul(air).mul(clear).toVar();
-        beyond.addAssign(stars(noise, dir, pixel).mul(SKY.stars).mul(air).mul(clear.pow(4)).mul(smoothstep(0.3, 0.02, G.rain)));
+        const starry: N = SKY.stars.mul(air).mul(clear.pow(4)).mul(smoothstep(0.3, 0.02, G.rain)).toVar();
+        If(starry.greaterThan(0.004), () => {
+          beyond.addAssign(stars(noise, dir, pixel).mul(starry));
+        });
         const sunCos: N = dir.dot(SKY.sunPos).toVar();
         const sunArc: N = sunCos.clamp(-1, 1).oneMinus().mul(2).sqrt().toVar();
         // Shafts through the gaps: how open the deck is on the way from here to the sun.
