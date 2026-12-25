@@ -1,5 +1,5 @@
 import { Vector3 } from 'three/webgpu';
-import { type Anchor as StreetAnchor, type Engine, G, HELM, linear, type Model, type Vehicle } from '../../engine';
+import { type Anchor as StreetAnchor, type Engine, G, HELM, linear, type Model, type Vehicle, type Waterline } from '../../engine';
 import { hash, Rng, type Town } from '../../model';
 import type { Anchor } from '../formations/anchors';
 import { call, type Course, type Passage } from './ferry';
@@ -53,12 +53,12 @@ interface Caller {
 }
 
 /** Metres; `room` is open water needed, in texels of the chart; `quick` how fast the hull follows the sea. */
-const HULLS: Record<Hull, { half: number; beam: number; cruise: number; room: number; quick: number }> = {
-  sampan: { half: 3.6, beam: 0.9, cruise: 1.8, room: 1, quick: 4.5 },
-  tug: { half: 6.8, beam: 2.3, cruise: 3.4, room: 2, quick: 2.6 },
-  waterTaxi: { half: 4.4, beam: 1.2, cruise: 5.2, room: 1, quick: 3.8 },
-  ferry: { half: 12.6, beam: 3.6, cruise: 4.2, room: 3, quick: 1.5 },
-  barge: { half: 14.6, beam: 4.4, cruise: 2.4, room: 3, quick: 1.1 },
+const HULLS: Record<Hull, { half: number; beam: number; cruise: number; room: number; quick: number; line: Waterline }> = {
+  sampan: { half: 3.6, beam: 0.9, cruise: 1.8, room: 1, quick: 4.5, line: { bow: 2.93, stern: 3.28, beam: 1.08, entry: 0.25, tail: 0.6 } },
+  tug: { half: 6.8, beam: 2.3, cruise: 3.4, room: 2, quick: 2.6, line: { bow: 6.7, stern: 6.6, beam: 2.57, entry: 0.5, tail: 0.9 } },
+  waterTaxi: { half: 4.4, beam: 1.2, cruise: 5.2, room: 1, quick: 3.8, line: { bow: 4.25, stern: 4.44, beam: 1.42, entry: 0.36, tail: 0.8 } },
+  ferry: { half: 12.6, beam: 3.6, cruise: 4.2, room: 3, quick: 1.5, line: { bow: 12.87, stern: 12.86, beam: 4.25, entry: 0.27, tail: 0.4 } },
+  barge: { half: 14.6, beam: 4.4, cruise: 2.4, room: 3, quick: 1.1, line: { bow: 14.3, stern: 14.7, beam: 4.86, entry: 0.02, tail: 1 } },
 };
 /** Hull paint and second colour: ship's red, harbour green, company blue, bitumen. */
 const PAINTS: readonly (readonly [number, number])[] = [[0x5a1f18, 0x8c8676], [0x1f3a30, 0x9a9078], [0x1c2f40, 0x8a8a80], [0x1b1d1e, 0x6d3a22], [0x4a4438, 0x2f4a48]];
@@ -203,7 +203,7 @@ export class Boats {
     this.crew.length = 0;
     for (const list of [this.moving, this.moored, this.callers.map((c) => c.boat)])
       for (const b of list) {
-        const { half, beam, quick } = HULLS[b.hull];
+        const { half, beam, quick, line } = HULLS[b.hull];
         b.craft.presence = Math.max(0, Math.min(1, b.craft.presence + dt * (b.gone ? -0.7 : 0.7)));
         const [s, c] = [Math.sin(b.yaw), Math.cos(b.yaw)];
         const at = (along: number, across: number) => water.heightAt(b.x + s * along + c * across, b.z + c * along - s * across);
@@ -214,6 +214,7 @@ export class Boats {
         const roll = b.roll.update(Math.atan2(left - right, beam * 2) * 0.7 + b.turn * 0.12, dt, quick, 0.3);
         // Tied up, it sways on its lines.
         const sway = b.route || b.speed > 0.1 ? 0 : Math.sin(G.time.value * 0.45 + b.craft.seed * 30) * 0.12;
+        water.plough(line, b.x, y, b.z, b.yaw, b.speed, b.s, b.craft.presence);
         attitude(b.craft.matrix, b.x + c * sway, y, b.z - s * sway, b.yaw + sway * 0.18, pitch, roll);
         if (b.helm) {
           const { x, y: at, z } = this.spot.set(0, HELM.y, HELM.z).applyMatrix4(b.craft.matrix);
@@ -294,10 +295,9 @@ export class Boats {
     b.wake = 0;
     const power = Math.min(0.6, 0.05 + b.speed * 0.045 + beam * 0.05);
     const [s, c] = [Math.sin(b.yaw), Math.cos(b.yaw)];
-    const { water, weather } = this.engine;
+    const { water } = this.engine;
     // Bow wave to both sides, and the screw's wash.
     for (const side of [-1, 1]) water.splash(b.x + s * half * 0.75 + c * beam * side * 0.85, b.z + c * half * 0.75 - s * beam * side * 0.85, power * 0.6);
     water.splash(b.x - s * half * 1.05, b.z - c * half * 1.05, power);
-    if (b.hull === 'waterTaxi' && b.speed > 4 && this.rng.chance(0.25)) weather.burst('spray', b.x + s * half * 0.7, 0.25, b.z + c * half * 0.7, 0xcfe8ff);
   }
 }

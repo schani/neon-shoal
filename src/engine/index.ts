@@ -7,6 +7,7 @@ export * from './globals';
 export * from './materials/signage/signs';
 export * from './nodes';
 export * from './pipeline/pipeline';
+export type { Waterline } from './water/bowWaves';
 export * from './weather/weather';
 export type { Loose, Vec } from './weather/debris';
 export * from './fog/fog';
