@@ -18,6 +18,8 @@ export class DepthGrid {
   readonly lens = new Vector3();
   private readonly wasNode: N = uniform(this.was);
   private readonly lensNode: N = uniform(this.lens);
+  /** The same for the picture itself, between two of them. */
+  private readonly mainLens: N = uniform(new Vector3());
   private readonly cells: StorageBufferAttribute;
   private readonly kernel: N;
   private readonly eye = new Vector3();
@@ -32,7 +34,16 @@ export class DepthGrid {
 
   /** Shader: whether a sphere is hidden from this view. */
   hides(centre: N, radius: N): N {
-    return (hiddenNode as N)(this.wasNode, this.lensNode, centre, radius, storage(this.cells, 'float', WIDE * HIGH).toReadOnly());
+    return this.test(this.lensNode, centre, radius);
+  }
+
+  /** Shader: whether a sphere was hidden in the last picture. For what runs before the next one is begun. */
+  hid(centre: N, radius: N): N {
+    return this.test(this.mainLens, centre, radius);
+  }
+
+  private test(lens: N, centre: N, radius: N): N {
+    return (hiddenNode as N)(this.wasNode, lens, centre, radius, storage(this.cells, 'float', WIDE * HIGH).toReadOnly());
   }
 
   /** Something in the picture is gone: what it hid shows at once. */
@@ -49,6 +60,7 @@ export class DepthGrid {
     // What stands a metre away moves this many cells across the picture.
     const moved = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(this.eye) * WIDE * 0.5 * elements[0]!;
     this.lens.z = 1 + Math.min(4, moved);
+    this.mainLens.value.copy(this.lens);
     this.eye.copy(eye);
     this.was.copy(V.prevViewProj.value);
     if (known) renderer.compute(this.kernel);

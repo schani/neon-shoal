@@ -223,7 +223,8 @@ export class ReflectionPass {
     const wide: N = smoothstep(0.05, 0.4, g.b).toVar();
     const n: N = V.view.mul(vec4(octDecode(g), 0)).xyz.toVar();
     const along: N = normalize(n.xy.mul(vec2(1, -1)).add(vec2(0, 1e-4))).toVar();
-    const grazing: N = n.z.abs().max(0.12).toVar();
+    // How much shorter than long a streak is.
+    const grazing: N = n.z.abs().max(0.12).mul(0.7).toVar();
     const long: N = V.size.y.mul(0.011).mul(wide).add(1).toVar();
     const turn: N = noiseAt(pixel).x.sub(0.5).toVar();
     for (let i = 0; i < TAPS; i++) {
