@@ -1,4 +1,4 @@
-import type { DecalKind, DecalOptions, MeshWriter } from '../../../engine';
+import type { MeshWriter } from '../../../engine';
 
 export type V3 = readonly [number, number, number];
 
@@ -102,10 +102,4 @@ export function drape(w: MeshWriter, [a, b, c, d]: readonly [V3, V3, V3, V3], sa
         }
       }
   }
-}
-
-/** Mark on level ground, centred on (x, z), its top towards −z. */
-export function mark(w: MeshWriter, kind: DecalKind, x: number, z: number, sx: number, sz: number, y = 0, opt: DecalOptions = {}): void {
-  w.push().translate(x, y, z).rotate('x', -Math.PI / 2);
-  w.decal(kind, -sx / 2, -sz / 2, sx / 2, sz / 2, 0, opt).pop();
 }

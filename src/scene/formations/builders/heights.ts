@@ -2,8 +2,9 @@ import { Mat, screenSeed } from '../../../engine';
 import { FLOOR_H, levelBase, levelTop, roomSwatch } from '../../../model';
 import { edgeOut } from '../../architecture/parts/common/frames';
 import { downlight, HALOGEN, LED, nits, SODIUM } from '../../architecture/parts/common/lamps';
+import { floorDecal } from '../../architecture/parts/common/rooftop';
 import { cabin, floodlight } from '../kit/cabin';
-import { bar, lathe, mark, type V3 } from '../kit/shapes';
+import { bar, lathe, type V3 } from '../kit/shapes';
 import { drum, gallery, latticeMast, OBSTRUCTION, obstructionLight, panels, stay } from '../kit/steel';
 import { corners, openPoints, Region } from '../region';
 import type { Builder, Stage } from '../stage';
@@ -84,7 +85,7 @@ export const crown: Builder = (s) => {
   const back = p + 1.5;
   floodlight(s, -back * 0.75, 0, back * 0.75, 2.36, 1.02, SODIUM, 5200, 0.5);
   floodlight(s, back * 0.8, 0, -back * 0.65, -0.86, 1.12, SODIUM, 3600, 0.46);
-  mark(w, 'puddle', 0, 0.4, 3.4, 2.6, 0.01, { seed });
+  floorDecal(w, 'puddle', 0, 0.4, 3.4, 2.6, 0.01, { seed });
   w.frame(0, 0, 0);
 };
 
@@ -145,7 +146,7 @@ export const relay: Builder = (s) => {
     w.prop('chair_plastic', -room * 0.3, 0, room * 0.75, { yaw: 2.6, wear: 0.8 });
   }
   floodlight(s, room * 0.75, 0, room * 0.75, -2.36, 0.85, HALOGEN, 1500, 0.6);
-  mark(w, 'puddle', 0.8, 0.9, 2.2, 1.8, 0.01, { seed });
+  floorDecal(w, 'puddle', 0.8, 0.9, 2.2, 1.8, 0.01, { seed });
   w.frame(0, 0, 0);
 };
 
@@ -225,24 +226,24 @@ export const skyport: Builder = (s) => {
       const a = ((i + 0.5) / parts) * Math.PI * 2;
       const len = 2 * d * Math.tan(Math.PI / parts) + 0.02;
       w.push().translate(Math.cos(a) * d, lift, Math.sin(a) * d).rotate('y', -a);
-      mark(w, 'line', 0, 0, wide, len, 0, { tint, seed: (seed + i * 0.13) % 1, opacity: 0.85 });
+      floorDecal(w, 'line', 0, 0, wide, len, 0, { tint, seed: (seed + i * 0.13) % 1, opacity: 0.85 });
       w.pop();
     }
   };
   arc(r * 0.68, 0.22, YELLOW, 26);
   const u = r * 0.34;
-  for (const e of [-1, 1]) mark(w, 'line', 0, e * u * 0.72, u * 2, 0.24, lift, { tint: WHITE, seed: seed + e * 0.1, opacity: 0.9 });
-  mark(w, 'line', 0, 0, 0.24, u * 1.44, lift, { tint: WHITE, seed, opacity: 0.9 });
+  for (const e of [-1, 1]) floorDecal(w, 'line', 0, e * u * 0.72, u * 2, 0.24, lift, { tint: WHITE, seed: seed + e * 0.1, opacity: 0.9 });
+  floorDecal(w, 'line', 0, 0, 0.24, u * 1.44, lift, { tint: WHITE, seed, opacity: 0.9 });
   for (let k = 0; k < n; k++) {
     const [px, pz] = [Math.cos(((k + 1) / n) * 6.28319) * (r - 0.16), Math.sin(((k + 1) / n) * 6.28319) * (r - 0.16)];
     w.push().translate(px, lift, pz).rotate('y', -((k + 1) / n) * 6.28319);
-    mark(w, 'line', 0, 0, 0.13, 2 * r * Math.tan(Math.PI / n) * 0.96, 0, { tint: WHITE, seed: k / n, opacity: 0.85 });
+    floorDecal(w, 'line', 0, 0, 0.13, 2 * r * Math.tan(Math.PI / n) * 0.96, 0, { tint: WHITE, seed: k / n, opacity: 0.85 });
     w.pop();
   }
-  mark(w, 'oil', 0.5, -0.3, 1.5, 1.2, lift + 0.002, { seed });
-  mark(w, 'oil', -0.9, 0.8, 0.8, 0.7, lift + 0.002, { seed: 1 - seed });
-  mark(w, 'puddle', r * 0.35, r * 0.3, 2.4, 1.7, lift, { seed });
-  mark(w, 'crack', -r * 0.4, -r * 0.3, 1.8, 1.4, lift, { seed });
+  floorDecal(w, 'oil', 0.5, -0.3, 1.5, 1.2, lift + 0.002, { seed });
+  floorDecal(w, 'oil', -0.9, 0.8, 0.8, 0.7, lift + 0.002, { seed: 1 - seed });
+  floorDecal(w, 'puddle', r * 0.35, r * 0.3, 2.4, 1.7, lift, { seed });
+  floorDecal(w, 'crack', -r * 0.4, -r * 0.3, 1.8, 1.4, lift, { seed });
 
   // Green edge lights, one or two dead.
   s.beat(0.3, x, y + lift, z);

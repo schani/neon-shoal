@@ -2,10 +2,11 @@ import { Mat, type PropName } from '../../../engine';
 import { DECK_Y, levelTop } from '../../../model';
 import { centreFrame, edgeIn } from '../../architecture/parts/common/frames';
 import { bulb, downlight, SODIUM, TUNGSTEN } from '../../architecture/parts/common/lamps';
+import { floorDecal } from '../../architecture/parts/common/rooftop';
 import { block } from '../../architecture/parts/common/shapes';
 import { bank, Beds, curve, Ground, type Pond, POND_LEVEL, type Track } from '../kit/garden';
 import { paperWall, stoneLantern } from '../kit/lamps';
-import { flagstone, lathe, mark } from '../kit/shapes';
+import { flagstone, lathe } from '../kit/shapes';
 import { corners, openPoints, Region } from '../region';
 import type { Builder, Stage } from '../stage';
 
@@ -347,7 +348,7 @@ export const commons: Builder = (s) => {
     s.beat(0.5, ...w.point(l * 0.5, 0, 0));
     w.prop('vending_machine', l * 0.5, 0, WALL + 0.42, { glow: 1, seed, wear: 0.6 }).prop('trash_can', l * 0.5 + 0.95, 0, WALL + 0.4, { wear: 0.8 });
     w.light('rect', l * 0.5, 1.15, WALL + 0.82, { color: 0xe4efff, power: 420, w: 0.85, h: 1.2, shadow: 0.8 });
-    mark(w, 'puddle', l * 0.5, 0.8, 1.6, 1, 0, { seed });
+    floorDecal(w, 'puddle', l * 0.5, 0.8, 1.6, 1, 0, { seed });
     w.frame(0, 0, 0);
   }
 
