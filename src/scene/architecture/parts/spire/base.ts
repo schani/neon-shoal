@@ -3,7 +3,7 @@ import { entrance } from './form';
 import { body, COOL, dark, lit, metal, stone } from './look';
 import type { Front } from './shaft';
 import { glazing, modules } from './shaft';
-import { bar, belt, cheek, louvres, pier, pierced, pierWidth, rib, shelf, washed } from './solids';
+import { bar, belt, cheek, louvres, pier, pierced, pierWidth, rib, roomDepth, shelf, washed } from './solids';
 
 type Kind = 'hall' | 'dock' | 'service' | 'glass' | 'blank';
 
@@ -75,7 +75,7 @@ const hall: Fill = (w, f, x0, x1, y1, z, upper) => {
   const tall = t.floors >= 5;
   const seed = c.crnd(430);
   const [y0, full] = [upper ? -h : 0, tall ? h * 2 - 0.85 : y1];
-  const depth = hallDepth(f, -z);
+  const depth = roomDepth(c, -z);
   const back = z - depth;
   const wide = x1 - x0;
   // 0: the far wall shines, 1 and 2: one of the sides.
@@ -138,17 +138,6 @@ const hall: Fill = (w, f, x0, x1, y1, z, upper) => {
   const [cy, tallness] = [full / 2, full * 0.9];
   w.light('rect', m, cy, z + 0.12, { color, power: 2400 * power * power, w: wide * 0.9, h: tallness, shadow: 0.7 });
 };
-
-/** Room behind the wall, up to a hand's breadth from the recess on the far side of the building. */
-function hallDepth(f: Front, front: number): number {
-  const { c } = f;
-  let least = 9;
-  for (let i = 0; i < 4; i++) {
-    if (i === c.leftCorner || i === c.rightCorner) continue;
-    least = Math.min(least, (c.wall.lx - c.foot[i * 2]!) * c.wall.nx + (c.wall.lz - c.foot[i * 2 + 1]!) * c.wall.nz);
-  }
-  return Math.max(0.8, Math.min(3, least - front - 1.35));
-}
 
 /** Loading bay: roller door in a steel frame, buffers, scraped concrete. */
 const dock: Fill = (w, f, x0, x1, y1, z, upper) => {

@@ -1,4 +1,5 @@
 import type { MatId, MeshWriter } from '../../../../engine';
+import type { WallCtx } from '../../context';
 import { type End, type Panel, rail, skin, sweep, type SweepOptions } from './outline';
 
 type V3 = readonly [number, number, number];
@@ -126,17 +127,12 @@ export function washed(w: MeshWriter, mat: MatId, color: number, nu: number, nv:
     }
 }
 
-/** Diagonal member between two points of the wall plane, `half` its half width. */
-export function beam(w: MeshWriter, xa: number, ya: number, xb: number, yb: number, z0: number, z1: number, back = false, half = 0.13): void {
-  const l = Math.hypot(xb - xa, yb - ya);
-  const nx = (-(yb - ya) / l) * half;
-  const ny = ((xb - xa) / l) * half;
-  const a = [xa - nx, ya - ny] as const;
-  const b = [xb - nx, yb - ny] as const;
-  const c = [xb + nx, yb + ny] as const;
-  const d = [xa + nx, ya + ny] as const;
-  w.quad([...a, z1], [...b, z1], [...c, z1], [...d, z1]);
-  w.quad([...a, z0], [...b, z0], [...b, z1], [...a, z1]);
-  w.quad([...d, z1], [...c, z1], [...c, z0], [...d, z0]);
-  if (back) w.quad([...b, z0], [...a, z0], [...d, z0], [...c, z0]);
+/** How deep a room behind the wall may be when its glass or gate stands `front` behind the outline: it stops short of the recess on the far side. */
+export function roomDepth(c: WallCtx, front: number): number {
+  let least = 9;
+  for (let i = 0; i < 4; i++) {
+    if (i === c.leftCorner || i === c.rightCorner) continue;
+    least = Math.min(least, (c.wall.lx - c.foot[i * 2]!) * c.wall.nx + (c.wall.lz - c.foot[i * 2 + 1]!) * c.wall.nz);
+  }
+  return Math.max(0.8, Math.min(3, least - front - 1.35));
 }
