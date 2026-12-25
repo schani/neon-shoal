@@ -52,7 +52,7 @@ Of 345 techniques: **206 yes, 52 partly, 87 no**.
 | Shadow Maps | yes | [shadows.ts](../src/engine/pipeline/shadows.ts), [lampShadows.ts](../src/engine/lights/lampShadows.ts) | Sun or moon, and the most important lamps |
 | Cascaded Shadow Maps (CSM) | partly | [shadows.ts](../src/engine/pipeline/shadows.ts) | Whole-city map plus focus map, not split by distance |
 | Cascade Blending | no | [shadows.ts](../src/engine/pipeline/shadows.ts) | Hard switch at the edge of the focus map |
-| Virtual Shadow Maps | no |  | WebGPU has no sparse textures |
+| Virtual Shadow Maps | no |  | Two cached maps cover the town |
 | PCF Soft Shadows<br>PCSS (Percentage-Closer Soft Shadows) | yes | [shadows.ts](../src/engine/pipeline/shadows.ts), [lamps.wgsl.ts](../src/engine/lights/lamps.wgsl.ts) |  |
 | Contact Shadows<br>Screen-Space Shadows | yes | [occlusion.ts](../src/engine/pipeline/occlusion.ts), [lampPass.ts](../src/engine/pipeline/lampPass.ts) |  |
 | Distance Field Shadows | no |  | Voxels block lamps that have no map |
@@ -186,7 +186,7 @@ Of 345 techniques: **206 yes, 52 partly, 87 no**.
 | Underwater Fog | partly | [water.ts](../src/engine/water/water.ts) | Absorption seen from above; the camera never dives |
 | Refraction<br>Depth-Based Water Color | yes | [water.ts](../src/engine/water/water.ts), [pools.ts](../src/engine/holo/pools.ts) |  |
 | Foam | yes | [foam.ts](../src/engine/water/foam.ts) |  |
-| Shoreline Waves | partly | [shore.ts](../src/engine/water/shore.ts), [foam.ts](../src/engine/water/foam.ts) | Foam at quays; waves do not shoal or break |
+| Shoreline Waves | partly | [shore.ts](../src/engine/water/shore.ts), [foam.ts](../src/engine/water/foam.ts) | Calmer near quays, foam against them; nothing breaks |
 | Flow Maps | partly | [pools.ts](../src/engine/holo/pools.ts) | One flow direction per pool, no map |
 | Water Reflections | yes | [reflection.ts](../src/engine/water/reflection.ts) |  |
 | Wet Surfaces | yes | [textured.ts](../src/engine/materials/wgsl/textured.ts) |  |
@@ -361,10 +361,10 @@ Of 345 techniques: **206 yes, 52 partly, 87 no**.
 Most gain first, judged from the code.
 
 1. **Occlusion culling of rooms.** [pick.wgsl.ts](../src/engine/scene-gpu/pick.wgsl.ts) draws what stands behind other houses. A real Hi-Z pyramid would serve rooms, props and SSR.
-2. **HLOD.** From the air every distant room and prop is still drawn singly. Merge blocks beyond a few hundred metres.
+2. **HLOD.** From the air every room and prop is drawn singly, many of their triangles smaller than a pixel. Merge distant blocks.
 3. **Screen-space GI and bent normals.** [occlusion.ts](../src/engine/pipeline/occlusion.ts) already walks the depth buffer; it could return bounce finer than a voxel and a direction for sky light.
 4. **Stochastic lamp sampling.** [lightGrid.ts](../src/engine/lights/lightGrid.ts) keeps 23 lamps a cell and High shades 14, so dense neon loses its weaker lamps.
-5. **Subsurface diffusion for skin.** Faces close up have a softened terminator only ([lighting.ts](../src/engine/actors/people/lighting.ts)).
+5. **Subsurface diffusion for skin.** Faces close up get a softened terminator, no scattering ([lighting.ts](../src/engine/actors/people/lighting.ts)).
 6. **Cascade blending.** [shadows.ts](../src/engine/pipeline/shadows.ts) changes sharpness in one step at the edge of the focus map. A small fix.
 7. **Second clear-coat lobe.** Lacquer in [shade.wgsl.ts](../src/engine/vehicles/shade.wgsl.ts) cannot be glossy over rough paint. A small fix.
 8. **Grass under residents.** [cityScene.ts](../src/scene/cityScene.ts) asks `Life` for footprints it does not provide. A small fix.
