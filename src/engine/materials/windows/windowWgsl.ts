@@ -51,8 +51,8 @@ fn shadeOf(n: i32, q: vec2f) -> vec2f {
     case 2: { return vec2f(length(q) - 0.11, 3.2); }
     case 3: { let v = clamp(q.y / 0.28 + 0.5, 0.0, 1.0); return vec2f(max(abs(q.y) - 0.14, abs(q.x) - mix(0.19, 0.045, sqrt(v))), 3.0 - 1.6 * v); }
     case 4: { let l = length(q * vec2f(1.0, 1.12)); return vec2f(l - 0.2, (2.4 - 5.0 * l) * (0.75 + 0.25 * step(0.3, fract(q.y / 0.036)))); }
-    case 5: { let x = abs(q.x) - 0.13; return vec2f(min(length(vec2f(x, q.y)), length(q + vec2f(0.0, 0.05))) - 0.055, 4.0); }
-    case 6: { return vec2f(max(abs(q.x) - 0.075, abs(q.y) - 0.25), 2.2 + 0.6 * sin(q.y * 95.0)); }
+    case 5: { return vec2f(max(abs(q.x) - 0.075, abs(q.y) - 0.25), 2.2 + 0.6 * sin(q.y * 95.0)); }
+    case 6: { let x = abs(q.x) - 0.13; return vec2f(min(length(vec2f(x, q.y)), length(q + vec2f(0.0, 0.05))) - 0.055, 3.2 - 12.0 * q.y); }
     case 7: { return vec2f(max(length(q) - 0.19, -q.y), 0.25 + 9.0 * smoothstep(0.035, 0.01, q.y)); }
     case 8: { return vec2f(length(q) - 0.035, 13.0); }
     default: { return vec2f((length(q * vec2f(1.0, 5.0)) - 0.27) * 0.3, 3.0 - 20.0 * q.y); }
