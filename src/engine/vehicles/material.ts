@@ -1,7 +1,7 @@
 import { CustomBlending, type ExternalTexture, FrontSide, MeshBasicNodeMaterial, type NodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type StorageBufferAttribute } from 'three/webgpu';
 import {
-  attribute, bool, cameraPosition, cameraViewMatrix, cameraWorldMatrix, float, Fn, interleavedGradientNoise, normalGeometry, normalLocal, positionGeometry, positionPrevious, positionView, positionWorld, property, screenCoordinate,
-  storage, texture, uv, vec3, vec4,
+  attribute, bool, cameraPosition, cameraViewMatrix, cameraWorldMatrix, float, Fn, interleavedGradientNoise, normalLocal, positionPrevious, positionView, positionWorld, property, screenCoordinate,
+  storage, texture, unpackSnorm2x16, unpackUnorm2x16, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
@@ -10,10 +10,11 @@ import type { SurfaceLibrary } from '../materials/library';
 import { SurfaceMaterial, surfaceVars } from '../materials/lit';
 import type { N } from '../nodes';
 import type { TextureArray } from '../textures/textureArray';
+import { FOLD } from './assets';
 import { Coat } from './coats';
 import { vehicleGlass, vehicleMask, vehicleSurface } from './shade.wgsl';
 
-/** vec4 per vehicle: rows of its matrix now and last frame, paint + presence, second paint, glow + wheels down, state, beat, lamps, corners of its lit room, size + place on the page of dirt. */
+/** vec4 per vehicle: rows of its matrix now and last frame, paint + presence, second paint, glow + wheels down, state, beat, lamps, corners of its lit room + metres a stored place of 1 stands for, size + place on the page of dirt. */
 export const ROWS = 15;
 export const Row = { now: 0, before: 3, paint: 6, paint2: 7, glow: 8, state: 9, beat: 10, lamps: 11, low: 12, high: 13, body: 14 } as const;
 /** Metres by which wheels are drawn up into their fairings. */
@@ -36,21 +37,34 @@ export interface VehicleInputs {
 class Craft {
   readonly who: N = attribute('who', 'uint');
   private readonly rows: N;
-  private readonly facts: N = attribute('facts', 'uint');
-  /** Place and normal in the craft's own frame. */
+  /** Place and normal in the craft's own frame, before and after the vertex stage. */
+  private readonly from: N;
+  private readonly normal: N;
   readonly place: N;
   readonly facing: N;
+  readonly uv: N;
   readonly worn: N;
   readonly coat: N;
   readonly id: N;
+  private readonly picture: N;
+  private readonly kind: N;
 
   constructor(table: StorageBufferAttribute, private readonly later: N) {
     this.rows = (storage(table, 'vec4') as N).toReadOnly();
-    this.place = (positionGeometry as N).toVarying('vPlace');
-    this.facing = (normalGeometry as N).toVarying('vFacing');
-    const bits = (from: number, n: number): N => this.facts.shiftRight(from).bitAnd((1 << n) - 1).toFloat().div((1 << n) - 1);
-    this.worn = vec4(bits(5, 7), bits(12, 7), bits(19, 6), bits(25, 7)).toVarying('vWorn');
-    this.coat = this.facts.bitAnd(31).toVarying('vCoat');
+    const [place, look]: N[] = [attribute('position', 'uvec2'), attribute('normal', 'uvec2')];
+    const bits = (word: N, from: number, n: number): N => word.shiftRight(from).bitAnd((1 << n) - 1);
+    const share = (word: N, from: number, n: number): N => bits(word, from, n).toFloat().div((1 << n) - 1);
+    this.from = vec3(unpackSnorm2x16(place.x) as N, (unpackSnorm2x16(place.y) as N).x).mul(this.row(Row.low, this.who).w);
+    const flat: N = vec2(bits(look.y, 0, 11).toFloat(), bits(look.y, 11, 11).toFloat()).sub(FOLD);
+    const z: N = float(FOLD).sub(flat.x.abs()).sub(flat.y.abs());
+    this.normal = vec3(flat.sub(flat.sign().mul(z.negate().max(0))), z).normalize();
+    this.picture = unpackUnorm2x16(look.x);
+    this.kind = bits(look.y, 22, 5);
+    this.place = this.from.toVarying('vPlace');
+    this.facing = this.normal.toVarying('vFacing');
+    this.uv = this.picture.toVarying('vPicture');
+    this.worn = vec4(share(look.y, 27, 5), share(place.y, 16, 5), share(place.y, 21, 5), share(place.y, 26, 6)).toVarying('vWorn');
+    this.coat = this.kind.toVarying('vCoat');
     this.id = this.who.toVarying('vCraft');
   }
 
@@ -60,12 +74,12 @@ class Craft {
 
   position(): N {
     return Fn(() => {
-      const p: N = (positionGeometry as N).toVar();
+      const p: N = this.from.toVar();
       // On rubber and metal, which carry no picture, u marks what is drawn up in flight.
-      const coat: N = this.facts.bitAnd(31);
-      const gear: N = coat.greaterThanEqual(Coat.rubber).and(coat.lessThanEqual(Coat.steel)).and((uv() as N).x.greaterThan(0.99));
+      const coat: N = this.kind;
+      const gear: N = coat.greaterThanEqual(Coat.rubber).and(coat.lessThanEqual(Coat.steel)).and(this.picture.x.greaterThan(0.99));
       p.y.addAssign(gear.select(this.row(Row.glow, this.who).w.oneMinus().mul(STOW), float(0)));
-      const n: N = normalGeometry;
+      const n: N = this.normal.toVar();
       const at = (r: number): N[] => [0, 1, 2].map((i) => this.row(r + i, this.who).toVar());
       const apply = (m: N[]): N => vec3(...(m.map((r) => r.xyz.dot(p).add(r.w)) as [N, N, N]));
       const now = at(Row.now);
@@ -97,7 +111,7 @@ export function bodyMaterial({ gi, surfaces, art, film, table, later }: VehicleI
   const [first, ...others] = [...surfaces.maps, surfaces.noise] as N[];
   const scans = [texture(first), texture(first), ...others.map((t) => texture(t))];
   const spin: N = craft.row(Row.beat).w;
-  const mask = (dither: N): N => (vehicleMask as N)(craft.coat, uv(), (uv() as N).dFdx(), (uv() as N).dFdy(), spin, G.time, dither, texture(art.map as N), texture(first));
+  const mask = (dither: N): N => (vehicleMask as N)(craft.coat, craft.uv, craft.uv.dFdx(), craft.uv.dFdy(), spin, G.time, dither, texture(art.map as N), texture(first));
   m.maskNode = bool(mask(grain()).and(craft.row(Row.paint).w.greaterThan((interleavedGradientNoise as N)((screenCoordinate as N).yx.add((G.frame as N).toFloat().mod(64).mul(5.588238))).mul(0.998))));
   m.maskShadowNode = bool(mask(float(0.5)).and(craft.row(Row.paint).w.greaterThan(0.5)));
 
@@ -108,7 +122,7 @@ export function bodyMaterial({ gi, surfaces, art, film, table, later }: VehicleI
     const rows = [0, 1, 2].map((i) => craft.row(i).xyz.toVar());
     const inward = (v: N): N => rows[0].mul(v.x).add(rows[1].mul(v.y)).add(rows[2].mul(v.z));
     const r: N = (vehicleSurface as N)(
-      positionWorld, away.div(dist.max(1e-4)), dist, craft.place, craft.facing.normalize(), inward(turn((positionView as N).dFdx())), inward(turn((positionView as N).dFdy())), uv(), (uv() as N).dFdx(), (uv() as N).dFdy(), craft.coat, craft.worn,
+      positionWorld, away.div(dist.max(1e-4)), dist, craft.place, craft.facing.normalize(), inward(turn((positionView as N).dFdx())), inward(turn((positionView as N).dFdy())), craft.uv, craft.uv.dFdx(), craft.uv.dFdy(), craft.coat, craft.worn,
       craft.row(Row.paint).xyz, craft.row(Row.paint2).xyz, craft.row(Row.glow).xyz, craft.row(Row.state), craft.row(Row.beat), craft.row(Row.lamps), craft.row(Row.low).xyz, craft.row(Row.high).xyz, craft.row(Row.body), ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, craft.row(Row.paint2).w, grain(), ...scans, texture(art.map as N), texture(film as N),
     ).toVar();
     const [a, b, c, d] = [0, 1, 2, 3].map((i) => r.element(i).toVar()) as [N, N, N, N];

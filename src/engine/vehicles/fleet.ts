@@ -192,7 +192,7 @@ export class Fleet {
       data.set([...v.paint, v.presence, ...v.paint2, 1, ...v.glow, v.gear, v.seed, v.dirt, v.brake, v.signal, beaconAt(time, v.seed) * v.lamps, ...strobesAt(time, v.seed).map((s) => s * v.alarm), v.spin, v.lamps, v.thrust, v.cabin, AFLOAT.has(v.model) ? 1 : 0], o + Row.paint * 4);
       const kind = this.kinds.get(v.model);
       const [low, high] = kind?.info.room ?? NOWHERE;
-      data.set([...low, 0, ...high, 0, ...(kind?.info.size ?? NOWHERE[0]), dirtOf(v.model)], o + Row.low * 4);
+      data.set([...low, (kind?.info.step ?? 0) * 32767, ...high, 0, ...(kind?.info.size ?? NOWHERE[0]), dirtOf(v.model)], o + Row.low * 4);
       if (!kind || v.presence <= 0.002) return;
       this.ball.center.set(e[12]!, e[13]!, e[14]!);
       const away = Math.max(0.5, this.ball.center.distanceTo(eye) - kind.radius * 0.6);
@@ -257,14 +257,14 @@ export class Fleet {
   /** A speck in each material, never seen, so that shaders are compiled before the first car arrives. */
   private addSpecks(): void {
     const attributes = {
-      position: new BufferAttribute(new Float32Array(9), 3), normal: new BufferAttribute(new Int16Array(12), 4, true), facts: new BufferAttribute(new Uint32Array(3), 1), uv: new BufferAttribute(new Uint16Array(6), 2, true),
+      position: new BufferAttribute(new Uint32Array(6), 2), normal: new BufferAttribute(new Uint32Array(6), 2),
       who: new InstancedBufferAttribute(new Uint32Array(1), 1),
     };
     for (const m of [this.body, this.glass]) Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { count: 1, castShadow: m === this.body, userData: { dynamic: true } });
   }
 
-  private take(model: Model, { info, position, normal, facts, uv, index }: Parts): void {
-    const shared = { position: new BufferAttribute(position, 3), normal: new BufferAttribute(normal, 4, true), facts: new BufferAttribute(facts, 1), uv: new BufferAttribute(uv, 2, true) };
+  private take(model: Model, { info, place, look, index }: Parts): void {
+    const shared = { position: new BufferAttribute(place, 2), normal: new BufferAttribute(look, 2) };
     const triangles = new BufferAttribute(index, 1);
     for (const a of [...Object.values(shared), triangles]) handOver(this.gi.renderer, a, 'Vehicle geometry');
     const kind = this.kinds.get(model) ?? { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), each: info.lamps.map((lamp) => ({ lamp, count: 1 })), meshes: new Map() };
