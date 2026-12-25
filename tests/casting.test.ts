@@ -37,6 +37,7 @@ function city(rain: number) {
   const street = new Pavement(world, []);
   for (const _ of street.furnish(world));
   const sight = new Sight(town);
+  sight.survey();
   sight.rebuild(street);
   const walkers = new Walkers();
   const on = new Map<number, readonly Piece[]>();
