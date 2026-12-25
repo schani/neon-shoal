@@ -89,7 +89,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
       const { px, py, dx, dy, dist, view } = pixel();
       const n: N = foliage ? (normalWorldGeometry as N).mul(faceDirection) : normalWorldGeometry;
       const args = [positionWorld, n, view, dist, px, py, uv(), dx, dy, tint, data, partHash, state.y, sky, vec2(G.time, G.flash), roofs.open(positionWorld, n), ...(decal ? marks : scans)];
-      const r: N = decal ? (decalSurface as N)(...args) : foliage ? (foliageSurface as N)(...args, ...map(leaves.map)) : (citySurface as N)(...args, ...map(art.signs), ...map(windows.rooms), ...map(windows.panes));
+      const r: N = decal ? (decalSurface as N)(...args) : foliage ? (foliageSurface as N)(...args, ...map(leaves.map), texture(leaves.relief)) : (citySurface as N)(...args, ...map(art.signs), ...map(windows.rooms), ...map(windows.panes));
       const o: N = r.toVar();
       const [a, b, c, d] = [0, 1, 2, 3].map((i) => o.element(i).toVar()) as [N, N, N, N];
       s.albedo.assign(a.xyz);

@@ -72,7 +72,7 @@ export const citySurface = wgslFn(
 
 /** Leaf cards; anything else on them is an ordinary surface. */
 export const foliageSurface = wgslFn(
-  evaluate('foliageSurface', `${SCANS}, ${LEAVES}`, `if (f.id == ${Mat.leaf}) { o = leafFace(f, e, leaves, leavesS); } else { o = textured(anchored(f), e, ${SCAN_ARGS}); }`),
+  evaluate('foliageSurface', `${SCANS}, ${LEAVES}, relief: texture_2d_array<f32>`, `if (f.id == ${Mat.leaf}) { o = leafFace(f, e, leaves, leavesS, relief); } else { o = textured(anchored(f), e, ${SCAN_ARGS}); }`),
   [commonWgsl, anchorWgsl, texturedWgsl, leafWgsl],
 );
 

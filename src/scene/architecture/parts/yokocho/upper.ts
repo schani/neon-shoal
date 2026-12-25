@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { across, airCon, barsUp, bladeSign, cableRun, cloth, doorUnit, flue, glazing, type Hole, laundry, mixColor, shade, standpipe, TUNGSTEN } from '../common';
+import { airCon, barsUp, bladeSign, cableRun, cloth, doorUnit, flue, glazing, type Hole, laundry, mixColor, overhead, shade, standpipe, TUNGSTEN } from '../common';
 import { pent } from './eaves';
 import { casing, family, type House, houses, REVEAL, shell, timberOf, timbers } from './house';
 
@@ -32,7 +32,7 @@ export function upper(w: MeshWriter, c: WallCtx): void {
   if (c.rise < 0.5) {
     if (c.wall.right !== 'convex') standpipe(w, c.w - 0.08, 0.08, 0, c.h, 0.035, 0x7d7a70);
     if (c.level < 5 && c.crnd(51) < 0.6) cableRun(w, [[-c.ml * 0.07, c.h - 0.3, 0.07], [c.w * (0.3 + 0.4 * c.frnd(e, 52)), c.h - 0.42, 0.07], [c.w + c.mr * 0.07, c.h - 0.3, 0.07]], 3, c.crnd(53));
-    if (c.level < 4 && c.opposite >= 3 && c.opposite < 14) across(w, c, 0x6a6458);
+    if (c.level < 4 && c.opposite >= 3 && c.opposite < 14) overhead(w, c, 0x6a6458);
   }
   if (c.level === 2 && c.opposite >= 5 && c.rise === 0 && c.frnd(e, 54) < 0.4) {
     const i = Math.floor(c.frnd(e, 55) * (list.length + 1));

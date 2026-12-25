@@ -1,7 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import {
-  across,
   airCon,
   arrises,
   at,
@@ -23,6 +22,7 @@ import {
   hood,
   laundry,
   mixColor,
+  overhead,
   shade,
   sill,
   standpipe,
@@ -309,7 +309,7 @@ function services(w: MeshWriter, c: WallCtx, slots: readonly Slot[], f: Family):
   }
   const last = slots.at(-1)!;
   if (c.wall.right !== 'concave' && c.under > 0 && c.opposite > 4 && last.kit !== 'balcony' && c.frnd(e, 73) < 0.13) flue(w, c.w - 0.42, 0.3, 0, c.above ? c.h : c.h + 1.2, 0.4, c.above ? 'through' : 'cowl');
-  if (c.opposite <= 9 && c.level < 6) across(w, c, f.paint);
+  if (c.opposite <= 9 && c.level < 6) overhead(w, c, f.paint);
 }
 
 /** Bamboo and netting on a building under repair. */

@@ -75,7 +75,7 @@ export function flue(w: MeshWriter, x: number, z: number, y0: number, y1: number
 }
 
 /** Cables and washing lines to the building opposite. */
-export function across(w: MeshWriter, c: WallCtx, paint: number): void {
+export function overhead(w: MeshWriter, c: WallCtx, paint: number): void {
   const e = c.wall.edge;
   const r = c.rnd(90 + e);
   const far = c.opposite + 0.7;
