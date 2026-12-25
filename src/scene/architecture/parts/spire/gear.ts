@@ -64,11 +64,11 @@ const GEAR = {
     w.surface(Mat.sign, 0xffffff, { wear: 0.4 }).rect(x - wide / 2, 1.7 - high / 2, x + wide / 2, 1.7 + high / 2, z + 0.022, board.uv);
     w.stream('core').prop('cctv_small', x, 2.7, z);
   },
-  /** Number of the house, under a lamp of its own. */
+  /** Number of the house, under a lamp of its own: large digits stand off the wall, small ones are screwed flat to it. */
   number(w, f, x, _y1, z) {
     const color = lineColor(f);
     const tall = 0.34 + 0.3 * f.d.b.rnd(161);
-    letters(w, f, String(2 + Math.floor(f.d.b.rnd(162) * 480)), x, 1.72, tall, 0.8, z + 0.05);
+    letters(w, f, String(2 + Math.floor(f.d.b.rnd(162) * 480)), x, 1.72, tall, 0.8, tall > 0.5 ? z + 0.05 : z + 0.01, tall > 0.5 ? 0.035 : 0);
     metal(w, f.k).box(x - 0.24, 2.6, z, x + 0.24, 2.65, z + 0.2, 'k');
     shelf(lit(w, color, 0.62), x - 0.2, x + 0.2, 2.596, z + 0.12, z + 0.17, false);
     w.light('spot', x, 2.56, z + 0.17, { color, power: 150, angle: 0.95, w: 0.3, shadow: 0.5, dir: [0, -1, -0.12] });

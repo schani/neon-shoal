@@ -1,5 +1,5 @@
 import { BufferAttribute, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type PerspectiveCamera, type Scene } from 'three/webgpu';
-import { attribute, cameraProjectionMatrix, cameraViewMatrix, exp, Fn, If, mix, positionLocal, smoothstep, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, exp, Fn, If, mix, smoothstep, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { skyIrradiance } from '../gi/skylight';
@@ -68,9 +68,10 @@ export class BowWaves {
     const world: N = varying(vec3(0));
     // Metres aft of the stem, metres off the hull, and the share of the way across.
     const at: N = varying(vec3(0));
-    const rest: N = varying((positionLocal as N).y.oneMinus());
-    m.vertexNode = F(() => {
-      const [side, u, v]: N[] = [positionLocal.x, positionLocal.y, positionLocal.z];
+    const strip: N = attribute('position', 'vec3');
+    const rest: N = varying(strip.y.oneMinus());
+    m.positionNode = F(() => {
+      const [side, u, v]: N[] = [strip.x, strip.y, strip.z];
       const place: N = attribute('place', 'vec4');
       const hull: N = attribute('outline', 'vec4');
       const aft: N = u.mul(hull.x.add(hull.y)).toVar();
@@ -91,7 +92,7 @@ export class BowWaves {
       const xz: N = place.xy.add(vec2(place.w, place.z.negate()).mul(across)).add(place.zw.mul(ahead)).toVar();
       world.assign(vec3(xz.x, level(xz).add(lift).add(0.03), xz.y));
       at.assign(vec3(aft, side.mul(v.mul(reach)), v));
-      return cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(world, 1)));
+      return world;
     })();
     const way: N = varying(run.y);
     m.colorNode = F(() => {
