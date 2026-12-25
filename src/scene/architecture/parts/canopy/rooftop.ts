@@ -1,10 +1,10 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { FLOOR_H } from '../../../../model';
 import type { RoofCtx } from '../../context';
-import { alongEdges, centreFrame, dryingLines, edgeOut, insetBy, leftovers, onPlot, openEdge, rim, type RimLook, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, stairCore, strungLights, tank, TUNGSTEN } from '../common';
+import { alongEdges, centreFrame, dryingLines, edgeOut, insetBy, landmarkAt, leftovers, onPlot, openEdge, rim, type RimLook, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, stairCore, strungLights, tank, TUNGSTEN } from '../common';
 import { coatOf, rootsOf } from './cover';
 import { bed } from './facade';
-import { GLOW, glazing, within } from './glass';
+import { GREENHOUSE, greenhouse } from './greenhouses';
 import { concrete, DARK, drumTint, GROW, type Kind, lampOf, type Look, lookFor, PLAIN, rust } from './look';
 import { crown, topOf } from './tops';
 import { bush, cascade, creeper, green, hedgeRow, overgrow, tree, vineCurtain } from './plants';
@@ -12,21 +12,21 @@ import { bush, cascade, creeper, green, hedgeRow, overgrow, tree, vineCurtain } 
 type Rnd = (n: number) => number;
 const pick = <T>(list: readonly T[], t: number): T => list[Math.floor(t * list.length)]!;
 
-type Use = 'house' | 'leanto' | 'skeleton' | 'tunnel' | 'shed' | 'tank' | 'beds' | 'tree' | 'pergola' | 'frames' | 'lines' | 'solar' | 'junk' | 'wild' | 'sit';
+type Use = 'shed' | 'tank' | 'beds' | 'tree' | 'pergola' | 'frames' | 'lines' | 'solar' | 'junk' | 'wild' | 'sit';
 const LEAST: Readonly<Record<Use, readonly [number, number]>> = {
-  house: [2.6, 2.2], leanto: [2.2, 1.4], skeleton: [2.6, 2.2], tunnel: [2.8, 1.8], shed: [1.9, 1.7], tank: [1.3, 1.2], beds: [1.8, 1], tree: [1.5, 1.4],
+  shed: [1.9, 1.7], tank: [1.3, 1.2], beds: [1.8, 1], tree: [1.5, 1.4],
   pergola: [2.4, 1.6], frames: [1.3, 1], lines: [2.4, 1], solar: [2.2, 1.2], junk: [0.8, 0.9], wild: [0.8, 0.9], sit: [1.9, 1.8],
 };
 /** What each kind of building keeps on its roof. */
 const FAMILIES: Readonly<Record<Kind, RoofFamily<Use>>> = {
-  gallery: { bare: 0.1, apart: 2.4, small: 'wild', uses: [['beds', 3], ['leanto', 3], ['lines', 2.4], ['sit', 2.4], ['tank', 2], ['shed', 1.5], ['wild', 1]] },
-  glass: { bare: 0.05, apart: 2.7, small: 'wild', uses: [['house', 5], ['leanto', 2.4], ['tunnel', 1.4], ['beds', 1.4], ['tank', 1]] },
-  grid: { bare: 0.14, apart: 2.8, small: 'wild', uses: [['house', 3], ['solar', 2], ['tank', 2], ['wild', 2], ['skeleton', 1.4], ['shed', 1], ['tree', 2.4]] },
-  panels: { bare: 0.16, apart: 2.6, small: 'junk', uses: [['tunnel', 2.4], ['shed', 2], ['tank', 1.6], ['sit', 1.6], ['lines', 1.4], ['solar', 1]] },
-  loggia: { bare: 0.08, apart: 2.6, small: 'wild', uses: [['tree', 4], ['pergola', 2.6], ['house', 1.6], ['beds', 2], ['wild', 1.4], ['sit', 1.4]] },
-  ribbon: { bare: 0.12, apart: 2.9, small: 'wild', uses: [['tunnel', 4], ['frames', 2], ['house', 1.6], ['tank', 1.2], ['beds', 1]] },
-  frame: { bare: 0.15, apart: 2.4, small: 'junk', uses: [['junk', 2.4], ['shed', 2], ['skeleton', 2], ['tunnel', 1.6], ['tree', 3], ['tank', 1]] },
-  boxes: { bare: 0.1, apart: 2.3, small: 'junk', uses: [['shed', 2.4], ['house', 2.4], ['lines', 2], ['sit', 2], ['tree', 1.8], ['frames', 1.2]] },
+  gallery: { bare: 0.1, apart: 2.4, small: 'wild', uses: [['beds', 4], ['lines', 2.4], ['sit', 2.4], ['tank', 2], ['shed', 1.5], ['wild', 1]] },
+  glass: { bare: 0.05, apart: 2.7, small: 'wild', uses: [['beds', 4], ['frames', 2.4], ['tree', 2], ['pergola', 1.4], ['tank', 1.4], ['wild', 1]] },
+  grid: { bare: 0.14, apart: 2.8, small: 'wild', uses: [['beds', 2.4], ['solar', 2], ['tank', 2], ['wild', 2], ['shed', 1], ['tree', 2.4]] },
+  panels: { bare: 0.16, apart: 2.6, small: 'junk', uses: [['beds', 2], ['frames', 1], ['shed', 2], ['tank', 1.6], ['sit', 1.6], ['lines', 1.4], ['solar', 1]] },
+  loggia: { bare: 0.08, apart: 2.6, small: 'wild', uses: [['tree', 4], ['pergola', 2.6], ['beds', 3], ['wild', 1.4], ['sit', 1.4]] },
+  ribbon: { bare: 0.12, apart: 2.9, small: 'wild', uses: [['beds', 4], ['frames', 2.4], ['tank', 1.2], ['tree', 1.4], ['sit', 1]] },
+  frame: { bare: 0.15, apart: 2.4, small: 'junk', uses: [['junk', 2.4], ['shed', 2], ['wild', 2], ['beds', 1.6], ['tree', 3], ['tank', 1]] },
+  boxes: { bare: 0.1, apart: 2.3, small: 'junk', uses: [['shed', 2.4], ['pergola', 1.6], ['lines', 2], ['sit', 2], ['tree', 1.8], ['frames', 1.2]] },
 };
 /** Low enough for a string of bulbs above. */
 const LOW: readonly Use[] = ['beds', 'lines', 'frames', 'junk', 'wild', 'sit', 'solar', 'pergola'];
@@ -54,7 +54,8 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
   const edge = edgeFor(k);
   const [floor, tint] = FLOORS[Math.floor(k.rnd(152) * FLOORS.length)]!;
   w.stream('core').surface(floor, tint, { wear: 1 }).slab(c.foot, c.y);
-  const top = topOf(c, k);
+  const glass = c.reserved || c.headroom < 5.5 ? -1 : landmarkAt(c.town.grid, c.cell, GREENHOUSE);
+  const top = glass < 0 ? topOf(c, k) : 'flat';
   const covered = top === 'flat' || top === 'stairs' ? [] : crown(w, c, k, top);
   rim(w, c, { ...edge, mat: k.frame, color: k.frameColor, worn: edge.cap && edge.cap.lip > 0.2 ? 0.2 : 0.75 }, covered);
   for (let e = 0; e < 4; e++) {
@@ -64,7 +65,7 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
   }
   if (covered.length) return alongEdges(w, c, covered);
   if (c.reserved || c.headroom < 4.5) return;
-  let margin = 0.45;
+  let margin = glass < 0 ? 0.45 : edge.thick + 0.1;
   const hedged: number[] = [];
   const core = top === 'stairs' ? openEdge(c, Math.floor(4 * c.crnd(173))) : -1;
   let deep = 0;
@@ -74,7 +75,7 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
     hedged.push(core);
   }
   for (let e = 0; e < 4; e++) {
-    if (e === core || c.edges[e] !== 'open' || c.frnd(e, 36) > 0.5 * k.grown) continue;
+    if (e === core || glass >= 0 || c.edges[e] !== 'open' || c.frnd(e, 36) > 0.5 * k.grown) continue;
     hedge(w, c, k, e);
     hedged.push(e);
     margin = 0.95;
@@ -90,6 +91,7 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
     const [x, z, d] = [-hx + (2 * hx - 1.4) * s, -hz + (2 * hz - 1) * c.rnd(34 + i), 0.7 + 1.5 * c.rnd(38 + i)];
     w.groundDecal(s < 0.4 ? 'moss' : s < 0.7 ? 'puddle' : 'grime', x, z, x + d, z + d * 0.8, 0.01, { seed: s });
   }
+  if (glass >= 0 && hx > 1.3 && hz > 1) return greenhouse(w, k, glass, hx, hz, (n) => c.crnd(400 + n));
   // Nothing tall under the beams of an unfinished storey.
   const plan = roofPlan(c, FAMILIES[k.kind], hx, hz, LEAST).filter(({ use }) => top !== 'bare' || LOW.includes(use));
   if (plan.length && c.rnd(42) < 0.65 && hx > 1.6 && plan.every(({ use }) => LOW.includes(use))) strungLights(w, hx, hz, c.rnd, k.rnd(166) < 0.6 ? TUNGSTEN : k.rnd(166) < 0.8 ? 0xff9a6a : GROW);
@@ -102,11 +104,7 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
     else if (use === 'junk') leftovers(w, plot, r);
     else {
       const { hx: a, hz: b } = onPlot(w, plot);
-      if (use === 'house') glasshouse(w, k, a, b, r);
-      else if (use === 'leanto') leanTo(w, k, a, b, r);
-      else if (use === 'skeleton') skeleton(w, k, a, b, r);
-      else if (use === 'tunnel') tunnel(w, k, a, b, r);
-      else if (use === 'beds') beds(w, k, a, b, r);
+      if (use === 'beds') beds(w, k, a, b, r);
       else if (use === 'tree') grove(w, k, a, b, r, c.headroom);
       else if (use === 'pergola') pergola(w, k, a, b, r);
       else if (use === 'frames') coldFrames(w, a, b, r);
@@ -176,157 +174,6 @@ function overhang(w: MeshWriter, c: RoofCtx, k: Look, e: number, high: number): 
     const t = c.frnd(e, 34 + i);
     w.decal(t < 0.6 ? 'leak' : 'moss', (l - 0.8) * ((i + t) / 2), 0, (l - 0.8) * ((i + t) / 2) + 0.8, high, 0.002, { seed: t });
   }
-}
-
-/** Gabled greenhouse, some with a lantern along the ridge. Ridge along x. */
-function glasshouse(w: MeshWriter, k: Look, hx: number, hz: number, r: Rnd): void {
-  const [a, b] = [hx, Math.min(hz, 0.95 + 1.3 * r(39))];
-  const [base, eave] = [0.15 + 0.6 * r(42), 1.7 + 1.1 * r(43)];
-  const pitch = 0.35 + 0.65 * r(44);
-  const up = Math.hypot(b, b * pitch);
-  const lean = Math.atan2(b, b * pitch);
-  const s = r(35);
-  const lamp = s < 0.88 ? lampOf(k, r(34)) : null;
-  const vent = r(45) < 0.45;
-  const pane = 0.45 + 0.4 * r(46);
-  const q = (n: number) => (i: number) => r(200 + n * 60 + (i % 60));
-  const broken = 0.03 + 0.45 * r(47) ** 2;
-  const sort = r(36);
-  if (r(48) < 0.5) concrete(w.stream('core'), k);
-  else w.stream('core').surface(Mat.brick, 0x8f7568, { wear: 0.9 });
-  w.box(-a, 0, -b, a, base, b, 'bt');
-  for (const side of [0, 1]) {
-    w.push().rotate('y', side * Math.PI);
-    w.push().translate(0, 0, b);
-    glazing(w, -a, base, a, eave, { lamp, rnd: q(side), broken, pane, sort });
-    w.pop();
-    // Slope, up to the lantern.
-    w.push().translate(0, eave, b).rotate('x', -lean);
-    glazing(w, -a, 0, a, up - (vent ? 0.42 : 0), { lamp, rnd: q(2 + side), broken: broken * 1.3, shine: false, pane, sort });
-    w.pop();
-    // Gable end.
-    w.push().translate(a, 0, 0).rotate('y', Math.PI / 2);
-    glazing(w, -b, base, b, eave, { lamp, rnd: q(4 + side), broken, shine: false, pane, sort });
-    gable(w, b, eave, pitch, sort);
-    w.pop().pop();
-  }
-  const top = eave + b * pitch;
-  if (vent) {
-    // Louvred sides under a cap of sheet zinc.
-    w.stream('core').surface(Mat.grate, 0x4a4238, { wear: 0.9 }).box(-a, top - 0.3, -0.33, a, top + 0.02, 0.33, 'tb');
-    w.surface(Mat.galvanised, 0x8a877c, { wear: 1 });
-    for (const q of [-1, 1]) w.quad([-q * (a + 0.08), top, q * 0.46], [q * (a + 0.08), top, q * 0.46], [q * (a + 0.08), top + 0.2, 0], [-q * (a + 0.08), top + 0.2, 0]);
-  } else rust(w.stream('detail')).box(-a - 0.03, top - 0.04, -0.05, a + 0.03, top + 0.05, 0.05, '');
-  rust(w.stream('detail')).box(-a - 0.04, eave - 0.05, -b - 0.05, a + 0.04, eave + 0.04, b + 0.05, 'tb');
-  if (lamp !== null) within(w, eave + 0.3, lamp, 70);
-  if (r(37) < 0.5) w.prop('barrel_plastic', a + 0.02, 0, b + 0.05, { yaw: s * 9, seed: s, tint: drumTint(s) });
-  if (r(49) < 0.4) w.anchor('steam', 0, top + 0.3, 0, 0.8, 0xdfe6ea);
-}
-
-/** Glass triangle over a gable wall. */
-function gable(w: MeshWriter, b: number, y: number, pitch: number, sort: number): void {
-  w.stream('core').surface(Mat.glasshouse, DARK, { wear: 1, seed: sort });
-  const i = w.vertex(-b, y, 0, 0, 0, 1, 0, 0);
-  w.vertex(b, y, 0, 0, 0, 1, b * 2, 0);
-  w.vertex(0, y + b * pitch, 0, 0, 0, 1, b, b * pitch);
-  w.tri(i, i + 1, i + 2);
-  rust(w.stream('detail'));
-  for (const s of [-1, 1]) w.push().translate(s * b, y, 0).rotate('z', s > 0 ? Math.PI - Math.atan(pitch) : Math.atan(pitch)).box(0, -0.03, -0.02, Math.hypot(b, b * pitch), 0.03, 0.07, 'k').pop();
-  for (const x of [-b / 2, 0, b / 2]) w.box(x - 0.012, y, 0, x + 0.012, y + (b - Math.abs(x)) * pitch, 0.04, 'ktb');
-}
-
-/** Glass on one slope against a wall of brick or board. */
-function leanTo(w: MeshWriter, k: Look, a: number, hz: number, r: Rnd): void {
-  const b = Math.min(hz, 0.7 + 0.6 * r(39));
-  const [base, eave, back] = [0.2 + 0.5 * r(42), 1.5 + 0.5 * r(43), 2.3 + 0.8 * r(44)];
-  const s = r(35);
-  const lamp = s < 0.8 ? lampOf(k, r(34)) : null;
-  const pane = 0.45 + 0.4 * r(46);
-  const look = { lamp, broken: 0.04 + 0.4 * r(47) ** 2, pane, sort: r(36) };
-  w.stream('core').surface(k.infill, k.infillColor, { wear: 0.9 }).box(-a, 0, -b - 0.15, a, back + 0.1, -b, 'b').box(-a, 0, -b, a, base, b, 'bkt');
-  w.push().translate(0, 0, b);
-  glazing(w, -a, base, a, eave, { ...look, rnd: (i) => r(200 + (i % 60)) });
-  w.pop();
-  w.push().translate(0, eave, b).rotate('x', -Math.atan2(2 * b, back - eave));
-  glazing(w, -a, 0, a, Math.hypot(2 * b, back - eave), { ...look, rnd: (i) => r(260 + (i % 60)), shine: false });
-  w.pop();
-  for (const side of [-1, 1]) {
-    w.push().translate(side * a, 0, 0).rotate('y', (side * Math.PI) / 2);
-    glazing(w, -b, base, b, eave, { ...look, rnd: (i) => r(320 + (i % 60) + side), shine: false });
-    w.stream('core').surface(Mat.glasshouse, DARK, { wear: 1, seed: look.sort });
-    w.tri(w.vertex(-b, eave, 0, 0, 0, 1, 0, 0), w.vertex(b, eave, 0, 0, 0, 1, b * 2, 0), w.vertex(side > 0 ? b : -b, back, 0, 0, 0, 1, side > 0 ? b * 2 : 0, back - eave));
-    w.pop();
-  }
-  rust(w.stream('detail')).box(-a - 0.03, eave - 0.04, b - 0.04, a + 0.03, eave + 0.04, b + 0.06, '');
-}
-
-/** Greenhouse that lost its glass: rusted ribs, and what outgrew them. */
-function skeleton(w: MeshWriter, k: Look, a: number, hz: number, r: Rnd): void {
-  const b = Math.min(hz, 0.95 + 1.1 * r(39));
-  const [base, eave, top] = [0.2 + 0.3 * r(42), 1.6 + 0.7 * r(43), 2.6 + 0.9 * r(44)];
-  concrete(w.stream('core'), k);
-  for (const z of [-b, b - 0.12]) w.box(-a, 0, z, a, base, z + 0.12, 'b');
-  const n = Math.max(2, Math.round((2 * a) / 0.95));
-  rust(w.stream('detail'));
-  const t = 0.022;
-  for (let i = 0; i <= n; i++) {
-    const x = -a + (2 * a * i) / n;
-    if (i && i < n && r(50 + i) < 0.15) continue;
-    for (const z of [-b, b]) {
-      w.box(x - t, base, z - t, x + t, eave, z + t, 'tb');
-      if (r(60 + i) > 0.12) w.tube([[x, eave, z], [x, top, 0]], t, 4);
-    }
-  }
-  for (const z of [-b, b]) for (const y of [(base + eave) / 2, eave]) w.box(-a, y - t, z - t, a, y + t, z + t, '');
-  w.box(-a, top - t, -t, a, top + t, t, '');
-  // One corner still has some of it.
-  w.push().translate(0, 0, b);
-  const m = -a + 2 * a * (0.25 + 0.4 * r(45));
-  glazing(w, -a, base, m, eave, { lamp: null, rnd: (i) => r(200 + (i % 60)), broken: 0.4 });
-  w.pop();
-  hedgeRow(w, -a + 0.2, a - 0.2, 0.05, -b * 0.4, r(46), 1.5);
-  hedgeRow(w, -a + 0.2, a - 0.2, 0.05, b * 0.4, r(47), 1.2);
-  for (let i = 0; i < 2; i++) w.prop(r(70 + i) < 0.5 ? 'shrub_tall' : 'pachira_tall', a * (r(72 + i) * 1.4 - 0.7), 0, b * (r(74 + i) - 0.5), { yaw: r(76 + i) * 6, seed: r(78 + i), scale: 1 + 0.5 * r(80 + i) });
-}
-
-/** Polythene over hoops, slack and torn, open at one end. */
-function tunnel(w: MeshWriter, k: Look, a: number, hz: number, r: Rnd): void {
-  const b = Math.min(hz, 0.85 + 0.75 * r(39));
-  const tall = b * (0.95 + 0.4 * r(40));
-  const n = Math.max(2, Math.round((2 * a) / (0.9 + 0.5 * r(41))));
-  const parts = 8;
-  const arc = (i: number, sag = 1): readonly [number, number] => {
-    const t = (i / parts) * Math.PI;
-    return [Math.sin(t) ** 0.8 * tall * sag, -Math.cos(t) * b * (0.97 + 0.03 * sag)];
-  };
-  rust(w.stream('detail'));
-  for (let i = 0; i <= n; i++) w.tube(Array.from({ length: parts + 1 }, (_, j) => [-a + (2 * a * i) / n, ...arc(j)] as const), 0.018, 4);
-  w.box(-a, tall - 0.02, -0.02, a, tall + 0.02, 0.02, '');
-  const tint = shade(0x9aa096, -0.35 * r(42));
-  // Some were glazed later, and lit.
-  const lamp = r(33) < 0.6 ? lampOf(k, r(34)) : null;
-  for (let i = 0; i < n; i++) {
-    const s = r(50 + i);
-    if (s < 0.16) continue;
-    const [x0, x1] = [-a + (2 * a * i) / n, -a + (2 * a * (i + 1)) / n];
-    const stop = s < 0.32 ? 4 : parts;
-    w.stream('core').surface(Mat.tarp, shade(tint, 0.12 * (s - 0.5)), { wear: 1 });
-    for (let j = 0; j < stop; j++) {
-      const [[y0, z0], [y1, z1]] = [arc(j, 1.015), arc(j + 1, 1.015)];
-      const m = (x0 + x1) / 2;
-      const [[p0, q0], [p1, q1]] = [arc(j, 0.965), arc(j + 1, 0.965)];
-      // Slack between the hoops, inside and out.
-      for (const [u, v, f] of [[x0, m, 0], [m, x1, 1]] as const) {
-        const [ya, za, yb, zb, yc, zc, yd, zd] = f ? [p0, q0, y0, z0, y1, z1, p1, q1] : [y0, z0, p0, q0, p1, q1, y1, z1];
-        if (lamp !== null) w.surface(Mat.glasshouse, lamp, { wear: 1, seed: 0.75 + 0.24 * r(36), glow: GLOW });
-        w.quad([v, yb, zb], [u, ya, za], [u, yd, zd], [v, yc, zc], lamp === null ? undefined : [(2 * i + f + 1) * 0.62, j * 0.575, (2 * i + f) * 0.62, (j + 1) * 0.575]);
-        if (lamp === null) w.quad([u, ya - 0.01, za], [v, yb - 0.01, zb], [v, yc - 0.01, zc], [u, yd - 0.01, zd]);
-      }
-    }
-  }
-  bed(w, -a + 0.1, 0, -b * 0.75, 2 * a - 0.3, b * 0.55, 0.3, r(43), k.grown, r(49) < 0.5);
-  hedgeRow(w, -a + 0.1, a - 0.2, 0.05, b * 0.45, r(44), 1);
-  if (lamp !== null) within(w, tall + 0.35, lamp, 55);
 }
 
 /** Trees in a kerbed bed, or in what is left of a light well. */
