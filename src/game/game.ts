@@ -107,6 +107,8 @@ export class Game implements GameApi {
   private edited = false;
   /** The last autosave found no room. */
   private full = false;
+  /** The city has outgrown the graphics chip. */
+  private outgrown = false;
   private statsIn = 0;
   /** Loading a city: nothing in it counts as news. */
   private quiet = false;
@@ -154,7 +156,7 @@ export class Game implements GameApi {
       probe: null,
       prompt: null,
       speech: null,
-      stats: { fps: 0, gpuMs: 0, cpuMs: 0, triangles: 0, drawCalls: 0 },
+      stats: { fps: 0, gpuMs: 0, triangles: 0 },
       uiHidden: false,
       device: 'mouse',
       hint: null,
@@ -355,11 +357,15 @@ export class Game implements GameApi {
     const { mode } = this.view;
     if (mode === 'build') {
       this.aim(dt);
-      if (!this.blackout?.then && this.coach.update(dt)) this.store.keepLessons(this.coach.known);
+      if (this.teachable && !this.blackout?.then && this.coach.update(dt)) this.store.keepLessons(this.coach.known);
     }
     if (mode !== 'title' && this.view.settings.wishes) this.tellStory(dt);
     if (mode === 'walk') this.stroll.update(dt);
     this.announce(dt);
+    if (this.scene.full !== this.outgrown) {
+      this.outgrown = this.scene.full;
+      if (this.outgrown) this.emit({ type: 'notice', text: 'Your graphics chip cannot hold a bigger city' });
+    }
 
     this.saveIn -= dt;
     if (this.saveIn <= 0) this.autosave();
@@ -371,7 +377,7 @@ export class Game implements GameApi {
       stick: this.pointer.stick,
       hint: mode === 'build' ? this.describeHint() : null,
       probe: mode === 'build' ? this.readProbe(dt) : null,
-      lesson: mode === 'build' ? this.coach.current : null,
+      lesson: mode === 'build' && this.teachable ? this.coach.current : null,
     });
     this.statsIn -= dt;
     if (this.statsIn <= 0) {
@@ -650,6 +656,11 @@ export class Game implements GameApi {
     const { lesson } = this.view;
     const at = lesson === 'platform' && !town.roomCount() ? { cell: town.grid.cellAt(0, 0), level: 0 } : lesson === 'room' && town.top(builder.plot) === 0 ? { cell: builder.plot, level: 1 } : null;
     return at && { ...at, mode: 'add', color: roomSwatch(packRoom(this.view.style, this.view.hue)).neon, calling: true };
+  }
+
+  /** On an empty sea only the first platform can be taught. */
+  private get teachable(): boolean {
+    return this.view.rooms > 0 || !this.coach.known.includes('platform');
   }
 
   /** True when that was news. */

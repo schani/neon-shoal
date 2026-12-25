@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameEvent } from '../src/game';
 import { computeFields, createGrid, encodeTown, type Formation, findFormations, LEVELS, packRoom, Town } from '../src/model';
 
@@ -31,7 +31,8 @@ const page = {
     fire('pointerlockchange');
   },
 };
-Object.assign(globalThis, { window: { addEventListener: on }, document: page, addEventListener: on, Element: El, HTMLElement: El, innerWidth: 1280 });
+for (const [name, value] of Object.entries({ window: { addEventListener: on }, document: page, addEventListener: on, Element: El, HTMLElement: El, innerWidth: 1280, matchMedia: undefined })) vi.stubGlobal(name, value);
+afterAll(() => void vi.unstubAllGlobals());
 
 const { Game } = await import('../src/game/game');
 const { Store } = await import('../src/game/store');
@@ -442,7 +443,7 @@ it('keeps the camera still when the system asks for it', () => {
   const kept = disk();
   kept.data.set('neon-shoal:settings', JSON.stringify({ reducedMotion: false }));
   expect(open(kept).game.view.settings.reducedMotion).toBe(false);
-  vi.unstubAllGlobals();
+  vi.stubGlobal('matchMedia', undefined);
 });
 
 it('does not take undo for a lesson in removing', () => {
@@ -452,6 +453,17 @@ it('does not take undo for a lesson in removing', () => {
   game.undo();
   run(1);
   expect(stored(d, 'lessons')).toEqual(['platform']);
+});
+
+it('does not speak of roofs while there is only sea', () => {
+  const d = disk();
+  d.data.set('neon-shoal:lessons', JSON.stringify(['platform', 'room']));
+  const { game, town, run } = playing(d);
+  run(20);
+  expect(game.view.lesson).toBeNull();
+  tower(town, middle, 0);
+  run(3);
+  expect(game.view.lesson).toBe('higher');
 });
 
 it('drops a photo that is ready after its mode has ended', async () => {

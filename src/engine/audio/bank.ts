@@ -14,30 +14,26 @@ export interface Take {
 
 /** All sounds, baked in workers while the title screen shows. Anything not baked yet stays silent. */
 export class Bank {
-  readonly ready: Promise<unknown>;
   private readonly buffers = new Map<string, AudioBuffer>();
   private readonly waiting = new Map<string, (b: AudioBuffer) => void>();
   private readonly loops = new WeakSet<AudioBuffer>();
   private readonly turn = new Map<string, number>();
 
   constructor() {
-    this.ready = Promise.all(Array.from({ length: WORKERS }, (_, part) => this.bake(part)));
+    for (let part = 0; part < WORKERS; part++) this.bake(part);
   }
 
-  private bake(part: number): Promise<void> {
-    return new Promise((resolve) => {
-      const w = new Worker(new URL('./bake/bake.worker.ts', import.meta.url), { type: 'module' });
-      w.onmessage = ({ data }: MessageEvent<(Clip & { id: string }) | null>) => {
-        if (!data) return resolve();
-        const b = new AudioBuffer({ length: data.channels[0]!.length, numberOfChannels: data.channels.length, sampleRate: data.rate });
-        data.channels.forEach((c, i) => b.copyToChannel(c as Float32Array<ArrayBuffer>, i));
-        this.buffers.set(data.id, b);
-        if (data.loop) this.loops.add(b);
-        this.waiting.get(data.id)?.(b);
-        this.waiting.delete(data.id);
-      };
-      w.postMessage({ part, parts: WORKERS });
-    });
+  private bake(part: number): void {
+    const w = new Worker(new URL('./bake/bake.worker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = ({ data }: MessageEvent<Clip & { id: string }>) => {
+      const b = new AudioBuffer({ length: data.channels[0]!.length, numberOfChannels: data.channels.length, sampleRate: data.rate });
+      data.channels.forEach((c, i) => b.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+      this.buffers.set(data.id, b);
+      if (data.loop) this.loops.add(b);
+      this.waiting.get(data.id)?.(b);
+      this.waiting.delete(data.id);
+    };
+    w.postMessage({ part, parts: WORKERS });
   }
 
   get(id: string): AudioBuffer | undefined {

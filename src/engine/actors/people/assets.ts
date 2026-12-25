@@ -1,7 +1,8 @@
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { download } from '../../download';
 import type { Fabric } from './material';
 
-const ROOT = '/assets/people/';
+const ROOT = `${import.meta.env.BASE_URL}assets/people/`;
 
 /** First index and index count. */
 export type Range = readonly [number, number];
@@ -80,11 +81,8 @@ export interface Stream {
   size: number;
 }
 
-export const get = async (name: string): Promise<Response> => {
-  const r = await fetch(ROOT + name);
-  if (!r.ok) throw new Error(`${name}: ${r.status}`);
-  return r;
-};
+export const getJson = (name: string) => download(ROOT + name, (r) => r.json());
+export const getBytes = (name: string) => download(ROOT + name, (r) => r.arrayBuffer());
 
 /** Reads streams out of a bundle by name. */
 export function unpack(table: Readonly<Record<string, Stream>>, bundle: ArrayBuffer): (name: string) => Uint8Array {
@@ -100,7 +98,7 @@ export function unpack(table: Readonly<Record<string, Stream>>, bundle: ArrayBuf
 
 /** Everything but the pictures: about 2.5 MB. */
 export async function loadPeople(): Promise<PeopleAssets> {
-  const [info, bodies, track, motion] = await Promise.all([get('bodies.json').then((r) => r.json()), get('bodies.bin').then((r) => r.arrayBuffer()), get('acts.json').then((r) => r.json()), get('acts.bin').then((r) => r.arrayBuffer()), MeshoptDecoder.ready]);
+  const [info, bodies, track, motion] = await Promise.all([getJson('bodies.json'), getBytes('bodies.bin'), getJson('acts.json'), getBytes('acts.bin'), MeshoptDecoder.ready]);
   const stream = unpack(info.streams, bodies);
   const count = info.streams.position.count as number;
   // Bones, weights and flags travel as one word each, unpacked in the shader.

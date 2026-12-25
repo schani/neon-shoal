@@ -1,4 +1,4 @@
-import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, Mat, MeshWriter, STEPS } from '../../engine';
+import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, forgetNeon, Mat, MeshWriter, STEPS } from '../../engine';
 import {
   type CornerKind,
   cornerInset,
@@ -94,6 +94,7 @@ export class Architecture {
   invalidate(edits: readonly Edit[]): void {
     const { centers, cellCount } = this.town.grid;
     if (edits.length > MANY) {
+      forgetNeon();
       for (let p = 0; p < cellCount * LEVELS; p++) this.dirty.add(p);
       return;
     }

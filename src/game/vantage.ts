@@ -1,4 +1,4 @@
-import { blocked, type Formation, type FormationKind, groundAt, levelBase, levelTop, type Town } from '../model';
+import { blocked, DECK_Y, FLOOR_H, type Formation, type FormationKind, groundAt, levelTop, type Town } from '../model';
 
 export interface Spot {
   x: number;
@@ -89,7 +89,7 @@ export function sight(town: Town, x: number, eye: number, z: number, yaw: number
     const cell = town.grid.cellAt(x + dx * t, z + dz * t);
     if (cell < 0) return FAR;
     const y = eye + Math.sin(pitch) * t;
-    for (let l = town.top(cell); l >= 0; l--) if (levelTop(l) > y && levelBase(l) <= y && town.has(cell, l)) return t;
+    if (town.has(cell, Math.max(0, Math.floor((y - DECK_Y) / FLOOR_H) + 1))) return t;
   }
   return FAR;
 }

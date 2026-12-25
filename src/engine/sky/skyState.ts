@@ -32,6 +32,8 @@ export const SKY = {
   dust: u(0),
   /** Blue air between the subject and what stands behind it: extinction per metre. */
   aerial: u(0),
+  /** Haze over a dense city: extinction per metre. */
+  murk: u(0),
   /** 0 calm → 1 storm swell. */
   swell: u(0.1),
   /** Where the last lightning struck. */

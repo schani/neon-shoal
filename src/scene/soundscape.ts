@@ -189,11 +189,12 @@ export class Soundscape {
       const y = f.level < 0 ? 0 : levelTop(f.level);
       for (const b of FORMATION_BEDS[f.kind] ?? []) add(`${f.id}/${b.bed}`, b.bed, f.x, y + (b.up ?? 0.5), f.z, b.gain, b.reach, b.clock ?? 'always', b.tuned, b.rate);
     }
-    this.vents.forEach((v, i) => {
-      if (v.kind === 'spores') return;
+    for (const v of this.vents) {
+      if (v.kind === 'spores') continue;
       const hot = v.kind === 'flame' || v.kind === 'sparks';
-      add(`vent:${Math.round(v.x * 4)}:${Math.round(v.y * 4)}:${Math.round(v.z * 4)}`, hot ? 'furnace' : 'steam', v.x, v.y, v.z, hot ? 0.4 : 0.2 * Math.min(1.5, v.size), 2.4 + v.size, 'always', false, 0.85 + hash(i, 75) * 0.35);
-    });
+      const [x, y, z] = [v.x, v.y, v.z].map((n) => Math.round(n * 4)) as [number, number, number];
+      add(`vent:${x}:${y}:${z}`, hot ? 'furnace' : 'steam', v.x, v.y, v.z, hot ? 0.4 : 0.2 * Math.min(1.5, v.size), 2.4 + v.size, 'always', false, 0.85 + hash(x, y, z, 75) * 0.35);
+    }
     for (let c = 0; c < grid.cellCount; c++) {
       if (!town.has(c, 0)) continue;
       const room = town.get(c, 1);

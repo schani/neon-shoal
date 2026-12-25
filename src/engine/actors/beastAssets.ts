@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry } from 'three/webgpu';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { get, type Levels, unpack } from './people/assets';
+import { getBytes, getJson, type Levels, unpack } from './people/assets';
 
 export type Animal = 'dog' | 'cat' | 'gull' | 'pigeon';
 
@@ -14,7 +14,7 @@ export interface BeastAssets {
 let pending: Promise<BeastAssets> | null = null;
 
 export function loadBeasts(): Promise<BeastAssets> {
-  pending ??= Promise.all([get('beasts.json').then((r) => r.json()), get('beasts.bin').then((r) => r.arrayBuffer()), MeshoptDecoder.ready]).then(([info, bundle]) => {
+  pending ??= Promise.all([getJson('beasts.json'), getBytes('beasts.bin'), MeshoptDecoder.ready]).then(([info, bundle]) => {
     const stream = unpack(info.streams, bundle);
     const index = new BufferAttribute(new Uint32Array(stream('index').buffer), 1);
     const shapes = {} as Record<Animal, BufferGeometry[]>;

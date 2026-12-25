@@ -1,7 +1,8 @@
 import { BufferAttribute, BufferGeometry, type WebGPURenderer } from 'three/webgpu';
+import { download } from '../download';
 import { TextureArray } from '../textures/textureArray';
 
-const ROOT = '/assets/windows/giant';
+const ROOT = `${import.meta.env.BASE_URL}assets/windows/giant`;
 
 /** Scale of the packed numbers. */
 interface Far {
@@ -31,7 +32,7 @@ export interface Film {
 /** Reads giant.bin, see tools/assets/windows/giant.mjs. */
 export async function loadFilm(renderer: WebGPURenderer): Promise<Film> {
   const skin = new TextureArray(renderer, { label: 'giant', kind: 'color', size: 1024, layers: 1 });
-  const [file] = await Promise.all([fetch(`${ROOT}.bin`).then((r) => r.arrayBuffer()), skin.load(0, { small: `${ROOT}.s.webp`, full: `${ROOT}.webp` })]);
+  const [file] = await Promise.all([download(`${ROOT}.bin`, (r) => r.arrayBuffer()), skin.load(0, { small: `${ROOT}.s.webp`, full: `${ROOT}.webp` })]);
   const head = new DataView(file).getUint32(0, true);
   const { parts, ...facts } = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, head))) as Pick<Film, 'frames' | 'fps' | 'bones' | 'round' | 'rows' | 'far'> & { parts: Record<string, [number, number]> };
   const part = <T>(name: string, type: new (b: ArrayBuffer, at: number, n: number) => T): T => new type(file, 4 + head + parts[name]![0], parts[name]![1]);

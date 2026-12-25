@@ -209,7 +209,7 @@ describe('wishes', () => {
     town.apply([{ cell: middle, level: 3, to: 1 }]);
     look();
     expect(run(book, 1)).toEqual([]);
-    expect(run(book, 3)).toContainEqual({ type: 'moveIn', id: 'a', again: false });
+    expect(run(book, 3)).toContainEqual({ type: 'moveIn', id: 'a' });
     expect(book.spot('a')).toEqual({ cell: middle, level: 3 });
 
     town.undo();
@@ -219,7 +219,7 @@ describe('wishes', () => {
     expect(book.settled()).toHaveLength(0);
     tower(town, grid.neighbors[middle * 4]!, 4);
     look();
-    expect(run(book, 6)).toContainEqual({ type: 'moveIn', id: 'a', again: true });
+    expect(run(book, 6)).toContainEqual({ type: 'moveIn', id: 'a' });
   });
 
   it('needs every condition in the same room', () => {
@@ -246,7 +246,7 @@ describe('wishes', () => {
     expect(run(book, 2)).toContainEqual({ type: 'restless', id: 'a' });
     tower(town, middle, 3);
     book.observe([], noFields, []);
-    expect(run(book, 6)).toContainEqual({ type: 'moveIn', id: 'a', again: true });
+    expect(run(book, 6)).toContainEqual({ type: 'moveIn', id: 'a' });
   });
 
   it('minds the neighbours, and only the others', () => {
@@ -262,6 +262,19 @@ describe('wishes', () => {
     const events = run(book, 14).map((e) => `${e.type} ${'id' in e ? e.id : ''}`);
     expect(events.slice(0, 3)).toEqual(['moveIn hermit', 'moveIn host', 'restless hermit']);
     expect(book.spot('hermit')).toEqual({ cell: middle, level: 2 });
+  });
+
+  it('does not let two people chase each other through the city', () => {
+    const town = new Town(grid);
+    const book = new WishBook(town, ['ansel', 'dov'].map((id) => ({ ...CAST.find((c) => c.id === id)!, wave: 0 })));
+    book.load(null);
+    const far = grid.cellAt(40, 0);
+    tower(town, middle, 2);
+    tower(town, far, 2);
+    const fields = noFields();
+    for (const cell of [middle, far]) fields.signal[cell * LEVELS + 2] = 9;
+    book.observe([], () => fields, []);
+    expect(run(book, 600).map((e) => `${e.type} ${'id' in e ? e.id : ''}`)).toEqual(['moveIn ansel', 'moveIn dov', 'restless ansel', 'moveIn ansel', 'restless dov']);
   });
 
   it('knows who an edit would please or upset, and where one condition is met', () => {

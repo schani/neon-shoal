@@ -23,6 +23,7 @@ import { CityGeometry, FIRST_DECAL } from './scene-gpu/cityGeometry';
 import { DepthGrid } from './scene-gpu/depthGrid';
 import { Views } from './scene-gpu/views';
 import { Sky } from './sky/sky';
+import { Spare } from './spare';
 import { PictureQueue } from './textures/pictureQueue';
 import { setTextureDetail } from './textures/textureArray';
 import { Fleet } from './vehicles/fleet';
@@ -45,20 +46,20 @@ const NORMAL_LENS = Math.tan((35 * Math.PI) / 360);
 /** Colour and strength a full flash adds to the key light. */
 const LIGHTNING = new Color(0.62, 0.78, 1).multiplyScalar(5);
 
-/** Bindings the city material needs beyond WebGPU's defaults, where the GPU has them. */
+/** What the city needs beyond WebGPU's defaults, where the GPU has it. */
 const WANTED_LIMITS = [
   ['maxSampledTexturesPerShaderStage', 32],
   ['maxSamplersPerShaderStage', 16],
   ['maxStorageBuffersPerShaderStage', 10],
   ['maxColorAttachmentBytesPerSample', 64],
+  ['maxStorageBufferBindingSize', Infinity],
+  ['maxBufferSize', Infinity],
 ] as const;
 
 /** Part ids beyond the town's own, for animated geometry that is not a room. The first one is the room count. */
 export const SPARE_PARTS = 8192;
 /** Milliseconds that the first picture may wait for its models, and again for its details. */
 const SHARPEN = 3000;
-/** GPU milliseconds that a frame may take in all. */
-const SWIFT = 15;
 /** Seconds the slowest chip may take over a few shaders. */
 const COMPILE = 120;
 
@@ -78,6 +79,8 @@ export class Engine {
   /** Everything built from `city` materials that stands still, by part. */
   readonly geometry: CityGeometry;
   private readonly pictures: PictureQueue;
+  /** Time for work that may wait. */
+  readonly spare = new Spare();
   readonly sky: Sky;
   readonly lights: Lights;
   readonly props: Props;
@@ -92,6 +95,8 @@ export class Engine {
   readonly stats: EngineStats = { fps: 0, cpuMs: 0, gpuMs: 0, triangles: 0, drawCalls: 0 };
 
   private frames = 0;
+  /** Of the window, in CSS pixels, and device pixels per CSS pixel. */
+  private size: [width: number, height: number, dpr: number] = [1, 1, 1];
   /** The view has jumped since the last frame. */
   private jumped = true;
   private silent = (_: boolean): void => {};
@@ -176,12 +181,15 @@ export class Engine {
   }
 
   setQuality(q: Quality): void {
+    if (q === this.quality) return;
     setTextureDetail(gpuDevice(this.renderer), FEATURES[q].coarser);
     this.sky.fit(FEATURES[q].coarser);
     this.pipeline.setQuality(q);
+    this.resize(...this.size);
   }
 
   resize(width: number, height: number, dpr: number): void {
+    this.size = [width, height, dpr];
     const ratio = this.pipeline.pixelRatio(width, height, dpr);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height, false);
@@ -209,13 +217,15 @@ export class Engine {
   /** The picture jumps: forget what the last frames looked like. */
   cut(): void {
     this.pipeline.cut();
+    this.fog.cut();
     this.jumped = true;
   }
 
-  /** Have the first frame wait for something that is `built` of meshes and then gets pictures until it is `ready`. */
+  /** Have the first frame wait for something that is `built` of meshes and then gets pictures until it is `ready`, or fails to. */
   await({ built, ready }: { built: Promise<unknown>; ready: Promise<unknown> }): void {
-    this.meshes.push(built);
-    this.loading.push(ready);
+    const missing = (e: unknown) => console.warn(e);
+    this.meshes.push(built.catch(missing));
+    this.loading.push(ready.catch(missing));
   }
 
   /**
@@ -234,7 +244,7 @@ export class Engine {
   private async compile(onProgress: (progress: number) => void): Promise<void> {
     await Promise.all(this.meshes);
     const { heard, stop } = patience(COMPILE, this.silent);
-    await this.pipeline.compile((done, total) => {
+    await this.pipeline.compile([() => this.water.compile()], (done, total) => {
       heard();
       onProgress(done / total);
     }).finally(stop);
@@ -268,23 +278,29 @@ export class Engine {
     G.frame.value++;
     G.lens.value = Math.min(1, Math.tan((this.camera.fov * Math.PI) / 360) / NORMAL_LENS);
     this.env.update(dt);
-    if (this.env.jumped) this.cut();
+    if (this.env.jumped) {
+      this.cut();
+      this.gi.renew();
+    }
     this.env.jumped = false;
     this.sun.position.copy(G.sunDir.value).multiplyScalar(350);
+    // Before the light, which looks at the clouds.
+    this.sky.update(dt);
     this.fieldLens.update(dt);
     this.lights.update(dt, this.camera);
+    this.spare.run((ms) => this.lights.settle(ms), this.lights.rush);
     this.gi.update(dt);
     this.fog.update(dt, this.camera);
-    this.sky.update(dt);
     this.water.update(dt);
     this.weather.update(dt, this.camera);
     this.fleet.update(this.camera, this.renderer.domElement.height);
-    this.pictures.spare = SWIFT - this.pipeline.gpuMs;
+    this.pictures.frames = this.pipeline.gpuMs;
     this.pictures.look(this.camera, this.renderer.domElement.height, this.jumped);
     this.jumped = false;
     this.pipeline.render(dt);
     this.frames++;
     this.pipeline.endTiming(dt);
+    this.spare.refill();
     const s = this.stats;
     s.cpuMs += (performance.now() - t0 - s.cpuMs) * 0.1;
     s.fps += (1 / Math.max(dt, 1e-3) - s.fps) * 0.05;

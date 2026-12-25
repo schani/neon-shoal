@@ -1,13 +1,9 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
-import { hash } from '../../../../model';
 import type { RoofCtx, RoomCtx } from '../../context';
-import { alongEdges, at, buildingOf, centreFrame, dish, dryingLines, edgeIn, edgeOut, insetBy, leftovers, mixColor, onPlot, openEdge, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, stairCore, strungLights, tank, TUNGSTEN, ventPipe } from '../common';
+import { alongEdges, at, buildingOf, centreFrame, dish, dryingLines, edgeIn, edgeOut, insetBy, leftovers, mixColor, onPlot, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, stairCore, strungLights, tank, TUNGSTEN, ventPipe } from '../common';
 import { palm } from '../canopy/plants';
-import { steelLetters, wordWidth } from './letters';
-import { body, chrome, isVapor, lit, type Look, lookFor, panel, steel, trim } from './look';
+import { body, chrome, lit, type Look, lookFor, panel, steel, trim } from './look';
 import { capEnd, cut, edgePath, enter, flatBack, nose, part, patch, type Patch, type Path, plate, roundedFoot, sweep } from './outline';
-import { line, tubeOf } from './neon';
-import { lined, named } from './plan';
 import { crown, topOf } from './tops';
 
 type Rnd = (n: number) => number;
@@ -71,7 +67,7 @@ function parapet(w: MeshWriter, c: RoofCtx, k: Look, skip: readonly number[]): v
     const s = c.frnd(e, 74);
     const [m0, m1] = [p.x0 + span * (0.12 + 0.3 * c.frnd(e, 75)), p.x1 - span * (0.12 + 0.3 * c.frnd(e, 76))];
     const raised = !rail && s < 0.2;
-    if (span < 2 || cap > 0.12 || rail || s > 0.46 || (k.crown && !raised)) stretch(p, height, true);
+    if (span < 2 || cap > 0.12 || rail || s > 0.46) stretch(p, height, true);
     else {
       const parts = [cut(p, p.u[0]!, m0), cut(p, m1, p.u.at(-1)!)] as const;
       for (const q of parts) stretch(q, height, true);
@@ -103,10 +99,6 @@ function parapet(w: MeshWriter, c: RoofCtx, k: Look, skip: readonly number[]): v
       const n = Math.max(1, Math.round(span / 1.4));
       for (let i = 0; i <= n; i++) w.cylinder(p.x0 + 0.05 + ((span - 0.1) * i) / n, height + 0.05, -0.09, 1.08, 0.018, 0.018, 6, 'none');
     } else if (c.building.aspects[e] === 'front' && span > 2.6 && s > 0.46 && k.rnd(83) < 0.55) crest(w, k, p.x0 + 0.1, p.x1 - 0.1, height + cap - 0.02);
-    if (k.crown && c.edges[e] === 'open' && c.building.aspects[e] !== 'rear' && !lined(c.building, k)) {
-      const t = tubeOf(k, c.frnd(e, 70), 0.12);
-      for (let i = 0; i < (k.rnd(97) < 0.4 && !rail ? 2 : 1); i++) line(w, p, (p.first ? p.u[0]! : 0) + 0.05, p.x1 - 0.05, height - 0.07 - 0.16 * i, { ...t, seed: t.seed + i * 0.3 }, i ? 0 : 1.3);
-    }
     // Water leaves the coping where it has cracked.
     if (span > 1.4 && height > 0.3) {
       for (let i = 0; i < 2; i++) {
@@ -144,23 +136,20 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
     const [mat, tint] = FLOORS[Math.floor(k.rnd(90) * FLOORS.length)]!;
     w.surface(mat, mixColor(tint, k.wall, mat === Mat.bitumen ? 0 : 0.15), { wear: 0.9 }).slab(roundedFoot(c, k.round), c.y);
   }
-  const sign = c.reserved ? -1 : signEdge(c, k);
-  const chosen = swim ? 'flat' : topOf(c, k);
-  const top = sign >= 0 && chosen !== 'stairs' ? 'flat' : chosen;
+  const top = swim ? 'flat' : topOf(c, k);
   const covered = top === 'flat' || top === 'stairs' ? [] : crown(w, c, k, top);
   parapet(w, c, k, covered);
   if (c.reserved) return;
-  if (sign >= 0) roofLetters(w, c, k, sign);
   if (swim || top === 'tiled') return;
   if (top === 'pent' || top === 'shack') return alongEdges(w, c, covered);
   const start = Math.floor(4 * c.crnd(173));
-  const core = top === 'stairs' ? ([0, 1, 2, 3].map((i) => (start + i) % 4).find((e) => e !== sign && c.edges[e] === 'open') ?? -1) : -1;
+  const core = top === 'stairs' ? ([0, 1, 2, 3].map((i) => (start + i) % 4).find((e) => c.edges[e] === 'open') ?? -1) : -1;
   let deep = 0;
   if (core >= 0) {
     const { x0, x1 } = edgePath(c, core, k.round);
     if (x1 - x0 > 2.4) deep = stairCore(w, c, core, (n) => c.crnd(260 + n), x0 + 0.3, x1 - 0.3, { mat: k.body, color: k.wall, trim: k.trim, paint: k.cloth });
   }
-  alongEdges(w, c, deep ? [sign, core] : [sign]);
+  alongEdges(w, c, deep ? [core] : []);
   let { hx, hz } = centreFrame(w, insetBy(c.foot, (e) => (e === core && deep ? deep + 0.3 : 0.55)), c.y, 0);
   if (hx < hz) {
     [hx, hz] = [hz, hx];
@@ -193,42 +182,6 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
       w.pop();
     }
   }
-}
-
-/** Edge that carries the hotel's name, or -1: one roof in a group, over the street, unless the name is on the wall. */
-function signEdge(c: RoofCtx, k: Look): number {
-  if (c.under < 1 || c.headroom < 8 || k.rnd(40) < 0.55 || named(c.building, k)) return -1;
-  const mine = hash(c.cell, c.level, 88);
-  for (let i = 0; i < 4; i++) {
-    const n = c.town.neighbor(c.cell, i);
-    if (n >= 0 && isVapor(c, n) && hash(n, c.level, 88) > mine) return -1;
-  }
-  return openEdge(c, Math.floor(c.crnd(41) * 4));
-}
-
-/** Letters of sheet steel on an angle-iron frame. */
-function roofLetters(w: MeshWriter, c: RoofCtx, k: Look, e: number): void {
-  const l = edgeOut(w, c.foot, e, c.y);
-  const h = Math.min(1.15, ((l - 0.7) / wordWidth(k.name, 1)) * 0.98);
-  if (h < 0.6) return;
-  const wide = wordWidth(k.name, h);
-  const m = l / 2;
-  const [z, y] = [-0.55, 1.25];
-  w.stream('detail').surface(Mat.rust, 0x7d5a44, { wear: 0.9 });
-  const n = Math.max(2, Math.round(wide / 1.3));
-  for (let i = 0; i <= n; i++) {
-    const x = m - wide / 2 + (wide * i) / n;
-    w.box(x - 0.03, 0, z - 0.12, x + 0.03, y + h * 0.9, z - 0.06, 'b');
-    w.push().translate(x, 0, z - 1.25).rotate('x', Math.atan2(1.15, y + h * 0.6)).box(-0.022, 0, -0.022, 0.022, Math.hypot(1.15, y + h * 0.6), 0.022, 'tb').pop();
-    if (i < n) {
-      const step = wide / n;
-      const a = Math.atan2(y - 0.3, step);
-      w.push().translate(x, 0.2, z - 0.1).rotate('z', a).box(0, -0.015, -0.015, Math.hypot(step, y - 0.3), 0.015, 0.015, 'lr').pop();
-    }
-  }
-  for (const yy of [y - 0.05, y + h * 0.5, y + h * 0.88]) w.box(m - wide / 2 - 0.15, yy - 0.025, z - 0.06, m + wide / 2 + 0.15, yy + 0.025, z - 0.02, '');
-  steelLetters(w, k.name, m, y, z - 0.02, h, { paint: shade(k.trim, -0.15), lamp: k.letters, seed: c.crnd(42), alive: 0.8 });
-  w.surface(Mat.galvanised, 0x908d84, { wear: 0.9 }).box(m + wide / 2 - 0.3, 0.1, z - 0.5, m + wide / 2 + 0.05, 0.62, z - 0.22, '');
 }
 
 /** Condensers in a row or back to back, their pipes, an aerial. */

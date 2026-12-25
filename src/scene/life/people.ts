@@ -113,7 +113,7 @@ const ROAM = 70;
 const SEATED = 0.75;
 
 /** People in the streets per room of the town. */
-const PER_ROOM = 1.9;
+const PER_ROOM = 1.75;
 /** In a smaller place there is nobody but its residents. */
 const HAMLET = 8;
 /** Bodies tried on for each of the cast. */
@@ -197,7 +197,10 @@ export class People {
     }
     yield;
     const street = new Pavement(world, this.solids());
+    yield;
     yield* street.furnish(world);
+    yield;
+    this.sight.survey();
     yield;
     this.sight.rebuild(street);
     this.throng.alike.clear();

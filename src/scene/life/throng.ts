@@ -34,6 +34,10 @@ const OPEN = 0.85;
 const TURN = 3;
 /** Where the player has stood for so many seconds, people take another way. */
 const SETTLED = 2;
+/** Whoever gets no further near them turns away after as many. */
+const HESITANT = 1.5;
+/** Radians by which they look past the player then. */
+const PAST = 0.45;
 /** Metres in one frame that make a cut. */
 const LEAP = 8;
 /** Seconds after a cut within which everybody may still change for the weather. */
@@ -56,13 +60,19 @@ const SWEEP = 12;
 /** Whoever was this near is remembered, for a few seconds after one has looked away. */
 const KNOWN = 14;
 const MEMORY = 4;
+/** Share of the room in a street that is ever taken. */
+const FULL = 0.6;
+/** Streets asked at a time whether somebody may come out of a door. */
+const DOORBELLS = 12;
+/** How much a street with too few people draws others, against 1 for the way to where they are going. */
+const LACK = 1.2;
 /** Share of people who stand about when there is room, in the whole town and in one place. */
 const STANDING = 0.3;
 const RESTING = 0.36;
 /** Those nearer to the camera than this look around twice as often, those hand in hand from further off; those further away than that half as often. */
-const CLOSE = 20;
+const CLOSE = 16;
 const HANDS = 30;
-const REMOTE = 45;
+const REMOTE = 40;
 /** The ground underfoot is felt again after this much of the distance to the camera, at most so many metres. */
 const STEP = 0.015;
 const PACE = 0.3;
@@ -80,10 +90,13 @@ export interface Others {
   z: Float32Array;
 }
 
+/** 1 for somebody who does not belong where they are, see Tailor.meet. */
+const astray = (homes: number, quarter: number): number => ((homes >> quarter) & 1 ? 0 : 1);
+
 /** What a walker needs to know about a body. */
 export interface Tailor {
-  /** Walker `i` may become person number `who`: notes what they look like. */
-  meet(i: number, who: number): void;
+  /** Walker `i` may become person number `who` of those one meets among houses of a style: notes what they look like, and tells where they belong, a bit for each style. */
+  meet(i: number, who: number, quarter: number): number;
   /** Walker `i` stays who they are. */
   stay(i: number): void;
   /** Whoever was met last steps out, dressed. */
@@ -131,6 +144,8 @@ export class Throng {
   private readonly coupled: Uint8Array;
   /** Has others in tow. */
   private readonly guides: Uint8Array;
+  /** Where they belong, see Tailor.meet. */
+  private readonly homes: Uint8Array;
   /** Frames between looking around, less one, for those in view. */
   private readonly heed: Uint8Array;
   /** Frames left to look at whoever came into view. */
@@ -186,6 +201,7 @@ export class Throng {
     this.owed = new Uint8Array(n);
     this.guides = new Uint8Array(n);
     this.coupled = new Uint8Array(n);
+    this.homes = new Uint8Array(n);
     this.next = new Int16Array(n + others);
     this.alike = new Lookalikes(n + others);
     this.px = new Float32Array(n + others);
@@ -311,17 +327,18 @@ export class Throng {
     return more + 1;
   }
 
-  /** Somebody who does not look like those around, or whoever is there if they fit in as well, which is told. */
+  /** Somebody who belongs there and does not look like those around, or whoever is there if they fit in as well, which is told. */
   private cast(i: number, x: number, z: number, shown: boolean, least = Infinity, tries = TRIES): boolean {
     const { alike, tailor, walkers: w } = this;
+    const quarter = this.street!.quarter[this.cell[i]];
     let best = 0;
     for (let k = 0; k < tries && least && (!k || this.clock() < this.until || (k < SWAPS && least >= DOUBLED)); k++) {
-      tailor.meet(i, ++this.met);
-      const clash = alike.clash(i, x, z, shown ? w.seen : undefined, least);
-      if (clash < least) [best, least] = [this.met, clash];
+      const homes = tailor.meet(i, ++this.met, quarter);
+      const clash = alike.clash(i, x, z, shown ? w.seen : undefined, least) + astray(homes, quarter);
+      if (clash < least) [best, least, this.homes[i]] = [this.met, clash, homes];
     }
     if (!best) tailor.stay(i);
-    else if (best !== this.met) tailor.meet(i, best);
+    else if (best !== this.met) tailor.meet(i, best, quarter);
     if (best) tailor.enrol(i, x, z);
     return !!best;
   }
@@ -360,7 +377,7 @@ export class Throng {
   private recast(i: number, shown: boolean, from = 1): void {
     const { walkers: w, alike, post, lead } = this;
     this.begin();
-    const ill = alike.clash(i, w.x[i], w.z[i], shown ? w.seen : undefined);
+    const ill = alike.clash(i, w.x[i], w.z[i], shown ? w.seen : undefined) + (shown && this.until < Infinity ? 0 : astray(this.homes[i], this.street!.quarter[this.cell[i]]));
     const changed = ill >= from && this.cast(i, w.x[i], w.z[i], shown, ill, shown ? TRIES : SWAPS);
     this.end();
     if (!changed) return;
@@ -373,6 +390,7 @@ export class Throng {
     const { walkers: w, state, rng, size } = this;
     let i = rng.int(size);
     for (let k = 0; state[i]; k++, i = (i + 1) % size) if (k >= size) return -1;
+    this.cell[i] = s;
     this.begin();
     this.cast(i, x, z, this.inView[s] === 1, Infinity, this.left < Infinity ? SWAPS : TRIES);
     this.end();
@@ -388,7 +406,6 @@ export class Throng {
     this.vx[i] = this.vz[i] = this.timer[i] = this.guides[i] = this.coupled[i] = w.clasp[i] = 0;
     this.owed[i] = 0;
     this.feltX[i] = Infinity;
-    this.cell[i] = s;
     this.came[i] = this.post[i] = this.lead[i] = -1;
     // Left, mostly, as in any harbour city that drives there.
     this.lane[i] = (rng.chance(0.78) ? 1 : -1) * rng.range(0.12, 1);
@@ -449,9 +466,9 @@ export class Throng {
     this.timer[i] = (pose === Pose.queue ? 12 : 15) + this.rng.next() * 45;
   }
 
-  /** Onwards from a cell: towards a goal, seldom back, rather not into a crush. `from` is the cell they left. */
-  private choose(i: number, from: number): void {
-    const { street, rng, goal, here } = this;
+  /** Onwards from a cell: towards a goal, seldom back, rather where people are lacking than into a crush. `from` is the cell they left; `shy`: not past the player. */
+  private choose(i: number, from: number, shy = false): void {
+    const { street, rng, goal, here, wanted } = this;
     const { link, far, room, keep, length } = street!;
     const s = this.cell[i];
     let g = goal[i];
@@ -465,8 +482,15 @@ export class Throng {
       const crush = (here[n] / room[n]) * this.tight[n];
       let v = rng.next() * 1.3 - crush * 1.6 - Math.max(0, crush - 0.6) * 2;
       if (far[n * GOALS + g] < left) v += 1;
+      v += LACK * Math.max(-1, 1 - here[n] / (wanted[n] + 0.5));
       if (n === from) v -= 3;
       if (n === this.shut) v -= 5;
+      if (shy) {
+        const [ox, oz] = [this.was.x - this.walkers.x[i], this.was.z - this.walkers.z[i]];
+        const e = s * 4 + k;
+        const [ex, ez] = [street!.sx[e] + street!.dx[e] / 2 - this.walkers.x[i], street!.sz[e] + street!.dz[e] / 2 - this.walkers.z[i]];
+        if (ox * ex + oz * ez > 0.3 * dist(ox, oz) * dist(ex, ez)) v -= 5;
+      }
       if (v > most) [best, most] = [k, v];
     }
     this.came[i] = from;
@@ -501,13 +525,14 @@ export class Throng {
     for (let s = 0; s < street.count; s++) inView[s] = seen[s] && view.sees((street.sx[s * 4] + street.sx[s * 4 + 2]) / 2, DECK_Y + 1, (street.sz[s * 4] + street.sz[s * 4 + 2]) / 2, 6) ? 1 : 0;
     this.left = cut ? Infinity : BEHIND;
     if (cut) {
+      this.open(goal, eye);
       this.part(player);
       heed.fill(1);
       this.opened = time;
     }
     if (time - this.opened < BLINK) this.tailor.change();
     const { was } = this;
-    if (player && player.dx * was.dx + player.dz * was.dz < 0.97 * dist(player.dx, player.dz) * dist(was.dx, was.dz)) Object.assign(was, { dx: player.dx, dz: player.dz, time });
+    if (player && (cut || player.dx * was.dx + player.dz * was.dz < 0.97 * dist(player.dx, player.dz) * dist(was.dx, was.dz))) Object.assign(was, { dx: player.dx, dz: player.dz, time: cut ? -MEMORY : time });
     [was.x, was.z] = player ? [player.x, player.z] : [Infinity, Infinity];
     const { stood } = this;
     if (!player || dist(player.x - stood.x, player.z - stood.z) > 0.7) Object.assign(stood, player ? { x: player.x, z: player.z, time: cut ? -SETTLED : time } : { x: Infinity, z: Infinity, time });
@@ -625,19 +650,35 @@ export class Throng {
     for (let j = 0; j < others.count; j++) if (Math.abs(others.x[j]) < HALF && Math.abs(others.z[j]) < HALF) put(size + j, others.x[j], others.z[j]);
   }
 
+  /** How many a street should hold. */
+  private share(s: number, goal: number, eye: Point): void {
+    const { wish, room, sx, sz } = this.street!;
+    const low = eye.y < DECK_Y + 14;
+    const d = dist(sx[s * 4] - eye.x, sz[s * 4] - eye.z);
+    const calm = low ? Math.exp(-((d / CALM) ** 2)) : 0;
+    const pull = low ? 0.6 + 1.25 * Math.exp(-((d / 50) ** 2)) - 1.2 * calm : 1;
+    this.wanted[s] = Math.min(room[s] * FULL, (wish[s] * pull * goal) / this.total);
+    this.tight[s] = 1 + 1.5 * calm;
+  }
+
+  /** The player appears in a street, which is as full as it should be. */
+  private open(goal: number, eye: Point): void {
+    const { street, here, wanted, sight } = this;
+    for (let s = 0; s < street!.count; s++) {
+      this.share(s, goal, eye);
+      if (!sight.seen[s]) continue;
+      for (let n = Math.round(wanted[s] - here[s]); n > 0; ) {
+        const c = this.somewhere(s);
+        n -= this.party(s, c.x, c.z);
+      }
+    }
+  }
+
   /** People come and go out of sight, through doors otherwise, until every street has its share: more around somebody on foot. */
   private balance(goal: number, eye: Point): void {
     const { street, rng, here, inView, wanted, state, cell, walkers: w, world } = this;
-    const { wish, count, sx, sz } = street!;
-    const s0 = this.frame % count;
-    const low = eye.y < DECK_Y + 14;
-    for (let k = 0; k < 8; k++) {
-      const s = (s0 * 8 + k) % count;
-      const d = dist(sx[s * 4] - eye.x, sz[s * 4] - eye.z);
-      const calm = low ? Math.exp(-((d / CALM) ** 2)) : 0;
-      wanted[s] = wish[s] * (low ? 0.75 + 1.1 * Math.exp(-((d / 50) ** 2)) - 1.2 * calm : 1) * (goal / this.total);
-      this.tight[s] = 1 + 1.5 * calm;
-    }
+    const { count } = street!;
+    for (let k = 0; k < 8; k++) this.share((this.frame * 8 + k) % count, goal, eye);
     const lack = goal - this.alive;
     for (let k = Math.min(10, 2 + Math.floor(lack / 60)); k > 0 && this.alive < goal && this.left > 0; k--) {
       const s = rng.int(count);
@@ -647,17 +688,17 @@ export class Throng {
         here[s]++;
       }
     }
-    const { doors } = world!;
-    if (lack > 0 && doors.length && this.frame % 5 === 0) {
-      const door = rng.pick(doors);
-      const s = street!.at(world!.town, door.x + door.dx * 0.5, door.z + door.dz * 0.5);
-      if (s >= 0 && here[s] < wanted[s] * 1.4) {
-        const i = this.spawn(s, door.x + door.dx * 0.3, door.z + door.dz * 0.3);
-        if (i >= 0) {
-          w.yaw[i] = this.heading[i] = Math.atan2(door.dx, door.dz);
-          this.stroll(i);
-        }
-      }
+    for (let k = this.frame % 8 ? 0 : DOORBELLS; k > 0; k--) {
+      const s = rng.int(count);
+      const doors = here[s] < wanted[s] ? world!.doorsAt.get(street!.nodes[s]) : undefined;
+      const door = doors && rng.pick(doors);
+      if (!door || dist(door.x - eye.x, door.z - eye.z) < CALM) continue;
+      const i = this.spawn(s, door.x + door.dx * 0.3, door.z + door.dz * 0.3);
+      if (i < 0) break;
+      w.yaw[i] = this.heading[i] = Math.atan2(door.dx, door.dz);
+      this.stroll(i);
+      if (this.alike.clash(i, w.x[i], w.z[i], w.seen) >= DOUBLED) this.remove(i);
+      break;
     }
     for (let k = 0; k < SWEEP && w.high && this.left > 0; k++) {
       const i = (this.swept = (this.swept + 1) % w.high);
@@ -673,7 +714,7 @@ export class Throng {
         if (many || here[s] > wanted[s] * 1.5 + 1) this.remove(i);
       } else if (many && state[i] === State.walk) {
         const door = world!.doorsAt.get(street!.nodes[s]!)?.[0];
-        if (!door) continue;
+        if (!door || dist(door.x - eye.x, door.z - eye.z) < CALM) continue;
         state[i] = State.leave;
         this.lead[i] = -1;
         this.tx[i] = door.x - door.dx * 0.1;
@@ -807,7 +848,7 @@ export class Throng {
         // Enough people there: turn back, or wait.
         if (ahead > 0.3 && d > NEAR && this.before >= FEW && along > 0.5 * d) {
           want *= 0.5;
-          if (guide < 0 && state[i] === State.walk && this.came[i] >= 0 && this.shut >= 0 && s !== this.shut) this.choose(i, this.shut);
+          if (guide < 0 && state[i] === State.walk && this.shut >= 0) this.choose(i, this.shut, true);
         }
         if (this.before >= FEW && along > 0.5 * d && d > NEAR && d < NEAR + 0.7) {
           push -= (ox / d) * (NEAR + 0.7 - d) * 4;
@@ -826,7 +867,7 @@ export class Throng {
           push += player.dz * k;
           shove -= player.dx * k;
         }
-        this.glimpse(i, d, Math.atan2(ox, oz), dt);
+        this.glimpse(i, d, Math.atan2(ox, oz), dt, time - this.stood.time < SETTLED);
       } else if (alone) this.wander(i, time, dt);
     } else if (alone) this.wander(i, time, dt);
     aside = Math.max(-0.75, Math.min(0.75, aside));
@@ -885,11 +926,12 @@ export class Throng {
     else if (speed > 0.25) heading[i] = Math.atan2(vx[i] + ux * 0.8, vz[i] + uz * 0.8);
     // Whoever squeezes past takes a moment to do so.
     timer[i] = speed > 0.3 ? Math.max(0, timer[i] - dt * 0.6) : timer[i] + dt;
-    // Stuck in a corner: go somewhere else.
-    if (timer[i] > 4 && state[i] === State.walk && lead[i] < 0) {
+    // Stuck in a corner, or before the player: go somewhere else.
+    const shy = !!player && away < YIELD;
+    if (timer[i] > (shy ? HESITANT : 4) && state[i] === State.walk && lead[i] < 0) {
       timer[i] = 0;
       this.goal[i] = rng.int(GOALS);
-      this.choose(i, -1);
+      this.choose(i, -1, shy);
     } else if (timer[i] > 6 && state[i] === State.seek && post[i] >= 0) this.stroll(i);
   }
 
@@ -972,7 +1014,7 @@ export class Throng {
       // In the way of the view: soon gone.
       if (d < NEAR && along > 0 && Math.abs(oz * player.dx - ox * player.dz) < 0.75) timer[i] -= dt * 12;
       const off = wrapAngle(Math.atan2(ox, oz) - w.yaw[i]);
-      if (d < 4 && Math.abs(off) < 1.2 && Math.sin(time * 0.37 + i * 2.3) > 0.55 && !(w.rapt[i]! & 2)) [glance, nod] = [off, 0];
+      if (d < 4 && time - this.stood.time < SETTLED && Math.abs(off) < 1.2 && Math.sin(time * 0.37 + i * 2.3) > 0.55 && !(w.rapt[i]! & 2)) [glance, nod] = [off, 0];
     }
     w.glance[i] += (Math.max(-1, Math.min(1, glance)) - w.glance[i]) * damp(dt, 3);
     w.nod[i] += (nod - w.nod[i]) * damp(dt, 3);
@@ -1017,11 +1059,11 @@ export class Throng {
     w.nod[i] += (gaze.nod - w.nod[i]) * damp(dt, 3);
   }
 
-  /** A short look at somebody coming the other way. */
-  private glimpse(i: number, d: number, towards: number, dt: number): void {
+  /** A short look at somebody coming the other way; past whoever stands there and stares, or films. */
+  private glimpse(i: number, d: number, towards: number, dt: number, walks: boolean): void {
     const { walkers: w } = this;
     const off = wrapAngle(towards - w.yaw[i]);
-    const look = d > 1.6 && d < 4.2 && Math.abs(off) < 1.1 && i % 5 < 2 ? off : 0;
+    const look = walks && d > 1.6 && d < 4.2 && Math.abs(off) < 1.1 && i % 5 < 2 ? off : Math.abs(off) < PAST ? off + (i & 1 ? PAST : -PAST) : 0;
     w.glance[i] += (look - w.glance[i]) * damp(dt, 5);
     w.nod[i] += ((look ? 0 : -0.12 - (i % 4) * 0.07) - w.nod[i]) * damp(dt, 3);
   }
