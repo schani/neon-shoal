@@ -2,7 +2,7 @@ import { wgsl, wgslFn } from 'three/tsl';
 import { Mat } from '../../geometry/meshWriter';
 import { windowWgsl } from '../windows/windowWgsl';
 import { commonWgsl } from './common';
-import { decalWgsl } from './decals';
+import { decalWgsl, MARK_ARGS, MARKS } from './decals';
 import { leafWgsl } from './leaf';
 import { lightsWgsl } from './lights';
 import { SCAN_ARGS, SCANS, texturedWgsl } from './textured';
@@ -77,7 +77,7 @@ export const foliageSurface = wgslFn(
 );
 
 /** Marks over other surfaces; the last component is their opacity. */
-export const decalSurface = wgslFn(evaluate('decalSurface', SCANS, 'o = decalFace(f, e);'), [commonWgsl, decalWgsl]);
+export const decalSurface = wgslFn(evaluate('decalSurface', MARKS, `o = decalFace(f, e, ${MARK_ARGS});`), [commonWgsl, decalWgsl]);
 
 export const foliageMask = wgslFn(
   /* wgsl */ `
