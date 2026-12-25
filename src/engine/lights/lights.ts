@@ -164,7 +164,7 @@ export class Lights {
 
   /** Shader: light a grain of air at `position` sends along `ray` back to the eye, averaged over `size` metres. */
   air(position: N, ray: N, size: N): N {
-    return airLamps(position, ray, size, this.clock, this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
+    return airLamps(position, ray, size, vec3(clock, this.most.min(12)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
   }
 
   private take(l: Light): void {
@@ -202,7 +202,7 @@ export class Lights {
     const area = kind > 1;
     const k = NIT * LIFT;
     this.data.set([l.x, l.y, l.z, l.range, l.r * k, l.g * k, l.b * k, kind, ...l.dir, Math.cos(l.angle), ...l.along, l.w / 2, l.h / 2, l.mode, l.x * 1.3 + l.z, -1], o);
-    if (!area) this.data[o + 16] = this.data[o + 15]!;
+    if (!area) this.data[o + 16] = l.core ?? 0;
     if (id < MAX_MOVING) this.data.set([l.x, l.y, l.z, 0], o + 20);
     else this.data.set(this.clearing(l), o + 20);
   }
