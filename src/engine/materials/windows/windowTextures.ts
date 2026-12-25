@@ -4,9 +4,10 @@ import { ROOMS } from './roomList';
 
 /**
  * What stands, hangs and sticks near a pane, one layer each. sheer, curtain: 2.4 m wide, grey is light let through. dust: grey is dust,
- * alpha dried drops. beads: grey is the height of the water. plants, sill, stock: four cut-outs. people: eight.
+ * alpha dried drops. beads: grey is the height of the water. plants, sill, stock: four cut-outs. people: eight. thicket: 2.4 m of leaves
+ * that repeat.
  */
-export const PANES = ['sheer', 'curtain', 'dust', 'beads', 'plants', 'sill', 'stock', 'people'] as const;
+export const PANES = ['sheer', 'curtain', 'dust', 'beads', 'plants', 'sill', 'stock', 'people', 'thicket'] as const;
 export const paneLayer = (name: (typeof PANES)[number]): number => PANES.indexOf(name);
 
 /** Photographs behind and on the glass. */

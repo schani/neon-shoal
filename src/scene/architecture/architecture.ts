@@ -30,6 +30,7 @@ import {
   walls,
 } from '../../model';
 import type { EdgeKind, RoomCtx, WallCtx } from './context';
+import { Ground } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
 
 const CHUNK_SIZE = 36;
@@ -61,12 +62,15 @@ export class Architecture {
   private readonly dirtyRooms = new Set<number>();
   /** Decks (level 0) and roofs claimed by formations, as cell * LEVELS + level. */
   reserved: ReadonlySet<number> = new Set();
+  /** Height of the streets, for everyone who walks on them. */
+  readonly ground: Ground;
 
   constructor(
     private readonly engine: Engine,
     private readonly town: Town,
   ) {
     const { grid } = town;
+    this.ground = new Ground(town, (c) => this.reserved.has(c * LEVELS));
     this.rays = Array.from({ length: grid.cellCount * 4 });
     this.rings = Array.from({ length: grid.cellCount }, (_, c) => {
       const ring = new Set([c]);
@@ -104,6 +108,7 @@ export class Architecture {
     this.dirtyCells.clear();
     this.dirtyRooms.clear();
     if (!changed.size) return changed;
+    this.ground.reset();
     for (const id of new Set([...changed].map((c) => this.chunkOf(c)))) this.mergeChunk(id);
     this.engine.invalidateShadows();
     return changed;
@@ -159,6 +164,8 @@ export class Architecture {
       mix(rooms[i]!);
       mix(level + 1 < LEVELS ? rooms[i + 1]! : 0);
       mix((this.reserved.has(i) ? 1 : 0) + (level > 0 && this.reserved.has(i - 1) ? 2 : 0));
+      // Cables over a street hang from the storeys around it.
+      if (level === 0) for (let l = 2; l <= 4; l++) mix(rooms[i + l] ? 1 : 0);
     }
     for (let l = level + 1; l < LEVELS; l++) mix(rooms[cell * LEVELS + l] ? 1 : 0);
     for (let l = 0; l < level; l++) mix(rooms[cell * LEVELS + l] ? 1 : 0);
@@ -272,7 +279,8 @@ export class Architecture {
     } else if (!STYLE_BUILDERS[roomStyle(town.get(cell, level + 1))]!.seals) {
       w.stream('core').surface(level === 0 ? Mat.paving : Mat.concrete, level === 0 ? 0x5b6066 : ctx.swatch.trim);
       style.ledge?.(w, ctx);
-      this.ledge(ctx.foot, footprint(town, cell, level + 1), y);
+      // Below the pavement that the street outside lays up to the wall.
+      this.ledge(ctx.foot, footprint(town, cell, level + 1), level === 0 ? y - 0.02 : y);
     }
 
     if (level > 0 && !town.has(cell, level - 1)) {

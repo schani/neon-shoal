@@ -1,11 +1,11 @@
-import { Mat, type MeshWriter } from '../../../../engine';
+import type { MeshWriter } from '../../../../engine';
 import type { DeckCtx, QuayCtx } from '../../context';
-import { standardDeck, standardQuay } from '../common';
+import { streetDeck, standardQuay } from '../common';
 import { COOL } from './look';
 
-/** Stone plaza. */
+/** Dark stone and clean asphalt. */
 export function deck(w: MeshWriter, c: DeckCtx): void {
-  standardDeck(w, c, { ground: Mat.stonePaving, color: 0x63676a, kerb: 0x7c8082, light: COOL, lamp: COOL, railing: 0x4a4f53 });
+  streetDeck(w, c);
 }
 
 export function quay(w: MeshWriter, c: QuayCtx): void {

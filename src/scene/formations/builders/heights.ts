@@ -468,7 +468,7 @@ export const skybridge: Builder = (s) => {
     const clear = [0.15, 0.3, 0.5, 0.7, 0.85].every((t) => !s.town.has(grid.cellAt(a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t), f.level - 1));
     if (clear && far > 3) {
       s.beat(0.7, (a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2);
-      stringLights(s, a, b, Math.min(2.6, 0.6 + far * 0.09), [WARM, 0xffd9a0, WARM, 0xff8a5a], 0.95, 0.11);
+      stringLights(s, a, b, Math.min(2.6, 0.6 + far * 0.09), [WARM, 0xffd9a0]);
     }
   }
 };

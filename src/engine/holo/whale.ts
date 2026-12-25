@@ -137,15 +137,15 @@ export class Whale {
       const under: N = isBody.greaterThan(0.5).select(smoothstep(0.5, 0.72, around.sub(1).abs().oneMinus().add(cloud.r.sub(0.5).mul(0.34)).sub(t.mul(0.12))), smoothstep(0.1, -0.5, n.y));
       const throat: N = smoothstep(0.55, 0.8, around.sub(1).abs().oneMinus()).mul(smoothstep(0.55, 0.4, t)).mul(isBody);
       const pleats: N = lines(around.mul(19), 0.9).mul(throat);
-      const scars: N = smoothstep(0.62, 0.7, fine).mul(0.16);
+      const scars: N = smoothstep(0.55, 0.8, tile(noise, vec2(t.mul(31), around.mul(1.9))).r).mul(0.07);
       const hide: N = mix(vec3(0.075, 0.09, 0.105), vec3(0.62, 0.64, 0.62), under).mul(fine.mul(0.5).add(0.75)).mul(pleats.mul(-0.6).add(1)).add(scars);
       // Sun through moving water from above, blue from everywhere else.
       const drift: N = vec2(G.time.mul(0.021), G.time.mul(-0.016));
-      const q: N = vec2(t.mul(1.6), skin.x.mul(1.6)).toVar();
+      const q: N = vec2(t.mul(4), skin.x.mul(4)).toVar();
       const ripple: N = tile(noise, q.mul(1.7).add(drift)).g.sub(tile(noise, q.mul(1.3).sub(drift.yx)).g).abs();
-      const caustic: N = smoothstep(0.16, 0, ripple).pow(2).mul(1.5).add(0.45);
+      const caustic: N = smoothstep(0.11, 0, ripple).pow(3).mul(1.1).add(0.6);
       const sun: N = filmLight(n, vec3(0.25, 1, 0.15)).mul(caustic);
-      return hide.mul(vec3(1, 0.97, 0.88).mul(sun).mul(1.9).add(vec3(0.2, 0.4, 0.62).mul(n.y.mul(-0.25).add(0.75))));
+      return hide.mul(vec3(1, 0.97, 0.88).mul(sun).mul(1.9).add(vec3(0.2, 0.34, 0.45).mul(n.y.mul(-0.25).add(0.75))));
     })();
     const m = projection(fog, noise, {
       picture,
@@ -155,7 +155,7 @@ export class Whale {
       presence: this.presence.mul(smoothstep(0, 0.15, this.presence.mul(1.2).sub(skin.z))),
       position: F(() => bend().p)(),
       softness: 2.5,
-      gain: 1.7,
+      gain: 1,
     });
     this.mesh = new Mesh(geometry(), m);
     this.mesh.name = 'holo:whale';

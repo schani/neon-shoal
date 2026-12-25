@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { shrink, writeWebp } from './image.mjs';
 
-const AVATAR = 'Female_Adult_07';
+const AVATAR = 'Female_Adult_14';
 const CLIP = 'f_idle_look_around_01';
 const FPS = 8;
 const SIZE = 1024;

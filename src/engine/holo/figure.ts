@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, StorageBufferAttribute, type StorageTexture, type WebGPURenderer } from 'three/webgpu';
-import { attribute, Discard, Fn, mix, modelWorldMatrix, normalLocal, positionLocal, smoothstep, storage, texture, uniform, uv, varying, vec3, vec4 } from 'three/tsl';
+import { attribute, Fn, mix, modelWorldMatrix, normalLocal, positionLocal, smoothstep, storage, texture, uniform, uv, varying, vec3, vec4 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import { LAYER_REFLECT } from '../layers';
 import type { N } from '../nodes';
@@ -90,16 +90,15 @@ export class Figure {
       return vec3(x.dot(v), y.dot(v), z.dot(v)).mul(height);
     })();
     const tall: N = varying(position.y.div(height));
+    const photo: N = (texture(p.skin.map, uv()) as N).depth(0).bias(1);
     const picture: N = F(() => {
-      const c: N = (texture(p.skin.map, uv()) as N).depth(0).bias(1).toVar();
-      Discard(c.a.lessThan(0.45));
       const n: N = normal.normalize().toVar();
-      // One big soft lamp beside the camera, a cold one behind.
-      const key: N = vec3(1, 0.92, 0.84).mul(filmLight(n, vec3(-0.75, 0.55, 0.5)).pow(1.5)).mul(2.1);
-      const back: N = vec3(0.5, 0.66, 1).mul(filmLight(n, vec3(0.8, 0.35, -0.75)).pow(2.5)).mul(1.3);
-      return c.rgb.mul(key.add(back).add(0.06)).mul(smoothstep(0, 0.3, tall));
+      // One big soft lamp beside the camera, a cold one behind, darkness on the other side.
+      const key: N = vec3(1, 0.9, 0.8).mul(filmLight(n, vec3(-0.9, 0.45, 0.35)).pow(2)).mul(2.6);
+      const back: N = vec3(0.5, 0.66, 1).mul(filmLight(n, vec3(0.9, 0.3, -0.6)).pow(4)).mul(2.2);
+      return photo.rgb.add(0.02).mul(key.add(back).add(0.04)).mul(smoothstep(0, 0.35, tall));
     })();
-    const m = projection(fog, noise, { picture, tint: (uniform as N)(new Color(hue)), size: height, normal, position, presence: this.presence.mul(smoothstep(-0.02, 0.12, tall)), softness: 2, gain: 1.6 });
+    const m = projection(fog, noise, { picture, solid: photo.a.greaterThan(0.45), tint: (uniform as N)(new Color(hue)), size: height, normal, position, presence: this.presence.mul(smoothstep(-0.02, 0.12, tall)), softness: 2, gain: 1.2 });
     const mesh = new Mesh(p.geometry, m);
     mesh.name = 'holo:figure';
     mesh.frustumCulled = false;

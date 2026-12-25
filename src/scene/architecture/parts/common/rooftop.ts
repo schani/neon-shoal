@@ -1,10 +1,10 @@
-import { type DecalKind, type DecalOptions, Mat, type MatId, type MeshWriter, signSlot } from '../../../../engine';
+import { Mat, type MatId, type MeshWriter, signSlot } from '../../../../engine';
 import type { RoofCtx } from '../../context';
 import { edgeOut } from './frames';
 import { shade } from './colors';
-import { bars, holedWall } from './facade';
-import { block, sheet } from './shapes';
-import { bulb, downlight } from './lamps';
+import { holedWall } from './facade';
+import { block } from './shapes';
+import { downlight } from './lamps';
 import { signBody } from './signage';
 
 /** Water tank on legs, centred at the frame origin. */
@@ -36,24 +36,6 @@ export function hvac(w: MeshWriter, x: number, z: number, sx: number, sz: number
   w.surface(Mat.grate, 0x2c3032).rect(x - sx / 2 + 0.12, 0.3, x + sx / 2 - 0.12, h * 0.75, z + sz / 2 + 0.01);
 }
 
-/** Mast with cross bars, or a bundle of whips. */
-export function antenna(w: MeshWriter, x: number, z: number, h: number, seed: number, light?: number): void {
-  w.stream('detail').surface(Mat.metal, 0x8c9295);
-  w.cylinder(x, 0, z, h, 0.05, 0.035, 4, 'none');
-  const n = 2 + Math.floor(seed * 3);
-  for (let i = 0; i < n; i++) {
-    const y = h * (0.55 + (0.42 * i) / n);
-    const l = 0.75 - i * 0.12;
-    const turned = i % 2 === Math.floor(seed * 7) % 2;
-    if (turned) w.box(x - l, y - 0.025, z - 0.025, x + l, y + 0.025, z + 0.025, '');
-    else w.box(x - 0.025, y - 0.025, z - l, x + 0.025, y + 0.025, z + l, '');
-  }
-  if (light !== undefined) {
-    w.surface(Mat.neon, light, { glow: 0.6 }).cylinder(x, h, z, h + 0.14, 0.07, 0.07, 5, 'top');
-    bulb(w, x, h + 0.2, z, light, 50, { mode: 2 });
-  }
-}
-
 /** Satellite dish tilted to the sky, facing local z. */
 export function dish(w: MeshWriter, x: number, y: number, z: number, r: number, turn: number, color = 0xc9cdcf): void {
   w.stream('detail').surface(Mat.metal, 0x5a6064).cylinder(x, y, z, y + r * 0.9, 0.05, 0.05, 4, 'none');
@@ -72,23 +54,6 @@ export function ventPipe(w: MeshWriter, x: number, z: number, h: number, r: numb
   w.stream('detail').surface(Mat.metal, color, { wear: 0.6 });
   w.cylinder(x, 0, z, h, r, r, 7, 'none').cylinder(x, h + 0.08, z, h + 0.26, r * 1.7, r * 0.4, 7, 'both');
   if (steam) w.anchor('steam', x, h + 0.35, z, r * 3, 0xdfe6ea);
-}
-
-/** Washing between two posts. */
-export function clothesline(w: MeshWriter, x0: number, x1: number, z: number, h: number, seed: (i: number) => number, colors: readonly number[]): void {
-  w.stream('detail').surface(Mat.metal, 0x7c8184);
-  for (const x of [x0, x1]) w.box(x - 0.035, 0, z - 0.035, x + 0.035, h, z + 0.035, 'tb');
-  w.box(x0, h - 0.06, z - 0.02, x1, h - 0.02, z + 0.02, '');
-  let x = x0 + 0.15;
-  for (let i = 0; x < x1 - 0.4; i++) {
-    const width = 0.35 + seed(i) * 0.6;
-    if (x + width > x1 - 0.1) break;
-    if (seed(i + 20) > 0.18) {
-      w.surface(Mat.fabric, colors[Math.floor(seed(i + 40) * colors.length)]!, { wear: 0.4 });
-      sheet(w, x, h - 0.06 - 0.5 - seed(i + 60) * 0.7, x + width, h - 0.05, z, (seed(i + 80) - 0.5) * 0.3);
-    }
-    x += width + 0.12;
-  }
 }
 
 /** Neon sign on a scaffold above an open roof edge, readable from the street and the air. */
@@ -165,42 +130,6 @@ export function stairHead(w: MeshWriter, x: number, z: number, sx: number, sz: n
   downlight(w, m, 2.1, 0.16, lamp, 80, 1.3, { range: 6 });
   w.pop();
   w.surface(Mat.stainedConcrete, shade(color, -0.1), { wear: 0.9 }).box(x0 - 0.1, h, z0 - 0.1, x1 + 0.1, h + 0.12, z1 + 0.22, '');
-}
-
-/** Mark the horizontal plane at height y: x and z are the corner of the mark in the current frame. */
-export function floorDecal(w: MeshWriter, kind: DecalKind, x: number, z: number, sx: number, sz: number, y = 0, opt: DecalOptions = {}): void {
-  w.push().translate(x, y, z + sz).rotate('x', -Math.PI / 2);
-  w.decal(kind, 0, 0, sx, sz, 0, opt).pop();
-}
-
-/** Tarpaulin or corrugated canopy on four posts. */
-export function canopy(w: MeshWriter, x: number, z: number, sx: number, sz: number, h: number, color: number): void {
-  w.stream('detail').surface(Mat.metal, 0x6d7376);
-  for (const [px, pz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-    const ax = x + (px * sx) / 2;
-    const az = z + (pz * sz) / 2;
-    w.box(ax - 0.04, 0, az - 0.04, ax + 0.04, h, az + 0.04, 'tb');
-  }
-  w.surface(Mat.fabric, color, { wear: 0.6 });
-  const s = 0.2;
-  w.quad([x - sx / 2 - s, h, z + sz / 2 + s], [x + sx / 2 + s, h, z + sz / 2 + s], [x + sx / 2 + s, h + 0.25, z - sz / 2 - s], [x - sx / 2 - s, h + 0.25, z - sz / 2 - s]);
-  w.quad([x + sx / 2 + s, h - 0.02, z + sz / 2 + s], [x - sx / 2 - s, h - 0.02, z + sz / 2 + s], [x - sx / 2 - s, h + 0.23, z - sz / 2 - s], [x + sx / 2 + s, h + 0.23, z - sz / 2 - s]);
-}
-
-/** Raised glass light well. */
-export function skylight(w: MeshWriter, x: number, z: number, sx: number, sz: number, seed: number, color: number): void {
-  w.stream('core').surface(Mat.metal, color).box(x - sx / 2, 0, z - sz / 2, x + sx / 2, 0.35, z + sz / 2, 'tb');
-  w.surface(Mat.window, 0x55595c, { seed });
-  w.quad([x - sx / 2, 0.35, z + sz / 2], [x + sx / 2, 0.35, z + sz / 2], [x + sx / 2, 0.8, z], [x - sx / 2, 0.8, z], [0, 0, 1, 1]);
-  w.quad([x + sx / 2, 0.35, z - sz / 2], [x - sx / 2, 0.35, z - sz / 2], [x - sx / 2, 0.8, z], [x + sx / 2, 0.8, z], [0, 0, 1, 1]);
-  w.emit(x, 1.1, z, 0xffc890, 1.2);
-}
-
-/** Security cage or mesh screen along x on a roof. */
-export function meshFence(w: MeshWriter, x0: number, x1: number, y: number, z: number, h: number, color = 0x7a8084): void {
-  w.stream('detail').surface(Mat.metal, color);
-  bars(w, x0, x1, y, y + h, z, 0.45, 0.05);
-  w.box(x0, y + h - 0.05, z - 0.025, x1, y + h, z + 0.025, 'lr').box(x0, y + h * 0.45, z - 0.025, x1, y + h * 0.45 + 0.05, z + 0.025, 'lrb');
 }
 
 /** First open edge, or -1; `from` rotates the preference. */

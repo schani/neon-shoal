@@ -7,7 +7,7 @@
  *   --still (photo mode's accumulated capture)   --stats (luminance percentiles)   --chart (tools/chart.ts instead of the city)
  * Several shots in one browser: repeat --shot "key=value&key=value" (same keys as above).
  */
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -41,6 +41,14 @@ while (!lock) {
   }
   if (!lock) await new Promise((r) => setTimeout(r, 400));
 }
+// A slow run keeps its turn; only a dead one loses it.
+setInterval(() => {
+  try {
+    utimesSync(lock, new Date(), new Date());
+  } catch {}
+}, 20_000).unref();
+/** Milliseconds a page may take; raise it while the machine is busy. */
+const WAIT = Number(process.env.SHOT_TIMEOUT ?? 90_000);
 const release = () => rmSync(lock, { force: true });
 process.on('exit', release);
 process.on('SIGINT', () => process.exit(1));
@@ -84,6 +92,7 @@ try {
     if (key !== loaded) {
       await page?.context().close();
       page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: Number(o.dpr) })).newPage();
+      page.setDefaultTimeout(WAIT);
       // Pointer lock would capture the real cursor, even from a headless browser.
       await page.addInitScript(() => (Element.prototype.requestPointerLock = () => Promise.reject(new DOMException('Not for scripts', 'NotAllowedError'))));
       const seen = new Set();
@@ -101,7 +110,7 @@ try {
       });
       const t0 = Date.now();
       await page.goto(`${url}?demo=${o.demo}${o.ui ? '' : '&noui'}`);
-      await page.waitForFunction('document.body.dataset.ready || document.body.dataset.error', undefined, { timeout: 90_000 });
+      await page.waitForFunction('document.body.dataset.ready || document.body.dataset.error', undefined, { timeout: WAIT });
       console.log(`ready in ${Date.now() - t0} ms`);
       loaded = key;
     }

@@ -8,22 +8,23 @@ export const WARM = 0xffb86a;
 export const GROW = 0xff6ad8;
 
 /** Bulbs on a cable sagging from a to b, in the writer's frame. One emitter per few bulbs keeps the light list short. */
-export function stringLights(s: Stage, a: V3, b: V3, sag: number, colors: readonly number[], gap = 0.95, bulb = 0.09): void {
+export function stringLights(s: Stage, a: V3, b: V3, sag: number, colors: readonly number[], gap = 0.55, bulb = 0.035): void {
   const { w } = s;
   const length = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   const on = (t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
   w.stream('detail').surface(Mat.plastic, 0x16181a);
   const parts = Math.max(4, Math.round(length / 1.4));
-  w.tube(Array.from({ length: parts + 1 }, (_, i) => on(i / parts)), 0.022, 3);
+  w.tube(Array.from({ length: parts + 1 }, (_, i) => on(i / parts)), 0.01, 3);
   const n = Math.max(2, Math.round(length / gap));
   for (let i = 0; i < n; i++) {
     const [x, y, z] = on((i + 0.5) / n);
     const color = colors[i % colors.length]!;
-    w.stream('core').surface(Mat.neon, color, { glow: 0.34 });
-    ball(w, x, y - bulb * 1.15, z, bulb, 5);
-    if (i % 3 === 1) {
-      w.light('point', x, y - bulb, z, { color, power: 22, w: bulb * 2 });
-      s.glow(x, y - bulb, z, color, 0.75, 0.55, 'lantern', (i * 0.37) % 1);
+    w.stream('detail').surface(Mat.plastic, 0x16181a).cylinder(x, y - 0.045, z, y, 0.014, 0.012, 5, 'none');
+    w.stream('core').surface(Mat.neon, color, { glow: 0.8 });
+    ball(w, x, y - 0.045 - bulb * 0.9, z, bulb, 5);
+    if (i % 6 === 2) {
+      w.light('point', x, y - 0.08, z, { color, power: 40, w: 0.3 });
+      s.glow(x, y - 0.08, z, color, 0.75, 0.35, 'lantern', (i * 0.37) % 1);
     }
   }
 }

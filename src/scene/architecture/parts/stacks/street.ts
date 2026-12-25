@@ -18,7 +18,10 @@ import {
   hood,
   mixColor,
   nook,
+  roller,
+  roomBehind,
   shade,
+  showsRoom,
   standpipe,
   steps,
   stockedShelves,
@@ -78,7 +81,7 @@ function trades(c: WallCtx): Front[] {
   const n = Math.max(1, Math.round(span / 2.7));
   const pier = 0.3;
   const width = (span - pier * (n - 1)) / n;
-  const open = opensShop(c) && c.frnd(e, 405) < (narrow ? 0.4 : 0.75) ? Math.floor(c.frnd(e, 407) * n) : -1;
+  const open = showsRoom(c) && c.frnd(e, 405) < (narrow ? 0.4 : 0.75) ? Math.floor(c.frnd(e, 407) * n) : -1;
   const out: Front[] = [];
   let x = a;
   const left = stairs && c.frnd(e, 408) < 0.5;
@@ -95,19 +98,6 @@ function trades(c: WallCtx): Front[] {
   }
   if (stairs && !left) out.push(stair(b - 1.05));
   return out;
-}
-
-/** One modelled shop to a room: the other sides end at their glass or shutter. */
-function opensShop(c: WallCtx): boolean {
-  const sides = [0, 1, 2, 3].filter((k) => !c.town.has(c.town.neighbor(c.cell, k), c.level));
-  return sides[Math.floor(c.crnd(406) * sides.length)] === c.wall.edge;
-}
-
-/** How deep a shop can be before it breaks through the wall around a sharp corner. */
-export function roomBehind(c: WallCtx, h: Hole, want: number): number {
-  const cot = (m: number) => (m > 1 ? (m * m - 1) / (2 * m) : 0);
-  const [l, r] = [c.wall.left === 'convex' ? cot(c.ml) : 0, c.wall.right === 'convex' ? cot(c.mr) : 0];
-  return Math.min(want, l > 0 ? (h.x0 - 0.12) / l - 0.3 : want, r > 0 ? (c.w - h.x1 - 0.12) / r - 0.3 : want);
 }
 
 /** Tiled piers between the shops, papered over with stickers and bills. */
@@ -144,16 +134,6 @@ function boards(w: MeshWriter, c: WallCtx, h: Front, r: (k: number) => number, n
 }
 
 type Shop = (w: MeshWriter, c: WallCtx, h: Front, f: Family, r: (k: number) => number) => void;
-
-/** Roller shutter in its guides, `gap` metres off the ground. */
-function roller(w: MeshWriter, h: Hole, gap: number, color: number, r: (k: number) => number): void {
-  const z = -0.2;
-  w.stream('core').surface(Mat.shutter, color, { wear: 0.55 + r(1) * 0.35 }).rect(h.x0, gap, h.x1, h.y1 - 0.24, z);
-  w.surface(Mat.galvanised, 0x9a968a, { wear: 0.85 }).box(h.x0, h.y1 - 0.26, z - 0.02, h.x1, h.y1, -0.02, 'klrt');
-  for (const x of [h.x0, h.x1 - 0.07]) w.box(x, 0, z - 0.02, x + 0.07, h.y1 - 0.26, z + 0.05, 'ktb');
-  w.box(h.x0 + 0.07, gap, z - 0.02, h.x1 - 0.07, gap + 0.07, z + 0.03, 'klr');
-  if (gap > 0.3) w.surface(Mat.shutter, color, { wear: 0.8 }).quad([h.x1, gap, z - 0.012], [h.x0, gap, z - 0.012], [h.x0, h.y1 - 0.24, z - 0.012], [h.x1, h.y1 - 0.24, z - 0.012]);
-}
 
 /** Night light from an open shop falling into the street. */
 const spill = (w: MeshWriter, h: Hole, color: number, glow: number, share: number): void => face(w, h.x0, Math.max(0.4, h.y0), h.x1, h.y1, 0.02, color, glow, share, { shadow: 0.7, range: 9 });
@@ -269,7 +249,7 @@ const SHOPS: Record<Trade, Shop> = {
     const gap = 0.75 + r(2) * 0.65;
     nook(w, { ...h, z0: -0.3, depth: roomBehind(c, h, 1.2), wall: Mat.whiteTile, wallColor: 0xa9a28e, floor: Mat.grimyTile, floorColor: 0x7a7468 });
     w.prop('stool_plastic', m - 0.3, 0, -0.9, { yaw: 1 }).prop('stool_plastic', m - 0.3, 0.06, -0.9, { yaw: 1.4 }).prop('crate_plastic_red', m + 0.4, 0, -1, { yaw: 0.2 }).prop('trash_bag', h.x1 - 0.35, 0, 0.28, { seed: r(3) });
-    roller(w, h, gap, 0x8a877c, r);
+    roller(w, h, gap, 0x8a877c, r(1));
     batten(w, m, 1.9, -0.85, 0.9, { glow: 0.5, shadow: 0.9 });
     if (r(4) < 0.7) w.decal('tag', m - 0.8, gap + 0.1, m + 0.7, gap + 0.8, -0.2, { seed: r(5), tint: 0x23262c });
     w.anchor('door', m, 0, 0.8);
@@ -278,7 +258,7 @@ const SHOPS: Record<Trade, Shop> = {
   shut(w, _c, h, _f, r) {
     const m = (h.x0 + h.x1) / 2;
     const width = h.x1 - h.x0;
-    roller(w, h, 0.02, [0x8a877c, 0x6a7d7a, 0x7a5f50, 0x5f6a72][Math.floor(r(2) * 4)]!, r);
+    roller(w, h, 0.02, [0x8a877c, 0x6a7d7a, 0x7a5f50, 0x5f6a72][Math.floor(r(2) * 4)]!, r(1));
     if (r(3) < 0.75) w.decal('tag', m - width * 0.42, 0.45, m + width * (0.1 + 0.3 * r(4)), 1.55, -0.2, { seed: r(5), tint: [0x1f2226, 0x8a2f2a, 0x2f4f7a, 0xb9b2a0][Math.floor(r(6) * 4)]! });
     if (r(7) < 0.5) w.decal('flyers', h.x0 + 0.15, 0.9, h.x0 + 0.95, 1.7, -0.2, { seed: r(7) });
     if (r(8) < 0.3) w.prop('trash_bag_pile', m, 0, 0.45, { yaw: r(9) * 3 });

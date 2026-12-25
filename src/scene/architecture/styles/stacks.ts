@@ -1,6 +1,6 @@
 import { Mat } from '../../../engine';
 import type { StyleBuilder } from '../context';
-import { batten, centreFrame, standardDeck, standardQuay, underside, wire } from '../parts/common';
+import { batten, centreFrame, standardQuay, streetDeck, underside, wire } from '../parts/common';
 import { slabColor } from '../parts/stacks/family';
 import { stacksRoof } from '../parts/stacks/roof';
 import { plinth, street } from '../parts/stacks/street';
@@ -24,6 +24,6 @@ export const stacks: StyleBuilder = {
     w.stream('detail').surface(Mat.rubber, 0x15181a);
     for (let i = 0; i < 3; i++) wire(w, [-hx, -0.35, hz * (0.5 - i * 0.05)], [hx, -0.36, hz * (0.3 + i * 0.1)], 0.1 + i * 0.1, 0.012);
   },
-  deck: (w, c) => standardDeck(w, c),
+  deck: (w, c) => void streetDeck(w, c),
   quay: (w, c) => standardQuay(w, c),
 };

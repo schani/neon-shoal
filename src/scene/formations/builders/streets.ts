@@ -11,7 +11,7 @@ import { ball, bloomOf } from '../plants';
 import { corners } from '../region';
 import type { Builder, Stage } from '../stage';
 
-const PARTY = [0xffb45a, 0xff5a7a, 0x5ae0ff, 0xffe08a, 0xb47aff] as const;
+const PARTY = [0xffb45a, 0xff7a4a, 0xffd9a0, 0xffe0b8, 0xf26a3a] as const;
 /** Walls stand this far behind a deck's edge. */
 const WALL = -0.35;
 
@@ -80,13 +80,13 @@ export const nightmarket: Builder = (s) => {
     used.set(j, (used.get(j) ?? 0) + 1);
     const [a, b] = [posts[i]!.p, posts[j]!.p];
     s.beat(0.45 + (lines % 7) * 0.07, (a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2);
-    stringLights(s, a, b, 0.35 + d * 0.04, lines % 3 ? [WARM, 0xffd9a0] : PARTY, 0.85);
+    stringLights(s, a, b, 0.35 + d * 0.04, lines % 3 ? [WARM, 0xffd9a0] : [WARM]);
     lines++;
   }
 };
 
 const FRUIT = [0xff8a2a, 0xe8402a, 0xf4d03a, 0x7ac43a, 0x9a3a8a, 0xff5f7a] as const;
-const CLOTH = [0xc83a3a, 0x2f7f9a, 0xe0a030, 0x7a4aa0, 0x3f8f5a, 0xd8567a] as const;
+const CLOTH = [0x8a3a34, 0x35566a, 0x8a7440, 0x5b5f63, 0x3f5a4a, 0xa89a80] as const;
 
 /** Market stall 2.7 m wide, 1.5 m deep, open to +z, with its back at z = 0. */
 function stall(s: Stage, seed: number, index: number): void {
@@ -380,15 +380,13 @@ export const canyon: Builder = (s) => {
         const sag = 0.3 + span * 0.06;
         s.beat(0.1 + 0.09 * row + (n % 5) * 0.04, (p[0] + q[0]) / 2, y, (p[2] + q[2]) / 2);
         const kind = (n + row) % 3;
-        if (kind === 0) stringLights(s, p, q, sag, [colors[0]!.neon, WARM, colors[1]!.neon2, WARM], 1.05, 0.1);
+        if (kind === 0) stringLights(s, p, q, sag, [WARM, 0xffd9a0, 0xffc88a]);
         else hung(s, p, q, sag, kind === 1, colors[row & 1]!, c * 7 + row);
       }
       n++;
       const wall = edgeIn(w, corners(grid, a.c), a.k, DECK_Y);
       s.beat(0.3, ...w.point(wall * 0.5, 0, 0));
-      if (s.rnd(c, k + 30) > 0.4) drain(s, wall * (s.rnd(c, 33) > 0.5 ? 0.12 : 0.88), colors[0]!.neon);
-      const [gx, gz] = [grid.centers[c * 2]!, grid.centers[c * 2 + 1]!];
-      if (n % 2) manhole(s, gx, gz, colors[1]!.neon);
+      if (s.rnd(c, k + 30) > 0.4) drain(s, wall * (s.rnd(c, 33) > 0.5 ? 0.12 : 0.88));
     }
   w.frame(0, 0, 0);
 };
@@ -426,7 +424,7 @@ function hung(s: Stage, p: readonly number[], q: readonly number[], sag: number,
 }
 
 /** Pipe that runs into a puddle beside the wall. */
-function drain(s: Stage, x: number, color: number): void {
+function drain(s: Stage, x: number): void {
   const { w } = s;
   w.stream('detail').surface(Mat.rust, 0x6a5244).tube([[x, 4.2, WALL + 0.12], [x, 1.35, WALL + 0.12], [x, 1.2, WALL + 0.2], [x, 1.15, WALL + 0.42]], 0.075, 6);
   const at = (a: number, d: number, e: number) => w.point(x + Math.cos(a) * d, 0, WALL + 0.75 + Math.sin(a) * e);
@@ -434,25 +432,10 @@ function drain(s: Stage, x: number, color: number): void {
     const [px, , pz] = at(-(i / 8) * 6.2832, 0.75 + 0.2 * Math.sin(i * 2.3), 0.5 + 0.12 * Math.cos(i * 1.7));
     return [px, pz];
   }).flat();
-  s.pools.push({ kind: 'basin', corners: puddle, y: DECK_Y + 0.03, open: Array.from({ length: 8 }, () => 0.1), color, glow: 0.35 });
+  s.pools.push({ kind: 'basin', corners: puddle, y: DECK_Y + 0.03, open: Array.from({ length: 8 }, () => 0.1), color: 0x9fb4b8, glow: 0 });
   const fall = [[-0.05, 0.44], [0.05, 0.44], [0.06, 0.56], [-0.06, 0.56]].flatMap(([dx, dz]) => {
     const [px, , pz] = w.point(x + dx!, 0, WALL + dz!);
     return [px, pz];
   });
-  s.pools.push({ kind: 'fall', corners: fall, y: 0, ys: [DECK_Y + 1.12, DECK_Y + 1.12, DECK_Y + 0.04, DECK_Y + 0.04], open: [1, 1, 1, 1], color: 0xb8e8ff, glow: 0.25 });
-}
-
-/** Steaming grate lit from below. */
-function manhole(s: Stage, x: number, z: number, color: number): void {
-  const { w } = s;
-  w.frame(x, DECK_Y, z);
-  w.stream('core').surface(Mat.neon, color, { glow: 0.16 }).cylinder(0, 0.01, 0, 0.03, 0.5, 0.5, 12, 'top');
-  w.stream('detail').surface(Mat.darkMetal, 0x2a2e31);
-  for (let i = -3; i <= 3; i++) {
-    const h = Math.sqrt(Math.max(0, 0.27 - (i * 0.14) ** 2));
-    w.box(i * 0.14 - 0.035, 0.03, -h, i * 0.14 + 0.035, 0.06, h, 'b');
-  }
-  w.anchor('steam', 0, 0.15, 0, 1.4, 0xdfe8f0);
-  w.light('point', 0, 0.3, 0, { color, power: 70, w: 0.8 });
-  s.glow(0, 0.35, 0, color, 1.6, 0.25);
+  s.pools.push({ kind: 'fall', corners: fall, y: 0, ys: [DECK_Y + 1.12, DECK_Y + 1.12, DECK_Y + 0.04, DECK_Y + 0.04], open: [1, 1, 1, 1], color: 0xb8c8cc, glow: 0.05 });
 }

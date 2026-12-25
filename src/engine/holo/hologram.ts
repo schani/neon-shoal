@@ -36,6 +36,8 @@ export interface ProjectionOptions {
   normal?: N;
   /** Object-space position after animation. */
   position?: N;
+  /** False where the surface has holes. */
+  solid?: N;
   /** 0..1, for growing in. */
   presence?: N;
   /** Metres over which it dissolves in front of solid things. */
@@ -54,13 +56,14 @@ export function projection(fog: Fog, noise: StorageTexture, o: ProjectionOptions
   m.blending = CustomBlending;
   m.blendSrc = OneFactor;
   m.blendDst = OneMinusSrcAlphaFactor;
+  if (o.solid) m.maskNode = o.solid;
   const row = Math.max(0.012, o.size / 420);
   const slab = o.size / 34;
   /** Share of the light a row still gets: slabs lose their signal for a moment. */
   const signal = (y: N): N => {
     const k: N = y.div(slab).add(sin(G.time.mul(0.21)).mul(3)).floor();
     const lost: N = hash21(vec2(k.mul(7), G.time.mul(2.3).add(hash21(vec2(k, 3)).mul(5)).floor()));
-    return smoothstep(0.992, 0.978, lost).mul(0.86).add(0.14);
+    return smoothstep(0.995, 0.97, lost).mul(0.6).add(0.4);
   };
   m.positionNode = F(() => {
     const p: N = (o.position ?? positionLocal).toVar();
@@ -76,8 +79,8 @@ export function projection(fog: Fog, noise: StorageTexture, o: ProjectionOptions
     const seen: N = o.picture.toVar();
     const level: N = seen.dot(vec3(0.2126, 0.7152, 0.0722)).toVar();
     // Shadows take the colour of the lamps, lights stay near white.
-    const c: N = mix(o.tint.mul(level).mul(1.5), seen, smoothstep(0.05, 0.75, level).mul(0.6).add(0.12)).toVar();
-    c.addAssign(o.tint.mul(facing.oneMinus().pow(2.6).mul(0.34).add(0.025)));
+    const c: N = mix(o.tint.mul(level).mul(1.4), seen, smoothstep(0, 0.6, level).mul(0.45).add(0.4)).toVar();
+    c.addAssign(o.tint.mul(facing.oneMinus().pow(3).mul(0.22).add(0.035)));
     const y: N = p.y.div(row).sub(G.time.mul(1.7)).toVar();
     const raster: N = vec3(lines(y, 0.8), lines(y.add(0.31), 0.8), lines(y.add(0.62), 0.8)).mul(1.1).add(0.45);
     const near: N = smoothstep(0.6, 0.2, fwidth(y));
@@ -94,7 +97,10 @@ export function projection(fog: Fog, noise: StorageTexture, o: ProjectionOptions
   return m;
 }
 
-/** Give a hologram a depth of its own once its light is drawn, so the lens focuses on it and not on what is behind. */
+/**
+ * Lay down the depth of a projection before its light, so that only its near side shows and the lens focuses on it. The first
+ * transparent object that asks for the depth behind it copies it, and this is one, so `depthFade` still sees the city.
+ */
 export function solidify(mesh: Mesh): void {
   const from = mesh.material as MeshBasicNodeMaterial;
   const m = new MeshBasicNodeMaterial();
@@ -102,9 +108,14 @@ export function solidify(mesh: Mesh): void {
   m.colorWrite = false;
   m.side = from.side;
   m.positionNode = from.positionNode;
+  m.maskNode = from.maskNode;
+  m.opacityNode = depthFade(1);
+  m.polygonOffset = true;
+  m.polygonOffsetFactor = m.polygonOffsetUnits = 1;
   const twin = new Mesh(mesh.geometry, m);
   twin.name = `${mesh.name}:depth`;
-  twin.renderOrder = 1;
+  mesh.renderOrder = 4;
+  twin.renderOrder = 3;
   twin.frustumCulled = mesh.frustumCulled;
   mesh.add(twin);
   from.addEventListener('dispose', () => m.dispose());

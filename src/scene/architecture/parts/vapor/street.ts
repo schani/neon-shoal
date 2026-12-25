@@ -1,0 +1,291 @@
+import { Mat, type MeshWriter, SIGN_SLOTS } from '../../../../engine';
+import type { WallCtx } from '../../context';
+import { downlight, face, mixColor, shade, sheet, slats, TUNGSTEN, wallSign } from '../common';
+import { doorLamp, eyebrow, frame, free, leaf, type Unit, weather } from './facade';
+import { steelLetters, wordWidth } from './letters';
+import { body, chrome, lit, type Look, steel, stone, trim } from './look';
+import { cut, nose, type Opening, openWall, type Path, plate, sheetAlong, stand, sweep } from './outline';
+
+type Front = 'hotel' | 'cinema' | 'shop' | 'shut' | 'flats' | 'back';
+
+const PLINTH = 0.52;
+/** Boards with dark lettering on a lit panel. */
+const LETTERBOARDS = SIGN_SLOTS.wide.filter((s) => s.kind === 'lightbox');
+
+function kindOf(c: WallCtx, k: Look): Front {
+  const s = c.frnd(c.wall.edge, 40);
+  if (!c.door) return 'back';
+  if (c.w > 5.2 && c.opposite > 5 && s < 0.24) return k.rnd(30) < 0.45 ? 'cinema' : 'hotel';
+  if (c.w > 3.4 && s < 0.58) return 'shop';
+  if (c.w > 3.2 && s < 0.76) return 'shut';
+  return 'flats';
+}
+
+interface Hole extends Opening {
+  unit: Unit;
+}
+
+/** Ground floor: a stone plinth and whatever trades here. */
+export function groundFloor(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
+  const kind = kindOf(c, k);
+  const e = c.wall.edge;
+  const m = c.w / 2;
+  const { a, b, arc } = free(c, p);
+  const holes: Hole[] = [];
+  const hole = (u0: number, u1: number, y0: number, y1: number, deep: number, fill: (q: Path) => void) => holes.push({ u0, u1, y0, y1, deep, fill, unit: { kind: 'sash', u0, u1, y0, y1, seed: 0 } });
+  const r = (i: number) => c.rnd(500 + e * 50 + i);
+
+  const small = (u0: number, u1: number, y0: number, y1: number, seed: number, frosted = false) =>
+    hole(u0, u1, y0, y1, 0.2, (q) => {
+      w.stream('core').surface(frosted ? Mat.glassFrosted : Mat.window, k.steel, { seed, wear: 0.9 });
+      sheetAlong(w, q, y0, y1, -0.18);
+      frame(w, k, q, y0, y1, -0.18);
+      if (seed > 0.4 && u0 > p.x0) bars(w, k, u0, u1, y0, y1);
+    });
+  const curved = arc < a - 0.5;
+  const blocks = (u0: number, u1: number, y0: number, y1: number, seed: number) =>
+    hole(u0, u1, y0, y1, 0.14, (q) => {
+      w.stream('core').surface(Mat.glassBlock, 0xffc890, { seed, wear: 0.6 });
+      sweep(w, q, [y0, -0.08, y1, -0.08]);
+    });
+
+  if (kind === 'hotel') hotel(w, c, k, m, hole, blocks);
+  else if (kind === 'cinema') cinema(w, c, k, m, hole);
+  else if (kind === 'shop') shop(w, c, k, a, b, r, hole);
+  else if (kind === 'shut') shut(w, c, k, m, r, hole);
+  else if (kind === 'flats') {
+    door(w, c, k, m, r(1), hole);
+    if (m - 0.95 - a > 0.8) small(Math.max(a, m - 2), m - 0.95, 1.15, 2.35, r(2));
+    if (b - m - 0.95 > 0.8) small(m + 0.95, Math.min(b, m + 2), 1.15, 2.35, r(3), r(3) < 0.4);
+  } else if (b - a > 1.6 && c.opposite > 3) {
+    const n = b - a > 4.4 ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      const x = a + ((b - a) * (i + 0.5)) / n;
+      if (r(i + 4) < 0.7) small(x - 0.6, x + 0.6, 1.2, 2.35, r(i + 2), r(i) < 0.4);
+    }
+  }
+  if (curved) {
+    if (kind === 'back' || kind === 'flats') small(arc + 0.2, a - 0.15, 1.15, 2.4, r(8), r(9) < 0.5);
+    else blocks(arc + 0.25, a - 0.25, 0.6, 2.7, 0.93);
+  }
+
+  body(w.stream('core'), k);
+  openWall(w, p, c.h, holes);
+  plinth(w, p, k, holes);
+  const units = holes.map((o) => o.unit);
+  weather(w, c, k, units, a, b, PLINTH, kind === 'back' ? c.h : 3);
+  for (let x = a; x < b - 1; x += 1.6) if (units.every((o) => o.y0 > 0.8 || o.u1 < x || o.u0 > x + 1.5)) w.decal('grime', x, PLINTH, x + 1.5, PLINTH + 0.7, 0, { seed: r(20 + Math.round(x)), opacity: 0.7 });
+  if (kind === 'flats' || kind === 'back') meters(w, c, k, units, a, b, r(10));
+}
+
+type AddHole = (u0: number, u1: number, y0: number, y1: number, deep: number, fill: (q: Path) => void) => void;
+
+/** Stone facing at the foot of the wall, broken by whatever reaches the ground. */
+function plinth(w: MeshWriter, p: Path, k: Look, holes: readonly Hole[]): void {
+  let u = p.u[0]!;
+  const end = p.u[p.u.length - 1]!;
+  const profile = [0, 0.035, PLINTH - 0.02, 0.035, PLINTH, 0.012, PLINTH, 0];
+  stone(w.stream('core'), k);
+  const run = (to: number) => {
+    if (to - u > 0.05) sweep(w, cut(p, u, to), profile);
+  };
+  for (const o of holes.filter((h) => h.y0 < PLINTH).sort((x, y) => x.u0 - y.u0)) {
+    run(o.u0 - 0.02);
+    u = o.u1 + 0.02;
+  }
+  run(end);
+}
+
+/** Deco grille: verticals and one sunk arc. */
+function bars(w: MeshWriter, k: Look, x0: number, x1: number, y0: number, y1: number): void {
+  steel(w.stream('detail'), k);
+  const n = Math.round((x1 - x0) / 0.13);
+  for (let i = 1; i < n; i++) w.box(x0 + ((x1 - x0) * i) / n - 0.007, y0, -0.05, x0 + ((x1 - x0) * i) / n + 0.007, y1, -0.036, 'ktb');
+  for (const y of [y0 + 0.12, y1 - 0.12, (y0 + y1) / 2]) w.box(x0, y - 0.012, -0.034, x1, y + 0.012, -0.026, 'klr');
+}
+
+function door(w: MeshWriter, c: WallCtx, k: Look, x: number, seed: number, hole: AddHole): void {
+  hole(x - 0.5, x + 0.5, 0, 2.15, 0.22, () => {
+    leaf(w, k, x - 0.5, x + 0.5, 2.15, -0.22, seed);
+    doorLamp(w, c, x, 2.46, seed);
+  });
+  if (seed < 0.6) eyebrow(w, k, cut2(x - 0.85, x + 0.85), 2.62, 0.55);
+}
+
+/** A straight stretch of wall at z = 0. */
+const cut2 = (x0: number, x1: number): Path => ({ x: [x0, x1], z: [0, 0], mx: [0, 0], mz: [1, 1], nx: [0, 0], nz: [1, 1], u: [x0, x1], first: 0, x0, x1, lx: 0, lz: 0, rx: 1, rz: 0, width: x1 - x0 });
+
+/** Pair of glazed steel doors with push bars. */
+function glazedDoors(w: MeshWriter, k: Look, x0: number, x1: number, y1: number, z: number, seed: number, leaves: number): void {
+  w.stream('core').surface(Mat.shopWindow, k.steel, { seed, wear: 0.5, glow: 0.12 }).rect(x0, 0.04, x1, y1, z, [0, 0, 1, 1]);
+  w.stream('detail');
+  for (let i = 0; i <= leaves; i++) {
+    const x = x0 + ((x1 - x0) * i) / leaves;
+    chrome(w).box(x - 0.035, 0, z, x + 0.035, y1, z + 0.06, 'kbt');
+    if (i === leaves) break;
+    const [a, b] = [x + 0.1, x + (x1 - x0) / leaves - 0.1];
+    w.tube([[a, 1.02, z + 0.07], [b, 1.02, z + 0.07]], 0.016, 5);
+  }
+  chrome(w).box(x0, y1 - 0.09, z, x1, y1, z + 0.06, 'kt').box(x0, 0, z, x1, 0.16, z + 0.05, 'kb');
+}
+
+/** Chrome-banded canopy with bulbs along its lip and in its soffit. */
+function canopy(w: MeshWriter, c: WallCtx, k: Look, x0: number, x1: number, reach: number, y0: number, y1: number, r: number, seed: number): Path {
+  const q = nose(x0, x1, reach, r, 6);
+  trim(w.stream('core'), k);
+  sweep(w, q, [y0, 0, y1, 0]);
+  plate(w, q, y0, false);
+  w.surface(Mat.bitumen, 0x55524c, { wear: 0.9 });
+  plate(w, q, y1 - 0.02, true);
+  chrome(w.stream('detail'));
+  for (const y of [y0 + 0.015, (y0 + y1) / 2 - 0.02, y1 - 0.055]) sweep(w, q, [y, 0, y, 0.022, y + 0.04, 0.022, y + 0.04, 0]);
+  // Bulbs under the lip.
+  const u1 = q.u[q.u.length - 1]!;
+  const n = Math.floor((u1 - 0.3) / 0.24);
+  let on = 0;
+  for (let i = 0; i <= n; i++) {
+    const alive = c.rnd(600 + i + Math.floor(seed * 50)) > 0.16;
+    if (alive) on++;
+    stand(w, q, 0.15 + i * 0.24, () => {
+      w.surface(Mat.darkMetal, 0x4a4640).cylinder(0, y0 - 0.035, -0.12, y0, 0.026, 0.026, 6, 'none');
+      if (alive) lit(w, TUNGSTEN, 0.62);
+      else w.surface(Mat.plastic, 0x8f8a80, { wear: 0.4 });
+      w.cylinder(0, y0 - 0.062, -0.12, y0 - 0.035, 0.03, 0.036, 6, 'none').cylinder(0, y0 - 0.09, -0.12, y0 - 0.062, 0.012, 0.03, 6, 'none');
+    });
+  }
+  downlight(w, (x0 + x1) / 2, y0 - 0.1, reach * 0.6, TUNGSTEN, 14 * on, 1.35, { w: (x1 - x0) * 0.7, shadow: 0.7 });
+  return q;
+}
+
+/** Double doors between lit glass-block panels, terrazzo threshold, canopy with the name on it. */
+function hotel(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole, blocks: (u0: number, u1: number, y0: number, y1: number, seed: number) => void): void {
+  const e = c.wall.edge;
+  hole(m - 0.9, m + 0.9, 0, 2.4, 0.3, () => glazedDoors(w, k, m - 0.9, m + 0.9, 2.4, -0.27, 0.95, 2));
+  blocks(m - 1.75, m - 1.2, 0.3, 2.4, 0.96);
+  blocks(m + 1.2, m + 1.75, 0.3, 2.4, 0.96);
+  const y1 = 3.02;
+  canopy(w, c, k, m - 1.95, m + 1.95, 1.55, 2.72, y1, 0.75, c.frnd(e, 41));
+  const h = 0.4;
+  if (wordWidth(k.name, h) < 3.2) steelLetters(w, k.name, m, y1, 1.35, h, { paint: k.steel, lamp: k.lamp, seed: k.rnd(31), alive: 0.88 });
+  threshold(w, k, m - 1.3, m + 1.3, 0.75);
+  w.anchor('door', m, 0, 0.9);
+  for (const s of [-1, 1]) w.prop(s < 0 ? 'pachira_tall' : 'pachira', m + s * 2.15, 0, 0.45, { yaw: s * 2, seed: c.frnd(e, 43) });
+  if (c.w > 6.4) poster(w, m + 2.45, m + 3, 1, 1.9, c.frnd(e, 44));
+}
+
+/** Marquee with a letterboard and a field of bulbs, five doors, a poster case on each side. */
+function cinema(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole): void {
+  const e = c.wall.edge;
+  const half = Math.min(1.75, c.w / 2 - 0.95);
+  hole(m - half, m + half, 0, 2.45, 0.55, () => glazedDoors(w, k, m - half, m + half, 2.45, -0.5, 0.94, 4));
+  threshold(w, k, m - half, m + half, 0.6);
+  const [x0, x1, y0, y1, reach] = [m - half - 0.55, m + half + 0.55, 2.68, 3.32, 1.7];
+  canopy(w, c, k, x0, x1, reach, y0, y1, 0.3, c.frnd(e, 42));
+  const board = LETTERBOARDS[Math.floor(c.frnd(e, 45) * LETTERBOARDS.length)]!;
+  const bw = Math.min(x1 - x0 - 0.8, 0.5 * board.aspect);
+  const bh = bw / board.aspect;
+  const y = (y0 + y1 - bh) / 2;
+  w.stream('core').surface(Mat.sign, 0xffffff, { glow: 0.3, seed: c.frnd(e, 46) }).rect(m - bw / 2, y, m + bw / 2, y + bh, reach + 0.03, board.uv);
+  chrome(w.stream('detail'));
+  for (const yy of [y - 0.04, y + bh]) w.box(m - bw / 2 - 0.04, yy, reach, m + bw / 2 + 0.04, yy + 0.04, reach + 0.05, 'k');
+  face(w, m - bw / 2, y, m + bw / 2, y + bh, reach + 0.1, 0xfff0d8, 0.3, 0.6);
+  for (const s of [-1, 1]) poster(w, m + s * (half + 0.4) - 0.28, m + s * (half + 0.4) + 0.28, 0.95, 1.9, c.frnd(e, 47 + s));
+  w.anchor('door', m, 0, 0.9);
+}
+
+/** Terrazzo laid in front of an entrance, edged in brass. */
+function threshold(w: MeshWriter, k: Look, x0: number, x1: number, reach: number): void {
+  w.stream('core').surface(Mat.terrazzo, 0x9a9186, { wear: 0.7 }).quad([x0, 0.022, reach], [x1, 0.022, reach], [x1, 0.022, -0.5], [x0, 0.022, -0.5]);
+  w.rect(x0, 0, x1, 0.022, reach);
+  w.stream('detail').surface(Mat.steel, 0x9a8250, { wear: 0.6 }).quad([x0, 0.024, reach - 0.06], [x1, 0.024, reach - 0.06], [x1, 0.024, reach - 0.085], [x0, 0.024, reach - 0.085]);
+  void k;
+}
+
+/** Poster behind glass in a steel case, lit from its head. */
+function poster(w: MeshWriter, x0: number, x1: number, y0: number, y1: number, seed: number): void {
+  chrome(w.stream('detail'));
+  w.box(x0 - 0.05, y0 - 0.05, 0, x1 + 0.05, y0, 0.08, 'k').box(x0 - 0.05, y1, 0, x1 + 0.05, y1 + 0.07, 0.1, 'k').box(x0 - 0.05, y0, 0, x0, y1, 0.08, 'ktb').box(x1, y0, 0, x1 + 0.05, y1, 0.08, 'ktb');
+  w.surface(Mat.plywood, 0x6b5a44).rect(x0, y0, x1, y1, 0.012);
+  w.decal('poster', x0 + 0.02, y0 + 0.02, x1 - 0.02, y1 - 0.02, 0.014, { seed });
+  lit(w, 0xffe2bc, 0.4).quad([x0, y1 - 0.002, 0.07], [x0, y1 - 0.002, 0.03], [x1, y1 - 0.002, 0.03], [x1, y1 - 0.002, 0.07]);
+}
+
+/** Shop: plate glass over a low stall riser, a door beside it, a tired awning. */
+function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): void {
+  const m = c.w / 2;
+  const right = r(11) < 0.5;
+  const wide = Math.min(1.9, (b - a) / 2 - 0.35);
+  const [g0, g1] = right ? [m + 0.7, m + 0.7 + wide] : [m - 0.7 - wide, m - 0.7];
+  const open = r(12) < 0.7;
+  const seed = open ? 0.75 + 0.25 * r(13) : 0.1;
+  const end = Math.min(b, g1);
+  const from = Math.max(a, g0);
+  hole(from, end, 0.48, 2.45, 0.16, (q) => {
+    w.stream('core').surface(Mat.shopWindow, k.steel, { seed, wear: 0.7 });
+    sheetAlong(w, q, 0.48, 2.45, -0.14);
+    frame(w, k, q, 0.48, 2.45, -0.14, 0.06);
+    if (open) face(w, from, 0.6, end, 2.4, 0.03, 0xffd0a0, 0.17, 0.5, { shadow: 0.5 });
+  });
+  hole(m - 0.5, m + 0.5, 0, 2.2, 0.2, () => {
+    w.stream('core').surface(Mat.shopWindow, k.steel, { seed: seed * 0.98, wear: 0.8 }).rect(m - 0.5, 0.04, m + 0.5, 2.2, -0.18, [0, 0, 1, 1]);
+    steel(w.stream('detail'), k);
+    for (const [x0, x1, y0, y1] of [[m - 0.5, m - 0.42, 0, 2.2], [m + 0.42, m + 0.5, 0, 2.2], [m - 0.42, m + 0.42, 0, 0.22], [m - 0.42, m + 0.42, 2.12, 2.2]] as const) w.box(x0, y0, -0.18, x1, y1, -0.13, 'k');
+    chrome(w).box(m + 0.34, 0.9, -0.13, m + 0.38, 1.3, -0.08, 'k');
+  });
+  w.anchor('door', m, 0, 0.8);
+  w.anchor('counter', (from + end) / 2, 0.9, 0.5);
+  const [x0, x1] = [Math.max(a - 0.1, Math.min(from, m - 0.55) - 0.1), Math.min(b + 0.1, Math.max(end, m + 0.55) + 0.1)];
+  if (r(14) < 0.62) awning(w, x0, x1, 2.78, 1.05, 0.42, mixColor(c.swatch.wall, r(15) < 0.5 ? 0x6e5a4c : 0x5a6a66, 0.62));
+  else {
+    eyebrow(w, k, cut2(x0, x1), 2.62, 0.6);
+    if (open) downlight(w, m, 2.55, 0.35, TUNGSTEN, 120, 1.2, { shadow: 0.5 });
+  }
+  wallSign(w, 'wide', r(16), (x0 + x1) / 2, 2.86, 0.4, x1 - x0, open ? k.lamp : 0x9a948a, open ? 0.3 : 0.02);
+  if (!right && b - m > 1.3) w.prop('ac_condenser', b - 0.45, 0.02, 0.05, { seed: r(17), wear: 0.8 });
+}
+
+/** Canvas on a folding frame, faded along the front, sagging between its arms. */
+export function awning(w: MeshWriter, x0: number, x1: number, y: number, reach: number, drop: number, color: number): void {
+  const n = Math.max(2, Math.round((x1 - x0) / 0.55));
+  w.stream('core');
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [x0 + ((x1 - x0) * i) / n, x0 + ((x1 - x0) * (i + 1)) / n];
+    w.surface(Mat.tarp, i % 2 ? color : mixColor(color, 0xb9ae9c, 0.7), { wear: 0.9 });
+    const mid = y - drop * 0.5 - 0.07;
+    for (const [ya, za, yb, zb] of [[y, 0.03, mid, reach * 0.5], [mid, reach * 0.5, y - drop, reach]] as const) {
+      w.quad([a, yb, zb], [b, yb, zb], [b, ya, za], [a, ya, za]);
+      w.quad([a, ya - 0.008, za], [b, ya - 0.008, za], [b, yb - 0.008, zb], [a, yb - 0.008, zb]);
+    }
+    sheet(w, a, y - drop - 0.2 - 0.03 * (i % 2), b, y - drop, reach);
+  }
+  w.stream('detail').surface(Mat.galvanised, 0x9a978e, { wear: 0.9 }).tube([[x0, y - drop, reach - 0.01], [x1, y - drop, reach - 0.01]], 0.018, 5);
+  for (const x of [x0 + 0.05, x1 - 0.05]) w.tube([[x, y - drop - 0.4, 0], [x, y - drop, reach - 0.02]], 0.014, 4).tube([[x, y - 0.02, 0.03], [x, y - drop - 0.01, reach - 0.02]], 0.01, 4);
+}
+
+/** Shop given up or closed for the night. */
+function shut(w: MeshWriter, c: WallCtx, k: Look, m: number, r: (i: number) => number, hole: AddHole): void {
+  const half = Math.min(1.5, c.w / 2 - 0.5);
+  hole(m - half, m + half, 0, 2.5, 0.2, () => {
+    w.stream('core').surface(Mat.shutter, mixColor(k.steel, 0x8a857a, 0.5), { wear: 0.9 });
+    slats(w, m - half, 0, m + half, 2.5, -0.1);
+    w.stream('detail').surface(Mat.galvanised, 0x8b887e, { wear: 0.9 }).box(m - half, 0, -0.1, m + half, 0.06, -0.06, 'kb').box(m - half, 2.28, -0.1, m + half, 2.5, 0.02, 'kt');
+    for (const s of [-1, 1]) w.box(m + s * half - (s > 0 ? 0.05 : 0), 0, -0.12, m + s * half + (s > 0 ? 0 : 0.05), 2.28, -0.04, 'ktb');
+    if (r(20) < 0.7) w.decal('tag', m - half + 0.2 + r(21), 0.6, m - half + 1.5 + r(21), 1.5, -0.085, { seed: r(22) });
+    if (r(23) < 0.6) w.decal('flyers', m + 0.1, 0.9, m + 0.9, 1.7, -0.085, { seed: r(24) });
+    w.decal('rust', m - half, 0, m + half, 0.7, -0.085, { seed: r(25), opacity: 0.8 });
+  });
+  w.anchor('door', m, 0, 0.8);
+  eyebrow(w, k, cut2(m - half - 0.15, m + half + 0.15), 2.68, 0.5);
+  wallSign(w, 'wide', r(26), m, 2.9, 0.36, half * 2, 0x9a958c, 0.02);
+  if (r(27) < 0.4) doorLamp(w, c, m + half + 0.25, 2.4, r(28));
+}
+
+/** Electricity meters, their conduits, and whatever leans against a side wall. */
+function meters(w: MeshWriter, c: WallCtx, k: Look, units: readonly Unit[], a: number, b: number, seed: number): void {
+  const x = seed < 0.5 ? a + 0.3 : b - 0.6;
+  if (!units.every((o) => o.u1 < x - 0.4 || o.u0 > x + 0.7)) return;
+  w.prop(seed < 0.25 || seed > 0.75 ? 'meter_row' : 'electric_box', x + 0.15, 1.35, 0, { seed, wear: 0.8 });
+  w.stream('detail').surface(Mat.galvanised, 0x8f8c84, { wear: 0.9 });
+  for (const d of [0, 0.07]) w.cylinder(x + d, 1.6, 0.035, c.h, 0.014, 0.014, 5, 'none');
+  w.surface(Mat.plastic, shade(k.wall, -0.25), { wear: 0.8 }).cylinder(x + 0.35, 0, 0.07, c.h, 0.05, 0.05, 7, 'none');
+}
