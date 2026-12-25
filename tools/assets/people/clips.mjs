@@ -41,7 +41,6 @@ export const CLIPS = [
   ['tableM', 'm_sit_table_idle_neutral_01', IDLE, 1, 12],
   ['tableF', 'f_sit_table_idle_neutral_01', IDLE, 1, 12],
   ['workM', 'm_work_mid', IDLE],
-  ['workF', 'f_work_table', IDLE, 1, 12],
   ['brollyM', 'm_umbrella_idle_01', IDLE, 6, 8],
   ['brollyF', 'f_umbrella_idle_01', IDLE, 6, 8],
   ['waveM', 'm_wave_01', IDLE],

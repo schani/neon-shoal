@@ -1,7 +1,7 @@
 import { Mat, type PropName } from '../../../engine';
 import { DECK_Y, levelTop } from '../../../model';
 import { centreFrame, edgeIn } from '../../architecture/parts/common/frames';
-import { bulb, downlight, SODIUM, TUNGSTEN } from '../../architecture/parts/common/lamps';
+import { bulb, downlight, TUNGSTEN } from '../../architecture/parts/common/lamps';
 import { block } from '../../architecture/parts/common/shapes';
 import { bank, Beds, curve, Ground, type Pond, POND_LEVEL, type Track } from '../kit/garden';
 import { lilies } from '../kit/harbour';
@@ -308,9 +308,9 @@ export const commons: Builder = (s) => {
     s.beat(0.2 + lamps * 0.08, px, DECK_Y, pz);
     beds.put('street_lamp_tall', px, pz, { yaw: Math.atan2(x - px, z - pz), sink: 0, r: 0.3 });
     w.frame(px, beds.y(px, pz), pz);
-    w.stream('core').surface(Mat.neon, SODIUM, { glow: 0.5 }).cylinder(0, 3.3, 0, 3.5, 0.07, 0.07, 8, 'both');
-    downlight(w, 0, 3.45, 0, SODIUM, 900, 1.25, { w: 0.3, shadow: 1 });
-    bulb(w, 0, 3.6, 0, SODIUM, 60, { w: 0.3 });
+    w.stream('core').surface(Mat.neon, TUNGSTEN, { glow: 0.5 }).cylinder(0, 3.3, 0, 3.5, 0.07, 0.07, 8, 'both');
+    downlight(w, 0, 3.45, 0, TUNGSTEN, 900, 1.25, { w: 0.3, shadow: 1 });
+    bulb(w, 0, 3.6, 0, TUNGSTEN, 60, { w: 0.3 });
     lamps++;
   }
 
@@ -497,7 +497,7 @@ export const stair: Builder = (s) => {
       if (ku === undefined) w.bevelBox(-0.2, 0, -half - 0.2, 0, 0.3, half + 0.2, 0.02);
       if (kd === undefined) w.bevelBox(l, 0, -half - 0.2, l + 0.2, 0.3, half + 0.2, 0.02);
       w.surface(Mat.moss, 0x3c4030).box(0, 0.01, -half, l, 0.05, half, 'lrbkf');
-      s.pools.push({ kind: 'water', corners: [...lane(0, -half), ...lane(l, -half), ...lane(l, half), ...lane(0, half)], y: y + 0.21, murk: 0.25, flow: [ux * 0.55, uz * 0.55] });
+      s.pools.push({ kind: 'water', corners: [...lane(0, half), ...lane(l, half), ...lane(l, -half), ...lane(0, -half)], y: y + 0.21, murk: 0.25, flow: [ux * 0.55, uz * 0.55] });
       for (const [d, e] of [[0.3, 1], [0.62, -1]] as const) w.prop(e > 0 ? 'rock_mossy_c' : 'rock_mossy_b', l * d, 0, e * (half + 0.45), { scale: 0.45, yaw: d * 9 });
       if (kd !== undefined) {
         const foot = levelTop(s.town.top(steps[i + 1]!)) + 0.22;
