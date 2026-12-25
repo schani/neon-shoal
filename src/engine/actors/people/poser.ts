@@ -3,7 +3,7 @@ import { uniform } from 'three/tsl';
 import { G } from '../../globals';
 import { gpuDevice } from '../../materials/bake';
 import type { N } from '../../nodes';
-import type { Avatar, PeopleAssets, Range } from './assets';
+import type { PeopleAssets } from './assets';
 
 /** vec4 channels per person, see POSE_WGSL. */
 export const CHANNELS = 8;
@@ -24,7 +24,6 @@ export const holds = (right: number, left: number): number => right + left * 32;
 
 /** How far above the grip of an umbrella its rim is; see tools/assets/people/wardrobe.mjs. */
 const RIM = 0.61;
-const NECK = 4;
 
 export const POSE_WGSL = /* wgsl */ `
 struct Frame { count: u32, bones: u32, moved: u32, frames: u32, time: f32, reach: f32, windX: f32, windZ: f32, now: u32, before: u32 }
@@ -36,7 +35,7 @@ struct Frame { count: u32, bones: u32, moved: u32, frames: u32, time: f32, reach
 @group(0) @binding(3) var<storage, read> rest: array<vec4f>;
 /**
  * 0 x y z yaw · 1 size, girth, seed, avatar · 2 clip A, frame, clip B, frame · 3 share of B, clip C, frame, share of what the right hand does
- * 4 what the hands do (Hold), look yaw, look pitch, talk · 5 speed, turn, wears a coat (1 hides the clothes under it, 0.5 does not), seated or, below 0, leaning on a wall · 6 presence, soaked, light of a screen in hand, umbrella open
+ * 4 what the hands do (Hold), look yaw, look pitch, talk · 5 speed, turn, wears a coat (1 hides the clothes under it, 1.5 also those at the neck, 0.5 none), seated or, below 0, leaning on a wall · 6 presence, soaked, light of a screen in hand, umbrella open
  * 7 stoop of age, breadth, drawn in against the rain, share of what the left hand does
  */
 @group(0) @binding(4) var<storage, read> people: array<vec4f>;
@@ -248,8 +247,8 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
     }
     // Nobody looks over their own back.
     if (i == 5u) {
-      let to = qrot(qmul(Q[5], qinv(rest[body + 17u])), vec3f(0, 0, 1)); let from = qrot(qmul(Q[3], qinv(rest[body + 11u])), vec3f(0, 0, 1));
-      let yaw = atan2(to.x * from.z - to.z * from.x, dot(to.xz, from.xz)); Q[5] = normalize(qmul(turn(vec3f(0, 1, 0), clamp(yaw, -1.15, 1.15) - yaw), Q[5]));
+      let ahead = qrot(qmul(Q[5], qinv(rest[body + 17u])), vec3f(0, 0, 1)); let front = qrot(qmul(Q[3], qinv(rest[body + 11u])), vec3f(0, 0, 1));
+      let yaw = atan2(ahead.x * front.z - ahead.z * front.x, dot(ahead.xz, front.xz)); Q[5] = normalize(qmul(turn(vec3f(0, 1, 0), clamp(yaw, -1.15, 1.15) - yaw), Q[5]));
     }
   }
 
@@ -424,32 +423,10 @@ export class Poser {
   }
 }
 
-/** Of a body at rest: half its width at the hips, at the waist, how far the chest lies before the neck, half the width at the hips in a coat, and how far the back lies behind the spine. */
-function measures({ index, scale, vertices: { position, rig } }: PeopleAssets, { bind, lods, wear }: Avatar): number[] {
-  const [pelvis, spine, neck] = [bind[0]!, bind[NECK - 1]!, bind[NECK]!];
-  const most = ([first, count]: Range, axis: number, from: number, to: number, narrow: number): number => {
-    let out = -1;
-    for (let i = first; i < first + count; i++) {
-      const v = index[i]!;
-      const b = rig[v * 3]! & 255;
-      const y = (position[v * 4 + 1]! / 32767) * scale + 1;
-      const x = Math.abs(position[v * 4]! / 32767) * scale;
-      if (y > from && y < to && x < narrow && (b < 5 || (b > 13 && b < 22))) out = Math.max(out, axis ? axis * (position[v * 4 + 2]! / 32767) * scale : x);
-    }
-    return out;
-  };
-  const [plain, coat] = [lods[1]!.solid, wear.coat[1]!];
-  const [low, high] = [pelvis[1]! - 0.06, pelvis[1]! + 0.1];
-  return [most(plain, 0, low, high, 1), most(plain, 0, high - 0.03, high + 0.09, 1), most(plain, 1, neck[1]! - 0.27, neck[1]! - 0.13, 0.18) - neck[2]!, most(coat, 0, low, high, 1), most(plain, -1, spine[1]! - 0.17, spine[1]! + 0.03, 0.1) + spine[2]!];
-}
-
 /** Skeletons at rest, as the shader reads them. */
-export function restOf(assets: PeopleAssets): Float32Array {
-  const { avatars, parents } = assets;
+export function restOf({ avatars, parents }: Pick<PeopleAssets, 'avatars' | 'parents'>): Float32Array {
   const out = new Float32Array(avatars.length * parents.length * 12);
-  avatars.forEach((avatar, a) => {
-    const { bind } = avatar;
-    const measured = measures(assets, avatar);
+  avatars.forEach(({ bind, girth }, a) => {
     bind.forEach((b, i) => {
       const k = (a * parents.length + i) * 12;
       const up = parents[i]!;
@@ -460,7 +437,7 @@ export function restOf(assets: PeopleAssets): Float32Array {
         const [tx, ty, tz] = [2 * (-qy * z + qz * y), 2 * (-qz * x + qx * z), 2 * (-qx * y + qy * x)];
         out.set([x + qw * tx - qy * tz + qz * ty, y + qw * ty - qz * tx + qx * tz, z + qw * tz - qx * ty + qy * tx, up], k);
       }
-      out.set([b[0]!, b[1]!, b[2]!, measured[i] ?? 0, b[3]!, b[4]!, b[5]!, b[6]!], k + 4);
+      out.set([b[0]!, b[1]!, b[2]!, girth[i] ?? 0, b[3]!, b[4]!, b[5]!, b[6]!], k + 4);
     });
   });
   return out;

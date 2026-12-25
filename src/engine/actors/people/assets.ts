@@ -43,6 +43,8 @@ export interface Avatar {
   /** What jacket, trousers and shoes are made of, and how many metres of it the width of the picture shows. */
   cloth: readonly [Fabric, Fabric, Fabric];
   span: readonly [number, number, number];
+  /** At rest: half the width at the hips, at the waist, how far the chest lies before the neck, half the width at the hips in a coat, how far the back lies behind the spine. */
+  girth: readonly number[];
   /** Position and rotation of every bone at rest. */
   bind: readonly (readonly number[])[];
   /** `coated`: how much of `solid` is drawn under a coat. */

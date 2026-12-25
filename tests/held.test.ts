@@ -5,6 +5,7 @@ import { castFor, carriesBrolly, coatOf, outfit } from '../src/scene/life/cast';
 import { AMBLING, type Burden, fitting, hands, MANNERS, PUSHING, STROLLING } from '../src/scene/life/manners';
 // @ts-expect-error plain JavaScript
 import { Bvh } from '../tools/assets/people/bvh.mjs';
+import { position } from './bodies';
 import { boneOf, clips, corner, info, piece, posed, skinned, triangles } from './posed';
 
 const { avatars, bones } = info;
@@ -27,7 +28,7 @@ const every = [...Object.values(MANNERS).flat(), ...STROLLING.map(([, m]) => m),
 
 const ways = [...new Map(every.map((w) => [JSON.stringify(w), w])).values()];
 
-const place = new Float32Array(info.streams.position!.count * 3);
+const place = new Float32Array((position.length / 4) * 3);
 /** Carries vertices to where the bones are; returns the triangles. */
 const put = (rows: number[][], tris: Uint32Array): Uint32Array => {
   for (const v of new Set(tris)) place.set(skinned(rows, v), v * 3);
@@ -57,7 +58,7 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
 
   it('has hands, and they hold on', () => {
     ways.forEach(({ m, brolly, over, arms }, k) => {
-      if ((k + a) % 12 || (avatar.role === 'hooded' && arms.right === Hold.ear)) return;
+      if ((k + a) % 12 || (['hooded', 'veiled'].includes(avatar.role) && arms.right === Hold.ear)) return;
       const seed = ((k * 7 + a * 3) % 29) / 29;
       const rows = posed({ avatar: a, seed, right: arms.right, left: arms.left, act: clip(m.act), at: seed, time: seed * 50, open: brolly, coat: over ? 1 : 0, speed: m.act === 'walk' ? 1.2 : 0 });
       const cloth = new Bvh(place, over ? [...put(rows, trunk), ...put(rows, cover[over])] : put(rows, trunk));

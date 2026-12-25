@@ -416,13 +416,17 @@ export function settle({ pos, nrm, uv: chart, part, kind }, tris, count, [bent, 
   const made = new Map();
   const [from, kinds] = [[], []];
   const [p, m, u] = [[], [], []];
-  const corner = (v, like, is, [x, y]) => {
-    const key = `${v},${like},${is},${x},${y}`;
+  const corner = (v, like, is, [x, y], face) => {
+    // At a hem inside and outside have become one: its normal must not point away from the side one sees.
+    const n = unit([more[v * 5], more[v * 5 + 1], more[v * 5 + 2]]);
+    const off = n[0] * face[0] + n[1] * face[1] + n[2] * face[2];
+    const turned = off < 0.1;
+    const key = `${v},${like},${is},${x},${y},${turned ? face : ''}`;
     if (!made.has(key)) {
       made.set(key, from.push(like) - 1);
       kinds.push(is);
       p.push(at[v * 3], at[v * 3 + 1], at[v * 3 + 2]);
-      m.push(more[v * 5], more[v * 5 + 1], more[v * 5 + 2]);
+      m.push(...(turned ? unit(n.map((c, k) => c + face[k] * (0.6 - off))) : n));
       u.push(x - page(like), y);
     }
     return made.get(key);
@@ -432,7 +436,8 @@ export function settle({ pos, nrm, uv: chart, part, kind }, tris, count, [bent, 
     const t = [list[i], list[i + 1], list[i + 2]];
     const p = t.map((v) => [at[v * 3], at[v * 3 + 1], at[v * 3 + 2]]);
     const mid = [0, 1, 2].map((k) => (p[0][k] + p[1][k] + p[2][k]) / 3);
-    const [x, y, pace, is] = around(mid, unit(cross(sub(p[1], p[0]), sub(p[2], p[0]))), kind && t.map((v) => kind[v]));
+    const face = unit(cross(sub(p[1], p[0]), sub(p[2], p[0])));
+    const [x, y, pace, is] = around(mid, face, kind && t.map((v) => kind[v]));
     // Across a seam of the picture a triangle lies on one side of it, and so must its corners.
     const reach = (q) => Math.hypot(...sub(q, mid)) * pace * 2 + 0.02;
     const likes = t.map((v, k) => {
@@ -458,7 +463,7 @@ export function settle({ pos, nrm, uv: chart, part, kind }, tris, count, [bent, 
       });
     const piece = (s) => spots.map(([u, v]) => [x + (u - x) * s, y + (v - y) * s]);
     const patch = shown && !fits(spots) ? piece([0.7, 0.45, 0.25, 0.1].find((s) => fits(piece(s))) ?? 0.02) : spots;
-    t.forEach((v, k) => out.push(corner(v, likes[k], is, patch[k])));
+    t.forEach((v, k) => out.push(corner(v, likes[k], is, patch[k], face)));
   }
   return { tris: out, from, kind: kinds, pos: p, nrm: m, uv: u };
 }

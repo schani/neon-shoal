@@ -10,7 +10,7 @@ import { MeshoptEncoder } from 'meshoptimizer/encoder';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { AVATARS } from './avatars.mjs';
 import { beastTextures, bird, cat, dog } from './beasts.mjs';
-import { bakeBody, Region, spans } from './bodies.mjs';
+import { bakeBody, girth, Region, spans } from './bodies.mjs';
 import { bakeClip, CLIPS, REACH } from './clips.mjs';
 import { ahead, bundle, Indices, optimize, packBeast, pick, POSITION_SCALE, Vertices } from './pack.mjs';
 import { BONES, MOVED, PARENT } from './rig.mjs';
@@ -75,7 +75,7 @@ if (what === 'motion') {
     const { order, lists } = optimize(m.count, [...b.lods.flat(), ...b.lods.map(([, hair]) => wardrobe.under({ ...b, ...m }, hair))]);
     const base = vertices.add(pick({ ...m, flag }, order, WIDTHS));
     // What even the shortest coat covers comes last, to be left out under one.
-    const inner = order.map((v) => hidden[v] && (m.pos[v * 3 + 1] > 0.92 || Math.abs(m.pos[v * 3]) > 0.3));
+    const inner = order.map((v) => hidden[v] === 1 && (m.pos[v * 3 + 1] > 0.92 || Math.abs(m.pos[v * 3]) > 0.42));
     const lods = b.lods.map((_, l) => {
       const [kept, gone] = [[], []];
       for (let i = 0; i < lists[l * 2].length; i += 3) {
@@ -88,7 +88,9 @@ if (what === 'motion') {
     // How far down their own jacket reaches.
     let hem = b.height;
     for (let i = 0; i < m.count; i++) if (m.region[i] === Region.upper && m.part[i] === 0 && Math.abs(m.pos[i * 3]) < 0.28) hem = Math.min(hem, m.pos[i * 3 + 1]);
-    avatars.push({ name, sex, role, hem: +hem.toFixed(2), hat: b.tex.hat || wardrobe.bushy(b), cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries({ hood: wardrobe.coat(b, plain, true), coat: wardrobe.coat(b, plain, false), mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) }).map(([k, p]) => [k, wear(p)])) });
+    const hat = b.tex.hat || wardrobe.bushy(b);
+    const worn = { hood: wardrobe.coat(b, plain, true), coat: wardrobe.coat(b, plain, false), mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) };
+    avatars.push({ name, sex, role, hem: +hem.toFixed(2), hat, cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, girth: girth(b, [worn.coat, worn.hood]), bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries(worn).map(([k, p]) => [k, wear(p)])) });
     console.log(name, order.length, lods.map((l) => l.solid[1] / 3).join(' '));
   }
   const gear = Object.fromEntries(GEAR.map((k) => [k, wear({ ...wardrobe[k](), layer: plain })]));

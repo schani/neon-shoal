@@ -9,6 +9,8 @@ import type { Tailor, Throng } from './throng';
 
 /** Clothes that change with the weather are looked at this many people a frame. */
 const PER_FRAME = 90;
+/** Rain that changes by this much in a frame has jumped. */
+const JUMP = 0.08;
 /** Nobody changes clothes closer to the camera than this. */
 const PRIVACY = 22;
 /** Strangers there are: by whether they wear a hat or a coat (see castFor), and of each of these. */
@@ -35,6 +37,8 @@ interface Stranger {
 
 interface Person extends Omit<Stranger, 'keys'> {
   rainy: boolean;
+  /** Hoods are down while it does not rain. */
+  dry: boolean;
   /** Where they stand, or -1, and at which post. */
   pose: number;
   turn: number;
@@ -52,6 +56,8 @@ export class Wardrobe implements Tailor {
   /** How people stand, by post. */
   private readonly stances = new Map<number, Manner>();
   private turn = 0;
+  /** Rain at the last look. */
+  private fell = G.rain.value;
 
   constructor(private readonly crowd: Crowd) {}
 
@@ -67,7 +73,7 @@ export class Wardrobe implements Tailor {
 
   enrol(i: number, x: number, z: number): void {
     const { keys: _, ...guest } = this.guest;
-    const p = (this.people[i] = { ...guest, rainy: raining(), pose: -1, turn: 0, takes: null });
+    const p = (this.people[i] = { ...guest, rainy: raining(), dry: !raining(), pose: -1, turn: 0, takes: null });
     // The same bag is not seen twice: they have it in another colour, or none.
     for (let k = 1; this.throng.alike.sameBag(i, x, z); k++) {
       if (k > SHOPS) p.look = lightened(p.look);
@@ -99,12 +105,16 @@ export class Wardrobe implements Tailor {
     this.clothe(i, p);
   }
 
-  /** Umbrellas go up and hoods come off, a few at a time and out of sight. */
+  /** People dress for the weather a few at a time and out of sight, and all at once when it jumps. Hoods come down as soon as it is dry. */
   update(eye: { x: number; z: number }): void {
     const { walkers: w } = this.crowd;
+    if (Math.abs(G.rain.value - this.fell) > JUMP) this.change();
+    this.fell = G.rain.value;
     for (let k = 0; k < PER_FRAME && w.high; k++) {
       const i = (this.turn = (this.turn + 1) % w.high);
       if (w.seen[i]! < 2 || Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) > PRIVACY) this.suit(i, w.seen[i]! < 2);
+      const p = this.people[i];
+      if (p?.rainy && p.dry === raining() && p.look.burden.hooded) this.clothe(i, p);
     }
   }
 
@@ -176,6 +186,7 @@ export class Wardrobe implements Tailor {
   }
 
   private clothe(i: number, p: Person): void {
+    p.dry = !raining();
     const { crowd, throng } = this;
     const { look, seed, rainy, pose, turn } = p;
     const { walkers: w, clips } = crowd;
@@ -195,7 +206,7 @@ export class Wardrobe implements Tailor {
     const going = fits(p.takes ?? p.stroll);
     const held = pose < 0 ? going : manner;
     const holds = covers || hands(held, look.burden, brolly, 0).right !== held.right ? null : held.holds;
-    const wearing = [...outfit(look, rainy), ...(holds ? [holds] : [])];
+    const wearing = [...outfit(look, rainy, p.dry), ...(holds ? [holds] : [])];
     crowd.wear(CAST + i, look.avatar, wearing);
     const act = wet && p.flees ? (seed < 0.3 ? 'jog' : 'brisk') : look.stoop > 0.5 ? 'amble' : 'walk';
     const walk = this.clip(p, act);

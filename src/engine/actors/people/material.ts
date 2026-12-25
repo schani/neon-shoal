@@ -41,7 +41,7 @@ const HEM = 0.45;
 export const coatOver = (hem: number): number => Math.min(0.98, (WAIST - hem) / (WAIST - HEM) + 0.08);
 const SLEEVE = 1 << 25;
 /** Where on the chart of a sleeve it is sewn in, in the metres of `height`. */
-const ARMHOLE = 0.22;
+const ARMHOLE = 0.259;
 
 export interface PeopleBuffers {
   poser: Poser;
@@ -127,12 +127,15 @@ export class Wearer {
       const cut: N = this.paint(Paint.skin).w.toVar();
       const long: N = cut.fract().toVar();
       const p: N = (positionGeometry as N).mul(this.b.scale).add(vec3(0, 1, 0)).toVar();
-      const hidden: N = p.y.greaterThan(float(WAIST).sub(long.mul(WAIST - HEM))).select(float(1), float(0));
-      const under: N = smoothstep(0.7, 0.8, this.channel(5).z).mul(this.flag(3).bitAnd(1).toFloat()).mul(hidden);
+      const hidden: N = p.y.greaterThan(float(WAIST - 0.04).sub(long.mul(WAIST - HEM))).select(float(1), float(0));
+      const worn: N = this.channel(5).z;
+      const under: N = this.flag(3).bitAnd(worn.greaterThan(1.25).select(uint(3), uint(1))).notEqual(uint(0)).select(smoothstep(0.7, 0.8, worn), float(0)).mul(hidden).toVar();
       const trunk: N = smoothstep(0.26, 0.18, p.x.abs()).toVar();
       p.addAssign(n.mul(this.channel(1).y.mul(cloth).sub(under.mul(trunk.mul(0.03).add(0.015)))));
       // Lapels and pockets would still show: the trunk shrinks towards its middle as well.
-      const slim: N = under.mul(trunk).mul(-0.22).add(1);
+      // Knees come forward faster than a skirt: above the hem there is next to nothing left of the legs.
+      const leg: N = smoothstep(0.34, 0.28, p.x.abs()).mul(smoothstep(0.92, 0.84, p.y));
+      const slim: N = under.mul(trunk.mul(0.22).max(leg.mul(0.7))).oneMinus();
       p.assign(p.add(vec3(0, 0, 0.02)).mul(vec3(slim, 1, slim)).sub(vec3(0, 0, 0.02)));
       If(region.equal(uint(Region.coat)), () => {
         const below: N = float(WAIST).sub(p.y).max(0).toVar();
@@ -328,28 +331,20 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const lies: N = tailored.greaterThan(0.5).select(vec2(q.x.div(0.96), height.sub(0.3).div(1.55)), vec2(q.x.div(0.48).add(16 / 15), height.sub(0.16).div(0.88))).mul(vec2(15 / 32, 1)).add(vec2(1 / 64, 0)).toVar();
     const folds: N = shared('folds', lies).toVar();
     const loose: N = coat.and(flags.shiftRight(24).bitAnd(4).equal(uint(0))).select(mix(float(1), float(0.8), rubber), float(0)).toVar();
-    const slope: N = folds.xy.mul(2).sub(1).mul(1.2).mul(loose).toVar();
+    const slope: N = folds.xy.mul(2).sub(1).mul(1.7).mul(loose).toVar();
     n.assign(n.add(across.mul(slope.x)).add(down.mul(slope.y)).normalize());
-    const lit: N = mix(float(1), folds.z.mul(2), loose).toVar();
+    const lit: N = mix(float(1), folds.z.mul(2).max(0.4), loose).toVar();
     s.ao.mulAssign(lit.min(1));
-    // Sewn: a yoke, seams at the sides and down the back, the flap in front, a hem, pockets, sleeves set into the shoulder; buttons where there is no belt.
+    // Sewn: a yoke, seams at the sides and down the back, the flap in front, a hem, sleeves set into the shoulder.
     const fine: N = smoothstep(0.004, 0.0015, (q.dFdx() as N).abs().add((q.dFdy() as N).abs()).length()).mul(coat.select(float(1), float(0))).toVar();
     const sharp: N = fine.mul(tailored).toVar();
     const seam = (d: N, dir: N, on: N = sharp): N => {
-      const at: N = d.div(0.0035);
+      const at: N = d.div(0.0026);
       const deep: N = at.mul(at).negate().exp().mul(on).toVar();
       n.assign(n.add(dir.mul(at.mul(deep).mul(0.9))).normalize());
       return deep;
     };
     const sewn: N = seam(height.sub(1.31), down).max(seam(mid.sub(0.3), across)).max(seam(mid.sub(0.592), across)).max(seam(mid.sub(0.033), across)).max(seam(height.sub(0.39), down)).max(seam(height.sub(ARMHOLE), down, fine.sub(sharp))).toVar();
-    const pocket: N = vec2(mid.sub(0.17), height.sub(0.93).add(mid.sub(0.17).mul(0.25))).toVar();
-    const edge: N = pocket.abs().sub(vec2(0.075, 0.013)).toVar();
-    const rim: N = edge.max(0).length().add(edge.x.max(edge.y).min(0)).toVar();
-    sewn.assign(sewn.max(rim.div(0.003).pow(2).negate().exp().mul(sharp)));
-    const lift: N = height.div(0.12).fract().sub(0.5).mul(0.12);
-    const knob: N = vec2(q.x.sub(0.48).mul(1.25).sub(0.014), lift).div(0.0105).toVar();
-    const button: N = smoothstep(1, 0.8, knob.length()).mul(sharp).mul(height.greaterThan(0.6).and(height.lessThan(1.3)).select(float(1), float(0))).mul(has(1).add(has(8)).clamp().oneMinus()).toVar();
-    n.assign(n.add(across.mul(knob.x).add(down.mul(knob.y)).mul(button).mul(0.35)).normalize());
     // Carrier bags are white, brown, black or red.
     const [bag, paper, drop, ember, card, wood] = [is(Region.bag), is(Region.paper, Region.news), is(Region.drop), is(Region.ember), is(Region.card), is(Region.wood)];
     const kind: N = seed.mul(57.31).fract().toVar();
@@ -380,9 +375,10 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const second: N = pattern.lessThan(0.5).select(float(0), pattern.lessThan(1.5).select(smoothstep(0.84, 0.85, q.y).mul(smoothstep(0.93, 0.94, q.y).oneMinus()), pattern.lessThan(2.5).select(panel, dots))).mul(canopy.select(float(1), float(0)));
     own.assign(mix(own, luma(own).lessThan(0.12).select(vec3(0.42, 0.41, 0.38), vec3(0.02, 0.022, 0.026)), second));
     own.assign(mix(own.mul(strap.mul(0.5).oneMinus()), vec3(0.55, 0.57, 0.58), strip));
-    albedo.assign(own.mul(mix(float(1), lit, float(0.5))).mul(fold.z.mul(0.4).sub(0.2).mul(coat.select(float(0.25), float(1))).mul(rubber.oneMinus()).add(1)).mul(mix(float(1), thread.z.mul(2), wool)).mul(sewn.mul(-0.45).add(1)).mul(button.mul(-0.6).add(1)).mul(joined.mul(0.45).oneMinus()).mul(rib.select(cos(round.mul(64)).mul(0.18).add(0.82), float(1))).mul(mix(float(1), float(0.62), damp.mul(coat.select(paint.coat.w.oneMinus(), float(0.8))))));
+    own.assign(is(Region.gear).and(flags.shiftRight(24).bitAnd(8).notEqual(uint(0))).select(vec3(0.02, 0.021, 0.024), own));
+    albedo.assign(own.mul(mix(float(1), lit, float(0.65))).mul(fold.z.mul(0.4).sub(0.2).mul(coat.select(float(0.25), float(1))).mul(rubber.oneMinus()).add(1)).mul(mix(float(1), thread.z.mul(2), wool)).mul(sewn.mul(-0.32).add(1)).mul(joined.mul(0.45).oneMinus()).mul(rib.select(cos(round.mul(64)).mul(0.18).add(0.82), float(1))).mul(mix(float(1), float(0.62), damp.mul(coat.select(paint.coat.w.oneMinus(), float(0.8))))));
     const dry: N = coat.select(mix(float(0.96), float(0.44), paint.coat.w), canopy.or(bag).select(float(0.62), gear.or(paper).or(card).or(wood).select(float(0.86), drop.select(float(0.07), float(0.34)))));
-    rough.assign(mix(mix(dry, float(0.35), button), dry.min(0.36), damp.mul(0.8)).sub(d.z.mul(0.24)));
+    rough.assign(mix(dry, dry.min(0.36), damp.mul(0.8)).sub(d.z.mul(0.24)));
     s.soft.assign(coat.or(rib).select(wool.mul(0.45).add(0.05), canopy.or(bag).select(float(0.75), float(0))));
     s.metal.assign(is(Region.steel).select(float(0.6), strip.mul(0.5)));
     s.f0.assign(mix(mix(vec3(0.04), vec3(0.02), wool.max(gear.select(float(1), float(0)))), vec3(0.4), s.metal));
@@ -473,7 +469,10 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       const detail: N = luma(c.rgb).div(around).clamp(0.3, 1.8).toVar();
       // Dyed cloth keeps the folds and weave of the photograph.
       const dye: N = is(Region.upper).select(paint.upper, is(Region.shoe).select(vec4(vec3(0.22, 0.2, 0.18), 1), paint.lower)).toVar();
-      const dyed: N = mix(c.rgb, vec3(luma(c.rgb)), dye.w.sub(1).max(0)).mul(dye.rgb);
+      const dyed: N = mix(c.rgb, vec3(luma(c.rgb)), dye.w.sub(1).max(0)).mul(dye.rgb).toVar();
+      // Nor is what is black under a vent or a lapel seen through the dye.
+      const deep: N = luma(dye.rgb).smoothstep(1.6, 5).mul(dye.w.min(1)).mul(around).mul(0.4).div(luma(c.rgb).max(1e-4)).max(1);
+      dyed.mulAssign(deep);
       const cap: N = luma(dyed).max(1e-4);
       c.rgb.assign(mix(c.rgb, dyed.mul(cap.min(0.55).div(cap)), dye.w.min(1).mul(c.a).mul(cloth.select(float(1), float(0)))));
       // Dark cloth dyed pale would show its shadows as stains.

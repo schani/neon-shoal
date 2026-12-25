@@ -26,11 +26,16 @@ export interface Look {
 export const carriesBrolly = (l: Look): boolean => l.rain.includes('umbrella');
 /** Caught in the rain with nothing overhead. */
 export const caught = (l: Look): boolean => !l.rain.length;
-/** 1 for a coat that hides what is under it, 0.5 for a clear one. */
-export const coatOf = (on: readonly Piece[]): number => (on.includes('coat') || on.includes('hood') ? 1 : on.includes('clearHood') ? 0.5 : 0);
+/** 1 for a coat that hides what is under it, 1.5 with its hood up, 0.5 for a clear one. */
+export const coatOf = (on: readonly Piece[]): number => (on.includes('hood') ? 1.5 : on.includes('coat') ? 1 : on.includes('clearHood') ? 0.5 : 0);
 const UNDER_HOOD: readonly Piece[] = ['coat', 'cap', 'beanie', 'phones'];
-/** What somebody has on, dry or in the rain. */
-export const outfit = (l: Look, rainy: boolean): Piece[] => [...(rainy && l.rain.some((p) => p === 'hood' || p === 'clearHood') ? l.wears.filter((p) => !UNDER_HOOD.includes(p)) : l.wears), ...(rainy ? l.rain : [])];
+/** What somebody has on, dry or in the rain. `down`: the rain is over, a hood is on their shoulders and nothing clear is worn. */
+export function outfit(l: Look, rainy: boolean, down = false): readonly Piece[] {
+  if (!rainy) return l.wears;
+  const hooded = l.rain.some((p) => p === 'hood' || p === 'clearHood');
+  const on = [...(hooded ? l.wears.filter((p) => !UNDER_HOOD.includes(p)) : l.wears), ...l.rain];
+  return down ? on.flatMap((p) => (p === 'clearHood' ? [] : p === 'hood' ? 'coat' : p)) : on;
+}
 
 type RGB = readonly [number, number, number];
 
@@ -87,7 +92,8 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   const wears: Piece[] = [];
   const rain: Piece[] = [];
   // Jackets, car coats, long ones.
-  const length = Math.max([r.range(0.3, 0.42), r.range(0.5, 0.72), r.range(0.86, 0.98)][r.pick([0, 0, 1, 1, 2])]!, coatOver(avatars[avatar]!.hem));
+  const kind = r.pick([0, 0, 1, 1, 2]);
+  const length = Math.max([r.range(0.3, 0.42), r.range(0.5, 0.72), r.range(0.86, 0.98)][kind]!, coatOver(avatars[avatar]!.hem));
   const long = length > 0.8 ? 2 : length > 0.45 ? 1 : 0;
   const belt = long > 0 && r.chance(0.35);
   const form = belt ? 1 : 0;
@@ -160,7 +166,7 @@ export type Colours = Record<keyof typeof Paint, { rgb: RGB; w: number }>;
 /** Colour of a bag, or else of an umbrella, which is plain or printed. */
 export function gearOf({ wears, rain }: Look, r: Rng): Colours['gear'] {
   const has = (p: Piece): boolean => wears.includes(p);
-  const of = has('box') || has('purse') || (has('sling') && r.chance(0.7)) ? LEATHER : has('net') ? FRUIT : has('straps') || has('holdall') ? (r.chance(0.55) ? NYLON : r.chance(0.5) ? DARK : FADED) : rain.includes('canopy') ? (r.chance(0.14) ? VIVID : BROLLY) : has('mask') ? MASK : r.chance(0.1) ? LOUD : r.chance(0.3) ? FADED : DARK;
+  const of = has('box') || has('purse') || (has('sling') && r.chance(0.7)) ? LEATHER : has('net') ? FRUIT : has('straps') || has('holdall') ? (r.chance(0.6) ? NYLON : DARK) : rain.includes('canopy') ? (r.chance(0.14) ? VIVID : BROLLY) : has('mask') ? MASK : r.chance(0.1) ? LOUD : r.chance(0.3) ? FADED : DARK;
   return { rgb: linear(r.pick(of)), w: r.chance(0.72) ? 0 : r.pick([1, 1, 1, 2, 3]) };
 }
 

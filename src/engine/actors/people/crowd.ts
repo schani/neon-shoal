@@ -62,8 +62,8 @@ const FIT = new Set<Piece>([...FITTED, 'clearHood']);
 
 /** Too small to matter from the fourth mesh on. */
 const SMALL = new Set<Piece>(['mask', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera']);
-/** So thin that nothing is left of them in simpler meshes. */
-const FINE = new Set<Piece>([...SMALL, 'sling']);
+/** So thin or so full of detail that little is left of them in simpler meshes. */
+const FINE = new Set<Piece>([...SMALL, 'sling', 'pack', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans']);
 /** Things too small to throw a shadow of their own, and sheets, whose shadows would fall on themselves. */
 const SHADELESS = new Set<Piece>([...SMALL, 'cap', 'beanie', 'sling', 'straps', 'news', 'cover']);
 /** Hair stays under these. */

@@ -1,30 +1,24 @@
 import { readFileSync } from 'node:fs';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { type Avatar, type Clip, type Piece } from '../src/engine';
-import { type Levels, type Stream, unpack } from '../src/engine/actors/people/assets';
 import { CHANNELS, holds, POSE_WGSL, restOf } from '../src/engine/actors/people/poser';
+import { bone, flag, index, info, position, weight } from './bodies';
 import { compile } from './wgsl';
+
+export { info };
 
 type V3 = readonly [number, number, number];
 
 const read = <T>(name: string): T => JSON.parse(readFileSync(`public/assets/people/${name}`, 'utf8')) as T;
 const bytes = (name: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(`public/assets/people/${name}`));
-export const info = read<{ avatars: Avatar[]; gear: Record<string, Levels>; bones: string[]; parents: number[]; moved: number; scale: number; streams: Record<string, Stream> }>('bodies.json');
 const acts = read<{ clips: Clip[]; reach: number; frames: number; rows: number }>('acts.json');
 export const { clips } = acts;
-await MeshoptDecoder.ready;
-const stream = unpack(info.streams, bytes('bodies.bin').buffer);
-const position = new Int16Array(stream('position').buffer);
-const [bone, weight, flag] = [stream('bone'), stream('weight'), stream('flag')];
-const index = new Uint32Array(stream('index').buffer);
 
 const BONES = info.bones.length;
 const motion = new Uint8Array(acts.frames * acts.rows * 8);
 MeshoptDecoder.decodeVertexBuffer(motion, acts.frames * acts.rows, 8, bytes('acts.bin'));
 const track = new Uint32Array(motion.buffer);
-const rig = new Uint32Array(info.streams.position!.count * 3);
-new Uint32Array(bone.buffer).forEach((v, i) => (rig[i * 3] = v));
-export const rest = restOf({ avatars: info.avatars, parents: info.parents, scale: info.scale, index, vertices: { position, rig } } as never);
+export const rest = restOf(info);
 const row = (a: ArrayLike<number>) => (i: number): number[] => [a[i * 4]!, a[i * 4 + 1]!, a[i * 4 + 2]!, a[i * 4 + 3]!];
 const people = new Float32Array(CHANNELS * 4);
 const out: number[][] = [];

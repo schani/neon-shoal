@@ -75,7 +75,7 @@ interface Person {
   open: number;
   wearing: readonly Piece[];
   /** Whether `wearing` is for the rain, what is in hand and whether they sit; null to dress anew. */
-  worn: { wet: boolean; holds: Piece | null; sits: boolean } | null;
+  worn: { wet: boolean; rain: boolean; holds: Piece | null; sits: boolean } | null;
 }
 
 /** Share of the evening crowd still out, by hour. */
@@ -937,9 +937,9 @@ export class People {
     p.open += Math.max(-dt * 2.5, Math.min(dt * 2.5, (brolly && puppet.holding(Hold.umbrella) > 0.7 ? 1 : 0) - p.open));
     const wet = carriesBrolly(p.look) ? puppet.holding(Hold.umbrella) > 0.35 : p.rainy;
     const { holds, sits } = p.body;
-    if (!p.worn || p.worn.wet !== wet || p.worn.holds !== holds || p.worn.sits !== sits) {
-      p.worn = { wet, holds, sits };
-      p.wearing = [...outfit(p.look, wet).filter((w) => !sits || !hangs(w)), ...(holds ? [holds] : [])];
+    if (!p.worn || p.worn.wet !== wet || p.worn.rain !== rain || p.worn.holds !== holds || p.worn.sits !== sits) {
+      p.worn = { wet, rain, holds, sits };
+      p.wearing = [...outfit(p.look, wet, !rain).filter((w) => !sits || !hangs(w)), ...(holds ? [holds] : [])];
       this.crowd.wear(i, p.look.avatar, p.wearing);
     }
     Object.assign(puppet, { coat: coatOf(p.wearing), open: p.open, soaked: p.open > 0.5 ? 0.35 : 1 });
