@@ -139,12 +139,13 @@ export class Dog {
 
   private write(): void {
     const { rig, dog } = this.beasts;
+    const y = this.at.y + this.world.ground.relief(this.at.x, this.at.y, this.at.z);
     const grow = this.presence * this.presence * (3 - 2 * this.presence);
-    rig.set(dog, 0, this.at.x, this.at.y, this.at.z, this.yaw);
+    rig.set(dog, 0, this.at.x, y, this.at.z, this.yaw);
     rig.set(dog, 1, this.phase, Math.max(this.speed, Math.min(0.5, Math.abs(this.turn) * 0.13 * (1 - this.sit))), this.turn, 0.62);
     rig.set(dog, 2, this.look, this.nod.value, SIZE, grow);
     rig.set(dog, 3, this.sit, 0, 0, this.shake);
-    this.beasts.spray(this.at.x, this.at.y + 0.42, this.at.z, this.shake);
+    this.beasts.spray(this.at.x, y + 0.42, this.at.z, this.shake);
     rig.set(dog, 4, this.wag, this.air, this.climb * 0.3, 0);
   }
 }

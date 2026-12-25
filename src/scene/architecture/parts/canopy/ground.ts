@@ -1,15 +1,14 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
-import { edgeOut, standardDeck, standardQuay, underside } from '../common';
+import { edgeOut, standardQuay, streetDeck, underside } from '../common';
 import { concrete, lookFor } from './look';
 import { fern, grassTuft, green, HAND, hedgeRow, leafSurface, smallTree, vineCurtain } from './plants';
 
 /** Concrete streets coming apart, with trees where they were planted and where they were not. */
 export function deck(w: MeshWriter, c: DeckCtx): void {
-  standardDeck(w, c, { ground: Mat.mossConcrete, color: 0x787a6f, street: Mat.crackedAsphalt, streetColor: 0x4b4c47, kerb: 0x7c7d72, light: 0xffe0c0, lamp: 0xffd9b0, railing: 0x6b5a4a });
+  streetDeck(w, c);
   if (c.reserved) return;
-  const k = lookFor(c);
   for (let i = 0; i < 4; i++) {
     const [a, b] = [c.edges[i]!, c.edges[(i + 3) % 4]!];
     if (a === 'joined' || b === 'joined') continue;
@@ -26,7 +25,6 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
     litter(w, 0, 0.3, 1.5, s);
     if (c.covered) w.emit(0, 0.4, 0, 0x5f9a7c, 0.35);
   }
-  void k;
 }
 
 /** Tree in a square of cast kerbs, roots over the edge, ferns below. */

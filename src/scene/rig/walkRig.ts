@@ -1,5 +1,6 @@
 import { Euler, Vector3 } from 'three/webgpu';
 import type { Town } from '../../model';
+import type { Ground } from '../architecture/streetPlan';
 import { createPose, type Pose } from './pose';
 import { approach, clamp, Damped, easeInOut, Kick, lerp, nearAngle, smooth } from './smooth';
 import { WalkBody, type WalkEvent, type WalkInput } from './walkBody';
@@ -50,7 +51,10 @@ export class WalkRig {
   private ride: Ride | null = null;
   private seat: { x: number; y: number; z: number } | null = null;
 
-  constructor(town: Town) {
+  constructor(
+    town: Town,
+    private readonly ground: Ground,
+  ) {
     this.body = new WalkBody(town);
   }
 
@@ -163,8 +167,9 @@ export class WalkRig {
     const pitch = (dt ? this.viewPitch.step(this.pitch, weight, dt) : this.pitch) + drift(4.7);
 
     // Small steps in the ground are smoothed; jumps and falls are followed exactly.
-    if (glued || !dt) this.eye.snap(body.y + EYE);
-    else this.eye.step(body.y + EYE, 0.18, dt);
+    const eye = body.y + EYE + (this.ride || this.seat ? 0 : this.ground.relief(body.x, body.y, body.z));
+    if (glued || !dt) this.eye.snap(eye);
+    else this.eye.step(eye, 0.18, dt);
 
     const speed = body.grounded && !this.ride ? body.speed : 0;
     const wanted = motion * smooth(0.4, 3, speed) * (speed > 3.6 ? 1.5 : 1);

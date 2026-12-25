@@ -1,5 +1,6 @@
 import { ContactShadows, type Emitter, type Engine, type Light, View } from '../../engine';
 import type { Formation, Town } from '../../model';
+import type { Ground } from '../architecture/streetPlan';
 import { Airship } from './airship';
 import { Animals } from './animals';
 import { Boats } from './boats';
@@ -49,8 +50,9 @@ export class Life {
   constructor(
     readonly engine: Engine,
     readonly town: Town,
+    ground: Ground,
   ) {
-    this.world = new World(town);
+    this.world = new World(town, ground);
     this.contact = new ContactShadows(engine.scene, 512);
     this.people = new People(engine, this.world);
     this.chart = new Chart(town);

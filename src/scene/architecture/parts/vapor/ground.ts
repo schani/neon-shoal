@@ -1,14 +1,14 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
-import { shrunk, standardDeck, standardQuay, underside } from '../common';
+import { shrunk, standardQuay, streetDeck, underside } from '../common';
 import { lookFor, trim } from './look';
 import { ROUND, roundedFoot } from './outline';
 import { palmTub } from './rooftop';
 
 /** Terrazzo pavements round a worn carriageway, palms in tubs where nobody walks. */
 export function deck(w: MeshWriter, c: DeckCtx): void {
-  standardDeck(w, c, { ground: Mat.terrazzo, color: 0x8f877c, street: Mat.asphalt, streetColor: 0x4b4a48, kerb: 0x9a9387, light: 0xffc890, lamp: 0xffc58c, railing: 0x6f746f });
+  streetDeck(w, c);
   if (c.reserved || c.covered || c.headroom < 9) return;
   const k = lookFor(c);
   // Corners between two walls or two sea edges are out of everyone's way.
