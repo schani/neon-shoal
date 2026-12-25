@@ -147,8 +147,8 @@ function waterMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): Nod
     const path: N = ownZ.sub(valid.select(bentZ, viewZ(screenUV))).max(0).mul(away.div(ownZ.negate().max(0.01))).min(20).toVar();
     const seen: N = exp(path.negate().mul(mix(vec3(0.55, 0.28, 0.3), vec3(5, 3.6, 4.6), own.z))).toVar();
     const sky: N = gi.irradiance(P.add(vec3(0, 0.15, 0)), vec3(0, 1, 0)).toVar();
-    const lamps = gi.lamps.shade({ position: P, normal: n, view: V, rough: float(0.05), f0: vec3(0.02) });
-    const body: N = sky.add(lamps.diffuse).mul(mix(vec3(0.02, 0.05, 0.05), vec3(0.0045, 0.006, 0.0035), own.z));
+    const lamps = gi.lamps.shade({ position: P, normal: n, view: V, rough: mix(float(0.05), float(0.14), own.z), f0: vec3(0.02) });
+    const body: N = sky.add(lamps.diffuse).mul(mix(vec3(0.02, 0.05, 0.05), vec3(0.03, 0.036, 0.022), own.z));
     // Ripples gather the light into threads on the floor of a clear bath.
     const floor: N = P.xz.sub(V.xz.mul(path)).toVar();
     const weave = (scale: number, drift: number): N => tile(noise, floor.mul(scale).add(G.time.mul(vec2(drift, drift * 0.7))), 0).r;
@@ -198,7 +198,7 @@ function waterMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): Nod
     // Started anywhere within a step, or still water shows the steps of the march.
     const far: N = gi.reflection(P.add(vec3(0, 0.1, 0)).add(R.mul(jitter.mul(VOXEL))), R, float(0.08));
     const mirror: N = mix(far, found.rgb, found.a);
-    const fresnel: N = n.dot(V).clamp(0.02, 1).oneMinus().pow(5).mul(0.98).add(0.02).toVar();
+    const fresnel: N = n.dot(V).clamp(0.02, 1).oneMinus().pow(5).mul(0.98).add(0.02).max(own.z.mul(0.11)).toVar();
 
     // The picture below already carries its air; only what the surface adds still needs some.
     const add: N = mix(body.mul(seen.oneMinus()), mirror, fresnel).add(lamps.specular);
@@ -260,9 +260,9 @@ function sunkLampMaterial(fog: Fog, noise: StorageTexture): MeshBasicNodeMateria
     const ray: N = vec3(down.x.mul(0.75).add(sway.x), down.xz.mul(0.75).dot(down.xz.mul(0.75)).oneMinus().max(0.05).sqrt().negate(), down.z.mul(0.75).add(sway.y)).normalize().toVar();
     const to: N = lamp.xyz.sub(top).toVar();
     const along: N = to.dot(ray).max(0).toVar();
-    const miss: N = to.sub(ray.mul(along)).length().max(0.34).toVar();
+    const miss: N = to.sub(ray.mul(along)).length().max(1.2).toVar();
     // Closed form of the light gathered on a line past a point, dimmed by the silt on both legs.
-    const glow: N = float(Math.PI / 2).add(along.div(miss).atan()).div(miss).mul(exp(along.add(miss).mul(-0.62))).toVar();
+    const glow: N = float(Math.PI / 2).add(along.div(miss).atan()).div(miss).mul(exp(along.add(miss).mul(-0.95))).toVar();
     const silt: N = tile(noise, ground.mul(0.05).add(sway.mul(0.1)).add(G.time.mul(0.003))).b.mul(0.9).add(0.5);
     const rim: N = smoothstep(lamp.w, lamp.w.mul(0.35), to.xz.length());
     const facing: N = down.y.negate().max(0.02).oneMinus().pow(5).oneMinus();

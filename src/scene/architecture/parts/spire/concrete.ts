@@ -17,7 +17,7 @@ const capped = (f: Front): boolean => f.s.at === f.s.of - 1 || !f.up;
 const through = (f: Front): boolean => f.rhythm === 2 && f.s.of >= 3 && f.s.at % 2 === 1 && !f.c.door;
 
 /** Spandrel, and how far the ribs stand out: less towards the top of the tower. */
-const breast = (f: Front): number => 0.55 + 0.5 * f.s.v[1]!;
+const breast = (f: Front): number => 0.45 + 0.4 * f.s.v[1]! + 0.4 * f.d.b.rnd(1500 + f.c.level);
 const ribs = (f: Front): number => (0.22 + 0.34 * f.d.b.rnd(151)) * (1.15 - 0.45 * (f.t.under / f.t.floors));
 
 /** Giant ribs over a whole zone, tied by a deep beam at its head. Rhythms: even, wide and narrow, broad with two-storey glass. */
@@ -25,6 +25,7 @@ export const fins: Family = {
   plan: (f) => tiles(f, between(f, FIN_DEEP, 0.26), through(f) ? 0 : breast(f) + 0.1, capped(f) ? f.h - 0.62 : f.h),
   draw: finWall,
   face: 0.3,
+  deep: FIN_DEEP,
 };
 
 function finWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
@@ -64,7 +65,7 @@ function finWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
 }
 
 /** Lower and upper edge of a ribbon of windows; no floor is quite as open as the next. */
-const ribbon = (f: Front): readonly [number, number] => [[0.86, 1.2, 0.6][f.rhythm]! + 0.2 * f.s.v[1]! + 0.42 * f.d.b.rnd(1500 + f.c.level), [2.8, 2.66, 2.9][f.rhythm]! + 0.14 * f.s.v[2]! - 0.3 * f.d.b.rnd(1540 + f.c.level) ** 2];
+const ribbon = (f: Front): readonly [number, number] => [[0.86, 1.2, 0.6][f.rhythm]! + 0.2 * f.s.v[1]! + 0.6 * f.d.b.rnd(1500 + f.c.level), [2.8, 2.66, 2.9][f.rhythm]! + 0.14 * f.s.v[2]! - 0.45 * f.d.b.rnd(1540 + f.c.level) ** 2];
 
 const BAND_DEEP = 0.56;
 
@@ -130,7 +131,7 @@ function bandWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
 const CRATE_DEEP = 0.55;
 
 /** Measures of the boxes in a zone: front lip, splay at the sides, sill. */
-const mould = (f: Front) => ({ lip: 0.05 + 0.06 * f.s.v[1]!, splay: (f.rhythm === 1 ? 0.09 : 0.16) + 0.14 * f.s.v[2]!, sill: (f.rhythm === 1 ? 0.42 : 0.62) + 0.34 * f.s.v[3]! });
+const mould = (f: Front) => ({ lip: 0.05 + 0.06 * f.s.v[1]!, splay: (f.rhythm === 1 ? 0.09 : 0.16) + 0.14 * f.s.v[2]!, sill: (f.rhythm === 1 ? 0.42 : 0.62) + 0.2 * f.s.v[3]! + 0.36 * f.d.b.rnd(1500 + f.c.level) });
 
 /** Precast boxes, one per window. Rhythms: broad, slim, splayed to one side and back again on the next floor. */
 export const crate: Family = {
@@ -198,7 +199,7 @@ const JAMB = 0.16;
 export const terrace: Family = {
   plan(f) {
     const { s, c, h } = f;
-    const flats = tiles(f, between(f, HOME_DEEP, 0.24), 0.05, h - 0.24, { usual: 'room', stray: 0.3 });
+    const flats = tiles(f, between(f, HOME_DEEP, 0.24), 0.05, h - 0.24, { usual: 'room', stray: 0.6 });
     const n = flats.length;
     if (!n) return [];
     const at = [flats[0]!.x0, ...flats.map((o) => o.x1)];
@@ -213,8 +214,10 @@ export const terrace: Family = {
     const [a, b] = whole ? [x0, x1] : none ? [x0, x0] : left ? [x0, split] : [split, x1];
     const kind = f.rhythm === 2 ? 'loggia' : !whole && r(2) < 0.4 ? 'garden' : 'balcony';
     const homes = flats.map((o): Bay => {
-      const shut = o.what !== 'door' && (o.x0 < a - 0.01 || o.x1 > b + 0.01);
-      return shut ? { ...o, x0: o.x0 + JAMB, x1: o.x1 - JAMB, y0: 0.8 } : o;
+      if (o.what === 'door') return o;
+      if (o.x0 < a - 0.01 || o.x1 > b + 0.01) return { ...o, x0: o.x0 + JAMB, x1: o.x1 - JAMB, y0: 0.8 };
+      // Next to the way out, a room may have a window over a low wall.
+      return n > 1 && wallRnd(c.cell, c.wall.edge, 64 + o.i, c.level) < 0.4 ? { ...o, y0: 0.45 + 0.3 * r(3) } : o;
     });
     return b - a > 0.4 ? [{ what: kind, i: -1, x0: a, x1: b, y0: 0, y1: 0.78 + 0.27 * s.v[1]! }, ...homes] : homes;
   },
@@ -254,6 +257,7 @@ function terraceWall(w: MeshWriter, f: Front, all: readonly Bay[]): void {
   else if (edgeOf) rails(w, p.w, a, b, top, reach);
   for (const bay of bays) {
     if (bay.y0 < 0.8) {
+      if (bay.y0 > 0.1) boss(cast(w, k.plane, k.planeColor, r(40 + bay.i)), bay.x0, 0.03, bay.x1, bay.y0, -deep, -deep + 0.09, 0.02);
       infill(w, f, bay, -deep);
       continue;
     }

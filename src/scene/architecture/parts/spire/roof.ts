@@ -4,7 +4,7 @@ import type { RoofCtx, UnderCtx } from '../../context';
 import { centreFrame, edgeOut } from '../common';
 import { designOf } from './design';
 import { isSpire, tower } from './form';
-import { BEACON, body, COOL, dark, lit, type Look, lookFor, metal, plane } from './look';
+import { beacon, body, COOL, dark, lit, type Look, lookFor, metal, plane } from './look';
 import { plan } from './outline';
 import { cheek, louvres, shelf } from './solids';
 
@@ -62,8 +62,8 @@ function penthouse(w: MeshWriter, c: RoofCtx, k: Look, x: number, z: number, h: 
 
 /** Round tank room: ribs outside, a flat lid, a stair head leaning against it. */
 function drum(w: MeshWriter, c: RoofCtx, k: Look, r: number, h: number): number {
-  plane(w, k).cylinder(0, 0, 0, h, r, r, 26, 'top');
-  body(w, k).cylinder(0, h - 0.4, 0, h + 0.06, r + 0.1, r + 0.1, 26, 'both');
+  plane(w, k).cylinder(0, 0, 0, h, r, r, 20, 'top');
+  body(w, k).cylinder(0, h - 0.4, 0, h + 0.06, r + 0.1, r + 0.1, 20, 'both');
   const n = 9 + Math.floor(c.crnd(59) * 7);
   for (let i = 0; i < n; i++) {
     w.push().rotate('y', (i / n) * Math.PI * 2).box(-0.07, 0, r - 0.05, 0.07, h - 0.4, r + 0.14, 'tbk').pop();
@@ -111,12 +111,13 @@ function aerial(w: MeshWriter, c: RoofCtx, k: Look, x: number, y: number, floors
       if (i === 0) beacon(w, px, y + h, pz);
     }
   } else if (r < 0.74) {
-    for (let i = 0; i < 3; i++) {
+    const n = c.crnd(69) < 0.5 ? 2 : 3;
+    for (let i = 0; i < n; i++) {
       const s = 0.45 + 0.35 * c.crnd(67 + i);
       w.push().translate((i - 1) * 0.95, y, (c.crnd(70 + i) - 0.5) * 0.8).rotate('y', c.crnd(73) * 6.3 + i * 0.25);
       metal(w, k).cylinder(0, 0, 0, 0.9, 0.05, 0.05, 8, 'none');
       w.translate(0, 0.95, 0).rotate('x', 0.95).surface(Mat.plastic, 0xa9acab, { wear: 0.6 });
-      w.cylinder(0, 0.05, 0, 0.22, s * 0.35, s, 18, 'none').cylinder(0, 0.22, 0, 0.221, s, s * 0.3, 18, 'none').cylinder(0, 0.1, 0, 0.11, s * 0.4, s * 0.4, 12, 'both');
+      w.cylinder(0, 0.05, 0, 0.22, s * 0.35, s, 14, 'none').cylinder(0, 0.22, 0, 0.221, s, s * 0.3, 14, 'none').cylinder(0, 0.1, 0, 0.11, s * 0.4, s * 0.4, 8, 'both');
       metal(w, k).cylinder(0, 0.1, 0, 0.6, 0.015, 0.03, 5, 'top');
       w.pop();
     }
@@ -156,12 +157,6 @@ function mast(w: MeshWriter, x: number, y: number, z: number, h: number, seed: n
   beacon(w, 0, h, 0);
   if (h > 9) beacon(w, 0.2, h * 0.45, 0);
   w.pop();
-}
-
-/** Red obstruction light. */
-function beacon(w: MeshWriter, x: number, y: number, z: number): void {
-  lit(w, BEACON, 0.75).cylinder(x, y, z, y + 0.2, 0.075, 0.06, 8, 'top');
-  w.light('point', x, y + 0.1, z, { color: BEACON, power: 28, w: 0.15, range: 9 });
 }
 
 /** Steel deck on legs with worn markings and flush edge lights. */

@@ -1,11 +1,12 @@
 import { Mat, type MeshWriter } from '../../../../engine';
+import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
-import { crownSign } from './additions';
 import { type Tower, tower } from './form';
-import { body, COOL, dark, metal } from './look';
+import { beacon, body, COOL, dark, lit, metal, white } from './look';
+import { mark } from './mark';
 import { sweep } from './outline';
 import { type Bay, between, type Family, type Front, modules, piers } from './shaft';
-import { bar, belt, cheek, course, louvres, pour, rib, washed } from './solids';
+import { bar, belt, cheek, course, louvres, pour, rib, shelf, washed } from './solids';
 
 const AMBER = 0xffb060;
 /** Tall towers hide their machinery behind a screen. */
@@ -40,7 +41,8 @@ function crownWall(w: MeshWriter, f: Front, [field]: readonly Bay[]): void {
   body(w, k);
   const [x0, x1] = piers(w, f, 0.3, deep, 0.3);
   const [wide, y1] = [x1 - x0, field!.y1];
-  if (d.shine.crown) washed(w, Mat.plaster, color, Math.max(2, Math.round(wide / 0.8)), 6, (u, v) => [x0 + wide * u, y1 * v, -deep], [0, 0, 1], (u, v) => glow((y1 * v) / top) * (0.8 + 0.2 * Math.cos(u * Math.round(wide / 1.6) * Math.PI * 2)), [wide, y1]);
+  const on = d.gesture === 'crown';
+  if (on) washed(w, Mat.plaster, color, Math.max(2, Math.round(wide / 0.8)), 6, (u, v) => [x0 + wide * u, y1 * v, -deep], [0, 0, 1], (u, v) => glow((y1 * v) / top) * (0.8 + 0.2 * Math.cos(u * Math.round(wide / 1.6) * Math.PI * 2)), [wide, y1]);
   else if (d.crown === 'wall') pour(w, k.plane, k.planeColor, [x0, 0, x1, y1], -deep, c.rnd(790));
   else dark(w).rect(x0, 0, x1, y1, -deep);
   if (d.crown === 'louvre') {
@@ -56,8 +58,16 @@ function crownWall(w: MeshWriter, f: Front, [field]: readonly Bay[]): void {
   // Trough that hides the lamps.
   body(w, k);
   course(w, p, 0, 0.36, -deep, 0.44, { left: f.endL, right: f.endR });
-  if (d.shine.crown && c.opposite > 9 && c.wall.edge % 2 === 0) w.light('rect', p.w / 2, 0.5, 0.5, { color, power: 160, w: wide * 0.8, h: 0.3, dir: [0, 0.8, -0.6], shadow: 0.5 });
+  if (on && c.opposite > 9 && c.wall.edge % 2 === 0) w.light('rect', p.w / 2, 0.5, 0.5, { color, power: 160, w: wide * 0.8, h: 0.3, dir: [0, 0.8, -0.6], shadow: 0.5 });
 }
+
+/** Fronts that carry the owner's mark, one to a side: on every building where it is lit, on few where it is bare metal. */
+const marked = ({ c, d, p, t }: Front): boolean =>
+  p.w > 3.2 && t.aspects[c.wall.edge] === 'front' && (d.gesture === 'crown' || d.b.rnd(786) < 0.25) &&
+  [0, 1, 2, 3].every((k) => {
+    const o = c.town.neighbor(c.cell, k);
+    return tower(c.town, o, c.level).design?.b.id !== d.b.id || hash(o, 787) > hash(c.cell, 787);
+  });
 
 /** Heavy cornice and the wall around the roof. */
 export function cap(w: MeshWriter, f: Front): void {
@@ -83,21 +93,37 @@ export function cap(w: MeshWriter, f: Front): void {
   else if (high) screen(w, f, out - 0.03, tall);
   const s = c.frnd(c.wall.edge, 470);
   w.decal('leak', p.w * s * 0.6, h - 0.45, p.w * s * 0.6 + 1.6, h + wall - 0.2, out - 0.025, { seed: s });
-  const signed = high && d.crown !== 'frame' && crownSign(w, f, h + 0.18, out + 0.02, Math.min(1.5, tall - 0.5));
-  if (!high && !signed && s < 0.5) rail(w, f, tall);
+  if (high && marked(f)) {
+    const size = Math.min(p.w * 0.62, d.crown === 'frame' ? 2 : 1.6 + tall);
+    mark(w, f, p.w / 2, h + tall - 0.4 - size, size, out + 0.02, d.gesture === 'crown');
+  }
+  if (!high && s < 0.5) rail(w, f, tall);
+  // Obstruction lights on opposite corners.
+  if (t.floors >= 9 && p.left.kind === 'convex' && c.wall.edge % 2 === 0) beacon(w, p.left.cut + 0.1, h + wall + 0.02, -0.12);
 }
 
 /** Posts and a ring beam against the sky. */
 function openFrame(w: MeshWriter, f: Front, out: number, tall: number, shut: { left: boolean; right: boolean }): void {
-  const { p, h, k } = f;
+  const { p, h, k, c, d } = f;
   body(w, k);
-  belt(w, p, h + tall - 0.45, h + tall, -0.3, out, { ...shut });
-  sweep(w, p, [[h + tall, -0.3], [h + tall - 0.45, -0.3]], shut);
+  const [y0, y1] = [h + 0.95, h + tall - 0.45];
+  belt(w, p, y1, h + tall, -0.3, out, { ...shut });
+  sweep(w, p, [[h + tall, -0.3], [y1, -0.3]], shut);
   const n = modules(0.3, p.w - 0.3, 2.4);
-  for (let i = 0; i <= n; i++) {
-    const x = 0.35 + ((p.w - 0.7) * i) / n;
-    w.box(x - 0.13, h + 0.95, -0.2, x + 0.13, h + tall - 0.45, 0.14, 'tb');
+  const at = Array.from({ length: n + 1 }, (_, i) => 0.35 + ((p.w - 0.7) * i) / n);
+  for (const x of at) w.box(x - 0.13, y0, -0.2, x + 0.13, y1, 0.14, 'tb');
+  // The tallest are to be seen from the sea.
+  if (d.gesture !== 'halo' && f.t.floors < 14) return;
+  // Tubes under the beam wash the posts on both sides and the roof between them.
+  const color = white(d);
+  const glow = (_: number, v: number) => 0.03 + 0.42 * Math.exp((v - 1) * 3);
+  for (const x of at) {
+    washed(w, Mat.plaster, color, 1, 4, (u, v) => [x - 0.13 + 0.26 * u, y0 + (y1 - y0) * v, 0.144], [0, 0, 1], glow, [0.26, y1 - y0]);
+    washed(w, Mat.plaster, color, 1, 4, (u, v) => [x + 0.13 - 0.26 * u, y0 + (y1 - y0) * v, -0.204], [0, 0, -1], glow, [0.26, y1 - y0]);
   }
+  lit(w, color, 0.6);
+  shelf(w, at[0]! + 0.13, at[n]! - 0.13, y1 - 0.006, -0.16, 0.1, false);
+  if (c.wall.edge % 2 === 0) w.light('rect', p.w / 2, y1 - 0.05, -0.1, { color, power: 170, w: p.w * 0.8, h: 0.3, dir: [0, -0.8, -0.6], shadow: 0.5 });
 }
 
 /** Face of the roof screen: slots between ribs, steel blades or a plain wall with its joints. */

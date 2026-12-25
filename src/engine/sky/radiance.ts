@@ -29,7 +29,7 @@ export const skyRadiance = (dir: N): N => {
   const facing: N = dir.dot(sun).max(0);
   // A gold rim hugging the horizon, then Rayleigh-like and Mie-like lobes flattened against it.
   const gold: N = exp(y.mul(-13)).mul(towards.mul(towards)).mul(dusk).mul(0.55);
-  const lobe: N = facing.pow(6).mul(0.26).add(facing.pow(28).mul(0.5)).add(facing.pow(220).mul(0.8)).mul(exp(y.mul(-3.1)));
+  const lobe: N = facing.pow(6).mul(0.26).add(facing.pow(28).mul(0.5)).add(facing.pow(220).mul(0.8)).add(facing.pow(3).mul(SKY.dust).mul(0.5)).mul(exp(y.mul(-3.1)));
   return mix(rim, air, haze).add(G.skyHorizon.mul(belt)).add(SKY.glow.mul(lobe.add(gold))).add(G.flash.mul(0.05));
 };
 

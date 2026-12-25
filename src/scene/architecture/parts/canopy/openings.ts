@@ -222,7 +222,7 @@ function door(w: MeshWriter, o: Hole, { c, k, r }: Spot, main: boolean): void {
   if (cover < 0.28) concrete(w.stream('core'), k).box(a, y, 0, b, y + 0.12, out, 'k');
   else if (cover < 0.42) hood(w, a, b, y, out, 0.1 + 0.2 * r(81), Mat.corrugated, k.paint);
   else if (cover < 0.52) hood(w, a, b, y, out, 0.1 + 0.2 * r(81), Mat.rustCorrugated, 0xffffff);
-  else if (cover < 0.66) canvasAwning(w, a, b, y, out * 1.2, 0.35, mixColor(k.paint, 0x8b8474, 0.4), 1);
+  else if (cover < 0.66) canvasAwning(w, a, b, Math.max(y, 2.77), out * 1.2, 0.35, mixColor(k.paint, 0x8b8474, 0.4), 1);
   w.anchor('door', x, 0, 0.7);
 }
 

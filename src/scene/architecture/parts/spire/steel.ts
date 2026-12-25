@@ -63,16 +63,18 @@ export const glass: Family = {
   plan: (f) => tiles(f, between(f, GLASS_DEEP, stout(f)), curb(f), f.h - 0.03, { stray: [0.9, 0.5, 0][f.rhythm]! }),
   draw: glassWall,
   face: 0.1,
+  deep: GLASS_DEEP,
 };
 
 const BRACE_DEEP = 0.42;
-const parapet = (f: Front): number => 0.62 + 0.4 * f.s.v[1]!;
+const parapet = (f: Front): number => 0.5 + 0.35 * f.s.v[1]! + 0.5 * f.d.b.rnd(1500 + f.c.level);
 
 /** Steel frame outside the glass, crossed over every two storeys. Rhythms: crosses, single diagonals, bare frame with sun blades. */
 export const brace: Family = {
-  plan: (f) => tiles(f, between(f, BRACE_DEEP, 0.36), parapet(f), f.h - 0.26),
+  plan: (f) => tiles(f, between(f, BRACE_DEEP, 0.36), parapet(f), f.h - 0.26, { stray: 0.7 }),
   draw: braceWall,
   face: 0.33,
+  deep: BRACE_DEEP,
 };
 
 function braceWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
@@ -158,6 +160,7 @@ export const capsule: Family = {
   },
   draw: capsuleWall,
   face: 0,
+  deep: PLUG_DEEP,
 };
 
 function capsuleWall(w: MeshWriter, f: Front, bays: readonly Bay[]): void {

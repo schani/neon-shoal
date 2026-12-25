@@ -2,13 +2,13 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import type { Town } from '../../../../model';
 import type { WallCtx } from '../../context';
 import type { Slice } from '../../plan';
-import { type Design, filmOf, type Storey } from './design';
+import { type Design, late, screened, type Storey, wallRnd } from './design';
 import { isCore, type Tower, tower } from './form';
-import { body, COOL, dark, type Look, lookFor, metal, officeSeed, plane } from './look';
+import { body, COOL, dark, lit, type Look, lookFor, metal, officeSeed, plane, white } from './look';
 import { type End, type Panel, panelAt, rail, skin } from './outline';
 import { type Planned, planned } from './planned';
 import { type Kind, rhythmOf, RULES } from './rules';
-import { belt, pier, type PierOptions, pierced, pierWidth } from './solids';
+import { belt, pier, type PierOptions, pierced, pierWidth, washed } from './solids';
 
 /** One storey of one wall with everything its parts need to line up with the ones around it. */
 export interface Front {
@@ -21,6 +21,8 @@ export interface Front {
   h: number;
   /** The stairs run behind this wall. */
   core: boolean;
+  /** People still work behind it at night. */
+  late: boolean;
   /** The same wall continues on the floor above / below without a step. */
   up: boolean;
   down: boolean;
@@ -45,6 +47,8 @@ export interface Family {
   draw(w: MeshWriter, f: Front, bays: readonly Bay[]): void;
   /** How far the wall stands out: later additions are fixed there. None where nothing can be. */
   face?: number;
+  /** How far it lies back behind the outline where nothing else closes its foot. */
+  deep?: number;
 }
 
 /** Which wall carries on round the end of this one. */
@@ -68,22 +72,19 @@ export function front(c: WallCtx): Front {
     const o = tower(town, cell, l);
     return o.floors > 0 && o.inset === t.inset;
   };
-  const shows = (at: number, wall: number, l: number) => {
-    const film = filmOf(d, at, wall);
-    return !!film && l >= film.from && l <= film.to;
-  };
-  const flows = (l: number) => t.zone === 'shaft' && same(l) && tower(town, cell, l).zone === 'shaft' && !shows(cell, edge, l);
+  const flows = (l: number) => t.zone === 'shaft' && same(l) && tower(town, cell, l).zone === 'shaft' && !screened(d, cell, t.aspects[edge]!, l);
   const breaks = (e: End, right: boolean) => {
     const o = tower(town, e.cell, level);
     if (o.zone !== t.zone || o.design !== d) return true;
     const beyond = wallBeyond(town, cell, edge, e.cell, right);
-    return isCore(e.cell, o, beyond) !== core || shows(e.cell, beyond, level);
+    return isCore(e.cell, o, beyond) !== core || screened(d, e.cell, o.aspects[beyond] ?? 'side', level);
   };
   const [endL, endR] = [breaks(p.left, false), breaks(p.right, true)];
+  const busy = late(d, level);
   const drafted = planned(c, p, RULES[d.scheme], flows(level + 1), flows(level - 1));
   const runs = (e: End, end: boolean) => !end && !!drafted.rule.across && e.kind === 'straight' && !e.cut;
   return {
-    c, t, d, s: d.storeys[t.under]!, k: lookFor(d, cell, level), p, h: c.h, core, up: t.above > 0 && same(level + 1), down: t.under > 0 && same(level - 1), endL, endR,
+    c, t, d, s: d.storeys[t.under]!, k: lookFor(d, cell, level), p, h: c.h, core, late: busy === 1 || (busy > 0 && wallRnd(cell, edge, 704, level) < 0.5), up: t.above > 0 && same(level + 1), down: t.under > 0 && same(level - 1), endL, endR,
     drafted, rhythm: rhythmOf(drafted.rule), openL: runs(p.left, endL), openR: runs(p.right, endR),
   };
 }
@@ -91,15 +92,12 @@ export function front(c: WallCtx): Front {
 /** Modules of about `size` metres between two points. */
 export const modules = (a: number, b: number, size: number): number => Math.max(1, Math.round((b - a) / size));
 
-/** One floor in five or so works through the night. */
-export const awake = (f: Front): boolean => f.d.shine.floors && officeSeed(f.d, f.c.level >> 1) < 0.22;
-
 /** Curtain wall with offices behind. Whole 1.5 m modules are stretched to fit, so its mullions fall behind the ribs. */
 export function glazing(w: MeshWriter, f: Front, x0: number, y0: number, x1: number, y1: number, z: number, n = modules(x0, x1, 1.5), low = 0.62, color = f.k.glass): void {
   const { c, k } = f;
   const u = Math.floor(c.frnd(c.wall.edge, 90) * 5) * 1.5 + Math.round(x0 / 1.5) * 1.5;
   const v = c.level * 3.4;
-  w.surface(Mat.glass, color, { seed: officeSeed(f.d), wear: 0.25, glow: awake(f) ? 0.35 : 0 }).rect(x0, y0, x1, y1, z, [u, v + low, u + n * 1.5, v + 3.39]);
+  w.surface(Mat.glass, color, { seed: officeSeed(f.d), wear: 0.25, glow: f.late ? 1 : 0 }).rect(x0, y0, x1, y1, z, [u, v + low, u + n * 1.5, v + 3.39]);
   frames(w, k, x0, y0, x1, y1, z, n);
 }
 
@@ -131,6 +129,10 @@ export function piers(w: MeshWriter, f: Front, z: number, deep: number, least?: 
   const o = (shut: boolean): PierOptions => ({ y0: 0, y1: h, z, deep, shut });
   if (!f.openL) pier(w, p, false, x0, o(f.endL));
   if (!f.openR) pier(w, p, true, p.w - x1, o(f.endR));
+  if (f.d.gesture === 'lines' && f.t.zone === 'shaft' && deep > 0.1) {
+    if (!f.openL) glowing(w, f, x0, -deep, z, 1);
+    if (!f.openR && f.d.b.rnd(158) < 0.6) glowing(w, f, x1, -deep, z, -1);
+  }
   if (f.up) {
     // Joint between two lifts.
     dark(w.stream('detail'));
@@ -139,6 +141,15 @@ export function piers(w: MeshWriter, f: Front, z: number, deep: number, least?: 
     w.stream('core');
   }
   return [x0, x1];
+}
+
+/** Tube in the inner corner of a reveal at x, which it fills with light over the whole height. */
+function glowing(w: MeshWriter, { d, h }: Front, x: number, z0: number, z1: number, look: 1 | -1): void {
+  const color = white(d);
+  const wide = z1 - z0;
+  washed(w, Mat.plaster, color, 3, 1, (u, v) => [x + look * 0.006, h * v, look > 0 ? z1 - wide * u : z0 + wide * u], [look, 0, 0], (u) => 0.06 + 0.3 * Math.exp(-(look > 0 ? 1 - u : u) * wide * 3.2), [wide, h]);
+  const [a, b] = [x + look * 0.01, x + look * 0.08];
+  lit(w, color, 0.6).box(Math.min(a, b), 0, z0 + 0.01, Math.max(a, b), h, z0 + 0.09, 'tbk');
 }
 
 /** Service door onto a roof or terrace, in place of the glass of one bay. */

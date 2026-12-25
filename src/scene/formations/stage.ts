@@ -77,4 +77,5 @@ export class Stage {
   }
 }
 
-export type Builder = (s: Stage) => void;
+/** Draws a set-piece at once, or in steps of about a millisecond that may be spread over frames. */
+export type Builder = (s: Stage) => void | Generator<void>;

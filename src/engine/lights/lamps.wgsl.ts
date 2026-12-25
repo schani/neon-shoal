@@ -1,5 +1,6 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
+import { bodyWgsl } from './body.wgsl';
 import { LIFT } from './light';
 
 /** World-space cells of the light lists. */
@@ -252,29 +253,24 @@ fn lampBody(s: LampSurface, b: LampBody, f0: vec3f, v: vec3f, d: f32, kind: f32,
     let k = dot(l, along); area = 4.0 * half.x * half.y * select(max(-dot(l, dir), 0.0), sqrt(max(1.0 - k * k, 0.0)), kind > 2.5);
     fall = area / (d * d + area); size = sqrt(area) * 0.5;
   }
-  let micro = lampMicro(s, nl); let wrap = max(vec3f(s.soft * 0.6), b.flesh * 0.42);
-  // Red travels furthest under the skin, so the edge of the light warms (after Penner's pre-integrated skin).
-  let spread = clamp((nl + wrap) / (1.0 + wrap), vec3f(0), vec3f(1)); let soft = max(s.soft, hair * 0.7);
-  o.diffuse = fall * mix(spread, spread * spread, skin) * max(micro, max(s.soft, skin * 0.6)) / LAMP_PI;
-  o.through = fall * clamp(-nl, 0.0, 1.0) * soft * (0.3 + 1.5 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 3.0)) / LAMP_PI;
-  if (nl > 0.0) {
-    var wide = s; wide.rough = min(s.rough * mix(1.0, 1.35, skin), 1.0); var shine = lampLobe(wide, v, d, size);
-    if (skin > 0.0) { var oil = s; oil.rough = s.rough * 0.62; shine = shine * 0.6 + lampLobe(oil, v, d, size) * 0.4; }
+  let micro = lampMicro(s, nl); let reach = bodyReach(b.flesh, s.soft + hair * 0.5); let open = clamp(abs(nl) + reach.x + s.micro, 0.0, 1.0);
+  o.diffuse = fall * bodyEdge(nl, reach) * open / LAMP_PI;
+  // Only an umbrella or a bag is thin enough to let light through.
+  o.through = fall * lampThrough(s, l, nl) * smoothstep(0.5, 0.8, s.soft);
+  if (nl > 0.0 && hair < 1.0) {
+    var wide = s; wide.rough = min(s.rough * mix(1.0, 1.3, skin), 1.0); var shine = lampLobe(wide, v, d, size);
+    if (skin > 0.0) { var oil = s; oil.rough = s.rough * 0.65; shine = shine * 0.65 + lampLobe(oil, v, d, size) * 0.35; }
     o.spec = (f0 * shine.x + shine.y) * micro * (1.0 - hair);
   }
-  if (hair > 0.0) {
-    // One white streak and one in the hair's own colour further down (Kajiya, Kay; shifted after Scheuermann).
-    let h = normalize(l + s.V); let t1 = dot(normalize(b.along.xyz + s.N * 0.12), h); let t2 = dot(normalize(b.along.xyz - s.N * 0.16), h);
-    let lit = clamp(nl * 0.75 + 0.25, 0.0, 1.0) * hair / LAMP_PI;
-    o.spec += (vec3f(0.12 * pow(max(1.0 - t1 * t1, 0.0), 45.0)) + b.tint * 0.5 * pow(max(1.0 - t2 * t2, 0.0), 12.0)) * lit;
-  }
+  let edge = pow(1.0 - nv, 2.5);
+  if (hair > 0.0) { o.spec += bodyHair(l, s.V, b.along.xyz, b.tint, f0.y * 50.0, edge) * (clamp(nl * 0.6 + 0.4, 0.0, 1.0) * clamp(s.micro * 0.5 + 0.5, 0.0, 1.0) * hair); }
   // Down and stray fibres stand out against a lamp behind them.
-  let edge = pow(1.0 - nv, 2.5); let behind = 0.4 + 2.6 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 2.0);
-  o.spec += (sqrt(b.tint) * 0.5 + 0.06) * (edge * behind * clamp((nl + 0.5) / 1.5, 0.0, 1.0) * max(max(soft, 0.5), skin * 0.3) / LAMP_PI);
+  let behind = 0.4 + 2.6 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 2.0); let down = max(max(s.soft - 0.1, 0.0), max(hair * 0.4, skin * 0.12));
+  o.spec += (sqrt(b.tint) * 0.5 + 0.03) * (edge * behind * clamp((nl + 0.5) / 1.5, 0.0, 1.0) * down / LAMP_PI);
   o.spec *= fall;
   return o;
 }
-`);
+`, [bodyWgsl]);
 
 const BUFFERS = 'lamps: ptr<storage, array<vec4f>, read>, cells: ptr<storage, array<u32>, read>, veil: texture_2d<f32>';
 const SHADOWS = 'map: texture_depth_2d_array, mapS: sampler_comparison';

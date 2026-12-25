@@ -57,7 +57,8 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
       return;
     case 'room':
     case 'frost':
-      w.surface(what === 'room' ? Mat.window : Mat.glassFrosted, seed < 0.4 ? k.metal : 0x8b8f90, { seed: 1 - (1 - seed) ** 1.5, wear: 0.4 + 0.4 * seed }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
+      if (f.late && what === 'room') break;
+      w.surface(what === 'room' ? Mat.window : Mat.glassFrosted, seed < 0.4 ? k.metal : 0x8b8f90, { seed: 1 - (1 - seed) ** 1.5, glow: f.late ? 0.1 : 0, wear: 0.4 + 0.4 * seed }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
       frames(w, k, x0, y0, x1, y1, z, 1);
       return;
     case 'swap':
@@ -101,6 +102,17 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
       w.stream('detail').surface(Mat.steel, 0x8f9496, { wear: 0.6 });
       for (let y = Math.max(y0 + 0.12, 0.62); y < 1.12; y += 0.16) w.box(x0, y, z - 0.09, x1, y + 0.028, z - 0.062, 'lr');
       w.stream('core');
+      if (seed < 0.28) {
+        // A roller blind, never quite level.
+        const foot = y1 - (y1 - y0) * (0.25 + 1.2 * seed);
+        w.surface(Mat.fabric, seed < 0.14 ? 0x8c8674 : 0x5f6a68, { wear: 0.8, seed }).quad([x0 + 0.04, foot + 0.05, z - 0.12], [x1 - 0.04, foot, z - 0.12], [x1 - 0.04, y1, z - 0.12], [x0 + 0.04, y1, z - 0.12]);
+      } else if (seed < 0.55) {
+        // A slatted leaf slid before half of it.
+        const [a, b] = seed < 0.42 ? [x0 + 0.03, m + 0.1] : [m - 0.1, x1 - 0.03];
+        dark(w).rect(a, y0 + 0.04, b, y1 - 0.04, z - 0.135);
+        metal(w, k);
+        louvres(w, a, b, y0 + 0.04, y1 - 0.04, z - 0.02, 0.13);
+      }
       if (seed > 0.72) lit(w, seed < 0.86 ? 0xffd2a0 : COOL, 0.6).cylinder(m, y1 - 0.06, (z + back) / 2, y1, 0.11, 0.11, 10, 'both');
       return;
     }
@@ -132,7 +144,7 @@ export function infill(w: MeshWriter, f: Front, { what, i, x0, y0, x1, y1 }: Bay
       return;
     }
     case 'panes': {
-      w.surface(Mat.window, k.metal, { seed, wear: 0.7 }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
+      w.surface(Mat.window, k.metal, { seed, glow: f.late ? 0.1 : 0, wear: 0.7 }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
       w.stream('detail').surface(Mat.metal, seed < 0.5 ? 0x39433f : 0x5a3b30, { wear: 0.7 });
       const [u, v] = [modules(x0, x1, 0.55), modules(y0, y1, 0.7)];
       for (let j = 0; j <= u; j++) w.box(x0 + ((x1 - x0) * j) / u - 0.018, y0, z, x0 + ((x1 - x0) * j) / u + 0.018, y1, z + 0.05, 'ktb');
