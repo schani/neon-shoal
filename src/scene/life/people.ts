@@ -312,8 +312,10 @@ export class People implements Streets {
   private make(node: NodeId, seed: number, part: Part, played?: string): Person {
     const r = new Rng(Math.floor(seed * 1e9) + 1);
     const c = this.world.center(node);
-    const { avatars, clips } = this.crowd;
+    const { avatars, clips, early, known } = this.crowd;
     const { alike } = this.throng;
+    // Residents look the same however much has arrived.
+    const there = avatars.slice(0, part === 'resident' ? early : known);
     // Somebody who does not look like those around.
     const i = WALKERS + this.people.length;
     let look: Look;
@@ -322,7 +324,7 @@ export class People implements Streets {
     let k = 0;
     do {
       own = r.next();
-      look = castFor(avatars, part, k ? r.next() : seed, part === 'resident', own, played);
+      look = castFor(there, part, k ? r.next() : seed, part === 'resident', own, played);
       colours = coloursOf(avatars[look.avatar]!, look, own, null);
       alike.know(i, keysOf(avatars[look.avatar]!, look, colours, G.rain.value > 0.1));
     } while (++k < TRIES && alike.clash(i, c.x, c.z));
@@ -1034,7 +1036,7 @@ export class People implements Streets {
     [puppet.speed, puppet.lookYaw, puppet.lookPitch, puppet.presence] = [p.speed, p.lookYaw, p.lookPitch, p.presence];
     const busy = p.doing === 'fall' || (p.settled && ['sit', 'ride', 'dangle', 'browse', 'serve', 'guard'].includes(p.doing));
     const brolly = rain && carriesBrolly(p.look) && (!busy || (p.doing === 'sit' && !!p.actor));
-    if (p.rainy !== rain && (p.presence < 0.5 || d > PRIVACY || (!rain && p.look.burden.coat))) p.rainy = rain;
+    if (p.rainy !== rain && (p.presence < 0.5 || d > PRIVACY || (!rain && p.look.rain.includes('raincoat')))) p.rainy = rain;
     p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55, hunch: rain && caught(p.look) && !busy ? 1 : 0, alone: (stance) => alike.alone(WALKERS + i, stance, p.x, p.z) });
     alike.stands(WALKERS + i, p.body.stance, p.x, p.z);
     p.open += Math.max(-dt * 2.5, Math.min(dt * 2.5, (brolly && puppet.holding(Hold.umbrella) > 0.7 ? 1 : 0) - p.open));
