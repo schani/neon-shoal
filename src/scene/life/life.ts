@@ -1,6 +1,7 @@
 import { ContactShadows, type Emitter, type Engine, type Light, View } from '../../engine';
 import type { Formation, Town } from '../../model';
 import type { Ground } from '../architecture/streetPlan';
+import type { Folk } from '../voices';
 import { Airship } from './airship';
 import { Animals } from './animals';
 import { Boats } from './boats';
@@ -55,8 +56,8 @@ export class Life {
     ground: Ground,
   ) {
     this.world = new World(town, ground);
-    this.contact = new ContactShadows(engine.scene, 512);
-    this.people = new People(engine, this.world);
+    this.contact = new ContactShadows(engine.scene, 1536);
+    this.people = new People(engine, this.world, (to) => this.boats.bring(this.world.landings, to));
     this.chart = new Chart(town);
     this.traffic = new Traffic(engine, this.chart);
     this.parked = new Parked(engine);
@@ -125,6 +126,16 @@ export class Life {
     return this.world.spots.find((s) => s.kind === 'seat' && Math.hypot(s.x - x, s.z - z) < 0.3);
   }
 
+  /** Everybody on foot. */
+  get folk(): Folk {
+    return this.people.folk;
+  }
+
+  /** Where food is sold. */
+  get stalls(): readonly Spot[] {
+    return this.world.stalls;
+  }
+
   /** What flies past and can be heard. */
   flyers(): Traffic['flyers'] {
     return this.traffic.flyers;
@@ -146,7 +157,7 @@ export class Life {
       this.chart.update();
       this.traffic.replan(bustle, this.world.places);
       this.parked.replan(this.world.places);
-      this.boats.replan(bustle, this.world.places);
+      this.boats.replan(bustle, this.world.places, this.world.berths);
       this.animals.replan(bustle);
     }
     lights.length = beams.length = 0;

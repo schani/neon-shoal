@@ -22,7 +22,7 @@ export const Paint = { upper: 0, lower: 1, hair: 2, coat: 3, accent: 4, skin: 5,
 
 export interface PeopleBuffers {
   poser: Poser;
-  /** Person drawn by each instance. */
+  /** What each instance draws: the person's number, 12 bits, and above it the slot they are posed in. */
   cast: StorageInstancedBufferAttribute;
   paint: StorageInstancedBufferAttribute;
   /** First of the pictures everybody shares. */
@@ -37,29 +37,32 @@ const read = (a: StorageInstancedBufferAttribute, type = 'vec4'): N => (storage(
 
 /** Vertex side: who is drawn, and their skin in the world. */
 export class Wearer {
+  readonly cast: N;
   readonly who: N;
+  /** Slot they are posed in. */
+  readonly slot: N;
   private readonly bones: N;
-  private readonly before: N;
   private readonly people: N;
   private readonly paints: N;
   private readonly rig: N = attribute('rig', 'uvec3');
 
   constructor(private readonly b: PeopleBuffers) {
-    this.who = read(b.cast, 'uint').element(instanceIndex);
+    this.cast = read(b.cast, 'uint').element(instanceIndex);
+    this.who = this.cast.bitAnd(4095);
+    this.slot = this.cast.shiftRight(12);
     this.bones = read(b.poser.bones);
-    this.before = read(b.poser.before);
     this.people = read(b.poser.people);
     this.paints = read(b.paint);
   }
 
-  channel(c: number, who: N = this.who): N {
-    return this.people.element(who.mul(CHANNELS).add(c));
+  channel(c: number, slot: N = this.slot): N {
+    return this.people.element(slot.mul(CHANNELS).add(c));
   }
 
   /** Where something in the hand or on the back is, in the world. */
-  socket(s: number, who: N): N {
-    const { rows, boneCount } = this.b.poser;
-    const at: N = who.mul(rows).add((boneCount + s) * 3);
+  socket(s: number, slot: N): N {
+    const { rows, boneCount, now } = this.b.poser;
+    const at: N = slot.mul(rows).add((boneCount + s) * 3).add(now);
     return vec3(this.bones.element(at).w, this.bones.element(at.add(1)).w, this.bones.element(at.add(2)).w);
   }
 
@@ -81,22 +84,23 @@ export class Wearer {
     return Fn(() => {
       const bone: N = this.rig.x;
       const w: N = (unpackUnorm4x8(this.rig.y) as N).toVar();
-      const first: N = this.who.mul(this.b.poser.rows).toVar();
+      const { poser } = this.b;
+      const first: N = this.slot.mul(poser.rows).toVar();
       const at = [0, 1, 2, 3].map((k) => first.add(bone.shiftRight(k * 8).bitAnd(255).mul(3)).toVar());
-      const blend = (from: N, r: number): N => at.map((a, k) => from.element(a.add(r)).mul(w.element(k))).reduce((s, v) => s.add(v));
+      const blend = (from: N, r: number): N => at.map((a, k) => this.bones.element(a.add(from).add(r)).mul(w.element(k))).reduce((s, v) => s.add(v));
       const n: N = (normalGeometry as N).toVar();
       const region: N = this.flag(1);
       const cloth: N = region.equal(Region.upper).or(region.equal(Region.lower)).select(float(1), float(0));
       const under: N = smoothstep(0.7, 0.8, this.channel(5).z).mul(this.flag(3).bitAnd(1).toFloat());
       const p: N = (positionGeometry as N).mul(this.b.scale).add(vec3(0, 1, 0)).add(n.mul(this.channel(1).y.mul(cloth).sub(under.mul(0.035)))).toVar();
-      const furled: N = bone.bitAnd(255).equal(uint(this.b.poser.boneCount + Socket.umbrella)).select(mix(float(0.09), float(1), this.channel(6).w), float(1));
+      const furled: N = bone.bitAnd(255).equal(uint(poser.boneCount + Socket.umbrella)).select(mix(float(0.09), float(1), this.channel(6).w), float(1));
       p.assign(p.mul(vec3(furled, 1, furled)));
       const rows = (from: N): N[] => [0, 1, 2].map((r) => blend(from, r).toVar());
       const apply = ([x, y, z]: N[]): N => vec3(x.xyz.dot(p).add(x.w), y.xyz.dot(p).add(y.w), z.xyz.dot(p).add(z.w));
-      const now = rows(this.bones);
+      const now = rows(poser.now);
       (normalLocal as N).assign(vec3(now[0].xyz.dot(n), now[1].xyz.dot(n), now[2].xyz.dot(n)).add(vec3(0, 1e-6, 0)).normalize());
       const here: N = apply(now).toVar();
-      (positionPrevious as N).assign((this.b.stamp as N).equal(G.frame).select(apply(rows(this.before)), here));
+      (positionPrevious as N).assign((this.b.stamp as N).equal(G.frame).select(apply(rows(poser.before)), here));
       return here;
     })();
   }
@@ -153,12 +157,14 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
   const layer: N = flags.bitAnd(255);
   const region: N = flags.shiftRight(8).bitAnd(255);
   const shade: N = vec2(wearer.flag(2).toFloat().div(255), wearer.flag(1).equal(Region.scalp).select(float(1), float(0))).toVarying('vShade');
-  const who: N = wearer.who.toVarying('vWho');
+  const cast: N = wearer.cast.toVarying('vWho');
+  const who: N = cast.bitAnd(4095);
+  const slot: N = cast.shiftRight(12);
   const paint = Object.fromEntries(Object.entries(Paint).map(([k, i]) => [k, wearer.paint(i, who)])) as Record<keyof typeof Paint, N>;
-  const seed: N = wearer.channel(1, who).z;
-  const weather: N = wearer.channel(6, who);
+  const seed: N = wearer.channel(1, slot).z;
+  const weather: N = wearer.channel(6, slot);
   const is = (...r: number[]): N => r.map((v) => region.equal(uint(v))).reduce((x, y) => x.or(y));
-  const yaw: N = wearer.channel(0, who).w;
+  const yaw: N = wearer.channel(0, slot).w;
   /** Hair falls down and back, along the surface. */
   const combed = (n: N): N => {
     const fall: N = vec3(sin(yaw).mul(-0.45), -1, cos(yaw).mul(-0.45));
@@ -316,7 +322,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
 
     // The phone lights whoever reads it.
     If(weather.z.greaterThan(0.01), () => {
-      const to: N = wearer.socket(Socket.phone, who).sub(positionWorld).toVar();
+      const to: N = wearer.socket(Socket.phone, slot).sub(positionWorld).toVar();
       const d2: N = to.dot(to).max(0.004);
       glow.addAssign(albedo.mul(vec3(0.5, 0.72, 1)).mul(n.dot(to.div(d2.sqrt())).add(0.25).div(1.25).clamp()).div(d2.add(0.03)).mul(weather.z).mul(0.0016));
     });

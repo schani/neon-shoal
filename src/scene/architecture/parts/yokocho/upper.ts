@@ -1,159 +1,192 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { airCon, barsUp, bladeSign, cableRun, cloth, doorUnit, flue, glazing, type Hole, laundry, mixColor, overhead, shade, standpipe, TUNGSTEN } from '../common';
+import { type Act, build, coolerAt, type Feature, type Opening, painted, pierced, type Rect, riser, type Slice } from '../../plan';
+import { bladeSign, cableRun, flue, mixColor, overhead, shade, signSeed, standpipe } from '../common';
+import { clearRuns, ledge } from '../common/ledges';
 import { pent } from './eaves';
-import { casing, family, type House, houses, REVEAL, shell, timberOf, timbers } from './house';
+import { LATER, type Lot, lotOf, type Skin } from './house';
+import { HUNG, pick, type Room, ROOMS } from './rooms';
+import { type Light, storey } from './rules';
 
-type Kind = 'wide' | 'lattice' | 'small' | 'boarded' | 'blank' | 'door';
-/** Raised a little, so that more than half of the rooms are dark. */
-const waking = (r: number): number => r * r * 0.25 + r * 0.75;
-
-interface Front {
-  h: House;
-  kind: Kind;
-  hole: Hole | null;
-}
+type Storey = Slice<Light>;
+type Part = Feature<Light>;
+const TILES = [0x6a6e72, 0x5a5650, 0x6e5a50] as const;
 
 /** Any storey above the lane: rooms over the shop, and what later owners piled on top of them. */
 export function upper(w: MeshWriter, c: WallCtx): void {
-  const e = c.wall.edge;
-  const timber = timberOf(c);
-  const list = houses(c);
-  const exit = c.door ? Math.floor(c.frnd(e, 50) * list.length) : -1;
-  const fronts = list.map((h, i) => plan(c, h, i === exit));
-  for (const f of fronts) shell(w, c, f.h, f.hole ? [f.hole] : [], timber);
-  timbers(w, c, list, timber);
-  for (const f of fronts) {
-    if (f.hole) room(w, c, f, f.hole, timber);
-    else bare(w, c, f.h);
-    trim(w, c, f, timber);
-  }
+  const lot = lotOf(c);
+  const s = storey(c, lot);
+  const set = (k: Skin) => w.stream('core').surface(k.mat, k.color, { wear: k.wear });
+  /** What an overlay must leave open. */
+  const holes: Rect[] = [...s.openings.filter((o) => !o.z), ...s.features.filter((g) => g.z)];
+  const fill = (kind: Light) => (o: Room) => ROOMS[kind](w, c, o, lot);
+  const main = tinted(lot.main, lot.rnd(5));
+  build<Light>(w, s, {
+    skin: (part, g) => set(part === 'slab' ? { mat: Mat.wood, color: lot.timber, wear: 0.8 } : part === 'push' ? cloak(g!, lot, 0.6) : main),
+    fill: {
+      wide: fill('wide'), lattice: fill('lattice'), small: fill('small'), vault: fill('vault'), tall: fill('tall'),
+      strip: fill('strip'), band: fill('band'), veranda: fill('veranda'), landing: fill('landing'), door: fill('door'),
+    },
+    acts: {
+      ...Object.fromEntries(Object.entries(HUNG).map(([what, draw]) => [what, (a: Act, o: Opening) => draw(w, o as Room, a, lot)])),
+      painted: (a, o) => painted(w, c, o, a, tinted(a.r(100) < 0.4 ? lot.second : { mat: Mat.plaster, color: mixColor(lot.main.color, 0xa89c84, 0.3 + 0.5 * a.r(101)), wear: 0.9 }, a.r(102))),
+      cooler: (a, o) => coolerAt(w, o, a),
+    },
+    features: {
+      riser: (g) => riser(w, c, g, s.openings, 0x7d7a70),
+      duct: (g) => duct(w, c, g),
+      box: (g) => jutting(w, g, lot),
+      eave: (g) => eave(w, c, g, lot),
+      parcel(g) {
+        set(cloak(g, lot, 0.35));
+        pierced(w, g, holes, 0.008);
+        w.stream('detail').surface(Mat.wood, lot.timber, { wear: 0.85 });
+        for (const [x, on] of [[g.x0, g.on.l], [g.x1, g.on.r]] as const) if (!on) for (const [a, b] of upright(s, x - 0.03, x + 0.03)) w.box(x - 0.03, a, 0, x + 0.03, b, 0.026, 'ktb');
+      },
+      sheet(g) {
+        const rusty = g.r(100) < 0.5;
+        set({ mat: rusty ? Mat.rustCorrugated : pick([Mat.boxProfile, Mat.plywood, Mat.corrugated], g.r(101)), color: rusty ? 0xffffff : mixColor(lot.paint, 0x7d8078, 0.4 + 0.5 * g.r(102)), wear: 0.9 });
+        pierced(w, g, holes, 0.016);
+        w.rect(g.x0, g.y0 - 0.004, g.x1, g.y0, 0.016);
+        if (!g.on.d) w.decal('rust', g.x0 + 0.05, Math.max(0, g.y0 - 0.9), Math.min(g.x1, g.x0 + 0.4), g.y0, 0, { seed: g.r(103) });
+      },
+    },
+  });
+  if (lot.framed) timbers(w, s, lot);
+  else ledges(w, s, lot);
+  runs(w, c);
+  blade(w, s, lot);
+}
 
-  if (c.rise < 0.5) {
-    if (c.wall.right !== 'convex') standpipe(w, c.w - 0.08, 0.08, 0, c.h, 0.035, 0x7d7a70);
-    if (c.level < 5 && c.crnd(51) < 0.6) cableRun(w, [[-c.ml * 0.07, c.h - 0.3, 0.07], [c.w * (0.3 + 0.4 * c.frnd(e, 52)), c.h - 0.42, 0.07], [c.w + c.mr * 0.07, c.h - 0.3, 0.07]], 3, c.crnd(53));
-    if (c.level < 4 && c.opposite >= 3 && c.opposite < 14) overhead(w, c, 0x6a6458);
+const tinted = (k: Skin, r: number): Skin => ({ ...k, color: k.color === 0xffffff ? shade(k.color, -0.14 * r) : shade(mixColor(k.color, 0x807a70, 0.12), (r - 0.55) * 0.24) });
+/** What an owner clad a piece of the house in: the house's own second choice, or whatever could be had. */
+const cloak = ({ r }: Part, lot: Lot, own: number): Skin => tinted(r(100) < own ? (r(101) < 0.5 ? lot.main : lot.second) : pick(LATER, r(102)), r(103));
+
+/** Pieces of an upright line that no opening or pushed part interrupts. */
+function upright({ c, features, openings }: Storey, x0: number, x1: number): [number, number][] {
+  const out: [number, number][] = [];
+  let y = 0;
+  for (const r of [...openings, ...features.filter((g) => g.z)].filter((o) => o.x0 < x1 && o.x1 > x0).sort((a, b) => a.y0 - b.y0)) {
+    if (r.y0 - y > 0.1) out.push([y, r.y0]);
+    y = Math.max(y, r.y1);
   }
-  if (c.level === 2 && c.opposite >= 5 && c.rise === 0 && c.frnd(e, 54) < 0.4) {
-    const i = Math.floor(c.frnd(e, 55) * (list.length + 1));
-    const x = Math.min(c.w - 0.3, Math.max(0.3, i ? list[i - 1]!.x1 : 0));
-    const warm = c.frnd(e, 56);
-    bladeSign(w, c.frnd(e, 57), x, 0.2, 1.3 + 0.8 * c.frnd(e, 58), 0.85, warm < 0.5 ? 0xffe0b4 : warm < 0.8 ? c.swatch.neon : c.swatch.neon2, warm < 0.75 ? 0.36 : 0, 0, { tags: ['drink', 'food', 'play'] });
+  if (c.h - y > 0.1) out.push([y, c.h]);
+  return out;
+}
+
+/** Posts and beams where they were left to show, rails and battens as this carpenter liked them. */
+function timbers(w: MeshWriter, s: Storey, lot: Lot): void {
+  const { c, bays, u, zone } = s;
+  const out = 0.028 + 0.034 * lot.rnd(80);
+  const t = 0.045 + 0.035 * lot.rnd(81);
+  const deep = 0.12 + 0.1 * lot.rnd(82);
+  const free = (x: number) => !s.features.some((g) => (g.z || g.rule.clears) && x > g.x0 - 0.08 && x < g.x1 + 0.08);
+  /** Stable along the façade, throughout a zone. */
+  const at = (x: number, k: number) => lot.rnd(200 + (zone.index % 8) * 512 + k * 128 + (Math.round((x + u) * 3) % 128));
+  w.stream('core').surface(Mat.wood, lot.timber, { wear: 0.8 });
+  const shown = lot.rnd(83) < 0.6 ? 0.95 : 0.55;
+  bays.slice(1).forEach((b, i) => {
+    const x = (bays[i]!.x1 + b.x0) / 2;
+    if (x < 0.2 || x > c.w - 0.2 || at(x, 0) > shown || !free(x)) return;
+    for (const [p, q] of upright(s, x - t, x + t)) w.box(x - t, p, 0, x + t, q, out, 'ktb');
+  });
+  if (c.wall.left !== 'concave' && free(0.05)) w.box(c.wall.left === 'convex' ? -c.ml * out : 0, 0, 0, t * 2, c.h, out, 'ktbl');
+  if (c.wall.right !== 'concave' && free(c.w - 0.05)) w.box(c.w - t * 2, 0, 0, c.w + (c.wall.right === 'convex' ? c.mr * out : 0), c.h, out, 'ktbr');
+  // Boards and sheets were nailed over some of the beams.
+  if (c.frnd(c.wall.edge, 160 + c.level) < 0.72) ledge(w, s, c.h - deep, c.h, out - 0.006);
+  const trim = lot.rnd(84);
+  if (trim < 0.35) {
+    const y = 0.5 + 0.7 * lot.rnd(85);
+    for (const [a, b] of clearRuns(s, y, y + 0.07)) w.box(a, y, 0, b, y + 0.07, out - 0.012, 'klr');
+  } else if (trim < 0.6) {
+    const pitch = 0.36 + 0.3 * lot.rnd(85);
+    w.stream('detail');
+    for (let x = pitch - (((u % pitch) + pitch) % pitch); x < c.w; x += pitch) if (x > 0.15 && x < c.w - 0.15 && free(x)) for (const [p, q] of upright(s, x - 0.05, x + 0.05)) w.box(x - 0.018, p, 0, x + 0.018, q, 0.02, 'ktb');
   }
 }
 
-function plan(c: WallCtx, h: House, exit: boolean): Front {
-  const width = h.x1 - h.x0;
-  const m = (h.x0 + h.x1) / 2;
-  const low = c.rise > 0 ? c.rise + 0.25 : 0;
-  if (exit) return { h, kind: 'door', hole: { x0: m - 0.42, x1: m + 0.42, y0: 0, y1: 2 } };
-  const q = h.r(120) * 0.75 + h.s(120) * 0.25;
-  const kind: Kind = width < 1.2 ? 'blank' : q < 0.36 ? 'wide' : q < 0.5 ? 'lattice' : q < 0.72 ? 'small' : q < 0.78 ? 'boarded' : 'blank';
-  if (kind === 'blank' || low > 1.8) return { h, kind: 'blank', hole: null };
-  const small = kind === 'small';
-  const half = small ? 0.38 + 0.14 * h.r(121) : Math.min(1.05, width / 2 - 0.42);
-  const x = m + (h.r(122) - 0.5) * Math.max(0, width - half * 2 - 0.5);
-  const y0 = Math.max(low, small ? 1.15 : 0.72 + 0.12 * h.r(123));
-  return { h, kind, hole: { x0: x - half, x1: x + half, y0, y1: Math.min(c.h - 0.45, y0 + (small ? 0.8 : 1.25)) } };
+/** Slab edges and cornices of houses that hide their frame. */
+function ledges(w: MeshWriter, s: Storey, lot: Lot): void {
+  const { c } = s;
+  const v = (k: number) => lot.rnd(90 + k);
+  w.stream('core');
+  if (lot.kind === 'front') {
+    w.surface(lot.main.mat, shade(lot.main.color, 0.05), { wear: 0.8 });
+    if (c.level !== lot.to) return v(0) < 0.6 ? ledge(w, s, c.h - 0.08 - 0.1 * v(1), c.h, 0.03 + 0.05 * v(2), 0.012) : undefined;
+    const y = c.h - 0.22 - 0.24 * v(3);
+    ledge(w, s, y, c.h, 0.12 + 0.12 * v(4), 0.02);
+    ledge(w, s, y - 0.12, y, 0.06 + 0.04 * v(4), 0.01);
+  } else if (lot.kind === 'store') {
+    // Whitewash gives way to square tiles at the foot, and swells under the eaves.
+    w.surface(lot.main.mat, shade(lot.main.color, -0.06), { wear: 0.9 });
+    if (c.level === lot.to) ledge(w, s, c.h - 0.3 - 0.2 * v(0), c.h, 0.09 + 0.07 * v(1), 0.04);
+    if (c.level === lot.from) w.surface(Mat.grimyTile, 0x5c5e60, { wear: 0.8 }), ledge(w, s, 0, 0.4 + 0.45 * v(2), 0.03, 0.01);
+  } else if (lot.kind === 'block' && v(0) < 0.75) w.surface(Mat.stainedConcrete, 0x8f8b82, { wear: 0.85 }), ledge(w, s, c.h - 0.12 - 0.2 * v(1), c.h, 0.03 + 0.12 * v(2) ** 2, 0.015);
 }
 
-/** Window, its shutters and rail, and the washing. */
-function room(w: MeshWriter, c: WallCtx, { h, kind }: Front, o: Hole, timber: number): void {
-  const { r, s } = h;
-  const z = h.z;
-  if (kind === 'door') {
-    doorUnit(w, o, mixColor(family(c).paint, 0x5a5248, 0.4), TUNGSTEN, z, REVEAL);
-    return;
-  }
-  const tin = h.skin.mat !== Mat.wood && r(124) < 0.45;
-  const frame = tin ? 0x85877f : shade(timber, 0.06);
-  casing(w, o, z, frame, tin ? 0.035 : 0.055);
-  const deep = z - REVEAL + 0.02;
-  if (kind === 'boarded') {
-    w.surface(Mat.wood, shade(0xa89880, -0.3 * r(125)), { wear: 0.9 }).rect(o.x0, o.y0, o.x1, o.y1, deep + 0.03);
-    w.surface(Mat.wood, timber).box(o.x0 + 0.1, o.y0 + 0.35, deep + 0.03, o.x1 - 0.1, o.y0 + 0.43, deep + 0.055, 'k').box(o.x0 + 0.1, o.y1 - 0.4, deep + 0.03, o.x1 - 0.1, o.y1 - 0.32, deep + 0.055, 'k');
-    return;
-  }
-  const wide = o.x1 - o.x0;
-  const seed = waking(s(121));
-  glazing(w, o, deep, { frame, seed, wear: 0.5 + 0.4 * s(122), mat: kind === 'small' && r(126) < 0.6 ? Mat.glassFrosted : Mat.window });
-  if (seed > 0.72 && c.level < 6) w.emit((o.x0 + o.x1) / 2, o.y0 + 0.5, z + 0.45, 0xffb878, 0.7);
-  w.stream('detail').surface(Mat.wood, frame, { wear: 0.7 });
-  if (kind === 'wide' && !tin) {
-    const n = Math.max(2, Math.round(wide / 0.6));
-    for (let i = 1; i < n; i++) w.box(o.x0 + (wide * i) / n - 0.02, o.y0, deep, o.x0 + (wide * i) / n + 0.02, o.y1, deep + 0.03, 'ktb');
-    w.box(o.x0, o.y0 + 0.5, deep, o.x1, o.y0 + 0.525, deep + 0.022, 'klr');
-  } else if (kind === 'lattice') {
-    barsUp(w, o.x0 + 0.05, o.x1 - 0.05, o.y0, o.y1, z + 0.025, 0.1, 0.022);
-    for (const y of [o.y0 + 0.3, o.y1 - 0.3]) w.box(o.x0, y, z, o.x1, y + 0.035, z + 0.016, 'klr');
-  } else if (kind === 'small' && r(127) < 0.4) {
-    w.surface(Mat.rust, 0xffffff, { wear: 0.8 });
-    barsUp(w, o.x0 + 0.04, o.x1 - 0.04, o.y0 - 0.03, o.y1 + 0.03, z + 0.05, 0.11, 0.012);
-  }
-
-  if (kind !== 'wide') return;
-  // Box for the storm shutters, handrail, something drying on it.
-  const side = r(128) < 0.5;
-  const room = side ? o.x0 - h.x0 : h.x1 - o.x1;
-  if (room > 0.62) {
-    const [a, b] = side ? [o.x0 - 0.6, o.x0 - 0.05] : [o.x1 + 0.05, o.x1 + 0.6];
-    w.stream('core').surface(r(129) < 0.6 ? Mat.planks : Mat.corrugated, r(129) < 0.6 ? 0xc8b8a4 : 0x8f8d80, { wear: 0.9 }).box(a, o.y0 - 0.06, z, b, o.y1 + 0.06, z + 0.12, 'k');
-  }
-  const out = z + 0.24;
-  if (r(130) < 0.7) {
-    w.stream('detail').surface(Mat.wood, timber, { wear: 0.85 });
-    for (const y of [o.y0 - 0.05, o.y0 + 0.17, o.y0 + 0.4]) w.box(o.x0 - 0.05, y, out - 0.018, o.x1 + 0.05, y + 0.032, out + 0.018, '');
-    for (const x of [o.x0 - 0.03, (o.x0 + o.x1) / 2, o.x1 - 0.005]) w.box(x, o.y0 - 0.12, out - 0.03, x + 0.035, o.y0 + 0.46, out, 'k');
-    for (const x of [o.x0 - 0.03, o.x1 - 0.005]) w.box(x, o.y0 - 0.1, z, x + 0.035, o.y0 - 0.05, out, 'kf');
-    if (s(123) < 0.25) {
-      w.surface(Mat.fabric, [0xb8b2a2, 0x8a5a50, 0x6a7a88, 0xa8956a][Math.floor(s(124) * 4)]!, { wear: 0.4 });
-      const x = o.x0 + 0.1 + s(125) * Math.max(0, wide - 1.1);
-      cloth(w, x, x + 0.9, o.y0 + 0.45, 0.62 + 0.2 * s(126), out + 0.035, { folds: 0.8, depth: 0.03, seed: s(127) });
+/** Corner boards of a room pushed out over the lane, the beams that carry it, the tin on its top. */
+function jutting(w: MeshWriter, { x0, x1, y0, y1, z, on, r }: Part, lot: Lot): void {
+  const t = 0.045 + 0.05 * r(110);
+  w.stream('core').surface(Mat.wood, lot.timber, { wear: 0.8 });
+  if (!on.l) w.box(x0 - 0.012, y0, z - t, x0 + t, y1, z + 0.014, 'ktb');
+  if (!on.r) w.box(x1 - t, y0, z - t, x1 + 0.012, y1, z + 0.014, 'ktb');
+  if (!on.d) {
+    w.box(x0 - 0.012, y0 - 0.1, z - 0.1, x1 + 0.012, y0 + 0.04, z + 0.02, 'k').stream('detail');
+    for (let i = 0, n = Math.max(2, Math.round((x1 - x0) / (0.6 + 0.5 * r(111)))); i < n; i++) {
+      const x = x0 + 0.1 + ((x1 - x0 - 0.2) * i) / (n - 1);
+      if (r(112) < 0.6) w.box(x - 0.05, y0 - 0.2, 0, x + 0.05, y0 - 0.02, z - 0.08, 'kt');
+      else w.tube([[x, y0 - z - 0.1, 0.02], [x, y0 - 0.08, z - 0.08]], 0.03, 4);
     }
   }
-  if (s(128) < 0.3) {
-    // Reed blind let halfway down.
-    w.stream('detail').surface(Mat.fabric, 0x8c7d56, { wear: 0.8 });
-    cloth(w, o.x0 - 0.02, o.x1 + 0.02, o.y1 + 0.03, (o.y1 - o.y0) * (0.4 + 0.35 * s(129)), z + 0.06, { folds: 0.5, depth: 0.012, lean: 0.04, seed: s(130) });
-  } else if (s(128) < 0.52 && c.opposite >= 4) {
-    w.stream('detail').surface(Mat.timber, 0x8c7b52, { wear: 0.6 }).tube([[o.x0 - 0.15, o.y1 + 0.02, z + 0.5], [o.x1 + 0.15, o.y1 + 0.05, z + 0.5]], 0.014, 5);
-    w.surface(Mat.rust, 0xffffff);
-    for (const x of [o.x0, o.x1]) w.tube([[x, o.y1 - 0.05, z], [x, o.y1 + 0.02, z + 0.52]], 0.01, 4);
-    laundry(w, o.x0, o.x1, o.y1 + 0.02, z + 0.5, (k) => s(140 + k), 0.75);
+  if (on.u) return;
+  const [lip, rise] = [0.08 + 0.14 * r(113), 0.12 + 0.22 * r(114)];
+  w.stream('core');
+  for (const [x, s] of [[x0, -1], [x1, 1]] as const) {
+    const q = [[x, y1, z], [x, y1, 0], [x, y1 + rise - 0.03, 0], [x, y1 + (rise * lip) / (z + lip), z]] as const;
+    if (s > 0) w.quad(q[0], q[1], q[2], q[3]);
+    else w.quad(q[1], q[0], q[3], q[2]);
   }
+  pent(w, x0 - 0.06 - 0.12 * r(115), x1 + 0.06 + 0.12 * r(116), y1 + rise + 0.03, z + lip, rise, 'tin', r(117) < 0.5 ? 0xa8a090 : mixColor(lot.paint, 0x7a7d74, 0.6), lot.timber, r(118));
 }
 
-/** Patches, stains and machines on a wall without a window. */
-function bare(w: MeshWriter, c: WallCtx, h: House): void {
-  const { r, s } = h;
-  const width = h.x1 - h.x0;
-  w.decal('leak', h.x0 + width * 0.15, 0.2, h.x0 + width * 0.85, c.h - 0.2, h.z, { seed: s(121) });
-  if (c.rise > 1 || width < 1.2) return;
-  if (r(131) < 0.45) {
-    // Sheet nailed over a hole.
-    const x = h.x0 + 0.25 + r(132) * (width - 1.3);
-    const y = 0.7 + s(122) * 0.8;
-    w.stream('core').surface(r(133) < 0.5 ? Mat.rustCorrugated : Mat.boxProfile, r(133) < 0.5 ? 0xffffff : 0x7d8078, { wear: 0.9 }).box(x, y, h.z, x + 0.85, y + 1.2, h.z + 0.02, 'k');
-    w.decal('rust', x + 0.05, y - 1, x + 0.3, y, h.z, { seed: s(123) });
-  }
+/** Kitchen air on its way to the roof. */
+function duct(w: MeshWriter, c: WallCtx, { x0, x1, y0, y1, on, r }: Part): void {
+  if (c.opposite < 3 || c.rise > y0) return;
+  const x = (x0 + x1) / 2;
+  const [down, up] = [on.d && c.flush.down, on.u && c.flush.up];
+  flue(w, x, 0.2, down ? 0 : y0 + 0.1, up ? c.h : y1 - 0.5, 0.2 + 0.1 * r(100), up ? 'through' : 'cowl');
+  if (!down) w.prop('vent_fan', x, y0 + 0.02, 0, { wear: 1, seed: r(101) }).decal('grime', x - 0.4, Math.max(0, y0 - 0.8), x + 0.4, y0 + 0.2, 0, { seed: r(102) });
 }
 
-/** Tin over the window, a strip of roof between two owners, machines and ducts. */
-function trim(w: MeshWriter, c: WallCtx, { h, hole, kind }: Front, timber: number): void {
-  const { r, s } = h;
-  const z = Math.max(0, h.z);
-  const width = h.x1 - h.x0;
-  const strip = c.above > 0 && c.opposite >= 4 && r(140) < 0.34;
-  if (strip) pent(w, h.x0 + 0.04, h.x1 - 0.04, c.h - 0.08, 0.42, 0.2, r(141) < 0.55 ? 'tiles' : 'tin', r(141) < 0.55 ? 0x6a6e72 : 0xffffff, timber, r(142), z);
-  else if (hole && kind !== 'door' && r(143) < 0.6) pent(w, hole.x0 - 0.12, hole.x1 + 0.12, hole.y1 + 0.3, 0.36, 0.13, 'tin', r(144) < 0.5 ? 0xffffff : 0x7a7d74, timber, r(144), h.z);
-  if (c.rise > 0) return;
-  if (kind !== 'door' && s(141) < (c.level === 2 ? 0.5 : 0.3)) {
-    const x = hole ? (hole.x0 - h.x0 > h.x1 - hole.x1 ? h.x0 + 0.5 : h.x1 - 0.5) : h.x0 + 0.5 + s(142) * Math.max(0, width - 1);
-    const clash = hole && x > hole.x0 - 0.4 && x < hole.x1 + 0.4;
-    airCon(w, x, clash ? -0.28 : 0.05 + s(143) * 0.5, z, s(144), s(145) < 0.7);
-  } else if (!hole && width > 1.4 && s(146) < 0.4) {
-    const x = h.x0 + 0.4 + s(147) * (width - 0.8);
-    flue(w, x, z + 0.17, 0.5, 1.6 + s(148) * 0.8, 0.22, 'cowl');
-    w.prop('vent_fan', x, 0.4, z, { wear: 1 }).decal('grime', x - 0.5, 0.1, x + 0.5, 1.6, h.z, { seed: s(149) });
-  }
+/** A strip of roof between two storeys. */
+function eave(w: MeshWriter, c: WallCtx, { x0, x1, r }: Part, lot: Lot): void {
+  if (!c.above || c.opposite < 4 || c.rise > 0 || !c.flush.up) return;
+  const tiles = lot.rnd(51) < 0.55;
+  pent(w, x0, x1, c.h - 0.06, 0.32 + 0.3 * r(100), 0.13 + 0.14 * r(101), tiles ? 'tiles' : 'tin', tiles ? pick(TILES, lot.rnd(52)) : 0xa8a298, lot.timber, r(102));
+}
+
+function runs(w: MeshWriter, c: WallCtx): void {
+  if (c.rise >= 0.5) return;
+  const e = c.wall.edge;
+  if (c.wall.right === 'concave') standpipe(w, c.w - 0.08, 0.08, 0, c.h, 0.035, 0x7d7a70);
+  if (c.level < 5 && c.crnd(51) < 0.6) cableRun(w, [[-c.ml * 0.07, c.h - 0.3, 0.07], [c.w * (0.3 + 0.4 * c.frnd(e, 52)), c.h - 0.42, 0.07], [c.w + c.mr * 0.07, c.h - 0.3, 0.07]], 3, c.crnd(53));
+  if (c.level < 4 && c.opposite >= 3 && c.opposite < 14) overhead(w, c, 0x6a6458);
+}
+
+/** Names on brackets over the lane. A block of bars has one for each floor. */
+function blade(w: MeshWriter, s: Storey, lot: Lot): void {
+  const { c } = s;
+  const e = c.wall.edge;
+  if (c.opposite < 5 || c.rise > 0) return;
+  const share = lot.kind === 'block' ? 0.7 : c.level === 2 ? 0.4 : c.level < 5 ? 0.16 : 0;
+  const v = c.frnd(e, 540 + c.level);
+  if (v > share) return;
+  const height = 1.1 + 1.1 * c.frnd(e, 580 + c.level);
+  // On the first strip of wall that is free, from the corner this house hangs them at.
+  const spots = clearRuns(s, 0.15, height + 0.6).filter(([a, b]) => b - a > 0.3);
+  const spot = lot.kind === 'block' ? (lot.rnd(24) < 0.5 ? spots[0] : spots.at(-1)) : spots[Math.floor(c.frnd(e, 550 + c.level) * spots.length)];
+  if (!spot) return;
+  const x = Math.min(c.w - 0.3, Math.max(0.3, (spot[0] + spot[1]) / 2));
+  const warm = c.frnd(e, 560 + c.level);
+  bladeSign(w, signSeed(c, e * 31 + c.level), x, 0.15 + 0.3 * v, height, 0.85, warm < 0.5 ? 0xffe0b4 : warm < 0.8 ? c.swatch.neon : c.swatch.neon2, warm < 0.75 ? 0.36 : 0, 0, { color: undefined });
 }

@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { createGrid, decodeTown, demoTown, DEMOS, encodeTown, footprint, LEVELS, packRoom, pick, placement, Town, walls } from '../src/model';
+import { createGrid, decodeTown, demoTown, DEMOS, encodeTown, footprint, homely, LEVELS, packRoom, pick, placement, Town, walls } from '../src/model';
 
 const grid = createGrid();
+
+describe('size', () => {
+  it('fades from a hamlet to a city', () => {
+    const steps = [0, 10, 40, 100, 160, 200, 900].map(homely);
+    expect(steps.slice(0, 2)).toEqual([1, 1]);
+    expect(steps.slice(-2)).toEqual([0, 0]);
+    for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeLessThanOrEqual(steps[i - 1]!);
+  });
+});
 
 describe('grid', () => {
   it('is a consistent all-quad mesh', () => {

@@ -1,25 +1,35 @@
 import { Mat } from '../../../engine';
 import type { StyleBuilder } from '../context';
 import { centreFrame, lantern, standardQuay, streetDeck, underside } from '../parts/common';
-import { timberOf } from '../parts/yokocho/house';
+import { KINDS, lotOf, standing } from '../parts/yokocho/house';
 import { coverOf, pitchedRoof, RIDGE } from '../parts/yokocho/roof';
-import { footing, street } from '../parts/yokocho/street';
+import { layout } from '../parts/yokocho/rules';
+import { footing, laneLayout, street } from '../parts/yokocho/street';
+import { isFlat, terrace } from '../parts/yokocho/terrace';
 import { upper } from '../parts/yokocho/upper';
 
 /** Drinking lanes: narrow timber houses patched with tin, a lantern here and there, steam from every kitchen. */
 export const yokocho: StyleBuilder = {
   pitch: RIDGE,
+  families: KINDS.length,
+  layout: (c) => (c.level > 1 ? layout(c) : laneLayout(c)),
   wall(w, c) {
     if (c.level > 1) upper(w, c);
     else if (c.door) street(w, c);
     else footing(w, c);
   },
+  massing: standing,
+  flank(w, c) {
+    const { main } = lotOf(c);
+    w.surface(main.mat, main.color, { wear: main.wear });
+  },
   roof(w, c) {
-    if (c.reserved) w.surface(coverOf(c.hue).mat, coverOf(c.hue).color, { wear: 0.9 }).slab(c.foot, c.y);
+    if (isFlat(c.town, c.cell, c.level)) terrace(w, c);
+    else if (c.reserved) w.surface(coverOf(c).mat, coverOf(c).color, { wear: 0.9 }).slab(c.foot, c.y);
     else pitchedRoof(w, c);
   },
   under(w, c) {
-    const timber = timberOf(c);
+    const { timber } = lotOf(c);
     underside(w, c, { mat: Mat.wood, color: timber, beam: timber });
     if (c.below === 'sea') return;
     const { hx, hz } = centreFrame(w, c.foot, c.y);

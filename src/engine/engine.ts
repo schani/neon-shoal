@@ -1,5 +1,6 @@
 import { Color, DirectionalLight, DoubleSide, LinearSRGBColorSpace, type NodeMaterial, NoToneMapping, PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
+import type { CrowdStats } from './actors/people/crowd';
 import { AudioEngine } from './audio/audio';
 import { Environment } from './environment';
 import { Fog } from './fog/fog';
@@ -28,6 +29,7 @@ export interface EngineStats {
   gpuMs: number;
   triangles: number;
   drawCalls: number;
+  crowd?: CrowdStats;
 }
 
 /** Half the height of the picture a metre away, through a normal lens. */
@@ -55,7 +57,7 @@ export class Engine {
   readonly sun = new DirectionalLight();
   readonly gi: RadianceVolume;
   readonly fog: Fog;
-  readonly anim: PartAnim;
+  private readonly anim: PartAnim;
   /** Data overlay, pings and restless windows, per part. */
   readonly fieldLens: FieldLens;
   readonly city: Record<Stream, NodeMaterial>;
@@ -135,6 +137,12 @@ export class Engine {
   /** Call when static geometry changed, so cached shadows refresh. */
   invalidateShadows(): void {
     this.pipeline.invalidateShadows();
+  }
+
+  /** Part of the city comes up `height` metres from its foot, and its lights flicker on. */
+  raise(part: number, foot: number, height: number, delay = 0): void {
+    this.anim.raise(part, foot, height, delay);
+    this.lights.wake(part, G.time.value + delay);
   }
 
   /** The picture jumps: forget what the last frames looked like. */

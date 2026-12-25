@@ -1,9 +1,10 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { roomStyle } from '../../../../model';
-import type { RoofCtx } from '../../context';
+import type { RoofCtx, RoomCtx } from '../../context';
 import { cloth, laundry, openEdge, shade, ventPipe, wire } from '../common';
 import { tileEnds } from './eaves';
-import { family, type Skin, timberOf } from './house';
+import { lotOf, type Skin } from './house';
+import { isFlat } from './terrace';
 
 /** Height of the ridge above the wall top, one cell half-width in. */
 export const RIDGE = 1.45;
@@ -28,18 +29,16 @@ interface Cover {
 }
 
 const TILES: Cover = { mat: Mat.roofTile, color: 0x777c80, tiles: true };
-/** One hue in four has lost its tiles to tin. */
+/** Some have lost their tiles to tin. */
 const COVERS: readonly Cover[] = [
   TILES,
   { mat: Mat.clayTile, color: 0x8c6a58, tiles: true },
-  TILES,
   { ...TILES, color: 0x6a7280 },
-  { mat: Mat.boxProfile, color: 0x5f7064, tiles: false },
-  TILES,
-  { ...TILES, color: 0x7a6c66 },
   { mat: Mat.rustCorrugated, color: 0xe4dcd4, tiles: false },
+  { ...TILES, color: 0x7a6c66 },
+  { mat: Mat.boxProfile, color: 0x5f7064, tiles: false },
 ];
-export const coverOf = (hue: number): Cover => COVERS[hue]!;
+export const coverOf = (c: RoomCtx): Cover => COVERS[c.building.family(COVERS.length)]!;
 
 const lerp = (a: P, b: P, t: number): P => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, d: a.d + (b.d - a.d) * t });
 const height = (p: P): number => rise(p.d);
@@ -52,10 +51,10 @@ const height = (p: P): number => rise(p.d);
 export function pitchedRoof(w: MeshWriter, c: RoofCtx): void {
   const { town, cell, level, y } = c;
   const { grid } = town;
-  const cover = coverOf(c.hue);
-  const timber = timberOf(c);
+  const cover = coverOf(c);
+  const { timber, second } = lotOf(c);
   const taller = (n: number) => town.has(n, level + 1);
-  const kin = (n: number) => town.has(n, level) && !taller(n) && roomStyle(town.get(n, level)) === STYLE && !c.isReserved(n, level);
+  const kin = (n: number) => town.has(n, level) && !taller(n) && roomStyle(town.get(n, level)) === STYLE && !isFlat(town, n, level) && !c.isReserved(n, level);
 
   const V = [0, 1, 2, 3].map((k): P => {
     const ring = grid.vertCells[grid.quads[cell * 4 + k]!]!;
@@ -68,8 +67,10 @@ export function pitchedRoof(w: MeshWriter, c: RoofCtx): void {
   });
   const long = length(V[0]!, V[1]!) + length(V[2]!, V[3]!) > length(V[1]!, V[2]!) + length(V[3]!, V[0]!) ? 1 : 0;
   const alone = !joined.some(Boolean);
+  // One in four of those is hipped.
+  const hipped = alone && c.crnd(809) < 0.25;
   // The ridge runs out through a free end that faces a neighbour, or along the longer side of a house on its own.
-  const gable = joined.map((j, k) => !j && (alone ? k % 2 === long : joined[(k + 2) % 4]! && !joined[(k + 1) % 4] && !joined[(k + 3) % 4]) && V[k]!.d === 0 && V[(k + 1) % 4]!.d === 0);
+  const gable = joined.map((j, k) => !j && (alone ? !hipped && k % 2 === long : joined[(k + 2) % 4]! && !joined[(k + 1) % 4] && !joined[(k + 3) % 4]) && V[k]!.d === 0 && V[(k + 1) % 4]!.d === 0);
   const M = [0, 1, 2, 3].map((k): P => {
     const a = V[k]!;
     const b = V[(k + 1) % 4]!;
@@ -90,7 +91,7 @@ export function pitchedRoof(w: MeshWriter, c: RoofCtx): void {
     w.stream('core').surface(cover.mat, cover.color, { wear: 0.85 });
     face(w, a, m, C);
     face(w, m, b, C);
-    if (gable[k]) gableEnd(w, c, k, a, m, b, C, family(c).second, timber);
+    if (gable[k]) gableEnd(w, c, k, a, m, b, C, second, timber);
     else if (m.d === 0) eaves(w, c, k, a, b, cover, timber);
     else if (taller(town.neighbor(cell, k))) flashing(w, c, k, a, m, b);
   }
@@ -102,7 +103,30 @@ export function pitchedRoof(w: MeshWriter, c: RoofCtx): void {
     if (v.d === 0 ? m.d === 0 && prev.d === 0 && c.corners[k] === 'convex' : v.d > C.d) crest(w, C, v, cover.tiles, false);
   }
   w.pop();
+  if (gable.some(Boolean) && c.crnd(808) < 0.3 && c.headroom > 6) monitor(w, c, M, C, gable.findIndex(Boolean), cover, timber);
   onTop(w, c, M, C);
+}
+
+/** Little roof over a slot in the ridge that once let the smoke out. */
+function monitor(w: MeshWriter, c: RoofCtx, M: readonly P[], C: P, end: number, cover: Cover, timber: number): void {
+  const to = M[end]!;
+  const l = length(C, to) || 1;
+  const p = lerp(C, to, 0.3);
+  const [a, b, y] = [0.6 + 0.4 * c.crnd(807), 0.42, 0.5];
+  w.push().frame(p.x, c.y + height(p), p.z, (to.x - C.x) / l, (to.z - C.z) / l);
+  w.stream('core').surface(Mat.wood, timber, { wear: 0.85 }).box(-a, -0.45, -b, a, y, b, 'tb');
+  w.stream('detail').surface(Mat.wood, shade(timber, 0.12), { wear: 0.9 });
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) w.box(-a + 0.05, 0.12 + i * 0.09, s * b - 0.02, a - 0.05, 0.16 + i * 0.09, s * b + 0.02, 'lr');
+  w.stream('core').surface(cover.mat, cover.color, { wear: 0.85 });
+  const [e, r] = [b + 0.24, y + 0.34];
+  w.quad([-a - 0.15, y - 0.04, e], [a + 0.15, y - 0.04, e], [a + 0.15, r, 0], [-a - 0.15, r, 0]).quad([a + 0.15, y - 0.04, -e], [-a - 0.15, y - 0.04, -e], [-a - 0.15, r, 0], [a + 0.15, r, 0]);
+  w.surface(Mat.wood, timber, { wear: 0.85 });
+  w.quad([a + 0.15, y - 0.08, e], [-a - 0.15, y - 0.08, e], [-a - 0.15, r - 0.04, 0], [a + 0.15, r - 0.04, 0]).quad([-a - 0.15, y - 0.08, -e], [a + 0.15, y - 0.08, -e], [a + 0.15, r - 0.04, 0], [-a - 0.15, r - 0.04, 0]);
+  for (const [x, s] of [[-a, -1], [a, 1]] as const) {
+    const q = [[x, y, -s * b], [x, y, s * b], [x, r - 0.05, 0], [x, r - 0.05, 0]] as const;
+    w.quad(q[1], q[0], q[2], q[3]);
+  }
+  w.pop();
 }
 
 const length = (a: P, b: P): number => Math.hypot(a.x - b.x, a.z - b.z);

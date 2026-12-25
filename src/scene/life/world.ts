@@ -49,12 +49,17 @@ export class World {
   roofs: NodeId[] = [];
   spots: Spot[] = [];
   readonly spotsAt = new Map<NodeId, Spot[]>();
+  /** Spots of those who sell food. */
+  stalls: Spot[] = [];
   doors: StreetAnchor[] = [];
   readonly doorsAt = new Map<NodeId, StreetAnchor[]>();
   lamps: StreetAnchor[] = [];
   perches: StreetAnchor[] = [];
+  /** Moorings along the quays, and steps down to the water. */
+  berths: StreetAnchor[] = [];
+  landings: StreetAnchor[] = [];
   places: readonly PlaceAnchor[] = [];
-  private ponds: readonly PlaceAnchor[] = [];
+  ponds: readonly PlaceAnchor[] = [];
   rooms = 0;
   /** Where the last edits were; empty when a whole town was loaded. */
   touched: { x: number; y: number; z: number }[] = [];
@@ -89,6 +94,8 @@ export class World {
     const street = around?.street ?? [];
     this.lamps = street.filter((a) => a.kind === 'lamp');
     this.perches = street.filter((a) => a.kind === 'perch');
+    this.berths = street.filter((a) => a.kind === 'berth');
+    this.landings = street.filter((a) => a.kind === 'landing');
     this.doors = [];
     this.doorsAt.clear();
     for (const a of street) {
@@ -120,6 +127,7 @@ export class World {
     for (const a of this.places) {
       if (a.kind === 'seat' || a.kind === 'browse' || a.kind === 'stall' || a.kind === 'counter' || a.kind === 'angler') add(a.kind, a.id, a.x, a.y, a.z, a.yaw + Math.PI, a.kind === 'seat');
     }
+    this.stalls = this.spots.filter((s) => s.kind === 'stall' || s.kind === 'counter');
   }
 
   private compare(): void {
@@ -144,6 +152,11 @@ export class World {
     return this.nav.region[node]! >= 0 ? node : -1;
   }
 
+  /** Height of the paving of a street above its deck. */
+  rise(node: NodeId, x: number, z: number): number {
+    return this.ground.rise(nodeCell(node), x, z);
+  }
+
   /** The nearest dry point for someone who stands in a pond, null for everyone else. */
   shore(x: number, y: number, z: number): [number, number] | null {
     for (const a of this.ponds) {
@@ -153,6 +166,28 @@ export class World {
       if (d < r && Math.abs(y - a.y) < 1) return [a.x + (dx / d) * r, a.z + (dz / d) * r];
     }
     return null;
+  }
+
+  /** On foot from one surface to another: across the middle of every edge between. Empty when there is no way. */
+  route(from: NodeId, to: NodeId): { x: number; y: number; z: number }[] {
+    const { links } = this.nav;
+    const { quads, verts } = this.town.grid;
+    const came = new Map<NodeId, number>([[from, -1]]);
+    const queue = [from];
+    for (let q = 0; q < queue.length && !came.has(to); q++)
+      for (let k = 0; k < 4; k++) {
+        const n = links[queue[q]! * 4 + k]!;
+        if (n < 0 || came.has(n)) continue;
+        came.set(n, queue[q]! * 4 + k);
+        queue.push(n);
+      }
+    const out = [];
+    for (let e = came.get(to) ?? -1; e >= 0; e = came.get(Math.floor(e / 4))!) {
+      const node = Math.floor(e / 4);
+      const [a, b] = [quads[nodeCell(node) * 4 + (e & 3)]! * 2, quads[nodeCell(node) * 4 + ((e + 1) & 3)]! * 2];
+      out.unshift({ x: (verts[a]! + verts[b]!) / 2, y: levelTop(nodeLevel(node)), z: (verts[a + 1]! + verts[b + 1]!) / 2 });
+    }
+    return out;
   }
 
   center(node: NodeId): { x: number; y: number; z: number } {

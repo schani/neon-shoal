@@ -44,7 +44,7 @@ const PEOPLE: readonly Resident[] = [
 
 const THUMB = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 50"><path fill="#2a2347" d="M0 0h80v50H0z"/><path fill="#0d1a2b" d="M0 34h80v16H0z"/><path fill="#f0644a" d="M22 34V18h12v16z"/><path fill="#5c9af0" d="M34 34V8h9v26z"/><path fill="#efad33" d="M43 34V22h14v12z"/></svg>')}`;
 
-const hourName = (h: number): string => (h < 5 ? 'Neon hour' : h < 8 ? 'Dawn smog' : h < 15.5 ? 'Hazy noon' : h < 18.5 ? 'Golden hour' : h < 20.5 ? 'Violet dusk' : 'Neon hour');
+const hourName = (h: number): string => (h < 5 ? 'Neon hour' : h < 8 ? 'Dawn smog' : h < 15.5 ? 'Hazy noon' : h < 18.5 ? 'Golden hour' : h < 19.6 ? 'Violet dusk' : h < 20.9 ? 'Blue hour' : 'Neon hour');
 
 class Fixture implements GameApi {
   view: GameView = {

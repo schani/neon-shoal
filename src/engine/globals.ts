@@ -35,4 +35,6 @@ export const G = {
   lens: u(1),
   /** 0 orbit → 1 street-level. */
   street: u(0),
+  /** 0 city → 1 hamlet, where far more windows are lit. */
+  homely: u(0),
 };
