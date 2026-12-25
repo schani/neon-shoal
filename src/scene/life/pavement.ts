@@ -95,7 +95,6 @@ export class Pavement {
       }
     }
     this.far = this.goals(world.heat);
-    this.place(world);
   }
 
   at(town: Town, x: number, z: number): number {
@@ -144,19 +143,22 @@ export class Pavement {
     return out;
   }
 
-  private place(world: World): void {
+  /** Finds places to stand, a few streets at a time. */
+  *furnish(world: World): Generator<void> {
     const add = (cell: number, x: number, z: number, yaw: number, pose: number, next = -1): number => {
       this.postsAt[cell]!.push(this.posts.length);
       return this.posts.push({ x, z, yaw, pose, cell, next, mates: [] }) - 1;
     };
     const open = (s: number, x: number, z: number): boolean => this.free(s, x, z, 0.28) && this.postsAt[s]!.every((p) => Math.hypot(this.posts[p]!.x - x, this.posts[p]!.z - z) > 0.6);
+    const stalls = world.spots.filter((o) => o.kind === 'stall');
     for (let s = 0; s < this.count; s++) {
+      if (s % 400 === 399) yield;
       const node: NodeId = this.nodes[s]!;
       const r = new Rng(node * 7919 + 3);
       const busy = Math.min(1, world.heat[node]! / 6);
       const doors = world.doorsAt.get(node) ?? [];
       const c = world.center(node);
-      const food = world.spots.some((o) => o.kind === 'stall' && Math.hypot(o.x - c.x, o.z - c.z) < 7);
+      const food = stalls.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 7);
 
       // Queues first: from the customer's place at a stall along its front.
       for (const spot of world.spotsAt.get(node) ?? []) {

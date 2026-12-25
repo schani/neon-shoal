@@ -1,4 +1,4 @@
-import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, Mat, MeshWriter } from '../../engine';
+import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, Mat, MeshWriter, STEPS } from '../../engine';
 import {
   type CornerKind,
   cornerInset,
@@ -14,6 +14,8 @@ import {
   roomStyle,
   roomSwatch,
   type Town,
+  TURNS,
+  turnsOf,
   type Wall,
   WALL_INSET,
   walls,
@@ -31,6 +33,10 @@ const CHUNKS_PER_ROW = 9;
 /** Steps of `opposite`; coarse so that distant edits rarely touch a room. */
 const OPPOSITE = [40, 24, 16, 12, 9, 7.5, 6, 4.5, 3];
 const RAY_STEP = 1.5;
+/** Edits whose surroundings follow at once. */
+const AT_ONCE = 6;
+/** More edits than this at once mean another city. */
+export const MANY = 200;
 /** Highest storey that looks different in a small town. */
 const LOW = 3;
 
@@ -50,10 +56,11 @@ export class Architecture {
   private readonly rings: number[][];
   /** Per cell and edge, lazily: the cells met when marching outwards in RAY_STEPs. */
   private readonly rays: (Int16Array | undefined)[];
-  private readonly dirtyCells = new Set<number>();
-  private readonly dirtyRooms = new Set<number>();
-  /** Cells to look at again when there is time. */
-  private readonly later = new Set<number>();
+  /** Rooms to look at again at once, and those that can wait a few frames. */
+  private readonly urgent = new Set<number>();
+  private readonly dirty = new Set<number>();
+  /** Cells redrawn since `flush` last returned any. */
+  private readonly changed = new Set<number>();
   /** `RoomCtx.homely` of the rooms as drawn. */
   private homely = 1;
   /** Wall offsets asked for since the last edit. */
@@ -81,56 +88,69 @@ export class Architecture {
   /** Mark everything whose geometry depends on these edits. */
   invalidate(edits: readonly Edit[]): void {
     const { centers, cellCount } = this.town.grid;
-    const all = edits.length > 200;
-    if (all) for (let c = 0; c < cellCount; c++) this.dirtyCells.add(c);
-    for (const e of edits) {
-      const x = centers[e.cell * 2]!;
-      const z = centers[e.cell * 2 + 1]!;
-      if (!all) {
-        for (const c of this.rings[e.cell]!) this.dirtyCells.add(c);
-        for (let c = 0; c < cellCount; c++) if ((centers[c * 2]! - x) ** 2 + (centers[c * 2 + 1]! - z) ** 2 < 46 ** 2) this.dirtyRooms.add(c * LEVELS + e.level);
+    if (edits.length > MANY) {
+      for (let p = 0; p < cellCount * LEVELS; p++) this.dirty.add(p);
+      return;
+    }
+    edits.forEach(({ cell, level }, i) => {
+      const set = i < AT_ONCE ? this.urgent : this.dirty;
+      for (const l of [level, level - 1, level + 1]) if (l >= 0 && l < LEVELS) set.add(cell * LEVELS + l);
+      for (let k = 0; k < 4; k++) {
+        const n = this.town.neighbor(cell, k);
+        if (n >= 0) set.add(n * LEVELS + level);
       }
+    });
+    for (const { cell, level } of edits) {
+      const x = centers[cell * 2]!;
+      const z = centers[cell * 2 + 1]!;
+      for (const c of this.rings[cell]!) for (let l = 0; l < LEVELS; l++) this.dirty.add(c * LEVELS + l);
+      for (let c = 0; c < cellCount; c++) if ((centers[c * 2]! - x) ** 2 + (centers[c * 2 + 1]! - z) ** 2 < 46 ** 2) this.dirty.add(c * LEVELS + level);
     }
   }
 
   invalidateCells(cells: Iterable<number>): void {
-    for (const c of cells) for (const n of this.rings[c]!) this.dirtyCells.add(n);
+    for (const c of cells) {
+      for (let l = 0; l < LEVELS; l++) this.urgent.add(c * LEVELS + l);
+      for (const n of this.rings[c]!) for (let l = 0; l < LEVELS; l++) this.dirty.add(n * LEVELS + l);
+    }
   }
 
-  /** Rebuild whatever changed. Returns the cells that changed. */
-  flush(): ReadonlySet<number> {
+  /** Redraw what changed: rooms next to the edits at once, others for up to `budget` milliseconds. Returns all cells that changed once nothing is left. */
+  flush(budget = Infinity): ReadonlySet<number> | null {
     const { town } = this;
-    const changed = new Set<number>();
     this.offsets.clear();
     const now = Math.ceil(homely(town.roomCount()) * 3) / 3;
     if (now !== this.homely) {
       this.homely = now;
-      for (let c = 0; c < town.grid.cellCount; c++) if (town.top(c) >= 0) this.later.add(c);
+      for (let c = 0; c < town.grid.cellCount; c++) for (let l = 0; l <= Math.min(LOW, town.top(c)); l++) this.dirty.add(c * LEVELS + l);
     }
-    for (const c of this.dirtyCells) for (let l = 0; l < LEVELS; l++) if (this.refresh(c, l)) changed.add(c);
-    for (const p of this.dirtyRooms) if (this.refresh(Math.floor(p / LEVELS), p % LEVELS)) changed.add(Math.floor(p / LEVELS));
-    for (const c of this.dirtyCells) this.later.delete(c);
-    this.dirtyCells.clear();
-    this.dirtyRooms.clear();
+    const near = new Set<number>();
+    const redraw = (p: number, cells: Set<number>) => this.refresh(Math.floor(p / LEVELS), p % LEVELS) && cells.add(Math.floor(p / LEVELS));
+    for (const p of this.urgent) {
+      this.dirty.delete(p);
+      redraw(p, near);
+    }
+    this.urgent.clear();
+    const end = performance.now() + budget;
+    for (const p of this.dirty) {
+      if (performance.now() >= end) break;
+      this.dirty.delete(p);
+      redraw(p, this.changed);
+    }
+    if (this.behind) {
+      this.handOver(near);
+      for (const c of near) this.changed.add(c);
+      return null;
+    }
+    const changed = new Set([...near, ...this.changed]);
+    this.changed.clear();
     this.handOver(changed);
     return changed;
   }
 
-  /** The town has outgrown its old ways, and some rooms still show them. */
+  /** Some rooms still show how things were before the last edits. */
   get behind(): boolean {
-    return this.later.size > 0;
-  }
-
-  /** Redraw some of those for up to `budget` milliseconds. */
-  catchUp(budget: number): void {
-    const changed = new Set<number>();
-    const start = performance.now();
-    for (const c of this.later) {
-      this.later.delete(c);
-      for (let l = 0; l < LEVELS; l++) if (this.refresh(c, l)) changed.add(c);
-      if (performance.now() - start > budget) break;
-    }
-    this.handOver(changed);
+    return this.dirty.size > 0;
   }
 
   private handOver(changed: ReadonlySet<number>): void {
@@ -235,7 +255,13 @@ export class Architecture {
     const style = STYLE_BUILDERS[ctx.style]!;
     const open = !town.has(cell, level + 1);
 
+    const turn = turnsOf(town.grid)[cell]!;
+    let first = true;
+    w.signs.names.clear();
     for (const found of walls(town, cell, level)) {
+      // The drawn signs belong on the first wall of the two lowest storeys.
+      w.signs.next = turn + TURNS * (first && level > 0 && level < 3 ? level - 1 : 2 + ((level * 7 + found.edge * 8) % (STEPS - 2)));
+      first = false;
       const wall = this.placed(found, ctx.foot);
       const lk = (wall.edge + 1) % 4;
       const rk = wall.edge;
@@ -274,6 +300,7 @@ export class Architecture {
       const covered = lid < LEVELS;
       const headroom = covered ? levelBase(lid) - y : 100;
       w.stream('core').frame(ctx.cx, y, ctx.cz);
+      w.signs.next = turn + TURNS * (2 + ((level * 7 + 5) % (STEPS - 2)));
       if (level === 0) {
         const deck = { ...ctx, edges, covered, headroom, reserved };
         style.deck(w, deck);

@@ -1,5 +1,5 @@
 import { FORMATION_KINDS, type FormationKind, type StyleId } from '../model';
-import { QUALITIES, type SaveSlot, type Settings, type WeatherId } from './api';
+import { QUALITIES, type QualityId, type SaveSlot, type Settings, type WeatherId } from './api';
 import { type Lesson, LESSONS } from './coach';
 import type { WishState } from './wishes';
 
@@ -50,13 +50,20 @@ export class Store {
     }
   }
 
-  settings(): Settings {
+  /** `quality` stands in until the player has kept one. */
+  settings(quality = DEFAULT_SETTINGS.quality): Settings {
     const out: Settings = { ...DEFAULT_SETTINGS };
     const saved = this.read<Partial<Settings>>('settings');
     if (saved && typeof saved === 'object')
       for (const k of Object.keys(out) as (keyof Settings)[]) if (typeof saved[k] === typeof out[k]) Object.assign(out, { [k]: saved[k] });
-    if (!QUALITIES.includes(out.quality)) out.quality = DEFAULT_SETTINGS.quality;
+    out.quality = this.quality() ?? quality;
     return out;
+  }
+
+  /** What the player has kept. */
+  quality(): QualityId | undefined {
+    const kept = this.read<Partial<Settings>>('settings')?.quality;
+    return QUALITIES.find((q) => q === kept);
   }
 
   keepSettings(s: Settings): boolean {

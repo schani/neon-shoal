@@ -1,5 +1,5 @@
 import { type PerspectiveCamera, StorageBufferAttribute, type Texture, type WebGPURenderer } from 'three/webgpu';
-import { cameraPosition, float, storage, texture, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, float, storage, texture, uint, uniform, vec2, vec3 } from 'three/tsl';
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import type { Emitter } from '../geometry/meshWriter';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
@@ -7,15 +7,24 @@ import type { VoxelField } from '../gi/voxelField';
 import { G } from '../globals';
 import { partSeed, wakeAt } from '../materials/partAnim';
 import type { N } from '../nodes';
-import { airLamps, bodyLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
+import { gatherLamps, shineLamps } from './deferred.wgsl';
+import { airLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
 import { LampShadows } from './lampShadows';
 import { type Light, LIFT, NIT, sound } from './light';
-import { LightGrid } from './lightGrid';
+import { type Box, LightGrid, type Point } from './lightGrid';
 import { Veils } from './veils';
 
 const KIND = { point: 0, spot: 1, rect: 2, tube: 3 } as const;
 /** Metres within which a surface looks at every lamp it may. */
 const FULL = 28;
+/** Lamps for what is not lit from the gathered picture. */
+const FEW = 5;
+/** Metres by which signs, awnings and pipes stand out from the walls. */
+const OVERHANG = 6;
+/** Milliseconds per frame for finding the cells of lamps, and with more than so many lamps on their way. */
+const STEADY = 3;
+const RUSH = 24;
+const MANY = 600;
 const ltc = RectAreaLightTexturesLib.init() as unknown as { LTC_HALF_1: Texture; LTC_HALF_2: Texture };
 
 /** What a surface tells the lamps about itself. World space; `view` points at the eye. */
@@ -31,10 +40,6 @@ export interface LampSurface {
   open?: N;
   /** 0 leaves mirror images of lamps to the reflections, 1 adds them all. */
   mirror?: N;
-  /** Screen noise 0..1 that turns the shadow filter. */
-  noise?: N;
-  /** Skin, cloth and hair instead of a wall. */
-  body?: Body;
 }
 
 /** What people have and buildings lack. All three may vary per pixel. */
@@ -45,8 +50,6 @@ export interface Body {
   strand: N;
   /** World direction of the hairs. */
   along: N;
-  /** Albedo. */
-  tint: N;
 }
 
 /** Light from lamps at a surface: multiply `diffuse` and `through` by albedo; `specular` is ready. */
@@ -54,9 +57,13 @@ export interface LampLight {
   diffuse: N;
   specular: N;
   through: N;
-  /** Direction to the strongest lamp without a shadow map, and its share of the diffuse light. */
-  key: N;
-  share: N;
+}
+
+/** Half-resolution picture of the lamps, see `gatherLamps`. */
+export interface Gathered {
+  fill: N;
+  flow: N;
+  picks: N;
 }
 
 /** Every direct light of the city, on the GPU. */
@@ -75,6 +82,10 @@ export class Lights {
   /** By id. The first ids are kept for lights that move. */
   private readonly lights: (Light | null)[] = Array.from({ length: MAX_MOVING }, () => null);
   private readonly free: number[] = [];
+  /** Lamps whose cells are out of date, with the boxes in which buildings changed. */
+  private readonly unplaced = new Map<number, Box[]>();
+  /** Those of them whose veils are ready. */
+  private readonly traced = new Set<number>();
   /** Parts just built, with the time they began to rise, and the lamps on them that are not yet burning steadily. */
   private readonly rising = new Map<number, number>();
   private readonly waking = new Map<number, { since: number; seed: number; now: number }>();
@@ -89,11 +100,7 @@ export class Lights {
     private readonly renderer: WebGPURenderer,
     private readonly field: VoxelField,
   ) {
-    this.grid = new LightGrid(
-      this.lights,
-      (from, x, y, z) => field.sees(from, x, y, z),
-      (id) => [this.data[id * 24 + 20]!, this.data[id * 24 + 21]!, this.data[id * 24 + 22]!],
-    );
+    this.grid = new LightGrid((from, x, y, z) => field.sees(from, x, y, z));
     this.cells = (storage(this.grid.buffer, 'uint') as N).toReadOnly();
     this.veils = new Veils(this.buffer, field);
     this.shadows = new LampShadows(renderer, this.buffer, (id, value) => this.write(id, 19, value));
@@ -132,13 +139,15 @@ export class Lights {
   }
 
   /** Buildings changed in these boxes (world metres, min and max corners): veils and shadows nearby are stale. */
-  invalidate(boxes: readonly (readonly [number, number, number, number, number, number])[]): void {
+  invalidate(boxes: readonly Box[]): void {
     if (!boxes.length) return;
-    const near = (l: Light) => boxes.some((b) => gap(l.x, b[0], b[3]) ** 2 + gap(l.y, b[1], b[4]) ** 2 + gap(l.z, b[2], b[5]) ** 2 < (l.range + 2) ** 2);
+    const near = (l: Light, b: Box, more: number) => gap(l.x, b[0], b[3]) ** 2 + gap(l.y, b[1], b[4]) ** 2 + gap(l.z, b[2], b[5]) ** 2 < (l.range + more) ** 2;
     this.lights.forEach((l, id) => {
-      if (l && id >= MAX_MOVING && near(l)) this.aim(id, l);
+      if (!l || id < MAX_MOVING) return;
+      const by = boxes.filter((b) => near(l, b, 2));
+      if (by.length) this.aim(id, l, by);
     });
-    this.shadows.invalidate(near, this.lights);
+    this.shadows.invalidate((l) => boxes.some((b) => near(l, b, OVERHANG)), this.lights);
   }
 
   /** What the lamps add to the bounced light, as emitters for the voxel city. */
@@ -164,32 +173,47 @@ export class Lights {
     this.shadows.update(dt, camera, this.lights);
     this.grid.flush();
     // The veil tracer reads the lamps, so it goes last and its results are published with the next frame.
-    for (const id of this.veils.update(this.renderer)) {
+    for (const id of this.veils.update(this.renderer)) this.traced.add(id);
+    const end = performance.now() + (this.traced.size > MANY ? RUSH : STEADY);
+    for (const id of this.traced) {
+      this.traced.delete(id);
       const l = this.lights[id];
-      if (!l) continue;
-      if (this.data[id * 24 + 23]) this.grid.remove(id, l);
-      this.data[id * 24 + 23] = 1;
-      this.grid.add(id);
+      if (l) this.grid.place(id, l, this.data.slice(id * 24 + 20, id * 24 + 23) as unknown as Point, this.unplaced.get(id) ?? []);
+      this.unplaced.delete(id);
+      if (performance.now() > end) break;
     }
   }
 
-  /** Shader: everything lamps do to a surface. */
+  /** A lamp more or less is not seen from afar. */
+  private count(position: N, most: N): N {
+    return most.mul(float(FULL).div(position.distance(cameraPosition)).clamp(0.4, 1));
+  }
+
+  /** Shader: everything lamps do to a surface, on the spot. */
   shade(s: LampSurface): LampLight {
     const rough: N = float(s.rough).toVar();
-    const nv: N = s.normal.dot(s.view).clamp(0, 1);
-    const at: N = (vec2 as N)(rough, nv.oneMinus().sqrt()).mul(63 / 64).add(0.5 / 64).toVar();
-    const shadow: N = texture(this.shadows.map);
-    const { body } = s;
-    const noise: N = s.noise ?? vec2(0.5);
-    // A lamp more or less is not seen from afar.
-    const most: N = this.most.mul(float(FULL).div(s.position.distance(cameraPosition)).clamp(0.4, 1)).add(noise.x);
-    const own = body ? [body.flesh, vec4(body.along, body.strand), body.tint] : [];
-    const m: N = ((body ? bodyLamps : surfaceLamps) as N)(
+    const m: N = (surfaceLamps as N)(
       s.position, s.normal, s.view, rough, s.f0, (float as N)(s.soft ?? 0), (float as N)(s.open ?? 1).mul(2).sub(1), (float as N)(s.mirror ?? 1),
-      (texture as N)(ltc.LTC_HALF_1, at).level(0), (texture as N)(ltc.LTC_HALF_2, at).level(0), vec3(clock, most), noise, this.taps, ...own, this.lamps, this.cells, texture(this.veils.atlas), shadow, texture(this.shadows.map),
+      ...lobe(rough, s.normal, s.view), vec3(clock, this.count(s.position, this.most.min(FEW))), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map),
     ).toVar();
     const column = (i: number): N => m.element(uint(i));
-    return { diffuse: column(0).xyz, share: column(0).w, specular: column(1).xyz, through: column(2).xyz, key: column(3).xyz };
+    return { diffuse: column(0), specular: column(1), through: column(2) };
+  }
+
+  /** Shader: the lamps at one point of the picture, see `gatherLamps`. */
+  gather(s: { position: N; normal: N; view: N; rough: N; matter: N; noise: N }, back: N): N {
+    return (gatherLamps as N)(
+      s.position, s.normal, s.view, s.rough, s.matter, back, vec3(clock, this.count(s.position, this.most).add(s.noise.x)), s.noise, this.taps,
+      this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map),
+    );
+  }
+
+  /** Shader: light of the gathered lamps from a pixel of the full picture towards the eye. */
+  shine(at: { pixel: N; shift: N; depth: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; surface: N }, g: Gathered): N {
+    return (shineLamps as N)(
+      at.pixel, at.shift, at.depth, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, ...lobe(at.rough, at.normal, at.view), clock, at.noise,
+      g.fill, g.flow, g.picks, at.surface, this.lamps,
+    );
   }
 
   /** Shader: diffuse light / π on a wall of the voxel city, for the bounce tracer. */
@@ -199,7 +223,7 @@ export class Lights {
 
   /** Shader: light a grain of air at `position` sends along `ray` back to the eye, averaged over `size` metres. */
   air(position: N, ray: N, size: N): N {
-    return airLamps(position, ray, size, vec3(clock, this.most.min(12)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
+    return airLamps(position, ray, size, vec3(clock, this.most.min(8)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
   }
 
   private take(l: Light): void {
@@ -209,7 +233,6 @@ export class Lights {
     this.waking.delete(id);
     this.ids.set(l, id);
     this.pack(id, l);
-    this.data[id * 24 + 23] = 0;
     this.touch(id * 24, 24);
     this.veils.add(id);
   }
@@ -220,15 +243,18 @@ export class Lights {
     this.ids.delete(l);
     this.lights[id] = null;
     this.free.push(id);
-    this.grid.remove(id, l);
+    this.grid.remove(id);
+    this.unplaced.delete(id);
+    this.traced.delete(id);
     this.veils.drop(id);
     this.shadows.release(id);
   }
 
   /** The city around a lamp changed: choose the origin of its veil again and trace it. */
-  private aim(id: number, l: Light): void {
+  private aim(id: number, l: Light, changed: readonly Box[]): void {
     this.data.set(this.clearing(l), id * 24 + 20);
     this.touch(id * 24 + 20, 3);
+    this.unplaced.set(id, [...(this.unplaced.get(id) ?? []), ...changed]);
     this.veils.add(id);
   }
 
@@ -279,6 +305,11 @@ export class Lights {
 }
 
 const clock: N = vec2(G.night, G.time);
+/** Shape and strength of the highlight, for area lights. */
+const lobe = (rough: N, normal: N, view: N): [N, N] => {
+  const at: N = (vec2 as N)(rough, normal.dot(view).clamp(0, 1).oneMinus().sqrt()).mul(63 / 64).add(0.5 / 64).toVar();
+  return [(texture as N)(ltc.LTC_HALF_1, at).level(0), (texture as N)(ltc.LTC_HALF_2, at).level(0)];
+};
 const gap = (v: number, lo: number, hi: number): number => Math.max(0, lo - v, v - hi);
 
 /** Average over all directions of a lamp's intensity, as a share of its colour. */

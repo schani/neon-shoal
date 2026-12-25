@@ -46,7 +46,7 @@ export const Mat = {
    * its lamps and curtains; higher seeds are lit for more of the night, and any glow keeps the light on. The tint paints the frame.
    */
   window: 17,
-  /** Sign atlas. uv from SIGN_SLOTS; glows in the tint colour, painted at glow 0. Seed above 0.86 blinks. */
+  /** Drawn or set sign, see `signFace`; painted at glow 0. Seed of a drawn one: above 0.86 it blinks. */
   sign: 18,
   /** Bare neon tube or LED strip in the tint colour. */
   neon: 19,
@@ -288,7 +288,7 @@ export interface Anchor {
 export type AnchorKind =
   | 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks' | 'spores'
   | 'door' | 'lamp' | 'perch' | 'seat' | 'counter' | 'stall' | 'queue' | 'lean' | 'shelter' | 'smokers' | 'game' | 'stop' | 'drop'
-  | 'berth' | 'landing' | 'block';
+  | 'berth' | 'landing' | 'block' | 'guard';
 
 export interface Emitter {
   x: number;
@@ -365,6 +365,8 @@ export class MeshWriter {
   private data = 0xff000000;
   /** Part id stamped on every vertex. */
   part = 0;
+  /** Number of the next sign, see `signOf`, and what the signs of the room so far say. */
+  readonly signs = { next: 0, names: new Set<string>() };
   readonly emitters: Emitter[] = [];
   readonly anchors: Anchor[] = [];
   readonly props: PropRef[] = [];
@@ -900,67 +902,29 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const along = (p: V3, d: V3, t: number): V3 => [p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t];
 const byte = (v: number): number => Math.max(0, Math.min(255, Math.round(v * 255)));
 
-const LAYOUT = ['position', 'uv', 'normal', 'tint', 'data', 'part'] as const;
-
-/**
- * Concatenate rooms into one geometry with attributes position, normal, uv, tint, data, part.
- * Pass the previous geometry as `reuse` to overwrite its GPU buffers when they are large enough; otherwise it is disposed.
- */
-export function mergeChunks(chunks: readonly MeshChunk[], reuse?: BufferGeometry): BufferGeometry {
-  let nv = 0;
-  let ni = 0;
-  for (const c of chunks) {
-    nv += c.vertices;
-    ni += c.index.length;
-  }
-  let g = reuse;
-  if (!g || g.attributes['part']!.count < nv || g.index!.count < ni) {
-    // Slack only for geometry that is being edited, so a freshly loaded city stays compact.
-    const slack = g ? 1.3 : 1;
-    g?.dispose();
-    g = allocate(Math.ceil(nv * slack), Math.ceil((ni * slack) / 3) * 3);
-  }
-  const views = LAYOUT.map((k) => g.userData[k] as Float32Array | Uint32Array);
-  const index = g.index!.array as Uint32Array;
-  let v = 0;
-  let k = 0;
-  for (const c of chunks) {
-    for (let a = 0; a < LAYOUT.length; a++) {
-      const src = c[LAYOUT[a]!];
-      views[a]!.set(src as never, (src.length / c.vertices) * v);
-    }
-    for (let i = 0; i < c.index.length; i++) index[k + i] = c.index[i]! + v;
-    v += c.vertices;
-    k += c.index.length;
-  }
-  for (const a of [...Object.values(g.attributes), g.index!] as BufferAttribute[]) {
-    a.clearUpdateRanges();
-    a.addUpdateRange(0, (a === g.index ? ni : nv) * a.itemSize);
-    a.needsUpdate = true;
-  }
-  g.setDrawRange(0, ni);
-  return g;
-}
-
-function allocate(nv: number, ni: number): BufferGeometry {
+/** One geometry of its own out of several chunks, for what does not belong to the city. */
+export function mergeChunks(chunks: readonly MeshChunk[]): BufferGeometry {
+  const total = chunks.reduce((n, c) => n + c.vertices, 0);
   const g = new BufferGeometry();
-  const add = (name: (typeof LAYOUT)[number], attr: BufferAttribute, view: Float32Array | Uint32Array) => {
-    g.setAttribute(name, attr);
-    g.userData[name] = view;
+  const add = (name: 'position' | 'uv' | 'normal' | 'tint' | 'data' | 'part', array: Float32Array | Uint32Array, view: Float32Array | Uint32Array | Int8Array | Uint8Array, items: number, normalized = false) => {
+    chunks.reduce((v, c) => (array.set(c[name] as never, (array.length / total) * v), v + c.vertices), 0);
+    g.setAttribute(name, new BufferAttribute(view, items, normalized));
   };
-  const packed = (name: 'normal' | 'tint' | 'data', signed: boolean) => {
-    const bytes = signed ? new Int8Array(nv * 4) : new Uint8Array(nv * 4);
-    add(name, new BufferAttribute(bytes, 4, true), new Uint32Array(bytes.buffer));
-  };
-  const position = new Float32Array(nv * 3);
-  const uv = new Float32Array(nv * 2);
-  const part = new Uint32Array(nv);
-  add('position', new BufferAttribute(position, 3), position);
-  add('uv', new BufferAttribute(uv, 2), uv);
-  add('part', new BufferAttribute(part, 1), part);
-  packed('normal', true);
-  packed('tint', false);
-  packed('data', false);
-  g.setIndex(new BufferAttribute(new Uint32Array(ni), 1));
+  const [position, uv, part] = [new Float32Array(total * 3), new Float32Array(total * 2), new Uint32Array(total)];
+  add('position', position, position, 3);
+  add('uv', uv, uv, 2);
+  add('part', part, part, 1);
+  for (const name of ['normal', 'tint', 'data'] as const) {
+    const words = new Uint32Array(total);
+    add(name, words, name === 'normal' ? new Int8Array(words.buffer) : new Uint8Array(words.buffer), 4, true);
+  }
+  const index = new Uint32Array(chunks.reduce((n, c) => n + c.index.length, 0));
+  let at = 0;
+  let v = 0;
+  for (const c of chunks) {
+    for (const i of c.index) index[at++] = i + v;
+    v += c.vertices;
+  }
+  g.setIndex(new BufferAttribute(index, 1));
   return g;
 }

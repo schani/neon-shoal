@@ -42,7 +42,6 @@ export const CLIPS = [
   ['hipsM', 'm_gestic_listen_angry_01', IDLE, 5, 12],
   ['hipsF', 'f_idle_angry_01', IDLE, 7, 8],
   ['lookM', 'm_idle_neutral_08', IDLE, 28, 12],
-  ['loafF', 'f_social loafing_left', IDLE, 14, 14],
   ['drinkM', 'm_drink_drinking', IDLE, 1, 14],
   ['drinkF', 'f_drink_idle', IDLE, 4, 8],
   ['textM', 'm_cell_phone_textmessage', IDLE, 4, 10],

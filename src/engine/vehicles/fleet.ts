@@ -79,7 +79,7 @@ export class Fleet {
 
   constructor(
     private readonly scene: Scene,
-    gi: RadianceVolume,
+    private readonly gi: RadianceVolume,
     fog: Fog,
     surfaces: SurfaceLibrary,
     film: ExternalTexture,
@@ -183,6 +183,7 @@ export class Fleet {
       if (n >= COPIES) return;
       at.who[n] = slot;
       counts.set(at.body, n + 1);
+      this.gi.lamps.shadows.stir(at.body, e[12]!, e[13]!, e[14]!, kind.radius);
     });
     this.table.needsUpdate = true;
     this.sparks.end();

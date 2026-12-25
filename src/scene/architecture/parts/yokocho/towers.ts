@@ -5,15 +5,18 @@ import { barsUp, batten, bulb, type Choices, FLUORESCENT, glazing, mixColor, noo
 import { ledge } from '../common/ledges';
 import { type Lot, pick, type Tower } from './house';
 import type { Room } from './rooms';
-import { EVENTS, family, type Light } from './rules';
+import { EVENTS, family, type Light, OPENINGS } from './rules';
 
 /** Kitchens, bathrooms and lifts on the walls towards the neighbours. */
 const FLANKS: Choices<ZoneRule<Light>> = [
-  [{ bay: [1.5, 2.6], uneven: 0.9, pier: [0.4, 1.2], order: 'columns', odd: 0.1, align: [0, 1], fill: [['small', 3.4], [null, 0.8], ['slot', 0.8], ['wide', 0.8]] }, 2],
-  [{ bay: [2.2, 3.4], uneven: 0.7, pier: [0.4, 1.2], order: 'columns', odd: 0.1, align: [0, 1], fill: [['landing', 1.4], ['small', 2.4], ['strip', 1], [null, 0.6]] }, 1.4],
+  [{ bay: [1.4, 2.5], uneven: 0.9, pier: [0.3, 1], order: 'free', align: [0, 1], fill: [['small', 3.4], [null, 0.5], ['slot', 1], ['wide', 1.2]] }, 2],
+  [{ bay: [2, 3.2], uneven: 0.8, pier: [0.3, 1], order: 'columns', odd: 0.24, align: [0, 1], fill: [['landing', 1.6], ['small', 2], ['strip', 1.6], ['wide', 1], [null, 0.4]] }, 1.6],
+  [{ bay: [2.6, 5], uneven: 0.8, pier: [0.3, 0.9], order: 'rows', odd: 0.3, align: [0, 1], fill: [['strip', 3], ['louvre', 1.4], ['wide', 1.6]] }, 1.2],
+  [{ bay: [1.5, 2.4], uneven: 0.6, pier: [0.3, 0.8], order: 'free', align: [0, 1], fill: [['small', 3], ['wide', 2], ['tall', 1.4], ['slot', 0.6], [null, 0.5]] }, 1.6],
 ];
 const BACKS: Choices<ZoneRule<Light>> = [
-  [{ bay: [1.4, 2.2], uneven: 0.8, pier: [0.3, 0.9], order: 'columns', odd: 0.12, align: [0, 1], fill: [['small', 4], ['landing', 1.4], [null, 0.4], ['wide', 1]] }, 1],
+  [{ bay: [1.4, 2.2], uneven: 0.8, pier: [0.3, 0.9], order: 'free', align: [0, 1], fill: [['small', 4], ['landing', 1.4], [null, 0.4], ['wide', 1.2]] }, 1.4],
+  [{ bay: [1.8, 3], uneven: 0.7, pier: [0.3, 0.8], order: 'free', align: [0, 1], fill: [['small', 2.4], ['strip', 1.6], ['landing', 1.4], ['wide', 1.4]] }, 1],
 ];
 /** The bar with the view. */
 const CROWNS: Choices<ZoneRule<Light>> = [
@@ -22,22 +25,30 @@ const CROWNS: Choices<ZoneRule<Light>> = [
 ];
 
 const HUNG: readonly FeatureRule<Light>[] = [
-  { what: 'escape', chance: 0.55, on: ['side', 'rear'], width: [2.5, 3.3], storeys: [3, 24], from: 'ground' },
-  { what: 'duct', chance: 0.85, on: ['side', 'rear'], width: [0.4, 0.6], storeys: [3, 24], share: 0.8, clears: true, inset: [0.2, 1.4] },
-  { what: 'duct', chance: 0.6, on: ['side', 'rear'], width: [0.3, 0.4], storeys: [2, 12], share: 0.7, clears: true, inset: [0.2, 1.4] },
+  { what: 'duct', chance: 0.36, on: ['side', 'rear'], width: [0.4, 0.6], storeys: [3, 14], clears: true, inset: [0.2, 1.4] },
+  { what: 'duct', chance: 0.3, on: ['side', 'rear'], width: [0.3, 0.4], storeys: [2, 8], share: 0.5, clears: true, inset: [0.2, 1.4] },
   { what: 'duct', chance: 0.3, on: ['front'], width: [0.3, 0.4], storeys: [2, 8], share: 0.5, clears: true, inset: [0.2, 1.4] },
   { what: 'riser', chance: 0.8, width: [0.24, 0.3], storeys: [3, 24], share: 0.8, clears: true },
   { what: 'riser', chance: 0.5, on: ['side', 'rear'], width: [0.24, 0.3], storeys: [2, 12], share: 0.7, clears: true },
-  { what: 'mural', chance: 0.35, on: ['side'], width: [2, 3.4], storeys: [2, 4], clears: true },
+  { what: 'mural', chance: 0.4, on: ['side', 'rear'], width: [2, 3.6], storeys: [2, 5], clears: true },
+  { what: 'box', chance: 0.4, on: ['side', 'rear'], width: [1.4, 2.8], storeys: [1, 4], share: 0.36, push: [0.3, 0.8], inset: [0.1, 0.8] },
+  { what: 'parcel', chance: 0.4, on: ['side', 'rear'], bays: [1, 2], storeys: [1, 6], share: 0.4, inset: [0, 0.8] },
   { what: 'lanterns', chance: 0.4, on: ['front'], width: [1.6, 4.5], storeys: [1, 1], share: 0.24 },
-  { what: 'sheet', chance: 0.4, on: ['side', 'rear'], width: [0.8, 2.6], storeys: [1, 2], share: 0.3, inset: [0.3, 1.5] },
+  { what: 'sheet', chance: 0.6, on: ['side', 'rear'], width: [0.8, 3.4], storeys: [1, 3], share: 0.4, inset: [0.3, 1.5] },
 ];
 const HOMELY = ['futon', 'tin', 'pots', 'blind', 'rail', 'painted', 'meters'];
 /** Nobody airs a bed above a bar. */
 const TENANTS: readonly EventRule<Light>[] = EVENTS.filter((e) => !HOMELY.includes(e.what)).map((e) => (e.what === 'lamp' ? { ...e, weight: 0.7 } : e));
 
+/** Steel sashes came in more sizes than joiners' ones. */
+const SASHES: Rules<Light>['openings'] = {
+  ...OPENINGS,
+  small: { ...OPENINGS.small, width: [0.4, 1.35], sill: [0.5, 1.6], head: [1.8, 2.8] },
+  wide: { ...OPENINGS.wide, width: [1.1, 2.6], sill: [0.35, 1.1], head: [1.85, 2.75] },
+};
+
 const tower = (middle: Choices<ZoneRule<Light>>, features: readonly FeatureRule<Light>[] = [], more: Partial<Rules<Light>> = {}): Rules<Light> =>
-  family(middle, [...features, ...HUNG], { zones: { middle, top: CROWNS, side: FLANKS, rear: BACKS }, events: TENANTS, steady: 0.86, altered: 0.42, added: [0.4, 0.62], ...more });
+  family(middle, [...features, ...HUNG], { zones: { middle, top: CROWNS, side: FLANKS, rear: BACKS }, openings: SASHES, events: TENANTS, steady: 0.5, altered: 0.6, added: [0.44, 0.5], ...more });
 
 export const TOWER_RULES: Record<Tower, Rules<Light>> = {
   /** A landing on the street beside every bar. */
@@ -59,14 +70,17 @@ export const TOWER_RULES: Record<Tower, Rules<Light>> = {
     [{ bay: [1.5, 2.6], uneven: 0.9, pier: [0.3, 0.8], order: 'columns', odd: 0.08, align: [0.2, 0.8], fill: [['tall', 4], ['slot', 1], ['wide', 1]] }, 2],
   ]),
   /** Brick, with iron shutters against the fire next door. */
-  vaults: tower([
-    [{ bay: [1.4, 2.2], uneven: 0.4, pier: [0.5, 1], order: 'columns', odd: 0.1, fill: [['vault', 4], ['tall', 1]] }, 3],
-    [{ bay: [2.4, 4], uneven: 0.7, pier: [0.5, 1], order: 'columns', odd: 0.1, fill: [['vault', 3], ['strip', 2]] }, 2],
-  ]),
+  vaults: tower(
+    [
+      [{ bay: [1.4, 2.2], uneven: 0.4, pier: [0.5, 1], order: 'columns', odd: 0.1, fill: [['vault', 4], ['tall', 1]] }, 3],
+      [{ bay: [2.4, 4], uneven: 0.7, pier: [0.5, 1], order: 'columns', odd: 0.1, fill: [['vault', 3], ['strip', 2]] }, 2],
+    ],
+    [{ what: 'escape', chance: 0.8, on: ['side', 'rear'], width: [2.5, 3.3], storeys: [4, 12] }],
+  ),
   /** The only stairs climb the front. */
   flights: tower(
     [[{ bay: [1.7, 2.6], uneven: 0.5, pier: [0.3, 0.7], order: 'columns', odd: 0.14, align: [0.2, 0.8], fill: [['wide', 3], ['strip', 2], ['small', 1]] }, 3]],
-    [{ what: 'escape', chance: 1, on: ['front'], width: [2.6, 3.3], storeys: [3, 24], from: 'ground' }],
+    [{ what: 'escape', chance: 1, on: ['front'], width: [2.6, 3.3], storeys: [4, 14] }],
   ),
   /** Rooms that want no daylight. */
   louvres: tower([

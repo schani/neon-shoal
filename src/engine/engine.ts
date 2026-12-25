@@ -8,17 +8,21 @@ import { type Stream, STREAMS } from './geometry/meshWriter';
 import { RadianceVolume } from './gi/radianceVolume';
 import { G } from './globals';
 import type { Lights } from './lights/lights';
+import { gpuDevice } from './materials/bake';
 import { createCityMaterials } from './materials/cityMaterial';
 import { FieldLens } from './materials/fieldLens';
 import { PartAnim } from './materials/partAnim';
 import type { N } from './nodes';
+import { gauge } from './pipeline/gauge';
 import { Pipeline, type Quality } from './pipeline/pipeline';
+import { FEATURES } from './pipeline/quality';
 import { ambientOcclusion, hybridReflection } from './pipeline/screenLight';
 import { Props } from './props/props';
 import { ask, patience, type Trouble } from './pulse';
 import { CityGeometry } from './scene-gpu/cityGeometry';
 import { Views } from './scene-gpu/views';
 import { Sky } from './sky/sky';
+import { setTextureDetail } from './textures/textureArray';
 import { Fleet } from './vehicles/fleet';
 import { Water } from './water/water';
 import { Roofs } from './weather/roofs';
@@ -44,6 +48,7 @@ const WANTED_LIMITS = [
   ['maxSampledTexturesPerShaderStage', 32],
   ['maxSamplersPerShaderStage', 16],
   ['maxStorageBuffersPerShaderStage', 10],
+  ['maxColorAttachmentBytesPerSample', 64],
 ] as const;
 
 /** Part ids beyond the town's own, for animated geometry that is not a room. The first one is the room count. */
@@ -86,6 +91,7 @@ export class Engine {
   private constructor(
     readonly renderer: WebGPURenderer,
     partCount: number,
+    quality: Quality,
   ) {
     this.gi = new RadianceVolume(renderer);
     this.lights = this.gi.lamps;
@@ -112,11 +118,11 @@ export class Engine {
     for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
     this.scene.add(this.sun, this.sun.target);
-    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.lights);
+    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.lights, quality);
   }
 
-  /** `tell` hears of trouble with the graphics chip, and null when it is over. */
-  static async create(canvas: HTMLCanvasElement, partCount: number, tell: (trouble: Trouble | null) => void): Promise<Engine> {
+  /** `tell` hears of trouble with the graphics chip, and null when it is over. Without a `quality` the GPU's speed decides. */
+  static async create(canvas: HTMLCanvasElement, partCount: number, tell: (trouble: Trouble | null) => void, quality?: Quality): Promise<Engine> {
     const silent = (on: boolean) => tell(on ? 'gpu-silent' : null);
     const adapter = navigator.gpu && (await ask(navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }), silent));
     if (!adapter) throw new Error('no-webgpu' satisfies Trouble);
@@ -134,7 +140,9 @@ export class Engine {
     renderer.toneMapping = NoToneMapping;
     renderer.outputColorSpace = LinearSRGBColorSpace;
     renderer.shadowMap.enabled = true;
-    const engine = new Engine(renderer, partCount);
+    const start = quality ?? (await ask(gauge(device), silent));
+    setTextureDetail(device, FEATURES[start].coarser);
+    const engine = new Engine(renderer, partCount, start);
     engine.silent = silent;
     void engine.attend(device);
     return engine;
@@ -148,7 +156,12 @@ export class Engine {
     }
   }
 
+  get quality(): Quality {
+    return this.pipeline.quality;
+  }
+
   setQuality(q: Quality): void {
+    setTextureDetail(gpuDevice(this.renderer), FEATURES[q].coarser);
     this.pipeline.setQuality(q);
   }
 
@@ -170,6 +183,11 @@ export class Engine {
   raise(part: number, foot: number, height: number, delay = 0): void {
     this.anim.raise(part, foot, height, delay);
     this.lights.wake(part, G.time.value + delay);
+  }
+
+  /** Part of the city goes down to its foot within `SUNK` seconds, and stays there. */
+  sink(part: number, foot: number): void {
+    this.anim.sink(part, foot);
   }
 
   /** The picture jumps: forget what the last frames looked like. */

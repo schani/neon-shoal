@@ -3,6 +3,7 @@ import type { WallCtx } from '../../context';
 import type { Feature, Rect, Slice } from '../../plan';
 import { overlaps } from '../../plan/facade';
 import { mixColor } from './colors';
+import { leadOf, outward } from './variety';
 
 /** The walk along the wall is this wide; the flights run in front of it, a landing at either end. */
 const WALK = 0.44;
@@ -10,8 +11,23 @@ const DEEP = 0.94;
 const LANDING = 0.62;
 const RAIL = 1.02;
 
+/** A house has one fire escape at most, on the wall of its first cell that faces nearest to where its owner wanted it. */
+function chosen({ town, cell, wall, building }: WallCtx, { rule: { on } }: Feature): boolean {
+  const turn = building.rnd(95) * 2 * Math.PI;
+  const toward = (k: number) => {
+    const [x, z] = outward(town.grid, cell, k);
+    return on && !on.includes(building.aspects[k as 0 | 1 | 2 | 3]) ? -2 : x * Math.cos(turn) + z * Math.sin(turn);
+  };
+  return leadOf(town.grid, cell) === cell && [0, 1, 2, 3].every((k) => toward(k) <= toward(wall.edge));
+}
+
 /** Whether a fire escape passes this wall. */
-export const escapes = (c: WallCtx, g: Feature): boolean => g.what === 'escape' && !g.on.l && !g.on.r && g.x1 - g.x0 > 2.3 && c.opposite > 4 && c.rise === 0 && !c.wall.walkOut;
+export const escapes = (c: WallCtx, g: Feature): boolean => g.what === 'escape' && !g.on.l && !g.on.r && g.x1 - g.x0 > 2.3 && c.opposite > 4 && c.rise === 0 && !c.wall.walkOut && chosen(c, g);
+
+/** Strike the fire escapes that found no place on this wall. */
+export function oneEscape<K extends string>(c: WallCtx, s: Slice<K>): void {
+  s.features = s.features.filter((g) => g.what !== 'escape' || escapes(c, g));
+}
 
 /** Take down what hangs on the wall where something this deep stands before it. */
 export function clearBehind<K extends string>({ openings }: Slice<K>, g: Rect): void {
