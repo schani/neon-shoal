@@ -34,6 +34,15 @@ describe('Governor', () => {
     expect(g.relief).toBe(0);
   });
 
+  it('gives the features back that a passing overload has cost', () => {
+    const g = new Governor(FEATURES.high);
+    g.showing = true;
+    play(g, 5, 40, 10);
+    expect(g.relief).toBeGreaterThan(0);
+    play(g, 9, 10, 40);
+    expect(g.relief).toBe(0);
+  });
+
   it('reacts to overload within two seconds', () => {
     const g = new Governor(FEATURES.high);
     play(g, 2, 8, 30);
