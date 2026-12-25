@@ -40,7 +40,8 @@ export interface Avatar {
   span: readonly [number, number, number];
   /** Position and rotation of every bone at rest. */
   bind: readonly (readonly number[])[];
-  lods: readonly { solid: Range; hair: Range }[];
+  /** `coated`: how much of `solid` is drawn under a coat. */
+  lods: readonly { solid: Range; coated: number; hair: Range }[];
   wear: Readonly<Record<(typeof FITTED)[number], Levels>>;
   /** What shows of the cut-out hair below a hat. */
   under: Levels;

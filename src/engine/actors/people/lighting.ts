@@ -20,7 +20,8 @@ fn sunDiffuse(n: vec3f, v: vec3f, l: vec3f, albedo: vec3f, flesh: vec3f, hair: f
   // Crevices too small for shadow maps still block grazing light.
   let open = clamp(abs(nl) + reach.x + 2.0 * ao * ao - 1.0, 0.0, 1.0);
   let cloth = sqrt(albedo) * (clamp(-nl, 0.0, 1.0) * smoothstep(0.5, 0.8, soft) * (0.4 + 1.6 * against));
-  return (bodyEdge(nl, reach) * open + cloth) * 0.31831;
+  // Bright sun bleaches the yellow of skin first.
+  return (bodyEdge(nl, reach) * open + cloth) * (vec3f(1.0) + vec3f(0.01, -0.025, 0.03) * flesh.x) * 0.31831;
 }`, [bodyWgsl]);
 
 const sunSpecular = wgslFn(/* wgsl */ `

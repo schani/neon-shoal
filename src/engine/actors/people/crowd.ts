@@ -26,9 +26,10 @@ const SLOTS = 1024;
 const LEVELS = [460, 210, 120, 70, 42, 28];
 const LAST = LEVELS.length - 1;
 /** At most this many of the finest. */
-const HEROES = 6;
-/** Triangles of the whole crowd, shadows included. In a throng simpler bodies begin nearer, up to twice as near. */
+const HEROES = 4;
+/** Triangles of the whole crowd, shadows included. In a throng simpler bodies begin nearer, at most this much. */
 const BUDGET = 250_000;
+const STRAIN = 2.1;
 /** The mesh for somebody so tall, the second finest at best. */
 const levelOf = (tall: number): number => {
   let l = 1;
@@ -42,8 +43,10 @@ const TALL = 1.75;
 const SPECK = 2.5;
 /** Metres around the camera within which people throw shadows, also from outside the picture: of lamps, and of the sun. */
 const NEARBY = [15, 28] as const;
-/** Closer than this their shadows are as detailed as they are, and their hair throws some too. */
-const DETAILED = 5;
+/** Behind the camera only those so close can throw one into the picture. */
+const BEHIND = 9;
+/** Closer than this people shade themselves, so what throws their shadow has their shape, and hair throws some too. Further off the simplest body does. */
+const DETAILED = 3.5;
 /** Nobody is drawn closer to the lens than this, and no clear umbrella, whose ribs would scratch the picture, closer than that. */
 const TOUCH = 0.55;
 const VEIL = 2;
@@ -58,8 +61,10 @@ const FIT = new Set<Piece>([...FITTED, 'clearHood']);
 
 /** Too small to matter from the fourth mesh on. */
 const SMALL = new Set<Piece>(['mask', 'straps', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera']);
-/** Sheets, whose shadows would fall on themselves. */
-const SHEETS = new Set<Piece>(['news', 'cover']);
+/** So thin that nothing is left of them in simpler meshes. */
+const FINE = new Set<Piece>([...SMALL, 'sling']);
+/** Things too small to throw a shadow of their own, and sheets, whose shadows would fall on themselves. */
+const SHADELESS = new Set<Piece>([...SMALL, 'cap', 'beanie', 'sling', 'news', 'cover']);
 /** Hair stays under these. */
 const HATS = new Set<Piece>(['cap', 'beanie']);
 
@@ -142,12 +147,14 @@ class Batch {
   }
 }
 
-/** One thing somebody has on: which batch draws it, its finest level, whether it may be left out at a distance, the finest level of its shadow, or -1. */
+/** One thing somebody has on: which batch draws it, its finest level, whether it may be left out at a distance, whether it throws a shadow. */
 interface Part {
   layer: Layer;
   bucket: number;
   small: boolean;
-  shade: number;
+  /** Simplified a step before the body is. */
+  coarse: boolean;
+  shade: boolean;
 }
 
 interface Outfit {
@@ -236,15 +243,16 @@ export class Crowd {
   /** Who somebody is, and what they have on besides their own clothes; at most eight pieces. */
   wear(person: number, avatar: number, pieces: readonly Piece[]): void {
     const { ranges } = this;
-    const parts: Part[] = [{ layer: 'solid', bucket: ranges.solid.of(`${avatar}`), small: false, shade: 2 }];
+    const coated = pieces.includes('coat') || pieces.includes('hood');
+    const parts: Part[] = [{ layer: 'solid', bucket: ranges.solid.of(coated ? `coated${avatar}` : `${avatar}`), small: false, coarse: false, shade: true }];
     // No hair under a hood.
-    if (!pieces.includes('hood')) parts.push({ layer: 'cards', bucket: ranges.cards.of(pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`), small: false, shade: 2 });
+    if (!pieces.includes('hood')) parts.push({ layer: 'cards', bucket: ranges.cards.of(pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`), small: false, coarse: false, shade: true });
     for (const p of pieces) {
       const layer = CLEAR.has(p) ? 'vinyl' : 'solid';
-      parts.push({ layer, bucket: ranges[layer].of(FIT.has(p) ? `${p}${avatar}` : p), small: SMALL.has(p), shade: SMALL.has(p) || SHEETS.has(p) ? -1 : FIT.has(p) ? 2 : 3 });
+      parts.push({ layer, bucket: ranges[layer].of(FIT.has(p) ? `${p}${avatar}` : p), small: SMALL.has(p), coarse: !FINE.has(p), shade: !SHADELESS.has(p) });
     }
     const guise = pieces.includes('umbrella') ? Guise.umbrella : pieces.includes('hood') ? Guise.coat : Guise.plain;
-    const tint = (pieces.includes('coat') || guise === Guise.coat ? Tint.coated : 0) + (pieces.includes('clearCanopy') ? Tint.clear : 0);
+    const tint = (coated ? Tint.coated : 0) + (pieces.includes('clearCanopy') ? Tint.clear : 0);
     const unveiled = pieces.includes('clearCanopy') ? parts.filter((p) => p.bucket !== (p.layer === 'vinyl' ? ranges.vinyl.of('clearCanopy') : ranges.solid.of('umbrella'))) : parts;
     this.outfits[person] = { avatar, parts, unveiled, guise, tint };
   }
@@ -285,6 +293,7 @@ export class Crowd {
     const ranges: Record<Layer, Ranges> = { solid: new Ranges(), cards: new Ranges(), vinyl: new Ranges() };
     avatars.forEach((a, i) => {
       ranges.solid.put(`${i}`, a.lods.map((l) => l.solid));
+      ranges.solid.put(`coated${i}`, a.lods.map((l) => [l.solid[0], l.coated]));
       ranges.cards.put(`${i}`, a.lods.map((l) => l.hair));
       ranges.cards.put(`under${i}`, a.under);
       for (const f of FITTED) ranges.solid.put(`${f}${i}`, a.wear[f]);
@@ -340,7 +349,7 @@ export class Crowd {
     this.far.begin();
     this.stats.levels.fill(0);
     const load = this.stats.triangles / BUDGET;
-    if (load > 1 || load < 0.8) this.strain = Math.min(2, Math.max(1, this.strain * Math.max(load, 0.1) ** 0.1));
+    if (load > 1 || load < 0.8) this.strain = Math.min(STRAIN, Math.max(1, this.strain * Math.max(load, 0.1) ** 0.1));
   }
 
   /** Draws one of the cast. Returns the slot to write their channels to, or -1 when nobody would see them. */
@@ -360,9 +369,10 @@ export class Crowd {
 
   private draw(person: number, x: number, y: number, z: number, yaw: number, speed: number, step: number, size: number, seen: boolean): number {
     const { eye, strain } = this;
-    const aside = Math.hypot(x - eye.x, z - eye.z);
-    const d = Math.hypot(aside, y + 1 - eye.y);
-    const near = d < this.nearby;
+    const [ax, ay, az] = [x - eye.x, y + 1 - eye.y, z - eye.z];
+    const aside = Math.sqrt(ax * ax + az * az);
+    const d = Math.sqrt(aside * aside + ay * ay);
+    const near = d < (seen ? this.nearby : BEHIND);
     if (!seen && !near) return -1;
     const tall = (TALL * this.zoom) / Math.max(d, 0.1);
     if (tall < SPECK) return -1;
@@ -381,8 +391,8 @@ export class Crowd {
     }
     if (seen) this.close.see(avatar, d);
     if (near) {
-      const level = d < DETAILED ? 2 : d < NEARBY[0] ? 4 : LAST;
-      for (const p of parts) if (p.layer === 'solid' && p.shade >= 0) this.batches.shadow.add(p.bucket + Math.max(p.shade, level), who);
+      const level = d < DETAILED ? 2 : LAST;
+      for (const p of parts) if (p.layer === 'solid' && p.shade) this.batches.shadow.add(p.bucket + level, who);
       if (d < DETAILED) for (const p of parts) if (p.layer === 'cards') this.batches.locks.add(p.bucket + level, who);
     }
     return slot;
@@ -390,7 +400,7 @@ export class Crowd {
 
   private dress(who: number, parts: readonly Part[], level: number): void {
     this.stats.levels[level]!++;
-    for (const p of parts) if (!p.small || level < 3) this.batches[p.layer].add(p.bucket + level, who);
+    for (const p of parts) if (!p.small || level < 3) this.batches[p.layer].add(p.bucket + (level === 2 && p.coarse ? 3 : level), who);
   }
 
   private claim(person: number): number {

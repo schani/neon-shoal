@@ -607,12 +607,16 @@ export class People {
     const spot = this.tick % 3 || !spots.length ? null : this.rng.pick(spots);
     if (spot && this.rng.next() < this.full() && !view.sees(spot.x, spot.y + 1, spot.z, 2)) this.seat(spot);
     const rain = G.rain.value > 0.1;
+    const eye = this.engine.camera.position;
     for (let i = people.length - 1; i >= 0; i--) {
       const p = people[i]!;
-      // Whoever sits where nobody looks hardly needs moving.
-      if ((i + this.tick) & 15 && p.settled && (p.doing === 'sit' || p.doing === 'serve') && !p.helm && !view.sees(p.x, p.y + 1, p.z, 2)) continue;
-      this.step(p, dt, player, rain);
-      this.show(p, i, dt, rain);
+      // Whoever is where nobody looks moves in longer steps, and hardly at all once seated.
+      const hidden = !p.helm && p.doing !== 'fall' && !view.sees(p.x, p.y + 1, p.z, 2);
+      const rate = !hidden ? 0 : p.settled && (p.doing === 'sit' || p.doing === 'serve') ? 15 : Math.hypot(p.x - eye.x, p.z - eye.z) > 30 ? 3 : 0;
+      if ((i + this.tick) & rate) continue;
+      const span = Math.min(0.1, dt * (rate + 1));
+      this.step(p, span, player, rain);
+      this.show(p, i, span, rain);
       if (p.presence <= 0 && (p.doing === 'leave' || p.y < -2)) this.remove(p);
     }
     this.draw(dt, player, tier, view, contact);

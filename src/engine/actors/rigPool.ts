@@ -147,7 +147,7 @@ export class Costume {
   /** `tall`: height as a share of the picture's. */
   add(actor: number, tall: number): void {
     const { levels } = this;
-    const l = levels[Math.min(levels.length - 1, tall > 0.12 ? 0 : tall > 0.03 ? 1 : 2)]!;
+    const l = levels[Math.min(levels.length - 1, tall > 0.05 ? 0 : tall > 0.02 ? 1 : 2)]!;
     const ids = l.who.array as Uint32Array;
     if (l.count < ids.length) ids[l.count++] = actor;
   }

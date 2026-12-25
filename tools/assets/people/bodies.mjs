@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { AVATARS } from './avatars.mjs';
 import { Bvh, occlusion } from './bvh.mjs';
 import { pixels, sample } from './pix.mjs';
 import { BONES, FACE, HEM, INDEX, keeper, loadFbx, THREE } from './rig.mjs';
@@ -94,7 +95,7 @@ export async function bakeBody(dir, name) {
   const uv = Float32Array.from(V.uv);
   const count = V.part.length;
 
-  const region = classify({ pos, uv, V, tris, tex, count });
+  const region = classify({ pos, uv, V, tris, tex, count, veiled: AVATARS.find(([n]) => n === name)[3] === 'veiled' });
   const bvh = new Bvh(pos, tris[0]);
   // Slow to find, so kept beside the original.
   const kept = join(dir, 'openness.f32');
@@ -178,7 +179,7 @@ const dist = (a, b) => {
 const SKINNY = 0.085;
 
 /** Which material every vertex belongs to, decided per texture island; and the main colour of each piece of clothing. */
-function classify({ pos, uv, V, tris, tex, count }) {
+function classify({ pos, uv, V, tris, tex, count, veiled }) {
   const pic = [pixels(tex.body.color, 512), pixels(tex.head.color, 512)];
   const main = Array.from({ length: count }, (_, i) => BONES[V.bone[i * 4]][0]);
   // Skin tone from the cheeks.
@@ -223,16 +224,16 @@ function classify({ pos, uv, V, tris, tex, count }) {
   for (const { tris: t, cut } of islands.values()) {
     const ids = [...new Set(t)];
     const part = V.part[ids[0]];
+    const mean = [0, 0, 0];
+    for (const i of ids) sample(pic[part === 1 ? 1 : 0], uv[i * 2], uv[i * 2 + 1]).slice(0, 3).forEach((c, k) => (mean[k] += c / ids.length));
     let r = Region.upper;
     if (part === 2) r = cut ? Region.hair : Region.hard;
     else if (part === 1) {
       const eye = ids.filter((i) => eyes.includes(V.bone[i * 4])).length / ids.length;
       const jaw = ids.filter((i) => V.bone[i * 4] === faceFrom).length / ids.length;
-      r = eye > 0.9 && ids.length < 400 ? Region.eye : jaw > 0.98 && ids.length < 400 ? Region.mouth : Region.skin;
+      r = eye > 0.9 && ids.length < 400 ? Region.eye : jaw > 0.98 && ids.length < 400 ? Region.mouth : veiled && dist(mean, skin) > SKINNY * 1.5 ? Region.upper : Region.skin;
     } else {
       let skinny = 0;
-      const mean = [0, 0, 0];
-      for (const i of ids) sample(pic[0], uv[i * 2], uv[i * 2 + 1]).slice(0, 3).forEach((c, k) => (mean[k] += c / ids.length));
       for (let i = 0; i < t.length; i += 3) {
         const u = (uv[t[i] * 2] + uv[t[i + 1] * 2] + uv[t[i + 2] * 2]) / 3;
         const v = (uv[t[i] * 2 + 1] + uv[t[i + 1] * 2 + 1] + uv[t[i + 2] * 2 + 1]) / 3;

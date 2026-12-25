@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Region } from './bodies.mjs';
+import { DRAPE, drape } from './drape.mjs';
 import { pixels, toLinear } from './pix.mjs';
 
 /** Pictures come in three sizes: everybody's first, everybody's, and the colours of whoever stands close. */
@@ -304,6 +305,9 @@ export function bakeTextures(body, out, plain) {
     const [red, blue] = measured(face);
     tone ??= [red, 1, blue].map((v) => +((v * face) / luma([red, 1, blue])).toFixed(4));
     const to = [red, 1, blue].map((v) => v / luma([red, 1, blue]));
+    // A veil is cut from the same cloth as the dress.
+    const veil = [0, 0, 0, 0];
+    if (part === 1) for (let i = 0; i < size * size; i += 7) if (map[i] === Region.upper) for (let a = 0; a < 4; a++) veil[a] += a < 3 ? toLinear[px[i * 4 + a]] : 1;
     const m = [0, 0, 0, 0];
     for (let i = 0; i < size * size; i++) {
       const r = map[i];
@@ -319,6 +323,9 @@ export function bakeTextures(body, out, plain) {
           const gain = ((to[a] * own * m[3]) / m[a]) ** (0.8 + 0.2 * j) * bright ** (1 - j) * (face / joint.light) ** j;
           px[k + a] = encode(toLinear[px[k + a]] * (1 + (gain - 1) * w) * (0.55 + 0.45 * deep[i]));
         }
+      } else if (part === 1 && r === Region.upper) {
+        for (let a = 0; a < 3; a++) px[k + a] = encode((toLinear[px[k + a]] * veil[3] * tones[0][a] * deep[i]) / veil[a]);
+        cloth = 1;
       } else if (part === 0 && (r === Region.upper || r === Region.lower || r === Region.shoe)) {
         const t0 = tones[r - 1];
         const c = [toLinear[px[k]], toLinear[px[k + 1]], toLinear[px[k + 2]]];
@@ -334,7 +341,7 @@ export function bakeTextures(body, out, plain) {
         for (let a = 0; a < 3; a++) px[k + a] = encode(toLinear[px[k + a]] * deep[i]);
       }
       // Never quite zero: some decoders drop the colour of clear pixels.
-      px[k + 3] = Math.round(8 + (hair ? hair[i] : cloth) * 247);
+      px[k + 3] = Math.round(8 + (cloth || (hair ? hair[i] : 0)) * 247);
     }
     write(px, size, size, name, [['.l', LARGE, quality], ['', SIZE, 62], ['.s', SMALL, 60]]);
   };
@@ -380,7 +387,7 @@ export function bakeFabrics(raw, out) {
   }
 }
 
-/** Squares that repeat and that everybody shares: folds of heavy cloth, pores of skin. */
+/** Squares that repeat and that everybody shares: creases, folds of heavy cloth, pores of skin. */
 export function bakeShared(out) {
   const hash = (x, y, s) => {
     const h = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453;
@@ -420,6 +427,16 @@ export function bakeShared(out) {
       const here = smooth(0.3, 0.75, noise(u * n + 0.5, v * n, n, n, 50 + i));
       h += w * here * (Math.exp(-((Math.abs(Math.sin(phase * Math.PI)) / 0.42) ** 2)) - 0.3 * Math.exp(-((Math.abs(Math.cos(phase * Math.PI)) / 0.3) ** 2)));
     });
+    return h;
+  });
+
+  const sheet = drape();
+  const cubic = (t) => [((1 - t) ** 3) / 6, (3 * t ** 3 - 6 * t * t + 4) / 6, (-3 * t ** 3 + 3 * t * t + 3 * t + 1) / 6, t ** 3 / 6];
+  save('drape', 0.4, (h) => h / 9, (u, v) => {
+    const [x, y] = [u * DRAPE, v * DRAPE];
+    const [a, b] = [cubic(x % 1), cubic(y % 1)];
+    let h = 0;
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) h += b[j] * a[i] * sheet[wrap(Math.floor(y) + j - 1, DRAPE) * DRAPE + wrap(Math.floor(x) + i - 1, DRAPE)];
     return h;
   });
 

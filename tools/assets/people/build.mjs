@@ -67,7 +67,16 @@ if (what === 'motion') {
     for (let i = 0; i < b.count; i++) flag.set([b.part[i] === 2 ? avatars.length : layer + b.part[i], b.region[i], Math.round(b.ao[i] * 255), hidden[i]], i * 4);
     const { order, lists } = optimize(b.count, [...b.lods.flat(), ...b.lods.map(([, hair]) => wardrobe.under(b, hair))]);
     const base = vertices.add(pick({ ...b, flag }, order, WIDTHS));
-    const lods = b.lods.map((_, l) => ({ solid: indices.add(lists[l * 2], base), hair: indices.add(lists[l * 2 + 1], base) }));
+    // What even the shortest coat covers comes last, to be left out under one.
+    const inner = order.map((v) => hidden[v] && b.pos[v * 3 + 1] > 0.92);
+    const lods = b.lods.map((_, l) => {
+      const [kept, gone] = [[], []];
+      for (let i = 0; i < lists[l * 2].length; i += 3) {
+        const t = lists[l * 2].slice(i, i + 3);
+        (t.every((v) => inner[v]) ? gone : kept).push(...t);
+      }
+      return { solid: indices.add(Uint32Array.from([...kept, ...gone]), base), coated: kept.length, hair: indices.add(lists[l * 2 + 1], base) };
+    });
     const under = b.lods.map((_, l) => indices.add(lists[b.lods.length * 2 + l], base));
     avatars.push({ name, sex, role, hat: b.tex.hat || wardrobe.bushy(b), height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries({ hood: wardrobe.coat(b, plain, true), coat: wardrobe.coat(b, plain, false), mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) }).map(([k, p]) => [k, wear(p)])) });
     console.log(name, order.length, lods.map((l) => l.solid[1] / 3).join(' '));

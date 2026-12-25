@@ -65,7 +65,7 @@ export function coat(body, layer, hooded) {
     const a = Math.atan2(x, z);
     return 0.6 * Math.sin(a * 3 + 0.6) + 0.4 * Math.sin(a * 7 + 2.1);
   };
-  const d = around(pos, trunk, (x, y) => 0.022 + (hooded ? 0.016 : 0.008) * step(neck[1] - 0.02, neck[1] + 0.06, y));
+  const d = around(pos, trunk, (x, y) => 0.016 + (hooded ? 0.014 : 0.008) * step(neck[1] - 0.02, neck[1] + 0.06, y));
   drape(d, neck[1] - 0.27, hooded ? 0.045 : 0.03);
   alter(d, (v, x, y, z) => v + folds(x, z - neck[2]) * 0.012 * step(pelvis[1] + 0.12, hem, y) + 0.004 * Math.sin(y * 38 + Math.sin(x * 21) * 2) * step(neck[1], pelvis[1], y));
   if (hooded) {
@@ -75,10 +75,10 @@ export function coat(body, layer, hooded) {
     // From the temples it falls to the shoulders.
     drape(d, eye[1] + 0.02, -0.16, neck[1] - 0.06);
   }
-  const sleeve = sleeves.get(body) ?? around(pos, arms, (x) => 0.018 + 0.016 * step(0.2, 0.55, Math.abs(x)));
+  const sleeve = sleeves.get(body) ?? around(pos, arms, (x) => 0.012 + 0.017 * step(0.2, 0.55, Math.abs(x)));
   sleeves.set(body, sleeve);
   const trunkOnly = d.slice();
-  alter(d, (v, x, y, z, k) => join(v, sleeve[k], 0.05));
+  alter(d, (v, x, y, z, k) => join(v, sleeve[k], 0.035));
   const soft = d.slice();
   blur(soft, 9);
   blur(d, 2);
@@ -134,16 +134,19 @@ export function coat(body, layer, hooded) {
     const under = i < cloth ? Math.min(1, ...edge.map((e) => Math.hypot(x - e[0], y - e[1], z - e[2]) / 0.035)) : 1;
     return ([0.03, 0.06, 0.12].reduce((s, t) => s + Math.min(1, Math.max(0, value(d, x + n[0] * t, y + n[1] * t, z + n[2] * t)) / t), 0) / 3) * (0.35 + 0.65 * under);
   };
+  // Sleeves are sewn in at 0.1.
+  const shoulder = Math.abs(joint(body, 'L_UpperArm')[0]) + 0.02;
   const chart = (i, arm) => {
     const [x, y, z] = three(m.pos, i);
     if (!arm) return [(Math.atan2(x, z - neck[2]) / (Math.PI * 2) + 0.5) * 0.96, y / 2.2];
     const s = x > 0 ? 0 : 1;
-    return [((Math.atan2(z - fore[s][2], y - (fore[s][1] - (Math.abs(x) - Math.abs(fore[s][0])) * 0.95)) / (Math.PI * 2)) + 0.5) * 0.48, Math.abs(x) / 1.7];
+    return [((Math.atan2(z - fore[s][2], y - (fore[s][1] - (Math.abs(x) - Math.abs(fore[s][0])) * 0.95)) / (Math.PI * 2)) + 0.5) * 0.48, (Math.abs(x) - shoulder) / 1.7 + 0.1];
   };
   const [tris, extra] = [[], []];
   for (let i = 0; i < m.tris.length; i += 3) {
     const t = [m.tris[i], m.tris[i + 1], m.tris[i + 2]];
-    const arm = t.reduce((s, v) => s + inArm[v], 0) > 1.5;
+    const beyond = t.reduce((s, v) => s + Math.abs(m.pos[v * 3]), 0) / 3 - shoulder;
+    const arm = t.reduce((s, v) => s + inArm[v], 0) > 0.6 && beyond > -0.02;
     const uvs = t.map((v) => chart(v, arm));
     const [span, turn] = arm ? [0.24, 0.48] : [0.48, 0.96];
     const wraps = Math.max(...uvs.map((u) => u[0])) - Math.min(...uvs.map((u) => u[0])) > span;
@@ -162,7 +165,7 @@ export function coat(body, layer, hooded) {
   const lining = new Map();
   const nrms = Float32Array.from(out.nrm);
   const turned = levels(out.pos, nrms, extra, [400, 110, 30, 0]);
-  out.lods = levels(out.pos, nrms, tris, [2600, 1000, 330, 130]).map((plain, l) => {
+  out.lods = levels(out.pos, nrms, tris, [4200, 1000, 330, 130]).map((plain, l) => {
     const list = [...plain, ...turned[l]];
     const both = list.slice();
     for (let i = 0; i < list.length; i += 3) {
@@ -240,7 +243,7 @@ export function covered(body) {
     const s = x > 0 ? 'L' : 'R';
     const [h, f] = [joint(body, `${s}_Hand`), joint(body, `${s}_Forearm`)];
     const l = Math.hypot(h[0] - f[0], h[1] - f[1], h[2] - f[2]);
-    return ([x, y, z].reduce((sum, c, k) => sum + (h[k] - c) * (h[k] - f[k]), 0) / l > 0.06) ? 1 : 0;
+    return ([x, y, z].reduce((sum, c, k) => sum + (h[k] - c) * (h[k] - f[k]), 0) / l > 0.045) ? 1 : 0;
   });
 }
 
