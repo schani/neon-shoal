@@ -398,7 +398,6 @@ export class CityScene {
     if (this.engine.busy) return;
     this.advanceClock(dt);
     this.moveCamera(dt);
-    this.architecture.update(this.engine.camera);
     this.slow = Math.max(0, this.slow - dt);
     const world = dt * (this.slow > 0 ? lerp(1, 0.04, clamp01(this.slow * 9)) : 1);
     this.formationView.update(world);
@@ -443,9 +442,9 @@ export class CityScene {
     const { pose } = director;
     const { lens } = this.engine.pipeline;
     const black = Math.max(this.fade, this.cameraMode === 'walk' ? walk.fade : 0);
-    // On foot the focus puller follows whoever is in front of us.
+    // On foot the focus puller holds the street.
     lens.focus = this.cameraMode === 'walk' ? 0 : pose.focus;
-    lens.aperture = this.cameraMode === 'walk' ? 1.8 : pose.blur > 0.02 ? 5 / pose.blur : 0;
+    lens.aperture = this.cameraMode === 'walk' ? 4.5 : pose.blur > 0.02 ? 5 / pose.blur : 0;
     lens.exposure = 0;
     const onFoot = G.street.value * (this.photo ? 0 : 1);
     lens.motionBlur = this.stillCamera ? 0 : 0.4 * onFoot;

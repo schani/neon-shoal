@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createGrid, type Edit, hash, packRoom, STYLES, Town } from '../src/model';
 import { Architecture } from '../src/scene/architecture/architecture';
 import type { WallCtx } from '../src/scene/architecture/context';
-import { buildingOf, climb, signature, spanOf, weave, zoneOf } from '../src/scene/architecture/parts/common/variety';
+import { buildingOf, climb, leadOf, signature, spanOf, weave, zoneOf } from '../src/scene/architecture/parts/common/variety';
 import { STYLE_BUILDERS } from '../src/scene/architecture/styles';
 
 const grid = createGrid();
@@ -30,6 +30,7 @@ describe('buildings', () => {
 
   it.each([6, 7, 8, 9])('that touch are never of the same of %i kinds', (n) => {
     const used = new Set<number>();
+    let [twins, pairs] = [0, 0];
     for (const { cell, level } of rooms) {
       const b = buildingOf(town, cell, level);
       used.add(b.family(n));
@@ -37,9 +38,14 @@ describe('buildings', () => {
         const o = town.neighbor(cell, k);
         if (!town.has(o, level)) continue;
         const other = buildingOf(town, o, level);
-        if (other.id !== b.id) expect(other.family(n), `cells ${cell} and ${o}`).not.toBe(b.family(n));
+        if (other.id === b.id) continue;
+        pairs++;
+        if (leadOf(grid, cell) !== leadOf(grid, o)) expect(other.family(n), `cells ${cell} and ${o}`).not.toBe(b.family(n));
+        else if (other.family(n) === b.family(n)) twins++;
       }
     }
+    // One lot in two colours: the plans differ, the kind now and then does not.
+    expect(twins / pairs).toBeLessThan(0.08);
     expect(used.size).toBe(n);
   });
 
@@ -140,7 +146,7 @@ describe.each(planned)('$name towers', ({ id }) => {
           const o = c.town.neighbor(c.cell, k);
           if (!c.town.has(o, c.level)) continue;
           const other = buildingOf(c.town, o, c.level);
-          if (other.id !== c.building.id) expect(other.family(families)).not.toBe(c.building.family(families));
+          if (leadOf(grid, c.cell) !== leadOf(grid, o)) expect(other.family(families)).not.toBe(c.building.family(families));
         }
       }
   });

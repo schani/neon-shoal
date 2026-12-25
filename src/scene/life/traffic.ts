@@ -211,7 +211,7 @@ export class Traffic {
       const flying = c.phase === 'parked' ? 0 : 1;
       const idle = Math.sin(G.time.value * 1.1 + craft.seed * 40);
       attitude(craft.matrix, c.x, c.y + idle * 0.07 * flying * (1 - c.type.heavy * 0.6), c.z, c.yaw, c.pitch.value + idle * 0.006 * flying, c.roll.value + Math.sin(G.time.value * 0.83 + craft.seed * 70) * 0.012 * flying);
-      const height = c.pad ? c.y - c.pad.y : 99;
+      const height = c.pad && Math.hypot(c.x - c.pad.x, c.z - c.pad.z) < 3 ? Math.max(0, c.y - c.pad.y) : 99;
       if (height < 9) contact.add(c.pad!.x, c.pad!.y, c.pad!.z, c.yaw, 1.7, 2.8, 0.55 * (1 - height / 9));
     }
   }
