@@ -1,9 +1,11 @@
 /** Metres within which nobody has a double, and within which only a pair is dressed alike. */
-const DOUBLE = 40;
-const ALIKE = 26;
+const DOUBLE = 30;
+const ALIKE = 20;
 const PAIR = 2;
 /** Closer together than this not even a pair is. */
 const BESIDE = 12;
+/** Nor do two of one body stand together in view, whatever they wear. */
+const TOGETHER = 5;
 /** The same for those in view together. */
 const VIEW = [56, 44] as const;
 const BUCKETS = 4096;
@@ -46,17 +48,33 @@ class Kin {
   }
 }
 
+/** Numbers for the face with its clothes, for the outline of the clothes, for what catches the eye, and for the body; 0 for none. Whoever shares one looks the same. */
+export interface Keys {
+  face: number;
+  shape: number;
+  mark: number;
+  body: number;
+  /** Of what they wear above: 0 dark to 2 light, and 3 for each hue. */
+  tone: number;
+}
+
+/** Colours one takes for the same at a glance. */
+export const akin = (a: number, b: number): boolean => a === b || (a % 3 === 0 && b % 3 === 0) || (Math.floor(a / 3) === Math.floor(b / 3) && Math.abs(a - b) < 2);
+
 /** Who stands near whom, so that nobody meets their double. */
 export class Lookalikes {
   /** Face with what they wear; the outline of what they wear; what catches the eye, once in a street. */
   private readonly faces: Kin;
   private readonly shapes: Kin;
   private readonly marks: Kin;
+  private readonly bodies: Kin;
+  readonly tone: Uint8Array;
   private readonly x: Float32Array;
   private readonly z: Float32Array;
 
   constructor(people: number) {
-    [this.faces, this.shapes, this.marks] = [new Kin(people), new Kin(people), new Kin(people)];
+    [this.faces, this.shapes, this.marks, this.bodies] = [new Kin(people), new Kin(people), new Kin(people), new Kin(people)];
+    this.tone = new Uint8Array(people);
     [this.x, this.z] = [new Float32Array(people).fill(Infinity), new Float32Array(people)];
   }
 
@@ -72,6 +90,10 @@ export class Lookalikes {
     return this.marks.of;
   }
 
+  get body(): Int32Array {
+    return this.bodies.of;
+  }
+
   /** Nobody is anywhere. */
   clear(): void {
     this.x.fill(Infinity);
@@ -83,21 +105,27 @@ export class Lookalikes {
   }
 
   /** Notes what somebody looks like. */
-  know(who: number, { face, shape, mark }: { face: number; shape: number; mark: number }): void {
+  know(who: number, { face, shape, mark, body, tone }: Keys): void {
     this.faces.set(who, face);
     this.shapes.set(who, shape);
     this.marks.set(who, mark);
+    this.bodies.set(who, body);
+    this.tone[who] = tone;
   }
 
-  /** How ill `who` fits in at a place: doubles count most, then what is seen once, then those dressed alike side by side or beyond a pair. `seen`: also among those in view, further away. */
+  /** How ill `who` fits in at a place: doubles count most, then one body twice in a group, then what is seen once, then those dressed alike side by side or beyond a pair. `seen`: also among those in view, further away. */
   clash(who: number, x: number, z: number, seen?: Uint8Array): number {
-    const { faces, shapes, marks } = this;
+    const { faces, shapes, marks, bodies, tone } = this;
     // Whoever is not among the walkers counts as in view.
     const shown = (j: number): boolean => !!seen && !(seen[j]! < 2);
-    const far = (j: number): number => (j === who ? Infinity : Math.hypot(this.x[j]! - x, this.z[j]! - z));
+    const far = (j: number): number => (j === who ? Infinity : Math.sqrt((this.x[j]! - x) ** 2 + (this.z[j]! - z) ** 2));
     const [face, shape, mark] = [faces.of[who]!, shapes.of[who]!, marks.of[who]!];
     let ill = 0;
-    if (face) for (let j = faces.after(face); j >= 0; j = faces.after(face, j)) if (far(j) < (shown(j) ? VIEW[0] : DOUBLE)) ill += 8;
+    if (face) for (let j = faces.after(face); j >= 0; j = faces.after(face, j)) if (far(j) < (shown(j) ? VIEW[0] : DOUBLE)) ill += 20;
+    const body = bodies.of[who]!;
+    for (let j = body ? bodies.after(body) : -1; j >= 0; j = bodies.after(body, j)) {
+      if (far(j) < (akin(tone[who]!, tone[j]!) ? BESIDE : seen ? TOGETHER : 0)) ill += 6;
+    }
     if (mark) for (let j = marks.after(mark); j >= 0; j = marks.after(mark, j)) if (far(j) < (shown(j) ? VIEW[1] : ALIKE)) ill += 3;
     let alike = 1 - PAIR;
     if (shape)
