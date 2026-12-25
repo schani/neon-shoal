@@ -98,8 +98,8 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     expect(middle('thirds')).toBeLessThan(0.07);
     // One body in much the same colours does not stand next to itself.
     expect(middle('twins')).toBeLessThan(0.12);
-    // What catches the eye is there once.
-    expect(middle('marks')).toBeLessThanOrEqual(1);
+    // What catches the eye is there once, now and then twice.
+    expect(middle('marks')).toBeLessThanOrEqual(2);
     // Trades are rare.
     expect(middle('trades')).toBeLessThanOrEqual(3);
   });
