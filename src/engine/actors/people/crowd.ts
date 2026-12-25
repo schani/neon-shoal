@@ -131,19 +131,20 @@ class Batch {
   }
 
   /** Lays the lists out from `cursor`; returns where they end. */
-  end(cast: Uint32Array, args: Uint32Array, cursor: number): number {
+  end(cast: Uint32Array, args: IndirectStorageBufferAttribute, cursor: number): number {
     const offsets: number[] = [];
     this.triangles = 0;
     for (const i of this.used) {
       const b = this.buckets[i]!;
       const slot = this.at + offsets.length;
       const [first, count] = this.ranges.all[i]!;
-      args.set([count, b.length, first, 0, cursor], slot * 5);
+      args.array.set([count, b.length, first, 0, cursor], slot * 5);
       this.triangles += (count / 3) * b.length;
       offsets.push(slot * 20);
       for (const p of b) cast[cursor++] = p;
     }
     this.geometry.indirectOffset = offsets;
+    if (offsets.length) args.addUpdateRange(this.at * 5, offsets.length * 5);
     return cursor;
   }
 }
@@ -451,7 +452,8 @@ export class Crowd {
     this.poser!.update(this.posed, this.poses, this.high);
     this.stamp.value = G.frame.value + 1;
     const all = Object.values(batches);
-    const count = all.reduce((cursor, b) => b.end(this.cast.array as Uint32Array, this.args.array as Uint32Array, cursor), 0);
+    this.args.clearUpdateRanges();
+    const count = all.reduce((cursor, b) => b.end(this.cast.array as Uint32Array, this.args, cursor), 0);
     this.cast.clearUpdateRanges();
     this.cast.addUpdateRange(0, count);
     this.cast.needsUpdate = true;
