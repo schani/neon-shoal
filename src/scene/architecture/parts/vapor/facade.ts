@@ -3,7 +3,7 @@ import { levelBase, levelTop } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
 import { FLUORESCENT, downlight, shade, tubeLight, TUNGSTEN } from '../common';
 import { body, chrome, isVapor, lit, type Look, steel, trim } from './look';
-import { capEnd, cornerLid, cut, nextAlong, nose, type Opening, openWall, type Path, plate, ROUND, sheetAlong, stand, sweep } from './outline';
+import { capEnd, cornerLid, cut, nose, type Opening, openWall, type Path, plate, ROUND, sheetAlong, stand, sweep } from './outline';
 
 type Kind = 'sash' | 'round' | 'bath' | 'blocks' | 'bricked' | 'boarded' | 'doors' | 'door';
 export interface Unit {
@@ -92,17 +92,17 @@ function sill(w: MeshWriter, k: Look, q: Path, y: number): void {
 }
 
 /** Concrete eyebrow with a drip along its lip. */
-export function eyebrow(w: MeshWriter, k: Look, q: Path, y: number, reach: number, ends: readonly [boolean, boolean] = [true, true]): void {
+export function eyebrow(w: MeshWriter, k: Look, q: Path, y: number, reach: number): void {
   const profile = [y, 0, y, reach - 0.07, y - 0.022, reach - 0.05, y - 0.022, reach - 0.012, y - 0.01, reach, y + 0.07, reach, y + 0.085, reach - 0.015, y + 0.14, 0];
   trim(w.stream('core'), k);
   sweep(w, q, profile);
-  if (ends[0]) capEnd(w, q, [y, 0, y, reach, y + 0.08, reach, y + 0.14, 0], 0);
-  if (ends[1]) capEnd(w, q, [y, 0, y, reach, y + 0.08, reach, y + 0.14, 0], 1);
+  for (const end of [0, 1] as const) capEnd(w, q, [y, 0, y, reach, y + 0.08, reach, y + 0.14, 0], end);
 }
 
 /** Round window of real glass in a cast ring; the wall has a square hole behind it. */
 function porthole(w: MeshWriter, k: Look, x: number, y: number, r: number, seed: number): void {
-  const n = 14;
+  // A multiple of eight, so that the corners of the square hole fall on points.
+  const n = 16;
   const point = (i: number, s: number, z: number): [number, number, number] => [x + Math.cos((i / n) * 6.2832) * r * s, y + Math.sin((i / n) * 6.2832) * r * s, z];
   body(w.stream('core'), k);
   // Wall between the square hole and the ring.
@@ -272,7 +272,7 @@ export function storey(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
   openWall(w, p, h, units.map((o): Opening => ({ ...o, deep: DEEP, fill: (q) => fill(w, c, k, q, o) })));
 
   const long = k.scheme === 'ribbon' && units.some((o) => o.kind === 'sash');
-  if (long) eyebrow(w, k, p, BROW, REACH, [!isVapor(c, nextAlong(c, e, false)), !isVapor(c, nextAlong(c, e, true))]);
+  if (long) eyebrow(w, k, p, BROW, REACH);
   else {
     for (const [i, o] of units.entries()) {
       if (!o.brow) continue;

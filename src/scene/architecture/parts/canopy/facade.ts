@@ -34,7 +34,8 @@ function bays(c: WallCtx, k: Look): Bay[] {
   const n = Math.max(1, Math.round(c.w / 3.1));
   const step = c.w / n;
   const out: Bay[] = [];
-  const open = c.opposite > 5 && !c.wall.walkOut && c.level > 1 && !trellised(c, k);
+  const strung = trellised(c, k);
+  const open = c.opposite > 5 && !c.wall.walkOut && c.level > 1;
   const middle = Math.floor(n / 2);
   const [near, far] = clearSpan(c, REACH);
   for (let i = 0; i < n; i++) {
@@ -43,7 +44,7 @@ function bays(c: WallCtx, k: Look): Bay[] {
     let kind: Kind;
     if (c.door && i === middle) kind = 'door';
     else if (c.level === 1) kind = s < 0.34 ? 'grow' : s < 0.6 ? 'window' : s < 0.74 ? 'shutter' : 'blind';
-    else if (open && x0 > near - 0.15 && x1 < far + 0.15 && s < 0.36 + 0.2 * k.grown) kind = s < 0.13 ? 'glazed' : 'balcony';
+    else if (open && x0 > near - 0.15 && x1 < far + 0.15 && s < (strung ? 0.18 : 0.36 + 0.2 * k.grown)) kind = strung || s < 0.13 ? 'glazed' : 'balcony';
     else kind = s < 0.62 ? 'window' : s < 0.8 ? 'grow' : 'blind';
     if (c.rise > 0.3 && kind !== 'door') kind = 'blind';
     out.push({ kind, x0, x1, i });
@@ -84,7 +85,7 @@ export function storey(w: MeshWriter, c: WallCtx, k: Look): void {
     const hole = holes.find((o) => o.x0 >= b.x0 - 0.01 && o.x1 <= b.x1 + 0.01);
     fillBay(w, c, k, b, hole);
   }
-  if (trellised(c, k)) trellis(w, c, k, holes);
+  if (trellised(c, k)) trellis(w, c, holes, list);
   growth(w, c, k, list);
   const drain = c.frnd(e, 1) < 0.5 ? 0.12 : c.w - 0.12;
   if (c.grounded && c.w > 2.6) {
@@ -125,7 +126,7 @@ function fillBay(w: MeshWriter, c: WallCtx, k: Look, b: Bay, o: Hole | undefined
   const e = c.wall.edge;
   const r = (n: number) => c.rnd(100 + e * 200 + b.i * 40 + n);
   const f = (n: number) => c.frnd(e, 100 + b.i * 20 + n);
-  const lamp = f(1) < 0.3 ? (f(2) < 0.75 ? GROW : PLAIN) : null;
+  const lamp = f(1) < (b.kind === 'glazed' ? 0.42 : 0.3) ? (f(2) < 0.75 ? GROW : PLAIN) : null;
   if (!o) {
     if (b.x1 - b.x0 > 1) {
       w.decal(r(1) < 0.5 ? 'crack' : 'patch', b.x0 + 0.1, 0.6 + r(2), b.x0 + 1.1, 1.8 + r(2), 0, { seed: r(3), tint: shade(k.infillColor, -0.1) });
@@ -276,7 +277,7 @@ function door(w: MeshWriter, c: WallCtx, k: Look, o: Hole, r: (n: number) => num
 }
 
 /** Steel cables on stand-offs and what has climbed them. */
-function trellis(w: MeshWriter, c: WallCtx, k: Look, holes: readonly Hole[]): void {
+function trellis(w: MeshWriter, c: WallCtx, holes: readonly Hole[], list: readonly Bay[]): void {
   const e = c.wall.edge;
   const z = LEDGE + 0.07;
   const top = c.h * (c.above ? 1 : 0.86);
@@ -284,11 +285,14 @@ function trellis(w: MeshWriter, c: WallCtx, k: Look, holes: readonly Hole[]): vo
   w.stream('detail').surface(Mat.galvanised, 0x85847b, { wear: 0.9 });
   for (let i = 0; i <= n; i++) {
     const x = 0.25 + ((c.w - 0.5) * i) / n;
-    w.tube([[x, 0, z], [x, top, z]], 0.006, 3);
+    const over = holes.find((o) => o.y0 === 0 && x > o.x0 - 0.1 && x < o.x1 + 0.1);
+    w.tube([[x, over ? over.y1 + 0.7 : 0, z], [x, top, z]], 0.006, 3);
     if (i % 2 === 0) w.tube([[x, c.h - SLAB / 2, LEDGE], [x, c.h - SLAB / 2, z + 0.01]], 0.012, 4);
   }
   const low = c.level === 1 ? 0.1 : -0.3;
-  climbers(w, 0.1, low, c.w - 0.1, top + 0.1, z - 0.04, c.rnd(66 + e), c.frnd(e, 9), holes.map((o) => (o.y0 < 0.1 ? { ...o, y1: o.y1 + 0.5 } : o)));
+  const clear = holes.map((o) => (o.y0 < 0.1 ? { x0: o.x0 - 0.35, x1: o.x1 + 0.35, y0: 0, y1: o.y1 + 0.5 } : o));
+  for (const b of list) if (b.kind === 'glazed') clear.push({ x0: b.x0, x1: b.x1, y0: 0, y1: c.h - SLAB });
+  climbers(w, 0.1, low, c.w - 0.1, top + 0.1, z - 0.04, c.rnd(66 + e), c.frnd(e, 9), clear);
 }
 
 /** Irrigation line, creepers down the drain, curtains from the slab, and beds at the foot of the wall. */

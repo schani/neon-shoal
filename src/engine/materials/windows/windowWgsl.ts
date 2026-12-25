@@ -220,7 +220,7 @@ fn glassBlock(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, pa
 fn glasshouse(f: Frag, e: Env, panes: texture_2d_array<f32>, panesS: sampler) -> Surf {
   let fw = max(vec2f(length(vec2f(f.dx.x, f.dy.x)), length(vec2f(f.dx.y, f.dy.y))), vec2f(1e-4)); let px = sqrt(fw.x * fw.y); let size = vec2f(0.62, 1.15); let sheet = floor(f.uv / size); let p = fract(f.uv / size) * size; let k = cHash2(sheet + f.part * 91.0);
   let bars = glazingBars(p, size, 1.0, 0.0, 0.02, 0.02, fw); var film = paneFilm(panes, panesS, f.uv + k * 5.0, bars.edge, px, 0.9 + 0.8 * f.wear, e.wet, e.time); let slant = vec2f(-dot(f.V, f.T), -dot(f.V, f.B)) / max(dot(f.V, f.N), 0.25);
-  let mist = 0.35 + 0.65 * noiseSlope(f.uv * vec2f(0.9, 0.6)).x; let high = smoothstep(0.0, 2.6, aboveFloor(f.P.y)); var c = f.tint * (0.25 + 0.9 * high * high) * mist; var front = vec3f(0.02);
+  let mist = 0.35 + 0.65 * noiseSlope(f.uv * vec2f(0.9, 0.6)).x; let high = smoothstep(0.0, 2.6, aboveFloor(f.P.y)); var c = f.tint * (0.25 + 0.9 * high * high) * mist; var front = vec3f(0.02) + vec3f(0.15, 0.17, 0.145) * mist;
   for (var i = 2; i >= 0; i--) {
     let z = f32(i); let q = f.uv + slant * (0.12 + 0.5 * z) + vec2f(z * 0.37, z * 0.21); let cell = floor(q / vec2f(0.85, 0.95)); let g = cHash2(cell + z * 31.0 + floor(f.part * 97.0)); let s = paneCard(panes, panesS, ${paneLayer('plants')}, vec2f(2, 2), floor(g.x * 4.0), fract(q / vec2f(0.85, 0.95)) * 1.1 - 0.05, max(log2(max(px * 540.0, 1e-3)), 0.0) + 0.8 + 1.4 * z);
     let a = s.a * step(0.18, g.y); c = c * (1.0 - a) + s.rgb * step(0.18, g.y) * f.tint * (0.1 + 0.16 * z); front = mix(front, s.rgb * 0.5, a);

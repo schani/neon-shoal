@@ -7,8 +7,8 @@ import { hash } from '../../../../model';
  * to 'detail'; the writer is left on 'detail'.
  */
 
-export const GREENS = [0x63824c, 0x6f864c, 0x567a50, 0x7a8450, 0x4d7052, 0x688256] as const;
-export const BLOOMS = [0xc9608a, 0xd9a25c, 0xddd2d8, 0xa583bd, 0xc65b4e, 0xb8b9c9] as const;
+export const GREENS = [0x5f8546, 0x6b8846, 0x50794a, 0x768649, 0x47704b, 0x63854c] as const;
+export const BLOOMS = [0xa85c78, 0xb98f5c, 0xb5abae, 0x8a7299, 0xa35a4e, 0x9c9dab] as const;
 const BARK = 0x6a5c50;
 
 const r = (seed: number, k: number): number => hash(Math.round(seed * 8191) | 0, k, 41);
@@ -328,7 +328,7 @@ export function pot(w: MeshWriter, x: number, y: number, z: number, size = 1, co
 }
 
 /** Mixed growth along x0..x1 on a ledge at height y, depth z: thick in some places, bare in others. About 30 triangles per metre. */
-export function hedgeRow(w: MeshWriter, x0: number, x1: number, y: number, z: number, seed: number, size = 1, bloom = 0.08): void {
+export function hedgeRow(w: MeshWriter, x0: number, x1: number, y: number, z: number, seed: number, size = 1, bloom = 0.035): void {
   const n = Math.max(1, Math.round((x1 - x0) / (0.42 * size)));
   for (let i = 0; i < n; i++) {
     const thick = 0.5 + 0.5 * Math.sin(seed * 11 + i * 0.9);

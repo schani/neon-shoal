@@ -327,24 +327,6 @@ export function roundedFoot(c: RoomCtx, round: number): number[] {
   return out;
 }
 
-/** The outline of `level` carries on past corner k of edge `edge` onto this cell (the room's own cell at an own corner). */
-export function nextAlong(c: RoomCtx, edge: number, right: boolean): number {
-  const { town, level } = c;
-  const { quads } = town.grid;
-  const v = quads[c.cell * 4 + (right ? edge : (edge + 1) % 4)]!;
-  let cell = c.cell;
-  let e = right ? (edge + 3) % 4 : (edge + 1) % 4;
-  for (let guard = 0; guard < 12; guard++) {
-    const n = town.neighbor(cell, e);
-    if (!town.has(n, level)) break;
-    cell = n;
-    let k = 0;
-    while (k < 3 && quads[n * 4 + k] !== v) k++;
-    e = right ? (k + 3) % 4 : k;
-  }
-  return cell;
-}
-
 export interface Patch {
   /** World xz of corner k, set back from the outline of the whole group and shared exactly with its neighbours. */
   q: number[];
