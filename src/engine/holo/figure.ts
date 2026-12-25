@@ -56,10 +56,13 @@ export class Figure {
     this.root.visible = false;
     this.shafts = new Shafts(noise, spec, this.presence);
     film ??= loadFilm(renderer);
-    void film.then((f) => {
+    film.then((f) => {
       if (this.gone) return;
       this.film = f;
       this.build(f);
+    }).catch((e: unknown) => {
+      film = null;
+      console.warn(e);
     });
   }
 

@@ -94,6 +94,8 @@ export class Engine {
   readonly stats: EngineStats = { fps: 0, cpuMs: 0, gpuMs: 0, triangles: 0, drawCalls: 0 };
 
   private frames = 0;
+  /** Of the window, in CSS pixels, and device pixels per CSS pixel. */
+  private size: [width: number, height: number, dpr: number] = [1, 1, 1];
   /** The view has jumped since the last frame. */
   private jumped = true;
   private silent = (_: boolean): void => {};
@@ -178,12 +180,15 @@ export class Engine {
   }
 
   setQuality(q: Quality): void {
+    if (q === this.quality) return;
     setTextureDetail(gpuDevice(this.renderer), FEATURES[q].coarser);
     this.sky.fit(FEATURES[q].coarser);
     this.pipeline.setQuality(q);
+    this.resize(...this.size);
   }
 
   resize(width: number, height: number, dpr: number): void {
+    this.size = [width, height, dpr];
     const ratio = this.pipeline.pixelRatio(width, height, dpr);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height, false);
@@ -214,10 +219,11 @@ export class Engine {
     this.jumped = true;
   }
 
-  /** Have the first frame wait for something that is `built` of meshes and then gets pictures until it is `ready`. */
+  /** Have the first frame wait for something that is `built` of meshes and then gets pictures until it is `ready`, or fails to. */
   await({ built, ready }: { built: Promise<unknown>; ready: Promise<unknown> }): void {
-    this.meshes.push(built);
-    this.loading.push(ready);
+    const missing = (e: unknown) => console.warn(e);
+    this.meshes.push(built.catch(missing));
+    this.loading.push(ready.catch(missing));
   }
 
   /**
