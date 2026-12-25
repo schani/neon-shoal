@@ -148,7 +148,7 @@ export class Water {
       const daylight: N = G.sunColor.mul(sunUp).mul(cloudy).mul(1 / Math.PI).toVar();
       const clear: N = smoothstep(15, 0, d.add(tile(noise, P.xz.div(83)).r.sub(0.5).mul(5))).toVar();
       const crest: N = surface.z.max(0).mul(0.3).add(dot(slope, V.xz).mul(-1.4)).clamp(-0.3, 1);
-      const body: N = daylight.add(mix(skyFill, neon, 0.7)).mul(mix(vec3(0.0075, 0.0118, 0.0112), vec3(0.0092, 0.0112, 0.0085), clear)).mul(crest.add(1)).toVar();
+      const body: N = daylight.add(mix(skyFill, neon, 0.7)).mul(mix(vec3(0.0075, 0.0118, 0.0112), vec3(0.0135, 0.0148, 0.0108), clear)).mul(tile(noise, P.xz.div(47).add(0.6)).g.add(0.5)).mul(crest.add(1)).toVar();
 
       // Look through the surface at whatever was drawn below it.
       const ownZ: N = positionView.z.toVar();
@@ -169,8 +169,9 @@ export class Water {
       const path: N = ratio.sub(1).mul(away).min(400).toVar();
       const bed: N = cameraPosition.sub(toEye.mul(ratio)).toVar();
       const drop: N = bed.y.negate().max(0).toVar();
-      const murk: N = mix(vec3(0.165, 0.12, 0.18), vec3(0.42, 0.37, 0.48), clear);
-      const seen: N = exp(murk.mul(path.add(drop.mul(0.5))).negate()).toVar();
+      const murk: N = mix(vec3(0.165, 0.12, 0.18), vec3(0.46, 0.42, 0.52), clear);
+      // Daylight is dimmed on the way down as well; the lamps of the old town are not.
+      const seen: N = exp(murk.mul(path.add(drop.mul(G.night.mul(-0.9).add(1.4)))).negate()).toVar();
 
       // Light focused by the waves dances over the floor and the quay walls.
       const at: N = bed.xz.add(bed.y.mul(0.35)).toVar();
@@ -225,7 +226,7 @@ export class Water {
         }
         city.mulAssign(1 / sum);
       });
-      const mirrored: N = above.mul(city.a.oneMinus()).mul(fresnel).add(city.rgb.min(40).mul(fresnel.mul(G.night.mul(0.7).add(1.15)).add(G.night.mul(0.03)))).toVar();
+      const mirrored: N = above.mul(city.a.oneMinus()).mul(fresnel).add(city.rgb.min(40).mul(fresnel.mul(G.night.mul(0.7).add(1.15)).add(G.night.mul(0.008).add(0.022)))).toVar();
 
       // A film of oil here and there by the quays, thin enough to split the light into colours.
       const slick: N = smoothstep(0.65, 0.78, tile(noise, P.xz.div(67).add(slope.mul(0.02)).add(SKY.drift.mul(0.0004))).g).mul(smoothstep(34, 6, d)).mul(SKY.swell.mul(-2).add(1).max(0)).toVar();
@@ -234,7 +235,7 @@ export class Water {
 
       const gap: N = path.mul(flat).add(drop.mul(0.4)).toVar();
       const foam: N = foamOn(noise, P.xz, slope, surface.z, ripple, d, gap, pixel).toVar();
-      const foamLight: N = daylight.add(mix(skyFill, neon, 0.7)).mul(dot(slope, V.xz).mul(-0.9).add(0.8).clamp(0.4, 1.2));
+      const foamLight: N = daylight.add(mix(skyFill, neon, 0.7)).mul(dot(slope, V.xz).mul(-0.9).add(0.8).clamp(0.4, 1.2)).mul(SKY.swell.mul(0.5).add(0.5));
 
       // The picture below already carries the air in front of it; everything the surface adds still needs its share.
       const haze: N = this.fog.transparent(vec3(0), P).toVar();
