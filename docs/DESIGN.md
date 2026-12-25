@@ -27,7 +27,7 @@ The problem players get better at is **predicting what a shape will turn into, a
 
 ### The first minutes
 
-Blue hour, fine rain, the megacity across the bay, a low camera that sways slowly. The first click raises a quay with a lamp and a mooring, the second a house with a lit door, a sign and a smoking stovepipe; its resident comes by boat, under an umbrella, and walks in. A small town is *homely* (`model/size.ts`): most windows lit, a lamp on every corner, fading to the dark majority of a big city by 200 rooms. The camera stays as close as the town is small.
+Blue hour, fine rain, the megacity across the bay, a low camera that sways slowly. The first click raises a quay with a lamp and a mooring, the second a house with a lit door, a sign and a smoking stovepipe; its resident comes by boat, under an umbrella, walks in, and spends the evening in sight: at the stall, on a chair, in the doorway, smoking by the water. A small town is *homely* (`model/size.ts`): most windows lit, a lamp on every corner, fading to the dark majority of a big city by 200 rooms. The camera stays as close as the town is small.
 
 ### Formations
 
@@ -64,7 +64,7 @@ Per room and deck, 0..10 (`model/fields.ts`).
 
 ### Residents
 
-About thirty people with a trade, a voice and 1–4 conditions on a home (field thresholds, formations nearby, height, style). Up to three wish at a time. When any room fits, they move in, become a person you can meet on foot, and keep needing what they asked for. Break it and they turn *restless*: their window flickers and they say why. They never leave. Contented residents set the tier: Drift 0, Shoal 3, Sprawl 8, Arcology 15, Legend 24.
+About thirty people with a trade, a voice and 1–4 conditions on a home (field thresholds, formations nearby, height, style). Each is played by one avatar (`Character.body`); the photograph on the card is taken of it in the game (`tools/assets/ui/stills.mjs`). Up to three wish at a time. When any room fits, they move in, become a person you can meet on foot, and keep needing what they asked for. Break it and they turn *restless*: their window flickers and they say why. They never leave. Contented residents set the tier: Drift 0, Shoal 3, Sprawl 8, Arcology 15, Legend 24.
 
 ## Look
 

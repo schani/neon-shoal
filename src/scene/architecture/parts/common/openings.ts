@@ -1,5 +1,6 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { Hole } from './facade';
+import { downlight } from './lamps';
 
 /** Paint on window frames: raw and bronze aluminium, green and brown enamel, yellowed white. */
 export const FRAMES = [0x7d827f, 0x4a3d31, 0x3f5a4c, 0x99948a, 0x5b6468, 0x2d2f30] as const;
@@ -113,4 +114,31 @@ export function roller(w: MeshWriter, h: Hole, gap: number, color: number, seed:
   for (const x of [h.x0, h.x1 - 0.07]) w.box(x, 0, z - 0.02, x + 0.07, h.y1 - 0.26, z + 0.05, 'ktb');
   w.box(h.x0 + 0.07, gap, z - 0.02, h.x1 - 0.07, gap + 0.07, z + 0.03, 'klr');
   if (gap > 0.3) w.surface(Mat.shutter, color, { wear: 0.8 }).quad([h.x1, gap, z - 0.012], [h.x0, gap, z - 0.012], [h.x0, h.y1 - 0.24, z - 0.012], [h.x1, h.y1 - 0.24, z - 0.012]);
+}
+
+/** Lamp over a door, at (x, y) on the wall plane z, as somebody found one: no two doors of a street have the same. */
+export function doorLamp(w: MeshWriter, x: number, y: number, z: number, r: number, color: number, candela: number): void {
+  const kind = Math.floor(r * 6);
+  const bare = (glow = 0.55) => w.stream('core').surface(Mat.neon, color, { glow });
+  let [out, drop] = [0.16, 0.12];
+  if (kind < 3) w.prop((['wall_lamp_bulkhead', 'wall_lamp_caged', 'wall_lamp_shade'] as const)[kind]!, x, y, z, { glow: 1, seed: r * 7 % 1, wear: 0.7 });
+  else if (kind === 3) {
+    // Glass globe on a bent pipe.
+    out = 0.24;
+    w.stream('detail').surface(Mat.darkMetal, 0x26282a, { wear: 0.7 }).box(x - 0.05, y - 0.02, z, x + 0.05, y + 0.12, z + 0.02, 'k').tube([[x, y + 0.05, z], [x, y + 0.1, z + 0.12], [x, y + 0.03, z + out]], 0.013, 5);
+    bare(0.45).cylinder(x, y - 0.13, z + out, y - 0.05, 0.045, 0.075, 9, 'both').cylinder(x, y - 0.05, z + out, y + 0.03, 0.075, 0.04, 9, 'top');
+    drop = 0.2;
+  } else if (kind === 4) {
+    // Tube standing beside a painted batten.
+    w.stream('detail').surface(Mat.metal, 0xa9a79c, { wear: 0.8 }).box(x - 0.34, y - 0.025, z, x + 0.34, y + 0.025, z + 0.045, 'k');
+    bare().tube([[x - 0.29, y, z + 0.065], [x + 0.29, y, z + 0.065]], 0.014, 6);
+  } else {
+    // Bulb under an enamel plate.
+    out = 0.3;
+    w.stream('detail').surface(Mat.rust, 0xffffff, { wear: 0.7 }).tube([[x, y + 0.02, z], [x, y + 0.16, z + 0.12], [x, y + 0.16, z + out]], 0.012, 4);
+    w.surface(Mat.chippedPaint, r * 91 % 1 < 0.5 ? 0x3f5a50 : 0xb8b2a0, { wear: 0.7 }).cylinder(x, y + 0.06, z + out, y + 0.12, 0.15, 0.05, 10, 'none').cylinder(x, y + 0.055, z + out, y + 0.06, 0.15, 0.15, 10, 'both');
+    bare(0.7).cylinder(x, y - 0.02, z + out, y + 0.055, 0.032, 0.02, 7, 'both');
+    drop = 0.05;
+  }
+  downlight(w, x, y - drop, z + out, color, candela, 1.25, { shadow: 0.45, range: 5.5 });
 }
