@@ -4,8 +4,8 @@ import type { RoofCtx, RoomCtx } from '../../context';
 import { centreFrame, edgeOut, parapet, shack, shrunk, ventPipe } from '../common';
 import { bed } from './facade';
 import { glazing } from './glass';
-import { concrete, GROW, type Look, lookFor, PLAIN, rust } from './look';
-import { fern, hedgeRow, tree, vineCurtain } from './plants';
+import { concrete, drumTint, GROW, type Look, lookFor, PLAIN, rust } from './look';
+import { fern, hedgeRow, overgrow, tree, vineCurtain } from './plants';
 
 type Use = 'glass' | 'grove' | 'beds' | 'plant';
 const PARAPET = 0.85;
@@ -13,7 +13,7 @@ const PARAPET = 0.85;
 /** What a roof is for, by neighbourhood. */
 function roofUse(c: RoomCtx): Use {
   const t = hash(Math.round(c.cx / 12), Math.round(c.cz / 12), c.level, 47);
-  return t < 0.3 ? 'glass' : t < 0.56 ? 'grove' : t < 0.84 ? 'beds' : 'plant';
+  return t < 0.3 ? 'glass' : t < 0.62 ? 'grove' : t < 0.86 ? 'beds' : 'plant';
 }
 
 export function rooftop(w: MeshWriter, c: RoofCtx): void {
@@ -37,6 +37,7 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
     const s = c.rnd(30 + i);
     w.groundDecal(i ? 'moss' : 'puddle', -m + s * m, -n + s * n * 0.6, -m + s * m + 1.4 + s, -n + s * n * 0.6 + 1.2 + s, 0.01, { seed: s });
   }
+  if (use !== 'plant') overgrow(w, -m, -n, m, n, 0, c.rnd(34));
   if (use === 'glass' && n > 1.35) glasshouse(w, c, k, m, n);
   else if (use === 'grove') grove(w, c, k, m, n);
   else if (use === 'plant') plant(w, c, k, m, n);
@@ -118,7 +119,7 @@ function glasshouse(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number):
   }
   rust(w.stream('detail')).box(-a - 0.04, eave - 0.05, -b - 0.05, a + 0.04, eave + 0.04, b + 0.05, 'tb');
   if (lamp !== null) w.light('point', 0, eave + 0.6, 0, { color: lamp, power: 160, w: 1.2 });
-  if (c.rnd(37) < 0.6) w.prop('barrel_plastic', a + 0.02, 0, b + 0.05, { yaw: s * 9, seed: s });
+  if (c.rnd(37) < 0.6) w.prop('barrel_plastic', a + 0.02, 0, b + 0.05, { yaw: s * 9, seed: s, tint: drumTint(s) });
   w.anchor('steam', 0, top + 0.3, 0, 0.8, 0xdfe6ea);
 }
 
@@ -164,7 +165,7 @@ function beds(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number): void 
     w.stream('detail').surface(Mat.plastic, 0x3b4346, { wear: 0.8 }).tube([[-hx + 0.1, 0.03, z - 0.08], [hx - 0.2, 0.03, z - 0.08]], 0.014, 4);
   }
   const s = c.rnd(56);
-  w.prop(s < 0.5 ? 'barrel_plastic' : 'barrel_steel', hx - 0.3, 0, hz - 0.3, { seed: s, yaw: s * 6, wear: 0.9 }).prop('bucket', hx - 0.8, 0, hz - 0.3, { yaw: s * 5 });
+  w.prop(s < 0.5 ? 'barrel_plastic' : 'barrel_steel', hx - 0.3, 0, hz - 0.3, { seed: s, yaw: s * 6, tint: drumTint(s), wear: 0.9 }).prop('bucket', hx - 0.8, 0, hz - 0.3, { yaw: s * 5 });
 }
 
 function hoops(w: MeshWriter, x: number, z: number, long: number, deep: number, y: number): void {
@@ -194,7 +195,7 @@ function plant(w: MeshWriter, c: RoofCtx, k: Look, hx: number, hz: number): void
   }
   for (let i = 0; i < 3; i++) {
     const t = c.rnd(90 + i);
-    w.prop(t < 0.5 ? 'barrel_plastic' : 'barrel_rusty', hx - 0.35 - (i % 2) * 0.62, 0, -hz + 0.4 + i * 0.6, { seed: t, yaw: t * 8, wear: 0.9 });
+    w.prop(t < 0.5 ? 'barrel_plastic' : 'barrel_rusty', hx - 0.35 - (i % 2) * 0.62, 0, -hz + 0.4 + i * 0.6, { seed: t, yaw: t * 8, tint: drumTint(t), wear: 0.9 });
   }
   w.stream('detail').surface(Mat.plastic, 0x55656a, { wear: 0.9 }).tube([[-hx + 1.9, 0.12, -hz + 1], [hx - 0.4, 0.12, -hz + 1], [hx - 0.4, 0.12, hz - 0.1]], 0.03, 6);
   ventPipe(w, 0.4, hz - 0.5, 0.8, 0.11, s < 0.3, 0x7f7c72);

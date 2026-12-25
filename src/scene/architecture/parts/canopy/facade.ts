@@ -2,7 +2,7 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { barsUp, band, cableRun, clearSpan, downlight, FLUORESCENT, type Hole, holedWall, laundry, mixColor, shade, sill, slats, standpipe, TUNGSTEN } from '../common';
 import { glazing } from './glass';
-import { concrete, GROW, infill, type Look, PLAIN, rust } from './look';
+import { concrete, drumTint, GROW, infill, type Look, PLAIN, rust } from './look';
 import { bush, climbers, fern, green, hedgeRow, ivyPatch, vineCurtain } from './plants';
 
 type Kind = 'grow' | 'balcony' | 'glazed' | 'window' | 'blind' | 'shutter' | 'door';
@@ -145,7 +145,7 @@ function fillBay(w: MeshWriter, c: WallCtx, k: Look, b: Bay, o: Hole | undefined
       window_(w, c, k, o, r);
       break;
     case 'balcony':
-      balcony(w, c, k, b, o, r);
+      balcony(w, k, b, o, r);
       break;
     case 'glazed':
       winterGarden(w, c, k, b, o, lamp, r);
@@ -187,7 +187,7 @@ export function trough(w: MeshWriter, x0: number, x1: number, y: number, z: numb
 }
 
 /** Balcony of the old estate turned into a bed: soil bags, barrels, everything that wants light pushed to the front. */
-function balcony(w: MeshWriter, c: WallCtx, k: Look, b: Bay, o: Hole, r: (n: number) => number): void {
+function balcony(w: MeshWriter, k: Look, b: Bay, o: Hole, r: (n: number) => number): void {
   const [x0, x1] = [b.x0 + 0.02, b.x1 - 0.02];
   w.stream('core').surface(Mat.window, 0x6b675c, { seed: r(1), wear: 1 }).rect(o.x0, o.y0, o.x1, o.y1, -0.2, [0, 0, 1, 1]);
   concrete(w, k).box(x0, -0.17, 0, x1, 0.01, REACH, 'k');
@@ -224,7 +224,7 @@ function balcony(w: MeshWriter, c: WallCtx, k: Look, b: Bay, o: Hole, r: (n: num
   bush(w, px, 0.05, 0.45, r(6), 0.9 + 0.7 * r(7));
   fern(w, (px + qx) / 2, 0.35, 0.5, r(8), 1.1);
   w.prop(r(9) < 0.5 ? 'pachira' : 'shrub', px, 0.01, 0.5, { yaw: r(9) * 6, seed: r(6), scale: 0.9 });
-  if (r(14) < 0.45) w.prop('barrel_plastic', qx, 0.01, 0.35, { yaw: r(15) * 6, seed: r(16), wear: 0.9 });
+  if (r(14) < 0.45) w.prop('barrel_plastic', qx, 0.01, 0.35, { yaw: r(15) * 6, seed: r(16), tint: drumTint(r(16)), wear: 0.9 });
   else if (r(14) > 0.8) laundry(w, x0 + 0.2, x1 - 0.2, 2.25, 0.75, (i) => r(20 + (i % 16)), 0.6);
   const s = r(17);
   vineCurtain(w, x0 + (x1 - x0) * s * 0.4, kind === 'panel' ? top : -0.02, REACH + 0.03, (x1 - x0) * (0.35 + 0.4 * lush), 0.7 + 1.4 * lush * r(18), s);
@@ -337,7 +337,7 @@ function footBeds(w: MeshWriter, c: WallCtx, k: Look, list: readonly Bay[]): voi
       const x = b.x0 + (wide - long) * s;
       bed(w, x, 0, 0.14, long, 0.55, 0.42, s, k.grown);
     } else if (s < 0.82) {
-      w.prop('barrel_plastic', b.x0 + 0.4, 0, 0.42, { yaw: s * 9, seed: s, wear: 0.9 }).prop('barrel_rusty', b.x0 + 1.02, 0, 0.4, { yaw: s * 5, seed: s });
+      w.prop('barrel_plastic', b.x0 + 0.4, 0, 0.42, { yaw: s * 9, seed: s, tint: drumTint(s), wear: 0.9 }).prop('barrel_rusty', b.x0 + 1.02, 0, 0.4, { yaw: s * 5, seed: s });
       fern(w, b.x0 + 1.6, 0, 0.25, s * 3, 1);
     } else hedgeRow(w, b.x0, b.x1, 0, 0.16, s, 0.8);
   }
