@@ -42,8 +42,8 @@ export function scooter(quick = 1) {
   c.picture(ART.plateB, 'decal', (m) => move(back(m), 0, 0.485, -0.9375), 0.2, 0.06, { last: 1 });
   c.picture(ART.parcel, 'decal', (m) => move(back(m), 0, 0.94, -0.8875), 0.3, 0.2, { last: 2 });
   for (const s of [-1, 1]) c.picture(ART.parcel, 'decal', (m) => move(spin(m, 'y', s * 90), s * 0.2125, 0.94, -0.68), 0.3, 0.2, { last: 2 });
-  c.form('head', move(aim(lathe([[0.066, 0.001], [0, 0.012]], 24), [0, -0.07, 1]), 0, 0.965, 0.468), { last: 3 });
-  c.lamp('head', [0, 0.965, 0.49], [0, -0.12, 1], { r: 0.06 });
+  c.form('head', move(aim(lathe([[0.066, 0.001], [0, 0.012]], 24), [0, -0.07, 1]), 0, 0.965, 0.497), { last: 3 });
+  c.lamp('head', [0, 0.965, 0.519], [0, -0.12, 1], { r: 0.06 });
   c.lamp('tail', [0, 0.68, -0.9], [0, 0, -1], { r: 0.05 });
   return c;
 }
