@@ -47,6 +47,20 @@ export function stoneLantern(s: Stage, x: number, y: number, z: number, scale = 
   w.pop();
 }
 
+/** Hooded lamp on a bent pipe, `high` above its foot and leaning over the water in front of it (+z). */
+export function bankLamp(s: Stage, high = 1.3, reach = 0.7, candela = 300): void {
+  const { w } = s;
+  w.stream('detail').surface(Mat.rust, 0x8d857a, { wear: 0.8 }).tube([[0, -0.12, 0], [0, high * 0.8, 0], [0, high - 0.03, 0.1], [0, high, 0.24], [0, high - 0.02, reach - 0.1], [0, high - 0.12, reach]], 0.017, 7);
+  w.surface(Mat.darkMetal, 0x6a776c, { wear: 0.8 });
+  const y = high - 0.24;
+  lathe(w, 0, y, reach, [[0.15, 0], [0.153, 0.012], [0.055, 0.1], [0.032, 0.14], [0.02, 0.15]], 14);
+  w.surface(Mat.metal, 0xc9c2b0, { glow: 0.12 });
+  lathe(w, 0, y, reach, [[0.05, 0.095], [0.146, 0.004]], 14);
+  w.surface(Mat.neon, TUNGSTEN, { glow: 0.6 });
+  lathe(w, 0, y, reach, [[0.004, 0.012], [0.026, 0.024], [0.032, 0.048], [0.02, 0.08]], 8);
+  w.light('spot', 0, y - 0.02, reach, { color: TUNGSTEN, power: candela, dir: [0, -1, 0.7], angle: 1.25, core: 0.5, w: 0.12, range: 7, shadow: 1 });
+}
+
 /** Freestanding paper wall in a timber frame, x0..x1, lit from behind and brightest at its foot. Front is +z. */
 export function paperWall(s: Stage, x0: number, x1: number, high: number, z = 0): void {
   const { w } = s;

@@ -159,12 +159,8 @@ export class CityScene {
     const changed = this.architecture.flush();
     this.shoreline.update(changed);
     this.formationView.rebuild(this.formations);
-    const vents = [...this.architecture.anchors('steam', 'smoke', 'flame', 'sparks', 'spores'), ...this.formationView.vents()];
-    this.engine.weather.setVents(vents);
-    this.voxelizer.update(changed, [...this.architecture.emitters(), ...this.formationView.emitters()]);
+    this.follow(changed);
     if (this.lensField) this.setLens(this.lensField);
-    this.unsettled ||= 2;
-    this.sound.rebuild(this.formations, vents);
     this.ghost.refresh();
     this.stagger(edits);
     if (edits.length < 200) {
@@ -176,6 +172,15 @@ export class CityScene {
         else this.engine.weather.burst(e.to ? 'dust' : 'shards', x, levelBase(e.level), z, roomSwatch(e.to || e.from).neon);
       }
     }
+  }
+
+  /** Steam, light, sound and people go by what stands. */
+  private follow(changed: Iterable<number>): void {
+    const vents = [...this.architecture.anchors('steam', 'smoke', 'flame', 'sparks', 'spores'), ...this.formationView.vents()];
+    this.engine.weather.setVents(vents);
+    this.voxelizer.update(changed, [...this.architecture.emitters(), ...this.formationView.emitters()]);
+    this.sound.rebuild(this.formations, vents);
+    this.unsettled ||= 2;
   }
 
   /** People find their way around the changed streets. */
@@ -400,7 +405,7 @@ export class CityScene {
     this.moveCamera(dt);
     this.slow = Math.max(0, this.slow - dt);
     const world = dt * (this.slow > 0 ? lerp(1, 0.04, clamp01(this.slow * 9)) : 1);
-    this.formationView.update(world);
+    if (this.formationView.update(world)) this.follow([]);
     if (this.unsettled && --this.unsettled === 0) this.resettle();
     const { walk } = this;
     const visitor = this.cameraMode === 'walk' ? { x: walk.position.x, y: walk.position.y, z: walk.position.z, yaw: walk.yaw, sitting: walk.sitting } : null;

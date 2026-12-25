@@ -82,7 +82,7 @@ export class World {
     this.heat = new Float32Array(town.rooms.length);
     if (around) for (const n of nav.nodes) this.heat[n] = around.fields.glow[n]!;
     for (const f of formations) {
-      const extra = f.kind === 'nightmarket' ? 9 : f.kind === 'arch' || f.kind === 'canyon' ? 4 : f.kind === 'commons' || f.kind === 'courtyard' || f.kind === 'pier' ? 3 : 0;
+      const extra = f.kind === 'nightmarket' ? 9 : f.kind === 'arch' || f.kind === 'canyon' ? 4 : f.kind === 'pier' ? 3 : 0;
       if (extra && f.level >= 0) for (const c of f.cells) this.heat[c * (town.rooms.length / town.grid.cellCount) + f.level]! += extra;
     }
 
