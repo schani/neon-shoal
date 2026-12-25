@@ -399,8 +399,8 @@ export function bakeTextures(body, out, mend) {
         const hue = Math.hypot(c[0] / sc - t0[0] / sm, c[1] / sc - t0[1] / sm, c[2] / sc - t0[2] / sm) * Math.min(1, sc / 0.05);
         cloth = smooth(0.2, 0.08, hue) * smooth(2.1, 1.3, Math.abs(Math.log(sc / sm)));
         const [x, y] = [(i % size) / size, i / size / size];
-        const gone = mend === 'plain' || (Array.isArray(mend) && x > mend[0] && y > mend[1] && x < mend[2] && y < mend[3]);
-        if (gone && r === Region.upper) {
+        const gone = mend === 'plainer' ? r !== Region.shoe : r === Region.upper && (mend === 'plain' || (Array.isArray(mend) && x > mend[0] && y > mend[1] && x < mend[2] && y < mend[3]));
+        if (gone) {
           cloth = smooth(0.09, 0.04, hue) * smooth(0.6, 0.35, Math.abs(Math.log(sc / sm)));
           for (let a = 0; a < 3; a++) px[k + a] = Math.round(px[k + a] * cloth + encode(t0[a]) * (1 - cloth));
           cloth = 1;
