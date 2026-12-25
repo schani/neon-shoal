@@ -1,37 +1,49 @@
-import type { MeshWriter } from '../../../../engine';
-import { DECK_Y } from '../../../../model';
+import { Mat, type MeshWriter } from '../../../../engine';
+import { hash } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
-import { centreFrame, edgeIn, edgeOut, standardQuay, streetDeck } from '../common';
+import { bend, centreFrame, edgeOut, gate, type Paving, standardQuay, streetDeck } from '../common';
 import { dark, grating, lit, lookAt, pipe, SODIUM, steel } from './look';
 import { isTank } from './plant';
 import { brace } from './steelwork';
 
-/** Oily asphalt, with what a works leaves lying at the water. */
+/** Works road: rails let into the concrete, steel plates over open trenches. */
 export function deck(w: MeshWriter, c: DeckCtx): void {
-  streetDeck(w, c);
+  const p = streetDeck(w, c);
   if (c.reserved) return;
-  w.stream('detail');
-  for (let k = 0; k < 4; k++) {
-    if (c.edges[k] !== 'open') continue;
-    const r = c.frnd(k, 101);
-    const l = edgeIn(w, c.foot, k, DECK_Y);
-    if (l < 3 || r > 0.42) continue;
-    const at = l * (0.25 + 0.5 * c.frnd(k, 102));
-    const s = (i: number) => c.frnd(k, 103 + i);
-    if (r < 0.12) {
-      for (let i = 0; i < 4; i++) w.prop(s(i) < 0.4 ? 'barrel_rusty' : 'barrel_steel', at + (i % 3) * 0.66 + s(i + 4) * 0.05, 0, 0.5 + (i === 3 ? 0.62 : 0), { seed: s(i), yaw: s(i) * 6, wear: 0.8 });
-    } else if (r < 0.22) {
-      for (let i = 0; i < 3; i++) w.prop('pallet', at, i * 0.144, 0.62, { yaw: (s(i) - 0.5) * 0.3, seed: s(i) });
-      w.prop('crate_wood_long', at - 0.1, 0.43, 0.6, { yaw: 0.1, seed: s(5), wear: 0.7 });
-    } else if (r < 0.3) w.prop('welding_cart', at, 0, 0.6, { yaw: s(0) - 0.5, seed: s(1) }).prop('gas_bottle', at + 0.75, 0, 0.45, { seed: s(2) });
-    else if (r < 0.36) w.prop('compressor', at, 0, 0.7, { yaw: Math.PI / 2 + s(0) * 0.4, seed: s(1), wear: 0.7 });
-    else w.prop('rubble', at, 0, 0.7, { yaw: s(0) * 6, seed: s(1), scale: 0.6 });
+  tracks(w, c, p);
+  if (c.crnd(106) < 0.16 && !p.plan.paved(c.cx, c.cz)) {
+    const turn = c.crnd(107) * 6.3;
+    const [x, z] = [Math.cos(turn), Math.sin(turn)];
+    for (const s of [-0.76, 0.76]) p.patch(c.cx + x * s, c.cz + z * s, 1.5, 2.4, turn + (c.crnd(108) - 0.5) * 0.08, [Mat.diamondPlate, 0x6b6964, 0.9], 0.022);
   }
+}
+
+/** Narrow-gauge rails that run on from cell to cell. */
+function tracks(w: MeshWriter, c: DeckCtx, p: Paving): void {
+  const { quads } = c.town.grid;
+  const ends = [0, 1, 2, 3].flatMap((k) => {
+    if (p.plan.sides[k] !== 'joined' || p.plan.differs(k)) return [];
+    const [a, b] = [quads[c.cell * 4 + k]!, quads[c.cell * 4 + ((k + 1) & 3)]!];
+    return hash(Math.min(a, b), Math.max(a, b), 830) < 0.45 ? [gate(p, k)] : [];
+  });
+  if (ends.length !== 2) return;
+  const path = bend(ends[0]!, [c.cx, c.cz], ends[1]!, 10);
+  const beside = (d: number) =>
+    path.map(([x, z], i) => {
+      const [a, b] = [path[Math.max(0, i - 1)]!, path[Math.min(path.length - 1, i + 1)]!];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [x + ((b[1] - a[1]) / l) * d, z - ((b[0] - a[0]) / l) * d] as const;
+    });
   w.stream('core');
+  p.ribbon(path, 1.7, [Mat.concreteFloor, 0x595650, 1], 0.01);
+  for (const s of [-0.5, 0.5]) {
+    p.ribbon(beside(s * 0.9), 0.07, [Mat.rubber, 0x0c0c0c, 1], 0.012);
+    p.ribbon(beside(s), 0.065, [Mat.steel, 0x9a9086, 0.6], 0.016);
+  }
 }
 
 export function quay(w: MeshWriter, c: QuayCtx): void {
-  standardQuay(w, c, { wall: 0x55504a, coping: 0x6e6a62, light: SODIUM });
+  standardQuay(w, c, { builds: ['steel', 'steel', 'cast'], wall: 0x6a645c, coping: 0x7a746a });
 }
 
 /** Trussed underside: deep edge trusses, a grated floor, pipes, one lamp. */

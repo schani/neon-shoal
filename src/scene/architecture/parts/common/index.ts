@@ -1,4 +1,5 @@
 export * from './cloth';
+export * from './clutter';
 export * from './colors';
 export * from './deck';
 export * from './facade';

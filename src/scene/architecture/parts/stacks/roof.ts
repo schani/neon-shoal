@@ -1,19 +1,28 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { RoofCtx } from '../../context';
-import { centreFrame, cloth, floorDecal, FLUORESCENT, laundry, mixColor, parapet, shack, shade, SODIUM, stairHead, wire } from '../common';
+import { centreFrame, cloth, edgeOut, FLUORESCENT, laundry, mixColor, parapet, shack, shade, SODIUM, stairHead, wire } from '../common';
 import { family, slabColor } from './family';
 
 /** Another street on top: stair heads, tin shacks, tanks, a wood of aerials, washing. */
 export function stacksRoof(w: MeshWriter, c: RoofCtx): void {
   const f = family(c);
   w.surface(Mat.bitumen, 0x8d8a82, { wear: 0.85 }).slab(c.foot, c.y);
-  parapet(w, c, c.y, { height: 0.72 + 0.25 * (c.hue % 2), thick: 0.16, mat: f.wall.mat, color: shade(f.wall.color, -0.08), cap: slabColor(c) });
+  const height = 0.72 + 0.25 * (c.hue % 2);
+  parapet(w, c, c.y, { height, thick: 0.16, mat: f.wall.mat, color: shade(f.wall.color, -0.08), cap: slabColor(c) });
+  // Rain off the coping has streaked the parapet and the storey below it.
+  for (let k = 0; k < 4; k++) {
+    if (c.edges[k] !== 'open') continue;
+    w.push();
+    const l = edgeOut(w, c.foot, k, c.y);
+    const at = c.frnd(k, 730) * l * 0.5;
+    w.decal('leak', at, -0.9 - c.frnd(k, 731), at + l * 0.45, height, 0, { seed: c.frnd(k, 732) }).pop();
+  }
   if (c.reserved || c.headroom < 5) return;
   const r = (k: number) => c.crnd(700 + k);
   const { hx, hz } = centreFrame(w, c.foot, c.y, Math.floor(r(0) * 4));
   const [ax, az] = [hx - 0.35, hz - 0.35];
   if (ax < 1.2 || az < 1.2) return;
-  floorDecal(w, 'patch', -ax + r(1) * ax, -az + r(2) * az, 1.5, 1.1, 0, { seed: r(3), tint: 0x3a3a3c });
+  w.groundDecal('patch', -ax + r(1) * ax, -az + r(2) * az, -ax + r(1) * ax + 1.5, -az + r(2) * az + 1.1, 0, { seed: r(3), tint: 0x3a3a3c });
 
   const plan = r(4);
   if (plan < 0.3) {
