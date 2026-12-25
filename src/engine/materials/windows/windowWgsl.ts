@@ -241,15 +241,17 @@ fn glassBlock(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, pa
 fn glasshouse(f: Frag, e: Env, panes: texture_2d_array<f32>, panesS: sampler) -> Surf {
   let fw = max(vec2f(length(vec2f(f.dx.x, f.dy.x)), length(vec2f(f.dx.y, f.dy.y))), vec2f(1e-4)); let px = sqrt(fw.x * fw.y); let size = vec2f(0.62, 1.15); let sheet = floor(f.uv / size); let p = fract(f.uv / size) * size; let k = cHash2(sheet + f.part * 91.0);
   let bars = glazingBars(p, size, 1.0, 0.0, 0.02, 0.02, fw); var film = paneFilm(panes, panesS, f.uv + k * 5.0, bars.edge, px, 0.9 + 0.8 * f.wear, e.wet, e.time); let slant = vec2f(-dot(f.V, f.T), -dot(f.V, f.B)) / max(dot(f.V, f.N), 0.25);
-  let mist = 0.35 + 0.65 * noiseSlope(f.uv * vec2f(0.9, 0.6)).x; let high = smoothstep(0.0, 2.6, aboveFloor(f.P.y)); let glare = mix(f.tint, vec3f(1.0), 0.25 * high) * (0.25 + 0.9 * high * high) * mist; var c = glare; var front = vec3f(0.02);
-  let wall = step(abs(f.N.y), 0.35); let rise = mix(1.7, aboveFloor(f.P.y), wall);
+  let wall = step(abs(f.N.y), 0.35); let rise = mix(1.7, aboveFloor(f.P.y), wall); let storey = floor((f.P.y - 1.6) / 3.4 + 1e-4); let mood = cHash2(vec2f(storey, floor(f.part * 977.0)));
+  // Lamps hang a stride behind the glass, a few of them dead, and light the mist round them.
+  let reach = vec2f(f.uv.x + mood.x * 2.6, rise) + slant * vec2f(1.1, 1.1 * wall); let lane = floor(reach.x / 2.6); let away = vec2f((fract(reach.x / 2.6) - 0.5) * 2.6, reach.y - 2.35); let spot = exp(-dot(away, away) * 1.7) * step(0.25, cHash(vec2f(lane, storey + 3.0)));
+  let mist = 0.35 + 0.65 * noiseSlope(f.uv * vec2f(0.9, 0.6) + mood * 20.0).x; let high = smoothstep(0.0, 2.6, rise); let glare = mix(f.tint, vec3f(1.0), 0.3 * spot) * (0.1 + 0.14 * high * high + 0.95 * spot) * mist; var c = glare; var front = vec3f(0.02);
   // Beds of leaves one behind another in the lamp's mist, the first pressed against the glass.
   for (var i = 2; i >= 0; i--) {
-    let z = f32(i); let deep = 0.04 + 0.55 * z; let x = f.uv.x + slant.x * deep + z * 0.9 + floor(f.part * 97.0) * 0.5; let sway = noiseSlope(vec2f(x * 0.45, z * 7.0 + f.part * 91.0)).x;
+    let z = f32(i); let deep = 0.04 + 0.55 * z; let x = f.uv.x + slant.x * deep + z * 0.9 + floor(f.part * 97.0) * 0.5 + storey * 1.37; let sway = noiseSlope(vec2f(x * 0.45, z * 7.0 + f.part * 91.0)).x;
     let q = vec2f(x / (2.1 + 0.4 * z) + 0.5 * sway, (rise + slant.y * deep * wall) / (1.5 + 1.1 * sway + 0.25 * z)); let s = textureSampleLevel(panes, panesS, vec2f(q.x, 1.0 - clamp(q.y, 0.0, 0.995)), ${paneLayer('thicket')}, max(log2(max(px * 427.0, 1e-3)), 0.0) + 0.3 + 1.3 * z);
     let a = s.a * step(q.y, 0.995) * mix(smoothstep(0.35, 0.65, sway), 1.0, wall); c = mix(c, s.rgb * f.tint * (0.05 + 0.1 * z + 0.12 * high) + glare * 0.16 * z, a); front = mix(front, s.rgb * vec3f(0.42, 0.46, 0.36), a);
   }
-  let algae = exp(-bars.edge / 0.045) * (0.4 + 0.8 * film.dust); let on = max(step(0.004, f.glow), smoothstep(0.0, 0.02, e.night - 0.25)); let light = (1.0 + 4.0 * f.glow) * on * 1.6;
+  let algae = exp(-bars.edge / 0.045) * (0.4 + 0.8 * film.dust); let on = max(step(0.004, f.glow), smoothstep(0.0, 0.02, e.night - 0.25)); let light = (1.0 + 4.0 * f.glow) * on * mix(0.3, 1.8, mood.y * mood.y);
   var s = glaze(f, c * light, front, f.tint * light * 0.6, film, bars, vec3f(0.09, 0.075, 0.06), p, sheet, size, 1.6); s.albedo = mix(s.albedo, vec3f(0.035, 0.05, 0.02), clamp(algae, 0.0, 0.85) * (1.0 - bars.cover)); s.glow *= 1.0 - 0.7 * clamp(algae, 0.0, 1.0); return s;
 }
 

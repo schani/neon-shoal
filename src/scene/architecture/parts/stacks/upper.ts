@@ -28,7 +28,7 @@ import {
   standpipe,
 } from '../common';
 import { type Bay, bays, family, type Family, frameColor, slabColor, worn } from './family';
-import { signs } from './signs';
+import { filmed, ledWall, signs } from './signs';
 
 const REVEAL = 0.2;
 /** Raised a little, so that more than half of the homes are dark. */
@@ -45,7 +45,8 @@ interface Slot extends Bay {
 export function upper(w: MeshWriter, c: WallCtx): void {
   const f = family(c);
   const e = c.wall.edge;
-  const slots = openings(c, bays(c, f));
+  const film = filmed(c);
+  const slots = film < 0 ? openings(c, bays(c, f)) : [];
   const holes = slots.flatMap((s) => (s.extra ? [s.hole!, s.extra] : s.hole ? [s.hole] : []));
 
   w.stream('core').surface(f.wall.mat, f.wall.color, worn(f.wall));
@@ -56,6 +57,10 @@ export function upper(w: MeshWriter, c: WallCtx): void {
     band(w, c, c.h - 0.17, c.h, 0.055, 0.015);
   }
 
+  if (film >= 0) {
+    ledWall(w, c, film);
+    return;
+  }
   slots.forEach((s, i) => {
     const seed = c.rnd(30 + i + e * 7);
     if (s.door) terraceDoor(w, s.hole!, f, seed);

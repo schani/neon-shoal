@@ -1,4 +1,4 @@
-import { Mat, type MeshWriter, screenSeed } from '../../../engine';
+import { Mat, type MeshWriter, screenLight, screenSeed } from '../../../engine';
 import { FLOOR_H, levelBase, levelTop, roomSwatch } from '../../../model';
 import { edgeOut } from '../../architecture/parts/common/frames';
 import { batten } from '../../architecture/parts/common/interior';
@@ -12,8 +12,7 @@ import type { Builder, Stage } from '../stage';
 
 const BEACON = 0xff2a20;
 const LAMP_ROOM = 4.4;
-/** Towers of this height may carry a giant projection, in this light. */
-const GIANT_LEVEL = 11;
+/** The light of a giant projection. */
 const GIANT = 0xc88ad8;
 const PROGRAMMES = ['profile', 'jellyfish', 'silk', 'whisky', 'gaze', 'koi'] as const;
 
@@ -28,7 +27,8 @@ export const crown: Builder = (s) => {
   if (pad) spot = openPoints(region).filter((p) => p.clear > 1.1).sort((a, b) => Math.hypot(b.x - pad.x, b.z - pad.z) - Math.hypot(a.x - pad.x, a.z - pad.z))[0] ?? spot;
   if (lamp) spot = { ...spot, x: lamp.x, z: lamp.z };
   const base = lamp ? y + LAMP_ROOM : y;
-  const high = Math.min(17, 9 + f.level * 0.35) * (lamp ? 0.6 : 1);
+  const filmed = s.rnd(f.cells[0]!, 90) < 0.6;
+  const high = Math.min(17, 9 + f.level * 0.35) * (filmed ? 0.45 : lamp ? 0.6 : 1);
   w.frame(spot.x, base, spot.z);
 
   s.beat(0.1, spot.x, base, spot.z);
@@ -95,7 +95,7 @@ export const crown: Builder = (s) => {
     strobe(l * 0.06, 1.32, 0, 1.7);
   }
   w.frame(0, 0, 0);
-  if (f.level >= GIANT_LEVEL && s.rnd(f.cells[0]!, 90) < 0.6) giant(s, spot.x, y, spot.z);
+  if (filmed) giant(s, spot.x, y, spot.z);
 };
 
 /** A filmed person over the roofs, turned to where the view is widest. */
@@ -396,8 +396,9 @@ export const monolith: Builder = (s) => {
   const tall = (y1 - foot) / rows;
   for (let i = 0; i < rows; i++) {
     const y = foot + i * tall;
-    w.surface(Mat.screen, i % 2 ? swatch.neon2 : swatch.neon, { glow: 0.42, seed: screenSeed(PROGRAMMES[(i + Math.floor(s.rnd(c, 71) * 6)) % 6]!, s.rnd(c, i + 72)) }).rect(x0, y + 0.06, x1, y + tall - 0.06, z + 0.02, [0, 0, 1, 1]);
-    w.light('rect', l / 2, y + tall * 0.5, z + 0.1, { color: i % 2 ? swatch.neon2 : swatch.neon, power: 260, w: x1 - x0, h: tall - 0.12, shadow: 0.6 });
+    const film = PROGRAMMES[(i + Math.floor(s.rnd(c, 71) * 6)) % 6]!;
+    w.surface(Mat.screen, 0xffffff, { glow: 0.42, seed: screenSeed(film, s.rnd(c, i + 72)) }).rect(x0, y + 0.06, x1, y + tall - 0.06, z + 0.02, [0, 0, 1, 1]);
+    w.light('rect', l / 2, y + tall * 0.5, z + 0.1, { color: screenLight(film), power: 260, w: x1 - x0, h: tall - 0.12, shadow: 0.6 });
   }
   w.surface(Mat.neon, swatch.neon2, { glow: 0.5 });
   for (const x of [x0 - 0.13, x1 + 0.1]) w.box(x, foot - 0.13, z, x + 0.03, y1 + 0.13, z + 0.04, 'k');
