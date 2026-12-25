@@ -76,7 +76,7 @@ const SUN_STREET: Look = { ...SUN, contrast: 0.92, saturation: 0.98, restraint: 
 const OVERCAST: Look = { ...STOCK, key: 1.05, contrast: 1.16, saturation: 1.2, restraint: 0.8, shadows: [-0.08, 0, 0.08], base: [0.0014, 0.0016, 0.0018], glow: 0.4, grain: 0.8 };
 const STORM_NIGHT: Look = { ...STOCK, key: -0.2, contrast: 1.08, saturation: 0.8, toe: 0.8, shadows: [-0.5, 0, 0.14], mids: [-0.08, 0.03, 0.03], highlights: [0.1, 0.02, -0.06], base: [0.0007, 0.001, 0.0012] };
 const STORM_DAY: Look = { ...STOCK, key: -0.5, contrast: 1.04, saturation: 0.6, shadows: [-0.18, 0, 0.08], mids: [-0.06, 0.02, 0.03] };
-const SUNSET: Look = { ...STOCK, key: 0.7, balance: 0.24, contrast: 1.1, saturation: 1.12, restraint: 0.5, cast: [1, 0.55, 0.2], leaning: 0.08, shadows: [-0.35, -0.02, 0.32], highlights: [0.16, 0.02, -0.2], glow: 1.25 };
+const SUNSET: Look = { ...STOCK, key: 0.7, balance: 0.24, contrast: 1.1, saturation: 1.12, restraint: 0.8, cast: [1, 0.55, 0.2], leaning: 0.08, shadows: [-0.35, -0.02, 0.32], highlights: [0.16, 0.02, -0.2], glow: 1.25 };
 const DAWN: Look = { ...STOCK, key: 0.5, saturation: 0.94, restraint: 0.6, cast: [1, 0.76, 0.52], leaning: 0.06, shadows: [-0.24, 0, 0.22], highlights: [0.1, 0.02, -0.12], base: [0.0016, 0.0016, 0.0018] };
 
 /** The day under a clear sky. */

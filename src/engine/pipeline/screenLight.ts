@@ -4,7 +4,7 @@ import type { Body } from '../lights/lights';
 import type { N } from '../nodes';
 import { input } from './screenPass';
 import { clipToUv, V } from './view';
-import { atan, context, cross, diffuseColor, float, floor, Fn, int, ivec2, mix, pow, positionWorld, property, smoothstep, vec2, vec3, vec4 } from './tsl';
+import { atan, context, cross, diffuseColor, float, floor, Fn, If, int, ivec2, mix, pow, positionWorld, property, smoothstep, vec2, vec3, vec4 } from './tsl';
 
 const blank = (r: number, g: number, b: number, a: number): Texture => {
   const t = new DataTexture(new Float32Array([r, g, b, a]), 1, 1, RGBAFormat, FloatType);
