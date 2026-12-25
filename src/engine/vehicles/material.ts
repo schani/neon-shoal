@@ -13,9 +13,9 @@ import type { TextureArray } from '../textures/textureArray';
 import { Coat } from './coats';
 import { vehicleGlass, vehicleMask, vehicleSurface } from './shade.wgsl';
 
-/** vec4 per vehicle: rows of its matrix now and last frame, paint + presence, second paint, glow, state, beat, lamps. */
-export const ROWS = 12;
-export const Row = { now: 0, before: 3, paint: 6, paint2: 7, glow: 8, state: 9, beat: 10, lamps: 11 } as const;
+/** vec4 per vehicle: rows of its matrix now and last frame, paint + presence, second paint, glow, state, beat, lamps, corners of its lit room. */
+export const ROWS = 14;
+export const Row = { now: 0, before: 3, paint: 6, paint2: 7, glow: 8, state: 9, beat: 10, lamps: 11, low: 12, high: 13 } as const;
 
 export interface VehicleInputs {
   gi: RadianceVolume;
@@ -97,7 +97,7 @@ export function bodyMaterial({ gi, surfaces, art, film, table }: VehicleInputs):
     const inward = (v: N): N => rows[0].mul(v.x).add(rows[1].mul(v.y)).add(rows[2].mul(v.z));
     const r: N = (vehicleSurface as N)(
       positionWorld, away.div(dist.max(1e-4)), dist, craft.place, craft.facing.normalize(), inward(turn((positionView as N).dFdx())), inward(turn((positionView as N).dFdy())), uv(), (uv() as N).dFdx(), (uv() as N).dFdy(), craft.coat, craft.worn,
-      craft.row(Row.paint).xyz, craft.row(Row.paint2).xyz, craft.row(Row.glow).xyz, craft.row(Row.state), craft.row(Row.beat), craft.row(Row.lamps), ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, craft.row(Row.paint2).w, grain(), ...scans, texture(art.map as N), texture(film as N),
+      craft.row(Row.paint).xyz, craft.row(Row.paint2).xyz, craft.row(Row.glow).xyz, craft.row(Row.state), craft.row(Row.beat), craft.row(Row.lamps), craft.row(Row.low).xyz, craft.row(Row.high).xyz, ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, craft.row(Row.paint2).w, grain(), ...scans, texture(art.map as N), texture(film as N),
     ).toVar();
     const [a, b, c, d] = [0, 1, 2, 3].map((i) => r.element(i).toVar()) as [N, N, N, N];
     s.albedo.assign(a.xyz);
@@ -129,13 +129,13 @@ export function glassMaterial({ gi, fog, surfaces, table }: VehicleInputs): Node
     const view: N = away.div(dist.max(1e-4)).toVar();
     const rows = [0, 1, 2].map((i) => craft.row(i).xyz.toVar());
     const inward = (v: N): N => rows[0].mul(v.x).add(rows[1].mul(v.y)).add(rows[2].mul(v.z));
-    const r: N = (vehicleGlass as N)(dist, craft.place, craft.facing.normalize(), inward(turn((positionView as N).dFdx())), inward(turn((positionView as N).dFdy())), craft.worn, craft.row(Row.state), craft.row(Row.lamps).z, ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, texture(noise), texture(first)).toVar();
-    const [a, b] = [0, 1].map((i) => r.element(i).toVar()) as [N, N];
+    const r: N = (vehicleGlass as N)(positionWorld, view, dist, craft.place, craft.facing.normalize(), inward(turn((positionView as N).dFdx())), inward(turn((positionView as N).dFdy())), craft.worn, craft.row(Row.state), craft.row(Row.lamps).z, craft.row(Row.lamps).w, ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, texture(noise), texture(first)).toVar();
+    const [a, b, lights] = [0, 1, 2].map((i) => r.element(i).toVar()) as [N, N, N];
     const n: N = a.xyz;
     const nv: N = n.dot(view).clamp(0.02, 1).toVar();
     const f: N = nv.oneMinus().pow(5).mul(0.94).add(0.06).toVar();
     const lamps = gi.lamps.shade({ position: positionWorld, normal: n, view, rough: a.w, f0: vec3(0.05) });
-    const mirror: N = gi.reflection((positionWorld as N).add(n.mul(0.12)), view.negate().reflect(n).normalize(), a.w);
+    const mirror: N = gi.reflection((positionWorld as N).add(n.mul(0.12)), view.negate().reflect(n).normalize(), a.w).add(lights.xyz);
     const around: N = gi.irradiance(positionWorld, n).add(lamps.diffuse).toVar();
     // Misted panes glow with the light behind them.
     const inside: N = craft.row(Row.state).x.lessThan(0.55).select(vec3(1, 0.74, 0.44), vec3(0.82, 1, 0.9)).mul(craft.row(Row.lamps).z).mul(0.16);

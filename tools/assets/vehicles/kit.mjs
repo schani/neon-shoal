@@ -86,6 +86,12 @@ export class Craft {
     return this;
   }
 
+  /** Two corners of the cabin that its lamps light. */
+  room(low, high) {
+    this.lit = [low, high];
+    return this;
+  }
+
   /** One mesh per level: position, normal, uv, wear [openness, edge, hollow, tone], material. */
   async build() {
     const [w, t, l] = this.size;

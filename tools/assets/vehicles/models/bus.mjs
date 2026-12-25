@@ -86,7 +86,7 @@ export function bus(quick = 1) {
   c.picture(ART.busSide, 'sign', (m) => move(spin(m, 'y', -90), -1.105, 2.72, 3.5), 0.92, 0.2, { last: 2 });
   c.lamp('head', [0.72, 0.82, 5.9], [0.02, -0.12, 1], { both: true, r: 0.08 });
   c.lamp('tail', [0.86, 1.1, -5.95], [0, 0, -1], { both: true, r: 0.09 });
-  c.lamp('cabin', [0, 2.3, 2.6], [0, -1, 0], { r: 0.8 });
+  c.room([-1.2, 0.72, -5.9], [1.2, 3.02, 5.95]).lamp('cabin', [0, 2.3, 2.6], [0, -1, 0], { r: 0.8 });
   c.lamp('cabin', [0, 2.3, -2.6], [0, -1, 0], { r: 0.8 });
 
   // Mirrors like antennae, wipers, handles.

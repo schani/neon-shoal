@@ -38,6 +38,8 @@ export interface ModelInfo {
   /** Finest first. */
   levels: readonly { solid: Range; glass: Range }[];
   lamps: readonly Lamp[];
+  /** Two corners of the cabin that its lamps light. */
+  room?: readonly [Vec, Vec];
 }
 
 /** Bytes per vertex; the layout is in tools/assets/vehicles/pack.mjs. */

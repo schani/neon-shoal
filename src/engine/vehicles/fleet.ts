@@ -55,6 +55,7 @@ const COPIES = 40;
 const AFLOAT: ReadonlySet<Model> = new Set(['sampan', 'tug', 'waterTaxi', 'ferry', 'barge']);
 /** Pixels of screen height a level's largest error may cover. */
 const TOLERANCE = 1.1;
+const NOWHERE = [[1, 1, 1], [0, 0, 0]] as const;
 const ERRORS = [0.0007, 0.004, 0.018, 0.07] as const;
 
 /** Every vehicle of the city: a few models, each at four levels of detail, drawn by two materials. */
@@ -162,6 +163,8 @@ export class Fleet {
       this.fresh[slot] = 0;
       data.set([...v.paint, v.presence, ...v.paint2, 1, ...v.glow, 0, v.seed, v.dirt, v.brake, v.signal, beaconAt(time, v.seed) * v.lamps, ...strobesAt(time, v.seed).map((s) => s * v.alarm), v.spin, v.lamps, v.thrust, v.cabin, AFLOAT.has(v.model) ? 1 : 0], o + Row.paint * 4);
       const kind = this.kinds.get(v.model);
+      const [low, high] = kind?.info.room ?? NOWHERE;
+      data.set([...low, 0, ...high, 0], o + Row.low * 4);
       if (!kind || v.presence <= 0.002) return;
       this.ball.center.set(e[12]!, e[13]!, e[14]!);
       const away = Math.max(0.5, this.ball.center.distanceTo(eye) - kind.radius * 0.6);

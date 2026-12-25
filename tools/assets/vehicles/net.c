@@ -289,7 +289,7 @@ typedef struct { const Tape *whole; int count, id; const float *p, *n; float *ou
 
 static void *wear(void *arg) {
   const Worn *W = arg;
-  enum { DIRS = 7, TAPS = 4, ALL = DIRS * TAPS + 2, GROUP = LANE / ALL };
+  enum { DIRS = 7, TAPS = 4, AROUND = 6, ALL = DIRS * TAPS + 2 + AROUND, GROUP = LANE / ALL };
   static const float T[TAPS] = {0.02f, 0.07f, 0.2f, 0.5f};
   static const float DEEP = 0.007f, HIGH = 0.012f;
   float at[3][LANE], d[LANE];
@@ -309,6 +309,7 @@ static void *wear(void *arg) {
       }
       for (int v = 0; v < 3; v++) { at[v][q] = O[v] - M[v] * DEEP; at[v][q + 1] = O[v] + M[v] * HIGH; }
       q += 2;
+      for (int k = 0; k < AROUND; k++, q++) for (int v = 0; v < 3; v++) at[v][q] = O[v] + (t[v] * cosf(k * 1.0471976f) + b[v] * sinf(k * 1.0471976f)) * DEEP;
     }
     float box[6], lo, hi;
     for (int v = 0; v < 3; v++) { box[v] = 1e9f; box[v + 3] = -1e9f; for (int k = 0; k < q; k++) { box[v] = lesser(box[v], at[v][k]); box[v + 3] = larger(box[v + 3], at[v][k]); } }
@@ -324,8 +325,11 @@ static void *wear(void *arg) {
         for (int e = 0; e < TAPS; e++) shut += w * larger(0, 1 - D[k * TAPS + e] / (T[e] * 0.62f)) / TAPS;
       }
       r[0] = larger(0.03f, 1 - lesser(1, shut / all * 1.15f));
-      r[1] = lesser(1, larger(0, 1 + D[ALL - 2] / DEEP));
-      r[2] = lesser(1, larger(0, 1 - D[ALL - 1] / HIGH));
+      // Shallow underneath and falling away around: thin sheet alone is no edge.
+      float falls = 0;
+      for (int k = 0; k < AROUND; k++) falls += larger(0, D[DIRS * TAPS + 2 + k]) / DEEP;
+      r[1] = lesser(1, larger(0, lesser(1 + D[DIRS * TAPS] / DEEP, falls)));
+      r[2] = lesser(1, larger(0, 1 - D[DIRS * TAPS + 1] / HIGH));
     }
   }
   free(near.ops);

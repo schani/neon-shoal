@@ -64,6 +64,6 @@ export async function pack(craft, levels) {
   const round = (a) => a.map((n) => Math.round(n * 1e4) / 1e4);
   return {
     data: Buffer.concat([v, i]),
-    info: { size: craft.size, scale, vertices: base, indices: first, split: v.length, levels: ranges, lamps: craft.lamps.map((l) => ({ ...l, at: round(l.at), dir: round(l.dir.map((n) => n / Math.hypot(...l.dir))) })) },
+    info: { size: craft.size, room: craft.lit, scale, vertices: base, indices: first, split: v.length, levels: ranges, lamps: craft.lamps.map((l) => ({ ...l, at: round(l.at), dir: round(l.dir.map((n) => n / Math.hypot(...l.dir))) })) },
   };
 }

@@ -27,7 +27,7 @@ const COLD: RGB = [0.82, 0.93, 1];
 const RED: RGB = [1, 0.02, 0.01];
 
 const THROWS: Record<LampKind, Throw> = {
-  head: { color: WHITE, candela: 3400, side: 2.5, angle: 0.4, range: 48, far: 140, pair: true },
+  head: { color: WHITE, candela: 2800, side: 2.5, angle: 0.4, range: 48, far: 140, pair: true },
   tail: { color: RED, candela: 9, side: 1, range: 4.5, far: 60, pair: true },
   lift: { color: [1, 1, 1], candela: 150, side: 0, angle: 1.15, range: 11, far: 90, bounce: 0.5 },
   jet: { color: [1, 1, 1], candela: 60, side: 2, range: 6, far: 70, pair: true },

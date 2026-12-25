@@ -81,7 +81,7 @@ fn lampWindow(d2: f32, range: f32) -> f32 { let q = d2 / (range * range); let w 
 /** Photometric profile of a spot: a soft rim around the shoulders of a street lantern (core 0) or the hot middle of a reflector bulb (1). */
 fn lampCone(c: f32, outer: f32, core: f32) -> f32 {
   let k = clamp((c - outer) / max((1.0 - outer) * 0.45, 1e-3), 0.0, 1.0); let x = clamp((1.0 - c) / max(1.0 - outer, 1e-3), 0.0, 1.0);
-  return k * k * (3.0 - 2.0 * k) * mix(0.85 + 0.35 * x, 0.22 + 0.78 * exp(-6.0 * x), core);
+  return k * k * (3.0 - 2.0 * k) * mix(0.85 + 0.35 * x, 0.06 + 0.94 * exp(-5.0 * x), core);
 }
 
 fn lampBasis(n: vec3f) -> mat3x3f {
