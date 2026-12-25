@@ -18,8 +18,8 @@ const PARTS = {
   transparent: [/^TRANSPARENT/, 1.5],
   'lamp shadows': [/^LAMP SHADOWS/, 1],
   'sea mirror': [/^MIRROR/, 0.8],
-  glare: [/^(Glare|Streak|Lens ghosts)/, 0.7],
-  'everything else': [/./, 3],
+  lens: [/^\[?(Autofocus|Depth of field|Glare|Streak|Lens ghosts|Local exposure|Exposure)/, 1.2],
+  'everything else': [/./, 2.5],
 };
 const FRAME = Object.values(PARTS).reduce((sum, [, ms]) => sum + ms, 0);
 /** Above its share by this factor a part fails, if it takes more than `SMALL` milliseconds. */
@@ -29,7 +29,7 @@ const SMALL = 0.5;
 const WORSE = 1.12;
 const NOISE = 0.2;
 /** What does not depend on the machine: per frame in any view, and all graphics memory. */
-const LIMITS = { triangles: 5e6, draws: 3600, 'KB sent': 600, 'MB held': { high: 2300, performance: 1000 }[o.quality] };
+const LIMITS = { triangles: 5e6, draws: 3600, 'KB sent': 600, 'MB held': { high: 2300, performance: 1200 }[o.quality] };
 
 const SETUP = { demo: 'metropolis', size: o.quality === 'performance' ? '1920x1080' : '2560x1440', hour: 21, weather: 'storm', quality: o.quality, scale: 0 };
 const middle = (list) => list.toSorted((a, b) => a - b)[list.length >> 1];

@@ -1,5 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { shade } from '../common';
+import { clad } from './clad';
 import { wallRnd } from './design';
 import { body, COOL, dark, lit, metal, plane } from './look';
 import { sweep } from './outline';
@@ -132,8 +133,11 @@ function skyLobby(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   body(w, k);
   const [l, q] = piers(w, f, 0.03, deep, 0.3);
   const [x0, x1] = hall(f);
-  if (x0 > l) cheek(w.rect(l, 0, x0, h, -0.08), x0, 0, h, -deep, -0.08, 1);
-  if (x1 < q) cheek(w.rect(x1, 0, q, h, -0.08), x1, 0, h, -deep, -0.08, -1);
+  if (x0 > l) clad(w, f, [l, 0, x0, h], -0.08, c.rnd(791));
+  if (x1 < q) clad(w, f, [x1, 0, q, h], -0.08, c.rnd(791));
+  body(w, k);
+  if (x0 > l) cheek(w, x0, 0, h, -deep, -0.08, 1);
+  if (x1 < q) cheek(w, x1, 0, h, -deep, -0.08, -1);
   const wide = x1 - x0;
   const color = d.b.rnd(602) < 0.6 ? WARM : COOL;
   const [y0, full] = [upper ? -h : 0, h * 2 - 0.5];
@@ -149,6 +153,8 @@ function skyLobby(w: MeshWriter, f: Front, bays: readonly Bay[]): void {
   }
   dark(w);
   for (const x of cuts.slice(1, -1)) w.box(x - 0.03, 0, -deep, x + 0.03, top, -deep + 0.12, 'ktb');
+  // Air duct under the ceiling, where no lamp is in its way.
+  if (upper && up) w.box(x0, top - 0.75, -deep, x1, top - 0.08, -deep + 0.45, 'klr');
   if (wide > 2.2) mezzanine(w, f, cuts, deep, top, color);
   const n = modules(x0, x1, 2.7);
   body(w, k);
