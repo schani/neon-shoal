@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { airCon, at, batten, doorUnit, downlight, face, FLUORESCENT, glazing, type Hole, holedWall, hood, mixColor, nook, roller, roomBehind, shade, steps, stockedShelves, TUNGSTEN, wallSign } from '../common';
+import { airCon, at, batten, doorLamp, doorUnit, downlight, face, FLUORESCENT, glazing, type Hole, holedWall, hood, mixColor, nook, roller, roomBehind, shade, steps, stockedShelves, TUNGSTEN, wallSign } from '../common';
 import type { Block } from './building';
 
 export type Trade = 'stairs' | 'noodles' | 'grocer' | 'workshop' | 'window' | 'half' | 'shut' | 'plant' | 'lattice' | 'hatch' | 'parlour';
@@ -194,10 +194,9 @@ export const SHOPS: Record<Trade, Shop> = {
     nook(w, { ...h, y0: y, y1: top, z0: -0.06, depth: deep, wall: Mat.whiteTile, wallColor: 0xb3ad98, floor: Mat.steel, floorColor: 0x9a9c98 });
     w.surface(Mat.steel, 0xffffff, { wear: 0.7 }).box(h.x0 - 0.04, y - 0.04, -0.06, h.x1 + 0.04, y + 0.02, 0.3, 'k');
     stockedShelves(w, h.x0 + 0.1, h.x1 - 0.1, [1.6], -0.06 - deep, 0.22, (i) => r(100 + i), TINS);
-    // What there is, on strips of paper: over the shelf, along the lintel, on the riser.
+    // What there is, on strips of paper over the shelf and on the riser.
     for (let i = 0, x = h.x0 + 0.12; x < h.x1 - 0.2; i++, x += 0.16 + 0.1 * r(130 + i)) {
       if (r(140 + i) < 0.7) w.decal('poster', x, 1.98, x + 0.13, 2.3, -0.06 - deep, { seed: r(150 + i), tint: r(160 + i) < 0.25 ? 0xc8643c : 0xd6ceb8 });
-      if (r(170 + i) < 0.45) w.decal('poster', x, top - 0.27 - 0.1 * r(180 + i), x + 0.11, top + 0.02, -0.055, { seed: r(190 + i), tint: r(200 + i) < 0.3 ? 0xc89a40 : 0xd8ccaa });
     }
     if (r(12) < 0.6) w.decal('flyers', m - 0.45, 0.2, m + 0.4, 0.85, -0.06, { seed: r(13) });
     // Glass case on one end of the board, pots on the other.
@@ -229,8 +228,7 @@ export const SHOPS: Record<Trade, Shop> = {
     glazing(w, { x0: door.x0 + 0.2, x1: door.x1 - 0.2, y0: 1.3, y1: 1.9 }, -0.18, { frame: 0x3b3a38, seed: 0.9, glow: 0.05, mat: Mat.glassFrosted, wear: 0.5 });
     if (b - a > 0.6) glazing(w, high, -0.17, { frame: 0x3b3a38, seed: r(3), glow: r(3) < 0.5 ? 0.06 : 0, mat: Mat.glassFrosted, wear: 0.7 });
     const m = (door.x0 + door.x1) / 2;
-    w.prop('wall_lamp_bulkhead', m, 2.24, -0.05, { glow: 1 });
-    downlight(w, m, 2.2, 0.12, r(4) < 0.5 ? 0xff9a5a : TUNGSTEN, 70, 1.2, { shadow: 0.5, range: 5 });
+    doorLamp(w, m, 2.24, -0.05, r(10), r(4) < 0.5 ? 0xff9a5a : TUNGSTEN, 70);
     if (width > 2 && r(5) < 0.6) w.prop(r(6) < 0.5 ? 'potted_plant_tall' : 'potted_plant_broad', (a + b) / 2, 0, 0.35, { seed: r(7), yaw: r(8) * 6 });
     w.anchor('door', m, 0, 0.8);
   },

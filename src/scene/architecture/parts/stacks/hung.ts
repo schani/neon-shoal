@@ -1,9 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, type Feature, lerp, stowed } from '../../plan';
-import { barsUp, batten, clearSpan, FLUORESCENT, hood, laundry, mixColor, signSeed, TUNGSTEN, wallSign } from '../common';
+import { barsUp, clearSpan, hood, laundry, mixColor, signSeed, wallSign } from '../common';
 import { type Block, signColor } from './building';
-import { boards, DUST, type Home, pick, SHEETS, STEEL } from './homes';
+import { boards, DUST, type Home, pick, SHEETS, STEEL, tubeAt } from './homes';
 import type { Kind } from './rules';
 
 /*
@@ -15,9 +15,6 @@ const airy = (c: WallCtx, reach: number): boolean => c.opposite > reach + 2.8 &&
 
 /** Whether a rack hangs on this wall. */
 export const racked = (c: WallCtx, g: Feature<Kind>): boolean => g.what === 'rack' && airy(c, 0.8) && Math.min(g.x1, c.w - 0.1) - Math.max(g.x0, 0.1) > 1.2;
-
-/** Tubes come from the market: cold, green, or the colour of tea. */
-const TUBES = [FLUORESCENT, 0xd6f0e4, TUNGSTEN, 0xffd2a0, 0xe4ecff] as const;
 
 /** Bars, trays and sheets before a whole stretch of flats: one frame, and everybody's own idea of what to do with a piece of it. */
 export function rack(w: MeshWriter, c: WallCtx, g: Feature<Kind>, f: Block): void {
@@ -55,7 +52,7 @@ export function rack(w: MeshWriter, c: WallCtx, g: Feature<Kind>, f: Block): voi
       w.stream('core').surface(mat, color, { wear: 0.6 }).box(a, y + 0.03, reach + 0.01, b, top - 0.03 - (v > 0.18 ? 0.3 * t(16) * (top - y) : 0), reach + 0.025, '');
     }
   }
-  if (r(112) < 0.4) batten(w, lerp([x0, x1], 0.3 + 0.4 * r(113)), y1 - 0.12, 0.2, Math.min(1.1, x1 - x0 - 0.3), { color: pick(TUBES, r(114)), glow: 0.55, light: c.level < 9 });
+  if (r(112) < 0.4) tubeAt(w, c, lerp([x0, x1], 0.3 + 0.4 * r(113)), y1 - 0.12, 0.2, Math.min(1.1, x1 - x0 - 0.3), r(114));
   if (!on.u) hood(w, x0 - 0.06, x1 + 0.06, y1 + 0.12 + 0.12 * r(106), reach + 0.08 + 0.14 * r(107), 0.12 + 0.12 * r(108), pick(SHEETS, r(109)), 0x9a9488);
 }
 
@@ -91,7 +88,10 @@ export function unit(w: MeshWriter, o: Home, a: Act): void {
 /** Tube somebody screwed to the wall to see by, and leaves on. */
 export function tube(w: MeshWriter, c: WallCtx, o: Home, a: Act): void {
   const { x0, x1, y1 } = a.at!;
-  batten(w, (x0 + x1) / 2, y1, o.z + 0.06, 0.4 + 0.3 * a.r(20), { color: pick(TUBES, a.r(21)), glow: 0.6, light: c.level < 9 });
+  const [x, half] = [(x0 + x1) / 2, 0.2 + 0.15 * a.r(20)];
+  w.stream('detail').surface(Mat.galvanised, 0x8d8a80, { wear: 0.8 });
+  for (const s of [-1, 1]) w.box(x + s * half - 0.012, y1 - 0.02, o.z, x + s * half + 0.012, y1, o.z + 0.17, 'k');
+  tubeAt(w, c, x, y1 - 0.02, o.z + 0.15, 2 * half, a.r(21), 0.8);
 }
 
 /** Washing on a rod along the wall. */

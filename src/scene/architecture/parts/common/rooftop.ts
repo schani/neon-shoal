@@ -3,8 +3,8 @@ import type { RoofCtx } from '../../context';
 import { edgeOut } from './frames';
 import { shade } from './colors';
 import { holedWall } from './facade';
+import { doorLamp } from './openings';
 import { block } from './shapes';
-import { downlight } from './lamps';
 import { screen, signBody } from './signage';
 
 /** Rooftop air handler with fans on top. */
@@ -110,8 +110,7 @@ export function stairHead(w: MeshWriter, x: number, z: number, sx: number, sz: n
   holedWall(w, 0, 0, sx, h, [{ x0: m - 0.42, x1: m + 0.42, y0: 0.05, y1: 2 }], 0.12);
   w.surface(Mat.chippedPaint, paint, { wear: 0.8 }).rect(m - 0.42, 0.05, m + 0.42, 2, -0.1);
   w.decal('leak', 0.1, 0.4, sx - 0.1, h, 0, { seed: 0.3 });
-  w.prop('wall_lamp_bulkhead', m, 2.22, 0, { glow: 1 });
-  downlight(w, m, 2.1, 0.16, lamp, 80, 1.3, { range: 6 });
+  doorLamp(w, m, 2.22, 0, Math.abs(x * 7.13 + z * 3.71 + sx * 5.3) % 1, lamp, 80);
   w.pop();
   w.surface(Mat.stainedConcrete, shade(color, -0.1), { wear: 0.9 }).box(x0 - 0.1, h, z0 - 0.1, x1 + 0.1, h + 0.12, z1 + 0.22, '');
 }

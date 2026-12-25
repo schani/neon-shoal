@@ -2,8 +2,8 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, type Feature, lerp } from '../../plan';
 import { bulb, clearSpan, mixColor, TUNGSTEN, wire } from '../common';
-import type { Lot } from './house';
-import { pick, type Room } from './rooms';
+import { type Lot, pick } from './house';
+import type { Room } from './rooms';
 import type { Light } from './rules';
 
 /** Oiled paper: red, cream, amber; faded each in its own way. */

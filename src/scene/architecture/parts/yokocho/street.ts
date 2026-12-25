@@ -7,7 +7,7 @@ import {
   cableRun,
   type Choices,
   choose,
-  downlight,
+  doorLamp,
   face,
   flagBanner,
   FLUORESCENT,
@@ -33,7 +33,7 @@ import {
   wire,
 } from '../common';
 import { type Cover, noren, pent } from './eaves';
-import { casing, type House, houses, type Lot, lotOf, REVEAL, shell, timbers } from './house';
+import { casing, houses, type Lot, lotOf, type Parcel, REVEAL, shell, timbers } from './house';
 
 type Trade = 'counter' | 'sliding' | 'bar' | 'shut' | 'back' | 'stairs' | 'kiosk' | 'glass';
 const TRADES: Choices<Trade> = [['sliding', 3], ['bar', 2.8], ['shut', 1.7], ['back', 1.2], ['stairs', 1.6], ['kiosk', 1.2], ['glass', 1.4]];
@@ -45,7 +45,7 @@ const RED = 0xd2452a;
 const DYES = [0x2f3d55, 0x6b2f28, 0xa39a86, 0x4a4238, 0x3f5148, 0x7a5a34] as const;
 
 interface Front {
-  h: House;
+  h: Parcel;
   trade: Trade;
   holes: Hole[];
 }
@@ -93,7 +93,7 @@ export function street(w: MeshWriter, c: WallCtx): void {
 }
 
 /** The openings a trade needs in this house. */
-function plan(h: House, trade: Trade): Front {
+function plan(h: Parcel, trade: Trade): Front {
   const [a, b] = [h.x0 + 0.14, h.x1 - 0.14];
   const width = b - a;
   const flip = h.r(21) < 0.5;
@@ -214,8 +214,7 @@ const FRONTS: Record<Trade, Draw> = {
     }
     // Lamp over the door, name beside it.
     if (h.s(34) < 0.8) {
-      w.prop('wall_lamp_shade', m, HEAD + 0.3, Math.max(0, h.z), { glow: 1, seed: r(34) });
-      downlight(w, m, HEAD + 0.18, Math.max(0, h.z) + 0.2, r(35) < 0.75 ? TUNGSTEN : 0xff6a4a, 70, 1.15, { shadow: 0.4, range: 5 });
+      doorLamp(w, m, HEAD + 0.3, Math.max(0, h.z), r(34), r(35) < 0.75 ? TUNGSTEN : 0xff6a4a, 70);
     }
     w.anchor('door', m, 0, 0.7);
     menu(w, h, o, r);
@@ -324,7 +323,7 @@ const GOODS = [0xb0443a, 0xd0c8b0, 0x3f5a7a, 0x8a7a3c, 0x4a6a50, 0xe0d8c8] as co
 const BOTTLES = [0x3a2a1c, 0x24402e, 0x8a8f86, 0x5a3a1e, 0x2c3a44, 0xb0a680, 0x6a2a22] as const;
 
 /** What is on tonight: a lit case, a flag at the kerb, or bills pasted over bills. */
-function menu(w: MeshWriter, h: House, o: Hole, r: (k: number) => number): void {
+function menu(w: MeshWriter, h: Parcel, o: Hole, r: (k: number) => number): void {
   const right = h.x1 - o.x1 > o.x0 - h.x0;
   const [a, b] = right ? [o.x1 + 0.1, h.x1 - 0.1] : [h.x0 + 0.1, o.x0 - 0.1];
   if (b - a < 0.45) return;
@@ -334,7 +333,7 @@ function menu(w: MeshWriter, h: House, o: Hole, r: (k: number) => number): void 
 }
 
 /** Crates, gas, bicycles, plants in fish boxes: everything that does not fit indoors, clear of the door. */
-function clutter(w: MeshWriter, c: WallCtx, h: House, door: Hole | null): void {
+function clutter(w: MeshWriter, c: WallCtx, h: Parcel, door: Hole | null): void {
   if (c.opposite < 2.5) return;
   const right = !door || h.x1 - door.x1 > door.x0 - h.x0;
   const [a, b] = door ? (right ? [door.x1 + 0.08, h.x1 - 0.05] : [h.x0 + 0.05, door.x0 - 0.08]) : [h.x0 + 0.1, h.x1 - 0.1];
