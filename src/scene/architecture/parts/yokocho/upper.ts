@@ -47,7 +47,7 @@ export function upper(w: MeshWriter, c: WallCtx): void {
       lanterns: (g) => lanterns(w, c, g, lot),
       escape: (g) => escape(w, c, g, lot.paint),
       board: (g) => board(w, c, g, lot),
-      mural: (g) => fadedAd(w, g),
+      mural: (g) => fadedAd(w, c, g),
       parcel(g) {
         set(cloak(g, lot, 0.35));
         pierced(w, g, holes, 0.008);

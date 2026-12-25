@@ -1,4 +1,4 @@
-import { Mat, type MeshWriter, signSlot, type SignTag } from '../../../../engine';
+import { Mat, type MeshWriter, type SignTag } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import {
   at,
@@ -25,6 +25,7 @@ import {
   sheltered,
   showsRoom,
   signBody,
+  newSign,
   signSeed,
   standpipe,
   steps,
@@ -409,7 +410,7 @@ function canopy(w: MeshWriter, c: WallCtx, { h, trade, holes }: Front, lot: Lot,
 
 /** Lit box on castors at the kerb, its cable trailing indoors. */
 function standSign(w: MeshWriter, x: number, z: number, turn: number, seed: number, height: number): void {
-  const slot = signSlot('tall', seed, { tags: ['food', 'drink', 'play'], kinds: ['lightbox', 'channel', 'painted'] });
+  const slot = newSign(w, 'tall', { tags: ['food', 'drink', 'play'], kinds: ['lightbox', 'channel', 'painted'] });
   const width = Math.min(0.46, height * slot.aspect);
   at(w, x, 0, z, turn, () => {
     w.stream('core').surface(Mat.metal, 0x2c2a28, { wear: 0.8 }).box(-width / 2 - 0.03, 0.06, -0.085, width / 2 + 0.03, 0.13, 0.085, 'b');

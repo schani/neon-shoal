@@ -65,7 +65,7 @@ export function upper(w: MeshWriter, c: WallCtx): void {
       escape: (g) => escape(w, c, g, f.paint),
       rack: (g) => void (racked(c, g) && rack(w, c, g, f)),
       awning: (g) => awning(w, c, g, f),
-      mural: (g) => fadedAd(w, g),
+      mural: (g) => fadedAd(w, c, g),
       render: (g) => {
         set(g.r(100) < 0.7 ? f.patch : { ...f.wall, color: shade(f.wall.color, (g.r(101) - 0.5) * 0.4) });
         pierced(w, g, flat(s), 0.003);
