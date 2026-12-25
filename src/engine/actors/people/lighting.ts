@@ -1,5 +1,5 @@
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { cameraPosition, cameraViewMatrix, float, metalness, normalView, positionViewDirection, positionWorld, property, roughness, vec4, wgslFn } from 'three/tsl';
+import { cameraViewMatrix, metalness, normalView, positionViewDirection, property, roughness, vec4, wgslFn } from 'three/tsl';
 import type { RadianceVolume } from '../../gi/radianceVolume';
 import { bodyWgsl } from '../../lights/body.wgsl';
 import type { Body } from '../../lights/lights';
@@ -42,9 +42,9 @@ export class PeopleLighting extends CityLighting {
   constructor(
     private readonly surface: SurfaceVars,
     private readonly body: Body,
-    private readonly field: RadianceVolume,
+    gi: RadianceVolume,
   ) {
-    super(surface, field, body);
+    super(surface, gi, body);
   }
 
   override direct({ lightDirection: l, lightColor, reflectedLight }: { lightDirection: N; lightColor: N; reflectedLight: Record<string, N> }): void {
@@ -55,18 +55,6 @@ export class PeopleLighting extends CityLighting {
     reflectedLight.directDiffuse!.addAssign(lightColor.mul(s.albedo).mul((sunDiffuse as N)(...look, s.albedo, flesh, strand, s.soft, s.ao)));
     const along: N = (cameraViewMatrix as N).mul(vec4(body.along, 0)).xyz;
     reflectedLight.directSpecular!.addAssign(lightColor.mul((sunSpecular as N)(...look, s.albedo, s.f0, s.rough, along, strand, flesh.x, s.ao)));
-  }
-
-  override indirect(builder: unknown): void {
-    super.indirect(builder);
-    const { reflectedLight } = (builder as { context: Record<string, N> }).context;
-    const { surface: s, body, field } = this;
-    const view: N = (cameraPosition as N).sub(positionWorld).normalize();
-    // Light from behind frays the outline of hair and wool.
-    const edge: N = s.normal.dot(view).clamp().oneMinus().pow(4);
-    const behind: N = field.irradiance((positionWorld as N).sub(view.mul(0.7)), view.negate());
-    const fuzz: N = s.soft.sub(0.1).max(0).mul(s.soft.lessThan(0.6).select(float(0.4), float(0))).add(body.strand.mul(0.12));
-    reflectedLight!.indirectDiffuse.addAssign(behind.mul(edge).mul(fuzz).mul(s.albedo.mul(0.8).add(0.03)).mul(s.ao));
   }
 }
 
