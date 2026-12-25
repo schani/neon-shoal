@@ -1,5 +1,8 @@
 import type { MatId, MeshWriter } from '../../../../engine';
+import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
+import { pierced as holed, type Rect } from '../../plan';
+import { cast, dark } from './look';
 import { type End, type Panel, rail, skin, sweep, type SweepOptions } from './outline';
 
 type V3 = readonly [number, number, number];
@@ -81,6 +84,40 @@ export interface BeltOptions extends SweepOptions {
 export function belt(w: MeshWriter, p: Panel, y0: number, y1: number, z0: number, z1: number, { under = true, over = true, bevel = 0.03, ...o }: BeltOptions = {}): void {
   const front: [number, number][] = bevel ? [[y0, z1 - bevel], [y0 + bevel, z1], [y1 - bevel, z1], [y1, z1 - bevel]] : [[y0, z1], [y1, z1]];
   sweep(w, p, [...(under ? [[y0, z0] as const] : []), ...front, ...(over ? [[y1, z0] as const] : [])], o);
+}
+
+/** Level member with a stepped underside, a drip groove behind its nose and a top that sheds water. */
+export function course(w: MeshWriter, p: Panel, y0: number, y1: number, z0: number, z1: number, { under = true, over = true, ...o }: BeltOptions = {}): void {
+  sweep(w, p, [
+    ...(under ? ([[y0 + 0.06, z0], [y0 + 0.06, z1 - 0.17], [y0 + 0.03, z1 - 0.15], [y0 + 0.03, z1 - 0.07], [y0, z1 - 0.06]] as const) : []),
+    [y0, z1 - 0.02], [y0 + 0.02, z1], [y1 - 0.05, z1], [y1 - 0.025, z1 - 0.025],
+    ...(over ? ([[y1, z0]] as const) : []),
+  ], o);
+}
+
+/** Concrete cast in lifts and shutter widths: every panel a little prouder, a little darker than the next, deep joints between. */
+export function pour(w: MeshWriter, mat: MatId, color: number, [x0, y0, x1, y1]: readonly [number, number, number, number], z: number, seed: number, holes: readonly Rect[] = []): void {
+  if (x1 - x0 < 0.05) return;
+  const [n, m] = [Math.max(1, Math.round((x1 - x0) / 1.8)), Math.max(1, Math.round((y1 - y0) / 1.13))];
+  const [a, b, g] = [(x1 - x0) / n, (y1 - y0) / m, 0.012];
+  dark(w);
+  holed(w, { x0, y0, x1, y1 }, holes, z - 0.022);
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < m; j++) {
+      const r = hash(Math.round(seed * 1e6), i, j, 740);
+      cast(w, mat, color, r);
+      holed(w, { x0: x0 + a * i + (i ? g : 0), y0: y0 + b * j + (j ? g : 0), x1: x0 + a * (i + 1) - (i < n - 1 ? g : 0), y1: y0 + b * (j + 1) - g }, holes, z + (r - 0.5) * 0.014);
+    }
+}
+
+/** Box standing on a wall at z0, its front arrises cut. Open at the back. */
+export function boss(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, z0: number, z1: number, b = 0.03): void {
+  const z = z1 - b;
+  w.quad([x0, y0, z0], [x0, y0, z], [x0, y1, z], [x0, y1, z0]).quad([x1, y0, z], [x1, y0, z0], [x1, y1, z0], [x1, y1, z]);
+  w.quad([x0, y1, z], [x1, y1, z], [x1, y1, z0], [x0, y1, z0]).quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z], [x0, y0, z]);
+  w.quad([x0, y0, z], [x0 + b, y0 + b, z1], [x0 + b, y1 - b, z1], [x0, y1, z]).quad([x1 - b, y0 + b, z1], [x1, y0, z], [x1, y1, z], [x1 - b, y1 - b, z1]);
+  w.quad([x0 + b, y1 - b, z1], [x1 - b, y1 - b, z1], [x1, y1, z], [x0, y1, z]).quad([x0, y0, z], [x1, y0, z], [x1 - b, y0 + b, z1], [x0 + b, y0 + b, z1]);
+  w.rect(x0 + b, y0 + b, x1 - b, y1 - b, z1);
 }
 
 /** Wall at depth z with one opening whose reveals reach `deep` further in. */
