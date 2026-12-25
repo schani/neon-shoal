@@ -1,5 +1,5 @@
 import { leafSeed, Mat, type MeshWriter, screenLight, type ScreenProgramme, screenSeed, signSlot } from '../../../../engine';
-import { face as shining, tubeLight } from '../common';
+import { doorLight, face as shining, tubeLight } from '../common';
 import { cast, COOL, dark, lit, metal, stone } from './look';
 import { mark, word } from './mark';
 import type { Front } from './shaft';
@@ -229,7 +229,6 @@ export function doorLamp(w: MeshWriter, f: Front, x: number, z: number): void {
     w.light('spot', x, 2.33, z + 0.12, { color, power: 170, angle: 0.7, core: 0.7, w: 0.08, shadow: 0.5 });
     w.light('spot', x, 2.7, z + 0.12, { color, power: 170, angle: 0.7, core: 0.7, w: 0.08, dir: [0, 1, 0] });
   } else {
-    w.prop('wall_lamp_bulkhead', x, 2.45, z, { glow: 1, seed: c.rnd(8) });
-    w.light('point', x, 2.42, z + 0.3, { color: 0xffe9c8, power: 85, w: 0.2 });
+    doorLight(w, c, x, 2.45, z, c.rnd(8), 85);
   }
 }

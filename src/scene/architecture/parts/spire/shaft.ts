@@ -2,9 +2,10 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import type { Town } from '../../../../model';
 import type { WallCtx } from '../../context';
 import type { Slice } from '../../plan';
+import { doorLight } from '../common/doorLights';
 import { type Design, late, screened, type Storey, wallRnd } from './design';
 import { isCore, type Tower, tower } from './form';
-import { body, COOL, dark, lit, type Look, lookFor, metal, officeSeed, plane, white } from './look';
+import { body, dark, lit, type Look, lookFor, metal, officeSeed, plane, white } from './look';
 import { type End, type Panel, panelAt, rail, skin } from './outline';
 import { type Planned, planned } from './planned';
 import { type Kind, rhythmOf, RULES } from './rules';
@@ -159,8 +160,7 @@ export function roofDoor(w: MeshWriter, f: Front, x0: number, x1: number, z: num
   plane(w, f.k);
   pierced(w, x0, 0, x1, y1, [m - half, 0, m + half, 2.1], z, 0.12);
   w.surface(Mat.metal, 0x4a4e50, { wear: 0.6 }).rect(m - half, 0, m + half, 2.1, z - 0.12);
-  w.prop('wall_lamp_bulkhead', m, 2.5, z, { glow: 1, seed: f.c.rnd(8) });
-  w.light('point', m, 2.4, z + 0.25, { color: COOL, power: 60 });
+  doorLight(w, f.c, m, 2.45, z, f.c.rnd(8), 60);
   w.anchor('door', m, 0, Math.max(0.6, z + 0.6));
 }
 

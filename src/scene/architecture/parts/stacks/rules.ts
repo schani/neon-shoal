@@ -1,9 +1,9 @@
 import type { WallCtx } from '../../context';
 import { type EventRule, type FeatureRule, type OpeningRule, outline, overlaps, plan, type Rules, type Slice, type ZoneRule } from '../../plan';
 import type { Choices, Piece } from '../common/variety';
+import { clearBehind, escapes } from '../common/escape';
 import { tiered } from '../common/tiers';
 import { type Block, blockOf, type Structure } from './building';
-import { escapes } from './escape';
 import { racked } from './hung';
 import { filmed } from './signs';
 
@@ -62,7 +62,7 @@ const EVENTS: readonly EventRule<Kind>[] = [
   { what: 'dish', as: 'add', weight: 0.4, on: ['window', 'fin'], reach: 0.6, size: [0.6, 0.62], places: ['side', 'above'] },
   { what: 'unit', as: 'add', weight: 4, on: [...HOMES, 'fin', 'ribbon', 'oriel', 'loggia'], by: { bed: 1.6, gone: 0.3 }, size: [0.72, 0.5], places: ['below', 'side', 'above'], leaves: { mark: 'leak', width: [0.2, 0.5], length: [1, 6] } },
   { what: 'line', as: 'add', weight: 2, on: [...HOMES, 'fin'], by: { family: 2, old: 1.6, gone: 0, trade: 0.3 }, reach: 0.5, size: [1.3, 0.94], places: ['below', 'side'] },
-  { what: 'tube', as: 'add', weight: 1.4, on: [...HOMES, 'fin', 'ribbon', 'stair'], by: { family: 1.4, trade: 2, gone: 0 }, reach: 0.16, size: [0.8, 0.16], places: ['above', 'side'] },
+  { what: 'tube', as: 'add', weight: 1.4, on: [...HOMES, 'fin', 'ribbon', 'stair'], by: { family: 1.4, trade: 2, gone: 0 }, reach: 0.2, size: [0.8, 0.2], places: ['above', 'side'] },
   { what: 'plate', as: 'add', weight: 0.5, on: ['window', 'wide', 'ribbon', 'fin', 'pair'], by: { trade: 6, work: 2, family: 0.3, gone: 0.4 }, reach: 0.3, size: [1.5, 0.56], places: ['above', 'below', 'side'] },
   { what: 'cooler', as: 'add', weight: 4, on: [...HOMES, 'fin', 'ribbon'], by: { bed: 1.6, gone: 0.3, bath: 0.4 }, size: [0.92, 0.82], places: ['below', 'side', 'above'], leaves: { mark: 'leak', width: [0.3, 0.75], length: [1, 5] } },
 ];
@@ -88,6 +88,7 @@ const TOPS: Choices<ZoneRule<Kind>> = [
 
 /** Things of a size of their own on the front of a house. */
 const HUNG: readonly FeatureRule<Kind>[] = [
+  { what: 'tower', chance: 0.5, on: ['side', 'rear'], width: [1.5, 2.3], storeys: [6, 24], from: 'ground', push: [0.25, 0.7], clears: true, opening: 'stair' },
   { what: 'rack', chance: 0.62, on: ['front', 'rear'], width: [2.2, 5], storeys: [1, 4], share: 0.4, inset: [0.02, 0.5] },
   { what: 'rack', chance: 0.4, on: ['side'], width: [1.8, 3.4], storeys: [1, 3], share: 0.3, inset: [0.02, 0.5] },
   { what: 'shaft', chance: 0.36, on: ['front'], width: [0.75, 1.15], storeys: [4, 12], share: 0.6, clears: true },
@@ -111,6 +112,7 @@ const family = (middle: Choices<ZoneRule<Kind>>, { zones, ...more }: More = {}, 
   openings: Object.fromEntries(Object.entries(OPENINGS).map(([k, v]) => [k, { ...v, ...own[k as Kind] }])) as unknown as Rules<Kind>['openings'],
   door: 'door',
   events: EVENTS,
+  steady: 0.74,
   altered: 0.44,
   added: [0.62, 0.8],
   corner: [0.02, 0.24],
@@ -211,11 +213,10 @@ export function storey(c: WallCtx, f: Block): Slice<Kind> {
   const s = plan(tiered(c, f), RULES[f.kind]);
   // Nothing else hangs where a fire escape or a rack does.
   for (const g of s.features)
-    if (escapes(c, g) || racked(c, g))
-      for (const o of s.openings) {
-        o.acts = o.acts.filter((a) => (!a.at && !a.reach) || !overlaps(a.at ?? o, g, 0.2));
-        if (o.reach && overlaps(o, g, 0.3)) Object.assign(o, { kind: 'window', reach: 0, y0: Math.max(o.y0, 0.8) });
-      }
+    if (escapes(c, g) || racked(c, g)) {
+      clearBehind(s, g);
+      for (const o of s.openings) if (o.reach && overlaps(o, g, 0.3)) Object.assign(o, { kind: 'window', reach: 0, y0: Math.max(o.y0, 0.8) });
+    }
   // Nobody advertises where nobody looks up.
   if (c.level > 8 || c.opposite < 4) for (const o of s.openings) o.acts = o.acts.filter((a) => a.what !== 'plate');
   return s;

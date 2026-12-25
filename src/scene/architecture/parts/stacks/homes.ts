@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, closed, did, frameOf, litness, lerp, type Opening, pierced, type Rect, window as glass } from '../../plan';
-import { at, cloth, eyebrow, FRAMES, glazing, holedWall, laundry, mixColor, sill } from '../common';
+import { at, batten, cloth, eyebrow, FLUORESCENT, FRAMES, glazing, holedWall, laundry, mixColor, sill, TUNGSTEN } from '../common';
 import { type Block, worn } from './building';
 import type { Kind } from './rules';
 
@@ -14,6 +14,15 @@ export const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.
 
 /** How the glass of an opening looks tonight. */
 export const lookOf = (o: Home, f: Block) => ({ frame: frameOf(o, pick(FRAMES, f.rnd(53))), seed: litness(o), wear: 0.35 + 0.6 * o.tenant.neglect });
+
+/** Tubes come from the market: cold, green, or the colour of tea. */
+const TUBES = [FLUORESCENT, 0xd6f0e4, TUNGSTEN, 0xffd2a0, 0xe4ecff] as const;
+/** Tube over whatever a household does out of doors. */
+export function tubeAt(w: MeshWriter, c: WallCtx, x: number, y: number, z: number, length: number, r: number, glow = 0.7): void {
+  batten(w, x, y, z, length, { color: pick(TUBES, r), glow, light: c.level < 10 });
+}
+/** Whether this household has its lamps on for most of the night. */
+export const awake = (o: Home): boolean => litness(o) > 0.64;
 
 /** Board or sheet over a hole, as whoever closed it had it lying around. */
 export const boards = (r: number) => ({ mat: pick([Mat.plywood, Mat.galvanised, Mat.rustCorrugated, Mat.corrugated], r), color: 0x9a9486, wear: 0.8 });
