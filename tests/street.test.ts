@@ -11,7 +11,11 @@ import { AISLE, isStreet } from '../src/scene/architecture/streetPlan';
 
 type Point = [number, number];
 /** Corners of everything that stands on a street. */
-const stood = vi.hoisted((): [number, number, number][][] => []);
+const stood = vi.hoisted((): [number, number, number][][] => {
+  // Files share a worker: what another one has loaded would pass the mock by.
+  vi.resetModules();
+  return [];
+});
 vi.mock('../src/scene/architecture/parts/common/gather', async (load) => {
   const gather = await load<typeof import('../src/scene/architecture/parts/common/gather')>();
   const blocked: typeof gather.blocked = (w, x0, z0, x1, z1) => {
