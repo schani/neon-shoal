@@ -1,7 +1,8 @@
+import { Mat } from '../../../engine';
 import type { StyleBuilder } from '../context';
-import { cornerLids, storey } from '../parts/vapor/facade';
+import { cornerLids, FLASHING, storey } from '../parts/vapor/facade';
 import { deck, quay, soffit } from '../parts/vapor/ground';
-import { lookFor, trim } from '../parts/vapor/look';
+import { lookFor } from '../parts/vapor/look';
 import { edgePath, ROUND } from '../parts/vapor/outline';
 import { rooftop } from '../parts/vapor/rooftop';
 import { groundFloor } from '../parts/vapor/street';
@@ -15,7 +16,7 @@ export const vapor: StyleBuilder = {
     else storey(w, c, k, p);
     if (p.first) cornerLids(w, c, k);
   },
-  ledge: (w, c) => trim(w, lookFor(c)),
+  ledge: (w) => w.surface(Mat.bitumen, FLASHING),
   roof: rooftop,
   under: soffit,
   deck,
