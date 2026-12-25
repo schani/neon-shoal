@@ -30,7 +30,7 @@ const KEYS: readonly Key[] = [
   { hour: 8.5, zenith: 0x4d6f8e, horizon: 0xa6b5bc, kelvin: 5900, tint: 0xffffff, power: 27, sky: 4.8, glow: 0xfff0e0, glowPower: 1.7, night: 0.08 },
   { hour: 12, zenith: 0x416a92, horizon: 0xa0b4c2, kelvin: 6400, tint: 0xfffcf6, power: 35, sky: 5.4, glow: 0xfff6ea, glowPower: 1.65, night: 0 },
   { hour: 15.5, zenith: 0x4a6c88, horizon: 0xb0b2aa, kelvin: 5700, tint: 0xfff9ee, power: 31, sky: 5.1, glow: 0xffeccc, glowPower: 2, night: 0.04 },
-  { hour: 17.5, zenith: 0x46637e, horizon: 0xa89a88, kelvin: 4300, tint: 0xfff3e4, power: 14, sky: 2.8, glow: 0xffd8b0, glowPower: 1.7, night: 0.3 },
+  { hour: 17.5, zenith: 0x416486, horizon: 0xa4988c, kelvin: 3700, tint: 0xfff3e4, power: 20, sky: 2.5, glow: 0xffd0a0, glowPower: 1.9, night: 0.3 },
   { hour: 19, zenith: 0x30465c, horizon: 0x7e7470, kelvin: 3000, tint: 0xffe8da, power: 4.5, sky: 1.35, glow: 0xffc8a0, glowPower: 0.8, night: 0.6 },
   { hour: 20, zenith: 0x1b2c44, horizon: 0x43536a, kelvin: 3000, tint: 0xffe4d4, power: 0.35, sky: 1, glow: 0xdca08c, glowPower: 0.18, night: 0.82 },
   { hour: 20.75, zenith: 0x121e2e, horizon: 0x2c3746, kelvin: 6500, tint: 0xe6e6f0, power: 0.08, sky: 1, glow: 0x8a7a7c, glowPower: 0.08, night: 0.95 },
