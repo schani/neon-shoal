@@ -1,5 +1,5 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import { type End, type Panel, rail, skin, sweep, type SweepOptions } from '../spire/outline';
+import { type Panel, rail, skin, sweep, type SweepOptions } from '../spire/outline';
 import { cheek } from '../spire/solids';
 import { dark, grating, lit, type Look, railing, SODIUM, steel, zinc } from './look';
 
@@ -132,9 +132,6 @@ export function flood(w: MeshWriter, x: number, y: number, z: number, candela: n
   w.light('spot', x, y - 0.05, z + 0.55, { color, power: candela, angle: 1.0, w: 0.3, shadow, dir: [0, -1, aim] });
   w.anchor('lamp', x, y, z + 0.5, 1, color);
 }
-
-/** Does the wall round this corner belong to the same district? Then rails and pipes run on into it. */
-export const runsOn = (on: boolean, e: End): boolean => on && Math.abs(e.half) < 1;
 
 /** Sheet-metal flashing: covers joints and edges. */
 export function flashing(w: MeshWriter, p: Panel, y0: number, y1: number, z: number, o: SweepOptions = {}): void {
