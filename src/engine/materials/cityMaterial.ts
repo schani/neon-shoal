@@ -1,4 +1,4 @@
-import { AdditiveBlending, CustomBlending, DoubleSide, MeshBasicNodeMaterial, MeshStandardNodeMaterial, type NodeMaterial } from 'three/webgpu';
+import { AdditiveBlending, CustomBlending, DoubleSide, MeshBasicNodeMaterial, type NodeMaterial } from 'three/webgpu';
 import {
   attribute,
   bool,
@@ -9,13 +9,11 @@ import {
   float,
   Fn,
   interleavedGradientNoise,
-  metalness,
   normalWorldGeometry,
   positionLocal,
   positionView,
   positionWorld,
   property,
-  roughness,
   screenCoordinate,
   sin,
   texture,
@@ -32,10 +30,10 @@ import { G } from '../globals';
 import type { N } from '../nodes';
 import type { Roofs } from '../weather/roofs';
 import { ArtAtlases } from './atlases';
-import { CityLighting, type SurfaceVars } from './cityLighting';
 import type { FieldLens } from './fieldLens';
 import { LeafTextures } from './leaves';
 import { SurfaceLibrary } from './library';
+import { SurfaceMaterial, surfaceVars } from './lit';
 import type { PartAnim } from './partAnim';
 import { WindowTextures } from './windows/windowTextures';
 import { citySurface, decalSurface, foliageMask, foliageSurface, holoGlow } from './wgsl/city';
@@ -55,24 +53,6 @@ export interface CityMaterials {
   ready: Promise<void>;
 }
 
-class SurfaceMaterial extends MeshStandardNodeMaterial {
-  constructor(
-    private readonly surface: SurfaceVars,
-    private readonly gi: RadianceVolume,
-  ) {
-    super();
-  }
-
-  override setupLightingModel(): never {
-    return new CityLighting(this.surface, this.gi) as never;
-  }
-
-  override setupVariants(): void {
-    (metalness as N).assign(this.surface.metal);
-    (roughness as N).assign(this.surface.rough);
-  }
-}
-
 /** One material per MeshWriter stream. All surfaces of the city share them. */
 export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: FieldLens, fog: Fog, roofs: Roofs): CityMaterials {
   const { renderer } = gi;
@@ -89,6 +69,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const map = (t: N): N[] => [texture(t), texture(t)];
   const [first, ...others] = [...surfaces.maps, surfaces.noise];
   const scans = [...map(first), ...others.map((t) => texture(t as N))];
+  const marks = [...map(first), texture(surfaces.marks), texture(surfaces.noise)];
   const pixel = () => {
     const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
     const away: N = (cameraPosition as N).sub(positionWorld).toVar();
@@ -99,15 +80,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const solid = (stream: 'core' | 'detail' | 'foliage' | 'decal'): NodeMaterial => {
     const foliage = stream === 'foliage';
     const decal = stream === 'decal';
-    const s: SurfaceVars = {
-      albedo: property('vec3', 'sAlbedo'),
-      metal: property('float', 'sMetal'),
-      normal: property('vec3', 'sNormal'),
-      rough: property('float', 'sRough'),
-      ao: property('float', 'sAo'),
-      f0: property('vec3', 'sF0'),
-      soft: property('float', 'sSoft'),
-    };
+    const s = surfaceVars();
     const glow: N = property('vec3', 'sGlow');
     const m = new SurfaceMaterial(s, gi);
     const state = lens.state();
@@ -115,7 +88,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
     m.colorNode = Fn(() => {
       const { px, py, dx, dy, dist, view } = pixel();
       const n: N = foliage ? (normalWorldGeometry as N).mul(faceDirection) : normalWorldGeometry;
-      const args = [positionWorld, n, view, dist, px, py, uv(), dx, dy, tint, data, partHash, state.y, sky, vec2(G.time, G.flash), roofs.open(positionWorld, n), ...scans];
+      const args = [positionWorld, n, view, dist, px, py, uv(), dx, dy, tint, data, partHash, state.y, sky, vec2(G.time, G.flash), roofs.open(positionWorld, n), ...(decal ? marks : scans)];
       const r: N = decal ? (decalSurface as N)(...args) : foliage ? (foliageSurface as N)(...args, ...map(leaves.map)) : (citySurface as N)(...args, ...map(art.signs), ...map(windows.rooms), ...map(windows.panes));
       const o: N = r.toVar();
       const [a, b, c, d] = [0, 1, 2, 3].map((i) => o.element(i).toVar()) as [N, N, N, N];

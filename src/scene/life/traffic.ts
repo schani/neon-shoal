@@ -1,11 +1,13 @@
 import { Matrix4 } from 'three/webgpu';
-import { type ContactShadows, type Emitter, type Engine, Fleet, FLYERS, flyerGeometry, G, linear } from '../../engine';
+import { type ContactShadows, type Emitter, type Engine, Fleet, FLYERS, flyerGeometry, G, type Light, linear } from '../../engine';
 import { Rng } from '../../model';
 import type { Anchor } from '../formations/anchors';
-import { attitude, hermite, type Point, smooth, Spring, wrap } from './motion';
+import { attitude, beam, hermite, type Point, smooth, Spring, wrap } from './motion';
 import { type Chart, loop, type Route } from './routes';
 
 const MAX = 26;
+/** Linear RGB. */
+const HEADLIGHT = [1, 0.9, 0.74] as const;
 /** Flyers this near the camera are gone; nothing buzzes the lens. */
 const NEAR = [16, 30] as const;
 
@@ -179,7 +181,7 @@ export class Traffic {
     out.y += f.lift;
   }
 
-  update(dt: number, tier: number, emitters: Emitter[], contact: ContactShadows): void {
+  update(dt: number, tier: number, emitters: Emitter[], beams: Light[], contact: ContactShadows): void {
     // One planning step per frame.
     if (this.planning?.next().done) this.planning = null;
     const { flyers, lanes, rng } = this;
@@ -222,8 +224,7 @@ export class Traffic {
       if (night > 0.3 && f.presence > 0.5) {
         const k = 5 * night * idle;
         emitters.push({ x: f.x, y: f.y - 0.9, z: f.z, r: f.glow[0]! * k, g: f.glow[1]! * k, b: f.glow[2]! * k, mode: 0 });
-        const h = 7 * night * idle;
-        emitters.push({ x: f.x + Math.sin(f.yaw) * 4, y: f.y - 0.6, z: f.z + Math.cos(f.yaw) * 4, r: h, g: h * 0.85, b: h * 0.62, mode: 0 });
+        beams.push(beam(f.x + Math.sin(f.yaw) * 2.4, f.y - 0.6, f.z + Math.cos(f.yaw) * 2.4, f.yaw, -0.22, HEADLIGHT, 7000 * night * idle, 0.3, 34));
       }
     }
     for (const f of this.fleets) f.end();

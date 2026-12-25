@@ -10,7 +10,7 @@ export const CELLS_Y = VOX_Y / CELL_VOXELS;
 export const CELLS_Z = VOX_Z / CELL_VOXELS;
 export const CELL_COUNT = CELLS_X * CELLS_Y * CELLS_Z;
 /** u16 per cell: how many lights, then their ids. */
-export const CELL_SLOTS = 32;
+export const CELL_SLOTS = 24;
 
 export const MAX_LIGHTS = 8192;
 /** The first ids belong to lights that move. */
@@ -259,8 +259,8 @@ fn lampBody(s: LampSurface, b: LampBody, f0: vec3f, v: vec3f, d: f32, kind: f32,
     o.spec += (vec3f(0.12 * pow(max(1.0 - t1 * t1, 0.0), 45.0)) + b.tint * 0.5 * pow(max(1.0 - t2 * t2, 0.0), 12.0)) * lit;
   }
   // Down and stray fibres stand out against a lamp behind them.
-  let edge = pow(1.0 - nv, 3.0); let behind = 0.3 + 1.7 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 2.0);
-  o.spec += (sqrt(b.tint) * 0.35 + 0.03) * (edge * behind * clamp((nl + 0.5) / 1.5, 0.0, 1.0) * max(soft, skin * 0.3) / LAMP_PI);
+  let edge = pow(1.0 - nv, 2.5); let behind = 0.4 + 2.6 * pow(clamp(-dot(s.V, l), 0.0, 1.0), 2.0);
+  o.spec += (sqrt(b.tint) * 0.5 + 0.06) * (edge * behind * clamp((nl + 0.5) / 1.5, 0.0, 1.0) * max(max(soft, 0.5), skin * 0.3) / LAMP_PI);
   o.spec *= fall;
   return o;
 }
