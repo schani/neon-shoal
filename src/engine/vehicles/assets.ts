@@ -5,7 +5,7 @@ const ROOT = '/assets/vehicles/';
 export const MODELS = ['sedan', 'taxi', 'police', 'van', 'bus', 'lifter', 'sampan', 'tug', 'waterTaxi', 'ferry', 'barge', 'courier', 'watcher', 'airship'] as const;
 export type Model = (typeof MODELS)[number];
 
-export type LampKind = 'head' | 'tail' | 'lift' | 'jet' | 'sign' | 'strobe' | 'search' | 'beacon' | 'work' | 'cabin' | 'lantern' | 'mast' | 'port' | 'starboard' | 'deck' | 'beam' | 'stern' | 'screen';
+export type LampKind = 'head' | 'tail' | 'lift' | 'jet' | 'sign' | 'strobe' | 'search' | 'beacon' | 'work' | 'cabin' | 'lantern' | 'mast' | 'port' | 'starboard' | 'deck' | 'beam' | 'stern' | 'marker' | 'screen';
 
 type Vec = readonly [number, number, number];
 
@@ -33,7 +33,7 @@ export interface ModelInfo {
   scale: number;
   vertices: number;
   indices: number;
-  /** Bytes of vertices ahead of the indices. */
+  /** Bytes of vertices, which come before the indices. */
   split: number;
   /** Finest first. */
   levels: readonly { solid: Range; glass: Range }[];
@@ -51,17 +51,25 @@ const get = async (name: string): Promise<Response> => {
   return r;
 };
 
-/** What every model measures and where its lamps are. */
-export const loadFleet = async (): Promise<Partial<Record<Model, ModelInfo>>> => (await get('fleet.json')).json() as Promise<Partial<Record<Model, ModelInfo>>>;
-
-export async function loadModel(name: Model, info: ModelInfo): Promise<{ vertices: ArrayBuffer; index: Uint32Array }> {
-  const [data] = await Promise.all([get(`${name}.bin`).then((r) => r.arrayBuffer()), MeshoptDecoder.ready]);
-  const vertices = new Uint8Array(info.vertices * STRIDE);
-  MeshoptDecoder.decodeVertexBuffer(vertices, info.vertices, STRIDE, new Uint8Array(data, 0, info.split));
-  const index = new Uint8Array(info.indices * 4);
-  MeshoptDecoder.decodeIndexBuffer(index, info.indices, 4, new Uint8Array(data, info.split));
-  return { vertices: vertices.buffer, index: new Uint32Array(index.buffer) };
+export interface Shape {
+  info: ModelInfo;
+  vertices: ArrayBuffer;
+  index: Uint32Array;
 }
+
+/** Reads a model file: the length of its numbers, the numbers as JSON, vertices, indices. */
+export async function unpack(file: ArrayBuffer): Promise<Shape> {
+  await MeshoptDecoder.ready;
+  const body = 4 + new DataView(file).getUint32(0, true);
+  const info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, body - 4))) as ModelInfo;
+  const vertices = new Uint8Array(info.vertices * STRIDE);
+  MeshoptDecoder.decodeVertexBuffer(vertices, info.vertices, STRIDE, new Uint8Array(file, body, info.split));
+  const index = new Uint8Array(info.indices * 4);
+  MeshoptDecoder.decodeIndexBuffer(index, info.indices, 4, new Uint8Array(file, body + info.split));
+  return { info, vertices: vertices.buffer, index: new Uint32Array(index.buffer) };
+}
+
+export const loadModel = async (name: Model): Promise<Shape> => unpack(await (await get(`${name}.craft`)).arrayBuffer());
 
 /** Plates, liveries, signs and warning labels. */
 export const ART = { small: `${ROOT}art.s.webp`, full: `${ROOT}art.webp` };

@@ -7,7 +7,7 @@ import { LAYER_REFLECT } from '../layers';
 import type { Light } from '../lights/light';
 import type { SurfaceLibrary } from '../materials/library';
 import { TextureArray } from '../textures/textureArray';
-import { ART, type Lamp, loadFleet, loadModel, type Model, type ModelInfo, MODELS } from './assets';
+import { ART, type Lamp, loadModel, type Model, type ModelInfo, MODELS, type Shape } from './assets';
 import { Exhaust, SHIMMER } from './exhaust';
 import { beaconAt, paired, place, seenFrom, strobesAt, throwLight } from './lamps';
 import { bodyMaterial, glassMaterial, Row, ROWS } from './material';
@@ -43,8 +43,9 @@ export interface Vehicle {
 interface Kind {
   info: ModelInfo;
   radius: number;
-  /** Pairs merged. */
+  /** Pairs merged, and each by itself for whoever stands in front of them. */
   throws: readonly { lamp: Lamp; count: number }[];
+  each: readonly { lamp: Lamp; count: number }[];
   /** One per level: body and windows. */
   meshes: { body: Mesh; glass: Mesh | null; who: Uint32Array; slots: InstancedBufferAttribute }[];
 }
@@ -55,13 +56,13 @@ const COPIES = 40;
 const AFLOAT: ReadonlySet<Model> = new Set(['sampan', 'tug', 'waterTaxi', 'ferry', 'barge']);
 /** Pixels of screen height a level's largest error may cover. */
 const TOLERANCE = 1.1;
+/** Metres within which a pair of lamps is two lights. */
+const APART = 16;
 const NOWHERE = [[1, 1, 1], [0, 0, 0]] as const;
 const ERRORS = [0.0007, 0.004, 0.018, 0.07] as const;
 
 /** Every vehicle of the city: a few models, each at four levels of detail, drawn by two materials. */
 export class Fleet {
-  /** What is known of each model, once its list has arrived. */
-  info: Partial<Record<Model, ModelInfo>> = {};
   private readonly vehicles: (Vehicle | null)[] = Array.from({ length: MOST }, () => null);
   private readonly fresh = new Uint8Array(MOST).fill(1);
   private readonly data = new Float32Array(MOST * ROWS * 4);
@@ -90,7 +91,7 @@ export class Fleet {
     this.sparks = new Sparks(fog);
     scene.add(this.sparks.mesh, this.exhaust.mesh);
     this.specks = this.makeSpecks();
-    void this.load(art).catch((e: unknown) => console.warn(e));
+    void this.load(art);
   }
 
   /** Put a machine into the city. Returns null when the streets are full. */
@@ -131,7 +132,8 @@ export class Fleet {
       const kind = v && this.kinds.get(v.model);
       if (!v || !kind) continue;
       const e = v.matrix.elements;
-      throwLight(v, kind.throws, Math.hypot(e[12]! - eye.x, e[13]! - eye.y, e[14]! - eye.z), G.time.value, night, lights, emitters);
+      const away = Math.hypot(e[12]! - eye.x, e[13]! - eye.y, e[14]! - eye.z);
+      throwLight(v, away < APART ? kind.each : kind.throws, away, G.time.value, night, lights, emitters);
     }
   }
 
@@ -195,11 +197,7 @@ export class Fleet {
 
   private async load(art: TextureArray): Promise<void> {
     void art.load(0, ART, 150).catch((e: unknown) => console.warn(e));
-    this.info = await loadFleet();
-    for (const model of MODELS) {
-      const info = this.info[model];
-      if (info) this.take(model, info, await loadModel(model, info));
-    }
+    for (const model of MODELS) await loadModel(model).then((shape) => this.take(model, shape)).catch((e: unknown) => console.warn(`vehicle ${model} is missing:`, e));
   }
 
   private mesh(attributes: Record<string, BufferAttribute>, index: BufferAttribute, [first, count]: readonly [number, number], material: NodeMaterial, name: string): Mesh {
@@ -225,7 +223,7 @@ export class Fleet {
     return [this.body, this.glass].map((m, i) => Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { count: 1, visible: true, castShadow: !i }));
   }
 
-  private take(model: Model, info: ModelInfo, { vertices, index }: { vertices: ArrayBuffer; index: Uint32Array }): void {
+  private take(model: Model, { info, vertices, index }: Shape): void {
     const n = info.vertices;
     const [short, bytes, uvs] = [new Int16Array(vertices), new Uint8Array(vertices), new Uint16Array(vertices)];
     const place = new Float32Array(n * 3);
@@ -254,6 +252,6 @@ export class Fleet {
       body.userData.dynamic = true;
       return { body, glass: glass[1] ? this.mesh(attributes, triangles, glass, this.glass, `vehicle glass:${model}:${level}`) : null, who, slots };
     });
-    this.kinds.set(model, { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), meshes });
+    this.kinds.set(model, { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), each: info.lamps.map((lamp) => ({ lamp, count: 1 })), meshes });
   }
 }

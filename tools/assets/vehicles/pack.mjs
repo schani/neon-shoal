@@ -1,10 +1,26 @@
-/** Levels of one craft as a compressed buffer and the numbers needed to read it (src/engine/vehicles/assets.ts). */
+/** Levels of one craft as a compressed file that opens with the numbers needed to read it (src/engine/vehicles/assets.ts). */
 import { MeshoptEncoder } from 'meshoptimizer';
 import { Coat } from '../../../src/engine/vehicles/coats.ts';
 
 /** Coats whose triangles carry a picture. */
 const PICTURED = new Set([Coat.decal, Coat.sign, Coat.screen, Coat.spin]);
 export const STRIDE = 24;
+
+const round = (a) => a.map((n) => Math.round(n * 1e4) / 1e4);
+/** What can change without modelling anything again. */
+export const describe = (craft) => ({ size: craft.size, room: craft.lit, lamps: craft.lamps.map((l) => ({ ...l, at: round(l.at), dir: round(l.dir.map((n) => n / Math.hypot(...l.dir))) })) });
+
+/** Length of the numbers, the numbers as JSON, then vertices and indices. */
+export function bind(info, body) {
+  const text = Buffer.from(JSON.stringify(info));
+  const length = Buffer.alloc(4);
+  length.writeUInt32LE(text.length);
+  return Buffer.concat([length, text, body]);
+}
+export function open(file) {
+  const at = 4 + file.readUInt32LE(0);
+  return { info: JSON.parse(file.toString('utf8', 4, at)), body: file.subarray(at) };
+}
 
 export async function pack(craft, levels) {
   await MeshoptEncoder.ready;
@@ -61,9 +77,5 @@ export async function pack(craft, levels) {
   }
   const v = MeshoptEncoder.encodeVertexBuffer(vertex, base, STRIDE);
   const i = MeshoptEncoder.encodeIndexBuffer(new Uint8Array(index.buffer), index.length, 4);
-  const round = (a) => a.map((n) => Math.round(n * 1e4) / 1e4);
-  return {
-    data: Buffer.concat([v, i]),
-    info: { size: craft.size, room: craft.lit, scale, vertices: base, indices: first, split: v.length, levels: ranges, lamps: craft.lamps.map((l) => ({ ...l, at: round(l.at), dir: round(l.dir.map((n) => n / Math.hypot(...l.dir))) })) },
-  };
+  return bind({ ...describe(craft), scale, vertices: base, indices: first, split: v.length, levels: ranges }, Buffer.concat([v, i]));
 }
