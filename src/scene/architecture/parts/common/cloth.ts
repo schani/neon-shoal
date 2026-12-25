@@ -1,0 +1,103 @@
+import { Mat, type MatId, type MeshWriter } from '../../../../engine';
+
+export interface ClothLook {
+  /** Gathers across the width. */
+  folds?: number;
+  /** Depth of the folds at the hem, metres. */
+  depth?: number;
+  /** How far the hem hangs out from the top edge. */
+  lean?: number;
+  /** 0..1 */
+  seed?: number;
+  /** Hem width over top width. */
+  taper?: number;
+  rows?: number;
+}
+
+/** Cloth hanging from a straight edge, in folds that open towards the hem. Two-sided, in the current surface. */
+export function cloth(w: MeshWriter, x0: number, x1: number, y1: number, drop: number, z: number, look: ClothLook = {}): void {
+  const { folds = 2, depth = 0.03, lean = 0, seed = 0, taper = 1, rows = 2 } = look;
+  const nx = Math.max(2, Math.round(folds * 4));
+  const width = x1 - x0;
+  const k = folds * Math.PI * 2;
+  const phase = seed * 20;
+  for (const side of [1, -1]) {
+    const first = w.count;
+    for (let j = 0; j <= rows; j++) {
+      const t = j / rows;
+      const deep = depth * (0.15 + 0.85 * t);
+      const wide = 1 + (taper - 1) * t;
+      for (let i = 0; i <= nx; i++) {
+        const u = i / nx;
+        const a = phase + u * k + 1.1 * Math.sin(phase * 3 + t * 2.2);
+        const dx = (deep * Math.cos(a) * k) / width;
+        const l = Math.hypot(dx, 1, lean / drop);
+        const x = x0 + width * (0.5 + (u - 0.5) * wide);
+        w.vertex(x, y1 - drop * t, z + deep * Math.sin(a) + lean * t, (-dx / l) * side, ((lean / drop) * side) / l, side / l, u * width * 1.2, y1 - drop * t);
+      }
+    }
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < nx; i++) {
+        const a = first + j * (nx + 1) + i;
+        const b = a + nx + 1;
+        if (side > 0) {
+          w.tri(b, b + 1, a + 1);
+          w.tri(b, a + 1, a);
+        } else {
+          w.tri(b, a + 1, b + 1);
+          w.tri(b, a, a + 1);
+        }
+      }
+  }
+}
+
+/** Washing as it comes: whites, denim, work clothes, one loud towel in ten. */
+const WASHING = [0xb9b4a6, 0xc9c5ba, 0x44505e, 0x2f3944, 0x6d6a62, 0x8a8478, 0x5d4a44, 0x3c4640, 0xa7a59c, 0x8c4a40] as const;
+
+/** Shirts, trousers and towels on a rod from x0 to x1, hanging from y. `rnd` gives stable 0..1 values. */
+export function laundry(w: MeshWriter, x0: number, x1: number, y: number, z: number, rnd: (i: number) => number, density = 0.8): void {
+  w.stream('detail');
+  let x = x0;
+  for (let i = 0; x < x1 - 0.3 && i < 9; i++) {
+    const kind = rnd(i * 7);
+    const width = kind < 0.45 ? 0.42 + rnd(i * 7 + 1) * 0.1 : kind < 0.72 ? 0.34 : 0.45 + rnd(i * 7 + 1) * 0.35;
+    if (x + width > x1) break;
+    if (rnd(i * 7 + 2) < density) {
+      w.surface(Mat.fabric, WASHING[Math.floor(rnd(i * 7 + 3) * WASHING.length)]!, { wear: 0.35 });
+      const seed = rnd(i * 7 + 4);
+      const lean = (seed - 0.5) * 0.08;
+      const m = x + width / 2;
+      if (kind < 0.45) {
+        // Shirt on a hanger: sloping shoulders, short sleeves.
+        const [s, b] = [width / 2, width * 0.36];
+        cloth(w, m - b, m + b, y - 0.06, 0.62 + seed * 0.12, z, { folds: 1.4, depth: 0.03, lean, seed });
+        for (const e of [-1, 1]) {
+          const q = [[m + e * b, y - 0.06, z], [m + e * (s + 0.06), y - 0.27, z], [m + e * (s - 0.02), y - 0.36, z], [m + e * b, y - 0.3, z]] as const;
+          w.quad(q[0], q[1], q[2], q[3]).quad(q[3], q[2], q[1], q[0]);
+        }
+      } else if (kind < 0.72) {
+        const len = 0.82 + seed * 0.12;
+        for (const e of [0, 1]) cloth(w, m - width / 2 + (e * width) / 2 + 0.006, m - 0.006 + (e * width) / 2, y, len, z, { folds: 0.6, depth: 0.025, lean, seed: seed + e, taper: 0.8 });
+      } else cloth(w, x, x + width, y, 0.55 + rnd(i * 7 + 5) * 0.5, z, { folds: 1.6, depth: 0.025, lean, seed });
+    }
+    x += width + 0.06 + rnd(i * 7 + 6) * 0.12;
+  }
+}
+
+/** Awning cloth between a wall and a front rail, sagging between its arms, with a valance. */
+export function canvasAwning(w: MeshWriter, x0: number, x1: number, y: number, reach: number, drop: number, color: number, wear = 0.8, mat: MatId = Mat.tarp): void {
+  w.stream('core').surface(mat, color, { wear });
+  const n = 3;
+  const yAt = (t: number) => y - drop * t - 0.05 * Math.sin(Math.PI * t);
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [i / n, (i + 1) / n];
+    const [za, zb, ya, yb] = [0.02 + reach * a, 0.02 + reach * b, yAt(a), yAt(b)];
+    w.quad([x0, yb, zb], [x1, yb, zb], [x1, ya, za], [x0, ya, za]);
+    w.quad([x0, ya - 0.012, za], [x1, ya - 0.012, za], [x1, yb - 0.012, zb], [x0, yb - 0.012, zb]);
+    w.quad([x0, y - drop - 0.06, za], [x0, y - drop - 0.06, zb], [x0, yb, zb], [x0, ya, za]).quad([x1, y - drop - 0.06, zb], [x1, y - drop - 0.06, za], [x1, ya, za], [x1, yb, zb]);
+  }
+  cloth(w, x0, x1, y - drop, 0.2, 0.02 + reach, { folds: (x1 - x0) * 1.3, depth: 0.012, rows: 1 });
+  w.stream('detail').surface(Mat.galvanised, 0xffffff, { wear: 0.7 });
+  w.tube([[x0 - 0.02, y - drop, 0.02 + reach], [x1 + 0.02, y - drop, 0.02 + reach]], 0.014, 5);
+  for (const x of [x0 + 0.04, x1 - 0.04]) w.tube([[x, y - drop - 0.32, 0], [x, y - drop, reach]], 0.012, 4);
+}
