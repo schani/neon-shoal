@@ -415,7 +415,7 @@ export class People {
     if (spots && rng.chance(0.4)) {
       const s = spots[rng.int(spots.length)]!;
       if (!s.taken && (s.kind === 'seat' || s.kind === 'browse' || s.kind === 'angler')) {
-        this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : 'eat', 14 + rng.next() * 30);
+        this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : 'browse', 14 + rng.next() * 30);
         s.taken = true;
         Object.assign(p, { spot: s, tx: s.x, tz: s.z, face: s.yaw });
         return;
@@ -683,7 +683,7 @@ export class People {
     // Seats stand at their own height.
     const y = p.y + (p.settled && p.spot?.seat ? 0 : this.world.ground.relief(p.x, p.y, p.z));
     Object.assign(puppet, { x: p.x, y, z: p.z, yaw: p.yaw, turn: p.turn, speed: p.speed, lookYaw: p.lookYaw, lookPitch: p.lookPitch, presence: p.presence });
-    const busy = p.doing === 'sit' || p.doing === 'dangle' || p.doing === 'eat' || p.doing === 'serve' || p.doing === 'fall';
+    const busy = p.doing === 'sit' || p.doing === 'dangle' || p.doing === 'browse' || p.doing === 'serve' || p.doing === 'fall';
     const brolly = rain && carriesBrolly(p.look) && !busy;
     p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55 });
     p.open += Math.max(-dt * 2.5, Math.min(dt * 2.5, (brolly && puppet.holding > 0.7 ? 1 : 0) - p.open));

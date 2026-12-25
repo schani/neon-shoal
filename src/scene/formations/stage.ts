@@ -6,9 +6,15 @@ import type { Anchor, AnchorKind } from './anchors';
 /** Something that moves every frame. Created when its formation is built, `age` counts seconds since discovery. */
 export type LiveSpec =
   | { kind: 'whale'; x: number; z: number; orbit: number; length: number; height: number; hue: number }
-  | { kind: 'koi'; cells: readonly number[]; count: number; size: readonly [number, number]; y: readonly [number, number] }
+  | { kind: 'koi'; cells: readonly number[]; round?: { x: number; z: number; r: number }; count: number; size: readonly [number, number]; y: readonly [number, number] }
   | { kind: 'figure'; x: number; y: number; z: number; yaw: number; height: number; hue: number }
   | { kind: 'beam'; x: number; y: number; z: number; color: number; length: number };
+
+/** Grass of a lawn: x, y, z, height and yaw, dryness, seed of every tuft. */
+export interface Sown {
+  tufts: Float32Array;
+  looks: Float32Array;
+}
 
 /** One stretch of the grow-in: everything drawn after it pops up about its pivot, `delay` seconds in. */
 interface Beat {
@@ -25,8 +31,8 @@ export class Stage {
   readonly pools: Pool[] = [];
   readonly spots: Anchor[] = [];
   readonly lives: LiveSpec[] = [];
-  /** Makes the lawn, see GrassPatch. Called a frame later, since grass is the slowest thing to lay out. */
-  sow: (() => { tufts: Float32Array; looks: Float32Array }) | null = null;
+  /** Lays out the lawn over the following frames, since grass is the slowest thing to make. */
+  sow: Generator<void, Sown> | null = null;
 
   constructor(
     readonly town: Town,

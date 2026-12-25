@@ -1,5 +1,5 @@
 import { Mat, type MatId, type MeshWriter, signSlot } from '../../../../engine';
-import { bulb, canvasAwning, cloth } from '../common';
+import { canvasAwning, cloth } from '../common';
 
 /** Width of a pantile. */
 const TILE = 0.27;
@@ -72,11 +72,4 @@ export function noren(w: MeshWriter, x0: number, x1: number, y: number, drop: nu
     const k = (seed * 7.3 + i * 0.41) % 1;
     cloth(w, x0 + s * i + 0.008, x0 + s * (i + 1) - 0.008, y + 0.015, drop + k * 0.015, z, { folds: 0.75, depth: 0.022 + 0.02 * k, lean: 0.05 * (k - 0.3), seed: k, print: lettered ? [u0 + ((u1 - u0) * i) / n, v0, u0 + ((u1 - u0) * (i + 1)) / n, v1] : undefined });
   }
-}
-
-/** Paper lantern on its hook below (x, y, z). */
-export function lampion(w: MeshWriter, x: number, y: number, z: number, color: number, seed: number, light = true): void {
-  const scale = 0.8 + seed * 0.4;
-  w.prop(seed > 0.8 ? 'lantern_paper_long' : 'lantern_paper', x, y, z, { tint: color, glow: 0.8 + seed * 0.4, scale, seed, wear: 0.4 + 0.5 * seed, yaw: seed * 6 });
-  if (light) bulb(w, x, y - 0.24 * scale, z, color, 26, { w: 0.3, range: 5, shadow: 0.2 });
 }
