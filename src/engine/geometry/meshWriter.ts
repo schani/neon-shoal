@@ -99,7 +99,7 @@ export const Mat = {
   planks: 43,
   /** Boards under flaking paint, upright. */
   paintedWood: 44,
-  /** Fine Japanese timber cladding, upright. */
+  /** Charred Japanese cladding: lapped boards along u, held down by battens. */
   timberWall: 45,
   plywood: 46,
   /** Clay roof tiles, courses along u. */
@@ -548,7 +548,7 @@ export class MeshWriter {
     return this;
   }
 
-  /** Box with chamfered edges: 3 visible-face groups plus bevel strips that catch rim light. */
+  /** Box with chamfered edges: 3 visible-face groups plus bevel strips that catch rim light and wear first. */
   bevelBox(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, b = 0.04): this {
     const mx = (x0 + x1) / 2;
     const my = (y0 + y1) / 2;
@@ -563,8 +563,12 @@ export class MeshWriter {
       p[(ax + 2) % 3] = v * (h[(ax + 2) % 3]! - b);
       return p;
     };
+    const { data } = this;
+    const worn = (data & ~0xff0000) | (Math.min(255, ((data >>> 16) & 255) + 100) << 16);
     for (let ax = 0; ax < 3; ax++) {
+      this.data = data;
       for (const s of [1, -1]) this.quad(P(ax, s, -s, -1), P(ax, s, s, -1), P(ax, s, s, 1), P(ax, s, -s, 1));
+      this.data = worn;
       // Bevel between face ±ax and face ±(ax+1).
       const bx = (ax + 1) % 3;
       for (const s of [1, -1])
@@ -590,6 +594,7 @@ export class MeshWriter {
           if (sx * sy * sz > 0) this.tri(i, i + 1, i + 2);
           else this.tri(i, i + 2, i + 1);
         }
+    this.data = data;
     return this.pop();
   }
 
