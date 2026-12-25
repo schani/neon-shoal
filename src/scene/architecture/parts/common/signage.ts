@@ -249,26 +249,6 @@ export function flagBanner(w: MeshWriter, seed: number, x: number, y: number, z:
       signFace(w, slot, (s, t) => [x + 0.012 + (width - 0.012) * (back ? 1 - s : s), y + 0.52 + height * t, z + sway * (1 - t) ** 2 - back * 0.003], { wear: 0.5 }, [0, i / rows, 1, (i + 1) / rows]);
 }
 
-const distance = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
-
-/** Exposed neon tube along a local path, standing off its support. */
-export function neonTube(w: MeshWriter, path: readonly (readonly [number, number, number])[], color: number, power = 1.5, r = 0.012, glow = 0.85): void {
-  w.stream('core').surface(Mat.neon, color, { glow }).tube(path, r, 6);
-  const a = path[0]!;
-  const b = path[path.length - 1]!;
-  // Electrodes painted black.
-  w.stream('detail').surface(Mat.rubber, 0x0c0c0d);
-  for (const [p, q] of [[a, path[1]!], [b, path[path.length - 2]!]] as const) {
-    const l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1;
-    const k = Math.min(0.5, 0.06 / l);
-    w.tube([p, [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]], r * 1.25, 6);
-  }
-  if (power <= 0) return;
-  // The bends of a drawn figure count as one bar through its ends.
-  const straight = path.length > 6 ? [path[0]!, path[Math.floor(path.length / 2)]!] : path;
-  for (let i = 0; i + 1 < straight.length; i++) if (distance(straight[i]!, straight[i + 1]!) > 0.25) tubeLight(w, straight[i]!, straight[i + 1]!, color, glow, r * 2);
-}
-
 /** Flat LED strip on the wall plane. */
 export function strip(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, z: number, color: number, power = 1.2, glow = 0.45): void {
   w.stream('core').surface(Mat.neon, color, { glow }).rect(x0, y0, x1, y1, z);

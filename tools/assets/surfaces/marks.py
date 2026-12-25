@@ -2,7 +2,7 @@
 """
 Everything stuck, painted, leaked or spilt on the city.  marks.py <raw dir> <public/assets/surfaces> <src/engine/materials/markSets.ts> [kinds...]
 
-Writes mark.<n>[.s].webp: 1024 px squares, colour with opacity in alpha. Some hold 2 × 2 variants. Which kind of decal lives
+Writes mark.<n>[.s].avif: 1024 px squares, colour with opacity in alpha. Some hold 2 × 2 variants. Which kind of decal lives
 where goes to markSets.ts. Wants the scans of fetch.py and the prints of prints.mjs. Needs numpy 2.3 or newer.
 """
 import os, sys
@@ -324,9 +324,9 @@ def main():
             # Colour under the empty parts, so that filtering does not drag in black.
             a = m[..., 3:]
             m[..., :3] = np.where(a > 0.02, m[..., :3], (m[..., :3] * a).sum(axis=(0, 1)) / max(a.sum(), 1))
-            for suffix, k, q in (('', 1, 60), ('.s', 4, 50)):
+            for suffix, k, q in (('', 1, 48), ('.s', 4, 44)):
                 s = shrink(m, k)
-                write(f'{out}/mark.{n}{suffix}.webp', np.concatenate([srgb(s[..., :3]), s[..., 3:]], axis=2), q, 85)
+                write(f'{out}/mark.{n}{suffix}.avif', np.concatenate([srgb(s[..., :3]), s[..., 3:]], axis=2), q)
             n += 1
         print(kind, flush=True)
     with open(ts, 'w') as f:

@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Quaternion } from 'three/webgpu';
 import type { Wall } from '../../model';
+import type { Print } from '../materials/prints';
 import { type Light, type LightKind, peakIntensity, usefulRange } from '../lights/light';
 import type { PropName, PropRef } from '../props/catalog';
 import { kit, type RunKit } from '../props/runs';
@@ -48,7 +49,7 @@ export const Mat = {
   window: 17,
   /** Drawn or set sign, see `signFace`; painted at glow 0. Seed of a drawn one: above 0.86 it blinks. */
   sign: 18,
-  /** Bare neon tube or LED strip in the tint colour. */
+  /** Bare neon tube or LED strip in the tint colour; in the stream `holo`, the shine around one. */
   neon: 19,
   /** Animated LED advert. uv 0..1; seed from screenSeed(). */
   screen: 20,
@@ -192,6 +193,8 @@ export const DECALS = [
   'moss',
   /** Water standing where the ground sags, 0.5–4 m; dries with the weather. */
   'puddle',
+  /** Printed goods: use `print()`. */
+  'print',
 ] as const;
 export type DecalKind = (typeof DECALS)[number];
 
@@ -215,6 +218,8 @@ type V3 = readonly [number, number, number];
 type Row3 = [number, number, number, number, number, number, number, number, number, number, number, number];
 /** Height of a decal above its surface, metres; the material adds depth bias for the distance. */
 const DECAL_LIFT = 0.004;
+/** The same for goods a few centimetres wide. */
+const PRINT_LIFT = 0.0012;
 const basis = new Matrix4();
 const turn = new Quaternion();
 /** Narrow wooden faces are single timbers, not boarding. */
@@ -539,6 +544,11 @@ export class MeshWriter {
     return this.marked(kind, options, () => this.quad([x0, y0, f], [x1, y0, f], [x1, y1, f], [x0, y1, f], [0, 0, 1, 1]));
   }
 
+  /** Printed matter of PRINTS on the wall plane at depth z, over the thing it is printed on. Tint fades it. */
+  print({ sheet, uv: [u0, v0, u1, v1] }: Pick<Print, 'sheet' | 'uv'>, x0: number, y0: number, x1: number, y1: number, z = 0, tint = 0xffffff): this {
+    return this.marked('print', { tint, seed: sheet / 255 }, () => this.rect(x0, y0, x1, y1, z + PRINT_LIFT, [u0!, v0!, u1!, v1!]));
+  }
+
   /** Mark the ground at height y. The picture stands upright seen from +z. */
   groundDecal(kind: DecalKind, x0: number, z0: number, x1: number, z1: number, y = 0, options?: DecalOptions): this {
     const f = y + DECAL_LIFT;
@@ -686,6 +696,24 @@ export class MeshWriter {
 
   /** Round tube along a local-space polyline: pipes, cables, neon tubing, railings. */
   tube(path: readonly V3[], r: number, seg = 6): this {
+    return this.sweep(path, () => r, seg, (_, angle) => angle * r);
+  }
+
+  /** Air that shines around a tube of neon, `r` wide; for the surface `neon` in the stream `holo`. */
+  halo(path: readonly V3[], r: number): this {
+    const beyond = (a: V3, b: V3, k: number): V3 => {
+      const l = (k * r) / (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) || 1);
+      return [a[0] + (a[0] - b[0]) * l, a[1] + (a[1] - b[1]) * l, a[2] + (a[2] - b[2]) * l];
+    };
+    const [a, b, y, z] = [path[0]!, path[1]!, path[path.length - 2]!, path[path.length - 1]!];
+    const all = [beyond(a, b, 1), beyond(a, b, 0.6), ...path, beyond(z, y, 0.6), beyond(z, y, 1)];
+    // Round at its ends, where it also fades: u is its strength.
+    const cap = (i: number, end: number, next: number): number => [end, next][Math.min(i, all.length - 1 - i)] ?? 1;
+    return this.sweep(all, (i) => r * cap(i, 0.05, 0.8), 6, (i) => cap(i, 0, 0.35));
+  }
+
+  /** Rings of radius r(i) around the points of a path, joined; v runs along it in metres. */
+  private sweep(path: readonly V3[], r: (i: number) => number, seg: number, u: (i: number, angle: number) => number): this {
     const n = path.length;
     if (n < 2) return this;
     const base = this.buf.count;
@@ -726,7 +754,7 @@ export class MeshWriter {
         const nx = px * c + qx * s;
         const ny = py * c + qy * s;
         const nz = pz * c + qz * s;
-        this.vertex(p[0] + nx * r, p[1] + ny * r, p[2] + nz * r, nx, ny, nz, ang * r, along);
+        this.vertex(p[0] + nx * r(i), p[1] + ny * r(i), p[2] + nz * r(i), nx, ny, nz, u(i, ang), along);
       }
     }
     for (let i = 0; i < n - 1; i++)

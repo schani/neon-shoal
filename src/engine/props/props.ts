@@ -1,4 +1,4 @@
-import { Box3, BufferGeometry, InstancedBufferAttribute, type Material, Mesh, type Scene, Sphere, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { Box3, BufferGeometry, InstancedBufferAttribute, Mesh, type Scene, Sphere, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { LAYER_REFLECT } from '../layers';
 import { gpuDevice } from '../materials/bake';
@@ -27,7 +27,6 @@ export class Props {
   readonly library: PropLibrary;
   private readonly instances = new Instances(CAPACITY);
   private readonly cull: PropCull;
-  private readonly meshes: Mesh[];
   private stale = false;
 
   constructor(
@@ -43,7 +42,7 @@ export class Props {
     this.library = new PropLibrary(renderer);
     this.library.onLoad = () => this.onChange();
     this.cull = new PropCull(this.library, this.instances, depths);
-    this.meshes = STREAMS.map((stream) => {
+    for (const stream of STREAMS) {
       const g = new BufferGeometry();
       g.setAttribute('packed', this.library.vertices[stream]);
       // three.js reads this name whatever the material does.
@@ -59,8 +58,7 @@ export class Props {
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.layers.enable(LAYER_REFLECT);
       scene.add(mesh);
-      return mesh;
-    });
+    }
     views.each((v) => this.prepare(v));
     PictureQueue.of(gpuDevice(renderer)).each((sight) => {
       this.instances.measure(sight, this.library.reach, this.library.near);
@@ -104,14 +102,6 @@ export class Props {
     if (this.stale) this.cull.layout();
     this.stale = false;
     this.cull.run(this.renderer, view);
-  }
-
-  dispose(): void {
-    for (const m of this.meshes) {
-      m.geometry.dispose();
-      (m.material as Material).dispose();
-      m.removeFromParent();
-    }
   }
 }
 

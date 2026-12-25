@@ -43,6 +43,8 @@ export interface Optics {
   stop: number;
   /** Share of the frame interval the shutter stays open. */
   shutter: number;
+  /** The same for what moves by itself. */
+  movers: number;
 }
 
 /** Fog in front of the sky is evaluated at this distance. */
@@ -122,7 +124,7 @@ export class Frame {
     this.blur = new MotionBlurPass(depth, motion);
     this.temporal = new TemporalPass(input(this.air.texture), depth, motion, input(this.blur.reach), ctx.exposure);
     this.reflections = new ReflectionPass(this.temporal.texture, surfaces, occlusion, ctx.gi);
-    this.lamps = new LampPass(surfaces, occlusion, input(this.reflections.target.texture), ctx.gi);
+    this.lamps = new LampPass(surfaces, occlusion, this.reflections.output, ctx.gi);
     this.airPass = new ScreenPass('Air', this.airNode(color, depth, ctx.fog));
     this.dof = new DepthOfFieldPass(this.temporal.texture, ctx.autofocus);
     this.glare = new GlarePass(this.temporal.texture, this.dof, ctx.exposure);
@@ -178,7 +180,7 @@ export class Frame {
 
   setFeatures(f: Features): void {
     this.occlusion.slices.value = f.occlusionSlices;
-    this.reflections.steps = f.reflectionSteps;
+    this.reflections.reach = f.reflectionSteps;
     this.dof.taps.value = f.bokehTaps;
     this.glare.flares = f.streaks;
   }
@@ -221,10 +223,8 @@ export class Frame {
     let restore = this.opaque();
     renderer.render(scene, camera);
     restore();
-    this.occlusion.render(renderer, camera);
+    renderer.compute([...this.occlusion.steps, ...this.reflections.steps(this.temporal.texture, reflect), this.lamps.gathered].map((s) => s.step));
     this.occluded = true;
-    this.reflections.render(renderer, camera, this.temporal.texture, reflect);
-    this.lamps.render(renderer, camera);
     this.airPass.render(renderer, this.fogged, camera);
     this.leaveBehind();
     restore = this.transparent();
@@ -242,6 +242,7 @@ export class Frame {
     const { dof, glare, local } = this;
     const image = this.temporal.texture;
     this.blur.shutter.value = optics.shutter;
+    this.blur.movers.value = optics.movers;
     dof.watch(image);
     glare.watch(image);
     const steps = [...(dof.setLens(optics.focus, optics.stop, camera.fov) ? dof.steps : []), ...glare.steps(), ...local.steps];
@@ -252,8 +253,8 @@ export class Frame {
   /** One step per pipeline to compile: the scene's materials, then every full-screen pass. */
   compileSteps(camera: PerspectiveCamera, target: RenderTarget | null): (() => Promise<unknown>)[] {
     const { renderer, scene } = this.ctx;
-    const passes = [...this.occlusion.passes(), ...this.reflections.passes(), ...this.lamps.passes(), [this.airPass, this.fogged] as const, ...this.temporal.passes(), ...this.develop.passes(target)];
-    const steps = [...this.blur.steps, ...this.dof.steps, ...this.glare.steps(true), ...this.local.steps];
+    const passes = [[this.airPass, this.fogged] as const, ...this.temporal.passes(), ...this.develop.passes(target)];
+    const steps = [...this.occlusion.steps, ...this.reflections.all, this.lamps.gathered, ...this.blur.steps, ...this.dof.steps, ...this.glare.steps(true), ...this.local.steps];
     return [
       () => compileWithDepth(renderer, scene, camera, () => this.opaque()),
       () => compileWithDepth(renderer, scene, camera, () => this.transparent()),

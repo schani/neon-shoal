@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
-import { GLYPHS, glyphWidth } from '../common/glyphs';
+import { letterFace, letterRim, lineWidth, setLine } from '../common/letters';
 import type { Building } from '../common/variety';
 import { COOL, dark, lit, metal } from './look';
 import type { Front } from './shaft';
@@ -105,26 +105,17 @@ const TAILS = ['ON', 'IA', 'EX', 'ENT', 'IS', 'UM', 'ACE', 'OR', 'ADA', 'ICOR', 
 /** What the owner of a building trades as. */
 export const nameOf = (b: Building): string => HEADS[Math.floor(b.rnd(155) * HEADS.length)]! + TAILS[Math.floor(b.rnd(156) * TAILS.length)]!;
 
-/** The owner's name in steel letters `tall` metres high, centred on x with their feet at y and at most `most` wide, their faces at depth z. */
-export function word(w: MeshWriter, { d: { b } }: Front, x: number, y: number, tall: number, most: number, z: number): void {
-  const name = [...nameOf(b)];
-  const gap = 1.7 + 2.5 * b.rnd(157);
-  const length = name.reduce((sum, ch) => sum + glyphWidth(ch) + gap, -gap);
-  const u = Math.min(tall / 6, most / length);
-  const t = u * (0.36 + 0.3 * b.rnd(158));
-  let left = x - (length * u) / 2;
+/** The owner's name, see `letters`. */
+export const word = (w: MeshWriter, f: Front, x: number, y: number, tall: number, most: number, z: number, thick?: number): void => letters(w, f, nameOf(f.d.b), x, y, tall, most, z, thick);
+
+/** Steel letters `tall` metres high, centred on x with their feet at y and at most `most` wide, their faces at depth z. Far from the eye they need no thickness. */
+export function letters(w: MeshWriter, { d: { b } }: Front, text: string, x: number, y: number, tall: number, most: number, z: number, thick = 0.035): void {
+  const face = b.rnd(158) < 0.6 ? 'plain' : 'deco';
+  const air = 0.06 + 0.4 * b.rnd(157) ** 2;
+  const size = Math.min(tall, (tall * most) / lineWidth(text, tall, face, air));
   w.surface(Mat.steel, 0xb4b8ba, { wear: 0.3 });
-  for (const ch of name) {
-    for (const s of GLYPHS[ch]!)
-      for (let i = 0; i + 3 < s.length; i += 2) {
-        const [ax, ay, bx, by] = [left + s[i]! * u, y + s[i + 1]! * u, left + s[i + 2]! * u, y + s[i + 3]! * u];
-        const l = Math.hypot(bx - ax, by - ay);
-        const [dx, dy] = [((bx - ax) / l) * t, ((by - ay) / l) * t];
-        const [p, q, r, o] = [[ax - dx + dy, ay - dy - dx], [bx + dx + dy, by + dy - dx], [bx + dx - dy, by + dy + dx], [ax - dx - dy, ay - dy + dx]] as const;
-        const back = z - 0.035;
-        w.quad([...p, z], [...q, z], [...r, z], [...o, z]);
-        w.quad([...p, back], [...q, back], [...q, z], [...p, z]).quad([...r, back], [...o, back], [...o, z], [...r, z]);
-      }
-    left += (glyphWidth(ch) + gap) * u;
-  }
+  setLine(text, x, size, face, air, (ch, left) => {
+    letterFace(w, face, ch, left, y, size, z);
+    if (thick) letterRim(w, face, ch, left, y, size, z - thick, z);
+  });
 }

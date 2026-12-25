@@ -19,7 +19,7 @@ import * as wardrobe from './wardrobe.mjs';
 
 const [raw, out, what, ...names] = process.argv.slice(2);
 /** Pieces that hang on anybody, by the name the game knows them by. */
-const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news'];
+const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'purse', 'holdall', 'net', 'buns'];
 mkdirSync(out, { recursive: true });
 /** Readers never see half a file. */
 const save = (name, data) => {
@@ -79,22 +79,22 @@ if (what === 'motion') {
       return { solid: indices.add(Uint32Array.from([...kept, ...gone]), base), coated: kept.length, hair: indices.add(lists[l * 2 + 1], base) };
     });
     const under = b.lods.map((_, l) => indices.add(lists[b.lods.length * 2 + l], base));
-    avatars.push({ name, sex, role, hat: b.tex.hat || wardrobe.bushy(b), height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries({ hood: wardrobe.coat(b, plain, true), coat: wardrobe.coat(b, plain, false), mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) }).map(([k, p]) => [k, wear(p)])) });
+    avatars.push({ name, sex, role, hat: b.tex.hat || wardrobe.bushy(b), cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries({ hood: wardrobe.coat(b, plain, true), coat: wardrobe.coat(b, plain, false), mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) }).map(([k, p]) => [k, wear(p)])) });
     console.log(name, order.length, lods.map((l) => l.solid[1] / 3).join(' '));
   }
   const gear = Object.fromEntries(GEAR.map((k) => [k, wear({ ...wardrobe[k](), layer: plain })]));
   const { table, data } = bundle({ ...vertices.streams(), index: indices.stream() });
-  save('cast.bin', data);
-  save('cast.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, streams: table, avatars, gear }));
+  save('bodies.bin', data);
+  save('bodies.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, streams: table, avatars, gear }));
 } else if (what === 'textures') {
   // Which cloth everybody has on, how many metres of it a picture shows, and the skin's own colour go with the bodies.
   for (const [i, [name, , , , cloth, plain]] of AVATARS.entries()) {
     if (names.length && !names.includes(name)) continue;
     const b = await bakeBody(join(raw, 'av', name), name);
     const looks = { skin: bakeTextures(b, out, plain), cloth, span: spans(b) };
-    const info = JSON.parse(readFileSync(join(out, 'cast.json')));
+    const info = JSON.parse(readFileSync(join(out, 'bodies.json')));
     Object.assign(info.avatars[i], looks);
-    save('cast.json', JSON.stringify(info));
+    save('bodies.json', JSON.stringify(info));
     console.log(name, JSON.stringify(looks));
   }
 } else if (what === 'shared') {

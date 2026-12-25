@@ -8,6 +8,9 @@ const MAX = 20;
 /** Metres kept clear around the camera, except by what serves a landing pad. */
 const BERTH = 26;
 
+/** Nose-down angle that turns lift into speed when cruising, radians. */
+const LEAN = 0.09;
+
 /** Factory paints, long past their best. Body, second colour. */
 export const PAINTS: readonly (readonly [number, number])[] = [[0x8d8a80, 0x2a2c2e], [0x2b3036, 0x5a5f62], [0x59201f, 0x2a2626], [0x25424a, 0x8a8778], [0x6d6a5c, 0x33352f], [0x1d2127, 0x73303a], [0x4a5038, 0x8c8468], [0xb0aca0, 0x3d4a55]];
 /** What the engines burn: tired blue, sodium, pale violet. */
@@ -21,14 +24,16 @@ interface Type {
   paint?: readonly [number, number];
   /** 0 nimble → 1 ponderous. */
   heavy: number;
+  /** Berths kept from the camera. */
+  room: number;
 }
 const TYPES: readonly Type[] = [
-  { model: 'sedan', share: 0.36, cruise: 13, heavy: 0.1 },
-  { model: 'taxi', share: 0.2, cruise: 12, paint: [0xa8690f, 0x17181a], heavy: 0.1 },
-  { model: 'van', share: 0.18, cruise: 10.5, heavy: 0.35 },
-  { model: 'bus', share: 0.1, cruise: 8.5, paint: [0x27484c, 0xa39f90], heavy: 0.8 },
-  { model: 'lifter', share: 0.1, cruise: 7.5, paint: [0xa05212, 0x2c2e30], heavy: 0.9 },
-  { model: 'police', share: 0.06, cruise: 14.5, paint: [0x15181c, 0xb4b2aa], heavy: 0.1 },
+  { model: 'sedan', share: 0.36, cruise: 13, heavy: 0.1, room: 1 },
+  { model: 'taxi', share: 0.2, cruise: 12, paint: [0xa8690f, 0x17181a], heavy: 0.1, room: 1 },
+  { model: 'van', share: 0.18, cruise: 10.5, heavy: 0.35, room: 1.3 },
+  { model: 'bus', share: 0.1, cruise: 8.5, paint: [0x27484c, 0xa39f90], heavy: 0.8, room: 1.8 },
+  { model: 'lifter', share: 0.1, cruise: 7.5, paint: [0xa05212, 0x2c2e30], heavy: 0.9, room: 1.6 },
+  { model: 'police', share: 0.06, cruise: 14.5, paint: [0x15181c, 0xb4b2aa], heavy: 0.1, room: 1 },
 ];
 
 interface Car extends Point {
@@ -154,7 +159,7 @@ export class Traffic {
     }
     const c: Car = {
       craft, type, key: this.keys++, lane, s, speed: 0, cruise: type.cruise * rng.range(0.9, 1.12), side: rng.range(1, 3.4) * (rng.chance(0.5) ? 1 : -1), lift: rng.range(-1.6, 1.6), ...zero(), drift: zero(), dodge: zero(), v: zero(),
-      yaw: 0, roll: new Spring(), pitch: new Spring(), pad, phase: 'cruise', t: rng.range(5, 25), from: zero(), fv: zero(), leaving: false,
+      yaw: 0, roll: new Spring(), pitch: new Spring(-LEAN), pad, phase: 'cruise', t: rng.range(5, 25), from: zero(), fv: zero(), leaving: false,
     };
     c.speed = c.cruise;
     this.onLane(c, s, this.p);
@@ -196,12 +201,12 @@ export class Traffic {
     let surplus = lanes.length ? cars.length - goal - pads.length : cars.length;
     for (let i = cars.length - 1; i >= 0; i--) {
       const c = cars[i]!;
-      const { craft } = c;
+      const { craft, type } = c;
       c.leaving = surplus > 0 && !c.pad && c.phase === 'cruise';
       if (c.leaving) surplus--;
       if (lanes.length) this.steer(c, dt);
       // Anything that still ends up in front of the lens is gone before it fills it.
-      const crowding = c.phase === 'cruise' && this.distance(c) < BERTH * 0.6;
+      const crowding = c.phase === 'cruise' && this.distance(c) < BERTH * type.room * 0.6;
       craft.presence = Math.max(0, Math.min(1, craft.presence + (c.leaving || crowding ? -dt * 1.6 : dt * 0.7)));
       if (c.leaving && craft.presence === 0) {
         engine.fleet.remove(craft);
@@ -209,8 +214,9 @@ export class Traffic {
         continue;
       }
       const flying = c.phase === 'parked' ? 0 : 1;
-      const idle = Math.sin(G.time.value * 1.1 + craft.seed * 40);
-      attitude(craft.matrix, c.x, c.y + idle * 0.07 * flying * (1 - c.type.heavy * 0.6), c.z, c.yaw, c.pitch.value + idle * 0.006 * flying, c.roll.value + Math.sin(G.time.value * 0.83 + craft.seed * 70) * 0.012 * flying);
+      // Gusts, which the driver corrects a little late.
+      const gust = (rate: number, phase: number) => (Math.sin(G.time.value * rate + craft.seed * phase) + 0.6 * Math.sin(G.time.value * rate * 2.7 + craft.seed * phase * 1.7)) * flying * (1 - type.heavy * 0.65);
+      attitude(craft.matrix, c.x, c.y + gust(0.9, 40) * 0.08, c.z, c.yaw, c.pitch.value + gust(0.7, 55) * 0.012, c.roll.value + gust(0.53, 70) * 0.026);
       const height = c.pad && Math.hypot(c.x - c.pad.x, c.z - c.pad.z) < 3 ? Math.max(0, c.y - c.pad.y) : 99;
       if (height < 9) contact.add(c.pad!.x, c.pad!.y, c.pad!.z, c.yaw, 1.7, 2.8, 0.55 * (1 - height / 9));
     }
@@ -230,11 +236,12 @@ export class Traffic {
   /** Step out of the camera's way: up, and to the side it is already on. */
   private avoid(c: Car, at: Point, dt: number): void {
     const eye = this.engine.camera.position;
-    const reach = BERTH * 2;
+    const berth = BERTH * c.type.room;
+    const reach = berth * 2;
     const [dx, dy, dz] = [at.x - eye.x, at.y - eye.y + 9, at.z - eye.z];
     const d = Math.hypot(dx, dy, dz) || 1;
     // Where the space within twice the berth is squeezed into the shell outside it.
-    const push = d < reach ? (BERTH + (d * d) / (4 * BERTH) - d) / d : 0;
+    const push = d < reach ? (berth + (d * d) / (4 * berth) - d) / d : 0;
     const k = 1 - Math.exp(-dt * 2.2);
     c.dodge.x += (dx * push - c.dodge.x) * k;
     c.dodge.y += (Math.abs(dy) * push - c.dodge.y) * k;
@@ -288,13 +295,14 @@ export class Traffic {
     if (flat > 0.8) c.yaw = wrap(c.yaw + wrap(Math.atan2(c.v.x, c.v.z) - c.yaw) * (1 - Math.exp(-dt * Math.min(6, flat) * nimble)));
     const pull = ax * Math.cos(c.yaw) - az * Math.sin(c.yaw);
     const push = ax * Math.sin(c.yaw) + az * Math.cos(c.yaw);
-    c.roll.update(Math.max(-0.5, Math.min(0.5, -pull * 0.06 * nimble)), dt, 4 * nimble, 0.85);
-    c.pitch.update(Math.max(-0.25, Math.min(0.25, Math.atan2(c.v.y, Math.max(6, flat)) * 0.6 - push * 0.02)), dt, 4 * nimble, 0.9);
+    c.roll.update(Math.max(-0.5, Math.min(0.5, -pull * 0.075 * nimble)), dt, 4 * nimble, 0.85);
+    c.pitch.update(Math.max(-0.25, Math.min(0.25, Math.atan2(c.v.y, Math.max(6, flat)) * 0.6 - LEAN * Math.min(1, flat / type.cruise) ** 2 * nimble - push * 0.03)), dt, 4 * nimble, 0.8);
 
     // Lift jets work hardest at walking pace; brake lamps and blinkers go with what the driver does.
     const ease = (was: number, to: number, rate: number) => was + (to - was) * (1 - Math.exp(-dt * rate));
     const hover = 1 - Math.min(1, flat / 9);
-    craft.thrust = ease(craft.thrust, c.phase === 'parked' ? 0.02 : 0.28 + 0.6 * hover + Math.max(0, c.v.y) * 0.08, 2);
+    craft.thrust = ease(craft.thrust, c.phase === 'parked' ? 0.02 : 0.45 + 0.5 * hover + Math.max(0, c.v.y) * 0.08, 2);
+    craft.gear = ease(craft.gear, c.pad && c.phase !== 'cruise' && Math.hypot(c.x - c.pad.x, c.z - c.pad.z) < 3 && c.y - c.pad.y < 5.5 ? 1 : 0, 2.5);
     craft.brake = ease(craft.brake, c.phase !== 'parked' && push < -1.2 ? 1 : 0, 9);
     craft.lamps = ease(craft.lamps, c.phase === 'parked' ? 0.3 : 1, 1.5);
     craft.signal = c.phase === 'approach' || (c.phase === 'depart' && c.t < 4) ? (G.time.value * 1.5 + craft.seed) % 1 < 0.5 ? 1 : 0 : ease(craft.signal, 0, 14);
