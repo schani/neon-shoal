@@ -1,4 +1,4 @@
-import { Mat, type MeshWriter, type ScreenProgramme, screenLight, screenSeed, type SetShape, SIGN_SLOTS, signOf, type SignShape, type SignSlot, type SignWish, signSlot, STEPS } from '../../../../engine';
+import { curtainOf, Mat, type MeshWriter, type ScreenProgramme, screenLight, screenSeed, type SetShape, SIGN_SLOTS, signOf, type SignShape, type SignSlot, type SignWish, signSlot, STEPS } from '../../../../engine';
 import { TURNS, turnsOf } from '../../../../model';
 import type { RoomCtx } from '../../context';
 import { bulb, face, nits, tubeLight } from './lamps';
@@ -9,10 +9,7 @@ import { leadOf } from './variety';
 const FULL = 0.42;
 const lampLit = (slot: SignSlot): boolean => slot.kind === 'painted' || slot.kind === 'banner';
 
-/**
- * Seed for a sign that nobody meets again within a few streets: places close to one another get values far apart.
- * `slot` counts the signs of one cell.
- */
+/** Seed that places close to one another get far apart. `slot` counts the signs of one cell. */
 export function signSeed({ town: { grid }, cell }: Pick<RoomCtx, 'town' | 'cell'>, slot: number): number {
   const [i, j] = [Math.round(grid.centers[cell * 2]! / 6), Math.round(grid.centers[cell * 2 + 1]! / 6)];
   return (((i * 0.7548776662466927 + j * 0.5698402909980532 + slot * 0.6180339887498949) % 1) + 1) % 1;
@@ -28,6 +25,21 @@ export function newSign({ signs }: MeshWriter, shape: SetShape, wish: SignWish =
   } while (signs.names.has(slot.id) && ++tries < STEPS);
   signs.names.add(slot.id);
   return slot;
+}
+
+/** Sets the surface for a door curtain that nobody meets again within 80 m, and returns what each of its lengths shows. */
+export function curtainPrint(w: MeshWriter, count: number, dye?: number): readonly SignSlot['uv'][] {
+  const n = w.signs.next % (TURNS * STEPS);
+  w.signs.next += TURNS;
+  const drawn = SIGN_SLOTS.noren[n % TURNS];
+  if (drawn) {
+    w.surface(Mat.sign, 0xffffff, { wear: 0.55 });
+    const [u0, v0, u1, v1] = drawn.uv;
+    return Array.from({ length: count }, (_, i) => [u0 + ((u1 - u0) * i) / count, v0, u0 + ((u1 - u0) * (i + 1)) / count, v1]);
+  }
+  const { board, seed, uvs } = curtainOf(n, count, dye);
+  w.surface(Mat.sign, board, { seed, wear: 0.55 });
+  return uvs;
 }
 
 /** A sign of a whole building, the same for every storey and cell that draws a part of it. `roll` 0..1 tells several apart. */
@@ -189,22 +201,15 @@ export function posterCase(w: MeshWriter, seed: number, x: number, y: number, he
 
 /** Cloth banner on a pole with a cross-bar, standing at (x, y, z) and facing local ±z. */
 export function flagBanner(w: MeshWriter, seed: number, x: number, y: number, z: number, height = 1.8, wish: SignWish = {}): void {
-  const slot = signSlot('flag', seed, wish);
+  const slot = SIGN_SLOTS.flag[w.signs.next % TURNS] ?? newSign(w, 'tall', { ...wish, kinds: ['banner'] });
   const width = height * slot.aspect;
   w.stream('detail').surface(Mat.plastic, 0xd8d6cc).cylinder(x, y + 0.1, z, y + height + 0.62, 0.012, 0.01, 5, 'top').box(x, y + height + 0.52, z - 0.006, x + width, y + height + 0.535, z + 0.006, '');
   w.surface(Mat.concrete, 0x8a8a84).cylinder(x, y, z, y + 0.12, 0.17, 0.15, 10, 'top');
   const sway = 0.05 + 0.1 * seed;
-  const [u0, v0, u1, v1] = slot.uv;
-  w.surface(Mat.sign, 0xffffff, { seed });
-  const rows = 4;
-  for (let i = 0; i < rows; i++) {
-    const at = (t: number): [number, number] => [y + 0.52 + height * t, z + sway * (1 - t) ** 2];
-    const [ya, za] = at(i / rows);
-    const [yb, zb] = at((i + 1) / rows);
-    const [va, vb] = [v0 + ((v1 - v0) * i) / rows, v0 + ((v1 - v0) * (i + 1)) / rows];
-    w.quad([x + 0.012, ya, za], [x + width, ya, za], [x + width, yb, zb], [x + 0.012, yb, zb], [u0, va, u1, vb]);
-    w.quad([x + width, ya, za - 0.003], [x + 0.012, ya, za - 0.003], [x + 0.012, yb, zb - 0.003], [x + width, yb, zb - 0.003], [u1, va, u0, vb]);
-  }
+  const rows = 3;
+  for (let i = 0; i < rows; i++)
+    for (const back of [0, 1])
+      signFace(w, slot, (s, t) => [x + 0.012 + (width - 0.012) * (back ? 1 - s : s), y + 0.52 + height * t, z + sway * (1 - t) ** 2 - back * 0.003], { wear: 0.5 }, [0, i / rows, 1, (i + 1) / rows]);
 }
 
 const distance = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
@@ -280,5 +285,3 @@ export function lantern(w: MeshWriter, x: number, y: number, z: number, r: numbe
   bulb(w, x, y0 + h / 2, z, slot.color, nits(glow) * Math.PI * r * h * 0.6, { w: r * 2, shadow: 0.15 });
 }
 
-/** Every sign of a shape that suits these trades. */
-export const signsFor = (shape: SignShape, tags: readonly SignSlot['tags'][number][]): readonly SignSlot[] => SIGN_SLOTS[shape].filter((s) => s.tags.some((t) => tags.includes(t)));

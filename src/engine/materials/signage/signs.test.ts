@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { packSigns, SIGN_SIZE } from './pack';
 import { SIGN_LIGHT } from './signLight';
 import { SIGNS } from './signList';
-import { SIGN_LAYERS, SIGN_SLOTS, signOf, signSlot, STEPS } from './signs';
+import { curtainOf, SIGN_LAYERS, SIGN_SLOTS, signOf, signSlot, STEPS } from './signs';
 
 it('every sign has its own place and a measured light', () => {
   expect(Object.values(SIGN_SLOTS).flat()).toHaveLength(SIGNS.length);
@@ -38,5 +38,15 @@ it('the pieces of a set sign cover its face once, each with a letter of its page
         expect(uv.every(Number.isFinite) && uv[0] >= SIGN_LAYERS * 2 && seed >= 0 && seed <= 1).toBe(true);
       }
       expect(area).toBeCloseTo(1, 4);
+    }
+});
+
+it('a door curtain has something to show on every length, and a name', () => {
+  for (let n = 0; n < 1400; n++)
+    for (let count = 3; count < 9; count++) {
+      const { uvs } = curtainOf(n, count);
+      expect(uvs).toHaveLength(count);
+      expect(new Set(uvs.map(String)).size).toBeGreaterThan(1);
+      expect(uvs.flat().every(Number.isFinite)).toBe(true);
     }
 });

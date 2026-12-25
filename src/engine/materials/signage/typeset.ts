@@ -8,9 +8,9 @@ import type { SignTag } from './signList';
 export const INKS = [0xfff4e0, 0xff2414, 0x1238c8, 0x0b0b0d, 0xffd21c, 0x0c9a48, 0xff7a10, 0xff3c84, 0x28d4ff, 0x9a50ff, 0x10204c, 0x4a2412, 0xe8b45a, 0xffc890, 0x30ffc0, 0xb00c18] as const;
 const [WHITE, RED, BLUE, BLACK, YELLOW, GREEN, ORANGE, PINK, CYAN, VIOLET, NAVY, BROWN, GOLD, WARM, MINT, CRIMSON] = INKS.keys() as unknown as number[] as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
 
-/** In the order of the shader's cases. */
-export const SET_KINDS = ['lightbox', 'channel', 'neon', 'painted'] as const;
-export type SetKind = (typeof SET_KINDS)[number];
+/** The first four in the order of the shader's cases; a banner is paint on cloth. */
+const SET_KINDS = ['lightbox', 'channel', 'neon', 'painted', 'banner'] as const;
+type SetKind = (typeof SET_KINDS)[number];
 
 /** Board and ink. Lit boards come in the colours of acrylic sheet, dark ones carry raised letters or tubes. */
 const SCHEMES: Record<SetKind, readonly (readonly [board: number, ink: number])[]> = {
@@ -20,10 +20,13 @@ const SCHEMES: Record<SetKind, readonly (readonly [board: number, ink: number])[
   ],
   channel: [[0x1c1d20, WHITE], [0x20130f, RED], [0x17191c, WARM], [0x141a20, BLUE], [0x24201a, YELLOW], [0x101a14, GREEN], [0x201016, PINK], [0x101820, CYAN], [0x6a665c, RED], [0x3c2418, WARM], [0x52100c, WHITE], [0x0c2440, WHITE], [0x222022, ORANGE]],
   neon: [[0x101012, RED], [0x0c1418, CYAN], [0x160c12, PINK], [0x0e140e, GREEN], [0x14100a, ORANGE], [0x110d18, VIOLET], [0x0e1016, WHITE], [0x0b0f1c, BLUE], [0x16110a, YELLOW], [0x0a1412, MINT], [0x2a0c0a, YELLOW], [0x0c2a1c, WHITE]],
+  banner: [[0xb01810, WHITE], [0x16264c, WHITE], [0xe6dfcc, RED], [0xdca81c, BLACK], [0x1c5432, WHITE], [0xe6dfcc, NAVY], [0x5a2a18, WARM], [0xc8481c, WHITE], [0x1a1a1e, WARM], [0x7a1c3c, WHITE]],
   painted: [[0xe8e2d0, RED], [0xe4dfd0, BLUE], [0xdcd6c4, BLACK], [0x1c4c98, WHITE], [0xa81c14, WHITE], [0xa01a12, YELLOW], [0x1c5a38, WHITE], [0x24503a, WARM], [0x4c3422, WHITE], [0x6a4a2c, BLACK], [0x35261a, GOLD], [0xd8a81c, BLACK], [0x28343c, WHITE], [0xc8bca0, BROWN]],
 };
 /** Out of a hundred new signs. */
-const SHARE: Record<SetKind, number> = { lightbox: 44, channel: 22, neon: 22, painted: 12 };
+const SHARE: Record<SetKind, number> = { lightbox: 44, channel: 22, neon: 22, painted: 12, banner: 0 };
+/** Seed that tells the shader the ink and how it is made. */
+const code = (ink: number, as: SetKind): number => ink + (as === 'banner' ? 176 : SET_KINDS.indexOf(as) * 16);
 
 type Rect = readonly [x0: number, y0: number, x1: number, y1: number];
 /** One piece of a sign's face: `at` in shares of the face, y up; `turned` letters read downwards. `seed` tells the shader the ink, how it is made and which of the two colours it stands on. */
@@ -33,7 +36,7 @@ export interface Letter {
   turned: boolean;
   seed: number;
 }
-export interface Setting {
+interface Setting {
   id: string;
   kind: SetKind;
   tags: readonly SignTag[];
@@ -44,7 +47,7 @@ export interface Setting {
   nits: number;
   letters: readonly Letter[];
 }
-export interface Wanted {
+interface Wanted {
   color?: number;
   tags?: readonly SignTag[];
   kinds?: readonly string[];
@@ -65,10 +68,10 @@ export const STEPS = Math.floor(NAMES.length / TURNS);
 let stride = Math.floor(NAMES.length * 0.6180339887);
 const common = (a: number, b: number): number => (b ? common(b, a % b) : a);
 while (common(stride, NAMES.length) > 1) stride++;
-/** The name for number n = turn + TURNS × step, or the next of that turn that suits the tags; close numbers get names far apart in the list. */
-function nameOf(n: number, tags?: readonly SignTag[]): Name {
+/** The name for number n = turn + TURNS × step, or the next of that turn that fits; close numbers get names far apart in the list. */
+function nameOf(n: number, fits: (a: Name) => boolean): Name {
   const own = Array.from({ length: STEPS }, (_, i) => NAMES[(((n + i * TURNS) % (TURNS * STEPS)) * stride) % NAMES.length]!);
-  return own.find((a) => !tags || tags.includes(a.tag)) ?? own[0]!;
+  return own.find(fits) ?? own[0]!;
 }
 
 /** Columns and rows of a page. */
@@ -118,16 +121,16 @@ function dress(n: number, { color, kinds }: Wanted): { kind: SetKind; board: num
 /** Sets sign n: a name, a trade, an emblem, small print and rules. */
 export function typeset(shape: SetShape, n: number, wish: Wanted = {}): Setting {
   const r = (i: number): number => hash(n, i, 73);
-  const { page, name, trade, tag } = nameOf(n, wish.tags);
+  const { page, name, trade, tag } = nameOf(n, (a) => !wish.tags || wish.tags.includes(a.tag));
   const { kind, board, ink } = dress(n, wish);
-  const nervous = r(1) > 0.955 && kind !== 'painted' ? 128 : 0;
+  const nervous = r(1) > 0.955 && kind !== 'painted' && kind !== 'banner' ? 128 : 0;
   const letters: Letter[] = [];
-  const bits = (swap: boolean, as: SetKind = kind): number => (ink + SET_KINDS.indexOf(as) * 16 + (swap ? 64 : 0) + nervous) / 255;
+  const bits = (swap: boolean, as: SetKind = kind): number => (code(ink, as) + (swap ? 64 : 0) + nervous) / 255;
   const put = (at: Rect, uv: Rect, swap = false, turned = false, as?: SetKind): void => void letters.push({ at, uv, turned, seed: bits(swap, as) });
   /** Bare board, or a field of ink. */
   const plain = (at: Rect, swap = false): void => void (at[2] - at[0] > 1e-4 && at[3] - at[1] > 1e-4 && put(at, EMPTY, swap));
   // Raised letters and tubes have no printed fields; their small print is lit from behind.
-  const flat = kind === 'lightbox' || kind === 'painted';
+  const flat = kind !== 'channel' && kind !== 'neon';
   const small: SetKind = flat ? kind : 'channel';
   const latin = LETTER_INK[page] !== undefined;
   const whose = latin ? 'e' : page === 'krb' ? 'k' : page === 'tcs' || page === 'tc' ? 'c' : 'j';
@@ -225,3 +228,19 @@ export function typeset(shape: SetShape, n: number, wish: Wanted = {}): Setting 
   };
 }
 
+/** Door curtain of `count` lengths of cloth, each with a letter of the name of house n, an emblem or nothing. `dye` is the cloth's colour if that is settled. */
+export function curtain(n: number, count: number, dye?: number): { board: number; seed: number; uvs: readonly Rect[] } {
+  const words = ({ name, trade }: Name): readonly string[] => [name + trade, name, trade].filter((s) => s.length <= count);
+  const house = nameOf(n, (a) => !LETTER_INK[a.page] && (a.tag === 'food' || a.tag === 'drink') && words(a).length > 0);
+  const word = [...(words(house)[0] ?? '')];
+  const free = count - word.length;
+  const mark = box('icons', (EMBLEMS[house.tag] ?? MARKS.join(' ')).split(' ')[0]!);
+  const scheme = SCHEMES.banner[Math.floor(hash(n, 3, 74) * SCHEMES.banner.length)]!;
+  const pale = dye !== undefined && linear(dye).reduce((s, v) => s + v / 3, 0) > 0.3;
+  return {
+    board: dye ?? scheme[0],
+    seed: code(dye === undefined ? scheme[1] : pale ? NAVY : WHITE, 'banner') / 255,
+    // The name in the middle; an odd length left over carries the emblem.
+    uvs: Array.from({ length: count }, (_, i) => (i === 0 && free % 2 ? mark : word[i - Math.ceil(free / 2)] ? box(house.page, word[i - Math.ceil(free / 2)]!) : EMPTY)),
+  };
+}

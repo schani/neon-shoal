@@ -3,7 +3,7 @@ import { linear } from '../../geometry/meshWriter';
 import { packSigns, SIGN_SIZE } from './pack';
 import { SIGN_LIGHT } from './signLight';
 import { SIGN_SHAPES, type SignKind, type SignShape, SIGNS, type SignTag } from './signList';
-import { type Letter, type SetShape, typeset } from './typeset';
+import { curtain, type Letter, type SetShape, typeset } from './typeset';
 
 export type { SignKind, SignShape, SignTag } from './signList';
 export { type SetShape, STEPS } from './typeset';
@@ -80,6 +80,14 @@ export const signSlot = (shape: SignShape, seed: number, { color, tags, kinds }:
   return found[Math.floor(seed * found.length) % found.length]!;
 };
 
+/** Letters lie behind the drawn signs. */
+const placed = ([u0, v0, u1, v1]: SignSlot['uv']): SignSlot['uv'] => [u0 + SIGN_LAYERS * 2, v0, u1 + SIGN_LAYERS * 2, v1];
+/** Door curtain number `n`, see `curtain`. */
+export const curtainOf = (...of: Parameters<typeof curtain>): ReturnType<typeof curtain> => {
+  const made = curtain(...of);
+  return { ...made, uvs: made.uvs.map(placed) };
+};
+
 /** Drawn signs that take part in `signOf`, and at which step: shopfronts at the first, blades and squares at the second. */
 const HEROES: Record<SetShape, readonly [step: number, first: number]> = { wide: [0, 0], tall: [1, 0], icon: [1, SIGN_SLOTS.tall.length] };
 
@@ -92,6 +100,6 @@ export function signOf(shape: SetShape, n: number, wish: SignWish = {}): SignSlo
   const hero = SIGN_SLOTS[shape][n - step * TURNS - first];
   if (hero && (!wish.kinds || wish.kinds.includes(hero.kind)) && (!wish.tags || hero.tags.some((t) => wish.tags!.includes(t)))) return hero;
   const set = typeset(shape, n, wish);
-  const letters = set.letters.map((l) => ({ ...l, uv: [l.uv[0] + SIGN_LAYERS * 2, l.uv[1], l.uv[2] + SIGN_LAYERS * 2, l.uv[3]] as const }));
+  const letters = set.letters.map((l) => ({ ...l, uv: placed(l.uv) }));
   return { ...set, letters, uv: letters[0]!.uv };
 }
