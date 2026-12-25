@@ -58,7 +58,11 @@ export class WishBook {
   private readonly byId: ReadonlyMap<string, Member>;
   private queue: Member[] = [];
   private formations: readonly Formation[] = [];
-  private fields: Fields | null = null;
+  /** Asked for when somebody needs them. */
+  private ask: (() => Fields) | null = null;
+  private known: Fields | null = null;
+  /** The town has changed since the last update. */
+  private news = false;
   private revision = 0;
   private readonly distances = new Map<FormationKind, Float32Array>();
   /** Company around every cell, for one need of one person. */
@@ -87,9 +91,11 @@ export class WishBook {
   }
 
   /** The town or its fields changed. */
-  observe(formations: readonly Formation[], fields: Fields, edits: readonly Edit[]): void {
+  observe(formations: readonly Formation[], fields: () => Fields, edits: readonly Edit[]): void {
     this.formations = formations;
-    this.fields = fields;
+    this.ask = fields;
+    this.known = null;
+    this.news = true;
     this.revision++;
     this.distances.clear();
     this.company.clear();
@@ -101,17 +107,19 @@ export class WishBook {
     if (edits.length < 200) for (const e of edits) if (e.to) this.recent.add(e.cell * LEVELS + e.level);
   }
 
-  /** Advance the story. Matching stops after `budget` milliseconds and resumes next frame. */
+  /** Advance the story. Matching stops after `budget` milliseconds and resumes next frame; after an edit it waits a frame, to keep the edit's own short. */
   update(dt: number, budget = 2): WishEvent[] {
     const events: WishEvent[] = [];
-    if (!this.fields) return events;
+    if (!this.ask) return events;
+    const { news } = this;
+    this.news = false;
     this.nextCard = Math.max(0, this.nextCard - dt);
     this.nextMove = Math.max(0, this.nextMove - dt);
     const start = performance.now();
     for (const m of this.members) {
       if (m.state === 'waiting') continue;
       if (m.seen !== this.revision) {
-        if (performance.now() - start > budget) break;
+        if (news || performance.now() - start > budget) break;
         this.assess(m);
       }
       m.held += dt;
@@ -208,7 +216,7 @@ export class WishBook {
   survey(id: string, index: number): { values: Float32Array; best: number } | null {
     const m = this.byId.get(id);
     const need = m?.who.needs[index];
-    if (!m || !need || !this.fields) return null;
+    if (!m || !need || !this.ask) return null;
     const values = new Float32Array(this.town.rooms.length);
     const taken = this.taken(m);
     let best = NOWHERE;
@@ -227,7 +235,7 @@ export class WishBook {
   foresee(town: Town, formations: readonly Formation[], fields: Fields): Reaction[] {
     const out: Reaction[] = [];
     const other = new WishBook(town, []);
-    other.observe(formations, fields, []);
+    other.observe(formations, () => fields, []);
     const all = (m: Member, part: number, slack: number) => m.who.needs.every((n) => (social(n) ? this : other).rate(n, part, slack, m) >= 1);
     for (const m of this.members) {
       if (m.state === 'home' && m.fits && (!town.rooms[m.home] || !all(m, m.home, PATIENCE))) out.push({ id: m.who.id, happy: false });
@@ -248,7 +256,7 @@ export class WishBook {
       case 'home':
         return 1;
       case 'field': {
-        const v = this.fields![need.field][part]!;
+        const v = (this.known ??= this.ask!())[need.field][part]!;
         if (need.min !== undefined && v < need.min * (1 - slack)) return Math.max(0, v / need.min) * 0.97;
         if (need.max !== undefined && v > need.max + 10 * slack * 0.6) return Math.max(0, (10 - v) / (10 - need.max)) * 0.97;
         return 1;
