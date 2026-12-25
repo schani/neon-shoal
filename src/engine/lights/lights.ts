@@ -26,7 +26,7 @@ const RUSH = 24;
 const MANY = 600;
 /** A town with more lamps than there is room for ranks them by distance, in rings of so many metres, */
 const RING = 4;
-const RINGS = 128;
+const RINGS = 256;
 /** every so many frames, and then lets so many change places. */
 const TERM = 8;
 const SWAPS = 32;
