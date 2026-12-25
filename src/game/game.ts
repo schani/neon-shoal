@@ -31,6 +31,7 @@ import { hourName, HOURS_PER_SECOND, WeatherDrift } from './clock';
 import { Coach, type Lesson } from './coach';
 import { CODEX } from './codex';
 import { Foresight, type Trial } from './foresight';
+import { framing, glimpse, portrait } from './framing';
 import { Gestures } from './input/gestures';
 import { Keys } from './input/keys';
 import { Pad } from './input/pad';
@@ -183,7 +184,18 @@ export class Game implements GameApi {
     this.replaceTown(demoTown(this.town.grid, name as DemoName));
     for (const f of this.scene.formations) this.found.add(f.kind);
     this.set({ codex: this.writeCodex(this.scene.formations), ...(play ? { mode: 'build' } : {}) });
+    if (!play) this.pose();
     return true;
+  }
+
+  /** Any town but the showcase behind the title: from the water, right of the lettering. */
+  private pose(): void {
+    const { orbit } = this.scene;
+    const { x, y, z, distance, yaw, pitch } = portrait(this.town, this.aspect);
+    const aside = this.aspect > 1.2 ? -0.16 * distance : 0;
+    orbit.target.set(x + aside * Math.cos(yaw), y, z - aside * Math.sin(yaw));
+    Object.assign(orbit, { yaw, pitch, distance, tele: 1, drift: this.view.settings.reducedMotion ? 0 : DRIFT.title });
+    orbit.snap();
   }
 
   /** Build and take back a few rooms while nobody is looking, so that the player's first ones are as quick as the rest. */
@@ -282,29 +294,16 @@ export class Game implements GameApi {
   /** Start wide and settle in. */
   private arrive(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = this.framing();
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect);
     orbit.target.set(x, y, z);
-    Object.assign(orbit, { yaw: HOME_YAW - 0.3, pitch: pitch * 0.8, distance: distance * 1.5, drift: 0 });
+    Object.assign(orbit, { yaw: HOME_YAW - 0.3, pitch: pitch * 0.8, distance: distance * 1.5, tele: 1, drift: 0 });
     orbit.snap();
     orbit.flyTo(x, y, z, distance, HOME_YAW, pitch);
   }
 
-  /** How to film the town: a few houses close and low against the skyline, a city from further up. */
-  private framing(): { x: number; y: number; z: number; distance: number; pitch: number } {
-    const { centers, cellCount } = this.town.grid;
-    const built = Array.from({ length: cellCount }, (_, c) => c).filter((c) => this.town.top(c) >= 0);
-    const mean = (i: number) => built.reduce((sum, c) => sum + centers[c * 2 + i]!, 0) / (built.length || 1);
-    const [x, z] = [mean(0), mean(1)];
-    const reach = Math.max(8.5, ...built.map((c) => Math.hypot(centers[c * 2]! - x, centers[c * 2 + 1]! - z) + 3.5));
-    const height = Math.max(5, ...built.map((c) => levelTop(this.town.top(c))));
-    const narrow = Math.max(1, (1.5 * this.canvas.clientHeight) / this.canvas.clientWidth);
-    return {
-      x,
-      y: Math.min(24, 2 + height * 0.32),
-      z,
-      distance: Math.min(300, Math.max(reach * 2.45 * narrow, height * 2)),
-      pitch: 0.13 + 0.33 * Math.min(1, (reach - 8.5) / 40) ** 0.7,
-    };
+  /** Width of the window over its height. */
+  private get aspect(): number {
+    return this.canvas.clientWidth / this.canvas.clientHeight;
   }
 
   /** Fade to black, run, fade back. A second call while dark runs at once. */
@@ -325,6 +324,7 @@ export class Game implements GameApi {
     this.moveCurtain(dt);
     this.steer(dt);
     this.runClock(dt);
+    this.scene.drowned = this.view.mode !== 'title' && this.view.rooms > 0;
     this.scene.update(dt);
 
     const { mode } = this.view;
@@ -614,8 +614,8 @@ export class Game implements GameApi {
   /** Until the player takes the camera, it steps back as the first town grows. */
   private keepFramed(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = this.framing();
-    if (distance > 90 || distance < orbit.distance * 1.08) return;
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect);
+    if (distance < orbit.distance * 1.08) return;
     orbit.flyTo(x, y, z, distance, orbit.yaw, pitch);
   }
 
@@ -967,9 +967,8 @@ export class Game implements GameApi {
 
   showTown(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = this.framing();
-    // From above, roofs come nearer.
-    orbit.flyTo(x, y, z, distance * (1 + 0.5 * Math.max(0, orbit.pitch - pitch)), orbit.yaw, Math.max(pitch, orbit.pitch));
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect);
+    orbit.flyTo(x, y, z, distance, orbit.yaw, pitch, 1);
   }
 
   showResident(id: string): void {
@@ -1006,8 +1005,11 @@ export class Game implements GameApi {
     if (this.view.mode !== 'build') this.build();
     const { grid } = this.town;
     const { orbit } = this.scene;
-    const y = Math.max(2, levelTop(level) - 1.5);
-    orbit.flyTo(f?.x ?? grid.centers[cell * 2]!, y, f?.z ?? grid.centers[cell * 2 + 1]!, Math.max(34, Math.min(70, (f?.radius ?? 6) * 3.4 + y * 0.4)), orbit.yaw, 0.5);
+    // Most of a crown stands above its roof.
+    const y = Math.max(2, levelTop(level) + (f?.kind === 'crown' ? 8 : -1.5));
+    const distance = Math.max(30, Math.min(64, (f?.radius ?? 6) * 3.4 + y * 0.4));
+    const { yaw, pitch } = glimpse(this.town, cell, level, orbit.yaw, distance * 2);
+    orbit.flyTo(f?.x ?? grid.centers[cell * 2]!, y, f?.z ?? grid.centers[cell * 2 + 1]!, distance, yaw, pitch, 1);
     this.scene.ping(cell, level, color);
   }
 
