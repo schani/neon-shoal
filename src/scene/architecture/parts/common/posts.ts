@@ -102,7 +102,7 @@ function wave(w: MeshWriter, a: V3, b: V3, colors: readonly [number, number], se
       w.tube(Array.from({ length: 13 }, (_, q) => at(t0 + ((t1 - t0) * q) / 12, Math.sin((q / 12) * 6.2832) * (0.12 + seed * 0.1) + (i ? -0.11 : 0.11))), 0.016, 4);
     }
     const [x, y, z] = at(0.5, i ? -0.3 : 0.3);
-    w.light('tube', x, y, z, { color, power: nits(0.5) * 2, along: [(b[0] - a[0]) / span, 0, (b[2] - a[2]) / span], w: Math.min(span, n * 1.7), h: 0.1, shadow: 0.4, range: 11 });
+    w.light('tube', x, y, z, { color, power: nits(0.5) * 1.3, along: [(b[0] - a[0]) / span, 0, (b[2] - a[2]) / span], w: Math.min(span, n * 1.7), h: 0.07, shadow: 0.4, range: 8 });
   });
 }
 

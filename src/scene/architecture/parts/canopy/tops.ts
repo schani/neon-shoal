@@ -1,7 +1,7 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { RoofCtx } from '../../context';
 import { choose, type Choices, type Cover, cover, insetBy, pushed, sheets, shade, thinWall, wallUnder } from '../common';
-import { glazing, PANE } from './glass';
+import { GLOW, glazing, PANE } from './glass';
 import { concrete, DARK, type Kind, lampOf, type Look, rust } from './look';
 import { cascade, green, hedgeRow } from './plants';
 
@@ -45,7 +45,7 @@ export function crown(w: MeshWriter, c: RoofCtx, k: Look, top: Top): number[] {
     const lamp = r(1) < 0.88 ? lampOf(k, r(2)) : null;
     const pane = 0.5 + 0.35 * r(3);
     const skin = TIN[Math.floor(3 * r(4))]!;
-    const glass = (l: number, y0: number, y1: number) => glazing(w, 0.02, y0, l - 0.02, y1 - 0.05, { lamp, rnd: (i) => r(200 + (i % 60)), broken: 0.12, pane });
+    const glass = (l: number, y0: number, y1: number) => glazing(w, 0.02, y0, l - 0.02, y1 - 0.05, { lamp, rnd: (i) => r(200 + (i % 60)), broken: 0.12, pane, sort: r(12) });
     const low = 0.3 + 0.5 * r(5);
     cover(w, {
       ...shape, form: 'teeth', low, rise: 0.9 + 0.5 * r(6), over: 0.14,
@@ -85,7 +85,7 @@ export function crown(w: MeshWriter, c: RoofCtx, k: Look, top: Top): number[] {
 function hothouse(w: MeshWriter, c: RoofCtx, k: Look, r: (n: number) => number, shape: Pick<Cover, 'foot' | 'y' | 'turn' | 'free'>): void {
   const lamp = r(1) < 0.88 ? lampOf(k, r(2)) : null;
   const [pane, base, low] = [0.5 + 0.35 * r(3), 0.25 + 0.5 * r(11), 1.1 + 1.1 * r(5)];
-  const lit = () => w.stream('core').surface(Mat.glasshouse, lamp ?? DARK, { wear: 0.9, seed: r(12), glow: lamp === null ? 0 : 0.9 });
+  const lit = () => w.stream('core').surface(Mat.glasshouse, lamp ?? DARK, { wear: 0.9, seed: r(12), glow: lamp === null ? 0 : GLOW });
   const slope = (a: V3, b: V3, d: V3, e: V3) => {
     const on = (u: number, v: number, up: number): V3 => {
       const at = (i: number) => (a[i]! + (b[i]! - a[i]!) * u) * (1 - v) + (e[i]! + (d[i]! - e[i]!) * u) * v;
@@ -116,7 +116,7 @@ function hothouse(w: MeshWriter, c: RoofCtx, k: Look, r: (n: number) => number, 
       wall: (e, l, line) => {
         w.stream('core').surface(r(13) < 0.5 ? k.infill : Mat.brick, r(13) < 0.5 ? k.infillColor : 0x8a6d5e, { wear: 0.95 });
         wallUnder(w, [[0, base], [l, base]]);
-        glazing(w, 0.02, base, l - 0.02, low, { lamp, rnd: (i) => c.frnd(e, 190 + (i % 60)), broken: 0.06 + 0.16 * r(14), pane, shine: c.edges[e] === 'open' });
+        glazing(w, 0.02, base, l - 0.02, low, { lamp, rnd: (i) => c.frnd(e, 190 + (i % 60)), broken: 0.06 + 0.16 * r(14), pane, sort: r(12), shine: c.edges[e] === 'open' });
         if (line.length < 3) return;
         lit();
         wallUnder(w, line, low);
@@ -126,7 +126,7 @@ function hothouse(w: MeshWriter, c: RoofCtx, k: Look, r: (n: number) => number, 
       },
     },
   });
-  if (lamp !== null) w.push().frame(c.cx, c.y, c.cz).light('point', 0, low + 1.9, 0, { color: lamp, power: 620, w: 1.4 }).pop();
+  if (lamp !== null) w.push().frame(c.cx, c.y, c.cz).light('point', 0, low + 1.9, 0, { color: lamp, power: 90, w: 1.4, range: 6 }).pop();
   if (r(15) < 0.4) w.push().frame(c.cx, c.y, c.cz).anchor('steam', 0, low + 1.7, 0, 0.8, 0xdfe6ea).pop();
 }
 
