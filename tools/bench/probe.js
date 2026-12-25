@@ -231,8 +231,62 @@
     return out;
   };
 
+  /** What `KNOWN` takes a million times on an M2 Max with nobody else on its GPU: 20.4 G multiply-adds on 38 cores × 128 lanes × 1.398 GHz. */
+  const ALONE = 3;
+  const KNOWN = `fn known(p: vec2f) -> vec4f {
+      var a = vec4f(p.x, 1, 2, 3); var b = vec4f(0.3, p.y, 0.1, 0.7); var c = vec4f(p.x * 0.1); var d = c + 1;
+      for (var i = 0; i < 1216; i++) { a = fma(a, b, c); b = fma(b, c, d); c = fma(c, d, a); d = fma(d, a, b); }
+      return a + b + c + d;
+    }
+    @group(0) @binding(0) var<storage, read_write> o: array<vec4f>;
+    @compute @workgroup_size(64) fn compute(@builtin(global_invocation_id) g: vec3u) { let k = known(vec2f(g.xy)); if (k.x == 1.2345) { o[0] = k; } }
+    @group(0) @binding(1) var t: texture_2d<f32>;
+    @vertex fn corners(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2 - 1, 0, 1); }
+    @fragment fn work(@builtin(position) p: vec4f) -> @location(0) vec4f { return known(p.xy) + textureLoad(t, vec2i(0), 0); }
+    @fragment fn nothing(@builtin(position) p: vec4f) -> @location(0) vec4f { return textureLoad(t, vec2i(0), 0); }`;
+  const LINKS = 8;
+  let known = null;
+  /**
+   * What the others on the GPU do to us just now. `compute`, `render`: how many times longer than alone work of known size
+   * takes. `wait`: milliseconds a render pass waits for its turn, whatever it draws, from a chain of passes that draw nothing.
+   */
+  const crowd = async () => {
+    if (!known) {
+      const module = device.createShaderModule({ code: KNOWN });
+      const target = (side) => device.createTexture({ label: 'probe', size: [side, side], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }).createView();
+      const draw = (entryPoint) => device.createRenderPipeline({ label: entryPoint, layout: 'auto', vertex: { module }, fragment: { module, entryPoint, targets: [{ format: 'rgba8unorm' }] } });
+      const group = (pipeline, binding, resource) => device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding, resource }] });
+      const compute = device.createComputePipeline({ label: 'known work', layout: 'auto', compute: { module } });
+      const [work, nothing, large, small] = [draw('work'), draw('nothing'), target(1024), [target(8), target(8)]];
+      known = [
+        [large, work, group(work, 1, small[0])],
+        ...Array.from({ length: LINKS }, (_, i) => [small[i % 2], nothing, group(nothing, 1, i ? small[1 - (i % 2)] : large)]),
+      ];
+      known.compute = [compute, group(compute, 0, { buffer: device.createBuffer({ label: 'probe', size: 16, usage: GPUBufferUsage.STORAGE }) })];
+    }
+    const { passes } = await run(() => {
+      const encoder = device.createCommandEncoder();
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(known.compute[0]);
+      pass.setBindGroup(0, known.compute[1]);
+      pass.dispatchWorkgroups(1024, 16);
+      pass.end();
+      for (const [view, pipeline, group] of known) {
+        const link = encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }] });
+        link.setPipeline(pipeline);
+        link.setBindGroup(0, group);
+        link.draw(3);
+        link.end();
+      }
+      device.queue.submit([encoder.finish()]);
+    });
+    const wait = passes.slice(2).reduce((s, p) => s + p.ms, 0) / LINKS;
+    return { compute: passes[0].ms / ALONE, render: Math.max(1, (passes[1].ms - wait) / ALONE), wait };
+  };
+
   window.__probe = {
     frame: run,
+    crowd,
     totals,
     memory: () => ({
       buffers: memory.buffers,

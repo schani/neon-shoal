@@ -50,26 +50,30 @@ const EVENTS: readonly EventRule<Light>[] = [
   { what: 'awning', as: 'add', weight: 1.5, on: ['tall', 'strip', 'wide'], by: { trade: 3, gone: 0 }, reach: 0.85 },
   { what: 'pots', as: 'add', weight: 1.4, on: ['wide', 'tall', 'small'], by: { old: 2, gone: 0 }, reach: 0.3 },
   { what: 'washing', as: 'add', weight: 4, on: ['veranda'], by: { family: 1.8, gone: 0 } },
-  { what: 'cooler', as: 'add', weight: 3, on: ['wide', 'lattice', 'small', 'tall', 'strip', 'band', 'vault'], by: { bed: 1.6, gone: 0 }, size: [0.92, 0.82], places: ['below', 'side'], leaves: { mark: 'leak', width: [0.3, 0.7], length: [0.8, 3] } },
+  { what: 'cooler', as: 'add', weight: 2, on: ['wide', 'lattice', 'small', 'tall', 'strip', 'band', 'vault'], by: { bed: 1.6, gone: 0 }, size: [0.92, 0.82], places: ['below', 'side', 'above'], leaves: { mark: 'leak', width: [0.3, 0.7], length: [0.8, 3] } },
+  { what: 'lamp', as: 'add', weight: 1.4, on: [...ROOMS, 'strip', 'landing', 'band'], by: { trade: 3, gone: 0, old: 0.5 }, reach: 0.6, size: [0.5, 1], places: ['side'] },
+  { what: 'meters', as: 'add', weight: 0.3, on: [...ROOMS, 'strip', 'landing'], size: [1.04, 0.8], places: ['side', 'below'], leaves: { mark: 'rust', width: [0.2, 0.6], length: [0.5, 1.6] } },
 ];
 
 const SIDES: Choices<ZoneRule<Light>> = [
-  [{ bay: [1.6, 2.7], uneven: 0.9, pier: [0.4, 1.3], order: 'columns', odd: 0.24, align: [0, 1], fill: [['small', 4], [null, 1.3], ['wide', 1.8], ['lattice', 0.8]] }, 1],
-  [{ bay: [2, 3.6], uneven: 0.8, pier: [0.5, 1.6], order: 'free', align: [0, 1], fill: [[null, 1.2], ['small', 3], ['lattice', 1.2], ['strip', 0.8], ['wide', 1]] }, 1],
+  [{ bay: [1.4, 2.2], uneven: 0.9, pier: [0.3, 0.9], order: 'columns', odd: 0.24, align: [0, 1], fill: [['small', 4], [null, 0.6], ['wide', 1.8], ['lattice', 0.8]] }, 1],
+  [{ bay: [1.8, 2.8], uneven: 0.8, pier: [0.4, 1.1], order: 'free', align: [0, 1], fill: [[null, 0.5], ['small', 3], ['lattice', 1.2], ['strip', 1.2], ['wide', 1.6]] }, 1],
 ];
 const BACKS: Choices<ZoneRule<Light>> = [
-  [{ bay: [1.4, 2.4], uneven: 0.8, pier: [0.4, 1], order: 'columns', odd: 0.24, align: [0, 1], fill: [['small', 4], [null, 1.6], ['wide', 1]] }, 1],
-  [{ bay: [2, 3.2], uneven: 0.7, pier: [0.4, 1.2], order: 'free', align: [0, 1], fill: [['small', 3], ['wide', 1.6], [null, 1.6], ['landing', 1]] }, 1],
+  [{ bay: [1.3, 2], uneven: 0.8, pier: [0.3, 0.8], order: 'columns', odd: 0.24, align: [0, 1], fill: [['small', 4], [null, 0.7], ['wide', 1.4]] }, 1],
+  [{ bay: [1.7, 2.6], uneven: 0.7, pier: [0.4, 1], order: 'free', align: [0, 1], fill: [['small', 3], ['wide', 2], [null, 0.6], ['landing', 1.2]] }, 1],
 ];
 /** Rooms under the roof. */
 const TOPS: Choices<ZoneRule<Light>> = [
-  [{ bay: [1.8, 3], uneven: 0.8, pier: [0.4, 1.2], order: 'free', align: [0, 1], fill: [['small', 3], ['wide', 2], [null, 1]] }, 2],
+  [{ bay: [1.8, 3], uneven: 0.8, pier: [0.4, 1.2], order: 'free', align: [0, 1], fill: [['small', 3], ['wide', 2.6], [null, 0.4]] }, 2],
   [{ bay: [3, 6], uneven: 0.6, pier: [0.24, 0.5], order: 'rows', odd: 0.2, fill: [['band', 3], ['strip', 2], ['veranda', 1.4]] }, 2],
   [{ bay: [2.2, 3.4], uneven: 0.5, pier: [0.3, 0.8], order: 'columns', odd: 0.2, align: [0.1, 0.9], fill: [['wide', 3], ['lattice', 2], ['small', 1]] }, 2],
 ];
 
 /** What owners added to their piece of the front, on no two houses over the same storeys. */
 const pieces = (box: number, parcel: number): readonly FeatureRule<Light>[] => [
+  { what: 'lanterns', chance: 0.62, on: ['front'], width: [1.5, 4.5], storeys: [1, 1], share: 0.36 },
+  { what: 'lanterns', chance: 0.24, on: ['side', 'rear'], width: [1.4, 3], storeys: [1, 1], share: 0.3 },
   { what: 'box', chance: box, on: ['front', 'side'], bays: [1, 1], storeys: [1, 3], share: box * 0.75, push: [0.16, 0.55], inset: [0, 0.5] },
   { what: 'box', chance: box * 0.6, on: ['front', 'rear'], width: [1.4, 2.8], storeys: [1, 2], share: 0.4, push: [0.2, 0.6], inset: [0.05, 0.9] },
   { what: 'duct', chance: 0.5, width: [0.3, 0.36], storeys: [2, 5], share: 0.4, clears: true, inset: [0.2, 1.4] },
@@ -85,7 +89,8 @@ const family = (middle: Choices<ZoneRule<Light>>, features: readonly FeatureRule
   door: 'door',
   events: EVENTS,
   altered: 0.56,
-  corner: [0.02, 0.3],
+  added: [0.6, 0.72],
+  corner: [0.02, 0.24],
   features,
   ...more,
 });
@@ -94,7 +99,7 @@ const RULES: Record<Kind, Rules<Light>> = {
   /** A room to a parcel. */
   row: family(
     [
-      [{ bay: [1.9, 3], uneven: 0.6, pier: [0.3, 0.8], order: 'columns', odd: 0.3, align: [0.1, 0.9], fill: [['wide', 4], ['small', 2.4], ['lattice', 1.7], [null, 0.6]] }, 3],
+      [{ bay: [1.9, 3], uneven: 0.6, pier: [0.3, 0.8], order: 'columns', odd: 0.3, align: [0.1, 0.9], fill: [['wide', 4], ['small', 2.4], ['lattice', 1.7], [null, 0.3]] }, 3],
       [{ bay: [1.5, 2.4], uneven: 0.8, pier: [0.3, 1], order: 'free', align: [0, 1], fill: [['small', 3], ['wide', 2.4], ['lattice', 1.6], [null, 0.5]] }, 2],
       [{ bay: [2.6, 4], uneven: 0.5, pier: [0.24, 0.5], order: 'columns', odd: 0.2, fill: [['strip', 2], ['band', 2], ['wide', 2], ['veranda', 1]] }, 1.6],
     ],
@@ -113,8 +118,8 @@ const RULES: Record<Kind, Rules<Light>> = {
   /** Thick walls, few openings, each with iron shutters. */
   store: family(
     [
-      [{ bay: [1.7, 2.7], uneven: 0.5, pier: [0.8, 1.5], order: 'columns', odd: 0.2, align: [0.2, 0.8], fill: [['vault', 4], [null, 3]] }, 3],
-      [{ bay: [2.6, 4], uneven: 0.8, pier: [0.9, 2], order: 'free', align: [0, 1], fill: [['vault', 3], [null, 1.6], ['small', 0.8]] }, 2],
+      [{ bay: [1.7, 2.7], uneven: 0.5, pier: [0.8, 1.5], order: 'columns', odd: 0.2, align: [0.2, 0.8], fill: [['vault', 4], [null, 1]] }, 3],
+      [{ bay: [2.6, 4], uneven: 0.8, pier: [0.9, 2], order: 'free', align: [0, 1], fill: [['vault', 3], [null, 0.8], ['small', 1.2]] }, 2],
       [{ bay: [2, 3], uneven: 0.4, pier: [0.6, 1.2], order: 'columns', odd: 0.2, fill: [['vault', 2], ['lattice', 1.4], ['wide', 1]] }, 1],
     ],
     pieces(0.1, 0.12),
@@ -122,7 +127,7 @@ const RULES: Record<Kind, Rules<Light>> = {
   /** Tall windows in a rendered front put up before a timber house. */
   front: family(
     [
-      [{ bay: [1.15, 1.7], uneven: 0.2, pier: [0.3, 0.5], order: 'columns', odd: 0.14, fill: [['tall', 7], [null, 1]] }, 3],
+      [{ bay: [1.15, 1.7], uneven: 0.2, pier: [0.3, 0.5], order: 'columns', odd: 0.14, fill: [['tall', 7], [null, 0.4]] }, 3],
       [{ bay: [1.6, 2.7], uneven: 0.8, pier: [0.3, 0.9], order: 'columns', odd: 0.16, align: [0.2, 0.8], fill: [['tall', 4], ['wide', 1.4], ['small', 1]] }, 2.4],
       [{ bay: [2.8, 5], uneven: 0.6, pier: [0.3, 0.6], order: 'rows', odd: 0.2, fill: [['strip', 3], ['band', 1]] }, 1.2],
     ],
@@ -141,8 +146,8 @@ const RULES: Record<Kind, Rules<Light>> = {
   /** Holes cut where somebody needed one. */
   tin: family(
     [
-      [{ bay: [1.3, 2.4], uneven: 1, pier: [0.3, 1], order: 'free', align: [0, 1], fill: [['small', 3], [null, 1], ['wide', 2.4], ['strip', 1.2]] }, 3],
-      [{ bay: [2.4, 4], uneven: 1, pier: [0.4, 1.4], order: 'free', align: [0, 1], fill: [['wide', 2.4], ['strip', 1.6], ['small', 1.6], [null, 0.8]] }, 2],
+      [{ bay: [1.3, 2.4], uneven: 1, pier: [0.3, 1], order: 'free', align: [0, 1], fill: [['small', 3], [null, 0.4], ['wide', 2.4], ['strip', 1.2]] }, 3],
+      [{ bay: [2.4, 4], uneven: 1, pier: [0.4, 1.4], order: 'free', align: [0, 1], fill: [['wide', 2.4], ['strip', 1.6], ['small', 1.6], [null, 0.3]] }, 2],
     ],
     pieces(0.42, 0.85),
   ),
@@ -159,12 +164,17 @@ const RULES: Record<Kind, Rules<Light>> = {
   /** Rooms pushed out over the lane, one owner after another. */
   boxes: family(
     [
-      [{ bay: [1.9, 2.8], uneven: 0.6, pier: [0.24, 0.5], order: 'free', align: [0, 1], fill: [['wide', 3], ['small', 2], ['strip', 1.4], [null, 0.8]] }, 3],
-      [{ bay: [1.6, 2.3], uneven: 0.6, pier: [0.24, 0.6], order: 'columns', odd: 0.3, align: [0, 1], fill: [['small', 3], ['wide', 2], ['lattice', 1.4], [null, 0.8]] }, 2],
+      [{ bay: [1.9, 2.8], uneven: 0.6, pier: [0.24, 0.5], order: 'free', align: [0, 1], fill: [['wide', 3], ['small', 2], ['strip', 1.4], [null, 0.3]] }, 3],
+      [{ bay: [1.6, 2.3], uneven: 0.6, pier: [0.24, 0.6], order: 'columns', odd: 0.3, align: [0, 1], fill: [['small', 3], ['wide', 2], ['lattice', 1.4], [null, 0.4]] }, 2],
     ],
     pieces(0.95, 0.6),
   ),
 };
 
-export const storey = (c: WallCtx, lot: Lot): Slice<Light> => plan(tiered(c, lot), RULES[lot.kind]);
+export function storey(c: WallCtx, lot: Lot): Slice<Light> {
+  const s = plan(tiered(c, lot), RULES[lot.kind]);
+  // Meters stay within reach of whoever reads them.
+  if (c.level > 3) for (const o of s.openings) o.acts = o.acts.filter((a) => a.what !== 'meters');
+  return s;
+}
 export const layout = (c: WallCtx): readonly Piece[] => outline(storey(c, lotOf(c)));

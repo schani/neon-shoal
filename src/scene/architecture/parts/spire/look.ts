@@ -68,4 +68,12 @@ export const cast = (w: MeshWriter, mat: MatId, color: number, seed: number, spr
 export const lit = (w: MeshWriter, color: number, glow: number): MeshWriter => w.surface(Mat.plastic, color, { glow, wear: 0.1 });
 
 export const COOL = 0xdfe9ff;
-export const BEACON = 0xff2418;
+const WHITES = [COOL, 0xfff0da, 0xbcd2ff, 0xffd6a0] as const;
+/** The lamps a building was fitted with. */
+export const white = (d: Design): number => WHITES[Math.floor(d.b.rnd(159) * WHITES.length)]!;
+const RED = 0xff2418;
+
+/** Obstruction light. */
+export function beacon(w: MeshWriter, x: number, y: number, z: number): void {
+  lit(w, RED, 0.75).cylinder(x, y, z, y + 0.2, 0.075, 0.06, 8, 'top');
+}

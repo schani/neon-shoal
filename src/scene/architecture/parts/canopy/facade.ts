@@ -2,12 +2,13 @@ import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
 import { type Act, build, cageOver, coolerAt, did, grilleOver, hoodOver, painted } from '../../plan';
-import { cableRun, damaged, downlight, extra, fireEscape, FLUORESCENT, lettering, mixColor, mural, riser, type Rung, scaffold, shade, standpipe, streaks, TUNGSTEN, weave } from '../common';
+import { cableRun, damaged, downlight, extra, festoon, fireEscape, FLUORESCENT, lettering, mixColor, mural, overhead, riser, type Rung, scaffold, shade, standpipe, streaks, tubeLight, TUNGSTEN, weave } from '../common';
 import { coatOf, type Root, rootsOf } from './cover';
 import { glazing } from './glass';
-import { concrete, DARK, drumTint, type Look, lookFor, roll, rust } from './look';
+import { concrete, DARK, drumTint, GROW, type Look, lookFor, roll, rust } from './look';
 import { balcony, fill, shelf, type Spot, stateOf, type Tray, trough } from './openings';
-import { type Coat, creeper, fern, hedgeRow, stem, vineCurtain } from './plants';
+import { type Coat, creeper, fern, garland, hedgeRow, ivyPatch, pot, stem, vineCurtain } from './plants';
+import { signs } from './signs';
 import { type Fill, type Hole, reachOf, type Site, siteOf, type Tall } from './rules';
 
 /** Slab edge at a ceiling: how tall, and how far it stands out. */
@@ -47,7 +48,7 @@ export function storey(w: MeshWriter, c: WallCtx, gangway: boolean): void {
   build<Fill>(w, s, {
     skin: (part, f) => {
       if (part === 'slab') concrete(w, k);
-      else skin(w, j, f);
+      else w.surface(...skinOf(j, f), { wear: 0.9 });
     },
     fill: new Proxy({} as Record<Fill, (o: Hole) => void>, { get: () => (o: Hole) => hang(o, (flat, at) => (fill(w, flat, at), french(w, j, flat, at))) }),
     acts: {
@@ -58,7 +59,7 @@ export function storey(w: MeshWriter, c: WallCtx, gangway: boolean): void {
       cooler: act((o, a) => coolerAt(w, o, a)),
       grille: act((o, a) => grilleOver(w, o, a)),
       gated: act((o, a) => grilleOver(w, o, a)),
-      painted: act((o, a) => painted(w, c, o, a, { mat: a.r(61) < 0.6 ? Mat.peelingPlaster : Mat.plaster, color: mixColor(paint(a), mixColor(k.infillColor, 0xb0ab9c, 0.5), 0.5), wear: 0.9 })),
+      painted: act((o, a) => painted(w, c, o, a, { mat: a.r(61) < 0.6 ? Mat.peelingPlaster : Mat.plaster, color: mixColor(paint(a), k.infillColor, 0.6), wear: 0.9 })),
       awning: hung('awning'),
       laundry: hung('laundry'),
       sprouting: act((o, a, at) => sprouting(w, o, a, at)),
@@ -85,20 +86,23 @@ export function storey(w: MeshWriter, c: WallCtx, gangway: boolean): void {
   wear(w, j);
   growth(w, j, roots);
   if (c.level === 1) foot(w, j);
+  strung(w, j);
+  if (c.above === 0 && c.opposite >= 3 && c.opposite < 14) overhead(w, c, 0x8a877c);
+  signs(w, c, k, s);
 }
 
 const rung = ({ c }: Job, f: Tall): Rung => ({ x0: f.x0, x1: f.x1, h: c.h, index: c.level - f.from, count: f.to - f.from + 1, r: (n) => f.r(130 + n), s: (n) => hash(Math.floor(f.r(99) * 0x3fffffff), c.level, n, 68) });
 
 /** The wall as it was built, storeys done later in another way, and what stands out of it. */
-function skin(w: MeshWriter, { k, s, c }: Job, f?: Tall): void {
+function skinOf({ k, s, c }: Job, f?: Tall): readonly [MatId, number] {
   const { building: b } = c;
   const later = s.zone.kind === 'top' && c.level > 2 && b.to - b.from > 2 && b.rnd(130) < 0.42;
-  let [mat, color]: [MatId, number] = later ? [k.cladding, k.claddingColor] : s.zone.kind === 'middle' && s.zone.index % 2 === 0 && b.rnd(131) < 0.55 ? [k.other, k.otherColor] : [k.infill, k.infillColor];
-  if (f?.what === 'house') [mat, color] = [Mat.rust, 0x74594a];
-  else if (f?.what === 'tower') [mat, color] = [k.other, k.otherColor];
-  else if (f?.what === 'recess') [mat, color] = [k.other, shade(k.otherColor, -0.12)];
-  else if (f) [mat, color] = f.r(122) < 0.42 ? [k.cladding, k.claddingColor] : f.r(122) < 0.7 ? [k.frame, k.frameColor] : [k.other, k.otherColor];
-  w.surface(mat, color, { wear: 0.9 });
+  if (f?.what === 'house') return [Mat.rust, 0x74594a];
+  if (f?.what === 'tower') return [k.other, k.otherColor];
+  if (f?.what === 'recess') return [k.other, shade(k.otherColor, -0.12)];
+  if (f) return f.r(122) < 0.42 ? [k.cladding, k.claddingColor] : f.r(122) < 0.7 ? [k.frame, k.frameColor] : [k.other, k.otherColor];
+  if (later) return [k.cladding, k.claddingColor];
+  return s.zone.kind === 'middle' && s.zone.index % 2 === 0 && b.rnd(131) < 0.55 ? [k.other, k.otherColor] : [k.infill, k.infillColor];
 }
 
 /** The edge of the floor above, the same all round the house. */
@@ -232,7 +236,7 @@ function gallery(w: MeshWriter, { c, k, s }: Job, f: Tall, spot: (seed: number, 
     if (f.r(105) < 0.5) w.box(f.x0, c.h - 0.16, 0, f.x1, c.h - 0.02, reach + 0.05, 'k');
     else w.surface(f.r(106) < 0.5 ? Mat.corrugated : Mat.galvanised, f.r(106) < 0.5 ? k.paint : 0x8a877c, { wear: 1 }).quad([f.x0, 2.75, reach + 0.2], [f.x1, 2.75, reach + 0.2], [f.x1, 3.05, 0], [f.x0, 3.05, 0]).quad([f.x1, 2.73, reach + 0.2], [f.x0, 2.73, reach + 0.2], [f.x0, 3.03, 0], [f.x1, 3.03, 0]);
   }
-  if (roll(c, c.wall.edge, c.level, 76) < 0.35) {
+  if (roll(c, c.wall.edge, c.level, 76) < 0.6) {
     const x = f.x0 + (f.x1 - f.x0) * s.c.frnd(c.wall.edge, 77);
     w.stream('detail').surface(Mat.neon, TUNGSTEN, { glow: 0.42 }).box(x - 0.05, 2.62, 0.2, x + 0.05, 2.7, 0.3, '');
     w.light('point', x, 2.5, 0.4, { color: TUNGSTEN, power: 34, w: 0.1 });
@@ -328,7 +332,8 @@ function sprouting(w: MeshWriter, o: Hole, a: Act, at: Spot): void {
 }
 
 /** Water has run down the same way for years; where it got in, the wall was put right. */
-function wear(w: MeshWriter, { c, k, s, slab }: Job): void {
+function wear(w: MeshWriter, j: Job): void {
+  const { c, s, slab } = j;
   const { level, h } = c;
   const e = c.wall.edge;
   streaks(w, c, 4);
@@ -336,8 +341,8 @@ function wear(w: MeshWriter, { c, k, s, slab }: Job): void {
   if (c.w > 2.6 && v(0) < 0.4) {
     const [wide, tall] = [0.5 + 1.3 * v(1), 0.4 + 1.4 * v(2)];
     const [x, y] = [wide * 0.6 + (c.w - wide * 1.2) * v(3), tall * 0.6 + (h - tall * 1.2 - 0.3) * v(4)];
-    const at = { x0: x - wide * 0.6, x1: x + wide * 0.6, y0: y - tall * 0.6, y1: y + tall * 0.6 };
-    if (![...s.openings, ...s.features].some((o) => o.x0 < at.x1 && o.x1 > at.x0 && o.y0 < at.y1 && o.y1 > at.y0)) damaged(w, x, y, wide, tall, v(5), k.infill, k.infillColor);
+    const at = { x0: x - wide * 0.6, x1: x + wide * 0.6, y0: y - tall * 0.6 - 0.6, y1: y + tall * 0.6 };
+    if (![...s.openings, ...s.features].some((o) => o.x0 < at.x1 && o.x1 > at.x0 && o.y0 < at.y1 && o.y1 > at.y0)) damaged(w, x, y, wide, tall, v(5), ...skinOf(j));
   }
   if (!slab || s.features.some((f) => reachOf(f))) return;
   for (let i = 0, n = Math.ceil(c.w / 3.2); i < n; i++) {
@@ -409,24 +414,42 @@ function growth(w: MeshWriter, j: Job, roots: readonly Root[]): void {
   if (!standing.length && roll(c, e, level, 87) < 0.25 && level > 1) cableRun(w, [[0.2, edge - 0.12, 0.04], [c.w * (0.3 + 0.4 * roll(c, e, level, 86)), edge - 0.22, 0.04], [c.w - 0.2, edge - 0.1, 0.04]], 2, roll(c, e, level, 85));
 }
 
+/** Cables across the street, for a lamp or a line once. */
+function strung(w: MeshWriter, { c, k, s }: Job): void {
+  const e = c.wall.edge;
+  const f = (n: number) => c.frnd(e, 20 + n);
+  if (c.level !== 2 + Math.floor(3 * f(0)) || c.opposite < 2.5 || c.opposite > 10 || c.rise > 0 || c.wall.walkOut || f(1) > 0.4 + 0.6 * k.grown) return;
+  for (let i = 0; i < 1 + Math.floor(3 * f(2) ** 1.5); i++) {
+    const x = c.w * (0.18 + 0.64 * f(3 + i));
+    if ([...s.features.filter((o) => o.z || reachOf(o)), ...s.openings.filter((o) => o.y1 > 2.8 || o.reach)].some((o) => x > o.x0 - 0.15 && x < o.x1 + 0.15)) continue;
+    const ends = [[x, 2.95 - 0.3 * i, 0], [x + 2.4 * (f(6 + i) - 0.5), 2.7 + 0.4 * f(8 + i), c.opposite + 0.5]] as const;
+    if (f(14 + i) < 0.4) festoon(w, ends[0], ends[1], 0.3 + 0.4 * f(10 + i), f(12 + i));
+    else garland(w, ends[0], ends[1], 0.2 + 0.5 * f(10 + i), f(12 + i), 0.4 + 0.6 * k.grown);
+  }
+}
+
 /** Beds of old planks and sheet steel along the wall, water butts, weeds where the wall meets the ground. */
-function foot(w: MeshWriter, { c, s: { openings }, lush }: Job): void {
+function foot(w: MeshWriter, { c, k, s: { openings }, coat, lush }: Job): void {
   if (c.opposite < 3.5 || c.rise > 0.3) return;
   const e = c.wall.edge;
   const shut = openings.filter((o) => o.y0 < 0.3).map((o) => [o.x0 - 0.35, o.x1 + 0.35] as const).sort((a, b) => a[0] - b[0]);
   let x = 0.2;
   let i = 0;
   for (const [a, b] of [...shut, [c.w - 0.2, c.w] as const]) {
+    // Creepers from the beds, as high as somebody has strung wires for them; pots on brackets.
+    const t = c.frnd(e, 34 + i);
+    if (a - x > 1.5 && t < 0.2 + 0.3 * k.grown && coat.cover((a + x) / 2, 1) < 0.1) ivyPatch(w, x, 0, Math.min(a, x + 1.4 + 2 * t * 2), 1.5 + 1.8 * c.frnd(e, 40 + i), 0, t);
+    else if (a - x > 0.9 && t > 0.45) hanging(w, x + 0.3 + (a - x - 0.6) * c.frnd(e, 46 + i), t);
     for (; a - x > 0.7 && i < 6; i++) {
       const s = c.rnd(80 + e * 9 + i);
       const long = Math.min(a - x, 0.9 + 1.9 * c.rnd(85 + e * 7 + i));
       const l = lush(x);
-      if (s < 0.45 && long > 1.1) bed(w, x, 0, 0.12, long, 0.42 + 0.25 * s, 0.25 + 0.4 * c.rnd(86 + e * 7 + i), s, l);
-      else if (s < 0.6) {
+      if (s < 0.56 && long > 1.1) bed(w, x, 0, 0.12, long, 0.42 + 0.25 * s, 0.25 + 0.4 * c.rnd(86 + e * 7 + i), s, l, s < 0.2);
+      else if (s < 0.68) {
         w.prop('barrel_plastic', x + 0.35, 0, 0.42, { yaw: s * 9, seed: s, tint: drumTint(s), wear: 0.9 });
         if (long > 1.2) w.prop('barrel_rusty', x + 1, 0, 0.4, { yaw: s * 5, seed: s });
-      } else if (s < 0.75) {
-        w.prop(s < 0.68 ? 'potted_plant_tall' : 'potted_plant_broad', x + 0.35, 0, 0.35, { yaw: s * 6, seed: s });
+      } else if (s < 0.8) {
+        w.prop(s < 0.74 ? 'potted_plant_tall' : 'potted_plant_broad', x + 0.35, 0, 0.35, { yaw: s * 6, seed: s });
         fern(w, x + 0.9, 0, 0.22, s * 3, 0.9);
       } else if (s < 0.9) hedgeRow(w, x, x + long, 0, 0.16, s, 0.6 + 0.4 * l);
       x += long + 0.15;
@@ -435,8 +458,25 @@ function foot(w: MeshWriter, { c, s: { openings }, lush }: Job): void {
   }
 }
 
-/** Raised bed: boards or rusted plates between posts, thick growth on top. Origin at its left back corner. */
-export function bed(w: MeshWriter, x: number, y: number, z: number, long: number, deep: number, tall: number, seed: number, lush: number): void {
+/** Pot on a bracket at a lintel's height. */
+function hanging(w: MeshWriter, x: number, seed: number): void {
+  rust(w.stream('detail')).box(x - 0.012, 2.72, 0, x + 0.012, 2.745, 0.42, 'k').tube([[x, 2.5, 0.01], [x, 2.72, 0.3]], 0.008, 3).box(x - 0.006, 2.5, 0.36, x + 0.006, 2.72, 0.372, 'tb');
+  pot(w, x, 2.27, 0.366, 0.6, seed * 7 % 1 < 0.5 ? 0x8a5f48 : 0x5f6a62);
+  fern(w, x, 2.48, 0.366, seed, 0.75);
+  if (seed * 13 % 1 < 0.6) vineCurtain(w, x - 0.2, 2.5, 0.5, 0.4, 0.55, seed);
+}
+
+/** Raised bed: boards or rusted plates between posts, thick growth on top. Origin at its left back corner. `lamp`: a grow lamp hangs over it. */
+export function bed(w: MeshWriter, x: number, y: number, z: number, long: number, deep: number, tall: number, seed: number, lush: number, lamp = false): void {
+  if (lamp) {
+    const [top, m] = [y + tall + 1.25, z + deep / 2];
+    const ends = [x + 0.06, x + long - 0.06] as const;
+    rust(w.stream('detail'));
+    for (const p of ends) w.box(p - 0.015, y + tall - 0.1, m - 0.015, p + 0.015, top + 0.06, m + 0.015, 'b');
+    w.surface(Mat.galvanised, 0x8a877c, { wear: 0.9 }).box(x, top + 0.02, m - 0.06, x + long, top + 0.06, m + 0.06, '');
+    w.surface(Mat.neon, GROW, { glow: 0.52 }).tube([[ends[0] + 0.05, top, m], [ends[1] - 0.05, top, m]], 0.016, 5);
+    tubeLight(w, [ends[0] + 0.05, top - 0.02, m], [ends[1] - 0.05, top - 0.02, m], GROW, 0.52, 0.04);
+  }
   const planks = seed % 0.4 < 0.22;
   w.stream('detail').surface(planks ? Mat.planks : Mat.rust, planks ? 0x7a6f60 : 0x76594a, { wear: 0.95 });
   w.box(x, y, z, x + long, y + tall, z + deep, 'bt');

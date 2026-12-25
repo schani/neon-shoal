@@ -8,5 +8,5 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
 }
 
 export function quay(w: MeshWriter, c: QuayCtx): void {
-  standardQuay(w, c, { wall: 0x6a6c6d, coping: 0x7c8082 });
+  standardQuay(w, c, { builds: ['granite', 'cast'], wall: 0x6a6c6d, coping: 0x7c8082 });
 }

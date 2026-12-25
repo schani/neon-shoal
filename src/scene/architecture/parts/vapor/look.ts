@@ -1,6 +1,6 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { RoomCtx } from '../../context';
-import { type Building, mixColor, shade } from '../common';
+import { type Building, type Choices, choose, mixColor, shade } from '../common';
 
 /**
  * Structure of a building: long steel windows under eyebrows, tall slots between ribs, single casements, balconies the
@@ -8,6 +8,19 @@ import { type Building, mixColor, shade } from '../common';
  */
 export const KINDS = ['ribbon', 'slots', 'pairs', 'decks', 'bows', 'blind', 'screens', 'cabins'] as const;
 export type Kind = (typeof KINDS)[number];
+
+/** Where the owner had neon put up: along the parapet, under eyebrows, in lines above the windows, on fins, beside the stairs, up a corner, round portholes, along balconies or bays. */
+export type Tubes = 'none' | 'cornice' | 'cove' | 'bands' | 'fins' | 'stairs' | 'upright' | 'rings' | 'decks' | 'bows';
+const TUBES: Readonly<Record<Kind, Choices<Tubes>>> = {
+  ribbon: [['cove', 3], ['bands', 3], ['cornice', 2], ['none', 1.4]],
+  slots: [['fins', 5], ['upright', 1], ['cornice', 1.6], ['none', 1.2]],
+  pairs: [['cornice', 3], ['cove', 2], ['stairs', 1.6], ['bands', 1.6], ['none', 2]],
+  decks: [['decks', 5], ['cornice', 1.6], ['none', 1.4]],
+  bows: [['bows', 4], ['cornice', 1.6], ['bands', 1], ['none', 1.4]],
+  blind: [['rings', 3], ['upright', 3], ['bands', 2.4], ['none', 0.8]],
+  screens: [['stairs', 4], ['cornice', 2], ['upright', 1.6], ['none', 1.2]],
+  cabins: [['decks', 3], ['cornice', 2], ['stairs', 1.4], ['none', 1.8]],
+};
 
 /** One building's design and what the sea air has done to it. */
 export interface Look {
@@ -28,9 +41,14 @@ export interface Look {
   wear: number;
   /** Tangent length of its rounded corners; 0 leaves them sharp. */
   round: number;
-  /** The one line of light this owner pays for: under an eyebrow, along the wall, up beside the windows, below the coping. */
-  light: 'none' | 'cove' | 'tube' | 'upright' | 'crown';
+  tubes: Tubes;
+  /** A line along the parapet too. */
+  crown: boolean;
   lamp: number;
+  /** Colour of the letters. */
+  letters: number;
+  /** Share of the tubes that still burn. */
+  burn: number;
   name: string;
   /** Stable 0..1 per building. */
   rnd(salt: number): number;
@@ -48,8 +66,8 @@ const STONES: readonly (readonly [MatId, number])[] = [
   [Mat.stonePaving, 0x8f8578],
 ];
 const STEELS = [0x3e4a45, 0x9c958a, 0x4f4138, 0x35424a, 0x7f7a70] as const;
-const WARM = 0xffd8ac;
-const PINK = 0xff8f8a;
+/** Neon behind clear and coated glass. */
+const LAMPS: Choices<number> = [[0xff5c9e, 3], [0xff6a4c, 2.2], [0x52dcff, 2.6], [0x9a72ff, 1.8], [0xffc284, 1.4]];
 const NAMES = ['LIDO', 'MIRAMAR', 'ROYAL', 'CORAL', 'PALACE', 'OCEANA', 'CELESTE', 'TROPIC', 'LUXOR', 'AVALON', 'REX', 'CARLTON'] as const;
 
 export const roundOf = (b: Building): number => {
@@ -62,10 +80,12 @@ export function lookFor(c: RoomCtx): Look {
   const rnd = (salt: number) => b.rnd(700 + salt);
   const pick = <T>(a: readonly T[], salt: number): T => a[Math.floor(rnd(salt) * a.length)]!;
   const [stone, stoneColor] = pick(STONES, 2);
-  const lamp = rnd(4);
+  const kind = KINDS[b.family(KINDS.length)]!;
+  const tubes = choose(TUBES[kind], rnd(4));
+  const lamp = choose(LAMPS, rnd(8));
   const wall = shade(mixColor(c.swatch.wall, DUST, 0.22 + 0.36 * rnd(5)), 0.3 - 0.24 * rnd(6));
   return {
-    kind: KINDS[b.family(KINDS.length)]!,
+    kind,
     body: pick(BODIES, 1),
     wall,
     panel: pick(PANELS, 11),
@@ -77,8 +97,11 @@ export function lookFor(c: RoomCtx): Look {
     cloth: mixColor(c.swatch.wall, rnd(15) < 0.5 ? 0x6e5a4c : 0x5a6a66, 0.55),
     wear: 0.45 + 0.5 * rnd(7),
     round: roundOf(b),
-    light: lamp < 0.22 ? 'cove' : lamp < 0.34 ? 'tube' : lamp < 0.52 ? 'upright' : lamp < 0.62 ? 'crown' : 'none',
-    lamp: rnd(8) < 0.5 ? WARM : PINK,
+    tubes,
+    crown: tubes === 'cornice' || (tubes !== 'none' && rnd(16) < 0.3),
+    lamp,
+    letters: rnd(17) < 0.5 ? lamp : choose(LAMPS, rnd(18), lamp),
+    burn: 0.62 + 0.34 * rnd(19),
     name: pick(NAMES, 9),
     rnd,
   };

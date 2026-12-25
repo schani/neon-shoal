@@ -1,8 +1,12 @@
 import { CATALOG, Mat, type MeshWriter, type PropName, screenSeed } from '../../../../engine';
 import type { StyleId } from '../../../../model';
-import { downlight, HALOGEN, TUNGSTEN } from './lamps';
+import { type Character, CHARACTERS, characterAt } from './character';
+import { AQUA_TUBE, downlight, HALOGEN, nits, ROSE_TUBE, TUNGSTEN } from './lamps';
 import { at } from './frames';
+import { facing, queue } from './gather';
 import { batten } from './interior';
+import { parasol } from './parasol';
+import { perDistrict, spread } from './spread';
 
 type Rnd = (i: number) => number;
 
@@ -31,16 +35,26 @@ const BOXES = ['cardboard_box', 'styrofoam_box', 'cardboard_box', 'container_pla
 /** Drinks machine and the light of its window. */
 export function vending(w: MeshWriter, x: number, y: number, z: number, seed: number): void {
   w.stream('detail').prop('vending_machine', x, y, z + 0.38, { seed, glow: 1, mode: seed < 0.08 ? 2 : 0, wear: 0.5, tint: pick([0xffffff, 0xd8e0e4, 0xc87a70, 0x7f97b0], (seed * 5.3) % 1) });
-  w.light('rect', x, y + 1.18, z + 0.8, { color: 0xeaf3ff, power: 820, w: 0.8, h: 1.15, mode: 0, shadow: 0.5 });
+  w.light('rect', x, y + 1.18, z + 0.8, { color: 0xeaf3ff, power: 820, w: 0.8, h: 1.15, mode: 0, shadow: 0.5 }).anchor('counter', x, y, z + 0.85);
 }
 
 const machines: Cluster = {
   wide: 2.2,
   deep: 0.8,
   draw(w, r) {
-    vending(w, 0.55, 0, 0.02, r(0));
-    if (r(1) < 0.6) vending(w, 1.62, 0, 0.02, r(2));
-    else stack(w, [pick(CRATES, r(3)), pick(CRATES, r(4)), pick(CRATES, r(5))], 1.4, 0, 0.3, r, 6);
+    const kind = r(1);
+    if (kind < 0.35) {
+      vending(w, 0.55, 0, 0.02, r(0));
+      vending(w, 1.62, 0, 0.02 + r(3) * 0.06, r(2));
+    } else if (kind < 0.7) {
+      vending(w, 0.55, 0, 0.02, r(0));
+      stack(w, [pick(CRATES, r(3)), pick(CRATES, r(4)), pick(CRATES, r(5))], 1.4, 0, 0.3, r, 6);
+      if (r(9) < 0.5) w.prop('trash_can', 1.95, 0, 0.32, { yaw: r(9) * 6, seed: r(9), wear: 0.6, scale: 0.85 });
+    } else {
+      stack(w, ['container_plastic', pick(CRATES, r(4))], 0.35, 0, 0.36, r, 6, Math.PI / 2);
+      vending(w, 1.55, 0, 0.02, r(0));
+      w.prop('stool_plastic', 0.8, 0, 0.45, { yaw: r(8) * 6, seed: r(8), tint: pick([0xc05040, 0x4f78a0, 0xe0d8c8], r(8)) });
+    }
   },
 };
 
@@ -48,10 +62,16 @@ const rubbish: Cluster = {
   wide: 2,
   deep: 1,
   draw(w, r) {
-    w.stream('detail').prop('trash_bag_pile', 0.8, 0, 0.5, { yaw: (r(0) - 0.5) * 0.8, scale: 0.8, seed: r(1), wear: 0.7 });
-    w.prop(r(2) < 0.5 ? 'trash_can' : 'trash_can_rusty', 1.7, 0, 0.36, { yaw: r(3) * 6, seed: r(3), wear: 0.8 });
-    if (r(4) < 0.6) w.prop('cardboard_flat', 1.55, 0, 0.82, { yaw: r(5) * 3, scale: 0.8, seed: r(5), wear: 0.8 });
-    if (r(6) < 0.4) w.prop('trash_bag', 0.1, 0, 0.7, { yaw: r(7) * 6, seed: r(7), tint: 0x9fb4c0 });
+    const side = r(8) < 0.5 ? 0 : 1;
+    const x = (v: number) => (side ? 2 - v : v);
+    const bag = (n: number) => pick([0xffffff, 0x9fb4c0, 0x7f8f74, 0xffffff], r(20 + n));
+    w.stream('detail');
+    if (r(9) < 0.6) w.prop('trash_bag_pile', x(0.8), 0, 0.5, { yaw: (r(0) - 0.5) * 0.8 + side * Math.PI, scale: 0.65 + r(10) * 0.25, seed: r(1), wear: 0.7 });
+    else for (let i = 0; i < 4; i++) w.prop('trash_bag', x(0.3 + i * 0.36), i === 2 ? 0.02 : 0, 0.3 + r(11 + i) * 0.35, { yaw: r(11 + i) * 6, scale: 0.75 + r(15 + i) * 0.4, seed: r(11 + i), tint: bag(i) });
+    if (r(12) < 0.8) w.prop(r(2) < 0.5 ? 'trash_can' : 'trash_can_rusty', x(1.7), 0, 0.36, { yaw: r(3) * 6, seed: r(3), wear: 0.8 });
+    if (r(4) < 0.6) w.prop('cardboard_flat', x(1.45), 0, 0.82, { yaw: r(5) * 3, scale: 0.8, seed: r(5), wear: 0.8 });
+    if (r(6) < 0.4) w.prop('trash_bag', x(0.1), 0, 0.7, { yaw: r(7) * 6, seed: r(7), tint: bag(5) });
+    if (r(13) < 0.3) w.prop('chair_plastic', x(1.75), 0, 0.85, { yaw: r(14) * 6, seed: r(14), wear: 0.9 });
   },
 };
 
@@ -66,7 +86,8 @@ const delivery: Cluster = {
       const n = 1 + Math.floor(r(2 + i) * 3);
       stack(w, Array.from({ length: n }, () => pick(kind < 0.4 ? (['styrofoam_box'] as const) : BOXES, kind < 0.4 ? 0 : (kind * 3.3) % 1)), 0.33 + (i % 2) * 0.62, 0.14, 0.24 + Math.floor(i / 2) * 0.44, r, 10 + i * 4, kind < 0.4 ? 0 : Math.PI / 2);
     }
-    w.prop('hand_truck', 1.72, 0, 0.45, { yaw: 0.4 + r(30), seed: r(31), wear: 0.7 });
+    if (r(29) < 0.6) w.prop('hand_truck', 1.72, 0, 0.45, { yaw: 0.4 + r(30), seed: r(31), wear: 0.7 });
+    else stack(w, ['crate_wood', 'crate_wood'], 1.75, 0, 0.42, r, 40, 1.4);
     if (r(32) < 0.5) stack(w, ['cardboard_box'], 1.95, 0, 0.85, r, 33, 0.6);
   },
 };
@@ -79,7 +100,8 @@ const kitchen: Cluster = {
     w.stream('detail');
     for (let i = 0; i < 2 + Math.floor(r(0) * 2); i++) w.prop('gas_bottle', 0.24 + i * 0.36, 0, 0.24 + r(1 + i) * 0.06, { yaw: r(4 + i) * 6, seed: r(4 + i), tint: pick([0xffffff, 0xb9c0c0, 0x9fb0a0], r(8)), wear: 0.8, scale: 1.25 });
     stack(w, Array.from({ length: 2 + Math.floor(r(9) * 4) }, (_, i) => pick(CRATES, r(10 + i))), 1.45, 0, 0.3, r, 16);
-    w.prop('barrel_plastic', 1.92, 0, 0.32, { yaw: r(22) * 6, seed: r(22), wear: 0.8 });
+    if (r(27) < 0.6) w.prop('barrel_plastic', 1.92, 0, 0.32, { yaw: r(22) * 6, seed: r(22), wear: 0.8, tint: pick([0xffffff, 0xc8d0b0, 0xd0b0a0], r(28)) });
+    else w.prop('stove', 1.98, 0, 0.36, { seed: r(22), wear: 0.9 }).prop('pot_enamel', 1.98, 0.86, 0.36, { yaw: r(28) * 6, seed: r(28) });
     w.prop('stool_plastic', 0.55, 0, 0.72, { yaw: r(23) * 6, tint: pick([0xc05040, 0x4f78a0, 0xffffff], r(24)), seed: r(24) });
     if (r(25) < 0.5) w.prop('bucket', 1.05, 0, 0.7, { yaw: r(26) * 6, scale: 0.8, seed: r(26) });
   },
@@ -217,9 +239,16 @@ const planterBench: Cluster = {
   wide: 2.6,
   deep: 0.8,
   draw(w, r) {
-    w.stream('detail').prop('bench_street', 1.3, 0, 0.42, { seed: r(0), wear: 0.6 });
+    w.stream('detail');
+    if (r(4) < 0.5) w.prop('bench_street', 1.3, 0, 0.42, { seed: r(0), wear: 0.6 });
+    else {
+      // Planks on two cast blocks.
+      w.surface(Mat.concrete, 0x7d7c78, { wear: 0.8 }).box(0.45, 0, 0.18, 0.75, 0.38, 0.64, 'b').box(1.85, 0, 0.18, 2.15, 0.38, 0.64, 'b');
+      for (let i = 0; i < 3; i++) w.surface(Mat.timber, [0x7a664e, 0x6b5a48, 0x857058][i]!, { wear: 0.8, seed: r(5 + i) }).box(0.2 + r(5 + i) * 0.03, 0.385, 0.16 + i * 0.17, 2.4 - r(8 + i) * 0.03, 0.43, 0.31 + i * 0.17, '');
+    }
     for (const x of [0.75, 1.8]) w.anchor('seat', x, 0.46, 0.5);
-    if (r(1) < 0.5) w.prop('trash_can', 2.75, 0, 0.4, { yaw: r(2) * 6, seed: r(2), scale: 0.9 });
+    if (r(1) < 0.4) w.prop('trash_can', 2.75, 0, 0.4, { yaw: r(2) * 6, seed: r(2), scale: 0.9 });
+    else if (r(1) < 0.7) w.prop('potted_plant_broad', -0.05, 0, 0.4, { yaw: r(2) * 6, seed: r(2), scale: 0.9 });
   },
 };
 
@@ -238,10 +267,13 @@ export const cart: Cluster = {
   wide: 2.8,
   deep: 2.2,
   draw(w, r) {
-    w.stream('detail').prop('coffee_cart', 1.4, 0, 0.7, { seed: r(0), glow: 1, wear: 0.6 }).prop('parasol', 1.4, 0, 1, { yaw: r(1), tint: pick([0xc8b89a, 0x9a4a40, 0x5a7282], r(2)), seed: r(2), wear: 0.7 });
+    w.stream('detail').prop('coffee_cart', 1.4, 0, 0.7, { seed: r(0), glow: 1, wear: 0.6 });
+    parasol(w, 1.4, 1, r(1), pick([0xc8b89a, 0x9a4a40, 0x5a7282], r(2)), r(3) < 0.5 ? 0xc8c0b0 : undefined);
+    w.stream('detail');
     w.prop('bulb_bare', 1.35, 2.05, 1.05, { glow: 1 });
     w.light('point', 1.35, 1.6, 1.05, { color: TUNGSTEN, power: 90, w: 0.08, shadow: 0.6 });
-    w.anchor('steam', 1.1, 1.3, 0.6, 0.5, 0xf4e6d8).anchor('counter', 1.4, 0, 1.4);
+    w.anchor('steam', 1.1, 1.3, 0.6, 0.5, 0xf4e6d8).anchor('counter', 1.2, 0, 1.35).anchor('counter', 1.8, 0, 1.4).anchor('stall', 0.75, 0, 0.55);
+    queue(w, 0.1, 2.05, 2, -1);
     for (const [i, x] of [0.4, 2.4].entries())
       at(w, x, 0, 1.7, i ? -2.4 : 2.4, () => {
         w.prop('stool_plastic', 0, 0, 0, { tint: 0xc05040, seed: r(5 + i) });
@@ -262,7 +294,103 @@ const terrace: Cluster = {
         w.anchor('seat', 0, 0.45, 0);
       });
     w.prop('teacup', 1.05, 0.73, 0.7).prop('bottle_green', 1.28, 0.73, 0.82, { seed: r(4) });
-    if (r(5) < 0.5) w.prop('parasol', 1.15, 0, 0.75, { yaw: r(6), tint: 0xd8c8b0, seed: r(6), wear: 0.6 });
+    if (r(5) < 0.5) parasol(w, 1.15, 0.75, r(6), 0xc8b8a0, pick([0xc8b8a0, 0xb98a80, 0x8fb0ac], r(7)));
+  },
+};
+
+/** Drinks from a chromed counter, neon under its lip. */
+const bar: Cluster = {
+  wide: 2.9,
+  deep: 1.9,
+  draw(w, r) {
+    const [x0, x1, z0, z1, h] = [0.35, 2.55, 0.68, 1.16, 1.04];
+    const [tile, tube] = r(0) < 0.5 ? [0xc08f8c, AQUA_TUBE] : [0x7fb4b0, ROSE_TUBE];
+    const m = (z0 + z1) / 2;
+    const end = (z1 - z0) / 2;
+    /** Outline with round ends, clockwise from the back, `out` metres larger. */
+    const outline = (out: number): (readonly [number, number])[] => {
+      const arc = (cx: number, from: number) => Array.from({ length: 6 }, (_, i) => [cx + Math.cos(from + (i / 5) * Math.PI) * (end + out), m + Math.sin(from + (i / 5) * Math.PI) * (end + out)] as const);
+      return [...arc(x1 - end, -Math.PI / 2), ...arc(x0 + end, Math.PI / 2)];
+    };
+    const skirt = (y0: number, y1: number, out: number) => {
+      const o = outline(out);
+      o.forEach(([x, z], i) => {
+        const [a, b] = o[(i + 1) % o.length]!;
+        w.quad([a, y0, b], [x, y0, z], [x, y1, z], [a, y1, b]);
+      });
+    };
+    w.stream('core').surface(Mat.mosaic, tile, { wear: 0.5 });
+    skirt(0.14, h - 0.12, 0);
+    w.surface(Mat.polishedStone, 0x2c2e30, { wear: 0.6 });
+    skirt(0, 0.14, -0.05);
+    w.stream('detail').surface(Mat.chrome, 0xb9b6ae, { wear: 0.6 });
+    skirt(h - 0.045, h, 0.09);
+    for (const y of [0.14, 0.2]) skirt(y, y + 0.025, 0.012);
+    w.surface(Mat.terrazzo, 0xc9bcb0, { wear: 0.4 });
+    const top = outline(0.09).map(([x, z]) => w.vertex(x, h, z, 0, 1, 0, x, z));
+    for (let i = 1; i + 1 < top.length; i++) w.tri(top[0]!, top[i + 1]!, top[i]!);
+    w.stream('core').surface(Mat.neon, tube, { glow: 0.5 }).tube([[x0 + end, h - 0.085, z1 + 0.045], [x1 - end, h - 0.085, z1 + 0.045]], 0.014, 5);
+    w.light('tube', (x0 + x1) / 2, h - 0.14, z1 + 0.09, { color: tube, power: nits(0.5) * 2.4, along: [1, 0, 0], w: x1 - x0 - end * 2, h: 0.06, shadow: 0.5, range: 7 });
+    // Stools on chromed columns.
+    for (const [i, x] of [0.85, 1.45, 2.05].entries()) {
+      w.stream('detail').surface(Mat.chrome, 0xb9b6ae, { wear: 0.6 }).lathe(x, z1 + 0.42, [[0.2, 0], [0.19, 0.025], [0.035, 0.05], [0.03, 0.68], [0.15, 0.7], [0.17, 0.73]], 12);
+      w.surface(Mat.leather, pick([0xa8685f, 0x4f8480, 0xc9b8a2], r(1)), { wear: 0.5 }).lathe(x, z1 + 0.42, [[0.175, 0.73], [0.18, 0.78], [0.14, 0.81], [0.005, 0.815]], 12);
+      if (r(2 + i) < 0.8) w.push().translate(x, 0.78, z1 + 0.42).rotate('y', Math.PI).anchor('seat', 0, 0, 0).pop();
+    }
+    w.prop('bottle_green', 0.75, h, m, { seed: r(5) }).prop('bottle_dark', 0.88, h, m - 0.06, { seed: r(6) }).prop('teacup', 1.5, h, m + 0.1, { yaw: r(7) * 6 }).prop(r(8) < 0.5 ? 'potted_plant_small' : 'pot_brass', 2.2, h, m - 0.04, { seed: r(8) });
+    w.anchor('stall', 1.4, 0, 0.34).anchor('counter', 0.3, 0, z1 + 0.5);
+    queue(w, 2.75, z1 + 0.3, 2, 1);
+  },
+};
+
+/** Tiled basin with a lit pool in it, low enough to sit on. */
+const basin: Cluster = {
+  wide: 2.5,
+  deep: 2.3,
+  draw(w, r) {
+    const [x, z, R, h] = [1.25, 1.15, 1.08, 0.46];
+    w.stream('core').surface(Mat.mosaic, r(0) < 0.5 ? 0x7fb4b0 : 0xc0938e, { wear: 0.6 }).lathe(x, z, [[R - 0.05, 0], [R - 0.05, h - 0.06]], 20);
+    w.surface(Mat.terrazzo, 0xc9bcb0, { wear: 0.5 }).lathe(x, z, [[R - 0.05, h - 0.06], [R, h - 0.05], [R, h - 0.01], [R - 0.02, h], [R - 0.26, h], [R - 0.27, h - 0.02]], 20);
+    w.surface(Mat.mosaic, 0x66bab4, { wear: 0.4, glow: 0.1 }).cylinder(x, 0.05, z, 0.12, R - 0.28, R - 0.28, 16, 'top');
+    w.lathe(x, z, [[R - 0.275, h - 0.02], [R - 0.28, 0.12]], 20);
+    w.stream('holo').surface(Mat.glass, 0x2f8f94, { glow: 0.1 }).cylinder(x, 0.3, z, 0.37, R - 0.275, R - 0.275, 20, 'top');
+    w.light('point', x, 0.62, z, { color: 0x7fe3d4, power: 70, w: 0.8, mode: 3, range: 8 });
+    // What spouts in the middle.
+    w.stream('detail').surface(Mat.chrome, 0xb9b6ae, { wear: 0.6 });
+    if (r(1) < 0.5) for (let i = 0; i < 3; i++) {
+      const [c, s] = [Math.cos(i * 2.094 + r(2)), Math.sin(i * 2.094 + r(2))];
+      w.tube([[x, 0.1, z], [x + c * 0.05, 0.75, z + s * 0.05], [x + c * 0.16, 0.95, z + s * 0.16], [x + c * 0.3, 0.9, z + s * 0.3], [x + c * 0.34, 0.8, z + s * 0.34]], 0.022, 7);
+    }
+    else w.lathe(x, z, [[0.09, 0.1], [0.06, 0.55], [0.34, 0.68], [0.36, 0.72], [0.05, 0.7], [0.04, 0.98], [0.17, 1.05], [0.18, 1.08], [0.01, 1.07]], 14);
+    for (let i = 0; i < 4; i++) {
+      const a = 0.2 + i * 0.9 + r(3 + i) * 0.4;
+      w.push().translate(x, 0, z).rotate('y', Math.PI / 2 - a).anchor('seat', 0, h, R - 0.12).pop();
+    }
+  },
+};
+
+/** Long tiled trough against a wall, water running into it from two spouts. */
+const trough: Cluster = {
+  wide: 2.6,
+  deep: 1.15,
+  draw(w, r) {
+    const [x0, x1, z0, z1, h, t] = [0.12, 2.48, 0.2, 1.02, 0.5, 0.15];
+    const [tile, line] = r(0) < 0.5 ? [0x7fb4b0, 0xc9a09a] : [0xc0938e, 0x7fb4b0];
+    w.stream('core').surface(Mat.mosaic, tile, { wear: 0.6 }).box(x0, 0, z0, x1, h - 0.05, z1, 'kbt');
+    // Rising behind the water, with a coloured course on top.
+    w.box(x0, h - 0.05, z0 - 0.02, x1, 1.32, z0 + 0.06, 'kbt').surface(Mat.mosaic, line, { wear: 0.6 }).box(x0, 1.32, z0 - 0.02, x1, 1.46, z0 + 0.075, 'k');
+    w.surface(Mat.terrazzo, 0xc9bcb0, { wear: 0.5 });
+    w.bevelBox(x0 - 0.03, h - 0.05, z1 - t, x1 + 0.03, h, z1 + 0.03, 0.012).bevelBox(x0 - 0.03, h - 0.05, z0 + 0.06, x0 + t, h, z1 - t, 0.012).bevelBox(x1 - t, h - 0.05, z0 + 0.06, x1 + 0.03, h, z1 - t, 0.012);
+    w.surface(Mat.mosaic, 0x66bab4, { wear: 0.4, glow: 0.1 });
+    const [a, b, c, d] = [x0 + t, x1 - t, z0 + 0.06, z1 - t];
+    w.quad([a, 0.12, d], [b, 0.12, d], [b, 0.12, c], [a, 0.12, c]).quad([b, 0.12, d], [a, 0.12, d], [a, h - 0.03, d], [b, h - 0.03, d]).quad([a, 0.12, d], [a, 0.12, c], [a, h - 0.03, c], [a, h - 0.03, d]).quad([b, 0.12, c], [b, 0.12, d], [b, h - 0.03, d], [b, h - 0.03, c]);
+    w.stream('holo').surface(Mat.glass, 0x2f8f94, { glow: 0.1 }).quad([a, 0.41, d], [b, 0.41, d], [b, 0.41, c], [a, 0.41, c]);
+    for (const x of [0.85, 1.75]) {
+      w.stream('detail').surface(Mat.chrome, 0xb9b6ae, { wear: 0.6 }).tube([[x, 1.02, c], [x, 1.04, c + 0.14], [x, 1, c + 0.22], [x, 0.94, c + 0.24]], 0.024, 7);
+      w.stream('holo').surface(Mat.glass, 0xbfe6e4, { glow: 0.05 }).tube([[x, 0.94, c + 0.24], [x, 0.7, c + 0.27], [x, 0.4, c + 0.285]], 0.011, 5);
+    }
+    w.light('point', 1.3, 0.62, 0.6, { color: 0x7fe3d4, power: 60, w: 0.8, mode: 3, range: 7 });
+    for (const x of [0.55, 1.35, 2.05]) if (r(3 + x) < 0.75) w.anchor('seat', x, h, z1 - 0.06);
   },
 };
 
@@ -293,7 +421,7 @@ const shelter: Cluster = {
   wide: 3.5,
   deep: 1.4,
   draw(w, r) {
-    const [l, h] = [3.4, 2.35];
+    const [l, h] = [3.4, 2.5];
     w.stream('detail').surface(Mat.steel, 0x9da3a5, { wear: 0.7 });
     for (const x of [0.05, 1.7, l - 0.1]) w.box(x, 0, 0.06, x + 0.06, h, 0.14, 'tb').box(x, h - 0.12, 0.14, x + 0.06, h, 1.3, '');
     w.box(0, h, 0, l, h + 0.05, 1.35, '').box(0.1, 0.42, 0.2, l - 0.95, 0.47, 0.56, '').box(0.4, 0, 0.32, 0.46, 0.42, 0.4, 'tb').box(l - 1.3, 0, 0.32, l - 1.24, 0.42, 0.4, 'tb');
@@ -308,26 +436,393 @@ const shelter: Cluster = {
     for (const e of [-1, 1]) w.light('rect', e > 0 ? l + 0.05 : l - 0.15, 1.2, 0.75, { color: 0xdfe9ff, power: 260, w: 0.9, h: 1.6, dir: [e, 0, 0], along: [0, 0, -e], mode: 0 });
     batten(w, 1.6, h, 0.7, 1.2, { glow: 0.46 });
     for (const x of [0.7, 1.6]) w.anchor('seat', x, 0.47, 0.42);
+    for (const x of [0.35, 1.2, 2.75]) w.anchor('shelter', x, 0, 0.95);
+    queue(w, 2.9, 1.5, 3, -1);
     w.anchor('lamp', 1.6, h - 0.1, 0.7, 1, 0xe6ffe0);
   },
 };
 
-/** What collects in the dead corners between houses. */
-export const CORNERS: Record<StyleId, readonly Cluster[]> = {
-  0: [machines, kitchen, rubbish, delivery, shut, bikes, pots, cabinets, machines, booth],
-  1: [kitchen, pots, bikes, rubbish, supper, delivery, machines],
-  2: [cabinets, shrubs, machines, shrubs, booth],
-  3: [drums, pallets, rubbish, generator, drums, shut],
-  4: [],
-  5: [],
+/** Board under a small roof, layer upon layer of paper, and a tube that lights it. */
+const notices: Cluster = {
+  wide: 1.9,
+  deep: 0.5,
+  draw(w, r) {
+    const [a, b, h] = [0.12, 1.78, 2 + r(0) * 0.2];
+    const steel = r(1) < 0.5;
+    w.stream('detail').surface(steel ? Mat.metal : Mat.timber, steel ? pick([0x3f5a4e, 0x5b6062, 0x6a3a32], r(2)) : 0x6a5a4a, { wear: 0.8 });
+    for (const x of [a, b]) w.box(x - 0.04, 0, 0.1, x + 0.04, h, 0.18, 'b');
+    w.box(a - 0.14, h, -0.02, b + 0.14, h + 0.04, 0.42, '').box(a + 0.04, 0.78, 0.11, b - 0.04, 0.84, 0.17, 'lr').box(a + 0.04, h - 0.16, 0.11, b - 0.04, h - 0.1, 0.17, 'lr');
+    w.surface(Mat.plywood, 0x8f8068, { wear: 0.9 }).box(a + 0.04, 0.84, 0.12, b - 0.04, h - 0.16, 0.15, 'tblr');
+    for (let i = 0; i < 3; i++) w.decal('flyers', a + 0.08 + i * 0.5, 0.88 + r(3 + i) * 0.1, a + 0.56 + i * 0.5, 1.5 + r(6 + i) * 0.25, 0.152 + i * 0.001, { seed: r(9 + i) });
+    batten(w, 0.95, h, 0.3, 0.6, { glow: 0.4 });
+    w.anchor('counter', 0.6, 0, 0.55).anchor('counter', 1.25, 0, 0.6);
+  },
+};
+
+/** The old sofa and the set, put out for whoever wants them. */
+const movedOut: Cluster = {
+  wide: 2.4,
+  deep: 1,
+  draw(w, r) {
+    w.stream('detail').prop('sofa', 1.15, 0, 0.42, { yaw: (r(0) - 0.5) * 0.2, seed: r(0), wear: 0.9, tint: pick([0xffffff, 0xb08a7a, 0x8a9a8a], r(1)) });
+    w.prop(r(2) < 0.5 ? 'tv_crt' : 'tv_wood', 1.75, 0.42, 0.45, { yaw: (r(3) - 0.5) * 0.8, seed: r(3), wear: 0.9 });
+    stack(w, r(4) < 0.5 ? ['cardboard_box', 'cardboard_box'] : ['crate_wood', 'basket'], 0.35, 0, 0.95, r, 5, 0.5);
+    w.prop('microwave', 0.95, 0, 0.92, { yaw: -0.4, seed: r(8), wear: 0.9 });
+  },
+};
+
+/** Somebody mends scooters here. */
+const repair: Cluster = {
+  wide: 2.5,
+  deep: 1.1,
+  draw(w, r) {
+    w.stream('detail').prop('scooter', 0.95, 0, 0.55, { yaw: Math.PI / 2 + (r(0) - 0.5) * 0.25, seed: r(0), wear: 0.9, tint: pick([0x8a4038, 0x4d6a5a, 0x9a8a50, 0x3f4f66], r(1)) });
+    for (let i = 0; i < 2 + Math.floor(r(2) * 3); i++) w.prop('tyre', 2.15 + (r(3 + i) - 0.5) * 0.08, i * 0.155, 0.36, { yaw: r(3 + i) * 6, scale: 0.9, seed: r(3 + i), wear: 0.9 });
+    w.prop('tool_chest', 0.1, 0, 0.8, { yaw: 0.5, seed: r(8), wear: 0.8 }).prop('canister', 1.75, 0, 0.95, { yaw: r(9) * 6, seed: r(9) }).prop('stool_plastic', 1.95, 0, 0.95, { seed: r(10), tint: 0x4f78a0 });
+  },
+};
+
+/** Street altar with what people have brought. */
+const altar: Cluster = {
+  wide: 1.3,
+  deep: 1.1,
+  draw(w, r) {
+    w.stream('detail').prop('shrine', 0.62, 0, 0.46, { seed: r(0), glow: 1, wear: 0.7 });
+    w.prop(pick(['fruit_pears', 'fruit_limes', 'fruit_lychees'] as const, r(1)), 0.35, 0, 0.98, { yaw: r(1) * 6, seed: r(1) }).prop('teacup', 0.62, 0, 1.02).prop(r(2) < 0.5 ? 'statue_cat' : 'bottle_green', 0.95, 0, 0.95, { yaw: -0.3, seed: r(2) });
+    w.prop('potted_plant_small', 0.1, 0, 0.85, { seed: r(3), scale: 1.3 });
+    w.light('point', 0.62, 1.05, 0.75, { color: 0xff9a4a, power: 34, w: 0.2, shadow: 0.5, range: 6 });
+    w.anchor('smoke', 0.62, 0.35, 1, 0.25, 0xd8d0c8).anchor('counter', 0.62, 0, 1.2);
+  },
+};
+
+/** Plasterers at lunch. */
+const decorators: Cluster = {
+  wide: 2,
+  deep: 1,
+  draw(w, r) {
+    w.stream('detail').prop('step_ladder', 0.55, 0, 0.42, { yaw: (r(0) - 0.5) * 0.5, seed: r(0), wear: 0.9 });
+    for (let i = 0; i < 3 + Math.floor(r(1) * 3); i++) w.prop('cement_bag', 1.5 + (r(2 + i) - 0.5) * 0.1, i * 0.16, 0.42, { yaw: Math.PI / 2 + (r(2 + i) - 0.5) * 0.3, seed: r(2 + i), wear: 0.8 });
+    w.prop('bucket', 0.95, 0, 0.8, { yaw: r(8) * 6, scale: 0.75, seed: r(8), wear: 0.9 }).prop('bucket', 1.25, 0, 0.88, { yaw: r(9) * 6, scale: 0.65, seed: r(9), wear: 0.9 });
+    w.surface(Mat.plywood, 0x9a8466, { wear: 0.8 }).push().translate(1.85, 0, 0.1).rotate('x', 0.14);
+    for (let i = 0; i < 3; i++) w.box(i * 0.05, 0, i * 0.03, 0.22 + i * 0.04, 2.1 + r(10 + i) * 0.5, 0.025 + i * 0.03, 'b');
+    w.pop();
+  },
+};
+
+/** Flattened boxes in bales, bottles and tins: the round of a paper collector. */
+const collector: Cluster = {
+  wide: 2.1,
+  deep: 1.1,
+  draw(w, r) {
+    w.stream('detail');
+    for (let i = 0; i < 4 + Math.floor(r(0) * 4); i++) w.prop('cardboard_flat', 0.6 + (r(1 + i) - 0.5) * 0.14, i * 0.13, 0.5, { yaw: (r(1 + i) - 0.5) * 0.3 + (i % 2) * Math.PI, seed: r(1 + i), wear: 0.8 });
+    w.prop('hand_truck', 1.4, 0, 0.4, { yaw: r(10) * 0.6, seed: r(10), wear: 0.9 });
+    w.prop('container_plastic', 1.85, 0, 0.45, { yaw: 1.5, seed: r(11), wear: 0.8 }).prop('cans', 1.85, 0.4, 0.4, { yaw: r(12) * 3, seed: r(12) }).prop('trash_bag', 1.6, 0, 0.92, { yaw: r(13) * 6, seed: r(13), tint: 0x9fb4c0, scale: 0.9 });
+  },
+};
+
+/** Two stools, a crate and a game that has lasted all evening. */
+const game: Cluster = {
+  wide: 1.8,
+  deep: 1.1,
+  draw(w, r) {
+    w.stream('detail').prop('crate_wood', 0.9, 0, 0.55, { yaw: Math.PI / 2 + (r(0) - 0.5) * 0.3, seed: r(0), wear: 0.8 }).prop('crate_wood', 0.9, 0.34, 0.55, { yaw: Math.PI / 2, seed: r(1), wear: 0.8 });
+    w.surface(Mat.wood, 0x9a7a4e, { wear: 0.6 }).box(0.7, 0.69, 0.36, 1.1, 0.72, 0.76, 'b');
+    for (let i = 0; i < 9; i++) w.surface(Mat.plastic, i % 2 ? 0x8a3228 : 0x24211e).cylinder(0.75 + ((r(10 + i) * 7) % 1) * 0.3, 0.72, 0.41 + ((r(20 + i) * 7) % 1) * 0.3, 0.733, 0.018, 0.018, 7, 'top');
+    for (const [i, x] of [0.28, 1.52].entries())
+      at(w, x, 0, 0.55, i ? -Math.PI / 2 : Math.PI / 2, () => {
+        w.prop(pick(['stool_wood', 'stool_painted', 'stool_plastic'] as const, r(3 + i)), 0, 0, 0, { yaw: r(5 + i), seed: r(5 + i) });
+        w.anchor('seat', 0, 0.45, 0);
+      });
+    w.prop('teapot', 0.2, 0, 0.98, { yaw: r(7) * 6, seed: r(7) }).prop('teacup', 0.42, 0, 1.02);
+    for (const x of [0.65, 1.2]) facing(w, 'lean', x, 1.3);
+  },
+};
+
+/** Boxes and tins on a steel rack, a cloth tied over the top. */
+const rack: Cluster = {
+  wide: 1.9,
+  deep: 0.8,
+  draw(w, r) {
+    w.stream('detail').prop('rack_metal', 0.55, 0, 0.34, { seed: r(0), wear: 0.8 });
+    for (const [i, y] of [1.92, 0.98].entries()) if (r(1 + i) < 0.7) w.prop(pick(BOXES, r(3 + i)), 0.55, y, 0.34, { yaw: Math.PI / 2, seed: r(3 + i), scale: 0.9 });
+    stack(w, Array.from({ length: 1 + Math.floor(r(5) * 4) }, (_, i) => pick(BOXES, r(6 + i))), 1.5, 0, 0.36, r, 12);
+  },
+};
+
+/** Workshop trolley with whatever it was last used for. */
+const trolley: Cluster = {
+  wide: 2,
+  deep: 1.1,
+  draw(w, r) {
+    const big = r(0) < 0.5;
+    w.stream('detail').prop(big ? 'cart_storage' : 'tool_cart', 0.9, 0, 0.55, { yaw: (r(1) - 0.5) * 0.2, seed: r(1), wear: 0.8 });
+    stack(w, big ? ['crate_metal'] : ['cardboard_box', 'cardboard_box'], 0.85, big ? 1.38 : 0.94, 0.5, r, 3, 0.1);
+    w.prop(r(6) < 0.5 ? 'jerrycan' : 'gas_bottle_round', 1.85, 0, 0.4, { yaw: r(7) * 6, seed: r(7), wear: 0.9 });
+  },
+};
+
+/** Standing room round two barrels. */
+const barrels: Cluster = {
+  wide: 2.3,
+  deep: 1.2,
+  draw(w, r) {
+    w.stream('detail');
+    for (const [i, x] of [0.5, 1.7].entries()) {
+      const z = 0.5 + r(i) * 0.25;
+      w.prop('barrel_wood', x, 0, z, { yaw: r(i) * 6, seed: r(i), wear: 0.7 });
+      w.prop(i ? 'bottle_dark' : 'bottle_green', x + 0.1, 0.87, z, { seed: r(2 + i) }).prop(i ? 'teacup' : 'plate', x - 0.12, 0.87, z + 0.08, { seed: r(4 + i) });
+      at(w, x + (i ? 0.62 : -0.1), 0, z + (i ? 0.1 : 0.62), i ? -1.7 : Math.PI, () => {
+        w.prop('stool_bar', 0, 0, 0, { scale: 0.77, seed: r(6 + i), tint: pick([0x8a3a30, 0x3f5f6a, 0x6a5a48], r(8)) });
+        w.anchor('seat', 0, 0.68, 0);
+      });
+    }
+    w.prop('lantern_oil', 1.62, 0.87, 0.72, { glow: 1, seed: r(9) });
+    w.light('point', 1.62, 1.1, 0.9, { color: 0xff9a4a, power: 22, w: 0.1, shadow: 0.4, range: 5 });
+    facing(w, 'lean', 0.95, 1.15);
+    facing(w, 'lean', 1.6, 1.3);
+  },
+};
+
+/** Fruit and greens in tilted crates under a bulb. */
+const greens: Cluster = {
+  wide: 2.3,
+  deep: 1.1,
+  draw(w, r) {
+    const goods = ['fruit_pears', 'fruit_limes', 'fruit_lychees', 'veg_onions', 'veg_sweet_potatoes'] as const;
+    const first = Math.floor(r(0) * 5);
+    w.stream('detail');
+    for (let i = 0; i < 4; i++) {
+      const [x, high] = [0.32 + i * 0.55, r(1 + i) < 0.5 ? 'crate_wood' : 'styrofoam_box'];
+      w.prop(high as PropName, x, 0, 0.42, { yaw: Math.PI / 2, seed: r(1 + i), wear: 0.8 });
+      w.push().translate(x, 0.36, 0.55).rotate('x', 0.3).prop('crate_plastic_yellow', 0, 0, 0, { seed: r(5 + i), wear: 0.8, scale: 0.95 }).prop(goods[(first + i) % 5]!, 0, 0.12, 0, { seed: r(9 + i), scale: 1.1 }).pop();
+    }
+    w.prop('bulb_bare', 1.1, 2.05, 0.6, { glow: 1 });
+    w.surface(Mat.rubber, 0x141516).cable([1.1, 2.02, 0.6], [1.5, 2.3, 0], 0.06, 0.006, 3);
+    w.light('point', 1.1, 1.55, 0.7, { color: TUNGSTEN, power: 80, w: 0.08, shadow: 0.6, range: 8 });
+    w.anchor('stall', 2.35, 0, 0.45).anchor('counter', 0.6, 0, 0.95).anchor('counter', 1.5, 0, 0.95);
+  },
+};
+
+/** Shirts on a rail, a mirror for those who want to see. */
+const clothes: Cluster = {
+  wide: 2.1,
+  deep: 0.9,
+  draw(w, r) {
+    const [a, b, h] = [0.15, 1.75, 1.62];
+    w.stream('detail').surface(Mat.steel, 0x9da3a5, { wear: 0.6 }).tube([[a, 0.02, 0.45], [a, h, 0.45], [b, h, 0.45], [b, 0.02, 0.45]], 0.014, 6);
+    for (const x of [a, b]) w.tube([[x, 0.03, 0.15], [x, 0.03, 0.75]], 0.012, 5);
+    const n = 11;
+    for (let i = 0; i < n; i++) {
+      const x = a + 0.12 + ((b - a - 0.2) * i) / (n - 1);
+      const s = r(1 + i);
+      const [half, low] = [0.2 + s * 0.05, h - 0.62 - s * 0.35];
+      w.stream('foliage').surface(Mat.fabric, pick([0x7a3a34, 0x33485a, 0xb8b0a0, 0x4a5a48, 0x8a6a3a, 0x2a2c30, 0x9a7a88], (s * 7.7) % 1), { wear: 0.5 });
+      const lean = (s - 0.5) * 0.08;
+      w.quad([x, h - 0.14, 0.45 - half * 0.5], [x + lean, low, 0.45 - half], [x + lean, low, 0.45 + half], [x, h - 0.14, 0.45 + half * 0.5]);
+      w.quad([x, h - 0.14, 0.45 - half * 0.5], [x, h - 0.14, 0.45 + half * 0.5], [x, h - 0.05, 0.47], [x, h - 0.05, 0.43]);
+    }
+    w.stream('detail').surface(Mat.chrome, 0xc8ccd0, { wear: 0.4 }).push().translate(1.95, 0.05, 0.3).rotate('y', -0.5).rotate('x', -0.08).rect(-0.2, 0, 0.2, 1.45, 0.02).surface(Mat.wood, 0x4a3a2c).box(-0.23, -0.03, 0, 0.23, 1.48, 0.015, '').pop();
+    w.anchor('counter', 0.55, 0, 0.8).anchor('counter', 1.35, 0, 0.85);
+  },
+};
+
+/** Parcel lockers with a small screen. */
+const lockers: Cluster = {
+  wide: 2.3,
+  deep: 0.6,
+  draw(w, r) {
+    const tint = pick([0x3f5a5f, 0x8a8f90, 0x8f7430, 0x5a4a5f], r(0));
+    w.stream('core').surface(Mat.metal, tint, { wear: 0.6 }).box(0.05, 0.08, 0.02, 2.2, 1.95, 0.5, 'b').surface(Mat.darkMetal, 0x1c1e20).box(0.08, 0, 0.05, 2.17, 0.08, 0.46, 'b');
+    w.stream('detail').surface(Mat.metal, tint, { wear: 0.8 });
+    for (let i = 0; i < 5; i++) {
+      if (i === 2) continue;
+      for (let y = 0.12, j = 0; y < 1.8; j++) {
+        const h = [0.3, 0.45, 0.6][Math.floor(r(5 + i * 5 + j) * 3)]!;
+        const top = Math.min(1.9, y + h);
+        const open = r(40 + i * 5 + j) < 0.05;
+        if (open) w.surface(Mat.rubber, 0x0c0d0d).rect(0.08 + i * 0.42, y, 0.46 + i * 0.42, top - 0.02, 0.503).surface(Mat.metal, tint, { wear: 0.8 });
+        else w.box(0.08 + i * 0.42, y, 0.5, 0.46 + i * 0.42, top - 0.02, 0.512, 'k');
+        y = top;
+      }
+    }
+    w.surface(Mat.darkMetal, 0x202326).box(0.92, 0.12, 0.5, 1.3, 1.88, 0.515, 'k');
+    w.stream('core').surface(Mat.screen, 0xffffff, { glow: 0.22, seed: screenSeed('noodles', r(2)) }).rect(0.97, 1.2, 1.25, 1.5, 0.518, [0, 0, 1, 1]);
+    w.light('rect', 1.11, 1.35, 0.54, { color: 0xbfd8ff, power: 260, w: 0.28, h: 0.3, mode: 1, range: 4 });
+    if (r(3) < 0.4) w.decal('stickers', 0.95, 0.6, 1.27, 1, 0.518, { seed: r(4) });
+    w.anchor('counter', 1.1, 0, 0.7);
+  },
+};
+
+/** Drum of power cable, waiting for the men who will lay it. */
+const cableDrum: Cluster = {
+  wide: 2,
+  deep: 1.1,
+  draw(w, r) {
+    const R = 0.62 + r(0) * 0.2;
+    w.stream('detail').push().translate(0.8, R, 0.55).rotate('y', (r(1) - 0.5) * 0.3).rotate('x', Math.PI / 2);
+    w.surface(Mat.plywood, 0x8f7a5c, { wear: 1 });
+    for (const y of [-0.36, 0.3]) w.cylinder(0, y, 0, y + 0.06, R, R, 18, 'both');
+    w.surface(Mat.rubber, pick([0x17181a, 0x8a3f28, 0x2a4a5a], r(2)), { wear: 0.6 }).cylinder(0, -0.3, 0, 0.3, R * 0.72, R * 0.72, 16, 'none').pop();
+    w.surface(Mat.timber, 0x5a4d41).box(0.8 + R * 0.7, 0, 0.3, 0.92 + R * 0.7, 0.12, 0.8, 'b');
+    if (r(3) < 0.6) w.prop('traffic_cone', 1.85, 0, 0.6, { yaw: r(4) * 6, seed: r(4), wear: 0.9 });
+  },
+};
+
+/** Welder's corner. */
+const welder: Cluster = {
+  wide: 2.4,
+  deep: 1,
+  draw(w, r) {
+    w.stream('detail').prop('welding_cart', 0.5, 0, 0.42, { yaw: (r(0) - 0.5) * 0.4, seed: r(0), wear: 0.8 });
+    if (r(1) < 0.5) w.prop('compressor', 1.6, 0, 0.42, { seed: r(2), wear: 0.8, scale: 0.85 });
+    else stack(w, ['crate_metal', 'crate_metal', 'crate_metal'], 1.55, 0, 0.4, r, 3, 0.05);
+    w.surface(Mat.rust, 0x6a5040, { wear: 1 });
+    for (let i = 0; i < 4; i++) w.tube([[0.9 + i * 0.03, 0.04 + (i % 2) * 0.05, 0.85 + i * 0.05], [2.35 - r(6 + i) * 0.3, 0.04 + (i % 2) * 0.05, 0.88 + i * 0.05]], 0.025, 6);
+  },
+};
+
+/** Wok, pots and three low tables: a kitchen that opens when the offices close. */
+const wok: Cluster = {
+  wide: 2.9,
+  deep: 1.9,
+  draw(w, r) {
+    w.stream('detail').prop('wok_burner', 0.4, 0, 0.45, { seed: r(0), wear: 0.8 }).prop('stove', 1, 0, 0.4, { seed: r(1), wear: 0.8 }).prop('steamer', 1, 0.86, 0.4, { yaw: r(2) * 6, seed: r(2) }).prop('gas_bottle', 1.45, 0, 0.3, { seed: r(3), wear: 0.8, scale: 1.2 });
+    const [x, z] = [2.1, 1];
+    w.prop('table_round', x, 0, z, { seed: r(4), wear: 0.8, scale: 0.85, tint: pick([0xffffff, 0xb0c0c8, 0xc8a898], r(5)) });
+    for (let i = 0; i < 2 + Math.floor(r(6) * 2); i++) {
+      const a = 0.9 + i * 2 + r(7 + i) * 0.4;
+      at(w, x + Math.sin(a) * 0.62, 0, z + Math.cos(a) * 0.62, a + Math.PI, () => {
+        w.prop('stool_plastic', 0, 0, 0, { tint: pick([0xc05040, 0x5078a0, 0xe0d8c8, 0x5a8a5a], r(10)), seed: r(7 + i) });
+        w.anchor('seat', 0, 0.45, 0);
+      });
+    }
+    w.prop('bowl_noodle', x - 0.12, 0.64, z + 0.12, { seed: r(11) }).prop('bottle_dark', x + 0.14, 0.64, z - 0.1, { seed: r(12) });
+    w.surface(Mat.galvanised, 0x8b9092).cylinder(0.72, 0, 0.12, 2.15, 0.014, 0.014, 6, 'none').tube([[0.72, 2.14, 0.12], [0.72, 2.2, 0.5], [0.72, 2.1, 0.72]], 0.012, 5);
+    w.prop('bulb_bare', 0.72, 2.1, 0.72, { glow: 1 });
+    w.light('point', 0.72, 1.6, 0.72, { color: TUNGSTEN, power: 95, w: 0.08, shadow: 0.7, range: 9 });
+    w.light('point', 0.4, 0.75, 0.5, { color: 0xff7a34, power: 18, w: 0.3, mode: 2 });
+    w.anchor('steam', 0.4, 0.95, 0.45, 0.7, 0xf4e6d8).anchor('steam', 1, 1.35, 0.4, 0.45, 0xf4e6d8);
+    facing(w, 'stall', 0.65, 1.05);
+    queue(w, 1.2, 1.75, 2, -1);
+  },
+};
+
+/** Scooters nosed in side by side, no two of a colour. */
+const scooters: Cluster = {
+  wide: 2.4,
+  deep: 1.9,
+  draw(w, r) {
+    const tints = [0xffffff, 0x8a4038, 0x4d6a5a, 0x3f4f66, 0xa08a50];
+    const first = Math.floor(r(0) * 5);
+    w.stream('detail');
+    for (let i = 0; i < 2 + Math.floor(r(1) * 2); i++) w.prop('scooter', 0.45 + i * 0.78, 0, 0.95 + (r(2 + i) - 0.5) * 0.2, { yaw: (r(5 + i) - 0.5) * 0.3 + (r(8 + i) < 0.25 ? Math.PI : 0), tint: tints[(first + i * 2) % 5]!, seed: r(2 + i), wear: 0.5 + r(5 + i) * 0.4 });
+  },
+};
+
+/** Picnic table left out in the rain. */
+const picnic: Cluster = {
+  wide: 2.4,
+  deep: 2.1,
+  draw(w, r) {
+    w.stream('detail').prop('table_picnic', 1.2, 0, 1.05, { yaw: Math.PI / 2 + (r(0) - 0.5) * 0.1, scale: 0.72, seed: r(0), wear: 0.8 });
+    if (r(1) < 0.6) w.prop('bottle_green', 1.05, 0.55, 1, { seed: r(2) }).prop('cans', 1.35, 0.55, 1.1, { yaw: r(3) * 3, seed: r(3), scale: 0.8 });
+    if (r(4) < 0.5) w.prop('umbrella', 0.4, 0, 0.3, { yaw: r(5) * 6, seed: r(5), tint: pick([0x7a3a34, 0x33485a, 0xb8b0a0], r(5)) });
+  },
+};
+
+const CLUSTERS = { machines, rubbish, delivery, kitchen, bikes, cabinets, pots, supper, drums, pallets, generator, shut, planterBench, shrubs, cart, terrace, bar, basin, trough, booth, shelter, notices, movedOut, repair, altar, decorators, collector, game, rack, trolley, barrels, greens, clothes, lockers, cableDrum, welder, wok, scooters, picnic } as const satisfies Record<string, Cluster>;
+type Kind = keyof typeof CLUSTERS;
+const NAMES = Object.keys(CLUSTERS) as Kind[];
+/** Groups further apart than this may be alike, metres. */
+const REACH = 18;
+type Pools = Record<StyleId, Record<Character, readonly Kind[]>>;
+
+/** What collects in the dead corners between houses, by the kind of street. */
+const CORNERS: Pools = {
+  0: {
+    living: ['notices', 'machines', 'bikes', 'pots', 'booth', 'game', 'altar', 'repair', 'movedOut'],
+    market: ['notices', 'greens', 'machines', 'kitchen', 'clothes', 'shut', 'collector', 'barrels', 'altar'],
+    service: ['rubbish', 'delivery', 'kitchen', 'cabinets', 'collector', 'decorators', 'rack', 'trolley'],
+    wide: ['notices', 'machines', 'cabinets', 'booth', 'shut', 'movedOut', 'rubbish', 'bikes'],
+  },
+  1: {
+    living: ['notices', 'pots', 'bikes', 'altar', 'game', 'supper', 'machines', 'barrels'],
+    market: ['notices', 'kitchen', 'greens', 'barrels', 'supper', 'clothes', 'machines', 'altar', 'shut'],
+    service: ['kitchen', 'rubbish', 'delivery', 'collector', 'rack', 'cabinets', 'repair', 'pots'],
+    wide: ['pots', 'bikes', 'machines', 'game', 'altar', 'rubbish', 'shut'],
+  },
+  2: {
+    living: ['notices', 'shrubs', 'machines', 'lockers', 'booth', 'planterBench', 'bikes', 'pots'],
+    market: ['machines', 'shrubs', 'lockers', 'clothes', 'pots', 'barrels', 'booth'],
+    service: ['cabinets', 'delivery', 'lockers', 'rack', 'trolley', 'rubbish'],
+    wide: ['notices', 'shrubs', 'lockers', 'cabinets', 'booth', 'machines', 'bikes', 'decorators'],
+  },
+  3: {
+    living: ['notices', 'drums', 'game', 'bikes', 'machines', 'trolley', 'repair'],
+    market: ['kitchen', 'barrels', 'machines', 'supper', 'delivery', 'shut'],
+    service: ['drums', 'pallets', 'welder', 'generator', 'cableDrum', 'trolley', 'rubbish', 'rack'],
+    wide: ['notices', 'pallets', 'drums', 'cableDrum', 'generator', 'shut', 'welder', 'decorators'],
+  },
+  4: { living: [], market: [], service: [], wide: [] },
+  5: {
+    living: ['trough', 'bar', 'notices', 'machines', 'lockers', 'bikes', 'booth', 'game'],
+    market: ['bar', 'trough', 'clothes', 'machines', 'greens', 'notices', 'shut', 'booth'],
+    service: ['lockers', 'cabinets', 'delivery', 'machines', 'trolley', 'rack', 'decorators'],
+    wide: ['trough', 'bar', 'booth', 'notices', 'machines', 'lockers', 'movedOut', 'bikes'],
+  },
 };
 
 /** What people set up where there is room, facing the open. */
-export const PLACES: Record<StyleId, readonly Cluster[]> = {
-  0: [planterBench, cart, supper, shut, bikes, shelter],
-  1: [supper, cart, planterBench, pots],
-  2: [planterBench, shelter, shrubs, planterBench],
-  3: [pallets, drums, delivery, cabinets],
-  4: [planterBench, pots, supper],
-  5: [terrace, planterBench, cart, terrace, shelter],
+const PLACES: Pools = {
+  0: {
+    living: ['planterBench', 'supper', 'scooters', 'picnic', 'cart', 'game', 'shelter'],
+    market: ['cart', 'wok', 'supper', 'greens', 'barrels', 'clothes', 'shut'],
+    service: ['pallets', 'delivery', 'collector', 'repair', 'cableDrum', 'scooters', 'shut'],
+    wide: ['shelter', 'planterBench', 'scooters', 'cart', 'movedOut', 'decorators'],
+  },
+  1: {
+    living: ['supper', 'planterBench', 'pots', 'game', 'picnic', 'scooters'],
+    market: ['wok', 'cart', 'supper', 'barrels', 'greens', 'clothes', 'game'],
+    service: ['repair', 'pots', 'collector', 'delivery', 'bikes', 'kitchen', 'trolley'],
+    wide: ['planterBench', 'cart', 'supper', 'scooters', 'pots', 'picnic'],
+  },
+  2: {
+    living: ['planterBench', 'shrubs', 'terrace', 'cart', 'bikes', 'shelter'],
+    market: ['cart', 'terrace', 'planterBench', 'shrubs', 'clothes', 'greens', 'bikes'],
+    service: ['cabinets', 'shrubs', 'delivery', 'scooters', 'decorators', 'planterBench', 'trolley'],
+    wide: ['shelter', 'planterBench', 'shrubs', 'bikes', 'terrace', 'lockers', 'scooters'],
+  },
+  3: {
+    living: ['supper', 'game', 'pallets', 'bikes', 'planterBench', 'drums'],
+    market: ['wok', 'barrels', 'supper', 'delivery', 'cart', 'drums'],
+    service: ['pallets', 'cableDrum', 'drums', 'welder', 'delivery', 'trolley', 'collector'],
+    wide: ['cableDrum', 'pallets', 'shelter', 'drums', 'movedOut', 'decorators'],
+  },
+  4: {
+    living: ['notices', 'planterBench', 'pots', 'supper', 'picnic', 'game', 'altar', 'bikes'],
+    market: ['notices', 'greens', 'wok', 'pots', 'cart', 'clothes', 'barrels'],
+    service: ['collector', 'pots', 'pallets', 'repair', 'trolley', 'drums'],
+    wide: ['notices', 'planterBench', 'picnic', 'pots', 'bikes', 'shut', 'game'],
+  },
+  5: {
+    living: ['basin', 'terrace', 'bar', 'planterBench', 'notices', 'scooters', 'lockers'],
+    market: ['bar', 'cart', 'terrace', 'basin', 'clothes', 'greens', 'wok'],
+    service: ['lockers', 'delivery', 'scooters', 'cabinets', 'trolley', 'planterBench'],
+    wide: ['basin', 'shelter', 'planterBench', 'bar', 'terrace', 'notices', 'cart', 'bikes'],
+  },
 };
+
+/** What stands in the corner or along the quay that starts at each grid corner; like groups keep their distance. */
+export const clustersOf = perDistrict((grid, style) => {
+  const { verts } = grid;
+  const pool = (pools: Pools) => {
+    const ids = Object.fromEntries(CHARACTERS.map((c) => [c, pools[style][c].map((k) => NAMES.indexOf(k))])) as Record<Character, number[]>;
+    return (v: number) => ids[characterAt(style, verts[v * 2]!, verts[v * 2 + 1]!)];
+  };
+  const [corners, places] = [pool(CORNERS), pool(PLACES)];
+  const corner = spread(verts, corners, 830, REACH);
+  const place = spread(verts, (v) => places(v).filter((k) => k !== corner[v]), 831, REACH);
+  const get = (kinds: Int16Array) => (v: number): Cluster | null => (kinds[v]! < 0 ? null : CLUSTERS[NAMES[kinds[v]!]!]);
+  return { corner: get(corner), place: get(place) };
+});

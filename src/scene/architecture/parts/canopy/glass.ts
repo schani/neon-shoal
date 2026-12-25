@@ -26,7 +26,7 @@ export interface GlassLook {
 export function glazing(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, { lamp, rnd, broken = 0.12, shine = true, pane = PANE[0] }: GlassLook): void {
   const [pw, ph] = [(x1 - x0) / Math.max(1, Math.round((x1 - x0) / pane)), (y1 - y0) / Math.max(1, Math.round(((y1 - y0) / PANE[1]) * (0.7 + (0.3 * PANE[0]) / pane)))];
   const [nx, ny] = [Math.round((x1 - x0) / pw), Math.round((y1 - y0) / ph)];
-  w.stream('core').surface(Mat.glasshouse, lamp ?? DARK, { wear: 0.9, seed: rnd(1) }).rect(x0, y0, x1, y1, 0, [0, 0, nx * PANE[0], ny * PANE[1]]);
+  w.stream('core').surface(Mat.glasshouse, lamp ?? DARK, { wear: 0.9, seed: rnd(1), glow: lamp === null ? 0 : 0.9 }).rect(x0, y0, x1, y1, 0, [0, 0, nx * PANE[0], ny * PANE[1]]);
   for (let j = 0; j < ny; j++)
     for (let i = 0; i < nx; i++) {
       const s = rnd(10 + j * 17 + i);
@@ -52,5 +52,5 @@ export function glazing(w: MeshWriter, x0: number, y0: number, x1: number, y1: n
     const y = y0 + j * ph;
     w.box(x0, y - t / 2, 0, x1, y + t / 2, j === 0 || j === ny ? 0.08 : 0.035, 'klr');
   }
-  if (lamp !== null && shine) face(w, x0, y0, x1, y1, 0.12, lamp, 0.2, 0.55, { shadow: 0.4 });
+  if (lamp !== null && shine) face(w, x0, y0, x1, y1, 0.12, lamp, 0.6, 0.6, { shadow: 0.4 });
 }

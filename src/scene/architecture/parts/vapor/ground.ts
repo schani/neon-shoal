@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
 import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
-import { insetBy, standardQuay, streetDeck, underside } from '../common';
+import { insetBy, NEUTRAL, standardQuay, streetDeck, underside } from '../common';
 import { lookFor, trim } from './look';
 import { roundedFoot } from './outline';
 import { palmTub } from './rooftop';
@@ -16,8 +16,12 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
     if (c.edges[i] === 'joined' || c.edges[(i + 3) % 4] === 'joined' || c.rnd(30 + i) > 0.55) continue;
     const [gx, gz] = [c.cx - c.foot[i * 2]!, c.cz - c.foot[i * 2 + 1]!];
     const l = Math.hypot(gx, gz) || 1;
-    w.frame(c.foot[i * 2]! + (gx / l) * 1.35, DECK_Y, c.foot[i * 2 + 1]! + (gz / l) * 1.35);
-    palmTub(w, k, 0, 0, c.rnd(40 + i), 0.95 + 0.3 * c.rnd(44 + i));
+    const [x, z] = [c.foot[i * 2]! + (gx / l) * 1.35, c.foot[i * 2 + 1]! + (gz / l) * 1.35];
+    if (w.anchors.some((a) => a.kind === 'block' && Math.hypot(a.x - x, a.z - z) < a.size + 0.75)) continue;
+    const size = 0.95 + 0.3 * c.rnd(44 + i);
+    w.frame(x, DECK_Y, z);
+    palmTub(w, k, 0, 0, c.rnd(40 + i), size);
+    w.anchor('block', 0, 0, 0, 0.6 * size);
   }
 }
 
@@ -27,5 +31,5 @@ export const quay = (w: MeshWriter, c: QuayCtx): void => standardQuay(w, c, { wa
 export function soffit(w: MeshWriter, c: UnderCtx): void {
   const k = lookFor(c);
   trim(w.stream('core'), k).slab(roundedFoot(c, k.round), c.y + 0.005, false);
-  underside(w, { ...c, foot: insetBy(c.foot, (k) => (c.edges[k] === 'open' ? 0.55 : 0)) }, { mat: Mat.plaster, color: k.trim, beam: k.trim, light: 0xffc890 });
+  underside(w, { ...c, foot: insetBy(c.foot, (k) => (c.edges[k] === 'open' ? 0.55 : 0)) }, { mat: Mat.plaster, color: k.trim, beam: k.trim, light: NEUTRAL });
 }

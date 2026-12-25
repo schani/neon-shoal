@@ -1,5 +1,5 @@
 import { hash, roomHue, type Town } from '../../../../model';
-import { type Building, buildingOf, choose, zoneOf } from '../common/variety';
+import { type Building, buildingOf, choose, spanOf, zoneOf } from '../common/variety';
 
 /**
  * How a building stands up. glass: black curtain wall between stone piers. crate: splayed precast window boxes. fins: giant
@@ -11,6 +11,14 @@ export const SCHEMES: readonly Scheme[] = ['glass', 'crate', 'fins', 'brace', 'b
 
 /** shaft: ordinary floors. plant: louvred machine floor. sky, loft: lower and upper half of an open lobby in mid-air. */
 export type Floor = 'shaft' | 'plant' | 'sky' | 'loft';
+
+/**
+ * The one thing a building is known by from afar at night. floors: offices at work on every other storey. lines: light up the
+ * reveals of its piers. crown: a washed cap with the owner's mark. halo: an open frame on the roof, lit from within. stairs: a
+ * lit slot from foot to head. sky: a lit lobby in mid-air. plant: lamps left on behind the louvres of its machine floors.
+ */
+export type Gesture = 'floors' | 'lines' | 'crown' | 'halo' | 'stairs' | 'sky' | 'plant';
+const GESTURES: readonly Gesture[] = ['halo', 'floors', 'plant', 'stairs', 'crown', 'lines', 'sky'];
 
 /** One storey of a building. */
 export interface Storey {
@@ -35,8 +43,7 @@ export interface Design {
   storeys: readonly Storey[];
   /** Corner cut, metres. */
   cut: number;
-  /** What still shines at night. */
-  shine: { plant: boolean; core: boolean; crown: boolean; floors: boolean };
+  gesture: Gesture;
   crown: 'wall' | 'ribs' | 'frame' | 'louvre';
   /** Swatch it was ordered in, and how it came out: tone, and warm against cold. */
   hue: number;
@@ -73,15 +80,18 @@ export function designOf(town: Town, cell: number, level: number): Design {
 
 function conceive(b: Building, hue: number): Design {
   const scheme = SCHEMES[b.family(SCHEMES.length)]!;
-  const [x, y] = [b.rnd(101), b.rnd(102)];
+  // Next-door buildings have others.
+  const wish = GESTURES[b.family(GESTURES.length)]!;
+  // Board-marked walls have no reveals to light.
+  const gesture = scheme === 'blank' && wish === 'lines' ? 'stairs' : wish;
   return {
     b,
     scheme,
     care: b.rnd(104),
-    storeys: storeys(b),
+    storeys: storeys(b, gesture),
     cut: CUT[scheme][Math.floor(b.rnd(105) * 3)]!,
-    shine: { plant: x < 0.6, core: y < 0.6, crown: x >= 0.5, floors: y >= 0.3 },
-    crown: (['wall', 'ribs', 'frame', 'louvre'] as const)[Math.floor(b.rnd(106) * 4)]!,
+    gesture,
+    crown: gesture === 'halo' ? 'frame' : (['wall', 'ribs', 'louvre', 'frame'] as const)[Math.floor(b.rnd(106) * (gesture === 'crown' ? 3 : 4))]!,
     hue,
     tone: 0.76 + 0.44 * b.rnd(107),
     warm: 0.14 * (b.rnd(108) - 0.5),
@@ -91,17 +101,18 @@ function conceive(b: Building, hue: number): Design {
 /** How the outline goes up. straight: one shaft. step: set back once. steps: set back again and again. jut: broader at the top. */
 const MASSES = [['straight', 0.38], ['step', 0.27], ['steps', 0.17], ['jut', 0.18]] as const;
 
-/** A zone may open with a machine floor, one in a few towers with a lobby two storeys high. */
-function storeys(b: Building): Storey[] {
+/** A zone may open with a machine floor, one of them with a lobby two storeys high. */
+function storeys(b: Building, gesture: Gesture): Storey[] {
   const out: Storey[] = [];
   const tall = b.to - b.from + 1 >= TALL;
   const mass = choose(MASSES, b.rnd(111));
   // Which of the zones after the base sets back, and which one opens to the air.
-  const [stepAt, skyAt] = [1 + Math.floor(b.rnd(112) * 3), b.rnd(113) < 0.34 ? 1 + Math.floor(b.rnd(114) * 3) : -1];
+  const [stepAt, skyAt] = [1 + Math.floor(b.rnd(112) * 3), gesture === 'sky' ? 1 + Math.floor(b.rnd(114) * 2) : -1];
   let inset = 0;
   let zone = -1;
   let count = -1;
   let special: Floor = 'shaft';
+  let hall = gesture === 'sky';
   let v: number[] = [];
   for (let level = b.from; level <= b.to; level++) {
     const z = zoneOf(b, level);
@@ -112,7 +123,8 @@ function storeys(b: Building): Storey[] {
       v = [0, 1, 2, 3, 4].map((i) => b.rnd(200 + zone * 8 + i));
       const long = z.to - z.from + 1;
       const free: boolean = tall && zone > 0 && level - b.from > 2 && special === 'shaft';
-      special = !free ? 'shaft' : count === skyAt && long > 2 && z.kind === 'middle' ? 'sky' : r(1) < 0.36 ? 'plant' : 'shaft';
+      special = !free ? 'shaft' : hall && count >= skyAt && long > 1 && z.kind === 'middle' ? 'sky' : r(1) < (gesture === 'plant' ? 0.8 : 0.36) ? 'plant' : 'shaft';
+      if (special === 'sky') hall = false;
       if (tall && zone > 1) {
         const by = 0.3 + 0.55 * r(2);
         if (mass === 'jut' && z.kind === 'top') inset = -0.27;
@@ -133,6 +145,12 @@ export function filmOf({ b, storeys }: Design, cell: number, edge: number): { fr
   let to = from;
   while (to < b.to - 1 && to - from < 2 + Math.floor(b.rnd(413) * 3) && storeys[to + 1 - b.from]!.inset === storeys[from - b.from]!.inset) to++;
   return to - from > 1 ? { from, to } : null;
+}
+
+/** How much of a storey is at work after dark: tenants have one to three floors each. 1 all of it, 0.5 some of its rooms, 0 none. */
+export function late({ b, gesture }: Design, level: number): number {
+  const s = spanOf(b, level, 151, gesture === 'floors' ? 0.6 : 0.3, 1, 3);
+  return !s ? 0 : b.rnd(6100 + s.index) < 0.6 ? 1 : 0.5;
 }
 
 /** Stable 0..1 values for one wall: of a cell's edge, and of one storey of it. */
