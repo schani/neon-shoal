@@ -40,11 +40,6 @@ export function attitude(out: Matrix4, x: number, y: number, z: number, yaw: num
   return out.set(rx * scale, ux * scale, f.x * scale, x, ry * scale, uy * scale, f.y * scale, y, rz * scale, uz * scale, f.z * scale, z, 0, 0, 0, 1);
 }
 
-export const smooth = (t: number): number => {
-  const c = Math.max(0, Math.min(1, t));
-  return c * c * c * (c * (c * 6 - 15) + 10);
-};
-
 export const wrap = (a: number): number => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
 /** Cubic Hermite between two points with given end velocities (per unit t). */

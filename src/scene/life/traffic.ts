@@ -1,7 +1,8 @@
 import { type ContactShadows, type Engine, G, linear, type Model, type Vehicle } from '../../engine';
 import { hash, Rng } from '../../model';
 import type { Anchor } from '../formations/anchors';
-import { attitude, hermite, type Point, smooth, Spring, wrap } from './motion';
+import { easeInOut } from '../rig/smooth';
+import { attitude, hermite, type Point, Spring, wrap } from './motion';
 import { type Chart, loop, type Route } from './routes';
 
 const MAX = 20;
@@ -198,11 +199,11 @@ export class Traffic {
       if (cars.length < goal + pads.length && rng.chance(dt * 1.5)) this.add(rng.int(lanes.length), null);
       for (const pad of pads) if (!cars.some((c) => c.pad?.id === pad.id)) this.add(this.closest(pad), pad);
     }
-    let surplus = lanes.length ? cars.length - goal - pads.length : cars.length;
+    let surplus = cars.length - goal - pads.length;
     for (let i = cars.length - 1; i >= 0; i--) {
       const c = cars[i]!;
       const { craft, type } = c;
-      c.leaving = surplus > 0 && !c.pad && c.phase === 'cruise';
+      c.leaving = !lanes.length || (surplus > 0 && !c.pad && c.phase === 'cruise');
       if (c.leaving) surplus--;
       if (lanes.length) this.steer(c, dt);
       // Anything that still ends up in front of the lens is gone before it fills it.
@@ -322,7 +323,7 @@ export class Traffic {
         const clear = this.chart.roofAlong(c.from.x, c.from.z, pad.x, pad.z) + 4;
         q.y = Math.max(q.y, Math.min(clear, q.y + Math.sin(t * Math.PI) * 12));
       } else {
-        const t = smooth((c.t - time) / 4.5);
+        const t = easeInOut((c.t - time) / 4.5);
         Object.assign(q, { x: pad.x, y: pad.y + 6 * (1 - t), z: pad.z });
         if (c.t > time + 4.5) {
           c.phase = 'parked';
@@ -333,7 +334,7 @@ export class Traffic {
     } else if (c.phase === 'parked') {
       c.y = pad.y;
       if (c.t > 0) this.begin(c, 'depart');
-    } else if (c.t < 3.2) Object.assign(c, { x: pad.x, y: pad.y + 7 * smooth(c.t / 3.2), z: pad.z });
+    } else if (c.t < 3.2) Object.assign(c, { x: pad.x, y: pad.y + 7 * easeInOut(c.t / 3.2), z: pad.z });
     else {
       const time = 6;
       const t = (c.t - 3.2) / time;

@@ -32,10 +32,16 @@ export interface Spot {
   taken: boolean;
 }
 
+/** A point on somebody's way, and the surface they are on from there; -1 for what is none. */
+export interface Step {
+  x: number;
+  y: number;
+  z: number;
+  node: NodeId;
+}
+
 /** Facing used by actors: yaw 0 looks along +z. */
 export const facing = (dx: number, dz: number): number => Math.atan2(dx, dz);
-
-export const wrapAngle = (a: number): number => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
 /** Styles whose roofs are neither pitched nor planted: stacks, spire, vapor. */
 const FLAT = new Set([0, 2, 5]);
@@ -176,7 +182,7 @@ export class World {
   }
 
   /** On foot from one surface to another: across the middle of every edge between. Empty when there is no way. */
-  route(from: NodeId, to: NodeId): { x: number; y: number; z: number }[] {
+  route(from: NodeId, to: NodeId): Step[] {
     const { links } = this.nav;
     const { quads, verts } = this.town.grid;
     const came = new Map<NodeId, number>([[from, -1]]);
@@ -188,11 +194,11 @@ export class World {
         came.set(n, queue[q]! * 4 + k);
         queue.push(n);
       }
-    const out = [];
+    const out: Step[] = [];
     for (let e = came.get(to) ?? -1; e >= 0; e = came.get(Math.floor(e / 4))!) {
       const node = Math.floor(e / 4);
       const [a, b] = [quads[nodeCell(node) * 4 + (e & 3)]! * 2, quads[nodeCell(node) * 4 + ((e + 1) & 3)]! * 2];
-      out.unshift({ x: (verts[a]! + verts[b]!) / 2, y: levelTop(nodeLevel(node)), z: (verts[a + 1]! + verts[b + 1]!) / 2 });
+      out.unshift({ x: (verts[a]! + verts[b]!) / 2, y: levelTop(nodeLevel(node)), z: (verts[a + 1]! + verts[b + 1]!) / 2, node: links[e]! });
     }
     return out;
   }
