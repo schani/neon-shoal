@@ -4,6 +4,7 @@ import { type Avatar, CAST, type Clip, type Crowd, G, Hold, type Piece, type Vie
 import { Walkers } from '../src/engine/actors/people/walkers';
 import { createGrid, DECK_Y, demoTown, Town } from '../src/model';
 import { Ground } from '../src/scene/architecture/streetPlan';
+import { akin } from '../src/scene/life/lookalikes';
 import { Pavement } from '../src/scene/life/pavement';
 import { Sight } from '../src/scene/life/sight';
 import { Throng } from '../src/scene/life/throng';
@@ -82,6 +83,10 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     const alike = near.map((i) => near.filter((j) => shape[j] === shape[i]).length);
     expect(Math.max(...alike)).toBeLessThanOrEqual(3);
     expect(alike.filter((n) => n > 2).length / near.length).toBeLessThan(0.05);
+    // One body in much the same colours does not stand next to itself.
+    const { body, tone } = throng.alike;
+    const twins = who.filter((i) => who.some((j) => j !== i && body[i] === body[j] && akin(tone[i]!, tone[j]!) && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 3));
+    expect(twins.length / who.length).toBeLessThan(0.12);
     // What catches the eye is there once.
     const { mark } = throng.alike;
     expect(who.filter((i) => mark[i] && who.some((j) => j > i && mark[j] === mark[i])).length).toBeLessThanOrEqual(1);
@@ -94,7 +99,7 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     const who = c.seen(at);
     expect(who.filter((i) => w.still[i]! > 0.5).length / who.length).toBeLessThan(0.45);
     const idle = who.filter((i) => w.still[i]! > 0.9 && w.gaits[i]!.resting.right === Hold.free && w.gaits[i]!.resting.left === Hold.free);
-    expect(idle.length).toBeLessThanOrEqual(2);
+    expect(idle.length / who.length).toBeLessThan(0.04);
   });
 
   it.each(views)('%s: leaves the camera room', (_, at) => {
@@ -153,6 +158,11 @@ describe.each([['dry', 0], ['rain', 1]] as const)('people in the streets, %s', (
     const all = [...w.seen.keys()].filter((i) => throng.present(i));
     const near = all.filter((i) => all.some((j) => j !== i && face[j] === face[i] && Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!) < 25));
     expect(near.length / all.length).toBeLessThan(0.01);
+  });
+
+  it('is mostly bareheaded', () => {
+    const who = [...w.seen.keys()].filter((i) => throng.present(i));
+    expect(who.filter((i) => on.get(CAST + i)?.some((p) => p === 'cap' || p === 'beanie')).length / who.length).toBeLessThan(0.18);
   });
 
   it('differs in height, build and gait', () => {
