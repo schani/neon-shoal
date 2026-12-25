@@ -390,7 +390,7 @@ const PLANTS: readonly Display[] = [
       w.stream('detail').surface(Mat.plywood, 0x8f7a5a, { wear: 0.8 }).box(x, y, z - 0.46, x + 0.66, y + 0.11, z - 0.23, 'bk');
       for (let i = 0; i < 5; i++) {
         const [q, back] = [pick(i), i > 2];
-        w.prop('potted_plant_small', x + 0.09 + (back ? (i - 3) * 1.4 + 0.7 : i * 1.35) * 0.18, y + (back ? 0.11 : 0), z - (back ? 0.34 : 0.12) - q * 0.03, { yaw: q * 6, seed: q, scale: 0.72 + ((q * 7) % 1) * 0.36, tint: [0xffffff, 0xd9b08c, 0x9db4bc][Math.floor(q * 3)]! });
+        w.prop('potted_plant_small', x + 0.09 + (back ? (i - 3) * 1.4 + 0.7 : i * 1.35) * 0.18, y + (back ? 0.11 : 0), z - (back ? 0.34 : 0.12) - q * 0.03, { yaw: q * 6, seed: q, scale: 0.72 + ((q * 7) % 1) * 0.36 });
       }
     },
   },
