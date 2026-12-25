@@ -1,0 +1,144 @@
+/** Collects the pieces of a vehicle and turns them into levels of detail. */
+import { Coat } from '../../../src/engine/vehicles/coats.ts';
+import { card, flip, move, spin } from './forms.mjs';
+import { merge, Mill, thin } from './mesh.mjs';
+import { parallel } from './pool.mjs';
+import { join, normal } from './sdf.mjs';
+
+const { max, hypot } = Math;
+
+const MESH = new URL('./mesh.mjs', import.meta.url).href;
+
+/** Largest distance from the true surface per level, metres, for something 5 m long. */
+export const LEVELS = [0.0007, 0.004, 0.018, 0.07];
+
+export class Craft {
+  /** `h`: size of the grid a solid is cut from, `size`: [width, height, length] of the whole, `deep`: how far below 0 it reaches. */
+  constructor(name, size, { h = 0.006, quick = 1, deep = 0.6 } = {}) {
+    this.name = name;
+    this.size = size;
+    this.deep = deep;
+    this.h = h * quick;
+    this.quick = quick;
+    this.pieces = [];
+    this.solids = [];
+    this.lamps = [];
+    this.spots = {};
+  }
+
+  /**
+   * A solid of one material. `last`: coarsest level that shows it. `tone(x, y, z)`: 0..1, sets neighbouring panels apart.
+   * `h`: grid cell, in units of the craft's own. `copies`: places [x, y, z, yaw] of repeated things, which cast no wear on
+   * the rest.
+   */
+  solid(coat, solid, { h = 1, last = 3, tone, copies } = {}) {
+    if (coat !== 'glass' && !copies) this.solids.push(solid);
+    this.pieces.push({ coat, last, tone, solid, copies, h: this.h * h });
+    return this;
+  }
+
+  /** Ready-made triangles; `both` adds the mirror image. */
+  form(coat, mesh, { last = 1, tone, both = false } = {}) {
+    for (const m of both ? [mesh, flip(mesh)] : [mesh]) this.pieces.push({ coat, last, tone, mesh: m });
+    return this;
+  }
+
+  /**
+   * A picture from the atlas wrapped onto the body: shot from `at` along `dir`, `w` × `h` metres, upright along `up`.
+   * It keeps `lift` metres clear of the paint.
+   */
+  decal(cell, at, dir, w, h, { up = [0, 1, 0], lift = 0.0012, coat = 'decal', both = false, last = 1, on } = {}) {
+    const body = on ?? (this.whole ??= join(this.solids));
+    const l = hypot(...dir);
+    const d = dir.map((v) => v / l);
+    const x = [up[1] * -d[2] - up[2] * -d[1], up[2] * -d[0] - up[0] * -d[2], up[0] * -d[1] - up[1] * -d[0]];
+    const xl = hypot(...x);
+    x.forEach((v, i) => (x[i] = v / xl));
+    const y = [-d[1] * x[2] + d[2] * x[1], -d[2] * x[0] + d[0] * x[2], -d[0] * x[1] + d[1] * x[0]];
+    const [nx, ny] = [max(1, Math.round(w / 0.05)), max(1, Math.round(h / 0.05))];
+    const [p, n, uv, idx] = [[], [], [], []];
+    const g = [0, 0, 0];
+    for (let j = 0; j <= ny; j++)
+      for (let i = 0; i <= nx; i++) {
+        const [a, b] = [(i / nx - 0.5) * w, (j / ny - 0.5) * h];
+        let q = [0, 1, 2].map((k) => at[k] + x[k] * a + y[k] * b);
+        for (let s = 0; s < 60; s++) {
+          const f = body.f(...q);
+          if (f < 0.0004) break;
+          q = q.map((v, k) => v + d[k] * f * 0.9);
+        }
+        normal(body, ...q, 0.004, g);
+        p.push(...q.map((v, k) => v + g[k] * lift));
+        n.push(...g);
+        uv.push(i / nx, j / ny);
+        if (i && j) {
+          const s = j * (nx + 1) + i;
+          idx.push(s - nx - 2, s - nx - 1, s, s - nx - 2, s, s - 1);
+        }
+      }
+    const [u0, v0, u1, v1] = cell;
+    for (let i = 0; i < uv.length; i += 2) [uv[i], uv[i + 1]] = [u0 + (u1 - u0) * uv[i], v0 + (v1 - v0) * uv[i + 1]];
+    const mesh = { position: Float32Array.from(p), normal: Float32Array.from(n), uv: Float32Array.from(uv), index: Uint32Array.from(idx) };
+    this.form(coat, mesh, { last });
+    if (both) {
+      // Lettering must read the right way round on the other side too.
+      const m = flip(mesh);
+      m.uv = m.uv.map((v, i) => (i % 2 ? v : u0 + u1 - v));
+      this.form(coat, m, { last });
+    }
+    return this;
+  }
+
+  /** Flat picture, not wrapped. */
+  picture(cell, coat, place, w, h, opts) {
+    const c = card(w, h);
+    c.uv = Float32Array.from([cell[0], cell[1], cell[2], cell[1], cell[2], cell[3], cell[0], cell[3]]);
+    return this.form(coat, place(c), opts);
+  }
+
+  /** Something that shines: where, which way, linear colour, candela, half-angle, radius of the lens. */
+  lamp(kind, at, dir, { both = false, ...more } = {}) {
+    this.lamps.push({ kind, at, dir, ...more });
+    if (both) this.lamps.push({ kind, at: [-at[0], at[1], at[2]], dir: [-dir[0], dir[1], dir[2]], ...more });
+    return this;
+  }
+
+  /** One mesh per level: position, normal, uv, wear [openness, edge, hollow, tone], material. */
+  async build() {
+    const [w, t, l] = this.size;
+    const bounds = [-w / 2 - 0.2, -this.deep, -l / 2 - 0.3, w / 2 + 0.2, t + 0.3, l / 2 + 0.3];
+    const cut = this.pieces.filter((p) => p.solid);
+    const mill = new Mill([...cut.map((p) => p.solid), join(this.solids)]);
+    const meshes = mill.meshes(cut.map((p, i) => ({ solid: i, h: p.h, bounds })));
+    const scale = hypot(...this.size) / 5.5;
+    const raw = this.pieces.map((p) => (p.solid ? meshes[cut.indexOf(p)] : p.mesh));
+    raw.forEach((m, i) => {
+      if (!m.index.length) throw new Error(`${this.name}: nothing left of a piece of ${this.pieces[i].coat}`);
+    });
+    const thinned = await parallel(MESH, 'thin', raw.map((m, i) => (this.pieces[i].solid ? [m, 0.0004 * this.quick * max(1, scale * 0.6), 0.008] : [m, 0, 0])));
+    const fine = thinned.map((m, i) => {
+      const { copies } = this.pieces[i];
+      return copies ? merge(copies.map(([x, y, z, yaw = 0]) => move(spin({ position: m.position, normal: m.normal, index: m.index }, 'y', yaw), x, y, z))) : m;
+    }).map((m) => ({ position: m.position, normal: m.normal, index: m.index, uv: m.uv ?? new Float32Array((m.position.length / 3) * 2) }));
+    mill.wear(cut.length, fine).forEach((worn, i) => {
+      const { tone } = this.pieces[i];
+      const p = fine[i].position;
+      fine[i].wear = new Float32Array((worn.length / 3) * 4);
+      for (let k = 0; k < worn.length / 3; k++) fine[i].wear.set([worn[k * 3], worn[k * 3 + 1], worn[k * 3 + 2], tone ? tone(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]) : 0.5], k * 4);
+    });
+    mill.close();
+    const jobs = LEVELS.flatMap((error, level) => {
+      const e = error * (scale > 1 ? scale ** 0.6 : scale) * (level ? 1 : this.quick);
+      return this.pieces.flatMap((p, i) => (p.last < level ? [] : [{ level, i, args: [fine[i], !p.solid && level < 2 ? 0 : e, [0.02, 0.05, 0.1, 0.16][level]] }]));
+    });
+    const done = await parallel(MESH, 'thin', jobs.map((j) => j.args));
+    return LEVELS.map((_, level) =>
+      merge(
+        jobs.flatMap((j, k) => {
+          const m = done[k];
+          return j.level === level && m.index.length ? [{ ...m, material: new Uint8Array(m.position.length / 3).fill(Coat[this.pieces[j.i].coat]) }] : [];
+        }),
+      ),
+    );
+  }
+}
