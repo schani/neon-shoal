@@ -54,7 +54,7 @@ export class World {
   lamps: StreetAnchor[] = [];
   perches: StreetAnchor[] = [];
   places: readonly PlaceAnchor[] = [];
-  private ponds: readonly PlaceAnchor[] = [];
+  ponds: readonly PlaceAnchor[] = [];
   rooms = 0;
   /** Where the last edits were; empty when a whole town was loaded. */
   touched: { x: number; y: number; z: number }[] = [];
