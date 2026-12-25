@@ -40,7 +40,7 @@ import { WindowTextures } from './windows/windowTextures';
 import { citySurface, decalSurface, foliageMask, foliageSurface, holoGlow } from './wgsl/city';
 
 /** Hour → share of windows lit in a big city. */
-const WAKING: readonly (readonly [number, number])[] = [[0, 0.22], [1.5, 0.15], [3, 0.09], [5, 0.09], [6.5, 0.2], [8, 0.16], [10, 0.08], [13, 0.07], [16, 0.12], [17.5, 0.24], [19, 0.32], [21, 0.35], [22.5, 0.31], [24, 0.22]];
+const WAKING: readonly (readonly [number, number])[] = [[0, 0.3], [1.5, 0.2], [3, 0.12], [5, 0.12], [6.5, 0.26], [8, 0.18], [10, 0.08], [13, 0.07], [16, 0.14], [17.5, 0.32], [19, 0.46], [21, 0.5], [22.5, 0.44], [24, 0.3]];
 const litShare = (hour: number, homely: number): number => {
   const i = Math.max(1, WAKING.findIndex(([h]) => h >= hour));
   const [h0, a] = WAKING[i - 1]!;

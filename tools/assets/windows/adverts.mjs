@@ -1,6 +1,6 @@
 /**
  * Pictures and lettering for LED walls.
- *   node tools/assets/windows/adverts.mjs <font folder> <photo folder>
+ *   node tools/assets/windows/adverts.mjs <font folder> <photo folder> [layer ...]
  * The photo folder also holds the backlit heads made by studio.mjs.
  */
 import { join, resolve } from 'node:path';
@@ -9,9 +9,11 @@ import { openSheet } from './signs/sheet.mjs';
 
 const root = resolve(import.meta.dirname, '../../..');
 const [fonts, photos] = process.argv.slice(2, 4).map((p) => resolve(p));
+const only = process.argv.slice(4).map(Number);
 const { SHOTS, ADVERTS, ADVERT_SIZE: N, LETTERING_LAYER, TICKER_LAYER } = await import(join(root, 'src/engine/materials/signage/adverts.ts'));
 const sheet = await openSheet(join(import.meta.dirname, 'signs/advertDesigns.js'), fonts, photos, N);
 const save = async (layer, drawings, q, alpha) => {
+  if (only.length && !only.includes(layer)) return;
   await sheet.paint(drawings);
   let p = await sheet.shot();
   if (!alpha) {

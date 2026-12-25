@@ -54,7 +54,7 @@ export async function openSheet(designs, fonts, photos, size) {
     createReadStream(file).pipe(res);
   }).listen(0);
   await new Promise((r) => server.once('listening', r));
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu'] });
   const tab = await browser.newPage({ viewport: { width: size, height: size }, deviceScaleFactor: 1 });
   tab.on('pageerror', (err) => console.log(err.message));
   await tab.goto(`http://127.0.0.1:${server.address().port}/`);
@@ -66,7 +66,7 @@ export async function openSheet(designs, fonts, photos, size) {
     },
     async shot(pass = 'art') {
       await tab.evaluate((p) => (document.body.className = `pass-${p}`), pass);
-      const r = spawnSync('ffmpeg', ['-v', 'error', '-i', '-', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { input: await tab.screenshot({ omitBackground: true }), maxBuffer: size * size * 5 });
+      const r = spawnSync('ffmpeg', ['-v', 'error', '-i', '-', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { input: await tab.screenshot({ omitBackground: true, timeout: 0 }), maxBuffer: size * size * 5 });
       if (r.status) throw new Error(`${r.stderr}`);
       return r.stdout;
     },

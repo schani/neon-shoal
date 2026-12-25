@@ -1,11 +1,10 @@
-import { Mat, screenLight, screenSeed } from '../../../../engine';
+import { filmAt, Mat, screenLight, screenSeed } from '../../../../engine';
 import { face } from '../common';
 import { filmOf } from './design';
 import { dark, metal, plane } from './look';
 import { sweep } from './outline';
 import { type Family, type Front, modules, piers } from './shaft';
 
-const FILMS = ['gaze', 'profile', 'water', 'smoke', 'whisky', 'silk'] as const;
 const OUT = 0.5;
 
 /** The advertiser's storeys, if this is one of them and there is room to look at it. */
@@ -26,7 +25,7 @@ export const film: Family = {
     const { d, c, k, h, p } = f;
     const { from, to } = filmed(f)!;
     const { x0, x1, y0, y1 } = o!;
-    const programme = FILMS[Math.floor(d.b.rnd(414) * FILMS.length)]!;
+    const programme = filmAt(c.cx, c.cz);
     const [glow, total, v] = [0.42, (to - from + 1) * h - 1, (c.level - from) * h - 0.5];
     plane(w, k);
     const [a, b] = piers(w, f, 0, 0.06);

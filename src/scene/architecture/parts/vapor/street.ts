@@ -1,6 +1,6 @@
-import { Mat, type MeshWriter, SIGN_SLOTS } from '../../../../engine';
+import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { type Choices, choose, downlight, face, HALOGEN, mixColor, shade, sheet, slats, TUNGSTEN, wallSign } from '../common';
+import { type Choices, choose, downlight, face, HALOGEN, mixColor, newSign, shade, sheet, signFace, slats, TUNGSTEN, wallSign } from '../common';
 import { doorLamp, eyebrow, frame, free, leaf, weather } from './facade';
 import { steelLetters, wordWidth } from './letters';
 import { line, tubeOf } from './neon';
@@ -12,8 +12,6 @@ type Front = 'hotel' | 'cinema' | 'shop' | 'shut' | 'flats' | 'back';
 
 /** Height of the stone at the foot of the wall. */
 const plinthOf = (k: Look): number => 0.35 + 0.45 * k.rnd(100);
-/** Boards with dark lettering on a lit panel. */
-const LETTERBOARDS = SIGN_SLOTS.wide.filter((s) => s.kind === 'lightbox');
 
 const TRADES: Choices<Front> = [['shop', 4], ['flats', 2.2], ['shut', 1.8], ['hotel', 1.6], ['cinema', 1.4]];
 /** What trades behind this wall. Houses next to each other start the list in different places. */
@@ -196,11 +194,11 @@ function cinema(w: MeshWriter, c: WallCtx, k: Look, m: number, hole: AddHole): v
   threshold(w, m - half, m + half, 0.6);
   const [x0, x1, y0, y1, reach] = [m - half - 0.3 - 0.3 * v(3), m + half + 0.3 + 0.3 * v(4), 2.66, 3.18 + 0.2 * v(5), 1.3 + 0.7 * v(6)];
   canopy(w, c, k, x0, x1, reach, y0, y1, 0.15 + 0.6 * v(7), c.frnd(e, 42));
-  const board = LETTERBOARDS[Math.floor(c.frnd(e, 45) * LETTERBOARDS.length)]!;
+  const board = newSign(w, 'wide', { kinds: ['lightbox'] });
   const bw = Math.min(x1 - x0 - 0.2 - 1.3 * v(7), (y1 - y0 - 0.12) * board.aspect);
   const bh = bw / board.aspect;
   const y = (y0 + y1 - bh) / 2;
-  w.stream('core').surface(Mat.sign, 0xffffff, { glow: 0.3, seed: c.frnd(e, 46) }).rect(m - bw / 2, y, m + bw / 2, y + bh, reach + 0.03, board.uv);
+  signFace(w.stream('core'), board, (s, t) => [m + bw * (s - 0.5), y + bh * t, reach + 0.03], { glow: 0.3, seed: c.frnd(e, 46) });
   chrome(w.stream('detail'));
   for (const yy of [y - 0.04, y + bh]) w.box(m - bw / 2 - 0.04, yy, reach, m + bw / 2 + 0.04, yy + 0.04, reach + 0.05, 'k');
   face(w, m - bw / 2, y, m + bw / 2, y + bh, reach + 0.1, 0xfff0d8, 0.3, 0.6);

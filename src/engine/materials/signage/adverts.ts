@@ -26,6 +26,14 @@ export const ADVERTS = [
   { id: 'smoke', shots: ['smoke', 'pour'], move: 'still', light: 0xffa868 },
   { id: 'grill', shots: ['grill', 'udon'], move: 'still', light: 0xff7a38 },
   { id: 'ticker', shots: ['silk', 'silk'], move: 'still', light: 0xff4468 },
+  { id: 'rouge', shots: ['jellyred', 'jellypair'], move: 'pulse', light: 0xff6a5c },
+  { id: 'silkroad', shots: ['sari', 'silk'], move: 'cloth', light: 0xff8a4a },
+  { id: 'gin', shots: ['gin', 'margaritas'], move: 'still', light: 0x9adce8 },
+  { id: 'cask', shots: ['pour', 'whisky'], move: 'still', light: 0xff9440 },
+  { id: 'tiger', shots: ['dumplings', 'grill'], move: 'still', light: 0xffc08a },
+  { id: 'spa', shots: ['peonywhite', 'orchid'], move: 'still', light: 0xffd8d0 },
+  { id: 'milk', shots: ['latte', 'smoke'], move: 'still', light: 0xf0c8a0 },
+  { id: 'mirror', shots: ['profile', 'gaze'], move: 'still', light: 0xff8a68 },
 ] as const satisfies readonly { id: string; shots: readonly [Shot, Shot]; move: (typeof MOVES)[number]; light: number }[];
 
 export type ScreenProgramme = (typeof ADVERTS)[number]['id'];
@@ -36,6 +44,14 @@ export const screenSeed = (programme: ScreenProgramme, rnd = 0.5): number => (SC
 
 /** Colour of the light a programme sheds, sRGB. */
 export const screenLight = (programme: ScreenProgramme): number => ADVERTS[SCREEN_PROGRAMMES.indexOf(programme)]!.light;
+
+/** What films are shown for, without the running lines. */
+const FILMS = SCREEN_PROGRAMMES.filter((p) => p !== 'ticker');
+/** Film for a wall at (x, z), metres. Walls close to each other show different ones. */
+export const filmAt = (x: number, z: number): ScreenProgramme => {
+  const t = Math.floor(x / 14) * 0.7548776662466927 + Math.floor(z / 14) * 0.5698402909980532;
+  return FILMS[Math.floor((t - Math.floor(t)) * FILMS.length)]!;
+};
 
 export const ADVERT_SIZE = 1024;
 export const LETTERING_LAYER = SHOTS.length;

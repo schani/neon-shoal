@@ -1,11 +1,11 @@
-import { Mat, type MatId, type MeshWriter, signSlot } from '../../../../engine';
+import { filmAt, Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { RoofCtx } from '../../context';
 import { edgeOut } from './frames';
 import { shade } from './colors';
 import { holedWall } from './facade';
 import { block } from './shapes';
 import { downlight } from './lamps';
-import { screen, signBody } from './signage';
+import { newSign, screen, signBody } from './signage';
 
 /** Rooftop air handler with fans on top. */
 export function hvac(w: MeshWriter, x: number, z: number, sx: number, sz: number, h: number, color = 0x9aa0a2): void {
@@ -37,15 +37,13 @@ export function ventPipe(w: MeshWriter, x: number, z: number, h: number, r: numb
   if (steam) w.anchor('steam', x, h + 0.35, z, r * 3, 0xdfe6ea);
 }
 
-const ROOF_FILMS = ['whisky', 'silk', 'jellyfish', 'gaze', 'koi', 'noodles', 'peony'] as const;
-
 /** Sign or LED wall on a scaffold above an open roof edge, readable from the street and the air. */
 export function roofSign(w: MeshWriter, foot: ArrayLike<number>, k: number, y: number, height: number, seed: number, color: number): void {
   const l = edgeOut(w, foot, k, y);
-  const film = (seed * 7.3) % 1 < 0.4 && l > 4 ? ROOF_FILMS[Math.floor(seed * 91) % ROOF_FILMS.length]! : null;
-  const slot = signSlot('wide', seed, { color, kinds: ['neon', 'channel', 'lightbox'] });
-  const width = film ? Math.min(l - 0.7, 6.4) : Math.min(l - 0.9, height * slot.aspect);
-  const h = film ? width * 0.58 : width / slot.aspect;
+  const film = (seed * 7.3) % 1 < 0.4 && l > 4 ? filmAt(foot[0]!, foot[1]!) : null;
+  const slot = film ? null : newSign(w, 'wide', { color, kinds: ['neon', 'channel', 'lightbox'] });
+  const width = slot ? Math.min(l - 0.9, height * slot.aspect) : Math.min(l - 0.7, 6.4);
+  const h = slot ? width / slot.aspect : width * 0.58;
   const x0 = (l - width) / 2;
   const y0 = 0.95;
   const z = -0.45;
@@ -57,8 +55,8 @@ export function roofSign(w: MeshWriter, foot: ArrayLike<number>, k: number, y: n
     w.tube([[x, 0.02, z - 1.05], [x, y0 + h * 0.75, z - 0.14]], 0.035, 5).tube([[x, y0 + h * 0.3, z - 0.1], [x, 0.02, z - 1.05]], 0.022, 4);
   }
   for (const t of [0.2, 0.55, 0.9]) w.box(x0 - 0.12, y0 + h * t, z - 0.1, x0 + width + 0.12, y0 + h * t + 0.05, z - 0.03, 'k');
-  if (film) screen(w, x0, y0, x0 + width, y0 + h, z, film, seed);
-  else signBody(w, slot, l / 2, y0, width, { z: z - 0.03, seed });
+  if (slot) signBody(w, slot, l / 2, y0, width, { z: z - 0.03, seed });
+  else screen(w, x0, y0, x0 + width, y0 + h, z, film!, seed);
   w.stream('core').surface(Mat.galvanised, 0x5a5e60, { wear: 0.8 });
   w.quad([x0 + width, y0, z - 0.03], [x0, y0, z - 0.03], [x0, y0 + h, z - 0.03], [x0 + width, y0 + h, z - 0.03]);
 }
