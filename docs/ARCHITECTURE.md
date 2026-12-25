@@ -34,7 +34,7 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 
 - `engine/props/catalog.ts` (generated) lists every model: mount, size, description. Placed with `w.prop()`; pipes, ducts and conduits with `w.run()`.
 - `engine.props.set(group, refs)` replaces one chunk's models and uploads nothing else.
-- Per view a compute pass (`cull.ts`) drops what is outside, behind buildings or below a pixel, and picks one of four levels; all draws are indirect, one mesh per pipeline. `CullView` (`cullView.ts`) holds the tests any culling shader needs: frustum, pixels per metre, last frame's depth.
+- Per view a compute pass (`cull.ts`) drops what is outside, behind buildings or below a pixel, and picks one of four levels; all draws are indirect, one mesh per pipeline.
 - Models load when first placed, the two coarsest levels and small pictures first.
 - Built by `tools/assets/props/`: `fetch`, `art`, `build`, `textures`, `catalog`, `licenses`, in that order. `recipe.mjs` is the list to edit; models without a scan are in `models.mjs` and `vehicles.mjs`.
 

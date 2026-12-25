@@ -398,7 +398,6 @@ export class CityScene {
     if (this.engine.busy) return;
     this.advanceClock(dt);
     this.moveCamera(dt);
-    this.architecture.update(this.engine.camera);
     this.slow = Math.max(0, this.slow - dt);
     const world = dt * (this.slow > 0 ? lerp(1, 0.04, clamp01(this.slow * 9)) : 1);
     this.formationView.update(world);
