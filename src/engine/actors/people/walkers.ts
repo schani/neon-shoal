@@ -13,6 +13,8 @@ export interface Arms {
 
 /** Hands that have nothing better to do. */
 const idle = (h: number): boolean => h === Hold.free || h === Hold.pocket || h === Hold.crossed || h === Hold.hip || h === Hold.behind || h === Hold.strap;
+const linked = (h: number): boolean => h === Hold.lead || h === Hold.led;
+const share = (h: number, speech: number, clasp: number): number => (idle(h) ? speech : linked(h) ? clasp : 1);
 /** Goes on as before when they stop. */
 const same = (a: number, b: number): boolean => a === b && a !== Hold.clip;
 
@@ -66,7 +68,15 @@ export class Walkers {
   /** Eyes on what is in their hands: 1 while walking, 2 while standing. */
   readonly rapt = new Uint8Array(WALKERS);
   readonly talk = new Float32Array(WALKERS);
+  /** How firmly they hold somebody's hand (see Hold.lead). */
+  readonly clasp = new Float32Array(WALKERS);
   readonly gaits: Gait[] = [];
+
+  /** Holds out a hand to whoever walks beside them. */
+  reaches(i: number): boolean {
+    const { right, left } = this.gaits[i].moving;
+    return linked(right) || linked(left);
+  }
 
   /** Fill the channels a slot is posed from. */
   write(i: number, m: Float32Array, slot: number, clips: readonly Clip[], time: number): void {
@@ -98,7 +108,7 @@ export class Walkers {
     const speech = Math.abs(1 - 2 * says);
     m[k + 13] = clip;
     m[k + 14] = frames(clip, 1);
-    m[k + 15] = right ? (idle(pair.right) ? speech : 1) * (same(g.moving.right, g.resting.right) ? 1 : turn) : 0;
+    m[k + 15] = right ? share(pair.right, speech, this.clasp[i]) * (same(g.moving.right, g.resting.right) ? 1 : turn) : 0;
     m[k + 16] = holds(right, left);
     m[k + 17] = this.glance[i];
     m[k + 18] = this.nod[i];
@@ -114,7 +124,7 @@ export class Walkers {
     m[k + 28] = g.stoop;
     m[k + 29] = g.breadth;
     m[k + 30] = g.hunch;
-    m[k + 31] = left ? (idle(pair.left) ? speech : 1) * (same(g.moving.left, g.resting.left) ? 1 : turn) : 0;
+    m[k + 31] = left ? share(pair.left, speech, this.clasp[i]) * (same(g.moving.left, g.resting.left) ? 1 : turn) : 0;
   }
 }
 

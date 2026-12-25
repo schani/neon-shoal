@@ -276,11 +276,14 @@ export class CityShadows {
           });
         });
         If(lit.greaterThan(0.01).and(near.info.z.greaterThan(0.5)), () => {
-          const inside = (c: Cascade): N => c.coord(world).xy.sub(0.5).abs().lessThan(0.48).all();
+          // Locks of hair are too thin to shade each other with an edge.
+          const lift: N | undefined = builder.material?.userData.lift;
+          const above: N = lift ? world.add(G.sunDir.mul(lift)).toVar() : world;
+          const inside = (c: Cascade): N => c.coord(above).xy.sub(0.5).abs().lessThan(0.48).all();
           If(inside(near), () => {
-            lit.mulAssign(filtered(near, world, slope, noise, true));
+            lit.mulAssign(filtered(near, above, slope, noise, true));
           }).ElseIf(inside(far), () => {
-            lit.mulAssign(filtered(far, world, slope, noise, true));
+            lit.mulAssign(filtered(far, above, slope, noise, true));
           });
         });
         lit.mulAssign(contactShadow());
