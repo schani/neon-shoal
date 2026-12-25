@@ -2,19 +2,19 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import { louvres } from '../spire/solids';
 import type { Bay, Part } from './halls';
 import { dark, lit, railing, steel, zinc } from './look';
-import { bulkhead } from './steelwork';
+import { wallLamp } from './steelwork';
 
 /** Number of a part that is a fitting. */
 export const FITTING = 90;
 /** Small things on closed shells, in the order they turn up from floor to floor. */
-const FITTINGS = ['manhole', 'gauge', 'patch', 'lamp', 'vent', 'stage', 'number'] as const;
+const FITTINGS = ['manhole', 'lamp', 'gauge', 'patch', 'lamp', 'vent', 'stage', 'number'] as const;
 const SIZES: Record<(typeof FITTINGS)[number], readonly [w: number, h: number]> = { manhole: [0.7, 0.7], gauge: [0.2, 1.6], patch: [1.1, 0.9], lamp: [0.2, 0.3], vent: [0.6, 0.5], stage: [1.7, 1.1], number: [0.9, 1.1] };
 
 /** The one between x0 and x1 on this storey, not that of the storey below. */
 export function fitting(f: Bay, x0: number, x1: number): Part[] {
   const { c, own } = f;
   if (x1 - x0 < 0.3) return [];
-  const what = FITTINGS[(Math.floor(c.frnd(c.wall.edge, 240) * 7) + c.level * 3) % 7]!;
+  const what = FITTINGS[(Math.floor(c.frnd(c.wall.edge, 240) * 8) + c.level * 3) % 8]!;
   const [wide, high] = SIZES[what];
   const w2 = Math.min(wide * (0.85 + 0.3 * own(241)), x1 - x0);
   const x = x0 + (x1 - x0 - w2) * own(242);
@@ -45,7 +45,7 @@ export function fit(w: MeshWriter, f: Bay, o: Part, z: number): void {
     dark(w);
     for (let i = 0; i < 4; i++) for (const q of [y0 + 0.07, y1 - 0.07]) w.box(x0 + 0.08 + ((x1 - x0 - 0.16) * i) / 3 - 0.018, q - 0.018, z + 0.02, x0 + 0.08 + ((x1 - x0 - 0.16) * i) / 3 + 0.018, q + 0.018, z + 0.036, 'k');
     w.stream('core');
-  } else if (what === 'lamp') bulkhead(w, m, y, z, own(245) < 0.4 ? 60 : 0);
+  } else if (what === 'lamp') wallLamp(w, f.shop, m, y, z, 70);
   else if (what === 'vent') {
     dark(w).rect(x0, y0, x1, y1, z + 0.004);
     zinc(w, 0.9);

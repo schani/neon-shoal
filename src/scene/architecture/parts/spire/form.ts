@@ -1,5 +1,6 @@
-import { hash, roomStyle, type Town } from '../../../../model';
-import { type Design, designOf } from './design';
+import { hash, roomHue, roomStyle, type Town } from '../../../../model';
+import { type Building, buildingOf } from '../common/variety';
+import { type Design, designFor } from './design';
 
 const SPIRE = 2;
 
@@ -21,10 +22,12 @@ export interface Tower {
   inset: number;
   /** Chamfer run at convex corners, metres. */
   cut: number;
+  /** Street front, flank or back, for each edge of this cell. */
+  aspects: Building['aspects'];
   design: Design | null;
 }
 
-const NONE: Tower = { zone: 'shaft', above: 0, under: 0, floors: 0, inset: 0, cut: 0, design: null };
+const NONE: Tower = { zone: 'shaft', above: 0, under: 0, floors: 0, inset: 0, cut: 0, aspects: ['side', 'side', 'side', 'side'], design: null };
 
 export const isSpire = (town: Town, cell: number, level: number): boolean => {
   const r = town.get(cell, level);
@@ -34,8 +37,9 @@ export const isSpire = (town: Town, cell: number, level: number): boolean => {
 /** Tall towers stand on a two-storey base, are parted by machine floors and sky lobbies, and end in a cap. */
 export function tower(town: Town, cell: number, level: number): Tower {
   if (!isSpire(town, cell, level)) return NONE;
-  const design = designOf(town, cell, level);
-  const { from, to } = design.b;
+  const b = buildingOf(town, cell, level);
+  const design = designFor(b, roomHue(town.get(cell, level)));
+  const { from, to } = b;
   const [above, under, floors] = [to - level, level - from, to - from + 1];
   const grounded = from === 1 && town.has(cell, 0);
   const loaded = town.has(cell, to + 1);
@@ -47,7 +51,7 @@ export function tower(town: Town, cell: number, level: number): Tower {
   else if (grounded && under === 1 && floors >= 5) zone = 'gallery';
   else if (above > (floor === 'sky' ? 1 : 0)) zone = floor;
   // Whatever stands on top expects the plain outline.
-  return { zone, above, under, floors, inset: loaded ? 0 : inset, cut: loaded && above === 0 ? 0 : design.cut, design };
+  return { zone, above, under, floors, inset: loaded ? 0 : inset, cut: loaded && above === 0 ? 0 : design.cut, aspects: b.aspects, design };
 }
 
 /** Digest of all neighbouring towers that shape this room, for the geometry cache. */
@@ -68,8 +72,7 @@ export function towerKey(town: Town, cell: number, level: number): number {
 export function isCore(cell: number, t: Tower, edge: number): boolean {
   const seen = t.design?.gesture === 'stairs';
   if (t.floors < 5 || t.zone === 'lobby' || t.zone === 'gallery' || t.zone === 'pavilion' || hash(cell, 403) > (seen ? 0.8 : 0.45)) return false;
-  const { aspects } = t.design!.b;
-  const wish = (k: number) => hash(cell, k, 404) + ((aspects[k] === 'front') === seen ? 0.7 : 0);
+  const wish = (k: number) => hash(cell, k, 404) + ((t.aspects[k] === 'front') === seen ? 0.7 : 0);
   return [0, 1, 2, 3].every((k) => k === edge || wish(k) < wish(edge));
 }
 

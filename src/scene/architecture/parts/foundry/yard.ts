@@ -4,7 +4,7 @@ import type { Bay, Part } from './halls';
 import { dark, FIRE, MERCURY, SODIUM, steel, zinc } from './look';
 import { fill } from './openings';
 import { clear } from './services';
-import { bulkhead, flood } from './steelwork';
+import { bulkhead, flood, wallLamp } from './steelwork';
 
 type V3 = readonly [number, number, number];
 
@@ -175,7 +175,7 @@ function entry(w: MeshWriter, f: Bay, o: Part, x0: number, x1: number): void {
   w.decal('hands', o.x0, 0.6, o.x1, 1.5, -0.118);
   plate(w, d, 1.62, -0.116, 0.22, col(85));
   w.stream('core');
-  bulkhead(w, d, 2.42, 0.02, 85, col(86) < 0.42 ? MERCURY : SODIUM);
+  wallLamp(w, f.shop, d, 2.42, 0.02, 85);
   w.stream('detail');
   zinc(w);
   w.box(d - 0.012, 2.54, 0, d + 0.012, 3.06, 0.026).box(d - 0.06, 2.98, 0, d + 0.06, 3.08, 0.05);

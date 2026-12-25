@@ -9,7 +9,7 @@ export interface Solid {
 }
 
 /** What somebody who stands does there. */
-export const Pose = { wait: 0, phone: 1, talk: 2, queue: 3, watch: 4 } as const;
+export const Pose = { wait: 0, phone: 1, talk: 2, queue: 3, watch: 4, lean: 5 } as const;
 
 /** Places to walk to that people know. */
 export const GOALS = 8;
@@ -180,13 +180,14 @@ export class Pavement {
         for (let i = 0; i < slots; i++) {
           if (!r.chance(wall ? 0.22 + busy * 0.4 : 0.35)) continue;
           const t = (i + r.range(0.3, 0.7)) / slots;
-          const inset = this.keep[e]! + (wall ? r.range(0.32, 0.5) : 0.25);
+          const leans = wall && r.chance(0.45);
+          const inset = this.keep[e]! + (leans ? 0.32 : wall ? r.range(0.34, 0.5) : 0.25);
           const x = this.sx[e]! + this.dx[e]! * t - this.nx[e]! * inset;
           const z = this.sz[e]! + this.dz[e]! * t - this.nz[e]! * inset;
           if (!open(s, x, z) || doors.some((d) => Math.hypot(d.x - x, d.z - z) < 1)) continue;
           // Backs to the wall, or faces to the water.
           const out = wall ? Math.atan2(-this.nx[e]!, -this.nz[e]!) : Math.atan2(this.nx[e]!, this.nz[e]!);
-          add(s, x, z, out + r.range(-0.6, 0.6), wall ? (r.chance(0.5) ? Pose.phone : Pose.wait) : Pose.watch);
+          add(s, x, z, leans ? out : out + r.range(-0.6, 0.6), leans ? Pose.lean : wall ? (r.chance(0.4) ? Pose.phone : Pose.wait) : Pose.watch);
         }
       }
 

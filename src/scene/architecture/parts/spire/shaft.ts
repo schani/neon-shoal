@@ -2,7 +2,7 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import type { Town } from '../../../../model';
 import type { WallCtx } from '../../context';
 import type { Slice } from '../../plan';
-import { type Design, filmOf, late, type Storey, wallRnd } from './design';
+import { type Design, late, screened, type Storey, wallRnd } from './design';
 import { isCore, type Tower, tower } from './form';
 import { body, COOL, dark, lit, type Look, lookFor, metal, officeSeed, plane, white } from './look';
 import { type End, type Panel, panelAt, rail, skin } from './outline';
@@ -72,16 +72,12 @@ export function front(c: WallCtx): Front {
     const o = tower(town, cell, l);
     return o.floors > 0 && o.inset === t.inset;
   };
-  const shows = (at: number, wall: number, l: number) => {
-    const film = filmOf(d, at, wall);
-    return !!film && l >= film.from && l <= film.to;
-  };
-  const flows = (l: number) => t.zone === 'shaft' && same(l) && tower(town, cell, l).zone === 'shaft' && !shows(cell, edge, l);
+  const flows = (l: number) => t.zone === 'shaft' && same(l) && tower(town, cell, l).zone === 'shaft' && !screened(d, cell, t.aspects[edge]!, l);
   const breaks = (e: End, right: boolean) => {
     const o = tower(town, e.cell, level);
     if (o.zone !== t.zone || o.design !== d) return true;
     const beyond = wallBeyond(town, cell, edge, e.cell, right);
-    return isCore(e.cell, o, beyond) !== core || shows(e.cell, beyond, level);
+    return isCore(e.cell, o, beyond) !== core || screened(d, e.cell, o.aspects[beyond] ?? 'side', level);
   };
   const [endL, endR] = [breaks(p.left, false), breaks(p.right, true)];
   const busy = late(d, level);
@@ -101,7 +97,7 @@ export function glazing(w: MeshWriter, f: Front, x0: number, y0: number, x1: num
   const { c, k } = f;
   const u = Math.floor(c.frnd(c.wall.edge, 90) * 5) * 1.5 + Math.round(x0 / 1.5) * 1.5;
   const v = c.level * 3.4;
-  w.surface(Mat.glass, color, { seed: officeSeed(f.d), wear: 0.25, glow: f.late ? 0.8 : 0 }).rect(x0, y0, x1, y1, z, [u, v + low, u + n * 1.5, v + 3.39]);
+  w.surface(Mat.glass, color, { seed: officeSeed(f.d), wear: 0.25, glow: f.late ? 1 : 0 }).rect(x0, y0, x1, y1, z, [u, v + low, u + n * 1.5, v + 3.39]);
   frames(w, k, x0, y0, x1, y1, z, n);
 }
 
