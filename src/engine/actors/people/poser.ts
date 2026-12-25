@@ -12,6 +12,8 @@ export const CHANNELS = 8;
  * from the rim of the umbrella, the ground underfoot, a stick through both hands, what both hands hold in front, a bowl on the left palm.
  */
 export const SOCKETS = 13;
+/** Bone of the left eye; the right one looks the same way. */
+export const EYE = 43;
 export const Socket = { umbrella: 0, right: 1, left: 2, phone: 3, head: 4, back: 5, bag: 6, drip: 7, drop: 8, ground: 9, tool: 10, front: 11, bowl: 12 } as const;
 
 /** What a hand does instead of following the body's clip: `clip` follows a second one, the others reach for a place and close round something. */
@@ -45,7 +47,7 @@ struct Frame { count: u32, bones: u32, moved: u32, frames: u32, time: f32, reach
 
 const PELVIS = 0; const SPINE2 = 3; const NECK = 4; const HEAD = 5;
 const ARM_L = 7u; const HAND_L = 9; const ARM_R = 11u; const HAND_R = 13; const THIGH_L = 14; const THIGH_R = 18; const FINGERS_L = 22u; const FINGERS_R = 32u;
-const JAW = 42; const EYE_L = 43; const LID_L = 45; const HEM = 47;
+const JAW = 42; const EYE_L = ${EYE}; const LID_L = 45; const HEM = 47;
 const TAU = 6.2831853;
 
 fn qmul(a: vec4f, b: vec4f) -> vec4f { return vec4f(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }

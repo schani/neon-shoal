@@ -61,11 +61,11 @@ const STOCK: Look = {
   vignette: 1,
 };
 
-const NIGHT: Look = { ...STOCK, balance: 0.55, toe: 0.5, shadows: [-0.4, 0, 0.18], highlights: [0.12, 0.02, -0.12], saturation: 1.02 };
+const NIGHT: Look = { ...STOCK, balance: 0.55, toe: 0.8, shadows: [-0.4, 0, 0.18], highlights: [0.12, 0.02, -0.12], saturation: 1.02 };
 /** Teal-green shadows against warm practicals. */
-const RAIN_NIGHT: Look = { ...STOCK, balance: 0.55, contrast: 1.03, saturation: 1, toe: 0.7, shadows: [-0.6, 0.02, 0.16], mids: [-0.04, 0.01, 0.02], highlights: [0.18, 0.03, -0.18], base: [0.0004, 0.0008, 0.0008], glow: 1.1 };
+const RAIN_NIGHT: Look = { ...STOCK, balance: 0.55, contrast: 1.03, saturation: 1, toe: 1, shadows: [-0.6, 0.02, 0.16], mids: [-0.04, 0.01, 0.02], highlights: [0.18, 0.03, -0.18], base: [0.0004, 0.0008, 0.0008], glow: 1.1 };
 /** Lamps glow in the dust, and what they do not reach is cool and black. */
-const SMOG_NIGHT: Look = { ...STOCK, key: 0.6, balance: 0.5, contrast: 1.04, saturation: 1, toe: 0.4, shadows: [-0.45, 0, 0.16], highlights: [0.12, 0.02, -0.12], base: [0.0005, 0.0006, 0.0006], glow: 1.1 };
+const SMOG_NIGHT: Look = { ...STOCK, key: 0.6, balance: 0.5, contrast: 1.04, saturation: 1, toe: 0.7, shadows: [-0.45, 0, 0.16], highlights: [0.12, 0.02, -0.12], base: [0.0005, 0.0006, 0.0006], glow: 1.1 };
 const SMOG_DAY: Look = { ...STOCK, key: 0.7, balance: 0.35, contrast: 0.96, saturation: 0.96, restraint: 0.8, cast: [1, 0.72, 0.44], leaning: 0.12, shadows: [-0.12, -0.02, 0.1], highlights: [0.06, 0, -0.06], base: [0.0008, 0.0006, 0.0004], glow: 1.15 };
 const BLUE_HOUR: Look = { ...STOCK, key: 0.25, saturation: 0.98, shadows: [-0.6, -0.04, 0.46], mids: [-0.16, 0, 0.16], highlights: [0.24, 0.05, -0.3] };
 /** Hard sun: cream where it falls, blue where it does not. */
@@ -74,7 +74,7 @@ const SUN: Look = { ...STOCK, key: 1.1, balance: 0.2, contrast: 1.08, saturation
 const SUN_STREET: Look = { ...SUN, contrast: 0.92, saturation: 0.98, restraint: 1, shadows: [-0.12, 0, 0.12] };
 /** White sky, no shadows, colours washed out. */
 const OVERCAST: Look = { ...STOCK, key: 1.05, contrast: 1.16, saturation: 1.2, restraint: 0.8, shadows: [-0.08, 0, 0.08], base: [0.0007, 0.0007, 0.0008], glow: 0.4, grain: 0.8 };
-const STORM_NIGHT: Look = { ...STOCK, key: -0.2, contrast: 1.08, saturation: 0.8, toe: 0.5, shadows: [-0.5, 0, 0.14], mids: [-0.08, 0.03, 0.03], highlights: [0.1, 0.02, -0.06], base: [0.0005, 0.0006, 0.0007] };
+const STORM_NIGHT: Look = { ...STOCK, key: 0, contrast: 1.08, saturation: 0.8, toe: 0.8, shadows: [-0.5, 0, 0.14], mids: [-0.08, 0.03, 0.03], highlights: [0.1, 0.02, -0.06], base: [0.0005, 0.0006, 0.0007] };
 const STORM_DAY: Look = { ...STOCK, key: -0.5, contrast: 1.04, saturation: 0.6, shadows: [-0.18, 0, 0.08], mids: [-0.06, 0.02, 0.03] };
 const SUNSET: Look = { ...STOCK, key: 0.7, balance: 0.24, contrast: 1.1, saturation: 1.12, restraint: 0.8, cast: [1, 0.55, 0.2], leaning: 0.08, shadows: [-0.35, -0.02, 0.32], highlights: [0.16, 0.02, -0.2], glow: 1.25 };
 const DAWN: Look = { ...STOCK, key: 0.5, saturation: 0.94, restraint: 0.6, cast: [1, 0.76, 0.52], leaning: 0.06, shadows: [-0.24, 0, 0.22], highlights: [0.1, 0.02, -0.12], base: [0.0007, 0.0007, 0.0008] };

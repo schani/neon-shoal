@@ -1,5 +1,5 @@
 import { AdditiveBlending, Color, CylinderGeometry, DynamicDrawUsage, IcosahedronGeometry, InstancedMesh, Matrix4, MeshBasicNodeMaterial, type MeshBasicNodeMaterialParameters, Vector3 } from 'three/webgpu';
-import type { Engine, Light } from '../engine';
+import { type Engine, G, type Light } from '../engine';
 import { footprint, type Formation, KEEL_Y, levelBase, levelTop, type Town } from '../model';
 import { clamp01, easeInOut } from './rig/smooth';
 
@@ -23,6 +23,8 @@ const SIDE = new Vector3(1, 0, 0);
 
 /** Share of the picture behind a line that it covers. */
 const COVER = 0.4;
+/** Brightness of a line over that of the horizon. */
+const DAYLIGHT = 4;
 
 /** Lines between points, as thin as the eye can follow. They show faintly through walls. */
 class Struts {
@@ -85,7 +87,9 @@ class Struts {
       mesh.instanceMatrix.needsUpdate = true;
     }
     this.front.material.opacity = COVER * strength;
-    this.front.material.color.copy(color);
+    // By day a line has to stand out against lit water.
+    const { r, g, b } = G.skyHorizon.value as Color;
+    this.front.material.color.copy(color).multiplyScalar(Math.max(1, DAYLIGHT * (0.2 * r + 0.7 * g + 0.1 * b)));
     this.behind.material.color.copy(color).multiplyScalar(0.06 * strength);
   }
 }
