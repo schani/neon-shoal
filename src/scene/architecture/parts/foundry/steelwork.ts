@@ -1,4 +1,4 @@
-import type { MeshWriter } from '../../../../engine';
+import { Mat, type MeshWriter } from '../../../../engine';
 import { type End, type Panel, rail, skin, sweep, type SweepOptions } from '../spire/outline';
 import { cheek } from '../spire/solids';
 import { dark, grating, lit, type Look, railing, SODIUM, steel, zinc } from './look';
@@ -140,4 +140,30 @@ export const runsOn = (on: boolean, e: End): boolean => on && Math.abs(e.half) <
 export function flashing(w: MeshWriter, p: Panel, y0: number, y1: number, z: number, o: SweepOptions = {}): void {
   zinc(w);
   sweep(w, p, [[y0, z], [y0, z + 0.02], [y1, z + 0.02], [y1, z]], o);
+}
+
+/** Runway beam standing out of the wall at height y, an electric hoist on it, its chain and hook at rest `drop` below. */
+export function cathead(w: MeshWriter, k: Look, x: number, y: number, reach: number, drop: number): void {
+  steel(w, k);
+  w.box(x - 0.09, y + 0.2, 0, x + 0.09, y + 0.225, reach, 'k').box(x - 0.09, y, 0, x + 0.09, y + 0.025, reach, 'k').box(x - 0.012, y + 0.025, 0, x + 0.012, y + 0.2, reach, 'ktb');
+  strut(w, [x, y + 1, 0.02], [x, y + 0.2, reach * 0.7], 0.03);
+  const z = reach - 0.4;
+  w.surface(Mat.chippedPaint, 0x8a6c28, { wear: 0.95 }).box(x - 0.17, y - 0.42, z - 0.2, x + 0.17, y - 0.1, z + 0.2, '');
+  dark(w).box(x - 0.13, y - 0.1, z - 0.07, x + 0.13, y + 0.02, z + 0.07, '');
+  w.stream('detail');
+  for (const s of [-0.05, 0.05]) w.box(x + s - 0.01, y - drop, z - 0.01, x + s + 0.01, y - 0.42, z + 0.01, 'tb');
+  w.box(x - 0.09, y - drop - 0.16, z - 0.05, x + 0.09, y - drop, z + 0.05, '');
+  w.tube([[x, y - drop - 0.16, z], [x, y - drop - 0.27, z], [x + 0.09, y - drop - 0.37, z], [x + 0.16, y - drop - 0.27, z]], 0.022, 6);
+  w.stream('core');
+}
+
+/** Rainwater pipe with its clips, over a whole storey; `foot` ends it in a shoe above the pavement. */
+export function rainPipe(w: MeshWriter, x: number, z: number, h: number, foot: boolean): void {
+  w.stream('detail');
+  zinc(w, 0.95);
+  const y0 = foot ? 0.3 : 0;
+  w.cylinder(x, y0, z, h, 0.055, 0.055, 8, 'none');
+  if (foot) w.tube([[x, y0 + 0.02, z], [x, 0.2, z + 0.03], [x, 0.12, z + 0.16]], 0.055, 8);
+  for (const y of [0.9, 2.6]) w.box(x - 0.075, y, z - 0.07, x + 0.075, y + 0.04, z + 0.03);
+  w.stream('core');
 }

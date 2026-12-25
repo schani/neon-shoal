@@ -6,7 +6,7 @@ import { bar, cheek, louvres, pierced, shelf } from '../spire/solids';
 import { dark, isFoundry, type Look, lookAt, MERCURY, pipeLevel, sheet, SODIUM, steel, walkLevel, zinc } from './look';
 import { openStorey } from './plant';
 import { duct, pipeRack, risers } from './services';
-import { brace, bulkhead, flashing, flood, girder, gusset, halfColumn, ladder, walkway } from './steelwork';
+import { brace, bulkhead, cathead, flashing, flood, girder, gusset, halfColumn, ladder, rainPipe, walkway } from './steelwork';
 import { ground } from './yard';
 
 export type Opening = readonly [x0: number, y0: number, x1: number, y1: number];
@@ -60,6 +60,8 @@ export function hall(w: MeshWriter, f: Bay): void {
   }
   if (c.above + c.under >= 2 && col(35) < 0.2 && c.opposite > 4 && !c.wall.walkOut && !big && p.w > 3) ladder(w, 0.62, 0, c.above === 0 ? h + 1.1 : h, 0.24 + (structure ? 0.12 : 0), c.under > 0);
   if (!f.street) lamps(w, f);
+  if (!big && p.w > 3 && col(91) < 0.42 && p.right.kind !== 'concave') rainPipe(w, p.w - 0.3, structure ? 0.27 : 0.18, h, f.street);
+  if (c.level === 4 && col(92) < 0.3 && c.opposite > 7 && c.rise === 0 && !c.door && !big && !pipeLevel(4) && p.w > 3) cathead(w, k, p.w / 2, h - 0.62, 1.9, 2 + 4 * col(93));
   weather(w, f);
 }
 

@@ -8,9 +8,10 @@ import { BEACON, dark, FIRE, grating, isFoundry, lit, type Look, lookAt, lookFor
 import { flange, wheel } from './services';
 import { brace, bulkhead, column, flood, girder, guard, gusset, ladder } from './steelwork';
 
-/** Floors without cladding, full of machinery. The same floors in all cells of a works, with exceptions. */
+/** Floors without cladding, full of machinery. The same floors in all cells of a works, with exceptions; what spans a street is a pipe bridge. */
 export function openStorey(town: Town, cell: number, level: number): boolean {
   if (level < 2 || !isFoundry(town, cell, level)) return false;
+  if (!town.has(cell, level - 1)) return true;
   const hue = roomHue(town.get(cell, level));
   return hash(hue, level, 83) < (lookFor(hue).works === 'plant' ? 0.6 : 0.1) && hash(cell, level >> 1, 84) < 0.85;
 }

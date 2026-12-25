@@ -136,7 +136,10 @@ function entry(w: MeshWriter, f: Bay, x0: number, x1: number): Opening {
   plate(w, d, 1.62, -0.116, 0.22, col(85));
   w.stream('core');
   bulkhead(w, d, 2.42, 0.02, 85, col(86) < 0.42 ? MERCURY : SODIUM);
-  w.anchor('door', d, 0, 0.7);
+  w.stream('detail');
+  zinc(w);
+  w.box(d - 0.012, 2.54, 0, d + 0.012, 3.06, 0.026).box(d - 0.06, 2.98, 0, d + 0.06, 3.08, 0.05);
+  w.stream('core').anchor('door', d, 0, 0.7);
   if (wide < 3) return o;
   const m = left ? Math.min(x1 - 0.9, d + 2.1) : Math.max(x0 + 0.9, d - 2.1);
   if (col(87) < 0.6) {
