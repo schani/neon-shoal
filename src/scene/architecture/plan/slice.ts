@@ -61,10 +61,10 @@ export function plan<K extends string>(c: WallCtx, rules: Rules<K>): Slice<K> {
   const openings = fit(c, facade, row, u);
   const features = facade.features(c.level, c.building.to).flatMap((f) => pass(c, facade, f, u));
   const pushed = features.filter((f) => f.rule.push || f.rule.clears || f.rule.opening);
-  const kept = openings.filter((o) => !pushed.some((f) => (f.rule.clears || f.rule.opening) && overlaps(o, f, 0.08)));
-  for (const f of features) {
+  let kept = openings.flatMap((o) => trim(rules, o, pushed.filter((f) => f.rule.clears || f.rule.opening)));
+  for (const f of pushed) {
     if (f.rule.opening) kept.push(tall(rules, f, row));
-    if (f.z) for (const o of kept) if (o.x0 >= f.x0 - 0.01 && o.x1 <= f.x1 + 0.01) Object.assign(o, { z: f.z, reach: 0, acts: o.acts.filter((a) => !a.reach) });
+    else if (f.z) kept = shift(rules, kept, f, facade.other(row, f, u));
   }
   if (c.door) doorway(c, rules, kept, features, u);
   kept.sort((a, b) => a.x0 - b.x0 || a.y0 - b.y0);
@@ -133,11 +133,11 @@ function pass<K extends string>(c: WallCtx, facade: Facade<K>, f: Feature<K>, u:
   const wide = at.x1 - at.x0;
   const cut = clip(c, at, Math.min(wide, 0.6) * 0.8, f.z > 0 ? f.z : 0);
   if (!cut) return [];
-  // The other half must be as tall, or its end would stand open.
+  // The other half must be there and as tall, or its end would stand open.
   for (const side of [0, 1] as const)
     if (side ? cut.on.r : cut.on.l) {
       const there = facade.features(c.level, c.beside[side]!.to).find((o) => o.whole.x0 === f.whole.x0 && o.what === f.what);
-      if (there?.from === f.from && there.to === f.to) continue;
+      if (there && Math.max(0, there.y0) === cut.y0 && Math.min(c.h, there.y1) === cut.y1) continue;
       if (side) [cut.x1, cut.on.r] = [c.w - PAD, false];
       else [cut.x0, cut.on.l] = [PAD, false];
     }
@@ -145,6 +145,44 @@ function pass<K extends string>(c: WallCtx, facade: Facade<K>, f: Feature<K>, u:
   if (!cut.on.l && !cut.on.r && cut.x1 - cut.x0 < Math.min(wide, 1) * 0.7) return [];
   if (c.rise > cut.y0 && f.z) return [];
   return [cut];
+}
+
+/** What is left of an opening beside things that need the wall to themselves. */
+function trim<K extends string>(rules: Rules<K>, o: Opening<K>, by: readonly Rect[]): Opening<K>[] {
+  let { x0, x1 } = o;
+  for (const f of by) {
+    if (!overlaps({ ...o, x0, x1 }, f, 0.08)) continue;
+    if (f.x0 - x0 > x1 - f.x1) x1 = f.x0 - 0.08;
+    else x0 = f.x1 + 0.08;
+  }
+  if (x0 === o.x0 && x1 === o.x1) return [o];
+  const least = Math.max(Math.min(rules.openings[o.kind].least ?? 0.45, o.x1 - o.x0), (o.x1 - o.x0) * 0.55);
+  return x1 - x0 < least ? [] : [{ ...o, x0, x1, whole: { ...o.whole, x0, x1 } }];
+}
+
+/** Move what lies in front of a feature that stands out or lies back into its plane, and the rest out of its way. */
+function shift<K extends string>(rules: Rules<K>, openings: readonly Opening<K>[], f: Feature<K>, spare: Opening<K> | null): Opening<K>[] {
+  const least = (o: Opening<K>) => Math.min(rules.openings[o.kind].least ?? 0.45, o.x1 - o.x0);
+  const [a, b] = [f.on.l ? 0 : f.x0 + 0.1, f.on.r ? f.x1 : f.x1 - 0.1];
+  const inside = (o: Rect) => o.x0 >= a - 0.01 && o.x1 <= b + 0.01;
+  let any = openings.some((o) => !o.z && overlaps(o, f) && inside(o));
+  const into = (o: Opening<K>): Opening<K>[] => {
+    const wide = Math.min(o.x1 - o.x0, b - a);
+    const x = Math.max(a, Math.min(b - wide, o.x0));
+    const rect = { x0: x, x1: x + wide, y0: Math.max(o.y0, f.y0 + 0.12), y1: Math.min(o.y1, f.y1 - 0.12) };
+    if (wide < Math.min(0.4, least(o)) || rect.y1 - rect.y0 < 0.4) return [];
+    any = true;
+    return [{ ...o, ...rect, whole: rect, z: f.z, reach: 0, on: { l: false, r: false, u: false, d: false }, acts: o.acts.filter((v) => !v.reach) }];
+  };
+  const out = openings.flatMap((o): Opening<K>[] => {
+    if (o.z || !overlaps(o, f, 0.08)) return [o];
+    if (overlaps(o, f) && inside(o)) return into(o);
+    const m = (o.x0 + o.x1) / 2;
+    if (m > f.x0 && m < f.x1) return any ? [] : into(o);
+    const cut = m < f.x0 ? { x0: o.x0, x1: Math.min(o.x1, f.x0 - 0.1) } : { x0: Math.max(o.x0, f.x1 + 0.1), x1: o.x1 };
+    return cut.x1 - cut.x0 < least(o) ? [] : [{ ...o, ...cut, whole: { ...o.whole, ...cut } }];
+  });
+  return any || !spare ? out : [...out, ...into(spare)];
 }
 
 /** The one opening of a feature that spans storeys. */
@@ -215,12 +253,14 @@ function marks<K extends string>(s: Slice<K>, facade: Facade<K>): Mark[] {
   for (let up = 0; up <= Math.min(DRIPS, c.building.to - c.level); up++) {
     let list = s.openings;
     if (up) {
-      list = fit(above, facade, facade.row(c.level + up, c.building.to), s.u);
+      const row = facade.row(c.level + up, c.building.to);
+      if (!row.openings.some((o) => o.x1 > s.u && o.x0 < s.u + c.w && o.acts.some((a) => (facade.event(a)?.leaves?.length[1] ?? 0) > (up - 1) * c.h + 1))) continue;
+      list = fit(above, facade, row, s.u);
       hang(above, rules, list, []);
     }
     for (const o of list)
       for (const a of o.acts) {
-        const leaves = rules.events.find((e) => e.what === a.what)?.leaves;
+        const leaves = facade.event(a)?.leaves;
         if (!leaves) continue;
         const from = a.at ?? o;
         const wide = lerp(leaves.width, a.r(10));
@@ -240,7 +280,8 @@ function marks<K extends string>(s: Slice<K>, facade: Facade<K>): Mark[] {
 export const outline = <K extends string>(s: Slice<K>): Piece[] => [
   ...s.openings.map((o) => ({ what: [o.kind, ...o.acts.filter((a) => !a.at).map((a) => a.what)].join(' '), x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1 })),
   ...s.openings.flatMap((o) => o.acts.flatMap((a): Piece[] => (a.at ? [{ what: a.what, ...a.at }] : []))),
-  ...s.features.map((f) => ({ what: f.what, x0: f.x0, x1: f.x1, y0: f.y0, y1: f.y1 })),
+  // One thing over several storeys is not a repetition: each shows another part of it.
+  ...s.features.map((f) => ({ what: f.what, x0: f.x0, x1: f.x1, y0: f.whole.y0, y1: f.whole.y1 })),
 ];
 
 export type { Act };

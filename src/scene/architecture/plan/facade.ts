@@ -53,6 +53,7 @@ export class Facade<K extends string> {
   private readonly divided = new Map<ZoneRule<K>, Map<number, Bay[]>>();
   private readonly sketches: Sketch<K>[];
   private readonly kinds: readonly K[];
+  private readonly named: ReadonlyMap<string, EventRule<K>>;
 
   constructor(
     readonly rules: Rules<K>,
@@ -61,6 +62,7 @@ export class Facade<K extends string> {
     readonly aspect: Aspect,
   ) {
     this.kinds = Object.keys(rules.openings) as K[];
+    this.named = new Map(rules.events.map((e) => [e.what, e]));
     this.sketches = this.sketch();
   }
 
@@ -137,6 +139,7 @@ export class Facade<K extends string> {
   }
 
   private solve(level: number, zone: Zone, below: Row<K> | null): Row<K> {
+    const { run } = this;
     const rule = this.ruleOf(zone);
     const bays = this.bays(zone, rule);
     const { fill } = rule;
@@ -149,6 +152,13 @@ export class Facade<K extends string> {
       const usual = rule.order === 'columns' ? choose(fill, z(i)) : rule.order === 'rows' ? storey : choose(fill, this.rnd(level, i, 1), ...(same ? [under] : []), ...(i ? [kinds[i - 1]] : []));
       kinds.push(this.rnd(level, i, 2) < (rule.odd ?? 0) ? choose(fill, this.rnd(level, i, 3), usual) : usual);
     });
+    // Now and then a storey has no window; two in a row belong to a shed.
+    for (const s of run.walls) {
+      if ((level + s.cell) % 4 === 0) continue;
+      const here = bays.flatMap((b, i) => (b.u1 > s.u0 && b.u0 < s.u1 ? [i] : []));
+      if (!here.length || here.some((i) => kinds[i])) continue;
+      kinds[here[Math.floor(this.rnd(level, s.cell % 16, 4) * here.length)]!] = choose(fill, this.rnd(level, s.cell % 16, 6), null);
+    }
     const tenants = this.tenants(level, zone, bays.length);
     const openings = bays.flatMap((b, i) => (kinds[i] ? this.cut(kinds[i]!, b, i, level, zone, tenants[i]!) : []));
     const row: Row<K> = { level, zone, rule, bays, openings };
@@ -231,22 +241,32 @@ export class Facade<K extends string> {
       if (o.r(0) < share * (o.tenant.kind === 'gone' ? 1.5 : 1)) doing(o, i, 'alter', 1);
       if (o.r(2) < share * (o.tenant.kind === 'gone' ? 0.4 : 1.1)) doing(o, i, 'add', 3);
     });
+    const hidden = this.features(level, TOP).filter((f) => f.rule.clears || f.rule.push || f.rule.opening);
     for (const s of this.run.walls) {
-      const here = (list: readonly Opening<K>[]) => list.filter((o) => o.x1 > s.u0 && o.x0 < s.u1);
-      const flat = (list: readonly Opening<K>[]) => here(list).some((o) => o.acts.some((a) => this.event(a)?.as === 'alter' && !a.reach));
-      const own = here(openings);
-      if (!own.length || flat(openings) || ((level + s.cell) % 4 === 0 && below && flat(below.openings))) continue;
+      const seen = (list: readonly Opening<K>[]) => list.filter((o) => o.x1 > s.u0 && o.x0 < s.u1 && !hidden.some((f) => f.x0 < o.x1 && f.x1 > o.x0));
+      const own = seen(openings);
+      if (!own.length) continue;
+      const altered = () => own.some((o) => o.acts.some((a) => this.event(a)?.as === 'alter' && !a.reach));
+      const last = below ? look(seen(below.openings)) : '';
       const first = Math.floor(this.rnd(level, s.cell % 16, 5) * own.length);
-      own.some((_, k) => {
+      for (let k = 0; k < own.length * 2 && (!altered() || look(own) === last); k++) {
         const o = own[(first + k) % own.length]!;
         o.acts = o.acts.filter((a) => this.event(a)?.as !== 'alter');
-        return doing(o, openings.indexOf(o), 'alter', 4, true);
-      });
+        doing(o, openings.indexOf(o), 'alter', 4 + k, true);
+      }
     }
   }
 
+  /** An opening for a part of the wall that has none, x measured from `u`. */
+  other(row: Row<K>, at: Rect, u: number): Opening<K> | null {
+    const bay = { u0: at.x0 + u + 0.12, u1: at.x1 + u - 0.12 };
+    const kind = choose(row.rule.fill, this.rnd(row.level, 60, 7), null);
+    const o = kind && this.cut(kind, bay, 60, row.level, row.zone, this.tenants(row.level, row.zone, 1)[0]!)[0];
+    return o ? { ...o, x0: o.x0 - u, x1: o.x1 - u } : null;
+  }
+
   event(a: Pick<Act, 'what'>): EventRule<K> | undefined {
-    return this.rules.events.find((e) => e.what === a.what);
+    return this.named.get(a.what);
   }
 
   private resize(row: Row<K>, i: number, { sides, sill, head }: NonNullable<EventRule<K>['grow']>, r: Rnd): void {
@@ -270,13 +290,15 @@ export class Facade<K extends string> {
       const place = (i: number, from: number, to: number) => {
         const s = (salt: number) => t(20 + i * 16 + salt);
         let [u0, u1] = [0, 0];
+        const zone = zoneOf({ from: house.from, to: TOP, rnd: house.rnd }, f.from === 'roof' ? house.from + 3 : from);
+        const bays = this.bays(zone, this.ruleOf(zone));
         if (f.width) {
           const wide = Math.min(lerp(f.width, s(0)), run.width - 2 * CORNER);
-          u0 = CORNER + (run.width - 2 * CORNER - wide) * s(1);
-          u1 = u0 + wide;
+          // Narrow things run up the piers, beside a room if they can.
+          const piers = [CORNER + wide / 2, ...bays.slice(1).map((b, k) => (bays[k]!.u1 + b.u0) / 2), run.width - CORNER - wide / 2];
+          const m = wide < 0.6 ? piers[Math.floor(s(1) * piers.length)]! : CORNER + wide / 2 + (run.width - 2 * CORNER - wide) * s(1);
+          [u0, u1] = [m - wide / 2, m + wide / 2];
         } else {
-          const level = f.from === 'roof' ? house.from + 3 : from;
-          const bays = this.bays(zoneOf({ from: house.from, to: TOP, rnd: house.rnd }, level), this.ruleOf(zoneOf({ from: house.from, to: TOP, rnd: house.rnd }, level)));
           const k = Math.min(bays.length, count(f.bays ?? [1, 1], s(0)));
           if (!k) return;
           const first = Math.floor(s(1) * (bays.length - k + 1));
@@ -312,5 +334,8 @@ export class Facade<K extends string> {
     });
   }
 }
+
+/** What somebody across the street would notice: kinds, and sizes to a hand or two. */
+const look = (list: readonly Opening<string>[]): string => list.map((o) => [o.kind, ...[o.x0, o.x1, o.y0, o.y1].map((v) => Math.round(v * 2.5)), ...o.acts.map((a) => a.what)].join()).join(';');
 
 export const overlaps = (a: Rect, b: Rect, pad = 0): boolean => a.x0 < b.x1 + pad && a.x1 > b.x0 - pad && a.y0 < b.y1 + pad && a.y1 > b.y0 - pad;
