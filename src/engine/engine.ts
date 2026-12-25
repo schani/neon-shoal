@@ -294,7 +294,7 @@ export class Engine {
     this.water.update(dt);
     this.weather.update(dt, this.camera);
     this.fleet.update(this.camera, this.renderer.domElement.height);
-    this.pictures.frames = this.pipeline.gpuMs;
+    this.pictures.frames = Math.max(this.pipeline.gpuMs, this.pipeline.lastMs);
     this.pictures.look(this.camera, this.renderer.domElement.height, this.jumped);
     this.jumped = false;
     this.pipeline.render(dt);
