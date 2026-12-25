@@ -60,6 +60,8 @@ export class Engine {
   readonly water: Water;
   readonly weather: WeatherFx;
   readonly pipeline: Pipeline;
+  /** Assets the first frame waits for. */
+  readonly loading: Promise<unknown>[] = [];
   readonly stats: EngineStats = { fps: 0, cpuMs: 0, gpuMs: 0, triangles: 0, drawCalls: 0 };
 
   private constructor(
@@ -131,6 +133,7 @@ export class Engine {
       return mesh;
     });
     this.scene.add(...samples);
+    await Promise.all(this.loading);
     await this.pipeline.compile((done, total) => onProgress(done / total));
     await this.texturesReady;
     this.scene.remove(...samples);

@@ -54,5 +54,6 @@ export class FreeRig {
     this.pose.position.copy(this.position);
     this.pose.fov = this.fov;
     this.pose.focus = this.focus;
+    this.pose.blur = 1;
   }
 }
