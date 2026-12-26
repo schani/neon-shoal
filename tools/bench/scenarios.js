@@ -123,7 +123,7 @@
   const nest = [];
   const watch = (object, method, name) => {
     const own = object?.[method];
-    if (typeof own !== 'function') return;
+    if (probe.plain || typeof own !== 'function') return;
     object[method] = function (...a) {
       const t0 = performance.now();
       nest.push(0);
@@ -256,6 +256,7 @@
     settle,
     place,
     PATHS,
+    VIEWS,
     collect,
     counts,
     summary,

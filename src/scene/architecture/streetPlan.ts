@@ -103,6 +103,62 @@ export function postMayStand({ quads, vertCells }: Grid, v: number): boolean {
   });
 }
 
+/** None, one of the few of a quiet dock, or one of those of a street. */
+export type Lamp = 0 | 1 | 2;
+/** Metres between two lamps, by how much is lived there. */
+const APART = [28, 20, 13];
+const ranked = new WeakMap<Grid, readonly number[]>();
+
+/** The corner across the lane from corner `v`, by the seam between two streets; undefined where none ends here. */
+function wayFrom(town: Town, v: number): number | undefined {
+  const { quads, vertCells } = town.grid;
+  const ways = new Map<number, number>();
+  for (const c of vertCells[v]!) {
+    if (!isStreet(town, c)) continue;
+    const i = [0, 1, 2, 3].find((q) => quads[c * 4 + q] === v)!;
+    for (const e of [1, 3]) {
+      const u = quads[c * 4 + ((i + e) & 3)]!;
+      ways.set(u, (ways.get(u) ?? 0) + 1);
+    }
+  }
+  return [...ways].filter(([, n]) => n === 2).sort(([a], [b]) => hash(v, a, 819) - hash(v, b, 819))[0]?.[0];
+}
+
+/**
+ * Which corners of the grid have a lamp: all that may on streets among houses, further apart the fewer live there, and at the very end of a
+ * platform only if there is none on the way. `lived` is that of every cell, 0..3.
+ */
+export function lampsAt(town: Town, lived: ArrayLike<number>): Uint8Array {
+  const { grid } = town;
+  const { quads, verts, vertCells, neighbors } = grid;
+  let order = ranked.get(grid);
+  if (!order) ranked.set(grid, (order = vertCells.map((_, v) => v).sort((a, b) => hash(b, 1, 818) - hash(a, 1, 818))));
+  const out = new Uint8Array(grid.vertCount);
+  const lit: number[] = [];
+  const quiet: [v: number, apart: number][] = [];
+  const ends: typeof quiet = [];
+  for (const v of order) {
+    const ring = vertCells[v]!;
+    const streets = ring.filter((c) => isStreet(town, c));
+    // Out on a square nothing holds one.
+    if (!streets.some((c) => [0, 3].some((e) => !isStreet(town, neighbors[c * 4 + (([0, 1, 2, 3].find((k) => quads[c * 4 + k] === v)! + e) & 3)]!)))) continue;
+    const most = Math.max(...streets.map((c) => lived[c]!));
+    const way = wayFrom(town, v) !== undefined;
+    if (most >= APART.length) {
+      if (!way || !postMayStand(grid, v)) continue;
+      out[v] = 2;
+      lit.push(v);
+    } else if (way) quiet.push([v, APART[most]!]);
+    else if (streets.length === 1 && !ring.some((c) => town.has(c, 1))) ends.push([v, APART[most]!]);
+  }
+  for (const [v, apart] of [...quiet, ...ends]) {
+    if (lit.some((u) => Math.hypot(verts[u * 2]! - verts[v * 2]!, verts[u * 2 + 1]! - verts[v * 2 + 1]!) < apart)) continue;
+    out[v] = 1;
+    lit.push(v);
+  }
+  return out;
+}
+
 /** Slow noise over the ground, 0..1. */
 export function swell(x: number, z: number): number {
   const [i, j] = [Math.floor(x), Math.floor(z)];
@@ -323,26 +379,20 @@ export class StreetPlan {
     return this.out(x, z).f < 1;
   }
 
-  /** Where a post stands at corner k: in the pavement near the kerb, on the way to the next corner across the lane. */
+  /** Where a post would stand at corner k: in the pavement near the kerb, on the way to the next corner across the lane. */
   post(k: number): Post | null {
     if (!this.bound[k]) return null;
     const { town } = this;
     const { quads, verts, vertCells } = town.grid;
     const v = quads[this.cell * 4 + k]!;
-    if (!postMayStand(town.grid, v)) return null;
-    const ways = new Map<number, number>();
-    const streets: number[] = [];
-    for (const c of vertCells[v]!) {
-      const i = [0, 1, 2, 3].find((q) => quads[c * 4 + q] === v)!;
-      const open = isStreet(town, c);
-      if (open) streets.push(c);
-      for (const e of [1, 3]) {
-        const u = quads[c * 4 + ((i + e) & 3)]!;
-        ways.set(u, (ways.get(u) ?? 0) + (open ? 1 : 0));
-      }
+    const streets = vertCells[v]!.filter((c) => isStreet(town, c));
+    const to = wayFrom(town, v);
+    if (to === undefined) {
+      // At the end of a platform it looks back along it.
+      const [dx, dz] = [town.grid.centers[this.cell * 2]! - verts[v * 2]!, town.grid.centers[this.cell * 2 + 1]! - verts[v * 2 + 1]!];
+      const l = Math.hypot(dx, dz) || 1;
+      return { x: verts[v * 2]! + (dx / l) * QUAY_WALK, z: verts[v * 2 + 1]! + (dz / l) * QUAY_WALK, ox: dx / l, oz: dz / l, own: streets.length === 1 };
     }
-    const to = [...ways].filter(([, n]) => n === 2).sort(([a], [b]) => hash(v, a, 819) - hash(v, b, 819))[0]?.[0];
-    if (to === undefined) return null;
     const [dx, dz] = [verts[to * 2]! - verts[v * 2]!, verts[to * 2 + 1]! - verts[v * 2 + 1]!];
     const l = Math.hypot(dx, dz) || 1;
     const d = (vertCells[v]!.some((c) => town.has(c, 1)) ? this.walk(v) : QUAY_WALK) - 0.3;

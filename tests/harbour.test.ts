@@ -24,7 +24,7 @@ describe('what is tied up along the quays', () => {
       const [x, z] = [grid.centers[c * 2]!, grid.centers[c * 2 + 1]!];
       return Math.hypot(x, z) < 52 && Math.sin(x * 0.17) * Math.sin(z * 0.17) < 0.35;
     });
-    sim.edit(cells.map((cell) => ({ cell, level: 0, to: room })));
+    sim.edit(cells.flatMap((cell, i) => [0, 1, 2].slice(0, i % 5 ? 1 : 3).map((level) => ({ cell, level, to: room }))));
     sim.run(1);
     moored = (sim.life as unknown as { boats: { boats: Moored[] } }).boats.boats.filter((b) => b.berth !== null);
   });
@@ -45,4 +45,13 @@ describe('what is tied up along the quays', () => {
     for (const b of moored) for (const p of keel(b)) for (const r of rocks) expect(Math.hypot(r.x - p.x, r.z - p.z)).toBeGreaterThan(2.5);
   });
   it('is of every kind', () => expect(new Set(moored.map((b) => b.craft.model))).toEqual(new Set(['sampan', 'tourSampan', 'freightSampan', 'kitchenSampan', 'waterTaxi'])));
+});
+
+it('leaves room at some of its steps for those who call', () => {
+  const sim = new Sim(4);
+  sim.edit([...Array(grid.cellCount).keys()].filter((c) => Math.hypot(grid.centers[c * 2]!, grid.centers[c * 2 + 1]!) < 45).map((cell) => ({ cell, level: 0, to: room })));
+  sim.run(1);
+  const { boats } = sim.life as unknown as { boats: { planning: unknown; rounds: ({ call: unknown } | null)[]; update(dt: number): void } };
+  for (let i = 0; i < 2000 && boats.planning; i++) boats.update(1 / 30);
+  expect(boats.rounds.some((r) => r?.call)).toBe(true);
 });

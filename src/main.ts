@@ -55,6 +55,7 @@ async function boot(): Promise<void> {
     let frames = 0;
     let open = false;
     engine.renderer.setAnimationLoop((now: number) => {
+      if (!engine.due(now)) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
       game.update(dt);

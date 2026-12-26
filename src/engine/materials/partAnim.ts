@@ -26,6 +26,8 @@ export class PartAnim {
   /** Per part: metres it has to rise, height of its foot, whether it sinks, time it starts. */
   private readonly data: Float32Array;
   private readonly attr: StorageInstancedBufferAttribute;
+  /** When each part that is on its way arrives. */
+  private readonly moving = new Map<number, number>();
 
   constructor(count: number) {
     this.data = new Float32Array(count * 4);
@@ -34,12 +36,20 @@ export class PartAnim {
     this.attr.name = 'Part animation';
   }
 
+  /** Every part is where its geometry says. */
+  get still(): boolean {
+    for (const [part, until] of this.moving) if (until < G.time.value) this.moving.delete(part);
+    return !this.moving.size;
+  }
+
   raise(part: number, foot: number, height: number, delay: number): void {
+    if (height) this.moving.set(part, G.time.value + delay + RISEN);
     this.write(part, [height, foot, 0, G.time.value + delay]);
   }
 
   /** Down to the foot, flat, until it is raised again. */
   sink(part: number, foot: number): void {
+    this.moving.set(part, G.time.value + SUNK * 2);
     this.write(part, [0, foot, 1, G.time.value]);
   }
 
