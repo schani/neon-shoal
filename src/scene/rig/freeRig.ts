@@ -1,9 +1,12 @@
 import { Euler, Vector3 } from 'three/webgpu';
 import { copyPose, createPose, type Pose } from './pose';
-import { clamp, Damped } from './smooth';
+import { clamp, Damped, lerp, smooth } from './smooth';
 
 /** Metres from the middle that the camera may go, short of the ships at anchor. */
 const RANGE = 230;
+/** Metres of flight after which something may be right before the lens, and the nearest it can show then. */
+const AWAY = 20;
+const NEAR = 0.1;
 
 /** Photographer's camera: flies anywhere, rolls, changes lens. */
 export class FreeRig {
@@ -14,6 +17,8 @@ export class FreeRig {
   focus = 60;
   cuts = 0;
   private range = RANGE;
+  private near = NEAR;
+  private readonly origin = new Vector3();
   private readonly position = new Vector3();
   private readonly velocity = new Vector3();
   private readonly euler = new Euler(0, 0, 0, 'YXZ');
@@ -26,6 +31,8 @@ export class FreeRig {
   start(from: Pose): void {
     copyPose(this.pose, from);
     this.position.copy(from.position);
+    this.origin.copy(from.position);
+    this.near = from.near;
     this.range = Math.max(RANGE, Math.hypot(from.position.x, from.position.z));
     this.velocity.set(0, 0, 0);
     this.euler.setFromQuaternion(from.rotation, 'YXZ');
@@ -57,6 +64,7 @@ export class FreeRig {
     const r = Math.hypot(this.position.x, this.position.z);
     if (r > this.range) this.position.multiply(new Vector3(this.range / r, 1, this.range / r));
     this.pose.position.copy(this.position);
+    this.pose.near = Math.min(this.pose.near, lerp(this.near, NEAR, smooth(0, AWAY, this.position.distanceTo(this.origin))));
     this.pose.fov = this.fov;
     this.pose.focus = this.focus;
     this.pose.blur = 1;

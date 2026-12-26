@@ -121,10 +121,10 @@ export class Bulbs {
     this.count = 0;
   }
 
-  add(x: number, y: number, z: number, color: Color, power: number): void {
+  add(x: number, y: number, z: number, color: Color, power: number, size = 1): void {
     if (this.count >= this.capacity) return;
     A.set(x, y, z);
-    const r = Math.max(0.05, pixel(this.engine, A) * 1.5);
+    const r = Math.max(0.05, pixel(this.engine, A) * 1.5) * size;
     this.mesh.setMatrixAt(this.count, this.matrix.makeScale(r, r, r).setPosition(A));
     this.mesh.setColorAt(this.count++, mixed.copy(color).multiplyScalar(0.05 + power * 9));
   }

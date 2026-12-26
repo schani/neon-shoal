@@ -92,17 +92,19 @@ function cities(ui: Ui, page: HTMLElement): void {
     said.classList.toggle('bad', bad);
   };
   const code = h('textarea.field.code', { rows: 2, spellcheck: false, placeholder: 'Paste a city code here', 'aria-label': 'City code' });
-  const copy = h('button.btn', { type: 'button', onclick: async () => {
-    code.value = game.exportCode();
+  const give = async (text: string, done: string) => {
+    code.value = text;
     game.uiSound('select');
     try {
-      await navigator.clipboard.writeText(code.value);
-      tell('Copied. Send it to a friend.');
+      await navigator.clipboard.writeText(text);
+      tell(done);
     } catch {
       code.select();
-      tell('Press Ctrl or Cmd C to copy the selected code.');
+      tell('Press Ctrl or Cmd C to copy the selected text.');
     }
-  } }, icon('copy'), 'Copy this city');
+  };
+  const copy = h('button.btn', { type: 'button', onclick: () => give(game.exportCode(), 'Copied. Send it to a friend.') }, icon('copy'), 'Copy this city');
+  const report = h('button.text-key', { type: 'button', onclick: () => give(game.report(), 'Copied: the city, the view and the last clicks that built nothing. Nothing was sent.') }, 'Copy a report of a fault');
   const load = h('button.btn', { type: 'button', onclick: () => {
     const ok = !!code.value.trim() && game.importCode(code.value.trim());
     game.uiSound(ok ? 'select' : 'deny');
@@ -111,7 +113,7 @@ function cities(ui: Ui, page: HTMLElement): void {
 
   page.append(
     section('Saved cities', '', save, list),
-    section('City code', '', code, h('div.btn-row', {}, copy, load), said),
+    section('City code', '', code, h('div.btn-row', {}, copy, load), report, said),
     section('Start over', '', confirmKey(ui, 'Clear the city', 'Take down every building?', 'Clear it', () => game.clearCity())),
   );
 }

@@ -28,7 +28,7 @@ import {
   Town,
   WORLD_RADIUS,
 } from '../model';
-import type { CityScene, GhostState } from '../scene';
+import { type CityScene, type GhostState, habitable } from '../scene';
 import { type CodexEntry, type GameApi, type GameEvent, type GameView, type Hint, LENSES, type Nameplate, type PhotoState, type Probe, SCOPE, type Settings, type Tool, type WeatherId } from './api';
 import { Builder, type Point, type Refusal, type Target } from './builder';
 import { hourName, HOURS_PER_SECOND, WeatherDrift } from './clock';
@@ -69,6 +69,8 @@ const REST = 0.45;
 /** Seconds the pointer rests before the camera goes where the town is seen best, and before it comes down from building. */
 const PAUSE = 1;
 const GAZE = 7;
+/** Refused clicks that are remembered. */
+const MISSES = 20;
 /** Seconds without any input before the camera looks past a house in the way, and seconds it takes to turn. */
 const STILL = 8;
 const GLIDE = 3;
@@ -338,7 +340,7 @@ export class Game implements GameApi {
   }
 
   private restore(city: CitySave): void {
-    this.replaceTown(decodeTown(city.code, this.town.grid.cellCount)!, true);
+    this.replaceTown(decodeTown(city.code, this.town.grid.cellCount)!, true, Object.values(city.people?.homes ?? {}));
     this.book.load(city.people);
     this.placeActors();
     this.set({ style: city.style, hue: city.hue });
@@ -357,9 +359,10 @@ export class Game implements GameApi {
     this.set({ tier });
   }
 
-  /** Load a city without treating its contents as the player's doing. */
-  private replaceTown(rooms: Uint8Array, rising = false): void {
+  /** Load a city without treating its contents as the player's doing. `homes`: rooms that somebody lives in. */
+  private replaceTown(rooms: Uint8Array, rising = false, homes: readonly number[] = []): void {
     this.quiet = true;
+    this.town.homes = new Set(homes);
     this.scene.life.expect(null);
     this.scene.flourish = rising;
     this.town.load(rooms);
@@ -559,11 +562,24 @@ export class Game implements GameApi {
       if (weather) this.changeWeather(weather);
       return;
     }
+    this.misses.push(this.miss(no, ray));
+    if (this.misses.length > MISSES) this.misses.shift();
     if (no === 'none') return;
     this.scene.denyGhost();
     this.scene.sound.cue('deny');
     this.pad.rumble(0.1, 0.3, 90);
     this.emit({ type: 'notice', text: REFUSALS[no] });
+  }
+
+  /** The last clicks that built nothing. */
+  private readonly misses: string[] = [];
+
+  private miss(why: Refusal, { ox, oy, oz, dx, dy, dz, seen }: Ray): string {
+    const { cursor, builder, view } = this;
+    const at = (...n: number[]): string => n.map((v) => +v.toFixed(3)).join(' ');
+    const { hit, touched } = builder;
+    const met = hit ? `cell ${hit.cell} level ${hit.level} face ${hit.face}` : 'no cell';
+    return `${view.tool} ${why}: ${met}${touched ? ` at ${at(touched.x, touched.y, touched.z)}` : ''}, eye ${at(ox, oy, oz)} towards ${at(dx, dy, dz)}, seen ${seen?.toFixed(1) ?? 'nothing'}, pointer ${cursor ? at(cursor.x, cursor.y) : 'none'}, ${view.rooms} rooms${this.scene.travelling ? ', travelling' : ''}`;
   }
 
   /** Where the last stroke ended, until the camera has come up for the next one. */
@@ -976,6 +992,7 @@ export class Game implements GameApi {
 
   /** Why nobody could live in a room. Of a town that is only tried out one does not know how its rooms look. */
   private unfit(town: Town, cell: number, level: number): string | null {
+    if (!habitable(town, cell, level)) return 'a machine, nobody can live in it';
     if ([0, 1, 2, 3].every((k) => town.has(town.neighbor(cell, k), level))) return 'walled in on all sides';
     const home = town === this.town ? this.scene.home(cell, level) : null;
     return home && !home.windows.length && !home.door ? 'no window and no door' : null;
@@ -1029,8 +1046,10 @@ export class Game implements GameApi {
   }
 
   private placeActors(): void {
+    const settled = this.book.settled();
+    this.town.homes = new Set(settled.map((s) => s.home));
     this.scene.life.setActors(
-      this.book.settled().map(({ who, home, happy }) => ({ id: who.id, name: who.name, color: who.color, body: who.body, happy, cell: Math.floor(home / LEVELS), level: home % LEVELS })),
+      settled.map(({ who, home, happy }) => ({ id: who.id, name: who.name, color: who.color, body: who.body, happy, cell: Math.floor(home / LEVELS), level: home % LEVELS })),
     );
   }
 
@@ -1331,6 +1350,13 @@ export class Game implements GameApi {
 
   exportCode(): string {
     return encodeTown(this.town.rooms);
+  }
+
+  report(): string {
+    const { view, canvas, misses } = this;
+    const { target, yaw, pitch, distance } = this.scene.orbit;
+    const sight = [target.x, target.y, target.z, yaw, pitch, distance].map((v) => v.toFixed(2)).join(' ');
+    return [this.exportCode(), `${view.rooms} rooms, ${view.hour.toFixed(2)} h, ${view.weather}, ${view.settings.quality}, ${canvas.clientWidth} x ${canvas.clientHeight}`, `camera ${sight}`, `clicks that built nothing: ${misses.length || 'none'}`, ...misses].join('\n');
   }
 
   /** The previous city is one undo away, and in a slot. */

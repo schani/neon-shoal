@@ -147,6 +147,7 @@ class Fixture implements GameApi {
   showFormation = (kind: FormationKind): void => void this.calls.push(`showFormation ${kind}`);
   setSettings = (s: Partial<GameView['settings']>): void => this.set({ settings: { ...this.view.settings, ...s } });
   credits = async () => readCredits('# Animals\n\nUnder CC BY 4.0:\n\n' + '- `kitten`: ["Kitten with a rather long name, sitting"](https://example.com/kitten) by Somebody\n'.repeat(30) + '\nChanged: turned, scaled and `simplified`.');
+  report = (): string => `${this.exportCode()}\nclicks that built nothing: none`;
   exportCode = (): string => 'NS1-c0ffee7a9b2d4e8f0a1b3c5d7e9f';
   importCode = (code: string): boolean => code.startsWith('NS1');
   save = async (name: string): Promise<void> => this.set({ saves: [{ id: name, name, rooms: this.view.rooms, savedAt: Date.now(), thumb: THUMB }, ...this.view.saves] });
