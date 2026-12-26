@@ -69,9 +69,10 @@ First street, 1440p High, on that busy processor: first picture after 6.9 s and 
 - Under a drawn pixel lie small triangles, so every surface shader runs more than once per pixel: what cannot be seen from afar belongs into a branch on the distance.
 - Buffers that only the GPU reads are handed over (`lend.ts`) and leave no copy in JavaScript.
 - Of buffers written every frame only the used part is sent (`addUpdateRange`). `DynamicDrawUsage` sends all of it, every frame.
+- Every object that three.js draws costs script, some 10 µs a pass: what shares a material shares its buffers too, and one object draws it all (`vehicles/hangar.ts`, `scene-gpu/cityGeometry.ts`).
 - Of people further off than 30 m half are looked at in each frame, for level, parts and arms; everybody's place and step are up to date in every frame (`actors/people/crowd.ts`).
 - `Math.hypot` takes ten times as long as a square root; not in anything done per person and frame.
-- Indices take 16 bits: a draw starts at its own first vertex (`props/library.ts`), or a level has its own buffers (`vehicles/fleet.ts`).
+- Indices take 16 bits: a draw starts at its own first vertex (`props/library.ts`); models with more vertices are cut into runs of triangles (`vehicles/assets.ts`).
 - Texture arrays follow the quality level (`textures/textureArray.ts`), so shaders ask for `textureDimensions` instead of knowing sizes. New arrays are `counted` and told by `see` how near they are.
 - Work caused by an edit asks `engine.spare` for time, which shares 2.5 ms a frame among all; what cannot wait, such as undoing a whole town, happens behind the curtain (`Engine.hidden`), where frames may take long. The loading screen opens and the curtain rises once `CityScene.settled`.
 - Matrices are worked out once a frame, before `Pipeline.render` (`engine.ts`), however many pictures are drawn of the scene.

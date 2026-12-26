@@ -215,6 +215,7 @@ function fallMaterial(fog: Fog, gi: RadianceVolume, noise: StorageTexture): Mesh
   m.transparent = true;
   m.depthWrite = false;
   m.side = DoubleSide;
+  m.forceSinglePass = true;
   const own: N = attribute('own', 'vec4');
   m.colorNode = F(() => {
     const p: N = positionWorld;
