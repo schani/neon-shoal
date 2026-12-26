@@ -265,11 +265,11 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const fall: N = vec3(sin(yaw).mul(-0.45), -1, cos(yaw).mul(-0.45));
     return fall.sub(n.mul(n.dot(fall))).add(vec3(0, -1e-3, 0)).normalize();
   };
-  const steps = (): N[] => [(uv() as N).dFdx(), (uv() as N).dFdy()];
+  const steps = (): N[] => [(uv() as N).dFdx().mul(G.fine), (uv() as N).dFdy().mul(G.fine)];
   /** Cut-out hair and hats are numbered by avatar, bodies and heads by twos. */
   const cutOut = (): N => (personColor as N)(texture(tex.extra.map), texture(tex.extra.map), texture(tex.near.color.map), texture(tex.near.heads.map), uv(), layer, uint(2), b.close.element(layer), ...steps());
   const place: N = b.close.element(layer.shiftRight(1));
-  const numbered = (n: number | N, q: N): N => texture(tex.near.relief.map, q).depth(uint(b.shared).add(uint(n))).xyz;
+  const numbered = (n: number | N, q: N): N => texture(tex.near.relief.map, q).depth(uint(b.shared).add(uint(n))).bias(G.fine.log2()).xyz;
   const shared = (name: (typeof SHARED)[number], q: N): N => numbered(SHARED.indexOf(name), q);
   const above: N = flags.shiftRight(26).bitAnd(3);
   /** How light the lock around a strand is. */
@@ -407,7 +407,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     n.assign(n.add(across.mul(slope.x.add(d.x.mul(0.7)))).add(down.mul(slope.y.add(d.y.mul(0.7)))).normalize());
     rough.assign(float(0.2).sub(d.z.mul(0.11)));
     // Finer than a pixel they would only flicker.
-    const fine: N = smoothstep(0.004, 0.0015, (q.dFdx() as N).abs().add((q.dFdy() as N).abs()).length()).toVar();
+    const fine: N = smoothstep(0.004, 0.0015, (q.dFdx() as N).abs().add((q.dFdy() as N).abs()).length().mul(G.fine)).toVar();
     const trunk: N = sleeve.select(float(0), fine).toVar();
     const seam = (off: N, dir: N, on: N = trunk): N => {
       const at: N = off.div(0.0026);

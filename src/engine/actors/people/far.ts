@@ -297,7 +297,7 @@ export class FarCrowd {
     const at: N = tile.xy.round().add(0.5).add(vec2(corner.x.mul(tile.z), corner.y.negate()).mul(0.5)).div(vec2(COLUMNS, TILTS.length));
     // Coarser mips would mix neighbouring pictures.
     const texel: N = at.mul(vec2(COLUMNS * TILE[0], TILTS.length * TILE[1]));
-    const spread: N = texel.dFdx().length().max(texel.dFdy().length()).max(1).log2().min(2.5);
+    const spread: N = texel.dFdx().length().max(texel.dFdy().length()).mul(G.fine).max(1).log2().min(2.5);
     const read = (t: { map: ExternalTexture }): N => texture(t.map, at).depth(layer).level(spread);
     const form: N = read(this.form).toVar();
     const dither: N = (interleavedGradientNoise as N)((screenCoordinate as N).xy.add((G.frame as N).toFloat().mod(64).mul(5.588238)));
