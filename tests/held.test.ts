@@ -148,7 +148,7 @@ it('swings the front of a raincoat without lifting it', () => {
 
 it('wears no straps over a raincoat or a veil', () => {
   for (let i = 0; i < 6000; i++) {
-    const look = castFor(avatars, 'walker', i / 6000, i % 2 === 0, (i * 0.618) % 1);
+    const look = castFor(avatars, 'walker', i / 6000, i % 2 === 0, (i * 0.618) % 1, (i % 6) as 0);
     for (const rainy of [false, true]) {
       const on = outfit(look, rainy);
       if (on.includes('raincoat') || avatars[look.avatar]!.role === 'veiled') expect(on.filter((p) => p === 'straps' || p === 'sling'), `${avatars[look.avatar]!.name} in ${on.join()}`).toEqual([]);

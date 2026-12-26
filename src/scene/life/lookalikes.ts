@@ -14,11 +14,9 @@ const HEADS = [
   [20, 4],
   [40, 2],
 ] as const;
-/** Metres within which two tan coats do not meet, nor two dark ones if it can be helped, and how ill one fits in there. */
-const COATS = [
-  [8, 30],
-  [2.5, 5],
-] as const;
+/** Metres within which two coats in strong colours do not meet, and how ill one fits in there. */
+const LOUD = 8;
+const LOUDER = 30;
 /** Nor is the same bag seen twice within this. */
 const BAGS = 60;
 /** The same for those in view together. */
@@ -76,7 +74,7 @@ export interface Keys {
   body: number;
   /** Kind and colour of their bag. */
   bag: number;
-  /** 1 for a tan coat, 2 for a dark one. */
+  /** 1 for a coat in a strong colour. */
   coat: number;
   /** Of what they wear above: 0 dark to 3 light, and 4 for each hue. */
   tone: number;
@@ -180,7 +178,7 @@ export class Lookalikes {
     return n;
   }
 
-  /** How ill `who` fits in at a place, no further than to `most`: doubles count most, then one body twice in a group, then what is seen once, then two tan coats, then those dressed alike side by side or beyond a pair, then many who are old or bald or wear a hat. `seen`: also among those in view, further away. */
+  /** How ill `who` fits in at a place, no further than to `most`: doubles count most, then one body twice in a group, then what is seen once, then two loud coats, then those dressed alike side by side or beyond a pair, then many who are old or bald or wear a hat. `seen`: also among those in view, further away. */
   clash(who: number, x: number, z: number, seen?: Uint8Array, most = Infinity): number {
     const { faces, shapes, marks, bodies, coats, few, tone, x: xs, z: zs } = this;
     // Whoever is not among the walkers counts as in view.
@@ -195,7 +193,7 @@ export class Lookalikes {
     let ill = 0;
     if (face) for (let j = faces.after(face); j >= 0 && ill < most; j = faces.after(face, j)) if (near(j, shown(j) ? VIEW[0] : DOUBLE)) ill += DOUBLED;
     if (mark) for (let j = marks.after(mark); j >= 0 && ill < most; j = marks.after(mark, j)) if (near(j, shown(j) ? VIEW[1] : ALIKE)) ill += 6;
-    if (coat) for (let j = coats.after(coat); j >= 0 && ill < most; j = coats.after(coat, j)) if (near(j, COATS[coat - 1]![0])) ill += COATS[coat - 1]![1];
+    if (coat) for (let j = coats.after(coat); j >= 0 && ill < most; j = coats.after(coat, j)) if (near(j, LOUD)) ill += LOUDER;
     let alike = 1 - PAIR;
     if (shape)
       for (let j = shapes.after(shape); j >= 0 && ill + 2 * alike < most; j = shapes.after(shape, j))

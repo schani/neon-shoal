@@ -1,11 +1,11 @@
 import { CAST, type ContactShadows, Crowd, type Engine, G, Hold, type Piece, type View, WALKERS } from '../../engine';
-import { DECK_Y, doors, hash, homely, LEVELS, levelTop, nodeCell, nodeId, type NodeId, nodeLevel, Rng } from '../../model';
+import { DECK_Y, doors, hash, homely, LEVELS, levelTop, nodeCell, nodeId, type NodeId, nodeLevel, Rng, STYLE_COUNT, type StyleId } from '../../model';
 import { type Doing, Performer } from './acting';
 import { Aloft } from './aloft';
 import type { Helm } from './boats';
 import { type Cart, inWay, type Streets } from './carts';
 import type { Passage } from './ferry';
-import { carriesBrolly, castFor, caught, type Colours, coloursOf, dress, hangs, keysOf, type Look, misplaced, outfit, type Part } from './cast';
+import { carriesBrolly, castFor, caught, type Colours, coloursOf, dress, hangs, kept, keysOf, type Look, misplaced, outfit, type Part } from './cast';
 import { pastimes, rail } from './leisure';
 import type { Actor } from './life';
 import type { Folk } from '../voices';
@@ -339,13 +339,15 @@ export class People implements Streets {
     const there = avatars.slice(0, part === 'resident' ? early : known);
     // Somebody who does not look like those around.
     const i = WALKERS + this.people.length;
+    // Residents dress as they like, all others as people do around them.
+    const from = part === 'resident' ? Math.floor(seed * STYLE_COUNT) : (this.street?.quarter[this.street.of[nodeCell(node)]!] ?? 0);
     let look: Look;
     let colours: Colours;
     let own: number;
     let k = 0;
     do {
       own = r.next();
-      look = castFor(there, part, k ? r.next() : seed, part === 'resident', own, played);
+      look = castFor(there, part, k ? r.next() : seed, part === 'resident', own, from as StyleId, played);
       colours = coloursOf(avatars[look.avatar]!, look, own, null);
       alike.know(i, keysOf(avatars[look.avatar]!, look, colours, G.rain.value > 0.1));
     } while (++k < TRIES && alike.clash(i, c.x, c.z));
@@ -1146,7 +1148,8 @@ export class People implements Streets {
     [puppet.speed, puppet.lookYaw, puppet.lookPitch, puppet.presence] = [p.speed, p.lookYaw, p.lookPitch, p.presence];
     const busy = p.doing === 'fall' || (p.settled && ['sit', 'ride', 'dangle', 'browse', 'serve', 'guard'].includes(p.doing));
     const brolly = rain && carriesBrolly(p.look) && (!busy || (p.doing === 'sit' && !!p.actor));
-    if (p.rainy !== rain && (p.presence < 0.5 || d > PRIVACY || (!rain && p.look.rain.includes('raincoat')))) p.rainy = rain;
+    if (p.rainy !== rain && (p.presence < 0.5 || d > PRIVACY)) p.rainy = rain;
+    else if (!rain && p.look.rain.includes('raincoat')) p.look = kept(p.look);
     p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55, hunch: rain && caught(p.look) && !busy ? 1 : 0, alone: (stance) => alike.alone(WALKERS + i, stance, p.x, p.z) });
     alike.stands(WALKERS + i, p.body.stance, p.x, p.z);
     p.open += Math.max(-dt * 2.5, Math.min(dt * 2.5, (brolly && puppet.holding(Hold.umbrella) > 0.7 ? 1 : 0) - p.open));

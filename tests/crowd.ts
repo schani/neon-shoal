@@ -216,8 +216,12 @@ export function streets(rain: 0 | 1): void {
     expect(who.filter((i) => on.get(CAST + i)?.includes('clearCoat')).length / who.length).toBeLessThan(1 / 12);
   });
 
-  it.runIf(!rain)('has neither hoods nor umbrellas up in dry weather', () => {
-    expect(who.filter((i) => w.open[i] || avatars[w.gaits[i]!.avatar]!.role === 'hooded' || on.get(CAST + i)?.includes('raincoat')).length).toBe(0);
+  it.runIf(!rain)('has no umbrellas up in dry weather, some coats, and few hoods', () => {
+    expect(who.filter((i) => w.open[i]).length).toBe(0);
+    const coated = who.filter((i) => on.get(CAST + i)?.includes('raincoat'));
+    expect(coated.length / who.length).toBeGreaterThan(0.12);
+    expect(coated.length / who.length).toBeLessThan(0.45);
+    expect(who.filter((i) => { const { role, hood } = avatars[w.gaits[i]!.avatar]!; return role === 'hooded' || (hood && coated.includes(i)); }).length / who.length).toBeLessThan(0.2);
   });
 
   it.runIf(!rain)('has couples hand in hand', () => {
@@ -254,11 +258,16 @@ export function streets(rain: 0 | 1): void {
     if (rain) expect(who.filter((i) => on.get(CAST + i)?.includes('umbrella')).length / who.length).toBeLessThan(0.75);
   });
 
-  it.runIf(rain)('takes raincoats off and closes umbrellas once the rain stops, before the camera too', () => {
+  it.runIf(rain)('closes umbrellas once the rain stops, and nobody takes a coat off before the camera', () => {
     const at = VIEWS.yokocho;
-    const out = (): number[] => c.seen(at).filter((i) => w.open[i] || on.get(CAST + i)?.includes('raincoat'));
-    expect(out().length).toBeGreaterThan(10);
+    const out = (): number[] => c.seen(at).filter((i) => w.open[i]);
+    const coats = (): number[] => c.seen(at).filter((i) => on.get(CAST + i)?.includes('raincoat') && Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]) < 15);
+    const before = coats();
+    const faces = before.map((i) => throng.alike.body[i]);
+    expect(out().length).toBeGreaterThan(5);
+    expect(before.length).toBeGreaterThan(2);
     for (let falls = 1; falls > 0; falls -= 0.05) c.run(1 / 30, at, falls);
+    expect(before.filter((i, k) => throng.alike.body[i] === faces[k] && !on.get(CAST + i)?.includes('raincoat'))).toEqual([]);
     for (let k = 0; k < 12 && out().length; k++) c.run(1, at, 0);
     expect(out()).toEqual([]);
   });

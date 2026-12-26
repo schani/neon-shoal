@@ -1,82 +1,102 @@
 import { readFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
-import type { Avatar, Piece } from '../src/engine';
-import { Rng } from '../src/model';
-import { castFor, coloursOf, homesOf, type Look, outfit } from '../src/scene/life/cast';
+import { describe, expect, it } from 'vitest';
+import type { Avatar } from '../src/engine';
+import { Rng, STYLES } from '../src/model';
+import { castFor, coloursOf, outfit } from '../src/scene/life/cast';
 
 const { avatars } = JSON.parse(readFileSync('public/assets/people/cast/bodies.json', 'utf8')) as { avatars: Avatar[] };
+type RGB = readonly number[];
+const light = (c: RGB): number => c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
+const srgb = (v: number): number => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+/** What cloth of a colour looks like, and how colourful it is. */
+const seen = (c: RGB): { value: number; colour: number } => {
+  const rgb = c.map(srgb);
+  return { value: Math.max(...rgb), colour: 1 - Math.min(...rgb) / Math.max(...rgb) };
+};
 
-it('sends guards to the towers alone, builders to the furnaces, and suits everywhere but not without the towers', () => {
-  const [towers, furnaces] = [2, 3];
-  const homes = (role: string): number[] => Array.from({ length: 50 }, (_, k) => homesOf(avatars.find((a) => a.role === role)!, { wears: [] as readonly Piece[] } as Look, false, k / 50));
-  expect(homes('guard').every((h) => h === 1 << towers)).toBe(true);
-  expect(homes('builder').every((h) => h === 1 << furnaces)).toBe(true);
-  expect(homes('suit').every((h) => (h >> towers) & 1)).toBe(true);
-  expect(homes('casual').every((h) => h & 1)).toBe(true);
-});
-
-it.each([['dry', false], ['rain', true]] as const)('people wear worn cloth, %s: little of it colourful, and that not bright', (_, rain) => {
-  const srgb = (v: number): number => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
-  const cloth = [...Array(3000)].flatMap((_, i) => {
-    const look = castFor(avatars, 'walker', (i * 0.754877) % 1, rain, (i * 0.56984) % 1);
-    const { tones } = avatars[look.avatar]!;
-    const c = coloursOf(avatars[look.avatar]!, look, (i * 0.618034) % 1, null);
-    const [from, grey] = [tones[0]!, tones[0]![0] * 0.2126 + tones[0]![1] * 0.7152 + tones[0]![2] * 0.0722];
-    const over = outfit(look, rain).includes('raincoat') ? c.coat.w : 0;
-    const rgb = c.upper.rgb.map((v, k) => v * (c.upper.w > 1 ? grey : from[k]!) * (1 - over) + c.coat.rgb[k]! * over).map(srgb);
-    const value = Math.max(...rgb);
-    return [{ value, colour: 1 - Math.min(...rgb) / value }];
-  });
-  const bright = cloth.filter((c) => c.colour > 0.5 && c.value > 0.35);
-  expect(bright.length / cloth.length).toBeLessThan(1 / 12);
-  for (const { value, colour } of bright) {
-    expect(colour).toBeLessThan(0.62);
-    expect(value).toBeLessThan(0.76);
-  }
-  // Enough of it is pale to be seen at night, though most coats are dark.
-  expect(cloth.filter((c) => c.value > 0.55).length / cloth.length).toBeGreaterThan(rain ? 0.15 : 0.25);
-});
-
-/** Who walks the streets, as the wardrobe draws them. */
-const strangers = (rain: boolean) =>
-  [...Array(4000)].map((_, k) => {
+/** Who walks the streets of a district, as the wardrobe draws them. */
+const strangers = (rain: boolean, from: (typeof STYLES)[number]['id']) =>
+  [...Array(1500)].map((_, k) => {
     const r = new Rng(k * 2654435 + 17);
     const seed = r.next();
-    const look = castFor(avatars, 'walker', r.next(), rain, (k * 0.56984) % 1);
+    const look = castFor(avatars, 'walker', r.next(), rain, (k * 0.56984) % 1, from);
     const body = avatars[look.avatar]!;
-    const { lower: { rgb, w } } = coloursOf(body, look, seed, null);
-    const light = (c: readonly number[]): number => c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
-    return { look, body, on: outfit(look, rain), lower: light(rgb.map((v, i) => v * (w > 1 ? light(body.tones[1]!) : body.tones[1]![i]!))) };
+    const colours = coloursOf(body, look, seed, null);
+    const on: readonly string[] = outfit(look, rain);
+    const dyed = ({ rgb, w }: { rgb: RGB; w: number }, k: 0 | 1): RGB => rgb.map((v, i) => v * (w > 1 ? light(body.tones[k]!) : body.tones[k]![i]!));
+    const over = on.includes('raincoat') ? colours.coat.w : 0;
+    return { look, body, on, colours, lower: dyed(colours.lower, 1), upper: dyed(colours.upper, 0).map((v, i) => v * (1 - over) + colours.coat.rgb[i]! * over) };
   });
+type Stranger = ReturnType<typeof strangers>[number];
+const share = (all: Stranger[], of: (s: Stranger) => boolean): number => all.filter(of).length / all.length;
+const weathers = [['dry', false], ['rain', true]] as const;
 const BARE = /^(Construction_Male_04|Female_Adult_(01|03|08|13|17)|Male_Adult_(01|06|08|09|20)|Sports_Female_02)$/;
+/** Argyle, tweed, plaid, twinsets, denim. */
+const DATED = /^(Business_Female_02|Construction_Male_01|Delivery_Male_01|Female_Adult_(02|09|11|14)|Male_Adult_(02|03|12|13|14))$/;
 
-it.each([['dry', false], ['rain', true]] as const)('the street is of all ages, half women, few bent or in loud patterns, and in dark trousers, %s', (_, rain) => {
-  const all = strangers(rain);
-  const share = (of: (s: (typeof all)[number]) => boolean): number => all.filter(of).length / all.length;
-  expect(Math.abs(share((s) => s.body.sex === 'f') - 0.5)).toBeLessThan(0.06);
-  expect(share((s) => s.body.role === 'elder')).toBeGreaterThan(0.03);
-  expect(share((s) => s.body.role === 'elder')).toBeLessThan(0.15);
-  expect(share((s) => s.look.stoop > 0)).toBeLessThan(0.06);
-  expect(share((s) => s.body.name === 'Male_Adult_13')).toBeLessThan(1 / 60);
-  expect(share((s) => s.lower < 0.14)).toBeGreaterThan(0.75);
-  expect(share((s) => s.lower > 0.25)).toBeLessThan(0.1);
+describe.each(weathers)('in the streets, %s', (_, rain) => {
+  const by = STYLES.map(({ id }) => strangers(rain, id));
+  const all = by.flat();
+
+  it('most cloth is black, charcoal, navy, olive or oxblood, some in one strong colour, little of it pale', () => {
+    const cloth = all.map((s) => seen(s.upper));
+    const strong = cloth.filter((c) => c.colour > 0.5 && c.value > 0.45).length / cloth.length;
+    expect(strong).toBeGreaterThan(0.08);
+    expect(strong).toBeLessThan(0.25);
+    expect(cloth.filter((c) => c.value < 0.36).length / cloth.length).toBeGreaterThan(0.6);
+    expect(share(all, (s) => light(s.lower) < 0.14)).toBeGreaterThan(0.85);
+  });
+
+  it('nobody shows the clothes of another century, nor blue jeans', () => {
+    expect(all.filter((s) => DATED.test(s.body.name) && !(s.on.includes('raincoat') && !s.on.includes('clearCoat'))).map((s) => s.body.name)).toEqual([]);
+    expect(all.filter((s) => { const [r, , b] = s.lower; return b! > 1.5 * r! && b! > 0.1 && s.body.role !== 'builder' && s.colours.lower.w === 1; }).length / all.length).toBeLessThan(0.02);
+  });
+
+  it('is of all ages, half women, few bent', () => {
+    expect(Math.abs(share(all, (s) => s.body.sex === 'f') - 0.5)).toBeLessThan(0.06);
+    expect(share(all, (s) => s.body.role === 'elder')).toBeGreaterThan(0.02);
+    expect(share(all, (s) => s.body.role === 'elder')).toBeLessThan(0.15);
+    expect(share(all, (s) => s.look.stoop > 0)).toBeLessThan(0.06);
+  });
+
+  it('each district has people of its own', () => {
+    const [stacks, yokocho, spire, foundry, canopy, vapor] = by as [Stranger[], Stranger[], Stranger[], Stranger[], Stranger[], Stranger[]];
+    const most = (of: (s: Stranger) => boolean, where: Stranger[]): void => {
+      for (const other of by) if (other !== where) expect(share(where, of)).toBeGreaterThan(1.3 * share(other, of));
+    };
+    most((s) => s.body.role === 'suit' || s.body.role === 'guard', spire);
+    most((s) => s.body.role === 'builder', foundry);
+    most((s) => s.body.role === 'elder', yokocho);
+    most((s) => s.on.includes('clearCoat'), vapor);
+    expect(share(stacks, (s) => s.on.includes('mask'))).toBeGreaterThan(2 * share(spire, (s) => s.on.includes('mask')));
+    expect(share(canopy, (s) => s.on.includes('mask'))).toBeGreaterThan(2 * share(spire, (s) => s.on.includes('mask')));
+  });
+});
+
+it('in dry weather many wear a coat, few a hood', () => {
+  const all = STYLES.flatMap(({ id }) => strangers(false, id));
+  expect(share(all, (s) => s.on.includes('raincoat'))).toBeGreaterThan(0.15);
+  expect(share(all, (s) => s.on.includes('raincoat'))).toBeLessThan(0.45);
+  expect(share(all, (s) => (s.on.includes('raincoat') && s.body.hood) || s.body.role === 'hooded')).toBeLessThan(0.2);
+  expect(all.filter((s) => s.on.includes('umbrella')).length).toBe(0);
 });
 
 it('in rain nearly all have something overhead, few are in a shirt, and nobody has bare arms or an umbrella over a hood', () => {
-  const all = strangers(true);
+  const all = STYLES.flatMap(({ id }) => strangers(true, id));
   const coated = all.filter((s) => s.on.includes('raincoat'));
-  const own = (s: (typeof all)[number]): boolean => ['hooded', 'veiled'].includes(s.body.role);
-  expect(all.filter((s) => own(s) || s.on.includes('raincoat') || s.on.includes('umbrella')).length / all.length).toBeGreaterThan(0.85);
+  const own = (s: Stranger): boolean => ['hooded', 'veiled', 'builder', 'guard'].includes(s.body.role);
+  expect(share(all, (s) => own(s) || s.on.includes('raincoat') || s.on.includes('umbrella'))).toBeGreaterThan(0.85);
   expect(all.filter((s) => s.on.includes('raincoat') && s.body.hood && s.on.includes('umbrella')).length).toBe(0);
   // A street of hoods has no faces.
-  expect(all.filter((s) => (s.on.includes('raincoat') && s.body.hood) || s.body.role === 'hooded').length / all.length).toBeLessThan(0.35);
-  expect(all.filter((s) => ['summer', 'teen'].includes(s.body.role) && !coated.includes(s)).length / all.length).toBeLessThan(0.2);
+  expect(share(all, (s) => (s.on.includes('raincoat') && s.body.hood) || s.body.role === 'hooded')).toBeLessThan(0.35);
+  expect(share(all, (s) => ['summer', 'teen'].includes(s.body.role) && !coated.includes(s))).toBeLessThan(0.2);
   expect(all.filter((s) => BARE.test(s.body.name) && !coated.includes(s)).length).toBe(0);
   expect(coated.filter((s) => BARE.test(s.body.name) && s.on.includes('clearCoat')).length).toBe(0);
 });
 
-it('nobody has straps over a veil, or over a hood that lies on the shoulders', () => {
-  const wrapped = [...strangers(true), ...strangers(false)].filter((s) => s.body.role === 'veiled' || s.body.name === 'Male_Adult_04');
+it('nobody has straps over a veil, over a coat, or over a hood that lies on the shoulders', () => {
+  const all = weathers.flatMap(([, rain]) => strangers(rain, 0));
+  const wrapped = all.filter((s) => s.body.role === 'veiled' || s.body.name === 'Male_Adult_04' || s.on.includes('raincoat'));
   expect(new Set(wrapped.map((s) => s.body.name)).size).toBeGreaterThan(1);
-  expect(wrapped.filter((s) => ['straps', 'sling'].some((p) => (s.on as readonly string[]).includes(p))).length).toBe(0);
+  expect(wrapped.filter((s) => ['straps', 'sling'].some((p) => s.on.includes(p))).length).toBe(0);
 });
