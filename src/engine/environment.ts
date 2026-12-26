@@ -106,6 +106,8 @@ export class Environment {
   weather: Weather = 'drizzle';
   /** 0 city → 1 hamlet. */
   homely = 0;
+  /** 1 for a few houses, 0 for none and for a city. */
+  hamlet = 0;
   /** Every lag was skipped since this was last cleared. */
   jumped = false;
   /** Called when lightning strikes: where, how strong (0..1). Thunder is up to the listener. */
@@ -125,7 +127,7 @@ export class Environment {
     const h = ((this.shown % 24) + 24) % 24;
     this.blendMood(dt);
     this.light(h);
-    G.homely.value += (this.homely - G.homely.value) * (1 - Math.exp(-dt * 0.8));
+    for (const k of ['homely', 'hamlet'] as const) G[k].value += (this[k] - G[k].value) * (1 - Math.exp(-dt * 0.8));
     this.wind(dt);
     this.lightning(dt, settle);
   }

@@ -1,4 +1,5 @@
 import { G } from '../globals';
+import { KIND } from '../lights/lamps.wgsl';
 import type { N } from '../nodes';
 import { Computed } from './computed';
 import { noiseAt } from './noise';
@@ -9,6 +10,9 @@ import { acos, cos, cross, dot, float, If, int, ivec2, Loop, max, min, mix, norm
 const RADIUS = 3.2;
 const DAY_RADIUS = 2.6;
 const NIGHT_RADIUS = 1.3;
+/** Light finds its way round people, which a picture of depth does not show: by day, on the street and walls, only so much of the sky is lost behind them, but for what is this near, in metres. */
+const PASSERS = 0.4;
+const TOUCH = [0.08, 0.3] as const;
 
 /**
  * Half-resolution ground-truth ambient occlusion and contact shadows, denoised with depth weights.
@@ -19,8 +23,8 @@ export class OcclusionPass {
   private readonly raw: Computed;
   readonly slices: N = uniform(2);
 
-  constructor(depth: N, normals: N) {
-    this.raw = new Computed('Occlusion trace', (_, pixel) => this.trace(pixel, depth, normals), { nearest: true });
+  constructor(depth: N, normals: N, matter: N) {
+    this.raw = new Computed('Occlusion trace', (_, pixel) => this.trace(pixel, depth, normals, matter), { nearest: true });
     this.target = new Computed('Occlusion denoise', (_, pixel) => this.denoise(pixel), { nearest: true });
   }
 
@@ -32,7 +36,7 @@ export class OcclusionPass {
     return [this.raw, this.target];
   }
 
-  private trace(pixel: N, depth: N, normals: N): N {
+  private trace(pixel: N, depth: N, normals: N, matter: N): N {
     const STEPS = 4;
     const full: N = pixel.mul(2).min(ivec2(V.size).sub(1)).toVar();
     const d: N = depth.load(full).r.toVar();
@@ -48,10 +52,12 @@ export class OcclusionPass {
 
     const texel = (at: N): N => ivec2(at.mul(V.size)).clamp(ivec2(0), ivec2(V.size).sub(1));
     const scene = (at: N): N => viewAt(at, depth.load(texel(at)).r);
+    const body = (at: N): N => matter.load(at).b.greaterThan(KIND.cloth / 4);
 
     If(d.lessThan(1), () => {
       const radius: N = mix(float(RADIUS), mix(float(DAY_RADIUS), float(NIGHT_RADIUS), G.night), G.street).toVar();
       const reach: N = min(radius.mul(V.proj.element(1).element(1)).mul(0.5).div(z), 0.12).toVar();
+      const spared: N = body(full).select(float(0), G.street.mul(G.night.oneMinus()).mul(1 - PASSERS)).toVar();
       const aspect: N = vec2(V.size.y.div(V.size.x), -1);
       const sum: N = float(0).toVar();
 
@@ -75,7 +81,10 @@ export class OcclusionPass {
             const at: N = uv.add(dir.mul(aspect).mul(reach.mul(t).mul(t).add(V.size.y.reciprocal().mul(1.5))).mul(side)).toVar();
             const delta: N = scene(at).sub(origin).toVar();
             const len: N = delta.length().max(1e-4).toVar();
-            const fade: N = smoothstep(1, 0.35, len.div(radius)).mul(step(0, at.x)).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1));
+            const fade: N = smoothstep(1, 0.35, len.div(radius)).mul(step(0, at.x)).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1)).toVar();
+            If(spared.greaterThan(0.01).and(body(texel(at))), () => {
+              fade.mulAssign(spared.mul(smoothstep(...TOUCH, len)).oneMinus());
+            });
             h.assign(max(h, mix(limit, dot(delta, toEye).div(len), fade)));
           }
           return acos(h.clamp(-1, 1));
