@@ -77,16 +77,9 @@ export class Svf {
 /** One-pole low-pass; `x - run(x)` is the matching high-pass. */
 export class Pole {
   y = 0;
-  private a: number;
-  constructor(
-    private readonly rate: number,
-    f: number,
-  ) {
+  private readonly a: number;
+  constructor(rate: number, f: number) {
     this.a = 1 - Math.exp((-TAU * f) / rate);
-  }
-  set(f: number): this {
-    this.a = 1 - Math.exp((-TAU * f) / this.rate);
-    return this;
   }
   run(x: number): number {
     this.y += (x - this.y) * this.a;
