@@ -33,8 +33,8 @@ it.each([['dry', false], ['rain', true]] as const)('people wear worn cloth, %s: 
     expect(colour).toBeLessThan(0.62);
     expect(value).toBeLessThan(0.76);
   }
-  // Enough of it is pale to be seen at night.
-  expect(cloth.filter((c) => c.value > 0.55).length / cloth.length).toBeGreaterThan(0.25);
+  // Enough of it is pale to be seen at night, though most coats are dark.
+  expect(cloth.filter((c) => c.value > 0.55).length / cloth.length).toBeGreaterThan(rain ? 0.15 : 0.25);
 });
 
 /** Who walks the streets, as the wardrobe draws them. */
