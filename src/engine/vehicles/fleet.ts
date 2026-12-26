@@ -21,6 +21,7 @@ import { bodyMaterial, glassMaterial, Row, ROWS } from './material';
 import { COAT_SCANS } from './shade.wgsl';
 import { Sparks } from './sparks';
 import type { ModelAnswer } from './unpack.worker';
+import { Wash } from './wash';
 
 type RGB = readonly [number, number, number];
 
@@ -85,6 +86,7 @@ export class Fleet {
   private readonly ball = new Sphere();
   private readonly sparks: Sparks;
   private readonly exhaust: Exhaust;
+  private readonly wash = new Wash();
   private readonly later: N = uniform(0);
 
   constructor(
@@ -177,6 +179,7 @@ export class Fleet {
     const seen = { x: 0, y: 0, z: 0, r: 0, g: 0, b: 0 };
     this.sparks.begin(pixel);
     this.exhaust.begin();
+    this.wash.begin();
     this.vehicles.forEach((v, slot) => {
       if (!v) return;
       const e = v.matrix.elements;
@@ -196,6 +199,8 @@ export class Fleet {
       if (!kind || v.presence <= 0.002) return;
       this.ball.center.set(e[12]!, e[13]!, e[14]!);
       const away = Math.max(0.5, this.ball.center.distanceTo(eye) - kind.radius * 0.6);
+      const lift = kind.throws.find(({ lamp }) => lamp.kind === 'lift');
+      if (lift) this.wash.add(place(v.matrix, lift.lamp.at, 1), v.thrust * v.presence, away);
       // Out of the picture it still throws shadows and stands in the water's mirror.
       this.ball.radius = kind.radius * (away < 60 ? 3 : 1.5);
       if (!frustum.intersectsSphere(this.ball)) return;
@@ -213,6 +218,7 @@ export class Fleet {
     this.table.needsUpdate = true;
     this.sparks.end();
     this.exhaust.end();
+    this.wash.end();
     for (const { levels } of this.kinds.values())
       for (const { body, glass, slots } of levels) {
         const n = counts.get(body) ?? 0;

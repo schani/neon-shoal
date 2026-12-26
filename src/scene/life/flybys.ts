@@ -1,5 +1,6 @@
 import { type Engine, G, linear, type Vehicle, type View } from '../../engine';
 import { DECK_Y, levelTop, Rng, type Town } from '../../model';
+import { type Airspace, CLEAR, HALF_WIDTH, Pilot } from './airspace';
 import type { Streets } from './carts';
 import { attitude, Spring, wrap } from './motion';
 import { BURNS, PAINTS } from './traffic';
@@ -11,21 +12,21 @@ const EVERY = [14, 24] as const;
 const LEAP = 8;
 const FRESH = 2;
 
-/** Cars come down into a street this high above it, over its cables, stay this far above roofs, and climb no steeper. */
+/** Cars come down into a street this high above it, over its cables, keep this much more than their distance from roofs, and climb no steeper. */
 const LOW = 13;
-const OVER = 3.5;
+const SPARE = 0.7;
 const STEEP = 0.4;
 /** Metres to either side of the closest point, and between samples. */
 const RUN = 84;
 const STEP = 2;
-/** Half the width a car needs. */
-const WING = 1.4;
 /** Drones keep under the cables. */
 const DRONE = 4.9;
 
 interface Flyer {
   readonly key: number;
   craft: Vehicle;
+  /** Drones find their own way under the cables. */
+  pilot: Pilot | null;
   /** Where it is `s` metres on its way. */
   at: (s: number) => { x: number; y: number; z: number };
   length: number;
@@ -54,6 +55,7 @@ export class Flybys {
   constructor(
     private readonly engine: Engine,
     private readonly town: Town,
+    private readonly sky: Airspace,
   ) {}
 
   get flyers(): readonly { key: number; x: number; y: number; z: number }[] {
@@ -76,7 +78,7 @@ export class Flybys {
     for (const f of [...this.list]) this.fly(f, dt);
   }
 
-  /** Highest thing over a place. */
+  /** Highest room over a place. */
   private top(x: number, z: number): number {
     const c = this.town.grid.cellAt(x, z);
     const t = c < 0 ? -1 : this.town.top(c);
@@ -85,7 +87,7 @@ export class Flybys {
 
   /** Along the street the camera looks into, or across it, whichever leaves it low for longest. */
   private car(looker: { x: number; z: number; dx: number; dz: number }, now: boolean): boolean {
-    const { rng } = this;
+    const { rng, sky } = this;
     const look = Math.atan2(looker.dx, looker.dz);
     let best: { x: number; z: number; yaw: number; tops: number[]; low: number } | null = null;
     for (let k = 0; k < 14; k++) {
@@ -93,19 +95,19 @@ export class Flybys {
       const [side, yaw] = [rng.range(-6, 6), look + rng.range(-0.35, 0.35) + (rng.chance(0.4) ? Math.PI : 0)];
       const [x, z] = [looker.x + looker.dx * away + looker.dz * side, looker.z + looker.dz * away - looker.dx * side];
       const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)];
-      const tops = Array.from({ length: (RUN * 2) / STEP + 1 }, (_, i) => Math.max(...[-WING, WING].map((w) => this.top(x + dx * (i * STEP - RUN) + dz * w, z + dz * (i * STEP - RUN) - dx * w))));
-      const low = tops.filter((t, i) => Math.abs(i * STEP - RUN) < 26 && t < DECK_Y + LOW - OVER).length;
+      const tops = Array.from({ length: (RUN * 2) / STEP + 1 }, (_, i) => sky.over(x + dx * (i * STEP - RUN), z + dz * (i * STEP - RUN), CLEAR + HALF_WIDTH));
+      const low = tops.filter((t, i) => Math.abs(i * STEP - RUN) < 26 && t < DECK_Y + LOW - CLEAR - SPARE).length;
       if (!best || low > best.low) best = { x, z, yaw, tops, low };
     }
     const { x, z, yaw, tops } = best!;
     const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)];
     // Out of the street in time for whatever stands at its end.
-    let ys = tops.map((_, i) => tops.reduce((y, t, j) => Math.max(y, t + OVER - STEEP * STEP * Math.max(0, Math.abs(i - j) - 1)), DECK_Y + LOW));
-    for (let pass = 0; pass < 8; pass++) ys = ys.map((v, i) => Math.max(v, (ys[Math.max(0, i - 1)]! + v * 2 + ys[Math.min(ys.length - 1, i + 1)]!) / 4));
+    const way = Float32Array.from({ length: tops.length * 3 }, (_, i) => [x + dx * (Math.floor(i / 3) * STEP - RUN), DECK_Y + LOW, z + dz * (Math.floor(i / 3) * STEP - RUN)][i % 3]!);
+    sky.clear(way, STEP, CLEAR + HALF_WIDTH, CLEAR + SPARE, STEEP, false);
     const at = (s: number) => {
-      const t = Math.min(ys.length - 1.001, s / STEP);
+      const t = Math.min(tops.length - 1.001, s / STEP);
       const i = Math.floor(t);
-      return { x: x + dx * (s - RUN), y: ys[i]! + (ys[i + 1]! - ys[i]!) * (t - i), z: z + dz * (s - RUN) };
+      return { x: x + dx * (s - RUN), y: way[i * 3 + 1]! + (way[i * 3 + 4]! - way[i * 3 + 1]!) * (t - i), z: z + dz * (s - RUN) };
     };
     const model = rng.pick(['sedan', 'taxi', 'van', 'sedan'] as const);
     const [paint, paint2] = model === 'taxi' ? [0xa8690f, 0x17181a] : rng.pick(PAINTS);
@@ -130,13 +132,13 @@ export class Flybys {
     const craft = this.engine.fleet.add(model, { seed: this.rng.next(), dirt: this.rng.range(0.4, 0.9), ...look });
     if (!craft) return false;
     const [a, b] = [at(s), at(s + 1)];
-    this.list.push({ key: this.keys++, craft, at, length, s, cruise, nimble, yaw: Math.atan2(b.x - a.x, b.z - a.z), pitch: new Spring(), roll: new Spring(), ...a });
+    this.list.push({ key: this.keys++, craft, pilot: model === 'courier' ? null : new Pilot(), at, length, s, cruise, nimble, yaw: Math.atan2(b.x - a.x, b.z - a.z), pitch: new Spring(), roll: new Spring(), ...a });
     craft.presence = s ? 1 : 0;
     return true;
   }
 
   private fly(f: Flyer, dt: number): void {
-    const { craft } = f;
+    const { craft, pilot } = f;
     f.s += f.cruise * dt;
     if (f.s >= f.length) {
       this.engine.fleet.remove(craft);
@@ -145,13 +147,16 @@ export class Flybys {
     }
     craft.presence = Math.max(0, Math.min(1, craft.presence + dt * (f.length - f.s < f.cruise ? -1 : 1)));
     const [here, next] = [f.at(f.s), f.at(Math.min(f.length, f.s + f.cruise * 0.35))];
-    Object.assign(f, { x: here.x, y: here.y, z: here.z });
+    pilot?.steer((t) => f.at(Math.min(f.length, f.s + f.cruise * t)), (p) => this.sky.over(p.x, p.z, CLEAR + HALF_WIDTH) + CLEAR + SPARE / 2, dt);
+    const up = pilot?.up ?? 0;
+    const climb = (here.y + up - f.y) / dt;
+    Object.assign(f, { x: here.x, y: here.y + up, z: here.z });
     const flat = Math.hypot(next.x - here.x, next.z - here.z) || 1;
     const bend = flat > 0.1 ? wrap(Math.atan2(next.x - here.x, next.z - here.z) - f.yaw) : 0;
     f.yaw = wrap(f.yaw + bend * (1 - Math.exp(-dt * 6)));
     const sway = Math.sin(G.time.value * 0.9 + craft.seed * 40);
-    f.pitch.update(Math.atan2(next.y - here.y, flat) * 0.7 - 0.07 * f.nimble, dt, 4, 0.8);
+    f.pitch.update(Math.atan2(climb, f.cruise) * 0.7 - 0.07 * f.nimble, dt, 4, 0.8);
     f.roll.update(Math.max(-0.4, Math.min(0.4, -bend * 1.3 * f.nimble)), dt, 5, 0.8);
-    attitude(craft.matrix, here.x, here.y + sway * 0.06, here.z, f.yaw, f.pitch.value, f.roll.value + sway * 0.015);
+    attitude(craft.matrix, f.x, f.y + sway * 0.06, f.z, f.yaw, f.pitch.value, f.roll.value + sway * 0.015);
   }
 }

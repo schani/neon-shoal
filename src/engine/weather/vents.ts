@@ -5,6 +5,7 @@ import { G } from '../globals';
 import { depthFade } from '../holo/hologram';
 import type { N } from '../nodes';
 import { tile } from '../sky/noise';
+import { blown } from '../vehicles/wash';
 import type { Vent } from './weather';
 
 const F = Fn as N;
@@ -71,6 +72,7 @@ export class Vents {
       const p: N = place.xyz.add(vec3(turn.cos().mul(wander).add(swing.sin().mul(wander).mul(0.3)), rise, turn.sin().mul(wander).add(swing.cos().mul(wander).mul(0.3))).mul(size)).toVar();
       p.xz.addAssign(vec2(bend.sin(), bend.mul(0.7).cos()).mul(is(0).select(age.mul(0.5), float(0))).mul(size));
       p.xz.addAssign(G.wind.mul(pick(a2.mul(thin.mul(1.6).add(0.75)), a2.mul(4.2).add(age.mul(0.6)), 0, age.mul(0.6))));
+      p.addAssign(blown(p).mul(vec3(3.2, 1.2, 3.2)).mul(age));
       const view: N = cameraViewMatrix.mul(vec4(p, 1)).xyz.toVar();
       const far: N = view.z.negate().toVar();
       // An ember is a centimetre across, but never less than a pixel.
