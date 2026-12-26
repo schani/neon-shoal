@@ -48,23 +48,20 @@ export class Figure {
   private readonly presence: N = u(0);
   private readonly fault: N = u(0);
   private readonly shafts: Shafts;
-  private readonly tint: N;
+  private readonly tint: N = u(new Color());
+  private height = 1;
   private film: Film | null = null;
   private bones = new Float32Array(0);
   private cloth = new Float32Array(0);
   private live: { bones: StorageBufferAttribute; cloth: BufferAttribute; folds: BufferAttribute } | null = null;
   private lit = 0;
-  private gone = false;
 
-  constructor(renderer: WebGPURenderer, private readonly fog: Fog, private readonly noise: StorageTexture, private readonly spec: FigureSpec) {
-    this.tint = u(new Color(spec.hue));
+  constructor(renderer: WebGPURenderer, private readonly fog: Fog, private readonly noise: StorageTexture) {
     this.root.name = 'holo:figure';
-    this.root.scale.setScalar(spec.height);
-    this.shafts = new Shafts(noise, spec, this.presence);
-    this.root.visible = this.shafts.root.visible = false;
+    this.shafts = new Shafts(noise, this.tint, this.presence);
+    this.hide();
     film ??= loadFilm(renderer);
     this.built = film.then((f) => {
-      if (this.gone) return;
       this.film = f;
       this.build(f);
     }).catch((e: unknown) => {
@@ -72,6 +69,19 @@ export class Figure {
       console.warn(e);
     });
     this.painted = this.built.then(() => this.film?.painted);
+  }
+
+  /** Be the giant of another place. */
+  take(spec: FigureSpec): this {
+    this.height = spec.height;
+    this.tint.value.set(spec.hue);
+    this.root.scale.setScalar(spec.height);
+    this.shafts.take(spec);
+    return this;
+  }
+
+  hide(): void {
+    this.root.visible = this.shafts.root.visible = false;
   }
 
   /** 0..1, how bright it is by itself; night is reckoned apart. */
@@ -257,7 +267,7 @@ export class Figure {
     this.lit = 0;
     if (!f || !live || !root.visible) return;
     // Seen from afar a giant moves as slowly as its size makes it fall.
-    const pace = Math.sqrt(1.75 / this.spec.height);
+    const pace = Math.sqrt(1.75 / this.height);
     const length = (f.frames - 1) / f.fps / pace;
     const t = time % length;
     const cut = Math.min(1, t / CUT, (length - t) / CUT);
@@ -280,11 +290,5 @@ export class Figure {
     let sum = 0;
     for (let k = 0; k < round; k++) sum += this.cloth[k * 3 + axis]!;
     return sum / round;
-  }
-
-  dispose(): void {
-    this.gone = true;
-    this.root.traverse((o) => o instanceof Mesh && (o.material as MeshBasicNodeMaterial).dispose());
-    this.shafts.dispose();
   }
 }

@@ -14,7 +14,7 @@ Shares of the 14 ms: opaque 4.5, light and air 2.8, transparent 1.7, lens, glare
 
 ## Measuring
 
-- `node tools/budget.mjs` fails when a part of the frame takes more than its share, when triangles, draws, bytes sent or memory held pass their limits, or when anything is compiled as day and night go by. With `--base other/worktree` it also fails when a part got slower. Run it before pushing anything that draws.
+- `node tools/budget.mjs` fails when a part of the frame takes more than its share, when triangles, draws, bytes sent or memory held pass their limits, or when a shader is written or a pipeline compiled after the first picture, whatever the weather, the hour and the player do. With `--base other/worktree` it also fails when a part got slower. Run it before pushing anything that draws.
 - `node tools/bench.mjs` (options in its header) drives fixed cameras and paths, and prints GPU time per pass, CPU time per system, triangles, draws, uploads and pipelines compiled on the way. `--ab "js;;js"` toggles something and compares in the same run.
 - `node tools/sharp.mjs` tells how long after navigation the first street is sharp, and how many megabytes came before the first picture.
 
@@ -48,7 +48,7 @@ From afar most of the opaque pass is geometry: 1 ms for a million triangles, wha
 
 What a smaller town does not make cheaper: fog, upscaling, lens and film (by pixels), lamp shadow maps (by lamps near the camera), the sea and its mirror (by what the camera sees of it), and about 45 passes that three.js has to set up.
 
-Two walks of 60 seconds through all districts at High: none of 7 202 frames over 25 ms, the longest 16.7. As day and night go by nothing is compiled.
+Two walks of 60 seconds through all districts at High: none of 7 202 frames over 25 ms, the longest 16.7. In play nothing is compiled.
 
 CPU: 6.1 to 7.0 ms a frame at High in the bench and 5.8 to 6.3 on the walks, where 4 are the aim, while other programs kept 9 to 11 of the 12 cores busy: too high by an unknown amount. three.js takes 2.6 to 3.1 (1 400 to 2 050 draws in about 45 passes), people 1.7 to 2.0, everything else about 1.5, no part of it more than 0.2. Going on would mean fewer objects in the scene, or people in a worker.
 
@@ -82,6 +82,7 @@ First street, 1440p High, on that busy processor: first picture after 6.9 s and 
 - A dispatch takes as long as its longest thread: a few long rays cost as much as many. Bounced light therefore does four frames' work in one (`gi/radianceVolume.ts`).
 - Shadow maps are redrawn when something still changes. Whoever calls `invalidateShadows` without need pays a millisecond a frame.
 - `compileAsync` cannot prepare shadow maps: every caster is drawn once behind the loading screen (`pipeline/depthPass.ts`).
+- What leaves the scene loses its shaders, and a new material has new ones (2 to 8 ms each). What comes and goes stays in the scene unseen and is lent out (`holo/index.ts`), and what is drawn many times counts in `geometry.instanceCount`: a mesh first drawn with a `count` above one gets a shader of its own.
 - three.js keeps one pipeline per object and material: drawn into targets of two formats in turn, an object needs a material for each, or every change of target compiles.
 
 Which technique lives where: [TECHNIQUES.md](TECHNIQUES.md).
