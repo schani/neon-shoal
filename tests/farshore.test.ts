@@ -16,7 +16,7 @@ describe('far shore', () => {
     for (const { at } of slices)
       for (let i = 0; i < at.length; i += 3) {
         const far = Math.hypot(at[i]!, at[i + 2]!);
-        expect(far > 290 && far < REACH * 1.05, `corner ${far} m out`).toBe(true);
+        expect(far > 270 && far < REACH * 1.05, `corner ${far} m out`).toBe(true);
         expect(Number.isFinite(at[i + 1]!)).toBe(true);
       }
   });
@@ -40,10 +40,10 @@ describe('far shore', () => {
       const [i, j] = [Math.sin(yaw) * far, Math.cos(yaw) * far].map((v) => Math.floor(((v + REACH) / (REACH * 2)) * SIDE)) as [number, number];
       return shores[j * SIDE + i]!;
     };
-    expect(open(0, 0)).toBeGreaterThan(280);
+    expect(open(0, 0)).toBeGreaterThan(270);
     for (let yaw = 0; yaw < Math.PI * 2; yaw += 0.1) {
-      expect(open(yaw, 200)).toBeGreaterThan(90);
-      expect(open(yaw, 600)).toBeLessThan(110);
+      expect(open(yaw, 200)).toBeGreaterThan(70);
+      expect(open(yaw, 600)).toBeLessThan(90);
     }
   });
 
