@@ -35,7 +35,7 @@ const HEAVY = 0.4;
 const CLEAR = 1.4;
 const LENS = 1.1;
 /** The same for whoever comes towards them and past. */
-const PASSING = 0.6;
+const PASSING = 0.85;
 const YIELD = 5;
 /** Hands meet when a couple is no further than this from walking side by side. */
 const REACH = 0.15;
@@ -44,7 +44,7 @@ const FEW = 3;
 const NEAR = 3.6;
 /** Within so many metres of the player people come and go along the way they look, and how much that draws them; so many of them come towards them, so that one sees faces. */
 const MEET = 32;
-const GREET = 2.2;
+const GREET = 1.8;
 const COMING = 0.7;
 /** Streets are less crowded this near to the player. */
 const CALM = 13;
@@ -978,8 +978,8 @@ export class Throng {
         // Enough people there: slower.
         if (ahead > 0.3 && d > NEAR && this.before >= FEW && along > 0.5 * d) want *= 0.5;
         if (this.before >= FEW && along > 0.5 * d && d > NEAR && d < NEAR + 0.7) {
-          push -= (ox / d) * (NEAR + 0.7 - d) * 4;
-          shove -= (oz / d) * (NEAR + 0.7 - d) * 4;
+          push -= (ox / d) * (NEAR + 0.7 - d) * 7;
+          shove -= (oz / d) * (NEAR + 0.7 - d) * 7;
         }
         if (ahead > 0 && Math.abs(beside) < clear + 0.2) aside += (beside > 0 ? -1 : 1) * (1.1 - d / YIELD) * 1.5;
         if (d < clear) {

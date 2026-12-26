@@ -187,7 +187,7 @@ export class Lookalikes {
     const [face, shape, mark, body, coat] = [faces.of[who]!, shapes.of[who]!, marks.of[who]!, bodies.of[who]!, coats.of[who]!];
     let ill = 0;
     if (face) for (let j = faces.after(face); j >= 0 && ill < most; j = faces.after(face, j)) if (near(j, shown(j) ? VIEW[0] : DOUBLE)) ill += DOUBLED;
-    if (mark) for (let j = marks.after(mark); j >= 0 && ill < most; j = marks.after(mark, j)) if (near(j, shown(j) ? VIEW[1] : ALIKE)) ill += 4;
+    if (mark) for (let j = marks.after(mark); j >= 0 && ill < most; j = marks.after(mark, j)) if (near(j, shown(j) ? VIEW[1] : ALIKE)) ill += 6;
     if (coat) for (let j = coats.after(coat); j >= 0 && ill < most; j = coats.after(coat, j)) if (near(j, TOGETHER)) ill += 2;
     let alike = 1 - PAIR;
     if (shape)
