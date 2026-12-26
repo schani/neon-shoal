@@ -151,10 +151,13 @@ export class Shore {
   near(x: number, z: number, reach: number): boolean {
     const mask = this.mask.image.data as Uint8Array;
     const open = (x: number, z: number) => {
-      const [i, j] = [Math.floor(x / TEXEL + SIZE / 2), Math.floor(z / TEXEL + SIZE / 2)];
+      const i = Math.floor(x / TEXEL + SIZE / 2);
+      const j = Math.floor(z / TEXEL + SIZE / 2);
       return i < 0 || j < 0 || i >= SIZE || j >= SIZE || mask[j * SIZE + i]! < 128;
     };
-    return open(x, z) || ROUND.some(([c, s]) => open(x + c * reach, z + s * reach));
+    if (open(x, z)) return true;
+    for (const r of ROUND) if (open(x + r[0] * reach, z + r[1] * reach)) return true;
+    return false;
   }
 
   private solve(): void {

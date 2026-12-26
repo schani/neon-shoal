@@ -9,11 +9,12 @@
   const PASSES = 256;
   const labels = new WeakMap();
   const memory = { buffers: 0, textures: 0, largest: new Map() };
-  const totals = { pipelines: 0, uploaded: 0 };
+  const totals = { pipelines: 0, uploaded: 0, writes: 0 };
   /** Bytes uploaded so far by what they went to. */
   const uploads = new Map();
   const upload = (to, bytes) => {
     totals.uploaded += bytes;
+    totals.writes++;
     const name = to.label || `${(to.size / 1024) | 0} KB buffer`;
     uploads.set(name, (uploads.get(name) ?? 0) + bytes);
   };
@@ -239,7 +240,7 @@
       resolve.destroy();
     }
     frame = null;
-    const out = { cpu, gpu: 0, uploaded: totals.uploaded - before.uploaded, pipelines: compiled.slice(before.pipelines), passes: [] };
+    const out = { cpu, gpu: 0, uploaded: totals.uploaded - before.uploaded, writes: totals.writes - before.writes, pipelines: compiled.slice(before.pipelines), passes: [] };
     for (const p of passes) out.passes.push(await settle(p));
     if (read) {
       const t = new BigInt64Array(read.getMappedRange());

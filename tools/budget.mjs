@@ -30,7 +30,7 @@ const SMALL = 0.5;
 const WORSE = 1.12;
 const NOISE = 0.2;
 /** What does not depend on the machine: per frame in any view, and all graphics memory. */
-const LIMITS = { triangles: 5e6, draws: 3600, 'KB sent': 600, 'MB held': { high: 1950, performance: 1100 }[o.quality] };
+const LIMITS = { triangles: 5e6, draws: 3600, 'KB sent': 600, writes: 330, 'MB garbage': 3.5, 'MB held': { high: 1950, performance: 1100 }[o.quality] };
 
 /** Frames for a day and night of every weather. */
 const DAYS = 1200;
@@ -54,7 +54,7 @@ async function measure(root, play = false) {
       parts[k] += p.ms;
       if (k === 'everything else') rest[short(p.name)] = p.ms;
     }
-    views[v] = { parts, rest, triangles: r.triangles, draws: r.draws, 'KB sent': r.uploaded / 1024 };
+    views[v] = { parts, rest, triangles: r.triangles, draws: r.draws, 'KB sent': r.uploaded / 1024, writes: r.writes, 'MB garbage': (await run('heap', 60)) / 1e6 };
   }
   const { textures, buffers } = await run('memory');
   const late = play ? await run('play', DAYS) : null;
@@ -88,10 +88,10 @@ try {
       const most = rest.toSorted((a, b) => b[1] - a[1]).slice(0, 10);
       if (most.length) console.log(`    ${which}: ${most.map(([k, ms]) => `${k} ${ms.toFixed(2)}`).join(', ')}`);
     }
-    for (const k of ['triangles', 'draws', 'KB sent']) {
+    for (const k of ['triangles', 'draws', 'KB sent', 'writes', 'MB garbage']) {
       const n = middle(rounds.own.map((r) => r.views[v][k]));
-      if (n > LIMITS[k]) faults.push(`${v}: ${Math.round(n)} ${k}, the limit is ${LIMITS[k]}`);
-      console.log(`  ${k.padEnd(16)} ${Math.round(n).toLocaleString('en')}`);
+      if (n > LIMITS[k]) faults.push(`${v}: ${+n.toPrecision(3)} ${k}, the limit is ${LIMITS[k]}`);
+      console.log(`  ${k.padEnd(16)} ${(+n.toPrecision(3)).toLocaleString('en')}`);
     }
   }
   const held = middle(rounds.own.map((r) => r['MB held']));

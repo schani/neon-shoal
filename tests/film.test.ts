@@ -13,6 +13,9 @@ describe('film', () => {
     [0, 1, 2].forEach((f) => at(f).forEach((v, i) => expect(v).toBeCloseTo((reel[f * 4 + i]! / 32767) * (i === 3 ? 2 : 1), 5)));
     expect(at(-3)).toEqual(at(0));
     expect(at(9)).toEqual(at(2));
+    const first = new Float32Array(1);
+    moment(first, reel, 0.5, [1, 1, 1, 2], 4);
+    expect(first[0]).toBe(at(0.5)[0]);
   });
 
   it('turns the normals of a tube outwards', () => {

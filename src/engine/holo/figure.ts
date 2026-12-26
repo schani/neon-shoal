@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, FrontSide, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type Side, StorageBufferAttribute, type StorageTexture, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, FrontSide, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type Side, Sphere, StorageBufferAttribute, type StorageTexture, Vector3, type WebGPURenderer } from 'three/webgpu';
 import { attribute, cameraPosition, float, Fn, instanceIndex, mix, modelWorldMatrix, normalLocal, positionLocal, positionWorld, smoothstep, storage, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
@@ -23,6 +23,8 @@ const SLABS = 64;
 const LINES = 90;
 /** Half of one over the pixels in which the outline fades. */
 const OUTLINE = 0.25;
+/** Wherever the performer goes, body and dress stay in here, as shares of the height. */
+const BOUNDS = new Sphere(new Vector3(0, 0.6, 0), 1.6);
 
 let film: Promise<Film> | null = null;
 
@@ -53,8 +55,13 @@ export class Figure {
   private film: Film | null = null;
   private bones = new Float32Array(0);
   private cloth = new Float32Array(0);
+  /** The first ring of the dress, round the waist. */
+  private waist = new Float32Array(0);
   private live: { bones: StorageBufferAttribute; cloth: BufferAttribute; folds: BufferAttribute } | null = null;
   private lit = 0;
+  /** Frame of the film, and the one that body and dress are at. */
+  private frame = 0;
+  private posed = -1;
 
   constructor(renderer: WebGPURenderer, private readonly fog: Fog, private readonly noise: StorageTexture) {
     this.root.name = 'holo:figure';
@@ -97,13 +104,15 @@ export class Figure {
   private build(f: Film): void {
     this.bones = new Float32Array(f.bones * 12);
     this.cloth = new Float32Array(f.round * f.rows * 3);
+    this.waist = new Float32Array(f.round * 3);
     const cloth = new BufferAttribute(this.cloth, 3);
     const folds = new BufferAttribute(new Float32Array(this.cloth.length), 3);
     this.live = { bones: new StorageBufferAttribute(this.bones, 4), cloth, folds };
     const body = this.body(f, this.live.bones);
     const dress = this.dress(f, cloth, folds);
     for (const m of [...body, ...dress]) {
-      m.frustumCulled = false;
+      m.geometry.boundingSphere = BOUNDS;
+      m.onBeforeRender = () => this.pose(f);
       m.layers.enable(LAYER_REFLECT);
       this.root.add(m);
     }
@@ -275,21 +284,32 @@ export class Figure {
     this.lit = presence * cut * cut * (3 - 2 * cut);
     this.presence.value = this.lit * G.night.value;
     this.fault.value = Math.max(time % FAULT.every < FAULT.lasts ? 1 : 0, 1 - cut);
-    const { turn, travel, cloth } = f.far;
-    moment(this.bones, f.pose, t * pace * f.fps, [turn, turn, turn, travel]);
-    moment(this.cloth, f.cloth, t * pace * f.fps, [cloth, cloth, cloth, cloth]);
-    tubeNormals(live.folds.array as Float32Array, this.cloth, f.round, f.rows);
-    live.bones.needsUpdate = live.cloth.needsUpdate = live.folds.needsUpdate = true;
-    const [x, y, z] = [0, 1, 2].map((axis) => this.waist(axis, f.round)) as [number, number, number];
+    this.frame = t * pace * f.fps;
+    const { cloth } = f.far;
+    moment(this.waist, f.cloth, this.frame, [cloth, cloth, cloth, cloth], this.cloth.length);
+    const [x, y, z] = [0, 1, 2].map((axis) => this.middle(axis, f.round)) as [number, number, number];
     root.updateMatrixWorld();
     root.localToWorld(this.chest.set(x, y * 1.32, z));
     root.localToWorld(this.hem.set(x, y * 0.35, z));
     this.shafts.aim(this.chest, this.hem);
   }
 
-  private waist(axis: number, round: number): number {
+  /** Of the waist. */
+  private middle(axis: number, round: number): number {
     let sum = 0;
-    for (let k = 0; k < round; k++) sum += this.cloth[k * 3 + axis]!;
+    for (let k = 0; k < round; k++) sum += this.waist[k * 3 + axis]!;
     return sum / round;
+  }
+
+  /** Bring body and dress to this frame, once somebody sees them. */
+  private pose(f: Film): void {
+    const { live, frame } = this;
+    if (!live || this.posed === frame) return;
+    this.posed = frame;
+    const { turn, travel, cloth } = f.far;
+    moment(this.bones, f.pose, frame, [turn, turn, turn, travel]);
+    moment(this.cloth, f.cloth, frame, [cloth, cloth, cloth, cloth]);
+    tubeNormals(live.folds.array as Float32Array, this.cloth, f.round, f.rows);
+    live.bones.needsUpdate = live.cloth.needsUpdate = live.folds.needsUpdate = true;
   }
 }

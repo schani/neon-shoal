@@ -1,4 +1,4 @@
-import { AdditiveBlending, BackSide, CylinderGeometry, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry, type StorageTexture, Vector2, Vector3, Vector4 } from 'three/webgpu';
+import { AdditiveBlending, BackSide, CylinderGeometry, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Sphere, type StorageTexture, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { attribute, cameraPosition, cameraViewMatrix, float, Fn, instanceIndex, Loop, positionLocal, positionView, positionWorld, screenCoordinate, select, smoothstep, uniformArray, uv, varying, vec2, vec3 } from 'three/tsl';
 import { G } from '../globals';
 import { type N, u } from '../nodes';
@@ -23,12 +23,13 @@ export class Shafts {
   /** Metres that the rain covers. */
   private readonly size: N = u(new Vector2());
   private readonly thrown: Mesh<InstancedBufferGeometry>;
+  private readonly bounds = new Sphere();
   private height = 1;
 
   constructor(private readonly noise: StorageTexture, private readonly tint: N, private readonly presence: N) {
     this.root.name = 'holo:shafts';
     this.root.add((this.thrown = this.cones()), this.shower());
-    for (const m of this.root.children) m.frustumCulled = false;
+    for (const m of this.root.children) (m as Mesh).geometry.boundingSphere = this.bounds;
   }
 
   take({ height, lenses }: FigureSpec): void {
@@ -139,5 +140,8 @@ export class Shafts {
       const p = i % 2 ? skirt : chest;
       a.set(p.x, p.y, p.z, this.height * (i % 2 ? 0.15 : 0.12));
     });
+    const { bounds, height, thrown } = this;
+    bounds.center.copy(this.middle.value);
+    bounds.radius = this.lenses.slice(0, thrown.geometry.instanceCount).reduce((r, l) => Math.max(r, l.distanceTo(bounds.center)), 0) + height;
   }
 }

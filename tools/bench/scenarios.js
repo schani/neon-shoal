@@ -214,6 +214,7 @@
       cpu: spread(frames.map((f) => f.cpu)),
       systems: systems(frames),
       uploaded: at(frames.map((f) => f.uploaded), 0.5),
+      writes: at(frames.map((f) => f.writes), 0.5),
       pipelines: frames.flatMap((f) => f.pipelines),
       passes,
     };

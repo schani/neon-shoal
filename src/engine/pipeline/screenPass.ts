@@ -12,13 +12,19 @@ export function colorTarget(name: string, { nearest = false }: { nearest?: boole
   return t;
 }
 
-/** Do `work` with everything in sight, also what is hidden now and may appear at any time. */
+/** Do `work` with everything in sight, also what is hidden now or elsewhere and may appear at any time. */
 export function revealed<T>(scene: Scene, work: () => T): T {
   const hidden: Object3D[] = [];
-  scene.traverse((o) => void (o.visible || hidden.push(o)));
+  const elsewhere: Object3D[] = [];
+  scene.traverse((o) => {
+    if (!o.visible) hidden.push(o);
+    if (o.frustumCulled) elsewhere.push(o);
+  });
   for (const o of hidden) o.visible = true;
+  for (const o of elsewhere) o.frustumCulled = false;
   const done = work();
   for (const o of hidden) o.visible = false;
+  for (const o of elsewhere) o.frustumCulled = true;
   return done;
 }
 

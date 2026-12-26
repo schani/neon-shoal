@@ -89,14 +89,15 @@ export class Streaks {
   private draw(l: Light): void {
     const { x, y, z } = this.camera.position;
     const id = this.lights.id(l);
-    const far = Math.hypot(x - l.x, z - l.z);
+    const far = Math.sqrt((x - l.x) ** 2 + (z - l.z) ** 2);
     const low = Math.max(0.02, y / Math.max(far, 0.1));
-    const [dx, dz] = [(x - l.x) / Math.max(far, 0.1), (z - l.z) / Math.max(far, 0.1)];
+    const dx = (x - l.x) / Math.max(far, 0.1);
+    const dz = (z - l.z) / Math.max(far, 0.1);
     // Waves lean this far and throw a ray off by twice that.
     const lean = 0.24 + SKY.swell.value * 0.3;
     const all = strength(l);
     const to = Math.min((STREAK_REACH * l.y) / low, far, STREAK_LONGEST);
-    const level = y / Math.hypot(far, y);
+    const level = y / Math.sqrt(far * far + y * y);
     for (let s = Math.min(to, l.y / Math.tan(Math.min(1.4, Math.atan(low) + lean * 2))); ; s += STREAK_CELL / 2) {
       const along = Math.min(s, to);
       const half = (l.y + along * level) * lean * 1.5;
@@ -119,7 +120,8 @@ export class Streaks {
 
   /** Of too many lamps in a cell the brightest stay. */
   private enter(id: number, power: number, x: number, z: number): void {
-    const [i, j] = [Math.floor((x + STREAK_SPAN / 2) / STREAK_CELL), Math.floor((z + STREAK_SPAN / 2) / STREAK_CELL)];
+    const i = Math.floor((x + STREAK_SPAN / 2) / STREAK_CELL);
+    const j = Math.floor((z + STREAK_SPAN / 2) / STREAK_CELL);
     if (i < 0 || j < 0 || i >= STREAK_CELLS || j >= STREAK_CELLS) return;
     const { slots, power: powers, spilt } = this;
     const c = j * STREAK_CELLS + i;

@@ -304,7 +304,7 @@ export class WishBook {
       if (o === asking || o.home < 0 || (need.kind === 'person' && o.who.id !== need.who)) continue;
       const h = Math.floor(o.home / LEVELS) * 2;
       for (let c = 0; c < cellCount; c++) {
-        const d = Math.hypot(centers[c * 2]! - centers[h]!, centers[c * 2 + 1]! - centers[h + 1]!);
+        const d = Math.sqrt((centers[c * 2]! - centers[h]!) ** 2 + (centers[c * 2 + 1]! - centers[h + 1]!) ** 2);
         if (need.kind === 'person') out[c] = d;
         else if (d <= need.within) out[c]!++;
       }
@@ -345,7 +345,7 @@ export class WishBook {
       out = new Float32Array(cellCount).fill(Infinity);
       for (const f of this.formations) {
         if (f.kind !== kind) continue;
-        for (let c = 0; c < cellCount; c++) out[c] = Math.min(out[c]!, Math.max(0, Math.hypot(centers[c * 2]! - f.x, centers[c * 2 + 1]! - f.z) - f.radius));
+        for (let c = 0; c < cellCount; c++) out[c] = Math.min(out[c]!, Math.max(0, Math.sqrt((centers[c * 2]! - f.x) ** 2 + (centers[c * 2 + 1]! - f.z) ** 2) - f.radius));
       }
       this.distances.set(kind, out);
     }

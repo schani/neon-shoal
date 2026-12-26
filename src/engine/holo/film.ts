@@ -51,9 +51,8 @@ export async function loadFilm(renderer: WebGPURenderer): Promise<Film> {
   return { ...facts, body, skin, painted, pose: part('pose', Int16Array), cloth: part('cloth', Int16Array) };
 }
 
-/** One moment between two frames of `reel`, on a smooth curve through their neighbours. `scale` repeats every four numbers. */
-export function moment(out: Float32Array, reel: Int16Array, frame: number, scale: readonly [number, number, number, number]): void {
-  const n = out.length;
+/** One moment between two frames of `reel`, on a smooth curve through their neighbours. `scale` repeats every four numbers. `n`: numbers in a frame, of which `out` may take the first. */
+export function moment(out: Float32Array, reel: Int16Array, frame: number, scale: readonly [number, number, number, number], n = out.length): void {
   const last = reel.length / n - 1;
   const at = Math.min(last, Math.max(0, frame));
   const f = Math.min(last - 1, Math.floor(at));
@@ -61,7 +60,7 @@ export function moment(out: Float32Array, reel: Int16Array, frame: number, scale
   const [a, b, c, d] = [Math.max(0, f - 1) * n, f * n, (f + 1) * n, Math.min(last, f + 2) * n];
   const [s2, s3] = [s * s, s * s * s];
   const [wa, wb, wc, wd] = [(2 * s2 - s - s3) / 65534, (2 - 5 * s2 + 3 * s3) / 65534, (s + 4 * s2 - 3 * s3) / 65534, (s3 - s2) / 65534];
-  for (let i = 0; i < n; i++) out[i] = (reel[a + i]! * wa + reel[b + i]! * wb + reel[c + i]! * wc + reel[d + i]! * wd) * scale[i & 3]!;
+  for (let i = 0; i < out.length; i++) out[i] = (reel[a + i]! * wa + reel[b + i]! * wb + reel[c + i]! * wc + reel[d + i]! * wd) * scale[i & 3]!;
 }
 
 /** Normals of a tube of `rows` rings with `round` points each. */
