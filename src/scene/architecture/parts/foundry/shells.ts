@@ -96,8 +96,8 @@ export const grid: Make = {
     const moved = parts.filter((q) => q.part);
     const post = 0.2 + 0.16 * shop.b.rnd(336);
     const concrete = () => w.surface(Mat.stainedConcrete, 0x86837a, { wear: 0.75 });
-    // Parapets of brick or of concrete, behind the frame.
-    const infill = () => (shop.b.rnd(337) < 0.55 ? w.surface(Mat.brick, k.brick, { wear: 0.7 }) : concrete());
+    // Parapets of brick or of concrete, behind the frame; at the street it is the other of the two.
+    const infill = () => ((shop.b.rnd(337) < 0.55) !== f.street ? w.surface(Mat.brick, k.brick, { wear: 0.7 }) : concrete());
     infill();
     pierced(w, { x0: 0, y0: 0, x1: p.w, y1: h }, [...flush, ...moved]);
     for (const o of flush) jambs(w, o, 0, -0.18, o.o?.on);
