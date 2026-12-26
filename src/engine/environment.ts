@@ -44,6 +44,9 @@ const DAY_AIR = 2;
 /** Haze that gathers between the blocks at dawn and dusk, extinction per metre. */
 const DUSK_MIST = 0.08;
 
+/** Air that heavy rain fills, extinction per metre. */
+const RAIN_VEIL = 0.002;
+
 /** How far the sun hurries round before it sets, radians: dusk is seen against it. */
 const SETTING = 1.5;
 
@@ -178,7 +181,7 @@ export class Environment {
     // What gives a street its depth, by day more of it, is a veil over a city seen from above. Dust may hide it.
     G.fogDensity.value = m.fog * G.lens.value * MathUtils.lerp(MathUtils.lerp(MathUtils.lerp(0.35, 1, night) * 0.4, MathUtils.lerp(DAY_AIR, 1, night), G.street.value), 1, thick);
     const clean = (1 - m.haze) ** 3;
-    SKY.aerial.value = 0.003 * (1 - night * night) * clean;
+    SKY.aerial.value = 0.003 * (1 - night * night) * clean + RAIN_VEIL * m.rain ** 2;
     SKY.murk.value = MathUtils.lerp(0.008 * clean, 0.026 * (1 - thick), night * night) + DUSK_MIST * clean * bump(night, 0.3, 0.45) * (1 - bump(night, 0.6, 0.8));
     dust.copy(DUST_DUSK).lerp(DUST_NIGHT, Math.max(G.street.value, MathUtils.smoothstep(night, 0.7, 0.95))).lerp(DUST_DAY, 1 - night).multiplyScalar(mean);
     horizon.lerp(dust, thick * 0.85);
