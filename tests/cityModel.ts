@@ -1,6 +1,7 @@
 import type { Drawing, Engine, Light, PropRef } from '../src/engine';
 import { type Edit, findFormations, LEVELS, Town } from '../src/model';
 import { Architecture, MANY } from '../src/scene/architecture/architecture';
+import type { Drafter } from '../src/scene/architecture/drafter';
 import { FormationView } from '../src/scene/formations/formationView';
 
 type Chunks = Drawing['chunks'];
@@ -15,7 +16,10 @@ export class City {
   readonly drawn = new Set<number>();
   private reservedKey = '';
 
-  constructor(readonly town: Town) {
+  constructor(
+    readonly town: Town,
+    drafter?: Drafter,
+  ) {
     const engine = {
       geometry: {
         set: (id: number, chunks: Chunks | null) => {
@@ -28,7 +32,7 @@ export class City {
       lights: { set: (group: string, lights: readonly Light[]) => void this.lights.set(group, lights) },
       invalidateShadows: () => {},
     } as unknown as Engine;
-    this.architecture = new Architecture(engine, town);
+    this.architecture = new Architecture(engine, town, drafter);
   }
 
   private reserve(): ReadonlySet<number> {

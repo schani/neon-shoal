@@ -288,14 +288,15 @@ export class CityGeometry {
     this.unitTable.write(row * 32, new Float32Array([...centre, radius, ...errors]));
   }
 
-  /** Ask a worker for coarser levels. The chunks go with the request. */
+  /** Ask a worker for coarser levels. The chunks go with the request, or copies of them where they share a buffer. */
   private refine(id: number, hash: number, centre: Point, chunks: Chunks): void {
     const solids: LodRequest['solids'] = {};
     const buffers: ArrayBufferLike[] = [];
     for (const s of SOLID) {
       const c = chunks[s];
       if (!c) continue;
-      const { vertices, position, normal, tint, data, index } = c;
+      const { vertices } = c;
+      const [position, normal, tint, data, index] = [own(c.position), own(c.normal), own(c.tint), own(c.data), own(c.index)];
       solids[s] = { vertices, position, normal, tint, data, index };
       buffers.push(position.buffer, normal.buffer, tint.buffer, data.buffer, index.buffer);
     }
@@ -414,6 +415,7 @@ export class CityGeometry {
 const STRIDES = LAYOUT.map(([, type, items]) => type.BYTES_PER_ELEMENT * items);
 const NONE = new Uint32Array(0);
 const sum = (list: readonly number[]): number => list.reduce((a, b) => a + b, 0);
+const own = <T extends Float32Array | Uint32Array>(a: T): T => (a.byteLength < a.buffer.byteLength ? (a.slice() as T) : a);
 const isSolid = (s: Stream): boolean => (SOLID as readonly Stream[]).includes(s);
 const claim = (heap: Heap, size: number): Range => ({ start: heap.claim(size), size });
 

@@ -15,28 +15,48 @@ interface Shown<T> extends Place {
   what: T;
 }
 
-interface Spot<T> extends Place {
+interface Spot extends Place {
   /** Walls with the same number show the same. */
   site: number;
-  /** How well something would do here, about 0..1; undefined for never. */
-  suits(what: T): number | undefined;
+  field?: NeonField;
+}
+
+/** All there is to know of what hangs where. */
+export interface Hung<T> {
+  /** By room and edge. */
+  spots: Map<number, Spot>;
+  /** By site. */
+  shown: ReadonlyMap<number, T>;
+  others: readonly Shown<T>[];
 }
 
 /** What hangs where, of things that must not meet their like. Settled for the whole town at once, so that it does not matter which house was drawn first. */
 export class Uniques<T> {
-  /** By room and edge. */
-  private readonly spots = new Map<number, Spot<T>>();
-  /** By site. */
-  private shown: ReadonlyMap<number, T> = new Map();
-  private others: readonly Shown<T>[] = [];
+  private spots: Hung<T>['spots'] = new Map();
+  private shown: Hung<T>['shown'] = new Map();
+  private others: Hung<T>['others'] = [];
   private open = false;
 
-  /** Nothing is seen twice within `apart` metres. `spare`: better the like as far off as can be than an empty spot. */
+  /**
+   * Nothing is seen twice within `apart` metres. `spare`: better the like as far off as can be than an empty spot.
+   * `suits`: how well something would do in a spot, about 0..1; undefined for never.
+   */
   constructor(
     private readonly all: readonly T[],
+    private readonly suits: (what: T, spot: Spot) => number | undefined,
     private readonly apart = 100,
     private readonly spare = false,
   ) {}
+
+  get hung(): Hung<T> {
+    const { spots, shown, others } = this;
+    return { spots, shown, others };
+  }
+
+  /** As settled elsewhere. */
+  adopt({ spots, shown, others }: Hung<T>): void {
+    [this.spots, this.shown, this.others, this.open] = [spots, shown, others, false];
+  }
 
   /** What others show, and keep. */
   heed(others: readonly Shown<T>[]): void {
@@ -52,7 +72,7 @@ export class Uniques<T> {
   }
 
   /** What to show in a spot; nothing until all are settled. */
-  ask(room: number, edge: number, spot: Spot<T>): T | undefined {
+  ask(room: number, edge: number, spot: Spot): T | undefined {
     this.spots.set(room * 4 + edge, spot);
     this.open = true;
     return this.shown.get(spot.site);
@@ -86,7 +106,7 @@ export class Uniques<T> {
       let most = -Infinity;
       this.all.forEach((what, i) => {
         const away = near.get(what);
-        const fit = away !== undefined && !this.spare ? undefined : s.suits(what);
+        const fit = away !== undefined && !this.spare ? undefined : this.suits(what, s);
         if (fit === undefined) return;
         const score = fit + 0.3 * hash(s.site, i) - (away === undefined ? 0 : 20 * (1 - away / this.apart) + 9);
         if (score > most) [best, most] = [what, score];
@@ -121,7 +141,8 @@ export function fitted(name: NeonName, { wide, high }: Pick<NeonField, 'wide' | 
 
 export const NEONS: readonly NeonName[] = [...NEON_FIGURES, ...NEON_WORDS, ...NEON_NAMES];
 /** Rather figures than words, and no name but that of the house. */
-export function neonSuits(field: NeonField, name: NeonName): number | undefined {
+export function neonSuits(name: NeonName, { field }: { field?: NeonField }): number | undefined {
+  if (!field) return undefined;
   if (NEON_NAMES.includes(name) && name.toUpperCase() !== field.house) return undefined;
   const { wide, high } = fitted(name, field);
   return Math.sqrt((wide * high) / (field.wide * field.high)) + (NEON_FIGURES.includes(name) ? 0.25 : 0);

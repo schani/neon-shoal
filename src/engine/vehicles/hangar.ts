@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, Instan
 import { lend } from '../lend';
 import { gpuDevice } from '../materials/bake';
 import { GrowBuffer } from '../scene-gpu/growBuffer';
+import { Heap } from '../scene-gpu/heap';
 import type { Block, Run } from './assets';
 
 /** Numbers of one draw: indices, instances, first index, first vertex, first instance. */
@@ -39,6 +40,15 @@ export class Line {
   }
 }
 
+/** A level of a model, and where it is. */
+export interface Parked {
+  runs: Block['runs'];
+  corner: number;
+  corners: number;
+  first: number;
+  count: number;
+}
+
 /** The triangles of all models in one set of buffers, so that a few objects draw every vehicle there is. */
 export class Hangar {
   private readonly vertices: readonly [place: GrowBuffer, look: GrowBuffer];
@@ -47,8 +57,8 @@ export class Hangar {
   private readonly index: BufferAttribute;
   private readonly who: InstancedBufferAttribute;
   private readonly draws: IndirectStorageBufferAttribute;
-  private corners = 0;
-  private count = 0;
+  private readonly corners = new Heap();
+  private readonly count = new Heap();
   private lines = 0;
   private listed = 0;
 
@@ -89,23 +99,30 @@ export class Hangar {
     return new Line(mesh, this.draws, this.lines++ * this.room, this.room);
   }
 
-  /** Takes in the levels of a model. Returns where the runs of each are now. */
-  park(blocks: readonly Block[]): Block['runs'][] {
+  /** Takes in the levels of a model. */
+  park(blocks: readonly Block[]): Parked[] {
     const { vertices, indices } = this;
-    const sum = (of: (b: Block) => number): number => blocks.reduce((n, b) => n + of(b), 0);
-    for (const v of vertices) v.reserve((this.corners + sum((b) => b.place.length / 2)) * 8);
-    indices.reserve((this.count + sum((b) => b.index.length)) * 2);
-    const moved = blocks.map(({ place, look, index, runs }) => {
-      const { corners, count } = this;
-      [place, look].forEach((data, i) => vertices[i]!.write(corners * 8, data));
-      indices.write(count * 2, index);
-      this.corners += place.length / 2;
-      this.count += index.length;
-      const move = (list: readonly Run[]): Run[] => list.map(([first, n, corner]) => [first + count, n, corner + corners]);
-      return { firm: move(runs.firm), holed: move(runs.holed), glass: move(runs.glass) };
+    const parked = blocks.map(({ place, index, runs }): Parked => {
+      const [corners, count] = [place.length / 2, index.length];
+      const [corner, first] = [this.corners.claim(corners), this.count.claim(count)];
+      const move = (list: readonly Run[]): Run[] => list.map(([i, n, c]) => [i + first, n, c + corner]);
+      return { runs: { firm: move(runs.firm), holed: move(runs.holed), glass: move(runs.glass) }, corner, corners, first, count };
+    });
+    for (const v of vertices) v.reserve(this.corners.high * 8);
+    indices.reserve(this.count.high * 2);
+    blocks.forEach(({ place, look, index }, i) => {
+      const { corner, first } = parked[i]!;
+      [place, look].forEach((data, k) => vertices[k]!.write(corner * 8, data));
+      indices.write(first * 2, index);
     });
     for (const b of [...vertices, indices]) b.flush();
-    return moved;
+    return parked;
+  }
+
+  /** Makes room for others. */
+  leave({ corner, corners, first, count }: Parked): void {
+    this.corners.release(corner, corners);
+    this.count.release(first, count);
   }
 
   begin(): void {

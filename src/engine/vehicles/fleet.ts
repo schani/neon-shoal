@@ -12,10 +12,10 @@ import type { N } from '../nodes';
 import { PictureQueue } from '../textures/pictureQueue';
 import type { Sight } from '../textures/sight';
 import { TextureArray } from '../textures/textureArray';
-import { ART, type Block, GRIME, type Lamp, LATE, type Model, modelFile, type ModelInfo, MODELS, type Parts, type Run } from './assets';
+import { ART, GRIME, type Lamp, LATE, type Model, modelFile, type ModelInfo, MODELS, type Parts, type Run } from './assets';
 import { Exhaust, SHIMMER } from './exhaust';
 import { dirtOf } from './grime';
-import { Hangar, type Line } from './hangar';
+import { Hangar, type Line, type Parked } from './hangar';
 import { beaconAt, paired, place, seenFrom, strobesAt, throwLight } from './lamps';
 import { bodyMaterial, glassMaterial, Row, ROWS } from './material';
 import { COAT_SCANS } from './shade.wgsl';
@@ -58,14 +58,19 @@ interface Kind {
   /** Pairs merged, and each by itself for whoever stands in front of them. */
   throws: readonly { lamp: Lamp; count: number }[];
   each: readonly { lamp: Lamp; count: number }[];
-  /** Finest first; the fine ones arrive later. */
+  /** Finest first. */
   levels: Level[];
+  /** Metres that the finest level is off without the fine ones, which are here only while somebody is close. */
+  coarse: number;
+  fine: 'gone' | 'here' | 'lost';
+  /** How many times too coarse the others look where it is closest, and when that last mattered, ms. */
+  need: number;
+  used: number;
 }
 
 /** Where a level's triangles are, and who is drawn with them: those in the picture, whole or dissolving, those in the sea's mirror, and those who throw a shadow. */
-interface Level {
+interface Level extends Parked {
   off: number;
-  runs: Block['runs'];
   whole: number[];
   fading: number[];
   mirrored: number[];
@@ -80,6 +85,11 @@ const RUNS = 6;
 const AFLOAT: ReadonlySet<Model> = new Set(['sampan', 'tourSampan', 'freightSampan', 'kitchenSampan', 'tug', 'waterTaxi', 'ferry', 'barge']);
 /** Pixels of screen height a level's largest error may cover. */
 const TOLERANCE = 0.6;
+/** Fine levels are fetched when the others look so many times too coarse. They stay as long as there are no more bytes of them than this, */
+const SOON = 0.6;
+const ROOM = 20e6;
+/** And milliseconds after that mattered last. */
+const REST = 3000;
 /** How much further off is good enough for shadows and for the sea's mirror. */
 const ECHO = 4;
 /** Metres within which a pair of lamps is two lights. */
@@ -107,6 +117,10 @@ export class Fleet {
   private readonly exhaust: Exhaust;
   private readonly wash = new Wash();
   private readonly later: N = uniform(0);
+  /** Unpacks models, one after the other. */
+  private readonly worker = new Worker(new URL('./unpack.worker.ts', import.meta.url), { type: 'module' });
+  private unpacking: Promise<unknown> = Promise.resolve();
+  private refining = false;
 
   constructor(
     scene: Scene,
@@ -239,6 +253,7 @@ export class Fleet {
       if (away > 12) for (const l of kind.info.lamps) if (seenFrom(v, l, [eye.x, eye.y, eye.z], time, seen)) this.sparks.add(seen, l.r, way);
       if (away * angle < SHIMMER) for (const l of kind.info.lamps) if (l.kind === 'lift' || l.kind === 'jet') this.exhaust.add(place(v.matrix, l.at, 1), place(v.matrix, l.dir, 0), l.r, v.thrust * v.presence, v.glow, way);
       const level = (most: number) => kind.levels.findLast((l) => l.off < most) ?? kind.levels[0]!;
+      if (visible) kind.need = Math.max(kind.need, kind.coarse / (away * fine));
       if (visible) level(away * fine)[v.presence < 0.998 ? 'fading' : 'whole'].push(slot);
       const echo = level(away * fine * ECHO);
       echo.mirrored.push(slot);
@@ -267,28 +282,75 @@ export class Fleet {
       }
     for (const line of Object.values(lines)) line.end();
     hangar.end();
+    this.refine();
   }
 
   private async load(art: TextureArray): Promise<void> {
     [ART, GRIME].forEach((page, i) => void art.load(i, page).catch((e: unknown) => console.warn(e)));
-    const worker = new Worker(new URL('./unpack.worker.ts', import.meta.url), { type: 'module' });
-    const unpacked = (url: string): Promise<Parts> =>
-      new Promise((done, fail) => {
-        worker.onmessage = ({ data }: MessageEvent<ModelAnswer>) => ('error' in data ? fail(new Error(data.error)) : done(data));
-        worker.postMessage(new URL(url, location.href).href);
-      });
-    const [soon, late] = [false, true].map((l) => MODELS.filter((m) => LATE.has(m) === l)) as [Model[], Model[]];
-    for (const [tier, models] of [['far', soon], ['far', late], ['near', MODELS]] as const) {
-      if (models !== soon) await PictureQueue.of(gpuDevice(this.gi.renderer)).shown;
-      for (const model of models) await unpacked(modelFile(model, tier)).then((parts) => this.take(model, parts)).catch((e: unknown) => console.warn(`vehicle ${model}.${tier} is missing:`, e));
+    for (const late of [false, true]) {
+      if (late) await PictureQueue.of(gpuDevice(this.gi.renderer)).shown;
+      await Promise.all(MODELS.filter((m) => LATE.has(m) === late).map((m) => this.fetch(m, 'far')));
     }
-    worker.terminate();
   }
 
-  private take(model: Model, { info, levels }: Parts): void {
-    const kind = this.kinds.get(model) ?? { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), each: info.lamps.map((lamp) => ({ lamp, count: 1 })), levels: [] };
-    this.hangar.park(levels).forEach((runs, i) => kind.levels.push({ off: info.levels[i]!.off, runs, whole: [], fading: [], mirrored: [], shading: [] }));
-    kind.levels.sort((a, b) => a.off - b.off);
+  /** Returns whether it could be had. */
+  private fetch(model: Model, tier: 'far' | 'near'): Promise<boolean> {
+    const { worker } = this;
+    const unpacked = (): Promise<Parts> =>
+      new Promise((done, fail) => {
+        worker.onmessage = ({ data }: MessageEvent<ModelAnswer>) => ('error' in data ? fail(new Error(data.error)) : done(data));
+        worker.postMessage(new URL(modelFile(model, tier), location.href).href);
+      });
+    const taken = this.unpacking.then(unpacked).then(
+      (parts) => this.take(model, parts, tier === 'near'),
+      (e: unknown) => {
+        console.warn(`vehicle ${model}.${tier} is missing:`, e);
+        return false;
+      },
+    );
+    this.unpacking = taken;
+    return taken;
+  }
+
+  /** Fetches the fine levels that are needed most, and lets go of those that have not been for longest. */
+  private refine(): void {
+    const kinds = [...this.kinds];
+    const now = performance.now();
+    for (const [, k] of kinds) if (k.need > SOON) k.used = now;
+    const next = kinds.filter(([, k]) => k.fine === 'gone' && k.used === now).sort(([, a], [, b]) => b.need - a.need)[0];
+    for (const [, k] of kinds) k.need = 0;
+    if (!next || this.refining || PictureQueue.of(gpuDevice(this.gi.renderer)).opening) return;
+    this.refining = true;
+    void this.fetch(next[0], 'near').then((done) => {
+      next[1].fine = done ? 'here' : 'lost';
+      this.refining = false;
+    });
+  }
+
+  private take(model: Model, { info, levels }: Parts, fine: boolean): boolean {
+    const kind = this.kinds.get(model) ?? { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), each: info.lamps.map((lamp) => ({ lamp, count: 1 })), levels: [], coarse: info.levels[0]!.off, fine: 'gone', need: 0, used: 0 };
     this.kinds.set(model, kind);
+    if (fine) this.makeRoom(levels.reduce((sum, { place, index }) => sum + bytesOf(place.length / 2, index.length), 0));
+    this.hangar.park(levels).forEach((parked, i) => kind.levels.push({ off: info.levels[i]!.off, ...parked, whole: [], fading: [], mirrored: [], shading: [] }));
+    kind.levels.sort((a, b) => a.off - b.off);
+    return true;
+  }
+
+  private makeRoom(bytes: number): void {
+    const now = performance.now();
+    const held = [...this.kinds.values()].filter((k) => k.fine === 'here').sort((a, b) => a.used - b.used);
+    const own = (k: Kind): Level[] => k.levels.filter((l) => l.off < k.coarse);
+    let sum = held.flatMap(own).reduce((n, l) => n + bytesOf(l.corners, l.count), bytes);
+    for (const k of held) {
+      if (sum <= ROOM || now - k.used < REST) return;
+      for (const l of own(k)) {
+        this.hangar.leave(l);
+        sum -= bytesOf(l.corners, l.count);
+      }
+      k.levels = k.levels.filter((l) => l.off >= k.coarse);
+      k.fine = 'gone';
+    }
   }
 }
+
+const bytesOf = (corners: number, indices: number): number => corners * 16 + indices * 2;

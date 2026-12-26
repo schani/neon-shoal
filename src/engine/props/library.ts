@@ -4,6 +4,7 @@ import { download } from '../download';
 import { lend } from '../lend';
 import { gpuDevice } from '../materials/bake';
 import { PASSABLE, PictureQueue } from '../textures/pictureQueue';
+import { Places } from '../textures/places';
 import { TextureArray } from '../textures/textureArray';
 import { CATALOG, type PropName } from './catalog';
 import data from './library.json';
@@ -22,6 +23,7 @@ interface Model {
 }
 interface Layer {
   key: string;
+  /** Pixels that its full picture is wide. */
   size: number;
   /** Linear colour of the paint that a tint replaces. */
   paint?: readonly number[];
@@ -46,6 +48,10 @@ const EARLY = 2;
 /** The second file is fetched when a model is this large on the screen, in times of where its levels are needed. */
 const SOON = 0.6;
 const PARALLEL = 6;
+/** Pixels that every picture has at least, and those of the closest ones, and how many of these there are. */
+const COARSE = 256;
+const FINE = 1024;
+const CLOSE = { solid: 12, cut: 4 } as const;
 
 export const NAMES = Object.keys(CATALOG) as PropName[];
 export const MODEL_ID = Object.fromEntries(NAMES.map((n, i) => [n, i])) as Record<PropName, number>;
@@ -75,7 +81,7 @@ interface Slot {
   index: number;
 }
 
-/** Picture arrays of one stream and size. */
+/** Picture arrays of one stream and size. Masks are half as wide. */
 export interface Maps {
   color: TextureArray;
   normal: TextureArray;
@@ -83,10 +89,12 @@ export interface Maps {
 }
 
 const half = DataUtils.toHalfFloat;
+/** Marks a slice among the large ones, see `layers`. */
+const LARGE = 256;
 
 /**
  * Geometry and pictures of every scanned model, in a few shared buffers. A model is fetched the first time it is asked for:
- * coarse levels and small pictures first, then the fine levels and the full pictures.
+ * coarse levels and small pictures first, then the fine levels. The closest get their full pictures.
  */
 export class PropLibrary {
   /** Packed vertices as uvec4 (see tools/assets/props/lods.mjs). */
@@ -114,9 +122,12 @@ export class PropLibrary {
 
   private readonly table = new Float32Array(NAMES.length * MODEL_STRIDE * 4);
   private readonly slots = new Map<number, Slot[]>();
-  private readonly slices: { maps: Maps; slice: number; key: string }[] = [];
-  /** How many layers of each kind of array are taken. */
-  private readonly taken = new Map<Maps, number>();
+  /** Where the small pictures of each layer are. */
+  private readonly slices: { stream: PropStream; slice: number; key: string; size: number }[] = [];
+  private readonly taken = { solid: 0, cut: 0 };
+  /** Pixels that each is wide on the screen. */
+  private readonly needs: Record<PropStream, Float32Array>;
+  private readonly places: Record<PropStream, Places>;
   private readonly wanted = new Set<number>();
   private readonly pictures = new Map<number, Promise<unknown>>();
   /** Where each layer is to be seen. */
@@ -170,23 +181,31 @@ export class PropLibrary {
     this.models = new StorageBufferAttribute(this.table, 4);
 
     const { solid, cut } = LIBRARY;
-    const sizes = (label: string, of: readonly Layer[], cutout: boolean) => {
-      const large = of.filter((l) => l.size > 512).length;
-      return { large: maps(renderer, label, 1024, large, { cutout }), small: maps(renderer, `${label} small`, 512, of.length - large, { cutout, bare: true }) };
-    };
-    this.maps = { solid: sizes('Prop', solid, false), cut: sizes('Prop cut-out', cut, true) };
+    const sizes = (label: string, count: number, large: number, cutout: boolean) => ({
+      large: maps(renderer, `${label} close by`, FINE, large, { cutout }),
+      small: maps(renderer, label, COARSE, count, { cutout, bare: true, fixed: true }),
+    });
+    this.maps = { solid: sizes('Prop', solid.length, CLOSE.solid, false), cut: sizes('Prop cut-out', cut.length, CLOSE.cut, true) };
     const all = [...solid, ...cut];
     const layers = new Uint32Array(all.length * 4);
     all.forEach((l, i) => {
       const stream = i < solid.length ? 'solid' : 'cut';
-      const size = l.size > 512 ? 'large' : 'small';
-      this.slices.push({ maps: this.maps[stream][size], slice: 0, key: l.key });
+      this.slices.push({ stream, slice: 0, key: l.key, size: l.size });
       const [r = 1, g = 1, b = 1] = (l.paint ?? []).map((c) => Math.sqrt(c));
       const [x = 0, y = 0, z = 0] = l.lamp ?? [];
       const byte = (c: number) => Math.round(Math.min(1, c) * 1023);
-      layers.set([size === 'large' ? 256 : 0, byte(r) | (byte(g) << 10) | (byte(b) << 20), half(x) | (half(y) << 16), half(z)], i * 4);
+      layers.set([0, byte(r) | (byte(g) << 10) | (byte(b) << 20), half(x) | (half(y) << 16), half(z)], i * 4);
     });
     this.layers = new StorageBufferAttribute(layers, 4);
+    this.needs = { solid: new Float32Array(solid.length), cut: new Float32Array(cut.length) };
+    const places = (stream: PropStream, first: number) =>
+      new Places(
+        CLOSE[stream],
+        COARSE,
+        (i, at) => this.fill(this.maps[stream].large, at, first + i, false),
+        (i, at) => this.show(first + i, at < 0 ? this.slices[first + i]!.slice : at | LARGE),
+      );
+    this.places = { solid: places('solid', 0), cut: places('cut', this.cutLayers) };
   }
 
   /** Models or pictures that show are still on their way. */
@@ -286,25 +305,43 @@ export class PropLibrary {
     let shown = this.pictures.get(layer);
     if (!shown) {
       const place = this.slices[layer]!;
-      const { maps: m, key } = place;
-      const slice = (place.slice = this.taken.get(m) ?? 0);
-      this.taken.set(m, slice + 1);
-      this.layers.array[layer * 4]! |= slice;
-      this.layers.addUpdateRange(layer * 4, 1);
-      this.layers.needsUpdate = true;
-      const load = (t: TextureArray, k: string) => t.load(slice, { small: `${ROOT}/t/${key}.${k}.s.avif`, full: `${ROOT}/t/${key}.${k}.avif` }, this.pixels(layer));
-      shown = Promise.all([load(m.color, 'c'), load(m.normal, 'n'), load(m.mask, 'm')]).catch((e: unknown) => console.warn(e));
+      this.show(layer, (place.slice = this.taken[place.stream]++));
+      shown = this.fill(this.maps[place.stream].small, place.slice, layer, true).catch((e: unknown) => console.warn(e));
       this.pictures.set(layer, shown);
     }
     return shown;
   }
 
+  /** Load a layer's pictures into a slice. */
+  private fill({ color, normal, mask }: Maps, slice: number, layer: number, small: boolean): Promise<unknown> {
+    const load = (t: TextureArray, k: string) => {
+      const file = `${ROOT}/t/${this.slices[layer]!.key}.${k}`;
+      return t.load(slice, small ? { small: `${file}.s.avif`, full: `${file}.avif` } : { full: `${file}.avif`, meanwhile: COARSE }, this.pixels(layer));
+    };
+    return Promise.all([load(color, 'c'), load(normal, 'n'), load(mask, 'm')]);
+  }
+
+  private show(layer: number, where: number): void {
+    this.layers.array[layer * 4] = where;
+    this.layers.addUpdateRange(layer * 4, 1);
+    this.layers.needsUpdate = true;
+  }
+
   /** `near` has changed: tell the arrays how large their pictures are. */
   look(): void {
+    const { needs } = this;
     for (const layer of this.pictures.keys()) {
-      const { maps: m, slice } = this.slices[layer]!;
+      const { stream, slice, size } = this.slices[layer]!;
       const width = this.pixels(layer);
-      for (const t of [m.color, m.normal, m.mask]) t.see(slice, width);
+      if (size > COARSE) needs[stream][layer - (stream === 'cut' ? this.cutLayers : 0)] = width;
+      const { color, normal, mask } = this.maps[stream].small;
+      for (const t of [color, normal, mask]) t.see(slice, width);
+    }
+    for (const stream of STREAMS) {
+      const { color, normal, mask } = this.maps[stream].large;
+      this.places[stream].update(needs[stream]).forEach((i, at) => {
+        if (i >= 0) for (const t of [color, normal, mask]) t.see(at, needs[stream][i]!);
+      });
     }
     this.refine();
   }
@@ -370,11 +407,11 @@ function widthOf({ box, uv }: Model, vertices: Uint32Array, index: Uint16Array, 
   return Math.sqrt(area / Math.max(share, 1e-9));
 }
 
-function maps(renderer: WebGPURenderer, label: string, size: number, count: number, { cutout = false, bare = false } = {}): Maps {
+function maps(renderer: WebGPURenderer, label: string, size: number, count: number, { cutout = false, bare = false, fixed = false } = {}): Maps {
   const layers = Math.max(1, count);
   return {
-    color: new TextureArray(renderer, { label: `${label} colour`, kind: 'color', size, layers, cutout, bare, counted: true, grows: true }),
-    normal: new TextureArray(renderer, { label: `${label} normal`, kind: 'normal', size, layers, planes: 2, bare: true, counted: true, grows: true }),
-    mask: new TextureArray(renderer, { label: `${label} mask`, kind: 'mask', size: size / 2, layers, planes: 4, bare: true, counted: true, grows: true }),
+    color: new TextureArray(renderer, { label: `${label} colour`, kind: 'color', size, layers, cutout, bare, fixed, counted: true, grows: true }),
+    normal: new TextureArray(renderer, { label: `${label} normal`, kind: 'normal', size, layers, planes: 2, bare: true, fixed, counted: true, grows: true }),
+    mask: new TextureArray(renderer, { label: `${label} mask`, kind: 'mask', size: size / 2, layers, planes: 4, bare: true, fixed, counted: true, grows: true }),
   };
 }

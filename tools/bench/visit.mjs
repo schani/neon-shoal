@@ -5,12 +5,8 @@ import { serve } from './serve.mjs';
 
 const here = import.meta.dirname;
 
-export const launch = () =>
-  chromium.launch({
-    channel: 'chrome',
-    headless: true,
-    args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--autoplay-policy=no-user-gesture-required', '--disable-dawn-features=timestamp_quantization', '--enable-precise-memory-info'],
-  });
+export const ARGS = ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--autoplay-policy=no-user-gesture-required', '--disable-dawn-features=timestamp_quantization', '--enable-precise-memory-info'];
+export const launch = () => chromium.launch({ channel: 'chrome', headless: true, args: ARGS });
 
 /** Opens a city of the game built from `root`, ready to be measured. `run(name, …)` calls a scenario; `ready`: what the first picture took. */
 export async function visit(browser, root, { demo, size, hour, weather, quality, scale }) {

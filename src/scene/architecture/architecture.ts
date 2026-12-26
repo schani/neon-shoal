@@ -1,4 +1,4 @@
-import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, Mat, type MeshChunk, MeshWriter, type ScreenProgramme, STEPS } from '../../engine';
+import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, Mat, type MeshChunk, MeshWriter, type NeonName, type ScreenProgramme, STEPS } from '../../engine';
 import {
   type CornerKind,
   cornerInset,
@@ -26,12 +26,13 @@ import type { Beside, DeckCtx, EdgeKind, RoomCtx, StyleBuilder, WallCtx } from '
 import { porch, stovepipe } from './parts/common/homely';
 import { buildingOf, leadOf } from './parts/common/variety';
 import { runOf } from './plan/run';
+import type { Drafter } from './drafter';
 import { doorsteps, type Footing, overStreet } from './floor';
 import { backs, floors, type Front, windows } from './outlook';
 import { floorsAt, Ground, isStreet, overhung } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
-import { survey } from './underfoot';
-import { FILMS, NEONS, neonSuits, Uniques } from './uniques';
+import { type Patch, survey } from './underfoot';
+import { FILMS, type Hung, NEONS, neonSuits, Uniques } from './uniques';
 
 /** Props and lamps are handed over in square groups of this many metres. */
 const CHUNK_SIZE = 36;
@@ -80,6 +81,27 @@ interface Room extends Omit<Drawing, 'chunks'> {
   outlooks: readonly Anchor[];
 }
 
+/** Who takes what is drawn. */
+interface Taker {
+  geometry: Pick<Engine['geometry'], 'set'>;
+  props: Pick<Engine['props'], 'set' | 'expect'>;
+  lights: Pick<Engine['lights'], 'set'>;
+  invalidateShadows(): void;
+}
+
+/** A whole town to be drawn on another thread. */
+export interface Commission {
+  rooms: Uint8Array;
+  reserved: ReadonlySet<number>;
+  others: Hung<ScreenProgramme>['others'];
+}
+
+/** Some of it, drawn; what hangs where comes with the last. */
+export interface Draft {
+  rooms: (readonly [id: number, room: Room, chunks: Drawing['chunks'], patch: Patch | null])[];
+  hung?: readonly [Hung<NeonName>, Hung<ScreenProgramme>];
+}
+
 /** Turns the town into geometry, one cached drawing per room. */
 export class Architecture {
   private readonly rooms = new Map<number, Room>();
@@ -104,16 +126,17 @@ export class Architecture {
   private homely = 1;
   /** Wall offsets asked for since the last edit. */
   private readonly offsets = new Map<number, number>();
-  private readonly neon = new Uniques(NEONS);
-  private readonly films = new Uniques(FILMS, 600, true);
+  private readonly neon = new Uniques(NEONS, neonSuits);
+  private readonly films = new Uniques(FILMS, () => 0, 600, true);
   /** Decks (level 0) and roofs claimed by formations, as cell * LEVELS + level. */
   reserved: ReadonlySet<number> = new Set();
   /** Height of the streets and what stands on them, for everyone who walks there. */
   readonly ground: Ground;
 
   constructor(
-    private readonly engine: Engine,
+    private readonly engine: Taker,
     private readonly town: Town,
+    private readonly drafter?: Drafter,
   ) {
     const { grid } = town;
     this.ground = new Ground(town, (c) => this.reserved.has(c * LEVELS), () => this.anchors('block'));
@@ -141,6 +164,7 @@ export class Architecture {
   /** Mark everything whose geometry depends on these edits. */
   invalidate(edits: readonly Edit[]): void {
     const { centers, cellCount } = this.town.grid;
+    if (this.drafter?.busy) this.dismiss();
     if (edits.length > MANY) {
       this.whole = true;
       for (let p = 0; p < cellCount * LEVELS; p++) this.dirty.add(p);
@@ -171,12 +195,18 @@ export class Architecture {
 
   /** Redraw what changed: rooms next to the edits at once, others for up to `budget` milliseconds. Returns all cells that changed once nothing is left. */
   flush(budget = Infinity): ReadonlySet<number> | null {
-    const { town } = this;
+    const { town, drafter } = this;
+    if (drafter?.busy && !drafter.failed && budget < Infinity) return this.adopt(drafter, budget);
     this.offsets.clear();
     const now = Math.ceil(homely(town.roomCount()) * 3) / 3;
     if (now !== this.homely) {
       this.homely = now;
       for (let c = 0; c < town.grid.cellCount; c++) for (let l = 0; l <= town.top(c); l++) if (l <= LOW || !town.has(c, l + 1)) this.dirty.add(c * LEVELS + l);
+    }
+    if (drafter?.busy) this.dismiss();
+    else if (drafter && !drafter.failed && this.whole && budget < Infinity) {
+      this.commission(drafter);
+      return null;
     }
     const near = new Set<number>();
     const redraw = (p: number, cells: Set<number>): void => {
@@ -215,6 +245,65 @@ export class Architecture {
     this.changed.clear();
     this.handOver(changed);
     return changed;
+  }
+
+  /** Have another thread draw the whole town. */
+  private commission(drafter: Drafter): void {
+    const { rooms } = this.town;
+    drafter.draw({ rooms, reserved: this.reserved, others: this.films.hung.others });
+    this.searches.clear();
+    for (const id of this.rooms.keys()) if (!rooms[id] && this.refresh(Math.floor(id / LEVELS), id % LEVELS)) this.changed.add(Math.floor(id / LEVELS));
+  }
+
+  /** Take over what that has drawn. Returns what `flush` does. */
+  private adopt(drafter: Drafter, budget: number): ReadonlySet<number> | null {
+    const { engine, changed } = this;
+    const end = performance.now() + budget;
+    for (let part = drafter.parts[0]; part && performance.now() < end; part = drafter.parts[0]) {
+      const next = part.rooms.pop();
+      if (next) {
+        const [id, room, chunks, patch] = next;
+        this.rooms.set(id, room);
+        this.ground.lay(id, patch);
+        engine.props.expect(room.props);
+        engine.geometry.set(id, chunks);
+        changed.add(Math.floor(id / LEVELS));
+        continue;
+      }
+      drafter.parts.shift();
+      if (!part.hung) continue;
+      this.neon.adopt(part.hung[0]);
+      this.films.adopt(part.hung[1]);
+      drafter.stop();
+      this.dirty.clear();
+      this.whole = false;
+      const all = new Set(changed);
+      changed.clear();
+      this.handOver(all);
+      return all;
+    }
+    return null;
+  }
+
+  /** The other thread is too late or no help: whatever it has drawn is drawn again here. */
+  private dismiss(): void {
+    this.drafter!.stop();
+    this.rooms.clear();
+    this.whole = false;
+  }
+
+  /** Begin a town for another thread. */
+  begin({ reserved, others }: Commission): void {
+    this.reserved = reserved;
+    this.films.heed(others);
+    this.whole = true;
+    for (let p = 0; p < this.town.rooms.length; p++) this.dirty.add(p);
+  }
+
+  /** What that is to adopt; `drawn` since the last time. */
+  draft(drawn: ReadonlyMap<number, Drawing['chunks']>): Draft {
+    const rooms = [...drawn].map(([id, chunks]) => [id, this.rooms.get(id)!, chunks, this.ground.patch(id)] as const);
+    return this.behind ? { rooms } : { rooms, hung: [this.neon.hung, this.films.hung] };
   }
 
   /** Some rooms still show how things were before the last edits. */
@@ -618,8 +707,8 @@ export class Architecture {
       under,
       grounded: level - under <= 1 && town.has(cell, 0),
       homely: this.homely,
-      neon: (edge, field) => this.neon.ask(id, edge, { site: id * 4 + edge, x: field.x, z: field.z, suits: (name) => neonSuits(field, name) }),
-      film: (edge, piece = 0) => this.films.ask(id, edge, { site: home + piece * town.grid.cellCount, ...this.lookout(home, edge), suits: () => 0 }) ?? FILMS[0]!,
+      neon: (edge, field) => this.neon.ask(id, edge, { site: id * 4 + edge, x: field.x, z: field.z, field }),
+      film: (edge, piece = 0) => this.films.ask(id, edge, { site: home + piece * town.grid.cellCount, ...this.lookout(home, edge) }) ?? FILMS[0]!,
     };
   }
 

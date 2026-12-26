@@ -105,7 +105,9 @@ export class TextureArray {
     if (layer >= this.layers) this.grow(layer + 1);
     const old = this.pictures[layer];
     if (old) this.queue.drop(old);
+    const { kind } = options;
     const p: Picture = {
+      key: `${tiers.full} ${Object.values(options).join()}`,
       tiers,
       counted: this.counted,
       need,
@@ -116,8 +118,12 @@ export class TextureArray {
       planes: options.planes,
       width: () => (this.next ?? this.gpu).width,
       write: async (image, encoder, turn, most) => {
-        for (const target of [this.gpu, this.next]) if (target) await encoder.write(target, layer, options.kind, image, options, turn, most);
+        for (const target of [this.gpu, this.next]) if (target) await encoder.write(target, layer, kind, image, options, turn, most);
       },
+      put: async (data, across, encoder) => {
+        for (const texture of [this.gpu, this.next]) if (texture) await encoder.put({ texture, layer, kind }, data, across);
+      },
+      place: () => (this.pictures[layer] === p ? { texture: this.gpu, layer, kind } : undefined),
     };
     return this.queue.add((this.pictures[layer] = p));
   }
