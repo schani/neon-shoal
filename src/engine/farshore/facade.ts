@@ -198,7 +198,8 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
         const run: N = tile(noise, vec2(at.x.div(29).add(seed.mul(0.7)), y.div(210)), 0).toVar();
         const strake: N = y.div(2.3).toVar();
         const joint: N = inside(strake.fract().sub(0.5).abs(), 0.47, soft.y.div(2.3)).mul(inside(at.x.div(8.6).add(strake.floor().mul(0.37)).fract().sub(0.5).abs(), 0.49, soft.x.div(8.6)));
-        albedo.mulAssign(joint.mul(0.25).add(0.75).mul(smoothstep(0.25, 0.75, wear.r).mul(1.3).add(0.4)));
+        // White paint shows less of it.
+        albedo.mulAssign(joint.mul(0.25).add(0.75).mul(mix(smoothstep(0.25, 0.75, wear.r).mul(1.3).add(0.4), float(0.95), tint.g.mul(1.6).min(0.8))));
         // Paint goes chalky where the sun gets at it.
         albedo.addAssign(smoothstep(0.35, 1.1, up).mul(wear.g).mul(0.05));
         If(id.z.greaterThan(0.01), () => {

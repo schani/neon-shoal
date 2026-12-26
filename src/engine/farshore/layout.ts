@@ -71,8 +71,8 @@ const port: District = (s) => {
     quayCrane(k, a, 6, QUAY, tints[i % 5]!, i === 2 || i === 4);
     a += pick(rnd, [30, 34, 48, 66]);
   }
-  ship(k, rnd, 'boxes', -half * 0.4, -21, 196, 0.7);
-  ship(k, rnd, 'boxes', half * 0.62, -15, 108, 0.6);
+  ship(k, rnd, 'boxes', -half * 0.3, -21, 178, 0.7);
+  ship(k, rnd, 'boxes', half * 0.68, -15, 100, 0.6);
   for (let row = 0; row < 5; row++) for (let i = -2; i <= 2; i++) stacks(k, rnd, i * 62 + (row % 2) * 8, 48 + row * 22, 4, 6, QUAY, 5 - (row % 2));
   for (let i = 0; i < 9; i++) mast(k, -half + 18 + (i * (half * 2 - 30)) / 8, i % 2 ? 36 : 96, QUAY, 33, i % 3 ? SODIUM : COLD);
   // Yard cranes straddle the stacks.
@@ -191,8 +191,8 @@ const godowns: District = (s) => {
   k.box(at + 66, 24, 17, 22, QUAY, QUAY + 66, paint(Skin.piers, 0xb1ab9d, rnd), plain(0x77736a));
   // A gallery brings the grain from the head house to the loaders.
   const gallery = plain(0x8f8b7f);
-  k.beam([at + 64, QUAY + 52, 13], [at + 50, QUAY + 31, 9], 2.8, 2.8, gallery);
-  k.beam([at + 50, QUAY + 31, 9], [at - 34, QUAY + 31, 9], 2.8, 2.8, gallery);
+  k.box(at + 62, 9.6, 8, 7, QUAY, QUAY + 37, { skin: Skin.shed, tint: 0xa8a294, seed: 0.4 });
+  k.beam([at + 59, QUAY + 31, 9], [at - 34, QUAY + 31, 9], 2.8, 2.8, gallery);
   for (let i = 0; i < 5; i++) for (const e of [-1.6, 1.6]) k.beam([at + 48 - i * 20 + e, QUAY, 9], [at + 48 - i * 20 + e * 0.4, QUAY + 29.6, 9], 0.7, 0.7, gallery);
   for (const e of [32, -14]) loader(k, at + e, QUAY, -16, 0xa9812f);
   ship(k, rnd, 'bulk', at + 6, -17, 126, 0.35);
@@ -229,7 +229,7 @@ const power: District = (s) => {
   k.lamp(half * 0.9, 150, 88.5, 3.4, { ...lamp(0xff8a30, 1), beat: 0.05 });
   for (let i = 0; i < 7; i++) mast(k, -half * 0.8 + i * half * 0.27, i % 2 ? 40 : 10, QUAY, 24);
   k.box(half * 0.35, -46, 5, 92, 1.4, 3.6, plain(0x73716a));
-  ship(k, rnd, 'tanker', half * 0.35 - 8, -104, 122, 0.25);
+  ship(k, rnd, 'tanker', half * 0.35 - 34, -104, 122, 0.25);
   rows(s, 176, 238, [40, 24], 14, (a, b, w, d) => k.box(a, b, w, d, QUAY, QUAY + span(rnd, 9, 18), paint(Skin.shed, pick(rnd, SHEDS), rnd), plain(0x62645f)));
   behind(s, 252, 18, 60, 0.03);
 };
@@ -280,7 +280,7 @@ const SLOTS: readonly Slot[] = [
 ];
 
 /** Moles, with a light at the end: from where, to where. Yaw and metres. */
-const MOLES: readonly (readonly [number, number, number, number])[] = [[5.93, 476, 5.82, 366], [8.09, 480, 8.01, 372], [3.08, 484, 3.18, 390]];
+const MOLES: readonly (readonly [number, number, number, number])[] = [[5.93, 476, 5.82, 366], [8.09, 480, 8.01, 372], [3.07, 484, 3.09, 390]];
 /** Ships at anchor, all swung round by the same tide. */
 const ANCHORED: readonly { kind: Ship; yaw: number; far: number; length: number }[] = [
   { kind: 'bulk', yaw: 3.58, far: 372, length: 132 },
@@ -288,10 +288,10 @@ const ANCHORED: readonly { kind: Ship; yaw: number; far: number; length: number 
   { kind: 'barge', yaw: 4.08, far: 348, length: 42 },
   { kind: 'boxes', yaw: 5.42, far: 376, length: 156 },
   { kind: 'barge', yaw: 6.2, far: 352, length: 38 },
-  { kind: 'bulk', yaw: 7.1, far: 380, length: 118 },
-  { kind: 'liner', yaw: 7.86, far: 386, length: 96 },
+  { kind: 'bulk', yaw: 7.06, far: 380, length: 118 },
+  { kind: 'liner', yaw: 7.42, far: 386, length: 96 },
   { kind: 'barge', yaw: 8.5, far: 344, length: 46 },
-  { kind: 'boxes', yaw: 9.05, far: 398, length: 124 },
+  { kind: 'boxes', yaw: 9.05, far: 386, length: 124 },
 ];
 const TIDE = 0.62;
 
