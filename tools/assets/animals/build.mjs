@@ -16,6 +16,7 @@ import { avif } from '../people/textures.mjs';
 import { birds } from './birds.mjs';
 import { bodyOf } from './body.mjs';
 import { collar, eyes, Part, whiskers } from './extras.mjs';
+import { machine, prosthesis, tag } from './machine.mjs';
 import { MODELS } from './models.mjs';
 import { coat, SIZE } from './paint.mjs';
 import { readModel } from './read.mjs';
@@ -91,26 +92,34 @@ function together(parts) {
 
 const [vertices, indices, models] = [new Vertices(), new Indices(), {}];
 for (const [name, model] of only === 'birds' ? [] : Object.entries(MODELS)) {
-  const mesh = readModel(raw, model);
-  // One picture in place of tiles.
-  const body = { ...bodyOf(model, mesh), part: Part.skin };
-  for (let i = 0; i < body.uv.length; i++) body.uv[i] -= Math.floor(body.uv[i]);
-  const bvh = new Bvh(body.pos, body.lods[0]);
-  const pieces = {};
-  if (!model.eyes.painted) Object.assign(pieces, { eyes: eyes(model, bvh, [9, 20]), beads: eyes(model, bvh, [4, 10]), whiskers: whiskers(model, bvh, random(7)) });
-  if (model.collar) pieces.collar = collar(model, body, bvh);
-  const all = together([body, ...Object.values(pieces)]);
-  const of = Object.fromEntries(Object.entries(pieces).map(([k, p], i) => [k, p.tris.map((v) => v + all.firsts[i + 1])]));
-  const lists = { near: [...body.lods[0], ...(of.eyes ?? [])], middle: [...body.lods[1], ...(of.beads ?? [])], far: body.lods[2], shells: body.lods[1], ...(of.whiskers && { whiskers: of.whiskers }), ...(of.collar && { collar: of.collar }) };
+  const mesh = model.source && readModel(raw, model);
+  const [skins, pieces] = [[], {}];
+  if (mesh) {
+    // One picture in place of tiles.
+    const body = { ...bodyOf(model, mesh), part: Part.skin };
+    for (let i = 0; i < body.uv.length; i++) body.uv[i] -= Math.floor(body.uv[i]);
+    skins.push(body);
+    const bvh = new Bvh(body.pos, body.lods[0]);
+    if (!model.eyes.painted) Object.assign(pieces, { eyes: [eyes(model, bvh, [9, 20])], beads: [eyes(model, bvh, [4, 10])], whiskers: [whiskers(model, bvh, random(7))], tag: tag(model, bvh) });
+    if (model.collar) pieces.collar = [collar(model, body, bvh)];
+    if (model.leg) pieces.leg = prosthesis(model, body, bvh);
+  } else for (const [k, detail] of [['near', 2], ['middle', 1], ['far', 0]]) pieces[k] = machine(model, detail);
+  const all = together([...skins, ...Object.values(pieces).flat()]);
+  let k = skins.length;
+  const { eyes: balls = [], beads = [], ...rest } = Object.fromEntries(Object.entries(pieces).map(([name, list]) => [name, list.flatMap((p) => { const first = all.firsts[k++]; return p.tris.map((v) => v + first); })]));
+  const lists = mesh ? { shells: skins[0].lods[0], ...(balls.length && { balls }), middle: [...skins[0].lods[1], ...beads], far: skins[0].lods[2], ...rest } : rest;
   const packed = optimize(all.count, Object.values(lists));
   const [first, from] = [vertices.add(all, packed.order), indices.count];
+  const { balls: seeing, ...parts } = Object.fromEntries(Object.keys(lists).map((k, i) => [k, [indices.add(packed.lists[i], first)[0] - from, packed.lists[i].length]]));
+  // Eyes lie right behind the skin.
+  parts.near ??= [parts.shells[0], seeing ? seeing[0] + seeing[1] - parts.shells[0] : parts.shells[1]];
   models[name] = {
-    parts: Object.fromEntries(Object.keys(lists).map((k, i) => [k, [indices.add(packed.lists[i], first)[0] - from, packed.lists[i].length]])),
+    parts,
     vertices: [first, packed.order.length],
     indices: [from, indices.count - from],
   };
-  console.log(name, packed.order.length, packed.lists.map((l) => l.length / 3).join(' '));
-  if (only !== 'shapes') {
+  console.log(name, packed.order.length, Object.keys(lists).map((k, i) => `${k} ${packed.lists[i].length / 3}`).join(' '));
+  if (mesh && only !== 'shapes') {
     const px = coat(model, mesh);
     avif(px, SIZE, SIZE, join(out, name), { quality: 78 });
     avif(px, SIZE, SIZE, join(out, `${name}.s`), { quality: 65, scale: 0.25 });

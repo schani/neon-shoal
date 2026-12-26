@@ -59,11 +59,10 @@ export interface Surface {
 }
 
 interface Paw {
-  /** Where it left the ground and where it comes down. */
+  /** Where it left the ground, where it comes down as far as one sees, and where it ought to. */
   from: [number, number, number];
   to: [number, number, number];
-  /** Metres it goes out of its way for that, off an edge. */
-  aside: [number, number];
+  goal: [number, number];
   /** Of the way between, 1 on the ground. */
   t: number;
   /** Seconds in the air. */
@@ -94,7 +93,7 @@ export class Stride {
   constructor(readonly rig: Rig, private readonly surface: Surface, private readonly lithe = 0) {
     this.holds = holdsOf(rig, lithe);
     this.held = { ...STAND };
-    this.paws = rig.homes.map(() => ({ from: [0, 0, 0], to: [0, 0, 0], aside: [0, 0], t: 1, time: 1 }));
+    this.paws = rig.homes.map(() => ({ from: [0, 0, 0], to: [0, 0, 0], goal: [0, 0], t: 1, time: 1 }));
   }
 
   /** Stand somewhere at once, holding still in a pose. */
@@ -107,7 +106,8 @@ export class Stride {
     for (let i = 0; i < 4; i++) {
       const paw = this.paws[i]!;
       const [hx, hz] = this.home(i, x, z, yaw);
-      paw.to = [hx, this.surface.height(hx, y, hz), hz];
+      const [u, v] = this.surface.beside(hx, hz);
+      paw.to = [hx + u, this.surface.height(hx + u, y, hz + v), hz + v];
       paw.t = 1;
     }
     p.fore = (this.paws[0]!.to[1] + this.paws[1]!.to[1]) / 2;
@@ -202,23 +202,24 @@ export class Stride {
       const paw = paws[i]!;
       if (paw.t >= 1) continue;
       paw.t = min(1, paw.t + dt / paw.time);
+      const left = (1 - paw.t) * paw.time;
       // Where the body will be half a stance after the paw has come down.
       if (paw.t < 0.75) {
-        const ahead = (1 - paw.t) * paw.time + (going ? (period * duty) / 2 : 0);
+        const ahead = left + (going ? (period * duty) / 2 : 0);
         const yaw = p.yaw + w * ahead * 0.5;
         const [x, z] = this.home(i, p.x + sin(yaw) * v * ahead, p.z + cos(yaw) * v * ahead, p.yaw + w * ahead);
-        const nearer = 1 - Math.exp(-dt * 25);
-        this.surface.beside(x, z).forEach((v, k) => (paw.aside[k]! += (v - paw.aside[k]!) * nearer));
-        const [tx, tz] = [x + paw.aside[0], z + paw.aside[1]];
-        paw.to = [tx, this.surface.height(tx, p.y, tz), tz];
+        const [aside, on] = this.surface.beside(x, z);
+        paw.goal = [x + aside, z + on];
       }
+      const nearer = paw.t < 0.15 || left < dt ? 1 : min(1, (4 * dt) / left);
+      const [x, z] = [mix(paw.to[0], paw.goal[0], nearer), mix(paw.to[2], paw.goal[1], nearer)];
+      paw.to = [x, this.surface.height(x, p.y, z), z];
     }
     this.settle(dt, trot, going ? period : 0);
   }
 
   private lift(paw: Paw, time: number): void {
     paw.from = [...paw.to];
-    paw.aside = [0, 0];
     paw.t = 0;
     paw.time = time;
   }

@@ -14,7 +14,7 @@ export const BONE = Object.fromEntries(BONES.map(([n], i) => [n, i]));
  * spine: pelvis, loin, chest, neck, head and the tip of the nose. fore: shoulder, elbow, wrist, knuckles and the tip of the toes, left then right. hind: hip, knee, hock, toes, tip.
  * tail: from its root to its tip. ears: root and tip. skull: its middle and radius. hair: metres on body, neck, head, legs, tail and ears.
  * nose: its middle, seen from the tip, and radius. eyes: of the left one x, y, the radius of the ball and of what shows of it, and how far it looks aside; or `painted`: x, y and radius of each in the picture.
- * whiskers: where they start on the left and their length. collar: how far up the neck, its width, thickness and how deep the hair around it is.
+ * leg: may have a left hind leg of metal. whiskers: where they start on the left and their length. collar: how far up the neck, its width, thickness and how deep the hair around it is.
  */
 const TRAITS = {
   /** 3d modelling my cat: Fripouille. */
@@ -46,6 +46,7 @@ const TRAITS = {
     nose: { at: [0, -0.004, -0.01], r: 0.036 },
     eyes: { painted: [[0.041, 0.841, 0.0085], [-0.032, 0.8375, 0.0085]] },
     collar: { t: 0.5, wide: 0.026, thick: 0.004, deep: 0.001 },
+    leg: true,
     hair: { body: 0.004, neck: 0.004, head: 0.0025, legs: 0.003, tail: 0.004, ears: 0.001 },
   },
   /** Blue eyed boxer dog. */

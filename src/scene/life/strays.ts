@@ -47,11 +47,14 @@ const DOGS: readonly { breed: Breed; coat: Coat; share: number }[] = [
   { breed: 'doberman', coat: { tint: [3.2, 1.7, 0.95] }, share: 1 },
   { breed: 'boxer', coat: { tint: [0.42, 0.34, 0.3] }, share: 1 },
   { breed: 'shepherd', coat: { tint: [0.62, 0.58, 0.56] }, share: 1 },
+  { breed: 'doberman', coat: { gear: 'leg', paint: linear(0x9a4a22), light: [1, 0.45, 0.08, 6] }, share: 1 },
+  { breed: 'doberman', coat: { tint: [3.2, 1.7, 0.95], gear: 'leg', paint: linear(0x8d9298), light: [0.1, 0.75, 1, 6] }, share: 0.6 },
+  { breed: 'robot', coat: { paint: linear(0xa89468), light: [1, 0.36, 0.06, 6] }, share: 0.9 },
 ];
-/** Lights of collars. */
+/** Lights of collars and tags. */
 const LIGHTS = ([[0.1, 0.75, 1], [1, 0.25, 0.08], [0.35, 1, 0.3], [1, 0.1, 0.45]] as const).map(([r, g, b]) => [r, g, b, 5] as const);
-/** One dog in so many wears a light, and one cat in so many. */
-const [LIT_DOGS, LIT_CATS] = [3, 9];
+/** One dog in so many wears a collar with a light, and one cat in so many a tag. */
+const [LIT_DOGS, LIT_CATS] = [3, 6];
 
 /** Metres from the camera within which they walk about, from which on one can come without being seen, to which they do, and where they are too far to matter. */
 const [AWAKE, FAR, ROUND, GONE] = [60, 45, 95, 180];
@@ -112,7 +115,8 @@ export class Strays {
   private arrive(i: number): Stray | null {
     const { rng, beasts } = this;
     const cat = i % 6 !== 5;
-    const pool = cat ? CATS : DOGS;
+    // There is one machine at most.
+    const pool = cat ? CATS : DOGS.filter(({ breed }) => breed !== 'robot' || !this.all.some((s) => s?.breed === breed));
     let pick = rng.next() * pool.reduce((s, p) => s + p.share, 0);
     const { breed, coat } = pool.find((p) => (pick -= p.share) < 0)!;
     const size = breed === 'kitten' ? rng.range(0.8, 0.95) : cat ? rng.range(0.92, 1.12) : rng.range(0.92, 1.04);
@@ -120,8 +124,8 @@ export class Strays {
     const at = this.spot(roam, this.eye ? { ...this.eye, from: FAR, to: ROUND } : null);
     if (!at) return null;
     const mood: Mood = rng.pick(cat ? ['sleep', 'sleep', 'sit', 'rest', 'groom'] : ['rest', 'rest', 'sit', 'stand']);
-    const lit = breed !== 'kitten' && rng.chance(1 / (cat ? LIT_CATS : LIT_DOGS));
-    const worn = { ...coat, ...(lit && { collar: rng.pick(LIGHTS) }) };
+    const lit = !coat.gear && breed !== 'robot' && rng.chance(1 / (cat ? LIT_CATS : LIT_DOGS));
+    const worn: Coat = { ...coat, ...(lit && { gear: cat ? 'tag' : 'collar', light: rng.pick(LIGHTS) }) };
     beasts.cast(i, breed, worn);
     roam.place(at.x, at.z, at.yaw, WAYS[mood].hold);
     const heart = rng.next();
@@ -201,7 +205,7 @@ export class Strays {
     const { x, z, yaw } = s.roam.stride.pose;
     // Lies down only where all of it has room.
     const lies = this.footing.fits(s.roam.rig, s.roam.size, x, z, yaw, s.roam);
-    const then: Mood = rng.pick(!lies ? ['stand', 'sniff'] : cat ? ['sit', 'sit', 'groom', 'rest', 'sleep'] : ['sit', 'rest', 'rest', 'stand', 'sleep']);
+    const then: Mood = rng.pick(!lies ? ['stand', 'sniff'] : cat ? ['sit', 'sit', 'groom', 'rest', 'sleep'] : s.breed === 'robot' ? ['sit', 'rest', 'stand', 'stand'] : ['sit', 'rest', 'rest', 'stand', 'sleep']);
     this.turn(s, then, then === 'sleep' ? rng.range(25, 80) : then === 'stand' || then === 'sniff' ? rng.range(2, 5) : rng.range(7, 26));
   }
 

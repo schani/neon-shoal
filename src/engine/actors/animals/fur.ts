@@ -11,15 +11,15 @@ import { BodyMaterial, bodyVars, surfaceVars } from '../people/lighting';
 import { BONES } from './rig';
 
 /** What a vertex belongs to, as tools/assets/animals/extras.mjs numbers them. */
-const Part = { skin: 0, eye: 1, whisker: 2, collar: 3 } as const;
+const Part = { skin: 0, eye: 1, whisker: 2, collar: 3, metal: 4 } as const;
 
 /**
  * vec4s that dress an animal. tint: factor of the photographed colour, and how much of it is replaced by the three that follow: dark: colour of its dark hairs, how far the eyes are closed;
- * base: of its light ones, how much its hair stands out; pale: of what is white in the picture, a number of its own. eye: iris, picture. collar: its light, power.
- * grain: how light its dark and light hairs were photographed, hairs per metre.
+ * base: of its light ones, how much its hair stands out; pale: of what is white in the picture, a number of its own. eye: iris, picture. light: of what it wears or is made of, power.
+ * grain: how light its dark and light hairs were photographed, hairs per metre. cut: the joint at which a leg ends, and its first bone that is not there, or 0. paint: of metal.
  */
-export const Dress = { tint: 0, dark: 1, base: 2, pale: 3, eye: 4, collar: 5, grain: 6 } as const;
-export const DRESS = 7;
+export const Dress = { tint: 0, dark: 1, base: 2, pale: 3, eye: 4, light: 5, grain: 6, cut: 7, paint: 8 } as const;
+export const DRESS = 9;
 /** Shells of hair above the skin at most. They are drawn as instances: number of the animal, of the shell from the skin up, and how many there are. */
 export const SHELLS = 16;
 export const instanceOf = (animal: number, shell = 0, of = 1): number => animal | (shell << 16) | (of << 24);
@@ -37,6 +37,23 @@ fn strands(q: vec3f) -> vec3f {
     if (d < best.x) { best = vec3f(d, f32((h >> 7u) & 255u) / 255.0, f32((h >> 17u) & 255u) / 255.0); }
   }
   return best;
+}`) as N;
+
+/** Blotches and scratches of worn metal, 0..1 each, `p` in blotches. */
+const wear = wgslFn(/* wgsl */ `
+fn wear(p: vec3f) -> vec2f {
+  var sum = vec2f(0.0); var q = p; var share = 0.55;
+  for (var o = 0; o < 4; o++) {
+    let c = floor(q); let f = q - c; let s = f * f * (3.0 - 2.0 * f); var v = 0.0;
+    for (var i = 0; i < 8; i++) {
+      let k = vec3f(f32(i & 1), f32((i >> 1) & 1), f32(i >> 2));
+      let u = vec3u(vec3i(c + k) + 32768); var h = (u.x * 1597334677u) ^ (u.y * 3812015801u) ^ (u.z * 2798796415u); h = (h ^ (h >> 15u)) * 2246822519u; h ^= h >> 13u;
+      let w = mix(1.0 - s, s, k); v += w.x * w.y * w.z * f32(h & 1023u) / 1023.0;
+    }
+    if (o < 2) { sum.x += v * share / 0.85; } else { sum.y += v * 0.5; }
+    q = q * 3.1 + 7.3; share *= 0.55;
+  }
+  return sum;
 }`) as N;
 
 interface FurBuffers {
@@ -85,6 +102,10 @@ export function furMaterial(gi: RadianceVolume, { bones, dress, hair, coats }: F
     const grown: N = select(part.equal(Part.skin), long.mul(fluff), float(0)).toVar();
     // Hairs stand up at the root and lie down towards the tip.
     p.addAssign((n as N).mul(grown).mul(high.mul(1.45).sub(high.mul(high).mul(0.5)).sub(SUNK)).add(lies.mul(grown).mul(high.mul(high)).mul(0.9)));
+    // The skin of a leg that is gone closes the stump.
+    const cut: N = worn.element(who.mul(DRESS).add(Dress.cut)).toVar();
+    const gone: N = [0, 1, 2, 3].map((k) => { const b: N = (ids as N)['xyzw'[k]!].toFloat().sub(cut.w); return b.greaterThanEqual(0).and(b.lessThan(3)).select((share as N)['xyzw'[k]!], float(0)); }).reduce((a, b) => a.add(b));
+    p.assign(part.equal(Part.skin).and(cut.w.greaterThan(0)).and(gone.greaterThan(0.2)).select(cut.xyz, p));
     (normalLocal as N).assign(turned(n).add(vec3(0, 1e-6, 0)).normalize());
     vRest.assign(rest);
     vAlong.assign(turned(lies).add(vec3(0, 1e-6, 0)).normalize());
@@ -211,14 +232,29 @@ export function furMaterial(gi: RadianceVolume, { bones, dress, hair, coats }: F
       // A strap with a line of light.
       const strap: N = is(Part.collar).toVar();
       const q: N = uv();
-      const lit: N = row(Dress.collar);
+      const lit: N = row(Dress.light);
       const weave: N = sin(q.x.mul(900)).mul(sin(q.y.mul(60))).mul(0.25).add(1);
       const line: N = smoothstep(0.3, 0.36, q.y).mul(smoothstep(0.7, 0.64, q.y)).toVar();
       albedo.assign(strap.select(mix(vec3(0.022).mul(weave), lit.rgb.mul(0.3).add(0.05), line), albedo));
       rough.assign(strap.select(mix(float(0.7), float(0.25), line), rough));
-      body.strand.assign(strap.or(ball).select(float(0), body.strand));
+
+      // Rubber, frame, paint, steel and glass, from 0 to 4; edges are bare and the feet dusty.
+      const built: N = is(Part.metal).toVar();
+      const kind: N = q.x.mul(4).round().toVar();
+      const spots: N = (wear(vRest.mul(34)) as N).toVar();
+      const coated: N = kind.greaterThan(0.5).and(kind.lessThan(2.5));
+      const bare: N = kind.sub(3).abs().lessThan(0.5).select(float(1), coated.select(smoothstep(0.8, 0.95, q.y.mul(0.55).add(spots.x.mul(0.5)).add(spots.y.mul(0.35))), float(0))).toVar();
+      const dust: N = smoothstep(0.3, 0, vRest.y).mul(spots.x).mul(0.7).add(smoothstep(0.55, 0.8, spots.x).mul(0.25)).mul(kind.lessThan(3.5).select(float(1), float(0.1))).toVar();
+      const layer: N = kind.lessThan(0.5).select(vec3(0.018), kind.lessThan(1.5).select(vec3(0.045, 0.048, 0.052), kind.lessThan(3.5).select(row(Dress.paint).rgb.mul(spots.x.mul(0.3).add(0.85)), vec3(0.004))));
+      const smooth: N = kind.lessThan(0.5).select(float(0.75), kind.lessThan(1.5).select(float(0.5), kind.lessThan(3.5).select(float(0.38), float(0.06)))).add(spots.y.sub(0.5).mul(0.16));
+      albedo.assign(built.select(mix(mix(layer, vec3(0.42, 0.42, 0.43), bare), vec3(0.13, 0.11, 0.09), dust), albedo));
+      rough.assign(built.select(mix(mix(smooth, float(0.32).add(spots.y.mul(0.2)), bare), float(0.85), dust).mul(damp.mul(0.5).oneMinus()), rough));
+      s.metal.assign(built.select(bare.mul(dust.oneMinus()), float(0)));
+
+      const hairless: N = strap.or(ball).or(built).toVar();
+      body.strand.assign(hairless.select(float(0), body.strand));
       glow.assign(strap.select(lit.rgb.mul(lit.w).mul(line), ball.select(light0, vec3(0))));
-      damp.mulAssign(strap.or(ball).select(float(0), float(1)));
+      damp.mulAssign(hairless.select(float(0), float(1)));
     }
 
     // Wet hair clumps, darkens and shines.

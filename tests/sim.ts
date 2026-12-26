@@ -173,7 +173,7 @@ export class Sim {
     });
     for (const id of this.laid) if (!laid.includes(id)) architecture.ground.lay(id, null);
     this.laid = laid;
-    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'rocks', 'landing'), outlooks: architecture.outlooks, backs: architecture.backs, places, solids: [...architecture.anchors('block', 'solid').filter((a) => a.y < DECK_Y + 1), ...solids], flat: (cell, level) => architecture.flat(cell, level) });
+    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'rocks', 'landing'), outlooks: architecture.outlooks, backs: architecture.backs, places, solids: [...architecture.anchors('block', 'solid').filter((a) => a.y < DECK_Y + 1), ...solids], flat: (cell, level) => architecture.flat(cell, level) });
   }
 
   run(seconds: number, each: () => void = () => {}, dt = 1 / 30): void {

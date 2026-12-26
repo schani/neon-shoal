@@ -8,19 +8,22 @@ import { TextureArray } from '../../textures/textureArray';
 import type { ContactShadows } from '../contact';
 import { Costume } from '../rigPool';
 import type { View } from '../view';
-import { type Breed, BREEDS, JOINTS, loadAnimals, picture } from './assets';
+import { type Breed, BREEDS, type Gear, GEAR, JOINTS, loadAnimals, picture, PICTURED } from './assets';
 import { DRESS, Dress, furMaterial, instanceOf, SHELLS } from './fur';
-import { BONES, type Posture, Rig, ROOM } from './rig';
+import { Bone, BONES, type Posture, Rig, ROOM } from './rig';
 
 type Colour = readonly [number, number, number];
 
-/** What an animal looks like: its photograph times `tint`, or dyed with three colours; the iris of cats; a collar of light. */
+/** What an animal looks like: its photograph times `tint`, or dyed with three colours; the iris of cats; what it wears. */
 export interface Coat {
   tint?: Colour;
   dyed?: { dark: Colour; base: Colour; pale: Colour };
   iris?: Colour;
-  /** Light of the collar and how strong it is; none without. */
-  collar?: readonly [...Colour, number];
+  gear?: Gear;
+  /** Of whatever is metal. */
+  paint?: Colour;
+  /** Light on what it wears or on its metal, and how strong it is. */
+  light?: readonly [...Colour, number];
 }
 
 /** An animal as one sees it now. */
@@ -31,7 +34,9 @@ export interface Beast {
 }
 
 /** Luminance of the dark and the light hairs in a photograph, and hairs per metre. */
-const GRAIN: Readonly<Record<Breed, Colour>> = { frip: [0.09, 0.3, 900], kitten: [0.06, 0.34, 900], doberman: [0.01, 0.08, 1100], boxer: [0.05, 0.2, 1100], shepherd: [0.02, 0.3, 560] };
+const GRAIN: Readonly<Record<Breed, Colour>> = { frip: [0.09, 0.3, 900], kitten: [0.06, 0.34, 900], doberman: [0.01, 0.08, 1100], boxer: [0.05, 0.2, 1100], shepherd: [0.02, 0.3, 560], robot: [0, 1, 1] };
+/** Shells that hair of its length takes at most. */
+const LAYERS: Readonly<Record<Breed, number>> = { frip: 16, kitten: 16, doberman: 6, boxer: 6, shepherd: 16, robot: 0 };
 /** Share of the picture's height from which the hair of an animal begins to stand out, and from which it does. */
 const [FLAT, FLUFFY] = [0.05, 0.11];
 /** Animals with standing hair at once. */
@@ -47,14 +52,14 @@ export class Beasts {
   readonly built: Promise<void>;
   readonly ready: Promise<unknown>;
   private readonly breeds: Breed[] = [];
-  private readonly collared: boolean[] = [];
+  private readonly gear: (Gear | undefined)[] = [];
   private readonly bones: StorageInstancedBufferAttribute;
   private readonly dress: StorageInstancedBufferAttribute;
   /** The frame in which each was last posed. */
   private readonly posed: Int32Array;
   private frame = 1;
   private bodies: Partial<Record<Breed, Costume>> = {};
-  private extras: Partial<Record<Breed, Partial<Record<'shells' | 'whiskers' | 'collar', Costume>>>> = {};
+  private extras: Partial<Record<Breed, Partial<Record<'shells' | 'whiskers' | Gear, Costume>>>> = {};
   private readonly drops: Mesh;
   private readonly from: N = uniform(new Vector3());
   private readonly force: N = uniform(0);
@@ -63,28 +68,28 @@ export class Beasts {
     this.bones = new StorageInstancedBufferAttribute(new Float32Array(capacity * FLOATS * 2), 4);
     this.dress = new StorageInstancedBufferAttribute(new Float32Array(capacity * DRESS * 4), 4);
     this.posed = new Int32Array(capacity);
-    const coats = new TextureArray(renderer, { label: 'animal coats', kind: 'color', size: 1024, layers: BREEDS.length });
+    const coats = new TextureArray(renderer, { label: 'animal coats', kind: 'color', size: 1024, layers: PICTURED.length });
     this.built = loadAnimals().then(({ hair, shapes }) => {
       const buffers = { bones: this.bones, dress: this.dress, hair, coats };
       const [solid, loose] = [furMaterial(gi, buffers, false), furMaterial(gi, buffers, true)];
       for (const breed of BREEDS) {
-        const { near, middle, far, shells, whiskers, collar } = shapes[breed];
+        const { near, middle, far, shells, whiskers } = shapes[breed];
         this.bodies[breed] = new Costume(scene, [near!, middle!, far!], solid, capacity, `beasts:${breed}`);
-        const extra = (this.extras[breed] = {} as Partial<Record<'shells' | 'whiskers' | 'collar', Costume>>);
-        extra.shells = new Costume(scene, [shells!], loose, FURRY * SHELLS, `beasts:${breed} fur`, false);
+        const extra: Partial<Record<'shells' | 'whiskers' | Gear, Costume>> = (this.extras[breed] = {});
+        if (shells) extra.shells = new Costume(scene, [shells], loose, FURRY * SHELLS, `beasts:${breed} fur`, false);
         if (whiskers) extra.whiskers = new Costume(scene, [whiskers], loose, capacity, `beasts:${breed} whiskers`, false);
-        if (collar) extra.collar = new Costume(scene, [collar], solid, capacity, `beasts:${breed} collar`);
+        for (const g of GEAR) if (shapes[breed][g]) extra[g] = new Costume(scene, [shapes[breed][g]], solid, capacity, `beasts:${breed} ${g}`);
       }
     });
-    this.ready = Promise.all([this.built, ...BREEDS.map((b, i) => coats.load(i, picture(b)))].map((p) => p.catch((e: unknown) => console.warn(e))));
+    this.ready = Promise.all([this.built, ...PICTURED.map((b, i) => coats.load(i, picture(b)))].map((p) => p.catch((e: unknown) => console.warn(e))));
     this.drops = this.droplets(gi, fog);
     scene.add(this.drops);
   }
 
   /** Who animal `i` is. */
-  cast(i: number, breed: Breed, { tint = [1, 1, 1], dyed, iris = [0.36, 0.3, 0.06], collar }: Coat): void {
+  cast(i: number, breed: Breed, { tint = [1, 1, 1], dyed, iris = [0.36, 0.3, 0.06], gear, paint = [0.05, 0.05, 0.055], light }: Coat): void {
     this.breeds[i] = breed;
-    this.collared[i] = !!collar;
+    this.gear[i] = gear;
     const { dark, base, pale } = dyed ?? { dark: tint, base: tint, pale: tint };
     const a = this.dress.array as Float32Array;
     const put = (row: number, v: readonly number[], w: number) => a.set([v[0]!, v[1]!, v[2]!, w], (i * DRESS + row) * 4);
@@ -92,9 +97,11 @@ export class Beasts {
     put(Dress.dark, dark, 0);
     put(Dress.base, base, 0);
     put(Dress.pale, pale, (i * 0.618) % 1);
-    put(Dress.eye, iris, BREEDS.indexOf(breed));
-    put(Dress.collar, collar ?? [0, 0, 0], collar?.[3] ?? 0);
+    put(Dress.eye, iris, Math.max(0, PICTURED.indexOf(breed)));
+    put(Dress.light, light ?? [0, 0, 0], light?.[3] ?? 0);
     put(Dress.grain, GRAIN[breed], 0);
+    put(Dress.cut, JOINTS[breed].hind[0]![1]!, gear === 'leg' ? Bone.legs[2] + 1 : 0);
+    put(Dress.paint, paint, 0);
     this.posed[i] = 0;
   }
 
@@ -135,19 +142,20 @@ export class Beasts {
       bones.addUpdateRange(at, FLOATS * 2);
 
       const share = (lens * tall) / Math.max(far, 0.1);
-      const fluff = furry < FURRY ? Math.min(1, Math.max(0, (share - FLAT) / (FLUFFY - FLAT))) : 0;
+      const extra = extras[breed]!;
+      const fluff = extra.shells && furry < FURRY ? Math.min(1, Math.max(0, (share - FLAT) / (FLUFFY - FLAT))) : 0;
       const k = i * DRESS * 4;
       d[k + Dress.dark * 4 + 3] = beast.closed;
       d[k + Dress.base * 4 + 3] = fluff;
       const mesh = bodies[breed]!.add(i, share);
-      const extra = extras[breed]!;
       if (fluff) {
         furry++;
-        const shells = Math.round(8 + (SHELLS - 8) * Math.min(1, share / 0.3));
+        const shells = Math.round(LAYERS[breed] * (0.5 + 0.5 * Math.min(1, share / 0.3)));
         for (let s = 0; s < shells; s++) extra.shells!.add(instanceOf(i, s, shells), 1);
         extra.whiskers?.add(instanceOf(i), 1);
       }
-      if (this.collared[i] && share > 0.01) extra.collar?.add(i, 1);
+      const gear = this.gear[i];
+      if (gear && share > 0.01) extra[gear]?.add(i, 1);
       if (far < 15) this.gi.lamps.shadows.stir(mesh, p.x, p.y, p.z, tall * 1.6);
       if (far < 70) this.shade(p, tall, far, contact);
     });

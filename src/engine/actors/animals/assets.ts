@@ -7,11 +7,15 @@ import joints from './joints.json';
 
 export type Breed = keyof typeof joints;
 export const JOINTS = joints as unknown as Readonly<Record<Breed, Joints>>;
-/** In the order of their pictures. */
 export const BREEDS = Object.keys(joints) as Breed[];
+/** Those that have a picture, in its order. */
+export const PICTURED: readonly Breed[] = BREEDS.filter((b) => b !== 'robot');
 
-/** Triangles of a body near by, further and far off; those the hairs above it stand on; and what it may have besides. */
-export type Part = 'near' | 'middle' | 'far' | 'shells' | 'whiskers' | 'collar';
+/** What it may wear: a collar, a tag in its ear, a hind leg of metal from the knee down. */
+export const GEAR = ['collar', 'tag', 'leg'] as const;
+export type Gear = (typeof GEAR)[number];
+/** Triangles of a body near by, further and far off; those the hairs above it stand on, and its whiskers; and what it wears. */
+export type Part = 'near' | 'middle' | 'far' | 'shells' | 'whiskers' | Gear;
 
 interface Model {
   /** First index and how many. */
