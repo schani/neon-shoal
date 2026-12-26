@@ -1,4 +1,5 @@
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { Coat } from './coats';
 
 /** The asset tools read this file without Vite. */
 const ROOT = `${import.meta.env?.BASE_URL}assets/vehicles/`;
@@ -80,14 +81,19 @@ interface Block {
   place: Uint32Array;
   /** uv | normal 11 and 11 bits, coat 5, openness 5. */
   look: Uint32Array;
-  /** Of the body, then of the glass, counted from the level's first vertex. */
+  /** Of the body, what has holes last, then of the glass, counted from the level's first vertex. */
   index: Uint16Array | Uint32Array;
+  /** How many of them belong to what has no holes. */
+  firm: number;
 }
 
 export interface Parts {
   info: ModelInfo;
   levels: Block[];
 }
+
+/** What `vehicleMask` cuts holes into. */
+const HOLED: ReadonlySet<number> = new Set([Coat.decal, Coat.spin]);
 
 export function spread({ info, vertices, index }: Shape): Parts {
   const [words, short, bytes] = [new Uint32Array(vertices), new Int16Array(vertices), new Uint8Array(vertices)];
@@ -102,11 +108,15 @@ export function spread({ info, vertices, index }: Shape): Parts {
   }
   // The vertices of a level follow each other, so 16 bits an index do for most. Their highest value means something else to some chips.
   const levels = info.levels.map(({ solid, glass }): Block => {
+    const [firm, holed]: [number[], number[]] = [[], []];
+    for (let i = solid[0]; i < solid[0] + solid[1]; i += 3) (HOLED.has(bytes[index[i]! * STRIDE + 6]!) ? holed : firm).push(index[i]!, index[i + 1]!, index[i + 2]!);
     const used = index.subarray(solid[0], solid[0] + solid[1] + glass[1]);
+    used.set(firm);
+    used.set(holed, firm.length);
     const first = used.reduce((a, b) => Math.min(a, b));
     const end = used.reduce((a, b) => Math.max(a, b)) + 1;
     const own = used.map((i) => i - first);
-    return { place: place.slice(first * 2, end * 2), look: look.slice(first * 2, end * 2), index: end - first < 0x10000 ? Uint16Array.from(own) : own };
+    return { place: place.slice(first * 2, end * 2), look: look.slice(first * 2, end * 2), index: end - first < 0x10000 ? Uint16Array.from(own) : own, firm: firm.length };
   });
   return { info, levels };
 }

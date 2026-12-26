@@ -49,7 +49,18 @@ export function footingOf(w: MeshWriter, draw: (w: MeshWriter) => void): Footing
 }
 
 /** Points where `out` holds under everything drawn between ankles and head. Leaves give way. */
-export function footing({ chunks, props }: Pick<Drawing, 'chunks' | 'props'>, ground: number, out: (x: number, z: number) => boolean = () => true): Footing {
+export function footing(drawing: Pick<Drawing, 'chunks' | 'props'>, ground: number, out?: (x: number, z: number) => boolean): Footing {
+  const steps = trace(drawing, ground, out);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+/** Vertices and corners that `trace` goes through at a time. */
+const AT_ONCE = 6000;
+
+/** The same for a large drawing, a little at a time. */
+export function* trace({ chunks, props }: Pick<Drawing, 'chunks' | 'props'>, ground: number, out: (x: number, z: number) => boolean = () => true): Generator<void, Footing> {
   const seen = new Set<number>();
   const found: number[] = [];
   const add = (x: number, z: number): void => {
@@ -63,8 +74,12 @@ export function footing({ chunks, props }: Pick<Drawing, 'chunks' | 'props'>, gr
     if (!mesh) continue;
     const { position: p, data, index } = mesh;
     const near = new Uint8Array(p.length / 3);
-    for (let i = 0; i < near.length; i++) if (p[i * 3 + 1]! < ground + 6 && (data[i]! & 255) !== Mat.leaf && out(p[i * 3]!, p[i * 3 + 2]!)) near[i] = 1;
+    for (let i = 0; i < near.length; i++) {
+      if (i % AT_ONCE === AT_ONCE - 1) yield;
+      if (p[i * 3 + 1]! < ground + 6 && (data[i]! & 255) !== Mat.leaf && out(p[i * 3]!, p[i * 3 + 2]!)) near[i] = 1;
+    }
     for (let i = 0; i < index.length; i++) {
+      if (i % AT_ONCE === AT_ONCE - 1) yield;
       const i0 = index[i]!;
       const i1 = index[i % 3 === 2 ? i - 2 : i + 1]!;
       if (!near[i0] && !near[i1]) continue;
@@ -119,8 +134,34 @@ const HERE: Lie = { x: 0, z: 0, dx: 1, dz: 0 };
 
 const moved = (f: Footing, { x, z, dx, dz }: Lie): Footing => f.map((_, i) => (i & 1 ? z + dz * f[i - 1]! + dx * f[i]! : x + dx * f[i]! - dz * f[i + 1]!));
 
-/** What a point of the floor is, in bits. */
-const [TAKEN, DOOR] = [1, 2];
+/** Metres across that one circle stands for. */
+const CLUMP = 0.6;
+
+/** Part of what stands on a street, `size` metres around. */
+export interface Disc {
+  x: number;
+  z: number;
+  size: number;
+}
+
+/** Circles over a footing, but for its inside, where nobody gets to. */
+export function discs(f: Footing): Disc[] {
+  const clumps = new Map<number, [n: number, x0: number, z0: number, x1: number, z1: number]>();
+  const key = (i: number, j: number): number => i * 4096 + j;
+  for (let k = 0; k < f.length; k += 2) {
+    const [x, z] = [f[k]!, f[k + 1]!];
+    const at = key(Math.floor(x / CLUMP), Math.floor(z / CLUMP));
+    const c = clumps.get(at);
+    if (!c) clumps.set(at, [1, x, z, x, z]);
+    else [c[0], c[1], c[2], c[3], c[4]] = [c[0] + 1, Math.min(c[1], x), Math.min(c[2], z), Math.max(c[3], x), Math.max(c[4], z)];
+  }
+  const full = (at: number): boolean => (clumps.get(at)?.[0] ?? 0) > 0.7 * (CLUMP / STEP) ** 2;
+  const rim = [...clumps].filter(([at]) => ![key(1, 0), key(-1, 0), 1, -1].every((d) => full(at + d)));
+  return rim.map(([, [, x0, z0, x1, z1]]) => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, size: Math.max(0.05, Math.hypot(x1 - x0, z1 - z0) * 0.45) }));
+}
+
+/** What a point of the floor is, in bits. `SPARE` is taken, but nothing stands there. */
+const [TAKEN, DOOR, SPARE] = [1, 2, 4];
 
 /** Line of a side of a street, and how far from it things keep. */
 interface Side extends Lie {
@@ -171,16 +212,21 @@ export class Floor {
     return true;
   }
 
-  /** Stand something there, if it is free. */
-  put(f: Footing, at: Lie = HERE): boolean {
+  /** Stand something there, if it is free, which may cover less than it takes. */
+  put(f: Footing, at: Lie = HERE, spare = false): boolean {
     if (!this.free(f, at)) return false;
-    this.add(f, at);
+    this.mark(f, at, spare ? TAKEN | SPARE : TAKEN);
     return true;
   }
 
   /** That is there already. */
   add(f: Footing, at: Lie = HERE): void {
     this.mark(f, at, TAKEN);
+  }
+
+  /** Where something stands. */
+  get standing(): Footing {
+    return Array.from(this.spots.keys()).flatMap((n) => ((this.spots[n]! & (TAKEN | SPARE)) === TAKEN ? [((n % this.wide) + this.i0) * STEP, (Math.floor(n / this.wide) + this.j0) * STEP] : []));
   }
 
   /** People come out there. */

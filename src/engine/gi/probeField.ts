@@ -10,7 +10,7 @@ import { PROBE, PROBE_COUNT, PROBES_X, PROBES_Y, PROBES_Z, VOX_MIN, VOX_X, VOX_Y
 import { brickIndex, type Jobs, kernel } from './jobs';
 import { dimmed, type LightTree } from './lightTree';
 import { shIrradiance } from './sh';
-import { openAir, skyIrradiance, skyRadiance } from './skylight';
+import { openAir, returned, skyIrradiance, skyRadiance } from './skylight';
 import type { SunMap } from './sunMap';
 import { EMIT, type VoxelField } from './voxelField';
 
@@ -135,7 +135,7 @@ export class ProbeField {
               });
             });
             If(blocked.equal(0), () => {
-              light.assign(skyRadiance(dir));
+              light.assign(skyRadiance(dir).add(returned(dir)));
               open.addAssign(dir.y.greaterThan(0).select(float(2 / RAYS), float(0)));
             });
             const w: N = vec4(dir, 1).div(RAYS).toConst();
@@ -179,7 +179,9 @@ export class ProbeField {
             mean.push(b.w);
             glow.push(e.w);
           }
-          air.addAssign(vec4(vec3(mean[0], mean[1], mean[2]).add(vec3(glow[0], glow[1], glow[2]).mul(HAZE_NEON)), info.z).mul(w));
+          // Haze that showed what the clouds send back would lie over the town like milk.
+          const milk: N = returned(vec3(0, 1, 0)).mul(info.z).mul(0.5);
+          air.addAssign(vec4(vec3(mean[0], mean[1], mean[2]).sub(milk).max(0).add(vec3(glow[0], glow[1], glow[2]).mul(HAZE_NEON)), info.z).mul(w));
         };
         If(state.element(own.add(6)).y.greaterThan(0), () => take(own, float(1))).Else(() => {
           // Inside a wall: borrow from the free side, so interpolation at the surface never meets black.

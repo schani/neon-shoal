@@ -2,6 +2,7 @@ import { type EventDispatcher, MathUtils, Vector3 } from 'three/webgpu';
 import { type Engine, type EngineStats, G, GRADES, type LensRamp, type Quality, type Weather } from '../engine';
 import {
   computeFields,
+  DECK_Y,
   type Edit,
   type FieldKind,
   type Fields,
@@ -131,7 +132,7 @@ export class CityScene {
   private places: Record<'seat' | 'door', Place[]> = { seat: [], door: [] };
 
   constructor(
-    readonly engine: Engine,
+    private readonly engine: Engine,
     readonly town: Town,
   ) {
     this.architecture = new Architecture(engine, town);
@@ -211,6 +212,7 @@ export class CityScene {
       street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'),
       outlooks: this.architecture.outlooks,
       places: this.formationView.anchors(),
+      solids: [...this.architecture.anchors('block', 'solid').filter((a) => a.y < DECK_Y + 1), ...this.formationView.solids()],
       flat: (cell, level) => this.architecture.flat(cell, level),
     });
   }
@@ -520,8 +522,8 @@ export class CityScene {
     director.update(dt, this.rig.pose);
 
     const { pose } = director;
-    const { lens } = this.engine.pipeline;
-    this.engine.pipeline.showing = this.showing;
+    const { lens } = this.engine;
+    this.engine.showing = this.showing;
     const black = Math.max(this.fade, this.cameraMode === 'walk' ? walk.fade : 0);
     // On foot the focus puller holds the street.
     lens.focus = this.cameraMode === 'walk' ? 0 : pose.focus;
@@ -541,8 +543,7 @@ export class CityScene {
     lens.grade = this.photo?.grade ?? this.grades[0]!;
     lens.exposure -= black * black * 14;
     const street = this.cameraMode === 'walk' ? 1 : 0;
-    G.street.value += (street - G.street.value) * (1 - Math.exp(-dt * 3));
     const ahead = new Vector3(0, 0, -pose.focus).applyQuaternion(pose.rotation).add(pose.position);
-    G.focus.value.copy(ahead);
+    this.engine.aim(ahead, G.street.value + (street - G.street.value) * (1 - Math.exp(-dt * 3)));
   }
 }

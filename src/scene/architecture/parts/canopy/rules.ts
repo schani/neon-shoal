@@ -88,8 +88,8 @@ const F = {
 } as const satisfies Record<string, FeatureRule<Fill>>;
 
 const BASE: R['zones']['base'] = [
-  [{ bay: [2.3, 3.6], uneven: 0.5, pier: [0.3, 0.7], order: 'free', align: [0.2, 0.8], fill: [['shutter', 3], ['store', 3], ['wide', 1.4], ['window', 1], [null, 0.8]] }, 3],
-  [{ bay: [1.7, 2.6], uneven: 0.7, pier: [0.3, 0.9], order: 'free', align: [0.1, 0.9], fill: [['store', 3], ['window', 3], ['shutter', 2], ['bath', 1], [null, 1.4]] }, 2],
+  [{ bay: [2.3, 3.6], uneven: 0.5, pier: [0.3, 0.7], order: 'free', align: [0.2, 0.8], fill: [['shutter', 3], ['store', 4], ['wide', 0.8], [null, 0.6]] }, 3],
+  [{ bay: [1.7, 2.6], uneven: 0.7, pier: [0.3, 0.9], order: 'free', align: [0.1, 0.9], fill: [['store', 4], ['shutter', 3], ['window', 1], ['bath', 0.6], [null, 1]] }, 2],
 ];
 const SIDE: R['zones']['side'] = [
   [{ bay: [2, 3.2], uneven: 0.9, pier: [0.6, 1.4], order: 'columns', odd: 0.26, align: [0, 1], fill: [['window', 3], ['pair', 1.4], ['bath', 2], [null, 2], ['french', 1.4]] }, 2],
