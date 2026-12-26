@@ -29,7 +29,7 @@ const finite = (c: N): N => broken(c).select(vec3(0), c.clamp(0, PEAK));
 
 /** Internal pixels that tell how bright it is somewhere, and what each counts. If all counted the same, stripes a pixel wide would grow from frame to frame. */
 const AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y, ((2 - Math.abs(x)) * (2 - Math.abs(y))) / 16] as const));
-/** Pixels a frame between which a mover stops being trusted like what stands still. */
+/** Pixels a frame, on the screen and over the ground, between which a mover stops being trusted like what stands still. */
 const RUNS = [0.5, 4] as const;
 /** Samples that a pixel's record can count. */
 const COUNTED = 32;
@@ -192,7 +192,8 @@ export class TemporalPass {
       const prevClip: N = V.prevViewProj.mul(vec4(world, 1)).toVar();
       const mover: N = motion.load(ivec2(frontAt)).toVar();
       const moves: N = step(0.5, mover.w).toVar();
-      const velocity: N = mix(clipToUv(V.cleanViewProj.mul(vec4(world, 1))).sub(clipToUv(prevClip)), mover.xy, moves).mul(this.still.oneMinus()).toVar();
+      const unmoved: N = clipToUv(V.cleanViewProj.mul(vec4(world, 1))).sub(clipToUv(prevClip)).toVar();
+      const velocity: N = mix(unmoved, mover.xy, moves).mul(this.still.oneMinus()).toVar();
       const past: N = here.sub(velocity).toVar();
       const speed: N = velocity.mul(V.outSize).length().toVar();
 
@@ -221,8 +222,8 @@ export class TemporalPass {
       });
       const before: N = toYCoCg(compress(old.rgb.mul(gain), k)).toVar();
       const calm: N = speed.mul(2).oneMinus().clamp(0, 1).toVar();
-      // What hardly stirs, a moored boat or somebody waiting, is known as well as a wall.
-      const runs: N = moves.mul(smoothstep(...RUNS, speed)).toVar();
+      // What hardly stirs, a moored boat or somebody waiting, is known as well as a wall, also while the camera moves.
+      const runs: N = moves.mul(smoothstep(...RUNS, speed.min(mover.xy.sub(unmoved).mul(V.outSize).length()))).toVar();
       // Lines thinner than a pixel are hit now and then only: unless something moves, the past may vouch for them.
       const known: N = sqrt(was.y.sub(was.x.mul(was.x)).max(0)).mul(speed.div(6).oneMinus().clamp(0, 1)).mul(runs.max(trodden).oneMinus()).mul(2);
       // Close around movers, or their outlines would fray.

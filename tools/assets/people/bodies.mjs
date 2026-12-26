@@ -11,7 +11,7 @@ import { BONES, FACE, HEM, INDEX, keeper, loadFbx, THREE } from './rig.mjs';
 import { cross, random, settle, unit } from './shell.mjs';
 
 /** What a vertex is made of; those from the coat on belong to wardrobe.mjs. */
-export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20, cap: 21, rib: 22, news: 23 };
+export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20, cap: 21, rib: 22, news: 23, shell: 24, alloy: 25, rubber: 26, lens: 27 };
 /** Vests, open coats and scarves, which gape at the arms too. */
 const LINED = /Construction|Security|Police|Delivery|Medical_(Male_0[135]|Female_02)|Female_Adult_(06|10)|Male_Adult_07/;
 /** Trousers under a long dress of the same region. */

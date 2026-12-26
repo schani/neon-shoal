@@ -26,7 +26,7 @@ export interface Clip {
 /** Ranges per level of detail. */
 export type Levels = readonly Range[];
 /** Clothes fitted to a body, and things that hang on anybody. */
-export const FITTED = ['raincoat', 'mask', 'straps', 'phones', 'sling', 'cap', 'beanie', 'glasses', 'visor', 'monocle', 'goggles', 'respirator', 'headset', 'collar', 'band', 'wrist', 'armL', 'armR', 'legL', 'legR', 'spine', 'frame', 'lightbar'] as const;
+export const FITTED = ['raincoat', 'mask', 'straps', 'phones', 'sling', 'cap', 'beanie', 'glasses', 'visor', 'monocle', 'goggles', 'nightvision', 'respirator', 'rebreather', 'headset', 'collar', 'band', 'wrist', 'armL', 'armR', 'legL', 'legR', 'spine', 'frame', 'lightbar'] as const;
 export const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'purse', 'holdall', 'net', 'buns', 'beam'] as const;
 
 export interface Avatar {
@@ -86,10 +86,10 @@ export interface PeopleAssets {
   /** Total frames, then per frame one row for the pelvis position, one per moved bone, and one for the way of the body and what stands. */
   frames: number;
   motion: Uint32Array;
-  /** How many avatars `mesh` holds, and their finest level in it. */
+  /** How many avatars `mesh` holds besides what machines are worn, and their finest level in it. */
   soon: number;
   first: number;
-  mesh: BodyData;
+  mesh: readonly BodyData[];
   /** How many corners and indices there are with those of finer levels and of the other avatars, and what they are. */
   size: { corners: number; indices: number };
   finer: () => Promise<BodyData>;
@@ -100,11 +100,14 @@ export interface BodyData {
   /** First corner and number of those that lie together, in the order of the streams. */
   runs: readonly (readonly [number, number])[];
   index: Uint16Array;
+  /** Where the index begins among all. */
+  first: number;
 }
 /** What there is of `BodyData` in a file. */
 export interface BodyFile {
   streams: Readonly<Record<string, Stream>>;
   runs: BodyData['runs'];
+  first: number;
 }
 
 export interface BodyAsk {
@@ -135,7 +138,7 @@ export function unpack(table: Readonly<Record<string, Stream>>, bundle: ArrayBuf
   };
 }
 
-export function bodyData({ streams, runs }: BodyFile, bundle: ArrayBuffer): BodyData {
+export function bodyData({ streams, runs, first }: BodyFile, bundle: ArrayBuffer): BodyData {
   const stream = unpack(streams, bundle);
   // Bones, weights and flags travel as one word each, unpacked in the shader.
   const rig = new Uint32Array(streams.position!.count * 3);
@@ -144,6 +147,7 @@ export function bodyData({ streams, runs }: BodyFile, bundle: ArrayBuffer): Body
     streams: [new Int16Array(stream('position').buffer), new Int8Array(stream('normal').buffer), new Uint16Array(stream('uv').buffer).map((v) => (v * 65535) / 4095), rig],
     runs,
     index: new Uint16Array(stream('index').buffer),
+    first,
   };
 }
 
@@ -157,20 +161,31 @@ function elsewhere(url: string, file: BodyFile): Promise<BodyData> {
 }
 
 const NONE: Levels = Array.from({ length: 6 }, () => [0, 0, 0]);
+/** Machines that all of a sex wear alike, and the light in the pole of umbrellas; tools/assets/people/build.mjs writes this. */
+interface Machines {
+  streams: BodyFile['streams'];
+  wear: Readonly<Record<Avatar['sex'], Readonly<Record<string, Levels>>>>;
+  gear: Readonly<Record<string, Levels>>;
+}
 /** Every name with what there is of it. */
 const whole = <K extends string>(names: readonly K[], some: Partial<Record<K, Levels>>): Record<K, Levels> => Object.fromEntries(names.map((k) => [k, some[k] ?? NONE])) as Record<K, Levels>;
 
 /** What it takes to stand and move, without pictures. */
 export async function loadPeople(): Promise<PeopleAssets> {
-  const [info, bodies, track, motion] = await Promise.all([getJson('cast/bodies.json'), getPacked(`${ROOT}cast/early.bin`), getJson('acts.json'), getBytes('acts.bin'), MeshoptDecoder.ready]);
-  const { early, late } = info.files as Record<'early' | 'late', BodyFile>;
-  const total = (name: string): number => early.streams[name]!.count + late.streams[name]!.count;
+  const [info, bodies, machines, chrome, track, motion] = await Promise.all([getJson('cast/bodies.json'), getPacked(`${ROOT}cast/early.bin`), getJson('cast/chrome.json') as Promise<Machines>, getPacked(`${ROOT}cast/chrome.bin`), getJson('acts.json'), getBytes('acts.bin'), MeshoptDecoder.ready]);
+  const early: BodyFile = { ...info.files.early, first: 0 };
+  const late: BodyFile = { ...info.files.late, first: early.streams.index!.count };
+  const [corner, first] = ['position', 'index'].map((name) => early.streams[name]!.count + late.streams[name]!.count) as [number, number];
+  const { streams, wear, gear } = machines;
+  const corners = streams.position!.count;
+  /** After all bodies. */
+  const moved = (pieces: Readonly<Record<string, Levels>>): Record<string, Levels> => Object.fromEntries(Object.entries(pieces).map(([k, l]) => [k, l.map(([at, n, base]) => [first + at, n, corner + base] as const)]));
   const rows = track.frames * track.rows;
   const frames = new Uint8Array(rows * 8);
   MeshoptDecoder.decodeVertexBuffer(frames, rows, 8, new Uint8Array(motion));
   return {
-    avatars: (info.avatars as Avatar[]).map((a) => ({ ...a, wear: whole(FITTED, a.wear) })),
-    gear: whole(GEAR, info.gear),
+    avatars: (info.avatars as Avatar[]).map((a) => ({ ...a, wear: whole(FITTED, { ...a.wear, ...moved(wear[a.sex]) }) })),
+    gear: whole(GEAR, { ...info.gear, ...moved(gear) }),
     clips: track.clips,
     parents: info.parents,
     moved: info.moved,
@@ -180,8 +195,8 @@ export async function loadPeople(): Promise<PeopleAssets> {
     motion: new Uint32Array(frames.buffer),
     soon: info.soon,
     first: info.first,
-    mesh: bodyData(early, bodies),
-    size: { corners: total('position'), indices: total('index') },
+    mesh: [bodyData(early, bodies), bodyData({ streams, runs: [[corner, corners]], first }, chrome)],
+    size: { corners: corner + corners, indices: first + streams.index!.count },
     finer: () => elsewhere(`${ROOT}cast/late.bin`, late),
   };
 }
