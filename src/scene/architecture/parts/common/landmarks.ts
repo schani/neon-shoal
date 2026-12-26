@@ -2,7 +2,7 @@ import { type Grid, hash } from '../../../../model';
 import { leadOf } from './variety';
 
 /** Metres within which nothing people remember may be seen twice: as far as one screen reaches from 150 m away. */
-export const SCREEN = 150;
+const SCREEN = 150;
 
 /** A part people remember, such as an emblem, a logo or a greenhouse, and how often a town may show it. */
 export interface Landmark {

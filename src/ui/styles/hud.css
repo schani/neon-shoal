@@ -526,7 +526,8 @@
   left: 0;
   padding: 0.1875rem 0.5625rem 0.1875rem 0.4375rem;
   border-radius: 0.4rem;
-  background: var(--ink);
+  background: var(--glass);
+  backdrop-filter: var(--frost);
   font-weight: 600;
   font-size: 0.8125rem;
   white-space: nowrap;

@@ -2,12 +2,12 @@ import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { RoofCtx } from '../../context';
 import { shade } from './colors';
 import { edgeOut, pushed } from './frames';
+import { pick } from './variety';
 
 type Rnd = (n: number) => number;
 type V3 = readonly [number, number, number];
 type Skin = readonly [MatId, number];
 type Line = readonly (readonly [number, number])[];
-const pick = <T>(list: readonly T[], t: number): T => list[Math.min(list.length - 1, Math.floor(t * list.length))]!;
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 export interface RimLook {
@@ -120,7 +120,7 @@ const STAVES = 8;
 const GAP = 0.37;
 
 /** A roof with a slope, over a whole house or a part of it, and the walls up to it. */
-export interface Cover {
+interface Cover {
   /** Its corners, world xz, in the order of the cell's. */
   foot: ArrayLike<number>;
   y: number;

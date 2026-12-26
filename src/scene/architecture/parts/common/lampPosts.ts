@@ -5,6 +5,7 @@ import type { Character } from './character';
 import { LACQUERS } from './colors';
 import { AQUA_TUBE, downlight, FLUORESCENT, HALOGEN, nits, ROSE, ROSE_TUBE, SODIUM } from './lamps';
 import { block } from './shapes';
+import { pick } from './variety';
 
 type V3 = readonly [number, number, number];
 
@@ -35,8 +36,6 @@ interface LampPost {
   lean: number;
   draw(w: MeshWriter, look: LampLook): void;
 }
-
-const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
 
 /** Surface of the glowing part. */
 export function lens(w: MeshWriter, { state, color }: LampLook, glow: number): void {

@@ -19,7 +19,7 @@ const share = (h: number, speech: number, clasp: number): number => (idle(h) ? s
 const same = (a: number, b: number): boolean => a === b && a !== Hold.clip;
 
 /** How a walker is built and moves; fixed until they change clothes. */
-export interface Gait {
+interface Gait {
   avatar: number;
   size: number;
   girth: number;

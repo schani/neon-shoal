@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, closed, did, frameOf, litness, lerp, type Opening, pierced, type Rect, window as glass } from '../../plan';
-import { at, batten, cloth, eyebrow, face, FLUORESCENT, FRAMES, glazing, holedWall, laundry, mixColor, sill, TUNGSTEN } from '../common';
+import { at, batten, cloth, eyebrow, face, FLUORESCENT, FRAMES, glazing, holedWall, laundry, mixColor, pick, sill, TUNGSTEN } from '../common';
 import { type Block, PAINTS, worn } from './building';
 import type { Kind } from './rules';
 
@@ -11,7 +11,6 @@ export const SHEETS = [Mat.rustCorrugated, Mat.galvanised, Mat.corrugated] as co
 export const STEEL = [0x6f6a5e, 0x59615c, 0x7f7a6c, 0x4d4f4e, 0x5d5148] as const;
 /** Tarpaulin and awning canvas, some summers old. */
 export const TARPS = [0x2f5f94, 0x6f6a4c, 0xa04a34, 0x2f7a68, 0x7a4a62, 0xb88a3c, 0x4f86a0, 0x5f7a48] as const;
-export const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
 
 /** Paint of the house, or what a tenant had left over. */
 export const ownPaint = (f: Block, r: (k: number) => number): number => (r(60) < 0.35 ? f.paint : pick(PAINTS, r(61)));

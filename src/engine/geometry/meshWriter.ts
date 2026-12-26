@@ -320,7 +320,7 @@ export interface Emitter {
   reach?: number;
 }
 
-export interface PropOptions {
+interface PropOptions {
   /** Turn about the frame's vertical, radians. */
   yaw?: number;
   scale?: number;
@@ -331,7 +331,7 @@ export interface PropOptions {
   glow?: number;
   mode?: 0 | 1 | 2;
 }
-export type RunOptions = Omit<PropOptions, 'yaw' | 'scale' | 'glow' | 'mode'>;
+type RunOptions = Omit<PropOptions, 'yaw' | 'scale' | 'glow' | 'mode'>;
 
 export interface LightOptions {
   color: number;
@@ -891,10 +891,10 @@ export class MeshWriter {
   }
 
   /** Record a light for global illumination. Local position; colour is sRGB hex; power ≈ 1 for a lit window, 4 for a sign, 8 for a lamp. */
-  emit(x: number, y: number, z: number, color: number, power: number, mode: 0 | 1 | 2 = 1): this {
+  emit(x: number, y: number, z: number, color: number, power: number): this {
     const p = this.point(x, y, z);
     const [r, g, b] = linear(color);
-    this.emitters.push({ x: p[0], y: p[1], z: p[2], r: r * power, g: g * power, b: b * power, mode });
+    this.emitters.push({ x: p[0], y: p[1], z: p[2], r: r * power, g: g * power, b: b * power, mode: 1 });
     return this;
   }
 

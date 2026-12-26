@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { barsUp, eyebrow, glazing, type Hole, type Landmark, landmarkAt, mixColor, shade } from '../common';
-import { casing, type Parcel, pick } from './house';
+import { barsUp, eyebrow, glazing, type Hole, type Landmark, landmarkAt, mixColor, pick, shade } from '../common';
+import { casing, type Parcel } from './house';
 
 /*
  * Doors of the small bars and the windows beside them: each owner went to another joiner.

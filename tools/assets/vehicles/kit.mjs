@@ -1,7 +1,7 @@
 /** Collects the pieces of a vehicle and turns them into levels of detail. */
 import { Coat } from '../../../src/engine/vehicles/coats.ts';
 import { card, flip, move, spin } from './forms.mjs';
-import { merge, Mill, refine, thin } from './mesh.mjs';
+import { merge, Mill, refine } from './mesh.mjs';
 import { parallel } from './pool.mjs';
 import { join } from './sdf.mjs';
 

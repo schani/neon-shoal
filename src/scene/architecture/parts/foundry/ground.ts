@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
-import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
+import type { DeckCtx, UnderCtx, WallCtx } from '../../context';
 import { bend, centreFrame, edgeOut, gate, type Paving, standardQuay, streetDeck } from '../common';
 import { dark, grating, lit, type Look, lookAt, pipe, SODIUM, steel } from './look';
 import { brace } from './steelwork';
@@ -42,7 +42,7 @@ function tracks(w: MeshWriter, c: DeckCtx, p: Paving): void {
   }
 }
 
-export function quay(w: MeshWriter, c: QuayCtx): void {
+export function quay(w: MeshWriter, c: WallCtx): void {
   standardQuay(w, c, { builds: ['steel', 'cast', 'steel', 'brick'], wall: 0x6a645c, coping: 0x7a746a });
 }
 

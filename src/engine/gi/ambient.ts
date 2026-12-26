@@ -5,7 +5,7 @@ import type { N } from '../nodes';
 import type { RadianceVolume } from './radianceVolume';
 
 /** A surface as light from all around sees it. World space; `view` points at the eye. */
-export interface Shaded {
+interface Shaded {
   position: N;
   normal: N;
   view: N;

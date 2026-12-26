@@ -1,12 +1,11 @@
 import { Color, HalfFloatType, LinearMipmapLinearFilter, RepeatWrapping, type Storage3DTexture, StorageTexture, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { Break, exp, float, Fn, If, instanceIndex, Loop, mix, smoothstep, texture, textureStore, uint, uniform, uvec2, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, exp, float, Fn, If, instanceIndex, Loop, mix, smoothstep, texture, textureStore, uint, uvec2, vec2, vec3, vec4 } from 'three/tsl';
 import { G } from '../globals';
-import type { N } from '../nodes';
+import { type N, u } from '../nodes';
 import { block, tile } from './noise';
 import { SKY } from './skyState';
 
 const F = Fn as N;
-const u = (value: unknown, type?: string): N => (uniform as N)(value, type);
 const W = 4096;
 const H = 768;
 /** Dispatches per picture, and rows that each of them marches at full size. */

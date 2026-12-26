@@ -136,8 +136,6 @@ export interface EventRule<K extends string> {
   on?: readonly K[];
   /** How much likelier it is for these uses and people; 0 rules it out. */
   by?: Partial<Record<Use | Tenant['kind'], number>>;
-  /** The opening turns into this, with its size kept. */
-  becomes?: K;
   /** New size: metres added to each side, drawn from the range. */
   grow?: { sides?: Range; sill?: Range; head?: Range };
   /** Needs this much air in front of the wall. */

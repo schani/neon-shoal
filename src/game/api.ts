@@ -3,7 +3,7 @@ import type { Lesson } from './coach';
 
 export type { Lesson };
 
-export type Mode = 'title' | 'build' | 'walk' | 'photo';
+type Mode = 'title' | 'build' | 'walk' | 'photo';
 export type Tool = 'build' | 'erase' | 'paint';
 export const WEATHERS = ['clear', 'mist', 'drizzle', 'downpour', 'smog', 'storm'] as const;
 export type WeatherId = (typeof WEATHERS)[number];

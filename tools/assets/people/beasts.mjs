@@ -7,7 +7,7 @@ import { grid, join as blend, levels, normalsOf, relax, tidy } from './shell.mjs
 
 const PAW = { hips: 0, chest: 1, head: 2, foreL: 3, wristL: 4, foreR: 5, wristR: 6, thighL: 7, hockL: 8, thighR: 9, hockR: 10, tail1: 11, tail2: 12, tail3: 13, earL: 14, earR: 15 };
 /** Skeleton units per metre of a real shepherd; dog.ts has the inverse. */
-export const DOG_SIZE = 2.37;
+const DOG_SIZE = 2.37;
 
 /** Which bones a scanned bone's share goes to. */
 const TO = {
