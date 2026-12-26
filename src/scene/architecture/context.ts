@@ -1,6 +1,7 @@
 import type { MeshWriter, NeonName, ScreenProgramme } from '../../engine';
 import type { CornerKind, StyleId, Swatch, Town, Wall } from '../../model';
 import type { Footing } from './floor';
+import type { Lamp } from './streetPlan';
 import type { NeonField } from './uniques';
 import type { Building, Piece } from './parts/common/variety';
 
@@ -39,6 +40,8 @@ export interface RoomCtx {
   grounded: boolean;
   /** 1 in a hamlet, in thirds down to 0 in a city: how much people do to make a small place bright and lived in. */
   homely: number;
+  /** Of a platform: 0 where nobody lives near, in thirds up to 1 on a street among houses. */
+  lived: number;
   /** The neon drawing that hangs on a wall of this room, if one is left. */
   neon(edge: number, field: NeonField): NeonName | undefined;
   /** The film this house shows on a wall of LEDs, another one for every `piece`. */
@@ -114,6 +117,8 @@ export interface DeckCtx extends RoomCtx {
   /** Metres of headroom, 100 when open to the sky. */
   headroom: number;
   reserved: boolean;
+  /** The lamp that may stand at each corner. */
+  lamps: readonly Lamp[];
   /** What the walls around have standing or hanging over the pavement. */
   standing: Footing;
   /** What their doors need free there. */

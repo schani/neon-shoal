@@ -24,7 +24,7 @@ describe('what is tied up along the quays', () => {
       const [x, z] = [grid.centers[c * 2]!, grid.centers[c * 2 + 1]!];
       return Math.hypot(x, z) < 52 && Math.sin(x * 0.17) * Math.sin(z * 0.17) < 0.35;
     });
-    sim.edit(cells.map((cell) => ({ cell, level: 0, to: room })));
+    sim.edit(cells.flatMap((cell, i) => [0, 1, 2].slice(0, i % 5 ? 1 : 3).map((level) => ({ cell, level, to: room }))));
     sim.run(1);
     moored = (sim.life as unknown as { boats: { boats: Moored[] } }).boats.boats.filter((b) => b.berth !== null);
   });
