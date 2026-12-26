@@ -4,6 +4,7 @@ import type { Walkers } from '../src/engine/actors/people/walkers';
 import { Hold } from '../src/engine/actors/people/poser';
 import { DECK_Y, LEVELS } from '../src/model';
 import { footing } from '../src/scene/architecture/floor';
+import { PUSHING } from '../src/scene/life/manners';
 import type { Pavement } from '../src/scene/life/pavement';
 import { quarter, Sim } from './sim';
 
@@ -23,7 +24,7 @@ describe('people in the streets of a city', () => {
   beforeAll(() => {
     const sim = new Sim(3);
     sim.load(quarter());
-    const { people } = sim.life as unknown as { people: { crowd: { walkers: Walkers }; throng: { state: Uint8Array }; street: Pavement } };
+    const { people } = sim.life as unknown as { people: { crowd: { walkers: Walkers }; throng: { state: Uint8Array }; wardrobe: { people: ({ stroll: object } | null)[]; pose(i: number, pose: number, turn: number, x: number, z: number): void }; street: Pavement } };
     const { walkers: w } = people.crowd;
     const solid = new Map<number, string>();
     const cover = (drawing: Pick<Drawing, 'chunks' | 'props'>, what: string): void => {
@@ -45,7 +46,14 @@ describe('people in the streets of a city', () => {
     sim.camera.position.set(x, DECK_Y + 1.7, z);
     sim.camera.lookAt(x + street.nx[e]!, DECK_Y + 1.7, z + street.nz[e]!);
     sim.camera.updateMatrixWorld(true);
-    sim.run(6);
+    sim.run(1);
+    // More trolleys than one meets.
+    [...Array(w.high).keys()].filter((i) => w.seen[i] === 2 && people.throng.state[i] === 1).forEach((i, k) => {
+      if (k % 8) return;
+      people.wardrobe.people[i]!.stroll = PUSHING;
+      people.wardrobe.pose(i, -1, 0, 0, 0);
+    });
+    sim.run(5);
     for (let k = 0; k < 28; k++) {
       sim.run(0.5);
       const near = [...Array(w.high).keys()].filter((i) => w.seen[i] === 2 && people.throng.state[i]! > 0 && people.throng.state[i]! < 4);
@@ -70,7 +78,7 @@ describe('people in the streets of a city', () => {
   });
 
   it('keep out of what others push before them', () => {
-    expect(trolleys).toBeGreaterThan(15);
-    expect(run / trolleys).toBeLessThan(0.1);
+    expect(trolleys).toBeGreaterThan(50);
+    expect(run / trolleys).toBeLessThan(0.08);
   });
 });

@@ -1,6 +1,10 @@
 import { type Engine, G, type Vehicle } from '../../engine';
+import type { Airspace } from './airspace';
 import { attitude, Spring } from './motion';
 import type { Chart } from './routes';
+
+/** Half its width, metres. */
+const HALF = 11;
 
 /** The advertising airship: far out over the water, one lap in a quarter of an hour. */
 export class Airship {
@@ -14,6 +18,7 @@ export class Airship {
   constructor(
     private readonly engine: Engine,
     private readonly chart: Chart,
+    private readonly sky: Airspace,
   ) {}
 
   update(dt: number, tier: number): void {
@@ -42,7 +47,7 @@ export class Airship {
     let roof = 0;
     for (let i = 0; i < 6; i++) {
       const at = [chart.cx + Math.cos(this.angle + i * 0.1) * r, chart.cz + Math.sin(this.angle + i * 0.1) * r] as const;
-      roof = Math.max(roof, chart.roofAt(...at), engine.farShore.roofAt(...at));
+      roof = Math.max(roof, this.sky.over(...at, HALF), engine.farShore.roofAt(...at));
     }
     this.climb.update(Math.max(0, roof + 18 - over), dt, 0.35);
     const y = over + this.climb.value + Math.sin(G.time.value * 0.3) * 0.7 + (1 - craft.presence) * 60;
