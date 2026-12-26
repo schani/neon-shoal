@@ -231,6 +231,11 @@ export class CityGeometry {
     return near;
   }
 
+  /** Hands out six numbers per material of every unit: the lowest corner of what is made of it, and the highest. */
+  boxes(each: (boxes: Float32Array) => void): void {
+    for (const u of this.units.values()) each(u.boxes);
+  }
+
   /** Part of the city stays undrawn, because the GPU cannot hold more. */
   get full(): boolean {
     return this.left.size > 0;
@@ -412,7 +417,7 @@ const sum = (list: readonly number[]): number => list.reduce((a, b) => a + b, 0)
 const isSolid = (s: Stream): boolean => (SOLID as readonly Stream[]).includes(s);
 const claim = (heap: Heap, size: number): Range => ({ start: heap.claim(size), size });
 
-function matsOf(parts: readonly (MeshChunk | undefined)[]): Pick<Unit, 'mats' | 'boxes'> {
+export function matsOf(parts: readonly (MeshChunk | undefined)[]): Pick<Unit, 'mats' | 'boxes'> {
   const places = new Int16Array(256).fill(-1);
   const mats: number[] = [];
   const boxes: number[] = [];

@@ -1,4 +1,5 @@
 import { DECK_Y, levelBase, levelTop, Rng, type Town } from '../../model';
+import { type Airspace, ROOMY } from './airspace';
 
 /** Coarse map of the bay, for planning where things fly and sail. */
 const SIZE = 66;
@@ -52,8 +53,8 @@ export class Route {
 
 /** Obstacle heights and the shape of the city, refreshed after edits. */
 export class Chart {
-  /** Highest roof near each texel. */
-  readonly roof = new Float32Array(SIZE * SIZE);
+  /** Highest thing that a flyer in the middle of each texel has to mind. */
+  private readonly high = new Float32Array(SIZE * SIZE);
   /** 1 where a hull would touch land or a low bridge. */
   readonly land = new Uint8Array(SIZE * SIZE);
   /** Steps to land, capped. */
@@ -73,7 +74,7 @@ export class Chart {
   }
 
   update(): void {
-    const { town, roof, land, offshore } = this;
+    const { town, land, offshore } = this;
     let n = 0;
     this.cx = this.cz = this.radius = this.height = 0;
     const { centers, cellCount } = town.grid;
@@ -97,12 +98,10 @@ export class Chart {
     }
     for (let c = 0; c < cellCount; c++) if (tops[c]) this.radius = Math.max(this.radius, Math.hypot(centers[c * 2]! - this.cx, centers[c * 2 + 1]! - this.cz) + 4);
     for (let k = 0; k < SIZE * SIZE; k++) {
-      roof[k] = 0;
       land[k] = 0;
       for (let q = 0; q < 4; q++) {
         const c = this.cells[k * 4 + q]!;
         if (c < 0) continue;
-        roof[k] = Math.max(roof[k]!, tops[c]!);
         land[k] = land[k]! | shore[c]!;
       }
     }
@@ -124,42 +123,30 @@ export class Chart {
     }
   }
 
-  roofAt(x: number, z: number): number {
-    return this.roof[at(x, z)]!;
-  }
-
   /** Metres to land, roughly; 0 on land. */
   seaRoom(x: number, z: number): number {
     return this.offshore[at(x, z)]! * STEP;
   }
 
-  /** Highest roof under a straight line. */
-  roofAlong(ax: number, az: number, bx: number, bz: number): number {
-    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 3) + 1;
-    let h = 0;
-    for (let i = 0; i <= n; i++) h = Math.max(h, this.roofAt(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n));
-    return h;
+  /** Look up at the city, a few rows per step, for those who need `reach` metres to either side. */
+  *lookUp(sky: Airspace, reach: number): Generator<void> {
+    for (let k = 0; k < SIZE * SIZE; k++) {
+      this.high[k] = sky.over(px(k), pz(k), reach);
+      if (k % (SIZE * 11) === SIZE * 11 - 1) yield;
+    }
   }
 
-  /** Per-texel cost of travelling there, 0 = impossible. */
+  /** Per-texel cost of travelling there. */
   skyCost(altitude: number): Float32Array {
-    const { roof } = this;
+    const { high } = this;
     const out = new Float32Array(SIZE * SIZE);
     for (let k = 0; k < out.length; k++) {
       const [i, j] = [k % SIZE, Math.floor(k / SIZE)];
-      let wall = 0;
-      let near = 0;
-      for (let dj = -3; dj <= 3; dj++)
-        for (let di = -3; di <= 3; di++) {
-          if (i + di < 0 || i + di >= SIZE || j + dj < 0 || j + dj >= SIZE) continue;
-          if (roof[k + dj * SIZE + di]! < altitude - 3) continue;
-          const d = Math.max(Math.abs(di), Math.abs(dj));
-          if (d === 0) wall = 1;
-          else if (d === 1) near += 1;
-          else near -= 0.15;
-        }
-      // Hugging a facade costs; a canyon with towers to both sides is where the traffic belongs.
-      out[k] = wall ? 0 : Math.max(0.55, 1.2 + near * 0.5);
+      let walls = 0;
+      for (let dj = -2; dj <= 2; dj++)
+        for (let di = -2; di <= 2; di++) if (i + di >= 0 && i + di < SIZE && j + dj >= 0 && j + dj < SIZE && high[k + dj * SIZE + di]! > altitude - ROOMY) walls++;
+      // Climbing over a tower costs; a canyon with towers to both sides is where the traffic belongs.
+      out[k] = Math.max(0.55, 1.2 - walls * 0.05) + Math.max(0, high[k]! + ROOMY - altitude) * 0.3;
     }
     return out;
   }
