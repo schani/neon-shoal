@@ -18,7 +18,7 @@ const SHADOWS = 0.82;
 const NIGHT_SHADOWS = 0.5;
 /** That range, in stops around middle grey. */
 const FLOOR = -3.6;
-const DAY_FLOOR = -2.6;
+const DAY_FLOOR = -3.2;
 const CEILING = 0.6;
 /** Where the shade gets back what the sun held down, in stops around middle grey: not at all, and fully. */
 const SHADE = [0.8, -2] as const;

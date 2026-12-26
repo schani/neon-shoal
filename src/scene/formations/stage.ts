@@ -2,6 +2,7 @@ import type { GlowMode, GlowPoint, MeshWriter, Pool } from '../../engine';
 import { linear } from '../../engine';
 import { type Formation, type FormationKind, hash, type Town } from '../../model';
 import type { Anchor, AnchorKind } from './anchors';
+import type { Hung } from './billboard';
 import type { V3 } from './kit/shapes';
 
 /** Something that moves every frame. Created when its formation is built, `age` counts seconds since discovery. */
@@ -40,6 +41,8 @@ export class Stage {
     readonly w: MeshWriter,
     readonly formation: Formation,
     private readonly sharing: ReadonlyMap<number, readonly Formation[]>,
+    /** What it is to advertise, from the foot up. */
+    readonly adverts: readonly Hung[],
   ) {}
 
   /** Start a group that grows from (x, y, z). */
