@@ -23,8 +23,11 @@
   --text: #f3ecdc;
   --dim: #b3ae9f;
   --steel: linear-gradient(172deg, #6f726f, #3b4044 34%, #22272b 78%, #33383c);
+  /* Smoked glass: takes its tint from whatever is behind it. */
+  --glass: rgb(16 20 24 / 0.5);
+  --frost: blur(1.125rem) saturate(1.5) brightness(0.62);
+  --rim: rgb(243 236 220 / 0.16);
   --paper: #171b1e;
-  --paper-shade: #0f1214;
   --print: #ece6d6;
   --print-dim: #a39e90;
   --coral: #e4532f;
@@ -152,7 +155,7 @@
   color: var(--led);
 }
 
-/* A plate: matte enamel, brushed edge, two die-cut notches where it hangs from its rail. */
+/* A plate: smoked glass, two die-cut notches where it hangs from its rail. */
 .plate {
   --shadow: 0 0.5rem 1.5rem rgb(2 3 4 / 0.36), 0 1px 3px rgb(2 3 4 / 0.5);
   --n: 0.36rem;
@@ -170,13 +173,13 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  border: 1px solid transparent;
+  border: 1px solid var(--rim);
   border-radius: inherit;
   background:
     radial-gradient(circle calc(var(--n) + 1px) at var(--nx) var(--ny), #7f8488 calc(100% - 0.5px), #0000) border-box,
     radial-gradient(circle calc(var(--n) + 1px) at calc(100% - var(--nx)) var(--ny), #7f8488 calc(100% - 0.5px), #0000) border-box,
-    linear-gradient(var(--ink), var(--ink)) padding-box,
-    var(--steel) border-box;
+    var(--glass) border-box;
+  backdrop-filter: var(--frost);
   mask:
     radial-gradient(circle var(--n) at var(--nx) var(--ny), #0000 calc(100% - 0.5px), #000) border-box intersect,
     radial-gradient(circle var(--n) at calc(100% - var(--nx)) var(--ny), #0000 calc(100% - 0.5px), #000) border-box;
@@ -205,6 +208,21 @@
 
 .single.hung::after {
   inset-inline: calc(50% - 0.17rem);
+}
+
+/* Nobody points at anything: the tools step back. Part by part, as a plate that is faded whole has no picture behind it to blur. */
+.fades > *,
+.fades::before,
+.fades::after {
+  transition: opacity 500ms var(--ease);
+}
+
+[data-rest] .fades:not(:hover, :has(:focus-visible, [aria-expanded='true'])) {
+  &::before,
+  &::after,
+  & > * {
+    opacity: 0.25;
+  }
 }
 
 /* Slide in and click; slide out. */

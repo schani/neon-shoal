@@ -174,6 +174,12 @@ export class Chart {
     return out;
   }
 
+  /** Nobody else comes this close to a hull that lies there. */
+  bar(cost: Float32Array, hulls: readonly { x: number; z: number }[], metres: number): Float32Array {
+    for (let k = 0; k < cost.length; k++) if (hulls.some((p) => Math.hypot(px(k) - p.x, pz(k) - p.z) < metres)) cost[k] = 0;
+    return cost;
+  }
+
   /** Nearest passable texel to a point. */
   private snap(cost: Float32Array, x: number, z: number): number {
     const k = at(x, z);

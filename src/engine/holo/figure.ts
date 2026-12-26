@@ -20,6 +20,8 @@ const CUT = 1.6;
 /** Every so many seconds the projectors lose their place for a moment. */
 const FAULT = { every: 23, lasts: 0.45 };
 const SLABS = 30;
+/** Half of one over the pixels in which the outline fades. */
+const OUTLINE = 0.25;
 
 let film: Promise<Film> | null = null;
 
@@ -106,8 +108,10 @@ export class Figure {
     if (o.double) m.side = DoubleSide;
     if (o.solid) m.maskNode = o.solid;
     m.positionNode = o.position;
-    const there: N = depthFade(1.6).mul(this.presence).mul(smoothstep(-0.02, 0.09, o.tall)).toVar();
     const facing: N = o.normal.normalize().dot((cameraPosition as N).sub(positionWorld).normalize()).abs().clamp(0, 1).toVar();
+    // Gone within the last pixels before the outline, which has no other smoothing.
+    const inside: N = facing.div(facing.fwidth().max(1e-4)).mul(OUTLINE).max(smoothstep(0.3, 0.55, facing)).clamp(0, 1);
+    const there: N = depthFade(1.6).mul(this.presence).mul(smoothstep(-0.02, 0.09, o.tall)).mul(inside).toVar();
     const picture: N = F(() => {
       const p: N = positionWorld;
       const c: N = o.light(facing).toVar();

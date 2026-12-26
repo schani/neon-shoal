@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { FIRST_WEATHER, Evening } from '../src/game/evening';
+import { grid, room, Sim } from './sim';
+
+const { neighbors } = grid;
+const mark = grid.cellAt(0, 0);
+/** The marked cell, two beside it and the one at the corner between. */
+const stage = ((): number[] => {
+  const [a, b] = [neighbors[mark * 4]!, neighbors[mark * 4 + 1]!];
+  const corner = [0, 1, 2, 3].map((k) => neighbors[a * 4 + k]!).find((c) => c !== mark && [0, 1, 2, 3].some((k) => neighbors[b * 4 + k] === c))!;
+  return [mark, a, b, corner];
+})();
+const inside = (sim: Sim) => sim.life as unknown as {
+  people: { people: { helm: object | null; actor: object | null; y: number; x: number; z: number }[] };
+  boats: { packet: { stage: string; hull: { x: number; z: number; yaw: number } } | null; boats: { hull: string }[] };
+};
+const harbour = (): Sim => {
+  const sim = new Sim(0);
+  sim.life.expect(0.7);
+  sim.run(1);
+  return sim;
+};
+const raise = (sim: Sim, cells: readonly number[], level = 0) => sim.edit(cells.map((cell) => ({ cell, level, to: room })));
+
+describe('the first boat', () => {
+  it('waits with its settlers until there is a quay, and puts them ashore there', () => {
+    const sim = harbour();
+    const { people, boats } = inside(sim);
+    expect(people.people.filter((p) => p.helm && p.y > 1).length).toBeGreaterThanOrEqual(8);
+    raise(sim, stage);
+    sim.run(3);
+    raise(sim, [mark], 1);
+    sim.run(40, () => {
+      const { x, z, yaw } = boats.packet!.hull;
+      for (const d of [-12, -6, 0, 6, 12]) expect(sim.town.top(grid.cellAt(x + Math.sin(yaw) * d, z + Math.cos(yaw) * d))).toBeLessThan(0);
+    });
+    expect(boats.packet!.stage).toBe('lies');
+    const ashore = people.people.filter((p) => !p.helm && p.y > 1);
+    expect(ashore.length).toBeGreaterThanOrEqual(8);
+    expect(ashore.every((p) => sim.town.has(grid.cellAt(p.x, p.z), 0))).toBe(true);
+  });
+
+  it('gives way to whoever builds where it lies', () => {
+    const sim = harbour();
+    raise(sim, stage);
+    sim.run(30);
+    const { boats, people } = inside(sim);
+    const { x, z } = boats.packet!.hull;
+    raise(sim, [grid.cellAt(x, z)]);
+    sim.run(45);
+    expect(boats.packet).toBe(null);
+    expect(boats.boats.some((b) => b.hull === 'ferry')).toBe(false);
+    expect(people.people.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('is gone with everybody aboard when another town comes', () => {
+    const sim = harbour();
+    sim.life.expect(null);
+    sim.run(2);
+    expect(inside(sim).people.people.filter((p) => p.y > 1).length).toBe(0);
+  });
+
+});
+
+describe('the first evening', () => {
+  it('has a shower that ends, and becomes night', () => {
+    const evening = new Evening();
+    const seen: string[] = [FIRST_WEATHER];
+    let hours = 0;
+    for (let i = 0; i < 60; i++) {
+      const w = evening.stroke();
+      if (w) seen.push(w);
+      for (let t = 0; t < 2; t += 0.1) hours += evening.advance(0.1);
+    }
+    expect(seen).toEqual(['clear', 'drizzle', 'clear']);
+    expect(hours).toBeGreaterThan(1.5);
+    expect(hours).toBeLessThan(3);
+  });
+});

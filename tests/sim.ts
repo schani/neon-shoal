@@ -77,7 +77,7 @@ export class Sim {
     this.camera.updateMatrixWorld(true);
     const nothing = () => {};
     const engine = {
-      renderer: mute, scene: mute, gi: mute, fog: mute, lights: { set: nothing }, stats: {},
+      renderer: mute, scene: mute, gi: mute, fog: mute, lights: { set: nothing, floating: new Set() }, stats: {},
       camera: this.camera, fleet: this.fleet, farShore: { roofAt: () => 0 }, water: { heightAt: () => 0, splash: nothing, plough: nothing }, weather: { burst: nothing }, props: { set: nothing, footprints: () => [] }, geometry: { set: () => true },
       await: nothing, invalidateShadows: nothing, spare: { run: (work: (ms: number) => void) => work(1e6) },
     } as unknown as Engine;

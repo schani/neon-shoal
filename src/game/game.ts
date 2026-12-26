@@ -31,6 +31,7 @@ import { Builder, type Point, type Refusal, type Target } from './builder';
 import { hourName, HOURS_PER_SECOND, WeatherDrift } from './clock';
 import { Coach, type Lesson } from './coach';
 import { CODEX } from './codex';
+import { Evening, FIRST_WEATHER } from './evening';
 import { Foresight, type Trial } from './foresight';
 import { Focus } from './focus';
 import { framing, glimpse, portrait } from './framing';
@@ -96,6 +97,8 @@ export class Game implements GameApi {
   private readonly keys: Keys;
   private readonly pad = new Pad();
   private readonly drift = new WeatherDrift();
+  /** The first one, until it is over or the player takes clock or weather in hand. */
+  private evening: Evening | null = null;
   private readonly coach: Coach;
 
   /** Pointer over the canvas in CSS pixels, or null when it left. */
@@ -289,9 +292,11 @@ export class Game implements GameApi {
 
   private startFresh(): void {
     this.replaceTown(new Uint8Array(this.town.rooms.length));
+    this.scene.life.expect(HOME_YAW);
     this.book.load(null);
     this.placeActors();
-    this.openSky(FIRST_HOUR, 'mist');
+    this.openSky(FIRST_HOUR, FIRST_WEATHER);
+    this.evening = new Evening();
     this.adoptTier();
     this.arrive();
     this.framed = true;
@@ -322,6 +327,7 @@ export class Game implements GameApi {
   /** Load a city without treating its contents as the player's doing. */
   private replaceTown(rooms: Uint8Array, rising = false): void {
     this.quiet = true;
+    this.scene.life.expect(null);
     this.scene.flourish = rising;
     this.town.load(rooms);
     this.scene.flourish = false;
@@ -421,6 +427,8 @@ export class Game implements GameApi {
   }
 
   private runClock(dt: number): void {
+    const passed = this.evening?.advance(dt);
+    if (passed) this.moveClock((this.view.hour + passed) % 24);
     if (!this.view.clockRuns || this.view.mode === 'title') return;
     const hours = dt * HOURS_PER_SECOND;
     this.moveClock((this.view.hour + hours) % 24);
@@ -501,6 +509,8 @@ export class Game implements GameApi {
     const no = this.builder.press(ray);
     if (!no) {
       this.felt(this.view.tool === 'erase' ? 'remove' : 'add');
+      const weather = this.view.tool === 'build' ? this.evening?.stroke() : null;
+      if (weather) this.changeWeather(weather);
       return;
     }
     if (no === 'none') return;
@@ -687,17 +697,18 @@ export class Game implements GameApi {
   /** Until the player takes the camera, it steps back as the first town grows. */
   private keepFramed(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, orbit.yaw);
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, orbit.yaw, this.lane ?? []);
     const aside = Math.hypot(x - orbit.target.x, z - orbit.target.z);
     if (distance < orbit.distance * 1.03 && aside < orbit.distance * 0.06) return;
     orbit.flyTo(x, y, z, Math.max(distance, orbit.distance), orbit.yaw, pitch);
   }
 
-  /** Place of a platform on the screen, from -1 to 1 each way; null outside the view or under the panels. */
+  /** Place of a platform on the screen, from -1 to 1 each way; null where a boat lies and beyond what a step back would show. */
   private sight(cell: number): { x: number; y: number } | null {
     const { centers } = this.town.grid;
-    const p = this.scene.project(centers[cell * 2]!, levelTop(0), centers[cell * 2 + 1]!);
-    return p && Math.abs(p.x) < 0.85 && Math.abs(p.y) < 0.6 ? p : null;
+    const [x, z] = [centers[cell * 2]!, centers[cell * 2 + 1]!];
+    const p = this.scene.life.berthed(x, z) ? null : this.scene.project(x, levelTop(0), z);
+    return p && Math.abs(p.x) < 1.4 && Math.abs(p.y) < 0.95 ? p : null;
   }
 
   /** The sea asks for a platform, the platform for a house, and once the house stands a street runs out over the sea. */
@@ -705,7 +716,10 @@ export class Game implements GameApi {
     const { town, builder } = this;
     const { lesson } = this.view;
     if (this.view.uiHidden) return null;
-    if (lesson === 'street') this.lane ??= lane(town, STREET, (cell) => this.sight(cell));
+    if (lesson === 'street' && !this.lane) {
+      this.lane = lane(town, STREET, (cell) => this.sight(cell));
+      if (this.framed) this.keepFramed();
+    }
     const next = lesson === 'street' ? this.lane?.[Math.floor(this.coach.shown / STRIDE)] : undefined;
     const at =
       lesson === 'platform' && !town.roomCount() ? { cell: town.grid.cellAt(0, 0), level: 0 } : lesson === 'room' && town.top(builder.plot) === 0 ? { cell: builder.plot, level: 1 } : next !== undefined ? { cell: next, level: 0 } : null;
@@ -951,12 +965,15 @@ export class Game implements GameApi {
   }
 
   setHour(hour: number): void {
+    this.evening = null;
     this.moveClock(((hour % 24) + 24) % 24);
   }
   setClockRuns(clockRuns: boolean): void {
+    this.evening = null;
     this.set({ clockRuns });
   }
   setWeather(weather: WeatherId): void {
+    this.evening = null;
     this.drift.hold();
     this.changeWeather(weather);
   }

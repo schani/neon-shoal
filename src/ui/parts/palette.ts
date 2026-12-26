@@ -54,7 +54,7 @@ export function mountPalette(ui: Ui): void {
   });
 
   for (const g of [tools, line, swatches]) roving(g);
-  const el = h('div.palette.plate.hung.dock', { role: 'toolbar', 'aria-label': 'Building' }, tools, h('i.rule'), line, h('i.rule'), swatches);
+  const el = h('div.palette.plate.hung.fades.dock', { role: 'toolbar', 'aria-label': 'Building' }, tools, h('i.rule'), line, h('i.rule'), swatches);
   ui.root.append(el);
   onlyIn(ui, el, 'build');
 }
