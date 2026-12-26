@@ -3,7 +3,7 @@ import { Rng } from '../../model';
 import { type Act, clipFor, strolling } from './acting';
 import { carriesBrolly, castFor, caught, type Colours, coloursOf, dress, exchanged, gearOf, homesOf, keysOf, lightened, type Look, outfit } from './cast';
 import type { Keys } from './lookalikes';
-import { fitting, hands, HELD_UP, type Manner, MANNERS, PUSHING } from './manners';
+import { fitting, hands, HELD_UP, type Manner, MANNERS, PUSHING, stanceOf, unlike } from './manners';
 import { Pose } from './pavement';
 import type { Tailor, Throng } from './throng';
 
@@ -21,8 +21,8 @@ const CLICK = 2.5;
 /** Strangers there are: by whether they wear a hat (see castFor), and of each of these. */
 const HABITS = 48;
 const EACH = 96;
-/** Nobody stands like somebody else closer than this, in metres. */
-const APART = 6;
+/** What takes both arms. */
+const LADEN: ReadonlySet<number> = new Set([Hold.load, Hold.bar, Hold.broom]);
 /** Share of people who push a cart. */
 const CARTS = 0.012;
 /** Colours and kinds tried for a bag before it is left at home. */
@@ -44,9 +44,13 @@ interface Stranger {
 
 interface Person extends Omit<Stranger, 'keys' | 'homes'> {
   rainy: boolean;
-  /** Where they stand, or -1, and at which post. */
+  /** What they stand there for, or -1; where, and their turn among those around. */
   pose: number;
   turn: number;
+  x: number;
+  z: number;
+  /** What they last did there. */
+  did: Manner | null;
   /** Goes on with what was in hand at the last stop. */
   takes: Manner | null;
 }
@@ -54,12 +58,10 @@ interface Person extends Omit<Stranger, 'keys' | 'homes'> {
 /** Bodies, clothes and manners of the crowd. */
 export class Wardrobe implements Tailor {
   throng!: Throng;
-  private readonly people: Person[] = [];
+  private readonly people: (Person | null)[] = [];
   /** Those who are out in dry weather and in rain, made when first met, and who was met last. */
   private readonly strangers: [Stranger[], Stranger[]] = [[], []];
   private guest!: Stranger;
-  /** How people stand, by post. */
-  private readonly stances = new Map<number, Manner>();
   private turn = 0;
   /** Bodies the strangers were made of; once there are more, everybody out of sight below `stale` makes way for somebody new. */
   private known = 0;
@@ -91,7 +93,7 @@ export class Wardrobe implements Tailor {
 
   enrol(i: number, x: number, z: number): void {
     const { keys: _, homes: __, ...guest } = this.guest;
-    const p = (this.people[i] = { ...guest, rainy: raining(), pose: -1, turn: 0, takes: null });
+    const p = (this.people[i] = { ...guest, rainy: raining(), pose: -1, turn: 0, x, z, did: null, takes: null });
     const { alike } = this.throng;
     // The same bag is not seen twice: they have it in another colour, or another, or none, unless they would look like others without it.
     for (let k = 0; k < SHOPS && alike.sameBags(i, x, z); k++) {
@@ -111,6 +113,16 @@ export class Wardrobe implements Tailor {
     this.clothe(i, p);
   }
 
+  leave(i: number): void {
+    this.people[i] = null;
+    this.throng.alike.stands(i, 0);
+  }
+
+  stops(i: number): boolean {
+    const { takes, stroll } = this.people[i]!;
+    return !LADEN.has((takes ?? stroll).right);
+  }
+
   couple(a: number, b: number, right: boolean): boolean {
     const both = [a, b].map((i) => this.people[i]!);
     const busy = ({ look, stroll, rainy }: Person, side: boolean): boolean => (rainy && caught(look)) || (look.burden.hanging && (!side || carriesBrolly(look))) || (!side && rainy && carriesBrolly(look)) || look.wears.includes('crate') || [Hold.load, Hold.bar, Hold.behind].some((h) => h === stroll.right);
@@ -123,12 +135,11 @@ export class Wardrobe implements Tailor {
     return true;
   }
 
-  pose(i: number, pose: number, turn: number): void {
+  pose(i: number, pose: number, turn: number, x: number, z: number): void {
     const p = this.people[i]!;
     // Whoever has picked something up takes it along.
-    if (p.pose === Pose.work && pose < 0) p.takes = this.stances.get(p.turn) ?? null;
-    if (p.pose >= 0) this.stances.delete(p.turn);
-    Object.assign(p, { pose, turn });
+    if (p.pose === Pose.work && pose < 0) p.takes = p.did;
+    Object.assign(p, { pose, turn, x, z, rainy: p.rainy && pose !== Pose.sill });
     this.clothe(i, p);
   }
 
@@ -140,7 +151,8 @@ export class Wardrobe implements Tailor {
     const rain = raining();
     const near = (i: number): boolean => w.seen[i]! > 1 && Math.hypot(w.x[i]! - eye.x, w.z[i]! - eye.z) < PRIVACY;
     let quick = QUICK;
-    for (let i = 0; i < w.high; i++) {
+    for (let k = 0; k < w.rows; k++) {
+      const i = w.row(k);
       const open = w.open[i]!;
       if (open > 0 && open < 1) w.open[i] = Math.max(0, Math.min(1, open + (rain ? dt : -dt) * CLICK));
       else if (rain || !quick || !this.people[i]?.rainy || !near(i)) continue;
@@ -154,23 +166,25 @@ export class Wardrobe implements Tailor {
       for (const s of this.strangers) s.length = 0;
     }
     while (this.stale && this.clock() < until) if (this.throng.present(--this.stale) && w.seen[this.stale]! < 2) this.throng.replace(this.stale);
-    for (let k = 0; k < PER_FRAME && w.high && this.clock() < until; k++) {
-      const i = (this.turn = (this.turn + 1) % w.high);
+    for (let k = 0; k < PER_FRAME && w.rows && this.clock() < until; k++) {
+      const i = w.row((this.turn = (this.turn + 1) % w.rows));
       if (!near(i)) this.suit(i, w.seen[i]! < 2);
     }
   }
 
   change(): void {
-    for (let i = 0; i < this.crowd.walkers.high; i++) this.suit(i, true);
+    const { walkers: w } = this.crowd;
+    for (let k = 0; k < w.rows; k++) this.suit(w.row(k), true);
   }
 
   /** Dresses somebody for the weather. `alone`: nobody would notice if it were somebody else. Returns how many did change. */
   private suit(i: number, alone: boolean): number {
     const p = this.people[i];
-    const rain = raining();
-    if (!p || !this.throng.present(i)) return 0;
+    if (!p) return 0;
+    // At a window one is indoors.
+    const rain = raining() && p.pose !== Pose.sill;
     // Hoods that are part of the body go with their owner.
-    if (alone && !rain && this.crowd.avatars[p.look.avatar]!.role === 'hooded') {
+    if (alone && !rain && this.crowd.avatars[p.look.avatar]!.role === 'hooded' && this.throng.present(i)) {
       this.throng.replace(i);
       return 1;
     }
@@ -189,7 +203,7 @@ export class Wardrobe implements Tailor {
     const colours = coloursOf(avatars[look.avatar]!, look, seed, null);
     const stroll = pushes ? PUSHING : strolling(look, seed);
     const homes = homesOf(avatars[look.avatar]!, look, stroll.right === Hold.load || pushes, r.next());
-    return { look, seed, colours, flees: caught(look) && r.chance(0.65), stroll, homes, keys: keysOf(avatars[look.avatar]!, look, colours, raining()) };
+    return { look, seed, colours, flees: caught(look) && r.chance(0.85), stroll, homes, keys: keysOf(avatars[look.avatar]!, look, colours, raining()) };
   }
 
   private remember(i: number, { look, colours, rainy }: Person): void {
@@ -197,37 +211,17 @@ export class Wardrobe implements Tailor {
   }
 
   /** What they are doing with themselves. */
-  private manner({ look, seed, pose, turn, stroll, takes, rainy }: Person): Manner {
+  private manner(i: number, { look, seed, pose, turn, x, z, stroll, takes, rainy }: Person): Manner {
     const going = takes ?? stroll;
     // Whoever is held up on their way does something with their hands.
     if (pose < 0 && going.right === Hold.free && going.left === Hold.free) return HELD_UP[Math.floor(seed * 997) % HELD_UP.length]!;
-    // Those with their arms full stop as they are.
-    if (pose < 0 || going.right === Hold.load || going.right === Hold.bar || going.right === Hold.broom) return going;
+    // Those on their way with their arms full stop as they are.
+    if (pose < 0 || (LADEN.has(going.right) && i < this.crowd.walkers.low)) return going;
     // Nobody sweeps in a suit.
     const at = pose === Pose.work && this.crowd.avatars[look.avatar]!.role === 'suit' ? Pose.wait : pose;
-    const list = fitting(MANNERS[at]!, look.burden, rainy && carriesBrolly(look));
-    let [best, room] = [going, -1];
-    for (let k = 0; k < list.length && room < APART; k++) {
-      const m = list[(turn + k) % list.length]!;
-      const d = this.nearest(turn, m);
-      if (d > room) [best, room] = [m, d];
-    }
-    return best;
-  }
-
-  /** Metres from a post to the nearest where somebody stands in the same way, in this street and the next ones. */
-  private nearest(post: number, { right, left, act }: Manner): number {
-    const { posts, postsAt, link } = this.throng.street!;
-    const { x, z, cell } = posts[post]!;
-    let least = APART * APART;
-    for (let k = -1; k < 4; k++) {
-      const c = k < 0 ? cell : link[cell * 4 + k]!;
-      if (c >= 0) for (const o of postsAt[c]!) {
-        const s = o === post ? null : this.stances.get(o);
-        if (s && s.right === right && s.left === left && (s.act === 'crouch') === (act === 'crouch')) least = Math.min(least, (posts[o]!.x - x) ** 2 + (posts[o]!.z - z) ** 2);
-      }
-    }
-    return Math.sqrt(least);
+    const brolly = rainy && carriesBrolly(look);
+    const fits = (of: number): Manner[] => fitting(MANNERS[of]!, look.burden, brolly);
+    return unlike(fits(at), turn, at === Pose.work ? [] : fits(Pose.wait), (stance) => this.throng.alike.alone(i, stance, x, z), brolly);
   }
 
   private clip({ look, seed }: Person, act: Act, turn = 0): number {
@@ -236,15 +230,15 @@ export class Wardrobe implements Tailor {
 
   private clothe(i: number, p: Person): void {
     const { crowd, throng } = this;
-    const { look, seed, rainy, pose, turn } = p;
+    const { look, seed, rainy, pose, turn, x, z } = p;
     const { walkers: w, clips } = crowd;
     const body = crowd.avatars[look.avatar]!;
     const brolly = rainy && carriesBrolly(look);
     const wet = rainy && caught(look);
     const speech = this.clip(p, 'talk', turn);
     const fits = (m: Manner): Manner => (fitting([m], look.burden, brolly).length ? m : fitting(MANNERS[Pose.queue]!, look.burden, brolly)[0]!);
-    const manner = fits(this.manner(p));
-    if (pose >= 0) this.stances.set(turn, manner);
+    const manner = (p.did = fits(this.manner(i, p)));
+    throng.alike.stands(i, pose < 0 ? 0 : stanceOf(manner, brolly), x, z);
     const covers = rainy && look.rain.includes('cover');
     const arms = (m: Manner): Gait['moving'] => {
       const a = hands(m, look.burden, brolly, speech);
@@ -264,7 +258,7 @@ export class Wardrobe implements Tailor {
       // What takes both hands is held on the way there too.
       moving: arms(act === 'jog' ? { ...going, right: Hold.free, left: Hold.free } : holds ? held : going),
       resting: arms(manner),
-      leans: pose === Pose.lean, coat: wearing.includes('raincoat') ? 1 : 0, hunch: wet || covers ? 1 : rainy && !brolly ? 0.4 : 0,
+      leans: pose === Pose.lean, coat: wearing.includes('raincoat') ? 1 : 0, hunch: wet || covers ? 1 : rainy ? 0.4 : 0,
       screen: holds === 'phone' ? (held.right === Hold.ear ? 0.1 : 1) : 0,
     };
     w.open[i] = brolly ? 1 : 0;
