@@ -43,8 +43,8 @@ export interface ModelInfo {
   indices: number;
   /** Bytes of vertices, which come before the indices. */
   split: number;
-  /** Of this file, finest first. */
-  levels: readonly { solid: Range; glass: Range }[];
+  /** Of this file, finest first. `off`: metres by which a surface may be wrong. */
+  levels: readonly { solid: Range; glass: Range; off: number }[];
   lamps: readonly Lamp[];
   /** Two corners of the cabin that its lamps light. */
   room?: readonly [Vec, Vec];
@@ -98,7 +98,7 @@ export function spread({ info, vertices, index }: Shape): Parts {
   return { info, place, look, index };
 }
 
-/** The two coarse levels of a model, small and soon there, and the two fine ones. */
+/** The two coarse levels of a model, small and soon there, and the fine ones. */
 export const TIERS = ['far', 'near'] as const;
 export const modelFile = (name: Model, tier: (typeof TIERS)[number]): string => `${ROOT}${name}.${tier}.craft`;
 
