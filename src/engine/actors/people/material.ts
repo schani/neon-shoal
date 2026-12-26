@@ -37,7 +37,7 @@ const WAIST = 1.02;
 const HEM = 0.45;
 /** Length, of 1, at which a raincoat covers what ends at a height. */
 export const coatOver = (hem: number): number => Math.min(0.98, (WAIST - hem) / (WAIST - HEM) + 0.08);
-/** Set in the flags of a coat's sleeves. */
+/** Set in the flags of a coat's sleeves, and of the linings of other clothes. */
 const SLEEVE = 1 << 25;
 /** Where on the chart of a sleeve it is sewn in, in the metres of `height`. */
 const ARMHOLE = 0.259;
@@ -146,11 +146,12 @@ class Wearer {
       // What lies under a raincoat is drawn in, down to its hem.
       const ends: N = float(WAIST).sub(long.mul(WAIST - HEM)).max(0.58);
       const under: N = this.flag(3).equal(uint(1)).select(this.channel(5).z, float(0)).mul(smoothstep(0, 0.1, p.y.sub(ends)));
-      p.addAssign(n.mul(mix(this.channel(1).y, float(-0.025), under).mul(cloth)));
+      const lining: N = region.notEqual(uint(Region.coat)).and(this.rig.z.bitAnd(uint(SLEEVE)).notEqual(uint(0))).toVar();
+      p.addAssign(n.mul(mix(this.channel(1).y, float(-0.025), under).mul(cloth).mul(lining.select(float(-1), float(1)))));
       // Bows and pockets stand off the hips.
       const hip: N = under.mul(smoothstep(0.95, 1.1, p.y).oneMinus()).mul(0.1).oneMinus();
-      // Tools on a belt stay out of sight.
-      const kept: N = region.equal(uint(Region.hard)).and(this.flag(3).equal(uint(1))).and(this.channel(5).z.greaterThan(0)).select(float(0), hip);
+      // Linings and tools on a belt stay out of sight.
+      const kept: N = lining.or(region.equal(uint(Region.hard)).and(this.flag(3).equal(uint(1)))).and(this.channel(5).z.greaterThan(0)).select(float(0), hip);
       p.mulAssign(vec3(kept, 1, kept));
       If(region.equal(uint(Region.coat)), () => {
         const below: N = float(WAIST).sub(p.y).max(0).toVar();

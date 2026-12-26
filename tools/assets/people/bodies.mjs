@@ -11,6 +11,14 @@ import { cross, random, settle, unit } from './shell.mjs';
 
 /** What a vertex is made of; those from the coat on belong to wardrobe.mjs. */
 export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20, cap: 21, rib: 22, news: 23 };
+/** Vests, open coats and scarves, which gape at the arms too. */
+const LINED = /Construction|Security|Police|Delivery|Medical_(Male_0[13]|Female_02)|Female_Adult_(06|10)|Male_Adult_07/;
+/** Trousers under a long dress of the same region. */
+const GOWN = 'Female_Adult_06';
+/** Light that reaches the inside of clothes. */
+const INSIDE = 0.5;
+/** Marks a lining where hair has the number of its shell. */
+const LINING = 0.5;
 /** Triangles per level, solid and cut-out hair, and how much normals, charts and colours count (see settle). */
 const LEVELS = [[1e9, 1e9], [3000, 600, [0.15, 0.4, 0.2]], [1600, 280, [0.1, 0.2, 0.15]], [800, 90, [0.05, 0.1, 0.1]], [400, 50, [0.05, 0.1, 0.1]], [190, 0, [0.03, 0.05, 0.05]]];
 /** How many times more detail heads get than the rest, per level. */
@@ -178,12 +186,48 @@ export async function bakeBody(dir, name) {
   });
   let top = 0;
   for (let i = 0; i < count; i++) top = Math.max(top, pos[i * 3 + 1]);
-  tuck({ mesh, bvh, tris: tris[0], region: region.of, lods });
+  tuck({ name, mesh, bvh, bind, tris: tris[0], region: region.of, lods });
+  line({ name, mesh, bind, lods });
   return { name, mesh: { ...mesh, count: mesh.part.length }, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, hair: region.hair, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex, hatted: tex.capped || region.hair.hats.length > 0, bald: name === RINGED };
 }
 
+/** Lines clothes round the hips: they lift and part as one moves, and one would look through to the street. */
+export function line({ name, mesh, bind, lods }) {
+  const hip = bind[INDEX.get('Pelvis')][1];
+  const all = LINED.test(name);
+  const arm = all ? /Hand|Finger/ : /arm|Clav|Hand|Finger/i;
+  // A scarf belongs to the head.
+  const worn = (v) => (mesh.part[v] === 0 || (all && mesh.part[v] === 1)) && (mesh.region[v] === Region.upper || mesh.region[v] === Region.lower) && !arm.test(BONES[mesh.bone[v * 4]][0]);
+  const height = (v) => mesh.pos[v * 3 + 1];
+  let hem = hip;
+  for (let v = 0; v < mesh.part.length; v++) if (worn(v) && mesh.region[v] === Region.upper) hem = Math.min(hem, height(v));
+  const inside = new Map();
+  const turned = (v) => {
+    if (!inside.has(v)) {
+      inside.set(v, mesh.part.length);
+      for (const [k, n] of [['pos', 3], ['uv', 2], ['bone', 4], ['weight', 4]]) mesh[k].push(...mesh[k].slice(v * n, v * n + n));
+      mesh.nrm.push(...mesh.nrm.slice(v * 3, v * 3 + 3).map((c) => -c));
+      for (const [k, value] of [['part', mesh.part[v]], ['region', mesh.region[v]], ['ao', INSIDE], ['shell', LINING]]) mesh[k].push(value);
+    }
+    return inside.get(v);
+  };
+  for (const [l, level] of lods.slice(0, 4).entries()) {
+    const backs = [];
+    for (let i = 0; i < level[0].length; i += 3) {
+      const t = level[0].slice(i, i + 3);
+      if (t.every(worn) && t.some((v) => height(v) > hem - 0.15) && ((all && l < 3) || t.some((v) => height(v) < hip + 0.25))) backs.push(turned(t[0]), turned(t[2]), turned(t[1]));
+    }
+    level[0] = Uint32Array.from([...level[0], ...backs]);
+  }
+}
+
 /** Draws legs in where a jacket or skirt hangs over them, or they would come through it as they swing. Trousers that nobody can see are left out. */
-export function tuck({ mesh, bvh, tris, region, lods }) {
+export function tuck({ name, mesh, bvh, bind, tris, region, lods }) {
+  const joint = (n) => bind[INDEX.get(n)];
+  const outside = (t, way) => {
+    const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromArray(bvh.pos, tris[t * 3 + k] * 3));
+    return b.sub(a).cross(c.sub(a)).dot(new THREE.Vector3(...way)) > 0;
+  };
   const corners = new Map();
   const hidden = new Set();
   for (let v = 0; v < mesh.part.length; v++) {
@@ -198,20 +242,23 @@ export function tuck({ mesh, bvh, tris, region, lods }) {
     const flat = Math.hypot(sum[0], sum[2]);
     // Where a cloth and its lining meet there is no outwards.
     if (flat < all.length * 0.2) continue;
-    const [x, z] = [sum[0] / flat, sum[2] / flat];
+    // Away from the bone of the thigh; most of what meets here may be lining.
+    const [top, knee] = ['Thigh', 'Calf'].map((n) => joint(`${at[0] > 0 ? 'L' : 'R'}_${n}`));
+    const [ax, az] = [0, 2].map((k) => at[k] - top[k] - ((knee[k] - top[k]) * (at[1] - top[1])) / (knee[1] - top[1]));
+    const [x, z] = [sum[0], sum[2]].map((c) => (c / flat) * (sum[0] * ax + sum[2] * az < 0 ? -1 : 1));
     // Outwards, and up, down and to both sides of that.
     const ways = [[x, 0, z], [x, 0.7, z], [x, -0.7, z], [x - z * 0.7, 0, z + x * 0.7], [x + z * 0.7, 0, z - x * 0.7]];
     const cast = (from, way) => {
       const l = Math.hypot(...way);
-      return bvh.cast(from, way.map((v) => v / l), 0.2).sort((p, q) => p[0] - q[0]).map(([far, t]) => [far, region[tris[t * 3]] === Region.upper]);
+      return bvh.cast(from, way.map((v) => v / l), 0.2).sort((p, q) => p[0] - q[0]).map(([far, t]) => [far, region[tris[t * 3]] === Region.upper || (name === GOWN && far > 0.025 && outside(t, way))]);
     };
-    // Linings have the jacket behind them and look at the leg.
-    if (x * at[0] < -0.02 && Math.abs(at[0]) > 0.15) continue;
+    // Linings have the jacket behind them.
     if (cast(at, [-x, 0, -z]).some(([far, jacket]) => jacket && far < 0.03) && cast(at, [x, 0, z]).find(([far]) => far > 5e-3)?.[1] === false) continue;
     // From a little inside: a simpler leg may already reach through.
     const from = [at[0] - x * 0.02, at[1], at[2] - z * 0.02];
     const under = ways.filter((way) => cast(from, way).some(([, jacket]) => jacket)).length;
-    if (under === ways.length) for (const v of all) if (mesh.region[v] === Region.lower) hidden.add(v);
+    // Aprons and long skirts swing open below that.
+    if (under === ways.length && at[1] > 0.6) for (const v of all) if (mesh.region[v] === Region.lower) hidden.add(v);
     // The far side of the leg stays where it is.
     const far = cast(from, [-x, 0, -z])[0]?.[0] ?? 0.2;
     const deep = (0.045 + 0.02 * Math.min(1, Math.max(0, (at[1] - 0.6) / 0.25))) * (under / ways.length) ** 1.5;

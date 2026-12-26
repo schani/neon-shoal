@@ -72,7 +72,7 @@ struct Photo { @location(0) parts: vec4f, @location(1) form: vec4f }
 @fragment fn expose(p: Point) -> Photo {
   let layer = i32(p.flags & 255u); let region = (p.flags >> 8u) & 255u; let shade = f32((p.flags >> 16u) & 255u) / 255.0;
   let skin = textureSample(skins, smp, p.uv, layer); let extra = textureSample(extras, smp, p.uv, layer);
-  if (max(abs(p.inside.x), abs(p.inside.y)) > 0.98 || ((p.flags >> 26u) & 3u) != 0u || (region == ${Region.hair}u && extra.a < 0.4)) { discard; }
+  if (max(abs(p.inside.x), abs(p.inside.y)) > 0.98 || ((p.flags >> 26u) & 3u) != 0u || (((p.flags >> 25u) & 1u) != 0u && region != ${Region.coat}u) || (region == ${Region.hair}u && extra.a < 0.4)) { discard; }
   let c = select(skin.rgb, extra.rgb, region == ${Region.hair}u || region == ${Region.hard}u);
   let lit = dot(c, vec3f(0.2126, 0.7152, 0.0722)) * (0.4 + 0.6 * shade);
   var parts = vec4f(0); var gear = 0.0;
