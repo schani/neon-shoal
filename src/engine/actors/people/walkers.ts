@@ -77,7 +77,7 @@ export class Walkers {
   readonly hold = new Float32Array(WALKERS);
   /** Height of the street at a place near somebody. */
   ground: (i: number, x: number, z: number) => number = (i) => this.y[i]!;
-  /** Share of a full step cycle done. */
+  /** Share of a full step cycle done; written by whoever moves the legs, like the next two. */
   readonly step = new Float32Array(WALKERS);
   /** 0 walking, 1 standing. */
   readonly still = new Float32Array(WALKERS);
@@ -169,11 +169,9 @@ export class Walkers {
     m[k + 29] = g.breadth;
     m[k + 30] = g.hunch;
     m[k + 31] = left ? share(pair.left, speech, this.clasp[i]) * (same(g.moving.left, g.resting.left) ? 1 : turn) : 0;
-    m.fill(0, k + 32, k + 44);
+    m.fill(0, k + 32, k + CHANNELS * 4);
   }
 }
 
 /** Metres per second at which a clip's feet stay put on a body. */
 export const paceOf = (clip: Clip, body: Avatar, size: number): number => (clip.speed * legOf(body) * size) / clip.leg;
-/** Step cycles per metre walked. */
-export const cadenceOf = (clip: Clip, body: Avatar, size: number): number => clip.fps / clip.count / Math.max(0.1, paceOf(clip, body, size));

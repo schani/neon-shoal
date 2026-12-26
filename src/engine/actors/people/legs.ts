@@ -1,6 +1,6 @@
 import type { Avatar } from './assets';
 import { type Foot, footAt, Footwork } from './footwork';
-import { CHANNELS } from './poser';
+import { CHANNELS, TOES } from './poser';
 import { frameOf, Going, paceOf, type Walkers, WALKERS } from './walkers';
 
 const Mode = { rest: 0, start: 1, walk: 2, stop: 3, turn: 4 } as const;
@@ -39,7 +39,9 @@ const TORN = 0.5;
 const TWIST = 0.55;
 /** Seconds a foot takes to step where it belongs, how high it is lifted, and seconds between two such steps. */
 const STEP = 0.36;
-const LIFT = 0.055;
+const LIFT = 0.045;
+/** Radians by which its heel goes ahead of it. */
+const HEELS = 0.5;
 const BETWEEN = 0.18;
 /** What a foot on its way is lifted by beyond the recording, for toes of any shoe to clear the ground. */
 const CLEARS = 0.01;
@@ -124,6 +126,8 @@ export class Legs {
   /** Whether a foot rolls on its heel, 1, or its ball; and how much nearer that brings the ball to the heel, metres. */
   private readonly rolls = new Float32Array(WALKERS * 2);
   private readonly nears = new Float32Array(WALKERS * 2);
+  /** How far a heel is lifted beyond the recording, radians. */
+  private readonly heels = new Float32Array(WALKERS * 2);
   /** How far aside of the pose they stand, and how much further their toes turn out. */
   private readonly sx = new Float32Array(WALKERS * 2);
   private readonly sz = new Float32Array(WALKERS * 2);
@@ -148,9 +152,11 @@ export class Legs {
     const dt = this.time < 0 ? 0 : clamp(time - this.time, 0, 0.1);
     this.time = time;
     const near = NEAR * clamp(zoom / ORDINARY, 0.8, 2.5);
-    for (let i = 0; i < w.high; i++) {
+    for (let k = 0; k < w.rows; k++) {
+      const i = w.row(k);
       if (!w.seen[i] || !w.gaits[i]) {
         pinned[i] = 0;
+        this.who[i] = -1;
         continue;
       }
       const d = Math.hypot(w.x[i]! - eye.x, w.y[i]! - eye.y, w.z[i]! - eye.z);
@@ -168,10 +174,12 @@ export class Legs {
     const clip = this.work.clips[walk]!;
     const v = w.speed[i]!;
     const own = paceOf(clip, this.avatars[avatar]!, size);
+    const settle = this.who[i] === avatar ? damp(dt, 6) : 1;
+    this.who[i] = avatar;
     const s = clamp((v / own) ** LENGTHENS, STRIDES[0], 1);
     w.step[i] = (w.step[i]! + ((v / own / s) * dt * clip.fps) / clip.count) % 1;
-    w.short[i]! += (1 - s - w.short[i]!) * damp(dt, 6);
-    w.still[i]! += ((v < 0.22 ? 1 : 0) - w.still[i]!) * damp(dt, 6);
+    w.short[i]! += (1 - s - w.short[i]!) * settle;
+    w.still[i]! += ((v < 0.22 ? 1 : 0) - w.still[i]!) * settle;
   }
 
   /** Somebody comes near, or appears: their feet are where the pose has them. */
@@ -186,6 +194,7 @@ export class Legs {
     this.mixed[i] = 1;
     this.stride[i] = this.set[i] = 1;
     this.pace[i] = w.speed[i]!;
+    w.still[i] = walks ? 0 : 1;
     this.other[i] = this.ahead[i] = this.lookLead[i] = this.lean[i] = this.spin[i] = this.put[i] = 0;
     this.wasYaw[i] = w.yaw[i]!;
     this.y[i] = w.y[i]!;
@@ -195,7 +204,7 @@ export class Legs {
       down[f] = 0;
       this.swing[f] = 1;
       this.ox[f] = this.oy[f] = this.oz[f] = this.oyaw[f] = 0;
-      this.rolls[f] = 0;
+      this.rolls[f] = this.heels[f] = 0;
       this.leaves[f] = this.meets[f] = w.y[i]!;
       this.stance(i, f - i * 2);
     }
@@ -241,24 +250,36 @@ export class Legs {
     this.put[i] = time;
   }
 
-  private toStart(i: number, off: number, want: number): void {
+  /** `off`: which way they go, seen from where they face; `turning`: feet are on their way already. */
+  private toStart(i: number, off: number, want: number, turning = false): void {
     const { work, walkers: w } = this;
     const { avatar, size } = w.gaits[i]!;
     // The leg that bears no weight goes first, or the one on the side they turn to.
     const left = Math.abs(off) > 0.3 ? off > 0 : this.weight[i]! < 0;
-    const clip = this.sexed(i, left ? 'startL' : 'startR');
+    let best = { clip: this.sexed(i, left ? 'startL' : 'startR'), frame: 2, cost: Infinity };
+    if (turning)
+      for (const name of ['startL', 'startR']) {
+        const clip = this.sexed(i, name);
+        const m = this.matched(i, clip, 0, work.clips[clip]!.count >> 1);
+        if (m.cost < best.cost) best = { clip, ...m };
+      }
+    const { clip, frame } = best;
     const { count, fps } = work.clips[clip]!;
-    const pace = ((work.gone(clip, count - 1) - work.gone(clip, count - 7)) / 6) * fps * work.scale(avatar, clip) * size;
+    const unit = work.scale(avatar, clip) * size;
+    const pace = ((work.gone(clip, count - 1) - work.gone(clip, count - 7)) / 6) * fps * unit;
     this.set[i] = clamp((want / pace) ** LENGTHENS, STRIDES[0], 1.25);
-    this.done[i] = 0;
-    this.enter(i, Mode.start, clip, 2, FADE.start);
+    this.done[i] = turning ? work.gone(clip, frame) * unit * this.set[i]! : 0;
+    this.enter(i, Mode.start, clip, frame, FADE.start);
+  }
+
+  /** The frame between two of a clip that goes on best from how their feet are by now. */
+  private matched(i: number, clip: number, from: number, to: number, more?: (frame: number) => number): { frame: number; cost: number } {
+    const [a, b] = [i * 6, i * 6 + 6];
+    return this.work.match(this.walkers.gaits[i]!.avatar, clip, from, to, this.now.subarray(a, b), this.speed.subarray(a, b), more);
   }
 
   private toWalk(i: number, clip = this.walkers.gaits[i]!.walk): void {
-    const { work } = this;
-    const { count } = work.clips[clip]!;
-    const { frame } = work.match(this.walkers.gaits[i]!.avatar, clip, 0, count - 1, this.now.subarray(i * 6, i * 6 + 6), this.speed.subarray(i * 6, i * 6 + 6));
-    this.enter(i, Mode.walk, clip, frame, FADE.walk);
+    this.enter(i, Mode.walk, clip, this.matched(i, clip, 0, this.work.clips[clip]!.count - 1).frame, FADE.walk);
   }
 
   private toStop(i: number, time: number, left: number): void {
@@ -271,19 +292,18 @@ export class Legs {
       const { count } = work.clips[clip]!;
       const unit = work.scale(avatar, clip) * size;
       const end = work.gone(clip, count - 1);
-      const m = work.match(avatar, clip, 0, count >> 1, this.now.subarray(i * 6, i * 6 + 6), this.speed.subarray(i * 6, i * 6 + 6), (f) => (Math.log((end - work.gone(clip, f)) * unit + 0.15) - Math.log(left + 0.15)) ** 2 * 0.1);
+      const m = this.matched(i, clip, 0, count >> 1, (f) => (Math.log((end - work.gone(clip, f)) * unit + 0.15) - Math.log(left + 0.15)) ** 2 * 0.1);
       if (m.cost < best.cost) best = { clip, ...m, whole: (end - work.gone(clip, m.frame)) * unit };
     }
     this.set[i] = clamp(left / best.whole, STRIDES[0], 1.3);
     this.enter(i, Mode.stop, best.clip, best.frame, FADE.stop);
   }
 
-  private toTurn(i: number, off: number, goes: boolean): void {
+  private toTurn(i: number, off: number): void {
     const { work } = this;
-    const angles = goes ? [60, 120, 180] : [60, 90, 120, 180];
     const deg = (Math.abs(off) * 180) / Math.PI;
-    const angle = angles.reduce((a, b) => (Math.abs(b - deg) < Math.abs(a - deg) ? b : a));
-    const clip = this.sexed(i, `${goes ? 'veer' : 'turn'}${off > 0 ? 'L' : 'R'}${angle}`);
+    const angle = [60, 90, 120, 180].reduce((a, b) => (Math.abs(b - deg) < Math.abs(a - deg) ? b : a));
+    const clip = this.sexed(i, `turn${off > 0 ? 'L' : 'R'}${angle}`);
     this.done[i] = off;
     this.set[i] = 1;
     this.enter(i, Mode.turn, clip, Math.max(0, work.reaches(clip, 0, Math.sign(off) * 0.03, 'turned') - 3), FADE.turn);
@@ -304,7 +324,7 @@ export class Legs {
     switch (mode[i]) {
       case Mode.rest:
         if (goes && v > 0.08) this.toStart(i, wrap(Math.atan2(w.vx[i]!, w.vz[i]!) - w.yaw[i]!), Math.max(want, v, 0.4));
-        else if (going === Going.turn && Math.abs(off) > TURNS) this.toTurn(i, off, want > 0.2);
+        else if (going === Going.turn && Math.abs(off) > TURNS) this.toTurn(i, off);
         else if (to[i] !== stand && this.mixed[i] === 1) this.toRest(i, time);
         break;
       case Mode.start:
@@ -322,6 +342,7 @@ export class Legs {
         break;
       case Mode.turn:
         if (going === Going.stop) this.toStop(i, time, left);
+        else if (goes && v > 0.08) this.toStart(i, 0, Math.max(want, v, 0.4), true);
         break;
     }
 
@@ -371,11 +392,7 @@ export class Legs {
     if (!clip.once || toAt[i]! < last - 0.5) return;
     if (mode[i] === Mode.start) this.toWalk(i);
     else if (mode[i] === Mode.stop && v < 0.1) this.toRest(i, time);
-    else if (mode[i] === Mode.turn) {
-      if (goes && v > 0.3) this.toWalk(i);
-      else if (goes && v > 0.08) this.toStart(i, 0, Math.max(want, 0.4));
-      else if (!goes || want < 0.1) this.toRest(i, time);
-    }
+    else if (mode[i] === Mode.turn && !goes) this.toRest(i, time);
   }
 
   /** Somebody held up by others strolls, and whoever hurries walks like it. */
@@ -509,7 +526,7 @@ export class Legs {
    * ball is than on a flat foot; heights of the ball at rest over the ground, and of heel and tip over the ball.
    */
   private foot(i: number, side: number, dt: number, time: number, p: { stands: number; x: number; y: number; z: number; yaw: number; next: number; lands: [number, number] | undefined; stays: number; short: number; low: number; heel: number; tip: number; rests: boolean }): void {
-    const { walkers: w, tx, ty, tz, tyaw, ox, oy, oz, oyaw, swing, span, down, leaves, meets, under, rolls, nears, put } = this;
+    const { walkers: w, tx, ty, tz, tyaw, ox, oy, oz, oyaw, swing, span, down, leaves, meets, under, rolls, nears, heels, put } = this;
     const f = i * 2 + side;
     const twin = i * 2 + 1 - side;
     let lifted = false;
@@ -546,6 +563,7 @@ export class Legs {
           if (p.stands & 2) rolls[f]! *= 1 - damp(dt, 9);
           nears[f] = p.short * rolls[f]!;
           under[f] = meets[f]!;
+          heels[f]! *= 1 - damp(dt, 20);
           ty[f]! += (meets[f]! + Math.max(p.low, -p.heel) - ty[f]!) * damp(dt, 28);
           return;
         }
@@ -569,8 +587,10 @@ export class Legs {
     const [a, b] = [leaves[f]!, meets[f]!];
     // Up early, down late, clear of the edge.
     under[f] = a + (b - a) * smooth(clamp(b > a ? u * 2.2 : u * 2.1 - 1.1, 0, 1));
-    const hop = down[f] === 2 ? LIFT * Math.min(1, 0.45 + Math.hypot(ox[f]!, oz[f]!) * 2.5) : CLEARS + Math.min(0.06, Math.abs(b - a) * 0.4);
-    ty[f] = under[f]! + Math.max(p.low + p.y + oy[f]! * left, -p.heel, -p.tip * Math.min(1, u * 6)) + hop * Math.sin(Math.PI * Math.sqrt(u));
+    const out = down[f] === 2;
+    const hop = out ? LIFT * Math.min(1, 0.45 + Math.hypot(ox[f]!, oz[f]!) * 2.5) : CLEARS + Math.min(0.06, Math.abs(b - a) * 0.4);
+    heels[f] = out && w.going[i] !== Going.aside ? (HEELS * hop * Math.sin(Math.PI * Math.min(1, u * 1.25))) / LIFT : 0;
+    ty[f] = under[f]! + Math.max(p.low + p.y + oy[f]! * left, -p.heel, -p.tip * Math.min(1, u * 6)) + hop * Math.sin(Math.PI * (out ? u : Math.sqrt(u))) + TOES * Math.sin(heels[f]!);
     // The heel may touch the ground a little before it does in the pose.
     if (u < 1 && (u < 0.8 || ty[f]! + p.heel - under[f]! > TOUCHES)) return;
     if (down[f] === 2) put[i] = time;
@@ -591,7 +611,7 @@ export class Legs {
     m[k + 10] = this.to[i]!;
     m[k + 11] = this.toAt[i]!;
     m[k + 12] = smooth(this.mixed[i]!);
-    m[k + 17]! += this.lookLead[i]!;
+    m[k + 17] = w.glance[i]! + this.lookLead[i]!;
     m[k + 21] = this.lean[i]!;
     for (let side = 0; side < 2; side++) {
       const f = i * 2 + side;
@@ -607,5 +627,7 @@ export class Legs {
     m[k + 41] = 2 + this.weight[i]!;
     m[k + 42] = this.sink[i]!;
     m[k + 43] = (this.under[i * 2 + 1]! - y) / size;
+    m[k + 44] = this.heels[i * 2]!;
+    m[k + 45] = this.heels[i * 2 + 1]!;
   }
 }

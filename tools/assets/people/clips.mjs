@@ -90,17 +90,13 @@ export const CLIPS = [
   ['tableF2', 'f_sit_table_idle_relaxed_01', IDLE, 7, 12],
   ['crouchF', 'f_crouch_gestic', IDLE, 2, 14],
 ];
-/** From one state to another: starts and stops, turns on the spot by so many degrees, and such turns that end in a walk. */
+/** From one state to another: starts and stops, and turns on the spot by so many degrees. */
 const MOVES = ['M', 'F'].flatMap((sex) => {
   const by = sex.toLowerCase();
-  const turns = ['left', 'right'].flatMap((side) => [
-    ...[60, 90, 120, 180].map((a) => [`turn${side[0].toUpperCase()}${a}${sex}`, `${by}_turn_${side}_${a}`]),
-    ...[60, 120, 180].map((a) => [`veer${side[0].toUpperCase()}${a}${sex}`, `${by}_turn_${side}_${a}_to_walk`]),
-  ]);
+  const turns = ['left', 'right'].flatMap((side) => [60, 90, 120, 180].map((a) => [`turn${side[0].toUpperCase()}${a}${sex}`, `${by}_turn_${side}_${a}`]));
   return [...['start', 'stop'].flatMap((k) => [[`${k}R${sex}`, `${by}_walk_${k}`], [`${k}L${sex}`, `${by}_walk_${k}`, true]]), ...turns];
 }).map(([name, file, mirrored = false]) => [name, file, 30, 0, 0, mirrored]);
 CLIPS.push(...MOVES);
-
 
 /** Seconds over which a clip that does not end where it began is led back. */
 const SEAM = 0.7;

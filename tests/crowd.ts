@@ -13,7 +13,7 @@ import { World } from '../src/scene/life/world';
 
 type Place = readonly [number, number, number];
 /** Eye, heading: one street in each of the six districts. */
-export const VIEWS = {
+const VIEWS = {
   stacks: [-50.6, -6.7, -2.214], spire: [49, -17, 2.498], foundry: [29, 53, 0.928],
   canopy: [-12.2, 64.6, 5.64], vapor: [-33.4, 6.2, 2.498], yokocho: [7.4, -48.2, -2.214],
 } as const satisfies Record<string, Place>;
@@ -27,10 +27,10 @@ const OUTLINES = 30;
 const PEOPLE = 3300;
 
 export const { avatars } = JSON.parse(readFileSync('public/assets/people/cast/bodies.json', 'utf8')) as { avatars: Avatar[] };
-export const { clips } = JSON.parse(readFileSync('public/assets/people/acts.json', 'utf8')) as { clips: Clip[] };
+const { clips } = JSON.parse(readFileSync('public/assets/people/acts.json', 'utf8')) as { clips: Clip[] };
 
 /** The crowd as drawn, on paper. */
-export function city(rain: number) {
+function city(rain: number) {
   G.rain.value = rain;
   const grid = createGrid();
   const town = new Town(grid);
@@ -56,15 +56,15 @@ export function city(rain: number) {
   throng.day = !rain;
   throng.rebuild(world, street, PEOPLE, true);
   let time = 0;
-  const run = (seconds: number, [x, z, yaw]: Place, falls = rain, dt = 1 / 30): void => {
+  const run = (seconds: number, [x, z, yaw]: Place, falls = rain): void => {
     G.rain.value = falls;
     const eye = { x, y: DECK_Y + 1.7, z };
     const [dx, dz] = [-Math.sin(yaw), -Math.cos(yaw)];
     const view = { sees: (px: number, _: number, pz: number, r: number) => (px - x) * dx + (pz - z) * dz > -r } as unknown as View;
-    for (const end = time + seconds; time < end; time += dt) {
+    for (const end = time + seconds; time < end; time += 1 / 30) {
       sight.update(eye as never);
-      throng.update(dt, time, eye, { ...eye, y: DECK_Y, dx, dz }, view, PEOPLE, rain, { count: 0, x: new Float32Array(1), z: new Float32Array(1) });
-      wardrobe.update(eye, dt);
+      throng.update(1 / 30, time, eye, { ...eye, y: DECK_Y, dx, dz }, view, PEOPLE, rain, { count: 0, x: new Float32Array(1), z: new Float32Array(1) });
+      wardrobe.update(eye, 1 / 30);
     }
   };
   /** Who is before the camera. */
@@ -90,7 +90,7 @@ function look({ walkers: w, throng, seen }: City, at: Place, beside: number) {
   const near = who.filter((i) => away(i) < OUTLINES);
   const close = who.filter((i) => away(i) < 18);
   const alike = near.map((i) => near.filter((j) => shape[j] === shape[i]).length);
-  const stands = who.filter((i) => w.still[i]! > 0.9);
+  const stands = who.filter((i) => w.speed[i]! < 0.22);
   const stays = stands.filter((i) => stances.of[i]);
   const arms = (i: number): string => `${w.gaits[i]!.resting.right} ${w.gaits[i]!.resting.left}`;
   const hand = (i: number, kind: number): [number, number] => {
@@ -98,7 +98,7 @@ function look({ walkers: w, throng, seen }: City, at: Place, beside: number) {
     const [x, z] = kind === Hold.lead ? [0.3 * s, -0.09] : [0.28 * s, 0.09];
     return [w.x[i]! + x * Math.cos(w.yaw[i]!) + z * Math.sin(w.yaw[i]!), w.z[i]! - x * Math.sin(w.yaw[i]!) + z * Math.cos(w.yaw[i]!)];
   };
-  const has = (kind: number): number[] => [...Array(w.high).keys()].filter((i) => throng.present(i) && w.seen[i] && away(i) < FAR && w.clasp[i]! > 0.5 && w.still[i]! < 0.5 && [w.gaits[i]!.moving.left, w.gaits[i]!.moving.right].includes(kind));
+  const has = (kind: number): number[] => [...Array(w.high).keys()].filter((i) => throng.present(i) && w.seen[i] && away(i) < FAR && w.clasp[i]! > 0.5 && w.speed[i]! > 0.22 && [w.gaits[i]!.moving.left, w.gaits[i]!.moving.right].includes(kind));
   const leaders = has(Hold.lead).map((i) => hand(i, Hold.lead));
   const count = (of: number[], ...roles: string[]): number => of.filter((i) => roles.includes(avatars[w.gaits[i]!.avatar]!.role)).length;
   const all = [...w.seen.keys()].filter((i) => throng.present(i));
@@ -116,7 +116,7 @@ function look({ walkers: w, throng, seen }: City, at: Place, beside: number) {
     same: near.toSorted((i, j) => away(i) - away(j)).slice(0, 12).map((i) => w.gaits[i]!.avatar).filter((a, k, all) => all.indexOf(a) < k).length,
     trades: count(who, 'chef', 'builder', 'guard'),
     office: count(around, 'suit', 'guard') / around.length,
-    still: who.filter((i) => w.still[i]! > 0.5).length / who.length,
+    still: who.filter((i) => w.speed[i]! < 0.22).length / who.length,
     idle: stands.filter((i) => arms(i) === `${Hold.free} ${Hold.free}`).length / who.length,
     echoes: stands.filter((i) => stands.some((j) => j !== i && arms(i) === arms(j) && apart(i, j) < 6)).length / Math.max(10, stands.length),
     /** Whoever stays somewhere like somebody else near them. */

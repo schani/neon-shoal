@@ -6,7 +6,7 @@ import type { N } from '../../nodes';
 import type { PeopleAssets } from './assets';
 
 /** vec4 channels per person, see POSE_WGSL. */
-export const CHANNELS = 11;
+export const CHANNELS = 12;
 /**
  * Attachment points after the bones: umbrella, right palm, left palm, screen in hand, head, back, a bag that hangs from a hand, two drops falling
  * from the rim of the umbrella, the ground underfoot, a stick through both hands, what both hands hold in front, a bowl on the left palm.
@@ -42,7 +42,7 @@ struct Frame { count: u32, bones: u32, moved: u32, frames: u32, time: f32, reach
  * 0 x y z yaw · 1 size, girth, seed, avatar · 2 clip A, frame, clip B, frame · 3 share of B, clip C, frame, share of what the right hand does
  * 4 what the hands do (Hold), look yaw, look pitch, talk · 5 speed, turn, wears a raincoat, seated or, below 0, leaning on a wall · 6 presence, soaked, light of a screen in hand, umbrella open
  * 7 stoop of age, breadth, drawn in against the rain, share of what the left hand does
- * 8 ball of the left foot, how far it is turned · 9 the same of the right one · 10 ground under the left one, which leg bears the weight, from 1 the right to 3 the left, or 0: no foot is pinned, how much lower the body is than recorded, ground under the right one
+ * 8 ball of the left foot, how far it is turned · 9 the same of the right one · 10 ground under the left one, which leg bears the weight, from 1 the right to 3 the left, or 0: no foot is pinned, how much lower the body is than recorded, ground under the right one · 11 how far the heel of each is lifted beyond the recording
  */
 @group(0) @binding(4) var<storage, read> people: array<vec4f>;
 @group(0) @binding(5) var<storage, read_write> out: array<vec4f>;
@@ -228,10 +228,10 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
 }
 
 /** How a foot pinned to a place (w: its turn) is held. The heel of one far behind comes off the ground before the leg is straight. */
-fn held(thigh: u32, at: vec4f, undo: vec4f) -> vec4f {
+fn held(thigh: u32, at: vec4f, lift: f32, undo: vec4f) -> vec4f {
   let way = qmul(turn(vec3f(0, 1, 0), at.w), undo); let toe = qrot(way, P[thigh + 3u] - P[thigh + 2u]); let to = at.xyz - toe - P[thigh]; let d = length(to);
   let side = normalize(cross(vec3f(0, 1, 0), toe)); let gain = dot(to / d, cross(side, toe)); let over = d - 0.965 * (distance(P[thigh], P[thigh + 1u]) + distance(P[thigh + 1u], P[thigh + 2u]));
-  return qmul(turn(side, min(max(over, 0.0) / max(gain, 0.03), max(1.05 - asin(-toe.y / length(toe)), 0.0)) * smoothstep(0.0, -0.15, to.z)), way);
+  return qmul(turn(side, min(max(over, 0.0) / max(gain, 0.03), max(1.05 - asin(-toe.y / length(toe)), 0.0)) * smoothstep(0.0, -0.15, to.z) + lift), way);
 }
 /** How far the hip has to come down for the leg to get there, never quite straight. */
 fn short(thigh: u32, to: vec3f) -> f32 {
@@ -255,7 +255,7 @@ fn tread(thigh: u32, body: u32, ground: f32) {
  if (id.x >= F.count) { return; }
   let slot = who[id.x] & 0xffffu; fresh = (who[id.x] >> 31u) == 1u;
   let at = slot * ${CHANNELS}u;
-  let m0 = people[at]; let m1 = people[at + 1u]; let m2 = people[at + 2u]; let m3 = people[at + 3u]; let m4 = people[at + 4u]; let m5 = people[at + 5u]; let m6 = people[at + 6u]; let m7 = people[at + 7u]; let m8 = people[at + 8u]; let m9 = people[at + 9u]; let m10 = people[at + 10u]; let pinned = m10.y > 0.5;
+  let m0 = people[at]; let m1 = people[at + 1u]; let m2 = people[at + 2u]; let m3 = people[at + 3u]; let m4 = people[at + 4u]; let m5 = people[at + 5u]; let m6 = people[at + 6u]; let m7 = people[at + 7u]; let m8 = people[at + 8u]; let m9 = people[at + 9u]; let m10 = people[at + 10u]; let m11 = people[at + 11u]; let pinned = m10.y > 0.5;
   let size = m1.x; let seed = m1.z; let body = u32(m1.w) * F.bones * 3u; let t = F.time + seed * 97.0;
   let a = cut(m2.x, m2.y); let b = cut(m2.z, m2.w); let c = cut(m3.y, m3.z);
   let right = i32(m4.x) % 32; let left = i32(m4.x) / 32;
@@ -331,7 +331,7 @@ fn tread(thigh: u32, body: u32, ground: f32) {
   }
 
   if (pinned) {
-    let undo = qmul(upright, qinv(Q[0])); let l = held(14u, m8, undo); let r = held(18u, m9, undo);
+    let undo = qmul(upright, qinv(Q[0])); let l = held(14u, m8, m11.x, undo); let r = held(18u, m9, m11.y, undo);
     let down = max(max(short(14u, m8.xyz - qrot(l, P[17] - P[16])), short(18u, m9.xyz - qrot(r, P[21] - P[20]))), 0.0);
     for (var i = 0u; i < F.moved; i++) { P[i] = P[i] - vec3f(0, down, 0); }
     pin(14u, m8, l); pin(18u, m9, r); tread(14u, body, m10.x); tread(18u, body, m10.w);
