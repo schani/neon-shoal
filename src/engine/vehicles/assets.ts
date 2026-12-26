@@ -75,16 +75,18 @@ export async function unpack(zipped: Blob): Promise<Shape> {
   return { info, vertices: vertices.buffer, index: new Uint32Array(index.buffer) };
 }
 
+/** Triangles of which 16 bits an index are enough: first index, how many, and the vertex that they count from. */
+export type Run = readonly [first: number, count: number, corner: number];
+
 /** A level as the shaders read it (material.ts, `Craft`), 16 bytes a vertex. */
-interface Block {
+export interface Block {
   /** x, y | z, edge 5 bits, hollow 5, tone 6. */
   place: Uint32Array;
   /** uv | normal 11 and 11 bits, coat 5, openness 5. */
   look: Uint32Array;
-  /** Of the body, what has holes last, then of the glass, counted from the level's first vertex. */
-  index: Uint16Array | Uint32Array;
-  /** How many of them belong to what has no holes. */
-  firm: number;
+  index: Uint16Array;
+  /** Of the body, what has no holes and what has some; and the glass. */
+  runs: Record<'firm' | 'holed' | 'glass', Run[]>;
 }
 
 export interface Parts {
@@ -94,6 +96,26 @@ export interface Parts {
 
 /** What `vehicleMask` cuts holes into. */
 const HOLED: ReadonlySet<number> = new Set([Coat.decal, Coat.spin]);
+
+/** Appends triangles to `index`, in as few runs as possible. The highest number of 16 bits means something else to some chips. */
+function cut(triangles: ArrayLike<number>, index: number[]): Run[] {
+  const out: Run[] = [];
+  let [from, low, high] = [0, Infinity, 0];
+  const close = (to: number): void => {
+    if (to > from) out.push([index.length, to - from, low]);
+    for (let i = from; i < to; i++) index.push(triangles[i]! - low);
+  };
+  for (let i = 0; i < triangles.length; i += 3) {
+    const [a, b, c] = [triangles[i]!, triangles[i + 1]!, triangles[i + 2]!];
+    if (Math.max(high, a, b, c) - Math.min(low, a, b, c) >= 0xffff) {
+      close(i);
+      [from, low, high] = [i, Infinity, 0];
+    }
+    [low, high] = [Math.min(low, a, b, c), Math.max(high, a, b, c)];
+  }
+  close(triangles.length);
+  return out;
+}
 
 export function spread({ info, vertices, index }: Shape): Parts {
   const [words, short, bytes] = [new Uint32Array(vertices), new Int16Array(vertices), new Uint8Array(vertices)];
@@ -106,17 +128,18 @@ export function spread({ info, vertices, index }: Shape): Parts {
     look[i * 2] = words[w + 4]!;
     look[i * 2 + 1] = (short[s + 4]! + FOLD) | ((short[s + 5]! + FOLD) << 11) | (bytes[b + 6]! << 22) | (bytes[b + 12]! << 27);
   }
-  // The vertices of a level follow each other, so 16 bits an index do for most. Their highest value means something else to some chips.
+  // The vertices of a level follow each other.
   const levels = info.levels.map(({ solid, glass }): Block => {
-    const [firm, holed]: [number[], number[]] = [[], []];
-    for (let i = solid[0]; i < solid[0] + solid[1]; i += 3) (HOLED.has(bytes[index[i]! * STRIDE + 6]!) ? holed : firm).push(index[i]!, index[i + 1]!, index[i + 2]!);
     const used = index.subarray(solid[0], solid[0] + solid[1] + glass[1]);
-    used.set(firm);
-    used.set(holed, firm.length);
     const first = used.reduce((a, b) => Math.min(a, b));
     const end = used.reduce((a, b) => Math.max(a, b)) + 1;
-    const own = used.map((i) => i - first);
-    return { place: place.slice(first * 2, end * 2), look: look.slice(first * 2, end * 2), index: end - first < 0x10000 ? Uint16Array.from(own) : own, firm: firm.length };
+    const [firm, holed]: [number[], number[]] = [[], []];
+    for (let i = 0; i < solid[1]; i += 3) (HOLED.has(bytes[used[i]! * STRIDE + 6]!) ? holed : firm).push(used[i]! - first, used[i + 1]! - first, used[i + 2]! - first);
+    const own: number[] = [];
+    const runs = { firm: cut(firm, own), holed: cut(holed, own), glass: cut(used.subarray(solid[1]).map((i) => i - first), own) };
+    // Written four bytes at a time.
+    if (own.length % 2) own.push(0);
+    return { place: place.slice(first * 2, end * 2), look: look.slice(first * 2, end * 2), index: Uint16Array.from(own), runs };
   });
   return { info, levels };
 }

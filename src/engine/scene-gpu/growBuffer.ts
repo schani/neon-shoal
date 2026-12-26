@@ -17,6 +17,8 @@ export class GrowBuffer {
     private readonly label: string,
     private readonly usage: GPUBufferUsageFlags,
     size: number,
+    /** By this factor it grows at least. */
+    private readonly ahead = 1.2,
   ) {
     const { maxBufferSize, maxStorageBufferBindingSize } = device.limits;
     const most = usage & GPUBufferUsage.STORAGE ? Math.min(maxBufferSize, maxStorageBufferBindingSize) : maxBufferSize;
@@ -47,7 +49,7 @@ export class GrowBuffer {
   reserve(size: number): void {
     const old = this.buffer;
     if (size <= old.size) return;
-    this.buffer = this.create(Math.max(size, Math.min(this.limit, old.size * 1.2)));
+    this.buffer = this.create(Math.max(size, Math.min(this.limit, old.size * this.ahead)));
     const encoder = this.device.createCommandEncoder({ label: `${this.label} grows` });
     encoder.copyBufferToBuffer(old, 0, this.buffer, 0, old.size);
     this.device.queue.submit([encoder.finish()]);

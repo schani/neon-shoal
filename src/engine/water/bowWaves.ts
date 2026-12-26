@@ -58,6 +58,7 @@ export class BowWaves {
     m.lights = false;
     m.fog = false;
     m.side = DoubleSide;
+    m.forceSinglePass = true;
     m.blending = CustomBlending;
     m.blendSrc = OneFactor;
     m.blendDst = OneMinusSrcAlphaFactor;

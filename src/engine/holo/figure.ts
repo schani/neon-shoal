@@ -217,6 +217,7 @@ export class Figure {
     m.transparent = true;
     m.colorWrite = false;
     m.side = side;
+    m.forceSinglePass = true;
     m.positionNode = position;
     if (solid) m.maskNode = solid;
     m.polygonOffset = true;
