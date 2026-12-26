@@ -11,6 +11,7 @@ import { KIND, levels, weld } from './lods.mjs';
 import { material } from './materials.mjs';
 import { bounds, place } from './place.mjs';
 import { Sheet } from './raster.mjs';
+import { cross, unit } from './shapes.mjs';
 
 /** Sides of the far level: turns around the tree, heights from level to straight above; tiles per row of its sheet. */
 const VIEWS = { size: 1024, turns: 12, heights: 5, row: 8 };
@@ -21,11 +22,6 @@ const TUFTS = { tile: 128, count: 8, top: 256, radius: 0.052 };
 /** Width of such a piece as a share of its length, and area of its leaves as a share of its own. */
 const [SLIM, COVER] = [0.55, 0.9];
 const EDGE = 3;
-const norm = (v) => {
-  const l = Math.hypot(...v) || 1;
-  return v.map((c) => c / l);
-};
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const add = (p, d, t) => p.map((c, k) => c + d[k] * t);
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
@@ -38,15 +34,15 @@ export function tree(raw, e, layerOf) {
   const height = hi[1] - lo[1];
   let seed = 11;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const any = () => norm([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]);
+  const any = () => unit([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]);
 
   const all = split(leaves);
   const crown = all.reduce((s, l) => s.map((c, k) => c + l.center[k] / all.length), [0, 0, 0]);
   const light = daylight(all, lo, hi, height * 0.045);
   // Shading normals lean outwards, so that the crown takes light as one body.
   const puff = (p, n, k) => {
-    const o = norm([p[0] - crown[0], (p[1] - crown[1]) * 0.8 + height * 0.06, p[2] - crown[2]]);
-    return norm([n[0] * (1 - k) + o[0] * k, n[1] * (1 - k) + o[1] * k, n[2] * (1 - k) + o[2] * k]);
+    const o = unit([p[0] - crown[0], (p[1] - crown[1]) * 0.8 + height * 0.06, p[2] - crown[2]]);
+    return unit([n[0] * (1 - k) + o[0] * k, n[1] * (1 - k) + o[1] * k, n[2] * (1 - k) + o[2] * k]);
   };
   const sway = (p) => Math.min(1, ((p[1] - lo[1]) / height) * 0.5 + Math.hypot(p[0], p[2]) / height);
 
@@ -63,8 +59,8 @@ export function tree(raw, e, layerOf) {
         if (!best || list.length > best.length) best = list;
       }
       const c = best.reduce((s, q) => s.map((v, k) => v + q.center[k] / best.length), [0, 0, 0]);
-      const out = norm(add(norm(c.map((v, k) => v - crown[k])), any(), 0.7));
-      const right = norm(cross([0, 1, 0], out));
+      const out = unit(add(unit(c.map((v, k) => v - crown[k])), any(), 0.7));
+      const right = unit(cross([0, 1, 0], out));
       const up = cross(out, right);
       // Longer than wide and with gaps: full discs would show as lobes.
       const flat = ([x, y, z]) => [right, up].map((a) => a[0] * x + a[1] * y + a[2] * z);
@@ -94,7 +90,7 @@ export function tree(raw, e, layerOf) {
     if ((i * 0.61803398875) % 1 > share) return;
     const f = fit(leaves, l);
     if (!f) return;
-    const n = norm(cross(f.du, f.dv));
+    const n = unit(cross(f.du, f.dv));
     const at = (u, v) => l.foot.map((c, k) => c + (f.at(u, v)[k] - c) * grow);
     const [u0, v0, u1, v1] = l.uv;
     quads.quad([at(u0, v1), at(u1, v1), at(u1, v0), at(u0, v0)], [u0, v1, u1, v0], (p) => puff(p, n, 0.35), leafLayer, sway);
@@ -126,9 +122,9 @@ export function tree(raw, e, layerOf) {
       if (q.n < mean * 0.08) continue;
       const c = q.c.map((v) => v / q.n);
       const size = reach * 1.12 * Math.min(1.35, Math.max(0.6, Math.sqrt(q.n / mean) * 1.1));
-      const n = norm(add(any(), norm(c.map((v, k) => v - crown[k])), 0.6));
+      const n = unit(add(any(), unit(c.map((v, k) => v - crown[k])), 0.6));
       const roll = (rnd() - 0.5) * 1.8;
-      const right0 = norm(cross(Math.abs(n[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0], n));
+      const right0 = unit(cross(Math.abs(n[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0], n));
       const up0 = cross(n, right0);
       const right = right0.map((v, k) => v * Math.cos(roll) + up0[k] * Math.sin(roll));
       const up = up0.map((v, k) => v * Math.cos(roll) - right0[k] * Math.sin(roll));

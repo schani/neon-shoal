@@ -1,5 +1,6 @@
 import type { MeshWriter } from '../../../../engine';
 import { type CornerKind, edgeNormal, LEVELS, outlineAt, type Town, WALL_INSET } from '../../../../model';
+import { stir } from '../common/variety';
 import { tower } from './form';
 
 /** A vertex of the building outline at one level, after setbacks. */
@@ -55,7 +56,7 @@ export const besides = (town: Town, cell: number, level: number): number[] =>
 export function outlineKey(town: Town, cell: number, level: number): number {
   beginRoom({});
   let h = 7;
-  const mix = (v: number) => (h = Math.imul(h ^ (h >>> 15) ^ v, 0x01000193));
+  const mix = (v: number) => (h = stir(h, v));
   const flat = !town.has(cell, level + 1) || !town.has(cell, level - 1);
   for (let l = Math.max(1, level - 1); l <= level + 1; l++) {
     if (!town.has(cell, l)) continue;
@@ -300,7 +301,7 @@ export function plan(town: Town, cell: number, level: number, grow: readonly num
 }
 
 /** Keep the side of the line through `a` (normal n) that does not contain `out`. */
-export function clip(poly: readonly Pt[], a: Pt, n: Pt, out: Pt): Pt[] {
+function clip(poly: readonly Pt[], a: Pt, n: Pt, out: Pt): Pt[] {
   const s = Math.sign((out.x - a.x) * n.x + (out.z - a.z) * n.z) || 1;
   const d = poly.map((q) => ((q.x - a.x) * n.x + (q.z - a.z) * n.z) * s);
   const res: Pt[] = [];

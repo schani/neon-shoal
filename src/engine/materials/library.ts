@@ -8,7 +8,7 @@ import { SURFACE_SETS, type SurfaceSet, type SurfaceSetName } from './surfaceSet
 import { NOISE_BAKE_WGSL } from './wgsl/noise';
 
 /** How a surface id uses its scan. */
-export interface Look {
+interface Look {
   set: SurfaceSetName;
   /** Metres per tile, where it differs from the scan's own. */
   size?: number;

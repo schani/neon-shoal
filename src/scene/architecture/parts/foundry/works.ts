@@ -1,5 +1,5 @@
 import { hash, roomHue, type Town } from '../../../../model';
-import { type Building, buildingOf, inDistrict, towersOver, zoneOf } from '../common/variety';
+import { type Building, buildingOf, inDistrict, stir, towersOver, zoneOf } from '../common/variety';
 import { besides, outlineKey } from '../spire/outline';
 
 export const isFoundry = inDistrict(3);
@@ -108,7 +108,7 @@ export function worksKey(town: Town, cell: number, level: number): number {
   const own = buildingOf(town, cell, level).id;
   const kin = (n: number): number => (isFoundry(town, n, level) && buildingOf(town, n, level).id === own ? 1 : 0);
   let h = outlineKey(town, cell, level) + towersOver(town, cell, level);
-  const mix = (v: number) => (h = Math.imul(h ^ (h >>> 15) ^ v, 0x01000193));
+  const mix = (v: number) => (h = stir(h, v));
   for (const n of besides(town, cell, level)) mix(kin(n) + (openStorey(town, n, level) ? 2 : 0));
   if (!town.has(cell, level + 1)) for (let k = 0; k < 4; k++) mix(kin(town.neighbor(cell, k)));
   return h;

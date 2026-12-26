@@ -1,5 +1,5 @@
 // Which parts of a head are hair: by colour where hair and skin differ enough, else by where hair grows.
-import { sample } from './pix.mjs';
+import { sample, smooth } from './pix.mjs';
 
 /** Hair or a hat painted on these is neither: bald men, one with a helmet, one in a knitted cap. */
 const BARE = new Set(['Business_Male_07', 'Business_Male_04', 'Construction_Male_02', 'Delivery_Male_01']);
@@ -12,10 +12,6 @@ const HATTED = new Set(['Security_Male_01', 'Police_Male_04', 'Male_Adult_17', '
 /** The hairline: height above the eyes, in metres, by degrees from the front to the nape. */
 const LINE = [[0, 0.068], [30, 0.064], [50, 0.05], [65, 0.028], [80, 0.018], [95, 0], [110, -0.02], [130, -0.05], [180, -0.068]];
 
-const smooth = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 const log = (c) => c.slice(0, 3).map((v) => Math.log(v + 0.004));
 const hue = ([r, g, b]) => [(r - g) * 12, (g - b) * 12, (r + g + b) * 0.6];
 const middle = (list) => [0, 1, 2].map((a) => list.map((c) => c[a]).sort((x, y) => x - y)[list.length >> 1]);

@@ -10,7 +10,7 @@ import { depthFade } from './hologram';
 const F = Fn as N;
 
 /** lamp: steady, dims by day. strobe: aviation double flash. chase: runs along a row by phase. lantern: breathes and gutters. */
-export const GLOW_MODES = ['lamp', 'strobe', 'chase', 'lantern'] as const;
+const GLOW_MODES = ['lamp', 'strobe', 'chase', 'lantern'] as const;
 export type GlowMode = (typeof GLOW_MODES)[number];
 
 export interface GlowPoint {

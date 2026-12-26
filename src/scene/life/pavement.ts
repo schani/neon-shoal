@@ -2,7 +2,7 @@ import { type NodeId, nodeCell, Rng, roomStyle, STYLE_COUNT, type Town, WALL_INS
 import type { World } from './world';
 
 /** Something in the way: a stall, a scooter, a planter. */
-export interface Solid {
+interface Solid {
   x: number;
   z: number;
   r: number;

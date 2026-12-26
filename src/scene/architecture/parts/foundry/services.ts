@@ -225,15 +225,9 @@ function duct(w: MeshWriter, c: WallCtx, k: Look, x: number, { to }: Feature<Kin
   if (c.crnd(49) < 0.5) w.anchor('steam', x, top + 0.6, z, 1.1, 0xd0d4d2);
 }
 
-interface StackLook {
-  /** Share of the radius lost towards the top. */
-  taper?: number;
-  brick?: boolean;
-}
-
 /** Chimney at the frame's origin: bands, soot towards the mouth, a ladder, a red lamp, smoke. */
-export function stack(w: MeshWriter, k: Look, r: number, h: number, { taper = 0.15, brick = false }: StackLook = {}): void {
-  const at = (y: number) => r * (1 - (taper * y) / h);
+export function stack(w: MeshWriter, k: Look, r: number, h: number, { brick = false }: { brick?: boolean } = {}): void {
+  const at = (y: number) => r * (1 - (0.15 * y) / h);
   const seg = 16;
   const parts = [0, 0.34, 0.62, 0.82, 0.93, 1];
   const soot = [1, 0.95, 0.8, 0.5, 0.26];

@@ -15,7 +15,7 @@ import type { Skin } from './elements/window';
 import type { Range, Rnd } from './rules';
 
 /** Something on a roof: its middle and half sizes in the frame of the roof, height, and quarter turns; its front looks along local +z. */
-export interface RoofItem {
+interface RoofItem {
   what: RoofThing;
   x: number;
   z: number;
@@ -28,7 +28,7 @@ export interface RoofItem {
 }
 
 /** Colours and surfaces of the building below. */
-export interface RoofLook {
+interface RoofLook {
   wall: Skin;
   slab: number;
   paint: number;
@@ -233,7 +233,7 @@ const THINGS = {
   extract: { width: [0.7, 0.9], depth: [0.7, 0.9], height: [1.2, 2.8], place: 'edge', draw: extract },
   shelter: { width: [1.8, 2.8], depth: [1.5, 2.2], height: [1.95, 2.3], place: 'middle', draw: shelter },
 } satisfies Record<string, Thing>;
-export type RoofThing = keyof typeof THINGS;
+type RoofThing = keyof typeof THINGS;
 
 /** Nothing stands closer to the edge of the roof or to its neighbours than this. */
 const EDGE = 0.3;

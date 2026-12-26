@@ -1,5 +1,5 @@
 import type { Town } from '../../../../model';
-import { leadOf, platformsBy, towersOver } from '../common/variety';
+import { leadOf, platformsBy, stir, towersOver } from '../common/variety';
 import { screenHeight } from './crown';
 import { tower, ZONES } from './form';
 import { besides, outlineKey } from './outline';
@@ -10,7 +10,7 @@ export function towerKey(town: Town, cell: number, level: number): number {
   const capped = t.zone === 'crown' || t.zone === 'pavilion';
   // The entrance hall of two storeys asks for streets.
   let h = outlineKey(town, cell, level) + towersOver(town, cell, level) + (level === 2 ? platformsBy(town, cell) * 16 : 0);
-  const mix = (v: number) => (h = Math.imul(h ^ (h >>> 15) ^ v, 0x01000193));
+  const mix = (v: number) => (h = stir(h, v));
   // Bays run on from storey to storey.
   for (const l of [level - 1, level + 1]) {
     const o = tower(town, cell, l);

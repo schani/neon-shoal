@@ -36,7 +36,7 @@ const zinc = (w: MeshWriter): MeshWriter => w.stream('detail').surface(Mat.galva
 const dark = (w: MeshWriter, seed: number): MeshWriter => w.stream('detail').surface(Mat.darkMetal, seed < 0.6 ? 0x2c2f30 : 0x55594f, { wear: 0.8 });
 
 /** Conduit up the wall to wherever the power comes from. */
-const feed = (w: MeshWriter, y: number, high = 0.5): MeshWriter => zinc(w).box(-0.011, y, 0, 0.011, y + high, 0.022, '');
+const feed = (w: MeshWriter, y: number): MeshWriter => zinc(w).box(-0.011, y, 0, 0.011, y + 0.5, 0.022, '');
 
 const LIGHTS = {
   cage: scanned('wall_lamp_bulkhead', HALOGEN, -0.05, 0.16),

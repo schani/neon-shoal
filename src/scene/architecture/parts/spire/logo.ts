@@ -15,7 +15,7 @@ interface Plate {
 }
 
 /** Room for a sign before a wall at depth z: its middle, foot and head, and how wide it may be. `top` is the edge of the roof. */
-export interface Place {
+interface Place {
   x: number;
   y0: number;
   y1: number;

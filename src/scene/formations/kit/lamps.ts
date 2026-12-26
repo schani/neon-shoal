@@ -1,20 +1,17 @@
 import { Mat } from '../../../engine';
 import { TUNGSTEN } from '../../architecture/parts/common/lamps';
+import { slackAt } from '../../architecture/parts/common/shapes';
 import type { Stage } from '../stage';
-import { lathe, mix3, type V3 } from './shapes';
+import { lathe, type V3 } from './shapes';
 
 /** Bare bulbs on a cable hanging from a to b, in the writer's frame. Every third one stands for its neighbours in the light list. */
 export function bulbString(s: Stage, a: V3, b: V3, sag: number, { gap = 0.9, color = TUNGSTEN, candela = 26 } = {}): void {
   const { w } = s;
   const length = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-  const on = (t: number): V3 => {
-    const p = mix3(a, b, t);
-    return [p[0], p[1] - sag * 4 * t * (1 - t), p[2]];
-  };
   w.stream('detail').surface(Mat.rubber, 0x1b1b1a).cable(a, b, sag, 0.009, 3);
   const n = Math.max(2, Math.round(length / gap));
   for (let i = 0; i < n; i++) {
-    const [x, y, z] = on((i + 0.5) / n);
+    const [x, y, z] = slackAt(a, b, sag, (i + 0.5) / n);
     w.surface(Mat.rubber, 0x222120).cylinder(x, y - 0.07, z, y, 0.019, 0.016, 6, 'none');
     w.surface(Mat.neon, color, { glow: 0.72 });
     lathe(w, x, y - 0.165, z, [[0.004, 0], [0.026, 0.012], [0.034, 0.04], [0.026, 0.07], [0.014, 0.095]], 7);
@@ -27,7 +24,7 @@ export function stoneLantern(s: Stage, x: number, y: number, z: number, scale = 
   const { w } = s;
   w.push().translate(x, y, z).rotate('y', turn);
   const k = scale;
-  const stone = (seg: number, profile: readonly (readonly [number, number])[], spin = 0) => lathe(w, 0, 0, 0, profile.map(([r, h]) => [r * k, h * k] as const), seg, spin);
+  const stone = (seg: number, profile: readonly (readonly [number, number])[]) => lathe(w, 0, 0, 0, profile.map(([r, h]) => [r * k, h * k] as const), seg);
   w.stream('core').surface(Mat.mossConcrete, 0x8b8b80, { wear: 0.9 });
   stone(6, [[0.27, 0], [0.27, 0.09], [0.24, 0.13], [0.15, 0.16]]);
   stone(10, [[0.105, 0.16], [0.1, 0.4], [0.115, 0.43], [0.1, 0.46], [0.1, 0.66]]);
@@ -62,7 +59,7 @@ export function bankLamp(s: Stage, high = 1.3, reach = 0.7, candela = 300): void
 }
 
 /** Freestanding paper wall in a timber frame, x0..x1, lit from behind and brightest at its foot. Front is +z. */
-export function paperWall(s: Stage, x0: number, x1: number, high: number, z = 0): void {
+export function paperWall(s: Stage, x0: number, x1: number, high: number): void {
   const { w } = s;
   const low = 0.24;
   const cell = 0.42;
@@ -78,7 +75,7 @@ export function paperWall(s: Stage, x0: number, x1: number, high: number, z = 0)
     for (let j = 0; j <= 4; j++) {
       const y = low + ((high - low) * j) / 4;
       paper(y);
-      for (const x of [x0, x1]) w.vertex(x, y, z + side * 0.004, 0, 0, side, x, y);
+      for (const x of [x0, x1]) w.vertex(x, y, side * 0.004, 0, 0, side, x, y);
     }
     for (let j = 0; j < 4; j++) {
       const a = first + j * 2;
@@ -95,20 +92,20 @@ export function paperWall(s: Stage, x0: number, x1: number, high: number, z = 0)
   const [t, d] = [0.011, 0.016];
   for (let i = 1; i < cols; i++) {
     const x = x0 + ((x1 - x0) * i) / cols;
-    w.box(x - t, low, z - d, x + t, high, z + d, 'tb');
+    w.box(x - t, low, -d, x + t, high, d, 'tb');
   }
   for (let j = 1; j < rows; j++) {
     const y = low + ((high - low) * j) / rows;
-    w.box(x0, y - t, z - d, x1, y + t, z + d, 'lr');
+    w.box(x0, y - t, -d, x1, y + t, d, 'lr');
   }
   w.stream('core');
-  for (const x of [x0, (x0 + x1) / 2, x1]) w.box(x - 0.045, 0, z - 0.05, x + 0.045, high + 0.06, z + 0.05, 'b');
-  w.box(x0 - 0.12, high, z - 0.055, x1 + 0.12, high + 0.09, z + 0.055, '');
-  w.box(x0, low - 0.09, z - 0.045, x1, low, z + 0.045, 'lr');
+  for (const x of [x0, (x0 + x1) / 2, x1]) w.box(x - 0.045, 0, -0.05, x + 0.045, high + 0.06, 0.05, 'b');
+  w.box(x0 - 0.12, high, -0.055, x1 + 0.12, high + 0.09, 0.055, '');
+  w.box(x0, low - 0.09, -0.045, x1, low, 0.045, 'lr');
   // Tiled coping keeps the rain off the paper.
   w.surface(Mat.roofTile, 0x4c4f50, { wear: 0.7 });
-  w.quad([x0 - 0.2, high + 0.09, z + 0.26], [x1 + 0.2, high + 0.09, z + 0.26], [x1 + 0.2, high + 0.24, z], [x0 - 0.2, high + 0.24, z]);
-  w.quad([x1 + 0.2, high + 0.09, z - 0.26], [x0 - 0.2, high + 0.09, z - 0.26], [x0 - 0.2, high + 0.24, z], [x1 + 0.2, high + 0.24, z]);
-  w.surface(Mat.wood, 0x33271e, { wear: 0.6 }).box(x0 - 0.2, high + 0.055, z - 0.26, x1 + 0.2, high + 0.09, z + 0.26, 't');
-  for (const side of [1, -1]) w.light('rect', (x0 + x1) / 2, (low + high) / 2 - 0.15, z + side * 0.06, { color: 0xffb870, power: 230, dir: [0, 0, side], w: x1 - x0, h: high - low, shadow: 0.6 });
+  w.quad([x0 - 0.2, high + 0.09, 0.26], [x1 + 0.2, high + 0.09, 0.26], [x1 + 0.2, high + 0.24, 0], [x0 - 0.2, high + 0.24, 0]);
+  w.quad([x1 + 0.2, high + 0.09, -0.26], [x0 - 0.2, high + 0.09, -0.26], [x0 - 0.2, high + 0.24, 0], [x1 + 0.2, high + 0.24, 0]);
+  w.surface(Mat.wood, 0x33271e, { wear: 0.6 }).box(x0 - 0.2, high + 0.055, -0.26, x1 + 0.2, high + 0.09, 0.26, 't');
+  for (const side of [1, -1]) w.light('rect', (x0 + x1) / 2, (low + high) / 2 - 0.15, side * 0.06, { color: 0xffb870, power: 230, dir: [0, 0, side], w: x1 - x0, h: high - low, shadow: 0.6 });
 }

@@ -7,7 +7,7 @@ import { ROOMS } from './roomList';
  * alpha dried drops. beads: grey is the height of the water. plants, sill, stock: four cut-outs. people: eight. thicket: 2.4 m of leaves
  * that repeat.
  */
-export const PANES = ['sheer', 'curtain', 'dust', 'beads', 'plants', 'sill', 'stock', 'people', 'thicket'] as const;
+const PANES = ['sheer', 'curtain', 'dust', 'beads', 'plants', 'sill', 'stock', 'people', 'thicket'] as const;
 export const paneLayer = (name: (typeof PANES)[number]): number => PANES.indexOf(name);
 
 /** Photographs behind and on the glass. */

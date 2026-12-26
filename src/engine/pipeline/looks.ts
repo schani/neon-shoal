@@ -112,7 +112,7 @@ export function blend(a: Look, b: Look, t: number): Look {
   return out as unknown as Look;
 }
 
-export interface Conditions {
+interface Conditions {
   hour: number;
   /** All 0..1. */
   night: number;
@@ -124,7 +124,7 @@ export interface Conditions {
 }
 
 /** What the colourist does with this hour and weather. */
-export function lookFor({ hour, night, rain, haze, gloom, street }: Conditions): Look {
+function lookFor({ hour, night, rain, haze, gloom, street }: Conditions): Look {
   let i = 0;
   while (i < DAY.length - 2 && DAY[i + 1]![0] <= hour) i++;
   const [from, a] = DAY[i]!;

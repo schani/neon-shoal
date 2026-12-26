@@ -3,8 +3,8 @@ import type { Stage } from '../stage';
 import { bar, lathe, mix3, type V3 } from './shapes';
 
 /** Mooring rope between two points of the writer's frame. */
-export function rope(s: Stage, a: V3, b: V3, sag: number, r = 0.014): void {
-  s.w.stream('detail').surface(Mat.fabric, 0x8f8468, { wear: 0.8 }).cable(a, b, sag, r, 5);
+export function rope(s: Stage, a: V3, b: V3, sag: number): void {
+  s.w.stream('detail').surface(Mat.fabric, 0x8f8468, { wear: 0.8 }).cable(a, b, sag, 0.014, 5);
 }
 
 /** Netting over n × rows knots: threads run down slantwise from every second knot of the first row, `odd` or even, and turn back at the sides. */
@@ -19,7 +19,7 @@ function threads(s: Stage, at: (i: number, j: number) => V3, n: number, rows: nu
 }
 
 /** Fishing net hung between a and b, gathered in swags, with cork floats along the head line. */
-export function net(s: Stage, a: V3, b: V3, drop: number, seed: number, tint = 0x4c5a50): void {
+export function net(s: Stage, a: V3, b: V3, drop: number, seed: number): void {
   const { w } = s;
   const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   const n = Math.max(6, Math.round(l / 0.17));
@@ -33,7 +33,7 @@ export function net(s: Stage, a: V3, b: V3, drop: number, seed: number, tint = 0
     const d = v * drop * (0.72 + 0.28 * swag);
     return [p[0] + out[0] * fold, p[1] - d - 0.1 * (1 - swag) * (1 - v), p[2] + out[2] * fold];
   };
-  w.stream('detail').surface(Mat.fabric, tint, { wear: 0.7 });
+  w.stream('detail').surface(Mat.fabric, 0x4c5a50, { wear: 0.7 });
   threads(s, at, n, rows, 0);
   w.tube(Array.from({ length: n / 2 + 1 | 0 }, (_, i) => at(Math.min(n, i * 2), 0)), 0.012, 5);
   w.surface(Mat.plastic, 0xa0603c, { wear: 0.8 });

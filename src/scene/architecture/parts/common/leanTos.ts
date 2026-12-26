@@ -8,7 +8,7 @@ type Skin = readonly [MatId, number];
 type Path = readonly (readonly [number, number])[];
 
 /** What the household had to build with. */
-export interface LeanToLook {
+interface LeanToLook {
   wall: { mat: MatId; color: number };
   frame: number;
 }

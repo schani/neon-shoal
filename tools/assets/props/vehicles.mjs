@@ -1,5 +1,5 @@
 /** Scooter, bicycle and rowing boat. Front to +z. */
-import { around, box, cup, curve, grid, join, lathe, loft, mix, move, plate, rad, ring, rod, scale, spin, tube, warp } from './shapes.mjs';
+import { around, box, cup, curve, grid, join, lathe, loft, mix, move, plate, rad, ring, rod, scale, spin, tube } from './shapes.mjs';
 
 const { cos, sin, PI, abs, max } = Math;
 /** Lay a shape that turns about y on its side, so that it rolls along z. */
