@@ -163,11 +163,9 @@ function paint(light, hair, [fine, bundles], tone, w, h, pace, wanted) {
   const mean = sum / Math.max(1e-6, all);
   const lies = near.map((v, i) => Math.min(1.7, Math.max(0.45, ((v + 0.004) / (far[i] + 0.004)) ** 0.7)) * Math.min(1.25, Math.max(0.8, ((far[i] + 0.004) / (mean + 0.004)) ** 0.3)));
   const out = new Float32Array(w * h * 3);
-  // Pale hair lets light through: its strands stand out less.
-  const crisp = 1 - 0.5 * smooth(0.04, 0.22, tone[1]);
   for (let i = 0; i < w * h; i++) {
     if (!wanted(i)) continue;
-    const own = between(lies, W, H, i % w, (i / w) | 0) * Math.exp((0.33 * fine[i] + 0.18 * bundles[i] - 0.07) * crisp);
+    const own = between(lies, W, H, i % w, (i / w) | 0) * Math.exp(0.33 * fine[i] + 0.18 * bundles[i] - 0.07);
     for (let c = 0; c < 3; c++) out[i * 3 + c] = tone[c] * own;
   }
   return out;

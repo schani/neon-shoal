@@ -134,10 +134,14 @@ export async function bakeBody(dir, name) {
 
   // Simpler meshes have corners of their own, added after the original ones.
   const mesh = { pos: Array.from(pos), nrm: Array.from(nrm), uv: Array.from(uv), bone: V.bone.slice(), weight: V.weight.slice(), part: V.part.slice(), region: Array.from(region.of), ao: Array.from(ao) };
+  const eyes = [1, -1].map((side) => {
+    const own = Array.from(region.of, (r, i) => i).filter((i) => region.of[i] === Region.eye && pos[i * 3] * side > 0);
+    return [0, 1, 2].map((k) => own.reduce((s, i) => s + pos[i * 3 + k], 0) / own.length);
+  });
   const lods = LEVELS.map(([solid, hair, weights], l) => {
     const cards = simplify(tris[1], hair, pos, nrm, uv);
     if (!weights) return [Uint32Array.from(tris[0]), cards];
-    const s = settle({ pos, nrm, uv, part: V.part, kind: region.of, open: ao, shows: region.shows }, tris[0], solid, weights, HEADS[l]);
+    const s = settle({ pos, nrm, uv, part: V.part, kind: region.of, open: ao, shows: region.shows, eyes }, tris[0], solid, weights, HEADS[l]);
     const base = mesh.part.length;
     for (const k of ['pos', 'nrm', 'uv']) for (const v of s[k]) mesh[k].push(v);
     for (const v of s.from) {

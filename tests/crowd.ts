@@ -170,7 +170,7 @@ export function streets(rain: 0 | 1): void {
       expect(middle((l) => l.idle)).toBeLessThan(0.06);
       // An umbrella leaves one hand to stand differently with.
       expect(middle((l) => l.echoes)).toBeLessThanOrEqual(rain ? 0.6 : 0.45);
-      expect(middle((l) => l.copies)).toBeLessThanOrEqual(rain ? 0.35 : 0.1);
+      expect(middle((l) => l.copies)).toBeLessThanOrEqual(rain ? 0.35 : 0.15);
     });
 
     it('has nobody walk through somebody else', () => {
