@@ -2,7 +2,7 @@
 import { cross, random, unit } from './shell.mjs';
 
 /** Locks per level, and the points along each. */
-const LOCKS = [900, 600, 200];
+const LOCKS = [900, 600, 120];
 const POINTS = 4;
 /** In the number of a shell: what is a lock, its second edge, and how far along it a point lies (0 to 3). */
 const [LOCK, EDGE, ALONG] = [32, 4, 8];
@@ -105,8 +105,9 @@ export function locks(name, mesh, solid, cards, crown, eye, picture) {
   const area = solid.map((t) => { const [a, b, c] = t.map((v) => [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]]); return Math.hypot(...cross(add(b, a, -1), add(c, a, -1))); });
   const sum = area.reduce((s, v) => s + v, 0);
   const front = Math.max(...nodes.map(({ p }) => p[2]));
-  /** Over the face, or, where hair is short, over bare skin. */
-  const strays = (p) => (p[1] < eye + 0.045 && p[2] > front - 0.05) || (long < 0.5 && near(p)[0] > 0.007 ** 2);
+  const brow = cards.flat().some((v) => Math.abs(pos[v * 3]) < 0.02 && pos[v * 3 + 1] > eye + 0.02 && pos[v * 3 + 1] < eye + 0.04 && pos[v * 3 + 2] > front - 0.04) ? 0.022 : 0.045;
+  /** Over the face, though not over a fringe, or, where hair is short, over bare skin. */
+  const strays = (p) => (p[1] < eye + brow && p[2] > front - 0.05) || (long < 0.5 && near(p)[0] > 0.007 ** 2);
   const made = [];
   while (made.length < LOCKS[0]) {
     let left = r() * sum;

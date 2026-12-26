@@ -325,8 +325,11 @@ export function loosen(name, mesh, lods, tris, crown, eye, picture) {
   const own = wisps(mesh, tris, crown);
   const { depth, levels } = locks(name, mesh, hair(tris[0], Region.scalp).filter((t) => grows(t[0])), hair(tris[1], Region.hair), crown, eye, pixels(picture, 1024));
   const skin = [...new Set(tris[0])].filter((v) => part[v] === 1 && region[v] !== Region.scalp);
+  const fringe = [...new Set(tris[1])].filter((v) => region[v] === Region.hair && pos[v * 3 + 1] > eye && pos[v * 3 + 2] > crown[2] + 0.04);
+  const far = (v, list) => Math.sqrt(list.reduce((m, s) => Math.min(m, (pos[s * 3] - pos[v * 3]) ** 2 + (pos[s * 3 + 1] - pos[v * 3 + 1]) ** 2 + (pos[s * 3 + 2] - pos[v * 3 + 2]) ** 2), 1));
   for (const v of new Set(lods.slice(0, 3).flatMap(([solid]) => [...solid]).filter(grows))) {
-    const bare = Math.sqrt(skin.reduce((m, s) => Math.min(m, (pos[s * 3] - pos[v * 3]) ** 2 + (pos[s * 3 + 1] - pos[v * 3 + 1]) ** 2 + (pos[s * 3 + 2] - pos[v * 3 + 2]) ** 2), 1));
+    // Nor does it sink where a fringe is sewn on.
+    const bare = Math.min(far(v, skin), far(v, fringe) - 0.02);
     for (let k = 0; k < 3; k++) pos[v * 3 + k] -= nrm[v * 3 + k] * depth * smooth(0.002, 0.03, bare);
     mesh.ao[v] *= 1 - 0.5 * smooth(0, 0.02, bare);
   }

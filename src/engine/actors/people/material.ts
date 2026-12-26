@@ -274,7 +274,12 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
   const flags: N = wearer.flags.toVarying('vFlags');
   const layer: N = flags.bitAnd(255);
   const region: N = flags.shiftRight(8).bitAnd(255);
-  const shade: N = wearer.flag(2).toFloat().div(255).mul(wearer.cleft).toVarying('vShade');
+  /** Locks are ribbons: which edge a corner is on, and how far along it lies. See tools/assets/people/locks.mjs. */
+  const isLock: N = flags.shiftRight(31).equal(uint(1));
+  const lock: N = draws === 'cards' ? vec2(wearer.flags.shiftRight(28).bitAnd(1).toFloat(), wearer.flags.shiftRight(29).bitAnd(3).toFloat().div(3)).toVarying('vLock') : null;
+  const open: N = wearer.flag(2).toFloat().div(255).mul(wearer.cleft).toVarying('vShade');
+  // Locks have a number there.
+  const shade: N = draws === 'cards' ? isLock.select(float(1), open) : open;
   const cast: N = wearer.cast.toVarying('vWho');
   const who: N = cast.bitAnd(4095);
   const slot: N = cast.shiftRight(12);
@@ -297,11 +302,10 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
   const above: N = flags.shiftRight(26).bitAnd(3);
   /** How light the lock around a strand is. */
   const around = (map: N): N => luma(texture(map, uv()).depth(layer).bias(float(3)).rgb).max(0.004);
+  /** The colour of hair around the root of a lock, which is of one colour. */
+  const tress = (): N => texture(tex.color.map, uv()).depth(layer).level(float(3)).rgb;
   /** Of everybody, by rain on them. */
   const soaked: N = (G.wet as N).mul(weather.y);
-  /** Locks are ribbons: which edge a corner is on, and how far along it lies. See tools/assets/people/locks.mjs. */
-  const isLock: N = flags.shiftRight(31).equal(uint(1));
-  const lock: N = draws === 'cards' ? vec2(wearer.flags.shiftRight(28).bitAnd(1).toFloat(), wearer.flags.shiftRight(29).bitAnd(3).toFloat().div(3)).toVarying('vLock') : null;
   /** The strands a lock parts into: how much of a place they cover, and how light they are. */
   const parted = (): N => {
     const which: N = flags.shiftRight(16).bitAnd(255).toFloat();
@@ -313,7 +317,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const wide: N = lock.y.div(dice.mul(0.6).add(0.45)).oneMinus().max(0).sqrt().mul(other.mul(0.36).add(0.12)).toVar();
     const size: N = lock.x.fwidth().mul(STRANDS).toVar();
     const cover: N = mix(wide.sub(x.fract().sub(0.5).abs()).div(size.max(0.01)).add(0.5).clamp(), wide.mul(2), smoothstep(0.6, 1.4, size));
-    return vec2(cover.mul(smoothstep(0, 0.12, lock.y)), other.mul(0.5).add(0.8).mul(which.mul(0.37).fract().mul(0.4).add(0.85)).mul(lock.y.mul(0.5).add(0.68)));
+    return vec2(cover.mul(smoothstep(0, 0.12, lock.y)), other.mul(0.65).add(0.7).mul(which.mul(0.37).fract().mul(0.5).add(0.75)).mul(lock.y.mul(0.6).add(0.55)));
   };
   /** Stray strands above solid hair: more holes the higher they lie, and the wetter they are. The last shell are locks and single hairs. */
   const strays = (): N => {
@@ -322,8 +326,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const wisp: N = shared('cloth', (uv() as N).mul(vec2(34, 9)).add(above.toFloat().mul(0.31))).z;
     const deep: N = above.toFloat().mul(0.28).add(0.42).add(soaked.mul(0.4));
     const split: N = parted().toVar();
-    const even: N = around(tex.color.map).div(luma(c.rgb).max(0.004));
-    return isLock.select(vec4(c.rgb.mul(even).mul(split.y), split.x), vec4(above.equal(uint(3)).select(c.rgb.mul(even.min(1)), c.rgb), above.equal(uint(3)).select(soaked.mul(-0.3).add(0.45), c.a.sub(8 / 255).mul(255 / 247).clamp().mul(smoothstep(deep, deep.add(0.35), own.mul(0.55).add(wisp.mul(0.6)))))));
+    return isLock.select(vec4(tress().mul(split.y), split.x), vec4(above.equal(uint(3)).select(tress(), c.rgb), above.equal(uint(3)).select(soaked.mul(-0.3).add(0.45), c.a.sub(8 / 255).mul(255 / 247).clamp().mul(smoothstep(deep, deep.add(0.35), own.mul(0.55).add(wisp.mul(0.6)))))));
   };
   const picture: N = draws === 'cards' ? (Fn(() => {
     const c: N = vec4(0).toVar();
@@ -531,8 +534,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     if (draws === 'cards') {
       const c: N = picture.rgb;
       // Strands stand out against the lock they lie in.
-      const lock: N = above.greaterThan(uint(0)).select(around(tex.color.map), around(tex.extra.map));
-      const strand: N = above.equal(uint(3)).and(isLock.not()).select(float(1), luma(c).div(lock).clamp(0.25, 1.9)).toVar();
+      const beside: N = above.equal(uint(3)).select(luma(tress()).max(0.004), above.greaterThan(uint(0)).select(around(tex.color.map), around(tex.extra.map)));
+      const strand: N = luma(c).div(beside).clamp(0.25, 1.9).toVar();
       s.albedo.assign(tinted(c).mul(mix(float(1), float(0.6), wet)).min(0.7));
       hair(n, strand, float(1), wet, (up) => {
         // A lock runs where its edge does not change.
