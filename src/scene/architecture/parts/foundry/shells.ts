@@ -25,7 +25,8 @@ export const silo: Make = {
     if (f.c.door) return [...cells, { what: 'door', i: 0, x0: p.w / 2 - 0.46, x1: p.w / 2 + 0.46, y0: 0, y1: 2.08 }];
     // One cell of the row carries whatever this storey has.
     const at = Math.floor(f.own(248) * n) * wide;
-    return [...cells, ...fitting(f, at + wide * 0.2, at + wide * 0.8)];
+    const half = Math.min(0.65, wide * 0.36);
+    return [...cells, ...(f.longest ? [{ what: 'light', i: FITTING, x0: at + wide / 2 - half, x1: at + wide / 2 + half, y0: 0.7 + 0.5 * f.own(249), y1: 2 + 0.4 * f.own(250) }] : fitting(f, at + wide * 0.2, at + wide * 0.8))];
   },
   draw(w, f, parts) {
     const { p, k, h, shop, c, own } = f;

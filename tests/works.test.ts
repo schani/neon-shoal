@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createGrid, demoTown, LEVELS, packRoom, Rng, roomStyle, Town } from '../src/model';
+import { createGrid, demoTown, hash, LEVELS, packRoom, Rng, roomStyle, Town } from '../src/model';
 import { Architecture } from '../src/scene/architecture/architecture';
 import { habitable } from '../src/scene/architecture/habitable';
 import { buildingOf } from '../src/scene/architecture/parts/common/variety';
-import { CLEAR } from '../src/scene/architecture/parts/foundry/rules';
+import type { Part } from '../src/scene/architecture/parts/foundry/halls';
+import { OUTLETS } from '../src/scene/architecture/parts/foundry/rules';
 import { STYLE_BUILDERS } from '../src/scene/architecture/styles';
 import { edit, quarter } from './edits';
 
@@ -57,15 +58,20 @@ describe('whoever builds a room can live in it', () => {
   });
 });
 
-it('a house of up to three storeys has a way in and a window on every floor', () => {
+it.each(['lone', 'close'] as const)('every room of %s houses that has a free wall has a way in or a window', (how) => {
   const town = new Town(grid);
-  const lone = apart(cells.filter((c) => c % 7 === 0))[0]!;
-  town.apply([...cells.map((cell) => ({ cell, level: 0, to: packRoom(FOUNDRY, 0) })), ...lone.flatMap((cell, i) => Array.from({ length: 1 + (i % 3) }, (_, l) => ({ cell, level: l + 1, to: packRoom(FOUNDRY, i % 8) })))]);
+  const lone = how === 'lone' ? apart(cells.filter((c) => c % 7 === 0))[0]! : cells.filter((c) => Math.hypot(grid.centers[c * 2]!, grid.centers[c * 2 + 1]!) < 38 && hash(c, 3) < 0.7);
+  const high = (i: number) => (how === 'lone' ? [1, 2, 3, 9][i % 4]! : 1 + Math.floor(hash(i, 4) ** 2 * 11));
+  town.apply([...cells.map((cell) => ({ cell, level: 0, to: packRoom(FOUNDRY, 0) })), ...lone.flatMap((cell, i) => Array.from({ length: high(i) }, (_, l) => ({ cell, level: l + 1, to: packRoom(FOUNDRY, i % 8) })))]);
   const { layout } = STYLE_BUILDERS[FOUNDRY]!;
   const seen = new Map<number, string[]>();
   const none = () => {};
   const drawn = [
-    vi.spyOn(STYLE_BUILDERS[FOUNDRY]!, 'wall').mockImplementation((_, c) => void seen.set(c.cell * LEVELS + c.level, [...(seen.get(c.cell * LEVELS + c.level) ?? []), ...layout!(c).map((o) => o.what)])),
+    vi.spyOn(STYLE_BUILDERS[FOUNDRY]!, 'wall').mockImplementation((_, c) => {
+      const id = c.cell * LEVELS + c.level;
+      // A scuttle is too small to live behind.
+      seen.set(id, [...(seen.get(id) ?? []), ...layout!(c).flatMap((q) => ((q as Part).o?.kind === 'scuttle' ? [] : [q.what]))]);
+    }),
     ...(['roof', 'deck', 'quay'] as const).map((what) => vi.spyOn(STYLE_BUILDERS[FOUNDRY]!, what).mockImplementation(none)),
   ];
   const engine = { anim: { pop: none }, geometry: { set: () => true }, props: { set: none, expect: none }, lights: { set: none }, invalidateShadows: none };
@@ -74,10 +80,9 @@ it('a house of up to three storeys has a way in and a window on every floor', ()
   city.flush();
   for (const spy of drawn) spy.mockRestore();
   expect(seen.size).toBeGreaterThan(200);
-  const lacks = (what: readonly string[]) => (id: number) => !seen.get(id)!.some((o) => what.includes(o));
-  expect([...seen.keys()].filter((id) => id % LEVELS === 1).filter(lacks(['entry', 'dock', 'sliding']))).toEqual([]);
-  expect([...seen.keys()].filter(lacks([...CLEAR, 'entry']))).toEqual([]);
-});
+  const blind = [...seen].filter(([id, parts]) => habitable(town, Math.floor(id / LEVELS), id % LEVELS) && !parts.some((what) => OUTLETS.has(what)));
+  expect(blind.map(([id, parts]) => `${Math.floor(id / LEVELS)}/${id % LEVELS} ${parts}`)).toEqual([]);
+}, 240_000);
 
 it.each(['metropolis', 'styles', 'title'] as const)('%s gives machinery one room in five at most, never the lowest of a house nor all of the highest', (demo) => {
   const town = new Town(grid);

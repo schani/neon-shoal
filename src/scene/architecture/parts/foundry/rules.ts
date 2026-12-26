@@ -18,8 +18,8 @@ type Fill = 'sash' | 'night' | 'louvre' | 'fan' | 'sheet' | 'blocked' | 'hatch' 
 export const LATER = ['slats', 'tarp', 'mesh'] as const;
 /** What people do to the windows of a house instead. awning: a sheet over it. leaves: shutters folded back. trough: something green below. */
 export const DRESSED = ['awning', 'leaves', 'trough'] as const;
-/** Ways to see a room from outside. */
-export const CLEAR: readonly string[] = ['sash', 'night', ...DRESSED];
+/** Ways to look out, or to leave. */
+export const OUTLETS: ReadonlySet<string> = new Set(['sash', 'night', 'mesh', ...DRESSED, 'light', 'cabin', 'entry', 'dock', 'sliding', 'furnace', 'door']);
 
 const GLAZED: readonly Kind[] = ['sash', 'tall', 'twin', 'ribbon', 'field'];
 const EVENTS: readonly EventRule<Kind>[] = [

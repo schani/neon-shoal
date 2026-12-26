@@ -45,6 +45,12 @@ export function fit(w: MeshWriter, f: Bay, o: Part, z: number): void {
     dark(w);
     for (let i = 0; i < 4; i++) for (const q of [y0 + 0.07, y1 - 0.07]) w.box(x0 + 0.08 + ((x1 - x0 - 0.16) * i) / 3 - 0.018, q - 0.018, z + 0.02, x0 + 0.08 + ((x1 - x0 - 0.16) * i) / 3 + 0.018, q + 0.018, z + 0.036, 'k');
     w.stream('core');
+  } else if (what === 'light') {
+    // Window in a steel box let into the round of a cell.
+    steel(w, k).box(x0, y0, z - 0.35, x1, y1, z + 0.06);
+    const on = own(245) < 0.45;
+    w.surface(Mat.window, on ? 0xffc98e : 0x33383a, { seed: own(246), wear: 0.8, glow: on ? 0.1 : 0 }).rect(x0 + 0.07, y0 + 0.07, x1 - 0.07, y1 - 0.07, z + 0.062, [0, 0, 1, 1]);
+    dark(w).box(m - 0.015, y0 + 0.07, z + 0.06, m + 0.015, y1 - 0.07, z + 0.085, 'ktb').box(x0 + 0.07, y - 0.015, z + 0.06, x1 - 0.07, y + 0.015, z + 0.085, 'klr');
   } else if (what === 'lamp') wallLamp(w, f.shop, m, y, z, 70);
   else if (what === 'vent') {
     dark(w).rect(x0, y0, x1, y1, z + 0.004);
