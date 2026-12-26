@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { across, framing, glimpse, portrait } from '../src/game/framing';
+import { across, framing, glimpse, heading, portrait } from '../src/game/framing';
 import { createGrid, demoTown, levelTop, Town } from '../src/model';
 import { OrbitRig } from '../src/scene/rig/orbitRig';
 
@@ -61,6 +61,21 @@ describe('framing', () => {
     town.apply([{ cell: grid.cellAt(-90, -60), level: 0, to: 1 }]);
     const far = framing(town, 16 / 9, 0.7);
     expect(Math.hypot(far.x - near.x, far.z - near.z)).toBeLessThan(near.distance * 0.4);
+  });
+
+  it('steps aside when a tower hides the street, and only then', () => {
+    const town = new Town(grid);
+    const home = 0.7;
+    // `along`: metres towards the camera, `aside` to its right.
+    const cell = (along: number, aside: number) => grid.cellAt(Math.sin(home) * along + Math.cos(home) * aside, Math.cos(home) * along - Math.sin(home) * aside);
+    const raise = (cells: readonly number[], floors: number) => town.apply([...new Set(cells)].flatMap((c) => Array.from({ length: floors + 1 }, (_, level) => ({ cell: c, level, to: 1 }))));
+    raise([-9, -3, 3].flatMap((aside) => [-6, 0].map((along) => cell(along, aside))), 0);
+    raise([-9, -3, 3].map((aside) => cell(-12, aside)), 2);
+    expect(heading(town, home, home)).toBe(home);
+    raise([cell(9, -3)], 6);
+    const aside = heading(town, home, home);
+    expect(Math.abs(aside - home)).toBeGreaterThan(0.15);
+    expect(heading(town, aside, home)).toBe(aside);
   });
 
   it('finds a side from which any house can be seen', () => {

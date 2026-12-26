@@ -668,7 +668,7 @@ describe('extras', () => {
     for (let t = 0; t < 60; t++) c.update(1);
     c.did('street');
     for (let t = 0; t < 60; t++) c.update(1);
-    expect(c.known).toEqual(['platform', 'room', 'street', 'higher', 'look', 'remove']);
+    expect(c.known).toEqual(['platform', 'room', 'street', 'higher', 'alley', 'look', 'remove']);
   });
 
   it('keeps everything off a new room until the player looks elsewhere', () => {

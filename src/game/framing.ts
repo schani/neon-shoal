@@ -64,6 +64,55 @@ export function framing(town: Town, aspect: number, yaw: number, planned: readon
   return { x, y: low(distance) * (1 - city) + (10 + mean * 0.7) * city, z, distance, pitch: restPitch(distance) };
 }
 
+/** Radians to either side of its first heading that the camera turns by itself, and the share of the picture a radian of it must be worth. */
+const ASIDE = [-0.9, -0.7, -0.5, -0.3, -0.1, 0.1, 0.3, 0.5, 0.7, 0.9];
+const WAY = 0.05;
+/** Storeys of a house that shuts off what is behind it, and what each of them counts against the share of the streets. */
+const TOWER = 3;
+const SHUT = 0.08;
+/** Points looked at from left to right and from top to bottom. */
+const [WIDE, HIGH] = [15, 8];
+
+/** Heading for a small town: the present one unless a tower stands in front of its middle, else one around `home` with more of the streets and less of such towers. */
+export function heading(town: Town, yaw: number, home: number): number {
+  const { grid } = town;
+  const { x, z, reach, height } = extent(town);
+  if (reach > BLOCK) return yaw;
+  const pitch = restPitch(reach * 2);
+  const [far, rise] = [Math.cos(pitch), Math.sin(pitch)];
+  const towers = Array.from({ length: grid.cellCount }, (_, c) => c).filter((c) => town.top(c) >= TOWER);
+  /** Storeys of towers in front, the fewer the further back or aside. */
+  const barred = (to: number): number =>
+    towers.reduce((sum, c) => {
+      const [dx, dz] = [(grid.centers[c * 2]! - x) / reach, (grid.centers[c * 2 + 1]! - z) / reach];
+      const aside = Math.abs(dx * Math.cos(to) - dz * Math.sin(to));
+      return sum + town.top(c) * Math.min(1, Math.max(0, (dx * Math.sin(to) + dz * Math.cos(to) - 0.3) * 2)) * Math.max(0, 1 - aside / 0.6);
+    }, 0);
+  if (barred(yaw) < 1) return yaw;
+  /** Share of the picture that is street. */
+  const street = (to: number): number => {
+    let sum = 0;
+    for (let i = 0; i < WIDE; i++)
+      for (let j = 0; j < HIGH; j++) {
+        const u = (((i + 0.5) * 2) / WIDE - 1) * reach;
+        const y = -reach * rise + ((j + 0.5) / HIGH) * (Math.min(height, reach) + reach * rise);
+        for (let t = reach * 1.3; t > -reach * 1.3 && y + t * rise > 0; t -= 1.2) {
+          const top = town.top(grid.cellAt(x + Math.cos(to) * u + Math.sin(to) * far * t, z - Math.sin(to) * u + Math.cos(to) * far * t));
+          if (top < 0 || levelTop(top) < y + t * rise) continue;
+          if (!top) sum++;
+          break;
+        }
+      }
+    return sum / (WIDE * HIGH);
+  };
+  let [best, most] = [yaw, street(yaw) - SHUT * barred(yaw)];
+  for (const by of ASIDE) {
+    const worth = street(home + by) - SHUT * barred(home + by) - WAY * Math.abs(home + by - yaw);
+    if (worth > most) [best, most] = [home + by, worth];
+  }
+  return best;
+}
+
 /** Metres from the left to the right of the town, seen from a heading. */
 export function across(town: Town, yaw: number): number {
   const { centers, cellCount } = town.grid;
@@ -103,17 +152,25 @@ function front(town: Town): number {
   return best;
 }
 
+/** Whether no other building stands between a height over a cell and an eye `reach` metres away in this direction. */
+function open(town: Town, cell: number, y: number, yaw: number, pitch: number, reach: number): boolean {
+  const { grid } = town;
+  const [x, z] = [grid.centers[cell * 2]!, grid.centers[cell * 2 + 1]!];
+  for (let t = 1; t < reach; t += 1.5) {
+    const h = y + Math.sin(pitch) * t;
+    const c = grid.cellAt(x + Math.sin(yaw) * Math.cos(pitch) * t, z + Math.cos(yaw) * Math.cos(pitch) * t);
+    if (c < 0 || c === cell) continue;
+    if (h < levelTop(town.top(c))) for (let l = town.top(c); l >= 0; l--) if (levelTop(l) > h && levelBase(l) <= h && town.has(c, l)) return false;
+  }
+  return true;
+}
+
 /** The lowest view of a room that no other building stands in, with as little turning as possible; over the roofs at one walled in on all sides. */
 export function glimpse(town: Town, cell: number, level: number, yaw: number, reach: number): { yaw: number; pitch: number; clear: boolean } {
   const { grid } = town;
   const [x, z, y] = [grid.centers[cell * 2]!, grid.centers[cell * 2 + 1]!, Math.max(2, levelTop(level) - 1.5)];
   const free = (heading: number, pitch: number): boolean => {
-    for (let t = 1; t < reach; t += 1.5) {
-      const h = y + Math.sin(pitch) * t;
-      const c = grid.cellAt(x + Math.sin(heading) * Math.cos(pitch) * t, z + Math.cos(heading) * Math.cos(pitch) * t);
-      if (c < 0 || c === cell) continue;
-      if (h < levelTop(town.top(c))) for (let l = town.top(c); l >= 0; l--) if (levelTop(l) > h && levelBase(l) <= h && town.has(c, l)) return false;
-    }
+    if (!open(town, cell, y, heading, pitch, reach)) return false;
     // Where the camera would have to rise out of the way of a house, it sees something else.
     const [far, high] = [Math.cos(pitch) * reach, y + Math.sin(pitch) * reach];
     return lowest(town, x + Math.sin(heading) * far, z + Math.cos(heading) * far) <= high + 1;
