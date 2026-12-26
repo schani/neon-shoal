@@ -22,7 +22,7 @@ const share = (h: number, speech: number, clasp: number): number => (idle(h) ? s
 const same = (a: number, b: number): boolean => a === b && a !== Hold.clip;
 
 /** Where in a clip somebody is who goes round and round in it. */
-const frameOf = ({ fps, count }: Clip, time: number, rate: number, seed: number): number => (((time * fps * rate + seed * 977) % count) + count) % count;
+export const frameOf = ({ fps, count }: Clip, time: number, rate: number, seed: number): number => (((time * fps * rate + seed * 977) % count) + count) % count;
 
 /** How a walker is built and moves; fixed until they change clothes. */
 interface Gait {
@@ -77,7 +77,7 @@ export class Walkers {
   readonly hold = new Float32Array(WALKERS);
   /** Height of the street at a place near somebody. */
   ground: (i: number, x: number, z: number) => number = (i) => this.y[i]!;
-  /** Share of a full step cycle done. */
+  /** Share of a full step cycle done; written by whoever moves the legs, like the next two. */
   readonly step = new Float32Array(WALKERS);
   /** 0 walking, 1 standing. */
   readonly still = new Float32Array(WALKERS);
@@ -140,8 +140,7 @@ export class Walkers {
     m[k + 9] = this.step[i] * clips[g.walk].count;
     m[k + 10] = g.stand;
     m[k + 11] = frameOf(clips[g.stand], time, 0.85 + g.seed * 0.3, g.seed);
-    const legs = Math.max(still, this.short[i]);
-    m[k + 12] = legs * legs * (3 - 2 * legs);
+    m[k + 12] = Math.max(still * still * (3 - 2 * still), this.short[i]);
     // From one pair of arms to the other by way of none.
     const pair = still > 0.5 ? g.resting : g.moving;
     // Whoever speaks lets go of pockets and folded arms.
@@ -170,10 +169,9 @@ export class Walkers {
     m[k + 29] = g.breadth;
     m[k + 30] = g.hunch;
     m[k + 31] = left ? share(pair.left, speech, this.clasp[i]) * (same(g.moving.left, g.resting.left) ? 1 : turn) : 0;
+    m.fill(0, k + 32, k + CHANNELS * 4);
   }
 }
 
 /** Metres per second at which a clip's feet stay put on a body. */
 export const paceOf = (clip: Clip, body: Avatar, size: number): number => (clip.speed * legOf(body) * size) / clip.leg;
-/** Step cycles per metre walked. */
-export const cadenceOf = (clip: Clip, body: Avatar, size: number): number => clip.fps / clip.count / Math.max(0.1, paceOf(clip, body, size));

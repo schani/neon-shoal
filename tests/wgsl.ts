@@ -38,7 +38,7 @@ const dot = (a: number[], b: number[]): number => {
 const clamp = (x: number, a: number, b: number): number => Math.min(Math.max(x, a), b);
 const HOST = {
   add: quick((a, b) => a + b), sub: quick((a, b) => a - b), mul: quick((a, b) => a * b), div: quick((a, b) => a / b), neg: map((a) => -a!),
-  abs: map(Math.abs), sin: map(Math.sin), cos: map(Math.cos), atan2: map(Math.atan2), sqrt: map(Math.sqrt), floor: map(Math.floor), pow: map(Math.pow),
+  abs: map(Math.abs), sin: map(Math.sin), cos: map(Math.cos), asin: map(Math.asin), atan2: map(Math.atan2), sqrt: map(Math.sqrt), floor: map(Math.floor), pow: map(Math.pow),
   min: map(Math.min), max: map(Math.max), clamp: map(clamp as never), fract: map((a) => a! - Math.floor(a!)), step: map((e, x) => (x! >= e! ? 1 : 0)), exp: map(Math.exp),
   mix: map((a, b, t) => a! + (b! - a!) * t!), select: (a: unknown, b: unknown, c: boolean) => (c ? b : a),
   smoothstep: map((a, b, x) => { const t = clamp((x! - a!) / (b! - a!), 0, 1); return t * t * (3 - 2 * t); }),
