@@ -106,6 +106,8 @@ export class Architecture {
   private readonly offsets = new Map<number, number>();
   private readonly neon = new Uniques(NEONS);
   private readonly films = new Uniques(FILMS, 600, true);
+  /** See `StyleBuilder.machines`. */
+  private machines: ReadonlyMap<number, unknown> = new Map();
   /** Decks (level 0) and roofs claimed by formations, as cell * LEVELS + level. */
   reserved: ReadonlySet<number> = new Set();
   /** Height of the streets and what stands on them, for everyone who walks there. */
@@ -141,6 +143,10 @@ export class Architecture {
   /** Mark everything whose geometry depends on these edits. */
   invalidate(edits: readonly Edit[]): void {
     const { centers, cellCount } = this.town.grid;
+    const { machines } = this;
+    this.machines = new Map(STYLE_BUILDERS.flatMap((style) => [...(style.machines?.(this.town) ?? [])]));
+    for (const id of new Set([...machines.keys(), ...this.machines.keys()]))
+      if (machines.get(id) !== this.machines.get(id)) for (const c of this.rings[Math.floor(id / LEVELS)]!) for (let l = 0; l < LEVELS; l++) this.dirty.add(c * LEVELS + l);
     if (edits.length > MANY) {
       this.whole = true;
       for (let p = 0; p < cellCount * LEVELS; p++) this.dirty.add(p);
