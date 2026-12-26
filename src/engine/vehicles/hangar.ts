@@ -84,6 +84,7 @@ export class Hangar {
     const mesh = new Mesh(g, material);
     mesh.name = `vehicles:${name}`;
     mesh.frustumCulled = mesh.matrixAutoUpdate = mesh.visible = false;
+    mesh.receiveShadow = true;
     this.scene.add(mesh);
     return new Line(mesh, this.draws, this.lines++ * this.room, this.room);
   }
