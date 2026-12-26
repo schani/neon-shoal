@@ -3,6 +3,7 @@ import type { Drawing, Emitter, Engine } from '../src/engine';
 import { MeshWriter } from '../src/engine/geometry/meshWriter';
 import { createGrid, demoTown, findFormations, type Formation, Town } from '../src/model';
 import { Architecture } from '../src/scene/architecture/architecture';
+import { billing } from '../src/scene/formations/billboard';
 import { BUILDERS } from '../src/scene/formations/builders';
 import { Stage } from '../src/scene/formations/stage';
 
@@ -48,9 +49,10 @@ it.each(['formations', 'styles', 'metropolis'] as const)('every lamp, emitter an
   const found = findFormations(town);
   const sharing = new Map<number, Formation[]>();
   for (const f of found) for (const c of f.cells) sharing.set(c, [...(sharing.get(c) ?? []), f]);
+  const bills = billing(town, found);
   const w = new MeshWriter();
   for (const f of found) {
-    const stage = new Stage(town, w, f, sharing);
+    const stage = new Stage(town, w, f, sharing, bills.get(f.id) ?? []);
     stage.beat(0, f.x, f.y, f.z);
     const steps = BUILDERS[f.kind](stage);
     while (steps && !steps.next().done);

@@ -2,7 +2,7 @@ import { Mat, screenLight, screenSeed } from '../../../engine';
 import { FLOOR_H, levelBase, levelTop } from '../../../model';
 import { edgeOut } from '../../architecture/parts/common/frames';
 import { downlight, HALOGEN, LED, nits, SODIUM } from '../../architecture/parts/common/lamps';
-import { FILMS } from '../../architecture/uniques';
+import { billboardOf, MARGIN } from '../billboard';
 import { cabin, floodlight, poleProjector, projector } from '../kit/cabin';
 import { bar, lathe, stain, type V3 } from '../kit/shapes';
 import { drum, gallery, latticeMast, OBSTRUCTION, obstructionLight, panels, stay } from '../kit/steel';
@@ -406,31 +406,11 @@ function windsock(s: Stage, seed: number): void {
 /** One wall of light down the side that has the most air before it. */
 export const monolith: Builder = (s) => {
   const { w, formation: f } = s;
-  const { grid } = s.town;
-  const inside = new Set(f.cells);
-  const top = levelTop(f.level);
-  let best: readonly [number, number] | null = null;
-  let score = -Infinity;
-  for (const c of f.cells)
-    for (let k = 0; k < 4; k++) {
-      if (inside.has(s.town.neighbor(c, k))) continue;
-      const l = edgeOut(w, corners(grid, c), k, 0);
-      let air = 0;
-      for (const d of [2, 7, 13, 20]) {
-        const [x, , z] = w.point(l / 2, 0, d);
-        const n = grid.cellAt(x, z);
-        air += (f.level - Math.max(0, n >= 0 ? s.town.top(n) : 0)) / Math.sqrt(d);
-      }
-      air += l * 0.3;
-      if (air > score) [best, score] = [[c, k], air];
-    }
-  if (!best) return;
-  const [c, k] = best;
-  const l = edgeOut(w, corners(grid, c), k, 0);
-  const n = s.town.neighbor(c, k);
-  const foot = Math.max(levelTop(Math.max(0, n >= 0 ? s.town.top(n) : 0)) + 3.1, levelTop(1) + 0.4);
-  const [x0, x1, y1] = [0.75, l - 0.75, top - 0.5];
-  if (y1 - foot < 3 || x1 - x0 < 1.5) return;
+  const wall = billboardOf(s.town, f);
+  if (!wall) return;
+  const { cell: c, edge, foot, head: y1 } = wall;
+  const l = edgeOut(w, corners(s.town.grid, c), edge, 0);
+  const [x0, x1] = [MARGIN, l - MARGIN];
   const z = 0.95;
   s.beat(0.1, ...w.point(l / 2, foot, z));
   // Cabinets on a frame of channels, with a service gap behind.
@@ -443,13 +423,10 @@ export const monolith: Builder = (s) => {
     bar(w, [x0 - 0.1, y, z - 0.34], [x1 + 0.1, y, z - 0.34], 0.07, 0.12);
   }
   for (const x of [x0 - 0.16, x1 + 0.16]) bar(w, [x, foot - 0.4, z - 0.32], [x, y1 + 0.5, z - 0.32], 0.09, 0.09);
-  // Few, large pictures: as tall as the wall allows.
   const wide = x1 - x0;
-  const rows = Math.max(1, Math.round((y1 - foot) / (wide * 2.2)));
-  const tall = (y1 - foot) / rows;
-  for (let i = 0; i < rows; i++) {
+  const tall = (y1 - foot) / s.adverts.length;
+  for (const [i, { what: film }] of s.adverts.entries()) {
     const y = foot + i * tall;
-    const film = FILMS[(Math.floor(s.rnd(c, 73) * FILMS.length) + i * 17) % FILMS.length]!;
     w.stream('core').surface(Mat.screen, 0xffffff, { glow: 0.4, seed: screenSeed(film, s.rnd(c, i + 72)) }).rect(x0, y + 0.03, x1, y + tall - 0.03, z + 0.02, [0, 0, 1, 1]);
     w.light('rect', l / 2, y + tall * 0.5, z + 0.1, { color: screenLight(film, Math.min(wide, tall)), power: nits(0.4) * 0.45, w: wide, h: tall - 0.06, shadow: 0.6 });
   }
