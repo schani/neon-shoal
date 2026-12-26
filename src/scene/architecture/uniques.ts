@@ -1,14 +1,23 @@
 import { NEON_FIGURES, NEON_NAMES, NEON_WORDS, type NeonName, neonShape, SCREEN_PROGRAMMES, type ScreenProgramme } from '../../engine';
 import { hash } from '../../model';
 
-/** Metres within which nothing is seen twice. */
-const APART = 100;
+/** As good as so many metres between two walls: that they look opposite ways, so that nobody sees both. */
+const BACK_TO_BACK = 250;
 
-interface Spot<T> {
-  /** Walls with the same number show the same. */
-  site: number;
+interface Place {
   x: number;
   z: number;
+  /** Which way it looks, radians. */
+  yaw?: number;
+}
+
+interface Shown<T> extends Place {
+  what: T;
+}
+
+interface Spot<T> extends Place {
+  /** Walls with the same number show the same. */
+  site: number;
   /** How well something would do here, about 0..1; undefined for never. */
   suits(what: T): number | undefined;
 }
@@ -19,13 +28,23 @@ export class Uniques<T> {
   private readonly spots = new Map<number, Spot<T>>();
   /** By site. */
   private shown: ReadonlyMap<number, T> = new Map();
+  private others: readonly Shown<T>[] = [];
   private open = false;
 
-  /** `spare`: better the like far off than an empty spot. */
+  /** Nothing is seen twice within `apart` metres. `spare`: better the like as far off as can be than an empty spot. */
   constructor(
     private readonly all: readonly T[],
+    private readonly apart = 100,
     private readonly spare = false,
   ) {}
+
+  /** What others show, and keep. */
+  heed(others: readonly Shown<T>[]): void {
+    const alike = others.length === this.others.length && others.every((o, i) => (['what', 'x', 'z', 'yaw'] as const).every((k) => o[k] === this.others[i]![k]));
+    if (alike) return;
+    this.others = others;
+    this.open = true;
+  }
 
   /** A room is drawn anew, or gone. */
   clear(room: number): void {
@@ -56,13 +75,12 @@ export class Uniques<T> {
     const sites = new Map([...this.spots.values()].map((s) => [s.site, s]));
     const before = this.shown;
     const shown = new Map<number, T>();
-    const placed: Spot<T>[] = [];
+    const placed = [...this.others];
     for (const s of [...sites.values()].sort((a, b) => hash(a.site, 440) - hash(b.site, 440) || a.site - b.site)) {
       const near = new Map<T, number>();
       for (const o of placed) {
-        const d = Math.hypot(o.x - s.x, o.z - s.z);
-        const what = shown.get(o.site)!;
-        if (d < (near.get(what) ?? APART)) near.set(what, d);
+        const d = Math.hypot(o.x - s.x, o.z - s.z) + BACK_TO_BACK * Math.max(0, -Math.cos((o.yaw ?? 0) - (s.yaw ?? 0)));
+        if (d < (near.get(o.what) ?? this.apart)) near.set(o.what, d);
       }
       let best: T | undefined;
       let most = -Infinity;
@@ -70,12 +88,12 @@ export class Uniques<T> {
         const away = near.get(what);
         const fit = away !== undefined && !this.spare ? undefined : s.suits(what);
         if (fit === undefined) return;
-        const score = fit + 0.3 * hash(s.site, i) - (away === undefined ? 0 : 9 - away / APART);
+        const score = fit + 0.3 * hash(s.site, i) - (away === undefined ? 0 : 20 * (1 - away / this.apart) + 9);
         if (score > most) [best, most] = [what, score];
       });
       if (best === undefined) continue;
       shown.set(s.site, best);
-      placed.push(s);
+      placed.push({ what: best, x: s.x, z: s.z, yaw: s.yaw });
     }
     this.shown = shown;
     return [...new Set([...this.spots].filter(([, { site }]) => shown.get(site) !== before.get(site)).map(([id]) => Math.floor(id / 4)))];

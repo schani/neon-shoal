@@ -447,9 +447,10 @@ export class Crowd {
     const held = this.slotOf[person]! >= 0;
     const slot = tall > LEVELS[LAST]! * Math.sqrt(strain) * (held ? 1 : LATER) ? this.claim(person) : -1;
     if (slot < 0) {
-      this.far.add(person, avatar, guise, tint, x, y, z, yaw, step, size, speed);
+      this.far.add(true, person, avatar, guise, tint, x, y, z, yaw, step, size, speed);
       return -1;
     }
+    if (!near && this.nearby > NEARBY[0]) this.far.add(false, person, avatar, guise, tint, x, y, z, yaw, step, size, speed);
     const who = person | (slot << 12);
     if (seen && !(aside < TOUCH && eye.y > y - 0.3 && eye.y < y + 2.3)) {
       if (tall > LEVELS[0]! && !this.finest) this.heroes.push({ who, tall, parts: aside < VEIL ? unveiled : parts });

@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Quaternion } from 'three/webgpu';
 import type { Wall } from '../../model';
 import type { Print } from '../materials/prints';
-import { type Light, type LightKind, peakIntensity, usefulRange } from '../lights/light';
+import { type Light, type LightKind, usefulRange } from '../lights/light';
 import type { PropName, PropRef } from '../props/catalog';
 import { kit, type RunKit } from '../props/runs';
 
@@ -865,7 +865,7 @@ export class MeshWriter {
     const { power, angle = 0.9, w = area ? 1 : 0.15, h = kind === 'tube' ? 0.03 : 1, mode = 1, shadow = kind === 'spot' ? 0.5 : 0 } = opt;
     // A wall too narrow for its sign or window.
     if (area && !(w > 0 && h > 0)) return this;
-    const range = opt.range ?? usefulRange(peakIntensity({ kind, r: r * power, g: g * power, b: b * power, w, h }));
+    const range = opt.range ?? usefulRange({ kind, r: r * power, g: g * power, b: b * power, w, h });
     const dir = this.axis(opt.dir ?? (kind === 'rect' ? [0, 0, 1] : [0, -1, 0]));
     const along = this.axis(opt.along ?? [1, 0, 0]);
     this.lights.push({ kind, x: p[0], y: p[1], z: p[2], dir, along, r: r * power, g: g * power, b: b * power, range, angle, core: opt.core, w, h, mode, shadow, part: this.part });

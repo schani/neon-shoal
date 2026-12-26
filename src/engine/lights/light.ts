@@ -25,10 +25,11 @@ const SOFTBOX = [2, 6] as const;
 const COLOURED = [0.45, 0.9] as const;
 /** Metres above the water over which that fades: upper walls stay dark. */
 const [LOW, HIGH] = [6, 14];
+const coloured = (r: number, g: number, b: number): number => MathUtils.smoothstep(1 - Math.min(r, g, b) / Math.max(r, g, b, 1e-6), ...COLOURED);
 /** Extra strength of a lamp over what its face shows. */
 export const boost = ({ kind, y, r, g, b }: Light): number => {
   if (kind === 'spot') return 1;
-  const box = MathUtils.lerp(...SOFTBOX, MathUtils.smoothstep(1 - Math.min(r, g, b) / Math.max(r, g, b, 1e-6), ...COLOURED));
+  const box = MathUtils.lerp(...SOFTBOX, coloured(r, g, b));
   return MathUtils.lerp(box, 1, MathUtils.clamp((y - LOW) / (HIGH - LOW), 0, 1));
 };
 
@@ -97,5 +98,22 @@ export function heirs(gone: Iterable<Light>, next: Iterable<Light>): Map<Light, 
 /** Highest intensity a lamp has in any direction, candela. */
 export const peakIntensity = (l: Pick<Light, 'kind' | 'r' | 'g' | 'b' | 'w' | 'h'>): number => Math.max(l.r, l.g, l.b) * (l.kind === 'rect' || l.kind === 'tube' ? l.w * l.h : 1);
 
-/** Metres at which a lamp of this peak intensity is down to a few lux. Beyond, the light volume carries what is left of it. */
-export const usefulRange = (candela: number): number => Math.min(20, Math.max(2.5, Math.sqrt(candela / 4)));
+/** Colour of a lamp for a face: 1 for a white or warm one, less for a saturated one. */
+const kind = ({ r, g, b }: Light): number => 0.35 + 0.65 * Math.min(1, (2 * Math.min(r, g)) / Math.max(r, g, b, 1e-6));
+
+/** Lux that a lamp gives something turned towards it, so many metres from it, with nothing in between and when it is `night`; for faces, on which strong colours count less. */
+export function luxAt(l: Light, dx: number, dy: number, dz: number, night: number): number {
+  const d2 = dx * dx + dy * dy + dz * dz;
+  if (d2 > l.range * l.range || l.mode === 3) return 0;
+  const towards = (dx * l.dir[0] + dy * l.dir[1] + dz * l.dir[2]) / Math.sqrt(d2 + 1e-6);
+  const share = l.kind === 'spot' ? (towards > Math.cos(l.angle) ? 1 : 0) : l.kind === 'rect' ? Math.max(0, towards) : 1;
+  return (share * peakIntensity(l) * boost(l) * kind(l) * (l.mode === 1 || l.mode === 4 ? night : 1)) / Math.max(0.25, d2);
+}
+
+/** Metres from the end of a coloured lamp over which it dyes the walls: little more than a storey, or a few signs would paint whole fronts. */
+const DYED = 7;
+/** Metres at which a lamp is down to a few lux. Beyond, the light volume carries what is left of it. */
+export const usefulRange = (l: Parameters<typeof peakIntensity>[0]): number => {
+  const range = Math.min(20, Math.max(2.5, Math.sqrt(peakIntensity(l) / 4)));
+  return l.kind === 'spot' ? range : MathUtils.lerp(range, Math.min(range, DYED + Math.max(l.w, l.h) / 2), coloured(l.r, l.g, l.b));
+};

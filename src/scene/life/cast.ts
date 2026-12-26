@@ -170,8 +170,11 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   if (part !== 'resident' && role !== 'chef' && r.chance(free ? 0.1 : 0.3)) wears.push('mask');
   const shelter = r.next();
   const hooded = coats && !wears.includes('straps') && !wears.includes('sling');
-  const brolly = part === 'resident' || (free && !trade && !wears.includes('crate') && !wears.includes('guitar') && !wears.includes('plans') && shelter < (hooded ? 0.36 : 0.88));
-  if (hooded && (part === 'sailor' || (free && part !== 'resident' && !trade && (bare || shelter > 0.04)))) rain.push('raincoat', ...(shelter > 0.6 && !cards && !bare ? (['clearCoat'] as const) : []));
+  // Whoever is in a shirt rather takes a coat.
+  const under = !hooded ? 0.88 : bare ? 0 : role === 'summer' || role === 'teen' ? 0.25 : 0.55;
+  const brolly = part === 'resident' || (free && !trade && !wears.includes('crate') && !wears.includes('guitar') && !wears.includes('plans') && shelter < under);
+  // Nobody has an umbrella over their hood.
+  if (hooded && !brolly && (part === 'sailor' || (free && !trade && (bare || shelter > under + 0.04)))) rain.push('raincoat', ...(shelter > 0.84 && !cards && !bare ? (['clearCoat'] as const) : []));
   if (brolly) rain.push('umbrella', r.chance(0.34) ? 'clearCanopy' : 'canopy');
   if (!rain.length && free && !trade && !hanging && !wears.includes('cap') && shelter > 0.965) rain.push('cover');
   const wide = (r.next() + r.next() - 1) * 0.085;
@@ -293,6 +296,6 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
     face: 1 + (((look.avatar * 4 + (coated ? 1 + Math.floor(look.length * 3) : 0)) * 16 + top) * 4 + (hatted ? head : 0)) * 16 + shade(c.lower, avatar.tones[1]!),
     // Everyday clothes are told apart by light and dark too, and light ones by their hue.
     shape: 1 + garment * 128 + back * 8 + head,
-    few: [avatar.role === 'elder' ? 1 : 0, BALD.has(avatar.name) && !coated && !hatted ? 1 : 0, hatted ? 1 : 0],
+    few: [avatar.role === 'elder' ? 1 : 0, BALD.has(avatar.name) && !coated && !hatted ? 1 : 0, hatted ? 1 : 0, coated || avatar.role === 'hooded' ? 1 : 0],
   };
 }

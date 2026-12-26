@@ -1,9 +1,10 @@
-import { type ExternalTexture, Mesh, PlaneGeometry, type Scene, StorageInstancedBufferAttribute, Vector4, type WebGPURenderer } from 'three/webgpu';
+import { type ExternalTexture, FrontSide, Mesh, PlaneGeometry, type Scene, StorageInstancedBufferAttribute, Vector4, type WebGPURenderer } from 'three/webgpu';
 import {
   abs, asin, atan, bool, cameraPosition, cos, cross, float, Fn, instanceIndex, interleavedGradientNoise, mix, positionGeometry, positionPrevious, screenCoordinate, sin, smoothstep, storage, texture, uint, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { RadianceVolume } from '../../gi/radianceVolume';
 import { G } from '../../globals';
+import { LAYER_CASTER } from '../../layers';
 import { bakeMips, createBaked, gpuDevice, MIP_WGSL, pipelines } from '../../materials/bake';
 import type { N } from '../../nodes';
 import { PictureQueue } from '../../textures/pictureQueue';
@@ -91,11 +92,15 @@ struct Photo { @location(0) parts: vec4f, @location(1) form: vec4f }
 /** People too small for a mesh: pictures of everybody from all sides, taken on the GPU once at the start, lit like everything else. */
 export class FarCrowd {
   private readonly mesh: Mesh & { count: number };
+  /** The same pictures turned to the sun, to throw shadows: also of people who are drawn as meshes but too far away to throw their own. */
+  private readonly shade: Mesh & { count: number };
   private readonly rows: StorageInstancedBufferAttribute;
   /** How strongly jacket, trousers, skin and hair show, as square roots of a quarter; what is carried, cover, normal towards the camera. */
   private readonly parts: { gpu: GPUTexture; map: ExternalTexture };
   private readonly form: { gpu: GPUTexture; map: ExternalTexture };
   private n = 0;
+  /** People who only throw shadows; they fill the rows from the end. */
+  private hidden = 0;
   /** Avatars that are photographed, and per avatar which of them stands in for it. */
   private readonly models: number[];
   private readonly model: number[];
@@ -126,9 +131,15 @@ export class FarCrowd {
     this.rows = new StorageInstancedBufferAttribute(new Float32Array(capacity * ROWS * 4), 4);
     this.mesh = Object.assign(new Mesh(new PlaneGeometry(2, 2), this.material(gi, paint)), { count: 1 });
     this.mesh.name = 'people:far';
-    this.mesh.frustumCulled = false;
-    this.mesh.userData.dynamic = true;
-    scene.add(this.mesh);
+    this.shade = Object.assign(new Mesh(this.mesh.geometry, this.mesh.material), { count: 1 });
+    this.shade.name = 'people:shade';
+    this.shade.castShadow = true;
+    this.shade.layers.set(LAYER_CASTER);
+    for (const m of [this.mesh, this.shade]) {
+      m.frustumCulled = false;
+      m.userData.dynamic = true;
+      scene.add(m);
+    }
   }
 
   /** Take the pictures. Uses the first slots of the poser. */
@@ -217,13 +228,13 @@ export class FarCrowd {
   }
 
   begin(): void {
-    this.n = 0;
+    this.n = this.hidden = 0;
   }
 
-  /** `tint`: see Tint. `step` runs 0..1 over a walk cycle and is negative for somebody standing. */
-  add(person: number, avatar: number, guise: number, tint: number, x: number, y: number, z: number, yaw: number, step: number, size: number, speed: number): void {
+  /** `tint`: see Tint. `step` runs 0..1 over a walk cycle and is negative for somebody standing. `seen`: false for their shadow alone. */
+  add(seen: boolean, person: number, avatar: number, guise: number, tint: number, x: number, y: number, z: number, yaw: number, step: number, size: number, speed: number): void {
     const a = this.rows.array;
-    const k = this.n++ * ROWS * 4;
+    const k = (seen ? this.n++ : this.rows.count / ROWS - ++this.hidden) * ROWS * 4;
     a[k] = x;
     a[k + 1] = y;
     a[k + 2] = z;
@@ -235,10 +246,15 @@ export class FarCrowd {
   }
 
   end(): number {
+    const { array, count } = this.rows;
+    const all = this.n + this.hidden;
+    array.copyWithin(this.n * ROWS * 4, (count - this.hidden * ROWS) * 4);
     this.mesh.count = this.n;
     this.mesh.visible = this.n > 0;
+    this.shade.count = all;
+    this.shade.visible = all > 0;
     this.rows.clearUpdateRanges();
-    this.rows.addUpdateRange(0, this.n * ROWS * 4);
+    this.rows.addUpdateRange(0, all * ROWS * 4);
     this.rows.needsUpdate = true;
     return this.n;
   }
@@ -249,6 +265,8 @@ export class FarCrowd {
     const body = bodyVars();
     const m = new BodyMaterial(s, body, gi);
     m.name = 'people:far';
+    // They face the sun, too.
+    m.shadowSide = FrontSide;
     const rows: N = (storage(this.rows, 'vec4') as N).toReadOnly();
     const paints: N = (storage(paint, 'vec4') as N).toReadOnly();
     /** Colours as photographed: jacket, trousers, skin; and whose pictures they are seen in. */
