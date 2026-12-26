@@ -1,6 +1,6 @@
 export * from './contact';
 export { CAST, Crowd, type Piece } from './people/crowd';
-export { type Arms, cadenceOf, paceOf, WALKERS, type Walkers } from './people/walkers';
+export { type Arms, cadenceOf, Going, paceOf, WALKERS, type Walkers } from './people/walkers';
 export { Puppet } from './people/puppet';
 export { Hold } from './people/poser';
 export { coatOver, Finish, Mark, Paint } from './people/material';
