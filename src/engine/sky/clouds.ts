@@ -3,6 +3,7 @@ import { Break, exp, float, Fn, If, instanceIndex, Loop, mix, smoothstep, textur
 import { G } from '../globals';
 import type { N } from '../nodes';
 import { block, tile } from './noise';
+import { sided } from './radiance';
 import { SKY } from './skyState';
 
 const F = Fn as N;
@@ -239,7 +240,7 @@ export class Clouds {
         });
     });
     const fade: N = exp(near.div(mix(float(-15000), float(-4200), SKY.haze))).mul(smoothstep(0, 0.04, dir.y)).toVar();
-    return vec4(light.div(this.light).mul(fade), through.oneMinus().mul(fade)).max(0);
+    return vec4(light.div(this.light).mul(sided(dir)).mul(fade), through.oneMinus().mul(fade)).max(0);
   }
 
   /** Panorama lookup. `level` blurs, counted from the full size. `aside`: texels to look past the spot. */

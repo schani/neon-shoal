@@ -10,8 +10,8 @@ const DENSE = 7.5;
 /** What the haze over a dense city sends back of it. */
 const RETURNED = 0.018 / DENSE;
 /** Haze reaches this many times as far as the lamps lie from their middle, and as high. */
-const WIDE = 2.2;
-const HIGH = 1.2;
+const WIDE = 1.2;
+const HIGH = 0.66;
 
 export interface TownLamps {
   /** Lamplight per square metre, red, green and blue. */
