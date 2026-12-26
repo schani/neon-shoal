@@ -469,8 +469,10 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const side: N = q.x.sub(0.48).mul(1.25).toVar();
     const mid: N = side.abs().toVar();
     const pocket: N = height.sub(by(0.9, 0.92, 1.2, 0.88, 0.84, 0.92)).toVar();
-    panel(vec2(mid.sub(0.165), pocket.add(0.085)), vec2(0.074, 0.085), trunk.mul(by(0.5, 0, 0, 0.5, 0, 0)));
-    panel(vec2(mid.sub(by(0.165, 0.17, 0, 0.165, 0, 0.16)), pocket), vec2(by(0.08, 0.014, 0.11, 0.08, 0.14, 0.014), by(0.028, 0.08, 0.026, 0.024, 0.09, 0.075)), trunk);
+    // Seen from the side the folds would tear pockets into zigzags.
+    const flush: N = trunk.mul(smoothstep(0.011, 0.004, pixel)).toVar();
+    panel(vec2(mid.sub(0.165), pocket.add(0.085)), vec2(0.074, 0.085), flush.mul(by(0.5, 0, 0, 0.5, 0, 0)));
+    panel(vec2(mid.sub(by(0.165, 0.17, 0, 0.165, 0, 0.16)), pocket), vec2(by(0.08, 0.014, 0.11, 0.08, 0.14, 0.014), by(0.028, 0.08, 0.026, 0.024, 0.09, 0.075)), flush);
     panel(vec2(0, height.sub(1.5)), vec2(9, cos(mid.mul(9)).mul(0.02).add(0.2)), trunk.mul(by(0.8, 1, 0, 0, 0.8, 0)));
     const front: N = panel(vec2(side.sub(by(0.02, 0.05, 0, 0.02, 0, 0.018)), height.sub(by(0.8, 0.8, 1.32, 0.8, 1.32, 0.8))), vec2(by(0.034, 0.075, 0.02, 0.04, 0.018, 0.03), by(0.64, 0.64, 0.2, 0.64, 0.2, 0.64)), trunk);
     // A belt is pulled tight.
