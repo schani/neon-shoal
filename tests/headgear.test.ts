@@ -14,7 +14,10 @@ describe.each(info.avatars.map((a) => [a.name, a] as const))('%s', (_, a) => {
   const [eye, neck] = [joint(a, 'LEye'), joint(a, 'Neck')];
   const skull = corners(a.lods[0]!.solid).filter((v) => bone[v * 4] === head).map(place).filter((p) => p[1]! > neck[1]! + 0.05);
 
-  it.each(Object.entries(WORN))('wears a %s where it belongs', (piece, [least, most]) => {
+  // Nothing goes over a hat of their own, and guards wear no glasses.
+  const wears = Object.entries(WORN).filter(([piece]) => !(a.hat && (piece === 'cap' || piece === 'beanie')) && !(a.role === 'guard' && piece === 'glasses'));
+
+  it.each(wears)('wears a %s where it belongs', (piece, [least, most]) => {
     const on = corners(a.wear[piece as keyof typeof WORN][0]!);
     // It goes where the head goes, whatever that does.
     for (const v of on) expect([0, 1, 2, 3].reduce((s, k) => s + (bone[v * 4 + k] === head ? weight[v * 4 + k]! : 0), 0)).toBeGreaterThan(250);
