@@ -22,7 +22,7 @@ import {
   walls,
 } from '../../model';
 import type { Beside, DeckCtx, EdgeKind, RoomCtx, StyleBuilder, WallCtx } from './context';
-import { porch, quayLamp, stovepipe } from './parts/common/homely';
+import { porch, stovepipe } from './parts/common/homely';
 import { buildingOf, leadOf } from './parts/common/variety';
 import { runOf } from './plan/run';
 import { doorsteps, type Footing, overStreet } from './floor';
@@ -418,9 +418,7 @@ export class Architecture {
       w.stream('core').frame(ctx.cx, y, ctx.cz);
       w.signs.next = turn + TURNS * (2 + ((level * 7 + 5) % (STEPS - 2)));
       if (level === 0) {
-        const deck = { ...ctx, edges, covered, headroom, reserved, ...this.pavement(cell) };
-        style.deck(w, deck);
-        quayLamp(w, deck);
+        style.deck(w, { ...ctx, edges, covered, headroom, reserved, ...this.pavement(cell) });
       } else {
         const roof = { ...ctx, y, edges, headroom, reserved };
         style.roof(w, roof);
