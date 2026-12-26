@@ -7,6 +7,7 @@ import { Region } from './bodies.mjs';
 import { FOLDS } from './folds.mjs';
 import { bleed, encode, groom, groomCards, softened } from './groom.mjs';
 import { pixels, smooth, toLinear } from './pix.mjs';
+import { random } from './shell.mjs';
 
 /** Pictures come in three sizes: everybody's first, everybody's, and the colours of whoever stands close. */
 const SIZE = 1024;
@@ -345,6 +346,30 @@ function drawn(px, size, body, { shown, share, soft }) {
   return colours;
 }
 
+/** Eyebrows, hair by hair, for whoever has next to none in the photograph: upright at the nose, lying flat further out. */
+function brows(px, size) {
+  const roll = random(9);
+  const dark = [0.03, 0.021, 0.016];
+  for (const side of [-1, 1])
+    for (let k = 0; k < 340; k++) {
+      const [t, off, turn] = [roll() ** 1.2, roll() * 2 - 1, roll() - 0.5];
+      const wide = 0.006 * (1 - 0.7 * t) * Math.min(1, 0.5 + t * 6);
+      let [x, y] = [0.0335 + t * 0.077, 0.2535 - 0.034 * t * (1 - t) + 0.002 * t * t + off * wide];
+      const angle = 1.15 * (1 - t) ** 2 - 0.35 * t + turn * 0.5;
+      const long = (0.007 + 0.006 * roll()) * size;
+      for (let n = 0; n < long; n++) {
+        const [u, v] = [(0.5 + side * x) * size, y * size];
+        for (let b = Math.floor(v); b < v + 1; b++)
+          for (let a = Math.floor(u); a < u + 1; a++) {
+            const w = Math.max(0, 1 - Math.abs(a - u)) * Math.max(0, 1 - Math.abs(b - v)) * 0.7 * (1 - n / long);
+            for (let c = 0; c < 3; c++) px[(b * size + a) * 4 + c] = encode(toLinear[px[(b * size + a) * 4 + c]] * (1 - w) + dark[c] * w);
+          }
+        x += Math.cos(angle - (n / long) * 0.5) / size;
+        y -= Math.sin(angle - (n / long) * 0.5) / size;
+      }
+    }
+}
+
 /** Stray bright and coloured pixels along cut-out hair take the colour of the strands around them. */
 function comb(px, w, h) {
   const light = (i) => Math.max(px[i], px[i + 1], px[i + 2]);
@@ -476,6 +501,7 @@ export function bakeTextures(body, out, mend) {
       for (let i = 0; i < weight.length; i++) if (map[i] === r) weight[i] = (px[i * 4 + 3] - 8) / 247;
       unlit(px, size, weight, mend === 'woven' && r === Region.upper);
     }
+    if (part === 1 && mend === 'brows') brows(px, size);
     if (strands) {
       for (let i = 0; i < size * size; i++) for (let a = 0; a < 3 && hair[i] > 0; a++) px[i * 4 + a] = encode(toLinear[px[i * 4 + a]] * (1 - hair[i]) + strands[i * 3 + a] * hair[i] * (0.4 + 0.6 * deep[i]));
       bleed(px, head.shown, size, 24);
@@ -552,7 +578,7 @@ export function bakeShared(out, folds) {
         const row = y * SIZE * 3 + x;
         flat[row] = byte(0.5 - (at(x + 2, y) - at(x - 2, y)) * gain);
         flat[row + SIZE] = byte(0.5 + (at(x, y + 2) - at(x, y - 2)) * gain);
-        flat[row + SIZE * 2] = byte(tone(at(x, y)));
+        flat[row + SIZE * 2] = byte(tone(at(x, y), x / SIZE, y / SIZE));
       }
     for (const [file, quality, scale] of [[`${name}.n`, 48, 1], [`${name}.n.s`, 55, SMALL / SIZE]]) avif(flat, SIZE * 3, SIZE, join(out, file), { quality, scale, gray: true });
   };
@@ -579,9 +605,10 @@ export function bakeShared(out, folds) {
     }
   for (const [end, quality, scale] of [['', 55, SIZE / FOLDS], ['.s', 60, SMALL / FOLDS]]) avif(flat, FOLDS * 3, FOLDS, join(out, `folds.n${end}`), { quality, scale, gray: true });
 
-  // Pits at the corners of tiny plates.
+  // Pits at the corners of tiny plates, on skin that is uneven itself, and shines in patches.
   const CELLS = 56;
-  save('pores', 1.5, (h) => h, (u, v) => {
+  const uneven = (u, v) => [[7, 0.55], [15, 0.35], [31, 0.2]].reduce((s, [n, w]) => s + w * noise(u * n, v * n, n, n, n), 0);
+  save('pores', 1.5, (h, u, v) => h - uneven(u, v) + (uneven(u + 0.5, v) - 0.55) * 0.7, (u, v) => {
     const [x, y] = [u * CELLS + noise(u * 9, v * 9, 9, 9, 3), v * CELLS + noise(u * 9, v * 9, 9, 9, 4)];
     const near = [9, 9];
     for (let j = -1; j <= 1; j++)
@@ -592,6 +619,6 @@ export function bakeShared(out, folds) {
         else if (d < near[1]) near[1] = d;
       }
     const depth = 0.4 + 0.6 * noise(u * CELLS, v * CELLS, CELLS, CELLS, 5);
-    return 0.9 - depth * (0.6 * Math.exp(-((near[0] / 0.24) ** 2)) + 0.3 * Math.exp(-(((near[1] - near[0]) / 0.12) ** 2)));
+    return 0.9 - depth * (0.6 * Math.exp(-((near[0] / 0.24) ** 2)) + 0.3 * Math.exp(-(((near[1] - near[0]) / 0.12) ** 2))) + uneven(u, v);
   });
 }

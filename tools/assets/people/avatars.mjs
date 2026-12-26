@@ -1,4 +1,4 @@
-/** The cast: Rocketbox name, folder, sex, what they pass for, the cloth of jacket, trousers and shoes, and what is mended: `plain` paints out all that is printed on the jacket, `plainer` on the trousers too, `grey` takes the colour out of all cloth, `woven` keeps the pattern of the jacket, four numbers paint out that part of the picture. Order is the order of texture layers. The game starts without those after `SOON`. */
+/** The cast: Rocketbox name, folder, sex, what they pass for, the cloth of jacket, trousers and shoes, and what is mended: `plain` paints out all that is printed on the jacket, `plainer` on the trousers too, `grey` takes the colour out of all cloth, `woven` keeps the pattern of the jacket, `brows` draws eyebrows, four numbers paint out that part of the picture. Order is the order of texture layers. The game starts without those after `SOON`. */
 export const SOON = 37;
 export const AVATARS = [
   ['Business_Male_01', 'Professions', 'm', 'suit', ['twill', 'twill', 'leather']],
@@ -30,7 +30,7 @@ export const AVATARS = [
   ['Female_Adult_06', 'Adults', 'f', 'veiled', ['poplin', 'poplin', 'leather']],
   ['Male_Adult_01', 'Adults', 'm', 'teen', ['jersey', 'twill', 'leather'], 'woven'],
   ['Female_Adult_08', 'Adults', 'f', 'summer', ['jersey', 'denim', 'leather'], 'plain'],
-  ['Business_Male_02', 'Professions', 'm', 'suit', ['wool', 'wool', 'leather']],
+  ['Business_Male_02', 'Professions', 'm', 'suit', ['wool', 'wool', 'leather'], 'brows'],
   ['Medical_Male_01', 'Professions', 'm', 'coat', ['wool', 'twill', 'leather'], [0.42, 0.88, 0.61, 0.96]],
   ['Male_Adult_08', 'Adults', 'm', 'summer', ['poplin', 'twill', 'leather']],
   ['Business_Female_03', 'Professions', 'f', 'suit', ['twill', 'twill', 'leather']],
