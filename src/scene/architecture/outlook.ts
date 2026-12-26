@@ -8,6 +8,8 @@ const ROOM = 0.27;
 const HEIGHTS = [0.35, 0.8, 1.55] as const;
 /** Something to lean on is no further than this, and whoever leans on it stands so far from it. */
 const [NEAR, ARMS] = [2.2, 0.42];
+/** Nobody stands closer than this to an edge with nothing to hold on to. */
+const EDGE = 0.9;
 /** What lies lower than this is stepped on, and what hangs higher is overhead. */
 const [TREAD, OVERHEAD] = [0.16, 1.95];
 /** Directions somebody looks in, and how far they have to be free. */
@@ -158,13 +160,17 @@ export function floors(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number,
     let [size, dx, dz] = [Infinity, 0, 1];
     for (const [vx, vz] of views) {
       let r = 0;
-      const i = () => Math.round((z + vz * r - z0) / STEP) * nx + Math.round((x + vx * r - x0) / STEP);
-      while (r < size && even(i())) r += STEP;
+      const floored = (): boolean => {
+        const [i, j] = [Math.round((x + vx * r - x0) / STEP), Math.round((z + vz * r - z0) / STEP)];
+        return i >= 0 && i < nx && j >= 0 && even(j * nx + i);
+      };
+      while (r < size && floored()) r += STEP;
       if (r < size) [size, dx, dz] = [r, vx, vz];
     }
     // Right up to what one can lean on.
     const rail = reach(elbows, x, z, dx, dz, size);
     const on = rail < Math.min(size, NEAR) && reach(shins, x, z, dx, dz, rail) > rail - 0.1 ? rail - ARMS : 0;
+    if (!on && size < EDGE && reach(shins, x, z, dx, dz, size + ROOM) === size + ROOM) continue;
     out.push({ kind: on ? 'rail' : 'terrace', part, x: x + dx * on, y: Math.max(ground, top[at]!), z: z + dz * on, dx, dz, size, color: 0 });
   }
   return out;
