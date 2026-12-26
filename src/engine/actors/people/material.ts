@@ -37,6 +37,7 @@ const WAIST = 1.02;
 const HEM = 0.45;
 /** Length, of 1, at which a raincoat covers what ends at a height. */
 export const coatOver = (hem: number): number => Math.min(0.98, (WAIST - hem) / (WAIST - HEM) + 0.08);
+/** Set in the flags of a coat's sleeves, and of the linings of other clothes. */
 const SLEEVE = 1 << 25;
 /** Where on the chart of a sleeve it is sewn in, in the metres of `height`. */
 const ARMHOLE = 0.259;
@@ -115,12 +116,6 @@ class Wearer {
     return this.rig.z;
   }
 
-  /** Set in the flags of a coat's sleeves. */
-  get sleeve(): N {
-    const bone: N = this.rig.x.bitAnd(255);
-    return this.flag(1).equal(uint(Region.coat)).and(bone.greaterThanEqual(7)).and(bone.lessThan(14)).select(uint(SLEEVE), uint(0));
-  }
-
   /** How open the side of a finger is that faces the next one. */
   get cleft(): N {
     const digit: N = this.rig.x.bitAnd(255).toInt().sub(22).toVar();
@@ -151,10 +146,13 @@ class Wearer {
       // What lies under a raincoat is drawn in, down to its hem.
       const ends: N = float(WAIST).sub(long.mul(WAIST - HEM)).max(0.58);
       const under: N = this.flag(3).equal(uint(1)).select(this.channel(5).z, float(0)).mul(smoothstep(0, 0.1, p.y.sub(ends)));
-      p.addAssign(n.mul(mix(this.channel(1).y, float(-0.018), under).mul(cloth)));
+      const lining: N = region.notEqual(uint(Region.coat)).and(this.rig.z.bitAnd(uint(SLEEVE)).notEqual(uint(0))).toVar();
+      p.addAssign(n.mul(mix(this.channel(1).y, float(-0.025), under).mul(cloth).mul(lining.select(float(-1), float(1)))));
       // Bows and pockets stand off the hips.
       const hip: N = under.mul(smoothstep(0.95, 1.1, p.y).oneMinus()).mul(0.1).oneMinus();
-      p.mulAssign(vec3(hip, 1, hip));
+      // Linings and tools on a belt stay out of sight.
+      const kept: N = lining.or(region.equal(uint(Region.hard)).and(this.flag(3).equal(uint(1)))).and(this.channel(5).z.greaterThan(0)).select(float(0), hip);
+      p.mulAssign(vec3(kept, 1, kept));
       If(region.equal(uint(Region.coat)), () => {
         const below: N = float(WAIST).sub(p.y).max(0).toVar();
         const wide: N = this.channel(1).z.mul(83.1).fract().mul(0.16).sub(0.1).mul(long).mul(below).add(1);
@@ -248,7 +246,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
   m.positionNode = wearer.position();
 
   // Pixels look their person up themselves: varyings are scarce.
-  const flags: N = wearer.flags.bitOr(wearer.sleeve).toVarying('vFlags');
+  const flags: N = wearer.flags.toVarying('vFlags');
   const layer: N = flags.bitAnd(255);
   const region: N = flags.shiftRight(8).bitAnd(255);
   const shade: N = wearer.flag(2).toFloat().div(255).mul(wearer.cleft).toVarying('vShade');

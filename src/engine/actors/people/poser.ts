@@ -151,7 +151,7 @@ fn hold(arm: u32, s: f32, kind: i32, w: f32) {
     // The arm swings as before, past the hip.
     case HANDLE: { let at = P[arm + 2u]; hand(arm, vec3f(P[0].x + s * max(s * (at.x - P[0].x), hipped + 0.065), at.yz), vec3f(0.08 * s, -1, 0.1), vec3f(-s, 0, 0.15), vec3f(0.4 * s, 0, -1), w); }
     case UMBRELLA: {
-      let at = P[NECK] + vec3f(s * (0.21 + 0.03 * own.x), -0.29 + 0.11 * own.y - 0.05 * slung(), 0.18 + 0.05 * own.z);
+      let at = P[NECK] + vec3f(s * (0.213 + 0.03 * own.x), -0.29 + 0.11 * own.y - 0.05 * slung(), 0.18 + 0.05 * own.z);
       grip(arm, s, at, over - at, at - shoulder + vec3f(-0.16 * s, 0.29, 0.02), vec3f(0.2 * s, -1, -0.3), w);
     }
     // Past the knees of somebody who squats.
