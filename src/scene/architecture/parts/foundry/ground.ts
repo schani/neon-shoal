@@ -4,7 +4,6 @@ import type { DeckCtx, UnderCtx, WallCtx } from '../../context';
 import { bend, centreFrame, edgeOut, gate, type Paving, standardQuay, streetDeck } from '../common';
 import { dark, grating, lit, type Look, lookAt, pipe, SODIUM, steel } from './look';
 import { brace } from './steelwork';
-import { isTank } from './works';
 
 /** Works road: rails let into the concrete, steel plates over open trenches. */
 export function deck(w: MeshWriter, c: DeckCtx): void {
@@ -51,8 +50,7 @@ export function under(w: MeshWriter, c: UnderCtx): void {
   const { y, foot } = c;
   const k = lookAt(c.town, c.cell, c.level);
   const depth = Math.min(0.9, c.gap * 0.2);
-  if (isTank(c.town, c.cell, c.level)) dark(w).slab(foot, y - 0.05, false);
-  else grating(w).slab(foot, y, false);
+  grating(w).slab(foot, y, false);
   for (let e = 0; e < 4; e++) {
     if (c.edges[e] === 'abuts') continue;
     const l = edgeOut(w, foot, e, y);
@@ -76,7 +74,7 @@ export function under(w: MeshWriter, c: UnderCtx): void {
   lit(w, SODIUM, 0.72).cylinder(0, -0.73, 0, -0.71, 0.24, 0.24, 12, 'both');
   w.light('spot', 0, -0.76, 0, { color: SODIUM, power: c.gap < 12 ? 900 : 300, angle: 1.1, w: 0.3, shadow: 1 });
   w.anchor('lamp', 0, -0.75, 0, 1, SODIUM);
-  if (c.gap > 5.5 && hx > 1.2 && hz > 1 && !isTank(c.town, c.cell, c.level) && c.crnd(105) < 0.8) crane(w, c, k, hx, hz);
+  if (c.gap > 5.5 && hx > 1.2 && hz > 1 && c.crnd(105) < 0.8) crane(w, c, k, hx, hz);
 }
 
 /** Travelling crane slung under the floor: two runways, a bridge that rolls along them, a hoist, its hook well above whoever walks below. */

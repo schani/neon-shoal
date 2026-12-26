@@ -2,7 +2,8 @@ import { Mat, type MatId, type MeshWriter, signSlot } from '../../../../engine';
 import { bar, cheek, roomDepth, shelf, washed } from '../spire/solids';
 import type { Bay, Part } from './halls';
 import { dark, FIRE, MERCURY, SODIUM, steel, zinc } from './look';
-import { fill } from './openings';
+import { fill, opening } from './openings';
+import { DRESSED } from './rules';
 import { clear } from './services';
 import { bulkhead, flood, wallLamp } from './steelwork';
 
@@ -16,11 +17,18 @@ export function planGate(f: Bay): Part[] {
   const r = col(60);
   const [m, v] = [(x0 + x1) / 2, shop.b.rnd(330)];
   const at = (what: string, half: number, y0: number, y1: number): Part[] => [{ what, i: 0, x0: m - half, x1: m + half, y0, y1 }];
+  if (shop.low && !c.door) return p.w > 1.8 ? pane(f, [x0, m], 0, col).concat(wide > 4 ? pane(f, [m, x1], 1, col) : []) : [];
+  if (shop.low && wide > 3.6 && r > 0.6) {
+    // A gate for the workshop, and a window beside it.
+    const left = col(83) < 0.5;
+    const [a, b] = left ? [x0 + 0.3, x0 + 2.2] : [x1 - 2.2, x1 - 0.3];
+    return [{ what: col(59) < 0.5 ? 'sliding' : 'dock', i: 0, x0: a, x1: b, y0: 0, y1: 2.35 }, ...pane(f, left ? [b + 0.35, x1] : [x0, a - 0.35], 1, col)];
+  }
   if (c.door) {
     const hot = shop.works === 'mill' || shop.works === 'brick' ? 0.5 : shop.works === 'still' ? 0.12 : 0.24;
     const high = 2.35 + 0.45 * v;
-    if (wide > 3.4 && r < hot) return at('furnace', Math.min(1.35 + 0.7 * v, wide / 2 - 0.35), 0, high);
-    if (wide > 3 && r < 0.8) return at(col(59) < 0.45 ? 'sliding' : 'dock', Math.min(1.1 + 0.8 * v, wide / 2 - 0.35), 0, high);
+    if (!shop.low && wide > 3.4 && r < hot) return at('furnace', Math.min(1.35 + 0.7 * v, wide / 2 - 0.35), 0, high);
+    if (!shop.low && wide > 3 && r < 0.8) return at(col(59) < 0.45 ? 'sliding' : 'dock', Math.min(1.1 + 0.8 * v, wide / 2 - 0.35), 0, high);
     if (wide > 1.4) {
       const d = col(83) < 0.5 ? x0 + 0.85 : x1 - 0.85;
       return [{ what: 'entry', i: 0, x0: d - 0.47, x1: d + 0.47, y0: 0, y1: 2.1 }];
@@ -28,6 +36,15 @@ export function planGate(f: Bay): Part[] {
     return [];
   }
   return p.w > 2.6 && r < 0.6 ? at(r < 0.3 ? 'louvre' : 'fan', 0.5 + 0.5 * v, 1.5, 2.3 + 0.5 * v) : [];
+}
+
+/** A window somewhere between x0 and x1. */
+export function pane(f: Bay, [x0, x1]: readonly [number, number], i: number, r: (salt: number) => number): Part[] {
+  const wide = Math.min(x1 - x0 - 0.3, 0.95 + 0.8 * r(180 + i));
+  if (wide < 0.7) return [];
+  const a = x0 + 0.15 + (x1 - x0 - 0.3 - wide) * r(184 + i);
+  const t = r(188 + i);
+  return [{ what: t < 0.7 ? DRESSED[Math.floor(t * 4.28)]! : f.own(190) < 0.6 ? 'night' : 'sash', i, x0: a, x1: a + wide, y0: 0.9 + 0.25 * r(192 + i), y1: 2.15 + 0.3 * r(196 + i) }];
 }
 
 /** Stretch where a gate can open: things pile up in the corners between two houses. */
@@ -44,7 +61,8 @@ export function gate(w: MeshWriter, f: Bay, o: Part): void {
   else if (o.what === 'dock') dock(w, f, o, x0);
   else if (o.what === 'sliding') sliding(w, f, o);
   else if (o.what === 'entry') entry(w, f, o, x0, x1);
-  else fill(w, f, o, -0.12);
+  else if (o.what === 'louvre' || o.what === 'fan') fill(w, f, o, -0.12);
+  else opening(w, f, o, -0.16, true);
 }
 
 /** Steel frame round a gate, scraped by what goes through it. */
@@ -228,9 +246,9 @@ function entry(w: MeshWriter, f: Bay, o: Part, x0: number, x1: number): void {
   w.stream('core').anchor('door', d, 0, 0.7);
   if (wide < 3) return;
   const m = left ? Math.min(x1 - 0.9, d + 2.1) : Math.max(x0 + 0.9, d - 2.1);
-  if (col(87) < 0.6) {
+  if (f.shop.low || col(87) < 0.6) {
     // Office window with bars, light on now and then.
-    const on = col(88) < 0.4;
+    const on = col(88) < (f.shop.low ? 0.7 : 0.4);
     steel(w, f.k).box(m - 0.66, 1.2, 0, m + 0.66, 2.3, 0.05);
     w.surface(Mat.window, 0x33383a, { seed: f.own(88), wear: 0.8, glow: on ? 0.1 : 0 }).rect(m - 0.6, 1.26, m + 0.6, 2.24, 0.052, [0, 0, 1, 1]);
     w.stream('detail');
@@ -251,7 +269,7 @@ function entry(w: MeshWriter, f: Bay, o: Part, x0: number, x1: number): void {
 }
 
 /** Enamel plate, a hand or two high. */
-function plate(w: MeshWriter, x: number, y: number, z: number, h: number, seed: number): void {
+export function plate(w: MeshWriter, x: number, y: number, z: number, h: number, seed: number): void {
   const slot = signSlot('label', seed, { tags: ['notice'] });
   const half = (h * slot.aspect) / 2;
   w.surface(Mat.sign, 0xb8b09a, { wear: 0.9 }).rect(x - half, y - h / 2, x + half, y + h / 2, z + 0.006, slot.uv);

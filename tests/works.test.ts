@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createGrid, demoTown, LEVELS, packRoom, Rng, roomStyle, Town } from '../src/model';
+import { Architecture } from '../src/scene/architecture/architecture';
 import { habitable } from '../src/scene/architecture/habitable';
 import { buildingOf } from '../src/scene/architecture/parts/common/variety';
+import { CLEAR } from '../src/scene/architecture/parts/foundry/rules';
+import { STYLE_BUILDERS } from '../src/scene/architecture/styles';
 import { edit, quarter } from './edits';
 
 const grid = createGrid();
@@ -52,6 +55,28 @@ describe('whoever builds a room can live in it', () => {
       town.apply(row.flatMap((c) => [0, 1, 2, 3].map((level) => ({ cell: c, level, to: 0 }))));
     }
   });
+});
+
+it('a house of up to three storeys has a way in and a window on every floor', () => {
+  const town = new Town(grid);
+  const lone = apart(cells.filter((c) => c % 7 === 0))[0]!;
+  town.apply([...cells.map((cell) => ({ cell, level: 0, to: packRoom(FOUNDRY, 0) })), ...lone.flatMap((cell, i) => Array.from({ length: 1 + (i % 3) }, (_, l) => ({ cell, level: l + 1, to: packRoom(FOUNDRY, i % 8) })))]);
+  const { layout } = STYLE_BUILDERS[FOUNDRY]!;
+  const seen = new Map<number, string[]>();
+  const none = () => {};
+  const drawn = [
+    vi.spyOn(STYLE_BUILDERS[FOUNDRY]!, 'wall').mockImplementation((_, c) => void seen.set(c.cell * LEVELS + c.level, [...(seen.get(c.cell * LEVELS + c.level) ?? []), ...layout!(c).map((o) => o.what)])),
+    ...(['roof', 'deck', 'quay'] as const).map((what) => vi.spyOn(STYLE_BUILDERS[FOUNDRY]!, what).mockImplementation(none)),
+  ];
+  const engine = { anim: { pop: none }, geometry: { set: () => true }, props: { set: none, expect: none }, lights: { set: none }, invalidateShadows: none };
+  const city = new Architecture(engine as never, town);
+  city.invalidateCells(lone);
+  city.flush();
+  for (const spy of drawn) spy.mockRestore();
+  expect(seen.size).toBeGreaterThan(200);
+  const lacks = (what: readonly string[]) => (id: number) => !seen.get(id)!.some((o) => what.includes(o));
+  expect([...seen.keys()].filter((id) => id % LEVELS === 1).filter(lacks(['entry', 'dock', 'sliding']))).toEqual([]);
+  expect([...seen.keys()].filter(lacks([...CLEAR, 'entry']))).toEqual([]);
 });
 
 it.each(['metropolis', 'styles', 'title'] as const)('%s gives machinery one room in five at most, never the lowest of a house nor all of the highest', (demo) => {

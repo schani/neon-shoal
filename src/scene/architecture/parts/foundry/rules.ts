@@ -13,9 +13,13 @@ export type Kind = 'sash' | 'tall' | 'twin' | 'ribbon' | 'field' | 'vent' | 'hat
  * what was lying about. blocked: bricked up. hatch: steel leaves, goods go in and out. lid: a scuttle's deadlight. slats, tarp,
  * mesh: makeshift.
  */
-type Fill = 'sash' | 'night' | 'louvre' | 'fan' | 'sheet' | 'blocked' | 'hatch' | 'scuttle' | 'lid' | 'door' | (typeof LATER)[number];
+type Fill = 'sash' | 'night' | 'louvre' | 'fan' | 'sheet' | 'blocked' | 'hatch' | 'scuttle' | 'lid' | 'door' | (typeof LATER)[number] | (typeof DRESSED)[number];
 /** What the plan knows nothing of, in the order it turns up from floor to floor. */
 export const LATER = ['slats', 'tarp', 'mesh'] as const;
+/** What people do to the windows of a house instead. awning: a sheet over it. leaves: shutters folded back. trough: something green below. */
+export const DRESSED = ['awning', 'leaves', 'trough'] as const;
+/** Ways to see a room from outside. */
+export const CLEAR: readonly string[] = ['sash', 'night', ...DRESSED];
 
 const GLAZED: readonly Kind[] = ['sash', 'tall', 'twin', 'ribbon', 'field'];
 const EVENTS: readonly EventRule<Kind>[] = [
@@ -39,6 +43,15 @@ export function fillOf(o: Opening<Kind>): Fill {
   if (o.kind === 'strip') return o.r(101) < 0.35 ? 'night' : 'sash';
   const now = o.acts.find((a) => FILLS.has(a.what))?.what as Fill | undefined;
   return now ?? (o.kind === 'vent' ? 'louvre' : o.kind === 'hatch' || o.kind === 'scuttle' ? o.kind : 'sash');
+}
+
+/** The same for a house, where somebody wants to look out. */
+export function homeFill(o: Opening<Kind>): Fill {
+  const now = fillOf(o);
+  if (now === 'door' || (now === 'hatch' && o.r(102) < 0.3)) return now;
+  const t = o.r(103);
+  if (o.kind === 'strip' || o.on.l || o.on.r || o.on.u || o.on.d) return t < 0.5 ? 'night' : 'sash';
+  return t < 0.6 ? DRESSED[Math.floor(t * 5)]! : t < 0.8 ? 'night' : 'sash';
 }
 
 const OPENINGS: Record<Kind, OpeningRule> = {

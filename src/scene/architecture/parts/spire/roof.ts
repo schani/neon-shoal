@@ -2,6 +2,7 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import { hash, type Town } from '../../../../model';
 import type { RoofCtx, UnderCtx } from '../../context';
 import { centreFrame, doorLight, edgeOut, type Form, formOf, houseRoof, type Laid } from '../common';
+import { parasol } from '../common/parasol';
 import { flood } from '../foundry/steelwork';
 import { screenHeight } from './crown';
 import { type Design, designOf } from './design';
@@ -54,6 +55,7 @@ export function roof(w: MeshWriter, c: RoofCtx): void {
     const h = kind < 0.42 ? penthouse(w, c, k, px, pz, tall) : kind < 0.7 ? drum(w, c, k, Math.min(px, pz), tall) : coolers(w, c, k, px, pz);
     if (t.floors >= 8) aerial(w, c, k, px * 0.5, h, t.floors, b.rnd(164));
   } else if (t.floors >= 10 && c.crnd(50) < 0.3 && c.edges.every((e) => e !== 'abuts')) helipad(w, k, Math.min(hx, hz) - 0.2);
+  else if (t.floors < 4) garden(w, c, k, x, z);
   else plant(w, c, x, z);
 }
 
@@ -207,6 +209,37 @@ function helipad(w: MeshWriter, k: Look, r: number): void {
     lit(w, 0x58ff9c, 0.6).cylinder(Math.cos(a) * (r - 0.12), y, Math.sin(a) * (r - 0.12), y + 0.05, 0.05, 0.04, 6, 'top');
   }
   w.light('point', 0, y + 0.35, 0, { color: 0x58ff9c, power: 14, w: 1, range: 5 });
+}
+
+/** Boards, green things in troughs, a table and a string of bulbs: whoever lives in a small house sits up here after work. */
+function garden(w: MeshWriter, c: RoofCtx, k: Look, x: number, z: number): void {
+  const r = (i: number) => c.crnd(340 + i);
+  w.surface(Mat.wood, [0x8a735a, 0x7a6a58, 0x94805f][Math.floor(r(0) * 3)]!, { wear: 0.8 }).box(-x, 0, -z, x, 0.07, z, 'b');
+  metal(w, k).box(-x, 0.07, -z, x, 0.5, -z + 0.42, 'b').box(-x, 0.07, -z + 0.42, -x + 0.42, 0.5, z * r(1), 'b');
+  w.surface(Mat.soil, 0x4a3f34).box(-x + 0.03, 0.5, -z + 0.03, x - 0.03, 0.505, -z + 0.39, 'b');
+  w.stream('detail');
+  const green = ['fern_large', 'pachira', 'shrub', 'calathea', 'pachira_small'] as const;
+  const n = Math.max(2, Math.round(x * 1.5));
+  for (let i = 0; i < n; i++) w.prop(green[Math.floor(r(2 + i) * 5)]!, -x + 0.3 + ((2 * x - 0.6) * i) / (n - 1), 0.48, -z + 0.21, { seed: r(8 + i), yaw: 6.28 * r(14 + i), scale: 0.75 + 0.3 * r(20 + i) });
+  const [tx, tz] = [x * (0.25 + 0.3 * r(26)), z * 0.35];
+  w.prop('table_bistro', tx, 0.07, tz, { yaw: r(27), seed: r(27), wear: 0.5 });
+  for (const s of [-1, 1]) w.push().translate(tx + s * 0.72, 0.07, tz + 0.15 * s).rotate('y', -s * 1.57 + r(28) - 0.5).prop('chair_bistro', 0, 0, 0, { seed: r(29), wear: 0.5 }).anchor('seat', 0, 0.45, 0).pop();
+  w.prop('ac_condenser', x - 0.5, 0.07, -z + 1, { seed: r(30), wear: 0.6, yaw: Math.PI / 2 });
+  w.push().translate(0, 0.07, 0);
+  if (r(31) < 0.6) parasol(w, tx, tz, r(32), 0xc8b8a0, [0xc8b8a0, 0x8fb0ac, 0x9a5a4c][Math.floor(r(33) * 3)]!);
+  w.pop();
+  metal(w, k);
+  const posts = [[-x, z], [x, z], [x, -z + 0.5]] as const;
+  for (const [px, pz] of posts) w.cylinder(px, 0, pz, 2.5, 0.028, 0.028, 6, 'top');
+  for (const [i, [bx, bz]] of posts.slice(1).entries()) {
+    const [ax, az] = posts[i]!;
+    metal(w, k).cable([ax, 2.45, az], [bx, 2.45, bz], 0.22);
+    for (let j = 1; j < 6; j++) {
+      const t = j / 6;
+      lit(w, 0xffc48a, 0.6).cylinder(ax + (bx - ax) * t, 2.33 - 0.88 * t * (1 - t), az + (bz - az) * t, 2.42 - 0.88 * t * (1 - t), 0.035, 0.02, 6, 'both');
+    }
+  }
+  w.light('point', x * 0.6, 2.2, z * 0.6, { color: 0xffc48a, power: 260, w: 0.8, range: 8 }).stream('core');
 }
 
 /** Condensers on rails, ducts, vents and the arm of the window-cleaning machine. */

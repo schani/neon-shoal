@@ -1,73 +1,73 @@
-import { Mat, type MeshWriter } from '../../../../engine';
+import { type DecalKind, Mat, type MatId, type MeshWriter } from '../../../../engine';
+import { edgeNormal, FLOOR_H } from '../../../../model';
 import type { RoomCtx, RoofCtx, WallCtx } from '../../context';
-import { pierced } from '../../plan';
 import { edgeOut, shrunk } from '../common';
-import { buildingOf, zoneOf } from '../common/variety';
 import { arc } from '../spire/outline';
 import { louvres } from '../spire/solids';
 import type { Part } from './halls';
 import { BEACON, dark, FIRE, grating, lit, type Look, lookAt, MERCURY, pipe, railing, sheet, SODIUM, steel, zinc } from './look';
-import { drum, pump } from './plant';
+import { pump } from './plant';
+import { flange, wheel } from './services';
 import { brace, bulkhead, column, flood, gusset, ladder } from './steelwork';
-import { isTank } from './works';
+import { isFoundry, isTank } from './works';
+import { plate } from './yard';
 
-/** Tall ones are process columns in an open steel frame, low ones storage tanks. */
-const isColumn = (c: RoomCtx): boolean => c.above + c.under >= 2;
+const FULL = Math.PI * 2;
 
-function tankRadius(c: RoomCtx): number {
-  let r = 99;
+/** Vessel that takes one to three storeys on the roof of the hall it serves. A single storey holds one lying on saddles, more an upright one in a steel frame. */
+interface Vessel {
+  lying: boolean;
+  /** Lowest storey, how many there are, and the height of all. */
+  from: number;
+  n: number;
+  high: number;
+  r: number;
+  /** Clear distance from the middle to the nearest side. */
+  reach: number;
+  finish: Finish;
+}
+
+/** Coat of a vessel. lagged: sheet-metal jackets over lagging, held by bands. */
+interface Finish {
+  mat: MatId;
+  color: number;
+  lagged?: boolean;
+}
+const FINISHES: readonly Finish[] = [
+  { mat: Mat.galvanised, color: 0x92979a, lagged: true },
+  { mat: Mat.metal, color: 0x5f6f69 },
+  { mat: Mat.metal, color: 0x7a4436 },
+  { mat: Mat.metal, color: 0x8b8775 },
+  { mat: Mat.metal, color: 0x46525c },
+];
+
+function vesselOf(c: RoomCtx): Vessel {
+  const { town, cell, level } = c;
+  let [from, to] = [level, level];
+  while (isTank(town, cell, from - 1)) from--;
+  while (isTank(town, cell, to + 1)) to++;
+  let reach = 99;
   for (let k = 0; k < 4; k++) {
     const j = (k + 1) % 4;
-    const dx = c.foot[j * 2]! - c.foot[k * 2]!;
-    const dz = c.foot[j * 2 + 1]! - c.foot[k * 2 + 1]!;
-    r = Math.min(r, Math.abs((c.foot[k * 2]! - c.cx) * dz - (c.foot[k * 2 + 1]! - c.cz) * dx) / (Math.hypot(dx, dz) || 1));
+    const [dx, dz] = [c.foot[j * 2]! - c.foot[k * 2]!, c.foot[j * 2 + 1]! - c.foot[k * 2 + 1]!];
+    reach = Math.min(reach, Math.abs((c.foot[k * 2]! - c.cx) * dz - (c.foot[k * 2 + 1]! - c.cz) * dx) / (Math.hypot(dx, dz) || 1));
   }
-  return r;
+  const n = to - from + 1;
+  // What somebody builds on top needs the frame.
+  const lying = n === 1 && !c.isReserved(cell, to);
+  return { lying, from, n, high: n * FLOOR_H, r: lying ? Math.min(1.12, reach * 0.42) : Math.min(1.9, reach - 1.05, reach * (0.5 + 0.12 * c.crnd(79))), reach, finish: FINISHES[Math.floor(c.crnd(80) * FINISHES.length)]! };
 }
 
-/**
- * What stands in the frame, zone by zone. tower: one column. pair: two slim ones. drums: one lying on every floor. house: sheeted
- * rooms for the men on shift. stairs: a way up between the lines.
- */
-const VESSELS = ['tower', 'pair', 'drums', 'house', 'stairs'] as const;
-type Vessel = (typeof VESSELS)[number];
-
-function vesselAt({ town, cell }: RoomCtx, level: number): Vessel {
-  const b = buildingOf(town, cell, level);
-  const { kind, index } = zoneOf(b, level);
-  return b.to - b.from < 5 || kind === 'top' ? 'tower' : VESSELS[(Math.floor(b.rnd(371) * 5) + index * 2) % 5]!;
-}
-
-/** What stiffens a side of the frame, floor by floor: rods, one or two, knees, sheets against the wind, nothing where a door leads out. */
-const TIES = ['cross', 'panel', 'knees', 'rise', 'louvre', 'panel', 'bare'] as const;
+/** What stiffens a side of the frame, floor by floor: rods, one or two, knees, sheets against the wind. */
+const TIES = ['cross', 'knees', 'rise', 'louvre', 'knees', 'panel', 'bare'] as const;
 
 export function frame(c: WallCtx): readonly Part[] {
   const e = c.wall.edge;
-  if (!isColumn(c)) return [{ what: 'shell', i: 0, x0: 0, x1: c.w, y0: 0, y1: c.h }];
-  if (vesselAt(c, c.level) === 'house') {
-    const wide = c.door ? 0.95 : Math.min(c.w - 1, 0.7 + 1.3 * c.frnd(e, 960 + c.level));
-    const x = 0.4 + (c.w - 0.8 - wide) * c.frnd(e, 980 + c.level);
-    const [y0, y1] = c.door ? [0.04, 2.1] : [0.9 + 0.5 * c.frnd(e, 1000 + c.level), 2.1 + 0.5 * c.frnd(e, 1020 + c.level)];
-    return [{ what: c.door ? 'door' : 'pane', i: 0, x0: x, x1: x + wide, y0, y1 }];
-  }
-  const what = c.door ? 'bare' : TIES[(Math.floor(c.frnd(e, 86) * 7) + c.level * 3 + Math.floor(c.level / 7) * 2) % 7]!;
+  if (vesselOf(c).lying) return [{ what: 'bund', i: 0, x0: 0, x1: c.w, y0: 0, y1: BUND }];
+  const what = TIES[(Math.floor(c.frnd(e, 86) * 7) + c.level * 3 + Math.floor(c.level / 7) * 2) % 7]!;
   const share = what === 'panel' || what === 'louvre' ? 0.45 + 0.55 * c.frnd(e, 860 + c.level) : 1;
   const a = 0.3 + (c.w - 0.6) * (1 - share) * c.frnd(e, 880 + c.level);
-  return [{ what, i: 0, x0: a, x1: a + (c.w - 0.6) * share, y0: 0.08, y1: what === 'panel' ? 1.3 + 1.6 * c.frnd(e, 900 + c.level) : c.h - 0.34 }];
-}
-
-/** Sheeted side of the men's rooms, one window or door in it. */
-function room(w: MeshWriter, c: WallCtx, k: Look, o: Part): void {
-  const { x0, y0, x1, y1 } = o;
-  const [z, seed] = [-0.16, c.frnd(c.wall.edge, 1040 + c.level)];
-  sheet(w, { ...k, skin: c.rnd(870) < 0.5 ? Mat.corrugated : Mat.boxProfile });
-  pierced(w, { x0: 0.12, y0: 0.02, x1: c.w - 0.12, y1: c.h - 0.3 }, [o], z);
-  if (o.what === 'door') dark(w).rect(x0, y0, x1, y1, z - 0.05);
-  else w.surface(Mat.window, 0x5a5c58, { seed, glow: seed > 0.55 ? 0.45 : 0, wear: 0.8 }).rect(x0, y0, x1, y1, z - 0.05, [0, 0, 1, 1]);
-  steel(w.stream('detail'), k);
-  w.box(x0 - 0.05, y1, z, x1 + 0.05, y1 + 0.05, z + 0.12, 'k').box(x0 - 0.05, y0, z - 0.05, x0, y1, z + 0.03, 'k').box(x1, y0, z - 0.05, x1 + 0.05, y1, z + 0.03, 'k');
-  if (o.what === 'pane') w.box((x0 + x1) / 2 - 0.02, y0, z - 0.05, (x0 + x1) / 2 + 0.02, y1, z - 0.02, 'ktb').box(x0 - 0.05, y0 - 0.04, z, x1 + 0.05, y0, z + 0.06, 'k');
-  w.stream('core');
+  return [{ what, i: 0, x0: a, x1: a + (c.w - 0.6) * share, y0: 0.08, y1: what === 'panel' ? 1.1 + 0.8 * c.frnd(e, 900 + c.level) : c.h - 0.34 }];
 }
 
 function tie(w: MeshWriter, c: WallCtx, k: Look, { what, x0, x1, y0, y1 }: Part): void {
@@ -96,31 +96,33 @@ function tie(w: MeshWriter, c: WallCtx, k: Look, { what, x0, x1, y0, y1 }: Part)
   w.stream('core');
 }
 
-/** One storey of a lone vessel. The first wall draws what stands inside. */
+/** One storey of a vessel's frame. The first wall of the lowest one draws the vessel, all of it. */
 export function tankWall(w: MeshWriter, c: WallCtx): void {
-  const { town, cell, level, h } = c;
+  const { level, h } = c;
   const e = c.wall.edge;
-  const k = lookAt(town, cell, level);
-  const based = isTank(town, cell, level - 1);
-  if (c.door) w.anchor('door', c.w / 2, 0, -0.2, 0.7);
-  if (e === 0) {
+  const k = lookAt(c.town, c.cell, level);
+  const v = vesselOf(c);
+  const foot = level === v.from;
+  if (e === 0 && foot) {
+    w.surface(Mat.concrete, 0x5e5c57, { wear: 1 }).slab(c.foot, c.wall.y0 + 0.02);
     w.push().frame(c.cx, c.wall.y0, c.cz);
-    const local = c.foot.map((v, i) => v - (i % 2 ? c.cz : c.cx));
-    if (!based) w.surface(Mat.concrete, 0x6c6a64, { wear: 0.9 }).slab(c.foot, c.wall.y0 + 0.02);
-    if (!isTank(town, cell, level + 1) && town.has(cell, level + 1)) dark(w).slab(c.foot, c.wall.y0 + h - 0.01, false);
-    if (isColumn(c)) columnCore(w, c, k, local, based);
-    else storage(w, c, k, based);
+    for (let i = 0; i < 3; i++) {
+      const [x, z] = [(c.crnd(140 + i) - 0.5) * v.reach * 1.5, (c.crnd(143 + i) - 0.5) * v.reach * 1.5];
+      w.groundDecal('oil', x - 0.7, z - 0.7, x + 0.7, z + 0.7, 0.022, { seed: c.crnd(146 + i) });
+    }
+    if (v.lying) drawLying(w, c, k, v);
+    else drawUpright(w, c, k, v);
     w.pop();
   }
-  if (!isColumn(c)) {
-    if (level === 1 && e % 2 === 0) flood(w, c.w * 0.5, h - 0.5, -0.3, 900, SODIUM, 0.5);
+  if (v.lying) {
+    bund(w, c);
     return;
   }
+  if (e === 0) stage(w, c, k, v);
   steel(w, k);
   w.box(0.05, h - 0.3, -0.34, c.w - 0.05, h, -0.08, 'lr');
-  const house = vesselAt(c, level) === 'house';
-  for (const o of frame(c)) (house ? room : tie)(w, c, k, o);
-  if (based && !house) {
+  for (const o of frame(c)) tie(w, c, k, o);
+  if (!foot) {
     w.stream('detail');
     railing(w);
     const z = -0.12;
@@ -130,240 +132,323 @@ export function tankWall(w: MeshWriter, c: WallCtx): void {
     for (let i = 1; i < n; i++) w.box((c.w * i) / n - 0.018, 0, z - 0.018, (c.w * i) / n + 0.018, 1.08, z + 0.018, 'tb');
     w.stream('core');
   }
-  if (level === 1 && c.frnd(e, 88) < 0.5) flood(w, c.w * 0.4, h - 0.45, -0.1, 900, SODIUM, 0.4);
-  else if (c.frnd(e, 88) < 0.55) bulkhead(w, 0.5, 2.2, -0.08, c.frnd(e, 88) < 0.35 ? 60 : 0, c.frnd(e, 89) < 0.3 ? MERCURY : SODIUM);
-  if (level === 1 && e === 1 && !house) {
-    w.push().translate(c.w * 0.6, 0, -0.8);
-    pump(w, k, 0, 0, c.crnd(89));
-    w.pop();
+  if (c.frnd(e, 88) < 0.55) bulkhead(w, 0.5, 2.2, -0.08, c.frnd(e, 88) < 0.35 ? 60 : 0, c.frnd(e, 89) < 0.3 ? MERCURY : SODIUM);
+}
+
+/** Posts of one storey, and the grated floor over it with its opening round the vessel. World axes about the centre. */
+function stage(w: MeshWriter, c: WallCtx, k: Look, v: Vessel): void {
+  const { h } = c;
+  const posts = shrunk(c.foot, 0.21);
+  w.push().frame(c.cx, c.wall.y0, c.cz);
+  steel(w, k);
+  for (let i = 0; i < 4; i++) column(w, posts[i * 2]! - c.cx, posts[i * 2 + 1]! - c.cz, 0, h);
+  w.pop();
+  if (c.above > 0) deck(w, c, v, c.wall.y0 + h);
+}
+
+function deck(w: MeshWriter, c: RoomCtx, v: Vessel, y: number): void {
+  const edge = shrunk(c.foot, 0.3);
+  const t = (v.r + 0.24) / v.reach;
+  const inner = c.foot.map((q, i) => (i % 2 ? c.cz + (q - c.cz) * t : c.cx + (q - c.cx) * t));
+  grating(w);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    const ring = [edge[i * 2]!, edge[i * 2 + 1]!, edge[j * 2]!, edge[j * 2 + 1]!, inner[j * 2]!, inner[j * 2 + 1]!, inner[i * 2]!, inner[i * 2 + 1]!];
+    w.slab(ring, y).slab(ring, y - 0.05, false);
   }
 }
 
-/** Radius of a process column: it steps in once on its way up. */
-const shellRadius = (c: RoomCtx, level: number): number => {
-  const r = Math.min(1.25, tankRadius(c) * 0.5);
-  return level > 2 + Math.floor(c.crnd(81) * 3) ? r * 0.78 : r;
+/** Mark that follows the round of a shell of radius r about the y axis, `wide` metres across. */
+function mark(w: MeshWriter, kind: DecalKind, r: number, a: number, wide: number, y0: number, y1: number, seed: number, opacity = 1): void {
+  const n = Math.max(2, Math.ceil((wide / r) * 4));
+  const P = (i: number, y: number) => [Math.sin(a + (wide / r) * (i / n - 0.5)) * r, y, Math.cos(a + (wide / r) * (i / n - 0.5)) * r] as const;
+  w.marked(kind, { seed, opacity }, () => {
+    for (let i = 0; i < n; i++) w.quad(P(i, y0), P(i + 1, y0), P(i + 1, y1), P(i, y1), [i / n, 0, (i + 1) / n, 1]);
+  });
+}
+
+const toned = (color: number, t: number): number => [16, 8, 0].reduce((out, s) => out | (Math.min(255, Math.round(((color >> s) & 255) * t)) << s), 0);
+
+/** Shell about the y axis from y0 to y1, plate upon plate: no two weathered alike, a weld or a band over every joint. */
+function shell(w: MeshWriter, { mat, color, lagged }: Finish, r: number, y0: number, y1: number, rnd: (n: number) => number): void {
+  const seg = 28;
+  const n = Math.max(2, Math.round((y1 - y0) / (lagged ? 0.95 : 1.4)));
+  const Y = (i: number) => y0 + ((y1 - y0) * i) / n;
+  for (let i = 0; i < n; i++) arc(w.surface(mat, toned(color, 0.88 + 0.22 * rnd(i)), { wear: 0.7 + 0.3 * rnd(20 + i), seed: rnd(40 + i) }), FULL, 0, [[Y(i), r], [Y(i + 1), r]], seg);
+  w.stream('detail');
+  if (lagged) zinc(w, 0.7);
+  else w.surface(mat, toned(color, 0.7), { wear: 1 });
+  const [half, out] = lagged ? [0.03, 0.012] : [0.014, 0.014];
+  for (let i = 0; i <= n; i++) arc(w, FULL, 0, [[Y(i) - half, r], [Y(i) - half * 0.6, r + out], [Y(i) + half * 0.6, r + out], [Y(i) + half, r]], seg);
+  for (let i = 0; i < n; i++) {
+    // Upright joints, staggered from course to course.
+    w.push().rotate('y', rnd(60) * FULL + (i % 2) * 1.1);
+    for (let j = 0; j < 2; j++) w.rotate('y', Math.PI * j).box(-half, Y(i), r - 0.02, half, Y(i + 1), r + out, 'tbk');
+    w.pop();
+  }
+  w.stream('core');
+}
+
+/** Dished end of a vessel, from where its shell ends. */
+const dish = (r: number, y: number, up: 1 | -1): (readonly [number, number])[] => {
+  const all = Array.from({ length: 7 }, (_, i) => [y + up * r * 0.46 * Math.sin((i / 6) * (Math.PI / 2)), r * Math.cos((i / 6) * (Math.PI / 2))] as const);
+  return up > 0 ? all : all.reverse();
 };
 
-/** Frame posts, floor, what stands on it and the lines beside it. World axes about the centre. */
-function columnCore(w: MeshWriter, c: WallCtx, k: Look, foot: ArrayLike<number>, based: boolean): void {
-  const { h, level } = c;
-  const posts = shrunk(foot, 0.21);
-  steel(w, k);
-  for (let i = 0; i < 4; i++) column(w, posts[i * 2]!, posts[i * 2 + 1]!, 0, h);
-  if (c.above > 0) {
-    const inner = shrunk(c.foot, 0.3);
-    grating(w).slab(inner, c.wall.y0 + h);
-    w.slab(inner, c.wall.y0 + h - 0.05, false);
-  }
-  const kind = vesselAt(c, level);
-  if (kind === 'house') return;
-  const turn = c.crnd(82) * 6.283;
-  const [x, z] = [Math.cos(turn) * 0.35, Math.sin(turn) * 0.35];
-  lines(w, c, x, z, turn + Math.PI, kind === 'tower' ? shellRadius(c, level) : 0);
-  const [foot0, head] = [!based || vesselAt(c, level - 1) !== kind, isTank(c.town, c.cell, level + 1) && vesselAt(c, level + 1) !== kind];
-  if (kind === 'drums') {
-    w.push().rotate('y', turn + (level % 2) * (Math.PI / 2));
-    drum(w, k, 0, 1.05 + 0.3 * c.rnd(84), 0, 0.42 + 0.16 * c.rnd(85), Math.min(1.7, tankRadius(c) - 0.5), c.crnd(83));
-    w.pop();
-    return;
-  }
-  if (kind === 'stairs') {
-    flights(w, k, h, Math.min(1.3, tankRadius(c) - 0.45), turn + level * Math.PI);
-    return;
-  }
-  if (kind === 'pair') {
-    const q = Math.min(0.62, tankRadius(c) * 0.3);
-    for (const s of [-1, 1]) {
-      w.push().translate(Math.cos(turn) * s * q * 1.3, 0, Math.sin(turn) * s * q * 1.3);
-      shell(w, k, q, h, foot0, head, c.crnd(83 + s), 12);
-      if (!foot0) hoop(steel(w, k), q, h * (0.25 + 0.5 * c.rnd(86 + s)));
-      w.pop();
-    }
-    return;
-  }
-  const r = shellRadius(c, level);
-  const at = based ? shellRadius(c, level - 1) : r;
-  w.push().translate(x, 0, z);
-  if (foot0 || head || at === r) shell(w, k, r, h, foot0 && based, head, c.crnd(83), 18);
-  else arc(pipe(w, c.crnd(83)), Math.PI * 2, 0, [[0, at], [0.5, r], [h, r]], 18);
-  if (!based) {
-    w.surface(Mat.concrete, 0x6a6862, { wear: 0.9 });
-    arc(w, Math.PI * 2, 0, [[0, r + 0.18], [0.5, r + 0.18], [0.5, r]], 18);
-  }
-  // Weld bands, manhole, nameplate.
-  zinc(w);
-  for (const y of [h * 0.3, h * 0.72]) arc(w, Math.PI * 2, 0, [[y, r + 0.004], [y, r + 0.03], [y + 0.07, r + 0.03], [y + 0.07, r + 0.004]], 18);
-  w.push().rotate('y', c.rnd(82) * 6.283).translate(0, 1.2, r - 0.03).rotate('x', Math.PI / 2);
-  steel(w, k).cylinder(0, 0, 0, 0.16, 0.28, 0.28, 14, 'none').cylinder(0, 0.16, 0, 0.22, 0.35, 0.35, 14, 'both');
-  w.pop();
-  w.pop();
-}
-
-/** Ring of steel round a vessel at height y. */
-const hoop = (w: MeshWriter, r: number, y: number): void => arc(w, Math.PI * 2, 0, [[y, r + 0.004], [y, r + 0.05], [y + 0.07, r + 0.05], [y + 0.07, r + 0.004]], 12);
-
-/** One storey of an upright vessel. foot: it stands on a skirt here. head: it ends here in a dome, its line goes on. */
-function shell(w: MeshWriter, k: Look, r: number, h: number, foot: boolean, head: boolean, seed: number, seg: number): void {
-  const full = Math.PI * 2;
-  if (foot) steel(w, k).cylinder(0, 0.02, 0, 0.5, r * 0.86, r * 0.86, seg, 'none');
-  pipe(w, seed);
-  const top = h - 0.75;
-  arc(w, full, 0, [...(foot ? [[0.42, r * 0.6], [0.56, r]] as const : [[0, r]] as const), ...(head ? [[top - r * 0.45, r], [top - r * 0.14, r * 0.7], [top, 0]] as const : [[h, r]] as const)], seg);
-  if (head) w.cylinder(0, top - 0.05, 0, h, 0.09, 0.09, 8, 'none');
-}
-
-/** Two flights of grating with a landing between them, `reach` to either side. */
-function flights(w: MeshWriter, k: Look, h: number, reach: number, turn: number): void {
-  w.push().rotate('y', turn);
-  const m = h / 2;
-  steel(w, k);
-  for (const [z, a, b, y] of [[0.42, -reach, reach, 0], [-0.42, reach, -reach, m]] as const) {
-    for (const s of [-0.36, 0.36]) {
-      const [l, q] = [a < b ? 0 : m, a < b ? m : 0];
-      w.quad([-reach, y + l - 0.1, z + s], [reach, y + q - 0.1, z + s], [reach, y + q + 0.12, z + s], [-reach, y + l + 0.12, z + s]);
-      w.quad([reach, y + q - 0.1, z + s], [-reach, y + l - 0.1, z + s], [-reach, y + l + 0.12, z + s], [reach, y + q + 0.12, z + s]);
-    }
-  }
-  const n = 9;
-  grating(w);
-  for (const [z, d, y] of [[0.42, 1, 0], [-0.42, -1, m]] as const)
-    for (let i = 0; i < n; i++) {
-      const [x, s] = [d * (-reach + (2 * reach * (i + 0.5)) / n), reach / n];
-      w.box(x - s, y + (m * (i + 0.5)) / n - 0.02, z - 0.35, x + s, y + (m * (i + 0.5)) / n + 0.01, z + 0.35, 'lr');
-    }
-  railing(w.stream('detail'));
-  for (const [z, d, y] of [[0.78, 1, 0], [-0.78, -1, m]] as const) w.tube([[-d * reach, y + 1, z], [d * reach, y + m + 1, z]], 0.022, 4);
+/** Branch pointing out of a shell at the frame's height 0, towards z: a flange, and what is bolted to it. */
+function branch(w: MeshWriter, k: Look, r: number, size: number, blind: boolean): void {
+  w.push().rotate('x', Math.PI / 2);
+  steel(w, k).cylinder(0, r - 0.06, 0, r + 0.2, size, size, 12, 'none');
+  w.stream('detail').cylinder(0, r + 0.16, 0, r + 0.2, size + 0.06, size + 0.06, 14, 'both').cylinder(0, r + 0.21, 0, r + 0.25, size + 0.06, size + 0.06, 14, 'both');
+  if (blind) for (let i = 0; i < 8; i++) w.cylinder(Math.cos(i * 0.785) * (size + 0.03), r + 0.25, Math.sin(i * 0.785) * (size + 0.03), r + 0.275, 0.014, 0.014, 5, 'top');
   w.stream('core').pop();
 }
 
-/** Lines that climb the whole tower beside its vessels. */
-function lines(w: MeshWriter, c: WallCtx, x: number, z: number, side: number, r: number): void {
-  const { h, level } = c;
-  const s = shellRadius(c, level) + 0.75;
-  for (let i = 0; i < 3; i++) {
-    const a = side + (i - 1) * 0.55;
-    const pr = [0.15, 0.09, 0.06][i]!;
-    pipe(w, c.crnd(84 + i)).cylinder(x + Math.cos(a) * s, 0, z + Math.sin(a) * s, h, pr, pr, 8, 'none');
-    if ((level + i) % 3 === 0) w.cylinder(x + Math.cos(a) * s, 1.4, z + Math.sin(a) * s, 1.5, pr + 0.05, pr + 0.05, 9, 'both');
-  }
-  if (level % 3 === 1 && r) {
-    pipe(w, c.crnd(87)).tube([[x + Math.cos(side) * s, 2.3, z + Math.sin(side) * s], [x + Math.cos(side) * r * 0.9, 2.3, z + Math.sin(side) * r * 0.9]], 0.1, 8);
-  }
+/** Bolted cover a person fits through, on its hinge. */
+function manhole(w: MeshWriter, k: Look, r: number): void {
+  branch(w, k, r, 0.27, true);
+  w.stream('detail');
+  steel(w, k).box(-0.42, -0.36, r + 0.1, -0.36, 0.36, r + 0.16, '').box(-0.42, -0.03, r + 0.16, 0.06, 0.03, r + 0.3, 'k');
+  w.surface(Mat.darkMetal, 0x2a2826, { wear: 0.7 }).tube([[-0.1, -0.05, r + 0.27], [-0.1, -0.05, r + 0.33], [0.1, -0.05, r + 0.33], [0.1, -0.05, r + 0.27]], 0.012, 4);
+  w.stream('core');
 }
 
-/** Welded storage tank with a stair winding up. */
-function storage(w: MeshWriter, c: WallCtx, k: Look, based: boolean): void {
-  const { h } = c;
-  const r = tankRadius(c) - 0.72;
-  const seg = 26;
-  const full = Math.PI * 2;
-  w.surface(Mat.chippedPaint, storageColor(c), { wear: 0.75 });
-  arc(w, full, 0, [[0, r], [h, r]], seg);
-  if (!based) {
-    w.surface(Mat.concrete, 0x6c6a64, { wear: 0.9 });
-    arc(w, full, 0, [[0, r + 0.2], [0.3, r + 0.2], [0.34, r]], seg);
-  }
-  // Courses of plate.
+/** Sight glass between two cocks; the light behind it shows how full the vessel is. */
+function gauge(w: MeshWriter, r: number, y0: number, y1: number, full: number): void {
   w.stream('detail');
-  for (const y of [h * 0.02, h * 0.35, h * 0.68]) arc(w, full, 0, [[y, r], [y + 0.012, r + 0.012], [y + 0.024, r]], seg);
+  zinc(w, 0.6);
+  for (const y of [y0, y1]) w.box(-0.02, y - 0.02, r - 0.03, 0.02, y + 0.02, r + 0.16, 'k').box(-0.035, y - 0.05, r + 0.09, 0.035, y + 0.05, r + 0.17, '');
+  dark(w).box(-0.05, y0 + 0.05, r + 0.07, 0.05, y1 - 0.05, r + 0.11, '');
+  const top = y0 + 0.08 + (y1 - y0 - 0.16) * full;
+  lit(w, 0x9fe8b0, 0.4).rect(-0.016, y0 + 0.08, 0.016, top, r + 0.115);
+  w.surface(Mat.glass, 0x1a2220, { glow: 0 }).rect(-0.016, top, 0.016, y1 - 0.08, r + 0.115);
   w.stream('core');
+}
+
+/** The hall a vessel serves: the tallest one next door. Which way it lies, how far its wall is, and how far down its roof. */
+function served(c: WallCtx, from: number): { x: number; z: number; far: number; drop: number } {
+  const { town, cell } = c;
+  const near = [0, 1, 2, 3].map((k) => town.neighbor(cell, k));
+  const top = (n: number) => (isFoundry(town, n, town.top(n)) ? town.top(n) : 0);
+  const k = near.reduce((best, n, i) => (top(n) > top(near[best]!) ? i : best), 0);
+  const { x, z } = edgeNormal(town.grid, cell, k);
+  return { x, z, far: (c.foot[k * 2]! - c.cx) * x + (c.foot[k * 2 + 1]! - c.cz) * z, drop: (from - 1 - top(near[k]!)) * FLOOR_H };
+}
+
+/** Main from a vessel's outlet to the roof of the hall it serves: along z from z0 through a gate valve, over the edge at `far`, down through a collar. */
+function main(w: MeshWriter, k: Look, y: number, z0: number, far: number, drop: number, seed: number): void {
+  const [r, end] = [0.11, far + 0.75];
+  pipe(w, seed).tube([[0, y, z0], [0, y, end - 0.2], [0, y - 0.06, end - 0.06], [0, y - 0.2, end], [0, -drop - 0.1, end]], r, 10);
+  zinc(w, 0.9).cylinder(0, -drop, end, -drop + 0.22, r + 0.12, r + 0.05, 12, 'none');
   steel(w, k);
-  arc(w, full, 0, [[h - 0.1, r], [h - 0.1, r + 0.1], [h, r + 0.1], [h, r]], seg);
-  stair(w, r + 0.02, h, c.crnd(81) * full);
-  for (let i = 0; i < 5; i++) {
-    const a = c.rnd(90 + i) * full;
-    w.push().rotate('y', Math.PI / 2 - a);
-    w.decal(i < 3 ? 'leak' : 'rust', -0.45, h * 0.15, 0.45, h - 0.12, r + 0.004, { seed: c.rnd(95 + i) });
+  const mid = Math.max(z0 + 0.35, far - 0.95);
+  w.box(-0.05, 0, mid + 0.55, 0.05, y - r, mid + 0.65, 'b').box(-0.2, y - r - 0.05, mid + 0.52, 0.2, y - r, mid + 0.68, '');
+  // Valve: body, bonnet, spindle and hand wheel.
+  w.surface(Mat.metal, 0x39495a, { wear: 0.8 }).box(-0.16, y - 0.16, mid - 0.13, 0.16, y + 0.2, mid + 0.13, '');
+  w.stream('detail');
+  w.box(-0.07, y + 0.2, mid - 0.07, 0.07, y + 0.42, mid + 0.07, 'b');
+  w.push().translate(0, 0, mid).rotate('y', Math.PI / 2);
+  steel(w, k);
+  for (const s of [-0.17, 0.25]) flange(w, s, y, 0, r);
+  w.pop().push().translate(0, y + 0.52, mid).rotate('x', -Math.PI / 2);
+  wheel(w, 0, 0, 0, 0.17);
+  w.pop().stream('core');
+}
+
+/** Tall vessel, plate upon plate. World axes about the middle of the roof it stands on. */
+function drawUpright(w: MeshWriter, c: WallCtx, k: Look, v: Vessel): void {
+  const { r, high, finish } = v;
+  const { x, z, far, drop } = served(c, v.from);
+  const side = Math.atan2(x, z);
+  const rnd = (i: number) => c.crnd(150 + i);
+  // A silo narrows to its gate, a column stands on a skirt.
+  const cone = rnd(0) < 0.4;
+  const low = cone ? 2.5 : 1.15;
+  shell(w, finish, r, low, high - 0.1, rnd);
+  w.surface(Mat.concrete, 0x74726c, { wear: 0.9 });
+  if (cone) {
+    w.surface(finish.mat, toned(finish.color, 0.9), { wear: 0.95 });
+    arc(w, FULL, 0, [[1.25, 0.2], [low, r]], 24);
+    steel(w, k);
+    arc(w, FULL, 0, [[1.1, 0.2], [1.1, 0.3], [1.25, 0.3], [1.25, 0.2]], 14);
+    arc(w, FULL, 0, [[low - 0.09, r], [low - 0.09, r + 0.1], [low + 0.09, r + 0.1], [low + 0.09, r]], 28);
+    for (let i = 0; i < 4; i++) {
+      const a = side + Math.PI / 4 + i * (Math.PI / 2);
+      w.push().rotate('y', a);
+      column(w, 0, r - 0.02, 0, low, 0.09);
+      w.box(-0.22, 0, r - 0.24, 0.22, 0.03, r + 0.2, 'b').pop();
+    }
+  } else {
+    arc(w, FULL, 0, [[0, r + 0.26], [0.24, r + 0.26], [0.28, r + 0.22], [0.28, r - 0.1]], 24);
+    steel(w, k);
+    arc(w, FULL, 0, [[0.28, r + 0.14], [0.32, r + 0.14], [0.32, r - 0.02], [low, r - 0.02]], 28);
+    w.stream('detail');
+    for (let i = 0; i < 16; i++) w.cylinder(Math.cos((i / 16) * FULL) * (r + 0.07), 0.32, Math.sin((i / 16) * FULL) * (r + 0.07), 0.4, 0.022, 0.022, 6, 'top');
+    w.stream('core');
+    w.push().rotate('y', side + 2.2);
+    dark(w).box(-0.26, 0.4, r - 0.05, 0.26, 1.02, r + 0.004, 'k');
     w.pop();
   }
-}
-
-const storageColor = (c: RoomCtx): number => [0x9c9a90, 0x8c8f8c, 0x7f8a88, 0xa09480][Math.floor(c.crnd(80) * 4)]!;
-
-/** Helical stair with grated treads: most of a turn per storey. */
-function stair(w: MeshWriter, r: number, h: number, start: number): void {
-  const n = 18;
-  const turn = 0.8 * Math.PI * 2;
-  const [q0, q1] = [r + 0.02, r + 0.66];
-  const P = (i: number, q: number, y: number) => [Math.cos(start - (turn * i) / n) * q, y, Math.sin(start - (turn * i) / n) * q] as const;
-  w.stream('detail');
-  grating(w);
-  for (let i = 0; i < n; i++) {
-    const y = (h * (i + 1)) / n;
-    w.quad(P(i, q1, y), P(i + 1, q1, y), P(i + 1, q0, y), P(i, q0, y));
-    w.quad(P(i + 1, q1, y - 0.04), P(i, q1, y - 0.04), P(i, q0, y - 0.04), P(i + 1, q0, y - 0.04));
-  }
-  railing(w);
-  const line = (q: number, dy: number, pr: number) => w.tube(Array.from({ length: n + 1 }, (_, i) => P(i, q, (h * i) / n + dy)), pr, 4);
-  line(q1, 1.05, 0.02);
-  line(q1, 0.58, 0.016);
-  line(q1, 0.02, 0.04);
-  for (let i = 0; i <= n; i += 3) {
-    const [x, y, z] = P(i, q1, (h * i) / n);
-    w.box(x - 0.018, y, z - 0.018, x + 0.018, y + 1.05, z + 0.018, 'tb');
-  }
-  w.stream('core');
-}
-
-/** Head of a lone vessel. Frame: world axes at the middle of the roof. */
-export function tankTop(w: MeshWriter, c: RoofCtx): void {
-  const full = Math.PI * 2;
-  if (!isColumn(c)) {
-    const r = tankRadius(c) - 0.72;
-    w.surface(Mat.chippedPaint, storageColor(c), { wear: 0.85 });
-    arc(w, full, 0, [[0, r + 0.1], [0.42, r * 0.25], [0.5, 0]], 26);
-    if (c.reserved) return;
+  w.push().rotate('y', side);
+  main(w, k, cone ? 1 : 0.72, cone ? 0.1 : r - 0.1, far, drop, rnd(1));
+  w.pop();
+  // Way up on the far side, caged above the first landing.
+  w.push().rotate('y', side + Math.PI * (0.8 + 0.4 * rnd(2))).translate(0, 0, r);
+  ladder(w, 0, 0, 2.3, 0.24, false);
+  ladder(w, 0, 2.3, high + 1.05, 0.24, true);
+  w.pop();
+  w.push().rotate('y', side + 0.95).translate(0, low + 0.75, 0);
+  manhole(w, k, r);
+  w.pop();
+  w.push().rotate('y', side - 0.6);
+  gauge(w, r, low + 0.35, low + 2, 0.2 + 0.7 * rnd(3));
+  w.rotate('y', -0.4);
+  plate(w, 0, low + 1.3, r + 0.012, 0.34, rnd(4));
+  w.pop();
+  w.push().rotate('y', side - 1.35);
+  pump(w, k, 0, r + 0.72, rnd(5));
+  w.pop();
+  for (let i = 0; i < 3; i++) {
+    const a = side - 2 - i * 0.2;
+    const [size, top] = [[0.1, 0.06, 0.045][i]!, high - 0.7 - i * 1.1];
+    const [px, pz] = [Math.sin(a) * (r + 0.28), Math.cos(a) * (r + 0.28)];
+    pipe(w, rnd(6 + i)).tube([[px, 0, pz], [px, top - 0.12, pz], [px * 0.97, top - 0.03, pz * 0.97], [Math.sin(a) * r, top, Math.cos(a) * r]], size, 9);
     w.stream('detail');
-    railing(w);
-    const n = 16;
-    const ring = (y: number) => w.tube(Array.from({ length: n + 1 }, (_, i) => [Math.cos((i / n) * full) * (r + 0.04), y, Math.sin((i / n) * full) * (r + 0.04)] as const), 0.02, 4);
-    ring(0.58);
-    ring(1.08);
-    for (let i = 0; i < n; i += 2) {
-      const [x, z] = [Math.cos((i / n) * full) * (r + 0.04), Math.sin((i / n) * full) * (r + 0.04)];
-      w.box(x - 0.018, 0, z - 0.018, x + 0.018, 1.08, z + 0.018, 'tb');
-    }
-    zinc(w).cylinder(0, 0.4, 0, 1.1, 0.11, 0.11, 9, 'none').cylinder(0, 1.14, 0, 1.3, 0.22, 0.06, 10, 'both').cylinder(r * 0.5, 0.2, 0, 0.42, 0.3, 0.3, 12, 'top');
+    for (let y = 1.2 + i * 0.3; y < top - 0.5; y += 2.6) w.cylinder(px, y, pz, y + 0.05, size + 0.04, size + 0.04, 9, 'both');
     w.stream('core');
+  }
+  for (let i = 0; i < 7; i++) {
+    const top = i < 3 ? high - 0.12 : low + (high - low) * (0.35 + 0.6 * rnd(20 + i));
+    const long = Math.min(top - low, 1.2 + 2.4 * rnd(30 + i));
+    mark(w, i % 2 ? 'rust' : 'leak', r + 0.003, rnd(40 + i) * FULL, i % 2 ? 0.25 + 0.3 * rnd(50 + i) : 0.5 + 0.8 * rnd(50 + i), top - long, top, rnd(60 + i), 0.9);
+  }
+}
+
+/** Height of the wall that would hold what leaks from a vessel lying down. */
+const BUND = 0.55;
+
+function bund(w: MeshWriter, c: WallCtx): void {
+  const l = c.w;
+  w.surface(Mat.stainedConcrete, 0x7c7a72, { wear: 0.9 }).box(0, 0, -0.2, l, BUND, 0, 'lrkb');
+  w.quad([l, 0, -0.2], [0, 0, -0.2], [0, BUND, -0.2], [l, BUND, -0.2]);
+  zinc(w, 0.9).box(-0.04, BUND, -0.24, l + 0.04, BUND + 0.03, 0.04, 'k');
+  w.quad([l, BUND, -0.24], [0, BUND, -0.24], [0, BUND + 0.03, -0.24], [l, BUND + 0.03, -0.24]);
+  if (c.frnd(c.wall.edge, 88) < 0.6) w.decal('leak', l * 0.3, 0, l * 0.3 + 0.8, BUND, 0.003, { seed: c.frnd(c.wall.edge, 89) });
+}
+
+/** Drum on two saddles with a walkway to its manhole. World axes about the middle of the roof. */
+function drawLying(w: MeshWriter, c: WallCtx, k: Look, v: Vessel): void {
+  const { r, reach, finish } = v;
+  const { x, z, far, drop } = served(c, v.from);
+  const side = Math.atan2(x, z);
+  const rnd = (i: number) => c.crnd(150 + i);
+  const half = Math.min(2.5, reach - 0.45);
+  const body = half - r * 0.46;
+  const y = 0.5 + r;
+  // The hall lies along z; the drum across, so that its outlet looks there.
+  w.push().rotate('y', side);
+  w.push().translate(0, y, 0).rotate('z', -Math.PI / 2);
+  shell(w, finish, r, -body, body, rnd);
+  w.surface(finish.mat, toned(finish.color, 0.95), { wear: 0.8 });
+  arc(w, FULL, 0, dish(r, body, 1), 28);
+  arc(w, FULL, 0, dish(r, -body, -1), 28);
+  for (let i = 0; i < 6; i++) {
+    // Streaks run down the round, and so across the shell's axis.
+    const [at, front, wide, n] = [-body + 2 * body * rnd(20 + i), i % 2 ? 1 : -1, 0.12 + 0.3 * rnd(30 + i), 5];
+    const P = (j: number, q: number) => {
+      const a = 0.45 + (1.5 * j) / n;
+      return [-Math.cos(a) * (r + 0.004), at + q * front, Math.sin(a) * front * (r + 0.004)] as const;
+    };
+    w.marked(i % 3 ? 'leak' : 'rust', { seed: rnd(40 + i), opacity: 0.9 }, () => {
+      for (let j = 0; j < n; j++) w.quad(P(j + 1, -wide), P(j + 1, wide), P(j, wide), P(j, -wide), [0, 1 - (j + 1) / n, 1, 1 - j / n]);
+    });
+  }
+  w.pop();
+  for (const s of [-1, 1]) {
+    const m = s * body * 0.62;
+    w.surface(Mat.concrete, 0x74726c, { wear: 0.9 }).box(m - 0.17, 0, -r * 0.92, m + 0.17, y - r * 0.55, r * 0.92, 'b');
+    steel(w, k);
+    w.push().translate(m, y, 0).rotate('z', -Math.PI / 2);
+    arc(w, FULL, 0, [[-0.06, r + 0.004], [-0.06, r + 0.022], [0.06, r + 0.022], [0.06, r + 0.004]], 28);
+    w.pop();
+  }
+  // Manhole and relief valve on the crown, a landing beside them.
+  const top = y + r;
+  w.push().translate(-body * 0.35, y, 0).rotate('x', -Math.PI / 2);
+  manhole(w, k, r);
+  w.pop();
+  steel(w, k).cylinder(body * 0.45, top - 0.05, 0, top + 0.5, 0.07, 0.07, 10, 'none').cylinder(body * 0.45, top + 0.24, 0, top + 0.28, 0.14, 0.14, 12, 'both');
+  zinc(w, 0.8).tube([[body * 0.45, top + 0.5, 0], [body * 0.45, top + 1.25, 0], [body * 0.45 + 0.08, top + 1.37, 0], [body * 0.45 + 0.26, top + 1.37, 0]], 0.05, 8);
+  const [a, b, d] = [-body * 0.95, body * 0.2, -r - 0.62];
+  grating(w).box(a, top - 0.14, d, b, top - 0.08, -r * 0.35, '');
+  steel(w, k);
+  for (const px of [a + 0.06, b - 0.06]) w.box(px - 0.05, 0, d + 0.02, px + 0.05, top - 0.14, d + 0.12, 'b');
+  w.stream('detail');
+  railing(w);
+  for (const q of [0.45, 0.95]) w.box(a, top - 0.08 + q - 0.018, d, b, top - 0.08 + q + 0.018, d + 0.036, '').box(a, top - 0.08 + q - 0.018, d, a + 0.036, top - 0.08 + q + 0.018, -r * 0.35, '');
+  for (const px of [a + 0.018, (a + b) / 2, b - 0.018]) w.box(px - 0.018, top - 0.08, d, px + 0.018, top + 0.87, d + 0.036, 'b');
+  w.stream('core');
+  w.push().translate(b + 0.02, 0, d + 0.34).rotate('y', Math.PI / 2);
+  ladder(w, 0, 0, top + 0.85, 0.1, false);
+  w.pop();
+  main(w, k, 0.42, r * 0.2, far, drop, rnd(1));
+  w.push().translate(body * 0.8, 0, 0);
+  gauge(w, r + 0.02, y - r * 0.55, y + r * 0.55, 0.2 + 0.7 * rnd(3));
+  w.pop();
+  plate(w, -body * 0.2, y + 0.05, r + 0.015, 0.42, rnd(4));
+  w.push().translate(-body * 0.62, 0, 0);
+  bulkhead(w, 0, y - r * 0.75, r * 0.92, 70, rnd(5) < 0.4 ? MERCURY : SODIUM);
+  w.pop().pop();
+}
+
+/** Top of a vessel. Frame: world axes at the middle of the roof. */
+export function tankTop(w: MeshWriter, c: RoofCtx): void {
+  const v = vesselOf(c);
+  if (v.lying) return;
+  if (c.reserved) {
+    grating(w).slab(c.foot, c.y + 0.02).slab(c.foot, c.y - 0.05, false);
     return;
   }
-  grating(w).slab(c.foot, c.y + 0.02);
-  dark(w).slab(c.foot, c.y - 0.3, false);
-  if (c.reserved) return;
+  deck(w, c, v, c.y + 0.02);
+  const k = lookAt(c.town, c.cell, c.level);
   for (let e = 0; e < 4; e++) {
     const l = edgeOut(w, c.foot, e, c.y);
     w.stream('detail');
     railing(w);
     for (const y of [0.55, 1.08]) w.box(0.1, y - 0.018, -0.14, l - 0.1, y + 0.018, -0.1, 'lr');
-    for (let i = 0; i <= 3; i++) w.box(0.12 + ((l - 0.24) * i) / 3 - 0.018, 0, -0.138, 0.12 + ((l - 0.24) * i) / 3 + 0.018, 1.08, -0.102, 'tb');
+    w.box(0.1, 0.02, -0.124, l - 0.1, 0.14, -0.116, 'lrb');
+    const n = Math.max(2, Math.round(l / 1.4));
+    for (let i = 0; i <= n; i++) w.box(0.12 + ((l - 0.24) * i) / n - 0.018, 0, -0.138, 0.12 + ((l - 0.24) * i) / n + 0.018, 1.08, -0.102, 'tb');
     w.stream('core');
+    if (e !== Math.floor(c.crnd(88) * 4)) continue;
+    steel(w, k).box(l * 0.15 - 0.03, 0, -0.16, l * 0.15 + 0.03, 1.5, -0.1, 'b');
+    flood(w, l * 0.15, 1.3, -0.1, 900, SODIUM, 0.4);
   }
   w.frame(c.cx, c.y, c.cz);
+  const { r, finish } = v;
+  w.surface(finish.mat, toned(finish.color, 0.95), { wear: 0.85 });
+  arc(w, FULL, 0, dish(r, -0.1, 1), 28);
+  steel(w, k);
+  arc(w, FULL, 0, [[-0.13, r], [-0.13, r + 0.05], [-0.07, r + 0.05], [-0.07, r]], 28);
   if (c.headroom < 7) return;
-  const turn = c.crnd(82) * full;
-  const r = shellRadius(c, c.level + 1);
-  const at = shellRadius(c, c.level);
-  const h = 2.2 + 2.6 * c.crnd(91);
-  const s = r + 0.75;
-  w.push().translate(Math.cos(turn) * 0.35, 0, Math.sin(turn) * 0.35);
-  pipe(w, c.crnd(83));
-  arc(w, full, 0, [[0, at], [0.4, r], [h, r], [h + r * 0.35, r * 0.75], [h + r * 0.5, r * 0.3], [h + r * 0.52, 0]], 18);
-  // Vapour line over the head and down the side.
-  const side = turn + Math.PI;
-  const [dx, dz] = [Math.cos(side), Math.sin(side)];
-  const y = h + r * 0.5 + 0.7;
-  pipe(w, c.crnd(84)).tube([[0, h + r * 0.4, 0], [0, y - 0.25, 0], [dx * 0.25, y, dz * 0.25], [dx * (s - 0.25), y, dz * (s - 0.25)], [dx * s, y - 0.25, dz * s], [dx * s, 0, dz * s]], 0.15, 9);
-  w.push().rotate('y', Math.PI / 2 - turn).translate(0, 0, r);
-  ladder(w, 0, 0, h + r * 0.2, 0.2, true);
-  w.pop();
-  lit(w, BEACON, 0.75).cylinder(dx * (s + 0.05), y + 0.16, dz * (s + 0.05), y + 0.36, 0.07, 0.055, 8, 'both');
-  w.light('point', dx * (s + 0.05), y + 0.5, dz * (s + 0.05), { color: BEACON, power: 26, w: 0.15, range: 9 });
-  w.push().rotate('y', Math.PI / 2 - turn + 0.8).translate(0, h * 0.8, r);
-  bulkhead(w, 0, 0, 0, 90, c.crnd(92) < 0.5 ? MERCURY : SODIUM);
-  w.pop();
-  if (c.crnd(93) < 0.35) w.anchor('steam', 0, y + 0.2, 0, 1, 0xd4d8d6);
-  w.pop();
+  const crown = r * 0.46 - 0.1;
+  const turn = c.crnd(82) * FULL;
+  w.cylinder(0, crown - 0.05, 0, crown + 0.22, 0.17, 0.17, 12, 'none').cylinder(0, crown + 0.18, 0, crown + 0.26, 0.25, 0.25, 14, 'both');
+  // Vapour line over the head and down through the grating.
+  const [dx, dz, s] = [Math.cos(turn), Math.sin(turn), r + 0.5];
+  const y = crown + 1.05;
+  pipe(w, c.crnd(84)).tube([[0, crown + 0.2, 0], [0, y - 0.3, 0], [dx * 0.09, y - 0.09, dz * 0.09], [dx * 0.3, y, dz * 0.3], [dx * (s - 0.3), y, dz * (s - 0.3)], [dx * (s - 0.09), y - 0.09, dz * (s - 0.09)], [dx * s, y - 0.3, dz * s], [dx * s, -1.2, dz * s]], 0.12, 10);
+  w.stream('detail');
+  for (const q of [0.35, -0.6]) w.cylinder(dx * s, q, dz * s, q + 0.07, 0.18, 0.18, 12, 'both');
+  w.stream('core');
+  w.push().rotate('y', turn);
+  zinc(w, 0.8).cylinder(0, crown * 0.6, r * 0.55, crown + 0.7, 0.06, 0.06, 9, 'none').cylinder(0, crown + 0.76, r * 0.55, crown + 0.92, 0.15, 0.03, 10, 'both').pop();
+  // Mast with a red lamp at a corner of the rail.
+  const [mx, mz] = [(c.foot[0]! - c.cx) * 0.9, (c.foot[1]! - c.cz) * 0.9];
+  steel(w, k).cylinder(mx, 0, mz, 2.3, 0.03, 0.025, 6, 'none');
+  lit(w, BEACON, 0.75).cylinder(mx, 2.3, mz, 2.5, 0.07, 0.055, 8, 'both');
+  w.light('point', mx, 2.6, mz, { color: BEACON, power: 26, w: 0.15, range: 9 });
+  if (c.crnd(93) < 0.35) w.anchor('steam', 0, crown + 1, 0, 1, 0xd4d8d6);
 }
 
 /** Flare stack at the frame's origin: a guyed pipe burning at its tip. */

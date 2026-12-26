@@ -169,9 +169,9 @@ const WHEEL: Landmark = { name: 'wheel', kinds: WHEELS.length };
 const VENT: Landmark = { name: 'vent', kinds: VENTS.length, apart: 60, slots: 4, always: true };
 
 /** Whether the opening holds a big wheel: one on a building, a storey above the street. */
-export function hasWheel({ c }: Bay, o: Part): boolean {
+export function hasWheel({ c, shop }: Bay, o: Part): boolean {
   const { town, cell, level, wall } = c;
-  return level === 2 && o.i === 0 && o.what !== 'door' && Math.min(o.x1 - o.x0, o.y1 - o.y0) > 0.85 && landmarkAt(town.grid, cell, WHEEL) >= 0 && [0, 1, 2, 3].find((e) => !town.has(town.neighbor(cell, e), level)) === wall.edge;
+  return !shop.low && level === 2 && o.i === 0 && o.what !== 'door' && Math.min(o.x1 - o.x0, o.y1 - o.y0) > 0.85 && landmarkAt(town.grid, cell, WHEEL) >= 0 && [0, 1, 2, 3].find((e) => !town.has(town.neighbor(cell, e), level)) === wall.edge;
 }
 
 /** Air out of the building, in the opening `o` at depth z. */

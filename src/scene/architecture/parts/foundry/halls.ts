@@ -7,10 +7,11 @@ import { bar, cheek } from '../spire/solids';
 import { fit, FITTING } from './fittings';
 import { dark, type Look, lookOf, sheet, steel, zinc } from './look';
 import { opening } from './openings';
-import { fillOf, type Kind, LATER, RULES } from './rules';
+import { CLEAR, DRESSED, fillOf, homeFill, type Kind, LATER, RULES } from './rules';
+import { clear } from './services';
 import { brace, flashing, girder, gusset, halfColumn, strut } from './steelwork';
 import { openStorey, type Shop, shopOf, type Storey, storeyOf } from './works';
-import { gate, planGate } from './yard';
+import { gate, pane, planGate } from './yard';
 
 /** One wall of a works, one storey high. */
 export interface Bay {
@@ -45,7 +46,7 @@ export function bay(c: WallCtx): Bay {
   const { town, cell, level } = c;
   const shop = shopOf(town, cell, level);
   const p = panelAt(town, cell, level, e);
-  const breaks = (o: number) => town.get(o, level) !== town.get(cell, level) || shopOf(town, o, level).b.id !== shop.b.id || openStorey(town, o, level) !== openStorey(town, cell, level);
+  const breaks = (o: number) => town.get(o, level) !== town.get(cell, level) || shopOf(town, o, level).b.id !== shop.b.id || shopOf(town, o, level).works !== shop.works || openStorey(town, o, level) !== openStorey(town, cell, level);
   const street = level === 1 && c.grounded;
   const flows = (l: number) => !street && l >= shop.b.from && l <= shop.b.to && !(l === 1 && c.grounded) && !openStorey(town, cell, l) && !town.has(town.neighbor(cell, e), l);
   return {
@@ -71,15 +72,18 @@ function resized(q: Part): Part {
 }
 
 /** What the plan puts on a closed wall: parts that stand out or lie back, openings, and what was hung beside them. */
-export function drafts({ drafted, p }: Bay): Part[] {
+export function drafts(f: Bay): Part[] {
+  const { drafted, p, shop, own } = f;
   const parts = drafted.features.filter((q) => q.z).map((part): Part => ({ what: part.what, i: -1, part, ...rect(part) }));
-  const holes: Part[] = shown(drafted, 0.1, p.w - 0.1, 0.45, fillOf, LATER);
+  const holes: Part[] = shop.low ? shown(drafted, 0.1, p.w - 0.1, 0.45, homeFill, DRESSED) : shown(drafted, 0.1, p.w - 0.1, 0.45, fillOf, LATER);
+  const blind = shop.low && !parts.length && !holes.some(({ what }) => what === 'door' || CLEAR.includes(what));
+  if (blind && holes.length) holes[0]!.what = 'night';
   const hung = holes.flatMap(({ o }) => o!.acts.flatMap((a): Part[] => {
     if (!a.at) return [];
     const { x0, x1, y0, y1 } = a.at;
     return [{ what: a.what, i: FITTING, ...(a.what === 'stage' ? { x0: x0 - 0.15, x1: x1 + 0.15, y0: y0 - 0.1, y1: y0 + 1 } : { x0, x1, y0, y1 }) }];
   }));
-  return [...parts, ...holes.map(resized), ...hung];
+  return [...parts, ...holes.map(resized), ...hung, ...(blind && !holes.length ? pane(f, clear(f), 0, own) : [])];
 }
 
 /** Closed wall of sheets or bricks. */

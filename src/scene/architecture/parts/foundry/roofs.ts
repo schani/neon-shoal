@@ -43,8 +43,8 @@ const across = (s: Saw, q: Pt): number => -q.x * s.sin + q.z * s.cos;
 const rise = (s: Saw, u: number, towards: number): number => LOW + (s.ridge - LOW) * ((u - Math.floor(towards / s.period) * s.period) / s.period);
 
 const sawtooth = ({ works }: { works: Works }): boolean => works === 'mill' || works === 'brick';
-/** Halls of sheet lie under one span; the others carry their machinery on flat decks. */
-const spanned = ({ works, b }: Shop): Form => (works === 'plate' ? 'barrel' : works !== 'box' ? 'flat' : b.rnd(383) < 0.5 ? 'slope' : 'ridge');
+/** Houses and halls of sheet lie under one span; the others carry their machinery on flat decks. */
+const spanned = ({ works, b, low }: Shop): Form => (works === 'plate' || (low && b.rnd(384) < 0.25) ? 'barrel' : works !== 'box' && !low ? 'flat' : b.rnd(383) < 0.5 ? 'slope' : 'ridge');
 /** Height of a roof above the walls. */
 export function hallPitch(town: Town, cell: number, level: number): number {
   if (isTank(town, cell, level)) return RIDGE;
@@ -83,7 +83,7 @@ export function roof(w: MeshWriter, c: RoofCtx): void {
   const form = c.reserved ? 'flat' : spanned(shopOf(c.town, c.cell, c.level));
   if (form !== 'flat') {
     const laid = { as: 'sheet', mat: form === 'barrel' ? Mat.galvanised : k.patch, color: form === 'barrel' ? 0x8f9594 : k.patchColor } as const;
-    houseRoof(w, c, form, { wall: { mat: k.skin, color: k.color, wear: k.wear }, slab: 0x6f7274, paint: k.steel, frame: 0x3a3f40, laid, joins: (n) => !isTank(c.town, n, c.level) });
+    houseRoof(w, c, form, { wall: { mat: k.skin, color: k.color, wear: k.wear }, slab: 0x6f7274, paint: k.steel, frame: 0x3a3f40, laid });
     return;
   }
   w.surface(Mat.bitumen, 0x565554, { wear: 0.8 }).slab(plan(c.town, c.cell, c.level), c.y);

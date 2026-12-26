@@ -5,6 +5,7 @@ import { bar, louvres, shelf } from '../spire/solids';
 import { extractor, hasWheel } from './extractors';
 import type { Bay, Part } from './halls';
 import { dark, MERCURY, steel, zinc } from './look';
+import { strut } from './steelwork';
 
 /** Fill an opening at depth z and dress its edges. */
 export function opening(w: MeshWriter, f: Bay, o: Part, z: number, brick: boolean): void {
@@ -80,17 +81,49 @@ export function fill(w: MeshWriter, f: Bay, o: Part, z: number): void {
     zinc(w, 0.9);
     for (const x of [x0, m, x1]) w.box(x - 0.025, y0, z + 0.07, x + 0.025, y1, z + 0.11, 'ktb');
     w.box(x0, y1 - 0.05, z + 0.07, x1, y1, z + 0.11, 'klr').box(x0, y0, z + 0.07, x1, y0 + 0.05, z + 0.11, 'klr');
-  } else sash(w, f, o, z, c.rnd(3 + i + c.wall.edge * 4), what === 'night' ? 0.1 + 0.05 * own(236 + i) : 0);
+  } else {
+    sash(w, f, o, z, c.rnd(3 + i + c.wall.edge * 4), what === 'night' ? 0.1 + 0.05 * own(236 + i) : 0);
+    dress(w, f, o);
+  }
+}
+
+/** What the people of a house put before a window. */
+function dress(w: MeshWriter, { k, own, p, drafted }: Bay, { what, i, x0, x1, y0, y1 }: Part): void {
+  if (what === 'awning') {
+    const [a, b, out] = [x0 - 0.18, x1 + 0.18, 0.5 + 0.25 * own(241 + i)];
+    const [hi, lo] = [y1 + 0.34, y1 + 0.34 - out * 0.5];
+    w.surface(own(242 + i) < 0.5 ? Mat.rustCorrugated : Mat.corrugated, own(242 + i) < 0.5 ? 0xffffff : k.patchColor, { wear: 0.85, seed: own(243 + i) });
+    w.quad([a, lo, out], [b, lo, out], [b, hi, 0.02], [a, hi, 0.02]).quad([b, lo - 0.02, out], [a, lo - 0.02, out], [a, hi - 0.02, 0.02], [b, hi - 0.02, 0.02]);
+    steel(w, k).box(a, lo - 0.05, out - 0.03, b, lo, out, '');
+    for (const x of [a + 0.05, b - 0.05]) strut(w, [x, y1 - 0.25, 0], [x, lo - 0.04, out - 0.03], 0.016);
+  } else if (what === 'leaves') {
+    const half = Math.min(0.55, (x1 - x0) / 2);
+    w.surface(Mat.chippedPaint, [0x4c6a60, 0x7a4a3a, 0x4a5a6c, 0x8a7442][Math.floor(own(244 + i) * 4)]!, { wear: 0.8, seed: own(245 + i) });
+    for (const [a, b] of [[x0 - half - 0.03, x0 - 0.03], [x1 + 0.03, x1 + half + 0.03]] as const) {
+      if (a < 0.1 || b > p.w - 0.1 || drafted.openings.some((o) => o.x0 < b && o.x1 > a)) continue;
+      w.box(a, y0, 0.02, b, y1, 0.055, 'k');
+      for (const y of [y0 + 0.12, y1 - 0.2]) w.box(a + 0.04, y, 0.055, b - 0.04, y + 0.08, 0.075, 'k');
+    }
+  } else if (what === 'trough') {
+    const y = y0 - 0.32;
+    zinc(w, 0.9).box(x0, y, 0.04, x1, y + 0.24, 0.3, 'k').quad([x0 + 0.02, y + 0.2, 0.28], [x1 - 0.02, y + 0.2, 0.28], [x1 - 0.02, y + 0.2, 0.04], [x0 + 0.02, y + 0.2, 0.04]);
+    steel(w, k);
+    for (const x of [x0 + 0.15, x1 - 0.15]) strut(w, [x, y - 0.25, 0], [x, y - 0.03, 0.26], 0.014);
+    w.stream('detail');
+    const n = Math.max(2, Math.round((x1 - x0) / 0.42));
+    for (let j = 0; j < n; j++) w.prop((['fern', 'calathea', 'anthurium_small'] as const)[Math.floor(own(246 + i * 5 + j) * 3)]!, x0 + ((x1 - x0) * (j + 0.5)) / n, y + 0.17, 0.18, { seed: own(250 + j), yaw: 6.28 * own(251 + j), scale: 0.6 + 0.25 * own(252 + j) });
+    w.stream('core');
+  }
 }
 
 /** Steel sash: frame, glazing bars, dirty glass, panes that were boarded up. */
 function sash(w: MeshWriter, f: Bay, { x0, y0, x1, y1 }: Rect, z: number, seed: number, glow: number): void {
-  const { own } = f;
+  const { own, shop } = f;
   const cols = Math.max(2, Math.round((x1 - x0) / 0.62));
   const rows = Math.max(1, Math.round((y1 - y0) / 0.62));
   const X = (i: number) => x0 + ((x1 - x0) * i) / cols;
   const Y = (i: number) => y0 + ((y1 - y0) * i) / rows;
-  w.surface(own(170) < 0.75 ? Mat.glassFrosted : Mat.window, glow ? (own(169) < 0.4 ? MERCURY : 0xffb868) : 0x3a3c3a, { seed, wear: 0.95, glow }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
+  w.surface(own(170) < 0.75 && !shop.low ? Mat.glassFrosted : Mat.window, glow ? (own(169) < 0.4 ? MERCURY : 0xffb868) : 0x3a3c3a, { seed, wear: 0.95, glow }).rect(x0, y0, x1, y1, z, [0, 0, 1, 1]);
   dark(w);
   for (let i = 0; i <= cols; i++) {
     const t = i % 3 ? 0.014 : 0.028;

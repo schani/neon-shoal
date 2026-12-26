@@ -38,6 +38,8 @@ export interface Shop {
   hue: number;
   /** 1 well kept, 0 let go. */
   care: number;
+  /** Three storeys at most: somebody's house. Its openings are windows, its roof is pitched. */
+  low: boolean;
   /** From the lowest floor up. */
   storeys: readonly Storey[];
 }
@@ -56,6 +58,9 @@ const CLADS: Record<Works, readonly (readonly [Clad, number])[]> = {
 const BARE: Record<Works, number> = { mill: 0.2, box: 0.12, brick: 0.16, plant: 0.62, silo: 0, grid: 0, plate: 0.2, still: 1 };
 const TOPS: Partial<Record<Works, Clad>> = { silo: 'sheet', brick: 'sheet', grid: 'patch', plate: 'sheet' };
 
+/** What cannot be made into a house, and what is built instead. */
+const HOUSED: Partial<Record<Works, Works>> = { silo: 'brick', plate: 'mill' };
+
 const made = new Map<number, Shop>();
 
 export function shopOf(town: Town, cell: number, level: number): Shop {
@@ -64,8 +69,10 @@ export function shopOf(town: Town, cell: number, level: number): Shop {
   let shop = made.get(key);
   if (!shop) {
     if (made.size > 4000) made.clear();
-    const works = WORKS[b.family(WORKS.length)]!;
-    made.set(key, (shop = { b, works, hue: roomHue(town.get(cell, level)), care: b.rnd(300), storeys: storeys(b, works) }));
+    const low = b.to - b.from < 3;
+    const kind = WORKS[b.family(WORKS.length)]!;
+    const works = (low && HOUSED[kind]) || kind;
+    made.set(key, (shop = { b, works, low, hue: roomHue(town.get(cell, level)), care: b.rnd(300), storeys: storeys(b, works) }));
   }
   return shop;
 }
@@ -196,7 +203,9 @@ export function worksKey(town: Town, cell: number, level: number): number {
   let h = outlineKey(town, cell, level) + towersOver(town, cell, level);
   const mix = (v: number) => (h = stir(h, v));
   const what = (c: number, l: number): number => (isTank(town, c, l) ? 1 : openStorey(town, c, l) ? 2 : 0);
-  for (const l of [level - 1, level, level + 1]) mix(what(cell, l));
+  // A vessel is drawn by its lowest storey, with a main to the hall next door.
+  for (let l = level - VESSEL + 1; l < level + VESSEL; l++) mix(what(cell, l));
+  if (isTank(town, cell, level)) for (let k = 0; k < 4; k++) mix(isFoundry(town, town.neighbor(cell, k), town.top(town.neighbor(cell, k))) ? town.top(town.neighbor(cell, k)) : 0);
   for (const n of besides(town, cell, level)) mix(kin(n) + 2 * what(n, level));
   if (!town.has(cell, level + 1)) for (let k = 0; k < 4; k++) mix(kin(town.neighbor(cell, k)));
   return h;
