@@ -321,6 +321,7 @@ export class Throng {
       const { mates } = posts[p]!;
       if (this.taken[p] || !this.reachable(p) || (mates.length && mates[0] !== p) || !rng.chance(0.55)) continue;
       for (const q of mates.length ? mates : [p]) {
+        if (this.taken[q]) continue;
         const i = this.spawn(s, posts[q]!.x, posts[q]!.z);
         if (i < 0) return;
         this.take(i, q);
