@@ -9,23 +9,22 @@ import { pixels, toLinear } from './pix.mjs';
 import { BONES, INDEX, THREE } from './rig.mjs';
 
 const [UPPER, LOWER, SHOE] = [1, 2, 3];
-/** A garment: which meshes of <raw>/scout/<file>.glb, what they count as (jacket, trousers, or leather, which nobody dyes), and how many triangles it keeps. */
-const part = (file, mesh, as, count, more = {}) => ({ file, mesh, as, count, ...more });
+/** A garment: which meshes of <raw>/scout/<file>.glb, what they count as (jacket, trousers, or leather, which nobody dyes; by place if a function), and how many triangles it keeps. */
+const part = (file, mesh, as, count, more = {}) => ({ file, mesh, as: typeof as === 'function' ? as : () => as, count, ...more });
 /** What does not bend, but is moved and grown a little to fit the head. */
 const worn = (by, size = 1, turn = 0) => ({ bone: 'Head', by, size, turn });
 /** What only hangs from hips and legs, though arms are near. */
 const low = { on: /Pelvis|Spine$|Thigh|Calf|Foot/ };
-/** What was made in one goes in two: sleeves hang lower than belts. `top`: where a hood is cut off. */
-const above = (h, top = 9) => ({ where: ([x, y]) => y > h || Math.abs(x) > 0.3, top });
-const below = (h, low = -1) => ({ where: ([x, y]) => y <= h && y > low && Math.abs(x) <= 0.3 });
+/** What was made in one is jacket above the belt, trousers below, and boots below `shin`; sleeves hang lower than belts. */
+const waist = (h, shin = 0) => ([x, y]) => (y > h || Math.abs(x) > 0.3 ? UPPER : y > shin ? LOWER : SHOE);
 /** Trousers several wear. */
 const tech = [part('techtrousers_m', 'techtrousers_m', LOWER, 3600)];
-const techChart = { 'techtrousers_m.cloth': [0.5, 0, 0.375], 'techtrousers_m.cloth_dark': [0.5, 0.375, 0.25], 'techtrousers_m.cloth_trim': [0.75, 0.375, 0.25] };
+const techChart = { 'techtrousers_m.cloth': [0.5, 0, 0.375], 'techtrousers_m.cloth_dark': [0.5, 0.375, 0.25], 'techtrousers_m.cloth_trim': [0.75, 0.375, 0.25, 48] };
 /**
- * By who wears them. Of `parts`, `where` tells the triangles meant by their middle, and `foot` marks shoes, `collar` what is above a height
- * and how much of that is left. `chart`: where the picture of a material lies in the common one,
- * as left, top and size; `own`: the same for what is left of the skin; `keep`: which of their own clothes they keep; `arms`: how much lower than the skeleton's
- * those of the garments hang, in degrees; `dark`: which of what they keep is black, `gloved`: hands too; `bare`: nothing is left of the body; `without`: pieces that do not go with it; `hat`: hair is covered.
+ * By who wears them. Of `parts`, `where` tells the triangles meant by their middle, `aside` moves all along x, `foot` marks shoes, `collar` what is above a height
+ * and how much of that is left, `top` where a hood is cut off. `chart`: where the picture of a material lies in the common one, and how bright it may be,
+ * as left, top and size; `own`: the same for what is left of the skin; `keep`: which of their own clothes they keep, `inner` where, and `sunk` how much closer to the body; `arms`: how much lower than the skeleton's
+ * those of the garments hang, in degrees, or of one part, `sleeve` for `hung`, where they touch the waist; `dark`: which of what they keep is black, `gloved`: hands too; `bare`: nothing is left of the body; `without`: pieces that do not go with it; `hat`: hair is covered.
  */
 export const OUTFITS = {
   Male_Adult_01: {
@@ -43,7 +42,7 @@ export const OUTFITS = {
     dark: [UPPER, LOWER, SHOE],
   },
   Business_Male_07: {
-    parts: [part('streetwear_m', 'suit', UPPER, 4200, { ...above(0.93), collar: [1.48, 0.35] }), part('streetwear_m', 'suit', LOWER, 3200, below(0.93)), part('streetwear_m', 'shoes', SHOE, 1900, { foot: true })],
+    parts: [part('streetwear_m', 'suit', waist(0.93), 7400, { collar: [1.48, 0.35] }), part('streetwear_m', 'shoes', SHOE, 1900, { foot: true })],
     chart: { 'streetwear_m.cloth': [0, 0, 0.75] },
     own: [0.75, 0, 0.25],
     gloved: true,
@@ -61,18 +60,19 @@ export const OUTFITS = {
     parts: [part('streetset_f', 'jacket', UPPER, 4000), part('streetset_f', 'top', UPPER, 1000), part('streetset_f', 'scarf', UPPER, 900), part('streetset_f', 'shorts', LOWER, 2000), part('streetset_f', 'boots', SHOE, 2600), part('streetset_f', 'belt', SHOE, 2000, low)],
     chart: { 'streetset_f.leather': [0, 0, 0.5], 'streetset_f.leather_boots': [0.5, 0, 0.375], 'streetset_f.cloth_shorts': [0, 0.5, 0.3125], 'streetset_f.cloth_top': [0.3125, 0.5, 0.1875], 'streetset_f.cloth_scarf': [0.3125, 0.6875, 0.125], 'streetset_f.leather_pouch': [0.5, 0.375, 0.25], 'streetset_f.leather_belt': [0.875, 0, 0.125] },
     own: [0.625, 0.625, 0.375],
-    keep: [LOWER, SHOE],
-    dark: [LOWER],
+    keep: [UPPER, LOWER, SHOE],
+    inner: ([x, y, z], what) => what !== UPPER || (Math.abs(x) < 0.1 && z > 0 && y > 1.1),
+    dark: [UPPER, LOWER],
   },
   Female_Adult_09: {
-    parts: [part('wideset_f', 'wideset_f', UPPER, 4200, above(1.02)), part('wideset_f', 'wideset_f', LOWER, 3600, below(1.02))],
+    parts: [part('wideset_f', 'wideset_f', waist(1.02), 7800)],
     chart: { 'wideset_f.leather': [0, 0, 0.5], 'wideset_f.cloth': [0.5, 0, 0.25], 'wideset_f.metal': [0.75, 0, 0.0625] },
     own: [0, 0.5, 0.5],
     keep: [UPPER, LOWER, SHOE],
     dark: [UPPER, LOWER, SHOE],
   },
   Female_Adult_14: {
-    parts: [part('ninja_f', 'ninja_f', UPPER, 4200, above(0.98, 1.455)), part('ninja_f', 'ninja_f', LOWER, 4200, below(0.98, 0.32)), part('ninja_f', 'ninja_f', SHOE, 2600, below(0.32))],
+    parts: [part('ninja_f', 'ninja_f', waist(0.98, 0.32), 11000, { top: 1.455 })],
     chart: { 'ninja_f.cloth': [0, 0, 0.75] },
     own: [0.75, 0, 0.25],
   },
@@ -84,8 +84,8 @@ export const OUTFITS = {
     dark: [UPPER, LOWER],
   },
   Female_Adult_01: {
-    parts: [part('jumpsuit_f', 'jumpsuit_f', UPPER, 3600, above(0.98)), part('jumpsuit_f', 'jumpsuit_f', LOWER, 3200, below(0.98))],
-    chart: { 'jumpsuit_f.patent': [0, 0, 0.5], 'jumpsuit_f.metal': [0.5, 0.5, 0.0625] },
+    parts: [part('jumpsuit_f', 'jumpsuit_f', waist(0.98), 6800)],
+    chart: { 'jumpsuit_f.patent': [0, 0, 0.5, 90], 'jumpsuit_f.metal': [0.5, 0.5, 0.0625] },
     own: [0.5, 0, 0.5],
     keep: [LOWER, SHOE],
     dark: [LOWER],
@@ -98,7 +98,7 @@ export const OUTFITS = {
     dark: [UPPER],
   },
   Male_Adult_13: {
-    parts: [part('androidbody_a', 'androidbody_a', SHOE, 11500, { stiff: true })],
+    parts: [part('androidbody_a', 'androidbody_a', UPPER, 6500, { stiff: true, made: /painted/ }), part('androidbody_a', 'androidbody_a', SHOE, 5000, { stiff: true, made: /^(?!painted)/ })],
     chart: { 'androidbody_a.painted': [0, 0, 0.5], 'androidbody_a.chrome': [0.5, 0, 0.375], 'androidbody_a.plastic_dark': [0.5, 0.375, 0.375], 'androidbody_a.metal_dark': [0, 0.5, 0.0625], 'androidbody_a.lambert1': [0.0625, 0.5, 0.0625], 'androidbody_a.glass': [0.125, 0.5, 0.0625] },
     own: [0.875, 0.875, 0.125],
     bare: true,
@@ -131,12 +131,13 @@ export const OUTFITS = {
     dark: [UPPER, LOWER],
   },
   Business_Female_03: {
-    parts: [part('leathercoat_f', 'leathercoat_f', UPPER, 5000), part('ninja_f', 'ninja_f', LOWER, 3000, below(0.98, 0.32)), part('ninja_f', 'ninja_f', SHOE, 2600, below(0.32))],
+    parts: [part('leathercoat_f', 'leathercoat_f', UPPER, 5000), part('ninja_f', 'ninja_f', waist(9, 0.32), 4200, { where: ([, y]) => y < 0.56, arms: 0 })],
     chart: { 'leathercoat_f.leather': [0, 0, 0.5], 'ninja_f.cloth': [0.5, 0, 0.5] },
     own: [0, 0.5, 0.5],
     keep: [UPPER],
-    inner: ([x, y, z]) => Math.abs(x) < 0.075 && y > 1.2 && z > -0.03,
+    inner: ([x, y, z]) => Math.abs(x) > 0.3 || (Math.abs(x) < 0.06 && y > 1.2 && z > -0.03),
     dark: [UPPER],
+    sunk: 0.03,
     arms: 45,
   },
 };
@@ -190,13 +191,13 @@ function along(list, from, way, length, reach, first) {
   return d;
 }
 
-/** How every bone of the skeleton is turned and moved into the pose of the clothes. */
-function pose(joint, list, arms) {
+/** How every bone of the skeleton is turned and moved into the pose of the clothes. `told`: arms hang just as `arms` says. */
+function pose(joint, list, arms, told) {
   const moves = BONES.map(() => new THREE.Matrix4());
   const report = [];
   for (const [side, sign] of [['L', 1], ['R', -1]])
-    for (const { chain, ends, reach, first, lower } of [
-      { chain: [['UpperArm'], ['Forearm', 'Hand', ...[0, 1, 2, 3, 4].flatMap((f) => [`Finger${f}`, `Finger${f}1`])]], ends: ['UpperArm', 'Forearm', 'Hand'], reach: [0.11, 0.09], first: [0.3, 0.1], lower: arms },
+    for (const { chain, ends, reach, first, lower, told: sure } of [
+      { chain: [['UpperArm'], ['Forearm', 'Hand', ...[0, 1, 2, 3, 4].flatMap((f) => [`Finger${f}`, `Finger${f}1`])]], ends: ['UpperArm', 'Forearm', 'Hand'], reach: [0.11, 0.09], first: [0.3, 0.1], lower: arms, told },
       { chain: [['Thigh'], ['Calf', 'Foot', 'Toe0']], ends: ['Thigh', 'Calf', 'Foot'], reach: [0.13, 0.12], first: [0.35, 0.05], lower: 0 },
     ]) {
       const at = ends.map((n) => joint(`${side}_${n}`));
@@ -205,7 +206,7 @@ function pose(joint, list, arms) {
       chain.forEach((bones, k) => {
         const own = sub(at[k + 1], at[k]);
         const guess = new THREE.Vector3(...own).applyQuaternion(turn).toArray();
-        const way = along(list, from, guess, long(own), reach[k], first[k]) ?? guess;
+        const way = (!sure && along(list, from, guess, long(own), reach[k], first[k])) || guess;
         turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(...unit(own)), new THREE.Vector3(...unit(way)));
         report.push(`${side} ${ends[k]} ${((2 * Math.acos(Math.min(1, Math.abs(turn.w))) * 180) / Math.PI).toFixed(0)}°`);
         const m = new THREE.Matrix4().makeTranslation(...from).multiply(new THREE.Matrix4().makeRotationFromQuaternion(turn)).multiply(new THREE.Matrix4().makeTranslation(...at[k].map((v) => -v)));
@@ -243,17 +244,27 @@ function thinner({ pos, nrm, uv, tris }, count) {
   return Array.from(MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(tris), Float32Array.from(pos), 3, attr, 5, [0.06, 0.06, 0.06, 0.3, 0.3], null, count * 3, 1, [])[0]);
 }
 
-/** Weights for corners from the nearest of a body in the same pose, made even over the cloth. */
-function hung(piece, body, allowed) {
+/** Weights for corners from the nearest of a body in the same pose, made even over the cloth; `allowed`: which of the body, for a corner that counts as jacket, trousers or leather; `sleeve`: whether a corner is part of one (2), of what hangs beside it (1) or of either (0). */
+function hung(piece, body, allowed, sleeve) {
   const { stiff, foot } = piece;
   const n = piece.pos.length / 3;
-  const own = body.filter((b) => allowed(b));
+  const own = [UPPER, LOWER, SHOE].map((as) => body.filter((b) => allowed(b, as)));
   const used = new Set(piece.tris);
+  // Corners that differ only in chart or normal move as one.
+  const place = new Map();
+  const of = Array.from({ length: n }, (_, i) => {
+    const key = piece.pos.slice(i * 3, i * 3 + 3).map((v) => Math.round(v * 5e3)).join();
+    return place.get(key) ?? place.set(key, place.size).get(key);
+  });
+  const kind = new Uint8Array(place.size);
+  if (sleeve) of.forEach((k, i) => (kind[k] = sleeve(piece.pos.slice(i * 3, i * 3 + 3))));
+  if (sleeve) piece.tris = piece.tris.filter((_, i, all) => { const kinds = [0, 1, 2].map((k) => kind[of[all[i - (i % 3) + k]]]); return !(kinds.includes(1) && kinds.includes(2)); });
   const all = Array.from({ length: n }, (_, i) => {
     if (!used.has(i)) return new Map();
     const [p, nrm] = [piece.pos.slice(i * 3, i * 3 + 3), piece.nrm.slice(i * 3, i * 3 + 3)];
     const near = [];
-    for (const b of own) {
+    for (const b of own[piece.as(p) - UPPER]) {
+      if (kind[of[i]] && b.arm !== (kind[of[i]] === 2)) continue;
       if (foot && b.at[0] * p[0] < 0) continue;
       let d = (b.at[0] - p[0]) ** 2 + (b.at[1] - p[1]) ** 2 + (b.at[2] - p[2]) ** 2;
       if (near.length < 6 || d < near.at(-1)[0]) {
@@ -267,12 +278,6 @@ function hung(piece, body, allowed) {
     const sum = new Map();
     for (const [d, b] of near) for (const [bone, w] of b.bones) sum.set(bone, (sum.get(bone) ?? 0) + w / (d + 1e-4));
     return sum;
-  });
-  // Corners that differ only in chart or normal move as one.
-  const place = new Map();
-  const of = Array.from({ length: n }, (_, i) => {
-    const key = piece.pos.slice(i * 3, i * 3 + 3).map((v) => Math.round(v * 5e3)).join();
-    return place.get(key) ?? place.set(key, place.size).get(key);
   });
   let even = Array.from({ length: place.size }, () => new Map());
   all.forEach((sum, i) => {
@@ -344,7 +349,7 @@ function shod(piece, foot) {
  * `joint`: where a bone starts at rest. Slow, so kept in <raw>/outfits.
  */
 export function redress({ name, raw, V, tris, of, joint, skin, picture }) {
-  const { parts, chart, own, arms = 0, gloved, dark = [], bare, keep = [], inner = () => true } = OUTFITS[name];
+  const { parts, chart, own, arms = 0, gloved, dark = [], bare, keep = [], inner = () => true, sunk = 0, sleeve } = OUTFITS[name];
   const dir = join(raw, 'outfits', name);
   mkdirSync(dir, { recursive: true });
   const kept = join(dir, 'fitted.json');
@@ -357,7 +362,17 @@ export function redress({ name, raw, V, tris, of, joint, skin, picture }) {
   const files = [...new Set(parts.map((q) => q.file))].map((file) => [file, join(raw, 'scout', `${file}.glb`)]);
   const meshes = files.flatMap(([file, at]) => glb(at).map((g) => ({ ...g, file })));
   const pieces = parts.flatMap((q) => {
-    const own = meshes.filter((g) => g.file === q.file && (!q.mesh || g.mesh === q.mesh)).map((g) => ({ ...q, ...welded(g), material: `${q.file}.${g.material}` }));
+    const own = meshes.filter((g) => g.file === q.file && (!q.mesh || g.mesh === q.mesh) && (!q.made || q.made.test(g.material))).map((g) => ({ ...q, ...welded(g), material: `${q.file}.${g.material}` }));
+    for (const p of own) {
+      const fine = p.nrm;
+      const soft = !q.stiff && !q.bone && !q.foot;
+      if (soft) p.nrm = calmed(p);
+      p.cloth = relief(p, fine, Math.round(chart[p.material][2] * SIZE));
+      const flat = (list, n) => p.tris.flatMap((v) => list.slice(v * n, v * n + n));
+      if (soft) Object.assign(p, welded({ tris: flat(p.pos, 3), nrm: flat(p.nrm, 3), uv: flat(p.uv, 2) }));
+      p.uncut = p.tris;
+    }
+    for (const { pos } of own) if (q.aside) for (let i = 0; i < pos.length; i += 3) pos[i] += q.aside;
     for (const p of own) if (q.where) p.tris = p.tris.filter((_, i, all) => { const t = i - (i % 3); return q.where([0, 1, 2].map((k) => (p.pos[all[t] * 3 + k] + p.pos[all[t + 1] * 3 + k] + p.pos[all[t + 2] * 3 + k]) / 3)); });
     for (const p of own) if (q.top) {
       p.tris = p.tris.filter((_, i, all) => { const t = i - (i % 3); return [0, 1, 2].some((k) => p.pos[all[t + k] * 3 + 1] < q.top); });
@@ -369,25 +384,29 @@ export function redress({ name, raw, V, tris, of, joint, skin, picture }) {
     return own;
   });
 
-  // The body in the pose of the clothes.
-  const soft = pieces.filter(({ bone, foot }) => !bone && !foot);
-  const moves = pose(joint, facets(soft.flatMap(({ pos, tris: t }) => t.flatMap((v) => pos.slice(v * 3, v * 3 + 3)))), arms);
   const count = V.part.length;
   const p = new THREE.Vector3();
   const rigid = new THREE.Matrix3();
-  const body = [];
-  for (let i = 0; i < count; i++) {
-    const bones = [0, 1, 2, 3].map((k) => [V.bone[i * 4 + k], V.weight[i * 4 + k]]).filter(([, w]) => w > 0);
-    const m = blend(moves, bones);
-    body.push({ i, bones, rest: V.pos.slice(i * 3, i * 3 + 3), at: p.fromArray(V.pos, i * 3).applyMatrix4(m).toArray(), n: unit(p.fromArray(V.nrm, i * 3).applyMatrix3(rigid.setFromMatrix4(m)).toArray()) });
-  }
   const main = (b) => BONES[b.bones[0]?.[0] ?? 0][0];
-  const cloth = body.filter((b) => bare || V.part[b.i] === 0 || /Neck|Spine/.test(main(b)));
+  // The body in the pose of the clothes; what was made with its arms elsewhere has its own.
+  const stances = new Map();
+  for (const lower of new Set(pieces.filter(({ bone }) => !bone).map((q) => q.arms ?? arms))) {
+    const soft = pieces.filter((q) => !q.bone && !q.foot && (q.arms ?? arms) === lower);
+    const moves = pose(joint, facets(soft.flatMap(({ pos, uncut: t }) => t.flatMap((v) => pos.slice(v * 3, v * 3 + 3)))), lower, !!sleeve);
+    const body = Array.from({ length: count }, (_, i) => {
+      const bones = [0, 1, 2, 3].map((k) => [V.bone[i * 4 + k], V.weight[i * 4 + k]]).filter(([, w]) => w > 0);
+      const m = blend(moves, bones);
+      return { i, bones, arm: /Arm|arm/.test(BONES[bones[0][0]][0]), rest: V.pos.slice(i * 3, i * 3 + 3), at: p.fromArray(V.pos, i * 3).applyMatrix4(m).toArray(), n: unit(p.fromArray(V.nrm, i * 3).applyMatrix3(rigid.setFromMatrix4(m)).toArray()) };
+    });
+    stances.set(lower, { moves, body, cloth: body.filter((b) => bare || V.part[b.i] === 0 || /Neck|Spine/.test(main(b))) });
+  }
 
   for (const piece of pieces) {
-    const { as: region, bone, foot, by, size, turn, on } = piece;
+    const { as, bone, foot, by, size, turn, on } = piece;
+    const { moves, body, cloth } = stances.get(piece.arms ?? arms) ?? {};
     const n = piece.pos.length / 3;
     const used = new Set(piece.tris);
+    const counts = piece.tris.map((_, i, all) => as([0, 1, 2].map((k) => [0, 1, 2].reduce((sum, c) => sum + piece.pos[all[i - (i % 3) + c] * 3 + k] / 3, 0))));
     let weights;
     let back;
     if (bone) {
@@ -409,25 +428,27 @@ export function redress({ name, raw, V, tris, of, joint, skin, picture }) {
       weights = hung(piece, body.map((b) => ({ ...b, at: b.rest, n: V.nrm.slice(b.i * 3, b.i * 3 + 3) })), (b) => V.part[b.i] === 0 && /Foot|Toe|Calf/.test(main(b)));
       back = () => new THREE.Matrix4();
     } else {
-      weights = hung(piece, cloth, (b) => (bare ? true : on ? on.test(main(b)) : region === LOWER ? !/Arm|arm|Clav|Hand|Finger|Toe/.test(main(b)) : !/Hand|Finger|Toe/.test(main(b))));
+      weights = hung(piece, cloth, (b, as) => (bare ? true : on ? on.test(main(b)) : as === LOWER ? !/Arm|arm|Clav|Hand|Finger|Toe/.test(main(b)) : !/Hand|Finger|Toe/.test(main(b))), as([0, 9, 0]) === UPPER ? sleeve : undefined);
       back = (w) => blend(moves, w).invert();
     }
     const at = new Map();
     const [x, y, wide] = chart[piece.material];
     const edge = 1 / (SIZE * wide);
-    for (const v of used) {
+    // Every triangle counts as one thing.
+    piece.made = piece.tris.map((v, i) => {
+      const id = v * 4 + counts[i];
+      if (at.has(id)) return at.get(id);
       const m = back(weights[v]);
-      const pos = p.fromArray(piece.pos, v * 3).applyMatrix4(m).toArray();
       const nrm = unit(p.fromArray(piece.nrm, v * 3).applyMatrix3(rigid.setFromMatrix4(m)).toArray());
-      at.set(v, V.part.length);
-      V.pos.push(...pos);
+      at.set(id, V.part.length);
+      V.pos.push(...p.fromArray(piece.pos, v * 3).applyMatrix4(m).toArray());
       V.nrm.push(...nrm);
       V.uv.push(...[0, 1].map((k) => [x, y][k] + Math.min(1 - edge, Math.max(edge, piece.uv[v * 2 + k])) * wide));
       for (let k = 0; k < 4; k++) V.bone.push(weights[v][k]?.[0] ?? 0), V.weight.push(weights[v][k]?.[1] ?? 0);
       V.part.push(0);
-      of.push(region);
-    }
-    piece.made = piece.tris.map((v) => at.get(v));
+      of.push(counts[i]);
+      return at.get(id);
+    });
   }
 
   // Of the body only skin that shows stays; what lies just under the clothes sinks a little.
@@ -440,7 +461,7 @@ export function redress({ name, raw, V, tris, of, joint, skin, picture }) {
     if (v >= count) continue;
     const [at, n] = [V.pos.slice(v * 3, v * 3 + 3), V.nrm.slice(v * 3, v * 3 + 3)];
     const hand = /Hand|Finger/.test(BONES[V.bone[v * 4]][0]);
-    if (bare || (V.part[v] === 0 && of[v] !== skin && !hand && !(keep.includes(of[v]) && inner(at)))) hidden[v] = 2;
+    if (bare || (V.part[v] === 0 && !hand && !((of[v] === skin || keep.includes(of[v])) && inner(at, of[v])))) hidden[v] = 2;
     else if (hand && V.weight[v * 4] > 0.9) continue;
     // Covered, or it has come through.
     else if (bvh.cast(at, n, 0.07).length || bvh.cast(at, n.map((c) => -c), 0.08).some(([, t]) => dot(shell(t), n) > 0.3)) hidden[v] = 1;
@@ -453,6 +474,7 @@ export function redress({ name, raw, V, tris, of, joint, skin, picture }) {
   let open = Uint8Array.from(hidden, (h, i) => (hidden[same[i]] || h ? 0 : 1));
   for (let pass = 0; pass < 2; pass++) open = open.map((o, i) => (o || near[same[i]].some((j) => open[j]) ? 1 : 0));
   for (const k of [0, 1]) tris[k] = tris[k].filter((_, i, all) => [0, 1, 2].every((j) => { const v = all[i - (i % 3) + j]; return hidden[v] !== 2 && open[same[v]]; }));
+  if (sunk) for (const v of worn) if (v < count && !hidden[v] && keep.includes(of[v])) for (let k = 0; k < 3; k++) V.pos[v * 3 + k] -= V.nrm[v * 3 + k] * sunk;
   for (let v = 0; v < count; v++) if (hidden[v] === 1) {
     const [at, n] = [V.pos.slice(v * 3, v * 3 + 3), V.nrm.slice(v * 3, v * 3 + 3)];
     const through = bvh.cast(at, n.map((c) => -c), 0.08).filter(([, t]) => dot(shell(t), n) > 0.3).map(([d]) => d);
@@ -467,10 +489,10 @@ export function redress({ name, raw, V, tris, of, joint, skin, picture }) {
   const { scale, places } = packed(isles, own[2]);
   isles.forEach(({ ids, lo }, k) => { for (const v of ids) for (const a of [0, 1]) V.uv[v * 2 + a] = own[a] + places[k][a] + (V.uv[v * 2 + a] - lo[a]) * scale; });
   console.log(`  ${tris[0].length / 3} triangles, ${dressed.length / 3} of them clothes; skin at ${scale.toFixed(2)} of its size`);
-  const patches = isles.map(({ ids, lo, hi }, k) => ({ black: ids.filter((v) => (of[v] === skin ? gloved : dark.includes(of[v]))).length > ids.length / 2, from: lo, size: [0, 1].map((a) => hi[a] - lo[a]), to: [0, 1].map((a) => own[a] + places[k][a]) }));
+  const patches = isles.map(({ ids, lo, hi }, k) => ({ black: ids.filter((v) => (of[v] === skin ? gloved || /Foot|Toe/.test(BONES[V.bone[v * 4]][0]) : dark.includes(of[v]))).length > ids.length / 2, from: lo, size: [0, 1].map((a) => hi[a] - lo[a]), to: [0, 1].map((a) => own[a] + places[k][a]) }));
   // Black is not dyed.
   isles.forEach(({ ids }, k) => { if (patches[k].black) for (const v of ids) of[v] = SHOE; });
-  const made = paint({ dir, files, chart, patches, scale, picture });
+  const made = paint({ dir, files, chart, patches, scale, picture, cloth: Object.fromEntries(pieces.map((q) => [q.material, q.cloth])) });
   writeFileSync(kept, JSON.stringify({ files: made, of, V, tris }));
   return { files: made, of };
 }
@@ -512,13 +534,111 @@ function packed(isles, side) {
       if (x > side || y + row > side) places.length = 0;
       if (!places.length) break;
     }
-    if (places.length) return { scale, places };
+    if (places.length === isles.length) return { scale, places };
   }
 }
 
 const SIZE = 2048;
+/** How far wrinkles reach that go into the picture rather than the shape, in metres. */
+const WRINKLE = 0.025;
+/** Boxes of points, to find those near. */
+function boxes(pos, size) {
+  const all = new Map();
+  const key = (x, y, z) => (Math.floor(x / size) + 512) * 1048576 + (Math.floor(y / size) + 512) * 1024 + Math.floor(z / size) + 512;
+  for (let i = 0; i < pos.length; i += 3) {
+    const k = key(pos[i], pos[i + 1], pos[i + 2]);
+    (all.get(k) ?? all.set(k, []).get(k)).push(i / 3);
+  }
+  return function* (x, y, z) { for (const a of [-size, 0, size]) for (const b of [-size, 0, size]) for (const c of [-size, 0, size]) yield* all.get(key(x + a, y + b, z + c)) ?? []; };
+}
+/** Normals without the wrinkles. */
+function calmed({ pos, nrm, tris }) {
+  const share = new Float64Array(pos.length / 3);
+  for (let i = 0; i < tris.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => pos.slice(tris[i + k] * 3, tris[i + k] * 3 + 3));
+    const w = long(cross(sub(b, a), sub(c, a)));
+    for (let k = 0; k < 3; k++) share[tris[i + k]] += w;
+  }
+  const near = boxes(pos, WRINKLE);
+  const out = [];
+  for (let i = 0; i < pos.length; i += 3) {
+    const [x, y, z, a, b, c] = [pos[i], pos[i + 1], pos[i + 2], nrm[i], nrm[i + 1], nrm[i + 2]];
+    const n = [a * 1e-9, b * 1e-9, c * 1e-9];
+    for (const j of near(x, y, z)) {
+      const o = j * 3;
+      const d = ((pos[o] - x) ** 2 + (pos[o + 1] - y) ** 2 + (pos[o + 2] - z) ** 2) / WRINKLE ** 2;
+      if (d >= 1 || nrm[o] * a + nrm[o + 1] * b + nrm[o + 2] * c < 0.1) continue;
+      const w = (1 - d) ** 2 * share[j];
+      for (let k = 0; k < 3; k++) n[k] += nrm[o + k] * w;
+    }
+    out.push(...unit(n));
+  }
+  return out;
+}
+/** What simpler shapes lose, for every texel of a material's picture: the slope of the fine cloth against `piece.nrm`, the shade in its creases, and the nearest texel that anything wears. */
+function relief(piece, fine, size) {
+  const { pos, nrm, uv, tris } = piece;
+  const slopes = new Float32Array(size * size * 2);
+  const crease = new Float32Array(size * size);
+  const near = new Int32Array(size * size).fill(-1);
+  const bvh = new Bvh(pos, tris);
+  const rays = Array.from({ length: 14 }, (_, i) => { const z = 1 - (i + 0.5) / 14; const a = i * 2.39996; return [Math.cos(a) * Math.sqrt(1 - z * z), Math.sin(a) * Math.sqrt(1 - z * z), z]; });
+  const shade = new Map();
+  const shaded = (v) => {
+    const at = pos.slice(v * 3, v * 3 + 3);
+    const key = at.map((c) => Math.round(c * 1e3)).join();
+    if (!shade.has(key)) {
+      const n = fine.slice(v * 3, v * 3 + 3);
+      const t = unit(cross(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+      const b = cross(n, t);
+      const from = at.map((c, k) => c + n[k] * 0.0015);
+      shade.set(key, rays.reduce((sum, [x, y, z]) => { const hit = bvh.cast(from, n.map((c, k) => c * z + t[k] * x + b[k] * y), 0.03).reduce((d, h) => Math.min(d, h[0]), 0.03); return sum + (1 - hit / 0.03) * z; }, 0) / rays.reduce((sum, r) => sum + r[2], 0));
+    }
+    return shade.get(key);
+  };
+  for (let i = 0; i < tris.length; i += 3) {
+    const t = [tris[i], tris[i + 1], tris[i + 2]];
+    const [a, b, c] = t.map((v) => [uv[v * 2] * size, uv[v * 2 + 1] * size]);
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (Math.abs(area) < 1e-9) continue;
+    const [p, q, r] = t.map((v) => pos.slice(v * 3, v * 3 + 3));
+    const [e, f] = [sub(q, p), sub(r, p)];
+    // Which way the picture's columns and rows run over the cloth.
+    const across = e.map((v, k) => (v * (c[1] - a[1]) - f[k] * (b[1] - a[1])) / area);
+    const down = e.map((v, k) => (f[k] * (b[0] - a[0]) - v * (c[0] - a[0])) / area);
+    const shades = t.map(shaded);
+    const off = 1.2 / Math.sqrt(Math.abs(area));
+    for (let y = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])) - 1); y <= Math.min(size - 1, Math.max(a[1], b[1], c[1]) + 1); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])) - 1); x <= Math.min(size - 1, Math.max(a[0], b[0], c[0]) + 1); x++) {
+        const v = ((x + 0.5 - a[0]) * (c[1] - a[1]) - (y + 0.5 - a[1]) * (c[0] - a[0])) / area;
+        const w = ((b[0] - a[0]) * (y + 0.5 - a[1]) - (b[1] - a[1]) * (x + 0.5 - a[0])) / area;
+        if (v < -off || w < -off || v + w > 1 + off) continue;
+        const o = y * size + x;
+        if (near[o] === o && (v < 0 || w < 0 || v + w > 1)) continue;
+        near[o] = o;
+        const mix = [Math.max(0, 1 - v - w), Math.max(0, v), Math.max(0, w)];
+        const of = (list) => unit([0, 1, 2].map((k) => t.reduce((s, id, j) => s + list[id * 3 + k] * mix[j], 0)));
+        const [is, base] = [of(fine), of(nrm)];
+        const tx = unit(across.map((c2, k) => c2 - base[k] * dot(across, base)));
+        const ty = unit(down.map((c2, k) => c2 - base[k] * dot(down, base)));
+        const up = Math.max(0.35, dot(is, base));
+        slopes[o * 2] = dot(is, tx) / up;
+        slopes[o * 2 + 1] = -dot(is, ty) / up;
+        crease[o] = Math.min(1, t.reduce((s, _, j) => s + shades[j] * mix[j], 0));
+      }
+  }
+  let edge = [];
+  near.forEach((v, k) => { if (v >= 0) edge.push(k); });
+  while (edge.length) {
+    const next = [];
+    for (const k of edge) for (const n of [k % size ? k - 1 : k, (k + 1) % size ? k + 1 : k, k - size, k + size]) if (near[n] === -1) (near[n] = near[k]), next.push(n);
+    edge = next;
+  }
+  if (near[0] < 0) near.forEach((_, k) => (near[k] = k));
+  return { slopes, crease, near };
+}
 /** Lays the pictures of all materials into one, for colour, slopes and gloss. */
-function paint({ dir, files, chart, patches, scale, picture }) {
+function paint({ dir, files, chart, patches, scale, picture, cloth }) {
   const made = Object.fromEntries(['color', 'normal', 'gloss'].map((k) => [k, join(dir, `body_${k}.png`)]));
   const look = Object.assign({}, ...files.map(([file, at]) => {
     const own = join(dir, file);
@@ -536,17 +656,22 @@ function paint({ dir, files, chart, patches, scale, picture }) {
     }
   };
   const byte = (v) => Math.max(0, Math.min(255, Math.round(v)));
-  for (const [material, [x, y, size]] of Object.entries(chart)) {
+  for (const [material, [x, y, size, most = 255]] of Object.entries(chart)) {
     const m = look[material];
+    const { near, slopes, crease } = cloth[material];
     const [color, normal, rough] = ['color', 'normal', 'rough'].map((k) => (m[k] ? pixels(m[k], Math.round(size * SIZE)).data : null));
     const tint = m.tint.map((v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
-    fill([x, y, size, size], (i) => {
+    fill([x, y, size, size], (at) => {
+      const i = near[at];
       const metal = (rough ? rough[i * 4 + 2] / 255 : 1) * m.metal;
       const smooth = 1 - (rough ? rough[i * 4 + 1] / 255 : 1) * m.shine;
       // Bare metal has no colour but what it mirrors.
       const c = [0, 1, 2].map((k) => (color ? color[i * 4 + k] : 255) * tint[k]);
+      const dim = Math.min(1, most / Math.max(1, ...c)) * (1 - 0.5 * crease[i]) * (1 - metal * 0.45);
+      const n = normal ? [0, 1, 2].map((k) => normal[i * 4 + k] / 127.5 - 1) : [0, 0, 1];
+      const slope = unit([n[0] / Math.max(0.2, n[2]) + slopes[i * 2], n[1] / Math.max(0.2, n[2]) + slopes[i * 2 + 1], 1]);
       const g = 255 * Math.min(0.85, Math.max(0.02, smooth ** 2 * 0.8 + metal * 0.35));
-      return { color: c.map((v) => byte(v * (1 - metal * 0.45))), normal: normal ? [normal[i * 4], normal[i * 4 + 1], normal[i * 4 + 2]] : [128, 128, 255], gloss: [g, g, g].map(byte) };
+      return { color: c.map((v) => byte(v * dim)), normal: slope.map((v) => byte(v * 127.5 + 127.5)), gloss: [g, g, g].map(byte) };
     });
   }
   const [color, normal, gloss] = ['color', 'normal', 'gloss'].map((k) => (picture[k] ? pixels(picture[k], SIZE).data : null));

@@ -405,7 +405,7 @@ const DIM = 0.06;
 export function bakeTextures(body, out, mend) {
   const { tex } = body;
   const modelled = mend === 'modelled';
-  const dark = modelled ? DIM / 3 : DIM;
+  const dark = modelled ? DIM * 0.7 : DIM;
   const tones = mend === 'grey' ? body.tones.map((t) => t.map(() => luma(t))) : body.tones;
   const write = (rgba, w, h, name, sizes, opts = {}) => {
     for (const [end, high, quality] of sizes) avif(rgba, w, h, join(out, `${name}${end}`), { quality, scale: high / h, ...opts });

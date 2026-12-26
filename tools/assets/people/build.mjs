@@ -74,7 +74,6 @@ if (what === 'motion') {
   const vertices = new Vertices();
   const indices = new Indices();
   const avatars = [];
-  let coats = 0;
   const wear = (p) => (p ? hung(vertices, indices, p) : NONE);
   await sew();
   for (const [name, , sex, role] of AVATARS) {
@@ -84,7 +83,7 @@ if (what === 'motion') {
     const hat = b.hatted || wardrobe.bushy(b);
     const loose = wardrobe.loose(b);
     const coated = !hat && !loose && !COATLESS.includes(role) && !COATLESS.includes(name);
-    const cut = coated ? coats++ % wardrobe.CUTS.length : 0;
+    const cut = avatars.length % wardrobe.CUTS.length;
     const hidden = coated ? wardrobe.covered({ ...b, ...m }, cut) : new Uint8Array(m.count);
     const flag = new Float32Array(m.count * 4);
     for (let i = 0; i < m.count; i++) flag.set([m.part[i] === 2 ? avatars.length : layer + m.part[i], m.region[i], Math.round(m.ao[i] * 255), hidden[i] + m.shell[i] * 4], i * 4);

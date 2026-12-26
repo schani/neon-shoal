@@ -77,9 +77,9 @@ const SMALL = new Set<Piece>(['mask', 'phones', 'phone', 'glasses', 'cup', 'smok
 /** So thin or so full of detail that little is left of them in simpler meshes. */
 const FINE = new Set<Piece>([...SMALL, 'sling', 'pack', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'headset', 'spine', 'frame']);
 /** Things too small to throw a shadow of their own, and sheets, whose shadows would fall on themselves. */
-const SHADELESS = new Set<Piece>([...SMALL, 'cap', 'beanie', 'sling', 'straps', 'news', 'cover', 'visor', 'goggles', 'nightvision', 'respirator', 'rebreather', 'headset', 'collar', 'band', 'lightbar', 'beam']);
+const SHADELESS = new Set<Piece>([...SMALL, 'cap', 'beanie', 'sling', 'straps', 'news', 'cover', 'visor', 'goggles', 'nightvision', 'respirator', 'rebreather', 'headset', 'collar', 'band', 'lightbar', 'beam', 'slits']);
 /** Hair stays under these. */
-const HATS = new Set<Piece>(['cap', 'beanie', 'lightbar']);
+const HATS = new Set<Piece>(['cap', 'beanie', 'lightbar', 'dome', 'racer', 'barred']);
 
 /** Vertices of all bodies and belongings (position, normal, texture coordinates, bones) and their triangles. */
 export interface BodyMesh {

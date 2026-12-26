@@ -25,6 +25,8 @@ const INSIDE = 0.5;
 const LINING = 0.5;
 /** Triangles per level, solid and cut-out hair, and how much normals, charts and colours count (see settle). */
 const LEVELS = [[1e9, 1e9], [3000, 600, [0.15, 0.4, 0.2]], [1600, 280, [0.1, 0.2, 0.15]], [800, 90, [0.05, 0.1, 0.1]], [400, 50, [0.05, 0.1, 0.1]], [190, 0, [0.03, 0.05, 0.05]]];
+/** How many times more a machine gets, whose parts would fall to splinters. */
+const MACHINE = 2.4;
 /** How many times more detail heads get than the rest, per level. */
 const HEADS = [1, 1.7, 1.9, 1.6, 1.4, 1.4];
 
@@ -162,7 +164,7 @@ export async function bakeBody(dir, name) {
   const lods = LEVELS.map(([solid, hair, weights], l) => {
     const cards = simplify(tris[1], hair, pos, nrm, uv);
     if (!weights) return [Uint32Array.from(tris[0]), cards];
-    const s = settle({ pos, nrm, uv, part: V.part, kind: region.of, open: ao, shows: region.shows, eyes }, tris[0], solid, weights, HEADS[l]);
+    const s = settle({ pos, nrm, uv, part: V.part, kind: region.of, open: ao, shows: region.shows, eyes }, tris[0], solid * (kit?.bare ? MACHINE : 1), weights, HEADS[l]);
     const base = mesh.part.length;
     for (const k of ['pos', 'nrm', 'uv']) for (const v of s[k]) mesh[k].push(v);
     for (const v of s.from) {
@@ -209,7 +211,22 @@ const normal = (pos, corners) => {
 };
 const facing = (bvh, tris, t, way) => normal(bvh.pos, [0, 1, 2].map((k) => tris[t * 3 + k])).dot(new THREE.Vector3(...way)) > 0;
 
-/** Lines clothes round the hips: they lift and part as one moves, and one would look through to the street. */
+/** Directions all round. */
+const AROUND = Array.from({ length: 26 }, (_, i) => { const y = 1 - (2 * i + 1) / 26; const r = Math.sqrt(1 - y * y); return [Math.cos(i * 2.399963) * r, y, Math.sin(i * 2.399963) * r]; });
+/** Which triangles show their back to somebody outside, and those beside them. */
+function gaping(pos, list) {
+  const bvh = new Bvh(pos, list);
+  const near = new Set();
+  for (let i = 0; i < list.length; i += 3) {
+    const t = list.slice(i, i + 3);
+    const n = normal(pos, t).toArray();
+    const from = n.map((c, k) => (pos[t[0] * 3 + k] + pos[t[1] * 3 + k] + pos[t[2] * 3 + k]) / 3 - c * 0.001);
+    if (AROUND.some((way) => way[0] * n[0] + way[1] * n[1] + way[2] * n[2] < -0.1 && !bvh.cast(from, way, 3, true).length)) for (const v of t) near.add(v);
+  }
+  return (t) => t.some((v) => near.has(v));
+}
+
+/** Lines clothes round the hips: they lift and part as one moves, and one would look through to the street. What others modelled is lined wherever it gapes. */
 export function line({ name, mesh, bvh, bind, tris, region, lods }) {
   const hip = bind[INDEX.get('Pelvis')][1];
   const all = LINED.test(name) && !OUTFITS[name];
@@ -239,9 +256,12 @@ export function line({ name, mesh, bvh, bind, tris, region, lods }) {
   };
   for (const [l, level] of lods.slice(0, 4).entries()) {
     const backs = [];
+    const gapes = OUTFITS[name] && gaping(mesh.pos, level[0]);
     for (let i = 0; i < level[0].length; i += 3) {
       const t = level[0].slice(i, i + 3);
-      if (t.every(worn) && t.some((v) => height(v) > hem - 0.15) && ((all && l < 3) || t.some((v) => height(v) < hip + 0.25)) && !lining(t)) backs.push(turned(t[0]), turned(t[2]), turned(t[1]));
+      if (gapes) {
+        if (t.every((v) => mesh.part[v] === 0 && mesh.region[v] >= Region.upper && mesh.region[v] <= Region.shoe) && gapes(t)) backs.push(turned(t[0]), turned(t[2]), turned(t[1]));
+      } else if (t.every(worn) && t.some((v) => height(v) > hem - 0.15) && ((all && l < 3) || t.some((v) => height(v) < hip + 0.25)) && !lining(t)) backs.push(turned(t[0]), turned(t[2]), turned(t[1]));
     }
     level[0] = Uint32Array.from([...level[0], ...backs]);
   }

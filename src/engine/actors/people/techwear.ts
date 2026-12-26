@@ -15,7 +15,7 @@ export const LIMBS = ['armL', 'armR', 'legL', 'legR'] as const;
 export const LIMB_BONES = [8, 12, 15, 19] as const;
 /** How far below elbow and knee it ends, and how thick it is there; tools/assets/people/chrome.mjs builds on it. */
 export const STUMP = { arm: [0.062, 0.043], leg: [0.1, 0.057] } as const;
-export const LIT = ['visor', 'monocle', 'nightvision', 'respirator', 'headset', 'collar', 'band', 'wrist', 'beam', 'lightbar', 'news'] as const;
+export const LIT = ['visor', 'monocle', 'nightvision', 'respirator', 'headset', 'collar', 'band', 'wrist', 'beam', 'lightbar', 'news', 'slits'] as const;
 
 /** The surface being drawn, and what it is drawn with. */
 export interface Skin {
@@ -285,7 +285,7 @@ export function litBy(bits: N, face: N, turned: (v: N) => N, shaft: () => N, n: 
       const d2: N = dot(to, to).toVar();
       return facing.dot(to.div(d2.sqrt().max(1e-3))).add(0.35).div(1.35).clamp().div(d2.add(least));
     };
-    const sum: N = has('visor').mul(from(vec3(face.x.clamp(-0.055, 0.055), 0.006, 0.034).sub(face), way, 0.0008)).mul(0.0004).toVar();
+    const sum: N = has('visor').max(has('slits')).mul(from(vec3(face.x.clamp(-0.055, 0.055), 0.006, 0.034).sub(face), way, 0.0008)).mul(0.0004).toVar();
     sum.addAssign(has('monocle').mul(from(vec3(-0.032, 0, 0.034).sub(face), way, 0.0008)).mul(0.00025));
     sum.addAssign(has('nightvision').mul(from(vec3(face.x.clamp(-0.03, 0.03), 0.002, 0.034).sub(face), way, 0.0008)).mul(0.0007));
     sum.addAssign(has('respirator').mul(from(vec3(0, -0.075, 0.075).sub(face), way, 0.0008)).mul(0.0003));

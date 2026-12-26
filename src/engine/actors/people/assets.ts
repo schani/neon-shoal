@@ -26,7 +26,7 @@ export interface Clip {
 /** Ranges per level of detail. */
 export type Levels = readonly Range[];
 /** Clothes fitted to a body, and things that hang on anybody. */
-export const FITTED = ['raincoat', 'mask', 'straps', 'phones', 'sling', 'cap', 'beanie', 'glasses', 'visor', 'monocle', 'goggles', 'nightvision', 'respirator', 'rebreather', 'headset', 'collar', 'band', 'wrist', 'armL', 'armR', 'legL', 'legR', 'spine', 'frame', 'lightbar'] as const;
+export const FITTED = ['raincoat', 'mask', 'straps', 'phones', 'sling', 'cap', 'beanie', 'glasses', 'visor', 'monocle', 'goggles', 'nightvision', 'respirator', 'rebreather', 'headset', 'collar', 'band', 'wrist', 'armL', 'armR', 'legL', 'legR', 'spine', 'frame', 'lightbar', 'dome', 'racer', 'barred', 'slits'] as const;
 export const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'purse', 'holdall', 'net', 'buns', 'beam'] as const;
 
 export interface Avatar {

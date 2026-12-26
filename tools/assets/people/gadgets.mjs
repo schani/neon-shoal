@@ -1,8 +1,11 @@
 // Hard things worn on the head or carried, as parts for `machine` in chrome.mjs. Those of others: public/assets/people/LICENSES.md.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Region } from './bodies.mjs';
-import { hull, solids, sorted, turned } from './chrome.mjs';
-import { glb } from './glb.mjs';
+import { dot, hull, solids, sorted, turned } from './chrome.mjs';
+import { glb, materials } from './glb.mjs';
+import { pixels } from './pix.mjs';
 import { BONES } from './rig.mjs';
 import { cross, unit } from './shell.mjs';
 
@@ -135,12 +138,14 @@ function monocle(put, { front, side }, raw, level) {
   put('Head', Region.steel, turned([-side - 0.0095, 0.011, -0.064], [-side - 0.02, 0.011, -0.064], [[0, 0.0055], [0.0015, 0.0055], [0.002, 0.0045], [0.002, 0.0015], [0.0006, 0.0012], [0.0006, 0]], 14));
 }
 
+/** Middle and normal of a triangle. */
+const middle = ([a, b, c]) => [add(add(a, b), c).map((v) => v / 3), unit(cross(add(b, a, -1), add(c, a, -1)))];
 /** Like `sorted`, but every triangle on its own. */
 function each(tris, region) {
   const lists = new Map();
   for (let i = 0; i < tris.length; i += 9) {
     const [a, b, c] = [0, 3, 6].map((k) => Array.from(tris.subarray(i + k, i + k + 3)));
-    const r = region(add(add(a, b), c).map((v) => v / 3), unit(cross(add(b, a, -1), add(c, a, -1))));
+    const r = region(...middle([a, b, c]));
     (lists.get(r) ?? lists.set(r, []).get(r)).push(...a, ...b, ...c);
   }
   return [...lists].map(([r, list]) => ({ region: r, tris: Float64Array.from(list) }));
@@ -150,19 +155,40 @@ const disc = (put, { size, bone }, region, at, way, radius, sides) => {
   const o = add(at.map((v) => v * size), bone, -1);
   put('Head', region, turned(o, add(o, way), [[0, radius], [0.0005, 0]], sides), true);
 };
-/** The parts of a model fitted to the man's head. `regions`: what its materials are here, or how to tell by place and normal of a triangle, or those and size of a smooth face; what `keep` refuses is left out. */
+/** What the pictures of a model show in the middle of a triangle: { color, rough }, from 0 to 1. */
+const seen = new Map();
+function shown(file) {
+  if (seen.has(file)) return seen.get(file);
+  const dir = mkdtempSync(join(tmpdir(), 'gadget-'));
+  const maps = Object.fromEntries(Object.entries(materials(file, dir)).map(([k, m]) => [k, ['color', 'rough'].map((c) => m[c] && pixels(m[c], 512))]));
+  rmSync(dir, { recursive: true });
+  const at = ({ size, data }, uv) => {
+    const [x, y] = uv.map((v) => Math.floor((v - Math.floor(v)) * size));
+    return [0, 1, 2].map((c) => data[(y * size + x) * 4 + c] / 255);
+  };
+  seen.set(file, (material, uv) => { const [color, rough] = maps[material]; return { color: color ? at(color, uv) : [1, 1, 1], rough: rough ? at(rough, uv)[1] : 1 }; });
+  return seen.get(file);
+}
+/** The parts of a model fitted to the man's head. `regions`: what its materials are here, or how to tell by place and normal of a triangle, or those and size of a smooth face, or what its pictures show there, undefined for what is left out like all that `keep` refuses. */
 function model(put, whole, { size, bone }, raw, name, regions, keep = () => true) {
-  for (const { material, tris } of glb(join(raw, 'scout', `${name}.glb`))) {
+  const file = join(raw, 'scout', `${name}.glb`);
+  for (const { material, tris, uv } of glb(file)) {
     const region = regions[material] ?? regions['*'];
     if (region === undefined) continue;
-    const out = [];
+    const lists = new Map();
     for (let i = 0; i < tris.length; i += 9) {
       const t = [0, 3, 6].map((k) => [tris[i + k], tris[i + k + 1], tris[i + k + 2]]);
-      if (t.every(keep)) out.push(...t.flatMap((p) => add(p.map((v) => v * size), bone, -1)));
+      if (!t.every(keep)) continue;
+      const kind = region.length > 3 ? region(...middle(t), 0, shown(file)(material, [0, 1].map((k) => (uv[(i / 3) * 2 + k] + uv[(i / 3) * 2 + 2 + k] + uv[(i / 3) * 2 + 4 + k]) / 3))) : -1;
+      if (kind === undefined) continue;
+      (lists.get(kind) ?? lists.set(kind, []).get(kind)).push(...t.flatMap((p) => add(p.map((v) => v * size), bone, -1)));
     }
-    const list = Float64Array.from(out);
-    if (typeof region === 'function') whole('Head', (region.length < 3 ? each : sorted)(list, region));
-    else if (out.length) put('Head', region, list);
+    if (region.length > 3) whole('Head', [...lists].map(([r, list]) => ({ region: r, tris: Float64Array.from(list) })));
+    else for (const out of lists.values()) {
+      const list = Float64Array.from(out);
+      if (typeof region === 'function') whole('Head', (region.length < 3 ? each : sorted)(list, region));
+      else put('Head', region, list);
+    }
   }
 }
 const { shell, alloy, rubber, lens, steel, glow } = Region;
@@ -204,16 +230,71 @@ function lightbar(put, head, raw, level, whole) {
   disc(put, head, glow, [0.001, 0.194, 0.168], [0, 0.1, 1], 0.0165, [20, 14, 8, 6][level]);
 }
 
-export const HEADGEAR = { visor, monocle, respirator, rebreather, goggles, nightvision, headset, lightbar };
+/** A line of light over the front of a helmet, `radii` from its middle every 10 degrees, from one angle to another. */
+function streak(put, { size, bone }, radii, y, from, to, half, level) {
+  const n = Math.max(2, [10, 6, 4, 3][level]);
+  put('Head', glow, band(range(n + 1, (i) => {
+    const a = from + ((to - from) * i) / n;
+    const k = Math.min(radii.length - 2, Math.floor(Math.abs(a) / 10));
+    const r = radii[k] + (radii[k + 1] - radii[k]) * (Math.abs(a) / 10 - k);
+    return add([Math.sin((a * Math.PI) / 180) * r, y, Math.cos((a * Math.PI) / 180) * r].map((v) => v * size), bone, -1);
+  }), level > 1 ? spar(0.0022, half * 1.3) : oblong(0.0014, half, 0.0005), round), true);
+}
+/** A closed helmet that is all black mirror, on a rubber rim. */
+const dome = (put, head, raw, level, whole) => model(put, whole, head, raw, 'helmet_dome', { '*': (p, n, area, { rough }) => (rough < 0.12 ? lens : rough < 0.38 ? alloy : rubber) });
+/** A rider's helmet with a dark visor and light over it. */
+function racer(put, head, raw, level, whole) {
+  model(put, whole, head, raw, 'helmet_moto', { '*': (p, n, area, { color, rough }) => (p[1] > 0.01 && n[0] * p[0] + n[1] * (p[1] - 0.11) + n[2] * (p[2] - 0.01) < 0 ? undefined : level < 2 && color[0] > color[1] + 0.3 ? alloy : rough < 0.12 ? lens : shell) });
+  for (const s of [-1, 1]) streak(put, head, [0.163, 0.161, 0.158, 0.152, 0.1435, 0.135, 0.129, 0.126], 0.184, s * 10, s * 62, 0.0018, level);
+}
+/** A gang's or a guard's: a slab with lit slits before the eyes, and hoses down the neck. */
+function barred(put, head, raw, level, whole) {
+  model(put, whole, head, raw, 'helmet_visor', { '*': (p, n, area, { color }) => (level < 2 && Math.max(...color) > 0.42 ? steel : p[1] < 0.03 ? rubber : p[2] > 0.09 && p[1] < 0.15 ? lens : shell) }, ([x, y]) => y > -0.045 && Math.abs(x) < 0.15);
+  for (const s of [-1, 1]) for (const [y, radii] of [[0.106, [0.206, 0.174, 0.15, 0.136, 0.128]], [0.09, [0.197, 0.167, 0.144, 0.131, 0.123]]]) streak(put, head, radii, y, s * 5, s * 30, 0.0016, level);
+}
+/** Shades that are one lit slit. */
+const slits = (put, head, raw, level, whole) => model(put, whole, head, raw, 'glasses_slit', { aiStandardSurface1: shell, aiStandardSurface2: glow });
+
+export const HEADGEAR = { visor, monocle, respirator, rebreather, goggles, nightvision, headset, lightbar, dome, racer, barred, slits };
 /** How many triangles these keep of models, by level. */
-const COUNTS = { respirator: [3600, 1100, 260, 80], rebreather: [3000, 900, 220, 70], goggles: [2200, 700, 180, 60], nightvision: [4200, 1300, 300, 90], headset: [3400, 1100, 280, 80], lightbar: [3200, 2200, 500, 120] };
+const COUNTS = { respirator: [3600, 1100, 260, 80], rebreather: [3000, 900, 220, 70], goggles: [2200, 700, 180, 60], nightvision: [4200, 1300, 300, 90], headset: [3400, 1100, 280, 80], lightbar: [3200, 2200, 500, 120], dome: [2200, 1000, 320, 110], racer: [3200, 1300, 600, 240], barred: [5200, 1700, 420, 130], slits: [332, 200, 90, 40] };
+/** Helmets as they look from afar: `n` faces round and half as many up, laid over what lies outermost, seen from a point inside. */
+function netted(parts, n, at) {
+  const met = (turn, rise) => {
+    const way = [Math.sin(turn) * Math.cos(rise), Math.sin(rise), Math.cos(turn) * Math.cos(rise)];
+    let far = 0;
+    let region;
+    for (const p of parts) for (let i = 0; i < p.tris.length; i += 9) {
+      const [a, b, c] = [0, 3, 6].map((k) => [0, 1, 2].map((d) => p.tris[i + k + d] - at[d]));
+      const [u, v] = [add(b, a, -1), add(c, a, -1)];
+      const h = cross(way, v);
+      const det = dot(u, h);
+      if (Math.abs(det) < 1e-12) continue;
+      const q = cross(a.map((x) => -x), u);
+      const [s, t, d] = [-dot(a, h) / det, dot(way, q) / det, dot(v, q) / det];
+      if (s >= 0 && t >= 0 && s + t <= 1 && d > far) [far, region] = [d, p.region];
+    }
+    return region === undefined ? null : { p: add(at, way.map((v) => v * far)), region };
+  };
+  const [turn, rise] = [(i) => (i / n) * 2 * Math.PI, (k) => -0.75 + (k / (n / 2)) * (0.75 + Math.PI / 2)];
+  const lists = new Map();
+  for (let k = 0; k < n / 2; k++) for (let i = 0; i < n; i++) {
+    const [face, a, b, c, d] = [[i + 0.5, k + 0.5], [i, k], [i + 1, k], [i + 1, k + 1], [i, k + 1]].map(([x, y]) => met(turn(x), rise(Math.min(y, n / 2 - 0.02))));
+    if (!face || !a || !b || !c || !d) continue;
+    (lists.get(face.region) ?? lists.set(face.region, []).get(face.region)).push(...a.p, ...b.p, ...c.p, ...a.p, ...c.p, ...d.p);
+  }
+  return [...lists].map(([region, tris]) => ({ ...parts[0], region, tris: Float64Array.from(tris), firm: true }));
+}
+const NETS = { racer: [22, 12], barred: [20, 12] };
 /** Something on a head of either sex, `eyes`: a point between them, in four levels for `machine`. */
 export const headgear = (name, sex, raw, eyes) =>
   range(4, (level) => {
     const { parts, put, whole } = solids();
     HEADGEAR[name]((bone, region, tris, firm = !COUNTS[name]) => put(bone, region, tris, firm), HEADS[sex], raw, level, whole);
-    for (const p of parts) p.tris = p.tris.map((v, i) => v + eyes[i % 3]);
-    return { parts, count: COUNTS[name]?.[level] ?? 0 };
+    const n = NETS[name]?.[level - 2];
+    const all = n ? [...parts.filter((p) => p.firm), ...netted(parts.filter((p) => !p.firm), n, [0, 0.03, -0.09])] : parts;
+    for (const p of all) p.tris = p.tris.map((v, i) => v + eyes[i % 3]);
+    return { parts: all, count: COUNTS[name]?.[level] ?? 0 };
   });
 
 /** A tube of light round the pole of an umbrella, by the measures of wardrobe.mjs. */

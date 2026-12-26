@@ -8,7 +8,7 @@ import { robot } from './robots.mjs';
 import { cross, unit } from './shell.mjs';
 
 const add = (a, b, s = 1) => a.map((v, k) => v + b[k] * s);
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
 
 /** Lays what runs from `a0` to `b0`, with `up0` across, along `a` to `b`; `wide`: how much thicker it gets. */
