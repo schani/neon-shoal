@@ -15,7 +15,7 @@ const HEADS = [
   [40, 2],
 ] as const;
 /** Nor do two in tan coats meet. */
-const TANS = 6;
+const TANS = 8;
 /** Nor is the same bag seen twice within this. */
 const BAGS = 60;
 /** The same for those in view together. */

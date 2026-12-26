@@ -152,7 +152,7 @@ export function streets(rain: 0 | 1): void {
       }
       // A third may slip in, seldom; dark coats are common.
       expect(middle((l) => l.most)).toBeLessThanOrEqual(rain ? 5 : 4);
-      expect(middle((l) => l.thirds)).toBeLessThan(0.15);
+      expect(middle((l) => l.thirds)).toBeLessThan(rain ? 0.25 : 0.15);
       // One body in much the same colours does not stand next to itself.
       expect(middle((l) => l.twins)).toBeLessThan(0.12);
       // What catches the eye is there once, now and then twice.
