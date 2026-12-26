@@ -15,11 +15,14 @@ interface Handle {
   truncate(size: number): void;
   getSize(): number;
   flush(): void;
+  close(): void;
 }
 type Openable = FileSystemFileHandle & { createSyncAccessHandle(): Promise<Handle> };
 
 /** Bytes in all. Beyond, everything goes and the next visits begin anew. */
 const MOST = 250e6;
+/** How often to ask for the files, every 50 ms: the page before this one may still have them. */
+const TRIES = 20;
 
 let jars = new Map<string, Jar>();
 let end = 0;
@@ -42,14 +45,18 @@ async function open(version: string): Promise<void> {
   const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('pictures', { create: true });
   for await (const name of (folder as unknown as { keys(): AsyncIterable<string> }).keys()) if (!name.startsWith(version)) await folder.removeEntry(name).catch(() => {});
   const [blocks, list] = (await Promise.all([`${version}.blocks`, `${version}.json`].map((name) => folder.getFileHandle(name, { create: true })))) as [Openable, Openable];
+  for (let i = 0; i < TRIES && !files; i++) {
+    if (i) await new Promise((next) => setTimeout(next, 50));
+    const data = await blocks.createSyncAccessHandle().catch(() => null);
+    const names = data && (await list.createSyncAccessHandle().catch(() => data.close()));
+    if (data && names) files = { data, list: names };
+  }
   let text: string;
-  try {
-    files = { data: await blocks.createSyncAccessHandle(), list: await list.createSyncAccessHandle() };
+  if (files) {
     const bytes = new Uint8Array(files.list.getSize());
     files.list.read(bytes, { at: 0 });
     text = new TextDecoder().decode(bytes);
-  } catch {
-    files = undefined;
+  } else {
     shared = await blocks.getFile();
     text = await (await list.getFile()).text();
   }

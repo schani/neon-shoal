@@ -6,7 +6,7 @@ Targets on an M2 Max, 'metropolis' (1 900 rooms) in the rain at night with full 
 | --- | --- | --- | --- |
 | Output | 2560×1440 | 2560×1440 | 1920×1080 |
 | Frame | 60 fps, GPU ≤ 14 ms at any distance | ≥ 45 fps | GPU ≤ 8 ms, so that a base M1 holds 60 fps |
-| Graphics memory | ≤ 1.95 GB | ≤ 2.5 GB | ≤ 1.1 GB, aim 700 MB |
+| Graphics memory | ≤ 1.85 GB, aim 1.3 | ≤ 2.5 GB | ≤ 1.05 GB, aim 700 MB |
 
 CPU ≤ 4 ms a frame, one-room edit ≤ 8 ms, no frame over 25 ms, first picture ≤ 25 MB and 5 s with a warm cache.
 
@@ -18,6 +18,7 @@ Shares of the 14 ms: opaque 4.5, light and air 2.8, transparent 1.7, lens, glare
 - `node tools/bench.mjs` (options in its header) drives fixed cameras and paths, and prints GPU time per pass, CPU time per system, triangles, draws, uploads and pipelines compiled on the way. `--ab "js;;js"` toggles something and compares in the same run.
 - `node tools/pace.mjs` tells what a player gets: the game in a window of any size on an emulated screen of any rate, with the governor at work: frame rate, how even it is, scale, GPU and script time.
 - `node tools/cpu.mjs` profiles the main thread per function, file and part of the game, tells what the longest frames did (`--longest`) and who allocates (`--heap`). `--ab "js;;js"` changes sides every four frames: the only difference to trust while other programs run.
+- `node tools/start.mjs` tells what happens from navigation to the first picture on a second visit: steps, files, pipelines, the main thread by function, and with `--memory 40` who holds how much graphics memory.
 - `node tools/sharp.mjs` tells how long after navigation the first street is sharp, and how many megabytes came before the first picture.
 
 The GPU is usually shared. After every frame the bench times 20 G multiply-adds, 3 ms on an M2 Max nobody else uses, once as compute and once as a render pass, and a chain of passes that draw nothing. Others make work take longer (`×`) and every render pass wait for its turn (`wait`); both are taken out of all GPU times. Without that, short passes seem to cost a millisecond each. Absolute times are still rough: compare within one run; triangles, draws and bytes do not depend on the machine.
@@ -60,7 +61,7 @@ The title does not hold full resolution at 1440p: 60 fps at scale 0.86. Its pass
 
 A new game: 7.9 ms with 34 rooms, 7.6 with 71.
 
-Graphics memory: High 1 908 MB on a stormy night, about 25 more when sun or moon draw the shadows of whatever moves; Performance 1 048. While pictures come in, compressing them takes another 17.
+Graphics memory: High 1 790 MB on a stormy night, about 25 more when sun or moon draw the shadows of whatever moves; Performance 1 000. While pictures come in, compressing them takes another 17.
 
 First picture at 1440p High, commit b839f353, other programs on 2 to 8 cores: 'metropolis' after 5.5 s and 21 MB, the title after 6.3 to 7.1 s and 23.2 MB. Until then the main thread is hardly ever idle and draws rooms for almost half of the time. In a street everything within 15 m was sharp 4 s after the first picture (commit 622ffca5).
 
@@ -76,6 +77,9 @@ First picture at 1440p High, commit b839f353, other programs on 2 to 8 cores: 'm
 - Of people further off than 30 m half are looked at in each frame, for level, parts and arms; everybody's place and step are up to date in every frame (`actors/people/crowd.ts`).
 - `Math.hypot` takes ten times as long as a square root, and `[a, b] = [c, d]` makes arrays: neither in anything done per person, lamp or cell and frame.
 - Indices take 16 bits: a draw starts at its own first vertex (`props/library.ts`); models with more vertices are cut into runs of triangles (`vehicles/assets.ts`).
+- What the first frames took of pictures is kept in a file of the browser's own, compressed as the GPU takes it (`textures/pantry.ts`): the next visit neither fetches, decodes nor compresses it. Its version is made from the assets and the encoder (`vite.config.ts`). Without such files everything is fetched as before.
+- Whole towns are drawn on another thread (`scene/architecture/drafter.ts`), edits on this one.
+- What is only sharp from close by is not held for all: props share a few large places (`textures/places.ts`), vehicles fetch their fine levels when they come near (`vehicles/hangar.ts`).
 - Texture arrays follow the quality level (`textures/textureArray.ts`), so shaders ask for `textureDimensions` instead of knowing sizes. New arrays are `counted` and told by `see` how near they are.
 - An edit redraws the room it built at once and those around it in the next frames, before anything else (`Architecture.pressing`). Other work caused by an edit asks `engine.spare` for time, which shares 2.5 ms a frame among all; what cannot wait, such as undoing a whole town, happens behind the curtain (`Engine.hidden`), where frames may take long. The loading screen opens and the curtain rises once `CityScene.settled`.
 - Matrices are worked out once a frame, before `Pipeline.render` (`engine.ts`), however many pictures are drawn of the scene.
