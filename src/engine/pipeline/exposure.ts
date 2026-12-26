@@ -94,7 +94,7 @@ export class Exposure {
   anchor(level: N): N {
     const gain: N = log2(this.value.div(GREY)).add(this.held).toVar();
     const dark: N = this.read.element(1).w.add(gain).toVar();
-    const share: N = smoothstep(ANCHORED[0], ANCHORED[1], dark).mul(mix(mix(mix(float(DAY_ANCHOR[0]), float(DAY_ANCHOR[1]), G.aloft), float(NIGHT_ANCHOR), G.night), float(ROOF_ANCHOR).mul(G.homely.oneMinus()), OVERHEAD));
+    const share: N = smoothstep(ANCHORED[0], ANCHORED[1], dark).mul(mix(mix(mix(float(DAY_ANCHOR[0]), float(DAY_ANCHOR[1]), G.aloft), float(NIGHT_ANCHOR), G.night), float(ROOF_ANCHOR).mul(G.hamlet.oneMinus()), OVERHEAD));
     const s: N = exp2(dark.min(ANCHORED[2]).sub(log2(level.max(1e-6)).add(gain))).mul(share).min(8).toVar();
     // 1 - s, without ever reaching zero.
     return exp(s.mul(s.mul(s.div(3).add(0.5)).add(1)).negate());

@@ -126,12 +126,12 @@ interface Conditions {
   gloom: number;
   /** 1 on foot, 0 from above. */
   street: number;
-  /** 0 city, 1 hamlet. */
-  homely: number;
+  /** 1 for a few houses. */
+  hamlet: number;
 }
 
 /** What the colourist does with this hour and weather. */
-function lookFor({ hour, night, rain, haze, gloom, street, homely }: Conditions): Look {
+function lookFor({ hour, night, rain, haze, gloom, street, hamlet }: Conditions): Look {
   let i = 0;
   while (i < DAY.length - 2 && DAY[i + 1]![0] <= hour) i++;
   const [from, a] = DAY[i]!;
@@ -142,9 +142,9 @@ function lookFor({ hour, night, rain, haze, gloom, street, homely }: Conditions)
   look = blend(look, blend(OVERCAST, RAIN_NIGHT, dark), MathUtils.smoothstep(rain, 0, 0.3));
   look = blend(look, blend(STORM_DAY, STORM_NIGHT, dark), MathUtils.smoothstep(gloom, 0.6, 1));
   look = blend(look, blend(SMOG_DAY, SMOG_NIGHT, dark), MathUtils.smoothstep(haze, 0.62, 1));
-  return { ...look, toe: look.toe * MathUtils.lerp(MathUtils.lerp(...ROOFS, homely), 1, street) };
+  return { ...look, toe: look.toe * MathUtils.lerp(MathUtils.lerp(...ROOFS, hamlet), 1, street) };
 }
 
 /** The look in use: chosen by the photographer, or by hour and weather. */
 export const currentLook = (film: string): Look =>
-  FILMS[film] ?? lookFor({ hour: G.hour.value, night: G.night.value, rain: G.rain.value, haze: SKY.haze.value, gloom: SKY.gloom.value, street: G.street.value, homely: G.homely.value });
+  FILMS[film] ?? lookFor({ hour: G.hour.value, night: G.night.value, rain: G.rain.value, haze: SKY.haze.value, gloom: SKY.gloom.value, street: G.street.value, hamlet: G.hamlet.value });

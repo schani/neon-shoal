@@ -49,4 +49,6 @@ export const G = {
   aloft: u(0),
   /** 0 city → 1 hamlet, where far more windows are lit. */
   homely: u(0),
+  /** 1 where a few houses stand alone in the dark. */
+  hamlet: u(0),
 };

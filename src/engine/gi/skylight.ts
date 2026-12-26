@@ -35,7 +35,7 @@ export const skyRadiance = (dir: N): N => {
 
 /** Light from above on roofs, trees and fronts no lamp reaches at night. Not part of the sky, or sea and far shore would shine too. */
 export const returned = (dir: N): N =>
-  mix(vec3(...CLOUD).mul(SKY.cover.mul(0.6).add(0.4)).mul(G.homely.mul(G.street.oneMinus()).mul(HAMLET - 1).add(1)), vec3(...AMBER), SKY.dust).mul(G.night.mul(G.night)).mul(dir.y.mul(8).add(0.5).saturate());
+  mix(vec3(...CLOUD).mul(SKY.cover.mul(0.6).add(0.4)).mul(G.hamlet.mul(G.street.oneMinus()).mul(HAMLET - 1).add(1)), vec3(...AMBER), SKY.dust).mul(G.night.mul(G.night)).mul(dir.y.mul(8).add(0.5).saturate());
 
 /** Irradiance / π of the open sky on a surface facing `n`. */
 export const skyIrradiance = (n: N): N => settled(mix(G.skyHorizon.mul(SEA), clouded(mix(G.skyZenith, G.skyHorizon, 0.3)).add(afterglow()), n.y.mul(0.5).add(0.5)));
