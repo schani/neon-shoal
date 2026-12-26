@@ -3,8 +3,10 @@ import { u } from './nodes';
 
 /** Lamps go from their level by day to that by night while `night` rises through this. */
 export const DUSK = [0.15, 0.32] as const;
-/** How brightly signs, neon and lanterns burn while the sun is up, where 1.35 is the dead of night. */
-export const DAYTIME = 0.5;
+/** How brightly signs and lanterns, and bare neon, burn in the shade while the sun is up, where 1.35 is the dead of night. */
+export const DAYTIME = { face: '0.5', neon: '0.35' } as const;
+/** What is left of that where the sun shines on them. */
+export const SUNLIT = 0.3;
 /** How much of their light falls on what is around them then. The sun drowns the rest. */
 export const DROWNED = 0.08;
 
@@ -43,6 +45,8 @@ export const G = {
   fine: u(1),
   /** 0 orbit → 1 street-level. */
   street: u(0),
+  /** 1 for a day seen from above. */
+  aloft: u(0),
   /** 0 city → 1 hamlet, where far more windows are lit. */
   homely: u(0),
 };

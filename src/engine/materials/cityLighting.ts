@@ -7,6 +7,7 @@ import { FLAKE_ROUGH, FLAKES } from '../lights/light';
 import type { Body } from '../lights/lights';
 import type { N } from '../nodes';
 import { defer, mirrored, ambientOcclusion as screenOcclusion } from '../pipeline/screenLight';
+import { sunShade } from '../pipeline/shadows';
 
 /** Per-pixel surface properties, as shader variables. World-space normal. */
 export interface SurfaceVars {
@@ -20,6 +21,8 @@ export interface SurfaceVars {
   soft: N;
   /** Clear coat, 0..1: `rough` and `f0` are the lacquer's, and pigment and flakes below it shine broadly in their own colour. */
   coat?: N;
+  /** Its own light that nobody sees while the sun is on it. */
+  drowned?: N;
 }
 
 /** Sun, lamps and voxel GI: GGX highlights, diffuse bounce, glossy reflections, occlusion that knows about small crevices. */
@@ -61,6 +64,7 @@ export class CityLighting extends LightingModel {
     const diffuse: N = s.albedo.mul(s.metal.oneMinus()).sub(under ?? 0).div(Math.PI);
     reflectedLight.directDiffuse!.addAssign(lightColor.mul(diffuse).mul(wrapped.mul(micro.max(s.soft)).mul(f.oneMinus()).add(s.albedo.sqrt().mul(through))));
     reflectedLight.directSpecular!.addAssign(lightColor.mul(lit).mul(micro).mul(f).mul(ggx.mul(vis)));
+    if (s.drowned) reflectedLight.directDiffuse!.subAssign(s.drowned.mul(sunShade).mul(lit.mul(4).min(1)));
     if (!under) return;
     const [b, b2] = [FLAKE_ROUGH ** 2, FLAKE_ROUGH ** 4];
     const e: N = nh.mul(nh).mul(b2 - 1).add(1);
