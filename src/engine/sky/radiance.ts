@@ -2,14 +2,27 @@ import type { StorageTexture } from 'three/webgpu';
 import { exp, float, mix, smoothstep, vec2, vec3 } from 'three/tsl';
 import { G } from '../globals';
 import type { N } from '../nodes';
+import type { Clouds } from './clouds';
 import { tile } from './noise';
 import { SKY } from './skyState';
+
+/** Where the light of the city itself comes from once the sky is dark. */
+const DOWNTOWN = vec2(-0.86, 0.51);
+/** Along the ground, where the sky is brightest: a little to one side of the sun, so that no tower shows two equal walls, and at night over the middle of the city. */
+export const brightSide = (): N => {
+  const sun: N = SKY.sunPos.xz.div(SKY.sunPos.xz.length().max(0.02));
+  const [c, s] = [Math.cos(0.6), Math.sin(0.6)];
+  return mix(vec2(sun.dot(vec2(c, -s)), sun.dot(vec2(s, c))), DOWNTOWN, smoothstep(0.86, 1, G.night));
+};
+
+/** Factors on shade and sun for distant walls by day: haze will take most of their difference. */
+export const sculpted = (): N => mix(vec2(0.55, 1.35), vec2(1), G.night);
 
 /** Along level `dir` towards the sun, -1..1. */
 const heading = (dir: N): N => dir.xz.div(dir.xz.length().max(0.02)).dot(SKY.sunPos.xz.div(SKY.sunPos.xz.length().max(0.02)));
 
 /** 1 while a low sun paints the sky. */
-const dusk = (): N => smoothstep(0.02, 0.4, SKY.glow.r).mul(smoothstep(0.56, 0.28, SKY.sunPos.y));
+export const dusk = (): N => smoothstep(0.02, 0.4, SKY.glow.r).mul(smoothstep(0.56, 0.28, SKY.sunPos.y));
 
 /** What a low sun makes of clean air: gold on its own side, blue on the other. Factor for haze and clouds along a direction. */
 export const sided = (dir: N): N => mix(vec3(1), mix(vec3(0.5, 0.8, 1.3), vec3(1.75, 1.02, 0.5), smoothstep(-0.95, 0.05, heading(dir))), dusk().mul(SKY.haze.oneMinus()));
@@ -48,4 +61,20 @@ export const cityGlow = (noise: StorageTexture, dir: N): N => {
   const hue: N = smoothstep(0.42, 0.62, tile(noise, vec2(az.mul(4), 0.63), 0).g).toVar();
   const dome: N = exp(y.div(SKY.haze.mul(0.07).add(0.055)).negate()).mul(0.085).add(exp(y.mul(-5)).mul(0.02));
   return mix(vec3(1, 0.5, 0.21), vec3(0.24, 0.62, 0.66), hue.mul(0.75)).mul(dome).mul(broad).mul(G.night.mul(G.night)).mul(SKY.haze.mul(0.7).add(G.rain.mul(0.5)).add(0.6));
+};
+
+/** 0 on a clear day or at night → 1 on a misty day. */
+export const misty = (): N => smoothstep(0.14, 0.32, SKY.haze).mul(G.night.oneMinus());
+
+/** Colour that air gives to distant things along `dir`: the sky low over the water, whatever clouds stand behind them. `glow`: `cityGlow` there. */
+export const distantHaze = (clouds: Clouds, dir: N, glow: N): N => {
+  const low: N = vec3(dir.x, 0.09, dir.z).normalize().toVar();
+  const cloud: N = clouds.sample(low, 6).toVar();
+  return skyRadiance(low).mul(cloud.a.min(1).oneMinus()).add(cloud.rgb).add(glow);
+};
+
+/** Factor on that colour for `metres` of air: a thin layer is darker, and bluer on a clear day. */
+export const shallow = (metres: N | number): N => {
+  const deep: N = (float as N)(metres).sub(2500).div(6500).clamp(0, 1);
+  return mix(mix(vec3(0.42, 0.53, 0.66), vec3(1), misty()), vec3(0.7), G.night).max(deep).max(SKY.dust);
 };
