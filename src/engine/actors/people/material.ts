@@ -586,8 +586,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       });
       // Between the lips it is dark red.
       const mouth: N = is(Region.mouth);
-      albedo.assign(mouth.select(albedo.mul(0.6).max(vec3(0.07, 0.022, 0.018)), albedo));
-      s.ao.assign(mouth.select(s.ao.max(0.4), s.ao));
+      albedo.assign(mouth.select(albedo.mul(0.6).max(vec3(0.15, 0.05, 0.042)), albedo));
+      s.ao.assign(mouth.select(s.ao.max(0.6), s.ao));
     });
 
     // The phone lights whoever reads it.

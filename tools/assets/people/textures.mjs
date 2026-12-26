@@ -192,8 +192,18 @@ function cavity(normal, size) {
         bend[row + x] = w * (gx[row + Math.min(n - 1, x + 1)] - gx[row + Math.max(0, x - 1)] - gy[down + x] + gy[up + x]);
       }
     }
-    const step = Math.log2(size / n);
-    for (let y = 0; y < size; y++) for (let x = 0, row = (y >> step) * n, at = y * size; x < size; x++) deep[at + x] += bend[row + (x >> step)];
+    // Between the middles of the texels, or folds get steps.
+    const near = Array.from({ length: size }, (_, i) => {
+      const at = Math.min(n - 1, Math.max(0, ((i + 0.5) * n) / size - 0.5));
+      return [Math.floor(at), Math.min(n - 1, Math.floor(at) + 1), at % 1];
+    });
+    for (let y = 0; y < size; y++) {
+      const [up, down, v] = near[y];
+      for (let x = 0; x < size; x++) {
+        const [left, right, u] = near[x];
+        deep[y * size + x] += (bend[up * n + left] * (1 - u) + bend[up * n + right] * u) * (1 - v) + (bend[down * n + left] * (1 - u) + bend[down * n + right] * u) * v;
+      }
+    }
     // Half the size for the next.
     const m = n / 2;
     [gx, gy] = [gx, gy].map((a) => Float32Array.from({ length: m * m }, (_, i) => {
