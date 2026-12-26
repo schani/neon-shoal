@@ -62,7 +62,7 @@ const COATS = [0x37393f, 0x2b3856, 0x8a6f4e, 0x4a4d38, 0x4b4e54, 0x5a2f2e, 0x8a8
 /** Clothes of a trade: nobody else wears them, nothing goes over them, and there are few in the street. */
 const TRADES = ['chef', 'builder', 'guard'];
 /** How common each kind of person is among those who walk; the others count 1. */
-const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.03, guard: 0.03, docker: 0.35, veiled: 0.35, suit: 0.8, hooded: 0.4, coat: 1.4, summer: 0.8 };
+const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.02, guard: 0.02, docker: 0.35, veiled: 0.35, suit: 0.8, hooded: 0.4, coat: 1.4, summer: 0.8 };
 /** In rain nobody goes out in a T-shirt who has a coat. */
 const WET = { summer: 0.17, teen: 0.45, coat: 1.7 };
 
@@ -245,7 +245,7 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
   const loud = coated && garish(c.coat.rgb) ? 70 + top : 0;
   const bag = BAGS.findIndex((p) => on.includes(p));
   return {
-    mark: rare || (TRADES.includes(avatar.role) ? 10 + look.avatar : avatar.role === 'hooded' && !coated ? 9 : loud),
+    mark: rare || (TRADES.includes(avatar.role) ? 10 : avatar.role === 'hooded' && !coated ? 9 : loud),
     body: 1 + look.avatar,
     // A mat rolled up under a pack is remembered whatever its colour.
     bag: bag < 0 ? 0 : 1 + bag * 16 + (BAGS[bag] === 'rucksack' ? 0 : shade({ rgb: c.gear.rgb })),
