@@ -27,8 +27,17 @@ export const dusk = (): N => smoothstep(0.02, 0.4, SKY.glow.r).mul(smoothstep(0.
 /** What a low sun makes of clean air: gold on its own side, blue on the other. Factor for haze and clouds along a direction. */
 export const sided = (dir: N): N => mix(vec3(1), mix(vec3(0.5, 0.8, 1.3), vec3(1.75, 1.02, 0.5), smoothstep(-0.95, 0.05, heading(dir))), dusk().mul(SKY.haze.oneMinus()));
 
-/** 1 at blue hour, when rose light lingers all round the horizon. */
-export const blueHour = (): N => smoothstep(0.62, 0.8, G.night).mul(smoothstep(0.97, 0.86, G.night)).mul(SKY.haze.oneMinus());
+/** How far `dir` looks towards the sun, 0..1. */
+const sunward = (dir: N): N => smoothstep(-0.55, 0.95, heading(dir));
+
+/** Air at the horizon. */
+const rim = (dir: N): N => mix(SKY.shade.mul(0.92), G.fogColor, sunward(dir).mul(0.7).add(0.3));
+
+/** Factor on the sky for the rose light of blue hour, at height `y` of a direction. */
+const rosy = (y: N): N => mix(vec3(1), vec3(3, 1.4, 0.72), SKY.rose.mul(exp(y.mul(-13))));
+
+/** Colour of the haze that lies on the bay, along a direction. */
+export const lowHaze = (dir: N): N => rim(dir).mul(sided(dir)).mul(rosy(float(0)));
 
 /**
  * Clear-sky colour along a unit direction: thin blue air above, a band of haze at the horizon, sun glow through both.
@@ -38,7 +47,7 @@ export const blueHour = (): N => smoothstep(0.62, 0.8, G.night).mul(smoothstep(0
 export const skyRadiance = (dir: N): N => {
   const y: N = dir.y.max(0);
   const sun: N = SKY.sunPos;
-  const towards: N = smoothstep(-0.55, 0.95, heading(dir));
+  const towards: N = sunward(dir).toVar();
   const late: N = dusk().toVar();
   const clear: N = SKY.haze.oneMinus();
 
@@ -47,13 +56,12 @@ export const skyRadiance = (dir: N): N => {
   const air: N = mix(G.skyZenith, low, depth);
   const belt: N = exp(y.sub(0.13).div(0.075).pow(2).negate()).mul(late).mul(towards.oneMinus()).mul(clear).mul(0.3);
 
-  const rim: N = mix(SKY.shade.mul(0.92), G.fogColor, towards.mul(0.7).add(0.3));
   const haze: N = smoothstep(0, SKY.haze.mul(0.16).add(0.05), y);
   const facing: N = dir.dot(sun).max(0);
   // A gold rim hugging the horizon, then Rayleigh-like and Mie-like lobes flattened against it.
   const gold: N = exp(y.mul(-13)).mul(towards.mul(towards)).mul(late).mul(0.55);
   const lobe: N = facing.pow(6).mul(0.26).add(facing.pow(28).mul(0.5)).add(facing.pow(220).mul(0.8)).add(facing.pow(3).mul(SKY.dust).mul(0.5)).mul(exp(y.mul(-3.1)));
-  return mix(rim, air, haze).mul(sided(dir)).mul(mix(vec3(1), vec3(3, 1.4, 0.72), blueHour().mul(exp(y.mul(-13))))).add(G.skyHorizon.mul(vec3(1.35, 0.85, 0.9)).mul(belt)).add(SKY.glow.mul(lobe.add(gold))).add(G.flash.mul(0.05));
+  return mix(rim(dir), air, haze).mul(sided(dir)).mul(rosy(y)).add(G.skyHorizon.mul(vec3(1.35, 0.85, 0.9)).mul(belt)).add(SKY.glow.mul(lobe.add(gold))).add(G.flash.mul(0.05));
 };
 
 /** Light of the megacity across the bay, scattered by the haze above its roofs. Sodium orange with districts of teal. */
@@ -69,9 +77,9 @@ export const cityGlow = (noise: StorageTexture, dir: N): N => {
 /** 0 on a clear day or at night → 1 on a misty day. */
 export const misty = (): N => smoothstep(0.14, 0.32, SKY.haze).mul(G.night.oneMinus());
 
-/** Colour that air gives to distant things along `dir`: the sky `rise` over the water, whatever clouds stand behind them. `glow`: `cityGlow` there. */
-export const distantHaze = (clouds: Clouds, dir: N, glow: N, rise: N = float(0.09)): N => {
-  const low: N = vec3(dir.x, rise, dir.z).normalize().toVar();
+/** Colour that air gives to distant things along `dir`: the sky low over the water, whatever clouds stand behind them. `glow`: `cityGlow` there. */
+export const distantHaze = (clouds: Clouds, dir: N, glow: N): N => {
+  const low: N = vec3(dir.x, 0.09, dir.z).normalize().toVar();
   const cloud: N = clouds.sample(low, 6).toVar();
   return skyRadiance(low).mul(cloud.a.min(1).oneMinus()).add(cloud.rgb).add(glow);
 };

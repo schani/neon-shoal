@@ -22,7 +22,7 @@ import {
   vec4,
 } from 'three/tsl';
 import type { FarShore } from '../farshore/farShore';
-import { type Fog, SKY_DISTANCE } from '../fog/fog';
+import { type Fog, SKY_DISTANCE, SKY_REACH } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { skyIrradiance } from '../gi/skylight';
 import { G } from '../globals';
@@ -234,7 +234,7 @@ export class Water {
       // Seen from above, a wave mirrors a wide patch of sky, and rain roughens it further.
       const skyLevel: N = spread.mul(26).add(1).log2().add(smoothstep(0.06, 0.4, V.y).mul(1.2)).add(G.rain.mul(1.5)).add(2.6).clamp(0, 6.5);
       const up: N = R.normalize().toVar();
-      const above: N = this.fog.overhead(sky.reflection(up, skyLevel), up).toVar();
+      const above: N = this.fog.overhead(sky.reflection(up, skyLevel), up, away).toVar();
       // Under a high sun the lens wears a polariser: it takes part of the sky off the water and leaves the sun's sparkle.
       above.mulAssign(smoothstep(0.03, 0.2, V.y).mul(smoothstep(0.3, 0.6, SKY.sunPos.y)).mul(SKY.dust.oneMinus()).mul(-0.55).add(1));
       const city: N = vec4(0).toVar();
@@ -307,7 +307,7 @@ export class Water {
       const through: N = below.mul(seen).mul(lid).toVar();
       const fogged: N = through.add(color.sub(through).mul(air)).add(haze.mul(seen.mul(lid).oneMinus())).toVar();
       If(away.greaterThan(700), () => {
-        fogged.assign(mix(fogged, this.fog.transparent(sky.horizon(level), cameraPosition.add(level.mul(SKY_DISTANCE))), smoothstep(700, 2100, away)));
+        fogged.assign(mix(fogged, this.fog.transparent(sky.horizon(level), cameraPosition.add(level.mul(SKY_DISTANCE)), float(SKY_REACH)), smoothstep(700, 2100, away)));
       });
       return fogged.max(0);
     })();
