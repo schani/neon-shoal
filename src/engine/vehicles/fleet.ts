@@ -72,7 +72,7 @@ interface Drawn {
 const MOST = 72;
 /** Of one model. */
 const COPIES = 40;
-const AFLOAT: ReadonlySet<Model> = new Set(['sampan', 'tug', 'waterTaxi', 'ferry', 'barge']);
+const AFLOAT: ReadonlySet<Model> = new Set(['sampan', 'tourSampan', 'freightSampan', 'kitchenSampan', 'tug', 'waterTaxi', 'ferry', 'barge']);
 /** Pixels of screen height a level's largest error may cover. */
 const TOLERANCE = 0.6;
 /** How much further off is good enough for shadows and for the sea's mirror. */

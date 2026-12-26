@@ -299,13 +299,13 @@ export interface Anchor {
  * terrace: room to stand on a roof or a balcony, `size` metres from the edge it faces. rail: the same with something to lean on right before it.
  * window: one that somebody can lean out of, its sill `size` above their feet.
  * hall: room to stand behind a glass front, turned from the street by `size` radians.
- * berth: room for a boat along the quay. landing: top of steps to the water. A `block` is in everybody's way, `size` metres around;
+ * berth: room for a boat along the quay, rocks: none. landing: top of steps to the water. A `block` is in everybody's way, `size` metres around;
  * its outward direction leads past it. A `solid` is a part, `size` metres around, of whatever else stands on a street.
  */
 export type AnchorKind =
   | 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks'
   | 'door' | 'lamp' | 'perch' | 'seat' | 'counter' | 'stall' | 'queue' | 'lean' | 'shelter' | 'smokers' | 'game' | 'stop' | 'drop'
-  | 'berth' | 'landing' | 'block' | 'solid' | 'guard' | 'terrace' | 'rail' | 'window' | 'hall';
+  | 'berth' | 'rocks' | 'landing' | 'block' | 'solid' | 'guard' | 'terrace' | 'rail' | 'window' | 'hall';
 
 export interface Emitter {
   x: number;

@@ -189,7 +189,7 @@ export class Life {
       this.chart.update();
       this.traffic.replan(bustle, this.world.places);
       this.parked.replan(this.world.places);
-      this.boats.replan(bustle, this.world.places, this.world.berths);
+      this.boats.replan(bustle, this.world);
       this.animals.replan(bustle);
     }
     lights.length = beams.length = 0;
