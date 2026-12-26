@@ -1,4 +1,5 @@
 import { type NodeId, nodeCell, Rng, roomStyle, STYLE_COUNT, type Town, WALL_INSET } from '../../model';
+import { Footway } from './footway';
 import type { World } from './world';
 
 /** Something in the way: a stall, a scooter, a planter. */
@@ -49,6 +50,9 @@ export class Pavement {
   /** Places to stand, by cell. `next` is the place in front in a queue, or -1; `mates` are the places of a ring of friends, this one among them. */
   readonly posts: { x: number; z: number; yaw: number; pose: number; cell: number; next: number; mates: readonly number[] }[] = [];
   readonly postsAt: number[][];
+  readonly footway: Footway;
+  /** See `pass`. */
+  readonly way = { x: 0, z: 0 };
 
   constructor(world: World, solids: readonly Solid[]) {
     const { town, nav, streets } = world;
@@ -100,6 +104,7 @@ export class Pavement {
       }
     }
     this.far = this.goals(world.heat);
+    this.footway = new Footway(this);
   }
 
   at(town: Town, x: number, z: number): number {
@@ -110,6 +115,25 @@ export class Pavement {
   /** Metres past a side. */
   beyond(e: number, x: number, z: number): number {
     return x * this.nx[e]! + z * this.nz[e]! - this.off[e]!;
+  }
+
+  /** How what stands in a cell turns somebody who wants to go along (ux, uz), so many metres per second: `way` tells. */
+  pass(s: number, x: number, z: number, ux: number, uz: number, want: number): void {
+    const { way } = this;
+    way.x = way.z = 0;
+    for (const o of this.solids[s]!) {
+      const ox = x - o.x;
+      const oz = z - o.z;
+      const wide = o.r + 0.42;
+      const d2 = ox * ox + oz * oz;
+      if (d2 >= wide * wide) continue;
+      const d = Math.sqrt(d2) + 1e-3;
+      const deep = wide - d;
+      // Slide round on the side that leads on.
+      const round = (oz * ux - ox * uz > 0 ? 1 : -1) * Math.min(1, deep * 3) * want * 0.7;
+      way.x += (ox * deep * 4 + oz * round) / d;
+      way.z += (oz * deep * 4 - ox * round) / d;
+    }
   }
 
   /** Inside the cell, clear of walls and of what stands there. */
@@ -168,8 +192,9 @@ export class Pavement {
     return out;
   }
 
-  /** Finds places to stand, a few streets at a time. */
+  /** Finds room to walk and places to stand, a few streets at a time. */
   *furnish(world: World): Generator<void> {
+    yield* this.footway.lay();
     const add = (cell: number, x: number, z: number, yaw: number, pose: number, next = -1): number => {
       this.postsAt[cell]!.push(this.posts.length);
       return this.posts.push({ x, z, yaw, pose, cell, next, mates: [] }) - 1;

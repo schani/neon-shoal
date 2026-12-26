@@ -103,21 +103,23 @@ const inward = (rows: readonly N[], view: N): N => {
   return rows[0].mul(v.x).add(rows[1].mul(v.y)).add(rows[2].mul(v.z));
 };
 
-/** Everything of a vehicle but its windows. */
-export function bodyMaterial({ gi, surfaces, art, film, table, later }: VehicleInputs): NodeMaterial {
+/** Everything of a vehicle but its windows. `firm`: without holes and all there, so that the chip shades only what is in front. */
+export function bodyMaterial({ gi, surfaces, art, film, table, later }: VehicleInputs, firm = false): NodeMaterial {
   const craft = new Craft(table, later);
   const s = { ...surfaceVars(), coat: property('float', 'sCoat') as N };
   const glow: N = property('vec3', 'vGlow');
   const m = new SurfaceMaterial(s, gi);
-  m.name = 'vehicles';
+  m.name = firm ? 'vehicles firm' : 'vehicles';
   m.userData.moves = true;
   m.positionNode = craft.position();
   const [first, ...others] = [...surfaces.maps, surfaces.noise] as N[];
   const scans = [texture(first), texture(first), ...others.map((t) => texture(t))];
-  const spin: N = craft.row(Row.beat).w;
-  const mask = (dither: N): N => (vehicleMask as N)(craft.coat, craft.uv, craft.uv.dFdx(), craft.uv.dFdy(), spin, G.time, dither, texture(art.map as N), texture(first));
-  m.maskNode = bool(mask(grain()).and(craft.row(Row.paint).w.greaterThan((interleavedGradientNoise as N)((screenCoordinate as N).yx.add((G.frame as N).toFloat().mod(64).mul(5.588238))).mul(0.998))));
-  m.maskShadowNode = bool(mask(float(0.5)).and(craft.row(Row.paint).w.greaterThan(0.5)));
+  if (!firm) {
+    const spin: N = craft.row(Row.beat).w;
+    const mask = (dither: N): N => (vehicleMask as N)(craft.coat, craft.uv, craft.uv.dFdx(), craft.uv.dFdy(), spin, G.time, dither, texture(art.map as N), texture(first));
+    m.maskNode = bool(mask(grain()).and(craft.row(Row.paint).w.greaterThan((interleavedGradientNoise as N)((screenCoordinate as N).yx.add((G.frame as N).toFloat().mod(64).mul(5.588238))).mul(0.998))));
+    m.maskShadowNode = bool(mask(float(0.5)).and(craft.row(Row.paint).w.greaterThan(0.5)));
+  }
 
   // Runs first; every other slot reads the variables it fills.
   m.colorNode = Fn(() => {

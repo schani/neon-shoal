@@ -145,7 +145,8 @@ export function shifted(w: MeshWriter, f: Bay, q: Part, holes: readonly Part[], 
 function cladding(w: MeshWriter, f: Bay, holes: readonly Part[], deep: number): void {
   const { p, k, h, s, drafted } = f;
   const brick = isBrick(f);
-  const base = f.street && !brick ? 0.7 + 0.7 * f.shop.b.rnd(310) : 0;
+  const low = f.shop.b.rnd(310);
+  const base = !f.street || brick ? 0 : low < 0.4 ? 0.7 + 1.75 * low : h - 0.4;
   const wall = (y0: number, y1: number) => {
     pierced(w, { x0: 0, x1: p.w, y0, y1 }, holes);
     for (const q of holes) if (!q.part && q.y0 < y1 && q.y1 > y0) jambs(w, { ...rect(q), y0: Math.max(y0, q.y0), y1: Math.min(y1, q.y1) }, 0, -deep - 0.04, { l: false, r: false, ...q.o?.on, u: !!q.o?.on.u || q.y1 > y1, d: !!q.o?.on.d || q.y0 < y0 });
@@ -154,7 +155,7 @@ function cladding(w: MeshWriter, f: Bay, holes: readonly Part[], deep: number): 
     w.surface(Mat.brick, k.brick, { wear: 0.8 });
     wall(0, base);
     w.surface(Mat.concrete, 0x6a6864, { wear: 0.8 });
-    const hole = holes.find((o) => o.y0 < base);
+    const hole = holes.find((o) => o.y0 < base && o.y1 > base);
     for (const [a, b] of hole ? [[0, hole.x0], [hole.x1, p.w]] : [[0, p.w]]) if (b! - a! > 0.05) bar(w, a!, b!, base - 0.02, base + 0.06, 0, 0.05, 0.01);
   }
   if (brick) w.surface(Mat.brick, k.brick, { wear: 0.8 });

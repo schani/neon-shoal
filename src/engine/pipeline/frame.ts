@@ -3,6 +3,8 @@ import {
 } from 'three/webgpu';
 import { type Fog, SKY_DISTANCE } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
+import { G } from '../globals';
+import { LAYER_FLEETING } from '../layers';
 import type { N } from '../nodes';
 import { behind } from './behind';
 import { DepthOfFieldPass } from './depthOfField';
@@ -65,7 +67,7 @@ BLENDED.setBlendMode('motion', new BlendMode(NormalBlending));
  * Every pass needed to turn the scene into one developed image at one output size:
  *
  * opaque (colour, normal + roughness, motion of movers (see motion.ts), paint and matter for the lamps, depth) → occlusion → reflections → lamps → air →
- * transparent → motion tiles → temporal upscale → depth of field → motion blur → glare → local exposure → metering → develop.
+ * transparent → fleeting light → motion tiles → temporal upscale → depth of field → motion blur → glare → local exposure → metering → develop.
  *
  * Occlusion feeds the next frame's materials, and the resolved image its reflections, so the city is drawn once per frame.
  */
@@ -74,6 +76,8 @@ export class Frame {
   /** Fogged opaque image, and the same texture with the scene's depth attached for the transparent pass. */
   private readonly fogged = colorTarget('output', { nearest: true });
   private readonly air: RenderTarget;
+  /** Rain and splashes, where the opaque picture was. */
+  private readonly fleeting: RenderTarget;
   private readonly airPass: ScreenPass;
   private readonly depthBehind = new DepthTexture(1, 1);
   private readonly occlusion: OcclusionPass;
@@ -112,6 +116,8 @@ export class Frame {
     paint.type = matter.type = UnsignedByteType;
     this.air = new RenderTarget(1, 1, { count: 2, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture });
     this.air.textures = [this.fogged.texture, motions];
+    this.fleeting = new RenderTarget(1, 1, { type: HalfFloatType, depthTexture });
+    this.fleeting.textures = [picture];
 
     const depth: N = input(depthTexture);
     const normals: N = input(surface);
@@ -129,7 +135,7 @@ export class Frame {
     this.blur = new MotionBlurPass(this.temporal.texture, depth, motion, this.reach.texture, this.dof);
     this.glare = new GlarePass(this.temporal.texture, this.dof, ctx.exposure);
     this.local = new LocalExposure(this.glare.small);
-    this.develop = new DevelopPass(this.temporal.texture, { dof: this.dof, blur: this.blur, glare: this.glare, local: this.local, exposure: ctx.exposure, film: ctx.film });
+    this.develop = new DevelopPass(this.temporal.texture, picture, { dof: this.dof, blur: this.blur, glare: this.glare, local: this.local, exposure: ctx.exposure, film: ctx.film });
   }
 
   get depthMap(): Texture {
@@ -146,13 +152,16 @@ export class Frame {
       this.scene.setSize(w, h);
       this.fogged.setSize(w, h);
       this.air.setSize(w, h);
+      this.fleeting.setSize(w, h);
       Object.assign(this.depthBehind.image, { width: w, height: h });
       this.depthBehind.needsUpdate = true;
       const { renderer } = this.ctx;
-      for (const t of [this.scene, this.fogged, this.air]) renderer.initRenderTarget(t);
+      for (const t of [this.scene, this.fogged, this.air, this.fleeting]) renderer.initRenderTarget(t);
       // three.js clears the depth of a new target on its first use, which would be after the opaque pass filled it.
-      renderer.setRenderTarget(this.air);
-      renderer.render(NOTHING, ANYWHERE);
+      for (const t of [this.air, this.fleeting]) {
+        renderer.setRenderTarget(t);
+        renderer.render(NOTHING, ANYWHERE);
+      }
       renderer.setRenderTarget(null);
       this.occlusion.resize(w, h);
       this.lamps.resize(w, h);
@@ -221,9 +230,17 @@ export class Frame {
     this.occluded = true;
     this.airPass.render(renderer, this.fogged, camera);
     this.leaveBehind();
-    restore = this.transparent();
+    const still = this.temporal.still.value === 1;
+    const drops = !still && G.rain.value > 0;
+    restore = this.transparent(camera, still);
     renderer.render(scene, camera);
     restore();
+    if (drops) {
+      restore = this.drops(camera);
+      renderer.render(scene, camera);
+      restore();
+    }
+    this.develop.drops.value = drops ? 1 : 0;
     this.reach.render(renderer);
     this.temporal.render(renderer, camera);
     this.tracker.end(camera);
@@ -249,7 +266,8 @@ export class Frame {
     const steps = [...this.occlusion.steps, ...this.reflections.all, this.lamps.gathered, ...this.reach.steps, ...this.dof.steps, ...this.blur.steps, ...this.glare.steps(true), ...this.local.steps];
     return [
       () => compileWithDepth(renderer, scene, camera, () => this.opaque()),
-      () => compileWithDepth(renderer, scene, camera, () => this.transparent()),
+      () => compileWithDepth(renderer, scene, camera, () => this.transparent(camera, true)),
+      () => compileWithDepth(renderer, scene, camera, () => this.drops(camera)),
       ...passes.map(([pass, to]) => () => pass.compile(renderer, to, camera)),
       ...steps.map((s) => () => renderer.compileComputeAsync(s.step)),
     ];
@@ -281,16 +299,36 @@ export class Frame {
     behind.depth.value = this.depthBehind;
   }
 
-  private transparent(): () => void {
+  /** `drops`: with those that a still averages over its exposures. */
+  private transparent({ layers }: PerspectiveCamera, drops: boolean): () => void {
     const { renderer } = this.ctx;
+    const { mask } = layers;
+    if (drops) layers.enable(LAYER_FLEETING);
     renderer.setRenderTarget(this.air);
     renderer.setMRT(BLENDED);
     renderer.opaque = false;
     renderer.autoClear = false;
     return () => {
+      layers.mask = mask;
       renderer.opaque = true;
       renderer.autoClear = true;
       renderer.setMRT(null);
+      renderer.setRenderTarget(null);
+    };
+  }
+
+  /** This moment's rain alone. */
+  private drops({ layers }: PerspectiveCamera): () => void {
+    const { renderer } = this.ctx;
+    const { mask } = layers;
+    layers.set(LAYER_FLEETING);
+    renderer.setRenderTarget(this.fleeting);
+    renderer.opaque = false;
+    renderer.autoClearDepth = false;
+    return () => {
+      layers.mask = mask;
+      renderer.opaque = true;
+      renderer.autoClearDepth = true;
       renderer.setRenderTarget(null);
     };
   }

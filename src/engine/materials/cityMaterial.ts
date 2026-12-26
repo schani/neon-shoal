@@ -89,7 +89,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const pixel = () => {
     const away: N = (cameraPosition as N).sub(positionWorld).toVar();
     const dist: N = away.length().toVar();
-    return { px: toWorld((positionView as N).dFdx()).toVar(), py: toWorld((positionView as N).dFdy()).toVar(), dx: (uv() as N).dFdx().toVar(), dy: (uv() as N).dFdy().toVar(), dist, view: away.div(dist.max(1e-4)).toVar() };
+    return { px: toWorld((positionView as N).dFdx().mul(G.fine)).toVar(), py: toWorld((positionView as N).dFdy().mul(G.fine)).toVar(), dx: (uv() as N).dFdx().mul(G.fine).toVar(), dy: (uv() as N).dFdy().mul(G.fine).toVar(), dist, view: away.div(dist.max(1e-4)).toVar() };
   };
 
   const solid = (stream: 'core' | 'detail' | 'foliage' | 'decal'): NodeMaterial => {

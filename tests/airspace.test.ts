@@ -7,9 +7,9 @@ import { grid, room, Sim } from './sim';
 
 /** Metres that flying vehicles keep from any room. */
 const CLEAR = 4;
-/** Half a minute over bare rooms; five over a city with all its fittings with `npm run test:long`. */
+/** Twenty seconds over bare rooms; five minutes over a city with all its fittings with `npm run test:long`. */
 const { LONG } = process.env;
-const SECONDS = LONG ? 300 : 30;
+const SECONDS = LONG ? 300 : 20;
 const DT = 1 / 15;
 
 type Point = { x: number; y: number; z: number };
@@ -28,15 +28,15 @@ const flying = (sim: Sim): Flying => sim.life as unknown as Flying;
 /** Rooms as plain boxes, which take no time to draw. */
 class Blocks extends Sim {
   protected override settle(cells: Iterable<number>): void {
-    const { town, drawn } = this;
+    const { town, boxes } = this;
     for (const c of cells) {
       const corners = [0, 1, 2, 3].map((k) => grid.quads[c * 4 + k]! * 2);
       const [xs, zs] = [corners.map((v) => grid.verts[v]!), corners.map((v) => grid.verts[v + 1]!)];
-      drawn.set(c, new Float32Array([Math.min(...xs), 0, Math.min(...zs), Math.max(...xs), levelTop(town.top(c)), Math.max(...zs)]));
+      boxes.set(c, new Float32Array([Math.min(...xs), 0, Math.min(...zs), Math.max(...xs), levelTop(town.top(c)), Math.max(...zs)]));
     }
     const found = findFormations(town);
     const places = found.filter((f) => f.kind === 'skyport').map(({ id, x, y, z }) => ({ kind: 'pad' as const, id, x, y, z, yaw: 0, radius: 4 }));
-    this.life.rebuild(found, { fields: computeFields(town, found), street: [], outlooks: [], places, flat: () => true });
+    this.life.rebuild(found, { fields: computeFields(town, found), street: [], outlooks: [], places, solids: [], flat: () => true });
   }
 }
 

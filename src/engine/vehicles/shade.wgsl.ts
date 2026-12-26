@@ -304,8 +304,7 @@ fn vehicleGlass(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f, o
 export const vehicleMask = wgslFn(
   /* wgsl */ `
 fn vehicleMask(coat: u32, uv: vec2f, dx: vec2f, dy: vec2f, spin: f32, time: f32, dither: f32, art: texture_2d_array<f32>, samp: sampler) -> bool {
-  let a = textureSampleGrad(art, samp, uv, 0, dx, dy).a;
-  if (coat == ${Coat.decal}u) { return a > 0.12 + 0.76 * dither; }
+  if (coat == ${Coat.decal}u) { return textureSampleGrad(art, samp, uv, 0, dx, dy).a > 0.12 + 0.76 * dither; }
   if (coat == ${Coat.spin}u) {
     let p = uv * 2.0 - 1.0; let r = length(p); let turn_ = atan2(p.y, p.x) / 6.2831853 * 3.0; let sharp = abs(fract(turn_ + r * 0.12) - 0.5);
     let blade = smoothstep(0.075 + 0.05 * (1.0 - r), 0.05, sharp); let blur = 0.2 + 0.12 * sin((turn_ * 2.0 + time * 9.0) * 6.2831853) * r; return mix(blade, blur, clamp(spin, 0.0, 1.0)) * step(r, 1.0) > 0.04 + 0.92 * dither;

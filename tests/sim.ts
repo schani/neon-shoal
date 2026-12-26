@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { Matrix4, PerspectiveCamera } from 'three/webgpu';
 import { vi } from 'vitest';
-import type { Engine } from '../src/engine';
+import type { Drawing, Engine, PropRef } from '../src/engine';
 import { Walkers } from '../src/engine/actors/people/walkers';
-import { type Drawing, MeshWriter, STREAMS } from '../src/engine/geometry/meshWriter';
+import { MeshWriter, STREAMS } from '../src/engine/geometry/meshWriter';
 import { matsOf } from '../src/engine/scene-gpu/cityGeometry';
-import { computeFields, createGrid, demoTown, type Edit, findFormations, type Formation, LEVELS, packRoom, Town } from '../src/model';
+import { computeFields, createGrid, DECK_Y, demoTown, type Edit, findFormations, type Formation, LEVELS, packRoom, Town } from '../src/model';
+import type { Disc } from '../src/scene/architecture/floor';
 
 const read = (name: string) => JSON.parse(readFileSync(`public/assets/people/${name}`, 'utf8'));
 /** Takes every call and answers with itself. */
@@ -32,6 +33,7 @@ vi.resetModules();
 vi.doMock('../src/engine', async (actual) => ({ ...(await actual<object>()), Crowd, Beasts: mute, Moths: mute, Birds: mute, ContactShadows: mute }));
 
 const { Architecture } = await import('../src/scene/architecture/architecture');
+const { discs, footing } = await import('../src/scene/architecture/floor');
 const { BUILDERS } = await import('../src/scene/formations/builders');
 const { FormationView } = await import('../src/scene/formations/formationView');
 const { Stage } = await import('../src/scene/formations/stage');
@@ -73,11 +75,19 @@ export class Sim {
   readonly town = new Town(grid);
   readonly architecture;
   readonly life;
+  /** What stands there: geometry by room, props by group, and the set-pieces. */
+  readonly drawn = new Map<number, Drawing['chunks']>();
+  readonly placed = new Map<string, readonly PropRef[]>();
+  sets: Pick<Drawing, 'chunks' | 'props'>[] = [];
   /** Boxes around what is drawn, by unit. */
-  protected readonly drawn = new Map<number, Float32Array>();
+  protected readonly boxes = new Map<number, Float32Array>();
   private readonly geometry = {
-    set: (id: number, chunks: Drawing['chunks'] | null): boolean => (chunks ? !!this.drawn.set(id, matsOf(STREAMS.map((s) => chunks[s])).boxes) : this.drawn.delete(id)),
-    boxes: (each: (boxes: Float32Array) => void): void => this.drawn.forEach(each),
+    set: (id: number, chunks: Drawing['chunks'] | null): boolean => {
+      if (!chunks) return this.drawn.delete(id) && this.boxes.delete(id);
+      this.box(id, chunks);
+      return !!this.drawn.set(id, chunks);
+    },
+    boxes: (each: (boxes: Float32Array) => void): void => this.boxes.forEach(each),
   };
   private readonly writer = new MeshWriter();
 
@@ -88,7 +98,7 @@ export class Sim {
     const nothing = () => {};
     const engine = {
       renderer: mute, scene: mute, gi: mute, fog: mute, lights: { set: nothing, floating: new Set() }, stats: {},
-      camera: this.camera, fleet: this.fleet, farShore: { roofAt: () => 0 }, water: { heightAt: () => 0, splash: nothing, plough: nothing }, weather: { burst: nothing }, props: { set: nothing, footprints: () => [] }, geometry: this.geometry,
+      camera: this.camera, fleet: this.fleet, farShore: { roofAt: () => 0 }, water: { heightAt: () => 0, splash: nothing, plough: nothing }, weather: { burst: nothing }, props: { set: (group: string, refs: readonly PropRef[]) => void this.placed.set(group, refs) }, geometry: this.geometry,
       await: nothing, invalidateShadows: nothing, spare: { run: (work: (ms: number) => void) => work(1e6) },
     } as unknown as Engine;
     this.architecture = new Architecture(engine, this.town);
@@ -99,6 +109,10 @@ export class Sim {
     this.life.setTier(tier);
     if (demo) this.load(demoTown(grid, demo));
     else this.edit([]);
+  }
+
+  private box(id: number, chunks: Drawing['chunks']): void {
+    this.boxes.set(id, matsOf(STREAMS.map((s) => chunks[s])).boxes);
   }
 
   load(rooms: Uint8Array): void {
@@ -120,16 +134,21 @@ export class Sim {
     architecture.search();
     const sharing = new Map<number, Formation[]>();
     for (const f of found) for (const c of f.cells) sharing.set(c, [...(sharing.get(c) ?? []), f]);
-    for (const id of this.drawn.keys()) if (id >= PIECES) this.drawn.delete(id);
+    const solids: Disc[] = [];
+    this.sets = [];
+    for (const id of this.boxes.keys()) if (id >= PIECES) this.boxes.delete(id);
     const places = found.flatMap((f, i) => {
       const stage = new Stage(town, writer, f, sharing);
       stage.beat(0, f.x, f.y, f.z);
       const steps = BUILDERS[f.kind](stage);
       while (steps && !steps.next().done);
-      this.geometry.set(PIECES + i, writer.finish().chunks);
+      const drawing = writer.finish();
+      this.sets.push(drawing);
+      if (!f.level) solids.push(...discs(footing(drawing, DECK_Y)));
+      this.box(PIECES + i, drawing.chunks);
       return stage.spots;
     });
-    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'), outlooks: architecture.outlooks, places, flat: (cell, level) => architecture.flat(cell, level) });
+    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'), outlooks: architecture.outlooks, places, solids: [...architecture.anchors('block', 'solid').filter((a) => a.y < DECK_Y + 1), ...solids], flat: (cell, level) => architecture.flat(cell, level) });
   }
 
   run(seconds: number, each: () => void = () => {}, dt = 1 / 30): void {

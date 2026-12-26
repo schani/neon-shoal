@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y, hash, type StyleId, WALL_INSET } from '../../../../model';
 import type { DeckCtx } from '../../context';
-import { area, type Footing, footingOf, type Lie } from '../../floor';
+import { area, discs, type Footing, footingOf, type Lie } from '../../floor';
 import { AISLE, LANE, type Rim } from '../../streetPlan';
 import { type Character, characterAt, stretchAt } from './character';
 import { clustersOf } from './clutter';
@@ -34,10 +34,10 @@ interface Fill {
   litter: number;
 }
 const FILL: Record<Character | 'avenue' | 'passage', Fill> = {
-  living: { corner: 0.8, quay: 0.65, kerb: 0.45, square: 0.39, stall: 0.2, scooter: 0.38, works: 0.03, litter: 3 },
+  living: { corner: 0.8, quay: 0.65, kerb: 0.45, square: 0.8, stall: 0.2, scooter: 0.38, works: 0.03, litter: 3 },
   market: { corner: 0.95, quay: 0.8, kerb: 0.75, square: 0.92, stall: 0.95, scooter: 0.24, works: 0, litter: 6 },
-  service: { corner: 0.92, quay: 0.5, kerb: 0.6, square: 0.28, stall: 0.05, scooter: 0.2, works: 0.08, litter: 5 },
-  wide: { corner: 0.5, quay: 0.45, kerb: 0.3, square: 0.35, stall: 0.15, scooter: 0.1, works: 0.05, litter: 1 },
+  service: { corner: 0.92, quay: 0.5, kerb: 0.6, square: 0.6, stall: 0.05, scooter: 0.2, works: 0.08, litter: 5 },
+  wide: { corner: 0.5, quay: 0.45, kerb: 0.3, square: 0.8, stall: 0.15, scooter: 0.1, works: 0.05, litter: 1 },
   /** The centre keeps a row of things along its kerbs. */
   avenue: { corner: 0.9, quay: 0.8, kerb: 0.95, square: 0.85, stall: 0.12, scooter: 0, works: 0.03, litter: 0 },
   passage: { corner: 0.95, quay: 0.3, kerb: 0.85, square: 0, stall: 0.3, scooter: 0.45, works: 0, litter: 4 },
@@ -141,8 +141,18 @@ class Width {
   }
 }
 
-/** What stands on a street: rails and moorings at the water, lamps, and the things people leave there. */
+/** What stands on a street, and where that is. */
 export function furnish(w: MeshWriter, c: DeckCtx, p: Paving): void {
+  equip(w, c, p);
+  const blocks = w.anchors.filter((a) => a.kind === 'block');
+  const f = p.floor.standing;
+  const rest = f.filter((_, i) => !blocks.some((b) => Math.hypot(b.x - f[i & ~1]!, b.z - f[i | 1]!) < b.size + 0.1));
+  w.frame(0, DECK_Y, 0);
+  for (const { x, z, size } of discs(rest)) w.anchor('solid', x, 0, z, size);
+}
+
+/** Rails and moorings at the water, lamps, and the things people leave there. */
+function equip(w: MeshWriter, c: DeckCtx, p: Paving): void {
   for (let k = 0; k < 4; k++) if (c.edges[k] === 'open') quayside(w, c, k);
   for (const { kind, x, z, size } of w.anchors) if (kind === 'block') p.floor.add(area(x - size, z - size, x + size, z + size));
   posts(w, c, p);
@@ -204,21 +214,23 @@ function island(w: MeshWriter, c: DeckCtx, bound: readonly boolean[], width: Wid
   // Rows run the same way over the whole square, with an aisle in front of each.
   const row = stretchAt(c.cx, c.cz, 40, 12) * Math.PI;
   const turned = (k: number) => Math.abs(Math.cos(row) * (c.foot[((k + 1) & 3) * 2]! - c.foot[k * 2]!) + Math.sin(row) * (c.foot[((k + 1) & 3) * 2 + 1]! - c.foot[k * 2 + 1]!));
-  const k = (turned(0) > turned(1) ? 0 : 1) + (c.crnd(251) < 0.5 ? 2 : 0);
-  const l = edgeIn(w, c.foot, k, DECK_Y);
-  const sells = c.crnd(253) < fill.stall;
-  const kind = sells ? null : clustersOf(c.town.grid, c.style).place(c.town.grid.quads[c.cell * 4]!);
-  // Hugging one corner, the same as whatever stands back to back with it, it leaves the way round open.
-  const [u, v] = [k, (k + 1) & 3].map((i) => (bound[i] ? 0 : 1) + hash(c.town.grid.quads[c.cell * 4 + i]!, 7, 815)) as [number, number];
-  /** Draw something with its middle at x = 0. */
-  const stand = (wide: number, deep: number, back: number, draw: (v: MeshWriter) => void): boolean => {
-    const x = u < v ? 0.05 : l - wide - 0.05;
-    if (l < wide + LANE + (u < 1 && v < 1 ? 0.5 : 0) || !width.take(k, 0.12 + deep, x, x + wide, () => footingOf(w, draw), width.at(k, x + wide / 2, back))) return false;
-    draw(w.translate(x + wide / 2, 0, back));
-    return true;
-  };
+  // Of the corners of the cell it hugs the one that comes first, as its neighbours do with theirs: no way between two is closed at both ends.
+  const rank = [0, 1, 2, 3].map((i) => (bound[i] ? 0 : 1) + hash(c.town.grid.quads[c.cell * 4 + i]!, 7, 815));
+  const corner = rank.indexOf(Math.min(...rank));
+  const sides = [corner, (corner + 3) & 3];
+  if ((corner & 1) !== (turned(0) > turned(1) ? 0 : 1)) sides.reverse();
+  /** Draw something with its middle at x = 0, along the row or, if there is no room, across it. */
+  const stand = (wide: number, deep: number, back: number, draw: (v: MeshWriter) => void): boolean =>
+    sides.some((k) => {
+      const l = edgeIn(w, c.foot, k, DECK_Y);
+      const x = k === corner ? 0.05 : l - wide - 0.05;
+      if (l < wide + LANE + (rank[k]! < 1 && rank[(k + 1) & 3]! < 1 ? 0.5 : 0) || !width.take(k, 0.12 + deep, x, x + wide, () => footingOf(w, draw), width.at(k, x + wide / 2, back))) return false;
+      draw(w.translate(x + wide / 2, 0, back));
+      return true;
+    });
   const rnd = (i: number) => c.crnd(1300 + i);
-  if (sells && stand(STALL.wide, STALL.deep, 0.12, (v) => stall(v, pitchesOf(c.town.grid, c.style)[c.cell]!, c.crnd(243), 0))) return;
+  if (c.crnd(253) < fill.stall + 0.5 && stand(STALL.wide, STALL.deep, 0.12, (v) => stall(v, pitchesOf(c.town.grid, c.style)[c.cell]!, c.crnd(243), 0))) return;
+  const kind = clustersOf(c.town.grid, c.style).place(c.town.grid.quads[c.cell * 4]!);
   if (
     kind &&
     stand(kind.wide, kind.deep, 0.12, (v) => {
@@ -356,7 +368,7 @@ function bollards(w: MeshWriter, c: DeckCtx, p: Paving, points: readonly Rim[], 
     const s = c.crnd(220 + i);
     if (!i || s < 0.1) return;
     const [x, z] = [a.x - a.ox * 0.3, a.z - a.oz * 0.3];
-    if (!p.floor.put(BOLLARD, { x, z, dx: 1, dz: 0 })) return;
+    if (!p.floor.put(BOLLARD, { x, z, dx: 1, dz: 0 }, true)) return;
     w.frame(x, DECK_Y + p.plan.walkway(x, z), z).rotate('z', s > 0.88 ? (s - 0.94) * 4 : 0).stream('detail').surface(mat, tint, { wear: 0.8 });
     w.anchor('block', 0, 0, 0, r).cylinder(0, 0, 0, h, r, r * 0.92, 9, 'none').cylinder(0, h, 0, h + r * 0.6, r * 0.92, r * 0.5, 9, 'top');
     if (band === 'lamp') {

@@ -18,6 +18,9 @@ export interface Look {
   /** Wall between them. */
   infill: MatId;
   infillColor: number;
+  /** What the ground floor is faced with, against splashes and handcarts. */
+  foot: MatId;
+  footColor: number;
   /** Another wall, for storeys that were done differently. */
   other: MatId;
   otherColor: number;
@@ -46,6 +49,7 @@ const FRAMES: readonly (readonly [MatId, number])[] = [
   [Mat.plaster, 0x8d8a7a],
 ];
 const INFILLS: readonly MatId[] = [Mat.castConcrete, Mat.peelingPlaster, Mat.mosaic, Mat.stainedConcrete, Mat.brick, Mat.paintedBrick, Mat.plaster, Mat.grimyTile];
+const FOOTS: readonly (readonly [MatId, number])[] = [[Mat.grimyTile, 0x5e7363], [Mat.brick, 0x7a5646], [Mat.whiteTile, 0x8f9486], [Mat.paintedBrick, 0x6a7d72], [Mat.mosaic, 0x4a5a66], [Mat.grimyTile, 0x85583f], [Mat.stainedConcrete, 0x504f49]];
 const CLADDINGS: readonly (readonly [MatId, number])[] = [[Mat.rustCorrugated, 0xffffff], [Mat.boxProfile, 0x7f8a80], [Mat.plywood, 0x8a7d66], [Mat.paintedWood, 0x73816f], [Mat.corrugated, 0x86857a], [Mat.planks, 0x6f6455]];
 const RAILS: readonly Rail[] = ['panel', 'bars', 'sheet', 'wired', 'timber'];
 const SASHES = [0x7d7a6e, 0x5a5348, 0x4d5a4c, 0x8f8a7c, 0x3c3f3c] as const;
@@ -56,6 +60,7 @@ export function lookFor(c: RoomCtx): Look {
   const infill = pick(INFILLS, rnd(102));
   const other = pick(INFILLS.filter((m) => m !== infill), rnd(103));
   const [cladding, claddingColor] = pick(CLADDINGS, rnd(104));
+  const [foot, footColor] = pick(FOOTS, rnd(115));
   const wall = (m: MatId, t: number) => shade(mixColor(c.swatch.wall, m === Mat.peelingPlaster || m === Mat.plaster ? 0xb3ad9d : m === Mat.brick ? 0x8a6a58 : GREY, 0.42 + 0.2 * t), 0.06 - 0.22 * t);
   return {
     kind: KINDS[family(KINDS.length)]!,
@@ -63,6 +68,7 @@ export function lookFor(c: RoomCtx): Look {
     frameColor: shade(frameColor, 0.08 - 0.2 * rnd(105)),
     infill,
     infillColor: wall(infill, rnd(106)),
+    ...(infill === Mat.brick ? { foot: infill, footColor: wall(infill, 1) } : { foot, footColor: shade(footColor, 0.1 - 0.2 * rnd(116)) }),
     other,
     otherColor: wall(other, rnd(107)),
     cladding,
