@@ -88,43 +88,49 @@ export interface Stand {
   x: number;
   z: number;
   yaw: number;
+  /** For somebody with an umbrella. */
+  covered: boolean;
 }
 
-/** Those close by who frame a scene: metres from the player, and metres to the side for each of them, towards the scene and, below 0, away from it. The second is cut off by the picture. */
+/** Nobody close by stands in the middle of the picture, this share of a metre to each side for every metre of distance. */
+export const MIDDLE = 0.17;
+/** Those close by who frame a scene: metres from the player, and metres to the side for each of them, towards the scene and, below 0, away from it; and whether they have an umbrella. The second is cut off by the picture. */
 const CLOSE = [
-  [2.5, 3.1, -0.52, -0.4],
-  [2, 2.6, 0.58, 0.74],
-  [3.5, 4.4, -0.32, -0.2],
+  [2.5, 3.1, -0.6, -0.44, true],
+  [2, 2.6, 0.58, 0.74, true],
+  [3.5, 4.4, -0.34, -0.24, false],
 ] as const;
 /** Where else, on either side, if there is no room. */
 const ELSEWHERE = [2.1, 4.2, 0.25, 0.7] as const;
 /** How far, in radians, they turn from the way the player looks towards the scene. */
 const TURNED = [0.1, 0.8];
-/** Half as wide as somebody, and as the head of whoever is looked at, metres. */
+/** Half as wide as somebody, and as the head of whoever is looked at, metres; and how far an umbrella reaches to the side of whoever holds it. */
 const [BULK, HEAD] = [0.27, 0.13];
+export const SPAN = 0.8;
 const DRAWS = 8;
 /** Metres between two of them. */
 const BETWEEN = 0.8;
 
-/** Places close to the player for so many people at most who are seen from behind, beside the faces of a scene and never before them. */
-export function closeBy(street: Pavement, town: Town, player: Looker, { host, guest }: Mark, many: number, roll: () => number, open: (x: number, z: number) => boolean): Stand[] {
+/** Places close to the player for three people at most, in dry weather two, who are seen from behind, beside the faces of a scene and the middle of the picture and never before them. */
+export function closeBy(street: Pavement, town: Town, player: Looker, { host, guest }: Mark, wet: boolean, roll: () => number, open: (x: number, z: number) => boolean): Stand[] {
   const { dx, dz } = player;
   // Metres to the right for every metre ahead.
   const slope = (x: number, z: number): number => ((z - player.z) * dx - (x - player.x) * dz) / ((x - player.x) * dx + (z - player.z) * dz);
   const faces = [host, guest].map(({ x, z }) => [slope(x, z), HEAD / Math.hypot(x - player.x, z - player.z)] as const);
   const side = Math.sign(faces[0]![0] + faces[1]![0]) || 1;
   const out: Stand[] = [];
-  for (const place of CLOSE.slice(0, many))
+  for (const place of CLOSE.slice(0, wet ? 3 : 2))
     for (let k = 0; k < 2 * DRAWS; k++) {
       const [near, far, from, to] = k < DRAWS ? place : ELSEWHERE;
+      const covered = wet && place[4];
       const d = near + (far - near) * roll();
       const at = (from + (to - from) * roll()) * (k < DRAWS || roll() < 0.5 ? side : -side);
-      if (faces.some(([face, half]) => Math.abs(face - at) < BULK / d + half)) continue;
+      if (Math.abs(at) < MIDDLE + (covered ? SPAN : BULK) / d || faces.some(([face, half]) => Math.abs(face - at) < BULK / d + half)) continue;
       const [x, z] = [player.x + (dx - dz * at) * d, player.z + (dz + dx * at) * d];
       const cell = street.at(town, x, z);
       if (cell < 0 || !street.free(cell, x, z, ROOM) || !open(x, z) || out.some((o) => Math.hypot(o.x - x, o.z - z) < BETWEEN)) continue;
       const turn = (TURNED[0]! + (TURNED[1]! - TURNED[0]!) * roll()) * -Math.sign(at);
-      out.push({ cell, x, z, yaw: facing(dx - dz * Math.tan(turn), dz + dx * Math.tan(turn)) });
+      out.push({ cell, x, z, yaw: facing(dx - dz * Math.tan(turn), dz + dx * Math.tan(turn)), covered });
       break;
     }
   return out;
