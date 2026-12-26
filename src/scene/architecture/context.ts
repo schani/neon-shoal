@@ -133,8 +133,10 @@ export interface StyleBuilder {
   quay(w: MeshWriter, c: QuayCtx): void;
   /** Set the surface of the narrow strip where a storey is set back from the one below. */
   ledge?(w: MeshWriter, c: RoomCtx): void;
-  /** Height this district's roofs reach against a taller neighbour; 0 or absent when flat and walkable. */
-  pitch?: number;
+  /** Height a roof reaches against a taller neighbour; 0 or absent when flat and walkable. May depend on its building alone. */
+  pitch?(town: Town, cell: number, level: number): number;
+  /** Whether a roof has room for a cat, a flock or a parcel. Absent: never. */
+  flat?(town: Town, cell: number, level: number): boolean;
   /** Hash of anything else the geometry depends on, within the cells sharing a vertex. Must be cheap. */
   key?(town: Town, cell: number, level: number): number;
   /** How far the wall on an edge should stand out of the lot or, below 0, behind it. See plan/massing. */
