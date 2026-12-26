@@ -13,6 +13,7 @@ import type { BodyMesh } from './crowd';
 import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
 import { Paint, PAINTS, type PeopleTextures, Region, luma } from './material';
 import { CHANNELS, Hold, holds, type Poser } from './poser';
+import type { Walkers } from './walkers';
 
 /** Steps of a walk cycle that are photographed, and one more of somebody standing. */
 const STEPS = 8;
@@ -89,6 +90,19 @@ struct Photo { @location(0) parts: vec4f, @location(1) form: vec4f }
   return Photo(sqrt(min(parts / 4.0, vec4f(1))), vec4f(sqrt(gear / 4.0), 1.0, n.xy * 0.5 + 0.5));
 }`;
 
+/** Rows of the picture list: people seen from the start, those who only throw shadows from the end. */
+class Rows {
+  readonly data: Float32Array;
+  readonly who: Uint16Array;
+  shown = 0;
+  hidden = 0;
+
+  constructor(readonly room: number) {
+    this.data = new Float32Array(room * ROWS * 4);
+    this.who = new Uint16Array(room);
+  }
+}
+
 /** People too small for a mesh: pictures of everybody from all sides, taken on the GPU once at the start, lit like everything else. */
 export class FarCrowd {
   private readonly mesh: Mesh & { count: number };
@@ -98,9 +112,8 @@ export class FarCrowd {
   /** How strongly jacket, trousers, skin and hair show, as square roots of a quarter; what is carried, cover, normal towards the camera. */
   private readonly parts: { gpu: GPUTexture; map: ExternalTexture };
   private readonly form: { gpu: GPUTexture; map: ExternalTexture };
-  private n = 0;
-  /** People who only throw shadows; they fill the rows from the end. */
-  private hidden = 0;
+  /** One for each of the crowd's sets. */
+  private readonly sets: readonly Rows[];
   /** Avatars that are photographed, and per avatar which of them stands in for it. */
   private readonly models: number[];
   private readonly model: number[];
@@ -112,6 +125,7 @@ export class FarCrowd {
     paint: StorageInstancedBufferAttribute,
     private readonly assets: Pick<PeopleAssets, 'avatars' | 'soon' | 'clips' | 'gear' | 'scale'>,
     capacity: number,
+    sets: number,
   ) {
     const device = gpuDevice(renderer);
     const { avatars, soon } = assets;
@@ -128,6 +142,7 @@ export class FarCrowd {
     const layers = this.models.length * GUISES;
     this.parts = createBaked(device, 'far people', COLUMNS * TILE[0], TILTS.length * TILE[1], layers);
     this.form = createBaked(device, 'far people form', COLUMNS * TILE[0], TILTS.length * TILE[1], layers);
+    this.sets = Array.from({ length: sets }, () => new Rows(capacity));
     this.rows = new StorageInstancedBufferAttribute(new Float32Array(capacity * ROWS * 4), 4);
     this.mesh = Object.assign(new Mesh(new PlaneGeometry(2, 2), this.material(gi, paint)), { count: 1 });
     this.mesh.name = 'people:far';
@@ -227,14 +242,17 @@ export class FarCrowd {
     await Promise.all([this.parts, this.form].map((t) => PictureQueue.of(device).pack(renderer, t.map, 'mask')));
   }
 
-  begin(): void {
-    this.n = this.hidden = 0;
+  begin(set: number): void {
+    this.sets[set]!.shown = this.sets[set]!.hidden = 0;
   }
 
   /** `tint`: see Tint. `step` runs 0..1 over a walk cycle and is negative for somebody standing. `seen`: false for their shadow alone. */
-  add(seen: boolean, person: number, avatar: number, guise: number, tint: number, x: number, y: number, z: number, yaw: number, step: number, size: number, speed: number): void {
-    const a = this.rows.array;
-    const k = (seen ? this.n++ : this.rows.count / ROWS - ++this.hidden) * ROWS * 4;
+  add(set: number, seen: boolean, person: number, avatar: number, guise: number, tint: number, x: number, y: number, z: number, yaw: number, step: number, size: number, speed: number): void {
+    const rows = this.sets[set]!;
+    const row = seen ? rows.shown++ : rows.room - ++rows.hidden;
+    rows.who[row] = person;
+    const a = rows.data;
+    const k = row * ROWS * 4;
     a[k] = x;
     a[k + 1] = y;
     a[k + 2] = z;
@@ -245,18 +263,40 @@ export class FarCrowd {
     a[k + 7] = speed;
   }
 
+  /** Moves everybody of a set to where they are by now. `first`: number of the first walker. */
+  carry(set: number, { x, z, yaw, step }: Walkers, first: number): void {
+    const { data: a, who, room, shown, hidden } = this.sets[set]!;
+    for (const [from, to] of [[0, shown], [room - hidden, room]] as const)
+      for (let r = from; r < to; r++) {
+        const i = who[r]! - first;
+        const k = r * ROWS * 4;
+        a[k] = x[i]!;
+        a[k + 2] = z[i]!;
+        a[k + 3] = yaw[i]!;
+        if (a[k + 5]! >= 0) a[k + 5] = step[i]!;
+      }
+  }
+
   end(): number {
-    const { array, count } = this.rows;
-    const all = this.n + this.hidden;
-    array.copyWithin(this.n * ROWS * 4, (count - this.hidden * ROWS) * 4);
-    this.mesh.count = this.n;
-    this.mesh.visible = this.n > 0;
+    const { sets } = this;
+    const { array } = this.rows;
+    let at = 0;
+    const lay = (rows: Float32Array): void => {
+      array.set(rows, at);
+      at += rows.length;
+    };
+    for (const { data, shown } of sets) lay(data.subarray(0, shown * ROWS * 4));
+    const n = at / ROWS / 4;
+    for (const { data, room, hidden } of sets) lay(data.subarray((room - hidden) * ROWS * 4));
+    const all = at / ROWS / 4;
+    this.mesh.count = n;
+    this.mesh.visible = n > 0;
     this.shade.count = all;
     this.shade.visible = all > 0;
     this.rows.clearUpdateRanges();
     this.rows.addUpdateRange(0, all * ROWS * 4);
     this.rows.needsUpdate = true;
-    return this.n;
+    return n;
   }
 
   private material(gi: RadianceVolume, paint: StorageInstancedBufferAttribute): BodyMaterial {
