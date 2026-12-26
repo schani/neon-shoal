@@ -60,7 +60,7 @@ A new game: 7.9 ms with 34 rooms, 7.6 with 71.
 
 Graphics memory: High 1 908 MB on a stormy night, about 25 more when sun or moon draw the shadows of whatever moves; Performance 1 048. While pictures come in, compressing them takes another 17.
 
-First picture at 1440p High, commit b839f353, other programs on 2 to 8 cores: 'metropolis' after 5.5 s and 21 MB, the title after 6.3 to 7.1 s and 23.2 MB. The main thread is never idle until then: half of the time it draws rooms. In a street everything within 15 m was sharp 4 s after the first picture (commit 622ffca5).
+First picture at 1440p High, commit b839f353, other programs on 2 to 8 cores: 'metropolis' after 5.5 s and 21 MB, the title after 6.3 to 7.1 s and 23.2 MB. Until then the main thread is hardly ever idle and draws rooms for almost half of the time. In a street everything within 15 m was sharp 4 s after the first picture (commit 622ffca5).
 
 ## Rules that keep it fast
 
