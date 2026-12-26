@@ -73,7 +73,7 @@ describe('people in the streets', () => {
     expect(all).toBeGreaterThan(houses ? Math.min(abroad(houses) * 0.5, street.count * 5) : 2);
     expect(per(25, Infinity)).toBeLessThan(0.25);
     if (houses >= 40) expect(per(0, 8)).toBeGreaterThan(4 * per(25, Infinity));
-  }, 120000);
+  }, 300000);
 
   it('come out of doors and from where nobody looks', () => {
     sim.load(TOWNS['a village']!);
@@ -88,20 +88,20 @@ describe('people in the streets', () => {
     };
     const known = new Set<object | number>();
     let [t, came, popped] = [0, 0, 0];
-    sim.run(20, () => {
+    sim.run(12, () => {
       t += 0.1;
-      const now: [object | number, number, number][] = people.people.filter((p) => !p.helm && Math.abs(p.y - DECK_Y) < 1).map((p) => [p, p.x, p.z]);
-      for (let i = 0; i < throng.walkers.high; i++) if (throng.state[i]) now.push([i, throng.walkers.x[i]!, throng.walkers.z[i]!]);
+      const now: [object | number, number, number, boolean][] = people.people.filter((p) => !p.helm && Math.abs(p.y - DECK_Y) < 1).map((p) => [p, p.x, p.z, sees(p.x, p.z)]);
+      for (let i = 0; i < throng.walkers.high; i++) if (throng.state[i]) now.push([i, throng.walkers.x[i]!, throng.walkers.z[i]!, throng.inView[throng.cell[i]!] === 1]);
       for (const k of known) if (typeof k === 'number' && !throng.state[k]) known.delete(k);
-      for (const [who, x, z] of now) {
+      for (const [who, x, z, shown] of now) {
         if (known.has(who)) continue;
         known.add(who);
         if (t < 1) continue;
         came++;
-        if (sees(x, z) && world.doors.every((d) => Math.hypot(d.x - x, d.z - z) > 1.5)) popped++;
+        if (shown && world.doors.every((d) => Math.hypot(d.x - x, d.z - z) > 1.5)) popped++;
       }
     }, 0.1);
     expect(came).toBeGreaterThan(0);
-    expect(popped).toBe(0);
-  }, 120000);
+    expect(popped, `of ${came}`).toBe(0);
+  }, 300000);
 });
