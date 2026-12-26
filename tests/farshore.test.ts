@@ -16,7 +16,7 @@ describe('far shore', () => {
     for (const { at } of slices)
       for (let i = 0; i < at.length; i += 3) {
         const far = Math.hypot(at[i]!, at[i + 2]!);
-        expect(far > 205 && far < REACH * 1.05, `corner ${far} m out`).toBe(true);
+        expect(far > 290 && far < REACH * 1.05, `corner ${far} m out`).toBe(true);
         expect(Number.isFinite(at[i + 1]!)).toBe(true);
       }
   });
@@ -31,6 +31,20 @@ describe('far shore', () => {
         if (Math.hypot(...n) > 1e-3 && n.reduce((s, x, c) => s + x * facing[index[i]! * 4 + c]!, 0) <= 0) wrong++;
       }
     expect(wrong).toBe(0);
+  });
+
+  it('knows how far the sea is open', () => {
+    const SIDE = 256;
+    const shores = kit.shores(SIDE);
+    const open = (yaw: number, far: number): number => {
+      const [i, j] = [Math.sin(yaw) * far, Math.cos(yaw) * far].map((v) => Math.floor(((v + REACH) / (REACH * 2)) * SIDE)) as [number, number];
+      return shores[j * SIDE + i]!;
+    };
+    expect(open(0, 0)).toBeGreaterThan(280);
+    for (let yaw = 0; yaw < Math.PI * 2; yaw += 0.1) {
+      expect(open(yaw, 200)).toBeGreaterThan(90);
+      expect(open(yaw, 600)).toBeLessThan(110);
+    }
   });
 
   it('has low houses, towers and gaps of water in its outline', () => {

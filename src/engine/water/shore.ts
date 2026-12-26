@@ -1,4 +1,4 @@
-import { DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RedFormat, StorageTexture, UnsignedByteType, type WebGPURenderer } from 'three/webgpu';
+import { DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RedFormat, StorageTexture, UnsignedByteType, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { float, Fn, instancedArray, instanceIndex, int, ivec2, Loop, texture, textureLoad, textureStore, uint, uniform, uvec2, vec2, vec4 } from 'three/tsl';
 import type { N } from '../nodes';
 
@@ -22,6 +22,8 @@ export class Shore {
   readonly field = new StorageTexture(SIZE, SIZE);
   /** Where land is: centre and half-size of its bounding box, and its share of the map. */
   readonly bounds = { x: 0, z: 0, hx: 0, hz: 0, share: 0 };
+  /** The same box for shaders: centre, half-size. */
+  private readonly box: N = (uniform as N)(new Vector4());
   /** Grows with every change. */
   version = 0;
   private readonly mask: DataTexture;
@@ -115,6 +117,7 @@ export class Shore {
     b.z = ((z0 + z1) / 2) * TEXEL - MAP_SPAN / 2;
     b.hx = Math.max(0, ((x1 - x0) / 2) * TEXEL + 4);
     b.hz = Math.max(0, ((z1 - z0) / 2) * TEXEL + 4);
+    this.box.value.set(b.x, b.z, b.hx, b.hz);
     this.solve();
   }
 
@@ -143,6 +146,17 @@ export class Shore {
   distance(xz: N, level: N | number = 0): N {
     const outside: N = xz.abs().sub(MAP_SPAN / 2 - 1).max(0).length();
     return (texture(this.field, mapUv(xz)) as N).level(level).r.add(outside);
+  }
+
+  /** Metres that a level ray from `xz` runs over the box round all land. */
+  crossing(xz: N, dir: N): N {
+    const { box } = this;
+    const pace: N = dir.abs().max(1e-3).toVar();
+    const middle: N = box.xy.sub(xz).mul(dir.sign()).div(pace).toVar();
+    const half: N = box.zw.div(pace).toVar();
+    const enter: N = middle.sub(half).toVar();
+    const leave: N = middle.add(half).toVar();
+    return leave.x.min(leave.y).sub(enter.x.max(enter.y).max(0)).max(0);
   }
 
   /** Unit vector pointing out to sea. */

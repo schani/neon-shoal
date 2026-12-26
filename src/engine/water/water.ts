@@ -225,16 +225,15 @@ export class Water {
       If(mirror.active.greaterThan(0.5), () => {
         const ahead: N = V.xz.div(flat).toVar();
         // A ray thrown up here meets the town if that lies that way, else the far side of the bay.
-        const step: N = d.clamp(1, 20).toVar();
-        const inland: N = d.sub(shore.distance(P.xz.sub(ahead.mul(step)))).div(step);
+        const inland: N = smoothstep(0, 10, shore.crossing(P.xz, ahead.negate())).toVar();
         const across: N = this.beyond.distance(P.xz).toVar();
-        const throwTo: N = mix(across, d.max(0), smoothstep(-0.1, 0.5, inland)).mul(1.25).add(5).toVar();
+        const throwTo: N = mix(across, d.max(0), inland).mul(1.25).add(5).toVar();
         // In the lee of the ships and quays over there the sea lies calm enough to show their hulls.
         const rough: N = spread.mul(smoothstep(10, 150, across).mul(0.75).add(0.25)).toVar();
         const TAPS = 7;
         const WIDE = 2.4;
-        // The taps move from frame to frame and are half as blurred as they are far apart, so together they draw one unbroken, narrow streak.
-        const blur: N = rough.mul((WIDE * 2) / TAPS).mul(throwTo).div(throwTo.add(away)).div(mirror.texel).max(1).log2().min(5);
+        // Each tap is as blurred as the taps are far apart, so together they draw one unbroken streak; half that keeps the long ones narrow. The taps move from frame to frame.
+        const blur: N = rough.mul(inland.add(1).mul((WIDE * 2) / TAPS)).mul(throwTo).div(throwTo.add(away)).div(mirror.texel).max(1).log2().min(5);
         const faced: N = float(0).toVar();
         for (let i = 0; i < TAPS; i++) {
           const t: N = jitter.y.add(i).mul(2 / TAPS).sub(1);
