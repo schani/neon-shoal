@@ -133,5 +133,6 @@ export class Puppet {
       this.stoop, this.breadth, this.hunch, reach(left),
     ])
       m[k++] = v;
+    m.fill(0, k, k + 12);
   }
 }

@@ -18,6 +18,8 @@ const BONES = info.bones.length;
 const motion = new Uint8Array(acts.frames * acts.rows * 8);
 MeshoptDecoder.decodeVertexBuffer(motion, acts.frames * acts.rows, 8, bytes('acts.bin'));
 const track = new Uint32Array(motion.buffer);
+/** What the crowd knows of bodies and recordings. */
+export const assets = { ...info, clips, motion: track, frames: acts.frames, reach: acts.reach };
 const rest = restOf(info);
 const row = (a: ArrayLike<number>) => (i: number): number[] => [a[i * 4]!, a[i * 4 + 1]!, a[i * 4 + 2]!, a[i * 4 + 3]!];
 const people = new Float32Array(CHANNELS * 4);

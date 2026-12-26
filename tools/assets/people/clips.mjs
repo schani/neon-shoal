@@ -245,5 +245,5 @@ export function bakeClip(dir, [name, file, fps, skip = 0, keep = 0, mirrored = f
   }
   // Thigh and shin of the recorded body, to fit the motion to others.
   const leg = (bones.get('L_Calf').position.length() + bones.get('L_Foot').position.length()) * 0.01;
-  return { name, fps, count, speed: +speed.toFixed(4), leg: +leg.toFixed(4), hip: +(frames.slice(0, count).reduce((a, f) => a + f.at.y, 0) / count).toFixed(4), data };
+  return { name, fps, count, speed: +speed.toFixed(4), leg: +leg.toFixed(4), hip: +(frames.slice(0, count).reduce((a, f) => a + f.at.y, 0) / count).toFixed(4), once: moves, data };
 }
