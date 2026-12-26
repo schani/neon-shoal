@@ -6,6 +6,8 @@ import { normalsOf, unit } from './shell.mjs';
 
 /** Texels along an edge; the trunk has the left half, a sleeve the right, each with a margin that repeats what lies beyond its seam. */
 export const FOLDS = 1024;
+/** Metres up at which every neck is on the chart. */
+export const NECK = 1.47;
 const [HALF, WIDE, EDGE] = [FOLDS / 2, (FOLDS / 32) * 15, FOLDS / 64];
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -52,6 +54,41 @@ function scanned(body) {
     const light = pick(colour, ...q);
     return { n: own.map((a, k) => a * Math.max(r[2], 0.2) + right[k] * r[0] - down[k] * r[1]), light: (light[0] + light[1] + light[2]) / 765 };
   };
+}
+
+/** Smooth noise within 0..1 that repeats after `round` steps of x. */
+const noise = (x, y, round) => {
+  const at = (i, j) => {
+    const h = Math.sin(((i % round) + round) % round * 127.1 + j * 311.7) * 43758.5453;
+    return h - Math.floor(h);
+  };
+  const [i, j] = [Math.floor(x), Math.floor(y)];
+  const [u, v] = [step(0, 1, x - i), step(0, 1, y - j)];
+  return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+};
+/** Where the folds of a hood start from the temples, round the head from its front, and how far they lean on their way to the shoulder. */
+const FALLS = [[0.95, 0.35], [1.65, 0.1], [2.5, -0.25], [-1.1, -0.3], [-1.85, 0.05], [-2.75, 0.2]];
+/** How far a wet hood stands off, `a` round the head from its front and `y` metres up on the chart: soft folds down to the shoulder, gathers under the chin, creases across the nape, crumples all over. */
+function hood(a, y) {
+  const up = y - NECK;
+  if (up < -0.16) return 0;
+  let h = 0;
+  for (const [from, lean] of FALLS) {
+    const off = a - from - lean * (0.18 - up) * 3;
+    const near = off - Math.round(off / (Math.PI * 2)) * Math.PI * 2;
+    h += 0.016 * Math.exp(-((near / 0.15) ** 2)) * step(0.2, 0.04, up) * step(-0.15, -0.05, up);
+  }
+  const [x, z] = [a * 0.1, up + 0.005];
+  const r = Math.hypot(x, z);
+  h += 0.003 * Math.sin(Math.atan2(x, -z) * 9) * step(0, 0.02, r) * Math.exp(-((r / 0.06) ** 2)) * step(0.01, -0.01, z);
+  h += 0.004 * Math.exp(-(((noise(a * 0.8 + 9, 3, 1e6) * 0.02 + up - 0.045) / 0.007) ** 2)) * step(2.1, 2.6, Math.abs(a));
+  h += 0.003 * Math.exp(-(((noise(a * 0.9 + 5, 7, 1e6) * 0.025 + up - 0.085) / 0.006) ** 2)) * step(2, 2.7, Math.abs(a));
+  const u = a / (Math.PI * 2);
+  const bend = noise(u * 7, up * 9, 7);
+  const ridge = (n) => (1 - Math.abs(n * 2 - 1)) ** 3;
+  const [long, cross] = [ridge(noise(u * 26 + bend * 2.5, up * 6 + 3, 26)), ridge(noise(u * 9 + 4, up * 30 + bend * 3, 9))];
+  h += (0.0036 * long * step(0.35, 0.6, noise(u * 8 + 2, up * 12, 8)) + 0.0022 * cross * step(0.5, 0.75, noise(u * 10 + 5, up * 10 + 6, 10))) * step(-0.1, 0.05, up) * step(0.34, 0.27, up);
+  return h;
 }
 
 /** Smooths within one half of the picture, round its seam, where `mask` is set: three running means, which come close to a bell. */
@@ -190,6 +227,23 @@ export function crease(models) {
   for (const first of [0, HALF]) {
     const high = raised(x, y, first, first ? [0.45 / WIDE, (0.88 / FOLDS) * 0.8] : [1.15 / WIDE, 1.55 / FOLDS]);
     for (let j = 0; j < FOLDS; j++) for (let k = first; k < first + HALF; k++) out[j * FOLDS + k] = high(k, j);
+    if (!first)
+      for (let i = 0; i < all.length; i++) {
+        const [k, j] = [i % FOLDS, Math.floor(i / FOLDS)];
+        if (k >= HALF) continue;
+        const [a, b] = [((k - EDGE + 0.5) / WIDE - 0.5) * Math.PI * 2, ((j + 0.5) / FOLDS) * 1.55 + 0.3];
+        const h = hood(a, b);
+        // What was scanned there wore no hood.
+        out[i] = Math.max(out[i], -0.05 * step(-0.12, -0.25, b - NECK)) + h;
+        x[i] -= (hood(a + 0.01, b) - hood(a - 0.01, b)) / 0.0021;
+        y[i] -= (hood(a, b + 0.001) - hood(a, b - 0.001)) / 0.002;
+        light[i] = Math.min(1.6, light[i] * (1 + h * 25));
+        // Flat where sleeves are sewn in, for they have folds of their own.
+        const flat = step(0.75, 0.35, Math.abs(Math.abs(a) - Math.PI / 2)) * step(NECK - 0.32, NECK - 0.24, b) * step(NECK + 0.06, NECK, b);
+        x[i] *= 1 - flat;
+        y[i] *= 1 - flat;
+        light[i] += (1 - light[i]) * flat;
+      }
     for (const map of [x, y, light])
       for (let j = 0; j < FOLDS; j++)
         for (let k = 0; k < EDGE; k++) {

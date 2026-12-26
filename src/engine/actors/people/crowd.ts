@@ -56,10 +56,10 @@ const HEAD = 0.6;
 const PARTS = 20;
 
 /** Something worn or carried. */
-export type Piece = (typeof FITTED)[number] | (typeof GEAR)[number] | 'clearCanopy';
-const CLEAR = new Set<Piece>(['raincoat', 'clearCanopy']);
+export type Piece = (typeof FITTED)[number] | (typeof GEAR)[number] | 'clearCanopy' | 'clearCoat';
+const CLEAR = new Set<Piece>(['clearCoat', 'clearCanopy']);
 /** Those that differ from body to body. */
-const FIT = new Set<Piece>(FITTED);
+const FIT = new Set<Piece>([...FITTED, 'clearCoat']);
 
 /** Too small to matter from the fourth mesh on. */
 const SMALL = new Set<Piece>(['mask', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera']);
@@ -262,6 +262,7 @@ export class Crowd {
     const parts: Part[] = [{ layer: 'solid', bucket: ranges.solid.of(`${avatar}`), small: false, coarse: false, shade: true }];
     parts.push({ layer: 'cards', bucket: ranges.cards.of(pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`), small: false, coarse: false, shade: true });
     for (const p of pieces) {
+      if (p === 'raincoat' && pieces.includes('clearCoat')) continue;
       const layer = CLEAR.has(p) ? 'vinyl' : 'solid';
       parts.push({ layer, bucket: ranges[layer].of(FIT.has(p) ? `${p}${avatar}` : p), small: SMALL.has(p), coarse: !FINE.has(p), shade: !SHADELESS.has(p) });
     }
@@ -277,8 +278,8 @@ export class Crowd {
     const n = avatars.length;
     const close = (this.close = new ClosePictures(renderer, avatars));
     const color = new TextureArray(renderer, { label: 'people colour', kind: 'color', size: 512, layers: n * 2, counted: true });
-    const relief = new TextureArray(renderer, { label: 'people relief', kind: 'mask', size: 512, layers: n * 2, planes: 3, bare: true, counted: true });
-    const extra = new TextureArray(renderer, { label: 'people hair', kind: 'color', size: 512, layers: n, cutout: true, counted: true });
+    const relief = new TextureArray(renderer, { label: 'people relief', kind: 'mask', size: 256, layers: n * 2, planes: 3, bare: true, counted: true });
+    const extra = new TextureArray(renderer, { label: 'people hair', kind: 'color', size: 256, layers: n, cutout: true, counted: true });
     const load = (from: number, to: number): Promise<void>[] =>
       avatars.slice(from, to).flatMap(({ name, cards }, k) => {
         const i = from + k;
@@ -317,7 +318,8 @@ export class Crowd {
       ranges.solid.put(`${i}`, a.lods.map((l) => l.solid));
       ranges.cards.put(`${i}`, a.lods.map((l) => l.hair));
       ranges.cards.put(`under${i}`, a.under);
-      for (const f of FITTED) ranges[CLEAR.has(f) ? 'vinyl' : 'solid'].put(`${f}${i}`, a.wear[f]);
+      for (const f of FITTED) ranges.solid.put(`${f}${i}`, a.wear[f]);
+      ranges.vinyl.put(`clearCoat${i}`, a.wear.raincoat);
     });
     for (const k of GEAR) ranges.solid.put(k, gear[k]);
     ranges.vinyl.put('clearCanopy', gear.canopy);

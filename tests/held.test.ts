@@ -87,7 +87,7 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
     });
   });
 
-  it.skipIf(avatar.role === 'veiled')('has the straps of a pack on the shoulders, and the pack on the straps', () => {
+  it.skipIf(!avatar.wear.straps[0]![1])('has the straps of a pack on the shoulders, and the pack on the straps', () => {
     const torso = only(fine, (b) => !/Forearm|Hand|Finger|Head|Thigh|Calf|Foot|Toe/.test(b));
     // One of three stances for each body.
     for (const [right, act] of ([[Hold.phone, 'idle'], [Hold.free, 'walk'], [Hold.ear, 'idle']] as const).filter((_, k) => LONG || k === a % 3)) {
