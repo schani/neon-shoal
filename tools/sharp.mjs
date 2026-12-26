@@ -38,6 +38,8 @@ const inPage = async ({ at, metres, most }) => {
     });
     library.near.set(near);
     const by = {};
+    // Props that wait for one of the large places.
+    for (const [stream, places] of Object.entries(library.places ?? {})) library.needs[stream].forEach((n, i) => n > places.coarse * 1.05 && !places.held.includes(i) && (by.props = (by.props ?? 0) + 1));
     for (const [p, was] of needs) {
       // The crowd says by itself, every frame, how large it is.
       const need = p.tiers.full.includes('/people/') ? ((was ?? 0) > (sight.zoom / metres) * 0.6 ? was : 0) : p.need;

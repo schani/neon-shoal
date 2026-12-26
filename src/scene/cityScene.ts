@@ -17,6 +17,7 @@ import {
   type Town,
 } from '../model';
 import { Architecture, MANY } from './architecture/architecture';
+import { Drafter } from './architecture/drafter';
 import { landingStage } from './architecture/parts/common';
 import { billing } from './formations/billboard';
 import { FormationView } from './formations/formationView';
@@ -145,11 +146,16 @@ export class CityScene {
   private edited = false;
   private places: Record<'seat' | 'door', Place[]> = { seat: [], door: [] };
 
+  /** Can be called before there is an engine, to gain time. */
+  static prepare(): void {
+    Drafter.open();
+  }
+
   constructor(
     private readonly engine: Engine,
     readonly town: Town,
   ) {
-    this.architecture = new Architecture(engine, town);
+    this.architecture = new Architecture(engine, town, Drafter.open());
     this.formationView = new FormationView(engine, town, this.architecture.ground);
     this.voxelizer = new Voxelizer(engine, town);
     this.ghost = new Ghost(engine, town);

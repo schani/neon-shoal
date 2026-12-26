@@ -1,7 +1,8 @@
 import type { ExternalTexture, PerspectiveCamera, WebGPURenderer } from 'three/webgpu';
 import { swap } from '../materials/bake';
-import { BlockEncoder, type Turn } from './blockEncoder';
+import { BlockEncoder, canCompress, chainBytes, type Place, type Turn } from './blockEncoder';
 import type { PictureAnswer, PictureAsk } from './decode.worker';
+import { Pantry } from './pantry';
 import { Sight } from './sight';
 import type { TextureArray } from './textureArray';
 
@@ -12,10 +13,14 @@ export interface Tiers {
   full: string;
   /** Where these pictures differ from the array's. */
   planes?: number;
+  /** Pixels that something else shows of it until it is there. */
+  meanwhile?: number;
 }
 
 /** One layer of an array on its way to its full size. */
 export interface Picture {
+  /** Tells it from all others, and from itself compressed in another way. */
+  readonly key: string;
   readonly tiers: Tiers;
   /** `need` follows what the screen shows. */
   readonly counted: boolean;
@@ -34,6 +39,10 @@ export interface Picture {
   planes: number;
   /** `most`: pixels of its width to bother with for now. */
   write(image: ImageBitmap, encoder: BlockEncoder, turn: Turn, most: number): Promise<void>;
+  /** Fill its layer with what the pantry kept, `across` pixels wide. */
+  put(data: Uint8Array<ArrayBuffer>, across: number, encoder: BlockEncoder): Promise<void>;
+  /** Where it is now, unless another picture has its layer. */
+  place(): Place | undefined;
 }
 
 /** Milliseconds between two looks at what the screen shows. */
@@ -62,6 +71,12 @@ const FEW = 3;
 const DECODERS = Math.min(4, Math.max(1, navigator.hardwareConcurrency >> 1));
 /** Usual width of small tiers. */
 const SMALL = 256;
+/** How often to wait 100 ms for word of what earlier visits have put away. A thread that is busy for long may miss it only once. */
+const PATIENCE = 15;
+/** Milliseconds after the first frames until what they took is put away for the next visit; most pixels of a picture's width that are, and bytes in one go. */
+const QUIET = 3000;
+const KEPT = 1024;
+const CRATE = 8e6;
 /** Urgency of a picture that is not there at all. */
 const MISSING = 1e6;
 /** How many times too coarse something may be in the first frames, which wait for no more. */
@@ -116,11 +131,29 @@ export class PictureQueue {
   /** Milliseconds that the last batch took, whatever came before it included. */
   private lag = 0;
   private readonly decoder = new Decoder();
+  /** What earlier visits have put away. */
+  private readonly pantry: Pantry | null;
+  private waited = false;
+  private readonly served: Picture[] = [];
+  /** What the first frames took and the pantry has not. */
+  private readonly fresh: Picture[] = [];
 
   private constructor(private readonly device: GPUDevice) {
     this.encoder = new BlockEncoder(device);
     this.shown = new Promise((done) => (this.reveal = done));
     void this.shown.then(() => (this.opening = false));
+    this.pantry = canCompress(device) ? Pantry.open() : null;
+    void this.pantry?.ready.then(() => {
+      for (const p of this.pictures) this.order(p);
+    });
+    const patience = async (): Promise<void> => {
+      for (let i = 0; i < PATIENCE; i++) await new Promise((next) => setTimeout(next, 100));
+    };
+    void Promise.race([this.pantry?.ready, patience()]).then(() => {
+      this.waited = true;
+      this.pump();
+    });
+    void this.stock();
   }
 
   /** `see` tells arrays how large their pictures are (`TextureArray.see`). */
@@ -141,13 +174,84 @@ export class PictureQueue {
 
   /** Resolves when the picture is in its array, at any size. */
   add(p: Picture, due = false): Promise<void> {
-    p.held = 0;
+    p.held = p.tiers.meanwhile ?? 0;
     p.due = due;
     this.pictures.add(p);
     return new Promise((done, fail) => {
       p.waiters.push({ done, fail });
+      this.order(p);
       this.pump();
     });
+  }
+
+  /** Have the pantry bring a picture, if it has it. */
+  private order(p: Picture): void {
+    const across = this.pantry?.across(p.key) ?? 0;
+    if (!across || p.busy || p.held || (p.due && (p.need ?? 0) > across * this.fair)) return;
+    p.busy = true;
+    if (this.served.push(p) === 1) queueMicrotask(() => void this.serve());
+  }
+
+  private async serve(): Promise<void> {
+    const pantry = this.pantry!;
+    const crates = [[]] as Picture[][];
+    let bytes = 0;
+    for (const p of this.served.splice(0)) {
+      if (bytes > CRATE) {
+        crates.push([]);
+        bytes = 0;
+      }
+      bytes += pantry.bytes(p.key);
+      crates.at(-1)!.push(p);
+    }
+    await Promise.all(
+      crates.map(async (some) => {
+        const data = await pantry.take(some.map((p) => p.key));
+        await this.inTurn(async () => {
+          let at = 0;
+          for (const p of some) {
+            const [across, end] = [pantry.across(p.key), at + pantry.bytes(p.key)];
+            if (data && this.pictures.has(p)) {
+              await p.put(data.subarray(at, end), across, this.encoder);
+              p.held = Math.min(across, p.width());
+              this.settle(p, (w) => w.done(), p.held >= p.width());
+            } else p.busy = false;
+            at = end;
+          }
+        });
+      }),
+    );
+    if (!this.active) this.encoder.release();
+    this.pump();
+  }
+
+  /** Put what the first frames took away for the next visit. */
+  private async stock(): Promise<void> {
+    await this.shown;
+    const { pantry, fresh } = this;
+    if (!pantry?.open) return;
+    do await new Promise((next) => setTimeout(next, QUIET));
+    while (this.loading);
+    const seen = new Set<string>();
+    while (fresh.length) {
+      const jars: { key: string; across: number; bytes: number }[] = [];
+      // In turn, so that no array is replaced meanwhile.
+      const data = await this.inTurn(async () => {
+        const places: (Place & { across: number })[] = [];
+        for (let bytes = 0, p = fresh.pop(); p; p = bytes < CRATE ? fresh.pop() : undefined) {
+          const place = p.place();
+          const across = Math.min(p.held, p.width(), KEPT);
+          if (!place || seen.has(p.key) || across <= pantry.across(p.key)) continue;
+          seen.add(p.key);
+          places.push({ ...place, across });
+          jars.push({ key: p.key, across, bytes: chainBytes(place.kind, across) });
+          bytes += jars.at(-1)!.bytes;
+        }
+        return places.length ? this.encoder.collect(places) : null;
+      }).catch((e: unknown) => console.warn(e));
+      if (data) pantry.keep(jars, data);
+      await nextFrame();
+    }
   }
 
   /** Another picture takes its layer, so nobody need wait for this one. */
@@ -206,6 +310,7 @@ export class PictureQueue {
   }
 
   private pump(): void {
+    if (!this.waited) return;
     for (let p = this.next(); p; p = this.next()) {
       p.busy = true;
       this.active++;
@@ -239,6 +344,7 @@ export class PictureQueue {
       await this.inTurn(async () => (this.pictures.has(p) ? p.write(image, this.encoder, this.spend, most) : undefined)).then(
         () => {
           p.held = most;
+          if (this.opening) this.fresh.push(p);
           this.settle(p, (w) => w.done(), most === wide && (last || p.held >= p.width()));
         },
         (e: unknown) => this.fail(p, e),
@@ -320,7 +426,7 @@ class Decoder {
 }
 
 /** The next frame, or soon when the page is hidden. */
-const nextFrame = (): Promise<void> =>
+export const nextFrame = (): Promise<void> =>
   new Promise((next) => {
     const t = setTimeout(next, 100);
     requestAnimationFrame(() => {

@@ -225,6 +225,10 @@ export class Underfoot {
     this.each(patch, (key) => this.files.set(key, [...(this.files.get(key) ?? []), patch]));
   }
 
+  patch(id: number | string): Patch | null {
+    return this.laid.get(id) ?? null;
+  }
+
   private each({ box: [i0, j0, i1, j1] }: Patch, what: (file: number) => void): void {
     for (let i = Math.floor(i0 / FILE); i <= i1 / FILE; i++) for (let j = Math.floor(j0 / FILE); j <= j1 / FILE; j++) what(i * 4096 + j);
   }

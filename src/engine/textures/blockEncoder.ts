@@ -11,7 +11,7 @@ const FORMATS: Record<TextureKind, { block: GPUTextureFormat; plain: GPUTextureF
   gray: { block: 'bc4-r-unorm', plain: 'rgba8unorm', bytes: 8 },
 };
 
-const canCompress = (device: GPUDevice): boolean => device.features.has('texture-compression-bc');
+export const canCompress = (device: GPUDevice): boolean => device.features.has('texture-compression-bc');
 export const arrayFormat = (device: GPUDevice, kind: TextureKind): GPUTextureFormat => FORMATS[kind][canCompress(device) ? 'block' : 'plain'];
 
 const COMMON = /* wgsl */ `
@@ -265,6 +265,29 @@ interface UploadOptions {
   glow: boolean;
 }
 
+/** A layer of a texture that holds a picture. */
+export interface Place {
+  texture: GPUTexture;
+  layer: number;
+  kind: TextureKind;
+}
+
+/** How the blocks of a picture `across` pixels wide and of its mips lie one after the other, in rows as copies want them. */
+function chain(kind: TextureKind, across: number): { levels: { w: number; rows: number; stride: number; at: number }[]; bytes: number } {
+  let bytes = 0;
+  const levels = Array.from({ length: Math.log2(across) + 1 }, (_, i) => {
+    const w = across >> i;
+    const rows = Math.ceil(w / 4);
+    const stride = Math.ceil((rows * FORMATS[kind].bytes) / 256) * 256;
+    const at = bytes;
+    bytes += stride * rows;
+    return { w, rows, stride, at };
+  });
+  return { levels, bytes };
+}
+/** Bytes that `BlockEncoder.collect` returns for a picture of this width. */
+export const chainBytes = (kind: TextureKind, across: number): number => chain(kind, across).bytes;
+
 /** Asks to give the chip so many more pixels to write. Null: at once. Otherwise submit, and go on when it resolves. */
 export type Turn = (pixels: number) => Promise<void> | null;
 
@@ -431,6 +454,58 @@ export class BlockEncoder {
     device.queue.submit([encoder.finish()]);
     for (const b of [blocks, ...levels.map((l) => l.level)]) b.destroy();
     return to;
+  }
+
+  /** The blocks of pictures so many pixels wide, one after the other. */
+  async collect(places: readonly (Place & { across: number })[]): Promise<Uint8Array<ArrayBuffer>> {
+    const { device } = this;
+    const chains = places.map(({ kind, across }) => chain(kind, across));
+    device.pushErrorScope('validation');
+    const staging = device.createBuffer({ size: chains.reduce((sum, c) => sum + c.bytes, 0), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const encoder = device.createCommandEncoder();
+    let from = 0;
+    places.forEach(({ texture, layer, across }, i) => {
+      const { levels, bytes } = chains[i]!;
+      const skip = Math.log2(texture.width / across);
+      levels.forEach(({ rows, stride, at }, l) =>
+        encoder.copyTextureToBuffer({ texture, mipLevel: l + skip, origin: [0, 0, layer] }, { buffer: staging, offset: from + at, bytesPerRow: stride, rowsPerImage: rows }, [rows * 4, rows * 4, 1]),
+      );
+      from += bytes;
+    });
+    device.queue.submit([encoder.finish()]);
+    const [wrong] = await Promise.all([device.popErrorScope(), staging.mapAsync(GPUMapMode.READ)]);
+    if (wrong) throw new Error(wrong.message);
+    const out = new Uint8Array(staging.getMappedRange().slice(0));
+    staging.destroy();
+    return out;
+  }
+
+  /** Fill a layer from what `collect` returned for a picture of this width. Wider levels are enlarged from it. */
+  async put({ texture, layer, kind }: Place, data: Uint8Array<ArrayBuffer>, across: number): Promise<void> {
+    const { device } = this;
+    const size = texture.width;
+    for (const { w, rows, stride, at } of chain(kind, across).levels)
+      if (w <= size) device.queue.writeTexture({ texture, mipLevel: Math.log2(size / w), origin: [0, 0, layer] }, data, { offset: at, bytesPerRow: stride, rowsPerImage: rows }, [rows * 4, rows * 4, 1]);
+    if (across >= size) return;
+    const { stretch } = await this.prepare(kind);
+    const best = Math.log2(size / across);
+    const wider = chain(kind, size).levels.slice(0, best);
+    const { blocks } = this.scratchFor(size, 1);
+    const source = texture.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: best, mipLevelCount: 1 });
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(stretch);
+    const tables = wider.map(({ w, rows, stride, at }) => {
+      const level = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(level, 0, new Uint32Array([w | (w << 16), at / 4, stride / 4, 0]));
+      pass.setBindGroup(0, device.createBindGroup({ layout: stretch.getBindGroupLayout(0), entries: [source, { buffer: blocks }, { buffer: level }, this.sampler].map((resource, binding) => ({ binding, resource })) }));
+      pass.dispatchWorkgroups(Math.ceil(rows / 8), Math.ceil(rows / 8));
+      return level;
+    });
+    pass.end();
+    wider.forEach(({ rows, stride, at }, i) => encoder.copyBufferToTexture({ buffer: blocks, offset: at, bytesPerRow: stride, rowsPerImage: rows }, { texture, mipLevel: i, origin: [0, 0, layer] }, [rows * 4, rows * 4, 1]));
+    device.queue.submit([encoder.finish()]);
+    for (const t of tables) t.destroy();
   }
 
   /** Give the working memory back until the next picture. */

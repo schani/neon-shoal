@@ -25,6 +25,7 @@ async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
   document.fonts.load('1em "National Park"').catch(() => {});
   await milestone(0.1);
+  CityScene.prepare();
   const grid = createGrid();
   const town = new Town(grid);
   await milestone(0.2);

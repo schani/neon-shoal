@@ -2,6 +2,7 @@ import { PerspectiveCamera } from 'three/webgpu';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PictureAnswer, PictureAsk } from '../src/engine/textures/decode.worker';
 import { type Picture, PictureQueue } from '../src/engine/textures/pictureQueue';
+import { Pantry } from '../src/engine/textures/pantry';
 import { Sight } from '../src/engine/textures/sight';
 
 const camera = new PerspectiveCamera(35, 16 / 9, 0.1, 2500);
@@ -29,6 +30,7 @@ describe('picture queue', () => {
   const written: string[] = [];
   let queue: PictureQueue;
   const picture = (name: string, need: number): Picture => ({
+    key: name,
     tiers: { small: `${name}.256`, full: `${name}.1024` },
     counted: true,
     need,
@@ -42,6 +44,11 @@ describe('picture queue', () => {
       written.push(`${name}.${most}`);
       return Promise.resolve();
     },
+    put: (data, across) => {
+      written.push(`${name}.${across}: ${data.join()}`);
+      return Promise.resolve();
+    },
+    place: () => undefined,
   });
 
   beforeAll(() => {
@@ -57,8 +64,26 @@ describe('picture queue', () => {
       },
     );
     vi.stubGlobal('requestAnimationFrame', (next: () => void) => setTimeout(next));
-    queue = PictureQueue.of({ createSampler: () => ({}), queue: { onSubmittedWorkDone: () => Promise.resolve() } } as unknown as GPUDevice);
-    return () => vi.unstubAllGlobals();
+    const kept: Record<string, [across: number, data: number[]]> = { old: [512, [1, 2]], older: [256, [3]] };
+    vi.spyOn(Pantry, 'open').mockReturnValue({
+      ready: Promise.resolve(),
+      open: true,
+      across: (key: string) => kept[key]?.[0] ?? 0,
+      bytes: (key: string) => kept[key]![1].length,
+      take: (keys: string[]) => Promise.resolve(Uint8Array.from(keys.flatMap((k) => kept[k]![1]))),
+      keep: () => {},
+    } as unknown as Pantry);
+    queue = PictureQueue.of({ features: new Set(['texture-compression-bc']), createSampler: () => ({}), queue: { onSubmittedWorkDone: () => Promise.resolve() } } as unknown as GPUDevice);
+    return () => (vi.unstubAllGlobals(), vi.restoreAllMocks());
+  });
+
+  it('takes what an earlier visit has kept, and fetches what that lacks', async () => {
+    const [old, older] = [picture('old', 700), picture('older', 700)];
+    await Promise.all([old, older].map((p) => queue.add(p)));
+    expect(written).toEqual(['old.512: 1,2', 'older.256: 3']);
+    await queue.ready(1000);
+    expect(written).toEqual(['old.512: 1,2', 'older.256: 3', 'older.1024']);
+    for (const p of [old, older]) queue.drop(p);
   });
 
   it('brings each picture at the size it has on the screen', async () => {

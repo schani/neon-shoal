@@ -578,6 +578,7 @@ export class Ground {
   private readonly underfoot = new Underfoot();
   /** What a drawing, known by its id, puts on the ground from now on. */
   readonly lay = this.underfoot.lay.bind(this.underfoot);
+  readonly patch = this.underfoot.patch.bind(this.underfoot);
 
   constructor(
     private readonly town: Town,

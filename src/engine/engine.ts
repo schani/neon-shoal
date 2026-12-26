@@ -28,6 +28,7 @@ import { DepthGrid } from './scene-gpu/depthGrid';
 import { Views } from './scene-gpu/views';
 import { Sky } from './sky/sky';
 import { Spare } from './spare';
+import { Pantry } from './textures/pantry';
 import { PictureQueue } from './textures/pictureQueue';
 import { setTextureDetail } from './textures/textureArray';
 import { Fleet } from './vehicles/fleet';
@@ -168,6 +169,8 @@ export class Engine {
   /** `tell` hears of trouble with the graphics chip, and null when it is over. Without a `quality` the GPU's speed decides. */
   static async create(canvas: HTMLCanvasElement, partCount: number, tell: (trouble: Trouble | null) => void, quality?: Quality): Promise<Engine> {
     const silent = (on: boolean) => tell(on ? 'gpu-silent' : null);
+    // Looks for its files while the graphics chip is asked for.
+    Pantry.open();
     const adapter = navigator.gpu && (await ask(navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }), silent));
     if (!adapter) throw new Error('no-webgpu' satisfies Trouble);
     if (LEAST_LIMITS.some(([k, least]) => adapter.limits[k] < least)) throw new Error('gpu-weak' satisfies Trouble);
