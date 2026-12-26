@@ -8,6 +8,8 @@ export interface Surroundings {
   fields: Fields;
   /** Doors, lamps, perches and places to stop at, built into the architecture. */
   street: readonly StreetAnchor[];
+  /** Where people can be seen above the streets. */
+  outlooks: readonly StreetAnchor[];
   /** Spots furnished by formations. */
   places: readonly PlaceAnchor[];
 }
@@ -63,6 +65,8 @@ export class World {
   stalls: Spot[] = [];
   doors: StreetAnchor[] = [];
   readonly doorsAt = new Map<NodeId, StreetAnchor[]>();
+  /** Room on roofs, on balconies and at windows. */
+  outlooks: readonly StreetAnchor[] = [];
   lamps: StreetAnchor[] = [];
   perches: StreetAnchor[] = [];
   /** Moorings along the quays, and steps down to the water. */
@@ -102,6 +106,7 @@ export class World {
     }
 
     const street = around?.street ?? [];
+    this.outlooks = around?.outlooks ?? [];
     this.lamps = street.filter((a) => a.kind === 'lamp');
     this.perches = street.filter((a) => a.kind === 'perch');
     this.berths = street.filter((a) => a.kind === 'berth');

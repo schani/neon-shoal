@@ -4,7 +4,7 @@ import type { Hole } from './facade';
 /** Paint on window frames: raw and bronze aluminium, green and brown enamel, yellowed white. */
 export const FRAMES = [0x7d827f, 0x4a3d31, 0x3f5a4c, 0x99948a, 0x5b6468, 0x2d2f30] as const;
 
-export interface PaneLook {
+interface PaneLook {
   frame: number;
   seed: number;
   /** Above 0 the light never goes out. */
@@ -63,7 +63,7 @@ export function grille(w: MeshWriter, h: Hole, z: number, color: number, seed: n
   for (const y of seed < 0.5 ? [h.y0 + 0.05, m, h.y1 - 0.05] : [h.y0 + 0.05, h.y1 - 0.3, h.y1 - 0.05]) w.box(h.x0, y - 0.012, z - 0.012, h.x1, y + 0.012, z + 0.012, 'klr');
 }
 
-export interface CageLook {
+interface CageLook {
   reach: number;
   color: number;
   /** Sheet over the top. */

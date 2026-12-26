@@ -1,7 +1,7 @@
 import { DoubleSide, type NodeMaterial } from 'three/webgpu';
 import {
   atan, attribute, bitcast, bool, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, cross, float, Fn, If, instanceIndex, interleavedGradientNoise, positionView, positionWorld, property, screenCoordinate, sin,
-  storage, texture, unpackHalf2x16, unpackSnorm2x16, unpackUnorm2x16, uvec4, varying, varyingProperty, vec2, vec3, vec4,
+  storage, texture, unpackHalf2x16, unpackSnorm2x16, unpackUnorm2x16, uvec3, uvec4, varying, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
@@ -36,8 +36,8 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
 
   const vNormal: N = varyingProperty('vec3', 'vPropNormal');
   const vUv: N = varyingProperty('vec2', 'vPropUv');
-  /** Instance, layer and part; paint and lamp of the layer, daylight or side of a far tree (see wgsl/prop.ts). */
-  const vA: N = varyingProperty('uvec4', 'vPropA');
+  /** Instance and layer; paint and lamp of the layer, daylight or side of a far tree (see wgsl/prop.ts). */
+  const vA: N = varyingProperty('uvec3', 'vPropA');
   const vB: N = varyingProperty('uvec4', 'vPropB');
 
   const s = surfaceVars();
@@ -99,7 +99,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
     }
 
     const layer: N = layers.element(info.bitAnd(1023).add(cut ? library.cutLayers : 0)).toVar();
-    vA.assign(uvec4(c.x, c.y.bitAnd(0xffffff).bitOr(e.shiftRight(24).shiftLeft(24)), layer.x.bitOr(kind.shiftLeft(11)), c.w));
+    vA.assign(uvec3(c.x, c.y.bitAnd(0xffffff).bitOr(e.shiftRight(24).shiftLeft(24)), layer.x.bitOr(kind.shiftLeft(11))));
     vB.assign(uvec4(layer.y, layer.z, layer.w.bitOr(c.z.bitAnd(0xffff0000)), day));
 
     if (cut) {
@@ -144,7 +144,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
     s.ao.assign(c.w);
     s.f0.assign(d.xyz);
     s.soft.assign(d.w);
-    lens.apply(state, s.albedo, glow, s.normal, vA.w);
+    lens.apply(state, s.albedo, glow, s.normal);
     return vec4(s.albedo, 1);
   })();
   m.normalNode = (cameraViewMatrix as N).mul(vec4(s.normal, 0)).xyz.normalize();

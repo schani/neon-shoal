@@ -34,7 +34,7 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 - Transparent materials apply `fog.transparent()` themselves; opaque ones are fogged in post.
 - Anything that moves by itself writes motion vectors: `material.userData.moves = true`, and `positionPrevious` assigned in its `positionNode` (`engine/pipeline/motion.ts`). The opaque pass outputs them as `motion`: xy = uv now − uv one frame ago, z = view depth one frame ago, w = 1 for movers.
 - Meshes on `LAYER_REFLECT` also appear in the sea's planar reflection.
-- The other side of the bay is `engine/farshore`: districts laid out in `layout.ts` from a few plain bodies, storeys and lights drawn by one shader, 340–960 m out. Ships at anchor start at 205 m. Whatever stands between the town and a camera further out sinks.
+- The other side of the bay is `engine/farshore`: districts laid out in `layout.ts` from a few plain bodies, 450–960 m out, ships (`ships.ts`) at anchor and their launches from 275 m, storeys, steel and lights drawn by one shader (`facade.ts`). `Kit` also notes a map of heights for the sun, one of lamplight, and one of distances by which the sea aims its reflections. Whatever stands between the town and a camera further out sinks.
 
 ## Props
 
@@ -51,7 +51,7 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 - `engine/actors/people/crowd.ts` draws both. Up to 1024 bodies are posed on the GPU (`poser.ts`: clips, blends, reach of hands and feet) and drawn in six levels from one set of buffers; everybody smaller is a picture taken at start (`far.ts`). In a throng simpler bodies begin nearer, which keeps the triangles within `BUDGET`.
 - Shadows come from the simplest body, within `DETAILED` metres from a finer one.
 - `material.ts` is skin, cloth, hair, raincoats and belongings in one shader; hair on the skull has shells of strands around it (`strays`); `close.ts` streams the finest pictures of whoever stands near.
-- Built by `tools/assets/people/`: `fetch`, then `build` with `motion`, `bodies`, `textures`, `shared`, `beasts`. `textures` adds to what `bodies` wrote. `shell.mjs` settles every level on the outline of the finest, `hair.mjs` finds hair, hats and mouths in the photographs of heads, `folds.mjs` takes the folds of raincoats from clothes people were scanned in. Simpler bodies (`crowd.soon.bin`) come first, finer ones (`crowd.later.bin`) follow once people are drawn.
+- Built by `tools/assets/people/`: `fetch`, then `build` with `motion`, `bodies`, `textures`, `shared`, `beasts`. `textures` adds to what `bodies` wrote. `shell.mjs` settles every level on the outline of the finest, `hair.mjs` finds hair, hats and mouths in the photographs of heads, `folds.mjs` takes the folds of raincoats from clothes people were scanned in. Simpler bodies (`cast/early.bin`) come first, finer ones (`cast/late.bin`) follow once people are drawn.
 
 ## Light
 

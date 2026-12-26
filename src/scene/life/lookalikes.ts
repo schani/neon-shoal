@@ -79,14 +79,19 @@ export class Lookalikes {
   private readonly bodies: Kin;
   private readonly bags: Kin;
   private readonly coats: Kin;
+  /** How they stand, and where, see `stands`. */
+  private readonly stances: Kin;
+  private readonly atX: Float32Array;
+  private readonly atZ: Float32Array;
   readonly tone: Uint8Array;
   private readonly x: Float32Array;
   private readonly z: Float32Array;
 
   constructor(people: number) {
-    [this.faces, this.shapes, this.marks, this.bodies, this.bags, this.coats] = [new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people)];
+    [this.faces, this.shapes, this.marks, this.bodies, this.bags, this.coats, this.stances] = [new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people)];
     this.tone = new Uint8Array(people);
     [this.x, this.z] = [new Float32Array(people).fill(Infinity), new Float32Array(people)];
+    [this.atX, this.atZ] = [new Float32Array(people), new Float32Array(people)];
   }
 
   get face(): Int32Array {
@@ -109,9 +114,9 @@ export class Lookalikes {
     return this.bags.of;
   }
 
-  /** Nobody is anywhere. */
-  clear(): void {
-    this.x.fill(Infinity);
+  /** Nobody is anywhere, but for those from one number up to another. */
+  clear(from: number, to: number): void {
+    this.x.fill(Infinity, 0, from).fill(Infinity, to);
   }
 
   put(who: number, x: number, z: number): void {
@@ -128,6 +133,21 @@ export class Lookalikes {
     this.bags.set(who, bag);
     this.coats.set(who, coat);
     this.tone[who] = tone;
+  }
+
+  /** Notes how somebody stands at a place, a number for each way; 0 when they walk or are gone. */
+  stands(who: number, stance: number, x = 0, z = 0): void {
+    this.stances.set(who, stance);
+    this.atX[who] = x;
+    this.atZ[who] = z;
+  }
+
+  /** Metres from a place to the nearest who stands in this way. */
+  alone(who: number, stance: number, x: number, z: number): number {
+    const { stances, atX, atZ } = this;
+    let least = Infinity;
+    for (let j = stances.after(stance); j >= 0; j = stances.after(stance, j)) if (j !== who) least = Math.min(least, (atX[j]! - x) ** 2 + (atZ[j]! - z) ** 2);
+    return Math.sqrt(least);
   }
 
   /** How many near a place have the same bag. */

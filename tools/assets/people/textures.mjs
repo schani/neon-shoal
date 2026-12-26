@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Region } from './bodies.mjs';
 import { FOLDS } from './folds.mjs';
+import { bleed, encode, groom, groomCards, softened } from './groom.mjs';
 import { pixels, toLinear } from './pix.mjs';
 
 /** Pictures come in three sizes: everybody's first, everybody's, and the colours of whoever stands close. */
@@ -99,7 +100,6 @@ function hush(px, k) {
   const down = Math.min(1, (0.4 - loud) / Math.max(l, 1e-4));
   for (let a = 0; a < 3; a++) px[k + a] = encode(Math.max(0, (l + (c[a] - l) * 0.4) * Math.max(0.3, down)));
 }
-const encode = (v) => Math.round(255 * Math.min(1, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
 
 const luma = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
 /** Red and blue of real skin as multiples of green, by brightness: from the lightest to the darkest measured. */
@@ -205,6 +205,38 @@ function cavity(normal, size) {
   return deep.map((d) => Math.min(1.12, Math.max(0.35, 1 + d * 0.4)));
 }
 
+/** Texels per metre of the hair on a head, and per vertex which way it would hang there on the picture. */
+function lie({ tris, pos, uv, nrm, region, part, count }, size) {
+  const [across, down] = [new Float32Array(count), new Float32Array(count)];
+  let [flat, real] = [0, 0];
+  const at = (a, v, n) => [0, 1, 2].slice(0, n).map((k) => a[v * n + k]);
+  for (let i = 0; i < tris.length; i += 3) {
+    const t = [tris[i], tris[i + 1], tris[i + 2]];
+    if (part[t[0]] !== 1) continue;
+    const [a, b, c] = t.map((v) => at(pos, v, 3));
+    const [e, f] = [b, c].map((q) => q.map((v, k) => v - a[k]));
+    const [ua, ub, uc] = t.map((v) => at(uv, v, 2));
+    const [ue, uf] = [ub, uc].map((q) => q.map((v, k) => v - ua[k]));
+    const n = at(nrm, t[0], 3);
+    const fall = [0, -1, -0.45];
+    const off = fall.reduce((s, v, k) => s + v * n[k], 0);
+    const d = fall.map((v, k) => v - n[k] * off);
+    const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    const [ee, ef, ff, de, df] = [dot(e, e), dot(e, f), dot(f, f), dot(d, e), dot(d, f)];
+    const det = ee * ff - ef * ef;
+    if (det < 1e-14) continue;
+    const [x, y] = [(de * ff - df * ef) / det, (df * ee - de * ef) / det];
+    for (const v of t) {
+      across[v] += ue[0] * x + uf[0] * y;
+      down[v] += ue[1] * x + uf[1] * y;
+    }
+    if (!t.every((v) => region[v] === Region.scalp)) continue;
+    real += Math.sqrt(det);
+    flat += Math.abs(ue[0] * uf[1] - ue[1] * uf[0]);
+  }
+  return { across, down, pace: size * Math.sqrt(flat / Math.max(real, 1e-9)) || 2900 };
+}
+
 /** Share of hair in every texel of a head. */
 export function hairOf(px, size, body) {
   const { hair } = body;
@@ -213,11 +245,48 @@ export function hairOf(px, size, body) {
   const eyes = [];
   for (let i = 0; i < body.count; i++) if (body.region[i] === Region.eye) eyes.push([body.pos[i * 3], body.pos[i * 3 + 1], body.pos[i * 3 + 2]]);
   const lids = around(body, 1, (i) => (body.region[i] === Region.skin || body.region[i] === Region.scalp) && eyes.some((e) => Math.hypot(e[0] - body.pos[i * 3], e[1] - body.pos[i * 3 + 1], e[2] - body.pos[i * 3 + 2]) < 0.008), 4);
-  return Float32Array.from({ length: size * size }, (_, i) => {
-    const [x, y] = [i % size, Math.floor(i / size)];
-    const h = above[(y >> 2) * (size / 4) + (x >> 2)];
-    return h > -0.12 ? hair.share([0, 1, 2].map((a) => toLinear[px[i * 4 + a]]), h) * (h > 5 ? 1 : 1 - lids(x / size, y / size)) : 0;
+  // Nor are brows.
+  const mean = [0, 1, 2].map((k) => eyes.reduce((s, e) => s + e[k], 0) / Math.max(1, eyes.length));
+  const inner = Float32Array.from({ length: body.count }, (_, i) => Math.min(0.057 - Math.abs(body.pos[i * 3]), body.pos[i * 3 + 1] - mean[1] + 0.09, mean[1] + 0.042 - body.pos[i * 3 + 1], body.pos[i * 3 + 2] - mean[2] + 0.04));
+  const face = field(body, 1, size / 4, inner);
+  /** A field at a texel, smooth except where it ends. */
+  const value = (f, x, y) => {
+    const n = size / 4;
+    const near = f[(y >> 2) * n + (x >> 2)];
+    const [u, v] = [Math.max(0, x / 4 - 0.375), Math.max(0, y / 4 - 0.375)];
+    const [a, b] = [Math.min(n - 2, u | 0), Math.min(n - 2, v | 0)];
+    const [p, q, o] = [Math.min(1, u - a), Math.min(1, v - b), b * n + a];
+    const soft = (f[o] * (1 - p) + f[o + 1] * p) * (1 - q) + (f[o + n] * (1 - p) + f[o + n + 1] * p) * q;
+    return Number.isNaN(soft) || Math.abs(soft - near) > 0.05 ? near : soft;
+  };
+  const [shown, share, soft] = [0, 1, 2].map(() => new Float32Array(size * size));
+  // One light strand among dark ones is hair.
+  const seen = softened(px, size, Math.round(size / 700));
+  for (let y = 0, i = 0; y < size; y++)
+    for (let x = 0; x < size; x++, i++) {
+      const h = value(above, x, y);
+      if (Number.isNaN(h)) continue;
+      shown[i] = 1;
+      // At the temples and the nape hair thins out most.
+      soft[i] = smooth(0.03, -0.02, h);
+      if (h < -0.16) continue;
+      share[i] = hair.share(seen(x, y), h);
+      if (h < 5) share[i] *= smooth(-0.16, -0.115, h) * (1 - lids(x / size, y / size)) * smooth(0.004, -0.003, value(face, x, y));
+    }
+  return { shown, share, soft };
+}
+
+/** Draws the hair of a head. Returns its colours. */
+function drawn(px, size, body, { shown, share, soft }) {
+  const { across, down, pace } = lie(body, size);
+  const n = size / 4;
+  const fall = [across, down].map((v) => {
+    const f = field(body, 1, n, v);
+    return Float32Array.from({ length: n * n * 4 }, (_, i) => f[(Math.floor(i / (n * 2)) >> 1) * n + ((i % (n * 2)) >> 1)] || 0);
   });
+  const { colours, tone } = groom(px, size, share, shown, soft, fall, pace);
+  body.tress = tone;
+  return colours;
 }
 
 /** Stray bright and coloured pixels along cut-out hair take the colour of the strands around them. */
@@ -249,9 +318,12 @@ function comb(px, w, h) {
     }
 }
 
-/** `plain` paints out what is printed on the chest. Returns the tone of the skin. */
-export function bakeTextures(body, out, plain) {
-  const { tex, tones } = body;
+/** Black cloth is stored this light, and its shades closer together: dyed, 8 bits of the photograph would show as stains. */
+const DIM = 0.06;
+/** `mend`: see avatars.mjs. Returns the tones of cloth, skin and hair. */
+export function bakeTextures(body, out, mend) {
+  const { tex } = body;
+  const tones = mend === 'grey' ? body.tones.map((t) => t.map(() => luma(t))) : body.tones;
   const size = LARGE;
   const write = (rgba, w, h, name, sizes, opts = {}) => {
     for (const [end, high, quality] of sizes) avif(rgba, w, h, join(out, `${name}${end}`), { quality, scale: high / h, ...opts });
@@ -275,7 +347,9 @@ export function bakeTextures(body, out, plain) {
   const colour = (t, part, normal, name, quality) => {
     const px = Buffer.from(pixels(t.color, size).data);
     const map = chart(body, part, size);
-    const hair = part === 1 ? hairOf(px, size, body) : null;
+    const head = part === 1 ? hairOf(px, size, body) : null;
+    const hair = head?.share;
+    const strands = head && drawn(px, size, body, head);
     const deep = cavity(normal, size);
     const flesh = (i) => (map[i] === Region.skin || map[i] === Region.scalp ? 1 - (hair ? hair[i] : 0) : 0);
     const local = slow(px, size, flesh);
@@ -318,22 +392,31 @@ export function bakeTextures(body, out, plain) {
         cloth = 1;
       } else if (part === 0 && (r === Region.upper || r === Region.lower || r === Region.shoe)) {
         const t0 = tones[r - 1];
+        if (mend === 'grey') px.fill(encode(luma([toLinear[px[k]], toLinear[px[k + 1]], toLinear[px[k + 2]]])), k, k + 3);
         const c = [toLinear[px[k]], toLinear[px[k + 1]], toLinear[px[k + 2]]];
         const sc = c[0] + c[1] + c[2] + 0.004;
         const sm = t0[0] + t0[1] + t0[2] + 0.004;
         const hue = Math.hypot(c[0] / sc - t0[0] / sm, c[1] / sc - t0[1] / sm, c[2] / sc - t0[2] / sm) * Math.min(1, sc / 0.05);
         cloth = smooth(0.2, 0.08, hue) * smooth(2.1, 1.3, Math.abs(Math.log(sc / sm)));
-        if (plain && r === Region.upper) {
+        const [x, y] = [(i % size) / size, i / size / size];
+        const gone = mend === 'plainer' ? r !== Region.shoe : r === Region.upper && (mend === 'plain' || (Array.isArray(mend) && x > mend[0] && y > mend[1] && x < mend[2] && y < mend[3]));
+        if (gone) {
           cloth = smooth(0.09, 0.04, hue) * smooth(0.6, 0.35, Math.abs(Math.log(sc / sm)));
           for (let a = 0; a < 3; a++) px[k + a] = Math.round(px[k + a] * cloth + encode(t0[a]) * (1 - cloth));
           cloth = 1;
         } else if (r === Region.upper && cloth < 0.5) hush(px, k);
-        for (let a = 0; a < 3; a++) px[k + a] = encode(toLinear[px[k + a]] * deep[i]);
+        const own = luma([0, 1, 2].map((a) => toLinear[px[k + a]]));
+        const dim = luma(t0) < DIM && own ? cloth : 0;
+        for (let a = 0; a < 3; a++) px[k + a] = encode((toLinear[px[k + a]] * (1 - dim) + ((t0[a] / luma(t0)) * DIM * (own / luma(t0)) ** 0.65 || 0) * dim) * deep[i]);
       }
       // Never quite zero: some decoders drop the colour of clear pixels.
       px[k + 3] = Math.round(8 + (cloth || (hair ? hair[i] : 0)) * 247);
     }
-    write(px, size, size, name, [['.l', LARGE, quality], ['', SIZE, 62], ['.s', SMALL, 60]]);
+    if (strands) {
+      for (let i = 0; i < size * size; i++) for (let a = 0; a < 3 && hair[i] > 0; a++) px[i * 4 + a] = encode(toLinear[px[i * 4 + a]] * (1 - hair[i]) + strands[i * 3 + a] * hair[i] * (0.4 + 0.6 * deep[i]));
+      bleed(px, head.shown, size, 24);
+    }
+    write(px, size, size, name, [...(head ? [['.l', LARGE, quality]] : []), ['', SIZE, 62], ['.s', SMALL, 60]]);
   };
   const n = body.name;
   for (const [t, part, name, quality] of [[tex.head, 1, 'head', 42], [tex.body, 0, 'body', 34]]) {
@@ -342,11 +425,14 @@ export function bakeTextures(body, out, plain) {
   }
   if (tex.extra.color) {
     const px = Buffer.from(pixels(tex.extra.color, SIZE).data);
-    if (tex.hat) for (let i = 3; i < px.length; i += 4) px[i] = 255;
-    else comb(px, SIZE, SIZE);
-    write(px, SIZE, SIZE, `${n}.extra`, [['', SIZE, 55], ['.s', SMALL, 55]]);
+    if (tex.hard) for (let i = 3; i < px.length; i += 4) px[i] = 255;
+    else {
+      comb(px, SIZE, SIZE);
+      groomCards(px, SIZE, SIZE, body.tress);
+    }
+    write(px, SIZE, SIZE, `${n}.extra`, [['', SIZE, 46], ['.s', SMALL, 50]]);
   }
-  return tone;
+  return { tones: tones.map((t) => t.map((v) => +(v * Math.max(1, DIM / luma(t))).toFixed(4))), skin: tone, tress: body.tress?.map((v) => +v.toFixed(4)) ?? null };
 }
 
 /** Cloth as scanned: slopes, and how light each thread is beside its neighbours. */

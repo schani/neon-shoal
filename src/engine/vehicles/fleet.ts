@@ -57,8 +57,8 @@ interface Kind {
   /** Pairs merged, and each by itself for whoever stands in front of them. */
   throws: readonly { lamp: Lamp; count: number }[];
   each: readonly { lamp: Lamp; count: number }[];
-  /** Body and windows by level; the fine ones arrive later. */
-  meshes: Map<number, { body: Mesh; glass: Mesh | null; who: Uint32Array; slots: InstancedBufferAttribute }>;
+  /** Body and windows, finest first; the fine ones arrive later. */
+  levels: { off: number; body: Mesh; glass: Mesh | null; who: Uint32Array; slots: InstancedBufferAttribute }[];
 }
 
 const MOST = 72;
@@ -70,10 +70,8 @@ const TOLERANCE = 0.6;
 /** Metres within which a pair of lamps is two lights. */
 const APART = 16;
 const NOWHERE = [[1, 1, 1], [0, 0, 0]] as const;
-/** Metres each level is off by. The last is off by 0.07, still less than a pixel where it is shown. */
-const ERRORS = [0.0012, 0.004, 0.018, 0.045] as const;
 
-/** Every vehicle of the city: a few models, each at four levels of detail, drawn by two materials. */
+/** Every vehicle of the city: a few models, each at four or five levels of detail, drawn by two materials. */
 export class Fleet {
   private readonly vehicles: (Vehicle | null)[] = Array.from({ length: MOST }, () => null);
   private readonly fresh = new Uint8Array(MOST).fill(1);
@@ -203,10 +201,8 @@ export class Fleet {
       const way = [3, 7, 11].map((i) => data[o + i]! - data[o + Row.before * 4 + i]!) as [number, number, number];
       if (away > 12) for (const l of kind.info.lamps) if (seenFrom(v, l, [eye.x, eye.y, eye.z], time, seen)) this.sparks.add(seen, l.r, way);
       if (away * angle < SHIMMER) for (const l of kind.info.lamps) if (l.kind === 'lift' || l.kind === 'jet') this.exhaust.add(place(v.matrix, l.at, 1), place(v.matrix, l.dir, 0), l.r, v.thrust * v.presence, v.glow, way);
-      const grade = kind.radius > 2.75 ? (kind.radius / 2.75) ** 0.6 : kind.radius / 2.75;
-      let level = 0;
-      while (level < 3 && ERRORS[level + 1]! * grade < away * fine) level++;
-      const at = (kind.meshes.get(level) ?? kind.meshes.get(level < 2 ? 2 : 1))!;
+      let at = kind.levels[0]!;
+      for (const level of kind.levels) if (level.off < away * fine) at = level;
       const n = counts.get(at.body) ?? 0;
       if (n >= COPIES) return;
       at.who[n] = slot;
@@ -216,8 +212,8 @@ export class Fleet {
     this.table.needsUpdate = true;
     this.sparks.end();
     this.exhaust.end();
-    for (const { meshes } of this.kinds.values())
-      for (const { body, glass, slots } of meshes.values()) {
+    for (const { levels } of this.kinds.values())
+      for (const { body, glass, slots } of levels) {
         const n = counts.get(body) ?? 0;
         for (const mesh of [body, glass]) if (mesh) Object.assign(mesh, { count: n, visible: n > 0 });
         if (n) slots.needsUpdate = true;
@@ -264,21 +260,23 @@ export class Fleet {
     for (const m of [this.body, this.glass]) Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { count: 1, castShadow: m === this.body, userData: { dynamic: true } });
   }
 
-  private take(model: Model, { info, place, look, index }: Parts): void {
-    const shared = { position: new BufferAttribute(place, 2), normal: new BufferAttribute(look, 2) };
-    const triangles = new BufferAttribute(index, 1);
-    for (const a of [...Object.values(shared), triangles]) handOver(this.gi.renderer, a, 'Vehicle geometry');
-    const kind = this.kinds.get(model) ?? { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), each: info.lamps.map((lamp) => ({ lamp, count: 1 })), meshes: new Map() };
-    info.levels.forEach(({ solid, glass }, i) => {
-      const level = info.first + i;
+  private take(model: Model, { info, levels }: Parts): void {
+    const kind = this.kinds.get(model) ?? { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), each: info.lamps.map((lamp) => ({ lamp, count: 1 })), levels: [] };
+    info.levels.forEach(({ solid: [, solid], glass: [, glass], off }, i) => {
+      const { place, look, index } = levels[i]!;
+      const shared = { position: new BufferAttribute(place, 2), normal: new BufferAttribute(look, 2) };
+      const triangles = new BufferAttribute(index, 1);
+      for (const a of [...Object.values(shared), triangles]) handOver(this.gi.renderer, a, 'Vehicle geometry');
+      const name = `${model}:${Math.round(off * 1000)}mm`;
       const who = new Uint32Array(COPIES);
       const slots = new InstancedBufferAttribute(who, 1);
       const attributes = { ...shared, who: slots };
-      const body = this.mesh(attributes, triangles, solid, this.body, `vehicle:${model}:${level}`);
+      const body = this.mesh(attributes, triangles, [0, solid], this.body, `vehicle:${name}`);
       body.castShadow = true;
       body.userData.dynamic = true;
-      kind.meshes.set(level, { body, glass: glass[1] ? this.mesh(attributes, triangles, glass, this.glass, `vehicle glass:${model}:${level}`) : null, who, slots });
+      kind.levels.push({ off, body, glass: glass ? this.mesh(attributes, triangles, [solid, glass], this.glass, `vehicle glass:${name}`) : null, who, slots });
     });
+    kind.levels.sort((a, b) => a.off - b.off);
     this.kinds.set(model, kind);
   }
 }

@@ -80,6 +80,12 @@
     orbit: (t) => place({ orbit: `${t * Math.PI * 2},0.45,${220 - 60 * Math.sin(t * Math.PI)}` }, t > 0),
     zoom: (t) => place({ orbit: `0.9,${0.5 - 0.35 * smooth(t)},${300 * (12 / 300) ** smooth(t)},${-40 * smooth(t)},${6 - 2 * smooth(t)},${-4 * smooth(t)}` }, t > 0),
     walk: (t, seconds) => run(t * seconds),
+    /** A street from four in the morning for a day and a night, dry, and for another two under clouds. */
+    day: (t) => {
+      if (!t) place(VIEWS.street);
+      game.setHour((4 + t * 48) % 24);
+      game.setWeather(t < 0.5 ? 'clear' : 'storm');
+    },
   };
 
   /** `moving`: without a cut, as the player moves. */
@@ -330,6 +336,10 @@
       }
       return sum / frames;
     },
-    memory: () => ({ ...probe.memory(), heap: performance.memory?.usedJSHeapSize ?? 0, rooms: town.roomCount(), people: scene.life.people.people?.length ?? 0, props: engine.props.count }),
+    /** What is held once the pictures under way are in: compressing them takes some more. */
+    async memory() {
+      for (let i = 0; i < 60 && (engine.pictures.active || engine.pictures.uploading); i++) await settle(20);
+      return { ...probe.memory(), heap: performance.memory?.usedJSHeapSize ?? 0, rooms: town.roomCount(), people: scene.life.people.people?.length ?? 0, props: engine.props.count };
+    },
   };
 })();

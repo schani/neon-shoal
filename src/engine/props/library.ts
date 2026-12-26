@@ -3,7 +3,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { download } from '../download';
 import { lend } from '../lend';
 import { gpuDevice } from '../materials/bake';
-import { PictureQueue } from '../textures/pictureQueue';
+import { PASSABLE, PictureQueue } from '../textures/pictureQueue';
 import { TextureArray } from '../textures/textureArray';
 import { CATALOG, type PropName } from './catalog';
 import data from './library.json';
@@ -43,7 +43,7 @@ export const LEVELS = 4;
 export const MODEL_STRIDE = 5;
 /** Levels from this one on, and always the last, come in the first file (see pack in tools/assets/props/lods.mjs). */
 const EARLY = 2;
-/** The second file is fetched when a model is this much smaller on the screen than where its levels are needed; the loading screen waits for no more than what is. */
+/** The second file is fetched when a model is this large on the screen, in times of where its levels are needed. */
 const SOON = 0.6;
 const PARALLEL = 6;
 
@@ -55,6 +55,8 @@ export interface Draw {
   model: number;
   first: number;
   count: number;
+  /** The first of its vertices, from which its indices count. */
+  vertex: number;
 }
 
 /** A layer on a model. */
@@ -98,7 +100,7 @@ export class PropLibrary {
    * pixels per metre below which each level will do; first draw and levels by stream.
    */
   readonly models: StorageBufferAttribute;
-  /** Per layer: slice | large << 8, paint as rgb10 of square roots, lamp as two halves + one. Solid layers first, then cut ones. */
+  /** Per layer: slice | large << 8 once it has one, paint as rgb10 of square roots, lamp as two halves + one. Solid layers first, then cut ones. */
   readonly layers: StorageBufferAttribute;
   /** Index of the first cut layer. */
   readonly cutLayers = LIBRARY.solid.length;
@@ -113,6 +115,8 @@ export class PropLibrary {
   private readonly table = new Float32Array(NAMES.length * MODEL_STRIDE * 4);
   private readonly slots = new Map<number, Slot[]>();
   private readonly slices: { maps: Maps; slice: number; key: string }[] = [];
+  /** How many layers of each kind of array are taken. */
+  private readonly taken = new Map<Maps, number>();
   private readonly wanted = new Set<number>();
   private readonly pictures = new Map<number, Promise<unknown>>();
   /** Where each layer is to be seen. */
@@ -143,8 +147,9 @@ export class PropLibrary {
         for (const level of levels) {
           const [vertex, index] = total[stream] as [number, number];
           slots.push({ level, stream, vertex, index });
-          this.draws[stream].push({ model: id, first: index, count: level[1] });
-          total[stream] = [vertex + level[0], index + level[1]];
+          this.draws[stream].push({ model: id, first: index, count: level[1], vertex });
+          // Copies to the GPU start at every fourth byte.
+          total[stream] = [vertex + level[0], index + level[1] + (level[1] % 2)];
         }
       });
       for (let l = 0; l < LEVELS; l++) this.table[at + 12 + l] = threshold(m, l);
@@ -154,13 +159,14 @@ export class PropLibrary {
     const { VERTEX, INDEX, COPY_DST } = GPUBufferUsage;
     const buffers = (stream: PropStream) => ({
       vertex: device.createBuffer({ label: `Prop vertices, ${stream}`, size: Math.max(1, total[stream][0]!) * 16, usage: VERTEX | COPY_DST }),
-      index: device.createBuffer({ label: `Prop indices, ${stream}`, size: Math.max(1, total[stream][1]!) * 4, usage: INDEX | COPY_DST }),
+      index: device.createBuffer({ label: `Prop indices, ${stream}`, size: Math.max(2, total[stream][1]!) * 2, usage: INDEX | COPY_DST }),
     });
     this.buffers = { solid: buffers('solid'), cut: buffers('cut') };
     const { solid: s, cut: c } = this.buffers;
-    const attribute = (size: number, b: GPUBuffer) => lend(renderer, new BufferAttribute(new Uint32Array(size), size), b);
-    this.vertices = { solid: attribute(4, s.vertex), cut: attribute(4, c.vertex) };
-    this.indices = { solid: attribute(1, s.index), cut: attribute(1, c.index) };
+    const vertices = (b: GPUBuffer) => lend(renderer, new BufferAttribute(new Uint32Array(4), 4), b);
+    const indices = (b: GPUBuffer) => lend(renderer, new BufferAttribute(new Uint16Array(1), 1), b);
+    this.vertices = { solid: vertices(s.vertex), cut: vertices(c.vertex) };
+    this.indices = { solid: indices(s.index), cut: indices(c.index) };
     this.models = new StorageBufferAttribute(this.table, 4);
 
     const { solid, cut } = LIBRARY;
@@ -169,18 +175,16 @@ export class PropLibrary {
       return { large: maps(renderer, label, 1024, large, { cutout }), small: maps(renderer, `${label} small`, 512, of.length - large, { cutout, bare: true }) };
     };
     this.maps = { solid: sizes('Prop', solid, false), cut: sizes('Prop cut-out', cut, true) };
-    const next = { solid: { large: 0, small: 0 }, cut: { large: 0, small: 0 } };
     const all = [...solid, ...cut];
     const layers = new Uint32Array(all.length * 4);
     all.forEach((l, i) => {
       const stream = i < solid.length ? 'solid' : 'cut';
       const size = l.size > 512 ? 'large' : 'small';
-      const slice = next[stream][size]++;
-      this.slices.push({ maps: this.maps[stream][size], slice, key: l.key });
+      this.slices.push({ maps: this.maps[stream][size], slice: 0, key: l.key });
       const [r = 1, g = 1, b = 1] = (l.paint ?? []).map((c) => Math.sqrt(c));
       const [x = 0, y = 0, z = 0] = l.lamp ?? [];
       const byte = (c: number) => Math.round(Math.min(1, c) * 1023);
-      layers.set([slice | (size === 'large' ? 256 : 0), byte(r) | (byte(g) << 10) | (byte(b) << 20), half(x) | (half(y) << 16), half(z)], i * 4);
+      layers.set([size === 'large' ? 256 : 0, byte(r) | (byte(g) << 10) | (byte(b) << 20), half(x) | (half(y) << 16), half(z)], i * 4);
     });
     this.layers = new StorageBufferAttribute(layers, 4);
   }
@@ -239,9 +243,9 @@ export class PropLibrary {
   /** Fetch the fine levels that are needed soon and, when nothing else is on its way, the next that might be. */
   private refine(): void {
     const { finer, near } = this;
-    const { hidden } = PictureQueue.of(this.device);
-    const want = [...finer].filter(([id, f]) => near[id]! > f.from * (hidden ? 1 : SOON));
-    if (!want.length && finer.size && !this.pending && !hidden) want.push([...finer].reduce((a, b) => (near[b[0]]! > near[a[0]]! ? b : a)));
+    const { opening } = PictureQueue.of(this.device);
+    const want = [...finer].filter(([id, f]) => near[id]! > f.from * (opening ? PASSABLE : SOON));
+    if (!want.length && finer.size && !this.pending && !opening) want.push([...finer].reduce((a, b) => (near[b[0]]! > near[a[0]]! ? b : a)));
     for (const [id, f] of want) {
       finer.delete(id);
       f.fetch();
@@ -258,8 +262,9 @@ export class PropLibrary {
       if (!count) continue;
       const packed = new Uint32Array(n * 4);
       MeshoptDecoder.decodeVertexBuffer(new Uint8Array(packed.buffer), n, 16, new Uint8Array(file, at, vertexBytes));
-      const small = new Uint16Array(count);
-      MeshoptDecoder.decodeIndexBuffer(new Uint8Array(small.buffer), count, 2, new Uint8Array(file, at + vertexBytes, indexBytes));
+      const even = new Uint16Array(count + (count % 2));
+      const small = even.subarray(0, count);
+      MeshoptDecoder.decodeIndexBuffer(new Uint8Array(even.buffer, 0, count * 2), count, 2, new Uint8Array(file, at + vertexBytes, indexBytes));
       at += vertexBytes + indexBytes;
       const first = stream === 'cut' ? this.cutLayers : 0;
       const here = new Set<number>();
@@ -276,7 +281,7 @@ export class PropLibrary {
       }
       const { queue } = this.device;
       queue.writeBuffer(this.buffers[stream].vertex, vertex * 16, packed);
-      queue.writeBuffer(this.buffers[stream].index, index * 4, Uint32Array.from(small, (i) => i + vertex));
+      queue.writeBuffer(this.buffers[stream].index, index * 2, even);
     }
     await Promise.all([...layers].map((l) => this.paint(l)));
   }
@@ -285,7 +290,13 @@ export class PropLibrary {
   private paint(layer: number): Promise<unknown> {
     let shown = this.pictures.get(layer);
     if (!shown) {
-      const { maps: m, slice, key } = this.slices[layer]!;
+      const place = this.slices[layer]!;
+      const { maps: m, key } = place;
+      const slice = (place.slice = this.taken.get(m) ?? 0);
+      this.taken.set(m, slice + 1);
+      this.layers.array[layer * 4]! |= slice;
+      this.layers.addUpdateRange(layer * 4, 1);
+      this.layers.needsUpdate = true;
       const load = (t: TextureArray, k: string) => t.load(slice, { small: `${ROOT}/t/${key}.${k}.s.avif`, full: `${ROOT}/t/${key}.${k}.avif` }, this.pixels(layer));
       shown = Promise.all([load(m.color, 'c'), load(m.normal, 'n'), load(m.mask, 'm')]).catch((e: unknown) => console.warn(e));
       this.pictures.set(layer, shown);
@@ -367,8 +378,8 @@ function widthOf({ box, uv }: Model, vertices: Uint32Array, index: Uint16Array, 
 function maps(renderer: WebGPURenderer, label: string, size: number, count: number, { cutout = false, bare = false } = {}): Maps {
   const layers = Math.max(1, count);
   return {
-    color: new TextureArray(renderer, { label: `${label} colour`, kind: 'color', size, layers, cutout, bare, counted: true }),
-    normal: new TextureArray(renderer, { label: `${label} normal`, kind: 'normal', size, layers, planes: 2, bare: true, counted: true }),
-    mask: new TextureArray(renderer, { label: `${label} mask`, kind: 'mask', size: size / 2, layers, planes: 4, bare: true, counted: true }),
+    color: new TextureArray(renderer, { label: `${label} colour`, kind: 'color', size, layers, cutout, bare, counted: true, grows: true }),
+    normal: new TextureArray(renderer, { label: `${label} normal`, kind: 'normal', size, layers, planes: 2, bare: true, counted: true, grows: true }),
+    mask: new TextureArray(renderer, { label: `${label} mask`, kind: 'mask', size: size / 2, layers, planes: 4, bare: true, counted: true, grows: true }),
   };
 }

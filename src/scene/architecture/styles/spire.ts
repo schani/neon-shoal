@@ -1,7 +1,7 @@
 import type { StyleBuilder } from '../context';
 import { SCHEMES } from '../parts/spire/design';
-import { towerKey } from '../parts/spire/form';
 import { deck, quay } from '../parts/spire/ground';
+import { towerKey } from '../parts/spire/key';
 import { body, dark } from '../parts/spire/look';
 import { beginRoom, lintel, seam } from '../parts/spire/outline';
 import { entire } from '../parts/spire/planned';

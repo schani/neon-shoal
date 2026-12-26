@@ -75,6 +75,11 @@ export class DepthOfFieldPass {
     this.source.value = source;
   }
 
+  /** Those whose pictures are of no use after the last. */
+  get spent(): readonly [Computed, Computed] {
+    return [this.half, this.blurred];
+  }
+
   get steps(): Computed[] {
     return [this.half, this.tiles, this.around, this.blurred, this.target];
   }

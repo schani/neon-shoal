@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { type Avatar, type Clip, type Piece } from '../src/engine';
 import { CHANNELS, holds, POSE_WGSL, restOf } from '../src/engine/actors/people/poser';
-import { bone, flag, index, info, position, weight } from './bodies';
+import { bone, flag, info, position, triangles, weight } from './bodies';
 import { compile } from './wgsl';
 
-export { info };
+export { info, triangles };
 
 type V3 = readonly [number, number, number];
 
@@ -78,8 +78,6 @@ export function skinned(rows: number[][], v: number): V3 {
   }
   return p as unknown as V3;
 }
-/** Corners of a range's triangles, three by three. */
-export const triangles = ([first, count]: readonly number[]): Uint32Array => index.subarray(first, first! + count!);
 export const boneOf = (v: number): string => {
   let most = 0;
   for (let k = 1; k < 4; k++) if (weight[v * 4 + k]! > weight[v * 4 + most]!) most = k;

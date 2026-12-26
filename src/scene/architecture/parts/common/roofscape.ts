@@ -9,7 +9,7 @@ import { dish, ventPipe } from './rooftop';
 import { type Choices, choose, leadOf } from './variety';
 
 /** A piece of a roof, in metres of the frame in its middle. */
-export interface Plot {
+interface Plot {
   x0: number;
   z0: number;
   x1: number;
@@ -202,7 +202,7 @@ export function tank(w: MeshWriter, plot: Plot, r: Rnd): void {
   w.pop();
 }
 
-export interface ShedLook {
+interface ShedLook {
   /** What the house itself is built of, and its paint. */
   wall: MatId;
   color: number;

@@ -1,19 +1,23 @@
-import { Box3, type Camera, Color, Frustum, HalfFloatType, Lighting, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, RenderTarget, RendererUtils, type Scene, Vector2, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
-import { mrt, output, texture, uniform, vec2, vec4 } from 'three/tsl';
+import { Box3, type Camera, Color, DepthTexture, Frustum, HalfFloatType, Lighting, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, RenderTarget, RendererUtils, type Scene, Vector2, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
+import { float, ivec2, mrt, output, texture, textureSize, uniform, vec2, vec4 } from 'three/tsl';
 import { G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
 import type { N } from '../nodes';
+import { mirrorContext } from '../pipeline/screenLight';
 import { compileWithDepth } from '../pipeline/screenPass';
 import type { Shore } from './shore';
 
 /** Tallest thing worth mirroring, in metres. */
 const CEILING = 115;
+/** Places in the picture from which the distance of what it shows is taken. */
+const LOOKS = 3;
 
 /** The city mirrored in the plane y = 0, at reduced resolution with blurred mips. Alpha is coverage. */
 export class PlanarReflection {
-  readonly target = new RenderTarget(1, 1, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
+  readonly target = new RenderTarget(1, 1, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, depthTexture: new DepthTexture(1, 1) });
   /** World → clip of the frame the mirror was last drawn in, so an older image stays glued to the world. */
   readonly matrix: N = (uniform as N)(new Matrix4());
+  private readonly back: N = (uniform as N)(new Matrix4());
   /** 1 when the image is usable. */
   readonly active: N = (uniform as N)(0);
   /** Radians per texel. */
@@ -29,6 +33,7 @@ export class PlanarReflection {
   private readonly layout = mrt({ output });
   /** The mirror has no sun. In the scene's own list of lights three.js would mix that up with the other passes while it compiles. */
   private readonly lighting = new Lighting();
+  private readonly context = mirrorContext();
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -38,7 +43,7 @@ export class PlanarReflection {
     private readonly beyond: readonly Box3[],
   ) {
     this.eye.layers.set(LAYER_REFLECT);
-    this.target.texture.name = 'output';
+    Object.assign(this.target.texture, { name: 'output', anisotropy: 4 });
   }
 
   /** Mirror `camera` and draw every other frame, unless no land can show up in the picture. */
@@ -70,8 +75,9 @@ export class PlanarReflection {
   /** Set the renderer up. Returns the way back. */
   private prepare(): () => void {
     const { renderer } = this;
-    const { lighting } = renderer;
+    const { lighting, contextNode } = renderer;
     renderer.lighting = this.lighting;
+    renderer.contextNode = this.context;
     this.state = RendererUtils.resetRendererState(renderer, this.state);
     renderer.setClearColor(black, 0);
     renderer.setRenderTarget(this.target);
@@ -79,6 +85,7 @@ export class PlanarReflection {
     return () => {
       RendererUtils.restoreRendererState(renderer, this.state);
       renderer.lighting = lighting;
+      renderer.contextNode = contextNode;
     };
   }
 
@@ -123,15 +130,35 @@ export class PlanarReflection {
     p[14] = clip.w;
     eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
     this.matrix.value.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse);
+    this.back.value.copy(this.matrix.value).invert();
   }
 
-  /** What the mirror shows of a point above the water. rgb premultiplied by coverage. */
-  sample(point: N, level: N): N {
+  /** How far beyond a point on the water stands what the mirror shows around `at`: as a share of the way from the eye, `away` metres of which lead to the water. `blur`: texels across and up to look around in. `turn`: a random angle. */
+  reach(point: N, at: N, away: N, blur: N, turn: N): N {
+    const picture: N = texture(this.target.depthTexture!);
+    const side: N = vec2(textureSize(picture, 0)).toVar();
+    const c: N = this.matrix.mul(vec4(at, 1)).toVar();
+    const middle: N = c.xy.div(c.w.max(0.01)).mul(vec2(0.5, -0.5)).add(0.5).mul(side).toVar();
+    const share: N = float(0).toVar();
+    for (let i = 0; i < LOOKS; i++) {
+      const a: N = turn.add(i * 2.4);
+      const texel: N = ivec2((vec2(a.cos(), a.sin()) as N).mul(blur).mul(Math.sqrt((i + 0.5) / LOOKS)).add(middle).clamp(vec2(0), side.sub(1))).toVar();
+      const there: N = this.back.mul(vec4((vec2(texel) as N).add(0.5).div(side).sub(0.5).mul(vec2(2, -2)), picture.load(texel).r, 1)).toVar();
+      const far: N = there.xyz.div(there.w).sub(point).length();
+      share.addAssign(there.w.greaterThan(1e-6).select(far.div(far.add(away)), 1));
+    }
+    return share.div(LOOKS);
+  }
+
+  /** What the mirror shows of a point above the water, over `blur` texels across and up. rgb premultiplied by coverage. */
+  sample(point: N, blur: N): N {
+    const picture: N = texture(this.target.texture);
+    const side: N = vec2(textureSize(picture, 0));
     const c: N = this.matrix.mul(vec4(point, 1)).toVar();
     const uv: N = c.xy.div(c.w.max(0.01)).mul(vec2(0.5, -0.5)).add(0.5).toVar();
     const rim: N = uv.sub(0.5).abs().mul(2);
     const edge: N = rim.x.max(rim.y).smoothstep(1.08, 0.98).mul(c.w.greaterThan(0.01).select(this.active, 0));
-    const seen: N = (texture(this.target.texture, uv.clamp(0.002, 0.998)) as N).level(level).max(0).toVar();
+    const seen: N = picture.sample(uv.clamp(0.002, 0.998)).grad(vec2(blur.x.div(side.x), 0), vec2(0, blur.y.div(side.y))).max(0).toVar();
     // Glows add up to more than full coverage.
     return vec4(seen.rgb, seen.a.min(1)).mul(edge);
   }

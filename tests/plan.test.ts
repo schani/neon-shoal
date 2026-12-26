@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { createGrid, type Edit, FLOOR_H, hash, packRoom, Town } from '../src/model';
 import { Architecture } from '../src/scene/architecture/architecture';
 import type { WallCtx } from '../src/scene/architecture/context';
-import { signature } from '../src/scene/architecture/parts/common/variety';
 import { RULES } from '../src/scene/architecture/parts/stacks/rules';
 import { litness, outline, overlaps, plan, runOf, type Slice } from '../src/scene/architecture/plan';
 import { STYLE_BUILDERS } from '../src/scene/architecture/styles';
+import { signature } from './signature';
 
 const grid = createGrid();
 const TENEMENT = RULES.scatter;

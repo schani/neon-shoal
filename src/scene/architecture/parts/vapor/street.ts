@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { type Choices, choose, downlight, face, HALOGEN, letterFace, lineWidth, mixColor, setLine, shade, sheet, sheltered, slats, TUNGSTEN, wallSign } from '../common';
+import { type Choices, choose, doorLight, downlight, face, HALOGEN, letterFace, lineWidth, mixColor, setLine, shade, sheet, sheltered, slats, TUNGSTEN, wallSign } from '../common';
 import { doorLamp, eyebrow, frame, free, leaf, weather } from './facade';
 import { steelLetters, wordWidth } from './letters';
 import { hasWaves, line, tubeOf, waves, wrap } from './neon';
@@ -291,8 +291,9 @@ const nameBoard = (w: MeshWriter, seed: number, x: number, y: number, high: numb
 
 /** Slot machines and pinball behind folding doors that never close, bulbs around the opening. */
 function parlour(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): Named {
-  const m = c.w / 2;
-  const half = Math.min(1.1 + 1.1 * r(11), m - a, b - m);
+  // A round corner may leave only one side of the wall.
+  const m = (a + b) / 2;
+  const half = Math.min(1.1 + 1.1 * r(11), b - m);
   const [high, deep] = [2.35 + 0.2 * r(12), 0.8 + 0.2 * r(13)];
   const color = PARLOUR[Math.floor(r(14) * PARLOUR.length)]!;
   hole(m - half, m + half, 0, high, deep, () => {
@@ -322,8 +323,11 @@ function parlour(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i
   return nameBoard(w, r(16), m, high + 0.3, 0.4 + 0.12 * r(17), half * 2, color, 0.3);
 }
 
-/** Shop: plate glass over a low stall riser, a door beside it, a tired awning. */
+/** Shop: plate glass over a low stall riser, a door beside it, a tired awning. Next door they are of another make. */
 function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): Named {
+  const make = b - a < 2.6 ? 0 : c.building.family(6) % 3;
+  if (make === 1) return hatch(w, c, k, a, b, r, hole);
+  if (make === 2) return folding(w, c, k, a, b, r, hole);
   const right = r(11) < 0.5;
   // The door gives way to the window.
   const m = c.w / 2 + (right ? -1 : 1) * 0.45 * r(24) * Math.min(1, Math.max(0, (b - a) / 2 - 1));
@@ -362,6 +366,51 @@ function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: n
   return nameBoard(w, r(16), (x0 + x1) / 2, high + 0.38, 0.34 + 0.14 * r(22), (x1 - x0) * (0.6 + 0.4 * r(23)), open ? k.lamp : 0x9a948a, open ? 0.3 : 0.02);
 }
 
+/** Shop without a window: it sells over a board through a hole in the wall, under the shutter it props up by day. The door is for the staff. */
+function hatch(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): Named {
+  const left = r(11) < 0.5;
+  const x = left ? a + 0.5 : b - 0.5;
+  const [low, high] = [0.95 + 0.12 * r(18), 1.98 + 0.16 * r(19)];
+  const wide = Math.min(1.5 + 1.1 * r(24), b - a - 1.35);
+  const from = left ? Math.min(x + 0.8 + 0.5 * r(23), b - wide - 0.05) : Math.max(x - 0.8 - 0.5 * r(23) - wide, a + 0.05);
+  const [to, m] = [from + wide, from + wide / 2];
+  const open = r(12) < 0.8;
+  const paint = mixColor(k.cloth, 0x8a857a, 0.4);
+  hole(x - 0.45, x + 0.45, 0, 2.08, 0.16, () => leaf(w, k, x - 0.45, x + 0.45, 2.08, -0.16, r(15)));
+  hole(from, to, low, high, 0.3, () => {
+    if (open) {
+      w.stream('core').surface(Mat.shopWindow, k.steel, { seed: 0.75 + 0.25 * r(13), wear: 0.7 }).rect(from, low, to, high, -0.28, [0, 0.3, 1, 0.8]);
+      face(w, from, low, to, high, 0.03, 0xffecd2, 0.23, 0.8, { shadow: 0.5 });
+    } else {
+      w.stream('core').surface(Mat.shutter, paint, { wear: 0.9 });
+      slats(w, from, low, to, high, -0.1);
+    }
+  });
+  w.stream('detail').surface(Mat.planks, 0x7d6a52, { wear: 0.9 }).box(from - 0.1, low - 0.05, 0, to + 0.1, low, 0.34, 'b');
+  for (const u of [from + 0.12, to - 0.12]) w.surface(Mat.galvanised, 0x8b887e, { wear: 0.9 }).tube([[u, low - 0.06, 0.28], [u, low - 0.4, 0.02]], 0.014, 5);
+  if (open) {
+    const [y, z] = [high + 0.26, 0.82];
+    w.stream('core').surface(Mat.corrugated, paint, { wear: 0.9 });
+    w.quad([from, y, z], [to, y, z], [to, high, 0.03], [from, high, 0.03]).quad([from, high - 0.02, 0.03], [to, high - 0.02, 0.03], [to, y - 0.02, z], [from, y - 0.02, z]);
+    w.stream('detail').surface(Mat.galvanised, 0x8b887e, { wear: 0.9 });
+    for (const u of [from + 0.06, to - 0.06]) w.tube([[u, low + 0.45, 0.02], [u, y - 0.03, z - 0.12]], 0.012, 5);
+  }
+  w.anchor('counter', m, 0.9, 0.5);
+  doorLamp(w, c, x, 2.42, r(20));
+  return nameBoard(w, r(16), m, high + 0.62, 0.3 + 0.12 * r(22), wide * (0.8 + 0.4 * r(21)), open ? k.lamp : 0x9a948a, open ? 0.3 : 0.02);
+}
+
+/** Shop that is all front: glass from wall to wall in leaves that fold away. */
+function folding(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): Named {
+  const half = Math.min(1.5 + 0.9 * r(24), (b - a) / 2 - 0.05);
+  const m = (a + b) / 2;
+  const [high, open] = [2.45 + 0.3 * r(19), r(12) < 0.75];
+  hole(m - half, m + half, 0, high, 0.14 + 0.2 * r(18), () => glazedDoors(w, k, m - half, m + half, high, -0.12 - 0.2 * r(18), open ? 0.75 + 0.25 * r(13) : 0.1, Math.round(half / (0.36 + 0.12 * r(21)))));
+  threshold(w, m - half, m + half, 0.3 + 0.3 * r(20));
+  w.anchor('door', m, 0, 0.8).anchor('counter', m + (r(11) - 0.5) * half, 0.9, 0.5);
+  return nameBoard(w, r(16), m, high + 0.36, 0.4 + 0.12 * r(22), half * (1.4 + 0.6 * r(23)), open ? k.lamp : 0x9a948a, open ? 0.3 : 0.02);
+}
+
 /** Canvas on a folding frame, faded along the front, sagging between its arms. */
 export function awning(w: MeshWriter, x0: number, x1: number, y: number, reach: number, drop: number, color: number): void {
   const n = Math.max(2, Math.round((x1 - x0) / 0.55));
@@ -392,9 +441,8 @@ function shut(w: MeshWriter, c: WallCtx, k: Look, m: number, r: (i: number) => n
     if (r(23) < 0.6) w.decal('flyers', m + 0.1, 0.9, m + 0.9, 1.7, -0.085, { seed: r(24) });
     w.decal('rust', m - half, 0, m + half, 0.7, -0.085, { seed: r(25), opacity: 0.8 });
   });
-  w.anchor('door', m, 0, 0.8);
   eyebrow(w, k, cut2(m - half - 0.15, m + half + 0.15), 2.68, 0.5);
-  if (r(27) < 0.75) doorLamp(w, c, m + half + 0.25, 2.4, r(28));
+  if (r(27) < 0.75) doorLight(w, c, m + half + 0.25, 2.4, 0, r(28), 140);
   return nameBoard(w, r(26), m, 2.9, 0.36, half * 2, 0x9a958c, 0.02);
 }
 

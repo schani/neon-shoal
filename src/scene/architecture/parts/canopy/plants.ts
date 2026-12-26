@@ -8,7 +8,7 @@ import { hash } from '../../../../model';
  */
 
 export const GREENS = [0x69944f, 0x74944f, 0x5a8954, 0x728c4f, 0x518157, 0x6d9255] as const;
-export const BLOOMS = [0xa85c78, 0xb98f5c, 0xb5abae, 0x8a7299, 0xa35a4e, 0x9c9dab] as const;
+const BLOOMS = [0xa85c78, 0xb98f5c, 0xb5abae, 0x8a7299, 0xa35a4e, 0x9c9dab] as const;
 const BARK = 0x6a5c50;
 
 /** How far v has come from a to b, 0..1. */
@@ -19,14 +19,14 @@ export const green = (seed: number): number => pick(GREENS, r(seed, 90));
 
 /** Species on the leaf cards, by kind. */
 export const HAND = 0;
-export const BUSH = 1;
-export const CREEPER = 2;
+const BUSH = 1;
+const CREEPER = 2;
 export const FERN = 0;
-export const PALM = 1;
+const PALM = 1;
 export const BROAD = 2;
 export const HEART = 0;
 export const LOBED = 1;
-export const FLOWERING = 2;
+const FLOWERING = 2;
 
 export function leafSurface(w: MeshWriter, kind: LeafKind, seed: number, color: number, glow = 0): void {
   w.surface(Mat.leaf, color, { seed: leafSeed(kind, seed - Math.floor(seed)), glow });
@@ -38,7 +38,7 @@ const species = (n: number, seed: number): number => (n + 0.04 + 0.9 * (seed - M
  * One leaf card: stem edge centred on (x, y, z), leaning `lean` radians from vertical towards `yaw`.
  * Normals point away from the plant's middle and up, so clumps shade as soft volumes.
  */
-export function leafCard(w: MeshWriter, x: number, y: number, z: number, yaw: number, lean: number, wide: number, tall: number): void {
+function leafCard(w: MeshWriter, x: number, y: number, z: number, yaw: number, lean: number, wide: number, tall: number): void {
   const dx = Math.sin(yaw);
   const dz = Math.cos(yaw);
   const s = Math.sin(lean) * tall;
@@ -400,17 +400,6 @@ export function crown(w: MeshWriter, x: number, y: number, z: number, r0: number
   w.stream('detail');
 }
 
-/** Broadleaf tree, 3 m tall with a 2.4 m crown. About 190 triangles; blossoming when `bloom` is given. */
-export function smallTree(w: MeshWriter, x: number, y: number, z: number, seed: number, size = 1, color = green(seed), bloom = 0): void {
-  const [tx, ty, tz] = trunk(w, x, y, z, 1.35 * size, 0.075 * size, 0.3 * size, r(seed, 1) * 6.3);
-  for (let i = 0; i < 3; i++) {
-    const a = r(seed, 2) * 6.3 + i * 2.1;
-    const [dx, dz] = [Math.sin(a) * 0.6 * size, Math.cos(a) * 0.6 * size];
-    limb(w, [[tx, ty - 0.1 * size, tz], [tx + dx * 0.5, ty + 0.35 * size, tz + dz * 0.5], [tx + dx, ty + 0.75 * size, tz + dz]], 0.04 * size, 0.015 * size, 5);
-  }
-  crown(w, tx, ty, tz, 1.15 * size, 1.15 * size, seed, 14, color, bloom);
-}
-
 const TREES = [['tree_broad', 5], ['tree_slender', 4.55], ['tree_broad', 5], ['tree_gnarled', 3.4]] as const;
 /** Scanned tree, `tall` metres high. */
 export function tree(w: MeshWriter, x: number, y: number, z: number, tall: number, seed: number): void {
@@ -439,21 +428,6 @@ export function palm(w: MeshWriter, x: number, y: number, z: number, seed: numbe
     leafSurface(w, 'frond', species(PALM, 0.99), 0x9a7a48);
     const a = yaw + 1 + i * 1.7;
     frond(w, tx + Math.sin(a) * 0.08, ty - 0.15 * size, tz + Math.cos(a) * 0.08, a, (1.2 + 0.5 * r(seed, i + 60)) * size, 0.42 * size, -0.55, 2);
-  }
-  w.stream('detail');
-}
-
-/** Cloud-pruned miniature in its own tray, 0.7 m. */
-export function bonsai(w: MeshWriter, x: number, y: number, z: number, seed: number, size = 1, color = 0x4f6f48): void {
-  w.stream('detail').surface(Mat.tile, 0x3a4a50, { wear: 0.4 }).box(x - 0.28 * size, y, z - 0.18 * size, x + 0.28 * size, y + 0.13 * size, z + 0.18 * size, 'b');
-  const yaw = r(seed, 1) * 6.3;
-  const [tx, ty, tz] = trunk(w, x, y + 0.1 * size, z, 0.42 * size, 0.045 * size, 0.2 * size, yaw);
-  w.stream('foliage');
-  leafSurface(w, 'cluster', species(BUSH, r(seed, 2)), color);
-  for (let i = 0; i < 3; i++) {
-    const s = (0.55 - 0.1 * i) * size;
-    const a = yaw + i * 2.4;
-    for (const t of [0, 1.57]) leafCard(w, tx + Math.sin(a) * 0.12 * size - Math.sin(a + t) * s * 0.5, ty + (i * 0.13 - 0.14) * size, tz + Math.cos(a) * 0.12 * size - Math.cos(a + t) * s * 0.5, a + t, 1.42, s, s);
   }
   w.stream('detail');
 }

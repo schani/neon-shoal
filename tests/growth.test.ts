@@ -67,6 +67,11 @@ it('leaves out houses that the chip cannot hold and draws the rest', () => {
       } as unknown as MeshChunk,
     };
   };
+  // One that 16-bit indices cannot reach is refused and takes no room, however often it is tried.
+  const huge = { [STREAMS[0]!]: { ...house(0)[STREAMS[0]!]!, vertices: 65_537 } };
+  const before = new Map(sizes);
+  for (let i = 0; i < 100; i++) expect(() => city.set(1000, huge)).toThrow('65537 vertices');
+  expect(sizes).toEqual(before);
   let held = 0;
   while (!city.full && held < 100) {
     city.set(held, house(held));

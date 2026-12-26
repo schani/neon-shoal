@@ -27,7 +27,7 @@ import {
 } from '../model';
 import type { CityScene, GhostState } from '../scene';
 import { type CodexEntry, type GameApi, type GameEvent, type GameView, type Hint, LENSES, type PhotoState, type Probe, SCOPE, type Settings, type Tool, type WeatherId } from './api';
-import { Builder, type Refusal, type Target } from './builder';
+import { Builder, type Point, type Refusal, type Target } from './builder';
 import { hourName, HOURS_PER_SECOND, WeatherDrift } from './clock';
 import { Coach, type Lesson } from './coach';
 import { CODEX } from './codex';
@@ -55,7 +55,8 @@ const LEVEL_ENOUGH = 0.5;
 const DRIFT = { title: 0.01, opening: 0.012 };
 /** Seconds the pointer rests on a room before its name appears. */
 const REST = 0.45;
-/** Seconds the pointer rests before the camera comes down from building. */
+/** Seconds the pointer rests before the camera goes where the town is seen best, and before it comes down from building. */
+const PAUSE = 1;
 const GAZE = 7;
 /** Hour of the first evening. */
 const FIRST_HOUR = 20.15;
@@ -306,7 +307,7 @@ export class Game implements GameApi {
     this.openSky(city.hour, city.weather);
     this.adoptTier();
     this.arrive();
-    if (this.town.roomCount()) this.coach.did('platform');
+    this.skipLessons();
     this.coach.start();
   }
 
@@ -331,7 +332,7 @@ export class Game implements GameApi {
   /** Start wide and settle in. */
   private arrive(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = framing(this.town, this.aspect);
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, HOME_YAW);
     orbit.target.set(x, y, z);
     Object.assign(orbit, { yaw: HOME_YAW - 0.3, pitch: pitch * 0.8, distance: distance * 1.5, tele: 0, drift: 0 });
     orbit.snap();
@@ -509,10 +510,11 @@ export class Game implements GameApi {
     this.emit({ type: 'notice', text: no === 'limit' ? 'That is as high as it goes' : 'The sea ends here' });
   }
 
-  /** A stroke ends. Once the player has the camera, it comes up for the next one. */
+  /** Where the last stroke ended, until the camera has come up for the next one. */
+  private site: Point | null = null;
+
   private letGo(): void {
-    const at = this.builder.release();
-    if (at && !this.framed) this.scene.orbit.rise(at);
+    this.site = this.builder.release() ?? this.site;
   }
 
   private prime(): void {
@@ -649,6 +651,7 @@ export class Game implements GameApi {
       scene.setGhost(cursor || steering || this.blackout?.then || focus.admiring ? null : this.invitation());
       return;
     }
+    this.recompose(dt);
     this.prime();
     const ray = this.aimAt(cursor.x, cursor.y);
     if (builder.stroking && focus.moving) {
@@ -668,12 +671,25 @@ export class Game implements GameApi {
     this.foresee(dt, builder.stroking || t.mode === 'paint' ? null : { cell: t.cell, level: t.level, to: t.mode === 'add' ? builder.room : 0 });
   }
 
+  /** The camera moves by itself only while the pointer rests, so that nobody has to aim at a moving town. */
+  private recompose(dt: number): void {
+    const { rest } = this.focus;
+    const { orbit } = this.scene;
+    if (this.builder.stroking) return;
+    if (rest >= PAUSE && rest - dt < PAUSE) {
+      if (this.framed) this.keepFramed();
+      else if (this.site) orbit.rise(this.site);
+      this.site = null;
+    }
+    if (rest >= GAZE && rest - dt < GAZE) orbit.sink();
+  }
+
   /** Until the player takes the camera, it steps back as the first town grows. */
   private keepFramed(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = framing(this.town, this.aspect);
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, orbit.yaw);
     const aside = Math.hypot(x - orbit.target.x, z - orbit.target.z);
-    if (distance < orbit.distance * 1.08 && aside < orbit.distance * 0.1) return;
+    if (distance < orbit.distance * 1.03 && aside < orbit.distance * 0.06) return;
     orbit.flyTo(x, y, z, Math.max(distance, orbit.distance), orbit.yaw, pitch);
   }
 
@@ -699,6 +715,12 @@ export class Game implements GameApi {
   /** On an empty sea only the first platform can be taught. */
   private get teachable(): boolean {
     return this.view.rooms > 0 || !this.coach.known.includes('platform');
+  }
+
+  /** A city that stands already teaches nobody its first two clicks. */
+  private skipLessons(): void {
+    if (this.town.roomCount()) this.coach.did('platform');
+    if (this.town.rooms.some((r, i) => r && i % LEVELS)) this.coach.did('room');
   }
 
   /** True when that was news. */
@@ -741,8 +763,6 @@ export class Game implements GameApi {
   private readProbe(dt: number): Probe | null {
     const { cursor, focus } = this;
     if (!cursor || this.gestures.steering || this.builder.stroking || this.scene.travelling || (this.view.device !== 'mouse' && !this.view.lens)) return null;
-    if (this.framed && focus.rest >= REST && focus.rest - dt < REST) this.keepFramed();
-    if (focus.rest >= GAZE && focus.rest - dt < GAZE) this.scene.orbit.sink();
     if (!this.view.lens) {
       if (focus.rest < REST || focus.admiring) return null;
       if (this.view.probe) return this.view.probe;
@@ -927,7 +947,7 @@ export class Game implements GameApi {
     change();
     this.quiet = this.scene.flourish = false;
     this.changed(true);
-    if (this.town.roomCount()) this.coach.did('platform');
+    this.skipLessons();
   }
 
   setHour(hour: number): void {
@@ -1048,7 +1068,7 @@ export class Game implements GameApi {
 
   showTown(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = framing(this.town, this.aspect);
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, orbit.yaw);
     orbit.flyTo(x, y, z, distance, orbit.yaw, pitch, 0);
   }
 

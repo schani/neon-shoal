@@ -82,7 +82,7 @@ class Nearest {
   }
 }
 
-/** Finer pictures for whoever stands near; everybody else makes do with 512 pixels. */
+/** Finer pictures for whoever stands near; everybody else makes do with 512 pixels of colour and 256 of relief and hair. */
 export class ClosePictures {
   readonly color: TextureArray;
   readonly relief: TextureArray;
@@ -106,13 +106,13 @@ export class ClosePictures {
         (a, at) => {
           const { name, cards } = avatars[a]!;
           return [
-            ...['body', 'head'].flatMap((part, i) => [load(this.color, at * COLORS + i, picture(`${name}.${part}`).full), load(this.relief, at * RELIEFS + i, picture(`${name}.${part}.n`).full)]),
-            ...(cards ? [load(this.color, at * COLORS + 2, picture(`${name}.extra`).full)] : []),
+            ...['body', 'head'].flatMap((part, i) => [load(this.color, at * COLORS + i, picture(`cast/${name}.${part}`).full), load(this.relief, at * RELIEFS + i, picture(`cast/${name}.${part}.n`).full)]),
+            ...(cards ? [load(this.color, at * COLORS + 2, picture(`cast/${name}.extra`).full)] : []),
           ];
         },
         (a, at) => (places[a]!.x = at),
       ),
-      new Nearest(avatars.length, HEADS, 3.5, (a, at) => [load(this.heads, at, picture(`${avatars[a]!.name}.head`).large)], (a, at) => (places[a]!.y = at)),
+      new Nearest(avatars.length, HEADS, 3.5, (a, at) => [load(this.heads, at, picture(`cast/${avatars[a]!.name}.head`).large)], (a, at) => (places[a]!.y = at)),
     ];
   }
 

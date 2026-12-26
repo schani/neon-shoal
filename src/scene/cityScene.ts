@@ -64,6 +64,8 @@ const LOADING = 24;
 /** Frames after a change until everybody hears of it, and at most while set-pieces are still being drawn. */
 const SETTLE = 3;
 const PATIENCE = 12;
+/** Milliseconds a frame for finding places above the streets. */
+const SEARCH = 0.3;
 
 /** Somewhere to sit or a way in. Yaw 0 looks along -z. */
 export interface Place {
@@ -126,6 +128,8 @@ export class CityScene {
   private news: Set<number> | null = null;
   /** Frames until life hears of an edit: light and sound one later, life after them, to keep the edit's own frame short. */
   private unsettled = 0;
+  /** Something was built since the last frame. */
+  private edited = false;
   private places: Record<'seat' | 'door', Place[]> = { seat: [], door: [] };
 
   constructor(
@@ -152,6 +156,7 @@ export class CityScene {
   }
 
   private onEdits(edits: readonly Edit[]): void {
+    this.edited = true;
     this.architecture.invalidate(edits);
     this.formations = findFormations(this.town);
     this.known = null;
@@ -206,6 +211,7 @@ export class CityScene {
     this.life.rebuild(this.formations, {
       fields: this.fields,
       street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'),
+      outlooks: this.architecture.outlooks,
       places: this.formationView.anchors(),
     });
   }
@@ -451,6 +457,7 @@ export class CityScene {
       if (changed) this.redrawn(changed);
       await new Promise((next) => setTimeout(next));
     }
+    this.architecture.search();
     this.report();
   }
 
@@ -471,7 +478,9 @@ export class CityScene {
       this.unsettled = Math.min(this.unsettled, SETTLE);
     }
     const { spare } = this.engine;
-    if (this.unsettled && --this.unsettled === 0) {
+    // The frame that draws a new house has enough to do.
+    if (this.edited) this.edited = false;
+    else if (this.unsettled && --this.unsettled === 0) {
       spare.run(() => this.resettle(), Infinity);
       if (this.news) this.unsettled = 2;
     } else if (this.unsettled === 1) spare.run(() => this.report(), Infinity);
@@ -482,6 +491,7 @@ export class CityScene {
         this.redrawn(changed);
         this.stagger(this.arriving.splice(0), true);
       }, this.arriving.length ? LOADING : 0);
+    else if (this.architecture.searching) spare.run((ms) => this.architecture.search(Math.min(ms, SEARCH)) && this.life.overlook(this.architecture.outlooks));
     const { walk } = this;
     const visitor = this.cameraMode === 'walk' ? { x: walk.position.x, y: walk.position.y, z: walk.position.z, yaw: walk.yaw, sitting: walk.sitting } : null;
     const { life } = this;

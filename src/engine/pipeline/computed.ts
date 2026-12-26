@@ -14,9 +14,12 @@ export class Computed {
   readonly step: N;
   private readonly size = new Vector2(1, 1);
 
-  /** `color(uv, pixel)` is what a texel of each picture gets. There are as many as `types`. */
-  constructor(name: string, color: (here: N, pixel: N) => N | N[], { nearest = false, types = [HalfFloatType] as readonly TextureDataType[] } = {}) {
-    this.textures = types.map((type, i) => {
+  /**
+   * `color(uv, pixel)` is what a texel of each picture gets. There are as many as `types`. `over`: a step of the same size whose pictures
+   * nobody needs any more by then; this one fills them anew.
+   */
+  constructor(name: string, color: (here: N, pixel: N) => N | N[], { nearest = false, types = [HalfFloatType] as readonly TextureDataType[], over = undefined as Computed | undefined } = {}) {
+    this.textures = over?.textures ?? types.map((type, i) => {
       const t = new StorageTexture(1, 1);
       t.name = types.length > 1 ? `${name} ${i}` : name;
       t.type = type;

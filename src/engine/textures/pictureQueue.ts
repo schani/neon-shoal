@@ -1,4 +1,5 @@
-import type { PerspectiveCamera } from 'three/webgpu';
+import type { ExternalTexture, PerspectiveCamera, WebGPURenderer } from 'three/webgpu';
+import { swap } from '../materials/bake';
 import { BlockEncoder, type Turn } from './blockEncoder';
 import type { PictureAnswer, PictureAsk } from './decode.worker';
 import { Sight } from './sight';
@@ -63,6 +64,8 @@ const DECODERS = Math.min(4, Math.max(1, navigator.hardwareConcurrency >> 1));
 const SMALL = 256;
 /** Urgency of a picture that is not there at all. */
 const MISSING = 1e6;
+/** How many times too coarse something may be in the first frames, which wait for no more. */
+export const PASSABLE = 1.5;
 
 /** Pixels of the screen per pixel there is. Above 1 a picture is blurred; at 0 nobody sees it. */
 export function urgency({ need, held, due }: Pick<Picture, 'need' | 'held' | 'due'>): number {
@@ -70,8 +73,8 @@ export function urgency({ need, held, due }: Pick<Picture, 'need' | 'held' | 'du
   return need === undefined ? 0.5 : need / held;
 }
 
-/** The file that will do for now. */
-const first = ({ tiers: { small, across = SMALL, full }, held, need = 0 }: Picture): string => (small && !held && need <= across ? small : full);
+/** The file that will do for now, `fair` times too coarse at most. */
+const first = ({ tiers: { small, across = SMALL, full }, held, need = 0 }: Picture, fair: number): string => (small && !held && need <= across * fair ? small : full);
 
 /** Brings the pictures of all arrays in, most blurred first. One per device. */
 export class PictureQueue {
@@ -89,6 +92,8 @@ export class PictureQueue {
   hidden = true;
   /** Resolves when the first frames are out: what they do not show is fetched after that. */
   readonly shown: Promise<void>;
+  /** They are not out yet. */
+  opening = true;
   /** They are. */
   reveal!: () => void;
   /** GPU milliseconds that frames take of late. */
@@ -115,6 +120,7 @@ export class PictureQueue {
   private constructor(private readonly device: GPUDevice) {
     this.encoder = new BlockEncoder(device);
     this.shown = new Promise((done) => (this.reveal = done));
+    void this.shown.then(() => (this.opening = false));
   }
 
   /** `see` tells arrays how large their pictures are (`TextureArray.see`). */
@@ -154,10 +160,15 @@ export class PictureQueue {
     return this.worst() > 1;
   }
 
-  /** Resolves when everything on the screen is sharp; after `most` milliseconds, when it is there. */
+  /** How blurred something may be without anybody waiting for it. */
+  private get fair(): number {
+    return this.opening ? PASSABLE : 1;
+  }
+
+  /** Resolves when everything on the screen is sharp, or nearly so in the first frames; after `most` milliseconds, when it is there. */
   async ready(most: number): Promise<void> {
     const end = performance.now() + most;
-    while (this.worst() > (performance.now() < end ? 1 : MISSING - 1)) await nextFrame();
+    while (this.worst() > (performance.now() < end ? this.fair : MISSING - 1)) await nextFrame();
   }
 
   /** Whatever writes to or replaces textures does so one after the other. */
@@ -168,6 +179,13 @@ export class PictureQueue {
       () => {},
     );
     return done;
+  }
+
+  /** Compress a picture made on the GPU. The original is gone afterwards. */
+  async pack(renderer: WebGPURenderer, map: ExternalTexture, kind: 'mask' | 'normal' | 'gray'): Promise<void> {
+    const from = map.sourceTexture as unknown as GPUTexture;
+    const to = await this.inTurn(() => this.encoder.pack(from, kind));
+    if (to !== from) swap(renderer, map, to);
   }
 
   private worst(): number {
@@ -181,10 +199,9 @@ export class PictureQueue {
     let most = 0;
     for (const p of this.pictures) {
       const u = p.busy ? 0 : urgency(p);
-      // The loading screen does not wait for what is sharp enough.
-      if (u > most && !(this.hidden && p.held && u <= 1)) [best, most] = [p, u];
+      if (u > most && !(this.opening && p.held && u <= PASSABLE)) [best, most] = [p, u];
     }
-    const ahead = most <= 1 ? FEW : this.hidden && best && first(best) !== best.tiers.full ? MANY : AHEAD;
+    const ahead = most <= 1 ? FEW : this.hidden && best && first(best, this.fair) !== best.tiers.full ? MANY : AHEAD;
     return this.active + this.decoded.length < ahead ? best : undefined;
   }
 
@@ -193,7 +210,7 @@ export class PictureQueue {
       p.busy = true;
       this.active++;
       const { full } = p.tiers;
-      const url = first(p);
+      const url = first(p, this.fair);
       void this.decoder
         .ask(url, p.width() * p.planes)
         .then(

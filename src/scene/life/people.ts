@@ -1,6 +1,7 @@
 import { CAST, type ContactShadows, Crowd, type Engine, G, Hold, type Piece, type View, WALKERS } from '../../engine';
-import { DECK_Y, doors, hash, LEVELS, levelTop, nodeCell, nodeId, type NodeId, nodeLevel, Rng } from '../../model';
+import { DECK_Y, doors, hash, homely, LEVELS, levelTop, nodeCell, nodeId, type NodeId, nodeLevel, Rng } from '../../model';
 import { type Doing, Performer } from './acting';
+import { Aloft } from './aloft';
 import type { Helm } from './boats';
 import { type Cart, inWay, type Streets } from './carts';
 import type { Passage } from './ferry';
@@ -11,7 +12,7 @@ import type { Folk } from '../voices';
 import { type Point, wrap } from './motion';
 import { Pavement } from './pavement';
 import { Sight } from './sight';
-import { type Looker, type Others, Throng } from './throng';
+import { BODY, type Looker, type Others, Throng } from './throng';
 import { Treads } from './treads';
 import { Wardrobe } from './wardrobe';
 import { damp, facing, type Spot, type Step, type World } from './world';
@@ -26,6 +27,8 @@ interface Person {
   flees: boolean;
   /** Which side of the street they keep to, -1..1. */
   lane: number;
+  /** Seconds on their way without getting on; below 0, for how long they squeeze through. */
+  stuck: number;
   node: NodeId;
   /** Surface being walked to, or -1. */
   next: NodeId;
@@ -96,6 +99,13 @@ export function lookerOf({ position: eye, matrixWorld }: Engine['camera'], playe
 
 /** Never leaves their post. */
 const stays = (p: Person): boolean => p.doing === 'serve' || p.doing === 'guard';
+/** Could as well stand a step further, up to so many metres. */
+const STANDING: ReadonlySet<Doing> = new Set(['idle', 'phone', 'talk', 'browse', 'smoke']);
+const NEXT = 0.7;
+/** Seconds somebody tries to get past others or a stall, before for a while they give them less room. */
+const PATIENCE = 1.2;
+const SQUEEZE = 3;
+const LESS = 0.3;
 
 function hourShare(h: number): number {
   for (let i = 1; i < HOURS.length; i++) {
@@ -106,7 +116,7 @@ function hourShare(h: number): number {
   return 0.6;
 }
 
-const TIER_SHARE = [0.35, 0.6, 0.8, 1, 1.15];
+const TIER_SHARE = [0.85, 0.9, 0.95, 1, 1.15];
 /** People keep this far from the walking player. */
 const CLEAR = 1.6;
 /** Nobody changes clothes closer to the camera than this. */
@@ -124,7 +134,7 @@ const SEATED = 0.75;
 /** People in the streets per room of the town. */
 const PER_ROOM = 1.75;
 /** In a smaller place there is nobody but its residents. */
-const HAMLET = 8;
+const HAMLET = 6;
 /** Bodies tried on for each of the cast. */
 const TRIES = 10;
 /** In a place no bigger than this the residents are all there is to see, and stay where they can be seen. */
@@ -136,6 +146,7 @@ export class People implements Streets {
   private readonly sight: Sight;
   private readonly wardrobe: Wardrobe;
   private readonly throng: Throng;
+  private readonly aloft: Aloft;
   private readonly audible: Folk;
   /** Feet near the camera. */
   readonly treads = new Treads();
@@ -163,6 +174,7 @@ export class People implements Streets {
     this.sight = new Sight(world.town);
     this.wardrobe = new Wardrobe(this.crowd);
     this.throng = this.wardrobe.throng = new Throng(this.crowd.walkers, this.sight, this.wardrobe, CAST);
+    this.aloft = new Aloft(world.town, this.crowd.walkers, this.sight, this.wardrobe, this.throng.alike);
     this.audible = { walkers: this.crowd.walkers, present: (i) => this.throng.present(i) };
     engine.await(this.crowd);
   }
@@ -220,9 +232,16 @@ export class People implements Streets {
     this.sight.survey();
     yield;
     this.sight.rebuild(street);
-    this.throng.alike.clear();
+    this.throng.alike.clear(this.crowd.walkers.low, WALKERS);
     this.people.forEach((p, i) => this.throng.alike.put(WALKERS + i, p.x, p.z));
     this.throng.rebuild(world, street, this.bustle(tier, street), fresh);
+    yield;
+    yield* this.climb(fresh);
+  }
+
+  /** There are other places above the streets. */
+  climb(fresh = false): Generator<void> {
+    return this.aloft.rebuild(this.world.outlooks, homely(this.world.rooms), fresh);
   }
 
   /** What the crowd has to walk around. */
@@ -239,7 +258,7 @@ export class People implements Streets {
   private bustle(tier: number, street: Pavement | null): number {
     if (this.world.rooms < HAMLET) return 0;
     const wish = street?.wish.reduce((a, b) => a + b, 0) ?? 0;
-    return Math.min(WALKERS, Math.round(Math.min(wish, this.world.rooms * PER_ROOM) * TIER_SHARE[tier]! * hourShare(G.hour.value) * (1 - 0.2 * G.rain.value)));
+    return Math.min(this.crowd.walkers.low, Math.round(Math.min(wish, this.world.rooms * PER_ROOM) * TIER_SHARE[tier]! * hourShare(G.hour.value) * (1 - 0.2 * G.rain.value)));
   }
 
   get street(): Pavement | null {
@@ -307,8 +326,10 @@ export class People implements Streets {
   private make(node: NodeId, seed: number, part: Part, played?: string): Person {
     const r = new Rng(Math.floor(seed * 1e9) + 1);
     const c = this.world.center(node);
-    const { avatars, clips } = this.crowd;
+    const { avatars, clips, early, known } = this.crowd;
     const { alike } = this.throng;
+    // Residents look the same however much has arrived.
+    const there = avatars.slice(0, part === 'resident' ? early : known);
     // Somebody who does not look like those around.
     const i = WALKERS + this.people.length;
     let look: Look;
@@ -317,7 +338,7 @@ export class People implements Streets {
     let k = 0;
     do {
       own = r.next();
-      look = castFor(avatars, part, k ? r.next() : seed, part === 'resident', own, played);
+      look = castFor(there, part, k ? r.next() : seed, part === 'resident', own, played);
       colours = coloursOf(avatars[look.avatar]!, look, own, null);
       alike.know(i, keysOf(avatars[look.avatar]!, look, colours, G.rain.value > 0.1));
     } while (++k < TRIES && alike.clash(i, c.x, c.z));
@@ -328,7 +349,7 @@ export class People implements Streets {
       body,
       seed: own,
       pace: body.pace('walk') * r.range(0.94, 1.1),
-      flees: caught(look) && r.chance(0.65),
+      flees: caught(look) && r.chance(0.85),
       lane: (r.chance(0.5) ? 1 : -1) * r.range(0.45, 1),
       node,
       next: -1,
@@ -359,6 +380,7 @@ export class People implements Streets {
       actor: null,
       home: -1,
       greeted: 0,
+      stuck: 0,
       settled: false,
       rainy: G.rain.value > 0.1,
       relief: 0,
@@ -432,6 +454,7 @@ export class People implements Streets {
     // Whoever walks beside them notices.
     p.doing = 'leave';
     const last = this.people.pop()!;
+    this.throng.alike.stands(WALKERS + this.people.length, 0);
     if (last !== p) {
       this.people[i] = last;
       this.dress(i, last);
@@ -582,7 +605,7 @@ export class People implements Streets {
     const spots = world.spotsAt.get(p.node);
     if (spots && rng.chance(0.4)) {
       const s = spots[rng.int(spots.length)]!;
-      if (!s.taken && s.kind !== 'stall' && s.kind !== 'counter' && s.why !== 'guard') {
+      if (!s.taken && !this.trodden(s.x, s.y, s.z) && s.kind !== 'stall' && s.kind !== 'counter' && s.why !== 'guard') {
         this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : s.kind === 'browse' ? 'browse' : s.why === 'smokers' ? 'smoke' : rng.chance(0.5) ? 'phone' : 'idle', 14 + rng.next() * 30);
         s.taken = true;
         Object.assign(p, { spot: s, tx: s.x, tz: s.z, face: s.yaw });
@@ -636,9 +659,13 @@ export class People implements Streets {
     this.stroll(p);
   }
 
-  /** Neither in a wall nor in the water. */
+  /** Neither in a wall nor in the water, nor on somebody's feet. */
   private footing(x: number, y: number, z: number): boolean {
-    return this.world.nodeAt(x, y, z) >= 0 && !this.world.shore(x, y, z);
+    return this.world.nodeAt(x, y, z) >= 0 && !this.world.shore(x, y, z) && !this.trodden(x, y, z);
+  }
+
+  private trodden(x: number, y: number, z: number): boolean {
+    return Math.abs(y - DECK_Y) < 1 && !!this.throng.still(x, z, BODY);
   }
 
   /** Where to stand and talk to somebody. */
@@ -724,7 +751,8 @@ export class People implements Streets {
       const onStreet = !p.helm && Math.abs(p.y - DECK_Y) < 1;
       others.x[i] = onStreet ? p.x : 1e9;
       others.z[i] = p.z;
-      if (p.presence < 0.02 || p.hidden) return;
+      // Before their first turn nobody has a place.
+      if (p.presence < 0.02 || p.hidden || !p.worn) return;
       const { puppet } = p.body;
       if (!p.helm) treads.add(eye, puppet.x, puppet.y, puppet.z);
       const slot = crowd.show(i, puppet.x, puppet.y, puppet.z, puppet.yaw, puppet.speed, puppet.step, puppet.size);
@@ -735,6 +763,7 @@ export class People implements Streets {
     sight.update(eye);
     this.wardrobe.update(eye, dt);
     throng.update(dt, G.time.value, eye, lookerOf(engine.camera, player), view, this.wanted, G.rain.value, others, this.carts);
+    this.aloft.update(dt, G.time.value, eye, view, Math.min(1, hourShare(G.hour.value) * 1.5), G.rain.value);
     crowd.walk(G.time.value);
     const { walkers: w } = crowd;
     for (let i = 0; i < w.high; i++) if (w.seen[i] === 2) treads.add(eye, w.x[i]!, w.y[i]!, w.z[i]!);
@@ -775,6 +804,7 @@ export class People implements Streets {
 
     if (p.way.length) return this.follow(p, dt);
     if (p.lead) this.accompany(p);
+    const [x0, z0] = [p.x, p.z];
     // Goal: where to, how fast, facing where.
     let dx = p.tx - p.x;
     let dz = p.tz - p.z;
@@ -842,6 +872,7 @@ export class People implements Streets {
         p.z -= c.dx * k;
       }
 
+    const room = p.stuck < 0 ? LESS : 1;
     if (walking || !settled) {
       for (const o of this.onNode.get(p.node) ?? []) {
         if (o === p) continue;
@@ -852,10 +883,17 @@ export class People implements Streets {
         if (od > gap || od < 1e-3) continue;
         const ahead = (ox * Math.sin(p.yaw) + oz * Math.cos(p.yaw)) / od;
         // Keep right of whoever is in the way, and never bunch up behind.
-        const k = ((gap - od) * 2 * dt) / od;
+        const k = ((gap - od) * 2 * dt * room) / od;
         p.x += (-ox + (ahead > 0.3 ? -oz : 0)) * k;
         p.z += (-oz + (ahead > 0.3 ? ox : 0)) * k;
         if (ahead > 0.6) want *= 0.75;
+      }
+      if (Math.abs(p.y - DECK_Y) < 1) {
+        const [ox, oz] = this.throng.crowding(p.x, p.z, p.yaw);
+        p.x += ox * dt * 4 * room;
+        p.z += oz * dt * 4 * room;
+        // Somebody has the place: the one beside it will do.
+        if (STANDING.has(p.doing) && !p.lead && !p.spot?.seat && left < NEXT && (ox || oz) && this.footing(p.x + ox, p.y, p.z + oz)) [p.tx, p.tz] = [p.x + ox, p.z + oz];
       }
     }
 
@@ -867,13 +905,15 @@ export class People implements Streets {
         const oz = p.z - s.z - Math.cos(s.yaw) * 0.6;
         const od = Math.sqrt(ox * ox + oz * oz);
         if (od > 1.7 || od < 1e-3) continue;
-        const k = ((1.7 - od) * 2.5 * dt) / od;
+        const k = ((1.7 - od) * 2.5 * dt * room) / od;
         p.x += (ox - oz * 0.4) * k;
         p.z += (oz + ox * 0.4) * k;
       }
       const [ax, az] = this.world.ground.aside(p.x, p.y, p.z);
-      p.x += ax * damp(dt, 5);
-      p.z += az * damp(dt, 5);
+      // Whoever comes straight at it goes round on the right.
+      const on = ax * Math.sin(p.yaw) + az * Math.cos(p.yaw) < -0.3 * Math.hypot(ax, az) ? 1 : 0;
+      p.x += (ax + az * on) * damp(dt, 5);
+      p.z += (az - ax * on) * damp(dt, 5);
     }
 
     // Jetties lie a little off deck height.
@@ -898,6 +938,14 @@ export class People implements Streets {
     // Some seats are in the water.
     const dry = p.spot && left < 1 ? null : this.world.shore(p.x, p.y, p.z);
     if (dry) [p.x, p.z] = dry;
+    if (walking && !p.lead) {
+      p.stuck = p.stuck < 0 ? Math.min(0, p.stuck + dt) : Math.hypot(p.x - x0, p.z - z0) < 0.25 * p.speed * dt ? p.stuck + dt : 0;
+      if (p.stuck > PATIENCE) {
+        // Something they cannot get round: on along the other side of the street.
+        Object.assign(p, { stuck: -SQUEEZE, lane: -p.lane });
+        this.stroll(p);
+      }
+    }
     if (p.doing !== 'walk' && settled) {
       p.timer -= dt;
       if (p.timer <= 0) {
@@ -1015,14 +1063,16 @@ export class People implements Streets {
   /** Hand this frame's state to the body. */
   private show(p: Person, i: number, d: number, dt: number, rain: boolean): void {
     const { puppet } = p.body;
+    const { alike } = this.throng;
     // Seats stand at their own height.
     const y = p.y + (p.settled && p.spot?.seat ? 0 : p.relief);
     [puppet.x, puppet.y, puppet.z, puppet.yaw, puppet.turn] = [p.x, y, p.z, p.yaw, p.turn];
     [puppet.speed, puppet.lookYaw, puppet.lookPitch, puppet.presence] = [p.speed, p.lookYaw, p.lookPitch, p.presence];
     const busy = p.doing === 'fall' || (p.settled && ['sit', 'ride', 'dangle', 'browse', 'serve', 'guard'].includes(p.doing));
     const brolly = rain && carriesBrolly(p.look) && (!busy || (p.doing === 'sit' && !!p.actor));
-    if (p.rainy !== rain && (p.presence < 0.5 || d > PRIVACY || (!rain && p.look.burden.coat))) p.rainy = rain;
-    p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55, hunch: rain && caught(p.look) && !busy ? 1 : 0 });
+    if (p.rainy !== rain && (p.presence < 0.5 || d > PRIVACY || (!rain && p.look.rain.includes('raincoat')))) p.rainy = rain;
+    p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55, hunch: rain && caught(p.look) && !busy ? 1 : 0, alone: (stance) => alike.alone(WALKERS + i, stance, p.x, p.z) });
+    alike.stands(WALKERS + i, p.body.stance, p.x, p.z);
     p.open += Math.max(-dt * 2.5, Math.min(dt * 2.5, (brolly && puppet.holding(Hold.umbrella) > 0.7 ? 1 : 0) - p.open));
     const wet = carriesBrolly(p.look) ? puppet.holding(Hold.umbrella) > 0.35 : p.rainy;
     const { holds, sits } = p.body;

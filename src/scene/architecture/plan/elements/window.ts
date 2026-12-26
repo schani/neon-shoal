@@ -11,7 +11,7 @@ export interface Skin {
 }
 export const FRAMES = [0x7d827f, 0x4a3d31, 0x3f5a4c, 0x99948a, 0x5b6468, 0x2d2f30, 0x6f665a] as const;
 
-export interface WindowLook {
+interface WindowLook {
   /** Paint on the frame as the building came. */
   frame: number;
   /** Width of the frame, metres. */

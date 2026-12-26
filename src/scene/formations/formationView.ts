@@ -12,6 +12,7 @@ import {
   type Light,
   MeshWriter,
   type Pool,
+  portions,
   type PropRef,
   SPARE_PARTS,
   SUNK,
@@ -21,7 +22,8 @@ import { type Formation, type FormationKind, LEVELS, type Town } from '../../mod
 import type { Anchor } from './anchors';
 import { BUILDERS } from './builders';
 import { createLive, KoiPond, type Live } from './live';
-import { Stage, THROW } from './stage';
+import { type Sight, sightOf } from './sight';
+import { Stage } from './stage';
 
 const BUCKET = 72;
 /** Part ids are handed out in blocks, one or more per set-piece. */
@@ -34,9 +36,10 @@ const LIGHTS_ON = 0.7;
 interface Piece {
   formation: Formation;
   key: number;
+  sight: Sight;
   bucket: string;
   /** Its geometry in the engine. */
-  unit: number;
+  units: readonly number[];
   props: PropRef[];
   lights: Light[];
   emitters: Emitter[];
@@ -68,6 +71,7 @@ interface Drawn {
 interface Draft {
   formation: Formation;
   key: number;
+  sight: Sight;
   parent: Piece | undefined;
   steps: Generator<void, Drawn>;
 }
@@ -89,7 +93,7 @@ export class FormationView {
   private readonly pieces = new Map<string, Piece>();
   private readonly drafts = new Map<string, Draft>();
   private readonly leaving: Leaving[] = [];
-  /** Pieces drawn so far. */
+  /** Units of geometry drawn so far. */
   private drawn = 0;
   private readonly used = new Uint8Array(Math.floor(SPARE_PARTS / BLOCK));
 
@@ -130,18 +134,20 @@ export class FormationView {
     for (const f of formations) {
       const old = this.pieces.get(f.id);
       const key = this.keyOf(f, sharing);
-      if (this.drafts.get(f.id)?.key === key) continue;
+      const holds = (p?: { key: number; sight: Sight }) => p?.key === key && !p.sight.changed();
+      if (holds(this.drafts.get(f.id))) continue;
       this.drafts.delete(f.id);
-      if (old?.key === key) continue;
+      if (holds(old)) continue;
       const parent = old ?? gone.find((p) => p.formation.kind === f.kind && p.formation.cells.some((c) => f.cells.includes(c)));
+      const sight = sightOf(this.town);
       if (!quiet) {
-        this.drafts.set(f.id, { formation: f, key, parent, steps: this.draw(f, sharing, this.board) });
+        this.drafts.set(f.id, { formation: f, key, sight, parent, steps: this.draw(f, sight.town, sharing, this.board) });
         continue;
       }
-      const steps = this.draw(f, sharing, this.writer);
+      const steps = this.draw(f, sight.town, sharing, this.writer);
       let step = steps.next();
       while (!step.done) step = steps.next();
-      this.stand(this.build(f, key, step.value, parent, quiet), touched);
+      this.stand(this.build(f, key, sight, step.value, parent, quiet), touched);
     }
     for (const p of gone) {
       if (this.followed(p)) continue;
@@ -187,14 +193,14 @@ export class FormationView {
   private advance(ms: number): boolean {
     const [draft] = this.drafts.values();
     if (!draft) return false;
-    const { formation: f, key, parent, steps } = draft;
+    const { formation: f, key, sight, parent, steps } = draft;
     const end = performance.now() + ms;
     let step = steps.next();
     while (!step.done && performance.now() < end) step = steps.next();
     if (!step.done) return false;
     this.drafts.delete(f.id);
     const touched = new Set<string>();
-    this.stand(this.build(f, key, step.value, parent, false), touched);
+    this.stand(this.build(f, key, sight, step.value, parent, false), touched);
     if (parent && parent.formation.id !== f.id && !this.followed(parent)) {
       this.pieces.delete(parent.formation.id);
       this.drop(parent);
@@ -280,28 +286,18 @@ export class FormationView {
     if (p.lawn) this.engine.scene.add(p.lawn.mesh);
   }
 
-  /** Hash of everything a set-piece looks at: the rooms around it and the formations it shares cells with. */
+  /** Hash of the other formations a set-piece looks at: those it shares cells with and, for crowns, all of their kind. */
   private keyOf(f: Formation, sharing: ReadonlyMap<number, readonly Formation[]>): number {
-    const { grid, rooms } = this.town;
     let a = 0x811c9dc5;
-    const seen = new Set<number>();
-    for (const c of f.cells) {
-      for (const o of sharing.get(c)!) a = Math.imul(a ^ o.kind.length ^ (o.kind.charCodeAt(1) << 5), 0x01000193);
-      for (let k = 0; k < 4; k++) for (const n of grid.vertCells[grid.quads[c * 4 + k]!]!) seen.add(n);
-    }
-    const high = f.kind === 'commons' ? 2 : LEVELS;
-    for (const c of seen) for (let l = 0, i = c * LEVELS; l < high; l++, i++) a = Math.imul(a ^ rooms[i]! ^ (l << 8), 0x01000193) ^ (a >>> 13);
-    if (f.kind === 'crown') {
-      for (const list of sharing.values()) for (const o of list) if (o.kind === f.kind) a = Math.imul(a ^ o.cells[0]! ^ (o.level << 16), 0x01000193);
-      for (let c = 0; c < grid.cellCount; c++) if (Math.hypot(grid.centers[c * 2]! - f.x, grid.centers[c * 2 + 1]! - f.z) < THROW + 4) a = Math.imul(a ^ this.town.top(c), 0x01000193);
-    }
+    for (const c of f.cells) for (const o of sharing.get(c)!) a = Math.imul(a ^ o.kind.length ^ (o.kind.charCodeAt(1) << 5), 0x01000193);
+    if (f.kind === 'crown') for (const list of sharing.values()) for (const o of list) if (o.kind === f.kind) a = Math.imul(a ^ o.cells[0]! ^ (o.level << 16), 0x01000193);
     return a >>> 0;
   }
 
-  private *draw(f: Formation, sharing: ReadonlyMap<number, readonly Formation[]>, w: MeshWriter): Generator<void, Drawn> {
+  private *draw(f: Formation, town: Town, sharing: ReadonlyMap<number, readonly Formation[]>, w: MeshWriter): Generator<void, Drawn> {
     // Whatever an abandoned draft left.
     w.finish();
-    const stage = new Stage(this.town, w, f, sharing);
+    const stage = new Stage(town, w, f, sharing);
     stage.beat(0, f.x, f.y, f.z);
     w.stream('core').frame(0, 0, 0);
     const steps = BUILDERS[f.kind](stage);
@@ -310,14 +306,17 @@ export class FormationView {
     return { stage, drawing: w.finish() };
   }
 
-  private build(f: Formation, key: number, { stage: s, drawing }: Drawn, parent: Piece | undefined, quiet: boolean): Piece {
+  private build(f: Formation, key: number, sight: Sight, { stage: s, drawing }: Drawn, parent: Piece | undefined, quiet: boolean): Piece {
     const { chunks, emitters, anchors, props, lights } = drawing;
     const { parts, blocks } = this.claim(Math.ceil(s.beats.length / BLOCK));
     // Without free ids the piece still stands, it just does not pop.
     for (const c of Object.values(chunks)) for (let i = 0; i < c.part.length; i++) c.part[i] = blocks ? c.part[i]! + parts : parts;
     for (const p of [...props, ...lights]) p.part = blocks ? p.part + parts : parts;
-    const unit = this.town.rooms.length + this.drawn++;
-    this.engine.geometry.set(unit, chunks);
+    const units = portions(chunks).map((portion) => {
+      const unit = this.town.rooms.length + this.drawn++;
+      this.engine.geometry.set(unit, portion);
+      return unit;
+    });
     if (blocks) s.beats.forEach((b, i) => {
       // A garden that merely grew keeps still, except for what stands on new ground.
       const old = quiet || (parent && (parent.formation.id === f.id || parent.formation.cells.includes(this.town.grid.cellAt(b.x, b.z))));
@@ -332,8 +331,9 @@ export class FormationView {
     return {
       formation: f,
       key,
+      sight,
       bucket: `${Math.round(f.x / BUCKET)},${Math.round(f.z / BUCKET)}`,
-      unit,
+      units,
       props,
       lights,
       emitters,
@@ -369,7 +369,7 @@ export class FormationView {
   }
 
   private drop(piece: Piece): void {
-    this.engine.geometry.set(piece.unit, null);
+    for (const unit of piece.units) this.engine.geometry.set(unit, null);
     for (const l of piece.lives) l.dispose();
     piece.lawn?.dispose();
     piece.lawn?.mesh.removeFromParent();

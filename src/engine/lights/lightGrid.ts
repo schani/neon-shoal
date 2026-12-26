@@ -9,6 +9,8 @@ export type Box = readonly [number, number, number, number, number, number];
 
 /** Radius of a cell's bounding sphere. */
 const BALL = (CELL * Math.sqrt(3)) / 2;
+/** Lamps are looked for by blocks of 2 to this many cells along each axis. */
+const BLOCK = 3;
 /** Changed cells go up in at most this many pieces. */
 const RUNS = 256;
 
@@ -161,20 +163,30 @@ export class LightGrid {
       }
   }
 
-  /** Lamps have left crowded cells: see who else was waiting. */
+  /** Lamps have left crowded cells: see who else was waiting. In blocks of cells, as few of all lamps reach any one of them. */
   private refill(): void {
-    const cells = Array.from(this.lost, (cell) => ({ cell, x: cell % CELLS_X, y: Math.floor(cell / CELLS_X) % CELLS_Y, z: Math.floor(cell / (CELLS_X * CELLS_Y)) }));
-    const ends = (axis: 'x' | 'y' | 'z') => cells.reduce(([lo, hi], c) => [Math.min(lo, c[axis]), Math.max(hi, c[axis])], [Infinity, -Infinity]) as [number, number];
-    const [[x0, x1], [y0, y1], [z0, z1]] = [ends('x'), ends('y'), ends('z')];
-    const near = [...this.reach].filter(([, r]) => r.x <= x1 && r.x + r.nx > x0 && r.y <= y1 && r.y + r.ny > y0 && r.z <= z1 && r.z + r.nz > z0);
-    for (const { cell, x, y, z } of cells) {
+    const blocks = new Map<number, number[]>();
+    for (const cell of this.lost) {
+      const at = (cell % CELLS_X >> BLOCK) + 64 * ((Math.floor(cell / CELLS_X) % CELLS_Y >> BLOCK) + 64 * (Math.floor(cell / (CELLS_X * CELLS_Y)) >> BLOCK));
+      const block = blocks.get(at);
+      if (block) block.push(cell);
+      else blocks.set(at, [cell]);
       this.slots[cell * CELL_SLOTS] = 0;
       this.crowded.delete(cell);
-      for (const [id, r] of near) {
-        const [h, j, k] = [x - r.x, y - r.y, z - r.z];
-        if (h < 0 || j < 0 || k < 0 || h >= r.nx || j >= r.ny || k >= r.nz) continue;
-        const i = h + r.nx * (j + r.ny * k);
-        if (r.bits[i >> 5]! & (1 << (i & 31))) this.insert(cell, id, r);
+    }
+    for (const [at, cells] of blocks) {
+      const [x0, y0, z0] = [(at % 64) << BLOCK, (Math.floor(at / 64) % 64) << BLOCK, Math.floor(at / 4096) << BLOCK];
+      const size = 1 << BLOCK;
+      for (const [id, r] of this.reach) {
+        if (r.x >= x0 + size || r.x + r.nx <= x0 || r.y >= y0 + size || r.y + r.ny <= y0 || r.z >= z0 + size || r.z + r.nz <= z0) continue;
+        for (const cell of cells) {
+          const h = (cell % CELLS_X) - r.x;
+          const j = (Math.floor(cell / CELLS_X) % CELLS_Y) - r.y;
+          const k = Math.floor(cell / (CELLS_X * CELLS_Y)) - r.z;
+          if (h < 0 || j < 0 || k < 0 || h >= r.nx || j >= r.ny || k >= r.nz) continue;
+          const i = h + r.nx * (j + r.ny * k);
+          if (r.bits[i >> 5]! & (1 << (i & 31))) this.insert(cell, id, r);
+        }
       }
     }
     this.lost.clear();

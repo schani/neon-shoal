@@ -1,4 +1,4 @@
-import { edgeNormal, type Grid } from '../../../model';
+import { cornerOf, edgeNormal, type Grid } from '../../../model';
 import { leadOf } from '../parts/common/variety';
 
 /** One cell's share of a run, u0..u1 between the grid's corners. */
@@ -23,14 +23,12 @@ const known = new WeakMap<Grid, (Run | undefined)[]>();
 /** As much as an outline may turn and still count as one wall; the model draws the line at the same angle. */
 const TURN = 0.3;
 
-const cornerOf = (grid: Grid, cell: number, vert: number): number => [0, 1, 2, 3].find((k) => grid.quads[cell * 4 + k] === vert)!;
-
 /** The wall that goes on beyond the left or right end of a wall, in the same lot. */
 function next(grid: Grid, cell: number, edge: number, side: 'left' | 'right'): [number, number] | null {
   const k = side === 'left' ? (edge + 1) % 4 : edge;
   const n = grid.neighbors[cell * 4 + (side === 'left' ? k : (k + 3) % 4)]!;
   if (n < 0 || leadOf(grid, n) !== leadOf(grid, cell)) return null;
-  const at = cornerOf(grid, n, grid.quads[cell * 4 + k]!);
+  const at = cornerOf(grid.quads, n, grid.quads[cell * 4 + k]!);
   const e = side === 'left' ? at : (at + 3) % 4;
   const [a, b] = [edgeNormal(grid, cell, edge), edgeNormal(grid, n, e)];
   return a.x * b.x + a.z * b.z > 0 && Math.abs(a.x * b.z - a.z * b.x) < TURN ? [n, e] : null;

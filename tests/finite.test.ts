@@ -24,8 +24,9 @@ it.each(['formations', 'styles', 'metropolis'] as const)('every lamp, emitter an
   town.load(demoTown(grid, demo));
   const lights: Drawing['lights'] = [];
   const props: Drawing['props'] = [];
+  const torn: number[] = [];
   const engine = {
-    geometry: { set: () => true },
+    geometry: { set: (id: number, chunks: Drawing['chunks']) => Object.values(chunks ?? {}).forEach((c) => c && !c.position.subarray(0, c.vertices * 3).every(Number.isFinite) && torn.push(id)) },
     lights: { set: (_: string, l: Drawing['lights']) => lights.push(...l) },
     props: { set: (_: string, p: Drawing['props']) => props.push(...p) },
     invalidateShadows: () => {},
@@ -35,6 +36,13 @@ it.each(['formations', 'styles', 'metropolis'] as const)('every lamp, emitter an
   city.flush();
   const emitters: Emitter[] = city.emitters();
   expect(lights.length).toBeGreaterThan(100);
+  const built = [...Array(grid.cellCount).keys()].filter((c) => town.has(c, 1));
+  for (let i = 0; i < 40; i++) {
+    const cell = built[(i * 97) % built.length]!;
+    if (town.has(cell, 1)) city.invalidate(town.apply([{ cell, level: town.top(cell), to: 0 }]));
+    city.flush();
+  }
+  expect(torn).toEqual([]);
   expect(broken({ lights, emitters, props })).toEqual([]);
 
   const found = findFormations(town);

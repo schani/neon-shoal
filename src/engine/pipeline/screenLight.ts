@@ -21,6 +21,10 @@ export const screenInputs = { occlusion: input(NO_OCCLUSION) };
 /** Set on the scene pass only, so mirrors, shadow maps and previews ignore screen-space data. */
 export const screenLightContext = (): N => context({ screenLight: true });
 
+/** Set on the sea's mirror, whose walls need only coarse light. */
+export const mirrorContext = (): N => context({ mirrored: true });
+export const mirrored = (builder: unknown): boolean => (builder as N).context.mirrored === true;
+
 const active = (builder: N): boolean => builder.context.screenLight === true && builder.material?.transparent !== true;
 
 /** Where to look, in texels, for the surface a passer-by just uncovered: mostly sideways, where the ground is as far away. */

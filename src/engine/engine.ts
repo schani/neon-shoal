@@ -71,6 +71,8 @@ const COMPILE = 120;
 /** So many frames are the first ones. */
 const FIRST = 3;
 
+const missing = (e: unknown): void => console.warn(e);
+
 /** Facade over the GPU and audio. The scene layer talks to this and nothing below it. */
 export class Engine {
   readonly scene = new Scene();
@@ -146,8 +148,8 @@ export class Engine {
     this.sky = new Sky(renderer, this.scene);
     this.sky.fit(FEATURES[quality].coarser);
     this.fog.fit(FEATURES[quality].coarser);
-    this.farShore = new FarShore(this.scene, this.sky);
-    this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog, this.farShore.boxes);
+    this.farShore = new FarShore(this.scene, this.sky, this.fog);
+    this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog, this.farShore);
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
     for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
@@ -240,7 +242,6 @@ export class Engine {
 
   /** Have the first frame wait for something that is `built` of meshes and then gets pictures until it is `ready`, or fails to. */
   await({ built, ready }: { built: Promise<unknown>; ready: Promise<unknown> }): void {
-    const missing = (e: unknown) => console.warn(e);
     this.meshes.push(built.catch(missing));
     this.loading.push(ready.catch(missing));
   }
@@ -251,7 +252,7 @@ export class Engine {
    */
   async warmup(built: Promise<void>, onProgress: (progress: number) => void): Promise<void> {
     const { height } = this.renderer.domElement;
-    await Promise.all([built.then(() => this.pictures.look(this.camera, height, true)), this.compile(onProgress), ...this.loading]);
+    await Promise.all([built.then(() => this.pictures.look(this.camera, height, true)), this.compile(onProgress), this.audio.prepare().catch(missing), ...this.loading]);
     await Promise.race([this.props.library.settle(), new Promise((done) => setTimeout(done, SHARPEN))]);
     this.pictures.look(this.camera, height, true);
     await this.pictures.ready(SHARPEN);

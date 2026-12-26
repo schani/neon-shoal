@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import type { Engine } from '../src/engine';
 import { Walkers } from '../src/engine/actors/people/walkers';
 import { MeshWriter } from '../src/engine/geometry/meshWriter';
-import { computeFields, createGrid, demoTown, type Edit, findFormations, type Formation, packRoom, Town } from '../src/model';
+import { computeFields, createGrid, demoTown, type Edit, findFormations, type Formation, LEVELS, packRoom, Town } from '../src/model';
 
 const read = (name: string) => JSON.parse(readFileSync(`public/assets/people/${name}`, 'utf8'));
 /** Takes every call and answers with itself. */
@@ -14,7 +14,9 @@ const mute: never = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toP
 class Crowd {
   readonly loaded = true;
   readonly walkers = new Walkers();
-  readonly avatars = read('crowd.json').avatars;
+  readonly avatars = read('cast/bodies.json').avatars;
+  readonly early = this.avatars.length;
+  readonly known = this.early;
   readonly clips = read('acts.json').clips;
   readonly show = () => -1;
   readonly begin = () => {};
@@ -39,6 +41,8 @@ vi.resetModules();
 
 export const grid = createGrid();
 export const room = packRoom(0, 1);
+/** Rooms of the title city no further than 55 m from its baths. */
+export const quarter = (): Uint8Array => demoTown(grid, 'title').map((v, k) => (Math.hypot(grid.centers[Math.floor(k / LEVELS) * 2]! - 44, grid.centers[Math.floor(k / LEVELS) * 2 + 1]! + 45) < 55 ? v : 0));
 
 /** Vehicles without a picture, as many as there may be. */
 class Fleet {
@@ -79,6 +83,9 @@ export class Sim {
     } as unknown as Engine;
     this.architecture = new Architecture(engine, this.town);
     this.life = new Life(engine, this.town, this.architecture.ground);
+    // The same town lives the same way every time, however busy the machine is.
+    const { people } = this.life as unknown as { people: Record<'throng' | 'aloft' | 'wardrobe', object> };
+    for (const who of [people.throng, people.aloft, people.wardrobe]) Object.assign(who, { clock: () => 0 });
     this.life.setTier(tier);
     if (demo) this.load(demoTown(grid, demo));
     else this.edit([]);
@@ -100,6 +107,7 @@ export class Sim {
     architecture.reserved = FormationView.prototype.reserve.call({ town }, found);
     architecture.invalidateCells(cells);
     architecture.flush();
+    architecture.search();
     const sharing = new Map<number, Formation[]>();
     for (const f of found) for (const c of f.cells) sharing.set(c, [...(sharing.get(c) ?? []), f]);
     const places = found.flatMap((f) => {
@@ -110,7 +118,7 @@ export class Sim {
       writer.finish();
       return stage.spots;
     });
-    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'), places });
+    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'), outlooks: architecture.outlooks, places });
   }
 
   run(seconds: number, each: () => void = () => {}, dt = 1 / 30): void {

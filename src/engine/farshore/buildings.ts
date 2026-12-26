@@ -10,7 +10,7 @@ export const pick = <T>(rnd: Random, list: readonly T[]): T => list[Math.floor(r
 export const span = (rnd: Random, from: number, to: number): number => from + rnd() * (to - from);
 
 const ROOF = [0x5d5c58, 0x6d6a63, 0x4d5150, 0x77726a] as const;
-const STEEL = 0x8d8f8c;
+export const STEEL = 0x8d8f8c;
 
 export interface Block {
   a: number;
@@ -107,9 +107,9 @@ export function lamps(k: Kit, a0: number, a1: number, b: number, y: number, step
 }
 
 /** Floodlight mast of a yard. */
-export function mast(k: Kit, a: number, b: number, y: number, high: number): void {
+export function mast(k: Kit, a: number, b: number, y: number, high: number, tint = COLD): void {
   k.box(a, b, 1, 1, y, y + high, plain(STEEL));
-  for (const e of [-1.4, 0, 1.4]) k.lamp(a + e, b, y + high + 0.7, 1.3, lamp(COLD, 1));
+  for (const e of [-1.2, 0, 1.2]) k.lamp(a + e, b, y + high + 0.6, 0.9, lamp(tint, 1), e ? 0 : 24);
 }
 
 /** Lattice drawn as four corner posts with braces wide enough to be seen across the bay. */
@@ -146,7 +146,7 @@ export function quayCrane(k: Kit, a: number, b: number, y: number, tint: number,
   for (const t of [0.5, 0.95]) k.beam([a, apex, front + 2], [a, deck + 2 + (tip[1] - deck - 1) * t, front + (tip[2] - front) * t], 0.5, 0.5, paint);
   k.box(a, back + 7, 8, 11, deck + 2.4, deck + 7.6, { ...plain(0xb9bab4), flood });
   k.box(a + 3, front - (folded ? -3 : 9), 2.6, 3.2, deck - 3.4, deck - 0.4, { skin: Skin.offices, tint: 0xd8d8d0, seed: 0.9, flood });
-  for (const s of [-half, half]) k.lamp(a + s, front - 0.8, deck - 1.4, 1, lamp(COLD, 0.8));
+  for (const s of [-half, half]) k.lamp(a + s, front - 0.8, deck - 1.4, 1, lamp(SODIUM, 0.55));
   k.lamp(a, front + 2, apex + 1.2, 1.1, RED);
 }
 
@@ -166,7 +166,7 @@ export function towerCrane(k: Kit, a: number, b: number, y: number, high: number
   k.lamp(tip[0], tip[2], tip[1] + 1, 1, RED);
 }
 
-const BOX_TINT = 0x8a4a3a;
+export const boxes = (rnd: Random, flood: number): Paint => ({ skin: Skin.boxes, tint: 0x8a4a3a, seed: rnd(), flood });
 
 /** Stacks of containers, `n` long and `rows` wide, no two bays equally high. */
 export function stacks(k: Kit, rnd: Random, a: number, b: number, n: number, rows: number, y: number, most: number, flood = 0.8): void {
@@ -174,48 +174,6 @@ export function stacks(k: Kit, rnd: Random, a: number, b: number, n: number, row
     for (let j = 0; j < rows; j += 2) {
       const high = Math.floor(rnd() * (most + 1));
       if (!high) continue;
-      k.box(a + (i - (n - 1) / 2) * 12.6, b + (j - rows / 2 + 1) * 2.5, 12.2, 4.9, y, y + high * 2.6, { skin: Skin.boxes, tint: BOX_TINT, seed: rnd(), flood });
+      k.box(a + (i - (n - 1) / 2) * 12.6, b + (j - rows / 2 + 1) * 2.5, 12.2, 4.9, y, y + high * 2.6, boxes(rnd, flood));
     }
-}
-
-export type Ship = 'boxes' | 'bulk' | 'tanker' | 'barge' | 'liner';
-
-/** Ship afloat round (a, b), bow towards +a. */
-export function ship(k: Kit, rnd: Random, kind: Ship, a: number, b: number, length: number, flood = 0): void {
-  const beam = length * (kind === 'barge' ? 0.26 : 0.155);
-  const deck = { boxes: 9, bulk: 7.5, tanker: 6, barge: 3, liner: 11 }[kind];
-  const side = { boxes: pick(rnd, [0x1d2f45, 0x20382f, 0x5a1f1c]), bulk: pick(rnd, [0x5c2a20, 0x23262a]), tanker: 0x2a2320, barge: 0x3a332c, liner: 0xd9dad6 }[kind];
-  k.hull(a, b, length, beam, deck, { ...plain(side, 0.7), flood }, { ...plain(kind === 'tanker' ? 0x6b3b2c : 0x57534b), flood });
-  const stern = a - length * 0.38;
-  if (kind === 'barge') {
-    k.box(stern, b, 8, 9, deck, deck + 7, { skin: Skin.offices, tint: 0x9c988c, seed: 0.9 });
-    towerCrane(k, a + length * 0.12, b, deck, 16, rnd() * 6, 0.9, 0xc08a2c);
-    return;
-  }
-  if (kind === 'liner') {
-    for (let i = 0; i < 4; i++) k.box(a - length * 0.03 - i * 3, b, length * (0.76 - i * 0.07), beam * (0.92 - i * 0.05), deck + i * 3, deck + (i + 1) * 3, { skin: Skin.flats, tint: 0xbcbab0, seed: 0.97, beat: 1 });
-    k.drum(a - length * 0.12, b, 3.2, 2.6, deck + 12, deck + 20, plain(0x8a2a22), undefined, 10);
-  } else {
-    const bridge = kind === 'boxes' ? 24 : 17;
-    k.box(stern, b, 11, beam * 0.86, deck, deck + bridge, { skin: Skin.flats, tint: 0xaeaba0, seed: 0.93, beat: 1, flood });
-    k.box(stern + 1, b, 7, beam * 1.06, deck + bridge, deck + bridge + 3, { skin: Skin.offices, tint: 0xa09d93, seed: 0.95 });
-    k.drum(stern - 9, b, 2.6, 2.2, deck, deck + bridge + 4, plain(side), undefined, 8);
-    if (kind === 'boxes') stacks(k, rnd, a + length * 0.05, b, Math.floor((length * 0.66) / 12.6), Math.floor((beam * 0.94) / 5) * 2, deck, 6, flood);
-    if (kind === 'bulk')
-      for (let i = 0; i < 5; i++) {
-        const p = a - length * 0.24 + i * length * 0.14;
-        k.box(p, b, length * 0.1, beam * 0.6, deck, deck + 1.8, { ...plain(0x7a4a36), flood });
-        if (i % 2) {
-          k.box(p + length * 0.07, b, 1.4, 1.4, deck, deck + 15, plain(0xc9b483));
-          k.beam([p + length * 0.07, deck + 13, b], [p + length * 0.07 - 15, deck + 9 + i, b], 0.9, 0.9, plain(0xc9b483));
-        }
-      }
-    if (kind === 'tanker') k.beam([a - length * 0.3, deck + 2.4, b], [a + length * 0.4, deck + 2.4, b], 2.6, 1, plain(0x8a8478));
-  }
-  const high = deck + (kind === 'liner' ? 26 : 30);
-  k.box(stern + 3, b, 0.6, 0.6, deck + 12, high, plain(0xc9c9c2));
-  k.lamp(stern + 3, b, high + 0.5, 0.9, lamp(0xfff0d8, 0.8));
-  k.box(a + length * 0.44, b, 0.6, 0.6, deck, deck + 12, plain(0xc9c9c2));
-  k.lamp(a + length * 0.44, b, deck + 12.5, 0.9, lamp(0xfff0d8, 0.8));
-  for (let i = 0; i < 6; i++) k.lamp(a - length * 0.3 + i * length * 0.12, b - beam * 0.42, deck + 4.3, 0.7, lamp(SODIUM, 0.4));
 }

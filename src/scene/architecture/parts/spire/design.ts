@@ -17,7 +17,7 @@ export type Floor = 'shaft' | 'plant' | 'sky' | 'loft';
  * reveals of its piers. crown: a washed cap with the owner's sign. halo: an open frame on the roof, lit from within. stairs: a
  * lit slot from foot to head. sky: a lit lobby in mid-air. plant: lamps left on behind the louvres of its machine floors.
  */
-export type Gesture = 'floors' | 'lines' | 'crown' | 'halo' | 'stairs' | 'sky' | 'plant';
+type Gesture = 'floors' | 'lines' | 'crown' | 'halo' | 'stairs' | 'sky' | 'plant';
 const GESTURES: readonly Gesture[] = ['halo', 'floors', 'plant', 'stairs', 'crown', 'lines', 'sky'];
 
 /**

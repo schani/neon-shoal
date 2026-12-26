@@ -59,7 +59,7 @@ fn shadeOf(n: i32, q: vec2f) -> vec2f {
   }
 }
 /** The lamp itself, against the mean light of the room. */
-fn lampSeen(r: Room, o: vec3f, d: vec3f, dist: f32, px: f32) -> f32 {
+fn roomLamp(r: Room, o: vec3f, d: vec3f, dist: f32, px: f32) -> f32 {
   let up = r.kind > 0.6 && r.kind <= 0.78; if (up && d.y < 0.02) { return 0.0; }
   let t = select(r.lamp.z / d.z, (r.size.y - 0.08 - o.y) / max(d.y, 0.02), up); let q = o + d * t - r.lamp; let a = px * (dist + t) / max(dist, 0.1);
   if (up) { let e = length(vec2f(q.x, q.z)) - 0.23; return 7.0 * smoothstep(a * 2.0, -a * 2.0, e) * min(1.0, 0.2 / a); }
@@ -182,7 +182,7 @@ fn windowPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, pa
   var steam = 0.0; if (on > 0.0 && fract(g.x * 5.3) > 0.62) { steam = on * smoothstep(0.55, 0.0, p.y / size.y + 0.25 * (noiseSlope(p * vec2f(5.0, 3.0) + h.xy * 9.0).x - 0.5)) * (1.0 - film.water); }
   let kind = fract(h.x * 11.3 + g.y * 3.3); let sheer = kind < 0.17; let mean = vec3f(0.34);
   let seen = lookIn(rooms, roomsS, r, o, into, f.dist, w.px, 0.25 + 3.2 * steam + 1.5 * f32(sheer)); var c = lampLit(r, seen); var front = dayLit(seen);
-  if (r.kind >= 0.0) { c += lampSeen(r, o, into, f.dist, w.px * (1.0 + 3.0 * steam)) * mix(vec3f(1.0), 0.6 / max(lamp, vec3f(0.3)), 0.35); }
+  if (r.kind >= 0.0) { c += roomLamp(r, o, into, f.dist, w.px * (1.0 + 3.0 * steam)) * mix(vec3f(1.0), 0.6 / max(lamp, vec3f(0.3)), 0.35); }
   c = mix(c, mean * 0.8, steam * 0.45);
 
   // Somebody at home, out of focus: against the light by night, a paler shape in the dark by day.

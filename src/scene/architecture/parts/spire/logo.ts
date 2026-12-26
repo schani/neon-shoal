@@ -1,4 +1,4 @@
-import { filmAt, Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
+import { Mat, type MeshWriter, screenLight, screenSeed } from '../../../../engine';
 import { hash } from '../../../../model';
 import { face, glassTube, type Landmark, landmarkAt, shade, swanNeck } from '../common';
 import { letterEdges, letterFace, letterRim, lineWidth, setLine } from '../common/letters';
@@ -200,7 +200,7 @@ const BUILDS: readonly Build[] = [
   /** Square of LED cabinets. */
   (w, f, at, _, r) => {
     const { s, m } = square(at);
-    const film = filmAt(f.c.cx + 2, f.c.cz + 2);
+    const film = f.c.film(f.c.wall.edge);
     metal(w, f.k).box(at.x - s, m - s, at.z, at.x + s, m + s, at.z + 0.2, 'k');
     w.surface(Mat.screen, at.on ? 0xffffff : 0x202224, { glow: at.on ? 0.4 : 0, seed: screenSeed(film, r(4)) }).rect(at.x - s + 0.06, m - s + 0.06, at.x + s - 0.06, m + s - 0.06, at.z + 0.204, [0, 0, 1, 1]);
     if (at.on) face(w, at.x - s, m - s, at.x + s, m + s, at.z + 0.24, screenLight(film), 0.4, 0.25, { shadow: 0.5 });

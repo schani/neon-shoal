@@ -4,8 +4,8 @@ import type { Fabric } from './material';
 
 const ROOT = `${import.meta.env.BASE_URL}assets/people/`;
 
-/** First index and index count. */
-export type Range = readonly [number, number];
+/** First index, index count, and the corner that index 0 stands for. */
+export type Range = readonly [number, number, number];
 
 export interface Clip {
   name: string;
@@ -34,6 +34,8 @@ export interface Avatar {
   hat: boolean;
   /** Whether hair would come through a hood. */
   loose: boolean;
+  /** Whether something hangs round their knees. */
+  skirt: boolean;
   /** Whether there is a picture of cut-out hair. */
   cards: boolean;
   height: number;
@@ -41,8 +43,11 @@ export interface Avatar {
   hem: number;
   /** Linear colour of jacket, trousers and shoes as photographed. */
   tones: readonly (readonly [number, number, number])[];
-  /** The same of the skin. */
+  /** The same of the skin, and of the hair, if there is any. */
   skin: readonly [number, number, number];
+  tress: readonly [number, number, number] | null;
+  /** Whether a hat has to hide the head. */
+  bald: boolean;
   /** What jacket, trousers and shoes are made of, and how many metres of it the width of the picture shows. */
   cloth: readonly [Fabric, Fabric, Fabric];
   span: readonly [number, number, number];
@@ -75,17 +80,25 @@ export interface PeopleAssets {
   /** Total frames, then per frame one row for the pelvis position and one per moved bone. */
   frames: number;
   motion: Uint32Array;
-  /** The finest level that `mesh` holds. */
+  /** How many avatars `mesh` holds, and their finest level in it. */
+  soon: number;
   first: number;
   mesh: BodyData;
-  /** How many corners and indices there are with those of finer levels, which follow, and what they are. */
+  /** How many corners and indices there are with those of finer levels and of the other avatars, and what they are. */
   size: { corners: number; indices: number };
   finer: () => Promise<BodyData>;
 }
 /** Position, normal, texture coordinates and bones of every corner, and the triangles. */
 export interface BodyData {
   streams: readonly [Int16Array, Int8Array, Uint16Array, Uint32Array];
-  index: Uint32Array;
+  /** First corner and number of those that lie together, in the order of the streams. */
+  runs: readonly (readonly [number, number])[];
+  index: Uint16Array;
+}
+/** What there is of `BodyData` in a file. */
+export interface BodyFile {
+  streams: Readonly<Record<string, Stream>>;
+  runs: BodyData['runs'];
 }
 
 export interface Stream {
@@ -97,6 +110,7 @@ export interface Stream {
 
 export const getJson = (name: string) => download(ROOT + name, (r) => r.json());
 export const getBytes = (name: string) => download(ROOT + name, (r) => r.arrayBuffer());
+const getPacked = (name: string) => download(ROOT + name, (r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 
 /** Reads streams out of a bundle by name. */
 export function unpack(table: Readonly<Record<string, Stream>>, bundle: ArrayBuffer): (name: string) => Uint8Array {
@@ -110,21 +124,23 @@ export function unpack(table: Readonly<Record<string, Stream>>, bundle: ArrayBuf
   };
 }
 
-export function bodyData(table: Readonly<Record<string, Stream>>, bundle: ArrayBuffer): BodyData {
-  const stream = unpack(table, bundle);
+export function bodyData({ streams, runs }: BodyFile, bundle: ArrayBuffer): BodyData {
+  const stream = unpack(streams, bundle);
   // Bones, weights and flags travel as one word each, unpacked in the shader.
-  const rig = new Uint32Array(table.position!.count * 3);
+  const rig = new Uint32Array(streams.position!.count * 3);
   (['bone', 'weight', 'flag'] as const).forEach((k, c) => new Uint32Array(stream(k).buffer).forEach((v, i) => (rig[i * 3 + c] = v)));
   return {
     streams: [new Int16Array(stream('position').buffer), new Int8Array(stream('normal').buffer), new Uint16Array(stream('uv').buffer).map((v) => (v * 65535) / 4095), rig],
-    index: new Uint32Array(stream('index').buffer),
+    runs,
+    index: new Uint16Array(stream('index').buffer),
   };
 }
 
 /** What it takes to stand and move, without pictures. */
 export async function loadPeople(): Promise<PeopleAssets> {
-  const [info, bodies, track, motion] = await Promise.all([getJson('crowd.json'), getBytes('crowd.soon.bin'), getJson('acts.json'), getBytes('acts.bin'), MeshoptDecoder.ready]);
-  const { soon, later } = info.streams;
+  const [info, bodies, track, motion] = await Promise.all([getJson('cast/bodies.json'), getPacked('cast/early.bin'), getJson('acts.json'), getBytes('acts.bin'), MeshoptDecoder.ready]);
+  const { early, late } = info.files as Record<'early' | 'late', BodyFile>;
+  const total = (name: string): number => early.streams[name]!.count + late.streams[name]!.count;
   const rows = track.frames * track.rows;
   const frames = new Uint8Array(rows * 8);
   MeshoptDecoder.decodeVertexBuffer(frames, rows, 8, new Uint8Array(motion));
@@ -138,10 +154,11 @@ export async function loadPeople(): Promise<PeopleAssets> {
     reach: track.reach,
     frames: track.frames,
     motion: new Uint32Array(frames.buffer),
+    soon: info.soon,
     first: info.first,
-    mesh: bodyData(soon, bodies),
-    size: { corners: soon.position.count + later.position.count, indices: soon.index.count + later.index.count },
-    finer: async () => bodyData(later, await getBytes('crowd.later.bin')),
+    mesh: bodyData(early, bodies),
+    size: { corners: total('position'), indices: total('index') },
+    finer: async () => bodyData(late, await getPacked('cast/late.bin')),
   };
 }
 

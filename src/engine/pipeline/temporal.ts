@@ -148,7 +148,7 @@ export class TemporalPass {
           lo.assign(lo.min(s));
           hi.assign(hi.max(s));
           reactive.addAssign(raw.a.min(1).mul(1 / 9));
-          spray.assign(spray.max(raw.a.sub(1).min(1).mul(r2.oneMinus())));
+          spray.assign(spray.max(raw.a.sub(1).clamp(0, 1).mul(r2.oneMinus())));
         }
       }
 
@@ -187,7 +187,7 @@ export class TemporalPass {
       // Without a past to lean on, the neighbours smooth the edges.
       const now: N = vec4(mix(confident.xyz, mean, max(lost, torn, swift)), confident.w).toVar();
 
-      const base: N = max(this.blend, speed.mul(0.006).min(0.12), reactive.mul(0.12), spray.mul(this.still.oneMinus()).mul(0.4), trodden.mul(0.12), swift.mul(0.5)).toVar();
+      const base: N = max(this.blend, speed.mul(0.006).min(0.12), reactive.mul(0.12), spray.mul(this.still.oneMinus()).mul(0.6), trodden.mul(0.12), swift.mul(0.5)).toVar();
       // Rain and spray stand in one place for a frame only: waiting for a better sample would break a streak into dots.
       const trust: N = mix(cover.x.min(1), float(1), max(this.still, reactive.mul(2).min(1)));
       const weight: N = mix(base.mul(trust), float(1), lost).clamp(0, 1).toVar();

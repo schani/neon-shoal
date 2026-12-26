@@ -205,13 +205,14 @@ export class Backdrop {
         beyond.addAssign(SKY.sunDisc.mul(smoothstep(0.0125, 0.011, sunArc)).mul(veil).mul(SKY.haze.mul(-0.7).add(1)).mul(smoothstep(-0.012, 0.02, dir.y)));
         beyond.addAssign(moonDisc(noise, dir).mul(clear.mul(clear).mul(0.97).add(0.03)).mul(SKY.haze.mul(-0.6).add(1)).mul(smoothstep(-0.02, 0.08, dir.y)));
         color.addAssign(base.mul(clear).sub(base).add(beyond).add(cloud.rgb).add(vec3(0.62, 0.72, 1).mul(clouds.flash(dir).mul(cloud.a).add(exp(dir.sub(SKY.strike.normalize()).length().mul(-3.2)).mul(G.flash).mul(0.22)))));
-        const glow: N = cityGlow(noise, dir, 0).toVar();
+        const glow: N = cityGlow(noise, dir).toVar();
         color.addAssign(glow);
         color.addAssign(adverts(noise, dir).mul(smoothstep(-0.05, 0, dir.y)));
         If(dir.y.lessThan(0.3), () => {
-          // Haze in front of a tower has the colour of the sky around it, without the shapes of the clouds it hides.
-          const far: N = clouds.sample(dir, 5).toVar();
-          const mist: N = base.mul(far.a.min(1).oneMinus()).add(far.rgb).add(glow).toVar();
+          // Haze in front of a tower has the colour of the sky low over the water, whatever clouds stand behind it.
+          const low: N = vec3(dir.x, 0.09, dir.z).normalize().toVar();
+          const far: N = clouds.sample(low, 6).toVar();
+          const mist: N = skyRadiance(low).mul(far.a.min(1).oneMinus()).add(far.rgb).add(glow).toVar();
           [...ROWS].reverse().forEach((row, i) => {
             const s: N = skyline(noise, dir, row, i * 211, mist).toVar();
             color.assign(color.mul(s.a.oneMinus()).add(s.rgb));

@@ -1,6 +1,8 @@
+import { PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { across, framing, glimpse, portrait } from '../src/game/framing';
 import { createGrid, demoTown, levelTop, Town } from '../src/model';
+import { OrbitRig } from '../src/scene/rig/orbitRig';
 
 const grid = createGrid();
 const load = (name: Parameters<typeof demoTown>[1]): Town => {
@@ -22,18 +24,42 @@ describe('framing', () => {
 
   it('shows a few houses whole and lets a city leave the picture', () => {
     const small = load('first');
-    expect(across(small, 0.7)).toBeLessThan(width(framing(small, 16 / 9).distance));
+    expect(across(small, 0.7)).toBeLessThan(width(framing(small, 16 / 9, 0.7).distance));
     for (const name of ['title', 'metropolis'] as const) {
       const town = load(name);
-      expect(across(town, 0.7)).toBeGreaterThan(1.3 * width(framing(town, 16 / 9).distance));
+      expect(across(town, 0.7)).toBeGreaterThan(1.3 * width(framing(town, 16 / 9, 0.7).distance));
     }
+  });
+
+  it('keeps the first streets above the palette and under the upper edge, from any side', () => {
+    for (const [length, floors] of [[1, 1], [5, 3], [7, 6]] as const)
+      for (const yaw of [0, 0.7, 1.6, 2.5]) {
+        const town = new Town(grid);
+        const cells = new Set(Array.from({ length: length * 6 }, (_, i) => grid.cellAt((Math.floor(i / 3) - length) * 3, ((i % 3) - 1) * 6)));
+        town.apply([...cells].flatMap((cell) => Array.from({ length: floors + 1 }, (_, level) => ({ cell, level, to: 1 }))));
+        const { x, y, z, distance, pitch } = framing(town, 16 / 9, yaw);
+        const rig = new OrbitRig(town);
+        rig.target.set(x, y, z);
+        Object.assign(rig, { yaw, pitch, distance });
+        rig.snap();
+        const eye = new PerspectiveCamera(rig.pose.fov, 16 / 9);
+        eye.position.copy(rig.pose.position);
+        eye.quaternion.copy(rig.pose.rotation);
+        eye.updateMatrixWorld();
+        for (const cell of cells)
+          for (const h of [0, levelTop(floors)]) {
+            const p = new Vector3(grid.centers[cell * 2]!, h, grid.centers[cell * 2 + 1]!).project(eye);
+            expect(p.y).toBeGreaterThan(-0.62);
+            expect(p.y).toBeLessThan(1);
+          }
+      }
   });
 
   it('stays with the houses when a platform is laid far out', () => {
     const town = load('first');
-    const near = framing(town, 16 / 9);
+    const near = framing(town, 16 / 9, 0.7);
     town.apply([{ cell: grid.cellAt(-90, -60), level: 0, to: 1 }]);
-    const far = framing(town, 16 / 9);
+    const far = framing(town, 16 / 9, 0.7);
     expect(Math.hypot(far.x - near.x, far.z - near.z)).toBeLessThan(near.distance * 0.4);
   });
 
