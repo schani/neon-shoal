@@ -28,7 +28,7 @@ function castle(k: Kit, rnd: Random, a: number, b: number, y: number, tiers: num
     const w = beam * (i < 2 ? 0.9 : 0.7);
     const l = long - Math.min(i, 3) * 0.7;
     const foot = y + i * TIER;
-    k.box(a, b, l, w, foot, foot + TIER - 0.22, cabin(0.16), shade);
+    k.box(a, b, l, w, foot, foot + TIER - 0.22, cabin(0.24), shade);
     // Each deck juts out over the one below and shades it.
     const [f, e, top] = [a + l / 2 + 0.5, w / 2 + 1, foot + TIER];
     k.box(a, b, l + 1, w + 2, top - 0.22, top, plain(WHITE), shade, true);
@@ -48,7 +48,10 @@ function castle(k: Kit, rnd: Random, a: number, b: number, y: number, tiers: num
     k.box(a + 1.4, end, 3.2, 1.4, top + 0.25, top + 1.5, plain(WHITE));
     k.beam([a + 1.4, top, end], [a + 1.4, top - TIER * 2, b + s * beam * 0.35], 0.35, 0.35, plain(WHITE));
     rail(k, [a + 2.9, top + 1.3, b + s * beam * 0.3], [a + 2.9, top + 1.3, end]);
-    k.lamp(a + long / 2 + 0.5, b + s * beam * 0.28, top - 0.8, 0.5, lamp(COLD, 0.7), 9);
+    k.lamp(a + long / 2 + 0.5, b + s * beam * 0.28, top - 0.8, 0.6, lamp(COLD, 0.9), 20);
+    // Floodlights on her sides and over the after deck.
+    k.lamp(a + 1, b + s * (beam * 0.45 + 1.6), top - TIER, 0.5, lamp(WARM, 0.7), 9);
+    k.lamp(a - long / 2 - 7.8, b + s * beam * 0.14, top - 4, 0.5, lamp(SODIUM, 0.85), 15);
     // Lifeboats hang by the second deck.
     k.beam([a - 2.9, y + TIER * 2.6, b + s * (beam * 0.45 + 1)], [a + 3.1, y + TIER * 2.6, b + s * (beam * 0.45 + 1)], 2, 1, plain(0x7d4a30));
     k.beam([a - 2.3, y + TIER * 2.6 + 0.8, b + s * (beam * 0.45 + 1)], [a + 2.4, y + TIER * 2.6 + 0.8, b + s * (beam * 0.45 + 1)], 1.5, 0.8, plain(0xa8a69c));
@@ -82,6 +85,7 @@ function bays(k: Kit, rnd: Random, from: number, to: number, b: number, beam: nu
     const deck = y(a) + 1.3;
     k.box(a, b, 12.8, wide * 0.94, deck - 1.4, deck, plain(0x54423a));
     k.box(a + PITCH / 2, b, 0.5, wide * 0.96, deck - 1, deck + 5.6, plain(0x3f4346));
+    if (i % 3 === 1) for (const s of [-1, 1]) k.lamp(a + PITCH / 2, b + s * (wide / 2 + 0.6), deck + 5.8, 0.4, lamp(SODIUM, 0.75), 9);
     const high = rnd() < 0.12 ? 1 : Math.round(span(rnd, most * 0.55, most) * (1 - Math.max(0, (i + 2 - n) / 2) * 0.35));
     const tall = Array.from({ length: rows }, () => Math.max(0, high - (rnd() < 0.42 ? 1 : 0) - (rnd() < 0.16 ? 1 + Math.floor(rnd() * 2) : 0)));
     for (let j = 0, m = 1; j < rows; j += m) {
@@ -110,6 +114,7 @@ function deckCrane(k: Kit, a: number, b: number, y: number, reach: number): void
   k.box(a - 0.4, b, 2.6, 2.4, y + 10, y + 13.2, plain(BUFF), plain(0x6d6452));
   for (const e of [-0.9, 0.9]) k.beam([a, y + 11.2, b + e], [a + reach, y + 7.6, b + e * 0.5], 0.4, 0.8, plain(BUFF));
   k.beam([a, y + 14, b], [a + reach * 0.96, y + 8.4, b], 0.14, 0.14, plain(0x2f3133));
+  k.lamp(a + Math.sign(reach) * 1.6, b, y + 10.4, 0.45, lamp(SODIUM, 0.8), 11);
 }
 
 /** Ship round (a, b), bow towards +a: at anchor with her chain out, or alongside. */
@@ -179,8 +184,8 @@ export function ship(k: Kit, rnd: Random, kind: Ship, a: number, b: number, leng
   k.box(at(0.44), b, 0.5, 0.5, bow, bow + 10, plain(WHITE));
   k.beam([at(0.44), bow + 7, b - 1.6], [at(0.44), bow + 7, b + 1.6], 0.2, 0.2, plain(WHITE));
   k.lamp(at(0.44), b, bow + 10.4, 0.6, lamp(WARM, 0.8), 0);
-  k.lamp(at(0.43), b, bow + 6.4, 0.45, lamp(SODIUM, 0.6), 7);
-  k.lamp(at(-0.48), b, level(at(-0.48)) + 5, 0.5, lamp(WARM, 0.6), 0);
+  k.lamp(at(0.43), b, bow + 6.4, 0.5, lamp(SODIUM, 0.9), 12);
+  k.lamp(at(-0.48), b, level(at(-0.48)) + 5, 0.5, lamp(WARM, 0.8), 10);
   if (!anchored) return;
   // A launch waits by the ladder, another is on its way.
   k.beam([at(-0.1), level(at(-0.1)), b - beam * 0.52], [at(-0.1) + 8, 1.4, b - beam * 0.56], 0.9, 0.35, plain(0xa9a79d));
