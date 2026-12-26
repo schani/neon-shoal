@@ -25,7 +25,6 @@ const TRAITS = {
     nose: { at: [0, 0.002, -0.002], r: 0.008 },
     eyes: { at: [0.0228, 0.318, 0.34], r: 0.0115, rim: 0.0092, out: 0.3 },
     whiskers: { from: [0.013, 0.2915, 0.349], long: 0.062 },
-    collar: { t: 0.5, wide: 0.011, thick: 0.0018, deep: 0.004 },
     hair: { body: 0.011, neck: 0.013, head: 0.0055, legs: 0.005, tail: 0.015, ears: 0.002 },
   },
   /** Kitten. */
