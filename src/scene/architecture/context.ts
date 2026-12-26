@@ -41,8 +41,8 @@ export interface RoomCtx {
   homely: number;
   /** The neon drawing that hangs on a wall of this room, if one is left. */
   neon(edge: number, field: NeonField): NeonName | undefined;
-  /** The film this house shows on a wall of LEDs. */
-  film(edge: number): ScreenProgramme;
+  /** The film this house shows on a wall of LEDs, another one for every `piece`. */
+  film(edge: number, piece?: number): ScreenProgramme;
 }
 
 /** The wall that continues another one in the next cell, of the same building. */
