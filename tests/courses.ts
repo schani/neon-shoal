@@ -1,4 +1,5 @@
 import { Going, Walkers } from '../src/engine/actors/people/walkers';
+import { Footwork } from '../src/engine/actors/people/footwork';
 import { Legs } from '../src/engine/actors/people/legs';
 import { CHANNELS, Hold } from '../src/engine/actors/people/poser';
 import { assets, clips, info } from './posed';
@@ -11,7 +12,7 @@ const [SETS_OFF, BRAKES, BENDS] = [1.5, 1.5, 1.6];
 /** One walker on a course, moved as the crowd moves them. */
 export class Runner {
   readonly w = new Walkers();
-  readonly legs = new Legs(this.w, assets);
+  readonly legs = new Legs(this.w, new Footwork(assets));
   readonly row = new Float32Array(CHANNELS * 4);
   time = 0;
   /** Called after every frame. */

@@ -1,7 +1,6 @@
-import type { Avatar } from './assets';
-import { footAt, Footwork } from './footwork';
+import { footAt, type Footwork } from './footwork';
 import { CHANNELS, TOES } from './poser';
-import { frameOf, Going, type Walkers, WALKERS } from './walkers';
+import { frameOf, Going, Table, type Walkers } from './walkers';
 
 const Mode = { rest: 0, start: 1, walk: 2, stop: 3, turn: 4 } as const;
 
@@ -86,9 +85,7 @@ const damp = (dt: number, rate: number): number => 1 - Math.exp(-dt * rate);
  * Walks everybody. Near the camera a graph of recorded clips is played by the ground covered or the angle turned, and every foot that stands is
  * pinned to its place in the world; poser.ts bends the legs to match. Further off, step and stand are mixed.
  */
-export class Legs {
-  private readonly work: Footwork;
-  private readonly avatars: readonly Avatar[];
+export class Legs extends Table {
   private time = -1;
   private frame = 0;
   /** Share of the way to standing or walking that a frame does. */
@@ -96,86 +93,85 @@ export class Legs {
   /** Clips to choose from by sex, -1 for their own. */
   private readonly paces: Readonly<Record<'m' | 'f', readonly number[]>>;
   /** Whose feet are pinned. */
-  readonly pinned = new Uint8Array(WALKERS);
-  private readonly mode = new Uint8Array(WALKERS);
+  readonly pinned = new Uint8Array(this.count);
+  private readonly mode = new Uint8Array(this.count);
   /** Who they were, to notice when a row becomes somebody else. */
-  private readonly who = new Int32Array(WALKERS).fill(-1);
+  private readonly who = new Int32Array(this.count).fill(-1);
   /** The clip somebody comes from and the one they go to, and how far that is done. */
-  private readonly from = new Uint16Array(WALKERS);
-  private readonly to = new Uint16Array(WALKERS);
-  private readonly fromAt = new Float32Array(WALKERS);
-  private readonly toAt = new Float32Array(WALKERS);
+  private readonly from = new Uint16Array(this.count);
+  private readonly to = new Uint16Array(this.count);
+  private readonly fromAt = new Float32Array(this.count);
+  private readonly toAt = new Float32Array(this.count);
   /** Frames a second at which the first of them goes on. */
-  private readonly fromRate = new Float32Array(WALKERS);
-  private readonly toRate = new Float32Array(WALKERS);
-  private readonly mixed = new Float32Array(WALKERS);
-  private readonly fade = new Float32Array(WALKERS);
+  private readonly fromRate = new Float32Array(this.count);
+  private readonly toRate = new Float32Array(this.count);
+  private readonly mixed = new Float32Array(this.count);
+  private readonly fade = new Float32Array(this.count);
   /** Metres covered since a start, or radians that a turn has to do. */
-  private readonly done = new Float32Array(WALKERS);
+  private readonly done = new Float32Array(this.count);
   /** Length of steps against the recorded ones: as played, and as a transition was begun with. */
-  private readonly stride = new Float32Array(WALKERS);
-  private readonly set = new Float32Array(WALKERS);
+  private readonly stride = new Float32Array(this.count);
+  private readonly set = new Float32Array(this.count);
   /** Seconds for which another gait would have fitted better. */
-  private readonly other = new Float32Array(WALKERS);
-  private readonly pace = new Float32Array(WALKERS);
+  private readonly other = new Float32Array(this.count);
+  private readonly pace = new Float32Array(this.count);
   /** Metres by which their feet stand ahead of where the pose has them; less than 0 when the pose is late. */
-  private readonly ahead = new Float32Array(WALKERS);
+  private readonly ahead = new Float32Array(this.count);
   /** Which leg carries them, 1 the left, and when that changes. */
-  private readonly weight = new Float32Array(WALKERS);
-  private readonly bears = new Float32Array(WALKERS);
-  private readonly shift = new Float32Array(WALKERS);
+  private readonly weight = new Float32Array(this.count);
+  private readonly bears = new Float32Array(this.count);
+  private readonly shift = new Float32Array(this.count);
   /** When a foot was last put down out of turn. */
-  private readonly put = new Float32Array(WALKERS);
-  private readonly lookLead = new Float32Array(WALKERS);
-  private readonly lean = new Float32Array(WALKERS);
-  private readonly spin = new Float32Array(WALKERS);
-  private readonly wasYaw = new Float32Array(WALKERS);
-  private readonly wasX = new Float32Array(WALKERS);
-  private readonly wasZ = new Float32Array(WALKERS);
+  private readonly put = new Float32Array(this.count);
+  private readonly lookLead = new Float32Array(this.count);
+  private readonly lean = new Float32Array(this.count);
+  private readonly spin = new Float32Array(this.count);
+  private readonly wasYaw = new Float32Array(this.count);
+  private readonly wasX = new Float32Array(this.count);
+  private readonly wasZ = new Float32Array(this.count);
   /** Height at which the body is carried. */
-  private readonly y = new Float32Array(WALKERS);
-  private readonly sink = new Float32Array(WALKERS);
+  private readonly y = new Float32Array(this.count);
+  private readonly sink = new Float32Array(this.count);
 
   /** Per foot, left and right in turn: where its ball is in the world, and which way it points. */
-  private readonly tx = new Float32Array(WALKERS * 2);
-  private readonly ty = new Float32Array(WALKERS * 2);
-  private readonly tz = new Float32Array(WALKERS * 2);
-  private readonly tyaw = new Float32Array(WALKERS * 2);
+  private readonly tx = new Float32Array(this.count * 2);
+  private readonly ty = new Float32Array(this.count * 2);
+  private readonly tz = new Float32Array(this.count * 2);
+  private readonly tyaw = new Float32Array(this.count * 2);
   /** Where the pose would have it when it was lifted: how far off that was. */
-  private readonly ox = new Float32Array(WALKERS * 2);
-  private readonly oy = new Float32Array(WALKERS * 2);
-  private readonly oz = new Float32Array(WALKERS * 2);
-  private readonly oyaw = new Float32Array(WALKERS * 2);
+  private readonly ox = new Float32Array(this.count * 2);
+  private readonly oy = new Float32Array(this.count * 2);
+  private readonly oz = new Float32Array(this.count * 2);
+  private readonly oyaw = new Float32Array(this.count * 2);
   /** Share of a step done, and the seconds that it takes. */
-  private readonly swing = new Float32Array(WALKERS * 2);
-  private readonly span = new Float32Array(WALKERS * 2);
+  private readonly swing = new Float32Array(this.count * 2);
+  private readonly span = new Float32Array(this.count * 2);
   /** 0 in the air, 2 in the air out of turn, 1 on the ground, 3 on the ground a little before the pose has it there. */
-  private readonly down = new Uint8Array(WALKERS * 2);
+  private readonly down = new Uint8Array(this.count * 2);
   /** Height of the ground a foot left, of that it comes to, and of that below it. */
-  private readonly leaves = new Float32Array(WALKERS * 2);
-  private readonly meets = new Float32Array(WALKERS * 2);
-  private readonly under = new Float32Array(WALKERS * 2);
+  private readonly leaves = new Float32Array(this.count * 2);
+  private readonly meets = new Float32Array(this.count * 2);
+  private readonly under = new Float32Array(this.count * 2);
   /** Whether a foot rolls on its heel, 1, or its ball; and how much nearer that brings the ball to the heel, metres. */
-  private readonly rolls = new Float32Array(WALKERS * 2);
-  private readonly nears = new Float32Array(WALKERS * 2);
+  private readonly rolls = new Float32Array(this.count * 2);
+  private readonly nears = new Float32Array(this.count * 2);
   /** How far a heel is lifted beyond the recording, radians. */
-  private readonly heels = new Float32Array(WALKERS * 2);
+  private readonly heels = new Float32Array(this.count * 2);
   /** How far aside of the pose they stand, and how much further their toes turn out. */
-  private readonly sx = new Float32Array(WALKERS * 2);
-  private readonly sz = new Float32Array(WALKERS * 2);
-  private readonly syaw = new Float32Array(WALKERS * 2);
+  private readonly sx = new Float32Array(this.count * 2);
+  private readonly sz = new Float32Array(this.count * 2);
+  private readonly syaw = new Float32Array(this.count * 2);
   /** Way that a foot points in the pose. */
-  private readonly points = new Float32Array(WALKERS * 2);
+  private readonly points = new Float32Array(this.count * 2);
   /** Six numbers each: both feet as posed, and a frame ago. */
-  private readonly now = new Float32Array(WALKERS * 6);
-  private readonly speed = new Float32Array(WALKERS * 6);
+  private readonly now = new Float32Array(this.count * 6);
+  private readonly speed = new Float32Array(this.count * 6);
 
   constructor(
     private readonly walkers: Walkers,
-    assets: ConstructorParameters<typeof Footwork>[0],
+    private readonly work: Footwork,
   ) {
-    this.work = new Footwork(assets);
-    this.avatars = assets.avatars;
+    super(walkers.count);
     const paces = (sex: 'm' | 'f'): number[] => [-1, ...PACES[sex].map((n) => this.work.find(n))];
     this.paces = { m: paces('m'), f: paces('f') };
   }
@@ -280,7 +276,7 @@ export class Legs {
   }
 
   private sexed(i: number, name: string): number {
-    return this.work.find(name + this.avatars[this.walkers.gaits[i]!.avatar]!.sex.toUpperCase());
+    return this.work.find(name + this.work.avatars[this.walkers.gaits[i]!.avatar]!.sex.toUpperCase());
   }
 
   private toRest(i: number, time: number): void {
@@ -442,7 +438,7 @@ export class Legs {
     const costs = (clip: number): number => Math.abs(Math.log(v / work.pace(avatar, clip) / size)) + (clip === walk ? 0 : OWN);
     let best = to[i]!;
     let least = costs(best) - RATHER;
-    for (const other of this.paces[this.avatars[avatar]!.sex]) {
+    for (const other of this.paces[this.work.avatars[avatar]!.sex]) {
       const clip = other < 0 ? walk : other;
       const cost = costs(clip);
       if (cost < least) [best, least] = [clip, cost];

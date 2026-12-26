@@ -1,8 +1,12 @@
 import { type Avatar, type Clip, legOf } from './assets';
 import { CHANNELS, Hold, holds } from './poser';
+import { type Gait, Going, type Walkers } from './walkers';
 
 /** Seconds a change of clip takes. */
 const FADE = 0.35;
+/** Further than this in one go nobody walks, metres. */
+const LEAP = 0.7;
+const none = { right: 0, left: 0, clip: 0 };
 
 interface Track {
   clip: number;
@@ -41,6 +45,16 @@ export class Puppet {
   hunch = 0;
   /** How far the umbrella is open. */
   open = 0;
+  /** Stands or walks on the ground: what they are about to do (see Going), in how many metres, and which way they want to face. */
+  afoot = false;
+  going: number = Going.stand;
+  remains = -1;
+  face = 0;
+  private readonly gait: Gait;
+  private wasX = NaN;
+  private wasZ = NaN;
+  private vx = 0;
+  private vz = 0;
   private a: Track = { clip: 0, frame: 0 };
   private b: Track = { clip: 0, frame: 0 };
   private mix = 1;
@@ -61,12 +75,18 @@ export class Puppet {
     const c = clips[clip]!;
     this.a = { clip, frame: seed * 977 % c.count };
     this.b = { ...this.a };
+    this.gait = { avatar, size, seed, walk: clip, stand: clip, girth: 0, breadth: 1, stoop: 0, speech: 0, moving: none, resting: none, leans: false, coat: 0, screen: 0, hunch: 0 };
   }
 
   /** Share of the step cycle done, or -1 when standing. */
   get step(): number {
     const c = this.clips[this.b.clip]!;
     return c.speed > 0 && this.speed > 0.1 ? this.b.frame / c.count : -1;
+  }
+
+  set step(share: number) {
+    const c = this.clips[this.b.clip]!;
+    if (c.speed > 0) this.b.frame = share * c.count;
   }
 
   /** Metres per second at which a clip's feet stay put on this body. */
@@ -85,6 +105,24 @@ export class Puppet {
     const inStep = from.speed > 0 && to.speed > 0;
     this.b = { clip, frame: inStep ? (this.b.frame / from.count) * to.count : (this.seed * 541) % to.count };
     this.mix = 0;
+    this.gait[to.speed > 0 ? 'walk' : 'stand'] = clip;
+  }
+
+  /** Tells whoever moves the legs where they are and what they are up to. */
+  tell(w: Walkers, i: number): void {
+    w.gaits[i] = this.gait;
+    w.seen[i] = this.afoot ? 2 : 0;
+    w.x[i] = this.x;
+    w.y[i] = this.y;
+    w.z[i] = this.z;
+    w.yaw[i] = this.yaw;
+    w.vx[i] = w.wx[i] = this.vx;
+    w.vz[i] = w.wz[i] = this.vz;
+    w.speed[i] = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
+    w.face[i] = this.face;
+    w.going[i] = this.going;
+    w.left[i] = this.remains;
+    w.glance[i] = this.lookYaw;
   }
 
   /** What the hands do from now on (see Hold), and the clip for those that follow one. */
@@ -105,6 +143,16 @@ export class Puppet {
   }
 
   advance(dt: number): void {
+    const { x, z } = this;
+    if (dt > 0) {
+      const [dx, dz] = [x - this.wasX, z - this.wasZ];
+      if (dx * dx + dz * dz < LEAP * LEAP) {
+        const k = 1 - Math.exp(-12 * dt);
+        this.vx += (dx / dt - this.vx) * k;
+        this.vz += (dz / dt - this.vz) * k;
+      } else [this.vx, this.vz] = [Math.sin(this.yaw) * this.speed, Math.cos(this.yaw) * this.speed];
+      [this.wasX, this.wasZ] = [x, z];
+    }
     this.mix = Math.min(1, this.mix + dt / FADE);
     for (const t of [this.a, this.b]) {
       const c = this.clips[t.clip]!;

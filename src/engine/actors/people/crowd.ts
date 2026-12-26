@@ -16,8 +16,10 @@ import { BrollyWater } from './brollyWater';
 import { ClosePictures, SHARED_AT } from './close';
 import { DETAILED } from './lighting';
 import { FABRICS, type Layer, Paint, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
+import { Footwork } from './footwork';
 import { Legs } from './legs';
 import { Poser } from './poser';
+import type { Puppet } from './puppet';
 import { Soles } from './soles';
 import { LIMB_BONES, LIMBS, LIT, STUMP } from './techwear';
 import { WALKERS, Walkers } from './walkers';
@@ -203,8 +205,7 @@ export interface CrowdStats {
 }
 
 /**
- * Everyone on foot. Each frame: `begin`, `show` for each of the cast, whose channels the caller then writes to `motion` at the slot
- * returned, `walk` for the walkers, `end`.
+ * Everyone on foot. Each frame: `begin`, `show` for each of the cast, `walk`, `end`.
  */
 export class Crowd {
   /** Resolves when people can be drawn, with small pictures. */
@@ -212,6 +213,8 @@ export class Crowd {
   /** Resolves when their meshes are in the scene, for shaders to be compiled. */
   readonly built: Promise<void>;
   readonly walkers = new Walkers();
+  /** Whoever of the cast is on their feet. */
+  readonly troupe = new Walkers(CAST);
   readonly stats: CrowdStats = { levels: LEVELS.map(() => 0), pictures: 0, triangles: 0 };
   /** Everybody there is; of these the first `early` are there from the start, and `known` by now. */
   avatars: readonly Avatar[] = [];
@@ -220,6 +223,7 @@ export class Crowd {
   clips: readonly Clip[] = [];
   private poser: Poser | null = null;
   private legs!: Legs;
+  private gaits!: Legs;
   private far!: FarCrowd;
   private readonly paints = new Float32Array(PEOPLE * PAINTS * 4);
   private readonly paintAttr = new StorageInstancedBufferAttribute(this.paints, 4);
@@ -250,6 +254,8 @@ export class Crowd {
   private set = 0;
   private turn = 1;
   private all = true;
+  /** The cast of this frame, by number. */
+  private readonly puppets: Puppet[] = [];
   /** Walkers who wait for their turn. */
   private readonly waits = new Uint8Array(WALKERS);
   /** Per set, whoever is drawn as a mesh, and the walkers with some shade at their feet. */
@@ -390,7 +396,9 @@ export class Crowd {
     g.setIndirect(this.args);
     this.ranges = ranges;
 
-    this.legs = new Legs(this.walkers, assets);
+    const work = new Footwork(assets);
+    this.legs = new Legs(this.walkers, work);
+    this.gaits = new Legs(this.troupe, work);
     const poser = new Poser(renderer, assets, SLOTS);
     this.water = new BrollyWater(scene, poser);
     this.soles = new Soles(scene, poser, avatars);
@@ -471,7 +479,8 @@ export class Crowd {
     from.eye.copy(eye);
     from.way.copy(way);
     this.turn = 1 + (this.frame & 1);
-    this.poses = this.heroes.length = 0;
+    this.poses = this.heroes.length = this.puppets.length = this.troupe.high = 0;
+    this.troupe.seen.fill(0);
     for (let set = 0; set < SETS; set++) {
       if (set && set !== this.turn && !this.all) continue;
       for (const b of Object.values(this.batches)) b.begin(set);
@@ -483,16 +492,37 @@ export class Crowd {
     if (load > 1 || load < 0.8) this.strain = Math.min(STRAIN, Math.max(1, this.strain * Math.max(load, 0.1) ** 0.1));
   }
 
-  /** Draws one of the cast. Returns the slot to write their channels to, or -1 when nobody would see them. */
-  show(person: number, x: number, y: number, z: number, yaw: number, speed: number, step: number, size: number): number {
-    this.set = 0;
-    return this.draw(person, x, y, z, yaw, speed, step, size, this.view.sees(x, y + 1, z, 1.6));
+  /** One of the cast is there. */
+  show(person: number, puppet: Puppet): void {
+    this.puppets[person] = puppet;
+    puppet.tell(this.troupe, person);
+    this.troupe.high = person + 1;
   }
 
-  /** Draws all walkers. */
+  /** Draws the cast. */
+  private play(time: number): void {
+    const { troupe, gaits, puppets, motion } = this;
+    gaits.update(time, this.eye, this.zoom);
+    this.set = 0;
+    for (let person = 0; person < puppets.length; person++) {
+      const puppet = puppets[person];
+      if (!puppet) continue;
+      const pinned = gaits.pinned[person];
+      if (pinned) puppet.step = troupe.step[person]!;
+      else troupe.step[person] = Math.max(0, puppet.step);
+      const { x, y, z } = puppet;
+      const slot = this.draw(person, x, y, z, puppet.yaw, puppet.speed, puppet.step, puppet.size, this.view.sees(x, y + 1, z, 1.6));
+      if (slot < 0) continue;
+      puppet.write(motion, slot);
+      if (pinned) gaits.write(person, motion, slot);
+    }
+  }
+
+  /** Moves everybody's legs and draws them. */
   walk(time: number): void {
     const { walkers: w, legs, clips, waits, eye, all, turn, motion } = this;
     const { seen, rows } = w;
+    this.play(time);
     legs.update(time, eye, this.zoom);
     for (let k = 0; k < rows; k++) {
       const i = w.row(k);

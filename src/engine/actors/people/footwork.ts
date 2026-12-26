@@ -1,4 +1,4 @@
-import { type Clip, legOf, type PeopleAssets } from './assets';
+import { type Avatar, type Clip, legOf, type PeopleAssets } from './assets';
 import { restOf, TOES } from './poser';
 
 /** What a point of the sole does in a frame: bits of the last row of the recording, left foot; two further on for the right one. */
@@ -26,6 +26,7 @@ export const footAt = (): Foot => ({ x: 0, y: 0, z: 0, yaw: 0, long: 0, heel: 0,
 /** What feet do in the recordings, on anybody's legs. */
 export class Footwork {
   readonly clips: readonly Clip[];
+  readonly avatars: readonly Avatar[];
   private readonly names: ReadonlyMap<string, number>;
   private readonly data: Int16Array;
   private readonly frames: number;
@@ -48,6 +49,7 @@ export class Footwork {
 
   constructor({ clips, motion, frames, moved, reach, avatars, parents }: Pick<PeopleAssets, 'clips' | 'motion' | 'frames' | 'moved' | 'reach' | 'avatars' | 'parents'>) {
     this.clips = clips;
+    this.avatars = avatars;
     this.names = new Map(clips.map((c, i) => [c.name, i]));
     this.data = new Int16Array(motion.buffer, motion.byteOffset, motion.length * 2);
     this.frames = frames;

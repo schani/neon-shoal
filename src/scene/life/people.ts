@@ -1,4 +1,4 @@
-import { CAST, type ContactShadows, Crowd, type Engine, G, Hold, type Piece, type View, WALKERS } from '../../engine';
+import { CAST, type ContactShadows, Crowd, type Engine, G, Going, Hold, type Piece, type View, WALKERS } from '../../engine';
 import { DECK_Y, doors, hash, homely, LEVELS, levelTop, nodeCell, nodeId, type NodeId, nodeLevel, Rng } from '../../model';
 import { type Doing, Performer } from './acting';
 import { Aloft } from './aloft';
@@ -123,6 +123,9 @@ const TIER_SHARE = [0.85, 0.9, 0.95, 1, 1.15];
 const ELSEWHERE = 9;
 /** Height of the eyes as a share of a person's. */
 const EYES = 0.93;
+/** Slowing down to stand, metres a second squared, and turning, radians a second. */
+const BRAKES = 1.3;
+const SPIN = 2.6;
 /** People keep this far from the walking player. */
 const CLEAR = 1.6;
 /** Nobody changes clothes closer to the camera than this. */
@@ -187,6 +190,8 @@ export class People implements Streets {
       return found && { x: found.lamp.x, y: found.lamp.y, z: found.lamp.z, lux: found.lux };
     });
     this.aloft = new Aloft(world.town, this.crowd.walkers, this.sight, this.wardrobe, this.throng.alike);
+    const { troupe } = this.crowd;
+    troupe.ground = (i, x, z) => world.ground.surface(x, troupe.y[i]!, z);
     this.audible = { walkers: this.crowd.walkers, present: (i) => this.throng.present(i) };
     engine.await(this.crowd);
   }
@@ -782,8 +787,7 @@ export class People implements Streets {
       if (p.presence < 0.02 || p.hidden || !p.worn) return;
       const { puppet } = p.body;
       if (!p.helm) treads.add(eye, puppet.x, puppet.y, puppet.z);
-      const slot = crowd.show(i, puppet.x, puppet.y, puppet.z, puppet.yaw, puppet.speed, puppet.step, puppet.size);
-      if (slot >= 0) puppet.write(crowd.motion, slot);
+      crowd.show(i, puppet);
     });
     others.count = people.length;
     if (this.tick % 30 === 1) this.wanted = this.bustle(tier, throng.street);
@@ -864,7 +868,7 @@ export class People implements Streets {
     }
     const settled = p.doing !== 'walk' && left < 0.12;
     const hurry = rain && p.flees && walking ? p.body.pace('jog') / p.pace : 1;
-    let want = settled ? 0 : p.pace * hurry * (walking ? 1 : Math.min(1, 0.25 + left));
+    let want = settled ? 0 : walking ? p.pace * hurry : Math.min(p.pace, Math.sqrt(2 * BRAKES * left));
     if (p.lead) want = Math.min(p.pace * 1.35, p.lead.speed + (left - 0.35) * 1.4);
     if (p.actor && !p.actor.happy) want *= 0.8;
     let heading = settled || left < 1e-3 ? p.yaw : facing(dx, dz);
@@ -982,16 +986,21 @@ export class People implements Streets {
     p.y += ((p.spot?.kind === 'angler' ? p.spot.y : levelTop(nodeLevel(p.node))) - p.y) * damp(dt, 5);
 
     const off = wrap(heading - p.yaw);
-    const rate = Math.max(-4.2, Math.min(4.2, off * 5));
+    const rate = Math.max(-SPIN, Math.min(SPIN, off * 5));
     p.turn += (rate - p.turn) * damp(dt, 9);
     p.yaw = wrap(p.yaw + p.turn * dt);
     if (Math.abs(off) > 1) want *= Math.abs(off) > 2 ? 0.05 : 0.4;
     p.speed += (want - p.speed) * damp(dt, want > p.speed ? 3.5 : 7);
     if (p.speed < 0.01) p.speed = 0;
-    const go = Math.min(p.speed * dt, walking ? 1 : left + 0.02);
-    p.x += Math.sin(p.yaw) * go;
-    p.z += Math.cos(p.yaw) * go;
-    if (!walking && left < 0.5) {
+    const go = Math.min(p.speed * dt, walking ? 1 : left);
+    p.x += (walking ? Math.sin(p.yaw) : dx / (left + 1e-3)) * go;
+    p.z += (walking ? Math.cos(p.yaw) : dz / (left + 1e-3)) * go;
+    const { puppet } = p.body;
+    const stops = want < 0.1 || (!walking && left < (p.speed * p.speed) / (2 * BRAKES) + 0.1);
+    puppet.going = !stops ? Going.walk : p.speed > 0.15 ? Going.stop : Math.abs(off) > 0.2 ? Going.turn : Going.stand;
+    puppet.remains = stops && want >= 0.1 ? left : -1;
+    puppet.face = heading;
+    if (settled) {
       // Ease onto the mark.
       const k = damp(dt, 4);
       p.x += (p.tx - p.x) * k;
@@ -1103,13 +1112,14 @@ export class People implements Streets {
     const [dx, dz] = [to.x - p.x, to.z - p.z];
     const left = Math.hypot(dx, dz);
     const off = wrap(facing(dx, dz) - p.yaw);
-    p.turn += (Math.max(-4, Math.min(4, off * 5)) - p.turn) * damp(dt, 9);
+    p.turn += (Math.max(-SPIN, Math.min(SPIN, off * 5)) - p.turn) * damp(dt, 9);
     p.yaw = wrap(p.yaw + p.turn * dt);
     const climbing = Math.abs(to.y - p.y) > 0.1;
     const want = Math.abs(off) > 1 ? 0.15 : climbing ? 0.7 : p.pace;
     p.speed += (want - p.speed) * damp(dt, 4);
     const go = Math.min(left, p.speed * dt);
     if (left > 1e-3) Object.assign(p, { x: p.x + (dx / left) * go, z: p.z + (dz / left) * go, y: p.y + (to.y - p.y) * (go / left) });
+    Object.assign(p.body.puppet, { going: Going.walk, remains: -1, face: facing(dx, dz) });
     if (left - go > (p.way.length === 1 ? 0.1 : 0.25)) return;
     p.way.shift();
     if (to.node >= 0) p.node = to.node;
@@ -1160,6 +1170,7 @@ export class People implements Streets {
     }
     puppet.open = p.open;
     puppet.soaked = p.open > 0.5 ? 0.35 : 1;
+    puppet.afoot = !p.helm && !sits && p.doing !== 'fall';
     puppet.advance(dt);
     if (p.body.exhales) {
       const [to, tall] = [p.yaw + p.lookYaw, this.crowd.avatars[p.look.avatar]!.height * p.look.size];

@@ -25,7 +25,7 @@ const same = (a: number, b: number): boolean => a === b && a !== Hold.clip;
 export const frameOf = ({ fps, count }: Clip, time: number, rate: number, seed: number): number => (((time * fps * rate + seed * 977) % count) + count) % count;
 
 /** How a walker is built and moves; fixed until they change clothes. */
-interface Gait {
+export interface Gait {
   avatar: number;
   size: number;
   girth: number;
@@ -50,54 +50,59 @@ interface Gait {
   hunch: number;
 }
 
+/** So many rows, for the arrays of a class to be as long. */
+export class Table {
+  constructor(readonly count = WALKERS) {}
+}
+
 /** People who walk and stand: one row each, in flat arrays that the scene writes and the crowd reads. */
-export class Walkers {
+export class Walkers extends Table {
   /** One past the last row in use of those in the streets, and the first of those who stay where they are, at the end. */
   high = 0;
-  low = WALKERS;
+  low = this.count;
   /** 0 not drawn, 1 only if near, for its shadow, 2 drawn. */
-  readonly seen = new Uint8Array(WALKERS);
-  readonly x = new Float32Array(WALKERS);
-  readonly y = new Float32Array(WALKERS);
-  readonly z = new Float32Array(WALKERS);
-  readonly yaw = new Float32Array(WALKERS);
+  readonly seen = new Uint8Array(this.count);
+  readonly x = new Float32Array(this.count);
+  readonly y = new Float32Array(this.count);
+  readonly z = new Float32Array(this.count);
+  readonly yaw = new Float32Array(this.count);
   /** Metres per second; and by axis: whoever is seen moves by nothing else. */
-  readonly speed = new Float32Array(WALKERS);
-  readonly vx = new Float32Array(WALKERS);
-  readonly vz = new Float32Array(WALKERS);
+  readonly speed = new Float32Array(this.count);
+  readonly vx = new Float32Array(this.count);
+  readonly vz = new Float32Array(this.count);
   /** The same as they would like it, were nobody in their way, and which way they want to face. */
-  readonly wx = new Float32Array(WALKERS);
-  readonly wz = new Float32Array(WALKERS);
-  readonly face = new Float32Array(WALKERS);
+  readonly wx = new Float32Array(this.count);
+  readonly wz = new Float32Array(this.count);
+  readonly face = new Float32Array(this.count);
   /** See Going. */
-  readonly going = new Uint8Array(WALKERS);
+  readonly going = new Uint8Array(this.count);
   /** Metres until they stand while they stop, -1 otherwise. */
-  readonly left = new Float32Array(WALKERS).fill(-1);
+  readonly left = new Float32Array(this.count).fill(-1);
   /** Seconds until they may set off: their legs are still busy with a turn. Written by whoever moves the legs. */
-  readonly hold = new Float32Array(WALKERS);
+  readonly hold = new Float32Array(this.count);
   /** Height of the street at a place near somebody. */
   ground: (i: number, x: number, z: number) => number = (i) => this.y[i]!;
   /** Share of a full step cycle done; written by whoever moves the legs, like the next two. */
-  readonly step = new Float32Array(WALKERS);
+  readonly step = new Float32Array(this.count);
   /** 0 walking, 1 standing. */
-  readonly still = new Float32Array(WALKERS);
+  readonly still = new Float32Array(this.count);
   /** The same for the legs alone, of whoever takes short steps. */
-  readonly short = new Float32Array(WALKERS);
+  readonly short = new Float32Array(this.count);
   /** How far the umbrella is up. */
-  readonly open = new Float32Array(WALKERS);
+  readonly open = new Float32Array(this.count);
   /** Where the head turns: to the left, and up. */
-  readonly glance = new Float32Array(WALKERS);
-  readonly nod = new Float32Array(WALKERS);
+  readonly glance = new Float32Array(this.count);
+  readonly nod = new Float32Array(this.count);
   /** Eyes on what is in their hands: 1 while walking, 2 while standing. */
-  readonly rapt = new Uint8Array(WALKERS);
-  readonly talk = new Float32Array(WALKERS);
+  readonly rapt = new Uint8Array(this.count);
+  readonly talk = new Float32Array(this.count);
   /** How firmly they hold somebody's hand (see Hold.lead). */
-  readonly clasp = new Float32Array(WALKERS);
-  readonly gaits: Gait[] = [];
+  readonly clasp = new Float32Array(this.count);
+  readonly gaits = new Array<Gait>(this.count);
 
   /** How many rows are in use at most, and which is the `k`th of them. */
   get rows(): number {
-    return this.high + WALKERS - this.low;
+    return this.high + this.count - this.low;
   }
 
   row(k: number): number {
