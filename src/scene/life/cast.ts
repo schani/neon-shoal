@@ -292,7 +292,7 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
     // A mat rolled up under a pack is remembered whatever its colour.
     bag: bag < 0 ? 0 : 1 + bag * 16 + (BAGS[bag] === 'rucksack' ? 0 : shade({ rgb: c.gear.rgb })),
     tone: top,
-    coat: own && look.coat === TAN ? 1 : 0,
+    coat: !own ? 0 : look.coat === TAN ? 1 : top === 0 || top === 1 || top === 13 ? 2 : 0,
     face: 1 + (((look.avatar * 4 + (coated ? 1 + Math.floor(look.length * 3) : 0)) * 16 + top) * 4 + (hatted ? head : 0)) * 16 + shade(c.lower, avatar.tones[1]!),
     // Everyday clothes are told apart by light and dark too, and light ones by their hue.
     shape: 1 + garment * 128 + back * 8 + head,

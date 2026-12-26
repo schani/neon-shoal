@@ -19,8 +19,11 @@ const WIDTH = 0.72;
 /** Closer than this they push apart, and how fast; and how far behind somebody else they walk, a stride. */
 const TOUCH = 0.68;
 const SHOVE = 5;
-/** Nobody comes closer than this. */
+/** Nobody comes closer than this, or they are moved apart by so many metres a second. */
 export const BODY = 0.64;
+const PARTS = 3;
+/** Seconds somebody waits behind whoever stands in their way. */
+const PRESSED = 2;
 const STRIDE = 1;
 /** Steps of whoever walks slowly: how soon they are as short as they get, how much shorter that is, and see Walkers.short. */
 const SHORTER = 1.6;
@@ -1189,8 +1192,10 @@ export class Throng {
             push -= (ox / d) * (near - d) * SHOVE;
             shove -= (oz / d) * (near - d) * SHOVE;
             if (d < BODY) {
-              // Who stands there or pushes something does not give way.
-              const k = ((BODY - d) / d) * (who < size && (state[who] === State.stand || this.load[who]) ? 1 : 0.5);
+              // Who stands there or pushes something does not give way, until somebody gets no further because of them.
+              const stands = who < size && state[who] === State.stand;
+              if (stands && this.held[i] > PRESSED && !this.marks.includes(post[who]!)) timer[who] = 0;
+              const k = (Math.min(BODY - d, dt * PARTS) / d) * (stands || (who < size && this.load[who]) ? 1 : 0.5);
               x -= ox * k;
               z -= oz * k;
             }
