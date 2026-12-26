@@ -27,8 +27,13 @@ const lanczos = (x: N): N => {
 const broken = (v: N): N => floatBitsToUint(v).bitAnd(0x7f800000).equal(uint(0x7f800000));
 const finite = (c: N): N => broken(c).select(vec3(0), c.clamp(0, PEAK));
 
-/** Internal pixels that tell how bright it is somewhere, and what each counts. If all counted the same, stripes a pixel wide would grow from frame to frame. */
-const AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y, ((2 - Math.abs(x)) * (2 - Math.abs(y))) / 16] as const));
+/**
+ * What an internal pixel so far away counts for how bright it is somewhere (quadratic B-spline). A slope has the same height at every place between
+ * pixels: else stripes would grow from frame to frame.
+ */
+const spline = (away: N): N => away.lessThan(0.5).select(float(0.75).sub(away.mul(away)), float(1.5).sub(away).max(0).pow(2).mul(0.5));
+/** A pixel and its neighbours, and what each counts in the very middle. */
+const AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y, (x ? 0.125 : 0.75) * (y ? 0.125 : 0.75)] as const));
 /** Pixels a frame, on the screen and over the ground, between which a mover stops being trusted like what stands still. */
 const RUNS = [0.5, 4] as const;
 /** Samples that a pixel's record can count. */
@@ -214,9 +219,12 @@ export class TemporalPass {
       // Lightning falls on what the past knows in detail.
       If(this.struck.greaterThan(0), () => {
         const change: N = float(0).toVar();
+        const stops = (c: N): N => log2(luminance(c.rgb).max(1e-5));
         for (const [x, y, w] of AROUND) {
-          const now: N = color.load(ivec2(nearest.add(vec2(x, y)).clamp(vec2(0), last))).rgb;
-          change.addAssign(log2(luminance(now).max(1e-5)).sub(log2(luminance(tap(this.history, past.add(vec2(x, y).div(V.size))).rgb).max(1e-5))).mul(w));
+          const at: N = nearest.add(vec2(x, y)).toVar();
+          const away: N = p.sub(at.add(0.5).sub(V.jitter)).abs().toVar();
+          const now: N = stops(color.load(ivec2(at.clamp(vec2(0), last)))).mul(spline(away.x)).mul(spline(away.y));
+          change.addAssign(now.sub(stops(tap(this.history, past.add(vec2(x, y).div(V.size)))).mul(w)));
         }
         old.rgb.mulAssign(exp2(change.clamp(-5, 5)));
       });

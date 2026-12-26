@@ -2,7 +2,7 @@ import { G } from '../globals';
 import { KIND } from '../lights/lamps.wgsl';
 import type { N } from '../nodes';
 import { Computed } from './computed';
-import { noiseAt } from './noise';
+import { noiseAt, noiseFrame } from './noise';
 import { FAINT } from './shadows';
 import { linearDepth, octDecode, V, viewAt } from './view';
 import { acos, cos, cross, dot, float, If, int, ivec2, Loop, max, min, mix, normalize, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from './tsl';
@@ -47,7 +47,9 @@ export class OcclusionPass {
     const n: N = V.view.mul(vec4(octDecode(normals.load(full)), 0)).xyz.toVar();
     const toEye: N = normalize(p.negate()).toVar();
     const origin: N = p.add(toEye.mul(z.mul(0.0012))).add(n.mul(z.mul(0.0008))).toVar();
-    const noise: N = noiseAt(pixel).toVar();
+    // Each texel in a block of 4 × 4 looks in a direction of its own, at one of four distances. `denoise` puts them together.
+    const { x, y } = pixel.bitAnd(3).toVar() as N;
+    const share: N = vec2(float(x.add(y).bitAnd(3).mul(4).add(x)).div(16), float(y.sub(x).bitAnd(3)).div(4)).add(vec2(0.61803398875, 0.7548776662).mul(noiseFrame)).fract().toVar();
     const ao: N = float(1).toVar();
     const contact: N = float(1).toVar();
 
@@ -63,7 +65,7 @@ export class OcclusionPass {
       const sum: N = float(0).toVar();
 
       Loop({ start: int(0), end: int(this.slices), type: 'int', condition: '<' }, ({ i }: N) => {
-        const angle: N = float(i).add(noise.x).div(this.slices).mul(Math.PI).toVar();
+        const angle: N = float(i).add(share.x).div(this.slices).mul(Math.PI).toVar();
         const dir: N = vec2(cos(angle), sin(angle)).toVar();
         const along: N = vec3(dir, 0);
         const axis: N = normalize(cross(along, toEye)).toVar();
@@ -78,7 +80,7 @@ export class OcclusionPass {
           const limit: N = sinN.mul(-side).toVar();
           const h: N = limit.toVar();
           for (let s = 0; s < STEPS; s++) {
-            const t: N = float(s).add(noise.y.mul(0.9).add(0.1)).div(STEPS);
+            const t: N = float(s).add(share.y.mul(0.9).add(0.1)).div(STEPS);
             const at: N = uv.add(way.mul(reach.mul(t).mul(t).add(V.size.y.reciprocal().mul(1.5)).mul(side))).toVar();
             const delta: N = scene(at).sub(origin).toVar();
             const up: N = dot(delta, toEye).toVar();
@@ -97,14 +99,15 @@ export class OcclusionPass {
           sum.addAssign(weight.mul(cosN.sub(dot(twice, vec2(cosN, sinN))).add(acos(c).mul(sinN).mul(2 * side))).mul(0.25));
         }
       });
-      ao.assign(sum.div(this.slices).clamp(0, 1));
+      // Along some directions more than 1, which makes up for the others.
+      ao.assign(sum.div(this.slices).max(0));
 
       const sun: N = V.view.mul(vec4(G.sunDir, 0)).xyz.toVar();
       If(dot(n, sun).greaterThan(0.02).and(max(G.sunColor.r, G.sunColor.g, G.sunColor.b).greaterThanEqual(FAINT)), () => {
         const span: N = z.mul(0.014).clamp(0.12, 1.6).toVar();
         const start: N = p.add(n.mul(z.mul(0.0015).add(0.004))).toVar();
         Loop(8, ({ i }: N) => {
-          const t: N = float(i).add(noise.z).div(8).mul(span).toVar();
+          const t: N = float(i).add(noiseAt(pixel).z).div(8).mul(span).toVar();
           const at: N = start.add(sun.mul(t)).toVar();
           const clip: N = V.proj.mul(vec4(at, 1)).toVar();
           const suv: N = clip.xy.div(clip.w).mul(vec2(0.5, -0.5)).add(0.5).toVar();
@@ -119,20 +122,31 @@ export class OcclusionPass {
     return vec4(ao, contact, z, 1);
   }
 
+  /** Mean of a block of 4 × 4, as far as it lies on one plane: over that, 1 / distance rises evenly on the screen. A bigger step is an edge. */
   private denoise(pixel: N): N {
     const raw: N = texture(this.raw.texture);
     const limit: N = ivec2(raw.size(int(0))).sub(1).toVar();
-    const centre: N = raw.load(pixel).toVar();
-    const sum: N = centre.xy.mul(2).toVar();
-    const total: N = float(2).toVar();
-    const slack: N = centre.z.mul(0.012).add(0.02).toVar();
-    const ring = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]] as const;
-    for (const [x, y] of ring) {
-      const s: N = raw.load(pixel.add(ivec2(x, y)).clamp(ivec2(0), limit)).toVar();
-      const w: N = s.z.sub(centre.z).abs().div(slack).oneMinus().max(0).mul(Math.abs(x) + Math.abs(y) > 1 ? 0.6 : 1).toVar();
-      sum.addAssign(s.xy.mul(w));
-      total.addAssign(w);
-    }
-    return vec4(sum.div(total), centre.z, 1);
+    const PLACES = [-1, 0, 1, 2];
+    const block: N[][] = PLACES.map((y) => PLACES.map((x) => raw.load(pixel.add(ivec2(x, y)).clamp(ivec2(0), limit)).toVar()));
+    const z: N = block[1]![1]!.z;
+    const near: N = z.reciprocal().toVar();
+    const rise = (before: N, after: N): N => {
+      const a: N = near.sub(before.z.reciprocal()).toVar();
+      const b: N = after.z.reciprocal().sub(near).toVar();
+      const least: N = a.abs().lessThan(b.abs()).select(a, b).toVar();
+      return least.abs().lessThan(near.mul(0.06)).select(least, float(0));
+    };
+    const slope: N = vec2(rise(block[1]![0]!, block[1]![2]!), rise(block[0]![1]!, block[2]![1]!)).toVar();
+    const slack: N = float(0.02).div(z).add(0.012).toVar();
+    const sum: N = vec2(0).toVar();
+    const total: N = float(0).toVar();
+    block.forEach((row, j) =>
+      row.forEach((s, i) => {
+        const w: N = near.add(slope.dot(vec2(PLACES[i]!, PLACES[j]!))).mul(s.z).sub(1).abs().div(slack).oneMinus().max(0).toVar();
+        sum.addAssign(s.xy.mul(w));
+        total.addAssign(w);
+      }),
+    );
+    return vec4(sum.div(total).min(1), z, 1);
   }
 }
