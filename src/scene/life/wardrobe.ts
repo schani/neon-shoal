@@ -26,7 +26,7 @@ const LADEN: ReadonlySet<number> = new Set([Hold.load, Hold.bar, Hold.broom]);
 /** Share of people who push a cart. */
 const CARTS = 0.012;
 /** How far shoes reach before somebody who stands, metres. */
-const TOES = { m: 0.26, f: 0.19 } as const;
+const TOES = { m: 0.28, f: 0.2 } as const;
 /** Colours and kinds tried for a bag before it is left at home. */
 const SHOPS = 10;
 

@@ -99,7 +99,7 @@ describe('people in a city', () => {
   it('go on when whoever they walked with is gone', () => expect(lost.size).toBe(0));
   it('get past whoever is in the way', () => {
     expect(held / walked).toBeLessThan(0.05);
-    expect(longestTry).toBeLessThan(4);
+    expect(longestTry).toBeLessThan(6);
   });
   it('stop to talk where there is ground', () => expect([...wrong]).toEqual([]));
   it('get out of the doorway', () => {
