@@ -14,7 +14,7 @@ Shares of the 14 ms: opaque 4.5, light and air 2.8, transparent 1.4, lens and gl
 
 ## Measuring
 
-- `node tools/budget.mjs` fails when a part of the frame takes more than its share, or triangles, draws, bytes sent or memory held pass their limits. With `--base other/worktree` it also fails when a part got slower. Run it before pushing anything that draws.
+- `node tools/budget.mjs` fails when a part of the frame takes more than its share, when triangles, draws, bytes sent or memory held pass their limits, or when anything is compiled as day and night go by. With `--base other/worktree` it also fails when a part got slower. Run it before pushing anything that draws.
 - `node tools/bench.mjs` (options in its header) drives fixed cameras and paths, and prints GPU time per pass, CPU time per system, triangles, draws, uploads and pipelines compiled on the way. `--ab "js;;js"` toggles something and compares in the same run.
 - `node tools/sharp.mjs` tells how long after navigation the first street is sharp, and how many megabytes came before the first picture.
 
@@ -52,6 +52,8 @@ CPU: 4.8 to 5.8 ms a frame at High on that busy machine, where 4 are the aim. th
 
 The title does not hold full resolution at 1440p: its passes take 9.5 ms at scale 0.67, 12.4 at 0.85 and 14.5 at 1, and live frames 1 to 3 more.
 
+Graphics memory, commit ffedaa0: High 1 911 MB on a stormy night, 1 936 by day and on a clear night, when sun or moon draw the shadows of whatever moves; Performance 1 139.
+
 First street, 1440p High: page ready after 5.0 to 6.1 s and 26 MB, everything within 15 m sharp after 10.7 to 12.7 s.
 
 ## Rules that keep it fast
@@ -65,11 +67,12 @@ First street, 1440p High: page ready after 5.0 to 6.1 s and 26 MB, everything wi
 - Texture arrays follow the quality level (`textures/textureArray.ts`), so shaders ask for `textureDimensions` instead of knowing sizes. New arrays are `counted` and told by `see` how near they are.
 - Work caused by an edit asks `engine.spare` for time, which shares 2.5 ms a frame among all; what cannot wait, such as undoing a whole town, happens behind the curtain.
 - A `StorageTexture` or `Storage3DTexture` has mip levels, and three.js fills those of flat ones after every write: `generateMipmaps = false` where nobody reads them.
-- Steps of a frame that need a picture only one after the other share it (`over` in `pipeline/computed.ts`). Pictures made on the GPU that stay are compressed like any other (`PictureQueue.pack`), and arrays whose layers a town may never use have `grows`.
-- What the first frame does not show is fetched after it: wait for `PictureQueue.shown`.
+- Steps of a frame that need a picture only one after the other share it (`over` in `pipeline/computed.ts`). Pictures made on the GPU that stay are compressed like any other (`PictureQueue.pack`), and arrays whose layers a town may never use have `grows` (17 MB less in 'metropolis').
+- What the first frames do not show is fetched after them: wait for `PictureQueue.shown`. What they do show may be `PASSABLE` times too coarse.
 - Unpacking and converting files happens in workers, and pictures take only the GPU time that a frame leaves free (`textures/pictureQueue.ts`).
 - A dispatch takes as long as its longest thread: a few long rays cost as much as many. Bounced light therefore does four frames' work in one (`gi/radianceVolume.ts`).
 - Shadow maps are redrawn when something still changes. Whoever calls `invalidateShadows` without need pays a millisecond a frame.
 - `compileAsync` cannot prepare shadow maps: every caster is drawn once behind the loading screen (`pipeline/depthPass.ts`).
+- three.js keeps one pipeline per object and material: drawn into targets of two formats in turn, an object needs a material for each, or every change of target compiles.
 
 Which technique lives where: [TECHNIQUES.md](TECHNIQUES.md).

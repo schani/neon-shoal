@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Actor } from '../src/scene/life/life';
 import { blocked, demoTown, LEVELS, nodeLevel } from '../src/model';
-import { grid, room, Sim } from './sim';
+import { grid, quarter, room, Sim } from './sim';
 
 vi.setConfig({ testTimeout: 240_000, hookTimeout: 240_000 });
 
@@ -55,9 +55,8 @@ describe('people in a city', () => {
   const lost = new Set<Soul>();
   const wrong = new Set<string>();
   beforeAll(() => {
-    // The quarter about the baths.
     sim = new Sim(3);
-    sim.load(demoTown(grid, 'title').map((v, k) => (Math.hypot(centers[Math.floor(k / LEVELS) * 2]! - 44, centers[Math.floor(k / LEVELS) * 2 + 1]! + 45) < 55 ? v : 0)));
+    sim.load(quarter());
     life = behind(sim);
     const { people } = life;
     const { throng } = people;

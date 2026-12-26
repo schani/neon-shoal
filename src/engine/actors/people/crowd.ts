@@ -187,7 +187,10 @@ export class Crowd {
   readonly built: Promise<void>;
   readonly walkers = new Walkers();
   readonly stats: CrowdStats = { levels: LEVELS.map(() => 0), pictures: 0, triangles: 0 };
+  /** Everybody there is; of these the first `early` are there from the start, and `known` by now. */
   avatars: readonly Avatar[] = [];
+  early = 0;
+  known = 0;
   clips: readonly Clip[] = [];
   private poser: Poser | null = null;
   private far!: FarCrowd;
@@ -276,16 +279,20 @@ export class Crowd {
     const color = new TextureArray(renderer, { label: 'people colour', kind: 'color', size: 512, layers: n * 2, counted: true });
     const relief = new TextureArray(renderer, { label: 'people relief', kind: 'mask', size: 512, layers: n * 2, planes: 3, bare: true, counted: true });
     const extra = new TextureArray(renderer, { label: 'people hair', kind: 'color', size: 512, layers: n, cutout: true, counted: true });
-    const pictures = [
-      ...close.shared(),
-      ...avatars.flatMap(({ name, cards }, i) => [
-        color.load(i * 2, picture(`${name}.body`)),
-        relief.load(i * 2, picture(`${name}.body.n`)),
-        color.load(i * 2 + 1, picture(`${name}.head`)),
-        relief.load(i * 2 + 1, picture(`${name}.head.n`)),
-        ...(cards ? [extra.load(i, picture(`${name}.extra`))] : []),
-      ]),
-    ];
+    const load = (from: number, to: number): Promise<void>[] =>
+      avatars.slice(from, to).flatMap(({ name, cards }, k) => {
+        const i = from + k;
+        return [
+          color.load(i * 2, picture(`cast/${name}.body`)),
+          relief.load(i * 2, picture(`cast/${name}.body.n`)),
+          color.load(i * 2 + 1, picture(`cast/${name}.head`)),
+          relief.load(i * 2 + 1, picture(`cast/${name}.head.n`)),
+          ...(cards ? [extra.load(i, picture(`cast/${name}.extra`))] : []),
+        ];
+      });
+    const settled = (all: Promise<void>[]): Promise<unknown> => Promise.all(all.map((p) => p.catch((e: unknown) => console.warn(e))));
+    const { soon } = assets;
+    const pictures = settled([...close.shared(), ...load(0, soon)]);
 
     const g = new BufferGeometry();
     const { VERTEX, INDEX, COPY_DST } = GPUBufferUsage;
@@ -343,17 +350,20 @@ export class Crowd {
       mesh.layers.set(LAYER_CASTER);
       scene.add(mesh);
     }
-    const far = new FarCrowd(renderer, scene, gi, this.paintAttr, { avatars, clips, gear, scale }, PEOPLE);
-    const dressed = Promise.all([poser.ready, ...pictures.map((p) => p.catch((e: unknown) => console.warn(e)))]).then(async () => {
+    const far = new FarCrowd(renderer, scene, gi, this.paintAttr, { avatars, soon, clips, gear, scale }, PEOPLE);
+    const dressed = Promise.all([poser.ready, pictures]).then(async () => {
       await far.bake(poser, textures, mesh);
       this.far = far;
       this.avatars = avatars;
+      this.early = this.known = soon;
       this.clips = clips;
       this.finest = assets.first;
       this.poser = poser;
-      void PictureQueue.of(gpuDevice(renderer)).shown.then(assets.finer).then((d) => {
+      void PictureQueue.of(gpuDevice(renderer)).shown.then(assets.finer).then(async (d) => {
         fill(d, true);
         this.finest = 0;
+        await settled(load(soon, n));
+        this.known = n;
       });
       this.near = new Float32Array(n);
       PictureQueue.of(gpuDevice(renderer)).each(() => {
@@ -393,7 +403,8 @@ export class Crowd {
   /** Draws all walkers. */
   walk(time: number): void {
     const { walkers: w, clips } = this;
-    for (let i = 0; i < w.high; i++) {
+    for (let k = 0; k < w.rows; k++) {
+      const i = w.row(k);
       if (!w.seen[i]) continue;
       const slot = this.draw(CAST + i, w.x[i]!, w.y[i]!, w.z[i]!, w.yaw[i]!, w.speed[i]!, w.still[i]! > 0.6 ? -1 : w.step[i]!, w.gaits[i]!.size, w.seen[i] === 2);
       if (slot >= 0) w.write(i, this.motion, slot, clips, time);
