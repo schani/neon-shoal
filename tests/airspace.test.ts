@@ -1,15 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import type { Matrix4 } from 'three/webgpu';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { DECK_Y, demoTown, LEVELS, levelTop } from '../src/model';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { computeFields, DECK_Y, demoTown, findFormations, LEVELS, levelTop } from '../src/model';
 import { grid, room, Sim } from './sim';
-
-vi.setConfig({ testTimeout: 240_000, hookTimeout: 240_000 });
 
 /** Metres that flying vehicles keep from any room. */
 const CLEAR = 4;
-const MINUTES = 5;
+/** Twenty seconds over bare rooms; five minutes over a city with all its fittings with `npm run test:long`. */
+const { LONG } = process.env;
+const SECONDS = LONG ? 300 : 20;
 const DT = 1 / 15;
 
 type Point = { x: number; y: number; z: number };
@@ -25,12 +25,27 @@ interface Flying {
   airship: { craft: Craft | null };
 }
 const flying = (sim: Sim): Flying => sim.life as unknown as Flying;
-/** A city where nobody is on foot, so that five minutes pass quickly. */
-function skies(demo: Parameters<typeof demoTown>[1]): Sim {
-  const sim = new Sim(4);
+/** Rooms as plain boxes, which take no time to draw. */
+class Blocks extends Sim {
+  protected override settle(cells: Iterable<number>): void {
+    const { town, boxes } = this;
+    for (const c of cells) {
+      const corners = [0, 1, 2, 3].map((k) => grid.quads[c * 4 + k]! * 2);
+      const [xs, zs] = [corners.map((v) => grid.verts[v]!), corners.map((v) => grid.verts[v + 1]!)];
+      boxes.set(c, new Float32Array([Math.min(...xs), 0, Math.min(...zs), Math.max(...xs), levelTop(town.top(c)), Math.max(...zs)]));
+    }
+    const found = findFormations(town);
+    const places = found.filter((f) => f.kind === 'skyport').map(({ id, x, y, z }) => ({ kind: 'pad' as const, id, x, y, z, yaw: 0, radius: 4 }));
+    this.life.rebuild(found, { fields: computeFields(town, found), street: [], outlooks: [], places, solids: [], flat: () => true });
+  }
+}
+
+/** A city where nobody is on foot, so that minutes pass quickly. */
+function skies(): Sim {
+  const sim = new (LONG ? Sim : Blocks)(4);
   const life = sim.life as unknown as Record<string, object>;
   for (const who of ['people', 'animals', 'carts', 'boats']) Object.assign(life[who]!, { update: () => {}, rebuild: () => [], replan: () => {} });
-  sim.load(demoTown(grid, demo));
+  sim.load(demoTown(grid, 'formations'));
   return sim;
 }
 
@@ -65,12 +80,15 @@ function beside(cell: number, { x, z }: Point): number {
 /** Metres between a vehicle and the nearest room; one that lands does not count the roof its pad is on. */
 function gap(sim: Sim, craft: Craft, pad: Point | null = null): number {
   const { elements: e } = craft.matrix;
+  const { centers, cellCount } = grid;
+  const [x, y, z] = [e[12]!, e[13]!, e[14]!];
+  const points = [...hull(craft)];
   let best = Infinity;
-  for (let c = 0; c < grid.cellCount; c++) {
-    if (Math.hypot(grid.centers[c * 2]! - e[12]!, grid.centers[c * 2 + 1]! - e[14]!) > 18) continue;
+  for (let c = 0; c < cellCount; c++) {
+    if (Math.abs(centers[c * 2]! - x) > 18 || Math.abs(centers[c * 2 + 1]! - z) > 18) continue;
     const top = levelTop(sim.town.top(c));
-    if (top < 0 || e[13]! - top > 12 || (pad && top <= pad.y)) continue;
-    for (const p of hull(craft)) best = Math.min(best, Math.hypot(beside(c, p), Math.max(0, p.y - top)));
+    if (top < 0 || y - top > 12 || (pad && top <= pad.y)) continue;
+    for (const p of points) if (p.y - top < best) best = Math.min(best, Math.hypot(beside(c, p), Math.max(0, p.y - top)));
   }
   return best;
 }
@@ -83,7 +101,7 @@ function fly(sim: Sim, each: (t: number) => void = () => {}): Flight {
   let [t, n] = [0, 0];
   /** When a car was last on its way to or from a pad. */
   const served = new Map<Car, number>();
-  sim.run(MINUTES * 60, () => {
+  sim.run(SECONDS, () => {
     t += DT;
     // Whoever flies has had this frame to answer what was built in the last.
     if (n++ % 3) return each(t);
@@ -91,7 +109,7 @@ function fly(sim: Sim, each: (t: number) => void = () => {}): Flight {
       if (craft.presence < 0.05) return;
       const g = gap(sim, craft, pad);
       out.closest[kind] = Math.min(out.closest[kind] ?? Infinity, g);
-      if (g < (kind === 'drone' || kind === 'fleeing' ? 0.3 : CLEAR)) out.close.push(`${t.toFixed(1)} s: ${kind} ${craft.model}, ${g.toFixed(2)} m`);
+      if (g < (kind === 'drone' || kind === 'fleeing' ? 0.3 : CLEAR) && out.close.length < 9) out.close.push(`${t.toFixed(1)} s: ${kind} ${craft.model}, ${g.toFixed(2)} m`);
     };
     // Every so often the viewer stands in another street, where cars come down low.
     if (n % 300 === 1) {
@@ -117,30 +135,31 @@ function fly(sim: Sim, each: (t: number) => void = () => {}): Flight {
 describe('what flies', () => {
   let sim: Sim;
   beforeAll(() => {
-    sim = skies('formations');
+    sim = skies();
   });
 
-  it('keeps its distance in a city', () => {
+  it.runIf(LONG)('keeps its distance in a city', () => {
     const flight = fly(sim);
     expect(flight.close).toEqual([]);
     expect(flight.closest.landing).toBeLessThan(20);
-    expect(flight.seconds).toBeGreaterThan(MINUTES * 60 * 5);
+    expect(flight.seconds).toBeGreaterThan(SECONDS * 5);
   });
 
   it('keeps it while rooms go up under it and beside it', () => {
     let next = 0;
     let k = 0;
     const flight = fly(sim, (t) => {
-      if (t < next) return;
-      next = t + 7;
-      const cars = flying(sim).traffic.cars.filter((c) => c.phase === 'cruise' && grid.cellAt(c.x, c.z) >= 0);
-      const car = cars[k++ % Math.max(1, cars.length)];
-      const under = car ? grid.cellAt(car.x, car.z) : (k * 37) % grid.cellCount;
-      const cell = k % 3 ? under : Math.max(under, grid.neighbors[under * 4 + (k & 3)]!);
+      const { traffic: { cars }, flybys } = flying(sim);
+      if (t < next || !cars.length) return;
+      next = t + (LONG ? 7 : 1);
+      const under = [...cars.filter((c) => c.phase === 'cruise'), ...flybys.list].map(({ craft: { matrix: { elements: e } } }) => grid.cellAt(e[12]!, e[14]!)).filter((c) => c >= 0);
+      if (!under.length) return;
+      const below = under[k++ % under.length]!;
+      const cell = k % 3 ? below : Math.max(below, grid.neighbors[below * 4 + (k & 3)]!);
       const level = sim.town.top(cell) + 1;
       if (level < LEVELS) sim.edit([{ cell, level, to: room }]);
     });
     expect(flight.close).toEqual([]);
-    expect(flight.seconds).toBeGreaterThan(MINUTES * 60 * 5);
+    expect(flight.seconds).toBeGreaterThan(SECONDS * 5);
   });
 });
