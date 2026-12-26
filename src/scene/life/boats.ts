@@ -4,7 +4,7 @@ import { hash, Rng, type Town } from '../../model';
 import type { Anchor } from '../formations/anchors';
 import type { Doing } from './acting';
 import { SeaChart, type Track } from './fairway';
-import { call, type Passage } from './ferry';
+import { call, DOWN, type Passage } from './ferry';
 import { Helmsman } from './helmsman';
 import { type Build, type Hull, HULLS } from './hulls';
 import { attitude, type Point } from './motion';
@@ -100,8 +100,9 @@ const FACES = 70;
 /** Seconds between two looks round for others, and between two at whose wake is where. */
 const WATCH = 0.7;
 const FEEL = 0.1;
-/** Metres between a hull that lies at a quay and the way that leads past it, and how fast it is brought in, m/s. */
-const OFF = 1.8;
+/** Metres between a hull that lies at a quay and the way that leads past it, the best first; metres from the top of the steps to its middle; and how fast it is brought in, m/s. */
+const OFF = [1.8, 3, 4.2];
+const ALONG = [DOWN, DOWN - 1.2, DOWN + 1.2, 0];
 const IN = 0.32;
 /** Room on a curve that a hull does not need, but its helmsman likes. */
 const SPARE = 1.45;
@@ -292,10 +293,10 @@ export class Boats {
   /** A way round the town for a hull, with a call at some steps if it carries passengers. */
   private *lay(rng: Rng, w: { hull: Hull; radius: number; wobble: number; stops: number }, build: Build, clockwise: boolean, landings: readonly StreetAnchor[]): Generator<void, Round | null> {
     const { chart, sea } = this;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const marks: (Pose & { fixed?: boolean })[] = loop(rng, chart.cx, chart.cz, w.radius + attempt * 7, w.stops, w.wobble, clockwise, EDGE).map(([x, z]) => ({ x, z, yaw: 0 }));
+    const calls = w.hull === 'waterTaxi' || w.hull === 'sampan' ? this.steps(landings, build, clockwise, w.radius) : [];
+    for (const [berth, more] of [...calls.map((c) => [c, 0] as const), [null, 0] as const, [null, 7] as const, [null, 14] as const]) {
+      const marks: (Pose & { fixed?: boolean })[] = loop(rng, chart.cx, chart.cz, w.radius + more, w.stops, w.wobble, clockwise, EDGE).map(([x, z]) => ({ x, z, yaw: 0 }));
       const around = (p: { x: number; z: number }) => Math.atan2(p.z - chart.cz, p.x - chart.cx);
-      const berth = attempt < 2 && (w.hull === 'waterTaxi' || w.hull === 'sampan') ? this.steps(landings, build, clockwise, w.radius) : null;
       if (berth) {
         // In the place of the mark that is nearest to it.
         const turn = (m: Pose) => Math.abs(Math.atan2(Math.sin(around(m) - around(berth.off)), Math.cos(around(m) - around(berth.off))));
@@ -308,24 +309,23 @@ export class Boats {
     return null;
   }
 
-  /** Steps where a hull can call on its way round, and that nobody else calls at. */
-  private steps(landings: readonly StreetAnchor[], build: Build, clockwise: boolean, radius: number): { lie: Pose; off: Pose } | null {
+  /** Places at steps where a hull can call on its way round, and where nobody else calls; the best first. */
+  private steps(landings: readonly StreetAnchor[], build: Build, clockwise: boolean, radius: number): { lie: Pose; off: Pose }[] {
     const { chart, sea, rounds } = this;
-    let best: { lie: Pose; off: Pose } | null = null;
-    let least = 40;
+    const found: { far: number; lie: Pose; off: Pose }[] = [];
+    const out = build.how.beam / 2 + 1.3;
     for (const a of landings) {
-      const out = build.how.beam / 2 + 1.3;
-      const lie = { x: a.x + a.dx * out, z: a.z + a.dz * out, yaw: 0 };
-      const ahead = Math.atan2(lie.z - chart.cz, lie.x - chart.cx) + (clockwise ? Math.PI / 2 : -Math.PI / 2);
+      const far = Math.abs(Math.hypot(a.x - chart.cx, a.z - chart.cz) - radius) + hash(Math.round(a.x * 9), Math.round(a.z * 9), 7) * 25;
+      if (far > 60 || rounds.some((r) => r?.call && Math.hypot(r.call.lie.x - a.x, r.call.lie.z - a.z) < 18)) continue;
+      const ahead = Math.atan2(a.z - chart.cz, a.x - chart.cx) + (clockwise ? Math.PI / 2 : -Math.PI / 2);
       const side = a.dz * Math.cos(ahead) - a.dx * Math.sin(ahead) > 0 ? 1 : -1;
-      lie.yaw = Math.atan2(a.dz * side, -a.dx * side);
-      const off = { x: lie.x + a.dx * OFF, z: lie.z + a.dz * OFF, yaw: lie.yaw };
-      const far = Math.abs(Math.hypot(lie.x - chart.cx, lie.z - chart.cz) - radius) + hash(Math.round(a.x * 9), Math.round(a.z * 9), 7) * 25;
-      if (far > least || !sea.fits(lie, half(build), build.how.beam / 2, 0.2) || !sea.fits(off, half(build) * 2, build.how.beam / 2, 0.3)) continue;
-      if (rounds.some((r) => r?.call && Math.hypot(r.call.lie.x - lie.x, r.call.lie.z - lie.z) < 14)) continue;
-      [least, best] = [far, { lie, off }];
+      const yaw = Math.atan2(a.dz * side, -a.dx * side);
+      const at = (from: number, along: number): Pose => ({ x: a.x + a.dx * from + a.dz * along, z: a.z + a.dz * from - a.dx * along, yaw });
+      const along = ALONG.find((k) => sea.fits(at(out, k), half(build), build.how.beam / 2, 0.2));
+      if (along === undefined) continue;
+      for (const [i, o] of OFF.entries()) if (sea.fits(at(out + o, along), half(build) * 1.5, build.how.beam / 2, 0.3)) found.push({ far: far + i * 8, lie: at(out, along), off: at(out + o, along) });
     }
-    return best;
+    return found.sort((a, b) => a.far - b.far).slice(0, 8);
   }
 
   /** From where a boat is on to its new round. False when it cannot get there. */

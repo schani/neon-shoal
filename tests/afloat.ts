@@ -21,14 +21,14 @@ export class Harbour {
   stirred: (x: number, z: number, power: number) => void = () => {};
 
   /** `swell`: slope of the waves, RMS. */
-  constructor(demo: Parameters<typeof demoTown>[1], tier: number, private readonly swell = 0.018) {
+  constructor(rooms: Parameters<typeof demoTown>[1] | Uint8Array, tier: number, private readonly swell = 0.018) {
     const camera = new PerspectiveCamera();
     const water = {
       splash: (x: number, z: number, power: number) => this.stirred(x, z, power), plough: () => {}, board: (body: Body) => new Ride(body, WAVES),
       carry: (ride: Ride, dt: number, x: number, z: number, yaw: number, speed: number) => ride.update(dt, x, z, Math.sin(yaw), Math.cos(yaw), speed, this.clock, this.swell),
     };
     this.boats = new Boats({ fleet: new Fleet(), water, camera } as unknown as Engine, this.town, this.chart);
-    this.town.load(demoTown(grid, demo));
+    this.town.load(typeof rooms === 'string' ? demoTown(grid, rooms) : rooms);
     this.chart.update();
     this.boats.replan(tier, { places: [], rocks: [], berths: this.edges(3, 0.1), landings: this.edges(5, 0.12) });
   }
