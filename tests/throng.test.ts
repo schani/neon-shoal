@@ -97,8 +97,8 @@ describe('crowd', () => {
       const { star } = throng;
       if (star >= 0) {
         scenes++;
-        expect(before(star)).toBeGreaterThan(4.5);
-        expect(before(star)).toBeLessThan(8.5);
+        expect(before(star)).toBeGreaterThan(6);
+        expect(before(star)).toBeLessThan(9.6);
         const facing = (Math.sin(w.yaw[star]!) * (me.x - w.x[star]!) + Math.cos(w.yaw[star]!) * (me.z - w.z[star]!)) / before(star);
         // Seen from the side: neither their back nor their eyes.
         expect(facing).toBeGreaterThan(0.1);
@@ -112,6 +112,39 @@ describe('crowd', () => {
       for (const [i, x, z] of was) if (w.seen[i] && before(i) > 0 && before(i) < 8) expect(Math.hypot(w.x[i]! - x, w.z[i]! - z) * 30).toBeLessThan(4);
     }
     expect(scenes).toBeGreaterThan(busy.length / 2);
+  });
+
+  it('after dark has people stand close by with their backs to whoever walks in, beside the faces of the scene', () => {
+    const { centers } = grid;
+    throng.day = false;
+    let [scenes, close] = [0, 0];
+    for (const s of [...street.wish.keys()].sort((a, b) => street.wish[b]! - street.wish[a]!).slice(0, 12)) {
+      const cell = nodeCell(street.nodes[s]!);
+      const to = nodeCell(street.nodes[[...street.link.slice(s * 4, s * 4 + 4)].find((t) => t >= 0)!]!);
+      const [ox, oz] = [centers[to * 2]! - centers[cell * 2]!, centers[to * 2 + 1]! - centers[cell * 2 + 1]!];
+      const long = Math.hypot(ox, oz);
+      const me = { x: centers[cell * 2]!, y: DECK_Y, z: centers[cell * 2 + 1]!, dx: ox / long, dz: oz / long };
+      run(1 / 30, 400);
+      run(1 / 30, 400, { ...me, y: DECK_Y + 1.7 }, me);
+      const { star } = throng;
+      if (star < 0) continue;
+      scenes++;
+      const seen = (i: number): [number, number, number] => {
+        const [x, z] = [w.x[i]! - me.x, w.z[i]! - me.z];
+        return [x * me.dx + z * me.dz, z * me.dx - x * me.dz, Math.hypot(x, z)];
+      };
+      const [on, side] = seen(star);
+      for (const i of out()) {
+        const [ahead, beside, far] = seen(i);
+        if (i === star || ahead < 1 || far > 4.6 || w.still[i]! < 0.9) continue;
+        close++;
+        expect(Math.sin(w.yaw[i]!) * (w.x[i]! - me.x) + Math.cos(w.yaw[i]!) * (w.z[i]! - me.z)).toBeGreaterThan(0);
+        expect(Math.abs(beside / ahead - side / on)).toBeGreaterThan(0.2 / ahead);
+      }
+    }
+    throng.day = true;
+    expect(scenes).toBeGreaterThan(6);
+    expect(close / scenes).toBeGreaterThan(1);
   });
 
   it('follows the hour', () => {

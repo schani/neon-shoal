@@ -5,7 +5,7 @@ import { type Point, wrap } from './motion';
 import { DOUBLED, Lookalikes } from './lookalikes';
 import { GOALS, Pavement, Pose } from './pavement';
 import type { Sight } from './sight';
-import { type Gaffer, type Mark, place } from './tableau';
+import { closeBy, type Gaffer, type Mark, place, type Stand } from './tableau';
 import { damp, dist, type World } from './world';
 
 const State = { gone: 0, walk: 1, seek: 2, stand: 3, leave: 4 } as const;
@@ -53,18 +53,21 @@ const FROM_WALL = 1.5;
 const BY_WALL = 0.3;
 /** Hands meet when a couple is no further than this from walking side by side. */
 const REACH = 0.15;
-/** So many at most are this near before the player when the picture opens. */
+/** So many at most are this near before the player when the picture opens; and the share of those further on who are left out in the rain and on a dry night. */
 const FEW = 2;
+const LEFT_OUT = [0.3, 0.75] as const;
 const NEAR = 3.6;
 /** Nobody stops this near to the player, nor comes towards them when the picture opens. */
 const QUIET = 3.5;
 const BACKS = 8;
+const BACKS_DARK = 14;
 /** For so many seconds nobody crosses the picture then. */
 const CROSSING = 3;
 /** Within so many metres of the player people come and go along the way they look, and how much that draws them; so many of them come towards them, so that one sees faces. */
 const MEET = 32;
 const GREET = 1.8;
 const COMING = 0.7;
+const COMING_DARK = 0.4;
 /** Streets are less crowded this near to the player. */
 const CALM = 13;
 /** What the player looks along is kept open this far, this wide to each side, and how fast people clear it, metres per second. Those who come towards them do so from this much further off. */
@@ -95,6 +98,10 @@ const TALK = 0.8;
 /** The way past them is kept open to so many metres behind them, and no further than this. */
 const PAST = 1.3;
 const LONGEST = 9.5;
+/** Half as wide as the two of them, metres. */
+const FACES = 0.55;
+/** Whoever stands close by for the picture walks on when the player is this near. */
+const PRIVATE = 1.7;
 /** Metres from which passers-by come to play it, people tried for a part when the picture opens, and seconds between two attempts. */
 const RECRUITS = 6;
 const TRIED = 40;
@@ -176,6 +183,9 @@ export interface Others {
 const astray = (homes: number, quarter: number): number => ((homes >> quarter) & 1 ? 0 : 1);
 
 /** What a walker needs to know about a body. */
+/** The two of a scene, and those who frame it. */
+export type Role = 'host' | 'guest' | 'brolly' | 'hood';
+
 export interface Tailor {
   /** Walker `i` may become person number `who` of those one meets among houses of a style: notes what they look like, and tells where they belong, a bit for each style. */
   meet(i: number, who: number, quarter: number): number;
@@ -185,8 +195,8 @@ export interface Tailor {
   enrol(i: number, x: number, z: number): void;
   /** Nobody has looked yet: whoever is dressed for other weather changes. */
   change(): void;
-  /** Whether walker `i` would do in the small scene before the player: a face to look at, and nothing in the way of it. `dresses`: nobody has seen them yet, so they take the one umbrella, or leave theirs at home. */
-  plays(i: number, part: 'host' | 'guest', dresses: boolean): boolean;
+  /** Whether walker `i` would do in the small scene before the player: a face to look at, and nothing in the way of it; or close by, seen from behind, under an umbrella or a hood when it rains. `dresses`: nobody has seen them yet, so they take the one umbrella, or leave theirs at home. */
+  plays(i: number, part: Role, dresses: boolean): boolean;
   /** Two who belong together, `b` to the right of `a` or to the left: whether they walk hand in hand. */
   couple(a: number, b: number, right: boolean): boolean;
   /** Walker `i` is gone. */
@@ -213,7 +223,7 @@ export class Throng {
   readonly alike: Lookalikes;
   alive = 0;
   /** Broad daylight. */
-  day = false;
+  day = true;
   street: Pavement | null = null;
   private world: World | null = null;
   private readonly size: number;
@@ -288,6 +298,10 @@ export class Throng {
   private shut = -1;
   /** Places of the small scene before the player: of who is looked at, and of whom they are with. */
   private marks: readonly [number, number] = [-1, -1];
+  /** Places of those who frame it. */
+  private close: readonly number[] = [];
+  /** After dark and in the rain the picture belongs to umbrellas, hoods and backs: it is full up close, and only the faces of a scene are kept in sight. */
+  private dark = false;
   /** Who is looked at, whether the scene plays, whether and since when it is out of the picture, and when the next may begin. */
   private host = -1;
   private plays = false;
@@ -342,6 +356,7 @@ export class Throng {
     this.feltX.fill(Infinity);
     const mark = (): number => street.posts.push({ x: 0, z: 0, yaw: 0, pose: Pose.host, cell: -1, next: -1, mates: [] }) - 1;
     this.marks = [mark(), mark()];
+    this.close = [mark(), mark(), mark()];
     this.plays = false;
     this.taken = new Uint8Array(street.posts.length);
     this.here = new Uint16Array(street.count);
@@ -508,7 +523,7 @@ export class Throng {
   /** Lets somebody else take the place of a double, or of whoever fits in no better than `from` (see Lookalikes.clash). */
   private recast(i: number, shown: boolean, from = 1): void {
     const { walkers: w, alike, lead } = this;
-    if (this.marks.includes(this.post[i])) return;
+    if (this.poses(i)) return;
     this.begin();
     const ill = alike.clash(i, w.x[i], w.z[i], shown ? w.seen : undefined) + (shown && this.until < Infinity ? 0 : astray(this.homes[i], this.street!.quarter[this.cell[i]]));
     const changed = ill >= from && this.cast(i, w.x[i], w.z[i], shown, ill, shown ? TRIES : SWAPS);
@@ -543,7 +558,7 @@ export class Throng {
     // Left, mostly, as in any harbour city that drives there.
     this.lane[i] = (rng.chance(0.88) ? 1 : -1) * rng.range(0.12, 1);
     this.goal[i] = rng.int(GOALS);
-    this.faces[i] = (i * 0.618) % 1 < COMING ? 1 : 0;
+    this.faces[i] = (i * 0.618) % 1 < (this.dark ? COMING_DARK : COMING) ? 1 : 0;
     this.state[i] = State.walk;
     this.here[s]++;
     return i;
@@ -678,6 +693,7 @@ export class Throng {
     const { seen } = this.sight;
     const { from } = this;
     const cut = this.jumps(eye, player);
+    this.dark = !this.day || rain > 0.1;
     [from.x, from.z] = [eye.x, eye.z];
     for (let s = 0; s < street.count; s++) inView[s] = seen[s] && view.sees((street.sx[s * 4] + street.sx[s * 4 + 2]) / 2, DECK_Y + 1, (street.sz[s * 4] + street.sz[s * 4 + 2]) / 2, 6) ? 1 : 0;
     this.left = cut ? (player ? Infinity : AT_ONCE) : BEHIND;
@@ -689,7 +705,7 @@ export class Throng {
       if (player) {
         this.map(others);
         this.direct(player, time, rain, true);
-        this.part(player);
+        this.part(player, rain);
       }
       heed.fill(1);
       this.opened = time;
@@ -765,16 +781,20 @@ export class Throng {
     const d = dist(ox, oz);
     const level = dist(player.dx, player.dz) + 1e-6;
     Object.assign(aisle, { dx: player.dx / level, dz: player.dz / level, reach: AISLE, spread: 0 });
-    for (const side of [-1, 1]) aisle[side < 0 ? 'left' : 'right'] = Math.max(0, Math.min(OPEN, ...GAUGES.map((on) => this.beside(player, on, side) - LANE)));
+    for (const side of [-1, 1]) aisle[side < 0 ? 'left' : 'right'] = this.dark ? 0 : Math.max(0, Math.min(OPEN, ...GAUGES.map((on) => this.beside(player, on, side) - LANE)));
     if (cut) {
       this.plays = false;
-      for (let i = 0; i < this.walkers.high; i++) if (this.state[i] && marks.includes(this.post[i])) this.stroll(i);
+      for (let i = 0; i < this.walkers.high; i++) if (this.state[i] && this.poses(i)) this.stroll(i);
     } else if (this.plays) {
       const before = (ox * aisle.dx + oz * aisle.dz) / d;
       if (d > OVER[0] && d < OVER[1] && before > 0.6 && taken[marks[0]]) {
         this.missed = time;
         this.away = false;
         if (this.star < 0) return;
+        if (this.dark) {
+          Object.assign(aisle, { dx: ox / d, dz: oz / d, reach: Math.min(d, LONGEST), spread: FACES / d });
+          return;
+        }
         // Between the way the player looks and the scene.
         const [mx, mz] = [aisle.dx + ox / d, aisle.dz + oz / d];
         const m = dist(mx, mz);
@@ -809,7 +829,32 @@ export class Throng {
     this.plays = true;
     this.away = false;
     this.missed = time;
-    if (cut) this.direct(player, time, rain, false);
+    if (!cut) return;
+    this.direct(player, time, rain, false);
+    if (this.dark) this.frames(player, mark, rain);
+  }
+
+  /** Has people stand close to the player, seen from behind, who frame a scene. */
+  private frames(player: Looker, mark: Mark, rain: number): void {
+    const { posts } = this.street!;
+    const open = (x: number, z: number): boolean => !this.still(x, z, BODY) && !this.carts.some((c) => c.passes?.(x, z));
+    closeBy(this.street!, this.world!.town, player, mark, rain > 0.1 ? 3 : 2, () => this.rng.next(), open).forEach((at, k) => {
+      const i = this.find(k % 2 ? 'hood' : 'brolly', at);
+      if (i < 0) return;
+      Object.assign(posts[this.close[k]!]!, at, { pose: Pose.wait });
+      this.take(i, this.close[k]!);
+      if (this.post[i] < 0) return;
+      this.arrive(i);
+      this.walkers.seen[i] = 2;
+      this.walkers.still[i] = 1;
+      this.walkers.yaw[i] = this.heading[i];
+    });
+  }
+
+  /** Whether somebody stands there for the picture. */
+  private poses(i: number): boolean {
+    const p = this.post[i]!;
+    return p >= 0 && (this.marks.includes(p) || this.close.includes(p));
   }
 
   /** Metres from the line that the player looks along to the edge of the street, or a little more than one needs to know. */
@@ -823,17 +868,19 @@ export class Throng {
 
   /** Two for the scene, who were not there before. */
   private engage({ cell, host, guest }: Mark): readonly [number, number] | null {
-    const find = (part: 'host' | 'guest', { x, z }: Mark['host']): number => {
-      for (let k = 0; k < TRIED; k++) {
-        const i = this.spawn(cell, x, z);
-        if (i < 0) return -1;
-        if (this.tailor.plays(i, part, true)) return i;
-        this.remove(i);
-      }
-      return -1;
-    };
-    const first = find('host', host);
-    return first < 0 ? null : [first, find('guest', guest)];
+    const first = this.find('host', { ...host, cell });
+    return first < 0 ? null : [first, this.find('guest', { ...guest, cell })];
+  }
+
+  /** Somebody new who would do for a part. */
+  private find(part: Role, { cell, x, z }: Omit<Stand, 'yaw'>): number {
+    for (let k = 0; k < TRIED; k++) {
+      const i = this.spawn(cell, x, z);
+      if (i < 0) return -1;
+      if (this.tailor.plays(i, part, true)) return i;
+      this.remove(i);
+    }
+    return -1;
   }
 
   /** Two who walk together past the place, or somebody alone. */
@@ -854,32 +901,35 @@ export class Throng {
   }
 
   /** The player appears in the middle of the street: nobody stands where they do, or right before their eyes, and whoever is near has their back to them. */
-  private part(player: Looker): void {
+  private part(player: Looker, rain: number): void {
     const { walkers: w, state, street, world, marks, post, lead } = this;
     const scene = this.star < 0 ? null : street!.posts[marks[0]]!;
+    const close = this.close.filter((p) => this.taken[p]).map((p) => street!.posts[p]!);
+    const backs = this.dark ? BACKS_DARK : BACKS;
     let few = 0;
     for (let i = 0; i < w.high; i++) {
       const [ox, oz] = [w.x[i]! - player.x, w.z[i]! - player.z];
       const d = dist(ox, oz) + 1e-3;
-      if (!state[i] || d > VISTA || marks.includes(post[i])) continue;
+      if (!state[i] || d > VISTA || this.poses(i)) continue;
       const along = ox * player.dx + oz * player.dz;
       if (state[i] === State.stand && along > 0 && !this.welcome(post[i]!, player)) {
         this.remove(i);
         continue;
       }
-      if (d > CALM) continue;
+      if (d > Math.max(CALM, backs)) continue;
       const clear = this.berth(i, along / d);
       const gone =
         // Few up close, and more the further one looks.
-        (along > 0.5 * d && d > clear && (d < NEAR ? ++few > FEW : this.rng.chance(0.75 - (d / CALM) * 0.65))) ||
+        (along > 0.5 * d && d > clear && d < CALM && (d < NEAR ? ++few > FEW : this.rng.chance((0.75 - (d / CALM) * 0.65) * (!this.dark ? 1 : LEFT_OUT[rain > 0.1 ? 0 : 1])))) ||
         (d < QUIET && along > 0 && state[i] === State.stand) ||
-        this.within(ox, oz) ||
-        (scene && dist(w.x[i] - scene.x, w.z[i] - scene.z) < 2);
+        this.within(ox, oz, this.dark ? 0.3 : OPEN) ||
+        (scene && dist(w.x[i] - scene.x, w.z[i] - scene.z) < 2) ||
+        close.some(({ x, z }) => dist(w.x[i] - x, w.z[i] - z) < BODY);
       if (gone) {
         this.remove(i);
         continue;
       }
-      if (along > 0.3 * d && d < BACKS && state[i] === State.walk && lead[i] < 0 && !this.leaves(i, player)) {
+      if (along > 0.3 * d && d < backs && state[i] === State.walk && lead[i] < 0 && !this.leaves(i, player)) {
         this.remove(i);
         continue;
       }
@@ -898,12 +948,12 @@ export class Throng {
     // Whoever walks with somebody has turned round with them.
     for (let i = 0; i < w.high; i++) {
       const j = lead[i];
-      if (!state[i] || j < 0 || dist(w.x[i] - player.x, w.z[i] - player.z) > BACKS) continue;
+      if (!state[i] || j < 0 || dist(w.x[i] - player.x, w.z[i] - player.z) > backs) continue;
       const [sin, cos] = [Math.sin(w.yaw[j]), Math.cos(w.yaw[j])];
       [w.x[i], w.z[i]] = [w.x[j] - cos * this.right[i] - sin * this.back[i], w.z[j] + sin * this.right[i] - cos * this.back[i]];
       w.yaw[i] = this.heading[i] = w.yaw[j];
       [this.vx[i], this.vz[i], w.speed[i]] = [this.vx[j], this.vz[j], w.speed[j]];
-      if (this.within(w.x[i] - player.x, w.z[i] - player.z)) this.remove(i);
+      if (this.within(w.x[i] - player.x, w.z[i] - player.z, this.dark ? 0.3 : OPEN)) this.remove(i);
     }
   }
 
@@ -931,7 +981,7 @@ export class Throng {
   }
 
   /** So many metres from the player, where nothing should be between them and what they look at. */
-  private within(ox: number, oz: number, wide = OPEN): boolean {
+  private within(ox: number, oz: number, wide: number): boolean {
     const { dx, dz, reach, spread } = this.aisle;
     const on = ox * dx + oz * dz;
     return on > 0 && on < reach && Math.abs(oz * dx - ox * dz) < wide + on * spread;
@@ -947,7 +997,7 @@ export class Throng {
     [vx[i], vz[i], w.speed[i]] = [(ux / l) * pace[i], (uz / l) * pace[i], pace[i]];
     w.yaw[i] = this.heading[i] = Math.atan2(ux, uz);
     if (ux * player.dx + uz * player.dz < -0.1 * l) return false;
-    for (let t = 0; t <= CROSSING; t += 0.5) if (this.within(w.x[i] + vx[i] * t - player.x, w.z[i] + vz[i] * t - player.z, OPEN * 0.7)) return false;
+    for (let t = 0; t <= CROSSING; t += 0.5) if (this.within(w.x[i] + vx[i] * t - player.x, w.z[i] + vz[i] * t - player.z, this.dark ? 0.1 : OPEN * 0.7)) return false;
     return true;
   }
 
@@ -1015,7 +1065,7 @@ export class Throng {
     const low = eye.y < DECK_Y + 14;
     const d = dist(sx[s * 4] - eye.x, sz[s * 4] - eye.z);
     const calm = low ? Math.exp(-((d / CALM) ** 2)) : 0;
-    const pull = low ? 0.6 + 1.25 * Math.exp(-((d / 50) ** 2)) - 1.2 * calm : 1 + ABOVE * Math.exp(-((d / BELOW) ** 2));
+    const pull = low ? 0.6 + 1.25 * Math.exp(-((d / 50) ** 2)) - (this.dark ? 0.8 : 1.2) * calm : 1 + ABOVE * Math.exp(-((d / BELOW) ** 2));
     this.wanted[s] = Math.min(room[s] * FULL, (wish[s] * pull * goal) / this.total);
     this.tight[s] = 1 + 1.5 * calm;
   }
@@ -1200,7 +1250,7 @@ export class Throng {
             if (d < BODY) {
               // Who stands there or pushes something does not give way, until somebody gets no further because of them.
               const stands = who < size && state[who] === State.stand;
-              if (stands && this.held[i] > PRESSED && !marks.includes(post[who]!)) timer[who] = 0;
+              if (stands && this.held[i] > PRESSED && !this.poses(who)) timer[who] = 0;
               const k = (Math.min(BODY - d, dt * PARTS) / d) * (stands || (who < size && this.load[who]) ? 1 : 0.5);
               x -= ox * k;
               z -= oz * k;
@@ -1385,7 +1435,9 @@ export class Throng {
     const { x, z, yaw } = this.street!.posts[p]!;
     const [ox, oz] = [x - player.x, z - player.z];
     const d = dist(ox, oz);
-    return d > 4 && !this.central(ox, oz, player) && (d > SHY || -(Math.sin(yaw) * ox + Math.cos(yaw) * oz) < 0.85 * d);
+    const stares = -(Math.sin(yaw) * ox + Math.cos(yaw) * oz) / d;
+    if (this.dark && stares < -0.2) return d > 2.2 && !this.within(ox, oz, 0.3);
+    return d > 4 && !this.central(ox, oz, player) && (d > SHY || stares < 0.85);
   }
 
   /** Those who walk together stop for a chat where there is a ring for them. */
@@ -1419,7 +1471,7 @@ export class Throng {
     const at = street!.posts[this.post[i]]!;
     this.vx[i] = this.vz[i] = w.speed[i] = 0;
     // A scene goes on for as long as it is looked at.
-    const scene = this.marks.includes(this.post[i]);
+    const scene = this.poses(i);
     timer[i] -= scene ? (this.plays ? 0 : dt * 12) : this.wet(i, this.post[i]!, rain) ? dt * 12 : dt;
     // The queue moves up.
     if (at.pose === Pose.queue && at.next >= 0 && !taken[at.next] && rng.chance(0.4)) {
@@ -1427,6 +1479,7 @@ export class Throng {
       this.take(i, at.next);
       return;
     }
+    if (player && this.close.includes(this.post[i]!) && dist(player.x - w.x[i]!, player.z - w.z[i]!) < PRIVATE) return this.stroll(i);
     // Settle on the mark: some have a wall behind them.
     w.x[i] += (at.x - w.x[i]!) * damp(dt, 2);
     w.z[i] += (at.z - w.z[i]!) * damp(dt, 2);

@@ -74,7 +74,7 @@ const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.02, guard
 const PATTERNED = new Set(['Male_Adult_13', 'Delivery_Male_01', 'Construction_Male_01']);
 const SELDOM = 0.25;
 /** Bare shoulders or arms: in rain only under a coat. */
-const BARE = new Set(['Construction_Male_04', 'Female_Adult_01', 'Female_Adult_03', 'Female_Adult_08', 'Female_Adult_13', 'Female_Adult_17', 'Male_Adult_01', 'Male_Adult_06', 'Male_Adult_08', 'Male_Adult_09', 'Male_Adult_20', 'Sports_Female_02']);
+export const BARE = new Set(['Construction_Male_04', 'Female_Adult_01', 'Female_Adult_03', 'Female_Adult_08', 'Female_Adult_13', 'Female_Adult_17', 'Male_Adult_01', 'Male_Adult_06', 'Male_Adult_08', 'Male_Adult_09', 'Male_Adult_20', 'Sports_Female_02']);
 const BALD = new Set(['Business_Male_04', 'Business_Male_07', 'Male_Adult_13', 'Male_Adult_14']);
 /** Share of those out in the rain who have a coat or a hood: a raincoat fits fewer of the women's bodies. */
 const COATED = { f: 0.64, m: 0.96 };
