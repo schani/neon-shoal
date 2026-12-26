@@ -95,7 +95,7 @@ function look({ walkers: w, throng, seen }: City, at: Place, beside: number) {
   const near = who.filter((i) => away(i) < OUTLINES);
   const close = who.filter((i) => away(i) < 18);
   const alike = near.map((i) => near.filter((j) => shape[j] === shape[i]).length);
-  const stands = who.filter((i) => w.still[i]! > 0.9);
+  const stands = who.filter((i) => w.speed[i]! < 0.22);
   const stays = stands.filter((i) => stances.of[i]);
   const arms = (i: number): string => `${w.gaits[i]!.resting.right} ${w.gaits[i]!.resting.left}`;
   const hand = (i: number, kind: number): [number, number] => {
@@ -103,7 +103,7 @@ function look({ walkers: w, throng, seen }: City, at: Place, beside: number) {
     const [x, z] = kind === Hold.lead ? [0.3 * s, -0.09] : [0.28 * s, 0.09];
     return [w.x[i]! + x * Math.cos(w.yaw[i]!) + z * Math.sin(w.yaw[i]!), w.z[i]! - x * Math.sin(w.yaw[i]!) + z * Math.cos(w.yaw[i]!)];
   };
-  const has = (kind: number): number[] => [...Array(w.high).keys()].filter((i) => throng.present(i) && w.seen[i] && away(i) < FAR && w.clasp[i]! > 0.5 && w.still[i]! < 0.5 && [w.gaits[i]!.moving.left, w.gaits[i]!.moving.right].includes(kind));
+  const has = (kind: number): number[] => [...Array(w.high).keys()].filter((i) => throng.present(i) && w.seen[i] && away(i) < FAR && w.clasp[i]! > 0.5 && w.speed[i]! > 0.22 && [w.gaits[i]!.moving.left, w.gaits[i]!.moving.right].includes(kind));
   const leaders = has(Hold.lead).map((i) => hand(i, Hold.lead));
   const count = (of: number[], ...roles: string[]): number => of.filter((i) => roles.includes(avatars[w.gaits[i]!.avatar]!.role)).length;
   const all = [...w.seen.keys()].filter((i) => throng.present(i));
@@ -121,7 +121,7 @@ function look({ walkers: w, throng, seen }: City, at: Place, beside: number) {
     same: near.toSorted((i, j) => away(i) - away(j)).slice(0, 12).map((i) => w.gaits[i]!.avatar).filter((a, k, all) => all.indexOf(a) < k).length,
     trades: count(who, 'chef', 'builder', 'guard'),
     office: count(around, 'suit', 'guard') / around.length,
-    still: who.filter((i) => w.still[i]! > 0.5).length / who.length,
+    still: who.filter((i) => w.speed[i]! < 0.22).length / who.length,
     idle: stands.filter((i) => arms(i) === `${Hold.free} ${Hold.free}`).length / who.length,
     echoes: stands.filter((i) => stands.some((j) => j !== i && arms(i) === arms(j) && apart(i, j) < 6)).length / Math.max(10, stands.length),
     /** Whoever stays somewhere like somebody else near them. */

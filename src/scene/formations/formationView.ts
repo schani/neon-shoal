@@ -21,6 +21,8 @@ import {
 } from '../../engine';
 import { DECK_Y, type Formation, type FormationKind, LEVELS, type Town } from '../../model';
 import { type Disc, discs, trace } from '../architecture/floor';
+import type { Ground } from '../architecture/streetPlan';
+import { type Patch, survey } from '../architecture/underfoot';
 import type { Anchor } from './anchors';
 import type { Hung } from './billboard';
 import { BUILDERS } from './builders';
@@ -71,6 +73,7 @@ interface Drawn {
   stage: Stage;
   drawing: Drawing;
   solids: readonly Disc[];
+  underfoot: Patch | null;
 }
 
 /** A set-piece on the drawing board. What it follows stands until it is done. */
@@ -106,6 +109,7 @@ export class FormationView {
   constructor(
     readonly engine: Engine,
     readonly town: Town,
+    private readonly ground: Ground,
   ) {
     this.kit = new HoloKit(engine);
     this.koi = new KoiPond(this.kit);
@@ -159,6 +163,7 @@ export class FormationView {
     for (const p of gone) {
       if (this.followed(p)) continue;
       this.pieces.delete(p.formation.id);
+      this.ground.lay(p.formation.id, null);
       touched.add(p.bucket);
       const heir = fresh.some((f) => f.kind === p.formation.kind && f.cells.some((c) => p.formation.cells.includes(c)));
       if (heir || gone.length > CROWD) this.drop(p);
@@ -210,6 +215,7 @@ export class FormationView {
     this.stand(this.build(f, key, sight, step.value, parent, false), touched);
     if (parent && parent.formation.id !== f.id && !this.followed(parent)) {
       this.pieces.delete(parent.formation.id);
+      this.ground.lay(parent.formation.id, null);
       this.drop(parent);
       touched.add(parent.bucket);
     }
@@ -318,11 +324,13 @@ export class FormationView {
     yield;
     const drawing = w.finish();
     yield;
-    return { stage, drawing, solids: f.level ? [] : discs(yield* trace(drawing, DECK_Y)) };
+    if (f.level) return { stage, drawing, solids: [], underfoot: null };
+    return { stage, drawing, solids: discs(yield* trace(drawing, DECK_Y)), underfoot: yield* survey(drawing, DECK_Y) };
   }
 
-  private build(f: Formation, key: number, sight: Sight, { stage: s, drawing, solids }: Drawn, parent: Piece | undefined, quiet: boolean): Piece {
+  private build(f: Formation, key: number, sight: Sight, { stage: s, drawing, solids, underfoot }: Drawn, parent: Piece | undefined, quiet: boolean): Piece {
     const { chunks, emitters, anchors, props, lights } = drawing;
+    this.ground.lay(f.id, underfoot);
     const { parts, blocks } = this.claim(Math.ceil(s.beats.length / BLOCK));
     // Without free ids the piece still stands, it just does not pop.
     for (const c of Object.values(chunks)) for (let i = 0; i < c.part.length; i++) c.part[i] = blocks ? c.part[i]! + parts : parts;

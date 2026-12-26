@@ -29,7 +29,7 @@ function city(name: 'title' | 'first'): { town: Town; world: World; street: Pave
   sight.survey();
   sight.rebuild(street);
   const walkers = new Walkers();
-  const throng = new Throng(walkers, sight, { meet: () => 255, stay: () => {}, leave: () => {}, stops: () => true, toes: () => 0.2, enrol: (i) => ((throng.pace[i] = 1.3), (throng.cadence[i] = 0.7), (walkers.gaits[i] = { coat: 1 } as never)), pose: () => {}, change: () => {}, couple: () => false, plays: () => true }, mesh, 1, (x, z) => ({ x: x + 1.5, y: DECK_Y + 2.4, z, lux: 60 }), () => 0);
+  const throng = new Throng(walkers, sight, { meet: () => 255, stay: () => {}, leave: () => {}, stops: () => true, toes: () => 0.2, enrol: (i) => ((throng.pace[i] = 1.3), (walkers.gaits[i] = { coat: 1 } as never)), pose: () => {}, change: () => {}, couple: () => false, plays: () => true }, mesh, 1, (x, z) => ({ x: x + 1.5, y: DECK_Y + 2.4, z, lux: 60 }), () => 0);
   return { town, world, street, walkers, throng, sight, mesh };
 }
 
@@ -141,14 +141,14 @@ describe('crowd', () => {
       const [on, side] = seen(star);
       for (const i of out()) {
         const [ahead, beside, far] = seen(i);
-        if (i === star || ahead < 1 || far > 4.6 || w.still[i]! < 0.9) continue;
+        if (i === star || ahead < 1 || far > 4.6 || w.speed[i]! > 0.22) continue;
         close++;
         expect(Math.sin(w.yaw[i]!) * (w.x[i]! - me.x) + Math.cos(w.yaw[i]!) * (w.z[i]! - me.z)).toBeGreaterThan(0);
         expect(Math.abs(beside / ahead - side / on)).toBeGreaterThan(0.2 / ahead);
         // Nor in the middle quarter of the picture.
         expect(Math.abs(beside / ahead)).toBeGreaterThan(0.17 + 0.2 / ahead);
       }
-      const near = (): number => out().filter((i) => w.still[i]! > 0.9 && seen(i)[0] > 1 && seen(i)[2] < 4.6).length;
+      const near = (): number => out().filter((i) => w.speed[i]! < 0.22 && seen(i)[0] > 1 && seen(i)[2] < 4.6).length;
       const before = near();
       run(8, 400, { ...me, y: DECK_Y + 1.7 }, me, 0.2);
       stay += near() / Math.max(1, before);

@@ -28,7 +28,7 @@ const AT_ONCE = 40;
 /** Corners on a way at most. */
 const CORNERS = 64;
 
-/** The library that builds the mesh and moves people on it: Recast and Detour. */
+/** The library that builds the mesh and finds ways on it: Recast and Detour. */
 export const prepare = (): Promise<void> => init();
 export const prepared = (): boolean => Raw.Module !== undefined;
 
@@ -43,10 +43,6 @@ export class Walkmesh {
   /** The mesh and what is needed to ask it, once the library is there. */
   private get lib(): ReturnType<typeof open> {
     return (this.opened ??= open());
-  }
-
-  get mesh(): NavMesh {
-    return this.lib.mesh;
   }
 
   /** Builds what is not there yet or has changed, a tile at a time, those near (x, z) first. */
