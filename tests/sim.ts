@@ -34,6 +34,7 @@ vi.doMock('../src/engine', async (actual) => ({ ...(await actual<object>()), Cro
 
 const { Architecture } = await import('../src/scene/architecture/architecture');
 const { discs, footing } = await import('../src/scene/architecture/floor');
+const { billing } = await import('../src/scene/formations/billboard');
 const { BUILDERS } = await import('../src/scene/formations/builders');
 const { FormationView } = await import('../src/scene/formations/formationView');
 const { Stage } = await import('../src/scene/formations/stage');
@@ -97,7 +98,7 @@ export class Sim {
     this.camera.updateMatrixWorld(true);
     const nothing = () => {};
     const engine = {
-      renderer: mute, scene: mute, gi: mute, fog: mute, lights: { set: nothing, floating: new Set() }, tally: nothing,
+      renderer: mute, scene: mute, gi: mute, fog: mute, feature: nothing, lights: { set: nothing, floating: new Set(), brightest: () => null }, tally: nothing,
       camera: this.camera, fleet: this.fleet, farShore: { roofAt: () => 0 }, water: { heightAt: () => 0, splash: nothing, plough: nothing }, weather: { burst: nothing }, props: { set: (group: string, refs: readonly PropRef[]) => void this.placed.set(group, refs) }, geometry: this.geometry,
       await: nothing, invalidateShadows: nothing, spare: { run: (work: (ms: number) => void) => work(1e6) },
     } as unknown as Engine;
@@ -134,11 +135,12 @@ export class Sim {
     architecture.search();
     const sharing = new Map<number, Formation[]>();
     for (const f of found) for (const c of f.cells) sharing.set(c, [...(sharing.get(c) ?? []), f]);
+    const bills = billing(town, found);
     const solids: Disc[] = [];
     this.sets = [];
     for (const id of this.boxes.keys()) if (id >= PIECES) this.boxes.delete(id);
     const places = found.flatMap((f, i) => {
-      const stage = new Stage(town, writer, f, sharing);
+      const stage = new Stage(town, writer, f, sharing, bills.get(f.id) ?? []);
       stage.beat(0, f.x, f.y, f.z);
       const steps = BUILDERS[f.kind](stage);
       while (steps && !steps.next().done);

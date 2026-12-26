@@ -21,9 +21,11 @@ const BAGS = 60;
 /** The same for those in view together. */
 const VIEW = [70, 44] as const;
 const BUCKETS = 4096;
-/** Metres within which the old, the bald and those with a hat are few, and how ill one more fits in for each who is there. */
-const NEAR = 9;
-const FEW = [3, 3, 2] as const;
+/** Metres within which the old, the bald, those with a hat and those with their hood up are few, and how ill one more fits in for each who is there. */
+const NEAR = [9, 9, 9, 5] as const;
+const FEW = [3, 3, 2, 3] as const;
+/** So many of each go unnoticed. */
+const SPARE = [0, 0, 0, 2] as const;
 
 /** People by a number they share; 0 for none. */
 class Kin {
@@ -75,8 +77,8 @@ export interface Keys {
   coat: number;
   /** Of what they wear above: 0 dark to 3 light, and 4 for each hue. */
   tone: number;
-  /** 1 for somebody over sixty, for a bald head, and for a hat. */
-  few: readonly [number, number, number];
+  /** 1 for somebody over sixty, for a bald head, for a hat, and for a hood. */
+  few: readonly [number, number, number, number];
 }
 
 /** Colours one takes for the same at a glance. */
@@ -198,7 +200,8 @@ export class Lookalikes {
     ill += 2 * Math.max(0, alike);
     for (let k = 0; k < FEW.length; k++) {
       const kin = few[k]!;
-      for (let j = kin.of[who] ? kin.after(1) : -1; j >= 0 && ill < most; j = kin.after(1, j)) if (near(j, NEAR)) ill += FEW[k]!;
+      let spare = SPARE[k]!;
+      for (let j = kin.of[who] ? kin.after(1) : -1; j >= 0 && ill < most; j = kin.after(1, j)) if (near(j, NEAR[k]!) && spare-- <= 0) ill += FEW[k]!;
     }
     if (body)
       for (let j = bodies.after(body); j >= 0 && ill < most; j = bodies.after(body, j))

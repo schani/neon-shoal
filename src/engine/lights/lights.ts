@@ -10,7 +10,7 @@ import type { N } from '../nodes';
 import { gatherLamps, shineLamps } from './deferred.wgsl';
 import { airLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, seaStreaks, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
 import { LampShadows } from './lampShadows';
-import { boost, heirs, type Light, LIFT, NIT, sound } from './light';
+import { boost, heirs, type Light, LIFT, luxAt, NIT, sound } from './light';
 import { type Box, LightGrid, type Point } from './lightGrid';
 import { Veils } from './veils';
 
@@ -19,6 +19,8 @@ const KIND = { point: 0, spot: 1, rect: 2, tube: 3 } as const;
 const FULL = 28;
 /** Lamps for what is not lit from the gathered picture. */
 const FEW = 5;
+/** Lux that nobody notices on a face. */
+const DIM = 2;
 /** Metres by which signs, awnings and pipes stand out from the walls. */
 const OVERHANG = 6;
 /** A frame gives a millisecond to so many lamps on their way to new cells, and this many at most: a house moves hundreds, a new town thousands. */
@@ -206,6 +208,19 @@ export class Lights {
   /** The lamps that stay put. */
   still(): Light[] {
     return [...this.ids.keys()];
+  }
+
+  /** The lamp that does most for a face at a point, and the lux it gives; walls are in the way. */
+  brightest(x: number, y: number, z: number): { lamp: Light; lux: number } | null {
+    const night = G.night.value;
+    const lit: { lamp: Light; lux: number }[] = [];
+    for (const lamp of this.ids.keys()) {
+      const lux = luxAt(lamp, x - lamp.x, y - lamp.y, z - lamp.z, night);
+      if (lux > DIM) lit.push({ lamp, lux });
+    }
+    const [a, b, c] = [x, y, z].map((v, i) => Math.round((v - VOX_MIN[i as 0 | 1 | 2]) / VOXEL) - 1) as [number, number, number];
+    const from = (l: Light): Point => this.data.slice(this.ids.get(l)! * 24 + 20, this.ids.get(l)! * 24 + 23) as unknown as Point;
+    return lit.sort((p, q) => q.lux - p.lux).find(({ lamp }) => this.field.sees(from(lamp), a, b, c)) ?? null;
   }
 
   /** Those that move this frame, without guides and projections: they have no bulb. */

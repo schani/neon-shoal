@@ -4,6 +4,7 @@ import { MeshWriter as Writer } from '../src/engine/geometry/meshWriter';
 import { createGrid, demoTown, findFormations, type Formation, LEVELS, packRoom, Rng, roomStyle, type StyleId, Town } from '../src/model';
 import type { WallCtx } from '../src/scene/architecture/context';
 import { STYLE_BUILDERS } from '../src/scene/architecture/styles';
+import { billing } from '../src/scene/formations/billboard';
 import { BUILDERS } from '../src/scene/formations/builders';
 import { sightOf } from '../src/scene/formations/sight';
 import { Stage } from '../src/scene/formations/stage';
@@ -149,7 +150,7 @@ it('a set-piece that is told the same about the town again would be built the sa
     };
     const build = (f: Formation, by: ReturnType<typeof sharing>) => {
       const sight = sightOf(town);
-      const stage = new Stage(sight.town, w, f, by);
+      const stage = new Stage(sight.town, w, f, by, billing(town, findFormations(town)).get(f.id) ?? []);
       stage.beat(0, f.x, f.y, f.z);
       w.stream('core').frame(0, 0, 0);
       const steps = BUILDERS[f.kind](stage);

@@ -24,7 +24,7 @@ function city(name: 'title' | 'first'): { town: Town; world: World; street: Pave
   sight.survey();
   sight.rebuild(street);
   const walkers = new Walkers();
-  const throng = new Throng(walkers, sight, { meet: () => 255, stay: () => {}, leave: () => {}, stops: () => true, toes: () => 0.2, enrol: (i) => ((throng.pace[i] = 1.3), (throng.cadence[i] = 0.7)), pose: () => {}, change: () => {}, couple: () => false }, 1);
+  const throng = new Throng(walkers, sight, { meet: () => 255, stay: () => {}, leave: () => {}, stops: () => true, toes: () => 0.2, enrol: (i) => ((throng.pace[i] = 1.3), (throng.cadence[i] = 0.7)), pose: () => {}, change: () => {}, couple: () => false, plays: () => true }, 1, (x, z) => ({ x: x + 1.5, y: DECK_Y + 2.4, z, lux: 60 }), () => 0);
   return { town, world, street, walkers, throng, sight };
 }
 
@@ -76,6 +76,40 @@ describe('crowd', () => {
     }
     expect(sum).toBeGreaterThan(1.05);
     expect(least).toBeGreaterThan(0.7);
+  });
+
+  it('makes way for whoever walks in, and has a small scene play before them', () => {
+    const { centers } = grid;
+    const busy = [...street.wish.keys()].sort((a, b) => street.wish[b]! - street.wish[a]!).slice(0, 12);
+    let scenes = 0;
+    for (const s of busy) {
+      const cell = nodeCell(street.nodes[s]!);
+      // Along the street, to the neighbour with most of it behind.
+      const next = [...street.link.slice(s * 4, s * 4 + 4)].filter((t) => t >= 0)[0]!;
+      const to = nodeCell(street.nodes[next]!);
+      const [ox, oz] = [centers[to * 2]! - centers[cell * 2]!, centers[to * 2 + 1]! - centers[cell * 2 + 1]!];
+      const long = Math.hypot(ox, oz);
+      const me = { x: centers[cell * 2]!, y: DECK_Y, z: centers[cell * 2 + 1]!, dx: ox / long, dz: oz / long };
+      const eye = { ...me, y: DECK_Y + 1.7 };
+      const before = (i: number): number => Math.hypot(w.x[i]! - me.x, w.z[i]! - me.z) * ((w.x[i]! - me.x) * me.dx + (w.z[i]! - me.z) * me.dz > 0 ? 1 : -1);
+      run(1 / 30, 400);
+      run(1 / 30, 400, eye, me);
+      const { star } = throng;
+      if (star >= 0) {
+        scenes++;
+        expect(before(star)).toBeGreaterThan(4.5);
+        expect(before(star)).toBeLessThan(8.5);
+        const facing = (Math.sin(w.yaw[star]!) * (me.x - w.x[star]!) + Math.cos(w.yaw[star]!) * (me.z - w.z[star]!)) / before(star);
+        expect(facing).toBeGreaterThan(0.3);
+      }
+      for (const i of out()) if (before(i) > 0 && before(i) < 3) expect(w.speed[i]!).toBeGreaterThan(0.2);
+      // They step aside; nobody is thrown.
+      const was = out().map((i) => [i, w.x[i]!, w.z[i]!] as const);
+      Object.assign(me, { x: me.x + me.dx * 0.05, z: me.z + me.dz * 0.05 });
+      run(1 / 30, 400, { ...me, y: DECK_Y + 1.7 }, me);
+      for (const [i, x, z] of was) if (w.seen[i] && before(i) > 0 && before(i) < 8) expect(Math.hypot(w.x[i]! - x, w.z[i]! - z) * 30).toBeLessThan(4);
+    }
+    expect(scenes).toBeGreaterThan(busy.length / 2);
   });
 
   it('follows the hour', () => {
