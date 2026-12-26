@@ -9,6 +9,7 @@ import { Boats } from './boats';
 import { Carts } from './carts';
 import { Drones } from './drones';
 import { Flybys } from './flybys';
+import type { Point } from './motion';
 import { Parked } from './parked';
 import { lookerOf, People } from './people';
 import { Chart } from './routes';
@@ -28,6 +29,9 @@ export interface Actor {
   happy: boolean;
 }
 
+/** Seconds in which the light finds somebody else. */
+const FADE = 0.5;
+
 /** Everything that moves: crowds, animals, boats, drones, sky traffic. */
 export class Life {
   private readonly world: World;
@@ -46,6 +50,8 @@ export class Life {
   private readonly lights: Emitter[] = [];
   /** Lamps that move and light surfaces directly. */
   private readonly beams: Light[] = [];
+  /** Who the picture is about, and how much. */
+  private readonly shown = { x: 0, y: 0, z: 0, much: 0 };
   private tier = 0;
   /** Seconds until routes are redrawn; edits come in bursts. */
   private settle = 0;
@@ -202,11 +208,27 @@ export class Life {
     this.carts.update(dt, bustle, looker, view, contact, this.people);
     this.flybys.update(dt, bustle, looker, view, this.people);
     this.people.update(dt, player, bustle, view, contact, [...this.boats.crew, ...this.carts.riders], this.carts.list);
+    this.feature(dt);
     this.drones.update(dt, bustle);
     this.airship.update(dt, bustle);
     this.animals.update(dt, player, view, contact);
     contact.end();
     this.shine();
+  }
+
+  /** The face the picture is about while somebody walks the streets, or null. */
+  get scene(): Point | null {
+    return this.people.scene;
+  }
+
+  /** Tell the engine who that is. One fades out before the next fades in. */
+  private feature(dt: number): void {
+    const { shown, engine } = this;
+    const { scene } = this;
+    const same = scene && Math.hypot(scene.x - shown.x, scene.z - shown.z) < 0.5;
+    if (scene && (same || !shown.much)) Object.assign(shown, scene);
+    shown.much = Math.max(0, Math.min(1, shown.much + (scene && (same || !shown.much) ? dt : -dt) / FADE));
+    engine.feature(shown.x, shown.y, shown.z, shown.much);
   }
 
   /** Hand the engine the moving lights that matter most to the camera. */

@@ -35,6 +35,8 @@ export const G = {
   flash: u(0),
   /** What the camera looks at. */
   focus: u(new Vector3()),
+  /** Whom the picture is about in the street: the middle of a face in the crowd, and how much, 0..1. */
+  subject: u(new Vector4(0, 0, 0, 0)),
   /** Metres from the eye times this: how far away a normal lens would show it. Below 1 for long lenses. */
   lens: u(1),
   /** Size of a finished pixel in drawn ones. Surfaces are as detailed as the finished picture can show. */
@@ -43,6 +45,4 @@ export const G = {
   street: u(0),
   /** 0 city → 1 hamlet, where far more windows are lit. */
   homely: u(0),
-  /** Head of whoever the camera is about, and 0..1 how much they are. */
-  subject: u(new Vector4()),
 };

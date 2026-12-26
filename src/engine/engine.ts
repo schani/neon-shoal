@@ -257,6 +257,11 @@ export class Engine {
     G.street.value = street;
   }
 
+  /** Whom the picture is about: the middle of their face, and how much, 0..1. */
+  feature(x: number, y: number, z: number, much: number): void {
+    G.subject.value.set(x, y, z, much);
+  }
+
   get lens(): Pipeline['lens'] {
     return this.pipeline.lens;
   }
