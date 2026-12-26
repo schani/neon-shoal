@@ -65,7 +65,7 @@ First picture at 1440p High, commit b839f353, other programs on 2 to 8 cores: 'm
 ## Rules that keep it fast
 
 - Opaque materials write what they are, not how they are lit: `pipeline/lampPass.ts` lights every pixel once, afterwards.
-- Geometry is thrown away on the GPU, by cluster (`scene-gpu/`) and by prop (`props/cull.ts`), also when it stood behind something in the last frame (`scene-gpu/depthGrid.ts`). Whoever takes away something large calls `DepthGrid.forget`.
+- Geometry is thrown away on the GPU, by cluster and triangle (`scene-gpu/`) and by prop (`props/cull.ts`), clusters and props also when they stood behind something in the last frame (`scene-gpu/depthGrid.ts`). Whoever takes away something large calls `DepthGrid.forget`.
 - Under a drawn pixel lie small triangles, so every surface shader runs more than once per pixel: what cannot be seen from afar belongs into a branch on the distance.
 - Buffers that only the GPU reads are handed over (`lend.ts`) and leave no copy in JavaScript.
 - Of buffers written every frame only the used part is sent (`addUpdateRange`). `DynamicDrawUsage` sends all of it, every frame.
