@@ -20,7 +20,8 @@ const CLEAR = 300;
 /** Where the light of the city itself comes from once the sky is dark. */
 const DOWNTOWN = vec2(-0.86, 0.51);
 
-/** Metres over which mist and smog take two thirds of what is left of a mass: thinner than the frame's, or nothing would be. */
+/** Metres over which clear day, mist and smog take two thirds of what is left of a mass: thinner than the frame's, or nothing would be. */
+const DAY = 2300;
 const MIST = 950;
 const SMOG = 380;
 /** The part of a colour below zero, which three.js would cut off. It takes back some of the fog that the frame adds. */
@@ -326,7 +327,8 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
     If(cameraPosition.y.greaterThan(0), () => {
       const frame: N = fog.before(P).toVar();
       const left: N = frame.a.clamp(0.01, 0.99).toVar();
-      const more: N = exp(far.div(mix(float(-MIST), float(-SMOG), SKY.dust))).sub(left).max(0).toVar();
+      const clear: N = smoothstep(0.32, 0.14, SKY.haze).mul(smoothstep(0.9, 0.4, G.night));
+      const more: N = exp(far.div(mix(mix(float(-MIST), float(-DAY), clear), float(-SMOG), SKY.dust))).sub(left).max(0).toVar();
       seen.assign(seen.mul(left.add(more)).sub(frame.rgb.mul(more).div(left.oneMinus())).div(left));
     });
     debt.assign(seen.min(0));

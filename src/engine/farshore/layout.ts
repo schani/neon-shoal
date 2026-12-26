@@ -1,4 +1,4 @@
-import { type Block, COLD, flats, house, lamp, lamps, mast, pick, plain, quayCrane, RED, sign, SODIUM, span, stacks, tower, towerCrane } from './buildings';
+import { type Block, COLD, flats, house, lamp, lamps, loader, mast, pick, plain, quayCrane, RED, sign, SODIUM, span, stacks, tower, towerCrane } from './buildings';
 import { Kit, type Paint, type Random, random, Skin } from './kit';
 import { type Ship, ship } from './ships';
 
@@ -189,7 +189,12 @@ const godowns: District = (s) => {
   for (let i = 0; i < 9; i++) for (const b of [17, 31]) k.drum(at - 52 + i * 13, b, 6.3, 6.3, QUAY, QUAY + 41, { ...plain(0xb7b1a3, rnd()), flood: 0.3 }, plain(0x8d897e), 12);
   k.box(at, 24, 118, 12, QUAY + 41, QUAY + 48, paint(Skin.shed, 0xa8a294, rnd));
   k.box(at + 66, 24, 17, 22, QUAY, QUAY + 66, paint(Skin.piers, 0xb1ab9d, rnd), plain(0x77736a));
-  k.beam([at + 60, QUAY + 55, 14], [at + 34, QUAY + 24, -12], 2.6, 2.6, plain(0x8f8b7f));
+  // A gallery brings the grain from the head house to the loaders.
+  const gallery = plain(0x8f8b7f);
+  k.beam([at + 64, QUAY + 52, 13], [at + 50, QUAY + 31, 9], 2.8, 2.8, gallery);
+  k.beam([at + 50, QUAY + 31, 9], [at - 34, QUAY + 31, 9], 2.8, 2.8, gallery);
+  for (let i = 0; i < 5; i++) for (const e of [-1.6, 1.6]) k.beam([at + 48 - i * 20 + e, QUAY, 9], [at + 48 - i * 20 + e * 0.4, QUAY + 29.6, 9], 0.7, 0.7, gallery);
+  for (const e of [32, -14]) loader(k, at + e, QUAY, -16, 0xa9812f);
   ship(k, rnd, 'bulk', at + 6, -17, 126, 0.35);
   rows(s, 12, 170, [58, 38], 17, (a, b, w, d, row) => {
     if (b < 60 && a < at + 88) return;
