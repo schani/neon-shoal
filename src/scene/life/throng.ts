@@ -92,7 +92,7 @@ const BELOW = 70;
 /** Streets asked at a time whether somebody may come out of a door. */
 const DOORBELLS = 12;
 /** Canopies need this much more room, and heads beside one. */
-const CANOPIES = 0.25;
+const CANOPIES = 0.34;
 const CANOPY = 0.14;
 /** How much a street with too few people draws others, against 1 for the way to where they are going. */
 const LACK = 1.2;
