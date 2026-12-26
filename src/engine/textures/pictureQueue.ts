@@ -71,6 +71,8 @@ const FEW = 3;
 const DECODERS = Math.min(4, Math.max(1, navigator.hardwareConcurrency >> 1));
 /** Usual width of small tiers. */
 const SMALL = 256;
+/** Milliseconds to wait for word of what earlier visits have put away. */
+const PATIENCE = 400;
 /** Milliseconds after the first frames until what they took is put away for the next visit; most pixels of a picture's width that are, and bytes in one go. */
 const QUIET = 3000;
 const KEPT = 1024;
@@ -131,6 +133,7 @@ export class PictureQueue {
   private readonly decoder = new Decoder();
   /** What earlier visits have put away. */
   private readonly pantry: Pantry | null;
+  private waited = false;
   private readonly served: Picture[] = [];
   /** What the first frames took and the pantry has not. */
   private readonly fresh: Picture[] = [];
@@ -142,6 +145,9 @@ export class PictureQueue {
     this.pantry = canCompress(device) ? Pantry.open() : null;
     void this.pantry?.ready.then(() => {
       for (const p of this.pictures) this.order(p);
+    });
+    void Promise.race([this.pantry?.ready, new Promise((next) => setTimeout(next, PATIENCE))]).then(() => {
+      this.waited = true;
       this.pump();
     });
     void this.stock();
@@ -177,7 +183,7 @@ export class PictureQueue {
 
   /** Have the pantry bring a picture, if it has it. */
   private order(p: Picture): void {
-    const across = this.pantry?.known ? this.pantry.across(p.key) : 0;
+    const across = this.pantry?.across(p.key) ?? 0;
     if (!across || p.busy || p.held || (p.due && (p.need ?? 0) > across * this.fair)) return;
     p.busy = true;
     if (this.served.push(p) === 1) queueMicrotask(() => void this.serve());
@@ -226,17 +232,21 @@ export class PictureQueue {
     const seen = new Set<string>();
     while (fresh.length) {
       const jars: { key: string; across: number; bytes: number }[] = [];
-      const places: (Place & { across: number })[] = [];
-      for (let bytes = 0, p = fresh.pop(); p; p = bytes < CRATE ? fresh.pop() : undefined) {
-        const place = p.place();
-        const across = Math.min(p.held, p.width(), KEPT);
-        if (!place || seen.has(p.key) || across <= pantry.across(p.key)) continue;
-        seen.add(p.key);
-        places.push({ ...place, across });
-        jars.push({ key: p.key, across, bytes: chainBytes(place.kind, across) });
-        bytes += jars.at(-1)!.bytes;
-      }
-      if (places.length) pantry.keep(jars, await this.inTurn(() => this.encoder.collect(places)));
+      // In turn, so that no array is replaced meanwhile.
+      const data = await this.inTurn(async () => {
+        const places: (Place & { across: number })[] = [];
+        for (let bytes = 0, p = fresh.pop(); p; p = bytes < CRATE ? fresh.pop() : undefined) {
+          const place = p.place();
+          const across = Math.min(p.held, p.width(), KEPT);
+          if (!place || seen.has(p.key) || across <= pantry.across(p.key)) continue;
+          seen.add(p.key);
+          places.push({ ...place, across });
+          jars.push({ key: p.key, across, bytes: chainBytes(place.kind, across) });
+          bytes += jars.at(-1)!.bytes;
+        }
+        return places.length ? this.encoder.collect(places) : null;
+      }).catch((e: unknown) => console.warn(e));
+      if (data) pantry.keep(jars, data);
       await nextFrame();
     }
   }
@@ -297,7 +307,7 @@ export class PictureQueue {
   }
 
   private pump(): void {
-    if (this.pantry && !this.pantry.known) return;
+    if (!this.waited) return;
     for (let p = this.next(); p; p = this.next()) {
       p.busy = true;
       this.active++;

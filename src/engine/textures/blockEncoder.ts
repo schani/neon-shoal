@@ -460,6 +460,7 @@ export class BlockEncoder {
   async collect(places: readonly (Place & { across: number })[]): Promise<Uint8Array<ArrayBuffer>> {
     const { device } = this;
     const chains = places.map(({ kind, across }) => chain(kind, across));
+    device.pushErrorScope('validation');
     const staging = device.createBuffer({ size: chains.reduce((sum, c) => sum + c.bytes, 0), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const encoder = device.createCommandEncoder();
     let from = 0;
@@ -472,7 +473,8 @@ export class BlockEncoder {
       from += bytes;
     });
     device.queue.submit([encoder.finish()]);
-    await staging.mapAsync(GPUMapMode.READ);
+    const [wrong] = await Promise.all([device.popErrorScope(), staging.mapAsync(GPUMapMode.READ)]);
+    if (wrong) throw new Error(wrong.message);
     const out = new Uint8Array(staging.getMappedRange().slice(0));
     staging.destroy();
     return out;

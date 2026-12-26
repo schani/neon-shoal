@@ -66,7 +66,6 @@ describe('picture queue', () => {
     vi.stubGlobal('requestAnimationFrame', (next: () => void) => setTimeout(next));
     const kept: Record<string, [across: number, data: number[]]> = { old: [512, [1, 2]], older: [256, [3]] };
     vi.spyOn(Pantry, 'open').mockReturnValue({
-      known: true,
       ready: Promise.resolve(),
       open: true,
       across: (key: string) => kept[key]?.[0] ?? 0,
