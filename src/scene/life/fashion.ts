@@ -62,7 +62,7 @@ export const FASHIONS: Readonly<Record<StyleId, Fashion>> = {
     strong: [ACID, ORANGE, MAGENTA, COBALT], loud: 0.24, hair: [PINK, LIME, SEAWEED, BLEACH, COPPER], lights: [0xff4a6a, 0x36e0d0, 0xffb030, 0xa8ff5a], shells: [IRON, STEEL, BONE, HAZARD], worn: 0.75,
     bold: { respirator: 6, phones: 2, headset: 2, visor: 2, band: 3, collar: 1.5, armL: 1.5, armR: 1.5, legL: 1, goggles: 1 },
     small: { dye: 5, implant: 3, mask: 2.5, wrist: 2, makeup: 1 }, implants: [templeL, templeR, jaw, jaw + neck, templeL + jaw],
-    rebuilt: 0.08, coat: 0.45, clear: 0.08, long: 0.3, courier: 0.05, glass: 0.4, beam: 0.4,
+    rebuilt: 0.08, coat: 0.6, clear: 0.08, long: 0.3, courier: 0.05, glass: 0.4, beam: 0.4,
   },
   // Yokocho: cooks and drinkers, lit umbrellas, the old with old implants.
   1: {
@@ -71,7 +71,7 @@ export const FASHIONS: Readonly<Record<StyleId, Fashion>> = {
     strong: [ORANGE, MAGENTA, ACID], loud: 0.18, hair: [BLEACH, PINK, COPPER], lights: [0xff7a2a, 0xffc46b, 0xff3b30], shells: [BRASS, STEEL, IRON, BONE], worn: 0.85,
     bold: { collar: 3, armL: 2, armR: 2.5, headset: 2, band: 1.5, visor: 1.5, legR: 1, phones: 1, goggles: 1, respirator: 1 },
     small: { implant: 5, wrist: 3, dye: 1.5, mask: 1, glasses: 1, makeup: 0.7 }, implants: [templeL, templeR, templeL + templeR, jaw, neck, eye, templeR + eye],
-    rebuilt: 0.1, coat: 0.45, clear: 0.1, long: 0.4, courier: 0.04, glass: 0.6, beam: 0.75,
+    rebuilt: 0.1, coat: 0.6, clear: 0.1, long: 0.4, courier: 0.04, glass: 0.6, beam: 0.75,
   },
   // Spire: dark, long and spotless, high collars, monocles, chrome one hardly sees.
   2: {
@@ -80,7 +80,7 @@ export const FASHIONS: Readonly<Record<StyleId, Fashion>> = {
     strong: [COBALT, MAGENTA], loud: 0.06, hair: [BLEACH, ICE], lights: [0x9fd8ff, 0xf4f0ff, 0x7dffcf], shells: [INK, INK, STEEL], worn: 0.08,
     bold: { collar: 5, monocle: 5, visor: 2.5, headset: 3, armR: 0.8, armL: 0.6 },
     small: { implant: 6, wrist: 4, dye: 1, glasses: 0.5, mask: 0.7 }, implants: [eye, neck, templeR, neck + eye, templeL + neck],
-    rebuilt: 0.05, coat: 0.6, clear: 0.05, long: 0.85, courier: 0.1, glass: 0.4, beam: 0.5,
+    rebuilt: 0.05, coat: 0.75, clear: 0.05, long: 0.85, courier: 0.1, glass: 0.4, beam: 0.5,
   },
   // Foundry: lifting frames, lamps on helmets, scorched prostheses.
   3: {
@@ -89,7 +89,7 @@ export const FASHIONS: Readonly<Record<StyleId, Fashion>> = {
     strong: [ORANGE, ACID], loud: 0.25, hair: [BLEACH, COPPER], lights: [0xffa040, 0xff5a20, 0xfff0c0], shells: [HAZARD, IRON, IRON, STEEL], worn: 1,
     bold: { goggles: 4, respirator: 4, band: 3, armR: 3, armL: 1.5, legL: 1, legR: 1, headset: 1, spine: 1.5 },
     small: { mask: 3, implant: 3, wrist: 2.5, dye: 0.7 }, implants: [templeL, jaw, neck, templeR + jaw],
-    rebuilt: 0.12, coat: 0.45, clear: 0.03, long: 0.3, courier: 0.04, glass: 0.3, beam: 0.3,
+    rebuilt: 0.12, coat: 0.6, clear: 0.03, long: 0.3, courier: 0.04, glass: 0.3, beam: 0.3,
   },
   // Canopy: filters, rough cloth, threads that glow.
   4: {
@@ -98,7 +98,7 @@ export const FASHIONS: Readonly<Record<StyleId, Fashion>> = {
     strong: [ACID, TEAL, ORANGE], loud: 0.16, hair: [SEAWEED, LIME, BLEACH], lights: [0x6dffb0, 0x9dff5a, 0x4ae0ff], shells: [BONE, IRON, BRASS], worn: 0.6,
     bold: { respirator: 5, collar: 3, band: 3, goggles: 2, armL: 1, armR: 1, headset: 1, visor: 1, legL: 0.7 },
     small: { mask: 2.5, implant: 3, dye: 2.5, makeup: 2, wrist: 2 }, implants: [neck, neck, templeL, templeR, jaw],
-    rebuilt: 0.06, coat: 0.5, clear: 0.06, long: 0.5, courier: 0.04, glass: 0.4, beam: 0.5,
+    rebuilt: 0.06, coat: 0.6, clear: 0.06, long: 0.5, courier: 0.04, glass: 0.4, beam: 0.5,
   },
   // Vapor: clear vinyl, foil, neon hair, make-up that glows.
   5: {
@@ -107,7 +107,7 @@ export const FASHIONS: Readonly<Record<StyleId, Fashion>> = {
     strong: [MAGENTA, COBALT, TEAL, VIOLET, ACID], loud: 0.3, hair: [PINK, SEAWEED, INDIGO, ICE, BLEACH], lights: [0xff5fc0, 0x4ad8ff, 0xb07aff], shells: [BONE, INK, STEEL], worn: 0.2,
     bold: { visor: 5, collar: 3, phones: 2, headset: 2, band: 2, monocle: 1, armL: 1, armR: 1, legL: 1, legR: 1, respirator: 1 },
     small: { dye: 6, makeup: 5, implant: 2, wrist: 2, mask: 1 }, implants: [eye, templeL + templeR, neck, eye + jaw],
-    rebuilt: 0.08, coat: 0.6, clear: 0.4, long: 0.4, courier: 0.04, glass: 0.75, beam: 0.7,
+    rebuilt: 0.08, coat: 0.75, clear: 0.4, long: 0.4, courier: 0.04, glass: 0.75, beam: 0.7,
   },
 };
 

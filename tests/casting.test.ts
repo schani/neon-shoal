@@ -23,7 +23,7 @@ const strangers = (rain: boolean, from: (typeof STYLES)[number]['id'], bodies = 
     const body = bodies[look.avatar]!;
     const colours = coloursOf(body, look, seed, null);
     const on: readonly string[] = outfit(look, rain);
-    const dyed = ({ rgb, w }: { rgb: RGB; w: number }, k: 0 | 1): RGB => rgb.map((v, i) => v * (w > 1 ? light(body.tones[k]!) : body.tones[k]![i]!));
+    const dyed = ({ rgb, w }: { rgb: RGB; w: number }, k: 0 | 1): RGB => rgb.map((v, i) => v * (colours.finish.rgb[k] ? 1 : w > 1 ? light(body.tones[k]!) : body.tones[k]![i]!));
     const over = on.includes('raincoat') ? colours.coat.w : 0;
     return { look, body, on, colours, lower: dyed(colours.lower, 1), upper: dyed(colours.upper, 0).map((v, i) => v * (1 - over) + colours.coat.rgb[i]! * over) };
   });
@@ -48,8 +48,8 @@ describe.each(weathers)('in the streets, %s', (_, rain) => {
   });
 
   it('nobody shows the clothes of another century, nor blue jeans', () => {
-    expect(all.filter((s) => DATED.test(s.body.name) && !(s.on.includes('raincoat') && !s.on.includes('clearCoat'))).map((s) => s.body.name)).toEqual([]);
-    expect(all.filter((s) => { const [r, , b] = s.lower; return b! > 1.5 * r! && b! > 0.1 && s.body.role !== 'builder' && s.colours.lower.w === 1; }).length / all.length).toBeLessThan(0.02);
+    expect(all.filter((s) => DATED.test(s.body.name) && !(s.on.includes('raincoat') && !s.on.includes('clearCoat')) && !s.colours.finish.rgb[0]).map((s) => s.body.name)).toEqual([]);
+    expect(all.filter((s) => { const [r, , b] = s.lower; return b! > 1.5 * r! && b! > 0.1 && s.body.role !== 'builder' && s.colours.lower.w === 1 && !s.colours.finish.rgb[1]; }).length / all.length).toBeLessThan(0.02);
   });
 
   it('is of all ages, half women, few bent', () => {
