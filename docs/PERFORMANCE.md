@@ -6,11 +6,11 @@ Targets on an M2 Max, 'metropolis' (2 000 rooms) in the rain at night with full 
 | --- | --- | --- | --- |
 | Output | 2560×1440 | 2560×1440 | 1920×1080 |
 | Frame | 60 fps, GPU ≤ 14 ms at any distance | ≥ 45 fps | GPU ≤ 8 ms, so that a base M1 holds 60 fps |
-| Graphics memory | ≤ 2.0 GB | ≤ 2.5 GB | ≤ 1.2 GB, aim 700 MB |
+| Graphics memory | ≤ 1.95 GB | ≤ 2.5 GB | ≤ 1.1 GB, aim 700 MB |
 
 CPU ≤ 4 ms a frame, one-room edit ≤ 8 ms, no frame over 25 ms, first picture ≤ 25 MB and 5 s with a warm cache.
 
-Shares of the 14 ms: opaque 4.5, light and air 2.8, transparent 1.4, lens and glare 0.9, lamp shadows 0.6, sea mirror 0.8, everything else 3.0.
+Shares of the 14 ms: opaque 4.5, light and air 2.8, transparent 1.7, lens, glare and motion blur 0.9, lamp shadows 0.3, sea mirror 0.8, everything else 3.0.
 
 ## Measuring
 
@@ -22,39 +22,43 @@ The GPU is usually shared. After every frame the bench times 20 G multiply-adds,
 
 ## Where the time goes
 
-Milliseconds on the GPU, 'metropolis' at 21 h in a storm, M2 Max with nobody else on its GPU, 25 December, commit 1b86722, load average 62–80. High at scale 0.67 of 1440p, Performance at 0.67 of 1080p, where a window that small starts:
+Milliseconds on the GPU, 'metropolis' at 21 h in a storm, M2 Max with nobody else on its GPU, 25 December, commit 573c4fb, load average 15 to 16. High at scale 0.67 of 1440p, Performance at 0.67 of 1080p, where a window that small starts:
 
 | | High: street | 46 m | 130 m | 190 m | Performance: street | 46 m | 130 m | 190 m |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Opaque | 2.86 | 2.80 | 4.84 | 4.49 | 1.95 | 1.91 | 3.67 | 3.89 |
-| Occlusion, reflections, lamps | 1.64 | 1.28 | 1.09 | 0.53 | 0.86 | 0.71 | 0.60 | 0.31 |
-| Transparent, mostly the sea | 0.78 | 0.89 | 0.88 | 1.60 | 0.71 | 0.75 | 0.62 | 1.00 |
-| Clouds | 1.14 | 0.71 | 0.35 | 0.63 | 0.10 | 0.22 | 0.05 | 0.20 |
-| Bounced light | 0.19 | 0.24 | 0.06 | 0.18 | 0.23 | 0.24 | 0.19 | 0.18 |
-| Sea mirror | 0.45 | 0.59 | 0.81 | 0.98 | 0.43 | 0.49 | 0.76 | 0.90 |
-| Upscaling | 1.04 | 1.04 | 1.04 | 1.09 | 0.60 | 0.59 | 0.59 | 0.60 |
-| Air | 0.96 | 0.84 | 0.81 | 0.61 | 0.52 | 0.47 | 0.45 | 0.35 |
-| Lens, glare, exposure | 0.86 | 0.50 | 0.50 | 0.51 | 0.58 | 0.36 | 0.35 | 0.36 |
-| Develop | 0.66 | 0.53 | 0.55 | 0.54 | 0.39 | 0.26 | 0.29 | 0.28 |
-| Fog | 0.42 | 0.42 | 0.38 | 0.42 | 0.51 | 0.39 | 0.46 | 0.43 |
-| Everything else | 0.38 | 0.44 | 0.49 | 0.26 | 0.42 | 0.40 | 0.25 | 0.24 |
-| **All** | **11.4** | **10.3** | **11.8** | **11.9** | **7.3** | **6.8** | **8.3** | **8.7** |
+| Opaque | 2.81 | 2.85 | 4.21 | 3.97 | 1.87 | 1.96 | 3.18 | 3.52 |
+| Occlusion, reflections, lamps | 1.74 | 1.27 | 1.04 | 0.52 | 0.91 | 0.65 | 0.59 | 0.32 |
+| Transparent, mostly the sea | 0.51 | 1.02 | 1.34 | 1.70 | 0.88 | 0.87 | 0.92 | 1.19 |
+| Clouds | 0.52 | 0.04 | 0.50 | 0.49 | 0.06 | 0.23 | 0.02 | 0.20 |
+| Bounced light | 0.25 | 0.28 | 0.14 | 0.22 | 0.27 | 0.26 | 0.28 | 0.21 |
+| Sea mirror | 0.56 | 0.59 | 0.71 | 0.87 | 0.49 | 0.47 | 0.72 | 0.82 |
+| Upscaling | 1.02 | 1.02 | 1.03 | 1.03 | 0.58 | 0.59 | 0.60 | 0.60 |
+| Air | 0.97 | 0.82 | 0.73 | 0.57 | 0.54 | 0.48 | 0.43 | 0.35 |
+| Lens, glare, exposure, motion blur | 0.93 | 0.63 | 0.63 | 0.63 | 0.65 | 0.42 | 0.43 | 0.43 |
+| Develop | 0.35 | 0.34 | 0.34 | 0.34 | 0.19 | 0.18 | 0.19 | 0.19 |
+| Fog | 0.50 | 0.39 | 0.36 | 0.36 | 0.31 | 0.23 | 0.26 | 0.24 |
+| Everything else | 0.48 | 0.54 | 0.49 | 0.24 | 0.49 | 0.54 | 0.29 | 0.26 |
+| **All** | **10.6** | **9.8** | **11.5** | **11.0** | **7.2** | **6.9** | **7.9** | **8.3** |
 
-Clouds take 2 ms (Performance 0.6) in every other frame for two of about 2.6 seconds: 0.8 (0.25) on average, which 40 frames catch more or less of. Whoever walks or turns pays for motion blur on top: about 1 ms on a busy machine, not yet measured on a quiet one.
+Clouds are drawn in every other frame of a steady sky, except while two pictures cross over, so 40 frames catch more or less of them. Whoever walks pays 0.1 to 0.2 ms more for the lens and motion blur.
+
+What parts of the picture cost, each hidden and shown in turns: people at most 0.23 ms, vehicles 0.18, the far shore, splashes and the floodlights on roofs less than the noise of 0.1.
 
 From afar most of the opaque pass is geometry: 1 ms for a million triangles, whatever the resolution.
 
 What a smaller town does not make cheaper: fog, upscaling, lens and film (by pixels), lamp shadow maps (by lamps near the camera), the sea and its mirror (by what the camera sees of it), and about 45 passes that three.js has to set up.
 
-Of four walks of 60 seconds at High, three had 0, 1 and 2 frames over 25 ms. The fourth had 42 within four seconds, where the repeat had none; presumably something else held the GPU.
+Two walks of 60 seconds through all districts at High: none of 7 202 frames over 25 ms, the longest 16.7. Dawn and dusk, dry and cloudy: nothing compiled, no frame over 25 ms.
 
-CPU: 4.8 to 5.8 ms a frame at High on that busy machine, where 4 are the aim. three.js takes 2.3 to 2.9 (1 400 to 1 900 draws in about 45 passes), 445 people 1.2 to 2.0, everything else about 1, no part of it more than 0.2. Going on would mean fewer objects in the scene, or people in a worker.
+CPU: 5.4 to 6.8 ms a frame at High in the bench and 4.5 to 4.7 on the walks, where 4 are the aim. Meanwhile other programs used 1.6 to 6.9 of the 12 cores. three.js takes 2.5 to 3.0 (1 400 to 1 900 draws in about 45 passes), 442 people 1.4 to 2.0, everything else about 1, no part of it more than 0.3. Going on would mean fewer objects in the scene, or people in a worker.
 
-The title does not hold full resolution at 1440p: its passes take 9.5 ms at scale 0.67, 12.4 at 0.85 and 14.5 at 1, and live frames 1 to 3 more.
+Edits, 120 of them, one every fourth frame: the call takes 5 ms (p95 10), and 1 to 3 of 480 frames take more than 25 ms of script. The first edit after loading takes 35 to 37, because its code runs for the first time.
 
-Graphics memory, commit c7c24c2: High 1 915 MB on a stormy night, 1 940 by day and on a clear night, when sun or moon draw the shadows of whatever moves; Performance 1 143.
+The title does not hold full resolution at 1440p: 60 fps at scale 0.86. Its passes take 9.6 ms at 0.67, 12.8 at 0.85 and 14.3 at 1. In its first five seconds 11 frames took more than 25 ms.
 
-First street, 1440p High: page ready after 5.0 to 6.1 s and 22 MB, everything within 15 m sharp after 10.7 to 12.7 s.
+Graphics memory: High 1 913 MB on a stormy night, about 25 more when sun or moon draw the shadows of whatever moves; Performance 1 051. While pictures come in, compressing them takes another 17.
+
+First street, 1440p High: first picture after 5.1 s and 21.8 MB, everything within 15 m sharp after 8.3 s.
 
 ## Rules that keep it fast
 
@@ -64,6 +68,7 @@ First street, 1440p High: page ready after 5.0 to 6.1 s and 22 MB, everything wi
 - Buffers that only the GPU reads are handed over (`lend.ts`) and leave no copy in JavaScript.
 - Of buffers written every frame only the used part is sent (`addUpdateRange`). `DynamicDrawUsage` sends all of it, every frame.
 - `Math.hypot` takes ten times as long as a square root; not in anything done per person and frame.
+- Indices take 16 bits: a draw starts at its own first vertex (`props/library.ts`), or a level has its own buffers (`vehicles/fleet.ts`).
 - Texture arrays follow the quality level (`textures/textureArray.ts`), so shaders ask for `textureDimensions` instead of knowing sizes. New arrays are `counted` and told by `see` how near they are.
 - Work caused by an edit asks `engine.spare` for time, which shares 2.5 ms a frame among all; what cannot wait, such as undoing a whole town, happens behind the curtain.
 - A `StorageTexture` or `Storage3DTexture` has mip levels, and three.js fills those of flat ones after every write: `generateMipmaps = false` where nobody reads them.

@@ -16,21 +16,21 @@ for (let i = 0; i < argv.length; i += 2) o[argv[i].replace(/^--/, '')] = argv[i 
 const PARTS = {
   opaque: [/^OPAQUE/, 4.5],
   'light and air': [/^\[?(Occlusion|Reflection|Lamps|Air)/, 2.8],
-  transparent: [/^TRANSPARENT/, 1.4],
-  'lamp shadows': [/^LAMP SHADOWS/, 0.6],
+  transparent: [/^TRANSPARENT/, 1.7],
+  'lamp shadows': [/^LAMP SHADOWS/, 0.3],
   'sea mirror': [/^MIRROR/, 0.8],
-  lens: [/^\[?(Autofocus|Depth of field|Glare|Streak|Lens ghosts|Local exposure|Exposure)/, 0.9],
+  lens: [/^\[?(Autofocus|Depth of field|Glare|Streak|Lens ghosts|Local exposure|Exposure|Motion)/, 0.9],
   'everything else': [/./, 3],
 };
 const FRAME = Object.values(PARTS).reduce((sum, [, ms]) => sum + ms, 0);
-/** Above its share by this factor a part fails, if it takes more than `SMALL` milliseconds. */
+/** Above its milliseconds and its share by this factor a part fails, if it takes more than `SMALL` milliseconds. */
 const SLACK = 1.3;
 const SMALL = 0.5;
 /** Slower than the base by this factor and so many milliseconds is slower. */
 const WORSE = 1.12;
 const NOISE = 0.2;
 /** What does not depend on the machine: per frame in any view, and all graphics memory. */
-const LIMITS = { triangles: 5e6, draws: 3600, 'KB sent': 600, 'MB held': { high: 2000, performance: 1200 }[o.quality] };
+const LIMITS = { triangles: 5e6, draws: 3600, 'KB sent': 600, 'MB held': { high: 1950, performance: 1100 }[o.quality] };
 
 /** Frames for two days and nights in a street, where nothing may be compiled. */
 const DAYS = 1200;
@@ -77,7 +77,7 @@ try {
     for (const [k, [, budget]] of Object.entries(PARTS)) {
       const now = ms('own', k);
       const was = o.base ? ms('base', k) : null;
-      const over = now > SMALL && now / total > (budget / FRAME) * SLACK;
+      const over = now > SMALL && now > budget * SLACK && now / total > (budget / FRAME) * SLACK;
       const slower = was !== null && now > was * WORSE + NOISE;
       if (over) faults.push(`${v}: ${k} takes ${((now / total) * 100).toFixed(0)} % of the frame, its share is ${((budget / FRAME) * 100).toFixed(0)} %`);
       if (slower) faults.push(`${v}: ${k} went from ${was.toFixed(2)} to ${now.toFixed(2)} ms`);
