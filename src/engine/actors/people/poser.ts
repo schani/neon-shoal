@@ -142,6 +142,28 @@ fn upon(v: vec3f) -> vec3f { return P[NECK] + qrot(chest, v); }
 /** 0, and 1 for a while once per period: up by 'rise', down at 'until', shares of the period. */
 fn once(period: f32, rise: f32, until: f32) -> f32 { let f = fract(clock / period + own.w); return smoothstep(0.0, rise, f) * (1.0 - smoothstep(until, until + rise, f)); }
 
+fn dice(k: f32, n: f32) -> f32 { return fract(sin(k * 12.9898 + n * 78.233 + own.x * 37.7) * 43758.5); }
+/** Something done every 'mean' seconds, half as long or half as long again: how often so far, and seconds since the last time. */
+fn beat(mean: f32) -> vec2f {
+  let c = clock / mean; let k = floor(c); let at = k + 0.5 * dice(k, mean); let last = k - 1.0;
+  return select(vec2f(last, (c - last - 0.5 * dice(last, mean)) * mean), vec2f(k, (c - at) * mean), c >= at);
+}
+/** For a few seconds people keep to what they look at (x), or look away from it: how far to the left and up. */
+fn away(k: f32) -> vec3f {
+  let off = vec3f(0.3, select(-1.0, 1.0, dice(k, 2.0) > 0.5) * (0.3 + 0.45 * dice(k, 3.0)), 0.22 * dice(k, 4.0) - 0.17);
+  return select(off, vec3f(1, 0.1 * dice(k, 3.0) - 0.05, 0), dice(k, 1.0) < 0.6);
+}
+fn aim(to: vec2f, b: vec2f, freely: f32, late: f32, takes: f32) -> vec2f { let a = mix(vec3f(1, 0, 0), mix(away(b.x - 1.0), away(b.x), smoothstep(0.0, takes, b.y - late)), freely); return to * a.x + a.yz; }
+/** The leg that carries most of somebody: 1 the left, -1 the right. They take turns. */
+fn stands(k: f32) -> f32 { return select(-1.0, 1.0, fract(k * 0.5) < 0.25) * (0.7 + 0.3 * dice(k, 5.0)); }
+/** Where a foot is put down: aside, ahead, and how far it turns out. */
+fn place(k: f32, n: f32) -> vec3f { return vec3f(0.06 * dice(k, n) - 0.045, 0.13 * dice(k, n + 1.0) - 0.04, 0.12 + 0.42 * dice(k, n + 2.0)); }
+/** The same on the way there, lifted (w): a foot moves once the other one carries. s: 1 left, -1 right. */
+fn shuffle(b: vec2f, s: f32) -> vec4f {
+  let free = stands(b.x) * s < 0.0; let k = select(b.x - 1.0, b.x, free); let u = select(1.0, smoothstep(0.7, 1.15, b.y), free);
+  return vec4f(mix(place(k - 2.0, 20.0 + 10.0 * s), place(k, 20.0 + 10.0 * s), u), 0.12 * u * (1.0 - u));
+}
+
 /** Does what a hand is there to do. s: 1 left, -1 right. */
 fn hold(arm: u32, s: f32, kind: i32, w: f32) {
   let shoulder = P[arm];
@@ -220,12 +242,17 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
   let leg = length(rest[body + 45u].xyz) + length(rest[body + 48u].xyz);
   P[0] = mix(root(a) * (leg / clips[u32(m2.x)].z), root(b) * (leg / clips[u32(m2.z)].z), m3.x);
   let hips = P[0];
-  // Nobody stands on both legs alike: the weight wanders from one to the other. Some lean on a wall.
+  // Nobody stands on both legs alike: the weight goes from one to the other. Some lean on a wall.
   let still = smoothstep(0.85, 0.98, hips.y / leg) * smoothstep(0.3, 0.04, m5.x) * (1.0 - max(m5.w, 0.0));
-  let lean = max(-m5.w, 0.0) * still; let weight = clamp(noise(t * 0.06) * 2.4 + own.x * 0.6 - 0.3, -1.0, 1.0) * still;
-  let tilt = weight * (0.045 + 0.04 * own.y) * (1.0 - lean);
+  let lean = max(-m5.w, 0.0) * still; let shift = beat(13.0); let shifted = smoothstep(0.0, 1.4, shift.y);
+  let weight = (mix(stands(shift.x - 1.0), stands(shift.x), shifted) + 0.12 * noise(t * 0.4)) * still;
+  let tilt = weight * (0.07 + 0.045 * own.y) * (1.0 - lean);
+  let left_foot = shuffle(shift, 1.0); let right_foot = shuffle(shift, -1.0);
+  // Eyes go first, then the head, then a little of the chest; not up from what they read.
+  let glances = beat(4.0); let freely = (1.0 - smoothstep(0.08, 0.25, bow)) * mix(0.4, 1.0, smoothstep(0.3, 0.04, m5.x)) * select(1.0, 0.45, right == UMBRELLA || left == UMBRELLA);
+  let sees = aim(m4.yz, glances, freely, 0.0, 0.07); let faces = aim(m4.yz, glances, freely, 0.2, 0.55); let turns = aim(m4.yz, glances, freely, 0.38, 1.0);
   let railed = m3.w * f32(right == RAIL) * still;
-  P[0] += vec3f(weight * 0.045, -0.006 * still - 0.014 * abs(weight) - 0.045 * lean, -0.17 * lean - 0.1 * railed);
+  P[0] += vec3f(weight * 0.055, -0.006 * still - 0.014 * abs(weight) - 0.045 * lean, -0.17 * lean - 0.1 * railed + mix(right_foot.y, left_foot.y, 0.5 + 0.5 * weight) * 0.6 * still * (1.0 - lean));
   var upright = vec4f(0, 0, 0, 1); var astray = 0.0;
   for (var i = 0u; i < F.moved; i++) {
     var q = joint(a, i);
@@ -254,12 +281,19 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
       if (upper == i) { let d = normalize(qrot(Q[i], rest[body + (i + 1u) * 3u].xyz)); astray = s * 0.7 * max(atan2(s * d.x, -d.y) - 0.14, 0.0) * smoothstep(0.6, 0.9, -d.y); }
       Q[i] = normalize(qmul(turn(vec3f(0, 0, 1), select(astray, -astray, upper == i)), Q[i]));
     }
+    // Idle arms never hang alike: one elbow is bent more, and its hand further ahead.
+    if (arm_l || arm_r) { if (i == ARM_L || i == ARM_R || i == ARM_L + 1u || i == ARM_R + 1u) {
+      let more = mix(dice(shift.x - 1.0, 9.0), dice(shift.x, 9.0), smoothstep(0.4, 1.6, shift.y)); let bent = (0.04 + 0.36 * select(1.0 - more, more, arm_l)) * still * (1.0 - select(0.0, share, kind > 0));
+      if (i == ARM_L || i == ARM_R) { Q[i] = normalize(qmul(turn(vec3f(1, 0, 0), 0.3 * bent), Q[i])); }
+      else { Q[i] = normalize(qmul(qmul(turn(vec3f(0, 1, 0), select(0.6, -0.6, arm_l) * bent), turn(vec3f(1, 0, 0), -bent)), Q[i])); }
+    } }
     // Shoulders go up in the rain.
     if (i == 6u || i == 10u) { Q[i] = normalize(qmul(turn(vec3f(0, 0, 1), select(-0.2, 0.2, i == 6u) * m7.z), Q[i])); }
-    // The glance is shared out from the chest to the head; who has a phone at the ear hardly turns.
+    // The glance is shared out from the chest to the head, and the eyes do the rest; who has a phone at the ear hardly turns.
     if (i == 3u || i == 4u || i == 5u) {
-      let k = select(select(0.55, 0.3, i == 4u), 0.15, i == 3u);
-      let look = qmul(turn(vec3f(0, 1, 0), m4.y * k * select(1.0, 0.3, right == EAR || left == EAR)), turn(vec3f(1, 0, 0), (bow - m4.z) * k - select(0.4, 0.0, i == 3u) * bend)); Q[i] = normalize(qmul(look, Q[i]));
+      let k = select(select(0.44, 0.25, i == 4u), 0.15, i == 3u); let to = select(faces, turns, i == 3u);
+      let look = qmul(turn(vec3f(0, 1, 0), to.x * k * select(1.0, 0.3, right == EAR || left == EAR)), turn(vec3f(1, 0, 0), bow * select(1.25 * k, k, i == 3u) - to.y * k - select(0.4, 0.0, i == 3u) * bend)); Q[i] = normalize(qmul(look, Q[i]));
+      if (i == 5u && right < UMBRELLA && left < UMBRELLA) { Q[i] = normalize(qmul(turn(vec3f(0, 0, 1), 0.16 * freely * mix(dice(glances.x - 1.0, 8.0) - 0.5, dice(glances.x, 8.0) - 0.5, smoothstep(0.25, 1.1, glances.y))), Q[i])); }
     }
     // Nobody looks over their own back.
     if (i == 5u) {
@@ -269,9 +303,9 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
   }
 
   if (still > 0.001) {
-    let undo = qmul(upright, qinv(Q[0])); let apart = (own.zw - 0.5) * still; let kicked = lean * step(0.6, own.x);
-    foot(14u, hips, undo, vec3f(0.035 * own.y * still, 0, 0.12 * apart.x + 0.1 * lean), turn(vec3f(0, 1, 0), 0.5 * own.w * still));
-    foot(18u, hips, undo, vec3f(-0.035 * own.z * still, 0.0, -0.12 * apart.x + 0.05 * lean) + vec3f(0, 0.27, -0.2) * kicked, qmul(turn(vec3f(0, 1, 0), -0.5 * own.y * still), turn(vec3f(1, 0, 0), 1.0 * kicked)));
+    let undo = qmul(upright, qinv(Q[0])); let kicked = lean * step(0.6, own.x);
+    foot(14u, hips, undo, left_foot.xwy * still + vec3f(0, 0, 0.1 * lean), turn(vec3f(0, 1, 0), left_foot.z * still));
+    foot(18u, hips, undo, right_foot.xwy * vec3f(-1, 1, 1) * still + vec3f(0, 0, 0.05 * lean) + vec3f(0, 0.27, -0.2) * kicked, qmul(turn(vec3f(0, 1, 0), -right_foot.z * still), turn(vec3f(1, 0, 0), 1.0 * kicked)));
   }
 
   face = qmul(Q[HEAD], qinv(rest[body + HEAD * 3u + 2u])); chest = qmul(Q[SPINE2], qinv(rest[body + SPINE2 * 3u + 2u]));
@@ -292,14 +326,16 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
   }
 
   // Face: turn from the pose at rest, carried by the head.
-  let blink = max(smoothstep(0.985, 0.994, sin(t * 1.7 + 0.6 * noise(t * 0.31))), smoothstep(0.99, 0.996, sin(t * 0.73 + 2.0)));
+  let blink = max(max(smoothstep(0.985, 0.994, sin(t * 1.7 + 0.6 * noise(t * 0.31))), smoothstep(0.99, 0.996, sin(t * 0.73 + 2.0))), smoothstep(0.0, 0.05, glances.y) * smoothstep(0.24, 0.1, glances.y) * step(0.5, dice(glances.x, 7.0)) * freely);
+  // Once the head is there they rest on somebody's face, and move a little between their eyes and mouth.
+  let flick = floor(t * 1.3); let sight = vec2f(clamp(sees.x - 0.15 * turns.x - 0.69 * faces.x, -0.5, 0.5) + 0.05 * noise(flick * 7.7), clamp(sees.y - 0.15 * turns.y - 0.69 * faces.y, -0.35, 0.35) + 0.035 * noise(flick * 3.1) - 0.9 * bow);
   let chat = m4.w * max(0.0, 0.5 + 0.5 * noise(t * 7.0)) * smoothstep(-0.5, 0.2, noise(t * 1.1));
   for (var i = JAW; i < HEM; i++) {
     let r = rest[body + u32(i) * 3u + 1u].xyz; let rq = rest[body + u32(i) * 3u + 2u]; let head = rest[body + HEAD * 3u + 1u].xyz;
     var by = vec4f(0, 0, 0, 1); var p = r;
     if (i == JAW) { by = turn(vec3f(1, 0, 0), 0.004 + 0.085 * chat); }
-    else if (i < LID_L) { by = qmul(turn(vec3f(0, 1, 0), clamp(m4.y * 0.5, -0.4, 0.4) + 0.12 * noise(floor(t * 1.3) * 7.7)), turn(vec3f(1, 0, 0), 0.05 * noise(floor(t * 1.3) * 3.1) - m4.z * 0.3)); }
-    else { let eye = rest[body + u32(i - 2) * 3u + 1u].xyz; by = turn(vec3f(1, 0, 0), 0.62 * max(blink, 0.12 + 0.14 * fract(seed * 7.3))); p = eye + qrot(by, r - eye); }
+    else if (i < LID_L) { by = qmul(turn(vec3f(0, 1, 0), sight.x), turn(vec3f(1, 0, 0), -sight.y)); }
+    else { let eye = rest[body + u32(i - 2) * 3u + 1u].xyz; by = turn(vec3f(1, 0, 0), 0.62 * max(blink, 0.17 + 0.15 * fract(seed * 7.3) + clamp(-sight.y, -0.15, 0.4))); p = eye + qrot(by, r - eye); }
     Q[i] = qmul(face, qmul(by, rq)); P[i] = P[HEAD] + qrot(face, (p - head) * skull);
   }
 
