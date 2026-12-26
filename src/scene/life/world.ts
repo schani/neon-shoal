@@ -11,6 +11,8 @@ export interface Surroundings {
   street: readonly StreetAnchor[];
   /** Where people can be seen above the streets. */
   outlooks: readonly StreetAnchor[];
+  /** Walls along the streets that somebody can lean on. */
+  backs?: readonly StreetAnchor[];
   /** Spots furnished by formations. */
   places: readonly PlaceAnchor[];
   /** What stands in the streets. */
@@ -70,6 +72,8 @@ export class World {
   readonly doorsAt = new Map<NodeId, StreetAnchor[]>();
   /** Room on roofs, on balconies and at windows. */
   outlooks: readonly StreetAnchor[] = [];
+  /** Walls to lean on. */
+  readonly backsAt = new Map<NodeId, StreetAnchor[]>();
   lamps: StreetAnchor[] = [];
   perches: StreetAnchor[] = [];
   /** Moorings along the quays, and steps down to the water. */
@@ -112,6 +116,8 @@ export class World {
 
     const street = around?.street ?? [];
     this.outlooks = around?.outlooks ?? [];
+    this.backsAt.clear();
+    for (const a of around?.backs ?? []) push(this.backsAt, this.nodeAt(a.x + a.dx, a.y, a.z + a.dz), a);
     this.lamps = street.filter((a) => a.kind === 'lamp');
     this.perches = street.filter((a) => a.kind === 'perch');
     this.berths = street.filter((a) => a.kind === 'berth');

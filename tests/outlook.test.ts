@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Anchor, Drawing, Engine, MeshChunk } from '../src/engine';
 import { createGrid, demoTown, LEVELS, Town } from '../src/model';
-import { floors } from '../src/scene/architecture/outlook';
+import { backs, floors } from '../src/scene/architecture/outlook';
 import { City, copyOf } from './cityModel';
 
 /** Quads, each by four corners and the way it faces. */
@@ -13,13 +13,26 @@ const mesh = (quads: readonly (readonly [number[], [number, number, number]])[])
 const floor = (wide: number, deep: number): [number[], [number, number, number]] => [[0, 0, 0, 0, 0, deep, wide, 0, deep, wide, 0, 0], [0, 1, 0]];
 const wall = (x0: number, z0: number, x1: number, z1: number, high: number): [number[], [number, number, number]] => [[x0, 0, z0, x1, 0, z1, x1, high, z1, x0, high, z0], [0, 0, 1]];
 const rails = (wide: number, deep: number, high: number) => [wall(0, 0, 0, deep, high), wall(0, deep, wide, deep, high), wall(wide, deep, wide, 0, high)];
-const on = (wide: number, deep: number, ...walls: ReturnType<typeof wall>[]): readonly Anchor[] => {
-  const search = floors({ chunks: { core: mesh([floor(wide, deep), wall(0, 0, wide, 0, 3), ...walls]) } as never, props: [] as never }, 0, 0, [0, 0, wide, deep], 0.8, 12);
+const all = (search: Generator<void, Anchor[]>): readonly Anchor[] => {
   for (;;) {
     const { done, value } = search.next();
     if (done) return value;
   }
 };
+const on = (wide: number, deep: number, ...walls: ReturnType<typeof wall>[]): readonly Anchor[] =>
+  all(floors({ chunks: { core: mesh([floor(wide, deep), wall(0, 0, wide, 0, 3), ...walls]) } as never, props: [] as never }, 0, 0, [0, 0, wide, deep], 0.8, 12));
+
+it('one leans on a wall that is there, where nothing juts out of it', () => {
+  // The street is on the side of -z. The wall stands back at first, then behind a counter, then there is none.
+  const walls = [wall(0, 0.1, 3, 0.1, 3), wall(3, 0.1, 6, 0.1, 3), wall(3, -0.3, 6, -0.3, 1)];
+  const found = all(backs({ chunks: { core: mesh(walls) } as never, props: [] as never }, 0, 0, [{ x: 0, z: 0, dx: 1, dz: 0, length: 9 }], 0.8));
+  expect(found.length).toBeGreaterThan(1);
+  for (const { x, z, dx, dz } of found) {
+    expect(x).toBeLessThan(3 - 0.14);
+    expect(z).toBeCloseTo(0.1);
+    expect([dx, dz]).toEqual([0, -1]);
+  }
+});
 
 describe('places above the streets', () => {
   it('on a balcony at its rail, on a bare ledge nowhere', () => {
