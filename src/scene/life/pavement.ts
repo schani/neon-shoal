@@ -1,5 +1,5 @@
 import { type NodeId, nodeCell, Rng, roomStyle, STYLE_COUNT, type Town, WALL_INSET } from '../../model';
-import { Footway } from './footway';
+import type { Walkmesh } from './walkmesh';
 import { facing, type World } from './world';
 
 /** Something in the way: a stall, a scooter, a planter. */
@@ -9,12 +9,23 @@ interface Solid {
   r: number;
 }
 
+/** A place to stand. `next` is the place in front in a queue, or -1; `mates` are the places of a ring of friends, this one among them. */
+export interface Post {
+  x: number;
+  z: number;
+  yaw: number;
+  pose: number;
+  cell: number;
+  next: number;
+  mates: readonly number[];
+}
+
 /** What somebody who stands does there: `host` and `guest` are looked at (see tableau.ts), the last ones are indoors. */
 export const Pose = { wait: 0, phone: 1, talk: 2, queue: 3, watch: 4, lean: 5, eat: 6, work: 7, host: 8, guest: 9, sill: 10, hall: 11, chat: 12 } as const;
 export const indoors = (pose: number): boolean => pose >= Pose.sill;
 
 /** Places to walk to that people know. */
-export const GOALS = 8;
+export const GOALS = 24;
 /** Metres between two places to stand, and to those of the cast. */
 const APART = 0.65;
 /** Share of the places by a wall where two talk, and metres between them. */
@@ -23,6 +34,10 @@ const TALK = 0.8;
 /** Metres from a wall to the feet of whoever leans on it, and how far along they go to find one. */
 const LEANS = 0.32;
 const ALONG = 0.7;
+/** Ways between streets that are longer than this many times the straight line are none. */
+const DETOUR = 2.2;
+/** Metres to the room to walk from a place where somebody may stand. */
+const STEP = 0.9;
 /** Room a person takes when a street is packed, square metres. */
 const PACKED = 1.5;
 
@@ -50,14 +65,16 @@ export class Pavement {
   readonly wish: Float32Array;
   /** Style of most houses around each. */
   readonly quarter: Uint8Array;
+  /** Sides that nobody gets through for what stands there, and streets from which one only gets back. */
+  readonly shut: Uint8Array;
+  readonly blind: Uint8Array;
   /** Steps to each goal, GOALS per cell; -1 out of reach. */
-  readonly far: Int16Array;
+  far: Int16Array = new Int16Array(0);
   /** What stands in each cell. */
   readonly solids: Solid[][];
-  /** Places to stand, by cell. `next` is the place in front in a queue, or -1; `mates` are the places of a ring of friends, this one among them. */
-  readonly posts: { x: number; z: number; yaw: number; pose: number; cell: number; next: number; mates: readonly number[] }[] = [];
+  /** Places to stand, by cell. */
+  readonly posts: Post[] = [];
   readonly postsAt: number[][];
-  readonly footway: Footway;
   /** See `pass`. */
   readonly way = { x: 0, z: 0 };
 
@@ -70,6 +87,8 @@ export class Pavement {
     streets.forEach((node, s) => (this.of[nodeCell(node)] = s));
     this.link = new Int32Array(n * 4).fill(-1);
     [this.sx, this.sz, this.dx, this.dz, this.nx, this.nz, this.off, this.length, this.keep] = Array.from({ length: 9 }, () => new Float32Array(n * 4)) as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array];
+    this.shut = new Uint8Array(n * 4);
+    this.blind = new Uint8Array(n);
     this.room = new Float32Array(n);
     this.wish = new Float32Array(n);
     this.solids = Array.from({ length: n }, () => []);
@@ -110,8 +129,33 @@ export class Pavement {
         for (let k = 0; k < 4; k++) if (this.link[m * 4 + k]! >= 0 && this.beyond(m * 4 + k, o.x, o.z) > -o.r - 0.3) reach.add(this.link[m * 4 + k]!);
       }
     }
+  }
+
+  /** Finds out which streets lead where. */
+  private *lead(world: World, mesh: Walkmesh): Generator<void> {
+    const { link, shut, blind, nodes } = this;
+    const exits = new Uint8Array(this.count);
+    for (let s = 0; s < this.count; s++) {
+      if (s % 40 === 39) yield;
+      const [a, from] = [world.center(nodes[s]!), s * 4];
+      for (let e = from; e < from + 4; e++) {
+        const n = link[e]!;
+        if (n < s) continue;
+        const b = world.center(nodes[n]!);
+        const way = mesh.way(a.x, a.z, b.x, b.z);
+        let long = 0;
+        for (let k = 0, [x, z] = [a.x, a.z]; way && k < way.length; k += 2) [long, x, z] = [long + Math.hypot(way[k]! - x, way[k + 1]! - z), way[k]!, way[k + 1]!];
+        if (way && long < DETOUR * Math.hypot(b.x - a.x, b.z - a.z)) [exits[s]!, exits[n]!] = [exits[s]! + 1, exits[n]! + 1];
+        else for (const k of [e, ...[0, 1, 2, 3].map((o) => n * 4 + o).filter((o) => link[o] === s)]) shut[k] = 1;
+      }
+    }
+    yield;
+    const ends = [...exits.keys()].filter((s) => exits[s]! < 2);
+    for (const s of ends) {
+      blind[s] = 1;
+      for (let e = s * 4; e < s * 4 + 4; e++) if (link[e]! >= 0 && !shut[e] && !blind[link[e]!] && --exits[link[e]!]! === 1) ends.push(link[e]!);
+    }
     this.far = this.goals(world.heat);
-    this.footway = new Footway(this);
   }
 
   at(town: Town, x: number, z: number): number {
@@ -190,7 +234,7 @@ export class Pavement {
         gap[s] = Math.min(gap[s]!, d);
         for (let k = 0; k < 4; k++) {
           const m = this.link[s * 4 + k]!;
-          if (m < 0 || out[m * GOALS + g]! >= 0) continue;
+          if (m < 0 || this.shut[s * 4 + k] || out[m * GOALS + g]! >= 0) continue;
           out[m * GOALS + g] = d + 1;
           queue.push(m);
         }
@@ -200,15 +244,16 @@ export class Pavement {
   }
 
   /** Finds room to walk and places to stand, a few streets at a time. */
-  *furnish(world: World): Generator<void> {
-    yield* this.footway.lay();
+  *furnish(world: World, mesh: Walkmesh): Generator<void> {
+    yield* this.lead(world, mesh);
+    yield;
     const add = (cell: number, x: number, z: number, yaw: number, pose: number, next = -1): number => {
       this.postsAt[cell]!.push(this.posts.length);
       return this.posts.push({ x, z, yaw, pose, cell, next, mates: [] }) - 1;
     };
     const clear = (x: number, z: number, o: { x: number; z: number }): boolean => Math.hypot(o.x - x, o.z - z) > APART;
     const open = (s: number, x: number, z: number, but = -1): boolean => {
-      if (!this.free(s, x, z, 0.28, but)) return false;
+      if (!this.free(s, x, z, 0.28, but) || !mesh.near(x, z, STEP)) return false;
       for (let k = -1; k < 4; k++) {
         const c = k < 0 ? s : this.link[s * 4 + k]!;
         if (c >= 0 && !(this.postsAt[c]!.every((p) => clear(x, z, this.posts[p]!)) && (world.spotsAt.get(this.nodes[c]!) ?? []).every((o) => clear(x, z, o)))) return false;

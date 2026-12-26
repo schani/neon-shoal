@@ -12,9 +12,10 @@ import type { Folk } from '../voices';
 import { type Point, wrap } from './motion';
 import { Pavement } from './pavement';
 import { Sight } from './sight';
-import { BODY, type Looker, type Others, Throng } from './throng';
+import { BEASTS, BODY, type Looker, type Others, Throng } from './throng';
 import { FACE } from './tableau';
 import { Treads } from './treads';
+import { prepare, prepared, Walkmesh } from './walkmesh';
 import { Wardrobe } from './wardrobe';
 import { damp, facing, type Spot, type Step, type World } from './world';
 
@@ -152,13 +153,14 @@ export class People implements Streets {
   private readonly crowd: Crowd;
   private readonly sight: Sight;
   private readonly wardrobe: Wardrobe;
+  private readonly mesh = new Walkmesh();
   private readonly throng: Throng;
   private readonly aloft: Aloft;
   private readonly audible: Folk;
   /** Feet near the camera. */
   readonly treads = new Treads();
   /** Where the cast is, for the crowd to walk around. */
-  private readonly others: Others = { count: 0, x: new Float32Array(CAST), z: new Float32Array(CAST) };
+  private readonly others: Others = { count: 0, x: new Float32Array(CAST + BEASTS), z: new Float32Array(CAST + BEASTS), r: new Float32Array(CAST + BEASTS).fill(0.29) };
   private readonly people: Person[] = [];
   private readonly rng = new Rng(4711);
   private actors: readonly Actor[] = [];
@@ -182,17 +184,23 @@ export class People implements Streets {
     this.crowd = new Crowd(engine.renderer, engine.scene, engine.gi, engine.fog);
     this.sight = new Sight(world.town);
     this.wardrobe = new Wardrobe(this.crowd);
-    this.throng = this.wardrobe.throng = new Throng(this.crowd.walkers, this.sight, this.wardrobe, CAST, (x, z) => {
+    this.throng = this.wardrobe.throng = new Throng(this.crowd.walkers, this.sight, this.wardrobe, this.mesh, CAST, (x, z) => {
       const found = engine.lights.brightest(x, DECK_Y + FACE, z);
       return found && { x: found.lamp.x, y: found.lamp.y, z: found.lamp.z, lux: found.lux };
     });
     this.aloft = new Aloft(world.town, this.crowd.walkers, this.sight, this.wardrobe, this.throng.alike);
     this.audible = { walkers: this.crowd.walkers, present: (i) => this.throng.present(i) };
     engine.await(this.crowd);
+    const ready = prepare();
+    engine.await({ built: ready, ready });
+  }
+
+  private get ready(): boolean {
+    return this.crowd.loaded && prepared();
   }
 
   *rebuild(tier: number, fresh: boolean): Generator<void> {
-    if (!this.crowd.loaded) {
+    if (!this.ready) {
       this.waiting = true;
       return;
     }
@@ -241,7 +249,9 @@ export class People implements Streets {
     yield;
     const street = new Pavement(world, this.solids());
     yield;
-    yield* street.furnish(world);
+    const { x, z } = this.engine.camera.position;
+    yield* this.mesh.lay(street, x, z);
+    yield* street.furnish(world, this.mesh);
     yield;
     this.sight.survey();
     yield;
@@ -686,9 +696,9 @@ export class People implements Streets {
 
   /** Where there is room for somebody who would walk into what stands in a street, null for everyone else. */
   private vacant(x: number, y: number, z: number): [number, number] | null {
-    const footway = Math.abs(y - DECK_Y) < 1 ? this.street?.footway : undefined;
-    const place = footway?.from(x, z) ?? -1;
-    return place < 0 ? null : [footway!.x(place), footway!.z(place)];
+    const { mesh } = this;
+    if (!this.street || Math.abs(y - DECK_Y) > 1 || !mesh.near(x, z, 1.5)) return null;
+    return Math.hypot(mesh.at.x - x, mesh.at.z - z) < 0.1 ? null : [mesh.at.x, mesh.at.z];
   }
 
   private trodden(x: number, y: number, z: number): boolean {
@@ -707,7 +717,7 @@ export class People implements Streets {
 
   update(dt: number, player: Point | null, tier: number, view: View, contact: ContactShadows, crew: readonly Helm[], carts: readonly Cart[]): void {
     const { people } = this;
-    if (!this.crowd.loaded) return;
+    if (!this.ready) return;
     if (this.waiting) for (const _ of this.rebuild(tier, true));
     this.carts = carts;
     this.man(crew);
@@ -876,9 +886,6 @@ export class People implements Streets {
     if (street && s >= 0) {
       street.pass(s, p.x, p.z, dx / (left + 1e-3), dz / (left + 1e-3), p.pace);
       [wayX, wayZ] = [street.way.x, street.way.z];
-      const { next } = p.lead ?? p;
-      const side = (wayX || wayZ) && next >= 0 ? [0, 1, 2, 3].find((k) => street.link[s * 4 + k] === street.of[nodeCell(next)]) : undefined;
-      if (side !== undefined && street.footway.round(s * 4 + side, p.x, p.z)) heading = facing(street.footway.to.x, street.footway.to.z);
     }
     if (settled && p.mate) heading = facing(p.mate.x - p.x, p.mate.z - p.z);
 
@@ -901,11 +908,6 @@ export class People implements Streets {
       // Residents look at whom they know.
       const off = wrap(facing(px, pz) - p.yaw);
       if (p.actor && pd < 5.5 && Math.abs(off) < 1.6) lookYaw = off;
-      if (walking && !p.actor) {
-        const [ox, oz] = this.throng.aside(-px, -pz, Math.sin(p.yaw), Math.cos(p.yaw));
-        p.x += ox * dt;
-        p.z += oz * dt;
-      }
       if (pd < 3.2 && pd > 1e-3 && p.doing !== 'sit' && !stays(p)) {
         // Step aside in good time, on whichever side they already are.
         const side = px * Math.cos(p.yaw) - pz * Math.sin(p.yaw) > 0 ? -1 : 1;
@@ -947,7 +949,7 @@ export class People implements Streets {
         if (ahead > 0.6) want *= 0.75;
       }
       if (Math.abs(p.y - DECK_Y) < 1) {
-        const [ox, oz] = this.throng.crowding(p.x, p.z, p.yaw);
+        const [ox, oz] = [0, 0];
         p.x += ox * dt * 4 * room;
         p.z += oz * dt * 4 * room;
         // Somebody has the place: the one beside it will do.
@@ -973,7 +975,7 @@ export class People implements Streets {
     if (free) {
       const [ox, oz] = [free[0] - p.x, free[1] - p.z];
       const far = Math.hypot(ox, oz) + 1e-3;
-      const k = this.street!.footway.out(far, dt * 1.5) / far;
+      const k = Math.min(far, dt * 1.5) / far;
       p.x += ox * k;
       p.z += oz * k;
     }

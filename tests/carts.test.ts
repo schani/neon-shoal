@@ -9,7 +9,10 @@ import { Pavement } from '../src/scene/life/pavement';
 import { Sight } from '../src/scene/life/sight';
 import { Throng } from '../src/scene/life/throng';
 import { trailBy } from '../src/scene/life/trails';
+import { prepare, Walkmesh } from '../src/scene/life/walkmesh';
 import { World } from '../src/scene/life/world';
+
+await prepare();
 
 const grid = createGrid();
 const view = { sees: () => true } as unknown as View;
@@ -18,8 +21,10 @@ town.load(demoTown(grid, 'title'));
 const ground = new Ground(town, () => false);
 const world = new World(town, ground);
 world.rebuild([], undefined);
+const mesh = new Walkmesh();
 const street = new Pavement(world, []);
-for (const _ of street.furnish(world));
+for (const _ of mesh.lay(street));
+for (const _ of street.furnish(world, mesh));
 const middle = (s: number): { x: number; z: number } => {
   const cell = nodeCell(street.nodes[s]!);
   return { x: grid.centers[cell * 2]!, z: grid.centers[cell * 2 + 1]! };
@@ -66,7 +71,7 @@ describe('street traffic', () => {
     sight.survey();
     sight.rebuild(street);
     const walkers = new Walkers();
-    const throng = new Throng(walkers, sight, { meet: () => 255, stay: () => {}, enrol: (i) => ((throng.pace[i] = 1.3), (throng.cadence[i] = 0.7)), pose: () => {}, change: () => {}, couple: () => false, plays: () => true, leave: () => {}, stops: () => true, toes: () => 0.2 }, 1);
+    const throng = new Throng(walkers, sight, { meet: () => 255, stay: () => {}, enrol: (i) => ((throng.pace[i] = 1.3), (throng.cadence[i] = 0.7)), pose: () => {}, change: () => {}, couple: () => false, plays: () => true, leave: () => {}, stops: () => true, toes: () => 0.2 }, mesh, 1);
     throng.rebuild(world, street, 400, true);
     const m = middle(busy[0]!);
     const looker = { x: m.x, y: DECK_Y, z: m.z, dx: 0, dz: 1 };
@@ -79,7 +84,7 @@ describe('street traffic', () => {
     for (let t = 0; t < 120; t += 1 / 30) {
       sight.update(eye);
       carts.update(1 / 30, 4, looker, view, { add: () => {} } as unknown as ContactShadows, streets);
-      throng.update(1 / 30, t, eye, looker, view, 400, 0, { count: 0, x: new Float32Array(1), z: new Float32Array(1) }, carts.list);
+      throng.update(1 / 30, t, eye, looker, view, 400, 0, { count: 0, x: new Float32Array(1), z: new Float32Array(1), r: new Float32Array(1) }, carts.list);
       if (t < 5) continue;
       for (const c of carts.list) {
         ridden++;

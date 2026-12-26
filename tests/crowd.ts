@@ -9,7 +9,10 @@ import { Pavement } from '../src/scene/life/pavement';
 import { Sight } from '../src/scene/life/sight';
 import { Throng } from '../src/scene/life/throng';
 import { Wardrobe } from '../src/scene/life/wardrobe';
+import { prepare, Walkmesh } from '../src/scene/life/walkmesh';
 import { World } from '../src/scene/life/world';
+
+await prepare();
 
 type Place = readonly [number, number, number];
 /** Eye, heading: one street in each of the six districts. */
@@ -37,8 +40,10 @@ function city(rain: number) {
   town.load(demoTown(grid, 'metropolis'));
   const world = new World(town, new Ground(town, () => false));
   world.rebuild([], undefined);
+  const mesh = new Walkmesh();
   const street = new Pavement(world, []);
-  for (const _ of street.furnish(world));
+  for (const _ of mesh.lay(street));
+  for (const _ of street.furnish(world, mesh));
   const sight = new Sight(town);
   sight.survey();
   sight.rebuild(street);
@@ -52,7 +57,7 @@ function city(rain: number) {
   // A lamp hangs over every fourth metre.
   const lamp = (x: number, z: number) => ({ x: Math.round(x / 4) * 4, y: DECK_Y + 3, z: Math.round(z / 4) * 4, lux: 60 });
   const wardrobe = new Wardrobe(crowd as unknown as Crowd, clock);
-  const throng = (wardrobe.throng = new Throng(walkers, sight, wardrobe, 1, lamp, clock));
+  const throng = (wardrobe.throng = new Throng(walkers, sight, wardrobe, mesh, 1, lamp, clock));
   throng.day = !rain;
   throng.rebuild(world, street, PEOPLE, true);
   let time = 0;
@@ -63,7 +68,7 @@ function city(rain: number) {
     const view = { sees: (px: number, _: number, pz: number, r: number) => (px - x) * dx + (pz - z) * dz > -r } as unknown as View;
     for (const end = time + seconds; time < end; time += 1 / 30) {
       sight.update(eye as never);
-      throng.update(1 / 30, time, eye, { ...eye, y: DECK_Y, dx, dz }, view, PEOPLE, rain, { count: 0, x: new Float32Array(1), z: new Float32Array(1) });
+      throng.update(1 / 30, time, eye, { ...eye, y: DECK_Y, dx, dz }, view, PEOPLE, rain, { count: 0, x: new Float32Array(1), z: new Float32Array(1), r: new Float32Array(1) });
       wardrobe.update(eye, 1 / 30);
     }
   };

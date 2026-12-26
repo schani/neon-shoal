@@ -6,31 +6,36 @@ import { Ground } from '../src/scene/architecture/streetPlan';
 import { Pavement } from '../src/scene/life/pavement';
 import { Sight } from '../src/scene/life/sight';
 import { type Looker, Throng } from '../src/scene/life/throng';
+import { prepare, Walkmesh } from '../src/scene/life/walkmesh';
 import { World } from '../src/scene/life/world';
+
+await prepare();
 
 const grid = createGrid();
 const view = { sees: () => true } as unknown as View;
-const nobody = { count: 0, x: new Float32Array(1), z: new Float32Array(1) };
+const nobody = { count: 0, x: new Float32Array(1), z: new Float32Array(1), r: new Float32Array(1) };
 const high = { x: 100, y: 120, z: 100 };
 
-function city(name: 'title' | 'first'): { town: Town; world: World; street: Pavement; walkers: Walkers; throng: Throng; sight: Sight } {
+function city(name: 'title' | 'first'): { town: Town; world: World; street: Pavement; walkers: Walkers; throng: Throng; sight: Sight; mesh: Walkmesh } {
   const town = new Town(grid);
   town.load(demoTown(grid, name));
   const world = new World(town, new Ground(town, () => false));
   world.rebuild([], undefined);
+  const mesh = new Walkmesh();
   const street = new Pavement(world, []);
-  for (const _ of street.furnish(world));
+  for (const _ of mesh.lay(street));
+  for (const _ of street.furnish(world, mesh));
   const sight = new Sight(town);
   sight.survey();
   sight.rebuild(street);
   const walkers = new Walkers();
-  const throng = new Throng(walkers, sight, { meet: () => 255, stay: () => {}, leave: () => {}, stops: () => true, toes: () => 0.2, enrol: (i) => ((throng.pace[i] = 1.3), (throng.cadence[i] = 0.7), (walkers.gaits[i] = { coat: 1 } as never)), pose: () => {}, change: () => {}, couple: () => false, plays: () => true }, 1, (x, z) => ({ x: x + 1.5, y: DECK_Y + 2.4, z, lux: 60 }), () => 0);
-  return { town, world, street, walkers, throng, sight };
+  const throng = new Throng(walkers, sight, { meet: () => 255, stay: () => {}, leave: () => {}, stops: () => true, toes: () => 0.2, enrol: (i) => ((throng.pace[i] = 1.3), (throng.cadence[i] = 0.7), (walkers.gaits[i] = { coat: 1 } as never)), pose: () => {}, change: () => {}, couple: () => false, plays: () => true }, mesh, 1, (x, z) => ({ x: x + 1.5, y: DECK_Y + 2.4, z, lux: 60 }), () => 0);
+  return { town, world, street, walkers, throng, sight, mesh };
 }
 
 describe('crowd', () => {
   const c = city('title');
-  const { walkers: w, throng, street, world } = c;
+  const { walkers: w, throng, street, world, mesh } = c;
   const out = (): number[] => [...w.seen.keys()].filter((i) => w.seen[i]);
   const run = (seconds: number, goal: number, eye = high, player: Looker | null = null, rain = 0) => {
     for (let t = 0; t < seconds; t += 1 / 30) {
@@ -150,7 +155,8 @@ describe('crowd', () => {
       // They stay where they are when the town changes elsewhere.
       const [who, stood] = [throng.star, near()];
       const next = new Pavement(world, []);
-      for (const _ of next.furnish(world));
+      for (const _ of mesh.lay(next));
+      for (const _ of next.furnish(world, mesh));
       throng.rebuild(world, next, 400, false);
       run(0.5, 400, { ...me, y: DECK_Y + 1.7 }, me, 0.2);
       expect(throng.star).toBe(who);
@@ -172,7 +178,8 @@ describe('crowd', () => {
     c.town.apply([{ cell: nodeCell(node), level: 0, to: 0 }]);
     world.rebuild([], undefined);
     const next = new Pavement(world, []);
-    for (const _ of next.furnish(world));
+    for (const _ of mesh.lay(next));
+    for (const _ of next.furnish(world, mesh));
     c.sight.survey();
     c.sight.rebuild(next);
     throng.rebuild(world, next, 120, false);
