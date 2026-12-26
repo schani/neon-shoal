@@ -329,7 +329,9 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
       const normal: N = nn.add(vec3(pane.x, pane.y, pane.x)).normalize().toVar();
       const R: N = reflect(V, normal).toVar();
       const fresnel: N = mirror.add(mirror.oneMinus().mul(dot(V, normal).abs().oneMinus().pow(5))).toVar();
-      const shown: N = skyRadiance(vec3(R.x, R.y.abs().max(0.02), R.z)).mul(closed.mul(-0.75).add(1)).mul(contrast.x).toVar();
+      const shown: N = skyRadiance(vec3(R.x, R.y.abs().max(0.02), R.z)).mul(closed.mul(-0.75).add(1)).toVar();
+      // By day panes look dark in a pale wall and bright in a dark one.
+      shown.mulAssign(mix(mix(float(2), contrast.x, smoothstep(0.1, 0.22, albedo.g)), float(1), G.night));
       shown.addAssign(direct.mul(Math.PI).mul(smoothstep(0.9988, 0.9999, R.dot(L))).mul(3));
       const share2: N = top.select(G.wet.mul(0.35), glass).toVar();
       color.assign(mix(color, color.mul(top.select(float(1), float(0.1))).add(shown.mul(fresnel)), share2));
