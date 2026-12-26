@@ -15,9 +15,10 @@ import { FarCrowd, Guise, Tint } from './far';
 import { BrollyWater } from './brollyWater';
 import { ClosePictures, SHARED_AT } from './close';
 import { DETAILED } from './lighting';
-import { FABRICS, type Layer, LIMBS, LIT, Paint, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
+import { FABRICS, type Layer, Paint, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
 import { Poser } from './poser';
 import { Soles } from './soles';
+import { LIMB_BONES, LIMBS, LIT, STUMP } from './techwear';
 import { WALKERS, Walkers } from './walkers';
 
 /** People with a part to play: vendors, residents, sailors, whoever sits down. They come before the walkers. */
@@ -75,9 +76,9 @@ const SMALL = new Set<Piece>(['mask', 'phones', 'phone', 'glasses', 'cup', 'smok
 /** So thin or so full of detail that little is left of them in simpler meshes. */
 const FINE = new Set<Piece>([...SMALL, 'sling', 'pack', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'headset', 'spine', 'frame']);
 /** Things too small to throw a shadow of their own, and sheets, whose shadows would fall on themselves. */
-const SHADELESS = new Set<Piece>([...SMALL, 'cap', 'beanie', 'sling', 'straps', 'news', 'cover', 'visor', 'goggles', 'respirator', 'headset', 'collar', 'band', 'lightbar', 'beam']);
+const SHADELESS = new Set<Piece>([...SMALL, 'cap', 'beanie', 'sling', 'straps', 'news', 'cover', 'visor', 'goggles', 'nightvision', 'respirator', 'rebreather', 'headset', 'collar', 'band', 'lightbar', 'beam']);
 /** Hair stays under these. */
-const HATS = new Set<Piece>(['cap', 'beanie']);
+const HATS = new Set<Piece>(['cap', 'beanie', 'lightbar']);
 
 /** Vertices of all bodies and belongings (position, normal, texture coordinates, bones) and their triangles. */
 export interface BodyMesh {
@@ -344,18 +345,18 @@ export class Crowd {
     const make = (count: number, stride: number, usage: number): GPUBuffer => device.createBuffer({ label: 'People', size: count * stride, usage: usage | COPY_DST });
     const mesh: BodyMesh = { streams: [8, 4, 4, 12].map((stride) => make(size.corners, stride, VERTEX)), index: make(size.indices, 2, INDEX) };
     /** Writes `PIECE` bytes at a time, or a little more. */
-    function* fill({ streams, runs, index }: BodyData, end: boolean): Generator<void> {
+    function* fill({ streams, runs, index, first }: BodyData): Generator<void> {
       const parts: [to: GPUBuffer, at: number, data: ArrayBuffer, from: number, bytes: number][] = [];
       let from = 0;
-      for (const [first, n] of runs) {
+      for (const [at, n] of runs) {
         streams.forEach((d, i) => {
           const b = mesh.streams[i]!;
           const each = b.size / size.corners;
-          parts.push([b, first * each, d.buffer as ArrayBuffer, from * each, n * each]);
+          parts.push([b, at * each, d.buffer as ArrayBuffer, from * each, n * each]);
         });
         from += n;
       }
-      parts.push([mesh.index, end ? mesh.index.size - index.byteLength : 0, index.buffer as ArrayBuffer, 0, index.byteLength]);
+      parts.push([mesh.index, first * 2, index.buffer as ArrayBuffer, 0, index.byteLength]);
       let left = PIECE;
       for (const [to, at, data, from, bytes] of parts)
         for (let i = 0; i < bytes; i += PIECE) {
@@ -366,7 +367,7 @@ export class Crowd {
           yield;
         }
     }
-    for (const _ of fill(assets.mesh, false));
+    for (const d of assets.mesh) for (const _ of fill(d));
     const stream = (name: string, a: BufferAttribute, i: number) => g.setAttribute(name, lend(renderer, a, mesh.streams[i]!));
     stream('position', new BufferAttribute(new Int16Array(4), 4, true), 0);
     stream('normal', new BufferAttribute(new Int8Array(4), 4, true), 1);
@@ -398,7 +399,18 @@ export class Crowd {
         }),
       ),
     );
-    const buffers: PeopleBuffers = { poser, cast: this.cast, paint: this.paintAttr, shared: SHARED_AT, scale, stamp: this.stamp, cloth, close: close.places };
+    const limbs = uniformArray(
+      (['m', 'f'] as const).flatMap((sex) =>
+        (['arm', 'leg'] as const).flatMap((k, i) => {
+          const { bind } = avatars.find((a) => a.sex === sex)!;
+          const [cut, wide] = STUMP[k];
+          const [joint, end] = [0, 1].map((n) => new Vector3(...bind[LIMB_BONES[i * 2]! + n]!)) as [Vector3, Vector3];
+          const way = end.sub(joint).normalize();
+          return [new Vector4(...joint, wide), new Vector4(...way, cut)];
+        }),
+      ),
+    );
+    const buffers: PeopleBuffers = { poser, cast: this.cast, paint: this.paintAttr, shared: SHARED_AT, scale, stamp: this.stamp, cloth, limbs, close: close.places };
     const textures = { color, relief, extra, near: close };
     let first = 0;
     for (const layer of ['solid', 'cards', 'vinyl'] as const) {
@@ -423,7 +435,7 @@ export class Crowd {
       this.finest = assets.first;
       this.poser = poser;
       void PictureQueue.of(gpuDevice(renderer)).shown.then(assets.finer).then(async (d) => {
-        for (const _ of fill(d, true)) await new Promise(requestAnimationFrame);
+        for (const _ of fill(d)) await new Promise(requestAnimationFrame);
         this.finest = 0;
         await settled(load(soon, n));
         this.known = n;
