@@ -49,6 +49,15 @@ import { Waves } from './waves';
 const F = Fn as N;
 /** Metres beyond which what the sea mirrors counts as far. */
 const FAR = 300;
+/** What stands within so many metres along the mirrored ray lies on the water as in a harbour's lee; beyond the second the waves have their way. */
+const LEE = [8, 60] as const;
+/** Metres below the mirrored ray in which it is looked for as well. */
+const LOWER = 3;
+/** In the lee: share left of the waves' slope and of their blur, light mirrored at least, and light kept from the water below. */
+const CALM = 0.4;
+const SMOOTH = 0.3;
+const LEAST = 0.16;
+const SHADE = 0.5;
 /** Share of the sun that reaches the water in a shadow, scattered in from the sides. */
 const MURK = 0.35;
 const EDGE = 2380;
@@ -239,6 +248,7 @@ export class Water {
       // Under a high sun the lens wears a polariser: it takes part of the sky off the water and leaves the sun's sparkle.
       above.mulAssign(smoothstep(0.03, 0.2, V.y).mul(smoothstep(0.3, 0.6, SKY.sunPos.y)).mul(SKY.dust.oneMinus()).mul(-0.55).add(1));
       const city: N = vec4(0).toVar();
+      const close: N = float(0).toVar();
       If(mirror.active.greaterThan(0.5), () => {
         const ahead: N = V.xz.div(flat).toVar();
         // In the lee of the ships and quays over there the sea lies calm enough to show their hulls.
@@ -251,14 +261,24 @@ export class Water {
         };
         // From low down lights lie on the water in long columns.
         const slim: N = vec2(V.y.mul(1.5).clamp(0.25, 1), 1).toVar();
-        const reach: N = mirror.reach(P, P.add(thrown(slope).mul(away.mul(0.5))), away, slim.mul(rough.mul(0.7).div(mirror.texel)), jitter.x.mul(Math.PI * 2)).clamp(0.02, 0.98).toVar();
-        const throwTo: N = away.mul(reach).div(reach.oneMinus()).clamp(5, FAR).toVar();
+        // How far off things stand: first as on a still sea, then where the wave throws the ray.
+        const metres = (at: N, turn: N, looks?: number): N => {
+          const reach: N = mirror.reach(P, at, away, slim.mul(rough.mul(0.7).div(mirror.texel)), turn.mul(Math.PI * 2), looks).clamp(0.002, 0.98).toVar();
+          return away.mul(reach).div(reach.oneMinus()).toVar();
+        };
+        const still: N = metres(P, jitter.z);
+        // What stands there may end just below where the still sea looks.
+        const lower: N = metres(P.sub(vec3(ahead.x, 0, ahead.y).mul(flat.div(V.y.max(0.02)).mul(LOWER).min(away.mul(0.5)))), jitter.w, 1);
+        close.assign(smoothstep(LEE[1], LEE[0], still.min(lower)));
+        const wavy: N = slope.mul(mix(float(1), float(CALM), close)).toVar();
+        rough.mulAssign(mix(float(1), float(SMOOTH), close));
+        const throwTo: N = metres(P.add(thrown(wavy).mul(still)), jitter.x).clamp(0.2, FAR).toVar();
         // Each tap is half as blurred as the taps are far apart. They move from frame to frame, so together they draw one unbroken streak.
         const blur: N = slim.mul(rough.mul((WIDE * 2) / TAPS).mul(throwTo).div(throwTo.add(away)).div(mirror.texel).min(32)).max(1).toVar();
         const faced: N = float(0).toVar();
         for (let i = 0; i < TAPS; i++) {
           const t: N = jitter.y.add(i).mul(2 / TAPS).sub(1);
-          const s: N = slope.add(ahead.mul(rough.mul(t).mul(WIDE))).toVar();
+          const s: N = wavy.add(ahead.mul(rough.mul(t).mul(WIDE))).toVar();
           // Facets that lean towards us show more of themselves: from low down the sea mirrors what is high up.
           const weight: N = V.y.sub(dot(s, V.xz)).max(0).mul(exp(t.mul(t).mul(-1.4))).toVar();
           city.addAssign(mirror.sample(P.add(thrown(s).mul(throwTo)), blur).mul(weight));
@@ -266,7 +286,9 @@ export class Water {
         }
         city.divAssign(faced.max(1e-4));
       });
-      const mirrored: N = above.mul(city.a.oneMinus()).mul(fresnel).add(city.rgb.min(40).mul(fresnel.mul(G.night.mul(0.7).add(1.15)).add(G.night.mul(0.02).add(0.01)))).toVar();
+      const gain: N = mix(fresnel, float(1), close.mul(LEAST)).toVar();
+      const held: N = mix(fresnel, gain, city.a).toVar();
+      const mirrored: N = above.mul(city.a.oneMinus()).mul(fresnel).add(city.rgb.min(40).mul(gain.mul(G.night.mul(close.oneMinus()).mul(0.7).add(1.15)).add(G.night.mul(0.02).add(0.01)))).toVar();
 
       // A film of oil here and there by the quays, thin enough to split the light into colours.
       const calm: N = smoothstep(12, 2, d).mul(smoothstep(0.05, 0.015, pixel)).mul(SKY.swell.mul(-2).add(1).max(0)).toVar();
@@ -288,8 +310,9 @@ export class Water {
       // The picture below already carries the air in front of it; everything the surface adds still needs its share.
       const { rgb: haze, a: air } = this.fog.before(P).toVar();
       const waste: N = flotsam(noise, P.xz, slope, d, pixel).toVar();
-      const lid: N = fresnel.oneMinus().mul(foam.mul(-0.8).add(1)).mul(waste.a.oneMinus()).toVar();
-      const color: N = mix(mix(under.mul(fresnel.oneMinus()).add(mirrored), foamLight.mul(waste.rgb), waste.a), foamLight, foam.mul(0.8)).toVar();
+      const dimmed: N = held.oneMinus().mul(city.a.mul(close).mul(SHADE).oneMinus()).toVar();
+      const lid: N = dimmed.mul(foam.mul(-0.8).add(1)).mul(waste.a.oneMinus()).toVar();
+      const color: N = mix(mix(under.mul(dimmed).add(mirrored), foamLight.mul(waste.rgb), waste.a), foamLight, foam.mul(0.8)).toVar();
       // A high sun shines on the water as it does on the ground; a low one also has to show its disc between the clouds.
       const moonlit: N = SKY.sunPos.y.greaterThan(-0.01).select(float(0), float(1)).toVar();
       const lamp: N = mix(SKY.sunPos, SKY.moonPos, moonlit).toVar();

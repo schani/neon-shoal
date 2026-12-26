@@ -28,9 +28,18 @@ export type Fabric = keyof typeof FABRICS;
 /** Pictures shared by everybody, after the avatars' among the near reliefs. */
 export const SHARED = ['cloth', 'folds', 'pores', ...(Object.keys(FABRICS) as Fabric[])] as const;
 
-/** vec4 per person: dye for jacket, trousers (ratio to the photographed colour, share), hair (colour of what is as light as 1, how light it was photographed, 0 undyed); colour of the raincoat, how much it hides; accent, power; skin gain, length of the raincoat; bag, mask or umbrella, print. */
-export const PAINTS = 7;
-export const Paint = { upper: 0, lower: 1, hair: 2, coat: 3, accent: 4, skin: 5, gear: 6 } as const;
+/** vec4 per person: dye for jacket, trousers (ratio to the photographed colour, share), hair (colour of what is as light as 1, how light it was photographed, 0 undyed); colour of the raincoat, how much it hides; accent, power; skin gain, length of the raincoat; bag, mask or umbrella, print;
+ * what jacket, trousers and raincoat are made of now (Finish), print on the back; implants (Mark), make-up, 0; hair below its roots, metres below the crown where it
+ * begins, below 0 split down the middle; shells of machines, how worn. The last is written by `Crowd.wear`: limbs replaced, what is lit, female. */
+export const PAINTS = 12;
+export const Paint = { upper: 0, lower: 1, hair: 2, coat: 3, accent: 4, skin: 5, gear: 6, finish: 7, marks: 8, tips: 9, chrome: 10, worn: 11 } as const;
+/** What cloth can be instead of what was photographed: of the colour of its dye, with nothing but the folds of the photograph. A raincoat with one stays on when it is dry. */
+export const Finish = { none: 0, patent: 1, waxed: 2, ripstop: 3, reflective: 4, quilted: 5, foil: 6, vinyl: 7 } as const;
+/** Pieces that take the place of a limb, and those that are lit, by the bits of `Paint.worn`. */
+export const LIMBS = ['armL', 'armR', 'legL', 'legR'] as const;
+export const LIT = ['visor', 'monocle', 'respirator', 'headset', 'collar', 'band', 'wrist', 'beam', 'lightbar'] as const;
+/** Bits: implants in the skin, and a shell in its place. */
+export const Mark = { templeL: 1, templeR: 2, jaw: 4, neck: 8, eye: 16, shell: 32 } as const;
 
 /** Where raincoats begin to be cut, and where the longest ends: metres above the ground. */
 const WAIST = 1.02;

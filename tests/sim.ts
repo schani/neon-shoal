@@ -39,6 +39,7 @@ const { billing } = await import('../src/scene/formations/billboard');
 const { BUILDERS } = await import('../src/scene/formations/builders');
 const { FormationView } = await import('../src/scene/formations/formationView');
 const { Stage } = await import('../src/scene/formations/stage');
+const { survey } = await import('../src/scene/architecture/underfoot');
 const { Life } = await import('../src/scene/life/life');
 export const { G } = await import('../src/engine');
 vi.doUnmock('../src/engine');
@@ -74,6 +75,8 @@ export class Sim {
     boxes: (each: (boxes: Float32Array) => void): void => this.boxes.forEach(each),
   };
   private readonly writer = new MeshWriter();
+  /** Set-pieces the ground knows of. */
+  private laid: string[] = [];
 
   constructor(tier: number, demo?: Parameters<typeof demoTown>[1]) {
     this.camera.position.set(120, 90, 120);
@@ -121,6 +124,7 @@ export class Sim {
     const bills = billing(town, found);
     const solids: Disc[] = [];
     this.sets = [];
+    const laid: string[] = [];
     for (const id of this.boxes.keys()) if (id >= PIECES) this.boxes.delete(id);
     const places = found.flatMap((f, i) => {
       const stage = new Stage(town, writer, f, sharing, bills.get(f.id) ?? []);
@@ -129,10 +133,19 @@ export class Sim {
       while (steps && !steps.next().done);
       const drawing = writer.finish();
       this.sets.push(drawing);
-      if (!f.level) solids.push(...discs(footing(drawing, DECK_Y)));
+      if (!f.level) {
+        solids.push(...discs(footing(drawing, DECK_Y)));
+        const steps = survey(drawing, DECK_Y);
+        let step = steps.next();
+        while (!step.done) step = steps.next();
+        architecture.ground.lay(f.id, step.value);
+        laid.push(f.id);
+      }
       this.box(PIECES + i, drawing.chunks);
       return stage.spots;
     });
+    for (const id of this.laid) if (!laid.includes(id)) architecture.ground.lay(id, null);
+    this.laid = laid;
     this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'rocks', 'landing'), outlooks: architecture.outlooks, backs: architecture.backs, places, solids: [...architecture.anchors('block', 'solid').filter((a) => a.y < DECK_Y + 1), ...solids], flat: (cell, level) => architecture.flat(cell, level) });
   }
 

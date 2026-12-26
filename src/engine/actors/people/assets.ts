@@ -19,13 +19,15 @@ export interface Clip {
   leg: number;
   /** Mean height of the pelvis. */
   hip: number;
+  /** Leads from one state to another; the others go round and round. */
+  once?: boolean;
 }
 
 /** Ranges per level of detail. */
 export type Levels = readonly Range[];
 /** Clothes fitted to a body, and things that hang on anybody. */
-export const FITTED = ['raincoat', 'mask', 'straps', 'phones', 'sling', 'cap', 'beanie', 'glasses'] as const;
-export const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'purse', 'holdall', 'net', 'buns'] as const;
+export const FITTED = ['raincoat', 'mask', 'straps', 'phones', 'sling', 'cap', 'beanie', 'glasses', 'visor', 'monocle', 'goggles', 'respirator', 'headset', 'collar', 'band', 'wrist', 'armL', 'armR', 'legL', 'legR', 'spine', 'frame', 'lightbar'] as const;
+export const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'purse', 'holdall', 'net', 'buns', 'beam'] as const;
 
 export interface Avatar {
   name: string;
@@ -59,6 +61,7 @@ export interface Avatar {
   /** Position and rotation of every bone at rest. */
   bind: readonly (readonly number[])[];
   lods: readonly { solid: Range; hair: Range }[];
+  /** Empty where it does not fit. */
   wear: Readonly<Record<(typeof FITTED)[number], Levels>>;
   /** What shows of the cut-out hair below a hat. */
   under: Levels;
@@ -80,7 +83,7 @@ export interface PeopleAssets {
   /** Metres that a stored position of 1 stands for, and for the pelvis track. */
   scale: number;
   reach: number;
-  /** Total frames, then per frame one row for the pelvis position and one per moved bone. */
+  /** Total frames, then per frame one row for the pelvis position, one per moved bone, and one for the way of the body and what stands. */
   frames: number;
   motion: Uint32Array;
   /** How many avatars `mesh` holds, and their finest level in it. */
@@ -153,6 +156,10 @@ function elsewhere(url: string, file: BodyFile): Promise<BodyData> {
   }).finally(() => worker.terminate());
 }
 
+const NONE: Levels = Array.from({ length: 6 }, () => [0, 0, 0]);
+/** Every name with what there is of it. */
+const whole = <K extends string>(names: readonly K[], some: Partial<Record<K, Levels>>): Record<K, Levels> => Object.fromEntries(names.map((k) => [k, some[k] ?? NONE])) as Record<K, Levels>;
+
 /** What it takes to stand and move, without pictures. */
 export async function loadPeople(): Promise<PeopleAssets> {
   const [info, bodies, track, motion] = await Promise.all([getJson('cast/bodies.json'), getPacked(`${ROOT}cast/early.bin`), getJson('acts.json'), getBytes('acts.bin'), MeshoptDecoder.ready]);
@@ -162,8 +169,8 @@ export async function loadPeople(): Promise<PeopleAssets> {
   const frames = new Uint8Array(rows * 8);
   MeshoptDecoder.decodeVertexBuffer(frames, rows, 8, new Uint8Array(motion));
   return {
-    avatars: info.avatars,
-    gear: info.gear,
+    avatars: (info.avatars as Avatar[]).map((a) => ({ ...a, wear: whole(FITTED, a.wear) })),
+    gear: whole(GEAR, info.gear),
     clips: track.clips,
     parents: info.parents,
     moved: info.moved,

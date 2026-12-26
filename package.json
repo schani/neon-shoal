@@ -15,6 +15,7 @@
   "dependencies": {
     "@fontsource-variable/national-park": "^5.3.1",
     "@fontsource/dotgothic16": "^5.3.2",
+    "@recast-navigation/core": "0.44.0",
     "three": "^0.188.0"
   },
   "devDependencies": {

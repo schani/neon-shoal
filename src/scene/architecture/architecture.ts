@@ -2,6 +2,7 @@ import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, 
 import {
   type CornerKind,
   cornerInset,
+  DECK_Y,
   edgeNormal,
   type Edit,
   footprint,
@@ -29,6 +30,7 @@ import { doorsteps, type Footing, overStreet } from './floor';
 import { backs, floors, type Front, windows } from './outlook';
 import { floorsAt, Ground, isStreet, overhung } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
+import { survey } from './underfoot';
 import { FILMS, NEONS, neonSuits, Uniques } from './uniques';
 
 /** Props and lamps are handed over in square groups of this many metres. */
@@ -51,6 +53,8 @@ const LOW = 3;
 const ON_ROOF = [12, 0.8] as const;
 const ON_BALCONIES = [3, 1] as const;
 const AT_WINDOWS = 2;
+/** Metres behind the line of a wall at the street that its foot may still be seen. */
+const BEHIND = 0.1;
 /** Metres between two who lean on a wall. */
 const AT_WALLS = 0.8;
 /** The style of the towers, whose windows do not open. */
@@ -273,6 +277,7 @@ export class Architecture {
     if (!this.town.has(cell, level)) {
       this.release(id);
       this.engine.geometry.set(id, null);
+      this.ground.lay(id, null);
       return this.rooms.delete(id);
     }
     const key = this.keyOf(cell, level);
@@ -285,7 +290,9 @@ export class Architecture {
     if (feet !== (old?.feet ?? 0)) for (let k = 0; k < 4; k++) if (isStreet(this.town, this.town.neighbor(cell, k))) this.dirty.add(this.town.neighbor(cell, k) * LEVELS);
     const roof = !this.town.has(cell, level + 1);
     this.rooms.set(id, { key, footing, doorsteps: steps, feet, outlooks: old?.outlooks.filter((a) => roof || a.y < levelTop(level) - 1) ?? [], ...rest });
-    if (level > 1 || (level && roof) || this.streetFronts(cell, level).length) this.searches.set(id, this.places(cell, level, { chunks: this.whole ? chunks : copyOf(chunks), props: rest.props }));
+    const floor = isStreet(this.town, cell) || this.streetFronts(cell, level).length > 0;
+    if (!floor) this.ground.lay(id, null);
+    if (floor || level > 1 || (level && roof)) this.searches.set(id, this.places(cell, level, { chunks: this.whole ? chunks : copyOf(chunks), props: rest.props }));
     if (this.whole) {
       this.search();
       this.engine.props.expect(rest.props);
@@ -295,17 +302,23 @@ export class Architecture {
     return true;
   }
 
-  /** See `Room.outlooks`. */
+  /** See `Room.outlooks`. Tells the ground on the way what lies on it. */
   private *places(cell: number, level: number, drawing: Pick<Drawing, 'chunks' | 'props'>): Generator<void, Anchor[]> {
     const { town } = this;
     const part = cell * LEVELS + level;
+    const fronts = this.streetFronts(cell, level);
+    if (isStreet(town, cell) || fronts.length) {
+      const outside = ({ x, z, dx, dz }: Front, u: number, v: number): boolean => (u - x) * dz - (v - z) * dx > -BEHIND;
+      this.ground.lay(part, yield* survey(drawing, DECK_Y, level ? (x, z) => fronts.some((f) => outside(f, x, z)) : undefined));
+    }
+    if (!level) return [];
     const foot = this.outline(cell, level);
     const around = (by: number): [number, number, number, number] => [0, 1, 2, 3].map((i) => (i < 2 ? Math.min : Math.max)(...[0, 1, 2, 3].map((k) => foot[k * 2 + (i & 1)]!)) + (i < 2 ? -by : by)) as [number, number, number, number];
     return [
       ...(town.has(cell, level + 1) || this.reserved.has(part) ? [] : yield* floors(drawing, part, levelTop(level), around(0), ON_ROOF[1], ON_ROOF[0])),
       ...(level > 1 ? yield* floors(drawing, part, levelBase(level), around(1.6), ON_BALCONIES[1], ON_BALCONIES[0]) : []),
       ...(level > 1 && roomStyle(town.rooms[part]!) !== SEALED ? yield* windows(drawing, part, levelBase(level), AT_WINDOWS) : []),
-      ...(yield* backs(drawing, part, levelBase(level), this.streetFronts(cell, level), AT_WALLS)),
+      ...(yield* backs(drawing, part, levelBase(level), fronts, AT_WALLS)),
     ];
   }
 
