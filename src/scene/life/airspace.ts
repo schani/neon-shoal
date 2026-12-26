@@ -23,6 +23,8 @@ export const HALF_WIDTH = 1.25;
 const AHEAD = 3.2;
 const LOOK = 0.32;
 const CLIMB = 4;
+/** Every so many frames they do. */
+const GLANCE = 4;
 
 /** Who draws the city: boxes of six numbers each, lowest corner and highest, around all it consists of. */
 export interface Drawn {
@@ -129,14 +131,20 @@ export class Pilot {
   up = 0;
   private readonly rise = new Spring();
   private started = false;
+  /** As high as seen in the last look ahead, and frames since. */
+  private seen = 0;
+  private since = 0;
 
   /** `way` says where that will be in `t` seconds, `least` how high to be at a place. */
   steer(way: (t: number) => Point, least: (p: Point) => number, dt: number): void {
-    let up = 0;
-    for (let t = 0; t <= AHEAD; t += LOOK) {
-      const p = way(t);
-      up = Math.max(up, least(p) - p.y - CLIMB * Math.max(0, t - LOOK));
+    if (this.since++ % GLANCE === 0) {
+      this.seen = 0;
+      for (let t = 0; t <= AHEAD; t += LOOK) {
+        const p = way(t);
+        this.seen = Math.max(this.seen, least(p) - p.y - CLIMB * Math.max(0, t - LOOK));
+      }
     }
+    const up = this.seen;
     if (!this.started) this.rise.value = up;
     this.started = true;
     this.up = Math.max(0, this.rise.update(up, dt, up > this.rise.value ? 5 : 1.4));

@@ -76,7 +76,7 @@ export function tubeNormals(out: Float32Array, p: Float32Array, round: number, r
       const [bx, by, bz] = [p[u]! - p[d]!, p[u + 1]! - p[d + 1]!, p[u + 2]! - p[d + 2]!];
       const [x, y, z] = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
       const i = (j * round + k) * 3;
-      const s = 1 / (Math.hypot(x, y, z) || 1);
+      const s = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
       out[i] = x * s;
       out[i + 1] = y * s;
       out[i + 2] = z * s;
