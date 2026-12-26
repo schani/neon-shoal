@@ -205,6 +205,8 @@ export class People implements Streets {
     const { world } = this;
     const { nav } = world;
     this.docks = world.streets.filter((n) => world.lived[n]! < LONELY);
+    // Another town has other people.
+    if (fresh) for (const p of [...this.people]) if (!p.helm && !p.actor && !stays(p)) this.remove(p);
     const lost: Person[] = [];
     const open = (n: NodeId) => n < 0 || nav.region[n]! >= 0;
     for (const p of this.people) {
