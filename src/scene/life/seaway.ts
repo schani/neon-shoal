@@ -1,3 +1,4 @@
+import { Rng } from '../../model';
 import type { Build } from './hulls';
 import { Spring, wrap } from './motion';
 import type { Pose, Ship } from './ship';
@@ -24,6 +25,23 @@ interface Swell {
   t: number;
 }
 
+/** The slop of the harbour: small waves of many lengths, so that nothing rocks evenly or like its neighbour. */
+class Slop {
+  private readonly parts: readonly (readonly [omega: number, phase: number])[];
+
+  /** Its waves run at `least` to `most`, 1/s. */
+  constructor(rng: Rng, least: number, most: number) {
+    this.parts = Array.from({ length: 6 }, (_, i) => [least + ((most - least) * (i + rng.next())) / 6, rng.next() * 7] as const);
+  }
+
+  /** Half of one, root mean square. */
+  at(t: number): number {
+    let sum = 0;
+    for (const [omega, phase] of this.parts) sum += Math.sin(omega * t + phase);
+    return sum * 0.29;
+  }
+}
+
 /** What rocks a hull besides the swell of the open sea: turns, the engines, other people's wakes and the slop of the harbour. */
 export class Rock {
   readonly heave = new Spring();
@@ -33,13 +51,16 @@ export class Rock {
   pushX = 0;
   pushZ = 0;
   private readonly trains: Swell[] = [];
-  private clock: number;
+  private readonly slop: Record<'heave' | 'pitch' | 'roll', Slop>;
+  private clock = 0;
 
   constructor(
     private readonly build: Build,
     seed: number,
   ) {
-    this.clock = seed * 400;
+    const rng = new Rng(Math.floor(seed * 1e6));
+    const swing = (Math.PI * 2) / build.roll;
+    this.slop = { heave: new Slop(rng, swing * 0.3, swing * 0.7), pitch: new Slop(rng, swing * 0.4, swing * 0.85), roll: new Slop(rng, swing * 0.5, swing) };
   }
 
   /** The wake of a ship that runs at `speed` on `yaw`, `side` metres to port of this hull's place in it. */
@@ -52,18 +73,17 @@ export class Rock {
   }
 
   update(dt: number, ship: Ship): void {
-    const { build, heave, pitch, roll } = this;
+    const { build, slop, heave, pitch, roll } = this;
     const { length, beam, tender, thrust, top } = build.how;
-    this.clock += dt;
+    const t = (this.clock += dt);
     const swing = (Math.PI * 2) / build.roll;
     const own = Math.sqrt(G / (2 * build.draught));
     // Small hulls feel the slop of the harbour, and those who move about in them.
     const light = 7 / length;
-    const slop = (a: number, b: number) => (Math.sin(this.clock * swing * a) + Math.sin(this.clock * swing * b + 1)) * 0.5;
-    let up = slop(0.61, 0.43) * 0.016 * light;
+    let up = slop.heave.at(t) * 0.016 * light;
     // Outwards in a turn; the bow comes up with speed and when the engines pull.
-    let lean = slop(0.83, 0.69) * 0.011 * light * light + ship.ahead * ship.turn * tender;
-    let tilt = slop(0.52, 0.71) * 0.006 * light + 0.05 * Math.min(1, ship.ahead ** 2 / (G * length)) * Math.sign(ship.ahead) + ship.power * thrust * 0.02 - (ship.ahead / top) * thrust * 0.01;
+    let lean = slop.roll.at(t) * 0.011 * light * light + ship.ahead * ship.turn * tender;
+    let tilt = slop.pitch.at(t) * 0.006 * light + 0.05 * Math.min(1, ship.ahead ** 2 / (G * length)) * Math.sign(ship.ahead) + ship.power * thrust * 0.02 - (ship.ahead / top) * thrust * 0.01;
     this.pushX = this.pushZ = 0;
     const [s, c] = [Math.sin(ship.yaw), Math.cos(ship.yaw)];
     for (let i = this.trains.length - 1; i >= 0; i--) {
