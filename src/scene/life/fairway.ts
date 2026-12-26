@@ -109,6 +109,7 @@ export class SeaChart {
   /** Draw a chain of points into an even curve, clear of everything. */
   private *bend(from: Dot[], needs: Needs, closed: boolean): Generator<void, Track | null> {
     let pts = from;
+    if (pts.length < 4) return null;
     const tight = 1 / needs.radius;
     for (let round = 0; round < 24; round++) {
       pts = even(pts, closed);
