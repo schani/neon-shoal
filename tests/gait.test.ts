@@ -27,8 +27,9 @@ describe('people walk with their feet on the ground', () => {
     ['m', 'kerb', 0.06],
     ['f', 'slow', 0.06],
   ] as const)('%s %s', (sex, course, slides) => {
-    const { slide, planted, sunk95, floats95, knee99, jerk99 } = judged(sex, course);
-    // Metres a second, of whichever sole touches the ground, those that come down and leave included.
+    const { firm, slide, planted, sunk95, floats95, knee99, jerk99 } = judged(sex, course);
+    expect(firm).toBeLessThan(0.03);
+    // Those that come down and leave included.
     expect(slide).toBeLessThan(slides);
     expect(planted).toBeGreaterThan(0.5);
     expect(sunk95).toBeLessThan(0.003);
