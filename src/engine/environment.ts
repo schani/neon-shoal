@@ -44,6 +44,9 @@ const DAY_AIR = 2;
 /** Haze that gathers between the blocks at dawn and dusk, extinction per metre. */
 const DUSK_MIST = 0.08;
 
+/** How far the sun hurries round before it sets, radians: dusk is seen against it. */
+const SETTING = 1.5;
+
 /** The key light changes from moon to sun and back here, while it is faint. */
 const SUN_UP = 5.35;
 const SUN_DOWN = 20.7;
@@ -184,7 +187,7 @@ export class Environment {
     const day = MathUtils.clamp((h - 5.6) / (20.15 - 5.6), -0.3, 1.3);
     const sunEl = day < 0 || day > 1 ? -0.9 * (day < 0 ? -day : day - 1) : 0.84 * Math.sin(day * Math.PI);
     // It crosses the usual views from the side in the morning and stands behind the city by evening.
-    const sunAz = 0.85 + 2.75 * Math.max(0, day) ** 1.25;
+    const sunAz = 0.85 + 2.75 * Math.max(0, day) ** 1.25 + SETTING * MathUtils.smoothstep(day, 0.76, 0.88);
     aim(SKY.sunPos.value, sunEl, sunAz);
     const dark = ((h - 19.4 + 24) % 24) / 10.9;
     aim(SKY.moonPos.value, dark < 1.08 ? 0.76 * Math.sin(dark * Math.PI * 0.94) : -0.4, 3.25 + dark * 1.1);
