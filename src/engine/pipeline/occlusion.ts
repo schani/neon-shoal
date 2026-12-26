@@ -60,7 +60,7 @@ export class OcclusionPass {
     If(d.lessThan(1), () => {
       const radius: N = mix(float(RADIUS), mix(float(DAY_RADIUS), float(NIGHT_RADIUS), G.night), G.street).toVar();
       const reach: N = min(radius.mul(V.proj.element(1).element(1)).mul(0.5).div(z), 0.12).toVar();
-      const spared: N = body(full).select(float(0), G.street.mul(G.night.oneMinus()).mul(1 - PASSERS)).toVar();
+      const spared: N = body(full).select(float(0), G.street.mul(G.night.div(0.95).oneMinus().max(0)).mul(1 - PASSERS)).toVar();
       const aspect: N = vec2(V.size.y.div(V.size.x), -1);
       const sum: N = float(0).toVar();
 
@@ -88,7 +88,7 @@ export class OcclusionPass {
             // A post in front of a wall hides little of its sky, and what is found at the end of the reach comes and goes with the noise.
             const apart: N = delta.add(toEye.mul(up.max(0))).length();
             const fade: N = at.greaterThanEqual(0).all().and(at.lessThanEqual(1).all()).select(smoothstep(1, 0.35, apart.div(radius)).mul(smoothstep(1, 0.4, t.mul(t))), float(0)).toVar();
-            If(spared.greaterThan(0.01), () => {
+            If(spared.greaterThan(0), () => {
               fade.mulAssign(body(texel(at)).select(spared.mul(smoothstep(...TOUCH, len)).oneMinus(), float(1)));
             });
             h.assign(max(h, mix(limit, up.div(len), fade)));

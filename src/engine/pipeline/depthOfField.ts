@@ -92,7 +92,14 @@ export class DepthOfFieldPass {
 
   /** The image through the lens: `sharp` is the resolved colour with inverse depth in alpha. */
   compose(sharp: N, at: N): N {
-    const soft: N = tap(texture(this.target.texture), at).toVar();
+    return this.over(sharp, this.soft(at));
+  }
+
+  soft(at: N): N {
+    return tap(texture(this.target.texture), at).toVar();
+  }
+
+  over(sharp: N, soft: N): N {
     // Where the foreground spills over, the blurred image already holds both, in their shares.
     const lens: N = max(soft.a.mul(6).min(1), smoothstep(0.3, 0.9, this.radius(sharp.a).abs())).mul(step(1e-6, this.gain));
     return mix(sharp.rgb, soft.rgb, lens);

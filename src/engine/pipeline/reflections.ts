@@ -185,29 +185,32 @@ export class ReflectionPass {
     const raw: N = texture(this.raw.texture);
     const limit: N = ivec2(raw.size(int(0))).sub(1).toVar();
     const full: N = at(pixel).toVar();
-    const uv: N = vec2(full).add(0.5).div(V.size).toVar();
-    const d: N = depth.load(full).r.toVar();
-    const m1: N = vec4(0).toVar();
-    const m2: N = vec4(0).toVar();
-    const count: N = float(0).toVar();
-    for (let y = -1; y <= 1; y++) {
-      for (let x = -1; x <= 1; x++) {
-        const s: N = raw.load(pixel.add(ivec2(x, y)).clamp(ivec2(0), limit)).toVar();
-        const w: N = step(0, s.a).toVar();
-        m1.addAssign(s.mul(w));
-        m2.addAssign(s.mul(s).mul(w));
-        count.addAssign(w);
-      }
-    }
-    const mean: N = m1.div(count.max(1)).toVar();
-    const box: N = sqrt(m2.div(count.max(1)).sub(mean.mul(mean)).max(0)).mul(1.4).add(0.01).toVar();
-    const past: N = clipToUv(V.prevViewProj.mul(vec4(worldAt(uv, d), 1))).toVar();
-    const old: N = tap(history, past).clamp(mean.sub(box), mean.add(box));
-    const gone: N = max(this.fresh, past.lessThan(0).any().or(past.greaterThan(1).any()).select(float(1), float(0)));
+    const rough: N = surface.load(full).b.toVar();
     const now: N = raw.load(pixel).toVar();
-    // Rings on a puddle are gone before a slow average shows them, and a mirror has no noise to hide.
-    const lively: N = smoothstep(0.09, 0.06, surface.load(full).b).mul(G.rain.mul(10).min(1)).toVar();
-    return now.a.lessThan(0).select(now, mix(old, mix(mean, now, lively.mul(0.5).add(0.5)), max(lively.mul(0.4).add(0.1), gone)).max(0));
+    If(now.a.greaterThanEqual(0).and(mirrors(rough)), () => {
+      const m1: N = vec4(0).toVar();
+      const m2: N = vec4(0).toVar();
+      const count: N = float(0).toVar();
+      for (let y = -1; y <= 1; y++) {
+        for (let x = -1; x <= 1; x++) {
+          const s: N = raw.load(pixel.add(ivec2(x, y)).clamp(ivec2(0), limit)).toVar();
+          const w: N = step(0, s.a).toVar();
+          m1.addAssign(s.mul(w));
+          m2.addAssign(s.mul(s).mul(w));
+          count.addAssign(w);
+        }
+      }
+      const mean: N = m1.div(count.max(1)).toVar();
+      const box: N = sqrt(m2.div(count.max(1)).sub(mean.mul(mean)).max(0)).mul(1.4).add(0.01).toVar();
+      const uv: N = vec2(full).add(0.5).div(V.size);
+      const past: N = clipToUv(V.prevViewProj.mul(vec4(worldAt(uv, depth.load(full).r), 1))).toVar();
+      const old: N = tap(history, past).clamp(mean.sub(box), mean.add(box));
+      const gone: N = max(this.fresh, past.lessThan(0).any().or(past.greaterThan(1).any()).select(float(1), float(0)));
+      // Rings on a puddle are gone before a slow average shows them, and a mirror has no noise to hide.
+      const lively: N = smoothstep(0.09, 0.06, rough).mul(G.rain.mul(10).min(1)).toVar();
+      now.assign(mix(old, mix(mean, now, lively.mul(0.5).add(0.5)), max(lively.mul(0.4).add(0.1), gone)).max(0));
+    });
+    return now;
   }
 
   /** Rough surfaces smear reflections along the plane of incidence: on wet streets, into long vertical streaks. */

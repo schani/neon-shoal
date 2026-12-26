@@ -19,7 +19,8 @@ const fromYCoCg = (c: N): N => vec3(c.x.add(c.y).sub(c.z), c.x.add(c.z), c.x.sub
 
 /** Lanczos over the six pixels around a point that lies `f` past the third. From one to the next the inner sine only changes its sign, and the outer one turns by a sixth. */
 const lanczos = (f: N): N[] => {
-  const x: N = f.clamp(1e-3, 1 - 1e-3).toVar();
+  // Close enough to a pixel that a still does not creep, however often it is resampled.
+  const x: N = f.clamp(1e-4, 1 - 1e-4).toVar();
   const inner: N = sin(x.mul(Math.PI)).mul(3 / Math.PI ** 2).toVar();
   const third: N = x.mul(Math.PI / 3).toVar();
   const [s, c]: N[] = [sin(third).toVar(), cos(third).toVar()];

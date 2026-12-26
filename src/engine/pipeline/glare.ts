@@ -100,9 +100,9 @@ export class GlarePass {
   private first(dof: DepthOfFieldPass, exposure: Exposure, here: N): N {
     const px: N = texelOf(this.sharp).toVar();
     const gain: N = exposure.value.div(GREY).toVar();
+    const soft: N = dof.soft(here);
     return this.boxes((o) => {
-      const q: N = here.add(o.mul(px)).toVar();
-      const c: N = dof.compose(tap(this.sharp, q), q).toVar();
+      const c: N = dof.over(tap(this.sharp, here.add(o.mul(px))).toVar(), soft).toVar();
       const over: N = c.r.mul(gain).sub(above(HALATES)).max(0);
       return vec4(c, over.div(over.mul(0.004).add(1)));
     }, true);
