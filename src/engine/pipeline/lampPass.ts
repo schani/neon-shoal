@@ -1,6 +1,7 @@
 import { FloatType, HalfFloatType } from 'three/webgpu';
 import { ambient } from '../gi/ambient';
 import type { RadianceVolume } from '../gi/radianceVolume';
+import { G } from '../globals';
 import { KIND } from '../lights/lamps.wgsl';
 import type { N } from '../nodes';
 import { Computed } from './computed';
@@ -19,6 +20,8 @@ export interface Surfaces {
 }
 
 const MARCH = 6;
+/** What black flags leave of the light from all around on people at night, so that they have a shadow side. */
+const FLAGGED = 0.4;
 
 /**
  * Everything but the sun on opaque surfaces. Lamps and reflections are looked up at one pixel in four, another one each frame, and every pixel takes
@@ -65,7 +68,8 @@ export class LampPass {
         const share: N = kind.fract().sub(0.05).div(0.91).clamp();
         const fuzz: N = kind.greaterThanEqual(KIND.hair).select(share.mul(0.12), kind.greaterThanEqual(KIND.cloth).and(kind.lessThan(KIND.skin)).select(share.sub(0.1).max(0).mul(0.4), float(0)));
         const mirror = (bounced: N): N => seen.a.lessThan(0).select(bounced, seen.rgb);
-        out.rgb.assign(lamps.rgb.add(ambient(this.gi, { position, normal, view, albedo, metal, f0, rough: g.b, ao: m.g, near: lamps.a.mul(lamps.a), fuzz, coat: m.b.lessThan(0.002).select(float(1), float(0)), thin: kind.lessThan(KIND.cloth).select(share, float(0)) }, mirror)));
+        const around: N = kind.greaterThanEqual(KIND.cloth).select(mix(float(1), float(FLAGGED), G.night), float(1));
+        out.rgb.assign(lamps.rgb.add(around.mul(ambient(this.gi, { position, normal, view, albedo, metal, f0, rough: g.b, ao: m.g, near: lamps.a.mul(lamps.a), fuzz, coat: m.b.lessThan(0.002).select(float(1), float(0)), thin: kind.lessThan(KIND.cloth).select(share, float(0)) }, mirror))));
       });
       return out.rgb;
     })();
