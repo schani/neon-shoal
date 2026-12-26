@@ -200,6 +200,57 @@ function cavity(normal, size) {
   return deep.map((d) => Math.min(1.12, Math.max(0.35, 1 + d * 0.4)));
 }
 
+/** Average of what is marked by `weight` within some texels. */
+function blurred(values, weight, size, reach) {
+  const soft = (from) => {
+    const run = new Float32Array(size);
+    for (let pass = 0; pass < 3; pass++) {
+      const flat = new Float32Array(from.length);
+      for (let y = 0; y < size; y++) {
+        const at = y * size;
+        let sum = 0;
+        for (let x = 0; x < reach; x++) sum += from[at + x];
+        for (let x = 0; x < size; x++) {
+          if (x + reach < size) sum += from[at + x + reach];
+          if (x > reach) sum -= from[at + x - reach - 1];
+          flat[at + x] = Math.max(0, sum);
+        }
+      }
+      from = new Float32Array(from.length);
+      run.fill(0);
+      for (let y = 0; y < reach; y++) for (let x = 0; x < size; x++) run[x] += flat[y * size + x];
+      for (let y = 0; y < size; y++) {
+        const [at, on, off] = [y * size, (y + reach) * size, (y - reach - 1) * size];
+        if (y + reach < size) for (let x = 0; x < size; x++) run[x] += flat[on + x];
+        if (y > reach) for (let x = 0; x < size; x++) run[x] -= flat[off + x];
+        for (let x = 0; x < size; x++) from[at + x] = Math.max(0, run[x]) / (reach * 2 + 1) ** 2;
+      }
+    }
+    return from;
+  };
+  const [sum, by] = [soft(values.map((v, i) => v * weight[i])), soft(weight)];
+  return sum.map((v, i) => (by[i] > 1e-4 ? v / by[i] : 0));
+}
+
+/** Takes the light of the studio out of the marked cloth, for which the relief is there. Threads stay, and with `woven` whatever is as large as a fold. */
+function unlit(px, size, weight, woven) {
+  // Logarithms, all above zero.
+  const light = new Float32Array(size * size);
+  let [sum, n] = [0, 0];
+  for (let i = 0; i < light.length; i++) {
+    if (!weight[i]) continue;
+    light[i] = Math.log(Math.max(1e-3, luma([toLinear[px[i * 4]], toLinear[px[i * 4 + 1]], toLinear[px[i * 4 + 2]]]))) + 7;
+    (sum += light[i] * weight[i]), (n += weight[i]);
+  }
+  const [near, wide] = [1, size / 32].map((reach) => blurred(light, weight, size, reach));
+  const folds = woven ? 1 : 0.3;
+  for (let i = 0; i < light.length; i++) {
+    if (!weight[i]) continue;
+    const gain = Math.exp((folds * (near[i] - wide[i]) + 0.85 * (wide[i] - sum / n) + sum / n - near[i]) * weight[i]);
+    for (let a = 0; a < 3; a++) px[i * 4 + a] = encode(toLinear[px[i * 4 + a]] * gain);
+  }
+}
+
 /** Texels per metre of the hair on a head, and per vertex which way it would hang there on the picture. */
 function lie({ tris, pos, uv, nrm, region, part, count }, size) {
   const [across, down] = [new Float32Array(count), new Float32Array(count)];
@@ -319,7 +370,6 @@ const DIM = 0.06;
 export function bakeTextures(body, out, mend) {
   const { tex } = body;
   const tones = mend === 'grey' ? body.tones.map((t) => t.map(() => luma(t))) : body.tones;
-  const size = LARGE;
   const write = (rgba, w, h, name, sizes, opts = {}) => {
     for (const [end, high, quality] of sizes) avif(rgba, w, h, join(out, `${name}${end}`), { quality, scale: high / h, ...opts });
   };
@@ -339,13 +389,14 @@ export function bakeTextures(body, out, mend) {
   };
   let face = 0;
   let tone = null;
-  const colour = (t, part, normal, name, quality) => {
+  const colour = (t, part, name, quality) => {
+    const size = part === 1 ? LARGE : SIZE;
     const px = Buffer.from(pixels(t.color, size).data);
     const map = chart(body, part, size);
     const head = part === 1 ? hairOf(px, size, body) : null;
     const hair = head?.share;
     const strands = head && drawn(px, size, body, head);
-    const deep = cavity(normal, size);
+    const deep = cavity(pixels(t.normal, size).data, size);
     const flesh = (i) => (map[i] === Region.skin || map[i] === Region.scalp ? 1 - (hair ? hair[i] : 0) : 0);
     const local = slow(px, size, flesh);
     const joint = seam(body, part, px, size);
@@ -383,7 +434,7 @@ export function bakeTextures(body, out, mend) {
           px[k + a] = encode(toLinear[px[k + a]] * (1 + (gain - 1) * w) * (0.55 + 0.45 * deep[i]));
         }
       } else if (part === 1 && r === Region.upper) {
-        for (let a = 0; a < 3; a++) px[k + a] = encode((toLinear[px[k + a]] * veil[3] * tones[0][a] * deep[i]) / veil[a]);
+        for (let a = 0; a < 3; a++) px[k + a] = encode((toLinear[px[k + a]] * veil[3] * tones[0][a] * deep[i] ** 0.3) / veil[a]);
         cloth = 1;
       } else if (part === 0 && (r === Region.upper || r === Region.lower || r === Region.shoe)) {
         const t0 = tones[r - 1];
@@ -402,10 +453,15 @@ export function bakeTextures(body, out, mend) {
         } else if (r === Region.upper && cloth < 0.5) hush(px, k);
         const own = luma([0, 1, 2].map((a) => toLinear[px[k + a]]));
         const dim = luma(t0) < DIM && own ? cloth : 0;
-        for (let a = 0; a < 3; a++) px[k + a] = encode((toLinear[px[k + a]] * (1 - dim) + ((t0[a] / luma(t0)) * DIM * (own / luma(t0)) ** 0.65 || 0) * dim) * deep[i]);
+        for (let a = 0; a < 3; a++) px[k + a] = encode((toLinear[px[k + a]] * (1 - dim) + ((t0[a] / luma(t0)) * DIM * (own / luma(t0)) ** 0.65 || 0) * dim) * deep[i] ** 0.3);
       }
       // Never quite zero: some decoders drop the colour of clear pixels.
       px[k + 3] = Math.round(8 + (cloth || (hair ? hair[i] : 0)) * 247);
+    }
+    for (const r of part ? [Region.upper] : [Region.upper, Region.lower]) {
+      const weight = new Float32Array(size * size);
+      for (let i = 0; i < weight.length; i++) if (map[i] === r) weight[i] = (px[i * 4 + 3] - 8) / 247;
+      unlit(px, size, weight, mend === 'woven' && r === Region.upper);
     }
     if (strands) {
       for (let i = 0; i < size * size; i++) for (let a = 0; a < 3 && hair[i] > 0; a++) px[i * 4 + a] = encode(toLinear[px[i * 4 + a]] * (1 - hair[i]) + strands[i * 3 + a] * hair[i] * (0.4 + 0.6 * deep[i]));
@@ -415,7 +471,7 @@ export function bakeTextures(body, out, mend) {
   };
   const n = body.name;
   for (const [t, part, name, quality] of [[tex.head, 1, 'head', 42], [tex.body, 0, 'body', 34]]) {
-    colour(t, part, pixels(t.normal, size).data, `${n}.${name}`, quality);
+    colour(t, part, `${n}.${name}`, quality);
     relief(t, `${n}.${name}.n`, 47);
   }
   if (tex.extra.color) {

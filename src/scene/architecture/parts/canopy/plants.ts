@@ -67,14 +67,19 @@ export function grassTuft(w: MeshWriter, x: number, y: number, z: number, seed: 
 /** Ragged shrub, 0.9 m across. 16 triangles. */
 export function bush(w: MeshWriter, x: number, y: number, z: number, seed: number, size = 1, color = green(seed)): void {
   w.stream('foliage');
-  leafSurface(w, 'cluster', species(r(seed, 1) < 0.45 ? HAND : BUSH, r(seed, 9)), color);
+  const kind = r(seed, 1) < 0.45 ? HAND : BUSH;
+  const own = (i: number) => leafSurface(w, 'cluster', species(kind, r(seed, i + 50)), lit(color, 0.65 + 0.55 * r(seed, i + 60)));
   const a = r(seed, 2) * 6.3;
   for (let i = 0; i < 6; i++) {
+    own(i);
     const yaw = a + i * 1.047 + r(seed, i + 20) * 0.5;
     const s = size * (0.62 + 0.36 * r(seed, i + 3));
     leafCard(w, x - Math.sin(yaw) * 0.08 * size, y - 0.05 * size, z - Math.cos(yaw) * 0.08 * size, yaw, 0.2 + 0.75 * r(seed, i + 12), s, s);
   }
-  for (let i = 0; i < 2; i++) leafCard(w, x - Math.sin(a + i * 3) * 0.32 * size, y + (0.35 + 0.16 * i) * size, z - Math.cos(a + i * 3) * 0.32 * size, a + i * 3, 1.25, 0.75 * size, 0.72 * size);
+  for (let i = 0; i < 2; i++) {
+    own(6 + i);
+    leafCard(w, x - Math.sin(a + i * 3) * 0.32 * size, y + (0.35 + 0.16 * i) * size, z - Math.cos(a + i * 3) * 0.32 * size, a + i * 3, 1.25, 0.75 * size, 0.72 * size);
+  }
   w.stream('detail');
 }
 

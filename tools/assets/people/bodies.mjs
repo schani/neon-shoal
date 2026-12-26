@@ -175,7 +175,35 @@ export async function bakeBody(dir, name) {
   });
   let top = 0;
   for (let i = 0; i < count; i++) top = Math.max(top, pos[i * 3 + 1]);
+  tuck({ mesh, bvh, tris: tris[0], region: region.of });
   return { name, mesh: { ...mesh, count: mesh.part.length }, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, hair: region.hair, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex, hatted: tex.capped || region.hair.hats.length > 0, bald: name === RINGED };
+}
+
+/** Draws legs in where a jacket or skirt hangs over them, or they would come through it as they swing. */
+export function tuck({ mesh, bvh, tris, region }) {
+  const corners = new Map();
+  for (let v = 0; v < mesh.part.length; v++) {
+    if (mesh.part[v] !== 0 || (mesh.region[v] !== Region.lower && mesh.region[v] !== Region.skin) || mesh.pos[v * 3 + 1] > 1.15 || Math.abs(mesh.pos[v * 3]) > 0.3) continue;
+    const key = [0, 1, 2].map((k) => Math.round(mesh.pos[v * 3 + k] * 1e4)).join();
+    if (!corners.has(key)) corners.set(key, []);
+    corners.get(key).push(v);
+  }
+  for (const all of corners.values()) {
+    const at = mesh.pos.slice(all[0] * 3, all[0] * 3 + 3);
+    const sum = [0, 1, 2].map((k) => all.reduce((s, v) => s + mesh.nrm[v * 3 + k], 0));
+    const flat = Math.hypot(sum[0], sum[2]);
+    if (flat < 1e-3) continue;
+    const [x, z] = [sum[0] / flat, sum[2] / flat];
+    // Outwards, and up, down and to both sides of that.
+    const ways = [[x, 0, z], [x, 0.7, z], [x, -0.7, z], [x - z * 0.7, 0, z + x * 0.7], [x + z * 0.7, 0, z - x * 0.7]];
+    const under = ways.filter((way) => {
+      const l = Math.hypot(...way);
+      const hits = bvh.cast(at.map((v, k) => v + (way[k] / l) * 1e-3), way.map((v) => v / l), 0.12);
+      return hits.some(([, t]) => region[tris[t * 3]] === Region.upper);
+    }).length;
+    const deep = (0.03 + 0.025 * Math.min(1, Math.max(0, (at[1] - 0.6) / 0.25))) * (under / ways.length) ** 1.5;
+    for (const v of all) (mesh.pos[v * 3] -= x * deep), (mesh.pos[v * 3 + 2] -= z * deep);
+  }
 }
 
 /** Of a body at rest: half its width at the hips, at the waist, how far the chest lies before the neck, half the width at the hips in a raincoat, and how far the back lies behind the spine. */
