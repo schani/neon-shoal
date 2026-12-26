@@ -142,6 +142,8 @@ export class Wearer {
         const below: N = float(WAIST).sub(p.y).max(0).toVar();
         const wide: N = this.channel(1).z.mul(83.1).fract().mul(0.16).sub(0.1).mul(long).mul(below).add(1);
         p.assign(p.mul(vec3(wide, 1, wide)).add(vec3(0, below.mul(long.oneMinus()), 0)));
+        // It vanishes into the clothes as the rain stops.
+        p.subAssign(n.mul((G.rain as N).smoothstep(0.1, 0.14).oneMinus().mul(0.06)));
       });
       const furled: N = bone.bitAnd(255).equal(uint(poser.boneCount + Socket.umbrella)).select(mix(float(0.09), float(1), this.channel(6).w), float(1));
       p.assign(p.mul(vec3(furled, 1, furled)));
@@ -378,7 +380,9 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const sleeve: N = flags.bitAnd(uint(SLEEVE)).notEqual(uint(0)).toVar();
     const lies: N = sleeve.select(vec2(q.x.div(0.48).add(16 / 15), height.sub(0.16).div(0.88)), vec2(q.x.div(0.96), height.sub(0.3).div(1.55))).mul(vec2(15 / 32, 1)).add(vec2(1 / 64, 0));
     const folds: N = shared('folds', lies).toVar();
-    const slope: N = folds.xy.mul(2).sub(1).mul(1.36).add(shared('cloth', flat.mul(0.8).add(seed)).xy.mul(2).sub(1).mul(0.25)).toVar();
+    // Where a sleeve is sewn in and on top of the shoulders the charts do not meet.
+    const even: N = sleeve.select(smoothstep(ARMHOLE, ARMHOLE + 0.08, height), smoothstep(0.95, 0.6, n.y));
+    const slope: N = folds.xy.mul(2).sub(1).mul(1.36).mul(even).add(shared('cloth', flat.mul(0.8).add(seed)).xy.mul(2).sub(1).mul(0.25)).toVar();
     const d: N = beads(flat, wet.mul(upward(n)).mul(0.7), wet.mul(0.5));
     n.assign(n.add(across.mul(slope.x.add(d.x.mul(0.7)))).add(down.mul(slope.y.add(d.y.mul(0.7)))).normalize());
     rough.assign(float(0.2).sub(d.z.mul(0.11)));
@@ -429,15 +433,18 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     if (draws === 'vinyl') {
       const tint: N = vec4(0.42, 0.45, 0.47, 0.12).toVar();
       const edge: N = float(0).toVar();
+      const creased: N = float(1).toVar();
       If(is(Region.coat), () => {
         const made: N = plastic(n, rough, wet).toVar();
-        tint.assign(paint.coat.mul(vec4(1, 1, 1, made.x)));
+        tint.assign(paint.coat.mul(vec4(1, 1, 1, made.x.mul(made.x))));
         edge.assign(made.y);
+        creased.assign(made.x.smoothstep(0.85, 1.4));
         there.assign((G.rain as N).smoothstep(0.1, 0.14));
       }).Else(() => {
         plain(n, albedo, rough, wet);
       });
-      const graze: N = n.dot(view).abs().clamp().oneMinus().toVar();
+      // Folds are milky where they pile up, so no rim runs round evenly.
+      const graze: N = n.dot(view).abs().clamp().oneMinus().mul(creased).toVar();
       // A little milky, more so where one looks along it.
       albedo.assign(mix(tint.rgb.mul(tint.w.mul(1.5)).mul(graze.mul(0.8).add(1)), vec3(0.5), edge));
       rough.assign(rough.min(0.2).max(0.09));
@@ -454,6 +461,12 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
 
     If(region.greaterThan(uint(Region.coat)), () => {
       plain(n, albedo, rough, wet);
+    }).ElseIf(is(Region.coat), () => {
+      const made: N = plastic(n, rough, wet).toVar();
+      s.ao.mulAssign(made.x.min(1));
+      albedo.assign(paint.coat.rgb.mul(made.x.mul(0.3).add(0.7)).mul(made.y.mul(0.5).add(1)));
+      // Nylon: duller than plastic.
+      rough.mulAssign(2).addAssign(0.05);
     }).Else(() => {
       const { across, down } = frame(uv());
       const hat: N = is(Region.hard);

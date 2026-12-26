@@ -18,8 +18,8 @@ import { BONES, MOVED, PARENT } from './rig.mjs';
 import { avif, bakeFabrics, bakeShared, bakeTextures } from './textures.mjs';
 import * as wardrobe from './wardrobe.mjs';
 
-/** Whom no raincoat goes over; nor over anybody who comes later. */
-const COATLESS = ['veiled', 'coat', 'padded', 'builder', 'chef', 'guard'];
+/** Whom no raincoat goes over, for what they do or for their bun; nor over anybody who comes later. */
+const COATLESS = ['veiled', 'coat', 'padded', 'builder', 'chef', 'guard', 'Female_Adult_04', 'Female_Adult_09', 'Business_Female_04', 'Female_Adult_12'];
 const [raw, out, what, ...names] = process.argv.slice(2);
 /** Pieces that hang on anybody, by the name the game knows them by. */
 const GEAR = ['umbrella', 'canopy', 'phone', 'pack', 'crate', 'bag', 'box', 'cup', 'smoke', 'tote', 'sack', 'guitar', 'parcel', 'tray', 'cart', 'broom', 'bowl', 'camera', 'cover', 'news', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'purse', 'holdall', 'net', 'buns'];
@@ -76,7 +76,7 @@ if (what === 'motion') {
     const { mesh: m } = b;
     const hat = b.hatted || wardrobe.bushy(b);
     const loose = wardrobe.loose(b);
-    const coated = avatars.length < SOON && !hat && !loose && !COATLESS.includes(role);
+    const coated = avatars.length < SOON && !hat && !loose && !COATLESS.includes(role) && !COATLESS.includes(name);
     const hidden = coated ? wardrobe.covered({ ...b, ...m }) : new Uint8Array(m.count);
     const flag = new Float32Array(m.count * 4);
     for (let i = 0; i < m.count; i++) flag.set([m.part[i] === 2 ? avatars.length : layer + m.part[i], m.region[i], Math.round(m.ao[i] * 255), hidden[i] + m.shell[i] * 4], i * 4);
@@ -91,7 +91,10 @@ if (what === 'motion') {
     let knees = 0;
     for (let i = 0; i < m.count; i++) if (m.part[i] === 0 && m.region[i] !== Region.skin && Math.abs(m.pos[i * 3]) < 0.05 && Math.abs(m.pos[i * 3 + 1] - 0.47) < 0.17 && Math.abs(m.nrm[i * 3 + 2]) > 0.8) knees++;
     const raincoat = coated ? wardrobe.raincoat(b, plain) : null;
-    const worn = { raincoat, mask: wardrobe.mask(b, plain), straps: wardrobe.straps(b, plain), phones: wardrobe.phones(b, plain), sling: wardrobe.sling(b, plain), cap: wardrobe.cap(b, plain), beanie: wardrobe.beanie(b, plain), glasses: wardrobe.glasses(b, plain) };
+    // Only what src/scene/life/cast.ts may put on them.
+    const [trade, covered] = [['chef', 'builder', 'guard'].includes(role), hat || ['hooded', 'veiled', 'suit'].includes(role)];
+    const may = { mask: role !== 'chef', straps: !trade && role !== 'veiled', phones: !covered && !b.bald, sling: !trade && role !== 'veiled', cap: b.bald || !covered, beanie: b.bald || !covered, glasses: !trade };
+    const worn = { raincoat, ...Object.fromEntries(Object.entries(may).map(([k, on]) => [k, on ? wardrobe[k](b, plain) : null])) };
     avatars.push({ name, sex, role, hem: +hem.toFixed(2), hat, loose, skirt: knees > 9, bald: b.bald, cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, girth: girth(b, raincoat), bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries(worn).map(([k, p]) => [k, wear(p)])) });
     console.log(name, order.length, lods.map((l) => l.solid[1] / 3).join(' '));
   }

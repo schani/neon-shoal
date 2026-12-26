@@ -65,7 +65,7 @@ export async function faces(): Promise<Still[]> {
   game.setWeather('clear');
   await frames(200);
   const lamp = (x: number, z: number, r: number, g: number, b: number): Light => ({ kind: 'point', x, y: 0, z, dir: [0, -1, 0], along: [1, 0, 0], r, g, b, range: 12, angle: 1, w: 0.4, h: 0.4, mode: 0, shadow: 0, part: 0 });
-  const lamps = [lamp(0.8, 1.5, 48, 36, 24), lamp(-0.9, -1.2, 18, 32, 42)];
+  const lamps = [lamp(0.8, 1.5, 22, 16.5, 11), lamp(-0.9, -1.2, 9, 16, 21)];
   game.begin();
   game.photoMode();
   game.setPhoto({ lens: 85, aperture: 4, focus: 1.85 });

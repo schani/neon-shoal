@@ -82,7 +82,7 @@ class Nearest {
   }
 }
 
-/** Finer pictures for whoever stands near; everybody else makes do with 512 pixels. */
+/** Finer pictures for whoever stands near; everybody else makes do with 512 pixels of colour and 256 of relief and hair. */
 export class ClosePictures {
   readonly color: TextureArray;
   readonly relief: TextureArray;
