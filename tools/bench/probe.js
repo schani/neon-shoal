@@ -123,6 +123,9 @@
     return write.call(this, to, data, layout, size);
   });
 
+  /** Steps that give the same whenever they run, and may run many times over to be timed well. */
+  const PURE = /^(Air|Temporal|Develop|Occlusion|Reflection|Lamps|Motion|Depth of field|Glare|Streak|Lens|Local|fog)/;
+
   const stamp = (kind, d) => {
     if (!frame || frame.passes.length >= PASSES) return [d, null];
     const i = frame.passes.length;
@@ -135,7 +138,7 @@
   patch(GPUCommandEncoder.prototype, 'beginRenderPass', (begin) => function (d) {
     const colors = [...(d.colorAttachments ?? [])].filter(Boolean);
     const [made, p] = stamp('render', { label: d.label, colorAttachments: d.colorAttachments, depthStencilAttachment: d.depthStencilAttachment, occlusionQuerySet: d.occlusionQuerySet, timestampWrites: d.timestampWrites });
-    const pass = begin.call(this, made);
+    const pass = p && frame.alone && !d.depthStencilAttachment ? again((first, last) => begin.call(this, { ...made, timestampWrites: whole(made.timestampWrites, first, last) }), frame.alone, p) : begin.call(this, made);
     if (p) {
       const depth = d.depthStencilAttachment && labels.get(d.depthStencilAttachment.view);
       const color = colors[0] && labels.get(colors[0].view);
@@ -145,7 +148,40 @@
     }
     return pass;
   });
+  /** What the first and the last of several passes write of the time that all of them take. */
+  const whole = (t, first, last) => t && (first || last) ? { querySet: t.querySet, ...(first && { beginningOfPassWriteIndex: t.beginningOfPassWriteIndex }), ...(last && { endOfPassWriteIndex: t.endOfPassWriteIndex }) } : undefined;
+  const CALLS = ['setPipeline', 'setBindGroup', 'setVertexBuffer', 'setIndexBuffer', 'setViewport', 'setScissorRect', 'setBlendConstant', 'setStencilReference', 'draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect', 'executeBundles'];
+  /** A render pass that is noted down, and at its end drawn `times` over if it is one pure step. */
+  const again = (begin, times, p) => {
+    const calls = [];
+    const pass = Object.fromEntries(CALLS.map((k) => [k, (...a) => calls.push([k, a])]));
+    pass.end = () => {
+      p.times = p.draws === 1 && PURE.test([...p.names][0]) ? times : 1;
+      for (let i = 0; i < p.times; i++) {
+        const real = begin(i === 0, i === p.times - 1);
+        for (const [k, a] of calls) real[k](...a);
+        real.end();
+      }
+    };
+    return pass;
+  };
   patch(GPUCommandEncoder.prototype, 'beginComputePass', (begin) => function (d = {}) {
+    if (frame?.alone) {
+      // Every step in a pass of its own.
+      const groups = [];
+      let pipeline;
+      const step = (k) => (...a) => {
+        const [made, p] = stamp('compute', { label: d.label });
+        const pass = begin.call(this, made);
+        pass.setPipeline(pipeline);
+        groups.forEach((g, i) => g && pass.setBindGroup(i, ...g));
+        const n = PURE.test(nameOf(pipeline)) ? frame.alone : 1;
+        for (let i = 0; i < n; i++) pass[k](...a);
+        pass.end();
+        if (p) Object.assign(p, { times: n, dispatches: 1 }).names.add(nameOf(pipeline));
+      };
+      return { setPipeline: (p) => (pipeline = p), setBindGroup: (i, ...g) => (groups[i] = g), dispatchWorkgroups: step('dispatchWorkgroups'), dispatchWorkgroupsIndirect: step('dispatchWorkgroupsIndirect'), end() {} };
+    }
     const [made, p] = stamp('compute', { label: d.label, timestampWrites: d.timestampWrites });
     const pass = begin.call(this, made);
     if (p) watch(this, pass, p);
@@ -217,9 +253,9 @@
     return { kind: p.kind, name: p.name, draws: p.draws, triangles: Math.round(p.triangles), instances: p.instances, pixels: p.pixels, by: p.by };
   };
 
-  /** Run one frame. With `count`, draws are counted and nothing is timed. */
-  const run = async (fn, { count = false } = {}) => {
-    frame = { passes: [], count };
+  /** Run one frame. With `count`, draws are counted and nothing is timed. With `alone`, every step gets a pass of its own and pure ones run so many times. */
+  const run = async (fn, { count = false, alone = 0 } = {}) => {
+    frame = { passes: [], count, alone };
     const before = { ...totals };
     const t0 = performance.now();
     fn();
@@ -251,7 +287,7 @@
       let clock = -Infinity;
       out.passes.forEach((p, i) => {
         const [from, to] = [at[i * 2], at[i * 2 + 1]];
-        p.ms = Math.max(0, to - Math.max(clock, from));
+        p.ms = Math.max(0, to - Math.max(clock, from)) / (passes[i].times ?? 1);
         clock = Math.max(clock, to);
         out.gpu += p.ms;
       });

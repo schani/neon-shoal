@@ -4,6 +4,7 @@
  *   node tools/bench.mjs [--demo metropolis] [--quality high] [--size 2560x1440] [--scale 0 (the level's first)] [--root other/worktree]
  *   --views aerial300,street,… | none   --paths orbit,zoom,walk,day   --live orbit,walk   --edits 60   --frames 40   --memory   --json out.json
  *   --ab "js A;;js B"   measure every view with both, alternating, and print the difference
+ *   --alone 8   instead: every step and full-screen pass on its own, drawn 8 times over, the least it took in any frame. For what is too short to measure otherwise
  *   --hour 21 --weather storm --passes 14 --eval "js run once at the start"
  * GPU times are passes by timestamp, each charged from the end of the one before, as if nobody else used the GPU: less the time
  * a pass waits for its turn, over how many times longer work of known size takes. Triangles, draws and bytes do not depend on the machine.
@@ -41,6 +42,12 @@ try {
 
   report.views = {};
   for (const v of o.views === 'all' ? await page.evaluate('__bench.views') : list(o.views)) {
+    if (o.alone) {
+      const steps = (report.views[v] = await run('alone', v, Number(o.frames), Number(o.alone)));
+      console.log(`\n== ${v}, alone`);
+      for (const [name, ms] of steps.slice(0, Number(o.passes))) console.log(`   ${f(ms, 3)} ms  ${name}`);
+      continue;
+    }
     if (o.ab) {
       const [a, b] = o.ab.split(';;');
       const rounds = { a: [], b: [] };

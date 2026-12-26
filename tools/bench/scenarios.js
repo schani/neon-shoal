@@ -266,6 +266,19 @@
       const counted = await counts();
       return { ...summary(await collect(frames)), ...counted };
     },
+    /** Every step and full-screen pass on its own: the least it took in any of the frames. */
+    async alone(name, frames, times) {
+      place(VIEWS[name]);
+      await settle(40);
+      const least = new Map();
+      for (let i = 0; i < frames; i++) {
+        const { passes } = await probe.frame(step, { alone: times });
+        const now = new Map();
+        for (const p of passes) now.set(p.name, (now.get(p.name) ?? 0) + p.ms);
+        for (const [k, ms] of now) least.set(k, Math.min(least.get(k) ?? Infinity, ms));
+      }
+      return [...least].sort((a, b) => b[1] - a[1]);
+    },
     async path(name, frames) {
       PATHS[name](0, 1);
       await settle(20);
