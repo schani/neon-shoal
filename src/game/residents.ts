@@ -58,7 +58,7 @@ export const CAST: readonly Character[] = [
     thanks: 'Level floor. The kettle agrees.',
     complaint: 'My room is gone. The kettle is taking it personally.',
     chat: ['I wrote down the tide for forty years. It never once asked how I was.', 'First resident. There should be a plaque. A small one. Fine, a large one.'],
-    needs: [{ kind: 'home', text: 'A room of any kind' }],
+    needs: [{ kind: 'home', text: 'Any room with a window or a door' }],
   },
   {
     id: 'mirela',

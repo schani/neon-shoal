@@ -261,7 +261,11 @@ describe('wishes', () => {
     book.load(null);
     tower(town, middle, 2);
     book.observe([], noFields, []);
-    const events = run(book, 14).map((e) => `${e.type} ${'id' in e ? e.id : ''}`);
+    const say = (seconds: number) => run(book, seconds).map((e) => `${e.type} ${'id' in e ? e.id : ''}`);
+    const events = say(14);
+    expect(events).toEqual(['moveIn hermit', 'moveIn host']);
+    // One gives a new neighbour a while.
+    events.push(...say(90));
     expect(events.slice(0, 3)).toEqual(['moveIn hermit', 'moveIn host', 'restless hermit']);
     expect(book.spot('hermit')).toEqual({ cell: middle, level: 2 });
   });

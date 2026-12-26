@@ -56,6 +56,8 @@ interface Member {
 const CARDS = 3;
 /** Settled people forgive this much before they complain. */
 const PATIENCE = 0.12;
+/** Seconds in a home before anything but its loss is worth a complaint: towns change while they are built. */
+const GOODWILL = 90;
 /** Seconds a card stays on the table at least, so that nobody moves in unread. */
 const READING = 3.5;
 /** Where nobody lives and nothing stands. */
@@ -505,7 +507,7 @@ export class WishBook {
 
   private advance(m: Member, events: WishEvent[]): void {
     if (m.state === 'home') {
-      if (m.fits || m.held < 1.2) return;
+      if (m.fits || m.held < 1.2 || (m.home !== NOWHERE && m.asked < GOODWILL)) return;
       this.enter(m, 'restless');
       events.push({ type: 'restless', id: m.who.id });
       return;
