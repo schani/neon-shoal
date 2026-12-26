@@ -27,8 +27,8 @@ const lanczos = (x: N): N => {
 const broken = (v: N): N => floatBitsToUint(v).bitAnd(0x7f800000).equal(uint(0x7f800000));
 const finite = (c: N): N => broken(c).select(vec3(0), c.clamp(0, PEAK));
 
-/** Internal pixels that tell how bright it is somewhere: the noise is spread evenly over any 3 × 3 of them. */
-const AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y] as const));
+/** Internal pixels that tell how bright it is somewhere, and what each counts. If all counted the same, stripes a pixel wide would grow from frame to frame. */
+const AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y, ((2 - Math.abs(x)) * (2 - Math.abs(y))) / 16] as const));
 /** Pixels a frame between which a mover stops being trusted like what stands still. */
 const RUNS = [0.5, 4] as const;
 /** Samples that a pixel's record can count. */
@@ -213,11 +213,11 @@ export class TemporalPass {
       // Lightning falls on what the past knows in detail.
       If(this.struck.greaterThan(0), () => {
         const change: N = float(0).toVar();
-        for (const [x, y] of AROUND) {
+        for (const [x, y, w] of AROUND) {
           const now: N = color.load(ivec2(nearest.add(vec2(x, y)).clamp(vec2(0), last))).rgb;
-          change.addAssign(log2(luminance(now).max(1e-5)).sub(log2(luminance(tap(this.history, past.add(vec2(x, y).div(V.size))).rgb).max(1e-5))));
+          change.addAssign(log2(luminance(now).max(1e-5)).sub(log2(luminance(tap(this.history, past.add(vec2(x, y).div(V.size))).rgb).max(1e-5))).mul(w));
         }
-        old.rgb.mulAssign(exp2(change.div(AROUND.length).clamp(-5, 5)));
+        old.rgb.mulAssign(exp2(change.clamp(-5, 5)));
       });
       const before: N = toYCoCg(compress(old.rgb.mul(gain), k)).toVar();
       const calm: N = speed.mul(2).oneMinus().clamp(0, 1).toVar();
