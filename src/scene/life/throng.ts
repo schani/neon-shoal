@@ -1,4 +1,4 @@
-import type { View, Walkers } from '../../engine';
+import { Going, type View, type Walkers } from '../../engine';
 import { DECK_Y, nodeCell, Rng } from '../../model';
 import { type Cart, inWay } from './carts';
 import { type Point, wrap } from './motion';
@@ -342,7 +342,9 @@ export class Throng {
   ) {
     const n = (this.size = walkers.x.length);
     const floats = (): Float32Array => new Float32Array(n);
-    [this.pace, this.cadence, this.load, this.lane, this.tx, this.tz, this.vx, this.vz, this.heading, this.timer, this.right, this.back, this.ground, this.feltX, this.feltZ] = Array.from({ length: 15 }, floats) as Float32Array[] as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array];
+    [this.pace, this.cadence, this.load, this.lane, this.tx, this.tz, this.timer, this.right, this.back, this.ground, this.feltX, this.feltZ] = Array.from({ length: 12 }, floats) as Float32Array[] as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array];
+    [this.vx, this.vz, this.heading] = [walkers.vx, walkers.vz, walkers.face];
+    walkers.ground = (i, x, z) => DECK_Y + this.world!.rise(this.street!.nodes[this.cell[i]!]!, x, z);
     [this.cell, this.came, this.post, this.lead, this.via] = Array.from({ length: 5 }, () => new Int32Array(n).fill(-1)) as [Int32Array, Int32Array, Int32Array, Int32Array, Int32Array];
     this.nearest = floats();
     this.held = floats();
@@ -784,6 +786,7 @@ export class Throng {
       w.step[i] = (w.step[i] + (v * this.cadence[i] * h) / (1 - slow * SHORT)) % 1;
       w.short[i] += (slow * HALFWAY - w.short[i]) * (shown ? settle : 1);
       w.still[i] += ((v < 0.22 ? 1 : 0) - w.still[i]) * (shown ? settle : 1);
+      w.going[i] = v < 0.22 ? (Math.abs(off) > 0.5 ? Going.turn : Going.stand) : state[i] === State.seek && w.left[i]! >= 0 ? Going.stop : Going.walk;
     }
   }
 
@@ -1354,6 +1357,9 @@ export class Throng {
       else if (alone) this.wander(i, time, dt);
     } else if (alone) this.wander(i, time, dt);
     aside = Math.max(-0.75, Math.min(0.75, aside));
+    w.wx[i] = ux * want;
+    w.wz[i] = uz * want;
+    w.left[i] = state[i] === State.seek && left < 1 ? left : -1;
     let gx = ux * want - uz * aside + push;
     let gz = uz * want + ux * aside + shove;
     // Couples go round others as one.
@@ -1528,7 +1534,7 @@ export class Throng {
   private idle(i: number, dt: number, time: number, player: Looker | null, rain: number): void {
     const { walkers: w, street, timer, heading, rng, taken } = this;
     const at = street!.posts[this.post[i]]!;
-    this.vx[i] = this.vz[i] = w.speed[i] = 0;
+    this.vx[i] = this.vz[i] = w.speed[i] = w.wx[i] = w.wz[i] = 0;
     // A scene goes on for as long as it is looked at.
     const scene = this.poses(i);
     timer[i] -= scene ? (this.plays ? 0 : dt * 12) : this.wet(i, this.post[i]!, rain) ? dt * 12 : dt;

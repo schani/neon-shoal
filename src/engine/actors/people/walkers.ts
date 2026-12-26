@@ -11,6 +11,9 @@ export interface Arms {
   clip: number;
 }
 
+/** What somebody is about to do with their legs: `stop` slows down to stand, `turn` turns on the spot, `aside` takes a step or two without turning. */
+export const Going = { walk: 0, stop: 1, stand: 2, turn: 3, aside: 4 } as const;
+
 /** Hands that have nothing better to do. */
 const idle = (h: number): boolean => h === Hold.free || h === Hold.pocket || h === Hold.crossed || h === Hold.behind || h === Hold.strap;
 const linked = (h: number): boolean => h === Hold.lead || h === Hold.led;
@@ -58,8 +61,22 @@ export class Walkers {
   readonly y = new Float32Array(WALKERS);
   readonly z = new Float32Array(WALKERS);
   readonly yaw = new Float32Array(WALKERS);
-  /** Metres per second. */
+  /** Metres per second; and by axis: whoever is seen moves by nothing else. */
   readonly speed = new Float32Array(WALKERS);
+  readonly vx = new Float32Array(WALKERS);
+  readonly vz = new Float32Array(WALKERS);
+  /** The same as they would like it, were nobody in their way, and which way they want to face. */
+  readonly wx = new Float32Array(WALKERS);
+  readonly wz = new Float32Array(WALKERS);
+  readonly face = new Float32Array(WALKERS);
+  /** See Going. */
+  readonly going = new Uint8Array(WALKERS);
+  /** Metres until they stand while they stop, -1 otherwise. */
+  readonly left = new Float32Array(WALKERS).fill(-1);
+  /** Seconds until they may set off: their legs are still busy with a turn. Written by whoever moves the legs. */
+  readonly hold = new Float32Array(WALKERS);
+  /** Height of the street at a place near somebody. */
+  ground: (i: number, x: number, z: number) => number = (i) => this.y[i]!;
   /** Share of a full step cycle done. */
   readonly step = new Float32Array(WALKERS);
   /** 0 walking, 1 standing. */

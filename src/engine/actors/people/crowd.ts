@@ -15,7 +15,7 @@ import { FarCrowd, Guise, Tint } from './far';
 import { BrollyWater } from './brollyWater';
 import { ClosePictures, SHARED_AT } from './close';
 import { DETAILED } from './lighting';
-import { FABRICS, type Layer, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
+import { FABRICS, type Layer, LIMBS, LIT, Paint, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
 import { Poser } from './poser';
 import { Soles } from './soles';
 import { WALKERS, Walkers } from './walkers';
@@ -71,11 +71,11 @@ const CLEAR = new Set<Piece>(['clearCoat', 'clearCanopy']);
 const FIT = new Set<Piece>([...FITTED, 'clearCoat']);
 
 /** Too small to matter from the fourth mesh on. */
-const SMALL = new Set<Piece>(['mask', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera']);
+const SMALL = new Set<Piece>(['mask', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera', 'monocle', 'wrist']);
 /** So thin or so full of detail that little is left of them in simpler meshes. */
-const FINE = new Set<Piece>([...SMALL, 'sling', 'pack', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans']);
+const FINE = new Set<Piece>([...SMALL, 'sling', 'pack', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'headset', 'spine', 'frame']);
 /** Things too small to throw a shadow of their own, and sheets, whose shadows would fall on themselves. */
-const SHADELESS = new Set<Piece>([...SMALL, 'cap', 'beanie', 'sling', 'straps', 'news', 'cover']);
+const SHADELESS = new Set<Piece>([...SMALL, 'cap', 'beanie', 'sling', 'straps', 'news', 'cover', 'visor', 'goggles', 'respirator', 'headset', 'collar', 'band', 'lightbar', 'beam']);
 /** Hair stays under these. */
 const HATS = new Set<Piece>(['cap', 'beanie']);
 
@@ -93,14 +93,17 @@ class Ranges {
   readonly all: Range[] = [];
   private readonly first = new Map<string, number>();
 
+  /** What several wear alike is there once. */
   put(name: string, levels: Levels): void {
-    this.first.set(name, this.all.length);
-    this.all.push(...levels);
+    if (!levels.some((r) => r[1])) return;
+    const same = this.all.findIndex((r) => r[0] === levels[0]![0] && r[1]);
+    this.first.set(name, same < 0 ? this.all.length : same);
+    if (same < 0) this.all.push(...levels);
   }
 
-  /** Number of the finest level. */
-  of(name: string): number {
-    return this.first.get(name)!;
+  /** Number of the finest level; none of what there is not. */
+  of(name: string): number | undefined {
+    return this.first.get(name);
   }
 }
 
@@ -290,20 +293,26 @@ export class Crowd {
     this.paintAttr.needsUpdate = true;
   }
 
-  /** Who somebody is, and what they have on besides their own clothes; at most eight pieces. */
+  /** Who somebody is, and what they have on besides their own clothes; at most twelve pieces. What does not fit them is left out. */
   wear(person: number, avatar: number, pieces: readonly Piece[]): void {
     const { ranges } = this;
-    const parts: Part[] = [{ layer: 'solid', bucket: ranges.solid.of(`${avatar}`), small: false, coarse: false, shade: true }];
-    parts.push({ layer: 'cards', bucket: ranges.cards.of(pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`), small: false, coarse: false, shade: true });
+    const parts: Part[] = [];
+    const add = (layer: Layer, name: string, more: Omit<Part, 'layer' | 'bucket'>): void => {
+      const bucket = ranges[layer].of(name);
+      if (bucket !== undefined) parts.push({ layer, bucket, ...more });
+    };
+    add('solid', `${avatar}`, { small: false, coarse: false, shade: true });
+    add('cards', pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`, { small: false, coarse: false, shade: true });
     for (const p of pieces) {
       if (p === 'raincoat' && pieces.includes('clearCoat')) continue;
-      const layer = CLEAR.has(p) ? 'vinyl' : 'solid';
-      parts.push({ layer, bucket: ranges[layer].of(FIT.has(p) ? `${p}${avatar}` : p), small: SMALL.has(p), coarse: !FINE.has(p), shade: !SHADELESS.has(p) });
+      add(CLEAR.has(p) ? 'vinyl' : 'solid', FIT.has(p) ? `${p}${avatar}` : p, { small: SMALL.has(p), coarse: !FINE.has(p), shade: !SHADELESS.has(p) });
     }
     const guise = pieces.includes('umbrella') ? Guise.umbrella : Guise.plain;
     const tint = (pieces.includes('raincoat') ? Tint.coated : 0) + (pieces.includes('clearCanopy') ? Tint.clear : 0);
-    const unveiled = pieces.includes('clearCanopy') ? parts.filter((p) => p.bucket !== (p.layer === 'vinyl' ? ranges.vinyl.of('clearCanopy') : ranges.solid.of('umbrella'))) : parts;
+    const unveiled = pieces.includes('clearCanopy') ? parts.filter((p) => !(p.layer === 'vinyl' ? [ranges.vinyl.of('clearCanopy')] : [ranges.solid.of('umbrella'), ranges.solid.of('beam')]).includes(p.bucket)) : parts;
     this.outfits[person] = { avatar, parts, unveiled, guise, tint };
+    const bits = (of: readonly Piece[]): number => of.reduce((sum, p, i) => sum + (pieces.includes(p) ? 1 << i : 0), 0);
+    this.paint(person, Paint.worn, [bits(LIMBS), bits(LIT), this.avatars[avatar]?.sex === 'f' ? 1 : 0]);
   }
 
   private build(assets: PeopleAssets): { dressed: Promise<void> } {
