@@ -12,12 +12,12 @@ export const launch = () =>
     args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--autoplay-policy=no-user-gesture-required', '--disable-dawn-features=timestamp_quantization', '--enable-precise-memory-info'],
   });
 
-/** Opens a city of the game built from `root`, ready to be measured. `run(name, …)` calls a scenario; `ready`: what the first picture took. */
-export async function visit(browser, root, { demo, size, hour, weather, quality, scale }) {
+/** Opens a city of the game built from `root`, ready to be measured. `run(name, …)` calls a scenario; `ready`: what the first picture took. `probe`: what is loaded before the game. */
+export async function visit(browser, root, { demo, size, hour, weather, quality, scale, probe = 'probe.js' }) {
   const server = await serve(resolve(root));
   const [width, height] = size.split('x').map(Number);
   const page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })).newPage();
-  await page.addInitScript({ path: join(here, 'probe.js') });
+  await page.addInitScript({ path: join(here, probe) });
   const seen = new Set();
   const say = (text) => seen.has(text) || (seen.add(text), console.log(text));
   page.on('console', (m) => m.type() === 'error' && !m.text().includes('Failed to load resource') && say(`[error] ${m.text().slice(0, 600)}`));

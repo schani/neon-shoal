@@ -47,10 +47,10 @@ it('leaves out houses that the chip cannot hold and draws the rest', () => {
   let look = () => {};
   const views = { each: (fn: (v: unknown) => void) => (look = () => fn(view)) };
   const depths = { forget() {}, buffer: {}, lens: { toArray() {} }, was: { toArray() {} } };
-  const city = new CityGeometry(renderer, { add() {} } as unknown as Scene, {} as Record<Stream, NodeMaterial>, views as never, depths as never);
+  const city = new CityGeometry(renderer, { add() {} } as unknown as Scene, {} as Record<Stream, NodeMaterial>, views as never, depths as never, { still: true } as never);
   const at = { elements: Array(16).fill(0) };
   const matrix = { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] };
-  const view = { kind: 'main', zoom: 1, scale: 1, ortho: false, camera: { projectionMatrix: matrix, matrixWorldInverse: matrix, matrixWorld: at } };
+  const view = { kind: 'main', width: 1, height: 1, zoom: 1, scale: 1, ortho: false, camera: { projectionMatrix: matrix, matrixWorldInverse: matrix, matrixWorld: at } };
   /** 20,000 triangles, 234 KiB of indices when drawn. */
   const house = (seed: number): Partial<Record<Stream, MeshChunk>> => {
     const [vertices, corners] = [3000, 60_000];

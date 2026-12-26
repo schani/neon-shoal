@@ -78,7 +78,9 @@ const named = new Set<string>();
 export function sound<T extends Light | Emitter>(lamps: readonly T[], group: string): readonly T[] {
   const good = lamps.filter((l) => {
     const sum = l.x + l.y + l.z + l.r + l.g + l.b;
-    return Number.isFinite('kind' in l ? [...l.dir, ...l.along, l.range, l.angle, l.w, l.h].reduce((a, b) => a + b, sum) : sum);
+    if (!('kind' in l)) return Number.isFinite(sum);
+    const { dir, along } = l;
+    return Number.isFinite(sum + dir[0] + dir[1] + dir[2] + along[0] + along[1] + along[2] + l.range + l.angle + l.w + l.h);
   });
   if (good.length < lamps.length && !named.has(group)) {
     named.add(group);

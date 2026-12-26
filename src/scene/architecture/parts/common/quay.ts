@@ -27,8 +27,11 @@ type Use = 'rocks' | 'steps' | 'ladder' | 'mooring' | 'tyres' | 'piles' | 'outfa
 /** What one side of the quay is used for. The deck above keeps its railing clear of it. */
 export function quayUse(c: RoomCtx, k: number): Use {
   if (c.homely < 1 && stretchAt(c.cx, c.cz, 24, 8) < 0.14) return 'rocks';
-  return useOf(c.cell, k, c.homely === 1);
+  const use = useOf(c.cell, k, c.homely === 1);
+  return c.lived || hash(c.cell, k, 11, 34) < QUIET ? use : 'plain';
 }
+/** Share of what a quay is used for among houses that is left where nobody lives. */
+const QUIET = 0.4;
 
 const USES = ['steps', 'ladder', 'mooring', 'tyres', 'piles', 'outfall', 'pipe'] as const;
 /** A hamlet lives off the water. */
@@ -94,7 +97,7 @@ export function standardQuay(w: MeshWriter, c: WallCtx, custom: Partial<QuayLook
     w.run('pipe_flange', [[at, h - 0.6, face], [at, h - 0.6, face + 0.25], [at, SEA - 0.8, face + 0.25]], { tint: 0x9a9a94, wear: 0.9, seed: c.frnd(k, 13) });
     w.decal('rust', at - 0.25, SEA, at + 0.25, h - 0.7, face);
   }
-  if (use !== 'rocks' && c.frnd(k, 9) < 0.14) {
+  if (use !== 'rocks' && c.frnd(k, 9) < 0.04 + 0.1 * c.lived) {
     const x = l * (c.frnd(k, 10) < 0.5 ? 0.12 : 0.88);
     const z = depth(x);
     const color = c.frnd(k, 14) < 0.5 ? SODIUM : TUNGSTEN;
@@ -298,7 +301,7 @@ function mooring(w: MeshWriter, c: WallCtx, depth: (x: number) => number): void 
   ring(w, a, SEA + 1.05, depth(a));
   ring(w, b, SEA + 1.05, depth(b));
   if (c.homely > 0) w.anchor('berth', m, SEA, 1.45);
-  else w.stream('detail').prop('boat', m, SEA - 0.03, 1.45, { yaw: Math.PI / 2 + (s - 0.5) * 0.16, tint: [0xffffff, 0x8fa8b0, 0xb0806a][Math.floor(s * 3)]!, seed: s, wear: 0.8 });
+  else w.anchor('rocks', m - 1.2, SEA, 1.45).anchor('rocks', m + 1.2, SEA, 1.45).stream('detail').prop('boat', m, SEA - 0.03, 1.45, { yaw: Math.PI / 2 + (s - 0.5) * 0.16, tint: [0xffffff, 0x8fa8b0, 0xb0806a][Math.floor(s * 3)]!, seed: s, wear: 0.8 });
   w.stream('detail').surface(Mat.fabric, 0x8d8068, { wear: 0.8 });
   w.cable([a, SEA + 0.9, depth(a) + 0.05], [m - 1.85, SEA + 0.52, 1.4], 0.22, 0.014, 5).cable([b, SEA + 0.9, depth(b) + 0.05], [m + 1.85, SEA + 0.5, 1.4], 0.3, 0.014, 5);
 }
