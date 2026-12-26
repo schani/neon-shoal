@@ -1,5 +1,5 @@
 import { Color, HalfFloatType, LinearMipmapLinearFilter, RepeatWrapping, type Storage3DTexture, StorageTexture, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { Break, exp, float, Fn, If, instanceIndex, Loop, mix, smoothstep, texture, textureStore, uint, uvec2, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, dot, exp, float, Fn, If, instanceIndex, Loop, mix, smoothstep, texture, textureStore, uint, uvec2, vec2, vec3, vec4 } from 'three/tsl';
 import { G } from '../globals';
 import { type N, u } from '../nodes';
 import { block, tile } from './noise';
@@ -171,8 +171,14 @@ export class Clouds {
     const sun: N = SKY.sunPos;
     // The sun shines along the deck when low; from below the horizon it still skims the base.
     const toSun: N = vec3(sun.x, sun.y.max(-0.02).add(0.03), sun.z).normalize().toVar();
+    // Light that bounced a few times inside the cloud: weaker, but it reaches deeper and forgets its direction.
+    const bounces = [[1, 1, 1], [0.42, 0.36, 0.55], [0.17, 0.11, 0.25]] as const;
+    const depths: N = vec3(...bounces.map(([, depth]) => -depth));
+    const each = (phase: (blur: number) => N): N => vec3(...(bounces.map(([weight, , blur]) => phase(blur).mul(weight)) as [N, N, N])).toVar();
     const facing: N = dir.dot(sun).toVar();
     const facingMoon: N = dir.dot(SKY.moonPos).toVar();
+    const sunward: N = each((blur) => henyey(facing, 0.82 * blur).mul(0.42).add(henyey(facing, -0.25 * blur).mul(0.58)));
+    const moonward: N = each((blur) => henyey(facingMoon, 0.86 * blur));
     // Four neighbours start at four depths, so steps never line up into bands. `sharp` averages just such four.
     const start: N = float(id.x.add(id.y).mod(2)).mul(0.5).add(float(id.y.mod(2)).mul(0.25)).add(0.125).toVar();
     const day: N = G.night.oneMinus();
@@ -218,21 +224,20 @@ export class Clouds {
             }
             return sum.mul(SIGMA);
           };
-          const deep: N = tau(toSun, [60, 190, 460, 950]).add(d.mul(SIGMA * 24)).toVar();
-          // Light that bounced a few times inside the cloud: weaker, but it reaches deeper and forgets its direction.
-          let sunlit: N = float(0);
-          let moonlit: N = float(0);
-          for (const [weight, depth, blur] of [[1, 1, 1], [0.42, 0.36, 0.55], [0.17, 0.11, 0.25]] as const) {
-            const fall: N = exp(deep.mul(-depth)).mul(weight);
-            sunlit = sunlit.add(fall.mul(henyey(facing, 0.82 * blur).mul(0.42).add(henyey(facing, -0.25 * blur).mul(0.58))));
-            moonlit = moonlit.add(exp(d.mul(-9 * depth)).mul(weight).mul(henyey(facingMoon, 0.86 * blur)));
-          }
-          const rake: N = exp(tau(vec3(TOWN[0], -0.42, TOWN[1]).normalize(), [70, 260]).mul(-0.8)).toVar();
-          const low: N = exp(h.mul(-3.4)).toVar();
-          const hue: N = smoothstep(0.4, 0.6, tile(noise, p.xz.div(5200).add(0.61), 0).g).toVar();
-          const patches: N = tile(noise, p.xz.div(3100).add(0.17), 0).r.sub(0.22).max(0).mul(2.1);
-          const above: N = exp(flat.length().div(-1500)).mul(over);
-          const town: N = mix(vec3(1, 0.5, 0.2), vec3(0.16, 0.5, 0.52), hue.mul(0.8)).mul(patches.add(above)).mul(rake.mul(0.95).add(0.05)).mul(low).mul(G.night.mul(G.night)).mul(0.085);
+          const sunlit: N = float(0).toVar();
+          If(SKY.cloudSun.dot(vec3(1)).greaterThan(0), () => {
+            const deep: N = tau(toSun, [60, 190, 460, 950]).add(d.mul(SIGMA * 24));
+            sunlit.assign((dot as N)(exp(depths.mul(deep)), sunward));
+          });
+          const moonlit: N = (dot as N)(exp(depths.mul(d).mul(9)), moonward);
+          const town: N = vec3(0).toVar();
+          If(G.night.greaterThan(0), () => {
+            const rake: N = exp(tau(vec3(TOWN[0], -0.42, TOWN[1]).normalize(), [70, 260]).mul(-0.8));
+            const hue: N = smoothstep(0.4, 0.6, tile(noise, p.xz.div(5200).add(0.61), 0).g);
+            const patches: N = tile(noise, p.xz.div(3100).add(0.17), 0).r.sub(0.22).max(0).mul(2.1);
+            const above: N = exp(flat.length().div(-1500)).mul(over);
+            town.assign(mix(vec3(1, 0.5, 0.2), vec3(0.16, 0.5, 0.52), hue.mul(0.8)).mul(patches.add(above)).mul(rake.mul(0.95).add(0.05)).mul(exp(h.mul(-3.4))).mul(G.night.mul(G.night)).mul(0.085));
+          });
           // Skylight from above, greyer and weaker towards the base and in the folds.
           const ambient: N = mix(G.skyHorizon.mul(0.6), G.skyZenith, h.mul(0.75).add(0.25)).mul(h.mul(0.95).add(0.22)).mul(exp(d.mul(-1.8)).mul(0.5).add(0.5)).mul(SKY.gloom.mul(-0.5).add(1)).mul(day.mul(0.5).add(0.5));
           const lit: N = SKY.cloudSun.mul(sunlit).mul(SKY.gloom.mul(-0.75).add(1)).add(ambient).add(town).add(vec3(0.6, 0.76, 1).mul(moonlit).mul(SKY.moon).mul(0.006));

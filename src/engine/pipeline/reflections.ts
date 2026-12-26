@@ -214,10 +214,9 @@ export class ReflectionPass {
     const current: N = texture(this.current.texture);
     const limit: N = ivec2(current.size(int(0))).sub(1).toVar();
     const z: N = linearDepth(depth.load(at(pixel)).r).toVar();
-    const here: N = viewAt(vec2(at(pixel)).add(0.5).div(V.size), depth.load(at(pixel)).r).toVar();
     const g: N = surface.load(at(pixel)).toVar();
-    const own: N = current.load(pixel).toVar();
-    const sum: N = own.toVar();
+    const centre: N = current.load(pixel).toVar();
+    const sum: N = centre.toVar();
     const total: N = float(1).toVar();
     const wide: N = smoothstep(0.05, 0.4, g.b).toVar();
     const n: N = V.view.mul(vec4(octDecode(g), 0)).xyz.toVar();
@@ -226,6 +225,11 @@ export class ReflectionPass {
     const grazing: N = n.z.abs().max(0.12).mul(0.7).toVar();
     const long: N = V.size.y.mul(0.011).mul(wide).add(1).toVar();
     const turn: N = noiseAt(pixel).x.sub(0.5).toVar();
+    // How far along the normal what lies a metre ahead at a texel is from the eye.
+    const slope: N = n.xy.mul(V.lens.xy).div(V.size).toVar();
+    const level: N = n.xy.dot(V.lens.zw).sub(n.z).toVar();
+    const height = (texel: N): N => vec2(texel).add(0.5).dot(slope).add(level);
+    const own: N = height(at(pixel)).mul(z).toVar();
     for (let i = 0; i < TAPS; i++) {
       const reach = (i + 1) / TAPS;
       const side = i % 2 ? -1 : 1;
@@ -233,13 +237,12 @@ export class ReflectionPass {
       const off: N = along.mul(long.mul(turn.mul(1 / TAPS).add(reach).mul(side))).add(vec2(along.y.negate(), along.x).mul(long.mul(grazing).mul(across)));
       const q: N = pixel.add(ivec2(off.round())).clamp(ivec2(0), limit).toVar();
       // On the same plane, however steeply it recedes.
-      const p: N = viewAt(vec2(at(q)).add(0.5).div(V.size), depth.load(at(q)).r).toVar();
-      const near: N = p.sub(here).dot(n).abs().div(z.mul(0.01).add(0.03)).oneMinus().max(0);
+      const near: N = height(at(q)).mul(linearDepth(depth.load(at(q)).r)).sub(own).abs().div(z.mul(0.01).add(0.03)).oneMinus().max(0);
       const same: N = surface.load(at(q)).rg.sub(g.rg).abs().dot(vec2(12)).oneMinus().max(0);
       const w: N = near.mul(same).mul(wide.mul(1 - reach * reach * 0.6)).toVar();
       sum.addAssign(current.load(q).mul(w));
       total.addAssign(w);
     }
-    return [sum.div(total), own];
+    return [sum.div(total), centre];
   }
 }

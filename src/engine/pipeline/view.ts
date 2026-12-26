@@ -1,8 +1,8 @@
-import { Matrix4, type PerspectiveCamera, Vector2, Vector3, WebGPUCoordinateSystem } from 'three/webgpu';
+import { Matrix4, type PerspectiveCamera, Vector2, Vector3, Vector4, WebGPUCoordinateSystem } from 'three/webgpu';
 import { haltonSequence } from 'three/addons/math/Halton.js';
 import { G } from '../globals';
 import { type N, u } from '../nodes';
-import { vec2, vec4 } from './tsl';
+import { vec2, vec3, vec4 } from './tsl';
 
 const JITTER = haltonSequence(2, 3, 32) as [number, number][];
 
@@ -10,9 +10,12 @@ const JITTER = haltonSequence(2, 3, 32) as [number, number][];
 export const V = {
   /** World → clip as rasterised this frame, sub-pixel jitter included. */
   viewProj: u(new Matrix4()),
-  invViewProj: u(new Matrix4()),
   proj: u(new Matrix4()),
-  invProj: u(new Matrix4()),
+  /** Place on the picture → what lies one metre ahead there: xy times this and zw added, in view; `corner` + x `across` + y `down`, from the eye in the world. */
+  lens: u(new Vector4()),
+  corner: u(new Vector3()),
+  across: u(new Vector3()),
+  down: u(new Vector3()),
   view: u(new Matrix4()),
   invView: u(new Matrix4()),
   /** World → clip without jitter, for this frame and the one before. */
@@ -35,14 +38,8 @@ export const V = {
 /** Metres along the view axis from a depth-buffer value. */
 export const linearDepth = (d: N): N => V.near.mul(V.far).div(V.far.sub(d.mul(V.far.sub(V.near))));
 
-const ndc = (uv: N, depth: N): N => vec4(uv.x.mul(2).sub(1), uv.y.mul(-2).add(1), depth, 1);
-
-const unproject = (m: N, uv: N, depth: N): N => {
-  const h: N = m.mul(ndc(uv, depth)).toVar();
-  return h.xyz.div(h.w);
-};
-export const worldAt = (uv: N, depth: N): N => unproject(V.invViewProj, uv, depth);
-export const viewAt = (uv: N, depth: N): N => unproject(V.invProj, uv, depth);
+export const worldAt = (uv: N, depth: N): N => V.position.add(V.corner.add(V.across.mul(uv.x)).add(V.down.mul(uv.y)).mul(linearDepth(depth)));
+export const viewAt = (uv: N, depth: N): N => vec3(uv.mul(V.lens.xy).add(V.lens.zw), -1).mul(linearDepth(depth));
 
 /** Clip position → uv with the origin at the top left. */
 export const clipToUv = (clip: N): N => clip.xy.div(clip.w).mul(vec2(0.5, -0.5)).add(0.5);
@@ -100,11 +97,14 @@ export class ViewTracker {
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 
     V.proj.value.copy(camera.projectionMatrix);
-    V.invProj.value.copy(camera.projectionMatrixInverse);
     V.view.value.copy(camera.matrixWorldInverse);
     V.invView.value.copy(camera.matrixWorld);
     V.viewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    V.invViewProj.value.copy(V.viewProj.value).invert();
+    const p = camera.projectionMatrix.elements;
+    const lens = V.lens.value.set(2 / p[0]!, -2 / p[5]!, (p[8]! - 1) / p[0]!, (p[9]! + 1) / p[5]!) as Vector4;
+    V.across.value.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(lens.x);
+    V.down.value.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(lens.y);
+    V.corner.value.set(lens.z, lens.w, -1).applyMatrix4(camera.matrixWorld).sub(position);
     V.size.value.set(width, height);
     V.outSize.value.set(outWidth, outHeight);
     G.fine.value = width / outWidth;

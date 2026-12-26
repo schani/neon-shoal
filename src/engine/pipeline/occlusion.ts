@@ -3,8 +3,9 @@ import { KIND } from '../lights/lamps.wgsl';
 import type { N } from '../nodes';
 import { Computed } from './computed';
 import { noiseAt } from './noise';
+import { FAINT } from './shadows';
 import { linearDepth, octDecode, V, viewAt } from './view';
-import { acos, cos, cross, dot, float, If, int, ivec2, Loop, max, min, mix, normalize, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
+import { acos, cos, cross, dot, float, If, int, ivec2, Loop, max, min, mix, normalize, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from './tsl';
 
 /** Metres around a point that shade it: from above, and in a street, where by day eaves and counters keep the sky off what is below. */
 const RADIUS = 3.2;
@@ -70,36 +71,36 @@ export class OcclusionPass {
         const projected: N = n.sub(axis.mul(dot(n, axis))).toVar();
         const weight: N = projected.length().max(1e-4).toVar();
         const cosN: N = dot(projected, toEye).div(weight).clamp(-1, 1).toVar();
-        const gamma: N = acos(cosN).mul(dot(projected, tangent).lessThan(0).select(float(-1), float(1))).toVar();
-        const sinN: N = sin(gamma).toVar();
+        const sinN: N = sqrt(cosN.mul(cosN).oneMinus()).mul(dot(projected, tangent).lessThan(0).select(float(-1), float(1))).toVar();
+        const way: N = dir.mul(aspect).toVar();
 
-        const horizon = (side: 1 | -1): N => {
-          const limit: N = cos(gamma.add(side * (Math.PI / 2))).toVar();
+        for (const side of [1, -1]) {
+          const limit: N = sinN.mul(-side).toVar();
           const h: N = limit.toVar();
           for (let s = 0; s < STEPS; s++) {
             const t: N = float(s).add(noise.y.mul(0.9).add(0.1)).div(STEPS);
-            const at: N = uv.add(dir.mul(aspect).mul(reach.mul(t).mul(t).add(V.size.y.reciprocal().mul(1.5))).mul(side)).toVar();
+            const at: N = uv.add(way.mul(reach.mul(t).mul(t).add(V.size.y.reciprocal().mul(1.5)).mul(side))).toVar();
             const delta: N = scene(at).sub(origin).toVar();
+            const up: N = dot(delta, toEye).toVar();
             const len: N = delta.length().max(1e-4).toVar();
             // A post in front of a wall hides little of its sky, and what is found at the end of the reach comes and goes with the noise.
-            const apart: N = delta.add(toEye.mul(dot(delta, toEye).max(0))).length();
-            const fade: N = smoothstep(1, 0.35, apart.div(radius)).mul(smoothstep(1, 0.4, t.mul(t))).mul(step(0, at.x)).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1)).toVar();
-            If(spared.greaterThan(0.01).and(body(texel(at))), () => {
-              fade.mulAssign(spared.mul(smoothstep(...TOUCH, len)).oneMinus());
+            const apart: N = delta.add(toEye.mul(up.max(0))).length();
+            const fade: N = at.greaterThanEqual(0).all().and(at.lessThanEqual(1).all()).select(smoothstep(1, 0.35, apart.div(radius)).mul(smoothstep(1, 0.4, t.mul(t))), float(0)).toVar();
+            If(spared.greaterThan(0.01), () => {
+              fade.mulAssign(body(texel(at)).select(spared.mul(smoothstep(...TOUCH, len)).oneMinus(), float(1)));
             });
-            h.assign(max(h, mix(limit, dot(delta, toEye).div(len), fade)));
+            h.assign(max(h, mix(limit, up.div(len), fade)));
           }
-          return acos(h.clamp(-1, 1));
-        };
-        const a: N = horizon(1).toVar();
-        const b: N = horizon(-1).negate().toVar();
-        const arc = (h: N): N => cos(h.mul(2).sub(gamma)).negate().add(cosN).add(h.mul(2).mul(sinN));
-        sum.addAssign(weight.mul(arc(a).add(arc(b))).mul(0.25));
+          // The arc from the horizon at h to the normal at γ: cos γ − cos(2h − γ) + 2h sin γ.
+          const c: N = h.clamp(-1, 1).toVar();
+          const twice: N = vec2(c.mul(c).mul(2).sub(1), c.mul(sqrt(c.mul(c).oneMinus())).mul(2 * side));
+          sum.addAssign(weight.mul(cosN.sub(dot(twice, vec2(cosN, sinN))).add(acos(c).mul(sinN).mul(2 * side))).mul(0.25));
+        }
       });
       ao.assign(sum.div(this.slices).clamp(0, 1));
 
       const sun: N = V.view.mul(vec4(G.sunDir, 0)).xyz.toVar();
-      If(dot(n, sun).greaterThan(0.02), () => {
+      If(dot(n, sun).greaterThan(0.02).and(max(G.sunColor.r, G.sunColor.g, G.sunColor.b).greaterThanEqual(FAINT)), () => {
         const span: N = z.mul(0.014).clamp(0.12, 1.6).toVar();
         const start: N = p.add(n.mul(z.mul(0.0015).add(0.004))).toVar();
         Loop(8, ({ i }: N) => {

@@ -18,7 +18,7 @@ const ALOFT = { share: 0.65, most: 80, sun: 1 } as const;
 const SOFT_BODY = 0.012;
 const SOFT_PIXELS = 1.6;
 /** A moon behind clouds: nothing that moves casts a shadow one could see. */
-const FAINT = 0.06;
+export const FAINT = 0.06;
 /** Seconds after sunset until the movers' maps are given back. */
 const LINGER = 5;
 /** The sun shines through this much of an ear or a sleeve. */
