@@ -13,6 +13,8 @@ export interface Features {
   lamps: number;
   lampShadows: number;
   lampTaps: number;
+  /** Most steps along a ray through steam. */
+  steamSteps: number;
 }
 
 /** A quality level: its features, what it gives up when even its lowest resolution is too slow, and its frame budget. */
@@ -34,10 +36,10 @@ interface Level extends Features {
   mirror: number;
 }
 
-const lean: Features = { occlusionSlices: 1, reflectionSteps: 0, bokehTaps: 0, streaks: false, shadowSize: 2048, shadowTaps: 4, lamps: 10, lampShadows: 10, lampTaps: 3 };
-const modest: Features = { occlusionSlices: 1, reflectionSteps: 12, bokehTaps: 24, streaks: true, shadowSize: 4096, shadowTaps: 6, lamps: 13, lampShadows: 16, lampTaps: 4 };
-const full: Features = { occlusionSlices: 2, reflectionSteps: 20, bokehTaps: 40, streaks: true, shadowSize: 4096, shadowTaps: 8, lamps: 14, lampShadows: 24, lampTaps: 6 };
-const lavish: Features = { occlusionSlices: 3, reflectionSteps: 32, bokehTaps: 64, streaks: true, shadowSize: 4096, shadowTaps: 14, lamps: 23, lampShadows: 32, lampTaps: 10 };
+const lean: Features = { occlusionSlices: 1, reflectionSteps: 0, bokehTaps: 0, streaks: false, shadowSize: 2048, shadowTaps: 4, lamps: 10, lampShadows: 10, lampTaps: 3, steamSteps: 8 };
+const modest: Features = { occlusionSlices: 1, reflectionSteps: 12, bokehTaps: 24, streaks: true, shadowSize: 4096, shadowTaps: 6, lamps: 13, lampShadows: 16, lampTaps: 4, steamSteps: 9 };
+const full: Features = { occlusionSlices: 2, reflectionSteps: 20, bokehTaps: 40, streaks: true, shadowSize: 4096, shadowTaps: 8, lamps: 14, lampShadows: 24, lampTaps: 6, steamSteps: 14 };
+const lavish: Features = { occlusionSlices: 3, reflectionSteps: 32, bokehTaps: 64, streaks: true, shadowSize: 4096, shadowTaps: 14, lamps: 23, lampShadows: 32, lampTaps: 10, steamSteps: 18 };
 
 export const FEATURES: Record<Quality, Level> = {
   performance: { ...modest, maxPixels: 3.7e6, shadowSize: 2048, relief: [lean], budget: 13.2, scales: [0.5, 0.58, 0.67], start: 1, coarser: 1, loose: 2, mirror: 0.27 },

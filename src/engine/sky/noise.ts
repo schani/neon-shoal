@@ -1,4 +1,4 @@
-import { LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Storage3DTexture, StorageTexture, type WebGPURenderer } from 'three/webgpu';
+import { Data3DTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping, Storage3DTexture, StorageTexture, type WebGPURenderer } from 'three/webgpu';
 import { dot, float, Fn, instanceIndex, Loop, mix, smoothstep, texture, texture3D, textureStore, uint, uvec2, uvec3, vec2, vec3, vec4 } from 'three/tsl';
 import type { N } from '../nodes';
 
@@ -154,3 +154,34 @@ export function createCloudNoise(renderer: WebGPURenderer): Storage3DTexture {
 
 /** Sample a tiling volume at a position in tiles. */
 export const block = (tex: Storage3DTexture, p: N): N => texture3D(tex, p, 0);
+
+const CLUMPS = 32;
+
+/** Two octaves of value noise that tiles in space, in red. */
+export const clumps = (() => {
+  const rnd = (x: number, y: number, z: number, n: number) => {
+    const h = Math.sin((x % n) * 127.1 + (y % n) * 311.7 + (z % n) * 74.7 + n) * 43758.5453;
+    return h - Math.floor(h);
+  };
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  const octave = (x: number, y: number, z: number, n: number) => {
+    const [px, py, pz] = [(x / CLUMPS) * n, (y / CLUMPS) * n, (z / CLUMPS) * n];
+    const [ix, iy, iz] = [Math.floor(px), Math.floor(py), Math.floor(pz)];
+    const [fx, fy, fz] = [ease(px - ix), ease(py - iy), ease(pz - iz)];
+    let v = 0;
+    for (let c = 0; c < 8; c++) {
+      const [i, j, k] = [c & 1, (c >> 1) & 1, c >> 2];
+      v += rnd(ix + i, iy + j, iz + k, n) * (i ? fx : 1 - fx) * (j ? fy : 1 - fy) * (k ? fz : 1 - fz);
+    }
+    return v;
+  };
+  const data = new Uint8Array(CLUMPS ** 3);
+  for (let z = 0, i = 0; z < CLUMPS; z++) for (let y = 0; y < CLUMPS; y++) for (let x = 0; x < CLUMPS; x++) data[i++] = 255 * (octave(x, y, z, 4) * 0.65 + octave(x, y, z, 8) * 0.35);
+  const t = new Data3DTexture(data, CLUMPS, CLUMPS, CLUMPS);
+  t.format = RedFormat;
+  t.minFilter = t.magFilter = LinearFilter;
+  t.wrapS = t.wrapT = t.wrapR = RepeatWrapping;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+})();

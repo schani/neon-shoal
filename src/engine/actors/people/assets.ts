@@ -1,5 +1,5 @@
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { download } from '../../download';
+import { download, unzip } from '../../download';
 import type { BodyAnswer } from './bodies.worker';
 import type { Fabric } from './material';
 
@@ -118,7 +118,7 @@ interface Stream {
 
 export const getJson = (name: string) => download(ROOT + name, (r) => r.json());
 export const getBytes = (name: string) => download(ROOT + name, (r) => r.arrayBuffer());
-export const getPacked = (url: string) => download(url, (r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+export const getPacked = (url: string) => download(url, unzip);
 
 /** Reads streams out of a bundle by name. */
 export function unpack(table: Readonly<Record<string, Stream>>, bundle: ArrayBuffer): (name: string) => Uint8Array {

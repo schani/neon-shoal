@@ -153,12 +153,13 @@ export class Engine {
     this.farShore = new FarShore(this.scene, this.sky, this.fog);
     this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog, this.farShore);
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
+    this.loading.push(this.weather.plumes.ready.catch(missing));
     for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
     // A pass whose camera cannot see the sun would take it off the light list that all passes share.
     this.sun.layers.enable(LAYER_FLEETING);
     this.scene.add(this.sun, this.sun.target, this.guides);
-    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.gi, quality);
+    this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.gi, quality, this.weather.plumes.soft);
     this.fit(quality);
   }
 
@@ -365,8 +366,8 @@ export class Engine {
     this.fog.update(dt, this.camera);
     this.farShore.update(this.camera);
     this.water.update(dt);
-    this.weather.update(dt, this.camera);
     this.fleet.update(this.camera, this.renderer.domElement.height, this.views.loose);
+    this.weather.update(dt, this.camera);
     this.pictures.frames = Math.max(this.pipeline.gpuMs, this.pipeline.lastMs);
     this.pictures.look(this.camera, this.renderer.domElement.height, this.jumped);
     this.jumped = false;

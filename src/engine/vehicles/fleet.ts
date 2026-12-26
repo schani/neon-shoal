@@ -12,6 +12,7 @@ import type { N } from '../nodes';
 import { PictureQueue } from '../textures/pictureQueue';
 import type { Sight } from '../textures/sight';
 import { TextureArray } from '../textures/textureArray';
+import { traffic } from '../weather/draught';
 import { ART, type Block, GRIME, type Lamp, LATE, type Model, modelFile, type ModelInfo, MODELS, type Parts, type Run } from './assets';
 import { Exhaust, SHIMMER } from './exhaust';
 import { dirtOf } from './grime';
@@ -78,6 +79,10 @@ const LISTS = 3;
 /** Runs that a level has at most. */
 const RUNS = 6;
 const AFLOAT: ReadonlySet<Model> = new Set(['sampan', 'tourSampan', 'freightSampan', 'kitchenSampan', 'tug', 'waterTaxi', 'ferry', 'barge']);
+/** Where a funnel ends, and how much smoke it makes. */
+const FUNNELS: Partial<Record<Model, readonly [number, number, number, number]>> = { ferry: [0, 9.35, 0.6, 1.1], tug: [0.16, 5.7, -1.8, 0.7] };
+/** Metres from which one sees the air move behind somebody who passes. */
+const DRAUGHT = 26;
 /** Pixels of screen height a level's largest error may cover. */
 const TOLERANCE = 0.6;
 /** How much further off is good enough for shadows and for the sea's mirror. */
@@ -205,6 +210,7 @@ export class Fleet {
     const fine = TOLERANCE * loose * pixel;
     const shaded = Math.max(...(G.sunColor.value as Color).toArray()) > 0 ? Infinity : SHADED;
     const time = G.time.value;
+    const dt = G.dt.value;
     const seen = { x: 0, y: 0, z: 0, r: 0, g: 0, b: 0 };
     this.sparks.begin(pixel);
     this.exhaust.begin();
@@ -228,6 +234,11 @@ export class Fleet {
       if (!kind || v.presence <= 0.002) return;
       this.ball.center.set(e[12]!, e[13]!, e[14]!);
       const away = Math.max(0.5, this.ball.center.distanceTo(eye) - kind.radius * 0.6);
+      const funnel = FUNNELS[v.model];
+      if (funnel) {
+        const [x, y, z] = place(v.matrix, [funnel[0], funnel[1], funnel[2]], 1);
+        traffic.funnels.push({ by: v, x, y, z, size: funnel[3], strength: v.presence });
+      }
       const lift = kind.throws.find(({ lamp }) => lamp.kind === 'lift');
       if (lift) this.wash.add(place(v.matrix, lift.lamp.at, 1), v.thrust * v.presence, away);
       this.ball.radius = kind.radius * 1.2;
@@ -236,6 +247,7 @@ export class Fleet {
       this.ball.radius = kind.radius * (away < 60 ? 3 : 1.5);
       if (!frustum.intersectsSphere(this.ball)) return;
       const way = [3, 7, 11].map((i) => data[o + i]! - data[o + Row.before * 4 + i]!) as [number, number, number];
+      if (away < DRAUGHT && dt > 0) traffic.movers.push({ x: e[12]!, y: e[13]!, z: e[14]!, vx: way[0] / dt, vz: way[2] / dt, wide: kind.info.size[0] / 2, tall: kind.info.size[1] });
       if (away > 12) for (const l of kind.info.lamps) if (seenFrom(v, l, [eye.x, eye.y, eye.z], time, seen)) this.sparks.add(seen, l.r, way);
       if (away * angle < SHIMMER) for (const l of kind.info.lamps) if (l.kind === 'lift' || l.kind === 'jet') this.exhaust.add(place(v.matrix, l.at, 1), place(v.matrix, l.dir, 0), l.r, v.thrust * v.presence, v.glow, way);
       const level = (most: number) => kind.levels.findLast((l) => l.off < most) ?? kind.levels[0]!;

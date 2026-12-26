@@ -1,30 +1,30 @@
 import { type InstancedBufferAttribute, type InstancedBufferGeometry, type Mesh, Scene, StorageTexture } from 'three/webgpu';
-import { vec3 } from 'three/tsl';
+import { float, mat4, vec3 } from 'three/tsl';
 import { expect, it } from 'vitest';
 import type { Engine } from '../src/engine';
 import { Bursts } from '../src/engine/weather/bursts';
+import { Plumes } from '../src/engine/weather/plumes';
 import { Roofs } from '../src/engine/weather/roofs';
-import { Vents } from '../src/engine/weather/vents';
 import type { WeatherFx } from '../src/engine/weather/weather';
 import { createGrid, packRoom, Town } from '../src/model';
 import { Site } from '../src/scene/site';
 
-const gi = { irradiance: () => vec3(0), inscatter: () => vec3(0), lamps: { air: () => vec3(0) } } as never;
+const gi = { irradiance: () => vec3(0), inscatter: () => vec3(0), sunVisibility: () => float(1), lamps: { air: () => vec3(0), cloud: () => (mat4 as (...n: number[]) => unknown)(...Array<number>(16).fill(0)) } } as never;
 const noise = new StorageTexture(4, 4);
 const attribute = (scene: Scene, mesh: string, name: string) => ((scene.getObjectByName(mesh) as Mesh).geometry as InstancedBufferGeometry).getAttribute(name) as InstancedBufferAttribute;
 
 it('leaves the steam of a vent alone when another one is built', () => {
-  const scene = new Scene();
-  const vents = new Vents(scene, gi, noise);
+  const plumes = new Plumes(new Scene(), gi);
+  const { scene } = plumes.soft;
   const town = Array.from({ length: 50 }, (_, i) => ({ kind: 'steam' as const, x: i * 3, y: 4, z: i % 7, size: 1, color: 0xffffff }));
   const seeds = () => {
-    const [place, look] = [attribute(scene, 'vents', 'place'), attribute(scene, 'vents', 'look')];
-    return town.map((v) => Array.from({ length: place.count }, (_, i) => i).filter((i) => look.getW(i) && place.getX(i) === v.x).map((i) => look.getW(i)));
+    const [place, look] = [attribute(scene, 'plumes', 'place'), attribute(scene, 'plumes', 'look')];
+    return town.map((v) => look.getW(Array.from({ length: place.count }, (_, i) => i).find((i) => look.getW(i) && place.getX(i) === v.x)!));
   };
-  vents.set(town);
+  plumes.set(town);
   const before = seeds();
-  expect(new Set(before.map(([first]) => first)).size).toBe(town.length);
-  vents.set([{ ...town[0]!, x: -5 }, ...town]);
+  expect(new Set(before).size).toBe(town.length);
+  plumes.set([{ ...town[0]!, x: -5 }, ...town]);
   expect(seeds()).toEqual(before);
 });
 

@@ -143,7 +143,7 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Hierarchical Instanced Meshes | no |  | The GPU tests every prop |
 | Impostors | yes | [propMaterial.ts](../src/engine/props/propMaterial.ts), [far.ts](../src/engine/actors/people/far.ts) | Far trees and walkers |
 | Octahedral Impostors | no | [trees.mjs](../tools/assets/props/trees.mjs) | 60 fixed views on one turning card |
-| Billboards | yes | [vents.ts](../src/engine/weather/vents.ts), [bursts.ts](../src/engine/weather/bursts.ts) |  |
+| Billboards | yes | [fires.ts](../src/engine/weather/fires.ts), [bursts.ts](../src/engine/weather/bursts.ts) |  |
 | Mesh Simplification | yes | [simplify.ts](../src/engine/scene-gpu/simplify.ts), [lods.mjs](../tools/assets/props/lods.mjs) | Rooms at run time, props beforehand |
 | Bevel / Chamfer Edges | yes | [meshWriter.ts](../src/engine/geometry/meshWriter.ts), [shapes.ts](../src/scene/architecture/parts/common/shapes.ts), [shapes.mjs](../tools/assets/props/shapes.mjs) |  |
 | Weighted Normals<br>Smoothing Groups | yes | [shapes.mjs](../tools/assets/props/shapes.mjs) | Weighted by area, split by crease angle |
@@ -274,13 +274,13 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 
 | Technique | Used | Where | Note |
 | --- | --- | --- | --- |
-| Particle Systems | yes | [bursts.ts](../src/engine/weather/bursts.ts), [vents.ts](../src/engine/weather/vents.ts), [rain.ts](../src/engine/weather/rain.ts) |  |
+| Particle Systems | yes | [bursts.ts](../src/engine/weather/bursts.ts), [fires.ts](../src/engine/weather/fires.ts), [rain.ts](../src/engine/weather/rain.ts) |  |
 | GPU Particles | yes | [bursts.ts](../src/engine/weather/bursts.ts) | Paths computed in the vertex shader |
 | Niagara-style VFX | no |  | Effects are written in code |
-| Flipbook Textures | partly | [far.ts](../src/engine/actors/people/far.ts) | Walk cycle of far people; smoke uses noise |
-| Soft Particles | yes | [vents.ts](../src/engine/weather/vents.ts), [sparks.ts](../src/engine/vehicles/sparks.ts) | Steam and sparks; bursts are not soft |
+| Flipbook Textures | partly | [far.ts](../src/engine/actors/people/far.ts) | Walk cycle of far people; steam is a flipbook of volumes |
+| Soft Particles | yes | [plume.wgsl.ts](../src/engine/weather/plume.wgsl.ts), [sparks.ts](../src/engine/vehicles/sparks.ts) | Steam, smoke and sparks; bursts are not soft |
 | Fluid Simulation | partly | [ripples.ts](../src/engine/water/ripples.ts) | Wave equation on the sea surface only |
-| Smoke / Fire Simulation | no |  | Noise on billboards |
+| Smoke / Fire Simulation | yes | [simulate.py](../tools/assets/steam/simulate.py), [plumes.ts](../src/engine/weather/plumes.ts) | Steam and smoke solved offline, marched with baked six-way light; bursts are billboards |
 | Destruction | partly | [site.ts](../src/scene/site.ts), [debris.ts](../src/engine/weather/debris.ts) | Rubble and dust; the mesh does not break |
 | Fracture<br>Rigid Body Physics<br>Soft Body | no |  | Debris follows a formula |
 | Vehicle Physics | no | [traffic.ts](../src/scene/life/traffic.ts) | Craft follow lanes and bank on springs |

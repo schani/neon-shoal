@@ -1,8 +1,9 @@
-import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, type PerspectiveCamera, RedFormat, RepeatWrapping, Storage3DTexture, Vector2, Vector3, Vector4 } from 'three/webgpu';
+import { ClampToEdgeWrapping, HalfFloatType, LinearFilter, type PerspectiveCamera, Storage3DTexture, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { exp, float, Fn, fract, If, int, ivec3, localId, log, Loop, luminance, mix, smoothstep, texture3D, textureStore, uvec3, vec2, vec3, vec4, workgroupId } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import { finite, type N, u } from '../nodes';
+import { clumps } from '../sky/noise';
 import { sided } from '../sky/radiance';
 import { SKY } from '../sky/skyState';
 import { airTint, baseDensity, phase } from './air';
@@ -10,7 +11,6 @@ import { airTint, baseDensity, phase } from './air';
 /** Cells across and up the view, for each finest picture level left out: as many pixels large at 1080p as at 1440p. */
 const GRIDS = [[160, 88], [120, 64]] as const;
 const D = 64;
-const NOISE = 32;
 /** Width of the view a metre from the eye, for a usual lens. */
 const VIEW_WIDTH = 1.28;
 /** How much brighter sun and moon shafts are than physics allows. */
@@ -51,8 +51,7 @@ export class Froxels {
     private readonly gi: RadianceVolume,
     hid: (centre: N, radius: N) => N,
   ) {
-    const noise = noiseTexture();
-    const cloudy = (p: N): N => texture3D(noise, p, 0).r;
+    const cloudy = (p: N): N => texture3D(clumps, p, 0).r;
     const inject = this.buildInject(cloudy, hid);
     const sum = this.buildSum();
     this.kernels = [inject, sum];
@@ -225,34 +224,5 @@ function volume(name: string): Storage3DTexture {
   t.minFilter = t.magFilter = LinearFilter;
   t.generateMipmaps = false;
   t.wrapS = t.wrapT = t.wrapR = ClampToEdgeWrapping;
-  return t;
-}
-
-/** Two octaves of tiling value noise. */
-function noiseTexture(): Data3DTexture {
-  const rnd = (x: number, y: number, z: number, n: number) => {
-    const h = Math.sin((x % n) * 127.1 + (y % n) * 311.7 + (z % n) * 74.7 + n) * 43758.5453;
-    return h - Math.floor(h);
-  };
-  const ease = (t: number) => t * t * (3 - 2 * t);
-  const octave = (x: number, y: number, z: number, n: number) => {
-    const [px, py, pz] = [(x / NOISE) * n, (y / NOISE) * n, (z / NOISE) * n];
-    const [ix, iy, iz] = [Math.floor(px), Math.floor(py), Math.floor(pz)];
-    const [fx, fy, fz] = [ease(px - ix), ease(py - iy), ease(pz - iz)];
-    let v = 0;
-    for (let c = 0; c < 8; c++) {
-      const [i, j, k] = [c & 1, (c >> 1) & 1, c >> 2];
-      v += rnd(ix + i, iy + j, iz + k, n) * (i ? fx : 1 - fx) * (j ? fy : 1 - fy) * (k ? fz : 1 - fz);
-    }
-    return v;
-  };
-  const data = new Uint8Array(NOISE ** 3);
-  for (let z = 0, i = 0; z < NOISE; z++) for (let y = 0; y < NOISE; y++) for (let x = 0; x < NOISE; x++) data[i++] = 255 * (octave(x, y, z, 4) * 0.65 + octave(x, y, z, 8) * 0.35);
-  const t = new Data3DTexture(data, NOISE, NOISE, NOISE);
-  t.format = RedFormat;
-  t.minFilter = t.magFilter = LinearFilter;
-  t.wrapS = t.wrapT = t.wrapR = RepeatWrapping;
-  t.unpackAlignment = 1;
-  t.needsUpdate = true;
   return t;
 }

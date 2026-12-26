@@ -8,7 +8,7 @@ import { G } from '../globals';
 import { partSeed, wakeAt } from '../materials/partAnim';
 import type { N } from '../nodes';
 import { gatherLamps, shineLamps } from './deferred.wgsl';
-import { airLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, seaStreaks, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
+import { airLamps, bounceLamps, cloudLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, seaStreaks, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
 import { LampShadows } from './lampShadows';
 import { boost, heirs, type Light, LIFT, luxAt, NIT, sound } from './light';
 import { type Box, LightGrid, type Point } from './lightGrid';
@@ -289,7 +289,16 @@ export class Lights {
 
   /** Shader: light a grain of air at `position` sends along `ray` back to the eye, averaged over `size` metres, from the strongest lamps there. */
   air(position: N, ray: N, size: N, lamps = 8): N {
-    return airLamps(position, ray, size, vec3(clock, this.most.min(lamps)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
+    return this.scattered(airLamps, position, ray, size, lamps);
+  }
+
+  /** Shader: the same by where the light comes from, see `cloudLamps`. */
+  cloud(position: N, ray: N, size: N, lamps = 8): N {
+    return this.scattered(cloudLamps, position, ray, size, lamps);
+  }
+
+  private scattered(sum: N, position: N, ray: N, size: N, lamps: number): N {
+    return sum(position, ray, size, vec3(clock, this.most.min(lamps)), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map));
   }
 
   /** Give the room to the lamps nearest to the eye. */

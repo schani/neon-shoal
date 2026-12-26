@@ -16,3 +16,5 @@ export async function download<T>(url: string, read: (r: Response) => Promise<T>
     }
   }
 }
+
+export const unzip = (r: Response): Promise<ArrayBuffer> => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();

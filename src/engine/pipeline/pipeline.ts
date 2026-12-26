@@ -13,6 +13,7 @@ import { FrameClock } from './frameClock';
 import { FEATURES, type Features, Governor, type Quality } from './quality';
 import { NO_OCCLUSION } from './screenLight';
 import { CityShadows } from './shadows';
+import type { SoftPass } from './softPass';
 
 export { GRADES } from './looks';
 export { type Quality } from './quality';
@@ -82,10 +83,11 @@ export class Pipeline {
     sun: DirectionalLight,
     private readonly gi: RadianceVolume,
     private level: Quality,
+    soft: SoftPass,
   ) {
     this.governor = new Governor(FEATURES[level]);
     this.exposure = new Exposure(NO_OCCLUSION, gi);
-    this.ctx = { renderer, scene, fog, gi, exposure: this.exposure, film: this.film, autofocus: this.autofocus.inverse };
+    this.ctx = { renderer, scene, fog, gi, exposure: this.exposure, film: this.film, soft, autofocus: this.autofocus.inverse };
     this.shadows = new CityShadows(renderer, scene, sun);
     this.frame = new Frame(this.ctx);
     this.autofocus.watch(this.frame.depthMap, this.frame.motionMap);

@@ -22,6 +22,7 @@ import type { Features } from './quality';
 import { ReflectionPass } from './reflections';
 import { lampMatter, lampPaint, NO_OCCLUSION, screenInputs, screenLightContext } from './screenLight';
 import { colorTarget, compileWithDepth, input, ScreenPass } from './screenPass';
+import type { SoftPass } from './softPass';
 import { TemporalPass } from './temporal';
 import { octEncode, V, ViewTracker, worldAt } from './view';
 import { Fn, float, If, ivec2, mrt, normalWorld, output, roughness, screenCoordinate, uv, vec4 } from './tsl';
@@ -33,6 +34,7 @@ export interface FrameContext {
   gi: RadianceVolume;
   exposure: Exposure;
   film: Film;
+  soft: SoftPass;
   /** 1 / distance the focus puller holds. */
   autofocus: N;
 }
@@ -67,7 +69,7 @@ BLENDED.setBlendMode('motion', new BlendMode(NormalBlending));
  * Every pass needed to turn the scene into one developed image at one output size:
  *
  * opaque (colour, normal + roughness, motion of movers (see motion.ts), paint and matter for the lamps, depth) → occlusion → reflections → lamps → air →
- * transparent → fleeting light → motion tiles → temporal upscale → depth of field → motion blur → glare → local exposure → metering → develop.
+ * soft things at half size → transparent → fleeting light → motion tiles → temporal upscale → depth of field → motion blur → glare → local exposure → metering → develop.
  *
  * Occlusion feeds the next frame's materials, and the resolved image its reflections, so the city is drawn once per frame.
  */
@@ -186,6 +188,7 @@ export class Frame {
     this.reflections.reach = f.reflectionSteps;
     this.dof.taps.value = f.bokehTaps;
     this.glare.flares = f.streaks;
+    this.ctx.soft.steps.value = f.steamSteps;
   }
 
   /** Forget history, so the next frames converge from scratch. */
@@ -230,6 +233,7 @@ export class Frame {
     this.occluded = true;
     this.airPass.render(renderer, this.fogged, camera);
     this.leaveBehind();
+    this.ctx.soft.render(renderer, camera, this.scene.width, this.scene.height);
     const still = this.temporal.still.value === 1;
     const drops = !still && G.rain.value > 0;
     restore = this.transparent(camera, still);
@@ -268,6 +272,7 @@ export class Frame {
       () => compileWithDepth(renderer, scene, camera, () => this.opaque()),
       () => compileWithDepth(renderer, scene, camera, () => this.transparent(camera, true)),
       () => compileWithDepth(renderer, scene, camera, () => this.drops(camera)),
+      () => this.ctx.soft.compile(renderer, camera),
       ...passes.map(([pass, to]) => () => pass.compile(renderer, to, camera)),
       ...steps.map((s) => () => renderer.compileComputeAsync(s.step)),
     ];

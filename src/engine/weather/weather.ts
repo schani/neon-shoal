@@ -3,11 +3,12 @@ import type { RadianceVolume } from '../gi/radianceVolume';
 import type { Sky } from '../sky/sky';
 import { type BurstKind, Bursts } from './bursts';
 import { Debris, type Loose } from './debris';
+import { Fires } from './fires';
 import { Lightning } from './lightning';
+import { Plumes } from './plumes';
 import { Rain, SHOWERS } from './rain';
 import type { Roofs } from './roofs';
 import { Splashes } from './splashes';
-import { Vents } from './vents';
 
 export interface Vent {
   kind: 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks';
@@ -24,7 +25,8 @@ export class WeatherFx {
   private readonly splashes: Splashes;
   private readonly bursts: Bursts;
   private readonly debris: Debris;
-  private readonly vents: Vents;
+  private readonly fires: Fires;
+  readonly plumes: Plumes;
   private readonly lightning: Lightning;
 
   constructor(
@@ -37,7 +39,8 @@ export class WeatherFx {
     this.splashes = new Splashes(scene, this.roofs);
     this.bursts = new Bursts(scene, gi, sky.noise, this.roofs);
     this.debris = new Debris(scene, gi, this.roofs);
-    this.vents = new Vents(scene, gi, sky.noise);
+    this.fires = new Fires(scene, sky.noise);
+    this.plumes = new Plumes(scene, gi);
     this.lightning = new Lightning(scene);
   }
 
@@ -53,6 +56,7 @@ export class WeatherFx {
     this.bursts.update();
     this.debris.update();
     this.lightning.update();
+    this.plumes.update(dt, camera);
   }
 
   /** Rain for exposure `n` of a still. */
@@ -72,6 +76,7 @@ export class WeatherFx {
 
   /** Continuous sources such as vents, chimneys and food stalls. Replaces the previous set. */
   setVents(vents: readonly Vent[]): void {
-    this.vents.set(vents);
+    this.fires.set(vents);
+    this.plumes.set(vents);
   }
 }

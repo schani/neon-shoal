@@ -1,6 +1,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { DROWNED, DUSK } from '../globals';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
+import type { N } from '../nodes';
 import { LIFT } from './light';
 
 /** World-space cells of the light lists. */
@@ -405,11 +406,12 @@ fn bounceLamps(P: vec3f, N: vec3f, clock: vec3f, ${BUFFERS}) -> vec3f {
   [lampsWgsl],
 );
 
-/** Light scattered towards the eye by a grain of air around P. `ray`: from the eye. `size`: metres the result is averaged over. */
-export const airLamps = wgslFn(
-  /* wgsl */ `
-fn airLamps(P: vec3f, ray: vec3f, size: f32, clock: vec3f, ${BUFFERS}, ${SHADOWS}) -> vec3f {
-  var sum = vec3f(0); var list = lampList(cells, P, clock.z); let n = lampTotal(list);
+/** Lamps that light the air around P. `ray`: from the eye. `size`: metres the result is averaged over. `add` puts `light` into `sum`. */
+const inAir = (name: string, type: string, add: string): N =>
+  wgslFn(
+    /* wgsl */ `
+fn ${name}(P: vec3f, ray: vec3f, size: f32, clock: vec3f, ${BUFFERS}, ${SHADOWS}) -> ${type} {
+  var sum = ${type}(); var list = lampList(cells, P, clock.z); let n = lampTotal(list);
   for (var i = 0u; i < n; i++) {
     ${head('a.w * a.w')}
     let e = (*lamps)[at + 5u]; var lit = -1.0;
@@ -421,12 +423,18 @@ fn airLamps(P: vec3f, ray: vec3f, size: f32, clock: vec3f, ${BUFFERS}, ${SHADOWS
     let cosine = dot(ray, v) / d; let lobe = 0.62 * (1.0 - 0.3364) / pow(1.3364 - 1.16 * cosine, 1.5) + 0.38;
     // Close to a panel the light stops growing.
     let panel = select(0.0, 1.27 * h.w * g.x, b.w > 1.5 && b.w < 2.5);
-    sum += b.rgb * (gain * power * lobe / (d2 + size * size + panel) / e.w);
+    let light = b.rgb * (gain * power * lobe / (d2 + size * size + panel) / e.w);
+    ${add}
   }
-  return sum / (4.0 * LAMP_PI);
+  return sum * (1.0 / (4.0 * LAMP_PI));
 }`,
-  [lampsWgsl],
-);
+    [lampsWgsl],
+  );
+
+/** Light that a grain of air scatters towards the eye. */
+export const airLamps = inAir('airLamps', 'vec3f', 'sum += light;');
+/** The same by where it comes from: columns 0 to 2 hold it times x, y and z of the way to the lamp, column 3 all of it. */
+export const cloudLamps = inAir('cloudLamps', 'mat4x4f', 'let l = v / d; sum += mat4x4f(vec4f(light * l.x, 0), vec4f(light * l.y, 0), vec4f(light * l.z, 0), vec4f(light, 0));');
 
 /** The veil's direction for a texel, in the lamp's frame turned into the world. */
 export const veilRay = wgslFn('fn veilRay(uv: vec2f, dir: vec3f, front: bool) -> vec3f { return lampBasis(dir) * lampOctaInv(uv, front); }', [lampsWgsl]);

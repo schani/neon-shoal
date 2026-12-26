@@ -8,6 +8,7 @@ import { lend } from '../../lend';
 import { gpuDevice } from '../../materials/bake';
 import { PictureQueue } from '../../textures/pictureQueue';
 import { TextureArray } from '../../textures/textureArray';
+import { traffic } from '../../weather/draught';
 import type { ContactShadows } from '../contact';
 import type { View } from '../view';
 import { type Avatar, type BodyData, type Clip, FITTED, GEAR, type Levels, loadPeople, type PeopleAssets, picture, type Range } from './assets';
@@ -47,6 +48,8 @@ const TALL = 1.75;
 const SPECK = 2.5;
 /** Walkers further from the camera than this are looked at in turns, half of them a frame: what they show, how finely and whether at all. Where they are is up to date. */
 const TURNS = 30;
+/** Metres within which steam makes way for them. */
+const DRAUGHT = 14;
 /** Whoever is looked at in every frame, and both halves of the others. */
 const SETS = 3;
 /** So many metres or radians in one frame are a jump, after which everybody is looked at. */
@@ -516,6 +519,7 @@ export class Crowd {
     if (!seen && !near) return -1;
     const tall = (TALL * this.zoom) / Math.max(d, 0.1);
     if (tall < SPECK) return -1;
+    if (d < DRAUGHT && speed > 0.3) traffic.movers.push({ x, y, z, vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed, wide: 0.28, tall: 1.75 });
     const { avatar, parts, unveiled, guise, tint } = this.outfits[person]!;
     if (seen && tall > SOLES) {
       this.shade(x, y, z, yaw);
