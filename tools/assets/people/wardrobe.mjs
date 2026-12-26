@@ -211,10 +211,10 @@ export function raincoat(body, layer, cut) {
       tris.push(made.get(key));
     });
   }
-  // Linings where one can look inside.
+  // Linings where one can look inside: up a sleeve as far as the elbow and beyond.
   const shown = (i) => {
     const [x, y] = three(out.pos, i);
-    return y > neck[1] - 0.03 || y < hem + 0.3 || Math.abs(x) > Math.abs(hand[0][0]) - 0.1;
+    return y > neck[1] - 0.03 || y < hem + 0.3 || Math.abs(x) > shoulder + 0.06;
   };
   const lining = new Map();
   out.lods = coarser(out, tris, [5000, 1200, 480, 200], 1.7).map((list) => {

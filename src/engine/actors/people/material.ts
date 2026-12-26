@@ -152,7 +152,9 @@ class Wearer {
       const lining: N = region.notEqual(uint(Region.coat)).and(this.rig.z.bitAnd(uint(SLEEVE)).notEqual(uint(0))).toVar();
       // Lapels have a back: on the trunk all of it goes towards the spine.
       const spine: N = vec3(p.x, n.y.max(0).mul(0.15), p.z.add(0.02)).add(vec3(0, 0, 1e-5)).normalize();
-      const inward: N = mix(n, spine, smoothstep(0.2, 0.14, p.x.abs())).mul(cloth.mul(0.013).add(0.012));
+      // Elbows most: bent, they would come through the sleeve.
+      const elbow: N = smoothstep(0.27, 0.35, p.x.abs()).mul(smoothstep(0.54, 0.46, p.x.abs()));
+      const inward: N = mix(n, spine, smoothstep(0.2, 0.14, p.x.abs())).mul(cloth.mul(0.013).add(elbow.mul(0.012)).add(0.012));
       p.addAssign(n.mul(this.channel(1).y).mul(cloth).mul(lining.select(float(-1), under.oneMinus())).sub(inward.mul(under)).toVar());
       // Bows and pockets stand off the hips.
       const hip: N = under.mul(smoothstep(0.95, 1.1, p.y).oneMinus()).mul(0.1).oneMinus();
