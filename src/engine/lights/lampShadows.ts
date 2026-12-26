@@ -171,7 +171,7 @@ export class LampShadows {
     for (let id = MAX_MOVING; id < lights.length; id++) {
       const l = lights[id];
       if (!l || l.shadow <= 0) continue;
-      const d = Math.hypot(l.x - x, l.y - y, l.z - z);
+      const d = Math.sqrt((l.x - x) ** 2 + (l.y - y) ** 2 + (l.z - z) ** 2);
       if (d * G.lens.value - l.range > REACH) continue;
       this.ball.center.set(l.x, l.y, l.z);
       this.ball.radius = l.range * 0.7;
@@ -231,8 +231,11 @@ export class LampShadows {
       const casts = new Set<Object3D>();
       if (Math.hypot(l.x - eye.x, l.y - eye.y, l.z - eye.z) * G.lens.value < LIVELY)
         for (const m of seen) {
-          const [x, y, z] = [m.x - l.x, m.y - l.y, m.z - l.z];
-          if (Math.hypot(x, y, z) < l.range + m.radius && x * l.dir[0] + y * l.dir[1] + z * l.dir[2] > -m.radius) casts.add(m.mesh);
+          const x = m.x - l.x;
+          const y = m.y - l.y;
+          const z = m.z - l.z;
+          const reach = l.range + m.radius;
+          if (x * x + y * y + z * z < reach * reach && x * l.dir[0] + y * l.dir[1] + z * l.dir[2] > -m.radius) casts.add(m.mesh);
         }
       if (casts.size) {
         s.due += s.score;

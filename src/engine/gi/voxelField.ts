@@ -213,17 +213,28 @@ export class VoxelField {
     const dx = tx + 0.5 - ox;
     const dy = ty + 0.5 - oy;
     const dz = tz + 0.5 - oz;
-    const [sx, sy, sz] = [Math.sign(dx), Math.sign(dy), Math.sign(dz)];
+    const sx = Math.sign(dx);
+    const sy = Math.sign(dy);
+    const sz = Math.sign(dz);
     // Share of the way at which the line crosses the next border on each axis, and between two borders.
-    const [ix, iy, iz] = [Math.abs(1 / dx), Math.abs(1 / dy), Math.abs(1 / dz)];
+    const ix = Math.abs(1 / dx);
+    const iy = Math.abs(1 / dy);
+    const iz = Math.abs(1 / dz);
     let ax = sx ? (sx > 0 ? x + 1 - ox : ox - x) * ix : 2;
     let ay = sy ? (sy > 0 ? y + 1 - oy : oy - y) * iy : 2;
     let az = sz ? (sz > 0 ? z + 1 - oz : oz - z) * iz : 2;
     let through = 1;
     for (let i = 0; i < 64; i++) {
-      if (ax < ay && ax < az) [x, ax] = [x + sx, ax + ix];
-      else if (ay < az) [y, ay] = [y + sy, ay + iy];
-      else [z, az] = [z + sz, az + iz];
+      if (ax < ay && ax < az) {
+        x += sx;
+        ax += ix;
+      } else if (ay < az) {
+        y += sy;
+        ay += iy;
+      } else {
+        z += sz;
+        az += iz;
+      }
       if ((x === tx && y === ty && z === tz) || x < 0 || y < 0 || z < 0 || x >= VOX_X || y >= VOX_Y || z >= VOX_Z) return true;
       through *= 1 - this.voxels[(x + VOX_X * (y + VOX_Y * z)) * 4 + 3]! / 255;
       if (through < 0.2) return false;

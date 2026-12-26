@@ -1,5 +1,6 @@
 import { DECK_Y, levelBase, levelTop, Rng, type Town } from '../../model';
 import { type Airspace, ROOMY } from './airspace';
+import { wrap } from './motion';
 
 /** Coarse map of the bay, for planning where things fly and sail. */
 const SIZE = 66;
@@ -14,29 +15,46 @@ const px = (k: number): number => ((k % SIZE) + 0.5) * STEP - HALF;
 const pz = (k: number): number => (Math.floor(k / SIZE) + 0.5) * STEP - HALF;
 const AROUND = [-1, 1, -SIZE, SIZE, -SIZE - 1, -SIZE + 1, SIZE - 1, SIZE + 1];
 
+/** Metres of the tightest curve of a lane. */
+const TIGHT = 15;
+
 /** A closed, evenly sampled path. */
 export class Route {
   readonly length: number;
   readonly count: number;
+  private readonly bends: Float32Array;
   constructor(
     /** xyz per sample, `gap` metres apart. */
     readonly points: Float32Array,
     readonly gap: number,
   ) {
-    this.count = points.length / 3;
-    this.length = this.count * gap;
+    const n = (this.count = points.length / 3);
+    this.length = n * gap;
+    const yaw = (i: number, j: number) => Math.atan2(points[(j % n) * 3]! - points[(i % n) * 3]!, points[(j % n) * 3 + 2]! - points[(i % n) * 3 + 2]!);
+    this.bends = Float32Array.from({ length: n }, (_, i) => Math.abs(wrap(yaw(i, i + 2) - yaw(i + n - 2, i))) / (2 * gap));
   }
 
-  /** Position at distance s, written to `out`. */
+  /** How much it curves around distance s, 1/m. */
+  bend(s: number): number {
+    return this.bends[Math.floor((s % this.length) / this.gap) % this.count]!;
+  }
+
+  /** Position at distance s, written to `out`, on an even curve: whoever follows it is never jerked. */
   sample(s: number, out: { x: number; y: number; z: number }): void {
     const t = (((s % this.length) + this.length) % this.length) / this.gap;
-    const i = Math.floor(t) % this.count;
-    const j = (i + 1) % this.count;
+    const n = this.count;
     const f = t - Math.floor(t);
     const p = this.points;
-    out.x = p[i * 3]! + (p[j * 3]! - p[i * 3]!) * f;
-    out.y = p[i * 3 + 1]! + (p[j * 3 + 1]! - p[i * 3 + 1]!) * f;
-    out.z = p[i * 3 + 2]! + (p[j * 3 + 2]! - p[i * 3 + 2]!) * f;
+    // Cubic B-spline.
+    const weights = [(1 - f) ** 3, 3 * f ** 3 - 6 * f ** 2 + 4, -3 * f ** 3 + 3 * f ** 2 + 3 * f + 1, f ** 3];
+    out.x = out.y = out.z = 0;
+    for (let e = 0; e < 4; e++) {
+      const i = ((Math.floor(t) + e - 1 + n) % n) * 3;
+      const w = weights[e]! / 6;
+      out.x += p[i]! * w;
+      out.y += p[i + 1]! * w;
+      out.z += p[i + 2]! * w;
+    }
   }
 
   /** Distance along the route closest to a point. */
@@ -56,9 +74,9 @@ export class Chart {
   /** Highest thing that a flyer in the middle of each texel has to mind. */
   private readonly high = new Float32Array(SIZE * SIZE);
   /** 1 where a hull would touch land or a low bridge. */
-  readonly land = new Uint8Array(SIZE * SIZE);
+  private readonly land = new Uint8Array(SIZE * SIZE);
   /** Steps to land, capped. */
-  readonly offshore = new Uint8Array(SIZE * SIZE);
+  private readonly offshore = new Uint8Array(SIZE * SIZE);
   /** Centre and radius of what has been built. */
   cx = 0;
   cz = 0;
@@ -151,22 +169,6 @@ export class Chart {
     return out;
   }
 
-  /** For hulls that need `room` texels of open water. */
-  seaCost(room: number): Float32Array {
-    const out = new Float32Array(SIZE * SIZE);
-    for (let k = 0; k < out.length; k++) {
-      const d = this.offshore[k]!;
-      out[k] = d <= room ? 0 : d <= room + 1 ? 2.5 : d < room + 6 ? 1 : 1.6;
-    }
-    return out;
-  }
-
-  /** Nobody else comes this close to a hull that lies there. */
-  bar(cost: Float32Array, hulls: readonly { x: number; z: number }[], metres: number): Float32Array {
-    for (let k = 0; k < cost.length; k++) if (hulls.some((p) => Math.hypot(px(k) - p.x, pz(k) - p.z) < metres)) cost[k] = 0;
-    return cost;
-  }
-
   /** Nearest passable texel to a point. */
   private snap(cost: Float32Array, x: number, z: number): number {
     const k = at(x, z);
@@ -190,7 +192,7 @@ export class Chart {
     if (stops.some((k) => k < 0)) return null;
     const cells: number[] = [];
     for (let i = 0; i < stops.length; i++) {
-      const leg = search(cost, stops[i]!, stops[(i + 1) % stops.length]!);
+      const leg = search(cost, SIZE, stops[i]!, stops[(i + 1) % stops.length]!);
       if (!leg) return null;
       cells.push(...leg.slice(0, -1));
       yield;
@@ -242,15 +244,31 @@ function resample(xs: Float32Array, zs: Float32Array, height: (x: number, z: num
     const z = fine[j * 2 + 1]! + (fine[k * 2 + 1]! - fine[j * 2 + 1]!) * f;
     pts.set([x, height(x, z, i / count), z], i * 3);
   }
+  widen(pts, total / count);
   return new Route(pts, total / count);
 }
 
-const dist = new Float32Array(SIZE * SIZE);
-const prev = new Int32Array(SIZE * SIZE);
+/** Round off corners of a closed way that are tighter than TIGHT. */
+function widen(pts: Float32Array, gap: number): void {
+  const n = pts.length / 3;
+  const at = (i: number, axis: number) => pts[((i + n) % n) * 3 + axis]!;
+  for (let pass = 0; pass < 80; pass++) {
+    const bent = Array.from({ length: n }, (_, i) => Math.hypot(at(i + 2, 0) - 2 * at(i, 0) + at(i - 2, 0), at(i + 2, 2) - 2 * at(i, 2) + at(i - 2, 2)) / (4 * gap * gap) > 1 / TIGHT);
+    if (!bent.includes(true)) return;
+    const next = pts.slice();
+    for (let i = 0; i < n; i++) {
+      if (![-2, -1, 0, 1, 2].some((e) => bent[(i + e + n) % n])) continue;
+      for (const axis of [0, 2]) next[i * 3 + axis] = (at(i - 1, axis) + 2 * at(i, axis) + at(i + 1, axis)) / 4;
+    }
+    pts.set(next);
+  }
+}
 
-/** A* over the chart. */
-function search(cost: Float32Array, start: number, goal: number): number[] | null {
-  dist.fill(Infinity);
+/** A* over a square chart, `size` cells a side; cells that cost nothing are barred. */
+export function search(cost: Float32Array, size: number, start: number, goal: number): number[] | null {
+  const dist = new Float32Array(cost.length).fill(Infinity);
+  const prev = new Int32Array(cost.length);
+  const around = [-1, 1, -size, size, -size - 1, -size + 1, size - 1, size + 1];
   dist[start] = 0;
   prev[start] = start;
   const heapK: number[] = [];
@@ -290,25 +308,25 @@ function search(cost: Float32Array, start: number, goal: number): number[] | nul
     }
     return top;
   };
-  const [gi, gj] = [goal % SIZE, Math.floor(goal / SIZE)];
+  const [gi, gj] = [goal % size, Math.floor(goal / size)];
   push(start, 0);
-  const done = new Uint8Array(SIZE * SIZE);
+  const done = new Uint8Array(cost.length);
   while (heapK.length) {
     const k = pop();
     if (k === goal) break;
     if (done[k]) continue;
     done[k] = 1;
-    const i = k % SIZE;
+    const i = k % size;
     for (let e = 0; e < 8; e++) {
-      const m = k + AROUND[e]!;
-      if (m < 0 || m >= SIZE * SIZE || Math.abs((m % SIZE) - i) > 1 || !cost[m] || done[m]) continue;
+      const m = k + around[e]!;
+      if (m < 0 || m >= cost.length || Math.abs((m % size) - i) > 1 || !cost[m] || done[m]) continue;
       // No squeezing diagonally between two obstacles.
-      if (e > 3 && (!cost[k + Math.sign(AROUND[e]!) * SIZE] || !cost[k + ((m % SIZE) - i)])) continue;
+      if (e > 3 && (!cost[k + Math.sign(around[e]!) * size] || !cost[k + ((m % size) - i)])) continue;
       const d = dist[k]! + cost[m]! * (e > 3 ? 1.414 : 1);
       if (d >= dist[m]!) continue;
       dist[m] = d;
       prev[m] = k;
-      push(m, d + Math.hypot((m % SIZE) - gi, Math.floor(m / SIZE) - gj) * 0.55);
+      push(m, d + Math.hypot((m % size) - gi, Math.floor(m / size) - gj) * 0.55);
     }
   }
   if (dist[goal] === Infinity) return null;
@@ -318,9 +336,8 @@ function search(cost: Float32Array, start: number, goal: number): number[] | nul
 }
 
 /** Waypoints scattered around a centre, in order of angle. */
-export function loop(rng: Rng, cx: number, cz: number, radius: number, stops: number, wobble: number, clockwise: boolean): [number, number][] {
+export function loop(rng: Rng, cx: number, cz: number, radius: number, stops: number, wobble: number, clockwise: boolean, limit = HALF - STEP * 3): [number, number][] {
   const a0 = rng.next() * Math.PI * 2;
-  const limit = HALF - STEP * 3;
   return Array.from({ length: stops }, (_, i) => {
     const a = a0 + ((clockwise ? 1 : -1) * (i + (rng.next() - 0.5) * 0.4) * Math.PI * 2) / stops;
     const r = radius * (1 + (rng.next() - 0.5) * 2 * wobble);

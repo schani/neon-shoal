@@ -14,7 +14,7 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
   const k = lookFor(c);
   // Corners between two walls or two sea edges are out of everyone's way.
   for (let i = 0; i < 4; i++) {
-    if (c.edges[i] === 'joined' || c.edges[(i + 3) % 4] === 'joined' || c.rnd(30 + i) > 0.55) continue;
+    if (c.edges[i] === 'joined' || c.edges[(i + 3) % 4] === 'joined' || c.rnd(30 + i) > 0.08 + 0.47 * c.lived) continue;
     const [gx, gz] = [c.cx - c.foot[i * 2]!, c.cz - c.foot[i * 2 + 1]!];
     const l = Math.hypot(gx, gz) || 1;
     if (l < 3) continue;
