@@ -22,8 +22,9 @@ export interface Grid {
 
 const SEED = 20771224;
 
-export function createGrid(rings = GRID_RINGS, seed = SEED): Grid {
-  const rng = new Rng(seed);
+export function createGrid(): Grid {
+  const rng = new Rng(SEED);
+  const rings = GRID_RINGS;
   const spacing = CELL * 2;
   const pts: number[] = [];
   const idOf = new Map<string, number>();

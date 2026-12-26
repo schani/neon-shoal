@@ -1,16 +1,15 @@
 import { BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, DynamicDrawUsage, FrontSide, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type Side, StorageBufferAttribute, type StorageTexture, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { attribute, cameraPosition, float, Fn, instanceIndex, mix, modelWorldMatrix, normalLocal, positionLocal, positionWorld, smoothstep, storage, texture, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, float, Fn, instanceIndex, mix, modelWorldMatrix, normalLocal, positionLocal, positionWorld, smoothstep, storage, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
-import type { N } from '../nodes';
+import { type N, u } from '../nodes';
 import { hash21, tile } from '../sky/noise';
 import { type Film, loadFilm, moment, tubeNormals } from './film';
 import { depthFade } from './hologram';
 import { Shafts } from './shafts';
 
 const F = Fn as N;
-const u = (v: unknown): N => (uniform as N)(v);
 /** Skins of light over one another: a glow within, the picture, a bright rim. */
 const SHELLS = 3;
 /** Between the first and the last of them, as a share of the height. */
@@ -20,6 +19,8 @@ const CUT = 1.6;
 /** Every so many seconds the projectors lose their place for a moment. */
 const FAULT = { every: 23, lasts: 0.45 };
 const SLABS = 30;
+/** Half of one over the pixels in which the outline fades. */
+const OUTLINE = 0.25;
 
 let film: Promise<Film> | null = null;
 
@@ -106,8 +107,10 @@ export class Figure {
     if (o.double) m.side = DoubleSide;
     if (o.solid) m.maskNode = o.solid;
     m.positionNode = o.position;
-    const there: N = depthFade(1.6).mul(this.presence).mul(smoothstep(-0.02, 0.09, o.tall)).toVar();
     const facing: N = o.normal.normalize().dot((cameraPosition as N).sub(positionWorld).normalize()).abs().clamp(0, 1).toVar();
+    // Gone within the last pixels before the outline, which has no other smoothing.
+    const inside: N = facing.div(facing.fwidth().max(1e-4)).mul(OUTLINE).max(smoothstep(0.3, 0.55, facing)).clamp(0, 1);
+    const there: N = depthFade(1.6).mul(this.presence).mul(smoothstep(-0.02, 0.09, o.tall)).mul(inside).toVar();
     const picture: N = F(() => {
       const p: N = positionWorld;
       const c: N = o.light(facing).toVar();

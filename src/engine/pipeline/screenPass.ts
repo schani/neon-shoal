@@ -1,22 +1,14 @@
-import { type Camera, HalfFloatType, LinearFilter, NearestFilter, NoBlending, NodeMaterial, type Object3D, QuadMesh, RenderTarget, type Scene, type Texture, type TextureDataType, type WebGPURenderer } from 'three/webgpu';
+import { type Camera, HalfFloatType, LinearFilter, NearestFilter, NoBlending, NodeMaterial, type Object3D, QuadMesh, RenderTarget, type Scene, type Texture, type WebGPURenderer } from 'three/webgpu';
 import type { N } from '../nodes';
 import { positionGeometry, texture, vec4 } from './tsl';
 
 const FULLSCREEN: N = vec4(positionGeometry.xy, 0, 1);
 
-export interface TargetOptions {
-  type?: TextureDataType;
-  /** WebGPU format that three.js has no constant for. */
-  format?: GPUTextureFormat;
-  nearest?: boolean;
-}
-
-/** Colour-only render target, linear HDR unless told otherwise. */
-export function colorTarget(name: string, { type = HalfFloatType, format, nearest = false }: TargetOptions = {}): RenderTarget {
+/** Colour-only render target, linear HDR. */
+export function colorTarget(name: string, { nearest = false }: { nearest?: boolean } = {}): RenderTarget {
   const filter = nearest ? NearestFilter : LinearFilter;
-  const t = new RenderTarget(1, 1, { depthBuffer: false, type, minFilter: filter, magFilter: filter, generateMipmaps: false });
+  const t = new RenderTarget(1, 1, { depthBuffer: false, type: HalfFloatType, minFilter: filter, magFilter: filter, generateMipmaps: false });
   t.texture.name = name;
-  if (format) t.texture.internalFormat = format as never;
   return t;
 }
 

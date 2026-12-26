@@ -163,8 +163,8 @@ export class Fleet {
     this.later.value = frames;
   }
 
-  /** Hand this frame's places to the GPU. `height` is that of the picture in pixels. */
-  update(camera: PerspectiveCamera, height: number): void {
+  /** Hand this frame's places to the GPU. `height` is that of the picture in pixels, `loose` how many times the tolerance levels get. */
+  update(camera: PerspectiveCamera, height: number, loose: number): void {
     const { data, frustum } = this;
     this.later.value = 0;
     camera.updateMatrixWorld();
@@ -172,11 +172,12 @@ export class Fleet {
     const eye = camera.position;
     // Metres of error per metre of distance that stay under the tolerance.
     const angle = Math.tan((camera.fov * Math.PI) / 360);
-    const fine = (TOLERANCE * 2 * angle) / Math.max(1, height);
+    const pixel = (2 * angle) / Math.max(1, height);
+    const fine = TOLERANCE * loose * pixel;
     const counts = new Map<Mesh, number>();
     const time = G.time.value;
     const seen = { x: 0, y: 0, z: 0, r: 0, g: 0, b: 0 };
-    this.sparks.begin(fine / TOLERANCE);
+    this.sparks.begin(pixel);
     this.exhaust.begin();
     this.wash.begin();
     this.vehicles.forEach((v, slot) => {

@@ -13,7 +13,7 @@ export type Kind = 'sash' | 'tall' | 'twin' | 'ribbon' | 'field' | 'vent' | 'hat
  * what was lying about. blocked: bricked up. hatch: steel leaves, goods go in and out. lid: a scuttle's deadlight. slats, tarp,
  * mesh: makeshift.
  */
-export type Fill = 'sash' | 'night' | 'louvre' | 'fan' | 'sheet' | 'blocked' | 'hatch' | 'scuttle' | 'lid' | 'door' | (typeof LATER)[number];
+type Fill = 'sash' | 'night' | 'louvre' | 'fan' | 'sheet' | 'blocked' | 'hatch' | 'scuttle' | 'lid' | 'door' | (typeof LATER)[number];
 /** What the plan knows nothing of, in the order it turns up from floor to floor. */
 export const LATER = ['slats', 'tarp', 'mesh'] as const;
 

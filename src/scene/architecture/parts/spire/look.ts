@@ -43,7 +43,7 @@ const TINTS: readonly (readonly [body: number, base: number, glass: number, meta
 ];
 
 /** What a building is faced with. cast: its family's concrete or stone. sheet: aluminium cassettes. ribbed: profiled sheet. tile: glazed ceramic. block: walls of glass blocks. */
-export type Skin = 'cast' | 'sheet' | 'ribbed' | 'tile' | 'block';
+type Skin = 'cast' | 'sheet' | 'ribbed' | 'tile' | 'block';
 const SKINS: Record<Scheme, Choices<Skin>> = {
   glass: [['cast', 0.4], ['sheet', 0.6]],
   crate: [['cast', 0.45], ['sheet', 0.35], ['tile', 0.2]],
@@ -85,7 +85,7 @@ export function lookFor(d: Design, cell: number, level: number): Look {
 }
 
 /** Which offices stand behind the glass, the same all round a floor. */
-export const officeSeed = (d: Design, i = 0): number => d.b.rnd(4090 + i);
+export const officeSeed = (d: Design): number => d.b.rnd(4090);
 
 export const body = (w: MeshWriter, k: Look): MeshWriter => w.surface(k.body, k.color, { wear: k.skin === 'cast' ? 0.5 : 0.12 });
 export const plane = (w: MeshWriter, k: Look): MeshWriter => w.surface(k.plane, k.planeColor, { wear: k.skin === 'cast' ? 0.6 : 0.15 });

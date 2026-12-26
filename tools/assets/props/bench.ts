@@ -1,7 +1,7 @@
 import { Euler, Mesh, PlaneGeometry, Quaternion, Vector3 } from 'three/webgpu';
 import { CATALOG, type Engine, Mat, mergeChunks, MeshWriter, type PropName, type PropRef } from '../../../src/engine';
 
-export interface BenchOptions {
+interface BenchOptions {
   /** Regular expression over names and categories. */
   pick?: string;
   cols?: number;

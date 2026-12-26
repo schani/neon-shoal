@@ -4,7 +4,7 @@ import { getBytes, getJson, type Levels, unpack } from './people/assets';
 
 export type Animal = 'dog' | 'cat' | 'gull' | 'pigeon';
 
-export interface BeastAssets {
+interface BeastAssets {
   /** Skeleton units that a stored position of 1 stands for. */
   scale: number;
   /** One geometry per level of detail. */

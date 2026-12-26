@@ -23,7 +23,7 @@ export class PlanarReflection {
   /** Radians per texel. */
   readonly texel: N = (uniform as N)(0.002);
   /** Resolution as a share of the canvas. */
-  scale = 0.36;
+  scale = 1;
   private readonly eye = new PerspectiveCamera();
   private state = {} as RendererUtils.RendererState;
   /**

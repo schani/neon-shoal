@@ -34,7 +34,7 @@ export class Trail {
 }
 
 /** What is on the ground: half the width needed, and how many people stay where they are about a place. */
-export interface Footing {
+interface Footing {
   gap: number;
   still(x: number, z: number): number;
 }

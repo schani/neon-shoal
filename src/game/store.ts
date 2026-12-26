@@ -43,7 +43,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 /** The slice of localStorage that is used, so tests can bring their own. */
-export type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
+type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
 
 /** Saves in the browser. Private windows and full disks may refuse: reads fall back, writes report false. */
 export class Store {
@@ -145,7 +145,8 @@ export class Store {
    * Give a city that is about to be replaced a slot of its own, unless one holds it already. A `rival` tab's city takes
    * the slot its last one had. Returns the slot's name, '' when nothing stands in the city, null when there is no room.
    */
-  putAside(city: CitySave, rival = false, now = Date.now()): string | null {
+  putAside(city: CitySave, rival = false): string | null {
+    const now = Date.now();
     const rooms = decodeTown(city.code, this.cellCount)?.reduce((n, r) => n + Number(r > 0), 0);
     if (!rooms) return '';
     const all = this.entries();

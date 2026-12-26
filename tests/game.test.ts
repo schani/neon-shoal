@@ -11,7 +11,7 @@ import { CAST, type Character } from '../src/game/residents';
 import { citySave, DEFAULT_SETTINGS, Store } from '../src/game/store';
 import { sight, vantage } from '../src/game/vantage';
 import { WishBook, type WishEvent } from '../src/game/wishes';
-import { blocked, computeFields, createGrid, DECK_Y, decodeTown, demoTown, encodeTown, FIELD_KINDS, type Fields, type Formation, FORMATION_KINDS, findFormations, LEVELS, levelTop, packRoom, type Ray, STYLES, Town } from '../src/model';
+import { blocked, computeFields, createGrid, DECK_Y, decodeTown, demoTown, encodeTown, FIELD_KINDS, type Fields, FORMATION_KINDS, findFormations, LEVELS, levelTop, packRoom, type Ray, STYLES, Town } from '../src/model';
 import { landingStage } from '../src/scene/architecture/parts/common/quay';
 import { WalkBody, type WalkInput } from '../src/scene/rig/walkBody';
 
@@ -199,7 +199,7 @@ describe('wishes', () => {
     const town = new Town(grid);
     const book = new WishBook(town, cast);
     book.load(null);
-    const look = (f: Formation[] = [], fields = noFields()) => book.observe(f, () => fields, []);
+    const look = () => book.observe([], noFields, []);
     look();
     run(book, 2);
     expect(book.wishes.map((w) => w.id)).toEqual(['a']);

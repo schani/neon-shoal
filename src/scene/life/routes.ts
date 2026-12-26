@@ -161,6 +161,12 @@ export class Chart {
     return out;
   }
 
+  /** Nobody else comes this close to a hull that lies there. */
+  bar(cost: Float32Array, hulls: readonly { x: number; z: number }[], metres: number): Float32Array {
+    for (let k = 0; k < cost.length; k++) if (hulls.some((p) => Math.hypot(px(k) - p.x, pz(k) - p.z) < metres)) cost[k] = 0;
+    return cost;
+  }
+
   /** Nearest passable texel to a point. */
   private snap(cost: Float32Array, x: number, z: number): number {
     const k = at(x, z);
@@ -179,7 +185,7 @@ export class Chart {
    * A closed route through waypoints, solved one leg per `next()` so planning can be spread over frames.
    * Returns null when the way is barred.
    */
-  *plan(cost: Float32Array, waypoints: readonly (readonly [number, number])[], height: (x: number, z: number, t: number) => number, gap = 2): Generator<void, Route | null> {
+  *plan(cost: Float32Array, waypoints: readonly (readonly [number, number])[], height: (x: number, z: number, t: number) => number): Generator<void, Route | null> {
     const stops = waypoints.map(([x, z]) => this.snap(cost, x, z));
     if (stops.some((k) => k < 0)) return null;
     const cells: number[] = [];
@@ -207,12 +213,12 @@ export class Chart {
       [xs, zs] = [nx, nz];
     }
     yield;
-    return resample(xs, zs, height, gap);
+    return resample(xs, zs, height);
   }
 }
 
 /** Uniform arc-length samples of the closed Catmull-Rom spline through the given points. */
-function resample(xs: Float32Array, zs: Float32Array, height: (x: number, z: number, t: number) => number, gap: number): Route {
+function resample(xs: Float32Array, zs: Float32Array, height: (x: number, z: number, t: number) => number): Route {
   const n = xs.length;
   const fine: number[] = [];
   const cr = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
@@ -224,7 +230,7 @@ function resample(xs: Float32Array, zs: Float32Array, height: (x: number, z: num
   const along = new Float32Array(m + 1);
   for (let i = 0; i < m; i++) along[i + 1] = along[i]! + Math.hypot(fine[((i + 1) % m) * 2]! - fine[i * 2]!, fine[((i + 1) % m) * 2 + 1]! - fine[i * 2 + 1]!);
   const total = along[m]!;
-  const count = Math.max(8, Math.round(total / gap));
+  const count = Math.max(8, Math.round(total / 2));
   const pts = new Float32Array(count * 3);
   let j = 0;
   for (let i = 0; i < count; i++) {

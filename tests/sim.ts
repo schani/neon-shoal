@@ -87,7 +87,7 @@ export class Sim {
     this.camera.updateMatrixWorld(true);
     const nothing = () => {};
     const engine = {
-      renderer: mute, scene: mute, gi: mute, fog: mute, lights: { set: nothing }, stats: {},
+      renderer: mute, scene: mute, gi: mute, fog: mute, lights: { set: nothing, floating: new Set() }, stats: {},
       camera: this.camera, fleet: this.fleet, farShore: { roofAt: () => 0 }, water: { heightAt: () => 0, splash: nothing, plough: nothing }, weather: { burst: nothing }, props: { set: nothing, footprints: () => [] }, geometry: this.geometry,
       await: nothing, invalidateShadows: nothing, spare: { run: (work: (ms: number) => void) => work(1e6) },
     } as unknown as Engine;
@@ -129,7 +129,7 @@ export class Sim {
       this.geometry.set(PIECES + i, writer.finish().chunks);
       return stage.spots;
     });
-    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'), outlooks: architecture.outlooks, places });
+    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'), outlooks: architecture.outlooks, places, flat: (cell, level) => architecture.flat(cell, level) });
   }
 
   run(seconds: number, each: () => void = () => {}, dt = 1 / 30): void {

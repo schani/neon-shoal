@@ -52,7 +52,7 @@ const v3 = (v: readonly number[]): string => `vec3f(${v.map((x) => x.toFixed(4))
 export const lampsWgsl = wgsl(/* wgsl */ `
 const LAMP_PI = 3.14159265;
 
-struct LampSurface { N: vec3f, V: vec3f, T: vec3f, B: vec3f, rough: f32, soft: f32, micro: f32, ltc: vec4f, lobe: vec2f, analytic: f32 }
+struct LampSurface { N: vec3f, V: vec3f, T: vec3f, B: vec3f, rough: f32, soft: f32, micro: f32, ltc: vec4f, lobe: vec2f }
 /** diffuse, through: irradiance / π, normalised to a lamp of radiance or intensity 1. spec: scale and bias of F0. */
 struct LampTerm { diffuse: f32, through: f32, spec: vec2f }
 
@@ -253,7 +253,7 @@ fn lampPoint(s: LampSurface, v: vec3f, d: f32, radius: f32) -> LampTerm {
   var o: LampTerm; let l = v / d; let nl = dot(s.N, l); let fall = 1.0 / max(d * d, radius * radius + 0.01);
   let wrap = clamp((nl + s.soft * 0.6) / (1.0 + s.soft * 0.6), 0.0, 1.0); let micro = lampMicro(s, nl);
   o.diffuse = fall * wrap * max(micro, s.soft) / LAMP_PI; o.through = fall * lampThrough(s, l, nl);
-  if (nl > 0.0 && s.analytic > 0.01) { let k = lampLobe(s, v, d, radius) * fall; o.spec = min(k, vec2f(1.0 / (LAMP_PI * max(radius * radius, 1e-4)))) * micro; }
+  if (nl > 0.0) { let k = lampLobe(s, v, d, radius) * fall; o.spec = min(k, vec2f(1.0 / (LAMP_PI * max(radius * radius, 1e-4)))) * micro; }
   return o;
 }
 
@@ -261,35 +261,31 @@ fn lampPoint(s: LampSurface, v: vec3f, d: f32, radius: f32) -> LampTerm {
 fn lampFar(s: LampSurface, l: vec3f, d: f32, nl: f32, area: f32, micro: f32) -> LampTerm {
   var o: LampTerm; let wrap = clamp((nl + s.soft * 0.6) / (1.0 + s.soft * 0.6), 0.0, 1.0); let fall = area / (d * d + area);
   o.diffuse = fall * wrap * max(micro, s.soft) / LAMP_PI; o.through = fall * lampThrough(s, l, nl);
-  if (nl > 0.0 && s.analytic > 0.01) { o.spec = min(lampLobe(s, l * d, d, sqrt(area) * 0.5) * fall, vec2f(1)) * micro; }
+  if (nl > 0.0) { o.spec = min(lampLobe(s, l * d, d, sqrt(area) * 0.5) * fall, vec2f(1)) * micro; }
   return o;
 }
 
 fn lampRect(s: LampSurface, v: vec3f, d: f32, dir: vec3f, along: vec3f, half: vec2f) -> LampTerm {
   let l = v / d; let nl = dot(s.N, l); let size = length(half); let area = 4.0 * half.x * half.y * max(-dot(l, dir), 0.0); let micro = max(lampMicro(s, max(nl, 0.0)), 0.3);
-  let near = d < size * 3.0; let glossy = s.analytic > 0.01 && s.rough < 0.5 && lampCatches(s, l, size / d);
+  let near = d < size * 3.0; let glossy = s.rough < 0.5 && lampCatches(s, l, size / d);
   if (!near && !glossy) { return lampFar(s, l, d, nl, area, micro); }
   var o: LampTerm; let ex = along * half.x; let ey = cross(dir, along) * half.y; let to = mat3x3f(s.T, s.B, s.N);
   let a = (v - ex - ey) * to; let b = (v + ex - ey) * to; let c = (v + ex + ey) * to; let e = (v - ex + ey) * to; let up = vec3f(0, 0, s.soft * 0.35 * d);
   o.diffuse = lampQuad(a + up, b + up, c + up, e + up) * max(micro, s.soft); o.through = area / (d * d + area) * lampThrough(s, l, nl);
-  if (s.analytic > 0.01) {
-    let m = mat3x3f(vec3f(s.ltc.x, 0, s.ltc.y), vec3f(0, 1, 0), vec3f(s.ltc.z, 0, s.ltc.w));
-    o.spec = s.lobe * lampQuad(m * a, m * b, m * c, m * e) * micro;
-  }
+  let m = mat3x3f(vec3f(s.ltc.x, 0, s.ltc.y), vec3f(0, 1, 0), vec3f(s.ltc.z, 0, s.ltc.w));
+  o.spec = s.lobe * lampQuad(m * a, m * b, m * c, m * e) * micro;
   return o;
 }
 
 fn lampTube(s: LampSurface, v: vec3f, d: f32, along: vec3f, half: f32, radius: f32) -> LampTerm {
   let l = v / d; let nl = dot(s.N, l); let k = dot(l, along); let area = 4.0 * half * radius * sqrt(max(1.0 - k * k, 0.0)); let micro = max(lampMicro(s, max(nl, 0.0)), 0.3);
-  let near = d < half * 3.0; let glossy = s.analytic > 0.01 && s.rough < 0.5 && lampCatches(s, l, half / d);
+  let near = d < half * 3.0; let glossy = s.rough < 0.5 && lampCatches(s, l, half / d);
   if (!near && !glossy) { return lampFar(s, l, d, nl, area, micro); }
   var o: LampTerm; let to = mat3x3f(s.T, s.B, s.N); let a = (v - along * half) * to; let b = (v + along * half) * to; let up = vec3f(0, 0, s.soft * 0.35 * d);
   o.diffuse = min(lampLine(a + up, b + up) * radius, 1.0) * max(micro, s.soft); o.through = area / (d * d + area) * lampThrough(s, l, nl);
-  if (s.analytic > 0.01) {
-    let t = s.ltc; let m = mat3x3f(vec3f(t.x, 0, t.y), vec3f(0, 1, 0), vec3f(t.z, 0, t.w)); let n = normalize(cross(a, b)); let k = t.x * t.w - t.y * t.z;
-    let w = 1.0 / max(length(vec3f((t.w * n.x - t.y * n.z) / k, n.y, (t.x * n.z - t.z * n.x) / k)), 1e-4);
-    o.spec = s.lobe * min(lampLine(m * a, m * b) * radius * w, 1.0) * micro;
-  }
+  let t = s.ltc; let m = mat3x3f(vec3f(t.x, 0, t.y), vec3f(0, 1, 0), vec3f(t.z, 0, t.w)); let n = normalize(cross(a, b)); let det = t.x * t.w - t.y * t.z;
+  let w = 1.0 / max(length(vec3f((t.w * n.x - t.y * n.z) / det, n.y, (t.x * n.z - t.z * n.x) / det)), 1e-4);
+  o.spec = s.lobe * min(lampLine(m * a, m * b) * radius * w, 1.0) * micro;
   return o;
 }
 `);
@@ -316,8 +312,8 @@ export const head = (reach: string): string => /* wgsl */ `
  */
 export const surfaceLamps = wgslFn(
   /* wgsl */ `
-fn surfaceLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, micro: f32, analytic: f32, ltc: vec4f, lobe: vec4f, clock: vec3f, ${BUFFERS}, ${SHADOWS}) -> mat3x3f {
-  var s: LampSurface; s.N = N; s.V = V; s.rough = rough; s.soft = soft; s.micro = micro; s.ltc = ltc; s.lobe = vec2f(lobe.x - lobe.y, lobe.y); s.analytic = analytic;
+fn surfaceLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, micro: f32, ltc: vec4f, lobe: vec4f, clock: vec3f, ${BUFFERS}, ${SHADOWS}) -> mat3x3f {
+  var s: LampSurface; s.N = N; s.V = V; s.rough = rough; s.soft = soft; s.micro = micro; s.ltc = ltc; s.lobe = vec2f(lobe.x - lobe.y, lobe.y);
   let flat = V - N * dot(V, N); let fl = length(flat); s.T = select(lampBasis(N)[0], flat / max(fl, 1e-5), fl > 1e-3); s.B = -cross(N, s.T);
   var diffuse = vec3f(0); var spec = vec3f(0); var through = vec3f(0); var total = 0.0;
   var list = lampList(cells, P, clock.z); let n = lampTotal(list);
@@ -339,7 +335,7 @@ fn surfaceLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, 
     let light = b.rgb * (gain * lampBeside(e.w, d));
     diffuse += light * t.diffuse; spec += b.rgb * (gain * lampTrue(e.w, rough)) * (f0 * t.spec.x + t.spec.y); through += light * t.through;
   }
-  return mat3x3f(diffuse, spec * analytic, through);
+  return mat3x3f(diffuse, spec, through);
 }`,
   [lampsWgsl],
 );

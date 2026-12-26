@@ -1,9 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, type Feature, lerp, stowed } from '../../plan';
-import { barsUp, canvasAwning, clearSpan, hood, laundry, mixColor, signSeed, wallSign } from '../common';
+import { barsUp, canvasAwning, clearSpan, hood, laundry, mixColor, pick, signSeed, wallSign } from '../common';
 import { type Block, PAINTS, signColor } from './building';
-import { boards, DUST, type Home, pick, shadedTube, SHEETS, STEEL, TARPS } from './homes';
+import { boards, DUST, type Home, shadedTube, SHEETS, STEEL, TARPS } from './homes';
 import type { Kind } from './rules';
 
 /*

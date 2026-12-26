@@ -1,6 +1,6 @@
 import { CustomBlending, type ExternalTexture, FrontSide, MeshBasicNodeMaterial, type NodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type StorageBufferAttribute } from 'three/webgpu';
 import {
-  attribute, bool, cameraPosition, cameraViewMatrix, cameraWorldMatrix, float, Fn, interleavedGradientNoise, normalLocal, positionPrevious, positionView, positionWorld, property, screenCoordinate,
+  attribute, bool, cameraPosition, cameraViewMatrix, float, Fn, interleavedGradientNoise, normalLocal, positionPrevious, positionView, positionWorld, property, screenCoordinate,
   storage, texture, unpackSnorm2x16, unpackUnorm2x16, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
@@ -8,7 +8,7 @@ import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { SurfaceLibrary } from '../materials/library';
 import { SurfaceMaterial, surfaceVars } from '../materials/lit';
-import type { N } from '../nodes';
+import { type N, toWorld } from '../nodes';
 import type { TextureArray } from '../textures/textureArray';
 import { FOLD } from './assets';
 import { Coat } from './coats';
@@ -20,7 +20,7 @@ export const Row = { now: 0, before: 3, paint: 6, paint2: 7, glow: 8, state: 9, 
 /** Metres by which wheels are drawn up into their fairings. */
 const STOW = 0.22;
 
-export interface VehicleInputs {
+interface VehicleInputs {
   gi: RadianceVolume;
   fog: Fog;
   surfaces: SurfaceLibrary;
@@ -97,7 +97,11 @@ class Craft {
 }
 
 const grain = (): N => (interleavedGradientNoise as N)((screenCoordinate as N).xy.add((G.frame as N).toFloat().mod(64).mul(5.588238)));
-const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
+/** A direction in view space, turned into that of the craft. */
+const inward = (rows: readonly N[], view: N): N => {
+  const v = toWorld(view);
+  return rows[0].mul(v.x).add(rows[1].mul(v.y)).add(rows[2].mul(v.z));
+};
 
 /** Everything of a vehicle but its windows. */
 export function bodyMaterial({ gi, surfaces, art, film, table, later }: VehicleInputs): NodeMaterial {
@@ -120,9 +124,8 @@ export function bodyMaterial({ gi, surfaces, art, film, table, later }: VehicleI
     const away: N = (cameraPosition as N).sub(positionWorld).toVar();
     const dist: N = away.length().toVar();
     const rows = [0, 1, 2].map((i) => craft.row(i).xyz.toVar());
-    const inward = (v: N): N => rows[0].mul(v.x).add(rows[1].mul(v.y)).add(rows[2].mul(v.z));
     const r: N = (vehicleSurface as N)(
-      positionWorld, away.div(dist.max(1e-4)), dist, craft.place, craft.facing.normalize(), inward(turn((positionView as N).dFdx())), inward(turn((positionView as N).dFdy())), craft.uv, craft.uv.dFdx(), craft.uv.dFdy(), craft.coat, craft.worn,
+      positionWorld, away.div(dist.max(1e-4)), dist, craft.place, craft.facing.normalize(), inward(rows, (positionView as N).dFdx()), inward(rows, (positionView as N).dFdy()), craft.uv, craft.uv.dFdx(), craft.uv.dFdy(), craft.coat, craft.worn,
       craft.row(Row.paint).xyz, craft.row(Row.paint2).xyz, craft.row(Row.glow).xyz, craft.row(Row.state), craft.row(Row.beat), craft.row(Row.lamps), craft.row(Row.low).xyz, craft.row(Row.high).xyz, craft.row(Row.body), ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, craft.row(Row.paint2).w, grain(), ...scans, texture(art.map as N), texture(film as N),
     ).toVar();
     const [a, b, c, d] = [0, 1, 2, 3].map((i) => r.element(i).toVar()) as [N, N, N, N];
@@ -155,8 +158,7 @@ export function glassMaterial({ gi, fog, surfaces, table, later }: VehicleInputs
     const dist: N = away.length().toVar();
     const view: N = away.div(dist.max(1e-4)).toVar();
     const rows = [0, 1, 2].map((i) => craft.row(i).xyz.toVar());
-    const inward = (v: N): N => rows[0].mul(v.x).add(rows[1].mul(v.y)).add(rows[2].mul(v.z));
-    const r: N = (vehicleGlass as N)(positionWorld, view, dist, craft.place, craft.facing.normalize(), inward(turn((positionView as N).dFdx())), inward(turn((positionView as N).dFdy())), craft.worn, craft.row(Row.state), craft.row(Row.lamps).z, craft.row(Row.lamps).w, ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, texture(noise), texture(first)).toVar();
+    const r: N = (vehicleGlass as N)(positionWorld, view, dist, craft.place, craft.facing.normalize(), inward(rows, (positionView as N).dFdx()), inward(rows, (positionView as N).dFdy()), craft.worn, craft.row(Row.state), craft.row(Row.lamps).z, craft.row(Row.lamps).w, ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, texture(noise), texture(first)).toVar();
     const [a, b, lights] = [0, 1, 2].map((i) => r.element(i).toVar()) as [N, N, N];
     const n: N = a.xyz;
     const nv: N = n.dot(view).clamp(0.02, 1).toVar();

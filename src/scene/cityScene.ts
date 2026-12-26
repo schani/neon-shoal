@@ -7,12 +7,10 @@ import {
   type Fields,
   findFormations,
   type Formation,
-  type Hit,
   homely,
   LEVELS,
   levelBase,
   levelTop,
-  pick,
   type Ray,
   type Town,
 } from '../model';
@@ -31,10 +29,10 @@ import { Shoreline } from './shoreline';
 import { Soundscape } from './soundscape';
 import { Voxelizer } from './voxelize';
 
-export type CameraMode = 'orbit' | 'walk' | 'free';
+type CameraMode = 'orbit' | 'walk' | 'free';
 
 /** Lens settings of the photo camera. */
-export interface LensSettings {
+interface LensSettings {
   /** f-number. */
   aperture: number;
   /** Metres. */
@@ -68,7 +66,7 @@ const PATIENCE = 12;
 const SEARCH = 0.3;
 
 /** Somewhere to sit or a way in. Yaw 0 looks along -z. */
-export interface Place {
+interface Place {
   x: number;
   y: number;
   z: number;
@@ -213,6 +211,7 @@ export class CityScene {
       street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'),
       outlooks: this.architecture.outlooks,
       places: this.formationView.anchors(),
+      flat: (cell, level) => this.architecture.flat(cell, level),
     });
   }
 
@@ -241,10 +240,6 @@ export class CityScene {
   /** Some of the town is not drawn, because the graphics chip cannot hold more. */
   get full(): boolean {
     return this.engine.geometry.full;
-  }
-
-  get mode(): CameraMode {
-    return this.cameraMode;
   }
 
   /** Hand the camera to another rig, in one continuous move of `seconds`. */
@@ -277,12 +272,6 @@ export class CityScene {
     const { x, y, z } = cam.position;
     const d = new Vector3(ndcX, ndcY, 0.5).unproject(cam).sub(cam.position).normalize();
     return { ox: x, oy: y, oz: z, dx: d.x, dy: d.y, dz: d.z };
-  }
-
-  /** Town under a point in normalised device coordinates (-1..1, y up). */
-  pick(ndcX: number, ndcY: number): Hit | null {
-    const r = this.ray(ndcX, ndcY);
-    return pick(this.town, r.ox, r.oy, r.oz, r.dx, r.dy, r.dz);
   }
 
   /** World point to normalised device coordinates, or null when behind the camera. */

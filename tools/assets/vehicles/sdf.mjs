@@ -33,7 +33,7 @@ export class Program {
 }
 
 let ids = 0;
-export class Solid {
+class Solid {
   id = ids++;
   constructor(emit) {
     this.emit = emit;
@@ -188,11 +188,9 @@ export const limb = (a, b, r, q = r) => {
     return e.let(`sqrt(${g.map((v) => `${v} * ${v}`).join(' + ')}) - ${num(r)} - ${num(q - r)} * ${t}`);
   });
 };
-/** Limbs through a list of points. */
-export const path = (points, r) => join(points.slice(1).map((p, i) => limb(points[i], p, r)), 0);
 
 /** Corners of a polygon replaced by arcs; a corner may carry its own radius as third number. */
-export const soften = (pts, r = 0, steps = 4) => {
+const soften = (pts, r = 0, steps = 4) => {
   const out = [];
   pts.forEach((p, i) => {
     const a = pts[(i + pts.length - 1) % pts.length];
@@ -264,13 +262,3 @@ export const curve = (pts, soft = 0) => {
 };
 /** Any scalar field that is negative inside, as an expression of named coordinates; `k` scales it to at most unit slope. */
 export const field = (f, k = 1) => new Solid((e, x, y, z) => e.let(`(${f(x, y, z)}) * ${num(k)}`));
-
-/** Gradient, normalised, written to `out`. */
-export function normal(s, x, y, z, e, out) {
-  const [a, b, c, d] = [s.f(x + e, y - e, z - e), s.f(x - e, y - e, z + e), s.f(x - e, y + e, z - e), s.f(x + e, y + e, z + e)];
-  const [nx, ny, nz] = [a - b - c + d, -a - b + c + d, -a + b - c + d];
-  const l = hypot(nx, ny, nz) || 1;
-  out[0] = nx / l;
-  out[1] = ny / l;
-  out[2] = nz / l;
-}

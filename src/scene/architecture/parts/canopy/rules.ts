@@ -107,17 +107,17 @@ const TOP: Z[] = [
 /** Rooms along a wall, each window where its room wanted it. */
 const PLAIN: ZoneRule<Fill> = { bay: [1.4, 2.4], uneven: 0.7, pier: [0.3, 0.9], order: 'columns', odd: 0.24, align: [0.1, 0.9], fill: [['window', 4], ['pair', 2.4], ['bath', 1], ['french', 2.2], ['wide', 1.6], [null, 0.6]] };
 
-const family = (middle: readonly Z[], features: readonly FeatureRule<Fill>[], more: { top?: readonly Z[]; altered?: number; corner?: Range } = {}): R => ({
+const family = (middle: readonly Z[], features: readonly FeatureRule<Fill>[], more: { altered?: number; corner?: Range } = {}): R => ({
   openings: OPENINGS,
   door: 'door',
-  zones: { base: BASE, middle, top: more.top ?? TOP, side: SIDE, rear: REAR },
+  zones: { base: BASE, middle, top: TOP, side: SIDE, rear: REAR },
   events: EVENTS,
   features: [...features, F.shaft, F.riser, F.mural, F.number, F.escape, F.scaffold],
   altered: more.altered ?? 0.5,
   corner: more.corner ?? [0.05, 0.6],
 });
 
-export const RULES: Readonly<Record<Kind, R>> = {
+const RULES: Readonly<Record<Kind, R>> = {
   gallery: family(
     [
       [{ bay: [1.3, 2.1], uneven: 0.6, pier: [0.25, 0.7], order: 'columns', odd: 0.14, align: [0.15, 0.85], fill: [['window', 5], ['entry', 3.6], ['bath', 1.2]] }, 5],

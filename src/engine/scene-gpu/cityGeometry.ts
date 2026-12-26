@@ -377,8 +377,8 @@ export class CityGeometry {
     u[30] = kind.oneSided;
     u[31] = this.clusterHeap.high;
     // The main view is scaled up over time, and its scale changes with the load: levels must not.
-    f[32] = view.kind === 'main' ? kind.tolerance * view.scale : kind.tolerance;
-    f[33] = kind.least;
+    f[32] = kind.tolerance * view.loose * (view.kind === 'main' ? view.scale : 1);
+    f[33] = kind.least * view.loose;
     this.depths.lens.toArray(f, 36);
     this.depths.was.toArray(f, 40);
     device.queue.writeBuffer(this.view, 0, this.viewData);
