@@ -110,7 +110,8 @@ export async function bakeBody(dir, name) {
   const uv = Float32Array.from(V.uv);
   const count = V.part.length;
 
-  const region = classify({ name, pos, uv, V, tris, tex, count, veiled: AVATARS.find(([n]) => n === name)[3] === 'veiled' });
+  const veiled = AVATARS.find(([n]) => n === name)[3] === 'veiled';
+  const region = classify({ name, pos, uv, V, tris, tex, count, veiled });
   const bvh = new Bvh(pos, tris[0]);
   // Slow to find, so kept beside the original.
   const kept = join(dir, 'openness.f32');
@@ -137,6 +138,8 @@ export async function bakeBody(dir, name) {
     const own = Array.from(region.of, (r, i) => i).filter((i) => region.of[i] === Region.eye && pos[i * 3] * side > 0);
     return [0, 1, 2].map((k) => own.reduce((s, i) => s + pos[i * 3 + k], 0) / own.length);
   });
+  // Lashes of a doll go, the fringe of the scarf stays.
+  if (veiled) tris[1] = tris[1].filter((_, i, all) => ![0, 1, 2].every((k) => eyes.some((e) => Math.hypot(...e.map((c, a) => c - pos[all[i - (i % 3) + k] * 3 + a])) < 0.04)));
   const lods = LEVELS.map(([solid, hair, weights], l) => {
     const cards = simplify(tris[1], hair, pos, nrm, uv);
     if (!weights) return [Uint32Array.from(tris[0]), cards];
