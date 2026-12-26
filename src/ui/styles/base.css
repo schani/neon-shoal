@@ -21,7 +21,7 @@
   --ink-deep: #080a0c;
   --hairline: rgb(243 236 220 / 0.13);
   --text: #f3ecdc;
-  --dim: #b3ae9f;
+  --dim: #cbc6b7;
   --steel: linear-gradient(172deg, #6f726f, #3b4044 34%, #22272b 78%, #33383c);
   /* Smoked glass: takes its tint from whatever is behind it. */
   --glass: rgb(16 20 24 / 0.5);
@@ -29,7 +29,7 @@
   --rim: rgb(243 236 220 / 0.16);
   --paper: #171b1e;
   --print: #ece6d6;
-  --print-dim: #a39e90;
+  --print-dim: #c8c2b2;
   --coral: #e4532f;
   --led: #ffb454;
   --yes: #8fd06a;
@@ -217,18 +217,49 @@
   inset-inline: calc(50% - 0.17rem);
 }
 
-/* Nobody points at anything: the tools step back. Part by part, as a plate that is faded whole has no picture behind it to blur. */
-.fades > *,
+/* Nobody points at anything: the tools step back and only their names and icons stay legible. Part by part, as a plate that is faded whole has no picture behind it to blur. */
+.fades :is(.icon, .stop-name, .leg, .swatch, .rule),
 .fades::before,
 .fades::after {
-  transition: opacity 500ms var(--ease);
+  transition:
+    opacity 500ms var(--ease),
+    color 140ms;
 }
 
 [data-rest] .fades:not(:hover, :has(:focus-visible, [aria-expanded='true'])) {
-  &::before,
   &::after,
-  & > * {
+  .thumb,
+  .leg,
+  .swatch,
+  .rule {
     opacity: 0.25;
+  }
+
+  &::before {
+    opacity: 0.72;
+  }
+
+  .icon,
+  .stop-name {
+    color: var(--text);
+  }
+
+  .icon {
+    opacity: 0.8;
+    filter: drop-shadow(0 0 0.125rem rgb(8 10 12 / 0.8));
+  }
+
+  .stop-name {
+    opacity: 0.66;
+    text-shadow: 0 0 0.25rem rgb(8 10 12 / 0.8);
+  }
+
+  .key[aria-checked='true'] {
+    background-color: rgb(243 236 220 / 0.16);
+  }
+
+  .key:disabled .icon {
+    color: #9ba0a1;
   }
 }
 
@@ -280,7 +311,7 @@
 
 .key:disabled {
   cursor: default;
-  color: #5d6264;
+  color: #858a8c;
 }
 
 .key:is([aria-checked='true'], [aria-pressed='true'], [aria-expanded='true']) {

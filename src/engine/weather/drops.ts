@@ -1,9 +1,12 @@
 import { CustomBlending, DoubleSide, Mesh, NodeMaterial, OneFactor, PlaneGeometry } from 'three/webgpu';
-import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, instanceIndex, max, mix, screenSize, smoothstep, uniform, uv, varying, vec2, vec3, vec4, vertexIndex } from 'three/tsl';
+import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, instanceIndex, luminance, max, mix, screenSize, smoothstep, uniform, uv, varying, vec2, vec3, vec4, vertexIndex } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import { LAYER_FLEETING } from '../layers';
 import type { N } from '../nodes';
+import { behind } from '../pipeline/behind';
+import { tap } from '../pipeline/screenPass';
+import { clipToUv } from '../pipeline/view';
 import { hash33 } from '../sky/noise';
 
 const F = Fn as N;
@@ -26,17 +29,16 @@ export function lightMaterial(name: string): NodeMaterial {
 /** Strength below which there is no rain worth drawing. */
 export const FAINT = 0.0166;
 
-/** How brightly drops show that land or run off something, by the strength of the rain. At night they stand out against the ground. */
-export const soaked = (): number => Math.min(1, (G.rain.value as number) * 12) * (1 + 2 * (G.night.value as number));
+/** How much of it shows that lands or runs off something, by the strength of the rain. */
+export const soaked = (): number => Math.min(1, (G.rain.value as number) * 12);
 
 export const HIDDEN: N = vec4(0, 0, -2, 1);
 /** The corner both triangles of a quad begin with. What it finds out goes for the whole quad, so a drop looks up its light once. */
 const FIRST = 1;
 export const first: N = vertexIndex.equal(FIRST);
 export const perDrop = (from: N = vec3(0)): N => (varying as N)(from).setInterpolation('flat');
-/** Metres within which lamps light drops one by one, and how many of them do. */
-export const LAMPS = 18;
-const FEW = 5;
+/** Metres beyond which nobody sees a single splash. */
+export const SIGHT = 18;
 /** Seconds the shutter stays open. */
 export const SHUTTER = 1 / 50;
 export const seedOf = (salt: number): N => hash33(vec3(float(instanceIndex.mod(4096)), float(instanceIndex.div(4096)).add(salt), salt * 1.7));
@@ -88,19 +90,20 @@ export const inPicture = (p: N): N => {
 /** Brightness across a ribbon. */
 export const tent = (): N => uv().x.sub(0.5).abs().mul(-2).add(1);
 
-/** Light a drop catches: at night little but the lamps near it, by day the sky and the sun behind it. `lamps`: street lamps and signs one by one. */
-export function caught(gi: RadianceVolume, p: N, lamps = true): N {
-  const toEye: N = cameraPosition.sub(p).normalize();
-  const back: N = toEye.dot(G.sunDir).negate().max(0).pow(6).mul(0.5).add(0.05);
-  const glow: N = vec3(0).toVar();
-  if (lamps) {
-    const gap: N = cameraPosition.distance(p);
-    If(gap.lessThan(LAMPS), () => {
-      glow.assign(gi.lamps.air(p, toEye.negate(), float(0.4), FEW).mul(smoothstep(LAMPS, LAMPS * 0.6, gap)).mul(9));
-    });
-  }
-  return gi.inscatter(p).mul(lamps ? 0.2 : 5).add(glow).add(G.skyHorizon.mul(G.night.mul(-0.29).add(0.3))).add(G.sunColor.mul(back).mul(0.3)).add(vec3(0.6, 0.7, 1).mul(G.flash).mul(0.6));
+/** Light a falling drop catches: at night only that of the strongest `lamps` near it, by day also the sky and the sun behind it. */
+export function caught(gi: RadianceVolume, p: N, lamps: number): N {
+  const ray: N = p.sub(cameraPosition).normalize().toVar();
+  const back: N = ray.dot(G.sunDir).max(0).pow(6).mul(0.5).add(0.05);
+  return gi.lamps.air(p, ray, float(0.4), lamps).mul(5.5).add(G.skyHorizon.mul(G.night.oneMinus().mul(0.3))).add(G.sunColor.mul(back).mul(0.3)).add(vec3(0.6, 0.7, 1).mul(G.flash).mul(0.3));
 }
+
+/** How much brighter than what is behind it water gets that splashes or drips. */
+const GLEAM = 2.4;
+/** Light of splashes and drips at a point: that of the picture there, so they never shine by themselves, and greyer. */
+export const gleam = (p: N): N => {
+  const c: N = tap(behind.picture, clipToUv(cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1))))).rgb.min(8).toVar();
+  return mix(vec3(luminance(c)), c, 0.5).mul(GLEAM);
+};
 
 /** Half the width and the height of what a drop throws up, in metres, and the seconds it lasts. */
 const SPREAD = 0.075;
@@ -170,7 +173,7 @@ export const crownShape = ({ info, seed }: Crown): N => {
   const slope: N = vec2(flat.x, flat.y.div(tilt)).div(d).length();
   const fade: N = t.div(LASTS).oneMinus().max(0).toVar();
   sum.addAssign(line(d.sub(t.mul(0.32).add(0.004)).div(slope), 0.0016).mul(fade.mul(fade)).mul(seed.x.mul(0.5)));
-  return sum.mul(smoothstep(LASTS, LASTS * 0.75, t));
+  return sum.mul(smoothstep(LASTS, LASTS * 0.75, t)).mul(4).min(1);
 };
 
 /** What a quad adds to the picture, given the share of the pixel that is water. */

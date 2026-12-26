@@ -155,6 +155,7 @@ export class TemporalPass {
       const front: N = float(1).toVar();
       const frontAt: N = nearest.clamp(vec2(0), last).toVar();
       const reactive: N = float(0).toVar();
+      const around: { s: N; offset: N; r2: N }[] = [];
 
       for (let y = -1; y <= 1; y++) {
         for (let x = -1; x <= 1; x++) {
@@ -169,9 +170,10 @@ export class TemporalPass {
           const s: N = vec4(c, linearDepth(d).reciprocal()).toVar();
           const offset: N = p.sub(nearest.add(vec2(x, y)).add(0.5).sub(V.jitter)).toVar();
           const r2: N = offset.dot(offset).toVar();
-          const w: N = exp(r2.mul(ratio).mul(ratio).mul(-2.3)).toVar();
           const fall: N = offset.mul(offset).div(2.25).oneMinus().max(0).toVar();
           const area: N = fall.x.mul(fall.y).pow(2).toVar();
+          const w: N = exp(r2.mul(ratio).mul(ratio).mul(-2.3)).toVar();
+          around.push({ s, offset, r2 });
           sharp.addAssign(s.mul(w));
           cover.addAssign(vec2(w, area));
           m1.addAssign(c.mul(area));
@@ -226,14 +228,35 @@ export class TemporalPass {
       const excess: N = max(unit.x, unit.y, unit.z).toVar();
       const clipped: N = mix(mean.add(delta.div(excess.max(1))), before, this.still).toVar();
 
-      const confident: N = sharp.div(cover.x.max(1e-4)).clamp(lo, hi).toVar();
       // Limbs in full swing turn and overlap faster than their past can follow.
       const swift: N = moves.mul(smoothstep(8, 40, speed)).toVar();
       const least: N = max(this.blend, speed.mul(0.006).min(0.12), reactive.mul(0.12), trodden.mul(0.12), swift.mul(0.5));
-      const torn: N = excess.sub(1).clamp(0, 0.95);
+      const torn: N = excess.sub(1).mul(0.5).clamp(0, 0.8);
       const had: N = tap(this.samples, past).r.mul(COUNTED).mul(lost.oneMinus()).mul(torn.oneMinus()).min(least.reciprocal().sub(1)).toVar();
-      // With little of a past to lean on, the neighbours smooth the edges.
-      const now: N = vec4(mix(confident.xyz, mean, max(had.add(1).reciprocal().pow(2), swift).mul(this.still.oneMinus())), confident.w).toVar();
+      sharp.divAssign(cover.x.max(1e-4));
+      // With little of a past to lean on, neighbours along an edge or a line stand in for it.
+      If(had.lessThan(6).and(this.still.lessThan(0.5)), () => {
+        const run: N = vec3(0).toVar();
+        for (const i of [0, 1, 3, 4]) {
+          const [a, b, c, d] = [i, i + 1, i + 3, i + 4].map((k) => around[k]!.s.x) as [N, N, N, N];
+          const g: N = vec2(b.add(d).sub(a).sub(c), c.add(d).sub(a).sub(b)).toVar();
+          run.addAssign(vec3(g.x.mul(g.x).sub(g.y.mul(g.y)), g.x.mul(g.y).mul(2), g.dot(g)));
+        }
+        const clear: N = run.xy.length().toVar();
+        const turn: N = run.xy.div(clear.max(1e-9)).toVar();
+        const edge: N = smoothstep(0.4, 0.8, clear.div(run.z.add(1e-4))).toVar();
+        const sum: N = vec4(0).toVar();
+        const total: N = float(0).toVar();
+        for (const { s, offset, r2 } of around) {
+          const across: N = r2.add(vec2(offset.x.mul(offset.x).sub(offset.y.mul(offset.y)), offset.x.mul(offset.y).mul(2)).dot(turn)).mul(0.5).toVar();
+          const w: N = exp(mix(r2, across, edge.mul(0.8)).mul(ratio).mul(ratio).mul(-2.3)).toVar();
+          sum.addAssign(s.mul(w));
+          total.addAssign(w);
+        }
+        sharp.assign(sum.div(total.max(1e-4)));
+      });
+      const confident: N = sharp.clamp(lo, hi).toVar();
+      const now: N = vec4(mix(confident.xyz, mean, max(had.add(1).reciprocal(), swift).mul(this.still.oneMinus())), confident.w).toVar();
       samples.assign(had.add(cover.x).div(COUNTED));
       const weight: N = mix(cover.x.div(cover.x.add(had).max(1e-4)), max(this.blend, lost), this.still).clamp(0, 1).toVar();
       const rgb: N = expand(fromYCoCg(mix(clipped, now.xyz, weight)).max(0), k).div(gain);

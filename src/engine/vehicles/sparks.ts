@@ -41,7 +41,8 @@ export class Sparks {
     const least: N = away.mul(this.pixel).mul(DOT);
     const wide: N = away.mul(GLOW).max(least.mul(1.6));
     // The dot is half a radius nearer than the lens it stands for, clear of the housing.
-    m.vertexNode = Fn(() => (cameraProjectionMatrix as N).mul(eye.add(vec4((positionLocal as N).xy.mul(wide), place.w.min(0.3).add(0.15), 0))))();
+    const nearer: N = place.w.min(0.3).add(0.15).div(eye.xyz.length()).oneMinus();
+    m.vertexNode = Fn(() => (cameraProjectionMatrix as N).mul(vec4(eye.xyz.mul(nearer).add(vec3((positionLocal as N).xy.mul(wide), 0)), 1)))();
     const near: N = place.w.div(least).smoothstep(1.6, 0.8);
     const lit: N = tone.xyz.mul(NIT / (Math.PI / 4));
     const light: N = varying(lit.div(least.mul(least)).min(vec3(45)).mul(near));

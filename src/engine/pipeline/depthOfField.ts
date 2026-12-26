@@ -3,7 +3,7 @@ import type { N } from '../nodes';
 import { Computed } from './computed';
 import { input, tap } from './screenPass';
 import { V } from './view';
-import { cos, float, floor, fract, If, int, Loop, max, min, mix, sin, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
+import { cos, float, floor, fract, If, int, ivec2, Loop, max, min, mix, sin, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
 
 /** Large-format sensor, 24 mm tall. The vertical field of view fixes the focal length. */
 const SENSOR_HEIGHT = 0.024;
@@ -14,7 +14,13 @@ export const OVAL = [0.8, 1.25] as const;
 /** How far the barrel cuts into the pupil at the corners of the frame. */
 const CAT_EYE = 0.42;
 
+/** The focus puller closes the iris for subjects nearer than this, so the far street stays readable: metres. */
+const FULLY_OPEN = 5;
+
 const GOLDEN = 2.39996323;
+
+/** What a half-resolution pixel counts for in the blurred image, by its blur radius and the foreground over it: what is in focus must not glow into it. */
+const softness = (radius: N, cover: N): N => max(radius.sub(0.1).div(0.8).clamp(0, 1), cover.mul(6).min(1), 1e-3);
 
 /**
  * Depth of field from a thin lens on a large-format sensor. The gather runs at half resolution and keeps what is in front
@@ -94,8 +100,10 @@ export class DepthOfFieldPass {
 
   /** Signed blur radius in half-resolution pixels from inverse depth; positive behind the focal plane. */
   private radius(inverseDepth: N): N {
-    const focus: N = this.chosen.lessThan(0).select(this.autofocus, this.chosen);
-    return focus.sub(inverseDepth).mul(this.gain).clamp(this.limit.negate(), this.limit);
+    const follow: N = this.chosen.lessThan(0);
+    const focus: N = follow.select(this.autofocus, this.chosen);
+    const iris: N = follow.select(float(1 / FULLY_OPEN).div(focus.max(1e-3)).min(1), 1);
+    return focus.sub(inverseDepth).mul(this.gain).mul(iris).clamp(this.limit.negate(), this.limit);
   }
 
   private prefilter(here: N): N {
@@ -136,11 +144,11 @@ export class DepthOfFieldPass {
   private gather(here: N, pixel: N): N {
     const half: N = texture(this.half.texture);
     const around: N = texture(this.around.texture);
-    const px: N = vec2(1).div(vec2(half.size(int(0)))).toVar();
-    const centre: N = tap(half, here).toVar();
+    const last: N = vec2(half.size(int(0))).sub(1).toVar();
+    const centre: N = half.load(pixel).toVar();
     const own: N = centre.a.abs().toVar();
     const reach: N = max(own, tap(around, here).r).toVar();
-    const result: N = vec4(centre.rgb, 0).toVar();
+    const result: N = vec4(centre.rgb.mul(softness(own, float(0))), 0).toVar();
     If(reach.greaterThan(0.3), () => {
       const cell: N = vec2(pixel).mod(4).toVar();
       const turn: N = fract(cell.x.mul(5).add(cell.y.mul(7)).add(cell.x.mul(cell.y).mul(3)).add(0.5).div(16)).toVar();
@@ -157,26 +165,35 @@ export class DepthOfFieldPass {
         const a: N = float(i).add(turn).mul(GOLDEN).toVar();
         const o: N = vec2(cos(a), sin(a)).mul(share).toVar();
         const cut: N = o.add(barrel).length().oneMinus().mul(reach).add(0.5).clamp(0, 1).toVar();
-        const r: N = share.mul(reach).toVar();
-        const s: N = tap(half, here.add(o.mul(vec2(...OVAL)).mul(reach).mul(px))).toVar();
+        // Unfiltered, or the outline of who is sharp would count as a little blurred.
+        const at: N = floor(vec2(pixel).add(0.5).add(o.mul(vec2(...OVAL)).mul(reach))).clamp(vec2(0), last).toVar();
+        const r: N = at.sub(vec2(pixel)).div(vec2(...OVAL)).length().toVar();
+        const s: N = half.load(ivec2(at)).toVar();
         const spread: N = s.a.abs().max(0.5).toVar();
         const energy: N = spread.mul(spread).reciprocal();
-        const size: N = s.a.greaterThan(centre.a).select(min(spread, own.mul(1.5)), spread);
+        const size: N = s.a.greaterThan(centre.a).select(min(spread, own.mul(1.5)), s.a.abs()).toVar();
         const near: N = nearness(s.a).toVar();
-        behind.addAssign(vec4(s.rgb, 1).mul(max(energy.mul(size.sub(r).add(0.5).clamp(0, 1)), hidden)).mul(cut).mul(near.oneMinus()));
+        behind.addAssign(vec4(s.rgb, 1).mul(max(energy.mul(size.sub(r).add(size.mul(0.5).min(0.5)).clamp(0, 1)), hidden)).mul(cut).mul(near.oneMinus()));
         front.addAssign(vec4(s.rgb, 1).mul(energy).mul(spread.sub(r).add(0.5).clamp(0, 1)).mul(cut).mul(near));
       });
       const cover: N = front.a.mul(reach.mul(reach)).div(count).mul(1.15).clamp(0, 1).toVar();
-      result.assign(vec4(mix(behind.rgb.div(behind.a.max(1e-5)), front.rgb.div(front.a.max(1e-5)), cover), cover));
+      result.assign(vec4(mix(behind.rgb.div(behind.a.max(1e-5)), front.rgb.div(front.a.max(1e-5)), cover).mul(softness(own, cover)), cover));
     });
     return result;
   }
 
   private fill(here: N): N {
     const src: N = texture(this.blurred.texture);
+    const half: N = texture(this.half.texture);
     const px: N = vec2(1).div(vec2(src.size(int(0)))).toVar();
+    const sum: N = vec4(0).toVar();
+    const total: N = float(0).toVar();
     // The gather's pattern repeats every 4 × 4 pixels, so this box cancels it.
-    const corner = (x: number, y: number): N => tap(src, here.add(vec2(x, y).mul(px)));
-    return corner(-0.5, -0.5).add(corner(1.5, -0.5)).add(corner(-0.5, 1.5)).add(corner(1.5, 1.5)).div(4);
+    for (const [x, y] of [[-0.5, -0.5], [1.5, -0.5], [-0.5, 1.5], [1.5, 1.5]] as const) {
+      const at: N = here.add(vec2(x, y).mul(px)).toVar();
+      sum.addAssign(tap(src, at));
+      total.addAssign(softness(half.sample(at).gather(3).abs(), src.sample(at).gather(3)).dot(vec4(1)).div(4));
+    }
+    return vec4(sum.rgb.div(total), sum.a.div(4));
   }
 }

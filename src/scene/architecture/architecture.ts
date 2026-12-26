@@ -378,7 +378,7 @@ export class Architecture {
     if (hangs) for (const n of nextDoor) mix(under * 2 + (town.has(n, 1) ? 1 : 0));
     for (let k = 0; k < 4; k++) {
       if (!level || town.has(town.neighbor(cell, k), level)) continue;
-      mix(this.opposite(cell, k, level) * 2);
+      mix(this.opposite(cell, k, level) * 2 + (this.seaside(cell, k) ? 1 : 0));
       for (const b of this.beside(cell, k, level)) mix(b ? b.opposite * 4096 + b.from * 64 + b.to * 2 + (b.walkOut ? 1 : 0) : 0), b && mix(b.offset * 512);
       for (const side of [0, 1] as const) mix(this.further(cell, k, level, side) * 512);
     }
@@ -443,6 +443,7 @@ export class Architecture {
         w: wall.width,
         h: wall.y1 - wall.y0,
         opposite: this.opposite(cell, wall.edge, level),
+        seaside: this.seaside(cell, wall.edge),
         offset,
         flush: { down: this.offset(cell, wall.edge, level - 1) === offset, up: this.offset(cell, wall.edge, level + 1) === offset },
         beside: this.beside(cell, wall.edge, level),
@@ -676,6 +677,11 @@ export class Architecture {
       return { opposite: this.opposite(s.cell, s.edge, level), walkOut: town.below(out, level) === level - 1, offset: this.offset(s.cell, s.edge, level), from, to };
     };
     return [at(i - 1), at(i + 1)];
+  }
+
+  private seaside(cell: number, edge: number): boolean {
+    const out = this.town.neighbor(cell, edge);
+    return out < 0 || this.town.top(out) < 0;
   }
 
   /** Free distance in front of a wall until another room at this level blocks the view. */

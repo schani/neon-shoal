@@ -246,7 +246,11 @@ const landing: Draw = (w, c, o, lot) => {
   const DEEP = Math.min(room - o.reveal, 0.75 + 0.2 * lot.rnd(59));
   const front = z - o.reveal;
   const paint = mixColor(lot.paint, pick([0x7a3a34, 0x3a4a5c, 0x6a6a60, 0x40544a, 0x7a6a40], r(1)), 0.6);
-  if (DEEP < 0.4) return void w.stream('core').surface(Mat.chippedPaint, paint, { wear: 0.6 }).rect(o.x0, o.y0, o.x1, o.y1, front + 0.03);
+  if (DEEP < 0.4) {
+    const rail = o.y0 + 0.9 + 0.3 * r(11);
+    w.stream('core').surface(Mat.chippedPaint, paint, { wear: 0.6 }).rect(o.x0, o.y0, o.x1, rail, front + 0.03);
+    return glazing(w, { ...o, y0: rail }, front + 0.03, { frame: paint, seed: did(o, 'dark') ? 0 : litness(o), wear: 0.8, mat: Mat.glassFrosted });
+  }
   nook(w, { x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1, z0: front, depth: DEEP, wall: Mat.plaster, wallColor: 0x8d8a7c, floor: Mat.concreteFloor, floorColor: 0x6d6a62 });
   const wide = Math.min(0.72 + 0.12 * r(2), span - 0.16);
   const a = r(3) < 0.5 ? o.x0 + 0.08 : o.x1 - wide - 0.08;

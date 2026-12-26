@@ -214,7 +214,7 @@ const FAST: readonly ((w: MeshWriter, x: number, y: number, s: number) => number
   },
 ];
 
-/** Working edge: a timber kerb, something to moor to with its lines, and what crews leave behind. */
+/** Working edge: a timber kerb and something to moor to with its lines. */
 function berth(w: MeshWriter, c: DeckCtx, k: number, l: number, y: number): void {
   const s = c.frnd(k, 140);
   w.stream('detail').surface(Mat.timber, 0x5b5046, { wear: 1 });
@@ -229,6 +229,14 @@ function berth(w: MeshWriter, c: DeckCtx, k: number, l: number, y: number): void
     for (const h of [0.11, 0.145, 0.18]) w.tube(Array.from({ length: 9 }, (_, i) => [x + Math.cos(i * 0.785) * r, y + h, 0.55 + Math.sin(i * 0.785) * r] as const), 0.016, 4);
     w.tube([[x + r * 0.7, y + 0.15, 0.44], [x + 0.25, y + 0.21, 0.1], [x + 0.3, y - 0.1, -0.14], [x + 0.34, y - 0.7, -0.16]], 0.015, 5);
   }
+}
+
+/** What crews leave behind on a working edge. */
+export function leftBehind(w: MeshWriter, c: DeckCtx, k: number): void {
+  if (!['mooring', 'tyres', 'piles'].includes(quayUse(c, k))) return;
+  const l = edgeIn(w, c.foot, k, DECK_Y);
+  const y = 0.035;
+  const s = c.frnd(k, 140);
   const q = (i: number) => c.frnd(k, 150 + i);
   w.stream('detail');
   if (s < 0.25) w.prop('rope_coil', l * 0.5, y, 0.75, { yaw: s * 9, scale: 1.1, seed: s, wear: 0.7 });
