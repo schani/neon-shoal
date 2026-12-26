@@ -68,6 +68,8 @@ export interface Light {
   /** 0 never casts shadows → 1 first in line for a shadow map. */
   shadow: number;
   part: number;
+  /** Stands for a lit room, whose windows the sea mirrors as they are: there is no bulb that would draw a streak on it. */
+  room?: boolean;
 }
 
 const named = new Set<string>();

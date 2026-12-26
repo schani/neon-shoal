@@ -77,8 +77,8 @@ export class CityLighting extends LightingModel {
     if (defer(builder, s, living)) return;
     const { reflectedLight } = (builder as { context: Record<string, N> }).context;
     const base: N = s.albedo.mul(s.metal.oneMinus());
-    // At night signs and lamps alone draw on the water.
-    if (mirrored(builder)) return void reflectedLight!.indirectDiffuse.addAssign(gi.coarse(positionWorld, s.normal).mul(base).mul(s.ao).mul(G.night.mul(-0.9).add(1)));
+    // Vehicles lie in the light of their own lamps, which the mirror leaves out.
+    if (mirrored(builder)) return void reflectedLight!.indirectDiffuse.addAssign(gi.coarse(positionWorld, s.normal).mul(base).mul(s.ao).mul(s.coat ? G.night.mul(2).add(1) : 1));
     const position: N = positionWorld;
     const view: N = cameraPosition.sub(position).normalize().toVar();
     const { normal, rough } = s;
