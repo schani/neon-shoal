@@ -1,4 +1,4 @@
-import { type Avatar, coatOver, type Crowd, Finish, Hold, linear, Mark, Paint, type Piece } from '../../engine';
+import { type Avatar, coatOver, type Crowd, Finish, Hold, linear, Paint, type Piece } from '../../engine';
 import { Rng, type StyleId } from '../../model';
 import { drawn, FASHIONS, type Flair, flairOf } from './fashion';
 import type { Keys } from './lookalikes';
@@ -72,7 +72,7 @@ const COATS = [
 /** Clothes of a trade: nobody else wears them, nothing goes over them, and there are few in the street. */
 const TRADES = ['chef', 'builder', 'guard'];
 /** How common each kind of person is among those who walk; the others count 1. */
-const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.01, guard: 0.01, docker: 0.35, veiled: 0.35, suit: 0.8, kit: 1.3, hooded: 0.4, coat: 1.2, summer: 0.8, elder: 0.55 };
+const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.01, guard: 0.01, docker: 0.35, veiled: 0.35, suit: 0.8, kit: 1.3, hooded: 0.4, coat: 1.2, summer: 0.8, elder: 0.55, android: 0.9 };
 /** Clothes of another century: made of something else now, and seldom met, or not at all. */
 const DATED = new Set(['Business_Female_02', 'Construction_Male_01', 'Delivery_Male_01', 'Female_Adult_05', 'Female_Adult_09', 'Female_Adult_14', 'Male_Adult_01', 'Male_Adult_02', 'Male_Adult_03', 'Male_Adult_12', 'Male_Adult_13']);
 const GONE = new Set(['Business_Male_07', 'Female_Adult_02', 'Female_Adult_11', 'Male_Adult_14']);
@@ -81,13 +81,18 @@ const SHIRTS = ['summer', 'teen', 'kit'];
 const SELDOM = 0.6;
 /** Bare shoulders or arms: in rain only under a coat. */
 export const BARE = new Set(['Construction_Male_04', 'Female_Adult_01', 'Female_Adult_03', 'Female_Adult_08', 'Female_Adult_13', 'Female_Adult_17', 'Male_Adult_01', 'Male_Adult_06', 'Male_Adult_08', 'Male_Adult_09', 'Male_Adult_20', 'Sports_Female_02']);
+/** What comes in any colour, above and below, of the clothes that are else as they were made. */
+const DYED: Readonly<Record<string, readonly [boolean, boolean]>> = { Business_Female_02: [true, false], Business_Female_03: [true, false], Delivery_Male_01: [true, true], Male_Adult_02: [false, true], Male_Adult_03: [true, false] };
+const GREYING = new Set(['Business_Female_02', 'Male_Adult_03', 'Male_Adult_14']);
+/** Outfits one remembers. */
+const STRIKING = ['Business_Male_07', 'Construction_Male_01', 'Female_Adult_02', 'Male_Adult_01'];
 const BALD = new Set(['Business_Male_04', 'Business_Male_07', 'Male_Adult_13', 'Male_Adult_14']);
 /** Of those whose coat has a hood, up, so many wear it in dry weather. */
 const HOODS = 0.5;
 /** Share of those out in the rain who have a coat or a hood: a raincoat fits fewer of the women's bodies. */
 const COATED = { f: 0.64, m: 0.96 };
 /** Coats, hoods and robes that need nothing over them. */
-const THEIR_OWN = new Set(['coat', 'padded', 'hooded', 'veiled', 'kit']);
+const THEIR_OWN = new Set(['coat', 'padded', 'hooded', 'veiled', 'kit', 'android']);
 /** Whether somebody would rather be indoors in this weather: in the rain with bare arms, or in nothing against it. */
 export const misplaced = ({ role, name }: Avatar, look: Look, rainy: boolean, roll: number): boolean => rainy && !outfit(look, true).includes('raincoat') && (BARE.has(name) || (!THEIR_OWN.has(role) && roll < 0.5));
 /** Those of them that come in any colour. */
@@ -102,7 +107,7 @@ const PARTS: Readonly<Record<Exclude<Part, 'walker'>, Readonly<Record<string, nu
   cook: { ...COMMON, chef: 4, builder: 0, guard: 0, suit: 0, veiled: 0 },
   vendor: { ...COMMON, builder: 0, guard: 0, suit: 0.1, docker: 1 },
   sailor: { ...COMMON, builder: 0, guard: 0, suit: 0, docker: 2 },
-  resident: { ...COMMON, builder: 0, guard: 0 },
+  resident: { ...COMMON, builder: 0, guard: 0, android: 0 },
   guard: { ...COMMON, guard: 1e6 },
 };
 
@@ -135,7 +140,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   const { name, role, hat, sex, skirt, hem, bald, cards, hood, wear } = avatars[avatar]!;
   const [coats, bare] = [coatable(avatars[avatar]!), BARE.has(name)];
   const old = role === 'elder';
-  const trade = TRADES.includes(role);
+  const [trade, android] = [TRADES.includes(role), role === 'android'];
   // A coat for any weather, its hood up if it has one.
   const day = coats && free && part !== 'resident' && !trade && r.chance(hood ? fashion.coat * HOODS : fashion.coat);
   const up = day && hood;
@@ -155,14 +160,14 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
     } else {
       // Few put a coat on over straps.
       const back = !straps || day || (rainy && coats && (bare || r.chance(0.85))) ? 1 : r.next();
-      if (back < 0.15) wears.push(r.pick(role === 'teen' ? SCHOOL : PACKS), 'straps');
-      else if (back < 0.2) wears.push('sling');
-      else if (back < 0.212) wears.push('guitar', 'straps');
-      if (!wears.includes('guitar') && !wears.includes('rucksack') && r.chance(0.18)) wears.push(r.pick(sex === 'f' ? HERS : HIS));
+      if (back < 0.13) wears.push(r.pick(role === 'teen' ? SCHOOL : PACKS), 'straps');
+      else if (back < 0.18) wears.push('sling');
+      else if (back < 0.192) wears.push('guitar', 'straps');
+      if (!wears.includes('guitar') && !wears.includes('rucksack') && r.chance(0.13)) wears.push(r.pick(sex === 'f' ? HERS : HIS));
     }
     hanging = wears.some((w) => HANGING.has(w));
   }
-  const hatted = bald || (BALD.has(name) && part !== 'resident' && habit < 0.4);
+  const hatted = bald || (BALD.has(name) && wear.beanie[0]![1] > 0 && wear.cap[0]![1] > 0 && part !== 'resident' && habit < 0.4);
   if (hatted) wears.push(r.chance(0.65) ? 'beanie' : 'cap');
   const covered = hat || hatted || !wear.cap[0]![1] || role === 'hooded' || role === 'veiled' || role === 'suit';
   if (!covered && part !== 'resident' && habit < (role === 'teen' ? 0.25 : 0.085)) wears.push('cap');
@@ -172,7 +177,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   const clear = !cards && !bare && r.chance(fashion.clear) ? (['clearCoat'] as const) : [];
   // Whoever is in a shirt rather takes a coat.
   const under = !fits ? 0.88 : !hood ? 0.8 : bare ? 0 : role === 'summer' || role === 'teen' ? 0.25 : 0.55;
-  const brolly = part === 'resident' || (free && !trade && !up && !wears.includes('crate') && !wears.includes('guitar') && !wears.includes('plans') && shelter < under);
+  const brolly = part === 'resident' || (free && !trade && !android && !up && !wears.includes('crate') && !wears.includes('guitar') && !wears.includes('plans') && shelter < under);
   // Nobody has an umbrella over their hood.
   if (day) wears.push('raincoat', ...clear);
   // The face of a resident is on their card.
@@ -180,7 +185,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   wears.push(...pieces);
   if (!day && fits && !(hood && brolly) && (part === 'sailor' || (part === 'walker' && !trade && (!hood || bare || shelter > under + 0.04)))) rain.push('raincoat', ...clear);
   if (brolly) rain.push('umbrella', r.chance(fashion.glass) ? 'clearCanopy' : 'canopy', ...(r.chance(fashion.beam) ? (['beam'] as const) : []));
-  if (!rain.length && free && !trade && !up && !hanging && !wears.includes('cap') && shelter > 0.965) rain.push('cover');
+  if (!rain.length && free && !trade && !android && !up && !hanging && !wears.includes('cap') && shelter > 0.965) rain.push('cover');
   const wide = (r.next() + r.next() - 1) * 0.085;
   const coat = day || rain.includes('raincoat');
   const cloth = (habit * 23) % 1;
@@ -192,7 +197,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
     stoop: old && r.chance(0.4) ? r.range(0.25, 1) : 0,
     wears, rain, length: Math.max(r.chance(fashion.long) ? r.range(0.8, 0.98) : r.chance(0.5) ? r.range(0.6, 0.72) : r.range(0.42, 0.55), coatOver(hem)),
     coat: COATS.find(([share]) => cloth < share)?.[1] ?? fashion.strong,
-    burden: { hanging, straps: wears.includes('straps') ? Hold.strap : wears.includes('sling') ? Hold.sling : 0, coat: coat || skirt, hooded: (coat && hood) || role === 'hooded' },
+    burden: { hanging, straps: wears.includes('straps') ? Hold.strap : wears.includes('sling') ? Hold.sling : 0, coat: coat || skirt, hooded: (coat && hood) || role === 'hooded' || android },
     flair,
   };
 }
@@ -238,7 +243,7 @@ export function gearOf({ wears, rain, from }: Look, r: Rng, loud = r.chance(0.35
 /** Somebody's colours, as the engine wants them. `mark` is a resident's own colour. */
 export function coloursOf(avatar: Avatar, look: Look, seed: number, mark: number | null): Colours {
   const r = new Rng(Math.floor(seed * 1e9) + 77);
-  const { cloth, made, coats, strong, loud, hair, lights, shells, worn } = FASHIONS[look.from];
+  const { cloth, made: cloths, coats, strong, loud, hair, lights, shells, worn } = FASHIONS[look.from];
   const { marks, makeup, dyed } = look.flair;
   const trade = TRADES.includes(avatar.role);
   const layered = LAYERED.has(avatar.role);
@@ -249,19 +254,22 @@ export function coloursOf(avatar: Avatar, look: Look, seed: number, mark: number
   const upper = suit ?? (stands < 0.5 ? bright : linear(r.pick(r.chance(0.12) ? PALE : cloth)));
   const lower = (!layered && suit) || linear(r.pick(r.chance(0.05) ? PALE : LEGS));
   const grey = r.range(0.75, 1.15);
-  const same = (k: number): RGB => lifted(avatar.tones[k]!.map((v) => v * grey) as unknown as RGB).map((v, a) => v / Math.max(1e-4, avatar.tones[k]![a]!)) as unknown as RGB;
+  /** The colour it was photographed in, or nearly. */
+  const made = (k: number): Tone => (kit ? { rgb: [1, 1, 1], w: 0 } : { rgb: lifted(avatar.tones[k]!.map((v) => v * grey) as unknown as RGB).map((v, a) => v / Math.max(1e-4, avatar.tones[k]![a]!)) as unknown as RGB, w: 1 });
   const sheer = look.wears.includes('clearCoat') || look.rain.includes('clearCoat');
   const tan = r.range(0.72, 1.02);
   const tress = light(avatar.tress ?? [1, 1, 1]);
-  const old = avatar.role === 'elder';
-  const [dated, kit] = [DATED.has(avatar.name) && avatar.role !== 'kit', avatar.role === 'kit' && r.chance(0.4)];
-  const above = trade || kit || (!dated && SHIRTS.includes(avatar.role) && r.chance(0.7)) ? 0 : Finish[drawn(made, r)] || (dated ? Finish.waxed : 0);
-  const legs = avatar.role === 'suit' ? above : trade || kit || r.chance(0.5) ? 0 : Finish[drawn(made, r)];
+  const old = avatar.role === 'elder' || (avatar.role === 'kit' && GREYING.has(avatar.name));
+  const kit = avatar.role === 'kit' || avatar.role === 'android';
+  const dated = !kit && DATED.has(avatar.name);
+  const [top, bottom] = kit ? (DYED[avatar.name] ?? [false, false]) : [!trade || suit, !trade || suit];
+  const above = trade || kit || (!dated && SHIRTS.includes(avatar.role) && r.chance(0.7)) ? 0 : Finish[drawn(cloths, r)] || (dated ? Finish.waxed : 0);
+  const legs = avatar.role === 'suit' ? above : trade || kit || r.chance(0.5) ? 0 : Finish[drawn(cloths, r)];
   const below = LEGGED[legs] ?? legs;
   const locks = linear(r.pick(old ? GREY : light(avatar.skin) < 0.2 ? HAIR.slice(0, BLACKEST) : HAIR));
   return {
-    upper: kit || (trade && !suit) ? { rgb: same(0), w: 1 } : sewn(above, above === Finish.foil && stands >= 0.5 ? linear(r.pick(FOIL)) : upper, avatar.tones[0]!),
-    lower: kit || (trade && !suit) ? { rgb: same(1), w: 1 } : sewn(below, lower, avatar.tones[1]!),
+    upper: !top ? made(0) : sewn(above, above === Finish.foil && stands >= 0.5 ? linear(r.pick(FOIL)) : upper, avatar.tones[0]!),
+    lower: !bottom ? made(1) : sewn(below, lower, avatar.tones[1]!),
     hair: { rgb: locks.map((v) => v / tress) as unknown as RGB, w: avatar.tress && (old || r.chance(0.7)) ? tress : 0 },
     coat: !sheer ? { rgb: linear(r.pick(look.coat)), w: 1 } : r.chance(0.6) ? { rgb: linear(0xaeb1b4), w: r.range(0.1, 0.16) } : { rgb: linear(r.pick(PLASTIC)), w: r.range(0.26, 0.42) },
     gear: gearOf(look, r, stands < 0.5 ? false : stands < 1 || r.chance(0.2)),
@@ -269,8 +277,8 @@ export function coloursOf(avatar: Avatar, look: Look, seed: number, mark: number
     skin: { rgb: [tan, tan * r.range(0.96, 1.02), tan * r.range(0.93, 1.02)], w: look.length },
     finish: { rgb: [above, below, Finish[drawn(coats, r)]], w: 0 },
     marks: { rgb: [marks, makeup, 0], w: 0 },
-    tips: { rgb: linear(r.pick(hair)), w: !dyed ? 0 : r.chance(0.12) ? -1 : r.range(0.02, 0.18) },
-    chrome: { rgb: linear(r.pick(shells)), w: marks === Mark.shell ? 0.2 : worn * r.range(0.5, 1) },
+    tips: { rgb: linear(r.pick(hair)), w: !dyed ? 0 : r.chance(0.12) ? -1 : r.range(0.03, 0.2) },
+    chrome: { rgb: linear(r.pick(shells)), w: avatar.role === 'android' ? 0.2 : worn * r.range(0.5, 1) },
   };
 }
 
@@ -314,7 +322,7 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
   const loud = coated && garish(c.coat.rgb) ? 70 + top : 0;
   const bag = BAGS.findIndex((p) => on.includes(p));
   return {
-    mark: rare || (look.flair.marks === Mark.shell ? 11 : TRADES.includes(avatar.role) ? 10 : avatar.role === 'hooded' && !coated ? 9 : loud),
+    mark: rare || (avatar.role === 'android' ? 11 : TRADES.includes(avatar.role) ? 10 : avatar.role === 'hooded' && !coated ? 9 : avatar.role === 'kit' && !coated && STRIKING.includes(avatar.name) ? 12 + STRIKING.indexOf(avatar.name) : loud),
     body: 1 + look.avatar,
     // A mat rolled up under a pack is remembered whatever its colour.
     bag: bag < 0 ? 0 : 1 + bag * 16 + (BAGS[bag] === 'rucksack' ? 0 : shade({ rgb: c.gear.rgb })),

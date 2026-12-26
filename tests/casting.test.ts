@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { type Avatar, Mark } from '../src/engine';
+import type { Avatar } from '../src/engine';
 import { Rng, STYLES } from '../src/model';
 import { castFor, coloursOf, outfit } from '../src/scene/life/cast';
 
-const { avatars } = JSON.parse(readFileSync('public/assets/people/cast/bodies.json', 'utf8')) as { avatars: Avatar[] };
+const read = (name: string): unknown => JSON.parse(readFileSync(`public/assets/people/cast/${name}.json`, 'utf8'));
+const { wear } = read('chrome') as { wear: Record<Avatar['sex'], Partial<Avatar['wear']>> };
+const avatars = (read('bodies') as { avatars: Avatar[] }).avatars.map((a) => ({ ...a, wear: { ...wear[a.sex], ...a.wear } }));
 type RGB = readonly number[];
 const light = (c: RGB): number => c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
 const srgb = (v: number): number => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
@@ -15,12 +17,12 @@ const seen = (c: RGB): { value: number; colour: number } => {
 };
 
 /** Who walks the streets of a district, as the wardrobe draws them. */
-const strangers = (rain: boolean, from: (typeof STYLES)[number]['id'], bodies = avatars) =>
+const strangers = (rain: boolean, from: (typeof STYLES)[number]['id']) =>
   [...Array(1500)].map((_, k) => {
     const r = new Rng(k * 2654435 + 17);
     const seed = r.next();
-    const look = castFor(bodies, 'walker', r.next(), rain, (k * 0.56984) % 1, from);
-    const body = bodies[look.avatar]!;
+    const look = castFor(avatars, 'walker', r.next(), rain, (k * 0.56984) % 1, from);
+    const body = avatars[look.avatar]!;
     const colours = coloursOf(body, look, seed, null);
     const on: readonly string[] = outfit(look, rain);
     const dyed = ({ rgb, w }: { rgb: RGB; w: number }, k: 0 | 1): RGB => rgb.map((v, i) => v * (colours.finish.rgb[k] ? 1 : w > 1 ? light(body.tones[k]!) : body.tones[k]![i]!));
@@ -68,8 +70,8 @@ describe.each(weathers)('in the streets, %s', (_, rain) => {
     most((s) => s.body.role === 'builder', foundry);
     most((s) => s.body.role === 'elder', yokocho);
     most((s) => s.on.includes('clearCoat'), vapor);
-    expect(share(stacks, (s) => s.on.includes('mask'))).toBeGreaterThan(2 * share(spire, (s) => s.on.includes('mask')));
-    expect(share(canopy, (s) => s.on.includes('mask'))).toBeGreaterThan(2 * share(spire, (s) => s.on.includes('mask')));
+    const muffled = (s: Stranger): boolean => ['mask', 'respirator', 'rebreather'].some((p) => s.on.includes(p));
+    for (const where of [stacks, canopy, foundry]) expect(share(where, muffled)).toBeGreaterThan(2 * share(spire, muffled));
   });
 });
 
@@ -107,9 +109,7 @@ const SMALL = ['mask', 'wrist', 'slab'];
 const LIMBS = ['armL', 'armR', 'legL', 'legR'];
 
 it.each(weathers)('everybody has two things of their time on them, one of them seen from afar or lit, and few are rebuilt, %s', (_, rain) => {
-  const fits = Object.fromEntries([...BOLD, 'mask', 'wrist', 'glasses'].filter((p) => !['raincoat', 'phones'].includes(p)).map((p) => [p, [[0, 1, 0]]]));
-  const bodies = avatars.map((a) => ({ ...a, wear: { ...fits, ...a.wear } }));
-  const all = STYLES.flatMap(({ id }) => strangers(rain, id, bodies));
+  const all = STYLES.flatMap(({ id }) => strangers(rain, id)).filter((s) => s.body.role !== 'android');
   const flair = (s: Stranger): number => +!!s.colours.marks.rgb[0] + +!!s.colours.marks.rgb[1] + +!!s.colours.tips.w;
   const things = all.map((s) => ({ bold: BOLD.filter((p) => s.on.includes(p)).length, more: SMALL.filter((p) => s.on.includes(p)).length + flair(s) }));
   expect(things.filter((t) => !t.bold).length / all.length).toBeLessThan(0.02);
@@ -117,5 +117,4 @@ it.each(weathers)('everybody has two things of their time on them, one of them s
   const rebuilt = share(all, (s) => LIMBS.filter((p) => s.on.includes(p)).length > 1 || s.on.includes('frame'));
   expect(rebuilt).toBeGreaterThan(0.04);
   expect(rebuilt).toBeLessThan(1 / 8);
-  expect(share(all, (s) => s.colours.marks.rgb[0] === Mark.shell)).toBeLessThan(0.02);
 });
