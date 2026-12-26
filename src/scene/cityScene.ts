@@ -307,6 +307,16 @@ export class CityScene {
     return { ox: x, oy: y, oz: z, dx: d.x, dy: d.y, dz: d.z };
   }
 
+  /** Find out what stands at a point of the picture, shares from its top left. `seen` tells some frames later. */
+  look(u: number, v: number): void {
+    this.engine.pipeline.sounding.ask(u, v);
+  }
+
+  /** What one sees where the last `look` went. Null where that is the sky or on the move. */
+  get seen(): { x: number; y: number; z: number } | null {
+    return this.engine.pipeline.sounding.last;
+  }
+
   /** World point to normalised device coordinates, or null when behind the camera. */
   project(x: number, y: number, z: number): { x: number; y: number } | null {
     const v = new Vector3(x, y, z).project(this.engine.camera);

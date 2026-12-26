@@ -1,4 +1,4 @@
-import { LEVELS, levelBase, levelTop } from './dims';
+import { DECK_Y, FLOOR_H, LEVELS, levelBase, levelTop } from './dims';
 import type { Town } from './town';
 
 export interface Ray {
@@ -8,6 +8,8 @@ export interface Ray {
   dx: number;
   dy: number;
   dz: number;
+  /** Metres to what one sees along it, where that is known. */
+  seen?: number;
 }
 
 export interface Hit {
@@ -22,14 +24,14 @@ export interface Hit {
   z: number;
 }
 
-/** Ray vs. town, on the un-inset cell prisms. Direction need not be normalised. */
-export function pick(town: Town, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number): Hit | null {
+/** Ray vs. town, on the un-inset cell prisms. Direction need not be normalised. With `until`, the last surface before there instead of the first. */
+export function pick(town: Town, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, until?: number): Hit | null {
   const { grid, rooms } = town;
   const { quads, verts, neighbors, centers } = grid;
   let best: Hit | null = null;
   const len2 = dx * dx + dz * dz;
   const consider = (t: number, cell: number, level: number, face: Hit['face']) => {
-    if (t > 0 && (!best || t < best.t)) best = { cell, level, face, t, x: ox + dx * t, y: oy + dy * t, z: oz + dz * t };
+    if (t > 0 && (until === undefined ? !best || t < best.t : t < until && (!best || t > best.t))) best = { cell, level, face, t, x: ox + dx * t, y: oy + dy * t, z: oz + dz * t };
   };
   const contains = (c: number, x: number, z: number) => {
     for (let k = 0; k < 4; k++) {
@@ -78,7 +80,7 @@ export function pick(town: Town, ox: number, oy: number, oz: number, dx: number,
       }
     }
   }
-  if (dy < 0) {
+  if (dy < 0 && until === undefined) {
     const t = -oy / dy;
     if (!best || t < (best as Hit).t) {
       const cell = grid.cellAt(ox + dx * t, oz + dz * t);
@@ -86,6 +88,47 @@ export function pick(town: Town, ox: number, oy: number, oz: number, dx: number,
     }
   }
   return best;
+}
+
+/** Metres that the furniture of a roof rises above it, and that the roof itself reaches past the walls. */
+const TALL = 9;
+const EAVES = 1.2;
+/** Metres between what is drawn and the space it belongs to that do not count. */
+const FLAT = 0.5;
+
+/** As `pick`, but by what one sees: past the empty corners of a room, and with a tank on a roof, a balcony or a sign as part of theirs. */
+export function touch(town: Town, ray: Ray): Hit | null {
+  const { ox, oy, oz, dx, dy, dz, seen } = ray;
+  const hit = pick(town, ox, oy, oz, dx, dy, dz);
+  if (seen === undefined) return hit;
+  const { grid } = town;
+  const at = { t: seen, x: ox + dx * seen, y: oy + dy * seen, z: oz + dz * seen };
+  const { x, y, z } = at;
+  const cell = grid.cellAt(x, z);
+  if (cell < 0) return hit;
+  const level = y < DECK_Y ? 0 : Math.floor((y - DECK_Y) / FLOOR_H) + 1;
+  if (town.has(cell, level)) return pick(town, ox, oy, oz, dx, dy, dz, seen + FLAT) ?? hit;
+  if (y < FLAT) return { ...at, cell, level: -1, face: 'sea' };
+  let below = Math.min(level, LEVELS) - 1;
+  while (below >= 0 && !town.has(cell, below)) below--;
+  const roof: Hit | null = below >= 0 && y - levelTop(below) < TALL ? { ...at, cell, level: below, face: 'top' } : null;
+  if (roof && below && below === level - 1) return roof;
+  let wall: Hit | null = null;
+  let eaves: Hit | null = null;
+  let [near, close] = [Infinity, Infinity];
+  for (let k = 0; k < 4; k++) {
+    const n = grid.neighbors[cell * 4 + k]!;
+    const beside = town.has(n, level);
+    if (!beside && !town.has(n, level - 1)) continue;
+    const a = grid.quads[cell * 4 + k]! * 2;
+    const b = grid.quads[cell * 4 + ((k + 1) & 3)]! * 2;
+    const [ex, ez] = [grid.verts[b]! - grid.verts[a]!, grid.verts[b + 1]! - grid.verts[a + 1]!];
+    const d = ((z - grid.verts[a + 1]!) * ex - (x - grid.verts[a]!) * ez) / Math.hypot(ex, ez);
+    if (beside && d < near) [near, wall] = [d, { ...at, cell: n, level, face: grid.neighborEdges[cell * 4 + k]! as 0 | 1 | 2 | 3 }];
+    else if (!beside && d < close) [close, eaves] = [d, { ...at, cell: n, level: level - 1, face: 'top' }];
+  }
+  const pile: Hit | null = town.has(cell, level + 1) ? { ...at, cell, level: level + 1, face: 'bottom' } : null;
+  return wall ?? (close < EAVES ? eaves : null) ?? roof ?? pile ?? eaves ?? hit;
 }
 
 /** Where a new room goes when this hit is clicked, or null if nothing fits. */

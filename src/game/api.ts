@@ -121,13 +121,15 @@ export interface Probe {
   who: { name: string; color: number; happy: boolean } | null;
 }
 
-/** What a click would lead to, shown beside the ghost. */
+/** What a click would lead to, shown beside the ghost, or why it cannot. */
 export interface Hint {
   x: number;
   y: number;
   /** Formation it would complete. `text` is "?" until that has been discovered. */
   kind: FormationKind | null;
   text: string;
+  /** Nothing can be built here, and `text` says why. */
+  refused: boolean;
   /** Who would move in, settle down or turn restless. */
   people: readonly { name: string; color: number; happy: boolean }[];
 }

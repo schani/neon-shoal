@@ -1,4 +1,4 @@
-import { CELL, levelTop, LEVELS, pick, placement, type Ray, type Town } from '../model';
+import { CELL, levelTop, LEVELS, placement, type Ray, touch, type Town, WORLD_RADIUS } from '../model';
 import type { Tool } from './api';
 
 export interface Target {
@@ -31,6 +31,11 @@ interface Stroke {
 }
 
 const REACH = 700;
+/** Metres past the last cells where a click still means to build. */
+const VERGE = 30;
+
+/** Whether the ray meets the sea just past the last cells. */
+const outside = ({ ox, oy, oz, dx, dy, dz }: Ray): boolean => dy < 0 && Math.hypot(ox - (dx * oy) / dy, oz - (dz * oy) / dy) < WORLD_RADIUS + VERGE;
 
 /** Turns pointer rays into edits. One stroke is one undo step. */
 export class Builder {
@@ -58,8 +63,8 @@ export class Builder {
 
   /** What a primary click along this ray would do. */
   aim(ray: Ray, tool: Tool = this.tool): Target | Refusal {
-    const hit = pick(this.town, ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz);
-    if (!hit) return 'none';
+    const hit = touch(this.town, ray);
+    if (!hit) return outside(ray) ? 'rim' : 'none';
     if (tool !== 'build') {
       if (hit.level < 0) return 'none';
       return { cell: hit.cell, level: hit.level, mode: tool === 'erase' ? 'remove' : 'paint' };
@@ -71,7 +76,7 @@ export class Builder {
 
   /** Acts at once and starts a stroke. Returns why not when nothing happened. */
   press(ray: Ray): Refusal | null {
-    const hit = pick(this.town, ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz);
+    const hit = touch(this.town, ray);
     const at = this.aim(ray);
     if (typeof at === 'string' || !hit) return typeof at === 'string' ? at : 'none';
     const side = typeof hit.face === 'number' || hit.face === 'bottom';

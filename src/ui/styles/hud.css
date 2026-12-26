@@ -552,6 +552,17 @@
   border: 1.5px dashed var(--dim);
 }
 
+/* Beside the pointer, not under it */
+.hint.refused {
+  margin: 1.125rem 0 0 0.875rem;
+}
+
+.hint.refused p i {
+  height: 0.1875rem;
+  border-radius: 1px;
+  background: var(--coral);
+}
+
 .hint li:is(.up, .down)::before {
   display: inline-block;
   width: 1.0625rem;

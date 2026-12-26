@@ -11,6 +11,8 @@ export interface GhostState {
   color: number;
   /** Breathes to be noticed, while nobody is pointing. */
   calling?: boolean;
+  /** Only a reminder of where a click goes. */
+  faint?: boolean;
 }
 
 const X = new Vector3();
@@ -144,6 +146,8 @@ const TRACE_SECONDS = 2.2;
 const BULB_STEP = 1.5;
 /** Candela of the lamp in the frame. */
 const POWER = 150;
+/** Strength of a frame that only reminds. */
+const FAINT = 0.35;
 
 /** Outline of the room under the cursor, with a lamp in it. It slides between cells and shows at a glance what a click will do. */
 export class Ghost {
@@ -174,7 +178,7 @@ export class Ghost {
 
   set(g: GhostState | null): void {
     const s = this.state;
-    if (g && s && g.cell === s.cell && g.level === s.level && g.mode === s.mode && g.color === s.color && g.calling === s.calling) return;
+    if (g && s && g.cell === s.cell && g.level === s.level && g.mode === s.mode && g.color === s.color && g.calling === s.calling && g.faint === s.faint) return;
     this.state = g;
     if (g) this.aim();
   }
@@ -224,7 +228,8 @@ export class Ghost {
   update(dt: number): void {
     this.time += dt;
     this.denied = Math.max(0, this.denied - dt);
-    this.show += ((this.state ? 1 : 0) - this.show) * (1 - Math.exp(-dt * (this.state ? 22 : 14)));
+    const goal = this.state ? (this.state.faint ? FAINT : 1) : 0;
+    this.show += (goal - this.show) * (1 - Math.exp(-dt * (goal === 1 ? 22 : goal ? 4 : 14)));
     for (let i = 0; i < 10; i++) {
       // Critically damped, about 90 ms.
       const w = 24;

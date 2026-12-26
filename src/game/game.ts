@@ -16,12 +16,14 @@ import {
   levelTop,
   packRoom,
   pick,
+  type Ray,
   roomHue,
   roomStyle,
   roomSwatch,
   STYLE_COUNT,
   STYLES,
   type StyleId,
+  touch,
   type Town,
   WORLD_RADIUS,
 } from '../model';
@@ -74,6 +76,8 @@ const PACES = 3;
 const WAYS: readonly (Lesson | null)[] = ['street', 'alley'];
 /** Pixels around the first platform and house that count as pointing at them. */
 const MAGNET = 90;
+/** Radians by which the pointer may have moved on from what was seen under it. */
+const ASTRAY = 0.016;
 /** Frames the screen stays black over a new city, so that its people are in place. */
 const SETTLE = 6;
 const NO_ROOM = 'No room left to save in this browser';
@@ -84,6 +88,8 @@ const REHEARSALS = 4;
 
 /** Vertical degrees of a lens on a frame 24 mm tall. */
 const angle = (mm: number): number => (Math.atan(12 / mm) * 360) / Math.PI;
+
+const REFUSALS: Record<Exclude<Refusal, 'none'>, string> = { limit: 'That is as high as it goes', rim: 'The sea ends here' };
 
 const floorName = (level: number): string => {
   const tail = level % 10 === 1 && level !== 11 ? 'st' : level % 10 === 2 && level !== 12 ? 'nd' : level % 10 === 3 && level !== 13 ? 'rd' : 'th';
@@ -506,12 +512,18 @@ export class Game implements GameApi {
     };
   }
 
-  private rayAt(x: number, y: number): ReturnType<CityScene['ray']> {
-    return this.scene.ray((x / this.canvas.clientWidth) * 2 - 1, 1 - (y / this.canvas.clientHeight) * 2);
+  /** Along what one sees at a point of the window, as far as the last pictures tell. */
+  private rayAt(x: number, y: number): Ray {
+    const ray = this.scene.ray((x / this.canvas.clientWidth) * 2 - 1, 1 - (y / this.canvas.clientHeight) * 2);
+    const { seen } = this.scene;
+    if (!seen) return ray;
+    const [dx, dy, dz] = [seen.x - ray.ox, seen.y - ray.oy, seen.z - ray.oz];
+    const t = dx * ray.dx + dy * ray.dy + dz * ray.dz;
+    return Math.hypot(dx - ray.dx * t, dy - ray.dy * t, dz - ray.dz * t) < ASTRAY * t ? { ...ray, seen: t } : ray;
   }
 
   /** Where the pointer means to build. The first room is hard to miss. */
-  private aimAt(x: number, y: number): ReturnType<CityScene['ray']> {
+  private aimAt(x: number, y: number): Ray {
     const first = WAYS.includes(this.view.lesson) ? null : this.invitation();
     if (first) {
       const { centers } = this.town.grid;
@@ -522,7 +534,7 @@ export class Game implements GameApi {
     return this.rayAt(x, y);
   }
 
-  private press(ray: ReturnType<CityScene['ray']>): void {
+  private press(ray: Ray): void {
     this.prime();
     this.paved = false;
     const no = this.builder.press(ray);
@@ -536,7 +548,7 @@ export class Game implements GameApi {
     this.scene.denyGhost();
     this.scene.sound.cue('deny');
     this.pad.rumble(0.1, 0.3, 90);
-    this.emit({ type: 'notice', text: no === 'limit' ? 'That is as high as it goes' : 'The sea ends here' });
+    this.emit({ type: 'notice', text: REFUSALS[no] });
   }
 
   /** Where the last stroke ended, until the camera has come up for the next one. */
@@ -691,10 +703,10 @@ export class Game implements GameApi {
   private aim(dt: number): void {
     const { cursor, builder, scene, focus } = this;
     const steering = this.gestures.steering;
-    this.pointer.cursor(steering ? 'grabbing' : 'crosshair');
     focus.update(dt, cursor, this.turning);
     this.turning = false;
     if (!cursor || steering || scene.travelling || this.blackout?.then) {
+      this.pointer.cursor(steering ? 'grabbing' : 'crosshair');
       this.target = 'none';
       this.foresee(dt, null);
       scene.setGhost(cursor || steering || this.blackout?.then || focus.admiring ? null : this.invitation());
@@ -702,6 +714,7 @@ export class Game implements GameApi {
     }
     this.recompose(dt);
     this.prime();
+    scene.look(cursor.x / this.canvas.clientWidth, cursor.y / this.canvas.clientHeight);
     const ray = this.aimAt(cursor.x, cursor.y);
     if (builder.stroking && focus.moving) {
       const before = this.town.roomCount();
@@ -710,9 +723,11 @@ export class Game implements GameApi {
     }
     this.target = builder.aim(ray);
     const t = this.target;
+    this.pointer.cursor(t === 'rim' || t === 'limit' ? 'not-allowed' : 'crosshair');
     const seeking = focus.seeking && !this.view.uiHidden;
     if (typeof t === 'string' || !seeking) {
-      scene.setGhost(seeking || focus.admiring ? null : this.invitation());
+      const call = seeking || focus.admiring ? null : this.invitation();
+      scene.setGhost(call ?? (typeof t === 'string' || focus.admiring || this.view.uiHidden ? null : { ...t, color: roomSwatch(builder.room).neon, faint: true }));
       this.foresee(dt, null);
       return;
     }
@@ -813,17 +828,19 @@ export class Game implements GameApi {
   }
 
   private describeHint(): GameView['hint'] {
-    const { hinted: f, target: t, people } = this;
-    if ((!f && !people.length) || typeof t === 'string' || !this.focus.seeking) return null;
+    const { hinted: f, target: t, people, cursor } = this;
+    const old = this.view.hint;
+    if (!this.focus.seeking) return null;
+    if ((t === 'rim' || t === 'limit') && cursor) return old?.refused && old.x === cursor.x && old.y === cursor.y ? old : { ...cursor, kind: null, text: REFUSALS[t], refused: true, people: [] };
+    if ((!f && !people.length) || typeof t === 'string') return null;
     const { centers } = this.town.grid;
     const p = this.scene.project(centers[t.cell * 2]!, levelTop(t.level) + 1, centers[t.cell * 2 + 1]!);
     if (!p) return null;
     const x = Math.round(((p.x + 1) / 2) * this.canvas.clientWidth);
     const y = Math.round(((1 - p.y) / 2) * this.canvas.clientHeight);
-    const old = this.view.hint;
     const kind = f?.kind ?? null;
     const text = !kind ? '' : this.found.has(kind) ? CODEX[kind].name : '?';
-    return old && old.x === x && old.y === y && old.kind === kind && old.text === text && old.people === people ? old : { x, y, kind, text, people };
+    return old && old.x === x && old.y === y && old.kind === kind && old.text === text && old.people === people ? old : { x, y, kind, text, refused: false, people };
   }
 
   /** The room the pointer rests on; at once while a lens is up. */
@@ -834,8 +851,7 @@ export class Game implements GameApi {
       if (focus.rest < REST || focus.admiring) return null;
       if (this.view.probe) return this.view.probe;
     }
-    const r = this.rayAt(cursor.x, cursor.y);
-    const hit = pick(this.town, r.ox, r.oy, r.oz, r.dx, r.dy, r.dz);
+    const hit = touch(this.town, this.rayAt(cursor.x, cursor.y));
     if (!hit || hit.level < (this.view.lens ? 0 : 1)) return null;
     const part = hit.cell * LEVELS + hit.level;
     const fields = Object.fromEntries(FIELD_KINDS.map((k) => [k, this.scene.fields[k][part]!])) as Record<FieldKind, number>;

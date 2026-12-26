@@ -13,6 +13,7 @@ import { FrameClock } from './frameClock';
 import { FEATURES, type Features, Governor, type Quality } from './quality';
 import { NO_OCCLUSION } from './screenLight';
 import { CityShadows } from './shadows';
+import { Sounding } from './sounding';
 
 export { GRADES } from './looks';
 export { type Quality } from './quality';
@@ -65,6 +66,7 @@ export class Pipeline {
   private readonly film = new Film();
   private readonly exposure: Exposure;
   private readonly autofocus = new Autofocus();
+  readonly sounding = new Sounding();
   private readonly clock: FrameClock;
   private timing = false;
   private governor: Governor;
@@ -89,6 +91,7 @@ export class Pipeline {
     this.shadows = new CityShadows(renderer, scene, sun);
     this.frame = new Frame(this.ctx);
     this.autofocus.watch(this.frame.depthMap, this.frame.motionMap);
+    this.sounding.watch(this.frame.depthMap, this.frame.motionMap);
     this.clock = new FrameClock(renderer, gpuDevice(renderer).queue);
     renderer.setOpaqueSort(cutOutsLast);
     this.applyFeatures();
@@ -178,7 +181,8 @@ export class Pipeline {
       this.exposure.jump();
       this.autofocus.jump();
     }
-    this.frame.finish(camera, null, this.optics(dt), dt, this.lens.focus <= 0 ? this.autofocus.steps(dt) : []);
+    this.frame.finish(camera, null, this.optics(dt), dt, [...(this.lens.focus <= 0 ? this.autofocus.steps(dt) : []), ...this.sounding.steps()]);
+    this.sounding.collect(this.renderer);
   }
 
   /**
@@ -238,7 +242,7 @@ export class Pipeline {
     const steps = [
       ...this.frame.compileSteps(this.camera, null),
       ...this.still.compileSteps(this.camera, target),
-      () => this.renderer.compileComputeAsync([...this.film.computes(), ...this.exposure.computes(), ...this.autofocus.computes()] as never),
+      () => this.renderer.compileComputeAsync([...this.film.computes(), ...this.exposure.computes(), ...this.autofocus.computes(), ...this.sounding.computes()] as never),
       ...others,
       async () => this.shadows.rehearse(),
       async () => this.gi.lamps.shadows.rehearse(),
