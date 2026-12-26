@@ -17,7 +17,7 @@ export async function serve(root) {
   const out = join(root, '.vite/bench');
   const made = join(out, 'index.html');
   const changed = Math.max(newest(join(root, 'src')), statSync(join(root, 'index.html')).mtimeMs);
-  if (!existsSync(made) || statSync(made).mtimeMs < changed) await build({ root, logLevel: 'error', build: { outDir: out, copyPublicDir: false, emptyOutDir: true, minify: false } });
+  if (!existsSync(made) || statSync(made).mtimeMs < changed) await build({ root, logLevel: 'error', build: { outDir: out, copyPublicDir: false, emptyOutDir: true, minify: false, sourcemap: 'hidden' } });
   const packed = new Map(readdirSync(join(out, 'assets')).filter((f) => /\.(js|css)$/.test(f)).map((f) => [join(out, 'assets', f), gzipSync(readFileSync(join(out, 'assets', f))).length]));
   let sent = 0;
   const server = createServer((req, res) => {

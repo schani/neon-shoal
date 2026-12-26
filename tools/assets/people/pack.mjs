@@ -51,21 +51,6 @@ export class Vertices {
   }
 }
 
-/** Animals: 20 bytes per vertex, two bones each. The last byte holds the part (3 bits) and occlusion (5 bits). */
-export function packBeast({ count, pos, nrm, uv, rig, part, ao }, scale) {
-  const [position, normal, chart, bones] = [new Int16Array(count * 4), new Int8Array(count * 4), new Uint16Array(count * 2), new Uint8Array(count * 4)];
-  for (let i = 0; i < count; i++) {
-    for (let k = 0; k < 3; k++) {
-      position[i * 4 + k] = s16(pos[i * 3 + k] / scale);
-      normal[i * 4 + k] = Math.round(nrm[i * 3 + k] * 127);
-    }
-    for (let k = 0; k < 2; k++) chart[i * 2 + k] = Math.round((uv[i * 2 + k] - Math.floor(uv[i * 2 + k])) * 65535);
-    bones.set([rig[i * 3], rig[i * 3 + 1], Math.round(rig[i * 3 + 2] * 255), part[i] | (Math.round(ao[i] * 31) << 3)], i * 4);
-  }
-  const stream = (a, size) => ({ count, size, data: MeshoptEncoder.encodeVertexBuffer(new Uint8Array(a.buffer), count, size) });
-  return { position: stream(position, 8), normal: stream(normal, 4), uv: stream(chart, 4), rig: stream(bones, 4) };
-}
-
 export class Indices {
   constructor() {
     this.parts = [];

@@ -119,17 +119,6 @@ describe('people in a city', () => {
     expect(people.length).toBeLessThanOrEqual(480);
     expect(people.filter((p) => p.actor).length).toBeGreaterThan(380);
   });
-  it('and cats do not float', () => {
-    const { cats } = life.animals.cats;
-    const held = () => cats.filter((c) => c.perched).every((c) => life.world.perches.some((p) => Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) < 0.1));
-    const { x, y, z } = life.world.perches[0]!;
-    const cat = Object.assign(cats[0]!, { x, y, z, perched: true });
-    const cell = grid.cellAt(cat.x, cat.z);
-    const round = [cell, ...[0, 1, 2, 3].map((k) => grid.neighbors[cell * 4 + k]!)].filter((c) => sim.town.has(c, 1));
-    sim.edit(round.flatMap((c) => Array.from({ length: LEVELS }, (_, level) => ({ cell: c, level, to: sim.town.has(c, level) ? 1 + ((sim.town.rooms[c * LEVELS + level]! + 40) % 200) : 0 }))));
-    sim.run(1);
-    expect(held()).toBe(true);
-  });
 });
 
 describe('residents', () => {

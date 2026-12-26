@@ -128,12 +128,13 @@ export class RigPool {
 export class Costume {
   private readonly levels: { mesh: Mesh & { count: number }; who: InstancedBufferAttribute; count: number }[];
 
-  constructor(scene: Scene, shapes: readonly BufferGeometry[], material: Material, capacity: number, name: string) {
+  constructor(scene: Scene, shapes: readonly BufferGeometry[], material: Material, capacity: number, name: string, shade = true) {
     this.levels = shapes.map((shape) => {
       const who = new InstancedBufferAttribute(new Uint32Array(capacity), 1);
       shape.setAttribute('who', who);
       const mesh = Object.assign(new Mesh(shape, material), { count: 0, name, frustumCulled: false, visible: false });
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.castShadow = shade;
+      mesh.receiveShadow = true;
       mesh.userData.dynamic = true;
       scene.add(mesh);
       return { mesh, who, count: 0 };
