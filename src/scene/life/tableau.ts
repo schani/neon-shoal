@@ -14,7 +14,7 @@ export interface Mark {
 }
 
 /** Radians to either side of the way the player looks: the path before them stays open. The scene is best at a third of the picture. */
-const ASIDE = [0.17, 0.22, 0.27, 0.32, 0.38, 0.44];
+const ASIDE = [0.22, 0.27, 0.17, 0.32, 0.38, 0.44];
 const THIRD = 0.24;
 /** Metres between two distances tried. */
 const STEP = 0.6;
@@ -25,6 +25,8 @@ const BY = 1.2;
 export const FACE = 1.58;
 /** Lux at which a face is as bright as it need be. */
 const ENOUGH = 60;
+/** What a place without a lamp is worth beside a well lit one. */
+const UNLIT = 0.3;
 /** Radians by which the line between the two is turned from the picture, and by which each of them turns from the other towards it. */
 const SLANTS = [-0.4, 0, 0.4];
 const [HOST, GUEST] = [0.55, 0.3];
@@ -46,11 +48,14 @@ export function place(street: Pavement, town: Town, player: Looker, [near, far]:
         const [x, z] = [player.x + ux * d, player.z + uz * d];
         const cell = free(x, z);
         if (cell < 0) continue;
+        const fits = (street.free(cell, x, z, BY) ? 0.5 : 1) * (1 - 2.2 * Math.abs(turn - THIRD)) * (1 - 0.06 * (d - near));
+        // Lamps are dear to ask for.
+        if (fits * (UNLIT + 1) <= most) continue;
         const from = lamp(x, z);
         const [lx, lz] = from ? [from.x - x, from.z - z] : [0, 0];
         const away = Math.hypot(lx, lz) + 1e-3;
         const lit = from ? Math.min(1, from.lux / ENOUGH) ** 0.5 / (1 + 0.5 * Math.max(0, (from.y - DECK_Y - FACE) / away - 0.8)) : 0;
-        const worth = (0.3 + lit) * (street.free(cell, x, z, BY) ? 0.5 : 1) * (1 - 2.2 * Math.abs(turn - THIRD)) * (1 - 0.06 * (d - near));
+        const worth = (UNLIT + lit) * fits;
         if (worth <= most) continue;
         for (const slant of SLANTS)
           for (const way of [-1, 1]) {
