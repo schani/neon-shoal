@@ -146,7 +146,7 @@ export function quayCrane(k: Kit, a: number, b: number, y: number, tint: number,
   for (const t of [0.5, 0.95]) k.beam([a, apex, front + 2], [a, deck + 2 + (tip[1] - deck - 1) * t, front + (tip[2] - front) * t], 0.5, 0.5, paint);
   k.box(a, back + 7, 8, 11, deck + 2.4, deck + 7.6, { ...plain(0xb9bab4), flood });
   k.box(a + 3, front - (folded ? -3 : 9), 2.6, 3.2, deck - 3.4, deck - 0.4, { skin: Skin.offices, tint: 0xd8d8d0, seed: 0.9, flood });
-  for (const s of [-half, half]) k.lamp(a + s, front - 0.8, deck - 1.4, 1, lamp(COLD, 0.8));
+  for (const s of [-half, half]) k.lamp(a + s, front - 0.8, deck - 1.4, 1, lamp(SODIUM, 0.55));
   k.lamp(a, front + 2, apex + 1.2, 1.1, RED);
 }
 
