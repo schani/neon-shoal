@@ -200,7 +200,7 @@ export class People implements Streets {
         const level = nodeLevel(p.node);
         if (!world.town.has(cell, level)) {
           // Nobody falls out of a town that another has taken the place of.
-          if (fresh) Object.assign(p, { presence: 0, doing: 'leave' });
+          if (fresh) Object.assign(p, { presence: 0, doing: 'leave', lead: null });
           else Object.assign(p, { doing: 'fall', fallSpeed: 0 });
           continue;
         }

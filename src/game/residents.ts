@@ -105,7 +105,7 @@ export const CAST: readonly Character[] = [
     name: 'Dov Castellane',
     trade: 'Launderer',
     color: 0xd8d4c4,
-    body: 'Gardener_Male_01',
+    body: 'Male_Adult_08',
     wave: 1,
     ask: 'I need a balcony with a cage on it and a neighbour who doesn’t mind dripping. The Stacks, obviously.',
     thanks: 'Forty shirts out by six. That is a flag, where I come from.',

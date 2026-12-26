@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { FIRST_WEATHER, Evening } from '../src/game/evening';
+import { LEVELS } from '../src/model';
 import { grid, room, Sim } from './sim';
 
-const { neighbors } = grid;
+const { centers, neighbors } = grid;
 const mark = grid.cellAt(0, 0);
 /** The marked cell, two beside it and the one at the corner between. */
 const stage = ((): number[] => {
@@ -76,4 +77,16 @@ describe('the first evening', () => {
     expect(hours).toBeGreaterThan(1.5);
     expect(hours).toBeLessThan(3);
   });
+});
+
+it('leaves nobody of an old town on the water', () => {
+  const sim = new Sim(2);
+  const { rooms } = sim.town;
+  sim.load(rooms.map((_, k) => (k % LEVELS === 0 && Math.hypot(centers[(k / LEVELS) * 2]!, centers[(k / LEVELS) * 2 + 1]!) < 24 ? room : 0)));
+  sim.run(4);
+  expect(inside(sim).people.people.length).toBeGreaterThan(15);
+  sim.load(new Uint8Array(rooms.length));
+  sim.life.expect(0.7);
+  sim.run(6);
+  expect(inside(sim).people.people.filter((p) => !p.helm)).toEqual([]);
 });

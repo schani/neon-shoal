@@ -111,6 +111,8 @@ export class Game implements GameApi {
   /** The view is being moved with keys or sticks. */
   private turning = false;
   /** Platforms that would make a first street, once that is wanted. */
+  private course: readonly number[] | null = null;
+  /** The same once the camera has come to rest with them in sight. */
   private lane: readonly number[] | null = null;
   /** The camera is still ours to move. */
   private framed = false;
@@ -697,7 +699,7 @@ export class Game implements GameApi {
   /** Until the player takes the camera, it steps back as the first town grows. */
   private keepFramed(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, orbit.yaw, this.lane ?? []);
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, orbit.yaw, this.course ?? []);
     const aside = Math.hypot(x - orbit.target.x, z - orbit.target.z);
     if (distance < orbit.distance * 1.03 && aside < orbit.distance * 0.06) return;
     orbit.flyTo(x, y, z, Math.max(distance, orbit.distance), orbit.yaw, pitch);
@@ -716,11 +718,12 @@ export class Game implements GameApi {
     const { town, builder } = this;
     const { lesson } = this.view;
     if (this.view.uiHidden) return null;
-    if (lesson === 'street' && !this.lane) {
-      this.lane = lane(town, STREET, (cell) => this.sight(cell));
+    if (lesson === 'street' && !this.course) {
+      this.course = lane(town, STREET, (cell) => this.sight(cell));
       if (this.framed) this.keepFramed();
     }
-    const next = lesson === 'street' ? this.lane?.[Math.floor(this.coach.shown / STRIDE)] : undefined;
+    if (!this.scene.orbit.flying) this.lane = this.course;
+    const next = lesson === 'street' ? this.lane?.[Math.floor(this.coach.shown / STRIDE) % (STREET + 2)] : undefined;
     const at =
       lesson === 'platform' && !town.roomCount() ? { cell: town.grid.cellAt(0, 0), level: 0 } : lesson === 'room' && town.top(builder.plot) === 0 ? { cell: builder.plot, level: 1 } : next !== undefined ? { cell: next, level: 0 } : null;
     return at && { ...at, mode: 'add', color: roomSwatch(packRoom(this.view.style, this.view.hue)).neon, calling: true };
@@ -800,7 +803,7 @@ export class Game implements GameApi {
     this.foresight.reset();
     this.people = [];
     this.focus.built();
-    this.lane = null;
+    this.course = this.lane = null;
     this.book.observe(formations, () => this.scene.fields, edits);
     if (!this.quiet) {
       if (!this.retracing) {

@@ -59,6 +59,13 @@
   --edge-l: max(var(--gap), env(safe-area-inset-left));
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass: var(--ink);
+    --frost: none;
+  }
+}
+
 #ui {
   font: 500 0.9375rem/1.4 'National Park', 'Station Captions', system-ui, sans-serif;
   color: var(--text);
