@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { Avatar } from '../src/engine';
+import { type Avatar, Mark } from '../src/engine';
 import { Rng, STYLES } from '../src/model';
 import { castFor, coloursOf, outfit } from '../src/scene/life/cast';
 
@@ -15,12 +15,12 @@ const seen = (c: RGB): { value: number; colour: number } => {
 };
 
 /** Who walks the streets of a district, as the wardrobe draws them. */
-const strangers = (rain: boolean, from: (typeof STYLES)[number]['id']) =>
+const strangers = (rain: boolean, from: (typeof STYLES)[number]['id'], bodies = avatars) =>
   [...Array(1500)].map((_, k) => {
     const r = new Rng(k * 2654435 + 17);
     const seed = r.next();
-    const look = castFor(avatars, 'walker', r.next(), rain, (k * 0.56984) % 1, from);
-    const body = avatars[look.avatar]!;
+    const look = castFor(bodies, 'walker', r.next(), rain, (k * 0.56984) % 1, from);
+    const body = bodies[look.avatar]!;
     const colours = coloursOf(body, look, seed, null);
     const on: readonly string[] = outfit(look, rain);
     const dyed = ({ rgb, w }: { rgb: RGB; w: number }, k: 0 | 1): RGB => rgb.map((v, i) => v * (w > 1 ? light(body.tones[k]!) : body.tones[k]![i]!));
@@ -99,4 +99,23 @@ it('nobody has straps over a veil, over a coat, or over a hood that lies on the 
   const wrapped = all.filter((s) => s.body.role === 'veiled' || s.body.name === 'Male_Adult_04' || s.on.includes('raincoat'));
   expect(new Set(wrapped.map((s) => s.body.name)).size).toBeGreaterThan(1);
   expect(wrapped.filter((s) => ['straps', 'sling'].some((p) => s.on.includes(p))).length).toBe(0);
+});
+
+/** Seen from afar, or lit; and smaller things. */
+const BOLD = ['visor', 'monocle', 'respirator', 'headset', 'phones', 'collar', 'band', 'armL', 'armR', 'legL', 'legR', 'goggles', 'spine', 'frame', 'lightbar', 'beam', 'clearCoat', 'raincoat'];
+const SMALL = ['mask', 'wrist', 'slab'];
+const LIMBS = ['armL', 'armR', 'legL', 'legR'];
+
+it.each(weathers)('everybody has two things of their time on them, one of them seen from afar or lit, and few are rebuilt, %s', (_, rain) => {
+  const fits = Object.fromEntries([...BOLD, 'mask', 'wrist', 'glasses'].filter((p) => !['raincoat', 'phones'].includes(p)).map((p) => [p, [[0, 1, 0]]]));
+  const bodies = avatars.map((a) => ({ ...a, wear: { ...fits, ...a.wear } }));
+  const all = STYLES.flatMap(({ id }) => strangers(rain, id, bodies));
+  const flair = (s: Stranger): number => +!!s.colours.marks.rgb[0] + +!!s.colours.marks.rgb[1] + +!!s.colours.tips.w;
+  const things = all.map((s) => ({ bold: BOLD.filter((p) => s.on.includes(p)).length, more: SMALL.filter((p) => s.on.includes(p)).length + flair(s) }));
+  expect(things.filter((t) => !t.bold).length / all.length).toBeLessThan(0.02);
+  expect(things.filter((t) => t.bold + t.more < 2).length / all.length).toBeLessThan(0.03);
+  const rebuilt = share(all, (s) => LIMBS.filter((p) => s.on.includes(p)).length > 1 || s.on.includes('frame'));
+  expect(rebuilt).toBeGreaterThan(0.04);
+  expect(rebuilt).toBeLessThan(1 / 8);
+  expect(share(all, (s) => s.colours.marks.rgb[0] === Mark.shell)).toBeLessThan(0.02);
 });
