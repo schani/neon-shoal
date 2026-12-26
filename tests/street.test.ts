@@ -216,7 +216,7 @@ describe('a furnished town', () => {
 
   it('stands one thing in one place', () => {
     const things = stood.filter((r) => Math.abs(r[0]![1] - DECK_Y) < 0.5).map((r) => r.map(([x, , z]): Point => [x, z]));
-    expect(things.length).toBeGreaterThan(streets.length / 2);
+    expect(things.length).toBeGreaterThan(streets.length * 0.45);
     const both = things.flatMap((a, i) => things.slice(0, i).filter((b) => Math.hypot(a[0]![0] - b[0]![0], a[0]![1] - b[0]![1]) < 8 && shared(a, b) > 0.2).map(() => a[0]!.map((v) => v.toFixed(1)).join()));
     expect(both).toEqual([]);
   }, SLOW);

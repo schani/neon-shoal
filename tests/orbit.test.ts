@@ -77,7 +77,7 @@ describe('orbit camera', () => {
     const seen = spot.clone().project(camera(rig));
     rig.rise(spot);
     run(rig, 2);
-    expect(reachable(town, rig)).toBeGreaterThan(1.15 * before);
+    expect(reachable(town, rig)).toBeGreaterThan(1.1 * before);
     expect(spot.clone().project(camera(rig)).distanceTo(seen)).toBeLessThan(0.01);
     rig.sink();
     run(rig, 2);

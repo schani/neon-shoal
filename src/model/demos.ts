@@ -36,6 +36,20 @@ const row = (g: Grid, cell: number, edge: number, n: number): number[] => {
 /** Floors of the corporate centre of the metropolis by blocks of 14 m: a few towers, each of its own height. */
 const TOWERS: Record<string, number> = { '0,1': 19, '0,-1': 12, '1,-1': 12, '-1,0': 11, '0,2': 11, '1,0': 9, '-1,1': 5 };
 
+const fromLine = (x: number, z: number, ax: number, az: number, bx: number, bz: number): number => {
+  const [dx, dz] = [bx - ax, bz - az];
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - ax - dx * t, z - az - dz * t);
+};
+
+/** Avenues of the metropolis: from x, z to x, z, half their width in metres, and whether they cross the canal. */
+const AVENUES = [
+  [-31, 46, 62, -78, 5.4, true],
+  [48.5, 82, 12.5, -28, 4.9, true],
+  [12, 84, -100, 0, 5, false],
+  [5, -7, 22, 5, 5, false],
+] as const;
+
 const builders = {
   /** Nothing but sea. */
   empty: () => {},
@@ -115,23 +129,33 @@ const builders = {
     each(g, (c, x, z, r, a) => {
       const edge = 88 + 14 * Math.sin(a * 3 + 1) + 9 * Math.sin(a * 7);
       if (r > edge) return;
+      // Metres from the edge of the nearest avenue.
+      const aside = (bridges: boolean) => Math.min(...AVENUES.map(([ax, az, bx, bz, half, over]) => (over || !bridges ? fromLine(x, z, ax, az, bx, bz) - half : 99)));
       const canal = Math.abs(x * 0.45 - z * 0.9 + 14 * Math.sin(x * 0.045));
-      if (canal < 7) return;
+      if (canal < 7 && aside(true) > 0) return;
       const central = r < 26;
       const style = central ? 2 : Math.floor(((a + Math.PI) / (2 * Math.PI)) * 5.999 + (r < 30 ? 2 : 0)) % STYLE_COUNT;
       const block = hash(Math.round(x / 14), Math.round(z / 14), 9);
-      const hue = Math.floor(hash(Math.round(x / 9), Math.round(z / 9), 3) * 8);
+      const [along, across] = [z * 0.8 - x * 0.6 + 400, x * 0.8 + z * 0.6 + 400];
+      // On the southern quay the houses are low and wide.
+      const quay = (z > 62 || along > 463) && x > -34;
+      const plot = quay ? 16 : 9;
+      const hue = Math.floor(hash(Math.round(x / plot), Math.round(z / plot), 3) * 8);
       put(c, 0, packRoom(style, hue));
-      const street = Math.abs(((x * 0.8 + z * 0.6 + 400) % 26) - 13) < 3.4 || Math.abs(((z * 0.8 - x * 0.6 + 400) % 34) - 17) < 3.2;
-      if (canal < 12 || r > edge - 7) return;
+      if (aside(false) < 0 || canal < 12 || r > edge - 6) return;
+      const street = Math.abs((across % 26) - 13) < 3.4 || Math.abs((along % 34) - 17) < 3.2;
       const core = Math.max(0, 1 - r / 85);
       const tower = TOWERS[`${Math.round(x / 14)},${Math.round(z / 14)}`] ?? 4;
-      const floors = central ? tower - Math.floor(hash(c, 2) * 3.5) : Math.max(1, Math.round((0.25 + block * block) * (3 + 19 * core * core) + hash(c, 2) * 1.6));
+      let floors = central ? tower - Math.floor(hash(c, 2) * 3.5) : Math.max(1, Math.round((0.25 + (block > 0.86 ? 0.1 : block * block)) * (3 + 19 * core * core) + hash(c, 2) * 1.6));
       if (street) {
         if (hash(c, 8) < 0.1) for (let l = 3; l < 5; l++) put(c, l, packRoom(style, hue));
         return;
       }
-      if (block > 0.86 && r > 22) return;
+      if (block > (x > 34 ? 0.96 : 0.86) && r > 22) return;
+      // Three houses stand between two streets, back to back. The one in the middle is low, or higher than those in front of it.
+      const back = Math.abs(((across + 13) % 26) - 13) < 3.4 && Math.abs((along % 34) - 17) > 8;
+      if (back && !central) floors = hash(c, 58) < 0.5 ? Math.max(1, floors - 3) : floors + (style === 1 ? 0 : 2);
+      if (quay) floors = Math.min(floors, 2);
       column(put, c, packRoom(style, hue), Math.min(floors, LEVELS - 2));
     });
   },
