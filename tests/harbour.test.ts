@@ -1,6 +1,8 @@
 import { Vector3 } from 'three/webgpu';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Vehicle } from '../src/engine';
+import type { Track } from '../src/scene/life/fairway';
+import type { Pose } from '../src/scene/life/ship';
 import { grid, room, Sim } from './sim';
 
 vi.setConfig({ testTimeout: 240_000, hookTimeout: 240_000 });
@@ -45,4 +47,15 @@ describe('what is tied up along the quays', () => {
     for (const b of moored) for (const p of keel(b)) for (const r of rocks) expect(Math.hypot(r.x - p.x, r.z - p.z)).toBeGreaterThan(2.5);
   });
   it('is of every kind', () => expect(new Set(moored.map((b) => b.craft.model))).toEqual(new Set(['sampan', 'tourSampan', 'freightSampan', 'kitchenSampan', 'waterTaxi'])));
+});
+
+it('leaves room at some of its steps for those who call, and lets them come along the quay', () => {
+  const sim = new Sim(4);
+  sim.edit([...Array(grid.cellCount).keys()].filter((c) => Math.hypot(grid.centers[c * 2]!, grid.centers[c * 2 + 1]!) < 45).map((cell) => ({ cell, level: 0, to: room })));
+  sim.run(1);
+  const { boats } = sim.life as unknown as { boats: { planning: unknown; rounds: ({ track: Track; call: { s: number; lie: Pose } | null } | null)[]; update(dt: number): void } };
+  for (let i = 0; i < 2000 && boats.planning; i++) boats.update(1 / 30);
+  const calls = boats.rounds.flatMap((r) => (r?.call ? [{ way: r.track.yaw(r.call.s), berth: r.call.lie.yaw }] : []));
+  expect(calls.length).toBeGreaterThan(0);
+  for (const { way, berth } of calls) expect(Math.cos(way - berth)).toBeGreaterThan(0.75);
 });
