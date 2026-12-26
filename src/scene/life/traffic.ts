@@ -2,12 +2,25 @@ import { type ContactShadows, type Engine, G, linear, type Model, type Vehicle }
 import { hash, Rng } from '../../model';
 import type { Anchor } from '../formations/anchors';
 import { easeInOut } from '../rig/smooth';
+import { type Airspace, CLEAR, HALF_WIDTH, Pilot, ROOMY } from './airspace';
 import { attitude, hermite, type Point, Spring, wrap } from './motion';
 import { type Chart, loop, type Route } from './routes';
 
 const MAX = 20;
 /** Metres kept clear around the camera, except by what serves a landing pad. */
 const BERTH = 26;
+
+/** Metres that a driver may keep off the middle of the lane. */
+const SIDE = 3.4;
+/** How steeply lanes climb. */
+const STEEP = 0.35;
+/** Metres round a pad that belong to it, how high its fittings stand, and how high above it cars come in. */
+const APRON = 9;
+const FITTINGS = 4;
+const HOVER = 6;
+/** Metres above a surface, and from the camera, within which jets are seen to blow dust and wet off it. */
+const STIRS = 8.5;
+const SEEN = 70;
 
 /** Nose-down angle that turns lift into speed when cruising, radians. */
 const LEAN = 0.09;
@@ -27,6 +40,8 @@ interface Type {
   heavy: number;
   /** Berths kept from the camera. */
   room: number;
+  /** Half its width, if it is wider than a car. */
+  half?: number;
   /** A bus: its floor stays level, and there is one of its kind at a time. */
   bus?: boolean;
 }
@@ -39,7 +54,7 @@ const TYPES: readonly Type[] = [
   { model: 'bus', share: 0.05, cruise: 8.5, paints: [[0x2c6068, 0xc0bba8], [0x30488a, 0xc6c3b4]], heavy: 0.8, room: 1.8, bus: true },
   { model: 'shuttle', share: 0.04, cruise: 9.5, paints: [[0x9a2c20, 0xc8bd9e], [0xb07a1c, 0x3c403e]], heavy: 0.6, room: 1.4, bus: true },
   { model: 'tram', share: 0.05, cruise: 7.5, paints: [[0x2a7048, 0xd0bf8c], [0x8a2a32, 0xc4bda8]], heavy: 0.9, room: 1.8, bus: true },
-  { model: 'lifter', share: 0.1, cruise: 7.5, paints: [[0xa05212, 0x2c2e30]], heavy: 0.9, room: 1.6 },
+  { model: 'lifter', share: 0.1, cruise: 7.5, paints: [[0xa05212, 0x2c2e30]], heavy: 0.9, room: 1.6, half: 3.2 },
   { model: 'police', share: 0.06, cruise: 14.5, paints: [[0x15181c, 0xb4b2aa]], heavy: 0.1, room: 1 },
 ];
 
@@ -54,6 +69,7 @@ interface Car extends Point {
   cruise: number;
   side: number;
   lift: number;
+  readonly pilot: Pilot;
   /** Leftover of the last lane, fading out, so replanning never snaps. */
   drift: Point;
   /** Where it has moved aside for the camera. */
@@ -93,6 +109,7 @@ export class Traffic {
   constructor(
     private readonly engine: Engine,
     private readonly chart: Chart,
+    private readonly sky: Airspace,
   ) {}
 
   /** Everything in the air here, for the ear. */
@@ -102,13 +119,17 @@ export class Traffic {
 
   /** Draw new lanes for the city as it is now, a little each frame. */
   replan(tier: number, places: readonly Anchor[]): void {
-    this.pads = places.filter((a) => a.kind === 'pad');
-    for (const c of this.cars) if (c.pad) c.pad = this.pads.find((p) => p.id === c.pad!.id) ?? null;
-    this.planning = this.plan(tier);
+    this.planning = this.plan(tier, places);
   }
 
-  private *plan(tier: number): Generator<void, void> {
-    const { chart } = this;
+  private *plan(tier: number, places: readonly Anchor[]): Generator<void, void> {
+    const { chart, sky } = this;
+    yield* sky.survey();
+    // A pad that is hemmed in stays empty.
+    this.pads = places.filter((a) => a.kind === 'pad' && sky.over(a.x, a.z, CLEAR + HALF_WIDTH) < a.y + FITTINGS);
+    for (const c of this.cars) if (c.pad) c.pad = this.pads.find((p) => p.id === c.pad!.id) ?? null;
+    const reach = CLEAR + HALF_WIDTH + 1;
+    yield* chart.lookUp(sky, reach);
     const count = [0, 1, 1, 2, 3][tier]!;
     const next: Lane[] = [];
     const rng = new Rng(17);
@@ -124,6 +145,7 @@ export class Traffic {
         yield;
         const route = yield* chart.plan(cost, stops, (_x, _z, t) => altitude + 1.6 * Math.sin(t * Math.PI * 4 + roll));
         if (route && route.length > 60) {
+          sky.clear(route.points, route.gap, reach, ROOMY, STEEP, true);
           next.push({ route, altitude });
           break;
         }
@@ -141,7 +163,7 @@ export class Traffic {
       const { route } = lanes[c.lane]!;
       c.s = route.nearest(c.x, c.z);
       this.onLane(c, c.s, p);
-      if (c.phase === 'cruise') c.drift = { x: c.x - p.x, y: c.y - p.y, z: c.z - p.z };
+      if (c.phase === 'cruise') c.drift = { x: c.x - p.x, y: c.y - c.pilot.up - p.y, z: c.z - p.z };
     }
   }
 
@@ -166,7 +188,7 @@ export class Traffic {
       if (d > best) [best, s] = [d, at];
     }
     const c: Car = {
-      craft, type, key: this.keys++, lane, s, speed: 0, cruise: type.cruise * rng.range(0.9, 1.12), side: rng.range(1, 3.4) * (rng.chance(0.5) ? 1 : -1), lift: rng.range(-1.6, 1.6), ...zero(), drift: zero(), dodge: zero(), v: zero(),
+      craft, type, key: this.keys++, lane, s, speed: 0, cruise: type.cruise * rng.range(0.9, 1.12), side: rng.range(1, SIDE) * (rng.chance(0.5) ? 1 : -1), lift: rng.range(0, 2.4), pilot: new Pilot(), ...zero(), drift: zero(), dodge: zero(), v: zero(),
       yaw: 0, roll: new Spring(), pitch: new Spring(-LEAN), pad, phase: 'cruise', t: rng.range(5, 25), from: zero(), fv: zero(), leaving: false,
     };
     c.speed = c.cruise;
@@ -215,7 +237,10 @@ export class Traffic {
       if (lanes.length) this.steer(c, dt);
       // Anything that still ends up in front of the lens is gone before it fills it.
       const crowding = c.phase === 'cruise' && this.distance(c) < BERTH * type.room * 0.6;
-      craft.presence = Math.max(0, Math.min(1, craft.presence + (c.leaving || crowding ? -dt * 1.6 : dt * 0.7)));
+      // Built in, however fast it climbed.
+      const lost = c.phase !== 'parked' && this.sky.inside(c);
+      c.leaving ||= lost;
+      craft.presence = lost ? 0 : Math.max(0, Math.min(1, craft.presence + (c.leaving || crowding ? -dt * 1.6 : dt * 0.7)));
       if (c.leaving && craft.presence === 0) {
         engine.fleet.remove(craft);
         cars.splice(i, 1);
@@ -227,8 +252,17 @@ export class Traffic {
       const tilt = type.bus ? LEVEL : 1;
       attitude(craft.matrix, c.x, c.y + gust(0.9, 40) * 0.08, c.z, c.yaw, (c.pitch.value + gust(0.7, 55) * 0.012) * tilt, (c.roll.value + gust(0.53, 70) * 0.026) * tilt);
       const height = c.pad && Math.hypot(c.x - c.pad.x, c.z - c.pad.z) < 3 ? Math.max(0, c.y - c.pad.y) : 99;
+      if (flying) this.stir(c, dt);
       if (height < 9) contact.add(c.pad!.x, c.pad!.y, c.pad!.z, c.yaw, 1.7, 2.8, 0.55 * (1 - height / 9));
     }
+  }
+
+  /** Dust, or spray where it is wet, driven outwards by the jets. */
+  private stir(c: Car, dt: number): void {
+    const { pad } = c;
+    const ground = pad && Math.hypot(c.x - pad.x, c.z - pad.z) < 3 ? pad.y : this.sky.over(c.x, c.z, 0.5);
+    const near = 1 - (c.y - ground) / STIRS;
+    if (near > 0 && this.distance(c) < SEEN && this.rng.chance(dt * 5)) this.engine.weather.burst('dust', c.x, ground, c.z, 0, 0, 0, 0.15 * c.craft.thrust * near);
   }
 
   private closest(pad: Anchor): number {
@@ -282,6 +316,12 @@ export class Traffic {
         c.drift[a] *= k;
         c[a] = p[a] + c.drift[a] + c.dodge[a];
       }
+      this.clear(c, (t) => {
+        this.onLane(c, c.s + c.speed * t, p);
+        const k = Math.exp(-t * 0.9);
+        for (const a of ['x', 'y', 'z'] as const) p[a] += c.drift[a] * k + c.dodge[a];
+        return p;
+      }, dt);
       if (c.pad) {
         c.t -= dt;
         const near = Math.hypot(c.x - c.pad.x, c.z - c.pad.z);
@@ -291,7 +331,7 @@ export class Traffic {
     else {
       // The pad is gone: back into the lane from wherever it is.
       this.onLane(c, c.s, p);
-      Object.assign(c, { phase: 'cruise', dodge: zero(), drift: { x: c.x - p.x, y: c.y - p.y, z: c.z - p.z }, speed: 0 });
+      Object.assign(c, { phase: 'cruise', dodge: zero(), drift: { x: c.x - p.x, y: c.y - c.pilot.up - p.y, z: c.z - p.z }, speed: 0 });
     }
 
     // Attitude follows from the motion itself: nose along the path, roll from lateral pull, pitch from thrust.
@@ -318,46 +358,62 @@ export class Traffic {
     if (type.model === 'police') craft.alarm = ease(craft.alarm, hash(Math.floor(G.time.value / 40), c.key, 5) < 0.4 ? 1 : 0, 6);
   }
 
+  /** Fly as meant, or higher where the city comes too close. */
+  private clear(c: Car, way: (t: number) => Point, dt: number): void {
+    const { pad } = c;
+    c.pilot.steer(way, (p) => {
+      const top = this.sky.over(p.x, p.z, CLEAR + (c.type.half ?? HALF_WIDTH));
+      const off = pad ? Math.hypot(p.x - pad.x, p.z - pad.z) : Infinity;
+      if (off < APRON && top < pad!.y + FITTINGS) return off < 1 ? 0 : pad!.y + HOVER - 1;
+      return top + ROOMY;
+    }, dt);
+    c.y += c.pilot.up;
+  }
+
   private serve(c: Car, pad: Anchor, dt: number): void {
-    const { p, q } = this;
     c.t += dt;
+    if (c.phase === 'approach' && c.t > this.inbound(c, pad) + 4.5) {
+      c.phase = 'parked';
+      c.t = -9 - c.craft.seed * 14;
+    } else if (c.phase === 'parked' && c.t > 0) this.begin(c, 'depart');
+    Object.assign(c, this.serving(c, pad, c.t));
+    if (c.phase !== 'parked') this.clear(c, (t) => this.serving(c, pad, c.t + t), dt);
+    if (c.phase === 'depart' && c.t >= 9.2) Object.assign(c, { phase: 'cruise', s: this.exit(c, pad), drift: zero(), dodge: zero(), speed: c.cruise, t: 26 + c.craft.seed * 40 });
+  }
+
+  /** Seconds until it hovers over its pad. */
+  private inbound(c: Car, pad: Anchor): number {
+    return 3.5 + Math.hypot(c.from.x - pad.x, c.from.z - pad.z) / 8;
+  }
+
+  /** Where on its lane it joins the others again. */
+  private exit(c: Car, pad: Anchor): number {
+    return this.lanes[c.lane]!.route.nearest(pad.x, pad.z) + 34;
+  }
+
+  /** Where it means to be `t` seconds into its landing or its start. */
+  private serving(c: Car, pad: Anchor, t: number): Point {
+    const { p, q } = this;
+    const over = (y: number): Point => Object.assign(q, { x: pad.x, y: pad.y + y, z: pad.z });
+    if (c.phase === 'parked') return over(0);
     if (c.phase === 'approach') {
-      const over: Point = { x: pad.x, y: pad.y + 6, z: pad.z };
-      const time = 3.5 + Math.hypot(c.from.x - pad.x, c.from.z - pad.z) / 8;
-      if (c.t < time) {
-        const t = c.t / time;
-        // Slows to a hover: the curve's end speed is zero.
-        hermite(c.from, { x: c.fv.x * time, y: c.fv.y * time, z: c.fv.z * time }, over, { x: 0, y: -1, z: 0 }, t, q);
-        const clear = this.chart.roofAlong(c.from.x, c.from.z, pad.x, pad.z) + 4;
-        q.y = Math.max(q.y, Math.min(clear, q.y + Math.sin(t * Math.PI) * 12));
-      } else {
-        const t = easeInOut((c.t - time) / 4.5);
-        Object.assign(q, { x: pad.x, y: pad.y + 6 * (1 - t), z: pad.z });
-        if (c.t > time + 4.5) {
-          c.phase = 'parked';
-          c.t = -9 - c.craft.seed * 14;
-        }
-      }
-      Object.assign(c, q);
-    } else if (c.phase === 'parked') {
-      c.y = pad.y;
-      if (c.t > 0) this.begin(c, 'depart');
-    } else if (c.t < 3.2) Object.assign(c, { x: pad.x, y: pad.y + 7 * easeInOut(c.t / 3.2), z: pad.z });
-    else {
-      const time = 6;
-      const t = (c.t - 3.2) / time;
-      const s = this.lanes[c.lane]!.route.nearest(pad.x, pad.z) + 34;
-      this.onLane(c, s, p);
-      this.onLane(c, s + 1, q);
-      hermite({ x: pad.x, y: pad.y + 7, z: pad.z }, { x: 0, y: 3, z: 0 }, p, { x: (q.x - p.x) * c.cruise * time, y: 0, z: (q.z - p.z) * c.cruise * time }, Math.min(1, t), c);
-      if (t >= 1) Object.assign(c, { phase: 'cruise', s, drift: zero(), dodge: zero(), speed: c.cruise, t: 26 + c.craft.seed * 40 });
+      const time = this.inbound(c, pad);
+      if (t >= time) return over(HOVER * (1 - easeInOut((t - time) / 4.5)));
+      // Slows to a hover: the curve's end speed is zero.
+      return hermite(c.from, { x: c.fv.x * time, y: c.fv.y * time, z: c.fv.z * time }, { x: pad.x, y: pad.y + HOVER, z: pad.z }, { x: 0, y: -1, z: 0 }, t / time, q);
     }
+    if (t < 3.2) return over(7 * easeInOut(t / 3.2));
+    const time = 6;
+    const s = this.exit(c, pad);
+    this.onLane(c, s, p);
+    this.onLane(c, s + 1, q);
+    return hermite({ x: pad.x, y: pad.y + 7, z: pad.z }, { x: 0, y: 3, z: 0 }, p, { x: (q.x - p.x) * c.cruise * time, y: 0, z: (q.z - p.z) * c.cruise * time }, Math.min(1, (t - 3.2) / time), q);
   }
 
   private begin(c: Car, phase: 'approach' | 'depart'): void {
     c.phase = phase;
     c.t = 0;
-    c.from = { x: c.x, y: c.y, z: c.z };
+    c.from = { x: c.x, y: c.y - c.pilot.up, z: c.z };
     c.fv = { ...c.v };
   }
 }

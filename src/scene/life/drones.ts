@@ -1,8 +1,8 @@
 import { type Engine, G, linear, type Vehicle } from '../../engine';
 import { nodeCell, type NodeId, nodeLevel, Rng } from '../../model';
 import { easeInOut } from '../rig/smooth';
-import { attitude, Spring, wrap } from './motion';
-import type { Chart } from './routes';
+import { type Airspace, CLEAR, Pilot } from './airspace';
+import { attitude, type Point, Spring, wrap } from './motion';
 import type { World } from './world';
 
 const MAX = 6;
@@ -11,6 +11,7 @@ const NEAR = 7;
 
 interface Drone {
   craft: Vehicle;
+  pilot: Pilot;
   from: { x: number; y: number; z: number };
   to: { x: number; y: number; z: number };
   top: number;
@@ -35,7 +36,7 @@ export class Drones {
   constructor(
     private readonly engine: Engine,
     private readonly world: World,
-    private readonly chart: Chart,
+    private readonly sky: Airspace,
   ) {}
 
   replan(): void {
@@ -62,9 +63,19 @@ export class Drones {
     d.from = { ...d.to };
     d.to = to;
     const span = Math.hypot(to.x - d.from.x, to.z - d.from.z);
-    d.top = Math.max(this.chart.roofAlong(d.from.x, d.from.z, to.x, to.z), d.from.y, to.y) + 4 + d.craft.seed * 5;
+    d.top = Math.max(d.from.y, to.y);
+    for (let s = 0; s <= span; s += CLEAR) d.top = Math.max(d.top, this.sky.over(d.from.x + ((to.x - d.from.x) * s) / span, d.from.z + ((to.z - d.from.z) * s) / span, CLEAR * 1.5));
+    d.top += CLEAR + d.craft.seed * 5;
     d.time = 3.5 + span / 7.5 + (d.top * 2 - d.from.y - to.y) / 9;
     d.t = 0;
+  }
+
+  /** Straight up, over, and straight down, `t` seconds into it. */
+  private at(d: Drone, t: number): Point {
+    const k = Math.min(1, t / d.time);
+    const go = easeInOut((k - 0.22) / 0.56);
+    const sink = easeInOut((k - 0.72) / 0.28);
+    return { x: d.from.x + (d.to.x - d.from.x) * go, y: (d.from.y + (d.top - d.from.y) * easeInOut(k / 0.3)) * (1 - sink) + d.to.y * sink, z: d.from.z + (d.to.z - d.from.z) * go };
   }
 
   update(dt: number, tier: number): void {
@@ -75,7 +86,7 @@ export class Drones {
       const watcher = rng.chance(0.35);
       const craft = c && engine.fleet.add(watcher ? 'watcher' : 'courier', { seed: rng.next(), dirt: rng.range(0.3, 0.9), paint: linear(watcher ? 0x1a1d20 : rng.pick([0x9a978c, 0xa8690f, 0x3a4248, 0x7a2f22])), paint2: linear(0x202326), spin: 1 });
       if (c && craft) {
-        const d: Drone = { craft, from: c, to: c, top: c.y, time: 1, t: 1, ...c, vx: 0, vz: 0, yaw: rng.range(-3, 3), pitch: new Spring(), roll: new Spring() };
+        const d: Drone = { craft, pilot: new Pilot(), from: c, to: c, top: c.y, time: 1, t: 1, ...c, vx: 0, vz: 0, yaw: rng.range(-3, 3), pitch: new Spring(), roll: new Spring() };
         this.send(d);
         drones.push(d);
       }
@@ -92,12 +103,16 @@ export class Drones {
         continue;
       }
       d.t += dt;
-      const t = Math.min(1, d.t / d.time);
-      const go = easeInOut((t - 0.16) / 0.68);
-      const [x, z] = [d.from.x + (d.to.x - d.from.x) * go, d.from.z + (d.to.z - d.from.z) * go];
-      const climb = easeInOut(t / 0.3);
-      const sink = easeInOut((t - 0.72) / 0.28);
-      const y = (d.from.y + (d.top - d.from.y) * climb) * (1 - sink) + d.to.y * sink + 1.6 + 0.1 * Math.sin(G.time.value * 2.3 + craft.seed * 30);
+      // Built in: on to another roof, unseen.
+      const other = this.sky.inside(d) && this.pickRoof();
+      if (other) {
+        craft.presence = 0;
+        Object.assign(d, { from: other, to: other, t: d.time });
+      }
+      // What has been built in its way it climbs over.
+      d.pilot.steer((s) => this.at(d, d.t + s), (p) => (Math.min(Math.hypot(p.x - d.from.x, p.z - d.from.z), Math.hypot(p.x - d.to.x, p.z - d.to.z)) < 2 ? 0 : this.sky.over(p.x, p.z, CLEAR) + CLEAR), dt);
+      const { x, y: way, z } = this.at(d, d.t);
+      const y = way + d.pilot.up + 1.6 + 0.1 * Math.sin(G.time.value * 2.3 + craft.seed * 30);
       if (d.t > d.time + 3 + craft.seed * 9) this.send(d);
 
       const vx = (x - d.x) / dt;

@@ -3,6 +3,7 @@ import type { Formation, Town } from '../../model';
 import type { Ground } from '../architecture/streetPlan';
 import type { Folk } from '../voices';
 import { Airship } from './airship';
+import { Airspace } from './airspace';
 import { Animals } from './animals';
 import { Boats } from './boats';
 import { Carts } from './carts';
@@ -64,13 +65,14 @@ export class Life {
     this.contact = new ContactShadows(engine.scene, CAST + WALKERS + 512);
     this.people = new People(engine, this.world, (to) => this.boats.bring(this.world.landings, to));
     this.chart = new Chart(town);
-    this.traffic = new Traffic(engine, this.chart);
+    const sky = new Airspace(town, engine.geometry);
+    this.traffic = new Traffic(engine, this.chart, sky);
     this.parked = new Parked(engine);
     this.carts = new Carts(engine, town, this.world.ground);
-    this.flybys = new Flybys(engine, town);
+    this.flybys = new Flybys(engine, town, sky);
     this.boats = new Boats(engine, town, this.chart);
-    this.drones = new Drones(engine, this.world, this.chart);
-    this.airship = new Airship(engine, this.chart);
+    this.drones = new Drones(engine, this.world, sky);
+    this.airship = new Airship(engine, this.chart, sky);
     this.animals = new Animals(engine, this.world, this.chart);
   }
 

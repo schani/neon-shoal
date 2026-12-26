@@ -72,11 +72,15 @@ export class Exhaust {
       cover.assign(body.mul(fade).mul(heat.mul(4).min(1)).mul(dry));
       // Flame, white where it is hottest, then the lit haze; daylight takes more to outshine.
       const flicker: N = sin(t.mul(3.7).add(p.y.mul(11)).add(world.x)).mul(0.12).add(0.88);
-      const jet: N = x.mul(x).mul(-2.6).exp().mul(p.y.max(0).div(r.mul(heat.mul(2.4).add(0.8))).negate().exp()).mul(smoothstep(-0.6, 0.1, p.y.div(r))).mul(side.mul(0.85).add(0.15)).mul(flicker);
+      const day: N = (G.night as N).oneMinus();
+      // By day only the root of the flame outshines the air behind it.
+      const burn: N = r.mul(heat.mul(2.4).add(0.8)).mul(day.mul(-0.75).add(1));
+      const down: N = p.y.max(0).div(burn).toVar();
+      // It burns to a point.
+      const jet: N = x.mul(x).mul(down.mul(-2.4).sub(2.6)).exp().mul(down.mul(-1.25).exp()).mul(smoothstep(-0.6, 0.1, p.y.div(r))).mul(side.mul(0.85).add(0.15)).mul(flicker);
       const d: N = p.div(r.mul(1.5)).length();
       const halo: N = d.mul(d).add(1).reciprocal().mul(p.length().div(r.mul(2.6).add(0.42)).oneMinus().max(0));
-      const day: N = (G.night as N).oneMinus();
-      const shine: N = mix(tone, vec3(1, 0.92, 0.85), jet.mul(0.4)).mul(jet.mul(6)).add(tone.mul(halo).mul(0.7)).mul(day.mul(3.5).add(1)).mul(heat).mul(fade).mul(float(r).lessThan(NOZZLE).select(1, 0));
+      const shine: N = mix(tone, vec3(1, 0.92, 0.85), jet.mul(jet).mul(0.5)).mul(jet.mul(6)).add(tone.mul(halo).mul(day.mul(-0.6).add(0.7))).mul(day.mul(2).add(1)).mul(heat).mul(fade).mul(float(r).lessThan(NOZZLE).select(1, 0));
       const air: N = fog.transparent(vec3(1), world).sub(fog.transparent(vec3(0), world)).clamp(0, 1);
       // Heat blurs as much as it bends.
       const blur: N = vec2(0.6, 1).mul(body).mul(BEND * 0.45).div(away.max(4));
