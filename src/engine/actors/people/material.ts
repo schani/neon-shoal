@@ -12,7 +12,7 @@ import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
 import { CHANNELS, EYE, HEAD, type Poser, Socket } from './poser';
 
 /** What a vertex is made of; tools/assets/people/bodies.mjs writes these. */
-export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20, cap: 21, rib: 22, news: 23 } as const;
+export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20, cap: 21, rib: 22, news: 23, shell: 24, alloy: 25, rubber: 26, lens: 27 } as const;
 /** Cloth by the look of it: roughness when dry, down on it, how strongly its threads show, metres until it repeats. */
 export const FABRICS = {
   wool: [0.96, 0.5, 1.3, 0.4],
