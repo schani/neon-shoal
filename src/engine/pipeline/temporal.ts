@@ -1,9 +1,10 @@
-import type { PerspectiveCamera, RenderTarget, Texture, WebGPURenderer } from 'three/webgpu';
+import { HalfFloatType, type PerspectiveCamera, RedFormat, RenderTarget, type Texture, UnsignedByteType, type WebGPURenderer } from 'three/webgpu';
+import { G } from '../globals';
 import type { N } from '../nodes';
 import type { Exposure } from './exposure';
-import { colorTarget, input, ScreenPass, tap } from './screenPass';
+import { input, ScreenPass, tap } from './screenPass';
 import { clipToUv, linearDepth, V, worldAt } from './view';
-import { exp, float, floatBitsToUint, floor, Fn, If, ivec2, max, mix, sin, smoothstep, sqrt, step, uint, uniform, uv, vec2, vec3, vec4 } from './tsl';
+import { exp, exp2, float, floatBitsToUint, floor, Fn, If, ivec2, log2, luminance, max, mix, outputStruct, property, sin, smoothstep, sqrt, step, uint, uniform, uv, vec2, vec3, vec4 } from './tsl';
 
 /** Brightest scene value the image holds. */
 const PEAK = 2e4;
@@ -26,17 +27,35 @@ const lanczos = (x: N): N => {
 const broken = (v: N): N => floatBitsToUint(v).bitAnd(0x7f800000).equal(uint(0x7f800000));
 const finite = (c: N): N => broken(c).select(vec3(0), c.clamp(0, PEAK));
 
+/** Internal pixels that tell how bright it is somewhere: the noise is spread evenly over any 3 × 3 of them. */
+const AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y] as const));
+/** Samples that a pixel's record can count. */
+const COUNTED = 32;
+
+/** The image, and how many samples each of its pixels is made of. */
+function historyTarget(name: string): RenderTarget {
+  const t = new RenderTarget(1, 1, { count: 2, depthBuffer: false, type: HalfFloatType, generateMipmaps: false });
+  const [image, samples] = t.textures as [Texture, Texture];
+  image.name = name;
+  Object.assign(samples, { name: `${name} samples`, type: UnsignedByteType, format: RedFormat });
+  return t;
+}
+
 /**
  * Temporal anti-aliasing and upscaling: jittered low-resolution frames accumulate into an output-resolution image.
  * Movers are followed by their motion vectors, everything else is reprojected from depth.
  * Alpha carries inverse view depth, resolved like colour, for depth of field and disocclusion tests.
  */
 export class TemporalPass {
-  private a = colorTarget('Temporal A');
-  private b = colorTarget('Temporal B');
+  private a = historyTarget('Temporal A');
+  private b = historyTarget('Temporal B');
   private readonly history: N;
+  private readonly samples: N;
   private readonly pass: ScreenPass;
   private readonly fresh: N = uniform(1);
+  /** 1 while lightning changes the light, and how bright it was in the last frame. */
+  private readonly struck: N = uniform(0);
+  private flash = 0;
   /** Lower bound of the current frame's weight; 1/n averages n frames of a still image. */
   readonly blend: N = uniform(0.06);
   /** 1 while accumulating a still: history is trusted without clipping. */
@@ -45,6 +64,7 @@ export class TemporalPass {
   /** `stir`: z holds how many pixels things move nearby. */
   constructor(color: N, depth: N, motion: N, stir: N, exposure: Exposure) {
     this.history = input(this.b.texture);
+    this.samples = input(this.b.textures[1]!);
     this.pass = new ScreenPass('Temporal upscale', this.resolve(color, depth, motion, stir, exposure.value));
   }
 
@@ -62,7 +82,10 @@ export class TemporalPass {
   render(renderer: WebGPURenderer, camera: PerspectiveCamera): void {
     [this.a, this.b] = [this.b, this.a];
     this.history.value = this.b.texture;
+    this.samples.value = this.b.textures[1]!;
     if (!V.continuous.value) this.fresh.value = 1;
+    this.struck.value = Math.abs(G.flash.value - this.flash) > 0.002 ? 1 : 0;
+    this.flash = G.flash.value;
     this.pass.render(renderer, this.a, camera);
     this.fresh.value = 0;
   }
@@ -75,8 +98,11 @@ export class TemporalPass {
     return [[this.pass, this.a]];
   }
 
-  /** Lanczos in 13 taps: a slow camera resamples history dozens of times, and each time a narrower filter would take some detail. */
-  private sampleHistory(at: N): N {
+  /**
+   * Lanczos in 13 taps: a slow camera resamples history dozens of times, and each time a narrower filter would take some detail.
+   * `seen` gets the taps around the middle.
+   */
+  private sampleHistory(at: N, seen: (tap: N) => void): N {
     const size: N = V.outSize;
     const p: N = at.mul(size).toVar();
     const c: N = floor(p.sub(0.5)).add(0.5).toVar();
@@ -92,7 +118,9 @@ export class TemporalPass {
         // Corners weigh next to nothing.
         if (Math.abs(i - 2) + Math.abs(j - 2) > 2) return;
         const w: N = wx.x.mul(wy.y).toVar();
-        sum.addAssign(tap(this.history, vec2(x.x, y.y).div(size)).mul(w));
+        const t: N = tap(this.history, vec2(x.x, y.y).div(size)).toVar();
+        if (Math.abs(i - 2) + Math.abs(j - 2) < 2) seen(t.rgb);
+        sum.addAssign(t.mul(w));
         total.addAssign(w);
       }),
     );
@@ -100,7 +128,8 @@ export class TemporalPass {
   }
 
   private resolve(color: N, depth: N, motion: N, stir: N, exposed: N): N {
-    return Fn(() => {
+    const samples: N = property('float', 'samples');
+    const image: N = Fn(() => {
       const gain: N = exposed.max(1e-6).toVar();
       // A still averages light, so bokeh keeps its energy.
       const k: N = mix(float(1), float(0.03), this.still).toVar();
@@ -119,7 +148,6 @@ export class TemporalPass {
       const front: N = float(1).toVar();
       const frontAt: N = nearest.clamp(vec2(0), last).toVar();
       const reactive: N = float(0).toVar();
-      const spray: N = float(0).toVar();
 
       for (let y = -1; y <= 1; y++) {
         for (let x = -1; x <= 1; x++) {
@@ -144,7 +172,6 @@ export class TemporalPass {
           lo.assign(lo.min(s));
           hi.assign(hi.max(s));
           reactive.addAssign(raw.a.min(1).mul(1 / 9));
-          spray.assign(spray.max(raw.a.sub(1).clamp(0, 1).mul(r2.oneMinus())));
         }
       }
 
@@ -158,7 +185,11 @@ export class TemporalPass {
       const past: N = here.sub(velocity).toVar();
       const speed: N = velocity.mul(V.outSize).length().toVar();
 
-      const old: N = this.sampleHistory(past).toVar();
+      const was: N = vec2(0).toVar();
+      const old: N = this.sampleHistory(past, (t) => {
+        const y: N = compress(t.mul(gain), k).dot(vec3(0.25, 0.5, 0.25)).toVar();
+        was.addAssign(vec2(y, y.mul(y)).div(5));
+      }).toVar();
       const expected: N = mix(prevClip.w, mover.z, moves).max(1e-3).reciprocal().toVar();
       const bad: N = broken(old).any().toVar();
       old.assign(bad.select(vec4(0), old.max(0)));
@@ -168,27 +199,38 @@ export class TemporalPass {
       const inside: N = step(0, past.x).mul(step(past.x, 1)).mul(step(0, past.y)).mul(step(past.y, 1)).mul(bad.select(float(0), float(1)));
       const lost: N = max(inside.oneMinus(), this.fresh, revealed.mul(max(step(0.05, speed), moves, trodden)).mul(this.still.oneMinus())).toVar();
 
+      // Lightning falls on what the past knows in detail.
+      If(this.struck.greaterThan(0), () => {
+        const change: N = float(0).toVar();
+        for (const [x, y] of AROUND) {
+          const now: N = color.load(ivec2(nearest.add(vec2(x, y)).clamp(vec2(0), last))).rgb;
+          change.addAssign(log2(luminance(now).max(1e-5)).sub(log2(luminance(tap(this.history, past.add(vec2(x, y).div(V.size))).rgb).max(1e-5))));
+        }
+        old.rgb.mulAssign(exp2(change.div(AROUND.length).clamp(-5, 5)));
+      });
       const before: N = toYCoCg(compress(old.rgb.mul(gain), k)).toVar();
       const calm: N = speed.mul(2).oneMinus().clamp(0, 1).toVar();
-      const box: N = sigma.mul(mix(float(1.35), float(2.2), calm)).add(0.002).toVar();
+      // Lines thinner than a pixel are hit now and then only: unless something moves, the past may vouch for them.
+      const known: N = sqrt(was.y.sub(was.x.mul(was.x)).max(0)).mul(speed.div(6).oneMinus().clamp(0, 1)).mul(moves.max(trodden).oneMinus()).mul(2);
+      const box: N = sigma.mul(mix(float(1.35), float(2.2), calm)).add(known).add(0.002).toVar();
       const delta: N = before.sub(mean).toVar();
       const unit: N = delta.abs().div(box).toVar();
       const excess: N = max(unit.x, unit.y, unit.z).toVar();
       const clipped: N = mix(mean.add(delta.div(excess.max(1))), before, this.still).toVar();
 
       const confident: N = sharp.div(cover.x.max(1e-4)).clamp(lo, hi).toVar();
-      const torn: N = excess.sub(1).mul(0.5).clamp(0, 0.8).mul(this.still.oneMinus());
       // Limbs in full swing turn and overlap faster than their past can follow.
       const swift: N = moves.mul(smoothstep(8, 40, speed)).toVar();
-      // Without a past to lean on, the neighbours smooth the edges.
-      const now: N = vec4(mix(confident.xyz, mean, max(lost, torn, swift)), confident.w).toVar();
-
-      const base: N = max(this.blend, speed.mul(0.006).min(0.12), reactive.mul(0.12), spray.mul(this.still.oneMinus()).mul(0.6), trodden.mul(0.12), swift.mul(0.5)).toVar();
-      // Rain and spray stand in one place for a frame only: waiting for a better sample would break a streak into dots.
-      const trust: N = mix(cover.x.min(1), float(1), max(this.still, reactive.mul(2).min(1)));
-      const weight: N = mix(base.mul(trust), float(1), lost).clamp(0, 1).toVar();
+      const least: N = max(this.blend, speed.mul(0.006).min(0.12), reactive.mul(0.12), trodden.mul(0.12), swift.mul(0.5));
+      const torn: N = excess.sub(1).mul(0.5).clamp(0, 0.8);
+      const had: N = tap(this.samples, past).r.mul(COUNTED).mul(lost.oneMinus()).mul(torn.oneMinus()).min(least.reciprocal().sub(1)).toVar();
+      // With little of a past to lean on, the neighbours smooth the edges.
+      const now: N = vec4(mix(confident.xyz, mean, max(had.add(1).reciprocal(), swift).mul(this.still.oneMinus())), confident.w).toVar();
+      samples.assign(had.add(cover.x).div(COUNTED));
+      const weight: N = mix(cover.x.div(cover.x.add(had).max(1e-4)), max(this.blend, lost), this.still).clamp(0, 1).toVar();
       const rgb: N = expand(fromYCoCg(mix(clipped, now.xyz, weight)).max(0), k).div(gain);
       return vec4(finite(rgb), mix(old.a.clamp(lo.a, hi.a), now.a, weight));
     })();
+    return outputStruct(image, vec4(samples, 0, 0, 1));
   }
 }
