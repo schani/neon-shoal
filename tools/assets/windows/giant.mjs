@@ -16,18 +16,21 @@ const out = resolve(process.argv[4] ?? join(import.meta.dirname, '../../../publi
 const FPS = 8;
 const SIZE = 1024;
 
-/** Turns the head to the harbour, raises a hand, walks two steps, crouches to look between the roofs. Seconds of the scene. */
+/** Holds out a hand over the roofs, walks two steps, crouches to look between them. Seconds of the scene. */
 const SCENE = [
   { clip: 'f_idle_look_around_01', at: 0, from: 0.2, fade: 0 },
-  { clip: 'f_wave_01', at: 4.2, from: 0, fade: 0.3 },
-  { clip: 'f_walk_cool_01', at: 9.1, from: 0.35, fade: 0.55, walks: true },
-  { clip: 'f_crouch_gestic', at: 10.6, from: 3.4, fade: 1.4 },
+  { clip: 'f_walk_cool_01', at: 6.4, from: 0.35, fade: 0.55, walks: true },
+  { clip: 'f_crouch_gestic', at: 7.9, from: 3.4, fade: 1.4 },
 ];
-const LENGTH = 15.6;
+const LENGTH = 12.9;
 /** Way she faces, in degrees: [second, degrees]. */
-const HEADING = [[8.7, 0], [9.9, -62], [10.7, -62], [12, -18]];
-/** Nod and turn of the head on top of the recording while she looks for something below: [second, nod, turn]. */
-const SEARCH = [[11.4, 0, 0], [12.4, 24, 26], [13.4, 26, 22], [14.8, 24, -30], [15.6, 20, -26]];
+const HEADING = [[6, 0], [7.2, -62], [8, -62], [9.3, -18]];
+/** Nod and turn of the head on top of the recording while she looks after her hand and for something below: [second, nod, turn]. */
+const SEARCH = [[0.3, 0, 0], [2.2, 6, -44], [5.2, 6, -44], [6.4, 0, 0], [8.7, 0, 0], [9.7, 24, 26], [10.7, 26, 22], [12.1, 24, -30], [12.9, 20, -26]];
+/** How far the right arm is held out: [second, share]. */
+const REACH = [[0.2, 0], [2.4, 1], [5.2, 1], [6.5, 0]];
+/** Bones of that arm, what each points with, where to (x to her left, z ahead), and its own turn about that, in degrees: the palm ends up open to the sky. */
+const ARM = [['R_UpperArm', 'R_Forearm', [-0.62, -0.62, 0.5], 40], ['R_Forearm', 'R_Hand', [-0.8, 0.22, 0.55], 60], ['R_Hand', 'R_Finger2', [-0.8, -0.02, 0.6], 30]];
 
 const smooth = (t) => {
   const k = Math.min(1, Math.max(0, t));
@@ -95,6 +98,13 @@ const stage = new THREE.Group();
 stage.add(root);
 const place = new THREE.Vector3();
 let played = 0;
+const UP = new THREE.Vector3(0, 1, 0);
+/** Turn a bone in the world on top of its pose. */
+function swing(b, turn) {
+  const up = b.parent.getWorldQuaternion(new THREE.Quaternion());
+  b.quaternion.premultiply(up.clone().invert().multiply(turn).multiply(up));
+  b.updateMatrixWorld(true);
+}
 /** Pose the avatar for a moment of the scene; moments must come in order. */
 function pose(t) {
   let mix = null;
@@ -122,12 +132,15 @@ function pose(t) {
   stage.updateMatrixWorld(true);
   // Neck and head share the search.
   const side = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
-  const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (keyed(SEARCH, t, 2) * Math.PI) / 360).multiply(new THREE.Quaternion().setFromAxisAngle(side, (keyed(SEARCH, t, 1) * Math.PI) / 360));
-  for (const name of ['Neck', 'Head']) {
-    const b = bones.get(name);
-    const up = b.parent.getWorldQuaternion(new THREE.Quaternion());
-    b.quaternion.premultiply(up.clone().invert().multiply(turn).multiply(up));
-    b.updateMatrixWorld(true);
+  const turn = new THREE.Quaternion().setFromAxisAngle(UP, (keyed(SEARCH, t, 2) * Math.PI) / 360).multiply(new THREE.Quaternion().setFromAxisAngle(side, (keyed(SEARCH, t, 1) * Math.PI) / 360));
+  for (const name of ['Neck', 'Head']) swing(bones.get(name), turn);
+  const out = keyed(REACH, t);
+  if (!out) return;
+  for (const [name, next, [x, y, z], twist] of ARM) {
+    const from = spot(next).sub(spot(name)).normalize();
+    const to = new THREE.Vector3(x, y + 0.05 * Math.sin(t * 1.7), z).normalize().applyAxisAngle(UP, yaw);
+    const own = new THREE.Quaternion().setFromAxisAngle(to, (twist * out * Math.PI) / 180);
+    swing(bones.get(name), own.multiply(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(from, to), out)));
   }
 }
 
