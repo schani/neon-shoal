@@ -16,7 +16,7 @@ interface Plot {
   z1: number;
 }
 /** Something on a roof: where, and stable 0..1 values of its own. */
-interface Stand<K> {
+export interface Stand<K> {
   use: K;
   plot: Plot;
   r(n: number): number;

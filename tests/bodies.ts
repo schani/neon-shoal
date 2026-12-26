@@ -22,7 +22,7 @@ const join = <T extends Int16Array | Uint32Array>(all: T, stream: 0 | 3): T => {
 export const position = join(new Int16Array(corners * 4), 0);
 const rig = join(new Uint32Array(corners * 3), 3);
 /** Four bytes per corner. */
-export const [bone, weight] = [0, 1].map((k) => new Uint8Array(rig.filter((_, i) => i % 3 === k).buffer)) as [Uint8Array, Uint8Array];
+export const [bone, weight, flag] = [0, 1, 2].map((k) => new Uint8Array(rig.filter((_, i) => i % 3 === k).buffer)) as [Uint8Array, Uint8Array, Uint8Array];
 const index = new Uint16Array(files.reduce((sum, f) => sum + f.index.length, 0));
 files.reduce((at, f) => (index.set(f.index, at), at + f.index.length), 0);
 /** Corners of a range's triangles, three by three. */

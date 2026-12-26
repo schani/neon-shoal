@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { type Avatar, type Clip, type Piece } from '../src/engine';
 import { CHANNELS, holds, POSE_WGSL, restOf } from '../src/engine/actors/people/poser';
-import { bone, info, position, triangles, weight } from './bodies';
+import { bone, flag, info, position, triangles, weight } from './bodies';
 import { compile } from './wgsl';
 
 export { info, triangles };
@@ -83,5 +83,6 @@ export const boneOf = (v: number): string => {
   for (let k = 1; k < 4; k++) if (weight[v * 4 + k]! > weight[v * 4 + most]!) most = k;
   return info.bones[bone[v * 4 + most]!] ?? 'socket';
 };
+export const regionOf = (v: number): number => flag[v * 4 + 1]!;
 export const piece = (a: Avatar, p: Piece, level = 0): Uint32Array => triangles((p in a.wear ? a.wear[p as keyof Avatar['wear']] : info.gear[p]!)[level]!);
 

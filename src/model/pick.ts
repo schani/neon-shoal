@@ -10,7 +10,7 @@ export interface Ray {
   dz: number;
 }
 
-interface Hit {
+export interface Hit {
   cell: number;
   /** Level of the room that was hit, or -1 for open sea. */
   level: number;

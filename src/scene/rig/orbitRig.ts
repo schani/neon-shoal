@@ -140,6 +140,10 @@ export class OrbitRig {
     this.viewportHeight = height;
   }
 
+  get flying(): boolean {
+    return !!this.flight;
+  }
+
   rotate(dx: number, dy: number): void {
     this.takeOver();
     this.turn(-dx * 0.0052, dy * 0.0042);
