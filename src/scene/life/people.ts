@@ -1003,7 +1003,11 @@ export class People implements Streets {
     const dry = p.spot && left < 1 ? null : this.world.shore(p.x, p.y, p.z);
     if (dry) [p.x, p.z] = dry;
     // Nobody is pushed over the edge.
-    if (walking && this.world.nodeAt(p.x, p.y, p.z) < 0 && this.world.nodeAt(fromX, p.y, fromZ) >= 0) [p.x, p.z] = [fromX, fromZ];
+    if (walking && this.world.nodeAt(p.x, p.y, p.z) < 0 && this.world.nodeAt(fromX, p.y, fromZ) >= 0) {
+      const c = this.world.center(p.node);
+      const k = (p.pace * dt) / (Math.hypot(c.x - fromX, c.z - fromZ) + 1);
+      [p.x, p.z] = [fromX + (c.x - fromX) * k, fromZ + (c.z - fromZ) * k];
+    }
     if (walking) {
       if (p.stuck < 0) p.stuck = Math.min(0, p.stuck + dt);
       else if (Math.hypot(p.x - p.gotX, p.z - p.gotZ) > 0.3) Object.assign(p, { stuck: 0, gotX: p.x, gotZ: p.z });

@@ -796,6 +796,8 @@ export class Throng {
       this.take(i, marks[k]!);
       if (!cut || this.post[i] < 0) return;
       this.arrive(i);
+      // Whoever comes into the picture must not look like them.
+      this.walkers.seen[i] = 2;
       this.walkers.still[i] = 1;
       this.walkers.yaw[i] = this.heading[i];
     });
@@ -1073,7 +1075,7 @@ export class Throng {
   }
 
   private steer(i: number, dt: number, time: number, eye: Point, player: Looker | null, rain: number): void {
-    const { state, cell, walkers: w, lead, tx, tz, vx, vz, heading, timer, post, rng, head, next, px, pz, size, loads, ground, feltX, feltZ } = this;
+    const { state, cell, walkers: w, lead, tx, tz, vx, vz, heading, timer, post, rng, head, next, px, pz, size, loads, ground, feltX, feltZ, marks } = this;
     const street = this.street!;
     const { link, nx, nz, off, keep, footway, way } = street;
     let x = w.x[i];
@@ -1194,7 +1196,7 @@ export class Throng {
             if (d < BODY) {
               // Who stands there or pushes something does not give way, until somebody gets no further because of them.
               const stands = who < size && state[who] === State.stand;
-              if (stands && this.held[i] > PRESSED && !this.marks.includes(post[who]!)) timer[who] = 0;
+              if (stands && this.held[i] > PRESSED && !marks.includes(post[who]!)) timer[who] = 0;
               const k = (Math.min(BODY - d, dt * PARTS) / d) * (stands || (who < size && this.load[who]) ? 1 : 0.5);
               x -= ox * k;
               z -= oz * k;
@@ -1206,7 +1208,10 @@ export class Throng {
           const gap = WIDTH - Math.abs(beside);
           if (gap <= 0 || (who < size && (lead[who] === i || who === guide))) continue;
           const urgent = 1 - ahead / AHEAD;
-          aside += (beside > 0.06 ? -1 : beside < -0.06 ? 1 : -1) * urgent * gap * 3;
+          // Not between the two of a scene.
+          const pair = who < size && post[who]! >= 0 && marks.includes(post[who]!);
+          const side = pair ? ((street.posts[marks[0]]!.z + street.posts[marks[1]]!.z) / 2 - z - lz) * ux - ((street.posts[marks[0]]!.x + street.posts[marks[1]]!.x) / 2 - x - lx) * uz : beside;
+          aside += (side > 0.06 ? -1 : side < -0.06 ? 1 : -1) * urgent * gap * 3;
           if (ahead < STRIDE + 0.4 && gap > 0.3) want = Math.min(want, Math.max(0.12, (who < size ? (vx[who]! * ux + vz[who]! * uz) * 0.95 : 0.3) + (ahead - STRIDE) * 0.9));
         }
     if (player && Math.abs(player.y - w.y[i]) < 2) {
