@@ -10,7 +10,7 @@ import type { Shore } from './shore';
 /** Tallest thing worth mirroring, in metres. */
 const CEILING = 115;
 /** Places in the picture from which the distance of what it shows is taken. */
-const LOOKS = 4;
+const LOOKS = 3;
 
 /** The city mirrored in the plane y = 0, at reduced resolution with blurred mips. Alpha is coverage. */
 export class PlanarReflection {

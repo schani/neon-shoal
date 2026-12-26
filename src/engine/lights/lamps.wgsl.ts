@@ -346,7 +346,7 @@ fn surfaceLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, f0: vec3f, soft: f32, 
 
 /** Square cells of the sea that hold the lamps whose streaks cross them: how many there are along a side, and lamps in each. */
 export const STREAK_CELLS = 64;
-export const STREAK_LAMPS = 11;
+export const STREAK_LAMPS = 7;
 /** Low bits of a lamp's entry that hold its id. The rest hold its weight, up to so much. */
 export const STREAK_ID = 13;
 export const STREAK_WEIGHTS = 7;

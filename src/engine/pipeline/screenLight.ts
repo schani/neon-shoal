@@ -21,7 +21,7 @@ export const screenInputs = { occlusion: input(NO_OCCLUSION) };
 /** Set on the scene pass only, so mirrors, shadow maps and previews ignore screen-space data. */
 export const screenLightContext = (): N => context({ screenLight: true });
 
-/** Set on the sea's mirror, where nobody can tell from which side exactly a lamp shines on a wall. */
+/** Set on the sea's mirror, whose walls need only coarse light. */
 export const mirrorContext = (): N => context({ mirrored: true });
 export const mirrored = (builder: unknown): boolean => (builder as N).context.mirrored === true;
 

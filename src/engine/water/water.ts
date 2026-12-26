@@ -229,7 +229,7 @@ export class Water {
         const ahead: N = V.xz.div(flat).toVar();
         // In the lee of the ships and quays over there the sea lies calm enough to show their hulls.
         const rough: N = spread.mul(smoothstep(10, 150, this.beyond.distance(P.xz)).mul(0.75).add(0.25)).toVar();
-        const TAPS = 7;
+        const TAPS = 5;
         const WIDE = 2.4;
         const thrown = (s: N): N => {
           const r: N = reflect(V.negate(), vec3(s.x.negate(), 1, s.y.negate()).normalize()).toVar();
@@ -239,8 +239,8 @@ export class Water {
         const slim: N = vec2(V.y.mul(1.5).clamp(0.25, 1), 1).toVar();
         const reach: N = mirror.reach(P, P.add(thrown(slope).mul(away.mul(0.5))), away, slim.mul(rough.mul(0.7).div(mirror.texel)), jitter.x.mul(Math.PI * 2)).clamp(0.02, 0.98).toVar();
         const throwTo: N = away.mul(reach).div(reach.oneMinus()).clamp(5, FAR).toVar();
-        // Each tap is as blurred as the taps are far apart, so together they draw one unbroken streak. The taps move from frame to frame.
-        const blur: N = slim.mul(rough.mul((WIDE * 4) / TAPS).mul(throwTo).div(throwTo.add(away)).div(mirror.texel).min(32)).max(1).toVar();
+        // Each tap is half as blurred as the taps are far apart. They move from frame to frame, so together they draw one unbroken streak.
+        const blur: N = slim.mul(rough.mul((WIDE * 2) / TAPS).mul(throwTo).div(throwTo.add(away)).div(mirror.texel).min(32)).max(1).toVar();
         const faced: N = float(0).toVar();
         for (let i = 0; i < TAPS; i++) {
           const t: N = jitter.y.add(i).mul(2 / TAPS).sub(1);

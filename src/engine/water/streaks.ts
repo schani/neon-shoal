@@ -92,10 +92,11 @@ export class Streaks {
     const level = y / Math.hypot(far, y);
     for (let s = Math.min(to, l.y / Math.tan(Math.min(1.4, Math.atan(low) + lean * 2))); ; s += STREAK_CELL / 2) {
       const along = Math.min(s, to);
-      const half = (l.y + along * level) * lean;
+      const half = (l.y + along * level) * lean * 1.5;
       const n = Math.ceil(half / STREAK_CELL);
       const here = (all / (along ** 2 + l.y ** 2)) * Math.exp(-0.5 * ((Math.atan2(l.y, along) - Math.atan(low)) / lean) ** 2);
-      for (let i = -n; i <= n && here > FAINT[1]; i++) this.enter(id, here * Math.exp(-2 * (i / n) ** 2), l.x + dx * along + (dz * half * i) / n, l.z + dz * along - (dx * half * i) / n);
+      // As bright as at the cell's near side.
+      for (let i = -n; i <= n && here > FAINT[1]; i++) this.enter(id, here * Math.exp(-4.5 * Math.max(0, Math.abs(i / n) - STREAK_CELL / 2 / half) ** 2), l.x + dx * along + (dz * half * i) / n, l.z + dz * along - (dx * half * i) / n);
       if (s >= to) return;
     }
   }
