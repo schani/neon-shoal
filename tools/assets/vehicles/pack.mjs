@@ -13,8 +13,8 @@ export const STRIDE = 20;
 const FOLD = 1023;
 /** Metres; finer than any level needs. */
 const STEP = 0.0002;
-/** Levels in the small file, which is loaded first, and in the large one. */
-export const TIERS = { far: [2, 3], near: [0, 1] };
+/** Levels in the small file, which is loaded first, and in the large one, which has the one between the second and the third too. */
+export const TIERS = { far: [2, 3], near: [0, 1, 4] };
 
 const round = (a) => a.map((n) => Math.round(n * 1e4) / 1e4);
 /** What can change without modelling anything again. */
@@ -79,7 +79,7 @@ function tier(craft, first, levels, step) {
       base += unique;
       start += index.length;
     }
-    ranges.push(parts);
+    ranges.push({ ...parts, off: Math.round(m.off * 1e5) / 1e5 });
   }
   const index = new Uint32Array(start);
   let at = 0;
@@ -97,5 +97,5 @@ export async function pack(craft, levels) {
   await MeshoptEncoder.ready;
   const most = Math.max(...levels.map((m) => m.position.reduce((a, v) => Math.max(a, Math.abs(v)), 0)));
   const step = Math.max(STEP, most / 32767);
-  return Object.fromEntries(Object.entries(TIERS).map(([key, [a, b]]) => [key, tier(craft, a, levels.slice(a, b + 1), step)]));
+  return Object.fromEntries(Object.entries(TIERS).map(([key, list]) => [key, tier(craft, list[0], list.flatMap((i) => levels[i] ?? []), step)]));
 }

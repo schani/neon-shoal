@@ -13,8 +13,8 @@ const [TREAD, OVERHEAD] = [0.16, 1.95];
 /** Directions somebody looks in, and how far they have to be free. */
 const ROSE = 12;
 const FREE = 4;
-/** A window worth looking out of: metres wide, its sill, not so low that legs would show, its head, and how far before the glass there must be nothing. */
-const WINDOW = { wide: 0.6, sill: [0.55, 1.35], head: 1.8, clear: 0.7 } as const;
+/** A window worth looking out of: metres wide, its sill, not so low that legs would show, its head, how far before the glass there must be nothing, and how far the wall below stands out, to hide feet. */
+const WINDOW = { wide: 0.6, sill: [0.55, 1.35], head: 1.8, clear: 0.7, wall: 0.12 } as const;
 /** Smaller than this in square metres a floor is a ledge or a sill. */
 const LEDGE = 0.5;
 
@@ -170,7 +170,7 @@ export function floors(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number,
   return out;
 }
 
-/** Windows that somebody could lean out of, at the foot of whoever does. `size` is the height of the sill. */
+/** Windows that somebody could lean out of, on the floor behind the glass. `size` is how far the wall below stands out before it. */
 export function windows(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number, base: number, most: number): Anchor[] {
   const mesh = drawing.chunks.core;
   if (!mesh) return [];
@@ -184,16 +184,18 @@ export function windows(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number
     const wide = Math.hypot(p[b]! - p[a]!, p[b + 2]! - p[a + 2]!);
     if (wide < WINDOW.wide || low < WINDOW.sill[0] || low > WINDOW.sill[1] || high < WINDOW.head || Math.abs(p[b + 1]! - p[a + 1]!) > 0.01) continue;
     const [nx, nz] = [((normal[i]! << 24) >> 24) / 127, ((normal[i]! << 8) >> 24) / 127];
-    found.push({ kind: 'window', part, x: (p[a]! + p[b]!) / 2, y: base, z: (p[a + 2]! + p[b + 2]!) / 2, dx: nx, dz: nz, size: low, color: 0 });
+    found.push({ kind: 'window', part, x: (p[a]! + p[b]!) / 2, y: base, z: (p[a + 2]! + p[b + 2]!) / 2, dx: nx, dz: nz, size: 0, color: 0 });
   }
   if (!found.length) return [];
-  const at = cuts(meshes(drawing), [base + 1.32, base + HEIGHTS[2]]);
+  const [chest, eyes, ...below] = cuts(meshes(drawing), [base + 1.32, base + HEIGHTS[2], base + 0.08, base + HEIGHTS[0]]) as [Cut, Cut, Cut, Cut];
   const props = footing({ chunks: {}, props: drawing.props }, base + 0.9);
   // Not through bars, boxes, blinds or washing.
   return found
-    .filter(({ x, z, dx, dz }) => {
+    .map((a) => ({ ...a, size: Math.min(...[-0.12, 0.12].flatMap((s) => below.map((cut) => WINDOW.clear - reach(cut, a.x + a.dx * WINDOW.clear + a.dz * s, a.z + a.dz * WINDOW.clear - a.dx * s, -a.dx, -a.dz, WINDOW.clear)))) }))
+    .filter(({ x, z, dx, dz, size }) => {
+      if (size < WINDOW.wall) return false;
       if (props.some((px, i) => !(i & 1) && Math.hypot(px - x - dx * 0.3, props[i + 1]! - z - dz * 0.3) < 0.45)) return false;
-      return [-0.2, 0, 0.2].every((s) => at.every((cut) => reach(cut, x + dx * 0.09 + dz * s, z + dz * 0.09 - dx * s, dx, dz, WINDOW.clear) === WINDOW.clear));
+      return [-0.2, 0, 0.2].every((s) => [chest, eyes].every((cut) => reach(cut, x + dx * 0.09 + dz * s, z + dz * 0.09 - dx * s, dx, dz, WINDOW.clear) === WINDOW.clear));
     })
     .slice(0, most);
 }

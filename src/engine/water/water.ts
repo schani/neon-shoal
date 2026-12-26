@@ -1,4 +1,4 @@
-import { type Box3, BufferAttribute, BufferGeometry, Mesh, NodeMaterial, NoBlending, type PerspectiveCamera, type Scene } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Mesh, NodeMaterial, NoBlending, type PerspectiveCamera, type Scene } from 'three/webgpu';
 import {
   cameraPosition,
   cameraViewMatrix,
@@ -21,6 +21,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import type { FarShore } from '../farshore/farShore';
 import { type Fog, SKY_DISTANCE } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { skyIrradiance } from '../gi/skylight';
@@ -72,13 +73,13 @@ export class Water {
     private readonly sky: Sky,
     private readonly camera: PerspectiveCamera,
     private readonly fog: Fog,
-    beyond: readonly Box3[],
+    private readonly beyond: FarShore,
   ) {
     const { renderer } = gi;
     this.waves = new Waves(renderer, sky.noise);
     this.shore = new Shore(renderer);
     this.ripples = new Ripples(renderer, this.shore);
-    this.mirror = new PlanarReflection(renderer, scene, this.shore, beyond);
+    this.mirror = new PlanarReflection(renderer, scene, this.shore, beyond.boxes);
     this.streaks = new Streaks(gi.lamps, this.shore, camera);
     this.seabed = new Seabed(scene, sky.noise, this.shore);
 
@@ -226,6 +227,8 @@ export class Water {
       const city: N = vec4(0).toVar();
       If(mirror.active.greaterThan(0.5), () => {
         const ahead: N = V.xz.div(flat).toVar();
+        // In the lee of the ships and quays over there the sea lies calm enough to show their hulls.
+        const rough: N = spread.mul(smoothstep(10, 150, this.beyond.distance(P.xz)).mul(0.75).add(0.25)).toVar();
         const TAPS = 7;
         const WIDE = 2.4;
         const thrown = (s: N): N => {
@@ -234,16 +237,16 @@ export class Water {
         };
         // From low down lights lie on the water in long columns.
         const slim: N = vec2(V.y.mul(1.5).clamp(0.25, 1), 1).toVar();
-        const reach: N = mirror.reach(P, P.add(thrown(slope).mul(away.mul(0.5))), away, slim.mul(spread.mul(0.7).div(mirror.texel)), jitter.x.mul(Math.PI * 2)).clamp(0.02, 0.98).toVar();
+        const reach: N = mirror.reach(P, P.add(thrown(slope).mul(away.mul(0.5))), away, slim.mul(rough.mul(0.7).div(mirror.texel)), jitter.x.mul(Math.PI * 2)).clamp(0.02, 0.98).toVar();
         const throwTo: N = away.mul(reach).div(reach.oneMinus()).clamp(5, FAR).toVar();
-        // Each tap is as blurred as the taps are far apart, so together they draw one unbroken streak.
-        const blur: N = slim.mul(spread.mul((WIDE * 4) / TAPS).mul(throwTo).div(throwTo.add(away)).div(mirror.texel).min(32)).max(1).toVar();
+        // Each tap is as blurred as the taps are far apart, so together they draw one unbroken streak. The taps move from frame to frame.
+        const blur: N = slim.mul(rough.mul((WIDE * 4) / TAPS).mul(throwTo).div(throwTo.add(away)).div(mirror.texel).min(32)).max(1).toVar();
         const faced: N = float(0).toVar();
         for (let i = 0; i < TAPS; i++) {
-          const t = ((i + 0.5) / TAPS) * 2 - 1;
-          const s: N = slope.add(ahead.mul(spread.mul(t * WIDE))).toVar();
+          const t: N = jitter.y.add(i).mul(2 / TAPS).sub(1);
+          const s: N = slope.add(ahead.mul(rough.mul(t).mul(WIDE))).toVar();
           // Facets that lean towards us show more of themselves: from low down the sea mirrors what is high up.
-          const weight: N = V.y.sub(dot(s, V.xz)).max(0).mul(Math.exp(-t * t * 1.4)).toVar();
+          const weight: N = V.y.sub(dot(s, V.xz)).max(0).mul(exp(t.mul(t).mul(-1.4))).toVar();
           city.addAssign(mirror.sample(P.add(thrown(s).mul(throwTo)), blur).mul(weight));
           faced.addAssign(weight);
         }
@@ -286,7 +289,7 @@ export class Water {
       // Haze low over the bay holds the glow of the city behind it.
       const low: N = exp(away.sub(60).max(0).mul(G.fogDensity).mul(-0.8)).oneMinus().mul(exp(V.y.mul(-11))).toVar();
       If(low.greaterThan(DARK), () => {
-        color.addAssign(cityGlow(noise, level).mul(low));
+        color.addAssign(cityGlow(noise, level).mul(low).mul(city.a.mul(-0.7).add(1)));
       });
       const through: N = below.mul(seen).mul(lid).toVar();
       const fogged: N = through.add(color.sub(through).mul(air)).add(haze.mul(seen.mul(lid).oneMinus())).toVar();

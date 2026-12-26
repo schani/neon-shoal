@@ -19,8 +19,9 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : all) {
     MeshoptDecoder.decodeIndexBuffer(i, f.indices, 4, body.subarray(f.split));
     const index = new Uint32Array(i.buffer);
     f.levels.forEach((l, k) => {
-      totals[f.first + k] = (l.solid[1] + l.glass[1]) / 3;
-      for (const [start, count] of [l.solid, l.glass]) for (let t = start; t < start + count; t += 3) (table[Object.keys(Coat)[v[index[t] * STRIDE + 6]]] ??= [0, 0, 0, 0])[f.first + k]++;
+      const at = k < 2 ? f.first + k : 4;
+      totals[at] = (l.solid[1] + l.glass[1]) / 3;
+      for (const [start, count] of [l.solid, l.glass]) for (let t = start; t < start + count; t += 3) (table[Object.keys(Coat)[v[index[t] * STRIDE + 6]]] ??= [0, 0, 0, 0, 0])[at]++;
     });
     sizes.push((file.length / 1e6).toFixed(2));
   }

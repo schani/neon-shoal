@@ -116,6 +116,15 @@ export function lineup(grid, style) {
   return { rooms, facades };
 }
 
+/** Clear the streets: a lamp post before a front would count as part of it. */
+export function bare(architecture) {
+  const { build } = architecture;
+  architecture.build = function (cell, level) {
+    const drawing = build.call(this, cell, level);
+    return level ? drawing : { ...drawing, chunks: {}, props: [], lights: [] };
+  };
+}
+
 /** Fronts taken in one picture each, by index: up to three of a kind. */
 export function pictures(facades) {
   const out = [];
