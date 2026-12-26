@@ -197,13 +197,16 @@ export function tuck({ mesh, bvh, tris, region }) {
     const [x, z] = [sum[0] / flat, sum[2] / flat];
     // Outwards, and up, down and to both sides of that.
     const ways = [[x, 0, z], [x, 0.7, z], [x, -0.7, z], [x - z * 0.7, 0, z + x * 0.7], [x + z * 0.7, 0, z - x * 0.7]];
-    const under = ways.filter((way) => {
+    const cast = (way) => {
       const l = Math.hypot(...way);
-      const hits = bvh.cast(at.map((v, k) => v + (way[k] / l) * 1e-3), way.map((v) => v / l), 0.12);
-      return hits.some(([, t]) => region[tris[t * 3]] === Region.upper);
-    }).length;
-    const deep = (0.03 + 0.025 * Math.min(1, Math.max(0, (at[1] - 0.6) / 0.25))) * (under / ways.length) ** 1.5;
-    for (const v of all) (mesh.pos[v * 3] -= x * deep), (mesh.pos[v * 3 + 2] -= z * deep);
+      return bvh.cast(at.map((v, k) => v + (way[k] / l) * 1e-3), way.map((v) => v / l), 0.2).sort((p, q) => p[0] - q[0]).map(([far, t]) => [far, region[tris[t * 3]] === Region.upper]);
+    };
+    const under = ways.filter((way) => cast(way).some(([, jacket]) => jacket)).length;
+    // The far side of the leg stays where it is; linings and flaps have none.
+    const [far, jacket] = cast([-x, 0, -z]).find(([d]) => d > 0.02) ?? [0.2, false];
+    if (jacket && far < 0.1) continue;
+    const deep = (0.045 + 0.02 * Math.min(1, Math.max(0, (at[1] - 0.6) / 0.25))) * (under / ways.length) ** 1.5;
+    for (const v of all) (mesh.pos[v * 3] -= x * Math.min(deep, far * 0.4)), (mesh.pos[v * 3 + 2] -= z * Math.min(deep, far * 0.4));
   }
 }
 
