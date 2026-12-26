@@ -319,6 +319,8 @@ export interface Emitter {
   mode: number;
   /** Stands for a `Light`, which lights surfaces up to this many metres directly: only what lies beyond, and its bounce, count. */
   reach?: number;
+  /** Shines down only. */
+  hooded?: boolean;
 }
 
 interface PropOptions {

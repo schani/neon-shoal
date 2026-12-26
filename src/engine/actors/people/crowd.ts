@@ -348,7 +348,7 @@ export class Crowd {
     this.ranges = ranges;
 
     const poser = new Poser(renderer, assets, SLOTS);
-    this.water = new BrollyWater(scene, gi, poser);
+    this.water = new BrollyWater(scene, poser);
     const cloth = uniformArray(
       avatars.flatMap((a) =>
         a.cloth.flatMap((k, i) => {

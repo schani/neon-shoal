@@ -14,6 +14,11 @@ const u = uniform as N;
 
 /** Metres a second that rain falls. */
 const FALL = 9;
+/** How fast wind drives it sideways at most, which slants it by less than 10 degrees, and the wind that gets it half as far. */
+const ASIDE = 1.5;
+const BREEZE = 2.5;
+/** Lamps that light a near and a far drop. */
+const LAMPS = [4, 2] as const;
 /** Moments of rain a still goes round, how many of them have any, and the seconds between them. */
 export const SHOWERS = 16;
 const SEEN = 4;
@@ -25,6 +30,8 @@ export class Rain {
   /** Distance fallen by a drop since the start. */
   private readonly fallen: N = u(new Vector3());
   private readonly ahead: N = u(new Vector3());
+  /** Metres a second sideways. */
+  private readonly aside: N = u(new Vector3());
   /** Seconds a still has moved the rain on. */
   private later = 0;
   /** Half-size of the box of far streaks; moves in octaves so zooming does not stir the rain. */
@@ -36,8 +43,8 @@ export class Rain {
     private readonly noise: StorageTexture,
     private readonly roofs: Roofs,
   ) {
-    this.add(scene, this.streaks(false), 40000);
-    this.add(scene, this.streaks(true), 30000);
+    this.add(scene, this.streaks(false), 28000);
+    this.add(scene, this.streaks(true), 20000);
   }
 
   private add(scene: Scene, m: NodeMaterial, count: number): void {
@@ -65,7 +72,7 @@ export class Rain {
       const p: N = r.mul(size).add(drift).sub(origin).mod(size).add(origin).toVar();
       const gust: N = blown(p).toVar();
       p.addAssign(gust.mul(vec3(2.2, 0.6, 2.2)));
-      const v: N = vec3(G.wind.x.mul(0.75), speed.mul(-FALL), G.wind.y.mul(0.75)).add(gust.mul(FALL * 1.2)).normalize();
+      const v: N = this.aside.sub(vec3(0, speed.mul(FALL), 0)).add(gust.mul(FALL * 1.2)).normalize();
       const dist: N = p.sub(cameraPosition).length().toVar();
       const length: N = speed.mul(FALL * SHUTTER).max(dist.mul(pixel).mul(s.y.mul(14).add(12))).toVar();
       const { clip, thin } = ribbon(p, p.sub(v.mul(length)), float(0.0045), uv().y, uv().x.sub(0.5));
@@ -77,13 +84,13 @@ export class Rain {
       const shown: N = open.and(inPicture(p)).toVar();
       const lit: N = vec3(0).toVar();
       If(shown.and(first), () => {
-        lit.assign(caught(this.gi, p, !far).mul(fade).mul(seen).mul(strength));
+        lit.assign(caught(this.gi, p, LAMPS[far ? 1 : 0]).mul(fade).mul(seen).mul(strength));
       });
       tone.assign(lit);
       return shown.select(clip, HIDDEN);
     })();
     const along: N = uv().y;
-    m.colorNode = vec4(tone.mul(smoothstep(0, 0.25, along).mul(smoothstep(1, 0.5, along)).mul(tent()).mul(far ? 0.55 : 0.85)), 0);
+    m.colorNode = vec4(tone.mul(smoothstep(0, 0.25, along).mul(smoothstep(1, 0.5, along)).mul(tent()).mul(far ? 0.9 : 0.85)), 0);
     return m;
   }
 
@@ -100,15 +107,16 @@ export class Rain {
 
   private fall(dt: number): void {
     const fall = this.fallen.value as Vector3;
-    fall.x += G.wind.value.x * 0.75 * dt;
+    fall.addScaledVector(this.aside.value, dt);
     fall.y -= FALL * dt;
-    fall.z += G.wind.value.y * 0.75 * dt;
     // The longest box is a few hundred metres; wrap well before precision suffers.
     if (fall.y < -60000) fall.y += 60000;
   }
 
   update(dt: number, camera: PerspectiveCamera): void {
     const rain = G.rain.value as number;
+    const { x, y } = G.wind.value;
+    (this.aside.value as Vector3).set(x, 0, y).multiplyScalar(ASIDE / (Math.hypot(x, y) + BREEZE));
     this.fall(dt);
     this.later = 0;
     view.value = 2 * Math.tan((camera.fov * Math.PI) / 360);
