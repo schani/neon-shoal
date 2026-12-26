@@ -1,0 +1,228 @@
+// Hard things worn on the head or carried, as parts for `machine` in chrome.mjs. Those of others: public/assets/people/LICENSES.md.
+import { join } from 'node:path';
+import { Region } from './bodies.mjs';
+import { hull, solids, sorted, turned } from './chrome.mjs';
+import { glb } from './glb.mjs';
+import { BONES } from './rig.mjs';
+import { cross, unit } from './shell.mjs';
+
+const add = (a, b, s = 1) => a.map((v, k) => v + b[k] * s);
+const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+
+/** Rings of as many points each, joined; closed at the ends. */
+function lofted(rings) {
+  const out = [];
+  for (let k = 1; k < rings.length; k++)
+    rings[k].forEach((_, i) => {
+      const j = (i + 1) % rings[k].length;
+      const [a, b, c, d] = [rings[k - 1][i], rings[k - 1][j], rings[k][j], rings[k][i]];
+      out.push(...a, ...b, ...c, ...a, ...c, ...d);
+    });
+  for (const [ring, way] of [[rings[0], -1], [rings.at(-1), 1]]) for (let i = 2; i < ring.length; i++) out.push(...ring[0], ...(way > 0 ? [...ring[i - 1], ...ring[i]] : [...ring[i], ...ring[i - 1]]));
+  return Float64Array.from(out);
+}
+/** A band along `path`, `[out, up]` by corners of its section; `away(p)`: which way is out. */
+function band(path, section, away) {
+  return lofted(path.map((p, i) => {
+    const t = unit(add(path[Math.min(i + 1, path.length - 1)], path[Math.max(i - 1, 0)], -1));
+    const o = away(p);
+    const out = unit(add(o, t, -(o[0] * t[0] + o[1] * t[1] + o[2] * t[2])));
+    const up = cross(t, out);
+    return section.map(([x, y]) => add(add(p, out, x), up, y));
+  }));
+}
+/** A box with its edges cut off. */
+const chip = ([x, y, z], [w, h, d], cut) =>
+  Float64Array.from(hull([-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [-1, 1].flatMap((c) => [[cut, 0, 0], [0, cut, 0], [0, 0, cut]].map((off) => [x + a * (w - cut + off[0]), y + b * (h - cut + off[1]), z + c * (d - cut + off[2])]))))).flat(2));
+/** Sections of bands: with rounded edges on the outside, or nothing but a front and a back. */
+const spar = (w, h) => [[w, -h], [w, h], [-w, 0]];
+const oblong = (w, h, cut) => [[w, -h + cut], [w, h - cut], [w - cut, h], [-w, h], [-w, -h], [w - cut, -h]];
+
+/** Of a head, in metres from between the eyes: how far bridge and temples lie, where the bone is seen from there, and round its axis how far the forehead is from it, every 20 degrees, then neck and skull from 60 on. */
+const HEADS = {
+  m: { front: 0.05, side: 0.089, back: -0.05, bone: [0, 0.099, 0.086], brow: [0.109, 0.106, 0.095], neck: [0.088, 0.082, 0.071, 0.071, 0.073, 0.072, 0.074], skull: [0.089, 0.088, 0.085, 0.086, 0.089, 0.09, 0.091], size: 1 },
+  f: { front: 0.041, side: 0.083, back: -0.052, bone: [0, 0.09, 0.0855], brow: [0.109, 0.106, 0.092], neck: [0.077, 0.066, 0.061, 0.058, 0.055, 0.055, 0.056], skull: [0.084, 0.084, 0.079, 0.078, 0.079, 0.08, 0.081], size: 0.94 },
+};
+const AXIS = -0.085;
+const round = (p) => unit([p[0], 0, p[2] - AXIS]);
+/** Straps from the cheeks round the neck and over the ears. */
+function straps(put, { neck, skull }, [x, y, z], level) {
+  const n = [20, 10, 5, 4][level];
+  for (const [radii, height] of [[neck, (t) => y - 0.002 + 0.006 * t], [skull, (t) => y + 0.035 + 0.115 * Math.sin((Math.min(1, t * 1.7) * Math.PI) / 2)]]) {
+    const path = range(n * 2 + 1, (i) => {
+      const a = (i / n - 1) * 120;
+      const t = 1 - Math.abs(a) / 120;
+      const at = t * 6;
+      const k = Math.min(5, Math.floor(at));
+      const r = radii[k] + (radii[k + 1] - radii[k]) * (at - k);
+      const w = ((180 - a) * Math.PI) / 180;
+      const p = [Math.sin(w) * r, height(t), AXIS + Math.cos(w) * r];
+      const near = Math.max(0, 1 - t * 7);
+      return [p[0] + (Math.sign(p[0]) * x - p[0]) * near, p[1] + (y - p[1]) * near, p[2] + (z - p[2]) * near];
+    });
+    put('Head', Region.rubber, band(path, level > 1 ? spar(0.0016, 0.007) : oblong(0.0014, 0.0065, 0.0006), round), true);
+  }
+}
+
+/** A band round the head, from `front` metres up to `rear` behind, `half` as high; from so many degrees on, if it is held by something in front. */
+function girdle(put, { brow, skull }, front, rear, half, level, from = 0) {
+  const n = [24, 12, 7, 5][level];
+  const radii = [...brow, ...skull];
+  const path = range(n * 2 + 1, (i) => {
+    const a = (i / n - 1) * (180 - from);
+    const [turn, at] = [180 - Math.abs(a), (180 - Math.abs(a)) / 20];
+    const k = Math.min(radii.length - 2, Math.floor(at));
+    const r = radii[k] + (radii[k + 1] - radii[k]) * (at - k) + 0.0015;
+    const w = Math.sign(a || 1) * (turn * Math.PI) / 180;
+    return [Math.sin(w) * r, front + (rear - front) * Math.min(1, Math.max(0, (turn - 40) / 80)), AXIS + Math.cos(w) * r];
+  });
+  put('Head', Region.rubber, band(path, level > 1 ? spar(0.0018, half) : oblong(0.0016, half, 0.0007), round), true);
+}
+
+/** Dark glass from temple to temple under a bar with a line of light. */
+function visor(put, { front, side, back }, raw, level) {
+  const n = [22, 11, 5, 3][level];
+  const ends = [5, 3, 1, 1][level];
+  const wrap = (a, more = 0) => {
+    const w = (a * Math.PI) / 2;
+    return [(side + more) * Math.sign(a) * Math.abs(Math.sin(w)) ** 0.86, back + (front + more - back) * Math.max(0, Math.cos(w)) ** 0.62];
+  };
+  const top = (a) => 0.0175 - 0.007 * a * a;
+  const low = (a) => -0.029 + 0.019 * Math.abs(a) ** 1.7 + 0.013 * Math.exp(-((a / 0.12) ** 2));
+  put('Head', Region.lens, lofted(range(n * 2 + 1, (i) => {
+    const a = (i / n - 1) * 0.985;
+    const down = [5, 3, 1, 1][level];
+    const outer = range(down + 1, (k) => {
+      const t = k / down;
+      const [x, z] = wrap(a, 0.0035 * Math.sin(Math.PI * t) - 0.004 * t);
+      return [x, top(a) + (low(a) - top(a)) * t, z];
+    });
+    const [x0, z0] = wrap(a, -0.0025);
+    const [x1, z1] = wrap(a, -0.0065);
+    return [...outer, [x1, low(a) + 0.0006, z1], [x0, top(a), z0]];
+  })));
+  const temple = (s) => range(ends, (i) => [s * (side + 0.0015 - 0.002 * ((i + 1) / ends)), 0.0105 - 0.006 * ((i + 1) / ends) ** 2, back - ((i + 0.6) / (ends - 0.4)) * (back + 0.118)]);
+  const bar = [...temple(-1).reverse(), ...range(n * 2 + 1, (i) => {
+    const a = i / n - 1;
+    const [x, z] = wrap(a, 0.0015);
+    return [x, top(a) + 0.0005, z];
+  }), ...temple(1)];
+  put('Head', Region.shell, band(bar, level > 1 ? spar(0.003, 0.0046) : oblong(0.0028, 0.0042, 0.0012), round));
+  put('Head', Region.glow, band(range(n * 2 + 1, (i) => {
+    const a = (i / n - 1) * 0.72;
+    const [x, z] = wrap(a, 0.0043);
+    return [x, top(a) - 0.0022, z];
+  }), level > 1 ? spar(0.002, 0.0024) : oblong(0.0009 + level * 0.0003, 0.0011 + level * 0.0005, 0.0003), round));
+  if (level > 1) return;
+  for (const s of [-1, 1]) {
+    put('Head', Region.alloy, chip([s * (side + 0.0045), 0.0085, -0.07], [0.0042, 0.0085, 0.019], 0.0018));
+    put('Head', Region.steel, turned([s * (side + 0.008), 0.0085, -0.06], [s * (side + 0.02), 0.0085, -0.06], [[0, 0.0045], [0.0012, 0.0045], [0.0017, 0.0038], [0.0017, 0.0014], [0.0006, 0.0012], [0.0006, 0]], 12));
+  }
+}
+
+/** A lens before the right eye, held by an arm from a pod over the ear. */
+function monocle(put, { front, side }, raw, level) {
+  const n = [28, 16, 8, 6][level];
+  const eye = [-0.032, 0.001, front - 0.002];
+  const ahead = add(eye, [-0.12, 0, 1]);
+  put('Head', Region.alloy, turned(eye, ahead, [[0, 0.0168], [-0.002, 0.0175], [-0.002, 0.0198], [0.004, 0.0204], [0.0075, 0.0196], [0.0075, 0.018], [0.006, 0.0172]], n));
+  put('Head', Region.glow, turned(eye, ahead, [[0.0058, 0.0174], [0.0066, 0.0171], [0.0066, 0.0158], [0.0054, 0.0156 - level * 0.001]], n));
+  put('Head', Region.lens, turned(eye, ahead, [[0.0045, 0.0162], [0.0062, 0.012], [0.007, 0.006], [0.0072, 0]], n));
+  const arm = [[-0.0505, 0.006, front + 0.001], [-0.062, 0.01, front - 0.008], [-side * 0.9, 0.013, front - 0.035], [-side - 0.003, 0.014, -0.03], [-side - 0.004, 0.013, -0.06]];
+  put('Head', Region.steel, band(arm, level > 1 ? spar(0.0018, 0.0034) : oblong(0.0016, 0.0032, 0.0008), round));
+  put('Head', Region.shell, chip([-side - 0.005, 0.011, -0.075], [0.0052, 0.0115, 0.024], 0.0026));
+  if (level > 1) return;
+  put('Head', Region.steel, turned([-side - 0.0095, 0.011, -0.064], [-side - 0.02, 0.011, -0.064], [[0, 0.0055], [0.0015, 0.0055], [0.002, 0.0045], [0.002, 0.0015], [0.0006, 0.0012], [0.0006, 0]], 14));
+}
+
+/** Like `sorted`, but every triangle on its own. */
+function each(tris, region) {
+  const lists = new Map();
+  for (let i = 0; i < tris.length; i += 9) {
+    const [a, b, c] = [0, 3, 6].map((k) => Array.from(tris.subarray(i + k, i + k + 3)));
+    const r = region(add(add(a, b), c).map((v) => v / 3), unit(cross(add(b, a, -1), add(c, a, -1))));
+    (lists.get(r) ?? lists.set(r, []).get(r)).push(...a, ...b, ...c);
+  }
+  return [...lists].map(([r, list]) => ({ region: r, tris: Float64Array.from(list) }));
+}
+/** A disc of `region` round a point of the model, facing `way`. */
+const disc = (put, { size, bone }, region, at, way, radius, sides) => {
+  const o = add(at.map((v) => v * size), bone, -1);
+  put('Head', region, turned(o, add(o, way), [[0, radius], [0.0005, 0]], sides), true);
+};
+/** The parts of a model fitted to the man's head. `regions`: what its materials are here, or how to tell by place and normal of a triangle, or those and size of a smooth face; what `keep` refuses is left out. */
+function model(put, whole, { size, bone }, raw, name, regions, keep = () => true) {
+  for (const { material, tris } of glb(join(raw, 'scout', `${name}.glb`))) {
+    const region = regions[material] ?? regions['*'];
+    if (region === undefined) continue;
+    const out = [];
+    for (let i = 0; i < tris.length; i += 9) {
+      const t = [0, 3, 6].map((k) => [tris[i + k], tris[i + k + 1], tris[i + k + 2]]);
+      if (t.every(keep)) out.push(...t.flatMap((p) => add(p.map((v) => v * size), bone, -1)));
+    }
+    const list = Float64Array.from(out);
+    if (typeof region === 'function') whole('Head', (region.length < 3 ? each : sorted)(list, region));
+    else if (out.length) put('Head', region, list);
+  }
+}
+const { shell, alloy, rubber, lens, steel, glow } = Region;
+/** Two square filters before the mouth. */
+function respirator(put, head, raw, level, whole) {
+  model(put, whole, head, raw, 'respirator_a', { plastic_dark: shell, painted: shell, painted_yellow: alloy, plastic_light: rubber, cloth: steel, glass: alloy, rubber }, ([, , z]) => z > 0.045);
+  const [x, y, z] = add([0, 0.0315 * head.size, 0.1705 * head.size], head.bone, -1);
+  put('Head', glow, turned([x, y, z], [x, y, z + 1], [[-0.001, 0.0118], [0.0008, 0.0118], [0.0008, 0.0104 - level * 0.0015], [-0.001, 0.0104 - level * 0.0015]], [24, 14, 8, 6][level]), true);
+  straps(put, head, [0.055 * head.size, -0.075, -0.01], level);
+}
+/** A half mask with two round cartridges. */
+const rebreather = (put, head, raw, level, whole) => model(put, whole, head, raw, 'respirator_b', { plastic_dark: shell, metal: rubber, rubber: steel });
+
+/** Box goggles on a wide strap. */
+function goggles(put, head, raw, level, whole) {
+  model(put, whole, head, raw, 'goggles_a', { '*': (p, n) => (n[2] > 0.93 && p[2] > 0.028 * head.size ? lens : rubber) });
+  girdle(put, head, 0.004, 0.035, 0.011, level, 55);
+}
+/** Four tubes that glow towards the eyes, on a band round the forehead. */
+function nightvision(put, head, raw, level, whole) {
+  const sides = [18, 12, 7, 5][level];
+  model(put, whole, head, raw, 'nightvision_b', { '*': (p, n, area) => (n[2] > 0.85 && area > 0.00012 ? lens : area > 0.0002 ? shell : steel) });
+  for (const s of [-1, 1]) disc(put, head, glow, [s * 0.0205, 0.0975, 0.1205], [0, -0.17, -1], 0.014, sides);
+  girdle(put, head, 0.05, 0.05, 0.012, level);
+  put('Head', steel, chip([0, 0.054, head.brow[0] + AXIS + 0.004], [0.017, 0.017, 0.006], 0.002), true);
+}
+/** Ear cups with a ring of light, and a microphone before the mouth. */
+function headset(put, head, raw, level, whole) {
+  const { size, bone } = head;
+  model(put, whole, head, raw, 'headset_boom', { '*': (p, n, area) => (Math.abs(p[0]) < 0.094 * size || p[1] > 0.045 ? rubber : p[2] > -0.03 || area < 0.0003 ? steel : shell) });
+  for (const s of [-1, 1]) {
+    const [x, y, z] = add([s * 0.1185 * size, 0.062 * size, 0], bone, -1);
+    put('Head', glow, turned([x, y, z], [x + s, y, z], [[-0.002, 0.0135], [0.001, 0.0135], [0.001, 0.0118 - level * 0.001], [-0.002, 0.0118 - level * 0.001]], [22, 14, 8, 6][level]), true);
+  }
+}
+/** A hard hat with a lamp. */
+function lightbar(put, head, raw, level, whole) {
+  model(put, whole, head, raw, 'hardhat_lamp', { '*': (p) => (p[2] > 0.042 && Math.abs(p[0] - 0.008) < 0.024 && p[1] > 0.045 ? steel : shell) });
+  disc(put, head, glow, [0.001, 0.194, 0.168], [0, 0.1, 1], 0.0165, [20, 14, 8, 6][level]);
+}
+
+export const HEADGEAR = { visor, monocle, respirator, rebreather, goggles, nightvision, headset, lightbar };
+/** How many triangles these keep of models, by level. */
+const COUNTS = { respirator: [3600, 1100, 260, 80], rebreather: [3000, 900, 220, 70], goggles: [2200, 700, 180, 60], nightvision: [4200, 1300, 300, 90], headset: [3400, 1100, 280, 80], lightbar: [3200, 2200, 500, 120] };
+/** Something on a head of either sex, `eyes`: a point between them, in four levels for `machine`. */
+export const headgear = (name, sex, raw, eyes) =>
+  range(4, (level) => {
+    const { parts, put, whole } = solids();
+    HEADGEAR[name]((bone, region, tris, firm = !COUNTS[name]) => put(bone, region, tris, firm), HEADS[sex], raw, level, whole);
+    for (const p of parts) p.tris = p.tris.map((v, i) => v + eyes[i % 3]);
+    return { parts, count: COUNTS[name]?.[level] ?? 0 };
+  });
+
+/** A tube of light round the pole of an umbrella, by the measures of wardrobe.mjs. */
+export const beam = () =>
+  range(4, (level) => {
+    const { parts, put } = solids();
+    const n = [10, 8, 5, 3][level];
+    const pole = BONES.length;
+    put(pole, Region.glow, turned([0, 0.075, 0], [0, 1, 0], [[0, 0.0078], [0.47, 0.0078]], n), true);
+    if (level < 2) for (const y of [0.066, 0.545]) put(pole, Region.alloy, turned([0, y, 0], [0, y + 1, 0], [[0, 0.0055], [0, 0.0092], [0.0012, 0.0102], [0.0098, 0.0102], [0.011, 0.0092], [0.011, 0.0055]], n), true);
+    return { parts, count: 0 };
+  });
