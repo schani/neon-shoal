@@ -213,6 +213,7 @@ export class CityScene {
       street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'),
       outlooks: this.architecture.outlooks,
       places: this.formationView.anchors(),
+      flat: (cell, level) => this.architecture.flat(cell, level),
     });
   }
 

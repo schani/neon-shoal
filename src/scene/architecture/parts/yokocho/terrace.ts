@@ -1,12 +1,25 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import { hash, type Town } from '../../../../model';
+import type { Town } from '../../../../model';
 import type { RoofCtx } from '../../context';
 import { furnishRoof, type RoofRules, roofscape } from '../../plan';
-import { buildingOf, bulb, centreFrame, edgeOut, laundry, lantern, mixColor, openEdge, parapet, roofSign, shack, shade, stairHead, TUNGSTEN, wire } from '../common';
+import { buildingOf, bulb, centreFrame, type Deck, edgeOut, type Form, formOf, houseRoof, laundry, lantern, mixColor, openEdge, parapet, pitchOf, roofSign, shack, shade, stairHead, TUNGSTEN, wire } from '../common';
 import { crownOf, houseAt, type Lot, lotOf, TALL } from './house';
 
-/** One house in three never had a pitched roof, or lost it; a tall one has it only over floors of timber. */
-export const isFlat = (town: Town, cell: number, level: number): boolean => (level < TALL ? hash(cell, town.get(cell, level), 820) < 0.32 : crownOf(houseAt(town.grid, buildingOf(town, cell, level), cell)) !== 'timber');
+const FORMS: readonly Form[] = ['ridge', 'flat', 'ridge', 'slope', 'ridge', 'steps', 'ridge', 'barrel', 'flat', 'slope'];
+/** Over concrete. */
+const TALLS: readonly Form[] = ['flat', 'steps', 'slope', 'flat', 'teeth', 'flat', 'barrel', 'steps'];
+/** Ridges run on over the lane, from house to house; a tall one has them only over floors of timber. */
+function roofOf(town: Town, cell: number, level: number): Form {
+  const b = buildingOf(town, cell, level);
+  if (level < TALL) return formOf(b, FORMS);
+  const crown = crownOf(houseAt(town.grid, b, cell));
+  return crown === 'timber' ? 'ridge' : crown === 'bar' ? 'flat' : formOf(b, TALLS);
+}
+export const isFlat = (town: Town, cell: number, level: number): boolean => roofOf(town, cell, level) !== 'ridge';
+/** Height of the slopes that stop at the walls of their house. */
+export const lonePitch = (town: Town, cell: number, level: number): number => pitchOf(buildingOf(town, cell, level), roofOf(town, cell, level));
+
+const TIN = [[Mat.rustCorrugated, 0xffffff], [Mat.corrugated, 0x7c8078], [Mat.boxProfile, 0x5f7064], [Mat.corrugated, 0x6b5b52]] as const;
 
 /** What a landlord puts on a roof that nobody but the lift engineer visits. */
 const SUMMIT: RoofRules = {
@@ -19,8 +32,17 @@ const SUMMIT: RoofRules = {
 export function terrace(w: MeshWriter, c: RoofCtx): void {
   const lot = lotOf(c);
   const r = (k: number) => c.crnd(840 + k);
-  w.surface(r(0) < 0.5 ? Mat.bitumen : Mat.galvanised, r(0) < 0.5 ? 0x84807a : 0x8b867a, { wear: 0.9 }).slab(c.foot, c.y);
-  rim(w, c, lot);
+  const form = c.reserved ? 'flat' : roofOf(c.town, c.cell, c.level);
+  if (form === 'flat' || form === 'steps') {
+    w.surface(r(0) < 0.5 ? Mat.bitumen : Mat.galvanised, r(0) < 0.5 ? 0x84807a : 0x8b867a, { wear: 0.9 }).slab(c.foot, c.y);
+    rim(w, c, lot);
+  }
+  if (form !== 'flat') {
+    const [mat, color] = TIN[Math.floor(c.building.rnd(78) * TIN.length)]!;
+    const deck = houseRoof(w, c, form, { wall: lot.second, slab: 0x8a857a, paint: lot.paint, frame: 0x6f6a60, laid: { as: 'sheet', mat, color }, joins: (n) => roofOf(c.town, n, c.level) === form });
+    if (deck && c.headroom > 8) lid(w, c, deck, lot);
+    return;
+  }
   if (c.reserved || c.headroom < 5) return;
   const bar = lot.tower && crownOf(houseAt(c.town.grid, c.building, c.cell)) === 'bar';
   if (lot.tower && !bar) return summit(w, c, lot);
@@ -58,6 +80,11 @@ export function terrace(w: MeshWriter, c: RoofCtx): void {
     if (r(10) < 0.5) w.prop('ac_condenser', ax - 1.8, 0, -az + 0.6, { seed: r(11), wear: 0.9 });
     washing(w, ax, az, r);
   }
+}
+
+function lid(w: MeshWriter, c: RoofCtx, deck: Deck, lot: Lot): void {
+  const { hx, hz } = centreFrame(w, deck.foot, deck.y, Math.floor(4 * c.crnd(844)));
+  if (hx > 0.9 && hz > 0.9) furnishRoof(w, roofscape(c, { ...SUMMIT, main: ['tank', 'aerials', 'units', 'stacks', 'extract', 'washing'], share: [0.1, 0.4] }, hx, hz), { wall: lot.second, slab: 0x8a857a, paint: lot.paint, frame: 0x85877f, roof: c });
 }
 
 /** Lift motor, tanks, the ducts of every kitchen below, and a sign that pays for them. */

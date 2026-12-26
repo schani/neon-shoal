@@ -324,7 +324,9 @@ function settle(p: Storey, a: number, b: number, share: number, turn: number, wa
   p.units.forEach((o, i) => {
     const row = inRow(o);
     if (((!narrow || row) && r(i, 4) >= share) || !o.by || o.up || o.down || o.u0 < a || !['sash', 'bath', 'blocks', 'bricked', 'boarded', 'louvre', 'sheet', 'screen'].includes(o.fill)) return;
-    const [lo, hi] = [Math.max(a, (p.units[i - 1]?.u1 ?? a) + 0.15), Math.min(b, (p.units[i + 1]?.u0 ?? b) - 0.15)];
+    const boards = p.features.filter((f) => f.kind === 'figure' || f.kind === 'led');
+    const [lo, hi] = [Math.max(a, (p.units[i - 1]?.u1 ?? a) + 0.15, ...boards.filter((f) => f.x0 < o.u0).map((f) => f.x1 + 0.12)), Math.min(b, (p.units[i + 1]?.u0 ?? b) - 0.15, ...boards.filter((f) => f.x0 >= o.u0).map((f) => f.x0 - 0.12))];
+    if (hi - lo < 0.5) return;
     if (p.bows.some((t) => t.x0 < o.u1 && t.x1 > o.u0) || p.balconies.some((t) => t.u0 < hi && t.u1 > lo)) return;
     const wide = Math.min(hi - lo, narrow && !row ? WIDTHS[way]! * (0.9 + 0.2 * r(i, 0)) : Math.max(0.5, (o.u1 - o.u0) * (0.6 + 0.9 * r(i, 0))));
     const band = narrow && !row ? BANDS[(turn * (way + 1) + i * 2) % 7]! : null;
@@ -509,8 +511,9 @@ function figureOf(c: WallCtx, main: boolean, near: number, far: number): Feature
   }
   if (rear) return null;
   const wide = far - near;
-  const span = Math.min(wide, 2.8 + 2.8 * c.frnd(e, 443));
-  const x0 = near + (wide - span) * c.frnd(e, 444);
+  // To one side of the wall: beside it people have their windows.
+  const span = Math.min(wide, Math.max(2.3, Math.min(wide * 0.62, 2.6 + 1.6 * c.frnd(e, 443))));
+  const x0 = c.frnd(e, 444) < 0.5 ? near : far - span;
   return span > 2.1 ? { kind: 'figure', x0, x1: x0 + span, from, to: span > 2.9 ? to : from } : null;
 }
 
