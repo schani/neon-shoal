@@ -1,8 +1,8 @@
 import { Matrix4, type Object3D } from 'three/webgpu';
 import { G } from '../globals';
 import type { N } from '../nodes';
-import { Fn, modelWorldMatrix, positionLocal, positionPrevious, uniform, vec4 } from './tsl';
-import { clipToUv, V } from './view';
+import { Fn, modelWorldMatrix, positionLocal, positionPrevious, uniform, vec3, vec4 } from './tsl';
+import { clipToUv, depthOf, unproject, V } from './view';
 
 interface Track {
   frame: number;
@@ -25,7 +25,7 @@ const modelBefore: N = uniform(new Matrix4()).onObjectUpdate(({ object }: { obje
 
 /**
  * The `motion` output of the opaque pass (rgba16f).
- * xy: uv now − uv one frame ago, free of jitter, camera motion included. z: view depth one frame ago, metres.
+ * xy: uv now − uv one frame ago, free of jitter, camera motion included. z: metres by which it was further away then.
  * w: 1 where a mover was drawn, 0 where nothing moves by itself; there, reproject from depth.
  *
  * A material takes part with `material.userData.moves = true`. Its `positionNode` must then assign `positionPrevious`,
@@ -35,5 +35,11 @@ export const motionOutput: N = Fn((_: N, builder: N) => {
   if (builder.material?.userData.moves !== true) return vec4(0);
   const now: N = V.cleanViewProj.mul(modelWorldMatrix.mul(vec4(positionLocal, 1))).toVarying();
   const before: N = V.prevViewProj.mul(modelBefore.mul(vec4(positionPrevious, 1))).toVarying();
-  return vec4(clipToUv(now).sub(clipToUv(before)), before.w, 1);
+  return vec4(clipToUv(now).sub(clipToUv(before)), before.w.sub(now.w), 1);
 })();
+
+/** Metres by which what is drawn at a world position has moved by itself since the last frame; `motion` as above. */
+export const driftAt = (position: N, motion: N): N => {
+  const now: N = V.cleanViewProj.mul(vec4(position, 1)).toVar();
+  return motion.w.greaterThan(0.5).select(position.sub(unproject(V.invPrevViewProj, clipToUv(now).sub(motion.xy), depthOf(now.w.add(motion.z)))), vec3(0));
+};

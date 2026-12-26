@@ -123,7 +123,7 @@ export class Frame {
     const normals: N = input(surface);
     const motion: N = input(motions);
     const color: N = input(picture);
-    const surfaces = { depth, surface: normals, paint: input(paint), matter: input(matter) };
+    const surfaces = { depth, surface: normals, paint: input(paint), matter: input(matter), motion };
     this.occlusion = new OcclusionPass(depth, normals, surfaces.matter);
     const occlusion: N = input(this.occlusion.target.texture);
     this.reach = new MotionReach(depth, motion);

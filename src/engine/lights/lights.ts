@@ -1,5 +1,5 @@
 import { type PerspectiveCamera, StorageBufferAttribute, type Texture, type Vector3, type WebGPURenderer } from 'three/webgpu';
-import { cameraPosition, float, storage, texture, uint, uniform, vec2, vec3 } from 'three/tsl';
+import { cameraPosition, float, storage, texture, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import type { Emitter } from '../geometry/meshWriter';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
@@ -261,10 +261,10 @@ export class Lights {
     return { diffuse: column(0), specular: column(1), through: column(2) };
   }
 
-  /** Shader: the lamps at one point of the picture, `away` metres from the eye, see `gatherLamps`. */
-  gather(s: { position: N; away: N; normal: N; view: N; rough: N; matter: N; gloss: N; noise: N }, back: N): N {
+  /** Shader: the lamps at one point of the picture, `away` metres from the eye, which moves by `drift` a frame, see `gatherLamps`. */
+  gather(s: { position: N; drift: N; away: N; normal: N; view: N; rough: N; matter: N; gloss: N; noise: N }, back: N): N {
     return (gatherLamps as N)(
-      s.position, s.normal, s.view, s.rough, s.matter, s.gloss, back, vec3(clock, this.count(s.away, this.most).add(s.noise.x)), s.noise, this.taps,
+      s.position, vec4(s.drift, float(G.frame)), s.normal, s.view, s.rough, s.matter, s.gloss, back, vec3(clock, this.count(s.away, this.most).add(s.noise.x)), s.noise, this.taps,
       this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map),
     );
   }

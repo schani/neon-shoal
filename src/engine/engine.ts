@@ -368,6 +368,8 @@ export class Engine {
     // Before the light, which looks at the clouds.
     this.sky.update();
     this.fieldLens.update(dt);
+    // Vehicles bring their lamps and shadows.
+    this.fleet.update(this.camera, this.renderer.domElement.height, this.views.loose);
     this.lights.update(dt, this.camera);
     this.spare.run((ms) => this.lights.settle(ms), this.hidden ? Infinity : this.lights.rush);
     this.gi.update(dt);
@@ -375,7 +377,6 @@ export class Engine {
     this.farShore.update(this.camera);
     this.water.update(dt);
     this.weather.update(dt, this.camera);
-    this.fleet.update(this.camera, this.renderer.domElement.height, this.views.loose);
     this.pictures.frames = Math.max(this.pipeline.gpuMs, this.pipeline.lastMs);
     this.pictures.look(this.camera, this.renderer.domElement.height, this.jumped);
     this.jumped = false;
