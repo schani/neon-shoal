@@ -195,7 +195,7 @@ export function tuck({ mesh, bvh, tris, region, lods }) {
     const sum = [0, 1, 2].map((k) => all.reduce((s, v) => s + mesh.nrm[v * 3 + k], 0));
     const flat = Math.hypot(sum[0], sum[2]);
     // Where a cloth and its lining meet there is no outwards.
-    if (flat < all.length * 0.5) continue;
+    if (flat < all.length * 0.2) continue;
     const [x, z] = [sum[0] / flat, sum[2] / flat];
     // Outwards, and up, down and to both sides of that.
     const ways = [[x, 0, z], [x, 0.7, z], [x, -0.7, z], [x - z * 0.7, 0, z + x * 0.7], [x + z * 0.7, 0, z - x * 0.7]];
@@ -204,6 +204,7 @@ export function tuck({ mesh, bvh, tris, region, lods }) {
       return bvh.cast(from, way.map((v) => v / l), 0.2).sort((p, q) => p[0] - q[0]).map(([far, t]) => [far, region[tris[t * 3]] === Region.upper]);
     };
     // Linings have the jacket behind them and look at the leg.
+    if (x * at[0] < -0.02 && Math.abs(at[0]) > 0.15) continue;
     if (cast(at, [-x, 0, -z]).some(([far, jacket]) => jacket && far < 0.03) && cast(at, [x, 0, z]).find(([far]) => far > 5e-3)?.[1] === false) continue;
     // From a little inside: a simpler leg may already reach through.
     const from = [at[0] - x * 0.02, at[1], at[2] - z * 0.02];
