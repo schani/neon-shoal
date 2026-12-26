@@ -8,7 +8,7 @@ export interface Edit {
   to: number;
 }
 
-export type TownListener = (edits: readonly Edit[]) => void;
+type TownListener = (edits: readonly Edit[]) => void;
 
 /** The whole mutable state of a city: one byte per (cell, level). */
 export class Town {

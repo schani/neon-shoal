@@ -68,7 +68,7 @@ const MISSING = 1e6;
 export const PASSABLE = 1.5;
 
 /** Pixels of the screen per pixel there is. Above 1 a picture is blurred; at 0 nobody sees it. */
-export function urgency({ need, held, due }: Pick<Picture, 'need' | 'held' | 'due'>): number {
+function urgency({ need, held, due }: Pick<Picture, 'need' | 'held' | 'due'>): number {
   if (!held) return need === 0 && !due ? 0.5 : MISSING + (need ?? 0);
   return need === undefined ? 0.5 : need / held;
 }

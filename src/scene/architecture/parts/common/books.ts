@@ -93,8 +93,8 @@ export function bookRow(w: MeshWriter, x0: number, x1: number, y: number, room: 
 }
 
 /** One with its front to the street, leaning back by `tilt`; x is its middle, `thick` how many lie behind it. */
-export function faceOut(w: MeshWriter, print: Printed, x: number, y: number, z: number, tilt = 0.2, thick = 0.008, scale = 1): void {
-  const [wide, high] = [print.size[0]! * scale, print.size[1]! * scale];
+export function faceOut(w: MeshWriter, print: Printed, x: number, y: number, z: number, tilt = 0.2, thick = 0.008): void {
+  const [wide, high] = [print.size[0]!, print.size[1]!];
   w.stream('detail').push().translate(x - wide / 2, y, z).rotate('x', -tilt);
   w.surface(Mat.plastic, print.color, { wear: 0.2 }).box(0, 0, -thick, wide, high, 0, 'bkt').surface(Mat.fabric, PAPER, { wear: 0.3 }).box(0, 0, -thick, wide, high, 0, 'bklrf');
   w.print(print, 0, 0, wide, high).pop();

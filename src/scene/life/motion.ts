@@ -24,7 +24,7 @@ const u = new Vector3();
 const up = new Vector3(0, 1, 0);
 
 /** Body matrix from heading (0 = +z), nose-up pitch and roll (positive drops the right side). */
-export function attitude(out: Matrix4, x: number, y: number, z: number, yaw: number, pitch: number, roll: number, scale = 1): Matrix4 {
+export function attitude(out: Matrix4, x: number, y: number, z: number, yaw: number, pitch: number, roll: number): Matrix4 {
   const cp = Math.cos(pitch);
   f.set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
   r.crossVectors(up, f).normalize();
@@ -37,7 +37,7 @@ export function attitude(out: Matrix4, x: number, y: number, z: number, yaw: num
   const ux = u.x * c - r.x * s;
   const uy = u.y * c - r.y * s;
   const uz = u.z * c - r.z * s;
-  return out.set(rx * scale, ux * scale, f.x * scale, x, ry * scale, uy * scale, f.y * scale, y, rz * scale, uz * scale, f.z * scale, z, 0, 0, 0, 1);
+  return out.set(rx, ux, f.x, x, ry, uy, f.y, y, rz, uz, f.z, z, 0, 0, 0, 1);
 }
 
 export const wrap = (a: number): number => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;

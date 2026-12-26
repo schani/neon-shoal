@@ -8,7 +8,7 @@
  *
  * Exceptions are given in the description. `tint` recolours painted parts only; lamps glow with `glow`.
  */
-export type Mount = 'floor' | 'wall' | 'ceiling' | 'run';
+type Mount = 'floor' | 'wall' | 'ceiling' | 'run';
 type Entry = readonly [mount: Mount, category: string, size: readonly [number, number, number], description: string];
 
 const MODELS = {
@@ -215,7 +215,7 @@ const MODELS = {
 /** Name of a scanned model, as listed in the catalogue. */
 export type PropName = keyof typeof MODELS;
 
-export interface PropModel {
+interface PropModel {
   mount: Mount;
   category: string;
   size: readonly [number, number, number];

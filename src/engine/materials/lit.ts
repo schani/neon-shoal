@@ -34,15 +34,13 @@ export const surfaceVars = (): SurfaceVars => ({
   soft: property('float', 'sSoft'),
 });
 
-export interface Finish {
+interface Finish {
   /** Linear. The colour of the reflection where `metal` is 1. */
   albedo: N;
   rough: N;
   metal?: N;
-  ao?: N;
   /** Light wrapped around and let through. */
   soft?: N;
-  glow?: N;
   /** World space, when the vertex stage bends the surface. */
   normal?: N;
 }
@@ -57,11 +55,10 @@ export function lit(gi: RadianceVolume, f: Finish): SurfaceMaterial {
     s.rough.assign(f.rough);
     s.metal.assign(f.metal ?? 0);
     s.normal.assign((f.normal ?? normalWorld).normalize());
-    s.ao.assign(f.ao ?? 1);
+    s.ao.assign(1);
     s.soft.assign(f.soft ?? 0);
     s.f0.assign(mix(vec3(0.04), s.albedo, s.metal));
     return vec4(s.albedo, 1);
   })();
-  if (f.glow) m.emissiveNode = f.glow;
   return m;
 }

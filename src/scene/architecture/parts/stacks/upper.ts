@@ -1,11 +1,11 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { build, cageOver, coolerAt, type Feature, grilleOver, hoodOver, painted, pierced, type Rect, riser, type Slice } from '../../plan';
-import { airCon, arrises, band, barsUp, branch, cableRun, choose, type Choices, cloth, dish, escape, fadedAd, flue, mixColor, overhead, shade, standpipe } from '../common';
+import { airCon, arrises, band, barsUp, branch, cableRun, type Choices, choose, cloth, dish, escape, fadedAd, flue, mixColor, overhead, pick, shade, standpipe } from '../common';
 import { ledge } from '../common/ledges';
 import { type Block, blockOf, type Finish, standing, worn } from './building';
 import { balcony, dock, fin, gallery, loggia, oriel, ribbon, stairwell, terraceDoor } from './fronts';
-import { boxed, DUST, type Home, home, ownPaint, pick, poles, sheet, SHEETS, shelf, through } from './homes';
+import { boxed, DUST, type Home, home, ownPaint, poles, sheet, SHEETS, shelf, through } from './homes';
 import { awning, line, plate, rack, racked, tube, unit } from './hung';
 import { type Kind, storey } from './rules';
 import { filmed, ledWall, signs } from './signs';
@@ -17,12 +17,14 @@ const PIPES = [0x8d8a80, 0x6b6f6a, 0x7a6a58] as const;
 const OWN = [[Mat.plaster, 0xc4a878], [Mat.whiteTile, 0xb9bfae], [Mat.peelingPlaster, 0x6f9f90], [Mat.plaster, 0xac6a50], [Mat.mosaic, 0x5f8f92], [Mat.stucco, 0x6480a0], [Mat.plaster, 0xc49c48], [Mat.peelingPlaster, 0xb07a80], [Mat.glazedMosaic, 0x3f7a68], [Mat.tile, 0xa8644c]] as const;
 const SKINS = [Mat.corrugated, Mat.rustCorrugated, Mat.galvanised, Mat.plaster, Mat.whiteTile, Mat.boxProfile] as const;
 
+const setter = (w: MeshWriter) => (k: Finish) => w.stream('core').surface(k.mat, k.color, worn(k));
+
 /** Any storey above the shops. */
 export function upper(w: MeshWriter, c: WallCtx): void {
   const f = blockOf(c);
   const half = filmed(c);
   const s = half < 0 ? storey(c, f) : null;
-  const set = (k: Finish) => w.stream('core').surface(k.mat, k.color, worn(k));
+  const set = setter(w);
   if (!s) {
     set(f.wall);
     const [x0, x1] = arrises(w, c, 0, c.h);
@@ -94,7 +96,7 @@ const BELTS: Choices<'none' | 'line' | 'lip' | 'deep'> = [['none', 2], ['line', 
 /** What holds the house up, where it shows: columns and beams, fins, the edges of some slabs. */
 function structure(w: MeshWriter, s: Storey, f: Block): void {
   const { c, bays, zone } = s;
-  const set = (k: Finish) => w.stream('core').surface(k.mat, k.color, worn(k));
+  const set = setter(w);
   const slab: Finish = { mat: Mat.stainedConcrete, color: f.slab, wear: 0.85 };
   const free = (x: number) => !s.features.some((g) => (g.z || g.rule.opening || g.what === 'shaft') && x > g.x0 - 0.05 && x < g.x1 + 0.05);
   // Piers between two bays, and what is left at the corners.

@@ -1,6 +1,6 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { RoomCtx } from '../../context';
-import { type Building, type Choices, choose, inDistrict, mixColor, shade } from '../common';
+import { type Building, type Choices, choose, inDistrict, mixColor, pick, shade } from '../common';
 
 /**
  * Structure of a building: long steel windows under eyebrows, tall slots between ribs, single casements, balconies the
@@ -78,22 +78,21 @@ export const roundOf = (b: Building): number => {
 export function lookFor(c: RoomCtx): Look {
   const { building: b } = c;
   const rnd = (salt: number) => b.rnd(700 + salt);
-  const pick = <T>(a: readonly T[], salt: number): T => a[Math.floor(rnd(salt) * a.length)]!;
-  const [stone, stoneColor] = pick(STONES, 2);
+  const [stone, stoneColor] = pick(STONES, rnd(2));
   const kind = KINDS[b.family(KINDS.length)]!;
   const tubes = choose(TUBES[kind], rnd(4));
   const lamp = choose(LAMPS, rnd(8));
   const wall = shade(mixColor(c.swatch.wall, DUST, 0.12 + 0.34 * rnd(5)), 0.08 - 0.3 * rnd(6));
   return {
     kind,
-    body: pick(BODIES, 1),
+    body: pick(BODIES, rnd(1)),
     wall,
-    panel: pick(PANELS, 11),
+    panel: pick(PANELS, rnd(11)),
     second: rnd(12) < 0.5 ? shade(mixColor(c.swatch.wall, 0x7d776c, 0.4), -0.1 - 0.2 * rnd(13)) : mixColor(wall, 0xb8b0a0, 0.6),
     trim: mixColor(rnd(14) < 0.7 ? 0xb9b0a0 : 0x857f74, c.swatch.wall, 0.12),
     stone,
     stoneColor,
-    steel: pick(STEELS, 3),
+    steel: pick(STEELS, rnd(3)),
     cloth: mixColor(c.swatch.wall, rnd(15) < 0.5 ? 0x6e5a4c : 0x5a6a66, 0.55),
     wear: 0.45 + 0.5 * rnd(7),
     round: roundOf(b),
@@ -101,7 +100,7 @@ export function lookFor(c: RoomCtx): Look {
     lamp,
     letters: rnd(17) < 0.5 ? lamp : choose(LAMPS, rnd(18), lamp),
     burn: 0.62 + 0.34 * rnd(19),
-    name: pick(NAMES, 9),
+    name: pick(NAMES, rnd(9)),
     blocks: rnd(20) < 0.12,
     rnd,
   };

@@ -20,7 +20,7 @@ interface Tube {
   /** Metres from one electrode to the next. */
   pitch: number;
 }
-export const tubeOf = (k: Look, seed: number, z = 0.1, color = k.lamp): Tube => ({ z, color, seed, burn: k.burn, pitch: 1.1 + 1.2 * k.rnd(26) });
+export const tubeOf = (k: Look, seed: number, z = 0.1): Tube => ({ z, color: k.lamp, seed, burn: k.burn, pitch: 1.1 + 1.2 * k.rnd(26) });
 
 type State = 'on' | 'faulty' | 'dead';
 function stateOf(t: Tube, i: number): State {

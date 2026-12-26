@@ -1,5 +1,5 @@
 import type { Drawing, Engine, Light, PropRef } from '../src/engine';
-import { type Edit, findFormations, type Grid, LEVELS, Town } from '../src/model';
+import { type Edit, findFormations, LEVELS, Town } from '../src/model';
 import { Architecture, MANY } from '../src/scene/architecture/architecture';
 import { FormationView } from '../src/scene/formations/formationView';
 
@@ -52,12 +52,8 @@ export class City {
     this.architecture.flush(0);
   }
 
-  /** One frame of catching up, or all of it. */
-  settle(budget = Infinity): void {
-    while (this.architecture.behind) {
-      this.architecture.flush(budget);
-      if (budget < Infinity) return;
-    }
+  settle(): void {
+    while (this.architecture.behind) this.architecture.flush();
   }
 
   /** Everything drawn anew, whatever was there. */
@@ -122,8 +118,8 @@ export function strays(a: City, b: City): string[] {
   return out;
 }
 
-export const copyOf = (town: Town, grid: Grid = town.grid): Town => {
-  const t = new Town(grid);
+export const copyOf = (town: Town): Town => {
+  const t = new Town(town.grid);
   t.load(town.rooms.slice());
   return t;
 };

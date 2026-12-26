@@ -72,7 +72,7 @@ export const EMBLEMS: Partial<Record<SignTag, string>> = {
 };
 /** Marks that suit anybody. */
 export const MARKS = ['arrow', 'ring', 'disc', 'star', 'diamond', 'wave', 'cross', 'sun'] as const;
-export const ICONS: readonly string[] = [...new Set([...Object.values(EMBLEMS).join(' ').split(' '), ...MARKS])];
+const ICONS: readonly string[] = [...new Set([...Object.values(EMBLEMS).join(' ').split(' '), ...MARKS])];
 
 /** Small print, four times as wide as tall; the first letter tells whose: j(apanese), c(hinese), k(orean), e(verybody). */
 export const PRINT = [

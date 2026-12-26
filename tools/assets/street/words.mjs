@@ -23,5 +23,5 @@ export function random(seed) {
 export const latin = (s) => /^[\x20-\x7e’–—]+$/.test(s);
 export const SERIF = "'Noto Serif JP'";
 export const SANS = "'Noto Sans JP'";
-export const KOREAN = "'Noto Sans KR'";
+const KOREAN = "'Noto Sans KR'";
 export const fontOf = (s, wish) => (/[\uac00-\ud7a3]/.test(s) ? KOREAN : wish);

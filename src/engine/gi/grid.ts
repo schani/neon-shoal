@@ -16,7 +16,7 @@ export const PROBE_COUNT = PROBES_X * PROBES_Y * PROBES_Z;
 export const BRICK = 8;
 export const BRICKS_X = VOX_X / BRICK;
 export const BRICKS_Y = VOX_Y / BRICK;
-export const BRICKS_Z = VOX_Z / BRICK;
+const BRICKS_Z = VOX_Z / BRICK;
 export const BRICK_COUNT = BRICKS_X * BRICKS_Y * BRICKS_Z;
 
 export const brickOf = (x: number, y: number, z: number): number => (x >> 3) + BRICKS_X * ((y >> 3) + BRICKS_Y * (z >> 3));

@@ -9,6 +9,7 @@ import { facing, queue, ring } from './gather';
 import { batten } from './interior';
 import { parasol } from './parasol';
 import { perDistrict, spread } from './spread';
+import { pick } from './variety';
 
 type Rnd = (i: number) => number;
 
@@ -18,8 +19,6 @@ export interface Cluster {
   deep: number;
   draw(w: MeshWriter, r: Rnd): void;
 }
-
-const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
 
 /** Pile models on each other, a little askew. Returns the height reached. */
 export function stack(w: MeshWriter, names: readonly PropName[], x: number, y: number, z: number, r: Rnd, salt: number, turn = 0): number {
@@ -35,7 +34,7 @@ const CRATES = ['crate_plastic_red', 'crate_plastic_yellow', 'crate_plastic_pink
 const BOXES = ['cardboard_box', 'styrofoam_box', 'cardboard_box', 'container_plastic'] as const satisfies readonly PropName[];
 
 /** Drinks machine and the light of its window. */
-export function vending(w: MeshWriter, x: number, y: number, z: number, seed: number): void {
+function vending(w: MeshWriter, x: number, y: number, z: number, seed: number): void {
   w.stream('detail').prop('vending_machine', x, y, z + 0.38, { seed, glow: 1, mode: seed < 0.08 ? 2 : 0, wear: 0.5, tint: pick([0xffffff, 0xd8e0e4, 0xc87a70, 0x7f97b0], (seed * 5.3) % 1) });
   w.light('rect', x, y + 1.18, z + 0.8, { color: 0xeaf3ff, power: 820, w: 0.8, h: 1.15, mode: 0, shadow: 0.5 }).anchor('counter', x, y, z + 0.85);
 }
@@ -271,7 +270,7 @@ const shrubs: Cluster = {
 };
 
 /** Coffee or noodles from a handcart under a parasol. */
-export const cart: Cluster = {
+const cart: Cluster = {
   wide: 2.8,
   deep: 2.2,
   draw(w, r) {

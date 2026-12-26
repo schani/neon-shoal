@@ -61,7 +61,7 @@
   height: 3.125rem;
   border-radius: 0.45rem 0.45rem 0 0;
   object-fit: cover;
-  filter: brightness(0.7);
+  filter: brightness(0.56);
   transition:
     filter 140ms,
     translate 160ms var(--click);
@@ -119,7 +119,7 @@
 
 @media (hover: hover) {
   .stop-key:hover .thumb {
-    filter: brightness(0.95);
+    filter: brightness(0.76);
   }
 
   .stop-key:hover .stop-name {
@@ -128,7 +128,7 @@
 }
 
 .stop-key[aria-checked='true'] .thumb {
-  filter: brightness(1.15);
+  filter: brightness(0.92);
 }
 
 .stop-key[aria-checked='true'] .leg i {
@@ -247,10 +247,9 @@
     bottom: calc(100% + 0.5rem);
     padding: 0.1875rem;
     border-radius: 0.8rem;
-    background:
-      linear-gradient(var(--ink), var(--ink)) padding-box,
-      var(--steel) border-box;
-    border: 1px solid transparent;
+    background: var(--glass);
+    backdrop-filter: var(--frost);
+    border: 1px solid var(--rim);
     box-shadow: var(--shadow);
   }
 }
@@ -285,6 +284,7 @@
     box-shadow: none;
     border: 0;
     background: none;
+    backdrop-filter: none;
     padding: 0;
   }
 }

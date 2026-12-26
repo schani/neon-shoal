@@ -58,19 +58,21 @@ export function underside(w: MeshWriter, c: UnderCtx, look: UnderLook): void {
   }
 }
 
+/** Whether another cell has a room on this storey and none below. */
+const hangs = (c: UnderCtx, n: number): boolean => c.town.has(n, c.level) && !c.town.has(n, c.level - 1);
+
 /** A stall along a house and the way past it. */
 const PASSAGE = 5.3;
 /** Posts down to the street under corners that no wall carries, one for all the hanging rooms around each. */
 function posts(w: MeshWriter, c: UnderCtx, look: UnderLook, mat: MatId, wooden: boolean): void {
   const { grid } = c.town;
-  const hangs = (n: number) => c.town.has(n, c.level) && !c.town.has(n, c.level - 1);
   const p = pushed(c, -0.05);
   const foot = c.y - c.gap;
   w.push();
   for (let k = 0; k < 4; k++) {
     if (c.edges[k] === 'abuts' || c.edges[(k + 3) % 4] === 'abuts') continue;
     const ring = grid.vertCells[grid.quads[c.cell * 4 + k]!]!;
-    if (ring.some((n) => (hangs(n) ? n < c.cell : c.town.has(n, c.level - 1)))) continue;
+    if (ring.some((n) => (hangs(c, n) ? n < c.cell : c.town.has(n, c.level - 1)))) continue;
     const [x, z] = [p[k * 2]!, p[k * 2 + 1]!];
     const tight = [0, 1, 2, 3].some((e) => {
       const [i, j] = [e * 2, ((e + 1) % 4) * 2];
@@ -154,11 +156,10 @@ function nets(w: MeshWriter, c: UnderCtx): void {
 function stilts(w: MeshWriter, c: UnderCtx, look: UnderLook, mat: MatId): void {
   const { grid } = c.town;
   const p = pushed(c, -0.3);
-  const hangs = (n: number) => c.town.has(n, c.level) && !c.town.has(n, c.level - 1);
   w.push().frame(0, 0, 0);
   for (let k = 0; k < 4; k++) {
     const ring = grid.vertCells[grid.quads[c.cell * 4 + k]!]!;
-    if (!ring.every((n) => (hangs(n) ? n >= c.cell : !c.town.has(n, c.level)))) continue;
+    if (!ring.every((n) => (hangs(c, n) ? n >= c.cell : !c.town.has(n, c.level)))) continue;
     const [x, z] = [p[k * 2]!, p[k * 2 + 1]!];
     w.stream('core').surface(mat, look.beam, { wear: 0.9 }).cylinder(x, -4, z, c.y, 0.23, 0.19, 10, 'none');
     w.surface(Mat.moss, 0x2a3122, { wear: 1 }).cylinder(x, -1.5, z, 0.42, 0.25, 0.232, 10, 'none');

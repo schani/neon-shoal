@@ -44,17 +44,17 @@ export function jambs(w: MeshWriter, { x0, y0, x1, y1 }: Rect, front: number, ba
 }
 
 /** Flanks, underside and top of something standing out from z0 to z1. */
-export function cheeks(w: MeshWriter, { x0, y0, x1, y1 }: Rect, z0: number, z1: number, on: On = CLOSED): void {
+function cheeks(w: MeshWriter, { x0, y0, x1, y1 }: Rect, z0: number, z1: number, on: On = CLOSED): void {
   if (!on.l) w.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]);
   if (!on.r) w.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]);
 }
-export function lids(w: MeshWriter, { x0, y0, x1, y1 }: Rect, z0: number, z1: number, on: On = CLOSED): void {
+function lids(w: MeshWriter, { x0, y0, x1, y1 }: Rect, z0: number, z1: number, on: On = CLOSED): void {
   if (!on.d) w.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]);
   if (!on.u) w.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]);
 }
 
 /** How a family is drawn. The writer's frame is the wall's throughout. */
-export interface Dress<K extends string> {
+interface Dress<K extends string> {
   /**
    * Set the surface for a part of the structure, on the core stream. wall: the main face. push: the face and flanks of a part that
    * stands out or lies back. slab: undersides and tops of those.

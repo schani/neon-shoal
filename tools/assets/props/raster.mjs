@@ -11,7 +11,7 @@ export const picture = (file, channels) => {
 };
 const wrap = (t) => t - Math.floor(t);
 /** Factor on the stored colour, which is not linear, where only `ao` of the sky reaches. */
-export const dim = (ao) => 0.6 + 0.4 * ao;
+const dim = (ao) => 0.6 + 0.4 * ao;
 
 /** Direction towards the viewer. */
 export const facing = ({ right, up }) => [right[1] * up[2] - right[2] * up[1], right[2] * up[0] - right[0] * up[2], right[0] * up[1] - right[1] * up[0]];

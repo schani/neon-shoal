@@ -1,10 +1,10 @@
 import { Mat, type MeshWriter, screenLight, screenSeed, signSlot } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Feature, lerp, type Rect, type Slice } from '../../plan';
-import { bladeSign, fadedAd, leadOf, listedSign, mixColor, nits, signCase, signFace, signGlow, signSeed, signStack, swanNeck, wallSign } from '../common';
+import { bladeSign, fadedAd, leadOf, listedSign, mixColor, nits, pick, signCase, signFace, signGlow, signSeed, signStack, swanNeck, wallSign } from '../common';
 import { drumAt } from './drum';
 import { joints } from './fronts';
-import { type Lot, pick } from './house';
+import type { Lot } from './house';
 import type { Light } from './rules';
 
 const NIGHT = ['food', 'drink', 'play', 'health', 'stay'] as const;

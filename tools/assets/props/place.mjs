@@ -14,7 +14,7 @@ export function bounds(parts) {
   return { lo, hi, size: lo.map((v, i) => hi[i] - v) };
 }
 
-export function turn(parts, [rx, ry, rz]) {
+function turn(parts, [rx, ry, rz]) {
   const [a, b, c] = [rx, ry, rz].map((d) => (d * Math.PI) / 180);
   const rot = (v, i, j, t, k) => {
     const x = v[k + i];
@@ -31,7 +31,7 @@ export function turn(parts, [rx, ry, rz]) {
       }
 }
 
-export function shift(parts, [x, y, z], scale = 1) {
+function shift(parts, [x, y, z], scale = 1) {
   for (const { position: p } of parts)
     for (let k = 0; k < p.length; k += 3) {
       p[k] = (p[k] - x) * scale;
@@ -77,7 +77,7 @@ function reflect(parts, n) {
 }
 
 /** Turn a bend so that one mouth, w × d like the straight piece, opens downwards at the origin and the other towards +x. Returns the arms along y and x. */
-export function bend(parts, [w, d]) {
+function bend(parts, [w, d]) {
   let best = null;
   for (const rx of [0, 90, 180, 270])
     for (const ry of [0, 90, 180, 270])

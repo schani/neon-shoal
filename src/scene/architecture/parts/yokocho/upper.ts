@@ -1,12 +1,12 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, build, coolerAt, type Feature, type Opening, painted, pierced, type Rect, riser, type Slice } from '../../plan';
-import { bladeSign, cableRun, escape, fadedAd, flue, mixColor, overhead, shade, signSeed, standpipe } from '../common';
+import { bladeSign, cableRun, escape, fadedAd, flue, mixColor, overhead, pick, shade, signSeed, standpipe } from '../common';
 import { clearRuns, ledge } from '../common/ledges';
 import { pent } from './eaves';
 import { CLADDING } from './claddings';
 import { drum } from './drum';
-import { faceOf, LATER, type Lot, lotOf, pick, type Skin, slopeOf, stepAt } from './house';
+import { faceOf, LATER, type Lot, lotOf, type Skin, slopeOf, stepAt } from './house';
 import { lamp, lanterns, meters } from './hung';
 import { HUNG, type Room, ROOMS } from './rooms';
 import { storey } from './plans';

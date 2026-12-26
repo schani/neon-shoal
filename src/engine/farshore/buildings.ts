@@ -1,4 +1,4 @@
-import { type Kit, type Paint, type Random, Skin } from './kit';
+import { type Kit, type Paint, type Random, random, Skin } from './kit';
 import { lengthOf } from './names';
 
 export const plain = (tint: number, seed = 0.5): Paint => ({ skin: Skin.plain, tint, seed });
@@ -23,7 +23,7 @@ export interface Block {
 }
 
 /** Stair heads, tanks, chillers and masts: what makes a roof line. */
-export function clutter(k: Kit, rnd: Random, { a, b, w, d, y, h }: Block, tint: number): void {
+function clutter(k: Kit, rnd: Random, { a, b, w, d, y, h }: Block, tint: number): void {
   const top = y + h;
   const n = 1 + Math.floor(rnd() * Math.min(4, (w * d) / 160));
   for (let i = 0; i < n; i++) {
@@ -35,11 +35,25 @@ export function clutter(k: Kit, rnd: Random, { a, b, w, d, y, h }: Block, tint: 
   }
 }
 
-/** House on a rectangle, with its roof and what stands on it. */
+/** House on a rectangle, with its roof and what stands on it. Tall ones step back, turn an L or carry a stair tower. */
 export function house(k: Kit, rnd: Random, o: Block): void {
+  const { a, b, w, d, y, h, paint } = o;
   const roof = plain(pick(rnd, ROOF), rnd());
-  k.box(o.a, o.b, o.w, o.d, o.y, o.y + o.h, o.paint, roof);
-  clutter(k, rnd, o, o.paint.skin === Skin.glass ? 0x4a4e52 : o.paint.tint);
+  const own = random(h * 1e4);
+  const shape = Math.min(w, d) > 13 && h > 26 ? own() : 1;
+  const cut = span(own, 0.62, 0.86);
+  const side = own() < 0.5 ? -1 : 1;
+  if (shape < 0.3) {
+    k.box(a, b, w, d, y, y + h * cut, paint, roof);
+    k.box(a + side * w * 0.11, b + d * 0.08, w * 0.74, d * 0.8, y + h * cut, y + h, paint, roof);
+  } else if (shape < 0.5) {
+    k.box(a - side * w * 0.22, b, w * 0.56, d, y, y + h, paint, roof);
+    k.box(a + side * w * 0.28, b + d * 0.1, w * 0.44, d * 0.8, y, y + h * (cut - 0.12), paint, roof);
+  } else {
+    k.box(a, b, w, d, y, y + h, paint, roof);
+    if (shape < 0.68) k.box(a + side * w * 0.3, b - d * 0.36, w * 0.24, d * 0.34, y, y + h + span(own, 4, 8), plain(paint.tint, own()), roof);
+  }
+  clutter(k, rnd, o, paint.skin === Skin.glass ? 0x4a4e52 : paint.tint);
 }
 
 /** Slab, cross or pair of flats on a podium of shops. */
@@ -64,7 +78,7 @@ export function flats(k: Kit, rnd: Random, o: Block): void {
   clutter(k, rnd, o, paint.tint);
 }
 
-/** Office tower: plain, stepping back, or two slabs of different height, some with a spire. */
+/** Office tower: plain, round, under a slanting roof, leaning in, stepping back, or two slabs of different height, some with a spire. */
 export function tower(k: Kit, rnd: Random, o: Block): void {
   const { a, b, w, d, y, h, paint } = o;
   const roof = plain(0x46494b, rnd());
@@ -82,6 +96,18 @@ export function tower(k: Kit, rnd: Random, o: Block): void {
     const cut = span(rnd, 0.35, 0.6);
     k.box(a - w * (0.5 - cut / 2), b, w * cut, d, foot, top, paint, roof);
     k.box(a + (w * cut) / 2, b + d * 0.06, w * (1 - cut), d * 0.86, foot, foot + (top - foot) * span(rnd, 0.62, 0.86), { ...paint, seed: rnd() }, roof);
+  } else if (kind < 0.74) {
+    k.drum(a, b, w * 0.46, w * 0.46, foot, top - 6, paint, roof, 16);
+    k.drum(a, b, w * 0.36, w * 0.36, top - 6, top, plain(0x3c3f42), roof, 16);
+  } else if (kind < 0.84) {
+    // Two halves under roofs that fall away from each other.
+    for (const [e, high] of [[-1, top], [1, foot + (top - foot) * 0.84]] as const) {
+      k.box(a + e * w * 0.25, b, w * 0.5, d, foot, high - 9, paint, roof);
+      for (let i = 0; i < 4; i++) k.box(a + e * w * (0.25 - i * 0.045), b, w * (0.5 - i * 0.09), d, high - 9 + i * 2.25, high - 6.75 + i * 2.25, plain(0x4a4f53), roof);
+    }
+  } else if (kind < 0.92) {
+    const n = 5;
+    for (let i = 0; i < n; i++) k.box(a, b, w * (1 - i * 0.1), d * (1 - i * 0.1), foot + ((top - foot) * i) / n, foot + ((top - foot) * (i + 1)) / n, paint, roof);
   } else {
     k.box(a, b, w, d, foot, top - 5, paint, roof);
     k.box(a, b, w * 0.88, d * 0.88, top - 5, top, plain(0x3c3f42), roof);
@@ -123,8 +149,8 @@ function braced(k: Kit, p: readonly [number, number, number], q: readonly [numbe
 }
 
 /** Ship-to-shore crane on the quay edge at `a`, its boom over the water or folded up. */
-export function quayCrane(k: Kit, a: number, b: number, y: number, tint: number, folded: boolean, flood = 0.6): void {
-  const paint: Paint = { ...plain(tint, 0.4), flood };
+export function quayCrane(k: Kit, a: number, b: number, y: number, tint: number, folded: boolean): void {
+  const paint: Paint = { ...plain(tint, 0.4), flood: 0.6 };
   const [front, back, half] = [b, b + 17, 9];
   const [sill, deck, apex] = [y + 11, y + 34, y + 53];
   for (const s of [-half, half]) {
@@ -141,13 +167,38 @@ export function quayCrane(k: Kit, a: number, b: number, y: number, tint: number,
   k.beam([a - 4, apex, front + 2], [a + 4, apex, front + 2], 1.2, 1.2, paint);
   const tip: [number, number, number] = folded ? [a, deck + 44, front - 12] : [a, deck + 1, front - 44];
   k.beam([a, deck + 1, back + 16], [a, deck + 1, front], 2.6, 2.4, paint);
-  k.beam([a, deck + 1, front], tip, 2.6, 2.2, paint);
+  braced(k, [a, deck + 1, front], tip, 2.6, paint, 9);
   k.beam([a, apex, front + 2], [a, deck + 2, back + 14], 0.6, 0.6, paint);
   for (const t of [0.5, 0.95]) k.beam([a, apex, front + 2], [a, deck + 2 + (tip[1] - deck - 1) * t, front + (tip[2] - front) * t], 0.5, 0.5, paint);
-  k.box(a, back + 7, 8, 11, deck + 2.4, deck + 7.6, { ...plain(0xb9bab4), flood });
-  k.box(a + 3, front - (folded ? -3 : 9), 2.6, 3.2, deck - 3.4, deck - 0.4, { skin: Skin.offices, tint: 0xd8d8d0, seed: 0.9, flood });
+  k.box(a, back + 7, 8, 11, deck + 2.4, deck + 7.6, { ...plain(0xb9bab4), flood: 0.6 });
+  k.box(a + 3, front - (folded ? -3 : 9), 2.6, 3.2, deck - 3.4, deck - 0.4, { skin: Skin.offices, tint: 0xd8d8d0, seed: 0.9, flood: 0.6 });
   for (const s of [-half, half]) k.lamp(a + s, front - 0.8, deck - 1.4, 1, lamp(SODIUM, 0.55));
   k.lamp(a, front + 2, apex + 1.2, 1.1, RED);
+}
+
+/** Grain loader on the quay edge at `a`: a portal, a mast, and a boom that lets its spout down into the hold at `over`. */
+export function loader(k: Kit, a: number, y: number, over: number, tint: number): void {
+  const paint: Paint = { ...plain(tint), flood: 0.5 };
+  const dark = plain(0x4c5254);
+  const [house, mast] = [y + 19, y + 42];
+  for (const s of [-5, 5]) {
+    for (const b of [1.6, 7.4]) k.box(a + s, b, 1.2, 1.2, y, house, paint);
+    k.beam([a + s, y + 1, 1.6], [a + s, house, 7.4], 0.5, 0.5, paint);
+  }
+  for (const b of [1.6, 7.4]) k.beam([a - 5, y + 9, b], [a + 5, y + 9, b], 0.8, 1, paint);
+  k.box(a, 4.5, 12.4, 8, house, house + 1.4, dark, dark, true);
+  k.box(a, 5.4, 7.4, 5.6, house + 1.4, house + 6.6, { skin: Skin.shed, tint: 0xb9b3a4, seed: 0.4, flood: 0.5 }, dark);
+  k.box(a + 4.6, 0.6, 2.4, 2.6, house - 1.8, house + 1, { skin: Skin.offices, tint: 0xd0cfc6, seed: 0.9, flood: 0.5 });
+  braced(k, [a, house + 6.6, 3.4], [a, mast, 3.4], 2.2, paint, 4);
+  const tip = [a, house + 11, over] as const;
+  braced(k, [a, house + 8, 3.4], tip, 2.4, paint, 7);
+  k.beam([a, house + 8, 3.4], [a, house + 8.4, 10], 2.2, 1.8, paint);
+  k.box(a, 9.6, 3.6, 2.6, house + 5.4, house + 10, dark);
+  for (const e of [[a, house + 8.4, 9.6], [a, house + 9.8, over * 0.5], tip] as const) k.beam([a, mast, 3.4], e, 0.35, 0.35, dark);
+  k.drum(a, over, 0.9, 0.9, y + 11, house + 10, paint, undefined, 8);
+  k.drum(a, over, 1.5, 0.9, y + 9.4, y + 11, dark, undefined, 8);
+  for (const b of [over * 0.35, over * 0.9]) k.lamp(a + 1.6, b, house + 8.2, 0.8, lamp(SODIUM, 0.6));
+  k.lamp(a, 3.4, mast + 0.8, 1, RED);
 }
 
 /** Tower crane with a luffing or a level jib. */
@@ -169,11 +220,11 @@ export function towerCrane(k: Kit, a: number, b: number, y: number, high: number
 export const boxes = (rnd: Random, flood: number): Paint => ({ skin: Skin.boxes, tint: 0x8a4a3a, seed: rnd(), flood });
 
 /** Stacks of containers, `n` long and `rows` wide, no two bays equally high. */
-export function stacks(k: Kit, rnd: Random, a: number, b: number, n: number, rows: number, y: number, most: number, flood = 0.8): void {
+export function stacks(k: Kit, rnd: Random, a: number, b: number, n: number, rows: number, y: number, most: number): void {
   for (let i = 0; i < n; i++)
     for (let j = 0; j < rows; j += 2) {
       const high = Math.floor(rnd() * (most + 1));
       if (!high) continue;
-      k.box(a + (i - (n - 1) / 2) * 12.6, b + (j - rows / 2 + 1) * 2.5, 12.2, 4.9, y, y + high * 2.6, boxes(rnd, flood));
+      k.box(a + (i - (n - 1) / 2) * 12.6, b + (j - rows / 2 + 1) * 2.5, 12.2, 4.9, y, y + high * 2.6, boxes(rnd, 0.8));
     }
 }

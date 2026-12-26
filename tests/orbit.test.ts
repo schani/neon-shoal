@@ -10,7 +10,8 @@ const load = (name: Parameters<typeof demoTown>[1]): Town => {
   town.load(demoTown(grid, name));
   return town;
 };
-const arrive = (town: Town, yaw = 0.7): OrbitRig => {
+const arrive = (town: Town): OrbitRig => {
+  const yaw = 0.7;
   const rig = new OrbitRig(town);
   const { x, y, z, distance, pitch } = framing(town, 16 / 9, yaw);
   rig.target.set(x, y, z);

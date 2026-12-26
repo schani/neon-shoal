@@ -1,7 +1,7 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { FLOOR_H } from '../../../../model';
 import type { RoofCtx } from '../../context';
-import { alongEdges, centreFrame, dryingLines, edgeOut, insetBy, landmarkAt, leftovers, onPlot, openEdge, rim, type RimLook, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, stairCore, strungLights, tank, TUNGSTEN } from '../common';
+import { alongEdges, centreFrame, dryingLines, edgeOut, insetBy, landmarkAt, leftovers, onPlot, openEdge, pick, rim, type RimLook, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, stairCore, strungLights, tank, TUNGSTEN } from '../common';
 import { coatOf, rootsOf } from './cover';
 import { bed } from './facade';
 import { GREENHOUSE, greenhouse } from './greenhouses';
@@ -10,7 +10,6 @@ import { crown, topOf } from './tops';
 import { bush, cascade, creeper, green, hedgeRow, overgrow, tree, vineCurtain } from './plants';
 
 type Rnd = (n: number) => number;
-const pick = <T>(list: readonly T[], t: number): T => list[Math.floor(t * list.length)]!;
 
 type Use = 'shed' | 'tank' | 'beds' | 'tree' | 'pergola' | 'frames' | 'lines' | 'solar' | 'junk' | 'wild' | 'sit';
 const LEAST: Readonly<Record<Use, readonly [number, number]>> = {

@@ -4,7 +4,6 @@ import {
   bool,
   cameraPosition,
   cameraViewMatrix,
-  cameraWorldMatrix,
   faceDirection,
   float,
   Fn,
@@ -31,7 +30,7 @@ import type { Fog } from '../fog/fog';
 import { Mat, type Stream } from '../geometry/meshWriter';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
-import type { N } from '../nodes';
+import { type N, toWorld } from '../nodes';
 import type { Roofs } from '../weather/roofs';
 import type { FieldLens } from './fieldLens';
 import { LeafTextures } from './leaves';
@@ -56,7 +55,7 @@ const litShare = (hour: number, homely: number): number => {
 /** Everything with a photographed room or pane behind it. */
 const GLAZING = [Mat.glass, Mat.window, Mat.shopWindow, Mat.glassFrosted, Mat.glassBlock, Mat.glasshouse];
 
-export interface CityMaterials {
+interface CityMaterials {
   streams: Record<Stream, NodeMaterial>;
   /** The scans, for other materials to share. */
   surfaces: SurfaceLibrary;
@@ -88,10 +87,9 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const marks = [...map(first), texture(surfaces.marks), texture(surfaces.noise)];
   const art = [signs.art, signs.relief, signs.film, windows.rooms, windows.panes].map((t) => texture(t as N));
   const pixel = () => {
-    const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
     const away: N = (cameraPosition as N).sub(positionWorld).toVar();
     const dist: N = away.length().toVar();
-    return { px: turn((positionView as N).dFdx()).toVar(), py: turn((positionView as N).dFdy()).toVar(), dx: (uv() as N).dFdx().toVar(), dy: (uv() as N).dFdy().toVar(), dist, view: away.div(dist.max(1e-4)).toVar() };
+    return { px: toWorld((positionView as N).dFdx()).toVar(), py: toWorld((positionView as N).dFdy()).toVar(), dx: (uv() as N).dFdx().toVar(), dy: (uv() as N).dFdy().toVar(), dist, view: away.div(dist.max(1e-4)).toVar() };
   };
 
   const solid = (stream: 'core' | 'detail' | 'foliage' | 'decal'): NodeMaterial => {

@@ -6,7 +6,7 @@ import { concrete, type Kind, lampOf, type Look, rust } from './look';
 import { cascade, green, hedgeRow } from './plants';
 
 /** An open roof; one with a stair head; a storey of sheet and boards; a tin or tiled roof; a row of skylights; a storey that never got its walls. */
-export type Top = 'flat' | 'stairs' | 'shack' | 'tin' | 'teeth' | 'bare';
+type Top = 'flat' | 'stairs' | 'shack' | 'tin' | 'teeth' | 'bare';
 
 const TOPS: Readonly<Record<Kind, Choices<Top>>> = {
   gallery: [['flat', 3], ['shack', 3], ['stairs', 1], ['tin', 1.6]],
