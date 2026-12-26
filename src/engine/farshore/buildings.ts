@@ -22,7 +22,7 @@ export interface Block {
   paint: Paint;
 }
 
-/** Stair heads, tanks, chillers and masts: what makes a roof line. */
+/** Stair heads, tanks, chillers and masts: what makes a roof line. On some tall houses a lamp burns among them. */
 function clutter(k: Kit, rnd: Random, { a, b, w, d, y, h }: Block, tint: number): void {
   const top = y + h;
   const n = 1 + Math.floor(rnd() * Math.min(4, (w * d) / 160));
@@ -33,6 +33,15 @@ function clutter(k: Kit, rnd: Random, { a, b, w, d, y, h }: Block, tint: number)
     else if (kind < 0.8) k.drum(p, q, 1.5, 1.5, top, top + span(rnd, 2, 3.4), plain(0x9a9c98, rnd()), undefined, 8);
     else k.box(p, q, 0.5, 0.5, top, top + span(rnd, 7, 15), plain(STEEL));
   }
+  const own = random(h * 613);
+  if (h > 34 && own() < 0.25) k.lamp(a + (own() - 0.5) * w * 0.6, b - d * 0.3, top + span(own, 2.5, 5), 0.9, lamp(own() < 0.75 ? SODIUM : COLD, 0.35), 13);
+}
+
+/** Streets run every way: what stands behind the first row is turned a little, and shows two of its walls. */
+export function askew(k: Kit, o: Block, build: (o: Block) => void): void {
+  const own = random(o.h * 977);
+  const turn = own() < 0.7 ? span(own, 0.2, 0.62) * (own() < 0.5 ? -1 : 1) : 0;
+  k.within(o.a, o.b, turn, () => build({ ...o, a: 0, b: 0 }));
 }
 
 /** House on a rectangle, with its roof and what stands on it. Tall ones step back, turn an L or carry a stair tower. */
