@@ -150,9 +150,7 @@ class Wearer {
       p.addAssign(n.mul(mix(this.channel(1).y, float(-0.025), under).mul(cloth).mul(lining.select(float(-1), float(1)))));
       // Bows and pockets stand off the hips.
       const hip: N = under.mul(smoothstep(0.95, 1.1, p.y).oneMinus()).mul(0.1).oneMinus();
-      // Linings and tools on a belt stay out of sight.
-      const kept: N = lining.or(region.equal(uint(Region.hard)).and(this.flag(3).equal(uint(1)))).and(this.channel(5).z.greaterThan(0)).select(float(0), hip);
-      p.mulAssign(vec3(kept, 1, kept));
+      p.mulAssign(vec3(hip, 1, hip));
       If(region.equal(uint(Region.coat)), () => {
         const below: N = float(WAIST).sub(p.y).max(0).toVar();
         const wide: N = this.channel(1).z.mul(83.1).fract().mul(0.16).sub(0.1).mul(long).mul(below).add(1);
@@ -166,7 +164,9 @@ class Wearer {
       const apply = ([x, y, z]: N[]): N => vec3(x.xyz.dot(p).add(x.w), y.xyz.dot(p).add(y.w), z.xyz.dot(p).add(z.w));
       const now = rows(poser.now);
       (normalLocal as N).assign(vec3(now[0].xyz.dot(n), now[1].xyz.dot(n), now[2].xyz.dot(n)).add(vec3(0, 1e-6, 0)).normalize());
-      const here: N = apply(now).toVar();
+      // Linings and tools on a belt are not drawn under it: every corner in one point.
+      const gone: N = lining.or(region.equal(uint(Region.hard)).and(this.flag(3).equal(uint(1)))).and(this.channel(5).z.greaterThan(0));
+      const here: N = gone.select(vec3(0), apply(now)).toVar();
       (positionPrevious as N).assign((this.b.stamp as N).equal(G.frame).select(apply(rows(poser.before)), here));
       return here;
     })();

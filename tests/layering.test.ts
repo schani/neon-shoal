@@ -43,8 +43,8 @@ function look(tris: Uint32Array, place: Float32Array, from: number, turn: number
   return seen;
 }
 
-/** Pixels of the largest patch in which legs that nobody sees at rest come through a jacket, and of the largest hole. */
-function worst(avatar: number, level: number): { leg: number; hole: number } {
+/** Pixels of the largest patch in which legs that nobody sees at rest come through a jacket, of the largest hole, and of the most lining in the midst of cloth. */
+function worst(avatar: number, level: number): { leg: number; hole: number; lining: number } {
   const tris = triangles(info.avatars[avatar]!.lods[level]!.solid);
   const used = [...new Set(tris)];
   const from = used.reduce((a, b) => Math.min(a, b));
@@ -52,13 +52,13 @@ function worst(avatar: number, level: number): { leg: number; hole: number } {
   for (const v of used) place.set(corner(v), (v - from) * 3);
   const known = new Uint8Array(tris.length);
   for (let side = 0; side < 12; side++) for (const i of look(tris, place, from, (side * Math.PI) / 6)) if (i >= 0) known[i] = 1;
-  let [leg, hole] = [0, 0];
+  let [leg, hole, lining] = [0, 0, 0];
   STEPS.forEach(({ act, at }, n) => {
     const rows = posed({ avatar, seed: 0.37, right: 0, left: 0, act, at, speed: 1.3 });
     for (const v of used) place.set(skinned(rows, v), (v - from) * 3);
     for (let side = 0; side < 6; side += LONG ? 1 : 2) {
       const seen = look(tris, place, from, (side * Math.PI) / 3 + 0.4 + n);
-      const through = Uint8Array.from(seen, (i) => (i >= 0 && !known[i] && [SKIN, LOWER].includes(regionOf(tris[i]!)) && LEG.test(boneOf(tris[i]!)) && !(flag[tris[i]! * 4 + 3]! & LINING) ? 1 : i === -2 ? 2 : 0));
+      const through = Uint8Array.from(seen, (i) => (i < 0 ? (i === -2 ? 2 : 0) : known[i] ? 0 : flag[tris[i]! * 4 + 3]! & LINING ? 3 : [SKIN, LOWER].includes(regionOf(tris[i]!)) && LEG.test(boneOf(tris[i]!)) ? 1 : 0));
       for (let p = 0; p < through.length; p++) {
         const kind = through[p]!;
         if (!kind) continue;
@@ -72,20 +72,23 @@ function worst(avatar: number, level: number): { leg: number; hole: number } {
           }
         }
         if (kind === 2) hole = Math.max(hole, size);
+        else if (kind === 3) lining = Math.max(lining, cloth > edge * 0.9 ? size : 0);
         else if (cloth > edge * 0.6) leg = Math.max(leg, size);
       }
     }
   });
-  return { leg, hole };
+  return { leg, hole, lining };
 }
 
 describe('clothes over clothes', () => {
   const long = info.avatars.flatMap((a, i) => (LONG || a.hem < 0.82 ? [[a.name, i] as const] : []));
   it.each(long)('%s: legs stay under the jacket, and one never looks through', (name, i) => {
     for (const level of LONG ? [0, 1, 2] : [1, 2]) {
-      const { leg, hole } = worst(i, level);
+      const { leg, hole, lining } = worst(i, level);
       // Jackets part at their vents and below the last button.
       if (!OPEN.includes(name)) expect(leg, `level ${level}: legs`).toBeLessThanOrEqual(13);
+      // At vents and under an arm; a scarf shows it on hers.
+      if (![...OPEN, 'Female_Adult_06'].includes(name)) expect(lining, `level ${level}: lining`).toBeLessThanOrEqual(70);
       // Also between the fingers of a fist, and where simpler sleeves meet a shirt.
       expect(hole, `level ${level}: hole`).toBeLessThanOrEqual([6, 8, 15][level]!);
     }

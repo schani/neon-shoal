@@ -450,6 +450,9 @@ export function bakeTextures(body, out, mend) {
         const t0 = tones[r - 1];
         if (mend === 'grey') px.fill(encode(luma([toLinear[px[k]], toLinear[px[k + 1]], toLinear[px[k + 2]]])), k, k + 3);
         const c = [toLinear[px[k]], toLinear[px[k + 1]], toLinear[px[k + 2]]];
+        // In the folds of dark cloth the photograph is black.
+        const lost = r !== Region.shoe && luma(t0) < 0.12 ? smooth(0.004, 0.0015, luma(c)) : 0;
+        if (lost) for (let a = 0; a < 3; a++) px[k + a] = encode((c[a] += (t0[a] * 0.25 - c[a]) * lost));
         const sc = c[0] + c[1] + c[2] + 0.004;
         const sm = t0[0] + t0[1] + t0[2] + 0.004;
         const hue = Math.hypot(c[0] / sc - t0[0] / sm, c[1] / sc - t0[1] / sm, c[2] / sc - t0[2] / sm) * Math.min(1, sc / 0.05);
