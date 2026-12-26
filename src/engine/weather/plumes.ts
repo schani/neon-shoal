@@ -13,7 +13,7 @@ import { clumps } from '../sky/noise';
 import { SKY } from '../sky/skyState';
 import { Draught, PARCELS, type Plume, shelterAt, traffic } from './draught';
 import { HIDDEN } from './drops';
-import { plumeAge, plumeBend, plumeMarch, plumeShade, ROOM } from './plume.wgsl';
+import { plumeAge, plumeBend, plumeLaid, plumeMarch, plumeShade, ROOM } from './plume.wgsl';
 import { AGE, FLARE, FOOT, FRAMES, HIGH, SIDE, TALL } from './plumeShape';
 import type { Vent } from './weather';
 
@@ -103,7 +103,7 @@ export class Plumes {
       const stray: N = max(low.sub(lean.mul(TALL * 0.25)).length(), middle.sub(lean.mul(TALL * 0.55)).length()).toVar();
       const h: N = (positionLocal as N).y.max(0).mul(TALL).toVar();
       const out: N = (positionLocal as N).xz;
-      const r: N = h.mul(FLARE).add(FOOT).mul(ROOM).add(stray).toVar();
+      const r: N = h.mul(FLARE).add(FOOT).mul(ROOM).mul(plumeLaid({ slope: lean })).add(stray).toVar();
       // The hull has corners, the cone within has none.
       const p: N = foot.add(flatly.select(vec3(out.x.mul(SHADE[0]), 0.03, out.y.mul(SHADE[0])), vec3(lean.x.mul(h).add(out.x.mul(r).mul(HULL)), h, lean.y.mul(h).add(out.y.mul(r).mul(HULL)))).mul(size)).toVar();
       const middleAt: N = foot.add(vec3(lean.x, 1, lean.y).mul(size.mul(TALL / 2))).toVar();
@@ -144,7 +144,7 @@ export class Plumes {
       const steps: N = this.soft.steps.div(away.div(vBase.w).mul(0.02).add(1));
       const stop: N = softStop(screenUV).div(ahead).toVar();
       const light: N = columns(...lights.map((l) => vec4(l, 0)));
-      const clock: N = vec2(G.time, since);
+      const clock: N = vec4(G.time, since, SKY.drift);
       const volumes = [nodes, texture3D(shape), texture3D(shape), texture3D(clumps), texture3D(clumps)];
       const out: N = vec4(0).toVar();
       If(vFlat.greaterThan(0.5), () => {
@@ -219,7 +219,7 @@ export class Plumes {
       p.moved = { x: x - p.x, z: z - p.z };
       Object.assign(p, { x, y, z });
       this.place.setXYZ(n, x, y, z);
-      this.air.setY(n, strength);
+      this.air.setY(n, strength * HAZE);
       this.place.needsUpdate = this.air.needsUpdate = true;
     }
     funnels.length = 0;
@@ -238,8 +238,9 @@ export class Plumes {
 }
 
 const tint = new Color();
-/** Diesel. */
-const SOOT = 0x4a4642;
+/** Diesel, and how thick it is against a wet chimney. */
+const SOOT = 0x8c857c;
+const HAZE = 0.55;
 
 /** Corners on the unit circle in xz and 0..1 in y, one in the middle of either end, and a square below for the shade. */
 function hull(): InstancedBufferGeometry {

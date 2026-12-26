@@ -2,6 +2,7 @@ import { StorageBufferAttribute } from 'three/webgpu';
 import { storage } from 'three/tsl';
 import { G } from '../globals';
 import { type N, u } from '../nodes';
+import { AGE } from './plumeShape';
 
 /** Plumes near the camera that whoever passes stirs. The first place belongs to all others: there only the wind blows. */
 const PLACES = 40;
@@ -10,8 +11,11 @@ export const PARCELS = 16;
 export const GAP = 0.28;
 /** Metres beyond which nobody sees a plume being stirred. */
 const NEAR = 26;
-/** Seconds until a parcel moves as the air around it does. */
+/** Seconds until a parcel moves as the air around it does, and until it has dragged its neighbours along. */
 const LAG = 0.35;
+const DRAG = 0.3;
+/** Metres a second at which whoever passes takes air along at most: the faster ones tear through it. */
+const TOW = 3.5;
 /** offset x, offset z, how much it was stirred, speed x, speed z. */
 const SIZE = 5;
 
@@ -50,6 +54,8 @@ export const traffic: { movers: Mover[]; funnels: Funnel[] } = { movers: [], fun
 
 /** Share of the wind that gets down between the houses. */
 const shelter = (y: number): number => 0.22 + 0.4 * Math.min(1, Math.max(0, (y - 3) / 30));
+/** Share that steam feels which has risen so far: fresh out of its hole it goes its own way. */
+const felt = (risen: number): number => 1 - 0.6 * Math.exp(-risen / 0.7);
 /** Shader: the same. */
 export const shelterAt = (y: N): N => y.sub(3).div(30).clamp(0, 1).mul(0.4).add(0.22);
 
@@ -90,7 +96,7 @@ export class Draught {
     this.since.value = since;
     const { x: wx, y: wz } = G.wind.value;
     const t = G.time.value;
-    const settle = 1 - Math.exp(-Math.min(dt, 0.1) / LAG);
+    const [settle, drag] = [LAG, DRAG].map((s) => 1 - Math.exp(-Math.min(dt, 0.1) / s)) as [number, number];
     for (let p = 0; p < PLACES; p++) {
       const plume = plumes[taken[p]!];
       if (p && !plume) continue;
@@ -100,8 +106,9 @@ export class Draught {
       for (let i = 0; i < PARCELS; i++) {
         const o = (p * PARCELS + i) * SIZE;
         const age = since + i * GAP;
-        const y = plume ? plume.y + plume.rise(age) : 0;
-        const share = (plume ? shelter(y) : 1) * gust;
+        const risen = plume ? plume.rise(age) : (age / AGE[0]) ** (1 / AGE[1]);
+        const y = plume ? plume.y + risen : 0;
+        const share = (plume ? shelter(y) : 1) * felt(risen) * gust;
         // Eddies wander past, never the same at two places.
         let ux = wx * share + 0.2 * Math.sin(t * 0.9 + own - age * 1.4);
         let uz = wz * share + 0.2 * Math.cos(t * 0.7 + own * 1.3 - age * 1.7);
@@ -112,16 +119,23 @@ export class Draught {
           const k = Math.max(0, 1 - away / (m.wide * 2.4 + 0.3)) ** 1.5;
           if (!k) continue;
           const fast = Math.hypot(m.vx, m.vz);
-          const aside = (k * (0.35 + fast * 0.8)) / Math.max(away, 0.15);
-          ux += m.vx * 0.85 * k + dx * aside;
-          uz += m.vz * 0.85 * k + dz * aside;
+          const tow = 0.85 * k * Math.min(1, TOW / Math.max(fast, 0.01));
+          const aside = (k * (0.35 + Math.min(fast, TOW) * 0.8)) / Math.max(away, 0.15);
+          ux += m.vx * tow + dx * aside;
+          uz += m.vz * tow + dz * aside;
           parcels[o + 2] = Math.min(1, parcels[o + 2]! + k * fast * dt * 1.6);
         }
         parcels[o + 3]! += (ux - parcels[o + 3]!) * settle;
         parcels[o + 4]! += (uz - parcels[o + 4]!) * settle;
         parcels[o]! += parcels[o + 3]! * dt - (plume?.moved?.x ?? 0);
         parcels[o + 1]! += parcels[o + 4]! * dt - (plume?.moved?.z ?? 0);
-        for (let c = 0; c < 3; c++) out[(p * PARCELS + i) * 4 + c] = parcels[o + c]!;
+      }
+      for (let i = 0; i < PARCELS; i++) {
+        const o = (p * PARCELS + i) * SIZE;
+        for (let c = 0; c < 3; c++) {
+          if (i && i < PARCELS - 1) parcels[o + c]! += ((parcels[o + c - SIZE]! + parcels[o + c + SIZE]!) / 2 - parcels[o + c]!) * drag;
+          out[(p * PARCELS + i) * 4 + c] = parcels[o + c]!;
+        }
       }
     }
     traffic.movers.length = 0;

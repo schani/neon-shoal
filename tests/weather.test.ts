@@ -2,7 +2,9 @@ import { type InstancedBufferAttribute, type InstancedBufferGeometry, type Mesh,
 import { float, mat4, vec3 } from 'three/tsl';
 import { expect, it } from 'vitest';
 import type { Engine } from '../src/engine';
+import { G } from '../src/engine/globals';
 import { Bursts } from '../src/engine/weather/bursts';
+import { Draught, PARCELS, traffic } from '../src/engine/weather/draught';
 import { Plumes } from '../src/engine/weather/plumes';
 import { Roofs } from '../src/engine/weather/roofs';
 import type { WeatherFx } from '../src/engine/weather/weather';
@@ -26,6 +28,28 @@ it('leaves the steam of a vent alone when another one is built', () => {
   expect(new Set(before).size).toBe(town.length);
   plumes.set([{ ...town[0]!, x: -5 }, ...town]);
   expect(seeds()).toEqual(before);
+});
+
+it('lets a scooter tear a plume without drawing it out into a thread', () => {
+  const draught = new Draught();
+  const plume = { x: 0, y: 1.6, z: 0, rise: (age: number) => (age / 1.3) ** 1.36 };
+  const [eye, dt] = [{ x: 5, y: 3, z: 0 }, 1 / 60];
+  const parcels = (draught as unknown as { out: Float32Array }).out.subarray(PARCELS * 4, PARCELS * 8);
+  G.wind.value.set(1, 0);
+  for (let i = 0; i < 600; i++) draught.update(dt, eye, [plume], () => {});
+  let [aside, gap, stirred] = [0, 0, 0];
+  for (let i = 0; i < 180; i++) {
+    traffic.movers.push({ x: 0, y: 1.6, z: (i - 60) * 8 * dt, vx: 0, vz: 8, wide: 0.4, tall: 1.7 });
+    draught.update(dt, eye, [plume], () => {});
+    for (let p = 0; p < PARCELS; p++) {
+      const at = (n: number) => parcels[n * 4 + 1]!;
+      [aside, stirred] = [Math.max(aside, at(p)), Math.max(stirred, parcels[p * 4 + 2]!)];
+      if (p) gap = Math.max(gap, Math.abs(at(p) - at(p - 1)));
+    }
+  }
+  expect(aside).toBeGreaterThan(0.3);
+  expect(stirred).toBeGreaterThan(0.3);
+  expect(gap).toBeLessThan(0.35);
 });
 
 it('splashes at every platform of a large stroke', () => {
