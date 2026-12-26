@@ -1,13 +1,13 @@
 import type { Avatar } from './assets';
-import { footAt, Footwork } from './footwork';
+import { type Foot, footAt, Footwork } from './footwork';
 import { CHANNELS, TOES } from './poser';
-import { frameOf, Going, type Walkers, WALKERS } from './walkers';
+import { frameOf, Going, paceOf, type Walkers, WALKERS } from './walkers';
 
 const Mode = { rest: 0, start: 1, walk: 2, stop: 3, turn: 4 } as const;
 
-/** Nearer to the camera than this feet are pinned to the ground, metres; a little further for whoever's are already: share of its square. */
+/** Nearer to the camera than this feet are pinned to the ground, metres; a little further for whoever's are already. */
 const NEAR = 25;
-const STAYS = 1.17;
+const STAYS = 1.08;
 /** Pixels that a metre covers at a metre's distance in an ordinary view. */
 const ORDINARY = 950;
 /** Further than this in one frame nobody walks. */
@@ -29,10 +29,8 @@ const FADE = { start: 0.2, walk: 0.28, stop: 0.22, turn: 0.2, rest: 0.45 } as co
 const RATES = [0.75, 1.5] as const;
 /** Somebody who stops slows down by so much, metres a second squared. */
 const BRAKES = 1.5;
-/** Radians from which a turn on the spot is one of the recorded ones. */
+/** Radians from which a turn on the spot is one of the recorded ones, and the smallest that turns into a walk. */
 const TURNS = 0.75;
-/** Whoever goes sideways or back takes single steps: cosine of the angle between their way and where they face, to stop walking and to begin. */
-const AHEAD = [0.35, 0.6] as const;
 
 /** Metres that a foot may be off where the pose has it, on the way and at rest, and where the leg gives way; radians that it may be turned. */
 const ASTRAY = 0.26;
@@ -49,33 +47,8 @@ const BETWEEN = 0.18;
 const CLEARS = 0.01;
 /** Nearer to the ground than this a foot is put down. */
 const TOUCHES = 0.006;
-/** Seconds that it may be there before the pose. */
-const EARLY = 0.2;
 /** Seconds between two changes from one leg to the other. */
 const SHIFTS = [8, 11] as const;
-
-/**
- * Where the pose has a foot, in the world, `y` over the ground; what of it stands, seconds until it does or for how long it will; whether to look at
- * the ground where it will come down, and where that is; how much nearer to the heel its ball is than on a flat foot; heights of the ball at rest over
- * the ground, and of heel and tip over the ball.
- */
-interface Posed {
-  stands: number;
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  next: number;
-  stays: number;
-  looks: boolean;
-  landX: number;
-  landZ: number;
-  short: number;
-  low: number;
-  heel: number;
-  tip: number;
-  rests: boolean;
-}
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
@@ -90,11 +63,6 @@ export class Legs {
   private readonly work: Footwork;
   private readonly avatars: readonly Avatar[];
   private time = -1;
-  private frame = 0;
-  /** Share of the way to standing or walking that a frame does. */
-  private settles = 1;
-  /** Clips to choose from by sex, -1 for their own. */
-  private readonly paces: Readonly<Record<'m' | 'f', readonly number[]>>;
   /** Whose feet are pinned. */
   readonly pinned = new Uint8Array(WALKERS);
   private readonly mode = new Uint8Array(WALKERS);
@@ -149,7 +117,7 @@ export class Legs {
   /** Share of a step done, and the seconds that it takes. */
   private readonly swing = new Float32Array(WALKERS * 2);
   private readonly span = new Float32Array(WALKERS * 2);
-  /** 0 in the air, 2 in the air out of turn, 1 on the ground, 3 on the ground a little before the pose has it there. */
+  /** 0 in the air, 1 on the ground, 2 in the air out of turn. */
   private readonly down = new Uint8Array(WALKERS * 2);
   /** Height of the ground a foot left, of that it comes to, and of that below it. */
   private readonly leaves = new Float32Array(WALKERS * 2);
@@ -176,8 +144,6 @@ export class Legs {
   ) {
     this.work = new Footwork(assets);
     this.avatars = assets.avatars;
-    const paces = (sex: 'm' | 'f'): number[] => [-1, ...PACES[sex].map((n) => this.work.find(n))];
-    this.paces = { m: paces('m'), f: paces('f') };
   }
 
   /** `zoom`: pixels that a metre covers at a metre's distance. */
@@ -185,8 +151,6 @@ export class Legs {
     const { walkers: w, pinned } = this;
     const dt = this.time < 0 ? 0 : clamp(time - this.time, 0, 0.1);
     this.time = time;
-    this.frame++;
-    this.settles = damp(dt, 6);
     const near = NEAR * clamp(zoom / ORDINARY, 0.8, 2.5);
     for (let k = 0; k < w.rows; k++) {
       const i = w.row(k);
@@ -195,10 +159,8 @@ export class Legs {
         this.who[i] = -1;
         continue;
       }
-      const x = w.x[i]! - eye.x;
-      const y = w.y[i]! - eye.y;
-      const z = w.z[i]! - eye.z;
-      if (x * x + y * y + z * z > near * near * (pinned[i] ? STAYS : 1)) {
+      const d = Math.hypot(w.x[i]! - eye.x, w.y[i]! - eye.y, w.z[i]! - eye.z);
+      if (d > near * (pinned[i] ? STAYS : 1)) {
         pinned[i] = 0;
         this.amble(i, dt);
       } else if (dt > 0 || !pinned[i]) this.step(i, dt, time);
@@ -211,8 +173,8 @@ export class Legs {
     const { avatar, size, walk } = w.gaits[i]!;
     const clip = this.work.clips[walk]!;
     const v = w.speed[i]!;
-    const own = this.work.pace(avatar, walk) * size;
-    const settle = this.who[i] === avatar ? this.settles : 1;
+    const own = paceOf(clip, this.avatars[avatar]!, size);
+    const settle = this.who[i] === avatar ? damp(dt, 6) : 1;
     this.who[i] = avatar;
     const s = clamp((v / own) ** LENGTHENS, STRIDES[0], 1);
     w.step[i] = (w.step[i]! + ((v / own / s) * dt * clip.fps) / clip.count) % 1;
@@ -359,23 +321,22 @@ export class Legs {
     this.pace[i]! += (v - this.pace[i]!) * damp(dt, 5);
     const left = w.left[i]! >= 0 ? w.left[i]! : (v * v) / (2 * BRAKES);
 
-    /** How much of their way is ahead of them. */
-    const ahead = v > 0.1 ? (w.vx[i]! * Math.sin(w.yaw[i]!) + w.vz[i]! * Math.cos(w.yaw[i]!)) / v : 1;
-    if (going === Going.aside || (goes && ahead < (mode[i] === Mode.rest ? AHEAD[1] : AHEAD[0]))) {
-      if (mode[i] !== Mode.rest) this.toRest(i, time);
-    } else switch (mode[i]) {
+    switch (mode[i]) {
       case Mode.rest:
         if (goes && v > 0.08) this.toStart(i, wrap(Math.atan2(w.vx[i]!, w.vz[i]!) - w.yaw[i]!), Math.max(want, v, 0.4));
         else if (going === Going.turn && Math.abs(off) > TURNS) this.toTurn(i, off);
         else if (to[i] !== stand && this.mixed[i] === 1) this.toRest(i, time);
         break;
       case Mode.start:
-        if (!goes) this.toStop(i, time, left);
+        if (going === Going.aside) this.toRest(i, time);
+        else if (!goes) this.toStop(i, time, left);
         break;
-      case Mode.walk:
-        if (goes) this.choose(i, dt, walk);
-        else this.toStop(i, time, left);
+      case Mode.walk: {
+        if (going === Going.aside) this.toRest(i, time);
+        else if (!goes) this.toStop(i, time, left);
+        else this.choose(i, dt, walk);
         break;
+      }
       case Mode.stop:
         if (goes && v > 0.3) this.toWalk(i);
         break;
@@ -403,7 +364,7 @@ export class Legs {
         toRate[i] = chase(work.reaches(to[i]!, at, done[i]! / unit, 'gone'));
         break;
       case Mode.walk: {
-        const own = work.pace(avatar, to[i]!) * size;
+        const own = paceOf(clip, this.avatars[avatar]!, size);
         stride = clamp((Math.max(this.pace[i]!, 0.05) / own) ** LENGTHENS, ...STRIDES);
         toRate[i] = (v / own / stride) * clip.fps * (1 - clamp(this.ahead[i]! / (Math.max(v, 0.3) * CATCHES), -0.5, 0.3));
         break;
@@ -438,15 +399,11 @@ export class Legs {
   private choose(i: number, dt: number, walk: number): void {
     const { work, to } = this;
     const { avatar, size } = this.walkers.gaits[i]!;
+    const body = this.avatars[avatar]!;
     const v = Math.max(this.pace[i]!, 0.2);
-    const costs = (clip: number): number => Math.abs(Math.log(v / work.pace(avatar, clip) / size)) + (clip === walk ? 0 : OWN);
+    const costs = (clip: number): number => Math.abs(Math.log(v / paceOf(work.clips[clip]!, body, size))) + (clip === walk ? 0 : OWN);
     let best = to[i]!;
-    let least = costs(best) - RATHER;
-    for (const other of this.paces[this.avatars[avatar]!.sex]) {
-      const clip = other < 0 ? walk : other;
-      const cost = costs(clip);
-      if (cost < least) [best, least] = [clip, cost];
-    }
+    for (const clip of [walk, ...PACES[body.sex].map((n) => work.find(n))]) if (costs(clip) < costs(best) - RATHER) best = clip;
     this.other[i] = best === to[i] ? 0 : this.other[i]! + dt;
     if (this.other[i]! < PATIENCE || this.mixed[i]! < 1) return;
     this.other[i] = 0;
@@ -456,48 +413,35 @@ export class Legs {
   private readonly a = footAt();
   private readonly b = footAt();
   private readonly c = footAt();
-  private readonly posed: Posed = { stands: 0, x: 0, y: 0, z: 0, yaw: 0, next: 0, stays: 0, looks: false, landX: 0, landZ: 0, short: 0, low: 0, heel: 0, tip: 0, rests: false };
 
   /** Near the camera. */
   private step(i: number, dt: number, time: number): void {
-    const { walkers: w, work, wasX, wasZ, now, speed, a, b, c, posed: p, down } = this;
+    const { walkers: w, work, wasX, wasZ, now, speed, a, b, c } = this;
     const { avatar, size, leans } = w.gaits[i]!;
-    const x = w.x[i]!;
-    const z = w.z[i]!;
-    const yaw = w.yaw[i]!;
-    const fresh = !this.pinned[i] || this.who[i] !== avatar || (x - wasX[i]!) ** 2 + (z - wasZ[i]!) ** 2 > LEAP * LEAP;
+    const [x, z, yaw] = [w.x[i]!, w.z[i]!, w.yaw[i]!];
+    const fresh = !this.pinned[i] || this.who[i] !== avatar || Math.hypot(x - wasX[i]!, z - wasZ[i]!) > LEAP;
     if (fresh) this.place(i, time);
     else this.play(i, dt, time);
-    wasX[i] = x;
-    wasZ[i] = z;
+    [wasX[i], wasZ[i]] = [x, z];
 
     const mode = this.mode[i]!;
     const rests = mode === Mode.rest;
     const v = w.speed[i]!;
-    const vx = w.vx[i]!;
-    const vz = w.vz[i]!;
-    const sin = Math.sin(yaw);
-    const cos = Math.cos(yaw);
+    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+    /** Which way they go, seen by them. */
+    const [fx, fz] = v > 0.1 ? [(w.vx[i]! * cos - w.vz[i]! * sin) / v, (w.vx[i]! * sin + w.vz[i]! * cos) / v] : [0, 1];
     const mix = smooth(this.mixed[i]!);
-    const to = this.to[i]!;
-    const from = this.from[i]!;
-    const toAt = this.toAt[i]!;
-    const fromAt = this.fromAt[i]!;
+    const [to, from] = [this.to[i]!, this.from[i]!];
+    const [toAt, fromAt] = [this.toAt[i]!, this.fromAt[i]!];
     const main = mix > 0.5 ? to : from;
     const mainAt = mix > 0.5 ? toAt : fromAt;
     const rate = Math.max(8, mix > 0.5 ? this.toRate[i]! : this.fromRate[i]!);
     const ball = work.ball(avatar);
     const off = work.off(avatar, to) * mix + work.off(avatar, from) * (1 - mix);
+    const stride = rests ? 1 : this.stride[i]!;
     if (rests) this.shuffle(i, time);
     this.weight[i]! += (this.bears[i]! - this.weight[i]!) * damp(dt, 3.2);
 
-    // As long a step as the speed asks for, the way they go.
-    const stride = rests ? 1 : this.stride[i]!;
-    const alongX = v > 0.1 ? (vx * stride) / v : sin * stride;
-    const alongZ = v > 0.1 ? (vz * stride) / v : cos * stride;
-    const share = rests ? mix : 0;
-    p.rests = rests;
-    p.low = ball.y * size;
     let ahead = 0;
     let low = Infinity;
     let high = -Infinity;
@@ -514,50 +458,38 @@ export class Legs {
         a.long = b.long + (a.long - b.long) * mix;
         a.yaw = b.yaw + wrap(a.yaw - b.yaw) * mix;
       }
-      const at = f * 3;
-      if (dt > 0) {
-        speed[at] = fresh ? 0 : (a.x - now[at]!) / dt;
-        speed[at + 1] = fresh ? 0 : (a.y - now[at + 1]!) / dt;
-        speed[at + 2] = fresh ? 0 : (a.z - now[at + 2]!) / dt;
+      for (const [k, p] of [a.x, a.y, a.z].entries()) {
+        const at = i * 6 + side * 3 + k;
+        if (dt > 0) speed[at] = fresh ? 0 : (p - now[at]!) / dt;
+        now[at] = p;
       }
-      now[at] = a.x;
-      now[at + 1] = a.y;
-      now[at + 2] = a.z;
       this.points[f] = a.yaw;
-
-      const asideX = this.sx[f]! * share;
-      const before = ball.z + this.sz[f]! * share;
-      p.stands = work.stands(main, mainAt, side);
-      p.x = x + ((a.x + asideX) * cos + before * sin + (a.z - ball.z) * alongX) * size;
-      p.y = Math.max(0, a.y - off - ball.y) * size;
-      p.z = z + (before * cos - (a.x + asideX) * sin + (a.z - ball.z) * alongZ) * size;
-      p.yaw = yaw + a.yaw + this.syaw[f]! * share;
-      p.short = (ball.long - a.long) * size;
-      p.heel = (a.heel - a.y) * size;
-      p.tip = (a.tip - a.y) * size;
+      const stands = work.stands(main, mainAt, side);
+      // As long a step as the speed asks for, the way they go.
+      const share = rests ? mix : 0;
+      const place = (p: Foot, seconds: number): [number, number] => {
+        const ahead = (p.z - ball.z) * stride;
+        const lx = (p.x + ahead * fx + this.sx[f]! * share) * size;
+        const lz = (ball.z + ahead * fz + this.sz[f]! * share) * size;
+        return [x + w.vx[i]! * seconds + lx * cos + lz * sin, z + w.vz[i]! * seconds - lx * sin + lz * cos];
+      };
+      const [px, pz] = place(a, 0);
+      const py = Math.max(0, a.y - off - ball.y) * size;
+      const pyaw = yaw + a.yaw + this.syaw[f]! * share;
       if (fresh) {
-        this.tx[f] = p.x;
-        this.tz[f] = p.z;
-        this.tyaw[f] = p.yaw;
-        this.leaves[f] = this.meets[f] = w.ground(i, p.x, p.z);
-        this.ty[f] = this.meets[f]! + p.low + p.y;
+        this.tx[f] = px;
+        this.tz[f] = pz;
+        this.tyaw[f] = pyaw;
+        this.leaves[f] = this.meets[f] = w.ground(i, px, pz);
+        this.ty[f] = this.meets[f]! + ball.y * size + py;
       }
-      const next = p.stands ? 0 : work.until(main, mainAt, side, true);
-      p.next = next / rate;
-      p.stays = p.stands ? work.until(main, mainAt, side, false) / rate : 0;
-      // Where a foot will come down is asked for as it leaves the ground, and now and then on its way.
-      p.looks = down[f] === 1 || ((this.frame + f) & 3) === 0;
-      if (p.looks && !p.stands) {
-        work.foot(avatar, main, mainAt + next, side, c);
-        p.landX = x + vx * p.next + ((c.x + asideX) * cos + before * sin + (c.z - ball.z) * alongX) * size;
-        p.landZ = z + vz * p.next + (before * cos - (c.x + asideX) * sin + (c.z - ball.z) * alongZ) * size;
-      }
-      this.foot(i, side, dt, time);
-      let ground = this.meets[f]!;
-      if (down[f]! & 1) ahead += ((this.tx[f]! - p.x) * sin + (this.tz[f]! - p.z) * cos) * (down[f ^ 1]! & 1 ? 0.5 : 1);
-      else ground = this.leaves[f]! + (ground - this.leaves[f]!) * smooth(this.swing[f]!);
-      low = Math.min(low, ground);
-      high = Math.max(high, ground);
+      const next = stands ? 0 : work.until(main, mainAt, side, true);
+      const lands = stands ? undefined : place(work.foot(avatar, main, mainAt + next, side, c), next / rate);
+      this.foot(i, side, dt, time, { stands, x: px, y: py, z: pz, yaw: pyaw, next: next / rate, lands, stays: stands ? work.until(main, mainAt, side, false) / rate : 0, short: (ball.long - a.long) * size, low: ball.y * size, heel: (a.heel - a.y) * size, tip: (a.tip - a.y) * size, rests });
+      if (this.down[f] === 1) ahead += ((this.tx[f]! - px) * sin + (this.tz[f]! - pz) * cos) * (this.down[f ^ 1] === 1 ? 0.5 : 1);
+      const g = this.down[f] === 1 ? this.meets[f]! : this.leaves[f]! + (this.meets[f]! - this.leaves[f]!) * smooth(this.swing[f]!);
+      low = Math.min(low, g);
+      high = Math.max(high, g);
     }
 
     this.ahead[i]! += (ahead - this.ahead[i]!) * damp(dt, 12);
@@ -567,12 +499,12 @@ export class Legs {
     this.sink[i] = off;
     const spin = dt > 0 && !fresh ? wrap(yaw - this.wasYaw[i]!) / dt : 0;
     this.wasYaw[i] = yaw;
-    this.spin[i]! += (spin - this.spin[i]!) * this.settles;
+    this.spin[i]! += (spin - this.spin[i]!) * damp(dt, 6);
     this.lean[i] = clamp((this.spin[i]! * v) / 9.8, -0.13, 0.13) * 0.8;
     const lead = leans || (rests && w.going[i] === Going.stand) ? 0 : clamp(wrap(w.face[i]! - yaw), -0.9, 0.9) * 0.6;
-    this.lookLead[i]! += (lead - this.lookLead[i]!) * this.settles;
+    this.lookLead[i]! += (lead - this.lookLead[i]!) * damp(dt, 5);
     const settled = rests || mode === Mode.turn || (mode === Mode.stop && v < 0.4) ? 1 : 0;
-    w.still[i]! += (settled - w.still[i]!) * this.settles;
+    w.still[i]! += (settled - w.still[i]!) * damp(dt, 6);
     // What those further away go on from.
     if (mode === Mode.walk) w.step[i] = toAt / work.clips[to]!.count;
     w.short[i] = 0;
@@ -589,91 +521,80 @@ export class Legs {
     this.put[i] = time;
   }
 
-  /** A foot leaves the ground for so many seconds; `kind` as in `down`. */
-  private lift(f: number, seconds: number, kind: number): void {
-    const { posed: p, tyaw } = this;
-    this.down[f] = kind;
-    this.ox[f] = this.tx[f]! - Math.sin(tyaw[f]!) * this.nears[f]! - p.x;
-    this.oy[f] = this.ty[f]! - this.meets[f]! - p.low - p.y;
-    this.oz[f] = this.tz[f]! - Math.cos(tyaw[f]!) * this.nears[f]! - p.z;
-    this.oyaw[f] = wrap(tyaw[f]! - p.yaw);
-    this.swing[f] = 0;
-    this.span[f] = seconds;
-    this.leaves[f] = this.meets[f]!;
-  }
-
-  /** Moves a foot to where `posed` has it, or leaves it where it stands. */
-  private foot(i: number, side: number, dt: number, time: number): void {
-    const { walkers: w, posed: p, tx, ty, tz, tyaw, swing, down, leaves, meets, under, rolls, nears, heels, put } = this;
+  /**
+   * `p`: where the pose has a foot, how it stands there, seconds until it does, where that will be, and for how long; how much nearer to the heel its
+   * ball is than on a flat foot; heights of the ball at rest over the ground, and of heel and tip over the ball.
+   */
+  private foot(i: number, side: number, dt: number, time: number, p: { stands: number; x: number; y: number; z: number; yaw: number; next: number; lands: [number, number] | undefined; stays: number; short: number; low: number; heel: number; tip: number; rests: boolean }): void {
+    const { walkers: w, tx, ty, tz, tyaw, ox, oy, oz, oyaw, swing, span, down, leaves, meets, under, rolls, nears, heels, put } = this;
     const f = i * 2 + side;
+    const twin = i * 2 + 1 - side;
     let lifted = false;
-    if (down[f] === 3 && (p.stands || p.next > EARLY)) down[f] = 1;
-    if (down[f]! & 1) {
-      const ex = tx[f]! - p.x;
-      const ez = tz[f]! - p.z;
-      const e = Math.sqrt(ex * ex + ez * ez);
+    const lift = (seconds: number, kind: number): void => {
+      lifted = true;
+      down[f] = kind;
+      [ox[f], oy[f], oz[f], oyaw[f]] = [tx[f]! - Math.sin(tyaw[f]!) * nears[f]! - p.x, ty[f]! - meets[f]! - p.low - p.y, tz[f]! - Math.cos(tyaw[f]!) * nears[f]! - p.z, wrap(tyaw[f]! - p.yaw)];
+      swing[f] = 0;
+      span[f] = seconds;
+      leaves[f] = meets[f]!;
+    };
+    if (down[f] === 1) {
+      const [ex, ez] = [tx[f]! - p.x, tz[f]! - p.z];
+      const e = Math.hypot(ex, ez);
       const turned = wrap(tyaw[f]! - p.yaw);
-      if (!p.stands && down[f] === 1) {
-        this.lift(f, clamp(p.next, 0.14, 0.75), 0);
-        lifted = true;
-      } else {
+      if (!p.stands) lift(clamp(p.next, 0.14, 0.75), 0);
+      else {
         const idle = p.rests && w.going[i] === Going.stand;
         const most = idle ? ASKEW : p.rests ? 0.07 : ASTRAY;
-        const steady = down[f ^ 1]! & 1 && time - put[i]! > (idle ? 0.35 : BETWEEN);
+        const steady = down[twin] === 1 && time - put[i]! > (idle ? 0.35 : BETWEEN);
         // On the bearing leg nobody steps, unless they must.
         const free = !idle || this.weight[i]! * (side ? -1 : 1) < 0.15 || e > 0.2;
         if (steady && free && (e > most || Math.abs(turned) > TWIST) && (p.rests || p.stays > 0.12)) {
           put[i] = time + STEP;
           if (p.rests) this.bears[i] = side ? 0.9 : -0.9;
-          this.lift(f, p.rests && !idle ? STEP * 0.85 : STEP, 2);
-          lifted = true;
+          lift(p.rests && !idle ? STEP * 0.85 : STEP, 2);
+        } else {
+          // Weight on the ball lets the heel swing round.
+          if (Math.abs(turned) > TWIST * 0.7) tyaw[f]! -= (turned - Math.sign(turned) * TWIST * 0.7) * damp(dt, 10);
+          if (e > TORN) {
+            tx[f]! -= ex * (1 - TORN / e);
+            tz[f]! -= ez * (1 - TORN / e);
+          }
+          if (p.stands & 2) rolls[f]! *= 1 - damp(dt, 9);
+          nears[f] = p.short * rolls[f]!;
+          under[f] = meets[f]!;
+          heels[f]! *= 1 - damp(dt, 20);
+          ty[f]! += (meets[f]! + Math.max(p.low, -p.heel) - ty[f]!) * damp(dt, 28);
+          return;
         }
-      }
-      if (!lifted) {
-        // Weight on the ball lets the heel swing round.
-        if (Math.abs(turned) > TWIST * 0.7) tyaw[f]! -= (turned - Math.sign(turned) * TWIST * 0.7) * damp(dt, 10);
-        if (e > TORN) {
-          tx[f]! -= ex * (1 - TORN / e);
-          tz[f]! -= ez * (1 - TORN / e);
-        }
-        if (p.stands & 2) rolls[f]! *= 1 - damp(dt, 9);
-        nears[f] = p.short * rolls[f]!;
-        under[f] = meets[f]!;
-        heels[f]! *= 1 - damp(dt, 20);
-        ty[f]! += (meets[f]! + Math.max(p.low, -p.heel) - ty[f]!) * damp(dt, 28);
-        return;
       }
     }
     // In the air.
-    const out = down[f] === 2;
-    const remains = (1 - swing[f]!) * this.span[f]!;
-    const by = out ? remains : p.stands ? Math.min(remains, 0.05) : Math.max(remains, Math.min(p.next, 0.75));
-    const u = (swing[f] = by > dt ? swing[f]! + ((1 - swing[f]!) * dt) / by : 1);
+    const remains = (1 - swing[f]!) * span[f]!;
+    const by = down[f] === 2 ? remains : p.stands ? Math.min(remains, 0.05) : Math.max(remains, Math.min(p.next, 0.75));
+    swing[f] = by > dt ? swing[f]! + ((1 - swing[f]!) * dt) / by : 1;
+    const u = swing[f]!;
     const done = smooth(u);
     const left = 1 - done;
     // Out of turn they step to where they will need it.
-    const on = out ? this.span[f]! * done * 0.8 : 0;
-    tyaw[f] = p.yaw + this.oyaw[f]! * left;
+    const [lx, lz] = down[f] === 2 ? [w.vx[i]! * span[f]! * done * 0.8, w.vz[i]! * span[f]! * done * 0.8] : [0, 0];
+    tyaw[f] = p.yaw + oyaw[f]! * left;
     rolls[f] = done;
     nears[f] = p.short * done;
-    tx[f] = p.x + this.ox[f]! * left + w.vx[i]! * on + Math.sin(tyaw[f]!) * nears[f]!;
-    tz[f] = p.z + this.oz[f]! * left + w.vz[i]! * on + Math.cos(tyaw[f]!) * nears[f]!;
-    if (u < 0.85 && (p.looks || lifted)) {
-      const ground = p.stands ? w.ground(i, p.x + w.vx[i]! * by, p.z + w.vz[i]! * by) : w.ground(i, p.landX, p.landZ);
-      meets[f]! += (ground - meets[f]!) * (lifted ? 1 : damp(dt * 4, 14));
-    }
-    const a = leaves[f]!;
-    const b = meets[f]!;
+    tx[f] = p.x + ox[f]! * left + lx + Math.sin(tyaw[f]!) * nears[f]!;
+    tz[f] = p.z + oz[f]! * left + lz + Math.cos(tyaw[f]!) * nears[f]!;
+    if (u < 0.85) meets[f]! += (w.ground(i, ...(p.lands ?? ([p.x + w.vx[i]! * by, p.z + w.vz[i]! * by] as const))) - meets[f]!) * (lifted ? 1 : damp(dt, 14));
+    const [a, b] = [leaves[f]!, meets[f]!];
     // Up early, down late, clear of the edge.
     under[f] = a + (b - a) * smooth(clamp(b > a ? u * 2.2 : u * 2.1 - 1.1, 0, 1));
-    const hop = out ? LIFT * Math.min(1, 0.45 + Math.sqrt(this.ox[f]! ** 2 + this.oz[f]! ** 2) * 2.5) : CLEARS + Math.min(0.06, Math.abs(b - a) * 0.4);
-    heels[f] = out && w.going[i] !== Going.aside ? (HEELS * hop * Math.sin(Math.PI * Math.min(1, u * 1.25)) ** 2) / LIFT : 0;
-    const arc = out ? Math.sin(Math.PI * u) ** 2 : Math.sin(Math.PI * Math.sqrt(u)) * Math.min(1, u * 8);
-    ty[f] = under[f]! + Math.max(p.low + p.y + this.oy[f]! * left, -p.heel, -p.tip * Math.min(1, u * 6)) + hop * arc + TOES * Math.sin(heels[f]!);
+    const out = down[f] === 2;
+    const hop = out ? LIFT * Math.min(1, 0.45 + Math.hypot(ox[f]!, oz[f]!) * 2.5) : CLEARS + Math.min(0.06, Math.abs(b - a) * 0.4);
+    heels[f] = out && w.going[i] !== Going.aside ? (HEELS * hop * Math.sin(Math.PI * Math.min(1, u * 1.25))) / LIFT : 0;
+    ty[f] = under[f]! + Math.max(p.low + p.y + oy[f]! * left, -p.heel, -p.tip * Math.min(1, u * 6)) + hop * Math.sin(Math.PI * (out ? u : Math.sqrt(u))) + TOES * Math.sin(heels[f]!);
     // The heel may touch the ground a little before it does in the pose.
     if (u < 1 && (u < 0.8 || ty[f]! + p.heel - under[f]! > TOUCHES)) return;
-    if (out) put[i] = time;
-    down[f] = out || p.stands ? 1 : 3;
+    if (down[f] === 2) put[i] = time;
+    down[f] = 1;
     meets[f] = w.ground(i, tx[f]!, tz[f]!);
   }
 
@@ -682,10 +603,8 @@ export class Legs {
     const { walkers: w } = this;
     const { size } = w.gaits[i]!;
     const k = slot * CHANNELS * 4;
-    const y = this.y[i]!;
-    const yaw = w.yaw[i]!;
-    const sin = Math.sin(yaw);
-    const cos = Math.cos(yaw);
+    const [x, y, z, yaw] = [w.x[i]!, this.y[i]!, w.z[i]!, w.yaw[i]!];
+    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
     m[k + 1] = y;
     m[k + 8] = this.from[i]!;
     m[k + 9] = this.fromAt[i]!;
@@ -698,8 +617,7 @@ export class Legs {
       const f = i * 2 + side;
       const o = k + 32 + side * 4;
       const near = this.nears[f]!;
-      const dx = this.tx[f]! - Math.sin(this.tyaw[f]!) * near - w.x[i]!;
-      const dz = this.tz[f]! - Math.cos(this.tyaw[f]!) * near - w.z[i]!;
+      const [dx, dz] = [this.tx[f]! - Math.sin(this.tyaw[f]!) * near - x, this.tz[f]! - Math.cos(this.tyaw[f]!) * near - z];
       m[o] = (dx * cos - dz * sin) / size;
       m[o + 1] = (this.ty[f]! - y) / size;
       m[o + 2] = (dx * sin + dz * cos) / size;

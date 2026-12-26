@@ -35,8 +35,6 @@ export class Footwork {
   private readonly unit: number;
   private readonly rest: Float32Array;
   private readonly legs: readonly number[];
-  /** Per frame and foot: frames until it no longer stands, and until it does. */
-  private readonly waits: Uint8Array;
   /** Per body and clip, NaN until asked for. */
   private readonly offs: Float32Array;
   /** Ball at rest: its height, and how far it lies before the pelvis and the heel. */
@@ -61,17 +59,6 @@ export class Footwork {
       const [pelvis, ankle, ball] = [bind[0]!, bind[THIGH + 2]!, bind[THIGH + 3]!];
       return { y: ball[1]!, z: ball[2]! - pelvis[2]!, long: Math.hypot(ball[0]! - ankle[0]!, ball[2]! - ankle[2]!) - HEEL[1] };
     });
-    this.waits = new Uint8Array(frames * 4);
-    clips.forEach(({ first, count, once }, clip) => {
-      for (let kind = 0; kind < 4; kind++) {
-        let wait = once ? 1 : count;
-        // Twice round, for loops.
-        for (let k = (once ? 1 : 2) * count - 1; k >= 0; k--) {
-          this.waits[(first + (k % count)) * 4 + kind] = Math.min(255, wait);
-          wait = this.stands(clip, k % count, kind >> 1) > 0 === (kind & 1) > 0 ? 1 : wait + 1;
-        }
-      }
-    });
     this.tips = avatars.flatMap(({ bind }) =>
       [0, LEG].map((side) => {
         const [ankle, [bx, by, bz, qx, qy, qz, qw]] = [bind[THIGH + side + 2]!, bind[THIGH + side + 3] as [number, number, number, number, number, number, number]];
@@ -94,11 +81,6 @@ export class Footwork {
   /** Metres of a body of size 1 for each of the recorded one. */
   scale(avatar: number, clip: number): number {
     return this.legs[avatar]! / this.clips[clip]!.leg;
-  }
-
-  /** Metres per second at which a clip's feet stay put on a body of size 1. */
-  pace(avatar: number, clip: number): number {
-    return this.clips[clip]!.speed * this.scale(avatar, clip);
   }
 
   private at(clip: number, frame: number, k: number): number {
@@ -138,9 +120,13 @@ export class Footwork {
 
   /** Frames until a foot stands again, or no longer. */
   until(clip: number, frame: number, side: number, down: boolean): number {
-    const { first, count } = this.clips[clip]!;
-    const i = Math.floor(frame);
-    return this.waits[(first + Math.min(count - 1, i)) * 4 + side * 2 + (down ? 1 : 0)]! - (frame - i);
+    const { count, once } = this.clips[clip]!;
+    for (let k = 1; k < count; k++) {
+      const f = Math.floor(frame) + k;
+      if (once && f >= count) return k;
+      if (this.stands(clip, f % count, side) > 0 === down) return k - (frame % 1);
+    }
+    return count;
   }
 
   /** How far above the ground a clip carries the balls of somebody's feet when they stand. */
@@ -161,18 +147,11 @@ export class Footwork {
   /** Rotation of a row between two frames, after the one at `o`. */
   private turn(row: number, i: number, j: number, t: number, first: boolean): void {
     const { data, q } = this;
-    const a = (row * this.frames + i) * 4;
-    const b = (row * this.frames + j) * 4;
-    const ax = data[a]!;
-    const ay = data[a + 1]!;
-    const az = data[a + 2]!;
-    const aw = data[a + 3]!;
+    const [a, b] = [(row * this.frames + i) * 4, (row * this.frames + j) * 4];
+    const [ax, ay, az, aw] = [data[a]!, data[a + 1]!, data[a + 2]!, data[a + 3]!];
     const s = ax * data[b]! + ay * data[b + 1]! + az * data[b + 2]! + aw * data[b + 3]! < 0 ? -t : t;
     const r = 1 - t;
-    const x = ax * r + data[b]! * s;
-    const y = ay * r + data[b + 1]! * s;
-    const z = az * r + data[b + 2]! * s;
-    const w = aw * r + data[b + 3]! * s;
+    const [x, y, z, w] = [ax * r + data[b]! * s, ay * r + data[b + 1]! * s, az * r + data[b + 2]! * s, aw * r + data[b + 3]! * s];
     const l = 1 / Math.sqrt(x * x + y * y + z * z + w * w);
     if (first) {
       q[0] = x * l;
@@ -181,10 +160,7 @@ export class Footwork {
       q[3] = w * l;
       return;
     }
-    const px = q[0]!;
-    const py = q[1]!;
-    const pz = q[2]!;
-    const pw = q[3]!;
+    const [px, py, pz, pw] = [q[0]!, q[1]!, q[2]!, q[3]!];
     q[0] = (pw * x + px * w + py * z - pz * y) * l;
     q[1] = (pw * y + py * w + pz * x - px * z) * l;
     q[2] = (pw * z + pz * w + px * y - py * x) * l;
@@ -194,13 +170,8 @@ export class Footwork {
   /** Adds a vector, turned by where the chain has got to. */
   private go(p: Foot, vx: number, vy: number, vz: number): void {
     const { q } = this;
-    const x = q[0]!;
-    const y = q[1]!;
-    const z = q[2]!;
-    const w = q[3]!;
-    const tx = 2 * (y * vz - z * vy);
-    const ty = 2 * (z * vx - x * vz);
-    const tz = 2 * (x * vy - y * vx);
+    const [x, y, z, w] = [q[0]!, q[1]!, q[2]!, q[3]!];
+    const [tx, ty, tz] = [2 * (y * vz - z * vy), 2 * (z * vx - x * vz), 2 * (x * vy - y * vx)];
     p.x += vx + w * tx + y * tz - z * ty;
     p.y += vy + w * ty + z * tx - x * tz;
     p.z += vz + w * tz + x * ty - y * tx;
@@ -213,8 +184,7 @@ export class Footwork {
     const at = once ? Math.max(0, Math.min(count - 1, frame)) : ((frame % count) + count) % count;
     const f = Math.min(count - 1, Math.floor(at));
     const t = at - f;
-    const i = first + f;
-    const j = first + (f + 1 < count ? f + 1 : once ? f : 0);
+    const [i, j] = [first + f, first + (f + 1 < count ? f + 1 : once ? f : 0)];
     const scale = this.scale(avatar, clip) * this.unit;
     out.x = (data[i * 4]! + (data[j * 4]! - data[i * 4]!) * t) * scale;
     out.y = (data[i * 4 + 1]! + (data[j * 4 + 1]! - data[i * 4 + 1]!) * t) * scale;
@@ -227,35 +197,22 @@ export class Footwork {
       this.go(out, rest[r]!, rest[r + 1]!, rest[r + 2]!);
       this.turn(bone + 1, i, j, t, false);
     }
-    const ax = out.x;
-    const ay = out.y;
-    const az = out.z;
+    const [ax, ay, az] = [out.x, out.y, out.z];
     this.go(out, HEEL[0], HEEL[1], 0);
-    const hx = out.x;
-    const hz = out.z;
+    const [hx, hz] = [out.x, out.z];
     out.heel = out.y;
-    out.x = ax;
-    out.y = ay;
-    out.z = az;
+    [out.x, out.y, out.z] = [ax, ay, az];
     const r = (b0 + THIGH + side * LEG + 3) * 12;
     this.go(out, rest[r]!, rest[r + 1]!, rest[r + 2]!);
-    out.long = Math.sqrt((out.x - hx) ** 2 + (out.z - hz) ** 2);
-    const x = q[0]!;
-    const y = q[1]!;
-    const z = q[2]!;
-    const w = q[3]!;
+    out.long = Math.hypot(out.x - hx, out.z - hz);
+    const [x, y, z, w] = [q[0]!, q[1]!, q[2]!, q[3]!];
     // The way ahead is their second axis.
     out.yaw = Math.atan2(2 * (x * y - w * z), 2 * (y * z + w * x));
-    const bx = out.x;
-    const by = out.y;
-    const bz = out.z;
+    const [bx, by, bz] = [out.x, out.y, out.z];
     this.turn(THIGH + side * LEG + 4, i, j, t, false);
-    const tip = this.tips[avatar * 2 + side]!;
-    this.go(out, tip[0], tip[1], tip[2]);
+    this.go(out, ...this.tips[avatar * 2 + side]!);
     out.tip = out.y;
-    out.x = bx;
-    out.y = by;
-    out.z = bz;
+    [out.x, out.y, out.z] = [bx, by, bz];
     return out;
   }
 

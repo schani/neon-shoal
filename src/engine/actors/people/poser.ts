@@ -238,11 +238,6 @@ fn short(thigh: u32, to: vec3f) -> f32 {
   let l = distance(P[thigh], P[thigh + 1u]) + distance(P[thigh + 1u], P[thigh + 2u]); let way = P[thigh] - to; let s = length(way) / l; let near = s - 0.965;
   let r = l * select(s, 0.9975 - 0.0325 * exp(-near / 0.0325), near > 0.0); return way.y - sqrt(max(r * r - dot(way.xz, way.xz), 0.04));
 }
-/** How far the hip may rise until the leg is as straight as in somebody who stands. */
-fn rise(thigh: u32, to: vec3f) -> f32 {
-  let l = 0.99 * (distance(P[thigh], P[thigh + 1u]) + distance(P[thigh + 1u], P[thigh + 2u])); let way = P[thigh] - to;
-  return sqrt(max(l * l - dot(way.xz, way.xz), 0.0)) - way.y;
-}
 /** Bends a leg to a pinned foot; the knee goes on pointing as recorded. */
 fn pin(thigh: u32, at: vec4f, way: vec4f) {
   let f = thigh + 2u; let toe = qrot(way, P[f + 1u] - P[f]);
@@ -337,8 +332,7 @@ fn tread(thigh: u32, body: u32, ground: f32) {
 
   if (pinned) {
     let undo = qmul(upright, qinv(Q[0])); let l = held(14u, m8, m11.x, undo); let r = held(18u, m9, m11.y, undo);
-    let to = m8.xyz - qrot(l, P[17] - P[16]); let other = m9.xyz - qrot(r, P[21] - P[20]);
-    let down = max(max(short(14u, to), short(18u, other)), 0.0) - still * clamp(min(rise(14u, to), rise(18u, other)), 0.0, 0.05);
+    let down = max(max(short(14u, m8.xyz - qrot(l, P[17] - P[16])), short(18u, m9.xyz - qrot(r, P[21] - P[20]))), 0.0);
     for (var i = 0u; i < F.moved; i++) { P[i] = P[i] - vec3f(0, down, 0); }
     pin(14u, m8, l); pin(18u, m9, r); tread(14u, body, m10.x); tread(18u, body, m10.w);
   } else if (still > 0.001) {
