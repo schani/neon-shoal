@@ -55,6 +55,8 @@ export const MANNERS: Record<number, readonly Manner[]> = {
   [Pose.sill]: [M.leans, M.texts, M.smokes, M.leans, M.drinks, M.calls, M.crossed, M.films],
   [Pose.hall]: [M.pockets, M.texts, M.crossed, M.calls, M.behind, M.drinks, M.reads, M.strap],
   [Pose.work]: [M.sweeps, M.lifts, M.sweeps, M.brings],
+  [Pose.host]: [M.puffs, M.sips, M.puffs, M.shares],
+  [Pose.guest]: [M.listens, M.nods, M.stands, M.laughs],
 };
 MANNERS[Pose.chat] = MANNERS[Pose.talk]!;
 /** What those who walk with empty hands do when held up. */
