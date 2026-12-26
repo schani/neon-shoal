@@ -172,7 +172,7 @@ const LAGGING = 1 / 40;
 const STEP = 0.015;
 const PACE = 0.3;
 
-/** What is kept open before the player: which way, from how far to how far, and how wide, more by a share of the distance. */
+/** What is kept open before the player: which way, from how far to how far, how much wider it gets with every metre, and how wide it is at first to either side. */
 interface Aisle {
   dx: number;
   dz: number;
@@ -325,9 +325,9 @@ export class Throng {
   private away = false;
   private missed = 0;
   private cue = 0;
-  /** What is kept open before the player: which way, how far, how much wider it gets with every metre, and how wide it is at first to either side. */
+  /** The way to the scene, or by day along what they look at. */
   private readonly aisle: Aisle = { dx: 0, dz: 0, from: -BEHIND_THEM, reach: AISLE, spread: 0, left: OPEN, right: OPEN };
-  /** After dark, nearer than that: the middle of the picture. */
+  /** After dark, up close: the middle of the picture. */
   private readonly front: Aisle = { dx: 0, dz: 0, from: -BEHIND_THEM, reach: 0, spread: 0, left: 0, right: 0 };
   /** Time of the last cut. */
   private opened = -BLINK;

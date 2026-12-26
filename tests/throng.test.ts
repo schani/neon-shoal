@@ -140,6 +140,8 @@ describe('crowd', () => {
         close++;
         expect(Math.sin(w.yaw[i]!) * (w.x[i]! - me.x) + Math.cos(w.yaw[i]!) * (w.z[i]! - me.z)).toBeGreaterThan(0);
         expect(Math.abs(beside / ahead - side / on)).toBeGreaterThan(0.2 / ahead);
+        // Nor in the middle quarter of the picture.
+        expect(Math.abs(beside / ahead)).toBeGreaterThan(0.17 + 0.2 / ahead);
       }
       const near = (): number => out().filter((i) => w.still[i]! > 0.9 && seen(i)[0] > 1 && seen(i)[2] < 4.6).length;
       const before = near();
