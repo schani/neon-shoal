@@ -67,7 +67,7 @@ export function signFace(w: MeshWriter, slot: SignSlot, at: (s: number, t: numbe
   else w.surface(Mat.sign, 0xffffff, { glow, seed, wear }), piece([0, 0, 1, 1], slot.uv, false);
 }
 
-export interface SignMount {
+interface SignMount {
   /** Wall plane the sign is fixed to. */
   z?: number;
   seed?: number;
@@ -91,7 +91,7 @@ export function swanNeck(w: MeshWriter, x: number, y: number, z: number, out = 0
   w.tube([[x, y, z], [x, y + 0.16, z + out * 0.3], [x, y + 0.2, z + out * 0.75], [x, y + 0.1, z + out]], 0.013, 5);
   w.cylinder(x, y - 0.02, z + out, y + 0.1, 0.12, 0.035, 9, 'none');
   w.surface(Mat.neon, color, { glow: 0.5 }).cylinder(x, y - 0.02, z + out, y + 0.03, 0.045, 0.03, 6, 'both');
-  w.light('spot', x, y - 0.03, z + out, { color, power: 90, dir: [0, -1, -0.55], angle: 1.05, range: 4, shadow: 0.1 });
+  w.light('spot', x, y - 0.03, z + out, { color, power: 110, dir: [0, -1, -0.55], angle: 1.05, range: 4, shadow: 0.1 });
 }
 
 /** The body of a sign for its kind and its face, on the wall plane at z; bottom centre at (x, y). Returns the depth of the face. */

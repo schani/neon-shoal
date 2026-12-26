@@ -6,7 +6,7 @@ const AIR = 0.08;
 /** Width of a word whose letters are `height` tall. */
 export const wordWidth = (word: string, height: number): number => lineWidth(word, height, 'deco', AIR);
 
-export interface LetterLook {
+interface LetterLook {
   paint: number;
   lamp: number;
   seed: number;

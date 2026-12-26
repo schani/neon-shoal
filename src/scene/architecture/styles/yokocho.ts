@@ -3,7 +3,7 @@ import type { StyleBuilder } from '../context';
 import { centreFrame, lantern, standardQuay, streetDeck, underside } from '../parts/common';
 import { faceOf, KINDS, lotOf, standing } from '../parts/yokocho/house';
 import { layout } from '../parts/yokocho/plans';
-import { coverOf, pitchedRoof, RIDGE } from '../parts/yokocho/roof';
+import { coverOf, pitchedRoof, RIDGE, roofKey } from '../parts/yokocho/roof';
 import { footing, laneLayout, street } from '../parts/yokocho/street';
 import { isFlat, terrace } from '../parts/yokocho/terrace';
 import { upper } from '../parts/yokocho/upper';
@@ -19,6 +19,7 @@ export const yokocho: StyleBuilder = {
     else footing(w, c);
   },
   massing: standing,
+  key: roofKey,
   flank(w, c) {
     const main = faceOf(c, lotOf(c));
     w.surface(main.mat, main.color, { wear: main.wear });

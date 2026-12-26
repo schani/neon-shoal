@@ -174,5 +174,5 @@ export const crownShape = ({ info, seed }: Crown): N => {
 /** What a quad adds to the picture, and how much of the pixel is water. Above 1 it shows at once, however short it lasts. */
 export const shine = (light: N, share: () => N): N => F(() => {
   const s: N = share().toVar();
-  return vec4(light.mul(s), s.mul(4).min(2));
+  return vec4(light.mul(s), s.mul(8).min(2));
 })();

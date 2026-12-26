@@ -1,4 +1,4 @@
-import { filmAt, Mat, type MeshWriter, screenLight, screenSeed, signSlot } from '../../../../engine';
+import { Mat, type MeshWriter, screenLight, screenSeed, signSlot } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Feature, lerp, type Rect, type Slice } from '../../plan';
 import { bladeSign, fadedAd, leadOf, listedSign, mixColor, nits, signCase, signFace, signGlow, signSeed, signStack, swanNeck, wallSign } from '../common';
@@ -108,7 +108,7 @@ export function bill(w: MeshWriter, c: WallCtx, g: Feature<Light>, lot: Lot): vo
   if (!on.u) w.box(g.x0, g.y1 - rim, 0, g.x1, g.y1, out + 0.03, 'k');
   if (cut.x1 - cut.x0 < 0.05 || cut.y1 - cut.y0 < 0.05) return;
   const [u, t] = [(x: number) => (x - face.x0) / (face.x1 - face.x0), (y: number) => (y - face.y0) / (face.y1 - face.y0)];
-  const programme = filmAt(c.cx, c.cz);
+  const programme = c.film(c.wall.edge);
   if (lit) {
     w.surface(Mat.screen, 0xffffff, { glow: 0.36, seed: screenSeed(programme, r(102)) }).rect(cut.x0, cut.y0, cut.x1, cut.y1, out, [u(cut.x0), t(cut.y0), u(cut.x1), t(cut.y1)]);
     w.light('rect', (cut.x0 + cut.x1) / 2, (cut.y0 + cut.y1) / 2, out + 0.05, { color: screenLight(programme), power: nits(0.36) * 0.25, w: cut.x1 - cut.x0, h: cut.y1 - cut.y0, range: 11, shadow: 0.4 });

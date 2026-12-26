@@ -85,6 +85,6 @@ export class CityLighting extends LightingModel {
     const fuzz: N | undefined = living && s.soft.sub(0.1).max(0).mul(0.4).add(living.strand.mul(0.12));
     // Bumps must not look below their own surface.
     const mirror = (): N => gi.reflection(position.add(normal.mul(0.12)), view.negate().reflect(normal).normalize(), rough);
-    reflectedLight!.indirectDiffuse.addAssign(ambient(gi, { ...s, position, view, near, fuzz }, mirror));
+    reflectedLight!.indirectDiffuse.addAssign(ambient(gi, { ...s, position, view, near, fuzz, thin: living ? undefined : s.soft }, mirror));
   }
 }

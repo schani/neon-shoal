@@ -4,6 +4,7 @@ import type { RadianceVolume } from '../gi/radianceVolume';
 import { KIND } from '../lights/lamps.wgsl';
 import type { N } from '../nodes';
 import { Computed } from './computed';
+import type { Exposure } from './exposure';
 import { noiseAt } from './noise';
 import { input } from './screenPass';
 import { clipToUv, linearDepth, octDecode, V, worldAt } from './view';
@@ -34,6 +35,7 @@ export class LampPass {
     /** See `ReflectionPass`. */
     private readonly mirrors: N,
     private readonly gi: RadianceVolume,
+    private readonly exposure: Exposure,
   ) {
     this.gathered = new Computed('Lamps', (_, texel) => this.gather(texel), { nearest: true, types: [HalfFloatType, HalfFloatType, FloatType] });
   }
@@ -54,7 +56,7 @@ export class LampPass {
         const g: N = surface.load(pixel).toVar();
         const view: N = V.position.sub(position).normalize().toVar();
         const normal: N = octDecode(g).toVar();
-        const found: N = this.gi.lamps.shine({ pixel, shift: V.turn, depth: linearDepth(d), grain: V.proj.element(int(1)).y.mul(V.size.y).reciprocal().mul(2), position, normal, view, rough: g.b, paint: p.rgb, tilt: p.a, matter: m, noise: noiseAt(pixel).w, surface }, { fill, flow, picks, mirrors: this.mirrors }).toVar();
+        const found: N = this.gi.lamps.shine({ pixel, shift: V.turn, depth: linearDepth(d), grain: V.proj.element(int(1)).y.mul(V.size.y).reciprocal().mul(2), gain: this.exposure.metered, position, normal, view, rough: g.b, paint: p.rgb, tilt: p.a, matter: m, noise: noiseAt(pixel).w, surface }, { fill, flow, picks, mirrors: this.mirrors }).toVar();
         const [lamps, seen] = [0, 1].map((i) => found.element(int(i)).toVar()) as [N, N];
         const metal: N = m.r.mul(2).sub(1).max(0).toVar();
         const albedo: N = p.rgb.mul(p.rgb).toVar();
@@ -63,7 +65,7 @@ export class LampPass {
         const share: N = kind.fract().sub(0.05).div(0.91).clamp();
         const fuzz: N = kind.greaterThanEqual(KIND.hair).select(share.mul(0.12), kind.greaterThanEqual(KIND.cloth).and(kind.lessThan(KIND.skin)).select(share.sub(0.1).max(0).mul(0.4), float(0)));
         const mirror = (bounced: N): N => seen.a.lessThan(0).select(bounced, seen.rgb);
-        out.rgb.assign(lamps.rgb.add(ambient(this.gi, { position, normal, view, albedo, metal, f0, rough: g.b, ao: m.g, near: lamps.a.mul(lamps.a), fuzz, coat: m.b.lessThan(0.002).select(float(1), float(0)) }, mirror)));
+        out.rgb.assign(lamps.rgb.add(ambient(this.gi, { position, normal, view, albedo, metal, f0, rough: g.b, ao: m.g, near: lamps.a.mul(lamps.a), fuzz, coat: m.b.lessThan(0.002).select(float(1), float(0)), thin: kind.lessThan(KIND.cloth).select(share, float(0)) }, mirror)));
       });
       return out.rgb;
     })();

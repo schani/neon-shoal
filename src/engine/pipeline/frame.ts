@@ -123,7 +123,7 @@ export class Frame {
     this.reach = new MotionReach(depth, motion);
     this.temporal = new TemporalPass(input(this.air.texture), depth, motion, input(this.reach.texture), ctx.exposure);
     this.reflections = new ReflectionPass(this.temporal.texture, surfaces, occlusion, ctx.gi);
-    this.lamps = new LampPass(surfaces, occlusion, this.reflections.output, ctx.gi);
+    this.lamps = new LampPass(surfaces, occlusion, this.reflections.output, ctx.gi, ctx.exposure);
     this.airPass = new ScreenPass('Air', this.airNode(color, depth, ctx.fog));
     this.dof = new DepthOfFieldPass(this.temporal.texture, ctx.autofocus);
     this.blur = new MotionBlurPass(this.temporal.texture, depth, motion, this.reach.texture, this.dof);
@@ -172,11 +172,11 @@ export class Frame {
       this.outHeight = outHeight;
       this.temporal.resize(outWidth, outHeight);
       this.dof.resize(outWidth, outHeight);
+      this.blur.resize(outWidth, outHeight);
       this.glare.resize(outWidth, outHeight);
       this.local.resize(outWidth, outHeight);
       this.tracker.reset();
     }
-    this.blur.resize(w, h, outWidth, outHeight);
   }
 
   setFeatures(f: Features): void {

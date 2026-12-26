@@ -4,7 +4,7 @@ import { cableRun } from '../../architecture/parts/common/services';
 import type { Stage } from '../stage';
 import { bar, lathe, stain } from './shapes';
 
-export interface CabinLook {
+interface CabinLook {
   /** Width along x, depth along z. */
   sx: number;
   sz: number;

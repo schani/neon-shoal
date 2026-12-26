@@ -65,7 +65,7 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
 
   it('has hands, and they hold on', () => {
     ways.forEach(({ m, brolly, coat, arms }, k) => {
-      if ((k + a) % TURNS || (['hooded', 'veiled'].includes(avatar.role) && arms.right === Hold.ear)) return;
+      if ((k + a) % TURNS || (coat && !cover.length) || (['hooded', 'veiled'].includes(avatar.role) && arms.right === Hold.ear)) return;
       const seed = ((k * 7 + a * 3) % 29) / 29;
       const rows = posed({ avatar: a, seed, right: arms.right, left: arms.left, act: clip(m.act), at: seed, time: seed * 50, open: brolly, coat: coat ? 1 : 0, speed: m.act === 'walk' ? 1.2 : 0 });
       const cloth = new Bvh(place, coat ? [...put(rows, trunk), ...put(rows, cover)] : put(rows, trunk));

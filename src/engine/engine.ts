@@ -146,7 +146,7 @@ export class Engine {
     this.sky = new Sky(renderer, this.scene);
     this.sky.fit(FEATURES[quality].coarser);
     this.fog.fit(FEATURES[quality].coarser);
-    this.farShore = new FarShore(this.scene, this.sky);
+    this.farShore = new FarShore(this.scene, this.sky, this.fog);
     this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog, this.farShore.boxes);
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
     for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });

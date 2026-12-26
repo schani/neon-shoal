@@ -1,5 +1,6 @@
 import { Box3, BufferAttribute, BufferGeometry, Frustum, IndirectStorageBufferAttribute, Matrix4, Mesh, type NodeMaterial, type Scene, Sphere, Vector3, WebGPUCoordinateSystem, type WebGPURenderer } from 'three/webgpu';
 import { castsShadow, type MeshChunk, type Stream, STREAMS } from '../geometry/meshWriter';
+import { CHUNK_VERTICES } from '../geometry/portions';
 import { LAYER_REFLECT } from '../layers';
 import { lend } from '../lend';
 import { gpuDevice } from '../materials/bake';
@@ -180,6 +181,9 @@ export class CityGeometry {
     }
     const hash = hashOf(parts);
     if (old?.hash === hash) return false;
+    parts.forEach((c, i) => {
+      if (c && c.vertices > CHUNK_VERTICES) throw new Error(`city: ${c.vertices} vertices in one ${STREAMS[i]} chunk`);
+    });
     if (old) this.remove(id, old);
 
     const count = parts.reduce((n, c) => n + (c?.vertices ?? 0), 0);
@@ -200,7 +204,6 @@ export class CityGeometry {
     const rows = STREAMS.map((s, i) => {
       const c = parts[i];
       if (!c) return NONE;
-      if (c.vertices > 65536) throw new Error(`city: ${c.vertices} vertices in one ${s} chunk`);
       const solid = isSolid(s);
       return this.lay(unit, i, solid ? 0 : ALL_LEVELS, cluster(c.position, c.index, s, centre, solid));
     });
