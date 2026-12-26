@@ -1,5 +1,6 @@
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { download } from '../../download';
+import type { BodyAnswer } from './bodies.worker';
 import type { Fabric } from './material';
 
 const ROOT = `${import.meta.env.BASE_URL}assets/people/`;
@@ -101,6 +102,11 @@ export interface BodyFile {
   runs: BodyData['runs'];
 }
 
+export interface BodyAsk {
+  url: string;
+  file: BodyFile;
+}
+
 interface Stream {
   at: number;
   bytes: number;
@@ -110,7 +116,7 @@ interface Stream {
 
 export const getJson = (name: string) => download(ROOT + name, (r) => r.json());
 export const getBytes = (name: string) => download(ROOT + name, (r) => r.arrayBuffer());
-const getPacked = (name: string) => download(ROOT + name, (r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+export const getPacked = (url: string) => download(url, (r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 
 /** Reads streams out of a bundle by name. */
 export function unpack(table: Readonly<Record<string, Stream>>, bundle: ArrayBuffer): (name: string) => Uint8Array {
@@ -136,9 +142,18 @@ export function bodyData({ streams, runs }: BodyFile, bundle: ArrayBuffer): Body
   };
 }
 
+/** `bodyData` on another thread. */
+function elsewhere(url: string, file: BodyFile): Promise<BodyData> {
+  const worker = new Worker(new URL('./bodies.worker.ts', import.meta.url), { type: 'module' });
+  worker.postMessage({ url: new URL(url, location.href).href, file } satisfies BodyAsk);
+  return new Promise<BodyData>((done, fail) => {
+    worker.onmessage = ({ data }: MessageEvent<BodyAnswer>) => ('error' in data ? fail(new Error(data.error)) : done(data));
+  }).finally(() => worker.terminate());
+}
+
 /** What it takes to stand and move, without pictures. */
 export async function loadPeople(): Promise<PeopleAssets> {
-  const [info, bodies, track, motion] = await Promise.all([getJson('cast/bodies.json'), getPacked('cast/early.bin'), getJson('acts.json'), getBytes('acts.bin'), MeshoptDecoder.ready]);
+  const [info, bodies, track, motion] = await Promise.all([getJson('cast/bodies.json'), getPacked(`${ROOT}cast/early.bin`), getJson('acts.json'), getBytes('acts.bin'), MeshoptDecoder.ready]);
   const { early, late } = info.files as Record<'early' | 'late', BodyFile>;
   const total = (name: string): number => early.streams[name]!.count + late.streams[name]!.count;
   const rows = track.frames * track.rows;
@@ -158,7 +173,7 @@ export async function loadPeople(): Promise<PeopleAssets> {
     first: info.first,
     mesh: bodyData(early, bodies),
     size: { corners: total('position'), indices: total('index') },
-    finer: async () => bodyData(late, await getPacked('cast/late.bin')),
+    finer: () => elsewhere(`${ROOT}cast/late.bin`, late),
   };
 }
 
