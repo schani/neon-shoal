@@ -18,7 +18,9 @@ interface StorageBuffer extends Binding {
 }
 
 interface TextureBinding extends Binding {
-  texture: Texture;
+  texture: Texture & { isStorageTexture?: boolean; mipmapsAutoUpdate?: boolean };
+  /** A shader writes to it. */
+  store: boolean;
   textureNode: { value: Texture };
   version: number;
 }
@@ -37,7 +39,14 @@ interface RenderObject {
   onDispose: () => void;
   getAttributes(): BufferAttribute[];
   getBindings(): BindGroup[];
-  getNodeBuilderState(): { updateNodes: N[]; updateBeforeNodes: N[]; updateAfterNodes: N[] };
+  getNodeBuilderState(): Built;
+}
+
+/** A shader with the nodes that have something to do for it. */
+interface Built {
+  updateNodes: N[];
+  updateBeforeNodes: N[];
+  updateAfterNodes: N[];
 }
 
 /** What the types of three's renderer leave out. */
@@ -66,8 +75,27 @@ interface Once<T> {
   render: number;
 }
 
+/** Uniforms, textures and buffers of a shader when three.js last went through all of them. */
+interface Bound {
+  groups: BindGroup[];
+  shared: Once<BindGroup>[];
+  uniforms: UniformBuffer[];
+  buffers: StorageBuffer[];
+  stored: BufferAttribute[];
+  storedVersions: number[];
+  textures: TextureBinding[];
+  /** Of the textures those that a shader fills. */
+  smaller: Smaller[];
+}
+
+/** Nodes that have a new value once in a render, and those with one for each object. */
+interface Updates {
+  common: Once<N[]>;
+  own: N[];
+}
+
 /** What an object looked like when three.js last went through all of it. */
-interface Survey {
+interface Survey extends Bound, Updates {
   version: number;
   sourceVersion: number;
   scenery: number;
@@ -81,16 +109,6 @@ interface Survey {
   /** Attributes, index and indirect arguments. */
   fed: Fed[];
   fedVersions: number[];
-  buffers: StorageBuffer[];
-  stored: BufferAttribute[];
-  storedVersions: number[];
-  textures: TextureBinding[];
-  smaller: Smaller[];
-  uniforms: UniformBuffer[];
-  groups: BindGroup[];
-  shared: Once<BindGroup>[];
-  common: Once<N[]>;
-  own: N[];
 }
 
 type Fed = Pick<BufferAttribute, 'version' | 'usage'>;
@@ -140,7 +158,7 @@ export function only(renderer: WebGPURenderer, these: ((o: Object3D) => boolean)
 export class Renderer extends WebGPURenderer {
   private readonly drawn = new WeakMap<Object3D, Drawn[]>();
   private readonly shares = new WeakMap<BindGroup, Once<BindGroup>>();
-  private readonly updates = new WeakMap<object, Pick<Survey, 'common' | 'own'>>();
+  private readonly updates = new WeakMap<Built, Updates>();
   /** Stands for the fog, the surroundings and the lights of one render. */
   private readonly scenery = { render: -1, lights: null as object | null, key: 0 };
 
@@ -182,7 +200,7 @@ export class Renderer extends WebGPURenderer {
       }
       return;
     }
-    const { it, own, common, shared, uniforms } = d;
+    const { it } = d;
     frame.renderer = this;
     frame.scene = scene;
     frame.object = object;
@@ -192,28 +210,9 @@ export class Renderer extends WebGPURenderer {
     it.camera = camera;
     it.drawRange = d.geometry.drawRange;
     it.group = group;
-    if (common.render !== render) {
-      common.render = render;
-      for (const n of common.it) frame.updateNode(n);
-    }
     if (fedAnew(d)) three._geometries.updateForRender(it);
-    for (let i = 0; i < own.length; i++) frame.updateNode(own[i]);
-    for (let i = 0; i < shared.length; i++) {
-      const s = shared[i]!;
-      if (s.render === render) continue;
-      s.render = render;
-      three._bindings._update(s.it, d.groups);
-    }
-    if (this.rebound(d)) three._bindings.updateForRender(it);
-    else
-      for (let i = 0; i < uniforms.length; i++) {
-        const u = uniforms[i]!;
-        if (!u.update()) continue;
-        // One upload of everything is quicker than one for each uniform.
-        if (u.updateRanges.length > 1) u.clearUpdateRanges();
-        three.backend.updateBinding(u);
-        u.clearUpdateRanges();
-      }
+    this.renew(d, frame);
+    if (!this.bind(d)) three._bindings.updateForRender(it);
     three.backend.draw(it, this.info);
   }
 
@@ -223,8 +222,40 @@ export class Renderer extends WebGPURenderer {
     return scenery.key;
   }
 
-  /** Whether three.js must look for other textures or buffers. */
-  private rebound({ textures, smaller, buffers, stored, storedVersions }: Drawn): boolean {
+  /** Has uniforms take their new values. */
+  private renew({ common, own }: Updates, frame: N): void {
+    if (common.render !== frame.renderId) {
+      common.render = frame.renderId;
+      for (const n of common.it) frame.updateNode(n);
+    }
+    for (let i = 0; i < own.length; i++) frame.updateNode(own[i]);
+  }
+
+  /** Sends what has changed to the GPU. False if three.js must look for other textures or buffers. */
+  private bind(b: Bound): boolean {
+    const { groups, shared, uniforms } = b;
+    const { _nodes, _bindings, backend } = this as unknown as Inside;
+    const render: number = _nodes.nodeFrame.renderId;
+    for (let i = 0; i < shared.length; i++) {
+      const s = shared[i]!;
+      if (s.render === render) continue;
+      s.render = render;
+      _bindings._update(s.it, groups);
+    }
+    if (this.rebound(b)) return false;
+    for (let i = 0; i < uniforms.length; i++) {
+      const u = uniforms[i]!;
+      if (!u.update()) continue;
+      // One upload of everything is quicker than one for each uniform.
+      if (u.updateRanges.length > 1) u.clearUpdateRanges();
+      backend.updateBinding(u);
+      u.clearUpdateRanges();
+    }
+    return true;
+  }
+
+  /** Whether a texture or a buffer is another one. */
+  private rebound({ textures, smaller, buffers, stored, storedVersions }: Bound): boolean {
     for (let i = 0; i < textures.length; i++) {
       const { texture, textureNode, version } = textures[i]!;
       if (textureNode.value !== texture || version !== texture.version) return true;
@@ -245,7 +276,6 @@ export class Renderer extends WebGPURenderer {
   }
 
   private survey(object: Object3D, material: Material, source: Material | null, it: RenderObject, scenery: number): Survey {
-    const three = this as unknown as Inside;
     const { geometry, receiveShadow: receives } = object as Mesh;
     const { index } = geometry;
     const indirect = geometry.indirect as BufferAttribute | null;
@@ -253,14 +283,6 @@ export class Renderer extends WebGPURenderer {
     const names = Object.keys(it.attributesId);
     const fed: Fed[] = attributes.map((a) => ((a as unknown as InterleavedBufferAttribute).isInterleavedBufferAttribute ? (a as unknown as InterleavedBufferAttribute).data : a));
     for (const a of [index, indirect]) if (a) fed.push(a);
-    const groups = it.getBindings();
-    const [common, bound] = [groups.filter((g) => g.bindings[0]!.groupNode.shared), groups.filter((g) => !g.bindings[0]!.groupNode.shared).flatMap((g) => g.bindings)];
-    const buffers = bound.filter((b): b is StorageBuffer => !!b.isStorageBuffer);
-    const stored = buffers.map((b) => b.attribute);
-    const textures = bound.filter((b): b is TextureBinding => !b.isStorageBuffer && !b.isUniformBuffer);
-    const written = textures.map((t) => t.texture as Texture & { isStorageTexture?: boolean; mipmapsAutoUpdate?: boolean }).filter((t) => t.isStorageTexture && t.mipmapsAutoUpdate && three._textures.needsMipmaps(t));
-    // No picture here is shifted or turned by its matrix, which would be worked out anew for every object.
-    for (const t of textures) t.texture.matrixAutoUpdate = false;
     const { updateBeforeNodes, updateAfterNodes } = it.getNodeBuilderState();
     return {
       // Nodes with something to do before or after the drawing are left to three.js every time.
@@ -277,15 +299,29 @@ export class Renderer extends WebGPURenderer {
       fed,
       // What is said to change all the time never equals itself.
       fedVersions: fed.map((a) => (a.usage === DynamicDrawUsage ? NaN : a.version)),
+      ...this.boundBy(it.getBindings()),
+      ...this.updatesOf(it.getNodeBuilderState()),
+    };
+  }
+
+  private boundBy(groups: BindGroup[]): Bound {
+    const { _bindings, _textures } = this as unknown as Inside;
+    const [common, bound] = [groups.filter((g) => g.bindings[0]!.groupNode.shared), groups.filter((g) => !g.bindings[0]!.groupNode.shared).flatMap((g) => g.bindings)];
+    const buffers = bound.filter((b): b is StorageBuffer => !!b.isStorageBuffer);
+    const stored = buffers.map((b) => b.attribute);
+    const textures = bound.filter((b): b is TextureBinding => !b.isStorageBuffer && !b.isUniformBuffer);
+    const made = textures.filter(({ texture: t }) => t.isStorageTexture && t.mipmapsAutoUpdate && _textures.needsMipmaps(t));
+    // No picture here is shifted or turned by its matrix, which would be worked out anew for every object.
+    for (const t of textures) t.texture.matrixAutoUpdate = false;
+    return {
+      groups,
+      shared: common.map((g) => this.share(g)),
+      uniforms: bound.filter((b): b is UniformBuffer => !!b.isUniformBuffer),
       buffers,
       stored,
       storedVersions: stored.map((a) => a.version),
       textures,
-      smaller: written.map((t) => three._bindings.get(t)),
-      uniforms: bound.filter((b): b is UniformBuffer => !!b.isUniformBuffer),
-      groups,
-      shared: common.map((g) => this.share(g)),
-      ...this.updatesOf(it),
+      smaller: made.filter((t) => !t.store).map((t) => _bindings.get(t.texture)),
     };
   }
 
@@ -295,14 +331,12 @@ export class Renderer extends WebGPURenderer {
     return s;
   }
 
-  /** Nodes that have a new value once in a render, and those with one for each object. */
-  private updatesOf(it: RenderObject): Pick<Survey, 'common' | 'own'> {
-    const state = it.getNodeBuilderState();
-    let u = this.updates.get(state);
+  private updatesOf(shader: Built): Updates {
+    let u = this.updates.get(shader);
     if (!u) {
       const { nodeFrame: frame } = (this as unknown as Inside)._nodes;
       const once = (n: N): boolean => n.getUpdateType(frame) !== 'object' && n.updateReference(frame) === n;
-      this.updates.set(state, (u = { common: { it: state.updateNodes.filter(once), render: -1 }, own: state.updateNodes.filter((n) => !once(n)) }));
+      this.updates.set(shader, (u = { common: { it: shader.updateNodes.filter(once), render: -1 }, own: shader.updateNodes.filter((n) => !once(n)) }));
     }
     return u;
   }

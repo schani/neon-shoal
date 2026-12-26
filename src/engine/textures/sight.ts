@@ -19,23 +19,38 @@ export class Sight {
     this.zoom = (camera.projectionMatrix.elements[5]! * height) / 2;
   }
 
-  /** Pixels that a metre covers at the closest point of a ball; fewer when the ball is out of the picture. */
-  scale(x: number, y: number, z: number, radius: number): number {
+  /** Pixels that a metre covers at the closest point of a ball; fewer when the ball is out of the picture, and 0 if not more than `least`. */
+  scale(x: number, y: number, z: number, radius: number, least = 0): number {
     const { eye, frustum } = this;
-    const seen = frustum.planes.every(({ normal: n, constant }) => n.x * x + n.y * y + n.z * z + constant > -radius);
-    return this.size(Math.hypot(x - eye.x, y - eye.y, z - eye.z) - radius, seen);
+    const dx = x - eye.x;
+    const dy = y - eye.y;
+    const dz = z - eye.z;
+    const size = this.size(Math.sqrt(dx * dx + dy * dy + dz * dz) - radius);
+    if (size <= least) return 0;
+    for (let i = 0; i < 6; i++) {
+      const { normal: n, constant } = frustum.planes[i]!;
+      if (n.x * x + n.y * y + n.z * z + constant <= -radius) return size * UNSEEN;
+    }
+    return size;
   }
 
   /** The same for a box: its lowest and highest corner, from `at` on. */
-  box(corners: Float32Array, at: number): number {
+  box(corners: Float32Array, at: number, least = 0): number {
     const { eye, frustum } = this;
-    const c = (k: number): number => corners[at + k]!;
-    const seen = frustum.planes.every(({ normal: n, constant }) => n.x * c(n.x > 0 ? 3 : 0) + n.y * c(n.y > 0 ? 4 : 1) + n.z * c(n.z > 0 ? 5 : 2) + constant > 0);
-    return this.size(Math.hypot(Math.max(c(0) - eye.x, 0, eye.x - c(3)), Math.max(c(1) - eye.y, 0, eye.y - c(4)), Math.max(c(2) - eye.z, 0, eye.z - c(5))), seen);
+    const dx = Math.max(corners[at]! - eye.x, 0, eye.x - corners[at + 3]!);
+    const dy = Math.max(corners[at + 1]! - eye.y, 0, eye.y - corners[at + 4]!);
+    const dz = Math.max(corners[at + 2]! - eye.z, 0, eye.z - corners[at + 5]!);
+    const size = this.size(Math.sqrt(dx * dx + dy * dy + dz * dz));
+    if (size <= least) return 0;
+    for (let i = 0; i < 6; i++) {
+      const { normal: n, constant } = frustum.planes[i]!;
+      if (n.x * corners[at + (n.x > 0 ? 3 : 0)]! + n.y * corners[at + (n.y > 0 ? 4 : 1)]! + n.z * corners[at + (n.z > 0 ? 5 : 2)]! + constant <= 0) return size * UNSEEN;
+    }
+    return size;
   }
 
-  private size(away: number, seen: boolean): number {
-    return (this.zoom / Math.max(CLOSEST, away)) * (seen ? 1 : UNSEEN);
+  private size(away: number): number {
+    return this.zoom / Math.max(CLOSEST, away);
   }
 }
 

@@ -191,8 +191,9 @@ export class World {
   /** The nearest dry point for someone who stands in a pond, null for everyone else. */
   shore(x: number, y: number, z: number): [number, number] | null {
     for (const a of this.ponds) {
-      const [dx, dz] = [x - a.x, z - a.z];
-      const d = Math.hypot(dx, dz) || 1;
+      const dx = x - a.x;
+      const dz = z - a.z;
+      const d = dist(dx, dz) || 1;
       const r = a.radius * 1.22 + 0.3;
       if (d < r && Math.abs(y - a.y) < 1) return [a.x + (dx / d) * r, a.z + (dz / d) * r];
     }

@@ -171,7 +171,7 @@ export class LampShadows {
     for (let id = MAX_MOVING; id < lights.length; id++) {
       const l = lights[id];
       if (!l || l.shadow <= 0) continue;
-      const d = Math.hypot(l.x - x, l.y - y, l.z - z);
+      const d = Math.sqrt((l.x - x) ** 2 + (l.y - y) ** 2 + (l.z - z) ** 2);
       if (d * G.lens.value - l.range > REACH) continue;
       this.ball.center.set(l.x, l.y, l.z);
       this.ball.radius = l.range * 0.7;

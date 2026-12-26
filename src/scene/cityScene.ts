@@ -265,6 +265,11 @@ export class CityScene {
     return !this.architecture.behind && !this.arriving.length && (this.closed || !this.unsettled) && this.engine.lights.rush < 1;
   }
 
+  /** Rooms next to an edit are still being drawn. */
+  get pressing(): boolean {
+    return this.architecture.pressing;
+  }
+
   /** The loading screen opens. */
   open(): void {
     this.closed = false;
@@ -348,7 +353,7 @@ export class CityScene {
     let best: Place | null = null;
     let least = reach;
     for (const p of this.places[kind]) {
-      const d = Math.hypot(p.x - x, p.z - z);
+      const d = Math.sqrt((p.x - x) ** 2 + (p.z - z) ** 2);
       if (d < least && Math.abs(p.y - y) < 1.2 && (kind !== 'seat' || this.life.seatFree(p.x, p.z))) [least, best] = [d, p];
     }
     return best;
@@ -510,7 +515,7 @@ export class CityScene {
     this.engine.hidden = this.closed || this.fade === 1;
     // The frame that draws a new house has enough to do.
     if (this.edited) this.edited = false;
-    else if (this.architecture.pressing) this.catchUp(PRESSING);
+    else if (this.pressing) this.catchUp(PRESSING);
     else if (this.unsettled && --this.unsettled === 0) {
       spare.run(() => this.resettle(), Infinity);
       if (this.news) this.unsettled = 2;
