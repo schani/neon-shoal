@@ -1,4 +1,4 @@
-import { type Anchor, CATALOG, type Drawing, Mat, MeshWriter } from '../../engine';
+import { type Anchor, CATALOG, type Drawing, Mat, MeshWriter, type PropRef } from '../../engine';
 import { DECK_Y, type Town, WALL_INSET } from '../../model';
 import type { DeckCtx } from './context';
 import { isStreet } from './streetPlan';
@@ -56,6 +56,21 @@ export function footing(drawing: Pick<Drawing, 'chunks' | 'props'>, ground: numb
   return step.value;
 }
 
+/** The rectangle that the hard part of a prop covers: its middle, half its sides, and how high over the ground it ends. */
+export interface Cover extends Record<'x' | 'z' | 'ux' | 'uz' | 'vx' | 'vz' | 'top', number> {}
+
+/** What a prop covers if it is found between two heights over the ground. */
+export function covers({ name, x, y, z, q, scale }: PropRef, ground: number, low: number, high: number): Cover | null {
+  const { size, mount, category } = CATALOG[name];
+  const [w, h, d] = size.map((s) => s * scale) as [number, number, number];
+  const foot = y - ground - (mount === 'wall' ? h / 2 : 0);
+  if (foot > high || foot + h < low || mount === 'ceiling' || mount === 'run') return null;
+  const part = (HARD[category] ?? 1) / 2;
+  const [cos, sin] = [1 - 2 * (q[1] ** 2 + q[2] ** 2), 2 * (q[0] * q[2] + q[1] * q[3])];
+  const out = mount === 'wall' ? d * part : 0;
+  return { x: x + out * sin, z: z + out * cos, ux: w * part * cos, uz: -w * part * sin, vx: d * part * sin, vz: d * part * cos, top: foot + h };
+}
+
 /** Vertices and corners that `trace` goes through at a time. */
 const AT_ONCE = 6000;
 
@@ -97,18 +112,14 @@ export function* trace({ chunks, props }: Pick<Drawing, 'chunks' | 'props'>, gro
       }
     }
   }
-  for (const { name, x, y, z, q, scale } of props) {
-    const { size, mount, category } = CATALOG[name];
-    const [w, h, d] = size.map((s) => s * scale) as [number, number, number];
-    const foot = y - ground - (mount === 'wall' ? h / 2 : 0);
-    if (foot > HIGH || foot + h < LOW || mount === 'ceiling' || mount === 'run') continue;
-    const part = HARD[category] ?? 1;
-    const [cos, sin] = [1 - 2 * (q[1] ** 2 + q[2] ** 2), 2 * (q[0] * q[2] + q[1] * q[3])];
-    const [nu, nv] = [Math.ceil(w / STEP), Math.ceil(d / STEP)];
+  for (const prop of props) {
+    const c = covers(prop, ground, LOW, HIGH);
+    if (!c) continue;
+    const [nu, nv] = [Math.ceil((2 * Math.hypot(c.ux, c.uz)) / STEP), Math.ceil((2 * Math.hypot(c.vx, c.vz)) / STEP)];
     for (let i = 0; i <= nu; i++)
       for (let j = 0; j <= nv; j++) {
-        const [u, v] = [(i / nu - 0.5) * w * part, (j / nv - (mount === 'wall' ? 0 : 0.5)) * d * part];
-        add(x + u * cos + v * sin, z - u * sin + v * cos);
+        const [u, v] = [(2 * i) / nu - 1, (2 * j) / nv - 1];
+        add(c.x + u * c.ux + v * c.vx, c.z + u * c.uz + v * c.vz);
       }
   }
   return found;

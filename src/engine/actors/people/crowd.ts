@@ -16,9 +16,11 @@ import { FarCrowd, Guise, Tint } from './far';
 import { BrollyWater } from './brollyWater';
 import { ClosePictures, SHARED_AT } from './close';
 import { DETAILED } from './lighting';
-import { FABRICS, type Layer, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
+import { FABRICS, type Layer, Paint, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
+import { Legs } from './legs';
 import { Poser } from './poser';
 import { Soles } from './soles';
+import { LIMB_BONES, LIMBS, LIT, STUMP } from './techwear';
 import { WALKERS, Walkers } from './walkers';
 
 /** People with a part to play: vendors, residents, sailors, whoever sits down. They come before the walkers. */
@@ -74,13 +76,13 @@ const CLEAR = new Set<Piece>(['clearCoat', 'clearCanopy']);
 const FIT = new Set<Piece>([...FITTED, 'clearCoat']);
 
 /** Too small to matter from the fourth mesh on. */
-const SMALL = new Set<Piece>(['mask', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera']);
+const SMALL = new Set<Piece>(['mask', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera', 'monocle', 'wrist']);
 /** So thin or so full of detail that little is left of them in simpler meshes. */
-const FINE = new Set<Piece>([...SMALL, 'sling', 'pack', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans']);
+const FINE = new Set<Piece>([...SMALL, 'sling', 'pack', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'headset', 'spine', 'frame']);
 /** Things too small to throw a shadow of their own, and sheets, whose shadows would fall on themselves. */
-const SHADELESS = new Set<Piece>([...SMALL, 'cap', 'beanie', 'sling', 'straps', 'news', 'cover']);
+const SHADELESS = new Set<Piece>([...SMALL, 'cap', 'beanie', 'sling', 'straps', 'news', 'cover', 'visor', 'goggles', 'nightvision', 'respirator', 'rebreather', 'headset', 'collar', 'band', 'lightbar', 'beam']);
 /** Hair stays under these. */
-const HATS = new Set<Piece>(['cap', 'beanie']);
+const HATS = new Set<Piece>(['cap', 'beanie', 'lightbar']);
 
 /** Vertices of all bodies and belongings (position, normal, texture coordinates, bones) and their triangles. */
 export interface BodyMesh {
@@ -96,14 +98,17 @@ class Ranges {
   readonly all: Range[] = [];
   private readonly first = new Map<string, number>();
 
+  /** What several wear alike is there once. */
   put(name: string, levels: Levels): void {
-    this.first.set(name, this.all.length);
-    this.all.push(...levels);
+    if (!levels.some((r) => r[1])) return;
+    const same = this.all.findIndex((r) => r[0] === levels[0]![0] && r[1]);
+    this.first.set(name, same < 0 ? this.all.length : same);
+    if (same < 0) this.all.push(...levels);
   }
 
-  /** Number of the finest level. */
-  of(name: string): number {
-    return this.first.get(name)!;
+  /** Number of the finest level; none of what there is not. */
+  of(name: string): number | undefined {
+    return this.first.get(name);
   }
 }
 
@@ -217,6 +222,7 @@ export class Crowd {
   known = 0;
   clips: readonly Clip[] = [];
   private poser: Poser | null = null;
+  private legs!: Legs;
   private far!: FarCrowd;
   private readonly paints = new Float32Array(PEOPLE * PAINTS * 4);
   private readonly paintAttr = new StorageInstancedBufferAttribute(this.paints, 4);
@@ -293,20 +299,26 @@ export class Crowd {
     this.paintAttr.needsUpdate = true;
   }
 
-  /** Who somebody is, and what they have on besides their own clothes; at most eight pieces. */
+  /** Who somebody is, and what they have on besides their own clothes; at most twelve pieces. What does not fit them is left out. */
   wear(person: number, avatar: number, pieces: readonly Piece[]): void {
     const { ranges } = this;
-    const parts: Part[] = [{ layer: 'solid', bucket: ranges.solid.of(`${avatar}`), small: false, coarse: false, shade: true }];
-    parts.push({ layer: 'cards', bucket: ranges.cards.of(pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`), small: false, coarse: false, shade: true });
+    const parts: Part[] = [];
+    const add = (layer: Layer, name: string, more: Omit<Part, 'layer' | 'bucket'>): void => {
+      const bucket = ranges[layer].of(name);
+      if (bucket !== undefined) parts.push({ layer, bucket, ...more });
+    };
+    add('solid', `${avatar}`, { small: false, coarse: false, shade: true });
+    add('cards', pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`, { small: false, coarse: false, shade: true });
     for (const p of pieces) {
       if (p === 'raincoat' && pieces.includes('clearCoat')) continue;
-      const layer = CLEAR.has(p) ? 'vinyl' : 'solid';
-      parts.push({ layer, bucket: ranges[layer].of(FIT.has(p) ? `${p}${avatar}` : p), small: SMALL.has(p), coarse: !FINE.has(p), shade: !SHADELESS.has(p) });
+      add(CLEAR.has(p) ? 'vinyl' : 'solid', FIT.has(p) ? `${p}${avatar}` : p, { small: SMALL.has(p), coarse: !FINE.has(p), shade: !SHADELESS.has(p) });
     }
     const guise = pieces.includes('umbrella') ? Guise.umbrella : Guise.plain;
     const tint = (pieces.includes('raincoat') ? Tint.coated : 0) + (pieces.includes('clearCanopy') ? Tint.clear : 0);
-    const unveiled = pieces.includes('clearCanopy') ? parts.filter((p) => p.bucket !== (p.layer === 'vinyl' ? ranges.vinyl.of('clearCanopy') : ranges.solid.of('umbrella'))) : parts;
+    const unveiled = pieces.includes('clearCanopy') ? parts.filter((p) => !(p.layer === 'vinyl' ? [ranges.vinyl.of('clearCanopy')] : [ranges.solid.of('umbrella'), ranges.solid.of('beam')]).includes(p.bucket)) : parts;
     this.outfits[person] = { avatar, parts, unveiled, guise, tint };
+    const bits = (of: readonly Piece[]): number => of.reduce((sum, p, i) => sum + (pieces.includes(p) ? 1 << i : 0), 0);
+    this.paint(person, Paint.worn, [bits(LIMBS), bits(LIT), this.avatars[avatar]?.sex === 'f' ? 1 : 0]);
   }
 
   private build(assets: PeopleAssets): { dressed: Promise<void> } {
@@ -338,18 +350,18 @@ export class Crowd {
     const make = (count: number, stride: number, usage: number): GPUBuffer => device.createBuffer({ label: 'People', size: count * stride, usage: usage | COPY_DST });
     const mesh: BodyMesh = { streams: [8, 4, 4, 12].map((stride) => make(size.corners, stride, VERTEX)), index: make(size.indices, 2, INDEX) };
     /** Writes `PIECE` bytes at a time, or a little more. */
-    function* fill({ streams, runs, index }: BodyData, end: boolean): Generator<void> {
+    function* fill({ streams, runs, index, first }: BodyData): Generator<void> {
       const parts: [to: GPUBuffer, at: number, data: ArrayBuffer, from: number, bytes: number][] = [];
       let from = 0;
-      for (const [first, n] of runs) {
+      for (const [at, n] of runs) {
         streams.forEach((d, i) => {
           const b = mesh.streams[i]!;
           const each = b.size / size.corners;
-          parts.push([b, first * each, d.buffer as ArrayBuffer, from * each, n * each]);
+          parts.push([b, at * each, d.buffer as ArrayBuffer, from * each, n * each]);
         });
         from += n;
       }
-      parts.push([mesh.index, end ? mesh.index.size - index.byteLength : 0, index.buffer as ArrayBuffer, 0, index.byteLength]);
+      parts.push([mesh.index, first * 2, index.buffer as ArrayBuffer, 0, index.byteLength]);
       let left = PIECE;
       for (const [to, at, data, from, bytes] of parts)
         for (let i = 0; i < bytes; i += PIECE) {
@@ -360,7 +372,7 @@ export class Crowd {
           yield;
         }
     }
-    for (const _ of fill(assets.mesh, false));
+    for (const d of assets.mesh) for (const _ of fill(d));
     const stream = (name: string, a: BufferAttribute, i: number) => g.setAttribute(name, lend(renderer, a, mesh.streams[i]!));
     stream('position', new BufferAttribute(new Int16Array(4), 4, true), 0);
     stream('normal', new BufferAttribute(new Int8Array(4), 4, true), 1);
@@ -381,6 +393,7 @@ export class Crowd {
     g.setIndirect(this.args);
     this.ranges = ranges;
 
+    this.legs = new Legs(this.walkers, assets);
     const poser = new Poser(renderer, assets, SLOTS);
     this.water = new BrollyWater(scene, poser);
     this.soles = new Soles(scene, poser, avatars);
@@ -392,7 +405,18 @@ export class Crowd {
         }),
       ),
     );
-    const buffers: PeopleBuffers = { poser, cast: this.cast, paint: this.paintAttr, shared: SHARED_AT, scale, stamp: this.stamp, cloth, close: close.places };
+    const limbs = uniformArray(
+      (['m', 'f'] as const).flatMap((sex) =>
+        (['arm', 'leg'] as const).flatMap((k, i) => {
+          const { bind } = avatars.find((a) => a.sex === sex)!;
+          const [cut, wide] = STUMP[k];
+          const [joint, end] = [0, 1].map((n) => new Vector3(...bind[LIMB_BONES[i * 2]! + n]!)) as [Vector3, Vector3];
+          const way = end.sub(joint).normalize();
+          return [new Vector4(...joint, wide), new Vector4(...way, cut)];
+        }),
+      ),
+    );
+    const buffers: PeopleBuffers = { poser, cast: this.cast, paint: this.paintAttr, shared: SHARED_AT, scale, stamp: this.stamp, cloth, limbs, close: close.places };
     const textures = { color, relief, extra, near: close };
     let first = 0;
     for (const layer of ['solid', 'cards', 'vinyl'] as const) {
@@ -417,7 +441,7 @@ export class Crowd {
       this.finest = assets.first;
       this.poser = poser;
       void PictureQueue.of(gpuDevice(renderer)).shown.then(assets.finer).then(async (d) => {
-        for (const _ of fill(d, true)) await new Promise(requestAnimationFrame);
+        for (const _ of fill(d)) await new Promise(requestAnimationFrame);
         this.finest = 0;
         await settled(load(soon, n));
         this.known = n;
@@ -470,8 +494,9 @@ export class Crowd {
 
   /** Draws all walkers. */
   walk(time: number): void {
-    const { walkers: w, clips, waits, eye, all, turn, motion } = this;
+    const { walkers: w, legs, clips, waits, eye, all, turn, motion } = this;
     const { seen, rows } = w;
+    legs.update(time, eye, this.zoom);
     for (let k = 0; k < rows; k++) {
       const i = w.row(k);
       const set = 1 + (i & 1);
@@ -482,10 +507,13 @@ export class Crowd {
       if (shown) {
         const [x, y, z] = [w.x[i]!, w.y[i]!, w.z[i]!];
         const [ox, oy, oz] = [x - eye.x, y - eye.y, z - eye.z];
-        far = due && ox * ox + oy * oy + oz * oz > TURNS * TURNS;
+        far = due && !legs.pinned[i] && ox * ox + oy * oy + oz * oz > TURNS * TURNS;
         this.set = far ? set : 0;
         const slot = this.draw(CAST + i, x, y, z, w.yaw[i]!, w.speed[i]!, w.still[i]! > 0.6 ? -1 : w.step[i]!, w.gaits[i]!.size, shown === 2);
-        if (slot >= 0) w.write(i, motion, slot, clips, time);
+        if (slot >= 0) {
+          w.write(i, motion, slot, clips, time);
+          if (legs.pinned[i]) legs.write(i, motion, slot);
+        }
       }
       waits[i] = far ? 1 : 0;
     }

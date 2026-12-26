@@ -1,5 +1,6 @@
 import { cornerInset, DECK_Y, type Grid, hash, roomStyle, type StyleId, type Town, WALL_INSET } from '../../model';
 import { smooth } from '../rig/smooth';
+import { Underfoot } from './underfoot';
 
 /** How a district lays its streets, metres. */
 interface Profile {
@@ -514,6 +515,8 @@ interface Block {
 }
 /** Size of the squares that blocks are filed under. */
 const FILE = 2;
+/** Heights over the deck of what is stepped on. */
+const TREAD = [-0.2, 0.22] as const;
 /** Metres that a walker may brush into something. */
 const PLAY = 0.03;
 const fileOf = (x: number, z: number): number => Math.floor(x / FILE) * 4096 + Math.floor(z / FILE);
@@ -522,6 +525,9 @@ const fileOf = (x: number, z: number): number => Math.floor(x / FILE) * 4096 + M
 export class Ground {
   private readonly plans = new Map<number, StreetPlan>();
   private files: Map<number, Block[]> | null = null;
+  private readonly underfoot = new Underfoot();
+  /** What a drawing, known by its id, puts on the ground from now on. */
+  readonly lay = this.underfoot.lay.bind(this.underfoot);
 
   constructor(
     private readonly town: Town,
@@ -607,6 +613,24 @@ export class Ground {
     if (Math.abs(y - DECK_Y) > 0.3) return 0;
     const cell = this.town.grid.cellAt(x, z);
     return isStreet(this.town, cell) ? this.rise(cell, x, z) : 0;
+  }
+
+  /** Height in the world of what a foot rests on: stones and kerbs as they are drawn, or the lie of the street where nothing or no step is known. */
+  surface(x: number, y: number, z: number): number {
+    if (Math.abs(y - DECK_Y) > 0.3) return y;
+    const h = this.underfoot.height(x, z);
+    return DECK_Y + (h > TREAD[0] && h < TREAD[1] ? h : this.relief(x, y, z));
+  }
+
+  /** Lowest and highest point of the street within `r`, over the deck. NaN where something stands or there is no street. */
+  span(x: number, z: number, r: number): readonly [low: number, high: number] {
+    return this.underfoot.span(x, z, r);
+  }
+
+  /** Metres of difference within `r`; Infinity where something stands or there is no street. */
+  level(x: number, z: number, r: number): number {
+    const [low, high] = this.span(x, z, r);
+    return high >= low ? high - low : Infinity;
   }
 
   /** The same for a point of a street cell. */

@@ -11,6 +11,8 @@ import type { Shore } from './shore';
 const CEILING = 115;
 /** Places in the picture from which the distance of what it shows is taken. */
 const LOOKS = 3;
+/** Metres below the water that the mirror sees. */
+const DRAUGHT = 1;
 
 /** The city mirrored in the plane y = 0, at reduced resolution with blurred mips. Alpha is coverage. */
 export class PlanarReflection {
@@ -116,8 +118,8 @@ export class PlanarReflection {
     eye.far = camera.far;
     eye.updateMatrixWorld();
     eye.projectionMatrix.copy(camera.projectionMatrix);
-    // Oblique near plane at the water line, after Lengyel.
-    plane.setComponents(0, 1, 0, 0).applyMatrix4(eye.matrixWorldInverse);
+    // Oblique near plane a little below the water line, after Lengyel: hulls keep their bottoms, and troughs show no gap.
+    plane.setComponents(0, 1, 0, Math.min(DRAUGHT, -eye.position.y / 2)).applyMatrix4(eye.matrixWorldInverse);
     clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
     const p = eye.projectionMatrix.elements;
     const qx = (Math.sign(clip.x) + p[8]!) / p[0]!;
@@ -134,20 +136,24 @@ export class PlanarReflection {
   }
 
   /** How far beyond a point on the water stands what the mirror shows around `at`: as a share of the way from the eye, `away` metres of which lead to the water. `blur`: texels across and up to look around in. `turn`: a random angle. */
-  reach(point: N, at: N, away: N, blur: N, turn: N): N {
+  reach(point: N, at: N, away: N, blur: N, turn: N, looks = LOOKS): N {
     const picture: N = texture(this.target.depthTexture!);
     const side: N = vec2(textureSize(picture, 0)).toVar();
     const c: N = this.matrix.mul(vec4(at, 1)).toVar();
     const middle: N = c.xy.div(c.w.max(0.01)).mul(vec2(0.5, -0.5)).add(0.5).mul(side).toVar();
     const share: N = float(0).toVar();
-    for (let i = 0; i < LOOKS; i++) {
+    const hits: N = float(0).toVar();
+    for (let i = 0; i < looks; i++) {
       const a: N = turn.add(i * 2.4);
-      const texel: N = ivec2((vec2(a.cos(), a.sin()) as N).mul(blur).mul(Math.sqrt((i + 0.5) / LOOKS)).add(middle).clamp(vec2(0), side.sub(1))).toVar();
+      const texel: N = ivec2((vec2(a.cos(), a.sin()) as N).mul(blur).mul(Math.sqrt((i + 0.5) / looks)).add(middle).clamp(vec2(0), side.sub(1))).toVar();
       const there: N = this.back.mul(vec4((vec2(texel) as N).add(0.5).div(side).sub(0.5).mul(vec2(2, -2)), picture.load(texel).r, 1)).toVar();
       const far: N = there.xyz.div(there.w).sub(point).length();
-      share.addAssign(there.w.greaterThan(1e-6).select(far.div(far.add(away)), 1));
+      // The sky has no distance to average.
+      const hit: N = there.w.greaterThan(1e-6).and(far.lessThan(away.mul(40))).select(float(1), float(0)).toVar();
+      share.addAssign(far.div(far.add(away)).mul(hit));
+      hits.addAssign(hit);
     }
-    return share.div(LOOKS);
+    return hits.greaterThan(0).select(share.div(hits.max(1)), float(1));
   }
 
   /** What the mirror shows of a point above the water, over `blur` texels across and up. rgb premultiplied by coverage. */
