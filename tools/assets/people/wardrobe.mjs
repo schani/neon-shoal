@@ -13,7 +13,7 @@ const SOCKET = Object.fromEntries(['umbrella', 'right', 'left', 'phone', 'head',
 const boneOf = (body, v) => BONES[body.bone[v * 4]][0];
 const joint = (body, name) => body.bind[INDEX.get(name)];
 
-/** Texture layer, region, openness; `cover`: 1 for what lies under a raincoat, 8 for webbing. */
+/** Texture layer, region, openness; `cover`: 1 for what lies under a raincoat, 2 for its sleeves, 8 for webbing. */
 const piece = (layer) => ({ pos: [], nrm: [], uv: [], bone: [], weight: [], flag: [], layer, lods: [[], [], [], []], count: 0 });
 function push(p, [x, y, z], n, [u, v], weights, region, open, cover = 0) {
   if ([x, y, z, ...[...weights].flat()].some((c) => !Number.isFinite(c))) throw new Error('A vertex without a place or a bone');
@@ -78,9 +78,11 @@ function tailor(body, hem) {
   cut = trim(cut, (x, y, z) => (z > head[2] + 0.03 ? Math.hypot(x / 0.083, (y - eye[1] + 0.03) / 0.125) - 1 : 1));
   // Sleeves are sewn in at 0.1.
   const shoulder = Math.abs(joint(body, 'L_UpperArm')[0]) + 0.02;
+  /** Middle of the coat at a height: the hollow of a back comes close to a plumb line through the neck. */
+  const middle = (y) => neck[2] + (pelvis[2] + 0.02 - neck[2]) * smooth(neck[1] - 0.08, neck[1] - 0.35, y);
   /** One chart round the trunk with its seam at the back, one round each sleeve. All necks are as high there. */
   const chart = ([x, y, z], arm) => {
-    if (!arm) return [(Math.atan2(x, z - neck[2]) / (Math.PI * 2) + 0.5) * 0.96, (y + (NECK - neck[1]) * smooth(neck[1] - 0.3, neck[1] - 0.1, y)) / 2.2];
+    if (!arm) return [(Math.atan2(x, z - middle(y)) / (Math.PI * 2) + 0.5) * 0.96, (y + (NECK - neck[1]) * smooth(neck[1] - 0.3, neck[1] - 0.1, y)) / 2.2];
     const s = x > 0 ? 0 : 1;
     return [((Math.atan2(z - fore[s][2], y - (fore[s][1] - (Math.abs(x) - Math.abs(fore[s][0])) * 0.95)) / (Math.PI * 2)) + 0.5) * 0.48, (Math.abs(x) - shoulder) / 1.7 + 0.1];
   };
@@ -153,7 +155,7 @@ export function raincoat(body, layer) {
     t.forEach((v, k) => {
       const shift = wraps && uvs[k][0] < span;
       const key = `${v},${arm},${shift}`;
-      if (!made.has(key)) made.set(key, push(out, add(three(m.pos, v), three(nrm, v), fall[v]), three(nrm, v), [uvs[k][0] + (shift ? turn : 0), uvs[k][1]], weights[v], Region.coat, open(v)));
+      if (!made.has(key)) made.set(key, push(out, add(three(m.pos, v), three(nrm, v), fall[v]), three(nrm, v), [uvs[k][0] + (shift ? turn : 0), uvs[k][1]], weights[v], Region.coat, open(v), arm ? 2 : 0));
       tris.push(made.get(key));
     });
   }
@@ -170,13 +172,15 @@ export function raincoat(body, layer) {
       for (const v of [list[i], list[i + 2], list[i + 1]]) {
         if (!lining.has(v)) {
           const w = [0, 1, 2, 3].map((k) => [out.bone[v * 4 + k], out.weight[v * 4 + k]]);
-          lining.set(v, push(out, three(out.pos, v), three(out.nrm, v).map((c) => -c), out.uv.slice(v * 2, v * 2 + 2), w, Region.coat, 0.5));
+          lining.set(v, push(out, three(out.pos, v), three(out.nrm, v).map((c) => -c), out.uv.slice(v * 2, v * 2 + 2), w, Region.coat, 0.5, out.flag[v * 4 + 3]));
         }
         both.push(lining.get(v));
       }
     }
     return both;
   });
+  // The picture goes on a little beyond the seam; what is stored are fractions, which start again at 1.
+  for (let v = 0; v < out.count; v++) out.uv[v * 2] = Math.min(out.flag[v * 4 + 3] ? 0.495 : 0.99, Math.max(0, out.uv[v * 2]));
   return out;
 }
 
@@ -199,7 +203,7 @@ export function covered(body) {
   return Array.from({ length: body.count }, (_, v) => {
     const b = boneOf(body, v);
     const p = three(body.pos, v);
-    if (body.part[v] !== 0 || p[1] < 0.56 || /Hand|Finger|Foot|Toe|Calf/.test(b)) return 0;
+    if (body.part[v] === 1 || (body.part[v] === 2 && b === 'Head') || p[1] < 0.56 || /Hand|Finger|Foot|Toe|Calf/.test(b)) return 0;
     if (!/Forearm/.test(b)) return 1;
     const s = p[0] > 0 ? 'L' : 'R';
     const [h, f] = [joint(body, `${s}_Hand`), joint(body, `${s}_Forearm`)];

@@ -157,14 +157,15 @@ export class Pipeline {
     this.timing = true;
   }
 
-  endTiming(dt: number): void {
+  /** `telling`: frames to come will take about as long, so the resolution may follow this one. */
+  endTiming(dt: number, telling: boolean): void {
     if (!this.timing) return;
     this.timing = false;
     void this.clock.end().then((ms) => {
       if (!ms) return;
       this.gpuMs += (ms - this.gpuMs) * 0.1;
       this.lastMs = ms;
-      if (!this.pinned && !this.capturing && this.governor.update(ms, dt)) this.applyFeatures();
+      if (telling && !this.pinned && !this.capturing && this.governor.update(ms, dt)) this.applyFeatures();
     });
   }
 

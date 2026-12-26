@@ -72,7 +72,7 @@ struct Photo { @location(0) parts: vec4f, @location(1) form: vec4f }
 @fragment fn expose(p: Point) -> Photo {
   let layer = i32(p.flags & 255u); let region = (p.flags >> 8u) & 255u; let shade = f32((p.flags >> 16u) & 255u) / 255.0;
   let skin = textureSample(skins, smp, p.uv, layer); let extra = textureSample(extras, smp, p.uv, layer);
-  if (max(abs(p.inside.x), abs(p.inside.y)) > 0.98 || ((p.flags >> 26u) & 3u) != 0u || (region == ${Region.hair}u && extra.a < 0.4)) { discard; }
+  if (max(abs(p.inside.x), abs(p.inside.y)) > 0.98 || ((p.flags >> 26u) & 3u) != 0u || (((p.flags >> 25u) & 1u) != 0u && region != ${Region.coat}u) || (region == ${Region.hair}u && extra.a < 0.4)) { discard; }
   let c = select(skin.rgb, extra.rgb, region == ${Region.hair}u || region == ${Region.hard}u);
   let lit = dot(c, vec3f(0.2126, 0.7152, 0.0722)) * (0.4 + 0.6 * shade);
   var parts = vec4f(0); var gear = 0.0;
@@ -297,7 +297,7 @@ export class FarCrowd {
     const at: N = tile.xy.round().add(0.5).add(vec2(corner.x.mul(tile.z), corner.y.negate()).mul(0.5)).div(vec2(COLUMNS, TILTS.length));
     // Coarser mips would mix neighbouring pictures.
     const texel: N = at.mul(vec2(COLUMNS * TILE[0], TILTS.length * TILE[1]));
-    const spread: N = texel.dFdx().length().max(texel.dFdy().length()).max(1).log2().min(2.5);
+    const spread: N = texel.dFdx().length().max(texel.dFdy().length()).mul(G.fine).max(1).log2().min(2.5);
     const read = (t: { map: ExternalTexture }): N => texture(t.map, at).depth(layer).level(spread);
     const form: N = read(this.form).toVar();
     const dither: N = (interleavedGradientNoise as N)((screenCoordinate as N).xy.add((G.frame as N).toFloat().mod(64).mul(5.588238)));

@@ -100,7 +100,7 @@ export class TemporalPass {
 
   /**
    * Lanczos in 13 taps: a slow camera resamples history dozens of times, and each time a narrower filter would take some detail.
-   * `seen` gets the taps around the middle.
+   * It stays near the range of the taps around the middle, or dark things would get black outlines. `seen` gets those taps.
    */
   private sampleHistory(at: N, seen: (tap: N) => void): N {
     const size: N = V.outSize;
@@ -113,18 +113,25 @@ export class TemporalPass {
     const line: [N, N][] = [[c.sub(2), w0], [c.sub(1), w1], [c.add(w3.div(middle)), middle], [c.add(2), w4], [c.add(3), w5]];
     const sum: N = vec4(0).toVar();
     const total: N = float(0).toVar();
+    const low: N = vec3(1e9).toVar();
+    const high: N = vec3(0).toVar();
     line.forEach(([y, wy], j) =>
       line.forEach(([x, wx], i) => {
         // Corners weigh next to nothing.
         if (Math.abs(i - 2) + Math.abs(j - 2) > 2) return;
         const w: N = wx.x.mul(wy.y).toVar();
         const t: N = tap(this.history, vec2(x.x, y.y).div(size)).toVar();
-        if (Math.abs(i - 2) + Math.abs(j - 2) < 2) seen(t.rgb);
+        if (Math.abs(i - 2) + Math.abs(j - 2) < 2) {
+          seen(t.rgb);
+          low.assign(low.min(t.rgb));
+          high.assign(high.max(t.rgb));
+        }
         sum.addAssign(t.mul(w));
         total.addAssign(w);
       }),
     );
-    return sum.div(total);
+    sum.divAssign(total);
+    return vec4(sum.rgb.clamp(low.mul(0.7), high.mul(1.3)), sum.a);
   }
 
   private resolve(color: N, depth: N, motion: N, stir: N, exposed: N): N {
@@ -195,7 +202,7 @@ export class TemporalPass {
       old.assign(bad.select(vec4(0), old.max(0)));
       // Where someone just walked, even a shoe's depth above the ground counts.
       const trodden: N = step(0.5, tap(stir, here).z).mul(moves.oneMinus()).mul(this.still.oneMinus()).toVar();
-      const revealed: N = step(expected.mul(mix(float(1.25), float(1.08), trodden)).add(5e-4), old.a);
+      const revealed: N = smoothstep(expected.mul(1.02), expected.mul(mix(float(1.25), float(1.08), trodden)).add(5e-4), old.a);
       const inside: N = step(0, past.x).mul(step(past.x, 1)).mul(step(0, past.y)).mul(step(past.y, 1)).mul(bad.select(float(0), float(1)));
       const lost: N = max(inside.oneMinus(), this.fresh, revealed.mul(max(step(0.05, speed), moves, trodden)).mul(this.still.oneMinus())).toVar();
 
@@ -212,7 +219,8 @@ export class TemporalPass {
       const calm: N = speed.mul(2).oneMinus().clamp(0, 1).toVar();
       // Lines thinner than a pixel are hit now and then only: unless something moves, the past may vouch for them.
       const known: N = sqrt(was.y.sub(was.x.mul(was.x)).max(0)).mul(speed.div(6).oneMinus().clamp(0, 1)).mul(moves.max(trodden).oneMinus()).mul(2);
-      const box: N = sigma.mul(mix(float(1.35), float(2.2), calm)).add(known).add(0.002).toVar();
+      // Close around movers, or their outlines would fray.
+      const box: N = sigma.mul(mix(mix(float(1.35), float(2.2), calm), float(0.5), moves)).add(known).add(0.002).toVar();
       const delta: N = before.sub(mean).toVar();
       const unit: N = delta.abs().div(box).toVar();
       const excess: N = max(unit.x, unit.y, unit.z).toVar();
@@ -222,10 +230,10 @@ export class TemporalPass {
       // Limbs in full swing turn and overlap faster than their past can follow.
       const swift: N = moves.mul(smoothstep(8, 40, speed)).toVar();
       const least: N = max(this.blend, speed.mul(0.006).min(0.12), reactive.mul(0.12), trodden.mul(0.12), swift.mul(0.5));
-      const torn: N = excess.sub(1).mul(0.5).clamp(0, 0.8);
+      const torn: N = excess.sub(1).clamp(0, 0.95);
       const had: N = tap(this.samples, past).r.mul(COUNTED).mul(lost.oneMinus()).mul(torn.oneMinus()).min(least.reciprocal().sub(1)).toVar();
       // With little of a past to lean on, the neighbours smooth the edges.
-      const now: N = vec4(mix(confident.xyz, mean, max(had.add(1).reciprocal(), swift).mul(this.still.oneMinus())), confident.w).toVar();
+      const now: N = vec4(mix(confident.xyz, mean, max(had.add(1).reciprocal().pow(2), swift).mul(this.still.oneMinus())), confident.w).toVar();
       samples.assign(had.add(cover.x).div(COUNTED));
       const weight: N = mix(cover.x.div(cover.x.add(had).max(1e-4)), max(this.blend, lost), this.still).clamp(0, 1).toVar();
       const rgb: N = expand(fromYCoCg(mix(clipped, now.xyz, weight)).max(0), k).div(gain);

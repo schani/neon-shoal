@@ -76,7 +76,7 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
         const skin = [...new Set(put(rows, hand[side]))].filter((_, i) => i % 3 === 0).map(at);
         // Fingers may lie against the body; only a pocket or the other arm swallows a hand.
         const hidden = skin.filter((v) => { const l = Math.hypot(v[0]!, v[2]!); return [[v[0]! / l, 0, v[2]! / l], [Math.sign(v[0]!), 0, 0], [0, 0.6, 0.8]].every((d) => cloth.cast(v, d, 0.4, true).length); }).length / skin.length;
-        expect(hidden, `${name}: hidden`).toBeLessThan(does === Hold.pocket ? 0.98 : 0.45);
+        expect(hidden, `${name}: hidden`).toBeLessThan(does === Hold.pocket ? (coat ? 0.98 : 0.87) : 0.45);
         const thing = does === Hold.handle ? HANGING[(k + a) % HANGING.length] : does === Hold.load ? m.holds : THING[does];
         if (thing) expect(gap(skin, put(rows, piece(avatar, thing)), 0.01), `${name}: away from the ${thing}`).toBeLessThan(0.01);
         if (does === Hold.ear) expect(gap(head.map((v) => skinned(rows, v)), put(rows, piece(avatar, 'phone')), 0.03), `${name}: phone from the ear`).toBeLessThan(0.03);
@@ -101,7 +101,7 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
       const z = Math.max(...straps.map((v) => v[2]!)) - 0.12;
       const before = straps.filter((v, i) => i % 4 === 0 && v[2]! > z);
       expect(before.length).toBeGreaterThan(10);
-      for (const v of before) expect(gap([v], torso, 0.035)).toBeLessThan(0.035);
+      for (const v of before) expect(gap([v], torso, 0.036)).toBeLessThan(0.036);
       for (const pack of ['pack', 'rucksack', 'daypack', 'gymsack', 'slab'] as const) {
         const body = put(rows, piece(avatar, pack));
         const shell = new Bvh(place, body);

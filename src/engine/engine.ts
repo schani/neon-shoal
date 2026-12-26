@@ -8,6 +8,7 @@ import { Fog } from './fog/fog';
 import { type Stream, STREAMS } from './geometry/meshWriter';
 import { RadianceVolume } from './gi/radianceVolume';
 import { G } from './globals';
+import { LAYER_FLEETING } from './layers';
 import type { Lights } from './lights/lights';
 import { gpuDevice } from './materials/bake';
 import { createCityMaterials } from './materials/cityMaterial';
@@ -68,8 +69,6 @@ export const SPARE_PARTS = 8192;
 const SHARPEN = 3000;
 /** Seconds the slowest chip may take over a few shaders. */
 const COMPILE = 120;
-/** So many frames are the first ones. */
-const FIRST = 3;
 
 const missing = (e: unknown): void => console.warn(e);
 
@@ -109,11 +108,12 @@ export class Engine {
   private readonly meshes: Promise<unknown>[] = [];
   readonly stats: EngineStats = { fps: 0, cpuMs: 0, gpuMs: 0, triangles: 0, drawCalls: 0 };
 
-  private frames = 0;
   /** Of the window, in CSS pixels, and device pixels per CSS pixel. */
   private size: [width: number, height: number, dpr: number] = [1, 1, 1];
   /** The view has jumped since the last frame. */
   private jumped = true;
+  /** Nobody sees the picture: frames may take long. */
+  hidden = true;
   private silent = (_: boolean): void => {};
 
   private constructor(
@@ -121,6 +121,8 @@ export class Engine {
     partCount: number,
     quality: Quality,
   ) {
+    // Once a frame, not for every picture drawn of it.
+    this.scene.matrixWorldAutoUpdate = this.scene.matrixAutoUpdate = false;
     this.gi = new RadianceVolume(renderer);
     this.lights = this.gi.lamps;
     this.lights.shadows.bind(this.scene);
@@ -152,6 +154,8 @@ export class Engine {
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
     for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
+    // A pass whose camera cannot see the sun would take it off the light list that all passes share.
+    this.sun.layers.enable(LAYER_FLEETING);
     this.scene.add(this.sun, this.sun.target, this.guides);
     this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.gi, quality);
     this.fit(quality);
@@ -185,9 +189,9 @@ export class Engine {
     return engine;
   }
 
-  /** Until the first frames are out, make sure that the chip still answers. */
+  /** Until the loading screen opens, make sure that the chip still answers. */
   private async attend(device: GPUDevice): Promise<void> {
-    while (this.frames < FIRST) {
+    while (this.pictures.opening) {
       await ask(device.queue.onSubmittedWorkDone(), this.silent);
       await new Promise((next) => setTimeout(next, 1000));
     }
@@ -295,6 +299,11 @@ export class Engine {
     }).finally(stop);
   }
 
+  /** The loading screen opens: whatever the view does not show yet may come now. */
+  open(): void {
+    this.pictures.reveal();
+  }
+
   /** A still is being exposed and the live view holds. */
   get busy(): boolean {
     return this.pipeline.busy;
@@ -341,7 +350,7 @@ export class Engine {
     this.sky.update();
     this.fieldLens.update(dt);
     this.lights.update(dt, this.camera);
-    this.spare.run((ms) => this.lights.settle(ms), this.lights.rush);
+    this.spare.run((ms) => this.lights.settle(ms), this.hidden ? Infinity : this.lights.rush);
     this.gi.update(dt);
     this.fog.update(dt, this.camera);
     this.farShore.update(this.camera);
@@ -351,9 +360,9 @@ export class Engine {
     this.pictures.frames = Math.max(this.pipeline.gpuMs, this.pipeline.lastMs);
     this.pictures.look(this.camera, this.renderer.domElement.height, this.jumped);
     this.jumped = false;
+    this.scene.updateMatrixWorld();
     this.pipeline.render(dt);
-    if (++this.frames === FIRST) this.pictures.reveal();
-    this.pipeline.endTiming(dt);
+    this.pipeline.endTiming(dt, !this.hidden);
     this.spare.refill();
     const s = this.stats;
     s.cpuMs += (performance.now() - t0 - s.cpuMs) * 0.1;
