@@ -23,6 +23,8 @@ const LAMPS = [4, 2] as const;
 export const SHOWERS = 16;
 const SEEN = 4;
 const BETWEEN = 0.137;
+/** How much brighter drops are in a still, where each has only one of its many exposures to show in. */
+const BRIEF = 3;
 
 /** Falling streaks. */
 export class Rain {
@@ -32,6 +34,8 @@ export class Rain {
   private readonly ahead: N = u(new Vector3());
   /** Metres a second sideways. */
   private readonly aside: N = u(new Vector3());
+  /** How brightly drops show in the live view. */
+  private might = 0;
   /** Seconds a still has moved the rain on. */
   private later = 0;
   /** Half-size of the box of far streaks; moves in octaves so zooming does not stir the rain. */
@@ -43,8 +47,8 @@ export class Rain {
     private readonly noise: StorageTexture,
     private readonly roofs: Roofs,
   ) {
-    this.add(scene, this.streaks(false), 28000);
-    this.add(scene, this.streaks(true), 20000);
+    this.add(scene, this.streaks(false), 40000);
+    this.add(scene, this.streaks(true), 26000);
   }
 
   private add(scene: Scene, m: NodeMaterial, count: number): void {
@@ -80,7 +84,7 @@ export class Rain {
       const fade: N = exp(dist.mul(G.fogDensity).mul(-1.4)).mul(smoothstep(1.2, 3.2, dist));
       // Gusts drive the rain in sheets.
       const sheet: N = smoothstep(0.34, 0.68, tile(this.noise, p.xz.sub(SKY.drift.mul(1.6)).div(far ? 310 : 74), 0).r).mul(0.8).add(0.75);
-      const seen: N = thin.mul(far ? 8 : 2).min(1).mul(s.z.pow(far ? 1.5 : 4).mul(0.85).add(0.15)).mul(sheet);
+      const seen: N = thin.mul(far ? 8 : 2).min(1).mul(s.z.pow(far ? 1.5 : 3).mul(0.85).add(0.15)).mul(sheet);
       const shown: N = open.and(inPicture(p)).toVar();
       const lit: N = vec3(0).toVar();
       If(shown.and(first), () => {
@@ -102,7 +106,10 @@ export class Rain {
     const later = Math.min(moment, SEEN - 1) * BETWEEN;
     this.fall(later - this.later);
     this.later = later;
-    for (const p of this.parts) p.mesh.visible = moment < SEEN && p.strength.value > FAINT;
+    for (const p of this.parts) {
+      p.mesh.visible = moment < SEEN && this.might > FAINT;
+      p.strength.value = this.might * BRIEF;
+    }
   }
 
   private fall(dt: number): void {
@@ -123,10 +130,11 @@ export class Rain {
     const ahead = camera.getWorldDirection(this.ahead.value as Vector3);
     const hit = ahead.y < -0.05 ? camera.position.y / -ahead.y : 120;
     this.reach.value = 2 ** Math.round(Math.log2(Math.min(200, Math.max(24, hit * 0.62))));
+    this.might = Math.min(1, rain * 5) * (0.55 + 0.45 * rain);
     for (const p of this.parts) {
       p.mesh.count = Math.max(1, Math.floor(p.count * Math.min(1, rain * 0.95 + 0.05)));
-      p.strength.value = Math.min(1, rain * 3) * (0.55 + 0.45 * rain);
-      p.mesh.visible = p.strength.value > FAINT;
+      p.strength.value = this.might;
+      p.mesh.visible = this.might > FAINT;
     }
   }
 }
