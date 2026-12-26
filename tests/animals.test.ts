@@ -120,7 +120,6 @@ it.each<[DemoName, number, number, number]>([['title', 44, -45, 24], ['title', -
     }
     zoo.edit(Array.from({ length: 3 }, () => ({ cell: nodeCell(rng.pick(world.streets)), level: 1, to: room })));
   }
-  if (process.env.SAY) console.error(name, { paws: off!.length, bodies: gaps!.length, off: [0.5, 0.9, 0.99, 1].map((q) => at(off!, q)), gaps: [0, 0.01, 0.1, 0.5].map((q) => at(gaps!, q)), met: at(met!, 0), passed: [0, 0.01, 0.1].map((q) => at(passed!, q)) });
   expect(gaps!.length).toBeGreaterThan(20);
   expect(Math.max(...off!)).toBeLessThan(CLOSE);
   expect(Math.min(...gaps!)).toBeGreaterThan(0);
