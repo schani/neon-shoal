@@ -209,9 +209,10 @@ export class Backdrop {
         color.addAssign(glow);
         color.addAssign(adverts(noise, dir).mul(smoothstep(-0.05, 0, dir.y)));
         If(dir.y.lessThan(0.3), () => {
-          // Haze in front of a tower has the colour of the sky around it, without the shapes of the clouds it hides.
-          const far: N = clouds.sample(dir, 5).toVar();
-          const mist: N = base.mul(far.a.min(1).oneMinus()).add(far.rgb).add(glow).toVar();
+          // Haze in front of a tower has the colour of the sky low over the water, whatever clouds stand behind it.
+          const low: N = vec3(dir.x, 0.09, dir.z).normalize().toVar();
+          const far: N = clouds.sample(low, 6).toVar();
+          const mist: N = skyRadiance(low).mul(far.a.min(1).oneMinus()).add(far.rgb).add(glow).toVar();
           [...ROWS].reverse().forEach((row, i) => {
             const s: N = skyline(noise, dir, row, i * 211, mist).toVar();
             color.assign(color.mul(s.a.oneMinus()).add(s.rgb));

@@ -255,7 +255,7 @@ export function thinWall(w: MeshWriter, skin: Skin, r: Rnd, l: number, top: Line
   w.stream('core').decal('leak', 0.1, least - 0.8, l * 0.5, least - 0.02, 0.022, { seed: r(6) }).decal('grime', 0, 0, l, 0.6, 0.004, { seed: r(7) });
 }
 
-export interface CoreLook {
+interface CoreLook {
   mat: MatId;
   color: number;
   trim: number;

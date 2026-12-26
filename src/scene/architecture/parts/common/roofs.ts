@@ -6,7 +6,7 @@ interface Top extends RoomCtx {
   edges: readonly [EdgeKind, EdgeKind, EdgeKind, EdgeKind];
 }
 
-export interface ParapetLook {
+interface ParapetLook {
   height: number;
   thick?: number;
   mat?: MatId;

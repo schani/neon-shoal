@@ -1,4 +1,4 @@
-import { lowest, restPitch } from '../scene/rig/orbitRig';
+import { footing, lowest, restPitch, shown } from '../scene/rig/orbitRig';
 import { CELL, edgeNormal, levelBase, levelTop, type Town } from '../model';
 
 /** A view for the orbit camera; `distance` as if through its usual lens. */
@@ -12,6 +12,11 @@ export interface Shot {
 
 /** Metres from the middle to the edge of the largest town that is shown whole. */
 const BLOCK = 24;
+/** Of a town shown whole, from -1 below to 1 above: the quay in front, over the palette and its line of text, and the highest roof. */
+const FOOT = -0.58;
+const HEAD = 0.8;
+/** Metres that tanks, signs and huts add to a roof. */
+const CLUTTER = 4;
 /** Headings tried, in this order: the present one, then further and further to either side. */
 const TURNS = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.3, -2.3, 3.1];
 const PITCHES = [0.24, 0.36, 0.5, 0.65, 0.8, 0.95];
@@ -38,14 +43,22 @@ function extent(town: Town): { x: number; z: number; reach: number; height: numb
 }
 
 /** How to film the town: a few houses whole, close and low; of anything larger than a block only a part. */
-export function framing(town: Town, aspect: number): Shot {
+export function framing(town: Town, aspect: number, yaw: number): Shot {
   const { x, z, reach, height, mean } = extent(town);
-  const narrow = Math.max(1, 1.5 / aspect);
+  const { centers, cellCount } = town.grid;
+  let front = 0;
+  for (let c = 0; c < cellCount; c++) {
+    const [dx, dz] = [centers[c * 2]! - x, centers[c * 2 + 1]! - z];
+    if (town.top(c) >= 0 && Math.hypot(dx, dz) < reach + CELL) front = Math.max(front, dx * Math.sin(yaw) + dz * Math.cos(yaw) + CELL * 0.6);
+  }
   const beyond = Math.max(0, reach - BLOCK);
-  const city = Math.min(1, beyond / 48);
-  const distance = Math.max(Math.min(reach, BLOCK) * 2.7 * narrow + beyond * 0.2, height * 2.7 * (1 - city));
-  // Low over the water at first, over the roofs of a city.
-  return { x, y: height * 0.08 * (1 - city) + (10 + mean * 0.7) * city, z, distance, pitch: restPitch(distance) };
+  const city = Math.min(1, beyond / 48) ** 2;
+  const wide = Math.min(reach, BLOCK) * 2.7 * Math.max(1, 1.5 / aspect) + beyond * 0.2;
+  const low = (distance: number): number => Math.min(height * 0.08, footing(distance, front, FOOT));
+  let whole = wide;
+  while (whole < 200 && shown(whole, height + CLUTTER - low(whole)) > HEAD) whole *= 1.03;
+  const distance = wide + (whole - wide) * (1 - city);
+  return { x, y: low(distance) * (1 - city) + (10 + mean * 0.7) * city, z, distance, pitch: restPitch(distance) };
 }
 
 /** Metres from the left to the right of the town, seen from a heading. */

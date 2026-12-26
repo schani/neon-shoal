@@ -19,6 +19,10 @@ export interface LampLook {
   color: number;
   /** Brighter or dimmer than its kind usually is. */
   candela?: number;
+  /** Times as bright as its kind usually is. */
+  gain?: number;
+  /** Under a shade, a glass that hangs out of it far enough to be seen from above. */
+  glass?: true;
 }
 
 /** Drawn in a frame at its foot, x along the kerb and z out over the lane. */
@@ -40,9 +44,9 @@ export function lens(w: MeshWriter, { state, color }: LampLook, glow: number): v
   else w.surface(Mat.neon, color, { glow: state === 'flicker' ? glow * 0.55 : glow });
 }
 
-function shine(w: MeshWriter, { state, color }: LampLook, x: number, y: number, z: number, candela: number, angle: number, wide: number, range = 15): void {
+function shine(w: MeshWriter, { state, color, gain = 1 }: LampLook, x: number, y: number, z: number, candela: number, angle: number, wide: number, range = 15): void {
   if (state === 'dead' || candela <= 0) return;
-  downlight(w, x, y, z, color, candela, angle, { w: wide, shadow: 1, range, mode: state === 'flicker' ? 4 : 1 });
+  downlight(w, x, y, z, color, candela * gain, angle, { w: wide, shadow: 1, range, mode: state === 'flicker' ? 4 : 1 });
   w.anchor('lamp', x, y, z, 1, color);
 }
 
@@ -68,8 +72,9 @@ export function enamel(w: MeshWriter, look: LampLook, x: number, y: number, z: n
   w.stream('detail').surface(Mat.metal, tint, { wear: 0.6 }).cylinder(x, y - 0.1, z, y, 0.07, 0.035, 9, 'top').cylinder(x, y - 0.18, z, y - 0.1, 0.21, 0.07, 12, 'none');
   w.surface(Mat.metal, 0xd8d2c4, { wear: 0.4 }).push().translate(x, y - 0.14, z).rotate('x', Math.PI).cylinder(0, -0.035, 0, 0.04, 0.065, 0.205, 12, 'none').pop();
   lens(w, look, 0.95);
-  w.cylinder(x, y - 0.2, z, y - 0.12, 0.034, 0.03, 7, 'both');
-  shine(w, look, x, y - 0.2, z, candela, 1.15, 0.2, 13);
+  if (look.glass) w.lathe(x, z, [[0.01, y - 0.34], [0.055, y - 0.325], [0.08, y - 0.28], [0.075, y - 0.22], [0.045, y - 0.16]], 10);
+  else w.cylinder(x, y - 0.2, z, y - 0.12, 0.034, 0.03, 7, 'both');
+  shine(w, look, x, y - (look.glass ? 0.35 : 0.2), z, candela, 1.15, 0.2, 13);
 }
 
 /** Opal globe on a collar; y is its middle. */

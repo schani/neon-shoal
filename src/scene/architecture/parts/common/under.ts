@@ -4,7 +4,7 @@ import { centreFrame, edgeIn, edgeOut, pushed } from './frames';
 import { batten } from './interior';
 import { block } from './shapes';
 
-export interface UnderLook {
+interface UnderLook {
   mat: MatId;
   color: number;
   beam: number;

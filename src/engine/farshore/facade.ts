@@ -1,5 +1,6 @@
 import { NodeMaterial, type StorageTexture, type Texture } from 'three/webgpu';
-import { attribute, cameraPosition, cameraProjectionMatrix, dot, exp, float, Fn, If, mix, normalGeometry, positionGeometry, positionWorld, reflect, screenSize, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, cameraProjectionMatrix, dot, exp, float, Fn, If, mix, mrt, normalGeometry, output, positionGeometry, positionWorld, property, reflect, screenSize, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
+import type { Fog } from '../fog/fog';
 import { skyIrradiance } from '../gi/skylight';
 import { G } from '../globals';
 import type { N } from '../nodes';
@@ -16,6 +17,11 @@ const STEPS = [5, 12, 23, 40, 66, 105, 165] as const;
 /** Haze between here and there on top of the frame's own, per metre: nothing over there may compete with the town. */
 const VEIL = 0.0007;
 
+/** Metres over which smog takes two thirds of what is left of a mass: thinner than the frame's, or nothing would be. */
+const SMOG = 380;
+/** The part of a colour below zero, which three.js would cut off. It takes back some of the fog that the frame adds. */
+const debt: N = property('vec3', 'farShoreDebt');
+
 const linear = (c: N): N => c.mul(c.mul(c.mul(0.305306011).add(0.682171111)).add(0.012522878));
 const flag = (c: N): N => c.select(float(1), float(0));
 const is = (skin: N, ...any: Skin[]): N => any.map((k) => skin.equal(k)).reduce((a: N, b: N) => a.or(b));
@@ -23,7 +29,7 @@ const is = (skin: N, ...any: Skin[]): N => any.map((k) => skin.equal(k)).reduce(
 const inside = (x: N, half: N | number, soft: N): N => smoothstep(soft.add(half), float(half).sub(soft), x);
 
 /** Everything on the far shore: storeys, windows, steel, roads and lamps drawn on plain bodies. */
-export function facadeMaterial(noise: StorageTexture, clouds: Clouds, heights: Texture, names: Texture, away: N): NodeMaterial {
+export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, heights: Texture, names: Texture, away: N): NodeMaterial {
   const m = new NodeMaterial();
   m.name = 'far shore';
   m.lights = false;
@@ -238,7 +244,17 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, heights: T
     const kept: N = exp(far.sub(150).max(0).mul(thick).negate()).toVar();
     const level: N = vec3(V.x, 0.012, V.z).normalize();
     const air: N = skyRadiance(level).toVar();
-    return mix(air, color, kept).add(lit.mul(kept.sqrt())).max(0);
+    const seen: N = mix(air, color, kept).add(lit.mul(kept.sqrt())).toVar();
+    // Not in the sea's mirror, whose eye is under water.
+    If(SKY.dust.greaterThan(0).and(cameraPosition.y.greaterThan(0)), () => {
+      const smog: N = fog.before(P).toVar();
+      const left: N = smog.a.clamp(0.01, 0.99).toVar();
+      const more: N = exp(far.div(-SMOG)).mul(SKY.dust).sub(left).max(0).toVar();
+      seen.assign(seen.mul(left.add(more)).sub(smog.rgb.mul(more).div(left.oneMinus())).div(left));
+    });
+    debt.assign(seen.min(0));
+    return seen.max(0);
   })();
+  m.mrtNode = mrt({ output: vec4((output as N).rgb.add(debt), (output as N).a) });
   return m;
 }

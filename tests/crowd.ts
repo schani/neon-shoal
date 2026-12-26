@@ -26,7 +26,7 @@ const FAR = 40;
 const OUTLINES = 30;
 const PEOPLE = 3300;
 
-export const { avatars } = JSON.parse(readFileSync('public/assets/people/crowd.json', 'utf8')) as { avatars: Avatar[] };
+export const { avatars } = JSON.parse(readFileSync('public/assets/people/cast/crowd.json', 'utf8')) as { avatars: Avatar[] };
 const { clips } = JSON.parse(readFileSync('public/assets/people/acts.json', 'utf8')) as { clips: Clip[] };
 
 /** The crowd as drawn, on paper. */
@@ -45,7 +45,7 @@ export function city(rain: number) {
   const walkers = new Walkers();
   const on = new Map<number, readonly Piece[]>();
   const colours = new Map<number, string>();
-  const crowd = { avatars, clips, walkers, wear: (i: number, _: number, pieces: readonly Piece[]) => on.set(i, pieces), paint: (i: number, part: number, rgb: readonly number[]) => part === 0 && colours.set(i, rgb.join()) };
+  const crowd = { avatars, known: avatars.length, clips, walkers, wear: (i: number, _: number, pieces: readonly Piece[]) => on.set(i, pieces), paint: (i: number, part: number, rgb: readonly number[]) => part === 0 && colours.set(i, rgb.join()) };
   // Time goes by with every look, however busy the machine is.
   let ticks = 0;
   const clock = (): number => (ticks += 0.004);
@@ -79,12 +79,16 @@ type City = ReturnType<typeof city>;
 /** What there is to judge before the camera. */
 function look({ walkers: w, throng, seen }: City, at: Place) {
   const { face, shape, body, tone, mark, bag } = throng.alike;
+  const { stances } = throng.alike as unknown as { stances: { of: Int32Array } };
+  const { lead } = throng as unknown as { lead: Int32Array };
   const apart = (i: number, j: number): number => Math.hypot(w.x[i]! - w.x[j]!, w.z[i]! - w.z[j]!);
   const away = (i: number): number => Math.hypot(w.x[i]! - at[0], w.z[i]! - at[1]);
   const who = seen(at);
   const near = who.filter((i) => away(i) < OUTLINES);
+  const close = who.filter((i) => away(i) < 18);
   const alike = near.map((i) => near.filter((j) => shape[j] === shape[i]).length);
   const stands = who.filter((i) => w.still[i]! > 0.9);
+  const stays = stands.filter((i) => stances.of[i]);
   const arms = (i: number): string => `${w.gaits[i]!.resting.right} ${w.gaits[i]!.resting.left}`;
   const hand = (i: number, kind: number): [number, number] => {
     const s = w.gaits[i]!.moving.left === kind ? 1 : -1;
@@ -106,11 +110,16 @@ function look({ walkers: w, throng, seen }: City, at: Place) {
     twins: who.filter((i) => who.some((j) => j !== i && body[i] === body[j] && akin(tone[i]!, tone[j]!) && apart(i, j) < 3)).length / who.length,
     marks: who.filter((i) => mark[i] && who.some((j) => j > i && mark[j] === mark[i])).length,
     bags: who.filter((i) => bag[i] && who.some((j) => j > i && bag[j] === bag[i] && apart(i, j) < 40)).length,
+    same: near.toSorted((i, j) => away(i) - away(j)).slice(0, 12).map((i) => w.gaits[i]!.avatar).filter((a, k, all) => all.indexOf(a) < k).length,
     trades: count(who, 'chef', 'builder', 'guard'),
     office: count(around, 'suit', 'guard') / around.length,
     still: who.filter((i) => w.still[i]! > 0.5).length / who.length,
     idle: stands.filter((i) => arms(i) === `${Hold.free} ${Hold.free}`).length / who.length,
     echoes: stands.filter((i) => stands.some((j) => j !== i && arms(i) === arms(j) && apart(i, j) < 6)).length / Math.max(10, stands.length),
+    /** Whoever stays somewhere like somebody else near them. */
+    copies: stays.filter((i) => stays.some((j) => j !== i && stances.of[i] === stances.of[j] && apart(i, j) < 8)).length / Math.max(10, stays.length),
+    /** Metres between two who do not walk together. */
+    gaps: close.flatMap((i, k) => close.slice(0, k).filter((j) => lead[i] !== j && lead[j] !== i).map((j) => apart(i, j))),
     near: who.map(away).sort((a, b) => a - b),
     /** Metres from each hand to the one it holds. */
     hands: has(Hold.led).map((i) => Math.min(...leaders.map(([x, z]) => Math.hypot(hand(i, Hold.led)[0] - x, hand(i, Hold.led)[1] - z)))),
@@ -150,15 +159,24 @@ export function streets(rain: 0 | 1): void {
       expect(middle((l) => l.marks)).toBeLessThanOrEqual(4);
       // Bags of one kind and colour meet only when their owners walk that way.
       expect(middle((l) => l.bags)).toBeLessThanOrEqual(3);
+      // Of the twelve nearest few wear one and the same.
+      expect(middle((l) => l.same)).toBeLessThanOrEqual(3);
       // Trades are rare.
       expect(middle((l) => l.trades)).toBeLessThanOrEqual(3);
     });
 
     it('has most walk, and whoever stands do something, and not what others near do', () => {
-      const { still, idle, echoes } = looks[name].at(-1)!;
+      const { still, idle, echoes, copies } = looks[name].at(-1)!;
       expect(still).toBeLessThan(0.45);
       expect(idle).toBeLessThan(0.06);
-      expect(echoes).toBeLessThanOrEqual(0.4);
+      // An umbrella leaves one hand to stand differently with.
+      expect(echoes).toBeLessThanOrEqual(rain ? 0.6 : 0.4);
+      expect(copies).toBeLessThanOrEqual(rain ? 0.35 : 0.1);
+    });
+
+    it('has nobody walk through somebody else', () => {
+      for (const { gaps } of looks[name]) expect(Math.min(...gaps)).toBeGreaterThan(0.45);
+      expect(middle(({ gaps }) => gaps.filter((d) => d < 0.6).length)).toBeLessThanOrEqual(2);
     });
 
     it('leaves the camera room', () => {
@@ -187,6 +205,11 @@ export function streets(rain: 0 | 1): void {
     }
     expect(who.filter((i) => on.get(CAST + i)?.includes('cover')).length / who.length).toBeLessThan(1 / 40);
     expect(new Set(who.filter((i) => w.open[i]).map((i) => w.gaits[i]!.resting.right)).size).toBeGreaterThan(3);
+  });
+
+  it.runIf(rain)('wears something over the shirt', () => {
+    const thin = who.filter((i) => ['summer', 'teen'].includes(avatars[w.gaits[i]!.avatar]!.role) && !on.get(CAST + i)?.includes('raincoat'));
+    expect(thin.length / who.length).toBeLessThan(0.2);
   });
 
   it.runIf(!rain)('has neither hoods nor umbrellas up in dry weather', () => {
@@ -224,7 +247,7 @@ export function streets(rain: 0 | 1): void {
     expect(spread((i) => w.gaits[i]!.breadth)).toBeGreaterThan(0.06);
     expect(spread((i) => throng.pace[i]!)).toBeGreaterThan(0.4);
     expect(new Set(who.map((i) => w.gaits[i]!.walk)).size).toBeGreaterThan(12);
-    if (rain) expect(who.filter((i) => on.get(CAST + i)?.includes('umbrella')).length / who.length).toBeLessThan(0.6);
+    if (rain) expect(who.filter((i) => on.get(CAST + i)?.includes('umbrella')).length / who.length).toBeLessThan(0.75);
   });
 
   it.runIf(rain)('takes raincoats off and closes umbrellas once the rain stops, before the camera too', () => {

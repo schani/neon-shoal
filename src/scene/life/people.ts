@@ -1,6 +1,7 @@
 import { CAST, type ContactShadows, Crowd, type Engine, G, Hold, type Piece, type View, WALKERS } from '../../engine';
-import { DECK_Y, doors, hash, LEVELS, levelTop, nodeCell, nodeId, type NodeId, nodeLevel, Rng } from '../../model';
+import { DECK_Y, doors, hash, homely, LEVELS, levelTop, nodeCell, nodeId, type NodeId, nodeLevel, Rng } from '../../model';
 import { type Doing, Performer } from './acting';
+import { Aloft } from './aloft';
 import type { Helm } from './boats';
 import { type Cart, inWay, type Streets } from './carts';
 import type { Passage } from './ferry';
@@ -11,7 +12,7 @@ import type { Folk } from '../voices';
 import { type Point, wrap } from './motion';
 import { Pavement } from './pavement';
 import { Sight } from './sight';
-import { type Looker, type Others, Throng } from './throng';
+import { BODY, type Looker, type Others, Throng } from './throng';
 import { Treads } from './treads';
 import { Wardrobe } from './wardrobe';
 import { damp, facing, type Spot, type Step, type World } from './world';
@@ -106,7 +107,7 @@ function hourShare(h: number): number {
   return 0.6;
 }
 
-const TIER_SHARE = [0.35, 0.6, 0.8, 1, 1.15];
+const TIER_SHARE = [0.85, 0.9, 0.95, 1, 1.15];
 /** People keep this far from the walking player. */
 const CLEAR = 1.6;
 /** Nobody changes clothes closer to the camera than this. */
@@ -124,7 +125,7 @@ const SEATED = 0.75;
 /** People in the streets per room of the town. */
 const PER_ROOM = 1.75;
 /** In a smaller place there is nobody but its residents. */
-const HAMLET = 8;
+const HAMLET = 6;
 /** Bodies tried on for each of the cast. */
 const TRIES = 10;
 /** In a place no bigger than this the residents are all there is to see, and stay where they can be seen. */
@@ -136,6 +137,7 @@ export class People implements Streets {
   private readonly sight: Sight;
   private readonly wardrobe: Wardrobe;
   private readonly throng: Throng;
+  private readonly aloft: Aloft;
   private readonly audible: Folk;
   /** Feet near the camera. */
   readonly treads = new Treads();
@@ -163,6 +165,7 @@ export class People implements Streets {
     this.sight = new Sight(world.town);
     this.wardrobe = new Wardrobe(this.crowd);
     this.throng = this.wardrobe.throng = new Throng(this.crowd.walkers, this.sight, this.wardrobe, CAST);
+    this.aloft = new Aloft(world.town, this.crowd.walkers, this.sight, this.wardrobe, this.throng.alike);
     this.audible = { walkers: this.crowd.walkers, present: (i) => this.throng.present(i) };
     engine.await(this.crowd);
   }
@@ -220,9 +223,11 @@ export class People implements Streets {
     this.sight.survey();
     yield;
     this.sight.rebuild(street);
-    this.throng.alike.clear();
+    this.throng.alike.clear(this.crowd.walkers.low, WALKERS);
     this.people.forEach((p, i) => this.throng.alike.put(WALKERS + i, p.x, p.z));
     this.throng.rebuild(world, street, this.bustle(tier, street), fresh);
+    yield;
+    yield* this.aloft.rebuild(world.outlooks, homely(world.rooms), fresh);
   }
 
   /** What the crowd has to walk around. */
@@ -239,7 +244,7 @@ export class People implements Streets {
   private bustle(tier: number, street: Pavement | null): number {
     if (this.world.rooms < HAMLET) return 0;
     const wish = street?.wish.reduce((a, b) => a + b, 0) ?? 0;
-    return Math.min(WALKERS, Math.round(Math.min(wish, this.world.rooms * PER_ROOM) * TIER_SHARE[tier]! * hourShare(G.hour.value) * (1 - 0.2 * G.rain.value)));
+    return Math.min(this.crowd.walkers.low, Math.round(Math.min(wish, this.world.rooms * PER_ROOM) * TIER_SHARE[tier]! * hourShare(G.hour.value) * (1 - 0.2 * G.rain.value)));
   }
 
   get street(): Pavement | null {
@@ -307,8 +312,10 @@ export class People implements Streets {
   private make(node: NodeId, seed: number, part: Part, played?: string): Person {
     const r = new Rng(Math.floor(seed * 1e9) + 1);
     const c = this.world.center(node);
-    const { avatars, clips } = this.crowd;
+    const { avatars, clips, early, known } = this.crowd;
     const { alike } = this.throng;
+    // Residents look the same however much has arrived.
+    const there = avatars.slice(0, part === 'resident' ? early : known);
     // Somebody who does not look like those around.
     const i = WALKERS + this.people.length;
     let look: Look;
@@ -317,7 +324,7 @@ export class People implements Streets {
     let k = 0;
     do {
       own = r.next();
-      look = castFor(avatars, part, k ? r.next() : seed, part === 'resident', own, played);
+      look = castFor(there, part, k ? r.next() : seed, part === 'resident', own, played);
       colours = coloursOf(avatars[look.avatar]!, look, own, null);
       alike.know(i, keysOf(avatars[look.avatar]!, look, colours, G.rain.value > 0.1));
     } while (++k < TRIES && alike.clash(i, c.x, c.z));
@@ -328,7 +335,7 @@ export class People implements Streets {
       body,
       seed: own,
       pace: body.pace('walk') * r.range(0.94, 1.1),
-      flees: caught(look) && r.chance(0.65),
+      flees: caught(look) && r.chance(0.85),
       lane: (r.chance(0.5) ? 1 : -1) * r.range(0.45, 1),
       node,
       next: -1,
@@ -432,6 +439,7 @@ export class People implements Streets {
     // Whoever walks beside them notices.
     p.doing = 'leave';
     const last = this.people.pop()!;
+    this.throng.alike.stands(WALKERS + this.people.length, 0);
     if (last !== p) {
       this.people[i] = last;
       this.dress(i, last);
@@ -636,9 +644,9 @@ export class People implements Streets {
     this.stroll(p);
   }
 
-  /** Neither in a wall nor in the water. */
+  /** Neither in a wall nor in the water, nor on somebody's feet. */
   private footing(x: number, y: number, z: number): boolean {
-    return this.world.nodeAt(x, y, z) >= 0 && !this.world.shore(x, y, z);
+    return this.world.nodeAt(x, y, z) >= 0 && !this.world.shore(x, y, z) && !(Math.abs(y - DECK_Y) < 1 && this.throng.still(x, z, BODY));
   }
 
   /** Where to stand and talk to somebody. */
@@ -735,6 +743,7 @@ export class People implements Streets {
     sight.update(eye);
     this.wardrobe.update(eye, dt);
     throng.update(dt, G.time.value, eye, lookerOf(engine.camera, player), view, this.wanted, G.rain.value, others, this.carts);
+    this.aloft.update(dt, G.time.value, eye, view, Math.min(1, hourShare(G.hour.value) * 1.5), G.rain.value);
     crowd.walk(G.time.value);
     const { walkers: w } = crowd;
     for (let i = 0; i < w.high; i++) if (w.seen[i] === 2) treads.add(eye, w.x[i]!, w.y[i]!, w.z[i]!);
@@ -856,6 +865,11 @@ export class People implements Streets {
         p.x += (-ox + (ahead > 0.3 ? -oz : 0)) * k;
         p.z += (-oz + (ahead > 0.3 ? ox : 0)) * k;
         if (ahead > 0.6) want *= 0.75;
+      }
+      if (Math.abs(p.y - DECK_Y) < 1) {
+        const [ox, oz] = this.throng.crowding(p.x, p.z);
+        p.x += ox * dt * 4;
+        p.z += oz * dt * 4;
       }
     }
 
@@ -1015,14 +1029,16 @@ export class People implements Streets {
   /** Hand this frame's state to the body. */
   private show(p: Person, i: number, d: number, dt: number, rain: boolean): void {
     const { puppet } = p.body;
+    const { alike } = this.throng;
     // Seats stand at their own height.
     const y = p.y + (p.settled && p.spot?.seat ? 0 : p.relief);
     [puppet.x, puppet.y, puppet.z, puppet.yaw, puppet.turn] = [p.x, y, p.z, p.yaw, p.turn];
     [puppet.speed, puppet.lookYaw, puppet.lookPitch, puppet.presence] = [p.speed, p.lookYaw, p.lookPitch, p.presence];
     const busy = p.doing === 'fall' || (p.settled && ['sit', 'ride', 'dangle', 'browse', 'serve', 'guard'].includes(p.doing));
     const brolly = rain && carriesBrolly(p.look) && (!busy || (p.doing === 'sit' && !!p.actor));
-    if (p.rainy !== rain && (p.presence < 0.5 || d > PRIVACY || (!rain && p.look.burden.coat))) p.rainy = rain;
-    p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55, hunch: rain && caught(p.look) && !busy ? 1 : 0 });
+    if (p.rainy !== rain && (p.presence < 0.5 || d > PRIVACY || (!rain && p.look.rain.includes('raincoat')))) p.rainy = rain;
+    p.body.act({ doing: p.doing, settled: p.settled, brolly: brolly || p.open > 0.05, seat: p.helm?.seat ?? p.spot?.seat ?? 0, counter: (p.spot?.seat ?? 0) > 0.55, hunch: rain && caught(p.look) && !busy ? 1 : 0, alone: (stance) => alike.alone(WALKERS + i, stance, p.x, p.z) });
+    alike.stands(WALKERS + i, p.body.stance, p.x, p.z);
     p.open += Math.max(-dt * 2.5, Math.min(dt * 2.5, (brolly && puppet.holding(Hold.umbrella) > 0.7 ? 1 : 0) - p.open));
     const wet = carriesBrolly(p.look) ? puppet.holding(Hold.umbrella) > 0.35 : p.rainy;
     const { holds, sits } = p.body;
