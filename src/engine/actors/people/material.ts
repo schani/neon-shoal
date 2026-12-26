@@ -287,6 +287,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
   const seed: N = wearer.channel(1, slot).z;
   const weather: N = wearer.channel(6, slot);
   const is = (...r: number[]): N => r.map((v) => region.equal(uint(v))).reduce((x, y) => x.or(y));
+  // Trousers shade the toes, so shoes look for the sun from close by.
+  m.userData.lift = (m.userData.lift as N).min(is(Region.shoe).select(float(0.04), float(1)));
   const yaw: N = wearer.channel(0, slot).w;
   /** Hair falls down and back, along the surface. */
   const combed = (n: N): N => {

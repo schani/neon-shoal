@@ -133,7 +133,7 @@ export class Costume {
       const who = new InstancedBufferAttribute(new Uint32Array(capacity), 1);
       shape.setAttribute('who', who);
       const mesh = Object.assign(new Mesh(shape, material), { count: 0, name, frustumCulled: false, visible: false });
-      mesh.castShadow = true;
+      mesh.castShadow = mesh.receiveShadow = true;
       mesh.userData.dynamic = true;
       scene.add(mesh);
       return { mesh, who, count: 0 };

@@ -21,8 +21,8 @@ fn sunDiffuse(n: vec3f, v: vec3f, l: vec3f, albedo: vec3f, flesh: vec3f, hair: f
   // Crevices too small for shadow maps still block grazing light, though not between hairs.
   let open = clamp(abs(nl) + reach.x + 2.0 * max(ao * ao, hair) - 1.0, 0.0, 1.0);
   let cloth = sqrt(albedo) * (clamp(-nl, 0.0, 1.0) * smoothstep(0.5, 0.8, soft) * (0.4 + 1.6 * against));
-  // The edge of a shadow on skin is red.
-  let past = 1.0 + (1.0 - shade) * flesh * vec3f(0.7, 0.4, 0.2);
+  // The edge of a shadow on skin is red, and what lies in the sun a little.
+  let past = 1.0 + mix(1.0, 0.3, shade) * flesh * vec3f(0.7, 0.4, 0.2);
   // Bright sun bleaches the yellow of skin first.
   return (bodyEdge(nl, reach) * open * past + cloth) * (vec3f(1.0) + vec3f(0.01, -0.025, 0.03) * flesh.x) * 0.31831;
 }`, [bodyWgsl]);

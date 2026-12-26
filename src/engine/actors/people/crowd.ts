@@ -130,6 +130,7 @@ class Batch {
     this.mesh.name = name;
     (material as Material).name ||= name;
     this.mesh.frustumCulled = false;
+    this.mesh.receiveShadow = true;
     this.mesh.userData.dynamic = true;
     this.buckets = this.used.map(() => ranges.all.map(() => []));
   }
