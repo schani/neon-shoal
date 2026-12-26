@@ -16,6 +16,8 @@ const VIEW_WIDTH = 1.28;
 /** How much brighter sun and moon shafts are than physics allows. */
 const SHAFTS = 2.4;
 
+/** Metres over which the mist of dusk thins out upwards: roofs stand out of it. */
+const MIST = 11;
 const BLUE_AIR: N = vec3(0.84, 1, 1.2);
 
 /** The camera a froxel grid belongs to. */
@@ -169,8 +171,8 @@ export class Froxels {
           const hue: N = mix(vec3(1), mix(vec3(0.8, 0.96, 1.12), vec3(1.18, 1, 0.8), smoothstep(0.35, 0.65, big)), SKY.dust);
           // The far side of town fades: into blue air by day, at night into what its own lamps light up. Little of that drifts out over the water.
           const town: N = gi.town.at(pos).toConst();
-          const thin: N = SKY.aerial.add(SKY.murk.mul(town.a).mul(sea.mul(-0.7).add(1))).mul(smoothstep(-40, 80, behind)).toConst();
-          const distant: N = mix(G.fogColor.mul(BLUE_AIR).mul(sided(ray)), air.add(town.rgb), G.night);
+          const thin: N = SKY.aerial.add(SKY.murk.add(SKY.mist.mul(exp(y.div(-MIST)))).mul(town.a).mul(sea.mul(-0.7).add(1))).mul(smoothstep(-40, 80, behind)).toConst();
+          const distant: N = mix(G.fogColor.mul(BLUE_AIR).mul(sided(ray)), air.add(town.rgb), G.night.smoothstep(0.5, 0.8));
           const out: N = vec4(air.add(beam).add(shine).mul(airTint).mul(hue).add(lamps.mul(mix(vec3(1), vec3(1.12, 0.92, 0.5), SKY.dust)).mul(SKY.dust.mul(G.night.mul(G.night)).mul(1.5).add(1)).mul(dawn.mul(-0.7).add(1))).mul(sigma).add(distant.mul(thin)), sigma.add(thin));
           const past = before(seen);
           textureStore(this.fresh, uvec3(id), finite(mix(out, past.old, past.known.select(float(0.88), float(0)))));

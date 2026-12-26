@@ -10,6 +10,7 @@ import {
   frontFacing,
   If,
   interleavedGradientNoise,
+  luminance,
   normalWorldGeometry,
   positionLocal,
   positionView,
@@ -29,7 +30,8 @@ import {
 import type { Fog } from '../fog/fog';
 import { Mat, type Stream } from '../geometry/meshWriter';
 import type { RadianceVolume } from '../gi/radianceVolume';
-import { G } from '../globals';
+import { VOXEL } from '../gi/grid';
+import { DUSK, G, SUNLIT } from '../globals';
 import { type N, toWorld } from '../nodes';
 import type { Roofs } from '../weather/roofs';
 import type { FieldLens } from './fieldLens';
@@ -67,6 +69,9 @@ interface CityMaterials {
   see(surfaces: Float32Array, marks: Float32Array): void;
 }
 
+/** Share of a sign's light that direct sun takes away. */
+const outshone = (): N => luminance(G.sunColor).div(8).min(1).mul((G.night as N).smoothstep(...DUSK).oneMinus()).mul(1 - SUNLIT);
+
 /** One material per MeshWriter stream. All surfaces of the city share them. */
 export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: FieldLens, fog: Fog, roofs: Roofs): CityMaterials {
   const { renderer } = gi;
@@ -95,7 +100,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const solid = (stream: 'core' | 'detail' | 'foliage' | 'decal'): NodeMaterial => {
     const foliage = stream === 'foliage';
     const decal = stream === 'decal';
-    const s = surfaceVars();
+    const s = { ...surfaceVars(), drowned: property('vec3', 'sDrowned') };
     const glow: N = property('vec3', 'sGlow');
     const m = new SurfaceMaterial(s, gi);
     const state = lens.state();
@@ -115,6 +120,8 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
       s.rough.assign(b.w);
       // Fewer lamps to compete with: the windows of a hamlet are its street light.
       const pane: N = [Mat.window, Mat.shopWindow, Mat.glassFrosted, Mat.glassDyed].map((k) => data.x.mul(255).round().equal(k)).reduce((x, y) => x.or(y));
+      const sign: N = [Mat.sign, Mat.neon].map((k) => data.x.mul(255).round().equal(k)).reduce((x, y) => x.or(y));
+      s.drowned!.assign(c.xyz.mul(awake).mul(sign.select(outshone(), float(0))));
       glow.assign(c.xyz.mul(awake).mul(pane.select(G.homely.mul(0.8).add(1), float(1))));
       s.ao.assign(c.w);
       s.f0.assign(d.xyz);
@@ -159,13 +166,14 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
       const { px, py, dx, dy, dist, view } = pixel();
       const n: N = (normalWorldGeometry as N).mul(faceDirection).toVar();
       const mirrored: N = gi.reflection(positionWorld, view.negate().reflect(n), float(0.08));
+      const sun: N = outshone().mul(gi.sunVisibility(positionWorld.add(n.mul(VOXEL)))).mul(n.dot(G.sunDir).mul(4).saturate()).oneMinus().toVar();
       const c: N = vec4(0).toVar();
       If(data.x.mul(255).round().equal(Mat.neonArt), () => {
         If(frontFacing, () => {
-          c.assign((neonArt as N)(n, view, dist, px, py, uv(), dx, dy, tint, data, sky, G.time, gi.irradiance(positionWorld, n), mirrored, texture(signs.neon), texture(signs.neon)));
+          c.assign((neonArt as N)(n, view, dist, px, py, uv(), dx, dy, tint, data, sky, sun, G.time, gi.irradiance(positionWorld, n), mirrored, texture(signs.neon), texture(signs.neon)));
         });
       }).Else(() => {
-        c.assign(vec4((holoGlow as N)(n, view, px, py, uv(), dx, dy, tint, data, sky, G.time, frontFacing, mirrored), 0));
+        c.assign(vec4((holoGlow as N)(n, view, px, py, uv(), dx, dy, tint, data, sky, sun, G.time, frontFacing, mirrored), 0));
       });
       const haze: N = fog.transparent(vec3(0), positionWorld).toVar();
       // Added light only fades with distance; the haze is already behind it, but for what covers that.

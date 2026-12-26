@@ -41,7 +41,7 @@ const KEYS: readonly Key[] = [
 
 /** Mist in streets by day, as a multiple of that at night. */
 const DAY_AIR = 2;
-/** Haze that gathers between the blocks at dawn and dusk, extinction per metre. */
+/** Haze that gathers between the blocks at dawn and dusk, extinction per metre on the ground. */
 const DUSK_MIST = 0.08;
 
 /** How far the sun hurries round before it sets, radians: dusk is seen against it. */
@@ -177,15 +177,17 @@ export class Environment {
     const thick = (SKY.dust.value = MathUtils.smoothstep(m.haze, 0.62, 1));
     // What gives a street its depth, by day more of it, is a veil over a city seen from above. Dust may hide it.
     G.fogDensity.value = m.fog * G.lens.value * MathUtils.lerp(MathUtils.lerp(MathUtils.lerp(0.35, 1, night) * 0.4, MathUtils.lerp(DAY_AIR, 1, night), G.street.value), 1, thick);
+    G.aloft.value = (1 - G.street.value) * (1 - MathUtils.smoothstep(night, 0.2, 0.4));
     const clean = (1 - m.haze) ** 3;
     SKY.aerial.value = 0.003 * (1 - night * night) * clean;
-    SKY.murk.value = MathUtils.lerp(0.008 * clean, 0.026 * (1 - thick), night * night) + DUSK_MIST * clean * bump(night, 0.3, 0.45) * (1 - bump(night, 0.6, 0.8));
+    SKY.murk.value = MathUtils.lerp(0.008 * clean, 0.026 * (1 - thick), night * night);
+    SKY.mist.value = DUSK_MIST * clean * bump(night, 0.3, 0.45) * (1 - bump(night, 0.6, 0.8));
     dust.copy(DUST_DUSK).lerp(DUST_NIGHT, Math.max(G.street.value, MathUtils.smoothstep(night, 0.7, 0.95))).lerp(DUST_DAY, 1 - night).multiplyScalar(mean);
     horizon.lerp(dust, thick * 0.85);
     zenith.lerp(dust.multiply(ASH), thick * 0.8);
 
     const day = MathUtils.clamp((h - 5.6) / (20.15 - 5.6), -0.3, 1.3);
-    const sunEl = day < 0 || day > 1 ? -0.9 * (day < 0 ? -day : day - 1) : 0.84 * Math.sin(day * Math.PI);
+    const sunEl = day < 0 || day > 1 ? -0.9 * (day < 0 ? -day : day - 1) : 0.84 * Math.sin(day * Math.PI) ** (day < 0.5 ? 0.8 : 1);
     // It crosses the usual views from the side in the morning and stands behind the city by evening.
     const sunAz = 0.85 + 2.75 * Math.max(0, day) ** 1.25 + SETTING * MathUtils.smoothstep(day, 0.76, 0.88);
     aim(SKY.sunPos.value, sunEl, sunAz);
