@@ -1,12 +1,12 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { FLOOR_H } from '../../../../model';
 import type { RoofCtx } from '../../context';
-import { alongEdges, centreFrame, dryingLines, edgeOut, insetBy, landmarkAt, leftovers, onPlot, openEdge, pick, rim, type RimLook, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, stairCore, strungLights, tank, TUNGSTEN } from '../common';
+import { alongEdges, centreFrame, dryingLines, edgeOut, goesOn, insetBy, landmarkAt, leftovers, onPlot, openEdge, pick, rim, type RimLook, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, type Stand, stairCore, strungLights, tank, TUNGSTEN } from '../common';
 import { coatOf, rootsOf } from './cover';
 import { bed } from './facade';
 import { GREENHOUSE, greenhouse } from './greenhouses';
 import { concrete, DARK, drumTint, GROW, type Kind, lampOf, type Look, lookFor, PLAIN, rust } from './look';
-import { crown, topOf } from './tops';
+import { canopyPitch, crown, topOf } from './tops';
 import { bush, cascade, creeper, green, hedgeRow, overgrow, tree, vineCurtain } from './plants';
 
 type Rnd = (n: number) => number;
@@ -27,6 +27,10 @@ const FAMILIES: Readonly<Record<Kind, RoofFamily<Use>>> = {
   frame: { bare: 0.15, apart: 2.4, small: 'junk', uses: [['junk', 2.4], ['shed', 2], ['wild', 2], ['beds', 1.6], ['tree', 3], ['tank', 1]] },
   boxes: { bare: 0.1, apart: 2.3, small: 'junk', uses: [['shed', 2.4], ['pergola', 1.6], ['lines', 2], ['sit', 2], ['tree', 1.8], ['frames', 1.2]] },
 };
+/** What is carried up to the lid of a storey set back. */
+const LID: RoofFamily<Use> = { bare: 0.1, apart: 2, small: 'tank', uses: [['tree', 4], ['tank', 2.4], ['beds', 2.4], ['frames', 1.4], ['solar', 1.4], ['junk', 0.8]] };
+/** What grows and is used under the beams of an unfinished storey: nothing tall. */
+const UNDER: RoofFamily<Use> = { bare: 0, apart: 1.9, small: 'wild', uses: [['beds', 4], ['wild', 3], ['sit', 2], ['lines', 1.6], ['frames', 1.4], ['junk', 1]] };
 /** Low enough for a string of bulbs above. */
 const LOW: readonly Use[] = ['beds', 'lines', 'frames', 'junk', 'wild', 'sit', 'solar', 'pergola'];
 const FLOORS: readonly (readonly [MatId, number])[] = [[Mat.mossConcrete, 0x62665a], [Mat.stainedConcrete, 0x6d6c64], [Mat.bitumen, 0x54534b], [Mat.paving, 0x6a6a62], [Mat.stainedConcrete, 0x7a766a]];
@@ -51,22 +55,44 @@ function edgeFor(k: Look): Edge {
 export function rooftop(w: MeshWriter, c: RoofCtx): void {
   const k = lookFor(c);
   const edge = edgeFor(k);
-  const [floor, tint] = FLOORS[Math.floor(k.rnd(152) * FLOORS.length)]!;
-  w.stream('core').surface(floor, tint, { wear: 1 }).slab(c.foot, c.y);
-  const glass = c.reserved || c.headroom < 5.5 ? -1 : landmarkAt(c.town.grid, c.cell, GREENHOUSE);
-  const top = glass < 0 ? topOf(c, k) : 'flat';
-  const covered = top === 'flat' || top === 'stairs' ? [] : crown(w, c, k, top);
-  rim(w, c, { ...edge, mat: k.frame, color: k.frameColor, worn: edge.cap && edge.cap.lip > 0.2 ? 0.2 : 0.75 }, covered);
-  for (let e = 0; e < 4; e++) {
-    if (c.edges[e] !== 'open' || covered.includes(e)) continue;
-    if (edge.rail !== 'none') fence(w, c, k, e, edge);
-    overhang(w, c, k, e, edge.height);
+  const own = topOf(c.town, c.cell, c.building);
+  const glass = own === 'greenhouse' && !c.reserved && c.headroom > 5.5 ? landmarkAt(c.town.grid, c.cell, GREENHOUSE) : -1;
+  const top = c.reserved || own === 'greenhouse' || (c.headroom < 6.5 && (own === 'shack' || own === 'bare')) ? 'flat' : own;
+  const pitched = top !== 'flat' && canopyPitch(c.town, c.cell, c.building) > 0;
+  if (!pitched) {
+    const [floor, tint] = FLOORS[Math.floor(k.rnd(152) * FLOORS.length)]!;
+    w.stream('core').surface(floor, tint, { wear: 1 }).slab(c.foot, c.y);
+    rim(w, c, { ...edge, mat: k.frame, color: k.frameColor, worn: edge.cap && edge.cap.lip > 0.2 ? 0.2 : 0.75 });
   }
-  if (covered.length) return alongEdges(w, c, covered);
-  if (c.reserved || c.headroom < 4.5) return;
+  const deck = top === 'flat' ? null : crown(w, c, k, top);
+  for (let e = 0; e < 4; e++) {
+    if (c.edges[e] !== 'open') continue;
+    if (!pitched && edge.rail !== 'none') fence(w, c, k, e, edge);
+    overhang(w, c, k, e, pitched ? 0 : edge.height);
+  }
+  if (pitched || c.reserved || c.headroom < 4.5) return;
+  if (top === 'shack') return alongEdges(w, c);
+  if (deck) {
+    const planted = [0, 1, 2, 3].filter((e) => c.edges[e] === 'open' && c.frnd(e, 36) < 0.7 * k.grown);
+    for (const e of planted) {
+      const l = edgeOut(w, c.foot, e, c.y);
+      hedgeRow(w, 0.2, l - 0.2, 0, -0.42, c.frnd(e, 37));
+    }
+    alongEdges(w, c, planted);
+    // The lid has its own garden, which hangs over its edge.
+    for (let e = 0; e < 4; e++) {
+      if (goesOn(c, {}, e) || c.frnd(e, 38) > 0.25 + 0.6 * k.grown) continue;
+      const l = edgeOut(w, deck.foot, e, deck.y);
+      hedgeRow(w, 0.1, l - 0.1, 0, 0, c.frnd(e, 39), 0.8);
+      if (c.edges[e] === 'open') cascade(w, 0.1, l - 0.1, 0, 0.5, 0.4 + 0.9 * k.grown, c.frnd(e, 40), green(k.rnd(140)));
+    }
+    const { hx, hz } = centreFrame(w, insetBy(deck.foot, () => 0.3), deck.y, 0);
+    for (let i = 0; i < 2; i++) w.groundDecal('moss', -hx, -hz + hz * i, -hx + hx * (1 + c.rnd(30 + i)), hz * i, 0.01, { seed: c.rnd(32 + i) });
+    return furnish(w, c, k, roofPlan(c, LID, hx, hz, LEAST));
+  }
   let margin = glass < 0 ? 0.45 : edge.thick + 0.1;
   const hedged: number[] = [];
-  const core = top === 'stairs' ? openEdge(c, Math.floor(4 * c.crnd(173))) : -1;
+  const core = top === 'flat' && glass < 0 && c.crnd(170) < 0.4 ? openEdge(c, Math.floor(4 * c.crnd(173))) : -1;
   let deep = 0;
   if (core >= 0) {
     const l = Math.hypot(c.foot[core * 2]! - c.foot[((core + 1) % 4) * 2]!, c.foot[core * 2 + 1]! - c.foot[((core + 1) % 4) * 2 + 1]!);
@@ -91,9 +117,12 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
     w.groundDecal(s < 0.4 ? 'moss' : s < 0.7 ? 'puddle' : 'grime', x, z, x + d, z + d * 0.8, 0.01, { seed: s });
   }
   if (glass >= 0 && hx > 1.3 && hz > 1) return greenhouse(w, k, glass, hx, hz, (n) => c.crnd(400 + n));
-  // Nothing tall under the beams of an unfinished storey.
-  const plan = roofPlan(c, FAMILIES[k.kind], hx, hz, LEAST).filter(({ use }) => top !== 'bare' || LOW.includes(use));
+  const plan = roofPlan(c, top === 'bare' ? UNDER : FAMILIES[k.kind], hx, hz, LEAST);
   if (plan.length && c.rnd(42) < 0.65 && hx > 1.6 && plan.every(({ use }) => LOW.includes(use))) strungLights(w, hx, hz, c.rnd, k.rnd(166) < 0.6 ? TUNGSTEN : k.rnd(166) < 0.8 ? 0xff9a6a : GROW);
+  furnish(w, c, k, plan);
+}
+
+function furnish(w: MeshWriter, c: RoofCtx, k: Look, plan: readonly Stand<Use>[]): void {
   for (const { use, plot, r } of plan) {
     if (use === 'tank') tank(w, plot, r);
     else if (use === 'sit') sitting(w, plot, r);
@@ -156,7 +185,7 @@ function hedge(w: MeshWriter, c: RoofCtx, k: Look, e: number): void {
   }
 }
 
-/** What spills over the parapet, and the hoppers that drain the roof through it. */
+/** What spills over the parapet, `high` or 0 under eaves, and the hoppers that drain the roof through it. */
 function overhang(w: MeshWriter, c: RoofCtx, k: Look, e: number, high: number): void {
   const l = edgeOut(w, c.foot, e, c.y);
   const [i, j] = [e * 2, ((e + 1) % 4) * 2];
@@ -164,6 +193,7 @@ function overhang(w: MeshWriter, c: RoofCtx, k: Look, e: number, high: number): 
   const coat = coatOf(rootsOf(c, k, c.y - FLOOR_H), at, c.y);
   // Over the coping and down the other side.
   creeper(w, l, high + 0.35, { ...coat, front: () => 0.06, clear: [] }, c.frnd(e, 31), k.rnd(140));
+  if (!high) return;
   // Where it is thick it closes over the coping.
   for (let x = 0.2; x < l; x += 0.38) if (coat.cover(x, high) > 0.18) bush(w, x, high - 0.05, -0.1, c.frnd(e, 40) * 30 + x, 0.75, green(k.rnd(140)));
   // Hanging gardens: the beds on some roofs have grown far down the wall.

@@ -53,7 +53,8 @@ export interface Deck {
 export const formOf = (b: Building, forms: readonly Form[]): Form => forms[b.family(forms.length)]!;
 
 const PITCHED = { slope: [0.8, 1.35], ridge: [1, 1.5], barrel: [1, 1.4], teeth: [1, 1.4] } as const;
-const measures = (b: Building, form: Form): { low: number; rise: number } =>
+/** Height of the walls under a roof, and of the roof above them. */
+export const measures = (b: Building, form: Form): { low: number; rise: number } =>
   form === 'flat' || form === 'steps' ? { low: 0, rise: 0 } : { low: 0.12 + 0.24 * b.rnd(720), rise: mix(PITCHED[form][0], PITCHED[form][1], b.rnd(721)) };
 
 /** For `StyleBuilder.pitch`. */
