@@ -5,6 +5,15 @@ import type { N } from '../nodes';
 import { tile } from './noise';
 import { SKY } from './skyState';
 
+/** Along level `dir` towards the sun, -1..1. */
+const heading = (dir: N): N => dir.xz.div(dir.xz.length().max(0.02)).dot(SKY.sunPos.xz.div(SKY.sunPos.xz.length().max(0.02)));
+
+/** 1 while a low sun paints the sky. */
+const dusk = (): N => smoothstep(0.02, 0.4, SKY.glow.r).mul(smoothstep(0.56, 0.28, SKY.sunPos.y));
+
+/** What a low sun makes of clean air: gold on its own side, blue on the other. Factor for haze and clouds along a direction. */
+export const sided = (dir: N): N => mix(vec3(1), mix(vec3(0.5, 0.8, 1.3), vec3(1.75, 1.02, 0.5), smoothstep(-0.95, 0.05, heading(dir))), dusk().mul(SKY.haze.oneMinus()));
+
 /**
  * Clear-sky colour along a unit direction: thin blue air above, a band of haze at the horizon, sun glow through both.
  * Towards a low sun the band runs gold, rose, violet; on the far side the earth's shadow stands under a faint rose belt.
@@ -13,24 +22,22 @@ import { SKY } from './skyState';
 export const skyRadiance = (dir: N): N => {
   const y: N = dir.y.max(0);
   const sun: N = SKY.sunPos;
-  const heading: N = dir.xz.div(dir.xz.length().max(0.02)).dot(sun.xz.div(sun.xz.length().max(0.02)));
-  const towards: N = smoothstep(-0.55, 0.95, heading);
-  /** 1 while a low sun paints the sky. */
-  const dusk: N = smoothstep(0.02, 0.4, SKY.glow.r).mul(smoothstep(0.42, 0.06, sun.y));
+  const towards: N = smoothstep(-0.55, 0.95, heading(dir));
+  const late: N = dusk().toVar();
   const clear: N = SKY.haze.oneMinus();
 
   const low: N = mix(SKY.shade, G.skyHorizon, towards);
-  const depth: N = exp(y.mul(mix(float(-2.3), dusk.mul(-2.6).add(-4.6), clear))).mul(dusk.mul(towards.oneMinus()).mul(-0.45).add(1));
+  const depth: N = exp(y.mul(mix(float(-2.3), late.mul(-2.6).add(-4.6), clear))).mul(late.mul(towards.oneMinus()).mul(-0.45).add(1));
   const air: N = mix(G.skyZenith, low, depth);
-  const belt: N = exp(y.sub(0.13).div(0.075).pow(2).negate()).mul(dusk).mul(towards.oneMinus()).mul(clear).mul(0.3);
+  const belt: N = exp(y.sub(0.13).div(0.075).pow(2).negate()).mul(late).mul(towards.oneMinus()).mul(clear).mul(0.3);
 
   const rim: N = mix(SKY.shade.mul(0.92), G.fogColor, towards.mul(0.7).add(0.3));
   const haze: N = smoothstep(0, SKY.haze.mul(0.16).add(0.05), y);
   const facing: N = dir.dot(sun).max(0);
   // A gold rim hugging the horizon, then Rayleigh-like and Mie-like lobes flattened against it.
-  const gold: N = exp(y.mul(-13)).mul(towards.mul(towards)).mul(dusk).mul(0.55);
+  const gold: N = exp(y.mul(-13)).mul(towards.mul(towards)).mul(late).mul(0.55);
   const lobe: N = facing.pow(6).mul(0.26).add(facing.pow(28).mul(0.5)).add(facing.pow(220).mul(0.8)).add(facing.pow(3).mul(SKY.dust).mul(0.5)).mul(exp(y.mul(-3.1)));
-  return mix(rim, air, haze).add(G.skyHorizon.mul(belt)).add(SKY.glow.mul(lobe.add(gold))).add(G.flash.mul(0.05));
+  return mix(rim, air, haze).mul(sided(dir)).add(G.skyHorizon.mul(vec3(1.35, 0.85, 0.9)).mul(belt)).add(SKY.glow.mul(lobe.add(gold))).add(G.flash.mul(0.05));
 };
 
 /** Light of the megacity across the bay, scattered by the haze above its roofs. Sodium orange with districts of teal. */

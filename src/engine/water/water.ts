@@ -292,7 +292,7 @@ export class Water {
       // The far sea dissolves into the sky so its edge never shows.
       const level: N = vec3(V.x.negate(), 0, V.z.negate()).normalize().toVar();
       // Haze low over the bay holds the glow of the city behind it.
-      const low: N = exp(away.sub(60).max(0).mul(G.fogDensity).mul(-0.8)).oneMinus().mul(exp(V.y.mul(-11))).toVar();
+      const low: N = exp(away.sub(60).max(0).mul(G.fogDensity).mul(-0.8)).oneMinus().mul(exp(V.y.mul(-11))).mul(0.5).toVar();
       If(low.greaterThan(DARK), () => {
         color.addAssign(cityGlow(noise, level).mul(low).mul(city.a.mul(-0.7).add(1)));
       });
