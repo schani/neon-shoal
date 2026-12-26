@@ -36,8 +36,8 @@ const FADED = [0x6d7073, 0x7a7468, 0x7a5a42, 0x4f6684, 0x84483f, 0x66733f, 0x8a8
 const LEGS = [0x35393e, 0x3a3d44, 0x4a4f58, 0x565c68, 0x5a554c, 0x63666c, 0x45566c, 0x5f7088, 0x77705f];
 /** Clear raincoats with a tint: yellow, red, blue, green, smoke, frosted. */
 const PLASTIC = [0xb8964a, 0x94574c, 0x5c7891, 0x5f7f72, 0x2a2e34, 0xa9adab];
-/** Raincoats of nylon: navy, olive, black, grey, teal, sand, red, slate, yellow. */
-const SHELL = [0x2a3854, 0x4c5236, 0x2c2e33, 0x6a7077, 0x34474a, 0x877a62, 0x74413b, 0x3f4247, 0xa3874a];
+/** Raincoats of nylon: navy, olive, black, grey, teal, sand, red, slate, yellow, chalk, sky. */
+const SHELL = [0x2a3854, 0x4c5236, 0x2c2e33, 0x8f959b, 0x4a6265, 0xa3937a, 0x7a4a42, 0x545962, 0xa3874a, 0xb3b1a8, 0x7d8ea0];
 /** Of builders. */
 const WORK = [0x34435a, 0x9c5a3c, 0x5d6358, 0xa38c45, 0x3a3d42, 0x8d9296];
 /** One in twelve stands out. */
@@ -62,7 +62,7 @@ const COATS = [0x37393f, 0x2b3856, 0x8a6f4e, 0x4a4d38, 0x4b4e54, 0x5a2f2e, 0x8a8
 /** Clothes of a trade: nobody else wears them, nothing goes over them, and there are few in the street. */
 const TRADES = ['chef', 'builder', 'guard'];
 /** How common each kind of person is among those who walk; the others count 1. */
-const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.03, guard: 0.03, docker: 0.35, veiled: 0.35, suit: 0.8, hooded: 0.4, coat: 1.4, summer: 0.8 };
+const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.02, guard: 0.02, docker: 0.35, veiled: 0.35, suit: 0.8, hooded: 0.4, coat: 1.4, summer: 0.8 };
 /** In rain nobody goes out in a T-shirt who has a coat. */
 const WET = { summer: 0.17, teen: 0.45, coat: 1.7 };
 
@@ -245,7 +245,7 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
   const loud = coated && garish(c.coat.rgb) ? 70 + top : 0;
   const bag = BAGS.findIndex((p) => on.includes(p));
   return {
-    mark: rare || (TRADES.includes(avatar.role) ? 10 + look.avatar : avatar.role === 'hooded' && !coated ? 9 : loud),
+    mark: rare || (TRADES.includes(avatar.role) ? 10 : avatar.role === 'hooded' && !coated ? 9 : loud),
     body: 1 + look.avatar,
     // A mat rolled up under a pack is remembered whatever its colour.
     bag: bag < 0 ? 0 : 1 + bag * 16 + (BAGS[bag] === 'rucksack' ? 0 : shade({ rgb: c.gear.rgb })),

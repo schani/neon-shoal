@@ -2,6 +2,7 @@ import { type EventDispatcher, MathUtils, Vector3 } from 'three/webgpu';
 import { type Engine, type EngineStats, G, GRADES, type LensRamp, type Quality, type Weather } from '../engine';
 import {
   computeFields,
+  DECK_Y,
   type Edit,
   type FieldKind,
   type Fields,
@@ -211,6 +212,7 @@ export class CityScene {
       street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'),
       outlooks: this.architecture.outlooks,
       places: this.formationView.anchors(),
+      solids: [...this.architecture.anchors('block', 'solid').filter((a) => a.y < DECK_Y + 1), ...this.formationView.solids()],
       flat: (cell, level) => this.architecture.flat(cell, level),
     });
   }
