@@ -458,9 +458,9 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       const level: N = past.y.greaterThan(past.x).toVar();
       const beyond: N = past.x.max(past.y).toVar();
       const wide: N = pixel.max(0.003).toVar();
-      const lip: N = beyond.div(wide).pow2().negate().exp().mul(0.0042).div(wide).mul(on);
+      const lip: N = beyond.div(wide).pow2().negate().exp().mul(0.0034).div(wide).mul(on);
       n.assign(n.add(level.select(down.mul(off.y.sign()), across.mul(off.x.sign())).mul(lip)).normalize());
-      const below: N = level.select(off.y.lessThan(0).select(float(0.36), float(0.1)), float(0.24));
+      const below: N = level.select(off.y.lessThan(0).select(float(0.26), float(0.1)), float(0.2));
       shaded.assign(shaded.max(smoothstep(pixel.add(0.007), 0, beyond).mul(step(0, beyond)).mul(below).mul(on).mul(smoothstep(0.03, 0.01, pixel))));
       return step(beyond, 0).mul(on).toVar();
     };
