@@ -145,6 +145,14 @@ describe('crowd', () => {
       const before = near();
       run(8, 400, { ...me, y: DECK_Y + 1.7 }, me, 0.2);
       stay += near() / Math.max(1, before);
+      // They stay where they are when the town changes elsewhere.
+      const [who, stood] = [throng.star, near()];
+      const next = new Pavement(world, []);
+      for (const _ of next.furnish(world));
+      throng.rebuild(world, next, 400, false);
+      run(0.5, 400, { ...me, y: DECK_Y + 1.7 }, me, 0.2);
+      expect(throng.star).toBe(who);
+      expect(near()).toBeGreaterThanOrEqual(stood - 1);
     }
     throng.day = true;
     expect(scenes).toBeGreaterThan(6);

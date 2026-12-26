@@ -110,6 +110,8 @@ const CUES = 0.7;
 const LINGER = 1.5;
 /** Metres about each of them where no cart may pass. */
 const KEPT = 1.15;
+/** Where nobody has a place yet. */
+const NOWHERE = { x: Infinity, z: Infinity, yaw: 0, pose: Pose.host, cell: -1, next: -1, mates: [] };
 /** How far whoever is looked at in it turns their head to the other. */
 const OPENED = 0.35;
 /** Fastest turn, radians per second. */
@@ -301,7 +303,7 @@ export class Throng {
   /** Places of the small scene before the player: of who is looked at, and of whom they are with. */
   private marks: readonly [number, number] = [-1, -1];
   /** Places of those who frame it. */
-  private close: readonly number[] = [];
+  private close: readonly number[] = [-1, -1, -1];
   /** After dark and in the rain the picture belongs to umbrellas, hoods and backs: it is full up close, and only the faces of a scene are kept in sight. */
   private dark = false;
   /** Who is looked at, whether the scene plays, whether and since when it is out of the picture, and when the next may begin. */
@@ -356,10 +358,17 @@ export class Throng {
     this.left = Infinity;
     this.street = street;
     this.feltX.fill(Infinity);
-    const mark = (): number => street.posts.push({ x: 0, z: 0, yaw: 0, pose: Pose.host, cell: -1, next: -1, mates: [] }) - 1;
-    this.marks = [mark(), mark()];
-    this.close = [mark(), mark(), mark()];
-    this.plays = false;
+    // A scene goes on where there is still room for it.
+    const mark = (p: number): number => {
+      const at = !fresh && this.taken[p] ? old?.posts[p] : undefined;
+      const cell = at ? street.at(world.town, at.x, at.z) : -1;
+      return street.posts.push(at && cell >= 0 && street.free(cell, at.x, at.z, 0) ? { ...at, cell, mates: [] } : { ...NOWHERE }) - 1;
+    };
+    const [host, guest] = this.marks;
+    this.marks = [mark(host), mark(guest)];
+    this.close = this.close.map(mark);
+    if (this.marks.every((p) => street.posts[p]!.cell >= 0)) for (const p of this.marks) street.posts[p]!.mates = this.marks;
+    this.plays &&= street.posts[this.marks[0]]!.cell >= 0;
     this.taken = new Uint8Array(street.posts.length);
     this.here = new Uint16Array(street.count);
     this.rests = new Uint16Array(street.count);
@@ -382,7 +391,7 @@ export class Throng {
       this.here[s]++;
       if (!stood) this.choose(i, -1);
       else {
-        const p = street.postsAt[s].find((q) => !this.taken[q] && dist(street.posts[q].x - w.x[i], street.posts[q].z - w.z[i]) < 0.35);
+        const p = [...this.marks, ...this.close, ...street.postsAt[s]].find((q) => !this.taken[q] && dist(street.posts[q].x - w.x[i], street.posts[q].z - w.z[i]) < 0.35);
         if (p === undefined) this.stroll(i);
         else this.take(i, p);
       }
