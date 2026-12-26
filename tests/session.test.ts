@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameEvent } from '../src/game';
-import { computeFields, createGrid, encodeTown, type Formation, findFormations, LEVELS, packRoom, Town } from '../src/model';
+import { computeFields, createGrid, encodeTown, type Formation, findFormations, LEVELS, levelTop, packRoom, Town, WORLD_RADIUS } from '../src/model';
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -83,7 +83,7 @@ const stubScene = (town: Town, settleAfter: number) => {
     get settled() {
       return left <= 0;
     },
-    life: { setActors: (cast: { id: string; cell: number; level: number }[]) => void scene.casts.push(cast), setTier: nothing, expect: nothing, berthed: () => false, holdSeat: nothing, nearestActor: () => null },
+    life: { atHome: [] as { id: string }[], setActors: (cast: { id: string; cell: number; level: number }[]) => void scene.casts.push(cast), setTier: nothing, expect: nothing, berthed: () => false, holdSeat: nothing, nearestActor: () => null },
     sound: { cue: nothing, setTier: nothing },
     update: () => void left--,
     stage: (cell: number) => [cell],
@@ -92,7 +92,10 @@ const stubScene = (town: Town, settleAfter: number) => {
     stalls: () => [],
     nearest: () => null,
     capture: async (): Promise<Blob | null> => null,
-    ...Object.fromEntries(['setVolumes', 'setQuality', 'setHour', 'setWeather', 'setRestless', 'ping', 'shake', 'nudge', 'hitStop', 'trace', 'suggest', 'setGhost', 'denyGhost', 'setPhotoLens', 'startAudio', 'go', 'setLens', 'weigh'].map((k) => [k, nothing])),
+    /** Windows and door of a room. */
+    home: (_cell: number, _level: number): { windows: { x: number; y: number; z: number; dx: number; dz: number }[]; door: null } | null => null,
+    seen: null as { x: number; y: number; z: number } | null,
+    ...Object.fromEntries(['look', 'nearRim', 'setVolumes', 'setQuality', 'setHour', 'setWeather', 'ping', 'shake', 'nudge', 'hitStop', 'trace', 'suggest', 'setGhost', 'denyGhost', 'setPhotoLens', 'startAudio', 'go', 'setLens', 'weigh'].map((k) => [k, nothing])),
   };
   town.onChange((edits) => {
     scene.formations = findFormations(town);
@@ -582,6 +585,60 @@ it('draws nothing over the town while the interface is hidden or a room is new',
   game.toggleUi();
   mouse('pointermove', 30);
   expect(drawn(0.2)).toBe(false);
+});
+
+it('builds where the ghost stands, and says before the click why nothing can be built', () => {
+  const { town, scene, canvas, run, game } = playing();
+  let ghost: { cell: number; level: number } | null = null;
+  Object.assign(scene, { setGhost: (g: typeof ghost) => (ghost = g) });
+  tower(town, middle, 2);
+  run(3);
+  const { centers } = grid;
+  const at = (type: string, x: number) => fire(type, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: x, clientY: 300, target: canvas, preventDefault: () => {} });
+  let x = 400;
+  const point = (ox: number, oz: number) => {
+    scene.ray = () => ({ ox, oy: 200, oz, dx: 0, dy: -1, dz: 0 });
+    at('pointermove', (x += 40));
+    run(0.1);
+  };
+  for (const cell of [middle, beside, grid.neighbors[beside * 4 + 1]!]) {
+    point(centers[cell * 2]!, centers[cell * 2 + 1]!);
+    const { cell: c, level } = ghost!;
+    expect(c).toBe(cell);
+    expect(town.has(c, level)).toBe(false);
+    at('pointerdown', x);
+    at('pointerup', x);
+    expect(town.has(c, level)).toBe(true);
+  }
+  // At rest the frame stays, as a reminder.
+  run(6);
+  expect(ghost).toMatchObject({ faint: true });
+  point(WORLD_RADIUS + 5, 0);
+  expect(ghost).toBeNull();
+  expect(game.view.hint).toMatchObject({ refused: true, text: 'The sea ends here' });
+  expect(canvas.style.cursor).toBe('not-allowed');
+  tower(town, middle, LEVELS - 1);
+  run(3);
+  point(centers[middle * 2]!, centers[middle * 2 + 1]!);
+  expect(game.view.hint).toMatchObject({ refused: true, text: 'That is as high as it goes' });
+});
+
+it('builds on the roof under a tank that hides the sea behind it', () => {
+  const { town, scene, canvas, run } = playing();
+  tower(town, middle, 2);
+  run(3);
+  const ox = grid.centers[middle * 2]! - 100;
+  const oz = grid.centers[middle * 2 + 1]!;
+  const y = levelTop(2) + 3;
+  const [dx, dy] = [100 / Math.hypot(100, 60), -60 / Math.hypot(100, 60)];
+  scene.ray = () => ({ ox, oy: y + 60, oz, dx, dy, dz: 0 });
+  scene.seen = { x: ox + 100, y, z: oz };
+  const at = (type: string, x: number) => fire(type, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: x, clientY: 300, target: canvas, preventDefault: () => {} });
+  at('pointermove', 500);
+  run(0.1);
+  at('pointerdown', 500);
+  at('pointerup', 500);
+  expect(town.has(middle, 3)).toBe(true);
 });
 
 it('drops a photo that is ready after its mode has ended', async () => {

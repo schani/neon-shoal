@@ -141,6 +141,11 @@ export class Life {
     this.people.setActors(actors);
   }
 
+  /** Residents who have been home since they moved in. A new list whenever that changes. */
+  get atHome(): readonly Actor[] {
+    return this.people.atHome;
+  }
+
   /** Resident within reach of a walking player. */
   nearestActor(x: number, y: number, z: number, reach: number): Actor | null {
     return this.people.nearestActor(x, y, z, reach);

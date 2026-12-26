@@ -22,6 +22,8 @@ interface Moment {
   /** The same news for screen readers. */
   spoken: string;
   build(): HTMLElement;
+  /** What a click leads to. */
+  act?(): void;
 }
 
 interface Lane {
@@ -60,7 +62,10 @@ function lane(ui: Ui, spec: string, room: number): Lane {
       const el = m.build();
       el.classList.add('dock');
       const shown = { el, timer: window.setTimeout(() => end(shown), m.hold) };
-      el.addEventListener('click', () => end(shown));
+      el.addEventListener('click', () => {
+        m.act?.();
+        end(shown);
+      });
       dock.append(el);
       live.push(shown);
     }
@@ -127,8 +132,12 @@ function moment(ui: Ui, e: GameEvent): Moment | null {
         side: true,
         hold: 2600 + (home ? thanks : complaint).length * 28,
         key: `${e.type}${id}`,
-        spoken: `${name} ${home ? 'moved in' : 'is restless'}. ${home ? thanks : complaint}`,
-        build: () => h('div.word.plate', { style: `--c:${hex(color)}` }, portrait(id), h('p', {}, h('strong', {}, `${name} ${home ? 'moved in' : 'is restless'}`), h('span', {}, home ? thanks : complaint))),
+        spoken: `${name} ${home ? 'is moving in' : 'is restless'}. ${home ? thanks : complaint}`,
+        build: () => h('div.word.plate', { style: `--c:${hex(color)}` }, portrait(id), h('p', {}, h('strong', {}, `${name} ${home ? 'is moving in' : 'is restless'}`), h('span', {}, home ? thanks : complaint), h('span.go', {}, 'Show me'))),
+        act: () => {
+          ui.game.uiSound('select');
+          ui.game.showResident(id);
+        },
       };
     }
     case 'notice':

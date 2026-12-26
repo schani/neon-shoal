@@ -1,4 +1,5 @@
 import {
+  computeFields,
   decodeTown,
   type DemoName,
   demoTown,
@@ -16,25 +17,28 @@ import {
   levelTop,
   packRoom,
   pick,
+  type Ray,
   roomHue,
   roomStyle,
   roomSwatch,
   STYLE_COUNT,
   STYLES,
   type StyleId,
-  type Town,
+  touch,
+  Town,
   WORLD_RADIUS,
 } from '../model';
 import type { CityScene, GhostState } from '../scene';
-import { type CodexEntry, type GameApi, type GameEvent, type GameView, type Hint, LENSES, type PhotoState, type Probe, SCOPE, type Settings, type Tool, type WeatherId } from './api';
+import { type CodexEntry, type GameApi, type GameEvent, type GameView, type Hint, LENSES, type Nameplate, type PhotoState, type Probe, SCOPE, type Settings, type Tool, type WeatherId } from './api';
 import { Builder, type Point, type Refusal, type Target } from './builder';
 import { hourName, HOURS_PER_SECOND, WeatherDrift } from './clock';
 import { Coach, type Lesson } from './coach';
 import { CODEX } from './codex';
+import { type CreditChapter, readCredits } from './credits';
 import { Evening, FIRST_WEATHER } from './evening';
-import { Foresight, type Trial } from './foresight';
+import { foresee, Foresight, type Trial } from './foresight';
 import { Focus } from './focus';
-import { framing, glimpse, heading, portrait } from './framing';
+import { facing, framing, glimpse, heading, portrait } from './framing';
 import { Gestures } from './input/gestures';
 import { Keys } from './input/keys';
 import { Pad } from './input/pad';
@@ -43,7 +47,7 @@ import { lane } from './lane';
 import { type CitySave, citySave, Store } from './store';
 import { Stroll } from './stroll';
 import { vantage } from './vantage';
-import { WishBook } from './wishes';
+import { floorName, WishBook } from './wishes';
 
 const TRAVEL = 1.5;
 const AUTOSAVE_AFTER = 2;
@@ -51,6 +55,12 @@ const TOOLS: readonly Tool[] = ['build', 'erase', 'paint'];
 const HOME_YAW = 0.7;
 /** Metres from which a home in a narrow lane is shown, and radians down at which a view still shows its front. */
 const LANE = 17;
+/** Metres from which somebody's window is shown. */
+const ACROSS = 20;
+/** Seconds that a name hangs by a window, that a place for a room is marked, and from one mark to the next. */
+const NAMED = 8;
+const MARKED = 25;
+const MARK = 1.6;
 const LEVEL_ENOUGH = 0.5;
 /** Radians per second: behind the title, and while the sea waits for the first platform. */
 const DRIFT = { title: 0.01, opening: 0.012 };
@@ -74,6 +84,10 @@ const PACES = 3;
 const WAYS: readonly (Lesson | null)[] = ['street', 'alley'];
 /** Pixels around the first platform and house that count as pointing at them. */
 const MAGNET = 90;
+/** Radians by which the pointer may have moved on from what was seen under it. */
+const ASTRAY = 0.016;
+/** Seconds after the last move or edit in which what one sees may still change. */
+const FRESH = 1.5;
 /** Frames the screen stays black over a new city, so that its people are in place. */
 const SETTLE = 6;
 const NO_ROOM = 'No room left to save in this browser';
@@ -85,10 +99,7 @@ const REHEARSALS = 4;
 /** Vertical degrees of a lens on a frame 24 mm tall. */
 const angle = (mm: number): number => (Math.atan(12 / mm) * 360) / Math.PI;
 
-const floorName = (level: number): string => {
-  const tail = level % 10 === 1 && level !== 11 ? 'st' : level % 10 === 2 && level !== 12 ? 'nd' : level % 10 === 3 && level !== 13 ? 'rd' : 'th';
-  return level === 0 ? 'platform' : `${level}${tail} floor`;
-};
+const REFUSALS: Record<Exclude<Refusal, 'none'>, string> = { limit: 'That is as high as it goes', rim: 'The sea ends here' };
 
 /** Session state and input. The only layer that edits the town. */
 export class Game implements GameApi {
@@ -121,6 +132,12 @@ export class Game implements GameApi {
   private course: readonly number[] | null = null;
   /** The same once the camera has come to rest with them in sight. */
   private lane: readonly number[] | null = null;
+  /** Where somebody would like a room, for so many seconds more. */
+  private wanted: { cell: number; level: number; color: number; text: string; left: number } | null = null;
+  /** Whose name hangs where, for so many seconds more. */
+  private named: { id: string; x: number; y: number; z: number; left: number } | null = null;
+  /** Residents on their first way home. */
+  private readonly arriving = new Set<string>();
   /** This stroke has laid enough platforms for a street. */
   private paved = false;
   /** Seconds since the last input of any kind. */
@@ -157,7 +174,7 @@ export class Game implements GameApi {
     private readonly store: Store,
   ) {
     this.found = store.found();
-    this.book = new WishBook(town);
+    this.book = new WishBook(town, undefined, (t, cell, level) => this.unfit(t, cell, level));
     this.book.load(null);
     this.builder = new Builder(town, (cell) => scene.stage(cell));
     this.foresight = new Foresight(town);
@@ -191,6 +208,7 @@ export class Game implements GameApi {
       uiHidden: false,
       device: 'mouse',
       hint: null,
+      nameplate: null,
       pointerLocked: false,
       stick: null,
       lesson: null,
@@ -394,11 +412,13 @@ export class Game implements GameApi {
     this.scene.update(dt);
 
     const { mode } = this.view;
-    if (mode === 'build') {
+    if (mode !== 'build') this.scene.nearRim(null);
+    else {
       this.aim(dt);
       if (this.teachable && !this.blackout?.then && this.coach.update(dt)) this.store.keepLessons(this.coach.known);
     }
-    if (mode !== 'title' && this.view.settings.wishes) this.tellStory(dt);
+    if (mode !== 'title' && this.view.settings.wishes && this.scene.settled) this.tellStory(dt);
+    this.point(dt);
     if (mode === 'walk') this.stroll.update(dt);
     this.announce(dt);
     if (this.scene.full !== this.outgrown) {
@@ -415,6 +435,7 @@ export class Game implements GameApi {
       speech: walking ? this.stroll.speech : null,
       stick: this.pointer.stick,
       hint: mode === 'build' ? this.describeHint() : null,
+      nameplate: this.readName(),
       probe: mode === 'build' ? this.readProbe() : null,
       lesson: mode === 'build' && this.teachable && !this.focus.admiring ? this.coach.current : null,
     });
@@ -506,12 +527,18 @@ export class Game implements GameApi {
     };
   }
 
-  private rayAt(x: number, y: number): ReturnType<CityScene['ray']> {
-    return this.scene.ray((x / this.canvas.clientWidth) * 2 - 1, 1 - (y / this.canvas.clientHeight) * 2);
+  /** Along what one sees at a point of the window, as far as the last pictures tell. */
+  private rayAt(x: number, y: number): Ray {
+    const ray = this.scene.ray((x / this.canvas.clientWidth) * 2 - 1, 1 - (y / this.canvas.clientHeight) * 2);
+    const { seen } = this.scene;
+    if (!seen) return ray;
+    const [dx, dy, dz] = [seen.x - ray.ox, seen.y - ray.oy, seen.z - ray.oz];
+    const t = dx * ray.dx + dy * ray.dy + dz * ray.dz;
+    return Math.hypot(dx - ray.dx * t, dy - ray.dy * t, dz - ray.dz * t) < ASTRAY * t ? { ...ray, seen: t } : ray;
   }
 
   /** Where the pointer means to build. The first room is hard to miss. */
-  private aimAt(x: number, y: number): ReturnType<CityScene['ray']> {
+  private aimAt(x: number, y: number): Ray {
     const first = WAYS.includes(this.view.lesson) ? null : this.invitation();
     if (first) {
       const { centers } = this.town.grid;
@@ -522,7 +549,7 @@ export class Game implements GameApi {
     return this.rayAt(x, y);
   }
 
-  private press(ray: ReturnType<CityScene['ray']>): void {
+  private press(ray: Ray): void {
     this.prime();
     this.paved = false;
     const no = this.builder.press(ray);
@@ -536,7 +563,7 @@ export class Game implements GameApi {
     this.scene.denyGhost();
     this.scene.sound.cue('deny');
     this.pad.rumble(0.1, 0.3, 90);
-    this.emit({ type: 'notice', text: no === 'limit' ? 'That is as high as it goes' : 'The sea ends here' });
+    this.emit({ type: 'notice', text: REFUSALS[no] });
   }
 
   /** Where the last stroke ended, until the camera has come up for the next one. */
@@ -691,10 +718,10 @@ export class Game implements GameApi {
   private aim(dt: number): void {
     const { cursor, builder, scene, focus } = this;
     const steering = this.gestures.steering;
-    this.pointer.cursor(steering ? 'grabbing' : 'crosshair');
     focus.update(dt, cursor, this.turning);
     this.turning = false;
     if (!cursor || steering || scene.travelling || this.blackout?.then) {
+      this.pointer.cursor(steering ? 'grabbing' : 'crosshair');
       this.target = 'none';
       this.foresee(dt, null);
       scene.setGhost(cursor || steering || this.blackout?.then || focus.admiring ? null : this.invitation());
@@ -703,6 +730,7 @@ export class Game implements GameApi {
     this.recompose(dt);
     this.prime();
     const ray = this.aimAt(cursor.x, cursor.y);
+    if (focus.rest < FRESH || ray.seen === undefined) scene.look(cursor.x / this.canvas.clientWidth, cursor.y / this.canvas.clientHeight);
     if (builder.stroking && focus.moving) {
       const before = this.town.roomCount();
       builder.drag(ray);
@@ -710,9 +738,12 @@ export class Game implements GameApi {
     }
     this.target = builder.aim(ray);
     const t = this.target;
+    scene.nearRim(this.view.tool === 'build' && !this.view.uiHidden ? builder.touched : null);
+    this.pointer.cursor(t === 'rim' || t === 'limit' ? 'not-allowed' : 'crosshair');
     const seeking = focus.seeking && !this.view.uiHidden;
     if (typeof t === 'string' || !seeking) {
-      scene.setGhost(seeking || focus.admiring ? null : this.invitation());
+      const call = seeking || focus.admiring ? null : this.invitation();
+      scene.setGhost(call ?? (typeof t === 'string' || focus.admiring || this.view.uiHidden ? null : { ...t, color: roomSwatch(builder.room).neon, faint: true }));
       this.foresee(dt, null);
       return;
     }
@@ -767,6 +798,7 @@ export class Game implements GameApi {
     const { town, builder } = this;
     const { lesson } = this.view;
     if (this.view.uiHidden) return null;
+    if (this.wanted) return { cell: this.wanted.cell, level: this.wanted.level, mode: 'add', color: this.wanted.color, calling: true };
     const way = WAYS.includes(lesson);
     if (way && !this.course) {
       this.course = lane(town, STREET, (cell) => this.sight(cell));
@@ -813,17 +845,18 @@ export class Game implements GameApi {
   }
 
   private describeHint(): GameView['hint'] {
-    const { hinted: f, target: t, people } = this;
-    if ((!f && !people.length) || typeof t === 'string' || !this.focus.seeking) return null;
+    const { hinted: f, target: t, people, cursor } = this;
+    const old = this.view.hint;
+    if (!this.focus.seeking) return this.wanted && this.describeWanted(this.wanted, old);
+    if ((t === 'rim' || t === 'limit') && cursor) return old?.refused && old.x === cursor.x && old.y === cursor.y ? old : { ...cursor, kind: null, text: REFUSALS[t], refused: true, people: [] };
+    if ((!f && !people.length) || typeof t === 'string') return null;
     const { centers } = this.town.grid;
     const p = this.scene.project(centers[t.cell * 2]!, levelTop(t.level) + 1, centers[t.cell * 2 + 1]!);
     if (!p) return null;
-    const x = Math.round(((p.x + 1) / 2) * this.canvas.clientWidth);
-    const y = Math.round(((1 - p.y) / 2) * this.canvas.clientHeight);
-    const old = this.view.hint;
+    const { x, y } = this.pixel(p);
     const kind = f?.kind ?? null;
     const text = !kind ? '' : this.found.has(kind) ? CODEX[kind].name : '?';
-    return old && old.x === x && old.y === y && old.kind === kind && old.text === text && old.people === people ? old : { x, y, kind, text, people };
+    return old && old.x === x && old.y === y && old.kind === kind && old.text === text && old.people === people ? old : { x, y, kind, text, refused: false, people };
   }
 
   /** The room the pointer rests on; at once while a lens is up. */
@@ -834,8 +867,7 @@ export class Game implements GameApi {
       if (focus.rest < REST || focus.admiring) return null;
       if (this.view.probe) return this.view.probe;
     }
-    const r = this.rayAt(cursor.x, cursor.y);
-    const hit = pick(this.town, r.ox, r.oy, r.oz, r.dx, r.dy, r.dz);
+    const hit = touch(this.town, this.rayAt(cursor.x, cursor.y));
     if (!hit || hit.level < (this.view.lens ? 0 : 1)) return null;
     const part = hit.cell * LEVELS + hit.level;
     const fields = Object.fromEntries(FIELD_KINDS.map((k) => [k, this.scene.fields[k][part]!])) as Record<FieldKind, number>;
@@ -854,6 +886,7 @@ export class Game implements GameApi {
     this.people = [];
     this.focus.built();
     this.course = this.lane = null;
+    if (edits.some((e) => e.cell === this.wanted?.cell)) this.wanted = null;
     this.book.observe(formations, () => this.scene.fields, edits);
     if (!this.quiet) {
       if (!this.retracing) {
@@ -924,6 +957,7 @@ export class Game implements GameApi {
       const resident = book.residents.find((r) => r.id === e.id)!;
       const at = book.spot(e.id);
       if (e.type === 'moveIn') {
+        this.arriving.add(e.id);
         scene.sound.cue('moveIn');
         if (at && !this.view.uiHidden) scene.ping(at.cell, at.level, resident.color);
         this.emit({ type: 'moveIn', resident });
@@ -940,8 +974,61 @@ export class Game implements GameApi {
     this.set({ residents: book.residents, wishes: book.wishes, tier: book.tier });
   }
 
+  /** Why nobody could live in a room. Of a town that is only tried out one does not know how its rooms look. */
+  private unfit(town: Town, cell: number, level: number): string | null {
+    if ([0, 1, 2, 3].every((k) => town.has(town.neighbor(cell, k), level))) return 'walled in on all sides';
+    const home = town === this.town ? this.scene.home(cell, level) : null;
+    return home && !home.windows.length && !home.door ? 'no window and no door' : null;
+  }
+
+  /** Mark the place somebody would like, and hang up the names of those who have come home. */
+  private point(dt: number): void {
+    const { wanted, named, arriving, scene } = this;
+    if (wanted) {
+      const { cell, level, color, left } = wanted;
+      wanted.left -= dt;
+      if (Math.floor(left / MARK) !== Math.floor(wanted.left / MARK) && !this.view.uiHidden) scene.ping(cell, level, color);
+      if (wanted.left <= 0 || this.view.mode !== 'build') this.wanted = null;
+    }
+    if (named && (named.left -= dt) <= 0) this.named = null;
+    if (!arriving.size) return;
+    for (const { id } of scene.life.atHome) if (arriving.delete(id)) this.name(id);
+  }
+
+  /** Hang up a name by a window of somebody's home: a given one, or one on the side of the camera. */
+  private name(id: string, window?: { x: number; y: number; z: number }): void {
+    const at = this.book.spot(id);
+    const home = at && this.scene.home(at.cell, at.level);
+    if (!home) return;
+    const { yaw } = this.scene.orbit;
+    const by = window ?? home.windows.toSorted((a, b) => (b.dx - a.dx) * Math.sin(yaw) + (b.dz - a.dz) * Math.cos(yaw))[0] ?? home.door;
+    if (by) this.named = { id, x: by.x, y: by.y, z: by.z, left: NAMED };
+  }
+
+  private readName(): Nameplate | null {
+    const { named } = this;
+    const old = this.view.nameplate;
+    const p = named && this.scene.project(named.x, named.y, named.z);
+    const at = named && this.book.spot(named.id);
+    if (!p || !at || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return null;
+    const { name, color } = this.book.character(named.id)!;
+    const { x, y } = this.pixel(p);
+    return old?.name === name && old.x === x && old.y === y ? old : { x, y, name, floor: floorName(at.level), color };
+  }
+
+  private pixel(p: { x: number; y: number }): { x: number; y: number } {
+    return { x: Math.round(((p.x + 1) / 2) * this.canvas.clientWidth), y: Math.round(((1 - p.y) / 2) * this.canvas.clientHeight) };
+  }
+
+  private describeWanted({ cell, level, text }: NonNullable<Game['wanted']>, old: GameView['hint']): GameView['hint'] {
+    const { centers } = this.town.grid;
+    const p = this.scene.project(centers[cell * 2]!, levelTop(level) + 1, centers[cell * 2 + 1]!);
+    if (!p) return null;
+    const { x, y } = this.pixel(p);
+    return old?.x === x && old.y === y && old.text === text ? old : { x, y, kind: null, text, refused: false, people: [] };
+  }
+
   private placeActors(): void {
-    this.scene.setRestless(this.book.settled().flatMap((s) => (s.happy ? [] : [s.home])));
     this.scene.life.setActors(
       this.book.settled().map(({ who, home, happy }) => ({ id: who.id, name: who.name, color: who.color, body: who.body, happy, cell: Math.floor(home / LEVELS), level: home % LEVELS })),
     );
@@ -1143,13 +1230,36 @@ export class Game implements GameApi {
   }
 
   showResident(id: string): void {
-    const at = this.book.spot(id);
-    const who = this.book.character(id);
+    const { book } = this;
+    const who = book.character(id);
+    const lives = book.settled().some((s) => s.who.id === id);
+    const site = lives ? null : this.siteFor(id);
+    const at = site ?? book.spot(id);
     if (!at || !who) {
       this.scene.sound.cue('deny');
       return;
     }
-    this.showRoom(at.cell, at.level, who.color);
+    this.showRoom(at.cell, at.level, who.color, undefined, lives ? id : undefined);
+    this.wanted = site && { ...site, color: who.color, left: MARKED };
+  }
+
+  /** Where one more room would suit somebody, or at least come closest. Null when a room that stands does. */
+  private siteFor(id: string): { cell: number; level: number; text: string } | null {
+    const { book, town, scene } = this;
+    const { style, hue } = this.view;
+    const sites = book.sites(id);
+    const [first] = sites;
+    if (!first || book.residents.find((r) => r.id === id)!.conditions.every((c) => c.met)) return null;
+    const as = !first.styles.length || first.styles.includes(style) ? style : first.styles[0]!;
+    const trial = new Town(town.grid);
+    const good = sites.find(({ cell, level }) => {
+      const { formations } = foresee(town, trial, { cell, level, to: packRoom(as, hue) }, scene.formations);
+      return book.foresee(trial, formations, computeFields(trial, formations)).some((r) => r.id === id && r.happy);
+    });
+    const name = book.character(id)!.name.split(' ')[0];
+    const { cell, level, short } = good ?? first;
+    const room = as === style ? 'A room' : `A room in the ${STYLES[as]!.name} style`;
+    return { cell, level, text: good ? `${room} here suits ${name}` : short ? `${name}: here, and ${short} more on top` : `The best place for ${name} so far` };
   }
 
   skipWish(id: string): void {
@@ -1172,11 +1282,20 @@ export class Game implements GameApi {
     this.showRoom(f.cells[0]!, f.level, 0xffd890, f);
   }
 
-  private showRoom(cell: number, level: number, color: number, f?: Formation): void {
+  /** `id`: who lives there, to be shown at their window. */
+  private showRoom(cell: number, level: number, color: number, f?: Formation, id?: string): void {
     if (this.view.mode !== 'build') this.build();
     this.framed = false;
     const { grid } = this.town;
     const { orbit } = this.scene;
+    const front = id === undefined ? null : facing(this.town, cell, this.scene.home(cell, level)?.windows ?? [], ACROSS);
+    if (id !== undefined) this.name(id, front?.window);
+    if (front) {
+      const { window, yaw, pitch } = front;
+      orbit.flyTo(window.x, Math.max(2, window.y), window.z, ACROSS, yaw, pitch, 0);
+      this.scene.ping(cell, level, color);
+      return;
+    }
     // Most of a crown stands above its roof.
     const y = Math.max(2, levelTop(level) + (f?.kind === 'crown' ? 8 : -1.5));
     const distance = Math.max(30, Math.min(64, (f?.radius ?? 6) * 3.4 + y * 0.4));
@@ -1204,6 +1323,10 @@ export class Game implements GameApi {
     scene.walk.sensitivity = 2 ** ((s.sensitivity - 0.5) * 3);
     if (!this.demo) scene.setQuality(s.quality);
     if (!s.wishes) this.set({ wishes: [] });
+  }
+
+  async credits(): Promise<CreditChapter[]> {
+    return (await this.scene.licenceTexts()).flatMap(readCredits);
   }
 
   exportCode(): string {

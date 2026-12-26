@@ -80,6 +80,7 @@ function ticket(ui: Ui, first: Resident): Ticket {
   const say = h('span.say', { 'aria-hidden': 'true' });
   const pips = h('span.pips', { 'aria-hidden': 'true' });
   const rows = h('ul.conditions');
+  const note = h('p.note', { hidden: true });
   const tag = h('span.tag');
   const go = () => {
     game.uiSound('select');
@@ -91,7 +92,7 @@ function ticket(ui: Ui, first: Resident): Ticket {
     game.skipWish(id);
   } }, 'Someone else');
   const show = h('button.text-key.strong', { type: 'button', onclick: go }, icon('locate'), 'Show me');
-  const detail = h('div.detail', {}, h('div.detail-in', {}, words, rows, h('div.detail-keys', {}, show, skip)));
+  const detail = h('div.detail', {}, h('div.detail-in', {}, words, rows, note, h('div.detail-keys', {}, show, skip)));
   const el = h('li.ticket', { style: `--c:${hex(first.color)}` }, h('div.paper', {}, tag, stub, detail, h('span.stamp', { 'aria-hidden': 'true' }, h('b', {}, 'At home'), ja(JA.settled))));
   hoverSound(ui, stub);
 
@@ -108,13 +109,26 @@ function ticket(ui: Ui, first: Resident): Ticket {
   };
   fold();
   fold = shut;
-  const peek = window.setTimeout(shut, PEEK_MS);
+  let peek = window.setTimeout(shut, PEEK_MS);
   el.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && expand(true));
   el.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !el.contains(document.activeElement) && expand(false));
   el.addEventListener('focusin', () => expand(true));
   el.addEventListener('focusout', (e) => !el.contains(e.relatedTarget as Node | null) && !el.matches(':hover') && expand(false));
   expand(false);
 
+  /** Hold the folded card open for a line of news. */
+  const announce = (text: string) => {
+    say.textContent = text;
+    held = true;
+    expand(el.classList.contains('open'));
+    clearTimeout(peek);
+    peek = window.setTimeout(() => {
+      shut();
+      say.textContent = words.textContent;
+    }, PEEK_MS);
+  };
+
+  let noted: Resident['note'] = null;
   let weighing = false;
   let bars: ReturnType<typeof condition>[] = [];
   const stops: (() => void)[] = [];
@@ -128,7 +142,15 @@ function ticket(ui: Ui, first: Resident): Ticket {
     update(r) {
       const restless = r.state === 'restless';
       el.classList.toggle('restless', restless);
-      words.textContent = say.textContent = restless ? r.complaint : r.ask;
+      const text = restless ? r.complaint : r.ask;
+      if (words.textContent !== text) words.textContent = say.textContent = text;
+      if (r.note !== noted) {
+        noted = r.note;
+        note.hidden = !noted;
+        const line = noted ? `The last room: ${noted.text}` : '';
+        note.textContent = line;
+        if (noted?.close) announce(line);
+      }
       tag.replaceChildren(restless ? 'Restless' : 'Looking for a home', ja(JA.wish));
       skip.hidden = restless;
       if (bars.length !== r.conditions.length) {
@@ -178,6 +200,7 @@ function ticket(ui: Ui, first: Resident): Ticket {
       pip,
       update(n: Condition) {
         text.textContent = n.text;
+        if (n.how) how.textContent = n.met ? '' : n.how;
         row.classList.toggle('met', n.met);
         for (const x of [row, pip]) x.style.setProperty('--v', String(n.met ? 1 : Math.min(0.96, n.progress)));
         pip.classList.toggle('met', n.met);

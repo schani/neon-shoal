@@ -1,4 +1,4 @@
-import type { QualityId, Settings } from '../../game';
+import type { Credit, QualityId, Settings, Span } from '../../game';
 import { JA } from '../art/captions';
 import type { Ui } from '../core/context';
 import { attr, h, icon, ja, roving } from '../core/dom';
@@ -9,6 +9,7 @@ export function mountMenu(ui: Ui, opener: HTMLElement): void {
     { id: 'cities', label: 'Cities', fill: (page) => cities(ui, page) },
     { id: 'settings', label: 'Settings', fill: (page) => settings(ui, page) },
     { id: 'controls', label: 'Controls', fill: (page) => controls(page) },
+    { id: 'credits', label: 'Credits', late: true, fill: (page) => void credits(ui, page) },
   ] });
 }
 
@@ -184,13 +185,13 @@ const SHEET: readonly (readonly [string, readonly (readonly [string, string])[]]
     ['F', 'The town'],
     ['Two fingers', 'Turn and zoom by touch'],
   ]],
-  ['Signs', [
+  ['Panels', [
     ['V', 'Walk the streets'],
     ['L', 'Lens'],
     ['T', 'Time of day'],
     ['G', 'Field guide'],
     ['P', 'Photo'],
-    ['H', 'Hide the signs'],
+    ['H', 'Hide the panels'],
     ['Esc', 'Close, go back'],
   ]],
   ['On foot', [
@@ -203,4 +204,23 @@ const SHEET: readonly (readonly [string, readonly (readonly [string, string])[]]
 
 function controls(page: HTMLElement): void {
   page.append(...SHEET.map(([title, rows]) => section(title, '', h('dl.sheet', {}, ...rows.flatMap(([k, what]) => [h('dt', {}, h('kbd', {}, k)), h('dd', {}, what)])))));
+}
+
+const away = (text: string, href: string): HTMLElement => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+const words = (line: readonly Span[]): HTMLElement => h('p', {}, ...line.map((s) => (s.href ? away(s.text, s.href) : s.text)));
+const work = (c: Credit): HTMLElement => h('li', {}, away(c.title, c.href), h('small', {}, `${c.author} · ${c.licence}`));
+
+async function credits(ui: Ui, page: HTMLElement): Promise<void> {
+  page.classList.add('credits');
+  page.append(h('p', { role: 'status' }, 'Fetching the names…'));
+  try {
+    const chapters = await ui.game.credits();
+    page.replaceChildren(...chapters.map((c) => h('section', {}, c.title ? h(c.sub ? 'h4' : 'h3', {}, c.title) : null, h('ul', {}, ...c.lines.map((l) => ('title' in l ? work(l) : h('li', {}, words(l))))))));
+  } catch {
+    const again = h('button.btn', { type: 'button', onclick: () => {
+      page.replaceChildren();
+      void credits(ui, page);
+    } }, 'Try again');
+    page.replaceChildren(h('p', { role: 'status' }, 'The list could not be loaded.'), again);
+  }
 }

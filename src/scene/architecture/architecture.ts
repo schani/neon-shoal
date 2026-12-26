@@ -28,7 +28,7 @@ import { porch, stovepipe } from './parts/common/homely';
 import { buildingOf, leadOf } from './parts/common/variety';
 import { runOf } from './plan/run';
 import { doorsteps, type Footing, overStreet } from './floor';
-import { backs, floors, type Front, windows } from './outlook';
+import { backs, floors, type Front, panes, windows } from './outlook';
 import { floorsAt, Ground, isStreet, type Lamp, lampsAt, overhung } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
 import { survey } from './underfoot';
@@ -79,6 +79,8 @@ interface Room extends Omit<Drawing, 'chunks'> {
   feet: number;
   /** Where people can be seen from outside: on the roof, on balconies, at windows, with their back to its wall in the street. */
   outlooks: readonly Anchor[];
+  /** See `panes`. */
+  panes: readonly Anchor[];
 }
 
 /** Turns the town into geometry, one cached drawing per room. */
@@ -306,6 +308,12 @@ export class Architecture {
     return out;
   }
 
+  /** Windows of a room, the best side first, and whether a door leads in from the street. Null before it is drawn. */
+  home(cell: number, level: number): { windows: readonly Anchor[]; door: Anchor | null } | null {
+    const room = this.rooms.get(cell * LEVELS + level);
+    return room ? { windows: room.panes, door: room.anchors.find((a) => a.kind === 'door') ?? null } : null;
+  }
+
   /** Points of interest of the given kinds: vents for the weather, doors, lamps, seats and gathering places for life. */
   anchors<K extends AnchorKind>(...kinds: K[]): (Anchor & { kind: K })[] {
     const out: (Anchor & { kind: K })[] = [];
@@ -333,7 +341,7 @@ export class Architecture {
     const feet = [...footing, ...steps].reduce((h, v) => (Math.imul(h, 31) + Math.round(v * 20)) | 0, 0);
     if (feet !== (old?.feet ?? 0)) for (let k = 0; k < 4; k++) if (isStreet(this.town, this.town.neighbor(cell, k))) this.dirty.add(this.town.neighbor(cell, k) * LEVELS);
     const roof = !this.town.has(cell, level + 1);
-    this.rooms.set(id, { key, footing, doorsteps: steps, feet, outlooks: old?.outlooks.filter((a) => roof || a.y < levelTop(level) - 1) ?? [], ...rest });
+    this.rooms.set(id, { key, footing, doorsteps: steps, feet, outlooks: old?.outlooks.filter((a) => roof || a.y < levelTop(level) - 1) ?? [], panes: level ? panes(chunks, id) : [], ...rest });
     const floor = isStreet(this.town, cell) || this.streetFronts(cell, level).length > 0;
     if (!floor) this.ground.lay(id, null);
     if (floor || level > 1 || (level && roof)) this.searches.set(id, this.places(cell, level, { chunks: this.whole ? chunks : copyOf(chunks), props: rest.props }));

@@ -1,5 +1,8 @@
 import type { FieldKind, FormationKind, StyleId } from '../model';
 import type { Lesson } from './coach';
+import type { CreditChapter } from './credits';
+
+export type { Credit, CreditChapter, Span } from './credits';
 
 export type { Lesson };
 
@@ -22,6 +25,8 @@ export interface Condition {
   /** 0..1 at the best candidate home. */
   progress: number;
   met: boolean;
+  /** How it is counted, where that is in doubt. */
+  how: string | null;
 }
 
 export interface Resident {
@@ -37,6 +42,8 @@ export interface Resident {
   /** wishing: shown as a card. home: moved in and content. restless: home no longer fits. */
   state: 'waiting' | 'wishing' | 'home' | 'restless';
   conditions: readonly Condition[];
+  /** Why the room built last does not do, while they look for one. `close`: nothing else is wrong with it. */
+  note: { text: string; close: boolean } | null;
 }
 
 export interface CodexEntry {
@@ -121,15 +128,27 @@ export interface Probe {
   who: { name: string; color: number; happy: boolean } | null;
 }
 
-/** What a click would lead to, shown beside the ghost. */
+/** What a click would lead to, shown beside the ghost, or why it cannot. */
 export interface Hint {
   x: number;
   y: number;
   /** Formation it would complete. `text` is "?" until that has been discovered. */
   kind: FormationKind | null;
   text: string;
+  /** Nothing can be built here, and `text` says why. */
+  refused: boolean;
   /** Who would move in, settle down or turn restless. */
   people: readonly { name: string; color: number; happy: boolean }[];
+}
+
+/** Whose windows these are, beside them. */
+export interface Nameplate {
+  x: number;
+  y: number;
+  name: string;
+  /** "3rd floor". */
+  floor: string;
+  color: number;
 }
 
 /** Immutable snapshot; a new object whenever anything in it changed. */
@@ -166,6 +185,7 @@ export interface GameView {
   device: 'mouse' | 'touch' | 'gamepad';
   /** What the room under the cursor would lead to. */
   hint: Hint | null;
+  nameplate: Nameplate | null;
   /** The walk camera holds the pointer. When false on foot, dragging looks around and a click captures it. */
   pointerLocked: boolean;
   /** Touch stick on foot, in CSS pixels. */
@@ -228,6 +248,9 @@ export interface GameApi {
   save(name: string): Promise<void>;
   load(id: string): void;
   deleteSave(id: string): void;
+
+  /** Whose work is in the game. */
+  credits(): Promise<CreditChapter[]>;
 
   /** Do what `prompt` offers (E). */
   act(): void;

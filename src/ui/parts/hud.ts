@@ -34,7 +34,7 @@ export function mountHud(ui: Ui): void {
   const photo = iconKey(ui, { icon: 'camera', tip: { title: 'Take a photo', ja: JA.photo, key: 'P' }, onclick: () => ui.game.photoMode() });
   const visit = iconKey(ui, { icon: 'visit', tip: { title: 'Walk the streets', ja: JA.visit, key: 'V' }, onclick: () => ui.game.visit() });
   const guide = iconKey(ui, { icon: 'guide', tip: { title: 'Field guide', ja: JA.guide, key: 'G' } });
-  const hide = iconKey(ui, { icon: 'hide', tip: { title: 'Hide the signs', ja: JA.hide, key: 'H' }, onclick: () => ui.game.toggleUi() });
+  const hide = iconKey(ui, { icon: 'hide', tip: { title: 'Hide the panels', ja: JA.hide, key: 'H' }, onclick: () => ui.game.toggleUi() });
 
   const weatherBox = h('div.pop.plate.dock', { role: 'dialog', 'aria-label': 'Weather' });
   const lensBox = h('div.pop.plate.dock', { role: 'dialog', 'aria-label': 'Lens' });
@@ -48,7 +48,7 @@ export function mountHud(ui: Ui): void {
   onlyIn(ui, left, 'build');
   onlyIn(ui, right, 'build');
 
-  const back = h('button.unhide', { type: 'button', 'aria-label': 'Show the signs', onclick: () => ui.game.toggleUi() }, icon('hide'));
+  const back = h('button.unhide', { type: 'button', 'aria-label': 'Show the panels', onclick: () => ui.game.toggleUi() }, icon('hide'));
   ui.root.append(back);
   store.watch((v) => v.uiHidden && v.mode === 'build', (on) => {
     back.hidden = !on;
@@ -85,6 +85,10 @@ function tierPlate(ui: Ui): Node {
   const count = h('span.tier-count');
   const plate = h('button.plate.hung.tier.dock', { type: 'button' }, h('span.tier-text', {}, name, count), map);
   hoverSound(ui, plate);
+  ui.tips.attach(plate, () => {
+    const { content, next, nextRooms } = ui.store.view.tier;
+    return { title: 'Growth of the city', ja: JA.tier, text: next === null ? `${content} people have the home they wished for` : `${content} of ${next} people at home${nextRooms ? `, ${ui.store.view.rooms} of ${nextRooms} rooms` : ''} for the next stop` };
+  });
   const stops = [...map.querySelectorAll('.stop')];
   const show = () => {
     const { tier: { index, name: label, next, nextRooms, content }, rooms } = ui.store.view;

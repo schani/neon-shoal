@@ -8,16 +8,16 @@ export type LensRamp = readonly [number, number, number];
 
 const LUMA = [0.2126, 0.7152, 0.0722] as const;
 
-/** One number per part, laid over the city as colour; plus restless homes. */
+/** One number per part, laid over the city as colour; plus the homes of residents. */
 export class FieldLens {
-  /** x: field value 0..1. y: 1 while the residents are restless. */
+  /** x: field value 0..1. y: 1 in a restless home, -1 in a contented one. */
   private readonly data: Float32Array;
   private readonly attr: StorageBufferAttribute;
   private readonly on: N = u(0);
   private readonly ramp: readonly N[] = [u(new Color(0x16202c)), u(new Color(0x2f8f8a)), u(new Color(0xffd27a))];
   /** Horizontal centre the overlay spreads from. */
   private readonly origin: N = u(new Vector3());
-  private restless = new Set<number>();
+  private homes: ReadonlyMap<number, number> = new Map();
   private wanted = 0;
 
   constructor(partCount: number) {
@@ -40,16 +40,17 @@ export class FieldLens {
     this.wanted = 1;
   }
 
-  /** Windows of restless homes stutter. */
-  setRestless(parts: Iterable<number>): void {
-    const now = new Set(parts);
-    for (const p of [...now, ...this.restless]) {
-      if (now.has(p) && this.restless.has(p)) continue;
-      this.data[p * 2 + 1] = now.has(p) ? 1 : 0;
+  /** Windows of a home are lit. Those of the restless stutter. */
+  setHomes(lit: Iterable<number>, restless: Iterable<number>): void {
+    const now = new Map([...[...lit].map((p) => [p, -1] as const), ...[...restless].map((p) => [p, 1] as const)]);
+    for (const p of new Set([...now.keys(), ...this.homes.keys()])) {
+      const state = now.get(p) ?? 0;
+      if (state === this.data[p * 2 + 1]) continue;
+      this.data[p * 2 + 1] = state;
       this.attr.addUpdateRange(p * 2 + 1, 1);
       this.attr.needsUpdate = true;
     }
-    this.restless = now;
+    this.homes = now;
   }
 
   update(dt: number): void {
@@ -57,7 +58,7 @@ export class FieldLens {
     this.on.value += Math.sign(d) * Math.min(Math.abs(d), dt * 1.6);
   }
 
-  /** Per-vertex state of the part: value, restless. */
+  /** Per-vertex state of the part: value, home. */
   state(part: N = attribute('part', 'uint')): N {
     const buf: N = storage(this.attr, 'vec2').toReadOnly();
     return varying(buf.element(part));
