@@ -67,9 +67,9 @@ it('in rain nearly all have something overhead, few are in a shirt, and nobody h
   const coated = all.filter((s) => s.on.includes('raincoat'));
   const own = (s: (typeof all)[number]): boolean => ['hooded', 'veiled'].includes(s.body.role);
   expect(all.filter((s) => own(s) || s.on.includes('raincoat') || s.on.includes('umbrella')).length / all.length).toBeGreaterThan(0.85);
-  expect(all.filter((s) => s.on.includes('raincoat') && s.on.includes('umbrella')).length).toBe(0);
+  expect(all.filter((s) => s.on.includes('raincoat') && s.body.hood && s.on.includes('umbrella')).length).toBe(0);
   // A street of hoods has no faces.
-  expect(all.filter((s) => s.on.includes('raincoat') || s.body.role === 'hooded').length / all.length).toBeLessThan(0.45);
+  expect(all.filter((s) => (s.on.includes('raincoat') && s.body.hood) || s.body.role === 'hooded').length / all.length).toBeLessThan(0.35);
   expect(all.filter((s) => ['summer', 'teen'].includes(s.body.role) && !coated.includes(s)).length / all.length).toBeLessThan(0.2);
   expect(all.filter((s) => BARE.test(s.body.name) && !coated.includes(s)).length).toBe(0);
   expect(coated.filter((s) => BARE.test(s.body.name) && s.on.includes('clearCoat')).length).toBe(0);

@@ -168,6 +168,8 @@ export class People implements Streets {
   private tick = 0;
   /** Walkers that should be out. */
   private wanted = 0;
+  /** The walking player, or null. */
+  private looker: Looker | null = null;
   /** A whole town arrived before the bodies did. */
   private waiting = true;
 
@@ -617,6 +619,7 @@ export class People implements Streets {
     const slow = p.actor ? 2.2 : 1;
     const raining = G.rain.value > 0.1;
     if (raining && p.flees && !p.actor && rng.chance(0.75)) return this.stroll(p);
+    if (!p.actor && this.looker && this.throng.central(p.x - this.looker.x, p.z - this.looker.z, this.looker)) return this.stroll(p);
 
     const spots = world.spotsAt.get(p.node);
     if (spots && rng.chance(0.4)) {
@@ -769,7 +772,7 @@ export class People implements Streets {
   private draw(dt: number, player: Point | null, tier: number, view: View, contact: ContactShadows): void {
     const { people, crowd, others, sight, throng, engine, treads } = this;
     const eye = engine.camera.position;
-    const looker = lookerOf(engine.camera, player);
+    const looker = (this.looker = lookerOf(engine.camera, player));
     if (looker && throng.jumps(eye, looker)) this.part(looker);
     treads.clear();
     crowd.begin(engine.camera, view, contact);
@@ -788,6 +791,7 @@ export class People implements Streets {
     if (this.tick % 30 === 1) this.wanted = this.bustle(tier, throng.street);
     sight.update(eye);
     this.wardrobe.update(eye, dt);
+    throng.day = G.night.value < 0.5;
     throng.update(dt, G.time.value, eye, looker, view, this.wanted, G.rain.value, others, this.carts);
     this.aloft.update(dt, G.time.value, eye, view, Math.min(1, hourShare(G.hour.value) * 1.5), G.rain.value);
     crowd.walk(G.time.value);
@@ -848,6 +852,7 @@ export class People implements Streets {
 
     if (p.way.length) return this.follow(p, dt);
     if (p.lead) this.accompany(p);
+    const [fromX, fromZ] = [p.x, p.z];
     // Goal: where to, how fast, facing where.
     let dx = p.tx - p.x;
     let dz = p.tz - p.z;
@@ -899,7 +904,7 @@ export class People implements Streets {
       const off = wrap(facing(px, pz) - p.yaw);
       if (p.actor && pd < 5.5 && Math.abs(off) < 1.6) lookYaw = off;
       if (walking && !p.actor) {
-        const [ox, oz] = this.throng.aside(-px, -pz);
+        const [ox, oz] = this.throng.aside(-px, -pz, Math.sin(p.yaw), Math.cos(p.yaw));
         p.x += ox * dt;
         p.z += oz * dt;
       }
@@ -997,6 +1002,12 @@ export class People implements Streets {
     // Some seats are in the water.
     const dry = p.spot && left < 1 ? null : this.world.shore(p.x, p.y, p.z);
     if (dry) [p.x, p.z] = dry;
+    // Nobody is pushed over the edge.
+    if (walking && this.world.nodeAt(p.x, p.y, p.z) < 0 && this.world.nodeAt(fromX, p.y, fromZ) >= 0) {
+      const c = this.world.center(p.node);
+      const k = (p.pace * dt) / (Math.hypot(c.x - fromX, c.z - fromZ) + 1);
+      [p.x, p.z] = [fromX + (c.x - fromX) * k, fromZ + (c.z - fromZ) * k];
+    }
     if (walking) {
       if (p.stuck < 0) p.stuck = Math.min(0, p.stuck + dt);
       else if (Math.hypot(p.x - p.gotX, p.z - p.gotZ) > 0.3) Object.assign(p, { stuck: 0, gotX: p.x, gotZ: p.z });

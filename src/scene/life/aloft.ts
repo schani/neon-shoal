@@ -186,7 +186,7 @@ export class Aloft {
         // Not with the nose to a wall.
         const beyond = town.grid.cellAt(a.x + a.dx * (a.size + 0.8), a.z + a.dz * (a.size + 0.8));
         const walled = kind === 'roof' && town.has(beyond, part % LEVELS);
-        put(a, kind, Math.min(1, turn + n * 0.04), a.kind === 'rail' && !walled ? Pose.watch : r < 0.35 ? Pose.wait : r < 0.6 ? Pose.phone : Pose.work, facing(a.dx, a.dz) + (walled ? Math.PI : 0) + (r - 0.75) * (a.kind === 'rail' ? 0 : 2));
+        put(a, kind, Math.min(1, turn + n * 0.04), a.kind === 'rail' && !walled ? Pose.watch : r < 0.6 ? Pose.wait : r < 0.85 ? Pose.phone : Pose.work, facing(a.dx, a.dz) + (walled ? Math.PI : 0) + (r - 0.75) * (a.kind === 'rail' ? 0 : 2));
         n++;
       }
     }

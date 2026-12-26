@@ -1,6 +1,6 @@
 import { type NodeId, nodeCell, Rng, roomStyle, STYLE_COUNT, type Town, WALL_INSET } from '../../model';
 import { Footway } from './footway';
-import type { World } from './world';
+import { facing, type World } from './world';
 
 /** Something in the way: a stall, a scooter, a planter. */
 interface Solid {
@@ -20,6 +20,9 @@ const APART = 0.65;
 /** Share of the places by a wall where two talk, and metres between them. */
 const PAIRS = 0.3;
 const TALK = 0.8;
+/** Metres from a wall to the feet of whoever leans on it, and how far along they go to find one. */
+const LEANS = 0.32;
+const ALONG = 0.7;
 /** Room a person takes when a street is packed, square metres. */
 const PACKED = 1.5;
 
@@ -140,9 +143,9 @@ export class Pavement {
     }
   }
 
-  /** Inside the cell, clear of walls and of what stands there. */
-  free(s: number, x: number, z: number, gap: number): boolean {
-    for (let e = s * 4; e < s * 4 + 4; e++) if (this.beyond(e, x, z) > (this.link[e]! < 0 ? -this.keep[e]! - gap : -0.05)) return false;
+  /** Inside the cell, clear of walls, but for the one at side `but`, and of what stands there. */
+  free(s: number, x: number, z: number, gap: number, but = -1): boolean {
+    for (let e = s * 4; e < s * 4 + 4; e++) if (e !== but && this.beyond(e, x, z) > (this.link[e]! < 0 ? -this.keep[e]! - gap : -0.05)) return false;
     return this.solids[s]!.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + gap);
   }
 
@@ -204,8 +207,8 @@ export class Pavement {
       return this.posts.push({ x, z, yaw, pose, cell, next, mates: [] }) - 1;
     };
     const clear = (x: number, z: number, o: { x: number; z: number }): boolean => Math.hypot(o.x - x, o.z - z) > APART;
-    const open = (s: number, x: number, z: number): boolean => {
-      if (!this.free(s, x, z, 0.28)) return false;
+    const open = (s: number, x: number, z: number, but = -1): boolean => {
+      if (!this.free(s, x, z, 0.28, but)) return false;
       for (let k = -1; k < 4; k++) {
         const c = k < 0 ? s : this.link[s * 4 + k]!;
         if (c >= 0 && !(this.postsAt[c]!.every((p) => clear(x, z, this.posts[p]!)) && (world.spotsAt.get(this.nodes[c]!) ?? []).every((o) => clear(x, z, o)))) return false;
@@ -219,6 +222,7 @@ export class Pavement {
       const r = new Rng(node * 7919 + 3);
       const busy = Math.min(1, world.heat[node]! / 6);
       const doors = world.doorsAt.get(node) ?? [];
+      const backs = world.backsAt.get(node) ?? [];
       const c = world.center(node);
       const food = stalls.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 7);
 
@@ -265,14 +269,15 @@ export class Pavement {
             for (const p of mates) this.posts[p]!.mates = mates;
             continue;
           }
-          const at = food && r.chance(0.5) ? Pose.eat : Pose.lean;
-          const leans = wall && (at === Pose.lean);
-          const inset = this.keep[e]! + (leans ? 0.32 : wall ? r.range(0.34, 0.5) : 0.25);
-          const [x, z] = on(0, inset);
-          if (!open(s, x, z) || doors.some((d) => Math.hypot(d.x - x, d.z - z) < 1)) continue;
-          // Backs to the wall, or faces to the water.
+          let [x, z] = on(0, this.keep[e]! + (wall ? r.range(0.34, 0.5) : 0.25));
+          const eats = food && r.chance(0.5);
+          // Backs to a wall that is there, or faces to the water.
+          const back = !wall || eats ? undefined : backs.find((b) => b.dx * this.nx[e]! + b.dz * this.nz[e]! < -0.9 && Math.abs((b.x - x) * this.nz[e]! - (b.z - z) * this.nx[e]!) < ALONG);
+          if (back) [x, z] = [back.x + back.dx * LEANS, back.z + back.dz * LEANS];
+          if (!open(s, x, z, back ? e : -1) || doors.some((d) => Math.hypot(d.x - x, d.z - z) < 1)) continue;
           const out = wall ? Math.atan2(-this.nx[e]!, -this.nz[e]!) : Math.atan2(this.nx[e]!, this.nz[e]!);
-          add(s, x, z, leans ? out : out + r.range(-0.6, 0.6), wall ? (r.chance(0.06) ? Pose.work : at) : Pose.watch);
+          if (back) add(s, x, z, facing(back.dx, back.dz), Pose.lean);
+          else add(s, x, z, out + r.range(-0.6, 0.6), !wall ? Pose.watch : r.chance(0.06) ? Pose.work : eats ? Pose.eat : Pose.wait);
         }
       }
 

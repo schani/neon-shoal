@@ -14,8 +14,11 @@ const HEADS = [
   [20, 4],
   [40, 2],
 ] as const;
-/** Nor do two in tan coats meet. */
-const TANS = 8;
+/** Metres within which two tan coats do not meet, nor two dark ones if it can be helped, and how ill one fits in there. */
+const COATS = [
+  [8, 30],
+  [2.5, 5],
+] as const;
 /** Nor is the same bag seen twice within this. */
 const BAGS = 60;
 /** The same for those in view together. */
@@ -73,7 +76,7 @@ export interface Keys {
   body: number;
   /** Kind and colour of their bag. */
   bag: number;
-  /** 1 for a tan coat. */
+  /** 1 for a tan coat, 2 for a dark one. */
   coat: number;
   /** Of what they wear above: 0 dark to 3 light, and 4 for each hue. */
   tone: number;
@@ -192,7 +195,7 @@ export class Lookalikes {
     let ill = 0;
     if (face) for (let j = faces.after(face); j >= 0 && ill < most; j = faces.after(face, j)) if (near(j, shown(j) ? VIEW[0] : DOUBLE)) ill += DOUBLED;
     if (mark) for (let j = marks.after(mark); j >= 0 && ill < most; j = marks.after(mark, j)) if (near(j, shown(j) ? VIEW[1] : ALIKE)) ill += 6;
-    if (coat) for (let j = coats.after(coat); j >= 0 && ill < most; j = coats.after(coat, j)) if (near(j, TANS)) ill += 30;
+    if (coat) for (let j = coats.after(coat); j >= 0 && ill < most; j = coats.after(coat, j)) if (near(j, COATS[coat - 1]![0])) ill += COATS[coat - 1]![1];
     let alike = 1 - PAIR;
     if (shape)
       for (let j = shapes.after(shape); j >= 0 && ill + 2 * alike < most; j = shapes.after(shape, j))

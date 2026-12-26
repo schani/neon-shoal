@@ -20,6 +20,10 @@ const WINDOW = { wide: 0.85, sill: [0.55, 0.95], head: 1.8, clear: 0.7, wall: 0.
 /** Smaller than this in square metres a floor is a ledge or a sill. */
 const LEDGE = 0.5;
 
+/** A wall for somebody's back: metres to either side that are flat, how flat, how far before it everything is free and how far behind its line it may stand; and heights of hips and shoulders, and of what else must not touch it. */
+const BACK = { wide: 0.22, flat: 0.03, clear: 0.7, deep: 0.5 } as const;
+const [HIPS, SHOULDERS, ELSE] = [0.95, 1.35, [0.3, 0.6, 1.65]] as const;
+
 /** Triangles looked at in one step of a search. */
 const STRIDE = 1200;
 
@@ -212,6 +216,42 @@ export function* windows(drawing: Pick<Drawing, 'chunks' | 'props'>, part: numbe
     if (a.size < WINDOW.wall || props.some((px, i) => !(i & 1) && Math.hypot(px - x - dx * 0.3, props[i + 1]! - z - dz * 0.3) < 0.45)) continue;
     // Not through bars, boxes, blinds or washing.
     if ([-0.2, 0, 0.2].every((s) => [chest, eyes].every((cut) => reach(cut, x + dx * 0.09 + dz * s, z + dz * 0.09 - dx * s, dx, dz, WINDOW.clear) === WINDOW.clear))) out.push(a);
+  }
+  return out;
+}
+
+/** A wall along a street: where it begins, the direction it runs in with the street on its right, and its length. */
+export interface Front {
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+  length: number;
+}
+
+/** Where walls are flat enough to lean one's back on, `apart` metres from each other: points on the wall, looking away from it. */
+export function* backs(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number, base: number, fronts: readonly Front[], apart: number): Generator<void, Anchor[]> {
+  const [hips, shoulders, ...others] = (yield* cuts(meshes(drawing), [HIPS, SHOULDERS, ...ELSE].map((h) => base + h))) as [Cut, Cut, ...Cut[]];
+  const props = footing({ chunks: {}, props: drawing.props }, base);
+  const out: Anchor[] = [];
+  for (const { x: x0, z: z0, dx, dz, length } of fronts) {
+    const [nx, nz] = [dz, -dx];
+    const far = BACK.clear + BACK.deep;
+    const depth = (cut: Cut, t: number): number => reach(cut, x0 + dx * t + nx * BACK.clear, z0 + dz * t + nz * BACK.clear, -nx, -nz, far);
+    for (let t = 0.5; t < length - 0.5; t += STEP / 2) {
+      yield;
+      const at = depth(shoulders, t);
+      if (at === far || at < BACK.clear - 0.1) continue;
+      const even = (cut: Cut, s: number, most: number): boolean => {
+        const d = depth(cut, t + s) - at;
+        return d > -BACK.flat && d < most;
+      };
+      if (![-BACK.wide, BACK.wide].every((s) => even(shoulders, s, BACK.flat)) || ![-0.15, 0.15].every((s) => even(hips, s, 0.08)) || !others.every((cut) => [-0.15, 0.15].every((s) => even(cut, s, far)))) continue;
+      const [x, z] = [x0 + dx * t + nx * (BACK.clear - at), z0 + dz * t + nz * (BACK.clear - at)];
+      if (props.some((px, i) => !(i & 1) && Math.hypot(px - x - nx * 0.25, props[i + 1]! - z - nz * 0.25) < ROOM + 0.05)) continue;
+      out.push({ kind: 'back', part, x, y: base, z, dx: nx, dz: nz, size: 0, color: 0 });
+      t += apart - STEP / 2;
+    }
   }
   return out;
 }

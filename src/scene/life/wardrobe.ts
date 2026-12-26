@@ -139,10 +139,10 @@ export class Wardrobe implements Tailor {
     const { look, stroll, rainy } = p;
     const { role } = this.crowd.avatars[look.avatar]!;
     const { wears, rain, burden, stoop } = look;
-    if (role === 'veiled' || role === 'hooded' || stoop > 0.2 || LADEN.has(stroll.right) || wears.some((w) => HIDES.has(w)) || (rainy && (rain.includes('raincoat') || rain.includes('cover')))) return false;
+    if (role === 'veiled' || role === 'hooded' || stoop > 0.2 || LADEN.has(stroll.right) || wears.some((w) => HIDES.has(w)) || (rainy && (burden.hooded || rain.includes('cover')))) return false;
     if (part === 'host' && (burden.hanging || (rainy && !carriesBrolly(look)))) return false;
     if (dresses && rainy) {
-      p.look = { ...look, rain: part === 'host' ? ['umbrella', 'clearCanopy'] : [] };
+      p.look = { ...look, rain: [...rain.filter((w) => w === 'raincoat'), ...(part === 'host' ? (['umbrella', 'clearCanopy'] as const) : [])] };
       this.clothe(i, p);
     }
     return true;

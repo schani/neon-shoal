@@ -26,7 +26,7 @@ import { porch, stovepipe } from './parts/common/homely';
 import { buildingOf, leadOf } from './parts/common/variety';
 import { runOf } from './plan/run';
 import { doorsteps, type Footing, overStreet } from './floor';
-import { floors, windows } from './outlook';
+import { backs, floors, type Front, windows } from './outlook';
 import { floorsAt, Ground, isStreet, overhung } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
 import { FILMS, NEONS, neonSuits, Uniques } from './uniques';
@@ -51,6 +51,8 @@ const LOW = 3;
 const ON_ROOF = [12, 0.8] as const;
 const ON_BALCONIES = [3, 1] as const;
 const AT_WINDOWS = 2;
+/** Metres between two who lean on a wall. */
+const AT_WALLS = 0.8;
 /** The style of the towers, whose windows do not open. */
 const SEALED = 2;
 
@@ -70,7 +72,7 @@ interface Room extends Omit<Drawing, 'chunks'> {
   doorsteps: Footing;
   /** Hash of both. */
   feet: number;
-  /** Where people can be seen from outside: on the roof, on balconies, at windows. */
+  /** Where people can be seen from outside: on the roof, on balconies, at windows, with their back to its wall in the street. */
   outlooks: readonly Anchor[];
 }
 
@@ -235,7 +237,12 @@ export class Architecture {
   }
 
   get outlooks(): Anchor[] {
-    return [...[...this.rooms.values()].flatMap((r) => r.outlooks), ...this.anchors('hall')];
+    return [...[...this.rooms.values()].flatMap((r) => r.outlooks.filter((a) => a.kind !== 'back')), ...this.anchors('hall')];
+  }
+
+  /** Walls along the streets that somebody can lean on. */
+  get backs(): Anchor[] {
+    return [...this.rooms.values()].flatMap((r) => r.outlooks.filter((a) => a.kind === 'back'));
   }
 
   private handOver(changed: ReadonlySet<number>): void {
@@ -278,7 +285,7 @@ export class Architecture {
     if (feet !== (old?.feet ?? 0)) for (let k = 0; k < 4; k++) if (isStreet(this.town, this.town.neighbor(cell, k))) this.dirty.add(this.town.neighbor(cell, k) * LEVELS);
     const roof = !this.town.has(cell, level + 1);
     this.rooms.set(id, { key, footing, doorsteps: steps, feet, outlooks: old?.outlooks.filter((a) => roof || a.y < levelTop(level) - 1) ?? [], ...rest });
-    if (level > 1 || (level && roof)) this.searches.set(id, this.places(cell, level, { chunks: this.whole ? chunks : copyOf(chunks), props: rest.props }));
+    if (level > 1 || (level && roof) || this.streetFronts(cell, level).length) this.searches.set(id, this.places(cell, level, { chunks: this.whole ? chunks : copyOf(chunks), props: rest.props }));
     if (this.whole) this.search();
     // Takes the arrays along.
     this.engine.geometry.set(id, chunks);
@@ -295,7 +302,20 @@ export class Architecture {
       ...(town.has(cell, level + 1) || this.reserved.has(part) ? [] : yield* floors(drawing, part, levelTop(level), around(0), ON_ROOF[1], ON_ROOF[0])),
       ...(level > 1 ? yield* floors(drawing, part, levelBase(level), around(1.6), ON_BALCONIES[1], ON_BALCONIES[0]) : []),
       ...(level > 1 && roomStyle(town.rooms[part]!) !== SEALED ? yield* windows(drawing, part, levelBase(level), AT_WINDOWS) : []),
+      ...(yield* backs(drawing, part, levelBase(level), this.streetFronts(cell, level), AT_WALLS)),
     ];
+  }
+
+  /** Walls of a storey that stand along a street. */
+  private streetFronts(cell: number, level: number): Front[] {
+    if (level !== 1) return [];
+    const foot = this.outline(cell, level);
+    return [0, 1, 2, 3].filter((k) => isStreet(this.town, this.town.neighbor(cell, k))).map((k) => {
+      const [x, z] = [foot[k * 2]!, foot[k * 2 + 1]!];
+      const [dx, dz] = [foot[((k + 1) & 3) * 2]! - x, foot[((k + 1) & 3) * 2 + 1]! - z];
+      const length = Math.hypot(dx, dz);
+      return { x, z, dx: dx / length, dz: dz / length, length };
+    });
   }
 
   private release(id: number): void {
