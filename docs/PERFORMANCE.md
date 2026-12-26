@@ -52,9 +52,9 @@ CPU: 4.8 to 5.8 ms a frame at High on that busy machine, where 4 are the aim. th
 
 The title does not hold full resolution at 1440p: its passes take 9.5 ms at scale 0.67, 12.4 at 0.85 and 14.5 at 1, and live frames 1 to 3 more.
 
-Graphics memory, commit ffedaa0: High 1 911 MB on a stormy night, 1 936 by day and on a clear night, when sun or moon draw the shadows of whatever moves; Performance 1 139.
+Graphics memory, commit c7c24c2: High 1 915 MB on a stormy night, 1 940 by day and on a clear night, when sun or moon draw the shadows of whatever moves; Performance 1 143.
 
-First street, 1440p High: page ready after 5.0 to 6.1 s and 26 MB, everything within 15 m sharp after 10.7 to 12.7 s.
+First street, 1440p High: page ready after 5.0 to 6.1 s and 22 MB, everything within 15 m sharp after 10.7 to 12.7 s.
 
 ## Rules that keep it fast
 
