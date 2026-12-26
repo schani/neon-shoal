@@ -1,6 +1,7 @@
 import { StorageBufferAttribute } from 'three/webgpu';
-import { float, Fn, If, ivec3, localId, Loop, mix, storage, texture3DLoad, vec2, vec3, vec4 } from 'three/tsl';
-import { DUSK, G } from '../globals';
+import { exp2, float, Fn, If, ivec3, localId, Loop, mix, storage, texture3DLoad, vec2, vec3, vec4 } from 'three/tsl';
+import { DROWNED, DUSK, G } from '../globals';
+import { TINTED } from '../lights/light';
 import type { N } from '../nodes';
 import { PROBE_COUNT, VOXEL } from './grid';
 import { brickIndex, type Jobs, kernel } from './jobs';
@@ -10,6 +11,8 @@ import { EMIT, shares, type VoxelField } from './voxelField';
 export const RANGE = 52;
 /** Emitters are treated as spheres of this radius, squared: probes cannot resolve anything smaller. */
 const SOFT = 2;
+/** Coloured light halves over this many metres on top of its spread, or a few tubes would dye the whole street. */
+const TINGE = 3;
 
 /** Clusters 3, 6, 12 and 24 m wide. First index of each level. */
 const FIRST = [0, PROBE_COUNT, PROBE_COUNT + PROBE_COUNT / 8, PROBE_COUNT + PROBE_COUNT / 8 + PROBE_COUNT / 64] as const;
@@ -19,7 +22,7 @@ type Level = 0 | 1 | 2 | 3;
 /** Emitter strength at the current time of day, given the share that ignores it. */
 export const dimmed = (fixed: N): N => {
   const on: N = (G.night as N).smoothstep(...DUSK);
-  return mix((G.night as N).mul(on), mix(float(0.25), float(1), on), fixed);
+  return mix(float(DROWNED), mix(G.night, float(1), fixed), on);
 };
 
 /**
@@ -94,7 +97,8 @@ export class LightTree {
             // The part that surfaces within reach of a lamp take from it directly.
             const share: N = d2.div(place.w.mul(place.w).max(1e-3)).toConst();
             const direct: N = share.mul(share).oneMinus().max(0).toConst();
-            const power: N = direct.mul(direct).oneMinus().mul(fade).mul(fade).mul(EMIT / (4 * Math.PI)).div(d2.add(SOFT)).toConst();
+            const vivid: N = e.r.min(e.g).div(e.r.max(e.g).max(e.b)).smoothstep(...TINTED).oneMinus().toConst();
+            const power: N = exp2(d2.sqrt().mul(vivid).div(-TINGE)).mul(direct.mul(direct).oneMinus()).mul(fade).mul(fade).mul(EMIT / (4 * Math.PI)).div(d2.add(SOFT)).toConst();
             If(e.r.max(e.g).max(e.b).mul(power).greaterThan(1e-4), () => {
               const light: N = e.rgb.mul(power).mul(this.field.visibility(pos, at)).toConst();
               const dir: N = vec4(v.div(d2.add(SOFT * 0.5).sqrt()), 1).toConst();

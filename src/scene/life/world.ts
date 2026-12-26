@@ -76,8 +76,9 @@ export class World {
   readonly backsAt = new Map<NodeId, StreetAnchor[]>();
   lamps: StreetAnchor[] = [];
   perches: StreetAnchor[] = [];
-  /** Moorings along the quays, and steps down to the water. */
+  /** Along the quays: moorings, rocks, and steps down to the water. */
   berths: StreetAnchor[] = [];
+  rocks: StreetAnchor[] = [];
   landings: StreetAnchor[] = [];
   places: readonly PlaceAnchor[] = [];
   ponds: readonly PlaceAnchor[] = [];
@@ -121,6 +122,7 @@ export class World {
     this.lamps = street.filter((a) => a.kind === 'lamp');
     this.perches = street.filter((a) => a.kind === 'perch');
     this.berths = street.filter((a) => a.kind === 'berth');
+    this.rocks = street.filter((a) => a.kind === 'rocks');
     this.landings = street.filter((a) => a.kind === 'landing');
     this.doors = [];
     this.doorsAt.clear();

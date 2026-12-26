@@ -20,6 +20,17 @@
   /** Names of every pipeline made so far. */
   const compiled = [];
   const nameOf = (p) => (p.label || '?').replace(/^(render|compute)Pipeline_(compute_)?/, '').replace(/_\d+$/, '');
+  /** Shaders written and pipelines compiled while somebody sees the picture. Each is a hitch. */
+  const late = { shaders: [], pipelines: [] };
+  let ns;
+  const seen = () => document.body?.dataset.ready && !ns.engine.hidden;
+  Object.defineProperty(window, '__ns', {
+    get: () => ns,
+    set(v) {
+      ns = v;
+      ns.engine.renderer.debug.onNodeBuilderCreated = (_, { object, material, name }) => seen() && late.shaders.push(object ? `${object.name || object.parent?.name || object.type}/${material.name || material.type}` : name);
+    },
+  });
   /** What the game's own render targets are for. */
   const TARGETS = { 'output×5/Scene depth': 'OPAQUE', 'output×2/Scene depth': 'TRANSPARENT', output: 'MIRROR', '/Lamp shadows': 'LAMP SHADOWS', '/Lamp shadows, still': 'LAMP SHADOWS', '/Shadow city': 'SUN SHADOWS', '/Shadow focus': 'SUN SHADOWS' };
   let device = null;
@@ -93,8 +104,10 @@
   });
   for (const name of ['createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync'])
     patch(GPUDevice.prototype, name, (create) => function (d) {
+      if (d.label === 'probe') return create.call(this, d);
       totals.pipelines++;
       compiled.push(nameOf(d));
+      if (seen()) late.pipelines.push(nameOf(d));
       return create.call(this, d);
     });
   patch(GPUQueue.prototype, 'writeBuffer', (write) => function (b, at, data, offset = 0, size) {
@@ -277,9 +290,9 @@
     if (!known) {
       const module = device.createShaderModule({ code: KNOWN });
       const target = (side) => device.createTexture({ label: 'probe', size: [side, side], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }).createView();
-      const draw = (entryPoint) => device.createRenderPipeline({ label: entryPoint, layout: 'auto', vertex: { module }, fragment: { module, entryPoint, targets: [{ format: 'rgba8unorm' }] } });
+      const draw = (entryPoint) => device.createRenderPipeline({ label: 'probe', layout: 'auto', vertex: { module }, fragment: { module, entryPoint, targets: [{ format: 'rgba8unorm' }] } });
       const group = (pipeline, binding, resource) => device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding, resource }] });
-      const compute = device.createComputePipeline({ label: 'known work', layout: 'auto', compute: { module } });
+      const compute = device.createComputePipeline({ label: 'probe', layout: 'auto', compute: { module } });
       const [work, nothing, large, small] = [draw('work'), draw('nothing'), target(1024), [target(8), target(8)]];
       known = [
         [large, work, group(work, 1, small[0])],
@@ -323,6 +336,7 @@
     crowd,
     totals,
     compiled,
+    late,
     uploads,
     memory: (most = 25) => ({
       buffers: memory.buffers,

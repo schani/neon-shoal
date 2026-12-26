@@ -71,17 +71,19 @@ const BLUE_HOUR: Look = { ...STOCK, key: 0.25, saturation: 0.98, shadows: [-0.6,
 /** Hard sun: cream where it falls, blue where it does not. */
 const SUN: Look = { ...STOCK, key: 1.1, balance: 0.2, contrast: 1.08, saturation: 1.1, restraint: 0.6, shadows: [-0.16, 0, 0.16], highlights: [0.08, 0.02, -0.1], glow: 0.3, grain: 0.8 };
 /** In the street, sun and shade share the frame, and skin is close. */
-const SUN_STREET: Look = { ...SUN, contrast: 0.92, saturation: 0.98, restraint: 1, shadows: [-0.12, 0, 0.12] };
+const SUN_STREET: Look = { ...SUN, contrast: 0.92, saturation: 0.98, restraint: 1, shadows: [0, 0, 0] };
 /** White sky, no shadows, colours washed out. */
 const OVERCAST: Look = { ...STOCK, key: 1.05, contrast: 1.16, saturation: 1.2, restraint: 0.8, shadows: [-0.08, 0, 0.08], base: [0.0007, 0.0007, 0.0008], glow: 0.4, grain: 0.8 };
 const STORM_NIGHT: Look = { ...STOCK, key: 0, contrast: 1.08, saturation: 0.8, toe: 0.8, shadows: [-0.5, 0, 0.14], mids: [-0.08, 0.03, 0.03], highlights: [0.1, 0.02, -0.06], base: [0.0005, 0.0006, 0.0007] };
 const STORM_DAY: Look = { ...STOCK, key: -0.5, contrast: 1.04, saturation: 0.6, shadows: [-0.18, 0, 0.08], mids: [-0.06, 0.02, 0.03] };
 const SUNSET: Look = { ...STOCK, key: 0.7, balance: 0.24, contrast: 1.1, saturation: 1.12, restraint: 0.8, cast: [1, 0.55, 0.2], leaning: 0.08, shadows: [-0.35, -0.02, 0.32], highlights: [0.16, 0.02, -0.2], glow: 1.25 };
+/** The sun hardly reaches the streets, and lamps stand out against dark houses. */
+const DUSK: Look = { ...SUNSET, key: 0.4 };
 const DAWN: Look = { ...STOCK, key: 0.5, saturation: 0.94, restraint: 0.6, cast: [1, 0.76, 0.52], leaning: 0.06, shadows: [-0.24, 0, 0.22], highlights: [0.1, 0.02, -0.12], base: [0.0007, 0.0007, 0.0008] };
 
 /** The day under a clear sky. */
 const DAY: readonly (readonly [number, Look])[] = [
-  [0, NIGHT], [4.6, NIGHT], [5.5, BLUE_HOUR], [6.8, DAWN], [9, SUN], [15.5, SUN], [17.3, SUNSET], [18.9, SUNSET], [19.8, BLUE_HOUR], [21, NIGHT], [24, NIGHT],
+  [0, NIGHT], [4.6, NIGHT], [5.5, BLUE_HOUR], [6.8, DAWN], [9, SUN], [15.5, SUN], [17.3, SUNSET], [18.3, DUSK], [18.9, DUSK], [19.8, BLUE_HOUR], [21, NIGHT], [24, NIGHT],
 ];
 
 /** Films a photographer can load instead of the colourist's own choice. */
@@ -94,6 +96,9 @@ const FILMS: Record<string, Look> = {
   Fog: { ...OVERCAST, contrast: 0.82, saturation: 0.6, base: [0.006, 0.0068, 0.0075], glow: 2, vignette: 0.6 },
   Mono: { ...STOCK, contrast: 1.1, leaning: 1, weights: [0.42, 0.44, 0.14], halation: 0.6, grain: 2, vignette: 1.3 },
 };
+
+/** Share of the lift of the shadows that is left from above: roofs and gaps between houses are black. */
+const ROOFS = 0.3;
 
 /** Names a photographer can choose from. `neutral` grades by hour and weather. */
 export const GRADES: readonly string[] = ['neutral', ...Object.keys(FILMS)];
@@ -134,7 +139,8 @@ function lookFor({ hour, night, rain, haze, gloom, street }: Conditions): Look {
   const dark = MathUtils.smoothstep(night, 0.45, 0.95);
   look = blend(look, blend(OVERCAST, RAIN_NIGHT, dark), MathUtils.smoothstep(rain, 0, 0.3));
   look = blend(look, blend(STORM_DAY, STORM_NIGHT, dark), MathUtils.smoothstep(gloom, 0.6, 1));
-  return blend(look, blend(SMOG_DAY, SMOG_NIGHT, dark), MathUtils.smoothstep(haze, 0.62, 1));
+  look = blend(look, blend(SMOG_DAY, SMOG_NIGHT, dark), MathUtils.smoothstep(haze, 0.62, 1));
+  return { ...look, toe: look.toe * MathUtils.lerp(ROOFS, 1, street) };
 }
 
 /** The look in use: chosen by the photographer, or by hour and weather. */

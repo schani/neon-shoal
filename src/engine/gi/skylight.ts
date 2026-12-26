@@ -8,13 +8,15 @@ const SEA = 0.14;
 
 /** Daylight that comes through and off the clouds, which are brighter than the blue behind them. */
 const deck = (): N => SKY.cloudSun.mul(SKY.gloom.mul(-0.6).add(1)).mul(0.12);
-/** The visible sky is printed darker than it lights: by day it fills shade to about two stops under the sun, as reflectors on a set do. */
-const FILL: N = mix(vec3(2.9, 3.1, 3.4), vec3(1), G.night);
-const clouded = (open: N): N => mix(open.mul(FILL), open.mul(0.5).add(deck()), smoothstep(0.1, 0.8, SKY.cover));
+/** The visible sky is printed darker than it lights: by day it fills shade to two or three stops under the sun, as reflectors on a set do, and with less of its blue. */
+const FILL = 1.8;
+const PALE = 0.2;
+const filled = (open: N): N => mix(mix(open, vec3((luminance as N)(open)), PALE).mul(FILL), open, G.night);
+const clouded = (open: N): N => mix(filled(open), open.mul(0.5).add(deck()), smoothstep(0.1, 0.8, SKY.cover));
 /** Lights of the far city on the underside of low cloud: what still shows walls and ground where no lamp reaches. */
 const afterglow = (): N => vec3(0.074, 0.091, 0.115).mul(G.night.mul(G.night)).mul(SKY.cover.mul(0.6).add(0.4)).mul(SKY.dust.oneMinus());
 /** What low cloud and dust send back down of the lamps on both shores: slate, or amber. */
-const CLOUD = [0.25, 0.31, 0.38] as const;
+const CLOUD = [0.1, 0.125, 0.155] as const;
 const AMBER = [0.72, 0.49, 0.26] as const;
 /** Dust colours the air in front of things far more than the light that falls on them. */
 const settled = (c: N): N => mix(c, vec3((luminance as N)(c)), SKY.dust.mul(0.7));

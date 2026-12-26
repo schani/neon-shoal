@@ -1,7 +1,7 @@
 import { CustomBlending, type MeshStandardNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type StorageInstancedBufferAttribute } from 'three/webgpu';
 import {
   attribute, bool, cameraPosition, cos, cross, float, Fn, If, instanceIndex, interleavedGradientNoise, mix, normalGeometry, normalLocal, normalWorldGeometry, output, positionGeometry,
-  positionPrevious, positionView, positionWorld, property, screenCoordinate, sin, smoothstep, storage, texture, uint, uniform, unpackUnorm4x8, uv, vec2, vec3, vec4, wgslFn,
+  positionPrevious, positionView, positionWorld, property, screenCoordinate, sin, smoothstep, step, storage, texture, uint, uniform, unpackUnorm4x8, uv, vec2, vec3, vec4, wgslFn,
 } from 'three/tsl';
 import type { Fog } from '../../fog/fog';
 import type { RadianceVolume } from '../../gi/radianceVolume';
@@ -41,6 +41,9 @@ export const coatOver = (hem: number): number => Math.min(0.98, (WAIST - hem) / 
 const SLEEVE = 1 << 25;
 /** Where on the chart of a sleeve it is sewn in, in the metres of `height`. */
 const ARMHOLE = 0.259;
+const [ELBOW, CUFF] = [0.62, 0.89];
+/** On the chart of the trunk: where the hood is sewn on, and the belt. */
+const [NECK, BELT] = [1.475, 1.075];
 
 export interface PeopleBuffers {
   poser: Poser;
@@ -92,11 +95,11 @@ class Wearer {
     return vec3(this.bones.element(at).w, this.bones.element(at.add(1)).w, this.bones.element(at.add(2)).w);
   }
 
-  /** Direction in which they look, in the world. */
-  gaze(slot: N): N {
+  /** Where the left (0), the top (1) or the front (2) of a bone points in the world. */
+  side(bone: number, k: number, slot: N): N {
     const { rows, now } = this.b.poser;
-    const at: N = slot.mul(rows).add(EYE * 3).add(now);
-    return vec3(this.bones.element(at).z, this.bones.element(at.add(1)).z, this.bones.element(at.add(2)).z).normalize();
+    const at: N = slot.mul(rows).add(bone * 3).add(now);
+    return vec3(...[0, 1, 2].map((r) => this.bones.element(at.add(r)).element(k))).normalize();
   }
 
   /** Where a point of the head lies from between the eyes, in metres: to their left, up, ahead. */
@@ -147,7 +150,12 @@ class Wearer {
       const ends: N = float(WAIST).sub(long.mul(WAIST - HEM)).max(0.58);
       const under: N = this.flag(3).equal(uint(1)).select(this.channel(5).z, float(0)).mul(smoothstep(0, 0.1, p.y.sub(ends)));
       const lining: N = region.notEqual(uint(Region.coat)).and(this.rig.z.bitAnd(uint(SLEEVE)).notEqual(uint(0))).toVar();
-      p.addAssign(n.mul(mix(this.channel(1).y, float(-0.025), under).mul(cloth).mul(lining.select(float(-1), float(1)))));
+      // Lapels have a back: on the trunk all of it goes towards the spine.
+      const spine: N = vec3(p.x, n.y.max(0).mul(0.15), p.z.add(0.02)).add(vec3(0, 0, 1e-5)).normalize();
+      // Elbows most: bent, they would come through the sleeve.
+      const elbow: N = smoothstep(0.27, 0.35, p.x.abs()).mul(smoothstep(0.54, 0.46, p.x.abs()));
+      const inward: N = mix(n, spine, smoothstep(0.2, 0.14, p.x.abs())).mul(cloth.mul(0.013).add(elbow.mul(0.012)).add(0.012));
+      p.addAssign(n.mul(this.channel(1).y).mul(cloth).mul(lining.select(float(-1), under.oneMinus())).sub(inward.mul(under)).toVar());
       // Bows and pockets stand off the hips.
       const hip: N = under.mul(smoothstep(0.95, 1.1, p.y).oneMinus()).mul(0.1).oneMinus();
       p.mulAssign(vec3(hip, 1, hip));
@@ -219,6 +227,21 @@ export function frame(q: N): { across: N; down: N } {
   const across: N = unit(u.add((cross as N)(v, n).mul(hand))).toVar();
   return { across, down: (cross as N)(n, across).mul(hand).toVar() };
 }
+
+/** Clouds of 0..1, one to a cell. */
+const clouds = (q: N): N => {
+  const [cell, f]: [N, N] = [q.floor().toVar(), q.fract().toVar()];
+  const at = (x: number, y: number): N => rand(cell.add(vec2(x, y)));
+  const w: N = f.mul(f).mul(f.mul(-2).add(3)).toVar();
+  return mix(mix(at(0, 0), at(1, 0), w.x), mix(at(0, 1), at(1, 1), w.x), w.y);
+};
+/** Round spots of 0..1, one or none per cell and up to `wide` of it across. */
+const spots = (q: N, share: N, wide: number): N => {
+  const cell: N = q.floor().toVar();
+  const size: N = rand(cell.add(41.7)).mul(0.7).add(0.3).mul(wide / 2);
+  const off: N = q.fract().sub(0.5).sub(vec2(rand(cell), rand(cell.add(17.3))).sub(0.5).mul(1 - wide)).length();
+  return smoothstep(size, size.mul(0.3), off).mul(rand(cell.add(73.1)).lessThan(share).select(float(1), float(0)));
+};
 
 /** Raindrops standing on a surface, one or none per cell: slopes, and how much is drop. */
 const drops = (q: N, share: N): N => {
@@ -389,34 +412,82 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     glow.addAssign(is(Region.screen).select(vec3(0.5, 0.72, 1).mul(lines.mul(0.7).add(0.3)).mul(weather.z).mul(0.022), vec3(0)));
   };
 
-  /** Raincoats: folds as tools/assets/people/folds.mjs lays them out, the trunk on the left, a sleeve on the right, and welded seams. Returns how milky it is, about 1, and how much of a seam or a press stud there is. */
+  /**
+   * Raincoats: folds as tools/assets/people/folds.mjs lays them out, the trunk on the left, a sleeve on the right, and all that is sewn on, by the cuts of wardrobe.mjs.
+   * Returns how milky it is, about 1, how much of a seam or a press stud there is, how wet it is, and how much an edge above shades it.
+   */
   const plastic = (n: N, rough: N, wet: N): N => {
     const q: N = (uv() as N).toVar();
     const flat: N = q.mul(vec2(1.25, 2.2)).toVar();
     const { across, down } = frame(flat);
     const height: N = q.y.mul(2.2).toVar();
+    const smooth: N = n.toVar();
     const sleeve: N = flags.bitAnd(uint(SLEEVE)).notEqual(uint(0)).toVar();
+    const cut: N = flags.shiftRight(28).toVar();
+    /** A number for each: parka, trench coat, anorak, slicker, cagoule, belted. */
+    const by = (...v: number[]): N => v.slice(0, -1).reduceRight((rest: N, x, k) => cut.equal(uint(k)).select(float(x), rest), float(v.at(-1)!));
     const lies: N = sleeve.select(vec2(q.x.div(0.48).add(16 / 15), height.sub(0.16).div(0.88)), vec2(q.x.div(0.96), height.sub(0.3).div(1.55))).mul(vec2(15 / 32, 1)).add(vec2(1 / 64, 0));
     const folds: N = shared('folds', lies).toVar();
     // Where a sleeve is sewn in and on top of the shoulders the charts do not meet.
     const even: N = sleeve.select(smoothstep(ARMHOLE, ARMHOLE + 0.08, height), smoothstep(0.95, 0.6, n.y));
-    const slope: N = folds.xy.mul(2).sub(1).mul(1.36).mul(even).add(shared('cloth', flat.mul(0.8).add(seed)).xy.mul(2).sub(1).mul(0.25)).toVar();
-    const d: N = beads(flat, wet.mul(upward(n)).mul(0.7), wet.mul(0.5));
+    const crumpled: N = shared('cloth', flat.mul(1.9).add(seed)).toVar();
+    // It gathers at a belt, and in rings at elbows and cuffs.
+    const bell = (off: N, wide: number): N => off.div(wide).pow2().negate().exp();
+    const belted: N = by(0, 1, 0, 0, 0, 1).toVar();
+    const pulled: N = shared('cloth', sleeve.select(vec2(flat.x.mul(0.9), height.mul(6)), vec2(flat.x.mul(5), height.mul(0.8))).add(seed)).xy.mul(2).sub(1).mul(sleeve.select(vec2(0, bell(height.sub(ELBOW), 0.08).add(bell(height.sub(CUFF), 0.06).mul(0.7))), vec2(bell(height.sub(BELT), 0.1).mul(belted), 0)));
+    const slope: N = folds.xy.mul(2).sub(1).mul(1.2).mul(even).add(crumpled.xy.mul(2).sub(1).mul(0.2)).add(pulled).toVar();
+    // Rain lies on hood and shoulders and runs down in streaks; the rest stays dry.
+    const over: N = sleeve.select(smoothstep(0.62, 0.3, height), smoothstep(1.12, 1.42, height));
+    const streak: N = clouds(vec2(flat.x.mul(34), height.mul(2.2).add(seed.mul(9)))).smoothstep(0.62, 0.8).mul(sleeve.select(float(0), smoothstep(0.8, 1.35, height))).mul(0.42);
+    const soaking: N = wet.mul(smoothstep(0.3, 0.6, upward(n).mul(over.mul(0.8).add(0.2)).add(crumpled.z.sub(0.5).mul(0.5))).max(streak)).toVar();
+    const d: N = beads(flat, soaking.mul(0.6), soaking.mul(0.45).add(wet.mul(0.04)));
     n.assign(n.add(across.mul(slope.x.add(d.x.mul(0.7)))).add(down.mul(slope.y.add(d.y.mul(0.7)))).normalize());
-    rough.assign(float(0.2).sub(d.z.mul(0.11)));
+    rough.assign(mix(float(0.36), float(0.2), soaking).sub(d.z.mul(0.09)));
     // Finer than a pixel they would only flicker.
-    const fine: N = smoothstep(0.004, 0.0015, (q.dFdx() as N).abs().add((q.dFdy() as N).abs()).length().mul(G.fine)).toVar();
-    const trunk: N = sleeve.select(float(0), fine).toVar();
+    const pixel: N = (flat.dFdx() as N).abs().add((flat.dFdy() as N).abs()).length().mul(G.fine).toVar();
+    const fine: N = smoothstep(0.007, 0.0026, pixel).toVar();
+    const trunk: N = sleeve.select(float(0), float(1)).toVar();
+    const shaded: N = float(0).toVar();
     const seam = (off: N, dir: N, on: N = trunk): N => {
       const at: N = off.div(0.0026);
-      const deep: N = at.mul(at).negate().exp().mul(on).toVar();
+      const deep: N = at.mul(at).negate().exp().mul(on).mul(fine).toVar();
       n.assign(n.add(dir.mul(at.mul(deep).mul(0.9))).normalize());
       return deep;
     };
-    const mid: N = q.x.sub(0.48).abs().mul(1.25).toVar();
-    const welt: N = seam(mid.sub(0.3), across).max(seam(mid.sub(0.592), across)).max(seam(mid.sub(0.033), across)).max(seam(height.sub(0.39), down)).max(seam(height.sub(ARMHOLE), down, fine.sub(trunk)));
-    const stud: N = smoothstep(0.0075, 0.006, vec2(mid, height.div(0.13).fract().sub(0.5).mul(0.13)).length()).mul(trunk).mul(smoothstep(1.36, 1.35, height));
-    return vec2(folds.z.mul(2).clamp(0.5, 1.5), welt.mul(0.25).max(stud.mul(0.8)));
+    /** Something flat sewn on, `half` as large: its edge catches light and throws a shadow, most of it below. Returns where it is. */
+    const panel = (off: N, half: N, on: N): N => {
+      const past: N = off.abs().sub(half).toVar();
+      const level: N = past.y.greaterThan(past.x).toVar();
+      const beyond: N = past.x.max(past.y).toVar();
+      const wide: N = pixel.max(0.003).toVar();
+      const lip: N = beyond.div(wide).pow2().negate().exp().mul(0.0034).div(wide).mul(on);
+      n.assign(n.add(level.select(down.mul(off.y.sign()), across.mul(off.x.sign())).mul(lip)).normalize());
+      const below: N = level.select(off.y.lessThan(0).select(float(0.26), float(0.1)), float(0.2));
+      shaded.assign(shaded.max(smoothstep(pixel.add(0.007), 0, beyond).mul(step(0, beyond)).mul(below).mul(on).mul(smoothstep(0.03, 0.01, pixel))));
+      return step(beyond, 0).mul(on).toVar();
+    };
+    const side: N = q.x.sub(0.48).mul(1.25).toVar();
+    const mid: N = side.abs().toVar();
+    const pocket: N = height.sub(by(0.9, 0.92, 1.2, 0.88, 0.84, 0.92)).toVar();
+    // Seen from the side the folds would tear pockets into zigzags.
+    const flush: N = trunk.mul(smoothstep(0.011, 0.004, pixel)).toVar();
+    panel(vec2(mid.sub(0.165), pocket.add(0.085)), vec2(0.074, 0.085), flush.mul(by(0.5, 0, 0, 0.5, 0, 0)));
+    panel(vec2(mid.sub(by(0.165, 0.17, 0, 0.165, 0, 0.16)), pocket), vec2(by(0.08, 0.014, 0.11, 0.08, 0.14, 0.014), by(0.028, 0.08, 0.026, 0.024, 0.09, 0.075)), flush);
+    panel(vec2(0, height.sub(1.5)), vec2(9, cos(mid.mul(9)).mul(0.02).add(0.2)), trunk.mul(by(0.8, 1, 0, 0, 0.8, 0)));
+    const front: N = panel(vec2(side.sub(by(0.02, 0.05, 0, 0.02, 0, 0.018)), height.sub(by(0.8, 0.8, 1.32, 0.8, 1.32, 0.8))), vec2(by(0.034, 0.075, 0.02, 0.04, 0.018, 0.03), by(0.64, 0.64, 0.2, 0.64, 0.2, 0.64)), trunk);
+    // A belt is pulled tight.
+    n.assign(mix(n, smooth, smoothstep(0.026, 0.02, height.sub(BELT).abs()).mul(trunk).mul(belted).mul(0.8)).normalize());
+    const belt: N = panel(vec2(0, height.sub(BELT)), vec2(9, 0.021), trunk.mul(belted));
+    const buckle: N = panel(vec2(side.sub(0.03), height.sub(BELT)), vec2(0.024, 0.027), trunk.mul(belted));
+    panel(vec2(0, height.sub(CUFF)), vec2(9, 0.013), sleeve.select(float(1), float(0)).mul(by(1, 1, 0, 0, 0, 1)));
+    // Slickers are held by clasps, the others by press studs or a zip.
+    const step15: N = height.div(0.15).fract().sub(0.5).mul(0.15).toVar();
+    const clasp: N = panel(vec2(side.sub(0.035), step15), vec2(0.03, 0.009), trunk.mul(by(0, 0, 0, 1, 0, 0)).mul(step(height, 1.36)));
+    const zip: N = smoothstep(0.004, 0.002, mid).mul(front).mul(by(0, 0, 1, 0, 1, 0)).mul(fine);
+    const welt: N = seam(mid.sub(0.3), across).max(seam(mid.sub(0.592), across)).max(seam(height.sub(NECK), down, trunk.mul(by(1, 0, 1, 0, 1, 1)))).max(seam(height.sub(0.545), down)).max(seam(height.sub(ARMHOLE), down, trunk.oneMinus()));
+    const stud: N = smoothstep(0.0075, 0.006, vec2(mid.sub(by(0.02, 0.06, 0, 0, 0, 0.018)), height.div(0.13).fract().sub(0.5).mul(0.13)).length()).mul(trunk).mul(fine).mul(smoothstep(1.36, 1.35, height)).mul(by(1, 1, 0, 0, 0, 1)).mul(belt.oneMinus());
+    shaded.assign(shaded.max(belt.mul(0.16)).max(buckle.max(clasp).mul(0.6)).max(zip.mul(0.6)));
+    return vec4(folds.z.mul(2).clamp(0.5, 1.5), welt.mul(0.25).max(stud.mul(0.8)), soaking, shaded);
   };
 
   // Runs first; every other slot reads the variables it fills.
@@ -455,7 +526,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       If(is(Region.coat), () => {
         const made: N = plastic(n, rough, wet).toVar();
         tint.assign(paint.coat.mul(vec4(1, 1, 1, made.x.mul(made.x))));
-        edge.assign(made.y);
+        edge.assign(made.y.max(made.w.mul(0.12)));
         creased.assign(made.x.smoothstep(0.85, 1.4));
         there.assign((G.rain as N).smoothstep(0.1, 0.14));
       }).Else(() => {
@@ -481,10 +552,10 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       plain(n, albedo, rough, wet);
     }).ElseIf(is(Region.coat), () => {
       const made: N = plastic(n, rough, wet).toVar();
-      s.ao.mulAssign(made.x.min(1));
-      albedo.assign(paint.coat.rgb.mul(made.x.mul(0.3).add(0.7)).mul(made.y.mul(0.5).add(1)));
-      // Nylon: duller than plastic.
-      rough.mulAssign(2).addAssign(0.05);
+      s.ao.mulAssign(made.x.min(1).mul(made.w.oneMinus()));
+      albedo.assign(paint.coat.rgb.mul(made.x.mul(0.3).add(0.7)).mul(made.y.mul(0.5).add(1)).mul(made.w.mul(-0.6).add(1)).mul(made.z.mul(-0.22).add(1)));
+      // Nylon: duller than plastic, but for slickers.
+      rough.mulAssign(flags.shiftRight(28).equal(uint(3)).select(float(1.4), float(1.8)));
     }).Else(() => {
       const { across, down } = frame(uv());
       const hat: N = is(Region.hard);
@@ -502,9 +573,10 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       const feel: N = b.cloth.element(piece.add(1)).toVar();
       const thread: N = numbered(sewn.x, (uv() as N).mul(sewn.y)).toVar();
       const skinned: N = (uv() as N).mul(head.select(float(1), float(3))).toVar();
-      const pores: N = shared('pores', skinned.mul(34)).mul(0.6).add(shared('pores', skinned.mul(9).add(0.37)).mul(0.4)).toVar();
+      const [tight, loose]: [N, N] = [shared('pores', skinned.mul(34)).toVar(), shared('pores', skinned.mul(9).add(0.37)).toVar()];
+      const pores: N = tight.mul(0.5).add(loose.mul(0.5)).toVar();
       const bare: N = hairy.oneMinus().mul(flesh.select(float(1), float(0))).toVar();
-      const fine: N = thread.xy.mul(2).sub(1).mul(feel.z).mul(cloth.select(float(0.7), float(0))).add(pores.xy.mul(2).sub(1).mul(bare).mul(0.7));
+      const fine: N = thread.xy.mul(2).sub(1).mul(feel.z).mul(cloth.select(float(0.7), float(0))).add(pores.xy.mul(2).sub(1).mul(bare).mul(0.9));
       const woven: N = feel.x.greaterThan(0.6);
       // Soft cloth has soft folds. Locks are painted; their relief would break the shine into shards.
       const folds: N = woven.select(is(Region.lower).select(float(0.85), float(1)), float(1.35));
@@ -532,8 +604,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       const splash: N = positionWorld.y.sub(wearer.channel(0, slot).y).add(streak.mul(0.12)).smoothstep(0.1, 0.25).oneMinus().mul(0.8);
       const damp: N = wet.mul(smoothstep(0.3, 0.85, upward).max(run).max(splash)).toVar();
       // Beads that catch light on shoulders and wet skin.
-      const bead: N = drops((uv() as N).mul(cloth.select(float(420), float(150))), damp.mul(cloth.select(float(0.4), hairy.oneMinus().mul(0.25)))).toVar();
-      n.assign(n.add(across.mul(bead.x).add(down.mul(bead.y)).mul(cloth.select(float(0.45), float(0.8)))).normalize());
+      const bead: N = drops((uv() as N).mul(cloth.select(float(420), float(150))), damp.mul(cloth.select(float(0.4), hairy.oneMinus().mul(0.09)))).toVar();
+      n.assign(n.add(across.mul(bead.x).add(down.mul(bead.y)).mul(cloth.select(float(0.45), float(0.6)))).normalize());
       const worn: N = thread.z.mul(2).sub(1).mul(feel.z).mul(0.8).add(1).clamp(0.3, 1.8);
       albedo.assign(c.rgb.mul(cloth.select(worn.mul(mix(float(1), float(0.5), damp)), float(1))));
       const dry: N = cloth.select(woven.select(feel.x.add(grime.sub(0.5).mul(0.1)).clamp(0.8, 0.95), feel.x.sub(gloss.mul(0.25)).add(grime.sub(0.5).mul(0.2)).add(float(1).sub(detail).mul(0.12)).max(feel.x)), mix(float(0.86), float(0.42), gloss.mul(2.2).clamp()));
@@ -544,7 +616,17 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
 
       // Skin: oil on forehead, nose and cheekbones, and rain on top of it. Blood shows in nose and ears, and light goes through them.
       const blood: N = float(0).toVar();
-      const oil: N = float(0.2).toVar();
+      const oil: N = float(0.1).toVar();
+      // What colours it: blood in blotches, freckles and moles.
+      const stain: N = vec3(0).toVar();
+      If(flesh, () => {
+        const q: N = skinned.add(seed.mul(7)).toVar();
+        const near: N = smoothstep(0.012, 0.004, (skinned.dFdx() as N).abs().add((skinned.dFdy() as N).abs()).length().mul(G.fine)).toVar();
+        const flush: N = clouds(q.mul(19)).add(clouds(q.mul(47)).mul(0.7)).add(clouds(q.mul(113)).sub(0.5).mul(0.4).mul(near)).sub(0.85);
+        const freckled: N = seed.mul(37.7).fract().smoothstep(0.7, 1).mul(0.6).add(head.select(float(0.04), float(0.2)));
+        const brown: N = spots(q.mul(83), freckled, 0.5).mul(0.5).add(spots(q.mul(37).add(0.5), freckled.mul(0.7), 0.3).mul(0.6)).add(spots(q.mul(8), float(0.3), 0.045).mul(1.6)).mul(near);
+        stain.assign(vec3(0.16, 0.38, 0.34).mul(flush.mul(head.select(float(0.75), float(1.1)))).add(vec3(0.3, 0.55, 0.75).mul(brown)));
+      });
       If(flesh.and(head), () => {
         const at: N = wearer.face(slot).toVar();
         const spot = (x: number, y: number, z: number, wide: number): N => {
@@ -555,12 +637,15 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
         const ear: N = at.x.abs().smoothstep(0.074, 0.084).mul(at.y.smoothstep(-0.09, -0.06)).mul(at.z.smoothstep(-0.06, -0.04).oneMinus());
         blood.assign(nose.mul(0.7).max(ear).max(spot(0.042, -0.04, 0, 0.022).mul(0.35)).mul(bare));
         oil.assign(nose.max(spot(0, 0.05, 0.02, 0.035)).max(spot(0.045, -0.018, 0, 0.018).mul(0.8)).max(spot(0, -0.068, 0.025, 0.02)).max(0.2));
+        // Thin skin round the eyes.
+        stain.addAssign(vec3(0.12, 0.17, 0.12).mul(spot(0.03, -0.013, -0.004, 0.011).add(spot(0.018, -0.002, 0, 0.008))));
       });
-      const patchy: N = shared('cloth', skinned.mul(3.1)).z.sub(0.5);
-      const skinRough: N = mix(float(0.58), float(0.4), oil).add(patchy.mul(0.16)).add(pores.z.oneMinus().mul(0.2)).clamp(0.35, 0.62).sub(damp.mul(0.14)).sub(bead.z.mul(0.2));
+      // It shines in patches: where it is oily and between its pores.
+      const sheen: N = loose.z.smoothstep(0.45, 0.95).mul(1.3).add(0.25).mul(tight.z.mul(0.6).add(0.5)).toVar();
+      const skinRough: N = mix(float(0.6), float(0.42), oil).add(sheen.oneMinus().mul(0.12)).clamp(0.36, 0.7).sub(damp.mul(0.14)).sub(bead.z.mul(0.2));
       rough.assign(flesh.select(skinRough, rough));
-      albedo.assign(flesh.select(mix(tinted(albedo), albedo.mul(paint.skin.rgb).mul(pores.z.mul(0.3).add(0.76)), hairy.oneMinus()), albedo));
-      s.f0.assign(flesh.select(vec3(0.028), s.f0));
+      albedo.assign(flesh.select(mix(tinted(albedo), albedo.mul(paint.skin.rgb).mul(pores.z.mul(0.3).add(0.78)).mul(stain.negate().exp()), hairy.oneMinus()), albedo));
+      s.f0.assign(flesh.select(vec3(0.028).mul(sheen.add(damp.mul(0.3))), s.f0));
       albedo.mulAssign(mix(vec3(1), vec3(1.06, 0.8, 0.76), blood));
       body.flesh.assign(vec3(blood.mul(0.5).add(1), 0.36, 0.2).mul(bare));
       // Lids and lips are no deep pits.
@@ -570,16 +655,18 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       hair(n, detail.sub(1).mul(hairy).add(1), hairy, wet);
       rough.assign(s.rough);
 
-      // Eyes: wet, and shaded by their lids.
-      const eye: N = is(Region.eye);
-      const lid: N = smoothstep(0.05, 0.75, shade);
-      rough.assign(eye.select(float(0.09), rough));
-      albedo.assign(eye.select(albedo.mul(mix(float(0.7), float(1.3), luma(albedo).smoothstep(0.1, 0.22))).mul(lid.mul(0.35).add(0.65)), albedo));
-      // Too little to be flesh: the lamps put a light into it, see `shineLamps`.
-      body.flesh.assign(eye.select(vec3(0.02, 0, 0), body.flesh));
-      s.ao.assign(eye.select(lid.mul(0.4).add(0.6), s.ao));
-      If(eye, () => {
-        body.along.assign(wearer.gaze(slot));
+      // Eyes: wet, shaded by the upper lid, and red in the corners.
+      If(is(Region.eye), () => {
+        const ball: N = normalWorldGeometry;
+        const lid: N = smoothstep(0.05, 0.75, shade).mul(0.35).add(0.65).mul(ball.dot(wearer.side(HEAD, 1, slot)).smoothstep(0, 0.42).mul(-0.6).add(1)).toVar();
+        const white: N = luma(albedo).smoothstep(0.1, 0.22).toVar();
+        const corner: N = ball.dot(wearer.side(HEAD, 0, slot)).abs().smoothstep(0.4, 0.8).mul(white);
+        albedo.mulAssign(mix(float(0.7), float(1), white).mul(lid).mul(mix(vec3(1), vec3(0.85, 0.58, 0.52), corner)));
+        rough.assign(0.09);
+        // Too little to be flesh: the lamps put a light into it, see `shineLamps`.
+        body.flesh.assign(vec3(0.02, 0, 0));
+        s.ao.assign(lid);
+        body.along.assign(wearer.side(EYE, 2, slot));
       });
       // Between the lips it is dark red.
       const mouth: N = is(Region.mouth);

@@ -34,7 +34,7 @@ import { CODEX } from './codex';
 import { Evening, FIRST_WEATHER } from './evening';
 import { Foresight, type Trial } from './foresight';
 import { Focus } from './focus';
-import { framing, glimpse, portrait } from './framing';
+import { framing, glimpse, heading, portrait } from './framing';
 import { Gestures } from './input/gestures';
 import { Keys } from './input/keys';
 import { Pad } from './input/pad';
@@ -59,6 +59,9 @@ const REST = 0.45;
 /** Seconds the pointer rests before the camera goes where the town is seen best, and before it comes down from building. */
 const PAUSE = 1;
 const GAZE = 7;
+/** Seconds without any input before the camera looks past a house in the way, and seconds it takes to turn. */
+const STILL = 8;
+const GLIDE = 3;
 /** Hour of the first evening. */
 const FIRST_HOUR = 20.15;
 /** Seconds that the outline of a street to be laid stays on each platform. */
@@ -67,6 +70,8 @@ const STRIDE = 0.45;
 const STREET = 5;
 /** Platforms in one stroke that make a street. */
 const PACES = 3;
+/** Lessons that show where to drag. */
+const WAYS: readonly (Lesson | null)[] = ['street', 'alley'];
 /** Pixels around the first platform and house that count as pointing at them. */
 const MAGNET = 90;
 /** Frames the screen stays black over a new city, so that its people are in place. */
@@ -112,10 +117,14 @@ export class Game implements GameApi {
   private readonly focus = new Focus();
   /** The view is being moved with keys or sticks. */
   private turning = false;
-  /** Platforms that would make a first street, once that is wanted. */
+  /** Platforms that would make a street, once that is wanted. */
   private course: readonly number[] | null = null;
   /** The same once the camera has come to rest with them in sight. */
   private lane: readonly number[] | null = null;
+  /** This stroke has laid enough platforms for a street. */
+  private paved = false;
+  /** Seconds since the last input of any kind. */
+  private still = 0;
   /** The camera is still ours to move. */
   private framed = false;
   private readonly found: Set<FormationKind>;
@@ -200,6 +209,7 @@ export class Game implements GameApi {
       used: (device) => this.set({ device }),
       locked: (pointerLocked) => this.set({ pointerLocked }),
     });
+    for (const type of ['pointermove', 'pointerdown', 'pointerup', 'wheel', 'keydown', 'keyup']) addEventListener(type, () => this.stir(), { capture: true, passive: true });
     addEventListener('pagehide', () => this.leaving());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.leaving();
@@ -371,7 +381,9 @@ export class Game implements GameApi {
   // ---------------------------------------------------------------- the frame
 
   update(dt: number): void {
+    this.still += dt;
     this.pad.poll();
+    if (this.pad.active) this.stir();
     if (this.pad.active && this.view.device !== 'gamepad') this.set({ device: 'gamepad' });
     this.gestures.update(dt);
     this.moveCurtain(dt);
@@ -432,6 +444,7 @@ export class Game implements GameApi {
   }
 
   private runClock(dt: number): void {
+    if (this.evening?.strikes(dt)) this.strike();
     const passed = this.evening?.advance(dt);
     if (passed) this.moveClock((this.view.hour + passed) % 24);
     if (!this.view.clockRuns || this.view.mode === 'title') return;
@@ -499,7 +512,7 @@ export class Game implements GameApi {
 
   /** Where the pointer means to build. The first room is hard to miss. */
   private aimAt(x: number, y: number): ReturnType<CityScene['ray']> {
-    const first = this.view.lesson === 'street' ? null : this.invitation();
+    const first = WAYS.includes(this.view.lesson) ? null : this.invitation();
     if (first) {
       const { centers } = this.town.grid;
       const [cx, cz] = [centers[first.cell * 2]!, centers[first.cell * 2 + 1]!];
@@ -511,6 +524,7 @@ export class Game implements GameApi {
 
   private press(ray: ReturnType<CityScene['ray']>): void {
     this.prime();
+    this.paved = false;
     const no = this.builder.press(ray);
     if (!no) {
       this.felt(this.view.tool === 'erase' ? 'remove' : 'add');
@@ -530,11 +544,24 @@ export class Game implements GameApi {
 
   private letGo(): void {
     this.site = this.builder.release() ?? this.site;
+    if (this.paved && !this.learned('street')) this.learned('alley');
+    this.paved = false;
   }
 
   private prime(): void {
     this.builder.tool = this.view.tool;
     this.builder.room = packRoom(this.view.style, this.view.hue);
+  }
+
+  /** The house nearest to the middle of the picture strikes its signs, and its neighbours with it. */
+  private strike(): void {
+    const { centers, cellCount } = this.town.grid;
+    let [best, least] = [-1, 0.7];
+    for (let c = 0; c < cellCount; c++) {
+      const p = this.town.top(c) > 0 ? this.scene.project(centers[c * 2]!, levelTop(1), centers[c * 2 + 1]!) : null;
+      if (p && Math.hypot(p.x, p.y) < least) [best, least] = [c, Math.hypot(p.x, p.y)];
+    }
+    if (best >= 0) this.scene.strike(best);
   }
 
   /** What an edit does to the hands and the camera. */
@@ -592,6 +619,11 @@ export class Game implements GameApi {
   /** Seconds a tapped jump is still held. */
   private jumpFor = 0;
 
+  private stir(): void {
+    this.still = 0;
+    this.scene.orbit.stir();
+  }
+
   private keyPressed(code: string): void {
     if (this.view.mode === 'walk' && code === 'KeyE') this.act();
     if (this.view.device === 'gamepad') this.set({ device: 'mouse' });
@@ -604,8 +636,10 @@ export class Game implements GameApi {
     const forward = keys.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']) - pad.ly;
     const shift = keys.has('ShiftLeft', 'ShiftRight');
     const invert = this.view.settings.invertY ? -1 : 1;
-    this.turning ||= !!(right || forward || keys.has('KeyQ', 'KeyE') || pad.rx || pad.ry || pad.lt || pad.rt);
+    const steered = !!(right || forward || keys.has('KeyQ', 'KeyE') || pad.rx || pad.ry || pad.lt || pad.rt);
+    this.turning ||= steered;
     if (mode === 'build') {
+      if (steered) this.framed = false;
       scene.orbit.drive(right, forward, keys.axis(['KeyE'], ['KeyQ']), dt);
       if (pad.rx || pad.ry) scene.orbit.rotate(pad.rx * 420 * dt, -pad.ry * 300 * dt * -invert);
       if (pad.lt || pad.rt) scene.orbit.zoom((pad.rt - pad.lt) * 1.5 * dt);
@@ -697,15 +731,25 @@ export class Game implements GameApi {
       this.site = null;
     }
     if (rest >= GAZE && rest - dt < GAZE) orbit.sink();
+    if (this.still >= STILL && this.still - dt < STILL && this.framed && !this.course?.length && !orbit.flying && !this.view.settings.reducedMotion) this.lookPast();
   }
 
   /** Until the player takes the camera, it steps back as the first town grows. */
   private keepFramed(): void {
     const { orbit } = this.scene;
-    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, orbit.yaw, this.course ?? []);
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, orbit.yaw, (this.view.lesson === 'street' && this.course) || []);
     const aside = Math.hypot(x - orbit.target.x, z - orbit.target.z);
     if (distance < orbit.distance * 1.03 && aside < orbit.distance * 0.06) return;
     orbit.flyTo(x, y, z, Math.max(distance, orbit.distance), orbit.yaw, pitch);
+  }
+
+  /** It turns a little where a house hides the street. */
+  private lookPast(): void {
+    const { orbit } = this.scene;
+    const yaw = heading(this.town, orbit.yaw, HOME_YAW);
+    if (yaw === orbit.yaw) return;
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, yaw);
+    orbit.glide(x, y, z, Math.max(distance, orbit.distance), yaw, pitch, GLIDE);
   }
 
   /** Place of a platform on the screen, from -1 to 1 each way; null where a boat lies and beyond what a step back would show. */
@@ -713,20 +757,23 @@ export class Game implements GameApi {
     const { centers } = this.town.grid;
     const [x, z] = [centers[cell * 2]!, centers[cell * 2 + 1]!];
     const p = this.scene.life.berthed(x, z) ? null : this.scene.project(x, levelTop(0), z);
-    return p && Math.abs(p.x) < 1.4 && Math.abs(p.y) < 0.95 ? p : null;
+    // By the second street the town fills the picture as it is.
+    const [wide, low] = this.view.lesson === 'alley' ? [0.85, -0.6] : [1.4, -0.95];
+    return p && Math.abs(p.x) < wide && p.y > low && p.y < 0.95 ? p : null;
   }
 
-  /** The sea asks for a platform, the platform for a house, and once the house stands a street runs out over the sea. */
+  /** The sea asks for a platform, the platform for a house, and once the house stands streets run out over the sea. */
   private invitation(): GhostState | null {
     const { town, builder } = this;
     const { lesson } = this.view;
     if (this.view.uiHidden) return null;
-    if (lesson === 'street' && !this.course) {
+    const way = WAYS.includes(lesson);
+    if (way && !this.course) {
       this.course = lane(town, STREET, (cell) => this.sight(cell));
-      if (this.framed) this.keepFramed();
+      if (this.framed && lesson === 'street') this.keepFramed();
     }
     if (!this.scene.orbit.flying) this.lane = this.course;
-    const next = lesson === 'street' ? this.lane?.[Math.floor(this.coach.shown / STRIDE) % (STREET + 2)] : undefined;
+    const next = way ? this.lane?.[Math.floor(this.coach.shown / STRIDE) % (STREET + 2)] : undefined;
     const at =
       lesson === 'platform' && !town.roomCount() ? { cell: town.grid.cellAt(0, 0), level: 0 } : lesson === 'room' && town.top(builder.plot) === 0 ? { cell: builder.plot, level: 1 } : next !== undefined ? { cell: next, level: 0 } : null;
     return at && { ...at, mode: 'add', color: roomSwatch(packRoom(this.view.style, this.view.hue)).neon, calling: true };
@@ -814,7 +861,7 @@ export class Game implements GameApi {
           if (!e.to) this.learned('remove');
           else if (e.level) this.learned(e.level > 1 ? 'higher' : 'room');
         }
-        if (edits.some((e) => e.to && !e.level) && !this.learned('platform') && this.builder.laid >= PACES) this.learned('street');
+        if (edits.some((e) => e.to && !e.level) && !this.learned('platform') && this.builder.laid >= PACES) this.paved = true;
       }
       this.scene.orbit.drift = 0;
     }
@@ -1127,6 +1174,7 @@ export class Game implements GameApi {
 
   private showRoom(cell: number, level: number, color: number, f?: Formation): void {
     if (this.view.mode !== 'build') this.build();
+    this.framed = false;
     const { grid } = this.town;
     const { orbit } = this.scene;
     // Most of a crown stands above its roof.

@@ -64,6 +64,60 @@ export function framing(town: Town, aspect: number, yaw: number, planned: readon
   return { x, y: low(distance) * (1 - city) + (10 + mean * 0.7) * city, z, distance, pitch: restPitch(distance) };
 }
 
+/** Metres from the middle to the edge of the largest town that the camera turns to by itself. */
+const SMALL = 40;
+/** Headings tried, radians from the first one, the furthest that one may be from the present one, and the share of the picture that a radian of turning must be worth. */
+const ASIDE = [-0.34, -0.17, 0.17, 0.34];
+const MOST = 0.349;
+const WAY = 0.02;
+/** Storeys of a house that shuts off what is behind it, and what each of them counts against the share of the streets. */
+const TOWER = 2;
+const SHUT = 0.04;
+/** Points looked at from left to right and from top to bottom. */
+const [WIDE, HIGH] = [15, 8];
+
+/** Heading for a town of a few blocks: the present one unless a tower stands in front of its middle, else one around `home` with more of the streets and less of such towers. */
+export function heading(town: Town, yaw: number, home: number): number {
+  const { grid } = town;
+  const { x, z, reach: all, height } = extent(town);
+  if (all > SMALL) return yaw;
+  const reach = Math.min(all, BLOCK);
+  const pitch = restPitch(reach * 2);
+  const [far, rise] = [Math.cos(pitch), Math.sin(pitch)];
+  const towers = Array.from({ length: grid.cellCount }, (_, c) => c).filter((c) => town.top(c) >= TOWER);
+  /** Storeys of towers in front, the fewer the further back or aside. */
+  const barred = (to: number): number =>
+    towers.reduce((sum, c) => {
+      const [dx, dz] = [(grid.centers[c * 2]! - x) / reach, (grid.centers[c * 2 + 1]! - z) / reach];
+      const aside = Math.abs(dx * Math.cos(to) - dz * Math.sin(to));
+      return sum + town.top(c) * Math.min(1, Math.max(0, (dx * Math.sin(to) + dz * Math.cos(to) - 0.3) * 2)) * Math.max(0, 1 - aside / 0.6);
+    }, 0);
+  if (barred(yaw) < 1) return yaw;
+  /** Share of the picture that is street. */
+  const street = (to: number): number => {
+    let sum = 0;
+    for (let i = 0; i < WIDE; i++)
+      for (let j = 0; j < HIGH; j++) {
+        const u = (((i + 0.5) * 2) / WIDE - 1) * reach;
+        const y = -reach * rise + ((j + 0.5) / HIGH) * (Math.min(height, reach) + reach * rise);
+        for (let t = reach * 1.3; t > -reach * 1.3 && y + t * rise > 0; t -= 1.2) {
+          const top = town.top(grid.cellAt(x + Math.cos(to) * u + Math.sin(to) * far * t, z - Math.sin(to) * u + Math.cos(to) * far * t));
+          if (top < 0 || levelTop(top) < y + t * rise) continue;
+          if (!top) sum++;
+          break;
+        }
+      }
+    return sum / (WIDE * HIGH);
+  };
+  let [best, most] = [yaw, street(yaw) - SHUT * barred(yaw)];
+  for (const by of ASIDE) {
+    if (Math.abs(home + by - yaw) > MOST) continue;
+    const worth = street(home + by) - SHUT * barred(home + by) - WAY * Math.abs(home + by - yaw);
+    if (worth > most) [best, most] = [home + by, worth];
+  }
+  return best;
+}
+
 /** Metres from the left to the right of the town, seen from a heading. */
 export function across(town: Town, yaw: number): number {
   const { centers, cellCount } = town.grid;

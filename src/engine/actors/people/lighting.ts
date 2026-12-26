@@ -22,11 +22,13 @@ fn sunDiffuse(n: vec3f, v: vec3f, l: vec3f, albedo: vec3f, flesh: vec3f, hair: f
   let open = clamp(abs(nl) + reach.x + 2.0 * max(ao * ao, hair) - 1.0, 0.0, 1.0);
   let cloth = sqrt(albedo) * (clamp(-nl, 0.0, 1.0) * smoothstep(0.5, 0.8, soft) * (0.4 + 1.6 * against));
   // The edge of a shadow on skin is red.
-  let past = 1.0 + 0.7 * (1.0 - shade) * flesh;
+  let past = 1.0 + (1.0 - shade) * flesh * vec3f(0.7, 0.4, 0.2);
   // Bright sun bleaches the yellow of skin first.
   return (bodyEdge(nl, reach) * open * past + cloth) * (vec3f(1.0) + vec3f(0.01, -0.025, 0.03) * flesh.x) * 0.31831;
 }`, [bodyWgsl]);
 
+/** Of the sunlight on it, how much an eye sends back at most: half as bright again as lit skin. */
+const EYE_SHINE = 0.25;
 const sunSpecular = wgslFn(/* wgsl */ `
 fn sunSpecular(n: vec3f, v: vec3f, l: vec3f, albedo: vec3f, f0: vec3f, rough: f32, along: vec3f, hair: f32, skin: f32, ao: f32) -> vec3f {
   let nl = dot(n, l); let nv = clamp(dot(n, v), 1e-3, 1.0); let h = normalize(l + v); let nh = clamp(dot(n, h), 0.0, 1.0); let lit = clamp(nl, 0.0, 1.0);
@@ -40,6 +42,8 @@ fn sunSpecular(n: vec3f, v: vec3f, l: vec3f, albedo: vec3f, f0: vec3f, rough: f3
     shine += share * min(a * a / (3.14159 * d * d), 4000.0) * 0.5 / max(mix(2.0 * lit * nv, lit + nv, a), 1e-3);
   }
   var o = fresnel * (shine * lit * micro * (1.0 - hair));
+  // On eyes it stays near the skin around them.
+  if (skin > 0.01 && skin < 0.1) { o = min(o, vec3f(${EYE_SHINE})); }
   if (hair > 0.0) { o += bodyHair(l, v, normalize(along), albedo, f0.y * 50.0, pow(1.0 - nv, 4.0)) * (clamp(nl * 0.6 + 0.4, 0.0, 1.0) * ao * ao * hair * 0.6); }
   return o;
 }`, [bodyWgsl]);
@@ -82,7 +86,7 @@ export class BodyMaterial extends MeshStandardNodeMaterial {
     super();
     this.userData.moves = this.userData.rounded = true;
     // Further off, what throws the shadow is simpler than the body and must not fall on it; near by, only locks are too thin.
-    this.userData.lift = (cameraPosition as N).distance(positionWorld).smoothstep(DETAILED * 0.8, DETAILED).mul(0.22).max(body.strand.mul(0.06));
+    this.userData.lift = (cameraPosition as N).distance(positionWorld).smoothstep(DETAILED * 0.8, DETAILED).mul(0.22).max(body.strand.mul(0.06)).add((cameraPosition as N).distance(positionWorld).smoothstep(24, 28).mul(0.23));
     this.normalNode = (cameraViewMatrix as N).mul(vec4(s.normal, 0)).xyz.normalize();
   }
 

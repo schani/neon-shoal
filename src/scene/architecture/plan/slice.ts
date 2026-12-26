@@ -2,8 +2,9 @@ import type { Town } from '../../../model';
 import type { WallCtx } from '../context';
 import { type Piece, zoneOf } from '../parts/common/variety';
 import { clearSpan } from '../parts/common/shapes';
+import { litness, UP } from './elements/window';
 import { Facade, lerp, overlaps, type Row } from './facade';
-import type { Act, Feature, Mark, Opening, Place, Range, Rect, Rules, Zone, ZoneRule } from './rules';
+import type { Act, Feature, Mark, Opening, Place, Range, Rect, Rules, Tenant, Zone, ZoneRule } from './rules';
 import { runOf } from './run';
 
 /** What one wall shows of its building's façade, in the wall's own metres. */
@@ -24,6 +25,12 @@ export interface Slice<K extends string = string> {
 
 /** Plain wall left at a corner. */
 const PAD = 0.16;
+/** Metres of open air from which a front to the water is seen from the sea. */
+const AFAR = 9;
+/** The storeys that stand in the picture when a small town fills it. */
+const LOW = 3;
+/** Somebody this much awake shows until midnight. */
+const LATE = 0.62;
 /** Furthest a stain is followed down, storeys. */
 const DRIPS = 2;
 const known = new WeakMap<object, Map<number, Facade<string>>>();
@@ -86,6 +93,7 @@ export function plan<K extends string>(c: WallCtx, rules: Rules<K>): Slice<K> {
   }
   kept.sort((a, b) => a.x0 - b.x0 || a.y0 - b.y0);
   hang(c, rules, kept, features);
+  if (c.seaside && c.opposite >= AFAR && !c.rise) (rules.night ? work(c, facade, rules.night, kept) : inhabit(c, rules, kept));
   const slice: Slice<K> = { c, rules, zone: row.zone, rule: row.rule, bays: around(c, row, u), openings: kept, features, marks: [], u, width: facade.run.width };
   slice.marks = marks(slice, facade);
   return slice;
@@ -283,6 +291,34 @@ function hang<K extends string>(c: WallCtx, rules: Rules<K>, openings: Opening<K
       return !!a.at;
     });
   }
+}
+
+/** All of it is drawn here, no half of it by the next wall or storey. */
+const whole = ({ on }: Opening<string>): boolean => !on.l && !on.r && !on.u && !on.d;
+
+/** Of a front to the water the lower storeys have a light, and two in three of the upper ones: if nobody is up behind a clear window, the largest gets somebody who is. */
+function inhabit<K extends string>(c: WallCtx, rules: Rules<K>, openings: readonly Opening<K>[]): void {
+  if (c.level > LOW && (c.level + c.cell) % 3 === 0) return;
+  const blind = (a: Act) => rules.events.some((e) => e.blind && e.what === a.what);
+  const clear = (o: Opening<K>) => !o.acts.some(blind);
+  if (openings.some((o) => clear(o) && litness(o) > LATE)) return;
+  const size = (o: Opening<K>) => (o.x1 - o.x0) * (o.y1 - o.y0) * (clear(o) ? 4 : 1);
+  const own = openings.filter(whole).sort((a, b) => size(b) - size(a))[0];
+  if (!own) return;
+  own.acts = own.acts.filter((a) => !blind(a));
+  const { id, kind } = own.tenant;
+  const late: Tenant = { ...own.tenant, kind: kind === 'gone' ? 'single' : kind, lit: UP };
+  for (const o of openings) if (o.tenant.id === id && whole(o)) o.tenant = late;
+}
+
+/** The same for a works, on every other storey: a shift is on behind a window that is dark above and below. */
+function work<K extends string>(c: WallCtx, facade: Facade<K>, night: string, openings: readonly Opening<K>[]): void {
+  if ((c.level + c.cell) % 2) return;
+  const lit = (o: Opening<K>) => o.acts.some((a) => a.what === night);
+  if (openings.some(lit)) return;
+  const beyond = [c.level - 1, c.level + 1].filter((l) => l >= c.building.from && l <= c.building.to).flatMap((l) => facade.row(l, c.building.to).openings.filter(lit));
+  const own = openings.filter((o) => whole(o) && o.bay >= 0 && !beyond.some((b) => b.bay === o.bay)).sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0))[0];
+  if (own) own.acts = [{ what: night, at: null, reach: 0, r: (salt) => own.r(500 + salt) }, ...own.acts.filter((a) => facade.event(a)?.as !== 'alter')];
 }
 
 /** What has run down this wall from here and from the storeys above, and the soot that rose from here and from below. */

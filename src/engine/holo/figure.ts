@@ -6,7 +6,7 @@ import { LAYER_REFLECT } from '../layers';
 import { type N, u } from '../nodes';
 import { hash21, tile } from '../sky/noise';
 import { type Film, loadFilm, moment, tubeNormals } from './film';
-import { depthFade } from './hologram';
+import { depthFade, filmLight, lines } from './hologram';
 import { Shafts } from './shafts';
 
 const F = Fn as N;
@@ -18,7 +18,9 @@ const DEEP = 0.012;
 const CUT = 1.6;
 /** Every so many seconds the projectors lose their place for a moment. */
 const FAULT = { every: 23, lasts: 0.45 };
-const SLABS = 30;
+const SLABS = 64;
+/** Lines of the picture, from the feet to the crown. */
+const LINES = 90;
 /** Half of one over the pixels in which the outline fades. */
 const OUTLINE = 0.25;
 
@@ -46,23 +48,20 @@ export class Figure {
   private readonly presence: N = u(0);
   private readonly fault: N = u(0);
   private readonly shafts: Shafts;
-  private readonly tint: N;
+  private readonly tint: N = u(new Color());
+  private height = 1;
   private film: Film | null = null;
   private bones = new Float32Array(0);
   private cloth = new Float32Array(0);
   private live: { bones: StorageBufferAttribute; cloth: BufferAttribute; folds: BufferAttribute } | null = null;
   private lit = 0;
-  private gone = false;
 
-  constructor(renderer: WebGPURenderer, private readonly fog: Fog, private readonly noise: StorageTexture, private readonly spec: FigureSpec) {
-    this.tint = u(new Color(spec.hue));
+  constructor(renderer: WebGPURenderer, private readonly fog: Fog, private readonly noise: StorageTexture) {
     this.root.name = 'holo:figure';
-    this.root.scale.setScalar(spec.height);
-    this.shafts = new Shafts(noise, spec, this.presence);
-    this.root.visible = this.shafts.root.visible = false;
+    this.shafts = new Shafts(noise, this.tint, this.presence);
+    this.hide();
     film ??= loadFilm(renderer);
     this.built = film.then((f) => {
-      if (this.gone) return;
       this.film = f;
       this.build(f);
     }).catch((e: unknown) => {
@@ -70,6 +69,19 @@ export class Figure {
       console.warn(e);
     });
     this.painted = this.built.then(() => this.film?.painted);
+  }
+
+  /** Be the giant of another place. */
+  take(spec: FigureSpec): this {
+    this.height = spec.height;
+    this.tint.value.set(spec.hue);
+    this.root.scale.setScalar(spec.height);
+    this.shafts.take(spec);
+    return this;
+  }
+
+  hide(): void {
+    this.root.visible = this.shafts.root.visible = false;
   }
 
   /** 0..1, how bright it is by itself; night is reckoned apart. */
@@ -97,7 +109,7 @@ export class Figure {
     }
   }
 
-  private material(o: { position: N; normal: N; tall: N; light: (facing: N) => N; veil: (facing: N) => N; solid?: N; double?: boolean }): MeshBasicNodeMaterial {
+  private material(o: { position: N; normal: N; tall: N; light: (facing: N) => N; veil: (facing: N) => N; solid?: N; double?: boolean; raster?: N }): MeshBasicNodeMaterial {
     const m = new MeshBasicNodeMaterial();
     m.transparent = true;
     m.depthWrite = false;
@@ -110,14 +122,17 @@ export class Figure {
     const facing: N = o.normal.normalize().dot((cameraPosition as N).sub(positionWorld).normalize()).abs().clamp(0, 1).toVar();
     // Gone within the last pixels before the outline, which has no other smoothing.
     const inside: N = facing.div(facing.fwidth().max(1e-4)).mul(OUTLINE).max(smoothstep(0.3, 0.55, facing)).clamp(0, 1);
-    const there: N = depthFade(1.6).mul(this.presence).mul(smoothstep(-0.02, 0.09, o.tall)).mul(inside).toVar();
+    const raster: N = lines(o.tall.mul(LINES).add(G.time.mul(0.9)), 0.9).sub(0.5).mul(o.raster ?? 0.7).add(1);
+    // The light gives out towards the feet, sooner here than there.
+    const frayed: N = tile(this.noise, (positionWorld as N).xz.mul(0.09).add(G.time.mul(0.012))).g.mul(0.16);
+    const there: N = depthFade(1.6).mul(this.presence).mul(smoothstep(0, 0.2, o.tall.sub(frayed))).mul(inside).mul(raster).toVar();
     const picture: N = F(() => {
       const p: N = positionWorld;
       const c: N = o.light(facing).toVar();
       // Haze drifts through the light; the lamps are never quite steady.
       const haze: N = tile(this.noise, p.xz.mul(vec2(0.031, 0.027)).add(p.y.mul(0.023)).add(G.time.mul(vec2(0.006, -0.009)))).r.mul(0.7).add(0.65);
       const slab: N = o.tall.mul(SLABS).floor();
-      const lost: N = hash21(vec2(slab.mul(3.1), G.time.mul(13).floor())).greaterThan(0.7).select(float(0.85), float(0)).mul(this.fault);
+      const lost: N = hash21(vec2(slab.mul(3.1), G.time.mul(3).add(hash21(vec2(slab, 5)).mul(7)).floor())).lessThan(mix(float(0.05), float(0.4), this.fault)).select(float(0.8), float(0));
       const clear: N = this.fog.transparent(vec3(1), p).sub(this.fog.transparent(vec3(0), p)).x.clamp(0, 1);
       return c.mul(haze).mul(lost.oneMinus()).mul(clear).mul(there).clamp(0, 9);
     })().toVar();
@@ -159,25 +174,30 @@ export class Figure {
     const position: N = placed(float(instanceIndex).div(SHELLS - 1).sub(0.5).mul(DEEP));
     const normal: N = varying((modelWorldMatrix as N).mul(vec4(turned(), 0)).xyz);
     const photo: N = (texture(f.skin.map, uv()) as N).depth(0).bias(0.5);
+    /** The lamp she was filmed by, from above her open hand. */
+    const lamp: N = varying((modelWorldMatrix as N).mul(vec4(-0.7, 0.5, 0.5, 0)).xyz);
     const { tint } = this;
     const m = this.material({
       position,
       normal,
       tall: varying(position.y),
       solid: photo.a.greaterThan(0.45),
-      veil: (facing) => shell.lessThan(1.5).select(smoothstep(0, 0.35, facing).mul(0.42), float(0)),
+      // Fine lines on the face, or it could not be read.
+      raster: uv().x.greaterThan(0.5).select(float(0.7), float(0.25)),
+      veil: (facing) => shell.lessThan(1.5).select(smoothstep(0, 0.35, facing).mul(0.2), float(0)),
       light: (facing) => {
         const seen: N = photo.rgb.toVar();
-        const level: N = seen.dot(vec3(0.2126, 0.7152, 0.0722)).pow(0.8).max(0.04).toVar();
+        const level: N = seen.dot(vec3(0.2126, 0.7152, 0.0722)).pow(1.4).mul(1.35).max(0.015).toVar();
+        const form: N = filmLight(normal.normalize(), lamp).mul(1.1).add(0.08).toVar();
         // Lit from within: thick parts glow, and the skin's own picture lies in the glow.
-        const within: N = mix(tint, vec3(1, 0.8, 0.78), 0.35).mul(facing.pow(1.4)).mul(level.mul(1.5).add(0.14));
+        const within: N = mix(tint, vec3(1, 0.8, 0.78), 0.35).mul(facing.pow(1.4)).mul(level.mul(0.4).add(0.02)).mul(form);
         // Her clothes are of the same light as the dress; of their picture only the creases stay.
         const worn: N = uv().x.greaterThan(0.5).select(smoothstep(0.22, 0.12, seen.dot(vec3(0.2126, 0.7152, 0.0722))), float(0)).toVar();
         const crease: N = level.mul(5).add(0.55).clamp(0.7, 1.5);
         const silk: N = this.silk(facing, float(0)).mul(crease).toVar();
-        const picture: N = mix(tint.mul(level).mul(1.9), seen.mul(1.5), 0.35).mul(facing.mul(0.75).add(0.35)).mul(smoothstep(0, 0.35, facing));
-        const rim: N = mix(tint, vec3(0.7, 0.85, 1.2), 0.4).mul(facing.oneMinus().pow(2.4)).mul(smoothstep(0, 0.4, facing)).mul(3.4);
-        return shell.lessThan(0.5).select(mix(within, silk.mul(1.7), worn), shell.lessThan(1.5).select(mix(picture, silk.mul(0.8), worn), rim));
+        const picture: N = mix(tint.mul(level).mul(2.2), seen.mul(1.7), 0.4).mul(form).mul(smoothstep(0, 0.35, facing));
+        const rim: N = mix(tint, vec3(0.7, 0.85, 1.2), 0.4).mul(facing.oneMinus().pow(2.4)).mul(smoothstep(0, 0.3, facing)).mul(6);
+        return shell.lessThan(0.5).select(mix(within, silk.mul(0.8), worn), shell.lessThan(1.5).select(mix(picture, silk.mul(0.6), worn), rim));
       },
     });
     const g = new InstancedBufferGeometry();
@@ -207,9 +227,8 @@ export class Figure {
   /** Light in thin cloth: brightest where it is seen almost along the cloth. `down` 0 at the waist, 1 at the hem. */
   private silk(facing: N, down: N): N {
     const colour: N = mix(this.tint, vec3(0.2, 0.4, 1), down.mul(0.75)).toVar();
-    const lamp: N = mix(vec3(1, 0.75, 0.85), colour, 0.65).mul(facing.pow(3)).mul(down.oneMinus().pow(1.5)).mul(0.3);
-    const hem: N = smoothstep(0.955, 0.985, down).mul(0.9);
-    return colour.mul(smoothstep(0, 0.12, facing).mul(0.1).div(facing.max(0.14)).add(hem)).add(lamp);
+    const lamp: N = mix(vec3(1, 0.75, 0.85), colour, 0.65).mul(facing.pow(3)).mul(down.oneMinus().pow(1.5)).mul(0.12);
+    return colour.mul(smoothstep(0, 0.1, facing).mul(0.045).div(facing.max(0.08).pow(1.3))).add(lamp);
   }
 
   /** A dress of light, of which both sides show. */
@@ -229,7 +248,7 @@ export class Figure {
       position,
       normal: varying((modelWorldMatrix as N).mul(vec4(normalLocal, 0)).xyz),
       tall: varying(position.y),
-      veil: () => down.mul(-0.22).add(0.42),
+      veil: () => down.mul(-0.12).add(0.2),
       double: true,
       light: (facing) => this.silk(facing, down),
     });
@@ -248,7 +267,7 @@ export class Figure {
     this.lit = 0;
     if (!f || !live || !root.visible) return;
     // Seen from afar a giant moves as slowly as its size makes it fall.
-    const pace = Math.sqrt(1.75 / this.spec.height);
+    const pace = Math.sqrt(1.75 / this.height);
     const length = (f.frames - 1) / f.fps / pace;
     const t = time % length;
     const cut = Math.min(1, t / CUT, (length - t) / CUT);
@@ -271,11 +290,5 @@ export class Figure {
     let sum = 0;
     for (let k = 0; k < round; k++) sum += this.cloth[k * 3 + axis]!;
     return sum / round;
-  }
-
-  dispose(): void {
-    this.gone = true;
-    this.root.traverse((o) => o instanceof Mesh && (o.material as MeshBasicNodeMaterial).dispose());
-    this.shafts.dispose();
   }
 }

@@ -34,6 +34,7 @@ vi.doMock('../src/engine', async (actual) => ({ ...(await actual<object>()), Cro
 
 const { Architecture } = await import('../src/scene/architecture/architecture');
 const { discs, footing } = await import('../src/scene/architecture/floor');
+const { billing } = await import('../src/scene/formations/billboard');
 const { BUILDERS } = await import('../src/scene/formations/builders');
 const { FormationView } = await import('../src/scene/formations/formationView');
 const { Stage } = await import('../src/scene/formations/stage');
@@ -134,11 +135,12 @@ export class Sim {
     architecture.search();
     const sharing = new Map<number, Formation[]>();
     for (const f of found) for (const c of f.cells) sharing.set(c, [...(sharing.get(c) ?? []), f]);
+    const bills = billing(town, found);
     const solids: Disc[] = [];
     this.sets = [];
     for (const id of this.boxes.keys()) if (id >= PIECES) this.boxes.delete(id);
     const places = found.flatMap((f, i) => {
-      const stage = new Stage(town, writer, f, sharing);
+      const stage = new Stage(town, writer, f, sharing, bills.get(f.id) ?? []);
       stage.beat(0, f.x, f.y, f.z);
       const steps = BUILDERS[f.kind](stage);
       while (steps && !steps.next().done);
@@ -148,7 +150,7 @@ export class Sim {
       this.box(PIECES + i, drawing.chunks);
       return stage.spots;
     });
-    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'), outlooks: architecture.outlooks, backs: architecture.backs, places, solids: [...architecture.anchors('block', 'solid').filter((a) => a.y < DECK_Y + 1), ...solids], flat: (cell, level) => architecture.flat(cell, level) });
+    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'rocks', 'landing'), outlooks: architecture.outlooks, backs: architecture.backs, places, solids: [...architecture.anchors('block', 'solid').filter((a) => a.y < DECK_Y + 1), ...solids], flat: (cell, level) => architecture.flat(cell, level) });
   }
 
   run(seconds: number, each: () => void = () => {}, dt = 1 / 30): void {

@@ -12,6 +12,8 @@ import { bool, cos, float, Fn, If, int, ivec2, Loop, max, normalWorld, positionW
 const DEPTH = 700;
 /** Half the width of the maps of whatever moves, drawn every frame: people one could touch, and the street around them. */
 const MOVERS = [7, 26] as const;
+/** From above the wide one covers what the camera looks at: this share of the way there, at most so many metres, and only in sun of this power. */
+const ALOFT = { share: 0.65, most: 80, sun: 1 } as const;
 /** Shadows on bodies are at least this soft, in metres, and those of whatever moves in pixels. */
 const SOFT_BODY = 0.012;
 const SOFT_PIXELS = 1.6;
@@ -174,14 +176,20 @@ export class CityShadows {
   /** Shadows of whatever moves near the camera, while the sun is up. */
   private follow(camera: Camera): void {
     const { r, g, b } = G.sunColor.value as Color;
-    const up = Math.max(r, g, b) > FAINT;
+    const power = Math.max(r, g, b);
+    const up = power > FAINT;
     if (up) this.sunny = this.clock;
-    const shown = up && camera.position.distanceTo(G.focus.value as Vector3) < MOVERS[1] * 2;
+    const focus = G.focus.value as Vector3;
+    const away = camera.position.distanceTo(focus);
+    const aloft = away > MOVERS[1] * 2;
     const ahead = camera.getWorldDirection(new Vector3()).setY(0).normalize();
     this.movers.forEach((c, i) => {
       c.info.value.z = 0;
       c.resize(this.clock - this.sunny < LINGER ? this.across : 1);
-      if (shown) this.draw(c, ahead.clone().multiplyScalar(MOVERS[i]! * 0.8).add(camera.position), MOVERS[i]!, G.sunDir.value as Vector3, castsMoving);
+      if (!up || (aloft && (!i || power < ALOFT.sun))) return;
+      const half = aloft ? Math.min(ALOFT.most, away * ALOFT.share) : MOVERS[i]!;
+      const center = aloft ? camera.position.clone().lerp(focus, 0.75) : ahead.clone().multiplyScalar(half * 0.8).add(camera.position);
+      this.draw(c, center, half, G.sunDir.value as Vector3, castsMoving);
     });
   }
 
@@ -285,12 +293,12 @@ export class CityShadows {
             lit.assign(filtered(this.wide, world, slope, noise));
           });
         });
-        If(lit.greaterThan(0.01).and(near.info.z.greaterThan(0.5)), () => {
+        If(lit.greaterThan(0.01).and(far.info.z.greaterThan(0.5)), () => {
           // Some things must not shade themselves.
           const lift: N | undefined = builder.material?.userData.lift;
           const above: N = lift ? world.add(G.sunDir.mul(lift)).toVar() : world;
           const inside = (c: Cascade): N => c.coord(above).xy.sub(0.5).abs().lessThan(rim).all();
-          If(inside(near), () => {
+          If(near.info.z.greaterThan(0.5).and(inside(near)), () => {
             lit.mulAssign(filtered(near, above, slope, noise, true));
           }).ElseIf(inside(far), () => {
             lit.mulAssign(filtered(far, above, slope, noise, true));

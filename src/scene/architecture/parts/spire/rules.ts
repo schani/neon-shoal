@@ -24,10 +24,10 @@ const EVENTS: readonly EventRule<Kind>[] = [
   { what: 'frost', as: 'alter', weight: 2, on: GLAZED, by: { bath: 4 } },
   { what: 'open', as: 'alter', weight: 1.5, on: ['pane'], by: { gone: 0 } },
   { what: 'swap', as: 'alter', weight: 1.4, on: GLAZED, by: { gone: 0.4 } },
-  { what: 'panel', as: 'alter', weight: 1, on: GLAZED, by: { gone: 5 }, leaves: { mark: 'leak', width: [0.3, 0.8], length: [0.8, 3] } },
-  { what: 'louvre', as: 'alter', weight: 0.8, on: GLAZED, by: { kitchen: 3, trade: 2.4 }, leaves: { mark: 'grime', width: [0.6, 1.2], length: [0.6, 2] } },
+  { what: 'panel', as: 'alter', blind: true, weight: 1, on: GLAZED, by: { gone: 5 }, leaves: { mark: 'leak', width: [0.3, 0.8], length: [0.8, 3] } },
+  { what: 'louvre', as: 'alter', blind: true, weight: 0.8, on: GLAZED, by: { kitchen: 3, trade: 2.4 }, leaves: { mark: 'grime', width: [0.6, 1.2], length: [0.6, 2] } },
   { what: 'unit', as: 'alter', weight: 1, on: GLAZED, by: { gone: 0, trade: 2 }, leaves: { mark: 'leak', width: [0.3, 0.7], length: [1, 4] } },
-  { what: 'solid', as: 'alter', weight: 0.5, on: GLAZED, by: { gone: 4 } },
+  { what: 'solid', as: 'alter', blind: true, weight: 0.5, on: GLAZED, by: { gone: 4 } },
 ];
 /** A window cast into a wall is moved or cut larger, too. */
 const RECUT: readonly EventRule<Kind>[] = [

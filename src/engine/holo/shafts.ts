@@ -1,4 +1,4 @@
-import { AdditiveBlending, BackSide, Color, CylinderGeometry, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry, type StorageTexture, Vector2, Vector3, Vector4 } from 'three/webgpu';
+import { AdditiveBlending, BackSide, CylinderGeometry, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry, type StorageTexture, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { attribute, cameraPosition, cameraViewMatrix, float, Fn, instanceIndex, Loop, positionLocal, positionView, positionWorld, screenCoordinate, select, smoothstep, uniformArray, uv, varying, vec2, vec3 } from 'three/tsl';
 import { G } from '../globals';
 import { type N, u } from '../nodes';
@@ -17,16 +17,26 @@ const LENSES = 3;
 export class Shafts {
   readonly root = new Group();
   /** Per lens: what it points at, and the radius of the light there. */
-  private readonly aims: Vector4[];
+  private readonly aims = Array.from({ length: LENSES }, () => new Vector4(0, 1, 0, 1));
+  private readonly lenses = this.aims.map(() => new Vector3());
   private readonly middle: N = u(new Vector3());
+  /** Metres that the rain covers. */
+  private readonly size: N = u(new Vector2());
+  private readonly thrown: Mesh<InstancedBufferGeometry>;
+  private height = 1;
 
-  constructor(private readonly noise: StorageTexture, private readonly spec: FigureSpec, private readonly presence: N) {
-    this.aims = Array.from({ length: LENSES }, () => new Vector4(0, 1, 0, 1));
-    const tint: N = u(new Color(spec.hue));
+  constructor(private readonly noise: StorageTexture, private readonly tint: N, private readonly presence: N) {
     this.root.name = 'holo:shafts';
-    if (spec.lenses.length) this.root.add(this.cones(tint));
-    this.root.add(this.shower(tint));
+    this.root.add((this.thrown = this.cones()), this.shower());
     for (const m of this.root.children) m.frustumCulled = false;
+  }
+
+  take({ height, lenses }: FigureSpec): void {
+    this.height = height;
+    this.size.value.set(height * 1.3, height * 1.5);
+    lenses.slice(0, LENSES).forEach((l, i) => this.lenses[i]!.set(...l));
+    this.thrown.geometry.instanceCount = Math.min(LENSES, lenses.length);
+    this.thrown.visible = lenses.length > 0;
   }
 
   private material(): MeshBasicNodeMaterial {
@@ -37,14 +47,13 @@ export class Shafts {
     return m;
   }
 
-  private cones(tint: N): Mesh {
-    const { lenses } = this.spec;
+  private cones(): Mesh<InstancedBufferGeometry> {
     const tube = new CylinderGeometry(1, 1, 1, 20, 1).rotateX(Math.PI / 2).translate(0, 0, 0.5);
     const g = new InstancedBufferGeometry();
     g.setAttribute('position', tube.getAttribute('position'));
     g.setIndex(tube.getIndex());
-    g.instanceCount = Math.min(LENSES, lenses.length);
-    const from: N = (uniformArray as N)(this.aims.map((_, i) => new Vector3(...(lenses[i] ?? ([0, 0, 0] as const)))), 'vec3').element(instanceIndex);
+    g.instanceCount = LENSES;
+    const from: N = (uniformArray as N)(this.lenses, 'vec3').element(instanceIndex);
     const to: N = (uniformArray as N)(this.aims, 'vec4').element(instanceIndex);
     const m = this.material();
     m.side = BackSide;
@@ -94,7 +103,7 @@ export class Shafts {
         sum.addAssign(off.dot(off).mul(-2.4).exp().mul(smoothstep(0.42, 0.68, rays).mul(1.7).add(0.25)).div(width.mul(width).add(0.05)).mul(smoothstep(1, 0.55, h.div(long))));
       });
       const haze: N = G.fogDensity.mul(170).clamp(0.4, 1.4);
-      return tint.mul(sum).mul(step).mul(haze).mul(0.7).mul(this.presence).clamp(0, 4);
+      return this.tint.mul(sum).mul(step).mul(haze).mul(0.7).mul(this.presence).clamp(0, 4);
     })();
     const mesh = new Mesh(g, m);
     mesh.renderOrder = 7;
@@ -102,10 +111,9 @@ export class Shafts {
   }
 
   /** Rain between the eye and the figure and behind it takes on its colour. */
-  private shower(tint: N): Mesh {
-    const { height } = this.spec;
+  private shower(): Mesh {
     const m = this.material();
-    const at: N = (attribute as N)('position', 'vec3').xy.mul(u(new Vector2(height * 1.3, height * 1.5)));
+    const at: N = (attribute as N)('position', 'vec3').xy.mul(this.size);
     const across = (row: 'x' | 'y'): N => vec3((cameraViewMatrix as N).element(0)[row], (cameraViewMatrix as N).element(1)[row], (cameraViewMatrix as N).element(2)[row]);
     m.positionNode = this.middle.add(across('x').mul(at.x)).add(across('y').mul(at.y));
     m.colorNode = F(() => {
@@ -117,7 +125,7 @@ export class Shafts {
         return smoothstep(0.66, 0.84, tile(this.noise, vec2(slant.mul(scale), p.y.mul(0.011).add(G.time.mul(speed)).add(shift)), 0).b);
       };
       const rain: N = streaks(0.55, 0.16, 0).add(streaks(0.31, 0.21, 0.4).mul(0.8));
-      return tint.mul(round).mul(rain.mul(G.rain).mul(0.2)).mul(depthFade(6)).mul(this.presence);
+      return this.tint.mul(round).mul(rain.mul(G.rain).mul(0.2)).mul(depthFade(6)).mul(this.presence);
     })();
     const mesh = new Mesh(new PlaneGeometry(1, 1), m);
     mesh.renderOrder = 8;
@@ -129,14 +137,7 @@ export class Shafts {
     this.middle.value.lerpVectors(skirt, chest, 0.6);
     this.aims.forEach((a, i) => {
       const p = i % 2 ? skirt : chest;
-      a.set(p.x, p.y, p.z, this.spec.height * (i % 2 ? 0.15 : 0.12));
+      a.set(p.x, p.y, p.z, this.height * (i % 2 ? 0.15 : 0.12));
     });
-  }
-
-  dispose(): void {
-    for (const m of this.root.children as Mesh[]) {
-      m.geometry.dispose();
-      (m.material as MeshBasicNodeMaterial).dispose();
-    }
   }
 }

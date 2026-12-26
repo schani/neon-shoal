@@ -140,12 +140,20 @@ describe('a planned façade', () => {
 
   it('is lit by night in a third of its windows, a household at a time', () => {
     const lit = (o: Slice['openings'][number]) => litness(o) > 0.65;
-    const all = slices.flatMap((s) => s.openings).filter((o) => o.bay >= 0 && o.kind !== 'door');
+    const all = slices.filter((s) => !s.c.seaside).flatMap((s) => s.openings).filter((o) => o.bay >= 0 && o.kind !== 'door');
     const share = all.filter(lit).length / all.length;
     expect(share).toBeGreaterThan(0.25);
     expect(share).toBeLessThan(0.38);
     const pairs = slices.flatMap(({ openings }) => openings.slice(1).flatMap((o, i) => (o.tenant.id === openings[i]!.tenant.id ? [[openings[i]!, o] as const] : [])));
     expect(pairs.filter(([a, b]) => lit(a) === lit(b)).length / pairs.length).toBeGreaterThan(0.75);
+  });
+
+  it('shows a light to the water on two storeys in three', () => {
+    const own = slices.map((s) => ({ s, openings: s.openings.filter((o) => !o.on.l && !o.on.r) })).filter(({ s, openings }) => s.c.seaside && s.c.opposite > 8 && !s.c.rise && openings.length);
+    expect(own.length).toBeGreaterThan(50);
+    const blind = ['bricked', 'boarded', 'tin', 'louvred'];
+    const lit = own.filter(({ s }) => s.openings.some((o) => litness(o) > 0.6 && !o.acts.some((a) => blind.includes(a.what))));
+    expect(lit.length / own.length).toBeGreaterThan(0.66);
   });
 
   it('plans a room in well under 0.2 ms', () => {

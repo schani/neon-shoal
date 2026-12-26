@@ -14,7 +14,7 @@ Shares of the 14 ms: opaque 4.5, light and air 2.8, transparent 1.7, lens, glare
 
 ## Measuring
 
-- `node tools/budget.mjs` fails when a part of the frame takes more than its share, when triangles, draws, bytes sent or memory held pass their limits, or when anything is compiled as day and night go by. With `--base other/worktree` it also fails when a part got slower. Run it before pushing anything that draws.
+- `node tools/budget.mjs` fails when a part of the frame takes more than its share, when triangles, draws, bytes sent or memory held pass their limits, or when a shader is written or a pipeline compiled after the first picture, whatever the weather, the hour and the player do. With `--base other/worktree` it also fails when a part got slower. Run it before pushing anything that draws.
 - `node tools/bench.mjs` (options in its header) drives fixed cameras and paths, and prints GPU time per pass, CPU time per system, triangles, draws, uploads and pipelines compiled on the way. `--ab "js;;js"` toggles something and compares in the same run.
 - `node tools/sharp.mjs` tells how long after navigation the first street is sharp, and how many megabytes came before the first picture.
 
@@ -22,43 +22,45 @@ The GPU is usually shared. After every frame the bench times 20 G multiply-adds,
 
 ## Where the time goes
 
-Milliseconds on the GPU, 'metropolis' at 21 h in a storm, M2 Max with nobody else on its GPU, 25 December, commit 573c4fb, load average 15 to 16. High at scale 0.67 of 1440p, Performance at 0.67 of 1080p, where a window that small starts:
+Milliseconds on the GPU, 'metropolis' at 21 h in a storm, M2 Max with nobody else on its GPU, 26 December, commit 622ffca5. High at scale 0.67 of 1440p, Performance at 0.67 of 1080p, where a window that small starts:
 
 | | High: street | 46 m | 130 m | 190 m | Performance: street | 46 m | 130 m | 190 m |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Opaque | 2.81 | 2.85 | 4.21 | 3.97 | 1.87 | 1.96 | 3.18 | 3.52 |
-| Occlusion, reflections, lamps | 1.74 | 1.27 | 1.04 | 0.52 | 0.91 | 0.65 | 0.59 | 0.32 |
-| Transparent, mostly the sea | 0.51 | 1.02 | 1.34 | 1.70 | 0.88 | 0.87 | 0.92 | 1.19 |
-| Clouds | 0.52 | 0.04 | 0.50 | 0.49 | 0.06 | 0.23 | 0.02 | 0.20 |
-| Bounced light | 0.25 | 0.28 | 0.14 | 0.22 | 0.27 | 0.26 | 0.28 | 0.21 |
-| Sea mirror | 0.56 | 0.59 | 0.71 | 0.87 | 0.49 | 0.47 | 0.72 | 0.82 |
-| Upscaling | 1.02 | 1.02 | 1.03 | 1.03 | 0.58 | 0.59 | 0.60 | 0.60 |
-| Air | 0.97 | 0.82 | 0.73 | 0.57 | 0.54 | 0.48 | 0.43 | 0.35 |
-| Lens, glare, exposure, motion blur | 0.93 | 0.63 | 0.63 | 0.63 | 0.65 | 0.42 | 0.43 | 0.43 |
-| Develop | 0.35 | 0.34 | 0.34 | 0.34 | 0.19 | 0.18 | 0.19 | 0.19 |
-| Fog | 0.50 | 0.39 | 0.36 | 0.36 | 0.31 | 0.23 | 0.26 | 0.24 |
-| Everything else | 0.48 | 0.54 | 0.49 | 0.24 | 0.49 | 0.54 | 0.29 | 0.26 |
-| **All** | **10.6** | **9.8** | **11.5** | **11.0** | **7.2** | **6.9** | **7.9** | **8.3** |
+| Opaque | 2.90 | 3.18 | 3.87 | 3.72 | 1.86 | 2.13 | 2.54 | 2.76 |
+| Occlusion, reflections, lamps | 1.69 | 1.45 | 1.03 | 0.64 | 0.89 | 0.75 | 0.57 | 0.32 |
+| Transparent, mostly the sea and rain | 1.28 | 0.92 | 1.20 | 1.75 | 0.91 | 0.75 | 0.87 | 0.98 |
+| Upscaling | 1.25 | 1.25 | 1.26 | 1.69 | 0.76 | 0.72 | 0.80 | 0.72 |
+| Lens, glare, exposure, motion blur | 0.94 | 0.62 | 0.60 | 0.77 | 0.62 | 0.42 | 0.41 | 0.41 |
+| Air | 0.92 | 0.93 | 0.72 | 0.59 | 0.54 | 0.55 | 0.42 | 0.34 |
+| Fog | 0.70 | 0.50 | 0.42 | 0.43 | 0.47 | 0.31 | 0.30 | 0.29 |
+| Clouds | 0.49 | 0.41 | 0.47 | 0.59 | 0.05 | 0.23 | 0.01 | 0.19 |
+| Sea mirror | 0.48 | 0.55 | 0.65 | 0.71 | 0.35 | 0.44 | 0.58 | 0.61 |
+| Develop | 0.40 | 0.40 | 0.40 | 0.40 | 0.22 | 0.21 | 0.21 | 0.21 |
+| Bounced light | 0.24 | 0.27 | 0.07 | 0.22 | 0.26 | 0.24 | 0.28 | 0.21 |
+| Everything else | 0.55 | 0.53 | 0.51 | 0.29 | 0.63 | 0.53 | 0.30 | 0.26 |
+| **All** | **11.8** | **11.0** | **11.2** | **11.8** | **7.6** | **7.3** | **7.3** | **7.3** |
 
 Clouds are drawn in every other frame of a steady sky, except while two pictures cross over, so 40 frames catch more or less of them. Whoever walks pays 0.1 to 0.2 ms more for the lens and motion blur.
 
-What parts of the picture cost, each hidden and shown in turns: people at most 0.23 ms, vehicles 0.18, the far shore, splashes and the floodlights on roofs less than the noise of 0.1.
+What parts of the picture cost, each hidden and shown in turns (commit 573c4fb): people at most 0.23 ms, vehicles 0.18, the far shore, splashes and the floodlights on roofs less than the noise of 0.1.
 
 From afar most of the opaque pass is geometry: 1 ms for a million triangles, whatever the resolution.
 
 What a smaller town does not make cheaper: fog, upscaling, lens and film (by pixels), lamp shadow maps (by lamps near the camera), the sea and its mirror (by what the camera sees of it), and about 45 passes that three.js has to set up.
 
-Two walks of 60 seconds through all districts at High: none of 7 202 frames over 25 ms, the longest 16.7. Dawn and dusk, dry and cloudy: nothing compiled, no frame over 25 ms.
+Two walks of 60 seconds through all districts at High: none of 7 202 frames over 25 ms, the longest 16.7. In play nothing is compiled.
 
-CPU: 5.4 to 6.8 ms a frame at High in the bench and 4.5 to 4.7 on the walks, where 4 are the aim. Meanwhile other programs used 1.6 to 6.9 of the 12 cores. three.js takes 2.5 to 3.0 (1 400 to 1 900 draws in about 45 passes), 442 people 1.4 to 2.0, everything else about 1, no part of it more than 0.3. Going on would mean fewer objects in the scene, or people in a worker.
+CPU: 6.1 to 7.0 ms a frame at High in the bench and 5.8 to 6.3 on the walks, where 4 are the aim, while other programs kept 9 to 11 of the 12 cores busy: too high by an unknown amount. three.js takes 2.6 to 3.1 (1 400 to 2 050 draws in about 45 passes), people 1.7 to 2.0, everything else about 1.5, no part of it more than 0.2. Going on would mean fewer objects in the scene, or people in a worker.
 
-Edits, 120 of them, one every fourth frame: the call takes 5 ms (p95 10), and 1 to 3 of 480 frames take more than 25 ms of script. The first edit after loading takes 16 on a busy machine (load 70): `Game.rehearse` runs most of its code behind the loading screen.
+Edits, 120 of them, one every fourth frame: the call takes 4 ms (p95 9), and 3 of 480 frames take more than 25 ms of script. The first edit after loading takes 13, 22 with the rest of its frame: `Game.rehearse` runs most of its code behind the loading screen.
 
-The title does not hold full resolution at 1440p: 60 fps at scale 0.86. Its passes take 9.6 ms at 0.67, 12.8 at 0.85 and 14.3 at 1. None of its first frames takes more than 25 ms (three runs, load 40 to 65).
+The title does not hold full resolution at 1440p: 60 fps at scale 0.86. Its passes take 9.5 ms at 0.67, 12.2 at 0.85 and 13.9 at 1. In three runs one of the first 900 frames took more than 25 ms.
 
-Graphics memory: High 1 913 MB on a stormy night, about 25 more when sun or moon draw the shadows of whatever moves; Performance 1 051. While pictures come in, compressing them takes another 17.
+A new game: 7.9 ms with 34 rooms, 7.6 with 71. Its ferry takes 0.3 to 0.4 in the opening view.
 
-First street, 1440p High: first picture after 5.1 s and 21.8 MB, everything within 15 m sharp after 8.3 s.
+Graphics memory: High 1 917 MB on a stormy night, about 25 more when sun or moon draw the shadows of whatever moves; Performance 1 057. While pictures come in, compressing them takes another 17.
+
+First street, 1440p High, on that busy processor: first picture after 6.9 s and 22.4 MB, everything within 15 m sharp after 11.0 s. The title opens after 7.3 s and 23.4 MB.
 
 ## Rules that keep it fast
 
@@ -80,6 +82,7 @@ First street, 1440p High: first picture after 5.1 s and 21.8 MB, everything with
 - A dispatch takes as long as its longest thread: a few long rays cost as much as many. Bounced light therefore does four frames' work in one (`gi/radianceVolume.ts`).
 - Shadow maps are redrawn when something still changes. Whoever calls `invalidateShadows` without need pays a millisecond a frame.
 - `compileAsync` cannot prepare shadow maps: every caster is drawn once behind the loading screen (`pipeline/depthPass.ts`).
+- What leaves the scene loses its shaders, and a new material has new ones (2 to 8 ms each). What comes and goes stays in the scene unseen and is lent out (`holo/index.ts`), and what is drawn many times counts in `geometry.instanceCount`: a mesh first drawn with a `count` above one gets a shader of its own.
 - three.js keeps one pipeline per object and material: drawn into targets of two formats in turn, an object needs a material for each, or every change of target compiles.
 
 Which technique lives where: [TECHNIQUES.md](TECHNIQUES.md).

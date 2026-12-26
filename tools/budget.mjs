@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Fails when a part of the frame takes more than its share, when something grows past its limit, when day and night
- * make the game compile, or, with `--base`, when a part got slower.
+ * Fails when a part of the frame takes more than its share, when something grows past its limit, when the game writes
+ * a shader or compiles a pipeline after the first picture, or, with `--base`, when a part got slower.
  *   node tools/budget.mjs [--base other/worktree] [--quality high|performance] [--views street,orbit46,aerial130,aerial190] [--rounds 2]
  * With a base both worktrees are measured in turn, so that a busy machine slows down both.
  */
@@ -32,7 +32,7 @@ const NOISE = 0.2;
 /** What does not depend on the machine: per frame in any view, and all graphics memory. */
 const LIMITS = { triangles: 5e6, draws: 3600, 'KB sent': 600, 'MB held': { high: 1950, performance: 1100 }[o.quality] };
 
-/** Frames for two days and nights in a street, where nothing may be compiled. */
+/** Frames for a day and night of every weather. */
 const DAYS = 1200;
 
 const SETUP = { demo: 'metropolis', size: o.quality === 'performance' ? '1920x1080' : '2560x1440', hour: 21, weather: 'storm', quality: o.quality, scale: 0 };
@@ -41,7 +41,7 @@ const middle = (list) => list.toSorted((a, b) => a - b)[list.length >> 1];
 const short = (name) => name.replace(/^\[(.*?)\+.*\]$/, '$1 …');
 const browser = await launch();
 
-async function measure(root, days = false) {
+async function measure(root, play = false) {
   const { run, close } = await visit(browser, root, SETUP);
   await run('settle', 60);
   const views = {};
@@ -57,9 +57,9 @@ async function measure(root, days = false) {
     views[v] = { parts, rest, triangles: r.triangles, draws: r.draws, 'KB sent': r.uploaded / 1024 };
   }
   const { textures, buffers } = await run('memory');
-  const { pipelines } = days ? await run('path', 'day', DAYS) : { pipelines: [] };
+  const late = play ? await run('play', DAYS) : null;
   await close();
-  return { views, 'MB held': (textures + buffers) / 1e6, pipelines };
+  return { views, 'MB held': (textures + buffers) / 1e6, late };
 }
 
 const faults = [];
@@ -97,8 +97,7 @@ try {
   const held = middle(rounds.own.map((r) => r['MB held']));
   if (held > LIMITS['MB held']) faults.push(`${Math.round(held)} MB held, the limit is ${LIMITS['MB held']}`);
   console.log(`\n${Math.round(held)} MB held`);
-  const [{ pipelines }] = rounds.own;
-  if (pipelines.length) faults.push(`${pipelines.length} pipelines compiled as day and night went by: ${[...new Set(pipelines)].join(', ')}`);
+  for (const [k, list] of Object.entries(rounds.own[0].late)) if (list.length) faults.push(`${list.length} ${k} made in play: ${[...new Set(list)].join(', ')}`);
 } catch (e) {
   faults.push(e.message);
 } finally {

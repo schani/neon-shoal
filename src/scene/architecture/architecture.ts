@@ -1,4 +1,4 @@
-import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, Mat, type MeshChunk, MeshWriter, STEPS } from '../../engine';
+import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, Mat, type MeshChunk, MeshWriter, type ScreenProgramme, STEPS } from '../../engine';
 import {
   type CornerKind,
   cornerInset,
@@ -101,7 +101,7 @@ export class Architecture {
   /** Wall offsets asked for since the last edit. */
   private readonly offsets = new Map<number, number>();
   private readonly neon = new Uniques(NEONS);
-  private readonly films = new Uniques(FILMS, true);
+  private readonly films = new Uniques(FILMS, 600, true);
   /** Decks (level 0) and roofs claimed by formations, as cell * LEVELS + level. */
   reserved: ReadonlySet<number> = new Set();
   /** Height of the streets and what stands on them, for everyone who walks there. */
@@ -120,6 +120,18 @@ export class Architecture {
       return [...ring];
     });
     for (let c = 0; c < grid.cellCount; c++) this.chunkCells[this.chunkOf(c)]!.push(c);
+  }
+
+  /** Adverts that set-pieces put up, which no wall is to repeat nearby. */
+  heed(adverts: readonly { cell: number; edge: number; what: ScreenProgramme }[]): void {
+    this.films.heed(adverts.map(({ cell, edge, what }) => ({ what, ...this.lookout(cell, edge) })));
+  }
+
+  /** The middle of a cell and which way one of its sides looks. */
+  private lookout(cell: number, edge: number): { x: number; z: number; yaw: number } {
+    const { centers, quads, verts } = this.town.grid;
+    const [a, b] = [edge, (edge + 1) % 4].map((k) => quads[cell * 4 + k]! * 2) as [number, number];
+    return { x: centers[cell * 2]!, z: centers[cell * 2 + 1]!, yaw: Math.atan2(verts[a + 1]! - verts[b + 1]!, verts[b]! - verts[a]!) };
   }
 
   /** Mark everything whose geometry depends on these edits. */
@@ -386,7 +398,7 @@ export class Architecture {
     if (hangs) for (const n of nextDoor) mix(under * 2 + (town.has(n, 1) ? 1 : 0));
     for (let k = 0; k < 4; k++) {
       if (!level || town.has(town.neighbor(cell, k), level)) continue;
-      mix(this.opposite(cell, k, level) * 2);
+      mix(this.opposite(cell, k, level) * 2 + (this.seaside(cell, k) ? 1 : 0));
       for (const b of this.beside(cell, k, level)) mix(b ? b.opposite * 4096 + b.from * 64 + b.to * 2 + (b.walkOut ? 1 : 0) : 0), b && mix(b.offset * 512);
       for (const side of [0, 1] as const) mix(this.further(cell, k, level, side) * 512);
     }
@@ -451,6 +463,7 @@ export class Architecture {
         w: wall.width,
         h: wall.y1 - wall.y0,
         opposite: this.opposite(cell, wall.edge, level),
+        seaside: this.seaside(cell, wall.edge),
         offset,
         flush: { down: this.offset(cell, wall.edge, level - 1) === offset, up: this.offset(cell, wall.edge, level + 1) === offset },
         beside: this.beside(cell, wall.edge, level),
@@ -590,7 +603,7 @@ export class Architecture {
       grounded: level - under <= 1 && town.has(cell, 0),
       homely: this.homely,
       neon: (edge, field) => this.neon.ask(id, edge, { site: id * 4 + edge, x: field.x, z: field.z, suits: (name) => neonSuits(field, name) }),
-      film: (edge, piece = 0) => this.films.ask(id, edge, { site: home + piece * town.grid.cellCount, x: town.grid.centers[home * 2]!, z: town.grid.centers[home * 2 + 1]!, suits: () => 0 }) ?? FILMS[0]!,
+      film: (edge, piece = 0) => this.films.ask(id, edge, { site: home + piece * town.grid.cellCount, ...this.lookout(home, edge), suits: () => 0 }) ?? FILMS[0]!,
     };
   }
 
@@ -684,6 +697,11 @@ export class Architecture {
       return { opposite: this.opposite(s.cell, s.edge, level), walkOut: town.below(out, level) === level - 1, offset: this.offset(s.cell, s.edge, level), from, to };
     };
     return [at(i - 1), at(i + 1)];
+  }
+
+  private seaside(cell: number, edge: number): boolean {
+    const out = this.town.neighbor(cell, edge);
+    return out < 0 || this.town.top(out) < 0;
   }
 
   /** Free distance in front of a wall until another room at this level blocks the view. */
