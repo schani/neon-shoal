@@ -106,6 +106,8 @@ export class Environment {
   weather: Weather = 'drizzle';
   /** 0 city → 1 hamlet. */
   homely = 0;
+  /** 1 for a few houses, 0 for none and for a city. */
+  hamlet = 0;
   /** Every lag was skipped since this was last cleared. */
   jumped = false;
   /** Called when lightning strikes: where, how strong (0..1). Thunder is up to the listener. */
@@ -125,7 +127,7 @@ export class Environment {
     const h = ((this.shown % 24) + 24) % 24;
     this.blendMood(dt);
     this.light(h);
-    G.homely.value += (this.homely - G.homely.value) * (1 - Math.exp(-dt * 0.8));
+    for (const k of ['homely', 'hamlet'] as const) G[k].value += (this[k] - G[k].value) * (1 - Math.exp(-dt * 0.8));
     this.wind(dt);
     this.lightning(dt, settle);
   }
@@ -185,6 +187,8 @@ export class Environment {
     SKY.aerial.value = 0.003 * (1 - night * night) * clean + RAIN_VEIL * m.rain ** 2;
     SKY.murk.value = MathUtils.lerp(0.008 * clean, 0.026 * (1 - thick), night * night);
     SKY.mist.value = DUSK_MIST * clean * bump(night, 0.3, 0.45) * (1 - bump(night, 0.6, 0.8));
+    SKY.rose.value = bump(night, 0.62, 0.8) * (1 - bump(night, 0.86, 0.97)) * (1 - m.haze) * (1 - m.rain);
+    SKY.bank.value = 0.003 * bump(night, 0.2, 0.4) + bump(night, 0.5, 0.85) * (0.015 * Math.min(0.4, m.haze) + 0.015 * SKY.rose.value);
     dust.copy(DUST_DUSK).lerp(DUST_NIGHT, Math.max(G.street.value, MathUtils.smoothstep(night, 0.7, 0.95))).lerp(DUST_DAY, 1 - night).multiplyScalar(mean);
     horizon.lerp(dust, thick * 0.85);
     zenith.lerp(dust.multiply(ASH), thick * 0.8);

@@ -8,6 +8,7 @@ import {
   type Fields,
   findFormations,
   type Formation,
+  hamlet,
   homely,
   LEVELS,
   levelBase,
@@ -181,6 +182,7 @@ export class CityScene {
     const bills = billing(this.town, this.formations);
     this.architecture.heed([...bills.values()].flat());
     this.engine.env.homely = homely(this.town.roomCount());
+    this.engine.env.hamlet = hamlet(this.town.roomCount());
     const later = edits.length <= MANY || this.flourish || !this.warm;
     const changed = this.architecture.flush(later ? 0 : undefined);
     this.formationView.rebuild(this.formations, bills);

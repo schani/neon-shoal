@@ -33,6 +33,10 @@ export const SKY = {
   murk: u(0),
   /** The same at dusk on the ground, between the houses. */
   mist: u(0),
+  /** Haze on the open bay from dusk to dawn: extinction per metre at the water. */
+  bank: u(0),
+  /** 1 at blue hour, when rose light lingers all round the horizon. */
+  rose: u(0),
   /** 0 calm → 1 storm swell. */
   swell: u(0.1),
   /** Where the last lightning struck. */

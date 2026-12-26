@@ -23,13 +23,17 @@ export const FLAKE_ROUGH = 0.42;
 const SOFTBOX = [2, 6] as const;
 /** Saturation of a lamp that counts as white, and as a colour. */
 const COLOURED = [0.45, 0.9] as const;
+/** That of a blue or violet one, which the picture shows as strong as it is pale: with more it would lie on whole fronts like paint. */
+const DEEP = 1.5;
 /** Metres above the water over which that fades: upper walls stay dark. */
 const [LOW, HIGH] = [6, 14];
 const coloured = (r: number, g: number, b: number): number => MathUtils.smoothstep(1 - Math.min(r, g, b) / Math.max(r, g, b, 1e-6), ...COLOURED);
+/** 1 for blue and violet, 0 for cyan and pink. */
+const deep = (r: number, g: number, b: number): number => MathUtils.smoothstep(1 - Math.max(r, g) / Math.max(b, 1e-6), 0.3, 0.6);
 /** Extra strength of a lamp over what its face shows. */
 export const boost = ({ kind, y, r, g, b }: Light): number => {
   if (kind === 'spot') return 1;
-  const box = MathUtils.lerp(...SOFTBOX, coloured(r, g, b));
+  const box = MathUtils.lerp(MathUtils.lerp(...SOFTBOX, coloured(r, g, b)), DEEP, deep(r, g, b));
   return MathUtils.lerp(box, 1, MathUtils.clamp((y - LOW) / (HIGH - LOW), 0, 1));
 };
 

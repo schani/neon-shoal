@@ -97,8 +97,8 @@ const FILMS: Record<string, Look> = {
   Mono: { ...STOCK, contrast: 1.1, leaning: 1, weights: [0.42, 0.44, 0.14], halation: 0.6, grain: 2, vignette: 1.3 },
 };
 
-/** Share of the lift of the shadows that is left from above: roofs and gaps between houses are black. */
-const ROOFS = 0.3;
+/** Share of the lift of the shadows that is left from above, in a city, where roofs and gaps between houses are black, and in a hamlet. */
+const ROOFS = [0.3, 0.6] as const;
 
 /** Names a photographer can choose from. `neutral` grades by hour and weather. */
 export const GRADES: readonly string[] = ['neutral', ...Object.keys(FILMS)];
@@ -126,10 +126,12 @@ interface Conditions {
   gloom: number;
   /** 1 on foot, 0 from above. */
   street: number;
+  /** 1 for a few houses. */
+  hamlet: number;
 }
 
 /** What the colourist does with this hour and weather. */
-function lookFor({ hour, night, rain, haze, gloom, street }: Conditions): Look {
+function lookFor({ hour, night, rain, haze, gloom, street, hamlet }: Conditions): Look {
   let i = 0;
   while (i < DAY.length - 2 && DAY[i + 1]![0] <= hour) i++;
   const [from, a] = DAY[i]!;
@@ -140,9 +142,9 @@ function lookFor({ hour, night, rain, haze, gloom, street }: Conditions): Look {
   look = blend(look, blend(OVERCAST, RAIN_NIGHT, dark), MathUtils.smoothstep(rain, 0, 0.3));
   look = blend(look, blend(STORM_DAY, STORM_NIGHT, dark), MathUtils.smoothstep(gloom, 0.6, 1));
   look = blend(look, blend(SMOG_DAY, SMOG_NIGHT, dark), MathUtils.smoothstep(haze, 0.62, 1));
-  return { ...look, toe: look.toe * MathUtils.lerp(ROOFS, 1, street) };
+  return { ...look, toe: look.toe * MathUtils.lerp(MathUtils.lerp(...ROOFS, hamlet), 1, street) };
 }
 
 /** The look in use: chosen by the photographer, or by hour and weather. */
 export const currentLook = (film: string): Look =>
-  FILMS[film] ?? lookFor({ hour: G.hour.value, night: G.night.value, rain: G.rain.value, haze: SKY.haze.value, gloom: SKY.gloom.value, street: G.street.value });
+  FILMS[film] ?? lookFor({ hour: G.hour.value, night: G.night.value, rain: G.rain.value, haze: SKY.haze.value, gloom: SKY.gloom.value, street: G.street.value, hamlet: G.hamlet.value });

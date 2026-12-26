@@ -48,7 +48,7 @@ const SUNNY = [0.01, 0.05] as const;
 const CLOUDED = [0.3, 0.6] as const;
 /** Farther away than this many metres is sky. */
 const SKY_FROM = 400;
-/** The darkest share of the frame that is printed black, how much of its light goes (by day in the street and from above, at night, and at night from above, where that is roofs and trees), and the range in stops from middle grey where it may. */
+/** The darkest share of the frame that is printed black, how much of its light goes (by day in the street and from above, at night, and at night from above, where that is roofs and trees; in a hamlet it is whole houses, and none goes), and the range in stops from middle grey where it may. */
 const DARKEST = 0.01;
 const DAY_ANCHOR = [0.8, 0.5] as const;
 const NIGHT_ANCHOR = 0.7;
@@ -94,7 +94,7 @@ export class Exposure {
   anchor(level: N): N {
     const gain: N = log2(this.value.div(GREY)).add(this.held).toVar();
     const dark: N = this.read.element(1).w.add(gain).toVar();
-    const share: N = smoothstep(ANCHORED[0], ANCHORED[1], dark).mul(mix(mix(mix(float(DAY_ANCHOR[0]), float(DAY_ANCHOR[1]), G.aloft), float(NIGHT_ANCHOR), G.night), float(ROOF_ANCHOR), OVERHEAD));
+    const share: N = smoothstep(ANCHORED[0], ANCHORED[1], dark).mul(mix(mix(mix(float(DAY_ANCHOR[0]), float(DAY_ANCHOR[1]), G.aloft), float(NIGHT_ANCHOR), G.night), float(ROOF_ANCHOR).mul(G.hamlet.oneMinus()), OVERHEAD));
     const s: N = exp2(dark.min(ANCHORED[2]).sub(log2(level.max(1e-6)).add(gain))).mul(share).min(8).toVar();
     // 1 - s, without ever reaching zero.
     return exp(s.mul(s.mul(s.div(3).add(0.5)).add(1)).negate());

@@ -1,7 +1,7 @@
 import {
   BlendMode, DepthTexture, HalfFloatType, LinearFilter, MaterialBlending, type MRTNode, NearestFilter, NormalBlending, PerspectiveCamera, RenderTarget, Scene, type Texture, UnsignedByteType, type WebGPURenderer,
 } from 'three/webgpu';
-import { type Fog, SKY_DISTANCE } from '../fog/fog';
+import { type Fog, SKY_DISTANCE, SKY_REACH } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import { LAYER_FLEETING } from '../layers';
@@ -123,8 +123,8 @@ export class Frame {
     const normals: N = input(surface);
     const motion: N = input(motions);
     const color: N = input(picture);
-    this.occlusion = new OcclusionPass(depth, normals);
     const surfaces = { depth, surface: normals, paint: input(paint), matter: input(matter) };
+    this.occlusion = new OcclusionPass(depth, normals, surfaces.matter);
     const occlusion: N = input(this.occlusion.target.texture);
     this.reach = new MotionReach(depth, motion);
     this.temporal = new TemporalPass(input(this.air.texture), depth, motion, input(this.reach.texture), ctx.exposure);
@@ -340,12 +340,14 @@ export class Frame {
       const pixel: N = ivec2(screenCoordinate.xy).toVar();
       const d: N = depth.load(pixel).r.toVar();
       const world: N = worldAt(uv(), d).toVar();
+      const reach: N = float(1).toVar();
       If(d.greaterThanEqual(1), () => {
         const ray: N = world.sub(V.position).normalize();
         world.assign(V.position.add(ray.mul(SKY_DISTANCE)));
+        reach.assign(SKY_REACH);
       });
       const c: N = color.load(pixel).rgb.add(this.lamps.shine(pixel, d, world)).toVar();
-      return vec4(fog.opaque(c, world).max(0), 0);
+      return vec4(fog.opaque(c, world, reach).max(0), 0);
     })();
   }
 }
