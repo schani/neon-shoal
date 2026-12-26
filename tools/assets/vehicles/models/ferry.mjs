@@ -8,7 +8,7 @@ import { above, ahead, all, below, box, field, join, plane, prism, rod, sheet, w
 import { hull } from './hull.mjs';
 
 export function ferry(quick = 1) {
-  const c = new Craft('ferry', [8.6, 11.2, 26.6], { h: 0.024, quick, deep: 0.9 });
+  const c = new Craft('ferry', [8.6, 11.2, 26.6], { h: 0.024, quick, deep: 0.9, between: true });
   const lines = hull({
     plan: [[-1, 3.95], [6, 3.85], [10.5, 2.7], [12.9, 0.7], [13.1, 0.3]],
     sheer: [[-1, 1.45], [7, 1.5], [13, 1.95]],

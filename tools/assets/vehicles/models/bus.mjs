@@ -25,7 +25,7 @@ function coach(name, quick, bays, up) {
   const aft = (z) => z + short / 2;
   const top = 3.02 + up;
   const long = bays === 6;
-  const c = new Craft(name, [2.9, 3.5 + up, 12.2 - short], { h: 0.0105, quick });
+  const c = new Craft(name, [2.9, 3.5 + up, 12.2 - short], { h: 0.0105, quick, between: true });
   const lean = curve([[0.3, -0.05], [0.6, 0], [1.4, 0], [top, -0.09 - up * 0.01]], 0.1);
   const side = field((x, y, z) => `abs(${x}) - 1.25 - ${lean(y)} + 0.0012 * ${z} * ${z}`, 0.98);
   /** Half the width inside the glass. */
@@ -121,7 +121,8 @@ function coach(name, quick, bays, up) {
   const fans = [-4.0, -3.4, -2.8].map(aft);
   const lids = (long ? [-0.8, 3.4] : [3.4]).map(fore);
   c.solid('cream', join([box(1.6, 0.26, 2.3, 0.08).at(0, top + 0.1, aft(-3.4)), ...(long ? [box(1.4, 0.2, 1.4, 0.07).at(0, top + 0.08, 1.2)] : [])]).cut(join(fans.map((z) => rod('y', 0.22, 0.12).at(0, top + 0.23, z))), 0.01).score([plane(0, 0, 1, aft(-3.7)), plane(0, 0, 1, aft(-3.1))], 0.004, 0.01), { last: 2 });
-  c.solid('iron', join([...fans.flatMap((z) => [...[0.07, 0.14, 0.2].map((r) => ring('y', r, 0.006).at(0, top + 0.22, z)), box(0.44, 0.01, 0.014).at(0, top + 0.218, z)]), ...lids.map((z) => box(0.7, 0.06, 0.7, 0.02).at(0, top, z))]), { h: 0.7, last: 1 });
+  c.solid('iron', join(fans.flatMap((z) => [...[0.07, 0.14, 0.2].map((r) => ring('y', r, 0.006).at(0, top + 0.22, z)), box(0.44, 0.01, 0.014).at(0, top + 0.218, z)])), { h: 0.7, last: 1 });
+  c.solid('iron', join(lids.map((z) => box(0.7, 0.06, 0.7, 0.02).at(0, top, z))), { last: 2 });
   c.form('trim', tube([[0.6, top, aft(-5.4)], [0.62, top + 0.01, -1], [0.6, top + 0.01, fore(4.2)]], 0.03, 6), { last: 1 });
   c.form('iron', tube([[0.5, top - 0.02, fore(4.6)], [0.5, top + 0.68, fore(4.4)]], [0.01, 0.003], 6), { last: 0 });
 
