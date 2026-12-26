@@ -36,6 +36,7 @@ const NETTLE = scan('nettle_plant');
 const PACHIRA = scan('pachira_aquatica_01', 'pachira_aquatica_01_leaves_alpha.png', 'pachira_aquatica_01_leaves_diff_2k.jpg');
 const ANTHURIUM = scan('anthurium_botany_01');
 const FERN = scan('fern_02');
+const SEARSIA = scan('searsia_lucida');
 const BLADE = { color: join(ACG, 'Foliage001_1K-JPG_Color.jpg'), alpha: join(ACG, 'Foliage001_1K-JPG_Opacity.jpg') };
 
 /** Leaves in the pictures: foot, tip and half width, in units of `of` across. */
@@ -68,6 +69,7 @@ const HAND = [cut(PACHIRA, 480, [128, 228], [128, 18], 112), cut(PACHIRA, 480, [
 const BROAD = [cut(ANTHURIUM, 480, [58, 426], [348, 420], 88), cut(ANTHURIUM, 480, [345, 262], [40, 306], 58), cut(ANTHURIUM, 480, [436, 462], [398, 202], 46)];
 const FROND = [cut(FERN, 480, [68, 440], [87, 50], 34), cut(FERN, 480, [190, 362], [182, 10], 32), cut(FERN, 480, [368, 410], [376, 48], 34)];
 const STRAP = [cut(BLADE, 644, [38, 586], [52, 58], 24), cut(BLADE, 644, [107, 586], [108, 36], 14), cut(BLADE, 644, [230, 580], [224, 58], 14), cut(BLADE, 644, [476, 586], [498, 70], 20)];
+const OVAL = [cut(SEARSIA, 700, [118, 262], [30, 150], 36), cut(SEARSIA, 700, [212, 274], [134, 168], 32), cut(SEARSIA, 700, [346, 174], [258, 262], 32), cut(SEARSIA, 700, [200, 162], [308, 100], 27), cut(SEARSIA, 700, [364, 138], [400, 20], 27)];
 const STEM = cut(SHRUB, 480, [300, 470], [470, 470], 5);
 
 const add = (a, b, t = 1) => a.map((v, i) => v + b[i] * t);
@@ -196,7 +198,7 @@ function creeper(b, kinds, strands, size, { gap = 0.42, blossom = null, old = 0.
   }
 }
 
-/** The same leaves another shade: hue in degrees, towards yellow above 0. */
+/** The same leaves another shade: hue in degrees, towards blue above 0. */
 const shades = new Map();
 const shade = (leaf, hue, light) => {
   const k = `${leaf.files.color} ${hue} ${light}`;
@@ -238,6 +240,28 @@ function spray(b, kinds, size) {
     }
 }
 
+/** Bush from the side: boughs fan out of the bottom edge, leafless there, dark inside and behind, light at their ends. */
+function shrub(b, kinds, size) {
+  const TONES = [0.2, 0.3, 0.42, 0.56, 0.72, 0.9].map((light, i) => kinds.map((k) => shade(k, 20 - 2.5 * i, light)));
+  for (const [n, z, tone, reach] of [[13, -0.3, 0, 0.86], [15, 0, 1.2, 0.94], [11, 0.25, 2.2, 0.72]])
+    for (let i = 0; i < n; i++) {
+      const a = ((i + b.rnd(0.2, 0.8)) / n - 0.5) * 2.5;
+      const long = reach * b.rnd(0.7, 1) * (1 - 0.32 * Math.abs(a / 1.25) ** 2);
+      const [w, f] = [b.rnd(0.01, 0.03), b.rnd(4, 8)];
+      const at = (t) => [0.5 + a * 0.08 + Math.sin(a) * long * 0.62 * t ** 0.85 + w * Math.sin(t * f + i), 0.01 + long * (Math.cos(a) * t + 0.28 * Math.abs(Math.sin(a)) * t * t), z + 0.02 * (i % 3)];
+      b.stem(Array.from({ length: 9 }, (_, k) => at(k / 8)), 0.0028);
+      const count = Math.round((long * 0.8) / (size * 0.24));
+      for (let k = 0; k < count; k++) {
+        const t = 0.2 + (0.8 * (k + b.rnd(0.1, 0.9))) / count;
+        const [p, q] = [at(t), at(t - 0.05)];
+        const [ux, uy] = norm([p[0] - q[0], p[1] - q[1]]);
+        const side = (k % 2 ? 1 : -1) * b.rnd(0.35, 1.3) * (1.15 - t);
+        const light = Math.max(0, Math.min(5, Math.floor(tone + 2.4 * t * t + b.rnd(-0.4, 1.3))));
+        b.leaf(b.pick(TONES[light]), add(p, [0, 0, b.rnd(0, 0.08)]), [ux - uy * side, uy + ux * side, b.rnd(-0.2, 0.5)], norm([b.rnd(-0.7, 0.7), b.rnd(-0.2, 0.8), 1]), size * b.rnd(0.65, 1.2) * (1.1 - 0.35 * t), { droop: b.rnd(0, 0.5) });
+      }
+    }
+}
+
 /** One leaf rising from the bottom edge, leaflets on both sides of the midrib. */
 function palm(b) {
   const at = (t) => [0.5 + 0.012 * Math.sin(t * 5), 0.01 + 0.9 * t, 0];
@@ -255,9 +279,7 @@ function palm(b) {
 
 const CARDS = [
   (b) => mound(b, HAND, 90, 0.23, { rim: 0.39 }),
-  (b) => {
-    for (const [name, x, tall, turn, z] of [['c', 0.5, 0.86, 1.1, -0.3], ['d', 0.42, 0.8, 2.6, 0], ['d', 0.6, 0.86, 0.3, 0.1], ['e', 0.33, 0.62, 0.6, 0.3], ['e', 0.68, 0.6, 2.2, 0.35], ['e', 0.5, 0.55, 4, 0.45]]) b.plant('searsia_lucida', `searsia_lucida_${name}_LOD0`, x, 0.01, tall, { turn, z });
-  },
+  (b) => shrub(b, OVAL, 0.068),
   (b) => spray(b, HEART, 0.088),
   (b) => {
     for (let i = 0; i < 9; i++) b.plant('grass_medium_01', `grass_medium_01_${['mid_b', 'mid_c', 'tall_b', 'mid_a', 'tall_c', 'large_b', 'mid_b', 'tall_a', 'large_c'][i]}_LOD0`, 0.16 + (0.68 * i) / 8, -0.02, [0.55, 0.62, 0.95, 0.6, 0.85, 0.42, 0.62, 0.9, 0.4][i], { turn: b.rnd(0, 6), z: b.rnd(-0.2, 0.2) });
