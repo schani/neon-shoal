@@ -1,10 +1,11 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { hash, KEEL_Y, type Town } from '../../../../model';
-import type { QuayCtx, RoomCtx } from '../../context';
+import type { RoomCtx, WallCtx } from '../../context';
 import { stretchAt } from './character';
 import { shade } from './colors';
 import { downlight, SODIUM, TUNGSTEN } from './lamps';
 import { band, block, raised } from './shapes';
+import { edgeLength } from './variety';
 
 /** Poured concrete, granite courses, brick, driven sheet piles, or timber. */
 type Build = 'cast' | 'granite' | 'brick' | 'steel' | 'timber';
@@ -37,10 +38,7 @@ const useOf = (cell: number, k: number, hamlet: boolean): Use => {
 };
 
 /** Room for a boat and its lines. */
-const long = ({ grid: { quads, verts } }: Town, cell: number, k: number): boolean => {
-  const [a, b] = [quads[cell * 4 + k]! * 2, quads[cell * 4 + ((k + 1) & 3)]! * 2];
-  return Math.hypot(verts[b]! - verts[a]!, verts[b + 1]! - verts[a + 1]!) > 4.9;
-};
+const long = (town: Town, cell: number, k: number): boolean => edgeLength(town.grid, cell, k) > 4.9;
 
 /** The first platform: a cell for a house and three around its corner towards `eye`, with a berth and steps to the water if possible. */
 export function landingStage(town: Town, cell: number, eye: { x: number; z: number }): number[] {
@@ -70,7 +68,7 @@ export function landingStage(town: Town, cell: number, eye: { x: number; z: numb
 export const stepsAt = (l: number): number => Math.max(1.1, l * 0.2);
 
 /** Harbour wall with its capping, weed at the waterline and what boats need. */
-export function standardQuay(w: MeshWriter, c: QuayCtx, custom: Partial<QuayLook> = {}): void {
+export function standardQuay(w: MeshWriter, c: WallCtx, custom: Partial<QuayLook> = {}): void {
   const look: QuayLook = { builds: ['cast', 'granite', 'brick'], wall: 0x76746e, coping: 0x85837d, ...custom };
   const { w: l, h } = c;
   const k = c.wall.edge;
@@ -107,7 +105,7 @@ export function standardQuay(w: MeshWriter, c: QuayCtx, custom: Partial<QuayLook
 }
 
 /** Draws the wall from LOW to the capping between x0 and x1, and tells how far it stands out at x. */
-type Wall = (w: MeshWriter, c: QuayCtx, look: QuayLook, x0: number, x1: number) => (x: number) => number;
+type Wall = (w: MeshWriter, c: WallCtx, look: QuayLook, x0: number, x1: number) => (x: number) => number;
 
 /** What a breach was closed with. */
 const REPAIRS: Record<Build, readonly Build[]> = {
@@ -119,7 +117,7 @@ const REPAIRS: Record<Build, readonly Build[]> = {
 };
 
 /** The wall of this stretch, two times out of five with a length that was rebuilt another way between cast ribs. */
-function spans(w: MeshWriter, c: QuayCtx, look: QuayLook, build: Build): (x: number) => number {
+function spans(w: MeshWriter, c: WallCtx, look: QuayLook, build: Build): (x: number) => number {
   const { w: l, h } = c;
   const r = (i: number) => c.frnd(c.wall.edge, 560 + i);
   const wide = 1.4 + r(1) * 1.8;
@@ -250,7 +248,7 @@ const timber: Wall = (w, c, _, x0, x1) => {
 const WALLS: Record<Build, Wall> = { cast, granite, brick, steel, timber };
 
 /** Weed between the tides, ragged at the top. */
-function tide(w: MeshWriter, c: QuayCtx, depth: (x: number) => number): void {
+function tide(w: MeshWriter, c: WallCtx, depth: (x: number) => number): void {
   const { w: l } = c;
   const n = Math.max(6, Math.round(l / 0.24));
   const k = c.wall.edge;
@@ -271,7 +269,7 @@ function tide(w: MeshWriter, c: QuayCtx, depth: (x: number) => number): void {
   }
 }
 
-function rocks(w: MeshWriter, c: QuayCtx): void {
+function rocks(w: MeshWriter, c: WallCtx): void {
   const k = c.wall.edge;
   const n = Math.max(2, Math.round(c.w / 1.7));
   w.stream('detail');
@@ -291,7 +289,7 @@ function ring(w: MeshWriter, x: number, y: number, z: number): void {
 }
 
 /** Rowing boat on two lines. */
-function mooring(w: MeshWriter, c: QuayCtx, depth: (x: number) => number): void {
+function mooring(w: MeshWriter, c: WallCtx, depth: (x: number) => number): void {
   const k = c.wall.edge;
   const m = c.w / 2;
   const s = c.frnd(k, 15);
@@ -305,7 +303,7 @@ function mooring(w: MeshWriter, c: QuayCtx, depth: (x: number) => number): void 
 }
 
 /** Old tyres on chains. */
-function tyres(w: MeshWriter, c: QuayCtx, face: number): void {
+function tyres(w: MeshWriter, c: WallCtx, face: number): void {
   const k = c.wall.edge;
   const n = Math.max(2, Math.round(c.w / 1.9));
   for (let i = 0; i < n; i++) {
@@ -320,7 +318,7 @@ function tyres(w: MeshWriter, c: QuayCtx, face: number): void {
 }
 
 /** Squared timbers bolted to the wall for boats to rub against. */
-function piles(w: MeshWriter, c: QuayCtx, face: number): void {
+function piles(w: MeshWriter, c: WallCtx, face: number): void {
   const k = c.wall.edge;
   const n = Math.max(2, Math.round(c.w / 1.8));
   for (let i = 0; i < n; i++) {
@@ -343,7 +341,7 @@ function ladder(w: MeshWriter, x: number, h: number, face: number): void {
 }
 
 /** Landing beside the quay, then a flight along the wall down into the water. */
-function steps(w: MeshWriter, c: QuayCtx, look: QuayLook): void {
+function steps(w: MeshWriter, c: WallCtx, look: QuayLook): void {
   const { h, w: l } = c;
   const wide = 1.1;
   const x0 = stepsAt(l);

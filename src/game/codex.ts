@@ -1,6 +1,6 @@
 import type { FormationKind } from '../model';
 
-export interface Lore {
+interface Lore {
   name: string;
   /** Before discovery: a nudge, never the recipe. */
   hint: string;

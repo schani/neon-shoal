@@ -2,7 +2,7 @@ import { Mat, type MatId, type SurfaceOptions } from '../../../../engine';
 import type { Town } from '../../../../model';
 import type { RoomCtx } from '../../context';
 import { massOf, type MassingRule } from '../../plan';
-import { type Building, type Choices, mixColor, shade, type Tier, tierOf, vivid } from '../common';
+import { type Building, type Choices, mixColor, pick, shade, type Tier, tierOf, vivid } from '../common';
 
 /** How a house was put together: each kind has openings, depth, rhythm and top of its own. */
 export const STRUCTURES = ['scatter', 'balconies', 'gallery', 'ribbon', 'frame', 'oriels', 'party', 'fins'] as const;
@@ -48,8 +48,6 @@ const PATCHES = [Mat.plaster, Mat.peelingPlaster, Mat.brick, Mat.mosaic, Mat.pai
 /** Kinds light and quick enough to build on a roof. */
 const ADDED: Choices<Structure> = [['scatter', 3], ['frame', 3], ['balconies', 2.2], ['ribbon', 1.4], ['gallery', 1.4], ['fins', 0.8], ['oriels', 0.8]];
 const ADDED_WALLS = [Mat.brick, Mat.plaster, Mat.corrugated, Mat.peelingPlaster, Mat.paintedBrick, Mat.panel] as const;
-
-const pick = <T>(list: readonly T[], r: number): T => list[Math.floor(r * list.length)]!;
 
 /** A slab goes up in one piece. What stands on its roof was never on any plan: a floor or two, now and then a whole house. */
 function tier(b: Building, level: number): Tier<Structure> {

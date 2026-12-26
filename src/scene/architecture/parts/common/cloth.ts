@@ -1,4 +1,4 @@
-import { Mat, type MatId, type MeshWriter } from '../../../../engine';
+import { Mat, type MeshWriter } from '../../../../engine';
 
 interface ClothLook {
   /** Gathers across the width. */
@@ -103,8 +103,8 @@ export function laundry(w: MeshWriter, x0: number, x1: number, y: number, z: num
 }
 
 /** Awning cloth between a wall and a front rail, sagging between its arms, with a valance. */
-export function canvasAwning(w: MeshWriter, x0: number, x1: number, y: number, reach: number, drop: number, color: number, wear = 0.8, mat: MatId = Mat.tarp): void {
-  w.stream('core').surface(mat, color, { wear });
+export function canvasAwning(w: MeshWriter, x0: number, x1: number, y: number, reach: number, drop: number, color: number, wear = 0.8): void {
+  w.stream('core').surface(Mat.tarp, color, { wear });
   const n = 3;
   const yAt = (t: number) => y - drop * t - 0.05 * Math.sin(Math.PI * t);
   for (let i = 0; i < n; i++) {

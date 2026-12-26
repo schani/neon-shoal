@@ -1,6 +1,6 @@
 /** Refrigerated delivery van, six metres, on four lift jets under its sills, with two thrusters low at the back. */
 import { ART } from '../art.mjs';
-import { move, spin, tube } from '../forms.mjs';
+import { tube } from '../forms.mjs';
 import { Craft } from '../kit.mjs';
 import { merge } from '../mesh.mjs';
 import { jet, people, seat, wheel } from '../parts.mjs';

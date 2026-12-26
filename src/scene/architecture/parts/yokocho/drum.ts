@@ -1,8 +1,8 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { glazing, mixColor, shade } from '../common';
+import { glazing, mixColor, pick, shade } from '../common';
 import { FILM } from './claddings';
-import { faceOf, type Lot, pick } from './house';
+import { faceOf, type Lot } from './house';
 
 type Side = 'left' | 'right';
 

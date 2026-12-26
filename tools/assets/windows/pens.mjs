@@ -13,7 +13,7 @@ export const arc = (x, y, rx, ry, from, to) => {
 export const ring = (x, y, r, ry = r, at = -90) => arc(x, y, r, ry, at + 700 / r / 2, at + 360 - 700 / r / 2);
 export const turn = (lines, deg, x = 500, y = 500) => lines.map((p) => p.map(([a, b]) => [x + (a - x) * Math.cos(rad(deg)) - (b - y) * Math.sin(rad(deg)), y + (a - x) * Math.sin(rad(deg)) + (b - y) * Math.cos(rad(deg))]));
 export const put = (lines, k, x = 0, y = 0) => lines.map((p) => p.map(([a, b]) => [500 + (a - 500) * k + x, 500 + (b - 500) * k + y]));
-export const flip = (lines, x = 500) => lines.map((p) => p.map(([a, b]) => [2 * x - a, b]));
+const flip = (lines, x = 500) => lines.map((p) => p.map(([a, b]) => [2 * x - a, b]));
 export const both = (lines, x = 500) => [...lines, ...flip(lines, x)];
 export const ripple = (x0, x1, y, amp, n) => Array.from({ length: n * 16 + 1 }, (_, i) => [x0 + ((x1 - x0) * i) / (n * 16), y + amp * Math.sin((i / 8) * Math.PI)]);
 /** Breaking wavelets, crest after crest. */
@@ -58,7 +58,7 @@ export const limb = (...joints) => {
   }
   return out;
 };
-export const ccw = (p) => (p.reduce((s, [x, y], i) => s + x * p[(i + 1) % p.length][1] - y * p[(i + 1) % p.length][0], 0) < 0 ? [...p].reverse() : p);
+const ccw = (p) => (p.reduce((s, [x, y], i) => s + x * p[(i + 1) % p.length][1] - y * p[(i + 1) % p.length][0], 0) < 0 ? [...p].reverse() : p);
 export const shape = (parts, options) => trace(parts.map(ccw), options);
 export const within = ([x0, y0, x1, y1]) => (p) => {
   const [x, y] = [0, 1].map((k) => p.reduce((s, v) => s + v[k], 0) / p.length);

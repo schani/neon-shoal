@@ -107,7 +107,7 @@ const family = (middle: readonly Z[], features: readonly FeatureRule<Built>[], a
   corner: [0.1, 0.5],
 });
 
-export const RULES: Readonly<Record<Kind, R>> = {
+const RULES: Readonly<Record<Kind, R>> = {
   ribbon: family(
     [
       [{ bay: [1.1, 2.3], uneven: 0.6, pier: [0.06, 0.24], order: 'columns', across: true, fill: [['pane', 12], [null, 0.8]] }, 7],

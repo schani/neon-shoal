@@ -15,22 +15,6 @@ export function crateStack(w: MeshWriter, x: number, y: number, z: number, rnd: 
   stack(w, [rnd(6) < 0.5 ? 'crate_plastic_red' : 'crate_plastic_yellow', 'crate_plastic_yellow'], x + 0.68, y, z + 0.34, rnd, 7);
 }
 
-/** Slatted bench with a back, 2.2 m. */
-export function bench(w: MeshWriter, x: number, y: number, z: number): void {
-  w.stream('detail').prop('bench_street', x, y, z + 0.33, { scale: 0.9, seed: (x * 0.37) % 1, wear: 0.6 });
-  w.anchor('seat', x, y + 0.42, z + 0.38);
-}
-
-/** Bar stool, seat at 0.68. */
-export function stool(w: MeshWriter, x: number, y: number, z: number, color: number): void {
-  w.stream('detail').prop('stool_bar', x, y, z, { scale: 0.77, tint: color, seed: (x * 0.71 + z) % 1, wear: 0.6 });
-}
-
-/** Mooring bollard. */
-export function bollard(w: MeshWriter, x: number, y: number, z: number): void {
-  w.stream('detail').prop('bollard', x, y, z, { seed: (x * 0.31) % 1, tint: 0x6a6d6e, wear: 0.9 });
-}
-
 /** Split door curtain with the name of the house. */
 export function noren(w: MeshWriter, x0: number, x1: number, y: number, drop: number, z: number, seed: number): void {
   w.stream('detail').surface(Mat.wood, 0x33261d).box(x0 - 0.1, y - 0.03, z - 0.03, x1 + 0.1, y + 0.03, z + 0.03, '');

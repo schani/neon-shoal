@@ -85,7 +85,7 @@ export class Mill {
 }
 
 /** Drop vertices nobody uses. */
-export function compact(m) {
+function compact(m) {
   const map = new Int32Array(m.position.length / 3).fill(-1);
   let n = 0;
   const index = m.index.map((i) => (map[i] < 0 ? (map[i] = n++) : map[i]));

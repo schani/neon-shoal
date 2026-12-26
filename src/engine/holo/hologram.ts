@@ -24,12 +24,12 @@ export const lines = (x: N, sharp = 0.5): N => {
 };
 
 /** Projected images pale by day. */
-export const holoLevel = (): N => mix(float(0.4), float(1), G.night);
+const holoLevel = (): N => mix(float(0.4), float(1), G.night);
 
 /** Light on a filmed subject: a broad soft lamp from `from`, wrapped round it. */
 export const filmLight = (n: N, from: N): N => n.dot((from as N).normalize()).mul(0.5).add(0.5).clamp(0, 1).pow(1.8);
 
-export interface ProjectionOptions {
+interface ProjectionOptions {
   /** The filmed subject, linear light; 1 is white. Dark parts let the night through. */
   picture: N;
   /** Colour cast of the lamps that throw it. */

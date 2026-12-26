@@ -11,12 +11,10 @@ interface MastLook {
   /** Side of the square at the foot and at the top. */
   wide: number;
   top: number;
-  /** Banded in red and white, otherwise plain galvanised. */
-  banded?: boolean;
 }
 
-/** Four-legged lattice mast standing on the frame's origin, with a caged ladder and its feeder cables. */
-export function latticeMast(w: MeshWriter, { high, wide, top, banded = true }: MastLook): (t: number) => number {
+/** Four-legged lattice mast banded in red and white, standing on the frame's origin, with a caged ladder and its feeder cables. */
+export function latticeMast(w: MeshWriter, { high, wide, top }: MastLook): (t: number) => number {
   const half = (t: number): number => (wide + (top - wide) * t) / 2;
   const bays = Math.max(3, Math.round(high / (wide * 0.62 + 0.55)));
   const leg = (k: number, t: number): V3 => {
@@ -30,8 +28,7 @@ export function latticeMast(w: MeshWriter, { high, wide, top, banded = true }: M
     const [a, b] = [at(i), at(i + 1)];
     const band = Math.floor(((a + b) / 2) * Math.max(3, Math.round(high / 2.6)));
     w.stream('core');
-    if (banded) w.surface(Mat.chippedPaint, BANDS[band % 2]!, { wear: 0.75 });
-    else w.surface(Mat.galvanised, 0xb8b6ae, { wear: 0.8 });
+    w.surface(Mat.chippedPaint, BANDS[band % 2]!, { wear: 0.75 });
     for (let k = 0; k < 4; k++) {
       const j = (k + 1) & 3;
       bar(w, leg(k, a), leg(k, b), thick);

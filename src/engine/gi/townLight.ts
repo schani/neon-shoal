@@ -13,7 +13,7 @@ const RETURNED = 0.018 / DENSE;
 const WIDE = 1.2;
 const HIGH = 0.66;
 
-export interface TownLamps {
+interface TownLamps {
   /** Lamplight per square metre, red, green and blue. */
   light: [number, number, number];
   /** Middle of the lamps by strength, xz. */

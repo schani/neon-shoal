@@ -8,12 +8,11 @@ import { at } from './frames';
 import { AQUA_TUBE, nits, ROSE_TUBE } from './lamps';
 import { newSign, signBody } from './signage';
 import { perDistrict, spread } from './spread';
+import { pick } from './variety';
 
 type Rnd = (i: number) => number;
 /** Draws one thing on the pavement beside the kerb, x along the kerb, z out over the lane, at most 0.45 deep. */
 type Item = (w: MeshWriter, r: Rnd) => void;
-
-const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
 
 const hydrant: Item = (w, r) => {
   w.stream('detail').prop('hydrant', 0, 0, 0, { yaw: r(0) * 6, seed: r(0), wear: 0.8, tint: pick([0xffffff, 0xd8c060, 0x9ab0b8], r(1)) });

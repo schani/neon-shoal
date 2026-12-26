@@ -118,19 +118,14 @@ export interface DeckCtx extends RoomCtx {
   doorsteps: Footing;
 }
 
-/** Platform side facing the sea. Writer frame like a wall: y 0 = KEEL_Y, y h = deck. */
-export interface QuayCtx extends WallCtx {
-  /** Whether the deck behind it is free of buildings. */
-  openDeck: boolean;
-}
-
 /** How one district draws itself. Every method writes into the current part. */
 export interface StyleBuilder {
   wall(w: MeshWriter, c: WallCtx): void;
   roof(w: MeshWriter, c: RoofCtx): void;
   under(w: MeshWriter, c: UnderCtx): void;
   deck(w: MeshWriter, c: DeckCtx): void;
-  quay(w: MeshWriter, c: QuayCtx): void;
+  /** Platform side facing the sea, in a frame like a wall's: y 0 = KEEL_Y, y h = deck. */
+  quay(w: MeshWriter, c: WallCtx): void;
   /** Set the surface of the narrow strip where a storey is set back from the one below. */
   ledge?(w: MeshWriter, c: RoomCtx): void;
   /** Height a roof reaches against a taller neighbour; 0 or absent when flat and walkable. May depend on its building alone. */

@@ -9,7 +9,7 @@ import type { Tailor } from './throng';
 import { damp, dist, facing } from './world';
 
 /** Rows of the walkers that are theirs, after everybody in the streets. */
-export const ALOFT = 700;
+const ALOFT = 700;
 /** What share of the places of each kind is taken at the busiest hour: in a hamlet, and in a city. */
 const TAKEN = { roof: [0.4, 0.9], balcony: [0.8, 1], window: [0.5, 1] } as const;
 /** Rain sends most of them inside. */

@@ -1,9 +1,7 @@
 import { Color, StorageBufferAttribute, Vector3 } from 'three/webgpu';
-import { attribute, If, mix, positionWorld, smoothstep, storage, uniform, varying, vec3 } from 'three/tsl';
+import { attribute, If, mix, positionWorld, smoothstep, storage, varying, vec3 } from 'three/tsl';
 import { G } from '../globals';
-import type { N } from '../nodes';
-
-const u = (v: unknown, type?: string): N => (uniform as N)(v, type);
+import { type N, u } from '../nodes';
 
 /** Three stops, low to high, as sRGB hex. */
 export type LensRamp = readonly [number, number, number];

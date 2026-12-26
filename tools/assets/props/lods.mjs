@@ -1,5 +1,6 @@
 /** Levels of detail, quantisation and packing of one model. */
 import { MeshoptEncoder as enc, MeshoptSimplifier as sim } from 'meshoptimizer';
+import { cross, dot, sub } from './shapes.mjs';
 
 /** crown: a leaf that carries its light; view: the turning card of a far tree. */
 export const KIND = { solid: 0, glass: 1, leaf: 2, bulb: 3, wire: 4, screen: 5, crown: 6, view: 7 };
@@ -169,7 +170,7 @@ function faced(v, ix) {
   const out = [];
   for (let i = 0; i < ix.length; i += 3) {
     const [a, b, c] = [0, 1, 2].map((k) => v.subarray(ix[i + k] * 10, ix[i + k] * 10 + 10));
-    const n = cross(minus(b, a), minus(c, a));
+    const n = cross(sub(b, a), sub(c, a));
     const l = Math.hypot(...n) || 1;
     for (const w of [a, b, c]) {
       const own = (w[3] * n[0] + w[4] * n[1] + w[5] * n[2]) / l > 0.7;
@@ -179,9 +180,6 @@ function faced(v, ix) {
   return { v: Float32Array.from(out), index: Uint32Array.from(ix.keys()) };
 }
 
-const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const corners = (v, ix, i) => [0, 1, 2].map((k) => v.subarray(ix[i + k] * 10, ix[i + k] * 10 + 3));
 
 /** Points spread evenly over a surface. */
@@ -191,7 +189,7 @@ function scatter(v, ix, count) {
   let due = step / 2;
   for (let i = 0; i < ix.length; i += 3) {
     const [a, b, c] = corners(v, ix, i);
-    for (due -= Math.hypot(...cross(minus(b, a), minus(c, a))) / 2; due < 0; due += step) {
+    for (due -= Math.hypot(...cross(sub(b, a), sub(c, a))) / 2; due < 0; due += step) {
       const [s, t] = [(out.length * 0.7548776662) % 1, (out.length * 0.5698402909) % 1];
       const [p, q] = s + t > 1 ? [1 - s, 1 - t] : [s, t];
       out.push([0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * p + (c[k] - a[k]) * q));
@@ -209,15 +207,15 @@ function stray(spots, { v, index }) {
 
 /** Distance of a point from a triangle. */
 function away(p, [a, b, c]) {
-  const n = cross(minus(b, a), minus(c, a));
+  const n = cross(sub(b, a), sub(c, a));
   const l = Math.hypot(...n);
   const sides = [[a, b], [b, c], [c, a]];
-  if (l > 1e-12 && sides.every(([q, r]) => dot(cross(minus(r, q), minus(p, q)), n) >= 0)) return Math.abs(dot(minus(p, a), n)) / l;
+  if (l > 1e-12 && sides.every(([q, r]) => dot(cross(sub(r, q), sub(p, q)), n) >= 0)) return Math.abs(dot(sub(p, a), n)) / l;
   return Math.min(
     ...sides.map(([q, r]) => {
-      const e = minus(r, q);
-      const t = Math.min(1, Math.max(0, dot(minus(p, q), e) / (dot(e, e) || 1)));
-      return Math.hypot(...minus(p, q.map((x, k) => x + e[k] * t)));
+      const e = sub(r, q);
+      const t = Math.min(1, Math.max(0, dot(sub(p, q), e) / (dot(e, e) || 1)));
+      return Math.hypot(...sub(p, q.map((x, k) => x + e[k] * t)));
     }),
   );
 }

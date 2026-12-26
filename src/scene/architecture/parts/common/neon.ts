@@ -23,6 +23,7 @@ const CLIPS = 0.6;
 const SHINE = 0.35;
 /** Metres in front of it where its light starts, so that it spreads on the wall. */
 const LAMP = 0.45;
+const GLOW = 0.62;
 
 const off = ({ foot, out }: Perch, k: number): V3 => [foot[0] + out[0] * k, foot[1] + out[1] * k, foot[2] + out[2] * k];
 const toward = (a: V3, b: V3): V3 => {
@@ -55,7 +56,6 @@ const ailing = (a: Ailment): number => (a === null ? 0 : a === 'stuck' ? 9 : 'de
 
 interface NeonLook {
   seed: number;
-  glow?: number;
   ails?: Ailment;
   /** Seen from its other side. */
   mirror?: boolean;
@@ -63,12 +63,12 @@ interface NeonLook {
   lamps?: number;
 }
 /** A drawing with the middle of its box at x, y, `size` metres to its square, on the wall z = 0. */
-export function neonSign(w: MeshWriter, name: NeonName, x: number, y: number, size: number, { seed, glow = 0.62, ails = null, mirror = false, lamps = 3 }: NeonLook): void {
+export function neonSign(w: MeshWriter, name: NeonName, x: number, y: number, size: number, { seed, ails = null, mirror = false, lamps = 3 }: NeonLook): void {
   const { art, box, glows } = neonShape(name);
   const [mx, my] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
   const [dx, dy] = [((box[2] - box[0]) / 2) * size + SHINE, ((box[3] - box[1]) / 2) * size + SHINE];
   const way = mirror ? -1 : 1;
-  w.bentGlass(art, ailing(ails), 0xffffff, glow, seed).rect(x - dx, y - dy, x + dx, y + dy, STAND, [mx - (way * dx) / size, my - dy / size, mx + (way * dx) / size, my + dy / size]).stream('detail');
+  w.bentGlass(art, ailing(ails), 0xffffff, GLOW, seed).rect(x - dx, y - dy, x + dx, y + dy, STAND, [mx - (way * dx) / size, my - dy / size, mx + (way * dx) / size, my + dy / size]).stream('detail');
   const stuck = ails === 'stuck';
   const dead = ails && ails !== 'stuck' && 'dead' in ails ? ails.dead : -1;
   const faulty = ails && ails !== 'stuck' && 'faulty' in ails ? ails.faulty : -1;
@@ -77,12 +77,12 @@ export function neonSign(w: MeshWriter, name: NeonName, x: number, y: number, si
     const [wide, tall] = [(g.box[2] - g.box[0]) * size * 0.4, (g.box[3] - g.box[1]) * size * 0.4];
     const [u, v] = wide > tall ? [wide, 0] : [0, tall];
     const half = Math.max(0.15, u + v);
-    tubeLight(w, [cx - (u && half), cy - (v && half), STAND + LAMP], [cx + (u && half), cy + (v && half), STAND + LAMP], g.color ?? 0xffffff, glow, (0.04 * g.long * size * (stuck ? 1 : g.share)) / (2 * half), { mode: g.group === faulty ? 4 : 1 });
+    tubeLight(w, [cx - (u && half), cy - (v && half), STAND + LAMP], [cx + (u && half), cy + (v && half), STAND + LAMP], g.color ?? 0xffffff, GLOW, (0.04 * g.long * size * (stuck ? 1 : g.share)) / (2 * half), { mode: g.group === faulty ? 4 : 1 });
   }
 }
 
 /** A pattern repeated from x0 to x1 along the wall around height y, `high` metres tall at most. */
-export function neonBand(w: MeshWriter, name: NeonName, x0: number, x1: number, y: number, high: number, color: number, seed: number, glow = 0.62): void {
+export function neonBand(w: MeshWriter, name: NeonName, x0: number, x1: number, y: number, high: number, color: number, seed: number): void {
   const { art, box, glows } = neonShape(name);
   const ideal = Math.min(3.4, high / (box[3] - box[1]));
   // Whole squares, so that it goes on along the next wall; as many as it can say.
@@ -91,13 +91,13 @@ export function neonBand(w: MeshWriter, name: NeonName, x0: number, x1: number, 
   const m = (x0 + x1) / 2;
   const [half, dy] = [(x1 - x0) / 2 + SHINE, ((box[3] - box[1]) / 2) * square + SHINE];
   const my = (box[1] + box[3]) / 2;
-  w.bentGlass(art, Math.round(n * BAND_STEPS), color, glow, seed).rect(m - half, y - dy, m + half, y + dy, STAND, [-half / square, my - dy / square, half / square, my + dy / square]).stream('detail');
+  w.bentGlass(art, Math.round(n * BAND_STEPS), color, GLOW, seed).rect(m - half, y - dy, m + half, y + dy, STAND, [-half / square, my - dy / square, half / square, my + dy / square]).stream('detail');
   const lamp = STAND + LAMP;
   const long = glows.reduce((s, g) => s + g.long * g.share, 0);
   const parts = Math.max(1, Math.round((x1 - x0) / 4));
   for (let i = 0; i < parts; i++) {
     const [a, b] = [x0 + ((x1 - x0) * (i + 0.05)) / parts, x0 + ((x1 - x0) * (i + 0.95)) / parts];
-    tubeLight(w, [a, y, lamp], [b, y, lamp], color, glow, 0.026 * long * 0.85, { mode: 1 });
+    tubeLight(w, [a, y, lamp], [b, y, lamp], color, GLOW, 0.026 * long * 0.85, { mode: 1 });
   }
 }
 

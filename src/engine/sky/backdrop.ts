@@ -1,5 +1,6 @@
 import { BackSide, Mesh, NodeMaterial, SphereGeometry, type StorageTexture } from 'three/webgpu';
 import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, mix, positionLocal, smoothstep, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { skyIrradiance } from '../gi/skylight';
 import { G } from '../globals';
 import type { N } from '../nodes';
 import type { Clouds } from './clouds';
@@ -76,8 +77,38 @@ const ROWS: readonly Row[] = [
   { far: 7200, towers: 190, low: 200, high: 960, giants: 0.2 },
 ];
 
+/** 0 on a clear day or at night → 1 on a misty day. */
+const misty = (): N => smoothstep(0.14, 0.32, SKY.haze).mul(G.night.oneMinus());
+
 /** Share of a far thing's contrast and light that `metres` of air let through. Smog leaves nothing beyond two kilometres. */
-const through = (metres: number): N => exp(SKY.haze.mul(0.16).add(G.rain.mul(0.06)).add(G.night.mul(-0.12).add(0.25)).add(SKY.dust.mul(2.5)).mul(-metres / 1000));
+const through = (metres: number): N => exp(SKY.haze.mul(0.16).add(G.rain.mul(0.06)).add(G.night.oneMinus().mul(0.03).add(0.13)).add(misty().mul(0.25)).add(SKY.dust.mul(2.5)).mul(-metres / 1000));
+
+/**
+ * A far tower by day: two walls, one of them nearer the sun, with storeys, piers and plant floors.
+ * `x`, `y`: metres from its middle and up. `scale`: how much coarser than life the pattern is, so that it still reads that far away; `px`: a pixel in such metres.
+ */
+const daylit = (dir: N, x: N, y: N, half: N, px: N, scale: number, name: N, street: N): N => {
+  const look: N = hash33(vec3(name, 41, 5)).toVar();
+  const turn: N = street.mul(0.8).add(0.38);
+  const [c, s]: N[] = [turn.cos().toVar(), turn.sin().toVar()];
+  const f: N = dir.xz.normalize().toVar();
+  const t: N = vec2(f.y.negate(), f.x);
+  const edge: N = half.mul(c!.sub(s!).div(c!.add(s!))).toVar();
+  const wall: N = x.lessThan(edge).select(f.mul(c!).add(t.mul(s!)).negate(), t.mul(c!).sub(f.mul(s!))).toVar();
+  const pitch: N = vec2(6.6, 5.6).mul(look.zx.mul(0.45).add(0.85)).toVar();
+  const p: N = vec2(x.sub(edge), y).div(pitch.mul(scale)).toVar();
+  const cell: N = p.floor().toVar();
+  const from: N = p.fract().sub(0.5).abs().toVar();
+  const soft: N = px.div(pitch).mul(0.6).toVar();
+  const bars: N = smoothstep(soft.add(0.27), soft.negate().add(0.27), from).toVar();
+  const strips: N = look.x.lessThan(0.4).toVar();
+  const piers: N = look.x.greaterThan(0.72).toVar();
+  const glass: N = strips.select(bars.y, piers.select(bars.x.mul(0.85), bars.x.mul(bars.y)));
+  const plant: N = cell.y.add(look.z.mul(9).floor()).mod(9).lessThan(1).select(float(1), float(0));
+  const tint: N = mix(vec3(0.2, 0.22, 0.25), vec3(0.5, 0.45, 0.38), look.y).mul(plant.mul(-0.35).add(1));
+  const light: N = skyIrradiance(vec3(wall.x, 0, wall.y)).add(G.sunColor.mul(wall.dot(G.sunDir.xz).max(0).div(Math.PI)));
+  return tint.mul(light).mul(glass.mul(-0.62).mul(plant.oneMinus()).add(1));
+};
 
 /** One row of distant towers with its lights. rgb is premultiplied by a. */
 const skyline = (noise: StorageTexture, dir: N, row: Row, salt: number, sky: N): N => {
@@ -97,17 +128,22 @@ const skyline = (noise: StorageTexture, dir: N, row: Row, salt: number, sky: N):
   const giant: N = q.lessThan(row.giants).select(float(1), float(0)).toVar();
   const height: N = mix(float(row.low), float(row.high), r.pow(2.4)).mul(swell.mul(0.85).add(0.2)).mul(giant.mul(0.5).add(1)).toVar();
   const rise: N = y.div(height).toVar();
-  // Most are plain slabs, some step back once, a few run out in a spire; colossi step back twice. Lower blocks close the gaps between them.
+  // Slabs, some cut by a slot; steps back to one side, once or twice; roofs aslant, sides that lean in, spires. Colossi step back twice. Lower blocks close the gaps between them.
   const shy: N = s.mul(17).fract().toVar();
-  const crownAt: N = shy.mul(0.25).add(0.62);
-  const steps: N = shy.lessThan(0.5).select(float(1), rise.greaterThan(crownAt).select(shy.greaterThan(0.85).select(float(0.4), s.mul(0.25).add(0.6)), float(1)));
-  const taper: N = mix(steps, rise.lessThan(0.45).select(float(1), rise.lessThan(0.8).select(float(0.74), float(0.5))), giant);
-  const half: N = float(width).mul(mix(s.mul(0.2).add(0.16), float(0.4), giant)).mul(taper).toVar();
-  const block = (reach: N, top: N): N => smoothstep(px, px.negate(), at.abs().sub(reach)).mul(smoothstep(px, px.negate(), y.sub(top)));
-  const tower: N = block(half, height).toVar();
-  const annex: N = block(float(width * 0.51), height.min(row.high * 0.4).mul(q.mul(0.4).add(0.25)));
+  const kind = (from: number, to: number): N => shy.greaterThanEqual(from).and(shy.lessThan(to));
+  const crownAt: N = q.mul(3).fract().mul(0.3).add(0.55);
+  const twice = (a: number, b: number): N => rise.lessThan(0.45).select(float(1), rise.lessThan(0.8).select(float(a), float(b)));
+  const once: N = rise.greaterThan(crownAt).select(s.mul(0.25).add(0.5), float(1));
+  const taper: N = giant.greaterThan(0).select(twice(0.74, 0.5), kind(0.28, 0.5).select(once, kind(0.5, 0.64).select(twice(0.78, 0.46), kind(0.76, 0.87).select(rise.clamp(0, 1).pow(2).mul(-0.5).add(1), shy.greaterThan(0.87).select(rise.greaterThan(crownAt).select(float(0.4), float(1)), float(1)))))).toVar();
+  const whole: N = float(width).mul(mix(s.mul(0.2).add(0.16), float(0.4), giant)).toVar();
+  const half: N = whole.mul(taper).toVar();
+  const x: N = at.sub(whole.sub(half).mul(kind(0.28, 0.64).select(q.mul(5).fract().sub(0.5).sign(), float(0)))).toVar();
+  const block = (off: N, reach: N, top: N): N => smoothstep(px, px.negate(), off.abs().sub(reach)).mul(smoothstep(px, px.negate(), y.sub(top)));
+  const gap: N = kind(0.14, 0.28).select(smoothstep(px, px.negate(), x.abs().sub(half.mul(0.09))).mul(smoothstep(px.negate(), px, y.sub(height.mul(crownAt)))), float(0));
+  const tower: N = block(x, half, height.mul(kind(0.64, 0.76).select(x.div(half).mul(0.09).add(0.91), float(1)))).mul(gap.oneMinus()).toVar();
+  const annex: N = block(at, float(width * 0.51), height.min(row.high * 0.4).mul(q.mul(0.4).add(0.25)));
   const mask: N = tower.max(annex).toVar();
-  const mast: N = smoothstep(px, 0, at.abs().sub(0.8)).mul(smoothstep(px, px.negate(), y.sub(height.mul(1.22)))).mul(shy.greaterThan(0.85).select(float(0.7), float(0)));
+  const mast: N = smoothstep(px, 0, x.abs().sub(0.8)).mul(smoothstep(px, px.negate(), y.sub(height.mul(1.22)))).mul(shy.greaterThan(0.87).select(float(0.7), float(0)));
   // From high up the ground between the rows would show, so their feet are lost in the haze.
   const cover: N = mask.max(mast).mul(smoothstep(-8, smoothstep(50, 150, cameraPosition.y).mul(150).add(2), y)).toVar();
 
@@ -119,7 +155,7 @@ const skyline = (noise: StorageTexture, dir: N, row: Row, salt: number, sky: N):
   const storey: N = hash33(vec3(name, cell.y, 7)).toVar();
   const use: N = hash33(vec3(name, 3, 19)).toVar();
   const busy: N = use.x.mul(use.x).mul(0.6).add(0.06).mul(swell.mul(0.6).add(0.6)).toVar();
-  const run: N = storey.x.lessThan(busy).and(at.div(half).sub(storey.y.mul(1.4).sub(0.7)).abs().lessThan(storey.z.mul(0.7).add(0.25)));
+  const run: N = storey.x.lessThan(busy).and(x.div(half).sub(storey.y.mul(1.4).sub(0.7)).abs().lessThan(storey.z.mul(0.7).add(0.25)));
   const flat: N = hash21(vec2(cell.x.add(name.mul(3)), 11)).mul(0.45).add(hash21(cell.add(vec2(name, 29))).mul(0.55)).lessThan(busy.mul(0.6).add(0.12));
   const stairs: N = cell.x.equal(use.z.sub(0.5).mul(half).div(pitch.x).round()).and(use.y.mul(7).fract().lessThan(0.16));
   const own: N = hash21(cell.add(vec2(name, 53))).toVar();
@@ -135,12 +171,18 @@ const skyline = (noise: StorageTexture, dir: N, row: Row, salt: number, sky: N):
   // Streets and quays at the foot of it all: a bright, dirty orange seam.
   const quay: N = exp(y.max(0).div(-14)).mul(smoothstep(0.36, 0.75, tile(noise, vec2(az.mul(23), salt * 0.01 + 0.3), 0).r)).mul(0.2);
   const blink: N = smoothstep(0.7, 1, G.time.mul(1.3).add(r.mul(20)).sin()).toVar();
-  const crown: N = height.mul(shy.greaterThan(0.85).select(float(1.22), float(1)));
-  const beacon: N = vec3(1, 0.09, 0.04).mul(smoothstep(px.mul(1.4).add(1.5), 0, vec2(at, y.sub(crown)).length())).mul(blink).mul(height.greaterThan(90).select(float(1.4), float(0)));
+  const crown: N = height.mul(shy.greaterThan(0.87).select(float(1.22), float(1)));
+  const beacon: N = vec3(1, 0.09, 0.04).mul(smoothstep(px.mul(1.4).add(1.5), 0, vec2(x, y.sub(crown)).length())).mul(blink).mul(height.greaterThan(90).select(float(1.4), float(0)));
 
   const air: N = through(far).mul(exp(exp(y.max(0).div(-70)).mul(SKY.dust.mul(2.2).add(0.35)).negate())).toVar();
   const glowing: N = tone.mul(lit).mul(mask).add(vec3(1, 0.5, 0.2).mul(quay).mul(cover)).mul(G.night.mul(1.05).sub(0.12).max(0)).add(beacon.mul(G.night.mul(0.85).add(0.15)));
-  const body: N = mix(sky, sky.mul(0.12).add(G.skyZenith.mul(0.1)), air);
+  const mass: N = sky.mul(0.12).add(G.skyZenith.mul(0.1)).toVar();
+  If(cover.greaterThan(0).and(G.night.lessThan(0.97)), () => {
+    mass.assign(mix(daylit(dir, x, y, half, px.div(far / 2500), far / 2500, name, hash21(vec2(id.div(4).floor(), salt + 23))), mass, smoothstep(0.55, 0.97, G.night)));
+  });
+  // By day the air in front of the near rows is thin, so it is darker and bluer than the horizon.
+  const veil: N = sky.mul(mix(vec3(0.42, 0.53, 0.66), vec3(1), G.night.max(SKY.dust).max(misty()).max(Math.min(1, (far - 2500) / 6500))));
+  const body: N = mix(veil, mass, air);
   return vec4(body.mul(cover).add(glowing.mul(air)), cover);
 };
 

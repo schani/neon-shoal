@@ -9,7 +9,7 @@ export type WishEvent =
   | { type: 'tier'; tier: Tier };
 
 /** How someone would take a change to the city. */
-export interface Reaction {
+interface Reaction {
   id: string;
   happy: boolean;
 }
