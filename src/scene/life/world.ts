@@ -3,6 +3,7 @@ import { buildNav, DECK_Y, type Fields, type Formation, levelTop, type Nav, node
 import type { Disc } from '../architecture/floor';
 import type { Ground } from '../architecture/streetPlan';
 import type { Anchor as PlaceAnchor } from '../formations/anchors';
+import { bustling } from './abroad';
 
 /** What the city offers its inhabitants, gathered by the scene after each edit. */
 export interface Surroundings {
@@ -62,6 +63,8 @@ export class World {
   heat = new Float32Array(0);
   /** Open street decks. */
   streets: NodeId[] = [];
+  /** Per node: 0 far from any house to 1, see bustling. */
+  lived: Float32Array = new Float32Array(0);
   /** Roofs without anything built on top that have room for a cat, a flock or a parcel. */
   roofs: NodeId[] = [];
   spots: Spot[] = [];
@@ -83,6 +86,8 @@ export class World {
   ponds: readonly PlaceAnchor[] = [];
   solids: readonly Disc[] = [];
   rooms = 0;
+  /** Rooms that are not decks. */
+  houses = 0;
   /** Where the last edits were; empty when a whole town was loaded. */
   touched: { x: number; y: number; z: number }[] = [];
   private seen = new Uint8Array(0);
@@ -101,7 +106,9 @@ export class World {
     this.nav = nav;
     this.compare();
     this.rooms = town.roomCount();
+    this.houses = town.rooms.reduce((n, r, node) => n + (r && nodeLevel(node) ? 1 : 0), 0);
     this.streets = nav.nodes.filter((n) => nodeLevel(n) === 0);
+    this.lived = bustling(town, nav, this.streets);
     const furnished = new Set(formations.filter((f) => f.level > 0).flatMap((f) => f.cells.map((c) => nodeId(c, f.level))));
     this.roofs = nav.nodes.filter((n) => nodeLevel(n) > 0 && !furnished.has(n) && around?.flat(nodeCell(n), nodeLevel(n)));
     this.places = around?.places ?? [];
