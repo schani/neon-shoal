@@ -158,8 +158,11 @@ export const capsule: Family = {
   plan(f) {
     const { s, c, h } = f;
     const [x0, x1] = between(f, PLUG_DEEP, 0.2);
-    const lean = f.rhythm === 1 ? (c.level % 2 ? 0.07 : -0.07) : 0;
-    return units(f, x0 + 0.1, x1 - 0.1, 'glass', 1).map((b, i) => ({ ...b, i, x0: b.x0 + lean, x1: b.x1 + lean, y0: b.what === 'door' ? 0 : 0.2 + 0.2 * s.v[2]!, y1: h - 0.24 - 0.16 * s.v[3]! }));
+    const all = units(f, x0 + 0.1, x1 - 0.1, 'glass', 1);
+    // Every other storey the other way round, unless something runs on through it.
+    const turned = f.rhythm === 1 && c.level % 2 === 0 && !all.some((b) => b.o?.on.u || b.o?.on.d);
+    const bays = turned ? all.map((b) => ({ ...b, x0: x0 + x1 - b.x1, x1: x0 + x1 - b.x0 })).reverse() : all;
+    return bays.map((b, i) => ({ ...b, i, y0: b.what === 'door' ? 0 : 0.2 + 0.2 * s.v[2]!, y1: h - 0.24 - 0.16 * s.v[3]! }));
   },
   draw: capsuleWall,
   face: 0,

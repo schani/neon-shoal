@@ -1,6 +1,6 @@
 /** Runs in the game's page: builds a line-up of one district, points the camera at one façade after another and straightens the pictures. */
-import { DECK, EDGE, INSET, lineup, pictures, stand } from './lineup.mjs';
-import { judge, STOREY } from './measure.mjs';
+import { bare, DECK, EDGE, INSET, lineup, pictures, stand } from './lineup.mjs';
+import { judge, mistaken, noticed, STOREY } from './measure.mjs';
 
 /** Pixels per metre of a straightened façade. */
 const SCALE = 20;
@@ -13,16 +13,19 @@ let fronts = [];
 let views = [];
 let strips = [];
 let photos = [];
+/** Strips of all districts so far. */
+const city = [];
 
 const frames = async (n) => {
   for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
 };
 
-/** Nobody in the streets and nothing in the air. */
+/** Nobody and nothing in the streets, and nothing in the air. */
 export async function still({ scene, engine, town }) {
   town.load(new Uint8Array(town.rooms.length));
   await frames(40);
   scene.life.rebuild = scene.life.update = () => {};
+  bare(scene.architecture);
   engine.setQuality('performance');
   engine.pipeline.pin?.(1);
   // Clear air: haze flattens the higher floors.
@@ -121,8 +124,12 @@ function cut(engine, f, src, image) {
 export async function report(name) {
   const rows = judge(strips);
   const pass = rows.every((r) => r.pass);
-  return { rows, image: await sheet(rows, `${name}: ${pass ? 'pass' : 'fail'}`) };
+  city.push(strips);
+  return { rows, copies: noticed(strips), image: await sheet(rows, `${name}: ${pass ? 'pass' : 'fail'}`) };
 }
+
+/** Two districts, counted in the order they were judged. */
+export const strangers = (i, j) => mistaken(city[i], city[j]);
 
 /** All façades side by side, with the most alike pieces of each framed; the worst in red. */
 async function sheet(results, title) {
