@@ -2,7 +2,7 @@ import { FloatType, HalfFloatType } from 'three/webgpu';
 import { ambient } from '../gi/ambient';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
-import { ON_HEAD } from '../lights/deferred.wgsl';
+import { ON_HEAD, SMOOTH, type Sort } from '../lights/deferred.wgsl';
 import { KIND } from '../lights/lamps.wgsl';
 import type { N } from '../nodes';
 import { Computed } from './computed';
@@ -31,6 +31,8 @@ const PAST = [1.8, 3.4] as const;
 /** Metres around the head of the one the scene is about where the gaffer's extra light falls. */
 const HALO = [1.1, 0.5] as const;
 
+export const SORTS = ['dull', 'glossy', 'living'] as const satisfies readonly Sort[];
+
 /**
  * Everything but the sun on opaque surfaces. Lamps and reflections are looked up at one pixel in four, another one each frame, and every pixel takes
  * from its neighbours on the same surface what falls on it. Texture, relief, highlights and bounced light are its own.
@@ -55,37 +57,49 @@ export class LampPass {
     this.gathered.resize(Math.ceil(width / 2), Math.ceil(height / 2));
   }
 
+  /** Shader: which of `SORTS` lies at `pixel`, as an index, or -1 for what no lamp shines on. */
+  sort(pixel: N): N {
+    const { depth, surface, paint, matter } = this.s;
+    return Fn(() => {
+      const p: N = paint.load(pixel).toVar();
+      const m: N = matter.load(pixel).toVar();
+      const wall: N = m.b.greaterThanEqual(0.002).and(surface.load(pixel).b.greaterThanEqual(SMOOTH)).select(SORTS.indexOf('dull'), SORTS.indexOf('glossy'));
+      const sort: N = m.b.mul(4).greaterThanEqual(KIND.cloth).select(SORTS.indexOf('living'), wall);
+      return p.r.add(p.g).add(p.b).add(m.r).greaterThan(0).and(depth.load(pixel).r.lessThan(1)).select(sort, -1);
+    })();
+  }
+
   /** Shader: light from the surface at `pixel` towards the eye. */
-  shine(pixel: N, d: N, position: N): N {
+  shine(sort: Sort, pixel: N, d: N, position: N): N {
     const { surface, paint, matter } = this.s;
     const [fill, flow, picks] = this.gathered.textures.map(input);
     return Fn(() => {
-      const out: N = vec4(0).toVar();
       const p: N = paint.load(pixel).toVar();
       const m: N = matter.load(pixel).toVar();
-      If(p.r.add(p.g).add(p.b).add(m.r).greaterThan(0).and(d.lessThan(1)), () => {
-        const g: N = surface.load(pixel).toVar();
-        const view: N = V.position.sub(position).normalize().toVar();
-        const normal: N = octDecode(g).toVar();
-        const staged: N = G.subject.w.mul(position.distance(G.subject.xyz).smoothstep(...HALO)).toVar();
-        const found: N = this.gi.lamps.shine({ pixel, shift: V.turn, depth: linearDepth(d), grain: V.proj.element(int(1)).y.mul(V.size.y).reciprocal().mul(2), gain: this.exposure.metered, position, normal, view, rough: g.b, paint: p.rgb, tilt: p.a, matter: m, noise: noiseAt(pixel).w, staged, surface }, { fill, flow, picks, mirrors: this.mirrors }).toVar();
-        const [lamps, seen] = [0, 1].map((i) => found.element(int(i)).toVar()) as [N, N];
-        const metal: N = m.r.mul(2).sub(1).max(0).toVar();
-        const albedo: N = p.rgb.mul(p.rgb).toVar();
-        const f0: N = mix(vec3(metal.greaterThan(0).select(float(0.04), m.r.mul(0.32))), albedo, metal);
-        const kind: N = m.b.mul(4).toVar();
-        const share: N = kind.fract().sub(0.05).div(0.91).clamp();
-        const fuzz: N = kind.greaterThanEqual(KIND.hair).select(share.mul(0.12), kind.greaterThanEqual(KIND.cloth).and(kind.lessThan(KIND.skin)).select(share.sub(0.1).max(0).mul(0.4), float(0)));
-        const mirror = (bounced: N): N => seen.a.lessThan(0).select(bounced, seen.rgb);
-        const body: N = kind.greaterThanEqual(KIND.cloth).toVar();
-        const around: N = body.select(mix(float(1), float(FLAGGED), G.night), float(1));
-        const passing: N = body.select(mix(float(1), mix(float(PASSING), float(1), linearDepth(d).smoothstep(...PAST).max(staged)), G.street.mul(G.night)), float(1));
-        const bounced: N = around.mul(ambient(this.gi, { position, normal, view, albedo, metal, f0, rough: g.b, ao: m.g, near: lamps.a.mul(lamps.a), fuzz, coat: m.b.lessThan(0.002).select(float(1), float(0)), thin: kind.lessThan(KIND.cloth).select(share, float(0)) }, mirror)).toVar();
-        const pale: N = albedo.mul(luminance(bounced).div(luminance(albedo).max(1e-4)));
-        bounced.assign(mix(bounced, pale, kind.greaterThanEqual(KIND.skin).select(G.night.mul(1 - ON_HEAD), float(0))));
-        out.rgb.assign(passing.mul(lamps.rgb.add(bounced)));
-      });
-      return out.rgb;
+      const g: N = surface.load(pixel).toVar();
+      const view: N = V.position.sub(position).normalize().toVar();
+      const normal: N = octDecode(g).toVar();
+      const staged: N = G.subject.w.mul(position.distance(G.subject.xyz).smoothstep(...HALO)).toVar();
+      const found: N = this.gi.lamps.shine(sort, { pixel, shift: V.turn, depth: linearDepth(d), grain: V.proj.element(int(1)).y.mul(V.size.y).reciprocal().mul(2), gain: this.exposure.metered, position, normal, view, rough: g.b, paint: p.rgb, tilt: p.a, matter: m, noise: noiseAt(pixel).w, staged, surface }, { fill, flow, picks, mirrors: this.mirrors }).toVar();
+      const [lamps, seen] = [0, 1].map((i) => found.element(int(i)).toVar()) as [N, N];
+      const metal: N = m.r.mul(2).sub(1).max(0).toVar();
+      const albedo: N = p.rgb.mul(p.rgb).toVar();
+      const f0: N = mix(vec3(metal.greaterThan(0).select(float(0.04), m.r.mul(0.32))), albedo, metal);
+      const kind: N = m.b.mul(4).toVar();
+      const share: N = kind.fract().sub(0.05).div(0.91).clamp();
+      const base = { position, normal, view, albedo, metal, f0, rough: g.b, ao: m.g, near: lamps.a.mul(lamps.a) };
+      const mirror = (bounced: N): N => seen.a.lessThan(0).select(bounced, seen.rgb);
+      if (sort !== 'living') {
+        const dull = sort === 'dull';
+        return lamps.rgb.add(ambient(this.gi, { ...base, coat: dull ? undefined : m.b.lessThan(0.002).select(float(1), float(0)), thin: share }, dull ? undefined : mirror));
+      }
+      const fuzz: N = kind.greaterThanEqual(KIND.hair).select(share.mul(0.12), kind.lessThan(KIND.skin).select(share.sub(0.1).max(0).mul(0.4), float(0)));
+      const around: N = mix(float(1), float(FLAGGED), G.night);
+      const passing: N = mix(float(1), mix(float(PASSING), float(1), linearDepth(d).smoothstep(...PAST).max(staged)), G.street.mul(G.night));
+      const bounced: N = around.mul(ambient(this.gi, { ...base, fuzz }, mirror)).toVar();
+      const pale: N = albedo.mul(luminance(bounced).div(luminance(albedo).max(1e-4)));
+      bounced.assign(mix(bounced, pale, kind.greaterThanEqual(KIND.skin).select(G.night.mul(1 - ON_HEAD), float(0))));
+      return passing.mul(lamps.rgb.add(bounced));
     })();
   }
 

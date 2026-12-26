@@ -32,7 +32,7 @@
     },
   });
   /** What the game's own render targets are for. */
-  const TARGETS = { 'output×5/Scene depth': 'OPAQUE', 'output×2/Scene depth': 'TRANSPARENT', output: 'MIRROR', '/Lamp shadows': 'LAMP SHADOWS', '/Lamp shadows, still': 'LAMP SHADOWS', '/Shadow city': 'SUN SHADOWS', '/Shadow focus': 'SUN SHADOWS' };
+  const TARGETS = { 'output×5/Scene depth': 'OPAQUE', 'output×2/Scene depth': 'TRANSPARENT', 'output/Depth behind': 'Air', output: 'MIRROR', '/Lamp shadows': 'LAMP SHADOWS', '/Lamp shadows, still': 'LAMP SHADOWS', '/Shadow city': 'SUN SHADOWS', '/Shadow focus': 'SUN SHADOWS' };
   let device = null;
   let queries = null;
   let frame = null;
@@ -138,7 +138,7 @@
   patch(GPUCommandEncoder.prototype, 'beginRenderPass', (begin) => function (d) {
     const colors = [...(d.colorAttachments ?? [])].filter(Boolean);
     const [made, p] = stamp('render', { label: d.label, colorAttachments: d.colorAttachments, depthStencilAttachment: d.depthStencilAttachment, occlusionQuerySet: d.occlusionQuerySet, timestampWrites: d.timestampWrites });
-    const pass = p && frame.alone && !d.depthStencilAttachment ? again((first, last) => begin.call(this, { ...made, timestampWrites: whole(made.timestampWrites, first, last) }), frame.alone, p) : begin.call(this, made);
+    const pass = p && frame.alone && (!d.depthStencilAttachment || (colors.length === 1 && d.depthStencilAttachment.depthLoadOp === 'clear')) ? again((first, last) => begin.call(this, { ...made, timestampWrites: whole(made.timestampWrites, first, last) }), frame.alone, p) : begin.call(this, made);
     if (p) {
       const depth = d.depthStencilAttachment && labels.get(d.depthStencilAttachment.view);
       const color = colors[0] && labels.get(colors[0].view);
@@ -151,12 +151,12 @@
   /** What the first and the last of several passes write of the time that all of them take. */
   const whole = (t, first, last) => t && (first || last) ? { querySet: t.querySet, ...(first && { beginningOfPassWriteIndex: t.beginningOfPassWriteIndex }), ...(last && { endOfPassWriteIndex: t.endOfPassWriteIndex }) } : undefined;
   const CALLS = ['setPipeline', 'setBindGroup', 'setVertexBuffer', 'setIndexBuffer', 'setViewport', 'setScissorRect', 'setBlendConstant', 'setStencilReference', 'draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect', 'executeBundles'];
-  /** A render pass that is noted down, and at its end drawn `times` over if it is one pure step. */
+  /** A render pass that is noted down, and at its end drawn `times` over if it is all pure steps. */
   const again = (begin, times, p) => {
     const calls = [];
     const pass = Object.fromEntries(CALLS.map((k) => [k, (...a) => calls.push([k, a])]));
     pass.end = () => {
-      p.times = p.draws === 1 && PURE.test([...p.names][0]) ? times : 1;
+      p.times = [...p.names].every((n) => PURE.test(n)) ? times : 1;
       for (let i = 0; i < p.times; i++) {
         const real = begin(i === 0, i === p.times - 1);
         for (const [k, a] of calls) real[k](...a);

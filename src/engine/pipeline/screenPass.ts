@@ -1,15 +1,20 @@
-import { type Camera, HalfFloatType, LinearFilter, NearestFilter, NoBlending, NodeMaterial, type Object3D, QuadMesh, RenderTarget, type Scene, type Texture, type WebGPURenderer } from 'three/webgpu';
+import { AlwaysDepth, type Camera, EqualDepth, NoBlending, NodeMaterial, type Object3D, QuadMesh, type RenderTarget, Scene, type Texture, type WebGPURenderer } from 'three/webgpu';
 import type { N } from '../nodes';
-import { positionGeometry, texture, vec4 } from './tsl';
+import { float, positionGeometry, texture, vec4 } from './tsl';
 
-const FULLSCREEN: N = vec4(positionGeometry.xy, 0, 1);
-
-/** Colour-only render target, linear HDR. */
-export function colorTarget(name: string, { nearest = false }: { nearest?: boolean } = {}): RenderTarget {
-  const filter = nearest ? NearestFilter : LinearFilter;
-  const t = new RenderTarget(1, 1, { depthBuffer: false, type: HalfFloatType, minFilter: filter, magFilter: filter, generateMipmaps: false });
-  t.texture.name = name;
-  return t;
+/** One full-screen triangle. Rendered with the scene camera, so camera nodes keep their meaning. */
+function fullScreen(name: string, fragment: N, depth = 0): { quad: QuadMesh; material: NodeMaterial } {
+  const material = new NodeMaterial();
+  material.name = name;
+  material.fragmentNode = fragment;
+  material.vertexNode = vec4(positionGeometry.xy, depth, 1);
+  material.depthTest = false;
+  material.depthWrite = false;
+  material.blending = NoBlending;
+  const quad = new QuadMesh(material);
+  quad.name = name;
+  quad.frustumCulled = false;
+  return { quad, material };
 }
 
 /** Do `work` with everything in sight, also what is hidden now and may appear at any time. */
@@ -44,7 +49,6 @@ export const input = (t: Texture): N => texture(t);
 /** Explicit level, so it may be used inside branches and loops. */
 export const tap = (t: N, uv: N): N => t.sample(uv).level(0);
 
-/** One full-screen triangle. Rendered with the scene camera, so camera nodes keep their meaning. */
 export class ScreenPass {
   private readonly quad: QuadMesh;
 
@@ -52,16 +56,7 @@ export class ScreenPass {
     readonly name: string,
     fragment: N,
   ) {
-    const m = new NodeMaterial();
-    m.name = name;
-    m.fragmentNode = fragment;
-    m.depthTest = false;
-    m.depthWrite = false;
-    m.blending = NoBlending;
-    this.quad = new QuadMesh(m);
-    this.quad.name = name;
-    this.quad.frustumCulled = false;
-    m.vertexNode = FULLSCREEN;
+    this.quad = fullScreen(name, fragment).quad;
   }
 
   render(renderer: WebGPURenderer, target: RenderTarget | null, camera: Camera): void {
@@ -74,5 +69,46 @@ export class ScreenPass {
     const done = renderer.compileAsync(this.quad, camera);
     renderer.setRenderTarget(null);
     await done;
+  }
+}
+
+/**
+ * One picture by several shaders: `sort` says which of `fragments` draws a pixel. A shader holds the registers of its most expensive branch for every pixel, so
+ * different matter is cheaper apart. The target's depth serves to tell the pixels apart.
+ */
+export class SortedPass {
+  private readonly scene = new Scene();
+
+  constructor(
+    readonly name: string,
+    sort: N,
+    fragments: readonly N[],
+  ) {
+    // Fifths, which every depth format keeps the same way.
+    const { quad, material } = fullScreen(`${name} sorts`, vec4(0));
+    material.depthNode = float(sort).mul(0.2);
+    material.depthWrite = true;
+    material.depthFunc = AlwaysDepth;
+    material.colorWrite = false;
+    this.scene.add(quad);
+    fragments.forEach((fragment, i) => {
+      const { quad, material } = fullScreen(`${name} ${i}`, fragment, i * 0.2);
+      material.depthTest = true;
+      material.depthFunc = EqualDepth;
+      quad.renderOrder = 1;
+      this.scene.add(quad);
+    });
+  }
+
+  render(renderer: WebGPURenderer, target: RenderTarget | null, camera: Camera): void {
+    renderer.setRenderTarget(target);
+    renderer.render(this.scene, camera);
+  }
+
+  compile(renderer: WebGPURenderer, target: RenderTarget | null, camera: Camera): Promise<void> {
+    return compileWithDepth(renderer, this.scene, camera, () => {
+      renderer.setRenderTarget(target);
+      return () => renderer.setRenderTarget(null);
+    });
   }
 }

@@ -18,6 +18,8 @@ const TAPS = 12;
 const SEA_TOP = 0.7;
 /** Metres across a living body. */
 const BODY = 0.7;
+/** Whether a surface shows any mirror image at all, see `sharpness`. */
+const mirrors = (rough: N): N => sharpness(rough).greaterThan(0.01);
 /** The pixel a texel at half resolution looks at. */
 const at = (texel: N): N => texel.mul(2).add(V.turn).min(ivec2(V.size).sub(1));
 
@@ -87,7 +89,7 @@ export class ReflectionPass {
     const lit: N = d.lessThan(1).and(colour.r.add(colour.g).add(colour.b).add(matter.load(full).r).greaterThan(0)).toVar();
     out.a.assign(lit.select(float(0), float(-1)));
 
-    If(lit.and(this.march.greaterThan(0)).and(rough.lessThan(MAX_ROUGHNESS)).and(world.y.greaterThan(SEA_TOP)), () => {
+    If(lit.and(this.march.greaterThan(0)).and(mirrors(rough)).and(world.y.greaterThan(SEA_TOP)), () => {
       const p: N = viewAt(uv, d).toVar();
       const z: N = p.z.negate().toVar();
       const n: N = normalize(V.view.mul(vec4(octDecode(g), 0)).xyz).toVar();
@@ -167,7 +169,7 @@ export class ReflectionPass {
       const eye: N = normalize(world.sub(V.position)).toVar();
       const near: N = this.occlusion.load(pixel).r;
       const far: N = vec3(0).toVar();
-      If(sharpness(rough).greaterThan(0.01), () => {
+      If(mirrors(rough), () => {
         // Bumps must not look below their own surface.
         far.assign(this.gi.reflection(world.add(n.mul(0.12)), normalize(reflect(eye, n)), rough).mul(mix(float(1), near, rough.mul(0.5).add(0.5))));
       }).Else(() => {
@@ -230,19 +232,21 @@ export class ReflectionPass {
     const level: N = n.xy.dot(V.lens.zw).sub(n.z).toVar();
     const height = (texel: N): N => vec2(texel).add(0.5).dot(slope).add(level);
     const own: N = height(at(pixel)).mul(z).toVar();
-    for (let i = 0; i < TAPS; i++) {
-      const reach = (i + 1) / TAPS;
-      const side = i % 2 ? -1 : 1;
-      const across = Math.sin(i * 2.4) * reach;
-      const off: N = along.mul(long.mul(turn.mul(1 / TAPS).add(reach).mul(side))).add(vec2(along.y.negate(), along.x).mul(long.mul(grazing).mul(across)));
-      const q: N = pixel.add(ivec2(off.round())).clamp(ivec2(0), limit).toVar();
-      // On the same plane, however steeply it recedes.
-      const near: N = height(at(q)).mul(linearDepth(depth.load(at(q)).r)).sub(own).abs().div(z.mul(0.01).add(0.03)).oneMinus().max(0);
-      const same: N = surface.load(at(q)).rg.sub(g.rg).abs().dot(vec2(12)).oneMinus().max(0);
-      const w: N = near.mul(same).mul(wide.mul(1 - reach * reach * 0.6)).toVar();
-      sum.addAssign(current.load(q).mul(w));
-      total.addAssign(w);
-    }
+    If(mirrors(g.b), () => {
+      for (let i = 0; i < TAPS; i++) {
+        const reach = (i + 1) / TAPS;
+        const side = i % 2 ? -1 : 1;
+        const across = Math.sin(i * 2.4) * reach;
+        const off: N = along.mul(long.mul(turn.mul(1 / TAPS).add(reach).mul(side))).add(vec2(along.y.negate(), along.x).mul(long.mul(grazing).mul(across)));
+        const q: N = pixel.add(ivec2(off.round())).clamp(ivec2(0), limit).toVar();
+        // On the same plane, however steeply it recedes.
+        const near: N = height(at(q)).mul(linearDepth(depth.load(at(q)).r)).sub(own).abs().div(z.mul(0.01).add(0.03)).oneMinus().max(0);
+        const same: N = surface.load(at(q)).rg.sub(g.rg).abs().dot(vec2(12)).oneMinus().max(0);
+        const w: N = near.mul(same).mul(wide.mul(1 - reach * reach * 0.6)).toVar();
+        sum.addAssign(current.load(q).mul(w));
+        total.addAssign(w);
+      }
+    });
     return [sum.div(total), centre];
   }
 }

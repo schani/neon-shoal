@@ -38,8 +38,8 @@ const envBrdf = /*@__PURE__*/ Fn(([rough, nv]: N[]): N => {
   return vec2(a.mul(-1.04).add(r.z), a.mul(1.04).add(w)).max(0);
 });
 
-/** Light of the sky and the city around on a surface, towards the eye. `mirror` is what it reflects, given the bounced light. */
-export function ambient(gi: RadianceVolume, s: Shaded, mirror: (bounced: N) => N): N {
+/** Light of the sky and the city around on a surface, towards the eye. `mirror` is what it reflects, given the bounced light; dull surfaces have none. */
+export function ambient(gi: RadianceVolume, s: Shaded, mirror?: (bounced: N) => N): N {
   const { normal: n, view: v } = s;
   const nv: N = n.dot(v).clamp(1e-3, 1).toVar();
   const ao: N = s.ao.mul(s.near).toVar();
@@ -53,9 +53,11 @@ export function ambient(gi: RadianceVolume, s: Shaded, mirror: (bounced: N) => N
   const bounced: N = gi.probes.irradiance(s.position.add(v.mul(past.mul(1.4))), n.mul(past.oneMinus().div(past.add(1)))).mul(past.add(1)).toVar();
   const glossy: N = bounced.toVar();
   const sharp: N = sharpness(s.rough).toVar();
-  If(sharp.greaterThan(0.01).and(max(spec.x, spec.y, spec.z).greaterThan(0.012)), () => {
-    glossy.assign(mix(bounced, mirror(bounced), sharp));
-  });
+  if (mirror) {
+    If(sharp.greaterThan(0.01).and(max(spec.x, spec.y, spec.z).greaterThan(0.012)), () => {
+      glossy.assign(mix(bounced, mirror(bounced), sharp));
+    });
+  }
   const specAo: N = nv.add(ao).pow(exp2(s.rough.mul(-16).sub(1))).sub(1).add(ao).clamp();
   // Light bouncing inside a bright crevice keeps it brighter than its occlusion alone.
   const lift: N = base.mul(2.0404).sub(0.3324);

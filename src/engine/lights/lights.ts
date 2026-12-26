@@ -7,7 +7,7 @@ import type { VoxelField } from '../gi/voxelField';
 import { G } from '../globals';
 import { partSeed, wakeAt } from '../materials/partAnim';
 import type { N } from '../nodes';
-import { gatherLamps, shineLamps } from './deferred.wgsl';
+import { gatherLamps, SHINE, type Sort } from './deferred.wgsl';
 import { airLamps, bounceLamps, LAMP_STRIDE, MAX_LIGHTS, MAX_MOVING, MAX_SHADOWS, seaStreaks, SHADOW_BASE, SHADOW_STRIDE, surfaceLamps } from './lamps.wgsl';
 import { LampShadows } from './lampShadows';
 import { boost, heirs, type Light, LIFT, luxAt, NIT, sound } from './light';
@@ -270,8 +270,8 @@ export class Lights {
   }
 
   /** Shader: light of the gathered lamps from a pixel of the full picture towards the eye, see `shineLamps`. */
-  shine(at: { pixel: N; shift: N; depth: N; grain: N; gain: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; staged: N; surface: N }, g: Gathered): N {
-    return (shineLamps as N)(
+  shine(sort: Sort, at: { pixel: N; shift: N; depth: N; grain: N; gain: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; staged: N; surface: N }, g: Gathered): N {
+    return SHINE[sort](
       at.pixel, at.shift, at.depth, at.grain, at.gain, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, clock, at.noise, at.staged,
       g.fill, g.flow, g.picks, g.mirrors, at.surface, this.lamps,
     );

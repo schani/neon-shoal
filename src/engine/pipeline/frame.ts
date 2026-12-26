@@ -5,6 +5,7 @@ import { type Fog, SKY_DISTANCE, SKY_REACH } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import { LAYER_FLEETING } from '../layers';
+import type { Sort } from '../lights/deferred.wgsl';
 import type { N } from '../nodes';
 import { behind } from './behind';
 import { DepthOfFieldPass } from './depthOfField';
@@ -12,7 +13,7 @@ import { DevelopPass } from './develop';
 import type { Exposure } from './exposure';
 import type { Film } from './film';
 import { GlarePass } from './glare';
-import { LampPass } from './lampPass';
+import { LampPass, SORTS } from './lampPass';
 import { LocalExposure } from './localExposure';
 import { motionOutput } from './motion';
 import { MotionBlurPass, MotionReach } from './motionBlur';
@@ -21,7 +22,7 @@ import { OcclusionPass } from './occlusion';
 import type { Features } from './quality';
 import { ReflectionPass } from './reflections';
 import { lampMatter, lampPaint, NO_OCCLUSION, screenInputs, screenLightContext } from './screenLight';
-import { colorTarget, compileWithDepth, input, ScreenPass } from './screenPass';
+import { compileWithDepth, input, SortedPass } from './screenPass';
 import { TemporalPass } from './temporal';
 import { octEncode, V, ViewTracker, worldAt } from './view';
 import { Fn, float, If, ivec2, mrt, normalWorld, output, roughness, screenCoordinate, uv, vec4 } from './tsl';
@@ -74,11 +75,11 @@ BLENDED.setBlendMode('motion', new BlendMode(NormalBlending));
 export class Frame {
   private readonly scene: RenderTarget;
   /** Fogged opaque image, and the same texture with the scene's depth attached for the transparent pass. */
-  private readonly fogged = colorTarget('output', { nearest: true });
+  private readonly fogged: RenderTarget;
   private readonly air: RenderTarget;
   /** Rain and splashes, where the opaque picture was. */
   private readonly fleeting: RenderTarget;
-  private readonly airPass: ScreenPass;
+  private readonly airPass: SortedPass;
   private readonly depthBehind = new DepthTexture(1, 1);
   private readonly occlusion: OcclusionPass;
   private readonly lamps: LampPass;
@@ -104,6 +105,9 @@ export class Frame {
     picture.name = 'output';
     picture.minFilter = picture.magFilter = LinearFilter;
     this.depthBehind.name = 'Depth behind';
+    // Its depth sorts pixels for the air, and only then takes what lies behind.
+    this.fogged = new RenderTarget(1, 1, { type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture: this.depthBehind });
+    this.fogged.texture.name = 'output';
     const surface = this.scene.textures[1]!;
     surface.name = 'surface';
     surface.type = UnsignedByteType;
@@ -130,7 +134,7 @@ export class Frame {
     this.temporal = new TemporalPass(input(this.air.texture), depth, motion, input(this.reach.texture), ctx.exposure);
     this.reflections = new ReflectionPass(this.temporal.texture, surfaces, occlusion, ctx.gi);
     this.lamps = new LampPass(surfaces, occlusion, this.reflections.output, ctx.gi, ctx.exposure);
-    this.airPass = new ScreenPass('Air', this.airNode(color, depth, ctx.fog));
+    this.airPass = new SortedPass('Air', this.lamps.sort(ivec2(screenCoordinate.xy)).add(1), [this.airNode(color, depth, ctx.fog), ...SORTS.map((sort) => this.airNode(color, depth, ctx.fog, sort))]);
     this.dof = new DepthOfFieldPass(this.temporal.texture, ctx.autofocus);
     this.blur = new MotionBlurPass(this.temporal.texture, depth, motion, this.reach.texture, this.dof);
     this.glare = new GlarePass(this.temporal.texture, this.dof, ctx.exposure);
@@ -153,8 +157,6 @@ export class Frame {
       this.fogged.setSize(w, h);
       this.air.setSize(w, h);
       this.fleeting.setSize(w, h);
-      Object.assign(this.depthBehind.image, { width: w, height: h });
-      this.depthBehind.needsUpdate = true;
       const { renderer } = this.ctx;
       for (const t of [this.scene, this.fogged, this.air, this.fleeting]) renderer.initRenderTarget(t);
       // three.js clears the depth of a new target on its first use, which would be after the opaque pass filled it.
@@ -334,19 +336,22 @@ export class Frame {
     };
   }
 
-  /** Light on opaque pixels and fog over them. Alpha restarts at 0, so afterwards it holds how much transparent matter covers a pixel. */
-  private airNode(color: N, depth: N, fog: Fog): N {
+  /** Light on opaque pixels of one sort, or none, and fog over them. Alpha restarts at 0, so afterwards it holds how much transparent matter covers a pixel. */
+  private airNode(color: N, depth: N, fog: Fog, sort?: Sort): N {
     return Fn(() => {
       const pixel: N = ivec2(screenCoordinate.xy).toVar();
       const d: N = depth.load(pixel).r.toVar();
       const world: N = worldAt(uv(), d).toVar();
       const reach: N = float(1).toVar();
-      If(d.greaterThanEqual(1), () => {
-        const ray: N = world.sub(V.position).normalize();
-        world.assign(V.position.add(ray.mul(SKY_DISTANCE)));
-        reach.assign(SKY_REACH);
-      });
-      const c: N = color.load(pixel).rgb.add(this.lamps.shine(pixel, d, world)).toVar();
+      if (!sort) {
+        If(d.greaterThanEqual(1), () => {
+          const ray: N = world.sub(V.position).normalize();
+          world.assign(V.position.add(ray.mul(SKY_DISTANCE)));
+          reach.assign(SKY_REACH);
+        });
+      }
+      const c: N = color.load(pixel).rgb.toVar();
+      if (sort) c.addAssign(this.lamps.shine(sort, pixel, d, world));
       return vec4(fog.opaque(c, world, reach).max(0), 0);
     })();
   }

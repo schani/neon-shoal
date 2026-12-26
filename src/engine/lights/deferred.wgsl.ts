@@ -1,10 +1,11 @@
 import { wgsl, wgslFn } from 'three/tsl';
+import type { N } from '../nodes';
 import { bodyWgsl } from './body.wgsl';
 import { BUFFERS, head, INDOORS, KIND, lampsWgsl, OIL, SHADOWS } from './lamps.wgsl';
 import { FLAKE_ROUGH, FLAKES, TINTED } from './light';
 
 /** Rougher surfaces than this show one highlight for all lamps together. */
-const SMOOTH = 0.6;
+export const SMOOTH = 0.6;
 /** Share of the light so far below which the shadow of a lamp has a hard edge. */
 const FAINT = 0.1;
 /**
@@ -117,18 +118,22 @@ fn halfTexel(i: u32, pixel: vec2i, shift: vec2i, z: f32, N: vec3f, depths: textu
 }
 `);
 
+/** What the lamps shine on, each with a shader of its own. Dull walls show neither single lamps nor a mirror image, and have no clear coat. */
+export type Sort = 'dull' | 'glossy' | 'living';
+
 /**
  * Columns: light of all lamps from one pixel towards the eye, its open sky · what it mirrors, how much of that is on screen (-1 not known).
  * `staged`: 0..1 how much this is the one the scene is about. `grain`: size of a pixel at a distance of 1. `gain`: what the film multiplies light by. `paint` and `matter`: see `defer`. `fill`, `flow` and `picks` are the gathered picture at half
  * the resolution; alpha of `fill` is its view depth (0 nothing), alpha of `flow` its open sky.
  */
-export const shineLamps = wgslFn(
+const shineLamps = (sort: Sort): N => wgslFn(
   /* wgsl */ `
 fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3f, N: vec3f, V: vec3f, rough: f32, paint: vec3f, tilt: f32, matter: vec4f, clock: vec2f, noise: f32, staged: f32,
   fill: texture_2d<f32>, flow: texture_2d<f32>, picks: texture_2d<f32>, mirrors: texture_2d<f32>, surface: texture_2d<f32>, lamps: ptr<storage, array<vec4f>, read>) -> mat4x4f {
   const L = vec3f(0.3, 0.6, 0.1);
   let metal = max(matter.x * 2.0 - 1.0, 0.0); let albedo = paint * paint; let f0 = mix(vec3f(select(matter.x * 0.32, 0.04, metal > 0.0)), albedo, metal);
-  let kind = lampKind(matter.z); let skin = kind.x == ${KIND.skin}u; let hair = select(0.0, kind.y, kind.x == ${KIND.hair}u); let soft = lampSoft(kind); let body = kind.x > 0u;
+  let kind = lampKind(matter.z); let soft = lampSoft(kind); const body = ${sort === 'living'};
+  ${sort === 'living' ? `let skin = kind.x == ${KIND.skin}u; let hair = select(0.0, kind.y, kind.x == ${KIND.hair}u);` : 'const skin = false; const hair = 0.0;'}
   // Skin without any flesh is an eye.
   let eye = skin && kind.y < 0.1;
   // rest: light that is not in the flow, because lamps on all sides cancel out there or the surface is lit past its edge.
@@ -152,13 +157,13 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
   }
   var s: LampSurface; s.N = N; s.V = V; s.rough = rough; s.soft = 0.0; s.micro = open;
   // The edge of a sleeve shines most in the lamps behind it, which the sum of all directions hides.
-  let blunt = select(select(smoothstep(${(SMOOTH - 0.15).toFixed(2)}, ${SMOOTH.toFixed(2)}, rough), 0.0, body), 1.0, hair > 0.0); let seem = lampTrue(1.0, max(rough, hair)); var spec = vec3f(0);
+  ${sort === 'dull' ? 'const blunt = 1.0;' : `let blunt = select(select(smoothstep(${(SMOOTH - 0.15).toFixed(2)}, ${SMOOTH.toFixed(2)}, rough), 0.0, body), 1.0, hair > 0.0);`} let seem = lampTrue(1.0, max(rough, hair)); var spec = vec3f(0);
   if (blunt > 0.0 && nl > 0.0) {
     let k = lampLobe(s, D / strong, 1.0, 0.25);
     spec = hue * (f0 * k.x + k.y) * (strong * LAMP_PI * micro * blunt * seem);
   }
   // What is seen on screen has the lamps in it.
-  let mirror = select(1.0 - seen.a * (1.0 - smoothstep(0.4, 0.52, rough)), 1.0, hair > 0.0);
+  ${sort === 'dull' ? 'const mirror = 1.0;' : 'let mirror = select(1.0 - seen.a * (1.0 - smoothstep(0.4, 0.52, rough)), 1.0, hair > 0.0);'}
   if (blunt < 1.0 && mirror > 0.004 && !eye) {
     let three = textureLoad(picks, chosen, 0).xyz; var sharp = vec3f(0);
     for (var i = 0u; i < select(2u, 3u, body); i++) {
@@ -199,7 +204,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
   spec *= mirror;
   var pigment = albedo * (1.0 - metal);
   // Flakes under a clear coat: one broad highlight for all lamps together.
-  if (matter.z < 0.002) {
+  if (${sort === 'glossy' ? 'matter.z < 0.002' : false}) {
     pigment *= ${1 - FLAKES}; var flakes = s; flakes.rough = ${FLAKE_ROUGH};
     if (nl > 0.0) { spec += hue * albedo * ((1.0 - metal) * ${FLAKES} * lampLobe(flakes, D / strong, 1.0, 0.25).x * strong * LAMP_PI * micro * lampTrue(1.0, flakes.rough)); }
   }
@@ -207,3 +212,4 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
 }`,
   [lampsWgsl, bodyWgsl, halfWgsl],
 );
+export const SHINE: Record<Sort, N> = { dull: shineLamps('dull'), glossy: shineLamps('glossy'), living: shineLamps('living') };

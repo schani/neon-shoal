@@ -51,26 +51,28 @@ interface Developing {
 /** Turns the resolved HDR image into the picture: lens, exposure, film. */
 export class DevelopPass {
   private readonly source: N;
-  private readonly pass: ScreenPass;
+  private readonly dry: ScreenPass;
+  /** With water on the lens. */
+  private readonly wet: ScreenPass;
   /** 1 while it rains. */
   readonly drops: N = uniform(0);
 
   /** `rain`: this frame's drops, at internal resolution and with its jitter. */
   constructor(source: Texture, rain: Texture, stages: Developing) {
     this.source = input(source);
-    this.pass = new ScreenPass('Develop', this.node(input(rain), stages));
+    [this.dry, this.wet] = [false, true].map((wet) => new ScreenPass('Develop', this.node(input(rain), stages, wet))) as [ScreenPass, ScreenPass];
   }
 
   render(renderer: WebGPURenderer, camera: PerspectiveCamera, target: RenderTarget | null, source: Texture): void {
     this.source.value = source;
-    this.pass.render(renderer, target, camera);
+    (optics.droplets.value > 0.001 ? this.wet : this.dry).render(renderer, target, camera);
   }
 
   passes(target: RenderTarget | null): [ScreenPass, RenderTarget | null][] {
-    return [[this.pass, target]];
+    return [[this.dry, target], [this.wet, target]];
   }
 
-  private node(rain: N, { dof, blur, glare, local, exposure, film }: Developing): N {
+  private node(rain: N, { dof, blur, glare, local, exposure, film }: Developing, wet: boolean): N {
     const wide: N = input(glare.texture);
     const streak: N = input(glare.streakTexture);
     const half: N = input(glare.half);
@@ -82,11 +84,11 @@ export class DevelopPass {
       const bend: N = plain.dot(plain).mul(2).oneMinus().mul(optics.distortion);
       const at: N = plain.mul(bend.oneMinus()).add(0.5).toVar();
       const water: N = float(0).toVar();
-      If(optics.droplets.greaterThan(0.001), () => {
+      if (wet) {
         const d: N = dropletOffset(at, aspect, optics.droplets).toVar();
         at.assign(at.sub(d.xy).clamp(0.001, 0.999));
         water.assign(d.z);
-      });
+      }
       const off: N = at.sub(0.5).toVar();
       const field: N = off.mul(vec2(aspect, 1)).length().div(vec2(aspect, 1).length().mul(0.5)).toVar();
 
