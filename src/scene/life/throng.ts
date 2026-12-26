@@ -914,8 +914,10 @@ export class Throng {
             push -= (ox / d) * (TOUCH - d) * SHOVE;
             shove -= (oz / d) * (TOUCH - d) * SHOVE;
             if (d < BODY) {
-              x -= (ox / d) * (BODY - d) * 0.5;
-              z -= (oz / d) * (BODY - d) * 0.5;
+              // Who stands there or pushes something does not give way.
+              const k = ((BODY - d) / d) * (who < size && (state[who] === State.stand || this.load[who]) ? 1 : 0.5);
+              x -= ox * k;
+              z -= oz * k;
             }
           }
           const ahead = ox * ux + oz * uz;
