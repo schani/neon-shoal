@@ -85,6 +85,28 @@ describe('orbit camera', () => {
     expect(rig.pitch).toBeCloseTo(low);
   });
 
+  it('turns unasked in its own time and stops dead when the player stirs', () => {
+    const rig = arrive(load('first'));
+    const { yaw, pitch, distance, target } = rig;
+    const glide = () => rig.glide(target.x, target.y, target.z, distance, yaw + 0.3, pitch, 3);
+    glide();
+    run(rig, 1.5);
+    expect(rig.yaw - yaw).toBeCloseTo(0.15, 1);
+    rig.stir();
+    const eye = rig.pose.position.clone();
+    run(rig, 1);
+    expect(rig.flying).toBe(false);
+    expect(rig.pose.position.distanceTo(eye)).toBeLessThan(0.01);
+    glide();
+    run(rig, 2.8);
+    expect(rig.flying).toBe(true);
+    run(rig, 0.4);
+    expect(rig.flying).toBe(false);
+    rig.flyTo(target.x, target.y, target.z, distance, yaw);
+    rig.stir();
+    expect(rig.flying).toBe(true);
+  });
+
   it('leaves the tilt alone where the player has chosen it', () => {
     const rig = arrive(load('metropolis'));
     rig.rotate(0, -30);

@@ -91,6 +91,8 @@ interface Flight {
   seconds: number;
   /** Extra distance at the halfway point, so long hops rise over the city. */
   arc: number;
+  /** Nobody asked for it: any input ends it. */
+  unasked?: boolean;
 }
 
 /** Diorama camera: drag to rotate, pan along the sea, zoom towards a point. Everything eases and coasts. */
@@ -244,6 +246,19 @@ export class OrbitRig {
     this.flight = { from, to, t: 0, seconds, arc: Math.max(0, travel * 0.45 - Math.max(from.distance, to.distance) * 0.15) };
   }
 
+  /** As flyTo(), but taking `seconds`, and only until the player does anything. */
+  glide(x: number, y: number, z: number, distance: number, yaw: number, pitch: number, seconds: number): void {
+    this.flyTo(x, y, z, distance, yaw, pitch);
+    Object.assign(this.flight!, { seconds, unasked: true });
+  }
+
+  /** The player does something: a glide stops dead. */
+  stir(): void {
+    if (!this.flight?.unasked) return;
+    this.land();
+    for (const n of Object.values(this.now)) n.velocity = 0;
+  }
+
   /** Jump to the current settings without easing. */
   snap(): void {
     const n = this.now;
@@ -352,14 +367,17 @@ export class OrbitRig {
 
   /** Any input cancels a flight and catches a coasting camera. */
   private takeOver(): void {
-    if (this.flight) {
-      this.flight = null;
-      const c = this.current();
-      this.target.set(c.x, c.y, c.z);
-      Object.assign(this, { yaw: c.yaw, pitch: c.pitch, distance: c.distance, tele: c.tele });
-    }
+    if (this.flight) this.land();
     if (!this.held) this.rest();
     this.held = true;
+  }
+
+  /** End a flight where it is. */
+  private land(): void {
+    this.flight = null;
+    const c = this.current();
+    this.target.set(c.x, c.y, c.z);
+    Object.assign(this, { yaw: c.yaw, pitch: c.pitch, distance: c.distance, tele: c.tele });
   }
 
   private rest(): void {

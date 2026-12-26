@@ -75,6 +75,7 @@ describe('framing', () => {
     raise([cell(9, -3)], 6);
     const aside = heading(town, home, home);
     expect(Math.abs(aside - home)).toBeGreaterThan(0.15);
+    expect(Math.abs(aside - home)).toBeLessThan((20 * Math.PI) / 180);
     expect(heading(town, aside, home)).toBe(aside);
   });
 
