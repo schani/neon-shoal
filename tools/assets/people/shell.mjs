@@ -516,6 +516,8 @@ export function settle({ pos, nrm, uv: chart, part, kind, open, shows, eyes = []
         const [u, v] = [mean(at, 0, w), mean(at, 1, w)];
         const there = shown([u, v]);
         if (!(Math.hypot(there[0] - mean(p, 0, w), there[1] - mean(p, 1, w), there[2] - mean(p, 2, w)) < 0.015 + wide * 0.6)) return sum + 1;
+        // Cloth is as dark as its folds.
+        if (!part[likes[0]]) return sum;
         const c = paint([u, v]);
         return sum + Math.min(1, [0, 1, 2].reduce((s, k) => s + Math.abs(Math.log((c[k] + 0.02) / (meant[i][k] + 0.02))), 0) / 4);
       }, 0);
