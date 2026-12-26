@@ -151,11 +151,13 @@ export function seenFrom(v: Vehicle, lamp: Lamp, eye: RGB, time: number, out: { 
   const l = Math.hypot(...d) || 1;
   const dir = place(v.matrix, lamp.dir, 0);
   const facing = (d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2]) / l;
+  const sunk = t.angle || lamp.kind === 'tail' || lamp.kind === 'jet';
   // Lamps set into the body are hidden from behind; the glow under a craft spreads round it.
-  const shown = lamp.kind !== 'lift' && (t.angle || lamp.kind === 'tail' || lamp.kind === 'jet') ? Math.max(0, Math.min(1, facing * 4)) : 1;
+  const shown = lamp.kind !== 'lift' && sunk ? Math.max(0, Math.min(1, facing * 4)) : 1;
   const k = (t.side + (t.angle ? 0.05 * t.candela * Math.max(0, facing) ** (4 / (t.angle * t.angle)) : 0)) * power * shown;
   if (k < 0.02) return false;
   const [r, g, b] = tint(v, lamp.kind, lamp, left);
-  Object.assign(out, { x: x + dir[0] * 0.1, y: y + dir[1] * 0.1, z: z + dir[2] * 0.1, r: r * k, g: g * k, b: b * k });
+  const clear = sunk ? 0.1 : 0;
+  Object.assign(out, { x: x + dir[0] * clear, y: y + dir[1] * clear, z: z + dir[2] * clear, r: r * k, g: g * k, b: b * k });
   return true;
 }

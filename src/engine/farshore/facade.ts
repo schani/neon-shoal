@@ -6,7 +6,7 @@ import { G } from '../globals';
 import type { N } from '../nodes';
 import type { Clouds } from '../sky/clouds';
 import { hash21, hash33, tile } from '../sky/noise';
-import { skyRadiance } from '../sky/radiance';
+import { brightSide, cityGlow, distantHaze, dusk, sculpted, shallow, skyRadiance } from '../sky/radiance';
 import { SKY } from '../sky/skyState';
 import { HIGHEST, REACH, Skin, TALLEST } from './kit';
 import { NAMES } from './names';
@@ -14,22 +14,22 @@ import { NAMES } from './names';
 const F = Fn as N;
 /** Metres along a ray to the sun at which the map of heights is asked. */
 const STEPS = [5, 12, 23, 40, 66, 105, 165] as const;
-/** Haze on top of the frame's own, per metre beyond the ships at anchor: ship, quay and city stand apart, and nothing competes with the town. */
-const VEIL = 0.0035;
-const CLEAR = 300;
-/** Where the light of the city itself comes from once the sky is dark. */
-const DOWNTOWN = vec2(-0.86, 0.51);
+/** Haze on top of the frame's own begins behind the quays, is full at the back of the city and thickest at the water: quay, streets and city stand apart. Metres. */
+const CLEAR = 470;
+const DEEP = 900;
+const LOW = 35;
 
-/** Metres over which clear day, mist and smog take two thirds of what is left of a mass: thinner than the frame's, or nothing would be. */
-const DAY = 2300;
-const MIST = 950;
+/** Metres over which clear day, night, mist and smog take two thirds of what is left of a mass: thinner than the frame's, or nothing would be. */
+const DAY = 3400;
+const NIGHT = 5000;
+const MIST = 1000;
 const SMOG = 380;
 /** The part of a colour below zero, which three.js would cut off. It takes back some of the fog that the frame adds. */
 const debt: N = property('vec3', 'farShoreDebt');
 
 const linear = (c: N): N => c.mul(c.mul(c.mul(0.305306011).add(0.682171111)).add(0.012522878));
 const flag = (c: N): N => c.select(float(1), float(0));
-const is = (skin: N, ...any: Skin[]): N => any.map((k) => skin.equal(k)).reduce((a: N, b: N) => a.or(b));
+const is = (what: N, ...any: number[]): N => any.map((k) => what.equal(k)).reduce((a: N, b: N) => a.or(b));
 /** 1 inside ±`half` of the middle of a cell, with edges as soft as a pixel. */
 const inside = (x: N, half: N | number, soft: N): N => smoothstep(soft.add(half), float(half).sub(soft), x);
 
@@ -103,22 +103,36 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
         const curtain: N = is(skin, Skin.glass).toVar();
         const piers: N = is(skin, Skin.piers).toVar();
         const use: N = hash33(vec3(seed, 3, 19)).toVar();
+        const manner: N = hash33(vec3(seed, 23, 5)).toVar();
+        // Eight rhythms: even, in pairs, every fourth bay blank, two storeys at a time, shifted floor by floor, pairs far apart, slots, wide bays.
+        const rhythm: N = manner.x.mul(8).floor().toVar();
+        const paired: N = is(rhythm, 1, 5).and(curtain.not()).toVar();
         const small: N = id.z.mul(-0.55).add(1);
-        const pitch: N = flats.select(use.x.mul(1.2).add(2.9), curtain.select(float(1.9), use.x.mul(1.4).add(3.4))).mul(small);
-        const storey: N = flats.select(float(3), float(3.9));
+        const pitch: N = flats.select(use.x.mul(1.2).add(2.9), curtain.select(use.x.add(1.5), use.x.mul(1.8).add(3))).mul(is(rhythm, 5, 7).select(float(1.6), is(rhythm, 3, 6).select(float(0.72), float(1)))).mul(small);
+        const storey: N = flats.select(float(3), float(3.9)).mul(rhythm.equal(3).and(flats.not()).select(float(2), float(1)));
         const grid: N = vec2(wall.x.div(pitch).round().max(1), wall.y.div(storey).round().max(1)).toVar();
         const size: N = wall.div(grid).toVar();
         const cell: N = at.div(size).toVar();
+        const shifted: N = rhythm.equal(4).and(cell.y.floor().mod(2).equal(1)).toVar();
+        cell.x.addAssign(shifted.select(float(0.5), float(0)));
         const c: N = cell.floor().toVar();
         const f: N = cell.fract().sub(0.5).toVar();
         const s: N = soft.div(size).mul(0.6).toVar();
         const half: N = flats.select(vec2(use.y.mul(0.14).add(0.24), 0.25), curtain.select(vec2(0.465, 0.44), piers.select(vec2(0.31, 0.38), vec2(0.485, 0.27)))).toVar();
-        const seen: N = inside(f.x.abs(), half.x, s.x).mul(inside(f.y.abs(), half.y, s.y)).toVar();
+        half.x.assign(paired.select(float(0.14), rhythm.equal(6).select(half.x.mul(0.6), rhythm.equal(7).select(half.x.max(0.42), half.x))));
+        const blank: N = flag(rhythm.equal(2).and(c.x.add(use.x.mul(4).floor()).mod(4).equal(0)).or(shifted.and(c.x.lessThan(1).or(c.x.greaterThanEqual(grid.x)))));
+        const seen: N = inside(paired.select(f.x.abs().sub(0.23).abs(), f.x.abs()), half.x, s.x).mul(inside(f.y.abs(), half.y, s.y)).mul(blank.oneMinus()).toVar();
         // Pixels that take in whole windows see their mean.
         const blurred: N = smoothstep(0.5, 1.1, s.x.max(s.y)).toVar();
-        const mean: N = half.x.mul(half.y).mul(4);
+        const mean: N = half.x.mul(half.y).mul(paired.select(float(8), float(4)));
         const open: N = mix(seen, mean, blurred).toVar();
         const own2: N = hash33(vec3(c, name)).toVar();
+
+        // Two tones to a house: its ends, its middle, its upper part, every other pair of bays or every fifth floor in another stone.
+        const part: N = manner.y.mul(5).floor().toVar();
+        const aside: N = at.x.div(wall.x).sub(0.5).abs().toVar();
+        const other: N = flag(part.equal(0).and(aside.greaterThan(0.34)).or(part.equal(1).and(aside.lessThan(0.17))).or(part.equal(2).and(at.y.div(wall.y).greaterThan(manner.z.mul(0.25).add(0.55)))).or(part.equal(3).and(c.x.div(2).floor().mod(2).equal(1))).or(part.equal(4).and(c.y.mod(5).equal(4))));
+        albedo.mulAssign(mix(vec3(1), manner.z.lessThan(0.5).select(vec3(0.5, 0.54, 0.6), vec3(1.7, 1.55, 1.36)), other).mul(use.y.mul(0.75).add(0.6)));
 
         // Every few windows the wall steps back or carries balconies; plinths and a parapet close it off.
         const bay: N = hash21(vec2(c.x, seed.add(7))).toVar();
@@ -142,20 +156,25 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
           // Offices light a floor from here to there, flats a window at a time, stairs one column all the way up.
           const floorR: N = hash33(vec3(name, c.y, 7)).toVar();
           // Some houses sleep, some are full, and neighbours are alike.
-          const busy: N = use.y.pow(1.6).mul(smoothstep(0.34, 0.68, tile(noise, vec2(P.x.div(290), P.z.div(290)), 0).g).mul(1.1).add(0.12)).mul(0.75).add(0.02).toVar();
+          const asleep: N = manner.z.mul(7).fract().lessThan(0.28).select(float(0.06), float(1.35));
+          const busy: N = asleep.mul(use.y.pow(1.6).mul(smoothstep(0.34, 0.68, tile(noise, vec2(P.x.div(290), P.z.div(290)), 0).g).mul(1.1).add(0.12)).mul(0.75).add(0.02)).toVar();
           const across: N = at.x.div(wall.x).sub(0.5);
           const run: N = floorR.x.lessThan(busy).and(across.sub(floorR.y.sub(0.5).mul(0.8)).abs().lessThan(floorR.z.mul(0.4).add(0.08)));
           const single: N = own2.x.lessThan(busy.mul(0.75).add(0.03));
           const stairs: N = c.x.equal(use.z.mul(grid.x).floor()).and(use.x.lessThan(0.3));
           const on: N = flats.select(flag(single).mul(own2.y.pow(3).mul(1.1).add(0.13)), flag(run.or(own2.x.lessThan(0.015))).mul(own2.y.mul(0.25).add(0.4))).max(flag(stairs).mul(0.3)).toVar();
-          const lampR: N = flats.select(own2.z, use.z.mul(5).fract());
-          const tone: N = lampR.lessThan(0.55).select(vec3(1, 0.58, 0.28), lampR.lessThan(0.86).select(vec3(1, 0.82, 0.58), vec3(0.68, 0.86, 1)));
+          // One kind of lamp to a house, with a few strangers among its flats.
+          const lampR: N = flats.and(own2.z.mul(7).fract().lessThan(0.3)).select(own2.z, use.z.mul(5).fract());
+          const tone: N = lampR.lessThan(0.45).select(vec3(1, 0.58, 0.28), lampR.lessThan(0.7).select(vec3(1, 0.82, 0.58), lampR.lessThan(0.88).select(vec3(0.68, 0.86, 1), vec3(0.74, 1, 0.8)))).toVar();
+          // Some tall ones wear a line of light under the roof, and it washes down the wall.
+          const drop: N = wall.y.sub(at.y).toVar();
+          const crest: N = smoothstep(soft.y.add(1), float(1).sub(soft.y), drop.sub(0.6).abs()).mul(flag(manner.y.mul(9).fract().lessThan(0.07))).mul(0.6).add(exp(drop.div(-7)).mul(0.2)).mul(flag(wall.y.greaterThan(38).and(manner.y.mul(9).fract().lessThan(0.18))));
           // Blocks reached by open galleries show a lamp on every floor.
           const gallery: N = flag(flats.and(use.z.greaterThan(0.62))).mul(inside(f.y.sub(0.36).abs(), 0.05, s.y)).mul(inside(f.x.abs(), 0.3, s.x)).mul(flag(bay.greaterThan(0.45)));
           // Ceilings are brighter than floors.
           const room: N = mix(float(0.3), float(1.5), smoothstep(-0.25, 0.4, f.y)).mul(flats.select(float(1), smoothstep(-0.25, 0.05, f.y).mul(0.85).add(0.15))).mul(own2.z.mul(0.9).add(0.45));
           const shops: N = flag(c.y.lessThan(1)).mul(flag(hash21(vec2(c.x.div(2).floor(), name)).lessThan(0.4)));
-          glow.addAssign(tone.mul(mix(open.mul(on).mul(room), busy.mul(mean).mul(0.2), blurred)).add(vec3(0.72, 0.95, 0.86).mul(gallery).mul(0.3)).add(vec3(1, 0.66, 0.36).mul(shops).mul(open.max(0.3)).mul(0.7)).mul(rail.mul(-0.6).add(1)));
+          glow.addAssign(tone.mul(mix(open.mul(on).mul(room), busy.mul(mean).mul(0.2), blurred).add(crest)).add(vec3(0.72, 0.95, 0.86).mul(gallery).mul(0.3)).add(vec3(1, 0.66, 0.36).mul(shops).mul(open.max(0.3)).mul(0.7)).mul(rail.mul(-0.6).add(1)));
         });
       })
       .ElseIf(is(skin, Skin.shed).and(top.not()), () => {
@@ -279,9 +298,8 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
     const crowd: N = heightAt(P.xz.add(nn.xz.mul(22)), 4.5).toVar();
     const closed: N = smoothstep(-12, 34, crowd.sub(P.y)).toVar();
     const open: N = closed.mul(-0.78).add(1).mul(smoothstep(-2, 12, P.y).mul(0.3).add(0.7)).toVar();
-    // The sky is brighter where the sun went down, and later over the middle of the city.
-    const from: N = mix(SKY.sunPos.xz.normalize(), DOWNTOWN, smoothstep(0.86, 1, G.night));
-    const light: N = skyIrradiance(nn).mul(open).mul(nn.xz.dot(from).mul(G.night.mul(0.35).add(0.25)).add(1)).toVar();
+    const contrast: N = sculpted().toVar();
+    const light: N = skyIrradiance(nn).mul(open).mul(nn.xz.dot(brightSide()).mul(G.night.mul(0.2).add(0.6)).add(1)).mul(contrast.x).mul(mix(float(1), smoothstep(520, 700, far).mul(-0.45).add(1), G.night)).toVar();
     const L: N = G.sunDir;
     const facing: N = nn.dot(L).max(0).toVar();
     const direct: N = vec3(0).toVar();
@@ -294,7 +312,7 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
       }
       direct.assign(G.sunColor.mul(clouds.shadow(P)).mul(hidden.oneMinus()).mul(1 / Math.PI));
     });
-    light.addAssign(direct.mul(facing));
+    light.addAssign(direct.mul(facing).mul(contrast.y));
     // The sunlit ground lights what stands on it.
     light.addAssign(G.sunColor.mul(L.y.max(0)).mul(nn.y.mul(-0.5).add(0.5)).mul(0.03).mul(open));
     // Street lamps wash the feet of the houses, district by district.
@@ -311,7 +329,7 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
       const normal: N = nn.add(vec3(pane.x, pane.y, pane.x)).normalize().toVar();
       const R: N = reflect(V, normal).toVar();
       const fresnel: N = mirror.add(mirror.oneMinus().mul(dot(V, normal).abs().oneMinus().pow(5))).toVar();
-      const shown: N = skyRadiance(vec3(R.x, R.y.abs().max(0.02), R.z)).mul(closed.mul(-0.75).add(1)).toVar();
+      const shown: N = skyRadiance(vec3(R.x, R.y.abs().max(0.02), R.z)).mul(closed.mul(-0.75).add(1)).mul(contrast.x).toVar();
       shown.addAssign(direct.mul(Math.PI).mul(smoothstep(0.9988, 0.9999, R.dot(L))).mul(3));
       const share2: N = top.select(G.wet.mul(0.35), glass).toVar();
       color.assign(mix(color, color.mul(top.select(float(1), float(0.1))).add(shown.mul(fresnel)), share2));
@@ -319,17 +337,15 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
     const lit: N = glow.mul(lights).mul(SKY.dust.mul(-0.35).add(0.58)).toVar();
 
     // Air: masses pale by day and sink into the dark by night; lights carry further.
-    const mist: N = exp(P.y.max(0).div(-5)).mul(0.4).add(1);
-    const kept: N = exp(far.sub(CLEAR).max(0).mul(SKY.haze.min(0.4)).mul(mist).mul(G.night.mul(0.75).add(0.25)).mul(-VEIL)).toVar();
-    const level: N = vec3(V.x, 0.012, V.z).normalize();
-    const air: N = skyRadiance(level).toVar();
-    const seen: N = mix(air, color, kept).add(lit.mul(kept.sqrt())).toVar();
+    const beyond: N = far.sub(CLEAR).max(0).div(DEEP - CLEAR).pow(2).mul(exp(P.y.max(0).div(-LOW)).mul(G.night.mul(1.2).add(2)).add(G.night.mul(-0.45).add(0.6)));
+    const kept: N = exp(beyond.mul(SKY.haze.min(0.4).mul(0.7).add(dusk().mul(0.5)).add(G.night.mul(0.1)).add(0.25)).negate()).toVar();
+    const seen: N = mix(distantHaze(clouds, V, cityGlow(noise, V)).mul(shallow(far)), color, kept).add(lit.mul(kept.sqrt())).toVar();
     // Not in the sea's mirror, whose eye is under water.
     If(cameraPosition.y.greaterThan(0), () => {
       const frame: N = fog.before(P).toVar();
       const left: N = frame.a.clamp(0.01, 0.99).toVar();
       const clear: N = smoothstep(0.32, 0.14, SKY.haze).mul(smoothstep(0.9, 0.4, G.night));
-      const more: N = exp(far.div(mix(mix(float(-MIST), float(-DAY), clear), float(-SMOG), SKY.dust))).sub(left).max(0).toVar();
+      const more: N = exp(far.div(mix(mix(mix(float(-MIST), float(-NIGHT), G.night), float(-DAY), clear), float(-SMOG), SKY.dust))).sub(left).max(0).toVar();
       seen.assign(seen.mul(left.add(more)).sub(frame.rgb.mul(more).div(left.oneMinus())).div(left));
     });
     debt.assign(seen.min(0));

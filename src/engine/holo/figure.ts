@@ -109,7 +109,7 @@ export class Figure {
     }
   }
 
-  private material(o: { position: N; normal: N; tall: N; light: (facing: N) => N; veil: (facing: N) => N; solid?: N; double?: boolean }): MeshBasicNodeMaterial {
+  private material(o: { position: N; normal: N; tall: N; light: (facing: N) => N; veil: (facing: N) => N; solid?: N; double?: boolean; raster?: N }): MeshBasicNodeMaterial {
     const m = new MeshBasicNodeMaterial();
     m.transparent = true;
     m.depthWrite = false;
@@ -122,7 +122,7 @@ export class Figure {
     const facing: N = o.normal.normalize().dot((cameraPosition as N).sub(positionWorld).normalize()).abs().clamp(0, 1).toVar();
     // Gone within the last pixels before the outline, which has no other smoothing.
     const inside: N = facing.div(facing.fwidth().max(1e-4)).mul(OUTLINE).max(smoothstep(0.3, 0.55, facing)).clamp(0, 1);
-    const raster: N = lines(o.tall.mul(LINES).add(G.time.mul(0.9)), 0.9).mul(0.7).add(0.65);
+    const raster: N = lines(o.tall.mul(LINES).add(G.time.mul(0.9)), 0.9).sub(0.5).mul(o.raster ?? 0.7).add(1);
     // The light gives out towards the feet, sooner here than there.
     const frayed: N = tile(this.noise, (positionWorld as N).xz.mul(0.09).add(G.time.mul(0.012))).g.mul(0.16);
     const there: N = depthFade(1.6).mul(this.presence).mul(smoothstep(0, 0.2, o.tall.sub(frayed))).mul(inside).mul(raster).toVar();
@@ -182,10 +182,12 @@ export class Figure {
       normal,
       tall: varying(position.y),
       solid: photo.a.greaterThan(0.45),
+      // Fine lines on the face, or it could not be read.
+      raster: uv().x.greaterThan(0.5).select(float(0.7), float(0.25)),
       veil: (facing) => shell.lessThan(1.5).select(smoothstep(0, 0.35, facing).mul(0.2), float(0)),
       light: (facing) => {
         const seen: N = photo.rgb.toVar();
-        const level: N = seen.dot(vec3(0.2126, 0.7152, 0.0722)).pow(1.1).max(0.02).toVar();
+        const level: N = seen.dot(vec3(0.2126, 0.7152, 0.0722)).pow(1.4).mul(1.35).max(0.015).toVar();
         const form: N = filmLight(normal.normalize(), lamp).mul(1.1).add(0.08).toVar();
         // Lit from within: thick parts glow, and the skin's own picture lies in the glow.
         const within: N = mix(tint, vec3(1, 0.8, 0.78), 0.35).mul(facing.pow(1.4)).mul(level.mul(0.4).add(0.02)).mul(form);

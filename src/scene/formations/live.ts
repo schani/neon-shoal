@@ -73,7 +73,7 @@ class Performance implements Live {
     const power = figure.brightness * spec.height ** 2;
     this.lamps.forEach((l, i) => {
       const p = i ? figure.hem : figure.chest;
-      const gain = i ? 15 : 10;
+      const gain = i ? 9 : 8;
       const [r, g, b] = linear(spec.hue);
       Object.assign(l, { x: p.x, y: p.y, z: p.z, r: r * power * gain, g: g * power * gain, b: b * power * gain });
     });
