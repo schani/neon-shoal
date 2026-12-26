@@ -96,7 +96,11 @@ const tint = (v: Vehicle, kind: LampKind, lamp: Lamp, left: boolean): RGB => {
   return lamp.colour ?? THROWS[kind].color;
 };
 
-export const place = ({ elements: e }: Matrix4, [x, y, z]: RGB, w: 0 | 1): [number, number, number] => [0, 1, 2].map((r) => e[r]! * x + e[4 + r]! * y + e[8 + r]! * z + e[12 + r]! * w) as [number, number, number];
+export const place = ({ elements: e }: Matrix4, [x, y, z]: RGB, w: 0 | 1): [number, number, number] => [
+  e[0]! * x + e[4]! * y + e[8]! * z + e[12]! * w,
+  e[1]! * x + e[5]! * y + e[9]! * z + e[13]! * w,
+  e[2]! * x + e[6]! * y + e[10]! * z + e[14]! * w,
+];
 
 /** Pairs of a kind that count as one light. */
 export function paired(lamps: readonly Lamp[]): { lamp: Lamp; count: number }[] {

@@ -47,6 +47,9 @@ const mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / Math.max(1,
 /** Notes frames of one or more people, and says how they walk. */
 export class Judge {
   private readonly slide: number[] = [];
+  private readonly firm: number[] = [];
+  /** Metres a second of each foot in the last few frames, NaN for one in the air. */
+  private readonly lately: number[][] = [[], []];
   private readonly low: number[] = [];
   private readonly high: number[] = [];
   private readonly spin: number[] = [];
@@ -57,6 +60,7 @@ export class Judge {
   /** Somebody else, or the same person elsewhere. */
   cut(): void {
     this.last = null;
+    for (const l of this.lately) l.length = 0;
   }
 
   /** `ground`: height of the street at a place. */
@@ -76,6 +80,12 @@ export class Judge {
       });
       const slower = Math.min(...moves.filter((m) => m.height < TOUCHES).map((m) => m.v));
       for (const m of moves) if (m.height < STANDS || (m.height < TOUCHES && m.v === slower)) this.slide.push(m.v);
+      moves.forEach((m, f) => {
+        const l = this.lately[f]!;
+        l.push(m.height < STANDS ? m.v : NaN);
+        if (l.length > 5) l.shift();
+        if (l.length === 5 && !l.some(Number.isNaN)) this.firm.push(l[2]!);
+      });
       this.spin.push(Math.abs(Math.atan2(Math.sin(yaw - last.yaw), Math.cos(yaw - last.yaw))) / dt);
       this.snap.push(...stand.knees.map((k, f) => Math.abs(k - last.stand.knees[f]!) / dt));
       this.jump.push(Math.hypot(...v.map((c, k) => c - last.v[k]!)) / dt);
@@ -86,10 +96,12 @@ export class Judge {
 
   /** Metres a second, metres, radians and degrees a second, metres a second squared: the mean, and what one in twenty or a hundred exceeds. */
   get report() {
-    const { slide, low, high, spin, snap, jump } = this;
+    const { slide, firm, low, high, spin, snap, jump } = this;
     const r = (v: number): number => Math.round(v * 1000) / 1000;
     return {
       frames: spin.length,
+      /** Of feet that stood two frames ago and still will in two; and of all that touch the ground. */
+      firm: r(mean(firm)), firm95: r(share(firm, 0.95)),
       slide: r(mean(slide)), slide95: r(share(slide, 0.95)), planted: r(slide.length / Math.max(1, spin.length * 2)),
       sunk95: r(share(low, 0.95)), floats95: r(share(high, 0.95)), spin95: r(share(spin, 0.95)), spin99: r(share(spin, 0.99)),
       knee99: r(share(snap, 0.99)), knee999: r(share(snap, 0.999)), jerk99: r(share(jump, 0.99)), jerk999: r(share(jump, 0.999)),

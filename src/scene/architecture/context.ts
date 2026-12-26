@@ -134,6 +134,8 @@ export interface StyleBuilder {
   pitch?(town: Town, cell: number, level: number): number;
   /** Whether a roof has room for a cat, a flock or a parcel. Absent: never. */
   flat?(town: Town, cell: number, level: number): boolean;
+  /** Where something nobody can live in stands in the place of a room, by cell * LEVELS + level. May go by the whole town: what changes is found and drawn anew. */
+  machines?(town: Town): ReadonlyMap<number, unknown>;
   /** Hash of anything else the geometry depends on, within the cells sharing a vertex. Must be cheap. */
   key?(town: Town, cell: number, level: number): number;
   /** How far the wall on an edge should stand out of the lot or, below 0, behind it. See plan/massing. */

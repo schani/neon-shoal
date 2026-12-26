@@ -28,6 +28,16 @@ const SEEN = 70;
 
 /** Nose-down angle that turns lift into speed when cruising, radians. */
 const LEAN = 0.09;
+/** What passengers put up with, m/s²: pressed into their seats in a bend, pulled back, and held by their belts. The heaviest do half of it. */
+const BANK = 4.2;
+const PULL = 2.4;
+const BRAKE = 3.2;
+/** Radians a second a car turns at most. */
+const SPIN = 0.55;
+/** Metres of the lane that a driver has in view. */
+const VIEW = 44;
+/** How fast its attitude follows its motion, 1/s. */
+const QUICK = 10;
 
 /** Factory paints, long past their best. Body, second colour. */
 export const PAINTS: readonly (readonly [number, number])[] = [[0x8d8a80, 0x2a2c2e], [0x2b3036, 0x5a5f62], [0x59201f, 0x2a2626], [0x25424a, 0x8a8778], [0x6d6a5c, 0x33352f], [0x1d2127, 0x73303a], [0x4a5038, 0x8c8468], [0xb0aca0, 0x3d4a55]];
@@ -321,10 +331,9 @@ export class Traffic {
         const gap = (o.s - c.s + route.length) % route.length;
         if (gap < 26 && Math.abs(o.side - c.side) < 3.4) want = Math.min(want, o.speed * Math.max(0.2, (gap - 12) / 14));
       }
-      // Ease off into tight bends, the heavy ones early.
-      this.onLane(c, c.s + 9 + type.heavy * 8, p);
-      want *= 1 - (0.4 + 0.2 * type.heavy) * Math.min(1, Math.abs(wrap(Math.atan2(p.x - c.x, p.z - c.z) - c.yaw)));
-      c.speed += (want - c.speed) * (1 - Math.exp(-dt * (1.4 - type.heavy)));
+      const calm = 1 - 0.5 * type.heavy;
+      want = Math.min(want, this.pace(c, c.s));
+      c.speed += Math.max(-BRAKE * calm, Math.min(PULL * calm, (want - c.speed) * 1.6)) * dt;
       c.s = (c.s + c.speed * dt) % route.length;
       this.onLane(c, c.s, p);
       this.avoid(c, p, dt);
@@ -343,28 +352,32 @@ export class Traffic {
       }, dt);
       if (c.pad) {
         c.t -= dt;
-        const near = Math.hypot(c.x - c.pad.x, c.z - c.pad.z);
-        if (c.t <= 0 && (near < 34 || c.t < -25)) this.begin(c, 'approach');
+        const [dx, dz] = [c.pad.x - c.x, c.pad.z - c.z];
+        const near = Math.hypot(dx, dz);
+        const ahead = (dx * c.v.x + dz * c.v.z) / (near * Math.hypot(c.v.x, c.v.z) || 1);
+        if (c.t <= 0 && near > 20 && near < 34 - c.t * 0.6 && ahead > 0.6) this.begin(c, 'approach');
       }
     } else if (c.pad) this.serve(c, c.pad, dt);
     else {
       // The pad is gone: back into the lane from wherever it is.
       this.onLane(c, c.s, p);
-      Object.assign(c, { phase: 'cruise', dodge: zero(), speed: 0 });
+      Object.assign(c, { phase: 'cruise', dodge: zero(), speed: Math.hypot(c.v.x, c.v.z) });
       this.join(c, p);
     }
 
     // Attitude follows from the motion itself: nose along the path, roll from lateral pull, pitch from thrust.
     const now = { x: (c.x - old.x) / dt, y: (c.y - old.y) / dt, z: (c.z - old.z) / dt };
-    const [ax, az] = [(now.x - c.v.x) * 6, (now.z - c.v.z) * 6];
-    const k = 1 - Math.exp(-dt * 6);
+    const [ax, az] = [(now.x - c.v.x) * QUICK, (now.z - c.v.z) * QUICK];
+    const k = 1 - Math.exp(-dt * QUICK);
     for (const a of ['x', 'y', 'z'] as const) c.v[a] += (now[a] - c.v[a]) * k;
     const flat = Math.hypot(c.v.x, c.v.z);
     const nimble = 1 - 0.55 * type.heavy;
-    if (flat > 0.8) c.yaw = wrap(c.yaw + wrap(Math.atan2(c.v.x, c.v.z) - c.yaw) * (1 - Math.exp(-dt * Math.min(6, flat) * nimble)));
     const pull = ax * Math.cos(c.yaw) - az * Math.sin(c.yaw);
+    // The nose goes first into a bend.
+    const ahead = Math.max(-0.3, Math.min(0.3, ((pull / Math.max(4, flat)) * (1 + 1 / nimble)) / QUICK));
+    if (flat > 0.8) c.yaw = wrap(c.yaw + wrap(Math.atan2(c.v.x, c.v.z) + ahead - c.yaw) * (1 - Math.exp(-dt * Math.min(QUICK, flat) * nimble)));
     const push = ax * Math.sin(c.yaw) + az * Math.cos(c.yaw);
-    c.roll.update(Math.max(-0.5, Math.min(0.5, -pull * 0.075 * nimble)), dt, 4 * nimble, 0.85);
+    c.roll.update(Math.max(-0.5, Math.min(0.5, -Math.atan(pull / 9.81))), dt, 4 * nimble, 0.85);
     c.pitch.update(Math.max(-0.25, Math.min(0.25, Math.atan2(c.v.y, Math.max(6, flat)) * 0.6 - LEAN * Math.min(1, flat / type.cruise) ** 2 * nimble - push * 0.03)), dt, 4 * nimble, 0.8);
 
     // Lift jets work hardest at walking pace; brake lamps and blinkers go with what the driver does.
@@ -378,10 +391,22 @@ export class Traffic {
     if (type.model === 'police') craft.alarm = ease(craft.alarm, hash(Math.floor(G.time.value / 40), c.key, 5) < 0.4 ? 1 : 0, 6);
   }
 
-  /** On to the lane, which is at `p`, from wherever it is. */
+  /** Slow enough for every bend by the time it is there. */
+  private pace(c: Car, s: number): number {
+    const { route } = this.lanes[c.lane]!;
+    const calm = 1 - 0.5 * c.type.heavy;
+    const bend = (at: number) => Math.max(1e-3, route.bend(at));
+    let most = Infinity;
+    for (let d = 0; d < VIEW; d += 4) most = Math.min(most, Math.sqrt(Math.min((BANK * calm) / bend(s + d), (SPIN / bend(s + d)) ** 2) + 1.4 * BRAKE * calm * d));
+    return most;
+  }
+
+  /** On to the lane, which is at `p`, from wherever it is and however it moves. */
   private join(c: Car, p: Point): void {
+    const { q } = this;
+    this.onLane(c, c.s + 0.5, q);
     c.drift = { x: c.x - p.x, y: c.y - c.pilot.up - p.y, z: c.z - p.z };
-    c.drifting = zero();
+    c.drifting = { x: c.v.x - (q.x - p.x) * 2 * c.speed, y: 0, z: c.v.z - (q.z - p.z) * 2 * c.speed };
   }
 
   /** Fly as meant, or higher where the city comes too close. */
@@ -404,12 +429,27 @@ export class Traffic {
     } else if (c.phase === 'parked' && c.t > 0) this.begin(c, 'depart');
     Object.assign(c, this.serving(c, pad, c.t));
     if (c.phase !== 'parked') this.clear(c, (t) => this.serving(c, pad, c.t + t), dt);
-    if (c.phase === 'depart' && c.t >= 9.2) Object.assign(c, { pad: this.pads.includes(pad) ? pad : null, phase: 'cruise', s: this.exit(c, pad), drift: zero(), drifting: zero(), dodge: zero(), speed: c.cruise, t: 26 + c.craft.seed * 40 });
+    const over = c.phase === 'depart' ? c.t - 3.2 - this.outbound(c, pad) : -1;
+    if (over < 0) return;
+    const speed = this.out(c, pad);
+    Object.assign(c, { pad: this.pads.includes(pad) ? pad : null, phase: 'cruise', s: this.exit(c, pad) + speed * over, drift: zero(), drifting: zero(), dodge: zero(), speed, t: 26 + c.craft.seed * 40 });
+    this.onLane(c, c.s, this.p);
+    Object.assign(c, { x: this.p.x, y: this.p.y + c.pilot.up, z: this.p.z });
   }
 
-  /** Seconds until it hovers over its pad. */
+  /** Seconds until it hovers over its pad, if it slows down evenly. */
   private inbound(c: Car, pad: Anchor): number {
-    return 3.5 + Math.hypot(c.from.x - pad.x, c.from.z - pad.z) / 8;
+    return Math.max(5, (2 * Math.hypot(c.from.x - pad.x, c.from.z - pad.z)) / Math.max(4, Math.hypot(c.fv.x, c.fv.z)));
+  }
+
+  /** How fast it joins the others, and the seconds it takes to get there. */
+  private out(c: Car, pad: Anchor): number {
+    return Math.min(c.cruise, this.pace(c, this.exit(c, pad)));
+  }
+
+  private outbound(c: Car, pad: Anchor): number {
+    this.onLane(c, this.exit(c, pad), this.p);
+    return Math.max(5, (2 * Math.hypot(this.p.x - pad.x, this.p.z - pad.z)) / this.out(c, pad));
   }
 
   /** Where on its lane it joins the others again. */
@@ -429,11 +469,12 @@ export class Traffic {
       return hermite(c.from, { x: c.fv.x * time, y: c.fv.y * time, z: c.fv.z * time }, { x: pad.x, y: pad.y + HOVER, z: pad.z }, { x: 0, y: -1, z: 0 }, t / time, q);
     }
     if (t < 3.2) return over(7 * easeInOut(t / 3.2));
-    const time = 6;
+    const time = this.outbound(c, pad);
+    const speed = this.out(c, pad);
     const s = this.exit(c, pad);
     this.onLane(c, s, p);
     this.onLane(c, s + 1, q);
-    return hermite({ x: pad.x, y: pad.y + 7, z: pad.z }, { x: 0, y: 3, z: 0 }, p, { x: (q.x - p.x) * c.cruise * time, y: 0, z: (q.z - p.z) * c.cruise * time }, Math.min(1, (t - 3.2) / time), q);
+    return hermite({ x: pad.x, y: pad.y + 7, z: pad.z }, { x: 0, y: 3, z: 0 }, p, { x: (q.x - p.x) * speed * time, y: 0, z: (q.z - p.z) * speed * time }, Math.min(1, (t - 3.2) / time), q);
   }
 
   private begin(c: Car, phase: 'approach' | 'depart'): void {

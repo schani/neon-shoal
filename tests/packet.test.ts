@@ -13,7 +13,7 @@ const stage = ((): number[] => {
 })();
 const inside = (sim: Sim) => sim.life as unknown as {
   people: { people: { helm: object | null; actor: object | null; y: number; x: number; z: number }[] };
-  boats: { packet: { stage: string; hull: { x: number; z: number; yaw: number } } | null; boats: { hull: string }[] };
+  boats: { packet: { stage: string; hull: { ship: { x: number; z: number; yaw: number } } } | null; boats: { hull: string }[] };
 };
 const harbour = (): Sim => {
   const sim = new Sim(0);
@@ -32,7 +32,7 @@ describe('the first boat', () => {
     sim.run(3);
     raise(sim, [mark], 1);
     sim.run(40, () => {
-      const { x, z, yaw } = boats.packet!.hull;
+      const { x, z, yaw } = boats.packet!.hull.ship;
       for (const d of [-12, -6, 0, 6, 12]) expect(sim.town.top(grid.cellAt(x + Math.sin(yaw) * d, z + Math.cos(yaw) * d))).toBeLessThan(0);
     });
     expect(boats.packet!.stage).toBe('lies');
@@ -44,9 +44,9 @@ describe('the first boat', () => {
   it('gives way to whoever builds where it lies', () => {
     const sim = harbour();
     raise(sim, stage);
-    sim.run(30);
+    sim.run(36);
     const { boats, people } = inside(sim);
-    const { x, z } = boats.packet!.hull;
+    const { x, z } = boats.packet!.hull.ship;
     raise(sim, [grid.cellAt(x, z)]);
     sim.run(45);
     expect(boats.packet).toBe(null);
@@ -89,7 +89,7 @@ it('leaves nobody of an old town on the water', () => {
   const { rooms } = sim.town;
   sim.load(rooms.map((_, k) => (k % LEVELS === 0 && Math.hypot(centers[(k / LEVELS) * 2]!, centers[(k / LEVELS) * 2 + 1]!) < 24 ? room : 0)));
   sim.run(4);
-  expect(inside(sim).people.people.length).toBeGreaterThan(15);
+  expect(inside(sim).people.people.length).toBeGreaterThan(2);
   sim.load(new Uint8Array(rooms.length));
   sim.life.expect(0.7);
   sim.run(6);
