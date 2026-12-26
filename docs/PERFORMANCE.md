@@ -52,9 +52,9 @@ Two walks of 60 seconds through all districts at High: none of 7 202 frames over
 
 CPU: 5.4 to 6.8 ms a frame at High in the bench and 4.5 to 4.7 on the walks, where 4 are the aim. Meanwhile other programs used 1.6 to 6.9 of the 12 cores. three.js takes 2.5 to 3.0 (1 400 to 1 900 draws in about 45 passes), 442 people 1.4 to 2.0, everything else about 1, no part of it more than 0.3. Going on would mean fewer objects in the scene, or people in a worker.
 
-Edits, 120 of them, one every fourth frame: the call takes 5 ms (p95 10), and 1 to 3 of 480 frames take more than 25 ms of script. The first edit after loading takes 35 to 37, because its code runs for the first time.
+Edits, 120 of them, one every fourth frame: the call takes 5 ms (p95 10), and 1 to 3 of 480 frames take more than 25 ms of script. The first edit after loading takes 16 on a busy machine (load 70): `Game.rehearse` runs most of its code behind the loading screen.
 
-The title does not hold full resolution at 1440p: 60 fps at scale 0.86. Its passes take 9.6 ms at 0.67, 12.8 at 0.85 and 14.3 at 1. In its first five seconds 11 frames took more than 25 ms.
+The title does not hold full resolution at 1440p: 60 fps at scale 0.86. Its passes take 9.6 ms at 0.67, 12.8 at 0.85 and 14.3 at 1. None of its first frames takes more than 25 ms (three runs, load 40 to 65).
 
 Graphics memory: High 1 913 MB on a stormy night, about 25 more when sun or moon draw the shadows of whatever moves; Performance 1 051. While pictures come in, compressing them takes another 17.
 
@@ -70,10 +70,12 @@ First street, 1440p High: first picture after 5.1 s and 21.8 MB, everything with
 - `Math.hypot` takes ten times as long as a square root; not in anything done per person and frame.
 - Indices take 16 bits: a draw starts at its own first vertex (`props/library.ts`), or a level has its own buffers (`vehicles/fleet.ts`).
 - Texture arrays follow the quality level (`textures/textureArray.ts`), so shaders ask for `textureDimensions` instead of knowing sizes. New arrays are `counted` and told by `see` how near they are.
-- Work caused by an edit asks `engine.spare` for time, which shares 2.5 ms a frame among all; what cannot wait, such as undoing a whole town, happens behind the curtain.
+- Work caused by an edit asks `engine.spare` for time, which shares 2.5 ms a frame among all; what cannot wait, such as undoing a whole town, happens behind the curtain (`Engine.hidden`), where frames may take long. The loading screen opens and the curtain rises once `CityScene.settled`.
+- Matrices are worked out once a frame, before `Pipeline.render` (`engine.ts`), however many pictures are drawn of the scene.
+- A shader that discards pixels makes the chip shade what lies hidden behind a surface too: whatever has holes gets a material of its own and is drawn last (`vehicles/fleet.ts`, `actors/people/crowd.ts`).
 - A `StorageTexture` or `Storage3DTexture` has mip levels, and three.js fills those of flat ones after every write: `generateMipmaps = false` where nobody reads them.
 - Steps of a frame that need a picture only one after the other share it (`over` in `pipeline/computed.ts`). Pictures made on the GPU that stay are compressed like any other (`PictureQueue.pack`), and arrays whose layers a town may never use have `grows` (17 MB less in 'metropolis').
-- What the first frames do not show is fetched after them: wait for `PictureQueue.shown`. What they do show may be `PASSABLE` times too coarse.
+- What the first picture does not show is fetched after it: wait for `PictureQueue.shown`. What they do show may be `PASSABLE` times too coarse.
 - Unpacking and converting files happens in workers, and pictures take only the GPU time that a frame leaves free (`textures/pictureQueue.ts`).
 - A dispatch takes as long as its longest thread: a few long rays cost as much as many. Bounced light therefore does four frames' work in one (`gi/radianceVolume.ts`).
 - Shadow maps are redrawn when something still changes. Whoever calls `invalidateShadows` without need pays a millisecond a frame.
