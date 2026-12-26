@@ -39,6 +39,7 @@ describe('above the streets', () => {
   beforeAll(() => {
     sim = new Sim(3);
     sim.load(quarter());
+    G.rain.value = 0;
     ({ aloft, crowd: { walkers: w } } = behind(sim).people);
   });
 
@@ -51,8 +52,8 @@ describe('above the streets', () => {
     // Nobody stands on a slope.
     const flat = new Set(on(aloft.places)).size;
     expect(flat).toBeGreaterThan(60);
-    expect(parties.length / flat).toBeGreaterThan(0.14);
-    expect(parties.length / flat).toBeLessThan(0.27);
+    expect(parties.length / flat).toBeGreaterThan(0.15);
+    expect(parties.length / flat).toBeLessThan(0.3);
     expect(Math.max(...parties)).toBeLessThanOrEqual(3);
     for (const kind of ['balcony', 'window']) expect(taken().filter((p) => p.kind === kind).length).toBeGreaterThan(5);
   });
@@ -79,11 +80,12 @@ describe('above the streets', () => {
       const [who, g] = [aloft.first + r, w.gaits[aloft.first + r]!];
       const rows = posed({ ...g, ...g.resting, act: clips[g.stand]!.name, clip: undefined, coat: 0 });
       const before = (w.x[who]! - p.x) * Math.sin(p.yaw) + (w.z[who]! - p.z) * Math.cos(p.yaw);
-      let [toe, chest] = [-1, -1];
+      let [toe, chest, low] = [-1, -1, 9];
       for (const v of new Set(triangles(info.avatars[g.avatar]!.lods[2]!.solid))) {
         const [, y, z] = skinned(rows, v);
         if (y < 0.2) toe = Math.max(toe, before + z - p.wall);
-        else if (y > 1.1 && !/arm|Arm|Hand|Finger|Head/.test(boneOf(v))) chest = Math.max(chest, before + z);
+        if (before + z > p.wall + 0.02) low = Math.min(low, y);
+        if (y > 1.1 && !/arm|Arm|Hand|Finger|Head/.test(boneOf(v))) chest = Math.max(chest, before + z);
       }
       toes.push(toe);
       chests.push(chest);

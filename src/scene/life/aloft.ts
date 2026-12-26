@@ -11,7 +11,7 @@ import { damp, dist, facing } from './world';
 /** Rows of the walkers that are theirs, after everybody in the streets. */
 const ALOFT = 560;
 /** What share of the roofs, and of the other places, is taken at the busiest hour: in a hamlet, and in a city. */
-const TAKEN = { roof: [0.3, 0.22], balcony: [0.8, 1], window: [0.5, 1], hall: [0.6, 1] } as const;
+const TAKEN = { roof: [0.3, 0.2], balcony: [0.8, 1], window: [0.5, 1], hall: [0.6, 1] } as const;
 /** Rain sends most of them inside. */
 const WET = { roof: 0.2, balcony: 0.7, window: 1, hall: 1 } as const;
 /** Rain that people dress for. */

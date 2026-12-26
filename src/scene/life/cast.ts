@@ -263,6 +263,7 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
   const top = coated && c.coat.w > 0.2 ? shade({ rgb: c.coat.rgb }) : shade(c.upper, avatar.tones[0]!);
   const back = 1 + BACKS.findIndex((p) => on.includes(p));
   const head = 1 + HEADS.findIndex((p) => on.includes(p));
+  const hatted = head === 1 || head === 2;
   const garment = coated ? 2000 + Math.floor(look.length * 4) * 16 + top : avatar.role === 'suit' ? (avatar.sex === 'm' ? 50 : 54) + (top % 4) : 100 + look.avatar * 16 + (top % 4 < 2 ? top % 4 : top);
   // Something seldom seen, a uniform, a sweatshirt with its hood up, or a raincoat in a loud colour.
   const rare = 1 + RARE.findIndex((p) => on.includes(p));
@@ -276,10 +277,9 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
     bag: bag < 0 ? 0 : 1 + bag * 16 + (BAGS[bag] === 'rucksack' ? 0 : shade({ rgb: c.gear.rgb })),
     tone: top,
     coat: coated || THEIR_OWN.has(avatar.role) ? 1 + top : 0,
-    face: 1 + (((look.avatar * 4 + (coated ? 1 + Math.floor(look.length * 3) : 0)) * 16 + top) * 4 + (head === 1 || head === 2 ? head : 0)) * 16 + shade(c.lower, avatar.tones[1]!),
+    face: 1 + (((look.avatar * 4 + (coated ? 1 + Math.floor(look.length * 3) : 0)) * 16 + top) * 4 + (hatted ? head : 0)) * 16 + shade(c.lower, avatar.tones[1]!),
     // Everyday clothes are told apart by light and dark too, and light ones by their hue.
     shape: 1 + garment * 128 + back * 8 + head,
-    old: avatar.role === 'elder' ? 1 : 0,
-    bald: BALD.has(avatar.name) && !coated && (head < 1 || head > 2) ? 1 : 0,
+    few: [avatar.role === 'elder' ? 1 : 0, BALD.has(avatar.name) && !coated && !hatted ? 1 : 0, hatted ? 1 : 0],
   };
 }

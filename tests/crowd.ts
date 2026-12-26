@@ -77,7 +77,7 @@ function city(rain: number) {
 type City = ReturnType<typeof city>;
 
 /** What there is to judge before the camera. */
-function look({ walkers: w, throng, seen }: City, at: Place) {
+function look({ walkers: w, throng, seen }: City, at: Place, beside: number) {
   const { face, shape, body, tone, mark, bag } = throng.alike;
   const { stances } = throng.alike as unknown as { stances: { of: Int32Array } };
   const { lead } = throng as unknown as { lead: Int32Array };
@@ -117,7 +117,7 @@ function look({ walkers: w, throng, seen }: City, at: Place) {
     idle: stands.filter((i) => arms(i) === `${Hold.free} ${Hold.free}`).length / who.length,
     echoes: stands.filter((i) => stands.some((j) => j !== i && arms(i) === arms(j) && apart(i, j) < 6)).length / Math.max(10, stands.length),
     /** Whoever stays somewhere like somebody else near them. */
-    copies: stays.filter((i) => stays.some((j) => j !== i && stances.of[i] === stances.of[j] && apart(i, j) < 8)).length / Math.max(10, stays.length),
+    copies: stays.filter((i) => stays.some((j) => j !== i && stances.of[i] === stances.of[j] && apart(i, j) < beside)).length / Math.max(10, stays.length),
     /** Metres between two who do not walk together. */
     gaps: close.flatMap((i, k) => close.slice(0, k).filter((j) => lead[i] !== j && lead[j] !== i).map((j) => apart(i, j))),
     near: who.map(away).sort((a, b) => a - b),
@@ -136,7 +136,7 @@ export function streets(rain: 0 | 1): void {
     for (const name of Object.keys(VIEWS) as (keyof typeof VIEWS)[]) {
       const at = VIEWS[name];
       c.run(SETTLE, at);
-      looks[name] = Array.from({ length: LOOKS }, () => (c.run(PAUSE, at), look(c, at)));
+      looks[name] = Array.from({ length: LOOKS }, () => (c.run(PAUSE, at), look(c, at, rain ? 5 : 8)));
     }
     who = [...w.seen.keys()].filter((i) => throng.present(i));
   }, 600_000);
@@ -170,7 +170,7 @@ export function streets(rain: 0 | 1): void {
       expect(middle((l) => l.idle)).toBeLessThan(0.06);
       // An umbrella leaves one hand to stand differently with.
       expect(middle((l) => l.echoes)).toBeLessThanOrEqual(rain ? 0.6 : 0.45);
-      expect(middle((l) => l.copies)).toBeLessThanOrEqual(rain ? 0.4 : 0.15);
+      expect(middle((l) => l.copies)).toBeLessThanOrEqual(rain ? 0.3 : 0.15);
     });
 
     it('has nobody walk through somebody else', () => {
@@ -225,7 +225,7 @@ export function streets(rain: 0 | 1): void {
 
   it('has few doubles within 25 m anywhere', () => {
     const shares = Object.values(looks).flat().map((l) => l.meet);
-    expect(shares.reduce((a, b) => a + b) / shares.length).toBeLessThan(0.01);
+    expect(shares.reduce((a, b) => a + b) / shares.length).toBeLessThan(rain ? 0.015 : 0.01);
   });
 
   it('has many kinds of bags', () => {

@@ -1,5 +1,5 @@
 /** How ill a double fits in. */
-export const DOUBLED = 20;
+export const DOUBLED = 40;
 /** Metres within which nobody has a double, and within which only a pair is dressed alike. */
 const DOUBLE = 30;
 const ALIKE = 20;
@@ -16,9 +16,9 @@ const BAGS = 60;
 /** The same for those in view together. */
 const VIEW = [70, 44] as const;
 const BUCKETS = 4096;
-/** Metres within which there are a dozen neighbours in a busy street, and how ill it is that one of them is old too, or bald. */
-const DOZEN = 5;
-const [OLD, BALD] = [2, 3];
+/** Metres within which the old, the bald and those with a hat are few, and how ill one more fits in for each who is there. */
+const NEAR = 9;
+const FEW = [3, 3, 2] as const;
 
 /** People by a number they share; 0 for none. */
 class Kin {
@@ -70,9 +70,8 @@ export interface Keys {
   coat: number;
   /** Of what they wear above: 0 dark to 3 light, and 4 for each hue. */
   tone: number;
-  /** 1 for somebody over sixty, and for a bald head. */
-  old: number;
-  bald: number;
+  /** 1 for somebody over sixty, for a bald head, and for a hat. */
+  few: readonly [number, number, number];
 }
 
 /** Colours one takes for the same at a glance. */
@@ -87,8 +86,8 @@ export class Lookalikes {
   private readonly bodies: Kin;
   private readonly bags: Kin;
   private readonly coats: Kin;
-  private readonly olds: Kin;
-  private readonly balds: Kin;
+  /** See Keys.few. */
+  private readonly few: readonly Kin[];
   /** How they stand, and where, see `stands`. */
   private readonly stances: Kin;
   private readonly atX: Float32Array;
@@ -98,7 +97,8 @@ export class Lookalikes {
   private readonly z: Float32Array;
 
   constructor(people: number) {
-    [this.faces, this.shapes, this.marks, this.bodies, this.bags, this.coats, this.stances, this.olds, this.balds] = [new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people)];
+    [this.faces, this.shapes, this.marks, this.bodies, this.bags, this.coats, this.stances] = [new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people), new Kin(people)];
+    this.few = FEW.map(() => new Kin(people));
     this.tone = new Uint8Array(people);
     [this.x, this.z] = [new Float32Array(people).fill(Infinity), new Float32Array(people)];
     [this.atX, this.atZ] = [new Float32Array(people), new Float32Array(people)];
@@ -135,7 +135,7 @@ export class Lookalikes {
   }
 
   /** Notes what somebody looks like. */
-  know(who: number, { face, shape, mark, body, bag, coat, tone, old, bald }: Keys): void {
+  know(who: number, { face, shape, mark, body, bag, coat, tone, few }: Keys): void {
     this.faces.set(who, face);
     this.shapes.set(who, shape);
     this.marks.set(who, mark);
@@ -143,8 +143,7 @@ export class Lookalikes {
     this.bags.set(who, bag);
     this.coats.set(who, coat);
     this.tone[who] = tone;
-    this.olds.set(who, old);
-    this.balds.set(who, bald);
+    this.few.forEach((kin, k) => kin.set(who, few[k]!));
   }
 
   /** Notes how somebody stands at a place, a number for each way; 0 when they walk or are gone. */
@@ -171,9 +170,9 @@ export class Lookalikes {
     return n;
   }
 
-  /** How ill `who` fits in at a place, no further than to `most`: doubles count most, then one body twice in a group, then what is seen once, then coats of one colour, then those dressed alike side by side or beyond a pair, then too many who are old or bald. `seen`: also among those in view, further away. */
+  /** How ill `who` fits in at a place, no further than to `most`: doubles count most, then one body twice in a group, then what is seen once, then coats of one colour, then those dressed alike side by side or beyond a pair, then many who are old or bald or wear a hat. `seen`: also among those in view, further away. */
   clash(who: number, x: number, z: number, seen?: Uint8Array, most = Infinity): number {
-    const { faces, shapes, marks, bodies, coats, olds, balds, tone, x: xs, z: zs } = this;
+    const { faces, shapes, marks, bodies, coats, few, tone, x: xs, z: zs } = this;
     // Whoever is not among the walkers counts as in view.
     const shown = (j: number): boolean => !!seen && !(seen[j]! < 2);
     const near = (j: number, far: number): boolean => {
@@ -192,12 +191,10 @@ export class Lookalikes {
       for (let j = shapes.after(shape); j >= 0 && ill + 2 * alike < most; j = shapes.after(shape, j))
         if (near(j, shown(j) ? VIEW[1] : ALIKE)) alike += near(j, BESIDE) ? PAIR : 1;
     ill += 2 * Math.max(0, alike);
-    const among = (kin: Kin): number => {
-      let n = 0;
-      for (let j = kin.of[who] ? kin.after(1) : -1; j >= 0; j = kin.after(1, j)) if (near(j, DOZEN)) n++;
-      return n;
-    };
-    if (ill < most) ill += among(olds) * OLD + among(balds) * BALD;
+    for (let k = 0; k < FEW.length; k++) {
+      const kin = few[k]!;
+      for (let j = kin.of[who] ? kin.after(1) : -1; j >= 0 && ill < most; j = kin.after(1, j)) if (near(j, NEAR)) ill += FEW[k]!;
+    }
     if (body)
       for (let j = bodies.after(body); j >= 0 && ill < most; j = bodies.after(body, j))
         if (near(j, SIBLINGS) && (akin(tone[who]!, tone[j]!) || (seen && near(j, TOGETHER)))) ill += near(j, TOGETHER) ? 6 : 2;
