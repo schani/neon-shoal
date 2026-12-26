@@ -74,7 +74,7 @@ export class Sim {
   readonly architecture;
   readonly life;
   /** Boxes around what is drawn, by unit. */
-  private readonly drawn = new Map<number, Float32Array>();
+  protected readonly drawn = new Map<number, Float32Array>();
   private readonly geometry = {
     set: (id: number, chunks: Drawing['chunks'] | null): boolean => (chunks ? !!this.drawn.set(id, matsOf(STREAMS.map((s) => chunks[s])).boxes) : this.drawn.delete(id)),
     boxes: (each: (boxes: Float32Array) => void): void => this.drawn.forEach(each),
@@ -111,7 +111,7 @@ export class Sim {
     this.settle(edits.flatMap((e) => [e.cell, ...grid.vertCells.filter((c) => c.includes(e.cell)).flat()]));
   }
 
-  private settle(cells: Iterable<number>): void {
+  protected settle(cells: Iterable<number>): void {
     const { town, architecture, writer } = this;
     const found = findFormations(town);
     architecture.reserved = FormationView.prototype.reserve.call({ town }, found);
