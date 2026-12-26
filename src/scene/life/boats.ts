@@ -5,7 +5,7 @@ import type { Anchor } from '../formations/anchors';
 import type { Doing } from './acting';
 import { SeaChart, type Track } from './fairway';
 import { call, DOWN, type Passage } from './ferry';
-import { Helmsman } from './helmsman';
+import { Helmsman, rehearse } from './helmsman';
 import { type Build, type Hull, HULLS } from './hulls';
 import { attitude, type Point } from './motion';
 import { Packet } from './packet';
@@ -304,9 +304,23 @@ export class Boats {
         marks[k] = { ...berth.off, fixed: true };
       }
       const track = yield* sea.way(marks, needs(build), true);
-      if (track && track.length > 60) return { track, call: berth && { ...berth, s: track.nearest(berth.off.x, berth.off.z) } };
+      if (!track || track.length <= 60) continue;
+      if (!berth) return { track, call: null };
+      const s = track.nearest(berth.off.x, berth.off.z);
+      if (this.reaches({ ...track.at(s, { x: 0, y: 0, z: 0 }), yaw: track.yaw(s) }, berth, build)) return { track, call: { ...berth, s } };
     }
     return null;
+  }
+
+  /** Whether a hull that stops on its way gets alongside and off again without turning about or touching anything. */
+  private reaches(from: Pose, { lie, off }: { lie: Pose; off: Pose }, build: Build): boolean {
+    if (Math.cos(from.yaw - lie.yaw) < 0.8) return false;
+    const clear = (at: Pose) => this.sea.fits(at, half(build), build.how.beam / 2, 0.1);
+    return [[from, lie], [lie, off]].every(([a, b]) => {
+      const ship = new Ship(build.how);
+      ship.place(a!);
+      return rehearse(ship, b!, IN, clear);
+    });
   }
 
   /** Places at steps where a hull can call on its way round, and where nobody else calls; the best first. */
