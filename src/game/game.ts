@@ -74,6 +74,8 @@ const SETTLE = 6;
 const NO_ROOM = 'No room left to save in this browser';
 /** History steps of more rooms than this happen in the dark. */
 const MANY = 200;
+/** Rooms built and taken back before anybody looks. */
+const REHEARSALS = 4;
 
 /** Vertical degrees of a lens on a frame 24 mm tall. */
 const angle = (mm: number): number => (Math.atan(12 / mm) * 360) / Math.PI;
@@ -238,19 +240,20 @@ export class Game implements GameApi {
   /** Build and take back a few rooms while nobody is looking, so that the player's first ones are as quick as the rest. */
   rehearse(): void {
     const { town } = this;
-    const cell = this.town.grid.cellAt(0, 0);
+    const { cellCount, centers } = town.grid;
+    const off = (cell: number) => Math.hypot(centers[cell * 2]!, centers[cell * 2 + 1]!);
+    const built = Array.from({ length: cellCount }, (_, cell) => cell).filter((cell) => town.top(cell) >= 0 && town.top(cell) < LEVELS - 1);
+    const sites = built.sort((a, b) => off(a) - off(b)).slice(0, REHEARSALS);
     this.quiet = true;
-    for (let i = 0; i < 4; i++) {
-      const level = town.top(cell) + 1;
-      if (level === 0 || level >= LEVELS) break;
-      const at = { cell, level, to: packRoom((i % STYLE_COUNT) as StyleId, i) };
+    sites.forEach((cell, i) => {
+      const at = { cell, level: town.top(cell) + 1, to: packRoom((i % STYLE_COUNT) as StyleId, i) };
       this.foresight.update(0, at, this.scene.formations);
       const trial = this.foresight.update(1, at, this.scene.formations);
       const tried = this.foresight.update(1, at, this.scene.formations) ?? trial;
       if (tried?.fields) this.book.foresee(tried.town, tried.formations, tried.fields);
       town.apply([at]);
-      town.undo();
-    }
+      town.withdraw();
+    });
     this.quiet = false;
   }
 
