@@ -112,8 +112,11 @@ export function luxAt(l: Light, dx: number, dy: number, dz: number, night: numbe
 
 /** Metres from the end of a coloured lamp over which it dyes the walls: little more than a storey, or a few signs would paint whole fronts. */
 const DYED = 7;
+/** The weaker of red and green over the strongest channel: of a coloured lamp, and of a white or merely warm one. */
+export const TINTED = [0.3, 0.6] as const;
 /** Metres at which a lamp is down to a few lux. Beyond, the light volume carries what is left of it. */
 export const usefulRange = (l: Parameters<typeof peakIntensity>[0]): number => {
   const range = Math.min(20, Math.max(2.5, Math.sqrt(peakIntensity(l) / 4)));
-  return l.kind === 'spot' ? range : MathUtils.lerp(range, Math.min(range, DYED + Math.max(l.w, l.h) / 2), coloured(l.r, l.g, l.b));
+  const plain = MathUtils.smoothstep(Math.min(l.r, l.g) / Math.max(l.r, l.g, l.b, 1e-6), ...TINTED);
+  return l.kind === 'spot' ? range : MathUtils.lerp(Math.min(range, DYED + Math.max(l.w, l.h) / 2), range, plain);
 };
