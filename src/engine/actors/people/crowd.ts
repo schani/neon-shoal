@@ -76,6 +76,9 @@ export interface BodyMesh {
   index: GPUBuffer;
 }
 
+/** Bytes of finer bodies that a frame takes to the chip. */
+const PIECE = 2 ** 21;
+
 /** Triangle ranges of everything one material draws, one per level. */
 class Ranges {
   readonly all: Range[] = [];
@@ -300,19 +303,30 @@ export class Crowd {
     const device = gpuDevice(renderer);
     const make = (count: number, stride: number, usage: number): GPUBuffer => device.createBuffer({ label: 'People', size: count * stride, usage: usage | COPY_DST });
     const mesh: BodyMesh = { streams: [8, 4, 4, 12].map((stride) => make(size.corners, stride, VERTEX)), index: make(size.indices, 2, INDEX) };
-    const fill = ({ streams, runs, index }: BodyData, end: boolean): void => {
+    /** Writes `PIECE` bytes at a time, or a little more. */
+    function* fill({ streams, runs, index }: BodyData, end: boolean): Generator<void> {
+      const parts: [to: GPUBuffer, at: number, data: ArrayBuffer, from: number, bytes: number][] = [];
       let from = 0;
       for (const [first, n] of runs) {
         streams.forEach((d, i) => {
           const b = mesh.streams[i]!;
           const each = b.size / size.corners;
-          device.queue.writeBuffer(b, first * each, d.buffer as ArrayBuffer, from * each, n * each);
+          parts.push([b, first * each, d.buffer as ArrayBuffer, from * each, n * each]);
         });
         from += n;
       }
-      device.queue.writeBuffer(mesh.index, end ? mesh.index.size - index.byteLength : 0, index as Uint16Array<ArrayBuffer>);
-    };
-    fill(assets.mesh, false);
+      parts.push([mesh.index, end ? mesh.index.size - index.byteLength : 0, index.buffer as ArrayBuffer, 0, index.byteLength]);
+      let left = PIECE;
+      for (const [to, at, data, from, bytes] of parts)
+        for (let i = 0; i < bytes; i += PIECE) {
+          const n = Math.min(PIECE, bytes - i);
+          device.queue.writeBuffer(to, at + i, data, from + i, n);
+          if ((left -= n) > 0) continue;
+          left = PIECE;
+          yield;
+        }
+    }
+    for (const _ of fill(assets.mesh, false));
     const stream = (name: string, a: BufferAttribute, i: number) => g.setAttribute(name, lend(renderer, a, mesh.streams[i]!));
     stream('position', new BufferAttribute(new Int16Array(4), 4, true), 0);
     stream('normal', new BufferAttribute(new Int8Array(4), 4, true), 1);
@@ -368,7 +382,7 @@ export class Crowd {
       this.finest = assets.first;
       this.poser = poser;
       void PictureQueue.of(gpuDevice(renderer)).shown.then(assets.finer).then(async (d) => {
-        fill(d, true);
+        for (const _ of fill(d, true)) await new Promise(requestAnimationFrame);
         this.finest = 0;
         await settled(load(soon, n));
         this.known = n;

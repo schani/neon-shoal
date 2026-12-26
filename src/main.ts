@@ -50,14 +50,16 @@ async function boot(): Promise<void> {
 
   let last = performance.now();
   let frames = 0;
+  let open = false;
   engine.renderer.setAnimationLoop((now: number) => {
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
     last = now;
     game.update(dt);
-    if (++frames === 2) {
-      document.body.dataset.ready = '1';
-      void milestone(1);
-    }
+    if (open || ++frames < 2 || !scene.settled) return;
+    open = true;
+    scene.open();
+    document.body.dataset.ready = '1';
+    void milestone(1);
   });
   Object.assign(window, { __ns: { engine, scene, game, town, grid } });
 }

@@ -127,6 +127,8 @@ export class CityScene {
   private news: Set<number> | null = null;
   /** Frames until life hears of an edit: light and sound one later, life after them, to keep the edit's own frame short. */
   private unsettled = 0;
+  /** The loading screen is up. */
+  private closed = true;
   /** Something was built since the last frame. */
   private edited = false;
   private places: Record<'seat' | 'door', Place[]> = { seat: [], door: [] };
@@ -234,9 +236,15 @@ export class CityScene {
     if (edits.length <= MANY) this.site.work(edits, delay);
   }
 
-  /** All of the town can be seen. */
+  /** All of the town can be seen, in its own light. */
   get settled(): boolean {
-    return !this.arriving.length && !this.unsettled;
+    return !this.architecture.behind && !this.arriving.length && !this.unsettled && this.engine.lights.rush < 1;
+  }
+
+  /** The loading screen opens. */
+  open(): void {
+    this.closed = false;
+    this.engine.open();
   }
 
   /** Some of the town is not drawn, because the graphics chip cannot hold more. */
@@ -450,6 +458,8 @@ export class CityScene {
     }
     this.architecture.search();
     this.report();
+    this.resettle();
+    this.unsettled = 0;
   }
 
   update(dt: number): void {
@@ -469,6 +479,7 @@ export class CityScene {
       this.unsettled = Math.min(this.unsettled, SETTLE);
     }
     const { spare } = this.engine;
+    this.engine.hidden = this.closed || this.fade === 1;
     // The frame that draws a new house has enough to do.
     if (this.edited) this.edited = false;
     else if (this.unsettled && --this.unsettled === 0) {
@@ -481,7 +492,7 @@ export class CityScene {
         if (!changed) return;
         this.redrawn(changed);
         this.stagger(this.arriving.splice(0), true);
-      }, this.arriving.length ? LOADING : 0);
+      }, this.arriving.length || this.engine.hidden ? LOADING : 0);
     else if (this.architecture.searching) spare.run((ms) => this.architecture.search(Math.min(ms, SEARCH)) && this.life.overlook(this.architecture.outlooks));
     const { walk } = this;
     const visitor = this.cameraMode === 'walk' ? { x: walk.position.x, y: walk.position.y, z: walk.position.z, yaw: walk.yaw, sitting: walk.sitting } : null;
