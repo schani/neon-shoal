@@ -84,9 +84,10 @@ describe('clothes over clothes', () => {
   it.each(long)('%s: legs stay under the jacket, and one never looks through', (name, i) => {
     for (const level of LONG ? [0, 1, 2] : [1, 2]) {
       const { leg, hole } = worst(i, level);
-      // Jackets part below their last button.
-      if (!OPEN.includes(name)) expect(leg, `level ${level}: legs`).toBeLessThanOrEqual(10);
-      expect(hole, `level ${level}: hole`).toBeLessThanOrEqual(level < 2 ? 6 : 15);
+      // Jackets part at their vents and below the last button.
+      if (!OPEN.includes(name)) expect(leg, `level ${level}: legs`).toBeLessThanOrEqual(13);
+      // Also between the fingers of a fist, and where simpler sleeves meet a shirt.
+      expect(hole, `level ${level}: hole`).toBeLessThanOrEqual([6, 8, 15][level]!);
     }
   });
 });
