@@ -145,7 +145,7 @@ export class CityScene {
     readonly town: Town,
   ) {
     this.architecture = new Architecture(engine, town);
-    this.formationView = new FormationView(engine, town);
+    this.formationView = new FormationView(engine, town, this.architecture.ground);
     this.voxelizer = new Voxelizer(engine, town);
     this.ghost = new Ghost(engine, town);
     this.pings = new Pings(engine, town);
