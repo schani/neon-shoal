@@ -146,6 +146,7 @@ export class FarCrowd {
     this.rows = new StorageInstancedBufferAttribute(new Float32Array(capacity * ROWS * 4), 4);
     this.mesh = Object.assign(new Mesh(new PlaneGeometry(2, 2), this.material(gi, paint)), { count: 1 });
     this.mesh.name = 'people:far';
+    this.mesh.receiveShadow = true;
     this.shade = Object.assign(new Mesh(this.mesh.geometry, this.mesh.material), { count: 1 });
     this.shade.name = 'people:shade';
     this.shade.castShadow = true;
