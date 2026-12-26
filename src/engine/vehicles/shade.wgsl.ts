@@ -140,6 +140,10 @@ fn cityLights(R: vec3f, afloat: f32, noise: texture_2d<f32>, samp: sampler) -> v
   return (hue * pow(a.a, 4.0) * 1.6 * smoothstep(0.2, 0.7, b.r) + vec3f(1.0, 0.62, 0.36) * 0.3) * band;
 }
 
+/** A scan in full numbers. */
+struct Scan { c: vec3f, n: vec2f, m: vec4f }
+fn scan(t: Tap) -> Scan { return Scan(vec3f(t.c), vec2f(t.n), vec4f(t.m)); }
+
 /** Steel boxes come in few colours. */
 fn boxColour(t: f32) -> vec3f {
   let k = i32(t * 6.99);
@@ -163,7 +167,7 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
   let w = pow(abs(No), vec3f(7.0)); let pick = dither * (w.x + w.y + w.z); let axis = select(select(2, 1, pick < w.x + w.y), 0, pick < w.x);
   let T = select(vec3f(1, 0, 0), vec3f(0, 0, 1), axis == 0); let B = select(vec3f(0, 1, 0), vec3f(0, 0, 1), axis == 1);
   let q = vec2f(dot(O, T), dot(O, B)); let qx = vec2f(dot(ox, T), dot(ox, B)); let qy = vec2f(dot(oy, T), dot(oy, B)); let px = max(length(qx), length(qy)); let move_ = cHash2(vec2f(seed * 91.0, 3.0)) * 7.0;
-  let s = tap(m.layer, q / m.size + move_, qx / m.size * 0.75, qy / m.size * 0.75, 1.0, ${SCAN_ARGS});
+  let s = scan(tap(m.layer, q / m.size + move_, qx / m.size * 0.75, qy / m.size * 0.75, 1.0, ${SCAN_ARGS}));
   let big = textureSampleGrad(noise, samp, q / 3.1 + move_, qx / 3.1, qy / 3.1); let mid = textureSampleGrad(noise, samp, q.yx / 0.71 + move_.yx, qx.yx / 0.71, qy.yx / 0.71);
   let runs = textureSampleGrad(noise, samp, q / vec2f(0.42, 3.1) + move_, qx / vec2f(0.42, 3.1), qy / vec2f(0.42, 3.1)).g;
   let open_ = worn.x; let edge = worn.y; let hollow = worn.z; let tone = worn.w; let upright = 1.0 - abs(No.y);
@@ -209,7 +213,7 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
 
   // Sun and salt have been at the paint: chalky on top, blotched.
   if (m.clear > 0.0 && shows == 0.0) {
-    let age = dirt * (0.25 + 0.6 * max(up, 0.0) + 0.3 * big.r); alb = faded(alb, age); alb *= 0.9 + 0.2 * big.r; clear *= 1.0 - 0.6 * age;
+    let age = dirt * (0.25 + 0.6 * max(up, 0.0) + 0.3 * big.r); alb = vec3f(faded(half3(alb), half(age))); alb *= 0.9 + 0.2 * big.r; clear *= 1.0 - 0.6 * age;
   }
 
   // Finish knocked off along edges and in patches, primer first, then steel that rusts and weeps.
@@ -217,7 +221,7 @@ fn vehicleSurface(P: vec3f, V: vec3f, dist: f32, O: vec3f, No: vec3f, ox: vec3f,
     let order = select(mid.b * 0.52 + mid.a * 0.18 + big.b * 0.14 + smoothstep(0.3, 1.0, edge) * 0.6, mid.b * 0.3 + mid.a * 0.18 + smoothstep(0.35, 0.95, edge) * 0.64 + max(No.z, 0.0) * 0.1, flies); let limit = 1.2 - 0.29 * dirt * m.chips;
     let primer = smoothstep(limit - 0.075, limit - 0.05, order); let gone = smoothstep(limit, limit + 0.03, order);
     alb = mix(alb, vec3f(0.16, 0.145, 0.13), primer * 0.75 * (1.0 - gone)); clear *= 1.0 - primer;
-    if (gone > 0.0) { let r = tap(${rustLayer}, q / 0.9, qx / 0.9, qy / 0.9, 1.0, ${SCAN_ARGS}); let old = smoothstep(0.35, 0.6, big.r + dirt * 0.3); alb = mix(alb, mix(vec3f(0.2, 0.2, 0.205), r.c, old), gone); rough = mix(rough, mix(0.42, 0.85, old), gone); metal = mix(metal, 1.0 - old, gone); n += r.n * gone * 0.6; }
+    if (gone > 0.0) { let r = scan(tap(${rustLayer}, q / 0.9, qx / 0.9, qy / 0.9, 1.0, ${SCAN_ARGS})); let old = smoothstep(0.35, 0.6, big.r + dirt * 0.3); alb = mix(alb, mix(vec3f(0.2, 0.2, 0.205), r.c, old), gone); rough = mix(rough, mix(0.42, 0.85, old), gone); metal = mix(metal, 1.0 - old, gone); n += r.n * gone * 0.6; }
     let weep = smoothstep(0.62, 0.9, runs) * smoothstep(0.45, 0.8, big.b + edge * 0.2) * upright * dirt * m.chips * select(1.0, 0.0, flies); alb = mix(alb, alb * vec3f(0.6, 0.36, 0.2) + vec3f(0.012, 0.004, 0.0), weep * 0.65);
   }
 

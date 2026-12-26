@@ -1,5 +1,6 @@
 import { wgsl } from 'three/tsl';
 import { DUSK } from '../../globals';
+import { halfWgsl } from './half';
 
 /** Hashes, box-filtered lines and the surface record shared by the surface shaders. */
 export const commonWgsl = wgsl(/* wgsl */ `
@@ -32,4 +33,4 @@ struct Frag {
   uv: vec2f, dx: vec2f, dy: vec2f, /** metres per uv unit */ scale: vec2f,
   dist: f32, tint: vec3f, glow: f32, id: i32, seed: f32, wear: f32, ao: f32, part: f32, restless: f32, /** 1 where the normal turns across the face */ curved: f32, /** 1 under the sky, 0 under a roof */ open: f32,
 }
-`);
+`, [halfWgsl]);

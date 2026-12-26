@@ -118,13 +118,13 @@ export const LOOKS_PARAM = 'looks: ptr<storage, array<vec4f>, read>';
 /** `lookOf(id, looks)`: how a surface id looks. */
 export const LOOKS_WGSL = /* wgsl */ `
 struct Look {
-  layer: i32, size: vec2f, grid: vec2f, relief: f32, mean: vec3f, spread: f32, blend: f32, /** The mask marks paint. */ painted: f32, metal: f32,
-  wash: f32, porous: f32, rough: vec2f, soft: f32, deep: f32, rusts: f32, glazed: f32,
+  layer: i32, size: vec2f, grid: vec2f, relief: f32, mean: half3, spread: half, blend: half, /** The mask marks paint. */ painted: half, metal: half,
+  wash: half, porous: half, rough: half2, soft: half, deep: half, rusts: half, glazed: half,
 }
 fn lookOf(id: i32, ${LOOKS_PARAM}) -> Look {
   let i = u32(clamp(id, 0, ${LOOK_IDS - 1})) * 4u; let a = looks[i]; let b = looks[i + 1u]; let c = looks[i + 2u]; let d = looks[i + 3u];
-  let bits = u32(a.x); let is = vec4f((vec4u(bits) >> vec4u(7u, 8u, 9u, 10u)) & vec4u(1u));
-  return Look(i32(bits & 127u), b.xy, b.zw, a.y, c.xyz, a.z, a.w, is.x, is.y, c.w, d.x, d.zw, d.y, is.z, is.w, f32((bits >> 11u) & 1u));
+  let bits = u32(a.x); let is = half4((vec4u(bits) >> vec4u(7u, 8u, 9u, 10u)) & vec4u(1u));
+  return Look(i32(bits & 127u), b.xy, b.zw, a.y, half3(c.xyz), half(a.z), half(a.w), is.x, is.y, half(c.w), half(d.x), half2(d.zw), half(d.y), is.z, is.w, half((bits >> 11u) & 1u));
 }`;
 
 const URL_BASE = `${import.meta.env.BASE_URL}assets/surfaces/`;
