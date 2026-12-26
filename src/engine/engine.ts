@@ -8,6 +8,7 @@ import { Fog } from './fog/fog';
 import { type Stream, STREAMS } from './geometry/meshWriter';
 import { RadianceVolume } from './gi/radianceVolume';
 import { G } from './globals';
+import { LAYER_FLEETING } from './layers';
 import type { Lights } from './lights/lights';
 import { gpuDevice } from './materials/bake';
 import { createCityMaterials } from './materials/cityMaterial';
@@ -152,6 +153,8 @@ export class Engine {
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
     for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
+    // A pass whose camera cannot see the sun would take it off the light list that all passes share.
+    this.sun.layers.enable(LAYER_FLEETING);
     this.scene.add(this.sun, this.sun.target, this.guides);
     this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.gi, quality);
     this.fit(quality);
