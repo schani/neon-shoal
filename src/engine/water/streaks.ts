@@ -51,7 +51,7 @@ export class Streaks {
 
   update(): void {
     const { lights, shore, slots, power, spilt, landed } = this;
-    const near = (l: Light) => (l.kind === 'point' || l.kind === 'spot') && l.y > 0.2 && l.y < HIGH && strength(l) / l.y ** 2 > FAINT[0] && shore.near(l.x, l.z, NEAR);
+    const near = (l: Light) => (l.kind === 'point' || l.kind === 'spot') && !l.room && l.y > 0.2 && l.y < HIGH && strength(l) / l.y ** 2 > FAINT[0] && shore.near(l.x, l.z, NEAR);
     const now = lights.version + shore.version;
     if (now !== this.known) {
       this.known = now;
