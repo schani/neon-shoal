@@ -3,9 +3,9 @@ import { cloth, laundry } from '../../architecture/parts/common/cloth';
 import { bulb, downlight, HALOGEN, TUNGSTEN } from '../../architecture/parts/common/lamps';
 import { type Landmark, landmarkAt } from '../../architecture/parts/common/landmarks';
 import { barsUp } from '../../architecture/parts/common/openings';
+import { crabPot, float, net, rope } from '../../architecture/parts/common/tackle';
 import { pick } from '../../architecture/parts/common/variety';
 import { bareBulb } from '../kit/cabin';
-import { crabPot, float, net, rope } from '../kit/harbour';
 import { bulbString } from '../kit/lamps';
 import { bar, mix3, type V3 } from '../kit/shapes';
 import type { Stage } from '../stage';
@@ -112,11 +112,11 @@ const USES: readonly Draw[] = [
   // Pots, floats and a net over the rail.
   (s, p) => {
     const { l, r } = p;
-    for (const [i, t] of [0.62, 0.8].entries()) crabPot(s, at(p, t), FLOOR, 0.45 + 0.1 * i, r(10 + i) * 2, r(12 + i));
-    crabPot(s, at(p, 0.7), FLOOR + 0.42, 0.5, r(14) * 2, r(15));
-    net(s, [Math.min(at(p, 0.1), at(p, 0.55)), 0.96, BEAM + 0.04], [Math.max(at(p, 0.1), at(p, 0.55)), 0.96, BEAM + 0.04], 0.85, r(16));
-    for (let i = 0; i < 3; i++) float(s, at(p, 0.9), 0.35 + 0.19 * i, BEAM - 0.1, 0.095, pick([0xa85a34, 0xb8b2a0, 0xa07a34, 0x5a7c88], r(17 + i)));
-    rope(s, [at(p, 0.9), 1.05, BEAM], [at(p, 0.9), 0.3, BEAM - 0.1], 0);
+    for (const [i, t] of [0.62, 0.8].entries()) crabPot(s.w, at(p, t), FLOOR, 0.45 + 0.1 * i, r(10 + i) * 2, r(12 + i));
+    crabPot(s.w, at(p, 0.7), FLOOR + 0.42, 0.5, r(14) * 2, r(15));
+    net(s.w, [Math.min(at(p, 0.1), at(p, 0.55)), 0.96, BEAM + 0.04], [Math.max(at(p, 0.1), at(p, 0.55)), 0.96, BEAM + 0.04], 0.85, r(16));
+    for (let i = 0; i < 3; i++) float(s.w, at(p, 0.9), 0.35 + 0.19 * i, BEAM - 0.1, 0.095, pick([0xa85a34, 0xb8b2a0, 0xa07a34, 0x5a7c88], r(17 + i)));
+    rope(s.w, [at(p, 0.9), 1.05, BEAM], [at(p, 0.9), 0.3, BEAM - 0.1], 0);
     s.w.prop('bucket', l * 0.5, FLOOR, 0.35, { scale: 0.7 });
     s.spot('seat', l * 0.5, FLOOR + 0.3, 0.75, 0.4);
   },

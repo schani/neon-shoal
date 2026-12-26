@@ -70,7 +70,9 @@ export class LightGrid {
     for (let z = z0; z <= z1; z++)
       for (let y = y0; y <= y1; y++)
         for (let x = x0; x <= x1; x++) {
-          const [cx, cy, cz] = [middle(x, 0), middle(y, 1), middle(z, 2)];
+          const cx = middle(x, 0);
+          const cy = middle(y, 1);
+          const cz = middle(z, 2);
           if (box && !crosses(box, origin, cx, cy, cz)) continue;
           const i = x - r.x + r.nx * (y - r.y + r.ny * (z - r.z));
           const bit = 1 << (i & 31);
@@ -220,7 +222,8 @@ function crosses(b: Box, from: Point, x: number, y: number, z: number): boolean 
   for (let i = 0; i < 3; i++) {
     const start = from[i]!;
     const way = (i === 0 ? x : i === 1 ? y : z) - start;
-    const [lo, hi] = [b[i]! - ASIDE - start, b[i + 3]! + ASIDE - start];
+    const lo = b[i]! - ASIDE - start;
+    const hi = b[i + 3]! + ASIDE - start;
     if (Math.abs(way) < 1e-6) {
       if (lo > 0 || hi < 0) return false;
       continue;
@@ -256,7 +259,9 @@ function ahead(b: Beam, x: number, z: number): boolean {
 
 /** Whether light may fall on the cell around a point: inside the range, and in front of or within the cone of one-sided lamps. */
 function reaches(l: Light, x: number, y: number, z: number): boolean {
-  const [dx, dy, dz] = [x - l.x, y - l.y, z - l.z];
+  const dx = x - l.x;
+  const dy = y - l.y;
+  const dz = z - l.z;
   const d2 = dx * dx + dy * dy + dz * dz;
   if (d2 > (l.range + BALL) ** 2) return false;
   if (l.kind === 'point' || l.kind === 'tube') return true;

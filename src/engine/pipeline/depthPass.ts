@@ -1,4 +1,5 @@
 import { type Camera, NoBlending, NodeMaterial, type Object3D, type RenderTarget, type Scene, type TextureDataType, type WebGPURenderer } from 'three/webgpu';
+import { only } from './renderer';
 import { revealed } from './screenPass';
 import { vec4 } from './tsl';
 
@@ -53,11 +54,9 @@ export class DepthPass {
     scene.overrideMaterial = this.material(target.depthTexture!.type);
     scene.userData.movers = movers;
     renderer.setRenderTarget(target, layer);
-    renderer.setRenderObjectFunction((object: Object3D, ...rest: unknown[]) => {
-      if (casts(object)) (renderer.renderObject as (...a: unknown[]) => void)(object, ...rest);
-    });
+    only(renderer, casts);
     return () => {
-      renderer.setRenderObjectFunction(null as never);
+      only(renderer, null);
       renderer.setRenderTarget(null);
       scene.overrideMaterial = null;
       scene.userData.movers = false;

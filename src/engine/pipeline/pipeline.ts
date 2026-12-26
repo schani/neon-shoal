@@ -1,4 +1,4 @@
-import { type DirectionalLight, type NodeMaterial, type PerspectiveCamera, RenderTarget, type Scene, UnsignedByteType, type Vector3, type WebGPURenderer } from 'three/webgpu';
+import { type DirectionalLight, type PerspectiveCamera, RenderTarget, type Scene, UnsignedByteType, type Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
 import type { RadianceVolume } from '../gi/radianceVolume';
@@ -10,6 +10,7 @@ import { Exposure } from './exposure';
 import { Film } from './film';
 import { Frame, type FrameContext, type Optics } from './frame';
 import { FrameClock } from './frameClock';
+import { Pace } from './pace';
 import { FEATURES, type Features, Governor, type Quality } from './quality';
 import { NO_OCCLUSION } from './screenLight';
 import { CityShadows } from './shadows';
@@ -67,6 +68,7 @@ export class Pipeline {
   private readonly autofocus = new Autofocus();
   private readonly clock: FrameClock;
   private timing = false;
+  readonly pace = new Pace();
   private governor: Governor;
   private pinned = 0;
   private shown = false;
@@ -83,14 +85,13 @@ export class Pipeline {
     private readonly gi: RadianceVolume,
     private level: Quality,
   ) {
-    this.governor = new Governor(FEATURES[level]);
+    this.governor = new Governor(FEATURES[level], this.pace);
     this.exposure = new Exposure(NO_OCCLUSION, gi);
     this.ctx = { renderer, scene, fog, gi, exposure: this.exposure, film: this.film, autofocus: this.autofocus.inverse };
     this.shadows = new CityShadows(renderer, scene, sun);
     this.frame = new Frame(this.ctx);
     this.autofocus.watch(this.frame.depthMap, this.frame.motionMap);
     this.clock = new FrameClock(renderer, gpuDevice(renderer).queue);
-    renderer.setOpaqueSort(cutOutsLast);
     this.applyFeatures();
   }
 
@@ -157,15 +158,15 @@ export class Pipeline {
     this.timing = true;
   }
 
-  /** `telling`: frames to come will take about as long, so the resolution may follow this one. */
-  endTiming(dt: number, telling: boolean): void {
+  /** `script`: milliseconds this frame took here. `telling`: frames to come will take about as long, so the resolution may follow this one. */
+  endTiming(dt: number, script: number, telling: boolean): void {
     if (!this.timing) return;
     this.timing = false;
     void this.clock.end().then((ms) => {
       if (!ms) return;
       this.gpuMs += (ms - this.gpuMs) * 0.1;
       this.lastMs = ms;
-      if (telling && !this.pinned && !this.capturing && this.governor.update(ms, dt)) this.applyFeatures();
+      if (telling && !this.pinned && !this.capturing && this.governor.update(ms, dt, script)) this.applyFeatures();
     });
   }
 
@@ -254,7 +255,7 @@ export class Pipeline {
   }
 
   private govern(pixels = this.width * this.height): void {
-    this.governor = new Governor(FEATURES[this.level], pixels);
+    this.governor = new Governor(FEATURES[this.level], this.pace, pixels);
     this.governor.showing = this.shown;
   }
 
@@ -312,11 +313,4 @@ async function encode(pixels: Uint8Array, width: number, height: number): Promis
   for (let y = 0; y < height; y++) image.data.set(pixels.subarray(y * stride, y * stride + width * 4), y * width * 4);
   canvas.getContext('2d')!.putImageData(image, 0, 0);
   return canvas.convertToBlob({ type: 'image/png' });
-}
-
-type Draw = Parameters<NonNullable<Parameters<WebGPURenderer['setOpaqueSort']>[0]>>[0];
-/** Only the shader of a cut-out surface knows what it hides, so what lies behind is spared only if it is drawn before. */
-function cutOutsLast(a: Draw, b: Draw): number {
-  const cut = ({ material }: Draw): number => ((material as NodeMaterial).maskNode ? 1 : 0);
-  return a.renderOrder! - b.renderOrder! || cut(a) - cut(b) || a.z! - b.z! || a.id! - b.id!;
 }
