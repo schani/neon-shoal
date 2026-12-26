@@ -310,7 +310,7 @@ const BANDS = [[0.4, 2.1], [1.6, 2.8], [0.95, 1.9], [0.5, 2.75], [1.25, 2.3], [0
 /** How far along the wall they move from one storey to the next. */
 const DRIFTS = [0.618, 0.414, 0.268, 0.732, 0.54, 0.35] as const;
 /** Metres from jamb to jamb: every house has bought its windows in one size. */
-const WIDTHS = [0.65, 1.3, 0.8, 2.1, 1, 1.7] as const;
+const WIDTHS = [0.9, 1.6, 1.15, 2.3, 1.35, 1.95] as const;
 
 /**
  * Flats that had their windows made another size and height: `share` of them. On a narrow wall, where they stand one above the other,
@@ -328,7 +328,7 @@ function settle(p: Storey, a: number, b: number, share: number, turn: number, wa
     const [lo, hi] = [Math.max(a, (p.units[i - 1]?.u1 ?? a) + 0.15, ...boards.filter((f) => f.x0 < o.u0).map((f) => f.x1 + 0.12)), Math.min(b, (p.units[i + 1]?.u0 ?? b) - 0.15, ...boards.filter((f) => f.x0 >= o.u0).map((f) => f.x0 - 0.12))];
     if (hi - lo < 0.5) return;
     if (p.bows.some((t) => t.x0 < o.u1 && t.x1 > o.u0) || p.balconies.some((t) => t.u0 < hi && t.u1 > lo)) return;
-    const wide = Math.min(hi - lo, narrow && !row ? WIDTHS[way]! * (0.9 + 0.2 * r(i, 0)) : Math.max(0.5, (o.u1 - o.u0) * (0.6 + 0.9 * r(i, 0))));
+    const wide = Math.min(hi - lo, narrow && !row ? WIDTHS[way]! * (0.9 + 0.2 * r(i, 0)) : Math.max(0.6, (o.u1 - o.u0) * (0.8 + 0.9 * r(i, 0))));
     const band = narrow && !row ? BANDS[(turn * (way + 1) + i * 2) % 7]! : null;
     const u0 = band ? lo + (hi - wide - lo) * ((turn * DRIFTS[way]! + r(i, 1) * 0.3) % 1) : Math.max(lo, Math.min(hi - wide, o.u0 + (r(i, 1) - 0.5) * 0.7));
     const y0 = band ? band[0] + 0.2 * (r(i, 2) - 0.5) : Math.max(0.35, Math.min(1.7, o.y0 + (r(i, 2) - 0.5) * 0.8));
